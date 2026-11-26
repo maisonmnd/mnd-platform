@@ -261,7 +261,7 @@ const admin = createClient(SUPABASE_URL, SERVICE_KEY, { auth: { persistSession: 
 /** La version de ce fichier : ouvrir l'adresse de la fonction la dit (405),
     pour ne jamais chercher une panne dans un fichier qui n'est pas celui
     qu'on croit déployé. */
-const VERSION = '2026-11-29-a · la saison des fêtes : une journée de la Maison posée « Ouvert » ouvre un jour que la semaine ferme (les lundis de décembre) ; 2026-11-26-a · la liste d attente d un jour plein ({ prevenir: place }, du site et de Ma Couronne, table liste_d_attente 0252, bloc ⟨liste-d-attente⟩) ; 2026-11-25-a · les prestations en clair dans rdv_a_confirmer (« Rituel Sówà™ (traitement anti-poux) ») ; 2026-11-20-b · un petit service partage UNE place avec un seul voisin (placesPrises, places_prises 0242) : plus jamais trois clientes dans deux fauteuils ; 2026-11-20-a · le petit service partage l heure : un rendez-vous d une heure ou moins se pose chez Team a cote de n importe quelle tete, et un petit service et son voisin ne prennent qu une place en ligne (petitService, partagentLaPlace, 0240) ; 2026-11-18-d · deux têtes chez Team : le juge du site, de Ma Couronne et du déplacement lit la tête (le calibre annoncé, la fiche) ; Team reçoit une seconde cliente à la même heure quand l’une des deux a moins de 150 locks, jamais deux lourdes ; le compte annoncé s’écrit sur le rendez-vous (locksAnnonces) ; 2026-11-18-c · une note de « Ses modèles chez Meta » n’éteint plus l’attente : la bascule lit la liste relue chez Meta et les notes de la direction ensemble (⟨modeles-meta⟩) ; 2026-11-18-b · Ma Couronne reconnaît la fiche que la Maison a inscrite avant son compte (la règle d’est_ma_tete : la fiche qui porte son compte, le payeur désigné par sa fiche) ; « Je confirme » écrit confirme toutes les places de ce numéro qui attendent son oui, et la réponse les dit ; un message de l’attente qui ne part pas (échec, plafond) ou que Meta dit non remis confirme la place sans attente, comme un refus du modèle ; 2026-11-18-a · la décoloration se réserve en ligne comme la coloration (son atelier, La Transformation) ; la clé du serveur comparée à temps constant (⟨cle-du-cron⟩) ; l’heure d’un rendez-vous déplacé tenue sur la grille ; le rituel GBÀTÀ™ (le défaisage) se réserve en ligne ; le rendez-vous en attente (la place tenue deux heures, « Je confirme » sur WhatsApp, l’acompte quand un geste en porte un ; tant que le modèle n’est pas approuvé, la place naît confirmée comme avant) ; un plafond par numéro et par adresse ; l’heure tenue sur la grille ; la durée au calibre annoncé ; les codes comptés par la clé du numéro ; déplacer deux fois au plus, sous le verrou des places ; Ma Couronne passe par le serveur ; 2026-11-17-a · le juge du serveur refuse lui aussi avant 08:30 (laPlaceTient, le rendez-vous déplacé) : une page en cache ou un envoi direct ne passe plus ; 2026-11-16-a · plus aucun rendez-vous avant 08:30 (PREMIER_RENDEZ_VOUS_MIN, la place du serveur le sait) ; 2026-11-12-a · le jour même sur le site (ses heures pas encore commencées à Cotonou, place-du-serveur et pose_si_libre 0203) ; 2026-11-07-a · déplacer son rendez-vous depuis le site (les places de la personne qui la reçoit, aussitôt déplacé, 24 h avant au plus tard) ; la réservation jusqu’au dernier jour du troisième mois qui suit (place-du-serveur) ; dans le doute, pas de remise ; les places limitées (jour vide, places décomptées, une seule remise) ; le second fauteuil en semaine ; la référence, la confirmation à liens, la page du rendez-vous, la cliente qui revient';
+const VERSION = '2026-11-29-b · le retour au pays : une place prise par la page /retour-au-pays/ (parcours) pour un jour de la saison porte l acompte de la saison quand la direction l a pose (mnd_settings.saisonDuRetour, retour-au-pays-pur), sinon la regle de la Maison ; la demande et la note du rendez-vous disent « Le retour au pays » ; 2026-11-29-a · la saison des fêtes : une journée de la Maison posée « Ouvert » ouvre un jour que la semaine ferme (les lundis de décembre) ; 2026-11-26-a · la liste d attente d un jour plein ({ prevenir: place }, du site et de Ma Couronne, table liste_d_attente 0252, bloc ⟨liste-d-attente⟩) ; 2026-11-25-a · les prestations en clair dans rdv_a_confirmer (« Rituel Sówà™ (traitement anti-poux) ») ; 2026-11-20-b · un petit service partage UNE place avec un seul voisin (placesPrises, places_prises 0242) : plus jamais trois clientes dans deux fauteuils ; 2026-11-20-a · le petit service partage l heure : un rendez-vous d une heure ou moins se pose chez Team a cote de n importe quelle tete, et un petit service et son voisin ne prennent qu une place en ligne (petitService, partagentLaPlace, 0240) ; 2026-11-18-d · deux têtes chez Team : le juge du site, de Ma Couronne et du déplacement lit la tête (le calibre annoncé, la fiche) ; Team reçoit une seconde cliente à la même heure quand l’une des deux a moins de 150 locks, jamais deux lourdes ; le compte annoncé s’écrit sur le rendez-vous (locksAnnonces) ; 2026-11-18-c · une note de « Ses modèles chez Meta » n’éteint plus l’attente : la bascule lit la liste relue chez Meta et les notes de la direction ensemble (⟨modeles-meta⟩) ; 2026-11-18-b · Ma Couronne reconnaît la fiche que la Maison a inscrite avant son compte (la règle d’est_ma_tete : la fiche qui porte son compte, le payeur désigné par sa fiche) ; « Je confirme » écrit confirme toutes les places de ce numéro qui attendent son oui, et la réponse les dit ; un message de l’attente qui ne part pas (échec, plafond) ou que Meta dit non remis confirme la place sans attente, comme un refus du modèle ; 2026-11-18-a · la décoloration se réserve en ligne comme la coloration (son atelier, La Transformation) ; la clé du serveur comparée à temps constant (⟨cle-du-cron⟩) ; l’heure d’un rendez-vous déplacé tenue sur la grille ; le rituel GBÀTÀ™ (le défaisage) se réserve en ligne ; le rendez-vous en attente (la place tenue deux heures, « Je confirme » sur WhatsApp, l’acompte quand un geste en porte un ; tant que le modèle n’est pas approuvé, la place naît confirmée comme avant) ; un plafond par numéro et par adresse ; l’heure tenue sur la grille ; la durée au calibre annoncé ; les codes comptés par la clé du numéro ; déplacer deux fois au plus, sous le verrou des places ; Ma Couronne passe par le serveur ; 2026-11-17-a · le juge du serveur refuse lui aussi avant 08:30 (laPlaceTient, le rendez-vous déplacé) : une page en cache ou un envoi direct ne passe plus ; 2026-11-16-a · plus aucun rendez-vous avant 08:30 (PREMIER_RENDEZ_VOUS_MIN, la place du serveur le sait) ; 2026-11-12-a · le jour même sur le site (ses heures pas encore commencées à Cotonou, place-du-serveur et pose_si_libre 0203) ; 2026-11-07-a · déplacer son rendez-vous depuis le site (les places de la personne qui la reçoit, aussitôt déplacé, 24 h avant au plus tard) ; la réservation jusqu’au dernier jour du troisième mois qui suit (place-du-serveur) ; dans le doute, pas de remise ; les places limitées (jour vide, places décomptées, une seule remise) ; le second fauteuil en semaine ; la référence, la confirmation à liens, la page du rendez-vous, la cliente qui revient';
 
 /** LE SECOND FAUTEUIL, PAS DAVANTAGE (2 novembre 2026, 0152) : la copie de
     `PLACES_EN_LIGNE_AU_PLUS` (src/shared/agenda-pur.ts), hors des repères. */
@@ -3291,6 +3291,92 @@ export function arriveeRecevable(p: { date: unknown; time: unknown }, maintenant
 }
 /* ⟨/deplacer-du-site⟩ */
 
+/* LE RETOUR AU PAYS — 26 novembre 2026 (« La diaspora, avant les fêtes »). Une place
+   prise par la page /retour-au-pays/ du site (`parcours`) pour un jour de la
+   saison porte l'acompte de la saison quand la direction en a posé un
+   (`mnd_settings.saisonDuRetour.acomptePct`) ; sans lui, la règle de la Maison.
+   Bloc RECOPIÉ de src/shared/retour-au-pays-pur.ts (scripts/terminer-copie-serveur.mjs). */
+/* ⟨retour-au-pays⟩ */
+/** Une fenêtre de la saison, en « MM-JJ » ; `au` avant `du` passe le 31 décembre. */
+export type FenetreDuRetour = { du: string; au: string };
+/** Le réglage de la saison, tel que la direction l'écrit (`mnd_settings.saisonDuRetour`). */
+export type ReglageDuRetour = {
+  fenetres?: FenetreDuRetour[];
+  /** La saison éteinte : ni page, ni carte, ni liste. */
+  eteinte?: boolean;
+  /** L'acompte de la saison, en % de chaque geste réservé par ce parcours ; absent, 0 : la règle de la Maison. */
+  acomptePct?: number;
+  /** Une attention de la saison, en une phrase ; vide : rien n'est promis. */
+  attention?: string;
+};
+/** Une saison datée : du premier au dernier jour, « AAAA-MM-JJ ». */
+export type SaisonDuRetour = { du: string; au: string };
+/** Les fenêtres par défaut : les fêtes (10 décembre au 15 janvier) et l'été (juillet et août). */
+export const FENETRES_DU_RETOUR: readonly FenetreDuRetour[] = [{ du: '12-10', au: '01-15' }, { du: '07-01', au: '08-31' }];
+/** Le nom du parcours, tel que le site l'envoie et que le serveur le lit. */
+export const PARCOURS_DU_RETOUR = 'retour-au-pays';
+
+const MOIS_JOUR = /^(\d{2})-(\d{2})$/;
+const jourDuMoisValide = (mj: unknown): boolean => {
+  const r = MOIS_JOUR.exec(String(mj ?? ''));
+  if (!r) return false;
+  const m = Number(r[1]);
+  const j = Number(r[2]);
+  const fin = [31, 29, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31][m - 1] ?? 0;
+  return j >= 1 && j <= fin;
+};
+
+/** Les fenêtres en vigueur : celles de la direction quand elles se lisent,
+    sinon les défauts. Une saison éteinte n'a aucune fenêtre. */
+export function fenetresDuRetour(reglage: unknown): FenetreDuRetour[] {
+  const r = (reglage && typeof reglage === 'object' ? reglage : {}) as ReglageDuRetour;
+  if (r.eteinte === true) return [];
+  const lues = Array.isArray(r.fenetres)
+    ? r.fenetres.filter((f) => f && jourDuMoisValide(f.du) && jourDuMoisValide(f.au)).map((f) => ({ du: f.du, au: f.au }))
+    : [];
+  return lues.length > 0 ? lues : FENETRES_DU_RETOUR.map((f) => ({ ...f }));
+}
+
+/** La fenêtre posée sur une année : celle qui passe le 31 décembre finit l'année suivante. */
+const datee = (f: FenetreDuRetour, annee: number): SaisonDuRetour => ({
+  du: `${annee}-${f.du}`,
+  au: `${f.au >= f.du ? annee : annee + 1}-${f.au}`,
+});
+
+/** LA SAISON DU JOUR (« AAAA-MM-JJ », le jour de Cotonou) ; `null` hors saison. */
+export function saisonDuJour(jour: string, reglage: unknown): SaisonDuRetour | null {
+  const a = Number(String(jour).slice(0, 4));
+  if (!Number.isFinite(a)) return null;
+  for (const f of fenetresDuRetour(reglage)) {
+    for (const annee of [a - 1, a]) {
+      const s = datee(f, annee);
+      if (jour >= s.du && jour <= s.au) return s;
+    }
+  }
+  return null;
+}
+
+/** L'ACOMPTE DE LA SAISON. Les taux de la Maison (`depositPctByService`) tels
+    quels, sauf pour une place prise PAR CE PARCOURS, un jour DE la saison,
+    quand la direction a posé un taux : chaque geste porte alors au moins ce
+    taux. Sans taux posé, rien ne change. */
+export function tauxDeLaSaison(o: { reglage: unknown; parcours: unknown; jour: string; serviceIds: readonly string[]; tauxDeLaMaison: unknown }): unknown {
+  if (o.parcours !== PARCOURS_DU_RETOUR || !saisonDuJour(o.jour, o.reglage)) return o.tauxDeLaMaison;
+  const r = (o.reglage && typeof o.reglage === 'object' ? o.reglage : {}) as ReglageDuRetour;
+  const pct = Number(r.acomptePct);
+  if (!Number.isFinite(pct) || pct <= 0 || pct > 100) return o.tauxDeLaMaison;
+  const maison = o.tauxDeLaMaison && typeof o.tauxDeLaMaison === 'object' && !Array.isArray(o.tauxDeLaMaison)
+    ? o.tauxDeLaMaison as Record<string, unknown> : {};
+  const taux: Record<string, number> = {};
+  for (const [id, v] of Object.entries(maison)) {
+    const n = Number(v);
+    if (Number.isFinite(n) && n > 0 && n <= 100) taux[id] = n;
+  }
+  for (const id of o.serviceIds) taux[id] = Math.max(taux[id] ?? 0, pct);
+  return taux;
+}
+/* ⟨/retour-au-pays⟩ */
+
 /** Un rendez-vous relu frais, avec de quoi écrire sous condition. */
 type RdvDuSite = { id: string; branchId: string; updatedAt: string; data: any };
 async function leRdvDuSite(apptId: string): Promise<RdvDuSite | null> {
@@ -5281,6 +5367,8 @@ Deno.serve(async (req) => {
     ...(d.mot ? { mot: texte(d.mot, 1000) } : {}),
     ...(lockCount ? { lockCount, ...(calibre ? { calibre } : {}) } : {}),
     source: 'site',
+    /* Le retour au pays (26 novembre 2026) : la demande dit sa porte. */
+    ...(d.parcours === PARCOURS_DU_RETOUR ? { parcours: PARCOURS_DU_RETOUR } : {}),
     ...(d.page ? { page: texte(d.page, 120) } : {}),
     ...(d.campagne ? { campagne: texte(d.campagne, 80) } : {}),
     ...(avecPlace ? { serviceIds, date, time, master } : {}),
@@ -5353,13 +5441,15 @@ Deno.serve(async (req) => {
       acompteXof = acompteDesGestes(serviceIds.map((sid, i) => {
         const pct = Math.max(0, Math.min(100, Number(duCode.remisesLignes?.[i]?.pct) || 0));
         return { id: sid, prixXof: ligneAPrix(sid, catalogueLu).prixXof * (1 - pct / 100) };
-      }), reglagesDeLaMaison?.depositPctByService);
+        /* LE RETOUR AU PAYS (26 novembre 2026) : l'acompte de la saison, s'il est posé (⟨retour-au-pays⟩). */
+      }), tauxDeLaSaison({ reglage: reglagesDeLaMaison?.saisonDuRetour, parcours: d.parcours, jour: date, serviceIds, tauxDeLaMaison: reglagesDeLaMaison?.depositPctByService }));
     }
     /* LE MOT ENTIER — 11 octobre 2026 : coupé à 300, le diagnostic joint par
        la cliente arrivait tronqué au calendrier du Trône ; la demande et le
        fil le gardaient à 1 000. Même mesure partout. */
     const note = [
       'Réservé depuis le site',
+      d.parcours === PARCOURS_DU_RETOUR ? 'Le retour au pays' : '',
       pourQui === 'enfant' ? 'Pour son enfant' : pourQui === 'autre' ? 'Pour quelqu’un d’autre' : '',
       lockCount ? `Calibre annoncé : ${calibre || `${lockCount} locks`}` : '',
       raisonEnClair(duCode),

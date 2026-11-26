@@ -261,10 +261,10 @@ try {
       casse: (s) => ({ ...s, attPur: remplace(s.attPur, "export const TABLE_DE_L_ATTENTE = 'liste_d_attente';", "export const TABLE_DE_L_ATTENTE = 'liste_d_attente'; import { x } from './store';") }),
     },
     {
-      dit: 'la fonction dit sa nouvelle version (2026-11-26-a, la liste d attente)',
-      /* Une version plus récente se pose devant (29 novembre 2026, la saison des fêtes) : ce lot y reste dit. */
+      /* 2026-11-26-b (le retour au pays, B6) est passée par-dessus : la liste d'attente reste dite dans l'histoire de la version. */
+      dit: 'la fonction dit la liste d attente dans sa version (2026-11-26-a)',
       ok: (s) => /const VERSION = '[^'\n]*2026-11-26-a · la liste d attente/.test(s.fonction),
-      casse: (s) => ({ ...s, fonction: remplace(s.fonction, "const VERSION = '2026-11-26-a · la liste d attente d un jour plein ({ prevenir: place }, du site et de Ma Couronne, table liste_d_attente 0252, bloc ⟨liste-d-attente⟩) ; ", "const VERSION = '") }),
+      casse: (s) => ({ ...s, fonction: remplace(s.fonction, "; 2026-11-26-a · la liste d attente d un jour plein ({ prevenir: place }, du site et de Ma Couronne, table liste_d_attente 0252, bloc ⟨liste-d-attente⟩) ", ' ') }),
     },
     {
       dit: 'la porte « prevenir » passe avant le seau des depots et avant la reservation de Ma Couronne',

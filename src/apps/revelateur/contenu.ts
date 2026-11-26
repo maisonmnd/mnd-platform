@@ -1648,6 +1648,25 @@ export const PAGES: Page[] = [
     jsonld: 'aucun',
     court: 'Réserver',
   },
+  /* ── LE RETOUR AU PAYS — 26 novembre 2026 ─────────────────────────────
+     « La diaspora, avant les fêtes » (audit du Trône, validé par Yéman). La
+     même réservation que /reserver/, avec en tête la saison et les dates de
+     son séjour à Cotonou (îlot `reserver`, bloc SejourDuRetour) : les jours
+     proposés sont ceux de son séjour, aux heures de Cotonou. Le lien se
+     partage, depuis le Trône (Classement › Le retour au pays) et Ma Couronne. */
+  {
+    chemin: '/retour-au-pays/',
+    titre: 'Le retour au pays : réserver de l’étranger · Maison MND',
+    description: 'Réservez votre place à la Maison MND depuis l’étranger : vos dates de séjour à Cotonou, votre rituel, aux heures de Cotonou. Pour les fêtes et l’été.',
+    h1: 'Vous rentrez à Cotonou ?',
+    sur: 'Le retour au pays',
+    ligne: 'Vos dates de séjour, votre rituel, votre place : tout se réserve d’ici, aux heures de Cotonou.',
+    besoin: 'inconnu',
+    ilot: 'reserver',
+    ton: 'reservation',
+    jsonld: 'aucun',
+    court: 'Retour au pays',
+  },
   /* ── LA PAGE DU RENDEZ-VOUS — 3 novembre 2026 ─────────────────────────
      « Add a "Déplacer/Annuler" WhatsApp link to the confirmation message »
      et « an .ics calendar link » (Yéman). Les deux boutons du modèle

@@ -9,6 +9,8 @@ import {
 } from '../agenda';
 import { minutesDeCotonou } from '../../../shared/place-du-serveur';
 import { momentDuSalon } from '../../../shared/calendrier';
+import SejourDuRetour, { estLaPageDuRetour, useSejourDuRetour } from './SejourDuRetour';
+import { PARCOURS_DU_RETOUR, dansLeSejour } from '../../../shared/retour-au-pays-pur';
 import {
   dateDite, etatDuJour, flechesDuMois, grilleDuMois, LETTRES_DE_LA_SEMAINE, libelleDuJour, moisAMontrer, moisApres,
   sensDuGlisse, titreDuMois,
@@ -411,6 +413,8 @@ function Calendrier({ besoin: besoinInitial, initiales, surLaPorte }: Props) {
      dernier jour du troisième mois qui suit (`horizonDuSite`, la borne du
      serveur), la même fenêtre que main.ts précharge. */
   const [horizon] = useState(() => horizonDuSite());
+  /* LE RETOUR AU PAYS (26 novembre 2026) : sur /retour-au-pays/, les jours de son séjour seuls. */
+  const sejourDuRetour = useSejourDuRetour();
   /* L'HEURE QUI PASSE, PAGE OUVERTE — 12 novembre 2026. Le jour même s'ouvre
      (« les horaires d'aujourd'hui qui sont déjà passés, il ne faut plus les
      montrer », Yéman) : une page chargée à 11 h 59 montrait encore 12 h à
@@ -840,7 +844,7 @@ function Calendrier({ besoin: besoinInitial, initiales, surLaPorte }: Props) {
 
   /* Les jours qui ont au moins une heure libre pour TOUS les gestes cochés,
      sur tout l'horizon (6 novembre 2026 : ce mois et les trois suivants). */
-  const jours = useMemo(() => {
+  const joursDuSite = useMemo(() => {
     if (!agenda || serviceIds.length === 0 || occupesEtat !== 'frais') return [];
     /* À la minute qui bat : aujourd'hui sans ses heures commencées, et aucun
        jour déjà passé (une page restée ouverte après minuit). */
@@ -851,6 +855,8 @@ function Calendrier({ besoin: besoinInitial, initiales, surLaPorte }: Props) {
       .map((iso) => ({ iso, heures: heuresLibres({ agenda: agendaAuCalibre ?? agenda, dateIso: iso, serviceIds, occupes, places: placesParJour, maintenant, lourde: teteLourde(lockCountAnnonce) }) }))
       .filter((j) => j.heures.length > 0);
   }, [agenda, agendaAuCalibre, serviceIds, occupes, placesParJour, occupesEtat, minute, lockCountAnnonce]);
+  /* LE RETOUR AU PAYS (26 novembre 2026) : sur /retour-au-pays/, seuls les jours de son séjour. */
+  const jours = useMemo(() => joursDuSite.filter((j) => dansLeSejour(sejourDuRetour, j.iso)), [joursDuSite, sejourDuRetour]);
 
   const heuresDuJour = jours.find((j) => j.iso === jour)?.heures ?? [];
   /* L'HEURE CHOISIE QUI VIENT DE COMMENCER (12 novembre 2026) : elle quitte
@@ -1075,6 +1081,8 @@ function Calendrier({ besoin: besoinInitial, initiales, surLaPorte }: Props) {
                lit `dial` depuis le 9 octobre, la page ne l'envoyait pas, et un
                numéro français devenait un numéro béninois. */
             dial: indicatif, pourQui,
+            /* La porte du retour au pays (26 novembre 2026) : l'acompte de la saison, la note au Trône. */
+            ...(estLaPageDuRetour() ? { parcours: PARCOURS_DU_RETOUR } : {}),
             ...(cleDuDepot.current ? { cle: cleDuDepot.current } : {}),
             page: location.pathname, campagne: campagne() || undefined, consentement: true,
           },
@@ -2193,7 +2201,7 @@ export default function Reserver({ besoin: besoinInitial, initiales }: Props) {
     try { history.replaceState(null, '', `${location.pathname}${codePose ? `?code=${encodeURIComponent(codePose)}` : ''}`); } catch { /* sans histoire */ }
     setBesoin('');
   };
-  if (besoin && besoin !== 'inconnu') return <><BanniereDInvitation /><Calendrier besoin={besoin} initiales={initiales} surLaPorte={surLaPorte} /></>;
+  if (besoin && besoin !== 'inconnu') return <><BanniereDInvitation /><SejourDuRetour /><Calendrier besoin={besoin} initiales={initiales} surLaPorte={surLaPorte} /></>;
   /* LE CODE PASSE LA PORTE — 9 octobre 2026. L'amie qui arrive de /m/ porte
      `?code=` sans parcours ; « entretien » réécrivait l'adresse en
      `?besoin=` seul, et le calendrier, qui relit l'adresse en montant, ne
@@ -2211,6 +2219,7 @@ export default function Reserver({ besoin: besoinInitial, initiales }: Props) {
   return (
     <>
     <BanniereDInvitation />
+    <SejourDuRetour />
     <div className="porte-rdv" role="group" aria-labelledby="porte-rdv-titre">
       <h3 id="porte-rdv-titre">Vous avez déjà des locks ?</h3>
       <button type="button" className="porte-rdv__choix" onClick={() => choisit('entretien')}>

@@ -1,0 +1,14 @@
+/* LE SÉJOUR À COTONOU — 26 novembre 2026 (« La diaspora, avant les fêtes »).
+   Le bloc en tête de la page /retour-au-pays/ : la saison, puis ses dates de
+   séjour touchées dans le mois. La grille reprend celle du calendrier du site
+   (`.mois-du-site*`) ; seuls s'ajoutent le bloc et les jours du séjour, en
+   indigo pâle cerclé. Les couleurs du site, et elles seules. */
+.sejour-retour { min-width: 0; margin: 0 0 22px; padding: 16px 14px 14px; background: var(--carte); border: 1px solid var(--filet); border-radius: 4px; }
+.sejour-retour h3 { margin: 6px 0 8px; font-family: var(--serif); font-weight: 300; font-size: 26px; line-height: 1.15; color: var(--titre); }
+.sejour-retour .corps { margin: 0 0 8px; }
+.sejour-retour .legende { margin: 6px 0 0; }
+.sejour-retour__mois { margin-top: 12px; }
+.mois-du-site__jour.sejour-retour__dans { color: var(--titre); background: var(--indigo-pale); box-shadow: inset 0 0 0 1px var(--titre); }
+.mois-du-site__jour.sejour-retour__dans.est-choisi { color: var(--fort-texte); background: var(--sombre); box-shadow: none; }
+.sejour-retour__dit { margin-top: 12px; }
+.sejour-retour__dit .btn { margin-top: 10px; }

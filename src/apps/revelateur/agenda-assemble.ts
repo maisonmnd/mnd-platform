@@ -69,6 +69,8 @@ export function assembleLAgenda(l: LignesDeLAgenda, branchIdDonne?: string): Age
     bandSets: bandSets && typeof bandSets === 'object' ? bandSets : {},
     baremeSuspendu: reglages.baremeSuspendu === true,
     formules,
+    /* La saison du retour au pays (26 novembre 2026) : la page /retour-au-pays/ la lit. */
+    ...((reglages as { saisonDuRetour?: unknown }).saisonDuRetour !== undefined ? { saisonDuRetour: (reglages as { saisonDuRetour?: unknown }).saisonDuRetour } : {}),
   };
 }
 

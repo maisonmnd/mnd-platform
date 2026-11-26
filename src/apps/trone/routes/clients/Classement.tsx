@@ -14,6 +14,7 @@ import {
   type FicheDuClassement, type Libelle, type ResultatDuClassement,
 } from '../../../../shared/classement-pur';
 import { todayISO, useBranchAppointments, useBranchClients } from './_shared';
+import RetourAuPays from './RetourAuPays';
 import './classement.css';
 
 /* ══ LE CLASSEMENT DES CLIENTES — 20 novembre 2026 ═══════════════════════
@@ -146,6 +147,9 @@ export default function Classement() {
       {/* Une marque que la Maison créerait reste visible. */}
       {marques.some((x) => categories.some((c) => c.id === x.cle)) && <div className="trc-cl-axe">Vos marques</div>}
       {marques.filter((x) => categories.some((c) => c.id === x.cle)).map((x) => bouton(`m:${x.cle}`, x.nom, compte((r) => r.marques.includes(x.cle))))}
+      {/* LE RETOUR AU PAYS (26 novembre 2026) : la saison de la diaspora. */}
+      <div className="trc-cl-axe">La saison</div>
+      {bouton('retour', 'Le retour au pays', compte((r, f) => r.groupe === 'diaspora' && !f.essai && !f.locksDefaits))}
     </nav>
   );
 
@@ -164,6 +168,7 @@ export default function Classement() {
                 enregistre={enregistreP} annule={() => setBrouillonP(null)} proposes={() => setBrouillonP({ ...CRITERES_PROPOSES })}
                 compte={compte} categories={categories} brouillonsCat={brouillonsCat} changeCat={changeCat} enregistreCat={enregistreCat}
                 supprimeCat={supprimeCat} creeCat={creeCat} fiches={fiches} total={fiches.length} />
+            : vue === 'retour' ? <RetourAuPays fiches={fiches} res={res} />
             : <VueListe vue={vue} fiches={fiches} res={res} etapes={etapes} marques={marques} categories={categories} p={p} aujourdhui={aujourdhui}
                 cherche={cherche} setCherche={setCherche} ouvert={ouvert} setOuvert={setOuvert} estModifiee={estModifiee} poseLeChoix={poseLeChoix}
                 modifieLaDefinition={modifieLaDefinition} />}

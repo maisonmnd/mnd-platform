@@ -98,6 +98,9 @@ export type AgendaDeLaMaison = {
       réservent le plus, posées par le Trône (useFormulesRapides). Absentes
       d'un agenda mis en cache avant ce jour : on les lit donc `?? []`. */
   formules?: FormuleRapide[];
+  /** LA SAISON DU RETOUR AU PAYS (26 novembre 2026) : `mnd_settings.saisonDuRetour`,
+      lue par la page /retour-au-pays/ (shared/retour-au-pays-pur). */
+  saisonDuRetour?: unknown;
 };
 
 type Doc<T> = { key: string; data: T };

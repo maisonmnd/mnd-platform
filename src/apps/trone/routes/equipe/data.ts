@@ -648,7 +648,10 @@ export type Envoi = {
     | 'apres-seance'
     /* LES ENVOIS PROGRAMMÉS (13 novembre 2026, shared/envois-programmes-pur) :
        « Programmer un WhatsApp », écrit au Trône, porté par le facteur. */
-    | 'programme';
+    | 'programme'
+    /* LE RETOUR AU PAYS (26 novembre 2026, shared/retour-au-pays-pur) : le
+       message de la saison, parti à la main ; noté, jamais porté. */
+    | 'retour-au-pays';
   /** Le papier de Grenat : le reçu ou la facture à régler, son montant, le jour du dépôt. */
   papier?: 'recu' | 'facture';
   montantXof?: number;

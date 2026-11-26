@@ -29,6 +29,8 @@ export const COPIES = [
   { bloc: 'billet-regle', source: 'src/shared/billet-regle-pur.ts', cibles: [FONCTION] },
   /* Déplacer depuis le site (7 novembre 2026) : la règle des 24 heures, jugée par demande-submit. */
   { bloc: 'deplacer-du-site', source: 'src/shared/deplacer-du-site-pur.ts', cibles: ['supabase/functions/demande-submit/index.ts'] },
+  /* Le retour au pays (26 novembre 2026) : la saison et son acompte, jugés par demande-submit. */
+  { bloc: 'retour-au-pays', source: 'src/shared/retour-au-pays-pur.ts', cibles: ['supabase/functions/demande-submit/index.ts'] },
   /* Ce qui va partir (5 novembre 2026, repris le 8) : la clé d'un message, l'arrêt
      d'avance, la pause d'un modèle et la veille d'Opale, dans le facteur et
      chaque fonction qui dépose. « Contrôler chaque message qui part, à qui, et

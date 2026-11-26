@@ -1,5 +1,6 @@
 import { asset } from '../../shared/asset';
 import FermetureAnnoncee from './FermetureAnnoncee';
+import SaisonDuRetour from './SaisonDuRetour';
 import RituelEnCours from './RituelEnCours';
 import ARegler from './ReglerAvantApres';
 import { TexteFon } from '../../ds/fon';
@@ -992,6 +993,8 @@ export function HomeTab({
         {/* LA FERMETURE ANNONCÉE (6 novembre 2026) : la Maison fermée bientôt,
             ou en ce moment, et le jour où elle rouvre. En haut du contenu. */}
         <FermetureAnnoncee />
+        {/* LE RETOUR AU PAYS (26 novembre 2026) : pendant la saison, à la diaspora seule. */}
+        <SaisonDuRetour onOpenBooking={() => onOpenBooking()} />
 
         {/* L'ORDRE DE L'ACCUEIL (8 novembre 2026) : la séance, les deux gestes,
             la formule, la prochaine marche, les offres, le reste en liste. */}

@@ -7,6 +7,7 @@ import type { ReglagesDictee } from './dictee-pur';
 import type { ReglagesAssistants } from './assistants-pur';
 import type { ReglagesDuLivre } from './maison-intelligente-pur';
 import type { ReglagesDeLEquipeDuMatin } from './equipe-du-matin-pur';
+import type { ReglageDuRetour } from './retour-au-pays-pur';
 
 /* Paramètres de la Maison — persistés en localStorage (clé `mnd_settings`).
    Jours & heures d'ouverture, bascules de rituel/notifications, et les liens
@@ -101,6 +102,10 @@ export type Settings = {
   /** @deprecated Ancienne liste — toutes les prestations au taux global.
       Encore lue en repli tant que des réglages d'avant la bascule circulent. */
   depositServiceIds?: string[];
+  /** LA SAISON DU RETOUR AU PAYS (26 novembre 2026, shared/retour-au-pays-pur) :
+      ses fenêtres, son acompte (absent : la règle ci-dessus), une attention.
+      Absente : les fenêtres par défaut, sans acompte propre. */
+  saisonDuRetour?: ReglageDuRetour & { modifieLe?: string; modifiePar?: string };
   /** Frais de livraison à domicile (XOF). Lu par Ma Couronne · Gamme. */
   deliveryFeeXof: number;
   /** Ouvre l'encaissement en devise étrangère à la Caisse. Exceptionnel : on
