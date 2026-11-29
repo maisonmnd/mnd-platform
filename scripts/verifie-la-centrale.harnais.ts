@@ -8,7 +8,7 @@ import {
   unitesParColis, facteurEntre, uniteNormale, unitesDites, enXof, prixColisPour, colisPourBesoin,
   partageAuFranc, calculeScenario, jugeLesOffres, proposeLesStrategies,
   attributsDe, attributsInvalides, variantesDe, doublonsProbables, champHonnete, aCompleter,
-  amortissement, sousGarantie,
+  amortissement, sousGarantie, coutMoyenPondere, familleDeLUsage, planDApprobation, echeancesDuBon, fiabiliteLue,
   type Scenario, type Offre, type ContexteChoix, type Besoin, type Categorie, type BrouillonProduit,
 } from '../src/shared/centrale-d-achat-pur';
 
@@ -218,6 +218,29 @@ dit('un nom presque identique : à lier', 'a', doublonsProbables({ nom: 'Gel Éc
 dit('« 236ml » et « 236 ml » : le même nom, très proche', 'tres_proche', doublonsProbables({ nom: 'Gel Éco Styler Krystal 236ml' }, fiches)[0]?.force);
 dit('pour un import, le poids du colis est exigé', ['le prix', 'la devise', 'la quantité par colis', 'le poids du colis'], aCompleter(brouillon, { poidsRequis: true }));
 dit('une autre couleur n’est pas un doublon', [], doublonsProbables({ nom: 'Mèches X-Pression Super Braid', attributs: { couleur: '1B' } }, fiches, ['couleur']));
+
+/* ── ⑤ LE CYCLE ─────────────────────────────────────────────────────── */
+dit('le coût moyen : 10 en rayon à 100, 10 qui arrivent à 200 → 150', 150, coutMoyenPondere(10, 100, 10, 200));
+dit('une réserve vide prend le prix qui arrive', 200, coutMoyenPondere(0, 100, 10, 200));
+dit('une fiche sans prix prend le prix qui arrive', 1.6, coutMoyenPondere(40, 0, 10, 1.6));
+dit('un cadeau du fournisseur ne fait pas baisser le reste', 100, coutMoyenPondere(10, 100, 5, 0));
+dit('un stock négatif (vendu avant d’être compté) prend le prix qui arrive', 200, coutMoyenPondere(-3, 100, 10, 200));
+dit('la revente fait une fiche Revente', 'revente', familleDeLUsage('revente'));
+dit('l’investissement fait une fiche Équipement', 'equipement', familleDeLUsage('investissement'));
+dit('le marketing fait une fiche Fourniture', 'fourniture', familleDeLUsage('marketing'));
+const plan = planDApprobation(scenario);
+dit('approuver fait un bon par fournisseur', 1, plan.bons.length);
+dit('… ses lignes en unités de stock', [200, 50], plan.bons[0].lignes.map((l) => l.quantite));
+dit('… au prix de la marchandise seule', 300, plan.bons[0].lignes[0].prixUnitaireXof);
+dit('… et au coût de revient, frais compris', Math.round((l1.totalXof / 200) * 100) / 100, plan.bons[0].lignes[0].coutRevientUnitaireXof);
+dit('rien ne bloque un scénario complet', [], plan.erreurs);
+vrai('un frais non réparti bloque l’approbation', planDApprobation({ ...scenario, lignes: scenario.lignes.map((l) => (l.id === 'l2' ? { ...l, poidsColisKg: undefined } : l)) }).erreurs.length > 0);
+vrai('un taux manquant bloque l’approbation', planDApprobation({ ...scenario, taux: {} }).erreurs.some((t) => t.includes('taux')));
+vrai('un panier vide ne s’approuve pas', planDApprobation({ ...scenario, lignes: [], frais: [] }).erreurs.includes('Le panier est vide.'));
+dit('30 % d’acompte : l’acompte, puis le solde', [{ quoi: 'Acompte 30 %', xof: 30000 }, { quoi: 'Solde', xof: 70000 }], echeancesDuBon(100000, 30));
+dit('sans acompte dit, tout à la commande', [{ quoi: 'Paiement', xof: 100000 }], echeancesDuBon(100000, undefined));
+dit('la fiabilité : 97 conformes sur 100', 0.97, fiabiliteLue([{ quantiteRecue: 97, defectueux: 3 }]));
+dit('rien de reçu : inconnue, pas parfaite', null, fiabiliteLue([{ quantiteRecue: 0 }]));
 
 /* ── L'ÉQUIPEMENT ───────────────────────────────────────────────────── */
 dit('un casque à 360 000 F sur 36 mois, un an après', { parMoisXof: 10000, restantXof: 240000, moisEcoules: 12 }, amortissement(360000, '2026-01-15', 36, '2027-01-20'));

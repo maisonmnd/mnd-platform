@@ -1,6 +1,7 @@
 import { createStore, useStore, uid } from './store';
 import { productsStore, type Product } from './catalog';
 import { declareChampsDerives } from './file-d-attente';
+import { coutMoyenPondere } from './centrale-d-achat-pur';
 
 /* LE STOCK & LES ACHATS — le compagnon du catalogue.
 
@@ -33,13 +34,21 @@ import { declareChampsDerives } from './file-d-attente';
    touche une fiche REVENTE liée le réécrit depuis le journal. Personne d'autre
    ne doit l'écrire — c'est le journal qui parle, le miroir répète. */
 
-export type FamilleProduit = 'revente' | 'consommable' | 'meches' | 'jetable';
+/* DEUX FAMILLES DE PLUS — 29 novembre 2026 (La Centrale d'achat, choix
+   « familles »). La famille dit COMMENT le Trône traite un produit ; ce qu'il
+   EST (des mèches de 60 cm, un shampoing d'un litre) se dit par sa catégorie
+   et ses attributs (`categorieId`, `attributs`, shared/centrale.ts). Aucun
+   code existant n'est renuméroté : les deux familles ont leurs propres
+   préfixes. */
+export type FamilleProduit = 'revente' | 'consommable' | 'meches' | 'jetable' | 'equipement' | 'fourniture';
 
 export const FAMILLES: Record<FamilleProduit, { code: string; nom: string; dit: string }> = {
   revente: { code: 'PRD-REV', nom: 'Revente', dit: 'Vendu tel quel à la cliente, le prix de vente vit sur sa fiche Gamme.' },
   consommable: { code: 'PRD-CON', nom: 'Consommable', dit: 'Utilisé pendant les soins. Un coût par prestation, jamais un prix.' },
   meches: { code: 'PRD-MEC', nom: 'Mèches', dit: 'Les extensions du Studio, comptées au paquet.' },
   jetable: { code: 'PRD-JET', nom: 'Jetable', dit: 'Gants, aiguilles, coton, le petit matériel qui part vite.' },
+  equipement: { code: 'PRD-EQP', nom: 'Équipement', dit: 'Ce qui dure : casque, fauteuil, tondeuse. Garantie, entretien, amortissement.' },
+  fourniture: { code: 'PRD-FOU', nom: 'Fourniture', dit: 'Tenues, papiers, cartes, emballages : ce que la Maison utilise sans le vendre ni le poser sur une tête.' },
 };
 
 export type Fournisseur = {
@@ -53,6 +62,15 @@ export type Fournisseur = {
   delaiJours?: number;
   conditionsPaiement?: string;
   actif: boolean;
+  /* ── POUR LA CENTRALE D'ACHAT — 29 novembre 2026. Tous facultatifs :
+     un fournisseur d'avant reste local, payé comptant, sans course. */
+  /** Absent = locale. L'international passe par l'envoi, le fret et la douane. */
+  origine?: 'locale' | 'internationale';
+  pays?: string;
+  /** La part payée à la commande, en % (absent = tout à la commande). */
+  acomptePct?: number;
+  /** Ce que coûte la course jusqu'au salon, en XOF. */
+  livraisonXof?: number;
 };
 
 export type ProduitStock = {
@@ -78,6 +96,13 @@ export type ProduitStock = {
   /** L'ingrédient du Laboratoire que cette fiche incarne — le lien qui rend la
       réserve des formules réelle. Voir shared/laboratoire.ts. */
   labIngredient?: string;
+  /* ── CE QU'ELLE EST — 29 novembre 2026 (La Centrale d'achat). La
+     catégorie et ses attributs se déclarent dans `achats_categories`,
+     jamais dans le code ; `modeleId` réunit les variantes d'un même
+     modèle (une fiche par couleur et par longueur). */
+  categorieId?: string;
+  attributs?: Record<string, string | number | boolean>;
+  modeleId?: string;
 };
 
 export type TypeMouvement = 'entree_achat' | 'sortie_vente' | 'sortie_service' | 'fabrication' | 'ajustement' | 'perte';
@@ -131,6 +156,19 @@ export type CommandeFournisseur = {
   saisieId?: string;
   photos?: { chemin: string; nom: string; type: string; taille: number }[];
   depenseId?: string;
+  /* ── NÉ D'UN SCÉNARIO DE LA CENTRALE — 29 novembre 2026. Le scénario
+     approuvé qui l'a fait naître, et chaque paiement fait (acompte, solde,
+     fret…), chacun avec la dépense qu'il a écrite. Absents ailleurs. */
+  scenarioId?: string;
+  paiements?: PaiementDuBon[];
+};
+
+export type PaiementDuBon = {
+  id: string;
+  quoi: string;
+  xof: number;
+  date: string;
+  depenseId: string;
 };
 
 export type LigneCommande = {
@@ -142,6 +180,14 @@ export type LigneCommande = {
   /** Figé à la commande : le prix d'achat du jour peut bouger ensuite. */
   prixAchatUnitaireXof: number;
   quantiteRecue: number;
+  /* ── LA CENTRALE — 29 novembre 2026. Ce que coûte UNE unité de stock
+     arrivée au salon, frais compris, figé à l'approbation : c'est lui qui
+     entre dans le coût moyen de la fiche à la réception. Puis le contrôle :
+     ce qui est arrivé abîmé n'entre pas au stock, et se compte ici. */
+  coutRevientUnitaireXof?: number;
+  colis?: number;
+  uniteColis?: string;
+  defectueux?: number;
 };
 
 /** La recette d'un service — ce qu'une prestation consomme, en quantités connues. */
@@ -761,6 +807,22 @@ export function recevoirLigne(
   if (commande.statut === 'annulee' || commande.statut === 'recue') return { ok: false, erreur: 'Ce bon est clos.' };
 
   const q = Math.round(quantiteRecue);
+  /* LE COÛT MOYEN PONDÉRÉ — 29 novembre 2026 (La Centrale, choix « cump »).
+     Le prix d'achat de la fiche devient la moyenne de ce qui est en rayon et
+     de ce qui arrive : au coût de revient figé quand le bon vient de la
+     Centrale (frais compris), au prix de la ligne sinon. Calculé AVANT
+     d'écrire l'entrée, contre le stock dérivé. Poste froid : le stock ne se
+     sait pas encore, le prix ne bouge pas (sauf une fiche encore sans prix). */
+  const fiche = produitsStockStore.get().find((p) => p.id === ligne.produitId);
+  const cout = ligne.coutRevientUnitaireXof ?? ligne.prixAchatUnitaireXof;
+  if (fiche && cout > 0) {
+    const nouveau = journalFroid()
+      ? (fiche.prixAchatXof > 0 ? fiche.prixAchatXof : cout)
+      : coutMoyenPondere(stockDe(fiche.id, mouvementsStockStore.get()), fiche.prixAchatXof, q, cout);
+    if (nouveau !== fiche.prixAchatXof) {
+      produitsStockStore.set((prev) => prev.map((p) => (p.id === fiche.id ? { ...p, prixAchatXof: nouveau } : p)));
+    }
+  }
   ecrireMouvement({
     branchId: ligne.branchId, date, type: 'entree_achat', produitId: ligne.produitId,
     quantite: q, reference: commande.numero,

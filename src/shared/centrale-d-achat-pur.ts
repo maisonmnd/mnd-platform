@@ -1080,6 +1080,89 @@ export function doublonsProbables(
   return sortie.sort((x, y) => y.ressemblance - x.ressemblance);
 }
 
+/* ═══════════════════ ⑤ LE CYCLE ═══════════════════ */
+
+/** LE COÛT MOYEN PONDÉRÉ (choix « cump ») : ce qui est en rayon et ce qui
+    arrive, chacun à son prix. Une réserve vide ou sans prix prend le prix
+    qui arrive ; un coût d'arrivée nul ne change rien (un cadeau du
+    fournisseur ne fait pas baisser le prix du reste). */
+export function coutMoyenPondere(stockAvant: number, prixAvant: number, quantite: number, cout: number): number {
+  if (!(quantite > 0) || !(cout > 0)) return prixAvant;
+  if (!(stockAvant > 0) || !(prixAvant > 0)) return Math.round(cout * 100) / 100;
+  return Math.round(((stockAvant * prixAvant + quantite * cout) / (stockAvant + quantite)) * 100) / 100;
+}
+
+/** La famille d'une fiche née d'une ligne libre, lue sur son usage. */
+export const familleDeLUsage = (u: Usage): 'revente' | 'consommable' | 'equipement' | 'fourniture' =>
+  u === 'revente' ? 'revente' : u === 'consommation' ? 'consommable' : u === 'investissement' ? 'equipement' : 'fourniture';
+
+export type LigneDuBon = {
+  ligneId: string;
+  produitId?: string;
+  libelle: string;
+  uniteStock: string;
+  usage: Usage;
+  /** En UNITÉS DE STOCK : c'est ce que la réception fera entrer au journal. */
+  quantite: number;
+  colis: number;
+  uniteColis: string;
+  /** La marchandise seule, par unité de stock, en XOF. */
+  prixUnitaireXof: number;
+  /** Marchandise et frais, par unité de stock : ce qui entre au coût moyen. */
+  coutRevientUnitaireXof: number;
+};
+
+export type PlanDApprobation = {
+  bons: { fournisseurId: string; lignes: LigneDuBon[]; marchandiseXof: number; totalXof: number }[];
+  erreurs: string[];
+};
+
+/** CE QU'APPROUVER ÉCRIRAIT : un bon par fournisseur, ses lignes en unités de
+    stock au prix figé et au coût de revient figé. Rien ne s'approuve tant
+    qu'une erreur reste (un taux, un emballage, un frais non réparti). */
+export function planDApprobation(s: Scenario, r: ResultatScenario = calculeScenario(s)): PlanDApprobation {
+  const erreurs = r.alertes.filter((a) => a.niveau === 'erreur').map((a) => a.texte);
+  if (r.nonRepartiXof > 0) erreurs.push(`${mille(r.nonRepartiXof)} de frais ne trouvent pas de ligne.`);
+  const parF = new Map<string, LigneDuBon[]>();
+  s.lignes.forEach((l, i) => {
+    const c = r.lignes[i];
+    if (!(l.colis > 0) || !(c.unites > 0)) return;
+    if (!String(l.libelle ?? '').trim()) { erreurs.push('Une ligne n’a pas de nom.'); return; }
+    const liste = parF.get(l.fournisseurId) ?? [];
+    liste.push({
+      ligneId: l.id, produitId: l.produitId, libelle: l.libelle.trim(), uniteStock: l.uniteStock, usage: l.usage,
+      quantite: c.unites, colis: l.colis, uniteColis: uniteNormale(l.emballage.unite),
+      prixUnitaireXof: Math.round((c.marchandiseXof / c.unites) * 100) / 100,
+      coutRevientUnitaireXof: Math.round((c.totalXof / c.unites) * 100) / 100,
+    });
+    parF.set(l.fournisseurId, liste);
+  });
+  if (!parF.size) erreurs.push('Le panier est vide.');
+  const bons = [...parF.entries()].map(([fournisseurId, lignes]) => {
+    const ids = new Set(lignes.map((x) => x.ligneId));
+    const lc = r.lignes.filter((x) => ids.has(x.id));
+    return { fournisseurId, lignes, marchandiseXof: lc.reduce((t, x) => t + x.marchandiseXof, 0), totalXof: lc.reduce((t, x) => t + x.totalXof, 0) };
+  });
+  return { bons, erreurs: [...new Set(erreurs)] };
+}
+
+/** Ce qui se paie, et quand : l'acompte à la commande, le solde ensuite. */
+export function echeancesDuBon(marchandiseXof: number, acomptePct: number | undefined): { quoi: string; xof: number }[] {
+  const pct = acomptePct == null ? 100 : Math.min(100, Math.max(0, acomptePct));
+  if (pct >= 100 || pct <= 0) return [{ quoi: 'Paiement', xof: Math.round(marchandiseXof) }];
+  const acompte = Math.round((marchandiseXof * pct) / 100);
+  return [{ quoi: `Acompte ${pct} %`, xof: acompte }, { quoi: 'Solde', xof: Math.round(marchandiseXof) - acompte }];
+}
+
+/** LA FIABILITÉ LUE, JAMAIS SAISIE (choix « controle ») : la part des unités
+    reçues conformes, sur les bons reçus de ce fournisseur. Rien de reçu :
+    inconnue (null), pas « parfaite ». */
+export function fiabiliteLue(lignes: { quantiteRecue: number; defectueux?: number }[]): number | null {
+  let recu = 0; let mauvais = 0;
+  for (const l of lignes) { recu += Math.max(0, l.quantiteRecue) + Math.max(0, l.defectueux ?? 0); mauvais += Math.max(0, l.defectueux ?? 0); }
+  return recu > 0 ? Math.round(((recu - mauvais) / recu) * 100) / 100 : null;
+}
+
 /* ═══════════════════ L'ÉQUIPEMENT ═══════════════════ */
 
 /** L'AMORTISSEMENT LINÉAIRE d'un investissement : ce qu'il coûte chaque mois

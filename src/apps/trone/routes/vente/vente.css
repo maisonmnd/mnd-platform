@@ -1702,3 +1702,65 @@
   .trv-assistant { padding: 14px 14px 16px; }
   .trv-assistant__totaux { max-width: none; }
 }
+
+/* ══ LA CENTRALE D'ACHAT — 29 novembre 2026 ═══════════════════════════
+   Maquette HomPkSn9ikP45nGriLZjLm. Le panier en deux colonnes (le tableur,
+   et le bilan collant au-delà de 1180 px), les mêmes encres que le Magasin.
+   Les nombres viennent du moteur (centrale-d-achat-pur) ; ici, leur habit. */
+.trv-cen-barre { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; justify-content: space-between; margin: 14px 0 10px; }
+.trv-cen-scenarios { display: flex; flex-wrap: wrap; gap: 8px; }
+.trv-cen-scenario { appearance: none; cursor: pointer; text-align: left; font: inherit; display: grid; gap: 1px; min-width: 180px;
+  padding: 8px 12px; border: 1px solid var(--hairline); border-radius: 3px; background: var(--surface-card); color: var(--ink); }
+.trv-cen-scenario small { font-size: 10px; letter-spacing: .1em; text-transform: uppercase; color: var(--ink-soft); }
+.trv-cen-scenario b { font-weight: 400; font-variant-numeric: tabular-nums; }
+.trv-cen-scenario.is-on { background: var(--color-indigo); border-color: var(--color-indigo); color: var(--color-ivoire); }
+.trv-cen-scenario.is-on small { color: var(--color-ivoire); opacity: .75; }
+.trv-cen-panier { display: grid; gap: 16px; align-items: start; }
+@media (min-width: 1180px) { .trv-cen-panier { grid-template-columns: minmax(0, 1fr) 320px; } .trv-cen-bilan { position: sticky; top: 12px; } }
+.trv-cen-defile { overflow-x: auto; border: 1px solid var(--hairline); border-radius: 3px; background: var(--surface-card); }
+.trv-cen-table { border-collapse: collapse; width: 100%; font-size: 12.5px; }
+.trv-cen-table th { text-align: left; font-size: 9.5px; letter-spacing: .12em; text-transform: uppercase; color: var(--ink-soft); font-weight: 500;
+  padding: 8px 8px; border-bottom: 2px solid var(--hairline); white-space: nowrap; }
+.trv-cen-table td { padding: 6px 8px; border-bottom: 1px solid var(--hairline); vertical-align: middle; }
+.trv-cen-table tr:last-child td { border-bottom: none; }
+.trv-cen-table td.n, .trv-cen-table th.n { text-align: right; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.trv-cen-table tr.is-on td { background: var(--hover-veil); }
+.trv-cen-table .mnd-input, .trv-cen-table select { font-size: 12.5px; padding: 4px 6px; }
+.trv-cen-num { width: 76px; text-align: right; font-variant-numeric: tabular-nums; }
+.trv-cen-bilan { border: 1px solid var(--hairline); border-radius: 4px; background: var(--surface-card); padding: 14px; display: flex; flex-direction: column; gap: 12px; }
+.trv-cen-gros { font-family: var(--font-serif); font-weight: var(--weight-light, 300); font-size: 34px; line-height: 1; color: var(--color-indigo); font-variant-numeric: tabular-nums; }
+.trv-cen-titre { font-size: 9.5px; letter-spacing: .14em; text-transform: uppercase; color: var(--ink-soft); margin-bottom: 4px; }
+.trv-cen-ligne { display: flex; justify-content: space-between; gap: 10px; font-size: 12.5px; border-bottom: 1px dotted var(--hairline); padding: 2px 0; }
+.trv-cen-ligne span:last-child { font-variant-numeric: tabular-nums; white-space: nowrap; }
+.trv-cen-barre-cout { display: flex; height: 10px; border-radius: 2px; overflow: hidden; background: var(--hairline); }
+.trv-cen-barre-cout i { display: block; height: 100%; }
+.trv-cen-legende { display: flex; flex-wrap: wrap; gap: 3px 10px; font-size: 10.5px; color: var(--ink-soft); }
+.trv-cen-legende i { display: inline-block; width: 8px; height: 8px; border-radius: 1px; margin-right: 4px; }
+.trv-cen-alerte { font-size: 12px; padding: 6px 8px; border-radius: 3px; background: #FCF5E6; color: #9A6B1F; }
+.trv-cen-alerte--erreur { background: #FBF0ED; color: #96412E; }
+.trv-cen-mono { width: 30px; height: 30px; flex: none; border-radius: 3px; display: grid; place-items: center; font-family: var(--font-serif); font-size: 14px; color: var(--color-ivoire); background: var(--color-indigo); }
+.trv-cen-mono--revente { background: var(--color-copper); } .trv-cen-mono--investissement { background: #4A6B52; } .trv-cen-mono--usage_pro { background: #746F65; } .trv-cen-mono--marketing { background: #9A6B1F; }
+.trv-cen-article { display: flex; gap: 8px; align-items: center; min-width: 210px; }
+.trv-cen-article b { display: block; font-weight: 400; line-height: 1.25; }
+.trv-cen-petit { font-size: 11px; color: var(--ink-soft); }
+.trv-cen-manque { font-size: 11px; color: #9A6B1F; border: 1px dashed #E2CDA1; border-radius: 2px; padding: 1px 6px; }
+.trv-cen-chaine { font-family: var(--font-serif); font-size: 17px; color: var(--color-indigo); }
+.trv-cen-grille { display: grid; gap: 14px; grid-template-columns: repeat(auto-fit, minmax(290px, 1fr)); align-items: start; }
+.trv-cen-strategies { display: grid; gap: 12px; grid-template-columns: repeat(auto-fill, minmax(310px, 1fr)); align-items: start; }
+.trv-cen-strategie { border: 1px solid var(--hairline); border-radius: 4px; background: var(--surface-card); padding: 14px; display: flex; flex-direction: column; gap: 9px; }
+.trv-cen-strategie--tete { border-color: var(--color-copper); box-shadow: inset 0 3px 0 var(--color-copper); }
+.trv-cen-chiffres { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 6px; }
+.trv-cen-chiffres small { display: block; font-size: 9.5px; letter-spacing: .1em; text-transform: uppercase; color: var(--ink-soft); }
+.trv-cen-chiffres b { font-weight: 400; font-variant-numeric: tabular-nums; font-size: 13.5px; }
+.trv-cen-liste { margin: 0; padding-left: 16px; font-size: 12px; display: flex; flex-direction: column; gap: 3px; }
+.trv-cen-arbre { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 2px; font-size: 13px; }
+.trv-cen-arbre ul { list-style: none; margin: 2px 0 0 12px; padding: 0 0 0 10px; border-left: 1px solid var(--hairline); display: flex; flex-direction: column; gap: 2px; }
+.trv-cen-arbre button { appearance: none; cursor: pointer; width: 100%; text-align: left; font: inherit; border: none; border-radius: 3px; background: transparent;
+  color: var(--ink); padding: 4px 8px; display: flex; justify-content: space-between; gap: 8px; }
+.trv-cen-arbre button.is-on { background: var(--color-indigo); color: var(--color-ivoire); }
+.trv-cen-univers { display: grid; gap: 16px; align-items: start; }
+@media (min-width: 900px) { .trv-cen-univers { grid-template-columns: 250px minmax(0, 1fr); } }
+.trv-cen-puces { display: flex; flex-wrap: wrap; gap: 4px; }
+.trv-cen-puce { font-size: 11.5px; border: 1px solid var(--hairline); border-radius: 2px; padding: 0 6px; background: var(--surface-page, transparent); }
+.trv-cen-niveau { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; font-size: 12.5px; }
+.trv-cen-niveau .mnd-input { width: 90px; }
