@@ -5,7 +5,7 @@ import { attendsLaPorte } from './auth';
 import { serveurInjoignable } from './hors-ligne';
 import { litToutesLesPages } from './lecture-entiere';
 import { noteUneEcritureRecue } from './poids-de-la-memoire';
-import { contenuCanonique, memeContenu } from './meme-contenu';
+import { contenuCanonique, memeContenu, memeTexte } from './meme-contenu';
 import { arbitre, declareLecteurDeLigne, ecrisLaFile, gestesEntre, leGesteLocalTient, lisLaFile, noteLesConflits, oublieLeConflit, recus, type Conflit, type Entree } from './file-d-attente';
 import { avecNosChamps, fusionneLesChamps } from './fusion-des-champs';
 import { ongletEnPause } from './onglet-actif';
@@ -886,6 +886,16 @@ export function suppressionRefusee(
   return null;
 }
 
+/** LE SERVEUR PORTE-T-IL DÉJÀ CETTE LIGNE, TELLE QU'ON L'ENVERRAIT ? —
+    26 novembre 2026 (audit A3). Chaque colonne de l'envoi (l'identifiant,
+    la branche, le contenu, les colonnes en plus) se compare rangée à celle
+    du serveur ; une colonne absente et une colonne nulle se valent. Pur,
+    éprouvé par `verifie-les-ecritures-inutiles`. */
+export function dejaAuServeur(envoi: Record<string, unknown>, serveur: Record<string, unknown> | undefined): boolean {
+  if (!serveur) return false;
+  return Object.keys(envoi).every((k) => memeContenu(envoi[k] ?? null, serveur[k] ?? null));
+}
+
 /** Lie un magasin de collection (tableau d'objets à `id`) à une table distante. */
 /* ── LA PURGE DÉCLARÉE — 19 août 2026 ──────────────────────────────
    Le garde-fou des suppressions bloque tout effacement de masse : c'est lui
@@ -1153,13 +1163,15 @@ export function bindCollection<T extends WithId>(
   const rowOf = (it: T) => ({ id: it.id, branch_id: it.branchId ?? null, data: it, ...(options?.colonnes?.(it) ?? {}) });
 
   /* Les lignes du serveur, pour les seules lignes qui partent (20 novembre
-     2026), ou l'erreur qui a empêché de les lire. */
-  const litLesLignes = async (ids: readonly string[]): Promise<Map<string, unknown> | { erreur: string }> => {
-    const m = new Map<string, unknown>();
+     2026), ou l'erreur qui a empêché de les lire. Elles se lisent avec les
+     colonnes que l'envoi écrirait (26 novembre 2026, audit A3) : une ligne
+     que le serveur porte déjà, à l'identique, ne repart pas. */
+  const litLesLignes = async (ids: readonly string[], colonnes: string): Promise<Map<string, Record<string, unknown>> | { erreur: string }> => {
+    const m = new Map<string, Record<string, unknown>>();
     for (let i = 0; i < ids.length; i += 200) {
-      const { data, error } = await sb.from(table).select('id,data').in('id', ids.slice(i, i + 200));
+      const { data, error } = await sb.from(table).select(colonnes).in('id', ids.slice(i, i + 200));
       if (error) return { erreur: error.message };
-      for (const r of (data ?? []) as { id: string; data: unknown }[]) m.set(r.id, r.data);
+      for (const r of (data ?? []) as unknown as Record<string, unknown>[]) m.set(String(r.id), r);
     }
     return m;
   };
@@ -1168,7 +1180,15 @@ export function bindCollection<T extends WithId>(
     /* Le premier refus rencontré porte l'explication qui remontera à la
        pastille — un échec sans son message renvoie le comptoir à la console. */
     let refus: string | undefined;
-    const upserts = items.filter((it) => prev.get(it.id) !== next.get(it.id)).map(rowOf);
+    /* ══ LE CONTENU, PAS LE TEXTE — 26 novembre 2026 (audit A3) ══════════
+       Une ligne ne part que si son CONTENU a changé : reconstruite avec ses
+       champs dans un autre ordre, elle ne change rien (`memeTexte`). Les 317
+       fiches clientes avaient reçu 203 487 mises à jour, et chaque écriture
+       identique rafraîchissait l'heure de la ligne au serveur : un vrai geste
+       d'un autre poste pouvait alors perdre l'arbitrage. */
+    const upserts = items.filter((it) => !memeTexte(prev.get(it.id), next.get(it.id))).map(rowOf);
+    /* Les lignes réellement envoyées : le journal ne parle que d'elles. */
+    const envoyees = new Set<string>();
     const deletes: string[] = [];
     for (const id of prev.keys()) if (!next.has(id)) deletes.push(id);
     /* Le laissez-passer de purge se consomme ICI, qu'il serve ou non : une
@@ -1242,20 +1262,39 @@ export function bindCollection<T extends WithId>(
          écrit sur les autres champs. La ligne neuve part telle quelle. Une
          relecture ratée laisse partir la ligne comme avant : jamais pire
          qu'hier, et l'écriture ne reste pas bloquée. */
-      let envois = upserts;
-      const connues = upserts.filter((u) => prev.has(u.id)).map((u) => u.id);
-      if (connues.length) {
-        const distants = await litLesLignes(connues);
+      let envois: { id: string; [k: string]: unknown }[] = upserts;
+      /* ══ CE QUE LE SERVEUR PORTE DÉJÀ NE REPART PAS — 26 novembre 2026
+         (audit A3). La relecture d'avant l'envoi renvoyait la ligne même
+         quand le serveur la portait déjà telle quelle (l'autre poste avait
+         fait le même geste, ou notre envoi d'avant était arrivé sans qu'on
+         le sache). Les 2, 7 et 19 novembre, toute la table des rendez-vous
+         est repartie d'un coup (1 301 lignes, « posées » faute de repère),
+         identiques à celles du serveur. On relit donc aussi, quand l'envoi
+         est massif, les lignes que ce poste croit neuves ; une ligne que le
+         serveur porte à l'identique (contenu, branche, colonnes en plus)
+         sort de l'envoi. Une relecture ratée laisse tout partir, comme
+         avant : jamais pire qu'hier. */
+      const aRelire = (massif ? upserts : upserts.filter((u) => prev.has(u.id))).map((u) => u.id);
+      if (aRelire.length) {
+        const distants = await litLesLignes(aRelire, Object.keys(upserts[0]).join(','));
         if (distants instanceof Map) {
-          envois = upserts.map((u) => {
+          envois = [];
+          for (const u of upserts) {
             const base = prev.get(u.id);
             const leur = distants.get(u.id);
-            if (base === undefined || leur === undefined) return u;
-            const f = fusionneLesChamps(JSON.parse(base) as unknown, u.data, leur);
-            if (memeContenu(f.ligne, u.data)) return u;
-            fusions?.set(u.id, f.ligne);
-            return rowOf(f.ligne);
-          });
+            if (leur === undefined) { envois.push(u); continue; }
+            if (base === undefined) {
+              if (!dejaAuServeur(u, leur)) envois.push(u);
+              continue;
+            }
+            const f = fusionneLesChamps(JSON.parse(base) as unknown, u.data, leur.data);
+            const telleQuelle = memeContenu(f.ligne, u.data);
+            /* La fusion apporte les champs de l'autre poste : l'écran les
+               absorbe, que la ligne parte ou non. */
+            if (!telleQuelle) fusions?.set(u.id, f.ligne);
+            const envoi = telleQuelle ? u : rowOf(f.ligne);
+            if (!dejaAuServeur(envoi, leur)) envois.push(envoi);
+          }
         } else if (!seRattrape(distants.erreur)) {
           /* Sans réseau, l'envoi échouera de lui-même : rien à dire de plus. */
           console.warn(`[mnd-sync] ${table} : la relecture avant l'envoi a échoué (${distants.erreur}), les lignes partent entières.`);
@@ -1277,6 +1316,7 @@ export function bindCollection<T extends WithId>(
           syncMark.horsPortee(table); refuseeAuxDroits(tranche.map((u) => u.id)); return false;
         }
         if (error) { ok = false; refus ??= error.message; console.warn(`[mnd-sync] ${table} upsert:`, error.message); }
+        else for (const u of tranche) envoyees.add(u.id);
       }
     }
     if (deletes.length) {
@@ -1426,12 +1466,23 @@ export function bindCollection<T extends WithId>(
           ...(champs && champs.length ? { champs } : {}),
         });
 
+        /* ══ LE JOURNAL SE TAIT QUAND RIEN NE CHANGE — 26 novembre 2026
+           (audit A3). Il inscrivait « modifié » pour chaque ligne du diff,
+           même sans aucun champ changé : 181 850 lignes muettes, 71 Mo des
+           128 Mo du journal, dont 164 890 de la tempête de fin septembre. Il
+           ne parle plus que des lignes VRAIMENT envoyées, et une
+           modification sans champ nommé ne s'y inscrit plus (sur les pièces
+           qu'elle suit, la trace de la base, 0092, garde chaque écriture
+           réelle, champ par champ). */
         for (const u of upserts) {
+          if (!envoyees.has(u.id)) continue;
           const avantJson = prev.get(u.id);
           const apres = u.data as unknown as Record<string, unknown>;
           if (avantJson === undefined) { ligne('pose', u.id, apres); continue; }
           const avant = JSON.parse(avantJson) as Record<string, unknown>;
-          ligne('modifie', u.id, apres, champsChanges(avant, apres));
+          const champs = champsChanges(avant, apres);
+          if (champs.length === 0) continue;
+          ligne('modifie', u.id, apres, champs);
         }
         for (const id of deletes) {
           const avantJson = prev.get(id);
@@ -1493,7 +1544,7 @@ export function bindCollection<T extends WithId>(
         /* Ce que le serveur vient de recevoir sort de la file ; un geste
            posé pendant l'envoi y reste et partira au tour suivant. La file se
            compare à ce que CE POSTE a envoyé, avant fusion. */
-        sortDeLaFile(recus(attente, next));
+        sortDeLaFile(recus(attente, next, memeTexte));
         if (fusions.size === 0) {
           lastPushed = next;
         } else {
@@ -1567,6 +1618,64 @@ export function bindCollection<T extends WithId>(
     if (aPousser) planifiePoussee();
   };
 
+  /* ══ UNE PREMIÈRE LECTURE VIDE SE RELIT AVANT DE FAIRE FOI — 26 novembre
+     2026 (audit A3, « la première lecture vide ne repousse plus tout »).
+
+     CE QUI EST DÉJÀ JUSTE, ET RESTE : depuis le 30 juillet, une table vide
+     au serveur ne fait plus repousser le cache du navigateur ; le poste
+     s'aligne sur le vide, et seuls les gestes NEUFS de la file (des lignes
+     posées sur ce poste, jamais reçues) repartent. Aucun drapeau de « maison
+     neuve » n'est donc nécessaire : rien n'amorce le serveur depuis le cache.
+
+     CE QUI MANQUAIT : un vide d'UN INSTANT (la session pas encore reconnue
+     par la base, les droits qui hésitent au réveil) se lisait comme un vide
+     vrai. Le poste effaçait sa copie (écrans vides jusqu'à la relecture
+     suivante), repartait d'un repère vide (toute ligne revenue ensuite
+     passait pour neuve, et repartait en masse), et chaque geste en attente
+     sur une ligne connue tombait en conflit « supprimée ailleurs », hors de
+     la file. Désormais, quand ce poste a quelque chose à perdre (des lignes,
+     ou des gestes en attente), une première lecture vide n'est pas crue tout
+     de suite : rien n'est effacé ni envoyé, et l'on relit deux secondes
+     plus tard. Encore vide : le serveur fait foi, comme avant. Une table
+     vide sur un poste vide fait foi tout de suite ; un poste hors ligne ne
+     passe pas ici (sa lecture échoue, il garde sa copie). */
+  const RELECTURE_D_UNE_TABLE_VIDE_MS = 2_000;
+  let tableVideVueLe = 0;
+  /** Vrai quand cette lecture vide doit attendre sa relecture. */
+  const attendsLaRelecture = (lignes: readonly unknown[]): boolean => {
+    if (lignes.length > 0 || lu) return false;
+    const enMain = store.get().length;
+    if (enMain === 0 && attente.size === 0) return false;
+    if (tableVideVueLe === 0) {
+      tableVideVueLe = Date.now();
+      console.warn(`[mnd-sync] ${table} : la première lecture rend une table VIDE, et ce poste en garde ${enMain} ligne(s) et ${attente.size} geste(s) en attente. Rien n'est effacé ni envoyé ; on relit dans deux secondes.`);
+      setTimeout(() => { void relisLaTableVide(); }, RELECTURE_D_UNE_TABLE_VIDE_MS);
+    }
+    /* Une autre lecture pendant l'attente : la relecture prévue tranchera. */
+    return true;
+  };
+  const relisLaTableVide = async (): Promise<void> => {
+    if (lu || ongletEnPause()) return;
+    const { data, error } = await litTouteLaTable();
+    if (lu) return;
+    if (error || !data) {
+      /* La relecture échoue : la copie reste, et la prochaine lecture
+         recommence l'attente depuis le début. */
+      tableVideVueLe = 0;
+      if (error && estRefusDeDroit(error.message)) { syncMark.horsPortee(table); marqueTableResolue(table); return; }
+      rougeDeLecture = true;
+      if (error) syncMark.fail(table, error.message);
+      marqueTableResolue(table);
+      return;
+    }
+    const lignes = data.map((r) => (r as { data: T }).data);
+    if (lignes.length === 0) {
+      console.warn(`[mnd-sync] ${table} : relue, la table est toujours VIDE au serveur. Il fait foi : la copie de ce poste (${store.get().length} ligne(s)) cède, rien n'est renvoyé ; seuls les gestes neufs de la file repartent.`);
+    }
+    await premiereLecture(lignes);
+    lectureReussie();
+  };
+
   // 1. Hydratation — MAIS PAS AVANT QUE LA SESSION SOIT LÀ.
   void (async () => {
     /* SANS SESSION, « zéro ligne » NE VEUT PAS DIRE « serveur vide ».
@@ -1621,6 +1730,10 @@ export function bindCollection<T extends WithId>(
     }
     if (data && data.length) {
       await premiereLecture(data.map((r) => (r as { data: T }).data));
+    } else if (attendsLaRelecture([])) {
+      /* Vide, et ce poste a quelque chose à perdre : relu dans deux
+         secondes avant d'y croire (26 novembre 2026, voir plus haut). */
+      return;
     } else {
       /* Table serveur VIDE — ET LE SERVEUR FAIT FOI. On aligne le magasin local
          sur ce vide, sans rien pousser.
@@ -1695,6 +1808,9 @@ export function bindCollection<T extends WithId>(
        quand la session arrive apres le chargement du module — et il rejoue
        alors les gestes de la fenêtre froide comme l'hydratation. */
     if (!lu) {
+      /* Vide, et ce poste a quelque chose à perdre : la relecture prévue
+         tranchera (26 novembre 2026). */
+      if (attendsLaRelecture(items)) return;
       await premiereLecture(items);
       lectureReussie();
       if (confirmations !== confirmationsAuDepart) relisPlusTard();
@@ -1858,7 +1974,12 @@ export function bindCollection<T extends WithId>(
       if (deja) return deja.b;
       return lu ? lastPushed.get(id) : undefined;
     };
-    inscris(gestesEntre(avant, cur, new Date().toISOString(), connue, baseDe));
+    /* UNE LIGNE RECONSTRUITE, MÊME CONTENU, N'EST PAS UN GESTE (26 novembre
+       2026, audit A3) : `memeTexte`. Datée de maintenant et sans base avant
+       la première lecture, elle gagnait l'arbitrage contre une vraie écriture
+       d'un autre poste et la remettait en arrière. Rien ne change : rien ne
+       s'inscrit, et rien ne part. */
+    inscris(gestesEntre(avant, cur, new Date().toISOString(), connue, baseDe, memeTexte));
     if (!lu) return;
     planifiePoussee();
   });
@@ -2291,7 +2412,9 @@ export function bindDocument<T>(store: Store<T>, key: string): void {
   const envoieUneFois = async () => {
     const val = store.get();
     const j = JSON.stringify(val);
-    if (j === lastPushed) { if (attenteDoc.get(key)?.j === j) sortDuDoc(); syncMark.ok(`doc:${key}`); return; }
+    /* LE CONTENU, PAS LE TEXTE (26 novembre 2026, audit A3) : un réglage
+       reconstruit, champs rangés autrement, n'a rien à envoyer. */
+    if (memeTexte(j, lastPushed)) { if (memeTexte(attenteDoc.get(key)?.j, j)) sortDuDoc(); syncMark.ok(`doc:${key}`); return; }
     /* Noté AVANT de partir : l'écho, ou une relecture, peut arriver avant la
        réponse. */
     noteLEnvoi(j);
@@ -2309,7 +2432,7 @@ export function bindDocument<T>(store: Store<T>, key: string): void {
        repère déjà égal, disait « rien à envoyer », et l'écriture ne partait
        jamais. La même leçon avait été apprise pour les collections. */
     lastPushed = j;
-    if (attenteDoc.get(key)?.j === j) sortDuDoc();
+    if (memeTexte(attenteDoc.get(key)?.j, j)) sortDuDoc();
     syncMark.ok(`doc:${key}`);
   };
   function planifieLEnvoi(): void {
@@ -2331,7 +2454,10 @@ export function bindDocument<T>(store: Store<T>, key: string): void {
     if (ongletEnPause()) return;
     const j = JSON.stringify(store.get());
     if (applyingRemote) { vu = j; return; }
-    if (j === vu) return;
+    /* LE MÊME CONTENU N'EST PAS UN GESTE (26 novembre 2026, audit A3) :
+       inscrit, daté de maintenant, il gagnait contre le serveur à la
+       relecture suivante et le remettait sur la copie de l'appareil. */
+    if (memeTexte(j, vu)) { vu = j; return; }
     vu = j;
     /* LA PURGE DE DÉCONNEXION N'EST PAS UN GESTE — 10 octobre 2026 (revue
        de code). Les codes d'accès, primes, retenues, surcharges de paie et

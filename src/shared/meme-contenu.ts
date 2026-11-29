@@ -33,3 +33,26 @@ export function memeContenu(a: unknown, b: unknown): boolean {
   if (a === b) return true;
   return contenuCanonique(a) === contenuCanonique(b);
 }
+
+/* ══ DEUX TEXTES, LE MÊME CONTENU — 26 novembre 2026 (audit du Trône, A3,
+   « arrêter les écritures qui ne changent rien ») ═══════════════════════
+   La synchronisation garde chaque ligne en TEXTE (`JSON.stringify`) et
+   jugeait « changée » toute ligne dont le texte différait. Une ligne
+   reconstruite avec ses champs dans un autre ordre partait donc au serveur,
+   entrait dans la file comme un geste daté de maintenant, et s'inscrivait
+   au journal en « modifié » sans aucun champ : 164 890 lignes du 28
+   septembre au 1er octobre.
+
+   Deux textes égaux : le même contenu, sans rien relire (le cas courant).
+   Deux textes différents : on ne les relit que pour les comparer rangés.
+   Un texte absent n'égale qu'un texte absent ; un texte illisible n'égale
+   rien (dans le doute, la ligne part). */
+export function memeTexte(a: string | undefined, b: string | undefined): boolean {
+  if (a === b) return true;
+  if (a === undefined || b === undefined) return false;
+  try {
+    return contenuCanonique(JSON.parse(a)) === contenuCanonique(JSON.parse(b));
+  } catch {
+    return false;
+  }
+}

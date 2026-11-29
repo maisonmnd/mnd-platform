@@ -162,10 +162,17 @@ export function gestesEntre(
   connue: (id: string) => boolean = () => false,
   /** La ligne du serveur sur laquelle le geste se pose (20 novembre 2026). */
   baseDe: (id: string) => string | undefined = () => undefined,
+  /* LE MÊME CONTENU N'EST PAS UN GESTE — 26 novembre 2026 (audit A3). Une
+     ligne reconstruite, champs rangés autrement, s'inscrivait comme un geste
+     daté de MAINTENANT : avant la première lecture, sans base, il gagnait
+     l'arbitrage contre une vraie écriture plus ancienne d'un autre poste, et
+     la remettait en arrière. `meme` compare deux textes (par défaut : à la
+     lettre ; la synchronisation passe `memeTexte`, le contenu rangé). */
+  meme: (a: string | undefined, b: string) => boolean = (a, b) => a === b,
 ): Map<string, Entree> {
   const sortie = new Map<string, Entree>();
   for (const [id, j] of apres) {
-    if (avant.get(id) === j) continue;
+    if (meme(avant.get(id), j)) continue;
     const b = baseDe(id);
     sortie.set(id, { op: 'set', at, j, ...(connue(id) ? { connue: true as const } : {}), ...(b !== undefined ? { b } : {}) });
   }
@@ -175,10 +182,16 @@ export function gestesEntre(
 
 /** Après un envoi réussi : les gestes que le serveur a reçus TELS QU'ILS SONT
     (un geste plus récent, posé pendant l'envoi, reste dans la file). */
-export function recus(attente: ReadonlyMap<string, Entree>, envoye: ReadonlyMap<string, string>): string[] {
+export function recus(
+  attente: ReadonlyMap<string, Entree>, envoye: ReadonlyMap<string, string>,
+  /* Le même contenu, champs rangés autrement, est reçu (26 novembre 2026) :
+     sans quoi un geste dont la ligne a été reconstruite depuis restait
+     « en attente » après un envoi réussi. */
+  meme: (a: string | undefined, b: string | undefined) => boolean = (a, b) => a === b,
+): string[] {
   const sortie: string[] = [];
   for (const [id, e] of attente) {
-    if (e.op === 'set' && envoye.get(id) === e.j) sortie.push(id);
+    if (e.op === 'set' && meme(envoye.get(id), e.j)) sortie.push(id);
     if (e.op === 'del' && !envoye.has(id)) sortie.push(id);
   }
   return sortie;
