@@ -16,7 +16,10 @@ import {
   ligneDepuisOffre, ligneDepuisFiche, poserOffre, remplacerOffre, recevoirAvecControle, payerLeBon, payeSurLeBon,
   poserCategorie, poserAttribut, retirerCategorie, rangerFiche, poserLesCategoriesDeDepart,
   contexteDuScenario, prendreLePlan, fraisEstimesEtReels,
+  documentsAchatStore, brouillonsAchatStore, equipementsStore, poserEquipement, noterEntretien,
 } from '../src/shared/centrale';
+import { deposerLeCatalogue, faireLireLeCatalogue, approuverLeBrouillon, completerLeBrouillon, ecarterLeBrouillon } from '../src/shared/centrale-catalogue';
+import { lisLeCatalogue } from '../src/shared/centrale-catalogue-pur';
 import { calculeScenario, fiabiliteLue, proposeLesStrategies } from '../src/shared/centrale-d-achat-pur';
 
 let ko = 0;
@@ -153,6 +156,47 @@ vrai('un frais se paie comme une dépense Logistique', pf.ok && expensesStore.ge
 dit('… il ne compte pas comme marchandise payée', 34200 + 79800, payeSurLeBon(commandesAchatStore.get().find((c) => c.id === bonChou.id)!));
 const er = fraisEstimesEtReels(s0(), commandesAchatStore.get().filter((c) => c.scenarioId === sid));
 dit('le fret : 11 000 estimés, 12 500 payés', { nature: 'transport_international', estimeXof: 11000, reelXof: 12500 }, er.find((x) => x.nature === 'transport_international'));
+
+/* ── Les catalogues ── */
+const depot = await deposerLeCatalogue({ branchId: BR, nom: 'Devis WhatsApp', fournisseurId: cn, texte: 'Scrunchie satin, 95 $ le lot de 50', date: J });
+vrai("un texte collé se dépose", depot.ok);
+vrai('un lien sans https est refusé', !(await deposerLeCatalogue({ branchId: BR, nom: 'x', url: 'http://site', date: J })).ok);
+vrai('rien à déposer : refusé', !(await deposerLeCatalogue({ branchId: BR, nom: 'x', date: J })).ok);
+const lecture = await faireLireLeCatalogue(depot.ok ? depot.id! : '', { texte: 'Scrunchie satin, 95 $ le lot de 50' }, {});
+vrai('hors ligne, la lecture échoue et le dit, sans rien inventer', !lecture.ok);
+dit('… le document le garde écrit', 'erreur', documentsAchatStore.get().find((d) => depot.ok && d.id === depot.id)?.etat);
+dit('… et aucun brouillon ne naît', 0, brouillonsAchatStore.get().length);
+/* Un brouillon comme Claude en rendrait un : le poids manque. */
+const brl = { id: 'brl-1', branchId: BR, documentId: 'doc-x', etat: 'a_relire' as const, ...lisLeCatalogue({ produits: [{
+  nom: { valeur: 'Chouchou satin Cuivre bicolore', source: 'page 1' }, reference: { valeur: 'CBI-50', source: 'page 1' }, prix: { valeur: '105', source: 'page 2' },
+  devise: { valeur: 'USD', source: 'page 2' }, emballage: { valeur: 'lot', source: 'page 2' }, quantiteParColis: { valeur: '50', source: 'page 2' }, uniteStock: { valeur: 'pièce', source: 'page 2' },
+  attributs: { modele: { valeur: 'Cuivre bicolore', source: 'page 1' } } }] }, 'doc-x').brouillons[0] };
+brouillonsAchatStore.set(() => [brl]);
+const r1 = approuverLeBrouillon('brl-1', { mode: 'creer', famille: 'revente' }, { fournisseurId: cn, date: J, poidsRequis: true });
+dit('pour un import, sans le poids, l’approbation refuse', [false, 'Il manque le poids du colis.'], [r1.ok, r1.ok ? '' : r1.erreur]);
+completerLeBrouillon('brl-1', 'poids', 1.1);
+dit('le poids complété porte sa source', { valeur: 1.1, source: 'saisi au Trône' }, brouillonsAchatStore.get()[0].poids);
+const avantFiches = produitsStockStore.get().length;
+const r2 = approuverLeBrouillon('brl-1', { mode: 'creer', famille: 'revente' }, { fournisseurId: cn, date: J, poidsRequis: true });
+vrai('créer la fiche : la fiche et son offre naissent', r2.ok && produitsStockStore.get().length === avantFiches + 1);
+const neuveFiche = produitsStockStore.get()[produitsStockStore.get().length - 1];
+dit('… la fiche se compte en pièces, garde ses attributs', ['pièce', 'Cuivre bicolore', 'revente'], [neuveFiche.unite, neuveFiche.attributs?.modele, neuveFiche.famille]);
+const offreNee = offresAchatStore.get().find((o) => r2.ok && o.id === r2.id)!;
+dit('… l’offre : 105 $ le lot de 50, sa référence, son document', [105, 'USD', 'lot', 50, 'CBI-50', 'doc-x', 1.1], [offreNee.prixColis, offreNee.devise, offreNee.emballage.unite, offreNee.emballage.contient[0].quantite, offreNee.reference, offreNee.sourceId, offreNee.poidsColisKg]);
+dit('… et le brouillon est traité, une seule fois', ['cree', false], [brouillonsAchatStore.get()[0].etat, approuverLeBrouillon('brl-1', { mode: 'creer', famille: 'revente' }, { fournisseurId: cn, date: J, poidsRequis: true }).ok]);
+brouillonsAchatStore.set((prev) => [...prev, { ...brl, id: 'brl-2' }]);
+const r3 = approuverLeBrouillon('brl-2', { mode: 'lier', ficheId: chou }, { fournisseurId: cn, date: J, poidsRequis: false });
+vrai('lier l’offre à une fiche existante : pas de seconde fiche', r3.ok && offresAchatStore.get().some((o) => r3.ok && o.id === r3.id && o.produitId === chou));
+brouillonsAchatStore.set((prev) => [...prev, { ...brl, id: 'brl-3' }]);
+ecarterLeBrouillon('brl-3');
+dit('écarter un brouillon le garde, écarté', 'ecarte', brouillonsAchatStore.get().find((b) => b.id === 'brl-3')?.etat);
+vrai('sans fournisseur, rien ne s’approuve', !approuverLeBrouillon('brl-3', { mode: 'lier', ficheId: chou }, { date: J, poidsRequis: false }).ok);
+
+/* ── Les équipements ── */
+vrai('un équipement sans coût est refusé', !poserEquipement(BR, { nom: 'Casque', dateAchat: J, coutXof: 0 }).ok);
+const eq = poserEquipement(BR, { nom: 'Casque vapeur', dateAchat: '2026-01-15', coutXof: 170000, garantieMois: 12, entretienMois: 6, amortissementMois: 36 });
+noterEntretien(eq.ok ? eq.id! : '', { date: '2026-07-20', note: 'Joint changé' });
+dit('l’entretien se note sur l’équipement', ['Joint changé'], equipementsStore.get()[0].entretiens.map((e) => e.note));
 
 console.log(ko === 0 ? '\nTout passe.' : `\n${ko} ÉCHEC(S).`);
 process.exit(ko === 0 ? 0 : 1);

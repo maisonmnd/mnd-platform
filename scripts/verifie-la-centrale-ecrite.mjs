@@ -22,6 +22,9 @@ try {
     outfile: sortie,
     logLevel: 'error',
     loader: { '.css': 'empty' },
+    /* Le rendu des PDF et la lecture des classeurs ne servent qu'au navigateur
+       (des import() qu'aucun geste du banc n'appelle) : on ne les emballe pas. */
+    external: ['pdfjs-dist/*', 'fflate'],
     define: { 'import.meta.env': JSON.stringify({ VITE_SUPABASE_URL: '', VITE_SUPABASE_ANON_KEY: '' }) },
     banner: {
       js: `const __m = new Map();

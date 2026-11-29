@@ -996,6 +996,9 @@ export type BrouillonProduit = {
   moq: ChampLu<number>;
   /** Le poids d'un colis, en kg : sans lui, le fret au poids ne s'estime pas. */
   poids?: ChampLu<number>;
+  /** Ce que comptent les unités du colis (pièce, ml, paquet…). */
+  uniteStock?: ChampLu<string>;
+  delaiJours?: ChampLu<number>;
   image: ChampLu<string>;
 };
 
@@ -1173,6 +1176,55 @@ export function amortissement(coutXof: number, dateAchat: string, dureeMois: num
   const ecoules = Math.max(0, Math.min(dureeMois, (a2 - a1) * 12 + (m2 - m1)));
   const parMois = coutXof / dureeMois;
   return { parMoisXof: Math.round(parMois), restantXof: Math.round(coutXof - parMois * ecoules), moisEcoules: ecoules };
+}
+
+const plusMois = (iso: string, mois: number): string => {
+  const [a, m, j] = iso.split('-').map(Number);
+  const d = new Date(Date.UTC(a, m - 1 + mois, 1));
+  const dernier = new Date(Date.UTC(d.getUTCFullYear(), d.getUTCMonth() + 1, 0)).getUTCDate();
+  d.setUTCDate(Math.min(j, dernier));
+  return d.toISOString().slice(0, 10);
+};
+
+/** Le dernier jour de la garantie (le 31 janvier + 1 mois = le 28 février). */
+export const finDeGarantie = (dateAchat: string, garantieMois: number | undefined): string | null =>
+  garantieMois && garantieMois > 0 ? plusMois(dateAchat, garantieMois) : null;
+
+/** LE PROCHAIN ENTRETIEN : tous les N mois depuis le dernier fait (ou depuis
+    l'achat). Rend la date, et si elle est passée. */
+export function prochainEntretien(dateAchat: string, tousLesMois: number | undefined, faits: readonly { date: string }[], jour: string): { date: string; enRetard: boolean } | null {
+  if (!tousLesMois || tousLesMois <= 0) return null;
+  const dernier = [...faits.map((f) => f.date), dateAchat].sort().slice(-1)[0];
+  const date = plusMois(dernier, tousLesMois);
+  return { date, enRetard: date < jour };
+}
+
+/** LES BESOINS DU PLANNING : ce que les rendez-vous à venir vont consommer,
+    par leurs recettes, contre ce qui est en réserve. Un rendez-vous annulé ou
+    déjà honoré ne compte pas (honoré, sa consommation est déjà au journal). */
+export function besoinsDuPlanning(
+  rdvs: readonly { branchId: string; date: string; status: string; serviceIds: readonly string[] }[],
+  recettes: readonly { branchId: string; serviceId: string; produitId: string; quantite: number }[],
+  stocks: ReadonlyMap<string, number>,
+  o: { branchId: string; du: string; au: string },
+): { produitId: string; prevu: number; enStock: number; manque: number; rdvs: number }[] {
+  const prevu = new Map<string, { q: number; rdvs: Set<number> }>();
+  rdvs.forEach((r, i) => {
+    if (r.branchId !== o.branchId || r.date < o.du || r.date > o.au) return;
+    if (r.status !== 'confirmé' && r.status !== 'en attente') return;
+    for (const s of r.serviceIds) {
+      for (const c of recettes) {
+        if (c.branchId !== o.branchId || c.serviceId !== s || !(c.quantite > 0)) continue;
+        const x = prevu.get(c.produitId) ?? { q: 0, rdvs: new Set<number>() };
+        x.q += c.quantite; x.rdvs.add(i); prevu.set(c.produitId, x);
+      }
+    }
+  });
+  return [...prevu.entries()].map(([produitId, x]) => {
+    const enStock = Math.round((stocks.get(produitId) ?? 0) * 1000) / 1000;
+    const p = Math.round(x.q * 1000) / 1000;
+    return { produitId, prevu: p, enStock, manque: Math.max(0, Math.round((p - enStock) * 1000) / 1000), rdvs: x.rdvs.size };
+  }).sort((a, b) => b.manque - a.manque || b.prevu - a.prevu);
 }
 
 /** La garantie court-elle encore à ce jour ? */

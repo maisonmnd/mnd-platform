@@ -8,9 +8,12 @@ import {
   unitesParColis, facteurEntre, uniteNormale, unitesDites, enXof, prixColisPour, colisPourBesoin,
   partageAuFranc, calculeScenario, jugeLesOffres, proposeLesStrategies,
   attributsDe, attributsInvalides, variantesDe, doublonsProbables, champHonnete, aCompleter,
-  amortissement, sousGarantie, coutMoyenPondere, familleDeLUsage, planDApprobation, echeancesDuBon, fiabiliteLue,
+  amortissement, sousGarantie, finDeGarantie, prochainEntretien, besoinsDuPlanning, coutMoyenPondere, familleDeLUsage, planDApprobation, echeancesDuBon, fiabiliteLue,
   type Scenario, type Offre, type ContexteChoix, type Besoin, type Categorie, type BrouillonProduit,
 } from '../src/shared/centrale-d-achat-pur';
+import {
+  lisUnNombre, deviseLue, consigneDuCatalogue, lisLeCatalogue, emballageDuBrouillon, chainesPartagees, lignesDeLaFeuille, texteBorne,
+} from '../src/shared/centrale-catalogue-pur';
 
 let ko = 0;
 const dit = (nom: string, attendu: unknown, obtenu: unknown) => {
@@ -242,10 +245,58 @@ dit('sans acompte dit, tout à la commande', [{ quoi: 'Paiement', xof: 100000 }]
 dit('la fiabilité : 97 conformes sur 100', 0.97, fiabiliteLue([{ quantiteRecue: 97, defectueux: 3 }]));
 dit('rien de reçu : inconnue, pas parfaite', null, fiabiliteLue([{ quantiteRecue: 0 }]));
 
+/* ── LA LECTURE DES CATALOGUES ─────────────────────────────────────── */
+dit('les nombres comme on les écrit', [1200, 12.5, 12.5, 3500, 1200, 1200000, 1234.5, null],
+  ['1 200', '12,50', '$12.5', '3 500 F', '1,200', '1.200.000', '1.234,5', 'sur devis'].map(lisUnNombre));
+dit('les devises ramenées à leur code', ['XOF', 'XOF', 'USD', 'CNY', null], ['F CFA', 'fcfa', '$', 'rmb', 'cauris'].map(deviseLue));
+vrai('la consigne interdit d’inventer', consigneDuCatalogue({ fiches: [], nature: 'pages' }).includes('N’INVENTE RIEN'));
+const rendu = {
+  produits: [
+    { nom: { valeur: 'Satin scrunchie Indigo XL', source: 'page 1' }, prix: { valeur: '95', source: 'page 2' }, devise: { valeur: 'USD', source: 'page 2' },
+      emballage: { valeur: 'lots', source: 'page 2' }, quantiteParColis: { valeur: '50', source: 'page 2' }, uniteStock: { valeur: 'pcs', source: 'page 2' },
+      poids: { valeur: '1.1', source: '' }, moq: { valeur: '2', source: 'page 2' }, attributs: { Couleur: { valeur: 'indigo', source: 'page 1' }, logo: { valeur: '', source: '' } } },
+    { nom: { valeur: '', source: '' }, prix: { valeur: '10', source: 'page 3' } },
+  ],
+  remarques: ['À partir de 4 lots : 88 $.'],
+};
+const lu = lisLeCatalogue(rendu, 'd1');
+dit('une ligne sans nom ne fait pas de brouillon', 1, lu.brouillons.length);
+const b0 = lu.brouillons[0];
+dit('le prix, la devise, l’emballage lus avec leur source', [95, 'page 2', 'USD', 'lot', 50, 'pièce', 2], [b0.prix.valeur, b0.prix.source, b0.devise.valeur, b0.emballage.valeur, b0.quantiteParColis.valeur, b0.uniteStock?.valeur, b0.moq.valeur]);
+dit('un poids rendu sans source n’a pas été lu', { valeur: null, source: null }, b0.poids);
+dit('les attributs sans source tombent, les autres se rangent', { couleur: { valeur: 'indigo', source: 'page 1' } }, b0.attributs);
+dit('les remarques restent', ['À partir de 4 lots : 88 $.'], lu.remarques);
+dit('quarante produits au plus', 40, lisLeCatalogue({ produits: Array.from({ length: 45 }, (_, i) => ({ nom: { valeur: `P${i}`, source: 'p' } })) }, 'd').brouillons.length);
+dit('un rendu illisible ne casse rien', { brouillons: [], remarques: [] }, lisLeCatalogue('pas un objet', 'd'));
+dit('l’emballage d’un brouillon : un lot de 50 pièces', { unite: 'lot', contient: [{ quantite: 50, unite: 'pièce' }] }, emballageDuBrouillon(b0));
+dit('… une pièce vendue à la pièce ne contient rien', { unite: 'pièce', contient: [] }, emballageDuBrouillon({ emballage: { valeur: 'pièce', source: 'l2' }, quantiteParColis: { valeur: 1, source: 'l2' }, uniteStock: { valeur: null, source: null } }));
+dit('… sans quantité par colis, on ne devine pas', null, emballageDuBrouillon({ ...b0, quantiteParColis: { valeur: null, source: null } }));
+const partagees = chainesPartagees('<sst><si><t>Produit</t></si><si><t>Prix</t></si><si><r><t>Gel </t></r><r><t>Eco &amp; Styler</t></r></si></sst>');
+dit('les chaînes partagées d’un classeur', ['Produit', 'Prix', 'Gel Eco & Styler'], partagees);
+dit('une feuille devient des lignes de texte', ['Produit\tPrix', 'Gel Eco & Styler\t16200'],
+  lignesDeLaFeuille('<sheetData><row r="1"><c r="A1" t="s"><v>0</v></c><c r="B1" t="s"><v>1</v></c></row><row r="2"><c r="A2" t="s"><v>2</v></c><c r="B2"><v>16200</v></c></row><row r="3"></row></sheetData>', partagees));
+dit('un texte trop long se coupe, et le dit', [30000, true], (() => { const t = texteBorne('x'.repeat(31000)); return [t.texte.length, t.coupe]; })());
+
 /* ── L'ÉQUIPEMENT ───────────────────────────────────────────────────── */
 dit('un casque à 360 000 F sur 36 mois, un an après', { parMoisXof: 10000, restantXof: 240000, moisEcoules: 12 }, amortissement(360000, '2026-01-15', 36, '2027-01-20'));
 vrai('sous garantie onze mois après, pour un an', sousGarantie('2026-01-15', 12, '2026-12-20'));
 vrai('plus sous garantie treize mois après', !sousGarantie('2026-01-15', 12, '2027-02-20'));
+dit('la fin de garantie : un an après', '2027-01-15', finDeGarantie('2026-01-15', 12));
+dit('… le 31 janvier plus un mois est le 28 février', '2027-02-28', finDeGarantie('2027-01-31', 1));
+dit('sans garantie, pas de fin', null, finDeGarantie('2026-01-15', undefined));
+dit('le prochain entretien depuis l’achat', { date: '2026-07-15', enRetard: false }, prochainEntretien('2026-01-15', 6, [], '2026-03-01'));
+dit('… depuis le dernier fait, et en retard', { date: '2026-10-02', enRetard: true }, prochainEntretien('2026-01-15', 6, [{ date: '2026-04-02' }], '2026-11-29'));
+const rdvs = [
+  { branchId: 'b', date: '2026-12-02', status: 'confirmé', serviceIds: ['tresse', 'tresse'] },
+  { branchId: 'b', date: '2026-12-05', status: 'en attente', serviceIds: ['tresse'] },
+  { branchId: 'b', date: '2026-12-06', status: 'annulé', serviceIds: ['tresse'] },
+  { branchId: 'b', date: '2027-02-01', status: 'confirmé', serviceIds: ['tresse'] },
+  { branchId: 'autre', date: '2026-12-03', status: 'confirmé', serviceIds: ['tresse'] },
+];
+const recettes = [{ branchId: 'b', serviceId: 'tresse', produitId: 'xp', quantite: 4 }, { branchId: 'b', serviceId: 'tresse', produitId: 'gel', quantite: 0.5 }];
+dit('le planning : trois tresses à venir, ni l’annulée, ni la lointaine, ni l’autre branche',
+  [{ produitId: 'xp', prevu: 12, enStock: 5, manque: 7, rdvs: 2 }, { produitId: 'gel', prevu: 1.5, enStock: 3, manque: 0, rdvs: 2 }],
+  besoinsDuPlanning(rdvs, recettes, new Map([['xp', 5], ['gel', 3]]), { branchId: 'b', du: '2026-11-29', au: '2026-12-29' }));
 
 console.log(ko === 0 ? '\nTout passe.' : `\n${ko} ÉCHEC(S).`);
 process.exit(ko === 0 ? 0 : 1);

@@ -17,11 +17,12 @@ import { fmtMoney } from '../../../../shared/currency';
 import { useStaff } from '../../../../shared/auth';
 import { prestationRepond } from '../../../../shared/recherche';
 import {
-  useProduitsStock, useFournisseurs, useMouvementsStock,
-  reappro, FAMILLES, type ProduitStock, type Fournisseur,
+  useProduitsStock, useFournisseurs, useMouvementsStock, useConsommations,
+  reappro, stocksParProduit, FAMILLES, type ProduitStock, type Fournisseur,
 } from '../../../../shared/stock';
+import { useAppointments } from '../../../../shared/agenda';
 import {
-  calculeScenario, unitesParColis, colisPourBesoin, jugeLesOffres, attributsDe, attributsInvalides, cheminDe, unitesDites,
+  calculeScenario, unitesParColis, colisPourBesoin, jugeLesOffres, attributsDe, attributsInvalides, cheminDe, unitesDites, besoinsDuPlanning,
   USAGES, NATURES_FRAIS, CLES,
   type Usage, type NatureFrais, type Cle, type Frais, type LigneAchat, type Portee, type Emballage, type DefAttribut, type TypeAttribut,
   type ResultatScenario, type LigneCalculee,
@@ -39,10 +40,12 @@ import {
   maintenant, DEVISES_OFFRE, deviseDite, n3, lit, parUniteDit, CaseNombre, CaseTexte, Titre, Section, BarreDuCout, mono, useFiabilites,
 } from './centrale-ui';
 import { Comparer, LeCycle } from './CentraleCycle';
+import { LesCatalogues } from './CentraleCatalogues';
+import { LesEquipements } from './CentraleEquipements';
 
 /* ═══════════ L'ÉCRAN ═══════════ */
 
-type Vue = 'panier' | 'comparer' | 'cycle' | 'produits';
+type Vue = 'panier' | 'comparer' | 'cycle' | 'catalogues' | 'produits' | 'equipements';
 
 export default function LaCentrale({ onVoirLesAchats }: { onVoirLesAchats: () => void }) {
   const [vue, setVue] = useState<Vue>('panier');
@@ -51,13 +54,16 @@ export default function LaCentrale({ onVoirLesAchats }: { onVoirLesAchats: () =>
       <Segs<Vue>
         options={[
           { value: 'panier', label: 'Le panier' }, { value: 'comparer', label: 'Comparer' },
-          { value: 'cycle', label: 'Le cycle' }, { value: 'produits', label: 'Les produits et leurs offres' },
+          { value: 'cycle', label: 'Le cycle' }, { value: 'catalogues', label: 'Les catalogues' },
+          { value: 'produits', label: 'Les produits et leurs offres' }, { value: 'equipements', label: 'Les équipements' },
         ]}
         value={vue} onChange={setVue}
       />
       {vue === 'panier' && <LePanier onVoirLesAchats={onVoirLesAchats} />}
       {vue === 'comparer' && <Comparer onVoirLePanier={() => setVue('panier')} />}
       {vue === 'cycle' && <LeCycle onVoirLesAchats={onVoirLesAchats} />}
+      {vue === 'catalogues' && <LesCatalogues />}
+      {vue === 'equipements' && <LesEquipements />}
       {vue === 'produits' && <LesProduits />}
     </div>
   );
@@ -72,6 +78,8 @@ export function LePanier({ onVoirLesAchats }: { onVoirLesAchats: () => void }) {
   const [scenarios] = useScenariosAchat();
   const [produits] = useProduitsStock();
   const [mouvements] = useMouvementsStock();
+  const [rdvs] = useAppointments();
+  const [recettes] = useConsommations();
   const [fournisseurs] = useFournisseurs();
   const [offres] = useOffresAchat();
   const [actifId, setActifId] = useState<string>('');
@@ -92,28 +100,41 @@ export function LePanier({ onVoirLesAchats }: { onVoirLesAchats: () => void }) {
   const mes = (f: (x: ScenarioAchat) => ScenarioAchat) => { if (!s) return; const res = majScenario(s.id, maintenant(), f); if (!res.ok) refus(res.erreur); };
   const majLigne = (id: string, champs: Partial<LigneAchat>) => mes((x) => ({ ...x, lignes: x.lignes.map((l) => (l.id === id ? { ...l, ...champs } : l)) }));
 
-  const nouveau = async (depart?: 'reassort') => {
-    const nom = await demandeUnTexte({ quoi: 'La Centrale', titre: 'Nommer ce scénario ?', etiquette: 'Son nom', gabarit: 'Le réassort de décembre', valeur: depart ? 'Ce qui est à racheter' : '', accepter: 'Créer le scénario' });
+  /** Une ligne pour couvrir `unites` d'une fiche : sa première offre qui se
+      convertit, sinon le prix de la fiche. */
+  const ligneQuiCouvre = (fiche: ProduitStock, unites: number): LigneAchat => {
+    const meilleure = offres.filter((o) => o.active && o.produitId === fiche.id)
+      .map((o) => ({ o, c: unitesParColis(o.emballage, fiche.unite) }))
+      .find((y) => y.c.ok);
+    if (meilleure && meilleure.c.ok) return ligneDepuisOffre(meilleure.o, fiche, Math.max(1, colisPourBesoin(meilleure.o, unites, meilleure.c.unites)), usageDeLaFamille(fiche.famille));
+    return { ...ligneDepuisFiche(fiche, usageDeLaFamille(fiche.famille)), colis: Math.max(1, Math.ceil(unites)) };
+  };
+
+  const nouveau = async (depart?: 'reassort' | 'planning') => {
+    const nom = await demandeUnTexte({
+      quoi: 'La Centrale', titre: 'Nommer ce scénario ?', etiquette: 'Son nom', gabarit: 'Le réassort de décembre',
+      valeur: depart === 'reassort' ? 'Ce qui est à racheter' : depart === 'planning' ? 'Pour les rendez-vous à venir' : '', accepter: 'Créer le scénario',
+    });
     if (nom == null) return;
     const res = creerScenario(branch.id, nom, moi?.name ?? '', maintenant());
     if (!res.ok || !res.id) { refus(res.ok ? undefined : res.erreur); return; }
+    const lignes: LigneAchat[] = [];
     if (depart === 'reassort') {
-      const groupes = reappro(produits, mouvements, branch.id);
-      const lignes: LigneAchat[] = [];
-      for (const liste of groupes.values()) {
-        for (const x of liste) {
-          const meilleure = offres.filter((o) => o.active && o.produitId === x.produit.id)
-            .map((o) => ({ o, c: unitesParColis(o.emballage, x.produit.unite) }))
-            .filter((y) => y.c.ok)[0];
-          if (meilleure && meilleure.c.ok) {
-            lignes.push(ligneDepuisOffre(meilleure.o, x.produit, Math.max(1, colisPourBesoin(meilleure.o, x.aCommander, meilleure.c.unites)), usageDeLaFamille(x.produit.famille)));
-          } else {
-            lignes.push({ ...ligneDepuisFiche(x.produit, usageDeLaFamille(x.produit.famille)), colis: x.aCommander });
-          }
-        }
-      }
+      for (const liste of reappro(produits, mouvements, branch.id).values()) for (const x of liste) lignes.push(ligneQuiCouvre(x.produit, x.aCommander));
+    }
+    if (depart === 'planning') {
+      /* LES BESOINS DU PLANNING : les rendez-vous des 30 jours, leurs recettes,
+         contre la réserve. Rien ne s'ajoute pour ce qui tient déjà. */
+      const du = todayISO();
+      const au = new Date(Date.parse(`${du}T12:00:00Z`) + 30 * 86400000).toISOString().slice(0, 10);
+      const besoins = besoinsDuPlanning(rdvs, recettes, stocksParProduit(mouvements), { branchId: branch.id, du, au }).filter((b) => b.manque > 0);
+      for (const b of besoins) { const f = produits.find((p) => p.id === b.produitId && p.actif); if (f) lignes.push(ligneQuiCouvre(f, b.manque)); }
+    }
+    if (depart) {
       majScenario(res.id, maintenant(), (sc) => ({ ...sc, lignes: avecEnvois(sc, lignes, fournisseurs) }));
-      toast(lignes.length ? `${lignes.length} ligne${lignes.length > 1 ? 's' : ''} posée${lignes.length > 1 ? 's' : ''} depuis la liste de courses.` : 'Rien sous les seuils : le scénario part vide.');
+      toast(lignes.length
+        ? `${lignes.length} ligne${lignes.length > 1 ? 's' : ''} posée${lignes.length > 1 ? 's' : ''} ${depart === 'planning' ? 'pour couvrir les rendez-vous des 30 jours' : 'depuis la liste de courses'}.`
+        : depart === 'planning' ? 'La réserve couvre les rendez-vous des 30 jours (ou leurs prestations n’ont pas de recette) : le scénario part vide.' : 'Rien sous les seuils : le scénario part vide.');
     }
     setActifId(res.id);
   };
@@ -143,6 +164,7 @@ export function LePanier({ onVoirLesAchats }: { onVoirLesAchats: () => void }) {
         </span>
         <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
           <Button variant="copper" onClick={() => nouveau('reassort')}>Partir de ce qui est à racheter</Button>
+          <Button variant="ghost" onClick={() => nouveau('planning')}>Partir des rendez-vous à venir</Button>
           <Button variant="ghost" onClick={() => nouveau()}>Un scénario vide</Button>
         </div>
       </div>
@@ -170,6 +192,7 @@ export function LePanier({ onVoirLesAchats }: { onVoirLesAchats: () => void }) {
         <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap' }}>
           <Button size="sm" variant="copper" onClick={() => nouveau()}>Nouveau</Button>
           <Button size="sm" variant="ghost" onClick={() => nouveau('reassort')}>Depuis la liste de courses</Button>
+          <Button size="sm" variant="ghost" onClick={() => nouveau('planning')}>Depuis les rendez-vous à venir</Button>
           <Button size="sm" variant="ghost" onClick={() => { const d = dupliquerScenario(s.id, moi?.name ?? '', maintenant()); if (d.ok && d.id) { setActifId(d.id); toast('Dupliqué : l’original ne bouge pas.'); } else if (!d.ok) refus(d.erreur); }}>Dupliquer</Button>
           <Button size="sm" variant="ghost" onClick={() => setComparaison((v) => !v)}>{comparaison ? 'Fermer la comparaison' : 'Comparer les scénarios'}</Button>
           {!lecture && <Button size="sm" variant="ghost" onClick={async () => {
