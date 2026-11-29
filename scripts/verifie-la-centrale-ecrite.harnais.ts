@@ -13,10 +13,11 @@ import { expensesStore } from '../src/shared/finance';
 import {
   scenariosAchatStore, offresAchatStore, categoriesAchatStore,
   creerScenario, majScenario, dupliquerScenario, approuverScenario, abandonnerScenario,
-  ligneDepuisOffre, poserOffre, remplacerOffre, recevoirAvecControle, payerLeBon, payeSurLeBon,
+  ligneDepuisOffre, ligneDepuisFiche, poserOffre, remplacerOffre, recevoirAvecControle, payerLeBon, payeSurLeBon,
   poserCategorie, poserAttribut, retirerCategorie, rangerFiche, poserLesCategoriesDeDepart,
+  contexteDuScenario, prendreLePlan, fraisEstimesEtReels,
 } from '../src/shared/centrale';
-import { calculeScenario, fiabiliteLue } from '../src/shared/centrale-d-achat-pur';
+import { calculeScenario, fiabiliteLue, proposeLesStrategies } from '../src/shared/centrale-d-achat-pur';
 
 let ko = 0;
 const dit = (nom: string, attendu: unknown, obtenu: unknown) => {
@@ -124,6 +125,34 @@ dit('… liée au fournisseur, dans sa catégorie, avec son change', [cn, 'Mati�
 dit('… et le bon garde son paiement', 34200, payeSurLeBon(commandesAchatStore.get().find((c) => c.id === bonChou.id)!));
 const p2 = payerLeBon(bonChou.id, { quoi: 'Solde', xof: 79800, date: J, caisse: 'Banque', categorie: 'Matières premières' }, { parNom: 'Aïcha', role: 'maitre' });
 vrai('un compte qui soumet : la dépense attend la direction', !!expensesStore.get().find((e) => p2.ok && e.id === p2.id)?.validation);
+
+/* ── Comparer, puis prendre le plan ── */
+const sid2 = creerScenario(BR, 'Comparé', 'Yéman', T).id!;
+const s2 = () => scenariosAchatStore.get().find((x) => x.id === sid2)!;
+majScenario(sid2, T, (s) => ({ ...s, taux: { USD: 600 }, lignes: [ligneDepuisFiche(fiche(sham), 'consommation'), { ...ligneDepuisFiche(fiche(chou), 'revente'), colis: 100 }] }));
+const besoinsC = [
+  { produitId: sham, libelle: 'Shampooing Elan', uniteStock: 'ml', unites: 6000, usage: 'consommation' as const, prixHabituelXof: fiche(sham).prixAchatXof },
+  { produitId: chou, libelle: 'Chouchou satin', uniteStock: 'pièce', unites: 100, usage: 'revente' as const },
+];
+const ctxC = contexteDuScenario(s2(), fournisseursStore.get(), new Map(), J);
+const strat = proposeLesStrategies(besoinsC, offresAchatStore.get().filter((o) => o.active), ctxC).find((x) => x.cle === 'moins_cher')!;
+vrai('le moins cher couvre les deux besoins', strat.couvert);
+majScenario(sid2, T, (s) => prendreLePlan(s, strat, fournisseursStore.get(), produitsStockStore.get()));
+const apres = calculeScenario(s2());
+vrai('le plan pris : le panier dit le total de la carte, à quelques francs d’arrondi près', Math.abs(apres.totalXof - strat.totalXof) <= 3);
+dit('… et aucun frais ne reste sans ligne', [0, []], [apres.nonRepartiXof, apres.alertes.filter((a) => a.niveau === 'erreur').map((a) => a.texte)]);
+vrai('… les frais estimés portent leur marque', s2().frais.length > 0 && s2().frais.every((f) => f.id.startsWith('auto-')));
+const avantFrais = s2().frais.length;
+majScenario(sid2, T, (s) => prendreLePlan(s, strat, fournisseursStore.get(), produitsStockStore.get()));
+dit('reprendre le même plan ne double pas ses frais', avantFrais, s2().frais.length);
+dit('les lignes gardent leur place, l’offre change', [2, oChou], [s2().lignes.length, s2().lignes.find((l) => l.produitId === chou)?.offreId]);
+
+/* ── L'estimé et le réel ── */
+const pf = payerLeBon(bonChou.id, { quoi: 'Fret', xof: 12500, date: J, caisse: 'Banque', categorie: 'Logistique', nature: 'transport_international' }, { parNom: 'Yéman', role: 'souverain' });
+vrai('un frais se paie comme une dépense Logistique', pf.ok && expensesStore.get().find((e) => e.id === pf.id)?.category === 'Logistique');
+dit('… il ne compte pas comme marchandise payée', 34200 + 79800, payeSurLeBon(commandesAchatStore.get().find((c) => c.id === bonChou.id)!));
+const er = fraisEstimesEtReels(s0(), commandesAchatStore.get().filter((c) => c.scenarioId === sid));
+dit('le fret : 11 000 estimés, 12 500 payés', { nature: 'transport_international', estimeXof: 11000, reelXof: 12500 }, er.find((x) => x.nature === 'transport_international'));
 
 console.log(ko === 0 ? '\nTout passe.' : `\n${ko} ÉCHEC(S).`);
 process.exit(ko === 0 ? 0 : 1);
