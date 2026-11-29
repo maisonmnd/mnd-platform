@@ -986,14 +986,46 @@ const heureDuTrone = (s: unknown): string => {
   const m = /^(\d{1,2})\s*h\s*(\d{2})?$/i.exec(String(s ?? '').trim()) ?? /^(\d{1,2}):(\d{2})$/.exec(String(s ?? '').trim());
   return m ? heureDite(`${m[1].padStart(2, '0')}:${m[2] ?? '00'}`) : '';
 };
-export function heuresDites(semaine: readonly { key: string; open: string; close: string; closed: boolean }[]): string[] {
+/* LES OUVERTURES EXCEPTIONNELLES — 29 novembre 2026 : « tous les lundis du
+   mois de décembre seront ouverts exceptionnellement » (Yéman). La semaine dit
+   « lundi fermé » ; les journées de la Maison posées « Ouvert » sur un jour
+   que la semaine ferme se disent à la suite, celles des quarante-cinq jours
+   qui viennent : « lundi 7 décembre : ouverture exceptionnelle de 8 h à
+   20 h 30 ». Sans elles, la liste est celle d'avant, au mot près. */
+const CLES_DES_JOURS_D_OPALE = ['dim', 'lun', 'mar', 'mer', 'jeu', 'ven', 'sam'];
+const MOIS_D_OPALE = ['janvier', 'février', 'mars', 'avril', 'mai', 'juin', 'juillet', 'août', 'septembre', 'octobre', 'novembre', 'décembre'];
+type OuvertureLue = { date?: unknown; staffId?: unknown; open?: unknown; close?: unknown; closed?: unknown };
+export function heuresDites(
+  semaine: readonly { key: string; open: string; close: string; closed: boolean }[],
+  exceptions: readonly OuvertureLue[] = [],
+  aujourdhui = '',
+): string[] {
   const ordre = ['lun', 'mar', 'mer', 'jeu', 'ven', 'sam', 'dim'];
-  return ordre.map((k) => semaine.find((h) => h.key === k)).filter((h): h is NonNullable<typeof h> => !!h).map((h) => {
+  const base = ordre.map((k) => semaine.find((h) => h.key === k)).filter((h): h is NonNullable<typeof h> => !!h).map((h) => {
     const nom = JOURS_DE_LA_SEMAINE[h.key] ?? h.key;
     const de = heureDuTrone(h.open);
     const a = heureDuTrone(h.close);
     return h.closed || !de || !a ? `${nom} fermé` : `${nom} de ${de} à ${a}`;
   });
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(aujourdhui)) return base;
+  const fin = new Date(Date.parse(`${aujourdhui}T12:00:00Z`) + 45 * 86_400_000).toISOString().slice(0, 10);
+  const ouvertures = (Array.isArray(exceptions) ? exceptions : [])
+    .filter((e) => e && !e.staffId && e.closed === false && typeof e.date === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(e.date) && e.date >= aujourdhui && e.date <= fin)
+    .map((e) => {
+      const d = new Date(`${String(e.date)}T12:00:00Z`);
+      const h = semaine.find((x) => x.key === CLES_DES_JOURS_D_OPALE[d.getUTCDay()]);
+      return { e, d, h };
+    })
+    .filter((x) => !!x.h?.closed)
+    .sort((x, y) => String(x.e.date).localeCompare(String(y.e.date)))
+    .slice(0, 8)
+    .map(({ e, d, h }) => {
+      const de = heureDuTrone(String(e.open ?? '').trim() || h?.open);
+      const a = heureDuTrone(String(e.close ?? '').trim() || h?.close);
+      const jour = `${JOURS_DE_LA_SEMAINE[CLES_DES_JOURS_D_OPALE[d.getUTCDay()]]} ${d.getUTCDate() === 1 ? '1er' : d.getUTCDate()} ${MOIS_D_OPALE[d.getUTCMonth()]}`;
+      return `${jour} : ouverture exceptionnelle${de && a ? ` de ${de} à ${a}` : ''}`;
+    });
+  return [...base, ...ouvertures];
 }
 
 /** LE COMPTE DU MOIS, en dollars, aux prix du modèle. */

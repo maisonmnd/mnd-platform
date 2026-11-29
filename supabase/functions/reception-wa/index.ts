@@ -97,9 +97,15 @@ function ouvertureDuJour(dateIso, semaine, exceptions = []) {
   const FERME = { closed: true, openMin: 0, closeMin: 0 };
   const dow = (/* @__PURE__ */ new Date(`${dateIso}T00:00:00`)).getDay();
   const jour = semaine.find((h) => h.key === JOURS[dow]);
-  if (!jour || jour.closed) return FERME;
-  const base = { closed: false, openMin: hourToMin(jour.open), closeMin: hourToMin(jour.close) };
   const ex = exceptions.find((e) => e.date === dateIso && !e.staffId);
+  if (!jour) return FERME;
+  if (jour.closed) {
+    if (!ex || ex.closed !== false) return FERME;
+    const openMin = hourToMin(ex.open?.trim() ? ex.open : jour.open);
+    const closeMin = hourToMin(ex.close?.trim() ? ex.close : jour.close);
+    return Number.isFinite(openMin) && Number.isFinite(closeMin) && closeMin > openMin ? { closed: false, openMin, closeMin } : FERME;
+  }
+  const base = { closed: false, openMin: hourToMin(jour.open), closeMin: hourToMin(jour.close) };
   if (!ex) return base;
   if (ex.closed) return FERME;
   return {

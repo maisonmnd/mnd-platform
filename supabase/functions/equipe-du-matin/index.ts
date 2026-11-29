@@ -44,7 +44,7 @@
 
 import { createClient } from 'npm:@supabase/supabase-js@2';
 
-const VERSION = '2026-11-21-a · la journée à l’équipe à 6 h, et « À 9 h » ou « À 10 h » à la direction quand rien n’est avant 11 h';
+const VERSION = '2026-11-29-a · un lundi de décembre posé « Ouvert » reçoit sa journée ; 2026-11-21-a · la journée à l’équipe à 6 h, et « À 9 h » ou « À 10 h » à la direction quand rien n’est avant 11 h';
 /** La devise de la Maison (DEVISE_COMPLETE, shared/identite) ; le banc la compare. */
 const DEVISE = 'mi nyɔ́ ɖɛkpɛ, votre beauté est déjà là';
 const CLE_DE_L_ETAT = 'mnd_equipe_du_matin';
@@ -319,12 +319,15 @@ const minuteDeLHoraire = (h: unknown): number | null => {
 /** L'OUVERTURE DE LA MAISON CE JOUR-LÀ, en minutes, ou null si elle est
     fermée (`mnd_settings.hours`, puis `mnd_horaires_exceptions` sans
     personne). La règle d'`ouvertureDuJour` : sans semaine connue, fermée ;
-    une exception ferme, ou déplace l'heure, elle n'ouvre pas un jour fermé. */
+    une exception ferme, ou déplace l'heure ; posée « Ouvert » (`closed:
+    false`), elle ouvre un jour que la semaine ferme (les lundis de décembre,
+    29 novembre 2026). */
 export function ouvertureDuMatin(hours: unknown, exceptions: unknown, jour: string): number | null {
   const cle = CLES_DES_JOURS_DU_MATIN[utcDuJour(jour).getUTCDay()];
   const h = (Array.isArray(hours) ? hours : []).map(objetDuMatin).find((x) => x.key === cle);
-  if (!h || h.closed === true) return null;
+  if (!h) return null;
   const ex = (Array.isArray(exceptions) ? exceptions : []).map(objetDuMatin).find((e) => e.date === jour && !e.staffId);
+  if (h.closed === true && !(ex && ex.closed === false)) return null;
   if (ex && ex.closed === true) return null;
   return minuteDeLHoraire(ex?.open) ?? minuteDeLHoraire(h.open) ?? HEURE_HABITUELLE * 60;
 }

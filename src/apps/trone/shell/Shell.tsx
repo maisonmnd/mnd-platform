@@ -94,6 +94,7 @@ import { useFormulesRapides } from './useFormulesRapides';
 import { usePersonaVivant } from './usePersonaVivant';
 import { usePassageVivant } from './usePassageVivant';
 import { useSansLocksVivant } from './useSansLocksVivant';
+import { useSaisonDesFetes } from './useSaisonDesFetes';
 import { useVerrouDuPoste, postePartageStore } from './useVerrouDuPoste';
 import { useBranch } from '../../../shared/branches';
 import { useBrouillonsDAvis } from '../../../shared/ia-avis';
@@ -613,6 +614,9 @@ export default function Shell() {
   /* LE CARNET DIT SI ELLE PORTE ENCORE SES LOCKS — 11 septembre 2026.
      Même place et même contrat que le passage : une lecture, un champ. */
   useSansLocksVivant();
+  /* LA SAISON DES FÊTES SE POSE SEULE — 29 novembre 2026 : les lundis de
+     décembre ouverts, la fermeture de janvier, chaque année dès novembre. */
+  useSaisonDesFetes();
   /* Les reprises nées « payées » avant le 2 octobre redeviennent nues. */
   useReprisesNuesVivant();
   /* LE POSTE COMMUN SE FERME APRÈS QUINZE MINUTES SANS GESTE — réglé poste
