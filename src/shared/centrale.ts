@@ -477,6 +477,8 @@ export type Paiement = {
   avancee?: boolean;
   /** Ce qui est sorti du tiroir quand on a payé dans une autre devise. */
   fx?: { code: string; rate: number; amount: number };
+  /** Un frais réglé : sa nature (absent : la marchandise). */
+  nature?: NatureFrais;
 };
 
 /** UN PAIEMENT EST UNE DÉPENSE (choix « bons ») : liée au bon, dans la
@@ -502,12 +504,68 @@ export function payerLeBon(commandeId: string, p: Paiement, ctx: { parNom: strin
     ...(doitEtreValidee(ctx.role) ? { validation: soumission(ctx.parNom || 'Sans nom', new Date().toISOString()) } : {}),
   };
   expensesStore.set((prev) => [depense, ...prev]);
-  const paiement: PaiementDuBon = { id: `pai-${uid()}`, quoi: p.quoi, xof: Math.round(p.xof), date: p.date, depenseId };
+  const paiement: PaiementDuBon = { id: `pai-${uid()}`, quoi: p.quoi, xof: Math.round(p.xof), date: p.date, depenseId, ...(p.nature ? { nature: p.nature } : {}) };
   commandesAchatStore.set((prev) => prev.map((x) => (x.id === c.id ? { ...x, paiements: [...(x.paiements ?? []), paiement] } : x)));
   return { ok: true, id: depenseId };
 }
 
-export const payeSurLeBon = (c: CommandeFournisseur): number => (c.paiements ?? []).reduce((t, p) => t + p.xof, 0);
+/** Ce qui a été payé pour la MARCHANDISE du bon (les frais réglés à part). */
+export const payeSurLeBon = (c: CommandeFournisseur): number => (c.paiements ?? []).filter((p) => !p.nature).reduce((t, p) => t + p.xof, 0);
+
+/** L'ESTIMÉ ET LE RÉEL, nature par nature : ce que le scénario figé
+    prévoyait, et ce que les bons ont réellement payé. */
+export function fraisEstimesEtReels(s: ScenarioAchat, commandes: readonly CommandeFournisseur[]): { nature: NatureFrais; estimeXof: number; reelXof: number }[] {
+  const r = calculeScenario(s);
+  const reel = new Map<string, number>();
+  for (const c of commandes) for (const p of c.paiements ?? []) if (p.nature) reel.set(p.nature, (reel.get(p.nature) ?? 0) + p.xof);
+  const natures = new Set<NatureFrais>([...(Object.keys(r.fraisParNature) as NatureFrais[]), ...([...reel.keys()] as NatureFrais[])]);
+  return [...natures].map((n) => ({ nature: n, estimeXof: r.fraisParNature[n] ?? 0, reelXof: reel.get(n) ?? 0 }));
+}
+
+/** LE PLAN DE COMPARER DEVIENT LE PANIER : chaque besoin prend son offre et
+    ses colis ; les frais estimés par la comparaison s'écrivent en lignes de
+    frais (repérées `auto-`, remplacées à chaque plan pris), pour que le
+    panier dise le même total que la carte choisie. */
+export function prendreLePlan(
+  s: ScenarioAchat,
+  plan: { affectations: { besoin: { produitId: string }; offre: Offre; colis: number }[]; mode?: ModeTransport; transportXof: number },
+  fournisseurs: readonly { id: string; origine?: 'locale' | 'internationale'; livraisonXof?: number }[],
+  fiches: readonly ProduitStock[],
+): ScenarioAchat {
+  const four = (id: string) => fournisseurs.find((f) => f.id === id);
+  const envoi = (s.envois ?? [])[0]?.id ?? 'env-1';
+  let lignes = [...s.lignes];
+  for (const a of plan.affectations) {
+    const fiche = fiches.find((p) => p.id === a.besoin.produitId);
+    if (!fiche) continue;
+    const inter = four(a.offre.fournisseurId)?.origine === 'internationale';
+    const i = lignes.findIndex((l) => l.produitId === a.besoin.produitId);
+    const neuve = ligneDepuisOffre(a.offre, fiche, a.colis, i >= 0 ? lignes[i].usage : usageDeLaFamille(fiche.famille), inter ? envoi : undefined);
+    if (i >= 0) lignes[i] = { ...neuve, id: lignes[i].id, prixVenteUnitaireXof: lignes[i].prixVenteUnitaireXof };
+    else lignes = [...lignes, neuve];
+  }
+  const p = s.parametres ?? PARAMETRES_DE_DEPART();
+  const inter = [...new Set(lignes.filter((l) => four(l.fournisseurId)?.origine === 'internationale').map((l) => l.fournisseurId))];
+  const locaux = [...new Set(lignes.filter((l) => four(l.fournisseurId)?.origine !== 'internationale').map((l) => l.fournisseurId))];
+  const frais: ScenarioAchat['frais'] = s.frais.filter((f) => !f.id.startsWith('auto-'));
+  const courses = locaux.reduce((t, id) => t + (four(id)?.livraisonXof ?? 0), 0);
+  for (const id of locaux) {
+    const x = four(id)?.livraisonXof ?? 0;
+    if (x > 0) frais.push({ id: `auto-course-${id}`, nature: 'transport_local', libelle: 'Course jusqu’au salon (estimée)', montant: x, devise: 'XOF', portee: { type: 'fournisseur', id }, cle: 'valeur' });
+  }
+  if (inter.length && plan.mode) {
+    const fret = Math.max(0, plan.transportXof - courses);
+    frais.push({ id: 'auto-fret', nature: 'transport_international', libelle: `Fret par ${plan.mode.nom.toLowerCase()} (estimé)`, montant: fret, devise: 'XOF', portee: { type: 'envoi', id: envoi }, cle: 'poids' });
+    if (p.transitXof > 0) frais.push({ id: 'auto-transit', nature: 'transit', libelle: 'Transitaire (estimé)', montant: p.transitXof, devise: 'XOF', portee: { type: 'envoi', id: envoi }, cle: 'valeur' });
+    if (inter.length > 1 && p.groupageParFournisseurXof > 0) frais.push({ id: 'auto-groupage', nature: 'groupage', libelle: 'Groupage (estimé)', montant: p.groupageParFournisseurXof * (inter.length - 1), devise: 'XOF', portee: { type: 'envoi', id: envoi }, cle: 'valeur' });
+    if (p.banquePct > 0) frais.push({ id: 'auto-banque', nature: 'frais_bancaires', libelle: `Paiement à l’étranger, ${p.banquePct} % (estimé)`, pourcent: p.banquePct, base: 'marchandise', portee: { type: 'envoi', id: envoi }, cle: 'valeur' });
+    if (p.douanePct > 0) frais.push({ id: 'auto-douane', nature: 'douane', libelle: `Droits et taxes, ${p.douanePct} % de la CAF (estimé)`, pourcent: p.douanePct, base: 'caf', portee: { type: 'envoi', id: envoi }, cle: 'valeur' });
+  }
+  return {
+    ...s, lignes, frais,
+    envois: inter.length ? [{ id: envoi, nom: (s.envois ?? [])[0]?.nom ?? 'L’envoi international', mode: plan.mode?.nom, delaiJours: plan.mode?.delaiJours }] : (s.envois ?? []),
+  };
+}
 
 export { echeancesDuBon };
 

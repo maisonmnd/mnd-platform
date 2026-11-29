@@ -169,6 +169,9 @@ export type PaiementDuBon = {
   xof: number;
   date: string;
   depenseId: string;
+  /** Un FRAIS réglé (le fret, la douane…) : sa nature, pour lire le réel
+      contre l'estimé du scénario. Absent : la marchandise. */
+  nature?: string;
 };
 
 export type LigneCommande = {
