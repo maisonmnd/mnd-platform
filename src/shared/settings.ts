@@ -174,6 +174,11 @@ export type Settings = {
       l'heure au-delà de laquelle la réponse ne vaut plus. Lu par la
       fonction `equipe-du-matin` ; réglé dans les Réglages de Perle. */
   equipeDuMatin?: ReglagesDeLEquipeDuMatin;
+  /** LA SAISON DES FÊTES — 29 novembre 2026 : les lundis de décembre ouverts,
+      la fermeture de janvier et sa reprise le 6, posés chaque année dans les
+      journées exceptionnelles (`shared/saison-des-fetes-pur`). Absent = le
+      mode par défaut, actif. */
+  saisonDesFetes?: import('./saison-des-fetes-pur').SaisonDesFetes;
 };
 
 /** Créneaux d'ouverture proposés — repris du prototype. */

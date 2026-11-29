@@ -262,7 +262,8 @@ try {
     },
     {
       dit: 'la fonction dit sa nouvelle version (2026-11-26-a, la liste d attente)',
-      ok: (s) => /const VERSION = '2026-11-26-a · la liste d attente/.test(s.fonction),
+      /* Une version plus récente se pose devant (29 novembre 2026, la saison des fêtes) : ce lot y reste dit. */
+      ok: (s) => /const VERSION = '[^'\n]*2026-11-26-a · la liste d attente/.test(s.fonction),
       casse: (s) => ({ ...s, fonction: remplace(s.fonction, "const VERSION = '2026-11-26-a · la liste d attente d un jour plein ({ prevenir: place }, du site et de Ma Couronne, table liste_d_attente 0252, bloc ⟨liste-d-attente⟩) ; ", "const VERSION = '") }),
     },
     {

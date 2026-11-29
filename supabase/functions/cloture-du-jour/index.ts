@@ -296,8 +296,11 @@ const CLES_DES_JOURS = ['dim', 'lun', 'mar', 'mer', 'jeu', 'ven', 'sam'];
 export function laMaisonEstFermee(jour: string, semaine: readonly HeuresDuJourLues[], exceptions: readonly ExceptionLue[] = []): boolean {
   const dow = new Date(`${jour}T00:00:00Z`).getUTCDay();
   const j = semaine.find((h) => h.key === CLES_DES_JOURS[dow]);
-  if (!j || j.closed) return true;
+  if (!j) return true;
   const ex = exceptions.find((e) => e.date === jour && !e.staffId);
+  /* Posée « Ouvert » (`closed: false`), une journée de la Maison ouvre un jour
+     que la semaine ferme : les lundis de décembre (29 novembre 2026). */
+  if (j.closed) return ex?.closed !== false;
   return !!ex?.closed;
 }
 
@@ -1218,7 +1221,8 @@ export function lignesDuCaissier(f: FaitsDuCaissier & { facturesParties?: Readon
 /* ⟨/le-caissier⟩ */
 
 /* 2026-11-17-a : la clé du cron comparée à temps constant (⟨cle-du-cron⟩). */
-const VERSION = '2026-11-17-a';
+/* 2026-11-29-a : un jour que la semaine ferme, posé « Ouvert » par la Maison (les lundis de décembre), se clôture. */
+const VERSION = '2026-11-29-a';
 /** Le caissier dit ses rendez-vous à La journée, comme la clôture. */
 const ETIQUETTE_DU_CAISSIER = 'mnd-caissier';
 const ADRESSE = '/trone/#/la-journee';

@@ -38,6 +38,7 @@ import {
 } from '../../../../shared/pricing';
 import './systeme.css';
 import { CarteMndPay } from './CarteMndPay';
+import { SaisonDesFetesCarte } from './SaisonDesFetes';
 import { HEURES_DES_ETOILES, heureDite, reglagesDesEtoiles } from '../../../../shared/etoiles-pur';
 import { CarteDesFrais } from './CarteDesFrais';
 import { CarteRelances } from './CarteRelances';
@@ -1838,6 +1839,11 @@ export default function Parametres() {
                   semaine : un seul jour ouvert à 8 h suffit à faire commencer la grille à 8 h.
                 </div>
               </Card>
+
+              {/* ── LA SAISON DES FÊTES (29 novembre 2026) : les lundis de
+                  décembre ouverts et la fermeture de janvier, posés chaque année
+                  dans les journées exceptionnelles juste en dessous. */}
+              <SaisonDesFetesCarte />
 
               {/* ── LES JOURNÉES EXCEPTIONNELLES ────────────────────────────
                   Un inventaire, une fermeture, une personne à qui l'on a demandé de

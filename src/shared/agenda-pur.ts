@@ -50,7 +50,14 @@ const JOURS = ['dim', 'lun', 'mar', 'mer', 'jeu', 'ven', 'sam'];
     exceptionnelle saisie pour la paie ferme aussi la réservation en ligne
     (celle de la Maison ; celles d'une personne restent l'affaire du
     pointage). Sans semaine connue, la journée est tenue pour FERMÉE : mieux
-    vaut ne rien proposer que d'ouvrir un lundi que la Maison ferme. */
+    vaut ne rien proposer que d'ouvrir un lundi que la Maison ferme.
+
+    L'OUVERTURE EXCEPTIONNELLE — 29 novembre 2026. « Tous les lundis du mois
+    de décembre seront ouverts exceptionnellement » (Yéman). Une journée de la
+    Maison posée « Ouvert » (`closed: false`, explicitement) OUVRE un jour que
+    la semaine ferme, à ses heures, sinon à celles notées pour ce jour dans la
+    semaine. C'était déjà la règle de la paie (`horaireEffectif`) ; la
+    réservation l'ignorait. Une journée sans `closed` n'ouvre rien. */
 export function ouvertureDuJour(
   dateIso: string,
   semaine: readonly HeureDeLaSemaine[],
@@ -59,9 +66,15 @@ export function ouvertureDuJour(
   const FERME: FenetreDuJour = { closed: true, openMin: 0, closeMin: 0 };
   const dow = new Date(`${dateIso}T00:00:00`).getDay();
   const jour = semaine.find((h) => h.key === JOURS[dow]);
-  if (!jour || jour.closed) return FERME;
-  const base: FenetreDuJour = { closed: false, openMin: hourToMin(jour.open), closeMin: hourToMin(jour.close) };
   const ex = exceptions.find((e) => e.date === dateIso && !e.staffId);
+  if (!jour) return FERME;
+  if (jour.closed) {
+    if (!ex || ex.closed !== false) return FERME;
+    const openMin = hourToMin(ex.open?.trim() ? ex.open : jour.open);
+    const closeMin = hourToMin(ex.close?.trim() ? ex.close : jour.close);
+    return Number.isFinite(openMin) && Number.isFinite(closeMin) && closeMin > openMin ? { closed: false, openMin, closeMin } : FERME;
+  }
+  const base: FenetreDuJour = { closed: false, openMin: hourToMin(jour.open), closeMin: hourToMin(jour.close) };
   if (!ex) return base;
   if (ex.closed) return FERME;
   return {
