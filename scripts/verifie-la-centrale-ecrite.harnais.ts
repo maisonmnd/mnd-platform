@@ -15,7 +15,7 @@ import {
   creerScenario, majScenario, dupliquerScenario, approuverScenario, abandonnerScenario,
   ligneDepuisOffre, ligneDepuisFiche, poserOffre, remplacerOffre, recevoirAvecControle, payerLeBon, payeSurLeBon,
   poserCategorie, poserAttribut, retirerCategorie, rangerFiche, poserLesCategoriesDeDepart,
-  contexteDuScenario, prendreLePlan, fraisEstimesEtReels,
+  contexteDuScenario, prendreLePlan, fraisEstimesEtReels, recalculerAuReel,
   documentsAchatStore, brouillonsAchatStore, equipementsStore, poserEquipement, noterEntretien,
 } from '../src/shared/centrale';
 import { deposerLeCatalogue, faireLireLeCatalogue, approuverLeBrouillon, completerLeBrouillon, ecarterLeBrouillon } from '../src/shared/centrale-catalogue';
@@ -156,6 +156,43 @@ vrai('un frais se paie comme une dépense Logistique', pf.ok && expensesStore.ge
 dit('… il ne compte pas comme marchandise payée', 34200 + 79800, payeSurLeBon(commandesAchatStore.get().find((c) => c.id === bonChou.id)!));
 const er = fraisEstimesEtReels(s0(), commandesAchatStore.get().filter((c) => c.scenarioId === sid));
 dit('le fret : 11 000 estimés, 12 500 payés', { nature: 'transport_international', estimeXof: 11000, reelXof: 12500 }, er.find((x) => x.nature === 'transport_international'));
+
+/* ── Le coût de revient au réel ──
+   Le fret payé (12 500 pour 11 000 estimés) a déclenché le recalcul : les
+   1 500 F d'écart vont tous aux chouchous (la seule ligne au fret). */
+const ligneChouApres = () => lignesDe(lignesAchatStore.get(), bonChou.id)[0];
+const parUniteReel = Math.round(((114000 + 11000 + 1500) / 100) * 100) / 100;
+vrai('payer un frais réel dit ce que le coût devient', pf.ok && !!pf.dit && pf.dit.includes('Coût de revient au réel'));
+dit('la ligne du bon passe au coût réel', parUniteReel, ligneChouApres().coutRevientUnitaireXof);
+dit('les 97 reçus en rayon : la fiche passe au coût réel', parUniteReel, fiche(chou).prixAchatXof);
+dit('… et la valeur entrée retient ce qui est corrigé', Math.round(97 * parUniteReel * 100) / 100, ligneChouApres().valeurEntreeXof);
+const encore = recalculerAuReel(sid, T);
+dit('relancer sans paiement neuf ne change rien', [true, parUniteReel, 0], [encore.ok, fiche(chou).prixAchatXof, encore.ok ? encore.corrections.length : -1]);
+dit('le scénario garde son estimé, et note le réel', [r.totalXof, r.totalXof + 1500], [s0().fige?.totalXof, s0().auReel?.reelXof]);
+/* Une douane que personne n'avait prévue : à la valeur, sur les lignes du fournisseur qui l'a payée. */
+payerLeBon(bonChou.id, { quoi: 'Douane', xof: 20000, date: J, caisse: 'Banque', categorie: 'Logistique', nature: 'douane' }, { parNom: 'Yéman', role: 'souverain' });
+dit('une douane imprévue va aux chouchous seuls (le shampoing local n’en porte rien)', [parUniteReel + 200, 1.7], [fiche(chou).prixAchatXof, lignesDe(lignesAchatStore.get(), bonSham.id)[0].coutRevientUnitaireXof]);
+/* La moitié des chouchous vendue, puis une inspection payée : seule la part en rayon se corrige. */
+mouvementsStockStore.set((prev) => [...prev, { id: 'mv-vente', branchId: BR, date: J, type: 'sortie_vente', produitId: chou, quantite: -47 }]);
+const avantInspection = fiche(chou).prixAchatXof;
+payerLeBon(bonChou.id, { quoi: 'Inspection', xof: 10000, date: J, caisse: 'Banque', categorie: 'Logistique', nature: 'inspection' }, { parNom: 'Yéman', role: 'souverain' });
+dit('47 vendus avant l’inspection : les 50 en rayon prennent leur part, à leur vrai coût', avantInspection + 100, fiche(chou).prixAchatXof);
+dit('… l’écart des unités déjà vendues est dit, pas posé', 4700, s0().auReel?.nonAbsorbeXof);
+/* Payé AVANT la réception : la ligne entre au réel quand elle arrive. */
+const sid3 = creerScenario(BR, 'Cuivre', 'Yéman', T).id!;
+const chc = creerProduitStock(BR, { nom: 'Chouchou satin Cuivre bicolore', famille: 'revente', unite: 'pièce', prixAchatXof: 0 }, 0, J).id!;
+const oChc = poserOffre(BR, { produitId: chc, fournisseurId: cn, emballage: { unite: 'lot', contient: [{ quantite: 50, unite: 'pièce' }] }, prixColis: 105, devise: 'USD', poidsColisKg: 1.1, dateDevis: J }).id!;
+majScenario(sid3, T, (s) => ({ ...s, taux: { USD: 600 }, lignes: [ligneDepuisOffre(offresAchatStore.get().find((o) => o.id === oChc)!, fiche(chc), 2, 'revente', 'env-1')],
+  frais: [{ id: 'fr3', nature: 'transport_international', libelle: 'Fret', montant: 10000, devise: 'XOF', portee: { type: 'envoi', id: 'env-1' }, cle: 'poids' }] }));
+approuverScenario(sid3, { parNom: 'Yéman', date: J, maintenant: T });
+const bonChc = commandesAchatStore.get().find((c) => c.scenarioId === sid3)!;
+envoyerCommande(bonChc);
+payerLeBon(bonChc.id, { quoi: 'Fret', xof: 14000, date: J, caisse: 'Banque', categorie: 'Logistique', nature: 'transport_international' }, { parNom: 'Yéman', role: 'souverain' });
+const reelChc = Math.round(((126000 + 14000) / 100) * 100) / 100;
+dit('payé avant la réception : la ligne attend au coût réel', reelChc, lignesDe(lignesAchatStore.get(), bonChc.id)[0].coutRevientUnitaireXof);
+recevoirAvecControle(lignesDe(lignesAchatStore.get(), bonChc.id)[0], 100, 0, J);
+dit('… et la fiche entre au réel', reelChc, fiche(chc).prixAchatXof);
+vrai('un scénario au brouillon ne se recalcule pas', !recalculerAuReel(sid2, T).ok);
 
 /* ── Les catalogues ── */
 const depot = await deposerLeCatalogue({ branchId: BR, nom: 'Devis WhatsApp', fournisseurId: cn, texte: 'Scrunchie satin, 95 $ le lot de 50', date: J });

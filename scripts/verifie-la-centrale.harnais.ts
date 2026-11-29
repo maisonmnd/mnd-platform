@@ -8,7 +8,7 @@ import {
   unitesParColis, facteurEntre, uniteNormale, unitesDites, enXof, prixColisPour, colisPourBesoin,
   partageAuFranc, calculeScenario, jugeLesOffres, proposeLesStrategies,
   attributsDe, attributsInvalides, variantesDe, doublonsProbables, champHonnete, aCompleter,
-  amortissement, sousGarantie, finDeGarantie, prochainEntretien, besoinsDuPlanning, coutMoyenPondere, familleDeLUsage, planDApprobation, echeancesDuBon, fiabiliteLue,
+  amortissement, sousGarantie, finDeGarantie, prochainEntretien, besoinsDuPlanning, coutMoyenPondere, coutAuReel, correctionDuStock, familleDeLUsage, planDApprobation, echeancesDuBon, fiabiliteLue,
   type Scenario, type Offre, type ContexteChoix, type Besoin, type Categorie, type BrouillonProduit,
 } from '../src/shared/centrale-d-achat-pur';
 import {
@@ -244,6 +244,28 @@ dit('30 % d’acompte : l’acompte, puis le solde', [{ quoi: 'Acompte 30 %', xo
 dit('sans acompte dit, tout à la commande', [{ quoi: 'Paiement', xof: 100000 }], echeancesDuBon(100000, undefined));
 dit('la fiabilité : 97 conformes sur 100', 0.97, fiabiliteLue([{ quantiteRecue: 97, defectueux: 3 }]));
 dit('rien de reçu : inconnue, pas parfaite', null, fiabiliteLue([{ quantiteRecue: 0 }]));
+
+/* ── LE COÛT DE REVIENT AU RÉEL ──────────────────────────────────────── */
+const sansReel = coutAuReel(scenario, []);
+dit('sans frais réel payé, le réel est l’estimé', [r.totalXof, [0, 0]], [sansReel.reelXof, sansReel.lignes.map((l) => l.ecartXof)]);
+const fretReel = coutAuReel(scenario, [{ nature: 'transport_international', xof: 230000, fournisseurId: 'f1' }]);
+dit('le fret réel : 30 000 F de plus, au poids comme l’estimé (8 kg contre 12)', [12000, 18000], fretReel.lignes.map((l) => l.ecartXof));
+dit('… le total au réel', r.totalXof + 30000, fretReel.reelXof);
+dit('… le chouchou au réel, à l’unité', Math.round(((l1.totalXof + 12000) / 200) * 100) / 100, fretReel.lignes[0].parUniteReelXof);
+dit('… la nature se lit : estimé, payé, écart', [{ nature: 'transport_international', estimeXof: 200000, reelXof: 230000, ecartXof: 30000 }], fretReel.natures);
+const moinsCher = coutAuReel(scenario, [{ nature: 'transit', xof: 15000 }]);
+dit('un frais réel moins cher que l’estimé fait baisser le coût, à la quantité', [-8000, -2000], moinsCher.lignes.map((l) => l.ecartXof));
+const imprevu = coutAuReel(scenario, [{ nature: 'inspection', xof: 6000, fournisseurId: 'f1' }]);
+dit('un frais imprévu se répartit à la valeur, au franc près', [6000, true], [imprevu.lignes.reduce((t, l) => t + l.ecartXof, 0), imprevu.lignes[0].ecartXof > imprevu.lignes[1].ecartXof]);
+dit('deux paiements du même frais s’additionnent', [12000, 18000], coutAuReel(scenario, [{ nature: 'transport_international', xof: 200000 }, { nature: 'transport_international', xof: 30000 }]).lignes.map((l) => l.ecartXof));
+dit('la correction du stock : tout reçu encore en rayon', { differenceXof: 10000, absorbeXof: 10000, nonAbsorbeXof: 0, nouveauPrixXof: 1100 },
+  correctionDuStock({ recues: 100, valeurEntreeXof: 100000, parUniteReelXof: 1100, stock: 100, prixAchatXof: 1000 }));
+dit('… la moitié déjà partie : seule la moitié en rayon se corrige, à son vrai coût', { differenceXof: 10000, absorbeXof: 5000, nonAbsorbeXof: 5000, nouveauPrixXof: 1100 },
+  correctionDuStock({ recues: 100, valeurEntreeXof: 100000, parUniteReelXof: 1100, stock: 50, prixAchatXof: 1000 }));
+dit('… tout parti : rien à corriger en rayon, l’écart est dit', { differenceXof: 10000, absorbeXof: 0, nonAbsorbeXof: 10000, nouveauPrixXof: 1000 },
+  correctionDuStock({ recues: 100, valeurEntreeXof: 100000, parUniteReelXof: 1100, stock: 0, prixAchatXof: 1000 }));
+dit('… rien reçu encore : rien à corriger', { differenceXof: 0, absorbeXof: 0, nonAbsorbeXof: 0, nouveauPrixXof: 1000 },
+  correctionDuStock({ recues: 0, valeurEntreeXof: 0, parUniteReelXof: 1100, stock: 40, prixAchatXof: 1000 }));
 
 /* ── LA LECTURE DES CATALOGUES ─────────────────────────────────────── */
 dit('les nombres comme on les écrit', [1200, 12.5, 12.5, 3500, 1200, 1200000, 1234.5, null],
