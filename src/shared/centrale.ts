@@ -620,6 +620,10 @@ export function poserEquipement(branchId: string, champs: Omit<Equipement, 'id' 
   return { ok: true, id };
 }
 
+export function majEquipement(id: string, champs: Partial<Omit<Equipement, 'id' | 'branchId' | 'entretiens'>>): void {
+  equipementsStore.set((prev) => prev.map((x) => (x.id === id ? { ...x, ...champs } : x)));
+}
+
 export function noterEntretien(id: string, e: { date: string; note: string; coutXof?: number }): void {
   equipementsStore.set((prev) => prev.map((x) => (x.id === id ? { ...x, entretiens: [...x.entretiens, e] } : x)));
 }
