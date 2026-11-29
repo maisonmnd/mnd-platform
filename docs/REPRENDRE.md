@@ -2,6 +2,21 @@
 
 État au 15 août 2026. À lire en premier dans une nouvelle session.
 
+## ⚠ LA BASE SERVIE N'EST PAS MAIN — 29 novembre 2026
+
+Le Trône, Ma Couronne et le site public sont servis au build 20261129123604 @ **856b0b6a**, branche `origin/publication-saison-des-fetes` = e0f50a84 (le Trône servi le 26 novembre) + la saison des fêtes. `main` porte la même saison (909cb224) PLUS les lots de l'audit **B2, B3 (migration 0252 JAMAIS passée, la table `liste_d_attente` n'existe pas) et B6 lot 1**, construits le 26 novembre, jamais mis en ligne. Yéman a choisi « Saison seule, maintenant ». Publier depuis le sommet de `main` les embarquerait : le Trône afficherait « table absente en base », et le « Prévenez-moi » du site irait vers une demande que demande-submit ne connaît pas. Pour publier : partir de 856b0b6a et y reprendre son lot, OU mettre d'abord B2/B3/B6 en ligne (0252, puis demande-submit, puis les sites) avec l'accord de Yéman. La part portail de B1 et de B6 et regler-la-seance 2026-11-26-b attendent aussi.
+
+## LA SAISON DES FÊTES — 29 novembre 2026, EN LIGNE (sites build 20261129123604 @ 856b0b6a ; demande-submit v84 ; whatsapp-automate v93, equipe-du-matin v10, cloture-du-jour v43, visio-salle v20, assistant-maison v52, reception-wa v47 @ 909cb224 ; SQL `reglage_les_lundis_de_decembre_20261129.sql` PASSÉ)
+
+« Tous les lundis du mois de décembre seront ouverts exceptionnellement. Poser ce système comme mode de fonctionnement dans le Trône, et la reprise des vacances. Ouvrir le calendrier pour ces dates-là » (Yéman ; au sélecteur : de 08h00 à 20h30 ; « nos reprises seront tout le temps le 6 janvier »).
+
+- **Le moteur** : une journée de la Maison posée « Ouvert » (`closed: false`, explicitement) OUVRE un jour que la semaine ferme, à ses heures, sinon à celles notées pour ce jour dans la semaine. Trois juges alignés sur la paie (`horaireEffectif`, qui le faisait déjà) : `ouvertureDuJour` (agenda-pur : site, Ma Couronne, WhatsApp, Perle, visio, Trône), `ouvertureDuMatin` (l'équipe du matin), `laMaisonEstFermee` (la clôture du soir). Opale dit les ouvertures exceptionnelles des 45 jours qui viennent (`heuresDites(semaine, exceptions, aujourdhui)`).
+- **Le mode** (`shared/saison-des-fetes-pur.ts`, `settings.saisonDesFetes`, absent = actif) : chaque année dès le 1er novembre, le Trône (`shell/useSaisonDesFetes`) pose dans `mnd_horaires_exceptions` les lundis de décembre « Ouvert » et la fermeture du 1er au 5 janvier (reprise le 6), identifiants `hx-fetes-<date>`. Il n'ajoute rien sur une date qui porte déjà une journée de la Maison, ne rouvre jamais un lundi passé « Fermé » à la main, ne touche pas au passé ; coupé, il retire ses seules journées. Réglage : Paramètres › Horaires, carte « La saison des fêtes ». Il ne touche pas aux congés de l'équipe (Vacances annuelles).
+- **2026** : les lundis 7, 14, 21 et 28 décembre posés par le SQL (mêmes identifiants que le mode) ; la fermeture du 1er au 5 janvier 2027 était déjà posée à la main. Essai réel : /reserver/ propose les quatre lundis, de 08:30 à 19:00.
+- **Limite connue** : le second fauteuil en ligne (`JOURS_DU_SECOND_FAUTEUIL`) reste du mardi au samedi : ces lundis, une cliente à la fois par créneau en ligne.
+- **Bancs** : `node scripts/verifie-la-saison-des-fetes.mjs` (les trois juges, Opale, le mode, l'alignement, les copies, les branchements ; `--prouve` 11/11).
+- **Vu en passant, non regardé** : sans compte, Ma Couronne tente au chargement une douzaine de POST vers `rest/v1/documents` (bloqués par l'essai, refusés par la RLS de toute façon).
+
 ## L'AUDIT DU TRÔNE, CE QUI EST CONSTRUIT — 26 novembre 2026 (page « L'audit du Trône », XcMoJStk… ; ses choix dans la collection `decisions` de la page)
 
 « Construis B1, B2, B3 et B6 », puis « Construis aussi A1, A3 et A7 » (Yéman). Chaque point a sa section ci-dessous. A1 (sauvegarde hors de Supabase, 0254 réservée), A3 (écritures qui ne changent rien, 0255 réservée) et la saison « Retour au pays » de B6 sont encore en construction à l'heure de ces lignes.
