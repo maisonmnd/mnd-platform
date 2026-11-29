@@ -25,6 +25,7 @@ import { gammeAReassortir } from '../../../../shared/agents-maison-pur';
 import { frDay, todayISO } from '../clients/_shared';
 import './vente.css';
 import SaisirUnAchat from './SaisirUnAchat';
+import LaCentrale from './LaCentrale';
 
 /* STOCK & ACHATS — le compagnon du catalogue, sur l'écran qui portait la Gamme.
 
@@ -47,7 +48,7 @@ const frJour = frDay;
 const codeDe = (fon: string): string =>
   (fon.normalize('NFD').replace(/[̀-ͯ]/g, '').replace(/[^A-Za-z0-9]/g, '').toUpperCase().slice(0, 4)) || 'LGN';
 
-type Onglet = 'vue' | 'saisir' | 'achats' | 'journal' | 'comptage' | 'recettes' | 'gamme';
+type Onglet = 'centrale' | 'vue' | 'saisir' | 'achats' | 'journal' | 'comptage' | 'recettes' | 'gamme';
 
 /* L'habit des pastilles d'état — trois mots, trois encres. */
 const ETAT_MOTS: Record<EtatReserve, string> = { rupture: 'Rupture', sous_seuil: 'Sous seuil', ok: 'En réserve' };
@@ -150,6 +151,10 @@ export default function HomeRituals() {
       )}
 
       <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', marginTop: 16, marginBottom: 4 }}>
+        {/* LA CENTRALE D'ACHAT (29 novembre 2026, choix « place ») : le premier
+            onglet, avant la Vue d'ensemble ; la Vue reste celle qui s'ouvre,
+            le geste quotidien du comptoir. */}
+        <Chip actif={onglet === 'centrale'} onClick={() => setOnglet('centrale')}>La Centrale</Chip>
         <Chip actif={onglet === 'vue'} onClick={() => setOnglet('vue')}>
           Vue d’ensemble{manquants ? ` · ${manquants} à commander` : ''}
         </Chip>
@@ -165,6 +170,7 @@ export default function HomeRituals() {
         <Chip actif={onglet === 'gamme'} onClick={() => setOnglet('gamme')}>La Gamme</Chip>
       </div>
 
+      {onglet === 'centrale' && <LaCentrale onVoirLesAchats={() => setOnglet('achats')} />}
       {onglet === 'vue' && <OngletVue />}
       {onglet === 'saisir' && <SaisirUnAchat onVoirLesAchats={() => setOnglet('achats')} />}
       {onglet === 'achats' && <OngletAchats />}
@@ -899,7 +905,14 @@ function OngletVue() {
 
 /* ═══════════════ LES ACHATS — réappro, fournisseurs, bons ═══════════════ */
 
-type FournisseurForm = { id: string | null; nom: string; telephone: string; produitsFournis: string; delai: string; conditions: string };
+/* L'ORIGINE, L'ACOMPTE, LA COURSE — 29 novembre 2026 (La Centrale d'achat) :
+   ce qu'il faut à la comparaison pour juger une offre arrivée au salon. */
+type FournisseurForm = {
+  id: string | null; nom: string; telephone: string; produitsFournis: string; delai: string; conditions: string;
+  origine: 'locale' | 'internationale'; pays: string; acompte: string; livraison: string;
+};
+const FF_VIDE: FournisseurForm = { id: null, nom: '', telephone: '', produitsFournis: '', delai: '', conditions: '', origine: 'locale', pays: '', acompte: '', livraison: '' };
+const entierOuRien = (s: string): number | undefined => (Number.isFinite(parseInt(s, 10)) ? parseInt(s, 10) : undefined);
 
 function OngletAchats() {
   const { branch, currency } = useBranch();
@@ -934,20 +947,30 @@ function OngletAchats() {
 
   const enregistrerFournisseur = () => {
     if (!ff) return;
+    const acompte = entierOuRien(ff.acompte);
+    if (acompte != null && (acompte < 0 || acompte > 100)) { refus('L’acompte est un pourcentage, de 0 à 100.'); return; }
+    const centrale = {
+      origine: ff.origine === 'internationale' ? 'internationale' as const : undefined,
+      pays: ff.pays.trim() || undefined,
+      acomptePct: acompte,
+      livraisonXof: entierOuRien(ff.livraison),
+    };
     if (ff.id) {
       fournisseursStore.set((prev) => prev.map((f) => (f.id === ff.id ? {
         ...f, nom: ff.nom.trim() || f.nom, telephone: ff.telephone.trim() || undefined,
         produitsFournis: ff.produitsFournis.trim() || undefined,
         /* `|| undefined` gommait le zéro : livrer le jour même est un délai. */
-        delaiJours: Number.isFinite(parseInt(ff.delai, 10)) ? parseInt(ff.delai, 10) : undefined,
+        delaiJours: entierOuRien(ff.delai),
         conditionsPaiement: ff.conditions.trim() || undefined,
+        ...centrale,
       } : f)));
     } else {
       const r = creerFournisseur(branch.id, {
         nom: ff.nom, telephone: ff.telephone, produitsFournis: ff.produitsFournis,
-        delaiJours: Number.isFinite(parseInt(ff.delai, 10)) ? parseInt(ff.delai, 10) : undefined, conditionsPaiement: ff.conditions,
+        delaiJours: entierOuRien(ff.delai), conditionsPaiement: ff.conditions,
       });
       if (!r.ok) { refus(r.erreur); return; }
+      fournisseursStore.set((prev) => prev.map((f) => (f.id === r.id ? { ...f, ...centrale } : f)));
     }
     setFf(null);
   };
@@ -1051,7 +1074,7 @@ function OngletAchats() {
       <section style={{ marginTop: 26 }}>
         <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'baseline', gap: 10, paddingBottom: 7, borderBottom: '2px solid var(--line)' }}>
           <span style={{ fontFamily: 'var(--font-serif)', fontSize: 16 }}>Fournisseurs</span>
-          <Button size="sm" variant="ghost" onClick={() => setFf({ id: null, nom: '', telephone: '', produitsFournis: '', delai: '', conditions: '' })}>
+          <Button size="sm" variant="ghost" onClick={() => setFf({ ...FF_VIDE })}>
             + Fournisseur
           </Button>
         </div>
@@ -1064,7 +1087,10 @@ function OngletAchats() {
               </span>
             </span>
             <span style={{ flex: 'none', display: 'inline-flex', gap: 6 }}>
-              <button className="trv-minibtn" onClick={() => setFf({ id: f.id, nom: f.nom, telephone: f.telephone ?? '', produitsFournis: f.produitsFournis ?? '', delai: f.delaiJours ? String(f.delaiJours) : '', conditions: f.conditionsPaiement ?? '' })}>Modifier</button>
+              <button className="trv-minibtn" onClick={() => setFf({
+                id: f.id, nom: f.nom, telephone: f.telephone ?? '', produitsFournis: f.produitsFournis ?? '', delai: f.delaiJours ? String(f.delaiJours) : '', conditions: f.conditionsPaiement ?? '',
+                origine: f.origine ?? 'locale', pays: f.pays ?? '', acompte: f.acomptePct != null ? String(f.acomptePct) : '', livraison: f.livraisonXof != null ? String(f.livraisonXof) : '',
+              })}>Modifier</button>
               <button className="trv-minibtn" onClick={() => fournisseursStore.set((prev) => prev.map((x) => (x.id === f.id ? { ...x, actif: !x.actif } : x)))}>
                 {f.actif ? 'Désactiver' : 'Réactiver'}
               </button>
@@ -1093,6 +1119,19 @@ function OngletAchats() {
             <div className="tr-grid tr-grid--2">
               <Field label="Délai de livraison (jours)"><Input inputMode="numeric" value={ff.delai} onChange={(e) => setFf({ ...ff, delai: e.target.value })} /></Field>
               <Field label="Conditions de paiement"><Input value={ff.conditions} onChange={(e) => setFf({ ...ff, conditions: e.target.value })} /></Field>
+            </div>
+            <div className="tr-grid tr-grid--2">
+              <Field label="Origine">
+                <Select value={ff.origine} onChange={(e) => setFf({ ...ff, origine: e.target.value === 'internationale' ? 'internationale' : 'locale' })}>
+                  <option value="locale">Locale (livré ou emporté ici)</option>
+                  <option value="internationale">Internationale (fret, douane, transit)</option>
+                </Select>
+              </Field>
+              <Field label="Pays"><Input value={ff.pays} placeholder={ff.origine === 'internationale' ? 'Chine, Nigeria…' : 'Bénin'} onChange={(e) => setFf({ ...ff, pays: e.target.value })} /></Field>
+            </div>
+            <div className="tr-grid tr-grid--2">
+              <Field label="Acompte à la commande (%)"><Input inputMode="numeric" value={ff.acompte} placeholder="vide = tout à la commande" onChange={(e) => setFf({ ...ff, acompte: e.target.value })} /></Field>
+              <Field label="Course jusqu’au salon (F)"><Input inputMode="numeric" value={ff.livraison} placeholder="0 si emporté" onChange={(e) => setFf({ ...ff, livraison: e.target.value })} /></Field>
             </div>
             <div style={{ display: 'flex', justifyContent: 'flex-end', gap: 10 }}>
               <Button variant="ghost" onClick={() => setFf(null)}>Annuler</Button>
