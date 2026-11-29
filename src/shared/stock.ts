@@ -191,6 +191,11 @@ export type LigneCommande = {
   colis?: number;
   uniteColis?: string;
   defectueux?: number;
+  /** LA VALEUR DÉJÀ ENTRÉE AU STOCK par les réceptions de cette ligne
+      (unités reçues × le coût de chaque réception) — 29 novembre 2026. C'est
+      contre elle que le recalcul au réel mesure ce qu'il corrige, une seule
+      fois. Absent sur les réceptions d'avant : reçu × coût de la ligne. */
+  valeurEntreeXof?: number;
 };
 
 /** La recette d'un service — ce qu'une prestation consomme, en quantités connues. */
@@ -830,7 +835,10 @@ export function recevoirLigne(
     branchId: ligne.branchId, date, type: 'entree_achat', produitId: ligne.produitId,
     quantite: q, reference: commande.numero,
   });
-  lignesAchatStore.set((prev) => prev.map((l) => (l.id === ligne.id ? { ...l, quantiteRecue: l.quantiteRecue + q } : l)));
+  lignesAchatStore.set((prev) => prev.map((l) => (l.id === ligne.id ? {
+    ...l, quantiteRecue: l.quantiteRecue + q,
+    valeurEntreeXof: Math.round(((l.valeurEntreeXof ?? l.quantiteRecue * (l.coutRevientUnitaireXof ?? l.prixAchatUnitaireXof)) + q * cout) * 100) / 100,
+  } : l)));
 
   const lignes = lignesDe(lignesAchatStore.get(), commande.id);
   const toutRecu = lignes.every((l) => l.quantiteRecue >= l.quantiteCommandee);

@@ -18,12 +18,13 @@ import { createStore, useStore, uid } from './store';
 import { bindCollection } from './sync';
 import { rateToXof } from './currency';
 import {
-  calculeScenario, planDApprobation, familleDeLUsage, echeancesDuBon, unitesParColis,
+  calculeScenario, planDApprobation, familleDeLUsage, echeancesDuBon, unitesParColis, coutAuReel, correctionDuStock, type FraisReel,
   USAGES, type Categorie, type Offre, type Scenario, type LigneAchat, type ModeTransport, type Usage,
   type BrouillonProduit, type NatureFrais, type ContexteChoix,
 } from './centrale-d-achat-pur';
+import { tablePrete } from './sync';
 import {
-  produitsStockStore, commandesAchatStore, lignesAchatStore, fournisseursStore,
+  produitsStockStore, commandesAchatStore, lignesAchatStore, fournisseursStore, mouvementsStockStore, stockDe,
   creerProduitStock, creerCommande, ajouterLigneCommande, recevoirLigne, lignesDe,
   type ProduitStock, type CommandeFournisseur, type LigneCommande, type PaiementDuBon,
 } from './stock';
@@ -67,6 +68,9 @@ export type ScenarioAchat = Scenario & {
   fige?: { marchandiseXof: number; fraisXof: number; totalXof: number };
   commandeIds?: string[];
   copieDe?: string;
+  /** LE DERNIER RECALCUL AU RÉEL (les frais réellement payés). Une
+      annotation, pas une réécriture : `fige` garde l'estimé du jour du oui. */
+  auReel?: { le: string; reelXof: number; nonAbsorbeXof: number; lignes: { ligneId: string; parUniteEstimeXof: number | null; parUniteReelXof: number | null }[] };
 };
 
 export type EnvoiAchat = {
@@ -144,7 +148,7 @@ bindCollection(documentsAchatStore, 'achats_documents');
 bindCollection(brouillonsAchatStore, 'achats_brouillons');
 bindCollection(equipementsStore, 'equipements');
 
-type Reponse = { ok: true; id?: string } | { ok: false; erreur: string };
+type Reponse = { ok: true; id?: string; dit?: string } | { ok: false; erreur: string };
 
 /* ═══════════ LES CATÉGORIES ═══════════ */
 
@@ -506,7 +510,83 @@ export function payerLeBon(commandeId: string, p: Paiement, ctx: { parNom: strin
   expensesStore.set((prev) => [depense, ...prev]);
   const paiement: PaiementDuBon = { id: `pai-${uid()}`, quoi: p.quoi, xof: Math.round(p.xof), date: p.date, depenseId, ...(p.nature ? { nature: p.nature } : {}) };
   commandesAchatStore.set((prev) => prev.map((x) => (x.id === c.id ? { ...x, paiements: [...(x.paiements ?? []), paiement] } : x)));
+  /* UN FRAIS RÉEL PAYÉ : le coût de revient suit, tout de suite. */
+  if (p.nature && c.scenarioId) {
+    const re = recalculerAuReel(c.scenarioId, new Date().toISOString());
+    if (re.ok) return { ok: true, id: depenseId, dit: re.dit };
+  }
   return { ok: true, id: depenseId };
+}
+
+/* ═══════════ LE COÛT DE REVIENT AU RÉEL ═══════════ */
+
+export type CorrectionAuReel = {
+  ligneId: string; produitId: string; libelle: string;
+  avantUniteXof: number; apresUniteXof: number;
+  fiche?: { avantXof: number; apresXof: number };
+  nonAbsorbeXof: number;
+};
+
+export type RecalculAuReel = { ok: true; corrections: CorrectionAuReel[]; dit: string } | { ok: false; erreur: string };
+
+/** RECALCULER AU RÉEL : les frais réellement payés sur les bons du scénario
+    remplacent leur estimé (`coutAuReel`, la même règle de répartition). Puis,
+    ligne de bon par ligne de bon : son coût unitaire devient le réel (une
+    réception à venir entrera à ce coût), et ce qui est DÉJÀ reçu corrige le
+    prix moyen de la fiche par la différence de valeur (`correctionDuStock`).
+    IDEMPOTENT : la valeur entrée de chaque ligne retient ce qui est déjà
+    corrigé ; relancé sans paiement neuf, il ne change rien. */
+export function recalculerAuReel(scenarioId: string, maintenant: string): RecalculAuReel {
+  const s = scenariosAchatStore.get().find((x) => x.id === scenarioId);
+  if (!s) return { ok: false, erreur: 'Scénario introuvable.' };
+  if (s.statut !== 'approuve') return { ok: false, erreur: 'Seul un scénario approuvé se recalcule au réel.' };
+  if (!tablePrete('stock_mouvements')) return { ok: false, erreur: 'Le journal du stock n’est pas encore relu : réessayez dans un instant.' };
+  const bons = commandesAchatStore.get().filter((c) => c.scenarioId === s.id);
+  const reels: FraisReel[] = bons.flatMap((c) => (c.paiements ?? []).filter((p) => p.nature).map((p) => ({ nature: p.nature as NatureFrais, xof: p.xof, fournisseurId: c.fournisseurId })));
+  const r = calculeScenario(s);
+  const au = coutAuReel(s, reels, r);
+  const utilisees = new Set<string>();
+  const corrections: CorrectionAuReel[] = [];
+  let nonAbsorbe = 0;
+  for (const l of s.lignes) {
+    const c = au.lignes.find((x) => x.id === l.id);
+    if (!c || c.parUniteReelXof == null || !l.produitId) continue;
+    const bon = bons.find((b) => b.fournisseurId === l.fournisseurId);
+    if (!bon) continue;
+    const bl = lignesAchatStore.get().find((x) => x.commandeId === bon.id && x.produitId === l.produitId && !utilisees.has(x.id));
+    if (!bl) continue;
+    utilisees.add(bl.id);
+    const avant = bl.coutRevientUnitaireXof ?? bl.prixAchatUnitaireXof;
+    const fiche = produitsStockStore.get().find((p) => p.id === bl.produitId);
+    const corr = correctionDuStock({
+      recues: bl.quantiteRecue, valeurEntreeXof: bl.valeurEntreeXof ?? bl.quantiteRecue * avant,
+      parUniteReelXof: c.parUniteReelXof, stock: fiche ? stockDe(fiche.id, mouvementsStockStore.get()) : 0, prixAchatXof: fiche?.prixAchatXof ?? 0,
+    });
+    const apres = c.parUniteReelXof;
+    if (apres === avant && !corr.differenceXof) continue;
+    lignesAchatStore.set((prev) => prev.map((x) => (x.id === bl.id ? {
+      ...x, coutRevientUnitaireXof: apres,
+      ...(x.quantiteRecue > 0 ? { valeurEntreeXof: Math.round(x.quantiteRecue * apres * 100) / 100 } : {}),
+    } : x)));
+    let ficheChange: CorrectionAuReel['fiche'];
+    if (fiche && corr.nouveauPrixXof !== fiche.prixAchatXof) {
+      produitsStockStore.set((prev) => prev.map((p) => (p.id === fiche.id ? { ...p, prixAchatXof: corr.nouveauPrixXof } : p)));
+      ficheChange = { avantXof: fiche.prixAchatXof, apresXof: corr.nouveauPrixXof };
+    }
+    nonAbsorbe += corr.nonAbsorbeXof;
+    corrections.push({ ligneId: l.id, produitId: l.produitId, libelle: l.libelle, avantUniteXof: avant, apresUniteXof: apres, fiche: ficheChange, nonAbsorbeXof: corr.nonAbsorbeXof });
+  }
+  scenariosAchatStore.set((prev) => prev.map((x) => (x.id === s.id ? {
+    ...x, auReel: {
+      le: maintenant, reelXof: au.reelXof, nonAbsorbeXof: Math.round((x.auReel?.nonAbsorbeXof ?? 0) + nonAbsorbe),
+      lignes: au.lignes.map((y) => ({ ligneId: y.id, parUniteEstimeXof: y.parUniteEstimeXof, parUniteReelXof: y.parUniteReelXof })),
+    },
+  } : x)));
+  const f = (n: number) => `${Math.round(n).toLocaleString('fr-FR')} F`;
+  const dit = corrections.length
+    ? `Coût de revient au réel : ${corrections.slice(0, 3).map((x) => `${x.libelle.split(' · ').pop()} ${f(x.avantUniteXof)} → ${f(x.apresUniteXof)}`).join(' ; ')}${corrections.length > 3 ? ` et ${corrections.length - 3} autre(s)` : ''}.${nonAbsorbe ? ` ${f(nonAbsorbe)} d’écart sur des unités déjà parties, sans correction.` : ''}`
+    : 'Au réel, rien ne change : les frais payés égalent l’estimé.';
+  return { ok: true, corrections, dit };
 }
 
 /** Ce qui a été payé pour la MARCHANDISE du bon (les frais réglés à part). */

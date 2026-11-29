@@ -14,13 +14,13 @@ import {
   type ProduitStock, type CommandeFournisseur, type LigneCommande,
 } from '../../../../shared/stock';
 import {
-  calculeScenario, proposeLesStrategies, fiabiliteLue, unitesDites, NATURES_FRAIS,
-  type Besoin, type Strategie, type ModeTransport, type NatureFrais,
+  calculeScenario, proposeLesStrategies, fiabiliteLue, unitesDites, coutAuReel, NATURES_FRAIS,
+  type Besoin, type Strategie, type ModeTransport, type NatureFrais, type FraisReel,
 } from '../../../../shared/centrale-d-achat-pur';
 import {
   useScenariosAchat, useOffresAchat, useEnvoisAchat, majScenario, contexteDuScenario, prendreLePlan, PARAMETRES_DE_DEPART,
   payerLeBon, payeSurLeBon, echeancesDuBon, recevoirAvecControle, categorieDuBon, CATEGORIE_DU_FRAIS, fraisEstimesEtReels,
-  poserEnvoi, noterEnvoi, lignesDuFournisseur,
+  poserEnvoi, noterEnvoi, lignesDuFournisseur, recalculerAuReel,
   type ScenarioAchat, type ParametresImport, type EnvoiAchat,
 } from '../../../../shared/centrale';
 import { useCashboxes, cashboxCurrency, expenseCategoriesStore } from '../../../../shared/finance';
@@ -283,10 +283,58 @@ export function LeCycle({ onVoirLesAchats }: { onVoirLesAchats: () => void }) {
         <span className="trv-cen-petit">Le scénario garde l’estimé du jour de l’approbation ; chaque paiement est une dépense liée au bon, dans sa catégorie.</span>
       </Section>
 
+      <CoutAuReelDuScenario s={s} bons={bons} lignes={lignes} />
+
       {inter.length > 0 && <SuiviDeLEnvoi s={s} envoi={envoi} />}
 
       {paie && <PayerLeBon s={s} {...paie} onClose={() => setPaie(null)} />}
     </div>
+  );
+}
+
+/* LE COÛT DE REVIENT AU RÉEL : l'estimé du jour du oui, le réel des frais
+   payés, et ce que le stock en a déjà repris. Le recalcul se fait seul à
+   chaque frais payé ; le bouton le relance (sans effet s'il n'y a rien de
+   neuf : la valeur entrée de chaque ligne retient ce qui est corrigé). */
+function CoutAuReelDuScenario({ s, bons, lignes }: { s: ScenarioAchat; bons: CommandeFournisseur[]; lignes: LigneCommande[] }) {
+  const { currency } = useBranch();
+  const [produits] = useProduitsStock();
+  const reels: FraisReel[] = bons.flatMap((c) => (c.paiements ?? []).filter((p) => p.nature).map((p) => ({ nature: p.nature as NatureFrais, xof: p.xof, fournisseurId: c.fournisseurId })));
+  const au = coutAuReel(s, reels);
+  const paye = reels.length > 0;
+  return (
+    <Section titre="Le coût de revient au réel" droite={paye ? <Button size="sm" variant="ghost" onClick={() => { const r = recalculerAuReel(s.id, maintenant()); if (!r.ok) refus(r.erreur); else toast(r.dit, 8000); }}>Recalculer au réel</Button> : undefined}>
+      {!paye ? <span className="mnd-muted" style={{ fontSize: 12.5 }}>Aucun frais réel payé encore : le coût de revient est celui estimé à l’approbation. Dès qu’une facture (fret, douane, transit…) est payée ci-dessus, son écart se répartit sur les lignes et le prix d’achat des fiches suit.</span> : (
+        <>
+          <div className="trv-cen-defile"><table className="trv-cen-table" style={{ minWidth: 760 }}>
+            <thead><tr><th>Article</th><th className="n">Unités</th><th className="n">Estimé · l’unité</th><th className="n">Réel · l’unité</th><th className="n">Écart sur la ligne</th><th>Au stock</th></tr></thead>
+            <tbody>{s.lignes.map((l) => {
+              const c = au.lignes.find((x) => x.id === l.id);
+              if (!c) return null;
+              const bon = bons.find((b) => b.fournisseurId === l.fournisseurId);
+              const bl = bon ? lignes.find((x) => x.commandeId === bon.id && x.produitId === l.produitId) : undefined;
+              const fiche = produits.find((p) => p.id === l.produitId);
+              const aJour = bl && c.parUniteReelXof != null && Math.abs((bl.coutRevientUnitaireXof ?? bl.prixAchatUnitaireXof) - c.parUniteReelXof) < 0.01;
+              return (
+                <tr key={l.id}>
+                  <td>{l.libelle}</td>
+                  <td className="n">{unitesDites(c.unites, l.uniteStock)}</td>
+                  <td className="n">{parUniteDit(c.parUniteEstimeXof, l.uniteStock, currency)}</td>
+                  <td className="n"><b style={{ fontWeight: 500 }}>{parUniteDit(c.parUniteReelXof, l.uniteStock, currency)}</b></td>
+                  <td className="n" style={{ color: c.ecartXof > 0 ? '#96412E' : c.ecartXof < 0 ? '#4A6B52' : undefined }}>{c.ecartXof ? `${c.ecartXof > 0 ? '+' : ''}${fmtMoney(c.ecartXof, currency)}` : '—'}</td>
+                  <td className="trv-cen-petit">{!bl ? '—' : aJour
+                    ? (bl.quantiteRecue > 0 ? `corrigé ; la fiche est à ${parUniteDit(fiche?.prixAchatXof, l.uniteStock, currency)} en moyenne` : 'entrera au réel à la réception')
+                    : 'à recalculer'}</td>
+                </tr>
+              );
+            })}</tbody>
+          </table></div>
+          <div className="trv-cen-ligne" style={{ marginTop: 6 }}><span>Estimé à l’approbation</span><span>{fmtMoney(au.estimeXof, currency)}</span></div>
+          <div className="trv-cen-ligne"><span><b style={{ fontWeight: 500 }}>Au réel, frais payés compris</b></span><span><b style={{ fontWeight: 500 }}>{fmtMoney(au.reelXof, currency)}</b></span></div>
+          <span className="trv-cen-petit">Un frais pas encore payé reste à son estimé. L’écart se répartit avec la règle de l’estimé (le fret au poids, l’assurance à la valeur…) ; un frais imprévu, à la valeur, sur les lignes du fournisseur qui l’a payé. Ce qui est déjà reçu corrige le prix moyen de la fiche sur ce qui est encore en rayon.{(s.auReel?.nonAbsorbeXof ?? 0) !== 0 ? ` ${fmtMoney(s.auReel!.nonAbsorbeXof, currency)} d’écart portaient sur des unités déjà parties : il n’a plus d’unité où se poser.` : ''}</span>
+        </>
+      )}
+    </Section>
   );
 }
 
@@ -354,7 +402,7 @@ function PayerLeBon({ s, commande, quoi, xof, nature, onClose }: APayer & { s: S
       porteur: f.porteur, avancee: f.avancee, ...(fx ? { fx } : {}), ...(f.nature ? { nature: f.nature } : {}),
     }, { parNom: moi?.name ?? '', role: moi?.role });
     if (!r.ok) { refus(r.erreur); return; }
-    toast(`Payé : une dépense « ${f.categorie} » liée à ${c.numero}.`);
+    toast(`Payé : une dépense « ${f.categorie} » liée à ${c.numero}.${r.dit ? ` ${r.dit}` : ''}`, r.dit ? 8000 : undefined);
     onClose();
   };
   return (

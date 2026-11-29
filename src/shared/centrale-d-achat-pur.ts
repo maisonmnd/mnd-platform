@@ -1149,6 +1149,85 @@ export function planDApprobation(s: Scenario, r: ResultatScenario = calculeScena
   return { bons, erreurs: [...new Set(erreurs)] };
 }
 
+/* ── LE COÛT DE REVIENT AU RÉEL — 29 novembre 2026 ─────────────────────
+   « Construis le recalcul au réel » (Yéman, après « comment je m'assure
+   d'avoir bien calculé le prix de revient »). Le coût figé à l'approbation
+   est une estimation ; quand la vraie facture d'un frais est payée, son
+   ÉCART avec l'estimé se répartit sur les lignes AVEC LA MÊME RÈGLE : au
+   prorata de ce que chaque ligne portait de ce frais estimé (donc au poids
+   pour le fret, à la valeur pour l'assurance, à la CAF pour la douane…). Un
+   frais que personne n'avait prévu (une inspection) se répartit à la valeur
+   sur les lignes du fournisseur dont le bon l'a payé. Un frais pas encore
+   payé reste à son estimé : on ne remplace que ce qu'on sait. */
+export type FraisReel = { nature: NatureFrais; xof: number; fournisseurId?: string };
+
+export type LigneAuReel = { id: string; unites: number; estimeXof: number; reelXof: number; ecartXof: number; parUniteEstimeXof: number | null; parUniteReelXof: number | null };
+
+export type CoutAuReel = {
+  lignes: LigneAuReel[];
+  natures: { nature: NatureFrais; estimeXof: number; reelXof: number; ecartXof: number }[];
+  estimeXof: number;
+  reelXof: number;
+};
+
+export function coutAuReel(s: Scenario, reels: readonly FraisReel[], r: ResultatScenario = calculeScenario(s)): CoutAuReel {
+  const parNature = new Map<NatureFrais, { xof: number; fournisseurs: Set<string> }>();
+  for (const x of reels) {
+    if (!(x.xof > 0)) continue;
+    const e = parNature.get(x.nature) ?? { xof: 0, fournisseurs: new Set<string>() };
+    e.xof += Math.round(x.xof); if (x.fournisseurId) e.fournisseurs.add(x.fournisseurId);
+    parNature.set(x.nature, e);
+  }
+  const ecartParLigne = new Map<string, number>(r.lignes.map((l) => [l.id, 0]));
+  const natures: CoutAuReel['natures'] = [];
+  for (const [nature, reel] of parNature) {
+    const estime = r.fraisParNature[nature] ?? 0;
+    const ecart = reel.xof - estime;
+    natures.push({ nature, estimeXof: estime, reelXof: reel.xof, ecartXof: ecart });
+    if (!ecart) continue;
+    let visees = r.lignes.filter((l) => (l.frais[nature] ?? 0) > 0);
+    let poids = visees.map((l) => l.frais[nature] ?? 0);
+    if (!visees.length) {
+      visees = r.lignes.filter((l) => !reel.fournisseurs.size || reel.fournisseurs.has(l.fournisseurId));
+      if (!visees.length) visees = r.lignes;
+      poids = visees.map((l) => l.marchandiseXof);
+    }
+    const parts = partageAuFranc(ecart, poids);
+    if (!parts) continue;
+    visees.forEach((l, i) => ecartParLigne.set(l.id, (ecartParLigne.get(l.id) ?? 0) + parts[i]));
+  }
+  const lignes = r.lignes.map((l) => {
+    const ecart = ecartParLigne.get(l.id) ?? 0;
+    const reelXof = l.totalXof + ecart;
+    return {
+      id: l.id, unites: l.unites, estimeXof: l.totalXof, reelXof, ecartXof: ecart,
+      parUniteEstimeXof: l.unites > 0 ? Math.round((l.totalXof / l.unites) * 100) / 100 : null,
+      parUniteReelXof: l.unites > 0 ? Math.round((reelXof / l.unites) * 100) / 100 : null,
+    };
+  });
+  return { lignes, natures, estimeXof: r.totalXof, reelXof: lignes.reduce((t, l) => t + l.reelXof, 0) };
+}
+
+/** CE QUE LA CORRECTION FAIT AU STOCK, pour une ligne de bon. Les unités déjà
+    reçues sont entrées pour `valeurEntree` ; au réel, elles valent
+    `recues × parUniteReel`. SEULE LA PART ENCORE EN RAYON se corrige : on
+    tient que les unités en rayon sont d'abord les dernières reçues, donc
+    `min(stock, recues)` d'entre elles portent la différence, et le prix moyen
+    de la fiche monte (ou baisse) de cette part divisée par le stock. Le reste
+    de la différence porte sur des unités déjà parties dans les soins ou les
+    ventes, au coût estimé : il est DIT (`nonAbsorbeXof`), pas posé sur les
+    unités qui restent, qui paraîtraient sinon plus chères qu'elles ne sont. */
+export function correctionDuStock(o: { recues: number; valeurEntreeXof: number; parUniteReelXof: number; stock: number; prixAchatXof: number }):
+  { differenceXof: number; absorbeXof: number; nonAbsorbeXof: number; nouveauPrixXof: number } {
+  const cible = Math.round(o.recues * o.parUniteReelXof * 100) / 100;
+  const difference = Math.round((cible - o.valeurEntreeXof) * 100) / 100;
+  if (!difference || !(o.recues > 0)) return { differenceXof: 0, absorbeXof: 0, nonAbsorbeXof: 0, nouveauPrixXof: o.prixAchatXof };
+  const enRayon = Math.max(0, Math.min(o.stock, o.recues));
+  const absorbe = Math.round(((difference * enRayon) / o.recues) * 100) / 100;
+  const nouveau = enRayon > 0 ? Math.max(0, Math.round((o.prixAchatXof + absorbe / o.stock) * 100) / 100) : o.prixAchatXof;
+  return { differenceXof: difference, absorbeXof: absorbe, nonAbsorbeXof: Math.round((difference - absorbe) * 100) / 100, nouveauPrixXof: nouveau };
+}
+
 /** Ce qui se paie, et quand : l'acompte à la commande, le solde ensuite. */
 export function echeancesDuBon(marchandiseXof: number, acomptePct: number | undefined): { quoi: string; xof: number }[] {
   const pct = acomptePct == null ? 100 : Math.min(100, Math.max(0, acomptePct));
