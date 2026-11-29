@@ -1,0 +1,228 @@
+/* LA CENTRALE D'ACHAT, ÉPROUVÉE — `node scripts/verifie-la-centrale.mjs`.
+
+   Le calcul de `src/shared/centrale-d-achat-pur.ts` : un emballage mal
+   converti ferait compter douze flacons pour douze litres ; un frais mal
+   partagé ferait mentir le coût de chaque unité ; une comparaison au prix
+   affiché ferait choisir l'offre qui coûte le plus une fois arrivée. */
+import {
+  unitesParColis, facteurEntre, uniteNormale, unitesDites, enXof, prixColisPour, colisPourBesoin,
+  partageAuFranc, calculeScenario, jugeLesOffres, proposeLesStrategies,
+  attributsDe, attributsInvalides, variantesDe, doublonsProbables, champHonnete, aCompleter,
+  amortissement, sousGarantie,
+  type Scenario, type Offre, type ContexteChoix, type Besoin, type Categorie, type BrouillonProduit,
+} from '../src/shared/centrale-d-achat-pur';
+
+let ko = 0;
+const dit = (nom: string, attendu: unknown, obtenu: unknown) => {
+  const ok = JSON.stringify(attendu) === JSON.stringify(obtenu);
+  if (!ok) { ko++; process.exitCode = 1; }
+  console.log(`${ok ? 'OK   ' : 'ÉCHEC'} ${nom} → ${JSON.stringify(obtenu)}`);
+  if (!ok) console.log(`       attendu ${JSON.stringify(attendu)}`);
+};
+const vrai = (nom: string, v: boolean) => dit(nom, true, v);
+
+/* ── ① LES UNITÉS ET L'EMBALLAGE ────────────────────────────────────── */
+dit('litre vers millilitre', 1000, facteurEntre('L', 'ml'));
+dit('kilo vers gramme', 1000, facteurEntre('kg', 'g'));
+dit('un poids ne devient pas un volume', null, facteurEntre('g', 'ml'));
+dit('deux unités de compte ne se convertissent pas seules', null, facteurEntre('carton', 'pièce'));
+dit('« Pièces » se lit pièce', 'pièce', uniteNormale('Pièces'));
+
+const shampoing = unitesParColis({ unite: 'carton', contient: [{ quantite: 12, unite: 'flacon' }, { quantite: 1, unite: 'L' }] }, 'ml');
+dit('un carton de 12 flacons d’un litre : 12 000 ml', { ok: true, unites: 12000, chemin: `1 carton = 12 flacon = 12 l = ${(12000).toLocaleString('fr-FR')} ml` }, shampoing);
+dit('un carton de 10 boîtes de 50 gants : 500 pièces',
+  { ok: true, unites: 500, chemin: '1 carton = 10 boîte = 500 pièce' },
+  unitesParColis({ unite: 'carton', contient: [{ quantite: 10, unite: 'boîte' }, { quantite: 50, unite: 'pièce' }] }, 'pièce'));
+dit('la fiche se compte au paquet, le fournisseur vend le paquet : 1',
+  { ok: true, unites: 1, chemin: '1 paquet' }, unitesParColis({ unite: 'paquet', contient: [] }, 'paquet'));
+const casse = unitesParColis({ unite: 'carton', contient: [{ quantite: 12, unite: 'flacon' }] }, 'ml');
+vrai('une chaîne qui s’arrête au flacon pour une fiche en ml est refusée', !casse.ok);
+dit('… et elle dit ce qui manque', 'La chaîne s’arrête en « flacon », la fiche se compte en « ml » : il manque ce que contient un flacon.', casse.ok ? '' : casse.raison);
+vrai('un sac de 5 kg pour une fiche en ml est refusé', !unitesParColis({ unite: 'sac', contient: [{ quantite: 5, unite: 'kg' }] }, 'ml').ok);
+dit('500 g en kg : 0,5 kg', 0.5, (unitesParColis({ unite: 'pot', contient: [{ quantite: 500, unite: 'g' }] }, 'kg') as { unites: number }).unites);
+
+dit('40 paquets, au pluriel', '40 paquets', unitesDites(40, 'paquet'));
+dit('une mesure ne prend pas de s', `${(6000).toLocaleString('fr-FR')} ml`, unitesDites(6000, 'ml'));
+dit('un seul reste au singulier', '1 pièce', unitesDites(1, 'pièce'));
+dit('les rouleaux', '3 rouleaux', unitesDites(3, 'rouleau'));
+
+/* ── LES DEVISES ─────────────────────────────────────────────────────── */
+dit('le franc ne demande pas de taux', { ok: true, xof: 1000 }, enXof(1000, 'XOF', {}));
+dit('le dollar au taux figé du scénario', { ok: true, xof: 6010 }, enXof(10, 'USD', { USD: 601 }));
+dit('un taux absent est une erreur dite, jamais un 1', { ok: false, raison: 'Il manque le taux du CNY pour ce scénario.' }, enXof(10, 'cny', {}));
+
+/* ── LES PALIERS, LE MINIMUM, LE MULTIPLE ───────────────────────────── */
+const paliers = { prixColis: 10, paliers: [{ aPartirDe: 100, prixColis: 8 }, { aPartirDe: 50, prixColis: 9 }] };
+dit('sous le premier palier : le prix de base', 10, prixColisPour(paliers, 49));
+dit('au palier de 50 : 9', 9, prixColisPour(paliers, 50));
+dit('au palier de 100, même déclaré dans le désordre : 8', 8, prixColisPour(paliers, 120));
+dit('besoin 25 pièces, colis de 12 : 3 colis', 3, colisPourBesoin({}, 25, 12));
+dit('… avec un minimum de 5 colis : 5', 5, colisPourBesoin({ moq: 5 }, 25, 12));
+dit('… par multiples de 4 : 8', 8, colisPourBesoin({ moq: 5, multiple: 4 }, 25, 12));
+dit('juste le compte : 24 pièces en colis de 12 font 2 colis, pas 3', 2, colisPourBesoin({}, 24, 12));
+
+/* ── ② LE PARTAGE AU FRANC PRÈS ─────────────────────────────────────── */
+dit('1 000 F en trois parts égales : 334 + 333 + 333', [334, 333, 333], partageAuFranc(1000, [1, 1, 1]));
+dit('la somme des parts rend le frais exact', 77777, (partageAuFranc(77777, [3.3, 1.1, 7.9, 0.4]) ?? []).reduce((a, b) => a + b, 0));
+dit('un poids nul ne reçoit rien', [1000, 0], partageAuFranc(1000, [5, 0]));
+dit('rien sur quoi partager : null', null, partageAuFranc(1000, [0, 0]));
+dit('un avoir se partage aussi, au franc près', -1000, (partageAuFranc(-1000, [1, 1, 1]) ?? []).reduce((a, b) => a + b, 0));
+
+/* ── LE COÛT DE REVIENT D'UN IMPORT ─────────────────────────────────
+   Deux lignes en dollars, un fret au poids, une assurance à la valeur, la
+   douane à 20 % de la CAF, un transitaire à la quantité. */
+const scenario: Scenario = {
+  id: 's1', nom: 'Chouchous et brosses', taux: { USD: 600 },
+  envois: [{ id: 'e1', nom: 'Envoi de Guangzhou' }],
+  lignes: [
+    { id: 'l1', libelle: 'Chouchous satin', uniteStock: 'pièce', fournisseurId: 'f1', emballage: { unite: 'carton', contient: [{ quantite: 100, unite: 'pièce' }] }, colis: 2, prixColis: 50, devise: 'USD', usage: 'revente', envoiId: 'e1', poidsColisKg: 4, prixVenteUnitaireXof: 2500 },
+    { id: 'l2', libelle: 'Brosses à démêler', uniteStock: 'pièce', fournisseurId: 'f1', emballage: { unite: 'carton', contient: [{ quantite: 50, unite: 'pièce' }] }, colis: 1, prixColis: 100, devise: 'USD', remisePct: 10, usage: 'usage_pro', envoiId: 'e1', poidsColisKg: 12 },
+  ],
+  frais: [
+    { id: 'fr1', nature: 'transport_international', libelle: 'Fret aérien', montant: 200000, devise: 'XOF', portee: { type: 'envoi', id: 'e1' }, cle: 'poids' },
+    { id: 'fr2', nature: 'assurance', libelle: 'Assurance', montant: 10, devise: 'USD', portee: { type: 'tout' }, cle: 'valeur' },
+    { id: 'fr3', nature: 'douane', libelle: 'Droits et taxes', pourcent: 20, base: 'caf', portee: { type: 'tout' }, cle: 'valeur' },
+    { id: 'fr4', nature: 'transit', libelle: 'Transitaire', montant: 25000, devise: 'XOF', portee: { type: 'tout' }, cle: 'quantite' },
+  ],
+};
+const r = calculeScenario(scenario);
+const l1 = r.lignes[0]; const l2 = r.lignes[1];
+dit('marchandise ligne 1 : 2 × 50 $ × 600', 60000, l1.marchandiseXof);
+dit('marchandise ligne 2 : 100 $ moins 10 %', 54000, l2.marchandiseXof);
+dit('… et la remise se dit', 6000, l2.remiseXof);
+dit('le fret au poids : 8 kg contre 12 kg', [80000, 120000], [l1.frais.transport_international, l2.frais.transport_international]);
+dit('l’assurance à la valeur, au franc près', 6000, (l1.frais.assurance ?? 0) + (l2.frais.assurance ?? 0));
+dit('la douane sur la CAF (marchandise + fret + assurance) de la ligne 1', Math.round((60000 + 80000 + (l1.frais.assurance ?? 0)) * 0.2), l1.frais.douane);
+dit('le transitaire à la quantité : 200 pièces contre 50', [20000, 5000], [l1.frais.transit, l2.frais.transit]);
+dit('le total est la marchandise et tous les frais', r.marchandiseXof + r.fraisXof, r.totalXof);
+dit('chaque frais en montant se retrouve en entier', 200000 + 6000 + 25000, (r.fraisParNature.transport_international ?? 0) + (r.fraisParNature.assurance ?? 0) + (r.fraisParNature.transit ?? 0));
+dit('le coût d’un chouchou arrivé', Math.round(l1.totalXof / 200), Math.round(l1.parUniteXof ?? 0));
+vrai('la marge d’un chouchou se lit contre son prix de vente', l1.margePct === Math.round(((2500 - (l1.parUniteXof ?? 0)) / 2500) * 100));
+dit('aucune alerte sur un scénario complet', [], r.alertes);
+dit('tout est payé en dollars : l’exposition au change', 114000, r.enDeviseXof);
+
+/* Un poids manquant ne devient pas zéro : le fret au poids refuse et se dit. */
+const sansPoids = calculeScenario({ ...scenario, lignes: scenario.lignes.map((l) => (l.id === 'l2' ? { ...l, poidsColisKg: undefined } : l)) });
+vrai('sans le poids d’une ligne, le fret au poids refuse', sansPoids.alertes.some((a) => a.niveau === 'erreur' && a.fraisId === 'fr1'));
+dit('… et il reste « non réparti », pas effacé', 200000, sansPoids.nonRepartiXof);
+const sansTaux = calculeScenario({ ...scenario, taux: {} });
+vrai('sans le taux du dollar, la ligne est en erreur', sansTaux.alertes.some((a) => a.niveau === 'erreur' && a.ligneId === 'l1'));
+const manuel = calculeScenario({
+  ...scenario,
+  frais: [{ id: 'm', nature: 'inspection', libelle: 'Inspection', montant: 9000, devise: 'XOF', portee: { type: 'lignes', ids: ['l1', 'l2'] }, cle: 'manuel', parts: { l1: 2, l2: 1 } }],
+});
+dit('à la main : deux parts contre une', [6000, 3000], manuel.lignes.map((l) => l.frais.inspection));
+
+/* ── ③ ④ COMPARER ET CHOISIR ──────────────────────────────────────────
+   Le shampoing : une offre locale chère au litre, une offre chinoise moins
+   chère affichée mais lourde ; les chouchous : seulement à l'international. */
+const ctx: ContexteChoix = {
+  jour: '2026-11-29', taux: { USD: 600 },
+  fournisseurs: [
+    { id: 'loc', nom: 'Tout Mèches', origine: 'locale', fiabilite: 0.95, livraisonXof: 2000 },
+    { id: 'cn1', nom: 'Guangzhou Satin', origine: 'internationale', pays: 'Chine', fiabilite: 0.8, acomptePct: 30 },
+    { id: 'cn2', nom: 'Yiwu Hair', origine: 'internationale', pays: 'Chine', acomptePct: 50 },
+  ],
+  modes: [
+    { id: 'air', nom: 'Avion', fixeXof: 30000, parKgXof: 6000, delaiJours: 10 },
+    { id: 'mer', nom: 'Bateau', fixeXof: 90000, parKgXof: 800, delaiJours: 45 },
+  ],
+  douanePct: 20, transitXof: 25000, groupageParFournisseurXof: 15000, banquePct: 2,
+};
+const offres: Offre[] = [
+  { id: 'o-sh-loc', produitId: 'sh', fournisseurId: 'loc', emballage: { unite: 'flacon', contient: [{ quantite: 500, unite: 'ml' }] }, prixColis: 3500, devise: 'XOF', delaiJours: 0, qualite: 4, dateDevis: '2026-10-31' },
+  { id: 'o-sh-cn', produitId: 'sh', fournisseurId: 'cn2', emballage: { unite: 'carton', contient: [{ quantite: 24, unite: 'flacon' }, { quantite: 500, unite: 'ml' }] }, prixColis: 60, devise: 'USD', moq: 2, delaiJours: 7, poidsColisKg: 14, dateDevis: '2026-11-20' },
+  { id: 'o-ch-cn1', produitId: 'ch', fournisseurId: 'cn1', emballage: { unite: 'lot', contient: [{ quantite: 50, unite: 'pièce' }] }, prixColis: 30, devise: 'USD', moq: 4, delaiJours: 15, poidsColisKg: 1.5, qualite: 5, dateDevis: '2026-11-28', valableJusquAu: '2026-12-28' },
+  { id: 'o-ch-cn2', produitId: 'ch', fournisseurId: 'cn2', emballage: { unite: 'lot', contient: [{ quantite: 100, unite: 'pièce' }] }, prixColis: 45, devise: 'USD', moq: 3, delaiJours: 10, poidsColisKg: 3, qualite: 3, dateDevis: '2026-10-01', valableJusquAu: '2026-11-01' },
+];
+const besoins: Besoin[] = [
+  { produitId: 'sh', libelle: 'Shampoing mentholé', uniteStock: 'ml', unites: 10000, usage: 'consommation', prixHabituelXof: 7 },
+  { produitId: 'ch', libelle: 'Chouchous satin', uniteStock: 'pièce', unites: 200, usage: 'revente', prixVenteUnitaireXof: 2500, prixHabituelXof: 600 },
+];
+const jugees = jugeLesOffres(besoins[0], offres, ctx);
+dit('le shampoing local : 20 flacons pour 10 litres', 20, jugees.find((j) => j.offre.id === 'o-sh-loc')?.colis);
+dit('le shampoing chinois : le minimum fait 2 cartons, 24 litres', [2, 24000], [jugees.find((j) => j.offre.id === 'o-sh-cn')?.colis, jugees.find((j) => j.offre.id === 'o-sh-cn')?.unites]);
+vrai('le prix affiché chinois est le plus bas…', (jugees.find((j) => j.offre.id === 'o-sh-cn')?.affiche ?? 99) < (jugees.find((j) => j.offre.id === 'o-sh-loc')?.affiche ?? 0));
+dit('… mais arrivé au salon, le local passe devant', 'o-sh-loc', jugees[0].offre.id);
+
+const strategies = proposeLesStrategies(besoins, offres, ctx);
+const s = (cle: string) => strategies.find((x) => x.cle === cle);
+vrai('six stratégies au plus, le moins cher toujours là', !!s('moins_cher') && strategies.length <= 6);
+vrai('le moins cher ne coûte pas plus qu’aucune autre qui couvre tout', strategies.filter((x) => x.couvert).every((x) => x.totalXof >= (s('moins_cher')?.totalXof ?? 0)));
+vrai('une stratégie qui ne couvre pas tout le dit', s('local')?.couvert === false);
+dit('le moins cher prend le shampoing local', 'o-sh-loc', s('moins_cher')?.affectations.find((a) => a.besoin.produitId === 'sh')?.offre.id);
+dit('le moins cher prend les chouchous qui ne sont pas périmés', 'o-ch-cn1', s('moins_cher')?.affectations.find((a) => a.besoin.produitId === 'ch')?.offre.id);
+dit('tout en local ne couvre pas les chouchous', ['Chouchous satin'], s('local')?.manque);
+vrai('le plus rapide n’est jamais plus lent que le moins cher', (s('plus_rapide')?.delaiJours ?? 99) <= (s('moins_cher')?.delaiJours ?? 0));
+vrai('l’économie se dit contre le prix habituel', s('moins_cher')?.economieXof === 10000 * 7 + 200 * 600 - (s('moins_cher')?.totalXof ?? 0));
+const sansHabitude = proposeLesStrategies([besoins[0], { ...besoins[1], prixHabituelXof: undefined }], offres, ctx).find((x) => x.cle === 'moins_cher')!;
+vrai('un produit jamais acheté n’efface pas l’économie des autres', sansHabitude.economieXof != null);
+dit('l’avion des chouchous ne pèse pas sur le shampoing local', 10000 * 7 - (20 * 3500 + 2000), sansHabitude.economieXof);
+vrai('… et la raison dit ce qu’elle ne compte pas', sansHabitude.raisons.some((t) => t.includes('Chouchous satin : jamais acheté') || t.includes('ne compte pas Chouchous satin')));
+vrai('un fournisseur jamais commandé porte son risque', strategies.some((x) => x.risques.some((t) => t.startsWith('Yiwu Hair : jamais commandé'))));
+vrai('payer en dollars porte le risque du change', (s('moins_cher')?.risques ?? []).some((t) => t.includes('USD')));
+vrai('les acomptes de 30 % font sortir moins à la commande que le total', (s('moins_cher')?.aLaCommandeXof ?? 0) < (s('moins_cher')?.totalXof ?? 0));
+/* Deux fournisseurs chinois forcés (le shampoing chez l'un, les chouchous
+   chez l'autre) : un seul envoi, un transitaire, un groupage de plus. */
+const deuxChinois = proposeLesStrategies(besoins, offres.filter((o) => o.id === 'o-sh-cn' || o.id === 'o-ch-cn1'), ctx);
+const groupe = deuxChinois.find((x) => x.cle === 'moins_cher')!;
+dit('deux fournisseurs chinois, un seul envoi : un groupage de plus', 15000 + 25000, groupe.autresFraisXof - Math.round((groupe.marchandiseXof * 2) / 100));
+/* Libre de choisir, la recherche voit que les chouchous de Yiwu, même un peu
+   plus chers, évitent le groupage : un seul fournisseur international. */
+const toutChinois = proposeLesStrategies(besoins, offres.filter((o) => o.fournisseurId !== 'loc'), ctx).find((x) => x.cle === 'moins_cher')!;
+vrai('libre, la recherche peut préférer un seul expéditeur au moins cher affiché', toutChinois.totalXof <= groupe.totalXof);
+const devisPerimes = proposeLesStrategies([besoins[1]], offres.filter((o) => o.id === 'o-ch-cn2'), ctx);
+vrai('un devis périmé reste comparé, mais porte son risque', devisPerimes[0].risques.some((t) => t.includes('a expiré')));
+vrai('un minimum qui fait trop acheter porte son risque', devisPerimes[0].risques.some((t) => t.includes('minimum de commande')));
+dit('les mêmes données rendent les mêmes stratégies', JSON.stringify(strategies.map((x) => [x.cle, x.totalXof])), JSON.stringify(proposeLesStrategies(besoins, offres, ctx).map((x) => [x.cle, x.totalXof])));
+
+/* La recherche au-delà de 20 000 combinaisons ne s'arrête pas en route. */
+const beaucoup: Besoin[] = Array.from({ length: 6 }, (_, i) => ({ produitId: `p${i}`, libelle: `P${i}`, uniteStock: 'pièce', unites: 10, usage: 'consommation' }));
+const offresBeaucoup: Offre[] = beaucoup.flatMap((b, i) => Array.from({ length: 7 }, (_, k) => ({
+  id: `o${i}-${k}`, produitId: b.produitId, fournisseurId: k % 2 ? 'loc' : 'cn1',
+  emballage: { unite: 'pièce', contient: [] }, prixColis: 100 + ((i * 7 + k * 13) % 17) * 10, devise: 'XOF', poidsColisKg: 0.1, dateDevis: '2026-11-01',
+})));
+const grand = proposeLesStrategies(beaucoup, offresBeaucoup, ctx);
+vrai('plus de 100 000 combinaisons : une réponse, couverte', !!grand.find((x) => x.cle === 'moins_cher')?.couvert);
+
+/* ── LES CATÉGORIES ET LEURS ATTRIBUTS ──────────────────────────────── */
+const cats: Categorie[] = [
+  { id: 'cap', nom: 'Capillaire', attributs: [{ cle: 'marque', nom: 'Marque', type: 'texte' }] },
+  { id: 'mec', parentId: 'cap', nom: 'Mèches', attributs: [
+    { cle: 'longueur', nom: 'Longueur', type: 'nombre', unite: 'cm', requis: true, variante: true },
+    { cle: 'diametre', nom: 'Diamètre', type: 'nombre', unite: 'mm' },
+    { cle: 'couleur', nom: 'Couleur', type: 'choix', choix: ['1', '1B', '2', '4', '350'], variante: true },
+  ] },
+  { id: 'eqp', nom: 'Équipement', attributs: [{ cle: 'garantie', nom: 'Garantie', type: 'nombre', unite: 'mois' }] },
+];
+dit('les mèches héritent de la marque', ['marque', 'longueur', 'diametre', 'couleur'], attributsDe('mec', cats).map((a) => a.cle));
+dit('l’équipement ne connaît pas le diamètre', ['garantie'], attributsDe('eqp', cats).map((a) => a.cle));
+dit('ce qui manque et ce qui ne va pas', ['Longueur : à renseigner.', 'Couleur : « vert » n’est pas dans la liste.'], attributsInvalides(attributsDe('mec', cats), { couleur: 'vert' }));
+dit('deux longueurs, deux couleurs : quatre variantes', 4, variantesDe([{ cle: 'longueur', valeurs: ['50', '60'] }, { cle: 'couleur', valeurs: ['1', '1B'] }]).length);
+
+/* ── LES BROUILLONS ET LES DOUBLONS ─────────────────────────────────── */
+dit('un champ lu sans source n’a pas été lu', { valeur: null, source: null }, champHonnete({ valeur: '12 $' }, (v) => String(v)));
+dit('un champ lu avec sa page est gardé', { valeur: 12, source: 'page 3' }, champHonnete({ valeur: '12', source: 'page 3' }, (v) => Number(v)));
+const vide = { valeur: null, source: null };
+const brouillon: BrouillonProduit = {
+  id: 'b1', documentId: 'd1', nom: { valeur: 'Gel Eco Styler', source: 'p1' }, reference: vide, categorie: vide, attributs: {},
+  prix: vide, devise: vide, emballage: { valeur: 'carton', source: 'p1' }, quantiteParColis: vide, moq: vide, image: vide,
+};
+dit('le brouillon dit ce qu’il reste à compléter', ['le prix', 'la devise', 'la quantité par colis'], aCompleter(brouillon));
+const fiches = [
+  { id: 'a', nom: 'Gel Eco Styler Krystal 236 ml', reference: 'ES-236', fournisseurId: 'loc' },
+  { id: 'b', nom: 'Mèches X-Pression Super Braid', attributs: { couleur: '1' } },
+];
+dit('la même référence chez le même fournisseur : la même offre', 'meme_reference', doublonsProbables({ nom: 'Eco Styler', reference: 'es 236', fournisseurId: 'loc' }, fiches)[0]?.force);
+dit('un nom presque identique : à lier', 'a', doublonsProbables({ nom: 'Gel Éco Styler Krystal 236ml' }, fiches)[0]?.ficheId);
+dit('« 236ml » et « 236 ml » : le même nom, très proche', 'tres_proche', doublonsProbables({ nom: 'Gel Éco Styler Krystal 236ml' }, fiches)[0]?.force);
+dit('pour un import, le poids du colis est exigé', ['le prix', 'la devise', 'la quantité par colis', 'le poids du colis'], aCompleter(brouillon, { poidsRequis: true }));
+dit('une autre couleur n’est pas un doublon', [], doublonsProbables({ nom: 'Mèches X-Pression Super Braid', attributs: { couleur: '1B' } }, fiches, ['couleur']));
+
+/* ── L'ÉQUIPEMENT ───────────────────────────────────────────────────── */
+dit('un casque à 360 000 F sur 36 mois, un an après', { parMoisXof: 10000, restantXof: 240000, moisEcoules: 12 }, amortissement(360000, '2026-01-15', 36, '2027-01-20'));
+vrai('sous garantie onze mois après, pour un an', sousGarantie('2026-01-15', 12, '2026-12-20'));
+vrai('plus sous garantie treize mois après', !sousGarantie('2026-01-15', 12, '2027-02-20'));
+
+console.log(ko === 0 ? '\nTout passe.' : `\n${ko} ÉCHEC(S).`);
+process.exit(ko === 0 ? 0 : 1);
