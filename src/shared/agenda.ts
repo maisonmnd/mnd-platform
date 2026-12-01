@@ -563,10 +563,15 @@ export function maitresLibres(o: {
   maitres: readonly string[];
   /** Les rendez-vous qu'on est en train de poser, et qui tiennent déjà. */
   dejaPoses?: readonly { master: string; time: string; dureeMin: number }[];
+  /** LA VRAIE DURÉE D'UN RENDEZ-VOUS (1er décembre 2026, audit A5) : celle que
+      l'écran lit (`apptDurationMin`, la grille et le catalogue). Sans elle,
+      une heure pour un rendez-vous sans durée écrite, comme avant. */
+  dureeDe?: (a: Appointment) => number;
 }): string[] {
   const duJour = o.appts.filter((a) => a.branchId === o.branchId && a.date === o.dateIso && a.status !== 'annulé');
+  const duree = o.dureeDe ?? ((a: Appointment) => a.dureeMin || 60);
   return o.maitres.filter((m) => {
-    const pris = duJour.some((a) => a.master === m && chevauche(o.heure, o.dureeMin, a.time, a.dureeMin || 60));
+    const pris = duJour.some((a) => a.master === m && chevauche(o.heure, o.dureeMin, a.time, duree(a)));
     if (pris) return false;
     return !(o.dejaPoses ?? []).some((d) => d.master === m && chevauche(o.heure, o.dureeMin, d.time, d.dureeMin));
   });
@@ -587,7 +592,12 @@ export type PlaceDuFoyer = { clientId: string; time: string; master: string };
 
     ON NE MET JAMAIS DEUX TÊTES CHEZ LE MÊME MAÎTRE À LA MÊME HEURE. C'est la
     seule règle qui ne se négocie pas : elle ferait promettre un fauteuil qui
-    n'existe pas, et la faute se découvre à l'arrivée, devant la famille. */
+    n'existe pas, et la faute se découvre à l'arrivée, devant la famille.
+
+    PLUS UTILISÉE PAR LE TRÔNE depuis le 1er décembre 2026 (audit A5) : la
+    fenêtre du foyer place ses têtes par `placeLeFoyerALaRegle`
+    (shared/la-regle-de-pose-pur.ts), la règle de la Maison, où Team reçoit
+    deux têtes quand l'une a moins de 150 locks. Gardée pour son banc. */
 export function placeLeFoyer(o: {
   tetes: readonly TeteAPlacer[];
   maitresLibres: readonly string[];

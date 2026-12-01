@@ -4270,3 +4270,25 @@ label.trc-foyer--lier { justify-content: flex-start; cursor: pointer; }
 @media (prefers-reduced-motion: reduce) {
   .trv-lafiche, .trv-lafiche-pli__corps, .trv-lafiche-note, .trv-cl-panneau { animation: none; }
 }
+
+/* ══ UNE SEULE RÈGLE DE POSE — 1er décembre 2026 (audit A5) ══════════════
+   Les bandes du jour où rien ne commence (avant 08:30 ou l'ouverture, après
+   la fermeture), sous les cartes et sans arrêter le glisser ; la barre du
+   dépôt à trancher et de « Défaire » ; la place prise à la base. */
+.trc-cal__hors-places {
+  position: absolute; left: 0; right: 0; pointer-events: none;
+  background: repeating-linear-gradient(135deg, transparent 0, transparent 7px, var(--hairline) 7px, var(--hairline) 8px);
+  opacity: .7;
+}
+.trc-cal__toast--choix { display: flex; align-items: center; gap: 14px; flex-wrap: wrap; max-width: min(640px, calc(100vw - 32px)); }
+.trc-cal__toast--choix > span:first-child { flex: 1 1 260px; line-height: 1.5; }
+.trc-cal__toast-gestes { display: inline-flex; gap: 8px; flex: none; }
+.trc-cal__toast-gestes button {
+  font: inherit; font-size: 11.5px; letter-spacing: .06em; padding: 6px 10px; border-radius: 2px; cursor: pointer;
+  border: 1px solid var(--copper-200); background: transparent; color: var(--color-ivoire); transition: background var(--transition-base);
+}
+.trc-cal__toast-gestes button.est-plein { background: var(--color-copper); border-color: var(--color-copper); }
+.trc-cal__toast-gestes button:focus-visible { outline: 2px solid var(--color-copper); outline-offset: 2px; }
+.trc-la-base { margin-top: 10px; }
+.trc-la-base__gestes { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 8px; }
+.trc-la-base__lit { display: block; font-size: 11.5px; opacity: .8; }

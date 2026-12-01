@@ -22,21 +22,23 @@ const racine = path.resolve(import.meta.dirname, '..');
 const prouve = process.argv.includes('--prouve');
 
 const P = 'src/apps/trone/routes/clients/rdv-fluide-pur.ts';
+const R = 'src/shared/la-regle-de-pose-pur.ts';
 const C = 'src/apps/trone/routes/clients/_shared.tsx';
 
 const FAUTES = [
-  /* #1 : les places se jugent au maitre, oublient les fauteuils, ou rouvrent un jour passe. */
-  { n: 1, fichier: P, avant: '    master: PERSONNE,', apres: "    master: '',"},
-  { n: 1, fichier: P, avant: '    capSimultane: Math.max(0, Math.floor(o.sieges)),\n', apres: '' },
+  /* #1 : les places se jugent a un maitre qu'on n'a pas donne, oublient les fauteuils, ou rouvrent un jour passe.
+     1er decembre 2026 (audit A5) : les places passent par le juge de la fenetre (la-regle-de-pose-pur). */
+  { n: 1, fichier: P, avant: 'bloques: o.bloques, sieges: o.sieges, maitre: o.maitre, lourde: o.lourde,\n    }).libre);', apres: "bloques: o.bloques, sieges: o.sieges, maitre: o.maitre ?? 'Team', lourde: o.lourde,\n    }).libre);" },
+  { n: 1, fichier: P, avant: 'bloques: o.bloques, sieges: o.sieges, maitre: o.maitre, lourde: o.lourde,\n    }).libre);', apres: 'bloques: o.bloques, sieges: 0, maitre: o.maitre, lourde: o.lourde,\n    }).libre);' },
   { n: 1, fichier: P, avant: 'if (o.ouverture.closed || passe) return', apres: 'if (o.ouverture.closed) return' },
   /* #2 : des fauteuils pleins laissent passer, le maitre pris se lit a l'envers. */
-  { n: 2, fichier: P, avant: 'if (sieges > 0 && ensemble.length >= sieges) {', apres: 'if (sieges > 0 && ensemble.length > sieges) {' },
-  { n: 2, fichier: P, avant: 'ensemble.filter((a) => a.maitre === o.maitre)', apres: 'ensemble.filter((a) => a.maitre !== o.maitre)' },
+  { n: 2, fichier: R, avant: '  if (sieges > 0 && placesPrises(duree, ensemble) > sieges)', apres: '  if (sieges > 0 && placesPrises(duree, ensemble) >= sieges)' },
+  { n: 2, fichier: R, avant: '    const chezLui = ensemble.filter((a) => a.maitre === m)', apres: '    const chezLui = ensemble.filter((a) => a.maitre !== m)' },
   /* #3 : un rendez-vous allonge passe sous le plafond. */
-  { n: 3, fichier: P, avant: ' || e.dureeMin > e.relu.dureeMin;', apres: ';' },
+  { n: 3, fichier: P, avant: ' || e.dureeMin > e.relu.dureeMin\n', apres: '\n' },
   /* #3 : un rituel honore relu se rejuge aux fauteuils ; voir les reglements exige d'enregistrer ; le calendrier repasse derriere. */
   { n: 3, fichier: P, avant: " || e.statut === 'annulé' || e.statut === 'honoré') return false;", apres: " || e.statut === 'annulé') return false;" },
-  { n: 3, fichier: C, avant: '    if (!rienNaBouge && !save(status)) return;', apres: '    if (!save(status)) return;' },
+  { n: 3, fichier: C, avant: '    if (!rienNaBouge && !save(status, () => onEncaisser(appt))) return;', apres: '    if (!save(status, () => onEncaisser(appt))) return;' },
   { n: 3, fichier: 'src/ds/ds.css', avant: '  position: fixed; z-index: calc(var(--z-modal) + 60);', apres: '  position: fixed; z-index: 1000;' },
   /* #4 : la creation propose un jour passe, une reprise passee ouvre la semaine. */
   { n: 4, fichier: P, avant: 'return !edition && lundi < aujourdhui ? aujourdhui : lundi;', apres: 'return lundi;' },

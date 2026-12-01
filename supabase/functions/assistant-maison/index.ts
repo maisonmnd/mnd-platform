@@ -29,6 +29,10 @@ var hourToMin = (h) => {
   const m = /^(\d{1,2})h(\d{2})?$/.exec(h.trim());
   return m ? Number(m[1]) * 60 + Number(m[2] ?? 0) : 9 * 60;
 };
+var minutesDeHhmm = (hhmm) => {
+  const [h, m] = hhmm.split(":").map(Number);
+  return (h || 0) * 60 + (m || 0);
+};
 var hhmmDeMinutes = (min) => `${pad2(Math.floor(min / 60))}:${pad2(min % 60)}`;
 var JOURS = ["dim", "lun", "mar", "mer", "jeu", "ven", "sam"];
 function ouvertureDuJour(dateIso, semaine, exceptions = []) {
@@ -70,36 +74,6 @@ function placesPrises(venueDureeMin, voisins) {
   return n - Math.min(petits, Math.floor(n / 2));
 }
 var bloqueLaVenue = (maitre, nouvelleLourde, deja, nouvelleDureeMin) => maitre !== MAITRE_QUI_PARTAGE || !!nouvelleLourde && !!deja.lourde && !partagentLaPlace(nouvelleDureeMin, deja.dureeMin);
-function creneauxLibres(o) {
-  if (o.opening.closed) return [];
-  const capMaison = o.capMaison ?? 0;
-  const capMaitre = o.capMaitre ?? 0;
-  if (capMaison > 0 && o.occupes.length >= capMaison) return [];
-  const duMaitre = o.occupes.filter((a2) => a2.maitre === o.master);
-  if (capMaitre > 0 && duMaitre.length >= capMaitre) return [];
-  const busy = duMaitre.filter((a2) => bloqueLaVenue(o.master, o.lourde, a2, o.durationMin)).map((a2) => [a2.debutMin, a2.debutMin + a2.dureeMin]);
-  if (o.bloques) busy.push(...o.bloques);
-  const pas = o.pasMin ?? 60;
-  const cap = o.capSimultane ?? 0;
-  const out = [];
-  let dernier = -1;
-  for (let g = o.opening.openMin; g < o.opening.closeMin; g += pas) {
-    const m = Math.max(g, PREMIER_RENDEZ_VOUS_MIN);
-    if (m + o.durationMin > o.opening.closeMin) break;
-    if (m <= dernier) continue;
-    dernier = m;
-    if (o.maintenantMin != null && m <= o.maintenantMin) continue;
-    const overlaps = busy.some(([s, e]) => m < e && m + o.durationMin > s);
-    if (overlaps) continue;
-    if (duMaitre.filter((a2) => m < a2.debutMin + a2.dureeMin && m + o.durationMin > a2.debutMin).length >= DEUX_TETES_AU_PLUS) continue;
-    if (cap > 0) {
-      const voisins = o.occupes.filter((a2) => m < a2.debutMin + a2.dureeMin && m + o.durationMin > a2.debutMin);
-      if (placesPrises(o.durationMin, voisins) > cap) continue;
-    }
-    out.push(hhmmDeMinutes(m));
-  }
-  return out;
-}
 var apptPaidXof = (a2) => a2.payments?.length ? a2.payments.reduce((s, p) => s + (Number(p.amountXof) || 0), 0) : Number(a2.paidXof) || 0;
 var dureeDuRendezVous = (a2, byId) => a2.dureeMin || (a2.serviceIds ?? []).map((id) => byId.get(id)).filter((s) => !!s).reduce(
   (sum, s) => sum + ((a2.longueur ? s.dureeParLongueur?.[a2.longueur] : void 0) ?? s.durationMin),
@@ -588,22 +562,78 @@ function deuxPlaces(jours) {
   return [];
 }
 
+// src/shared/la-regle-de-pose-pur.ts
+var dureeJugee = (dureeMin) => Math.max(15, Math.round(Number.isFinite(dureeMin) ? dureeMin : 0));
+var SANS_PASSE_DROIT = /* @__PURE__ */ new Set(["avant-ouverture", "avant-le-premier"]);
+function motifsDOccupation(o) {
+  const duree = dureeJugee(o.dureeMin);
+  const fin = o.debutMin + duree;
+  const ensemble = o.occupes.filter((a2) => o.debutMin < a2.debutMin + a2.dureeMin && fin > a2.debutMin);
+  const motifs = [];
+  const sieges = Math.max(0, Math.floor(Number.isFinite(o.sieges) ? o.sieges : 0));
+  if (sieges > 0 && placesPrises(duree, ensemble) > sieges) motifs.push({ genre: "fauteuils", sieges });
+  if (o.maitre) {
+    const m = o.maitre;
+    const chezLui = ensemble.filter((a2) => a2.maitre === m).sort((a2, b) => a2.debutMin - b.debutMin);
+    const genants = chezLui.filter((a2) => bloqueLaVenue(m, o.lourde, a2, duree));
+    if (genants.length) {
+      motifs.push({ genre: "maitre", maitre: m, pourquoi: m === MAITRE_QUI_PARTAGE ? "deux-lourdes" : "une-a-la-fois", premier: genants[0], autres: chezLui.length - 1 });
+    } else if (chezLui.length >= DEUX_TETES_AU_PLUS) {
+      motifs.push({ genre: "maitre", maitre: m, pourquoi: "deux-au-plus", premier: chezLui[0], autres: chezLui.length - 1 });
+    }
+  }
+  return motifs;
+}
+function jugeLaPlace(o) {
+  const debut = minutesDeHhmm(o.heure);
+  const duree = dureeJugee(o.durationMin);
+  const fin = debut + duree;
+  const motifs = [];
+  if (o.ouverture.closed) {
+    motifs.push({ genre: "ferme" });
+    if (debut < PREMIER_RENDEZ_VOUS_MIN) motifs.push({ genre: "avant-le-premier" });
+  } else {
+    if (debut < o.ouverture.openMin) motifs.push({ genre: "avant-ouverture", ouvreMin: o.ouverture.openMin });
+    else if (debut < PREMIER_RENDEZ_VOUS_MIN) motifs.push({ genre: "avant-le-premier" });
+    if (fin > o.ouverture.closeMin) {
+      motifs.push({ genre: "apres-la-fermeture", ouvreMin: o.ouverture.openMin, fermeMin: o.ouverture.closeMin, finMin: fin });
+    }
+  }
+  if (o.bloques.some(([s, e]) => debut < e && fin > s)) motifs.push({ genre: "bloque" });
+  motifs.push(...motifsDOccupation({ debutMin: debut, dureeMin: duree, occupes: o.occupes, sieges: o.sieges, maitre: o.maitre, lourde: o.lourde }));
+  return { libre: motifs.length === 0, motifs, sansPasseDroit: motifs.some((x) => SANS_PASSE_DROIT.has(x.genre)) };
+}
+function grilleDuJour(ouverture, dureeMin, pasMin = 30) {
+  if (ouverture.closed) return [];
+  const duree = dureeJugee(dureeMin);
+  const pas = Math.max(5, Math.round(pasMin));
+  const out = [];
+  let dernier = -1;
+  for (let g = ouverture.openMin; g < ouverture.closeMin; g += pas) {
+    const m = Math.max(g, PREMIER_RENDEZ_VOUS_MIN);
+    if (m + duree > ouverture.closeMin) break;
+    if (m <= dernier) continue;
+    dernier = m;
+    out.push(hhmmDeMinutes(m));
+  }
+  return out;
+}
+
 // src/apps/trone/routes/clients/rdv-fluide-pur.ts
 var PAS_DES_PLACES_MIN = 30;
-var PERSONNE = "\0personne";
 function placesDuJour(o) {
   const passe = o.iso < o.aujourdhui;
   if (o.ouverture.closed || passe) return { iso: o.iso, ferme: o.ouverture.closed, passe, heures: [] };
-  const heures = creneauxLibres({
-    opening: o.ouverture,
-    durationMin: Math.max(15, Math.round(o.durationMin)),
+  const heures = grilleDuJour(o.ouverture, o.durationMin, o.pasMin ?? PAS_DES_PLACES_MIN).filter((h) => !(o.iso === o.aujourdhui && minutesDeHhmm(h) <= o.maintenantMin)).filter((h) => jugeLaPlace({
+    heure: h,
+    durationMin: o.durationMin,
+    ouverture: o.ouverture,
     occupes: o.occupes,
     bloques: o.bloques,
-    master: PERSONNE,
-    capSimultane: Math.max(0, Math.floor(o.sieges)),
-    maintenantMin: o.iso === o.aujourdhui ? o.maintenantMin : null,
-    pasMin: o.pasMin ?? PAS_DES_PLACES_MIN
-  });
+    sieges: o.sieges,
+    maitre: o.maitre,
+    lourde: o.lourde
+  }).libre);
   return { iso: o.iso, ferme: false, passe: false, heures };
 }
 function heureHabituelle(venues) {
@@ -1683,7 +1713,7 @@ var noteLeRefus = (porte, attendue, recue) => {
 };
 
 // scripts/serveur/assistant-maison.ts
-var VERSION = "2026-11-20-a";
+var VERSION = "2026-12-01-a";
 var json = (corps, status = 200) => new Response(JSON.stringify(corps), { status, headers: { "content-type": "application/json" } });
 var jourDuSalon = (ms) => new Date(ms + 36e5).toISOString().slice(0, 10);
 var heureDuSalon2 = (ms) => {

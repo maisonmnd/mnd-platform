@@ -96,8 +96,11 @@ import {
   ajouteJours, ancreDeLaSemaine, bloqueLaPose, ceQuiReste, debutDeLaSemaine, heureHabituelle, placesDuJour, prestationsDeLaCase, propositionsDuRdv,
   raisonDeLHeure, rangeeSuivante, septJours, type Occupant, type Rangee,
 } from './rdv-fluide-pur';
-import { dureeDuRendezVous, estUnSinsin, hhmmDeMinutes, maitresPermis, MAITRE_DES_SINSIN, PREMIER_RENDEZ_VOUS_MIN } from '../../../../shared/agenda-pur';
+import { dureeDuRendezVous, estUnSinsin, hhmmDeMinutes, maitresPermis, MAITRE_DES_SINSIN, PREMIER_RENDEZ_VOUS_MIN, teteLourde } from '../../../../shared/agenda-pur';
 import { maitresLibres } from '../../../../shared/agenda';
+import { ditLaBase, laPlaceALaBase } from '../../../../shared/la-regle-de-pose-pur';
+import { litLesPlacesALaBase } from '../../../../shared/la-place-a-la-base';
+import { PlacePriseALaBase, useLaBaseAvantDEcrire, type ReponseDeLaBase } from './LaPlaceALaBase';
 import {
   aLierAvec, appliqueLeDeplacement, autresDuFoyer, compagnesAPoser, deplacementDuFoyer, lienDesRdvs, maitresDesCompagnes,
   prenomDe, prenomsDits, questionDAnnulation, type RdvDuFoyer,
@@ -3033,6 +3036,13 @@ function RdvModalCorps({
     : undefined), [clientId, branchAppts, appt?.id, aujourdhui]);
   const ancre = ancreDeLaSemaine({ dateDuRdv: appt?.date ?? initial?.date, reprise: reprise?.iso, aujourdhui });
   const debutSemaine = debutChoisi ?? debutDeLaSemaine(ancre, aujourdhui, !!appt);
+  /* LA TÊTE LOURDE — 1er décembre 2026 (une seule règle de pose, A5) : 150
+     locks ou plus, annoncés sur le rendez-vous ou lus sur sa fiche, comme la
+     base (`tete_lourde`, 0238). Deux têtes lourdes ne vont jamais ensemble
+     chez Team. */
+  const lourdeDuRdv = (a: Appointment) => teteLourde((a as { locksAnnonces?: unknown }).locksAnnonces)
+    || teteLourde(clients.find((c) => c.id === a.clientId)?.lockCount);
+  const lourdeIci = teteLourde(rdvClient?.lockCount);
   /* CE QUI OCCUPE LES FAUTEUILS UN JOUR : tout rendez-vous non annulé, sauf
      celui qu'on relit (il ne se gêne pas lui-même). */
   const occupesDe = (iso: string): Occupant[] => branchAppts
@@ -3041,8 +3051,11 @@ function RdvModalCorps({
       maitre: a.master,
       debutMin: timeToMin(a.time),
       dureeMin: apptDurationMin(a, byId),
+      lourde: lourdeDuRdv(a),
       qui: clients.find((c) => c.id === a.clientId)?.name,
     }));
+  /* LES PLACES DU MAÎTRE CHOISI (1er décembre 2026) : le même juge que la
+     raison de l'heure, la tête de la venue comprise. */
   const placesDe = (iso: string) => {
     return placesDuJour({
       iso,
@@ -3053,6 +3066,8 @@ function RdvModalCorps({
       occupes: occupesDe(iso),
       bloques: plagesBloquees(blocages, branch.id, iso, master),
       sieges,
+      maitre: master,
+      lourde: lourdeIci,
     });
   };
   const semaine = septJours(debutSemaine).map(placesDe);
@@ -3078,7 +3093,7 @@ function RdvModalCorps({
       };
     },
   // eslint-disable-next-line react-hooks/exhaustive-deps
-  })), [chosen.length, aujourdhui, debutSemaine, appt?.id, reprise?.iso, branchAppts, dureeRetenue, blocages, branch.id, master, sieges, exceptionsHoraires, byId]);
+  })), [chosen.length, aujourdhui, debutSemaine, appt?.id, reprise?.iso, branchAppts, dureeRetenue, blocages, branch.id, master, sieges, exceptionsHoraires, byId, lourdeIci]);
   /* LE JOUR MONTRÉ : celui qu'on a touché, sinon celui du rendez-vous, sinon
      son jour de reprise, sinon le premier jour de la semaine qui a une place :
      le prochain créneau se propose sans qu'on le cherche. */
@@ -3091,7 +3106,11 @@ function RdvModalCorps({
     ? semaine.find((j) => j.iso === jourMontre)
     : semaine.find((j) => j.iso === aujourdhui) ?? semaine.find((j) => j.heures.length > 0);
   const jourDit = (iso: string) => jourEnLettres(iso).replace(/^./, (c) => c.toLowerCase());
-  const raison = momentChoisi
+  /* UN RITUEL HONORÉ QUI N'A PAS BOUGÉ NE SE REJUGE PAS (24 octobre 2026) :
+     depuis la règle unique (1er décembre 2026), tout motif se dit en rouge ;
+     un rituel passé rouvert pour l'encaisser n'a rien à apprendre des places. */
+  const honoreImmobile = !!appt && status === 'honoré' && appt.status === 'honoré' && date === appt.date && time === appt.time;
+  const raison = momentChoisi && !honoreImmobile
     ? raisonDeLHeure({
       heure: time,
       durationMin: dureeRetenue,
@@ -3102,6 +3121,8 @@ function RdvModalCorps({
       sieges,
       jourDit: jourDit(date),
       premiereLibre: (semaine.find((j) => j.iso === date) ?? placesDe(date)).heures[0] ?? null,
+      lourde: lourdeIci,
+      autresMaitres: maitresPermis(chosen.map((sv) => sv.name), branch.masters),
     })
     : null;
   const bloque = bloqueLaPose({
@@ -3110,12 +3131,37 @@ function RdvModalCorps({
     date,
     time,
     dureeMin: dureeRetenue,
-    relu: appt ? { date: appt.date, time: appt.time, dureeMin: apptDurationMin(appt, byId) } : undefined,
+    maitre: master,
+    relu: appt ? { date: appt.date, time: appt.time, dureeMin: apptDurationMin(appt, byId), maitre: appt.master ?? '' } : undefined,
     force: forcePlein,
   });
   /* « POSER QUAND MÊME » NE VAUT QUE POUR L'HEURE OÙ ON L'A DIT : un autre
      jour, une autre heure, une autre durée se rejugent. */
   useEffect(() => { setForcePlein(false); }, [date, time, dureeRetenue]);
+
+  /* ══ LA BASE, AVANT D'ÉCRIRE — 1er décembre 2026 (audit A5) ════════════
+     « Plus de double réservation depuis le comptoir ». Le poste juge la
+     place sur ce qu'il sait ; un autre poste, Ma Couronne, le site ou Opale
+     ont pu la prendre depuis. Juste avant d'écrire un rendez-vous neuf ou
+     déplacé (ou allongé, ou passé à un autre maître), la fenêtre relit à la
+     base ce qui occupe ce jour (`creneaux_occupes`, lecture seule) et
+     rejuge les fauteuils et le maître. Prise : elle le dit, « Choisir une
+     autre heure » ou « Poser quand même ». Hors ligne : le poste décide seul
+     et le dit. Une autre place choisie, un autre maître : tout se rejuge. */
+  const laBase = useLaBaseAvantDEcrire();
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  useEffect(() => { laBase.oublie(); setForcePlein(false); }, [date, time, dureeRetenue, master]);
+  const cleDeLaPlace = `${date}|${time}|${master}|${dureeRetenue}`;
+  const aRelireALaBase = (statut: Appointment['status']): boolean => statut !== 'annulé' && statut !== 'honoré' && !raison
+    && (!appt || appt.date !== date || appt.time !== time || (appt.master ?? '') !== (master ?? '') || dureeRetenue > apptDurationMin(appt, byId));
+  const demandeALaBase = async (): Promise<ReponseDeLaBase> => {
+    const lu = await litLesPlacesALaBase(branch.id, date);
+    if (!lu.lu) return { etat: 'seul', dire: lu.pourquoi === 'hors-ligne' };
+    const v = laPlaceALaBase({ creneaux: lu.creneaux, iso: date, heure: time, durationMin: dureeRetenue, sieges, maitre: master, lourde: lourdeIci,
+      retirer: appt && appt.status !== 'annulé' && appt.time ? [{ jour: appt.date, maitre: appt.master ?? '', debut: appt.time }] : [] });
+    const texte = ditLaBase(v, { heure: time, maitre: master, jourDit: jourDit(date) });
+    return texte ? { etat: 'prise', texte } : { etat: 'libre' };
+  };
 
   /* ══ LE MOMENT EN TROIS VENUES — 7 novembre 2026 ═══════════════════════════
      « Le Moment se paie en 3 fois, il faut diviser le paiement en 3 venues »
@@ -3148,7 +3194,7 @@ function RdvModalCorps({
   const heuresLibresLe = (iso: string): string[] => {
     return placesDuJour({
       iso, aujourdhui, maintenantMin: momentDuSalon().minutes, ouverture: openingForIso(iso), durationMin: dureeDeLaVenue,
-      occupes: occupesDe(iso), bloques: plagesBloquees(blocages, branch.id, iso, master), sieges,
+      occupes: occupesDe(iso), bloques: plagesBloquees(blocages, branch.id, iso, master), sieges, maitre: master, lourde: lourdeIci,
     }).heures;
   };
   const jourFermeLe = (iso: string): boolean => joursFermes.includes(new Date(`${iso}T12:00:00Z`).getUTCDay()) || openingForIso(iso).closed;
@@ -3184,6 +3230,7 @@ function RdvModalCorps({
     return raisonDeLHeure({
       heure: v.time, durationMin: dureeDeLaVenue, maitre: master, ouverture: openingForIso(v.date), occupes: occupesDe(v.date),
       bloques: plagesBloquees(blocages, branch.id, v.date, master), sieges, jourDit: jourDit(v.date), premiereLibre: heuresDeLaVenue(i)[0] ?? null,
+      lourde: lourdeIci,
     });
   };
 
@@ -3252,7 +3299,7 @@ function RdvModalCorps({
     ? maitresLibres({
       appts: branchAppts, branchId: branch.id, dateIso: date, heure: time,
       dureeMin: Math.max(dureeRetenue, ...compagnes.map((c) => c.chiffre.dureeMin)),
-      maitres: branch.masters, dejaPoses: [{ master, time, dureeMin: dureeRetenue }],
+      maitres: branch.masters, dejaPoses: [{ master, time, dureeMin: dureeRetenue }], dureeDe: (a) => apptDurationMin(a, byId),
     })
     : [];
   const maitresDuFoyer = maitresDesCompagnes({
@@ -3345,7 +3392,7 @@ function RdvModalCorps({
       nomDuJour: (j) => NOMS_DES_JOURS[j],
     });
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [appt, clientId, serviceIds, dureeRetenue, master, branchAppts, blocages, sieges, reprise?.iso, sesVenues, aujourdhui]);
+  }, [appt, clientId, serviceIds, dureeRetenue, master, branchAppts, blocages, sieges, reprise?.iso, sesVenues, aujourdhui, lourdeIci]);
   /* LES ATTENDUES DE LA SEMAINE : leur reprise tombe dans les sept jours (ou
      est passée depuis moins d'une semaine) et rien n'est posé pour elles.
      Elles se montrent sous la case, avant même qu'on tape. */
@@ -3477,7 +3524,7 @@ function RdvModalCorps({
     !sansPrix && hasDeposit ? `acompte ${argent(depositXof)}` : null,
   ].filter((x): x is string => !!x);
 
-  const save = (chosenStatus: Appointment['status']): boolean => {
+  const save = (chosenStatus: Appointment['status'], puis?: () => void): boolean => {
     if (!clientId) {
       setError('Choisissez une tête couronnée.');
       return false;
@@ -3569,6 +3616,11 @@ function RdvModalCorps({
       });
     };
 
+    /* LA BASE D'ABORD (1er décembre 2026, audit A5) : tout est valide ici ;
+       avant d'écrire, la base dit si la place tient encore. Le geste attend
+       sa réponse, puis se rejoue de lui-même (`puis` : ce qui devait suivre,
+       l'encaissement ou le direct). */
+    if (aRelireALaBase(chosenStatus) && !laBase.peutEcrire(cleDeLaPlace, demandeALaBase, () => { if (save(chosenStatus) && puis) puis(); })) return false;
     if (appt) {
       /* LE RENDEZ-VOUS TEL QU'IL ÉTAIT, pour savoir qui le foyer emmène : son
          `foyerId` du magasin (il a pu être lié depuis l'ouverture), son jour
@@ -4001,7 +4053,7 @@ function RdvModalCorps({
      d'avant. */
   const enregistreEtEncaisse = () => {
     if (!appt || !onEncaisser) return;
-    if (!save(status)) return;
+    if (!save(status, () => onEncaisser(appt))) return;
     onEncaisser(appt);
   };
   /* VOIR LES RÈGLEMENTS N'EXIGE PAS D'ENREGISTRER — 24 octobre 2026. Relire
@@ -4012,7 +4064,7 @@ function RdvModalCorps({
     && date === appt.date && time === appt.time && (master ?? '') === (appt.master ?? '') && status === appt.status;
   const voirLesReglements = () => {
     if (!appt || !onEncaisser) return;
-    if (!rienNaBouge && !save(status)) return;
+    if (!rienNaBouge && !save(status, () => onEncaisser(appt))) return;
     onEncaisser(appt);
   };
   /* EN DIRECT DEPUIS LE RENDEZ-VOUS — 25 novembre 2026. Un rendez-vous d'essai
@@ -4024,7 +4076,7 @@ function RdvModalCorps({
     && (appt.date === todayISO() || !!appt.lienDeReglement);
   const ouvreEnDirect = () => {
     if (!appt || !onEnDirect) return;
-    if (!rienNaBouge && !save(status)) return;
+    if (!rienNaBouge && !save(status, () => onEnDirect(appt))) return;
     onEnDirect(appt);
   };
 
@@ -5592,7 +5644,7 @@ function RdvModalCorps({
             <div className={`trc-rdv3__raison${bloque ? ' is-bloque' : ''}`} role={bloque ? 'alert' : undefined}>
               {raison.texte}
               {raison.bloque && !raison.sansPasseDroit && (forcePlein ? (
-                <span style={{ display: 'block', marginTop: 6 }}>Posé quand même, par-dessus les fauteuils : la Maison s’organise.</span>
+                <span style={{ display: 'block', marginTop: 6 }}>Posé quand même, hors de la règle des places : la Maison s’organise.</span>
               ) : (
                 <span style={{ display: 'block', marginTop: 8 }}>
                   <button type="button" className="mnd-btn mnd-btn--sm mnd-btn--ghost trc-rdv3__forcer" onClick={() => setForcePlein(true)}>
@@ -5601,6 +5653,10 @@ function RdvModalCorps({
                 </span>
               ))}
             </div>
+          )}
+          {/* LA BASE A VU LA PLACE PRISE (1er décembre 2026, audit A5). */}
+          {laBase.etat.etat === 'prise' && (
+            <PlacePriseALaBase texte={laBase.etat.texte} onAutre={() => { laBase.oublie(); ouvreLeVolet('quand'); }} onQuandMeme={laBase.quandMeme} quandMeme={`Poser quand même à ${time}`} />
           )}
           {/* POSÉ APRÈS SON HEURE — 13 septembre 2026 : on le dit avant
               d'enregistrer, pour que le silence de la Maison soit voulu. */}
@@ -6331,6 +6387,9 @@ function RdvModalCorps({
             )}
           </div>
         )}
+        {laBase.etat.etat === 'prise' && rang !== 'quand' && (
+          <PlacePriseALaBase texte={laBase.etat.texte} onAutre={() => { laBase.oublie(); ouvreLeVolet('quand'); }} onQuandMeme={laBase.quandMeme} quandMeme={`Poser quand même à ${time}`} />
+        )}
 
         {/* LA DESTRUCTION RESTE EN PETIT (14 août) : annuler et supprimer ne
             s'alignent pas avec Enregistrer, ils gardent leur mot de
@@ -6484,6 +6543,7 @@ function RdvModalCorps({
               </>
             )}
             {error && <span className="trc-rdv3__erreur">{error}</span>}
+            {laBase.etat.etat === 'lit' && <span className="trc-la-base__lit" role="status">La place se vérifie à la base…</span>}
           </div>
           <div className="trc-rdv3__boutons">
             {appt ? (

@@ -130,7 +130,8 @@ dit('useBranchAppointments passe par la porte de la Maison ; la version avec ess
 const calendrier = lit(T + 'routes/clients/Calendrier.tsx');
 dit('le calendrier cache les essais sauf demande, juge les chevauchements sur TOUT, marque « Essai »', [true, true, true, true, true], [
   calendrier.includes('const appts = useMemo(() => rdvsDuCalendrier(tousLesRdv, fichesDuCalendrier, montrerLesEssais)'),
-  calendrier.includes('return tousLesRdv.some((a) => {'),
+  /* 1er decembre 2026 (audit A5) : le depot juge par la regle de la fenetre, sur TOUS les rendez-vous. */
+  calendrier.includes('occupantsDe: (iso) => occupantsDuJour(tousLesRdv, iso,'),
   calendrier.includes('{MONTRER_LES_ESSAIS}'),
   (calendrier.match(/\{estEssai\(a\) && <BadgeEssai \/>\}/g) ?? []).length === 3,
   calendrier.includes("{estEssai(a) ? ' · Essai' : ''}")]);

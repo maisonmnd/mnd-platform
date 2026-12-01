@@ -74,22 +74,25 @@ dit(2, 'deux fauteuils occupes a 11:00 : bloque, et la premiere place libre prop
 dit(2, 'un seul fauteuil, et plus aucune place ce jour-la', {
   bloque: true, texte: 'Le fauteuil est occupé le mercredi 28 octobre 2026 à 11:00 : cette heure est pleine. Plus aucune place ce jour-là.',
 }, raison({ sieges: 1, occupes: [DEUX[0]], premiereLibre: null }));
-dit(2, 'trois fauteuils : Team recoit deja, la raison se dit et l heure se pose', {
-  bloque: false, texte: 'Team reçoit déjà A. K. de 10:00 à 12:30, et 1 autre. Le rendez-vous se pose quand même.',
+/* UNE SEULE REGLE DE POSE — 1er decembre 2026 (audit A5, valide par Yeman) : le maitre se juge
+   comme au site (deux tetes au plus chez Team), et tout motif arrete la pose jusqu'a « Poser quand
+   meme ». Le banc `verifie-une-seule-regle-de-pose` eprouve la regle entiere. */
+dit(2, 'trois fauteuils : Team recoit deja deux clientes, deux au plus chez elle (la main peut passer outre)', {
+  bloque: true, texte: 'Team reçoit déjà deux clientes à cette heure : deux au plus chez Team. Première place libre ce jour-là : 12:30.',
 }, raison({ sieges: 3 }));
 dit(2, 'Expert est libre a cette heure : rien a dire', null, raison({ sieges: 3, maitre: 'Expert' }));
-dit(2, 'jour ferme, hors des heures, creneau bloque : dits, jamais bloquants', [
-  { bloque: false, texte: 'La Maison est fermée le mercredi 28 octobre 2026. Le rendez-vous se pose quand même.' },
-  { bloque: false, texte: 'Hors des heures d’ouverture : la Maison ouvre de 09:00 à 19:00, le rituel irait de 17:30 à 20:00. Le rendez-vous se pose quand même.' },
-  { bloque: false, texte: 'Un créneau est bloqué au planning à cette heure pour Team. Le rendez-vous se pose quand même.' },
+dit(2, 'jour ferme, hors des heures, creneau bloque : dits, et bloquants jusqu a « Poser quand meme » (1er decembre 2026)', [
+  { bloque: true, texte: 'La Maison est fermée le mercredi 28 octobre 2026.' },
+  { bloque: true, texte: 'Hors des heures d’ouverture : la Maison ouvre de 09:00 à 19:00, le rituel irait de 17:30 à 20:00. Première place libre ce jour-là : 12:30.' },
+  { bloque: true, texte: 'Un créneau est bloqué au planning à cette heure pour Team. Première place libre ce jour-là : 12:30.' },
 ], [
   raison({ ouverture: FERME, occupes: [] }),
   raison({ heure: '17:30', occupes: [] }),
   raison({ heure: '14:00', occupes: [], bloques: [[840, 900]] }),
 ]);
 /* 16 novembre 2026 : plus aucun rendez-vous avant 08:30 (Yéman). */
-dit(2, 'ouverte a 08:00, un rendez-vous relu a 08:00 dit que la journee commence a 08:30', {
-  bloque: false, texte: 'Avant 08:30 : le premier rendez-vous de la journée est à 08:30. Le rendez-vous se pose quand même.',
+dit(2, 'ouverte a 08:00, un rendez-vous a 08:00 dit que la journee commence a 08:30, sans passe-droit (1er decembre 2026 ; relu sans bouger, il s enregistre)', {
+  bloque: true, sansPasseDroit: true, texte: 'Avant 08:30 : le premier rendez-vous de la journée est à 08:30. Choisissez 08:30 ou plus tard.',
 }, raison({ heure: '08:00', durationMin: 60, ouverture: { closed: false, openMin: 8 * 60, closeMin: 19 * 60 }, occupes: [] }));
 dit(2, 'le menu des heures du Trone commence a 08:30, et la place d un jour ouvert a 08:00 aussi', [true, true, '08:30'], [
   fenetre.includes('for (let m = PREMIER_RENDEZ_VOUS_MIN; m < 22 * 60; m += 30) out.push(hhmmDeMinutes(m));'),
@@ -122,7 +125,7 @@ dit(2, 'le menu des heures du Trone commence a 08:30, et la place d un jour ouve
   const modale = source('src/apps/trone/routes/clients/_shared.tsx');
   const ds = source('src/ds/ds.css');
   dit(3, 'les reglements s ouvrent sans enregistrer un rendez-vous inchange ; le calendrier du champ passe devant la fenetre', [true, true, true], [
-    modale.includes('if (!rienNaBouge && !save(status)) return;'),
+    modale.includes('if (!rienNaBouge && !save(status, () => onEncaisser(appt))) return;'),
     modale.includes('onClick={voirLesReglements}>'),
     /\.mnd-date__pop \{[^}]*z-index: calc\(var\(--z-modal\) \+ 60\)/.test(ds),
   ]);

@@ -76,7 +76,7 @@ const PANNES = [
   ['la paie relit les pieces entieres', T + 'routes/equipe/Paie.tsx', 'usePiecesDeLaMaison()', 'useInvoices()'],
   ['les notifications de l equipe relisent les rendez-vous entiers', T + 'shell/Notifications.tsx', 'useRdvsDeLaMaison()', 'useAppointments()'],
   ['le Cercle compte les fiches d essai', T + 'routes/equipe/Cercle.tsx', 'useClientsDeLaMaison()', 'useClients()'],
-  ['le calendrier juge les chevauchements sur ce qu il montre', T + 'routes/clients/Calendrier.tsx', 'return tousLesRdv.some((a) => {', 'return appts.some((a) => {'],
+  ['le calendrier juge les chevauchements sur ce qu il montre', T + 'routes/clients/Calendrier.tsx', 'occupantsDe: (iso) => occupantsDuJour(tousLesRdv, iso,', 'occupantsDe: (iso) => occupantsDuJour(appts, iso,'],
   ['le calendrier montre toujours les essais', T + 'routes/clients/Calendrier.tsx', 'rdvsDuCalendrier(tousLesRdv, fichesDuCalendrier, montrerLesEssais)', 'rdvsDuCalendrier(tousLesRdv, fichesDuCalendrier, true)'],
   ['le tableau de bord oublie la case', T + 'routes/pilotage/Dashboard.tsx', '{lignesDuTableau.map((a) => {', '{jourRows.map((a) => {'],
   ['le tableau de bord donne un montant a un essai', T + 'routes/pilotage/Dashboard.tsx', "{!essai && u.attenduXof > 0 ? fmt(u.attenduXof) : '·'}", "{u.attenduXof > 0 ? fmt(u.attenduXof) : '·'}"],

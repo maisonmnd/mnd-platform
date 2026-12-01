@@ -21,22 +21,35 @@
 
    Le moteur est celui du site et de Ma Couronne (`creneauxLibres`), sans les
    plafonds du jour : le comptoir n'est pas bridé. Sans magasin ni React :
-   `scripts/verifie-le-rdv-fluide` l'éprouve. */
+   `scripts/verifie-le-rdv-fluide` l'éprouve.
 
-import { creneauxLibres, hhmmDeMinutes, minutesDeHhmm, PREMIER_RENDEZ_VOUS_MIN, type FenetreDuJour } from '../../../../shared/agenda-pur';
+   UNE SEULE RÈGLE DE POSE — 1er décembre 2026 (audit du Trône, A5, validé
+   par Yéman). La fenêtre proposait une heure (`placesDuJour`, un petit
+   service et son voisin pour une place) puis la disait pleine
+   (`raisonDeLHeure`, chaque rendez-vous pour une place), et la règle des
+   deux têtes chez Team n'y était pas. Les deux viennent désormais du même
+   juge, `jugeLaPlace` (shared/la-regle-de-pose-pur.ts) : une heure n'est
+   proposée que s'il la dit libre, et il ne se tait que sur une heure
+   proposée. Le maître choisi se juge aussi (une cliente à la fois chez une
+   personne ; deux au plus chez Team, jamais deux têtes de 150 locks ou plus
+   ensemble sauf un petit service) ; sans maître donné, les fauteuils seuls,
+   comme avant. TOUT motif arrête la pose jusqu'à « Poser quand même » ;
+   l'heure d'ouverture et 08:30 n'en ont pas. Le Trône ne change toujours
+   jamais de maître tout seul : la raison dit quel autre maître est libre. */
+
+import { minutesDeHhmm, type FenetreDuJour } from '../../../../shared/agenda-pur';
+import {
+  ditLaPlace, grilleDuJour, jugeLaPlace, type Occupant as OccupantDeLaRegle, type Plage as PlageDeLaRegle, type RaisonDite,
+} from '../../../../shared/la-regle-de-pose-pur';
 
 /** Ce qui occupe un fauteuil ce jour-là : un rendez-vous non annulé, autre que
-    celui qu'on relit. `qui` sert seulement à dire la raison. */
-export type Occupant = { maitre: string; debutMin: number; dureeMin: number; qui?: string };
-export type Plage = readonly [number, number];
+    celui qu'on relit. `lourde` : sa tête a 150 locks ou plus ; `qui` sert
+    seulement à dire la raison. */
+export type Occupant = OccupantDeLaRegle;
+export type Plage = PlageDeLaRegle;
 
 /** La grille des places : la demi-heure, comme la liste des heures du Trône. */
 export const PAS_DES_PLACES_MIN = 30;
-
-/* Un maître que personne ne porte : les places ne se jugent pas au maître
-   (voir l'en-tête), et un rendez-vous ancien sans maître (« ») ne doit pas
-   passer pour le sien. */
-const PERSONNE = '\u0000personne';
 
 const isoDe = (d: Date) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
 export const ajouteJours = (iso: string, n: number): string => {
@@ -68,9 +81,10 @@ export function debutDeLaSemaine(ancre: string, aujourdhui: string, edition: boo
 
 export type JourDesPlaces = { iso: string; ferme: boolean; passe: boolean; heures: string[] };
 
-/** LES PLACES D'UN JOUR : les heures de départ où un fauteuil reste libre
-    pendant toute la durée de sa tête, dans l'ouverture, hors des murs posés
-    pour son maître, et pas déjà passées. */
+/** LES PLACES D'UN JOUR : les heures de départ de la grille du site
+    (`grilleDuJour`, celle de `creneauxLibres`) que le juge dit libres, et
+    pas déjà passées. Le maître et la tête de la venue entrent depuis le
+    1er décembre 2026 ; sans maître, les fauteuils seuls. */
 export function placesDuJour(o: {
   iso: string;
   aujourdhui: string;
@@ -81,37 +95,33 @@ export function placesDuJour(o: {
   bloques: readonly Plage[];
   sieges: number;
   pasMin?: number;
+  /** Le maître choisi : une cliente à la fois chez une personne, deux têtes au plus chez Team. */
+  maitre?: string;
+  /** Sa tête : 150 locks ou plus. */
+  lourde?: boolean;
 }): JourDesPlaces {
   const passe = o.iso < o.aujourdhui;
   if (o.ouverture.closed || passe) return { iso: o.iso, ferme: o.ouverture.closed, passe, heures: [] };
-  const heures = creneauxLibres({
-    opening: o.ouverture,
-    durationMin: Math.max(15, Math.round(o.durationMin)),
-    occupes: o.occupes,
-    bloques: o.bloques,
-    master: PERSONNE,
-    capSimultane: Math.max(0, Math.floor(o.sieges)),
-    maintenantMin: o.iso === o.aujourdhui ? o.maintenantMin : null,
-    pasMin: o.pasMin ?? PAS_DES_PLACES_MIN,
-  });
+  const heures = grilleDuJour(o.ouverture, o.durationMin, o.pasMin ?? PAS_DES_PLACES_MIN)
+    .filter((h) => !(o.iso === o.aujourdhui && minutesDeHhmm(h) <= o.maintenantMin))
+    .filter((h) => jugeLaPlace({
+      heure: h, durationMin: o.durationMin, ouverture: o.ouverture, occupes: o.occupes, bloques: o.bloques, sieges: o.sieges, maitre: o.maitre, lourde: o.lourde,
+    }).libre);
   return { iso: o.iso, ferme: false, passe: false, heures };
 }
 
-export type Raison = {
-  bloque: boolean;
-  texte: string;
-  /** AVANT L'OUVERTURE — 6 novembre 2026 : « Personne n'a le droit d'avoir
-      dans son calendrier 8 h 30 un samedi » (Yéman). Ce blocage-là n'a pas de
-      « Poser quand même » : la main du Trône passe outre un fauteuil plein,
-      jamais l'heure d'ouverture d'un jour ouvert. */
-  sansPasseDroit?: boolean;
-};
+/** AVANT L'OUVERTURE — 6 novembre 2026 : « Personne n'a le droit d'avoir
+    dans son calendrier 8 h 30 un samedi » (Yéman). `sansPasseDroit` : ce
+    blocage-là n'a pas de « Poser quand même », ni celui de 08:30 (1er
+    décembre 2026) ; la main du Trône passe outre le reste. */
+export type Raison = RaisonDite;
 
-/** CE QUE L'HEURE CHOISIE DOIT DIRE. Les fauteuils pleins arrêtent la pose
-    tant que la main n'a pas dit « Poser quand même » (24 octobre 2026, voir
-    `bloqueLaPose`) ; le reste (jour fermé, hors des heures, créneau bloqué,
-    maître qui reçoit déjà) se dit en cuivre et se pose quand même. Rien à
-    dire : `null`. */
+/** CE QUE L'HEURE CHOISIE DOIT DIRE : le texte du même juge que les places.
+    Une heure libre : `null`. Sinon la pose s'arrête jusqu'à « Poser quand
+    même » (`bloqueLaPose`) : fauteuils pleins, maître qui ne la reçoit pas,
+    jour fermé, hors des heures, créneau bloqué (1er décembre 2026 : ces
+    trois derniers se disaient et se posaient seuls). Le maître pris dit
+    quel autre maître permis la recevrait (`autresMaitres`). */
 export function raisonDeLHeure(o: {
   heure: string;
   durationMin: number;
@@ -124,47 +134,20 @@ export function raisonDeLHeure(o: {
   jourDit: string;
   /** La première place libre de ce jour, pour proposer une issue. */
   premiereLibre?: string | null;
+  /** Sa tête : 150 locks ou plus. */
+  lourde?: boolean;
+  /** Les maîtres permis pour ce rituel : un autre qui la reçoit se dit. */
+  autresMaitres?: readonly string[];
 }): Raison | null {
-  const debut = minutesDeHhmm(o.heure);
-  const fin = debut + Math.max(15, Math.round(o.durationMin));
-  const ensemble = o.occupes.filter((a) => debut < a.debutMin + a.dureeMin && fin > a.debutMin);
-  const sieges = Math.max(0, Math.floor(o.sieges));
-  if (sieges > 0 && ensemble.length >= sieges) {
-    const plein = sieges === 1 ? 'Le fauteuil est occupé' : `Les ${sieges} fauteuils sont occupés`;
-    const issue = o.premiereLibre ? ` Première place libre ce jour-là : ${o.premiereLibre}.` : ' Plus aucune place ce jour-là.';
-    return { bloque: true, texte: `${plein} le ${o.jourDit} à ${o.heure} : cette heure est pleine.${issue}` };
-  }
-  /* UN JOUR OUVERT NE COMMENCE PAS AVANT SON HEURE — 6 novembre 2026. Le
-     samedi ouvre à 9 h : une reprise recopiait l'heure d'un jeudi (8 h 30)
-     sur un samedi, et deux clientes ont reçu leur confirmation à 8 h 30. Un
-     jour FERMÉ ouvert exprès garde la main (il n'a pas d'heure à respecter). */
-  if (!o.ouverture.closed && debut < o.ouverture.openMin) {
-    const ouvre = hhmmDeMinutes(o.ouverture.openMin);
-    return {
-      bloque: true,
-      sansPasseDroit: true,
-      texte: `La Maison ouvre à ${ouvre} le ${o.jourDit} : aucun rendez-vous n’y commence avant ${ouvre}. Choisissez ${ouvre} ou plus tard.`,
-    };
-  }
-  const dits: string[] = [];
-  if (o.ouverture.closed) {
-    dits.push(`La Maison est fermée le ${o.jourDit}.`);
-  } else if (fin > o.ouverture.closeMin) {
-    dits.push(`Hors des heures d’ouverture : la Maison ouvre de ${hhmmDeMinutes(o.ouverture.openMin)} à ${hhmmDeMinutes(o.ouverture.closeMin)}, le rituel irait de ${o.heure} à ${hhmmDeMinutes(fin)}.`);
-  } else if (debut < PREMIER_RENDEZ_VOUS_MIN) {
-    /* 16 novembre 2026 : la Maison ne reçoit plus avant 08:30 (Yéman). */
-    dits.push(`Avant ${hhmmDeMinutes(PREMIER_RENDEZ_VOUS_MIN)} : le premier rendez-vous de la journée est à ${hhmmDeMinutes(PREMIER_RENDEZ_VOUS_MIN)}.`);
-  }
-  if (o.bloques.some(([s, e]) => debut < e && fin > s)) {
-    dits.push(`Un créneau est bloqué au planning à cette heure${o.maitre ? ` pour ${o.maitre}` : ''}.`);
-  }
-  const chezLui = o.maitre ? ensemble.filter((a) => a.maitre === o.maitre).sort((a, b) => a.debutMin - b.debutMin) : [];
-  if (chezLui.length) {
-    const a = chezLui[0];
-    dits.push(`${o.maitre} reçoit déjà ${a.qui || 'une cliente'} de ${hhmmDeMinutes(a.debutMin)} à ${hhmmDeMinutes(a.debutMin + a.dureeMin)}${chezLui.length > 1 ? `, et ${chezLui.length - 1} autre${chezLui.length > 2 ? 's' : ''}` : ''}.`);
-  }
-  if (!dits.length) return null;
-  return { bloque: false, texte: `${dits.join(' ')} Le rendez-vous se pose quand même.` };
+  const juge = (maitre: string) => jugeLaPlace({
+    heure: o.heure, durationMin: o.durationMin, ouverture: o.ouverture, occupes: o.occupes, bloques: o.bloques, sieges: o.sieges, maitre, lourde: o.lourde,
+  });
+  const v = juge(o.maitre);
+  if (v.libre) return null;
+  const autre = o.maitre && v.motifs.some((m) => m.genre === 'maitre')
+    ? (o.autresMaitres ?? []).find((m) => !!m && m !== o.maitre && juge(m).libre) ?? null
+    : null;
+  return ditLaPlace(v, { heure: o.heure, maitre: o.maitre, jourDit: o.jourDit, premiereLibre: o.premiereLibre, autreMaitreLibre: autre });
 }
 
 /** LE BLOCAGE NE VAUT QUE POUR CE QUI BOUGE. Un rendez-vous relu qui garde
@@ -175,14 +158,17 @@ export function raisonDeLHeure(o: {
     place à une heure donnée, au Trône on peut réserver cette heure et pouvoir
     overwrite l'horaire » (Yéman). « Poser quand même » (`force`) lève le
     blocage ; les portes en ligne, elles, n'ont pas cette main
-    (`PLACES_EN_LIGNE`). */
+    (`PLACES_EN_LIGNE`). Depuis le 1er décembre 2026, tout motif du juge
+    bloque ainsi (une seule règle) ; l'ouverture et 08:30 ne se forcent pas. */
 export function bloqueLaPose(e: {
   raison: Raison | null;
   statut: string;
   date: string;
   time: string;
   dureeMin: number;
-  relu?: { date: string; time: string; dureeMin: number };
+  /** Le maître choisi : passer chez un autre maître, c'est bouger (1er décembre 2026). */
+  maitre?: string;
+  relu?: { date: string; time: string; dureeMin: number; maitre?: string };
   force?: boolean;
 }): boolean {
   /* UN RITUEL HONORÉ A EU LIEU — 24 octobre 2026. « Les règlements ne
@@ -193,7 +179,8 @@ export function bloqueLaPose(e: {
      rituel passé ne se rejugent pas. */
   if ((e.force && !e.raison?.sansPasseDroit) || !e.raison?.bloque || e.statut === 'annulé' || e.statut === 'honoré') return false;
   if (!e.relu) return true;
-  return e.relu.date !== e.date || e.relu.time !== e.time || e.dureeMin > e.relu.dureeMin;
+  return e.relu.date !== e.date || e.relu.time !== e.time || e.dureeMin > e.relu.dureeMin
+    || (e.maitre !== undefined && e.relu.maitre !== undefined && e.relu.maitre !== e.maitre);
 }
 
 export type Rangee = 'qui' | 'quoi' | 'quand' | 'plus' | '';

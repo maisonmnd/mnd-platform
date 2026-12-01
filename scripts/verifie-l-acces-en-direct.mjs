@@ -148,9 +148,11 @@ const controles = [
     casse: (s) => ({ ...s, rdv: remplace(s.rdv, "!!onEnDirect && appt.status !== 'annulé'", '!!onEnDirect') }),
   },
   {
+    /* 1er decembre 2026 (audit A5) : l'enregistrement peut attendre la base ;
+       le direct s'ouvre alors quand il a eu lieu (`save(status, puis)`). */
     dit: 'la fiche enregistre ce qui a bouge avant d ouvrir la fenetre',
-    ok: (s) => /const ouvreEnDirect = \(\) => \{\s*if \(!appt \|\| !onEnDirect\) return;\s*if \(!rienNaBouge && !save\(status\)\) return;\s*onEnDirect\(appt\);\s*\};/.test(s.rdv),
-    casse: (s) => ({ ...s, rdv: s.rdv.replace(/(if \(!appt \|\| !onEnDirect\) return;\s*)if \(!rienNaBouge && !save\(status\)\) return;/, '$1') }),
+    ok: (s) => /const ouvreEnDirect = \(\) => \{\s*if \(!appt \|\| !onEnDirect\) return;\s*if \(!rienNaBouge && !save\(status, \(\) => onEnDirect\(appt\)\)\) return;\s*onEnDirect\(appt\);\s*\};/.test(s.rdv),
+    casse: (s) => ({ ...s, rdv: s.rdv.replace(/(if \(!appt \|\| !onEnDirect\) return;\s*)if \(!rienNaBouge && !save\(status, \(\) => onEnDirect\(appt\)\)\) return;/, '$1') }),
   },
   {
     dit: 'la fiche n importe pas la fenetre (elle lit deja ce fichier) : l ecran qui l ouvre la pose',

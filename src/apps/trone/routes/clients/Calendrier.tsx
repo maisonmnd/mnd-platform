@@ -30,10 +30,33 @@ import { voiesDuJour } from '../../../../shared/voies-pur';
 import { etatDuReport } from '../../../../shared/a-reprogrammer-pur';
 import { etatDuReportDit, rdvsAReprogrammer } from './a-reprogrammer';
 import { ListeDAttente } from './ListeDAttente';
+import { openingForIso } from '../../../../shared/settings';
+import { plagesBloquees, useBlocages } from '../../../../shared/blocages';
+import { PREMIER_RENDEZ_VOUS_MIN, teteLourde } from '../../../../shared/agenda-pur';
+import { deplacementDuFoyer } from '../../../../shared/foyer-pur';
+import { litLesPlacesALaBase, JUGE_SUR_CE_POSTE } from '../../../../shared/la-place-a-la-base';
+import {
+  avantLeDeplacement, defaisLeDeplacement, ditLaBase, ditLaPlace, DUREE_DU_DEFAIRE_MS, heureDeLaDepose, jugeLesPoses, laBaseVoitLesPoses,
+  occupantsDuJour, peutGlisser, RAISON_DU_RITUEL_HONORE, type AvantLeDeplacement, type PoseAJuger,
+} from '../../../../shared/la-regle-de-pose-pur';
+import { jourEnLettres } from '../../../../shared/calendrier';
 
 /* Calendrier — la journée par Maître, la semaine d'un regard. 08:00 → 18:00.
    Déplacer un rendez-vous : glisser le bloc vers un autre créneau (jour) ou un
-   autre jour (semaine) ; cliquer l'ouvre en modification. */
+   autre jour (semaine) ; cliquer l'ouvre en modification.
+
+   UNE SEULE RÈGLE AU DÉPÔT — 1er décembre 2026 (audit du Trône, A5, validé
+   par Yéman). Le glisser ne regardait que le même maître : ni les
+   fauteuils, ni l'ouverture, ni 08:30, ni les jours fermés, et la vue
+   semaine gardait l'heure d'un mardi sur un samedi qui ouvre à 9 h. Le
+   dépôt passe désormais par le juge de la fenêtre du rendez-vous
+   (`jugeLesPoses`, shared/la-regle-de-pose-pur.ts), foyer compris ; une
+   place qui ne tient pas se dit, « Déplacer quand même » ou « Laisser à sa
+   place » (l'ouverture et 08:30 ne se forcent pas). Une place qui tient se
+   relit à la base avant d'écrire. Un rituel honoré ne se glisse plus (son
+   chiffre resterait dans un autre mois). Après un déplacement, « Défaire »
+   le remet à sa place, par une modification, quinze secondes. La grille du
+   dépôt part de 08:30 et de l'ouverture du jour. */
 
 const HOUR_PX = 56;
 /** Ce qu'une carte occupe au moins à l'écran, en minutes : 30 px de haut et
@@ -191,26 +214,23 @@ export default function Calendrier() {
     : a.source === 'site' ? <span className="trc-cal__serie" title="Réservé sur le site">Réservé sur le site</span>
     : null);
 
-  /* Chevauchement — même maître, même jour, statut non annulé (indication non bloquante). */
-  const collides = (moved: Appointment, date: string, time: string, master: string): boolean => {
-    const start = timeToMin(time);
-    const end = start + apptDurationMin(moved, byId);
-    return tousLesRdv.some((a) => {
-      if (a.id === moved.id || a.date !== date || a.master !== master || a.status === 'annulé') return false;
-      const s2 = timeToMin(a.time);
-      return start < s2 + apptDurationMin(a, byId) && s2 < end;
-    });
-  };
+  /* LA RÈGLE DE LA FENÊTRE, AU DÉPÔT (1er décembre 2026, audit A5) : les
+     fauteuils de la branche, le maître, la tête lourde, l'ouverture du jour,
+     08:30, les murs. Les chevauchements se jugent sur TOUS les rendez-vous,
+     ceux des fiches d'essai compris (ils occupent le fauteuil). */
+  const [blocages] = useBlocages();
+  const sieges = Math.max(0, branch.seats ?? 0);
+  const lourdeDuRdv = (a: Appointment) => teteLourde((a as { locksAnnonces?: unknown }).locksAnnonces) || teteLourde(clientOf(a.clientId)?.lockCount);
+  const jourDitCal = (iso: string) => jourEnLettres(iso).replace(/^./, (c) => c.toLowerCase());
 
-  /** Position Y (px, dans la colonne) → heure calée sur la grille, bornée à l'amplitude. */
-  const yToTime = (y: number): string => {
-    const raw = OPEN_HOUR * 60 + (y / HOUR_PX) * 60;
-    const snapped = Math.round(raw / SLOT_MIN) * SLOT_MIN;
-    const clamped = Math.max(OPEN_HOUR * 60, Math.min(CLOSE_HOUR * 60 - SLOT_MIN, snapped));
-    return `${pad2(Math.floor(clamped / 60))}:${pad2(clamped % 60)}`;
-  };
+  /** Position Y (px, dans la colonne) → heure calée sur la grille, jamais
+      avant l'ouverture du jour ni avant 08:30, au plus tard une demi-heure
+      avant la fermeture. */
+  const yToTime = (y: number, iso: string): string =>
+    heureDeLaDepose({ brutMin: OPEN_HOUR * 60 + (y / HOUR_PX) * 60, pasMin: SLOT_MIN, ouverture: openingForIso(iso), grilleDeMin: OPEN_HOUR * 60, grilleAMin: CLOSE_HOUR * 60 });
 
   const onDragStart = (e: React.DragEvent, a: Appointment) => {
+    if (!peutGlisser(a)) { e.preventDefault(); flashHint(RAISON_DU_RITUEL_HONORE); return; }
     setDragId(a.id);
     didDrag.current = true;
     grabOffsetY.current = e.nativeEvent.offsetY || 0;
@@ -236,16 +256,98 @@ export default function Calendrier() {
      heure emmène ses sœurs (même jour, même écart), chacune chez son maître ;
      la colonne d'arrivée ne change que le maître du rendez-vous glissé.
      « Seulement elle » se coche dans la fenêtre du rendez-vous. */
+  /* LE DÉPÔT, JUGÉ PUIS RELU À LA BASE (1er décembre 2026). Une place qui ne
+     tient pas attend la main (`aTrancher`) ; un déplacement fait se défait
+     un moment (`aDefaire`). */
+  type Depot = { a: Appointment; next: { date: string; time: string; master: string } };
+  const [aTrancher, setATrancher] = useState<(Depot & { texte: string }) | null>(null);
+  const [aDefaire, setADefaire] = useState<{ avant: AvantLeDeplacement[]; texte: string } | null>(null);
+  const defaireTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  useEffect(() => () => { if (defaireTimer.current) clearTimeout(defaireTimer.current); }, []);
+
+  /** Les poses du geste : elle à sa nouvelle place, et les têtes de son
+      foyer qui la suivent (même jour, même écart, chacune chez son maître). */
+  const posesDuDepot = (d: Depot): PoseAJuger[] => {
+    const suite = deplacementDuFoyer({ rdv: d.a, rdvs: tousLesRdv, date: d.next.date, time: d.next.time });
+    const lignes = suite.length ? suite : [{ id: d.a.id, date: d.next.date, time: d.next.time }];
+    return lignes.map((x) => {
+      const r = tousLesRdv.find((y) => y.id === x.id) ?? d.a;
+      return {
+        id: r.id, iso: x.date, heure: x.time, dureeMin: apptDurationMin(r, byId),
+        maitre: r.id === d.a.id ? d.next.master : r.master, lourde: lourdeDuRdv(r), qui: nomDuRdv(r),
+      };
+    });
+  };
+
   const applyMove = (a: Appointment, next: { date: string; time: string; master: string }) => {
     if (a.date === next.date && a.time === next.time && a.master === next.master) return;
+    if (!peutGlisser(a)) { flashHint(RAISON_DU_RITUEL_HONORE); return; }
+    const d: Depot = { a, next };
+    const poses = posesDuDepot(d);
+    const ids = poses.map((p) => p.id);
+    const echec = jugeLesPoses({
+      poses,
+      occupantsDe: (iso) => occupantsDuJour(tousLesRdv, iso, { sauf: ids, dureeDe: (x) => apptDurationMin(x, byId), locksDe: (id) => clientOf(id)?.lockCount, quiDe: nomDuRdv }),
+      ouvertureDe: openingForIso,
+      bloquesDe: (iso, m) => plagesBloquees(blocages, branch.id, iso, m),
+      sieges,
+    });
+    if (echec) {
+      const p = poses[echec.indice];
+      const r = ditLaPlace(echec.verdict, { heure: p.heure, maitre: p.maitre, jourDit: jourDitCal(p.iso), sansIssue: true });
+      const qui = poses.length > 1 ? `${p.qui ?? 'Une tête du foyer'} : ` : '';
+      /* L'ouverture et 08:30 ne se forcent pas : le rituel reste à sa place. */
+      if (!r || echec.verdict.sansPasseDroit) { flashHint(`${qui}${r?.texte ?? 'Cette place ne tient pas.'} Le rituel reste à sa place.`); return; }
+      setATrancher({ ...d, texte: `${qui}${r.texte}` });
+      return;
+    }
+    void relisLaBasePuisDeplace(d, poses);
+  };
+
+  /* LA BASE AVANT D'ÉCRIRE : un autre poste, Ma Couronne, le site ou Opale
+     ont pu prendre la place depuis. Hors ligne, le poste décide seul. */
+  const relisLaBasePuisDeplace = async (d: Depot, poses: PoseAJuger[]) => {
+    const iso = d.next.date;
+    setHint('La place se vérifie à la base…');
+    const lu = await litLesPlacesALaBase(branch.id, iso);
+    if (!lu.lu) { deplace(d, lu.pourquoi === 'hors-ligne' ? JUGE_SUR_CE_POSTE : null); return; }
+    const retirer = poses
+      .map((p) => tousLesRdv.find((x) => x.id === p.id))
+      .filter((x): x is Appointment => !!x && x.status !== 'annulé' && !!x.time)
+      .map((x) => ({ jour: x.date, maitre: x.master ?? '', debut: x.time }));
+    const echec = laBaseVoitLesPoses({ creneaux: lu.creneaux, poses, retirer, sieges });
+    if (echec) {
+      const p = poses[echec.indice];
+      setHint(null);
+      setATrancher({ ...d, texte: ditLaBase(echec.verdict, { heure: p.heure, maitre: p.maitre, jourDit: jourDitCal(p.iso) }) ?? 'La base voit cette place prise.' });
+      return;
+    }
+    deplace(d, null);
+  };
+
+  /** LE DÉPLACEMENT, ÉCRIT, et sa photo d'avant pour « Défaire ». */
+  const deplace = ({ a, next }: Depot, note: string | null) => {
+    const avant = avantLeDeplacement(appointmentsStore.get(), posesDuDepot({ a, next }).map((p) => p.id));
     const suit = quiSuit(a);
     const n = deplaceAvecLeFoyer(a, next);
+    setATrancher(null);
+    setHint(null);
+    if (n === 0) return;
     const foyer = n > 1 && suit ? ` ${suit} suit, chacune à son fauteuil ; seulement elle : dans sa fenêtre.` : '';
-    if (collides(a, next.date, next.time, next.master)) {
-      flashHint(`Déplacé à ${next.time}, chevauchement avec un autre rituel de ${next.master}.${foyer}`);
-    } else {
-      flashHint(`Rituel déplacé à ${frShort(next.date)} · ${next.time}.${foyer}`);
-    }
+    if (defaireTimer.current) clearTimeout(defaireTimer.current);
+    setADefaire({ avant, texte: `Rituel déplacé à ${frShort(next.date)} · ${next.time}.${foyer}${note ? ` ${note}` : ''}` });
+    defaireTimer.current = setTimeout(() => setADefaire(null), DUREE_DU_DEFAIRE_MS);
+  };
+
+  /** « DÉFAIRE » : chacun retrouve sa date, son heure, son maître et son
+      foyer d'avant, PAR UNE MODIFICATION (jamais effacer puis recréer). */
+  const defais = () => {
+    const d = aDefaire;
+    if (!d) return;
+    appointmentsStore.set((prev) => defaisLeDeplacement(prev, d.avant));
+    if (defaireTimer.current) clearTimeout(defaireTimer.current);
+    setADefaire(null);
+    flashHint('Déplacement défait : le rituel est revenu à sa place.');
   };
 
   /* Dépose en vue jour : la colonne porte le maître, l'ordonnée donne l'heure. */
@@ -256,7 +358,7 @@ export default function Calendrier() {
     if (!a) return;
     const rect = e.currentTarget.getBoundingClientRect();
     const y = e.clientY - rect.top - grabOffsetY.current;
-    applyMove(a, { date: anchor, time: yToTime(y), master });
+    applyMove(a, { date: anchor, time: yToTime(y, anchor), master });
   };
 
   /* Dépose en vue semaine : la colonne porte le jour ; heure et maître conservés. */
@@ -311,7 +413,7 @@ export default function Calendrier() {
         if (dayCol && master) {
           const rect = dayCol.getBoundingClientRect();
           const y = t.clientY - rect.top - grabOffsetY.current;
-          applyMove(a, { date: anchor, time: yToTime(y), master });
+          applyMove(a, { date: anchor, time: yToTime(y, anchor), master });
         }
       } else if (view === 'semaine' || view === 'mois') {
         const weekDay = el.closest('[data-weekday]');
@@ -342,7 +444,7 @@ export default function Calendrier() {
     const el = e.target as HTMLElement;
     if (el.closest('.trc-cal__appt') || el.closest('button')) return;
     const rect = e.currentTarget.getBoundingClientRect();
-    const time = yToTime(e.clientY - rect.top);
+    const time = yToTime(e.clientY - rect.top, anchor);
     const known = branch.masters.includes(master);
     setCreateInit(known ? { date: anchor, time, master } : { date: anchor, time });
   };
@@ -480,6 +582,20 @@ export default function Calendrier() {
     : view === 'semaine' ? lundiDe(anchor) === lundiDe(today) : anchor.slice(0, 7) === today.slice(0, 7);
 
   const nowMin = new Date().getHours() * 60 + new Date().getMinutes();
+  /* Les bandes du jour montré où aucun rendez-vous ne commence : avant
+     08:30 et avant l'ouverture, après la fermeture (1er décembre 2026). */
+  const horsDesPlaces = (() => {
+    const o = openingForIso(anchor);
+    const grilleDe = OPEN_HOUR * 60;
+    const grilleA = (CLOSE_HOUR + 1) * 60;
+    const px = (min: number) => ((min - grilleDe) / 60) * HOUR_PX;
+    if (o.closed) return [{ cle: 'ferme', top: 0, height: px(grilleA), titre: 'La Maison est fermée ce jour-là.' }];
+    const debut = Math.max(o.openMin, PREMIER_RENDEZ_VOUS_MIN);
+    return [
+      ...(debut > grilleDe ? [{ cle: 'avant', top: 0, height: px(debut), titre: `Aucun rendez-vous avant ${pad2(Math.floor(debut / 60))}:${pad2(debut % 60)}.` }] : []),
+      ...(o.closeMin < grilleA ? [{ cle: 'apres', top: px(o.closeMin), height: px(grilleA) - px(o.closeMin), titre: 'La Maison est fermée à cette heure.' }] : []),
+    ];
+  })();
 
   return (
     <div className="mnd-rise">
@@ -658,6 +774,11 @@ export default function Calendrier() {
                 onDrop={(e) => onDropDay(e, m.name)}
                 onClick={(e) => clickDaySlot(e, m.name)}
               >
+                {/* HORS DES PLACES DU JOUR (1er décembre 2026) : avant 08:30 ou
+                    l'ouverture, après la fermeture. Rien ne s'y dépose. */}
+                {horsDesPlaces.map((b) => (
+                  <div key={b.cle} className="trc-cal__hors-places" style={{ top: b.top, height: b.height }} title={b.titre} aria-hidden="true" />
+                ))}
                 {m.appts.map((a) => {
                   const startMin = timeToMin(a.time);
                   const dur = apptDurationMin(a, byId);
@@ -686,7 +807,7 @@ export default function Calendrier() {
                       key={a.id}
                       data-rdv={a.id}
                       style={{ top, height: h, ...largeur }}
-                      title={`${a.time} · ${nomDuRdv(a)} · ${apptLabelDit(a, byId)}, glisser pour déplacer, cliquer pour modifier`}
+                      title={`${a.time} · ${nomDuRdv(a)} · ${apptLabelDit(a, byId)}, ${peutGlisser(a) ? 'glisser pour déplacer' : 'honoré, il reste à sa date'}, cliquer pour modifier`}
                       draggable
                       onDragStart={(e) => onDragStart(e, a)}
                       onDragEnd={onDragEnd}
@@ -845,7 +966,7 @@ export default function Calendrier() {
                       <div
                         className={`trc-week__chip trc-week__chip--drag ${deep ? 'trc-week__chip--deep' : ''} ${honoreDu(a) ? 'trc-week__chip--du' : ''} ${classeDuSuggere(a)} ${dragId === a.id ? 'is-dragging' : ''}`}
                         key={a.id}
-                        title={`${nomDuRdv(a)} · ${a.master}, glisser vers un autre jour, cliquer pour modifier`}
+                        title={`${nomDuRdv(a)} · ${a.master}, ${peutGlisser(a) ? 'glisser vers un autre jour' : 'honoré, il reste à sa date'}, cliquer pour modifier`}
                         draggable
                         onDragStart={(e) => onDragStart(e, a)}
                         onDragEnd={onDragEnd}
@@ -918,7 +1039,7 @@ export default function Calendrier() {
                       <div
                         key={a.id}
                         className={`trc-month__chip trc-month__chip--drag ${estEfface(a) ? 'is-muted' : ''} ${honoreDu(a) ? 'is-du' : ''} ${classeDuSuggere(a)} ${dragId === a.id ? 'is-dragging' : ''}`}
-                        title={`${a.time} · ${nomDuRdv(a)} · ${apptLabelDit(a, byId)}, glisser vers un autre jour, cliquer pour modifier`}
+                        title={`${a.time} · ${nomDuRdv(a)} · ${apptLabelDit(a, byId)}, ${peutGlisser(a) ? 'glisser vers un autre jour' : 'honoré, il reste à sa date'}, cliquer pour modifier`}
                         draggable
                         onDragStart={(e) => onDragStart(e, a)}
                         onDragEnd={onDragEnd}
@@ -970,7 +1091,23 @@ export default function Calendrier() {
       )}
       </div>
 
-      {hint && <div className="trc-cal__toast" role="status">{hint}</div>}
+      {/* LE DÉPÔT À TRANCHER, PUIS « DÉFAIRE » (1er décembre 2026, audit A5). */}
+      {aTrancher ? (
+        <div className="trc-cal__toast trc-cal__toast--choix" role="alert">
+          <span>{aTrancher.texte}</span>
+          <span className="trc-cal__toast-gestes">
+            <button type="button" onClick={() => setATrancher(null)}>Laisser à sa place</button>
+            <button type="button" className="est-plein" onClick={() => deplace(aTrancher, null)}>Déplacer quand même</button>
+          </span>
+        </div>
+      ) : aDefaire ? (
+        <div className="trc-cal__toast trc-cal__toast--choix" role="status">
+          <span>{aDefaire.texte}</span>
+          <span className="trc-cal__toast-gestes">
+            <button type="button" className="est-plein" onClick={defais}>Défaire</button>
+          </span>
+        </div>
+      ) : hint && <div className="trc-cal__toast" role="status">{hint}</div>}
 
       {/* Bouton flottant — prise de RDV au pouce, toujours à portée sur mobile. */}
       <button

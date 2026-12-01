@@ -17,6 +17,8 @@ const prouve = process.argv.includes('--prouve');
 const PUR = 'src/shared/fermeture-pur.ts';
 const CAD = 'src/shared/cadence-pur.ts';
 const FLU = 'src/apps/trone/routes/clients/rdv-fluide-pur.ts';
+/* 1er decembre 2026 (audit A5) : l'heure d'ouverture se juge dans la regle unique de pose. */
+const REGLE = 'src/shared/la-regle-de-pose-pur.ts';
 const RDV = 'src/apps/trone/routes/clients/_shared.tsx';
 const MONTE = 'src/apps/revelateur/monte.tsx';
 const GEN = 'scripts/genere-revelateur.mjs';
@@ -35,7 +37,7 @@ const PANNES = [
   ['la Maison sans son nom entier', PUR, '      : `La Maison MND est fermée ${periodeDite(f.du, f.au)}.`;', '      : `La Maison est fermée ${periodeDite(f.du, f.au)}.`;'],
   ['la cadence oublie son jour apres une fermeture', CAD, '    if (jours.includes(fromISO(d).getDay()) && !estFerme(d)) return d;', ''],
   ['l heure d ouverture se force', FLU, '  if ((e.force && !e.raison?.sansPasseDroit) || !e.raison?.bloque', '  if (e.force || !e.raison?.bloque'],
-  ['8 h 30 un samedi passe', FLU, '  if (!o.ouverture.closed && debut < o.ouverture.openMin) {', '  if (false) {'],
+  ['8 h 30 un samedi passe', REGLE, '    if (debut < o.ouverture.openMin) motifs.push', '    if (false) motifs.push'],
   ['le bouton Poser quand meme revient', RDV, '              {raison.bloque && !raison.sansPasseDroit && (forcePlein ? (', '              {raison.bloque && (forcePlein ? ('],
   ['le site ne monte plus la fermeture', MONTE, "  fermeture: () => import('./ilots/BandeauFermeture') as unknown as ReturnType<Chargeur>,\n", ''],
   ['l accueil sans la fermeture', GEN, '      <div data-ilot="fermeture" data-genre="accueil"></div>\n', ''],
