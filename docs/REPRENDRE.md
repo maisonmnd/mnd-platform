@@ -2,6 +2,22 @@
 
 État au 15 août 2026. À lire en premier dans une nouvelle session.
 
+## LA PROCHAINE ACTION, LOT 4a : LE DEVIS LISIBLE — 1er décembre 2026, poussé @ 911437a1e (Trône et Ma Couronne ; aucune fonction, aucun SQL, aucun secret)
+
+« Repenser le CRM de Maison MND… concevoir la fiche cliente autour de la prochaine action » (Yéman). Maquette 1WmmpHvEWDaaiXe9G1e5mm, ses treize choix « oui », puis « construis » et « mets en ligne dès que c'est prêt ». Cinq lots, construits en parallèle sur des branches `crm-*` ; celui-ci part le premier. Choix C12 : « Chaque ligne vient du catalogue et dit ce qu'elle couvre. Le prix convenu s'affiche avec sa date. La visio ou la consultation privée a sa ligne à part. Un état de plus : Refusé. À l'acceptation : « Planifier la séance ». »
+
+- **Le socle des cinq lots part avec lui** (commit 6315ff953, inerte tant que les autres lots n'ont pas atterri) : `shared/prochaine-action-pur.ts` (les six offres, aux mêmes clés que `CleDOffre` du site ; les étapes d'une demande ; les délais ; le type `Action` ; les adresses `VERS` entre écrans), `shared/dossiers-pur.ts` (le type `Dossier`), `apps/trone/prochaine-action/useActions.ts`, `useDossiers.ts` (vides) et `contexte-de-l-ecran.ts` (ce que « Créer » lira).
+- **La règle** : `shared/devis-lisible-pur.ts`. Une ligne du catalogue porte `serviceId`, `enClair` (ce qu'elle couvre, figé le jour où elle est posée) et `prixConvenu` (« Prix convenu : X F au lieu de Y F · posé sur sa fiche », au Trône seulement ; la cliente lit le prix) ; la raison de l'assistant des devis reste sur la ligne (`raison`). La visio ou la privée a sa ligne à part (`evaluation`, jamais négative : la privée reste déduite par sa remise nommée, le papier le dit sur la ligne).
+- **Refusé** : « Elle accepte » / « Elle refuse » (raison facultative ; `refus: { le, par, raison }`), possible d'« estimé » à « acceptée », pas après « confirmé » ; un devis refusé ne se facture pas ; « Proposer autre chose » le recopie en brouillon (`dupliqueDe`).
+- **La version partie** : chaque sortie (remise, WhatsApp, PDF, impression) fige ce qui part (`envoye`, `figeLEnvoi`) ; après une modification, « Voir la version partie ». Ma Couronne montre la version partie.
+- **« Planifier la séance »** remplace « Confirmer et créer » : `RdvModal` rempli (cliente, prestations, remises, note), l'équipe choisit le jour ; plus aucune pose d'office à 09:00. Le rendez-vous porte `devisId`, la pièce prend son `apptId` et passe « confirmé ». Le devis en direct garde l'`apptId` du fauteuil (sa séance se reconnaît au `devisId`).
+- **Les adresses** : `/factures?nouveau=devis&client=&dossier=` (un devis neuf, rattaché à sa demande : `dossierId`) ; `/factures?id=`.
+- **La relance** : `devisARelancer(devis, maintenant)` (3 jours sans réponse), pour Aujourd'hui (lot 1) et Demandes (lot 3).
+- **Choix de l'agent, à dire à Yéman** : le prix convenu ne s'applique qu'au devis, « au lieu de » = le prix de la Caisse sans l'accord ; la fiche ne garde ni la date ni la raison d'un accord ; une séance = une prestation par ligne ; `devisARelancer` couvre aussi « à valider par la cliente ».
+- **À faire, fonction `devis-en-direct`** : les mots en clair sur `devis.html`, et l'état d'un devis refusé (il s'y lit encore « se prépare »).
+- **Bancs** : `verifie-le-devis-lisible` (66, `--prouve` 32/32) ; `verifie-le-devis-remis` recalé (89, `--prouve` 101/101) ; en-clair, caisse simplifiée, devis en direct, assistant, frais de carte, factures du compte verts. Rouges d'avant, inchangés : `verifie-couronne-langues`, `verifie-la-consultation-ouverte`, `verifie-la-remise`.
+- **Pas vérifié** : rien regardé à l'écran.
+
 ## LE PLAN APRÈS LA RÉSERVATION — 1er décembre 2026, EN LIGNE (confirmation-rdv v85 et whatsapp-automate v94 @ 7f092cdb4, 13:35Z ; modèle `plan_pour_venir` APPROUVÉ chez Meta, id 1954753758819701 ; `WA_TEMPLATE_PLAN` posé à 14:05Z ; aucun SQL)
 
 « À chaque fois qu'un nouveau client contacte la maison et a fini de prendre son RDV, il faut automatiquement lui envoyer l'itinéraire de la maison. Ne pas attendre que le client demande » (Yéman). Constat avant : depuis le 1er novembre, une poignée de nouvelles clientes (Trône, site, assistants reliés) n'avaient reçu que la confirmation ; seul le parcours à boutons et Opale, quand son mot donnait l'adresse, joignaient le plan.
