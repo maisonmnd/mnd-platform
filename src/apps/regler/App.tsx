@@ -4,7 +4,7 @@ import { abandonneLePaiementKkiapay, estUneFenetreFermee, estUnePanneDeKkiapay, 
 import { msisdnDe } from '../../shared/collecte-mtn-pur';
 import { TexteFon } from '../../ds/fon';
 import { inviteAUnePart, laGamme, ajouteALaGamme, retireDeLaGamme, lisLeLien, noteLeChoix, poseLeSceau, regleLeLien, repondsAuProchainRituel, type PageDuLien } from '../../shared/regler-la-seance-serveur';
-import { ATTENTE_APRES_KKIAPAY_DITE, avantDeRouvrir, finDeLAttente } from '../../shared/une-seule-porte-pur';
+import { ATTENTE_APRES_KKIAPAY_DITE, avantDeRouvrir, gardeDeLOuverture } from '../../shared/une-seule-porte-pur';
 import { attenteDeLaPiece, retourAMaCouronne } from '../../shared/terminer-et-regler-serveur';
 import { RE_DEMANDE_DU_LIEN } from '../../shared/regler-par-fedapay-pur';
 import { ATTENTE_FEDAPAY_LECTURES, ATTENTE_FEDAPAY_MS, statutFedaPay } from '../../shared/regler-par-fedapay-serveur';
@@ -138,6 +138,11 @@ const ditLeRefusProchain = (e?: string): string => e === 'place'
   : e === 'pas_de_place' ? 'La Maison ne vous a pas encore proposé de place.'
     : 'La réponse n’est pas passée. Réessayez dans un instant.';
 
+/** L'instant de la dernière fenêtre KkiaPay, par lien : le stockage de la
+    page, et un repli en mémoire pour l'onglet quand le stockage est fermé
+    (troisième relecture A6). */
+const GARDE_DE_L_OUVERTURE = gardeDeLOuverture(() => window.localStorage);
+
 export default function App() {
   const jeton = jetonDeLAdresse();
   const [ecran, setEcran] = useState<Ecran>({ k: 'lecture' });
@@ -182,11 +187,9 @@ export default function App() {
      rail ne se rouvre, et la page le dit. L'instant de l'ouverture vit dans
      le stockage de la page : un rechargement le retrouve. */
   const cleDeLOuverture = `mnd_regler_kkiapay_ouvert_${jeton}`;
-  const lisLOuverture = (): number | null => {
-    try { return finDeLAttente(window.localStorage.getItem(cleDeLOuverture), Date.now()); } catch { return null; }
-  };
-  const noteLOuverture = () => { try { window.localStorage.setItem(cleDeLOuverture, String(Date.now())); } catch { /* stockage fermé */ } };
-  const oublieLOuverture = () => { try { window.localStorage.removeItem(cleDeLOuverture); } catch { /* stockage fermé */ } };
+  const lisLOuverture = (): number | null => GARDE_DE_L_OUVERTURE.lis(cleDeLOuverture, Date.now());
+  const noteLOuverture = () => GARDE_DE_L_OUVERTURE.note(cleDeLOuverture, Date.now());
+  const oublieLOuverture = () => GARDE_DE_L_OUVERTURE.oublie(cleDeLOuverture);
   const [attenteJusqua, setAttenteJusqua] = useState<number | null>(() => lisLOuverture());
   useEffect(() => {
     if (attenteJusqua === null) return;

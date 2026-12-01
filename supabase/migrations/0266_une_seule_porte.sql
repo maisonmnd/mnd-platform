@@ -338,8 +338,10 @@ begin
       -- dit le merci déjà donné, un rejeu ne déplace plus rien. Seulement
       -- quand l'appel le demande (`rendsLeMerci`, `merciSeulement`) : son
       -- règlement, qui nomme cette transaction — jamais le filet d'une
-      -- lecture, dont le merci peut être celui d'une autre fenêtre.
+      -- lecture, dont le merci peut être celui d'une autre fenêtre. La clé
+      -- appartient à la ligne du registre (`kkia-<transaction>…`).
       if v_existant is not null and v_registre is not null
+         and starts_with(v_id, 'kkia-' || v_registre)
          and (p_versement -> 'rendsLeMerci' = 'true'::jsonb or p_versement -> 'merciSeulement' = 'true'::jsonb)
          and coalesce(v_data ->> 'kind', 'facture') = 'facture' and coalesce(v_data ->> 'status', '') <> 'annulée' then
         select x into v_trace

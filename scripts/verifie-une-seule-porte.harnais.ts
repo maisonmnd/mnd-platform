@@ -24,7 +24,7 @@
 import { readFileSync } from 'node:fs';
 import path from 'node:path';
 import { pathToFileURL } from 'node:url';
-import { partageALaPiece, transactionsPortees, aRapprocherDuRegistre, avantDeRouvrir, finDeLAttente, ATTENTE_APRES_KKIAPAY_MS, merciDesTransactions } from '../src/shared/une-seule-porte-pur';
+import { partageALaPiece, transactionsPortees, aRapprocherDuRegistre, avantDeRouvrir, finDeLAttente, ATTENTE_APRES_KKIAPAY_MS, merciDesTransactions, gardeDeLOuverture } from '../src/shared/une-seule-porte-pur';
 import { resteDeLaPiece, jetonDe, type PieceLue } from '../src/shared/regler-la-seance-pur';
 import { buildReceipts, EST_ACTIVITE, type Receipt } from '../src/shared/receipts';
 import { recuDuRegistre } from '../src/shared/tpe-kkiapay-pur';
@@ -95,6 +95,20 @@ dit('P9 le reste arrondi comme la page le montre (23 499,6 -> 23 500)', pa(23500
     { id: 'fb', reglementsEnLigne: [{ id: 'kkia-txF-fb', pourboireXof: 500 }] },
   ]);
   dit('T5 le merci que chaque transaction a deja donne, lu dans la trace (le foyer sous sa transaction)', [1000, undefined, 500], [merci.get('txA'), merci.get('txB'), merci.get('txF')]);
+  /* Troisième relecture : le stockage fermé (navigation privée, navigateur intégré) ne rouvre pas le verrou. */
+  const ferme = gardeDeLOuverture(() => ({ getItem: () => { throw new Error('ferme'); }, setItem: () => { throw new Error('ferme'); }, removeItem: () => { throw new Error('ferme'); } }));
+  ferme.note('k', t0 - 5_000);
+  const fermeLu = ferme.lis('k', t0);
+  ferme.oublie('k');
+  const absent = gardeDeLOuverture(() => { throw new Error('pas de window'); });
+  absent.note('k', t0);
+  const tenu = new Map<string, string>();
+  const ouvert = gardeDeLOuverture(() => ({ getItem: (k) => tenu.get(k) ?? null, setItem: (k, v) => { tenu.set(k, v); }, removeItem: (k) => { tenu.delete(k); } }));
+  ouvert.note('k', t0 - 30_000);
+  const rechargee = gardeDeLOuverture(() => ({ getItem: (k) => tenu.get(k) ?? null, setItem: (k, v) => { tenu.set(k, v); }, removeItem: (k) => { tenu.delete(k); } }));
+  dit('T6 le verrou de 90 s : stockage ferme, l onglet s en souvient ; stockage ouvert, un rechargement le retrouve ; oublie, il s ouvre',
+    [t0 + 85_000, null, t0 + 90_000, t0 + 60_000, null],
+    [fermeLu, ferme.lis('k', t0), absent.lis('k', t0), rechargee.lis('k', t0), (ouvert.oublie('k'), rechargee.lis('k', t0))]);
   dit('T2 le registre dit ce qui est a rapprocher, ou rien', [{ xof: 1000, raison: 'trop_percu' }, null, { xof: 100, raison: 'sous_paye' }],
     [aRapprocherDuRegistre({ aRapprocher: 'trop_percu', aRapprocherXof: 1000 }), aRapprocherDuRegistre({}), aRapprocherDuRegistre({ aRapprocher: 'sous_paye', aRapprocherXof: '100' })]);
 }
@@ -476,6 +490,13 @@ if (!PGlite) {
     await lesDeux('S19g', 'f3', verse('kkia-tx3', 13000, { registre: 'tx3' }));
     await ecrisAuComptoir('f3', { ...(await un("select data from public.invoices where id = 'f3'")).data, status: 'annulée' });
     const s19h = await lesDeux('S19h', 'f3', verse('kkia-tx3', 13000, { registre: 'tx3', pourboireChoisiXof: 1000, rendsLeMerci: true }));
+    /* S19i · Troisième relecture : la clé du versement appartient à la ligne du registre nommée. */
+    await pose('invoices', 'f4', facture(12000, [{ id: 'kkia-txB4', amountXof: 12000, date: JOUR }],
+      { status: 'payée', reglementsEnLigne: [{ id: 'kkia-txB4', transactionId: 'txB4', montantXof: 12000, pourboireXof: 0 }] }));
+    await pose('payments', 'txA4', tx('txA4', 1000, { aRapprocher: 'trop_percu', aRapprocherXof: 1000, aRapprocherDe: { 'kkia-txB4': { xof: 1000, raison: 'trop_percu', pieceId: 'f4', le: QUAND } } }));
+    const s19i = await lesDeux('S19i', 'f4', verse('kkia-txB4', 1000, { registre: 'txA4', pourboireChoisiXof: 1000, rendsLeMerci: true }));
+    dit('S19i une cle qui n est pas celle de la ligne du registre nommee : aucun merci ne passe', [true, 0, null],
+      [s19i.dejaVerse, s19i.pourboireXof, (await un("select data->'tipXof' as t from public.invoices where id = 'f4'")).t]);
     dit('S19 ... le merci seul ne pose rien et ne range rien ; une piece annulee ne recoit aucun merci (le surplus reste a rapprocher)',
       [false, 'pas_encore_pose', 1, false, 'pas_encore_pose', null, true, 0, null, 1000],
       [s19e.ok, s19e.raison, (await un("select jsonb_array_length(data->'payments') as k from public.invoices where id = 'f1'"))?.k ?? 1, s19f.ok, s19f.raison,
@@ -634,7 +655,7 @@ dit('F6 une ecriture du Trone sur le rendez-vous pendant le reglement : relue, j
 /* F7 · LA FENÊTRE REFERMÉE PENDANT QUE LE MOBILE MONEY ATTENDAIT (relecture A6) : elle approuve sur son
    téléphone, le filet de KkiaPay inscrit le registre, la page n'appelle jamais `regler` et relit. La
    lecture (qui porte le merci noté avant la fenêtre) pose TOUT DE SUITE ; la page ne rouvre rien. */
-const frais = (id: string, montant: number, partnerId = 'reg-r1') => ({ id, branch_id: 'b1', data: { id, provider: 'kkiapay', amountXof: montant, status: 'success', partnerId, at: new Date(Date.now() - 20_000).toISOString() } });
+const frais = (id: string, montant: number, partnerId = 'reg-r1', ageMs = 20_000) => ({ id, branch_id: 'b1', data: { id, provider: 'kkiapay', amountXof: montant, status: 'success', partnerId, at: new Date(Date.now() - ageMs).toISOString() } });
 remplis({ payments: [frais('txf', 13000)] });
 const f7 = await appelle(regler, { action: 'lire', jeton: J, pourboireXof: 1000, resteVuXof: 12000 });
 const f7b = await appelle(regler, { action: 'lire', jeton: J, pourboireXof: 1000, resteVuXof: 12000 });
@@ -736,6 +757,32 @@ const f14c = await appelle(regler, { action: 'veiller', jeton: J }, { 'x-forward
 const f14d = await appelle(regler, { action: 'lire', jeton: J }, { 'x-forwarded-for': '7.7.7.7' });
 dit('F14 ... le Wi-Fi de la Maison : les lectures de la page epuisees, la veille du Trone lit encore, sur son seau', [200, 429, 1],
   [f14c.status, f14d.status, (db.edge_rate_limits ?? []).filter((r) => r.bucket === 'regler-veille').length]);
+/* F15 · TROISIÈME RELECTURE : sa page s'est fermée entre le succès KkiaPay et `regler` ; passé 90 s, la veille pose (sans merci). */
+remplis({ payments: [frais('txZ', 13000, 'reg-r1', 120_000)] });
+const f15 = await appelle(regler, { action: 'veiller', jeton: J });
+dit('F15 sa page fermee apres le succes KkiaPay : passe 90 s, la veille du Trone pose le paiement (le surplus a rapprocher, aucun merci devine)',
+  [1, 'reglee', undefined, ['kkia-txZ'], undefined, 1000],
+  [f15.corps.rattrapes, f15.corps.page?.etat, f15.corps.enVerification, ligneDe('invoices', 'f1').payments.map((p: Any) => p.id), ligneDe('invoices', 'f1').tipXof, ligneDe('payments', 'txZ').aRapprocherXof]);
+const foyerVieux = { jeton: JF, apptIds: ['ra', 'rb'], creeLe: 'x' };
+remplis({ rdvs: [rdv('ra', { time: '09:00', lienDuFoyer: foyerVieux }), rdv('rb', { time: '10:00', lienDuFoyer: foyerVieux })], pieces: [pieceDu('fa', 'ra', 7000), pieceDu('fb', 'rb', 5000)],
+  payments: [frais('txFN', 12000, `reg-foyer-${JF}`, 10_000), frais('txFV', 12000, `reg-foyer-${JF}`, 120_000)] });
+const f15b = await appelle(regler, { action: 'veiller', jeton: JF });
+dit('F15 ... le foyer : la veille pose la transaction de plus de 90 s, laisse a sa page celle de 10 s', [1, ['kkia-txFV-fa'], ['kkia-txFV-fb']],
+  [f15b.corps.rattrapes, ligneDe('invoices', 'fa').payments.map((p: Any) => p.id), ligneDe('invoices', 'fb').payments.map((p: Any) => p.id)]);
+/* F13b · TROISIÈME RELECTURE (M5) : le foyer posé par un autre ; le comptoir avait encaissé 1 000 sur la première
+   pièce pendant la pose (elle a aussi un « trop-perçu ») ; deux règlements avec le même merci : il revient une
+   fois, sur la pièce de la dernière part. */
+remplis({ rdvs: [rdv('ra', { time: '09:00', lienDuFoyer: foyerLien }), rdv('rb', { time: '10:00', lienDuFoyer: foyerLien })], pieces: [pieceDu('fa', 'ra', 7000), pieceDu('fb', 'rb', 5000)],
+  payments: [frais('txFX', 14000, `reg-foyer-${JF}`)] });
+avantLaPorte = () => { const p = db.invoices!.find((r) => r.id === 'fa')!; p.data = { ...p.data, payments: [{ id: 'esp-fa', amountXof: 1000, method: 'Espèces', date: JOUR }] }; p.updated_at = 't-comptoir'; };
+await appelle(regler, { action: 'rattraper', jeton: JF });
+const avantM5 = [ligneDe('payments', 'txFX').aRapprocherDe?.['kkia-txFX-fa']?.xof, ligneDe('payments', 'txFX').aRapprocherDe?.['kkia-txFX-fb']?.xof];
+const f13b = await regle('txFX', 14000, { pourboireXof: 1000 }, JF);
+const f13c = await regle('txFX', 14000, { pourboireXof: 1000 }, JF);
+dit('F13b le foyer, deux pieces « trop-percu » : son merci revient une fois, sur la derniere part ; un second reglement ne rend rien de plus',
+  [[1000, 2000], 1000, 0, undefined, 1000, 1000, 1000],
+  [avantM5, f13b.corps.pourboireXof, f13c.corps.pourboireXof, ligneDe('invoices', 'fa').tipXof, ligneDe('invoices', 'fb').tipXof,
+    ligneDe('payments', 'txFX').aRapprocherDe?.['kkia-txFX-fa']?.xof, ligneDe('payments', 'txFX').aRapprocherDe?.['kkia-txFX-fb']?.xof]);
 
 /* F9 · La Gamme au fauteuil, pendant que le comptoir encaisse. */
 remplis();
@@ -800,7 +847,7 @@ dit('C4 regler-la-seance : la piece passe par la porte ; une seule ecriture dire
 dit('C5 regler-la-seance : le merci vient de la page (au reglement comme a la lecture), le surplus a sa place, le rendez-vous suit sous condition',
   [true, true, 2, true, true],
   [/pourboireChoisiXof: choix\.pourboireXof/.test(fnSans), /registre: t\.id,/.test(fnSans), (fnSans.match(/const choix = choixDeLaPage\(b\);/g) ?? []).length,
-    /if \(frais\.updated_at\) q = q\.eq\('updated_at', frais\.updated_at\);/.test(fnSans), /const rattrapes = veille \? 0 : await rattrapeLeRegistre\(rdv, choix\);/.test(fnSans)]);
+    /if \(frais\.updated_at\) q = q\.eq\('updated_at', frais\.updated_at\);/.test(fnSans), /const rattrapes = veille \? await rattrapeLeRegistre\(rdv, SANS_CHOIX, LA_CHANCE_DE_SA_PAGE_MS\) : await rattrapeLeRegistre\(rdv, choix\);/.test(fnSans)]);
 dit('C6 regler-la-seance dit sa version', true, /const VERSION = '2026-12-01-b';/.test(fn));
 const wh = lis('supabase/functions/kkiapay-webhook/index.ts');
 const ver = lis('supabase/functions/kkiapay-verify/index.ts');
@@ -843,6 +890,13 @@ dit('C12 la page : un refus apres paiement ferme les rails ; une relecture en pa
       && /if \(attenteJusqua === null\) return;\s*aRenonce\.current = true;/.test(page)
       && /const poserLeSceau = async \(p: PageDuLien\): Promise<void> => \{\s*const fin = lisLOuverture\(\);\s*if \(fin !== null\) \{ setAttenteJusqua\(fin\); return; \}/.test(page),
     /void veilleLeLien\(jeton\)\.then/.test(auTrone) && /export const veilleLeLien = \(jeton: string\) => appel\(\{ action: 'veiller', jeton \}\);/.test(serveur)]);
+/* Troisième relecture : le panneau du QR dit le paiement reçu chez KkiaPay et garde le comptoir fermé ; la page garde son verrou sans stockage. */
+dit('C13 le QR du Trone : « Paiement recu chez KkiaPay, la Maison l inscrit », les autres moyens du comptoir fermes ; la page garde l instant en memoire',
+  [true, true, true, true],
+  [/if \(vivant\.current && r\.ok && r\.page && r\.page\.etat !== 'reglee'\) setRecuChezKkiapay\(r\.enVerification \? Math\.max\(0, Number\(r\.enVerification\.montantXof\) \|\| 0\) : null\)/.test(auTrone),
+    /const occupe = etat\.k === 'prepare' \|\| etat\.k === 'qr' \|\| recuChezKkiapay !== null;/.test(auTrone),
+    /Paiement reçu chez KkiaPay\{.*?\}, la Maison l’inscrit\./.test(auTrone) && /recuChezKkiapay !== null\s*\?\s*<span role="status"/.test(auTrone),
+    /const GARDE_DE_L_OUVERTURE = gardeDeLOuverture\(\(\) => window\.localStorage\);/.test(page) && /const lisLOuverture = \(\): number \| null => GARDE_DE_L_OUVERTURE\.lis\(cleDeLOuverture, Date\.now\(\)\);/.test(page)]);
 dit('C9 Encaissements : le segment « A rapprocher », et le paiement sans maison a la maison principale', [true, true],
   [/\{ k: 'a-rapprocher', l: 'À rapprocher' \}/.test(lis('src/apps/trone/routes/finances/Encaissements.tsx')),
     /recoitLesSansMaison = \(branches\.find\(\(b\) => b\.flagship\) \?\? branches\[0\]\)\?\.id === branch\.id;/.test(lis('src/apps/trone/routes/finances/_shared.tsx'))]);

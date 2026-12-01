@@ -224,9 +224,15 @@ type EtatQr =
 export function QrDuReglementEnLigne({ rdvId, currency, emetLaPiece, onRegle, onOccupe, resteXof }: Commun & { resteXof: number }) {
   const [etat, setEtat] = useState<EtatQr>({ k: 'pret' });
   const [regleEnLigne, setRegleEnLigne] = useState<number | null>(null);
+  /* UN PAIEMENT REÇU CHEZ KKIAPAY, PAS ENCORE INSCRIT (troisième relecture
+     A6) : la veille le voit (`enVerification`) ; le panneau le dit, et les
+     autres moyens du comptoir restent fermés — la Maison l'inscrit (sa page,
+     ou la veille passé quatre-vingt-dix secondes), personne ne l'encaisse
+     une seconde fois. */
+  const [recuChezKkiapay, setRecuChezKkiapay] = useState<number | null>(null);
   const vivant = useRef(true);
   useEffect(() => () => { vivant.current = false; }, []);
-  const occupe = etat.k === 'prepare' || etat.k === 'qr';
+  const occupe = etat.k === 'prepare' || etat.k === 'qr' || recuChezKkiapay !== null;
   useEffect(() => { onOccupe?.(occupe); /* eslint-disable-next-line react-hooks/exhaustive-deps */ }, [occupe]);
 
   /* LE TRÔNE LE VOIT SUR LA PIÈCE : le serveur y pose le règlement, la synchro l'apporte. */
@@ -247,6 +253,7 @@ export function QrDuReglementEnLigne({ rdvId, currency, emetLaPiece, onRegle, on
     const t = window.setInterval(() => {
       void veilleLeLien(jeton).then((r) => {
         if (vivant.current && r.page?.etat === 'reglee') setRegleEnLigne(r.page.recuXof);
+        if (vivant.current && r.ok && r.page && r.page.etat !== 'reglee') setRecuChezKkiapay(r.enVerification ? Math.max(0, Number(r.enVerification.montantXof) || 0) : null);
       });
     }, RELECTURE_MS);
     return () => window.clearInterval(t);
@@ -281,7 +288,9 @@ export function QrDuReglementEnLigne({ rdvId, currency, emetLaPiece, onRegle, on
             <Button variant="ghost" size="sm" style={{ justifySelf: 'start' }} onClick={() => { void copie(etat.adresse); }}>Copier le lien</Button>
           </div>
         </div>
-        <span aria-live="polite" style={{ color: 'var(--ink-soft)' }}>Elle paie sur son téléphone… le Trône le verra seul.</span>
+        {recuChezKkiapay !== null
+          ? <span role="status" data-qr-du-reglement="recu-chez-kkiapay" style={{ color: 'var(--color-indigo)', fontWeight: 500 }}>Paiement reçu chez KkiaPay{recuChezKkiapay > 0 ? ` (${fmtMoney(recuChezKkiapay, currency)})` : ''}, la Maison l’inscrit. N’encaissez rien d’autre pour cette séance.</span>
+          : <span aria-live="polite" style={{ color: 'var(--ink-soft)' }}>Elle paie sur son téléphone… le Trône le verra seul.</span>}
       </div>
     );
   }

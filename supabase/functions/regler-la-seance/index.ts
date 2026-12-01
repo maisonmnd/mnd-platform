@@ -1249,14 +1249,30 @@ function versementPose(p: { payments?: unknown } | null | undefined, id: string)
    `lisLeLien`) ; sans lui, le surplus va « à rapprocher », jamais un
    prélèvement de plus. */
 
+/* LA VEILLE DU TRÔNE POSE CE QUE SA PAGE N'A PAS POSÉ (troisième relecture
+   A6) : sa page s'est fermée, ou a perdu le réseau, entre le succès KkiaPay
+   et `regler` ; le filet de KkiaPay a écrit le registre, et plus aucun
+   lecteur ne posait — le panneau du Trône attendait sans fin, et le
+   comptoir pouvait encaisser une seconde fois. La veille pose donc une
+   transaction réussie depuis plus de quatre-vingt-dix secondes (sa page a
+   eu sa chance), sans merci : le surplus va « à rapprocher », comme avant. */
+const LA_CHANCE_DE_SA_PAGE_MS = 90_000;
+/** Une ligne du registre assez vieille pour être posée par la veille (sans heure : oui). */
+function assezVieux(d: { at?: unknown }, plusVieuxQueMs: number): boolean {
+  if (!(plusVieuxQueMs > 0)) return true;
+  const le = Date.parse(String(d.at ?? ''));
+  return !Number.isFinite(le) || Date.now() - le >= plusVieuxQueMs;
+}
+
 /** LE FILET : les transactions du registre pour ce rendez-vous (posées par
     kkiapay-webhook quand la page s'est fermée trop tôt), pas encore sur la pièce. */
-async function rattrapeLeRegistre(rdv: Ligne, choix: ChoixDeLaPage = SANS_CHOIX): Promise<number> {
+async function rattrapeLeRegistre(rdv: Ligne, choix: ChoixDeLaPage = SANS_CHOIX, plusVieuxQueMs = 0): Promise<number> {
   const { data } = await admin.from('payments').select('id,data').eq('data->>partnerId', referenceDuRdv(rdv.id)).limit(20);
   let poses = 0;
   for (const row of data ?? []) {
     const d = row.data ?? {};
     if (String(d.status ?? '') !== 'success' || String(d.provider ?? 'kkiapay') !== 'kkiapay') continue;
+    if (!assezVieux(d, plusVieuxQueMs)) continue;
     /* Une porte en panne n'empêche pas la page de se lire : la transaction
        reste au registre, et `lire` la dit « en vérification » (relecture A6). */
     try {
@@ -1348,10 +1364,19 @@ async function appliquerAuFoyer(jeton: string, rdvs: Ligne[], t: { id: string; a
        la pièce où le surplus est rangé « trop-perçu », son règlement le rend. */
     let pourboireXof = 0;
     if (parSonPaiement && choix.pourboireXof > 0) {
-      const { data: lu } = await admin.from('payments').select('data').eq('id', t.id).maybeSingle();
-      const de = (lu?.data?.aRapprocherDe ?? {}) as Record<string, { raison?: unknown }>;
-      const x = pieces.find((y) => posee(y.piece).length > 0 && de[idDuVersementDuFoyer(t.id, y.piece.id)]?.raison === 'trop_percu');
-      if (x) pourboireXof = await rendsSonMerci(x.piece.id, idDuVersementDuFoyer(t.id, x.piece.id), t, choix);
+      /* Sur la pièce de la DERNIÈRE PART (celle qui portait le surplus, sa
+         trace le dit), et seulement ce que les traces du foyer n'ont pas
+         déjà rendu pour cette transaction : un second règlement ne rend
+         rien de plus (troisième relecture A6). */
+      const traceDe = (p: PieceLue) => ((p.reglementsEnLigne ?? []) as { id?: unknown; pourboireXof?: unknown; derniereDuFoyer?: unknown }[])
+        .find((r) => r?.id === idDuVersementDuFoyer(t.id, p.id));
+      const dejaRendu = pieces.reduce((s, y) => s + Math.max(0, n(traceDe(y.piece)?.pourboireXof)), 0);
+      const resteARendre = choix.pourboireXof - dejaRendu;
+      const x = pieces.find((y) => posee(y.piece).length > 0 && traceDe(y.piece)?.derniereDuFoyer === true);
+      if (x && resteARendre > 0) {
+        pourboireXof = await rendsSonMerci(x.piece.id, idDuVersementDuFoyer(t.id, x.piece.id), t,
+          { ...choix, pourboireXof: Math.max(0, n(traceDe(x.piece)?.pourboireXof)) + resteARendre });
+      }
     }
     return { ok: true as const, deja: true, versementXof: 0, pourboireXof, honore };
   };
@@ -1391,7 +1416,11 @@ async function appliquerAuFoyer(jeton: string, rdvs: Ligne[], t: { id: string; a
       pourboireChoisiXof: estLaDerniere ? choix.pourboireXof : 0,
       ...(estLaDerniere && choix.resteVuXof !== undefined ? { resteVuXof: choix.resteVuXof } : {}),
       quand: quand.toISOString(), ligne,
-      trace: { transactionId: t.id, payeLe: quand.toISOString(), fraisXof: estLaDerniere ? t.feesXof : 0, ...(moyenDit(t.source) ? { moyen: moyenDit(t.source) } : {}) },
+      trace: {
+        transactionId: t.id, payeLe: quand.toISOString(), fraisXof: estLaDerniere ? t.feesXof : 0, ...(moyenDit(t.source) ? { moyen: moyenDit(t.source) } : {}),
+        /* La part qui porte le surplus : son merci, s'il arrive après, revient ici (troisième relecture A6). */
+        ...(estLaDerniere ? { derniereDuFoyer: true } : {}),
+      },
       defauts: { payment: CAISSE_EN_LIGNE, cashbox: CAISSE_EN_LIGNE },
       registre: t.id,
     });
@@ -1414,12 +1443,13 @@ async function appliquerAuFoyer(jeton: string, rdvs: Ligne[], t: { id: string; a
 }
 
 /** LE FILET DU FOYER : les transactions du registre à sa référence, pas encore posées. */
-async function rattrapeLeFoyer(jeton: string, rdvs: Ligne[], choix: ChoixDeLaPage = SANS_CHOIX): Promise<number> {
+async function rattrapeLeFoyer(jeton: string, rdvs: Ligne[], choix: ChoixDeLaPage = SANS_CHOIX, plusVieuxQueMs = 0): Promise<number> {
   const { data } = await admin.from('payments').select('id,data').eq('data->>partnerId', referenceDuFoyer(jeton)).limit(20);
   let poses = 0;
   for (const row of data ?? []) {
     const d = row.data ?? {};
     if (String(d.status ?? '') !== 'success' || String(d.provider ?? 'kkiapay') !== 'kkiapay') continue;
+    if (!assezVieux(d, plusVieuxQueMs)) continue;
     try {
       const r = await appliquerAuFoyer(jeton, rdvs, { id: String(row.id), amountXof: Math.round(Number(d.amountXof) || 0), feesXof: Math.round(Number(d.feesXof) || 0), source: d.method }, choix);
       if (r.ok && !r.deja) poses += 1;
@@ -1432,7 +1462,7 @@ async function rattrapeLeFoyer(jeton: string, rdvs: Ligne[], choix: ChoixDeLaPag
 
 async function lireLeFoyer(jeton: string, rdvsLus: Ligne[], noteLOuverture: boolean, choix: ChoixDeLaPage = SANS_CHOIX, veille = false) {
   let rdvs = rdvsLus;
-  const rattrapes = veille ? 0 : await rattrapeLeFoyer(jeton, rdvs, choix);
+  const rattrapes = veille ? await rattrapeLeFoyer(jeton, rdvs, SANS_CHOIX, LA_CHANCE_DE_SA_PAGE_MS) : await rattrapeLeFoyer(jeton, rdvs, choix);
   if (rattrapes > 0) rdvs = await lesRdvsDuFoyer(jeton);
   if (noteLOuverture) {
     const ouvert = new Date().toISOString();
@@ -1456,8 +1486,10 @@ async function lireLeFoyer(jeton: string, rdvsLus: Ligne[], noteLOuverture: bool
 
 /* LA VEILLE DU TRÔNE (seconde relecture A6, 1er décembre 2026) : le QR du
    Trône relit le lien toutes les cinq secondes pour voir « réglé ». Cette
-   lecture-là ne pose rien (`veille`) : poser sans le merci qu'elle a choisi
-   rangeait son merci « à rapprocher ». Et elle a son propre seau : cent
+   lecture-là (`veille`) laisse d'abord poser sa page : poser tout de suite,
+   sans le merci qu'elle a choisi, rangeait son merci « à rapprocher ». Elle
+   ne pose qu'après quatre-vingt-dix secondes (`LA_CHANCE_DE_SA_PAGE_MS`,
+   troisième relecture). Et elle a son propre seau : cent
    vingt lectures en dix minutes, sur le Wi-Fi de la Maison (une seule
    adresse), épuisaient les soixante de la page cliente, dont la relecture
    avant de rouvrir KkiaPay tombait alors en panne. */
@@ -1478,7 +1510,7 @@ async function lire(req: Request, b: any, noteLOuverture: boolean, veille = fals
     if (foyer.length > 0) return await lireLeFoyer(jeton, foyer, noteLOuverture, choix, veille);
     return json({ ok: true, page: pageDuLien({ rdv: null, piece: null, maintenant: new Date() }) });
   }
-  const rattrapes = veille ? 0 : await rattrapeLeRegistre(rdv, choix);
+  const rattrapes = veille ? await rattrapeLeRegistre(rdv, SANS_CHOIX, LA_CHANCE_DE_SA_PAGE_MS) : await rattrapeLeRegistre(rdv, choix);
   if (rattrapes > 0) rdv = (await leRdvDuJeton(jeton)) ?? rdv;
   const r: RdvLu = { ...(rdv.data ?? {}), id: rdv.id };
   if (noteLOuverture && r.lienDeReglement && !r.lienDeReglement.ouvertLe) {

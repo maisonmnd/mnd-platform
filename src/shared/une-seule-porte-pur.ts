@@ -204,3 +204,30 @@ export function finDeLAttente(ouvertLe: unknown, maintenant: number): number | n
   const fin = Math.min(o, maintenant) + ATTENTE_APRES_KKIAPAY_MS;
   return fin > maintenant ? fin : null;
 }
+
+/** LA GARDE DE L'INSTANT D'OUVERTURE (troisième relecture A6) : le stockage
+    de la page d'abord (un rechargement le retrouve), ET un repli en
+    mémoire pour l'onglet — en navigation privée, dans un navigateur
+    intégré (WhatsApp, Instagram), le stockage refuse ou jette : le verrou
+    ne s'ouvre pas pour autant. Chaque accès au stockage est gardé. */
+export type StockageDeLaPage = { getItem(k: string): string | null; setItem(k: string, v: string): void; removeItem(k: string): void };
+export function gardeDeLOuverture(stockage: () => StockageDeLaPage | null | undefined, enMemoire: Map<string, number> = new Map()) {
+  const sur = <T>(f: (s: StockageDeLaPage) => T): T | null => {
+    try { const s = stockage(); return s ? f(s) : null; } catch { return null; }
+  };
+  return {
+    note(cle: string, quand: number): void {
+      enMemoire.set(cle, quand);
+      sur((s) => s.setItem(cle, String(quand)));
+    },
+    lis(cle: string, maintenant: number): number | null {
+      const fins = [sur((s) => s.getItem(cle)), enMemoire.get(cle)]
+        .map((o) => finDeLAttente(o, maintenant)).filter((f): f is number => f !== null);
+      return fins.length ? Math.max(...fins) : null;
+    },
+    oublie(cle: string): void {
+      enMemoire.delete(cle);
+      sur((s) => s.removeItem(cle));
+    },
+  };
+}

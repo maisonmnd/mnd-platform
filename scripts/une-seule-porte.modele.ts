@@ -96,7 +96,7 @@ export function verseSurLaPiece(db: BaseSimulee, pieceId: unknown, versement: un
       /* Le merci qui arrive après un autre lecteur (seconde relecture A6) :
          la différence passe du registre au merci de la pièce, une fois. */
       let bouge = 0;
-      if (existant && registre && (v.rendsLeMerci === true || v.merciSeulement === true)
+      if (existant && registre && id.startsWith(`kkia-${registre}`) && (v.rendsLeMerci === true || v.merciSeulement === true)
         && String(data.kind ?? 'facture') === 'facture' && String(data.status ?? '') !== 'annulée') {
         const traces: any[] = Array.isArray(data.reglementsEnLigne) ? data.reglementsEnLigne : [];
         const estLaSienne = (x: any) => estObjet(x) && x.id !== undefined && x.id !== null && String(x.id) === id;
