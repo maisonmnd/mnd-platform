@@ -30,7 +30,7 @@
      E4v  · la table vraiment vide : la copie cède deux secondes plus tard,
             rien n'est renvoyé ;
      E4p  · un poste vide, une table vide : aligné tout de suite ;
-     E5   · le serveur saute une ligne identique (0255) : l'envoi ne se
+     E5   · le serveur saute une ligne identique (0262) : l'envoi ne se
             répète pas, la table ne reste ni « en attente » ni en échec ;
      ER   · sans écho, un geste reçu sort de la file même si sa ligne a été
             rangée autrement pendant l'envoi. */
@@ -61,7 +61,7 @@ proto.in = function (this: Req & { op?: string }, col: unknown, v: unknown) {
   return inDOrigine.call(this, col, v);
 };
 const journal: { table: string; verbe: string; champs: number }[] = [];
-/** Les tables où le faux serveur saute une ligne identique, comme 0255. */
+/** Les tables où le faux serveur saute une ligne identique, comme 0262. */
 const sautees = new Set<string>();
 proto.upsert = function (this: Req, rows: unknown) {
   let lignes = (Array.isArray(rows) ? rows : [rows]) as Charge[];
@@ -346,7 +346,7 @@ const L = (id: string, o: Record<string, unknown> = {}): Ligne => ({ id, branchI
   resultat.E4p = { ecran: s.get().length, auServeur: faux.base.get(t)?.size ?? 0, envois: lignesEnvoyees(t) };
 }
 
-/* E5 : le serveur saute une ligne identique, sans rien rendre (0255). Le
+/* E5 : le serveur saute une ligne identique, sans rien rendre (0262). Le
    poste la croit neuve (repère vide), elle part une fois, n'est pas écrite,
    ne revient pas en écho : rien ne doit se répéter. */
 {

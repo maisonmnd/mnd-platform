@@ -18,15 +18,15 @@ import { pathToFileURL } from 'node:url';
    ① LA SYNCHRONISATION (`verifie-les-ecritures-inutiles.harnais.ts`) : la
       vraie `bindCollection` / `bindDocument` sur le faux serveur, dont on
       compte les envois et les lignes du journal.
-   ② LA MIGRATION 0255, lue : ce qu'elle promet, et l'ordre de ses
+   ② LA MIGRATION 0262, lue : ce qu'elle promet, et l'ordre de ses
       déclencheurs face à tous ceux du dépôt.
-   ③ LA MIGRATION 0255, JOUÉE dans PGlite (un Postgres en mémoire), quand
+   ③ LA MIGRATION 0262, JOUÉE dans PGlite (un Postgres en mémoire), quand
       `BANC_PGLITE=<dossier qui porte node_modules/@electric-sql/pglite>` le
       permet : sur des tables rangées comme celles de la Maison, ses gardes,
       son banc intérieur, son guet. Sans PGlite, la partie ③ SAUTE (dite).
 
    `--prouve` pose chaque panne en mémoire (jamais dans le dépôt) : la
-   synchronisation d'avant chaque garde, puis chaque garde de 0255 retirée,
+   synchronisation d'avant chaque garde, puis chaque garde de 0262 retirée,
    et montre que le banc crie à chacune. */
 
 const racine = path.resolve(import.meta.dirname, '..');
@@ -136,35 +136,37 @@ function jugeLaSynchro(r) {
 /* ══ ② LA MIGRATION, LUE ═══════════════════════════════════════════════ */
 function litLaMigration() {
   const sansCommentaires = SQL.replace(/--[^\n]*/g, '');
-  dit('0255 : la migration existe', true, !!MIGRATION);
-  dit('0255 : le saut ne vise que l « insérer ou remplacer » de l API',
+  dit('0262 : la migration existe', true, !!MIGRATION);
+  dit('0262 : le saut ne vise que l « insérer ou remplacer » de l API',
     true, /v_prefer not like '%resolution=merge-duplicates%'/.test(SQL));
-  dit('0255 : … qui ne relit pas sa réponse (représentation, en-têtes, compte)',
+  dit('0262 : … qui ne relit pas sa réponse (représentation, en-têtes, compte)',
     [true, true, true], ["v_prefer like '%return=representation%'", "v_prefer like '%return=headers-only%'", "v_prefer like '%count=%'"].map((s) => SQL.includes(s)));
-  dit('0255 : … appelé par la requête elle-même, jamais d un autre déclencheur', true, SQL.includes('pg_trigger_depth() <> 1'));
-  dit('0255 : … et seulement pour une ligne identique, heure comprise', true, /if to_jsonb\(new\) = to_jsonb\(old\) then\s+return null;/.test(SQL));
-  dit('0255 : l heure se juge sur la ligne entière moins son heure', true,
+  dit('0262 : … appelé par la requête elle-même, jamais d un autre déclencheur', true, SQL.includes('pg_trigger_depth() <> 1'));
+  dit('0262 : … et seulement pour une ligne identique, heure comprise', true, /if to_jsonb\(new\) = to_jsonb\(old\) then\s+return null;/.test(SQL));
+  dit('0262 : l heure se juge sur la ligne entière moins son heure', true,
     SQL.includes("(to_jsonb(new) - 'updated_at') = (to_jsonb(old) - 'updated_at')") && SQL.includes('new.updated_at := old.updated_at;'));
-  dit('0255 : jamais les copies de réparation', [true, true], [SQL.includes("c.relname not like 'repli%'"), SQL.includes("c.relname not like 'menage%'")]);
-  dit('0255 : l heure fixe seulement sous touch_updated_at', true, /p\.proname = 'touch_updated_at'\) then\s+execute format\('create trigger z_l_heure_ne_bouge_pas/.test(SQL));
-  dit('0255 : rejouable (drop trigger if exists, create or replace, if not exists)', [2, 4, true],
+  dit('0262 : les tables se découvrent au passage, aucune liste écrite d avance', [true, false],
+    [/for t in\s+select c\.oid, c\.relname\s+from pg_class c/.test(sansCommentaires), /foreach\s+\w+\s+in\s+array/i.test(sansCommentaires)]);
+  dit('0262 : jamais les copies de réparation',[true, true], [SQL.includes("c.relname not like 'repli%'"), SQL.includes("c.relname not like 'menage%'")]);
+  dit('0262 : l heure fixe seulement sous touch_updated_at', true, /p\.proname = 'touch_updated_at'\) then\s+execute format\('create trigger z_l_heure_ne_bouge_pas/.test(SQL));
+  dit('0262 : rejouable (drop trigger if exists, create or replace, if not exists)', [2, 4, true],
     [(sansCommentaires.match(/drop trigger if exists (a_rien_a_ecrire|z_l_heure_ne_bouge_pas)/g) ?? []).length,
       (sansCommentaires.match(/create or replace function public\./g) ?? []).length,
       sansCommentaires.includes('create table if not exists public.guet_des_ecritures')]);
-  dit('0255 : le guet, chaque heure, retiré avant d être reposé', [true, true],
+  dit('0262 : le guet, chaque heure, retiré avant d être reposé', [true, true],
     [sansCommentaires.includes("select cron.unschedule(jobid) from cron.job where jobname = 'guet-des-ecritures';"),
       sansCommentaires.includes("select cron.schedule('guet-des-ecritures', '7 * * * *', $$select public.guette_les_ecritures();$$);")]);
-  dit('0255 : le seuil par défaut est de 500 par heure, le silence de 6 heures', [true, true, true],
+  dit('0262 : le seuil par défaut est de 500 par heure, le silence de 6 heures', [true, true, true],
     [SQL.includes("'seuilParHeure', 500"), SQL.includes('v_seuil      integer := 500;'), SQL.includes('v_silence    integer := 6;')]);
-  dit('0255 : l alerte va à la direction par push-notify', true, /appelle_fonction_edge\('push-notify', jsonb_build_object\(\s+'mode', 'direction'/.test(SQL));
-  dit('0255 : la table du guet sous RLS, lue par la direction, écrite par le guet seul', [true, true, true],
+  dit('0262 : l alerte va à la direction par push-notify', true, /appelle_fonction_edge\('push-notify', jsonb_build_object\(\s+'mode', 'direction'/.test(SQL));
+  dit('0262 : la table du guet sous RLS, lue par la direction, écrite par le guet seul', [true, true, true],
     [SQL.includes('alter table public.guet_des_ecritures enable row level security;'), SQL.includes('using (public.est_direction());'),
       SQL.includes('revoke insert, update, delete, truncate on public.guet_des_ecritures from anon, authenticated;')]);
-  dit('0255 : le guet ne s ouvre ni aux anonymes ni au personnel', true, SQL.includes('revoke execute on function public.guette_les_ecritures() from public, anon, authenticated;'));
-  dit('0255 : les alertes s effacent au bout de 90 jours', true, SQL.includes("updated_at < v_maintenant - interval '90 days'"));
-  dit('0255 : un banc intérieur qui lève une erreur', true, /do \$banc\$[\s\S]*raise exception 'BANC 0255[\s\S]*end \$banc\$;/.test(SQL));
-  dit('0255 : une relecture de contrôle à la fin', true, /-- ── 6\. CONTRÔLE[\s\S]*select\s+\(select count\(\*\) from pg_trigger where tgname = 'a_rien_a_ecrire'/.test(SQL));
-  dit('0255 : aucun COMMIT, aucun tiret long', [false, false], [/\bcommit\b/i.test(sansCommentaires), SQL.includes('—')]);
+  dit('0262 : le guet ne s ouvre ni aux anonymes ni au personnel', true, SQL.includes('revoke execute on function public.guette_les_ecritures() from public, anon, authenticated;'));
+  dit('0262 : les alertes s effacent au bout de 90 jours', true, SQL.includes("updated_at < v_maintenant - interval '90 days'"));
+  dit('0262 : un banc intérieur qui lève une erreur', true, /do \$banc\$[\s\S]*raise exception 'BANC 0262[\s\S]*end \$banc\$;/.test(SQL));
+  dit('0262 : une relecture de contrôle à la fin', true, /-- ── 6\. CONTRÔLE[\s\S]*select\s+\(select count\(\*\) from pg_trigger where tgname = 'a_rien_a_ecrire'/.test(SQL));
+  dit('0262 : aucun COMMIT, aucun tiret long', [false, false], [/\bcommit\b/i.test(sansCommentaires), SQL.includes('—')]);
 
   /* L'ORDRE, FACE À TOUS LES DÉCLENCHEURS DU DÉPÔT : le saut avant tous, l'heure après tous. */
   const noms = new Set();
@@ -178,8 +180,8 @@ function litLaMigration() {
   for (const t of tables) noms.add(`${t}_touch`);
   const octets = (a, b) => Buffer.compare(Buffer.from(a), Buffer.from(b));
   const tous = [...noms].filter((n) => n !== 'a_rien_a_ecrire' && n !== 'z_l_heure_ne_bouge_pas');
-  dit(`0255 : a_rien_a_ecrire passe avant les ${tous.length} noms de déclencheur du dépôt`, [], tous.filter((n) => octets('a_rien_a_ecrire', n) >= 0));
-  dit('0255 : z_l_heure_ne_bouge_pas passe après tous', [], tous.filter((n) => octets('z_l_heure_ne_bouge_pas', n) <= 0));
+  dit(`0262 : a_rien_a_ecrire passe avant les ${tous.length} noms de déclencheur du dépôt`, [], tous.filter((n) => octets('a_rien_a_ecrire', n) >= 0));
+  dit('0262 : z_l_heure_ne_bouge_pas passe après tous', [], tous.filter((n) => octets('z_l_heure_ne_bouge_pas', n) <= 0));
 }
 
 /* ══ ③ LA MIGRATION, JOUÉE DANS PGLITE ═════════════════════════════════ */
@@ -241,6 +243,10 @@ const MAQUETTE = `
   end $$;
   create trigger documents_range_les_fils after update on public.documents for each row execute function public.range_les_fils();
   create table public.envois (id text primary key, branch_id text, data jsonb, updated_at timestamptz not null default now());
+  -- Nées des branches sœurs, jamais nommées par 0262 : la liste d'attente (0252, sous touch) et une table de la Centrale (0260, sans).
+  create table public.liste_d_attente (id text primary key, branch_id text, data jsonb not null, updated_at timestamptz not null default now());
+  create trigger liste_d_attente_touch before update on public.liste_d_attente for each row execute function public.touch_updated_at();
+  create table public.achats_offres (id text primary key, branch_id text, data jsonb not null, updated_at timestamptz not null default now());
   create table public.repli_0118_appointments (id text primary key, branch_id text, data jsonb, updated_at timestamptz not null default now());
   create table public.tempo_appointments (id text primary key, source text, data jsonb, updated_at timestamptz not null default now());
   insert into public.appointments values ('r1', 'b', '{"date":"2026-12-01","status":"confirmé","paidXof":5000}', '2000-01-01');
@@ -375,12 +381,14 @@ function jugeLaMigration(r) {
   dit('PGlite : la migration passe, banc intérieur compris', null, r.erreur);
   if (r.erreur) return;
   const ordre = Object.fromEntries(r.ordre.map((o) => [o.t, [o.premier, o.dernier]]));
-  dit('PGlite S1 : le saut est le premier déclencheur, l heure fixe le dernier (tables sous touch)', {
+  dit('PGlite S1 : le saut est le premier déclencheur, l heure fixe le dernier (tables sous touch), sur les tables trouvées au passage', {
+    achats_offres: ['a_rien_a_ecrire', 'a_rien_a_ecrire'],
     appointments: ['a_rien_a_ecrire', 'z_l_heure_ne_bouge_pas'], clients: ['a_rien_a_ecrire', 'z_l_heure_ne_bouge_pas'],
     documents: ['a_rien_a_ecrire', 'z_l_heure_ne_bouge_pas'], envois: ['a_rien_a_ecrire', 'a_rien_a_ecrire'],
+    liste_d_attente: ['a_rien_a_ecrire', 'z_l_heure_ne_bouge_pas'],
     messages_wa: ['a_rien_a_ecrire', 'z_l_heure_ne_bouge_pas'],
   }, ordre);
-  dit('PGlite S1 : ni les copies de réparation ni une table sans branche', 4, r.controle.n);
+  dit('PGlite S1 : ni les copies de réparation ni une table sans branche', 5, r.controle.n);
   dit('PGlite S2 : la synchronisation renvoie la même ligne rangée autrement : sautée, heure et trace intactes', { reecrite: false, heure: true, traces: 0 }, r.S2);
   dit('PGlite S4 : le même envoi qui relit sa réponse : rendu, réécrit, l heure reste', { rendu: 1, reecrite: true, heure: true }, r.S4);
   dit('PGlite S5 : une mise à jour sous condition identique trouve sa ligne, l heure reste', { lignes: 1, heure: true }, r.S5);
@@ -456,10 +464,10 @@ try {
         jugeLaMigration(await joueLaMigration(PGlite, fabrique()));
         const cris = ko - avant;
         if (cris > 0) prouvees++;
-        console.log(`${cris > 0 ? 'PROUVÉ    ' : 'NON PROUVÉ'} 0255 : ${nom} (${cris} cri(s))`);
+        console.log(`${cris > 0 ? 'PROUVÉ    ' : 'NON PROUVÉ'} 0262 : ${nom} (${cris} cri(s))`);
       }
     } else {
-      console.log(`SAUTE les ${PANNES_SQL.length} pannes de 0255 : PGlite absent (BANC_PGLITE=…)`);
+      console.log(`SAUTE les ${PANNES_SQL.length} pannes de 0262 : PGlite absent (BANC_PGLITE=…)`);
     }
     console.log(prouvees === total ? `PROUVÉ : ${prouvees}/${total} pannes font crier le banc.` : `NON PROUVÉ : ${total - prouvees} panne(s) passent le banc.`);
     process.exit(prouvees === total ? 0 : 1);

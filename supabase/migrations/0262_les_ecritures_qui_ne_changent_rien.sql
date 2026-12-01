@@ -1,5 +1,5 @@
 -- ══════════════════════════════════════════════════════════════════
--- 0255 · LES ÉCRITURES QUI NE CHANGENT RIEN · 26 novembre 2026
+-- 0262 · LES ÉCRITURES QUI NE CHANGENT RIEN · 26 novembre 2026 (numérotée le 29)
 --
 -- L'audit du Trône (A3, « arrêter les écritures qui ne changent rien »),
 -- validé par Yéman : les 317 fiches clientes avaient reçu 203 487 mises à
@@ -64,11 +64,11 @@
 -- LES TABLES : toutes celles de la forme de la Maison (`id`, `branch_id`,
 -- `data`, `updated_at`), plus `documents` (`key`) ; jamais les copies de
 -- réparation (`repli_*`, `menage_*`). Lues dans le catalogue au moment de
--- passer : 94 tables le 26 novembre, dont 72 sous `touch_updated_at`.
--- Une table née AVANT ce passage (`liste_d_attente`, 0252) est prise
--- d'elle-même ; une table née APRÈS pose ses deux déclencheurs dans sa
--- propre migration (les deux `create trigger` du § 3, mêmes noms, mêmes
--- fonctions).
+-- passer, jamais d'une liste écrite d'avance : 101 tables le 29 novembre
+-- (dont les sept de la Centrale, 0260), 72 sous `touch_updated_at` ; 102 et
+-- 73 quand `liste_d_attente` (0252) est passée avant. Une table née APRÈS
+-- ce passage pose ses deux déclencheurs dans sa propre migration (les deux
+-- `create trigger` du § 3, mêmes noms, mêmes fonctions).
 --
 -- Rejouable : `create or replace`, `drop trigger if exists`, `if not
 -- exists`, le réveil retiré avant d'être reposé. Le banc intérieur (§ 5)
@@ -289,11 +289,11 @@ declare
   v_lignes  integer;
   v_ancienne constant timestamptz := '2000-01-01T00:00:00Z';
 begin
-  create temp table banc_0255 (id text primary key, branch_id text, data jsonb not null, updated_at timestamptz not null default now());
-  create trigger a_rien_a_ecrire before update on banc_0255 for each row execute function public.a_rien_a_ecrire();
-  create trigger banc_0255_touch before update on banc_0255 for each row execute function public.touch_updated_at();
-  create trigger z_l_heure_ne_bouge_pas before update on banc_0255 for each row execute function public.l_heure_ne_bouge_pas();
-  create or replace function pg_temp.banc_0255_garde() returns trigger language plpgsql as $f$
+  create temp table banc_0262 (id text primary key, branch_id text, data jsonb not null, updated_at timestamptz not null default now());
+  create trigger a_rien_a_ecrire before update on banc_0262 for each row execute function public.a_rien_a_ecrire();
+  create trigger banc_0262_touch before update on banc_0262 for each row execute function public.touch_updated_at();
+  create trigger z_l_heure_ne_bouge_pas before update on banc_0262 for each row execute function public.l_heure_ne_bouge_pas();
+  create or replace function pg_temp.banc_0262_garde() returns trigger language plpgsql as $f$
   begin
     -- Comme `garde_argent_cliente` : le champ protégé retombe sur sa valeur d'avant.
     if old.data ? 'protege' then
@@ -301,84 +301,87 @@ begin
     end if;
     return new;
   end $f$;
-  create trigger garde_banc before update on banc_0255 for each row execute function pg_temp.banc_0255_garde();
+  create trigger garde_banc before update on banc_0262 for each row execute function pg_temp.banc_0262_garde();
 
-  insert into banc_0255 values ('x', 'b', '{"nom":"Shadé","rang":1}', v_ancienne);
+  insert into banc_0262 values ('x', 'b', '{"nom":"Shadé","rang":1}', v_ancienne);
 
   -- ① La synchronisation renvoie la même ligne, champs dans un autre ordre : sautée.
   perform set_config('request.headers', '{"prefer":"resolution=merge-duplicates"}', true);
-  select ctid into v_ctid from banc_0255 where id = 'x';
-  insert into banc_0255 (id, branch_id, data) values ('x', 'b', '{"rang":1,"nom":"Shadé"}')
+  select ctid into v_ctid from banc_0262 where id = 'x';
+  insert into banc_0262 (id, branch_id, data) values ('x', 'b', '{"rang":1,"nom":"Shadé"}')
     on conflict (id) do update set branch_id = excluded.branch_id, data = excluded.data;
-  if (select ctid from banc_0255 where id = 'x') is distinct from v_ctid
-     or (select updated_at from banc_0255 where id = 'x') <> v_ancienne then
-    raise exception 'BANC 0255 : une ligne identique envoyée par la synchronisation a été réécrite';
+  if (select ctid from banc_0262 where id = 'x') is distinct from v_ctid
+     or (select updated_at from banc_0262 where id = 'x') <> v_ancienne then
+    raise exception 'BANC 0262 : une ligne identique envoyée par la synchronisation a été réécrite';
   end if;
 
   -- ② Le même envoi, mais l'écrivain relit sa réponse : la ligne s'écrit et revient, l'heure ne bouge pas.
   perform set_config('request.headers', '{"prefer":"resolution=merge-duplicates,return=representation"}', true);
-  insert into banc_0255 (id, branch_id, data) values ('x', 'b', '{"nom":"Shadé","rang":1}')
+  insert into banc_0262 (id, branch_id, data) values ('x', 'b', '{"nom":"Shadé","rang":1}')
     on conflict (id) do update set branch_id = excluded.branch_id, data = excluded.data;
   get diagnostics v_lignes = row_count;
-  if v_lignes <> 1 or (select ctid from banc_0255 where id = 'x') = v_ctid
-     or (select updated_at from banc_0255 where id = 'x') <> v_ancienne then
-    raise exception 'BANC 0255 : un écrivain qui relit n''a pas retrouvé sa ligne, ou l''heure a bougé (lignes %)', v_lignes;
+  if v_lignes <> 1 or (select ctid from banc_0262 where id = 'x') = v_ctid
+     or (select updated_at from banc_0262 where id = 'x') <> v_ancienne then
+    raise exception 'BANC 0262 : un écrivain qui relit n''a pas retrouvé sa ligne, ou l''heure a bougé (lignes %)', v_lignes;
   end if;
 
   -- ③ Une mise à jour sous condition (sans « insérer ou remplacer ») : écrite, comptée, l'heure ne bouge pas.
   perform set_config('request.headers', '{"prefer":"return=representation"}', true);
-  update banc_0255 set data = '{"nom":"Shadé","rang":1}' where id = 'x' and updated_at = v_ancienne;
+  update banc_0262 set data = '{"nom":"Shadé","rang":1}' where id = 'x' and updated_at = v_ancienne;
   get diagnostics v_lignes = row_count;
-  if v_lignes <> 1 or (select updated_at from banc_0255 where id = 'x') <> v_ancienne then
-    raise exception 'BANC 0255 : une mise à jour sous condition identique a perdu sa ligne ou bougé l''heure';
+  if v_lignes <> 1 or (select updated_at from banc_0262 where id = 'x') <> v_ancienne then
+    raise exception 'BANC 0262 : une mise à jour sous condition identique a perdu sa ligne ou bougé l''heure';
   end if;
 
   -- ④ Le SQL sans en-têtes : écrit, l'heure ne bouge pas.
   perform set_config('request.headers', '', true);
-  update banc_0255 set data = data where id = 'x';
+  update banc_0262 set data = data where id = 'x';
   get diagnostics v_lignes = row_count;
-  if v_lignes <> 1 or (select updated_at from banc_0255 where id = 'x') <> v_ancienne then
-    raise exception 'BANC 0255 : le SQL identique a perdu sa ligne ou bougé l''heure';
+  if v_lignes <> 1 or (select updated_at from banc_0262 where id = 'x') <> v_ancienne then
+    raise exception 'BANC 0262 : le SQL identique a perdu sa ligne ou bougé l''heure';
   end if;
 
   -- ⑤ Un vrai changement par la synchronisation : écrit, l'heure est celle du serveur.
   perform set_config('request.headers', '{"prefer":"resolution=merge-duplicates"}', true);
-  insert into banc_0255 (id, branch_id, data) values ('x', 'b', '{"nom":"Audrey","rang":1}')
+  insert into banc_0262 (id, branch_id, data) values ('x', 'b', '{"nom":"Audrey","rang":1}')
     on conflict (id) do update set branch_id = excluded.branch_id, data = excluded.data;
-  select updated_at, data into v_heure, v_data from banc_0255 where id = 'x';
+  select updated_at, data into v_heure, v_data from banc_0262 where id = 'x';
   if v_data ->> 'nom' <> 'Audrey' or v_heure = v_ancienne then
-    raise exception 'BANC 0255 : un vrai changement n''est pas passé, ou son heure n''a pas bougé';
+    raise exception 'BANC 0262 : un vrai changement n''est pas passé, ou son heure n''a pas bougé';
   end if;
 
   -- ⑥ La branche seule change : c'est un changement. (La ligne se repose par
   -- effacement et insertion : une mise à jour ne peut plus vieillir l'heure.)
-  delete from banc_0255 where id = 'x';
-  insert into banc_0255 values ('x', 'b', '{"nom":"Audrey","rang":1}', v_ancienne);
-  insert into banc_0255 (id, branch_id, data) values ('x', 'b2', '{"nom":"Audrey","rang":1}')
+  delete from banc_0262 where id = 'x';
+  insert into banc_0262 values ('x', 'b', '{"nom":"Audrey","rang":1}', v_ancienne);
+  insert into banc_0262 (id, branch_id, data) values ('x', 'b2', '{"nom":"Audrey","rang":1}')
     on conflict (id) do update set branch_id = excluded.branch_id, data = excluded.data;
-  if (select branch_id from banc_0255 where id = 'x') <> 'b2' or (select updated_at from banc_0255 where id = 'x') = v_ancienne then
-    raise exception 'BANC 0255 : un changement de branche seul a été sauté';
+  if (select branch_id from banc_0262 where id = 'x') <> 'b2' or (select updated_at from banc_0262 where id = 'x') = v_ancienne then
+    raise exception 'BANC 0262 : un changement de branche seul a été sauté';
   end if;
 
   -- ⑦ Une garde remet le seul champ changé : la ligne part (le direct le dira), l'heure reste.
-  delete from banc_0255 where id = 'x';
-  insert into banc_0255 values ('x', 'b2', '{"nom":"Audrey","rang":1,"protege":"a"}', v_ancienne);
-  select ctid into v_ctid from banc_0255 where id = 'x';
-  insert into banc_0255 (id, branch_id, data) values ('x', 'b2', '{"nom":"Audrey","rang":1,"protege":"forge"}')
+  delete from banc_0262 where id = 'x';
+  insert into banc_0262 values ('x', 'b2', '{"nom":"Audrey","rang":1,"protege":"a"}', v_ancienne);
+  select ctid into v_ctid from banc_0262 where id = 'x';
+  insert into banc_0262 (id, branch_id, data) values ('x', 'b2', '{"nom":"Audrey","rang":1,"protege":"forge"}')
     on conflict (id) do update set branch_id = excluded.branch_id, data = excluded.data;
-  if (select data ->> 'protege' from banc_0255 where id = 'x') <> 'a'
-     or (select ctid from banc_0255 where id = 'x') = v_ctid
-     or (select updated_at from banc_0255 where id = 'x') <> v_ancienne then
-    raise exception 'BANC 0255 : une écriture rendue identique par une garde a bougé l''heure ou n''est pas repartie';
+  if (select data ->> 'protege' from banc_0262 where id = 'x') <> 'a'
+     or (select ctid from banc_0262 where id = 'x') = v_ctid
+     or (select updated_at from banc_0262 where id = 'x') <> v_ancienne then
+    raise exception 'BANC 0262 : une écriture rendue identique par une garde a bougé l''heure ou n''est pas repartie';
   end if;
 
   perform set_config('request.headers', '', true);
-  drop table banc_0255;
+  drop table banc_0262;
 end $banc$;
 
 -- ── 6. CONTRÔLE ───────────────────────────────────────────────────
--- Attendu : tables_qui_sautent 94 et tables_a_l_heure_fixe 72 au 26
--- novembre (plus si des tables sont nées depuis) ; mal_rangees 0 ;
+-- Attendu : tables_qui_sautent 101 et tables_a_l_heure_fixe 72 au 29
+-- novembre (102 et 73 avec `liste_d_attente`, plus si des tables sont nées
+-- depuis) ; liste_d_attente_gardee true si 0252 est passée ;
+-- centrale_gardee 9 (les deux tables d'achat d'avant et les sept de 0260) ;
+-- mal_rangees 0 ;
 -- guet_programme 1 ; rls_guet true ; ecriture_directe false ; reglage
 -- {"seuilParHeure": 500, "silenceHeures": 6}.
 select
@@ -394,6 +397,10 @@ select
         and tg.tgrelid in (select tgrelid from pg_trigger where tgname = 'a_rien_a_ecrire')
       group by tg.tgrelid
    ) o where o.premier <> 'a_rien_a_ecrire' or (o.a_l_heure and o.dernier <> 'z_l_heure_ne_bouge_pas')) as mal_rangees,
+  exists (select 1 from pg_trigger tg join pg_class c on c.oid = tg.tgrelid
+           where tg.tgname = 'a_rien_a_ecrire' and c.relname = 'liste_d_attente') as liste_d_attente_gardee,
+  (select count(*) from pg_trigger tg join pg_class c on c.oid = tg.tgrelid
+    where tg.tgname = 'a_rien_a_ecrire' and (c.relname like 'achats%' or c.relname = 'equipements')) as centrale_gardee,
   (select count(*) from cron.job where jobname = 'guet-des-ecritures') as guet_programme,
   (select relrowsecurity from pg_class where oid = 'public.guet_des_ecritures'::regclass) as rls_guet,
   has_table_privilege('authenticated', 'public.guet_des_ecritures', 'INSERT') as ecriture_directe,
