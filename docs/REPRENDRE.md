@@ -12,7 +12,7 @@
 - **B6 n'est pas fini** : seule l'heure de Cotonou (lot 1) est en ligne. La saison « Retour au pays » (page /retour-au-pays/, carte Ma Couronne, Classement › Le retour au pays, une version de demande-submit) est publiée par la session qui l'a construite, juste après celle-ci, depuis main.
 - **Aucun essai réel** : rien n'écrit dans la liste d'attente tant qu'une cliente ne la demande pas ; la première demande d'un jour plein en sera la preuve (une ligne dans `liste_d_attente`, la file au-dessus du Calendrier).
 
-## LES ACHATS SIMPLIFIÉS — 1er décembre 2026 (le Trône seul ; aucun SQL, aucune fonction)
+## LES ACHATS SIMPLIFIÉS — 1er décembre 2026, EN LIGNE (Trône build 20261201084928 @ e1236c11a ; aucun SQL, aucune fonction ; regard à l'écran pas fait, premier essai réel avec Yéman à faire)
 
 « L'achat c'est trop compliqué, il faut simplifier » ; « le tableau de bord, tout doit être facile à lire » (Yéman, 29 nov.). Maquette VXRPZy553qme39Kbg2pF9k (collection `decisions` : dix « oui » ; « tout maintenir comme achat » pour les brouillons ; la correction des mèches « on verra plus tard »), puis « construis ».
 
