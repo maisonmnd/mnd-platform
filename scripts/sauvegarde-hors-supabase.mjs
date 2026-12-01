@@ -1,3 +1,4 @@
+import { createHash } from 'node:crypto';
 import { createWriteStream, existsSync, mkdirSync, readdirSync, readFileSync, renameSync, rmSync, statSync, writeFileSync, appendFileSync } from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
@@ -6,8 +7,10 @@ import { pipeline } from 'node:stream/promises';
 import { pathToFileURL } from 'node:url';
 import { createGzip } from 'node:zlib';
 import {
-  DEJA_FAITE_MS, GARDER_PAR_DEFAUT, NOM_D_ARCHIVE, NOTE_REUSSIE, NOTE_TENTATIVE,
-  REQUETE_DES_TABLES, REQUETE_DU_SCHEMA, REQUETE_DU_STOCKAGE, TABLES_LAISSEES, VERSION,
+  DEJA_FAITE_MS, GARDER_PAR_DEFAUT, MORCEAU_VISE_OCTETS, NOM_D_ARCHIVE, NOTE_REUSSIE, NOTE_TENTATIVE,
+  REQUETE_DES_TABLES, REQUETE_DU_SCHEMA, REQUETE_DU_STOCKAGE, TABLES_EN_MORCEAUX, TABLES_LAISSEES, VERSION,
+  ErreurSituee, estTropLongue, lignesParTranche, lotsDuCliche, recomposeLaLigne,
+  requeteDeLaColonneEntiere, requeteDeLaTete, requeteDesMorceaux, requeteDUneTranche,
   adresseDuProjet, archivesAEffacer, chiffreur, clePubliqueDe, clesDuProjet, cleDeLaLigne, clientDeGestion,
   clientDuStockage, compteur, depotQuiContient, dossiersOneDrive, empreinte, estSous, fichiersOrphelins, idDuFichier,
   manifeste, nomDeLArchive, nomDuManifeste, pageSuivante, premierePage, refDeLAdresse, requeteDePage,
@@ -117,7 +120,12 @@ export function sourceDeSupabase({ gestion, stockage }) {
   return {
     tables: () => gestion.lis(REQUETE_DES_TABLES),
     schema: async () => JSON.parse((await gestion.lis(REQUETE_DU_SCHEMA))[0]?.schema ?? 'null'),
-    page: (t, apres, n) => gestion.lis(requeteDePage({ schema: t.schema, nom: t.nom, cle: t.cle, apres, n }), { essais: 2 }),
+    page: (t, apres, n) => gestion.lis(requeteDePage({ schema: t.schema, nom: t.nom, cle: t.cle, apres, n }), { essais: 3 }),
+    /* Les quatre gestes des tables lues par morceaux (les clichés de nuit). */
+    tete: async (t, spec, apres) => (await gestion.lis(requeteDeLaTete({ ...t, ...spec, apres }), { essais: 4 }))[0] ?? null,
+    morceaux: (t, spec, valeur, cles) => gestion.lis(requeteDesMorceaux({ ...t, ...spec, valeur, cles }), { essais: 4 }),
+    tranche: async (t, spec, valeur, morceau, de, a) => (await gestion.lis(requeteDUneTranche({ ...t, ...spec, valeur, morceau, de, a }), { essais: 4 }))[0],
+    colonneEntiere: async (t, spec, valeur) => (await gestion.lis(requeteDeLaColonneEntiere({ ...t, ...spec, valeur }), { essais: 4 }))[0]?.v ?? null,
     stockage: async () => {
       const [x] = await gestion.lis(REQUETE_DU_STOCKAGE);
       return { seaux: JSON.parse(x?.seaux ?? '[]'), objets: JSON.parse(x?.objets ?? '[]') };
@@ -138,46 +146,115 @@ export function sourceDeSupabase({ gestion, stockage }) {
 
 const ligne = (o) => Buffer.from(`${JSON.stringify(o)}\n`, 'utf8');
 
-/** Toutes les pages d'une table, de clé en clé. Un 5xx ou une panne de
-    réseau sur une grosse page la coupe en deux et recommence. */
-export async function* pagesDe(source, t) {
+/** Toutes les pages d'une table, de clé en clé. Une page trop longue (le
+    délai de deux minutes du rôle de lecture), un 5xx ou une panne de réseau
+    la coupe en deux et recommence ; une page lente fait rapetisser la
+    suivante. Toute erreur dit sa table. */
+export async function* pagesDe(source, t, horloge = Date.now) {
+  const q = `${t.schema}.${t.nom}`;
   let n = premierePage(t);
   let apres = null;
   let pannes = 0;
   for (;;) {
     let lignes;
+    const debut = horloge();
     try {
       lignes = await source.page(t, apres, n);
     } catch (e) {
-      if ((e?.reseau || (e?.statut ?? 0) >= 500) && pannes < 8) {
+      if (estTropLongue(e) && pannes < 8 && n > 1) {
         pannes++;
         n = Math.max(1, Math.floor(n / 2));
         continue;
       }
-      throw e;
+      throw ErreurSituee(q, e);
     }
-    if (lignes.length > n) throw new Error(`${t.schema}.${t.nom} : la page rend plus que demandé.`);
+    const duree = horloge() - debut;
+    if (lignes.length > n) throw new Error(`${q} : la page rend plus que demandé.`);
     let octets = 0;
     for (const l of lignes) {
-      if (typeof l.r !== 'string' || l.r[0] !== '{') throw new Error(`${t.schema}.${t.nom} : ligne illisible.`);
+      if (typeof l.r !== 'string' || l.r[0] !== '{') throw new Error(`${q} : ligne illisible.`);
       octets += l.r.length;
     }
     if (lignes.length) yield lignes;
     if (lignes.length < n) return;
     apres = cleDeLaLigne(lignes[lignes.length - 1], t.cle);
-    n = pageSuivante(n, lignes.length, octets);
+    n = pageSuivante(n, lignes.length, octets, duree);
+  }
+}
+
+/** Une requête qui peut se recouper : réessayée moitié par moitié tant
+    qu'elle est trop longue, puis l'erreur dit où elle est tombée. */
+async function recoupe(ou, fn, liste, coupe) {
+  try {
+    return await fn(liste);
+  } catch (e) {
+    if (!estTropLongue(e) || !coupe(liste)) throw ErreurSituee(ou, e);
+    const [a, b] = coupe(liste);
+    return [...await recoupe(ou, fn, a, coupe), ...await recoupe(ou, fn, b, coupe)];
+  }
+}
+
+/** Les lignes d'une table lue par morceaux (les clichés de nuit), une à une,
+    chacune recomposée puis vérifiée (JSON, comptes, empreinte md5 de la
+    base). */
+export async function* lignesEnMorceaux(source, t, spec, budget = MORCEAU_VISE_OCTETS) {
+  const q = `${t.schema}.${t.nom}`;
+  let apres = null;
+  for (;;) {
+    let tete;
+    try { tete = await source.tete(t, spec, apres); } catch (e) { throw ErreurSituee(`${q}, ligne après ${apres?.[0] ?? 'le début'}`, e); }
+    if (!tete) return;
+    const valeur = tete.k0;
+    const ou = `${q}, cliché du ${valeur}`;
+    let colonneEntiere;
+    let cles = [];
+    const parties = new Map();
+    if (tete.genre !== 'object' || tete.genre_sous !== 'object') {
+      try { colonneEntiere = await source.colonneEntiere(t, spec, valeur); } catch (e) { throw ErreurSituee(ou, e); }
+    } else {
+      cles = JSON.parse(tete.cles ?? '[]');
+      const { lots, lourdes } = lotsDuCliche(cles, budget);
+      for (const lot of lots) {
+        const rendus = await recoupe(`${ou}, tables ${lot.join(', ')}`, (l) => source.morceaux(t, spec, valeur, l), lot,
+          (l) => (l.length > 1 ? [l.slice(0, Math.ceil(l.length / 2)), l.slice(Math.ceil(l.length / 2))] : null));
+        for (const r of rendus) parties.set(r.k, r.v);
+        for (const k of lot) if (typeof parties.get(k) !== 'string') throw new Error(`${ou}, table ${k} : absente du morceau rendu.`);
+      }
+      for (const c of lourdes) {
+        const ouT = `${ou}, table ${c.k}`;
+        const bouts = [];
+        const pas = lignesParTranche(c, budget);
+        for (let de = 0; de < c.n; de += pas) {
+          const a = Math.min(c.n, de + pas);
+          const rendus = await recoupe(ouT, async ([x, y]) => [await source.tranche(t, spec, valeur, c.k, x, y)], [de, a],
+            ([x, y]) => (y - x > 1 ? [[x, x + Math.floor((y - x) / 2)], [x + Math.floor((y - x) / 2), y]] : null));
+          const lignesRendues = rendus.reduce((s, r) => s + (r?.n ?? 0), 0);
+          if (lignesRendues !== a - de) throw new Error(`${ouT} : ${lignesRendues} ligne(s) rendue(s) pour la tranche ${de}-${a}.`);
+          for (const r of rendus) if (r.v) bouts.push(r.v);
+        }
+        parties.set(c.k, `[${bouts.join(', ')}]`);
+      }
+    }
+    const { ligne: r, texteDeSous } = recomposeLaLigne({ hors: tete.hors, colonne: spec.colonne, sous: spec.sous, tete: tete.tete, cles, parties, colonneEntiere });
+    if (texteDeSous !== null && createHash('md5').update(texteDeSous, 'utf8').digest('hex') !== tete.empreinte) {
+      throw new Error(`${ou} : le cliché recomposé ne correspond pas à l'empreinte de la base.`);
+    }
+    try { JSON.parse(r); } catch { throw new Error(`${ou} : le cliché recomposé n'est pas du JSON.`); }
+    yield [{ k0: valeur, r }];
+    apres = [valeur];
   }
 }
 
 /** Le contenu de l'archive, ligne à ligne. `bilan` se remplit en marchant. */
-async function* contenu({ source, tables, schema, stockage, plateforme, projet, priseLe, bilan }) {
+async function* contenu({ source, tables, schema, stockage, plateforme, projet, priseLe, bilan, morceauVise }) {
   yield ligne({ genre: 'entete', format: 1, maison: 'MND', projet, prise_le: priseLe, outil: VERSION });
   yield ligne({ genre: 'schema', schema });
   for (const t of tables) {
     const q = `${t.schema}.${t.nom}`;
     yield ligne({ genre: 'table', schema: t.schema, nom: t.nom, cle: t.cle, colonnes: t.colonnes });
     let n = 0;
-    for await (const page of pagesDe(source, t)) {
+    const spec = t.schema === 'public' ? TABLES_EN_MORCEAUX[t.nom] : undefined;
+    for await (const page of spec ? lignesEnMorceaux(source, t, spec, morceauVise) : pagesDe(source, t)) {
       let morceau = '';
       for (const l of page) morceau += `{"l":${l.r}}\n`;
       n += page.length;
@@ -287,7 +364,7 @@ function prendsLeVerrou(verrou) {
 }
 
 /** LA SAUVEGARDE. Rend le bilan ; lève une erreur (avec `etape`) sinon. */
-export async function sauvegarde({ source, projet, dossier, clePub, garder = GARDER_PAR_DEFAUT, fichiers = true, avecLesCliches = false, maintenant = Date.now }) {
+export async function sauvegarde({ source, projet, dossier, clePub, garder = GARDER_PAR_DEFAUT, fichiers = true, avecLesCliches = false, maintenant = Date.now, morceauVise = MORCEAU_VISE_OCTETS }) {
   const debut = maintenant();
   const priseLe = new Date(debut).toISOString();
   const nom = nomDeLArchive(debut);
@@ -313,7 +390,7 @@ export async function sauvegarde({ source, projet, dossier, clePub, garder = GAR
        voit passer le fichier entier (son empreinte va au manifeste). */
     const compte = compteur();
     await pipeline(
-      Readable.from(contenu({ source, tables, schema, stockage, plateforme, projet, priseLe, bilan })),
+      Readable.from(contenu({ source, tables, schema, stockage, plateforme, projet, priseLe, bilan, morceauVise })),
       createGzip({ level: 6 }),
       chiffreur(chiffre),
       async function* (flux) { yield entete; for await (const c of flux) yield c; },

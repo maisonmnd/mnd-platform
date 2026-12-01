@@ -80,7 +80,26 @@ const PANNES = [
   { nom: 'la page s arrete a la premiere', fichier: EXPORT,
     r: [['    if (lignes.length < n) return;', '    return;']] },
   { nom: 'un 5xx fait tout tomber', fichier: EXPORT,
-    r: [['      if ((e?.reseau || (e?.statut ?? 0) >= 500) && pannes < 8) {', '      if (false) {']] },
+    r: [['      if (estTropLongue(e) && pannes < 8 && n > 1) {', '      if (false) {']] },
+  /* Les clichés par morceaux et le délai de deux minutes (1er décembre 2026). */
+  { nom: 'la tete du cliche reconstruit la ligne entiere (to_jsonb)', fichier: COMMUN,
+    r: [['${hors}::text as hors', 'to_jsonb(x)::text as hors']] },
+  { nom: 'les tables du cliche dans le desordre', fichier: COMMUN,
+    r: [['order by s.i)', 'order by s.k)']] },
+  { nom: 'un seul lot par cliche, sans budget', fichier: COMMUN,
+    r: [['    if (lot.length && poids + o > budget) { lots.push(lot); lot = []; poids = 0; }', '    if (false) { lots.push(lot); lot = []; poids = 0; }']] },
+  { nom: 'une ligne sautee entre deux tranches', fichier: EXPORT,
+    r: [['        for (let de = 0; de < c.n; de += pas) {', '        for (let de = 0; de < c.n; de += pas + 1) {']] },
+  { nom: 'le cliche recompose jamais compare a l empreinte', fichier: EXPORT,
+    r: [["    if (texteDeSous !== null && createHash('md5')", "    if (false && createHash('md5')"]] },
+  { nom: 'le delai de deux minutes pris pour une panne definitive', fichier: COMMUN,
+    r: [[" || /57014|statement timeout|canceling statement/i.test(String(e?.message ?? ''))", '']] },
+  { nom: 'une erreur qui ne dit pas ou', fichier: COMMUN,
+    r: [['Object.assign(new Error(`${ou} : ${String(e?.message ?? e)}`)', 'Object.assign(new Error(String(e?.message ?? e))']] },
+  { nom: 'la page lente ne rapetisse pas la suivante', fichier: COMMUN,
+    r: [['  const parLeTemps = dureeMs > 0 ?', '  const parLeTemps = false ?']] },
+  { nom: 'la boucle oublie le temps de la page', fichier: EXPORT,
+    r: [['    n = pageSuivante(n, lignes.length, octets, duree);', '    n = pageSuivante(n, lignes.length, octets);']] },
   { nom: 'la panne laisse son provisoire', fichier: EXPORT,
     r: [['    rmSync(provisoire, { force: true });\n    throw Object.assign', '    throw Object.assign']] },
   { nom: 'le manifeste porte les chemins des fichiers', fichier: EXPORT,
@@ -284,13 +303,33 @@ async function harnais() {
   /* ══ C. L'EXPORT, DE BOUT EN BOUT ══════════════════════════════════ */
   const texte = (o) => JSON.stringify(o);
   const lignesDe = (n, f) => Array.from({ length: n }, (_, k) => f(k + 1));
+  /* Le texte d'un jsonb tel que Postgres l'écrit : clés par longueur puis
+     par octets, séparateurs « , » et « : ». C'est ce que l'export recolle. */
+  const pgTexte = (v) => {
+    if (Array.isArray(v)) return `[${v.map(pgTexte).join(', ')}]`;
+    if (v && typeof v === 'object') {
+      const cles = Object.keys(v).sort((a, b) => a.length - b.length || (a < b ? -1 : a > b ? 1 : 0));
+      return `{${cles.map((k) => `${JSON.stringify(k)}: ${pgTexte(v[k])}`).join(', ')}}`;
+    }
+    return JSON.stringify(v);
+  };
+  const CLICHES = [
+    { jour: '2026-11-21', prise_le: '2026-11-21T02:00:00+00:00', cliche: { maison: 'MND', lignes: 66, nb_tables: 4, tables: {
+      clients: lignesDe(3, (k) => ({ id: `c${k}`, data: { nom: `Cliente Fictive ${k}` } })),
+      invoice_audit: lignesDe(60, (k) => ({ id: k, data: { quoi: `audit ${k}`, montant: k * 1000 } })),
+      notes: lignesDe(4, (k) => ({ id: k, texte: `une note assez longue pour peser ${k}` })),
+      vide: [], reglage: { a: 1, b: [1, 2] } } } },
+    { jour: '2026-11-22', prise_le: '2026-11-22T02:00:00+00:00', cliche: { maison: 'MND', lignes: 61, tables: {
+      invoice_audit: lignesDe(61, (k) => ({ id: k, data: { quoi: `audit ${k}` } })), clients: [] } } },
+    { jour: '2026-11-23', prise_le: '2026-11-23T02:00:00+00:00', cliche: null },
+  ];
   const DONNEES = {
     'public.clients': lignesDe(3, (k) => ({ k: [`c${k}`], r: texte({ id: `c${k}`, branch_id: 'b1', data: { nom: `Cliente Fictive ${k}`, tel: `+2290000000${k}`, courriel: `fictive${k}@exemple.invalid` } }) })),
     'public.composite': [[1, 'x'], [1, 'y'], [2, 'a'], [10, 'b'], [10, 'c']].map(([a, b]) => ({ k: [String(a), b], r: texte({ a, b, double: a * 2 }) })),
     'public.MND': [{ k: ['9007199254740993'], r: '{"x": "a", "id": 9007199254740993}' }, { k: ['9007199254740995'], r: '{"x": "b", "id": 9007199254740995}' }],
     'public.journal_gestes': lignesDe(2500, (k) => ({ k: [`g${String(k).padStart(5, '0')}`], r: texte({ id: `g${String(k).padStart(5, '0')}`, data: { quoi: `geste ${k}`, accent: 'é' } }) })),
     'public.repli_x': lignesDe(3, (k) => ({ k: [`(0,${k})`], r: texte({ id: `r${k}`, data: {} }) })),
-    'public.sauvegardes_nuit': lignesDe(2, (k) => ({ k: [`2026-11-2${k}`], r: texte({ jour: `2026-11-2${k}`, cliche: { tables: {} } }) })),
+    'public.sauvegardes_nuit': CLICHES.map((c) => ({ k: [c.jour], r: pgTexte(c) })),
     'auth.users': lignesDe(2, (k) => ({ k: [`0000000${k}-0000-0000-0000-000000000000`], r: texte({ id: `0000000${k}-0000-0000-0000-000000000000`, email: `compte${k}@exemple.invalid`, encrypted_password: `$2a$10$FAUXFAUXFAUXFAUXFAUXFAUXFAUXFAUXFAUXFAUXFAUXFAUXFAUX${k}`, confirmed_at: null }) })),
     'auth.identities': lignesDe(2, (k) => ({ k: [`1000000${k}-0000-0000-0000-000000000000`], r: texte({ id: `1000000${k}-0000-0000-0000-000000000000`, user_id: `0000000${k}-0000-0000-0000-000000000000`, email: `compte${k}@exemple.invalid` }) })),
   };
@@ -301,7 +340,7 @@ async function harnais() {
     { schema: 'public', nom: 'composite', cle: [{ nom: 'a', type: 'bigint' }, { nom: 'b', type: 'text' }], colonnes: colsDe('composite'), octets: 8192, estime: 5 },
     { schema: 'public', nom: 'journal_gestes', cle: [{ nom: 'id', type: 'text' }], colonnes: colsDe('journal_gestes'), octets: 2500 * 7000, estime: 2500 },
     { schema: 'public', nom: 'repli_x', cle: [], colonnes: colsDe('repli_x'), octets: 8192, estime: 3 },
-    { schema: 'public', nom: 'sauvegardes_nuit', cle: [{ nom: 'jour', type: 'date' }], colonnes: colsDe('sauvegardes_nuit'), octets: 92_000_000, estime: 2 },
+    { schema: 'public', nom: 'sauvegardes_nuit', cle: [{ nom: 'jour', type: 'date' }], colonnes: [{ nom: 'jour', type: 'date' }, { nom: 'prise_le', type: 'timestamp with time zone' }, { nom: 'cliche', type: 'jsonb' }], octets: 92_000_000, estime: 3 },
     { schema: 'auth', nom: 'users', cle: [{ nom: 'id', type: 'uuid' }], colonnes: [{ nom: 'id', type: 'uuid' }, { nom: 'email', type: 'text' }, { nom: 'encrypted_password', type: 'text' }, { nom: 'confirmed_at', type: 'timestamp with time zone', genere: 's' }], octets: 8192, estime: 2 },
     { schema: 'auth', nom: 'identities', cle: [{ nom: 'id', type: 'uuid' }], colonnes: [{ nom: 'id', type: 'uuid' }, { nom: 'user_id', type: 'uuid' }, { nom: 'email', type: 'text', genere: 's' }], octets: 8192, estime: 2 },
   ];
@@ -321,9 +360,45 @@ async function harnais() {
     }
     return 0;
   };
-  const fausseSource = ({ panneA = null, cinqCents = null } = {}) => {
-    const s = { pages: {}, telecharges: 0, notes: [], appels: 0 };
+  const ordrePg = (a, b) => a.length - b.length || (a < b ? -1 : a > b ? 1 : 0);
+  const leCliche = (jour) => CLICHES.find((c) => c.jour === jour);
+  const fausseSource = ({ panneA = null, cinqCents = null, morceauTropLong = false, trancheEnPanne = null, abime = false } = {}) => {
+    const s = { pages: {}, telecharges: 0, notes: [], appels: 0, tetes: 0, lots: [], tranchesVues: [], entieres: 0 };
     return Object.assign(s, {
+      /* Les quatre gestes des clichés lus par morceaux, comme la base les rend. */
+      tete: async (t, spec, apres) => {
+        s.tetes++;
+        const c = [...CLICHES].sort((a, b) => (a.jour < b.jour ? -1 : 1)).find((x) => !apres || x.jour > apres[0]);
+        if (!c) return null;
+        const col = c[spec.colonne];
+        const genre = col === null ? null : Array.isArray(col) ? 'array' : typeof col === 'object' ? 'object' : typeof col;
+        const sousV = genre === 'object' ? col[spec.sous] : undefined;
+        const genreSous = sousV && typeof sousV === 'object' && !Array.isArray(sousV) ? 'object' : null;
+        const { [spec.sous]: _sous, ...reste } = genre === 'object' ? col : {};
+        const ordre = genreSous ? Object.keys(sousV).sort(ordrePg) : [];
+        return {
+          k0: c.jour, hors: pgTexte({ jour: c.jour, prise_le: c.prise_le }), genre, tete: genre === 'object' ? pgTexte(reste) : null, genre_sous: genreSous,
+          empreinte: genreSous ? createHash('md5').update(pgTexte(sousV)).digest('hex') : null,
+          cles: genreSous ? JSON.stringify(ordre.map((k) => ({ k, o: pgTexte(sousV[k]).length, n: Array.isArray(sousV[k]) ? sousV[k].length : null }))) : null,
+        };
+      },
+      morceaux: async (t, spec, valeur, cles) => {
+        s.lots.push([...cles]);
+        if (morceauTropLong && cles.length > 1) throw Object.assign(new Error('Failed to run sql query: ERROR: 57014: canceling statement due to statement timeout'), { statut: 400 });
+        const tables = leCliche(valeur).cliche.tables;
+        return cles.map((k) => ({ k, v: abime && k === 'clients' ? pgTexte(tables[k]).replace('Fictive 1', 'Fictive 9') : pgTexte(tables[k]) }));
+      },
+      tranche: async (t, spec, valeur, morceau, de, a) => {
+        s.tranchesVues.push([valeur, morceau, de, a]);
+        if (trancheEnPanne === morceau) throw new Error('panne de tranche');
+        const part = leCliche(valeur).cliche.tables[morceau].slice(de, a);
+        return { n: part.length, v: part.map(pgTexte).join(', ') };
+      },
+      colonneEntiere: async (t, spec, valeur) => {
+        s.entieres++;
+        const v = leCliche(valeur)[spec.colonne];
+        return v == null ? null : pgTexte(v);
+      },
       tables: async () => TABLES.map((t) => ({ ...t })),
       schema: async () => JSON.parse(JSON.stringify(schema)),
       page: async (t, apres, n) => {
@@ -456,6 +531,66 @@ async function harnais() {
   egal('C19 les reglages : option, puis environnement, puis OneDrive', ['A', path.join('C:\\OD', 'Sauvegardes MND'), 30, REF], [reg.dossier, reg2.dossier, reg2.garder, reg2.ref]);
   dit('C20 une garde de zero est refusee (jamais un dossier vide)', /au moins une/.test(await leve(() => E.lisLesReglages(['--garder', '0', '--config', path.join(banc, 'pas-de-config.json')], {})) ?? ''));
 
+  /* ══ J. LES CLICHES DE NUIT PAR MORCEAUX, ET LE DELAI DE DEUX MINUTES ═ */
+  const tSN = TABLES.find((x) => x.nom === 'sauvegardes_nuit');
+  const specSN = C.TABLES_EN_MORCEAUX.sauvegardes_nuit;
+  const qTete = C.requeteDeLaTete({ ...tSN, ...specSN, apres: ['2026-11-21'] });
+  dit('J1 la tete d un cliche : une ligne, jamais to_jsonb de la ligne entiere, l empreinte de la base, l ordre de la base',
+    qTete.includes('with c as materialized') && qTete.includes('limit 1') && !qTete.includes('to_jsonb(')
+    && qTete.includes(`jsonb_build_object('jour', x."jour", 'prise_le', x."prise_le")`) && qTete.includes(`where x."jour" > '2026-11-21'::date`)
+    && qTete.includes('md5(c.t::text)') && qTete.includes('with ordinality s(k, i)') && qTete.includes('order by s.i'));
+  const qM = C.requeteDesMorceaux({ ...tSN, ...specSN, valeur: '2026-11-21', cles: ['clients', "l'x"] });
+  const qT = C.requeteDUneTranche({ ...tSN, ...specSN, valeur: '2026-11-21', morceau: 'invoice_audit', de: 0, a: 10 });
+  dit('J2 un lot de tables, une tranche de lignes : bornes au cliche, separateurs de la base', qM.includes(`unnest(array['clients', 'l''x']::text[])`) && qM.includes(`where x."jour" = '2026-11-21'::date`)
+    && qT.includes('z.i > 0 and z.i <= 10') && qT.includes(`string_agg(z.e::text, ', ' order by z.i)`) && !qM.includes('to_jsonb(') && !qT.includes('to_jsonb('));
+  egal('J3 les lots tiennent sous le budget ; une table trop lourde part en tranches',
+    { lots: [['a'], ['b', 'd']], lourdes: ['c'], pas: 6 },
+    (() => { const r = C.lotsDuCliche([{ k: 'a', o: 60 }, { k: 'b', o: 50 }, { k: 'c', o: 150, n: 10 }, { k: 'd', o: 30 }], 100); return { lots: r.lots, lourdes: r.lourdes.map((x) => x.k), pas: C.lignesParTranche(r.lourdes[0], 100) }; })());
+  const canon = (texte) => pgTexte(JSON.parse(texte));
+  const relisLesCliches = async (archiveCl) => {
+    const lus = [];
+    let dansSN = false;
+    for await (const x of Rs.lignesDeLArchive(archiveCl, priv)) {
+      if (x.genre === 'table') dansSN = x.nom === 'sauvegardes_nuit';
+      else if (x.genre === 'ligne' && dansSN) lus.push(canon(x.texte));
+    }
+    return lus;
+  };
+  const dossierJ = sous('morceaux');
+  mkdirSync(path.join(dossierJ, 'fichiers'));
+  const sJ = fausseSource();
+  let rJ = null;
+  const eJ = await leve(async () => { rJ = await E.sauvegarde({ source: sJ, projet: REF, dossier: dossierJ, clePub: pub, garder: 30, fichiers: false, avecLesCliches: true, maintenant: () => T0, morceauVise: 300 }); });
+  const lusJ = eJ ? [] : await relisLesCliches(path.join(dossierJ, rJ.nom));
+  dit('J4 les cliches recomposes par morceaux sont identiques a la base (y compris un cliche vide)', !eJ && JSON.stringify(lusJ) === JSON.stringify(CLICHES.map((c) => pgTexte(c))), eJ ?? '');
+  dit('J5 ... en plusieurs lots, en tranches, sans jamais lire un cliche d un bloc', sJ.lots.length > 2 && sJ.tranchesVues.length > 2 && !sJ.pages['public.sauvegardes_nuit'] && sJ.entieres === 1,
+    { lots: sJ.lots.length, tranches: sJ.tranchesVues.length, entieres: sJ.entieres });
+  const sJ2 = fausseSource({ morceauTropLong: true });
+  let rJ2 = null;
+  const eJ2 = await leve(async () => { rJ2 = await E.sauvegarde({ source: sJ2, projet: REF, dossier: dossierJ, clePub: pub, garder: 30, fichiers: false, avecLesCliches: true, maintenant: () => T0 + 1000, morceauVise: 300 }); });
+  const lusJ2 = eJ2 ? [] : await relisLesCliches(path.join(dossierJ, rJ2.nom));
+  dit('J6 un lot trop long (57014) se recoupe table par table, et le cliche reste identique', !eJ2 && JSON.stringify(lusJ2) === JSON.stringify(CLICHES.map((c) => pgTexte(c))) && sJ2.lots.some((l) => l.length === 1), eJ2 ?? '');
+  const eJ3 = await leve(() => E.sauvegarde({ source: fausseSource({ trancheEnPanne: 'invoice_audit' }), projet: REF, dossier: dossierJ, clePub: pub, garder: 30, fichiers: false, avecLesCliches: true, maintenant: () => T0 + 2000, morceauVise: 300 }));
+  dit('J7 une panne dit sa table, son cliche, et la table du cliche', /public\.sauvegardes_nuit, cliché du 2026-11-21, table invoice_audit/.test(eJ3 ?? ''), eJ3 ?? 'aucune erreur');
+  const eJ4 = await leve(() => E.sauvegarde({ source: fausseSource({ abime: true }), projet: REF, dossier: dossierJ, clePub: pub, garder: 30, fichiers: false, avecLesCliches: true, maintenant: () => T0 + 3000, morceauVise: 300 }));
+  dit('J8 un cliche recompose qui differe de l empreinte de la base fait echouer l export', /ne correspond pas à l'empreinte/.test(eJ4 ?? ''), eJ4 ?? 'aucune erreur');
+  dit('J9 aucune archive ne reste d un echec', readdirSync(dossierJ).filter((x) => C.NOM_D_ARCHIVE.test(x)).length === 2 && !readdirSync(dossierJ).some((x) => x.endsWith('.partiel')));
+  egal('J10 une page lente fait rapetisser la suivante (vingt secondes visees)', [500, 20000], [C.pageSuivante(1000, 1000, 1000, 40_000), C.pageSuivante(1000, 1000, 1000, 1_000)]);
+  const lentes = fausseSource();
+  let tic = 0;
+  const pagesLentes = [];
+  for await (const p of E.pagesDe(lentes, TABLES.find((x) => x.nom === 'journal_gestes'), () => (tic += 60_000))) pagesLentes.push(p.length);
+  egal('J11 ... dans la boucle : apres une page d une minute, la suivante fait le tiers', [299, 99], [lentes.pages['public.journal_gestes'][0], lentes.pages['public.journal_gestes'][1]]);
+  const delai = fausseSource();
+  const pageD = delai.page;
+  let premiere = true;
+  delai.page = async (t, apres, n) => { if (premiere && t.nom === 'journal_gestes') { premiere = false; throw Object.assign(new Error('Failed to run sql query: ERROR: 57014: canceling statement due to statement timeout'), { statut: 400 }); } return pageD(t, apres, n); };
+  const vusD = [];
+  const eD = await leve(async () => { for await (const p of E.pagesDe(delai, TABLES.find((x) => x.nom === 'journal_gestes'))) vusD.push(p.length); });
+  egal('J12 une page coupee par le delai (400, 57014) se recoupe en deux', [null, 2500, 149], [eD, vusD.reduce((a, b) => a + b, 0), delai.pages['public.journal_gestes'][0]]);
+  const ePage = await leve(async () => { for await (const _p of E.pagesDe(fausseSource({ panneA: { q: 'public.journal_gestes', page: 2 } }), TABLES.find((x) => x.nom === 'journal_gestes'))) { /* rien */ } });
+  dit('J13 une panne de page dit sa table', /^public\.journal_gestes : panne de banc/.test(ePage ?? ''), ePage ?? 'aucune erreur');
+
   /* ══ D. LA RESTAURATION ════════════════════════════════════════════ */
   let v = { erreurs: ['illisible'], fichiers: {}, tables: {} };
   const eV = await leve(async () => { v = await Rs.verifieLArchive(archive, priv); });
@@ -485,7 +620,7 @@ async function harnais() {
   const dossierCliches = sous('cliches');
   mkdirSync(path.join(dossierCliches, 'fichiers'));
   const rc = await E.sauvegarde({ source: fausseSource(), projet: REF, dossier: dossierCliches, clePub: pub, garder: 30, fichiers: true, avecLesCliches: true, maintenant: () => T0 });
-  egal('D7 --avec-les-cliches les prend (le repli d avant 0261)', 2, rc.manifeste.tables['public.sauvegardes_nuit']);
+  egal('D7 --avec-les-cliches les prend (le repli d avant 0261)', 3, rc.manifeste.tables['public.sauvegardes_nuit']);
   const fausseCible = ({ deja = 0, plafond = Infinity, corrompt = false } = {}) => {
     const c = { ref: CIBLE, ecrites: [], inserees: {}, lignes: {}, refusees: 0 };
     const colonnesCible = [

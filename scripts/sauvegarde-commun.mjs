@@ -41,7 +41,7 @@ import { StringDecoder } from 'node:string_decoder';
    liste du Storage, et une ligne de fin qui récapitule les comptes : une
    archive sans sa ligne de fin est une archive tronquée. */
 
-export const VERSION = '2026-11-26-a · la sauvegarde hors de Supabase';
+export const VERSION = '2026-12-01-a · les clichés de nuit par morceaux';
 
 export const MAGIE = Buffer.from('MNDSAUV1', 'ascii');
 export const ALGO = 'X25519-HKDF-SHA256/AES-256-GCM';
@@ -368,10 +368,125 @@ export function premierePage(t) {
   return Math.max(1, Math.min(2000, Math.floor(PAGE_VISEE_OCTETS / parLigne)));
 }
 
-/** La page suivante : ajustée sur ce que la précédente a vraiment pesé. */
-export function pageSuivante(n, lignes, octets) {
+/** La page suivante : ajustée sur ce que la précédente a vraiment pesé, ET
+    sur le temps qu'elle a pris (1er décembre 2026) : le rôle de lecture de
+    l'API coupe toute requête au bout de deux minutes ; une page vise vingt
+    secondes au plus, la suivante rapetisse si celle-ci a traîné. */
+export const PAGE_VISEE_MS = 20_000;
+export function pageSuivante(n, lignes, octets, dureeMs = 0) {
   if (!lignes || !octets) return n;
-  return Math.max(1, Math.min(PAGE_MAX_LIGNES, Math.floor(PAGE_VISEE_OCTETS / (octets / lignes))));
+  const parLePoids = Math.floor(PAGE_VISEE_OCTETS / (octets / lignes));
+  const parLeTemps = dureeMs > 0 ? Math.floor((n * PAGE_VISEE_MS) / dureeMs) : Infinity;
+  return Math.max(1, Math.min(PAGE_MAX_LIGNES, parLePoids, parLeTemps));
+}
+
+/** Une requête trop longue (le délai de deux minutes du rôle de lecture,
+    code 57014), un 5xx ou une panne de réseau : on la recoupe plutôt que
+    d'abandonner. */
+export const estTropLongue = (e) => !!(e?.reseau || (e?.statut ?? 0) >= 500 || /57014|statement timeout|canceling statement/i.test(String(e?.message ?? '')));
+
+/** Une erreur qui dit OÙ : la table (et le cliché) dans le message, sans
+    perdre ce qui permet de la recouper. */
+export const ErreurSituee = (ou, e) => Object.assign(new Error(`${ou} : ${String(e?.message ?? e)}`), { statut: e?.statut, reseau: e?.reseau });
+
+/* ══ LES CLICHÉS DE NUIT, PAR MORCEAUX (1er décembre 2026) ═════════════
+
+   La première mise en service a cassé là : une ligne de `sauvegardes_nuit`
+   porte un cliché de ~16 Mo, et `to_jsonb(x)` la reconstruit entière (de 23
+   à 55 s, une fois plus de deux minutes : le rôle de lecture coupe). On ne
+   la lit donc plus d'un bloc : la tête du cliché (tout sauf `tables`) et la
+   liste de ses tables, puis les tables par lots de quatre mégaoctets au
+   plus, et une table trop lourde à elle seule par tranches de lignes.
+   Chaque requête ne décompresse le cliché qu'une fois (CTE matérialisée).
+   L'empreinte md5 du texte de `tables`, calculée par la base, est comparée
+   à celle du texte recomposé : identiques à l'octet, ou l'export échoue. */
+export const TABLES_EN_MORCEAUX = { sauvegardes_nuit: { colonne: 'cliche', sous: 'tables' } };
+export const MORCEAU_VISE_OCTETS = 4 * 1024 * 1024;
+
+const laCleUnique = ({ schema, nom, cle }) => {
+  if (!Array.isArray(cle) || cle.length !== 1) throw new Error(`${schema}.${nom} : une table lue par morceaux veut une clé primaire simple.`);
+  return { k: `x.${ident(cle[0].nom)}`, type: cle[0].type };
+};
+
+/** La tête de la ligne suivante : sa clé, ses autres colonnes, la colonne
+    lourde sans sa sous-clé, et la liste de ce qu'il y a sous la sous-clé
+    (nom, poids, nombre de lignes), dans l'ordre même de la base. JAMAIS
+    to_jsonb(x) sur la ligne entière. */
+export function requeteDeLaTete({ schema, nom, cle, colonnes, colonne, sous, apres }) {
+  const { k, type } = laCleUnique({ schema, nom, cle });
+  const autres = (colonnes ?? []).filter((c) => c.nom !== colonne);
+  const hors = `jsonb_build_object(${autres.map((c) => `${litteral(c.nom)}, x.${ident(c.nom)}`).join(', ')})`;
+  const col = `x.${ident(colonne)}`;
+  const ou = apres ? ` where ${k} > ${litteral(apres[0])}::${type}` : '';
+  return `with c as materialized (select ${k}::text as k0, ${hors}::text as hors, jsonb_typeof(${col}) as genre,
+    case when jsonb_typeof(${col}) = 'object' then (${col} - ${litteral(sous)})::text end as tete, ${col} -> ${litteral(sous)} as t
+  from ${qualifie(schema, nom)} x${ou} order by ${k} limit 1)
+select c.k0, c.hors, c.genre, c.tete, jsonb_typeof(c.t) as genre_sous,
+  case when jsonb_typeof(c.t) = 'object' then md5(c.t::text) end as empreinte,
+  case when jsonb_typeof(c.t) = 'object' then coalesce((select jsonb_agg(jsonb_build_object('k', s.k, 'o', pg_column_size(c.t -> s.k),
+    'n', case when jsonb_typeof(c.t -> s.k) = 'array' then jsonb_array_length(c.t -> s.k) end) order by s.i)
+    from jsonb_object_keys(c.t) with ordinality s(k, i)), '[]'::jsonb)::text end as cles
+from c`;
+}
+
+/** Un lot de tables du cliché, chacune en texte. */
+export function requeteDesMorceaux({ schema, nom, cle, colonne, sous, valeur, cles }) {
+  const { k, type } = laCleUnique({ schema, nom, cle });
+  return `with c as materialized (select x.${ident(colonne)} -> ${litteral(sous)} as t from ${qualifie(schema, nom)} x where ${k} = ${litteral(valeur)}::${type})
+select s.k, (c.t -> s.k)::text as v from c, unnest(array[${cles.map(litteral).join(', ')}]::text[]) s(k)`;
+}
+
+/** Une tranche des lignes d'une table trop lourde du cliché (de exclu, a
+    inclus), séparées comme la base les sépare : recollées, elles redonnent
+    le texte exact du tableau. */
+export function requeteDUneTranche({ schema, nom, cle, colonne, sous, valeur, morceau, de, a }) {
+  const { k, type } = laCleUnique({ schema, nom, cle });
+  return `with c as materialized (select x.${ident(colonne)} -> ${litteral(sous)} -> ${litteral(morceau)} as a from ${qualifie(schema, nom)} x where ${k} = ${litteral(valeur)}::${type})
+select count(*)::int as n, coalesce(string_agg(z.e::text, ', ' order by z.i), '') as v
+from c, jsonb_array_elements(c.a) with ordinality z(e, i) where z.i > ${Math.floor(de)} and z.i <= ${Math.floor(a)}`;
+}
+
+/** La colonne entière, quand elle n'a pas la forme attendue (pas un objet,
+    ou pas de sous-clé objet) : rare, et alors petite. */
+export function requeteDeLaColonneEntiere({ schema, nom, cle, colonne, valeur }) {
+  const { k, type } = laCleUnique({ schema, nom, cle });
+  return `select x.${ident(colonne)}::text as v from ${qualifie(schema, nom)} x where ${k} = ${litteral(valeur)}::${type}`;
+}
+
+/** Les lots : des tables dont le poids cumulé tient sous le budget ; une
+    table-tableau plus lourde que le budget part à part, en tranches. */
+export function lotsDuCliche(cles, budget = MORCEAU_VISE_OCTETS) {
+  const lots = [];
+  const lourdes = [];
+  let lot = [];
+  let poids = 0;
+  for (const c of cles) {
+    const o = Number(c.o) || 0;
+    if (o > budget && c.n != null) { lourdes.push(c); continue; }
+    if (lot.length && poids + o > budget) { lots.push(lot); lot = []; poids = 0; }
+    lot.push(c.k);
+    poids += o;
+  }
+  if (lot.length) lots.push(lot);
+  return { lots, lourdes };
+}
+
+/** Le nombre de lignes d'une tranche, pour tenir sous le budget. */
+export const lignesParTranche = (c, budget = MORCEAU_VISE_OCTETS) =>
+  Math.max(1, Math.floor((Number(c.n) || 1) * budget / Math.max(1, Number(c.o) || 1)));
+
+/** Recompose le texte JSON de la ligne : ses autres colonnes, puis la
+    colonne lourde (sa tête, puis la sous-clé et ses tables dans l'ordre de
+    la base, séparées comme la base les sépare). */
+export function recomposeLaLigne({ hors, colonne, sous, tete, cles, parties, colonneEntiere }) {
+  const ajoute = (objet, cle, valeur) => (objet === '{}' ? `{${JSON.stringify(cle)}: ${valeur}}` : `${objet.slice(0, -1)}, ${JSON.stringify(cle)}: ${valeur}}`);
+  let texteDeLaColonne = colonneEntiere;
+  let texteDeSous = null;
+  if (texteDeLaColonne === undefined) {
+    texteDeSous = `{${cles.map((c) => `${JSON.stringify(c.k)}: ${parties.get(c.k)}`).join(', ')}}`;
+    texteDeLaColonne = ajoute(tete, sous, texteDeSous);
+  }
+  return { ligne: ajoute(hors, colonne, texteDeLaColonne ?? 'null'), texteDeSous };
 }
 
 /** Une page, par la clé primaire (jamais par décalage : une ligne ajoutée
