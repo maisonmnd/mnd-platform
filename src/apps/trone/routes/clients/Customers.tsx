@@ -96,12 +96,22 @@ import LiensAEnvoyer from '../../shell/LiensAEnvoyer';
 import LaRoutineDeSoins from './LaRoutineDeSoins';
 import { CIVILITES, civiliteNotee, estMuette, ficheAvecCivilite, prenomDevine, type Civilite } from '../../../../shared/civilite';
 import { ID_DES_VILLES, ListeDesVilles } from './_villes';
+import { nomEnFrancaisWa } from '../../../../shared/gestes-en-francais';
 
 /* Customers — le CRM 360 : recherche, tri, indicateurs, segments, persona attribué,
    prochain RDV prédit, fiche complète (finances, présence Ma Couronne, commandes,
    rendez-vous à venir, fidélité, historique) et ajout d'une cliente. */
 
-const GRID = '2.1fr 1fr 0.95fr 0.9fr 0.5fr 96px 84px';
+/* « AU DERNIER RDV » À LA PLACE DU « + RDV » — 1er décembre 2026. « Le
+   bouton + RDV n'est pas nécessaire là, plutôt besoin d'info de son dernier
+   RDV », puis « je veux maintenir dernière visite et mon prochain RDV »
+   (Yéman). Prochain RDV et Dernière visite restent tels quels ; une colonne
+   dit ce qui a été fait au dernier rendez-vous. La colonne des gestes de
+   ligne (84 px) ne vit plus que dans les vues qui en ont : Diaspora
+   (Retirer) et Sortie (Studio, La ramener). Un rendez-vous se prend
+   toujours par « Créer » ou depuis la fiche. */
+const GRID = '2.25fr 0.85fr 0.75fr 1.4fr 0.75fr 0.4fr 96px';
+const GRID_GESTES = `${GRID} 84px`;
 
 type SortKey = 'nom' | 'modele' | 'visite' | 'depense' | 'points' | 'anniversaire';
 
@@ -625,7 +635,6 @@ export default function Customers() {
     const f = params.get('focus');
     if (f === 'bilans') setFocus('bilans');
   }, [params]);
-  const [rdvFor, setRdvFor] = useState<Client | null>(null);
   const [intake, setIntake] = useState(false);
   /* Les civilités à poser (28 octobre 2026) : la même fenêtre que dans l'Assistant Maison. */
   const [civilites, setCivilites] = useState(false);
@@ -812,8 +821,12 @@ export default function Customers() {
   const stats = useMemo(() => {
     const linked = new Set<string>();
     for (const a of appts) if (a.invoiceId) linked.add(a.invoiceId);
-    const m = new Map<string, { spend: number; lastISO: string | null }>();
-    for (const c of clients) m.set(c.id, { spend: 0, lastISO: null });
+    /* `last` : son DERNIER RENDEZ-VOUS honoré, entier (1er décembre 2026,
+       « plutôt besoin d'info de son dernier RDV », Yéman) : la liste en dit
+       la date, les gestes et la main. Deux venues le même jour : la plus
+       tardive. */
+    const m = new Map<string, { spend: number; lastISO: string | null; last: Appointment | null }>();
+    for (const c of clients) m.set(c.id, { spend: 0, lastISO: null, last: null });
     for (const a of appts) {
       if (a.status !== 'honoré') continue;
       /* LA DÉPENSE SUIT L'ARGENT, LA VISITE SUIT LA TÊTE. Un rituel offert
@@ -823,6 +836,7 @@ export default function Customers() {
       if (paye) paye.spend += apptNetXof(a, byId);
       const vue = m.get(a.clientId);
       if (vue && (!vue.lastISO || a.date > vue.lastISO)) vue.lastISO = a.date;
+      if (vue && (!vue.last || a.date > vue.last.date || (a.date === vue.last.date && (a.time ?? '') > (vue.last.time ?? '')))) vue.last = a;
     }
     for (const inv of invoices) {
       const s = m.get(inv.clientId);
@@ -1434,14 +1448,15 @@ export default function Customers() {
       )}
 
       <div className="trc-sheet trc-crm-sheet">
-        <div className="trc-sheet__head" style={{ gridTemplateColumns: GRID }}>
+        <div className="trc-sheet__head" style={{ gridTemplateColumns: view === 'diaspora' || view === 'sortie' ? GRID_GESTES : GRID }}>
           <span>Cliente</span>
           <span>Prochain RDV</span>
           <span>Dernière visite</span>
+          <span>Au dernier RDV</span>
           <span>Dépensé</span>
           <span>Points</span>
           <span style={{ textAlign: 'center' }}>Locks</span>
-          <span />
+          {(view === 'diaspora' || view === 'sortie') && <span />}
         </div>
         {filtered.length === 0 && (
           <div className="trc-empty">
@@ -1496,7 +1511,7 @@ export default function Customers() {
             )}
             <div
               className="trc-sheet__row"
-              style={{ gridTemplateColumns: GRID, cursor: 'pointer', background: selection.has(c.id) ? 'var(--copper-50)' : undefined }}
+              style={{ gridTemplateColumns: view === 'diaspora' || view === 'sortie' ? GRID_GESTES : GRID, cursor: 'pointer', background: selection.has(c.id) ? 'var(--copper-50)' : undefined }}
               onClick={() => (selMode ? basculeSelection(c.id) : setSelId(c.id))}
             >
               <span style={{ display: 'flex', alignItems: 'center', gap: 12, minWidth: 0 }}>
@@ -1585,21 +1600,31 @@ export default function Customers() {
                 {next.iso ? (next.predicted ? `≈ ${frShortAn(next.iso)}` : frShortAn(next.iso)) : '—'}
               </span>
               <span className="trc-sub">{st?.lastISO ? relDays(st.lastISO) : 'jamais venue'}</span>
+              {/* AU DERNIER RDV — 1er décembre 2026 (voir GRID) : les gestes en
+                  français d'abord, puis le jour (avec l'année), la main et ce
+                  qu'il a coûté. Tout se relit au survol quand la ligne coupe. */}
+              {(() => {
+                const a = st?.last;
+                if (!a) return <span className="trc-sub">—</span>;
+                const noms = apptServices(a, byId).map((s) => nomEnFrancaisWa(s.name).francais);
+                const quoi = (noms.length > 3 ? [...noms.slice(0, 2), `${noms.length - 2} autres`] : noms).join(' + ') || a.forfait?.nom?.trim() || 'Rituel';
+                const net = apptNetXof(a, byId);
+                const detail = [frShortAn(a.date), (a.master ?? '').trim(), net > 0 ? fmtMoney(net, currency) : ''].filter(Boolean);
+                return (
+                  <span className="trc-dernier" title={[`${frShortAn(a.date)}${a.time ? ` à ${a.time}` : ''}`, noms.join(' + ') || quoi, ...detail.slice(1)].join(' · ')}>
+                    <span className="trc-dernier__quoi">{quoi}</span>
+                    <span className="trc-dernier__plus">{detail.join(' · ')}</span>
+                  </span>
+                );
+              })()}
               <span className="trc-money">{st && st.spend > 0 ? fmtMoney(st.spend, currency) : '—'}</span>
               <span className="trc-sub">{c.loyaltyPoints ?? 0}</span>
               {/* Nombre de locks (modèle) — renseigné directement dans la liste. */}
               <span style={{ display: 'flex', justifyContent: 'center', minWidth: 0 }} onClick={(e) => e.stopPropagation()}>
                 <LocksCell client={c} />
               </span>
-              <span className="trc-rowacts" style={view === 'diaspora' || view === 'sortie' ? { flexDirection: 'column', alignItems: 'flex-end', gap: 4 } : undefined}>
-                <button
-                  type="button"
-                  className="trc-rowact trc-rowact--rdv"
-                  onClick={(e) => { e.stopPropagation(); setRdvFor(c); }}
-                  title={`Proposer un rendez-vous à ${c.name}`}
-                >
-                  + RDV
-                </button>
+              {(view === 'diaspora' || view === 'sortie') && (
+              <span className="trc-rowacts" style={{ flexDirection: 'column', alignItems: 'flex-end', gap: 4 }}>
                 {view === 'diaspora' && (
                   <button
                     type="button"
@@ -1631,6 +1656,7 @@ export default function Customers() {
                   </button>
                 )}
               </span>
+              )}
             </div>
             </Fragment>
           );
@@ -1649,13 +1675,6 @@ export default function Customers() {
         />
       )}
 
-      {rdvFor && (
-        <RdvModal
-          onClose={() => setRdvFor(null)}
-          initial={{ clientId: rdvFor.id }}
-          title={`Rendez-vous · ${rdvFor.name.split(' ')[0]}.`}
-        />
-      )}
 
 
       {intake && <IntakeModal onClose={() => setIntake(false)} personas={personas} />}
