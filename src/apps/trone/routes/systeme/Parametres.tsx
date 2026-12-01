@@ -32,6 +32,8 @@ import { reglageDeLaReception, type ModeDeLaReception } from '../../../../shared
 import { receptionStore, useCompteDeLaReception, useReception } from '../../../../shared/reception-wa';
 import { opaleStore, useCompteDOpale, useOpale } from '../../../../shared/opale';
 import { MESSAGES_D_OPALE_PAR_JOUR, reglageDOpale, type QuiRepondWa } from '../../../../shared/opale-pur';
+import { MESSAGES_D_OPALE_PAR_HEURE_MAX, MESSAGES_D_OPALE_PAR_HEURE_MIN, freinDOpale, opaleAuPlafond } from '../../../../shared/opale-plafond-pur';
+import { dollarsDits } from '../../../../shared/maison-intelligente-pur';
 import { uid } from '../../../../shared/store';
 import {
   useModelBands, sortedBands, ecrisCalibresPartout, modelBandsStore, bandSetsStore,
@@ -1264,13 +1266,25 @@ function QuiRepondSurWhatsApp() {
   const estDirection = useEstDirection();
   const [brut] = useOpale();
   const [compte] = useCompteDOpale();
+  const [reglages] = useSettings();
   const r = reglageDOpale(brut);
   const choix = QUI_REPOND.find((q) => q.value === r.qui) ?? QUI_REPOND[1];
   const mois = new Date(Date.now() + 3_600_000).toISOString().slice(0, 7);
   const ceMois = compte?.[mois];
+  /* SON PLAFOND DU MOIS ET LE FREIN DU NUMÉRO (1er décembre 2026, audit A8) :
+     le plafond se règle au livre des crédits (Les assistants), le frein ici ;
+     la fonction lit les mêmes règles (opale-plafond-pur). */
+  const auPlafond = opaleAuPlafond({ compte, livre: reglages.livreDesCredits, mois });
+  const frein = freinDOpale(brut);
   const change = (qui: QuiRepondWa) => {
     if (!estDirection) { toast('Ce réglage appartient à la direction.'); return; }
-    opaleStore.set({ qui });
+    opaleStore.set({ ...(brut ?? {}), qui });
+  };
+  const regleLeFrein = (v: string) => {
+    if (!estDirection) { toast('Ce réglage appartient à la direction.'); return; }
+    const n = Number(v);
+    if (v.trim() === '' || !Number.isFinite(n)) return;
+    opaleStore.set({ ...(brut ?? {}), qui: r.qui, parHeure: freinDOpale({ parHeure: n }) });
   };
   return (
     <Card className="sys-section" style={{ marginTop: 18 }}>
@@ -1302,8 +1316,22 @@ function QuiRepondSurWhatsApp() {
       </div>
       <div className="mnd-muted" style={{ fontSize: 12, marginTop: 10, lineHeight: 1.55, maxWidth: 680 }}>
         Ce mois-ci : {ceMois?.appels ?? 0} appel{(ceMois?.appels ?? 0) > 1 ? 's' : ''} à Claude
-        {ceMois?.usd ? `, environ ${ceMois.usd.toLocaleString('fr-FR', { maximumFractionDigits: 2 })} $ pris sur les crédits API inclus` : ''}.
-        {` ${MESSAGES_D_OPALE_PAR_JOUR} messages au plus par numéro en vingt-quatre heures ; au-delà, l’équipe reprend.`}
+        {`, ${dollarsDits(auPlafond.depenseUsd)} sur son plafond de ${dollarsDits(auPlafond.plafondUsd)}, au prix réel de Claude, pris sur les crédits API inclus.`}
+        {auPlafond.auPlafond
+          ? ' Plafond atteint : jusqu’au 1er, Opale se tait et l’automate en réserve prend chaque tour.'
+          : ' À son plafond, Opale se tait jusqu’au 1er et l’automate en réserve prend chaque tour ; la direction est prévenue.'}
+        {' Le plafond se règle dans Les assistants, au livre des crédits.'}
+      </div>
+      <div style={{ display: 'flex', alignItems: 'center', gap: 10, flexWrap: 'wrap', marginTop: 10 }}>
+        <span className="mnd-muted" style={{ fontSize: 12 }}>Au plus</span>
+        <input
+          type="number" min={MESSAGES_D_OPALE_PAR_HEURE_MIN} max={MESSAGES_D_OPALE_PAR_HEURE_MAX} step={1}
+          className="sys-select" style={{ width: 72 }} value={frein} disabled={!estDirection}
+          aria-label="Messages d’Opale par numéro et par heure" onChange={(e) => regleLeFrein(e.target.value)}
+        />
+        <span className="mnd-muted" style={{ fontSize: 12, maxWidth: '60ch', lineHeight: 1.5 }}>
+          {`messages d’Opale par numéro et par heure, et ${MESSAGES_D_OPALE_PAR_JOUR} en vingt-quatre heures ; au-delà, l’automate en réserve prend le tour, et l’équipe est prévenue s’il ne sert pas ce numéro.`}
+        </span>
       </div>
     </Card>
   );

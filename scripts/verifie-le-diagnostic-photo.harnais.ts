@@ -598,7 +598,7 @@ const essais = async () => {
     dit('... la recommandation du catalogue vivant, la table par défaut', [['DÀNDÀN · Long', 'SÍNSIN · Reprise intégrale'], ['Huile Couronne']],
       [reco ? noms(reco.rituels) : null, reco ? noms(reco.produits) : null]);
     dit('... le texte de Claude, terminé par « À confirmer en consultation. »', 'Vos longueurs semblent sèches et vos racines ont un peu de repousse. À confirmer en consultation.', d?.data.texte);
-    dit('le compteur à part se tient : 3 000 jetons lus, 500 écrits au prix de Sonnet', [{ '2026-10': { usd: 0.0165, appels: 1, entree: 3000, sortie: 500 } }, 0.0165],
+    dit('le compteur à part se tient : 3 000 jetons lus, 500 écrits au prix de Sonnet', [{ '2026-10': { usd: 0.011, appels: 1, entree: 3000, sortie: 500 } }, 0.011],
       [m.tables.documents.find((x) => x.key === 'mnd_ia_compteur_diagnostic')?.data, d?.data.coutUsd]);
     dit('l équipe l apprend : à relire, « Awa D. · 2 photos », pas d urgence', [1, 'Diagnostic photo à relire', 'Awa D. · 2 photos', false, 'diag-1'],
       [m.alertes.length, m.alertes[0]?.titre, m.alertes[0]?.corps, m.alertes[0]?.urgent, m.alertes[0]?.diagnosticId]);
@@ -721,14 +721,15 @@ const essais = async () => {
     /* Le haiku 5.5 a son prix depuis la fusion des huit chantiers (19 octobre
        2026, au prix du 4.5) : l'inconnu de l'exemple est un vrai inconnu. */
     dit('le coût d un appel inconnu se compte au plus cher (jamais sous la vraie facture)', true, s.coutDeLAppel('claude-modele-inconnu', 1_000_000, 0) >= s.coutDeLAppel('claude-opus-5-5', 1_000_000, 0));
-    dit('... et le repli, le haiku 5.5, au prix du haiku', true, s.coutDeLAppel('claude-haiku-5-5', 1_000_000, 0) === s.coutDeLAppel('claude-haiku-4-5-20251001', 1_000_000, 0));
+    /* Le prix de l'IA, la table unique (1er décembre 2026, audit A8) : le haiku 5.5 à 0,10 $ le million jusqu'à 100 000 jetons de demande, dix fois moins que le 4.5. */
+    dit('... et le repli, le haiku 5.5, a son prix', [0.01, 0.1], [s.coutDeLAppel('claude-haiku-5-5', 100_000, 0), s.coutDeLAppel('claude-haiku-4-5-20251001', 100_000, 0)]);
   }
 };
 
 /* ── 4. LA FONCTION, LA MIGRATION, LES ÉCRANS ────────────────────────── */
 const structure = () => {
   const f = sansCommentaires(lis(SERVEUR));
-  dit('la fonction dit sa version et répond 405 à un GET', [true, true], [/const VERSION = '2026-11-18-a/.test(f), /json\(\{ error: 'method', version: VERSION \}, 405\)/.test(f)]);
+  dit('la fonction dit sa version et répond 405 à un GET', [true, true], [/const VERSION = '2026-12-01-a/.test(f), /json\(\{ error: 'method', version: VERSION \}, 405\)/.test(f)]);
   dit('la porte de Ma Couronne se juge avant le coffre et avant Claude, par la règle recopiée', [true, true, true],
     [/const laPorte = await porteDeLaCliente\(o, porte, await o\.base\.miens\(porte\)\);\s*if \(!laPorte\.ouverte\) \{/.test(f),
       /const suivie = aUnRendezVousPrisOuUneSeanceFaite\(await o\.base\.rdvs\(porte\.clientId\), jourACotonou\(maintenant\)\);/.test(f),

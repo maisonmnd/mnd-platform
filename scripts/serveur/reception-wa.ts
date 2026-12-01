@@ -59,6 +59,7 @@ import { prixSelonLeCalibre, type Bande, type PrestationTarifee } from '../../sr
 import { prixDuCatalogue } from '../../src/shared/automate-wa';
 import type { ExceptionDHoraire, HeureDeLaSemaine } from '../../src/shared/agenda-pur';
 import { memeCle, noteLeRefus } from '../../src/shared/cle-du-cron-pur';
+import { coutDeLUsage } from '../../src/shared/ia-budget-pur';
 
 declare const Deno: {
   env: { get(nom: string): string | undefined };
@@ -67,15 +68,14 @@ declare const Deno: {
 
 /* 2026-11-18-b : la consultation en affiches (plus d'avis sur photo sans rendez-vous, la consigne ne demande plus de photo)
    ET la clé du service comparée à temps constant (memeCle), son refus au journal en longueurs seules
-   (noteLeRefus), que la porte de la clé a posés en 2026-11-18-a. */
-const VERSION = '2026-11-18-b';
+   (noteLeRefus), que la porte de la clé a posés en 2026-11-18-a.
+   2026-12-01-a : le prix de l'IA, la table unique (Haiku 5.5 à 0,10 $ et 0,50 $ le million,
+   Sonnet 5.5 à 2 $ et 10 $), audit A8. */
+const VERSION = '2026-12-01-a';
 /** Haïku d'abord (rapide, sur les crédits inclus) ; Sonnet si l'identifiant n'est pas reconnu. */
 const MODELES = ['claude-haiku-5-5', 'claude-sonnet-5-5'];
-/** Le prix d'un million de jetons, en dollars, pour le compte du mois. */
-const TARIFS: Record<string, { entree: number; sortie: number }> = {
-  'claude-haiku-5-5': { entree: 1, sortie: 5 },
-  'claude-sonnet-5-5': { entree: 3, sortie: 15 },
-};
+/* Le prix d'un appel : la table unique de la Maison (ia-budget-pur, 1er décembre
+   2026, audit A8), chaque part de l'usage à son prix ; plus de tarif à elle. */
 const CLE_DU_COMPTE = 'mnd_assistant_wa_compte';
 const DELAI_CLAUDE_MS = 20_000;
 
@@ -168,12 +168,11 @@ async function compteLAppel(sb: Base, modele: string, usage: CorpsAnthropic['usa
     const mois = jourDeLaMaison(maintenantMs).slice(0, 7);
     const { data } = await sb.from('documents').select('data').eq('key', CLE_DU_COMPTE).maybeSingle();
     const avant = (data?.data ?? {}) as Record<string, { appels?: number; entree?: number; sortie?: number; usd?: number }>;
-    const t = TARIFS[modele] ?? TARIFS['claude-sonnet-5-5'];
     const e = Number(usage?.input_tokens ?? 0); const so = Number(usage?.output_tokens ?? 0);
     const m = avant[mois] ?? {};
     const neuf = {
       appels: (m.appels ?? 0) + 1, entree: (m.entree ?? 0) + e, sortie: (m.sortie ?? 0) + so,
-      usd: Math.round(((m.usd ?? 0) + (e * t.entree + so * t.sortie) / 1_000_000) * 10_000) / 10_000,
+      usd: Math.round(((m.usd ?? 0) + coutDeLUsage(modele, usage)) * 10_000) / 10_000,
     };
     await sb.from('documents').upsert({ key: CLE_DU_COMPTE, data: { ...avant, [mois]: neuf } });
   } catch (e) {

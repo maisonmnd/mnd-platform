@@ -881,7 +881,8 @@ var COMPTEURS_DU_LIVRE = [
   { cle: "mnd_tri_compte", parChantier: false, professionnel: "perle", dit: "tri des messages" },
   { cle: "mnd_ia_compteur_diagnostic", parChantier: false, professionnel: "perle", dit: "diagnostic photo" },
   { cle: "mnd_ia_compteur", parChantier: false, professionnel: "saphir", dit: "Centre de commande" },
-  { cle: "mnd_dictee_compte", parChantier: false, professionnel: RESERVE, dit: "la dictée" }
+  { cle: "mnd_dictee_compte", parChantier: false, professionnel: RESERVE, dit: "la dictée" },
+  { cle: "mnd_opale_compte", parChantier: false, professionnel: "opale", dit: "Opale sur le WhatsApp de la Maison" }
 ];
 var CLES_DES_COMPTEURS = COMPTEURS_DU_LIVRE.map((c) => c.cle);
 

@@ -42,9 +42,9 @@ import {
 export const OPALE = 'Opale';
 /** Le modèle (la consigne de l'API : le plus capable, par défaut). */
 export const MODELE_D_OPALE = 'claude-opus-5-5';
-/** Les prix du modèle, en dollars par million de jetons : entrée, sortie,
-    cache lu, cache écrit (5 minutes, 1,25 fois l'entrée). */
-export const TARIF_D_OPALE = { entree: 4, sortie: 20, cacheLu: 0.2, cacheEcrit: 5 } as const;
+/* Ses prix : ceux de la table unique de la Maison (ia-budget-pur, 1er
+   décembre 2026), et non plus une table à elle ; son compte du mois se
+   tient avec son plafond (opale-plafond-pur). */
 /** Six allers et retours d'outils au plus dans un tour, puis la main passe. */
 export const TOURS_D_OUTILS_AU_PLUS = 6;
 /** Le temps d'un tour, l'attente comprise : passé ce délai, son secours part. */
@@ -863,9 +863,6 @@ export function contexteDOpale(c: ContexteDOpale): string {
       : `EN ATTENTE DE SON OUI : le déplacement proposé ${quandDitDOpale(e.proposeLe)}, de ${placeDite({ iso: e.avant.date, heure: e.avant.time })} à ${placeDite({ iso: e.date, heure: e.heure })}. Elle dit oui : appelle « confirmer ».`);
   }
   l.push('');
-  l.push('LE CATALOGUE (identifiant · geste · durée · prix)');
-  for (const x of c.catalogue) l.push(x);
-  l.push('');
   l.push('LE FIL (les 48 dernières heures, du plus ancien au plus récent)');
   const vus = new Set(c.nouveaux.map((m) => `${m.quand}|${m.texte}`));
   for (const m of c.fil) if (!vus.has(`${m.quand}|${m.texte}`)) l.push(ligneDuFil(m));
@@ -882,6 +879,16 @@ export function contexteDOpale(c: ContexteDOpale): string {
   l.push('SES NOUVEAUX MESSAGES, AUXQUELS TU RÉPONDS MAINTENANT');
   for (const m of c.nouveaux) l.push(ligneDuFil(m));
   return l.join('\n');
+}
+
+/** LE CONTEXTE DE LA MAISON, LE MÊME POUR TOUTES (1er décembre 2026, audit
+    du Trône A8) : le catalogue, sorti du contexte d'une cliente, part en
+    second bloc de la consigne, derrière son propre repère de cache. Rien ici
+    ne change d'une cliente à l'autre ni d'un tour à l'autre (ni l'heure, ni
+    une fiche, ni un numéro) : ce début de demande reste le même, octet pour
+    octet, et Claude le relit pour une fraction du prix. */
+export function maisonDOpale(c: Pick<ContexteDOpale, 'catalogue'>): string {
+  return ['LE CONTEXTE DE LA MAISON, le même pour toutes les clientes', '', 'LE CATALOGUE (identifiant · geste · durée · prix)', ...c.catalogue].join('\n');
 }
 
 /* ── LES JUGES DU TEXTE ─────────────────────────────────────────────────
@@ -1026,13 +1033,5 @@ export function heuresDites(
       return `${jour} : ouverture exceptionnelle${de && a ? ` de ${de} à ${a}` : ''}`;
     });
   return [...base, ...ouvertures];
-}
-
-/** LE COMPTE DU MOIS, en dollars, aux prix du modèle. */
-export function coutDOpale(u: { input_tokens?: number | null; output_tokens?: number | null; cache_read_input_tokens?: number | null; cache_creation_input_tokens?: number | null } | null | undefined): number {
-  if (!u) return 0;
-  const n = (x: number | null | undefined) => (Number.isFinite(Number(x)) ? Number(x) : 0);
-  return (n(u.input_tokens) * TARIF_D_OPALE.entree + n(u.output_tokens) * TARIF_D_OPALE.sortie
-    + n(u.cache_read_input_tokens) * TARIF_D_OPALE.cacheLu + n(u.cache_creation_input_tokens) * TARIF_D_OPALE.cacheEcrit) / 1_000_000;
 }
 /* ⟨/opale⟩ */

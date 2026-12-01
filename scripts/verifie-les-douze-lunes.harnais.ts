@@ -613,6 +613,8 @@ const regles: Regle[] = [
         'automate-wa': { fichier: 'src/shared/automate-wa.ts', extrait: (s) => entre(s, 'automate-wa') },
         /* Opale (4 novembre 2026) : sa consigne, ses outils, ses juges, dans whatsapp-automate. */
         opale: { fichier: 'src/shared/opale-pur.ts', extrait: (s) => entre(s, 'opale') },
+        /* Le plafond et le frein d'Opale (1er décembre 2026, audit A8), dans whatsapp-automate. */
+        'opale-plafond': { fichier: 'src/shared/opale-plafond-pur.ts', extrait: (s) => entre(s, 'opale-plafond') },
         /* La porte d'Opale (4 novembre 2026) : jamais deux fois, pas de rappel à qui vient de confirmer, la civilité de la fiche, recopiée dans envois-partent. */
         'porte-des-modeles': { fichier: 'src/shared/porte-des-modeles-pur.ts', extrait: (s) => entre(s, 'porte-des-modeles') },
         /* Les gestes dits en francais (13 octobre 2026), recopies dans whatsapp-automate. */

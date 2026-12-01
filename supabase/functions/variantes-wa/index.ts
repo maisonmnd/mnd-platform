@@ -72,13 +72,58 @@ function lectureDesVariantes(brut, original) {
   return out;
 }
 
-// scripts/serveur/variantes-wa.ts
-var VERSION = "2026-10-30-a";
-var MODELES = ["claude-haiku-5-5", "claude-sonnet-5-5"];
-var TARIFS = {
-  "claude-haiku-5-5": { entree: 0.1, sortie: 0.5 },
-  "claude-sonnet-5-5": { entree: 2, sortie: 10 }
+// src/shared/ia-budget-pur.ts
+var PRIX_PAR_MILLION = {
+  "claude-opus-5-5": { entree: 4, sortie: 20, cacheLu: 0.2, cacheEcrit: 5, cacheEcritUneHeure: 8 },
+  "claude-sonnet-5-5": { entree: 2, sortie: 10, cacheLu: 0.1, cacheEcrit: 2.5, cacheEcritUneHeure: 4 },
+  /* Le rapide des chantiers de Perle, de la dictée, du tri, de la réception :
+     deux grilles, selon la longueur de la demande. */
+  "claude-haiku-5-5": {
+    entree: 0.1,
+    sortie: 0.5,
+    cacheLu: 0.01,
+    cacheEcrit: 0.125,
+    cacheEcritUneHeure: 0.2,
+    auDela: { jetons: 1e5, entree: 0.5, sortie: 2.5, cacheLu: 0.05, cacheEcrit: 0.625, cacheEcritUneHeure: 1 }
+  },
+  /* Les remplaçants encore nommés : le bilan rédigé, la suggestion de fiche, le Centre de commande. */
+  "claude-opus-4-8": { entree: 5, sortie: 25, cacheLu: 0.5, cacheEcrit: 6.25, cacheEcritUneHeure: 10 },
+  "claude-haiku-4-5-20251001": { entree: 1, sortie: 5, cacheLu: 0.1, cacheEcrit: 1.25, cacheEcritUneHeure: 2 }
 };
+var LE_PLUS_CHER = Object.values(PRIX_PAR_MILLION).reduce((m, p) => {
+  const g = p.auDela ?? p;
+  return {
+    entree: Math.max(m.entree, p.entree, g.entree),
+    sortie: Math.max(m.sortie, p.sortie, g.sortie),
+    cacheLu: Math.max(m.cacheLu, p.cacheLu, g.cacheLu),
+    cacheEcrit: Math.max(m.cacheEcrit, p.cacheEcrit, g.cacheEcrit),
+    cacheEcritUneHeure: Math.max(m.cacheEcritUneHeure, p.cacheEcritUneHeure, g.cacheEcritUneHeure)
+  };
+}, { entree: 0, sortie: 0, cacheLu: 0, cacheEcrit: 0, cacheEcritUneHeure: 0 });
+var nombreDeJetons = (v) => {
+  const n = Number(v);
+  return Number.isFinite(n) && n > 0 ? n : 0;
+};
+function prixDuModele(modele, jetonsDeLaDemande = 0) {
+  const p = PRIX_PAR_MILLION[modele];
+  if (!p) return LE_PLUS_CHER;
+  return p.auDela && jetonsDeLaDemande > p.auDela.jetons ? p.auDela : p;
+}
+function coutDeLUsage(modele, u) {
+  if (!u) return 0;
+  const entree = nombreDeJetons(u.input_tokens);
+  const sortie = nombreDeJetons(u.output_tokens);
+  const lu = nombreDeJetons(u.cache_read_input_tokens);
+  const ecrit = nombreDeJetons(u.cache_creation_input_tokens);
+  const uneHeure = Math.min(ecrit, nombreDeJetons(u.cache_creation?.ephemeral_1h_input_tokens));
+  const p = prixDuModele(modele, entree + lu + ecrit);
+  const brut = (entree * p.entree + sortie * p.sortie + lu * p.cacheLu + (ecrit - uneHeure) * p.cacheEcrit + uneHeure * p.cacheEcritUneHeure) / 1e6;
+  return Math.ceil(Math.round(brut * 1e10) / 1e6) / 1e4;
+}
+
+// scripts/serveur/variantes-wa.ts
+var VERSION = "2026-12-01-a";
+var MODELES = ["claude-haiku-5-5", "claude-sonnet-5-5"];
 var CLE_DU_COMPTE = "mnd_variantes_wa_compte";
 var DELAI_CLAUDE_MS = 25e3;
 var CORS = {
@@ -165,7 +210,6 @@ Deno.serve(async (req) => {
     }
     const entree = rendu.corps.content?.find((c) => c.type === "tool_use" && c.name === "variantes")?.input;
     const variantes = lectureDesVariantes(entree, texte);
-    const t = TARIFS[modele] ?? TARIFS["claude-sonnet-5-5"];
     const e = Number(rendu.corps.usage?.input_tokens ?? 0);
     const so = Number(rendu.corps.usage?.output_tokens ?? 0);
     const m0 = compte[mois] ?? {};
@@ -175,7 +219,7 @@ Deno.serve(async (req) => {
         appels: (m0.appels ?? 0) + 1,
         entree: (m0.entree ?? 0) + e,
         sortie: (m0.sortie ?? 0) + so,
-        usd: Math.round(((m0.usd ?? 0) + (e * t.entree + so * t.sortie) / 1e6) * 1e4) / 1e4
+        usd: Math.round(((m0.usd ?? 0) + coutDeLUsage(modele, rendu.corps.usage)) * 1e4) / 1e4
       } }
     });
     dis("variantes", { modele, nombre: variantes.length });

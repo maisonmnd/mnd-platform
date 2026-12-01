@@ -697,7 +697,7 @@ function LivreDesCredits({ livre, reglages, setReglages, estSouverain }: {
         <p className="ast-alerte ast-note">Des chantiers sans professionnel comptent dans la réserve : {livre.chantiersSansProfessionnel.join(', ')}.</p>
       )}
       <p className="ast-doux ast-vide">
-        Opale et Onyx tournent dans l’abonnement Claude de leur porteur : leur part ici reste à zéro. Sans compteur, le livre ne voit pas la discussion du site, le bilan rédigé, la suggestion de fiche. Une ligne passe en cuivre à {Math.round(lu.alerteA * 100)} % de son plafond, en rouge au plafond. Saphir le lit chaque matin.
+        Opale répond sur le WhatsApp de la Maison avec la clé d’API : son plafond est une vraie coupure, à son plafond elle se tait jusqu’au 1er et l’automate en réserve répond (la direction est prévenue une fois). Onyx tourne dans l’abonnement Claude de Brice : sa part ici reste à zéro. Les montants sont au prix réel de Claude depuis le 1er décembre 2026. Sans compteur, le livre ne voit pas la discussion du site, le bilan rédigé, la suggestion de fiche. Une ligne passe en cuivre à {Math.round(lu.alerteA * 100)} % de son plafond, en rouge au plafond. Saphir le lit chaque matin.
       </p>
       {estSouverain && (
         <div className="ast-gestes">

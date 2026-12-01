@@ -299,7 +299,7 @@ var STATUT_DIT = {
 var passeAuTrone = (p) => p.tourne === "session" && !p.horsDuTrone;
 var ENVELOPPE_USD = 200;
 var PLAFONDS_PAR_DEFAUT = {
-  opale: 0,
+  opale: 25,
   onyx: 0,
   cristal: 5,
   saphir: 15,
@@ -342,7 +342,10 @@ var CHANTIER_VERS_PROFESSIONNEL = {
   processus: "saphir",
   achat: "jade",
   /* Le devis par description (13 novembre 2026) : un devis est d'abord de l'argent. */
-  devis: "grenat"
+  devis: "grenat",
+  /* L'agent des rendez-vous au comptoir (18 novembre 2026) : Perle. Sans
+     cette ligne, sa dépense tombait dans la réserve (1er décembre 2026). */
+  "rendez-vous": "perle"
 };
 var COMPTEURS_DU_LIVRE = [
   { cle: "mnd_ia_compteur_huit", parChantier: true, professionnel: RESERVE, dit: "ia-maison" },
@@ -351,7 +354,8 @@ var COMPTEURS_DU_LIVRE = [
   { cle: "mnd_tri_compte", parChantier: false, professionnel: "perle", dit: "tri des messages" },
   { cle: "mnd_ia_compteur_diagnostic", parChantier: false, professionnel: "perle", dit: "diagnostic photo" },
   { cle: "mnd_ia_compteur", parChantier: false, professionnel: "saphir", dit: "Centre de commande" },
-  { cle: "mnd_dictee_compte", parChantier: false, professionnel: RESERVE, dit: "la dictée" }
+  { cle: "mnd_dictee_compte", parChantier: false, professionnel: RESERVE, dit: "la dictée" },
+  { cle: "mnd_opale_compte", parChantier: false, professionnel: "opale", dit: "Opale sur le WhatsApp de la Maison" }
 ];
 var CLES_DES_COMPTEURS = COMPTEURS_DU_LIVRE.map((c) => c.cle);
 var usdDe = (l) => {
@@ -833,7 +837,7 @@ var noteLeRefus = (porte, attendue, recue) => {
 };
 
 // scripts/serveur/conseil-du-matin.ts
-var VERSION = "2026-12-01-a";
+var VERSION = "2026-12-01-b";
 var ADRESSE = "/trone/#/assistants";
 var ETIQUETTE = "mnd-conseil";
 var ENVOI_MAX_MS = 8e3;

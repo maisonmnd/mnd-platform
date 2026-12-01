@@ -39,7 +39,8 @@ dit('« fin-photos » : le fin pour une image, le rapide pour un texte, le milie
   { image: ['claude-opus-5-5', 'claude-sonnet-5-5'], texte: ['claude-haiku-5-5', 'claude-sonnet-5-5'] }, MODELES_PAR_USAGE);
 dit('chaque modèle des huit a son prix (sinon il se compterait au plus cher)', ['claude-opus-5-5', 'claude-sonnet-5-5', 'claude-haiku-5-5'],
   [...new Set([...MODELES_PAR_USAGE.image, ...MODELES_PAR_USAGE.texte])].filter((m) => m in PRIX_PAR_MILLION));
-dit('le haiku 5.5 coûte 1 $ le million en entrée, 5 $ en sortie', [1, 5], [coutDeLAppel('claude-haiku-5-5', 1_000_000, 0), coutDeLAppel('claude-haiku-5-5', 0, 1_000_000)]);
+/* Le prix de l'IA, la table unique (1er décembre 2026, audit A8) : 0,10 $ le million en entrée jusqu'à 100 000 jetons de demande, 0,50 $ en sortie. */
+dit('le haiku 5.5 coûte 0,10 $ le million en entrée, 0,50 $ en sortie', [0.01, 0.5], [coutDeLAppel('claude-haiku-5-5', 100_000, 0), coutDeLAppel('claude-haiku-5-5', 0, 1_000_000)]);
 /* 120 $ depuis le 24 octobre 2026 (Tableau de bord intelligent, « jusqu'à 120 $ » au sélecteur). */
 dit('son plafond : 120 $, dans son propre compteur', [120, 'mnd_ia_compteur_huit'], [PLAFOND_DES_HUIT_USD, CLE_DU_COMPTEUR_DES_HUIT]);
 dit('qui peut demander : la direction tout ; un maître ce que son département ouvre ; la lettre, la direction seule ; sans rôle, rien',
@@ -205,7 +206,7 @@ const essais = async () => {
   {
     const s = serveur({ compteur: { '2026-10': { usd: 119.99, appels: 40, entree: 1, sortie: 1 } } });
     const [st, r] = await s.demande(LETTRE);
-    dit('à 119,99 $ l appel part encore ; le reste dit ce qui reste après lui', [200, 0.006, 0.004], [st, r.coutUsd, r.resteUsd]);
+    dit('à 119,99 $ l appel part encore ; le reste dit ce qui reste après lui', [200, 0.0006, 0.0094], [st, r.coutUsd, r.resteUsd]);
   }
   {
     const s = serveur({ compteur: { '2026-10': { usd: 10, appels: 4, entree: 1, sortie: 1 } } });
@@ -214,26 +215,27 @@ const essais = async () => {
   {
     const s = serveur();
     const [, r] = await s.demande(LETTRE);
-    dit('le coût du haiku pour mille jetons dans chaque sens, et une seule écriture', [0.006, 119.994, 1], [r.coutUsd, r.resteUsd, s.j.ecritures.length]);
+    dit('le coût du haiku pour mille jetons dans chaque sens, et une seule écriture', [0.0006, 119.9994, 1], [r.coutUsd, r.resteUsd, s.j.ecritures.length]);
     dit('le compteur écrit : la ligne du mois à la forme du budget, et le détail par chantier à côté',
-      { '2026-10': { usd: 0.006, appels: 1, entree: 1000, sortie: 1000 }, parChantier: { '2026-10': { lettre: { usd: 0.006, appels: 1 } } } }, s.j.ecritures[0]);
+      { '2026-10': { usd: 0.0006, appels: 1, entree: 1000, sortie: 1000 }, parChantier: { '2026-10': { lettre: { usd: 0.0006, appels: 1 } } } }, s.j.ecritures[0]);
     await s.demande(LETTRE);
     await s.demande({ ...LETTRE, chantier: 'avis' });
     dit('trois appels : le mois les cumule, chaque chantier compte les siens',
-      [{ usd: 0.018, appels: 3, entree: 3000, sortie: 3000 }, { lettre: { usd: 0.012, appels: 2 }, avis: { usd: 0.006, appels: 1 } }],
+      [{ usd: 0.0018, appels: 3, entree: 3000, sortie: 3000 }, { lettre: { usd: 0.0012, appels: 2 }, avis: { usd: 0.0006, appels: 1 } }],
       [s.compteur()['2026-10'], (s.compteur().parChantier as Record<string, unknown>)['2026-10']]);
   }
   {
     /* 23 h 30 UTC le 31 octobre = 0 h 30 à Cotonou le 1er novembre : le mois d'octobre plein ne compte plus. */
     const s = serveur({ compteur: { '2026-10': { usd: 120, appels: 40, entree: 1, sortie: 1 } }, maintenant: '2026-10-31T23:30:00Z' });
     const [st] = await s.demande(LETTRE);
-    dit('le mois est celui de Cotonou : à minuit et demie le 1er, octobre plein ne retient plus rien, et novembre s ouvre', ['2026-11', 200, { usd: 0.006, appels: 1, entree: 1000, sortie: 1000 }, { usd: 120, appels: 40, entree: 1, sortie: 1 }, { lettre: { usd: 0.006, appels: 1 } }],
+    dit('le mois est celui de Cotonou : à minuit et demie le 1er, octobre plein ne retient plus rien, et novembre s ouvre', ['2026-11', 200, { usd: 0.0006, appels: 1, entree: 1000, sortie: 1000 }, { usd: 120, appels: 40, entree: 1, sortie: 1 }, { lettre: { usd: 0.0006, appels: 1 } }],
       [moisACotonou(new Date('2026-10-31T23:30:00Z')), st, s.compteur()['2026-11'], s.compteur()['2026-10'], (s.compteur().parChantier as Record<string, unknown>)['2026-11']]);
   }
   {
-    const s = serveur({ reponses: [{ status: 200, corps: { content: [{ type: 'text', text: 'x' }], usage: { input_tokens: 100, cache_creation_input_tokens: 200, cache_read_input_tokens: 300, output_tokens: 10 } } }] });
+    const s = serveur({ reponses: [{ status: 200, corps: { content: [{ type: 'text', text: 'x' }], usage: { input_tokens: 10_000, cache_creation_input_tokens: 20_000, cache_read_input_tokens: 30_000, output_tokens: 1000 } } }] });
     const [, r] = await s.demande(LETTRE);
-    dit('le cache se compte au plein prix d entrée (prudent) : 600 jetons d entrée, 10 de sortie', [0.0007, 600, 10],
+    /* Chaque part à son prix (1er décembre 2026, audit A8) : 10 000 × 0,10 + 20 000 × 0,125 + 30 000 × 0,01 + 1 000 × 0,50, et non plus 61 000 au prix d'entrée. */
+    dit('le cache se compte chacun a son prix : 60 000 jetons d entrée au compteur, 1 000 de sortie', [0.0043, 60_000, 1000],
       [r.coutUsd, (s.j.ecritures[0]['2026-10'] as { entree: number }).entree, (s.j.ecritures[0]['2026-10'] as { sortie: number }).sortie]);
   }
   {
@@ -350,9 +352,9 @@ const essais = async () => {
       dit('... les constantes du contrat sont celles que la fonction envoie', [3, 0.01, 'claude-sonnet-5-5', 6000], [RECHERCHES_MAX_PAR_QUESTION, PRIX_DE_LA_RECHERCHE_USD, MODELE_D_INTERNET, JETONS_D_INTERNET]);
       dit('... le texte se recolle sans rien entre ses morceaux, et la source citée vient une fois', [200, 'Le taux normal est de 18 %, selon la direction des impôts.', { sources: [{ titre: 'La TVA', url: 'https://impots.exemple.bj/tva' }], recherches: 2 }],
         [st, r.texte, r.data]);
-      /* Sonnet au prix du compteur (3 $ et 15 $ le million) : 0,027 + 0,006, plus deux recherches à un centime. */
-      dit('... le coût : les jetons et un centime par recherche, au compteur du mois et du chantier, en une écriture', [0.053, 1,
-        { '2026-10': { usd: 0.053, appels: 1, entree: 9000, sortie: 400 }, parChantier: { '2026-10': { question: { usd: 0.053, appels: 1 } } } }],
+      /* Sonnet au prix de la table (2 $ et 10 $ le million, 1er décembre 2026) : 0,018 + 0,004, plus deux recherches à un centime. */
+      dit('... le coût : les jetons et un centime par recherche, au compteur du mois et du chantier, en une écriture', [0.042, 1,
+        { '2026-10': { usd: 0.042, appels: 1, entree: 9000, sortie: 400 }, parChantier: { '2026-10': { question: { usd: 0.042, appels: 1 } } } }],
         [r.coutUsd, s.j.ecritures.length, s.j.ecritures[0]]);
       dit('... un numéro glissé dans la question ne part pas', 'Quel est le taux de TVA au Bénin ? Rappeler au [numéro].', (s.j.appels[0].messages as { content: string }[])[0].content);
     }
@@ -382,14 +384,14 @@ const essais = async () => {
       dit('... la réponse est celle de la reprise ; sans citation, les trois premières vraies pages trouvées', ['Dix-huit pour cent.',
         [{ titre: 'La TVA', url: 'https://impots.exemple.bj/tva' }, { titre: 'TVA : le point', url: 'https://presse.exemple/tva' }, { titre: 'https://c.exemple/3', url: 'https://c.exemple/3' }], 2],
         [r.texte, (r.data as { sources: unknown }).sources, (r.data as { recherches: number }).recherches]);
-      dit('... et tout se compte ensemble, en une écriture : les jetons des deux appels, deux recherches', [0.053, 1, 10000, 200],
+      dit('... et tout se compte ensemble, en une écriture : les jetons des deux appels, deux recherches', [0.042, 1, 10000, 200],
         [r.coutUsd, s.j.ecritures.length, (s.j.ecritures[0]['2026-10'] as { entree: number }).entree, (s.j.ecritures[0]['2026-10'] as { sortie: number }).sortie]);
     }
     {
       const PAUSE: ReponseFausse = { status: 200, corps: { stop_reason: 'pause_turn', usage: { input_tokens: 1000, output_tokens: 10, server_tool_use: { web_search_requests: 1 } }, content: [CHERCHE] } };
       const s = serveur({ reponses: () => PAUSE });
       const [st, r] = await s.demande(QUESTION, 'jeton-de-la-gerante');
-      dit('internet : une pause sans fin s arrête à deux reprises, ne rend rien d inventé, et ce qui est dépensé reste dû', [502, 'claude', 'La recherche sur internet n’a rien rendu : reformulez la question.', 3, 1, 0.0395],
+      dit('internet : une pause sans fin s arrête à deux reprises, ne rend rien d inventé, et ce qui est dépensé reste dû', [502, 'claude', 'La recherche sur internet n’a rien rendu : reformulez la question.', 3, 1, 0.0363],
         [st, r.erreur, r.message, s.j.appels.length, s.j.ecritures.length, (s.j.ecritures[0]['2026-10'] as { usd: number }).usd]);
     }
     {
@@ -430,7 +432,7 @@ const essais = async () => {
   {
     const s = serveur({ reponses: [MODELE_INCONNU, REPONSE_TEXTE] });
     const [st, r] = await s.demande(PHOTO);
-    dit('le fin n est pas ouvert à la clé (404) : le remplaçant prend, et le coût est le sien', [200, ['claude-opus-5-5', 'claude-sonnet-5-5'], 'claude-sonnet-5-5', 0.018],
+    dit('le fin n est pas ouvert à la clé (404) : le remplaçant prend, et le coût est le sien', [200, ['claude-opus-5-5', 'claude-sonnet-5-5'], 'claude-sonnet-5-5', 0.012],
       [st, s.j.appels.map((a) => a.model), r.modele, r.coutUsd]);
   }
   {
@@ -460,7 +462,7 @@ const essais = async () => {
     const s = serveur();
     await s.demande(LETTRE);
     dit('le journal dit le chantier, le modèle, les jetons et le coût, jamais le contenu', [1, true, false],
-      [s.j.journal.length, /lettre claude-haiku-5-5 entrée=1000 sortie=1000 coût=0\.006/.test(s.j.journal[0] ?? ''), /Awa|Tu écris|Courte/.test(s.j.journal.join('\n'))]);
+      [s.j.journal.length, /lettre claude-haiku-5-5 entrée=1000 sortie=1000 coût=0\.0006 /.test(s.j.journal[0] ?? ''), /Awa|Tu écris|Courte/.test(s.j.journal.join('\n'))]);
   }
 };
 
@@ -515,7 +517,7 @@ async function vraisOutils() {
 const structure = () => {
   const brut = lis(FONCTION);
   const f = sansCommentaires(brut);
-  dit('la fonction dit sa version et répond 405 à un GET avec elle', [true, true], [/const VERSION = '2026-11-21-b';/.test(f),/if \(req\.method !== 'POST'\) return json\(\{ error: 'method', version: VERSION \}, 405\);/.test(f)]);
+  dit('la fonction dit sa version et répond 405 à un GET avec elle', [true, true], [/const VERSION = '2026-12-01-a';/.test(f),/if \(req\.method !== 'POST'\) return json\(\{ error: 'method', version: VERSION \}, 405\);/.test(f)]);
   dit('l en-tête dit Verify JWT ALLUMÉ, et les secrets qui existent déjà', [true, true, true], [/Verify JWT ALLUMÉ/.test(brut), /ANTHROPIC_API_KEY et CLE_SERVICE/.test(brut), /aucun secret nouveau/.test(brut)]);
   dit('la porte lit la personne du jeton, puis sa ligne staff (rôle)', [true, true],
     [/await admin\.auth\.getUser\(jwt\)/.test(f), /from\('staff'\)\.select\('user_id, role'\)\.eq\('user_id', uid\)\.maybeSingle\(\)/.test(f)]);

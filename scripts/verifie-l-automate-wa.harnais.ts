@@ -896,7 +896,8 @@ export default { setVapidDetails: (...a) => f.webpush.setVapidDetails(...a), sen
       const brut = lf(lit(`supabase/functions/${nom}/index.ts`));
       if (!brut) throw new Error(`fonction ${nom} introuvable`);
       const src = brut.split("'npm:@supabase/supabase-js@2'").join(`'${url}'`).split("'npm:web-push@3.6.7'").join(`'${url}'`)
-        .split("'npm:@anthropic-ai/sdk'").join(`'${url}'`);
+        /* Le SDK épinglé (1er décembre 2026, audit A8) : avec ou sans sa version. */
+        .replace(/'npm:@anthropic-ai\/sdk(?:@[0-9.]+)?'/g, `'${url}'`);
       const { transform } = await esbuild();
       const { code } = await transform(src, { loader: 'ts', format: 'esm' });
       const f = path.join(dossier(), `${nom}.mjs`);
@@ -2973,7 +2974,7 @@ const regles: Regle[] = [
       vrai('une envie de reserver apres une reponse ouvre le parcours', ['meme', 'besoin'].includes(resa.messages[0]?.etape ?? ''), resa.messages[0]?.etape);
       const fn = lf(lit(F_AUTO));
       /* `mnd_modeles_meta` s'y ajoute le 20 novembre 2026 (la dernière relance d'un rendez-vous à reprogrammer). */
-      vrai('la fonction lit les reponses de la Maison', fn.includes("'mnd_house_identity', 'mnd_reponses_maison', 'mnd_assistant_wa', 'mnd_tri_des_messages', 'mnd_model_bands', 'mnd_model_band_sets', 'mnd_opale', 'mnd_offers', 'mnd_payment_methods', 'mnd_modeles_meta']") && fn.includes("conseil: conseilDeLaMaison(docs.get('mnd_reponses_maison')),"));
+      vrai('la fonction lit les reponses de la Maison', fn.includes("'mnd_house_identity', 'mnd_reponses_maison', 'mnd_assistant_wa', 'mnd_tri_des_messages', 'mnd_model_bands', 'mnd_model_band_sets', 'mnd_opale', 'mnd_offers', 'mnd_payment_methods', 'mnd_modeles_meta', 'mnd_opale_compte']") && fn.includes("conseil: conseilDeLaMaison(docs.get('mnd_reponses_maison')),"));
       vrai('la fonction donne les prix du catalogue du jour au tour', fn.includes('...(agenda ? { prix: prixDuCatalogue(agenda.lignes.services) } : {}),'));
       vrai('le juge de la fonction ne laisse passer un prix que venu du catalogue', (fn.match(/texteSain\(toutLeTexteWa\(m\), m\.prixDuCatalogue === true\)/g) ?? []).length === 3 && !/texteSain\(toutLeTexteWa\(m\)\)/.test(fn));
       vrai('la trace porte la reponse envoyee', fn.includes('...(o.m.reponseId ? { reponse: o.m.reponseId } : {}),'));

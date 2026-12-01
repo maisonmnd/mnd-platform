@@ -57,14 +57,15 @@ egal('un nom complet devient prénom et initiale, dans les deux ordres', [
 egal('les deux barrières à la fois', pourClaude('Awa Dossou, +229 97 00 00 00', [{ prenom: 'Awa', nom: 'Dossou' }]), 'Awa D., [numéro]');
 
 /* ── 3. Le plafond (10 $ par mois, choix du 11 octobre) ── */
-egal('un million de jetons d’entrée du modèle courant coûte 3 $', coutDeLAppel('claude-sonnet-5-5', 1_000_000, 0), 3);
-egal('un modèle inconnu se compte au prix le plus haut', coutDeLAppel('modele-inconnu', 0, 1_000_000), 75);
+/* Le prix de l'IA, la table unique (1er décembre 2026, audit A8) : Sonnet 5.5 à 2 $ et 10 $, le plus cher (Opus 4.8) à 25 $ en sortie. */
+egal('un million de jetons d’entrée du modèle courant coûte 2 $', coutDeLAppel('claude-sonnet-5-5', 1_000_000, 0), 2);
+egal('un modèle inconnu se compte au prix le plus haut', coutDeLAppel('modele-inconnu', 0, 1_000_000), 25);
 egal('à 9,99 $ un appel part encore, à 10 $ plus rien', [
   peutAppeler({ '2026-10': { usd: 9.99, appels: 1, entree: 0, sortie: 0 } }, '2026-10', 10).oui,
   peutAppeler({ '2026-10': { usd: 10, appels: 1, entree: 0, sortie: 0 } }, '2026-10', 10).oui,
   peutAppeler({}, '2026-10').plafond,
 ], [true, false, 10]);
-egal('le compteur ajoute l’appel au bon mois', compteurApres({}, '2026-10', 'claude-sonnet-5-5', 1000, 1000)['2026-10'], { usd: 0.018, appels: 1, entree: 1000, sortie: 1000 });
+egal('le compteur ajoute l’appel au bon mois', compteurApres({}, '2026-10', 'claude-sonnet-5-5', 1000, 1000)['2026-10'], { usd: 0.012, appels: 1, entree: 1000, sortie: 1000 });
 
 /* ── 4. La relecture de ce que Claude rend ── */
 const relue = relisLaMission({

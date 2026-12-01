@@ -31,18 +31,16 @@ import {
   nettoieLaReponse, nomDuPosteDe, type ModeDictee, type ReglagesDictee,
 } from '../../src/shared/dictee-pur';
 import { prenomSeul } from '../../src/shared/civilite';
+import { coutDeLUsage } from '../../src/shared/ia-budget-pur';
 
 declare const Deno: {
   env: { get(nom: string): string | undefined };
   serve(f: (req: Request) => Promise<Response>): void;
 };
 
-const VERSION = '2026-11-02-a · un jeton par ordinateur';
-/** Le prix d'un million de jetons, en dollars, pour le compte du mois. */
-const TARIFS: Record<string, { entree: number; sortie: number }> = {
-  'claude-haiku-5-5': { entree: 0.1, sortie: 0.5 },
-  'claude-sonnet-5-5': { entree: 2, sortie: 10 },
-};
+const VERSION = '2026-12-01-a · le prix de l IA, la table unique d ia-budget-pur (audit A8) ; 2026-11-02-a · un jeton par ordinateur';
+/* Le prix d'un appel : la table unique de la Maison (ia-budget-pur, 1er décembre
+   2026, audit A8), chaque part de l'usage à son prix ; plus de tarif à elle. */
 const CLE_DU_COMPTE = 'mnd_dictee_compte';
 const DELAI_CLAUDE_MS = 20_000;
 /** Au-delà, la consigne grossit pour rien : les prestations les plus courantes suffisent. */
@@ -177,7 +175,6 @@ Deno.serve(async (req) => {
     }
     const propre = nettoieLaReponse(rendu.corps.content?.filter((c) => c.type === 'text').map((c) => c.text ?? '').join('\n') ?? '');
 
-    const t = TARIFS[modele] ?? TARIFS[MODELE_PAR_DEFAUT];
     const e = Number(rendu.corps.usage?.input_tokens ?? 0);
     const so = Number(rendu.corps.usage?.output_tokens ?? 0);
     const m0 = compte[mois] ?? {};
@@ -185,7 +182,7 @@ Deno.serve(async (req) => {
       key: CLE_DU_COMPTE,
       data: { ...compte, [mois]: {
         appels: (m0.appels ?? 0) + 1, entree: (m0.entree ?? 0) + e, sortie: (m0.sortie ?? 0) + so,
-        usd: Math.round(((m0.usd ?? 0) + (e * t.entree + so * t.sortie) / 1_000_000) * 10_000) / 10_000,
+        usd: Math.round(((m0.usd ?? 0) + coutDeLUsage(modele, rendu.corps.usage)) * 10_000) / 10_000,
       } },
     });
     dis('dictee', { porte, ...(poste ? { poste } : {}), mode, modele, caracteres: texte.length, source: chaine(d.source) || 'trone' });

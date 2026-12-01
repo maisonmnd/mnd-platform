@@ -328,7 +328,7 @@ const OUI = '2026-11-12T08:00:00.000Z';
   const reception = consigneDeLaReception();
   dit('la réception (l’automate en réserve) ne demande plus de photo non plus', [false, true],
     [/demande-lui une photo/.test(reception), reception.includes('ne demande aucune photo ; dis en une ligne que la Maison le regarde avec elle au rendez-vous')]);
-  dit('... et sa fonction porte la version du jour', true, /const VERSION = '2026-11-18-b';/.test(lit('scripts/serveur/reception-wa.ts')));
+  dit('... et sa fonction porte la version du jour', true, /const VERSION = '2026-12-01-a';/.test(lit('scripts/serveur/reception-wa.ts')));
   dit('le texte proposé pour « ma longueur suffit ? » ne demande plus de photo ; l’ancien est nommé pour le réglage en base', [false, true, true], [
     /photo/i.test(TEXTES_PROPOSES['r-longueur']), /rendez-vous/.test(TEXTES_PROPOSES['r-longueur']),
     lit('supabase/reglage_plus_d_avis_sur_photo_20261117.sql').split(ANCIEN_TEXTE_DE_LA_LONGUEUR).length - 1 === 2

@@ -41,7 +41,8 @@ dit('chaque porteur est Yeman ou Brice, chacun en a au moins un', [true, true],
 dit('un plafond par defaut pour chacun des dix, rien de plus', [...ID_DES_PROFESSIONNELS].sort(), Object.keys(PLAFONDS_PAR_DEFAUT).sort());
 const sommeDefaut = Object.values(PLAFONDS_PAR_DEFAUT).reduce((a, b) => a + b, 0);
 dit('les plafonds par defaut tiennent dans l enveloppe de 200 $', true, sommeDefaut <= ENVELOPPE_USD);
-dit('Opale et Onyx tournent dans l abonnement : plafond 0', [0, 0], [PLAFONDS_PAR_DEFAUT.opale, PLAFONDS_PAR_DEFAUT.onyx]);
+/* Opale répond sur le WhatsApp de la Maison avec la clé d'API : son compte entre au livre et son plafond coupe (1er décembre 2026, audit A8). */
+dit('Onyx tourne dans l abonnement : plafond 0 ; Opale a son plafond, 25 $', [25, 0], [PLAFONDS_PAR_DEFAUT.opale, PLAFONDS_PAR_DEFAUT.onyx]);
 
 /* Qui reçoit un chantier ou un compteur doit avoir un plafond : sinon son
    premier centime le met « dépassé » à l'écran. */
@@ -81,7 +82,7 @@ const vide = livreDuMois({}, MOIS);
 dit('sans compteur : onze lignes (les dix et la reserve), tout a zero, le mois rendu', [11, 0, 'ok', MOIS, 0, []],
   [vide.lignes.length, vide.totalUsd, vide.alerte, vide.mois, vide.partDeLEnveloppe, vide.chantiersSansProfessionnel]);
 dit('les lignes suivent le registre, la reserve en dernier', [...ID_DES_PROFESSIONNELS, RESERVE], vide.lignes.map((l) => l.id));
-dit('la part d un plafond nul est nulle, celle d un plafond se lit', [null, 0], [ligne(vide, 'opale')?.part, ligne(vide, 'perle')?.part]);
+dit('la part d un plafond nul est nulle, celle d un plafond se lit', [null, 0], [ligne(vide, 'onyx')?.part, ligne(vide, 'perle')?.part]);
 
 const docs = {
   mnd_ia_compteur_huit: {
@@ -109,7 +110,7 @@ dit('les appels suivent les dollars (reserve : 20 - 10 du detail, + 1 de la dict
   [ligne(l1, 'jade')?.appels, ligne(l1, 'perle')?.appels, ligne(l1, 'reserve')?.appels]);
 dit('le total est la somme des comptes du mois, les autres mois ne comptent pas', 10 + 4 + 0.25 + 0.75 + 1 + 6 + 0.5, l1.totalUsd);
 dit('la part de l enveloppe', Math.round((22.5 / 200) * 1000) / 1000, l1.partDeLEnveloppe);
-dit('Opale et Onyx restent a zero : ils ne sont sur aucun compteur', [0, 0], [ligne(l1, 'opale')?.usd, ligne(l1, 'onyx')?.usd]);
+dit('Opale (son compte absent de ces documents) et Onyx restent a zero', [0, 0], [ligne(l1, 'opale')?.usd, ligne(l1, 'onyx')?.usd]);
 dit('un autre mois ne lit que le sien', [50, 0], [ligne(livreDuMois(docs, '2026-10'), 'jade')?.usd, ligne(livreDuMois(docs, '2026-10'), 'perle')?.usd]);
 
 const nouveau = livreDuMois({ mnd_ia_compteur_huit: { [MOIS]: { usd: 2, appels: 2 }, parChantier: { [MOIS]: { inconnu: { usd: 2, appels: 2 } } } } }, MOIS);
@@ -130,7 +131,8 @@ dit('le seuil regle s applique au livre (0,9 : 50 sur 60 redevient ok)', 'ok',
   ligne(livreDuMois({ mnd_assistant_wa_compte: { [MOIS]: { usd: 50 } } }, MOIS, { alerteA: 0.9 }), 'perle')?.alerte);
 const total = (usd: number) => livreDuMois({ mnd_ia_compteur_huit: { [MOIS]: { usd } } }, MOIS);
 dit('l enveloppe : 150 ok, 160 proche, 200 depasse', ['ok', 'proche', 'depasse'], [total(150).alerte, total(160).alerte, total(200).alerte]);
-dit('la reserve garde son alerte sur ce qui reste (55 $ : 50 proche)', 'proche', ligne(total(50), 'reserve')?.alerte);
+/* La réserve : 30 $ depuis qu'Opale a son plafond de 25 $ (1er décembre 2026). */
+dit('la reserve garde son alerte sur ce qui reste (30 $ : 25 proche)', 'proche', ligne(total(25), 'reserve')?.alerte);
 
 /* ── ⑤ CHAQUE CHANTIER, CHAQUE COMPTEUR ───────────────────────────────── */
 dit('chaque chantier d ia-maison est rendu a un professionnel du registre (aucun dans la reserve par oubli)', [],
@@ -145,11 +147,11 @@ dit('les cles du livre sont uniques', CLES_DES_COMPTEURS.length, new Set(CLES_DE
 dit('chaque chantier chez le sien : la capture, le recu et le devis a Grenat, la clientele a Perle, la lettre a Cristal, le tableau de bord a Saphir, l achat a Jade', {
   capture: 'grenat', recu: 'grenat',
   cahier: 'perle', 'reponse-wa': 'perle', avis: 'perle', diagnostic: 'perle', 'fiche-du-jour': 'perle',
-  lettre: 'cristal', prevision: 'saphir', question: 'saphir', processus: 'saphir', achat: 'jade', devis: 'grenat',
+  lettre: 'cristal', prevision: 'saphir', question: 'saphir', processus: 'saphir', achat: 'jade', devis: 'grenat', 'rendez-vous': 'perle',
 }, Object.fromEntries(Object.entries(CHANTIER_VERS_PROFESSIONNEL).sort(([a], [b]) => CHANTIERS_IA.indexOf(a as never) - CHANTIERS_IA.indexOf(b as never))));
 dit('chaque compteur chez le sien', [
   ['mnd_ia_compteur_huit', RESERVE], ['mnd_assistant_wa_compte', 'perle'], ['mnd_variantes_wa_compte', 'perle'], ['mnd_tri_compte', 'perle'],
-  ['mnd_ia_compteur_diagnostic', 'perle'], ['mnd_ia_compteur', 'saphir'], ['mnd_dictee_compte', RESERVE],
+  ['mnd_ia_compteur_diagnostic', 'perle'], ['mnd_ia_compteur', 'saphir'], ['mnd_dictee_compte', RESERVE], ['mnd_opale_compte', 'opale'],
 ], COMPTEURS_DU_LIVRE.map((c) => [c.cle, c.professionnel]));
 
 /* Les compteurs écrits par les fonctions Edge : tout `documents` de la forme

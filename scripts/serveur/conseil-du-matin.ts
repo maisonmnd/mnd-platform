@@ -42,8 +42,9 @@ declare const Deno: {
 };
 
 /* 2026-11-17-a : la clé du cron se compare à temps constant (memeCle, src/shared/cle-du-cron-pur) ; un refus se note au journal en longueurs seules (noteLeRefus), la réponse 403 ne change pas.
-   2026-12-01-a : la place de la base (audit A2, 0263) : `place_de_la_base()` lue chaque matin ; à 400 Mo sur les 500 du plan gratuit, un point qui presse. */
-const VERSION = '2026-12-01-a';
+   2026-12-01-a : la place de la base (audit A2, 0263) : `place_de_la_base()` lue chaque matin ; à 400 Mo sur les 500 du plan gratuit, un point qui presse.
+   2026-12-01-b : le livre des crédits (audit A8) rend à Opale son compte (`mnd_opale_compte`, plafond 25 $ par défaut) et à Perle le chantier « rendez-vous ». */
+const VERSION = '2026-12-01-b';
 const ADRESSE = '/trone/#/assistants';
 const ETIQUETTE = 'mnd-conseil';
 /** Un appel à push-notify ne pend jamais au-delà. */

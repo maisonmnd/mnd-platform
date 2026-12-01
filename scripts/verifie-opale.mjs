@@ -138,6 +138,17 @@ const PANNES = [
   { nom: 'le retard se decale sans que rien ne tienne', fichier: AU, avant: '    if (!tient.ok && auDela === null) {', apres: '    if (false) {' },
   { nom: 'vingt minutes de retard decalent sa place', fichier: OP, avant: "  if (o.arriveeMin - o.rdvMin <= RETARD_SANS_DECALER_MIN) return 'attendue';\n", apres: '' },
   { nom: 'la consigne oublie le retard', fichier: OP, avant: 'Appelle `noter_un_retard` avec ce rendez-vous et son heure d’arrivée', apres: 'Appelle `mettre_a_reprogrammer` avec ce rendez-vous et son heure d’arrivée' },
+  /* LE PRIX DE L'IA (1er décembre 2026, audit A8) : le plafond du mois, le frein, le cache, le compte. */
+  { nom: 'le plafond du mois ne retient pas Opale', fichier: AU, avant: '  if (p.auPlafond) {\n', apres: '  if (false) {\n' },
+  { nom: 'le plafond regle au livre ne se lit pas', fichier: AU, avant: "opaleAuPlafond({ compte: docs.get(CLE_DU_COMPTE_D_OPALE), livre: docs.get('mnd_settings')?.livreDesCredits, mois });", apres: 'opaleAuPlafond({ compte: docs.get(CLE_DU_COMPTE_D_OPALE), livre: undefined, mois });' },
+  { nom: 'la direction est prevenue a chaque message', fichier: AU, avant: ".neq('data->>mois', mois).select('key');", apres: ".select('key');" },
+  { nom: 'le frein du numero ne retient pas Opale', fichier: AU, avant: '  if (opaleFreinee(count ?? 0, frein)) {', apres: '  if (false) {' },
+  { nom: 'le frein compte toute la journee', fichier: AU, avant: "new Date(ms - HEURE_DU_FREIN_MS).toISOString());", apres: "new Date(ms - 24 * HEURE_DU_FREIN_MS).toISOString());" },
+  { nom: 'le frein regle par la direction ne se lit pas', fichier: AU, avant: '  const frein = freinDOpale(docs.get(CLE_D_OPALE));', apres: '  const frein = freinDOpale(null);' },
+  { nom: 'le catalogue sort du cache', fichier: AU, avant: "{ type: 'text', text: maisonDuTour, cache_control: { type: 'ephemeral' } },", apres: "{ type: 'text', text: maisonDuTour }," },
+  { nom: 'le tour n est pas en cache', fichier: AU, avant: "tools: OUTILS_D_OPALE, messages,\n          cache_control: { type: 'ephemeral' },", apres: 'tools: OUTILS_D_OPALE, messages,' },
+  { nom: 'le catalogue de la Maison porte l heure du tour', fichier: AU, avant: '    const maisonDuTour = maisonDOpale({ catalogue });', apres: '    const maisonDuTour = `${maisonDOpale({ catalogue })}\\n${Math.random()}`;' },
+  { nom: 'le compte d Opale oublie le cache relu', fichier: AU, avant: '    m.cacheLu += positif(u?.cache_read_input_tokens);\n', apres: '' },
 ];
 
 const md5 = (rel) => createHash('md5').update(readFileSync(path.join(racine, rel))).digest('hex');

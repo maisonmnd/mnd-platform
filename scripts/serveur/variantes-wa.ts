@@ -22,19 +22,18 @@ import {
   APPELS_DE_VARIANTES_PAR_MOIS, SCHEMA_DES_VARIANTES, consigneDesVariantes, demandeDesVariantes, lectureDesVariantes,
 } from '../../src/shared/variantes-wa-pur';
 import { sansCoordonnees } from '../../src/shared/ia-anonymise-pur';
+import { coutDeLUsage } from '../../src/shared/ia-budget-pur';
 
 declare const Deno: {
   env: { get(nom: string): string | undefined };
   serve(f: (req: Request) => Promise<Response>): void;
 };
 
-const VERSION = '2026-10-30-a';
+/* 2026-12-01-a : le prix de l'IA, la table unique d'ia-budget-pur (audit A8). */
+const VERSION = '2026-12-01-a';
 const MODELES = ['claude-haiku-5-5', 'claude-sonnet-5-5'];
-/** Le prix d'un million de jetons, en dollars, pour le compte du mois. */
-const TARIFS: Record<string, { entree: number; sortie: number }> = {
-  'claude-haiku-5-5': { entree: 0.1, sortie: 0.5 },
-  'claude-sonnet-5-5': { entree: 2, sortie: 10 },
-};
+/* Le prix d'un appel : la table unique de la Maison (ia-budget-pur, 1er décembre
+   2026, audit A8), chaque part de l'usage à son prix ; plus de tarif à elle. */
 const CLE_DU_COMPTE = 'mnd_variantes_wa_compte';
 const DELAI_CLAUDE_MS = 25_000;
 
@@ -128,7 +127,6 @@ Deno.serve(async (req) => {
     const entree = rendu.corps.content?.find((c) => c.type === 'tool_use' && c.name === 'variantes')?.input;
     const variantes = lectureDesVariantes(entree, texte);
 
-    const t = TARIFS[modele] ?? TARIFS['claude-sonnet-5-5'];
     const e = Number(rendu.corps.usage?.input_tokens ?? 0);
     const so = Number(rendu.corps.usage?.output_tokens ?? 0);
     const m0 = compte[mois] ?? {};
@@ -136,7 +134,7 @@ Deno.serve(async (req) => {
       key: CLE_DU_COMPTE,
       data: { ...compte, [mois]: {
         appels: (m0.appels ?? 0) + 1, entree: (m0.entree ?? 0) + e, sortie: (m0.sortie ?? 0) + so,
-        usd: Math.round(((m0.usd ?? 0) + (e * t.entree + so * t.sortie) / 1_000_000) * 10_000) / 10_000,
+        usd: Math.round(((m0.usd ?? 0) + coutDeLUsage(modele, rendu.corps.usage)) * 10_000) / 10_000,
       } },
     });
     dis('variantes', { modele, nombre: variantes.length });

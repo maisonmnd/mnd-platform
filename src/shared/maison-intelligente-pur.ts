@@ -179,15 +179,20 @@ export const NIVEAUX = {
 /** L'enveloppe d'API comprise dans l'abonnement, par mois (credits-api-claude). */
 export const ENVELOPPE_USD = 200;
 
-/** Le plafond de chacun, en dollars par mois, dans l'enveloppe. Opale et
-    Onyx tournent dans l'abonnement Claude de leur porteur (Claude Code), pas
-    sur la clé d'API : zéro. Cristal aussi, mais les lettres de la Maison
-    écrites au Trône (chantier « lettre ») lui reviennent : cinq dollars. La
-    réserve est ce qui reste des 200 $ ; elle couvre ce que personne ne porte
-    encore (la dictée, les mois sans détail). Réglable au Trône
+/** Le plafond de chacun, en dollars par mois, dans l'enveloppe. Onyx tourne
+    dans l'abonnement Claude de Brice (Claude Code), pas sur la clé d'API :
+    zéro. Cristal aussi, mais les lettres de la Maison écrites au Trône
+    (chantier « lettre ») lui reviennent : cinq dollars. OPALE RÉPOND SUR LE
+    WHATSAPP DE LA MAISON avec la clé d'API depuis le 4 novembre 2026 : son
+    compte (`mnd_opale_compte`) entre au livre le 1er décembre 2026 (audit A8),
+    et son plafond est une vraie coupure : au plafond, l'automate en réserve
+    répond jusqu'au 1er (`opale-plafond-pur`, PLAFOND_D_OPALE_PAR_DEFAUT_USD,
+    le même nombre, comparé par verifie-le-prix-de-l-ia). La réserve est ce
+    qui reste des 200 $ ; elle couvre ce que personne ne porte encore (la
+    dictée, les mois sans détail). Réglable au Trône
     (`mnd_settings.livreDesCredits.plafonds`). */
 export const PLAFONDS_PAR_DEFAUT: Readonly<Record<string, number>> = {
-  opale: 0, onyx: 0, cristal: 5,
+  opale: 25, onyx: 0, cristal: 5,
   saphir: 15, perle: 60, ambre: 25, grenat: 15, jade: 10, topaze: 10, jaspe: 5,
 };
 export const RESERVE = 'reserve';
@@ -225,6 +230,9 @@ export const CHANTIER_VERS_PROFESSIONNEL: Readonly<Record<string, string>> = {
   achat: 'jade',
   /* Le devis par description (13 novembre 2026) : un devis est d'abord de l'argent. */
   devis: 'grenat',
+  /* L'agent des rendez-vous au comptoir (18 novembre 2026) : Perle. Sans
+     cette ligne, sa dépense tombait dans la réserve (1er décembre 2026). */
+  'rendez-vous': 'perle',
 };
 
 /** Les compteurs des fonctions qui appellent Claude, dans `documents` (tous
@@ -232,7 +240,9 @@ export const CHANTIER_VERS_PROFESSIONNEL: Readonly<Record<string, string>> = {
     2026 : ia-maison (détail par chantier), la réception et les variantes du
     WhatsApp de la Maison, le tri des messages, le diagnostic photo (éteint),
     le Centre de commande, la dictée. `discussion`, `bilan-redige` et
-    `suggest-client` n'ont pas de compteur : le livre ne peut pas les voir. */
+    `suggest-client` n'ont pas de compteur : le livre ne peut pas les voir.
+    OPALE, la plus chère (Opus 5.5 sur le WhatsApp de la Maison), y entre
+    le 1er décembre 2026 (audit A8) : appels et dollars, comme Perle. */
 export const COMPTEURS_DU_LIVRE = [
   { cle: 'mnd_ia_compteur_huit', parChantier: true, professionnel: RESERVE, dit: 'ia-maison' },
   { cle: 'mnd_assistant_wa_compte', parChantier: false, professionnel: 'perle', dit: 'réception WhatsApp' },
@@ -241,6 +251,7 @@ export const COMPTEURS_DU_LIVRE = [
   { cle: 'mnd_ia_compteur_diagnostic', parChantier: false, professionnel: 'perle', dit: 'diagnostic photo' },
   { cle: 'mnd_ia_compteur', parChantier: false, professionnel: 'saphir', dit: 'Centre de commande' },
   { cle: 'mnd_dictee_compte', parChantier: false, professionnel: RESERVE, dit: 'la dictée' },
+  { cle: 'mnd_opale_compte', parChantier: false, professionnel: 'opale', dit: 'Opale sur le WhatsApp de la Maison' },
 ] as const;
 export const CLES_DES_COMPTEURS = COMPTEURS_DU_LIVRE.map((c) => c.cle);
 

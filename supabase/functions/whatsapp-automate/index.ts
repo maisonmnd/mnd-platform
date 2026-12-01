@@ -85,7 +85,11 @@
    ═══════════════════════════════════════════════════════════════════ */
 
 import { createClient, type SupabaseClient } from 'npm:@supabase/supabase-js@2';
-import Anthropic from 'npm:@anthropic-ai/sdk';
+/* LE SDK ÉPINGLÉ (1er décembre 2026, audit A8) : 1.14.0, la version que
+   `npm:@anthropic-ai/sdk` résolvait au dernier déploiement (v93, 29 novembre
+   2026 ; 1.14.0 est paru le 24, 1.15.0 le 30 seulement). Plus de version qui
+   change seule à un déploiement : on la relève exprès, après essai. */
+import Anthropic from 'npm:@anthropic-ai/sdk@1.14.0';
 
 /* ⟨en-clair⟩ */
 /* LA PRESTATION EN CLAIR (25 novembre 2026, shared/en-clair-pur) : quelques
@@ -120,7 +124,7 @@ const enClairDuLibelle = (libelle: string, services: readonly { name?: unknown; 
 
 /** LA VERSION DE CE FICHIER, dite par le contrôle de santé. Sans elle on ne
     sait pas quel code tourne vraiment. À incrémenter à chaque déploiement. */
-const VERSION = '2026-12-01-a · le plan après la réservation : une réservation qu’Opale pose pour qui ne connaît pas encore la Maison emporte le plan pour venir, par le code, et son mot le dit ; 2026-11-29-a · la saison des fêtes : les lundis de décembre posés « Ouvert » s ouvrent, et Opale les dit ; 2026-11-25-a · les prestations en clair dans « C’est réservé » de Perle ; 2026-11-20-c · un petit service partage UNE place avec un seul voisin (placesPrises, places_prises 0242) ; 2026-11-20-b · le petit service partage l heure (une heure ou moins, chez Team, a cote de n importe quelle tete, une seule place en ligne pour les deux, 0240) ; un retard n est pas un empechement : noter_un_retard garde sa place ou la decale a son heure d arrivee, jamais liberee avant ; mettre_a_reprogrammer refuse un retard du jour ; jamais un non avant que l outil ait juge l heure ; 2026-11-20-a · la derniere relance d un rendez-vous a reprogrammer : le matin du 7e jour, le modele rdv_a_reprogrammer en deux temps (Voir des dates, Plus tard), une fois, jamais apres un stop, ni si elle a ecrit dans les 24 heures ; Voir des dates : trois dates en boutons ; Plus tard : plus aucune relance ; l equipe 48 heures apres ; 2026-11-19-b · a reprogrammer : une cliente empechee libere sa place sans annuler (mettre_a_reprogrammer, et Changer l heure tout de suite) ; trois dates en boutons, le toucher vaut son oui (reprend_si_libre, 0239) ; elle ecrit sa date : son heure, sinon la plus proche dans l heure en boutons, sinon au-dela des fauteuils, jamais deux tetes lourdes chez Team, l equipe prevenue (accommoder) ; la relance intelligente du lendemain, vers la 23e heure, trois nouvelles dates pres de ses habitudes ; 2026-11-19-a · le plan part avec le chemin : a qui demande l adresse, la localisation ou le chemin (un vocal compris), et chaque fois que le mot d Opale donne l adresse ou un lien pour venir, le plan part en image, pose par le code et non plus laisse au modele ; le lien pour venir n est pas redit ; 2026-11-18-h · deux tetes chez Team : Opale lit les places de chaque jour (places_en_ligne_du) et la tete de la cliente (ses locks dits ou ceux de sa fiche) ; Team recoit une seconde cliente a la meme heure quand l une des deux a moins de 150 locks, jamais deux lourdes, deux au plus, un maitre seul d abord ; les locks dits s ecrivent sur le rendez-vous (locksAnnonces) ; 2026-11-18-g · Opale lit l agenda sur toute la fenetre ou elle propose, et relit la journee avant chaque proposition : plus jamais « libre » puis « vient d etre prise » (le 28 au dixieme jour paraissait vide) ; 2026-11-18-f · Opale range le demarchage : quelqu un qui vend a la Maison, elle ne lui ecrit rien et le tri relit ses derniers mots (relire) pour le bloquer ou le ranger dans les propositions ; 2026-11-18-e · Opale lit les vocaux : la transcription que la réception a écrite (Whisper chez Groq) entre dans son fil et ses nouveaux messages, elle y répond comme à un message écrit ; un vocal que la Maison n a pas compris fait passer la main sans un mot, avec l alerte ; 2026-11-18-d · la confirmation du Oui de Perle se lit dans le fil d Opale comme un message automatique ; 2026-11-18-c · le Oui de Perle reserve d un toucher (perle: { ligneId }) : la place de sa proposition, sur Team, confirmee, jamais le jour meme, la cle du numero, un second Oui ne pose pas deux fois ; 2026-11-18-b · plus d avis sur photo sans rendez-vous : Opale ne passe la main pour une photo qu a une cliente qui a un rendez-vous pris ou une seance faite (rendez-vous-pris) ; aux autres, une ligne et le lien de la consultation, pose par le code  ; la decoloration se reserve comme la coloration (son atelier, La Transformation) ; une place prise en ligne ne compte comme rendez-vous pris qu une fois ferme (son oui, et son acompte s il y en a un) ; Opale ne perd aucun rendez-vous : elle voit les photos, dit le prix tout de suite (la grille), reprend une main que personne n a prise en dix minutes, reserve le jour meme une heure plus tard, garde une place a une nouvelle sans son nom, relance une fois apres trois heures ; 2026-11-17-a · le juge du serveur refuse lui aussi avant 08:30 (laPlaceTient, le rendez-vous deplace) ; la cle refusee va au journal, plus dans la reponse (cle-du-cron) ; 2026-11-16-a · plus aucun rendez-vous avant 08:30 : la place du serveur et les places proposees commencent a 08:30 (PREMIER_RENDEZ_VOUS_MIN) ; 2026-11-15-a · le rendez-vous suggere : une proposition de la Maison ne se dit pas votre rendez-vous, et l assistant le sait (fiches_du_numero 0211, prochainRdv.suggere) ; 2026-11-12-a · la place du serveur connait le jour meme du site, rien ne change pour WhatsApp (jamais le jour meme) ; 2026-11-07-a · « j ai termine » est repondu meme quand la main est passee (la pause d une personne tient) ; 2026-11-06-d · la place jugee jusqu au dernier jour du troisieme mois qui suit (place-du-serveur), Opale cherche jusqu a la meme borne ; « j ai termine mon RDV » (le message entier, formes fermees, jamais une question ni un trajet) : le rituel du jour retrouve par le numero, le montant et le lien de reglement ; sans rendez-vous du jour, le code n est demande que si le message nomme le rendez-vous, sinon Opale repond ; jamais dans les vingt premieres minutes du rituel (terminer-et-regler) ; Opale repond sur le WhatsApp de la Maison (mnd_opale), l automate en reserve ; une fiche sans date de naissance sous un payeur ne parle pas sur son numero : le payeur parle ; une fiche d enfant n est jamais la voix du numero (Opale parle au parent, la trace porte l adulte ou le payeur) ; places jusqu au jour demande, la Maison MND, confirme et jamais deplace, reprise apres un relais ; aucune offre ni remise annoncee';
+const VERSION = '2026-12-01-b · le prix de l IA : Opale comptee a la table unique de la Maison (ia-budget-pur recopiee, cache relu et cache ecrit a leur prix, mnd_opale_compte au livre des credits) ; son plafond du mois (livre des credits, 25 $ par defaut) : atteint, l automate en reserve prend chaque tour jusqu au 1er, la direction prevenue une fois (mnd_opale_plafond, push-notify direction), ni relance ni reprise par Claude ; son frein par numero (12 messages par heure, mnd_opale.parHeure) : l automate en reserve prend le tour ; le catalogue en second bloc de la consigne et le tour en cache automatique ; SDK epingle a 1.14.0 ; 2026-12-01-a · le plan après la réservation : une réservation qu’Opale pose pour qui ne connaît pas encore la Maison emporte le plan pour venir, par le code, et son mot le dit ; 2026-11-29-a · la saison des fêtes : les lundis de décembre posés « Ouvert » s ouvrent, et Opale les dit ; 2026-11-25-a · les prestations en clair dans « C’est réservé » de Perle ; 2026-11-20-c · un petit service partage UNE place avec un seul voisin (placesPrises, places_prises 0242) ; 2026-11-20-b · le petit service partage l heure (une heure ou moins, chez Team, a cote de n importe quelle tete, une seule place en ligne pour les deux, 0240) ; un retard n est pas un empechement : noter_un_retard garde sa place ou la decale a son heure d arrivee, jamais liberee avant ; mettre_a_reprogrammer refuse un retard du jour ; jamais un non avant que l outil ait juge l heure ; 2026-11-20-a · la derniere relance d un rendez-vous a reprogrammer : le matin du 7e jour, le modele rdv_a_reprogrammer en deux temps (Voir des dates, Plus tard), une fois, jamais apres un stop, ni si elle a ecrit dans les 24 heures ; Voir des dates : trois dates en boutons ; Plus tard : plus aucune relance ; l equipe 48 heures apres ; 2026-11-19-b · a reprogrammer : une cliente empechee libere sa place sans annuler (mettre_a_reprogrammer, et Changer l heure tout de suite) ; trois dates en boutons, le toucher vaut son oui (reprend_si_libre, 0239) ; elle ecrit sa date : son heure, sinon la plus proche dans l heure en boutons, sinon au-dela des fauteuils, jamais deux tetes lourdes chez Team, l equipe prevenue (accommoder) ; la relance intelligente du lendemain, vers la 23e heure, trois nouvelles dates pres de ses habitudes ; 2026-11-19-a · le plan part avec le chemin : a qui demande l adresse, la localisation ou le chemin (un vocal compris), et chaque fois que le mot d Opale donne l adresse ou un lien pour venir, le plan part en image, pose par le code et non plus laisse au modele ; le lien pour venir n est pas redit ; 2026-11-18-h · deux tetes chez Team : Opale lit les places de chaque jour (places_en_ligne_du) et la tete de la cliente (ses locks dits ou ceux de sa fiche) ; Team recoit une seconde cliente a la meme heure quand l une des deux a moins de 150 locks, jamais deux lourdes, deux au plus, un maitre seul d abord ; les locks dits s ecrivent sur le rendez-vous (locksAnnonces) ; 2026-11-18-g · Opale lit l agenda sur toute la fenetre ou elle propose, et relit la journee avant chaque proposition : plus jamais « libre » puis « vient d etre prise » (le 28 au dixieme jour paraissait vide) ; 2026-11-18-f · Opale range le demarchage : quelqu un qui vend a la Maison, elle ne lui ecrit rien et le tri relit ses derniers mots (relire) pour le bloquer ou le ranger dans les propositions ; 2026-11-18-e · Opale lit les vocaux : la transcription que la réception a écrite (Whisper chez Groq) entre dans son fil et ses nouveaux messages, elle y répond comme à un message écrit ; un vocal que la Maison n a pas compris fait passer la main sans un mot, avec l alerte ; 2026-11-18-d · la confirmation du Oui de Perle se lit dans le fil d Opale comme un message automatique ; 2026-11-18-c · le Oui de Perle reserve d un toucher (perle: { ligneId }) : la place de sa proposition, sur Team, confirmee, jamais le jour meme, la cle du numero, un second Oui ne pose pas deux fois ; 2026-11-18-b · plus d avis sur photo sans rendez-vous : Opale ne passe la main pour une photo qu a une cliente qui a un rendez-vous pris ou une seance faite (rendez-vous-pris) ; aux autres, une ligne et le lien de la consultation, pose par le code  ; la decoloration se reserve comme la coloration (son atelier, La Transformation) ; une place prise en ligne ne compte comme rendez-vous pris qu une fois ferme (son oui, et son acompte s il y en a un) ; Opale ne perd aucun rendez-vous : elle voit les photos, dit le prix tout de suite (la grille), reprend une main que personne n a prise en dix minutes, reserve le jour meme une heure plus tard, garde une place a une nouvelle sans son nom, relance une fois apres trois heures ; 2026-11-17-a · le juge du serveur refuse lui aussi avant 08:30 (laPlaceTient, le rendez-vous deplace) ; la cle refusee va au journal, plus dans la reponse (cle-du-cron) ; 2026-11-16-a · plus aucun rendez-vous avant 08:30 : la place du serveur et les places proposees commencent a 08:30 (PREMIER_RENDEZ_VOUS_MIN) ; 2026-11-15-a · le rendez-vous suggere : une proposition de la Maison ne se dit pas votre rendez-vous, et l assistant le sait (fiches_du_numero 0211, prochainRdv.suggere) ; 2026-11-12-a · la place du serveur connait le jour meme du site, rien ne change pour WhatsApp (jamais le jour meme) ; 2026-11-07-a · « j ai termine » est repondu meme quand la main est passee (la pause d une personne tient) ; 2026-11-06-d · la place jugee jusqu au dernier jour du troisieme mois qui suit (place-du-serveur), Opale cherche jusqu a la meme borne ; « j ai termine mon RDV » (le message entier, formes fermees, jamais une question ni un trajet) : le rituel du jour retrouve par le numero, le montant et le lien de reglement ; sans rendez-vous du jour, le code n est demande que si le message nomme le rendez-vous, sinon Opale repond ; jamais dans les vingt premieres minutes du rituel (terminer-et-regler) ; Opale repond sur le WhatsApp de la Maison (mnd_opale), l automate en reserve ; une fiche sans date de naissance sous un payeur ne parle pas sur son numero : le payeur parle ; une fiche d enfant n est jamais la voix du numero (Opale parle au parent, la trace porte l adulte ou le payeur) ; places jusqu au jour demande, la Maison MND, confirme et jamais deplace, reprise apres un relais ; aucune offre ni remise annoncee';
 
 /** « En train d'écrire », puis on attend : deux messages envoyés coup sur
     coup font un seul tour, celui du dernier. */
@@ -135,7 +139,7 @@ const TRANCHE_JOURS = 7;
     est peut-être coupée, on ne s'y fie pas. */
 const PLAFOND_DE_LIGNES = 1000;
 /** Les réglages que lit un tour, en une requête. */
-const DOCUMENTS_DU_TOUR = ['mnd_auto_config', 'mnd_settings', 'mnd_horaires_exceptions', 'mnd_vitrine_config', 'mnd_house_identity', 'mnd_reponses_maison', 'mnd_assistant_wa', 'mnd_tri_des_messages', 'mnd_model_bands', 'mnd_model_band_sets', 'mnd_opale', 'mnd_offers', 'mnd_payment_methods', 'mnd_modeles_meta'];
+const DOCUMENTS_DU_TOUR = ['mnd_auto_config', 'mnd_settings', 'mnd_horaires_exceptions', 'mnd_vitrine_config', 'mnd_house_identity', 'mnd_reponses_maison', 'mnd_assistant_wa', 'mnd_tri_des_messages', 'mnd_model_bands', 'mnd_model_band_sets', 'mnd_opale', 'mnd_offers', 'mnd_payment_methods', 'mnd_modeles_meta', 'mnd_opale_compte'];
 
 /* LE JOURNAL : des genres, des comptes, des étapes. JAMAIS un numéro,
    jamais un texte, jamais un jeton : un journal qui recopierait le message
@@ -5528,6 +5532,162 @@ export const seCompteAuLock = (s: PrestationTarifee): boolean =>
   !PRIX_FIXES.has(s.id) && (modeDuTarif(s) === 'lock' || !!s.paliersDeLocks?.length);
 /* ⟨/prix-calibre⟩ */
 
+/* LE PRIX DE L'IA (1er décembre 2026, audit du Trône A8) : la table unique
+   de la Maison, recopiée ENTIÈRE de src/shared/ia-budget-pur.ts par
+   `node scripts/copie-le-prix-de-l-ia.mjs` ; verifie-le-prix-de-l-ia la
+   confronte. On corrige l'original, jamais la copie. */
+// ── DÉBUT DE LA COPIE : src/shared/ia-budget-pur.ts ──
+/* LE PLAFOND DES AGENTS — 11 octobre 2026.
+
+   Choix de Yéman au sélecteur : les agents appellent Claude d'eux-mêmes
+   (briefing du matin, lundi, vendredi, rapport du mois), « avec un plafond
+   mensuel », 10 $ par mois. Au-delà, ils s'arrêtent et le disent.
+
+   LE PRIX DE L'IA, UNE SEULE TABLE — 1er décembre 2026 (audit du Trône,
+   A8, validé par Yéman : « Corriger le prix de l'IA, et voir toute la
+   dépense »). La table d'avant, « relevée vers le haut », comptait Haiku 5.5
+   dix fois trop cher, Opus 5.5 près de quatre fois, Sonnet 5.5 une fois et
+   demie : le plafond de 120 $ de Perle se fermait bien avant 120 $ réels.
+   Les prix sont désormais ceux du jour, relevés dans la référence de l'API
+   de Claude (models.md, prompt-caching.md, model-migration.md) le 1er
+   décembre 2026, en dollars par million de jetons : l'entrée, la sortie,
+   le cache relu, le cache écrit pour cinq minutes (1,25 fois l'entrée) et
+   pour une heure (2 fois). Chaque part de l'usage que Claude rend se compte
+   à son prix (`coutDeLUsage`). Seul un modèle absent de la table se compte
+   au plus cher de chaque colonne : le compteur atteint alors le plafond
+   avant la facture, jamais après. La facture réelle se lit dans la console
+   d'Anthropic.
+
+   CETTE TABLE EST LA SEULE DE LA MAISON. Une fonction Edge n'importe rien
+   du dépôt : le module se recopie ENTIER entre ses repères
+   (`node scripts/copie-le-prix-de-l-ia.mjs`) dans le Centre de commande,
+   la porte des chantiers de Perle, whatsapp-automate (Opale) et
+   diagnostic-locks (sans ses `export`) ; reception-wa, tri-des-messages, variantes-wa et
+   dictee-au-propre l'importent, et esbuild le regroupe.
+   `verifie-le-prix-de-l-ia` crie si une copie diverge, si un regroupement a
+   pris du retard, ou si un autre tarif réapparaît.
+
+   Le mois se compte à l'heure de Cotonou. MODULE PUR. */
+
+export const PLAFOND_PAR_DEFAUT_USD = 10;
+
+/** Les prix d'un modèle, en dollars par million de jetons. `auDela` : la
+    seconde grille d'un modèle dont le prix change avec la longueur de la
+    demande (Haiku 5.5, au-delà de 100 000 jetons de demande, cache compris). */
+export type PrixDUnModele = {
+  entree: number; sortie: number; cacheLu: number; cacheEcrit: number; cacheEcritUneHeure: number;
+  auDela?: { jetons: number; entree: number; sortie: number; cacheLu: number; cacheEcrit: number; cacheEcritUneHeure: number };
+};
+
+/** Dollars par million de jetons, chaque modèle que la Maison appelle, au
+    1er décembre 2026. Le cache relu vaut 0,05 fois l'entrée sur Opus 5.5 et
+    Sonnet 5.5, 0,1 fois ailleurs ; le cache écrit, 1,25 fois l'entrée pour
+    cinq minutes, 2 fois pour une heure. */
+export const PRIX_PAR_MILLION: Record<string, PrixDUnModele> = {
+  'claude-opus-5-5': { entree: 4, sortie: 20, cacheLu: 0.2, cacheEcrit: 5, cacheEcritUneHeure: 8 },
+  'claude-sonnet-5-5': { entree: 2, sortie: 10, cacheLu: 0.1, cacheEcrit: 2.5, cacheEcritUneHeure: 4 },
+  /* Le rapide des chantiers de Perle, de la dictée, du tri, de la réception :
+     deux grilles, selon la longueur de la demande. */
+  'claude-haiku-5-5': {
+    entree: 0.1, sortie: 0.5, cacheLu: 0.01, cacheEcrit: 0.125, cacheEcritUneHeure: 0.2,
+    auDela: { jetons: 100_000, entree: 0.5, sortie: 2.5, cacheLu: 0.05, cacheEcrit: 0.625, cacheEcritUneHeure: 1 },
+  },
+  /* Les remplaçants encore nommés : le bilan rédigé, la suggestion de fiche, le Centre de commande. */
+  'claude-opus-4-8': { entree: 5, sortie: 25, cacheLu: 0.5, cacheEcrit: 6.25, cacheEcritUneHeure: 10 },
+  'claude-haiku-4-5-20251001': { entree: 1, sortie: 5, cacheLu: 0.1, cacheEcrit: 1.25, cacheEcritUneHeure: 2 },
+};
+
+/** Le plus cher de chaque colonne : le prix d'un modèle que la table ne connaît pas. */
+const LE_PLUS_CHER: PrixDUnModele = Object.values(PRIX_PAR_MILLION).reduce<PrixDUnModele>((m, p) => {
+  const g = p.auDela ?? p;
+  return {
+    entree: Math.max(m.entree, p.entree, g.entree), sortie: Math.max(m.sortie, p.sortie, g.sortie),
+    cacheLu: Math.max(m.cacheLu, p.cacheLu, g.cacheLu), cacheEcrit: Math.max(m.cacheEcrit, p.cacheEcrit, g.cacheEcrit),
+    cacheEcritUneHeure: Math.max(m.cacheEcritUneHeure, p.cacheEcritUneHeure, g.cacheEcritUneHeure),
+  };
+}, { entree: 0, sortie: 0, cacheLu: 0, cacheEcrit: 0, cacheEcritUneHeure: 0 });
+
+/** L'usage que Claude rend avec chaque réponse (les champs de l'API). */
+export type UsageDeClaude = {
+  input_tokens?: number | null; output_tokens?: number | null;
+  cache_read_input_tokens?: number | null; cache_creation_input_tokens?: number | null;
+  /** Le cache écrit, par durée ; absent, tout le cache écrit l'est pour cinq minutes. */
+  cache_creation?: { ephemeral_5m_input_tokens?: number | null; ephemeral_1h_input_tokens?: number | null } | null;
+};
+
+const nombreDeJetons = (v: unknown): number => {
+  const n = Number(v);
+  return Number.isFinite(n) && n > 0 ? n : 0;
+};
+
+/** Les prix d'un modèle pour une demande de cette longueur (entrée, cache
+    écrit et cache relu ensemble). Inconnu : le plus cher de la table. */
+export function prixDuModele(modele: string, jetonsDeLaDemande = 0): PrixDUnModele {
+  const p = PRIX_PAR_MILLION[modele];
+  if (!p) return LE_PLUS_CHER;
+  return p.auDela && jetonsDeLaDemande > p.auDela.jetons ? p.auDela : p;
+}
+
+/** Le coût d'une réponse, en dollars, chaque part à son prix, arrondi au
+    centième de cent supérieur. */
+export function coutDeLUsage(modele: string, u: UsageDeClaude | null | undefined): number {
+  if (!u) return 0;
+  const entree = nombreDeJetons(u.input_tokens);
+  const sortie = nombreDeJetons(u.output_tokens);
+  const lu = nombreDeJetons(u.cache_read_input_tokens);
+  const ecrit = nombreDeJetons(u.cache_creation_input_tokens);
+  const uneHeure = Math.min(ecrit, nombreDeJetons(u.cache_creation?.ephemeral_1h_input_tokens));
+  const p = prixDuModele(modele, entree + lu + ecrit);
+  const brut = (entree * p.entree + sortie * p.sortie + lu * p.cacheLu + (ecrit - uneHeure) * p.cacheEcrit + uneHeure * p.cacheEcritUneHeure) / 1_000_000;
+  return Math.ceil(Math.round(brut * 1e10) / 1e6) / 10_000;
+}
+
+/** Le coût d'un appel compté en jetons d'entrée et de sortie seulement. */
+export function coutDeLAppel(modele: string, jetonsEntree: number, jetonsSortie: number): number {
+  return coutDeLUsage(modele, { input_tokens: jetonsEntree, output_tokens: jetonsSortie });
+}
+
+/** « 2026-10 » : le mois à Cotonou. */
+export function moisACotonou(d: Date = new Date()): string {
+  try {
+    return new Intl.DateTimeFormat('en-CA', { timeZone: 'Africa/Porto-Novo', year: 'numeric', month: '2-digit' }).format(d).slice(0, 7);
+  } catch {
+    return d.toISOString().slice(0, 7);
+  }
+}
+
+export type LigneDuCompteur = { usd: number; appels: number; entree: number; sortie: number };
+export type Compteur = Record<string, LigneDuCompteur>;
+
+export const depenseDuMois = (c: Compteur | null | undefined, mois: string): number => c?.[mois]?.usd ?? 0;
+
+/** Un appel peut-il partir ? Le plafond se lit avant l'appel : à 10 $ pile,
+    plus rien ne part. Un plafond absent ou abîmé vaut celui par défaut. */
+export function peutAppeler(c: Compteur | null | undefined, mois: string, plafondUsd?: number): { oui: boolean; reste: number; plafond: number } {
+  const plafond = Number.isFinite(plafondUsd) && (plafondUsd as number) > 0 ? (plafondUsd as number) : PLAFOND_PAR_DEFAUT_USD;
+  const depense = depenseDuMois(c, mois);
+  const reste = Math.max(0, Math.round((plafond - depense) * 10_000) / 10_000);
+  return { oui: depense < plafond, reste, plafond };
+}
+
+/** Le compteur après un appel : une ligne par mois, rien d'autre ne bouge.
+    `usd` : le coût déjà calculé sur l'usage entier (`coutDeLUsage`, le
+    cache compris) ; absent, celui des seuls jetons d'entrée et de sortie. */
+export function compteurApres(c: Compteur | null | undefined, mois: string, modele: string, entree: number, sortie: number, usd?: number): Compteur {
+  const avant = c?.[mois] ?? { usd: 0, appels: 0, entree: 0, sortie: 0 };
+  const cout = typeof usd === 'number' && Number.isFinite(usd) && usd >= 0 ? usd : coutDeLAppel(modele, entree, sortie);
+  return {
+    ...(c ?? {}),
+    [mois]: {
+      usd: Math.round((avant.usd + cout) * 10_000) / 10_000,
+      appels: avant.appels + 1,
+      entree: avant.entree + Math.max(0, entree),
+      sortie: avant.sortie + Math.max(0, sortie),
+    },
+  };
+}
+// ── FIN DE LA COPIE ──
+
 /* OPALE (4 novembre 2026), recopiée de src/shared/opale-pur.ts entre ses
    repères : la consigne, les outils, le contexte, les juges, l'état du fil. */
 /* ⟨opale⟩ */
@@ -5536,9 +5696,9 @@ export const seCompteAuLock = (s: PrestationTarifee): boolean =>
 export const OPALE = 'Opale';
 /** Le modèle (la consigne de l'API : le plus capable, par défaut). */
 export const MODELE_D_OPALE = 'claude-opus-5-5';
-/** Les prix du modèle, en dollars par million de jetons : entrée, sortie,
-    cache lu, cache écrit (5 minutes, 1,25 fois l'entrée). */
-export const TARIF_D_OPALE = { entree: 4, sortie: 20, cacheLu: 0.2, cacheEcrit: 5 } as const;
+/* Ses prix : ceux de la table unique de la Maison (ia-budget-pur, 1er
+   décembre 2026), et non plus une table à elle ; son compte du mois se
+   tient avec son plafond (opale-plafond-pur). */
 /** Six allers et retours d'outils au plus dans un tour, puis la main passe. */
 export const TOURS_D_OUTILS_AU_PLUS = 6;
 /** Le temps d'un tour, l'attente comprise : passé ce délai, son secours part. */
@@ -6357,9 +6517,6 @@ export function contexteDOpale(c: ContexteDOpale): string {
       : `EN ATTENTE DE SON OUI : le déplacement proposé ${quandDitDOpale(e.proposeLe)}, de ${placeDite({ iso: e.avant.date, heure: e.avant.time })} à ${placeDite({ iso: e.date, heure: e.heure })}. Elle dit oui : appelle « confirmer ».`);
   }
   l.push('');
-  l.push('LE CATALOGUE (identifiant · geste · durée · prix)');
-  for (const x of c.catalogue) l.push(x);
-  l.push('');
   l.push('LE FIL (les 48 dernières heures, du plus ancien au plus récent)');
   const vus = new Set(c.nouveaux.map((m) => `${m.quand}|${m.texte}`));
   for (const m of c.fil) if (!vus.has(`${m.quand}|${m.texte}`)) l.push(ligneDuFil(m));
@@ -6376,6 +6533,16 @@ export function contexteDOpale(c: ContexteDOpale): string {
   l.push('SES NOUVEAUX MESSAGES, AUXQUELS TU RÉPONDS MAINTENANT');
   for (const m of c.nouveaux) l.push(ligneDuFil(m));
   return l.join('\n');
+}
+
+/** LE CONTEXTE DE LA MAISON, LE MÊME POUR TOUTES (1er décembre 2026, audit
+    du Trône A8) : le catalogue, sorti du contexte d'une cliente, part en
+    second bloc de la consigne, derrière son propre repère de cache. Rien ici
+    ne change d'une cliente à l'autre ni d'un tour à l'autre (ni l'heure, ni
+    une fiche, ni un numéro) : ce début de demande reste le même, octet pour
+    octet, et Claude le relit pour une fraction du prix. */
+export function maisonDOpale(c: Pick<ContexteDOpale, 'catalogue'>): string {
+  return ['LE CONTEXTE DE LA MAISON, le même pour toutes les clientes', '', 'LE CATALOGUE (identifiant · geste · durée · prix)', ...c.catalogue].join('\n');
 }
 
 /* ── LES JUGES DU TEXTE ─────────────────────────────────────────────────
@@ -6521,15 +6688,108 @@ export function heuresDites(
     });
   return [...base, ...ouvertures];
 }
-
-/** LE COMPTE DU MOIS, en dollars, aux prix du modèle. */
-export function coutDOpale(u: { input_tokens?: number | null; output_tokens?: number | null; cache_read_input_tokens?: number | null; cache_creation_input_tokens?: number | null } | null | undefined): number {
-  if (!u) return 0;
-  const n = (x: number | null | undefined) => (Number.isFinite(Number(x)) ? Number(x) : 0);
-  return (n(u.input_tokens) * TARIF_D_OPALE.entree + n(u.output_tokens) * TARIF_D_OPALE.sortie
-    + n(u.cache_read_input_tokens) * TARIF_D_OPALE.cacheLu + n(u.cache_creation_input_tokens) * TARIF_D_OPALE.cacheEcrit) / 1_000_000;
-}
 /* ⟨/opale⟩ */
+
+/* LE PLAFOND ET LE FREIN D'OPALE (1er décembre 2026, audit du Trône A8),
+   recopiés de src/shared/opale-plafond-pur.ts entre leurs repères par
+   `node scripts/copie-le-prix-de-l-ia.mjs`. */
+/* ⟨opale-plafond⟩ */
+/** Le plafond du mois d'Opale, en dollars, quand la direction n'en règle pas. */
+export const PLAFOND_D_OPALE_PAR_DEFAUT_USD = 25;
+/** La borne du livre : un plafond se règle de 0 à 200 $, l'enveloppe du mois. */
+export const PLAFOND_D_OPALE_AU_PLUS_USD = 200;
+/** Le frein du numéro : messages d'Opale à un même numéro dans l'heure. */
+export const MESSAGES_D_OPALE_PAR_HEURE_PAR_DEFAUT = 12;
+export const MESSAGES_D_OPALE_PAR_HEURE_MIN = 2;
+export const MESSAGES_D_OPALE_PAR_HEURE_MAX = 40;
+export const HEURE_DU_FREIN_MS = 3_600_000;
+/** Son compte du mois, dans `documents` (une clé par mois). */
+export const CLE_DU_COMPTE_D_OPALE = 'mnd_opale_compte';
+/** La ligne qui garde le mois déjà dit à la direction : une fois par mois. */
+export const CLE_DU_PLAFOND_D_OPALE = 'mnd_opale_plafond';
+/** Où la notification mène : le livre des crédits. */
+export const ADRESSE_DU_PLAFOND_D_OPALE = '/trone/#/assistants';
+
+export type ModeDeLAutomateEnReserve = 'eteint' | 'essai' | 'ouvert';
+export type LigneDuCompteDOpale = { appels: number; entree: number; sortie: number; cacheLu: number; cacheEcrit: number; usd: number };
+
+const positif = (v: unknown): number => {
+  const n = Number(v);
+  return Number.isFinite(n) && n > 0 ? n : 0;
+};
+
+/** Le plafond réglé, lu comme le livre le lit (`plafondsComplets`) : un
+    nombre de 0 à 200 $, au centime ; sinon celui par défaut. Zéro est
+    permis : Opale se tait tout le mois. */
+export function plafondDOpale(livre: unknown): number {
+  const v = (livre as { plafonds?: Record<string, unknown> } | null | undefined)?.plafonds?.opale;
+  return typeof v === 'number' && Number.isFinite(v) && v >= 0 && v <= PLAFOND_D_OPALE_AU_PLUS_USD
+    ? Math.round(v * 100) / 100
+    : PLAFOND_D_OPALE_PAR_DEFAUT_USD;
+}
+
+/** Le frein réglé (`mnd_opale.parHeure`) : un entier ramené de 2 à 40 ;
+    absent ou illisible, 12. */
+export function freinDOpale(reglage: unknown): number {
+  const v = (reglage as { parHeure?: unknown } | null | undefined)?.parHeure;
+  if (typeof v !== 'number' || !Number.isFinite(v)) return MESSAGES_D_OPALE_PAR_HEURE_PAR_DEFAUT;
+  return Math.min(MESSAGES_D_OPALE_PAR_HEURE_MAX, Math.max(MESSAGES_D_OPALE_PAR_HEURE_MIN, Math.round(v)));
+}
+
+/** Ce qu'elle a dépensé ce mois-là, en dollars ; un compte abîmé vaut zéro. */
+export function depenseDOpale(compte: unknown, mois: string): number {
+  const l = (compte as Record<string, { usd?: unknown } | undefined> | null | undefined)?.[mois];
+  return Math.round(positif(l?.usd) * 10_000) / 10_000;
+}
+
+/** Se tait-elle ce mois-ci ? À son plafond pile, oui. */
+export function opaleAuPlafond(o: { compte: unknown; livre: unknown; mois: string }): { auPlafond: boolean; depenseUsd: number; plafondUsd: number } {
+  const plafondUsd = plafondDOpale(o.livre);
+  const depenseUsd = depenseDOpale(o.compte, o.mois);
+  return { auPlafond: depenseUsd >= plafondUsd, depenseUsd, plafondUsd };
+}
+
+/** Le frein tient : ses messages à ce numéro dans l'heure l'atteignent. */
+export const opaleFreinee = (dansLHeure: number, frein: number): boolean => positif(dansLHeure) >= frein;
+
+/** Le compte après des réponses de Claude : chaque usage au prix de la
+    table unique, chaque jeton à sa colonne. Les autres mois, et ce que la
+    ligne du mois porte d'autre, ne bougent pas. */
+export function compteDOpaleApres(tout: unknown, mois: string, modele: string, usages: readonly (UsageDeClaude | null | undefined)[]): Record<string, unknown> {
+  const avant = (tout && typeof tout === 'object' && !Array.isArray(tout) ? tout : {}) as Record<string, unknown>;
+  const lu = (avant[mois] && typeof avant[mois] === 'object' ? avant[mois] : {}) as Record<string, unknown>;
+  const m: LigneDuCompteDOpale = {
+    appels: positif(lu.appels), entree: positif(lu.entree), sortie: positif(lu.sortie),
+    cacheLu: positif(lu.cacheLu), cacheEcrit: positif(lu.cacheEcrit), usd: positif(lu.usd),
+  };
+  for (const u of usages) {
+    m.appels += 1;
+    m.entree += positif(u?.input_tokens);
+    m.sortie += positif(u?.output_tokens);
+    m.cacheLu += positif(u?.cache_read_input_tokens);
+    m.cacheEcrit += positif(u?.cache_creation_input_tokens);
+    m.usd = Math.round((m.usd + coutDeLUsage(modele, u)) * 10_000) / 10_000;
+  }
+  return { ...avant, [mois]: { ...lu, ...m } };
+}
+
+const MOIS_DU_PLAFOND = ['janvier', 'février', 'mars', 'avril', 'mai', 'juin', 'juillet', 'août', 'septembre', 'octobre', 'novembre', 'décembre'];
+const dollarsDuPlafond = (v: number): string => `${v < 10 ? v.toFixed(2).replace('.', ',') : String(Math.round(v))} $`;
+
+/** Le mot à la direction, une fois dans le mois : ce qu'elle a dépensé, qui
+    répond jusqu'au 1er, où relever le plafond. Écrit par le code. */
+export function motDuPlafondDOpale(o: { plafondUsd: number; depenseUsd: number; mois: string; automate: ModeDeLAutomateEnReserve }): { titre: string; corps: string } {
+  const [annee, m] = String(o.mois).split('-');
+  const moisDit = `${MOIS_DU_PLAFOND[Number(m) - 1] ?? ''} ${annee ?? ''}`.trim();
+  const ensuite = o.automate === 'ouvert'
+    ? 'jusqu’au 1er, l’automate en réserve répond à sa place.'
+    : `jusqu’au 1er, elle se tait, et l’automate en réserve est ${o.automate === 'eteint' ? 'éteint' : 'en essai'} : l’équipe répond à la main.`;
+  return {
+    titre: 'Opale a atteint son plafond du mois',
+    corps: `${dollarsDuPlafond(o.depenseUsd)} sur ${dollarsDuPlafond(o.plafondUsd)} en ${moisDit} : ${ensuite} Le plafond se relève dans Les assistants.`,
+  };
+}
+/* ⟨/opale-plafond⟩ */
 
 /* LES VOCAUX D'OPALE (18 novembre 2026) : la réception écoute le vocal
    (Whisper chez Groq) et écrit sa transcription sur le message ; on la lit
@@ -8198,27 +8458,72 @@ function offresDOpale(brut: any, aujourdhui: string): string[] {
     .slice(0, 3).map((o: any) => `${String(o.title ?? '').slice(0, 60)} (code ${String(o.code).slice(0, 20)}) : ${String(o.sub ?? '').slice(0, 160)} ${String(o.conditions ?? '').slice(0, 300)}`.trim());
 }
 
-/** LE COMPTE DU MOIS (`mnd_opale_compte`) : appels, jetons, dollars. Une
-    tentative ; un compte manqué n'arrête rien. */
+/** LE COMPTE DU MOIS (`mnd_opale_compte`) : appels, jetons (entrée,
+    sortie, cache relu, cache écrit), dollars au prix de la table unique
+    (`compteDOpaleApres`, 1er décembre 2026). Une tentative ; un compte
+    manqué n'arrête rien. */
 // deno-lint-ignore no-explicit-any
 async function compteDOpale(sb: Sb, usages: any[], ms: number): Promise<void> {
   if (usages.length === 0) return;
   try {
     const mois = instantACotonou(ms).iso.slice(0, 7);
-    const { data } = await sb.from('documents').select('data').eq('key', 'mnd_opale_compte').maybeSingle();
+    const { data } = await sb.from('documents').select('data').eq('key', CLE_DU_COMPTE_D_OPALE).maybeSingle();
     // deno-lint-ignore no-explicit-any
-    const tout = ((data as any)?.data && typeof (data as any).data === 'object' ? (data as any).data : {}) as Record<string, any>;
-    const m = tout[mois] ?? { appels: 0, entree: 0, sortie: 0, cacheLu: 0, usd: 0 };
-    for (const u of usages) {
-      m.appels += 1;
-      m.entree += Number(u?.input_tokens ?? 0) || 0;
-      m.sortie += Number(u?.output_tokens ?? 0) || 0;
-      m.cacheLu += Number(u?.cache_read_input_tokens ?? 0) || 0;
-      m.usd = Math.round((Number(m.usd) + coutDOpale(u)) * 10_000) / 10_000;
-    }
-    await sb.from('documents').upsert({ key: 'mnd_opale_compte', data: { ...tout, [mois]: m }, updated_at: new Date().toISOString() }, { onConflict: 'key' });
+    const tout = (data as any)?.data;
+    await sb.from('documents').upsert({ key: CLE_DU_COMPTE_D_OPALE, data: compteDOpaleApres(tout, mois, MODELE_D_OPALE, usages), updated_at: new Date().toISOString() }, { onConflict: 'key' });
   } catch (e) {
     dis('opale · compte non ecrit', { motif: String(e).slice(0, 120) });
+  }
+}
+
+/** OPALE SE RETIRE-T-ELLE DE CE TOUR ? (1er décembre 2026, audit A8)
+    `plafond` : sa dépense du mois atteint le plafond que la direction règle
+    au livre des crédits ; `frein` : ses messages à ce numéro dans l'heure
+    atteignent le frein (`mnd_opale.parHeure`). L'automate en réserve prend
+    alors le tour. Un frein illisible ne retient rien (les 40 messages par
+    24 heures tiennent toujours). */
+// deno-lint-ignore no-explicit-any
+async function opaleSeRetire(sb: Sb, numero: string, docs: Map<string, any>): Promise<'plafond' | 'frein' | null> {
+  const ms = Date.now();
+  const mois = instantACotonou(ms).iso.slice(0, 7);
+  const p = opaleAuPlafond({ compte: docs.get(CLE_DU_COMPTE_D_OPALE), livre: docs.get('mnd_settings')?.livreDesCredits, mois });
+  if (p.auPlafond) {
+    dis('opale · plafond du mois', { depense: p.depenseUsd, plafond: p.plafondUsd });
+    await laDirectionLeSaitUneFois(sb, docs, mois, p);
+    return 'plafond';
+  }
+  const frein = freinDOpale(docs.get(CLE_D_OPALE));
+  const { count, error } = await sb.from('messages_wa').select('id', { count: 'exact', head: true })
+    .eq('data->>numero', numero).eq('data->>parQui', OPALE).gte('data->>quand', new Date(ms - HEURE_DU_FREIN_MS).toISOString());
+  if (error) return null;
+  if (opaleFreinee(count ?? 0, frein)) { dis('opale · frein du numero', { dansLHeure: count, frein }); return 'frein'; }
+  return null;
+}
+
+/** LA DIRECTION LE SAIT, UNE FOIS DANS LE MOIS : la ligne
+    `mnd_opale_plafond` garde le mois déjà dit ; seule l'écriture qui le
+    change (à condition, la base départage deux tours au même instant) fait
+    partir la notification. Une panne ne retient aucun tour. */
+// deno-lint-ignore no-explicit-any
+async function laDirectionLeSaitUneFois(sb: Sb, docs: Map<string, any>, mois: string, p: { depenseUsd: number; plafondUsd: number }): Promise<void> {
+  try {
+    const le = new Date().toISOString();
+    await sb.from('documents').upsert({ key: CLE_DU_PLAFOND_D_OPALE, data: { mois: '' }, updated_at: le }, { onConflict: 'key', ignoreDuplicates: true });
+    const { data, error } = await sb.from('documents').update({ data: { mois, le, depenseUsd: p.depenseUsd, plafondUsd: p.plafondUsd }, updated_at: le })
+      .eq('key', CLE_DU_PLAFOND_D_OPALE).neq('data->>mois', mois).select('key');
+    if (error || !Array.isArray(data) || data.length === 0) return;
+    const mot = motDuPlafondDOpale({ ...p, mois, automate: reglageDeLAutomate(docs.get('mnd_auto_config')?.automateWa).mode });
+    const base = (Deno.env.get('SUPABASE_URL') ?? '').replace(/\/$/, '');
+    const cle = (Deno.env.get('CLE_SERVICE') ?? Deno.env.get('SUPABASE_SERVICE_ROLE_KEY') ?? '').trim();
+    if (!base || !cle) return;
+    const res = await fetch(`${base}/functions/v1/push-notify`, {
+      method: 'POST', signal: AbortSignal.timeout(8_000),
+      headers: { 'content-type': 'application/json', authorization: `Bearer ${cle}` },
+      body: JSON.stringify({ mode: 'direction', title: mot.titre, body: mot.corps, url: ADRESSE_DU_PLAFOND_D_OPALE }),
+    });
+    dis('opale · plafond dit a la direction', { statut: res.status });
+  } catch (e) {
+    dis('opale · plafond non dit', { motif: String(e).slice(0, 120) });
   }
 }
 
@@ -9343,13 +9648,24 @@ async function unTourDOpale(
       ],
     }];
     let relu = false;
+    /* LE CACHE (1er décembre 2026, audit A8) : les outils et la consigne,
+       puis le catalogue (`maisonDOpale`, le même pour toutes, sans heure ni
+       fiche), chacun derrière son repère ; et le tour lui-même (le cache
+       automatique, `cache_control` en tête de la demande) : du deuxième au
+       septième appel d'un même message, son contexte se relit au lieu de se
+       repayer. */
+    const maisonDuTour = maisonDOpale({ catalogue });
     try {
       for (let i = 0; i <= TOURS_D_OUTILS_AU_PLUS + 1; i += 1) {
         if (Date.now() - debut > DUREE_D_UN_TOUR_D_OPALE_MS || i > TOURS_D_OUTILS_AU_PLUS) { dis('opale · tour trop long'); secours = true; break; }
         const r = await claude.messages.create({
           model: MODELE_D_OPALE, max_tokens: 4000,
-          system: [{ type: 'text', text: consigneDOpale(), cache_control: { type: 'ephemeral' } }],
+          system: [
+            { type: 'text', text: consigneDOpale(), cache_control: { type: 'ephemeral' } },
+            { type: 'text', text: maisonDuTour, cache_control: { type: 'ephemeral' } },
+          ],
           tools: OUTILS_D_OPALE, messages,
+          cache_control: { type: 'ephemeral' },
         });
         usages.push(r?.usage);
         if (r?.stop_reason === 'refusal') { dis('opale · refus du modele'); secours = true; break; }
@@ -9540,8 +9856,11 @@ async function lesRelancesDOpale(sb: Sb, o: { jeton: string; phoneId: string }):
   if (error) { dis('relances · fils illisibles', { motif: error.message.slice(0, 120) }); return { relancees: 0, vues: 0, raison: 'fils illisibles' }; }
   let relancees = 0;
   let vues = 0;
+  /* AU PLAFOND DU MOIS (1er décembre 2026, audit A8), Claude ne relance
+     personne ; la relance du lendemain d'un report, écrite par le code, part. */
+  const auPlafond = opaleAuPlafond({ compte: docs.get(CLE_DU_COMPTE_D_OPALE), livre: docs.get('mnd_settings')?.livreDesCredits, mois: instantACotonou(ms).iso.slice(0, 7) }).auPlafond;
   for (const l of (data ?? []) as Ligne[]) {
-    if (relancees >= RELANCES_PAR_PASSAGE) break;
+    if (auPlafond || relancees >= RELANCES_PAR_PASSAGE) break;
     const d = l.data ?? {};
     const numero = numeroWa(String(d.numero ?? ''));
     if (numero.length < 8 || !String(l.id).startsWith('fil-')) continue;
@@ -9690,6 +10009,11 @@ async function reprendAvecOpale(
     if (d.sens === 'entrant' && d.waId) attente.unshift(String(d.waId));
   }
   if (attente.length === 0) return { repris: true, etape: 'besoin' };
+  /* AU PLAFOND DU MOIS (1er décembre 2026, audit A8) : Claude n'est pas
+     appelé ; le prochain message de la cliente ira à l'automate en réserve. */
+  if (opaleAuPlafond({ compte: docs.get(CLE_DU_COMPTE_D_OPALE), livre: docs.get('mnd_settings')?.livreDesCredits, mois: instantACotonou(ms).iso.slice(0, 7) }).auPlafond) {
+    return { repris: false, raison: 'plafond' };
+  }
   const cfg = docs.get('mnd_auto_config') ?? {};
   const maison = {
     nom: String(docs.get('mnd_house_identity')?.nom ?? '').trim() || 'Maison MND',
@@ -9725,12 +10049,19 @@ async function servirLeNumero(sb: Sb, o: Appel): Promise<Reponse> {
       itineraire: typeof cfg?.itineraire === 'string' ? cfg.itineraire : '',
       carte: typeof cfg?.mapsLink === 'string' ? cfg.mapsLink : '',
     };
-    for (let essai = 0; essai < 2; essai += 1) {
+    /* SON PLAFOND DU MOIS, LE FREIN DU NUMÉRO (1er décembre 2026, audit
+       A8) : atteints, Opale se retire de ce tour et l'automate en réserve le
+       prend, plus bas, comme si la direction l'avait choisi. */
+    const retrait = await opaleSeRetire(sb, o.numero, docs);
+    for (let essai = 0; !retrait && essai < 2; essai += 1) {
       const r = await unTourDOpale(sb, o, docs, reglage, maisonDOpale, essai);
       if (r !== 'rejoue') return r;
     }
-    dis('opale · le fil a bouge deux fois pendant le tour : la Maison repond elle-meme');
-    return { pris: false };
+    if (!retrait) {
+      dis('opale · le fil a bouge deux fois pendant le tour : la Maison repond elle-meme');
+      return { pris: false };
+    }
+    dis('opale · l automate en reserve prend le tour', { pourquoi: retrait });
   }
   /* ① L'INTERRUPTEUR, avant toute autre lecture : éteint, personne ; en
      essai, les numéros listés seulement ; ouvert, les clientes. */

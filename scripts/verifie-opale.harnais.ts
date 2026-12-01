@@ -243,6 +243,11 @@ let numeroWa = 0;
     return new Response(JSON.stringify({ messages: [{ id: `wamid.banc${++numeroWa}` }] }), { status: 200 });
   }
   /* La fonction terminer-et-regler (6 novembre 2026) : ce que le banc lui fait répondre, et ce qu'on lui a demandé. */
+  /* Le plafond d'Opale dit à la direction (1er décembre 2026, audit A8). */
+  if (String(url).includes('/functions/v1/push-notify')) {
+    POUSSEES.push(JSON.parse(String(init?.body ?? '{}')));
+    return new Response(JSON.stringify({ sent: 1 }), { status: 200 });
+  }
   if (String(url).includes('/functions/v1/terminer-et-regler')) {
     FINS.push({ corps: JSON.parse(String(init?.body ?? '{}')), cle: String((init as { headers?: Record<string, string> } | undefined)?.headers?.authorization ?? '') });
     return REPONSE_DE_LA_FIN ? new Response(JSON.stringify(REPONSE_DE_LA_FIN), { status: 200 }) : new Response('{}', { status: 500 });
@@ -250,6 +255,7 @@ let numeroWa = 0;
   return new Response(JSON.stringify({ verdict: '' }), { status: 200 });
 };
 const FINS: { corps: any; cle: string }[] = [];
+const POUSSEES: any[] = [];
 let REPONSE_DE_LA_FIN: Record<string, unknown> | null = null;
 (globalThis as any).setTimeout = (f: () => void) => { queueMicrotask(f); return 0; };
 console.log = ((log) => (...a: unknown[]) => { if (typeof a[0] === 'string' && /^(OK|ECHEC)/.test(a[0])) log(...a); })(console.log.bind(console));
@@ -500,7 +506,8 @@ await import('../supabase/functions/whatsapp-automate/index.ts');
 /* ══ 11. LE PLAFOND, LE PLAN ══ */
 {
   decor();
-  for (let i = 0; i < MESSAGES_D_OPALE_PAR_JOUR; i++) table('messages_wa').push({ id: `wa-o${i}`, data: { sens: 'sortant', numero: NUM, parQui: OPALE, quand: new Date(Date.now() - 60_000).toISOString(), texte: 'x' } });
+  /* Il y a deux heures : le frein de l'heure (1er décembre 2026, audit A8) ne les voit pas, le plafond de 24 heures seul les juge. */
+  for (let i = 0; i < MESSAGES_D_OPALE_PAR_JOUR; i++) table('messages_wa').push({ id: `wa-o${i}`, data: { sens: 'sortant', numero: NUM, parQui: OPALE, quand: new Date(Date.now() - 2 * 3_600_000).toISOString(), texte: 'x' } });
   const w = elleEcrit(NUM, 'Encore une question');
   FILE = [{ texte: 'ne doit pas partir' }];
   const r = await tour(NUM, [w]);
@@ -732,7 +739,7 @@ await import('../supabase/functions/whatsapp-automate/index.ts');
   const w = brut('supabase/functions/whatsapp-webhook/index.ts');
   dit('le webhook laisse 120 s au tour d Opale', true, /const AUTOMATE_EN_FOND_MS = 120_000;/.test(w));
   const a = brut('supabase/functions/whatsapp-automate/index.ts');
-  dit('la fonction importe le SDK, et sa version le dit', [true, true], [a.includes("import Anthropic from 'npm:@anthropic-ai/sdk';"), /const VERSION = '20\d{2}-\d{2}-\d{2}-[a-z] · [^']*Opale repond sur le WhatsApp de la Maison/.test(a)]);
+  dit('la fonction importe le SDK, et sa version le dit', [true, true], [a.includes("import Anthropic from 'npm:@anthropic-ai/sdk@1.14.0';"), /const VERSION = '20\d{2}-\d{2}-\d{2}-[a-z] · [^']*Opale repond sur le WhatsApp de la Maison/.test(a)]);
 }
 
 /* ══ 14. « J'AI TERMINÉ MON RDV » : la porte du WhatsApp (6 novembre 2026) ══
@@ -1441,6 +1448,82 @@ await import('../supabase/functions/whatsapp-automate/index.ts');
     consigneT.includes('Appelle `noter_un_retard`'), consigneT.includes('jamais un simple retard'),
     consigneT.includes('Ta boussole : la Maison veut des rendez-vous'), consigneT.includes('ou vient pour un petit service (une heure au plus)')]);
   aHeure(null);
+}
+
+/* ══ 12. LE PRIX DE L'IA : LE PLAFOND DU MOIS, LE FREIN, LE CACHE, LE COMPTE (1er décembre 2026, audit A8) ══ */
+{
+  const MOIS = new Date(Date.now() + 3_600_000).toISOString().slice(0, 7);
+  const d_opale = () => DEMANDES.filter((d) => d.model === 'claude-opus-5-5').length;
+  const compte = () => table('documents').find((l) => l.key === 'mnd_opale_compte')?.data ?? null;
+
+  /* Au plafond du mois (25 $ par défaut) : l'automate en réserve prend le tour, la direction le sait une fois. */
+  decor();
+  POUSSEES.length = 0;
+  table('documents').push({ key: 'mnd_opale_compte', data: { [MOIS]: { usd: 25, appels: 300 } } });
+  FILE = [{ texte: 'ne doit pas partir' }];
+  const r1 = await tour(NUM, [elleEcrit(NUM, 'Bonjour, une place samedi ?')]);
+  dit('PLAFOND : a 25 $ dans le mois, Claude n est pas appele ; l automate en essai ne sert pas ce numero, la Maison est prevenue', [0, false, 0], [d_opale(), r1.pris, META.length]);
+  dit('PLAFOND : la direction le sait, par push-notify en mode direction, vers le livre des credits', [1, 'direction', '/trone/#/assistants', 'Opale a atteint son plafond du mois'],
+    [POUSSEES.length, POUSSEES[0]?.mode, POUSSEES[0]?.url, POUSSEES[0]?.title]);
+  await tour(NUM, [elleEcrit(NUM, 'Allo ?')]);
+  dit('PLAFOND : une seule fois dans le mois, le mois garde', [1, MOIS], [POUSSEES.length, table('documents').find((l) => l.key === 'mnd_opale_plafond')?.data?.mois]);
+  const r2 = await tour('22990000009', [elleEcrit('22990000009', 'Bonjour')], 'equipe');
+  dit('PLAFOND : le numero d essai de l automate est servi par l automate, sans Claude', [true, 0], [r2.pris, d_opale()]);
+
+  /* Le plafond se règle au livre des crédits : relevé à 40 $, elle parle de nouveau. */
+  decor();
+  table('documents').find((l) => l.key === 'mnd_settings')!.data.livreDesCredits = { plafonds: { opale: 40 } };
+  table('documents').push({ key: 'mnd_opale_compte', data: { [MOIS]: { usd: 25, appels: 300 } } });
+  FILE = [{ texte: 'Avec plaisir, Mme Akouele.' }];
+  const r3 = await tour(NUM, [elleEcrit(NUM, 'Bonjour')]);
+  dit('PLAFOND : releve a 40 $ au livre, Opale repond', [true, 1, 1], [r3.pris, d_opale(), META.length]);
+
+  /* Le frein du numéro : douze messages d'Opale dans l'heure. */
+  const dits = (k: number, ilYa: number) => { for (let i = 0; i < k; i++) table('messages_wa').push({ id: `wa-frein${i}`, data: { sens: 'sortant', numero: NUM, parQui: OPALE, quand: new Date(Date.now() - ilYa).toISOString(), texte: 'x' } }); };
+  decor();
+  dits(12, 10 * 60_000);
+  FILE = [{ texte: 'ne doit pas partir' }];
+  const r4 = await tour(NUM, [elleEcrit(NUM, 'Encore une question')]);
+  dit('FREIN : douze messages d Opale dans l heure, Claude n est pas appele, la Maison est prevenue', [0, false, 0], [d_opale(), r4.pris, META.length]);
+  decor();
+  dits(11, 10 * 60_000);
+  FILE = [{ texte: 'Bien sûr, Mme Akouele.' }];
+  const r5 = await tour(NUM, [elleEcrit(NUM, 'Encore une question')]);
+  dit('FREIN : onze, elle repond', [true, 1], [r5.pris, d_opale()]);
+  decor();
+  dits(12, 70 * 60_000);
+  FILE = [{ texte: 'Bien sûr, Mme Akouele.' }];
+  const r6 = await tour(NUM, [elleEcrit(NUM, 'Encore une question')]);
+  dit('FREIN : douze il y a plus d une heure ne comptent plus', [true, 1], [r6.pris, d_opale()]);
+  decor();
+  table('documents').find((l) => l.key === CLE_D_OPALE)!.data.parHeure = 20;
+  dits(12, 10 * 60_000);
+  FILE = [{ texte: 'Bien sûr, Mme Akouele.' }];
+  const r7 = await tour(NUM, [elleEcrit(NUM, 'Encore une question')]);
+  dit('FREIN : regle a vingt par la direction, douze laissent parler', [true, 1], [r7.pris, d_opale()]);
+
+  /* Le cache et le compte : la consigne, puis le catalogue de la Maison, chacun derrière son repère ; le tour en cache automatique. */
+  decor();
+  FILE = [
+    { outils: [{ name: 'chercher_des_places', input: { gestes: ['sv-plt-05-ess-c'], jour: J1 } }] },
+    { texte: `Avec plaisir, Mme Akouele. Je peux vous recevoir ${J1} à 9 h.` },
+  ];
+  await tour(NUM, [elleEcrit(NUM, 'Un shampoing mardi ?')]);
+  const d0 = DEMANDES[0];
+  dit('CACHE : deux blocs de consigne, chacun derriere son repere ; le catalogue dans le second, plus dans le contexte de la cliente ; le tour en cache automatique', [2, 'ephemeral', 'ephemeral', true, false, 'ephemeral'], [
+    d0?.system?.length, d0?.system?.[0]?.cache_control?.type, d0?.system?.[1]?.cache_control?.type,
+    String(d0?.system?.[1]?.text ?? '').includes('LE CATALOGUE') && String(d0?.system?.[1]?.text ?? '').includes('sv-plt-05-ess-c'),
+    String(d0?.messages?.[0]?.content ?? '').includes('LE CATALOGUE'), d0?.cache_control?.type,
+  ]);
+  dit('CACHE : le second appel du meme tour envoie le meme debut, octet pour octet', true, JSON.stringify(DEMANDES[1]?.system) === JSON.stringify(d0?.system));
+  /* Deux usages : l'outil (1 000 en entrée, 50 en sortie, 4 000 relus), le texte (1 000, 60) ; Opus 5.5 à 4 $, 20 $, 0,20 $ le million. */
+  dit('COMPTE : chaque appel, chaque jeton a sa colonne, au prix de la table unique', { appels: 2, entree: 2000, sortie: 110, cacheLu: 4000, cacheEcrit: 0, usd: 0.011 }, compte()?.[MOIS]);
+  const systemeDuPremier = JSON.stringify(d0?.system);
+  DEMANDES.length = 0;
+  table('clients').push({ id: 'cl-banc-b', data: { name: 'Bénédicte Banc', civilite: 'madame', phone: '+229 01 90 00 00 02' } });
+  FILE = [{ texte: 'Avec plaisir, Mme Bénédicte.' }];
+  await tour(INCONNUE, [elleEcrit(INCONNUE, 'Bonjour')]);
+  dit('CACHE : une autre cliente, un autre numero : le meme debut de demande (consigne et catalogue)', true, JSON.stringify(DEMANDES[0]?.system) === systemeDuPremier);
 }
 
 console.log(`${ko ? 'ECHEC' : 'OK   '} ${n} controles, ${ko} echec(s)`);

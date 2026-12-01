@@ -418,6 +418,8 @@ export function ComposeurWhatsApp({ fil, texte, surTexte, cite, surCite, poignee
         const r = (data ?? {}) as { repris?: boolean; raison?: string; etape?: string };
         if (r.repris) toast(avecOpale ? 'Opale a repris la conversation.' : `L’automate a repris : il a renvoyé « ${etapeDite(r.etape)} ».`);
         else if (r.raison === 'fenetre') toast(`Rendu à ${leQui}. Elle n’a pas écrit depuis plus de 24 h : WhatsApp empêche d’écrire le premier, la reprise se fera à son prochain message.`);
+        /* Opale à son plafond du mois (1er décembre 2026, audit A8). */
+        else if (r.raison === 'plafond') toast('Opale a atteint son plafond du mois : l’automate en réserve répondra au prochain message de la cliente.');
         else toast(attendre);
       }, () => toast(attendre));
   };
