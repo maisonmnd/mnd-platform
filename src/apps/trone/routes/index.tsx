@@ -210,6 +210,8 @@ const NAV_DES_ECRANS: TroneGroup[] = [
       /* MTN MOMO, UNE PAGE À PART (11 novembre 2026, Yéman) : la collecte et le décaissement, hors d'Encaissements ; la direction seule. */
       { path: '/mtn', label: 'MTN MoMo', icon: Smartphone, Component: lazy(() => import('./finances/MtnMoMo')) },
       { path: '/coffre', label: 'Coffre-fort', icon: Landmark, Component: lazy(() => import('./finances/Coffre')) },
+      /* LA TRÉSORERIE (1er décembre 2026, audit B8) : la position de la Maison, le rapprochement MTN, la courbe des 30 jours ; la direction seule. Un onglet de « Caisses & coffre », sans rubrique de plus. */
+      { path: '/tresorerie', horsMenu: true, label: 'La trésorerie', icon: Coins, Component: lazy(() => import('./finances/Tresorerie')) },
       /* LES CRÉANCES (26 août) — ce que la Maison attend, rangé par ÂGE. Le dû
          se lisait rituel par rituel dans le Carnet : on savait qu'on attendait
          de l'argent, jamais depuis quand ni de qui d'abord. */
@@ -401,7 +403,7 @@ export const REUNIONS: readonly Reunion[] = [
   { hote: '/calendrier', titre: 'Rendez-vous', onglets: [{ path: '/calendrier', label: 'Le calendrier' }, { path: '/carnet', label: 'Carnet' }] },
   { hote: '/home-rituals', titre: 'Stock & Achats', onglets: [{ path: '/home-rituals', label: 'Stock & achats' }, { path: '/fournisseurs', label: 'Les fournisseurs' }] },
   { hote: '/comptes', titre: 'Avoirs & cartes cadeaux', onglets: [{ path: '/comptes', label: 'Comptes & avoirs' }, { path: '/cartes-cadeaux', label: 'Les cartes cadeaux' }] },
-  { hote: '/caisses', titre: 'Caisses & coffre', onglets: [{ path: '/caisses', label: 'Les caisses' }, { path: '/coffre', label: 'Le coffre' }] },
+  { hote: '/caisses', titre: 'Caisses & coffre', onglets: [{ path: '/caisses', label: 'Les caisses' }, { path: '/coffre', label: 'Le coffre' }, { path: '/tresorerie', label: 'La trésorerie' }] },
   { hote: '/prets', titre: 'Prêts & compte courant', onglets: [{ path: '/prets', label: 'Les prêts' }, { path: '/compte-courant', label: 'Le compte courant' }] },
   { hote: '/marketing', titre: 'Marketing', onglets: [{ path: '/marketing', label: 'Le marketing' }, { path: '/personas', label: 'Les personas' }] },
   { hote: '/fil', titre: 'Le Fil', onglets: [{ path: '/fil', label: 'Le fil' }, { path: '/tableau', label: 'Le tableau' }, { path: '/mes-taches', label: 'Mes tâches' }] },
@@ -586,7 +588,7 @@ export const ANCIENS_DOMAINES: Record<string, string[]> = {
    un : la table ci-dessus ne se met pas à jour. Il s'ouvre par son
    département seul. On les NOMME ici, pour que la barre et la photographie
    restent vérifiables : un écran absent des deux listes est un oubli. */
-export const ECRANS_NES_APRES_LES_DEPARTEMENTS: readonly string[] = ['/d-ou-elles-viennent', '/tpe-de-poche', '/compte-courant','/point', '/parrainages', '/cartes-cadeaux', '/secretariat', '/centre-de-commande', '/atelier-des-contenus', '/chiffre-des-prestations', '/prets-personnel', '/entre-deux', '/discussions', '/projets', '/mes-taches', '/agents', '/avis-google', '/previsions', '/gerard', '/audience', '/dictee', '/assistants', '/la-journee', '/paiements', '/pourboires', '/mtn', '/besoins', '/classement', '/demander', '/occupation', '/'];
+export const ECRANS_NES_APRES_LES_DEPARTEMENTS: readonly string[] = ['/d-ou-elles-viennent', '/tpe-de-poche', '/compte-courant','/point', '/parrainages', '/cartes-cadeaux', '/secretariat', '/centre-de-commande', '/atelier-des-contenus', '/chiffre-des-prestations', '/prets-personnel', '/entre-deux', '/discussions', '/projets', '/mes-taches', '/agents', '/avis-google', '/previsions', '/gerard', '/audience', '/dictee', '/assistants', '/la-journee', '/paiements', '/pourboires', '/mtn', '/besoins', '/classement', '/demander', '/occupation', '/', '/tresorerie'];
 
 /** L'ancien domaine d'un écran, celui d'avant les départements. */
 export const ancienDomaineDe = (path: string): string | undefined =>
@@ -635,7 +637,8 @@ export const ROUTES_SOUVERAIN = ['/salon-foyer', '/centre-de-commande', '/atelie
    Yéman ; la porte `ia-maison` le redit (chantier « question »). */
 /* LE TPE DE POCHE (25 novembre 2026) : la direction donne et coupe les TPE ;
    la table elle-même ne se lit que par elle (RLS `est_direction`, 0246). */
-export const ROUTES_DIRECTION = ['/d-ou-elles-viennent', '/journal', '/pourboires', '/mtn', '/demander', '/tpe-de-poche'];
+/* LA TRÉSORERIE (1er décembre 2026, audit B8) : les soldes de tous les tiroirs et des comptes MTN. */
+export const ROUTES_DIRECTION = ['/d-ou-elles-viennent', '/journal', '/pourboires', '/mtn', '/demander', '/tpe-de-poche', '/tresorerie'];
 
 export const peutVoir = (
   role: string | undefined,
