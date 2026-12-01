@@ -425,7 +425,7 @@ db.catalog_products.find((r) => r.id === 'seuil')!.data.stock = 3;
 db.catalog_products.find((r) => r.id === 'rupture')!.data.stock = 0;
 dit('F5 un journal illisible : chaque produit retombe sur l ancien compteur et son seuil', ['assez', 'sans'], await lire());
 journalIllisible = false;
-dit('F6 la fonction dit sa version', '2026-12-01-c', (await appelle()).corps.version);
+dit('F6 la fonction dit sa version', '2026-12-01-d', (await appelle()).corps.version);
 {
   const fn = lis('supabase/functions/regler-la-seance/index.ts');
   const bloc = (t: string) => { const a = t.indexOf('/* ⟨la-gamme-en-rayon⟩ */'); const b = t.indexOf('/* ⟨/la-gamme-en-rayon⟩ */'); return a >= 0 && b > a ? t.slice(a, b) : null; };

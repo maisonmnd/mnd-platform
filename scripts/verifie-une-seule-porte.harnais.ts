@@ -616,7 +616,7 @@ const regle = (txId: string, montant: number, choix: Record<string, unknown> = {
 };
 
 remplis();
-/* La version suit chaque lot : 2026-12-01-b au moins (la Gamme en rayon, A11 : 2026-12-01-c). */
+/* La version suit chaque lot : 2026-12-01-b au moins (la Gamme en rayon, A11 : 2026-12-01-c ; la Gamme au bon moment, B7 : 2026-12-01-d). */
 dit('F0 la fonction dit sa version neuve', true, String((await appelle(regler)).corps.version ?? '') >= '2026-12-01-b');
 /* F1 · Le comptoir encaisse 5 000 en espèces entre la lecture de la fonction et la porte. */
 remplis();

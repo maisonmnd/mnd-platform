@@ -96,7 +96,7 @@ const PANNES = [
   { nom: 'la lecture ne porte pas le merci note', fichier: SERVEUR_PAGE, avant: "appel({ action: 'lire', jeton, ...champsDuChoix(choixEnVol.get(jeton)) })", apres: "appel({ action: 'lire', jeton })" },
   { nom: 'le Trone rouvre KkiaPay pendant une verification', fichier: TRONE, avant: '    if (r.ok && r.enVerification) return { erreur:', apres: '    if (false) return { erreur:' },
   { nom: 'kkiapay-tpe range un paiement court', fichier: KTPE, avant: " || String(deja.data?.cibleVisee ?? '').trim()", apres: '' },
-  { nom: 'la version de regler-la-seance ne bouge pas', fichier: REG, avant: "const VERSION = '2026-12-01-c';", apres: "const VERSION = '2026-11-26-b';" },
+  { nom: 'la version de regler-la-seance ne bouge pas', fichier: REG, avant: "const VERSION = '2026-12-01-d';", apres: "const VERSION = '2026-11-26-b';" },
   { nom: 'la Gamme ecrit sans condition', fichier: REG, avant: "    if (piece.updated_at) q = q.eq('updated_at', piece.updated_at);\n", apres: '' },
   { nom: 'le paiement court accuse en silence', fichier: WEB, avant: '        if (paid > 0) await noteLeSousPaiement(admin, { transactionId, tx, partnerId, branchId, clientId: state?.clientId, attenduXof: expected });\n', apres: '' },
   { nom: 'le paiement court porte sa cible', fichier: WEB, avant: "method: o.tx.source ?? undefined, partnerId: '', cibleVisee: o.partnerId,", apres: 'method: o.tx.source ?? undefined, partnerId: o.partnerId, cibleVisee: o.partnerId,' },
