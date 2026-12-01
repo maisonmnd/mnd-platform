@@ -136,6 +136,19 @@ dit('la nuit, un assistant au repos ne presse pas', [0, 'calme'], [nuit.pressent
 const manque = ecrisLeConseil({ ...faitsVides(), lacunes: ['taches', 'journal', 'taches', 'inconnue'] }, LUNDI_7H);
 dit('ce que Saphir n a pas pu lire se dit d abord, en mots fermés', ['Saphir n\'a pas pu lire les tâches de la nuit, le journal ce matin : la page est incomplète.', 'alerte'],
   [manque.presse[0]?.texte, manque.presse[0]?.ton]);
+/* LA PLACE DE LA BASE (1er décembre 2026, audit A2) : à 400 Mo, un point qui presse, au rang des tâches. */
+const Mo = 1024 * 1024;
+const placeA = (mo: number) => ecrisLeConseil({ ...faitsVides(), placeDeLaBase: { octets: mo * Mo, lourdes: [{ nom: 'public.journal_gestes', octets: 120 * Mo }] } }, LUNDI_7H);
+dit('la place de la base : 399 Mo se tait, 400 Mo presse en alerte, 500 Mo dit la base pleine', [
+  0, 'La base pèse 400 Mo sur 500 : au-delà, plus aucun rendez-vous ni paiement ne s’enregistre. Système › Paramètres en dit le détail.', 'alerte',
+  'La base est pleine (503 Mo sur 500) : plus aucun rendez-vous ni paiement ne s’enregistre. Système › Paramètres en dit le détail.',
+], [placeA(399).pressentEnTout, placeA(400).presse[0]?.texte, placeA(400).presse[0]?.ton, placeA(503).presse[0]?.texte]);
+dit('la place de la base passe avant les cartes et les dépenses, après les lectures manquées', ['lacune', 'base', 'dépense'],
+  ecrisLeConseil({ ...faitsVides(), depensesAValider: 1, lacunes: ['journal'], placeDeLaBase: { octets: 450 * Mo } }, LUNDI_7H).presse
+    .map((l) => (l.texte.startsWith('Saphir') ? 'lacune' : l.texte.startsWith('La base') ? 'base' : l.texte.startsWith('Une dépense') ? 'dépense' : l.texte)));
+dit('une place illisible ne presse pas', 0, ecrisLeConseil({ ...faitsVides(), placeDeLaBase: { octets: 'beaucoup' } }, LUNDI_7H).pressentEnTout);
+dit('la place manquée se dit en mots fermés', 'Saphir n\'a pas pu lire la place de la base ce matin : la page est incomplète.',
+  ecrisLeConseil({ ...faitsVides(), lacunes: ['place'] }, LUNDI_7H).presse[0]?.texte);
 
 dit('hier : le journal par porte, le bilan par ses compteurs, l intrus écarté, les relais', [
   'Hier, 255 gestes au journal : 230 au Trône, 20 par les assistants, 3 ailleurs, 2 depuis Ma Couronne.',
@@ -257,6 +270,9 @@ tables.appointments.push(
 );
 const JWTS: Record<string, string> = { 'jwt-yeman': 'u-yeman', 'jwt-maitre': 'u-maitre' };
 let tachesEnPanne = false;
+const MIO = 1024 * 1024;
+let placeLue: Row = { octets: 250 * MIO, base: 236 * MIO, lourdes: [{ nom: 'public.journal_gestes', octets: 40 * MIO }] };
+let placeEnPanne = false;
 const lectures: Record<string, number> = {};
 class Requete {
   filtres: ((r: Row) => boolean)[] = [];
@@ -302,6 +318,8 @@ const fabrique = () => ({
   from: (table: string) => new Requete(table),
   auth: { getUser: async (jwt: string) => (JWTS[jwt] ? { data: { user: { id: JWTS[jwt] } }, error: null } : { data: { user: null }, error: { message: 'invalide' } }) },
   rpc: async (nom: string, params: Row) => {
+    /* LA PLACE DE LA BASE (1er décembre 2026, 0263) : un poids, des noms de tables. */
+    if (nom === 'place_de_la_base') return placeEnPanne ? { data: null, error: { message: 'function public.place_de_la_base() does not exist' } } : { data: placeLue, error: null };
     if (nom !== 'conseil_taches_en_echec') return { data: null, error: { message: `rpc inconnue ${nom}` } };
     if (tachesEnPanne) return { data: null, error: { message: 'permission denied for schema cron' } };
     dit('les tâches se lisent depuis vingt-quatre heures', enIso(maintenant - 86_400_000), params.depuis);
@@ -326,7 +344,7 @@ const appelle = async (entetes: Record<string, string>, methode = 'POST', corps 
 const service = { authorization: 'Bearer cle-service' };
 
 const sante = await appelle({}, 'GET');
-dit('la santé : sa version, sans clé', [200, true, 'conseil-du-matin', '2026-11-17-a'], [sante.status, sante.corps.ok, sante.corps.fonction, sante.corps.version]);
+dit('la santé : sa version, sans clé', [200, true, 'conseil-du-matin', '2026-12-01-a'], [sante.status, sante.corps.ok, sante.corps.fonction, sante.corps.version]);
 dit('sans clé, refusé', 403, (await appelle({})).status);
 dit('une clé inconnue, refusée', 403, (await appelle({ authorization: 'Bearer autre-chose' })).status);
 dit('un maître, refusé', 403, (await appelle({ authorization: 'Bearer jwt-maitre' })).status);
@@ -344,7 +362,7 @@ dit('le cron écrit et notifie chaque souverain une fois (deux comptes, pas troi
 dit('la notification part en to-staff, armée de la clé service, sans nom', [['to-staff'], ['Bearer cle-service'], ['Le Conseil du matin'], true],
   [[...new Set(pushs.map((x) => x.corps.mode))], [...new Set(pushs.map((x) => x.autorisation))], [...new Set(pushs.map((x) => x.corps.title))],
     pushs.every((x) => /^(Un point presse|\d+ points pressent|Rien ne presse) ce matin\./.test(String(x.corps.body)) && !String(x.corps.body).includes('Awa'))]);
-dit('la page du jour, à la clé du jour de Cotonou, avec son heure de notification', ['2026-11-02', '2026-11-17-a', enIso(LUNDI_7H)],
+dit('la page du jour, à la clé du jour de Cotonou, avec son heure de notification', ['2026-11-02', '2026-12-01-a', enIso(LUNDI_7H)],
   [tables.conseil_du_matin[0].jour, tables.conseil_du_matin[0].version, page1.notifieLe]);
 dit('le journal d hier lu par pages : 2 500 gestes, ni avant ni ce matin', 'Hier, 2500 gestes au journal : 2400 au Trône, 100 par les assistants.', page1.hier[0]);
 dit('les relais d hier, et ceux à traiter non périmés', '2 relais entre professionnels hier, 1 encore à traiter.', page1.hier[2]);
@@ -380,6 +398,22 @@ const page3 = (tables.conseil_du_matin.find((r) => r.jour === '2026-11-03')?.pag
 dit('le lendemain : une nouvelle page, une nouvelle notification, pas de chiffre du lundi', [200, '2026-11-03', 4, null], [mardi.status, page3?.jour, pushs.length, page3?.lundi ?? null]);
 dit('une lecture manquée se dit en tête de page, et la page s écrit quand même', ['taches', 'Saphir n\'a pas pu lire les tâches de la nuit ce matin : la page est incomplète.'],
   [(mardi.corps.lacunes as string[])?.join(','), page3?.presse[0]?.texte]);
+
+/* LA PLACE DE LA BASE (1er décembre 2026, 0263) : lue par la clé service ; à 400 Mo, le matin le dit. */
+tachesEnPanne = false;
+placeLue = { octets: 412 * MIO, base: 398 * MIO, lourdes: [{ nom: 'public.journal_gestes', octets: 130 * MIO }] };
+maintenant = LUNDI_7H + 2 * 86_400_000;
+const mercredi = await appelle(service);
+const page4 = (tables.conseil_du_matin.find((r) => r.jour === '2026-11-04')?.page ?? null) as PageDuConseil | null;
+dit('à 412 Mo, le matin presse : la base, en alerte, sans lacune ; la notification part', [200, [], true, 'alerte', 6],
+  [mercredi.status, mercredi.corps.lacunes, !!page4?.presse.some((l) => l.texte === 'La base pèse 412 Mo sur 500 : au-delà, plus aucun rendez-vous ni paiement ne s’enregistre. Système › Paramètres en dit le détail.'),
+    page4?.presse.find((l) => l.texte.startsWith('La base'))?.ton, pushs.length]);
+placeEnPanne = true;
+maintenant = LUNDI_7H + 3 * 86_400_000;
+const jeudi = await appelle(service);
+const page5 = (tables.conseil_du_matin.find((r) => r.jour === '2026-11-05')?.page ?? null) as PageDuConseil | null;
+dit('la place illisible (avant 0263) : une lacune dite, la page s écrit', [200, 'place', 'Saphir n\'a pas pu lire la place de la base ce matin : la page est incomplète.'],
+  [jeudi.status, (jeudi.corps.lacunes as string[])?.join(','), page5?.presse[0]?.texte]);
 Date.now = vraiNow;
 
 /* ── ③ LE CÂBLAGE ── */

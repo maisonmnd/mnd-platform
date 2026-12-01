@@ -418,6 +418,61 @@ function livreDuMois(documents, mois, reglages) {
 var moisDeCotonou = (ms) => new Date(ms + 60 * 6e4).toISOString().slice(0, 7);
 var dollarsDits = (usd) => `${usd < 10 ? usd.toFixed(2).replace(".", ",") : String(Math.round(usd))} $`;
 
+// src/shared/place-de-la-base-pur.ts
+var OCTETS_PAR_MO = 1024 * 1024;
+var PLAFOND_DE_LA_BASE_MO = 500;
+var ALERTE_DE_LA_BASE_MO = 400;
+function moDeLaBase(p) {
+  const o = typeof p?.octets === "number" ? p.octets : typeof p?.octets === "string" && /^\d{1,15}$/.test(p.octets) ? Number(p.octets) : NaN;
+  if (!Number.isFinite(o) || o <= 0) return null;
+  return Math.round(o / OCTETS_PAR_MO);
+}
+var NOMS_DES_TABLES = {
+  "public.journal_gestes": "le journal des gestes",
+  "public.sauvegardes_nuit": "les clichés de nuit",
+  "public.traces": "les traces",
+  "cron.job_run_details": "le registre des tâches du serveur",
+  "public.messages_wa": "les messages WhatsApp"
+};
+function laPlusLourde(p) {
+  const l = Array.isArray(p?.lourdes) ? p.lourdes[0] : null;
+  if (!l || typeof l !== "object") return null;
+  const nom = String(l.nom ?? "");
+  const octets = Number(l.octets);
+  if (!/^[a-z_][a-z0-9_]{0,62}\.[a-z_][a-z0-9_]{0,62}$/.test(nom) || !Number.isFinite(octets) || octets <= 0) return null;
+  const dit = NOMS_DES_TABLES[nom] ?? `la table ${nom.replace(/^public\./, "")}`;
+  return `${dit}, ${Math.round(octets / OCTETS_PAR_MO)} Mo`;
+}
+function ligneDeLaPlace(p) {
+  const mo = moDeLaBase(p);
+  if (mo === null) return null;
+  const part = Math.round(mo / PLAFOND_DE_LA_BASE_MO * 100);
+  const tete = `Place de la base : ${mo} Mo sur les ${PLAFOND_DE_LA_BASE_MO} du plan gratuit (${part} %).`;
+  const lourde = laPlusLourde(p);
+  if (mo >= PLAFOND_DE_LA_BASE_MO) {
+    return {
+      texte: `${tete} Elle est pleine : Supabase la passe en lecture seule, plus aucun rendez-vous ni paiement ne s’enregistre. Il faut libérer de la place tout de suite.${lourde ? ` Le plus lourd : ${lourde}.` : ""}`,
+      alerte: true,
+      pleine: true,
+      mo
+    };
+  }
+  if (mo >= ALERTE_DE_LA_BASE_MO) {
+    return {
+      texte: `${tete} Au-delà de ${PLAFOND_DE_LA_BASE_MO} Mo, elle passe en lecture seule : plus aucun rendez-vous ni paiement ne s’enregistre.${lourde ? ` Le plus lourd : ${lourde}.` : ""}`,
+      alerte: true,
+      pleine: false,
+      mo
+    };
+  }
+  return { texte: tete, alerte: false, pleine: false, mo };
+}
+function alerteDuMatin(p) {
+  const l = ligneDeLaPlace(p);
+  if (!l || !l.alerte) return null;
+  return l.pleine ? `La base est pleine (${l.mo} Mo sur ${PLAFOND_DE_LA_BASE_MO}) : plus aucun rendez-vous ni paiement ne s’enregistre. Système › Paramètres en dit le détail.` : `La base pèse ${l.mo} Mo sur ${PLAFOND_DE_LA_BASE_MO} : au-delà, plus aucun rendez-vous ni paiement ne s’enregistre. Système › Paramètres en dit le détail.`;
+}
+
 // src/shared/conseil-du-matin-pur.ts
 var VERSION_DU_CONSEIL = "2026-11-02-a";
 var PRESSE_AU_PLUS = 5;
@@ -435,7 +490,8 @@ var LACUNES_DITES = {
   compteurs: "les compteurs de crédits",
   actives: "les clientes actives",
   reglages: "les réglages",
-  envois: "les messages Meta"
+  envois: "les messages Meta",
+  place: "la place de la base"
 };
 var MOTIFS_COURTS = {
   "deja-parti": ["déjà parti", "déjà partis"],
@@ -507,6 +563,8 @@ function pointsQuiPressent(f, maintenantMs, livre) {
     if (n === 0) continue;
     points.push({ rang: 1, ton: "alerte", texte: `${capitale(tacheDite(t.tache))} a échoué ${n === 1 ? "une fois" : `${n} fois`} depuis hier matin.` });
   }
+  const place = alerteDuMatin(f.placeDeLaBase);
+  if (place) points.push({ rang: 1, ton: "alerte", texte: place });
   for (const p of PROFESSIONNELS) {
     if (!passeAuTrone(p)) continue;
     const a = (f.assistants ?? []).find((x) => x.id === p.id);
@@ -775,7 +833,7 @@ var noteLeRefus = (porte, attendue, recue) => {
 };
 
 // scripts/serveur/conseil-du-matin.ts
-var VERSION = "2026-11-17-a";
+var VERSION = "2026-12-01-a";
 var ADRESSE = "/trone/#/assistants";
 var ETIQUETTE = "mnd-conseil";
 var ENVOI_MAX_MS = 8e3;
@@ -885,6 +943,11 @@ async function litLesFaits(sb, maintenantMs) {
     const enPause = errP ? [] : (pauses ?? []).filter((p) => p.data?.enPause === true).map((p) => ({ modele: String(p.data?.modele ?? p.id ?? ""), parOpale: p.data?.parOpale === true }));
     return { rappelsDuSoir, heureDuRappel: heures.premier, enSalle: enAttente.length, retenus, arretes, enPause };
   });
+  const placeDeLaBase = await essaie("place", null, async () => {
+    const { data, error } = await sb.rpc("place_de_la_base");
+    if (error) throw new Error(error.message);
+    return data ?? null;
+  });
   let actives90 = null;
   if (c.jour === 1) {
     actives90 = await essaie("actives", null, async () => {
@@ -908,6 +971,7 @@ async function litLesFaits(sb, maintenantMs) {
     conseil: reglages.conseil ?? null,
     actives90,
     envoisMeta,
+    placeDeLaBase,
     lacunes: [...new Set(lacunes)]
   };
 }

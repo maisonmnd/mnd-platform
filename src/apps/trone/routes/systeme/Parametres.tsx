@@ -40,6 +40,7 @@ import './systeme.css';
 import { CarteMndPay } from './CarteMndPay';
 import { SaisonDesFetesCarte } from './SaisonDesFetes';
 import { LigneDeLaSauvegardeHors } from './SauvegardeHorsDeSupabase';
+import { LigneDeLaPlaceDeLaBase } from './PlaceDeLaBase';
 import { HEURES_DES_ETOILES, heureDite, reglagesDesEtoiles } from '../../../../shared/etoiles-pur';
 import { CarteDesFrais } from './CarteDesFrais';
 import { CarteRelances } from './CarteRelances';
@@ -593,6 +594,7 @@ function SauvegardeCard({ deverrouille }: { deverrouille: boolean }) {
         </span>
       </div>
       <LigneDeLaSauvegardeHors />
+      <LigneDeLaPlaceDeLaBase />
 
       {report && (
         <div className="tre-inline-note" style={{ marginTop: 14 }}>

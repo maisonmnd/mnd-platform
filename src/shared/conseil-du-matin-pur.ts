@@ -22,6 +22,7 @@ import {
   PORTEURS, PROFESSIONNELS, STATUT_DIT, dollarsDits, livreDuMois, moisDeCotonou, passeAuTrone, professionnel,
   type ReglagesDuLivre,
 } from './maison-intelligente-pur';
+import { alerteDuMatin, type PlaceDeLaBase } from './place-de-la-base-pur';
 
 export const VERSION_DU_CONSEIL = '2026-11-02-a';
 /** Le nombre de lignes de « Ce qui presse » : le reste se compte. */
@@ -67,6 +68,9 @@ export type FaitsDuConseil = {
   /** CE QUI VA PARTIR (5 novembre 2026) : ce qu'Opale sait des modèles Meta ce
       matin, en nombres et en noms de modèles seulement. */
   envoisMeta?: EnvoisMetaDuMatin | null;
+  /** LA PLACE DE LA BASE (1er décembre 2026, audit A2) : ce que rend
+      `place_de_la_base()` (0263), un poids et des noms de tables. */
+  placeDeLaBase?: PlaceDeLaBase | null;
 };
 
 /** Les messages Meta du jour, vus par la porte d'Opale. */
@@ -90,7 +94,7 @@ export const LACUNES_DITES: Record<string, string> = {
   assistants: 'le registre des professionnels', cartes: 'les cartes', relais: 'les relais', bilans: 'les bilans',
   journal: 'le journal', rdv: 'les rendez-vous du jour', equipe: "l'équipe", depenses: 'les dépenses', taches: 'les tâches de la nuit',
   compteurs: 'les compteurs de crédits', actives: 'les clientes actives', reglages: 'les réglages',
-  envois: 'les messages Meta',
+  envois: 'les messages Meta', place: 'la place de la base',
 };
 
 /** CE QU'OPALE A RETENU, en peu de mots : le motif de la porte réduit à sa
@@ -221,6 +225,12 @@ function pointsQuiPressent(f: FaitsDuConseil, maintenantMs: number, livre: Retur
     if (n === 0) continue;
     points.push({ rang: 1, ton: 'alerte', texte: `${capitale(tacheDite(t.tache))} a échoué ${n === 1 ? 'une fois' : `${n} fois`} depuis hier matin.` });
   }
+
+  /* ① bis LA PLACE DE LA BASE (1er décembre 2026, audit A2) : à partir de
+     400 Mo sur les 500 du plan gratuit, chaque matin tant qu'elle ne s'est
+     pas allégée. Au-delà de 500, plus rien ne s'enregistre. */
+  const place = alerteDuMatin(f.placeDeLaBase);
+  if (place) points.push({ rang: 1, ton: 'alerte', texte: place });
 
   /* ② Un assistant relié qui dort dans la veille, ou qui est empêché. */
   for (const p of PROFESSIONNELS) {

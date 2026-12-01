@@ -20,7 +20,8 @@
    en attente, les relais d'hier, les bilans, le journal d'hier (par porte),
    les rendez-vous du jour, l'équipe, les dépenses à valider, les tâches de la
    nuit en échec (`conseil_taches_en_echec`), les compteurs de crédits et
-   `mnd_settings` (assistants, livreDesCredits, conseil) ; le lundi, les
+   `mnd_settings` (assistants, livreDesCredits, conseil), la place de la base
+   (`place_de_la_base`, 0263, depuis le 1er décembre 2026) ; le lundi, les
    clientes actives à 90 jours. Toujours par pages de mille lignes. Ce qu'elle
    n'a pas pu lire, la page le dit.
 
@@ -33,14 +34,16 @@ import { CLES_DES_COMPTEURS } from '../../src/shared/maison-intelligente-pur';
 import { ecrisLeConseil, type EnvoisMetaDuMatin, type FaitsDuConseil, type PageDuConseil } from '../../src/shared/conseil-du-matin-pur';
 import { heuresDesRappels, rappelDeLaVeilleSeTait } from '../../src/shared/heures-des-rappels-pur';
 import { memeCle, noteLeRefus } from '../../src/shared/cle-du-cron-pur';
+import type { PlaceDeLaBase } from '../../src/shared/place-de-la-base-pur';
 
 declare const Deno: {
   env: { get(nom: string): string | undefined };
   serve(f: (req: Request) => Promise<Response>): void;
 };
 
-/* 2026-11-17-a : la clé du cron se compare à temps constant (memeCle, src/shared/cle-du-cron-pur) ; un refus se note au journal en longueurs seules (noteLeRefus), la réponse 403 ne change pas. */
-const VERSION = '2026-11-17-a';
+/* 2026-11-17-a : la clé du cron se compare à temps constant (memeCle, src/shared/cle-du-cron-pur) ; un refus se note au journal en longueurs seules (noteLeRefus), la réponse 403 ne change pas.
+   2026-12-01-a : la place de la base (audit A2, 0263) : `place_de_la_base()` lue chaque matin ; à 400 Mo sur les 500 du plan gratuit, un point qui presse. */
+const VERSION = '2026-12-01-a';
 const ADRESSE = '/trone/#/assistants';
 const ETIQUETTE = 'mnd-conseil';
 /** Un appel à push-notify ne pend jamais au-delà. */
@@ -183,6 +186,14 @@ async function litLesFaits(sb: Base, maintenantMs: number): Promise<FaitsDuConse
     return { rappelsDuSoir, heureDuRappel: heures.premier, enSalle: enAttente.length, retenus, arretes, enPause };
   });
 
+  /* LA PLACE DE LA BASE (1er décembre 2026, audit A2, 0263) : un poids et
+     des noms de tables, jamais une donnée ; la clé service y a droit. */
+  const placeDeLaBase = await essaie('place', null as PlaceDeLaBase | null, async () => {
+    const { data, error } = await sb.rpc('place_de_la_base');
+    if (error) throw new Error(error.message);
+    return (data ?? null) as PlaceDeLaBase | null;
+  });
+
   /* Le lundi : les clientes distinctes avec un rituel honoré dans les 90 derniers jours. */
   let actives90: number | null = null;
   if (c.jour === 1) {
@@ -201,6 +212,7 @@ async function litLesFaits(sb: Base, maintenantMs: number): Promise<FaitsDuConse
     conseil: (reglages.conseil ?? null) as FaitsDuConseil['conseil'],
     actives90,
     envoisMeta,
+    placeDeLaBase,
     lacunes: [...new Set(lacunes)],
   };
 }
