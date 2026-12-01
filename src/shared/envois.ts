@@ -11,6 +11,7 @@
    qu'un jour compte. Pur, éprouvé par `verifie-journal-des-envois`. */
 
 import { attendEncore, ECARTE, PERIME } from './salle-des-envois';
+import { MARQUE_DE_L_INCERTAIN, MARQUE_DU_SILENCE } from './peut-on-lui-ecrire-pur';
 
 export type TypeDEnvoi = 'accuse' | 'confirmation' | 'rappel-j1' | 'avis-google' | 'fin-de-paquet' | 'reprise-j3' | 'point-apres' | 'point-avant' | 'relance-facture'
   | 'rappel-echeance' | 'prix-revu' | 'parrainage' | 'merci-marraine' | 'campagne' | 'gerard'
@@ -183,10 +184,14 @@ const MOTIFS: { codes: number[]; texte?: RegExp; dit: string }[] = [
 ];
 
 export function motifEnClair(e: Pick<EnvoiLu, 'statut' | 'detail' | 'codeMeta' | 'canal' | 'etat'>): string {
+  /* La Maison s'est tue d'elle-même (un STOP, une fiche archivée, 1er décembre 2026, audit A9) : la raison telle qu'elle est écrite. */
+  if (e.statut === ECARTE && (e.detail ?? '').startsWith(MARQUE_DU_SILENCE)) return (e.detail ?? '').trim();
   if (e.statut === ECARTE) return 'retenu puis écarté à la main';
   if (e.statut === 'sans-numero') return 'pas de numéro sur la fiche';
   if (e.statut === 'sans-abonnement') return e.canal === 'push' ? 'pas d’application Ma Couronne' : 'personne à joindre';
   const detail = (e.detail ?? '').trim();
+  /* Un rappel de la veille dont Meta n'a pas répondu, sa clé prise : peut-être parti, jamais retenté seul (même audit). */
+  if (detail.startsWith(MARQUE_DE_L_INCERTAIN)) return 'Meta n’a pas répondu : peut-être parti, il ne repart pas seul (voir son fil)';
   if (e.codeMeta != null) {
     const parCode = MOTIFS.find((m) => m.codes.includes(Number(e.codeMeta)));
     if (parCode) return parCode.dit;

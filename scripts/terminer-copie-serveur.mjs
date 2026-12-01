@@ -41,6 +41,14 @@ export const COPIES = [
     'supabase/functions/fete-de-couronne/index.ts',
     'supabase/functions/equipe-du-matin/index.ts',
   ] },
+  /* Un STOP qui tient sa promesse (1er décembre 2026, audit A9) : la question
+     posée avant chaque envoi (service ou sollicitation, STOP, fiche archivée,
+     accord des nouvelles) et la clé du rappel de la veille, dans le facteur
+     et chaque fonction qui écrit seule à une cliente. */
+  { bloc: 'peut-on-lui-ecrire', source: 'src/shared/peut-on-lui-ecrire-pur.ts', cibles: [
+    'supabase/functions/envois-partent/index.ts', 'supabase/functions/rappels-j1/index.ts', 'supabase/functions/avis-google/index.ts',
+    'supabase/functions/confirmation-rdv/index.ts', 'supabase/functions/fete-de-couronne/index.ts', 'supabase/functions/whatsapp-envoi/index.ts',
+  ] },
   /* Les messages de l'abonnée (8 novembre 2026, lot 4 de l'abonnement refait) :
      la veille avec l'attention dans rappels-j1, les boutons de la prochaine
      séance dans whatsapp-webhook, le rendez-vous suivant relu au « Oui » et

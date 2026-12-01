@@ -276,7 +276,7 @@ const numeroIntl = (brut: string | undefined): string | null => {
    (WA_TEMPLATE_ETOILES_RAPPEL) pour celle qui n'a pas touché ; jamais touché,
    la Maison redemande à sa prochaine venue, un mois plus tard au plus tôt.
    La règle est dans src/shared/etoiles-pur.ts (bloc ⟨etoiles⟩). */
-const VERSION = '2026-11-22-a · vos étoiles : à leur heure, un bouton, un seul rappel si elle ne l’a pas touché';
+const VERSION = '2026-12-01-a · un STOP qui tient sa promesse (audit A9) : la demande d’étoiles et son rappel ne partent plus à qui a dit STOP (sa fiche ou son numéro), ni à une fiche archivée : écrites telles qu’elles partiraient, mais « écarté », la raison dite (peutOnLuiEcrire), au dépôt comme quand le facteur se tait ; 2026-11-22-a · vos étoiles : à leur heure, un bouton, un seul rappel si elle ne l’a pas touché';
 /* ══ ARRÊTÉ D'AVANCE, MODÈLE EN PAUSE — 5 novembre 2026 (ce qui va partir) ══
    « Ne pas envoyer » (la direction, depuis l'onglet « À venir ») et
    l'interrupteur « En service / En pause » d'un modèle. Recopié À
@@ -458,6 +458,241 @@ async function litLesArretsEtLesPauses(sb: BaseDAvance): Promise<{ arrets: Arret
   return { arrets: arrets as ArretDAvance[], pauses: pauses as PauseDuModele[] };
 }
 /* ⟨/arret-d-avance⟩ */
+/* ══ PEUT-ON LUI ÉCRIRE ? — 1er décembre 2026 (audit du Trône, A9) ══
+   « Un STOP qui tient sa promesse » : une seule question avant chaque envoi,
+   service ou sollicitation, STOP, fiche archivée, accord des nouvelles ; et
+   la clé du rappel de la veille, une fois par rendez-vous. Recopié À
+   L'IDENTIQUE de `src/shared/peut-on-lui-ecrire-pur.ts`
+   (`node scripts/terminer-copie-serveur.mjs`) ; verifie-le-stop-qui-tient
+   et le banc des douze lunes (R8) comparent la copie. NE RIEN RETOUCHER
+   ENTRE LES REPÈRES. ══ */
+/* ⟨peut-on-lui-ecrire⟩ */
+/** Ce qu'est un message pour celle qui le reçoit. */
+type NatureDuMessage = 'service' | 'sollicitation' | 'nouvelle' | 'equipe';
+/** Pourquoi la Maison ne lui écrit pas. */
+type RaisonDeSeTaire = 'stop' | 'archivee' | 'sans-fiche' | 'sans-accord' | 'plafond';
+
+/** LA NATURE DE CHAQUE GENRE D'ENVOI (le `type` d'une ligne d'envoi). Les
+    services sont les sortes « rdv » et « argent » de ce-qui-va-partir ; les
+    sollicitations, ses sortes « avis » et « fidelite ». Trois décisions, à
+    valider par Yéman : la proposition du prochain rituel (« rdv » à l'écran)
+    et sa relance trois jours avant sont des sollicitations, comme l'audit l'a
+    dit ; la fin de paquet suit sa sorte « fidelite ». */
+const NATURE_DES_ENVOIS: Readonly<Record<string, NatureDuMessage>> = {
+  'rappel-j1': 'service',
+  'veille-attention': 'service',
+  confirmation: 'service',
+  'point-avant': 'service',
+  'relance-facture': 'service',
+  'rappel-echeance': 'service',
+  'prix-revu': 'service',
+  'papier-de-la-piece': 'service',
+  accuse: 'service',
+  visio: 'service',
+  plan: 'service',
+  proposition: 'sollicitation',
+  'reprise-j3': 'sollicitation',
+  'point-apres': 'sollicitation',
+  'avis-google': 'sollicitation',
+  'fete-de-couronne': 'sollicitation',
+  'merci-marraine': 'sollicitation',
+  parrainage: 'sollicitation',
+  'fin-de-paquet': 'sollicitation',
+  'apres-seance': 'sollicitation',
+  gerard: 'sollicitation',
+  campagne: 'nouvelle',
+  'retour-au-pays': 'nouvelle',
+  programme: 'equipe',
+  'equipe-du-matin': 'equipe',
+  'paie-recue': 'equipe',
+};
+
+/** Ce que la cliente lit au Trône, après la marque. */
+const MOTIF_DU_SILENCE: Readonly<Record<RaisonDeSeTaire, string>> = {
+  stop: 'elle a dit STOP, seuls ses rendez-vous et son argent lui sont écrits',
+  archivee: 'sa fiche est archivée',
+  'sans-fiche': 'sa fiche n’existe plus',
+  'sans-accord': 'pas d’accord pour les nouvelles de la Maison',
+  plafond: 'deux nouvelles lui sont déjà parties ces trente jours',
+};
+/** Le mot qui ouvre le détail d'une ligne tue : le Trône le lit. */
+const MARQUE_DU_SILENCE = 'la Maison ne lui écrit pas';
+/** La promesse de l'accord (PLAFOND_DES_NOUVELLES_PAR_MOIS, accord-whatsapp-pur). */
+const NOUVELLES_AU_PLUS_PAR_MOIS = 2;
+
+/** LA NATURE D'UN MESSAGE : son genre, et pour Perle son genre à elle
+    (« garder » est son seul service). Un genre inconnu est un service. */
+function natureDuMessage(type: unknown, genre?: unknown): NatureDuMessage {
+  const t = String(type ?? '').trim();
+  if (t === 'gerard') return String(genre ?? '').trim() === 'garder' ? 'service' : 'sollicitation';
+  return NATURE_DES_ENVOIS[t] ?? 'service';
+}
+
+/** Ce qu'on lit d'une fiche pour savoir si l'on peut lui écrire. */
+type FicheAEcrire = { archived?: unknown; nouvelles?: { oui?: unknown; par?: unknown } | null; phone?: unknown; phone2?: unknown; [k: string]: unknown };
+
+/** Elle a dit STOP : l'accord porte `par: 'stop'` et n'a pas été rendu (un
+    STOP levé au comptoir devient `{ oui: true, par: 'comptoir' }`). */
+function aDitStop(f: FicheAEcrire | null | undefined): boolean {
+  const n = f?.nouvelles;
+  return !!n && typeof n === 'object' && n.par === 'stop' && n.oui !== true;
+}
+
+/** La clé d'un numéro : 229 et ses huit chiffres, comme `cle_du_numero_wa`
+    en base et `cleDuNumeroWa` de la porte des modèles (« +229 01 97 … » et
+    « 22997… » sont le même numéro). */
+function cleDuNumeroAEcrire(brut: unknown): string {
+  let d = String(brut ?? '').replace(/\D/g, '');
+  if (!d) return '';
+  if (d.startsWith('00229')) d = d.slice(2);
+  else if (d.startsWith('229')) d = `${d}`;
+  else if (d.length === 10 && d.startsWith('01')) d = `229${d}`;
+  else if (d.length === 8) d = `22901${d}`;
+  return d.length === 13 && d.startsWith('22901') ? `229${d.slice(5)}` : d;
+}
+
+/** LES NUMÉROS QUI ONT DIT STOP : le webhook écrit le STOP sur chaque fiche du
+    numéro qui l'a écrit ; une fiche née après (un enfant au numéro du parent),
+    ou le rendez-vous d'un enfant qui part au parent, se taisent aussi. */
+function numerosEnStopDe(fiches: readonly (FicheAEcrire | null | undefined)[]): Set<string> {
+  const out = new Set<string>();
+  for (const f of fiches) {
+    if (!aDitStop(f)) continue;
+    for (const n of [f?.phone, f?.phone2]) {
+      const cle = cleDuNumeroAEcrire(n);
+      if (cle) out.add(cle);
+    }
+  }
+  return out;
+}
+
+/** Ce qu'on demande avant d'écrire. */
+type DemandeDEcrire = {
+  /** Le genre de l'envoi : le `type` de sa ligne (« avis-google », « fete-de-couronne »…). */
+  type: unknown;
+  /** Pour Perle, son genre (« garder » est un service). */
+  genre?: unknown;
+  /** Par où : « whatsapp », « sms », « push »… L'accord des nouvelles ne se lit que pour WhatsApp et le SMS. */
+  canal?: unknown;
+  /** La fiche dont parle le message (la cliente, l'enfant fêté). `null` : cherchée et introuvable. */
+  fiche?: FicheAEcrire | null;
+  /** La fiche qui le reçoit quand ce n'est pas elle (le parent qui paie). `null` : cherchée et introuvable. */
+  destinataire?: FicheAEcrire | null;
+  /** Le numéro où il part. */
+  numero?: unknown;
+  /** Les numéros qui ont dit STOP (`litLesNumerosEnStop`). */
+  numerosEnStop?: ReadonlySet<string> | null;
+  /** Ses nouvelles parties ces trente jours, quand on les a comptées. */
+  nouvellesCeMois?: number;
+};
+type VerdictDEcrire =
+  | { oui: true; nature: NatureDuMessage }
+  | { oui: false; nature: NatureDuMessage; raison: RaisonDeSeTaire; motif: string };
+
+/** PEUT-ON LUI ÉCRIRE ? Un service et un message de l'équipe : toujours.
+    Une sollicitation : ni après un STOP (le sien, celui de qui reçoit, celui
+    du numéro), ni à une fiche archivée ou disparue. Une nouvelle : en plus,
+    son accord sur WhatsApp, et pas au-delà de deux en trente jours. */
+function peutOnLuiEcrire(d: DemandeDEcrire): VerdictDEcrire {
+  const nature = natureDuMessage(d.type, d.genre);
+  if (nature === 'service' || nature === 'equipe') return { oui: true, nature };
+  const non = (raison: RaisonDeSeTaire): VerdictDEcrire => ({ oui: false, nature, raison, motif: MOTIF_DU_SILENCE[raison] });
+  const numero = cleDuNumeroAEcrire(d.numero);
+  if (aDitStop(d.fiche) || aDitStop(d.destinataire) || (!!numero && !!d.numerosEnStop && d.numerosEnStop.has(numero))) return non('stop');
+  if (d.fiche === null || d.destinataire === null) return non('sans-fiche');
+  if (d.fiche?.archived === true || d.destinataire?.archived === true) return non('archivee');
+  if (nature === 'nouvelle') {
+    const canal = String(d.canal ?? 'whatsapp');
+    const qui = d.destinataire ?? d.fiche;
+    if ((canal === 'whatsapp' || canal === 'sms' || canal === 'wa-main') && qui?.nouvelles?.oui !== true) return non('sans-accord');
+    if (typeof d.nouvellesCeMois === 'number' && d.nouvellesCeMois >= NOUVELLES_AU_PLUS_PAR_MOIS) return non('plafond');
+  }
+  return { oui: true, nature };
+}
+
+/** CE QUE LA LIGNE DEVIENT quand la Maison se tait : « écarté », jamais
+    retentée, la raison dite. Elle garde le reste de la ligne (le colis
+    compris) : le Trône montre ce qui serait parti. */
+function ligneEcarteeParLeSilence(v: VerdictDEcrire, maintenantIso: string): Record<string, unknown> {
+  if (v.oui) return {};
+  return {
+    statut: 'écarté', ecartePar: 'la Maison', ecarteLe: maintenantIso,
+    detail: `${MARQUE_DU_SILENCE} : ${v.motif}`, silence: { raison: v.raison, nature: v.nature },
+  };
+}
+
+/** La base, telle que le client Supabase la présente (une fonction Edge la donne). */
+// deno-lint-ignore no-explicit-any
+type BaseDuSilence = { from(t: string): any };
+
+/** LES NUMÉROS EN STOP, lus une fois par passage. `null` : la lecture a
+    échoué, et rien de ce qui n'est pas un service ne part sans elle. */
+async function litLesNumerosEnStop(sb: BaseDuSilence): Promise<Set<string> | null> {
+  try {
+    const { data, error } = await sb.from('clients').select('id, data').eq('data->nouvelles->>par', 'stop').range(0, 4999);
+    if (error) return null;
+    return numerosEnStopDe(((data ?? []) as { data?: FicheAEcrire | null }[]).map((r) => r?.data ?? null));
+  } catch {
+    return null;
+  }
+}
+
+/** LA CLÉ DU RAPPEL DE LA VEILLE : un rendez-vous, son jour. Déplacé à un
+    autre jour, il a droit à son rappel ; le même jour, jamais deux. */
+function cleDuRappelDeLaVeille(apptId: unknown, dateRdv: unknown): string {
+  return `rappel-j1:${String(apptId ?? '').trim()}:${String(dateRdv ?? '').trim()}`;
+}
+/** L'identifiant de la clé au fil : celui que `whatsapp-envoi` et la clé
+    d'une pièce dérivent (SHA-256, seize octets). */
+async function idDuRappelAuFil(cle: string): Promise<string> {
+  const h = new Uint8Array(await crypto.subtle.digest('SHA-256', new TextEncoder().encode(cle)));
+  return `wa-cle-${[...h.slice(0, 16)].map((o) => o.toString(16).padStart(2, '0')).join('')}`;
+}
+/** Le mot qui ouvre le détail d'un rappel dont Meta n'a pas répondu, sa clé
+    prise : le Trône ne dit pas « retenté au prochain passage ». */
+const MARQUE_DE_L_INCERTAIN = 'incertain, Meta n’a pas répondu ; la clé du rappel reste prise, il ne repart pas seul';
+/** Une clé prise ne se reprend que si Meta a dit « non remis ». Partie, en
+    route, ou prise sans réponse de Meta : elle reste à qui l'a prise. */
+function cleDuRappelReprenable(avant: { etat?: unknown } | null | undefined): boolean {
+  return String(avant?.etat ?? '') === 'non-remis';
+}
+
+type CleDuRappel = { id: string; data: Record<string, unknown> } | { refus: string } | { panne: string };
+
+/** PRENDRE LA CLÉ DU RAPPEL AU FIL, AVANT DE PARLER. La ligne du fil naît
+    « en route », au texte du rappel : rappels-j1 et la porte la lisent comme
+    un rappel parti. Prise par un autre : `refus` (ne pas parler). La base ne
+    répond pas : `panne` (ne pas parler, retenter plus tard). */
+async function reserveLeRappelDeLaVeille(sb: BaseDuSilence, o: {
+  apptId: unknown; dateRdv: unknown; branchId?: unknown; numero: string; clientId?: unknown; clientIds?: unknown;
+  texte?: unknown; modele: string; parQui: string; maintenantIso: string;
+}): Promise<CleDuRappel> {
+  const cleUnique = cleDuRappelDeLaVeille(o.apptId, o.dateRdv);
+  const id = await idDuRappelAuFil(cleUnique);
+  const fiches = Array.isArray(o.clientIds) ? o.clientIds.map(String).filter(Boolean) : [];
+  const data: Record<string, unknown> = {
+    id, branchId: o.branchId ?? null, sens: 'sortant', numero: o.numero, clientId: String(o.clientId ?? ''),
+    ...(fiches.length > 1 ? { clientIds: fiches } : {}),
+    texte: String(o.texte ?? '') || `Modèle « ${o.modele} »`, type: 'text', quand: o.maintenantIso, etat: 'en-route',
+    modele: o.modele, parQui: o.parQui, cleUnique,
+  };
+  try {
+    const { data: prise, error } = await sb.from('messages_wa')
+      .upsert({ id, branch_id: o.branchId ?? null, data }, { onConflict: 'id', ignoreDuplicates: true }).select('id');
+    if (error) return { panne: `la clé du rappel n’a pas pu être prise : ${String(error.message ?? '').slice(0, 80)}` };
+    if ((prise ?? []).length) return { id, data };
+    const { data: lu, error: errLu } = await sb.from('messages_wa').select('id, data').eq('id', id).limit(1);
+    if (errLu) return { panne: 'la clé du rappel n’a pas pu être relue' };
+    const avant = (((lu ?? [])[0] as { data?: Record<string, unknown> } | undefined)?.data ?? null) as { etat?: unknown; quand?: unknown } | null;
+    if (!avant || !cleDuRappelReprenable(avant)) return { refus: 'déjà parti : la clé de ce rappel de la veille est prise au fil' };
+    const { data: reprise } = await sb.from('messages_wa').update({ data })
+      .eq('id', id).eq('data->>etat', 'non-remis').eq('data->>quand', String(avant.quand ?? '')).select('id');
+    return (reprise ?? []).length ? { id, data } : { refus: 'déjà parti : la clé de ce rappel de la veille est prise au fil' };
+  } catch (e) {
+    return { panne: `la clé du rappel n’a pas pu être prise : ${String(e).slice(0, 80)}` };
+  }
+}
+/* ⟨/peut-on-lui-ecrire⟩ */
 
 
 /* ⟨etoiles⟩ */
@@ -738,6 +973,14 @@ Deno.serve(async (req) => {
   }
   /* Ce qui va partir (5 novembre 2026) : les demandes arrêtées d'avance et les modèles en pause. */
   const avanceDuDepot = await litLesArretsEtLesPauses(sb);
+  /* LES NUMÉROS QUI ONT DIT STOP (1er décembre 2026, audit A9) : une demande
+     d'étoiles n'est pas un service. Sans eux, rien ne se demande à ce
+     réveil-ci ; le suivant reprend (rien n'est écrit). */
+  const numerosEnStop = await litLesNumerosEnStop(sb);
+  if (!numerosEnStop) {
+    return new Response(JSON.stringify({ actif: true, version: VERSION, stop: 'illisible' }), { status: 200 });
+  }
+  let nTuesParLeStop = 0;
 
   /* ── VOS ÉTOILES : l'heure, le modèle neuf, et LE RAPPEL ───────────
      Un seul rappel, le lendemain à l'heure des étoiles, pour la demande
@@ -792,6 +1035,13 @@ Deno.serve(async (req) => {
           id, branchId: x.d.branchId, type: 'avis-google', canal: 'whatsapp', apptId: '', invoiceId: x.d.invoiceId, clientId: x.d.clientId,
           dateRdv: x.d.dateRdv, quand: new Date().toISOString(), rappelDe: x.id, jeton: x.d.jeton, ...depot(Date.now(), regles, colis, prenom, x.partA),
         };
+        /* ELLE A DIT STOP (1er décembre 2026, audit A9) : le rappel des étoiles se tait, « écarté ». */
+        const silenceR = peutOnLuiEcrire({ type: 'avis-google', canal: 'whatsapp', fiche: fiche ?? null, numero: tel, numerosEnStop });
+        if (!silenceR.oui) {
+          lignesDuRappel.push({ id, branch_id: x.branche, data: { ...ligne, ...ligneEcarteeParLeSilence(silenceR, new Date().toISOString()) } });
+          nTuesParLeStop++;
+          continue;
+        }
         const dAvanceR = laPorteDAvance({ id, type: 'avis-google', invoiceId: x.d.invoiceId, colis }, avanceDuDepot);
         const retenueR = dAvanceR && dAvanceR.verdict !== 'repli' ? (ligneRetenueDAvance(dAvanceR, new Date().toISOString()) ?? {}) : null;
         lignesDuRappel.push({ id, branch_id: x.branche, data: retenueR ? { ...ligne, ...retenueR } : { ...ligne, statut: 'en-attente' } });
@@ -956,6 +1206,16 @@ Deno.serve(async (req) => {
     const plusDesEtoiles: Record<string, unknown> = WA_TEMPLATE_ETOILES ? { jeton } : {};
     /* AU BON MOMENT : le soir même à l'heure des étoiles, ou aussitôt ; jamais dans les heures calmes. */
     const partDesEtoiles = departDesEtoiles(Date.now(), etoiles, regles);
+    /* ELLE A DIT STOP (1er décembre 2026, audit A9) : une demande d'étoiles
+       n'est pas un service. Consignée telle qu'elle partirait, mais
+       « écarté », la raison dite ; elle verrouille la pièce. */
+    const silence = peutOnLuiEcrire({ type: 'avis-google', canal: 'whatsapp', fiche: fiche ?? null, numero: tel, numerosEnStop });
+    if (!silence.oui) {
+      const tue = ligneEcarteeParLeSilence(silence, new Date().toISOString());
+      consigne(p, String(tue.statut), String(tue.detail ?? ''), { ...depot(Date.now(), regles, colisDeLAvis, prenom, partDesEtoiles), ...tue });
+      nTuesParLeStop++;
+      continue;
+    }
     const dAvance = laPorteDAvance({ id: `env-${p.id}-wa-avis`, type: 'avis-google', invoiceId: p.id, colis: colisDeLAvis }, avanceDuDepot);
     if (dAvance && dAvance.verdict !== 'repli') {
       const retenue = ligneRetenueDAvance(dAvance, new Date().toISOString()) ?? {};
@@ -993,7 +1253,7 @@ Deno.serve(async (req) => {
   }
 
   return new Response(
-    JSON.stringify({ actif: true, version: VERSION, maison: nomMaison, jour: aujourdhui, premieres: aFaire.length, ecartes: nEcartes, tropTot: nTropTot, salle: salleOuverte, deposes: nDeposes, envoyes: nWa, rappels: nRappels, etoiles: { moment: etoiles.moment, heure: etoiles.heure, modele: !!WA_TEMPLATE_ETOILES } }),
+    JSON.stringify({ actif: true, version: VERSION, maison: nomMaison, jour: aujourdhui, premieres: aFaire.length, ecartes: nEcartes, tropTot: nTropTot, salle: salleOuverte, deposes: nDeposes, envoyes: nWa, rappels: nRappels, tusParLeStop: nTuesParLeStop, etoiles: { moment: etoiles.moment, heure: etoiles.heure, modele: !!WA_TEMPLATE_ETOILES } }),
     { status: 200, headers: { 'content-type': 'application/json' } },
   );
 });
