@@ -165,7 +165,12 @@ dit('... A encaisser : le calcul de l agent des encaissements, le chiffre Impaye
   [tableau.includes("const rituels = appts.filter((a) => a.status === 'honoré' && !a.invoiceId && a.date < today && apptDueXof(a, byId) > 0);"),
     tableau.includes("invoices.filter((i) => i.branchId === branch.id && i.kind === 'facture' && invoiceResteXof(i) > 0)"),
     tableau.includes('const impayesXof = aEncaisser.resteFactures + aEncaisser.resteRituels;'),
-    tableau.includes("geste: 'Relancer', go: () => navigate('/factures?filtre=reste')") && tableau.includes("geste: 'Encaisser', go: () => navigate('/carnet')"),
+    /* 1er décembre 2026 (« La prochaine action », lot 1) : les lignes de « À traiter » sont une règle pure
+       (a-traiter-du-tableau-pur, `tachesDuTableau`), le tableau n'y branche que les chemins. */
+    (() => { const pur = sansCommentaires('src/shared/a-traiter-du-tableau-pur.ts');
+      return pur.includes("k: 'factures', n: c.factures") && pur.includes("geste: 'Relancer' }")
+        && pur.includes("k: 'rituels', n: c.rituels") && pur.includes("geste: 'Encaisser' }")
+        && tableau.includes("factures: () => navigate('/factures?filtre=reste'), rituels: () => navigate('/carnet'),"); })(),
     lesFactures.includes("filtre === 'reste' ? new Set(invoices.filter((i) => i.branchId === branch.id && i.kind === 'facture' && invoiceResteXof(i) > 0).map((i) => i.id))")]);
 dit('... Sans justificatif et Divers a ranger, aux Depenses : le calcul de l agent de la comptabilite, comptes et francs', [true, true, true],
   [depenses.includes('depensesSansJustificatif(toutesLesDepenses, branch.id, debutDuMoisEnCours)'), depenses.includes('rangementsProposes(toutesLesDepenses, branch.id)'),

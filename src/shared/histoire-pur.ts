@@ -54,7 +54,8 @@ export type PieceDeLHistoire = {
 export type NoteDeLHistoire = { id: string; at: string; auteur: string; texte: string; mienne?: boolean };
 export type MessageDeLHistoire = { quand: string; sens: 'entrant' | 'sortant'; texte: string; numero: string };
 export type DemandeDeLHistoire = {
-  id: string; createdAt: string; source: 'site' | 'whatsapp';
+  /* 'trone' (lot 3) : une demande ouverte à la main par l'équipe. */
+  id: string; createdAt: string; source: 'site' | 'whatsapp' | 'trone';
   besoin?: string; page?: string; mot?: string; statut?: string;
 };
 export type ConsultationDeLHistoire = {
@@ -253,7 +254,7 @@ export function histoireDe(e: EntreesDeLHistoire): Evenement[] {
     const offre = offreDeLaDemande({ besoin: d.besoin, page: d.page });
     evs.push({
       cle: `demande:${d.id}`, sorte: 'demande', filtre: 'echange', jour: quand.slice(0, 10), quand, genre: 'Demande',
-      titre: `Demande ${d.source === 'whatsapp' ? 'WhatsApp' : 'du site'}${offre ? ` : ${NOM_DE_L_OFFRE[offre]}` : ''}`,
+      titre: `Demande ${d.source === 'whatsapp' ? 'WhatsApp' : d.source === 'trone' ? 'ouverte par la Maison' : 'du site'}${offre ? ` : ${NOM_DE_L_OFFRE[offre]}` : ''}`,
       detail: court(d.mot, 100) || undefined,
       vers: { adresse: VERS.demande(d.id) },
     });
