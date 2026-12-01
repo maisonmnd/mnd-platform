@@ -9,6 +9,7 @@ import { contenuCanonique, memeContenu, memeTexte } from './meme-contenu';
 import { arbitre, declareLecteurDeLigne, ecrisLaFile, gestesEntre, leGesteLocalTient, lisLaFile, noteLesConflits, oublieLeConflit, recus, type Conflit, type Entree } from './file-d-attente';
 import { avecNosChamps, fusionneLesChamps } from './fusion-des-champs';
 import { ongletEnPause } from './onglet-actif';
+import { phraseDuRefusDEffacement } from './effacement-de-la-direction-pur';
 import {
   tableSuivie, CARTE_DES_TABLES, champsChanges, inscrisLesGestes, identiteCourante,
   type Geste, type GesteVerbe, type ChampChange,
@@ -193,6 +194,27 @@ const horsPortee = new Set<string>();
 const estRefusDeDroit = (msg: string | undefined): boolean => {
   const m = (msg ?? '').toLowerCase();
   return m.includes('row-level security') || m.includes('permission denied') || m.includes('42501');
+};
+/* ══ CE QUE LA BASE GARDE SE DIT — 1er décembre 2026 (audit du Trône, A4) ══
+   Une suppression que la RLS refuse ne fait pas d'erreur : la base efface
+   zéro ligne, en silence. Depuis 0264, la direction seule efface les
+   clientes, l'argent et l'agenda : le poste d'un maître qui supprime une de
+   ces lignes doit le savoir, et la ligne revenir à sa place sur-le-champ,
+   au lieu de disparaître de son écran puis de revenir sans un mot au
+   rechargement. `bindCollection` remet la ligne ; ici, on le DIT : le Trône
+   écoute et pose le bandeau (Shell), Ma Couronne n'écoute pas. */
+export type EffacementGarde = { table: string; ids: string[]; phrase: string };
+const ecoutesDesEffacementsGardes = new Set<(e: EffacementGarde) => void>();
+export function ecouteLesEffacementsGardes(f: (e: EffacementGarde) => void): () => void {
+  ecoutesDesEffacementsGardes.add(f);
+  return () => { ecoutesDesEffacementsGardes.delete(f); };
+}
+const annonceLEffacementGarde = (table: string, ids: string[]): void => {
+  const e: EffacementGarde = { table, ids, phrase: phraseDuRefusDEffacement(table, ids.length) };
+  console.warn(`[mnd-sync] ${table} : la base a gardé ${ids.length} ligne(s) que ce poste voulait supprimer ; remise(s) à leur place.`);
+  for (const f of ecoutesDesEffacementsGardes) {
+    try { f(e); } catch { /* un écouteur qui tombe ne coupe pas la synchronisation */ }
+  }
 };
 /* UN REFUS SANS SESSION N'EST PAS UN REFUS DE DROIT — 10 octobre 2026
    (revue de code, reprise). Le poste verrouillé (signOut au bout de quinze
@@ -1124,6 +1146,22 @@ export function bindCollection<T extends WithId>(
     console.warn(`[mnd-sync] ${table} : ${ids.length} geste(s) refusé(s) par les droits, retiré(s) de la file d'attente.`);
     sortDeLaFile(ids);
   };
+  /* CE QUE LA BASE A GARDÉ, d'une suppression qui n'a pas fait d'erreur
+     (1er décembre 2026, A4) : les lignes demandées que la base n'a pas
+     rendues effacées, et qu'elle porte encore. Celles qu'elle ne porte plus
+     (effacées ailleurs) ne reviennent pas. Une relecture ratée ne dit rien :
+     rien ne revient, comme avant ce jour. */
+  const lignesGardees = async (demandees: readonly string[], rendues: unknown): Promise<Map<string, T>> => {
+    const parties = new Set((Array.isArray(rendues) ? rendues : []).map((r) => String((r as { id?: unknown }).id)));
+    const restees = demandees.filter((id) => !parties.has(id));
+    const gardees = new Map<string, T>();
+    if (restees.length === 0) return gardees;
+    /* La relecture par identifiant de la maison (`litLesLignes`, par 200). */
+    const lues = await litLesLignes(restees, 'id,data');
+    if (!(lues instanceof Map)) return gardees;
+    for (const [id, r] of lues) gardees.set(id, r.data as T);
+    return gardees;
+  };
   let timer: ReturnType<typeof setTimeout> | undefined;
 
   /* LE REGISTRE DE NOS PROPRES ÉCHOS — 18 août 2026, le champ « ce que la
@@ -1412,7 +1450,8 @@ export function bindCollection<T extends WithId>(
            sortait de la file, et la ligne revenait du serveur après la
            reconnexion. Il attend la session, son laissez-passer gardé. */
         if (await refusSansSession()) { if (purgeVoulue) purgesAutorisees.add(table); return false; }
-        const { error } = await sb.from(table).delete().in('id', deletes);
+        /* La base rend ce qu'elle a vraiment effacé (`select`) : voir plus bas. */
+        const { data: rendues, error } = await sb.from(table).delete().in('id', deletes).select('id');
         if (error && estRefusDeDroit(error.message)) {
           if (await refusSansSession()) return false;
           syncMark.horsPortee(table); refuseeAuxDroits(deletes); return false;
@@ -1424,7 +1463,33 @@ export function bindCollection<T extends WithId>(
            reprise a droit au même laissez-passer, et à lui seul. */
         if (error && purgeVoulue && seRattrape(error.message)) purgesAutorisees.add(table);
         if (error) { ok = false; refus ??= error.message; console.warn(`[mnd-sync] ${table} delete:`, error.message); }
-        else effacees = true;
+        /* ══ CE QUE LA BASE GARDE REVIENT, ET SE DIT — 1er décembre 2026
+           (audit du Trône, A4). La RLS refuse une suppression EN SILENCE :
+           zéro ligne, aucune erreur. Le geste se croyait arrivé, la ligne
+           disparaissait de l'écran et revenait sans un mot au rechargement
+           (ou pire, le poste la croyait partie). Depuis 0264, la direction
+           seule efface les clientes, l'argent et l'agenda : on demande donc à
+           la base ce qu'elle a gardé, on remet ces lignes à leur place, telles
+           qu'elle les porte, et le poste le dit. Elles sortent de la file
+           (un refus de droit ne guérit pas en attendant), du journal des
+           gestes (une suppression refusée n'est pas « effacée » : seules les
+           suppressions acceptées s'y disent, `effacees`), et le repère les
+           reprend (`next`, que `pousse` adopte) : elles ne repartent pas en
+           « posées ». */
+        if (!error) {
+          const gardees = await lignesGardees(deletes, rendues);
+          if (gardees.size > 0) {
+            const ids = [...gardees.keys()];
+            refuseeAuxDroits(ids);
+            for (const [id, d] of gardees) next.set(id, JSON.stringify(d));
+            for (let i = deletes.length - 1; i >= 0; i -= 1) if (gardees.has(deletes[i])) deletes.splice(i, 1);
+            applyingRemote = true;
+            store.set([...store.get().filter((it) => !gardees.has(it.id)), ...gardees.values()]);
+            applyingRemote = false;
+            annonceLEffacementGarde(table, ids);
+          }
+          effacees = deletes.length > 0;
+        }
       }
     }
     /* ── LE JOURNAL DES GESTES — 21 août 2026 ─────────────────────

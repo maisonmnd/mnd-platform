@@ -104,6 +104,7 @@ import {
 import { lieLeFoyer, quiAnnuler } from './foyer-gestes';
 import { OptionsPrestations } from '../_ui';
 import { nomEtEnClair } from '../../../../shared/en-clair-pur';
+import { refusAvantDEffacer } from '../../../../shared/effacement-de-la-direction-pur';
 
 export { ChampDeDate };
 
@@ -4008,6 +4009,9 @@ function RdvModalCorps({
       toast('Un rendez-vous encaissé ne s’efface que par la direction : ses factures payées partiraient avec lui.');
       return;
     }
+    /* LA BASE LE GARDE (0264, A4) : on ne commence pas une suppression qui emporte pièces et stock pour la voir refusée. */
+    const refusA4 = refusAvantDEffacer(estDirection, 'appointments', [appt], Date.now());
+    if (refusA4) { toast(refusA4); return; }
     if (!await demande({
       quoi: 'Suppression définitive',
       titre: 'Supprimer ce rendez-vous ?',

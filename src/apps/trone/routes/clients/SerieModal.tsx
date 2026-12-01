@@ -23,6 +23,7 @@ import {
 import { ChampDeDate, ClientPicker, frJourAn, frShortAn, todayISO, useServicesById } from './_shared';
 import { OptionsPrestations } from '../_ui';
 import { useEstDirection } from '../_vie';
+import { refusAvantDEffacer } from '../../../../shared/effacement-de-la-direction-pur';
 
 /* ══ LA SAISIE EN SÉRIE — 5 septembre 2026 (maquette validée) ═══════
 
@@ -582,6 +583,9 @@ export function SerieModal({ onClose }: { onClose: () => void }) {
   const retirerLaSerie = (marque: string) => {
     const s = series.find((x) => x.marque === marque);
     if (!s || s.retirables.length === 0) { setARetirer(''); return; }
+    /* LA BASE LE GARDE (0264, A4) : une série posée il y a plus de trente minutes se retire par la direction. */
+    const refusA4 = refusAvantDEffacer(estDirection, 'appointments', appts.filter((a) => s.retirables.includes(a.id)), Date.now());
+    if (refusA4) { toast(refusA4); setARetirer(''); return; }
     const partent = new Set(s.retirables);
     /* Un lot VOULU : les rendez-vous sont une table précieuse, la synchro
        refuse d'en effacer plus de trois d'un coup sans cette déclaration. */

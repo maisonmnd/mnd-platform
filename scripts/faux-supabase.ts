@@ -13,7 +13,9 @@
    (`select('id,updated_at').in()`), écrire (`upsert`, `delete().in()`), les
    documents (`eq('key').maybeSingle()`), la session, et le canal temps réel
    qui renvoie chaque écriture à tous les abonnés (l'écho compris). Réseau
-   coupé : chaque requête répond « Failed to fetch ». */
+   coupé : chaque requête répond « Failed to fetch ». Une suppression suivie
+   de `select` rend les lignes effacées, et `faux.gardees` fait garder en
+   silence ce que la RLS refuserait (1er décembre 2026, A4). */
 
 type Ligne = { id: string; branch_id?: string | null; data: unknown; updated_at: string };
 type Ecoute = (payload: Record<string, unknown>) => void;
@@ -26,6 +28,11 @@ type Faux = {
      croissante, pour que les comparaisons soient nettes. */
   horloge: number;
   ecritures: number;
+  /* CE QUE LA RLS GARDE (1er décembre 2026, A4) : une table (« appointments »)
+     ou une ligne (« appointments:r1 ») que ce compte ne peut pas effacer. La
+     suppression n'y fait rien, EN SILENCE, comme la vraie base : aucune
+     erreur, zéro ligne. */
+  gardees?: Set<string>;
 };
 const g = globalThis as unknown as { __faux?: Faux };
 export const faux: Faux = g.__faux ??= {
@@ -97,8 +104,10 @@ class Requete {
   private lim = 1000;
   private seul = false;
   private charge: unknown = null;
+  /* Une suppression suivie de `select` rend les lignes effacées (A4). */
+  private rendu = false;
   constructor(private t: string) {}
-  select(c = '*') { this.cols = c; return this; }
+  select(c = '*') { this.cols = c; if (this.op === 'delete') this.rendu = true; return this; }
   order() { return this; }
   limit(n: number) { this.lim = n; return this; }
   gt(col: string, v: unknown) { this.filtres.push(['gt', col, v]); return this; }
@@ -144,9 +153,16 @@ class Requete {
       return { data: null, error: null };
     }
     if (this.op === 'delete') {
-      for (const l of [...m.values()]) if (this.garde(l)) { m.delete(l.id); faux.ecritures += 1; diffuse(this.t, 'DELETE', l); }
+      const parties: Ligne[] = [];
+      for (const l of [...m.values()]) {
+        if (!this.garde(l)) continue;
+        if (faux.gardees?.has(this.t) || faux.gardees?.has(`${this.t}:${l.id}`)) continue;
+        m.delete(l.id); faux.ecritures += 1; diffuse(this.t, 'DELETE', l); parties.push(l);
+      }
       sauveLaBase();
-      return { data: null, error: null };
+      if (!this.rendu) return { data: null, error: null };
+      const champs = this.cols === '*' ? null : this.cols.split(',').map((c) => c.trim());
+      return { data: parties.map((l) => (champs ? Object.fromEntries(champs.map((c) => [c, (l as Record<string, unknown>)[c]])) : l)), error: null };
     }
     const lignes = [...m.values()].map((l) => ({ ...l, key: l.id })).filter((l) => this.garde(l))
       .sort((a, b) => (a.id < b.id ? -1 : 1)).slice(0, this.lim);

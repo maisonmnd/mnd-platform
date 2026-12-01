@@ -39,6 +39,7 @@ import { useInvoices, invoiceTotal, invoiceRegleXof, invoiceResteXof, type Invoi
 import { piecesParAnnee, toutesLesAnnees } from './documents-par-annee-pur';
 import { RemplacerUnePrestation } from './RemplacerUnePrestation';
 import { useEstDirection } from '../_vie';
+import { refusAvantDEffacer, REFUS_DE_LA_FUSION } from '../../../../shared/effacement-de-la-direction-pur';
 import { usePointsHistory, cercleSeuilStore, foyerSeuilStore, estDuCercle, pointsEnabledStore, useFoyerTiers, meilleurPalierFoyer, cercleActifStore, foyerActifStore } from '../../../../shared/offers';
 import { dernierBilanDe, useBilans, seancesSansBilan } from '../../../../shared/bilans';
 import { BilanModal, RegistreDesBilans } from './BilanModal';
@@ -492,9 +493,12 @@ function FusionModal({ client, onClose, onDone }: {
   const refus = duo && 'erreur' in duo ? duo.erreur : null;
   const paire = duo && !('erreur' in duo) ? duo : null;
   const nRdv = paire ? appts.filter((x) => x.clientId === paire.absorbee.id).length : 0;
+  const directionIci = useEstDirection();
 
   const fusionner = async () => {
     if (!paire) return;
+    /* LA BASE LE GARDE (0264, A4) : la fiche fondue s'efface, la direction seule. */
+    if (refusAvantDEffacer(directionIci, 'clients', [paire.absorbee], Date.now())) { toast(REFUS_DE_LA_FUSION); return; }
     const ok = await demande({
       quoi: 'Fusion de deux fiches',
       titre: `Fondre « ${paire.absorbee.name} » dans « ${paire.survivant.name} » ?`,
@@ -3042,6 +3046,9 @@ function Customer360({
 
   /* Suppression définitive — les rendez-vous restent au carnet. */
   const deleteClient = async () => {
+    /* LA BASE LE GARDE (0264, A4) : la direction seule supprime une fiche ; l'archive reste à tous. */
+    const refusA4 = refusAvantDEffacer(estDirection, 'clients', [client], Date.now());
+    if (refusA4) { toast(refusA4); return; }
     if (!await demande({
       quoi: 'Suppression définitive',
       titre: `Supprimer la fiche de ${client.name} ?`,

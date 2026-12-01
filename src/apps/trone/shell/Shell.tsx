@@ -111,6 +111,8 @@ import { BoutonDesCles } from '../auth/Empreinte';
 import { documentDescendu, quandDocumentDescendu } from '../../../shared/sync';
 import { useFil, mesDemandes } from '../../../shared/fil';
 import { subscribeSync, getSyncState, reprendsMaVersion } from '../../../shared/sync';
+import { ecouteLesEffacementsGardes } from '../../../shared/sync';
+import { alerte } from '../../../ds/components';
 import { abonneLaVersion, nouvelleVersionPrete } from '../../../shared/version';
 import { abonneLaFile, versionDeLaFile, gestesEnAttente, gestesParTable, lisLesConflits, oublieLeConflit, oublieTousLesConflits, champsQuiDifferent, type Conflit } from '../../../shared/file-d-attente';
 /* Le miroir du stock déclare ses champs dérivés au chargement : la pastille
@@ -130,6 +132,9 @@ import { houseSettingsStore } from '../routes/equipe/data';
    poste sans que personne ne le sache. Un mot, une couleur, la vérité. */
 function SyncDot() {
   const s = useSyncExternalStore(subscribeSync, getSyncState, getSyncState);
+  /* CE QUE LA BASE A GARDÉ SE DIT (1er décembre 2026, A4) : une suppression
+     que la direction seule peut faire revient à sa place, avec sa raison. */
+  useEffect(() => ecouteLesEffacementsGardes((e) => alerte(e.phrase)), []);
   /* LA FILE D'ATTENTE SE COMPTE — 4 octobre 2026 (maquette « Le Trône hors
      ligne ») : combien de gestes attendent le réseau sur ce téléphone, et les
      conflits du « dernier geste gagne », qui s'ouvrent d'un clic. */

@@ -65,6 +65,7 @@ import { PassageAvantLeFauteuil } from './PassageAvantLeFauteuil';
 import { AvantLeFauteuil } from './AvantLeFauteuil';
 import { estAReprogrammer } from '../../../../shared/a-reprogrammer-pur';
 import { marquesDeLaRepriseAuTrone } from './a-reprogrammer';
+import { estDeLaDirection, refusAvantDEffacer } from '../../../../shared/effacement-de-la-direction-pur';
 
 /* Le Carnet — le registre des rendez-vous : multi-services, duplication, statuts. */
 
@@ -618,6 +619,9 @@ export default function Carnet() {
       toast('Un rendez-vous encaissé ne s’efface que par la direction : ses factures payées partiraient avec lui.');
       return;
     }
+    /* LA BASE LE GARDE (0264, A4) : on ne commence pas une suppression qui emporte pièces et stock pour la voir refusée. */
+    const refusA4 = refusAvantDEffacer(estDeLaDirection(moiCarnet?.role), 'appointments', [a], Date.now());
+    if (refusA4) { toast(refusA4); return; }
     if (!await demande({
       quoi: 'Suppression définitive',
       titre: 'Supprimer ce rendez-vous ?',

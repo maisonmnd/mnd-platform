@@ -23,6 +23,7 @@ import { createStore, useStore, magasinsEnMemoireSeule, estCleDeLaMaison } from 
 import { downloadBackup, restoreBackup, LAST_BACKUP_KEY, type RestoreReport } from '../../backup';
 import { resetAllPaidInvoices } from '../clients/actions';
 import { factoryResetServer, activateBlankAndReload, replaceHouseFromFile } from '../../houseReset';
+import { ceQuiEffaceSOuvre } from '../../../../shared/effacement-de-la-direction-pur';
 import '../equipe/equipe.css'; // styles des composants partagés (Toggle, tre-*)
 import { useStaff } from '../equipe/data';
 import { useExceptionsHoraires, usePointageConfig, assurerCodeDuJour, type HoraireException } from '../equipe/payroll';
@@ -933,8 +934,12 @@ function ViderRdvCard() {
 function FactoryResetCard() {
   const [step, setStep] = useState(0); // 0 repos · 1 armé · 2 confirmation finale
   const [busy, setBusy] = useState(false);
+  /* LA SOUVERAINE SEULE (1er décembre 2026, A4), comme l'annulation des
+     encaissements : la carte ne se montre à personne d'autre. */
+  const souveraineIci = useMaTeteAuxParametres()?.role === 'souverain';
 
   const doReset = async () => {
+    if (!souveraineIci) { toast('Réinitialiser la Maison est réservé à un compte souverain.'); setStep(0); return; }
     setBusy(true);
     try {
       const failed = await factoryResetServer();
@@ -953,6 +958,7 @@ function FactoryResetCard() {
     }
   };
 
+  if (!souveraineIci) return null;
   return (
     <Card className="sys-section" style={{ marginTop: 18, borderColor: '#8f3b30' }}>
       <div className="sys-section__title" style={{ color: '#8f3b30' }}>Zone critique · réinitialiser toute la Maison</div>
@@ -1542,7 +1548,12 @@ export default function Parametres() {
     if (rareDemande) rarementRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' });
   }, [rareDemande]);
   const [mot, setMot] = useState('');
-  const deverrouille = verrouOuvert(mot);
+  /* LE MOT NE SUFFIT PLUS — 1er décembre 2026 (audit A4) : « Réinitialiser
+     toute la Maison » s'ouvrait par EFFACER tapé, sans demander qui tapait.
+     La souveraine seule voit ce qui efface ; la base, elle, refuse déjà à
+     l'équipe l'effacement des clientes, de l'argent et de l'agenda (0264). */
+  const souveraineIci = useMaTeteAuxParametres()?.role === 'souverain';
+  const deverrouille = ceQuiEffaceSOuvre(souveraineIci ? 'souverain' : undefined, verrouOuvert(mot));
   const [sensiblesOuvert, setSensiblesOuvert] = useState(false);
 
   /* Le WhatsApp : la carte et le geste « pause » écrivent par le même chemin. */
@@ -2771,6 +2782,15 @@ export default function Parametres() {
           <div className="prm-repli__corps">
             <SauvegardeCard deverrouille={deverrouille} />
 
+            {!souveraineIci ? (
+              <div className="prm-verrou">
+                <div className="prm-verrou__titre">Ce qui efface</div>
+                <p>
+                  Mettre à jour ou remplacer la Maison depuis un fichier, annuler les encaissements,
+                  vider les rendez-vous, tout réinitialiser : ces gestes sont réservés à un compte souverain.
+                </p>
+              </div>
+            ) : (
             <div className="prm-verrou">
               <div className="prm-verrou__titre">Ce qui efface</div>
               <p>
@@ -2791,6 +2811,7 @@ export default function Parametres() {
                 {deverrouille && <Button variant="ghost" onClick={() => setMot('')}>Reverrouiller</Button>}
               </div>
             </div>
+            )}
 
             {deverrouille && (
               <>

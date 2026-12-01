@@ -55,6 +55,7 @@ import { PhotoDuRecu } from './PhotoDuRecu';
 import { DepenseEnUnePhrase } from './DepenseEnUnePhrase';
 import { EngagementsDuMois, usePreparationDesEngagements } from './EngagementsDuMois';
 import { origineDeLaDepense } from '../../../../shared/depense-en-une-phrase-pur';
+import { estDeLaDirection, refusAvantDEffacer } from '../../../../shared/effacement-de-la-direction-pur';
 
 /** Jour d'un achat, ex. « 13 juil. » — pour afficher la date de chaque dépense. */
 /* `fmtDay` a rejoint `_shared` le 23 août 2026 — voir pourquoi là-bas. */
@@ -1135,6 +1136,9 @@ export default function Depenses() {
       alerte('Cette dépense a été tranchée. Elle ne se supprime plus : seul un souverain peut y revenir.');
       return;
     }
+    /* LA BASE LE GARDE (0264, A4) : hors direction, seule une dépense en attente se retire. */
+    const refusA4 = refusAvantDEffacer(estDeLaDirection(monProfil?.role), 'expenses', parts, Date.now());
+    if (refusA4) { alerte(refusA4); return; }
     const totalDuPaiement = parts.reduce((n, x) => n + expenseTotal(x), 0);
     if (!await demande({
       quoi: 'Suppression définitive',
@@ -1162,6 +1166,9 @@ export default function Depenses() {
     return parts.length > 0 ? parts : [e];
   };
   const ouvreLePartage = (e: Expense) => {
+    /* Partager remplace la ligne par ses parts : l'ancienne s'efface (0264, A4). */
+    const refusA4 = refusAvantDEffacer(estDeLaDirection(monProfil?.role), 'expenses', partsDuMemePaiement(e), Date.now());
+    if (refusA4) { alerte(refusA4); return; }
     if (e.paiement) { const parts = partsDuMemePaiement(e); setAPartager({ base: parts[0], parts }); return; }
     const pourquoi = pourquoiPasDePartage(e);
     if (pourquoi) { alerte(pourquoi); return; }
@@ -1186,6 +1193,8 @@ export default function Depenses() {
     const parts = partsDuMemePaiement(e);
     const une = reunisLesParts(parts);
     if (!une || parts.length < 2) return;
+    const refusA4 = refusAvantDEffacer(estDeLaDirection(monProfil?.role), 'expenses', parts, Date.now());
+    if (refusA4) { alerte(refusA4); return; }
     if (!await demande({
       quoi: 'Un paiement partagé',
       titre: `Réunir les ${parts.length} parts ?`,
@@ -1395,6 +1404,8 @@ export default function Depenses() {
     setBoxOpen(false);
   };
   const deleteBox = async (c: Cashbox) => {
+    const refusA4 = refusAvantDEffacer(estDeLaDirection(monProfil?.role), 'cashboxes', [c], Date.now());
+    if (refusA4) { alerte(refusA4); return; }
     const expUsed = expenses.filter((e) => e.cashbox === c.name).length;
     const invUsed = invoices.filter((i) => i.cashbox === c.name).length;
     const msg = expUsed + invUsed > 0
