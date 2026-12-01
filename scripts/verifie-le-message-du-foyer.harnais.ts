@@ -162,12 +162,18 @@ class Requete {
     const lignes = table(this.t);
     const cle = this.options.onConflict ?? cleDe(this.t);
     if (this.mode === 'insert' || this.mode === 'upsert') {
+      /* Comme PostgREST (1er décembre 2026, la clé du rappel de la veille) :
+         `ignoreDuplicates` laisse une ligne déjà là, et `.select()` ne rend
+         que les lignes vraiment écrites. */
+      const poses: Ligne[] = [];
       for (const brut of [].concat(this.charge)) {
         const l: Ligne = structuredClone(brut);
         const i = lignes.findIndex((x) => x[cle] !== undefined && x[cle] === l[cle]);
+        if (i >= 0 && this.mode === 'upsert' && this.options.ignoreDuplicates) continue;
         if (i >= 0 && this.mode === 'upsert') lignes[i] = l; else lignes.push(l);
+        poses.push(l);
       }
-      return { data: null, error: null };
+      return { data: this.rendre ? poses.map((l) => projette(l, this.cols)) : null, error: null };
     }
     const vues = lignes.filter((l) => this.filtres.every((f) => f(l)));
     if (this.mode === 'update') {

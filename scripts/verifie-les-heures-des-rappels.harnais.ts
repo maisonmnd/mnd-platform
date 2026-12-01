@@ -155,7 +155,8 @@ const PANNES: [string, keyof Textes, string, string][] = [
   /* 2026-11-15-b : le rendez-vous suggéré (la veille se tait sans son oui, la relance des seules suggestions, le comptoir à 10 h), la proposition qui finit par sa question. */
   /* 2026-11-18-a : une place prise en ligne qui attend son oui n'est pas une suggestion (la consultation en affiches). */
   /* 2026-11-25-a : les prestations en clair dans reprise_proposee (« KLƆKLƆ™ Essentiel (lavage doux) »). */
-  ['la version n a pas bouge', 'edge', "const VERSION = '2026-11-25-a", "const VERSION = '2026-11-02-b"],
+  /* 2026-12-01-a : un STOP qui tient sa promesse, et la clé du rappel de la veille (audit A9). */
+  ['la version n a pas bouge', 'edge', "const VERSION = '2026-12-01-a", "const VERSION = '2026-11-02-b"],
   ['le fil se compare au numero tel quel', 'edge', 'if (tel && (dejaRemis.has(`${cleDuNumero(tel)}|tete|', 'if (tel && (dejaRemis.has(`${tel}|tete|'],
   ['le fil ne se range plus par fiche', 'edge', '...(r.data?.clientId ? [`${cleDuNumero(r.data?.numero)}|tete|${r.data.clientId}`] : []),', ''],
   ['un rappel remis repart quand meme', 'edge', 'dejaRemisTus++; continue; }', 'dejaRemisTus++; }'],

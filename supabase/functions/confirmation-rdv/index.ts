@@ -2364,7 +2364,7 @@ Deno.serve(async (req) => {
 
     /* ⓪ ELLE A DIT STOP (1er décembre 2026, audit A9) : ni notification ni
        WhatsApp ; chaque canal encore ouvert s'écrit « écarté », la raison dite. */
-    const silence = peutOnLuiEcrire({ type: 'proposition', canal: 'whatsapp', fiche: fiche ?? null, numero: numeroIntl(telDuRdv(a, fiche)), numerosEnStop: numerosEnStop ?? undefined });
+    const silence = peutOnLuiEcrire({ type: 'proposition', canal: 'whatsapp', fiche: fiche ?? null, numero: telDuRdv(a, fiche), numerosEnStop: numerosEnStop ?? undefined });
     if (!silence.oui) {
       const tue = ligneEcarteeParLeSilence(silence, new Date().toISOString());
       if (!deja.has(`conf-${a.id}-push`)) consigne('push', a, String(tue.statut), String(tue.detail ?? ''), undefined, undefined, { ...tue, type: 'proposition' });

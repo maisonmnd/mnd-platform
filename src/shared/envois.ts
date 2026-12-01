@@ -11,7 +11,11 @@
    qu'un jour compte. Pur, éprouvé par `verifie-journal-des-envois`. */
 
 import { attendEncore, ECARTE, PERIME } from './salle-des-envois';
-import { MARQUE_DE_L_INCERTAIN, MARQUE_DU_SILENCE } from './peut-on-lui-ecrire-pur';
+/* Les deux marques de src/shared/peut-on-lui-ecrire-pur.ts (audit A9), écrites
+   ici telles quelles : des bancs recopient ce fichier seul ; verifie-le-stop-qui-tient
+   les compare à leur source. */
+const MARQUE_DU_SILENCE = 'la Maison ne lui écrit pas';
+const MARQUE_DE_L_INCERTAIN = 'incertain, Meta n’a pas répondu ; la clé du rappel reste prise, il ne repart pas seul';
 
 export type TypeDEnvoi = 'accuse' | 'confirmation' | 'rappel-j1' | 'avis-google' | 'fin-de-paquet' | 'reprise-j3' | 'point-apres' | 'point-avant' | 'relance-facture'
   | 'rappel-echeance' | 'prix-revu' | 'parrainage' | 'merci-marraine' | 'campagne' | 'gerard'

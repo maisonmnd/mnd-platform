@@ -19,7 +19,7 @@
 import { createHash } from 'node:crypto';
 import { readFileSync } from 'node:fs';
 import {
-  MARQUE_DU_SILENCE, NATURE_DES_ENVOIS, NOUVELLES_AU_PLUS_PAR_MOIS, aDitStop, cleDuNumeroAEcrire, cleDuRappelDeLaVeille,
+  MARQUE_DE_L_INCERTAIN, MARQUE_DU_SILENCE, NATURE_DES_ENVOIS, NOUVELLES_AU_PLUS_PAR_MOIS, aDitStop, cleDuNumeroAEcrire, cleDuRappelDeLaVeille,
   cleDuRappelReprenable, idDuRappelAuFil, ligneEcarteeParLeSilence, natureDuMessage, numerosEnStopDe, peutOnLuiEcrire,
 } from '../src/shared/peut-on-lui-ecrire-pur';
 import { GENRES_PREVUS } from '../src/shared/ce-qui-va-partir-pur';
@@ -120,6 +120,9 @@ const AUTRES_SOLLICITATIONS = ['reprise-j3', 'point-apres', 'fin-de-paquet', 'pa
     ['écarté', 'la Maison', true, true, tue.detail],
     [tue.statut, tue.ecartePar, String(tue.detail).startsWith(`${MARQUE_DU_SILENCE} : `), /STOP/.test(String(tue.detail)), motifEnClair({ statut: 'écarté', detail: String(tue.detail), canal: 'whatsapp' })]);
   dit('I18 ... une ligne ecartee a la main garde son mot d avant', 'retenu puis écarté à la main', motifEnClair({ statut: 'écarté', detail: 'arrêté d’avance par la direction', canal: 'whatsapp' }));
+  const envoisTs = lisSurDisque('src/shared/envois.ts');
+  dit('I18 bis le journal du Trone porte les deux marques mot pour mot (le silence, l incertain)', [true, true],
+    [envoisTs.includes(`const MARQUE_DU_SILENCE = '${MARQUE_DU_SILENCE}';`), envoisTs.includes(`const MARQUE_DE_L_INCERTAIN = '${MARQUE_DE_L_INCERTAIN}';`)]);
   dit('I19 la cle du rappel de la veille : un rendez-vous, son jour ; reprise seulement apres un « non remis »',
     ['rappel-j1:ap-1:2026-12-22', false, false, true],
     [cleDuRappelDeLaVeille('ap-1', '2026-12-22'), cleDuRappelReprenable({ etat: 'en-route' }), cleDuRappelReprenable({ etat: 'lu' }), cleDuRappelReprenable({ etat: 'non-remis' })]);
@@ -138,8 +141,8 @@ const WE = 'supabase/functions/whatsapp-envoi/index.ts';
   const ecarts = ecartsDesCopies(racine).filter((e: string) => /peut-on-lui-ecrire/.test(e));
   dit('II1 la copie du bloc est identique dans les six fonctions qui ecrivent seules', [], ecarts);
   const version = (rel: string) => /const VERSION = '([^']+)'/.exec(lis(rel))?.[1] ?? '';
-  dit('II2 chaque fonction touchee dit sa nouvelle version (2026-12-01-a)', [EP, RJ, CR, AG, FC, WE].map(() => true),
-    [EP, RJ, CR, AG, FC, WE].map((f) => version(f).startsWith('2026-12-01-a')));
+  dit('II2 chaque fonction touchee dit sa nouvelle version (2026-12-01, le STOP en tete)', [EP, RJ, CR, AG, FC, WE].map(() => true),
+    [EP, RJ, CR, AG, FC, WE].map((f) => /^2026-12-01-[a-z] · un STOP qui tient sa promesse/.test(version(f))));
   const ep = lis(EP);
   const avant = (src: string, a: string, b: string) => src.indexOf(a) >= 0 && src.indexOf(b) > src.indexOf(a);
   dit('II3 le facteur relit le STOP apres l arret d avance et avant la porte d Opale, et ecarte en gardant le colis',

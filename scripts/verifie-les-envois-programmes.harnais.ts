@@ -622,7 +622,8 @@ const modeles = () => META.filter((m) => m.type === 'template');
       /* 2026-11-18-a : la visio relue avant de partir, le texte d'avant gardé. */
       /* 2026-11-21-a : l'équipe du matin traverse les heures calmes, le texte d'avant gardé. */
       /* 2026-11-22-a : vos étoiles au registre de la porte, le texte d'avant gardé. */
-      /const VERSION = '2026-11-(?:1(?:3|8)|2[12])-a [^']*les envois programmés/.test(ep)]);
+      /* 2026-12-01-a : un STOP qui tient sa promesse (audit A9), le texte d'avant gardé. */
+      /const VERSION = '(?:2026-11-(?:1(?:3|8)|2[12])|2026-12-01)-a [^']*les envois programmés/.test(ep)]);
   const doc = lis('docs/modeles-whatsapp-envois-programmes.md');
   dit('le document du modele d ouverture : son nom, son corps mot pour mot, le pied de la devise, son secret', [true, true, true, true],
     [doc.includes('`un_message_pour_vous`'), doc.includes(CORPS_D_OUVERTURE), doc.includes(DEVISE_COMPLETE), doc.includes('`WA_TEMPLATE_OUVERTURE = un_message_pour_vous`')]);
