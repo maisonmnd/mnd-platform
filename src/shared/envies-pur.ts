@@ -100,6 +100,30 @@ export const reponseDEcartDite = (x: ReponseDEcart): string => (x === 'bien' ? '
 /** Le nom de l'affiche du rituel : une première venue, pour des locks nées ailleurs. */
 export const nomDuRituel = (r: ReponseDuDebut | null): string => (r === 'ailleurs' ? 'Première visite' : 'Votre rituel');
 
+/* ── RÉPARER, DEUX CHEMINS — 1er décembre 2026 (choix C09, « oui ») ──────
+   « Quelques locks à reprendre : La Retouche se réserve tout de suite. Une
+   zone à défaire pour retrouver du volume : la visio d'abord, puis le
+   devis. Cela change votre règle du 18 novembre, où « Un souci » passe
+   toujours par la visio » (maquette « La prochaine action », oui de Yéman).
+
+   LA RÈGLE VIT AU TRÔNE (Vos envies › Un souci), jamais en dur : chaque
+   souci (un besoin de Réparer, `mnd_besoins`) mène soit à un RITUEL, avec
+   son rituel, réservé tout de suite comme les rituels des envies, soit à la
+   VISIO : la Maison regarde d'abord, comme le 18 novembre (des locks de la
+   Maison : la visio ; faites ailleurs : les rendez-vous de Réparer). Un
+   souci sans règle mène à la Visio : les autres soucis ne changent pas.
+   `zone` : elle dit aussi où, et ce qu'elle souhaite ; ses deux réponses
+   partent avec la demande. */
+export type CheminDuSouci = 'rituel' | 'visio';
+export const CHEMINS_DU_SOUCI: readonly { id: CheminDuSouci; nom: string }[] = [
+  { id: 'rituel', nom: 'Rituel' }, { id: 'visio', nom: 'Visio' },
+];
+export type RegleDuSouci = { besoin: string; chemin: CheminDuSouci; rituels: string[]; zone: boolean };
+/** Les deux soucis du 1er décembre 2026, nés au réglage
+    `reglage_reparer_deux_chemins_20261201.sql` (famille Réparer de `mnd_besoins`). */
+export const SOUCI_A_REPRENDRE = 'bs-souci-reprendre';
+export const SOUCI_D_UNE_ZONE = 'bs-souci-zone';
+
 /* ── LE DOCUMENT ──────────────────────────────────────────────────────── */
 
 export type Envie = {
@@ -127,6 +151,9 @@ export type ReglagesDesEnvies = {
       ajouté en tête du rituel de locks nées ailleurs et en forme ; vide :
       aucun. */
   premiereVisite: { accueil: string };
+  /** RÉPARER, DEUX CHEMINS (1er décembre 2026) : la règle de chaque souci
+      réglé ; un souci absent d'ici mène à la Visio. */
+  soucis: RegleDuSouci[];
   modifieLe?: string;
   modifiePar?: string;
 };
@@ -182,6 +209,13 @@ export const ENVIES_DE_DEPART = (): ReglagesDesEnvies => ({
   defaire: { rituel: 'sv-plt-45-std', rdv: ['visio', 'privee'] },
   /* KÒKÒ™ Accueil · pour des locks nées ailleurs (18 novembre 2026). */
   premiereVisite: { accueil: 'sv-koko-sui' },
+  /* RÉPARER, DEUX CHEMINS (1er décembre 2026) : quelques locks à reprendre,
+     La Retouche · contours et racines, réservée tout de suite ; une zone qui
+     s'affine, la visio d'abord, avec la zone et le souhait. */
+  soucis: [
+    { besoin: SOUCI_A_REPRENDRE, chemin: 'rituel', rituels: ['sv-retouches-post-reprise'], zone: false },
+    { besoin: SOUCI_D_UNE_ZONE, chemin: 'visio', rituels: [], zone: true },
+  ],
 });
 
 /* ── LE DOCUMENT RENDU SÛR ──────────────────────────────────────────────── */
@@ -224,6 +258,22 @@ function range(r: ReglagesDesEnvies): ReglagesDesEnvies {
     ecarts.push({ reponse: e.reponse, envie: e.envie });
   }
   return { ...r, paires, ecarts };
+}
+
+/** Les règles des soucis, rendues sûres : un besoin nommé une fois, un chemin
+    connu (illisible : la Visio, la règle du 18 novembre), des rituels sans
+    double, six au plus. */
+export function soucisSurs(liste: readonly unknown[]): RegleDuSouci[] {
+  const out: RegleDuSouci[] = [];
+  for (const brut of liste) {
+    if (!brut || typeof brut !== 'object' || Array.isArray(brut)) continue;
+    const s = brut as Record<string, unknown>;
+    const besoin = typeof s.besoin === 'string' ? s.besoin.trim() : '';
+    if (!besoin || out.some((x) => x.besoin === besoin)) continue;
+    const rituels = Array.isArray(s.rituels) ? [...new Set(s.rituels.filter((x): x is string => typeof x === 'string' && x !== ''))].slice(0, GESTES_MAX) : [];
+    out.push({ besoin, chemin: s.chemin === 'rituel' ? 'rituel' : 'visio', rituels, zone: s.zone === true });
+  }
+  return out;
 }
 
 /** Un document lu au serveur, rendu sûr : ce qui manque reprend la semence,
@@ -270,6 +320,8 @@ export function enviesSures(v: unknown): ReglagesDesEnvies {
       rdv: rendezVousSurs(defaire.rdv),
     },
     premiereVisite: { accueil: typeof premiereVisite.accueil === 'string' ? premiereVisite.accueil.trim() : base.premiereVisite.accueil },
+    /* Absentes (un document d'avant le 1er décembre) : celles de la semence ; une liste vide se garde vide. */
+    soucis: Array.isArray(o.soucis) ? soucisSurs(o.soucis) : base.soucis,
     ...(typeof o.modifieLe === 'string' ? { modifieLe: o.modifieLe } : {}),
     ...(typeof o.modifiePar === 'string' ? { modifiePar: o.modifiePar } : {}),
   });
@@ -343,6 +395,27 @@ export const retireUnEcart = (r: ReglagesDesEnvies, reponse: ReponseDEcart, envi
 export function basculeUnRendezVous(rdv: RendezVous[], g: RendezVous): RendezVous[] {
   const neuf = rdv.includes(g) ? rdv.filter((x) => x !== g) : RENDEZ_VOUS.filter((x) => x === g || rdv.includes(x));
   return neuf.length ? neuf : rdv;
+}
+
+/** La règle d'un souci ; sans règle posée, la Visio (la règle du 18 novembre). */
+export const regleDuSouci = (r: Pick<ReglagesDesEnvies, 'soucis'>, besoin: string): RegleDuSouci =>
+  r.soucis.find((s) => s.besoin === besoin) ?? { besoin, chemin: 'visio', rituels: [], zone: false };
+
+/** Régler un souci au Trône : son chemin, ses rituels (sans double, six au
+    plus), la zone. Une règle revenue à « Visio, sans rituel ni zone »
+    s'efface : le souci suit la règle du 18 novembre. Rien ne change : le
+    document tel quel. Passer en Visio garde ses rituels, pour le retour. */
+export function poseUnSouci(r: ReglagesDesEnvies, besoin: string, change: Partial<Omit<RegleDuSouci, 'besoin'>>): ReglagesDesEnvies {
+  if (!besoin) return r;
+  const avant = regleDuSouci(r, besoin);
+  const rituels = change.rituels ? [...new Set(change.rituels.filter((s) => typeof s === 'string' && s !== ''))].slice(0, GESTES_MAX) : avant.rituels;
+  const neuve: RegleDuSouci = { besoin, chemin: change.chemin ?? avant.chemin, rituels, zone: change.zone ?? avant.zone };
+  if (neuve.chemin === avant.chemin && neuve.zone === avant.zone && neuve.rituels.join() === avant.rituels.join()) return r;
+  const parDefaut = neuve.chemin === 'visio' && !neuve.zone && neuve.rituels.length === 0;
+  const connue = r.soucis.some((s) => s.besoin === besoin);
+  const soucis = parDefaut ? r.soucis.filter((s) => s.besoin !== besoin)
+    : connue ? r.soucis.map((s) => (s.besoin === besoin ? neuve : s)) : [...r.soucis, neuve];
+  return { ...r, soucis };
 }
 
 /** Les trois compteurs de l'écran : combien d'envies dans chaque groupe. */
@@ -450,8 +523,9 @@ export type Contexte = {
 };
 
 export type Affiches = {
-  /** « Votre rituel », réservé tout de suite : ses prestations, et les envies qui y mènent. */
-  rituel: { prestations: string[]; envies: string[] } | null;
+  /** « Votre rituel », réservé tout de suite : ses prestations, et les envies qui y mènent.
+      `besoins` : un souci (1er décembre 2026), les soucis que ce rituel prend. */
+  rituel: { prestations: string[]; envies: string[]; besoins?: string[] } | null;
   /** Ce que la Maison regarde d'abord : les envies, et le ou les rendez-vous proposés. */
   regard: { envies: string[]; visio: boolean; privee: boolean } | null;
 };
@@ -530,17 +604,57 @@ export function avecLAccueil(r: ReglagesDesEnvies, a: Affiches, c: Contexte): Af
   return { ...a, rituel: { ...a.rituel, prestations } };
 }
 
+/** RÉPARER, DEUX CHEMINS (1er décembre 2026) : ce que vaut chaque souci
+    choisi, par sa règle de Vos envies. Rituel : son rituel, s'il se réserve
+    en ligne tout entier, que la garde ne l'écarte pas, et que la venue tient
+    (six gestes, une journée) ; sinon, comme un souci en Visio, la Maison
+    regarde. `parLeRituel` : les soucis que le rituel prend ; `aVoir` : ceux
+    que la Maison regarde d'abord. */
+export function cheminsDesSoucis(r: ReglagesDesEnvies, besoins: readonly string[], c: Contexte): { prestations: string[]; parLeRituel: string[]; aVoir: string[] } {
+  const prestations: string[] = [];
+  const parLeRituel: string[] = [];
+  const aVoir: string[] = [];
+  for (const id of besoins) {
+    const regle = regleDuSouci(r, id);
+    if (regle.chemin === 'rituel') {
+      const p = porteeDe({ id, nom: id, groupes: ['rituel'], rituels: regle.rituels }, c);
+      if ('rituel' in p) {
+        const neufs = p.rituel.filter((s) => !prestations.includes(s));
+        if (prestations.length + neufs.length <= GESTES_MAX && (c.tient?.([...prestations, ...neufs]) ?? true)) {
+          prestations.push(...neufs);
+          parLeRituel.push(id);
+          continue;
+        }
+      }
+    }
+    aVoir.push(id);
+  }
+  return { prestations, parLeRituel, aVoir };
+}
+
+/** Un des soucis choisis demande-t-il la zone et le souhait ? (Vos envies) */
+export const zoneDemandee = (r: Pick<ReglagesDesEnvies, 'soucis'>, besoins: readonly string[]): boolean =>
+  besoins.some((id) => regleDuSouci(r, id).zone);
+
 /** UN SOUCI (18 novembre 2026). Faites à la Maison : la visio, seule ; la
     Maison regarde son travail avec elle (sans visio ouverte, la consultation
     privée prend sa place : il reste toujours une porte). Faites ailleurs :
     les rendez-vous de Réparer, réglés au Trône (Vos envies) ; Réparer retirée
-    ou sans nom : les deux portes. Jamais de rituel : la Maison regarde d'abord. */
-export function affichesDuSouci(r: ReglagesDesEnvies, reponse: ReponseDuDebut | null, c: Contexte): Affiches {
+    ou sans nom : les deux portes.
+    RÉPARER, DEUX CHEMINS (1er décembre 2026) : un souci réglé en Rituel mène
+    à son rituel, réservé tout de suite (`cheminsDesSoucis`). Tous ses soucis
+    au rituel : le rituel seul. Un souci qui demande le regard : la Maison
+    regarde d'abord, et le rituel reste à côté, comme pour les envies. Sans
+    souci dit, ou aucun en Rituel : la règle du 18 novembre, inchangée. */
+export function affichesDuSouci(r: ReglagesDesEnvies, reponse: ReponseDuDebut | null, c: Contexte, besoins: readonly string[] = []): Affiches {
   const reparer = r.envies.find((e) => e.id === ENVIE_A_REPARER && e.nom.trim() !== '');
   const envies = reparer ? [reparer.id] : [];
-  if (reponse === 'maison') return { rituel: null, regard: { envies, ...rendezVousDe([['visio']], c.visioOuverte) } };
+  const chemins = cheminsDesSoucis(r, besoins, c);
+  const rituel = chemins.prestations.length ? { prestations: chemins.prestations, envies, besoins: chemins.parLeRituel } : null;
+  if (rituel && chemins.aVoir.length === 0) return { rituel, regard: null };
+  if (reponse === 'maison') return { rituel, regard: { envies, ...rendezVousDe([['visio']], c.visioOuverte) } };
   const rdv = reparer ? reparer.groupes.filter((g): g is RendezVous => g !== 'rituel') : [];
-  return { rituel: null, regard: { envies, ...rendezVousDe([rdv.length ? rdv : RENDEZ_VOUS], c.visioOuverte) } };
+  return { rituel, regard: { envies, ...rendezVousDe([rdv.length ? rdv : RENDEZ_VOUS], c.visioOuverte) } };
 }
 
 /** SANS LOCKS ENCORE : le rendez-vous du modèle, réglé au Trône. Jamais de rituel. */

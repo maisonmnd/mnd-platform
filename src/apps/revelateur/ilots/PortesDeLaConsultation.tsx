@@ -181,9 +181,19 @@ const cheminSur = (x: unknown): string => (typeof x === 'string' && /^\/[A-Za-z0
 const cheminDuBillet = (r: Record<string, unknown>): string =>
   cheminSur(r.changer) || (typeof r.billet === 'string' && !('jeton' in r) ? cheminSur(r.chemin) : '');
 
+/** CE QUE LE TRÔNE LIT d'un rituel réservé depuis la consultation (1er
+    décembre 2026) : son offre, la page d'où elle arrive, ses réponses, le
+    rendez-vous recommandé. `demande-submit` les garde sur la demande. */
+export type Transmis = {
+  offre?: string;
+  pageDOrigine?: string;
+  sesReponses?: Record<string, unknown>;
+  rendezVousRecommande?: Record<string, unknown>;
+};
+
 export function VotreMoment({
   choix, agenda, creneaux, whatsapp, argent, qui, surQui, depot, surDepot,
-  consultation, consultationId, mot, pourQui, surRevenir, surReserve, surLaPrivee, surLesAutres,
+  consultation, consultationId, mot, transmis, pourQui, surRevenir, surReserve, surLaPrivee, surLesAutres,
 }: {
   choix: Choix;
   agenda: AgendaDeLaMaison;
@@ -206,6 +216,8 @@ export function VotreMoment({
   consultationId?: string;
   /** Ce qui accompagne un rituel réservé : ses réponses, pour la personne qui la reçoit. */
   mot?: string;
+  /** Ce que le Trône lit d'un rituel réservé (offre, page d'origine, réponses, rendez-vous recommandé). */
+  transmis?: Transmis;
   pourQui?: 'moi' | 'enfant';
   surRevenir?: () => void;
   surReserve?: (genre: Choix['genre']) => void;
@@ -392,6 +404,11 @@ export function VotreMoment({
           serviceIds: choix.prestations, date: iso, time: h.cle, master: h.maitre ?? '',
           ...(choix.lockCount ? { lockCount: choix.lockCount, ...(choix.calibre ? { calibre: choix.calibre } : {}) } : {}),
           pourQui: pourQui === 'enfant' ? 'enfant' : 'moi',
+          /* L'OFFRE ET CE QU'ELLE A DIT (1er décembre 2026) : l'offre vient des
+             envies de ce rituel, plus de « entretien » pour tout ; la
+             consultation déjà déposée s'y relie. */
+          ...(transmis ?? {}),
+          ...(depot ? { consultationId: depot } : {}),
           page: location.pathname, campagne: campagne() || undefined, consentement: true,
         },
       },

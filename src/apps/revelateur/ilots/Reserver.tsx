@@ -42,7 +42,7 @@ import {
   referenceDeLaReponse, texteDeLaBarre, type DitDuRetour,
 } from '../reservation-du-site-pure';
 import { Chargeur, RepliDuChargement } from './Chargeur';
-import { ETAPES_DE_LA_RESERVATION, familleLue, nomDeLOffre, OFFRES_DE_LA_MAISON, type FamilleDOffre, type OffreDeLaMaison } from '../offres-de-la-maison';
+import { ETAPES_DE_LA_RESERVATION, cleDeLOffre, familleLue, nomDeLOffre, OFFRES_DE_LA_MAISON, pageDOrigine, type FamilleDOffre, type OffreDeLaMaison } from '../offres-de-la-maison';
 import { litLaPhrase, departage } from '../../../shared/phrase-de-rendez-vous-pur';
 import { FORME_DU_CODE } from '../../../shared/parrainage-pur';
 import {
@@ -279,6 +279,10 @@ const laCouleurDeLAdresse = (): boolean => {
     site ne connaît pas ne compte pas. */
 const familleDeLAdresse = (): FamilleDOffre | '' => {
   try { return familleLue(new URLSearchParams(location.search).get('famille')); } catch { return ''; }
+};
+/** La page du site d'où elle arrive (1er décembre 2026), son seul chemin. */
+const venueDe = (): string => {
+  try { return pageDOrigine(document.referrer, location.origin, location.pathname); } catch { return ''; }
 };
 
 /** LE PRIX FERME D'UNE PRESTATION, ou zéro. Un devis, un prix absent : la
@@ -667,7 +671,12 @@ function Calendrier({ besoin: besoinInitial, initiales, surLaPorte }: Props) {
   /* LE NOM DE L'OFFRE RESTE VISIBLE (1er décembre 2026) : du premier écran à
      la confirmation, la cliente lit ce qu'elle réserve. Celui de sa famille
      quand elle en a ouvert une, sinon celui de son parcours. */
-  const offreDite = nomDeLOffre(besoin, laCouleur && groupeDeLaCouleur ? 'couleur' : lesSoins && groupesDesSoins.length > 0 ? 'soins' : '') || NOM_DU_PARCOURS[besoin];
+  const familleOuverte: FamilleDOffre | '' = laCouleur && groupeDeLaCouleur ? 'couleur' : lesSoins && groupesDesSoins.length > 0 ? 'soins' : '';
+  const offreDite = nomDeLOffre(besoin, familleOuverte) || NOM_DU_PARCOURS[besoin];
+  /* L'OFFRE TRANSMISE AU TRÔNE (1er décembre 2026, choix C06) : la clé de
+     l'offre qu'elle lit ici, et sa famille ; un ancien lien sans famille
+     garde son parcours. */
+  const cleOffre = cleDeLOffre(besoin, familleOuverte);
   const familles = useMemo(() => ordonneParLeSoin(groupes), [groupes]);
 
   /* L'ÉTAT D'OUVERTURE, SANS EFFET. La porte ouvre ses familles ; si elle
@@ -1103,6 +1112,11 @@ function Calendrier({ besoin: besoinInitial, initiales, surLaPorte }: Props) {
             /* La porte du retour au pays (26 novembre 2026) : l'acompte de la saison, la note au Trône. */
             ...(estLaPageDuRetour() ? { parcours: PARCOURS_DU_RETOUR } : {}),
             ...(cleDuDepot.current ? { cle: cleDuDepot.current } : {}),
+            /* L'OFFRE ET SA PAGE D'ORIGINE (1er décembre 2026) : le Trône range
+               la demande dans l'une des six offres, et sait de quelle page elle vient. */
+            ...(cleOffre ? { offre: cleOffre } : {}),
+            ...(familleOuverte ? { famille: familleOuverte } : {}),
+            ...(venueDe() ? { pageDOrigine: venueDe() } : {}),
             page: location.pathname, campagne: campagne() || undefined, consentement: true,
           },
         },

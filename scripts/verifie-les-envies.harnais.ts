@@ -674,7 +674,7 @@ dit('son prenom et son numero sont tenus par le parcours : un jour, une heure, P
 dit('Ce qui ne va pas montre tous les besoins de Reparer, et ils se cochent ; Continuer attend le premier', [true, true, true], [
   /const ceQuiNeVaPas = d \? besoinsDuSouci\(d\.besoins\) : \[\];/.test(ilot),
   /\{ceQuiNeVaPas\.map\(\(b\) => \(\r?\n\s*<button type="button" key=\{b\.id\} className="ca-mot" aria-pressed=\{rep\.besoins\.includes\(b\.id\)\} onClick=\{\(\) => touche\(b\.id\)\}>\{b\.mots\}<\/button>/.test(ilot),
-  /<button type="button" className="ca-cta" disabled=\{rep\.besoins\.length === 0\} onClick=\{avance\}>Continuer<\/button>/.test(ilot),
+  /<button type="button" className="ca-cta" disabled=\{rep\.besoins\.length === 0 \|\| zoneManque\} onClick=\{avance\}>Continuer<\/button>/.test(ilot),
 ]);
 dit('ses envies se relisent contre les reglages et son etat ; un souci, c est Reparer ; aucune impasse ne reste', [true, true, true], [
   /: rangeLesChoisies\(d\.envies, repBrutes\.envies, repBrutes\.locks, repBrutes\.etat\);/.test(ilot),
@@ -690,9 +690,11 @@ dit('l ilot ajoute l accueil aux seules locks nees ailleurs, et le Trone le regl
   /return rep\.locks === 'ailleurs' \? avecLAccueil\(r, a, contexte\) : a;/.test(ilot),
   /aria-label="L’accueil de la Première visite" value=\{r\.premiereVisite\.accueil\}/.test(lf('src/apps/trone/routes/systeme/VosEnvies.tsx')),
 ]);
+/* RÉPARER, DEUX CHEMINS (1er décembre 2026) : un souci passe ses soucis à affichesDuSouci (la règle de Vos
+   envies) ; le rituel d'un souci reste « Votre rituel », quelle que soit l'origine. */
 dit('la fin : un souci par affichesDuSouci, l affiche du rituel nommee par son origine', [true, true], [
-  /\(rep\.etat === 'souci' \? affichesDuSouci\(r, rep\.locks, contexte\) : enForme\(\)\)/.test(ilot) && /const a = affichesDesEnvies\(r, rep\.envies, contexte\);/.test(ilot),
-  /nom=\{parcours === 'envies' \? nomDuRituel\(rep\.locks\) : 'Votre rituel'\}/.test(ilot),
+  /const souci = parcours === 'envies' && rep\.etat === 'souci';/.test(ilot) && /\(souci \? affichesDuSouci\(r, rep\.locks, contexte, rep\.besoins\) : enForme\(\)\)/.test(ilot) && /const a = affichesDesEnvies\(r, rep\.envies, contexte\);/.test(ilot),
+  /nom=\{parcours === 'envies' && !souci \? nomDuRituel\(rep\.locks\) : 'Votre rituel'\}/.test(ilot),
 ]);
 dit('le Trone dit l ecart de l etat : Des locks en forme, pas avec Creer ni Reparer', [['maison', 'ailleurs', 'bien'], 'Des locks en forme', true, [{ reponse: 'bien', envie: 'creer' }, { reponse: 'bien', envie: 'reparer' }],
   [{ reponse: 'bien', envie: 'volume' }]], [

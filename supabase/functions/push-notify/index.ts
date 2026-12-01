@@ -31,8 +31,11 @@ const TZ = 'Africa/Porto-Novo';
     dépôt d'une consultation est gardé par le serveur (son identifiant, ce
     qu'elle a dit seulement, une insertion) ; la clé service comparée à
     temps constant (⟨cle-du-cron⟩), posée en 2026-11-18-a par la porte de
-    la clé : les deux ensemble, en 2026-11-18-b. */
-const VERSION = '2026-11-18-b';
+    la clé : les deux ensemble, en 2026-11-18-b. 1er décembre 2026 (la
+    prochaine action) : le dépôt d'une consultation garde son offre, l'une
+    des six (`offre`, sinon aucune), et sa page d'origine, un chemin du
+    site seulement (`pageDOrigine`), en 2026-12-01-s. */
+const VERSION = '2026-12-01-s';
 
 /* LA DATE ET L'HEURE TELLES QU'ON LES DIT — 10 octobre 2026 (revue de nuit).
    Le rappel disait « Rendez-vous le 2026-10-11 à 09:00 », puis un tiret
@@ -99,6 +102,9 @@ const json = (obj: unknown, status = 200) =>
    Compteur par IP sur fenêtre glissante, journalisé dans `edge_rate_limits`
    (migration 0007). Si la table n'existe pas encore, on laisse passer plutôt
    que de casser le tunnel — la limite s'active dès la migration jouée. */
+/** Les six offres de la Maison (1er décembre 2026), les clés que le Trône range. */
+export const OFFRES_DE_LA_MAISON: readonly string[] = ['creer', 'reparer', 'entretenir', 'soins', 'couleur', 'kids'];
+
 const RATE_BUCKET = 'tunnel';
 const RATE_MAX = 6;          // 6 appels…
 const RATE_WINDOW_MIN = 10;  // …par 10 minutes et par IP
@@ -998,6 +1004,14 @@ Deno.serve(async (req) => {
     const equipe = await parLEquipe(req);
     const propre = depotPropre(c.data, { parLEquipe: equipe });
     if (!propre.ok) return json({ error: propre.erreur, version: VERSION }, 400);
+    /* L'OFFRE ET SA PAGE — 1er décembre 2026 (« La prochaine action », choix
+       C06 et C07) : la consultation porte l'une des six offres de la Maison
+       (les clés du Trône, shared/prochaine-action-pur), sinon aucune ; sa page
+       d'origine n'est qu'un chemin du site. Ce qu'elle a dit (`sesReponses`,
+       `rendezVousRecommande`, `rendezVousPris`) passe par `depotPropre`, comme
+       ses réponses. */
+    if (!OFFRES_DE_LA_MAISON.includes(String(propre.data.offre ?? ''))) delete propre.data.offre;
+    if (!(typeof propre.data.pageDOrigine === 'string' && /^\/[A-Za-z0-9/_.~%-]{0,119}$/.test(propre.data.pageDOrigine))) delete propre.data.pageDOrigine;
     /* L'IDENTIFIANT EST FAIT ICI, par le serveur. */
     const idPresente = typeof c.id === 'string' && FORME_DE_L_ID_DE_CONSULTATION.test(c.id) ? c.id : '';
     const id = equipe && idPresente ? idPresente : idDeConsultation((n) => crypto.getRandomValues(new Uint8Array(n)));

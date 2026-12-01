@@ -13,9 +13,9 @@ import { useBandSets, useModelBands } from '../../../../shared/pricing';
 import { useSettings } from '../../../../shared/settings';
 import { PRIX_DE_LA_CONSULTATION_PRIVEE_XOF } from '../../../../shared/estimation-pur';
 import {
-  GESTES_MAX, GROUPES, NOM_MAX, RAISON_HORS_LIGNE, REPONSES_D_ECART,
+  CHEMINS_DU_SOUCI, ENVIE_A_REPARER, GESTES_MAX, GROUPES, NOM_MAX, RAISON_HORS_LIGNE, REPONSES_D_ECART,
   ajouteUnEcart, ajouteUneEnvie, ajouteUnePaire, auDelaDUneJournee, basculeUnGroupe, basculeUnRendezVous, compteurs, etatEnLigne, insecable, nomRefuse, poseLesRituels,
-  renommeUneEnvie, reponseDEcartDite, retireUnEcart, retireUneEnvie, retireUnePaire, tarifDesNaturels,
+  poseUnSouci, regleDuSouci, renommeUneEnvie, reponseDEcartDite, retireUnEcart, retireUneEnvie, retireUnePaire, tarifDesNaturels,
   type Envie, type Groupe, type ReglagesDesEnvies, type RendezVous, type ReponseDEcart,
 } from '../../../../shared/envies-pur';
 
@@ -153,6 +153,10 @@ export function VosEnvies({ estDirection }: { estDirection: boolean }) {
   const auDelaDesLibres = libres && libres.scalesWithModel === true
     ? auDelaDUneJournee([libres.id], services, { bandes, sets: jeux, categories: cats, suspendu: reglages.baremeSuspendu === true }, reglages.hours)
     : null;
+  /* RÉPARER, DEUX CHEMINS (1er décembre 2026, choix C09) : les soucis sont
+     les besoins de Réparer (Les besoins), dans leur ordre ; chacun mène à un
+     Rituel ou à la Visio, réglé ici. */
+  const soucis = Array.isArray(besoins?.besoins) ? besoins.besoins.filter((b) => b.famille === ENVIE_A_REPARER && typeof b.mots === 'string' && b.mots.trim() !== '') : [];
 
   return (
     <div className="tev">
@@ -251,6 +255,54 @@ export function VosEnvies({ estDirection }: { estDirection: boolean }) {
               <Button size="sm" variant="ghost" type="submit">Ajouter</Button>
             </form>
           )}
+        </section>
+
+        <section className="tbs-carte" aria-label="Un souci">
+          <span className="tbs-lab">Un souci · ce qui ne va pas</span>
+          <p className="mnd-muted tbs-aide">Chaque souci mène à un Rituel, réservé de suite, ou à la Visio : la Maison regarde d’abord. « Où et souhait » : elle dit la zone et ce qu’elle souhaite.</p>
+          {soucis.length === 0 && <div className="tbs-vide">Aucun souci écrit dans Les besoins.</div>}
+          {soucis.map((b) => {
+            const regle = regleDuSouci(r, b.id);
+            return (
+              <div className="tev-envie" key={b.id}>
+                <div className="tev-envie__tete">
+                  <span className="tev-nom"><b>{b.mots}</b></span>
+                  <span className="tev-modes" role="group" aria-label={`Le chemin de « ${b.mots} »`}>
+                    {CHEMINS_DU_SOUCI.map((c) => (
+                      <button key={c.id} type="button" aria-pressed={regle.chemin === c.id} onClick={() => pose((d) => poseUnSouci(d, b.id, { chemin: c.id }))}>{c.nom}</button>
+                    ))}
+                  </span>
+                  <span className="tev-modes">
+                    <button type="button" aria-pressed={regle.zone} onClick={() => pose((d) => poseUnSouci(d, b.id, { zone: !regle.zone }))}>Où et souhait</button>
+                  </span>
+                </div>
+                {regle.chemin === 'rituel' && (
+                  <div className="tev-rituels">
+                    <div className="tbs-puces">
+                      {regle.rituels.length === 0 && <span className="tev-signal">Rituel à choisir. En attendant, le site propose la visio.</span>}
+                      {regle.rituels.map((s) => (
+                        <span key={s} className={`tbs-puce tbs-puce--grande${parId.get(s)?.archived ? ' is-archivee' : ''}`}>
+                          {nomDe(s)} <small>{parId.get(s) ? argent(parId.get(s)!.priceXof) : ''}</small>
+                          <button type="button" aria-label={`Retirer ${nomDe(s)}`} onClick={() => pose((d) => poseUnSouci(d, b.id, { rituels: regle.rituels.filter((x) => x !== s) }))}>×</button>
+                        </span>
+                      ))}
+                    </div>
+                    {regle.rituels.filter((s) => etat(s) !== 'ok').map((s) => {
+                      const x = etat(s);
+                      return x === 'ok' ? null : <span key={s} className="tev-signal">{sujet(s)} {RAISON_HORS_LIGNE[x]} : pas de réservation en ligne. En attendant, le site propose la visio.</span>;
+                    })}
+                    {regle.rituels.length < GESTES_MAX && (
+                      <select className="mnd-select tbs-ajout" value="" aria-label={`Ajouter un rituel à « ${b.mots} »`}
+                        onChange={(ev) => { const v = ev.target.value; if (v) pose((d) => poseUnSouci(d, b.id, { rituels: [...regle.rituels, v] })); }}>
+                        <option value="" disabled>{regle.rituels.length ? '+ Un rituel de plus…' : '+ Son rituel…'}</option>
+                        <OptionsPrestations services={vendables} exclure={(s) => regle.rituels.includes(s.id)} prix devise={currency} />
+                      </select>
+                    )}
+                  </div>
+                )}
+              </div>
+            );
+          })}
         </section>
 
         <section className="tbs-carte">

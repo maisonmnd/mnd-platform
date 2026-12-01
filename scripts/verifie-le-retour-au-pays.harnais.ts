@@ -158,7 +158,8 @@ dit('F2 l acompte du site passe par la saison', true,
   DS.includes('}), tauxDeLaSaison({ reglage: reglagesDeLaMaison?.saisonDuRetour, parcours: d.parcours, jour: date, serviceIds, tauxDeLaMaison: reglagesDeLaMaison?.depositPctByService }));'));
 dit('F3 la demande et la note du rendez-vous disent la porte ; la version le dit', [true, true, true],
   [DS.includes('...(d.parcours === PARCOURS_DU_RETOUR ? { parcours: PARCOURS_DU_RETOUR } : {}),'), DS.includes("d.parcours === PARCOURS_DU_RETOUR ? 'Le retour au pays' : '',"),
-    DS.includes("const VERSION = '2026-11-29-b · le retour au pays")]);
+    /* La version du jour garde la sienne dans son histoire (1er décembre 2026 : 2026-12-01-s la précède). */
+    /const VERSION = '[^'\n]*2026-11-29-b · le retour au pays/.test(DS)]);
 const CONT = lis('src/apps/revelateur/contenu.ts');
 dit('F4 le site : la page /retour-au-pays/ monte la reservation', true, /chemin: '\/retour-au-pays\/',[\s\S]{0,700}?ilot: 'reserver',/.test(CONT));
 const RES = lis('src/apps/revelateur/ilots/Reserver.tsx');

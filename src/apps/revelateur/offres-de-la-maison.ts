@@ -51,5 +51,28 @@ export function nomDeLOffre(besoin: Besoin, famille: FamilleDOffre | ''): string
   return (parFamille ?? OFFRES_DE_LA_MAISON.find((o) => o.besoin === besoin && !o.famille))?.nom ?? '';
 }
 
+/** L'OFFRE TRANSMISE AU TRÔNE — 1er décembre 2026 (« La prochaine action »,
+    choix C06 et C07). La clé de l'offre en cours de réservation, la même que
+    le Trône range (`Offre`, shared/prochaine-action-pur) : celle de sa
+    famille quand elle en a ouvert une, sinon celle de son parcours. Une
+    formation, « à choisir » : rien, le serveur juge par le besoin. */
+export function cleDeLOffre(besoin: Besoin, famille: FamilleDOffre | ''): CleDOffre | '' {
+  const parFamille = famille ? OFFRES_DE_LA_MAISON.find((o) => o.besoin === besoin && o.famille === famille) : undefined;
+  return (parFamille ?? OFFRES_DE_LA_MAISON.find((o) => o.besoin === besoin && !o.famille))?.cle ?? '';
+}
+
+/** LA PAGE D'ORIGINE : le chemin de la page du site d'où elle arrive (la
+    page d'une offre, l'accueil), lu dans `document.referrer`. Une autre
+    origine, la page elle-même, ou rien de lisible : vide. Jamais d'adresse
+    entière ni de paramètres : un chemin, cent vingt signes au plus. */
+export function pageDOrigine(referrer: string, origine: string, ici: string): string {
+  try {
+    if (!referrer) return '';
+    const u = new URL(referrer);
+    if (u.origin !== origine || u.pathname === ici) return '';
+    return /^\/[^\s?#]*$/.test(u.pathname) ? u.pathname.slice(0, 120) : '';
+  } catch { return ''; }
+}
+
 /** Les quatre étapes de la réservation, telles que la cliente les lit. */
 export const ETAPES_DE_LA_RESERVATION = ['Mon offre', 'Mon créneau', 'Mes coordonnées', 'Confirmation'] as const;

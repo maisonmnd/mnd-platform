@@ -261,7 +261,7 @@ const admin = createClient(SUPABASE_URL, SERVICE_KEY, { auth: { persistSession: 
 /** La version de ce fichier : ouvrir l'adresse de la fonction la dit (405),
     pour ne jamais chercher une panne dans un fichier qui n'est pas celui
     qu'on croit déployé. */
-const VERSION = '2026-11-29-b · le retour au pays : une place prise par la page /retour-au-pays/ (parcours) pour un jour de la saison porte l acompte de la saison quand la direction l a pose (mnd_settings.saisonDuRetour, retour-au-pays-pur), sinon la regle de la Maison ; la demande et la note du rendez-vous disent « Le retour au pays » ; 2026-11-29-a · la saison des fêtes : une journée de la Maison posée « Ouvert » ouvre un jour que la semaine ferme (les lundis de décembre) ; 2026-11-26-a · la liste d attente d un jour plein ({ prevenir: place }, du site et de Ma Couronne, table liste_d_attente 0252, bloc ⟨liste-d-attente⟩) ; 2026-11-25-a · les prestations en clair dans rdv_a_confirmer (« Rituel Sówà™ (traitement anti-poux) ») ; 2026-11-20-b · un petit service partage UNE place avec un seul voisin (placesPrises, places_prises 0242) : plus jamais trois clientes dans deux fauteuils ; 2026-11-20-a · le petit service partage l heure : un rendez-vous d une heure ou moins se pose chez Team a cote de n importe quelle tete, et un petit service et son voisin ne prennent qu une place en ligne (petitService, partagentLaPlace, 0240) ; 2026-11-18-d · deux têtes chez Team : le juge du site, de Ma Couronne et du déplacement lit la tête (le calibre annoncé, la fiche) ; Team reçoit une seconde cliente à la même heure quand l’une des deux a moins de 150 locks, jamais deux lourdes ; le compte annoncé s’écrit sur le rendez-vous (locksAnnonces) ; 2026-11-18-c · une note de « Ses modèles chez Meta » n’éteint plus l’attente : la bascule lit la liste relue chez Meta et les notes de la direction ensemble (⟨modeles-meta⟩) ; 2026-11-18-b · Ma Couronne reconnaît la fiche que la Maison a inscrite avant son compte (la règle d’est_ma_tete : la fiche qui porte son compte, le payeur désigné par sa fiche) ; « Je confirme » écrit confirme toutes les places de ce numéro qui attendent son oui, et la réponse les dit ; un message de l’attente qui ne part pas (échec, plafond) ou que Meta dit non remis confirme la place sans attente, comme un refus du modèle ; 2026-11-18-a · la décoloration se réserve en ligne comme la coloration (son atelier, La Transformation) ; la clé du serveur comparée à temps constant (⟨cle-du-cron⟩) ; l’heure d’un rendez-vous déplacé tenue sur la grille ; le rituel GBÀTÀ™ (le défaisage) se réserve en ligne ; le rendez-vous en attente (la place tenue deux heures, « Je confirme » sur WhatsApp, l’acompte quand un geste en porte un ; tant que le modèle n’est pas approuvé, la place naît confirmée comme avant) ; un plafond par numéro et par adresse ; l’heure tenue sur la grille ; la durée au calibre annoncé ; les codes comptés par la clé du numéro ; déplacer deux fois au plus, sous le verrou des places ; Ma Couronne passe par le serveur ; 2026-11-17-a · le juge du serveur refuse lui aussi avant 08:30 (laPlaceTient, le rendez-vous déplacé) : une page en cache ou un envoi direct ne passe plus ; 2026-11-16-a · plus aucun rendez-vous avant 08:30 (PREMIER_RENDEZ_VOUS_MIN, la place du serveur le sait) ; 2026-11-12-a · le jour même sur le site (ses heures pas encore commencées à Cotonou, place-du-serveur et pose_si_libre 0203) ; 2026-11-07-a · déplacer son rendez-vous depuis le site (les places de la personne qui la reçoit, aussitôt déplacé, 24 h avant au plus tard) ; la réservation jusqu’au dernier jour du troisième mois qui suit (place-du-serveur) ; dans le doute, pas de remise ; les places limitées (jour vide, places décomptées, une seule remise) ; le second fauteuil en semaine ; la référence, la confirmation à liens, la page du rendez-vous, la cliente qui revient';
+const VERSION = '2026-12-01-s · l offre transmise au Trône (la prochaine action, C06 et C07) : toute demande porte l une des six offres (offre, envoyée par la page, sinon tirée du besoin et de la famille), la famille ouverte, la page d origine (pageDOrigine) ; un rituel réservé depuis la consultation garde ses réponses (sesReponses), le rendez-vous recommandé (rendezVousRecommande) et sa consultation (consultationId) ; le fil dit l offre par son nom ; 2026-11-29-b · le retour au pays : une place prise par la page /retour-au-pays/ (parcours) pour un jour de la saison porte l acompte de la saison quand la direction l a pose (mnd_settings.saisonDuRetour, retour-au-pays-pur), sinon la regle de la Maison ; la demande et la note du rendez-vous disent « Le retour au pays » ; 2026-11-29-a · la saison des fêtes : une journée de la Maison posée « Ouvert » ouvre un jour que la semaine ferme (les lundis de décembre) ; 2026-11-26-a · la liste d attente d un jour plein ({ prevenir: place }, du site et de Ma Couronne, table liste_d_attente 0252, bloc ⟨liste-d-attente⟩) ; 2026-11-25-a · les prestations en clair dans rdv_a_confirmer (« Rituel Sówà™ (traitement anti-poux) ») ; 2026-11-20-b · un petit service partage UNE place avec un seul voisin (placesPrises, places_prises 0242) : plus jamais trois clientes dans deux fauteuils ; 2026-11-20-a · le petit service partage l heure : un rendez-vous d une heure ou moins se pose chez Team a cote de n importe quelle tete, et un petit service et son voisin ne prennent qu une place en ligne (petitService, partagentLaPlace, 0240) ; 2026-11-18-d · deux têtes chez Team : le juge du site, de Ma Couronne et du déplacement lit la tête (le calibre annoncé, la fiche) ; Team reçoit une seconde cliente à la même heure quand l’une des deux a moins de 150 locks, jamais deux lourdes ; le compte annoncé s’écrit sur le rendez-vous (locksAnnonces) ; 2026-11-18-c · une note de « Ses modèles chez Meta » n’éteint plus l’attente : la bascule lit la liste relue chez Meta et les notes de la direction ensemble (⟨modeles-meta⟩) ; 2026-11-18-b · Ma Couronne reconnaît la fiche que la Maison a inscrite avant son compte (la règle d’est_ma_tete : la fiche qui porte son compte, le payeur désigné par sa fiche) ; « Je confirme » écrit confirme toutes les places de ce numéro qui attendent son oui, et la réponse les dit ; un message de l’attente qui ne part pas (échec, plafond) ou que Meta dit non remis confirme la place sans attente, comme un refus du modèle ; 2026-11-18-a · la décoloration se réserve en ligne comme la coloration (son atelier, La Transformation) ; la clé du serveur comparée à temps constant (⟨cle-du-cron⟩) ; l’heure d’un rendez-vous déplacé tenue sur la grille ; le rituel GBÀTÀ™ (le défaisage) se réserve en ligne ; le rendez-vous en attente (la place tenue deux heures, « Je confirme » sur WhatsApp, l’acompte quand un geste en porte un ; tant que le modèle n’est pas approuvé, la place naît confirmée comme avant) ; un plafond par numéro et par adresse ; l’heure tenue sur la grille ; la durée au calibre annoncé ; les codes comptés par la clé du numéro ; déplacer deux fois au plus, sous le verrou des places ; Ma Couronne passe par le serveur ; 2026-11-17-a · le juge du serveur refuse lui aussi avant 08:30 (laPlaceTient, le rendez-vous déplacé) : une page en cache ou un envoi direct ne passe plus ; 2026-11-16-a · plus aucun rendez-vous avant 08:30 (PREMIER_RENDEZ_VOUS_MIN, la place du serveur le sait) ; 2026-11-12-a · le jour même sur le site (ses heures pas encore commencées à Cotonou, place-du-serveur et pose_si_libre 0203) ; 2026-11-07-a · déplacer son rendez-vous depuis le site (les places de la personne qui la reçoit, aussitôt déplacé, 24 h avant au plus tard) ; la réservation jusqu’au dernier jour du troisième mois qui suit (place-du-serveur) ; dans le doute, pas de remise ; les places limitées (jour vide, places décomptées, une seule remise) ; le second fauteuil en semaine ; la référence, la confirmation à liens, la page du rendez-vous, la cliente qui revient';
 
 /** LE SECOND FAUTEUIL, PAS DAVANTAGE (2 novembre 2026, 0152) : la copie de
     `PLACES_EN_LIGNE_AU_PLUS` (src/shared/agenda-pur.ts), hors des repères. */
@@ -349,6 +349,51 @@ const BESOIN_DIT: Record<string, string> = {
   creation: 'Créer ma couronne', reparation: 'Réparer ma couronne', entretien: 'Entretenir ma couronne',
   enfant: 'Pour mon enfant', formation: 'Apprendre le métier', inconnu: 'Ne sait pas encore',
 };
+
+/* L'OFFRE TRANSMISE AU TRÔNE — 1er décembre 2026 (« La prochaine action »,
+   choix C06 et C07). Toute demande du site porte l'une des six offres de la
+   Maison, les mêmes clés que le Trône range (`Offre`, shared/prochaine-
+   action-pur) et que le site (`CleDOffre`). La page l'envoie ; une page
+   d'avant (un lien déjà envoyé, une page restée en cache) ne l'envoie pas :
+   le serveur la tire du besoin et de la famille, comme `offreDeLaDemande`.
+   Une offre inconnue ne passe pas. `verifie-le-site-vers-le-trone` confronte
+   cette règle à celle du socle. */
+export const OFFRES_DU_SITE: readonly string[] = ['creer', 'reparer', 'entretenir', 'soins', 'couleur', 'kids'];
+export const NOM_DE_L_OFFRE_DU_SITE: Record<string, string> = {
+  creer: 'Créer', reparer: 'Réparer', entretenir: 'Entretenir', soins: 'Soins', couleur: 'Couleur végétale', kids: 'MND Kids',
+};
+const OFFRE_DU_BESOIN: Record<string, string> = { creation: 'creer', reparation: 'reparer', entretien: 'entretenir', enfant: 'kids' };
+export function offreDuSite(d: { offre?: unknown; besoin: string; famille?: unknown }): string {
+  const o = typeof d.offre === 'string' ? d.offre : '';
+  if (OFFRES_DU_SITE.includes(o)) return o;
+  if (d.besoin === 'entretien' && (d.famille === 'soins' || d.famille === 'couleur')) return d.famille;
+  return OFFRE_DU_BESOIN[d.besoin] ?? '';
+}
+
+/** Un chemin de page du site, et rien d'autre : jamais une adresse entière. */
+export const cheminDePage = (x: unknown): string =>
+  (typeof x === 'string' && /^\/[A-Za-z0-9/_.~%-]{0,119}$/.test(x) ? x : '');
+
+/** CE QU'ELLE A DIT À LA CONSULTATION, gardé pour le Trône (1er décembre
+    2026) : des mots, des listes de mots, des lignes [clé, valeur] ; rien
+    d'autre ne passe, et rien de long. Jamais un montant : le site n'en
+    envoie pas, et un nombre ne passe pas. */
+export function reponsesDuSite(x: unknown): Record<string, unknown> | null {
+  if (!x || typeof x !== 'object' || Array.isArray(x)) return null;
+  const mot = (v: unknown): string => (typeof v === 'string' ? v.replace(/\s+/g, ' ').trim().slice(0, 200) : '');
+  const out: Record<string, unknown> = {};
+  for (const [k, v] of Object.entries(x as Record<string, unknown>).slice(0, 20)) {
+    if (!/^[A-Za-z]{1,30}$/.test(k)) continue;
+    if (typeof v === 'string') { const m = mot(v); if (m) out[k] = m; continue; }
+    if (v === true) { out[k] = true; continue; }
+    if (!Array.isArray(v)) continue;
+    const lignes = v.slice(0, 20).filter((l): l is unknown[] => Array.isArray(l) && l.length === 2)
+      .map((l) => [mot(l[0]), mot(l[1])] as [string, string]).filter(([a, b]) => a && b);
+    const mots = v.slice(0, 20).map(mot).filter(Boolean);
+    if (lignes.length) out[k] = lignes; else if (mots.length) out[k] = mots;
+  }
+  return Object.keys(out).length ? out : null;
+}
 /* L'ACCUSÉ, SES MODÈLES ET SES MOTS — 15 octobre 2026. Bloc RECOPIÉ tel quel
    de `src/shared/accuse-du-site.ts` (pourquoi, et la règle des trois
    accusés, y sont écrits) ; `verifie-l-accuse-du-site` confronte les deux.
@@ -5351,6 +5396,18 @@ Deno.serve(async (req) => {
     duCode = (await verdictDuParrainage(code, telephone).catch(() => null)) ?? { code, raison: 'inconnu' };
   }
 
+  /* L'OFFRE ET CE QUE LE TRÔNE LIT — 1er décembre 2026 (« La prochaine
+     action ») : l'une des six offres (envoyée, sinon tirée du besoin et de la
+     famille), la famille ouverte, la page d'où elle arrive, et, d'un rituel
+     réservé depuis la consultation, ses réponses, le rendez-vous recommandé
+     et la consultation déjà déposée. Ajoutés, jamais renommés. */
+  const famille = d.famille === 'soins' || d.famille === 'couleur' ? String(d.famille) : '';
+  const offre = offreDuSite({ offre: d.offre, besoin, famille });
+  const pageDOrigine = cheminDePage(d.pageDOrigine);
+  const sesReponses = reponsesDuSite(d.sesReponses);
+  const rendezVousRecommande = reponsesDuSite(d.rendezVousRecommande);
+  const consultationId = typeof d.consultationId === 'string' && /^[A-Za-z0-9_-]{1,80}$/.test(d.consultationId) ? d.consultationId : '';
+
   const demande = {
     id,
     genre,
@@ -5371,6 +5428,12 @@ Deno.serve(async (req) => {
     ...(d.parcours === PARCOURS_DU_RETOUR ? { parcours: PARCOURS_DU_RETOUR } : {}),
     ...(d.page ? { page: texte(d.page, 120) } : {}),
     ...(d.campagne ? { campagne: texte(d.campagne, 80) } : {}),
+    ...(offre ? { offre } : {}),
+    ...(famille ? { famille } : {}),
+    ...(pageDOrigine ? { pageDOrigine } : {}),
+    ...(sesReponses ? { sesReponses } : {}),
+    ...(rendezVousRecommande ? { rendezVousRecommande } : {}),
+    ...(consultationId ? { consultationId } : {}),
     ...(avecPlace ? { serviceIds, date, time, master } : {}),
     ...(duCode.code ? { code: duCode.code } : {}),
     ...(duCode.offreId ? { offreId: duCode.offreId } : {}),
@@ -5402,7 +5465,8 @@ Deno.serve(async (req) => {
     const idFil = `site-${id}`;
     const texteDuFil = [
       `${genre === 'rdv' ? 'Demande de rendez-vous' : 'Demande'} depuis le site${d.page ? ` · ${texte(d.page, 120)}` : ''}`,
-      `${BESOIN_DIT[besoin] ?? besoin}${d.profil ? ` · ${texte(d.profil, 80)}` : ''}`,
+      /* L'offre se dit par son nom (1er décembre 2026) : « Soins », plus « Entretenir ma couronne » pour tout. */
+      `${offre ? NOM_DE_L_OFFRE_DU_SITE[offre] : BESOIN_DIT[besoin] ?? besoin}${d.profil ? ` · ${texte(d.profil, 80)}` : ''}`,
       pourQui === 'enfant' ? 'Pour son enfant' : pourQui === 'autre' ? 'Pour quelqu’un d’autre' : '',
       lockCount ? `Calibre annoncé : ${calibre || `${lockCount} locks`}` : '',
       avecPlace ? `${nomsDesGestes.join(', ')} · le ${jourEnClair(date)} à ${heureLisible(time)}` : '',

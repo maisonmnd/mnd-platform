@@ -777,8 +777,12 @@ function bulle(chemin) {
      demande sur WhatsApp, un rappel de la Maison ») n'offre pas l'heure en
      ligne, qui réserverait une visite à la Maison : elle offre le rappel. */
   const parMessage = Boolean(pageDIci?.cta?.vers?.startsWith('message:'));
+  /* L'OFFRE DE LA PAGE — 1er décembre 2026 (« La prochaine action ») : la
+     bulle des Soins et de la Couleur ouvrait l'entretien entier, et le Trône
+     y lisait « Entretenir » ; elle ouvre la famille de sa page, comme ses
+     boutons. */
   const ligneReserver = (RESERVABLES.has(besoin) || besoin === 'inconnu') && !parMessage
-    ? `<a class="joindre__ligne" href="${attr(versLaReservation(besoin))}" data-mesure="parcours_choisi" data-parcours="${attr(besoin)}" data-sortie="flottant"><i aria-hidden="true"><svg><use href="#i-cal"/></svg></i><span>Réserver<small>${besoin === 'entretien' ? 'Votre heure en ligne, en trois pas.' : besoin === 'creation' || besoin === 'reparation' ? 'Sa consultation en ligne, puis le devis.' : besoin === 'enfant' ? 'Un échange avec vous, d’abord.' : 'Un entretien en trois pas ; une création ou une réparation, par sa consultation en ligne.'}</small></span></a>`
+    ? `<a class="joindre__ligne" href="${attr(versLaReservation(besoin, pageDIci?.cta?.famille))}" data-mesure="parcours_choisi" data-parcours="${attr(besoin)}" data-sortie="flottant"><i aria-hidden="true"><svg><use href="#i-cal"/></svg></i><span>Réserver<small>${besoin === 'entretien' ? 'Votre heure en ligne, en trois pas.' : besoin === 'creation' || besoin === 'reparation' ? 'Sa consultation en ligne, puis le devis.' : besoin === 'enfant' ? 'Un échange avec vous, d’abord.' : 'Un entretien en trois pas ; une création ou une réparation, par sa consultation en ligne.'}</small></span></a>`
     : `<a class="joindre__ligne" href="${attr(versLeRappel(besoin))}" data-mesure="parcours_choisi" data-parcours="${attr(besoin)}" data-sortie="flottant"><i aria-hidden="true"><svg><use href="#i-cal"/></svg></i><span>Me faire rappeler<small>La Maison vous appelle pendant ses heures d’ouverture.</small></span></a>`;
   const envies = `<div class="joindre__envies" id="joindre-envies" role="group" aria-label="Écrire sur WhatsApp" hidden><p class="joindre__note">Dites-nous ce que vous voulez, le message s’écrit tout seul.</p><div class="joindre__choix">${COMMUN.envies.map((e) => `<a class="joindre__envie" data-wa="${attr(e.besoin)}" data-sortie="flottant" data-mesure="whatsapp_clique" data-parcours="${attr(e.besoin)}" href="https://wa.me/${NUMERO_WA}?text=${encodeURIComponent(e.message)}" target="_blank" rel="noopener">${echappe(e.texte)}</a>`).join('')}</div></div>`;
   /* LA BULLE FAÇON FEDAPAY — 19 octobre 2026 (maquette BPWmpyyw… validée,

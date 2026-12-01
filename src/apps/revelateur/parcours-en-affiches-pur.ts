@@ -1,8 +1,9 @@
 import { heureDite as heureDeLInstant, parJour, type Creneau } from '../../shared/visio-pur';
 import {
   ENVIE_A_REPARER, etatDit, insecable, parcoursDe, reponseDite,
-  type Envie, type Ensuite, type EtatDesLocks, type Parcours, type RendezVous, type ReponseDuDebut,
+  type Affiches, type Envie, type Ensuite, type EtatDesLocks, type Parcours, type RendezVous, type ReponseDuDebut,
 } from '../../shared/envies-pur';
+import { offreDeLEnvie, type Offre } from '../../shared/prochaine-action-pur';
 import type { OnlineConsultation } from '../../shared/bridges';
 
 /** Ce que le site dépose : la consultation sans rien de ce que le serveur seul
@@ -13,6 +14,14 @@ export type ConsultationDuSite = Omit<OnlineConsultation, 'paidXof' | 'besoins'>
   besoins: { id: string; mots: string }[];
   /** Le moment voulu de la consultation privée (`momentVoulu` au serveur). */
   moment?: { jour: string; heure: string };
+  /** CE QUE LE TRÔNE LIT (1er décembre 2026, section 9). */
+  offre?: Offre;
+  pageDOrigine?: string;
+  sesReponses?: SesReponses;
+  rendezVousRecommande?: RendezVousRecommande;
+  /** Le rendez-vous qu'elle prend en déposant. Jamais `reservation` : la clé
+      d'avant (mode, date, heure) que le Trône lit encore. */
+  rendezVousPris?: { genre: RendezVous; jour?: string; heure?: string };
 };
 import { prixSelonLeCalibre, representantDeLaBande, type Bande, type PrestationTarifee } from './prix-calibre';
 
@@ -144,6 +153,18 @@ export const ENSUITES: readonly { id: Ensuite; nom: string; dit: string }[] = [
   { id: 'libres', nom: 'Cheveux libres', dit: 'sans locks' },
   { id: 'nouvelles', nom: 'Nouvelles locks', dit: 'un autre modèle' },
   { id: 'inconnu', nom: 'Je ne sais pas', dit: 'on en parle au rendez-vous' },
+];
+
+/** RÉPARER, DEUX CHEMINS (1er décembre 2026) : un souci réglé « zone » au
+    Trône (Vos envies) demande où, et ce qu'elle souhaite. La maquette dit
+    « Elles s'affinent au sommet · elle veut retrouver du volume ». */
+export const ZONES: readonly { id: string; nom: string }[] = [
+  { id: 'sommet', nom: 'Le sommet' }, { id: 'nuque', nom: 'La nuque' }, { id: 'tempes', nom: 'Les tempes' },
+  { id: 'cotes', nom: 'Les côtés' }, { id: 'plusieurs', nom: 'Plusieurs zones' },
+];
+export const SOUHAITS: readonly { id: string; nom: string; dit?: string }[] = [
+  { id: 'volume', nom: 'Retrouver du volume' }, { id: 'solides', nom: 'Des locks plus solides' },
+  { id: 'inconnu', nom: 'Je ne sais pas', dit: 'la Maison vous conseille' },
 ];
 
 /** Ce que disent les affiches du rendez-vous. « Le but de la visio c'est de
@@ -472,11 +493,14 @@ export type Reponses = {
   depuis: string | null;
   facon: string | null;
   ensuite: Ensuite | null;
+  /** Un souci réglé « zone » (1er décembre 2026) : où (`ZONES`), et ce qu'elle souhaite (`SOUHAITS`). */
+  zone: string | null;
+  souhait: string | null;
 };
 
 export const REPONSES_VIDES: Reponses = {
   pour: null, locks: null, etat: null, envies: [], besoins: [], nombre: '', calibre: null, longueur: null,
-  epaisseur: null, avec: null, duree: null, depuis: null, facon: null, ensuite: null,
+  epaisseur: null, avec: null, duree: null, depuis: null, facon: null, ensuite: null, zone: null, souhait: null,
 };
 
 /** Changer la première réponse. SANS CHANGER DE PARCOURS (« faites
@@ -491,21 +515,20 @@ export function apresLaReponseDuDebut(r: Reponses, locks: ReponseDuDebut): Repon
 
 export type Moment = { jour: string; heure: string };
 
-/** LA CONSULTATION DÉPOSÉE : ses réponses, sa couronne, le rendez-vous
-    demandé. AUCUNE LECTURE, AUCUNE ESTIMATION, AUCUN MONTANT : le bilan est
-    remis par la Maison, au rendez-vous. `answers.fiche` porte ses réponses en
-    lignes lisibles, quel que soit le parcours. */
-export function consultationADeposer(o: {
-  id: string; maintenant: string; prenom: string; telephone: string; devise: string; branchId: string;
+/** Ce qu'elle a dit, pour la consultation comme pour le rituel réservé. */
+type CeQuElleADit = {
   parcours: Parcours; reponses: Reponses;
   envies: readonly Envie[]; besoins: readonly BesoinDuSite[];
   tranche: Tranche | null; epaisseur: Epaisseur | null; fiche: Fiche | null;
-  rendezVous: RendezVous; moment?: Moment;
-}): ConsultationDuSite {
+};
+
+/** SES RÉPONSES EN LIGNES LISIBLES, quel que soit le parcours : celles de
+    `answers.fiche` (sans le rendez-vous demandé) et de `sesReponses.fiche`. */
+export function lignesDesReponses(o: CeQuElleADit): [string, string][] {
   const r = o.reponses;
-  const longueur = r.longueur && r.longueur !== 'inconnue' ? r.longueur : undefined;
   const locks = Number(r.nombre) > 0 ? Number(r.nombre) : undefined;
-  const calibre = o.parcours === 'envies' ? o.tranche : o.epaisseur?.tranches[0] ?? null;
+  const souci = o.parcours === 'envies' && r.etat === 'souci';
+  const souhait = nomDe(SOUHAITS, r.souhait);
   const lignes: [string, string][] = [
     ['Pour', r.pour === 'enfant' ? 'Son enfant' : 'Elle'],
     ['Ses locks', r.locks ? reponseDite(r.locks) : ''],
@@ -515,11 +538,126 @@ export function consultationADeposer(o: {
         /* Un souci : ce qui ne va pas dit tout ; « Réparer » ne se recopie pas. */
         ['Envies', r.etat === 'souci' ? '' : o.envies.map((e) => e.nom).join(', ')] as [string, string],
         ['Ce qui ne va pas', r.etat === 'souci' ? o.besoins.map((b) => b.mots).join(', ') : ''] as [string, string],
+        /* La zone et le souhait d'un souci réglé « zone » (1er décembre 2026). */
+        ['Où', souci ? nomDe(ZONES, r.zone)?.nom ?? '' : ''] as [string, string],
+        ['Son souhait', souci && souhait ? (souhait.id === 'inconnu' ? A_VOIR : souhait.nom) : ''] as [string, string],
         ['Locks', locks ? `${locks}${o.tranche ? ` · ${o.tranche.nom}` : ''}` : o.tranche ? `${plageDite(o.tranche)} · ${o.tranche.nom}` : ''] as [string, string],
         /* « Je ne sais pas » ne se recopie jamais tel quel : à voir avec la Maison. */
         ['Longueur', r.longueur === 'inconnue' ? A_VOIR : LONGUEURS_DITES.find((l) => l.id === r.longueur)?.nom ?? ''] as [string, string],
       ]
       : o.fiche ? [['Demande', o.fiche.nom] as [string, string], ...o.fiche.traits] : []),
+  ];
+  return lignes.filter(([, v]) => v !== '');
+}
+
+/* ── 9. CE QUE LE TRÔNE LIT — 1er décembre 2026 (« La prochaine action ») ──
+   « Tout ce qui arrive du site en ouvre une demande au Trône » (choix C07).
+   Une consultation et un rituel réservé portent, sous des clés que le Trône
+   lit telles quelles : leur OFFRE (l'une des six, choix C06), la page d'où
+   elle arrive, SES RÉPONSES (ce qu'elle observe, où, depuis quand, ce
+   qu'elle souhaite, sa couronne, et ses lignes lisibles), et le RENDEZ-VOUS
+   RECOMMANDÉ par la règle de Vos envies. Jamais un montant. */
+
+/** Ses réponses, pour le Trône. Les mots sont ceux qu'elle a lus, « Je ne
+    sais pas » devenu « À voir avec la Maison ». */
+export type SesReponses = {
+  pour: 'moi' | 'enfant';
+  /** Ses locks : `maison`, `ailleurs`, `aucune`, `defaire` (la deuxième question). */
+  locks?: ReponseDuDebut;
+  /** Leur état : `bien`, `souci`. */
+  etat?: EtatDesLocks;
+  /** Ce qu'elle observe : les mots des soucis touchés. */
+  observe: string[];
+  /** Où : la zone, quand un souci la demande (« Le sommet »). */
+  zone?: string;
+  /** Depuis quand : l'âge de ses locks, quand elle l'a dit (« 1 à 3 ans »). */
+  depuis?: string;
+  /** Ce qu'elle souhaite : ses envies, son souhait, la façon et la suite, son modèle. */
+  souhaite: string[];
+  /** Sa couronne, dite : « 120 locks · Medium · Mi-longues ». */
+  couronne?: string;
+  /** Ses réponses en lignes lisibles (`lignesDesReponses`). */
+  fiche: [string, string][];
+};
+
+export function sesReponsesDe(o: CeQuElleADit): SesReponses {
+  const r = o.reponses;
+  const souci = o.parcours === 'envies' && r.etat === 'souci';
+  const longueur = r.longueur === 'inconnue' ? '' : LONGUEURS_DITES.find((l) => l.id === r.longueur)?.nom ?? '';
+  const locks = Number(r.nombre) > 0 ? Number(r.nombre) : 0;
+  const souhait = souci ? nomDe(SOUHAITS, r.souhait) : undefined;
+  const zone = souci ? nomDe(ZONES, r.zone)?.nom : undefined;
+  const depuis = o.parcours === 'defaire' ? nomDe(AGES, r.depuis)?.nom : undefined;
+  const facon = nomDe(FACONS, r.facon);
+  const ensuite = ENSUITES.find((x) => x.id === r.ensuite);
+  const plage = o.epaisseur ? plageDeLEpaisseur(o.epaisseur) : '';
+  const souhaite = o.parcours === 'envies'
+    ? (souci ? (souhait ? [souhait.id === 'inconnu' ? A_VOIR : souhait.nom] : []) : o.envies.map((e) => e.nom))
+    : o.parcours === 'defaire'
+      ? [facon ? facon.fiche : '', ensuite && ensuite.id !== 'inconnu' ? ensuite.nom : ''].filter(Boolean)
+      : o.fiche ? [o.fiche.nom, (AVEC.find((a) => a.id === r.avec) ?? AVEC[0]).fiche] : [];
+  const couronne = o.parcours === 'envies'
+    ? [locks ? `${locks} locks` : o.tranche ? `${plageDite(o.tranche)} locks` : '', o.tranche?.nom ?? '', longueur]
+    : o.parcours === 'defaire' ? [o.epaisseur ? `${o.epaisseur.nom}${plage ? ` · ${plage.toLowerCase()} locks` : ''}` : '', longueur] : [];
+  const ditCouronne = couronne.filter(Boolean).join(' · ');
+  return {
+    pour: r.pour === 'enfant' ? 'enfant' : 'moi',
+    ...(r.locks ? { locks: r.locks } : {}),
+    ...(o.parcours === 'envies' && r.etat ? { etat: r.etat } : {}),
+    observe: souci ? o.besoins.map((b) => b.mots) : [],
+    ...(zone ? { zone } : {}),
+    ...(depuis ? { depuis } : {}),
+    souhaite,
+    ...(ditCouronne ? { couronne: ditCouronne } : {}),
+    fiche: lignesDesReponses(o),
+  };
+}
+
+/** Le rendez-vous que la règle de Vos envies recommande : le rituel (ses
+    prestations), la visio, la consultation privée. */
+export type RendezVousRecommande = { rituel?: string[]; visio?: true; privee?: true };
+export const rendezVousRecommandeDe = (a: Pick<Affiches, 'rituel' | 'regard'>): RendezVousRecommande => ({
+  ...(a.rituel ? { rituel: [...a.rituel.prestations] } : {}),
+  ...(a.regard?.visio ? { visio: true as const } : {}),
+  ...(a.regard?.privee ? { privee: true as const } : {}),
+});
+
+/** L'OFFRE D'UNE DEMANDE VENUE DE LA CONSULTATION (choix C06) : un enfant,
+    MND Kids ; sans locks encore, Créer ; des locks à défaire et un souci,
+    Réparer ; sinon la première des envies qui mènent à CE rendez-vous (celles
+    du rituel pour le rituel, celles du regard pour la visio), rangée par
+    `offreDeLEnvie` ; à défaut, la première de ses envies. */
+export function offreDeLaConsultation(parcours: Parcours, r: Pick<Reponses, 'pour' | 'etat' | 'envies'>, envies: readonly string[] = []): Offre | undefined {
+  if (r.pour === 'enfant') return 'kids';
+  if (parcours === 'modele') return offreDeLEnvie('creer');
+  if (parcours === 'defaire') return offreDeLEnvie('defaire');
+  if (r.etat === 'souci') return offreDeLEnvie(ENVIE_A_REPARER);
+  for (const id of [...envies, ...r.envies]) {
+    const o = offreDeLEnvie(id);
+    if (o) return o;
+  }
+  return undefined;
+}
+
+/** LA CONSULTATION DÉPOSÉE : ses réponses, sa couronne, le rendez-vous
+    demandé. AUCUNE LECTURE, AUCUNE ESTIMATION, AUCUN MONTANT : le bilan est
+    remis par la Maison, au rendez-vous. `answers.fiche` porte ses réponses en
+    lignes lisibles, quel que soit le parcours. Le 1er décembre 2026, ce que
+    le Trône lit : `offre`, `pageDOrigine`, `sesReponses`,
+    `rendezVousRecommande`, `rendezVousPris` (le rendez-vous qu'elle prend en
+    déposant ; le serveur pose ensuite `visio`, `momentVoulu`, `rdvId`). */
+export function consultationADeposer(o: CeQuElleADit & {
+  id: string; maintenant: string; prenom: string; telephone: string; devise: string; branchId: string;
+  rendezVous: RendezVous; moment?: Moment;
+  offre?: Offre; pageDOrigine?: string; recommande?: RendezVousRecommande;
+}): ConsultationDuSite {
+  const r = o.reponses;
+  const longueur = r.longueur && r.longueur !== 'inconnue' ? r.longueur : undefined;
+  const locks = Number(r.nombre) > 0 ? Number(r.nombre) : undefined;
+  const calibre = o.parcours === 'envies' ? o.tranche : o.epaisseur?.tranches[0] ?? null;
+  const souci = o.parcours === 'envies' && r.etat === 'souci';
+  const lignes: [string, string][] = [
+    ...lignesDesReponses(o),
     ['Rendez-vous demandé', o.rendezVous === 'visio' ? 'Visio' : 'Consultation privée'],
   ];
   return {
@@ -536,9 +674,17 @@ export function consultationADeposer(o: {
       besoins: o.besoins.map((b) => b.mots),
       ...(o.parcours === 'modele' ? { modele: { epaisseur: r.epaisseur, longueur: r.longueur, avec: r.avec, duree: r.duree } } : {}),
       ...(o.parcours === 'defaire' ? { defaire: { depuis: r.depuis, epaisseur: r.epaisseur, longueur: r.longueur, facon: r.facon, ensuite: r.ensuite } } : {}),
+      /* La zone et le souhait d'un souci (1er décembre 2026), leurs identifiants. */
+      ...(souci && r.zone ? { zone: r.zone } : {}),
+      ...(souci && r.souhait ? { souhait: r.souhait } : {}),
       rendezVous: o.rendezVous,
       fiche: lignes.filter(([, v]) => v !== ''),
     },
+    ...(o.offre ? { offre: o.offre } : {}),
+    ...(o.pageDOrigine ? { pageDOrigine: o.pageDOrigine } : {}),
+    sesReponses: sesReponsesDe(o),
+    ...(o.recommande ? { rendezVousRecommande: o.recommande } : {}),
+    rendezVousPris: { genre: o.rendezVous, ...(o.moment ? { jour: o.moment.jour, heure: o.moment.heure } : {}) },
     branchId: o.branchId,
     status: 'nouvelle',
     modalite: 'auto',

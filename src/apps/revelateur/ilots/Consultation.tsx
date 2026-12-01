@@ -11,16 +11,17 @@ import { DUREE_MIN, FORME_DE_LA_CONSULTATION, type Creneau } from '../../../shar
 import type { Besoin as Porte } from '../../../shared/qualification';
 import {
   ENVIES_MAX, ENVIE_A_REPARER, ETATS_DES_LOCKS, REPONSES_DU_DEBUT, affichesADefaire, affichesDesEnvies, affichesDuModele, affichesDuSouci, avecLAccueil, basculeUneEnvie, enviesAffichees, enviesSures,
-  dureeAuCompte, etatEnLigne, nomDuRituel, parcoursDe, rangeLesChoisies, seTouche, tarifDesNaturels, tientDansUneJournee,
+  dureeAuCompte, etatEnLigne, nomDuRituel, parcoursDe, rangeLesChoisies, seTouche, tarifDesNaturels, tientDansUneJournee, zoneDemandee,
   type Affiches, type Contexte, type Envie, type EtatDesLocks, type ReglagesDesEnvies, type ReponseDuDebut,
 } from '../../../shared/envies-pur';
 import {
-  AGES, AVEC, A_PARTIR_DE, DUREES, ENSUITES, EPAISSEUR_INCONNUE, FACONS, LONGUEURS_DITES, NOMBRE_DE_QUESTIONS, REPONSES_VIDES,
+  AGES, AVEC, A_PARTIR_DE, DUREES, ENSUITES, EPAISSEUR_INCONNUE, FACONS, LONGUEURS_DITES, NOMBRE_DE_QUESTIONS, REPONSES_VIDES, SOUHAITS, ZONES,
   apresLaReponseDuDebut, besoinsDuSouci, cheminDe, comptesDesTranches, besoinsDuSite, consultationADeposer, ecarteesParLaPeau, ecranPrecedent, ecranSuivant, ecranTenu,
-  epaisseursDe, ficheADefaire, ficheDuModele, insecable, motDuRituel, motsDuRendezVous, nombreTape, numeroDe, pasFaits, plageDeLEpaisseur, plageDite,
-  prixAPartirDe, trancheDuNombre, tranchesDe,
+  epaisseursDe, ficheADefaire, ficheDuModele, insecable, motDuRituel, motsDuRendezVous, nombreTape, numeroDe, offreDeLaConsultation, pasFaits, plageDeLEpaisseur, plageDite,
+  prixAPartirDe, rendezVousRecommandeDe, sesReponsesDe, trancheDuNombre, tranchesDe,
   type BesoinDuSite, type Ecran, type Epaisseur, type Fiche, type Reponses,
 } from '../parcours-en-affiches-pur';
+import { pageDOrigine } from '../offres-de-la-maison';
 import { Affiche, COORDONNEES_VIDES, Scelle, VotreMoment, base, chiffreEtSigne, creneauxDeLaVisio, type Choix, type Coordonnees } from './PortesDeLaConsultation';
 import './consultation.css';
 
@@ -129,8 +130,11 @@ export default function Consultation() {
     const envies = souci
       ? d.envies.envies.some((e) => e.id === ENVIE_A_REPARER && e.nom.trim() !== '') ? [ENVIE_A_REPARER] : []
       : rangeLesChoisies(d.envies, repBrutes.envies, repBrutes.locks, repBrutes.etat);
-    if (envies.length === repBrutes.envies.length && envies.every((e, i) => e === repBrutes.envies[i])) return repBrutes;
-    return { ...repBrutes, envies, besoins: repBrutes.besoins.filter((b) => d.besoins.some((x) => x.id === b && envies.includes(x.famille))) };
+    const memes = envies.length === repBrutes.envies.length && envies.every((e, i) => e === repBrutes.envies[i]);
+    const r = memes ? repBrutes : { ...repBrutes, envies, besoins: repBrutes.besoins.filter((b) => d.besoins.some((x) => x.id === b && envies.includes(x.famille))) };
+    /* LA ZONE ET LE SOUHAIT (1er décembre 2026) ne valent que pour un souci
+       que Vos envies règle « zone » : sans lui, ils ne partent pas. */
+    return (r.zone || r.souhait) && !(souci && zoneDemandee(d.envies, r.besoins)) ? { ...r, zone: null, souhait: null } : r;
   }, [d, repBrutes]);
   const parcours = rep.locks ? parcoursDe(rep.locks) : null;
   const chemin = cheminDe(parcours, rep.etat);
@@ -320,9 +324,14 @@ export default function Consultation() {
 
   /* ── 4 SUR 5 · CE QUI NE VA PAS (un souci) ──
      Les besoins de Réparer, tous, tels que la direction les écrit au Trône
-     (Système › Besoins et règles › Les besoins). Plusieurs se touchent. */
+     (Système › Besoins et règles › Les besoins). Plusieurs se touchent.
+     RÉPARER, DEUX CHEMINS (1er décembre 2026) : un souci que Vos envies règle
+     « zone » ouvre, sur le même écran, où et ce qu'elle souhaite ; Continuer
+     attend les deux. */
   if (ecran === 'besoins') {
     const touche = (id: string) => pose({ besoins: rep.besoins.includes(id) ? rep.besoins.filter((x) => x !== id) : [...rep.besoins, id] });
+    const avecZone = zoneDemandee(r, rep.besoins);
+    const zoneManque = avecZone && !(rep.zone && rep.souhait);
     return cadre(
       <>
         {sur()}
@@ -332,7 +341,15 @@ export default function Consultation() {
             <button type="button" key={b.id} className="ca-mot" aria-pressed={rep.besoins.includes(b.id)} onClick={() => touche(b.id)}>{b.mots}</button>
           ))}
         </div>
-        <button type="button" className="ca-cta" disabled={rep.besoins.length === 0} onClick={avance}>Continuer</button>
+        {avecZone && (
+          <>
+            <p className="ca-sur">Où ?</p>
+            {mots('La zone', ZONES, rep.zone, (id) => pose({ zone: id }), 'ca-mot--nombre')}
+            <p className="ca-sur">Votre souhait</p>
+            {mots('Ce que vous souhaitez', SOUHAITS.map((s) => ({ id: s.id, nom: s.nom, petit: s.dit })), rep.souhait, (id) => pose({ souhait: id }))}
+          </>
+        )}
+        <button type="button" className="ca-cta" disabled={rep.besoins.length === 0 || zoneManque} onClick={avance}>Continuer</button>
         {revenir}
       </>,
       false,
@@ -477,20 +494,29 @@ export default function Consultation() {
     ecartees: garde ? d.ecartees : [],
   };
   /* Un souci : la Maison regarde d'abord, la visio seule pour son propre
-     travail (18 novembre 2026). En forme : ses envies, comme avant ; des
-     locks nées ailleurs, l'accueil de la Première visite en tête du rituel. */
+     travail (18 novembre 2026) ; un souci réglé en Rituel au Trône mène à son
+     rituel, réservé tout de suite (Réparer, deux chemins, 1er décembre 2026).
+     En forme : ses envies, comme avant ; des locks nées ailleurs, l'accueil
+     de la Première visite en tête du rituel. */
   const enForme = (): Affiches => {
     const a = affichesDesEnvies(r, rep.envies, contexte);
     return rep.locks === 'ailleurs' ? avecLAccueil(r, a, contexte) : a;
   };
+  const souci = parcours === 'envies' && rep.etat === 'souci';
   const affiches: Affiches = parcours === 'envies'
-    ? (rep.etat === 'souci' ? affichesDuSouci(r, rep.locks, contexte) : enForme())
+    ? (souci ? affichesDuSouci(r, rep.locks, contexte, rep.besoins) : enForme())
     : parcours === 'modele' ? affichesDuModele(r, contexte)
       : affichesADefaire(r, rep.ensuite, contexte);
+  /* CE QUE LE TRÔNE LIT (1er décembre 2026) : l'offre de chaque rendez-vous
+     (celle des envies qui y mènent), la page d'où elle arrive, ses réponses,
+     et le rendez-vous que la règle recommande. */
+  const recommande = rendezVousRecommandeDe(affiches);
+  const venue = (() => { try { return pageDOrigine(document.referrer, location.origin, location.pathname); } catch { return ''; } })();
 
   const fiche: Fiche | null = parcours === 'modele'
     ? ficheDuModele({ epaisseur, longueur: rep.longueur, avec: rep.avec, duree: rep.duree, tarifDesNaturels: tarifDesNaturels(argent(r.modele.naturels.prixXof), r.modele.naturels.lot) })
     : parcours === 'defaire' ? ficheADefaire({ depuis: rep.depuis, epaisseur, longueur: rep.longueur, facon: rep.facon, ensuite: rep.ensuite }) : null;
+  const ceQuElleADit = { parcours, reponses: rep, envies: choisies, besoins: besoinsChoisis, tranche, epaisseur, fiche };
 
   /* LE PRIX DU RITUEL : la règle du Catalogue, celle de la réservation du site
      et du serveur (`prixSelonLeCalibre`) : le barème ne joue que sur une
@@ -536,8 +562,13 @@ export default function Consultation() {
           consultation={(o) => consultationADeposer({
             ...o, maintenant: new Date().toISOString(), devise: d.devise, branchId: agenda.branchId,
             parcours, reponses: rep, envies: choisies, besoins: besoinsChoisis, tranche, epaisseur, fiche,
+            offre: offreDeLaConsultation(parcours, rep, affiches.regard?.envies), ...(venue ? { pageDOrigine: venue } : {}), recommande,
           })}
           mot={motDuRituel({ envies: choisies, besoins: besoinsChoisis, fiche: parcours === 'defaire' ? fiche : null, longueur: rep.longueur, etat: parcours === 'envies' ? rep.etat : null })}
+          transmis={{
+            offre: offreDeLaConsultation(parcours, rep, affiches.rituel?.envies), ...(venue ? { pageDOrigine: venue } : {}),
+            sesReponses: sesReponsesDe(ceQuElleADit), rendezVousRecommande: recommande,
+          }}
           pourQui={rep.pour ?? 'moi'}
           surRevenir={() => ouvre(null)}
           surReserve={(g) => setReserves((x) => (x.includes(g) ? x : [...x, g]))}
@@ -576,7 +607,7 @@ export default function Consultation() {
     const c = prix > 0 ? chiffreEtSigne(argent(prix)) : null;
     return (
       <div className="ca-affiches">
-        <Affiche couleur="sable" nom={parcours === 'envies' ? nomDuRituel(rep.locks) : 'Votre rituel'} ligne={affiches.rituel.prestations.map((id) => service(id)?.name ?? '').filter(Boolean).join(' + ')}
+        <Affiche couleur="sable" nom={parcours === 'envies' && !souci ? nomDuRituel(rep.locks) : 'Votre rituel'} ligne={affiches.rituel.prestations.map((id) => service(id)?.name ?? '').filter(Boolean).join(' + ')}
           chiffre={c?.chiffre} unite={c ? [`${c.signe} · ${A_PARTIR_DE[0]}`, A_PARTIR_DE[1]] : undefined}
           pressee={reserves.includes('rituel')} onClick={reserves.includes('rituel') ? undefined : () => ouvre(leRituel)} />
       </div>
@@ -592,7 +623,10 @@ export default function Consultation() {
   );
 
   if (parcours === 'envies') {
-    const aVoir = affiches.regard?.envies.map((id) => r.envies.find((e) => e.id === id)?.nom ?? '').filter(Boolean) ?? [];
+    /* Un souci au rituel et un autre au regard : la ligne nomme les soucis que la Maison regarde. */
+    const aVoir = souci
+      ? besoinsChoisis.filter((b) => !(affiches.rituel?.besoins ?? []).includes(b.id)).map((b) => b.mots)
+      : affiches.regard?.envies.map((id) => r.envies.find((e) => e.id === id)?.nom ?? '').filter(Boolean) ?? [];
     return cadre(
       <>
         <h2 className="ca-titre" ref={titre} tabIndex={-1}>{affiches.regard ? 'Votre rendez-vous' : 'Votre rituel'}</h2>
