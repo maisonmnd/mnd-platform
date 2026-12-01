@@ -21,8 +21,8 @@
      passe JAMAIS par lui : les données ont leur propre file d'attente.
 
    Uniquement la réception des notifications et le clic, pour le reste. */
-const BUILD = "20261126060256";
-const A_GARDER = ["./","assets/asset-e1ykEqNq.js","assets/cormorant-italique-latin-C-nL33vl.woff2","assets/cormorant-italique-latin-ext-PWzi_-0y.woff2","assets/cormorant-latin-CUoBjw-S.woff2","assets/cormorant-latin-ext-ltf1AbuM.woff2","assets/devise-fon-DX3P0bG4.woff2","assets/dist-9vv0te18.js","assets/fon-D6mKRAzg.js","assets/jost-latin-ext-BDUtSsKd.woff2","assets/jost-latin-ObQm3Zd1.woff2","assets/monograms/mono-argile.png","assets/monograms/mono-copper.png","assets/monograms/mono-indigo-profond.png","assets/monograms/mono-indigo.png","assets/monograms/mono-ivoire.png","assets/monograms/mono-obsidian.png","assets/monograms/mono-or.png","assets/monograms/mono-sable.png","assets/portail-B9nPkDQV.js","assets/portail-BNprFgxy.css","assets/qr-QSjPi6iE.js","assets/regler-BB4akO99.css","assets/regler-kzWgN-sG.js","assets/tpe-Bi4v35-V.css","assets/tpe-D7lDzq17.js"];
+const BUILD = "20261201084928";
+const A_GARDER = ["./","assets/asset-CdOvMLs2.js","assets/cormorant-italique-latin-C-nL33vl.woff2","assets/cormorant-italique-latin-ext-PWzi_-0y.woff2","assets/cormorant-latin-CUoBjw-S.woff2","assets/cormorant-latin-ext-ltf1AbuM.woff2","assets/devise-fon-DX3P0bG4.woff2","assets/dist-9vv0te18.js","assets/fon-DY3lZjop.js","assets/jost-latin-ext-BDUtSsKd.woff2","assets/jost-latin-ObQm3Zd1.woff2","assets/monograms/mono-argile.png","assets/monograms/mono-copper.png","assets/monograms/mono-indigo-profond.png","assets/monograms/mono-indigo.png","assets/monograms/mono-ivoire.png","assets/monograms/mono-obsidian.png","assets/monograms/mono-or.png","assets/monograms/mono-sable.png","assets/portail-BNprFgxy.css","assets/portail-fvQrjLvC.js","assets/qr-P-ov9FYT.js","assets/regler-CW5GuxuH.js","assets/regler-DC3AoMYw.css","assets/tpe-2GBJm5MB.js","assets/tpe-Bi4v35-V.css"];
 const ACTIF = !BUILD.startsWith('__');
 const CACHE_APP = `mnd-app-${BUILD}`;
 const CACHE_IMAGES = 'mnd-images';
