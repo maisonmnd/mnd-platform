@@ -14,7 +14,7 @@ import { consultationsQueueStore } from '../../../../shared/bridges';
 import { useStore } from '../../../../shared/store';
 import { useClientSessions, isOnline, type ClientSession } from '../../../../shared/activity';
 import {
-  apptLabel, apptNetXof, apptServices, apptDiscountFactor,
+  apptLabelDit, apptNetXof, apptServices, apptDiscountFactor,
   addDaysISO, frShort, todayISO, useServicesById,
   DrillModal, type Drill, type DrillRow,
 } from '../clients/_shared';
@@ -200,7 +200,7 @@ export default function Analytics() {
       .map((a) => ({
         date: a.date,
         who: nameOf(a.clientId),
-        sub: apptLabel(a, byId),
+        sub: apptLabelDit(a, byId),
         amount: apptNetXof(a, byId),
         /* Le RDV mémorise la facture de son encaissement — un rituel honoré mais
            jamais encaissé n'en a pas, la ligne reste alors muette. */
@@ -401,7 +401,7 @@ export default function Analytics() {
     } else if (label === 'Réservations') {
       rows = scopedAppts
         .filter((a) => a.source === 'consultation' && a.status !== 'annulé')
-        .map((a) => ({ date: a.date, who: nameOf(a.clientId), sub: apptLabel(a, byId), amount: apptNetXof(a, byId), invoiceId: a.invoiceId }));
+        .map((a) => ({ date: a.date, who: nameOf(a.clientId), sub: apptLabelDit(a, byId), amount: apptNetXof(a, byId), invoiceId: a.invoiceId }));
     } else {
       /* Fidélisation : deux rituels ou plus — la même règle que le compteur. */
       const perClient = new Map<string, number>();

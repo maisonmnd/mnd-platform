@@ -43,7 +43,7 @@ import { fabriqueLeCodeDe, useCerveauDeGerard, useLePassageDeGerard, type Cervea
 import { gesteDeLaSalle } from './SalleDesEnvois';
 import { porteDuMaintenant } from '../../../../shared/envoyer-maintenant-pur';
 import { envoieLaLigneMaintenant } from './envoyer-maintenant';
-import { RdvModal, apptLabel, apptTotalXof, frShort, tarifDeLaTeteXof, useBranchAppointmentsAvecEssais, useBranchClients, useServicesById } from './_shared';
+import { RdvModal, apptLabelDit, apptTotalXof, frShort, tarifDeLaTeteXof, useBranchAppointmentsAvecEssais, useBranchClients, useServicesById } from './_shared';
 import { etatDuReport } from '../../../../shared/a-reprogrammer-pur';
 import { etatDuReportDit, rdvsAReprogrammer } from './a-reprogrammer';
 import { PageHead } from '../_ui';
@@ -682,7 +682,7 @@ export default function Gerard() {
                       <li key={a.id} className="trc-ger__rangee trc-am__attente">
                         <span className="trc-am__qui">
                           <b>{nomDe(a.clientId) || a.clientName || 'Cliente'}</b>
-                          <span>{apptLabel(a, byId) || 'Rituel'} · prévu le {frShort(a.date)} à {a.time} · {etatDuReportDit(a, Date.now())}</span>
+                          <span>{apptLabelDit(a, byId) || 'Rituel'} · prévu le {frShort(a.date)} à {a.time} · {etatDuReportDit(a, Date.now())}</span>
                         </span>
                         <span className="trc-am__gestes">
                           <button type="button" className="trc-ger__btn trc-ger__btn--cuivre" onClick={() => setAReposer(a)}>Reposer une date</button>

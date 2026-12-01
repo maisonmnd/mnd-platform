@@ -32,7 +32,7 @@ import { scalesWithModel, suitLeModeleRegle, useModelBands, useBandSets, bandRan
 import { FILL_DESCRIPTIONS, REWRITE_DESCRIPTIONS, DESC_REV } from './serviceDescriptions';
 import { assureLaFiche, bougerStockGamme, corrigerStockGamme, litQuantite } from '../../../../shared/stock';
 import { prixApresRemisePct } from '../../../../shared/arrondi-des-remises-pur';
-import { nomEtEnClair } from '../../../../shared/en-clair-pur';
+import { enClairDe, nomDuSoinDit, nomEtEnClair } from '../../../../shared/en-clair-pur';
 import './vente.css';
 import { FicheTechniqueDuVolet, ficheAEcrire, ficheDuService, ficheRemplie, ficheVide, type FicheForm } from './FicheTechnique';
 
@@ -1460,7 +1460,9 @@ export default function Catalogue() {
                     </div>
                   )}
                   <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'baseline', gap: 10 }}>
-                    <div className="trv-svc__name">{svc.name}</div>
+                    {/* Ses mots en clair sous le nom, toujours visibles (1er décembre
+                        2026) : ils n'étaient lus qu'en ouvrant « Détail ». */}
+                    <div className="trv-svc__name">{svc.name}{svc.enClair ? <small className="trv-svc__clair">{svc.enClair}</small> : null}</div>
                     <div style={{ display: 'flex', alignItems: 'baseline', gap: 9, flex: 'none' }}>
                       <div className="trv-svc__price">
                         {priceModeOf(svc) === 'devis'
@@ -1781,6 +1783,8 @@ export default function Catalogue() {
                 regime.justePrix ? 'Juste Prix' : '',
               ].filter(Boolean).join(' · ');
               const sous = [
+                /* Ses mots en clair d'abord (1er décembre 2026). */
+                enClairDe(premiere),
                 l.sous,
                 l.longueurs.length > 0
                   ? (() => {
@@ -2434,7 +2438,7 @@ export default function Catalogue() {
                         <Fragment key={`inc-${grp.cat.id}`}>
                           {(gj === 0 || monde !== prec) && <optgroup label={`━━ ${mondeLabel(monde)} ━━`} />}
                           <optgroup label={`${grp.cat.fon} · ${grp.cat.label}`}>
-                            {libres.map((sv) => <option key={sv.id} value={sv.id}>{sv.name}</option>)}
+                            {libres.map((sv) => <option key={sv.id} value={sv.id}>{nomDuSoinDit(sv)}</option>)}
                           </optgroup>
                         </Fragment>
                       );
@@ -2443,7 +2447,7 @@ export default function Catalogue() {
                       <optgroup label="Autres">
                         {prestaParAtelier.orphelines
                           .filter((sv) => sv.id !== svcForm.id)
-                          .map((sv) => <option key={sv.id} value={sv.id}>{sv.name}</option>)}
+                          .map((sv) => <option key={sv.id} value={sv.id}>{nomDuSoinDit(sv)}</option>)}
                       </optgroup>
                     )}
                   </select>
@@ -2829,7 +2833,7 @@ export default function Catalogue() {
                               <Fragment key={grp.cat.id}>
                                 {(gj === 0 || monde !== prec) && <optgroup label={`━━ ${mondeLabel(monde)} ━━`} />}
                                 <optgroup label={`${grp.cat.fon} · ${grp.cat.label}`}>
-                                  {libres.map((x) => <option key={x.id} value={x.id}>{x.name}</option>)}
+                                  {libres.map((x) => <option key={x.id} value={x.id}>{nomDuSoinDit(x)}</option>)}
                                 </optgroup>
                               </Fragment>
                             );
@@ -2838,7 +2842,7 @@ export default function Catalogue() {
                             <optgroup label="Autres">
                               {prestaParAtelier.orphelines
                                 .filter((x) => x.id !== svcForm.id && !g.serviceIds.includes(x.id))
-                                .map((x) => <option key={x.id} value={x.id}>{x.name}</option>)}
+                                .map((x) => <option key={x.id} value={x.id}>{nomDuSoinDit(x)}</option>)}
                             </optgroup>
                           )}
                         </Select>

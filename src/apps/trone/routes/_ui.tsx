@@ -2,6 +2,7 @@ import { useMemo, type ReactNode, type CSSProperties } from 'react';
 import { Eyebrow } from '../../../ds/components';
 import { signeLeMessage } from '../../../shared/identite';
 import { useCategories, type Service } from '../../../shared/catalog';
+import { nomDuSoinDit } from '../../../shared/en-clair-pur';
 import { fmtMoney } from '../../../shared/currency';
 import { Link } from 'react-router-dom';
 import { cheminDeLaConversation } from '../../../shared/conversations';
@@ -64,9 +65,12 @@ export function OptionsPrestations({ services, exclure, prix, devise }: {
     <>
       {groupes.map((g) => (
         <optgroup key={g.id} label={g.titre}>
+          {/* Avec ses mots en clair (1er décembre 2026) : on choisit
+              « Rituel Sówà™ (traitement anti-poux) » en sachant ce que c'est.
+              Le tri reste sur le nom nu, la valeur sur l'identifiant. */}
           {g.liste.map((s) => (
             <option key={s.id} value={s.id}>
-              {prix ? `${s.name} · ${fmtMoney(s.priceXof, devise ?? 'XOF')}` : s.name}
+              {prix ? `${nomDuSoinDit(s)} · ${fmtMoney(s.priceXof, devise ?? 'XOF')}` : nomDuSoinDit(s)}
             </option>
           ))}
         </optgroup>

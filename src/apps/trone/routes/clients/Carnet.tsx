@@ -38,7 +38,7 @@ import { voitLesPrix } from '../index';
 import { type Service } from '../../../../shared/catalog';
 import {
   Avatar, PayStatusPill, RdvModal, ReminderBell, SourceBadge, type RdvInitial,
-  addDaysISO, apptLabel, apptNetXof, apptGammeXof, apptPayState, montantDuCarnet, apptDueXof, apptDepositCreditXof, apptDurationMin, frDay, frShortAn, timeToMin, todayISO, useBranchAppointments, useBranchClients, useServicesById,
+  addDaysISO, apptLabelDit, apptNetXof, apptGammeXof, apptPayState, montantDuCarnet, apptDueXof, apptDepositCreditXof, apptDurationMin, frDay, frShortAn, timeToMin, todayISO, useBranchAppointments, useBranchClients, useServicesById,
   tarifsDuRituel, PortesWhatsApp, DrillModal, type Drill,
 } from './_shared';
 import { cancelAppointmentPayment, deshonoreLeRituel, factureAEnvoyer, honoreSansEncaisser, PayAppointmentModal, piecesDuFoyer, prenomsDuFoyer } from './actions';
@@ -848,7 +848,7 @@ export default function Carnet() {
           </span>
           )}
         <span className="trc-carnet__svc">
-          <span className="trc-rdv__rituel">{apptLabel(a, byId)}</span>
+          <span className="trc-rdv__rituel">{apptLabelDit(a, byId)}</span>
           {/* AU PROGRAMME DE CE JOUR (7 novembre 2026, Y.) : le staff lit ce qu'il doit faire à CETTE venue d'un Moment en plusieurs venues. */}
           {venueDuPlan(a) && (() => {
             const lignes = detailDuService(byId.get(a.serviceIds[0]), byId, {}, venueDuPlan(a)!.rang).lignes;
@@ -1246,7 +1246,7 @@ export default function Carnet() {
     title: 'Reste à encaisser · rituels rendus',
     sub: 'Les rituels déjà rendus qui attendent encore un règlement, du plus récent au plus ancien.',
     rows: totaux.listes.creance.map((a) => ({
-      who: nomDe(a), sub: `${a.time} · ${apptLabel(a, byId)} · reste à régler`, date: a.date,
+      who: nomDe(a), sub: `${a.time} · ${apptLabelDit(a, byId)} · reste à régler`, date: a.date,
       amount: apptDueXof(a, byId), onOpen: ouvreLeRdv(a),
     })),
     total: totaux.creanceXof,
@@ -1261,7 +1261,7 @@ export default function Carnet() {
       const j = chiffreAttenduDuJour([{ date: a.date, status: a.status, rituelXof: apptNetXof(a, byId), resteRituelXof: apptDueXof(a, byId), gamme: a.gamme }], a.date);
       return {
         who: nomDe(a),
-        sub: `${a.time} · ${apptLabel(a, byId)}${j.gammeXof > 0 ? ` · dont Gamme ${fmtMoney(j.gammeXof, currency)}` : ''} · ${j.resteXof > 0 ? `reste ${fmtMoney(j.resteXof, currency)}` : 'réglé'}`,
+        sub: `${a.time} · ${apptLabelDit(a, byId)}${j.gammeXof > 0 ? ` · dont Gamme ${fmtMoney(j.gammeXof, currency)}` : ''} · ${j.resteXof > 0 ? `reste ${fmtMoney(j.resteXof, currency)}` : 'réglé'}`,
         amount: j.attenduXof, onOpen: ouvreLeRdv(a),
       };
     }),
@@ -1271,7 +1271,7 @@ export default function Carnet() {
     title: 'Attendu · rendez-vous à venir',
     sub: 'Chaque rendez-vous à venir à sa valeur entière ; rien n’est encore acquis.',
     rows: totaux.listes.avenir.map((a) => ({
-      who: nomDe(a), sub: `${a.time} · ${apptLabel(a, byId)}${apptDueXof(a, byId) < apptNetXof(a, byId) ? ` · reste ${fmtMoney(apptDueXof(a, byId), currency)}` : ''}`, date: a.date,
+      who: nomDe(a), sub: `${a.time} · ${apptLabelDit(a, byId)}${apptDueXof(a, byId) < apptNetXof(a, byId) ? ` · reste ${fmtMoney(apptDueXof(a, byId), currency)}` : ''}`, date: a.date,
       amount: apptNetXof(a, byId), onOpen: ouvreLeRdv(a),
     })),
     total: totaux.avenirXof,

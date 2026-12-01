@@ -69,9 +69,11 @@ import { Link, useNavigate, useSearchParams } from 'react-router-dom';
 import { Camera, Search } from 'lucide-react';
 import {
   Avatar, ClientPicker, Drawer, RdvModal, StatusPill, readImageDownscaled, type RdvInitial,
-  addDaysISO, apptDueXof, apptLabel, apptResume, apptServices, apptNetXof, cadenceLabel, dureeEnClair, frLongAn,
+  addDaysISO, apptDueXof, apptLabelDit, apptResume, apptServices, apptNetXof, cadenceLabel, dureeEnClair, frLongAn,
+  nomDuSoinDit, libelleDit,
   fromISO, predictNextVisit, relDays, timeToMin, todayISO, useBranchAppointmentsAvecEssais, useBranchClients, useServicesById, useClefDuTarif,
   type Cadence, frJourAn, frShortAn, PortesWhatsApp } from './_shared';
+import { enClairDe, nomEtEnClair } from '../../../../shared/en-clair-pur';
 import { ecrituresDeLaTete, ecrituresDuCompte, lignesImpayees, soldeDuCompte, tetesDuCompte, rendezVousAVenirDuFoyer } from '../../../../shared/compte';
 import { survivantDe, fusionnerFiches } from '../../../../shared/fusion';
 import { DemanderModal } from '../equipe/DemanderModal';
@@ -2933,8 +2935,10 @@ function Customer360({
      pièce paie, le montant, et son état en mots. « Réglée » se dit doucement ;
      un reste se lit en rouge avec son montant. Un devis reste gris : il ne
      compte dans aucun total. */
+  /* Chaque libellé avec ses mots en clair, lus au catalogue par le nom
+     exact (1er décembre 2026) : la pièce, elle, garde le nom écrit. */
   const prestationDe = (o: Invoice): string => {
-    const ls = (o.lines ?? []).map((l) => (l.label ?? '').trim()).filter(Boolean);
+    const ls = (o.lines ?? []).map((l) => (l.label ?? '').trim()).filter(Boolean).map((l) => libelleDit(l, tousServices));
     if (ls.length === 0) return '';
     return ls.length === 1 ? ls[0] : `${ls[0]} et ${ls.length - 1} autre${ls.length > 2 ? 's' : ''}`;
   };
@@ -2978,7 +2982,7 @@ function Customer360({
           >
             <span className="trc-ligne-doc__date">{frJourAn(o.date)}</span>
             <span className="trc-ligne-doc__no">{o.number}</span>
-            <span className="trc-ligne-doc__quoi" title={(o.lines ?? []).map((l) => l.label).join(' · ')}>{quoi || '—'}</span>
+            <span className="trc-ligne-doc__quoi" title={(o.lines ?? []).map((l) => libelleDit(l.label, tousServices)).join(' · ')}>{quoi || '—'}</span>
             <span className="trc-ligne-doc__montant">{fmtMoney(invoiceTotal(o), currency)}</span>
             <span className={`trc-ligne-doc__etat est-${etat.ton}`}>{etat.texte}</span>
           </button>
@@ -3342,9 +3346,9 @@ function Customer360({
               </div>
               <div style={{ fontSize: 12, color: 'var(--indigo-100)', marginTop: 6 }}>
                 {upcoming
-                  ? `${apptLabel(upcoming, byId)} · ${upcoming.master}`
+                  ? `${apptLabelDit(upcoming, byId)} · ${upcoming.master}`
                   : predicted.template
-                    ? `${apptLabel(predicted.template, byId)} · ${predicted.template.master}`
+                    ? `${apptLabelDit(predicted.template, byId)} · ${predicted.template.master}`
                     : 'La maison anticipe sa cadence, proposez le fauteuil.'}
               </div>
 
@@ -3383,8 +3387,8 @@ function Customer360({
                   {upcomingAll.map((a) => (
                     <button key={a.id} type="button" className="trc-upcoming__row" onClick={() => setEditAppt(a)} title="Modifier ce rendez-vous">
                       <span className="trc-upcoming__date">{frShortAn(a.date)} · {a.time}</span>
-                      <span className="trc-upcoming__svc">
-                        {apptLabel(a, byId)} · {a.master}
+                      <span className="trc-upcoming__svc" title={apptLabelDit(a, byId)}>
+                        {apptLabelDit(a, byId)} · {a.master}
                         {a.seriesIndex && a.seriesTotal ? <span className="trc-serie-chip" style={{ marginLeft: 6 }}>{a.seriesIndex}/{a.seriesTotal}</span> : null}
                       </span>
                       <StatusPill status={a.status} rdv={a} />
@@ -3421,9 +3425,9 @@ function Customer360({
                         title={`Ouvrir la fiche de ${nomDe(a.clientId)}`}
                       >
                         <span className="trc-upcoming__date">{frShortAn(a.date)} · {a.time}</span>
-                        <span className="trc-upcoming__svc">
+                        <span className="trc-upcoming__svc" title={apptLabelDit(a, byId)}>
                           <b style={{ fontWeight: 500, color: 'var(--color-indigo)' }}>{nomDe(a.clientId)}</b>
-                          {' · '}{apptLabel(a, byId)}{a.master ? ` · ${a.master}` : ''}
+                          {' · '}{apptLabelDit(a, byId)}{a.master ? ` · ${a.master}` : ''}
                         </span>
                         <StatusPill status={a.status} rdv={a} />
                       </button>
@@ -4345,7 +4349,7 @@ function Customer360({
           <span className="trc-palier__l">Le pas suivant</span>
           <span className="trc-palier__v">
             {pasSuivantDeLaTete
-              ? <><b>{pasSuivantDeLaTete.name}</b> · {pasSuivantDeLaTete.palier}</>
+              ? <><b>{nomDuSoinDit(pasSuivantDeLaTete)}</b> · {pasSuivantDeLaTete.palier}</>
               : lecturePalier.palier === 'Souveraineté'
                 ? 'Elle a vécu tous les actes de Souveraineté du catalogue.'
                 : 'Aucune prestation du palier suivant qu’elle n’ait déjà vécue.'}
@@ -4675,7 +4679,7 @@ function Customer360({
                     ? `Du Cercle · ${(client.loyaltyPoints ?? 0).toLocaleString('fr-FR')} points.`
                     : `Cercle à sa ${seuilCercle}ᵉ venue, elle en a ${venuesCercle}.`}
               {statut.foyer && !statut.dependant && statut.foyerOuvert && (
-                <> Foyer : {fmtMoney(statut.depenseFoyer, currency)} cumulés{palierFoyer ? <>, sceau « {tousServices.find((s) => s.id === palierFoyer.serviceId)?.name ?? 'soin'} » à offrir à la maisonnée.</> : '.'}</>
+                <> Foyer : {fmtMoney(statut.depenseFoyer, currency)} cumulés{palierFoyer ? <>, sceau « {nomDuSoinDit(tousServices.find((s) => s.id === palierFoyer.serviceId)) || 'soin'} » à offrir à la maisonnée.</> : '.'}</>
               )}
             </div>
 
@@ -4792,7 +4796,7 @@ function Customer360({
                   <span style={{ fontFamily: 'var(--font-sans)', fontSize: 12.5, color: 'var(--ink-soft)', minWidth: 0 }}>
                     {/* Une prestation disparue du catalogue garde son accord : on
                         le dit plutôt que d'afficher une ligne muette. */}
-                    {sv?.name ?? 'Prestation retirée du catalogue'}
+                    {sv ? nomDuSoinDit(sv) : 'Prestation retirée du catalogue'}
                   </span>
                   {enEdition ? (
                     <span style={{ display: 'inline-flex', alignItems: 'center', gap: 8 }}>
@@ -4853,7 +4857,7 @@ function Customer360({
                   .filter((sv) => !(client.prixFixes ?? {})[sv.id])
                   .slice()
                   .sort((a, b) => a.name.localeCompare(b.name, 'fr'))
-                  .map((sv) => <option key={sv.id} value={sv.id}>{sv.name}</option>)}
+                  .map((sv) => <option key={sv.id} value={sv.id}>{nomDuSoinDit(sv)}</option>)}
               </Select>
               <Input
                 inputMode="numeric"
@@ -5606,7 +5610,9 @@ function Customer360({
                       J+{e.jours}
                     </span>
                     <span style={{ flex: 1, minWidth: 0 }}>
-                      <div style={{ fontSize: 13 }}>{e.nom}</div>
+                      {/* Le nom de l'étape et les mots en clair de la
+                          prestation qu'elle pose (1er décembre 2026). */}
+                      <div style={{ fontSize: 13 }}>{nomEtEnClair(e.nom, enClairDe(prestationDeLEtape(e.code)))}</div>
                       <div className="mnd-muted" style={{ fontSize: 11, lineHeight: 1.5 }}>
                         {/* LE RENDEZ-VOUS PRIS SE DIT AVANT TOUT LE RESTE : une
                             étape qui réclame alors que la date est prise est une
@@ -5896,7 +5902,7 @@ function Customer360({
                     <StatusPill status={a.status} rdv={a} />
                   </div>
                   <div style={{ fontSize: 12, color: 'var(--ink-soft)', marginTop: 3 }}>
-                    {apptLabel(a, byId)} · {a.master}
+                    {apptLabelDit(a, byId)} · {a.master}
                     {a.invoiceId && <span className="trc-timeline__inv"> · facture</span>}
                   </div>
                   {/* LA NOTE SUR SA LIGNE : elle appartient à ce passage-là, et

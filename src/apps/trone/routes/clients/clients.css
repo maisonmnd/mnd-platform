@@ -1983,8 +1983,13 @@
   font-size: 11.5px;
   color: var(--ink-soft);
   overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
+  /* Deux lignes, plus une (1er décembre 2026) : les mots en clair suivent
+     chaque nom, « Rituel Sówà™ (traitement anti-poux) » ; sur une seule
+     ligne, ils étaient coupés avant d'être lus. */
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  line-height: 1.45;
 }
 
 /* Tiroir plein écran (≤620px) : les nouvelles sections passent en une colonne. */

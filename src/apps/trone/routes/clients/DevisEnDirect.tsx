@@ -4,6 +4,7 @@ import { useInvoices, type Invoice } from '../../../../shared/finance';
 import { uid } from '../../../../shared/store';
 import type { Appointment } from '../../../../shared/agenda';
 import type { Service } from '../../../../shared/catalog';
+import { nomDuSoinDit } from '../../../../shared/en-clair-pur';
 import { jetonDuDevis, type ModeleDuDevis, type OptionDuDevis } from '../../../../shared/devis-en-direct';
 import { settingsStore } from '../../../../shared/settings';
 
@@ -83,8 +84,13 @@ export function DevisEnDirect({ appt, services, prixDuService, ouvertDAbord }: {
   const trouvees = useMemo(() => {
     const q = cherche.trim().toLowerCase();
     return [...prixs.entries()]
-      .map(([id, p]) => ({ id, nom: services.find((s) => s.id === id)?.name ?? id, ...p }))
-      .filter((s) => !q || s.nom.toLowerCase().includes(q))
+      .map(([id, p]) => {
+        const sv = services.find((s) => s.id === id);
+        /* `nom` reste nu : il s'écrit dans le devis. `dit` ne sert qu'à
+           l'écran, avec les mots en clair ; on trouve aussi par eux. */
+        return { id, nom: sv?.name ?? id, dit: sv ? nomDuSoinDit(sv) : id, ...p };
+      })
+      .filter((s) => !q || s.dit.toLowerCase().includes(q))
       .slice(0, 24);
   }, [prixs, services, cherche]);
 
@@ -174,7 +180,7 @@ export function DevisEnDirect({ appt, services, prixDuService, ouvertDAbord }: {
           <div style={{ display: 'grid', gap: 0, maxHeight: 220, overflowY: 'auto' }}>
             {trouvees.map((sv) => (
               <div key={sv.id} style={{ display: 'flex', justifyContent: 'space-between', gap: 8, alignItems: 'center', borderBottom: '1px solid var(--line, #EDE4D6)', padding: '5px 0', fontSize: 12.5 }}>
-                <span>{sv.nom} <span className="mnd-muted">{francs(sv.xof)}</span></span>
+                <span>{sv.dit} <span className="mnd-muted">{francs(sv.xof)}</span></span>
                 <span style={{ display: 'flex', gap: 4 }}>
                   <Button size="sm" variant="ghost" disabled={modeles.some((m) => m.id === sv.id) || modeles.length >= 3} onClick={() => enModele(sv.id, sv.nom)}>Un modèle</Button>
                   <Button size="sm" variant="ghost" disabled={options.some((o) => o.id === sv.id)} onClick={() => enOption(sv.id, sv.nom)}>Une option</Button>

@@ -31,6 +31,7 @@ import { LienDeLAcompte, PanneauDeLaRemise, PastilleDeLaRemise, RemiseDuBrouillo
 import { depositRateFor } from '../../../../shared/settings';
 import { clienteDeLaConsultation, deductionDeLaConsultation, lignesDuDevisEstime, motDuDevisEstime, motDuDevisFerme } from '../../../../shared/devis-de-la-consultation-pur';
 import { fmtDateFr, useLaPieceEnPdf, detailPorte } from './pdf-de-la-piece';
+import { nomEtEnClair } from '../../../../shared/en-clair-pur';
 import { BoutonDuPoint, FenetreDuPoint } from './FenetreDuPoint';
 import { filStore, nouveauMessage } from '../../../../shared/fil';
 import { useAuth, useStaff as useMaTete } from '../../../../shared/auth';
@@ -796,8 +797,12 @@ export default function Factures() {
 
   const {
     payeurDe, clientOf, clientNameOf, prenomOf, appelOf, payeurAutreQue, clientNameForPdf,
-    defaultNoteFor, contenuDeLaLigne, buildPdfData, reglagesMnd, sousLeVerrou,
+    defaultNoteFor, contenuDeLaLigne, enClairDeLaLigne, buildPdfData, reglagesMnd, sousLeVerrou,
   } = useLaPieceEnPdf();
+  /* La ligne dite à l'écran comme sur le PDF : son nom écrit, puis les mots
+     en clair de la prestation de ce nom (1er décembre 2026). La pièce, elle,
+     garde son libellé tel quel. */
+  const ligneDite = (l: InvoiceLine): string => nomEtEnClair(l.label, enClairDeLaLigne(l));
 
   /* ══ LE DEVIS SE REMET AU RENDEZ-VOUS — 17 novembre 2026 ═════════════
      Tout vit dans `RemiseDuDevis.tsx` (la règle : shared/devis-remis-pur).
@@ -1509,7 +1514,7 @@ export default function Factures() {
                     <div key={l.id} style={{ border: '1px solid var(--hairline)', borderRadius: 3, padding: '10px 12px', background: 'var(--surface-card)' }}>
                       <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 8 }}>
                         <span style={{ minWidth: 0, fontFamily: 'var(--font-sans)', fontSize: 12.5, color: 'var(--color-indigo)' }}>
-                          {l.label}
+                          {ligneDite(l)}
                           {/* PAR `detailPorte`, JAMAIS `l.detail` NU — 31 octobre 2026 :
                               la pièce MND-2026-0165 portait une chaîne, et
                               `.join` sur une chaîne tombait comme `.map`. */}
@@ -2278,7 +2283,7 @@ export default function Factures() {
                   return (
                     <div key={l.id} className="trv-doc__item">
                       <div>
-                        <div className="lbl">{l.qty > 1 ? `${l.label} ×${l.qty}` : l.label}</div>
+                        <div className="lbl">{l.qty > 1 ? `${ligneDite(l)} ×${l.qty}` : ligneDite(l)}</div>
                         {/* SANS PRIX EN FACE : la somme des prestations incluses
                             ne tombe pas sur le total d'un abonnement, et deux
                             chiffres qui ne se rejoignent pas sur un même papier

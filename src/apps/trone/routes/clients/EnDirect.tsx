@@ -4,7 +4,7 @@ import { useAppointments, type Appointment } from '../../../../shared/agenda';
 import { useCategories, useProducts, type Service } from '../../../../shared/catalog';
 import { useClients } from '../../../../shared/clients';
 import { useBandSets, useModelBands } from '../../../../shared/pricing';
-import { apptLabel, tarifsDuRituel, useServicesById } from './_shared';
+import { apptLabelDit, tarifsDuRituel, useServicesById } from './_shared';
 import { DevisEnDirect } from './DevisEnDirect';
 import { ReglementEnDirect } from './ReglementEnDirect';
 
@@ -68,7 +68,7 @@ export function EnDirect({ appt: entrant, onClose }: { appt: Appointment; onClos
   return (
     <Modal title={`En direct · ${nom}`} onClose={onClose} width={720}>
       <div style={{ display: 'grid', gap: 14 }}>
-        <p style={{ margin: 0, fontSize: 13 }} className="mnd-muted">{apptLabel(appt, byId)} · {appt.time}</p>
+        <p style={{ margin: 0, fontSize: 13 }} className="mnd-muted">{apptLabelDit(appt, byId)} · {appt.time}</p>
         {saNoteExiste ? <>{reglement}{devis}</> : <>{devis}{reglement}</>}
       </div>
     </Modal>

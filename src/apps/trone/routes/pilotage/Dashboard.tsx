@@ -25,7 +25,7 @@ import { chiffreAttenduDuJour } from '../clients/chiffre-du-jour-pur';
 import { GroupeDeReplis, Repli } from './Replis';
 import { TuileDeLAccord } from './TuileDeLAccord';
 import {
-  RdvModal, ReminderBell, StatusPill, tarifsDuRituel, apptLabel, apptNetXof, apptDueXof, apptDurationMin, addDaysISO, frShort, frShortAn, fromISO,
+  RdvModal, ReminderBell, StatusPill, tarifsDuRituel, apptLabelDit, apptNetXof, apptDueXof, apptDurationMin, addDaysISO, frShort, frShortAn, fromISO,
   predictNextVisit, timeToMin, todayISO, useBranchAppointments, useBranchAppointmentsAvecEssais, useBranchClients, useServicesById,
   DrillModal, revenuDuMois, useClefDuTarif, type Drill, type DrillRow,
 } from '../clients/_shared';
@@ -612,7 +612,7 @@ function TableauDeLaDirection() {
             >
               <div style={{ minWidth: 0 }}>
                 <div className="trp-act__name">{clientOf(a.clientId)?.name ?? 'Cliente'}</div>
-                <div className="trp-act__meta">{apptLabel(a, byId)}</div>
+                <div className="trp-act__meta">{apptLabelDit(a, byId)}</div>
               </div>
               <div className="trp-pay__date">{frShortAn(a.date)}</div>
               <div className="trp-pay__total">{fmtMoney(rowNet, currency)}</div>
@@ -767,7 +767,7 @@ function TableauDeLaDirection() {
     const rituels: DrillRow[] = [...aEncaisser.lesRituels]
       .sort((a, b) => (a.date < b.date ? -1 : a.date > b.date ? 1 : 0))
       .map((a) => ({
-        who: clientOf(a.clientId)?.name ?? a.clientName ?? 'Cliente', sub: `Rituel honoré sans versement · ${apptLabel(a, byId)}`, date: a.date, amount: apptDueXof(a, byId),
+        who: clientOf(a.clientId)?.name ?? a.clientName ?? 'Cliente', sub: `Rituel honoré sans versement · ${apptLabelDit(a, byId)}`, date: a.date, amount: apptDueXof(a, byId),
         onOpen: () => { setDrill(null); setPayAppt(a); },
       }));
     setDrill({ title: 'Impayés', sub: impayesDits, rows: [...pieces, ...rituels], total: impayesXof });
@@ -781,7 +781,7 @@ function TableauDeLaDirection() {
       const u = chiffreAttenduDuJour([{ date: a.date, status: a.status, rituelXof: apptNetXof(a, byId), resteRituelXof: apptDueXof(a, byId), gamme: a.gamme }], a.date);
       return {
         who: clientOf(a.clientId)?.name ?? a.clientName ?? 'Cliente de passage',
-        sub: `${a.time} · ${apptLabel(a, byId)}${u.gammeXof > 0 ? ` · dont Gamme ${fmt(u.gammeXof)}` : ''} · ${u.resteXof > 0 ? `reste ${fmt(u.resteXof)}` : 'réglé'}`,
+        sub: `${a.time} · ${apptLabelDit(a, byId)}${u.gammeXof > 0 ? ` · dont Gamme ${fmt(u.gammeXof)}` : ''} · ${u.resteXof > 0 ? `reste ${fmt(u.resteXof)}` : 'réglé'}`,
         amount: u.attenduXof, onOpen: () => { setDrill(null); setEditAppt(a); },
       };
     }),
@@ -1001,7 +1001,7 @@ function TableauDeLaDirection() {
                     <tr key={a.id} className={essai ? 'est-essai' : undefined} onClick={() => setEditAppt(a)} title={essai ? 'Un rendez-vous d’essai : il ne compte nulle part' : 'Ouvrir ce rendez-vous'}>
                       <td className="tdb__num">{a.time}</td>
                       <td className="tdb-txt">{clientOf(a.clientId)?.name ?? fichesParIdDuTableau.get(a.clientId)?.name ?? a.clientName ?? 'Cliente de passage'}{essai && <BadgeEssai />}</td>
-                      <td className="tdb-txt">{rituelDit(apptLabel(a, byId))}</td>
+                      <td className="tdb-txt">{rituelDit(apptLabelDit(a, byId))}</td>
                       <td><StatusPill status={a.status} rdv={a} /></td>
                       <td className="n">{!essai && u.attenduXof > 0 ? fmt(u.attenduXof) : '·'}</td>
                       <td>
@@ -1460,7 +1460,7 @@ function TableauDeLaDirection() {
                   </div>
                 )}
                 <div className="mnd-muted" style={{ fontSize: 12, marginTop: 4, lineHeight: 1.5 }}>
-                  {apptLabel(a, byId)}{a.master ? ` · avec ${a.master}` : ''}
+                  {apptLabelDit(a, byId)}{a.master ? ` · avec ${a.master}` : ''}
                 </div>
                 {/* D'OÙ ELLE VIENT, DEPUIS QUAND, ET CE QUI EST DÉJÀ TOMBÉ. */}
                 <div className="mnd-muted" style={{ fontSize: 11, marginTop: 6, lineHeight: 1.6 }}>
@@ -1729,7 +1729,7 @@ function TableauDeLEquipe() {
                   <tr key={a.id} className={estAMoi(a) ? 'est-moi' : undefined} onClick={() => setEditAppt(a)} title="Ouvrir ce rendez-vous">
                     <td className="tdb__num">{a.time}</td>
                     <td className="tdb-txt">{allClients.find((c) => c.id === a.clientId)?.name ?? a.clientName ?? 'Cliente de passage'}</td>
-                    <td className="tdb-txt">{rituelDit(apptLabel(a, byId))}</td>
+                    <td className="tdb-txt">{rituelDit(apptLabelDit(a, byId))}</td>
                     <td>{a.master || '·'}</td>
                     <td><StatusPill status={a.status} rdv={a} /></td>
                   </tr>

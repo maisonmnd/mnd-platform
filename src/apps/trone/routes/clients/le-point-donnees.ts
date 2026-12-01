@@ -17,7 +17,7 @@ import {
 } from '../../../../shared/le-point-pur';
 import { useEnvois } from '../equipe/data';
 import { useSubscribers } from '../../../../shared/abonnements';
-import { apptDueXof, apptLabel, apptNetXof, apptServices, tarifsDuRituel, useBranchAppointmentsAvecEssais, useServicesById } from './_shared';
+import { apptDueXof, apptLabel, apptLabelDit, libelleDit, apptNetXof, apptServices, tarifsDuRituel, useBranchAppointmentsAvecEssais, useServicesById } from './_shared';
 
 /* ══ CE QUE LIT « LE POINT » — 21 novembre 2026 ═══════════════════════════
    Les règles vivent dans `shared/le-point-pur` ; ici, les magasins. Les
@@ -31,6 +31,10 @@ export type LigneDuPoint = {
   date: string;
   heure?: string;
   quoi: string;
+  /** Le même, dit à l'écran avec les mots en clair de chaque prestation
+      (1er décembre 2026). `quoi` reste nu : il s'écrit dans le libellé de
+      la pièce du reste (LePoint, LIBELLE_DU_RESTE). */
+  quoiDit: string;
   sous: string;
   /** Le mot du statut du rendez-vous (ou « Vente »), et son ton. */
   statut: string;
@@ -102,6 +106,7 @@ export function useLePoint(clientId: string, portee: 'sienne' | 'foyer') {
       out.push({
         cle: `r-${a.id}`, genre: 'rituel', date: a.date, heure: a.time, appt: a, pour: a.clientId,
         quoi: apptLabel(a, byId),
+        quoiDit: apptLabelDit(a, byId),
         sous: [a.master, portee === 'foyer' && a.clientId !== clientId ? nomDe(a.clientId).split(' ')[0] : ''].filter(Boolean).join(' · '),
         statut: annule ? 'Annulé' : suggere ? 'Suggéré' : a.status === 'honoré' ? 'Honoré' : aVenir ? 'À venir' : a.status === 'en attente' ? 'En attente' : 'Confirmé',
         ton: annule ? 'annule' : suggere ? 'suggere' : a.status === 'honoré' ? 'honore' : aVenir ? 'avenir' : 'confirme',
@@ -124,6 +129,7 @@ export function useLePoint(clientId: string, portee: 'sienne' | 'foyer') {
       const reste = invoiceResteXof(i);
       out.push({
         cle: `f-${i.id}`, genre: 'facture', date: i.date, quoi: i.lines.map((l) => l.label).slice(0, 3).join(' + ') || `Facture ${i.number}`,
+        quoiDit: i.lines.map((l) => libelleDit(l.label, services)).slice(0, 3).join(' + ') || `Facture ${i.number}`,
         sous: 'vente', statut: 'Vente', ton: 'vente', pour,
         etat: etatDuReglement({ totalXof: total, verseXof: total - reste, resteXof: reste }),
         totalXof: total, verseXof: Math.max(0, total - reste), resteXof: reste, pieces: [i], ...(reste > 0 ? { aRegler: i } : {}), geste: 'fenetre',
@@ -155,7 +161,7 @@ export function useLePoint(clientId: string, portee: 'sienne' | 'foyer') {
       detail: s.pieceIds.map(numero).filter(Boolean).join(', '),
     }));
     for (const l of lignes) {
-      if (l.appt) for (const p of l.appt.payments ?? []) if (p.amountXof > 0) pas.push({ quand: p.date || l.date, genre: 'versement', etat: 'regle', quoi: `Versement · ${p.method || 'règlement'}`, detail: `${p.amountXof}|${l.quoi}` });
+      if (l.appt) for (const p of l.appt.payments ?? []) if (p.amountXof > 0) pas.push({ quand: p.date || l.date, genre: 'versement', etat: 'regle', quoi: `Versement · ${p.method || 'règlement'}`, detail: `${p.amountXof}|${l.quoiDit}` });
       if (l.genre === 'facture') for (const p of invoiceReglements(l.pieces[0])) if (p.amountXof > 0) pas.push({ quand: p.date || l.date, genre: 'versement', etat: 'regle', quoi: `Versement · ${p.method || 'règlement'}`, detail: `${p.amountXof}|Facture ${l.pieces[0].number}` });
     }
     return pas.sort((a, b) => b.quand.localeCompare(a.quand)).slice(0, 30);

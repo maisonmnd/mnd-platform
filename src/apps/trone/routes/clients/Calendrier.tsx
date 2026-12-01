@@ -10,7 +10,7 @@ import { useBranch, maitreParDefaut } from '../../../../shared/branches';
 import { fmtMoney } from '../../../../shared/currency';
 import { bornesDuSalon, appointmentsStore, type Appointment } from '../../../../shared/agenda';
 import {
-  PayStatusPill, RdvModal, ReminderBell, addDaysISO, apptDueXof, apptDurationMin, apptLabel, apptPayState, frShort, fromISO, pad2, timeToMin, toISO, todayISO,
+  PayStatusPill, RdvModal, ReminderBell, addDaysISO, apptDueXof, apptDurationMin, apptLabelDit, apptPayState, frShort, fromISO, pad2, timeToMin, toISO, todayISO,
   useBranchAppointmentsAvecEssais, useBranchClients, useServicesById, useClefDuTarif, type RdvInitial,
 } from './_shared';
 import { PayAppointmentModal } from './actions';
@@ -571,7 +571,7 @@ export default function Calendrier() {
                       {honoreDu(a) && <span className="trc-cal__reste">{resteDit(a)}</span>}
                       {live && <span style={{ opacity: .75, fontWeight: 400 }}> · en cours</span>}
                     </span>
-                    <span className="trc-agenda__svc">{apptLabel(a, byId)} · {a.master}</span>
+                    <span className="trc-agenda__svc">{apptLabelDit(a, byId)} · {a.master}</span>
                   </span>
                   <span className="trc-agenda__side" onClick={(e) => e.stopPropagation()}>
                     <PayStatusPill a={a} byId={byId} />
@@ -667,7 +667,7 @@ export default function Calendrier() {
                       key={a.id}
                       data-rdv={a.id}
                       style={{ top, height: h, ...largeur }}
-                      title={`${a.time} · ${nomDuRdv(a)} · ${apptLabel(a, byId)}, glisser pour déplacer, cliquer pour modifier`}
+                      title={`${a.time} · ${nomDuRdv(a)} · ${apptLabelDit(a, byId)}, glisser pour déplacer, cliquer pour modifier`}
                       draggable
                       onDragStart={(e) => onDragStart(e, a)}
                       onDragEnd={onDragEnd}
@@ -709,7 +709,7 @@ export default function Calendrier() {
                         {live && <span style={{ opacity: .75, fontWeight: 400 }}> · en cours</span>}
                       </div>
                       <div className="trc-cal__appt-sub" style={{ display: 'flex', alignItems: 'center', gap: 6, minWidth: 0 }}>
-                        <span style={{ overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{apptLabel(a, byId)}</span>
+                        <span style={{ overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{apptLabelDit(a, byId)}</span>
                         {/* LE NOM N'EST JAMAIS SOUS « ENCAISSER » (18 novembre
                             2026, essai réel : une carte courte et partagée, le
                             bouton du bas couvrait la ligne du nom). Sous
@@ -899,7 +899,7 @@ export default function Calendrier() {
                       <div
                         key={a.id}
                         className={`trc-month__chip trc-month__chip--drag ${estEfface(a) ? 'is-muted' : ''} ${honoreDu(a) ? 'is-du' : ''} ${classeDuSuggere(a)} ${dragId === a.id ? 'is-dragging' : ''}`}
-                        title={`${a.time} · ${nomDuRdv(a)} · ${apptLabel(a, byId)}, glisser vers un autre jour, cliquer pour modifier`}
+                        title={`${a.time} · ${nomDuRdv(a)} · ${apptLabelDit(a, byId)}, glisser vers un autre jour, cliquer pour modifier`}
                         draggable
                         onDragStart={(e) => onDragStart(e, a)}
                         onDragEnd={onDragEnd}
@@ -937,7 +937,7 @@ export default function Calendrier() {
             return (
               <div key={a.id} className={`trc-report__carte${etat === 'equipe' ? ' est-equipe' : ''}`}>
                 <b>{nomDuRdv(a)}</b>
-                <span>{apptLabel(a, byId) || 'Rituel'}</span>
+                <span>{apptLabelDit(a, byId) || 'Rituel'}</span>
                 <span><s>{frShort(a.date)} · {a.time}</s>{a.master ? ` · ${a.master}` : ''}</span>
                 <span className="trc-report__etat">{etatDuReportDit(a, Date.now())}</span>
                 <div className="trc-report__gestes">

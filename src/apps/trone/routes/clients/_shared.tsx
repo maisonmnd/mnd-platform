@@ -103,10 +103,12 @@ import {
 } from '../../../../shared/foyer-pur';
 import { lieLeFoyer, quiAnnuler } from './foyer-gestes';
 import { OptionsPrestations } from '../_ui';
-import { nomEtEnClair } from '../../../../shared/en-clair-pur';
+import { enClairDe, nomEtEnClair, nomDuSoinDit, nomCourtDuSoinDit, libelleDit } from '../../../../shared/en-clair-pur';
 import { refusAvantDEffacer } from '../../../../shared/effacement-de-la-direction-pur';
 
 export { ChampDeDate };
+/* Les mots en clair à l'écran (1er décembre 2026), pour les écrans voisins. */
+export { nomDuSoinDit, nomCourtDuSoinDit, libelleDit };
 
 /* Outils communs du domaine Clients & Agenda — dates, pastilles, tiroir, modale RDV. */
 
@@ -1335,6 +1337,18 @@ export const apptLabel = (a: Appointment, byId: Map<string, Service>) =>
      le catalogue ne reconnaît pas garde ses mots, au Carnet comme sur sa
      pièce, au lieu d'un tiret. */
   apptServices(a, byId).map((s) => s.name).join(' + ') || a.forfait?.nom?.trim() || '—';
+
+/** LE RITUEL DIT À L'ÉCRAN, AVEC SES MOTS EN CLAIR — 1er décembre 2026.
+    « Sur la fiche d'une cliente, je ne vois pas que Rituel Sówà™ est le traitement
+    anti-poux » (Yéman). `apptLabel` reste NU : il s'écrit dans des libellés
+    de facture (« Règlement · … », actions.tsx) et s'y compare. Ce jumeau-ci
+    ne sert qu'à l'affichage : « Rituel Sówà™ (traitement anti-poux) + … ». */
+/** Ce que la recherche lit d'une prestation : son nom ET ses mots en clair.
+    On trouve le Rituel Sówà™ en tapant « poux » (1er décembre 2026). */
+const nomEtMotsEnClair = (sv: Service): string => `${sv.name} ${enClairDe(sv)}`.trim();
+
+export const apptLabelDit = (a: Pick<Appointment, 'serviceIds' | 'forfait'>, byId: Map<string, Service>) =>
+  apptServices(a, byId).map(nomDuSoinDit).join(' + ') || a.forfait?.nom?.trim() || '—';
 
 /** LE RITUEL RÉSUMÉ EN UNE LIGNE COURTE — pour les pièces où la place est
     comptée (relevé, facture : la colonne PRESTATION tient sur deux lignes).
@@ -2584,11 +2598,11 @@ function RdvModalCorps({
   const chercheActive = clefDeRecherche(chercheSv) !== '';
   const parAtelierVus = chercheActive
     ? parAtelier
-      .map((g) => ({ ...g, list: g.list.filter((sv) => prestationRepond(sv.name, chercheSv)) }))
+      .map((g) => ({ ...g, list: g.list.filter((sv) => prestationRepond(nomEtMotsEnClair(sv), chercheSv)) }))
       .filter((g) => g.list.length)
     : parAtelier;
   const horsAtelierVus = chercheActive
-    ? horsAtelier.filter((sv) => prestationRepond(sv.name, chercheSv))
+    ? horsAtelier.filter((sv) => prestationRepond(nomEtMotsEnClair(sv), chercheSv))
     : horsAtelier;
   /* ENTRÉE POSE LA PREMIÈRE RÉPONSE, et le menu la SURLIGNE : la main sait
      ce que la touche va poser. Les groupes vides sont déjà tombés — le
@@ -3420,7 +3434,7 @@ function RdvModalCorps({
         : [l];
       for (const v of variantes) {
         const ce = [
-          v.prestations.map((x) => byId.get(x)?.name.split(' · ')[0]).filter(Boolean).join(' + '),
+          v.prestations.map((x) => nomCourtDuSoinDit(byId.get(x))).filter(Boolean).join(' + '),
           v.jour ? jourDit(v.jour) : null,
           v.heure ? `à ${v.heure}` : null,
           v.maitre ? `avec ${v.maitre}` : null,
@@ -3440,6 +3454,10 @@ function RdvModalCorps({
     return options.slice(0, 6);
   };
   const courts = chosen.map((sv) => sv.name.split(' · ')[0]);
+  /* Les mêmes, avec leurs mots en clair (1er décembre 2026) : la phrase qui
+     résume le rendez-vous dit ce qu'on vient faire. Le grand titre de la
+     colonne garde les noms courts : le panier, juste dessous, les explique. */
+  const courtsDits = chosen.map(nomCourtDuSoinDit);
   const prixDuRituelDit = sansPrix ? null : effCovered ? 'compris dans sa formule' : estSuite ? 'séance incluse' : argent(totalXof);
   /* CE QUE « PLUS D'OPTIONS » PORTE, dit sur sa ligne fermée. */
   const optionsDites = [
@@ -4199,7 +4217,7 @@ function RdvModalCorps({
             {`Le rendez-vous de ${rdvClient?.name ?? 'la cliente'} ${poseLe.status === 'en attente' ? 'attend sa confirmation.' : 'est posé.'}`}
           </h3>
           <p className="trc-rdv4__pose-phrase">
-            {[courts.join(' + '), `${jourDit(poseLe.date)} à ${poseLe.time}`, poseLe.master ? `avec ${poseLe.master}` : null, fmtDureeCourte(dureeRetenue), prixDuRituelDit]
+            {[courtsDits.join(' + '), `${jourDit(poseLe.date)} à ${poseLe.time}`, poseLe.master ? `avec ${poseLe.master}` : null, fmtDureeCourte(dureeRetenue), prixDuRituelDit]
               .filter(Boolean).join(' · ')}
           </p>
           {foyerPose && (
@@ -4288,10 +4306,10 @@ function RdvModalCorps({
             allowPassage
             placeholder="Nom, numéro ou prestation"
             caseUnique={{
-              prestations: (q) => prestationsDeLaCase(q, proposables, (sv, t) => prestationRepond(sv.name, t), serviceIds)
+              prestations: (q) => prestationsDeLaCase(q, proposables, (sv, t) => prestationRepond(nomEtMotsEnClair(sv), t), serviceIds)
                 .map((sv) => ({
                   id: sv.id,
-                  nom: sv.name,
+                  nom: nomDuSoinDit(sv),
                   detail: sansPrix ? '' : priceModeOf(sv) === 'devis' ? 'sur devis' : argent(personalPriceXof(sv, pricing, services, produitsGamme)),
                 })),
               onPrestation: poseDeLaCase,
@@ -4406,7 +4424,7 @@ function RdvModalCorps({
               <div key={a.id} className="trc-foyer__ligne">
                 <b>{clients.find((c) => c.id === a.clientId)?.name ?? a.clientName ?? prenomDuRdv(a)}</b>
                 <span>
-                  {[a.time, a.master || null, apptServices(a, byId).map((sv) => sv.name.split(' · ')[0]).join(' + ') || null, a.status === 'honoré' ? 'honoré' : null]
+                  {[a.time, a.master || null, apptServices(a, byId).map(nomCourtDuSoinDit).join(' + ') || null, a.status === 'honoré' ? 'honoré' : null]
                     .filter(Boolean).join(' · ')}
                 </span>
               </div>
@@ -4461,20 +4479,20 @@ function RdvModalCorps({
                     <b>{c.fiche?.name ?? c.prenom}</b>
                     <span>
                       {c.ids.length > 0
-                        ? [c.ids.map((id) => byId.get(id)?.name.split(' · ')[0] ?? 'Prestation retirée').join(' + '), maitresDuFoyer[c.clientId] ?? master, fmtDureeCourte(c.chiffre.dureeMin)].join(' · ')
+                        ? [c.ids.map((id) => nomCourtDuSoinDit(byId.get(id)) || 'Prestation retirée').join(' + '), maitresDuFoyer[c.clientId] ?? master, fmtDureeCourte(c.chiffre.dureeMin)].join(' · ')
                         : serviceIds.length === 0 ? 'ses gestes suivront les siens' : 'aucun geste : elle ne sera pas posée'}
                     </span>
                     {!sansPrix && c.ids.length > 0 && <span className="trc-foyer__mt">{c.chiffre.prixAVoir ? 'prix au fauteuil' : argent(c.chiffre.netXof)}</span>}
                   </div>
                   {!gestesDesCompagnes[c.clientId] && changes.length > 0 && (
                     <small className="trc-foyer__dit">
-                      À son âge, {verdict === 'oui' ? 'la carte MND Kids' : 'la carte des grandes'} : {changes.map((l) => byId.get(l.id)?.name.split(' · ')[0] ?? l.id).join(' + ')}.
+                      À son âge, {verdict === 'oui' ? 'la carte MND Kids' : 'la carte des grandes'} : {changes.map((l) => nomCourtDuSoinDit(byId.get(l.id)) || l.id).join(' + ')}.
                     </small>
                   )}
                   {c.ageInconnu && <small className="trc-foyer__dit trc-foyer__dit--cuivre">Sa date de naissance manque : les mêmes gestes, à revoir pour son âge.</small>}
                   {sansVersion.length > 0 && (
                     <small className="trc-foyer__dit trc-foyer__dit--cuivre">
-                      Sans version de son âge au catalogue : {sansVersion.map((id) => byId.get(id)?.name.split(' · ')[0] ?? id).join(', ')}. À revoir pour elle.
+                      Sans version de son âge au catalogue : {sansVersion.map((id) => nomCourtDuSoinDit(byId.get(id)) || id).join(', ')}. À revoir pour elle.
                     </small>
                   )}
                   <div className="trc-foyer__gestes">
@@ -4562,7 +4580,7 @@ function RdvModalCorps({
           <section className="trc-rdv4__propose" aria-label="Ce que la Maison propose">
             <div className="trc-rdv4__propose-tete">
               <span className="trc-rdv3__petit">Ce que la Maison propose</span>
-              <span className="trc-rdv3__meta">{[courts.join(' + '), fmtDureeCourte(dureeRetenue)].filter(Boolean).join(' · ')}</span>
+              <span className="trc-rdv3__meta">{[courtsDits.join(' + '), fmtDureeCourte(dureeRetenue)].filter(Boolean).join(' · ')}</span>
             </div>
             <div className="trc-rdv4__cartes">
               {propositions.map((p) => {
@@ -4627,7 +4645,7 @@ function RdvModalCorps({
               <div style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
                 {rituelsHabituels.map((m) => {
                   const cle = m.ids.join('|');
-                  const noms = m.ids.map((id) => byId.get(id)?.name).filter((n): n is string => !!n);
+                  const noms = m.ids.map((id) => byId.get(id)).filter((s): s is Service => !!s).map(nomDuSoinDit);
                   const duree = m.ids.reduce((s, id) => s + (byId.get(id)?.durationMin ?? 0), 0);
                   const pose = [...m.ids].sort().join('|') === [...serviceIds].sort().join('|');
                   const poser = () => {
@@ -4679,7 +4697,7 @@ function RdvModalCorps({
               >
               <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 8 }}>
                 <span style={{ minWidth: 0 }}>
-                  <span style={{ display: 'block', fontSize: 13.5, color: 'var(--color-indigo)' }}>{sv.name}</span>
+                  <span style={{ display: 'block', fontSize: 13.5, color: 'var(--color-indigo)' }}>{nomDuSoinDit(sv)}</span>
                   <span style={{ display: 'flex', alignItems: 'center', gap: 6, fontSize: 10, color: 'var(--ink-soft)', marginTop: 3, flexWrap: 'wrap' }}>
                     {Math.round(sv.durationMin / 60 * 10) / 10} h{sv.sessions > 1 ? ` · ${sv.sessions} séances` : ''}
                     {/* LE PALIER SE VOIT — 16 septembre 2026 : la même pastille
@@ -5093,7 +5111,7 @@ function RdvModalCorps({
                         className={`trc-clientpick__opt${chercheActive && premiereReponse?.id === sv.id ? ' trc-clientpick__opt--vise' : ''}`}
                         onClick={() => poserSv(sv.id)}
                       >
-                        <span className="trc-clientpick__n">{sv.name}</span>
+                        <span className="trc-clientpick__n">{nomDuSoinDit(sv)}</span>
                         <span className="trc-clientpick__m">{priceModeOf(sv) === 'devis' ? 'sur devis' : argent(personalPriceXof(sv, pricing, services, produitsGamme))}{suffixe}</span>
                       </button>
                     );
@@ -5233,7 +5251,7 @@ function RdvModalCorps({
               <div style={{ fontSize: 11.5, color: 'var(--copper-700)', marginTop: 9, lineHeight: 1.55 }}>
                 <b style={{ fontWeight: 600 }}>{LONGUEURS.find((l) => l.id === longueur)?.label}</b>
                 {' — '}
-                {chosen.filter(suitLongueur).map((sv) => `${sv.name} · ${argent(personalPriceXof(sv, pricing, services, produitsGamme))}`).join(' · ')}
+                {chosen.filter(suitLongueur).map((sv) => `${nomDuSoinDit(sv)} · ${argent(personalPriceXof(sv, pricing, services, produitsGamme))}`).join(' · ')}
               </div>
             </div>
           )}
@@ -5310,7 +5328,7 @@ function RdvModalCorps({
               prixDuRegard: (id) => byId.get(id)?.priceXof ?? 0,
             });
             if (!regard) return null;
-            const nom = byId.get(regard.regardServiceId)?.name?.split(' · ')[0] ?? 'Le Regard';
+            const nom = nomCourtDuSoinDit(byId.get(regard.regardServiceId)) || 'Le Regard';
             if (deduction) {
               return (
                 <div className="tre-inline-note"><span className="mark">✓</span>
@@ -5380,7 +5398,7 @@ function RdvModalCorps({
                         : (r.remaining ?? 0) > 0
                           ? (membershipPlan?.mode === 'pack' ? `reste ${r.remaining}` : `reste ${r.remaining} cette lune`)
                           : 'allocation épuisée';
-                      return `${r.sv.name} · ${label}`;
+                      return `${nomDuSoinDit(r.sv)} · ${label}`;
                     }).join(' — ')}
                   </span>
                   {!canCover && (
@@ -5393,7 +5411,7 @@ function RdvModalCorps({
                       non incluse part offerte, sans remise et sans trace. */}
                   {horsFormule.length > 0 && (
                     <span style={{ display: 'block', fontSize: 11, color: '#8f3b30', marginTop: 5, lineHeight: 1.5 }}>
-                      <b>{horsFormule.map((sv) => sv.name).join(', ')}</b>{' '}
+                      <b>{horsFormule.map(nomDuSoinDit).join(', ')}</b>{' '}
                       {horsFormule.length > 1 ? 'ne sont pas dans sa formule' : 'n’est pas dans sa formule'}.
                       {effCovered
                         ? <> En cochant, {horsFormule.length > 1 ? 'elles partent offertes' : 'elle part offerte'} : le rituel entier passe à 0 F.</>
@@ -6343,6 +6361,9 @@ function RdvModalCorps({
                   <span className="trc-rdv5__lib">
                     {l.sv.name}
                     <small>
+                      {/* Ses mots en clair d'abord, sur la petite ligne : la
+                          colonne du panier est étroite (1er décembre 2026). */}
+                      {enClairDe(l.sv) ? `${enClairDe(l.sv)} · ` : ''}
                       {fmtDureeCourte(l.sv.durationMin ?? 0)}
                       {!sansPrix && !effCovered && !estSuite && !appt?.momentEnTrois && (
                         <>
@@ -6406,13 +6427,13 @@ function RdvModalCorps({
               ? compagnesPretes.map((c) => ({
                 cle: c.clientId,
                 nom: c.fiche?.name ?? c.prenom,
-                dit: [c.ids.map((id) => byId.get(id)?.name.split(' · ')[0] ?? 'Prestation retirée').join(' + '), c.chiffre.remiseFamilleXof > 0 ? `remise famille −${argent(c.chiffre.remiseFamilleXof)}` : null].filter(Boolean).join(' · '),
+                dit: [c.ids.map((id) => nomCourtDuSoinDit(byId.get(id)) || 'Prestation retirée').join(' + '), c.chiffre.remiseFamilleXof > 0 ? `remise famille −${argent(c.chiffre.remiseFamilleXof)}` : null].filter(Boolean).join(' · '),
                 xof: c.chiffre.prixAVoir ? null : c.chiffre.netXof,
               }))
               : autresDuFoyerIci.map((a) => ({
                 cle: a.id,
                 nom: clients.find((c) => c.id === a.clientId)?.name ?? a.clientName ?? prenomDuRdv(a),
-                dit: apptServices(a, byId).map((sv) => sv.name.split(' · ')[0]).join(' + '),
+                dit: apptServices(a, byId).map(nomCourtDuSoinDit).join(' + '),
                 xof: apptNetXof(a, byId),
               }));
             if (lignes.length === 0) return null;
@@ -6440,7 +6461,7 @@ function RdvModalCorps({
               <>
                 <b>{rdvClient?.name ?? 'Une cliente'} · {jourCourtAn(date)} · {time}</b>
                 <span>{[
-                  courts.join(' + '), master, fmtDureeCourte(dureeRetenue), prixDuRituelDit,
+                  courtsDits.join(' + '), master, fmtDureeCourte(dureeRetenue), prixDuRituelDit,
                   compagnesPretes.length > 0 ? `avec ${prenomsDits(compagnesPretes.map((c) => c.prenom || 'une autre tête'))}` : null,
                 ].filter(Boolean).join(' · ')}</span>
               </>
@@ -6534,7 +6555,7 @@ function SesRendezVous({ rdvs, courantId, byId, sansPrix, onOuvrir, onNouveau }:
       <button type="button" className={`trc-siens__ligne${ici ? ' est-ici' : ''}${a.status === 'annulé' && !estAReprogrammer(a) ? ' est-annule' : ''}`}
         onClick={() => { if (!ici) onOuvrir(a); }} disabled={ici} title={ici ? 'Le rendez-vous ouvert' : 'Ouvrir ce rendez-vous'}>
         <span className="trc-siens__quand">{frShortAn(a.date)}<span>{a.time}</span></span>
-        <span className="trc-siens__quoi">{apptLabel(a, byId) || 'Rituel'}<span>{a.master || ''}</span></span>
+        <span className="trc-siens__quoi">{apptLabelDit(a, byId) || 'Rituel'}<span>{a.master || ''}</span></span>
         <span className="trc-siens__etat">{estAReprogrammer(a) ? <span className="trc-pill trc-pill--attente">à reprogrammer</span> : <StatusPill status={a.status} rdv={a} />}</span>
         {!sansPrix && (
           <span className="trc-siens__argent">

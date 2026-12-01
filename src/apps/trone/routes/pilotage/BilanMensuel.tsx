@@ -10,7 +10,7 @@ import { useApprenants, useSubscribers } from '../equipe/data';
 import { estDePassage, useClients } from '../../../../shared/clients';
 import { useInvoices, invoiceReglements, caissesHorsBilan, useCashboxes } from '../../../../shared/finance';
 import {
-  apptLabel, apptNetXof, apptServices, apptDiscountFactor, apptPayState, apptDueXof,
+  apptLabelDit, apptNetXof, apptServices, apptDiscountFactor, apptPayState, apptDueXof,
   frShort, todayISO, useServicesById, RdvModal, PayStatusPill,
   DrillModal, revenuDuMois, revenusProjetesDuMois, type Drill, type DrillRow,
 } from '../clients/_shared';
@@ -294,7 +294,7 @@ export default function BilanMensuel() {
     [
       ...d.honoredNoInv
         .filter((a) => a.date >= from && a.date <= to)
-        .map((a) => ({ date: a.date, who: nameOf(a.clientId), sub: apptLabel(a, byId), amount: apptNetXof(a, byId), ...apptLink(a) })),
+        .map((a) => ({ date: a.date, who: nameOf(a.clientId), sub: apptLabelDit(a, byId), amount: apptNetXof(a, byId), ...apptLink(a) })),
       ...d.paidInv
         .filter((i) => invoiceReglements(i).some((p) => p.date >= from && p.date <= to))
         .map((i) => ({ date: i.date, who: i.clientName ?? nameOf(i.clientId), sub: `Facture ${i.number}`, amount: d.regleDuMois(i), invoiceId: i.id })),
@@ -309,7 +309,7 @@ export default function BilanMensuel() {
       /* Un jour à venir : ce qu'il attend, rendez-vous par rendez-vous. */
       const rows: DrillRow[] = appts
         .filter((a) => a.branchId === branch.id && a.date === iso && a.status !== 'annulé' && a.status !== 'honoré')
-        .map((a) => ({ date: a.date, who: nameOf(a.clientId), sub: `${apptLabel(a, byId)} · ${a.time ?? ''} · reste à régler`, amount: Math.max(0, apptDueXof(a, byId)), ...apptLink(a) }));
+        .map((a) => ({ date: a.date, who: nameOf(a.clientId), sub: `${apptLabelDit(a, byId)} · ${a.time ?? ''} · reste à régler`, amount: Math.max(0, apptDueXof(a, byId)), ...apptLink(a) }));
       setDrill({ title: `Attendu · ${jourLong(iso)}`, sub: rows.length ? `${rows.length} rendez-vous prévu${rows.length > 1 ? 's' : ''}, rien n'est encore acquis` : 'aucun rendez-vous prévu ce jour', rows, total: rows.reduce((s, r) => s + (r.amount ?? 0), 0) });
       return;
     }
@@ -320,7 +320,7 @@ export default function BilanMensuel() {
     const rows: DrillRow[] = d.monthAppts
       .slice()
       .sort((a, b) => (a.date < b.date ? 1 : -1))
-      .map((a) => ({ date: a.date, who: nameOf(a.clientId), sub: `${apptLabel(a, byId)} · ${a.status}`, amount: a.status === 'honoré' ? apptNetXof(a, byId) : undefined, ...apptLink(a) }));
+      .map((a) => ({ date: a.date, who: nameOf(a.clientId), sub: `${apptLabelDit(a, byId)} · ${a.status}`, amount: a.status === 'honoré' ? apptNetXof(a, byId) : undefined, ...apptLink(a) }));
     setDrill({ title: `Rendez-vous · ${monthTitle(month)}`, sub: `${rows.length} rendez-vous (hors annulés)`, rows });
   };
   const openEtat = (p: PartDeLAnneau) => {
@@ -329,12 +329,12 @@ export default function BilanMensuel() {
     const rows: DrillRow[] = e.rdv
       .slice()
       .sort((a, b) => (a.date < b.date ? 1 : -1))
-      .map((a) => ({ date: a.date, who: nameOf(a.clientId), sub: `${apptLabel(a, byId)}${a.time ? ` · ${a.time}` : ''}`, amount: a.status === 'honoré' ? apptNetXof(a, byId) : undefined, ...apptLink(a) }));
+      .map((a) => ({ date: a.date, who: nameOf(a.clientId), sub: `${apptLabelDit(a, byId)}${a.time ? ` · ${a.time}` : ''}`, amount: a.status === 'honoré' ? apptNetXof(a, byId) : undefined, ...apptLink(a) }));
     setDrill({ title: `${e.nom} · ${monthTitle(month)}`, sub: `${rows.length} rendez-vous`, rows });
   };
   const openClient = (name: string) => {
     const rows: DrillRow[] = [
-      ...d.honoredNoInv.filter((a) => nameOf(a.clientId) === name).map((a) => ({ date: a.date, who: name, sub: apptLabel(a, byId), amount: apptNetXof(a, byId), ...apptLink(a) })),
+      ...d.honoredNoInv.filter((a) => nameOf(a.clientId) === name).map((a) => ({ date: a.date, who: name, sub: apptLabelDit(a, byId), amount: apptNetXof(a, byId), ...apptLink(a) })),
       ...d.paidInv.filter((i) => (i.clientName ?? nameOf(i.clientId)) === name).map((i) => ({ date: i.date, who: name, sub: `Facture ${i.number}`, amount: d.regleDuMois(i), invoiceId: i.id })),
     ].sort((a, b) => ((a.date ?? '') < (b.date ?? '') ? 1 : -1));
     setDrill({ title: name, sub: `Le mois de ${monthTitle(month)}`, rows, total: rows.reduce((s, r) => s + (r.amount ?? 0), 0) });
@@ -556,7 +556,7 @@ export default function BilanMensuel() {
                 </span>
                 <span className="trp-carnet__main">
                   <span className="trp-carnet__who">{nameOf(a.clientId)}</span>
-                  <span className="trp-carnet__svc">{apptLabel(a, byId)}{a.master ? ` · ${a.master}` : ''}</span>
+                  <span className="trp-carnet__svc">{apptLabelDit(a, byId)}{a.master ? ` · ${a.master}` : ''}</span>
                 </span>
                 <span className="trp-carnet__side" onClick={(e) => e.stopPropagation()}>
                   <PayStatusPill a={a} byId={byId} />

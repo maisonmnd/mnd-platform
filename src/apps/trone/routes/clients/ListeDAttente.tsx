@@ -14,7 +14,7 @@ import {
   messageDeLaPlaceLiberee, phraseDeLaFile, type DemandeDAttente, type GesteDeLAttente,
 } from '../../../../shared/liste-d-attente-pur';
 import { placesDuJour } from './rdv-fluide-pur';
-import { RdvModal, apptDurationMin, timeToMin, useBranchAppointmentsAvecEssais, useBranchClients, useServicesById, type RdvInitial } from './_shared';
+import { RdvModal, apptDurationMin, nomDuSoinDit, timeToMin, useBranchAppointmentsAvecEssais, useBranchClients, useServicesById, type RdvInitial } from './_shared';
 import './liste-d-attente.css';
 
 /* ══ LA LISTE D'ATTENTE, AU CALENDRIER — 26 novembre 2026 (audit B3) ══════
@@ -76,7 +76,7 @@ export function ListeDAttente({ sansPrix }: { sansPrix?: boolean }) {
   const ficheDe = (a: DemandeDAttente) => a.clientId
     ? clients.find((c) => c.id === a.clientId)
     : clients.find((c) => telephoneNormalise(c.phone ?? '') === a.telephone);
-  const gestesDits = (a: DemandeDAttente) => a.serviceIds.map((id) => byId.get(id)?.name).filter(Boolean).join(' · ') || 'Rituel';
+  const gestesDits = (a: DemandeDAttente) => a.serviceIds.map((id) => nomDuSoinDit(byId.get(id))).filter(Boolean).join(' · ') || 'Rituel';
 
   return (
     <section className="tr-attente" aria-label="Liste d’attente">

@@ -21,7 +21,7 @@ import { signeLeMessage, maisonNom } from '../../../../shared/identite';
 import { jourLisible, texteDeLaRelance, texteDuRappel } from '../../../../shared/rappel';
 import { appointmentsStore } from '../../../../shared/agenda';
 
-import { addDaysISO, apptDueXof, apptLabel, frJourAn, todayISO, useBranchAppointments, useServicesById, useClefDuTarif } from '../clients/_shared';
+import { addDaysISO, apptDueXof, apptLabelDit, frJourAn, todayISO, useBranchAppointments, useServicesById, useClefDuTarif } from '../clients/_shared';
 import './pilotage.css';
 import { cheminDeLaConversation } from '../../../../shared/conversations';
 import { appelDe } from '../../../../shared/civilite';
@@ -226,7 +226,7 @@ export default function AFaire() {
     const origine = a.repriseDe
       ? (a.note ? a.note.replace('Reprise posée à la clôture · ', 'cadence · ').replace('toutes les ', '≈ ').replace('cadence observée ', '') : 'cadence')
       : a.source === 'couronne' ? 'Ma Couronne' : a.source === 'whatsapp' ? 'WhatsApp' : 'à la main';
-    const rituel = apptLabel(a as never, byId);
+    const rituel = apptLabelDit(a as never, byId);
     const message = a.repriseDe
       ? texteDeLaRelance({ prenom, jourIso: a.date, heure: a.time ?? '', aujourdhuiIso: auj, maison: maisonNom() })
       : texteDuRappel({

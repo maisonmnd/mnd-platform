@@ -1915,3 +1915,9 @@
   .trv-jour-ligne .trv-stk-etat, .trv-jour-ligne .trv-stk-actions { grid-column: 2 / -1; justify-content: flex-start; }
   .trv-jour-ligne--reste .trv-stk-etat, .trv-jour-ligne--reste .trv-stk-actions { grid-column: 1 / -1; }
 }
+
+/* Les mots en clair sous le nom d'une prestation, sur sa carte (1er décembre
+   2026) : « Rituel Sówà™ », puis « traitement anti-poux ». */
+.trv-svc__clair { display: block; margin-top: 3px; font-family: var(--font-sans); font-weight: 400; font-size: 12.5px; line-height: 1.4; color: var(--ink-soft); }
+/* À la Caisse, sous le nom d'une tuile de prestation : ses mots en clair. */
+.trv-pick__clair { display: block; margin-top: 3px; font-family: var(--font-sans); font-weight: 400; font-size: 11.5px; line-height: 1.35; color: var(--ink-soft); }

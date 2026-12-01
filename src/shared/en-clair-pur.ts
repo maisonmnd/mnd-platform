@@ -46,4 +46,37 @@ const enClairDuLibelle = (libelle: string, services: readonly { name?: unknown; 
 };
 /* ⟨/en-clair⟩ */
 
-export { enClairDe, nomEtEnClair, enClairDuLibelle };
+/* ══ AU TRÔNE AUSSI — 1er décembre 2026 ══════════════════════════════════
+   « Je ne vois toujours pas, sur la fiche d'une cliente, que Rituel Sówà™ est le
+   traitement anti-poux de la Maison. Besoin de savoir à quoi correspondent
+   les noms » (Yéman). Le 25 novembre, les mots en clair n'étaient allés que
+   là où la CLIENTE lit ; l'équipe, au Trône, lisait encore la marque seule.
+
+   Ces trois aides servent l'ÉCRAN, jamais la donnée : une ligne de facture,
+   une note, une clé de tri ou de règle gardent le nom nu (la conformité et
+   le PDF des forfaits retrouvent une ligne par son nom exact). Elles vivent
+   hors des repères ⟨en-clair⟩ : aucune fonction Edge n'en a besoin. */
+
+/** Le nom d'une prestation et ses mots en clair : « Rituel Sówà™
+    (traitement anti-poux) ». */
+const nomDuSoinDit = (s: { name?: unknown; enClair?: unknown } | null | undefined): string =>
+  nomEtEnClair(typeof s?.name === 'string' ? s.name : '', enClairDe(s));
+
+/** Le nom COURT (avant « · ») et ses mots en clair, pour une ligne où la
+    place est comptée : « KLƆKLƆ™ Essentiel (lavage doux) ». Sans mots en
+    clair, le nom entier : son sous-titre français est alors la seule
+    explication (« Rituel Express · lavage et retouche »). */
+const nomCourtDuSoinDit = (s: { name?: unknown; enClair?: unknown } | null | undefined): string => {
+  const nom = typeof s?.name === 'string' ? s.name.replace(/\s+/g, ' ').trim() : '';
+  const e = enClairDe(s);
+  if (!e) return nom;
+  return nomEtEnClair(nom.split(' · ')[0], e);
+};
+
+/** Le libellé d'une ligne de facture et les mots en clair de la prestation
+    qui porte ce nom au catalogue d'aujourd'hui. Un produit, un forfait tapé
+    à la main ou un nom disparu restent tels quels. */
+const libelleDit = (libelle: string, services: readonly { name?: unknown; enClair?: unknown }[]): string =>
+  nomEtEnClair(libelle, enClairDuLibelle(libelle, services));
+
+export { enClairDe, nomEtEnClair, enClairDuLibelle, nomDuSoinDit, nomCourtDuSoinDit, libelleDit };

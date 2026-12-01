@@ -9,6 +9,7 @@ import { fmtMoney, rateToXof } from '../../../../shared/currency';
 import { CURRENCIES } from '../../../../shared/geo';
 import { useSettings } from '../../../../shared/settings';
 import { useCategories, useServices, useProducts, productsStore, priceModeOf, catsDansLOrdre, mondeDeCat, mondeLabel, LONGUEURS, suitLongueur, type LongueurId, type PriceMode } from '../../../../shared/catalog';
+import { enClairDe, libelleDit, nomEtEnClair } from '../../../../shared/en-clair-pur';
 import { venteGamme } from '../../../../shared/stock';
 import { useFormations } from '../equipe/data';
 import { Toggle } from '../equipe/ui';
@@ -18,7 +19,7 @@ import { soinUtilise } from '../../../../shared/parrainage';
 import {
   useModelBands, useBandSets, pricingOf, personalPriceXof, prixFerme, estProposable,
 } from '../../../../shared/pricing';
-import { ClientPicker, RdvModal, useBranchAppointments, apptLabel, apptDueXof, apptNetXof, apptTotalXof, useServicesById, partsDuRituelXof, prixAFigerAuTicket, frShortAn, type RdvInitial } from '../clients/_shared';
+import { ClientPicker, RdvModal, useBranchAppointments, apptLabel, apptLabelDit, apptDueXof, apptNetXof, apptTotalXof, useServicesById, partsDuRituelXof, prixAFigerAuTicket, frShortAn, type RdvInitial } from '../clients/_shared';
 import { SonProchainRituel } from './SonProchainRituel';
 import { honoreALEncaissement } from '../clients/actions';
 import { appointmentsStore, useAppointments, venuesHonorees } from '../../../../shared/agenda';
@@ -566,6 +567,10 @@ export default function Caisse() {
   /* LE RITUEL SÓWÀ™ NE PREND AUCUNE REMISE, MÊME POSÉE À LA MAIN (4 novembre
      2026, Yéman, au sélecteur). Une ligne d'un geste `sansRemise` : ni remise
      de ligne, ni soin offert, ni code, ni remise sur tout. */
+  /* LES MOTS EN CLAIR D'UN ARTICLE (1er décembre 2026) : ceux de la prestation
+     derrière une clé « s:<id> », vides pour un produit. Le nom de l'article,
+     qui devient le libellé de la ligne de facture, reste nu. */
+  const clairDe = (key: string): string => (key.startsWith('s:') ? enClairDe(svcById.get(key.slice(2))) : '');
   const ligneSansRemise = (key: string): boolean => key.startsWith('s:') && gesteSansRemise(svcById.get(key.slice(2)));
   const setLineDisc = (key: string, pct: number) =>
     setCart((c) => (c[key] && !ligneSansRemise(key) ? { ...c, [key]: { ...c[key], disc: c[key].disc === pct ? 0 : pct } } : c));
@@ -790,7 +795,8 @@ export default function Caisse() {
     const chiffres = q.replace(/\D/g, '');
     return {
       clientes: branchClients.filter((c) => plat(c.name).includes(q) || (chiffres.length >= 3 && c.phone.replace(/\D/g, '').includes(chiffres))).slice(0, 5),
-      articles: Object.entries(flat).filter(([, it]) => plat(it.n).includes(q)).slice(0, 8),
+      /* On trouve aussi par les mots en clair : « poux » mène au Rituel Sówà™. */
+      articles: Object.entries(flat).filter(([k, it]) => plat(`${it.n} ${clairDe(k)}`).includes(q)).slice(0, 8),
     };
   }, [recherche, branchClients, flat]);
   const prendsLeRendezVous = (id: string, cliente: string) => {
@@ -1198,7 +1204,8 @@ export default function Caisse() {
         clientName: client?.name ?? 'Cliente de passage',
         clientPhone: client?.phone,
         lines: inv.lines.map((l) => ({
-          label: l.label,
+          /* Comme la facture envoyée depuis Factures : le nom et ses mots en clair. */
+          label: libelleDit(l.label, services),
           qty: l.qty,
           unit: fmtMoney(l.unitXof, currency),
           total: fmtMoney(Math.round(l.qty * l.unitXof * (1 - l.discountPct / 100)), currency),
@@ -1480,7 +1487,7 @@ export default function Caisse() {
                     >
                       <option value="">Vente libre, ne solde aucun rendez-vous</option>
                       {rituelsDuJour.map((a) => (
-                        <option key={a.id} value={a.id}>{frShortAn(a.date)} · {apptLabel(a, svcById)}</option>
+                        <option key={a.id} value={a.id}>{frShortAn(a.date)} · {apptLabelDit(a, svcById)}</option>
                       ))}
                     </select>
                     <div style={{ fontFamily: 'var(--font-sans)', fontSize: 11, color: 'var(--ink-soft)', marginTop: 5, lineHeight: 1.5 }}>
@@ -1510,7 +1517,10 @@ export default function Caisse() {
                       onClick={() => setDiscFor((cur) => (cur === l.key ? null : l.key))}
                       title="Remise de ligne, toucher pour ouvrir"
                     >
-                      <div style={{ fontFamily: 'var(--font-sans)', fontSize: 14, color: 'var(--ink)' }}>{l.n}</div>
+                      <div style={{ fontFamily: 'var(--font-sans)', fontSize: 14, color: 'var(--ink)' }}>
+                        {l.n}
+                        {clairDe(l.key) && <small style={{ display: 'block', fontSize: 11.5, color: 'var(--ink-soft)', marginTop: 2 }}>{clairDe(l.key)}</small>}
+                      </div>
                       {l.mode === 'devis' ? (
                         <div style={{ display: 'flex', alignItems: 'center', gap: 6, marginTop: 4 }}>
                           <span style={{ fontFamily: 'var(--font-sans)', fontSize: 10, letterSpacing: '.1em', textTransform: 'uppercase', color: 'var(--copper-700)' }}>Devis</span>
@@ -1586,7 +1596,7 @@ export default function Caisse() {
                   ))}
                   {trouves.articles.map(([cle, it]) => (
                     <button key={`a-${cle}`} type="button" className="trv-choix" onClick={() => { add(cle); setRecherche(''); setTempsOuvert('ticket'); }}>
-                      <span><span className="trv-choix__genre">{it.kind === 'product' ? 'Produit' : it.kind === 'formation' ? 'Formation' : 'Prestation'}</span>{it.n}</span>
+                      <span><span className="trv-choix__genre">{it.kind === 'product' ? 'Produit' : it.kind === 'formation' ? 'Formation' : 'Prestation'}</span>{nomEtEnClair(it.n, clairDe(cle))}</span>
                       <span className="trv-choix__montant">{it.mode === 'devis' ? 'sur devis' : it.mode === 'variable' ? `dès ${fmtMoney(it.priceXof, currency)}` : fmtMoney(it.priceXof, currency)}</span>
                     </button>
                   ))}
@@ -1600,7 +1610,7 @@ export default function Caisse() {
                 <div className="tr-grid tr-grid--2">
                   {gestes.map((g) => (
                     <button key={`g-${g.key}`} className="trv-pick" onClick={() => add(g.key)}>
-                      <div className="n">{g.it.n}</div>
+                      <div className="n">{g.it.n}{clairDe(g.key) && <small className="trv-pick__clair">{clairDe(g.key)}</small>}</div>
                       <div className="p">
                         {g.it.mode === 'devis'
                           ? 'sur devis, montant à saisir au ticket'
@@ -1646,7 +1656,7 @@ export default function Caisse() {
                     <div className="tr-grid tr-grid--2">
                       {g.items.map((it) => (
                         <button key={it.key} className="trv-pick" onClick={() => add(it.key)}>
-                          <div className="n">{it.n}</div>
+                          <div className="n">{it.n}{clairDe(it.key) && <small className="trv-pick__clair">{clairDe(it.key)}</small>}</div>
                           <div className="p">
                             {it.mode === 'devis'
                               ? 'sur devis, montant à saisir au ticket'

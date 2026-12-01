@@ -15,7 +15,7 @@ import {
 import { useEnvoiDeLaPiece } from '../vente/envoi-de-la-piece';
 import { factureAEnvoyer } from './actions';
 import {
-  RdvModal, alignerFacturesDuRituel, apptDueXof, apptNetXof, arrondiDuCodeAuRdv, brutDuRituel, frShortAn, lignesAuTarif, tarifsDuRituel,
+  RdvModal, alignerFacturesDuRituel, apptDueXof, apptNetXof, arrondiDuCodeAuRdv, brutDuRituel, frShortAn, lignesAuTarif, nomDuSoinDit, tarifsDuRituel,
 } from './_shared';
 import { useLePoint, type LigneDuPoint, type PasDeLHistorique } from './le-point-donnees';
 import ChoisirPourLePoint from './ChoisirPourLePoint';
@@ -184,7 +184,7 @@ export default function LePoint() {
             : <>{prenom} ne doit rien à la Maison.</>}
         </p>
         <p className="trp-point__sous">
-          {plusVieille ? `Depuis ${depuis} jour${depuis > 1 ? 's' : ''} · ${plusVieille.quoi} du ${frShortAn(plusVieille.date)}, pas encore soldé.` : 'Tout ce qui a eu lieu est réglé.'}
+          {plusVieille ? `Depuis ${depuis} jour${depuis > 1 ? 's' : ''} · ${plusVieille.quoiDit} du ${frShortAn(plusVieille.date)}, pas encore soldé.` : 'Tout ce qui a eu lieu est réglé.'}
         </p>
         {ecart !== 0 && <p className="trp-point__apres">{`${f(Math.max(0, du - ecart))} si vous enregistrez la modification en cours.`}</p>}
       </div>
@@ -225,7 +225,7 @@ export default function LePoint() {
               </span>
               <button type="button" className="trp-point__corps" aria-expanded={ouverteIci} onClick={() => { setOuverte(ouverteIci ? '' : l.cle); setEcart(0); }}>
                 <span className="trp-point__c"><span>{frShortAn(l.date)}</span><small>{heureDite(l.heure) || (l.genre === 'facture' ? 'Caisse' : '')}</small></span>
-                <span className="trp-point__c is-quoi"><span>{l.quoi}</span><small>{l.sous}</small></span>
+                <span className="trp-point__c is-quoi"><span>{l.quoiDit}</span><small>{l.sous}</small></span>
                 <span className="trp-point__c"><span className={`trp-point__statut is-${l.ton}`}>{l.statut}</span></span>
                 {/* La pièce, son état, puis ce qui est parti sur WhatsApp et la prochaine relance. */}
                 <span className="trp-point__c"><span>{piece?.number ?? (l.etat === 'a-venir' || l.etat === 'annule' ? '—' : 'Pas encore de pièce')}</span><small className={`is-${l.etat}`}>{MOT_DU_REGLEMENT[l.etat]}</small>
@@ -421,7 +421,7 @@ function EditeurDuRituel({ ligne, appt, point, duAvant, f, onEcart, onFenetre, o
             const r = remiseLue(lignes, x.i);
             return (
               <div key={`${x.i}-${x.sv.id}`} className="trp-point__l">
-                <span>{x.sv.name}{x.gestePct > 0 ? <small>{` · geste de la Maison −${x.gestePct} %`}</small> : null}</span>
+                <span>{nomDuSoinDit(x.sv)}{x.gestePct > 0 ? <small>{` · geste de la Maison −${x.gestePct} %`}</small> : null}</span>
                 <span className="is-nb">{f(x.plein)}</span>
                 {x.figee ? <span className="trp-point__note">telle qu’elle a été posée</span> : (
                   <span className="trp-point__remise">
@@ -446,7 +446,7 @@ function EditeurDuRituel({ ligne, appt, point, duAvant, f, onEcart, onFenetre, o
               <label htmlFor={`trp-point-ajout-${appt.id}`}>Ajouter une prestation</label>
               <select id={`trp-point-ajout-${appt.id}`} value={ajouter} onChange={(e) => setAjouter(e.target.value)}>
                 <option value="">Choisir…</option>
-                {autres.map((s) => <option key={s.id} value={s.id}>{s.name}</option>)}
+                {autres.map((s) => <option key={s.id} value={s.id}>{nomDuSoinDit(s)}</option>)}
               </select>
               <Button variant="ghost" size="sm" disabled={!ajouter} onClick={() => { setLignes((a) => ajouteLaLigne(a, ajouter)); setAjouter(''); }}>Ajouter</Button>
             </div>

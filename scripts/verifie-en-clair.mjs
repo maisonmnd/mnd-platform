@@ -64,6 +64,65 @@ const BRANCHEMENTS = [
   ['la page de règlement, une tête', 'supabase/functions/regler-la-seance/index.ts', /page: await avecLesMotsEnClair\(pageDuLien\(/],
   ['la page de règlement, le foyer', 'supabase/functions/regler-la-seance/index.ts', /page: await avecLesMotsEnClair\(pageDuFoyer\(/],
 ];
+/* AU TRÔNE AUSSI — 1er décembre 2026. « Je ne vois toujours pas, sur la fiche
+   d'une cliente, que Rituel Sówà™ est le traitement anti-poux » (Yéman). Les écrans
+   que l'équipe lit passent par les mêmes mots. */
+const C = 'src/apps/trone/routes/clients/';
+const V = 'src/apps/trone/routes/vente/';
+const AU_TRONE = [
+  ['fiche cliente : le prochain rendez-vous', `${C}Customers.tsx`, /`\$\{apptLabelDit\(upcoming, byId\)\} · \$\{upcoming\.master\}`/],
+  ['fiche cliente : le rendez-vous prédit', `${C}Customers.tsx`, /`\$\{apptLabelDit\(predicted\.template, byId\)\} · /],
+  ['fiche cliente : les rendez-vous à venir', `${C}Customers.tsx`, /\{apptLabelDit\(a, byId\)\} · \{a\.master\}\s*\{a\.seriesIndex/],
+  ['fiche cliente : ceux du foyer', `${C}Customers.tsx`, /\{' · '\}\{apptLabelDit\(a, byId\)\}\{a\.master/],
+  ['fiche cliente : l’historique du carnet', `${C}Customers.tsx`, /\{apptLabelDit\(a, byId\)\} · \{a\.master\}\s*\{a\.invoiceId/],
+  ['fiche cliente : ses pièces', `${C}Customers.tsx`, /\.filter\(Boolean\)\.map\(\(l\) => libelleDit\(l, tousServices\)\)/],
+  ['fiche cliente : le pas suivant', `${C}Customers.tsx`, /<b>\{nomDuSoinDit\(pasSuivantDeLaTete\)\}<\/b>/],
+  ['fiche cliente : ses prix fermes', `${C}Customers.tsx`, /\{sv \? nomDuSoinDit\(sv\) : 'Prestation retirée du catalogue'\}/],
+  ['fiche cliente : les étapes d’un protocole', `${C}Customers.tsx`, /nomEtEnClair\(e\.nom, enClairDe\(prestationDeLEtape\(e\.code\)\)\)/],
+  ['le jumeau d’affichage du rituel', `${C}_shared.tsx`, /export const apptLabelDit = [^\n]*\n\s*apptServices\(a, byId\)\.map\(nomDuSoinDit\)\.join\(' \+ '\)/],
+  ['le rendez-vous : chaque prestation choisie', `${C}_shared.tsx`, /fontSize: 13\.5, color: 'var\(--color-indigo\)' \}\}>\{nomDuSoinDit\(sv\)\}<\/span>/],
+  ['le rendez-vous : le menu « Ajouter une prestation »', `${C}_shared.tsx`, /<span className="trc-clientpick__n">\{nomDuSoinDit\(sv\)\}<\/span>/],
+  ['le rendez-vous : le panier', `${C}_shared.tsx`, /\{enClairDe\(l\.sv\) \? `\$\{enClairDe\(l\.sv\)\} · ` : ''\}/],
+  ['le rendez-vous : ses rendez-vous', `${C}_shared.tsx`, /<span className="trc-siens__quoi">\{apptLabelDit\(a, byId\)/],
+  ['le rendez-vous : la phrase qui le résume', `${C}_shared.tsx`, /const courtsDits = chosen\.map\(nomCourtDuSoinDit\);/],
+  ['le rendez-vous : on trouve par les mots en clair', `${C}_shared.tsx`, /list: g\.list\.filter\(\(sv\) => prestationRepond\(nomEtMotsEnClair\(sv\), chercheSv\)\)/],
+  ['le rendez-vous : la case unique', `${C}_shared.tsx`, /prestationRepond\(nomEtMotsEnClair\(sv\), t\), serviceIds\)[\s\S]{0,160}nom: nomDuSoinDit\(sv\),/],
+  ['les menus de prestations (quatorze écrans)', 'src/apps/trone/routes/_ui.tsx', /\{prix \? `\$\{nomDuSoinDit\(s\)\} · \$\{fmtMoney\(s\.priceXof, devise \?\? 'XOF'\)\}` : nomDuSoinDit\(s\)\}/],
+  ['le Carnet', `${C}Carnet.tsx`, /<span className="trc-rdv__rituel">\{apptLabelDit\(a, byId\)\}<\/span>/],
+  ['le Calendrier', `${C}Calendrier.tsx`, /whiteSpace: 'nowrap' \}\}>\{apptLabelDit\(a, byId\)\}<\/span>/],
+  ['le Tableau de bord : la journée', 'src/apps/trone/routes/pilotage/Dashboard.tsx', /<td className="tdb-txt">\{rituelDit\(apptLabelDit\(a, byId\)\)\}<\/td>/],
+  ['le Tableau de bord : à traiter', 'src/apps/trone/routes/pilotage/Dashboard.tsx', /<div className="trp-act__meta">\{apptLabelDit\(a, byId\)\}<\/div>/],
+  ['En direct', `${C}EnDirect.tsx`, /\{apptLabelDit\(appt, byId\)\} · \{appt\.time\}/],
+  ['le Point : la ligne', `${C}LePoint.tsx`, /<span className="trp-point__c is-quoi"><span>\{l\.quoiDit\}<\/span>/],
+  ['le Point : le rituel dit', `${C}le-point-donnees.ts`, /quoiDit: apptLabelDit\(a, byId\),/],
+  ['la liste d’attente', `${C}ListeDAttente.tsx`, /nomDuSoinDit\(byId\.get\(id\)\)/],
+  ['le Devis en direct, à l’écran', `${C}DevisEnDirect.tsx`, /<span>\{sv\.dit\} <span className="mnd-muted">/],
+  ['la Caisse : la journée', `${V}caisse/LaJournee.tsx`, /apptLabelDit\(a, svcById\)/],
+  ['la Caisse : le ticket', `${V}Caisse.tsx`, /\{clairDe\(l\.key\) && <small/],
+  ['la Caisse : on trouve par les mots en clair', `${V}Caisse.tsx`, /plat\(`\$\{it\.n\} \$\{clairDe\(k\)\}`\)\.includes\(q\)/],
+  ['la Caisse : son reçu', `${V}Caisse.tsx`, /label: libelleDit\(l\.label, services\),/],
+  ['le Catalogue : la carte', `${V}Catalogue.tsx`, /\{svc\.enClair \? <small className="trv-svc__clair">\{svc\.enClair\}<\/small> : null\}/],
+  ['le Catalogue : la ligne par palier', `${V}Catalogue.tsx`, /const sous = \[\s*\/\*[^*]*\*\/\s*enClairDe\(premiere\),/],
+  ['les Factures : la ligne de l’éditeur', `${V}Factures.tsx`, /color: 'var\(--color-indigo\)' \}\}>\s*\{ligneDite\(l\)\}/],
+  ['les Factures : l’aperçu et le papier', `${V}Factures.tsx`, /<div className="lbl">\{l\.qty > 1 \? `\$\{ligneDite\(l\)\} ×\$\{l\.qty\}` : ligneDite\(l\)\}<\/div>/],
+];
+/* CE QUI DOIT RESTER NU : le nom écrit dans une pièce, une note ou une règle.
+   La conformité, le PDF des forfaits et `enClairDuLibelle` retrouvent une
+   ligne par son nom exact ; un nom « enrichi » les perdrait en silence. */
+const RESTE_NU = [
+  ['apptLabel', `${C}_shared.tsx`, /export const apptLabel = \(a: Appointment, byId: Map<string, Service>\) =>[\s\S]{0,500}?apptServices\(a, byId\)\.map\(\(s\) => s\.name\)\.join\(' \+ '\) \|\| a\.forfait\?\.nom\?\.trim\(\) \|\| '—';/],
+  ['la pièce de règlement partiel', `${C}_shared.tsx`, /const label = `Règlement · \$\{apptLabel\(appt, byId\)\}`;/],
+  ['les lignes que la conformité écrit', `${C}_shared.tsx`, /label: s\.name, qty: 1, unitXof: pleins\[i\]/],
+  ['la règle des maîtres (un SÍNSIN chez Team)', `${C}_shared.tsx`, /const avecUnSinsin = chosen\.some\(\(sv\) => estUnSinsin\(sv\.name\)\);/],
+  ['la facture d’un rendez-vous', `${C}actions.tsx`, /libelleNu: apptLabel\(appt, byId\),/],
+  ['la facture d’un rendez-vous, ligne à ligne', `${C}actions.tsx`, /ligneFacture\(sv\.name, svcWeights\[idx\]\)/],
+  ['la pièce du reste, au Point', `${C}LePoint.tsx`, /label: LIBELLE_DU_RESTE\(l\.quoi\)/],
+  ['le rituel du Point, en donnée', `${C}le-point-donnees.ts`, /quoi: apptLabel\(a, byId\),/],
+  ['le menu trie sur le nom nu', 'src/apps/trone/routes/_ui.tsx', /\.sort\(\(a, b\) => a\.name\.localeCompare\(b\.name, 'fr'\)\)/],
+  ['le menu choisit par l’identifiant', 'src/apps/trone/routes/_ui.tsx', /<option key=\{s\.id\} value=\{s\.id\}>/],
+  ['l’article de la Caisse (le libellé de sa ligne)', `${V}Caisse.tsx`, /key: `s:\$\{s\.id\}`,\s*n: s\.name,/],
+  ['le modèle du Devis en direct', `${C}DevisEnDirect.tsx`, /return \{ id, nom: sv\?\.name \?\? id, dit:/],
+];
 /* Les fonctions qui portent la copie du juge. */
 const FONCTIONS_AVEC_COPIE = ['demande-submit', 'confirmation-rdv', 'rappels-j1', 'whatsapp-automate', 'regler-la-seance'];
 
@@ -124,6 +183,16 @@ function epreuves(m, textes) {
   dit('une ligne sans prestation de ce nom', '', m.enClairDuLibelle('Règlement · Rituel Sówà™', cat));
   dit('une prestation sans mots', '', m.enClairDuLibelle('Couronne Cocon', cat));
 
+  /* ── Les aides de l'écran (1er décembre 2026) ── */
+  dit('le soin dit', 'Rituel Sówà™ (traitement anti-poux)', m.nomDuSoinDit({ name: 'Rituel Sówà™', enClair: 'traitement anti-poux' }));
+  dit('le soin dit, sans soin', '', m.nomDuSoinDit(undefined));
+  dit('le nom court et ses mots', 'KLƆKLƆ™ Essentiel (lavage doux)', m.nomCourtDuSoinDit({ name: 'KLƆKLƆ™ Essentiel · Le Souffle', enClair: 'lavage doux' }));
+  dit('sans mots, le nom court garde son sous-titre', 'Rituel Express · lavage et retouche', m.nomCourtDuSoinDit({ name: 'Rituel Express · lavage et retouche', enClair: '' }));
+  dit('le nom court, sans soin', '', m.nomCourtDuSoinDit(null));
+  dit('le libellé dit', 'Rituel Sówà™ (traitement anti-poux)', m.libelleDit('Rituel Sówà™', cat));
+  dit('un libellé de règlement reste tel quel', 'Règlement · Rituel Sówà™', m.libelleDit('Règlement · Rituel Sówà™', cat));
+  dit('un produit reste tel quel', 'Huile de ricin', m.libelleDit('Huile de ricin', cat));
+
   /* ── La facture PDF ── */
   const piece = {
     id: 'f1', kind: 'facture', number: 'F-2026-0001', date: '2026-11-25', clientId: 'c1', status: 'payée', payment: 'Espèces',
@@ -170,6 +239,8 @@ function epreuves(m, textes) {
 
   /* ── Les branchements ── */
   for (const [nom, rel, motif] of BRANCHEMENTS) vrai(`branché : ${nom}`, motif.test(textes[rel]));
+  for (const [nom, rel, motif] of AU_TRONE) vrai(`au Trône : ${nom}`, motif.test(textes[rel]));
+  for (const [nom, rel, motif] of RESTE_NU) vrai(`reste nu : ${nom}`, motif.test(textes[rel]));
 
   /* ── Les copies dans les fonctions Edge ── */
   const juge = entre(textes[SOURCE], 'en-clair');
@@ -185,7 +256,7 @@ function epreuves(m, textes) {
 
 function lesTextes() {
   const t = { [SOURCE]: lis(SOURCE), [PDF]: lis(PDF), [SQL]: lis(SQL) };
-  for (const [, rel] of BRANCHEMENTS) t[rel] = lis(rel);
+  for (const [, rel] of [...BRANCHEMENTS, ...AU_TRONE, ...RESTE_NU]) t[rel] = lis(rel);
   for (const f of readdirSync(path.join(racine, 'supabase/functions'), { withFileTypes: true })) {
     if (!f.isDirectory()) continue;
     const rel = `supabase/functions/${f.name}/index.ts`;
@@ -214,6 +285,16 @@ const PANNES = [
   ['la page de règlement oublie les mots', 'supabase/functions/regler-la-seance/index.ts', 'page: await avecLesMotsEnClair(pageDuLien(', 'page: await (pageDuLien('],
   ['la garde du réglage tombe', SQL, "   and coalesce(c.data->>'enClair', '') = '';", ';'],
   ['un mot avec sa marque', SQL, '$t$lavage doux$t$', '$t$KLƆKLƆ™ lavage doux$t$'],
+  /* Au Trône (1er décembre 2026). */
+  ['la fiche cliente dit la marque seule', `${C}Customers.tsx`, '`${apptLabelDit(upcoming, byId)} · ${upcoming.master}`', '`${apptLabel(upcoming, byId)} · ${upcoming.master}`'],
+  ['apptLabel prend les mots en clair (ils partiraient dans les pièces)', `${C}_shared.tsx`, "apptServices(a, byId).map((s) => s.name).join(' + ') || a.forfait?.nom?.trim() || '—';", "apptServices(a, byId).map(nomDuSoinDit).join(' + ') || a.forfait?.nom?.trim() || '—';"],
+  ['le nom court perd son sous-titre', SOURCE, "  if (!e) return nom;\n  return nomEtEnClair(nom.split(' · ')[0], e);", "  return nomEtEnClair(nom.split(' · ')[0], e);"],
+  ['les menus disent la marque seule', 'src/apps/trone/routes/_ui.tsx', ': nomDuSoinDit(s)}', ': s.name}'],
+  ['la recherche du rendez-vous ne lit que le nom', `${C}_shared.tsx`, 'list: g.list.filter((sv) => prestationRepond(nomEtMotsEnClair(sv), chercheSv))', 'list: g.list.filter((sv) => prestationRepond(sv.name, chercheSv))'],
+  ['la Caisse écrit les mots dans la ligne de facture', `${V}Caisse.tsx`, '      n: s.name,', '      n: nomDuSoinDit(s),'],
+  ['le reçu de la Caisse dit la marque seule', `${V}Caisse.tsx`, 'label: libelleDit(l.label, services),', 'label: l.label,'],
+  ['le Catalogue cache les mots sous le nom', `${V}Catalogue.tsx`, '{svc.enClair ? <small className="trv-svc__clair">{svc.enClair}</small> : null}', ''],
+  ['le Point écrit les mots dans la pièce du reste', `${C}LePoint.tsx`, 'label: LIBELLE_DU_RESTE(l.quoi)', 'label: LIBELLE_DU_RESTE(l.quoiDit)'],
 ];
 
 let code = 0;

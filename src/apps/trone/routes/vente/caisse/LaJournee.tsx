@@ -16,7 +16,7 @@ import { useClients } from '../../../../../shared/clients';
 import { useInvoices } from '../../../../../shared/finance';
 import { invoiceTotal } from '../../../../../shared/finance-pur';
 import { prestationRepond } from '../../../../../shared/recherche';
-import { apptDueXof, apptLabel, apptNetXof, frShortAn, todayISO, useBranchAppointments, useServicesById } from '../../clients/_shared';
+import { apptDueXof, apptLabelDit, apptNetXof, frShortAn, todayISO, useBranchAppointments, useServicesById } from '../../clients/_shared';
 import {
   RANG_DE_L_ETAT, chiffresDeLaJournee, heureDite, lignesDeLaJournee, restesDus, sommeDesRestes, ventesLibresDuJour, versementsDuJour,
   type EtatDuJour,
@@ -70,7 +70,7 @@ export default function LaJournee({ onEncaisser, onNouvelle, onRestes, onPlus }:
     const mot = l.etat === 'a_encaisser' ? `À encaisser · ${f(l.duXof)}` : l.etat === 'au_fauteuil' ? 'Au fauteuil'
       : l.etat === 'reste' ? `Reste ${f(l.duXof)}` : l.etat === 'attendue' ? 'Pas encore arrivée' : 'Réglé';
     const sous = [
-      apptLabel(a, svcById), a.master,
+      apptLabelDit(a, svcById), a.master,
       a.depositConfirmed && Number(a.depositXof) > 0 && !l.piece ? `acompte reçu ${f(Number(a.depositXof))}` : '',
       l.piece?.number,
     ].filter(Boolean).join(' · ');
@@ -194,7 +194,7 @@ export function LesRestesDus({ onRetour, onEncaisser }: { onRetour: () => void; 
               <div className="trv-stk-sous">
                 {r.genre === 'piece'
                   ? [r.piece.number, `le ${frShortAn(r.date)}`].filter(Boolean).join(' · ')
-                  : [apptLabel(r.rdv, svcById), `le ${frShortAn(r.date)}`].filter(Boolean).join(' · ')}
+                  : [apptLabelDit(r.rdv, svcById), `le ${frShortAn(r.date)}`].filter(Boolean).join(' · ')}
               </div>
             </div>
             <div className="trv-ach-ligne__total">{f(r.genre === 'piece' ? invoiceTotal(r.piece) : apptNetXof(r.rdv, svcById))}</div>

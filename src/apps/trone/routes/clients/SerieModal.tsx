@@ -20,7 +20,7 @@ import {
   tauxPermis, useModelBands, useBandSets, pricingOf, prixDansPanier, prixDeBase,
   remiseGestePct, isPersonalized,
 } from '../../../../shared/pricing';
-import { ChampDeDate, ClientPicker, frJourAn, frShortAn, todayISO, useServicesById } from './_shared';
+import { ChampDeDate, ClientPicker, frJourAn, frShortAn, nomDuSoinDit, todayISO, useServicesById } from './_shared';
 import { OptionsPrestations } from '../_ui';
 import { useEstDirection } from '../_vie';
 import { refusAvantDEffacer } from '../../../../shared/effacement-de-la-direction-pur';
@@ -731,7 +731,7 @@ export function SerieModal({ onClose }: { onClose: () => void }) {
                       }}
                     >
                       <span style={{ fontSize: 12.5, color: 'var(--ink)' }}>
-                        {svs.map((s) => s.name).join(' + ')}
+                        {svs.map(nomDuSoinDit).join(' + ')}
                       </span>
                       <span className="mnd-muted" style={{ fontSize: 11 }}>
                         {h.fois} fois · dernière le {frJourAn(h.dernierIso)}
@@ -1156,7 +1156,7 @@ export function SerieModal({ onClose }: { onClose: () => void }) {
                                           border: `1px solid ${posee ? 'var(--color-copper)' : 'var(--hairline)'}`,
                                         }}
                                       >
-                                        <span style={{ fontSize: 12, color: 'var(--ink)' }}>{svs.map((sv) => sv.name).join(' + ')}</span>
+                                        <span style={{ fontSize: 12, color: 'var(--ink)' }}>{svs.map(nomDuSoinDit).join(' + ')}</span>
                                         <span className="mnd-muted" style={{ fontSize: 10.5 }}>{h.fois} fois</span>
                                       </button>
                                     );
