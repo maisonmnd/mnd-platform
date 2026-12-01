@@ -19,8 +19,9 @@
    · la liste d'attente : `joursQuiAttendent` (liste-d-attente-pur) ;
    · avis à relire et bilans à remettre : les deux nombres que Conversations ›
      Aujourd'hui assemble (`reponsesARelire`, `seancesSansBilan`) ;
-   · les devis hors demande : la règle minimale ci-dessous, À REMPLACER par
-     `devisARelancer` (lot 4).
+   · les devis hors demande : la relance de `relanceDuDevisDue`
+     (devis-lisible-pur, lot 4a : envoyé ou à valider par elle, trois jours
+     sans réponse, la dernière relance comprise), et un brouillon oublié.
 
    CE QUI N'EN FABRIQUE PAS : les consultations, les visios, les demandes du
    site (elles viennent des dossiers, `actionsDesDossiers`, lot 3), et un devis
@@ -39,6 +40,7 @@ import {
 } from './a-reprogrammer-pur';
 import { etatDeLAttente, heureDeCotonouDite, type MarquesDeLAttente } from './rendez-vous-en-attente-pur';
 import { estSuggere, type MarquesDeLaSuggestion } from './rendez-vous-suggere-pur';
+import { relanceDuDevisDue } from './devis-lisible-pur';
 
 const HEURE_MS = 3_600_000;
 const JOUR_MS = 86_400_000;
@@ -60,10 +62,12 @@ export type ResteLu = { cle: string; clientId: string; resteXof: number; date: s
 export type AAppelerLu = { clientId: string; resteXof: number };
 /** Un jour de la liste d'attente (`joursQuiAttendent`). */
 export type JourDAttente = { jour: string; file: readonly { prenom: string; clientId?: string; creeLe: string }[] };
-/** Un devis, les champs lus. */
-export type DevisLu = {
-  id: string; branchId: string; kind: string; status: string; clientId: string; date: string;
-  creeLe?: string; remisLe?: string; number?: string;
+/** Un devis, les champs lus : ceux de la relance (`relanceDuDevisDue`), et de quoi le nommer. */
+export type DevisLu = Parameters<typeof relanceDuDevisDue>[0] & {
+  id: string; branchId: string; clientId: string; date: string;
+  creeLe?: string; number?: string;
+  /** Le devis d'une demande (lot 4a) : sa demande le porte, il ne fait pas d'action ici. */
+  dossierId?: string;
 };
 /** La salle des envois (`resumeDeLaSalle`), et son mot tel que la pastille le disait. */
 export type SalleLue = { attente: number; tenus: number; mot: string };
@@ -432,16 +436,17 @@ export function actionsDEnsuite(s: Pick<SourcesDuJour, 'avisARelire' | 'bilansAR
 
 /* ── 8. LES DEVIS HORS DEMANDE ──────────────────────────────────────────── */
 
-/** À REMPLACER par `devisARelancer` (lot 4, « Jusqu'au devis »). Règle
-    minimale, écrite ici en attendant : un brouillon de plus de 48 heures
-    (« Finir le devis ») ; un devis envoyé (remis, ou « envoyée ») sans
-    réponse depuis 3 jours (« Relancer le devis »). Un devis qu'un dossier
-    porte n'en fait pas : sa demande le dit. */
-export function devisARelancerMinimal(s: Pick<SourcesDuJour, 'devis' | 'devisDesDossiers' | 'branchId' | 'maintenant' | 'nomDe' | 'offreDe'>): Action[] {
+/** LES DEVIS HORS DEMANDE. « Relancer le devis » : la règle du lot 4a
+    (`relanceDuDevisDue`, devis-lisible-pur), telle quelle : trois jours sans
+    réponse depuis l'envoi ou la dernière relance ; passé quinze jours, il se
+    renouvelle d'abord. « Finir le devis » : un brouillon de plus de 48 heures
+    (le délai d'un devis promis, C05), règle de ce lot. Un devis qu'une demande
+    porte (`dossierId`, ou `liens.devisId` d'un dossier) n'en fait pas : sa
+    demande le dit (lot 3). */
+export function devisHorsDemande(s: Pick<SourcesDuJour, 'devis' | 'devisDesDossiers' | 'branchId' | 'maintenant' | 'nomDe' | 'offreDe'>): Action[] {
   const out: Action[] = [];
   for (const d of s.devis ?? []) {
-    if (d.kind !== 'devis' || d.branchId !== s.branchId || s.devisDesDossiers?.has(d.id)) continue;
-    const cree = d.creeLe ?? midiDe(d.date);
+    if (d.kind !== 'devis' || d.branchId !== s.branchId || d.dossierId || s.devisDesDossiers?.has(d.id)) continue;
     const offre = d.clientId ? s.offreDe?.(d.clientId) : undefined;
     const base = {
       ...(d.clientId ? { clientId: d.clientId } : {}),
@@ -449,6 +454,7 @@ export function devisARelancerMinimal(s: Pick<SourcesDuJour, 'devis' | 'devisDes
       ...(offre ? { offre } : {}),
     };
     if (d.status === 'brouillon') {
+      const cree = d.creeLe ?? midiDe(d.date);
       if (!(s.maintenant - ms(cree) >= DELAIS.devisApresVisioMs)) continue;
       out.push({
         ...base, cle: `devis:${d.id}`, sorte: 'autre', quoi: 'Finir le devis', etat: 'Brouillon',
@@ -458,16 +464,13 @@ export function devisARelancerMinimal(s: Pick<SourcesDuJour, 'devis' | 'devisDes
       });
       continue;
     }
-    const envoye = d.status === 'envoyée' || (d.status === 'à valider' && !!d.remisLe) || (d.status === 'estimé' && !!d.remisLe);
-    if (!envoye) continue;
-    const parti = d.remisLe ?? cree;
-    const age = s.maintenant - ms(parti);
-    if (!(age >= DELAIS.relanceDevisMs)) continue;
-    const jours = Math.floor(age / JOUR_MS);
+    const due = relanceDuDevisDue(d, s.maintenant);
+    if (!due) continue;
+    const jours = Math.floor((s.maintenant - ms(due.depuis)) / JOUR_MS);
     out.push({
       ...base, cle: `devis:${d.id}`, sorte: 'relance', quoi: 'Relancer le devis', etat: 'Devis envoyé',
-      detail: `Envoyé il y a ${jours} jour${jours > 1 ? 's' : ''}, sans réponse`,
-      echeance: plus(parti, DELAIS.relanceDevisMs), depuis: parti,
+      detail: `Envoyé il y a ${jours} jour${jours > 1 ? 's' : ''}, sans réponse${due.perime ? ' · à renouveler d’abord' : ''}`,
+      echeance: due.echeance, depuis: due.depuis,
       geste: { libelle: 'Relancer', vers: VERS.devis(d.id) },
     });
   }
@@ -486,7 +489,7 @@ export function actionsDuJour(s: SourcesDuJour): Action[] {
     ...actionsDesRestes(s),
     ...actionsDeLAttente(s),
     ...actionsDEnsuite(s),
-    ...devisARelancerMinimal(s),
+    ...devisHorsDemande(s),
     ...rendezVousDuJour(s),
   ];
 }

@@ -7,7 +7,7 @@
 import { readFileSync } from 'node:fs';
 import {
   actionsDuJour, actionsDesMessages, actionDeLaSalle, actionsAReprogrammer, actionsAClore, rendezVousDuJour, actionsDesRestes,
-  actionsDeLAttente, actionsDEnsuite, devisARelancerMinimal, selonLesAcces, vueDuJour, aTraiterPourMoi, quandDit, motDeLaSalle,
+  actionsDeLAttente, actionsDEnsuite, devisHorsDemande, selonLesAcces, vueDuJour, aTraiterPourMoi, quandDit, motDeLaSalle,
   etatDuRendezVous, cheminDe, type BoiteDuJour, type RdvDuJour, type SourcesDuJour,
 } from '../src/shared/aujourdhui-pur';
 import {
@@ -123,9 +123,13 @@ const rdv = (o: Partial<RdvDuJour> & { id: string }): RdvDuJour => ({ clientId: 
     { id: 'd2', branchId: 'b1', kind: 'devis', status: 'envoyée', clientId: 'c3', date: '2026-11-25', remisLe: '2026-11-25T09:00:00.000Z' },
     { id: 'd3', branchId: 'b1', kind: 'devis', status: 'brouillon', clientId: 'c3', date: '2026-11-20' },
     { id: 'd4', branchId: 'b1', kind: 'devis', status: 'envoyée', clientId: 'c3', date: '2026-11-30', remisLe: '2026-11-30T09:00:00.000Z' },
-  ];
-  const r = devisARelancerMinimal({ ...base, devis, devisDesDossiers: new Set(['d2']) });
-  dit('devis : relancer à 3 jours, finir un vieux brouillon ; un devis de dossier ignoré ; un récent attend', [['devis:d1', 'Relancer le devis'], ['devis:d3', 'Finir le devis']], r.map((a) => [a.cle, a.quoi]));
+    /* Lot 4a : le devis d'une demande porte `dossierId` ; une relance faite repart pour trois jours ; un refus n'attend plus rien. */
+    { id: 'd5', branchId: 'b1', kind: 'devis', status: 'envoyée', clientId: 'c3', date: '2026-11-20', remisLe: '2026-11-20T09:00:00.000Z', dossierId: 'dos-1' },
+    { id: 'd6', branchId: 'b1', kind: 'devis', status: 'envoyée', clientId: 'c3', date: '2026-11-20', remisLe: '2026-11-20T09:00:00.000Z', relanceDuDevis: { le: '2026-11-30T09:00:00.000Z' } },
+    { id: 'd7', branchId: 'b1', kind: 'devis', status: 'refusée', clientId: 'c3', date: '2026-11-20', remisLe: '2026-11-20T09:00:00.000Z' },
+  ] as never[];
+  const r = devisHorsDemande({ ...base, devis, devisDesDossiers: new Set(['d2']) });
+  dit('devis : relancer à 3 jours (la règle du lot 4a), finir un vieux brouillon ; ni devis de demande, ni récent, ni relancé hier, ni refusé', [['devis:d1', 'Relancer le devis'], ['devis:d3', 'Finir le devis']], r.map((a) => [a.cle, a.quoi]));
   dit('... « Envoyé il y a 5 jours, sans réponse », en retard de 2 jours', ['Envoyé il y a 5 jours, sans réponse', 'En retard · 2 jours'], [r[0].detail, quandDit(r[0], MAINTENANT)]);
   dit('le délai de relance du socle : 3 jours', 3 * 24 * H, DELAIS.relanceDevisMs);
 }

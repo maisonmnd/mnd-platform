@@ -58,8 +58,9 @@ const PANNES = [
   ['une ligne d argent montree sans les prix', PUR, 'if (estDArgent(a) && !o.voitLesPrix) continue;', ''],
   ['un ecran ferme laisse sa ligne', PUR, 'if (!o.peut(cheminDe(x.geste.vers))) continue;', ''],
   ['encaisser tendu sans les prix', PUR, "if (a.sorte === 'rendez-vous' && a.geste.libelle === 'Encaisser' && !(o.voitLesPrix && o.peut('/caisse'))) {", 'if (false) {'],
-  ['un devis de dossier relance ici', PUR, "if (d.kind !== 'devis' || d.branchId !== s.branchId || s.devisDesDossiers?.has(d.id)) continue;", "if (d.kind !== 'devis' || d.branchId !== s.branchId) continue;"],
-  ['un devis relance avant 3 jours', PUR, 'if (!(age >= DELAIS.relanceDevisMs)) continue;', 'if (!(age >= 0)) continue;'],
+  ['un devis de dossier relance ici', PUR, " || s.devisDesDossiers?.has(d.id)) continue;", ') continue;'],
+  ['la relance du devis ne lit plus la regle du lot 4a', PUR, 'const due = relanceDuDevisDue(d, s.maintenant);', "const due = { depuis: d.date, echeance: d.date, perime: false };"],
+  ['un devis de demande (dossierId) relance ici', PUR, "d.branchId !== s.branchId || d.dossierId || s.devisDesDossiers?.has(d.id)", 'd.branchId !== s.branchId || s.devisDesDossiers?.has(d.id)'],
   ['Mes actions garde celles des autres', SOCLE, '(!a.responsable || estAMoi(a.responsable, moi))', 'true'],
   ['estAMoi sans le prenom seul', SOCLE, "return r === m || r.split(/\\s+/)[0] === m.split(/\\s+/)[0];", 'return r === m;'],
   /* « en retard d abord » est deja garanti par l echeance croissante : la panne utile est l ordre des echeances. */
