@@ -42,14 +42,20 @@ const ENC = 'src/apps/trone/routes/finances/Encaissements.tsx';
 
 /* Ce que le harnais lit en texte. */
 const TEXTES = [MIG, 'supabase/essai_0266_a_blanc.sql', REG, WEB, 'supabase/functions/kkiapay-verify/index.ts', APP, TRONE, 'src/shared/regler-la-seance-serveur.ts', ENC,
-  'src/apps/trone/routes/finances/_shared.tsx', 'supabase/functions/collecte-mtn/index.ts', 'supabase/functions/mnd-pay/index.ts'];
+  'src/apps/trone/routes/finances/_shared.tsx', 'supabase/functions/collecte-mtn/index.ts', 'supabase/functions/mnd-pay/index.ts', 'supabase/functions/kkiapay-tpe/index.ts'];
+const SERVEUR_PAGE = 'src/shared/regler-la-seance-serveur.ts';
+const FOYER = 'src/shared/foyer.ts';
+const SOIR = 'src/shared/caisse-du-soir-pur.ts';
+const KTPE = 'supabase/functions/kkiapay-tpe/index.ts';
 
 /* LES PANNES : le code d'avant (ou son effet), une à une. `pglite` : elle ne
    se voit que la base jouée. */
 const PANNES = [
   { nom: 'la piece sans verrou', fichier: MIG, avant: '  select * into v_piece from public.invoices where id = p_piece_id for update;', apres: '  select * into v_piece from public.invoices where id = p_piece_id;' },
   { nom: 'la porte attend un verrou sans limite', fichier: MIG, avant: "set lock_timeout = '5s'\nas $$\ndeclare\n  v_piece", apres: "as $$\ndeclare\n  v_piece" },
-  { nom: 'le meme versement se pose deux fois', fichier: MIG, pglite: true, avant: '  if v_existant is not null\n     or (v_rdv', apres: '  if false and v_existant is not null\n     or (v_rdv' },
+  { nom: 'le meme versement se pose deux fois', fichier: MIG, pglite: true, avant: '    if v_existant is not null\n       or (v_rdv', apres: '    if false and v_existant is not null\n       or (v_rdv' },
+  { nom: 'la piece annulee se juge avant le versement deja pose', fichier: MIG, pglite: true, avant: '  if v_piece.id is not null then\n    select x into v_existant', apres: '  if false then\n    select x into v_existant' },
+  { nom: 'une aide de la porte reste ouverte a l equipe', fichier: MIG, pglite: true, avant: 'revoke all on function public.reste_de_la_piece(jsonb) from public, anon, authenticated;\n', apres: '' },
   { nom: 'la transaction d avance se pose une seconde fois', fichier: MIG, pglite: true, avant: '     or (v_rdv is not null and exists (', apres: '     or (false and v_rdv is not null and exists (' },
   { nom: 'la transaction d avance se pose une seconde fois (le modele)', fichier: 'scripts/une-seule-porte.modele.ts', pglite: true, avant: '  const surLeRdv = !!rdvId && (db.appointments ?? [])', apres: '  const surLeRdv = false && !!rdvId && (db.appointments ?? [])' },
   { nom: 'le surplus devient un pourboire', fichier: MIG, pglite: true, avant: '  pourboire := least(choisi, au_dela);', apres: '  pourboire := au_dela;' },
@@ -61,7 +67,7 @@ const PANNES = [
   { nom: 'l equipe passe la porte', fichier: MIG, pglite: true, avant: "  return v_claims is null or coalesce(v_claims ->> 'role', '') = 'service_role';", apres: '  return true;' },
   { nom: 'un versement repris garde son entree a rapprocher', fichier: MIG, pglite: true, avant: '  if v_registre is not null and (v_rapproche > 0 or exists (', apres: '  if v_registre is not null and (v_rapproche > 0 or false and exists (' },
   { nom: 'la regle donne tout le surplus en merci', fichier: PUR, avant: '  const pourboire = Math.min(choisi, auDela);', apres: '  const pourboire = auDela;' },
-  { nom: 'le foyer se compte deux fois', fichier: PUR, avant: '    if (pieceId && tx.endsWith(`-${pieceId}`)) s.add(tx.slice(0, tx.length - pieceId.length - 1));\n', apres: '' },
+  { nom: 'le foyer se compte deux fois', fichier: PUR, avant: '    if (pieceId && tx.endsWith(`-${pieceId}`)) ajoute(tx.slice(0, tx.length - pieceId.length - 1), xof);\n', apres: '' },
   { nom: 'le TPE sous sa seconde reference se compte deux fois', fichier: PUR, avant: "  return [r, /^rcp_/i.test(r) ? r.replace(/^rcp_/i, '') : `rcp_${r}`];", apres: '  return [r];' },
   { nom: 'une transaction portee se compte encore', fichier: REC, avant: '    if (portees.has(p.id)) {', apres: '    if (false) {' },
   { nom: 'le paiement sans maison reste invisible', fichier: REC, avant: '    if (sansMaison ? !s.recoitLesSansMaison : p.branchId !== s.branchId) continue;', apres: '    if (p.branchId !== s.branchId) continue;' },
@@ -70,8 +76,26 @@ const PANNES = [
   { nom: 'la piece reecrite entiere avant la porte', fichier: REG, avant: '  const pose = await verseSurLaPiece(piece.id, {', apres: "  await admin.from('invoices').update({ data: piece }).eq('id', piece.id);\n  const pose = await verseSurLaPiece(piece.id, {" },
   { nom: 'le merci devine', fichier: REG, avant: 'pourboireChoisiXof: choix.pourboireXof,', apres: 'pourboireChoisiXof: t.amountXof,' },
   { nom: 'le rendez-vous ecrase', fichier: REG, avant: "    if (frais.updated_at) q = q.eq('updated_at', frais.updated_at);\n    const { data: ecrites, error } = await q.select('id');", apres: "    const { data: ecrites, error } = await q.select('id');" },
-  { nom: 'le filet passe avant la page', fichier: REG, avant: '    if (tropFraiche(d.at)) continue;\n', apres: '' },
-  { nom: 'la version de regler-la-seance ne bouge pas', fichier: REG, avant: "const VERSION = '2026-12-01-a';", apres: "const VERSION = '2026-11-26-b';" },
+  /* La relecture d'A6 : la fenêtre refermée, le paiement approuvé sur son téléphone. */
+  { nom: 'le filet attend deux minutes (la page dit « a regler » et rouvre KkiaPay)', fichier: REG, avant: "    if (String(d.status ?? '') !== 'success' || String(d.provider ?? 'kkiapay') !== 'kkiapay') continue;\n    /* Une porte en panne",
+    apres: "    if (String(d.status ?? '') !== 'success' || String(d.provider ?? 'kkiapay') !== 'kkiapay') continue;\n    if (Date.now() - Date.parse(String(d.at ?? '')) < 120000) continue;\n    /* Une porte en panne" },
+  { nom: 'le filet ignore le merci dit a la lecture', fichier: REG, avant: '  const rattrapes = await rattrapeLeRegistre(rdv, choix);', apres: '  const rattrapes = await rattrapeLeRegistre(rdv);' },
+  { nom: 'lire tait le paiement en verification', fichier: REG, avant: '  const verif = enVerification ? { enVerification } : {};', apres: '  const verif = {};' },
+  { nom: 'une porte en panne fait tomber la lecture', fichier: REG, avant: "    } catch (e) {\n      console.error('regler-la-seance : le filet n a pas pose',", apres: "    } catch (e) {\n      throw e;\n      console.error('regler-la-seance : le filet n a pas pose'," },
+  { nom: 'le surplus d un rendez-vous sans piece ne s efface pas', fichier: REG, avant: "    await rangeAuRegistre(t.id, v.id, partage.pourboireXof, 'trop_percu', { rdvId: rdv.id, le: quand.toISOString() });", apres: "    if (partage.pourboireXof > 0) await rangeAuRegistre(t.id, v.id, partage.pourboireXof, 'trop_percu', { rdvId: rdv.id, le: quand.toISOString() });" },
+  { nom: 'un rejeu ne redonne pas son versement au rendez-vous', fichier: REG, avant: 'versementPose(piece, `${PREFIXE_DU_VERSEMENT}${t.id}`)', apres: 'null' },
+  { nom: 'le foyer ne dit pas qu il reste', fichier: REG, avant: 'resteXof: resteDuFoyer, honore', apres: 'resteXof: 0, honore' },
+  { nom: 'avantDeRouvrir ignore la verification', fichier: PUR, avant: "  if (r?.ok && nombre(r.enVerification?.montantXof) > 0) return 'en-verification';\n", apres: '' },
+  { nom: 'le miroir du rendez-vous compte comme porte', fichier: PUR, avant: "if (!String(v?.invoiceId ?? '').trim()) parLeVersement(v?.id, v?.amountXof);", apres: 'parLeVersement(v?.id, v?.amountXof);' },
+  { nom: 'la ligne a rapprocher sans plafond', fichier: REC, avant: '      const xof = marque ? Math.min(marque.xof, libre) : 0;', apres: '      const xof = marque ? marque.xof : 0;' },
+  { nom: 'le Partage compte l argent a rapprocher', fichier: FOYER, avant: " && r.kind !== 'a-rapprocher'", apres: '' },
+  { nom: 'le pointage du soir ignore la part a rapprocher', fichier: SOIR, avant: '/^r-rap-/.test(r.id) || ', apres: '' },
+  { nom: 'la page rouvre KkiaPay pendant une verification', fichier: APP, avant: "      if (avantDeRouvrir(r) === 'en-verification') {", apres: '      if (false) {' },
+  { nom: 'la page ne note pas son merci avant la fenetre', fichier: APP, avant: '    noteLeChoix(jeton, { pourboireXof: p.pourboire ? pourboire : 0, resteVuXof: p.resteXof });\n', apres: '' },
+  { nom: 'la lecture ne porte pas le merci note', fichier: SERVEUR_PAGE, avant: "appel({ action: 'lire', jeton, ...champsDuChoix(choixEnVol.get(jeton)) })", apres: "appel({ action: 'lire', jeton })" },
+  { nom: 'le Trone rouvre KkiaPay pendant une verification', fichier: TRONE, avant: '    if (r.ok && r.enVerification) return { erreur:', apres: '    if (false) return { erreur:' },
+  { nom: 'kkiapay-tpe range un paiement court', fichier: KTPE, avant: " || String(deja.data?.cibleVisee ?? '').trim()", apres: '' },
+  { nom: 'la version de regler-la-seance ne bouge pas', fichier: REG, avant: "const VERSION = '2026-12-01-b';", apres: "const VERSION = '2026-11-26-b';" },
   { nom: 'la Gamme ecrit sans condition', fichier: REG, avant: "    if (piece.updated_at) q = q.eq('updated_at', piece.updated_at);\n", apres: '' },
   { nom: 'le paiement court accuse en silence', fichier: WEB, avant: '        if (paid > 0) await noteLeSousPaiement(admin, { transactionId, tx, partnerId, branchId, clientId: state?.clientId, attenduXof: expected });\n', apres: '' },
   { nom: 'le paiement court porte sa cible', fichier: WEB, avant: "method: o.tx.source ?? undefined, partnerId: '', cibleVisee: o.partnerId,", apres: 'method: o.tx.source ?? undefined, partnerId: o.partnerId, cibleVisee: o.partnerId,' },
@@ -146,7 +170,10 @@ try {
   } else {
     let prouvees = 0;
     let jouees = 0;
+    /* `--seulement=mot,mot` : les seules pannes dont le nom porte un de ces mots ; `--montre` : la sortie d'une panne qui fait tomber le harnais. */
+    const seulement = (process.argv.find((a) => a.startsWith('--seulement=')) ?? '').slice('--seulement='.length).split(',').filter(Boolean);
     for (const [i, panne] of PANNES.entries()) {
+      if (seulement.length && !seulement.some((m) => panne.nom.includes(m))) continue;
       if (panne.pglite && !AVEC_PGLITE) { console.log(`SAUTE      ${panne.nom} (PGlite absent : BANC_PGLITE=…)`); continue; }
       jouees++;
       const r = await seance(panne, i + 1);
@@ -154,6 +181,7 @@ try {
       const prouvee = r.ko > 0;
       if (prouvee) prouvees++;
       console.log(`${prouvee ? 'PROUVÉ    ' : 'NON PROUVÉ'} ${panne.nom}${r.tombe ? ' (le harnais tombe)' : ` (${cris.length} cri(s) : ${cris[0] ?? ''})`}`);
+      if (r.tombe && process.argv.includes('--montre')) console.log(r.sortie.split('\n').filter((l) => !/^\s+at /.test(l)).slice(-25).join('\n'));
     }
     console.log(prouvees === jouees ? `PROUVÉ : ${prouvees}/${jouees} pannes font crier le banc.` : `NON PROUVÉ : ${jouees - prouvees} panne(s) passent le banc.`);
     code = prouvees === jouees ? 0 : 1;

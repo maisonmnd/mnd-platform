@@ -14,7 +14,9 @@
 --      ligne de la transaction, les espèces intactes, la pièce « payée » ;
 --   3. le même versement rejoué : refusé (`dejaVerse`), rien ne double ;
 --   4. un jeton de l'équipe : refusé dedans (`reserve_au_serveur`) ;
---   5. les droits : ni anon ni l'équipe, le service seul.
+--   5. les droits : ni anon ni l'équipe, le service seul ;
+--   6. payée puis annulée, le même versement rejoué : déjà posé, rien rangé
+--      une seconde fois (relecture A6).
 -- La réponse tient en une phrase : « TIENT » ou « NE TIENT PAS : … ».
 -- ═══════════════════════════════════════════════════════════════════════════
 
@@ -76,6 +78,14 @@ begin
      or has_function_privilege('authenticated', 'public.range_au_registre(text, text, numeric, text, jsonb)', 'execute')
      or not has_function_privilege('service_role', 'public.verse_sur_la_piece(text, jsonb)', 'execute') then
     manque := manque || '5 : les droits de la porte'::text;
+  end if;
+
+  -- 6. Payée, puis annulée au comptoir, puis le même versement rejoué (relecture A6) : rien ne se range une seconde fois.
+  update public.invoices set data = data || '{"status":"annulée"}'::jsonb where id = 'essai-0266-f1';
+  r := public.verse_sur_la_piece('essai-0266-f1', jsonb_build_object('id', 'kkia-essai-0266-tx1', 'montantXof', 13000, 'registre', 'essai-0266-tx1'));
+  if coalesce((r ->> 'dejaVerse')::boolean, false) is not true
+     or (select (data ->> 'aRapprocherXof')::numeric from public.payments where id = 'essai-0266-tx1') is distinct from 5000 then
+    manque := manque || '6 : payée puis annulée, le versement rejoué se range une seconde fois'::text;
   end if;
 
   raise exception 'ESSAI 0266 : %. Tout est annule.',

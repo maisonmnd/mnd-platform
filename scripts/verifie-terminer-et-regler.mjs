@@ -54,7 +54,8 @@ const PANNES = [
   /* ── Le serveur : les vraies fonctions, rejouees ── */
   ['le reglement n honore plus', REG, "  return honneur ? ({ ...regle, status: 'honoré', honoreAuReglement: honneur } as RdvLu) : regle;", '  return regle;'],
   ['l honneur sans la marque que le Trone suit', REG, "({ ...regle, status: 'honoré', honoreAuReglement: honneur } as RdvLu)", "({ ...regle, status: 'honoré' } as RdvLu)"],
-  ['un rejeu ne rattrape pas l honneur', REG, '    const honore = await suisLeRdv(rdv.id, null, piece.id, resteDeLaPiece(piece), new Date());\n', '    const honore = false;\n'],
+  /* 1er décembre 2026 (relecture A6) : le rejeu redonne aussi au rendez-vous le versement que la pièce porte. */
+  ['un rejeu ne rattrape pas l honneur', REG, '    const honore = await suisLeRdv(rdv.id, versementPose(piece, `${PREFIXE_DU_VERSEMENT}${t.id}`), piece.id, resteDeLaPiece(piece), new Date());\n', '    const honore = false;\n'],
   /* 1er décembre 2026 (A6) : le foyer passe par la porte de la base, le reste vient d'elle (`pose.resteXof`). */
   ['le foyer regle n honore pas', REG, 'tousHonores = (await suisLeRdv(x.rdv.id, { ...v, amountXof: vp }, x.piece.id, Number(pose.resteXof) || 0, quand, true)) && tousHonores;', 'tousHonores = (await suisLeRdv(x.rdv.id, { ...v, amountXof: vp }, x.piece.id, 1, quand, true)) && tousHonores;'],
   ['la page dit « vous pouvez partir » sans honneur', REG, 'moyen: moyenDit(tx.source), honore: !!r.honore,', 'moyen: moyenDit(tx.source), honore: true,'],

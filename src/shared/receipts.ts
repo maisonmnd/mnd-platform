@@ -1,6 +1,6 @@
 import { invoiceReglements, sensDe, type Invoice, type Payment as OnlinePayment, type CreditMovement } from './finance';
 import type { Appointment, ApptPayment } from './agenda';
-import { aRapprocherDuRegistre, libelleARapprocher, transactionsPortees } from './une-seule-porte-pur';
+import { aRapprocherDuRegistre, libelleARapprocher, montantsPortes } from './une-seule-porte-pur';
 
 /* Le registre des encaissements — TOUT ce que la Maison reçoit, d'où que ça vienne.
  *
@@ -301,8 +301,9 @@ export function buildReceipts(s: ReceiptSources): Receipt[] {
      référence d'un TPE KkiaPay rangée dans la trace du versement (« C'est
      son paiement », sous ses deux formes). Avant, seuls les versements
      kkia-<transaction> d'une pièce étaient reconnus : le foyer, le rendez-
-     vous réglé d'avance et le TPE se comptaient deux fois. */
-  const portees = transactionsPortees({ pieces: s.invoices, rdvs: s.appointments });
+     vous réglé d'avance et le TPE se comptaient deux fois. La ligne d'un
+     rendez-vous ne compte que sans pièce nommée (relecture A6). */
+  const portees = montantsPortes({ pieces: s.invoices, rdvs: s.appointments });
   for (const p of s.online) {
     if (p.status !== 'success') continue;
     /* SANS MAISON (un TPE KkiaPay que KkiaPay annonce sans rien) : à la maison principale seule. */
@@ -325,9 +326,15 @@ export function buildReceipts(s: ReceiptSources): Receipt[] {
     });
     /* PORTÉE PAR UNE PIÈCE OU UN RENDEZ-VOUS : ils la comptent. Il ne reste
        ici que ce que la base a rangé à part (un trop-perçu, la part d'une
-       pièce déjà réglée). Ni effaçable ici : le versement, lui, vit sur la pièce. */
+       pièce déjà réglée). Ni effaçable ici : le versement, lui, vit sur la pièce.
+       JAMAIS PLUS QUE CE QUI RESTE (relecture A6) : la ligne ne dépasse pas
+       la transaction moins ce que pièces et rendez-vous portent déjà — un
+       paiement court rangé ensuite sur une pièce par sa référence ne se
+       compte pas deux fois. */
     if (portees.has(p.id)) {
-      if (marque && marque.xof > 0) out.push(ligneARapprocher(`r-rap-${p.id}`, Math.min(marque.xof, p.amountXof), marque.raison));
+      const libre = Math.max(0, Math.round(p.amountXof - (portees.get(p.id) ?? 0)));
+      const xof = marque ? Math.min(marque.xof, libre) : 0;
+      if (xof > 0) out.push(ligneARapprocher(`r-rap-${p.id}`, xof, marque!.raison));
       continue;
     }
     /* UNE CARTE CADEAU RÉGLÉE EN LIGNE (`cc-…`, 2 octobre 2026) entre au

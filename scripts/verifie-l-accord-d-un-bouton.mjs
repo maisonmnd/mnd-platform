@@ -45,7 +45,7 @@ const PANNES = [
   { nom: 'lire propose la question a l invitee', fichier: FN, r: [['  const accord = !parInvitee && await laQuestionDesNouvelles(r.clientId)', '  const accord = await laQuestionDesNouvelles(r.clientId)']] },
   { nom: 'la fonction redit la reponse deja la', fichier: FN, r: [['    if (aDejaRepondu(f)) return json({ ok: true, deja: true });', '    if (aDejaRepondu(f)) return json({ ok: true, deja: true, oui: f.nouvelles?.oui });']] },
   { nom: 'l action n est pas routee', fichier: FN, r: [["    if (b.action === 'nouvelles') return await nouvelles(req, b);\n", '']] },
-  { nom: 'la version ne bouge pas', fichier: FN, r: [["const VERSION = '2026-12-01-a';", "const VERSION = '2026-11-26-a';"]] },
+  { nom: 'la version ne bouge pas', fichier: FN, r: [["const VERSION = '2026-12-01-b';", "const VERSION = '2026-11-26-a';"]] },
   { nom: 'la copie du bloc derive', fichier: FN, r: [["  if (f.archived === true) return false;\n  if (estUneTeteDEnfant(f, jour)) return false;\n  return true;\n}\n\n/** LA RÉPONSE", "  if (estUneTeteDEnfant(f, jour)) return false;\n  return true;\n}\n\n/** LA RÉPONSE"]] },
   { nom: 'pas de frein', fichier: FN, r: [["  if (!(await permis(ipOf(req), 'regler-nouvelles', 20))) return json({ error: 'trop' }, 429);\n", '']] },
   /* Les ecrans. */

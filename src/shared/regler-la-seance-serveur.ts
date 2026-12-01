@@ -47,7 +47,24 @@ export type PageDuLien = {
 /** `accordADemander` (26 novembre 2026, 2026-11-26-b) : la question des
     nouvelles se pose à sa fiche ; `lire` le dit à côté de la page, jamais la
     réponse déjà là. */
-export type Reponse = { ok?: boolean; error?: string; version?: string; page?: PageDuLien; accordADemander?: boolean; [k: string]: unknown };
+/** `enVerification` (relecture A6, 1er décembre 2026) : un paiement réussi
+    chez KkiaPay pour ce lien, que la pièce ne porte pas encore ; tant qu'il
+    est là, aucune fenêtre KkiaPay ne se rouvre (`avantDeRouvrir`). */
+export type Reponse = { ok?: boolean; error?: string; version?: string; page?: PageDuLien; accordADemander?: boolean; enVerification?: { montantXof: number }; [k: string]: unknown };
+
+/* LE MERCI EN VOL (relecture A6, 1er décembre 2026). Avant d'ouvrir KkiaPay,
+   la page (ou la fenêtre KkiaPay du Trône) note ici le merci qu'elle a
+   choisi et le reste qu'elle affichait ; chaque lecture du lien les porte
+   ensuite au serveur. Si la fenêtre se referme et que le paiement aboutit
+   sur son téléphone, le filet de la fonction le pose dès la lecture
+   suivante, avec ce merci — sans attendre, donc sans laisser la page dire
+   « à régler » pendant que l'argent est déjà parti. */
+const choixEnVol = new Map<string, { pourboireXof?: number; resteVuXof?: number }>();
+export const noteLeChoix = (jeton: string, choix: { pourboireXof?: number; resteVuXof?: number }): void => { choixEnVol.set(jeton, choix); };
+const champsDuChoix = (choix: { pourboireXof?: number; resteVuXof?: number } | undefined) => ({
+  ...(choix && Number(choix.pourboireXof) > 0 ? { pourboireXof: Math.round(Number(choix.pourboireXof)) } : {}),
+  ...(choix && choix.resteVuXof !== undefined && Number.isFinite(Number(choix.resteVuXof)) ? { resteVuXof: Math.round(Number(choix.resteVuXof)) } : {}),
+});
 
 async function appel(corps: Record<string, unknown>): Promise<Reponse> {
   if (!URL_PROJET) return { error: 'hors_ligne' };
@@ -64,7 +81,7 @@ async function appel(corps: Record<string, unknown>): Promise<Reponse> {
   }
 }
 
-export const lisLeLien = (jeton: string) => appel({ action: 'lire', jeton });
+export const lisLeLien = (jeton: string) => appel({ action: 'lire', jeton, ...champsDuChoix(choixEnVol.get(jeton)) });
 /** LA GAMME AU FAUTEUIL — 23 novembre 2026. Elle voit les produits de sa
     maison (geste: 'lire'), en ajoute un ('ajouter'), le retire. Les prix
     et les noms viennent du catalogue au serveur ; la page ne dit qu'un
@@ -72,17 +89,13 @@ export const lisLeLien = (jeton: string) => appel({ action: 'lire', jeton });
 export const laGamme = (jeton: string) => appel({ action: 'gamme', jeton, geste: 'lire' });
 export const ajouteALaGamme = (jeton: string, produitId: string) => appel({ action: 'gamme', jeton, geste: 'ajouter', produitId });
 export const retireDeLaGamme = (jeton: string, produitId: string) => appel({ action: 'gamme', jeton, geste: 'retirer', produitId });
-export const rattrapeLeLien = (jeton: string) => appel({ action: 'rattraper', jeton });
+export const rattrapeLeLien = (jeton: string) => appel({ action: 'rattraper', jeton, ...champsDuChoix(choixEnVol.get(jeton)) });
 /** UNE SEULE PORTE (1er décembre 2026, A6) : la page dit le merci qu'elle a
     choisi et le reste qu'elle affichait ; la base en juge, sous le verrou de
     la pièce. Sans merci dit, ce qui dépasse le reste est « à rapprocher »,
     jamais un pourboire deviné. Une fonction d'avant ignore ces deux champs. */
 export const regleLeLien = (jeton: string, transactionId: string, choix?: { pourboireXof?: number; resteVuXof?: number }) =>
-  appel({
-    action: 'regler', jeton, transactionId,
-    ...(choix && Number(choix.pourboireXof) > 0 ? { pourboireXof: Math.round(Number(choix.pourboireXof)) } : {}),
-    ...(choix && Number.isFinite(Number(choix.resteVuXof)) ? { resteVuXof: Math.round(Number(choix.resteVuXof)) } : {}),
-  });
+  appel({ action: 'regler', jeton, transactionId, ...champsDuChoix(choix ?? choixEnVol.get(jeton)) });
 /** LE SCEAU POSÉ — 22 novembre 2026. La page dit le moyen qu'elle a choisi ;
     la fonction le note sur le lien, le Trône voit « Elle règle » à l'instant.
     Ni montant, ni nom : l'argent ne s'écrit qu'à la confirmation de MTN ou de

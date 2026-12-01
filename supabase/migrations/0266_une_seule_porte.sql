@@ -16,7 +16,9 @@
 --     · tient la pièce sous verrou (`for update`, `lock_timeout` 5 s) ;
 --     · refuse un versement déjà posé : sa clé est l'identifiant du
 --       versement (`kkia-<transaction>`, `kkia-<transaction>-<pièce>` pour
---       le foyer), sur la pièce ET sur son rendez-vous (réglé d'avance) ;
+--       le foyer), sur la pièce ET sur son rendez-vous (réglé d'avance),
+--       AVANT de juger la pièce (une pièce payée puis annulée ne range pas
+--       une seconde fois un versement qu'elle porte : relecture A6) ;
 --     · relit le reste à la manière de finance.ts (`reste_de_la_piece`,
 --       recopie de `resteDeLaPiece`, mêmes nombres flottants, même arrondi) ;
 --     · partage l'argent (`partage_a_la_piece`, recopie de `partageALaPiece`,
@@ -40,6 +42,9 @@
 -- `public`, `anon` et `authenticated`, données à `service_role` (les
 -- fonctions Edge) ; dedans, un appel muni d'un jeton qui n'est pas celui du
 -- service est refusé. L'éditeur SQL (sans jeton) les appelle pour l'essai.
+-- Les aides (`porte_nombre`, `porte_arrondi`, `reste_de_la_piece`,
+-- `partage_a_la_piece`, `porte_du_serveur`) sont retirées à public, anon et
+-- authenticated ; toutes vivent sous `search_path = public, pg_temp`.
 --
 -- RIEN NE BOUGE DANS LES DONNÉES : aucune table neuve, aucune ligne
 -- touchée, aucun déclencheur. Rejouable : `create or replace`. Le banc
@@ -61,7 +66,7 @@ set local lock_timeout = '5s';
 -- `double precision`, comme JavaScript : la même pièce donne le même reste
 -- au franc près dans la base et dans la fonction.
 create or replace function public.porte_nombre(v jsonb) returns double precision
-language plpgsql immutable set search_path = public as $$
+language plpgsql immutable set search_path = public, pg_temp as $$
 declare
   t text;
 begin
@@ -91,7 +96,7 @@ end $$;
 
 -- `Math.round` : le demi monte (vers +∞), jamais au pair.
 create or replace function public.porte_arrondi(x double precision) returns double precision
-language sql immutable set search_path = public as $$
+language sql immutable set search_path = public, pg_temp as $$
   select floor(x) + case when x - floor(x) >= 0.5 then 1 else 0 end;
 $$;
 
@@ -99,7 +104,7 @@ $$;
 -- (regler-la-seance-pur.ts, qui rejoue `invoiceTotal` de finance.ts). Les
 -- lignes et les versements se somment dans leur ordre, un par un.
 create or replace function public.reste_de_la_piece(d jsonb) returns double precision
-language plpgsql immutable set search_path = public as $$
+language plpgsql immutable set search_path = public, pg_temp as $$
 declare
   l       jsonb;
   v       jsonb;
@@ -130,7 +135,7 @@ end $$;
 -- dans ce que l'argent couvre, puis ce qui dépasse, à rapprocher.
 create or replace function public.partage_a_la_piece(p_montant double precision, p_reste double precision, p_choisi double precision)
 returns jsonb
-language plpgsql immutable set search_path = public as $$
+language plpgsql immutable set search_path = public, pg_temp as $$
 declare
   montant   numeric := greatest(0, public.porte_arrondi(coalesce(p_montant, 0)))::numeric;
   reste     numeric := greatest(0, public.porte_arrondi(coalesce(p_reste, 0)))::numeric;
@@ -152,7 +157,7 @@ end $$;
 
 -- Le jeton de l'appel : aucun (éditeur SQL, tâche de la base) ou le service.
 create or replace function public.porte_du_serveur() returns boolean
-language plpgsql stable security invoker set search_path = public as $$
+language plpgsql stable security invoker set search_path = public, pg_temp as $$
 declare
   v_claims jsonb;
 begin
@@ -164,6 +169,14 @@ begin
   return v_claims is null or coalesce(v_claims ->> 'role', '') = 'service_role';
 end $$;
 
+-- Les aides ne servent qu'aux deux portes (qui les appellent en propriétaire) :
+-- ni anon ni l'équipe ne les appellent de dehors (relecture A6).
+revoke all on function public.porte_nombre(jsonb) from public, anon, authenticated;
+revoke all on function public.porte_arrondi(double precision) from public, anon, authenticated;
+revoke all on function public.reste_de_la_piece(jsonb) from public, anon, authenticated;
+revoke all on function public.partage_a_la_piece(double precision, double precision, double precision) from public, anon, authenticated;
+revoke all on function public.porte_du_serveur() from public, anon, authenticated;
+
 
 -- ── 2. « À RAPPROCHER » SUR LA LIGNE DU REGISTRE ──────────────────────────
 create or replace function public.range_au_registre(p_id text, p_cle text, p_xof numeric, p_raison text, p_detail jsonb default '{}'::jsonb)
@@ -171,7 +184,7 @@ returns jsonb
 language plpgsql
 volatile
 security definer
-set search_path = public
+set search_path = public, pg_temp
 set lock_timeout = '5s'
 as $$
 declare
@@ -249,7 +262,7 @@ returns jsonb
 language plpgsql
 volatile
 security definer
-set search_path = public
+set search_path = public, pg_temp
 set lock_timeout = '5s'
 as $$
 declare
@@ -291,6 +304,29 @@ begin
   -- LA PIÈCE, SOUS VERROU : un second règlement de la même pièce attend ici
   -- que le premier ait fini, puis relit ce qu'il a posé.
   select * into v_piece from public.invoices where id = p_piece_id for update;
+  v_data := coalesce(v_piece.data, '{}'::jsonb);
+  v_payes := case when jsonb_typeof(v_data -> 'payments') = 'array' then v_data -> 'payments' else '[]'::jsonb end;
+
+  -- UN VERSEMENT DÉJÀ POSÉ ne se pose plus : sur la pièce, ou sur son
+  -- rendez-vous (réglé d'avance, la pièce l'a repris en « Acompte »).
+  -- AVANT TOUT AUTRE JUGEMENT (relecture A6) : une pièce payée puis annulée
+  -- porte déjà ce versement ; rejoué, il ne se range pas une seconde fois.
+  if v_piece.id is not null then
+    select x into v_existant from jsonb_array_elements(v_payes) x where x ->> 'id' = v_id limit 1;
+    v_rdv := nullif(btrim(coalesce(v_data ->> 'apptId', '')), '');
+    if v_existant is not null
+       or (v_rdv is not null and exists (
+            select 1 from public.appointments a
+             where a.id = v_rdv and jsonb_typeof(a.data -> 'payments') = 'array'
+               and a.data -> 'payments' @> jsonb_build_array(jsonb_build_object('id', v_id)))) then
+      v_apres := public.reste_de_la_piece(v_data);
+      return jsonb_build_object('ok', true, 'dejaVerse', true, 'pieceId', v_piece.id,
+        'versementXof', coalesce(round(public.porte_nombre(v_existant -> 'amountXof')::numeric), 0),
+        'surLeRdv', v_existant is null,
+        'resteXof', public.porte_arrondi(v_apres)::numeric, 'statut', v_data -> 'status');
+    end if;
+  end if;
+
   if v_piece.id is null
      or coalesce(v_piece.data ->> 'kind', 'facture') <> 'facture'
      or coalesce(v_piece.data ->> 'status', '') = 'annulée' then
@@ -302,24 +338,6 @@ begin
     return jsonb_build_object('ok', false, 'raison', case when v_piece.id is null then 'piece_introuvable' else 'piece_annulee' end,
                               'pieceId', p_piece_id,
                               'aRapprocherXof', case when coalesce((v_range ->> 'ok')::boolean, false) then round(v_montant::numeric) else 0 end);
-  end if;
-  v_data := v_piece.data;
-  v_payes := case when jsonb_typeof(v_data -> 'payments') = 'array' then v_data -> 'payments' else '[]'::jsonb end;
-
-  -- UN VERSEMENT DÉJÀ POSÉ ne se pose plus : sur la pièce, ou sur son
-  -- rendez-vous (réglé d'avance, la pièce l'a repris en « Acompte »).
-  select x into v_existant from jsonb_array_elements(v_payes) x where x ->> 'id' = v_id limit 1;
-  v_rdv := nullif(btrim(coalesce(v_data ->> 'apptId', '')), '');
-  if v_existant is not null
-     or (v_rdv is not null and exists (
-          select 1 from public.appointments a
-           where a.id = v_rdv and jsonb_typeof(a.data -> 'payments') = 'array'
-             and a.data -> 'payments' @> jsonb_build_array(jsonb_build_object('id', v_id)))) then
-    v_apres := public.reste_de_la_piece(v_data);
-    return jsonb_build_object('ok', true, 'dejaVerse', true, 'pieceId', v_piece.id,
-      'versementXof', coalesce(round(public.porte_nombre(v_existant -> 'amountXof')::numeric), 0),
-      'surLeRdv', v_existant is null,
-      'resteXof', public.porte_arrondi(v_apres)::numeric, 'statut', v_data -> 'status');
   end if;
 
   v_reste := public.reste_de_la_piece(v_data);
@@ -444,6 +462,11 @@ begin
      or not has_function_privilege('service_role', 'public.verse_sur_la_piece(text, jsonb)', 'execute')
      or not has_function_privilege('service_role', 'public.range_au_registre(text, text, numeric, text, jsonb)', 'execute') then
     raise exception 'BANC 0266 : la porte n''est pas réservée au serveur';
+  end if;
+  if has_function_privilege('authenticated', 'public.reste_de_la_piece(jsonb)', 'execute')
+     or has_function_privilege('anon', 'public.partage_a_la_piece(double precision, double precision, double precision)', 'execute')
+     or has_function_privilege('authenticated', 'public.porte_du_serveur()', 'execute') then
+    raise exception 'BANC 0266 : une aide de la porte reste ouverte à l''équipe';
   end if;
 end $banc$;
 

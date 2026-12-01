@@ -84,26 +84,29 @@ export function verseSurLaPiece(db: BaseSimulee, pieceId: unknown, versement: un
   if (!(montant > 0) || montant > 10_000_000) return { ok: false, raison: 'montant_invalide' };
 
   const row = (db.invoices ??= []).find((r) => r.id === String(pieceId));
+  let data: Record<string, any> = structuredClone(estObjet(row?.data) ? row!.data : {});
+  let payes: any[] = Array.isArray(data.payments) ? data.payments : [];
+  /* Déjà posé, AVANT de juger la pièce (relecture A6). */
+  if (row) {
+    const existant = payes.find((x) => estObjet(x) && x.id !== undefined && x.id !== null && String(x.id) === id);
+    const rdvId = String(data.apptId ?? '').trim() || null;
+    const surLeRdv = !!rdvId && (db.appointments ?? []).some((a) => a.id === rdvId && Array.isArray(a.data?.payments)
+      && a.data.payments.some((p: any) => estObjet(p) && p.id === id));
+    if (existant || surLeRdv) {
+      return {
+        ok: true, dejaVerse: true, pieceId: row.id,
+        versementXof: existant ? Math.round(nombreDeLaBase(existant.amountXof)) : 0,
+        surLeRdv: !existant,
+        resteXof: arrondi(resteDeLaPiece(data as PieceLue)), statut: data.status ?? null,
+      };
+    }
+  }
   const kind = row?.data?.kind ?? 'facture';
   if (!row || kind !== 'facture' || row.data?.status === 'annulée') {
     const raison = row ? 'piece_annulee' : 'piece_introuvable';
     let range: Record<string, unknown> | null = null;
     if (registre) range = rangeAuRegistre(db, registre, id, Math.round(montant), raison, { pieceId: String(pieceId), le: quand }, maintenant);
     return { ok: false, raison, pieceId: String(pieceId), aRapprocherXof: range?.ok === true ? Math.round(montant) : 0 };
-  }
-  let data: Record<string, any> = structuredClone(estObjet(row.data) ? row.data : {});
-  let payes: any[] = Array.isArray(data.payments) ? data.payments : [];
-  const existant = payes.find((x) => estObjet(x) && x.id !== undefined && x.id !== null && String(x.id) === id);
-  const rdvId = String(data.apptId ?? '').trim() || null;
-  const surLeRdv = !!rdvId && (db.appointments ?? []).some((a) => a.id === rdvId && Array.isArray(a.data?.payments)
-    && a.data.payments.some((p: any) => estObjet(p) && p.id === id));
-  if (existant || surLeRdv) {
-    return {
-      ok: true, dejaVerse: true, pieceId: row.id,
-      versementXof: existant ? Math.round(nombreDeLaBase(existant.amountXof)) : 0,
-      surLeRdv: !existant,
-      resteXof: arrondi(resteDeLaPiece(data as PieceLue)), statut: data.status ?? null,
-    };
   }
   const reste = resteDeLaPiece(data as PieceLue);
   const p = partageALaPiece({ montantXof: montant, resteXof: reste, pourboireChoisiXof: choisi });

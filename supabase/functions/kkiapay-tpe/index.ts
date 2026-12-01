@@ -31,7 +31,7 @@ import { createClient } from 'https://esm.sh/@supabase/supabase-js@2';
 /* LA VERSION DIT LE CODE SERVI — 24 novembre 2026. Figée à 2026-11-22-a, elle
    n'aurait pas prouvé que le correctif de la référence était en ligne : c'est
    le piège payé sur egler-la-seance. Elle suit chaque changement. */
-const VERSION = '2026-11-24-a · la référence du TPE (et son n° de reçu) demandée à KkiaPay, une référence inconnue qui ne bloque plus la caisse';
+const VERSION = '2026-12-01-a · un paiement en ligne plus court que son dû (A6, cibleVisee, à rapprocher) ne se range pas comme un paiement du TPE';
 
 const CORS: Record<string, string> = {
   'Access-Control-Allow-Origin': '*',
@@ -144,7 +144,13 @@ Deno.serve(async (req) => {
   if (SERVICE) {
     const admin = createClient(SUPABASE_URL, SERVICE, { auth: { persistSession: false } });
     const { data: deja } = await admin.from('payments').select('data').eq('id', ref).maybeSingle();
-    if (deja && String(deja.data?.partnerId ?? '').trim()) return json({ ok: false, raison: 'deja-en-ligne', version: VERSION });
+    /* UN PAIEMENT EN LIGNE PLUS COURT QUE SON DÛ (1er décembre 2026, A6) :
+       `kkiapay-webhook` l'inscrit sans `partnerId`, sa cible gardée à part
+       (`cibleVisee`), « à rapprocher ». Ce n'est pas un paiement du TPE : le
+       ranger sur une pièce le compterait deux fois. Comme `recuDuRegistre`. */
+    if (deja && (String(deja.data?.partnerId ?? '').trim() || String(deja.data?.cibleVisee ?? '').trim() || String(deja.data?.aRapprocher ?? '').trim())) {
+      return json({ ok: false, raison: 'deja-en-ligne', version: VERSION });
+    }
     if (!deja) {
       const { error } = await admin.from('payments').insert({
         id: ref,

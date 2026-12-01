@@ -90,7 +90,10 @@ const enClairDuLibelle = (libelle: string, services: readonly { name?: unknown; 
 /* 2026-12-01-a : une seule porte (audit A6, 0266). L'argent se pose sur la pièce par `verse_sur_la_piece`, sous verrou ;
    le merci est celui que la page dit avoir choisi (`pourboireXof`), ce qui dépasse est « à rapprocher » au registre ;
    un argent plus court que le reste se pose en partie ; le rendez-vous suit sous condition. */
-const VERSION = '2026-12-01-a';
+/* 2026-12-01-b : la relecture d'A6. Le filet pose tout de suite (le merci voyage avec chaque lecture), `lire` dit un
+   paiement arrivé et pas posé (`enVerification`), les rejeux redonnent son versement au rendez-vous, le surplus d'un
+   rendez-vous sans pièce se range (ou s'efface) avant l'écriture, le foyer dit `partiel`. Jamais servie en -a. */
+const VERSION = '2026-12-01-b';
 
 const SUPABASE_URL = Deno.env.get('SUPABASE_URL')!;
 const SERVICE_KEY = Deno.env.get('SERVICE_KEY') ?? Deno.env.get('SUPABASE_SERVICE_ROLE_KEY')!;
@@ -999,6 +1002,15 @@ async function appliquerSansPiece(rdv: Ligne, t: { id: string; amountXof: number
     const partage = partageDuPaiement(t.amountXof, sp.porte.resteXof);
     if (!partage.ok) return { ok: false, erreur: partage.raison, status: 409 };
     const v = versementEnLigne({ transactionId: t.id, montantXof: partage.versementXof, source: t.source, quand });
+    /* CE QUI DÉPASSE, RANGÉ (1er décembre 2026, 0266) : le rendez-vous porte
+       la transaction, le registre ne la compte donc plus entière ; le surplus
+       que la notification dit « à rapprocher » s'y écrit, sous la clé du
+       versement. TOUJOURS, et AVANT l'écriture du rendez-vous (relecture
+       A6) : zéro efface une entrée d'avant sous la même clé (« pièce
+       annulée », « pièce introuvable »), qui sinon ferait compter l'argent
+       deux fois une fois le rendez-vous porteur. Idempotent : rejoué à
+       l'essai suivant, il n'écrit rien de plus. */
+    await rangeAuRegistre(t.id, v.id, partage.pourboireXof, 'trop_percu', { rdvId: rdv.id, le: quand.toISOString() });
     const neuf = versementSurLeRdv(r, v, sp.moment);
     let q = admin.from('appointments').update({ data: neuf }).eq('id', rdv.id);
     if (frais.updated_at) q = q.eq('updated_at', frais.updated_at);
@@ -1006,11 +1018,6 @@ async function appliquerSansPiece(rdv: Ligne, t: { id: string; amountXof: number
     if (refus) throw new Error(refus.message);
     /* La ligne a bougé entre la lecture et l'écriture : on relit, on rejuge. */
     if (!(ecrites ?? []).length) continue;
-    /* CE QUI DÉPASSE, RANGÉ (1er décembre 2026, 0266) : le rendez-vous porte
-       la transaction, le registre ne la compte donc plus entière ; le surplus
-       que la notification dit « à rapprocher » s'y écrit, sous la clé du
-       versement. */
-    if (partage.pourboireXof > 0) await rangeAuRegistre(t.id, v.id, partage.pourboireXof, 'trop_percu', { rdvId: rdv.id, le: quand.toISOString() });
     await previensLePersonnel(notificationAvantApres({
       prenom: await prenomDUsageDe(r.clientId, r.clientName), quand: sp.moment, jour: String(r.date ?? ''), heure: String(r.time ?? ''),
       montantXof: partage.versementXof, enPlusXof: partage.pourboireXof,
@@ -1131,8 +1138,8 @@ async function appliquer(rdv: Ligne, t: { id: string; amountXof: number; feesXof
      pièce l'a reprise en « Acompte ». Le filet la relit à chaque ouverture :
      elle ne se pose JAMAIS une seconde fois sur la pièce. */
   if (dejaInscrit(piece, t.id) || (r.payments ?? []).some((x: any) => x?.id === `${PREFIXE_DU_VERSEMENT}${t.id}`)) {
-    /* Un rejeu : l'argent est posé. Si l'honneur n'avait pas pu s'écrire, il s'écrit. */
-    const honore = await suisLeRdv(rdv.id, null, piece.id, resteDeLaPiece(piece), new Date());
+    /* Un rejeu : l'argent est posé. Si l'honneur, ou le versement du rendez-vous, n'avaient pas pu s'écrire, ils s'écrivent. */
+    const honore = await suisLeRdv(rdv.id, versementPose(piece, `${PREFIXE_DU_VERSEMENT}${t.id}`), piece.id, resteDeLaPiece(piece), new Date());
     return { ok: true, deja: true, versementXof: 0, pourboireXof: 0, honore };
   }
 
@@ -1154,8 +1161,12 @@ async function appliquer(rdv: Ligne, t: { id: string; amountXof: number; feesXof
     throw new Error(`verse_sur_la_piece : ${pose.raison ?? '?'}`);
   }
   if (pose.dejaVerse) {
-    /* Un autre appel l'a posée entre-temps (le filet, ou un second toucher) : rien de plus. */
-    const honore = await suisLeRdv(rdv.id, null, piece.id, Number(pose.resteXof) || 0, quand);
+    /* Un autre appel l'a posée entre-temps (le filet, ou un second toucher) :
+       rien de plus sur la pièce ; le rendez-vous suit la ligne qu'elle porte,
+       relue (relecture A6 : sans elle, un rendez-vous resté sans son versement
+       se disait impayé). */
+    const { data: relue } = await admin.from('invoices').select('data').eq('id', piece.id).maybeSingle();
+    const honore = await suisLeRdv(rdv.id, versementPose(relue?.data, v.id), piece.id, Number(pose.resteXof) || 0, quand);
     return { ok: true, deja: true, versementXof: 0, pourboireXof: 0, honore };
   }
   const verse = Math.round(Number(pose.versementXof) || 0);
@@ -1176,7 +1187,9 @@ async function appliquer(rdv: Ligne, t: { id: string; amountXof: number; feesXof
     a bougé entre la lecture et l'écriture se relit et se rejuge, jamais
     écrasée (la forme de `collecte-mtn`). */
 async function suisLeRdv(rdvId: string, v: VersementLu | null, pieceId: string, resteXof: number, quand: Date, parLeFoyer = false): Promise<boolean> {
-  for (let essai = 0; essai < 3; essai++) {
+  for (let essai = 0; essai < 4; essai++) {
+    /* Une ligne qui bouge se laisse un instant avant d'être relue (relecture A6). */
+    if (essai > 0) await new Promise((ok) => setTimeout(ok, 150 * essai));
     const { data: frais, error: lecture } = await admin.from('appointments').select('id,data,updated_at').eq('id', rdvId).maybeSingle();
     if (lecture) throw new Error(lecture.message);
     if (!frais) return false;
@@ -1194,31 +1207,68 @@ async function suisLeRdv(rdvId: string, v: VersementLu | null, pieceId: string, 
   return false;
 }
 
-/* LE FILET LAISSE PASSER LA PAGE D'ABORD (1er décembre 2026, A6). Une
-   transaction de moins de deux minutes attend l'appel `regler` de la page,
-   qui seule sait le merci qu'elle a choisi : posée par le filet, ce merci
-   partirait « à rapprocher ». Une page fermée trop tôt se rattrape à la
-   lecture suivante, comme avant. */
-const LE_FILET_ATTEND_MS = 2 * 60_000;
-const tropFraiche = (at: unknown): boolean => {
-  const t = Date.parse(String(at ?? ''));
-  return Number.isFinite(t) && Date.now() - t < LE_FILET_ATTEND_MS;
-};
+/** LE VERSEMENT QU'UNE PIÈCE PORTE DÉJÀ, sous cet identifiant (relecture
+    A6) : un rejeu le redonne au rendez-vous s'il ne l'a pas, au lieu de ne
+    rien lui passer — un rendez-vous resté sans lui se disait impayé. */
+function versementPose(p: { payments?: unknown } | null | undefined, id: string): VersementLu | null {
+  const v = (Array.isArray(p?.payments) ? (p!.payments as VersementLu[]) : []).find((x) => x?.id === id);
+  return v ? { id: v.id, amountXof: Math.round(n(v.amountXof)), date: v.date, time: v.time, method: v.method, cashbox: v.cashbox } : null;
+}
+
+/* LE FILET N'ATTEND PAS (relecture A6, 1er décembre 2026). Une première
+   version laissait deux minutes à la page avant de poser un paiement que
+   seul KkiaPay avait vu : la fenêtre refermée pendant que le Mobile Money
+   attendait, elle approuvait sur son téléphone, la page relisait « à
+   régler »… et un second « Régler » rouvrait KkiaPay — un second
+   prélèvement. Le filet pose donc tout de suite, comme avant A6, avec le
+   merci que la page dit à chaque lecture (`choixDeLaPage`, envoyé par
+   `lisLeLien`) ; sans lui, le surplus va « à rapprocher », jamais un
+   prélèvement de plus. */
 
 /** LE FILET : les transactions du registre pour ce rendez-vous (posées par
     kkiapay-webhook quand la page s'est fermée trop tôt), pas encore sur la pièce. */
-async function rattrapeLeRegistre(rdv: Ligne): Promise<number> {
+async function rattrapeLeRegistre(rdv: Ligne, choix: ChoixDeLaPage = SANS_CHOIX): Promise<number> {
   const { data } = await admin.from('payments').select('id,data').eq('data->>partnerId', referenceDuRdv(rdv.id)).limit(20);
   let poses = 0;
   for (const row of data ?? []) {
     const d = row.data ?? {};
     if (String(d.status ?? '') !== 'success' || String(d.provider ?? 'kkiapay') !== 'kkiapay') continue;
-    if (tropFraiche(d.at)) continue;
-    const r = await appliquer(rdv, { id: String(row.id), amountXof: Math.round(Number(d.amountXof) || 0), feesXof: Math.round(Number(d.feesXof) || 0), source: d.method });
-    if (r.ok && !r.deja) poses += 1;
+    /* Une porte en panne n'empêche pas la page de se lire : la transaction
+       reste au registre, et `lire` la dit « en vérification » (relecture A6). */
+    try {
+      const r = await appliquer(rdv, { id: String(row.id), amountXof: Math.round(Number(d.amountXof) || 0), feesXof: Math.round(Number(d.feesXof) || 0), source: d.method }, choix);
+      if (r.ok && !r.deja) poses += 1;
+    } catch (e) {
+      console.error('regler-la-seance : le filet n a pas pose', String(row.id).slice(0, 8), e instanceof Error ? e.message.slice(0, 160) : String(e));
+    }
   }
   return poses;
 }
+
+/* UN PAIEMENT ARRIVÉ, PAS ENCORE POSÉ (relecture A6, 1er décembre 2026).
+   Une transaction réussie au registre pour CETTE référence, que ni la pièce
+   ni le rendez-vous ne portent (le foyer payé trop court, une pièce absente,
+   une porte en panne), reçue depuis moins d'un jour : `lire` le dit
+   (`enVerification`), et la page ne rouvre pas KkiaPay — la Maison vérifie,
+   elle ne paie pas deux fois. Après un jour, la page se rouvre : la
+   direction a eu le temps de le rapprocher. Une ligne sans heure compte
+   comme fraîche. */
+const PAIEMENT_EN_VERIFICATION_MS = 24 * 60 * 60_000;
+async function paiementEnVerification(reference: string, portes: (id: string) => boolean): Promise<{ montantXof: number } | null> {
+  const { data } = await admin.from('payments').select('id,data').eq('data->>partnerId', reference).limit(20);
+  let montant = 0;
+  for (const row of data ?? []) {
+    const d = row.data ?? {};
+    if (String(d.status ?? '') !== 'success' || String(d.provider ?? 'kkiapay') !== 'kkiapay') continue;
+    const le = Date.parse(String(d.at ?? ''));
+    if (Number.isFinite(le) && Date.now() - le > PAIEMENT_EN_VERIFICATION_MS) continue;
+    if (portes(String(row.id))) continue;
+    montant += Math.round(Number(d.amountXof) || 0);
+  }
+  return montant > 0 ? { montantXof: montant } : null;
+}
+const lesIdsPortes = (lignes: readonly { data?: any }[]): string[] =>
+  lignes.flatMap((l) => (Array.isArray(l?.data?.payments) ? l.data.payments : []).map((v: any) => String(v?.id ?? '')));
 
 /* ══ LE FOYER : UN JETON, PLUSIEURS RENDEZ-VOUS (28 octobre 2026) ═════════ */
 
@@ -1269,7 +1319,7 @@ async function appliquerAuFoyer(jeton: string, rdvs: Ligne[], t: { id: string; a
   /* Un rejeu : l'argent est posé. L'honneur qui n'aurait pas pu s'écrire s'écrit, tête par tête. */
   const rejeu = async () => {
     let honore = true;
-    for (const x of pieces) honore = (await suisLeRdv(x.rdv.id, null, x.piece.id, resteDeLaPiece(x.piece), new Date(), true)) && honore;
+    for (const x of pieces) honore = (await suisLeRdv(x.rdv.id, versementPose(x.piece, idDuVersementDuFoyer(t.id, x.piece.id)), x.piece.id, resteDeLaPiece(x.piece), new Date(), true)) && honore;
     return { ok: true as const, deja: true, versementXof: 0, pourboireXof: 0, honore };
   };
   if (dejaRecu > 0 && aPoser.every((x) => resteDeLaPiece(x.piece) <= 0)) return await rejeu();
@@ -1291,6 +1341,9 @@ async function appliquerAuFoyer(jeton: string, rdvs: Ligne[], t: { id: string; a
   let verse = 0;
   let pourboire = 0;
   let aRapprocher = 0;
+  /* Une pièce qui a grandi sous le verrou (un soin ajouté pendant qu'elle
+     payait) garde un reste : la page le relit (relecture A6). */
+  let resteDuFoyer = 0;
   let tousHonores = true;
   for (const part of rep.parts) {
     const x = aPoser.find((y) => y.piece.id === part.id);
@@ -1317,32 +1370,36 @@ async function appliquerAuFoyer(jeton: string, rdvs: Ligne[], t: { id: string; a
     const vp = Math.round(Number(pose.versementXof) || 0);
     pourboire += Math.round(Number(pose.pourboireXof) || 0);
     aRapprocher += Math.round(Number(pose.aRapprocherXof) || 0);
+    resteDuFoyer += Math.max(0, Math.round(Number(pose.resteXof) || 0));
     if (vp <= 0) continue;
     tousHonores = (await suisLeRdv(x.rdv.id, { ...v, amountXof: vp }, x.piece.id, Number(pose.resteXof) || 0, quand, true)) && tousHonores;
     verse += vp;
   }
   /* Un passage d'avant avait dit « rien ne se pose » : posé, il ne l'est plus. */
   if (n(ranges.foyer?.xof) > 0) await rangeAuRegistre(t.id, 'foyer', 0, 'montant');
-  return { ok: true, versementXof: verse, pourboireXof: pourboire, aRapprocherXof: aRapprocher, honore: tousHonores };
+  return { ok: true, versementXof: verse, pourboireXof: pourboire, aRapprocherXof: aRapprocher, resteXof: resteDuFoyer, honore: tousHonores };
 }
 
 /** LE FILET DU FOYER : les transactions du registre à sa référence, pas encore posées. */
-async function rattrapeLeFoyer(jeton: string, rdvs: Ligne[]): Promise<number> {
+async function rattrapeLeFoyer(jeton: string, rdvs: Ligne[], choix: ChoixDeLaPage = SANS_CHOIX): Promise<number> {
   const { data } = await admin.from('payments').select('id,data').eq('data->>partnerId', referenceDuFoyer(jeton)).limit(20);
   let poses = 0;
   for (const row of data ?? []) {
     const d = row.data ?? {};
     if (String(d.status ?? '') !== 'success' || String(d.provider ?? 'kkiapay') !== 'kkiapay') continue;
-    if (tropFraiche(d.at)) continue;
-    const r = await appliquerAuFoyer(jeton, rdvs, { id: String(row.id), amountXof: Math.round(Number(d.amountXof) || 0), feesXof: Math.round(Number(d.feesXof) || 0), source: d.method });
-    if (r.ok && !r.deja) poses += 1;
+    try {
+      const r = await appliquerAuFoyer(jeton, rdvs, { id: String(row.id), amountXof: Math.round(Number(d.amountXof) || 0), feesXof: Math.round(Number(d.feesXof) || 0), source: d.method }, choix);
+      if (r.ok && !r.deja) poses += 1;
+    } catch (e) {
+      console.error('regler-la-seance : le filet du foyer n a pas pose', String(row.id).slice(0, 8), e instanceof Error ? e.message.slice(0, 160) : String(e));
+    }
   }
   return poses;
 }
 
-async function lireLeFoyer(jeton: string, rdvsLus: Ligne[], noteLOuverture: boolean) {
+async function lireLeFoyer(jeton: string, rdvsLus: Ligne[], noteLOuverture: boolean, choix: ChoixDeLaPage = SANS_CHOIX) {
   let rdvs = rdvsLus;
-  const rattrapes = await rattrapeLeFoyer(jeton, rdvs);
+  const rattrapes = await rattrapeLeFoyer(jeton, rdvs, choix);
   if (rattrapes > 0) rdvs = await lesRdvsDuFoyer(jeton);
   if (noteLOuverture) {
     const ouvert = new Date().toISOString();
@@ -1357,7 +1414,11 @@ async function lireLeFoyer(jeton: string, rdvsLus: Ligne[], noteLOuverture: bool
     const pl = await laPiece(rdv.id);
     tetes.push({ rdv: r, piece: pl ? { ...(pl.data ?? {}), id: pl.id } : null, prenom: await prenomDUsageDe(r.clientId, r.clientName) });
   }
-  return json({ ok: true, rattrapes, page: await avecLesMotsEnClair(pageDuFoyer({ tetes, jeton, branchId: rdvs[0]?.branch_id, maintenant: new Date() })) });
+  /* Un paiement du foyer arrivé et pas posé (payé trop court, une pièce absente) : la page ne rouvre pas KkiaPay. */
+  const portes = new Set([...lesIdsPortes(tetes.map((x) => ({ data: x.piece }))), ...lesIdsPortes(rdvs)]);
+  const enVerification = await paiementEnVerification(referenceDuFoyer(jeton),
+    (tx) => portes.has(`${PREFIXE_DU_VERSEMENT}${tx}`) || [...portes].some((id) => id.startsWith(`${PREFIXE_DU_VERSEMENT}${tx}-`)));
+  return json({ ok: true, rattrapes, page: await avecLesMotsEnClair(pageDuFoyer({ tetes, jeton, branchId: rdvs[0]?.branch_id, maintenant: new Date() })), ...(enVerification ? { enVerification } : {}) });
 }
 
 async function lire(req: Request, b: any, noteLOuverture: boolean) {
@@ -1367,12 +1428,15 @@ async function lire(req: Request, b: any, noteLOuverture: boolean) {
   const porte = await leRdvDuJetonOuDeLInvitee(jeton);
   let rdv = porte?.rdv ?? null;
   const parInvitee = porte?.parInvitee === true;
+  /* LE MERCI QU'ELLE A CHOISI, DIT À CHAQUE LECTURE (relecture A6) : le filet
+     pose tout de suite, avec lui. */
+  const choix = choixDeLaPage(b);
   if (!rdv) {
     const foyer = await lesRdvsDuFoyer(jeton);
-    if (foyer.length > 0) return await lireLeFoyer(jeton, foyer, noteLOuverture);
+    if (foyer.length > 0) return await lireLeFoyer(jeton, foyer, noteLOuverture, choix);
     return json({ ok: true, page: pageDuLien({ rdv: null, piece: null, maintenant: new Date() }) });
   }
-  const rattrapes = await rattrapeLeRegistre(rdv);
+  const rattrapes = await rattrapeLeRegistre(rdv, choix);
   if (rattrapes > 0) rdv = (await leRdvDuJeton(jeton)) ?? rdv;
   const r: RdvLu = { ...(rdv.data ?? {}), id: rdv.id };
   if (noteLOuverture && r.lienDeReglement && !r.lienDeReglement.ouvertLe) {
@@ -1391,16 +1455,20 @@ async function lire(req: Request, b: any, noteLOuverture: boolean) {
      la question se pose, jamais la réponse déjà là ; jamais par le lien de
      l'invitée, qui paie et ne répond pas pour elle. */
   const accord = !parInvitee && await laQuestionDesNouvelles(r.clientId) ? { accordADemander: true } : {};
+  /* UN PAIEMENT ARRIVÉ ET PAS POSÉ (relecture A6) : la page ne rouvre pas KkiaPay. */
+  const portes = new Set(lesIdsPortes([{ data: piece }, rdv]));
+  const enVerification = await paiementEnVerification(referenceDuRdv(rdv.id), (tx) => portes.has(`${PREFIXE_DU_VERSEMENT}${tx}`));
+  const verif = enVerification ? { enVerification } : {};
   /* RÉGLER AVANT ET APRÈS (7 novembre 2026) : sans pièce, un rendez-vous que
      Ma Couronne a ouvert se règle sur lui-même, au reste du serveur ; tout
      réglé, la page dit « réglée ». Sinon, la page d'avant (elle attend sa pièce). */
   if (!piece) {
     const sp = await laPorteSansPiece(rdv, Date.now());
     if (sp && (sp.porte.ouverte || sp.porte.raison === 'deja-regle')) {
-      return json({ ok: true, rattrapes, page: pageSansPiece({ rdv: r as any, porte: sp.porte, quand: sp.moment, prenom, reference: referenceDuRdv(rdv.id), branchId: rdv.branch_id }), ...accord });
+      return json({ ok: true, rattrapes, page: pageSansPiece({ rdv: r as any, porte: sp.porte, quand: sp.moment, prenom, reference: referenceDuRdv(rdv.id), branchId: rdv.branch_id }), ...accord, ...verif });
     }
   }
-  return json({ ok: true, rattrapes, page: await avecLesMotsEnClair(pageDuLien({ rdv: r, piece, prenom, branchId: rdv.branch_id, maintenant: new Date(), parInvitee, ...(etoilesJeton ? { etoilesJeton } : {}) })), ...accord });
+  return json({ ok: true, rattrapes, page: await avecLesMotsEnClair(pageDuLien({ rdv: r, piece, prenom, branchId: rdv.branch_id, maintenant: new Date(), parInvitee, ...(etoilesJeton ? { etoilesJeton } : {}) })), ...accord, ...verif });
 }
 
 async function regler(req: Request, b: any) {

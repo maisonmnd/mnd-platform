@@ -3,7 +3,8 @@ import { asset } from '../../shared/asset';
 import { abandonneLePaiementKkiapay, estUneFenetreFermee, estUnePanneDeKkiapay, kkiapayPeutSOuvrir, payWithKkiapay } from '../../shared/kkiapay-widget';
 import { msisdnDe } from '../../shared/collecte-mtn-pur';
 import { TexteFon } from '../../ds/fon';
-import { inviteAUnePart, laGamme, ajouteALaGamme, retireDeLaGamme, lisLeLien, poseLeSceau, regleLeLien, repondsAuProchainRituel, type PageDuLien } from '../../shared/regler-la-seance-serveur';
+import { inviteAUnePart, laGamme, ajouteALaGamme, retireDeLaGamme, lisLeLien, noteLeChoix, poseLeSceau, regleLeLien, repondsAuProchainRituel, type PageDuLien } from '../../shared/regler-la-seance-serveur';
+import { avantDeRouvrir } from '../../shared/une-seule-porte-pur';
 import { attenteDeLaPiece, retourAMaCouronne } from '../../shared/terminer-et-regler-serveur';
 import { RE_DEMANDE_DU_LIEN } from '../../shared/regler-par-fedapay-pur';
 import { ATTENTE_FEDAPAY_LECTURES, ATTENTE_FEDAPAY_MS, statutFedaPay } from '../../shared/regler-par-fedapay-serveur';
@@ -164,6 +165,12 @@ export default function App() {
   const nomDuMoyen = MOYENS_DU_SCEAU.find((m) => m.k === moyen)?.nom ?? '';
   /** Elle a refermé une fenêtre de paiement dans cette visite : la note se relit avant la suivante. */
   const aRenonce = useRef(false);
+  /** UN PAIEMENT ARRIVÉ CHEZ KKIAPAY, PAS ENCORE POSÉ (relecture A6, 1er
+      décembre 2026) : la fonction le dit à la lecture ; tant qu'il est là,
+      aucune fenêtre ne se rouvre. */
+  const enVerification = useRef(false);
+  const paiementEnVerificationDit = (xof: unknown): string =>
+    `Un paiement${Number(xof) > 0 ? ` de ${francs(Number(xof))}` : ''} est arrivé chez KkiaPay et la Maison le vérifie. Inutile de payer une seconde fois.`;
   /* LE SECOURS FEDAPAY (12 novembre 2026, lot C) : KkiaPay ne peut pas
      s'ouvrir (sans clé, d'emblée ; script injoignable ou erreur technique,
      au toucher). Elle annule elle-même : rien ne change. */
@@ -198,6 +205,8 @@ export default function App() {
     }
     const p = r.page;
     setAccordADemander(r.accordADemander === true);
+    enVerification.current = !!r.enVerification;
+    if (r.enVerification && p.etat === 'a-regler') setSouci(paiementEnVerificationDit(r.enVerification.montantXof));
     /* Elle a terminé elle-même : le Trône prépare sa pièce. La page attend,
        et le dit ; au bout de trois minutes, le comptoir reste là. */
     if (p.etat === 'sans-piece' && p.enPreparation) {
@@ -244,6 +253,7 @@ export default function App() {
     derniereRelecture.current = maintenant;
     const r = await lisLeLien(jeton);
     if (!r.ok || !r.page) return;
+    enVerification.current = !!r.enVerification;
     const p = r.page;
     setEcran((e) => {
       if (e.k !== 'page') return e;
@@ -310,11 +320,24 @@ export default function App() {
     /* ELLE A DÉJÀ RENONCÉ UNE FOIS : un paiement parti de son téléphone après
        la fenêtre refermée a pu aboutir. Sa note se relit avant de rouvrir
        quoi que ce soit : deux paiements, c'est deux fois le même argent. */
-    if (aRenonce.current) {
+    if (aRenonce.current || enVerification.current) {
       const r = await lisLeLien(jeton);
       if (r.ok && r.page?.etat === 'reglee') { setEcran({ k: 'reglee', page: { ...r.page, resteXof: 0 } }); return; }
+      /* UN PAIEMENT ARRIVÉ ET PAS ENCORE POSÉ (relecture A6, 1er décembre
+         2026) : la fenêtre refermée pendant que le Mobile Money attendait,
+         elle a approuvé sur son téléphone. Aucune fenêtre ne se rouvre. */
+      if (r.ok) enVerification.current = !!r.enVerification;
+      if (avantDeRouvrir(r) === 'en-verification') {
+        setEcran({ k: 'page', page: r.page?.etat === 'a-regler' ? r.page : p });
+        setSouci(paiementEnVerificationDit(r.enVerification?.montantXof));
+        return;
+      }
     }
     const montant = p.resteXof + (p.pourboire ? pourboire : 0);
+    /* LE MERCI EN VOL (relecture A6) : chaque lecture suivante le porte au
+       serveur, et le filet pose un paiement que seul KkiaPay aurait vu,
+       tout de suite, avec ce merci. */
+    noteLeChoix(jeton, { pourboireXof: p.pourboire ? pourboire : 0, resteVuXof: p.resteXof });
     /* LE MOYEN QU'ELLE A CHOISI OUVRE SA FENÊTRE (23 novembre 2026) : la
        carte ouvre la carte, Moov et Celtiis ouvrent le mobile money avec son
        numéro déjà écrit. Le foyer et le règlement d'avance, qui ne choisissent

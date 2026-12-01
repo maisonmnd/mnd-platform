@@ -114,7 +114,8 @@ export const estEnLigne = (r: Pick<Receipt, 'method' | 'cashbox'>): boolean =>
     (`cre-cc-…`). Le QR Chap Chap du comptoir, déclaré à la main, se pointe
     comme le Mobile Money : au relevé, ou à la main. */
 export const estKkiaPayDuServeur = (r: Pick<Receipt, 'id' | 'method' | 'cashbox'>): boolean =>
-  estEnLigne(r) && (/^r-pay-/.test(r.id) || /-kkia-/.test(r.id) || /^r-abo-\d+$/.test(r.id) || /^r-cre-cre-cc-/.test(r.id));
+  /* `r-rap-` (1er décembre 2026, A6) : la part qu'une transaction relue au serveur garde « à rapprocher ». */
+  estEnLigne(r) && (/^r-pay-/.test(r.id) || /^r-rap-/.test(r.id) || /-kkia-/.test(r.id) || /^r-abo-\d+$/.test(r.id) || /^r-cre-cre-cc-/.test(r.id));
 
 /** MTN COLLECTION — 11 novembre 2026 (« Régler par MTN », Yéman : « se pointe
     seul »). Le versement n'est posé qu'une fois MTN relu « SUCCESSFUL » au

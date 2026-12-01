@@ -161,9 +161,10 @@ const controles = [
   },
   {
     dit: 'Regler : apres un renoncement, la note se relit avant de rouvrir un paiement',
-    ok: async (s) => /if \(aRenonce\.current\) \{\s*const r = await lisLeLien\(jeton\);\s*if \(r\.ok && r\.page\?\.etat === 'reglee'\) \{ setEcran\(\{ k: 'reglee', page: \{ \.\.\.r\.page, resteXof: 0 \} \}\); return; \}/.test(s.regler)
+    /* 1er décembre 2026 (relecture A6) : aussi quand la fonction a dit un paiement « en vérification ». */
+    ok: async (s) => /if \(aRenonce\.current \|\| enVerification\.current\) \{\s*const r = await lisLeLien\(jeton\);\s*if \(r\.ok && r\.page\?\.etat === 'reglee'\) \{ setEcran\(\{ k: 'reglee', page: \{ \.\.\.r\.page, resteXof: 0 \} \}\); return; \}/.test(s.regler)
       && /const relisBientot = \(\) => \{/.test(s.regler),
-    casse: (s) => ({ ...s, regler: remplace(s.regler, 'if (aRenonce.current) {', 'if (false) {') }),
+    casse: (s) => ({ ...s, regler: remplace(s.regler, 'if (aRenonce.current || enVerification.current) {', 'if (false) {') }),
   },
   {
     dit: 'Regler : les moyens restent figes pendant un paiement (deux moyens en vol, deux fois l argent)',

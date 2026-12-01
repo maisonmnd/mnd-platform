@@ -104,28 +104,56 @@ const formesDeLaReference = (ref: string): string[] => {
   return [r, /^rcp_/i.test(r) ? r.replace(/^rcp_/i, '') : `rcp_${r}`];
 };
 
-type VersementPorte = { id?: unknown; trace?: { kkiapay?: { ref?: unknown; repondSous?: unknown } | null } | null };
+type VersementPorte = { id?: unknown; amountXof?: unknown; trace?: { kkiapay?: { ref?: unknown; repondSous?: unknown } | null } | null };
+type VersementDuRdv = { id?: unknown; amountXof?: unknown; invoiceId?: unknown };
 
-/** Les identifiants de transaction que les pièces et les rendez-vous portent déjà. */
-export function transactionsPortees(o: {
+/** CE QUE LES PIÈCES ET LES RENDEZ-VOUS PORTENT DÉJÀ, transaction par
+    transaction, en francs. Une ligne de rendez-vous ne compte que SANS pièce
+    nommée (`invoiceId`, relecture A6) : la ligne qu'un rendez-vous garde en
+    miroir de sa pièce n'est pas une preuve — si la pièce a perdu son
+    versement (effacée par la direction, ou réécrite par un poste), l'argent
+    reçu doit se voir encore, pas disparaître. */
+export function montantsPortes(o: {
   pieces: readonly { id: string; payments?: readonly VersementPorte[] | null }[];
-  rdvs?: readonly { payments?: readonly { id?: unknown }[] | null }[];
-}): Set<string> {
-  const s = new Set<string>();
-  const parLeVersement = (id: unknown, pieceId?: string) => {
+  rdvs?: readonly { payments?: readonly VersementDuRdv[] | null }[];
+}): Map<string, number> {
+  const m = new Map<string, number>();
+  const ajoute = (tx: string, xof: unknown) => m.set(tx, (m.get(tx) ?? 0) + Math.max(0, nombre(xof)));
+  const parLeVersement = (id: unknown, xof: unknown, pieceId?: string) => {
     const v = String(id ?? '');
     if (!v.startsWith('kkia-') || v.length <= 5) return;
     const tx = v.slice(5);
-    s.add(tx);
-    if (pieceId && tx.endsWith(`-${pieceId}`)) s.add(tx.slice(0, tx.length - pieceId.length - 1));
+    ajoute(tx, xof);
+    if (pieceId && tx.endsWith(`-${pieceId}`)) ajoute(tx.slice(0, tx.length - pieceId.length - 1), xof);
   };
   for (const p of o.pieces) {
     for (const v of Array.isArray(p.payments) ? p.payments : []) {
-      parLeVersement(v?.id, p.id);
+      parLeVersement(v?.id, v?.amountXof, p.id);
       const k = v?.trace?.kkiapay;
-      for (const r of [k?.ref, k?.repondSous]) for (const f of formesDeLaReference(String(r ?? ''))) s.add(f);
+      const formes = new Set([k?.ref, k?.repondSous].flatMap((r) => formesDeLaReference(String(r ?? ''))));
+      for (const f of formes) ajoute(f, v?.amountXof);
     }
   }
-  for (const r of o.rdvs ?? []) for (const v of Array.isArray(r.payments) ? r.payments : []) parLeVersement(v?.id);
-  return s;
+  for (const r of o.rdvs ?? []) {
+    for (const v of Array.isArray(r.payments) ? r.payments : []) if (!String(v?.invoiceId ?? '').trim()) parLeVersement(v?.id, v?.amountXof);
+  }
+  return m;
+}
+
+/** Les identifiants de transaction que les pièces et les rendez-vous portent déjà. */
+export function transactionsPortees(o: Parameters<typeof montantsPortes>[0]): Set<string> {
+  return new Set(montantsPortes(o).keys());
+}
+
+/* ── AVANT DE ROUVRIR KKIAPAY (relecture A6, 1er décembre 2026) ──────────
+   La page relit sa note avant toute fenêtre, une fois qu'elle en a refermé
+   une ou que la fonction a dit un paiement « en vérification » : réglée,
+   elle le dit ; un paiement arrivé chez KkiaPay et pas encore posé, elle ne
+   rouvre rien (deux fenêtres, c'est deux prélèvements) ; sinon, la fenêtre
+   s'ouvre. Une lecture en panne laisse faire, comme avant. */
+export type AvantDeRouvrir = 'reglee' | 'en-verification' | 'ouvrir';
+export function avantDeRouvrir(r: { ok?: boolean; page?: { etat?: string } | null; enVerification?: { montantXof?: unknown } | null } | null | undefined): AvantDeRouvrir {
+  if (r?.ok && r.page?.etat === 'reglee') return 'reglee';
+  if (r?.ok && nombre(r.enVerification?.montantXof) > 0) return 'en-verification';
+  return 'ouvrir';
 }

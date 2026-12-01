@@ -184,9 +184,11 @@ export const poidsDesCharges = (revenuXof: number, chargesXof: number): number |
     caisse Pourboires) : il suffit de l'écarter — c'est l'argent des maîtres,
     la Maison ne se le partage pas. (L'ancienne version soustrayait `tipXof`
     de la ligne de la facture ; la garder aurait retiré le pourboire DEUX fois.) */
+/* L'argent « à rapprocher » (1er décembre 2026, A6) n'est à personne tant que
+   la direction ne l'a pas rattaché : la Maison ne se le partage pas non plus. */
 export const revenuPartageDuMois = (receipts: Receipt[], mk: string, debut?: string): number =>
   receipts
-    .filter((r) => r.date.slice(0, 7) === mk && r.kind !== 'pourboire' && (!debut || r.date.slice(0, 10) >= debut))
+    .filter((r) => r.date.slice(0, 7) === mk && r.kind !== 'pourboire' && r.kind !== 'a-rapprocher' && (!debut || r.date.slice(0, 10) >= debut))
     .reduce((s, r) => s + r.amountXof, 0);
 
 /* LES CHARGES DU PARTAGE, DEPUIS LE JOUR DE DÉPART. Le mois entier vaut

@@ -4,7 +4,7 @@ import { fmtMoney } from '../../../../shared/currency';
 import { useAppointments } from '../../../../shared/agenda';
 import { useInvoices } from '../../../../shared/finance';
 import { adresseDuLien, poseLeLienDeReglement } from '../../../../shared/regler-la-seance';
-import { lisLeLien, regleLeLien, type PageDuLien } from '../../../../shared/regler-la-seance-serveur';
+import { lisLeLien, noteLeChoix, regleLeLien, type PageDuLien } from '../../../../shared/regler-la-seance-serveur';
 import { etatDuLien, laPieceDuRdv, type PieceLue } from '../../../../shared/regler-la-seance-pur';
 import { estUnePanneDeKkiapay, payWithKkiapay } from '../../../../shared/kkiapay-widget';
 import { estUnNumeroMtn, msisdnDe } from '../../../../shared/collecte-mtn-pur';
@@ -66,6 +66,8 @@ async function prepareLeLien(rdvId: string, emetLaPiece: Commun['emetLaPiece'], 
   if (!jeton) return { erreur: 'Le rendez-vous est introuvable sur ce poste.' };
   for (let i = 0; i < ESSAIS_PIECE && vivant(); i++) {
     const r = await lisLeLien(jeton);
+    /* Un paiement arrivé chez KkiaPay et pas encore posé (relecture A6) : aucune fenêtre de plus. */
+    if (r.ok && r.enVerification) return { erreur: 'Un paiement est déjà arrivé chez KkiaPay pour cette séance et la Maison le vérifie. Ne faites pas payer une seconde fois.' };
     if (r.page?.etat === 'a-regler' && r.page.resteXof > 0) return { jeton, page: r.page };
     if (r.page?.etat === 'reglee') return { erreur: 'Cette séance est déjà réglée.' };
     if (r.page?.etat === 'annule') return { erreur: 'Ce rendez-vous est annulé.' };
@@ -125,6 +127,8 @@ export function PayerParKkiapayAuTrone({ rdvId, currency, emetLaPiece, onRegle, 
     if (!encore()) return;
     if ('erreur' in prep) { setEtat({ k: 'erreur', dit: prep.erreur }); return; }
     const montant = prep.page.resteXof + pourboire;
+    /* Le merci du comptoir en vol (relecture A6) : une lecture suivante le porte au filet. */
+    noteLeChoix(prep.jeton, { pourboireXof: pourboire, resteVuXof: prep.page.resteXof });
     setEtat({ k: 'fenetre', montantXof: montant });
     let transactionId = '';
     try {
