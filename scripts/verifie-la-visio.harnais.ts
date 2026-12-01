@@ -189,7 +189,8 @@ dit('une consultation reglee quitte la file A pour la file C', [true, true], [
   /o\.modalite === 'auto' && o\.paidXof > 0 && o\.status !== 'fermée'/.test(lf('src/apps/trone/routes/clients/ConsultationsReglees.tsx')),
 ]);
 dit('le devis ferme : a valider par elle, la consultation deduite', true,
-  /const ferme = params\.get\('ferme'\) === '1';[\s\S]{0,600}status: ferme \? 'à valider' : 'estimé',\n\s*\.\.\.\(ferme \? \{ aValiderPar: 'cliente' as const \} : \{\}\)/.test(lf('src/apps/trone/routes/vente/Factures.tsx')));
+  /* 1er décembre 2026 (le devis lisible, C12) : un devis préparé depuis une demande dont la privée est réglée est ferme lui aussi. */
+  /const ferme = params\.get\('ferme'\) === '1'[^;\n]*;[\s\S]{0,600}status: ferme \? 'à valider' : 'estimé',\n\s*\.\.\.\(ferme \? \{ aValiderPar: 'cliente' as const \} : \{\}\)/.test(lf('src/apps/trone/routes/vente/Factures.tsx')));
 dit('les reglages de la visio : un onglet, ferme a qui n est pas de la direction', [true, true], [
   /onglet === 'visio' && <ReglagesDeLaVisio estDirection=\{estDirection\} \/>/.test(lf('src/apps/trone/routes/systeme/BesoinsEtRegles.tsx')),
   /<fieldset disabled=\{!estDirection\}/.test(lf('src/apps/trone/routes/systeme/ReglagesDeLaVisio.tsx')),
