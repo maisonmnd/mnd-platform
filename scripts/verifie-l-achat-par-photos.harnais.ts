@@ -173,7 +173,12 @@ dit('l ecran lit par le chantier achat avec le schema, et ecrit par saisirLAchat
   [ecran.includes('chantier: CHANTIER_DE_L_ACHAT, usage: USAGE_DE_L_ACHAT'), ecran.includes('schema: SCHEMA_DE_L_ACHAT'), ecran.includes('const r = saisirLAchat(saisie,'), /creerCommande|recevoirLigne|expensesStore/.test(ecran)]);
 dit('... les photos partent au coffre des pieces des depenses avant l ecriture', true, ecran.includes("await deposerFichier(branch.id, p.fichier, 'depense')"));
 const stock = sansCommentaires('src/apps/trone/routes/vente/HomeRituals.tsx');
-dit('Stock et Achats porte l onglet Saisir un achat', [true, true], [stock.includes("setOnglet('saisir')}>Saisir un achat</Chip>"), stock.includes("{onglet === 'saisir' && <SaisirUnAchat")]);
+/* Depuis les achats simplifiés (1er décembre 2026), la saisie par photos ne
+   porte plus sa puce : elle s'ouvre par « Plus », au tableau de bord des
+   Achats, et l'écran reste monté sous l'onglet « saisir ». */
+const achats = sansCommentaires('src/apps/trone/routes/vente/LesAchats.tsx');
+dit('Stock et Achats ouvre encore la saisie par photos, par Plus', [true, true, true],
+  [stock.includes("{onglet === 'saisir' && <SaisirUnAchat"), stock.includes("q === 'bons' ? 'achats' : 'saisir'"), achats.includes("onPlus('photos')}>saisir par photos</button>")]);
 
 console.log(`\n${n - ko}/${n} epreuves : l achat se saisit en un geste, une seule fois.`);
 if (ko) console.log(`${ko} ECHEC(S).`);

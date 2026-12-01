@@ -172,7 +172,9 @@ dit('... Sans justificatif et Divers a ranger, aux Depenses : le calcul de l age
     depenses.includes("'Sans justificatif · Divers à ranger', `${sansJustificatif.length} · ${diversARanger.length}`")]);
 dit('... Bons a preparer, au Stock & Achats : le calcul de l agent du stock, la tuile ouvre les Achats', [true, true, true],
   [stock.includes('reappro(produits, mouvements, branch.id)'), stock.includes('gammeAReassortir(gamme, SEUIL)'),
-    /<small>Bons à préparer<\/small>/.test(stock) && /onClick=\{\(\) => setOnglet\('achats'\)\}[^>]*title="Ouvre les Achats/.test(stock)]);
+    /* Depuis les achats simplifiés (1er décembre 2026), « les Achats » sont
+       l'onglet « lesachats », son tableau de bord d'abord. */
+    /<small>Bons à préparer<\/small>/.test(stock) && /onClick=\{\(\) => setOnglet\('lesachats'\)\}[^>]*title="Ouvre les Achats/.test(stock)]);
 dit('... Les 14 prochains jours, aux Previsions : l ordinaire par reperesParJour, le jour creux du Carnet, pas de Proposer aux reprises', [true, true, true, false],
   /* 11 novembre 2026, prévisions refaites (Y.) : le tableau devient une bande
      de quatorze cases ; chacune dit ses posés, et l'ordinaire ou le manque. */
