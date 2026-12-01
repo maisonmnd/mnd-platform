@@ -113,6 +113,18 @@
 
 « Construis B1, B2, B3 et B6 », puis « Construis aussi A1, A3 et A7 » (Yéman). Chaque point a sa section ci-dessous. A1 (sauvegarde hors de Supabase, 0254 réservée), A3 (écritures qui ne changent rien, 0255 réservée) et la saison « Retour au pays » de B6 sont encore en construction à l'heure de ces lignes.
 
+## LA PLACE DE LA BASE (AUDIT A2) — construite le 1er décembre 2026 ; mise en ligne ce soir, à une heure calme, dans l'ordre ci-dessous
+
+« Libérer la base avant son plafond de 500 Mo » (audit du Trône, validé par Yéman). Au-delà de 500 Mo, le plan gratuit passe la base en lecture seule : plus aucun rendez-vous ni paiement. Lu le 1er décembre : 329 Mo, puis 259 après 0261 ; `journal_gestes` 128 Mo (182 108 « modifie » sans aucun champ, dont 164 890 de l'orage du 28 septembre au 1er octobre ; 174 681 ont plus de 30 jours) ; 53 `repli_` (9,5 Mo) et 3 `menage_`.
+
+- **0263** : garde (note `derniere` de `sauvegardes_hors_supabase` ok, < 24 h, hors du PC, au moins autant de lignes que le journal ; sans 0261, refus ; cinq messages de refus) ; efface les « modifie » sans champ de l'orage et de plus de 30 jours (`pose`, `efface`, `lit`, tout champ nommé et les 30 derniers jours gardés) ; détruit 14 `repli_` de plus de 30 jours nommés avec leur migration (0118, 0119, 0124, 0141, 0142, 0145, 0146) ; `place_de_la_base()` (direction et clé de service). Une seule transaction, `lock_timeout` 5 s, AUCUNE réécriture dedans.
+- **`supabase/reglage_la_place_du_journal_20261201.sql`**, juste après : un `CLUSTER` seul du journal (128 → environ 38 Mo). PIÈGE (0261, même jour) : un CLUSTER dans la transaction qui efface recopie les lignes effacées.
+- **ORDRE** : ① `sauvegarde-restaure.mjs verifie derniere --fiche …` dit « L'archive est entière », même archive que la note (moins de 24 h) ; ② 0263 `--destructif`, heure calme (21:00–23:00 à Cotonou ; jamais 02:00–03:00 UTC, la sauvegarde de nuit) ; ③ le réglage ; ④ `conseil-du-matin` 2026-12-01-a (APRÈS 0263) ; ⑤ le Trône. Attendu : environ 259 → 160 Mo.
+- **Au Trône** : Système › Paramètres › Sauvegarde, « Place de la base : N Mo sur les 500 du plan gratuit », rouge à 400 Mo (muette tant que 0263 n'est pas passée). **Le Conseil du matin** (Saphir, 7 h, souverains) fait presser un point à 400 Mo.
+- **Bancs** : `verifie-la-place-de-la-base` (62 avec BANC_PGLITE, `--prouve` 37) ; `verifie-le-conseil-du-matin` 68 (`--prouve` 40).
+- **À valider par Yéman** : les « modifie » sans champ au-delà de l'orage effacés après 30 jours (≈ 5 Mo de plus) ; les 14 replis ; le seuil de 400 Mo.
+- **Lot 2** : purger `cron.job_run_details` (38 Mo, ≈ 22 Mo par mois, la plus forte croissance ; propriétaire `supabase_admin`) ; les replis de novembre après 30 jours ; l'historique du poids. Croissance d'ensemble ≈ 35 Mo par mois.
+
 ## LES ÉCRITURES QUI NE CHANGENT RIEN (AUDIT A3) — construit le 26 novembre 2026, relu le 1er décembre par un relecteur indépendant et corrigé ; mise en ligne confiée (SQL 0262, puis le Trône)
 
 « Arrêter les écritures qui ne changent rien » (audit validé par Yéman) : 203 487 mises à jour sur 317 fiches, la table des rendez-vous renvoyée d'un coup les 2, 7 et 19 novembre (1 233, 1 265, 2 602 « posés », sans aucun changement dans la trace de la base), 181 850 « modifié » sans champ au journal (71 Mo sur 128, dont 164 890 de la tempête du 28 septembre au 1er octobre). Chaque écriture identique rafraîchissait `updated_at`, et un vrai geste d'un autre poste pouvait perdre l'arbitrage.
