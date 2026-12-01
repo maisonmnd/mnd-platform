@@ -5,6 +5,7 @@ import type { LienDeReglement, LienDuFoyer } from './regler-la-seance-pur';
 import type { PieceEnvoyee } from './avant-le-fauteuil-pur';
 import type { MarqueDeLaFin, MarqueDeLHonneur } from './terminer-et-regler-pur';
 import type { MarqueDuCaissier } from './le-caissier-pur';
+import type { PropositionsNotees } from './la-gamme-au-bon-moment-pur';
 
 /* Le Carnet — rendez-vous multi-services, 08:00–18:00.
    Les semences sont générées autour d'aujourd'hui : le carnet vit toujours. */
@@ -266,6 +267,10 @@ export type Appointment = {
       Le prix unitaire y est FIGÉ à la pose, comme celui d'un geste. Voir
       `shared/gamme.ts` pour tout le calcul. */
   gamme?: LigneGamme[];
+  /** LA GAMME AU BON MOMENT (1er décembre 2026, audit B7) : ce qui lui a été
+      proposé, au fauteuil (à l'encaissement) et sur la page « Régler » (à sa
+      première lecture). Sert la mesure de Stock & Achats, rien d'autre. */
+  gammeAuBonMoment?: PropositionsNotees;
   discountPct?: number; // remise appliquée au RDV (0–100)
   /** Remise manuelle en CFA, retranchée APRÈS la remise en %. Geste de comptoir
       (fidélité, arrangement) que le pourcentage ne sait pas exprimer. */

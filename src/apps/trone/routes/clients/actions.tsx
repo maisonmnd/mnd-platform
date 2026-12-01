@@ -19,6 +19,8 @@ import { holderOf, payerClientIdOf, estDependant } from '../../../../shared/acco
 import { venteGamme, fichePourGamme, stockDe, useMouvementsStock } from '../../../../shared/stock';
 import { sortLesArticlesVendus } from '../../../../shared/attentions';
 import { AvantDePartir } from './AvantDePartir';
+import { AuBonMoment, useLaGammeAuBonMoment } from './LaGammeAuBonMoment';
+import { noteLaProposition } from '../../../../shared/la-gamme-au-bon-moment-pur';
 import { gammePayeeSurSesPieces, graveLesLignesReglees, ligneNetteXof, lignesARegler, piecesDuRendezVous } from '../../../../shared/gamme';
 import { useLaGammePayeeRegravee } from './gamme-payee';
 import { duDuCompte, peutPartirDevant, tetesDuCompte } from '../../../../shared/compte';
@@ -1490,6 +1492,8 @@ export function PayAppointmentModal({ appt: apptEntrant, onClose, onRetour, init
   const [produitsCatalogue] = useProducts();
   const [piecesDeLaGamme] = useInvoices();
   useLaGammePayeeRegravee();
+  /* LA GAMME AU BON MOMENT (1er décembre 2026, audit B7) : ce qu'on lui propose, noté à l'encaissement. */
+  const auBonMoment = useLaGammeAuBonMoment(appt, branch.id);
   const gammePromise = gammePayeeSurSesPieces(
     appt.gamme, piecesDuRendezVous(appt, piecesDeLaGamme), (id) => produitsCatalogue.find((p) => p.id === id)?.name,
   ) ?? [];
@@ -2312,6 +2316,8 @@ export function PayAppointmentModal({ appt: apptEntrant, onClose, onRetour, init
             ...(totalGamme > 0 && (a.gamme?.length ?? 0) > 0
               ? { gamme: graveLesLignesReglees(a.gamme, panier, payDate) }
               : {}),
+            /* LA GAMME AU BON MOMENT (audit B7) : ce que la carte proposait, pour la mesure. */
+            ...(auBonMoment.length > 0 ? { gammeAuBonMoment: noteLaProposition(a.gammeAuBonMoment, 'fauteuil', auBonMoment.map((x) => x.id), payDate) } : {}),
             ...freeze,
           }
         : a)));
@@ -2986,6 +2992,12 @@ export function PayAppointmentModal({ appt: apptEntrant, onClose, onRetour, init
                 </div>
               ))}
             </div>
+          )}
+          {/* ══ LA GAMME AU BON MOMENT · 1er décembre 2026 (audit B7) : jusqu'à
+              trois propositions, chacune avec sa raison ; le panier de la
+              Gamme fait le reste. */}
+          {!pieceDuRituelOuverte && (
+            <AuBonMoment propositions={auBonMoment} panier={panier} auPanier={auPanier} currency={currency} />
           )}
           {/* ══ AVANT DE PARTIR · 6 novembre 2026 : jusqu'à trois articles à la
               carte, choisis dans la boutique des attentions. Un toucher les

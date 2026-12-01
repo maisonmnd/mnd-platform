@@ -137,6 +137,41 @@ const ditLeRefusProchain = (e?: string): string => e === 'place'
   ? 'Cette place n’est plus proposée. Choisissez-en une autre.'
   : e === 'pas_de_place' ? 'La Maison ne vous a pas encore proposé de place.'
     : 'La réponse n’est pas passée. Réessayez dans un instant.';
+/** LA GAMME AU BON MOMENT (1er décembre 2026, audit B7) : ce que la fonction
+    propose, relu champ par champ ; trois au plus, une raison chacune. */
+const propositionsLues = (v: unknown[]): { genre: 'produit' | 'soin'; id: string; nom: string; xof: number; raison: string }[] =>
+  v.flatMap((x) => {
+    const o = x && typeof x === 'object' ? (x as Record<string, unknown>) : {};
+    const id = typeof o.id === 'string' ? o.id : '';
+    const nom = typeof o.nom === 'string' ? o.nom : '';
+    if (!id || !nom) return [];
+    return [{ genre: o.genre === 'soin' ? 'soin' as const : 'produit' as const, id, nom, xof: Math.max(0, Math.round(Number(o.xof) || 0)), raison: typeof o.raison === 'string' ? o.raison : '' }];
+  }).slice(0, 3);
+/** UNE PROPOSITION SUR SA NOTE : un produit s'ajoute d'un toucher (la même
+    porte que l'étagère) ; un soin se dit, pour sa prochaine venue. */
+function PourVous({ x, pris, onPrends }: {
+  x: { genre: 'produit' | 'soin'; id: string; nom: string; xof: number; raison: string };
+  pris: boolean;
+  onPrends: () => void;
+}) {
+  if (x.genre === 'soin') {
+    return (
+      <div className="rg-autre" style={{ display: 'grid', gap: 4, textAlign: 'left', cursor: 'default' }}>
+        <span>{x.nom}</span>
+        {x.raison && <span className="rg-doux rg-petit">{x.raison}</span>}
+      </div>
+    );
+  }
+  return (
+    <button type="button" className="rg-autre" disabled={pris} onClick={onPrends} style={{ display: 'grid', gap: 4, textAlign: 'left' }}>
+      <span style={{ display: 'flex', justifyContent: 'space-between', gap: 10 }}>
+        <span>{x.nom}</span>
+        <span style={{ whiteSpace: 'nowrap' }}>{pris ? 'dans votre note' : francs(x.xof)}</span>
+      </span>
+      {x.raison && <span className="rg-doux rg-petit">{x.raison}</span>}
+    </button>
+  );
+}
 
 /** L'instant de la dernière fenêtre KkiaPay, par lien : le stockage de la
     page, et un repli en mémoire pour l'onglet quand le stockage est fermé
@@ -474,6 +509,12 @@ export default function App() {
      toucher ; les produits viennent du CATALOGUE, au serveur. */
   const [gammeOuverte, setGammeOuverte] = useState(false);
   const [produits, setProduits] = useState<{ id: string; nom: string; xof: number }[]>([]);
+  /* LA GAMME AU BON MOMENT (1er décembre 2026, audit B7) : ce que la Maison
+     lui propose, avec sa raison — le produit de son soin, ce qui doit être
+     fini, le compagnon de ce qu'elle prend souvent. Lu une fois sur sa note ;
+     sans proposition, l'étagère reste celle d'avant. */
+  const [proposes, setProposes] = useState<{ genre: 'produit' | 'soin'; id: string; nom: string; xof: number; raison: string }[]>([]);
+  const gammeLue = useRef(false);
   const [sortieOccupe, setSortieOccupe] = useState(false);
 
   const inviter = async () => {
@@ -520,7 +561,19 @@ export default function App() {
     const r = await laGamme(jeton);
     const p = Array.isArray(r.produits) ? (r.produits as { id: string; nom: string; xof: number }[]) : [];
     setProduits(p);
+    if (Array.isArray(r.proposes)) setProposes(propositionsLues(r.proposes));
   };
+  /* Sa note s'ouvre (une séance seule, avec sa pièce, sur SON téléphone) :
+     la Maison lit une fois ce qu'elle lui propose. */
+  const surSaNote = ecran.k === 'page' && !ecran.page.tetes && !ecran.page.sansPiece && !ecran.page.parInvitee && !auTpe();
+  useEffect(() => {
+    if (!surSaNote || gammeLue.current) return;
+    gammeLue.current = true;
+    void laGamme(jeton).then((r) => {
+      if (Array.isArray(r.produits)) setProduits(r.produits as { id: string; nom: string; xof: number }[]);
+      if (Array.isArray(r.proposes)) setProposes(propositionsLues(r.proposes));
+    });
+  }, [surSaNote, jeton]);
   const prendsALaGamme = async (produitId: string) => {
     const r = await ajouteALaGamme(jeton, produitId);
     if (!r.ok) { setSouci(r.error === 'deja_reglee' ? 'Cette séance est déjà réglée : rien ne s’y ajoute.' : 'Le produit n’a pas pu s’ajouter. Réessayez à l’accueil.'); return; }
@@ -579,8 +632,11 @@ export default function App() {
               <p className="rg-sur">La Gamme</p>
               <h1 className="rg-titre">Visez l’étiquette.</h1>
               <p className="rg-doux">Ce que la Maison peut vous remettre avant de partir. Ce que vous prenez s’ajoute à votre note, et l’équipe le voit.</p>
+              {proposes.length > 0 && <p className="rg-sur">Pour vous, aujourd’hui</p>}
+              {proposes.map((x) => <PourVous key={x.id} x={x} pris={p.lignes.some((l) => l.produitId === x.id)} onPrends={() => { void prendsALaGamme(x.id); }} />)}
+              {proposes.length > 0 && <p className="rg-sur">Toute la Gamme</p>}
               {produits.length === 0 && <p className="rg-doux">Rien n’est proposé pour l’instant.</p>}
-              {produits.map((x) => {
+              {produits.filter((x) => !proposes.some((q) => q.id === x.id)).map((x) => {
                 const pris = p.lignes.some((l) => l.produitId === x.id);
                 return (
                   <button key={x.id} type="button" className="rg-autre" disabled={pris}
@@ -772,6 +828,15 @@ export default function App() {
                 elle est déjà celle qui règle. */}
             {/* LA GAMME AU FAUTEUIL — 23 novembre 2026 : deux tuiles, comme
                 la maquette — prendre un soin, ou régler à deux. */}
+            {/* LA GAMME AU BON MOMENT (1er décembre 2026, audit B7) : ce que
+                la Maison lui propose aujourd'hui, avec sa raison, au-dessus
+                de l'étagère. Sans proposition, rien ne paraît ici. */}
+            {surSaNote && proposes.length > 0 && (
+              <div className="rg-merci" aria-label="Pour vous, aujourd’hui">
+                <span className="rg-doux">Pour vous, aujourd’hui</span>
+                {proposes.map((x) => <PourVous key={x.id} x={x} pris={p.lignes.some((l) => l.produitId === x.id)} onPrends={() => { void prendsALaGamme(x.id); }} />)}
+              </div>
+            )}
             {!auTpe() && (
             <div className="rg-puces">
               <button type="button" className="rg-autre" style={{ flex: 1 }} onClick={() => { void ouvreLaGamme(); }}>La Gamme · prendre un soin</button>

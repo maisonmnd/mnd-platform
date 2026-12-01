@@ -1,0 +1,6 @@
+/* LA GAMME AU BON MOMENT, AU FAUTEUIL — 1er décembre 2026 (audit B7).
+   Les cartes d'« Avant de partir » (abonnement.css), plus la raison en une
+   phrase. Un soin se dit, il ne s'ajoute pas : sa carte ne se touche pas. */
+.trc-bon .trc-avant__a .trc-bon__raison { font-size: 11.5px; line-height: 1.35; color: var(--ink-soft, #45454F); }
+.trc-bon .trc-avant__a .trc-bon__geste { font-size: 11px; color: var(--color-indigo, #1E2150); }
+.trc-bon .trc-bon__soin { cursor: default; background: transparent; border-style: dashed; }

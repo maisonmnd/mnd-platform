@@ -24,6 +24,7 @@ import {
 } from '../../../../../shared/le-stock-pur';
 import FicheDuStock from './FicheDuStock';
 import Historique from './Historique';
+import { LaGammeAuBonMomentDuMois } from './LaGammeAuBonMoment';
 import { Etat, Jauge, estLigneFondatrice, jour, mettreEnVente, nombre, quantiteDite, useLeStock, type LeStockLu } from './stock-ui';
 
 export type VueDuStock =
@@ -115,6 +116,7 @@ function Liste({ s, points, rayon, setRayon, q, setQ, ouvrir, onAchats, onEquipe
           {nPoints > 0 && <Button size="sm" variant="ghost" onClick={() => ouvrir({ t: 'regard' })}>Voir</Button>}
         </div>
       </div>
+      <LaGammeAuBonMomentDuMois />
 
       <div className="trv-stk-rayons">
         {ORDRE_DES_RAYONS.map((r) => (
