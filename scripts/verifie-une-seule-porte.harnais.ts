@@ -616,7 +616,8 @@ const regle = (txId: string, montant: number, choix: Record<string, unknown> = {
 };
 
 remplis();
-dit('F0 la fonction dit sa version neuve', '2026-12-01-b', (await appelle(regler)).corps.version);
+/* La version suit chaque lot : 2026-12-01-b au moins (la Gamme en rayon, A11 : 2026-12-01-c). */
+dit('F0 la fonction dit sa version neuve', true, String((await appelle(regler)).corps.version ?? '') >= '2026-12-01-b');
 /* F1 · Le comptoir encaisse 5 000 en espèces entre la lecture de la fonction et la porte. */
 remplis();
 avantLaPorte = () => { const p = db.invoices!.find((r) => r.id === 'f1')!; p.data = { ...p.data, payments: [{ id: 'esp-1', amountXof: 5000, method: 'Espèces', date: JOUR }] }; p.updated_at = 't-comptoir'; };
@@ -848,7 +849,7 @@ dit('C5 regler-la-seance : le merci vient de la page (au reglement comme a la le
   [true, true, 2, true, true],
   [/pourboireChoisiXof: choix\.pourboireXof/.test(fnSans), /registre: t\.id,/.test(fnSans), (fnSans.match(/const choix = choixDeLaPage\(b\);/g) ?? []).length,
     /if \(frais\.updated_at\) q = q\.eq\('updated_at', frais\.updated_at\);/.test(fnSans), /const rattrapes = veille \? await rattrapeLeRegistre\(rdv, SANS_CHOIX, LA_CHANCE_DE_SA_PAGE_MS\) : await rattrapeLeRegistre\(rdv, choix\);/.test(fnSans)]);
-dit('C6 regler-la-seance dit sa version', true, /const VERSION = '2026-12-01-b';/.test(fn));
+dit('C6 regler-la-seance dit sa version', true, (/const VERSION = '(\d{4}-\d{2}-\d{2}-[a-z])';/.exec(fn)?.[1] ?? '') >= '2026-12-01-b');
 const wh = lis('supabase/functions/kkiapay-webhook/index.ts');
 const ver = lis('supabase/functions/kkiapay-verify/index.ts');
 const ap = (t: string) => { const a = t.indexOf('async function applyPayment('); return t.slice(a, t.indexOf('\n}\n', a)); };

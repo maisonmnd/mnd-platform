@@ -93,7 +93,9 @@ const enClairDuLibelle = (libelle: string, services: readonly { name?: unknown; 
 /* 2026-12-01-b : la relecture d'A6. Le filet pose tout de suite (le merci voyage avec chaque lecture), `lire` dit un
    paiement arrivé et pas posé (`enVerification`), les rejeux redonnent son versement au rendez-vous, le surplus d'un
    rendez-vous sans pièce se range (ou s'efface) avant l'écriture, le foyer dit `partiel`. Jamais servie en -a. */
-const VERSION = '2026-12-01-b';
+/* 2026-12-01-c : la Gamme en rayon (audit A11, 0269). La page ne propose plus un produit au seuil ou en dessous (le journal des fiches
+   de la maison, bloc ⟨la-gamme-en-rayon⟩) ; elle retire ce qu'elle a pris même s'il ne se propose plus. La sortie se fait dans la base. */
+const VERSION = '2026-12-01-c';
 
 const SUPABASE_URL = Deno.env.get('SUPABASE_URL')!;
 const SERVICE_KEY = Deno.env.get('SERVICE_KEY') ?? Deno.env.get('SUPABASE_SERVICE_ROLE_KEY')!;
@@ -1690,16 +1692,116 @@ async function prochain(req: Request, b: any) {
    prix et le nom, et pose la ligne avec son `produitId` — c'est lui qui fait
    sortir le produit de la réserve à l'encaissement, comme au comptoir.
    Une seule ligne par produit : deux touchers ne vendent pas deux huiles.
-   Une séance réglée n'ajoute plus rien. */
+   Une séance réglée n'ajoute plus rien.
+
+   CE QUI EST EN RAYON, AU-DESSUS DE SON SEUIL (1er décembre 2026, audit
+   A11) : le stock se lit au journal des fiches de la maison, comme Stock &
+   Achats (bloc ⟨la-gamme-en-rayon⟩) ; au seuil ou en dessous, le produit ne
+   se propose plus, la dernière pièce reste au comptoir. La sortie se fait à
+   la pièce réglée, dans la base (0269). Un journal illisible : l'ancien
+   compteur et son seuil. */
 async function laGammeDeLaMaison(branchId: string): Promise<{ id: string; nom: string; xof: number }[]> {
   const { data, error } = await admin.from('catalog_products').select('id,data').eq('branch_id', branchId).limit(200);
   if (error) return [];
-  return ((data ?? []) as Ligne[])
-    .map((l) => ({ id: l.id, nom: String(l.data?.name ?? '').trim(), xof: Math.round(Number(l.data?.priceXof) || 0), stock: Number(l.data?.stock) || 0, ordre: Number(l.data?.order) || 0 }))
-    .filter((p) => p.nom && p.xof > 0 && p.stock > 0)
+  const lus = (data ?? []) as Ligne[];
+  const enRayon = laGammeEnRayon({
+    produits: lus.map((l) => ({ id: l.id, stock: l.data?.stock, categoryId: l.data?.categoryId })),
+    ...(await leJournalDeLaGamme(lus.map((l) => l.id))),
+    branchId,
+  });
+  return lus
+    .map((l) => ({ id: l.id, nom: String(l.data?.name ?? '').trim(), xof: Math.round(Number(l.data?.priceXof) || 0), ordre: Number(l.data?.order) || 0 }))
+    .filter((p) => p.nom && p.xof > 0 && seProposeEnLigne(enRayon.get(p.id)))
     .sort((a, b) => a.ordre - b.ordre || a.nom.localeCompare(b.nom))
     .map(({ id, nom, xof }) => ({ id, nom, xof }));
 }
+
+/** Les fiches liées à ces produits et leur journal, par pages de mille. Une
+    lecture manquée rend un journal vide : chaque produit retombe sur
+    l'ancien compteur, avec son seuil. */
+async function leJournalDeLaGamme(produitIds: string[]): Promise<{ fiches: FicheEnRayon[]; mouvements: MouvementEnRayon[] }> {
+  if (!produitIds.length) return { fiches: [], mouvements: [] };
+  try {
+    const { data: f, error: e1 } = await admin.from('stock_produits').select('id,data').in('data->>catalogProductId', produitIds).limit(1000);
+    if (e1) throw new Error(e1.message);
+    const fiches = ((f ?? []) as Ligne[]).map((l) => ({ ...(l.data ?? {}), id: l.id })) as FicheEnRayon[];
+    const ids = fiches.map((x) => x.id);
+    const mouvements: MouvementEnRayon[] = [];
+    for (let de = 0; ids.length && de < 20_000; de += 1000) {
+      const { data: m, error: e2 } = await admin.from('stock_mouvements').select('id,data').in('data->>produitId', ids).order('id').range(de, de + 999);
+      if (e2) throw new Error(e2.message);
+      const lot = (m ?? []) as Ligne[];
+      mouvements.push(...lot.map((l) => (l.data ?? {}) as MouvementEnRayon));
+      if (lot.length < 1000) break;
+    }
+    return { fiches, mouvements };
+  } catch {
+    return { fiches: [], mouvements: [] };
+  }
+}
+
+/* ⟨la-gamme-en-rayon⟩ */
+/** Le seuil d'un produit de la Gamme sans fiche : celui de l'ancien compteur
+    (`SEUIL_SANS_FICHE`, le-stock-pur ; le banc les compare). */
+export const SEUIL_DE_LA_GAMME_SANS_FICHE = 3;
+/** Leur réserve se compte chez elles (`CATEGORIES_SANS_FICHE`, stock.ts) :
+    l'ancien compteur seul, sans seuil, et jamais au Conseil du matin. */
+export const CATEGORIES_HORS_DU_STOCK: readonly string[] = ['attentions'];
+
+export type ProduitEnRayon = { id: string; stock?: unknown; categoryId?: unknown };
+export type FicheEnRayon = { id: string; branchId?: unknown; catalogProductId?: unknown; actif?: unknown; seuilAlerte?: unknown; stockCible?: unknown };
+export type MouvementEnRayon = { produitId?: unknown; quantite?: unknown };
+export type EtatEnRayon = 'en_rayon' | 'sous_le_seuil' | 'rupture' | 'non_suivi';
+export type EnRayon = { id: string; stock: number; seuil: number; etat: EtatEnRayon; horsDuStock?: boolean };
+
+const nombreEnRayon = (v: unknown): number => {
+  const x = typeof v === 'number' ? v : typeof v === 'string' && v.trim() !== '' ? Number(v.trim()) : NaN;
+  return Number.isFinite(x) ? x : 0;
+};
+
+/** CE QUE LA MAISON A EN RAYON, produit par produit : la règle de
+    `lignesDuStock` (le-stock-pur). Avec ses fiches actives de la maison : la
+    somme de leur journal et de leurs seuils ; sans : l'ancien compteur
+    (le miroir) et le seuil de l'ancien compteur. Une fiche « 0, prévenir à 0,
+    racheter jusqu'à 0 » n'est pas suivie. */
+export function laGammeEnRayon(o: {
+  produits: readonly ProduitEnRayon[];
+  fiches: readonly FicheEnRayon[];
+  mouvements: readonly MouvementEnRayon[];
+  branchId: string;
+}): Map<string, EnRayon> {
+  const parFiche = new Map<string, number>();
+  for (const m of o.mouvements ?? []) {
+    const id = String(m?.produitId ?? '');
+    if (id) parFiche.set(id, (parFiche.get(id) ?? 0) + nombreEnRayon(m.quantite));
+  }
+  const rendu = new Map<string, EnRayon>();
+  for (const p of o.produits ?? []) {
+    if (!p || !p.id) continue;
+    const compteur = Math.round(nombreEnRayon(p.stock) * 1000) / 1000;
+    if (CATEGORIES_HORS_DU_STOCK.includes(String(p.categoryId ?? ''))) {
+      rendu.set(p.id, { id: p.id, stock: compteur, seuil: 0, etat: compteur > 0 ? 'en_rayon' : 'rupture', horsDuStock: true });
+      continue;
+    }
+    const siennes = (o.fiches ?? []).filter((f) => !!f && String(f.catalogProductId ?? '') === p.id && !!f.actif && String(f.branchId ?? '') === o.branchId);
+    const stock = siennes.length
+      ? Math.round(siennes.reduce((t, f) => t + (parFiche.get(f.id) ?? 0), 0) * 1000) / 1000
+      : compteur;
+    const seuil = siennes.length ? siennes.reduce((t, f) => t + nombreEnRayon(f.seuilAlerte), 0) : SEUIL_DE_LA_GAMME_SANS_FICHE;
+    const cible = siennes.reduce((t, f) => t + nombreEnRayon(f.stockCible), 0);
+    const etat: EtatEnRayon = siennes.length && stock === 0 && seuil === 0 && cible === 0 ? 'non_suivi'
+      : stock <= 0 ? 'rupture'
+        : stock <= seuil ? 'sous_le_seuil'
+          : 'en_rayon';
+    rendu.set(p.id, { id: p.id, stock, seuil, etat });
+  }
+  return rendu;
+}
+
+/** LA PAGE « RÉGLER » NE PROPOSE QUE CE QUI EST EN RAYON, au-dessus de son
+    seuil : au seuil ou en dessous, la dernière pièce reste au comptoir. */
+export const seProposeEnLigne = (e: EnRayon | null | undefined): boolean => !!e && e.etat === 'en_rayon';
+/* ⟨/la-gamme-en-rayon⟩ */
 
 const idDeLaLigneGamme = (produitId: string): string => `gam-${produitId}`;
 
@@ -1714,7 +1816,11 @@ async function gamme(req: Request, b: any) {
   if (!rdv) return json({ error: 'lien_introuvable' }, 404);
   const produits = await laGammeDeLaMaison(rdv.branch_id);
   if (geste === 'lire') return json({ ok: true, produits });
-  const produit = produits.find((p) => p.id === String(b.produitId ?? ''));
+  const voulu = String(b.produitId ?? '').trim();
+  /* Elle RETIRE ce qu'elle a pris, même si le produit ne se propose plus
+     (passé sous son seuil entre-temps, 1er décembre 2026) : seule la ligne
+     de sa pièce compte. */
+  const produit = produits.find((p) => p.id === voulu) ?? (geste === 'retirer' && voulu ? { id: voulu, nom: '', xof: 0 } : undefined);
   if (!produit) return json({ error: 'produit' }, 400);
   const trouvee = await laPiece(rdv.id);
   if (!trouvee) return json({ error: 'sans_piece' }, 409);
