@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useState } from 'react';
 import { toast } from '../../../../ds/components';
+import { TexteFon } from '../../../../ds/fon';
 import { useBranch } from '../../../../shared/branches';
 import { fmtMoney } from '../../../../shared/currency';
 import { jourAn, momentDuSalon } from '../../../../shared/calendrier';
@@ -251,7 +252,7 @@ export default function LesDixDuLundi({ reglages, moi }: PropsDUneVue) {
                           <div className="trc-ger__message">
                             <div className="trc-ger__bulle">
                               <span className="trc-ger__texte">{s.texte}</span>
-                              <span className="trc-ger__pied">{DEVISE_COMPLETE}</span>
+                              <span className="trc-ger__pied"><TexteFon texte={DEVISE_COMPLETE} /></span>
                             </div>
                             <small className="trc-ger__doux">
                               {s.canal === 'couronne' ? 'Ma Couronne : la notification part à l’heure de la salle.' : 'WhatsApp, à la main : « Envoyer » ouvre le message déjà écrit et le note au journal de Perle.'}
