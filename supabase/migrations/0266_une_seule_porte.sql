@@ -19,6 +19,10 @@
 --       le foyer), sur la pièce ET sur son rendez-vous (réglé d'avance),
 --       AVANT de juger la pièce (une pièce payée puis annulée ne range pas
 --       une seconde fois un versement qu'elle porte : relecture A6) ;
+--     · un versement déjà posé SANS le merci qu'elle avait choisi (un autre
+--       poste l'a posé d'abord) reçoit ce merci quand son règlement arrive :
+--       la différence passe de l'entrée « à rapprocher » de sa clé au merci
+--       de la pièce, une fois, la trace le dit (seconde relecture A6) ;
 --     · relit le reste à la manière de finance.ts (`reste_de_la_piece`,
 --       recopie de `resteDeLaPiece`, mêmes nombres flottants, même arrondi) ;
 --     · partage l'argent (`partage_a_la_piece`, recopie de `partageALaPiece`,
@@ -256,7 +260,12 @@ grant execute on function public.range_au_registre(text, text, numeric, text, js
 --   trace               { transactionId, payeLe, fraisXof, moyen? } ;
 --   defauts             { payment, cashbox } quand la pièce n'en porte pas ;
 --   registre            l'identifiant de la transaction au registre `payments`,
---                       où ce qui dépasse se range « à rapprocher ».
+--                       où ce qui dépasse se range « à rapprocher » ;
+--   rendsLeMerci        vrai quand l'appel vient de SON règlement (la page
+--                       nomme la transaction) : un versement déjà posé sans
+--                       son merci le reçoit ;
+--   merciSeulement      vrai : rendre le merci, rien d'autre (un versement
+--                       pas encore posé ne se pose pas par cet appel).
 create or replace function public.verse_sur_la_piece(p_piece_id text, p_versement jsonb)
 returns jsonb
 language plpgsql
@@ -290,6 +299,8 @@ declare
   v_rdv       text;
   v_apres     double precision;
   v_range     jsonb;
+  v_entree    jsonb;
+  v_bouge     numeric := 0;
 begin
   if not public.porte_du_serveur() then
     return jsonb_build_object('ok', false, 'raison', 'reserve_au_serveur');
@@ -319,12 +330,58 @@ begin
             select 1 from public.appointments a
              where a.id = v_rdv and jsonb_typeof(a.data -> 'payments') = 'array'
                and a.data -> 'payments' @> jsonb_build_array(jsonb_build_object('id', v_id)))) then
+      -- LE MERCI QUI ARRIVE APRÈS UN AUTRE LECTEUR (seconde relecture A6) :
+      -- un autre poste a posé ce versement sans le merci qu'elle avait
+      -- choisi, le surplus est allé « à rapprocher » ; son règlement arrive
+      -- ensuite, avec ce merci. La différence passe du registre au merci de
+      -- la pièce (vivante), sous la clé de CE versement, une fois : la trace
+      -- dit le merci déjà donné, un rejeu ne déplace plus rien. Seulement
+      -- quand l'appel le demande (`rendsLeMerci`, `merciSeulement`) : son
+      -- règlement, qui nomme cette transaction — jamais le filet d'une
+      -- lecture, dont le merci peut être celui d'une autre fenêtre.
+      if v_existant is not null and v_registre is not null
+         and (p_versement -> 'rendsLeMerci' = 'true'::jsonb or p_versement -> 'merciSeulement' = 'true'::jsonb)
+         and coalesce(v_data ->> 'kind', 'facture') = 'facture' and coalesce(v_data ->> 'status', '') <> 'annulée' then
+        select x into v_trace
+          from jsonb_array_elements(case when jsonb_typeof(v_data -> 'reglementsEnLigne') = 'array' then v_data -> 'reglementsEnLigne' else '[]'::jsonb end) x
+         where x ->> 'id' = v_id limit 1;
+        if v_trace is not null and public.porte_arrondi(v_choisi) > public.porte_nombre(v_trace -> 'pourboireXof') then
+          select case when jsonb_typeof(p.data -> 'aRapprocherDe') = 'object' then p.data -> 'aRapprocherDe' -> v_id end
+            into v_entree from public.payments p where p.id = v_registre for update;
+          if v_entree is not null and v_entree ->> 'raison' = 'trop_percu' and v_entree ->> 'pieceId' = v_piece.id then
+            v_bouge := round(greatest(0, least(public.porte_arrondi(v_choisi) - public.porte_nombre(v_trace -> 'pourboireXof'),
+                                                 public.porte_nombre(v_entree -> 'xof')))::numeric);
+          end if;
+          if v_bouge > 0 then
+            v_range := public.range_au_registre(v_registre, v_id, round(public.porte_nombre(v_entree -> 'xof')::numeric) - v_bouge, 'trop_percu', v_entree);
+            if coalesce((v_range ->> 'ok')::boolean, false) is not true then
+              raise exception 'verse_sur_la_piece : le registre refuse (%)', coalesce(v_range ->> 'raison', '?');
+            end if;
+            v_trace := (v_trace - 'pourboireXof' - 'aRapprocherXof')
+                       || jsonb_build_object('pourboireXof', round(public.porte_nombre(v_trace -> 'pourboireXof')::numeric) + v_bouge)
+                       || case when round(public.porte_nombre(v_trace -> 'aRapprocherXof')::numeric) - v_bouge > 0
+                               then jsonb_build_object('aRapprocherXof', round(public.porte_nombre(v_trace -> 'aRapprocherXof')::numeric) - v_bouge)
+                               else '{}'::jsonb end;
+            select coalesce(jsonb_agg(case when x ->> 'id' = v_id then v_trace else x end order by o), '[]'::jsonb) into v_traces
+              from jsonb_array_elements(v_data -> 'reglementsEnLigne') with ordinality as t(x, o);
+            v_data := v_data || jsonb_build_object('tipXof', (public.porte_nombre(v_data -> 'tipXof') + v_bouge::double precision)::numeric,
+                                                   'reglementsEnLigne', v_traces);
+            update public.invoices set data = v_data, updated_at = now() where id = v_piece.id;
+          end if;
+        end if;
+      end if;
       v_apres := public.reste_de_la_piece(v_data);
       return jsonb_build_object('ok', true, 'dejaVerse', true, 'pieceId', v_piece.id,
         'versementXof', coalesce(round(public.porte_nombre(v_existant -> 'amountXof')::numeric), 0),
-        'surLeRdv', v_existant is null,
+        'surLeRdv', v_existant is null, 'pourboireXof', v_bouge,
         'resteXof', public.porte_arrondi(v_apres)::numeric, 'statut', v_data -> 'status');
     end if;
+  end if;
+
+  -- LE MERCI SEUL : l'appel qui ne vient que rendre son merci à un versement
+  -- déjà posé ne pose, ni ne range, jamais rien d'autre.
+  if p_versement -> 'merciSeulement' = 'true'::jsonb then
+    return jsonb_build_object('ok', false, 'raison', 'pas_encore_pose', 'pieceId', p_piece_id);
   end if;
 
   if v_piece.id is null

@@ -1084,6 +1084,21 @@ async function verseSurLaPiece(pieceId: string, versement: Record<string, unknow
   if (error) throw new Error(`verse_sur_la_piece : ${error.message}`);
   return ((data ?? null) as PoseALaPiece | null) ?? { ok: false, raison: 'sans_reponse' };
 }
+/** SON MERCI RENDU À UN VERSEMENT DÉJÀ POSÉ (seconde relecture A6) : la porte
+    passe la différence de l'entrée « à rapprocher » de ce versement au
+    merci de la pièce, une fois (la trace le dit) ; `merciSeulement` : un
+    versement absent n'est jamais posé par cet appel. Rend le merci passé. */
+async function rendsSonMerci(pieceId: string, versementId: string, t: { id: string; amountXof: number }, choix: ChoixDeLaPage): Promise<number> {
+  if (!(choix.pourboireXof > 0) || !(t.amountXof > 0)) return 0;
+  /* Une porte en panne ne fait pas tomber un règlement déjà posé : le merci reste « à rapprocher ». */
+  try {
+    const pose = await verseSurLaPiece(pieceId, { id: versementId, montantXof: t.amountXof, pourboireChoisiXof: choix.pourboireXof, registre: t.id, merciSeulement: true });
+    return pose.ok && pose.dejaVerse ? Math.max(0, Math.round(Number(pose.pourboireXof) || 0)) : 0;
+  } catch (e) {
+    console.error('regler-la-seance : le merci n a pas ete rendu', t.id.slice(0, 8), e instanceof Error ? e.message.slice(0, 160) : String(e));
+    return 0;
+  }
+}
 /** « À rapprocher » sur la ligne de la transaction au registre (une clé, une fois). */
 async function rangeAuRegistre(transactionId: string, cle: string, xof: number, raison: string, detail: Record<string, unknown> = {}): Promise<void> {
   const { data, error } = await admin.rpc('range_au_registre', { p_id: transactionId, p_cle: cle, p_xof: Math.max(0, Math.round(xof)), p_raison: raison, p_detail: detail });
@@ -1111,7 +1126,7 @@ function choixDeLaPage(b: any): ChoixDeLaPage {
    reste se pose en partie (la page relit ce qui reste) ; ce qui dépasse le
    reste et le merci choisi est « à rapprocher » au registre : on ne perd
    jamais un franc reçu, on n'en devine aucun. */
-async function appliquer(rdv: Ligne, t: { id: string; amountXof: number; feesXof: number; source?: string }, choix: ChoixDeLaPage = SANS_CHOIX): Promise<
+async function appliquer(rdv: Ligne, t: { id: string; amountXof: number; feesXof: number; source?: string }, choix: ChoixDeLaPage = SANS_CHOIX, parSonPaiement = false): Promise<
   { ok: true; deja?: boolean; versementXof: number; pourboireXof: number; aRapprocherXof?: number; resteXof?: number; honore?: boolean } | { ok: false; erreur: string; status: number }
 > {
   const reference = referenceDuRdv(rdv.id);
@@ -1138,9 +1153,16 @@ async function appliquer(rdv: Ligne, t: { id: string; amountXof: number; feesXof
      pièce l'a reprise en « Acompte ». Le filet la relit à chaque ouverture :
      elle ne se pose JAMAIS une seconde fois sur la pièce. */
   if (dejaInscrit(piece, t.id) || (r.payments ?? []).some((x: any) => x?.id === `${PREFIXE_DU_VERSEMENT}${t.id}`)) {
+    /* SON MERCI, QUAND UN AUTRE L'A POSÉ D'ABORD (seconde relecture A6) : un
+       autre lecteur (l'invitée, un second onglet, le Trône) a posé ce
+       paiement sans le merci qu'elle avait choisi ; son règlement, qui
+       nomme CETTE transaction, le lui rend (`merciSeulement` : la porte ne
+       pose jamais rien d'autre). Une lecture ne le fait pas : son merci en
+       vol peut être celui d'une autre fenêtre. */
+    const pourboireXof = parSonPaiement && dejaInscrit(piece, t.id) ? await rendsSonMerci(piece.id, `${PREFIXE_DU_VERSEMENT}${t.id}`, t, choix) : 0;
     /* Un rejeu : l'argent est posé. Si l'honneur, ou le versement du rendez-vous, n'avaient pas pu s'écrire, ils s'écrivent. */
     const honore = await suisLeRdv(rdv.id, versementPose(piece, `${PREFIXE_DU_VERSEMENT}${t.id}`), piece.id, resteDeLaPiece(piece), new Date());
-    return { ok: true, deja: true, versementXof: 0, pourboireXof: 0, honore };
+    return { ok: true, deja: true, versementXof: 0, pourboireXof, honore };
   }
 
   const quand = new Date();
@@ -1154,6 +1176,8 @@ async function appliquer(rdv: Ligne, t: { id: string; amountXof: number; feesXof
     trace: { transactionId: t.id, payeLe: quand.toISOString(), fraisXof: t.feesXof, ...(moyenDit(t.source) ? { moyen: moyenDit(t.source) } : {}) },
     defauts: { payment: CAISSE_EN_LIGNE, cashbox: CAISSE_EN_LIGNE },
     registre: t.id,
+    /* Posé à l'instant par un autre lecteur : son règlement lui rend son merci (seconde relecture A6). */
+    ...(parSonPaiement ? { rendsLeMerci: true } : {}),
   });
   if (!pose.ok) {
     /* La pièce a disparu ou s'est annulée sous le verrou : l'argent est rangé « à rapprocher ». */
@@ -1167,7 +1191,7 @@ async function appliquer(rdv: Ligne, t: { id: string; amountXof: number; feesXof
        se disait impayé). */
     const { data: relue } = await admin.from('invoices').select('data').eq('id', piece.id).maybeSingle();
     const honore = await suisLeRdv(rdv.id, versementPose(relue?.data, v.id), piece.id, Number(pose.resteXof) || 0, quand);
-    return { ok: true, deja: true, versementXof: 0, pourboireXof: 0, honore };
+    return { ok: true, deja: true, versementXof: 0, pourboireXof: Math.max(0, Math.round(Number(pose.pourboireXof) || 0)), honore };
   }
   const verse = Math.round(Number(pose.versementXof) || 0);
   /* La pièce ne devait plus rien : tout est « à rapprocher », la page le dit comme avant. */
@@ -1290,7 +1314,7 @@ async function lesRdvsDuFoyer(jeton: string): Promise<Ligne[]> {
     rapprocher ». Une pièce où la transaction est déjà posée ne se repose pas
     (un rejeu ne double rien) ; un argent qui ne couvre pas le tout reste au
     registre, « à rapprocher » au comptoir. */
-async function appliquerAuFoyer(jeton: string, rdvs: Ligne[], t: { id: string; amountXof: number; feesXof: number; source?: string }, choix: ChoixDeLaPage = SANS_CHOIX): Promise<
+async function appliquerAuFoyer(jeton: string, rdvs: Ligne[], t: { id: string; amountXof: number; feesXof: number; source?: string }, choix: ChoixDeLaPage = SANS_CHOIX, parSonPaiement = false): Promise<
   { ok: true; deja?: boolean; versementXof: number; pourboireXof: number; aRapprocherXof?: number; honore?: boolean } | { ok: false; erreur: string; status: number }
 > {
   const reference = referenceDuFoyer(jeton);
@@ -1320,7 +1344,16 @@ async function appliquerAuFoyer(jeton: string, rdvs: Ligne[], t: { id: string; a
   const rejeu = async () => {
     let honore = true;
     for (const x of pieces) honore = (await suisLeRdv(x.rdv.id, versementPose(x.piece, idDuVersementDuFoyer(t.id, x.piece.id)), x.piece.id, resteDeLaPiece(x.piece), new Date(), true)) && honore;
-    return { ok: true as const, deja: true, versementXof: 0, pourboireXof: 0, honore };
+    /* SON MERCI, QUAND UN AUTRE L'A POSÉ D'ABORD (seconde relecture A6) : sur
+       la pièce où le surplus est rangé « trop-perçu », son règlement le rend. */
+    let pourboireXof = 0;
+    if (parSonPaiement && choix.pourboireXof > 0) {
+      const { data: lu } = await admin.from('payments').select('data').eq('id', t.id).maybeSingle();
+      const de = (lu?.data?.aRapprocherDe ?? {}) as Record<string, { raison?: unknown }>;
+      const x = pieces.find((y) => posee(y.piece).length > 0 && de[idDuVersementDuFoyer(t.id, y.piece.id)]?.raison === 'trop_percu');
+      if (x) pourboireXof = await rendsSonMerci(x.piece.id, idDuVersementDuFoyer(t.id, x.piece.id), t, choix);
+    }
+    return { ok: true as const, deja: true, versementXof: 0, pourboireXof, honore };
   };
   if (dejaRecu > 0 && aPoser.every((x) => resteDeLaPiece(x.piece) <= 0)) return await rejeu();
   /* Ce que la porte a déjà rangé « à rapprocher » pour une pièce de ce foyer
@@ -1397,9 +1430,9 @@ async function rattrapeLeFoyer(jeton: string, rdvs: Ligne[], choix: ChoixDeLaPag
   return poses;
 }
 
-async function lireLeFoyer(jeton: string, rdvsLus: Ligne[], noteLOuverture: boolean, choix: ChoixDeLaPage = SANS_CHOIX) {
+async function lireLeFoyer(jeton: string, rdvsLus: Ligne[], noteLOuverture: boolean, choix: ChoixDeLaPage = SANS_CHOIX, veille = false) {
   let rdvs = rdvsLus;
-  const rattrapes = await rattrapeLeFoyer(jeton, rdvs, choix);
+  const rattrapes = veille ? 0 : await rattrapeLeFoyer(jeton, rdvs, choix);
   if (rattrapes > 0) rdvs = await lesRdvsDuFoyer(jeton);
   if (noteLOuverture) {
     const ouvert = new Date().toISOString();
@@ -1421,8 +1454,17 @@ async function lireLeFoyer(jeton: string, rdvsLus: Ligne[], noteLOuverture: bool
   return json({ ok: true, rattrapes, page: await avecLesMotsEnClair(pageDuFoyer({ tetes, jeton, branchId: rdvs[0]?.branch_id, maintenant: new Date() })), ...(enVerification ? { enVerification } : {}) });
 }
 
-async function lire(req: Request, b: any, noteLOuverture: boolean) {
-  if (!(await permis(ipOf(req), 'regler-lire', 60))) return json({ error: 'trop' }, 429);
+/* LA VEILLE DU TRÔNE (seconde relecture A6, 1er décembre 2026) : le QR du
+   Trône relit le lien toutes les cinq secondes pour voir « réglé ». Cette
+   lecture-là ne pose rien (`veille`) : poser sans le merci qu'elle a choisi
+   rangeait son merci « à rapprocher ». Et elle a son propre seau : cent
+   vingt lectures en dix minutes, sur le Wi-Fi de la Maison (une seule
+   adresse), épuisaient les soixante de la page cliente, dont la relecture
+   avant de rouvrir KkiaPay tombait alors en panne. */
+async function lire(req: Request, b: any, noteLOuverture: boolean, veille = false) {
+  if (veille) {
+    if (!(await permis(ipOf(req), 'regler-veille', 150))) return json({ error: 'trop' }, 429);
+  } else if (!(await permis(ipOf(req), 'regler-lire', 60))) return json({ error: 'trop' }, 429);
   const jeton = String(b.jeton ?? '').trim();
   if (!estUnJeton(jeton)) return json({ error: 'lien' }, 400);
   const porte = await leRdvDuJetonOuDeLInvitee(jeton);
@@ -1433,10 +1475,10 @@ async function lire(req: Request, b: any, noteLOuverture: boolean) {
   const choix = choixDeLaPage(b);
   if (!rdv) {
     const foyer = await lesRdvsDuFoyer(jeton);
-    if (foyer.length > 0) return await lireLeFoyer(jeton, foyer, noteLOuverture, choix);
+    if (foyer.length > 0) return await lireLeFoyer(jeton, foyer, noteLOuverture, choix, veille);
     return json({ ok: true, page: pageDuLien({ rdv: null, piece: null, maintenant: new Date() }) });
   }
-  const rattrapes = await rattrapeLeRegistre(rdv, choix);
+  const rattrapes = veille ? 0 : await rattrapeLeRegistre(rdv, choix);
   if (rattrapes > 0) rdv = (await leRdvDuJeton(jeton)) ?? rdv;
   const r: RdvLu = { ...(rdv.data ?? {}), id: rdv.id };
   if (noteLOuverture && r.lienDeReglement && !r.lienDeReglement.ouvertLe) {
@@ -1484,7 +1526,7 @@ async function regler(req: Request, b: any) {
   const argent = { id: transactionId, amountXof: Math.round(Number(tx.amount ?? 0)), feesXof: Math.round(Number(tx.fees ?? 0)), source: tx.source };
   /* Le merci qu'elle a choisi et le reste qu'elle voyait (1er décembre 2026) : la page les dit, la porte en juge. */
   const choix = choixDeLaPage(b);
-  const r = rdv ? await appliquer(rdv, argent, choix) : await appliquerAuFoyer(jeton, foyer, argent, choix);
+  const r = rdv ? await appliquer(rdv, argent, choix, true) : await appliquerAuFoyer(jeton, foyer, argent, choix, true);
   if (!r.ok) return json({ error: r.erreur }, r.status);
   /* `honore` : elle avait terminé elle-même et tout est réglé, le rendez-vous
      vient de passer honoré. La page lui dit qu'elle peut partir.
@@ -1818,6 +1860,7 @@ Deno.serve(async (req) => {
     const b = await req.json().catch(() => ({}));
     if (b.action === 'lire') return await lire(req, b, true);
     if (b.action === 'rattraper') return await lire(req, b, false);
+    if (b.action === 'veiller') return await lire(req, b, false, true);
     if (b.action === 'regler') return await regler(req, b);
     if (b.action === 'sceau') return await sceau(req, b);
     if (b.action === 'inviter') return await inviter(req, b);

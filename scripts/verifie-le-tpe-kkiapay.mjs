@@ -52,7 +52,7 @@ const PANNES = [
   ['l heure n est plus celle de Cotonou', TPE, '  const d = new Date(t + 60 * 60_000);', '  const d = new Date(t);'],
   ['la fonction ne verifie plus le personnel', FN, "  if (errStaff || estPersonnel !== true) return json({ ok: false, raison: 'refusee', version: VERSION }, 403);\n", ''],
   ['la fonction croit un statut non abouti', FN, "  if (statut !== 'SUCCESS') return json({ ok: false, raison: 'pas-reussie', statut, version: VERSION });\n", ''],
-  ['un paiement en ligne se rend comme un paiement du TPE', FN, "    if (deja && (String(deja.data?.partnerId ?? '').trim() || String(deja.data?.cibleVisee ?? '').trim() || String(deja.data?.aRapprocher ?? '').trim())) {\n      return json({ ok: false, raison: 'deja-en-ligne', version: VERSION });\n    }\n", ''],
+  ['un paiement en ligne se rend comme un paiement du TPE', FN, "    if (lues.some((deja) => String(deja.data?.partnerId ?? '').trim() || String(deja.data?.cibleVisee ?? '').trim() || String(deja.data?.aRapprocher ?? '').trim())) {\n      return json({ ok: false, raison: 'deja-en-ligne', version: VERSION });\n    }\n", ''],
   /* 1er décembre 2026 (A6) : un paiement court du filet (cibleVisee) se rangerait au comptoir. */
   ['un paiement court se rend comme un paiement du TPE', FN, " || String(deja.data?.cibleVisee ?? '').trim()", ''],
   ['le navigateur ne la lit plus', FN, "  if (req.method === 'OPTIONS') return new Response('ok', { headers: CORS });\n", ''],

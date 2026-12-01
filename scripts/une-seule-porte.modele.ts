@@ -93,14 +93,42 @@ export function verseSurLaPiece(db: BaseSimulee, pieceId: unknown, versement: un
     const surLeRdv = !!rdvId && (db.appointments ?? []).some((a) => a.id === rdvId && Array.isArray(a.data?.payments)
       && a.data.payments.some((p: any) => estObjet(p) && p.id === id));
     if (existant || surLeRdv) {
+      /* Le merci qui arrive après un autre lecteur (seconde relecture A6) :
+         la différence passe du registre au merci de la pièce, une fois. */
+      let bouge = 0;
+      if (existant && registre && (v.rendsLeMerci === true || v.merciSeulement === true)
+        && String(data.kind ?? 'facture') === 'facture' && String(data.status ?? '') !== 'annulée') {
+        const traces: any[] = Array.isArray(data.reglementsEnLigne) ? data.reglementsEnLigne : [];
+        const estLaSienne = (x: any) => estObjet(x) && x.id !== undefined && x.id !== null && String(x.id) === id;
+        const trace = traces.find(estLaSienne);
+        if (trace && arrondi(choisi) > nombreDeLaBase(trace.pourboireXof)) {
+          const lr = (db.payments ?? []).find((r) => r.id === registre);
+          const de = lr && estObjet(lr.data?.aRapprocherDe) ? lr.data.aRapprocherDe : null;
+          const entree = de && estObjet(de[id]) ? de[id] : null;
+          if (entree && entree.raison === 'trop_percu' && entree.pieceId !== undefined && entree.pieceId !== null && String(entree.pieceId) === String(row.id)) {
+            bouge = Math.round(Math.max(0, Math.min(arrondi(choisi) - nombreDeLaBase(trace.pourboireXof), nombreDeLaBase(entree.xof))));
+          }
+          if (bouge > 0) {
+            const r = rangeAuRegistre(db, registre, id, Math.round(nombreDeLaBase(entree!.xof)) - bouge, 'trop_percu', entree, maintenant);
+            if (r.ok !== true) throw new Error(`verse_sur_la_piece : le registre refuse (${String(r.raison ?? '?')})`);
+            const rap = Math.round(nombreDeLaBase(trace.aRapprocherXof)) - bouge;
+            const neuve = { ...sans(trace, ['pourboireXof', 'aRapprocherXof']), pourboireXof: Math.round(nombreDeLaBase(trace.pourboireXof)) + bouge, ...(rap > 0 ? { aRapprocherXof: rap } : {}) };
+            data = { ...data, tipXof: nombreDeLaBase(data.tipXof) + bouge, reglementsEnLigne: traces.map((x) => (estLaSienne(x) ? neuve : x)) };
+            row.data = data;
+            row.updated_at = heure();
+          }
+        }
+      }
       return {
         ok: true, dejaVerse: true, pieceId: row.id,
         versementXof: existant ? Math.round(nombreDeLaBase(existant.amountXof)) : 0,
-        surLeRdv: !existant,
+        surLeRdv: !existant, pourboireXof: bouge,
         resteXof: arrondi(resteDeLaPiece(data as PieceLue)), statut: data.status ?? null,
       };
     }
   }
+  /* Le merci seul : rien d'autre ne se pose, ni ne se range. */
+  if (v.merciSeulement === true) return { ok: false, raison: 'pas_encore_pose', pieceId: String(pieceId) };
   const kind = row?.data?.kind ?? 'facture';
   if (!row || kind !== 'facture' || row.data?.status === 'annulée') {
     const raison = row ? 'piece_annulee' : 'piece_introuvable';

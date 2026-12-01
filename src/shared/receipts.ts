@@ -1,6 +1,6 @@
 import { invoiceReglements, sensDe, type Invoice, type Payment as OnlinePayment, type CreditMovement } from './finance';
 import type { Appointment, ApptPayment } from './agenda';
-import { aRapprocherDuRegistre, libelleARapprocher, montantsPortes } from './une-seule-porte-pur';
+import { aRapprocherDuRegistre, libelleARapprocher, merciDesTransactions, montantsPortes } from './une-seule-porte-pur';
 
 /* Le registre des encaissements — TOUT ce que la Maison reçoit, d'où que ça vienne.
  *
@@ -304,6 +304,7 @@ export function buildReceipts(s: ReceiptSources): Receipt[] {
      vous réglé d'avance et le TPE se comptaient deux fois. La ligne d'un
      rendez-vous ne compte que sans pièce nommée (relecture A6). */
   const portees = montantsPortes({ pieces: s.invoices, rdvs: s.appointments });
+  const merciDejaDonne = merciDesTransactions(s.invoices);
   for (const p of s.online) {
     if (p.status !== 'success') continue;
     /* SANS MAISON (un TPE KkiaPay que KkiaPay annonce sans rien) : à la maison principale seule. */
@@ -330,9 +331,12 @@ export function buildReceipts(s: ReceiptSources): Receipt[] {
        JAMAIS PLUS QUE CE QUI RESTE (relecture A6) : la ligne ne dépasse pas
        la transaction moins ce que pièces et rendez-vous portent déjà — un
        paiement court rangé ensuite sur une pièce par sa référence ne se
-       compte pas deux fois. */
+       compte pas deux fois. Ni le merci que la transaction a déjà donné
+       (seconde relecture A6) : il a sa ligne « Pourboire », et un merci rendu
+       après coup ne double pas la caisse quand le registre, relu un instant
+       plus tôt, dit encore l'ancien surplus. */
     if (portees.has(p.id)) {
-      const libre = Math.max(0, Math.round(p.amountXof - (portees.get(p.id) ?? 0)));
+      const libre = Math.max(0, Math.round(p.amountXof - (portees.get(p.id) ?? 0) - (merciDejaDonne.get(p.id) ?? 0)));
       const xof = marque ? Math.min(marque.xof, libre) : 0;
       if (xof > 0) out.push(ligneARapprocher(`r-rap-${p.id}`, xof, marque!.raison));
       continue;
@@ -357,11 +361,15 @@ export function buildReceipts(s: ReceiptSources): Receipt[] {
        2026, A6) : un paiement plus court que son dû (sa cible gardée à part),
        une séance déjà réglée, un TPE KkiaPay que personne n'a rangé sur une
        pièce. Entière, à la trésorerie ; hors du chiffre d'affaires tant que
-       la direction ne l'a pas rattachée. */
+       la direction ne l'a pas rattachée. UN « TROP-PERÇU » QUE RIEN NE PORTE
+       (seconde relecture A6) : le surplus s'est rangé, puis l'écriture du
+       rendez-vous a échoué — c'est l'argent ENTIER qui est sur aucune pièce,
+       et la ligne le dit ainsi. */
     if (marque || !String(p.partnerId ?? '').trim()) {
+      const surAucunePiece = !marque || marque.raison === 'trop_percu';
       out.push({
         ...ligneARapprocher(`r-pay-${p.id}`, p.amountXof, marque?.raison ?? ''),
-        ...(!marque ? { label: p.origine === 'tpe' || sansMaison ? 'À rapprocher : paiement au TPE KkiaPay, sur aucune pièce' : 'À rapprocher : paiement en ligne, sur aucune pièce' } : {}),
+        ...(surAucunePiece ? { label: `${p.origine === 'tpe' || sansMaison ? 'À rapprocher : paiement au TPE KkiaPay, sur aucune pièce' : 'À rapprocher : paiement en ligne, sur aucune pièce'}${apptVise ? ` · ${s.apptLabel(apptVise)}` : ''}` } : {}),
       });
       continue;
     }

@@ -147,7 +147,7 @@ const controles = [
     ok: async (s) => /const parMobile = moyen === 'moov' \|\| moyen === 'celtiis';/.test(s.regler)
       && /<input id="rg-numero-kkiapay" inputMode="tel"/.test(s.regler)
       && /<span className="rg-doux">Votre numéro \{nomDuMoyen\}<\/span>/.test(s.regler)
-      && /disabled=\{ecran\.k === 'paiement' \|\| mtnOccupe \|\| \(parMobile && !p\.sansPiece && !p\.tetes && !numeroLu\)\}/.test(s.regler)
+      && /disabled=\{ecran\.k === 'paiement' \|\| mtnOccupe \|\| railsFermes \|\| \(parMobile && !p\.sansPiece && !p\.tetes && !numeroLu\)\}/.test(s.regler)
       && /`Votre numéro \$\{nomDuMoyen\} d’abord`/.test(s.regler),
     casse: (s) => ({ ...s, regler: remplace(s.regler, " || (parMobile && !p.sansPiece && !p.tetes && !numeroLu)}", '}') }),
   },

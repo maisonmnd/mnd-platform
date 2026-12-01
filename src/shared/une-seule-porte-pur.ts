@@ -140,6 +140,31 @@ export function montantsPortes(o: {
   return m;
 }
 
+type TraceDuReglement = { id?: unknown; transactionId?: unknown; pourboireXof?: unknown };
+
+/** LE MERCI QUE CHAQUE TRANSACTION A DÉJÀ DONNÉ (seconde relecture A6), lu
+    dans la trace du règlement (`reglementsEnLigne`), transaction par
+    transaction. Le merci se compte sur sa ligne à lui (« Pourboire ») : la
+    part « à rapprocher » d'une transaction ne le recompte pas — un merci
+    rendu après coup ne double pas la caisse, même quand la ligne du
+    registre, relue un instant plus tôt, dit encore l'ancien surplus. */
+export function merciDesTransactions(pieces: readonly { id: string; reglementsEnLigne?: readonly TraceDuReglement[] | null }[]): Map<string, number> {
+  const m = new Map<string, number>();
+  for (const p of pieces) {
+    for (const t of Array.isArray(p.reglementsEnLigne) ? p.reglementsEnLigne : []) {
+      const parId = String(t?.id ?? '');
+      let tx = String(t?.transactionId ?? '').trim();
+      if (!tx && parId.startsWith('kkia-') && parId.length > 5) {
+        tx = parId.slice(5);
+        if (tx.endsWith(`-${p.id}`)) tx = tx.slice(0, tx.length - p.id.length - 1);
+      }
+      const xof = Math.max(0, nombre(t?.pourboireXof));
+      if (tx && xof > 0) m.set(tx, (m.get(tx) ?? 0) + xof);
+    }
+  }
+  return m;
+}
+
 /** Les identifiants de transaction que les pièces et les rendez-vous portent déjà. */
 export function transactionsPortees(o: Parameters<typeof montantsPortes>[0]): Set<string> {
   return new Set(montantsPortes(o).keys());
@@ -150,10 +175,32 @@ export function transactionsPortees(o: Parameters<typeof montantsPortes>[0]): Se
    une ou que la fonction a dit un paiement « en vérification » : réglée,
    elle le dit ; un paiement arrivé chez KkiaPay et pas encore posé, elle ne
    rouvre rien (deux fenêtres, c'est deux prélèvements) ; sinon, la fenêtre
-   s'ouvre. Une lecture en panne laisse faire, comme avant. */
-export type AvantDeRouvrir = 'reglee' | 'en-verification' | 'ouvrir';
+   s'ouvre. UNE LECTURE EN PANNE NE LAISSE PLUS FAIRE (seconde relecture
+   A6) : `relire` — la page dit « réessayez dans un instant » ; ouvrir à
+   l'aveugle, c'était rouvrir KkiaPay sur un paiement peut-être arrivé. */
+export type AvantDeRouvrir = 'reglee' | 'en-verification' | 'relire' | 'ouvrir';
 export function avantDeRouvrir(r: { ok?: boolean; page?: { etat?: string } | null; enVerification?: { montantXof?: unknown } | null } | null | undefined): AvantDeRouvrir {
-  if (r?.ok && r.page?.etat === 'reglee') return 'reglee';
-  if (r?.ok && nombre(r.enVerification?.montantXof) > 0) return 'en-verification';
+  if (!r?.ok || !r.page) return 'relire';
+  if (r.page.etat === 'reglee') return 'reglee';
+  if (nombre(r.enVerification?.montantXof) > 0) return 'en-verification';
   return 'ouvrir';
+}
+
+/* ── APRÈS UNE FENÊTRE KKIAPAY (seconde relecture A6, 1er décembre 2026) ──
+   Une fenêtre KkiaPay refermée — ou la page rechargée — juste après son
+   ouverture : la demande de Mobile Money peut encore attendre sur son
+   téléphone, et l'approuver plus tard paierait. Quatre-vingt-dix secondes,
+   aucun rail ne se rouvre (KkiaPay, MTN, FedaPay), et la page le dit.
+   L'instant de l'ouverture est gardé dans le stockage de la page : un
+   rechargement le retrouve. */
+export const ATTENTE_APRES_KKIAPAY_MS = 90_000;
+export const ATTENTE_APRES_KKIAPAY_DITE = 'Votre paiement est peut-être en attente sur votre téléphone : vérifiez-le avant de payer à nouveau.';
+/** La fin de l'attente (instant, en ms), ou null : rien d'ouvert, ou il y a
+    plus de quatre-vingt-dix secondes. Un instant venu de loin dans le futur
+    (une horloge qui a sauté) ne bloque rien. */
+export function finDeLAttente(ouvertLe: unknown, maintenant: number): number | null {
+  const o = Number(ouvertLe);
+  if (!Number.isFinite(o) || o <= 0 || o > maintenant + 60_000) return null;
+  const fin = Math.min(o, maintenant) + ATTENTE_APRES_KKIAPAY_MS;
+  return fin > maintenant ? fin : null;
 }

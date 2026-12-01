@@ -122,7 +122,7 @@ dit('muet ou inconnue, la référence se garde ; un refus, non', [true, true, tr
   dit('seul un SUCCESS est rendu comme un paiement', true, /if \(statut !== 'SUCCESS'\) return json\(\{ ok: false, raison: 'pas-reussie'/.test(src));
   /* 1er décembre 2026 (A6) : un paiement en ligne trop court (cibleVisee, à rapprocher) non plus. */
   dit('une référence déjà inscrite avec une cible est un paiement en ligne (un paiement court aussi)', [true, true],
-    [/if \(deja && \(String\(deja\.data\?\.partnerId \?\? ''\)\.trim\(\) \|\| String\(deja\.data\?\.cibleVisee \?\? ''\)\.trim\(\) \|\| String\(deja\.data\?\.aRapprocher \?\? ''\)\.trim\(\)\)\) \{\s*return json\(\{ ok: false, raison: 'deja-en-ligne'/.test(src),
+    [/if \(lues\.some\(\(deja\) => String\(deja\.data\?\.partnerId \?\? ''\)\.trim\(\) \|\| String\(deja\.data\?\.cibleVisee \?\? ''\)\.trim\(\) \|\| String\(deja\.data\?\.aRapprocher \?\? ''\)\.trim\(\)\)\) \{\s*return json\(\{ ok: false, raison: 'deja-en-ligne'/.test(src),
       /String\(deja\.data\?\.cibleVisee \?\? ''\)\.trim\(\)/.test(src)]);
   dit('elle inscrit au registre sans cible, une fois', [true, true],
     [/partnerId: '', status: 'success'/.test(src), /if \(error && error\.code !== '23505'\)/.test(src)]);

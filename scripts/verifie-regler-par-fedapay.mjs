@@ -98,7 +98,7 @@ const PANNES = [
   ['la panne vue sur une vraie demande ne s apprend plus', LIEN, "    if (!r.ok) { if (r.panne) signaleUnePanne('fedapay'); setErreur(r.erreur); return; }", '    if (!r.ok) { setErreur(r.erreur); return; }'],
   /* La page et le widget */
   ['FedaPay parait quand KkiaPay marche', APP, "            {(kkiaEnPanne || (!!retourFp && retourFp !== 'lecture')) && (!p.sansPiece && !p.tetes", '            {(true) && (!p.sansPiece && !p.tetes'],
-  ['FedaPay ouvert pendant la demande MTN', APP, '                  bloque={mtnOccupe || ecran.k === \'paiement\' || retourFp === \'lecture\'} />', "                  bloque={ecran.k === 'paiement' || retourFp === 'lecture'} />"],
+  ['FedaPay ouvert pendant la demande MTN', APP, '                  bloque={mtnOccupe || ecran.k === \'paiement\' || retourFp === \'lecture\' || railsFermes} />', "                  bloque={ecran.k === 'paiement' || retourFp === 'lecture' || railsFermes} />"],
   ['une annulation de la cliente passe pour une panne', WIDGET, '    p?.reject(message === ECHEC_SANS_MOTIF ? new PanneDeKkiapay(message) : new Error(message));', '    p?.reject(new PanneDeKkiapay(message));'],
   ['le script injoignable n est plus une panne', WIDGET, "    el.onerror = () => { scriptPromise = null; reject(new PanneDeKkiapay('Le service de paiement est injoignable.')); };", "    el.onerror = () => { scriptPromise = null; reject(new Error('Le service de paiement est injoignable.')); };"],
   ['la page envoie un montant', CLIENT_PAGE, "  appel({ action: 'regler-demander', jeton, pourboireXof, retour });", "  appel({ action: 'regler-demander', jeton, pourboireXof, retour, montantXof: 1 });"],
@@ -769,11 +769,11 @@ dit('aucun appel hors du monde simule (ni base reelle, ni FedaPay reel)', !journ
 {
   const app = sansCommentaires(lis(APP));
   dit('la page : KkiaPay comme avant quand il marche ; FedaPay seulement quand KkiaPay ne s ouvre pas (ou au retour de FedaPay) ; une panne de KkiaPay seulement, jamais son annulation',
-    /\{kkiapayPeutSOuvrir\(\) && retourFp !== 'lecture' && !\(moyen === 'mtn' && mtnOuvert && !p\.sansPiece && !p\.tetes\) && \(/.test(app) && /disabled=\{ecran\.k === 'paiement' \|\| mtnOccupe \|\| \(parMobile && !p\.sansPiece && !p\.tetes && !numeroLu\)\}/.test(app)
+    /\{kkiapayPeutSOuvrir\(\) && retourFp !== 'lecture' && !\(moyen === 'mtn' && mtnOuvert && !p\.sansPiece && !p\.tetes\) && \(/.test(app) && /disabled=\{ecran\.k === 'paiement' \|\| mtnOccupe \|\| railsFermes \|\| \(parMobile && !p\.sansPiece && !p\.tetes && !numeroLu\)\}/.test(app)
     && /\{\(kkiaEnPanne \|\| \(!!retourFp && retourFp !== 'lecture'\)\) && \(!p\.sansPiece && !p\.tetes/.test(app)
     && /if \(estUnePanneDeKkiapay\(e\)\) \{ setKkiaEnPanne\(true\);/.test(app) && /useState\(\(\) => !kkiapayPeutSOuvrir\(\)\)/.test(app), '');
   dit('la page : FedaPay se tient a l ecart pendant une demande MTN, un paiement qui part, un retour qui se confirme',
-    /bloque=\{mtnOccupe \|\| ecran\.k === 'paiement' \|\| retourFp === 'lecture'\}/.test(app), '');
+    /bloque=\{mtnOccupe \|\| ecran\.k === 'paiement' \|\| retourFp === 'lecture' \|\| railsFermes\}/.test(app), '');
   dit('au retour de FedaPay : l etat de SA demande relu au serveur, jamais ce que l adresse dit ; « reglee » seulement sur « payee »',
     /const s = await statutFedaPay\(jeton, demandeFp\);/.test(app) && /if \(s\.etat === 'payee'\) \{/.test(app) && !/get\('status'\)/.test(app) && /for \(const k of \['fp', 'id', 'status'\]\) u\.searchParams\.delete\(k\);/.test(app), '');
   const bloc = sansCommentaires(lis(BLOC));

@@ -82,6 +82,12 @@ async function appel(corps: Record<string, unknown>): Promise<Reponse> {
 }
 
 export const lisLeLien = (jeton: string) => appel({ action: 'lire', jeton, ...champsDuChoix(choixEnVol.get(jeton)) });
+/** LA VEILLE DU TRÔNE (seconde relecture A6, 1er décembre 2026) : le QR du
+    Trône relit le lien pour voir « réglé », sans rien poser (un paiement
+    posé sans le merci qu'elle avait choisi rangeait ce merci « à
+    rapprocher »), et sur son propre seau : ses lectures n'épuisent plus
+    celles de la page cliente sur le Wi-Fi de la Maison. */
+export const veilleLeLien = (jeton: string) => appel({ action: 'veiller', jeton });
 /** LA GAMME AU FAUTEUIL — 23 novembre 2026. Elle voit les produits de sa
     maison (geste: 'lire'), en ajoute un ('ajouter'), le retire. Les prix
     et les noms viennent du catalogue au serveur ; la page ne dit qu'un

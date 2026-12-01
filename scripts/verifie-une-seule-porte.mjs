@@ -42,7 +42,8 @@ const ENC = 'src/apps/trone/routes/finances/Encaissements.tsx';
 
 /* Ce que le harnais lit en texte. */
 const TEXTES = [MIG, 'supabase/essai_0266_a_blanc.sql', REG, WEB, 'supabase/functions/kkiapay-verify/index.ts', APP, TRONE, 'src/shared/regler-la-seance-serveur.ts', ENC,
-  'src/apps/trone/routes/finances/_shared.tsx', 'supabase/functions/collecte-mtn/index.ts', 'supabase/functions/mnd-pay/index.ts', 'supabase/functions/kkiapay-tpe/index.ts'];
+  'src/apps/trone/routes/finances/_shared.tsx', 'supabase/functions/collecte-mtn/index.ts', 'supabase/functions/mnd-pay/index.ts', 'supabase/functions/kkiapay-tpe/index.ts',
+  'src/apps/regler/Mtn.tsx'];
 const SERVEUR_PAGE = 'src/shared/regler-la-seance-serveur.ts';
 const FOYER = 'src/shared/foyer.ts';
 const SOIR = 'src/shared/caisse-du-soir-pur.ts';
@@ -79,13 +80,13 @@ const PANNES = [
   /* La relecture d'A6 : la fenêtre refermée, le paiement approuvé sur son téléphone. */
   { nom: 'le filet attend deux minutes (la page dit « a regler » et rouvre KkiaPay)', fichier: REG, avant: "    if (String(d.status ?? '') !== 'success' || String(d.provider ?? 'kkiapay') !== 'kkiapay') continue;\n    /* Une porte en panne",
     apres: "    if (String(d.status ?? '') !== 'success' || String(d.provider ?? 'kkiapay') !== 'kkiapay') continue;\n    if (Date.now() - Date.parse(String(d.at ?? '')) < 120000) continue;\n    /* Une porte en panne" },
-  { nom: 'le filet ignore le merci dit a la lecture', fichier: REG, avant: '  const rattrapes = await rattrapeLeRegistre(rdv, choix);', apres: '  const rattrapes = await rattrapeLeRegistre(rdv);' },
+  { nom: 'le filet ignore le merci dit a la lecture', fichier: REG, avant: '  const rattrapes = veille ? 0 : await rattrapeLeRegistre(rdv, choix);', apres: '  const rattrapes = veille ? 0 : await rattrapeLeRegistre(rdv);' },
   { nom: 'lire tait le paiement en verification', fichier: REG, avant: '  const verif = enVerification ? { enVerification } : {};', apres: '  const verif = {};' },
   { nom: 'une porte en panne fait tomber la lecture', fichier: REG, avant: "    } catch (e) {\n      console.error('regler-la-seance : le filet n a pas pose',", apres: "    } catch (e) {\n      throw e;\n      console.error('regler-la-seance : le filet n a pas pose'," },
   { nom: 'le surplus d un rendez-vous sans piece ne s efface pas', fichier: REG, avant: "    await rangeAuRegistre(t.id, v.id, partage.pourboireXof, 'trop_percu', { rdvId: rdv.id, le: quand.toISOString() });", apres: "    if (partage.pourboireXof > 0) await rangeAuRegistre(t.id, v.id, partage.pourboireXof, 'trop_percu', { rdvId: rdv.id, le: quand.toISOString() });" },
   { nom: 'un rejeu ne redonne pas son versement au rendez-vous', fichier: REG, avant: 'versementPose(piece, `${PREFIXE_DU_VERSEMENT}${t.id}`)', apres: 'null' },
   { nom: 'le foyer ne dit pas qu il reste', fichier: REG, avant: 'resteXof: resteDuFoyer, honore', apres: 'resteXof: 0, honore' },
-  { nom: 'avantDeRouvrir ignore la verification', fichier: PUR, avant: "  if (r?.ok && nombre(r.enVerification?.montantXof) > 0) return 'en-verification';\n", apres: '' },
+  { nom: 'avantDeRouvrir ignore la verification', fichier: PUR, avant: "  if (nombre(r.enVerification?.montantXof) > 0) return 'en-verification';\n", apres: '' },
   { nom: 'le miroir du rendez-vous compte comme porte', fichier: PUR, avant: "if (!String(v?.invoiceId ?? '').trim()) parLeVersement(v?.id, v?.amountXof);", apres: 'parLeVersement(v?.id, v?.amountXof);' },
   { nom: 'la ligne a rapprocher sans plafond', fichier: REC, avant: '      const xof = marque ? Math.min(marque.xof, libre) : 0;', apres: '      const xof = marque ? marque.xof : 0;' },
   { nom: 'le Partage compte l argent a rapprocher', fichier: FOYER, avant: " && r.kind !== 'a-rapprocher'", apres: '' },
@@ -102,6 +103,42 @@ const PANNES = [
   { nom: 'la page tait son merci', fichier: APP, avant: '    const r = await regleLeLien(jeton, transactionId, { pourboireXof: p.pourboire ? pourboire : 0, resteVuXof: p.resteXof });', apres: '    const r = await regleLeLien(jeton, transactionId);' },
   { nom: 'le Trone tait le merci du comptoir', fichier: TRONE, avant: 'regleLeLien(prep.jeton, transactionId, { pourboireXof: pourboire, resteVuXof: prep.page.resteXof })', apres: 'regleLeLien(prep.jeton, transactionId)' },
   { nom: 'Encaissements sans le segment a rapprocher', fichier: ENC, avant: "  { k: 'a-rapprocher', l: 'À rapprocher' },\n", apres: '' },
+  /* La seconde relecture d'A6 (1er décembre 2026). Point 1 : son merci, quand un autre a posé d'abord. */
+  { nom: 'la porte ne rend jamais le merci', fichier: MIG, pglite: true, avant: '          if v_bouge > 0 then\n            v_range', apres: '          if false then\n            v_range' },
+  { nom: 'une lecture rend le merci (celui d une autre fenetre)', fichier: MIG, pglite: true, avant: "         and (p_versement -> 'rendsLeMerci' = 'true'::jsonb or p_versement -> 'merciSeulement' = 'true'::jsonb)\n", apres: '' },
+  { nom: 'la trace oublie le merci rendu (il se rend deux fois)', fichier: MIG, pglite: true, avant: "|| jsonb_build_object('pourboireXof', round(public.porte_nombre(v_trace -> 'pourboireXof')::numeric) + v_bouge)", apres: "|| jsonb_build_object('pourboireXof', 0)" },
+  { nom: 'le merci seul pose un versement', fichier: MIG, pglite: true, avant: "  if p_versement -> 'merciSeulement' = 'true'::jsonb then\n    return", apres: "  if false then\n    return" },
+  { nom: 'une piece annulee recoit le merci', fichier: MIG, pglite: true, avant: "         and coalesce(v_data ->> 'kind', 'facture') = 'facture' and coalesce(v_data ->> 'status', '') <> 'annulée' then", apres: '         then' },
+  { nom: 'son reglement ne rend pas le merci', fichier: REG, avant: 'const pourboireXof = parSonPaiement && dejaInscrit(piece, t.id) ? await rendsSonMerci(', apres: 'const pourboireXof = false && dejaInscrit(piece, t.id) ? await rendsSonMerci(' },
+  { nom: 'le filet rend le merci d une autre fenetre', fichier: REG, avant: "source: d.method }, choix);\n      if (r.ok && !r.deja) poses += 1;\n    } catch (e) {\n      console.error('regler-la-seance : le filet n a pas pose',",
+    apres: "source: d.method }, choix, true);\n      if (r.ok && !r.deja) poses += 1;\n    } catch (e) {\n      console.error('regler-la-seance : le filet n a pas pose'," },
+  { nom: 'le foyer ne rend pas le merci', fichier: REG, avant: '    if (parSonPaiement && choix.pourboireXof > 0) {\n      const { data: lu }', apres: '    if (false) {\n      const { data: lu }' },
+  { nom: 'la ligne a rapprocher recompte le merci', fichier: REC, avant: ' - (merciDejaDonne.get(p.id) ?? 0)', apres: '' },
+  { nom: 'le merci des transactions ne se lit pas', fichier: PUR, avant: '      if (tx && xof > 0) m.set(tx, (m.get(tx) ?? 0) + xof);\n', apres: '' },
+  /* Point 1 (c) et 3 : la veille du Trône, sans filet, sur son seau. */
+  { nom: 'la veille du Trone pose sans le merci', fichier: REG, avant: '  const rattrapes = veille ? 0 : await rattrapeLeRegistre(rdv, choix);', apres: '  const rattrapes = await rattrapeLeRegistre(rdv, choix);' },
+  { nom: 'la veille du Trone epuise les lectures de la page', fichier: REG, avant: "if (!(await permis(ipOf(req), 'regler-veille', 150)))", apres: "if (!(await permis(ipOf(req), 'regler-lire', 60)))" },
+  { nom: 'le QR du Trone relit avec le filet', fichier: TRONE, avant: 'void veilleLeLien(jeton).then((r) => {', apres: 'void lisLeLien(jeton).then((r) => {' },
+  { nom: 'la veille lit comme la page', fichier: SERVEUR_PAGE, avant: "appel({ action: 'veiller', jeton })", apres: "appel({ action: 'lire', jeton })" },
+  /* Points 2, 3, 4, 7 : la page. */
+  { nom: 'une relecture en panne rouvre KkiaPay', fichier: PUR, avant: "  if (!r?.ok || !r.page) return 'relire';\n", apres: "  if (!r?.ok || !r.page) return 'ouvrir';\n" },
+  { nom: 'la page ouvre KkiaPay sur une relecture en panne', fichier: APP, avant: "      if (avantDeRouvrir(r) === 'relire') {", apres: '      if (false) {' },
+  { nom: 'un refus apres paiement laisse les rails ouverts', fichier: APP, avant: '    marqueEnVerification(true);\n    relisBientot();\n', apres: '' },
+  { nom: 'MTN reste ouvert pendant une verification', fichier: APP, avant: 'onOuverte={setMtnOuvert} bloque={railsFermes}', apres: 'onOuverte={setMtnOuvert}' },
+  { nom: 'MTN ignore son blocage', fichier: 'src/apps/regler/Mtn.tsx', avant: 'const demande = () => { if (bloque) return; void lance(', apres: 'const demande = () => { void lance(' },
+  { nom: 'FedaPay reste ouvert pendant une verification', fichier: APP, avant: "retourFp === 'lecture' || railsFermes} />", apres: "retourFp === 'lecture'} />" },
+  { nom: 'le sceau reste ouvert pendant une verification', fichier: APP, avant: "disabled={ecran.k === 'paiement' || mtnOccupe || railsFermes || (parMobile", apres: "disabled={ecran.k === 'paiement' || mtnOccupe || (parMobile" },
+  { nom: 'la verification ne ferme rien', fichier: APP, avant: '  const railsFermes = enVerif || attenteJusqua !== null;', apres: '  const railsFermes = attenteJusqua !== null;' },
+  { nom: 'l attente apres KkiaPay ne tient pas', fichier: PUR, avant: 'export const ATTENTE_APRES_KKIAPAY_MS = 90_000;', apres: 'export const ATTENTE_APRES_KKIAPAY_MS = 0;' },
+  { nom: 'la page oublie l instant de la fenetre', fichier: APP, avant: '    noteLOuverture();\n    /* LE MOYEN', apres: '    /* LE MOYEN' },
+  { nom: 'un rechargement oublie la fenetre ouverte', fichier: APP, avant: 'useState<number | null>(() => lisLOuverture())', apres: 'useState<number | null>(() => null)' },
+  { nom: 'apres l attente, la fenetre se rouvre sans relire', fichier: APP, avant: '    aRenonce.current = true;\n    const t = window.setTimeout(', apres: '    const t = window.setTimeout(' },
+  { nom: 'le sceau part au Trone pendant l attente', fichier: APP, avant: '  const poserLeSceau = async (p: PageDuLien): Promise<void> => {\n    /* Rien ne part, pas même le geste au Trône, dans les quatre-vingt-dix secondes. */\n    const fin = lisLOuverture();\n    if (fin !== null) { setAttenteJusqua(fin); return; }\n',
+    apres: '  const poserLeSceau = async (p: PageDuLien): Promise<void> => {\n' },
+  { nom: 'la page ne dit pas l attente', fichier: APP, avant: '{attenteJusqua !== null && ecran.k !== \'paiement\' && <p className="rg-souci" role="status">{ATTENTE_APRES_KKIAPAY_DITE}</p>}', apres: '' },
+  /* Point 5 et 6. */
+  { nom: 'kkiapay-tpe ne cherche que la forme tapee', fichier: KTPE, avant: 'const formes = [...new Set([...lesIdentifiantsPossibles(ref), idQuiRepond])];', apres: 'const formes = [ref];' },
+  { nom: 'un trop-percu que rien ne porte se dit trop-percu', fichier: REC, avant: "const surAucunePiece = !marque || marque.raison === 'trop_percu';", apres: 'const surAucunePiece = !marque;' },
 ];
 
 const BANNIERE = `const __m = new Map();
@@ -125,7 +162,7 @@ async function seance(panne, k) {
   const textes = path.join(travail, `textes-${k}.json`);
   writeFileSync(textes, JSON.stringify(Object.fromEntries(TEXTES.map((f) => [f, lit(f)]))));
   env.PORTE_TEXTES = textes;
-  for (const [f, cle] of [[REG, 'PORTE_REGLER'], [WEB, 'PORTE_WEBHOOK']]) {
+  for (const [f, cle] of [[REG, 'PORTE_REGLER'], [WEB, 'PORTE_WEBHOOK'], [KTPE, 'PORTE_TPE']]) {
     const src = lit(f).replace(/^import \{ createClient \} from 'https:\/\/esm\.sh\/@supabase\/supabase-js@2';$/m, '');
     const { code } = await transform(src, { loader: 'ts', format: 'cjs', target: 'es2022' });
     const sortie = path.join(travail, `${cle}-${k}.cjs`);

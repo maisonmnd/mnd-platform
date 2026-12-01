@@ -31,7 +31,7 @@ import { createClient } from 'https://esm.sh/@supabase/supabase-js@2';
 /* LA VERSION DIT LE CODE SERVI — 24 novembre 2026. Figée à 2026-11-22-a, elle
    n'aurait pas prouvé que le correctif de la référence était en ligne : c'est
    le piège payé sur egler-la-seance. Elle suit chaque changement. */
-const VERSION = '2026-12-01-a · un paiement en ligne plus court que son dû (A6, cibleVisee, à rapprocher) ne se range pas comme un paiement du TPE';
+const VERSION = '2026-12-01-b · un paiement en ligne (plus court que son dû, cibleVisee, à rapprocher), cherché sous toutes les formes de sa référence, ne se range pas comme un paiement du TPE';
 
 const CORS: Record<string, string> = {
   'Access-Control-Allow-Origin': '*',
@@ -143,15 +143,22 @@ Deno.serve(async (req) => {
      là avec une cible : un paiement en ligne, compté ailleurs. */
   if (SERVICE) {
     const admin = createClient(SUPABASE_URL, SERVICE, { auth: { persistSession: false } });
-    const { data: deja } = await admin.from('payments').select('data').eq('id', ref).maybeSingle();
+    /* LA TRANSACTION SOUS TOUTES SES FORMES (seconde relecture A6) : la
+       référence tapée, l'autre forme (« rcp_… » ou sans), et l'identifiant
+       sous lequel KkiaPay l'a reconnue. Le filet de KkiaPay l'inscrit sous
+       SON identifiant : chercher la seule forme tapée la manquait. */
+    const formes = [...new Set([...lesIdentifiantsPossibles(ref), idQuiRepond])];
+    const { data: dejaLues } = await admin.from('payments').select('id,data').in('id', formes).limit(4);
+    const lues = (dejaLues ?? []) as { id: string; data: any }[];
     /* UN PAIEMENT EN LIGNE PLUS COURT QUE SON DÛ (1er décembre 2026, A6) :
        `kkiapay-webhook` l'inscrit sans `partnerId`, sa cible gardée à part
        (`cibleVisee`), « à rapprocher ». Ce n'est pas un paiement du TPE : le
        ranger sur une pièce le compterait deux fois. Comme `recuDuRegistre`. */
-    if (deja && (String(deja.data?.partnerId ?? '').trim() || String(deja.data?.cibleVisee ?? '').trim() || String(deja.data?.aRapprocher ?? '').trim())) {
+    if (lues.some((deja) => String(deja.data?.partnerId ?? '').trim() || String(deja.data?.cibleVisee ?? '').trim() || String(deja.data?.aRapprocher ?? '').trim())) {
       return json({ ok: false, raison: 'deja-en-ligne', version: VERSION });
     }
-    if (!deja) {
+    /* Déjà au registre sous une autre forme : elle n'y entre pas une seconde fois. */
+    if (lues.length === 0) {
       const { error } = await admin.from('payments').insert({
         id: ref,
         branch_id: branchId || null,

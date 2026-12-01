@@ -116,11 +116,15 @@ function ChampDuNumero({ valeur, onChange, autoFocus }: { valeur: string; onChan
     (`geste`), et le geste se dit au Trône (`onGeste`) avant que la demande
     ne part. `masque` cache le bloc quand elle a choisi un autre moyen, SANS
     le démonter : une demande MTN en vol ne doit pas être oubliée en route. */
-export function PayerParMtn({ jeton, totalXof, pourboireXof, onOccupe, onRegle, masque, onOuverte, onGeste, geste }: {
+export function PayerParMtn({ jeton, totalXof, pourboireXof, onOccupe, onRegle, masque, onOuverte, onGeste, geste, bloque }: {
   jeton: string; totalXof: number; pourboireXof: number;
   onOccupe: (occupe: boolean) => void; onRegle: (payeXof: number, honore: boolean) => void;
   masque?: boolean; onOuverte?: (ouverte: boolean) => void;
   onGeste?: () => void;
+  /** Aucune demande ne part (seconde relecture A6) : un paiement en
+      vérification, ou une fenêtre KkiaPay ouverte il y a moins de
+      quatre-vingt-dix secondes. */
+  bloque?: boolean;
   /** Le bouton du geste, quand la page veut le sceau. */
   geste?: (o: { montantXof: number; disabled: boolean; onTenue: () => void }) => ReactNode;
 }) {
@@ -145,16 +149,16 @@ export function PayerParMtn({ jeton, totalXof, pourboireXof, onOccupe, onRegle, 
   if (d.k === 'attente') return <Attente montantXof={d.montantXof} />;
   /* LES 1,6 % DE MTN, AJOUTÉS (20 novembre 2026), comme le serveur les compte. */
   const frais = fraisAjoutesMtn(totalXof, tauxMtn);
-  const demande = () => { void lance(() => demandeParLeLien(jeton, lu ?? '', pourboireXof)); };
+  const demande = () => { if (bloque) return; void lance(() => demandeParLeLien(jeton, lu ?? '', pourboireXof)); };
   return (
     <div className="rg-mtn">
       <p className="rg-mtn-titre">Payer par MTN</p>
       <p className="rg-doux rg-petit">La demande arrive sur votre téléphone. Frais MTN ajoutés ({String(tauxMtn).replace('.', ',')} %) : {francs(frais)}.</p>
       <ChampDuNumero valeur={numero} onChange={setNumero} />
       {geste
-        ? geste({ montantXof: totalXof + frais, disabled: !lu || !estUnNumeroMtn(lu) || d.k === 'envoi', onTenue: () => { onGeste?.(); demande(); } })
+        ? geste({ montantXof: totalXof + frais, disabled: !!bloque || !lu || !estUnNumeroMtn(lu) || d.k === 'envoi', onTenue: () => { if (bloque) return; onGeste?.(); demande(); } })
         : (
-          <button type="button" className="rg-regler" disabled={!lu || !estUnNumeroMtn(lu) || d.k === 'envoi'}
+          <button type="button" className="rg-regler" disabled={!!bloque || !lu || !estUnNumeroMtn(lu) || d.k === 'envoi'}
             onClick={() => { onGeste?.(); demande(); }}>
             {d.k === 'envoi' ? 'Demande en cours…' : `Recevoir la demande MTN · ${francs(totalXof + frais)}`}
           </button>

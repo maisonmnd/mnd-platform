@@ -16,7 +16,9 @@
 --   4. un jeton de l'équipe : refusé dedans (`reserve_au_serveur`) ;
 --   5. les droits : ni anon ni l'équipe, le service seul ;
 --   6. payée puis annulée, le même versement rejoué : déjà posé, rien rangé
---      une seconde fois (relecture A6).
+--      une seconde fois (relecture A6) ;
+--   7. un autre poste pose d'abord, sans le merci ; son règlement arrive avec
+--      un merci de 1 000 : il passe du registre à la pièce, une fois.
 -- La réponse tient en une phrase : « TIENT » ou « NE TIENT PAS : … ».
 -- ═══════════════════════════════════════════════════════════════════════════
 
@@ -86,6 +88,30 @@ begin
   if coalesce((r ->> 'dejaVerse')::boolean, false) is not true
      or (select (data ->> 'aRapprocherXof')::numeric from public.payments where id = 'essai-0266-tx1') is distinct from 5000 then
     manque := manque || '6 : payée puis annulée, le versement rejoué se range une seconde fois'::text;
+  end if;
+
+  -- 7. Un autre poste pose d'abord, sans son merci ; son règlement arrive
+  --    ensuite avec un merci de 1 000 (seconde relecture A6) : le merci passe
+  --    du registre à la pièce, une fois.
+  insert into public.invoices (id, branch_id, data) values ('essai-0266-f2', null, jsonb_build_object(
+    'id', 'essai-0266-f2', 'kind', 'facture', 'status', 'envoyée', 'number', 'ESSAI-0266-2', 'date', to_char(now(), 'YYYY-MM-DD'),
+    'lines', jsonb_build_array(jsonb_build_object('label', 'Essai', 'qty', 1, 'unitXof', 12000, 'discountPct', 0)),
+    'globalDiscountPct', 0, 'payments', '[]'::jsonb));
+  insert into public.payments (id, branch_id, data) values ('essai-0266-tx3', null, jsonb_build_object(
+    'id', 'essai-0266-tx3', 'provider', 'kkiapay', 'amountXof', 13000, 'feesXof', 0, 'partnerId', 'reg-essai-0266-2', 'status', 'success', 'at', now()));
+  r := public.verse_sur_la_piece('essai-0266-f2', jsonb_build_object('id', 'kkia-essai-0266-tx3', 'montantXof', 13000, 'registre', 'essai-0266-tx3',
+    'trace', jsonb_build_object('transactionId', 'essai-0266-tx3')));
+  -- Une lecture (sans `rendsLeMerci`) ne déplace rien ; son règlement, si.
+  r := public.verse_sur_la_piece('essai-0266-f2', jsonb_build_object('id', 'kkia-essai-0266-tx3', 'montantXof', 13000, 'registre', 'essai-0266-tx3', 'pourboireChoisiXof', 1000));
+  if (r ->> 'pourboireXof')::numeric is distinct from 0 then manque := manque || '7 : une lecture a déplacé le merci'::text; end if;
+  r := public.verse_sur_la_piece('essai-0266-f2', jsonb_build_object('id', 'kkia-essai-0266-tx3', 'montantXof', 13000, 'registre', 'essai-0266-tx3', 'pourboireChoisiXof', 1000, 'rendsLeMerci', true));
+  perform public.verse_sur_la_piece('essai-0266-f2', jsonb_build_object('id', 'kkia-essai-0266-tx3', 'montantXof', 13000, 'registre', 'essai-0266-tx3', 'pourboireChoisiXof', 1000, 'merciSeulement', true));
+  select data into d from public.invoices where id = 'essai-0266-f2';
+  select data into p from public.payments where id = 'essai-0266-tx3';
+  if (r ->> 'pourboireXof')::numeric is distinct from 1000 or (d ->> 'tipXof')::numeric is distinct from 1000
+     or (d -> 'reglementsEnLigne' -> 0 ->> 'pourboireXof')::numeric is distinct from 1000
+     or p ? 'aRapprocherXof' or jsonb_array_length(d -> 'payments') <> 1 then
+    manque := manque || '7 : le merci arrivé après un autre poste ne passe pas du registre à la pièce, une fois'::text;
   end if;
 
   raise exception 'ESSAI 0266 : %. Tout est annule.',

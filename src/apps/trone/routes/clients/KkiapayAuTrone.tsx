@@ -4,7 +4,7 @@ import { fmtMoney } from '../../../../shared/currency';
 import { useAppointments } from '../../../../shared/agenda';
 import { useInvoices } from '../../../../shared/finance';
 import { adresseDuLien, poseLeLienDeReglement } from '../../../../shared/regler-la-seance';
-import { lisLeLien, noteLeChoix, regleLeLien, type PageDuLien } from '../../../../shared/regler-la-seance-serveur';
+import { lisLeLien, noteLeChoix, regleLeLien, veilleLeLien, type PageDuLien } from '../../../../shared/regler-la-seance-serveur';
 import { etatDuLien, laPieceDuRdv, type PieceLue } from '../../../../shared/regler-la-seance-pur';
 import { estUnePanneDeKkiapay, payWithKkiapay } from '../../../../shared/kkiapay-widget';
 import { estUnNumeroMtn, msisdnDe } from '../../../../shared/collecte-mtn-pur';
@@ -238,12 +238,14 @@ export function QrDuReglementEnLigne({ rdvId, currency, emetLaPiece, onRegle, on
   useEffect(() => {
     if (etat.k === 'qr' && lu.etat === 'reglee' && regleEnLigne === null) setRegleEnLigne(lu.recuXof);
   }, [etat.k, lu.etat, lu.recuXof, regleEnLigne]);
-  /* Et la fonction, relue doucement : la synchro peut avoir du retard. */
+  /* Et la fonction, relue doucement : la synchro peut avoir du retard. Une
+     VEILLE (seconde relecture A6) : elle ne pose rien — c'est la page de la
+     cliente, qui connaît son merci, qui pose — et elle a son propre seau. */
   useEffect(() => {
     if (etat.k !== 'qr' || regleEnLigne !== null) return;
     const jeton = etat.jeton;
     const t = window.setInterval(() => {
-      void lisLeLien(jeton).then((r) => {
+      void veilleLeLien(jeton).then((r) => {
         if (vivant.current && r.page?.etat === 'reglee') setRegleEnLigne(r.page.recuXof);
       });
     }, RELECTURE_MS);

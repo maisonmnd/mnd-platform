@@ -4,7 +4,7 @@ import { abandonneLePaiementKkiapay, estUneFenetreFermee, estUnePanneDeKkiapay, 
 import { msisdnDe } from '../../shared/collecte-mtn-pur';
 import { TexteFon } from '../../ds/fon';
 import { inviteAUnePart, laGamme, ajouteALaGamme, retireDeLaGamme, lisLeLien, noteLeChoix, poseLeSceau, regleLeLien, repondsAuProchainRituel, type PageDuLien } from '../../shared/regler-la-seance-serveur';
-import { avantDeRouvrir } from '../../shared/une-seule-porte-pur';
+import { ATTENTE_APRES_KKIAPAY_DITE, avantDeRouvrir, finDeLAttente } from '../../shared/une-seule-porte-pur';
 import { attenteDeLaPiece, retourAMaCouronne } from '../../shared/terminer-et-regler-serveur';
 import { RE_DEMANDE_DU_LIEN } from '../../shared/regler-par-fedapay-pur';
 import { ATTENTE_FEDAPAY_LECTURES, ATTENTE_FEDAPAY_MS, statutFedaPay } from '../../shared/regler-par-fedapay-serveur';
@@ -169,8 +169,35 @@ export default function App() {
       décembre 2026) : la fonction le dit à la lecture ; tant qu'il est là,
       aucune fenêtre ne se rouvre. */
   const enVerification = useRef(false);
+  /* ET TOUS LES RAILS SE FERMENT (seconde relecture A6) : la vérification
+     vit aussi dans l'état de la page, pour que MTN et FedaPay se ferment
+     comme KkiaPay — un paiement en vérification ne se paie sur aucun rail. */
+  const [enVerif, setEnVerif] = useState(false);
+  const marqueEnVerification = (v: boolean) => { enVerification.current = v; setEnVerif(v); };
   const paiementEnVerificationDit = (xof: unknown): string =>
     `Un paiement${Number(xof) > 0 ? ` de ${francs(Number(xof))}` : ''} est arrivé chez KkiaPay et la Maison le vérifie. Inutile de payer une seconde fois.`;
+  /* QUATRE-VINGT-DIX SECONDES APRÈS UNE FENÊTRE KKIAPAY (seconde relecture
+     A6) : refermée, ou la page rechargée juste après l'avoir ouverte, la
+     demande de Mobile Money peut encore attendre sur son téléphone. Aucun
+     rail ne se rouvre, et la page le dit. L'instant de l'ouverture vit dans
+     le stockage de la page : un rechargement le retrouve. */
+  const cleDeLOuverture = `mnd_regler_kkiapay_ouvert_${jeton}`;
+  const lisLOuverture = (): number | null => {
+    try { return finDeLAttente(window.localStorage.getItem(cleDeLOuverture), Date.now()); } catch { return null; }
+  };
+  const noteLOuverture = () => { try { window.localStorage.setItem(cleDeLOuverture, String(Date.now())); } catch { /* stockage fermé */ } };
+  const oublieLOuverture = () => { try { window.localStorage.removeItem(cleDeLOuverture); } catch { /* stockage fermé */ } };
+  const [attenteJusqua, setAttenteJusqua] = useState<number | null>(() => lisLOuverture());
+  useEffect(() => {
+    if (attenteJusqua === null) return;
+    /* Une fenêtre laissée (refermée, ou avant un rechargement) : la note se
+       relira avant la suivante, l'attente passée. */
+    aRenonce.current = true;
+    const t = window.setTimeout(() => setAttenteJusqua(null), Math.max(0, attenteJusqua - Date.now()) + 50);
+    return () => window.clearTimeout(t);
+  }, [attenteJusqua]);
+  const railsFermes = enVerif || attenteJusqua !== null;
+  const railsFermesDit = attenteJusqua !== null ? 'Vérifiez d’abord votre téléphone' : 'La Maison vérifie votre paiement';
   /* LE SECOURS FEDAPAY (12 novembre 2026, lot C) : KkiaPay ne peut pas
      s'ouvrir (sans clé, d'emblée ; script injoignable ou erreur technique,
      au toucher). Elle annule elle-même : rien ne change. */
@@ -205,7 +232,7 @@ export default function App() {
     }
     const p = r.page;
     setAccordADemander(r.accordADemander === true);
-    enVerification.current = !!r.enVerification;
+    marqueEnVerification(!!r.enVerification);
     if (r.enVerification && p.etat === 'a-regler') setSouci(paiementEnVerificationDit(r.enVerification.montantXof));
     /* Elle a terminé elle-même : le Trône prépare sa pièce. La page attend,
        et le dit ; au bout de trois minutes, le comptoir reste là. */
@@ -253,7 +280,7 @@ export default function App() {
     derniereRelecture.current = maintenant;
     const r = await lisLeLien(jeton);
     if (!r.ok || !r.page) return;
-    enVerification.current = !!r.enVerification;
+    marqueEnVerification(!!r.enVerification);
     const p = r.page;
     setEcran((e) => {
       if (e.k !== 'page') return e;
@@ -315,6 +342,10 @@ export default function App() {
   };
 
   const regle = async (p: PageDuLien) => {
+    /* Une fenêtre ouverte il y a moins de quatre-vingt-dix secondes (dans cet
+       onglet ou un autre, avant un rechargement) : rien ne se rouvre. */
+    const fin = lisLOuverture();
+    if (fin !== null) { setAttenteJusqua(fin); return; }
     setSouci('');
     setEcran({ k: 'paiement', page: p });
     /* ELLE A DÉJÀ RENONCÉ UNE FOIS : un paiement parti de son téléphone après
@@ -326,10 +357,18 @@ export default function App() {
       /* UN PAIEMENT ARRIVÉ ET PAS ENCORE POSÉ (relecture A6, 1er décembre
          2026) : la fenêtre refermée pendant que le Mobile Money attendait,
          elle a approuvé sur son téléphone. Aucune fenêtre ne se rouvre. */
-      if (r.ok) enVerification.current = !!r.enVerification;
+      if (r.ok) marqueEnVerification(!!r.enVerification);
       if (avantDeRouvrir(r) === 'en-verification') {
         setEcran({ k: 'page', page: r.page?.etat === 'a-regler' ? r.page : p });
         setSouci(paiementEnVerificationDit(r.enVerification?.montantXof));
+        return;
+      }
+      /* LA RELECTURE EN PANNE NE ROUVRE RIEN (seconde relecture A6) : ouvrir
+         à l'aveugle, c'était rouvrir KkiaPay sur un paiement peut-être déjà
+         arrivé. Elle réessaie dans un instant. */
+      if (avantDeRouvrir(r) === 'relire') {
+        setEcran({ k: 'page', page: p });
+        setSouci('Votre note n’a pas pu se relire. Réessayez dans un instant.');
         return;
       }
     }
@@ -338,6 +377,7 @@ export default function App() {
        serveur, et le filet pose un paiement que seul KkiaPay aurait vu,
        tout de suite, avec ce merci. */
     noteLeChoix(jeton, { pourboireXof: p.pourboire ? pourboire : 0, resteVuXof: p.resteXof });
+    noteLOuverture();
     /* LE MOYEN QU'ELLE A CHOISI OUVRE SA FENÊTRE (23 novembre 2026) : la
        carte ouvre la carte, Moov et Celtiis ouvrent le mobile money avec son
        numéro déjà écrit. Le foyer et le règlement d'avance, qui ne choisissent
@@ -354,6 +394,11 @@ export default function App() {
       })).transactionId;
     } catch (e) {
       setEcran({ k: 'page', page: p });
+      /* QUATRE-VINGT-DIX SECONDES (seconde relecture A6) : la fenêtre s'est
+         ouverte, une demande peut attendre sur son téléphone ; aucun rail
+         ne se rouvre. KkiaPay en panne : la fenêtre ne s'est jamais
+         ouverte, rien ne retient FedaPay. */
+      if (estUnePanneDeKkiapay(e)) { oublieLOuverture(); setAttenteJusqua(null); } else setAttenteJusqua(lisLOuverture());
       /* ELLE A REFERMÉ LA FENÊTRE, ou touché « Changer de moyen » : sa note
          revient, ses moyens se libèrent, et rien ne s'écrit en rouge — elle
          n'a rien raté, elle a changé d'avis. */
@@ -364,6 +409,9 @@ export default function App() {
       return;
     }
     const r = await regleLeLien(jeton, transactionId, { pourboireXof: p.pourboire ? pourboire : 0, resteVuXof: p.resteXof });
+    /* La fenêtre a rendu sa transaction : elle ne retient plus rien. */
+    oublieLOuverture();
+    setAttenteJusqua(null);
     /* LA NOTE A CHANGÉ PENDANT QU'ELLE PAYAIT (1er décembre 2026, A6) : un
        soin ajouté, son paiement ne couvre pas tout. Il est posé ; la page
        relit ce qui reste et le dit, sans rien rouvrir seule. */
@@ -382,6 +430,11 @@ export default function App() {
       return;
     }
     setEcran({ k: 'page', page: p });
+    /* UN REFUS APRÈS UN PAIEMENT (seconde relecture A6) : l'argent est chez
+       KkiaPay. Tous les rails se ferment, la note se relit bientôt, et
+       seule la Maison, à la lecture, les rouvre. */
+    marqueEnVerification(true);
+    relisBientot();
     setSouci(r.error === 'deja_reglee'
       ? 'Cette séance était déjà réglée : la Maison vous rendra ce paiement.'
       : 'Votre paiement est enregistré chez KkiaPay, la Maison le vérifie. Inutile de payer une seconde fois.');
@@ -392,6 +445,9 @@ export default function App() {
      seconde. L'argent n'entre qu'ensuite, avec `regleLeLien`, et seulement
      sur la réponse de KkiaPay : une page rejouée ne paie donc rien. */
   const poserLeSceau = async (p: PageDuLien): Promise<void> => {
+    /* Rien ne part, pas même le geste au Trône, dans les quatre-vingt-dix secondes. */
+    const fin = lisLOuverture();
+    if (fin !== null) { setAttenteJusqua(fin); return; }
     if (!p.tetes && !p.sansPiece) {
       const rail: string = moyen === 'mtn' && !mtnOuvert ? 'kkiapay' : moyen;
       void poseLeSceau(jeton, rail);
@@ -636,12 +692,18 @@ export default function App() {
                 vient de la fonction collecte-mtn, la page ne donne que le
                 numéro et le merci. Le foyer et le règlement d'avance restent
                 à KkiaPay. */}
+            {/* RIEN NE SE ROUVRE, SUR AUCUN RAIL (seconde relecture A6) :
+                quatre-vingt-dix secondes après une fenêtre KkiaPay, ou tant
+                qu'un paiement est en vérification. La page le dit, quel que
+                soit le moyen choisi. */}
+            {attenteJusqua !== null && ecran.k !== 'paiement' && <p className="rg-souci" role="status">{ATTENTE_APRES_KKIAPAY_DITE}</p>}
+            {enVerif && attenteJusqua === null && !souci && <p className="rg-souci" role="status">{paiementEnVerificationDit(0)}</p>}
             {!p.sansPiece && !p.tetes && (
               <PayerParMtn jeton={jeton} totalXof={total} pourboireXof={p.pourboire ? pourboire : 0} onOccupe={setMtnOccupe}
-                masque={moyen !== 'mtn'} onOuverte={setMtnOuvert}
+                masque={moyen !== 'mtn'} onOuverte={setMtnOuvert} bloque={railsFermes}
                 onGeste={() => { void poseLeSceau(jeton, 'mtn'); }}
                 geste={(o) => <Sceau montantXof={o.montantXof} disabled={o.disabled} onTenue={o.onTenue}
-                  dit={o.disabled ? 'Votre numéro MTN d’abord' : 'Maintenez le sceau une seconde'} />}
+                  dit={railsFermes ? railsFermesDit : o.disabled ? 'Votre numéro MTN d’abord' : 'Maintenez le sceau une seconde'} />}
                 onRegle={(paye, honore) => setEcran({ k: 'reglee', page: { ...p, resteXof: 0 }, paye, honore })} />
             )}
             {/* LE RETOUR DE FEDAPAY (12 novembre 2026, lot C) : tant que sa
@@ -671,8 +733,8 @@ export default function App() {
                     {numeroKkia.replace(/\D/g, '').length >= 10 && !numeroLu && <span className="rg-doux rg-petit">Ce numéro ne se lit pas : dix chiffres, commençant par 01.</span>}
                   </label>
                 )}
-                <Sceau montantXof={total} disabled={ecran.k === 'paiement' || mtnOccupe || (parMobile && !p.sansPiece && !p.tetes && !numeroLu)}
-                  dit={ecran.k === 'paiement' ? 'Paiement en cours…' : parMobile && !p.sansPiece && !p.tetes && !numeroLu ? `Votre numéro ${nomDuMoyen} d’abord` : 'Maintenez le sceau une seconde'}
+                <Sceau montantXof={total} disabled={ecran.k === 'paiement' || mtnOccupe || railsFermes || (parMobile && !p.sansPiece && !p.tetes && !numeroLu)}
+                  dit={ecran.k === 'paiement' ? 'Paiement en cours…' : railsFermes ? railsFermesDit : parMobile && !p.sansPiece && !p.tetes && !numeroLu ? `Votre numéro ${nomDuMoyen} d’abord` : 'Maintenez le sceau une seconde'}
                   onTenue={() => { void poserLeSceau(p); }} />
                 {/* TOUJOURS UNE SORTIE (23 novembre 2026, « on ne peut plus
                     revenir en arrière et modifier ») : pendant le paiement,
@@ -695,7 +757,7 @@ export default function App() {
                 KkiaPay, comme pour MTN). Rien ne paraît quand KkiaPay marche. */}
             {(kkiaEnPanne || (!!retourFp && retourFp !== 'lecture')) && (!p.sansPiece && !p.tetes
               ? <PayerParFedaPay jeton={jeton} reste={p.resteXof} merciXof={p.pourboire ? pourboire : 0} merciPermis={p.pourboire}
-                  bloque={mtnOccupe || ecran.k === 'paiement' || retourFp === 'lecture'} />
+                  bloque={mtnOccupe || ecran.k === 'paiement' || retourFp === 'lecture' || railsFermes} />
               : <p className="rg-doux rg-petit rg-centre">Le paiement en ligne ne répond pas pour l’instant. Réessayez dans un moment, ou réglez à l’accueil.</p>)}
 
             {/* PLUS DE TAP & GO ICI — 25 octobre 2026 (« le Tap & Go n'est
