@@ -170,11 +170,18 @@ dit('... A encaisser : le calcul de l agent des encaissements, le chiffre Impaye
 dit('... Sans justificatif et Divers a ranger, aux Depenses : le calcul de l agent de la comptabilite, comptes et francs', [true, true, true],
   [depenses.includes('depensesSansJustificatif(toutesLesDepenses, branch.id, debutDuMoisEnCours)'), depenses.includes('rangementsProposes(toutesLesDepenses, branch.id)'),
     depenses.includes("'Sans justificatif · Divers à ranger', `${sansJustificatif.length} · ${diversARanger.length}`")]);
-dit('... Bons a preparer, au Stock & Achats : le calcul de l agent du stock, la tuile ouvre les Achats', [true, true, true],
-  [stock.includes('reappro(produits, mouvements, branch.id)'), stock.includes('gammeAReassortir(gamme, SEUIL)'),
-    /* Depuis les achats simplifiés (1er décembre 2026), « les Achats » sont
-       l'onglet « lesachats », son tableau de bord d'abord. */
-    /<small>Bons à préparer<\/small>/.test(stock) && /onClick=\{\(\) => setOnglet\('lesachats'\)\}[^>]*title="Ouvre les Achats/.test(stock)]);
+/* 1er DÉCEMBRE 2026 (le stock simplifié, maquette P1M8MT7L…, « construis ») :
+   le bandeau « Bons à préparer » a quitté la page. Le calcul de l'agent du
+   stock (`reappro`, la liste de courses) est la tuile « À racheter », la même
+   au stock et aux Achats ; au stock, son bouton ouvre les Achats (l'onglet
+   « lesachats »), où l'achat se prépare. La Gamme sous son seuil se lit sur
+   chaque ligne du stock (« Bientôt à racheter »). */
+const leStock = sansCommentaires('src/apps/trone/routes/vente/stock/LeStock.tsx');
+const lesAchats = sansCommentaires('src/apps/trone/routes/vente/LesAchats.tsx');
+dit('... A racheter, au Stock & Achats : le calcul de l agent du stock, la tuile du stock ouvre les Achats', [true, true, true],
+  [leStock.includes('reappro(s.fiches, s.mouvements, s.branch.id)') && lesAchats.includes('reappro(produits, mouvements, branch.id)'),
+    leStock.includes('<span className="trv-ach-tuile__nom">À racheter</span>') && lesAchats.includes('<span className="trv-ach-tuile__nom">À racheter</span>'),
+    leStock.includes('<Button size="sm" variant="ghost" onClick={onAchats}>Préparer l’achat</Button>') && stock.includes("onAchats={() => va('lesachats')}")]);
 dit('... Les 14 prochains jours, aux Previsions : l ordinaire par reperesParJour, le jour creux du Carnet, pas de Proposer aux reprises', [true, true, true, false],
   /* 11 novembre 2026, prévisions refaites (Y.) : le tableau devient une bande
      de quatorze cases ; chacune dit ses posés, et l'ordinaire ou le manque. */

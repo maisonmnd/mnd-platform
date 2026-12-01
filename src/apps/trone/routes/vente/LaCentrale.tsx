@@ -49,8 +49,10 @@ import { LesEquipements } from './CentraleEquipements';
 
 type Vue = 'panier' | 'comparer' | 'cycle' | 'catalogues' | 'produits' | 'equipements';
 
-export default function LaCentrale({ onVoirLesAchats }: { onVoirLesAchats: () => void }) {
-  const [vue, setVue] = useState<Vue>('panier');
+/* `vueDeDepart` : « Plus › les équipements » du stock ouvre ici leur vue
+   (1er décembre 2026, le stock simplifié). Absent, le panier, comme avant. */
+export default function LaCentrale({ onVoirLesAchats, vueDeDepart }: { onVoirLesAchats: () => void; vueDeDepart?: Vue }) {
+  const [vue, setVue] = useState<Vue>(vueDeDepart ?? 'panier');
   return (
     <div style={{ marginTop: 14 }}>
       <Segs<Vue>

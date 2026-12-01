@@ -636,12 +636,74 @@ export function reprendreGamme(branchId: string, date: string): number {
   return fiches.length;
 }
 
+/* ── TOUT PRODUIT A SA FICHE — 1er décembre 2026 (« Le stock simplifié ») ──
+   Sur les six ventes de produits de l'automne, quatre n'ont pas touché le
+   journal : leur produit avait été créé au Catalogue, sans fiche, et la
+   Caisse baissait l'ancien compteur. Désormais le premier geste qui touche le
+   stock d'un produit de la Gamme (une vente, un + ou un −, une correction, sa
+   création) lui donne sa fiche, comme `reprendreGamme` le fait pour tous : la
+   fiche Revente liée, et le compteur du jour en « Inventaire initial ».
+
+   L'IDENTIFIANT EST CELUI DU PRODUIT, pas un tirage : deux postes qui vendent
+   le même produit au même instant écrivent la MÊME fiche et le MÊME premier
+   mouvement, pas deux fiches dont le miroir ferait la somme.
+
+   Les attentions à la carte n'en reçoivent pas : leur réserve se compte chez
+   elles (shared/attentions, `sortLesArticlesVendus`). */
+export const CATEGORIES_SANS_FICHE: readonly string[] = ['attentions'];
+export const idDeLaFicheDeGamme = (catalogProductId: string): string => `stk-g-${catalogProductId}`;
+
+/** La fiche du produit de la Gamme : celle qui existe, sinon une neuve. Rien
+    sur un poste froid (la fiche existe peut-être au serveur), rien sans
+    branche, rien pour un produit que la Gamme ne connaît pas, rien quand une
+    fiche liée existe mais a été désactivée : l'appelant garde l'ancien chemin. */
+export function assureLaFiche(
+  catalogProductId: string,
+  branchId: string | undefined,
+  date: string,
+  champs?: Partial<Pick<ProduitStock, 'prixAchatXof' | 'fournisseurId' | 'seuilAlerte' | 'stockCible' | 'unite'>>,
+): ProduitStock | undefined {
+  const existe = fichePourGamme(catalogProductId, branchId);
+  if (existe) return existe;
+  if (!branchId || !tablePrete('stock_produits') || journalFroid()) return undefined;
+  const g = productsStore.get().find((p) => p.id === catalogProductId);
+  if (!g || CATEGORIES_SANS_FICHE.includes(g.categoryId)) return undefined;
+  const existants = produitsStockStore.get();
+  if (existants.some((p) => p.catalogProductId === catalogProductId)) return undefined;
+  const id = idDeLaFicheDeGamme(catalogProductId);
+  if (existants.some((p) => p.id === id)) return undefined;
+  const fiche: ProduitStock = {
+    id, branchId,
+    code: prochainCodeProduit('revente', existants, branchId),
+    nom: g.name,
+    famille: 'revente',
+    unite: champs?.unite?.trim() || 'pièce',
+    prixAchatXof: Math.max(0, champs?.prixAchatXof ?? 0),
+    fournisseurId: champs?.fournisseurId || undefined,
+    seuilAlerte: champs?.seuilAlerte ?? 3,
+    stockCible: champs?.stockCible ?? Math.max(g.stock, 6),
+    actif: true,
+    catalogProductId,
+  };
+  produitsStockStore.set((prev) => (prev.some((p) => p.id === id) ? prev : [...prev, fiche]));
+  /* Le compteur du jour, négatif compris : il dit ce qui a été vendu de trop. */
+  if (g.stock !== 0) {
+    const mid = `mvt-ini-${catalogProductId}`;
+    mouvementsStockStore.set((prev) => (prev.some((m) => m.id === mid) ? prev : [...prev, {
+      id: mid, branchId, date, type: 'ajustement' as const, produitId: id, quantite: g.stock, note: 'Inventaire initial',
+    }]));
+  }
+  recalculeMiroir(new Set([catalogProductId]));
+  return fiche;
+}
+
 /** Poser une quantité constatée depuis un écran Gamme : l'écart s'écrit contre
     le stock DÉRIVÉ de la fiche — jamais contre le miroir, qui peut être en
-    retard d'une synchronisation. Rend faux si la fiche n'existe pas encore —
-    l'appelant garde alors l'ancien chemin. */
+    retard d'une synchronisation. Rend faux si la fiche n'existe pas encore et
+    ne peut pas naître (`assureLaFiche`) — l'appelant garde alors l'ancien
+    chemin. */
 export function corrigerStockGamme(catalogProductId: string, nouvelleQuantite: number, note: string, date: string, branchId?: string): boolean {
-  const fiche = fichePourGamme(catalogProductId, branchId);
+  const fiche = assureLaFiche(catalogProductId, branchId, date);
   if (!fiche) return false;
   ajusterStock(fiche, nouvelleQuantite, note, date);
   return true;
@@ -652,7 +714,7 @@ export function corrigerStockGamme(catalogProductId: string, nouvelleQuantite: n
     synchronisation, un écart de ±4 pour un seul clic. Rend faux sans fiche. */
 export function bougerStockGamme(catalogProductId: string, delta: number, note: string, date: string, branchId?: string): boolean {
   if (!delta) return false;
-  const fiche = fichePourGamme(catalogProductId, branchId);
+  const fiche = assureLaFiche(catalogProductId, branchId, date);
   if (!fiche) return false;
   ecrireMouvement({
     branchId: fiche.branchId, date, type: 'ajustement', produitId: fiche.id,
@@ -676,7 +738,8 @@ export const fichePourGamme = (catalogProductId: string, branchId?: string): Pro
     encore — la Caisse décrémente alors l'ancien compteur, comme avant. */
 export function venteGamme(catalogProductId: string, quantite: number, reference: string, date: string, branchId?: string): boolean {
   if (quantite <= 0) return false;
-  const fiche = fichePourGamme(catalogProductId, branchId);
+  /* Sans fiche, elle naît ici (`assureLaFiche`) : la vente va au journal. */
+  const fiche = assureLaFiche(catalogProductId, branchId, date);
   if (!fiche) {
     /* POSTE FROID sans fiche en cache : elle existe peut-être au serveur. On
        diffère la sortie ; rendre VRAI évite à la Caisse d'écrire l'ancien
@@ -965,7 +1028,7 @@ function rejoueAttente(): void {
       const fiche = produitsStockStore.get().find((p) => p.id === g.produitId);
       if (fiche) ajusterStock(fiche, g.quantite, g.note, g.date);
     } else {
-      const fiche = fichePourGamme(g.catalogProductId, g.branchId);
+      const fiche = assureLaFiche(g.catalogProductId, g.branchId, g.date);
       if (fiche) {
         ecrireMouvement({
           branchId: fiche.branchId, date: g.date, type: 'sortie_vente',

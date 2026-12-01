@@ -30,7 +30,7 @@ import { useClients } from '../../../../shared/clients';
 import { apptNetXof, useServicesById, DrillModal, dayOf, todayISO, type Drill } from '../clients/_shared';
 import { scalesWithModel, suitLeModeleRegle, useModelBands, useBandSets, bandRange, sortedBands, forfaitPriceXof, regimeTarifaire, gestesDe, type PersonalPricing, type ModelBand } from '../../../../shared/pricing';
 import { FILL_DESCRIPTIONS, REWRITE_DESCRIPTIONS, DESC_REV } from './serviceDescriptions';
-import { bougerStockGamme, corrigerStockGamme, litQuantite } from '../../../../shared/stock';
+import { assureLaFiche, bougerStockGamme, corrigerStockGamme, litQuantite } from '../../../../shared/stock';
 import { prixApresRemisePct } from '../../../../shared/arrondi-des-remises-pur';
 import { nomEtEnClair } from '../../../../shared/en-clair-pur';
 import './vente.css';
@@ -1087,7 +1087,12 @@ export default function Catalogue() {
       patchProd(prodForm.id, { categoryId: prodForm.categoryId, name: prodForm.name.trim(), priceXof: price, stock });
     } else {
       const maxOrder = prodsOf(prodForm.categoryId).reduce((m, p) => Math.max(m, p.order), 0);
-      setProducts((prev) => [...prev, { id: uid(), categoryId: prodForm.categoryId, name: prodForm.name.trim(), priceXof: price, stock, order: maxOrder + 1 }]);
+      /* TOUT PRODUIT A SA FICHE (1er décembre 2026, le stock simplifié) : né
+         ici, il reçoit aussitôt sa fiche d'inventaire, son stock de départ en
+         « Inventaire initial ». Sa première vente baissera le stock. */
+      const id = uid();
+      setProducts((prev) => [...prev, { id, categoryId: prodForm.categoryId, name: prodForm.name.trim(), priceXof: price, stock, order: maxOrder + 1 }]);
+      assureLaFiche(id, branch.id, todayISO());
     }
     setProdForm(null);
   };
