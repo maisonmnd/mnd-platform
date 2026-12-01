@@ -314,7 +314,7 @@ dit('S4 une offre inconnue, une famille inconnue, une adresse entiere : rien ne 
   [forgee.ligne?.offre, forgee.ligne?.famille, forgee.ligne?.pageDOrigine]);
 const rituel = await demandeDe({
   telephone: '01 97 00 00 46', besoin: 'entretien', offre: 'reparer', page: '/consultation/', pageDOrigine: '/reparation-locks/', consultationId: 'cg-banc-1',
-  sesReponses: { pour: 'moi', locks: 'maison', etat: 'souci', observe: ['Quelques locks à reprendre'], souhaite: [], couronne: '120 locks · Medium', prixXof: 5000, fiche: [['Ce qui ne va pas', 'Quelques locks à reprendre'], ['x']] },
+  sesReponses: { pour: 'moi', locks: 'maison', etat: 'souci', observe: ['Quelques locks à reprendre'], souhaite: [], couronne: '120 locks · Medium', prixXof: 5000, fiche: [['Ce qui ne va pas', 'Quelques locks à reprendre'], ['x'], ['a', 'b', 'c']] },
   rendezVousRecommande: { rituel: [RETOUCHE], visio: false },
 });
 dit('S5 un rituel de la consultation : son offre (Reparer, plus « entretien » pour tout), ses reponses, le rendez-vous recommande, sa consultation', [
