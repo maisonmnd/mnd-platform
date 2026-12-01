@@ -72,10 +72,13 @@ const V = 'src/apps/trone/routes/vente/';
 const AU_TRONE = [
   ['fiche cliente : le prochain rendez-vous', `${C}Customers.tsx`, /`\$\{apptLabelDit\(upcoming, byId\)\} · \$\{upcoming\.master\}`/],
   ['fiche cliente : le rendez-vous prédit', `${C}Customers.tsx`, /`\$\{apptLabelDit\(predicted\.template, byId\)\} · /],
-  ['fiche cliente : les rendez-vous à venir', `${C}Customers.tsx`, /\{apptLabelDit\(a, byId\)\} · \{a\.master\}\s*\{a\.seriesIndex/],
+  /* LA FICHE EN PAGE (1er décembre 2026, La prochaine action, lot 2) : les
+     rendez-vous à venir et l'historique du carnet sont devenus Son histoire,
+     qui dit chaque rendez-vous par les mêmes mots. */
+  ['fiche cliente : son histoire (les rendez-vous à venir, l’historique du carnet)', `${C}fiche/SonHistoire.tsx`, /soin: apptLabelDit\(a, byId\), maitre:/],
   ['fiche cliente : ceux du foyer', `${C}Customers.tsx`, /\{' · '\}\{apptLabelDit\(a, byId\)\}\{a\.master/],
-  ['fiche cliente : l’historique du carnet', `${C}Customers.tsx`, /\{apptLabelDit\(a, byId\)\} · \{a\.master\}\s*\{a\.invoiceId/],
   ['fiche cliente : ses pièces', `${C}Customers.tsx`, /\.filter\(Boolean\)\.map\(\(l\) => libelleDit\(l, tousServices\)\)/],
+  ['fiche cliente : les pièces de son histoire', `${C}fiche/SonHistoire.tsx`, /\.filter\(Boolean\)\.map\(\(l\) => libelleDit\(l, services\)\)/],
   ['fiche cliente : le pas suivant', `${C}Customers.tsx`, /<b>\{nomDuSoinDit\(pasSuivantDeLaTete\)\}<\/b>/],
   ['fiche cliente : ses prix fermes', `${C}Customers.tsx`, /\{sv \? nomDuSoinDit\(sv\) : 'Prestation retirée du catalogue'\}/],
   ['fiche cliente : les étapes d’un protocole', `${C}Customers.tsx`, /nomEtEnClair\(e\.nom, enClairDe\(prestationDeLEtape\(e\.code\)\)\)/],
@@ -287,6 +290,7 @@ const PANNES = [
   ['un mot avec sa marque', SQL, '$t$lavage doux$t$', '$t$KLƆKLƆ™ lavage doux$t$'],
   /* Au Trône (1er décembre 2026). */
   ['la fiche cliente dit la marque seule', `${C}Customers.tsx`, '`${apptLabelDit(upcoming, byId)} · ${upcoming.master}`', '`${apptLabel(upcoming, byId)} · ${upcoming.master}`'],
+  ['son histoire dit la marque seule', `${C}fiche/SonHistoire.tsx`, 'soin: apptLabelDit(a, byId), maitre:', 'soin: a.serviceIds.join(\' + \'), maitre:'],
   ['apptLabel prend les mots en clair (ils partiraient dans les pièces)', `${C}_shared.tsx`, "apptServices(a, byId).map((s) => s.name).join(' + ') || a.forfait?.nom?.trim() || '—';", "apptServices(a, byId).map(nomDuSoinDit).join(' + ') || a.forfait?.nom?.trim() || '—';"],
   ['le nom court perd son sous-titre', SOURCE, "  if (!e) return nom;\n  return nomEtEnClair(nom.split(' · ')[0], e);", "  return nomEtEnClair(nom.split(' · ')[0], e);"],
   ['les menus disent la marque seule', 'src/apps/trone/routes/_ui.tsx', ': nomDuSoinDit(s)}', ': s.name}'],

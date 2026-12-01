@@ -15,7 +15,8 @@ import path from 'node:path';
      éloigne, « Aller à… » lit « dans 3 semaines » et y va ;
    · Trouver lit « 12/12 » et ouvre le Calendrier sur ce jour, mais laisse
      « mar » à Mariette ;
-   · le « + RDV » de la cliente montre la barre, sa date en cuivre, le fil des
+   · « Prendre un rendez-vous », sur sa fiche (le « + RDV » de la ligne
+     jusqu'au 1er décembre 2026), montre la barre, sa date en cuivre, le fil des
      seize semaines ; un saut, une semaine du fil et « Aujourd'hui » déplacent
      la semaine des places ; Entrée ne soumet pas la fenêtre ;
    · au téléphone (390 px), rien ne déborde.
@@ -168,10 +169,13 @@ try {
   const douze = hash.slice(-10);
   dit('… même déjà ouvert : l’écran suit l’adresse', (await texte('.tr-distance')) !== 'dans 3 semaines' && (await evalue(`document.body.innerText.includes('12')`)), await texte('.tr-distance'));
 
-  /* ── 3. LE « + RDV » DE LA CLIENTE ── */
-  await evalue(`location.hash = '#/customers'; true`);
+  /* ── 3. LE RENDEZ-VOUS DE LA CLIENTE ──
+     Le « + RDV » de la ligne est parti (1er décembre 2026, « plutôt besoin
+     d'info de son dernier RDV », Yéman) : il se prend depuis sa fiche, qui est
+     une page (La prochaine action, lot 2), par « Prendre un rendez-vous ». */
+  await evalue(`location.hash = '#/customers?id=cl-sena'; true`);
   await attend(1500);
-  dit('« + RDV » sur la ligne de la cliente', await cliqueSur('+ RDV'));
+  dit('« Prendre un rendez-vous » sur la fiche de la cliente', await cliqueSur('Prendre un rendez-vous'));
   await attend(900);
   if (!(await visible('.trc-rdv3__saut'))) { await cliqueSur('Changer le jour, l’heure ou le maître'); await attend(500); }
   dit('la barre « Aller à » vit dans Quand', await visible('#rdv-aller-a'));

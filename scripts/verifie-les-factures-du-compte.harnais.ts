@@ -65,15 +65,17 @@ dit(3, 'pour qui : la soignee nommee, sinon la tete du rituel, sinon la destinat
 
 /* == #5 -- UN CLIC SUR UNE PIECE OUVRE SON RENDEZ-VOUS (27 octobre 2026) ==
    « Ouvre le RDV, pas la facture » (Yeman) : la ligne ouvre le rendez-vous de
-   la piece par-dessus la fiche ; une vente sans rendez-vous ouvre sa facture,
-   fiche refermee (sinon elle s'ouvre derriere, invisible). */
+   la piece par-dessus la fiche ; une vente sans rendez-vous ouvre sa facture.
+   La fiche se refermait d'abord (un tiroir l'aurait cachee) ; depuis qu'elle
+   est une page (1er decembre 2026), la facture prend sa place et le retour y
+   ramene : la refermer d'abord croiserait deux navigations. */
 {
   const fiche = source('src/apps/trone/routes/clients/Customers.tsx');
-  dit(5, 'la ligne appelle ouvreLaPiece ; le rendez-vous de la piece par apptId puis invoiceId ; sinon la fiche se ferme avant la facture', [true, true, true, true], [
+  dit(5, 'la ligne appelle ouvreLaPiece ; le rendez-vous de la piece par apptId puis invoiceId ; sinon la facture prend la place de la fiche, sans la refermer d abord', [true, true, true, true], [
     fiche.includes('onClick={() => ouvreLaPiece(o)}') && !fiche.includes('onClick={() => navigate(`/factures?id=${o.id}`)}'),
     fiche.includes('(o.apptId ? carnetBranche.find((a) => a.id === o.apptId) : undefined) ?? carnetBranche.find((a) => a.invoiceId === o.id)'),
     fiche.includes('if (rdv) { setEditAppt(rdv); return; }'),
-    /onClose\(\);\s*navigate\(`\/factures\?id=\$\{o\.id\}`\);/.test(fiche),
+    /if \(rdv\) \{ setEditAppt\(rdv\); return; \}\s*navigate\(`\/factures\?id=\$\{o\.id\}`\);/.test(fiche),
   ]);
 }
 

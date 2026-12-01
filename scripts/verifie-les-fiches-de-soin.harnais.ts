@@ -30,7 +30,9 @@ dit('le Trone : adresse signee d une heure, jamais d ecrasement, PDF seulement',
   [comp.includes('createSignedUrl(`${dossier}/${nom}`, 3600)'), comp.includes("contentType: 'application/pdf', upsert: false"), comp.includes("refus('Seul un PDF se range ici.')")]);
 const fiche = lis('src/apps/trone/routes/clients/Customers.tsx');
 dit('la fiche : en tete de l onglet Documents', true,
-  /\{tab === 'docs' && \(\n\s*<div className="trc-docs-onglet">\n[^\n]*\n\s*<FichesDeSoin clientId=\{client\.id\} \/>/.test(fiche));
+  /* L'onglet Documents est devenu la section Documents de la fiche en page
+     (1er décembre 2026, La prochaine action, lot 2) : les fiches restent en tête. */
+  /<Section cle="documents"[^\n]*>\n\s*<div className="trc-docs-onglet">\n[^\n]*\n\s*<FichesDeSoin clientId=\{client\.id\} \/>/.test(fiche));
 
 console.log(`\n${ko ? `${ko} echec(s) sur ${n}.` : `Tout tient (${n} controles).`}`);
 process.exitCode = ko ? 1 : 0;

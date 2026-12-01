@@ -1,4 +1,4 @@
-import { Fragment, useEffect, useMemo, useRef, useState } from 'react';
+import { Fragment, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { asset } from '../../../../shared/asset';
 import { PageHead, WaLien } from '../_ui';
 import { Button, ChampTelephone, Field, Input, Modal, Select, Textarea, toast, alerte, demande, demandeUnTexte } from '../../../../ds/components';
@@ -65,10 +65,10 @@ import { PayAppointmentModal } from './actions';
 import { BoutonDuPoint, FenetreDuPoint } from '../vente/FenetreDuPoint';
 import { FenetreDesCivilites } from './FenetreDesCivilites';
 import { useSubscribers, usePlans, prixVenduXof, contratPourLaDate, type Subscriber } from '../equipe/data';
-import { Link, useNavigate, useSearchParams } from 'react-router-dom';
+import { Link, useLocation, useNavigate, useSearchParams } from 'react-router-dom';
 import { Camera, Search } from 'lucide-react';
 import {
-  Avatar, ClientPicker, Drawer, RdvModal, StatusPill, readImageDownscaled, type RdvInitial,
+  Avatar, ClientPicker, RdvModal, StatusPill, readImageDownscaled, type RdvInitial,
   addDaysISO, apptDueXof, apptLabelDit, apptResume, apptServices, apptNetXof, cadenceLabel, dureeEnClair, frLongAn,
   nomDuSoinDit, libelleDit,
   fromISO, predictNextVisit, relDays, timeToMin, todayISO, useBranchAppointmentsAvecEssais, useBranchClients, useServicesById, useClefDuTarif,
@@ -97,6 +97,24 @@ import LaRoutineDeSoins from './LaRoutineDeSoins';
 import { CIVILITES, civiliteNotee, estMuette, ficheAvecCivilite, prenomDevine, type Civilite } from '../../../../shared/civilite';
 import { ID_DES_VILLES, ListeDesVilles } from './_villes';
 import { nomEnFrancaisWa } from '../../../../shared/gestes-en-francais';
+/* LA PROCHAINE ACTION, LOT 2 (1er décembre 2026) : la liste allégée, la
+   recherche qui retrouve tout, la fiche en page, son histoire, ses sections. */
+import { useStaff as useMonProfil } from '../../../../shared/auth';
+import { staffAccessStore } from '../equipe/data';
+import { voitLesPrix } from '../index';
+import { VERS, ceQuiAttend } from '../../../../shared/prochaine-action-pur';
+import { dossiersOuvertsDe } from '../../../../shared/dossiers-pur';
+import { laClienteRepond, numeroVoile, rechercheEnCours } from '../../../../shared/recherche-des-clientes-pur';
+import { useActions } from '../../prochaine-action/useActions';
+import { useDossiers } from '../../prochaine-action/useDossiers';
+import { useDeclareLeContexte } from '../../prochaine-action/contexte-de-l-ecran';
+import { Section, useSectionsOuvertes, type CleDeSection } from './fiche/Section';
+import { SonHistoire } from './fiche/SonHistoire';
+import { DemandesOuvertes } from './fiche/DemandesOuvertes';
+import {
+  CeQuiLAttend, NOM_DES_COLONNES, NumeroVoile, ProchainRendezVous, enHautDeLaPage, gardeLaPositionDeLaListe,
+  gardeLaVueDuPoste, rendsLaPositionDeLaListe, reprendsLaVueGardee, useColonnesEnPlus, type ColonnesEnPlus,
+} from './fiche/la-liste';
 
 /* Customers — le CRM 360 : recherche, tri, indicateurs, segments, persona attribué,
    prochain RDV prédit, fiche complète (finances, présence Ma Couronne, commandes,
@@ -109,9 +127,10 @@ import { nomEnFrancaisWa } from '../../../../shared/gestes-en-francais';
    dit ce qui a été fait au dernier rendez-vous. La colonne des gestes de
    ligne (84 px) ne vit plus que dans les vues qui en ont : Diaspora
    (Retirer) et Sortie (Studio, La ramener). Un rendez-vous se prend
-   toujours par « Créer » ou depuis la fiche. */
-const GRID = '2.25fr 0.85fr 0.75fr 1.4fr 0.75fr 0.4fr 96px';
-const GRID_GESTES = `${GRID} 84px`;
+   toujours par « Créer » ou depuis la fiche.
+   LA GRILLE SE CALCULE (1er décembre 2026, La prochaine action) : cinq
+   colonnes par défaut, et celles qu'on ajoute par « Colonnes » (voir
+   `grille`, dans Customers). */
 
 type SortKey = 'nom' | 'modele' | 'visite' | 'depense' | 'points' | 'anniversaire';
 
@@ -580,18 +599,39 @@ export default function Customers() {
   const byId = useServicesById();
   const [personas] = usePersonas();
   const today = todayISO();
+  const location = useLocation();
+  /* QUI VOIT LES PRIX (`voitLesPrix`, routes/index) : Dépensé et la bande
+     « Ce qui presse » se taisent pour les autres. Les accès ne changent pas. */
+  const monProfil = useMonProfil();
+  const mesDomaines = useStore(staffAccessStore)[0][monProfil?.user_id ?? ''] ?? {};
+  const prixVisibles = voitLesPrix(monProfil?.role, mesDomaines);
+  /* CE QUI L'ATTEND (socle, lot 1) : rien tant que le lot 1 n'a pas atterri. */
+  const actions = useActions();
+  const maintenant = Date.now();
+  const [colonnes, basculeColonne] = useColonnesEnPlus();
+  const [filtresOuverts, setFiltresOuverts] = useState(false);
+  const [colonnesOuvertes, setColonnesOuvertes] = useState(false);
+  /* LA VUE GARDÉE (choix C10) : la recherche, le registre, les filtres et le
+     tri reviennent au retour d'une fiche, même après un rafraîchissement. */
+  const vueGardee = useMemo(() => reprendsLaVueGardee(), []);
+  const vueDe = <T extends string>(cle: string, permis: readonly T[], defaut: T): T =>
+    (typeof vueGardee[cle] === 'string' && (permis as readonly string[]).includes(vueGardee[cle] as string) ? vueGardee[cle] as T : defaut);
 
-  const [seg, setSeg] = useState('Tous');
+  const [seg, setSeg] = useState(() => (typeof vueGardee.seg === 'string' ? vueGardee.seg : 'Tous'));
   /* LE PALIER SE FILTRE COMME UN SEGMENT — 16 septembre 2026. « Mettre à
      jour la fiche des clientes selon leur rituel » : le palier n'est écrit
      nulle part, il se lit sur le carnet, la fiche le dit déjà. Ici on le
      rend lisible sans ouvrir cent fiches : une pastille par tête, et un
      filtre pour voir d'un coup qui est en Fondation, en Élévation, en
      Souveraineté, ou sans rituel honoré. */
-  const [palierFiltre, setPalierFiltre] = useState<'Tous' | Palier | 'Sans rituel'>('Tous');
-  const [query, setQuery] = useState('');
-  const [q, setQ] = useState('');
-  const [sort, setSort] = useState<SortKey>('nom');
+  const [palierFiltre, setPalierFiltre] = useState<'Tous' | Palier | 'Sans rituel'>(
+    () => vueDe<'Tous' | Palier | 'Sans rituel'>('palier', ['Tous', 'Sans rituel', ...LES_PALIERS], 'Tous'),
+  );
+  const [query, setQuery] = useState(() => (typeof vueGardee.query === 'string' ? vueGardee.query : ''));
+  const [q, setQ] = useState(() => (typeof vueGardee.query === 'string' ? vueGardee.query.trim() : ''));
+  const [sort, setSort] = useState<SortKey>(
+    () => vueDe<SortKey>('sort', ['nom', 'modele', 'visite', 'depense', 'points', 'anniversaire'], 'nom'),
+  );
   /* LE MODÈLE RANGE LE CARNET (26 août) — le barème des calibres, pour trier et
      regrouper les têtes par tranche de locks. Une tête sans comptage n'a pas de
      calibre : elle se range à part, à la fin, plutôt que d'être rangée de force
@@ -610,7 +650,9 @@ export default function Customers() {
     const b = calibreDeLaTete(c);
     return b ? (b.name?.trim() || bandRange(b, bandsCrm)) : 'Modèle non compté';
   };
-  const [focus, setFocus] = useState<Focus>('aucun');
+  const [focus, setFocus] = useState<Focus>(
+    () => vueDe<Focus>('focus', ['aucun', 'nouvelles', 'anniversaires', 'enligne', 'prixconvenu', 'bilans'], 'aucun'),
+  );
   /* Un second clic sur la même carte referme — sinon il faudrait chercher par où
      revenir. Et les anniversaires se rangent d'office du plus proche au plus
      lointain : sur cette liste-là, c'est la seule question qu'on se pose. Le
@@ -620,15 +662,29 @@ export default function Customers() {
     if (f === 'anniversaires' && focus !== 'anniversaires') setSort('anniversaire');
     else if (focus === 'anniversaires' && sort === 'anniversaire') setSort('nom');
   };
-  const [selId, setSelId] = useState<string | null>(null);
-  /* `?id=` ouvre une fiche précise depuis ailleurs — la recherche globale
-     (Trouver), demain d'autres écrans. On réagit au CHANGEMENT du paramètre,
-     jamais à chaque rendu : les clics de la liste gardent la main, et une
-     nouvelle navigation vers le même écran rouvre bien la fiche demandée. */
+  /* LA FICHE EST UNE PAGE, À SON ADRESSE (1er décembre 2026, choix C11).
+     `?id=` ouvrait le tiroir depuis Trouver, les Conversations, la cloche ;
+     il ouvre maintenant la page de la fiche, et un clic sur une ligne l'écrit
+     dans l'adresse. Le retour du navigateur ramène donc à la liste, telle
+     qu'on l'a laissée (la vue gardée, et la position).
+
+     `depuisLaListe` compte les fiches ouvertes depuis la liste (une fiche de
+     membre ouverte depuis une autre en ajoute une) : « ‹ Clientes » recule
+     d'autant, et une fiche ouverte depuis ailleurs revient à la liste. */
   const [params, setParams] = useSearchParams();
+  const selId = params.get('id');
+  const depuisLaListe = Number((location.state as { depuisLaListe?: number } | null)?.depuisLaListe ?? 0) || 0;
+  const ouvreLaFiche = (id: string) => {
+    gardeLaPositionDeLaListe();
+    navigate(`/customers?id=${encodeURIComponent(id)}`, { state: { depuisLaListe: 1 } });
+  };
+  const ouvreUneAutreFiche = (id: string) =>
+    navigate(`/customers?id=${encodeURIComponent(id)}`, { state: { depuisLaListe: depuisLaListe > 0 ? depuisLaListe + 1 : 0 } });
+  const fermeLaFiche = () => {
+    if (depuisLaListe > 0) navigate(-depuisLaListe);
+    else navigate('/customers');
+  };
   useEffect(() => {
-    const pid = params.get('id');
-    if (pid) setSelId(pid);
     /* UN FOCUS DEMANDÉ PAR L'ADRESSE — « les 38 bilans à remettre doivent
        mener exactement aux 38 » (Yéman). Le Tableau de bord ouvre le carnet
        déjà resserré sur ces têtes-là. */
@@ -675,7 +731,13 @@ export default function Customers() {
   const aValider = enAttente(declarations, branch.id);
 
   /* ----- Registres — La Maison, la Diaspora, les clientes de passage ----- */
-  const [view, setView] = useState<'maison' | 'diaspora' | 'passage' | 'visiteur' | 'sortie'>('maison');
+  const [view, setView] = useState<'maison' | 'diaspora' | 'passage' | 'visiteur' | 'sortie'>(
+    () => vueDe<'maison' | 'diaspora' | 'passage' | 'visiteur' | 'sortie'>('view', ['maison', 'diaspora', 'passage', 'visiteur', 'sortie'], 'maison'),
+  );
+  /* La vue se garde à chaque geste (sessionStorage, par onglet du poste). */
+  useEffect(() => {
+    gardeLaVueDuPoste({ query, view, seg, palier: palierFiltre, sort, focus });
+  }, [query, view, seg, palierFiltre, sort, focus]);
   const [diaQ, setDiaQ] = useState('');
 
   /* Le segment « Diaspora » doit exister dans la liste proposée aux fiches et à la
@@ -965,7 +1027,11 @@ export default function Customers() {
        parce que la troisième est de la Diaspora, et le chiffre mentirait. */
     /* L'AUDIENCE DU MARKETING passe avant tout (21 octobre 2026) : « Voir les
        38 » montre les 38 du même juge, registres et segments mis de côté. */
-    const base = membresDeLAudienceVue ? membresDeLAudienceVue : focus === 'nouvelles'
+    /* SAUF LA RECHERCHE (1er décembre 2026, choix C10) : dès qu'on tape, elle
+       cherche dans TOUTES les clientes, sans tenir compte du registre affiché,
+       des segments, des paliers ni d'un focus. On cherchait Houéfa dans La
+       Maison quand elle était rangée De passage : « aucune cliente ». */
+    const base = rechercheEnCours(q) ? clients : membresDeLAudienceVue ? membresDeLAudienceVue : focus === 'nouvelles'
       ? tetesNouvelles
       : focus === 'anniversaires'
         ? tetesAnniversaire
@@ -984,21 +1050,22 @@ export default function Customers() {
               : view === 'diaspora'
                 ? clients.filter((c) => isDiaspora(c) && estCouronnee(c, venues) && !sortiesParTete.has(c.id))
                 : maisonClients;
-    let list = !membresDeLAudienceVue && focus === 'aucun' && view === 'maison' && seg !== 'Tous'
+    const filtres = !rechercheEnCours(q) && !membresDeLAudienceVue && focus === 'aucun' && view === 'maison';
+    let list = filtres && seg !== 'Tous'
       ? base.filter((c) => c.segments.includes(seg))
       : base;
-    if (!membresDeLAudienceVue && focus === 'aucun' && view === 'maison' && palierFiltre !== 'Tous') {
+    if (filtres && palierFiltre !== 'Tous') {
       list = list.filter((c) => (palierParTete.get(c.id)?.palier ?? 'Sans rituel') === palierFiltre);
     }
+    /* La règle pure (`recherche-des-clientes-pur`) : sans accents ni
+       majuscules, le prénom d'usage, et le numéro avec ou sans indicatif,
+       avec ou sans le « 01 », dans le premier comme dans le second. */
     if (q) {
-      const qd = digitsOf(q);
-      list = list.filter((c) =>
-        c.name.toLowerCase().includes(q) || (qd !== '' && (digitsOf(c.phone).includes(qd) || (c.phone2 ? digitsOf(c.phone2).includes(qd) : false))),
-      );
+      list = list.filter((c) => laClienteRepond(c, q));
     }
     const st = (id: string) => stats.get(id);
     const arr = [...list];
-    if (sort === 'nom') arr.sort((a, b) => a.name.localeCompare(b.name, 'fr'));
+    if (sort === 'nom' || (sort === 'depense' && !prixVisibles)) arr.sort((a, b) => a.name.localeCompare(b.name, 'fr'));
     /* PAR MODÈLE — les calibres dans l'ordre du barème (du plus fin au plus
        fourni), et dans chaque calibre le comptage décroissant, puis le nom. Les
        têtes jamais comptées ferment la marche : elles n'ont pas de calibre, et
@@ -1024,7 +1091,7 @@ export default function Customers() {
     return arr;
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [clients, maisonClients, passageClients, tetesNouvelles, tetesAnniversaire, tetesEnLigne,
-    focus, seg, q, sort, stats, view, bandsCrm, rangDuCalibre, palierFiltre, palierParTete, membresDeLAudienceVue]);
+    focus, seg, q, sort, stats, view, bandsCrm, rangDuCalibre, palierFiltre, palierParTete, membresDeLAudienceVue, prixVisibles]);
 
   /* ── LE GESTE GROUPÉ (26 août) ────────────────────────────────────
      Quatorze têtes à remettre « de passage » après un ménage du carnet, c'est
@@ -1109,13 +1176,78 @@ export default function Customers() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [filtered, sort, bandsCrm]);
 
-  const selected = clients.find((c) => c.id === selId) ?? null;
+  /* LE PROCHAIN RENDEZ-VOUS POSÉ, avec son heure (« Aujourd'hui · 14:00 ») :
+     le plus proche à venir, ni annulé ni honoré. Sans lui, la liste dit la
+     date estimée d'après son rythme (`predictNextVisit`), comme avant. */
+  const prochainParTete = useMemo(() => {
+    const m = new Map<string, Appointment>();
+    for (const a of appts) {
+      if (!a.clientId || a.date < today || a.status === 'annulé' || a.status === 'honoré') continue;
+      const d = m.get(a.clientId);
+      if (!d || a.date < d.date || (a.date === d.date && timeToMin(a.time) < timeToMin(d.time))) m.set(a.clientId, a);
+    }
+    return m;
+  }, [appts, today]);
+
+  /* LES COLONNES DE LA LISTE : cinq par défaut, les autres derrière
+     « Colonnes » (gardées par poste). Dépensé ne s'offre qu'à qui voit les
+     prix. La colonne des gestes ne vit que dans les registres qui en ont
+     (Diaspora : Retirer ; Inactives : Studio, La ramener). */
+  const enRecherche = rechercheEnCours(q);
+  const avecGestes = (view === 'diaspora' || view === 'sortie') && !enRecherche;
+  const grille = [
+    'minmax(0, 1.55fr)', 'minmax(0, 1.25fr)', 'minmax(0, .75fr)', 'minmax(0, 1.3fr)', 'minmax(0, .95fr)',
+    ...(colonnes.persona ? ['minmax(0, .7fr)'] : []),
+    ...(colonnes.points ? ['64px'] : []),
+    ...(prixVisibles && colonnes.depense ? ['minmax(0, .8fr)'] : []),
+    ...(colonnes.locks ? ['96px'] : []),
+    ...(avecGestes ? ['84px'] : []),
+  ].join(' ');
+  const colonnesEnPlus = (Object.keys(NOM_DES_COLONNES) as (keyof ColonnesEnPlus)[]).filter((k) => k !== 'depense' || prixVisibles);
+  /* CE QUI FILTRE SE DIT, et se défait d'un geste. */
+  const filtresActifs = [
+    view !== 'maison' ? ({ diaspora: 'Diaspora', passage: 'De passage', visiteur: 'Visiteurs', sortie: 'Inactives' } as const)[view] : '',
+    view === 'maison' && seg !== 'Tous' ? `Segment ${seg}` : '',
+    view === 'maison' && palierFiltre !== 'Tous' ? `Palier ${palierFiltre}` : '',
+  ].filter(Boolean);
+  const nFiltres = filtresActifs.length + (focus !== 'aucun' ? 1 : 0);
+  const registreDe = (c: Client): string => (sortiesParTete.has(c.id) || estDePassage(c) ? '' : isDiaspora(c) ? 'Diaspora' : estVisiteur(c, venues) ? 'Visiteur' : '');
+
+  /* AU RETOUR D'UNE FICHE, la liste reprend sa place ; une fiche s'ouvre en
+     haut de page. */
+  useLayoutEffect(() => {
+    if (selId) enHautDeLaPage(); else rendsLaPositionDeLaListe();
+  }, [selId]);
+
+  if (selId) {
+    const selected = clients.find((c) => c.id === selId) ?? null;
+    return selected ? (
+      <Customer360
+        key={selected.id}
+        client={selected}
+        personaName={personaName(selected.persona)}
+        onClose={fermeLaFiche}
+        onOpen={ouvreUneAutreFiche}
+        appts={apptsOf(selected.id)}
+        byId={byId}
+        predicted={predictNext(selected.id)}
+        prixVisibles={prixVisibles}
+      />
+    ) : (
+      <div className="trv-lafiche">
+        <div className="trv-lafiche__retour">
+          <button type="button" className="mnd-btn mnd-btn--ghost mnd-btn--sm" onClick={fermeLaFiche}>‹ Clientes</button>
+        </div>
+        <div className="trc-empty">Cette fiche n’est pas dans cette maison, ou elle a été archivée.</div>
+      </div>
+    );
+  }
 
   return (
-    <div className="mnd-rise">
+    <div className="mnd-rise trv-cl">
       <PageHead
-        eyebrow="CRM · Le Suivi"
-        title="Têtes couronnées."
+        eyebrow={`${tetesCount} têtes couronnées · ${clients.length} fiches`}
+        title="Clientes."
         actions={(
           <>
             {clients.some((c) => !c.archived && estMuette(c)) && (
@@ -1155,6 +1287,48 @@ export default function Customers() {
       )}
       {fileEnfants && <FileEnfants onClose={() => setFileEnfants(false)} />}
 
+      {/* LA RECHERCHE AU PREMIER PLAN (1er décembre 2026, choix C10) : le nom
+          ou le téléphone, et à côté seulement trois portes. Ce qui triait la
+          liste (registres, segments, paliers, indicateurs) vit derrière
+          « Filtrer » ; ce qui l'élargissait (points, dépensé, locks, persona),
+          derrière « Colonnes ». */}
+      <div className="trc-toolbar trv-cl-barre">
+        <div className="trc-searchwrap">
+          <Search size={17} aria-hidden="true" />
+          <Input
+            value={query}
+            onChange={(e) => setQuery(e.target.value)}
+            placeholder="Nom ou téléphone"
+            aria-label="Chercher une cliente par nom ou téléphone"
+          />
+          {query && (
+            <button type="button" className="trc-searchwrap__x" onClick={() => setQuery('')} aria-label="Effacer la recherche">×</button>
+          )}
+        </div>
+        <span className="trv-cl-barre__portes">
+          <Button variant="ghost" size="sm" aria-expanded={filtresOuverts} onClick={() => { setFiltresOuverts((v) => !v); setColonnesOuvertes(false); }}>
+            Filtrer{nFiltres > 0 ? ` · ${nFiltres}` : ''}
+          </Button>
+          <Button variant="ghost" size="sm" aria-expanded={colonnesOuvertes} onClick={() => { setColonnesOuvertes((v) => !v); setFiltresOuverts(false); }}>
+            Colonnes
+          </Button>
+          <Button variant="ghost" size="sm" onClick={() => (selMode ? quitterSelection() : setSelMode(true))}>
+            {selMode ? 'Quitter la sélection' : 'Sélectionner'}
+          </Button>
+          <Select value={sort === 'depense' && !prixVisibles ? 'nom' : sort} onChange={(e) => setSort(e.target.value as SortKey)} style={{ width: 196, flex: 'none' }} aria-label="Trier les clientes">
+            <option value="nom">Tri · Nom</option>
+            <option value="modele">Tri · Modèle (calibre)</option>
+            <option value="visite">Tri · Dernière visite</option>
+            {prixVisibles && <option value="depense">Tri · Dépensé</option>}
+            <option value="points">Tri · Points</option>
+            <option value="anniversaire">Tri · Anniversaire</option>
+          </Select>
+        </span>
+      </div>
+
+      {filtresOuverts && (
+        <div className="trv-cl-panneau" role="group" aria-label="Filtrer la liste">
+          <span className="trv-sur">Indicateurs</span>
       {/* Indicateurs de la maison */}
       <div className="trc-kpis">
         <div className="trc-kpi"><b>{tetesCount}</b><span>Têtes couronnées</span></div>
@@ -1207,40 +1381,7 @@ export default function Customers() {
           </button>
         )}
       </div>
-
-      {/* CE QU'ON REGARDE SE DIT, ET SE REFERME. Une liste filtrée qui ne
-          s'annonce pas se prend pour le carnet entier — et on croit avoir perdu
-          des clientes. */}
-      {audienceVue && membresDeLAudienceVue && (
-        <div className="trc-focus">
-          <span>
-            Audience « {nomDeLAudience(audienceVue)} » · <b style={{ fontWeight: 600 }}>{filtered.length}</b>
-            {filtered.length > 1 ? ' têtes' : ' tête'}
-            {q ? ', recherche en cours' : ''}, comptées comme au Marketing.
-          </span>
-          <button type="button" className="trc-focus__x" onClick={fermeLAudience}>
-            Voir tout le carnet
-          </button>
-        </div>
-      )}
-      {!audienceVue && focus !== 'aucun' && (
-        <div className="trc-focus">
-          <span>
-            {FOCUS_LABEL[focus]} · <b style={{ fontWeight: 600 }}>{filtered.length}</b>
-            {filtered.length > 1 ? ' têtes' : ' tête'}
-            {/* LE NOMBRE DU TABLEAU DE BORD, REDIT ICI : 38 séances peuvent
-                appartenir à 31 têtes, et le lecteur doit retrouver son 38. */}
-            {focus === 'bilans' && !q
-              ? ` · ${seancesSansBilanDuJour.length} séance${seancesSansBilanDuJour.length > 1 ? 's' : ''} sans bilan`
-              : ''}
-            {q ? ', recherche en cours' : ''}, registres et segments mis de côté.
-          </span>
-          <button type="button" className="trc-focus__x" onClick={() => setFocus('aucun')}>
-            Voir tout le carnet
-          </button>
-        </div>
-      )}
-
+          <span className="trv-sur">Registre</span>
       {/* Registres — la Maison, la Diaspora, et celles qui ne font que passer. */}
       <div style={{ display: 'flex', gap: 10, marginBottom: 14, flexWrap: 'wrap' }}>
         <button
@@ -1288,7 +1429,89 @@ export default function Customers() {
           </button>
         )}
       </div>
+      {view === 'maison' && (
+        <div style={{ display: 'flex', gap: 10, marginBottom: 18, flexWrap: 'wrap' }}>
+          {segments.map((s) => (
+            <button key={s.label} className={`trc-chip ${seg === s.label ? 'is-active' : ''}`} onClick={() => setSeg(s.label)}>
+              {s.label} <span className="count">{s.count}</span>
+            </button>
+          ))}
+        </div>
+      )}
+      {view === 'maison' && (
+        <div style={{ display: 'flex', gap: 10, marginBottom: 18, flexWrap: 'wrap', alignItems: 'center' }}>
+          <span className="mnd-muted" style={{ fontSize: 11.5, letterSpacing: '.06em', textTransform: 'uppercase' }}>Palier</span>
+          {chipsDePalier.map((p) => (
+            <button key={p.label} className={`trc-chip ${palierFiltre === p.label ? 'is-active' : ''}`} onClick={() => setPalierFiltre(p.label)}>
+              {p.label} <span className="count">{p.count}</span>
+            </button>
+          ))}
+        </div>
+      )}
+        </div>
+      )}
+      {colonnesOuvertes && (
+        <div className="trv-cl-panneau" role="group" aria-label="Colonnes de la liste">
+          <span className="trv-sur">Ajouter</span>
+          <div className="trv-cl-chips">
+            {colonnesEnPlus.map((k) => (
+              <button key={k} type="button" className={`trc-chip ${colonnes[k] ? 'is-active' : ''}`} aria-pressed={colonnes[k]} onClick={() => basculeColonne(k)}>
+                {NOM_DES_COLONNES[k]}
+              </button>
+            ))}
+          </div>
+        </div>
+      )}
 
+      {/* UNE RECHERCHE SE DIT : elle a mis de côté le registre et les filtres. */}
+      {enRecherche && (
+        <div className="trc-focus">
+          <span>
+            Toutes les clientes · <b style={{ fontWeight: 600 }}>{filtered.length}</b>{filtered.length > 1 ? ' répondent' : ' répond'} à « {query.trim()} », registres et filtres mis de côté.
+          </span>
+          <button type="button" className="trc-focus__x" onClick={() => setQuery('')}>Effacer la recherche</button>
+        </div>
+      )}
+      {!enRecherche && filtresActifs.length > 0 && focus === 'aucun' && !audienceVue && (
+        <div className="trc-focus">
+          <span>Filtré · {filtresActifs.join(' · ')} · <b style={{ fontWeight: 600 }}>{filtered.length}</b>{filtered.length > 1 ? ' têtes' : ' tête'}</span>
+          <button type="button" className="trc-focus__x" onClick={() => { setView('maison'); setSeg('Tous'); setPalierFiltre('Tous'); }}>Voir tout le carnet</button>
+        </div>
+      )}
+      {!enRecherche && (
+        <>
+      {/* CE QU'ON REGARDE SE DIT, ET SE REFERME. Une liste filtrée qui ne
+          s'annonce pas se prend pour le carnet entier — et on croit avoir perdu
+          des clientes. */}
+      {audienceVue && membresDeLAudienceVue && (
+        <div className="trc-focus">
+          <span>
+            Audience « {nomDeLAudience(audienceVue)} » · <b style={{ fontWeight: 600 }}>{filtered.length}</b>
+            {filtered.length > 1 ? ' têtes' : ' tête'}
+            {q ? ', recherche en cours' : ''}, comptées comme au Marketing.
+          </span>
+          <button type="button" className="trc-focus__x" onClick={fermeLAudience}>
+            Voir tout le carnet
+          </button>
+        </div>
+      )}
+      {!audienceVue && focus !== 'aucun' && (
+        <div className="trc-focus">
+          <span>
+            {FOCUS_LABEL[focus]} · <b style={{ fontWeight: 600 }}>{filtered.length}</b>
+            {filtered.length > 1 ? ' têtes' : ' tête'}
+            {/* LE NOMBRE DU TABLEAU DE BORD, REDIT ICI : 38 séances peuvent
+                appartenir à 31 têtes, et le lecteur doit retrouver son 38. */}
+            {focus === 'bilans' && !q
+              ? ` · ${seancesSansBilanDuJour.length} séance${seancesSansBilanDuJour.length > 1 ? 's' : ''} sans bilan`
+              : ''}
+            {q ? ', recherche en cours' : ''}, registres et segments mis de côté.
+          </span>
+          <button type="button" className="trc-focus__x" onClick={() => setFocus('aucun')}>
+            Voir tout le carnet
+          </button>
+        </div>
+      )}
       {view === 'visiteur' && (
         <div className="trc-passage-banner">
           Une fiche sans aucune venue à ce jour, le plus souvent un compte ouvert seul sur Ma Couronne,
@@ -1321,27 +1544,6 @@ export default function Customers() {
           {passageThisMonth > 0 && ` ${passageThisMonth} reçue${passageThisMonth > 1 ? 's' : ''} ce mois-ci.`}
         </div>
       )}
-
-      {view === 'maison' && (
-        <div style={{ display: 'flex', gap: 10, marginBottom: 18, flexWrap: 'wrap' }}>
-          {segments.map((s) => (
-            <button key={s.label} className={`trc-chip ${seg === s.label ? 'is-active' : ''}`} onClick={() => setSeg(s.label)}>
-              {s.label} <span className="count">{s.count}</span>
-            </button>
-          ))}
-        </div>
-      )}
-      {view === 'maison' && (
-        <div style={{ display: 'flex', gap: 10, marginBottom: 18, flexWrap: 'wrap', alignItems: 'center' }}>
-          <span className="mnd-muted" style={{ fontSize: 11.5, letterSpacing: '.06em', textTransform: 'uppercase' }}>Palier</span>
-          {chipsDePalier.map((p) => (
-            <button key={p.label} className={`trc-chip ${palierFiltre === p.label ? 'is-active' : ''}`} onClick={() => setPalierFiltre(p.label)}>
-              {p.label} <span className="count">{p.count}</span>
-            </button>
-          ))}
-        </div>
-      )}
-
       {/* Registre Diaspora : constituer la liste par recherche, sans ouvrir les fiches. */}
       {view === 'diaspora' && (
         <div style={{ marginBottom: 18 }}>
@@ -1374,43 +1576,8 @@ export default function Customers() {
           )}
         </div>
       )}
-
-      {/* 7 novembre 2026 (Y.) : « dans Clientes, descendre la barre de recherche juste au-dessus de la liste des clientes ». */}
-      {/* Recherche & tri */}
-      <div className="trc-toolbar">
-        {/* LA RECHERCHE SE VOIT (25 août). Elle se fondait dans la page, entre
-            deux rangées de filtres : sur 114 têtes, c'est pourtant le geste le
-            plus fréquent de l'écran. Une loupe, un champ plus haut, un cadre
-            net — on la trouve sans la chercher. */}
-        <div className="trc-searchwrap">
-          <Search size={17} aria-hidden="true" />
-          <Input
-            value={query}
-            onChange={(e) => setQuery(e.target.value)}
-            placeholder="Rechercher une cliente (nom, téléphone)…"
-            aria-label="Rechercher une cliente"
-          />
-          {query && (
-            <button type="button" className="trc-searchwrap__x" onClick={() => setQuery('')} aria-label="Effacer la recherche">×</button>
-          )}
-        </div>
-        <Button
-          variant="ghost"
-          size="sm"
-          onClick={() => (selMode ? quitterSelection() : setSelMode(true))}
-          style={{ flex: 'none' }}
-        >
-          {selMode ? 'Quitter la sélection' : 'Sélectionner'}
-        </Button>
-        <Select value={sort} onChange={(e) => setSort(e.target.value as SortKey)} style={{ width: 200, flex: 'none' }} aria-label="Trier les clientes">
-          <option value="nom">Tri · Nom</option>
-          <option value="modele">Tri · Modèle (calibre)</option>
-          <option value="visite">Tri · Dernière visite</option>
-          <option value="depense">Tri · Dépensé</option>
-          <option value="points">Tri · Points</option>
-          <option value="anniversaire">Tri · Anniversaire</option>
-        </Select>
-      </div>
+        </>
+      )}
 
       {/* La barre du lot — elle ne paraît qu'en sélection, et dit toujours
           combien de têtes elle tient : on n'écrit pas sur un nombre inconnu. */}
@@ -1447,18 +1614,23 @@ export default function Customers() {
         </div>
       )}
 
-      <div className="trc-sheet trc-crm-sheet">
-        <div className="trc-sheet__head" style={{ gridTemplateColumns: view === 'diaspora' || view === 'sortie' ? GRID_GESTES : GRID }}>
+      <div className="trc-sheet trv-cl-liste">
+        <div className="trc-sheet__head trv-cl-tete" style={{ gridTemplateColumns: grille }}>
           <span>Cliente</span>
-          <span>Prochain RDV</span>
+          <span>Ce qui l’attend</span>
           <span>Dernière visite</span>
           <span>Au dernier RDV</span>
-          <span>Dépensé</span>
-          <span>Points</span>
-          <span style={{ textAlign: 'center' }}>Locks</span>
-          {(view === 'diaspora' || view === 'sortie') && <span />}
+          <span>Prochain rendez-vous</span>
+          {colonnes.persona && <span>Persona</span>}
+          {colonnes.points && <span>Points</span>}
+          {prixVisibles && colonnes.depense && <span>Dépensé</span>}
+          {colonnes.locks && <span style={{ textAlign: 'center' }}>Locks</span>}
+          {avecGestes && <span />}
         </div>
-        {filtered.length === 0 && (
+        {filtered.length === 0 && enRecherche && (
+          <div className="trc-empty">Aucune cliente à ce nom ni à ce numéro. « + Nouvelle cliente » ouvre une fiche neuve.</div>
+        )}
+        {!enRecherche && filtered.length === 0 && (
           <div className="trc-empty">
             {view === 'passage'
               ? q
@@ -1492,6 +1664,7 @@ export default function Customers() {
           const ouvreGroupe = grp !== null && (i === 0 || groupeDeLaTete(filtered[i - 1]) !== grp);
           const bandeDuGrp = ouvreGroupe ? calibreDeLaTete(c) : undefined;
           const nDuGrp = ouvreGroupe && grp ? (comptesParCalibre.get(grp) ?? 0) : 0;
+          const registre = enRecherche ? registreDe(c) : '';
           return (
             <Fragment key={c.id}>
             {ouvreGroupe && (
@@ -1510,11 +1683,11 @@ export default function Customers() {
               </div>
             )}
             <div
-              className="trc-sheet__row"
-              style={{ gridTemplateColumns: view === 'diaspora' || view === 'sortie' ? GRID_GESTES : GRID, cursor: 'pointer', background: selection.has(c.id) ? 'var(--copper-50)' : undefined }}
-              onClick={() => (selMode ? basculeSelection(c.id) : setSelId(c.id))}
+              className="trc-sheet__row trv-cl-ligne"
+              style={{ gridTemplateColumns: grille, cursor: 'pointer', background: selection.has(c.id) ? 'var(--copper-50)' : undefined }}
+              onClick={() => (selMode ? basculeSelection(c.id) : ouvreLaFiche(c.id))}
             >
-              <span style={{ display: 'flex', alignItems: 'center', gap: 12, minWidth: 0 }}>
+              <span className="trv-cl-qui">
                 {/* EN LOT — la case ne paraît qu'en mode sélection : le registre
                     se lit neuf fois sur dix, il ne se coche que rarement. */}
                 {selMode && (
@@ -1532,8 +1705,9 @@ export default function Customers() {
                   {online && <span className="trc-dot-online" title="En ligne sur Ma Couronne" />}
                 </span>
                 <span style={{ minWidth: 0 }}>
-                  <span style={{ display: 'flex', alignItems: 'center', gap: 7, minWidth: 0 }}>
+                  <span className="trv-cl-nom">
                     <span className="trc-name" style={{ overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{c.name}</span>
+                    {registre && <span className="trc-passage-tag">{registre}</span>}
                     {estDePassage(c) && <span className="trc-passage-tag">De passage</span>}
                     {/* CHAQUE FICHE DIT SA RAISON — les mélanger ferait perdre
                         la seule chose utile : ce qu'on peut encore lui proposer. */}
@@ -1572,34 +1746,28 @@ export default function Customers() {
                       <span className="trc-bday-chip">{bd.daysUntil === 0 ? 'Anniv. aujourd’hui' : `Anniv. J−${bd.daysUntil}`}</span>
                     )}
                   </span>
-                  <span style={{ display: 'flex', alignItems: 'center', gap: 7, marginTop: 4, minWidth: 0 }}>
-                    <span style={{ flex: 'none', borderRadius: 999, padding: '2px 9px', background: 'var(--indigo-50)', fontSize: 10, letterSpacing: '.02em', color: 'var(--indigo-600)' }}>
-                      {personaName(c.persona)}
-                    </span>
+                  <span className="trv-cl-sous">
+                    {/* LE NUMÉRO VOILÉ (choix C10, maquette) : le Trône est un
+                        écran de comptoir. Il garde ses deux portes du 15
+                        septembre : la conversation dans le Trône, et l'app. */}
+                    {c.phone && digitsOf(c.phone) ? <NumeroVoile phone={c.phone} /> : <span className="trv-cl-num trv-cl-num--vide">Sans numéro</span>}
                     {palierDeLaTete && (
                       <span className={`mnd-palier mnd-palier--${RANG_DU_PALIER[palierDeLaTete]}`} title={PALIER_DIT[palierDeLaTete].sous}>
                         {palierDeLaTete}
                       </span>
                     )}
-                    {c.phone && digitsOf(c.phone) ? (
-                      /* ── LES DEUX PORTES, EXACTEMENT COMME AU CARNET ──
-                         15 septembre 2026 : « que le bouton téléphone et app
-                         apparaissent sur Clientes exactement comme sur
-                         Carnet » (Yéman). Un seul composant sert les deux
-                         écrans — recopier le dessin les ferait diverger au
-                         premier réglage, et « exactement pareil » ne tiendrait
-                         pas une semaine. */
-                      <PortesWhatsApp phone={c.phone} />
-                    ) : (
-                      <span className="trc-sub">—</span>
-                    )}
                   </span>
                 </span>
               </span>
-              <span style={{ fontSize: 13, color: next.predicted ? 'var(--copper-600)' : 'var(--color-indigo)', fontStyle: next.predicted ? 'italic' : 'normal' }}>
-                {next.iso ? (next.predicted ? `≈ ${frShortAn(next.iso)}` : frShortAn(next.iso)) : '—'}
+              {/* CE QUI L'ATTEND (choix C10) : l'action la plus pressante du
+                  socle, ou rien. */}
+              <CeQuiLAttend action={ceQuiAttend(actions, c.id, maintenant)} maintenant={maintenant} />
+              <span className="trv-cl-dt">
+                <small className="trv-cl-lab">Dernière visite</small>
+                {st?.lastISO ? relDays(st.lastISO) : <span className="trv-cl-rien">Jamais venue</span>}
               </span>
-              <span className="trc-sub">{st?.lastISO ? relDays(st.lastISO) : 'jamais venue'}</span>
+              <span className="trv-cl-dt trv-cl-dernier">
+                <small className="trv-cl-lab">Au dernier RDV</small>
               {/* AU DERNIER RDV — 1er décembre 2026 (voir GRID) : les gestes en
                   français d'abord, puis le jour (avec l'année), la main et ce
                   qu'il a coûté. Tout se relit au survol quand la ligne coupe. */}
@@ -1609,7 +1777,7 @@ export default function Customers() {
                 const noms = apptServices(a, byId).map((s) => nomEnFrancaisWa(s.name).francais);
                 const quoi = (noms.length > 3 ? [...noms.slice(0, 2), `${noms.length - 2} autres`] : noms).join(' + ') || a.forfait?.nom?.trim() || 'Rituel';
                 const net = apptNetXof(a, byId);
-                const detail = [frShortAn(a.date), (a.master ?? '').trim(), net > 0 ? fmtMoney(net, currency) : ''].filter(Boolean);
+                const detail = [frShortAn(a.date), (a.master ?? '').trim(), prixVisibles && net > 0 ? fmtMoney(net, currency) : ''].filter(Boolean);
                 return (
                   <span className="trc-dernier" title={[`${frShortAn(a.date)}${a.time ? ` à ${a.time}` : ''}`, noms.join(' + ') || quoi, ...detail.slice(1)].join(' · ')}>
                     <span className="trc-dernier__quoi">{quoi}</span>
@@ -1617,13 +1785,23 @@ export default function Customers() {
                   </span>
                 );
               })()}
-              <span className="trc-money">{st && st.spend > 0 ? fmtMoney(st.spend, currency) : '—'}</span>
-              <span className="trc-sub">{c.loyaltyPoints ?? 0}</span>
-              {/* Nombre de locks (modèle) — renseigné directement dans la liste. */}
-              <span style={{ display: 'flex', justifyContent: 'center', minWidth: 0 }} onClick={(e) => e.stopPropagation()}>
-                <LocksCell client={c} />
               </span>
-              {(view === 'diaspora' || view === 'sortie') && (
+              <ProchainRendezVous rdv={prochainParTete.get(c.id)} estime={next.predicted ? next.iso : null} aujourdhui={today} />
+              {colonnes.persona && (
+                <span className="trv-cl-dt"><small className="trv-cl-lab">Persona</small><span className="trv-cl-persona">{personaName(c.persona)}</span></span>
+              )}
+              {colonnes.points && <span className="trv-cl-dt"><small className="trv-cl-lab">Points</small>{c.loyaltyPoints ?? 0}</span>}
+              {prixVisibles && colonnes.depense && (
+                <span className="trv-cl-dt trc-money"><small className="trv-cl-lab">Dépensé</small>{st && st.spend > 0 ? fmtMoney(st.spend, currency) : '—'}</span>
+              )}
+              {/* Nombre de locks (modèle) — renseigné directement dans la liste. */}
+              {colonnes.locks && (
+                <span className="trv-cl-dt trv-cl-locks" onClick={(e) => e.stopPropagation()}>
+                  <small className="trv-cl-lab">Locks</small>
+                  <LocksCell client={c} />
+                </span>
+              )}
+              {avecGestes && (
               <span className="trc-rowacts" style={{ flexDirection: 'column', alignItems: 'flex-end', gap: 4 }}>
                 {view === 'diaspora' && (
                   <button
@@ -1663,37 +1841,26 @@ export default function Customers() {
         })}
       </div>
 
-      {selected && (
-        <Customer360
-          client={selected}
-          personaName={personaName(selected.persona)}
-          onClose={() => setSelId(null)}
-          onOpen={setSelId}
-          appts={apptsOf(selected.id)}
-          byId={byId}
-          predicted={predictNext(selected.id)}
-        />
-      )}
-
-
-
       {intake && <IntakeModal onClose={() => setIntake(false)} personas={personas} />}
       {civilites && <FenetreDesCivilites onClose={() => setCivilites(false)} />}
     </div>
   );
 }
 
-/* ---------- Fiche 360 ---------- */
-type C360Tab = 'apercu' | 'profil' | 'compte' | 'parcours' | 'docs';
-const C360_TABS: { k: C360Tab; l: string }[] = [
-  { k: 'apercu', l: 'Aperçu' },
-  { k: 'profil', l: 'Profil' },
-  /* LE COMPTE (26 août) — le relevé et le solde. La Maison savait dire le reste
-     dû d'un rituel, jamais « elle doit combien, en tout ? ». */
-  { k: 'compte', l: 'Compte' },
-  { k: 'parcours', l: 'Parcours' },
-  { k: 'docs', l: 'Documents' },
-];
+/* ---------- Fiche 360 ----------
+   LES CINQ ONGLETS SONT DEVENUS DES SECTIONS (1er décembre 2026, choix C11) :
+   Aperçu, Profil, Compte (le relevé et le solde, 26 août), Parcours et
+   Documents. Où chaque panneau est allé : voir le retour de Customer360. */
+
+/** Le panneau en écriture vit dans une section : l'ouvrir ouvre d'abord la
+    section qui le porte. */
+const SECTION_DU_PANNEAU: Record<string, CleDeSection> = { tete: 'couronne', decide: 'preferences', joindre: 'profil' };
+
+/** « mars 2024 » — depuis quand elle est de la Maison, sur la tête de sa fiche. */
+const moisEtAnnee = (iso: string): string => {
+  const m = /^(\d{4})-(\d{2})/.exec(iso ?? '');
+  return m ? `${MOIS_FR[Number(m[2]) - 1]} ${m[1]}` : '';
+};
 
 /* ── LE COMPTE D'UNE TÊTE ────────────────────────────────────────────
    REFAIT LE 26 AOÛT, sur un reproche juste de Yéman : « je ne comprends rien
@@ -2142,16 +2309,19 @@ function PanneauCompte({
 }
 
 function Customer360({
-  client, personaName, onClose, onOpen, appts, byId, predicted,
+  client, personaName, onClose, onOpen, appts, byId, predicted, prixVisibles,
 }: {
   client: Client;
   personaName: string;
+  /** Revenir à la liste, telle qu'on l'a laissée. */
   onClose: () => void;
-  /** Passer à la fiche d'un autre membre du compte sans refermer le tiroir. */
+  /** Passer à la fiche d'un autre membre du compte (sa page, son adresse). */
   onOpen: (id: string) => void;
   appts: ReturnType<typeof useBranchAppointmentsAvecEssais>;
   byId: ReturnType<typeof useServicesById>;
   predicted: Cadence;
+  /** `voitLesPrix` : la bande « Ce qui presse » ne paraît que pour qui voit les prix. */
+  prixVisibles: boolean;
 }) {
   const { branch, currency } = useBranch();
   /* SON SOLDE DÛ se somme au rendu (`owing`, `due`), sans mémo : la fiche se
@@ -2281,9 +2451,42 @@ function Customer360({
   const clientPayerName = clientFamily
     ? clientsStore.get().find((c) => c.id === payerClientIdOf(client, families))?.name ?? 'le parent'
     : client.name;
-  /* Navigation par onglets — la fiche 360 était un seul long défilement chargé de
-     boutons ; on la range en quatre panneaux focalisés, faciles à parcourir. */
-  const [tab, setTab] = useState<C360Tab>('apercu');
+  /* LES SECTIONS DE DROITE (1er décembre 2026) — elles ont pris la place des
+     onglets ; celles qu'on garde ouvertes se retiennent par poste. `ouvreEtVa`
+     ouvre la section qui porte un champ, puis l'amène à l'œil (et le met en
+     saisie si c'est un champ) : les portes de la fiche mènent au panneau, pas
+     à la page. */
+  const { ouvertes, bascule, ouvre } = useSectionsOuvertes();
+  const ouvreEtVa = (section: CleDeSection | null, id: string) => {
+    if (section) ouvre(section);
+    window.setTimeout(() => {
+      const el = document.getElementById(id);
+      if (!el) return;
+      el.scrollIntoView({ behavior: 'smooth', block: 'center' });
+      if (el instanceof HTMLInputElement || el instanceof HTMLTextAreaElement) window.setTimeout(() => el.focus(), 250);
+    }, 80);
+  };
+  /* LE CONTEXTE DE L'ÉCRAN (choix C03, lot 1) : depuis sa fiche, « Créer »
+     naît avec la cliente déjà remplie. */
+  useDeclareLeContexte({ clientId: client.id, prenom: (client.prenomUsage ?? '').trim() || prenomDevine(client.name) || client.name.split(' ')[0] });
+  /* SES DEMANDES OUVERTES (lot 3) : vides et propres tant qu'il n'a pas atterri. */
+  const dossiers = dossiersOuvertsDe(useDossiers(), client.id);
+  /* LA NOTE S'ÉCRIT SOUS LES QUATRE GESTES, et se reprend depuis l'histoire. */
+  const [composeur, setComposeur] = useState(false);
+  const reprendsLaNote = (id: string) => {
+    const n = notesTete.find((x) => x.id === id);
+    if (!n || n.auteurMail.trim().toLowerCase() !== monMailFiche) return;
+    setNoteEditee(id);
+    setNoteEditTexte(n.texte);
+    setComposeur(true);
+    ouvreEtVa(null, 'c360-note');
+  };
+  /* UNE LIGNE DE L'HISTOIRE OUVRE SON RENDEZ-VOUS, par-dessus la fiche. */
+  const ouvreLeRdv = (rdvId: string) => {
+    const a = tousLesRdv.find((x) => x.id === rdvId);
+    if (a) setEditAppt(a); else toast('Ce rendez-vous n’est plus au carnet.');
+  };
+  useEffect(() => { setComposeur(false); setNoteTexte(''); }, [client.id]);
   const [bookOpen, setBookOpen] = useState(false);
   /* LE LIEN DE RÉSERVATION DEPUIS SA FICHE (12 novembre 2026) : la fenêtre
      des liens à envoyer, son appel et son numéro déjà remplis. Une fiche
@@ -2696,9 +2899,11 @@ function Customer360({
 
      CHACUNE MÈNE À CE QUI LA CORRIGE, et la même précision qu'ailleurs : on
      n'ouvre pas « la fiche », on ouvre LE panneau, déplié, sous les yeux.
-     « À la Maison » ne se corrige pas, elle se raconte : elle mène au
-     Parcours, où se lit l'histoire qu'elle résume. */
+     « À la Maison » ne se corrige pas, elle se raconte : elle mène à Son
+     histoire (1er décembre 2026 ; elle menait au Parcours). Le panneau vit
+     dans une section : elle s'ouvre d'abord. */
   const ouvrePanneau = (nom: string) => {
+    ouvre(SECTION_DU_PANNEAU[nom] ?? 'couronne');
     setPanEdite(nom);
     /* Après le rendu, sinon on chercherait un panneau que React n'a pas
        encore déplié — et la page ne bougerait pas d'un pixel. */
@@ -2972,13 +3177,15 @@ function Customer360({
      ligne envoyait vers Factures, DERRIÈRE la fiche restée ouverte : rien ne
      paraissait s'ouvrir. Le rendez-vous de la pièce (son `apptId`, sinon celui
      qui la porte en `invoiceId`) s'ouvre ici, par-dessus la fiche ; une vente
-     sans rendez-vous (la Gamme) ouvre sa facture, fiche refermée. */
+     sans rendez-vous (la Gamme) ouvre sa facture.
+     DEPUIS QUE LA FICHE EST UNE PAGE (1er décembre 2026), la facture prend sa
+     place, et le retour du navigateur ramène à la fiche : la refermer d'abord
+     ferait deux navigations qui se croisent. */
   const rdvDeLaPiece = (o: Invoice): Appointment | undefined =>
     (o.apptId ? carnetBranche.find((a) => a.id === o.apptId) : undefined) ?? carnetBranche.find((a) => a.invoiceId === o.id);
   const ouvreLaPiece = (o: Invoice) => {
     const rdv = rdvDeLaPiece(o);
     if (rdv) { setEditAppt(rdv); return; }
-    onClose();
     navigate(`/factures?id=${o.id}`);
   };
   const piecesEnLignes = (pieces: Invoice[], o2: { avecPour: boolean; avecQui?: boolean }) => (
@@ -3092,10 +3299,26 @@ function Customer360({
     s === 'payée' || s === 'acceptée' ? 'trc-src' : 'trc-src trc-src--indigo';
 
   return (
-    <Drawer onClose={onClose}>
-      <div className="trc-drawer__cover">
-        <button className="trc-drawer__close" onClick={onClose} aria-label="Fermer">✕</button>
-        <div style={{ display: 'flex', alignItems: 'flex-end', gap: 14, width: '100%', minWidth: 0 }}>
+    <div className="trv-lafiche mnd-rise">
+      {/* ══ LA FICHE EST UNE PAGE — 1er décembre 2026 (La prochaine action,
+          choix C11) ══════════════════════════════════════════════════════
+          « Une page avec son adresse, à la place du tiroir. En haut : prochain
+          rendez-vous, demandes ouvertes, quatre gestes. Puis une seule
+          histoire. Les cinq onglets d'aujourd'hui deviennent les sections de
+          droite » (maquette validée). L'adresse est `/customers?id=` : le
+          retour du navigateur ramène à la liste telle qu'on l'a laissée.
+
+          RIEN DES CINQ ONGLETS N'EST PARTI. Aperçu, Profil, Compte, Parcours
+          et Documents se sont rangés : la tête porte ce qui décide, l'histoire
+          remplace l'historique du carnet, les rendez-vous à venir et le
+          journal des notes, et chaque panneau a trouvé sa section. */}
+      <div className="trv-lafiche__retour">
+        <button type="button" className="mnd-btn mnd-btn--ghost mnd-btn--sm" onClick={onClose}>‹ Clientes</button>
+      </div>
+
+      <div className="trv-lafiche-haut">
+        <section className="trv-lafiche-carte trv-lafiche-ident" aria-label="Qui elle est">
+          <div className="trv-lafiche-ident__qui">
           <span className="trc-avatarwrap" ref={coinPhoto}>
             {/* TOUT SE FAIT SUR LE PORTRAIT. Sans photo, le clic ouvre le
                 sélecteur ; avec une photo, il ouvre les deux choix. Le badge
@@ -3133,57 +3356,107 @@ function Customer360({
             )}
             {onlineNow && <span className="trc-dot-online" title="En ligne sur Ma Couronne" />}
           </span>
-          <div style={{ minWidth: 0, flex: 1 }}>
-            <div style={{ fontFamily: 'var(--font-serif)', fontWeight: 300, fontSize: 26, color: 'var(--color-ivoire)', lineHeight: 1 }}>{client.name}{estUneFicheDEssai(client) && <BadgeEssai />}</div>
-            {/* LE CALIBRE SOUS SON NOM — 5 septembre 2026 (maquette validée).
-                C'est ce qui commande son prix, et on le cherchait dans Profil à
-                chaque fois. Absent tant qu'on n'a pas compté : inventer un
-                calibre par défaut ferait un tarif que personne n'a décidé. */}
-            <div style={{ fontSize: 11.5, color: 'var(--indigo-100)', marginTop: 6 }}>
-              {personaName} · {client.city}
-              {(() => {
-                const b = calibreDeLaTeteAvecMarge(client.lockCount, bands, client.margeCalibre);
-                if (!b || !client.lockCount) return null;
-                return <> · {b.name} · {client.lockCount} locks</>;
-              })()}
+            <div className="trv-lafiche-ident__nom">
+              <h1 className="trv-lafiche-ident__h">{client.name}{estUneFicheDEssai(client) && <BadgeEssai />}</h1>
+              <span className="trv-lafiche-ident__sous">
+                {[numeroVoile(client.phone) || 'Sans numéro', depuisLaMaison ? `cliente depuis ${moisEtAnnee(depuisLaMaison)}` : ''].filter(Boolean).join(' · ')}
+              </span>
+              {/* LE CALIBRE SOUS SON NOM — 5 septembre 2026 : c'est ce qui commande
+                  son prix. Absent tant qu'on n'a pas compté. */}
+              <span className="trv-lafiche-ident__sous">
+                {personaName}{client.city ? ` · ${client.city}` : ''}
+                {(() => {
+                  const b = calibreDeLaTeteAvecMarge(client.lockCount, bands, client.margeCalibre);
+                  if (!b || !client.lockCount) return null;
+                  return <> · {b.name} · {client.lockCount} locks</>;
+                })()}
+              </span>
             </div>
-            {/* LA MARQUE SE VOIT AVANT TOUT LE RESTE. Une fiche qui ne compte pas
-                comme les autres doit le DIRE : sinon on cherche pendant des mois
-                pourquoi le total du CRM ne tombe pas juste. */}
-            {estDePassage(client) && (
-              <div style={{ marginTop: 8, display: 'inline-flex', alignItems: 'center', gap: 6, fontSize: 11, letterSpacing: '.04em', color: 'var(--color-ivoire)', background: 'rgba(185,122,74,.28)', border: '1px solid var(--copper-300)', borderRadius: 2, padding: '3px 11px' }}>
-                De passage · hors têtes actives et relances
-              </div>
+          </div>
+          {/* LES MARQUES QUI CHANGENT LA DÉCISION : son palier, ses prix
+              convenus, le Juste Prix, la marque « de passage ». Une fiche qui ne
+              compte pas comme les autres doit le DIRE avant tout le reste. */}
+          {(lecturePalier.palier || estDePassage(client) || Object.keys(client.prixFixes ?? {}).length > 0 || ((client.priceCoef ?? 1) > 0 && (client.priceCoef ?? 1) !== 1)) && (
+            <div className="trv-lafiche-marques">
+              {lecturePalier.palier && (
+                <span className={`mnd-palier mnd-palier--${RANG_DU_PALIER[lecturePalier.palier]}`} title={PALIER_DIT[lecturePalier.palier].sous}>
+                  {lecturePalier.palier}
+                </span>
+              )}
+              {estDePassage(client) && <span className="trv-pil trv-pil--faire" title="Hors têtes actives et relances">De passage</span>}
+              {Object.keys(client.prixFixes ?? {}).length > 0 && (
+                <button type="button" className="trv-pil trv-pil--faire trv-pil--porte" title="Le détail se lit et se corrige dans Avantages, « Ses prix fermes »." onClick={() => ouvreEtVa('avantages', 'fiche-section-avantages')}>
+                  {Object.keys(client.prixFixes ?? {}).length} prix convenu{Object.keys(client.prixFixes ?? {}).length > 1 ? 's' : ''}
+                </button>
+              )}
+              {(client.priceCoef ?? 1) > 0 && (client.priceCoef ?? 1) !== 1 && (
+                <span className="trv-pil" title="Tous ses prix sont modulés par ce coefficient, il se règle dans Finances → Le Juste Prix.">
+                  Juste Prix ×{String(client.priceCoef).replace('.', ',')}
+                </span>
+              )}
+            </div>
+          )}
+          {/* LES QUATRE GESTES (maquette) : le rendez-vous s'ouvre prérempli
+              comme le « + RDV » d'hier, la demande naît avec sa cliente, la
+              note s'écrit ici, la conversation s'ouvre dans le Trône. */}
+          <div className="trv-lafiche-gestes">
+            <Button variant="copper" size="sm" onClick={() => setBookOpen(true)}>Prendre un rendez-vous</Button>
+            <Button variant="ghost" size="sm" onClick={() => navigate(VERS.nouvelleDemande(client.id))}>Créer une demande</Button>
+            <Button variant="ghost" size="sm" aria-expanded={composeur} onClick={() => { setNoteEditee(null); setComposeur((v) => !v); }}>Ajouter une note</Button>
+            {client.phone && phoneDigits ? (
+              <Button variant="ghost" size="sm" onClick={() => navigate(cheminDeLaConversation(client.phone) ?? '/conversations')}>Ouvrir la conversation</Button>
+            ) : (
+              <Button variant="ghost" size="sm" title="Ajoutez un numéro dans son profil" onClick={() => { ouvrePanneau('joindre'); ouvreEtVa('profil', 'c360-phone'); }}>Ouvrir la conversation</Button>
             )}
-            {Object.keys(client.prixFixes ?? {}).length > 0 && (
-              <div
-                style={{ marginTop: 8, marginLeft: estDePassage(client) ? 8 : 0, display: 'inline-flex', alignItems: 'center', gap: 6, fontSize: 11, letterSpacing: '.04em', color: 'var(--color-ivoire)', background: 'rgba(185,122,74,.28)', border: '1px solid var(--copper-300)', borderRadius: 2, padding: '3px 11px' }}
-                title="Le détail se lit et se corrige au Profil, bloc « Ses prix fermes »."
-              >
-                Prix convenus · {Object.keys(client.prixFixes ?? {}).length} geste{Object.keys(client.prixFixes ?? {}).length > 1 ? 's' : ''}
-              </div>
-            )}
-            {(client.priceCoef ?? 1) > 0 && (client.priceCoef ?? 1) !== 1 && (
-              <div
-                style={{ marginTop: 8, marginLeft: estDePassage(client) || Object.keys(client.prixFixes ?? {}).length > 0 ? 8 : 0, display: 'inline-flex', alignItems: 'center', gap: 6, fontSize: 11, letterSpacing: '.04em', color: 'var(--color-ivoire)', background: 'rgba(185,122,74,.28)', border: '1px solid var(--copper-300)', borderRadius: 2, padding: '3px 11px' }}
-                title="Tous ses prix sont modulés par ce coefficient, il se règle dans Finances → Le Juste Prix."
-              >
-                Juste Prix ×{String(client.priceCoef).replace('.', ',')} · tous ses prix
-              </div>
-            )}
-            {/* En-tête : contact rapide seulement. Le reste des actions vit dans
-                les onglets, pour une carte nette. Info manquante → le bouton mène
-                au champ d'identité (onglet Profil) pour la renseigner d'un geste. */}
+          </div>
+          {/* LA NOTE S'ÉCRIT AU MÊME ENDROIT, et se reprend d'ici : la règle du
+              Fil (on ne touche qu'à ce qu'on a écrit soi-même) ne bouge pas. */}
+          {composeur && (
+            <div className="trv-lafiche-note" id="c360-note">
+              {noteEditee ? (
+                <>
+                  <input
+                    className="mnd-input"
+                    value={noteEditTexte}
+                    onChange={(ev) => setNoteEditTexte(ev.target.value)}
+                    aria-label="Reprendre la note"
+                    onKeyDown={(ev) => { if (ev.key === 'Enter') { enregistrerLaNote(noteEditee); setComposeur(false); } }}
+                    autoFocus
+                  />
+                  <Button variant="ghost" size="sm" disabled={!noteEditTexte.trim()} onClick={() => { enregistrerLaNote(noteEditee); setComposeur(false); }}>Enregistrer</Button>
+                  <Button variant="ghost" size="sm" onClick={() => { void effacerLaNote(noteEditee); setNoteEditee(null); setComposeur(false); }}>Effacer</Button>
+                  <Button variant="ghost" size="sm" onClick={() => { setNoteEditee(null); setComposeur(false); }}>Annuler</Button>
+                </>
+              ) : (
+                <>
+                  <input
+                    className="mnd-input"
+                    value={noteTexte}
+                    onChange={(e) => setNoteTexte(e.target.value)}
+                    placeholder="Une note sur cette tête…"
+                    aria-label="Une note sur cette tête"
+                    onKeyDown={(e) => { if (e.key === 'Enter') poserLaNote(); }}
+                    autoFocus
+                  />
+                  <Button variant="ghost" size="sm" disabled={!noteTexte.trim()} onClick={poserLaNote}>Noter</Button>
+                  <Button variant="ghost" size="sm" onClick={() => setComposeur(false)}>Fermer</Button>
+                </>
+              )}
+            </div>
+          )}
+          {/* Le contact rapide de l'ancien en-tête : appeler, l'application
+              WhatsApp, le second numéro, l'itinéraire, le lien de réservation
+              et sa routine. Une info manquante mène au champ qui la porte. */}
+          <div className="trv-lafiche-liens">
             <div className="trc-cover-acts">
               {client.phone ? (
                 <a className="trc-cover-act" href={telHref(client.phone)}>Appeler</a>
               ) : (
-                <button type="button" className="trc-cover-act trc-cover-act--off" title="Ajoutez un numéro dans l’identité" onClick={() => { setTab('profil'); focusField('c360-phone'); }}>Appeler</button>
+                <button type="button" className="trc-cover-act trc-cover-act--off" title="Ajoutez un numéro dans l’identité" onClick={() => { ouvrePanneau('joindre'); ouvreEtVa('profil', 'c360-phone'); }}>Appeler</button>
               )}
 
               {client.phone && phoneDigits ? (
                 <>
-                  <Link className="trc-cover-act" to={cheminDeLaConversation(client.phone) ?? '/conversations'}>WhatsApp</Link>
                   {/* ══ LA SECONDE PORTE — 15 septembre 2026 ═══════════════
                       « Je veux garder la possibilité d'ouvrir le wa.me
                       WhatsApp app de mon téléphone et en même temps la
@@ -3207,7 +3480,7 @@ function Customer360({
                   </a>
                 </>
               ) : (
-                <button type="button" className="trc-cover-act trc-cover-act--off" title="Ajoutez un numéro dans l’identité" onClick={() => { setTab('profil'); focusField('c360-phone'); }}>WhatsApp</button>
+                <button type="button" className="trc-cover-act trc-cover-act--off" title="Ajoutez un numéro dans l’identité" onClick={() => { ouvrePanneau('joindre'); ouvreEtVa('profil', 'c360-phone'); }}>WhatsApp</button>
               )}
 
               {/* Second numéro — seulement s'il existe, pour ne pas charger l'en-tête. */}
@@ -3229,7 +3502,7 @@ function Customer360({
                   Itinéraire
                 </a>
               ) : (
-                <button type="button" className="trc-cover-act trc-cover-act--off" title="Ajoutez une ville dans l’identité" onClick={() => { setTab('profil'); focusField('c360-city'); }}>Itinéraire</button>
+                <button type="button" className="trc-cover-act trc-cover-act--off" title="Ajoutez une ville dans l’identité" onClick={() => { ouvrePanneau('joindre'); ouvreEtVa('profil', 'c360-city'); }}>Itinéraire</button>
               )}
 
               {/* LE LIEN DE RÉSERVATION (12 novembre 2026) : les parcours du
@@ -3252,27 +3525,71 @@ function Customer360({
               </button>
             </div>
           </div>
+        </section>
+
+            {/* Prochain RDV — réel, ou prédit avec confirmation en un geste. La
+                carte indigo de la tête (maquette) : elle ouvre le rendez-vous, et
+                dit combien d'autres suivent, lus dans Son histoire. */}
+            <div className="trc-next" aria-label="Prochain rendez-vous">
+              <div className="trc-next__eyebrow">{upcoming ? 'Prochain rendez-vous' : 'Prochain rendez-vous · prédit'}</div>
+              <div className="trc-next__date">
+                {upcoming ? `${frLongAn(upcoming.date)} · ${upcoming.time}` : predicted.iso ? `≈ ${frLongAn(predicted.iso)}` : 'À reconquérir'}
+              </div>
+              <div style={{ fontSize: 12, color: 'var(--indigo-100)', marginTop: 6 }}>
+                {upcoming
+                  ? `${apptLabelDit(upcoming, byId)} · ${upcoming.master}`
+                  : predicted.template
+                    ? `${apptLabelDit(predicted.template, byId)} · ${predicted.template.master}`
+                    : 'La maison anticipe sa cadence, proposez le fauteuil.'}
+              </div>
+
+              {/* Analyse de la cadence — visible seulement sur une prédiction */}
+              {!upcoming && predicted.iso && (
+                <div className="trc-next__cadence">
+                  {predicted.avgDays
+                    ? <>Revient {cadenceLabel(predicted.avgDays)}{predicted.sample >= 1 ? ` · d’après ${predicted.sample + 1} visites` : ''}{predicted.confidence ? ` · confiance ${predicted.confidence}` : ''}.</>
+                    : 'Première cadence estimée, à confirmer.'}
+                  {predicted.overdueDays > 0 && <span className="trc-next__overdue">En retard de {predicted.overdueDays} j</span>}
+                </div>
+              )}
+
+              {upcoming && (
+                <div className="trc-next__acts">
+                  <Button variant="ghost-invert" size="sm" onClick={() => setEditAppt(upcoming)}>Ouvrir le rendez-vous</Button>
+                  {upcomingAll.length > 1 && (
+                    <button type="button" className="trv-lafiche-autres" onClick={() => ouvreEtVa(null, 'fiche-histoire')}>
+                      Puis {upcomingAll.length - 1} autre{upcomingAll.length > 2 ? 's' : ''} à venir
+                    </button>
+                  )}
+                </div>
+              )}
+
+              {/* LES GESTES DE LA BANDE NE SE RÉPÈTENT PAS ICI quand elle les
+                  porte déjà : deux boutons identiques à dix centimètres l'un de
+                  l'autre font douter d'avoir cliqué le bon. Sans les prix, la
+                  bande ne paraît pas : la carte les porte. « + Proposer un
+                  rendez-vous » est devenu le geste « Prendre un rendez-vous »
+                  de la tête (1er décembre 2026) : il ne se répète plus ici. */}
+              {(due > 0 || !prixVisibles) && !upcoming && predicted.iso && predicted.template && (
+                <div className="trc-next__acts">
+                  <Button variant="copper" size="sm" onClick={confirmPredicted}>Confirmer ce rendez-vous</Button>
+                  <Button variant="ghost-invert" size="sm" onClick={adjustPredicted}>Ajuster la date</Button>
+                </div>
+              )}
+            </div>
+      </div>
+
+      {/* AVANT LE FAUTEUIL (31 octobre 2026, choix 1) : le briefing du prochain
+          passage, replié, sous la tête. Il vivait sous chaque passage à venir
+          de l'historique du carnet. */}
+      {upcoming && (
+        <div className="trv-lafiche-avant">
+          <AvantLeFauteuil appt={upcoming} />
         </div>
-      </div>
+      )}
 
-      <div className="trc-c360-tabs" role="tablist">
-        {C360_TABS.map((t) => (
-          <button
-            key={t.k}
-            type="button"
-            role="tab"
-            aria-selected={tab === t.k}
-            className={`trc-c360-tab ${tab === t.k ? 'is-on' : ''}`}
-            onClick={() => setTab(t.k)}
-          >
-            {t.l}
-          </button>
-        ))}
-      </div>
+      <DemandesOuvertes dossiers={dossiers} aujourdhui={today} maintenant={Date.now()} />
 
-      <div className="trc-c360-panel">
-        {tab === 'apercu' && (
-        <>
         {/* ══ ① CE QUI PRESSE OUVRE LA PAGE — 5 septembre 2026 ═════════
             « Page à restructurer. Tout est empilé, les informations viennent
             dans tous les sens » (Yéman, maquette validée).
@@ -3284,6 +3601,7 @@ function Customer360({
 
             ELLE RESTE QUAND IL N'Y A RIEN. Une bande qui disparaît fait sauter
             la page d'une fiche à l'autre, et l'œil perd son point d'entrée. */}
+      {prixVisibles && (
         <div className={`trc-presse ${due > 0 ? '' : 'trc-presse--calme'}`}>
           <span className="trc-presse__l">
             <span className="trc-presse__t">{due > 0 ? 'Ce qui presse' : 'Rien à recouvrer'}</span>
@@ -3324,7 +3642,7 @@ function Customer360({
                 <Button variant="ghost" size="sm" onClick={() => void releveDeCompte()}>Relevé de compte</Button>
                 {rituelsEchus.length > 0 && <Button variant="copper" size="sm" onClick={() => setPayAppt(rituelsEchus[0])}>Encaisser</Button>}
                 {echeancesEchues.length > 0 && (
-                  <Button variant={rituelsEchus.length ? 'ghost' : 'copper'} size="sm" onClick={() => document.getElementById('carte-abonnement')?.scrollIntoView({ behavior: 'smooth', block: 'start' })}>
+                  <Button variant={rituelsEchus.length ? 'ghost' : 'copper'} size="sm" onClick={() => ouvreEtVa('avantages', 'carte-abonnement')}>
                     Sa formule
                   </Button>
                 )}
@@ -3334,371 +3652,28 @@ function Customer360({
                 <Button variant="copper" size="sm" onClick={confirmPredicted}>Confirmer ce rendez-vous</Button>
                 <Button variant="ghost" size="sm" onClick={adjustPredicted}>Ajuster la date</Button>
               </>
-            ) : (
-              <Button variant="copper" size="sm" onClick={() => setBookOpen(true)}>+ Proposer un rendez-vous</Button>
-            )}
+            ) : null}
           </span>
         </div>
-
-        {/* ══ ①bis SA FORMULE — 20 octobre 2026 : la carte Abonnement, sous ce
-            qui presse. Elle ne paraît que pour une tête qui a ou a eu une formule. */}
-        {aDesFormules && <CarteAbonnement client={client} appts={appts} invoices={invoices} />}
+      )}
         {/* ══ ①bis-bis LE MOMENT EN TROIS VENUES — 7 novembre 2026 : l'échéancier
             de ses trois tiers, seulement tant qu'il reste dû. */}
         <MomentEnTroisFiche client={client} appts={appts} onEncaisser={setPayAppt} />
-        {/* ══ ①ter LE CLUB DES PETITES COURONNES — 21 octobre 2026 : le
-            collier de cauris d'un enfant (MND Kids). Rien pour un adulte. */}
-        <CarteDuClub client={client} appts={appts} />
 
-        {/* ══ ② DEUX COLONNES — CE QUI SE FAIT, CE QU'ELLE EST ═════════
-            À gauche ce qui se décide au fauteuil, à droite ce qu'elle
-            représente. Les chiffres ne commandent aucun geste : ils passent à
-            droite et laissent la colonne principale à ce qui se fait. */}
-        <div className="trc-deux">
-          <div>
+      <div className="trv-lafiche-deux">
+        <SonHistoire
+          client={client}
+          appts={appts}
+          byId={byId}
+          monMail={monMailFiche}
+          onOuvrirRdv={ouvreLeRdv}
+          onReprendreNote={reprendsLaNote}
+          onEffacerNote={(id) => { void effacerLaNote(id); }}
+        />
 
-            {/* Prochain RDV — réel, ou prédit avec confirmation en un geste */}
-            <div className="trc-next">
-              <div className="trc-next__eyebrow">{upcoming ? 'Prochain rendez-vous' : 'Prochain rendez-vous · prédit'}</div>
-              <div className="trc-next__date">
-                {upcoming ? `${frLongAn(upcoming.date)} · ${upcoming.time}` : predicted.iso ? `≈ ${frLongAn(predicted.iso)}` : 'À reconquérir'}
-              </div>
-              <div style={{ fontSize: 12, color: 'var(--indigo-100)', marginTop: 6 }}>
-                {upcoming
-                  ? `${apptLabelDit(upcoming, byId)} · ${upcoming.master}`
-                  : predicted.template
-                    ? `${apptLabelDit(predicted.template, byId)} · ${predicted.template.master}`
-                    : 'La maison anticipe sa cadence, proposez le fauteuil.'}
-              </div>
-
-              {/* Analyse de la cadence — visible seulement sur une prédiction */}
-              {!upcoming && predicted.iso && (
-                <div className="trc-next__cadence">
-                  {predicted.avgDays
-                    ? <>Revient {cadenceLabel(predicted.avgDays)}{predicted.sample >= 1 ? ` · d’après ${predicted.sample + 1} visites` : ''}{predicted.confidence ? ` · confiance ${predicted.confidence}` : ''}.</>
-                    : 'Première cadence estimée, à confirmer.'}
-                  {predicted.overdueDays > 0 && <span className="trc-next__overdue">En retard de {predicted.overdueDays} j</span>}
-                </div>
-              )}
-
-              {/* LES GESTES DE LA BANDE NE SE RÉPÈTENT PAS ICI quand elle les
-                  porte déjà : deux boutons identiques à dix centimètres l'un de
-                  l'autre font douter d'avoir cliqué le bon. */}
-              {due > 0 && (
-                <div className="trc-next__acts">
-                  {!upcoming && predicted.iso && predicted.template ? (
-                    <>
-                      <Button variant="copper" size="sm" onClick={confirmPredicted}>Confirmer ce rendez-vous</Button>
-                      <Button variant="ghost-invert" size="sm" onClick={adjustPredicted}>Ajuster la date</Button>
-                    </>
-                  ) : (
-                    <Button variant="copper" size="sm" onClick={() => setBookOpen(true)}>+ Proposer un rendez-vous</Button>
-                  )}
-                </div>
-              )}
-            </div>
-
-            {/* Rendez-vous à venir — la liste complète, cliquable pour modifier */}
-            {upcomingAll.length > 0 && (
-              <div>
-                <span className="trc-microlabel">Rendez-vous à venir · {upcomingAll.length}</span>
-                <div className="trc-upcoming">
-                  {upcomingAll.map((a) => (
-                    <button key={a.id} type="button" className="trc-upcoming__row" onClick={() => setEditAppt(a)} title="Modifier ce rendez-vous">
-                      <span className="trc-upcoming__date">{frShortAn(a.date)} · {a.time}</span>
-                      <span className="trc-upcoming__svc" title={apptLabelDit(a, byId)}>
-                        {apptLabelDit(a, byId)} · {a.master}
-                        {a.seriesIndex && a.seriesTotal ? <span className="trc-serie-chip" style={{ marginLeft: 6 }}>{a.seriesIndex}/{a.seriesTotal}</span> : null}
-                      </span>
-                      <StatusPill status={a.status} rdv={a} />
-                    </button>
-                  ))}
-                </div>
-              </div>
-            )}
-
-            {/* ══ LES RENDEZ-VOUS DU FOYER — 7 septembre 2026 ═══════════
-                « Je dois avoir le résumé des rendez-vous de la famille ou du
-                foyer sur le compte parent » (Yéman). La payeuse ne voyait que
-                les siens : pour savoir quand ses enfants passaient, il fallait
-                ouvrir chaque fiche. C'est elle qui règle et qui amène.
-
-                CHAQUE LIGNE OUVRE LA FICHE DU MEMBRE, pas le rendez-vous : on
-                modifie un rendez-vous depuis la tête qu'il concerne, jamais
-                depuis une autre. */}
-            {estLePayeur && clientFamily && (
-              <div>
-                <span className="trc-microlabel">
-                  Rendez-vous à venir du foyer · {rdvDuFoyer.length}
-                </span>
-                {rdvDuFoyer.length === 0 ? (
-                  <div className="trc-sub" style={{ fontSize: 12.5, padding: '6px 0 2px' }}>
-                    Aucun rendez-vous à venir pour les {membresDuCompte.length} autre{membresDuCompte.length > 1 ? 's' : ''} membre{membresDuCompte.length > 1 ? 's' : ''} du foyer.
-                  </div>
-                ) : (
-                  <div className="trc-upcoming">
-                    {rdvDuFoyer.map((a) => (
-                      <button
-                        key={a.id} type="button" className="trc-upcoming__row"
-                        onClick={() => onOpen(a.clientId)}
-                        title={`Ouvrir la fiche de ${nomDe(a.clientId)}`}
-                      >
-                        <span className="trc-upcoming__date">{frShortAn(a.date)} · {a.time}</span>
-                        <span className="trc-upcoming__svc" title={apptLabelDit(a, byId)}>
-                          <b style={{ fontWeight: 500, color: 'var(--color-indigo)' }}>{nomDe(a.clientId)}</b>
-                          {' · '}{apptLabelDit(a, byId)}{a.master ? ` · ${a.master}` : ''}
-                        </span>
-                        <StatusPill status={a.status} rdv={a} />
-                      </button>
-                    ))}
-                  </div>
-                )}
-              </div>
-            )}
-
-            {/* ══ UN SEUL JOURNAL, DEUX ORIGINES ═══════════════════════
-                « Son carnet » et « la dernière note du carnet » vivaient dans
-                deux blocs qui se ressemblaient, sans qu'on sache lequel servait
-                à quoi. Les notes de la FICHE et celles du FAUTEUIL se lisent
-                désormais ensemble, dans l'ordre du temps, chacune marquée par
-                son origine. On écrit toujours au même endroit.
-
-                LES NOTES DE LA FICHE VIVENT DANS LE FIL (18 août) : un maître
-                sans droit sur le CRM peut donc écrire, et son mot paraît ici. */}
-            <div>
-              <span className="trc-microlabel">
-                Ce qu’on sait d’elle · {notesTete.length + notesDuCarnet.length}
-              </span>
-              {comptageRecent && (
-                <div className="trc-comptage">
-                  <b>{totalDuComptage(comptageRecent.comptage)} locks</b>
-                  <span>
-                    {comptageEnClair(comptageRecent.comptage)}
-                    {', '}compté par {comptageRecent.auteurNom}, {comptageRecent.at.slice(0, 10).split('-').reverse().join('/')}
-                  </span>
-                  {totalDuComptage(comptageRecent.comptage) !== (client.lockCount ?? 0) && (
-                    <button
-                      type="button"
-                      className="trc-comptage__report"
-                      onClick={() => clientsStore.set((prev) => prev.map((c) => (c.id === client.id
-                        ? { ...c, lockCount: totalDuComptage(comptageRecent.comptage) }
-                        : c)))}
-                    >
-                      Reporter sur la fiche · {client.lockCount ?? 0} → {totalDuComptage(comptageRecent.comptage)}
-                    </button>
-                  )}
-                </div>
-              )}
-              {notesTete.length + notesDuCarnet.length === 0 && (
-                <div className="mnd-muted" style={{ fontSize: 12.5 }}>Rien de noté. Écrivez la première ligne.</div>
-              )}
-
-              {/* LES DEUX SOURCES, RANGÉES PAR LE TEMPS. Une note du fauteuil
-                  porte le jour du rituel ; une note de fiche porte l'instant où
-                  on l'a écrite. On compare donc sur le JOUR, seul terrain
-                  commun — l'heure n'existe pas des deux côtés. */}
-              {[
-                ...notesTete.map((n) => ({ cle: `f-${n.id}`, jour: n.at.slice(0, 10), fiche: n, rdv: null as null | Appointment, dit: n.texte })),
-                ...notesDuCarnet.map((n) => ({ cle: `c-${n.appt.id}`, jour: n.appt.date, fiche: null as null | typeof notesTete[number], rdv: n.appt, dit: n.dit })),
-              ]
-                .sort((a, b) => b.jour.localeCompare(a.jour))
-                .map((e) => {
-                  const n = e.fiche;
-                  const mienne = !!n && n.auteurMail.trim().toLowerCase() === monMailFiche;
-                  const enCours = !!n && noteEditee === n.id;
-                  return (
-                    <div key={e.cle} className="trc-journal">
-                      <span className={`trc-journal__o ${e.rdv ? 'trc-journal__o--f' : ''}`}>
-                        {e.rdv ? 'Au fauteuil' : 'Sur sa fiche'}
-                      </span>
-                      <span className="trc-journal__c">
-                        {enCours && n ? (
-                          <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
-                            <input
-                              className="mnd-input"
-                              value={noteEditTexte}
-                              onChange={(ev) => setNoteEditTexte(ev.target.value)}
-                              style={{ flex: 1, minWidth: 160, padding: '7px 10px', fontSize: 13 }}
-                              onKeyDown={(ev) => { if (ev.key === 'Enter') enregistrerLaNote(n.id); }}
-                              autoFocus
-                            />
-                            <Button variant="ghost" size="sm" disabled={!noteEditTexte.trim()} onClick={() => enregistrerLaNote(n.id)}>Enregistrer</Button>
-                            <Button variant="ghost" size="sm" onClick={() => setNoteEditee(null)}>Annuler</Button>
-                          </div>
-                        ) : (
-                          <span className="trc-journal__x">{e.dit}</span>
-                        )}
-                        <span className="trc-journal__d">
-                          {e.rdv
-                            ? <>{frJourAn(e.rdv.date)}{e.rdv.master ? ` · ${e.rdv.master}` : ''}{' · '}
-                                <button type="button" className="trc-note__geste" onClick={() => setEditAppt(e.rdv!)}>Ouvrir le rituel</button>
-                              </>
-                            : <>{n!.auteurNom} · {frJourAn(e.jour)}
-                                {mienne && !enCours && (
-                                  <>
-                                    {' · '}
-                                    <button type="button" className="trc-note__geste" onClick={() => { setNoteEditee(n!.id); setNoteEditTexte(n!.texte); }}>Modifier</button>
-                                    {' · '}
-                                    <button type="button" className="trc-note__geste" onClick={() => effacerLaNote(n!.id)}>Effacer</button>
-                                  </>
-                                )}
-                              </>}
-                        </span>
-                      </span>
-                    </div>
-                  );
-                })}
-
-              <div style={{ display: 'flex', gap: 8, marginTop: 10, flexWrap: 'wrap' }}>
-                <input
-                  className="mnd-input"
-                  value={noteTexte}
-                  onChange={(e) => setNoteTexte(e.target.value)}
-                  placeholder="Une note sur cette tête…"
-                  style={{ flex: 1, minWidth: 160, padding: '7px 10px', fontSize: 13 }}
-                  onKeyDown={(e) => { if (e.key === 'Enter') poserLaNote(); }}
-                />
-                <Button variant="ghost" size="sm" disabled={!noteTexte.trim()} onClick={poserLaNote}>Noter</Button>
-              </div>
-            </div>
-          </div>
-
-          {/* ── COLONNE DROITE : ce qu'elle représente, et sa porte ── */}
-          <div>
-            <div>
-              <span className="trc-microlabel">Ce qu’elle représente</span>
-              <div className="trc-finrow">
-                <div className="trc-ministat"><b>{fmtMoney(spend, currency)}</b><span>Total dépensé</span></div>
-                <div className="trc-ministat"><b>{basket > 0 ? fmtMoney(basket, currency) : '—'}</b><span>Panier moyen</span></div>
-                <div className="trc-ministat"><b>{honored.length}</b><span>Séances</span></div>
-                {/* Les points ne paraissent que si le programme est ALLUMÉ : un zéro
-                    d'un programme éteint se lit comme une panne — l'absence est une
-                    décision, pas un oubli. */}
-                {pointsOn && <div className="trc-ministat"><b>{client.loyaltyPoints ?? 0}</b><span>Points cercle</span></div>}
-              </div>
-              {/* LES DEUX CÔTÉS DU GESTE. Sans ces lignes, la fiche d'Ahmed montre
-                  une séance sans dépense — on la croit impayée — et celle de Rhanda
-                  une dépense sans séance — on la croit fausse. */}
-              {(offertsAElle.length > 0 || offertsParElle.length > 0) && (
-                <div className="trc-finrow" style={{ display: 'block' }}>
-                  {offertsAElle.length > 0 && (
-                    <div className="trc-sub" style={{ lineHeight: 1.55 }}>
-                      {offertsAElle.length === 1 ? 'Un rituel lui a été offert' : `${offertsAElle.length} rituels lui ont été offerts`} :{' '}
-                      {offertsAElle.map((a) => `${nomTete(a.offertPar)} · ${frShortAn(a.date)}`).join(' · ')}.
-                      Ces montants comptent dans la dépense de qui les a réglés, pas dans la sienne.
-                    </div>
-                  )}
-                  {offertsParElle.length > 0 && (
-                    <div className="trc-sub" style={{ lineHeight: 1.55, marginTop: offertsAElle.length > 0 ? 6 : 0 }}>
-                      Elle a offert {offertsParElle.length === 1 ? 'une séance' : `${offertsParElle.length} séances`} :{' '}
-                      {offertsParElle.map((a) => `${nomTete(a.clientId)} · ${frShortAn(a.date)}`).join(' · ')}.
-                      Compté dans sa dépense et ses points.
-                    </div>
-                  )}
-                </div>
-              )}
-              {/* LE COMPTE S'OUVRE D'ICI. La carte annonçait un compte et un avoir
-                  sans y mener : pour verser un avoir, changer le payeur ou rattacher
-                  une tête, il fallait deviner que tout cela vit dans Finances. */}
-              {(clientFamily || avoirBal > 0) && (
-                <button
-                  type="button"
-                  title={clientFamily ? `Ouvrir ${clientFamily.name} dans Comptes & Avoirs` : 'Ouvrir Comptes & Avoirs'}
-                  /* SON COMPTE, PAS L'ANNUAIRE. Sans foyer, le lien menait à la
-                     liste entière : « Avoir de la cliente → » annonçait un
-                     compte et ouvrait cent noms. */
-                  onClick={() => navigate(clientFamily ? `/comptes?famille=${clientFamily.id}` : `/comptes?cliente=${client.id}`)}
-                  className="trc-compte-lien"
-                  style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 10, flexWrap: 'wrap', marginTop: 10, width: '100%', textAlign: 'left', font: 'inherit', cursor: 'pointer', border: '1px solid var(--copper-300)', borderLeft: '3px solid var(--color-copper)', borderRadius: 'var(--radius-md)', background: 'var(--copper-50)', padding: '10px 13px' }}
-                >
-                  <span style={{ minWidth: 0 }}>
-                    <span style={{ display: 'block', fontSize: 12.5, color: 'var(--color-indigo)' }}>
-                      {clientFamily ? `Compte ${clientFamily.name}` : 'Avoir de la cliente'}
-                      <span aria-hidden style={{ color: 'var(--copper-700)', marginLeft: 6 }}>→</span>
-                    </span>
-                    <span className="trc-sub" style={{ fontSize: 11 }}>
-                      {clientFamily ? `Réglé par ${clientPayerName}` : 'crédit prépayé'} · avoir disponible
-                      {clientFamily && membresDuCompte.length > 0 && ` · ${membresDuCompte.length + 1} membres`}
-                      {estLePayeur && rdvDuFoyer.length > 0 && ` · ${rdvDuFoyer.length} rendez-vous à venir dans le foyer`}
-                    </span>
-                  </span>
-                  <span style={{ fontFamily: 'var(--font-serif)', fontSize: 20, color: avoirBal > 0 ? 'var(--copper-700)' : 'var(--ink-soft)', flex: 'none' }}>{fmtMoney(avoirBal, currency)}</span>
-                </button>
-              )}
-            </div>
-
-            {/* ══ SA CARTE DE MARRAINE — 28 septembre 2026 ══════════════ */}
-            <CarteDeMarrainePanneau client={client} />
-
-            {/* ══ SON AVIS GOOGLE — 20 octobre 2026 ═════════════════════
-                L'avis relié dans Vitrines › Les avis Google, et sa réponse. */}
-            <SonAvisGoogle client={client} />
-
-            {/* ══ SA PORTE — par où la Maison la joint ═══════════════════
-                La présence Ma Couronne, le bilan et la demande étaient trois
-                blocs séparés en bas de page. Ce sont trois façons de la
-                joindre, ou de faire qu'on la joigne. */}
-            <div>
-              <span className="trc-microlabel">Sa porte</span>
-              <div className={`trc-presence ${onlineNow ? 'is-online' : ''}`}>
-                <span className="trc-presence__dot" />
-                <span>
-                  {mySessions.length === 0
-                    ? 'Jamais connectée à Ma Couronne.'
-                    : onlineNow
-                      ? `En ligne maintenant${lastScreen ? ` · ${lastScreen}` : ''}${totalSec > 0 ? ` · ${fmtDur(totalSec)} au total` : ''}`
-                      : `Vue ${lastSeenISO ? relDays(lastSeenISO.slice(0, 10)) : '—'}${totalSec > 0 ? ` · ${fmtDur(totalSec)} au total` : ''}`}
-                </span>
-              </div>
-              <div className="trc-c360-actions">
-                <button className="trc-c360-linkbtn" onClick={() => setBilanOpen(true)} title="Rédiger le bilan, l'enregistrer au registre, l'imprimer">
-                  {dernierBilan ? `Bilan de séance · dernier remis ${frShortAn(dernierBilan.remisLe)} →` : 'Bilan de séance · rédiger & remettre →'}
-                </button>
-                {mesBilans.length > 0 && (
-                  <button className="trc-c360-linkbtn" onClick={() => setRegistreOuvert(true)} title="Renvoyer un bilan signé par WhatsApp, l'imprimer">
-                    Ses bilans remis ({mesBilans.length}) · renvoyer, imprimer →
-                  </button>
-                )}
-                {/* LA TROISIÈME PORTE « DEMANDER » — 20 août, dernière pièce de la
-                    liste du Fil : la facture et le rituel l'avaient, la fiche non.
-                    La demande part avec LA CLIENTE attachée : celui qui la reçoit
-                    ouvre sa fiche d'un clic. */}
-                <button className="trc-c360-linkbtn" onClick={() => setDemanderOuvert(true)} title="La demande part dans Le Fil et sur le Tableau, la fiche attachée">
-                  Demander à quelqu’un de s’en occuper →
-                </button>
-              </div>
-            </div>
-          </div>
-        </div>
-
-        {bilanOpen && (
-          <BilanModal client={client} honored={honored} byId={byId} branchId={client.branchId} onClose={() => setBilanOpen(false)} />
-        )}
-        {registreOuvert && <RegistreDesBilans client={client} onClose={() => setRegistreOuvert(false)} />}
-        {demanderOuvert && (
-          <DemanderModal
-            piece={{ kind: 'cliente', id: client.id, label: client.name }}
-            sousTitre={`La fiche de ${client.name}`}
-            onClose={() => setDemanderOuvert(false)}
-          />
-        )}
-        </>
-        )}
-
-        {tab === 'profil' && (
-        <>
-        {/* ══ LE PROFIL RANGÉ PAR INTENTION — 5 septembre 2026 ═══════════
-            « Réorganise moi cette page aussi, mise en forme UI/UX et facile à
-            naviguer » (Yéman).
-
-            IL ÉTAIT ÉCRIT EN TROIS MORCEAUX ÉPARS, séparés dans le fichier par
-            les panneaux d'autres onglets : l'identité ici, le persona trois
-            cents lignes plus bas, la fusion et le retrait encore ailleurs. Rien
-            ne les reliait, et l'ordre à l'écran était celui du hasard.
-
-            TROIS TEMPS, comme l'Aperçu : QUI ELLE EST, CE QU'ON SAIT D'ELLE,
-            puis ce qui ne se fait qu'une fois et pas deux. Le contenu n'a pas
-            changé d'un champ — il a changé de place. */}
+        <div className="trv-lafiche-plis">
+          <Section cle="couronne" titre="Sa couronne" resume={client.lockCount ? `${client.lockCount} locks` : 'à compter'} ouverte={ouvertes.has('couronne')} onBascule={bascule}>
+            <div className="trv-lafiche-pile">
         {/* ══ CINQ CHIFFRES, ZÉRO PHRASE — 6 septembre 2026 ═══════════════
             Maquette validée. « Nous ne sommes pas de grands lecteurs. »
 
@@ -3751,8 +3726,8 @@ function Customer360({
           <button
             type="button"
             className="trc-bande__c trc-bande__c--porte"
-            onClick={() => setTab('parcours')}
-            title="Ouvrir son parcours, l’histoire que cette durée résume"
+            onClick={() => ouvreEtVa(null, 'fiche-histoire')}
+            title="Lire son histoire, celle que cette durée résume"
           >
             <u>À la Maison</u>
             {/* DEPUIS SON PREMIER RITUEL CONNU, pas depuis la création de sa
@@ -3793,150 +3768,7 @@ function Customer360({
             </span>
           </button>
         </div>
-
-        <div className="trc-fiche">
-        {/* LA JOINDRE — ses coordonnées. En lecture, trois valeurs ; le
-            formulaire ne paraît que si on le demande. */}
-        <div className={`trc-pan ${panEdite === 'joindre' ? 'trc-pan--edite' : ''}`}>
-          <div className="trc-pan__t">
-            <span>La joindre</span>
-            <button type="button" className="trc-pan__mod" onClick={() => setPanEdite((v) => (v === 'joindre' ? '' : 'joindre'))}>
-              {panEdite === 'joindre' ? 'Replier' : 'Modifier'}
-            </button>
-          </div>
-          {panEdite !== 'joindre' && (
-            <>
-              {/* LA CIVILITÉ (2 octobre 2026) : « Madame Naffi » dans les messages.
-                  Un clic suffit et s'enregistre aussitôt, comme le genre des cartes. */}
-              <div className="trc-v"><u>Civilité</u><span style={{ display: 'inline-flex', gap: 6, flexWrap: 'wrap' }}>
-                {CIVILITES.map((x) => (
-                  <button key={x.cle} type="button" className={`trc-chip ${civiliteNotee(client) === x.cle ? 'is-active' : ''}`}
-                    onClick={() => patch(ficheAvecCivilite(x.cle))}>{x.dit}</button>
-                ))}
-              </span></div>
-              {/* LE PRÉNOM D'USAGE (7 novembre 2026) : « tout le prénom composé »
-                  dans ses messages. Vide, le gris dit ce que le Trône devine. */}
-              <div className="trc-v trc-v--champ"><u>Prénom d’usage</u>
-                <ChampDuPrenomDUsage client={client} onPose={(v) => patch({ prenomUsage: v })} />
-              </div>
-              <div className="trc-v"><u>Tél.</u><span className={client.phone ? '' : 'is-vide'}>{client.phone ? `${client.phoneNom ? `${client.phoneNom} · ` : ''}${client.phone}` : '—'}</span></div>
-              {client.phone2 && (
-                <div className="trc-v"><u>Tél. 2</u><span>{`${client.phone2Nom ? `${client.phone2Nom} · ` : ''}${client.phone2}`}</span></div>
-              )}
-              <div className="trc-v"><u>E-mail</u><span className={client.email ? '' : 'is-vide'}>{client.email || '—'}</span></div>
-              <div className="trc-v"><u>Ville</u><span className={client.city ? '' : 'is-vide'}>{client.city || '—'}</span></div>
-              <div className="trc-v"><u>Profession</u><span className={client.profession ? '' : 'is-vide'}>{client.profession || '—'}</span></div>
-              <div className="trc-v"><u>Anniv.</u><span className={client.birthday ? '' : 'is-vide'}>{client.birthday ? frBirthday(client.birthday) : '—'}</span></div>
-              {/* SON CADEAU (20 novembre 2026) : hors du formulaire, loin
-                  d'« Enregistrer ses coordonnées », et chaque geste confirmé. */}
-              {client.birthday && (
-                <div className="trc-v"><u>Son cadeau</u><span style={{ display: 'inline-flex', alignItems: 'center', gap: 10, flexWrap: 'wrap' }}>
-                  {giftedThisYear && <span>Séance offerte le {frShortAn(client.birthdayGiftAt!)}</span>}
-                  <button type="button" className="trc-note__geste" disabled={giftBusy} onClick={() => void giftBirthday()}>
-                    {giftBusy ? 'Envoi…' : giftedThisYear ? 'Renvoyer' : 'Offrir une séance anniversaire'}
-                  </button>
-                  {giftedThisYear && (
-                    <button type="button" className="trc-note__geste" disabled={giftBusy} onClick={() => void retirerLeCadeau()}>
-                      Retirer
-                    </button>
-                  )}
-                </span></div>
-              )}
-              {/* « Comment nous avez-vous connus ? » (2 novembre 2026) : un clic
-                  s'enregistre aussitôt, comme la civilité. */}
-              <div className="trc-v"><u>Nous connaît par</u><span style={{ display: 'inline-flex', gap: 6, flexWrap: 'wrap' }}>
-                {CANAUX_DE_CONNAISSANCE.map((k) => (
-                  <button key={k} type="button" className={`trc-chip ${estConnuePar(client.connuePar) && client.connuePar === k ? 'is-active' : ''}`}
-                    onClick={() => patch({ connuePar: k, connueParLe: todayISO() })}>{CONNUE_PAR_DIT[k]}</button>
-                ))}
-              </span></div>
-            </>
-          )}
-          {panEdite === 'joindre' && (<>
-          <span className="trc-microlabel">Identité</span>
-          <div className="trc-crown__grid">
-            <Field label="Nom complet">
-              <Input value={idName} onChange={(e) => setIdName(e.target.value)} placeholder="Nom et prénom" />
-            </Field>
-            <Field label="Téléphone">
-              <ChampTelephone id="c360-phone" value={idPhone} onChange={setIdPhone} dialDefaut={branch.dial} />
-            </Field>
-            {/* QUI RÉPOND (27 octobre 2026) : sur la fiche d'un enfant, le
-                rendez-vous prévient le parent qui l'a pris. Le premier numéro
-                est celui du parent qui paie : la facture y part. */}
-            <Field label="Qui répond à ce numéro (facultatif)">
-              <Input value={idPhoneNom} onChange={(e) => setIdPhoneNom(e.target.value)} placeholder="Maman, papa… (celui qui paie)" />
-            </Field>
-            <Field label="Deuxième téléphone (facultatif)">
-              <ChampTelephone id="c360-phone2" value={idPhone2} onChange={setIdPhone2} dialDefaut={branch.dial} />
-            </Field>
-            {numeroTelReel(idPhone2) && (
-              <Field label="Qui répond au deuxième (facultatif)">
-                <Input value={idPhone2Nom} onChange={(e) => setIdPhone2Nom(e.target.value)} placeholder="Papa, maman…" />
-              </Field>
-            )}
-            <Field label="Adresse e-mail">
-              <Input type="email" value={idEmail} onChange={(e) => setIdEmail(e.target.value)} placeholder="—" autoComplete="email" />
-            </Field>
-            <Field label="Ville">
-              <Input id="c360-city" list={ID_DES_VILLES} value={idCity} onChange={(e) => setIdCity(e.target.value)} placeholder="Cotonou, Abomey-Calavi, Paris…" />
-              <ListeDesVilles />
-              {client.villeDeduiteLe && idCity === client.city && client.city && (
-                <span style={{ fontSize: 12, color: 'var(--ink-soft)' }}>Déduite de l’indicatif du numéro : précisez la ville si vous la connaissez.</span>
-              )}
-            </Field>
-            <Field label="Profession">
-              <Input id="c360-profession" value={idProfession} onChange={(e) => setIdProfession(e.target.value)} placeholder="Infirmière, avocate, enseignante…" autoComplete="organization-title" />
-            </Field>
-          </div>
-          {/* ══ UN BOUTON PAR BLOC, NOMMÉ PAR CE QU'IL EMPORTE ═══════════
-              6 septembre 2026, arbitrage de la Maison.
-
-              IL FLOTTAIT AU MILIEU DU FORMULAIRE, à hauteur d'une phrase
-              d'information, et n'emportait que cinq champs quand tout le reste
-              de la page s'écrit à la frappe. DEUX COMPORTEMENTS DANS UN MÊME
-              ÉCRAN, et rien ne le disait : on cliquait par prudence sur un
-              bouton qui ne concernait pas ce qu'on venait de changer.
-
-              Il descend donc à la fin de SON bloc, il nomme ce qu'il emporte,
-              et ce qui s'écrit tout seul le dit en clair. */}
-          <div className="trc-bday">
-            <div className="trc-bday__field">
-              <Field label="Anniversaire">
-                <DateEnClair value={client.birthday} onChange={(iso) => patch({ birthday: iso })} ariaLabel="Anniversaire" max={todayISO()} />
-              </Field>
-            </div>
-            {client.birthday && bday && (
-              <div className="trc-bday__info">
-                <span className="trc-bday__age">{frBirthday(client.birthday)} · {bday.age} ans</span>
-                {bday.soon && <span className="trc-bday-chip">Anniversaire bientôt</span>}
-              </div>
-            )}
-          </div>
-          {/* 7 novembre 2026 (Y.) : « mettre le bouton Enregistrer ses coordonnées en dessous de Anniversaire ». Il ferme le bloc, après la date de naissance.
-              20 novembre 2026 (Y.) : « au lieu d'Enregistrer ses coordonnées, j'ai appuyé Offrir une séance d'anniversaire ; ces deux boutons sont trop proches ». Le cadeau a quitté le formulaire : il vit dans la lecture, sous l'anniversaire (`SonCadeau`), et il demande toujours confirmation. */}
-          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 12, flexWrap: 'wrap', marginTop: 12, paddingTop: 12, borderTop: '1px solid var(--hairline)' }}>
-            <span className="trc-sub" style={{ display: 'inline-flex', alignItems: 'center', gap: 12, flexWrap: 'wrap' }}>
-              {/* « Retirer la photo » VIVAIT ICI, à côté d'une date d'ancienneté,
-                  et n'y était trouvé par personne. Il est remonté sur le
-                  portrait, avec « Changer la photo » : deux gestes sur la même
-                  chose se cherchent au même endroit. */}
-              Cliente depuis le {client.since ? frLongAn(client.since) : '—'}
-            </span>
-            <span style={{ display: 'inline-flex', alignItems: 'center', gap: 10 }}>
-              {idSaved && !idDirty && (
-                <span style={{ fontFamily: 'var(--font-sans)', fontSize: 11.5, color: 'var(--trv-success, var(--color-indigo))' }}>
-                  Enregistré.
-                </span>
-              )}
-              <Button variant="indigo" size="sm" disabled={!idDirty} onClick={saveIdentity}>
-                Enregistrer ses coordonnées
-              </Button>
-            </span>
-          </div>
-          </>)}
-        </div>
-
+              <div className="trc-fiche">
         {/* La couronne — partagé avec Ma Couronne.
 
             L'EN-TÊTE RÉSUMÉ EST PARTI (11 août). Il répétait les champs du
@@ -4100,1144 +3932,28 @@ function Customer360({
           </div>
           </>)}
         </div>
-
-        {/* CE QUE LA MAISON A DÉCIDÉ — des choix, pas des faits. Ils commandent
-            la prédiction, la reprise et son Carnet de Suivi. */}
-        <div id="c360-pan-decide" className={`trc-pan ${panEdite === 'decide' ? 'trc-pan--edite' : ''}`}>
-          <div className="trc-pan__t">
-            <span>La Maison décide</span>
-            <button type="button" className="trc-pan__mod" onClick={() => setPanEdite((v) => (v === 'decide' ? '' : 'decide'))}>
-              {panEdite === 'decide' ? 'Replier' : 'Modifier'}
-            </button>
-          </div>
-          {panEdite !== 'decide' && (
-            <>
-              <div className="trc-v"><u>Cadence</u><span className={`is-fort ${client.rythmeSemaines || cadenceObs ? '' : 'is-vide'}`}>{client.rythmeSemaines ? `${client.rythmeSemaines} sem.` : cadenceObs ? `≈ ${cadenceObs.semaines} sem. · observée` : 'en observation'}</span></div>
-              <div className="trc-v"><u>Reprise</u><span className={repriseActive ? '' : 'is-vide'}>{repriseActive ? 'à la clôture' : client.sansRepriseAuto ? 'coupée à la main' : sansRepriseCar ? `aucune · ${sansRepriseCar.court}` : 'dès que la cadence se lira'}</span></div>
-              <div className="trc-v"><u>{sesJours.length > 1 ? 'Ses jours favoris' : 'Son jour favori'}</u>
-                <span className={sesJours.length === 0 ? 'is-vide' : ''}>
-                  {sesJours.length === 0
-                    ? 'tous'
-                    : sesJours.map((n) => JOURS_SEMAINE.find((j) => j.n === n)?.label ?? '').filter(Boolean).join(' ou ')}
-                </span>
               </div>
-              {/* D'OÙ VIENT CE JOUR. Une valeur posée sans sa raison ne se
-                  conteste pas : on la subit, ou on l'efface au hasard. */}
-              {!client.jourPose && (
-                <div className="mnd-muted" style={{ fontSize: 10.5, lineHeight: 1.5, paddingTop: 4 }}>
-                  {jourFavori && sesJours.length > 0 && sesJours[0] === jourFavori.jour
-                    ? diraLeJourFavori(
-                      jourFavori,
-                      JOURS_SEMAINE.find((j) => j.n === jourFavori.jour)?.label ?? '',
-                      jourFavori.jours[1] !== undefined
-                        ? JOURS_SEMAINE.find((j) => j.n === jourFavori.jours[1])?.label
-                        : undefined,
-                    )
-                    : diraPourquoiPasDeJour(
-                      lectureDuJour,
-                      lectureDuJour.tete ? JOURS_SEMAINE.find((j) => j.n === lectureDuJour.tete!.jour)?.label : undefined,
-                    )}
-                </div>
-              )}
-              <div className="trc-v"><u>Produit</u>
-                <span className={client.recoProductId ? '' : 'is-vide'}>
-                  {products.find((x) => x.id === client.recoProductId)?.name ?? 'aucun'}
-                </span>
-              </div>
-            </>
-          )}
-          {panEdite === 'decide' && (<>
-          <span className="trc-microlabel">Ce que la Maison a décidé pour elle</span>
-          <div className="trc-crown">
-            <div className="trc-crown__grid">
-              <Field label="Ses jours favoris · commandent la prédiction">
-                {/* SEPT PASTILLES, DEUX AU PLUS — 6 septembre 2026.
-                    « Si elle a fait 4 fois le mardi et 4 fois le mercredi,
-                    sélectionne les deux : la cadence peut proposer l'un ou
-                    l'autre » (Yéman).
-
-                    UN SÉLECTEUR NE SAIT DIRE QU'UNE CHOSE. Il fallait des
-                    pastilles pour en dire deux, et elles montrent d'un coup ce
-                    qui est retenu au lieu de le cacher dans une liste fermée.
-
-                    TROIS NE SERAIENT PLUS UNE PRÉFÉRENCE, mais une
-                    disponibilité : la troisième pousse la plus ancienne
-                    dehors, plutôt que de refuser le clic sans rien dire. */}
-                <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap' }}>
-                  {JOURS_SEMAINE.map((j) => {
-                    const on = sesJours.includes(j.n);
-                    return (
-                      <button
-                        key={j.n}
-                        type="button"
-                        className={`tre-chip ${on ? 'is-on' : ''}`}
-                        onClick={() => {
-                          const suivants = on
-                            ? sesJours.filter((n) => n !== j.n)
-                            : [...sesJours, j.n].slice(-2);
-                          patch({
-                            joursPreferes: suivants.length > 0 ? suivants : undefined,
-                            jourPrefere: undefined,
-                            /* LA MAIN TRANCHE, ET LA DÉDUCTION SE TAIT POUR TOUJOURS. */
-                            jourPose: true,
-                          });
-                        }}
-                      >
-                        {j.label}{j.ferme ? ' · fermé' : ''}
-                      </button>
-                    );
-                  })}
-                </div>
-                {sesJours.length === 0 && (
-                  <div className="mnd-muted" style={{ fontSize: 11.5, marginTop: 6 }}>
-                    Aucun jour retenu : la prédiction tombera n'importe quel jour ouvert.
-                  </div>
-                )}
-                {sesJours.some((n) => JOURS_SEMAINE.find((j) => j.n === n)?.ferme) && (
-                  <div className="mnd-muted" style={{ fontSize: 11.5, marginTop: 6, color: 'var(--copper-700)' }}>
-                    La Maison est fermée l'un de ces jours-là, la prédiction glissera au premier jour ouvert.
-                  </div>
-                )}
-              </Field>
-              {/* ══ SA CADENCE SE LIT, LA REPRISE EST LE DÉFAUT — 9 sept. ═══
-                  « Que la cadence ne se remplisse plus à la main, mais
-                  automatiquement selon le calcul des derniers rendez-vous ;
-                  et que ça reprogramme automatiquement le prochain
-                  rendez-vous » (Yéman). L'observée vient du juge
-                  cadenceObservee — celui de la prédiction et de la reprise.
-                  Poser un rythme à la main reste possible et GARDE LE DERNIER
-                  MOT ; la case ci-dessous COUPE la reprise, tête par tête. */}
-              <Field label="Sa cadence · la reprise">
-                <div className="mnd-muted" style={{ fontSize: 11.5, marginBottom: 8, lineHeight: 1.55 }}>
-                  {cadenceObs
-                    ? <>Observée sur ses venues : <b style={{ fontWeight: 600, color: 'var(--color-indigo)' }}>≈ {cadenceObs.semaines} semaines</b> ({cadenceLabel(cadenceObs.jours)}, {cadenceObs.sample} intervalle{cadenceObs.sample > 1 ? 's' : ''}, confiance {cadenceObs.confidence}).</>
-                    : <>Pas encore de cadence observée : il faut au moins deux venues honorées.</>}
-                </div>
-                <div style={{ display: 'flex', gap: 7, flexWrap: 'wrap' }}>
-                  {RYTHMES_ABO.map((sem) => (
-                    <button
-                      key={sem} type="button"
-                      className={`tre-chip ${semEnEvidence === sem ? 'is-on' : ''}`}
-                      onClick={() => patch({ rythmeSemaines: client.rythmeSemaines === sem ? undefined : sem })}
-                    >
-                      {sem} semaines
-                    </button>
-                  ))}
-                </div>
-                <div className="mnd-muted" style={{ fontSize: 10.5, marginTop: 5 }}>
-                  Un rythme posé à la main remplace l’observée ; le décocher la laisse reprendre la main.
-                </div>
-                <label style={{ display: 'flex', alignItems: 'center', gap: 9, marginTop: 10, cursor: 'pointer' }}>
-                  <input
-                    type="checkbox"
-                    checked={!client.sansRepriseAuto}
-                    onChange={(e) => patch({ sansRepriseAuto: e.target.checked ? undefined : true })}
-                    style={{ accentColor: 'var(--color-copper)' }}
-                  />
-                  <span style={{ fontSize: 12.5 }}>Poser la reprise dès qu’un rituel est honoré</span>
-                </label>
-                <div className="mnd-muted" style={{ fontSize: 11.5, marginTop: 6, lineHeight: 1.55 }}>
-                  {client.sansRepriseAuto
-                    ? <>Coupée pour elle : la Maison n’écrira aucun rendez-vous à sa place.</>
-                    : rythme
-                      ? <>Le prochain rendez-vous se posera <b>{rythme.semaines} semaines</b> après le rituel honoré, sur son jour favori et une porte ouverte. Rien ne se pose si elle en a déjà un à venir.</>
-                      : sansRepriseCar
-                        ? <>Aucune reprise ne se posera : {sansRepriseCar.dit}. Un rythme posé à la main ci-dessus l’armera.</>
-                        : <>Elle s’armera toute seule dès que deux venues honorées donneront une cadence. Jamais pour une tête de passage ni une diaspora sans rythme posé.</>}
-                </div>
-              </Field>
-              {/* SES PAPIERS SUR WHATSAPP — 4 novembre 2026 (« trop de messages ») :
-                  la case coupée, ni reçu ni facture ne partent seuls vers elle. */}
-              <Field label="Reçus et factures sur WhatsApp">
-                <label style={{ display: 'flex', alignItems: 'center', gap: 9, cursor: 'pointer' }}>
-                  <input
-                    type="checkbox"
-                    checked={!client.sansPapiersWa}
-                    onChange={(e) => patch({ sansPapiersWa: e.target.checked ? undefined : true })}
-                    style={{ accentColor: 'var(--color-copper)' }}
-                  />
-                  <span style={{ fontSize: 12.5 }}>Lui envoyer son reçu et sa facture sur WhatsApp</span>
-                </label>
-                <div className="mnd-muted" style={{ fontSize: 11.5, marginTop: 6, lineHeight: 1.55 }}>
-                  {client.sansPapiersWa
-                    ? <>Coupé pour elle : ni reçu ni facture ne partent seuls. « Renvoyer la facture » reste possible, exprès.</>
-                    : <>Le reçu part à l’encaissement, la facture en terminant la séance. La case de l’encaissement peut les retenir, une fois.</>}
-                </div>
-              </Field>
-              {/* PASSE AU COMPTOIR — 6 novembre 2026 (Terminer et régler, son
-                  arbitrage : « toutes les clientes ; une case "Passe au comptoir"
-                  sur la fiche pour l'éteindre »). Cochée, elle ne termine ni ne
-                  règle elle-même : Ma Couronne, le site et le WhatsApp de la
-                  Maison la renvoient au comptoir. */}
-              <Field label="Terminer et régler elle-même">
-                <label style={{ display: 'flex', alignItems: 'center', gap: 9, cursor: 'pointer' }}>
-                  <input
-                    type="checkbox"
-                    checked={client.passeAuComptoir === true}
-                    onChange={(e) => patch({ passeAuComptoir: e.target.checked ? true : undefined })}
-                    style={{ accentColor: 'var(--color-copper)' }}
-                  />
-                  <span style={{ fontSize: 12.5 }}>Passe au comptoir</span>
-                </label>
-                <div className="mnd-muted" style={{ fontSize: 11.5, marginTop: 6, lineHeight: 1.55 }}>
-                  {client.passeAuComptoir
-                    ? <>Éteint pour elle : ni « Terminer mon rituel » dans Ma Couronne, ni « Terminer et régler » sur le site, ni lien de règlement sur WhatsApp. Elle règle au comptoir.</>
-                    : <>À la fin de son rituel, elle peut terminer et régler depuis son téléphone : Ma Couronne, son code sur le site, ou « J’ai terminé » sur le WhatsApp de la Maison.</>}
-                </div>
-              </Field>
-              {/* FICHE D'ESSAI — 7 novembre 2026 (« des RDV test qui ne vont pas
-                  dans notre liste de RDV, ni dans le chiffre d'affaires »,
-                  Yéman). La direction seule la coche : tout ce qui appartient à
-                  cette cliente marche comme pour une vraie, mais ne compte nulle
-                  part (shared/essai-pur.ts). */}
-              {estDirection && (
-                <Field label="Fiche d’essai">
-                  <label style={{ display: 'flex', alignItems: 'center', gap: 9, cursor: estDirection ? 'pointer' : 'default' }}>
-                    <input
-                      type="checkbox"
-                      checked={client.essai === true}
-                      disabled={!estDirection}
-                      onChange={(e) => patch({ essai: e.target.checked ? true : undefined })}
-                      style={{ accentColor: 'var(--color-copper)' }}
-                    />
-                    <span style={{ fontSize: 12.5 }}>{CASE_DE_LA_FICHE}</span>
-                  </label>
-                  <div className="mnd-muted" style={{ fontSize: 11.5, marginTop: 6, lineHeight: 1.55 }}>{PHRASE_DE_LA_CASE}</div>
-                </Field>
-              )}
-              {/* LA REMISE DU RITUEL COMPLET — 5 novembre 2026 (« Celles que je
-                  coche », Yéman) : shampoing et reprise au même rituel, 5 000 F
-                  de moins sur le shampoing, tout seuls. Le geste vit au
-                  Catalogue (KLƆKLƆ™ Essentiel), réservé aux fiches cochées. */}
-              <Field label="Remise du rituel complet">
-                <label style={{ display: 'flex', alignItems: 'center', gap: 9, cursor: 'pointer' }}>
-                  <input
-                    type="checkbox"
-                    checked={!!client.remiseDuRituelComplet}
-                    onChange={(e) => patch({ remiseDuRituelComplet: e.target.checked ? true : undefined })}
-                    style={{ accentColor: 'var(--color-copper)' }}
-                  />
-                  <span style={{ fontSize: 12.5 }}>Shampoing et reprise au même rituel : sa remise se pose seule</span>
-                </label>
-                <div className="mnd-muted" style={{ fontSize: 11.5, marginTop: 6, lineHeight: 1.55 }}>
-                  {client.remiseDuRituelComplet
-                    ? <>Cochée : quand elle fait le shampoing et une reprise SÍNSIN™, le shampoing baisse du geste réglé au Catalogue. C’est sa seule remise du rituel.</>
-                    : <>Non cochée : le geste du rituel complet ne s’applique pas à elle.</>}
-                </div>
-              </Field>
-              <Field label="Produit recommandé · son Carnet de Suivi">
-                <Select value={client.recoProductId ?? ''} onChange={(e) => patch({ recoProductId: e.target.value || undefined })}>
-                  <option value="">— aucun —</option>
-                  {products.slice().sort((a, b) => a.order - b.order).map((p) => (
-                    <option key={p.id} value={p.id}>{p.name} · {fmtMoney(p.priceXof, currency)}</option>
-                  ))}
-                </Select>
-              </Field>
-            </div>
-          </div>
-          </>)}
-        </div>
-        </div>
-
-        <div className="trc-profil">
-        {/* ══ SA COURONNE, OÙ ELLE EN EST — 16 septembre 2026 ══════════════
-            Elle monte, elle ne redescend jamais ; rien ne se dit avant son
-            premier rituel honoré. */}
-        <div className="trc-palier">
-          <span className="trc-palier__mot">
-            {lecturePalier.palier ?? 'Pas encore de palier'}
-            {lecturePalier.palier && (
-              <span className={`mnd-palier mnd-palier--${RANG_DU_PALIER[lecturePalier.palier]}`}>{lecturePalier.palier}</span>
-            )}
-          </span>
-          {lecturePalier.palier ? (
-            <>
-              <span className="trc-palier__l">Ce qui l’y a menée</span>
-              <span className="trc-palier__v">
-                {lecturePalier.motif}{lecturePalier.depuis ? `, le ${frJourAn(lecturePalier.depuis)}` : ''} · {lecturePalier.resume}
-              </span>
-              <span className="trc-palier__l">Ce que cela dit</span>
-              <span className="trc-palier__v">{PALIER_DIT[lecturePalier.palier].couronne}</span>
-            </>
-          ) : (
-            <>
-              <span className="trc-palier__l">Pourquoi</span>
-              <span className="trc-palier__v">La Maison ne dit rien de ce qu’elle n’a pas vu : son premier rituel honoré la posera en Fondation.</span>
-            </>
-          )}
-          <span className="trc-palier__l">Le pas suivant</span>
-          <span className="trc-palier__v">
-            {pasSuivantDeLaTete
-              ? <><b>{nomDuSoinDit(pasSuivantDeLaTete)}</b> · {pasSuivantDeLaTete.palier}</>
-              : lecturePalier.palier === 'Souveraineté'
-                ? 'Elle a vécu tous les actes de Souveraineté du catalogue.'
-                : 'Aucune prestation du palier suivant qu’elle n’ait déjà vécue.'}
-          </span>
-        </div>
-        {/* Persona & segments — deux colonnes sur le panneau élargi */}
-        <div className="tr-grid tr-grid--2">
-          <div>
-            <span className="trc-microlabel">Persona attribué</span>
-            <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', border: '1px solid var(--hairline)', borderRadius: 3, padding: '10px 13px', background: 'var(--surface-card)' }}>
-              <span style={{ fontFamily: 'var(--font-serif)', fontSize: 17, color: 'var(--color-indigo)' }}>{personaName}</span>
-              <button style={{ background: 'none', border: '1px solid var(--color-argile)', borderRadius: 2, cursor: 'pointer', fontSize: 10, letterSpacing: '.1em', textTransform: 'uppercase', color: 'var(--color-indigo)', padding: '7px 12px' }} onClick={() => setPickPersona((v) => !v)}>
-                Changer ▾
-              </button>
-            </div>
-            {pickPersona && (
-              <div style={{ marginTop: 8, display: 'flex', flexWrap: 'wrap', gap: 7 }}>
-                {personas.map((p) => (
-                  <button key={p.id} className={`trc-chip ${p.id === client.persona ? 'is-active' : ''}`} onClick={() => setPersona(p.id)}>
-                    {p.name}
-                  </button>
-                ))}
-              </div>
-            )}
-            {/* LES TÊTES QU'ELLE PORTE. Elles n'apparaissent que si elle est le
-                PARENT PAYEUR du compte : un membre de la famille qui ne règle
-                pas ne porte personne. Et un enfant en sort le jour de ses
-                dix-huit ans — ses données lui appartiennent alors. */}
-            {/* LE RATTACHEMENT SE FAIT AILLEURS, ET ON LE DIT. Les enfants
-                s'accrochent au compte famille, dans Finances › Comptes & Avoirs.
-                Rien ne l'indiquait ici — or c'est ici qu'on les cherche. Le lien
-                ouvre directement le bon compte, ou en prépare un neuf avec elle
-                comme parent payeur. */}
-            {/* LE COMPTE FAMILLE NE PARAÎT QUE S'IL EXISTE. Il s'affichait sur
-                TOUTES les fiches, avec sa phrase « elle n'est rattachée à aucun
-                compte » et son bouton d'ouverture : cent soixante-dix-huit
-                fiches portaient donc un bloc qui ne concernait presque personne,
-                et proposaient un compte à des clientes qui n'ont pas de foyer à
-                tenir. Le rattachement se fait là où il se décide — Finances ›
-                Comptes & Avoirs — et se LIT ici quand il existe. */}
-            {clientFamily && (
-            <div style={{ marginTop: 14 }}>
-              <span className="trc-microlabel">
-                {clientFamily.name}
-                {membresDuCompte.length ? ` · ${membresDuCompte.length + 1} membres` : ''}
-              </span>
-
-              <div style={{ border: '1px solid var(--hairline)', borderLeft: '3px solid var(--color-indigo)', borderRadius: 3, background: 'var(--surface-card)' }}>
-                  {/* CE QUE FINANCES EN SAIT, dit ici : qui règle, et ce qui
-                      reste d'avance sur le compte. */}
-                  <div style={{ display: 'flex', alignItems: 'baseline', justifyContent: 'space-between', gap: 10, padding: '10px 13px', borderBottom: '1px solid var(--hairline)' }}>
-                    <span className="trc-sub">
-                      Parent payeur · <b style={{ fontWeight: 600, color: 'var(--copper-700)' }}>
-                        {estLePayeur ? 'elle-même' : (nomTete(clientFamily.payerClientId) || 'à désigner')}
-                      </b>
-                    </span>
-                    <span className="trc-sub" style={{ flex: 'none' }}>
-                      Avoir · <b style={{ fontWeight: 600, color: avoirDuCompte > 0 ? 'var(--copper-700)' : 'var(--ink-soft)' }}>{fmtMoney(avoirDuCompte, currency)}</b>
-                    </span>
-                  </div>
-
-                  {/* L'AVANTAGE DU COMPTE — la remise famille se lit ici même,
-                      pas seulement dans Finances › Comptes : c'est sur cette
-                      fiche qu'on prend le rendez-vous qui la portera. */}
-                  <div className="trc-sub" style={{ padding: '10px 13px', borderBottom: '1px solid var(--hairline)', lineHeight: 1.5 }}>
-                    {/* UNE SEULE REMISE (4 novembre 2026) : aux prix convenus, ou
-                        abonnée, la tête ne prend pas la remise de son compte. */}
-                    {remiseFamillePct(clientFamily, tetesBranche, todayISO()) > 0 && (aUnPrixConvenu(client) || !!contratPourLaDate(subs, client.id, todayISO(), plans)) ? (
-                      <>Remise famille · <b style={{ fontWeight: 600 }}>aucune pour elle</b> : {aUnPrixConvenu(client) ? 'ses prix convenus s’appliquent' : 'sa formule court'} (une seule remise). Les autres têtes du compte gardent −{remiseFamillePct(clientFamily, tetesBranche, todayISO())}%.</>
-                    ) : remiseFamillePct(clientFamily, tetesBranche, todayISO()) > 0 ? (
-                      <>Remise famille · <b style={{ fontWeight: 600, color: 'var(--copper-700)' }}>−{remiseFamillePct(clientFamily, tetesBranche, todayISO())}%</b>
-                        {clientFamily.remisePct === undefined ? ' (barème du foyer)' : ' (personnalisée)'}, posée d'office sur les rendez-vous des membres, hors forfaits.</>
-                    ) : (
-                      <>Remise famille · <b style={{ fontWeight: 600 }}>aucune</b>, ce compte n'en porte pas (réglable dans Finances › Comptes).</>
-                    )}
-                  </div>
-
-                  {membresDuCompte.length === 0 && (
-                    <div className="trc-sub" style={{ padding: '10px 13px' }}>
-                      Elle est seule sur ce compte pour l’instant.
-                    </div>
-                  )}
-
-                  {/* CHAQUE MEMBRE S'OUVRE. Un compte qu'on ne peut pas parcourir
-                      oblige à refermer la fiche et à chercher le nom à la main. */}
-                  {membresDuCompte.map((m) => {
-                    const a = ageDe(m.birthday, todayISO());
-                    const mineur = estMineur(m, todayISO());
-                    return (
-                      <button
-                        type="button"
-                        key={m.id}
-                        onClick={() => onOpen(m.id)}
-                        title={`Ouvrir la fiche de ${m.name}`}
-                        style={{
-                          width: '100%', textAlign: 'left', background: 'none', border: 'none',
-                          borderBottom: '1px solid var(--hairline)', cursor: 'pointer',
-                          display: 'flex', alignItems: 'center', justifyContent: 'space-between',
-                          gap: 10, padding: '9px 13px', font: 'inherit',
-                        }}
-                      >
-                        <span style={{ minWidth: 0 }}>
-                          <span style={{ fontSize: 13, color: 'var(--color-indigo)', display: 'block' }}>{m.name}</span>
-                          <span className="trc-sub">
-                            {/* L'ÂGE SE LIT, IL NE SE SAISIT PAS DEUX FOIS : il
-                                vient de la naissance déjà portée par la fiche. */}
-                            {a !== undefined
-                              ? `${a} an${a > 1 ? 's' : ''}${naissanceEnClair(m.birthday) ? ` · ${naissanceEnClair(m.birthday)}` : ''}`
-                              : 'naissance à renseigner'}
-                            {m.lockCount ? ` · ${m.lockCount} locks` : ''}
-                          </span>
-                        </span>
-                        <span className="trc-src" style={{ flex: 'none' }}>
-                          {m.id === clientFamily.payerClientId ? 'Règle pour tous' : mineur ? 'Mineur' : 'Membre'}
-                        </span>
-                      </button>
-                    );
-                  })}
-                </div>
-
-              {/* POSER UN ENFANT EN UN GESTE (écran 3) — le compte existe déjà,
-                  c'est le geste qui manquait. L'enfant hérite de la ville, du
-                  persona et du coefficient du parent payeur, comme au serveur. */}
-              <AjoutEnfantAuCompte
-                famille={clientFamily}
-                parent={tetesBranche.find((c) => c.id === clientFamily.payerClientId) ?? client}
-                tetes={tetesBranche}
-              />
-
-              {portees.length > 0 && (
-                <div className="trc-sub" style={{ marginTop: 6, lineHeight: 1.5 }}>
-                  Elle les retrouve dans Ma Couronne et réserve pour eux. Un seul règlement, un seul
-                  avoir, et un seul compteur du Cercle pour tout le foyer.
-                </div>
-              )}
-              {/* LA MINORITÉ NE SE PRÉSUME PAS. Sans date de naissance, la base
-                  refuse au parent l'accès à son espace — et on ne le voit nulle
-                  part si on ne le dit pas ici. */}
-              {clientFamily && estLePayeur && membresDuCompte.some((m) => !m.birthday) && (
-                <div className="trc-sub" style={{ marginTop: 6, lineHeight: 1.5, color: 'var(--copper-700)' }}>
-                  {membresDuCompte.filter((m) => !m.birthday).length} membre(s) sans date de naissance,
-                  elle ne les verra pas dans Ma Couronne tant qu’elle manque.
-                </div>
-              )}
-
-              <button
-                type="button"
-                className="trc-c360-linkbtn"
-                style={{ marginTop: 8 }}
-                onClick={() => navigate(`/comptes?famille=${clientFamily.id}`)}
-              >
-                Modifier le compte · rattacher →
-              </button>
-            </div>
-            )}
-
-            {/* CE QUE LA MAISON OBSERVE D'ELLE. Le carnet dit ce qu'elle a pris ;
-                ceci dit comment elle l'a pris — et ce qu'on y lit s'affiche,
-                pour que la phrase se corrige quand la lecture se trompe. */}
-            <div style={{ marginTop: 14 }}>
-              <span className="trc-microlabel">Ce que la maison observe d’elle</span>
-              <Textarea
-                value={client.observation ?? ''}
-                onChange={(e) => patch({ observation: e.target.value || undefined })}
-                placeholder="Comment elle réagit au prix, son rythme pendant le rituel, ce qu’elle annonce pour la suite…"
-                style={{ minHeight: 76, resize: 'vertical', fontSize: 13, lineHeight: 1.5 }}
-              />
-              {(() => {
-                const lu = Object.entries(litObservation(client.observation));
-                if (!client.observation?.trim()) {
-                  /* Le champ vide n'a pas besoin d'un mode d'emploi : le
-                     placeholder du dessus donne déjà les exemples. Une ligne
-                     dit l'essentiel, le survol garde le reste. */
-                  return (
-                    <div
-                      className="trc-sub"
-                      style={{ marginTop: 6, lineHeight: 1.5 }}
-                      title="La maison y lira le rapport au prix, la hâte, les séjours, un grand jour à venir, une fibre fragile, et en tiendra compte pour son archétype."
-                    >
-                      Phrases libres, la maison en tient compte pour son archétype.
-                    </div>
-                  );
-                }
-                return (
-                  <div className="trc-sub" style={{ marginTop: 6, lineHeight: 1.5 }}>
-                    {lu.length === 0
-                      ? 'La maison n’y lit aucun signal, reformulez si vous en attendiez un.'
-                      : <>La maison y lit : {lu.map(([k]) => SIGNAL_NOMS[k as SignalCle]).join(' · ')}.</>}
-                  </div>
-                );
-              })()}
-            </div>
-
-            {/* D'OÙ VIENT CET ARCHÉTYPE — figé par la Maison, ou relu au carnet.
-                Un rangement dont on ignore l'origine ne se corrige jamais. */}
-            <div className="trc-sub" style={{ marginTop: 8, lineHeight: 1.5 }}>
-              {client.personaFige ? (
-                <>
-                  Choisi par la Maison, la lecture automatique ne le corrige plus.{' '}
-                  <button
-                    type="button"
-                    className="tre-link-btn"
-                    onClick={libererPersona}
-                  >
-                    Rendre à la lecture du carnet
-                  </button>
-                </>
-              ) : (
-                'Relu à chaque mouvement du carnet, choisir ci-dessus le fige.'
-              )}
-            </div>
-          </div>
-
-          {/* CE QU'ELLE EST POUR LA MAISON — une relation, ou un passage.
-              Distinct de l'archétype juste au-dessus : le persona dit son GOÛT,
-              ceci dit son STATUT. Les confondre reviendrait à choisir entre
-              savoir ce qu'elle aime et savoir si elle revient. */}
-          {/* ══ TROIS FAMILLES, TROIS BLOCS — 6 septembre 2026 ═══════════════
-              Le bloc mêlait ce qu'elle EST (couronnée, visiteuse, de passage),
-              ce qu'on NE LUI RÉCLAME PLUS (ailleurs, sans locks) et ce qu'on
-              PEUT FAIRE (sa carte) sur une seule ligne de pastilles. Trois
-              natures différentes qui se ressemblaient : on cliquait « Sa
-              carte » en croyant poser un état.
-
-              L'ACTION MONTE DANS LE TITRE, où l'œil cherche les gestes ; les
-              deux familles d'états se rangent dessous, chacune sous son mot.
-              Ce n'est pas décoratif : c'est ce qui dit qu'un clic à gauche
-              change ce qu'elle est, et un clic à droite ouvre une image. */}
-          <div>
-            <div style={{ display: 'flex', alignItems: 'baseline', justifyContent: 'space-between', gap: 10, flexWrap: 'wrap' }}>
-              <span className="trc-microlabel">Sa place à la Maison</span>
-              <button
-                type="button"
-                className="trc-rowact trc-rowact--rdv"
-                title={`Anniversaire, merci, Cercle · dessiner une carte pour ${client.name}`}
-                onClick={() => setCarteOuverte(true)}
-              >
-                Sa carte
-              </button>
-            </div>
-            {carteOuverte && <CarteModal client={client} onClose={() => setCarteOuverte(false)} />}
-            <div style={{ display: 'flex', alignItems: 'center', gap: 6, flexWrap: 'wrap' }}>
-              {/* TROIS PLACES, DONT UNE QUI NE SE CHOISIT PAS.
-                  « Visiteur » n'est pas un réglage : c'est ce que dit le carnet
-                  quand personne ne s'est encore assis. On l'affiche pour que la
-                  fiche explique d'elle-même pourquoi elle ne compte pas dans les
-                  têtes — mais on ne le rend pas cliquable : il n'y aurait rien à
-                  écrire, et un bouton qui ne fait rien se lit comme une panne. */}
-              <button
-                type="button"
-                className={`trc-chip ${!estDePassage(client) && venues >= 1 ? 'is-active' : ''}`}
-                disabled={venues === 0}
-                title={venues === 0 ? 'Elle ne s’est pas encore assise, c’est sa venue qui la couronnera.' : undefined}
-                style={venues === 0 ? { opacity: 0.4, cursor: 'not-allowed' } : undefined}
-                /* La Maison retient qu'elle a porté la marque : si ses venues
-                   retombent sous le seuil, elle la retrouvera d'elle-même. */
-                /* ET LA REND À LA MACHINE : `passagePose` levé, la marque
-                   redeviendra automatique si ses venues retombent. Le garder
-                   figerait la fiche sur une décision qu'on vient de défaire. */
-                onClick={() => patch({ dePassage: undefined, futDePassage: true, passagePose: undefined })}
-              >
-                Tête couronnée
-              </button>
-              <button
-                type="button"
-                className={`trc-chip ${!estDePassage(client) && venues === 0 ? 'is-active' : ''}`}
-                disabled
-                title="Constat du carnet, pas un réglage : aucune venue à ce jour."
-                style={{ opacity: !estDePassage(client) && venues === 0 ? 1 : 0.4, cursor: 'not-allowed' }}
-              >
-                Visiteur
-              </button>
-              {/* ELLE TIENT MAINTENANT, MÊME SUR UNE TÊTE REVENUE — 6 septembre
-                  2026. `usePassageVivant` la retirait dès deux venues honorées,
-                  et il avait raison : elle est revenue, c'est un fait observé.
-                  Le clic était donc interdit ici, et il le fallait.
-
-                  Mais la Maison veut parfois dire d'une tête qu'elle ne
-                  s'entretient pas, même vue trois fois. `passagePose` fait
-                  taire la machine sur cette fiche : une décision bat une
-                  déduction, comme pour le persona et le jour favori. Elle se
-                  rend d'un clic sur « Tête couronnée ». */}
-              <button
-                type="button"
-                className={`trc-chip ${estDePassage(client) ? 'is-active' : ''}`}
-                title={venues >= 2
-                  ? 'Elle est revenue, mais la Maison tranche : la marque tiendra.'
-                  : undefined}
-                onClick={() => patch({ dePassage: true, futDePassage: true, passagePose: true })}
-              >
-                De passage
-              </button>
-
-            </div>
-            {/* UNE LIGNE, PAS UN PARAGRAPHE (retour de Yéman, 11 août — « trop
-                de texte »). L'état se dit en une phrase ; la doctrine complète
-                vit au survol, pour qui la cherche. */}
-            <div
-              className="trc-sub"
-              style={{ marginTop: 8, lineHeight: 1.5 }}
-              title={estDePassage(client)
-                ? 'Son argent et son travail comptent (chiffre, production, primes) ; elle reste hors des têtes couronnées, de la rétention et des relances.'
-                : venues === 0
-                  ? 'Elle reste hors des têtes couronnées et de la rétention, sans rien à faire : sa première venue honorée l’y fera entrer d’elle-même.'
-                  : 'Têtes couronnées, rétention, relances, tout ce qui compte des relations la compte.'}
-            >
-              {estDePassage(client)
-                ? `De passage, la marque se lève à sa 2ᵉ venue (${venues} à ce jour).`
-                : venues === 0
-                  ? 'Aucune venue, c’est sa première qui la couronnera.'
-                  : venues >= 2
-                    ? `Une relation, revenue ${venues} fois. « De passage » se lèverait aussitôt.`
-                    : 'Elle compte comme relation.'}
-            </div>
-            <div className="trc-sub" style={{ marginTop: 6, lineHeight: 1.5 }}>
-              {/* UNE SEULE HORLOGE (10 octobre 2026) : le Cercle fermé, on dit
-                  ses venues, la Graine se lit à côté. */}
-              {!statut.cercleOuvert
-                ? (statut.convenu ? 'Prix convenu · sa reconnaissance est déjà son prix.'
-                  : statut.dependant ? 'Rattachée à un foyer.'
-                    : `${venuesCercle} venue${venuesCercle > 1 ? 's' : ''} honorée${venuesCercle > 1 ? 's' : ''} en douze mois.`)
-                : statut.convenu
-                ? 'Prix convenu · sa reconnaissance est déjà son prix. Elle n’entre pas au Cercle et ne cumule pas de points.'
-                : statut.dependant
-                  ? `Dépendante du foyer · ses venues nourrissent le Foyer, pas le Cercle.${statut.foyer ? ` Foyer : ${fmtMoney(statut.depenseFoyer, currency)} / ${fmtMoney(statut.seuilFoyer, currency)}.` : ''}`
-                  : statut.membreCercle
-                    ? `Du Cercle · ${(client.loyaltyPoints ?? 0).toLocaleString('fr-FR')} points.`
-                    : `Cercle à sa ${seuilCercle}ᵉ venue, elle en a ${venuesCercle}.`}
-              {statut.foyer && !statut.dependant && statut.foyerOuvert && (
-                <> Foyer : {fmtMoney(statut.depenseFoyer, currency)} cumulés{palierFoyer ? <>, sceau « {nomDuSoinDit(tousServices.find((s) => s.id === palierFoyer.serviceId)) || 'soin'} » à offrir à la maisonnée.</> : '.'}</>
-              )}
-            </div>
-
-            {/* ══ CE QU'ON NE LUI RÉCLAME PLUS ═══════════════════════════════
-                « À côté de "vit ailleurs" : sans locks » (Yéman). Elles se
-                posent depuis « À faire », là où on s'en aperçoit ; elles se
-                RETIRENT ici. Une marque qui ne se défait nulle part est un
-                piège.
-
-                ELLES NE DISENT PAS SA PLACE, elles disent ce que la Maison
-                cesse de lui demander. Mêlées aux trois autres, on les prenait
-                pour un statut de plus. */}
-            <div style={{ marginTop: 16 }}>
-              <span className="trc-microlabel">Ce qu’on ne lui réclame plus</span>
-              <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap' }}>
-                {/* ══ UN SEUL INTERRUPTEUR — 6 septembre 2026 ═════════════
-                    « Vit ailleurs et Diaspora ont la même fonctionnalité ? »
-                    (Yéman). Oui, et aucune des deux ne voyait ce que faisait
-                    l'autre : `estDiaspora` lit LE CHAMP ET LE SEGMENT, mais
-                    cette pastille ne lisait que le champ. Poser le segment
-                    « Diaspora » sortait donc la tête du compte et de la
-                    cadence, le témoin restant éteint — l'écart qu'on met des
-                    mois à comprendre.
-
-                    ELLE LIT MAINTENANT LE MÊME JUGE que tout le reste, et
-                    quand on l'éteint elle éteint LES DEUX SOURCES : sans cela
-                    une marque posée par le segment ne se serait pas retirée
-                    ici, et le clic aurait eu l'air mort.
-
-                    ON ÉCRIT LE CHAMP, jamais le segment (leçon du 16 août) :
-                    un segment se renomme et s'efface depuis une liste, et le
-                    prédicat casserait en silence. */}
-                <button
-                  type="button"
-                  className={`trc-chip ${isDiaspora(client) ? 'is-active' : ''}`}
-                  title="Elle vit ailleurs : on ne prédit pas son retour, et on ne lui réclame ni compte ni cadence."
-                  onClick={() => patch(isDiaspora(client)
-                    ? { diaspora: undefined, segments: client.segments.filter((x) => x.trim().toLowerCase() !== 'diaspora') }
-                    : { diaspora: true })}
-                >
-                  Diaspora
-                </button>
-                <button
-                  type="button"
-                  className={`trc-chip ${client.locksDefaits ? 'is-active' : ''}`}
-                  title="Elle a défait ses locks, ici ou ailleurs : elle passe aux Inactives, et il n’y a plus rien à compter. Une nouvelle création la ramène toute seule."
-                  onClick={() => patch(client.locksDefaits ? RELACHE_SANS_LOCKS : marqueSansLocks(todayISO()))}
-                >
-                  Sans locks
-                </button>
-                {/* LE VERROU DE LA CINQUIÈME RUBRIQUE — 11 septembre 2026.
-                    Il ne se POSE pas ici : on le pose là où on la voit sortie,
-                    d'un bouton « La ramener » dans le registre des Inactives.
-                    Il se RELÂCHE ici, et c'est la règle de toute la Maison :
-                    une marque qui ne se défait nulle part est un piège. */}
-                {client.resteDeLaMaison && (
-                  <button
-                    type="button"
-                    className="trc-chip is-active"
-                    title="Ramenée à la main : elle ne sortira plus toute seule, quoi que dise le carnet. Cliquez pour relâcher."
-                    onClick={() => patch({ resteDeLaMaison: undefined })}
-                  >
-                    Gardée dans la Maison
-                  </button>
-                )}
-              </div>
-              {/* LA PHRASE NE PARAÎT QUE SI UNE MARQUE EST POSÉE : expliquer
-                  une exemption qui n'existe pas fait lire pour rien. */}
-              {(client.diaspora || client.locksDefaits || estDePassage(client)) && (
-                <div className="trc-sub" style={{ marginTop: 8, lineHeight: 1.5 }}>
-                  Hors du compte, de la cadence, de la mèche et de la longueur.
-                  Elle garde l’e-mail et le bilan.
-                  {client.locksDefaits && !estDePassage(client) && (
-                    <> Sans locks{client.locksDefaitsLe ? ` depuis le ${new Date(`${client.locksDefaitsLe.slice(0, 10)}T12:00:00`).toLocaleDateString('fr-FR', { day: 'numeric', month: 'long', year: 'numeric' })}` : ''}, elle est rangée aux Inactives ; une nouvelle création la ramène.</>
-                  )}
-                </div>
-              )}
-            </div>
-          </div>
-
-          {/* SES PRIX FERMES — un montant convenu avec elle, geste par geste.
-              Le Juste Prix est un COEFFICIENT : il multiplie ce que rend le
-              barème, donc il ne sait pas dire « elle paie 20 000 F, quoi
-              qu'annonce le catalogue », et il s'applique à TOUTES ses
-              prestations à la fois. Ici le montant est ferme : il passe avant
-              le calibre, le tarif au lock, le plancher et le coefficient. */}
-          <div>
-            <span
-              className="trc-microlabel"
-              title="Ni son nombre de locks ni une révision du catalogue ne le déplaceront, au fauteuil comme sur Ma Couronne, c’est ce montant qui sort."
-            >
-              Ses prix fermes
-            </span>
-            <div className="trc-sub" style={{ marginTop: 4, marginBottom: 8, lineHeight: 1.5 }}>
-              Un montant convenu avec elle, geste par geste, rien ne le déplace.
-            </div>
-
-            {Object.entries(client.prixFixes ?? {}).map(([sid, montant]) => {
-              const sv = tousServices.find((x) => x.id === sid);
-              const enEdition = fixEdit?.sid === sid;
-              const editNum = enEdition ? (parseInt(fixEdit.montant.replace(/[^0-9]/g, ''), 10) || 0) : 0;
-              return (
-                /* Pas de `trf-tally` ici : la classe vit dans finances.css, que
-                   les écrans Clientes ne chargent pas — la ligne s'affichait
-                   sans espacement, nom et prix collés. Le style se porte
-                   lui-même, comme les pastilles de la modale RDV. */
-                <div
-                  key={sid}
-                  style={{
-                    display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 12,
-                    padding: '9px 0', borderTop: '1px solid var(--hairline)', flexWrap: 'wrap',
-                  }}
-                >
-                  <span style={{ fontFamily: 'var(--font-sans)', fontSize: 12.5, color: 'var(--ink-soft)', minWidth: 0 }}>
-                    {/* Une prestation disparue du catalogue garde son accord : on
-                        le dit plutôt que d'afficher une ligne muette. */}
-                    {sv ? nomDuSoinDit(sv) : 'Prestation retirée du catalogue'}
+              {comptageRecent && (
+                <div className="trc-comptage">
+                  <b>{totalDuComptage(comptageRecent.comptage)} locks</b>
+                  <span>
+                    {comptageEnClair(comptageRecent.comptage)}
+                    {', '}compté par {comptageRecent.auteurNom}, {comptageRecent.at.slice(0, 10).split('-').reverse().join('/')}
                   </span>
-                  {enEdition ? (
-                    <span style={{ display: 'inline-flex', alignItems: 'center', gap: 8 }}>
-                      <Input
-                        inputMode="numeric"
-                        value={fixEdit.montant}
-                        onChange={(e) => setFixEdit({ sid, montant: e.target.value })}
-                        style={{ width: 120, textAlign: 'right' }}
-                        aria-label={`Prix ferme, ${sv?.name ?? sid}`}
-                      />
-                      <Button
-                        variant="indigo"
-                        size="sm"
-                        disabled={editNum <= 0}
-                        onClick={() => {
-                          if (editNum <= 0) return;
-                          patch({ prixFixes: { ...(client.prixFixes ?? {}), [sid]: editNum } });
-                          setFixEdit(null);
-                        }}
-                      >
-                        Enregistrer
-                      </Button>
-                      <button className="trc-c360-linkbtn trc-c360-linkbtn--muted" onClick={() => setFixEdit(null)}>
-                        Annuler
-                      </button>
-                    </span>
-                  ) : (
-                    <span style={{ display: 'inline-flex', alignItems: 'center', gap: 10 }}>
-                      <span style={{ fontFamily: 'var(--font-sans)', fontSize: 13.5, fontWeight: 500, color: 'var(--color-indigo)' }}>
-                        {fmtMoney(montant, currency)}
-                      </span>
-                      <button
-                        className="trc-c360-linkbtn"
-                        onClick={() => setFixEdit({ sid, montant: String(montant) })}
-                      >
-                        Modifier
-                      </button>
-                      <button
-                        className="trc-c360-linkbtn trc-c360-linkbtn--muted"
-                        onClick={() => {
-                          const reste = { ...(client.prixFixes ?? {}) };
-                          delete reste[sid];
-                          patch({ prixFixes: Object.keys(reste).length ? reste : undefined });
-                        }}
-                      >
-                        Retirer
-                      </button>
-                    </span>
-                  )}
-                </div>
-              );
-            })}
-
-            <div style={{ display: 'flex', gap: 8, alignItems: 'flex-end', flexWrap: 'wrap', marginTop: 10 }}>
-              <Select value={fixSvc} onChange={(e) => setFixSvc(e.target.value)} style={{ flex: 1, minWidth: 200 }}>
-                <option value="">— choisir une prestation —</option>
-                {tousServices
-                  .filter((sv) => !(client.prixFixes ?? {})[sv.id])
-                  .slice()
-                  .sort((a, b) => a.name.localeCompare(b.name, 'fr'))
-                  .map((sv) => <option key={sv.id} value={sv.id}>{nomDuSoinDit(sv)}</option>)}
-              </Select>
-              <Input
-                inputMode="numeric"
-                value={fixMontant}
-                onChange={(e) => setFixMontant(e.target.value)}
-                placeholder={`Prix (${currency})`}
-                style={{ width: 140, textAlign: 'right' }}
-              />
-              <Button
-                variant="indigo"
-                size="sm"
-                disabled={!fixSvc || !(parseInt(fixMontant.replace(/[^0-9]/g, ''), 10) > 0)}
-                onClick={() => {
-                  const n = parseInt(fixMontant.replace(/[^0-9]/g, ''), 10) || 0;
-                  if (!fixSvc || n <= 0) return;
-                  patch({ prixFixes: { ...(client.prixFixes ?? {}), [fixSvc]: n } });
-                  setFixSvc('');
-                  setFixMontant('');
-                }}
-              >
-                Poser le prix
-              </Button>
-            </div>
-          </div>
-
-          {/* ══ CE QU'ELLE AUTORISE — 6 septembre 2026 ═══════════════════
-              Posé AVANT l'outil qui s'en servira : le rendu par intelligence
-              artificielle enverrait sa photo hors de la Maison, et cette
-              décision-là se prend une fois, calmement, pas au moment où
-              quelqu'un veut essayer un bouton.
-
-              DEUX ACCORDS, PAS UN. Être montrée dans la vitrine du salon et
-              voir son visage partir vers un service étranger ne se demandent
-              pas ensemble. Un seul interrupteur lui ferait dire oui à ce
-              qu'elle n'a pas lu.
-
-              ILS PORTENT LEUR DATE : un consentement sans date ne se défend
-              pas. C'est elle, la preuve, pas la pastille allumée. */}
-          <div>
-            <span className="trc-microlabel">Ce qu’elle autorise</span>
-            {(() => {
-              /* ══ UN DOCUMENT SIGNÉ, PAS DEUX CASES — 6 septembre 2026 ══
-                 « Où est le contrat du droit à l'image signé par la
-                 cliente ? » (Yéman). Il n'existait pas : la fiche portait
-                 deux dates posées PAR LA MAISON, c'est-à-dire par celui qui
-                 en profite. Elles ne valaient rien.
-
-                 CE QUI SE LIT ICI EST L'ÉTAT DU DOCUMENT, jamais un réglage :
-                 il n'y a plus rien à cocher sur cette fiche, il y a quelqu'un
-                 à faire signer. */
-              const mineure = estMineure(client.birthday, todayISO());
-              const a = client.accordImage;
-              return (
-                <>
-                  <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap' }}>
+                  {totalDuComptage(comptageRecent.comptage) !== (client.lockCount ?? 0) && (
                     <button
                       type="button"
-                      className="trc-rowact trc-rowact--rdv"
-                      onClick={() => setDroitOuvert(true)}
+                      className="trc-comptage__report"
+                      onClick={() => clientsStore.set((prev) => prev.map((c) => (c.id === client.id
+                        ? { ...c, lockCount: totalDuComptage(comptageRecent.comptage) }
+                        : c)))}
                     >
-                      {a && !a.retireLe ? 'Refaire signer' : 'Faire signer le droit à l’image'}
+                      Reporter sur la fiche · {client.lockCount ?? 0} → {totalDuComptage(comptageRecent.comptage)}
                     </button>
-                    {/* ══ SON EXEMPLAIRE, À TOUT MOMENT — 6 septembre 2026 ══
-                        « Je veux aussi la version PDF à imprimer et remettre
-                        au client » (Yéman). Il ne se produisait qu'à la
-                        seconde de la signature : un téléchargement qui échoue,
-                        une imprimante éteinte, et l'exemplaire n'existait plus.
-
-                        IL SE REJOUE À L'IDENTIQUE depuis l'accord gardé, y
-                        compris pour un accord retiré ou expiré : c'est
-                        justement là qu'on a besoin de relire ce qui a été
-                        signé. Le texte suit le TERME de l'accord, pas la règle
-                        du jour, sinon l'exemplaire dirait cinq ans sous une
-                        signature donnée pour deux. */}
-                    {a && (
-                      <button
-                        type="button"
-                        className="trc-rowact"
-                        title="Réimprimer le document tel qu’elle l’a signé, pour le lui remettre."
-                        onClick={() => void reimprime(a)}
-                      >
-                        Son exemplaire
-                      </button>
-                    )}
-                    {a && !a.retireLe && (
-                      <button
-                        type="button"
-                        className="trc-rowact"
-                        title="Elle retire son accord. Le document reste au dossier : savoir qu’il a existé compte autant que savoir qu’il ne vaut plus."
-                        onClick={() => patch({ accordImage: { ...a, retireLe: todayISO() } })}
-                      >
-                        Elle retire son accord
-                      </button>
-                    )}
-                  </div>
-                  <div className="trc-sub" style={{ marginTop: 8, lineHeight: 1.5 }}>
-                    {ditLAccord(a, todayISO(), mineure)}
-                  </div>
-                  {/* CE QUE LES DEUX DATES D'AVANT VALENT ENCORE : elles sont
-                      lues, pour ne pas redemander à qui a déjà dit oui, mais
-                      la fiche dit franchement qu'elles ne sont pas signées. */}
-                  {!a && (client.accordVitrine || client.accordSimulation) && (
-                    <div className="trc-sub" style={{ marginTop: 6, lineHeight: 1.5, color: 'var(--copper-700)' }}>
-                      Un accord a été noté à la main, sans document ni signature. Il tient pour
-                      l’instant, il ne tiendrait pas devant une contestation.
-                    </div>
                   )}
-                  {droitOuvert && (
-                    <DroitImageModal client={client} onClose={() => setDroitOuvert(false)} />
-                  )}
-                </>
-              );
-            })()}
-          </div>
-
-          {/* LES NOUVELLES DE LA MAISON — 21 octobre 2026. Oui ou non, daté, tel
-              qu'elle l'a dit : sans « oui », aucune campagne WhatsApp ne lui
-              part, jamais (règle de WhatsApp, choix de Yéman). Les rappels, les
-              confirmations et les reçus n'en dépendent pas.
-              D'UN BOUTON (26 novembre 2026, l'audit B1) : la réponse dit son
-              jour et d'où elle vient, et ne se corrige qu'ici, au jour du
-              salon ; un STOP ne se lève qu'en second toucher (AccordDesNouvelles.tsx). */}
-          <AccordSurLaFiche client={client} />
-
-          <div>
-            <span className="trc-microlabel">Segments</span>
-            <div style={{ display: 'flex', flexWrap: 'wrap', gap: 7 }}>
-              {/* « DIASPORA » N'EST PLUS ICI — elle a son interrupteur dans
-                  « Ce qu'on ne lui réclame plus », juste au-dessus. Deux
-                  pastilles pour un seul réglage, et l'on se demande toujours
-                  laquelle est la bonne. Le segment continue d'exister dans les
-                  données, et le registre Clientes › Diaspora avec lui. */}
-              {[...new Set([...segmentList, ...client.segments])]
-                .filter((s) => s.trim().toLowerCase() !== 'diaspora')
-                .map((s) => (
-                <button
-                  key={s}
-                  type="button"
-                  className={`trc-chip ${client.segments.includes(s) ? 'is-active' : ''}`}
-                  onClick={() => toggleSegment(s)}
-                >
-                  {s}
-                </button>
-              ))}
-              <button type="button" className="trc-chip" style={{ borderStyle: 'dashed', color: 'var(--copper-600)' }} onClick={addSegment}>
-                + Segment
-              </button>
-            </div>
-          </div>
-        </div>
-        </div>
-
-        {/* ── CE QUI NE SE FAIT QU'UNE FOIS ──────────────────────────
-            Fusionner deux fiches, retirer une tête de la Maison : deux gestes
-            qui ne se rattrapent pas. Ils vivaient au milieu du reste, à hauteur
-            d'un champ de ville. Ils descendent au bas de la page, derrière un
-            filet, là où l'on ne clique pas par mégarde. */}
-        <div className="trc-profil trc-profil--sensible">
-          <span className="trc-microlabel trc-profil__garde">Zone sensible · ces gestes ne se défont pas</span>
-        {/* Note de la maison — texte libre éditable */}
-        <div>
-          <span className="trc-microlabel">Note de la maison</span>
-          <textarea
-            className="trc-dossier-notes"
-            value={noteText}
-            onChange={(e) => setNoteText(e.target.value)}
-            rows={3}
-          />
-          <div style={{ display: 'flex', justifyContent: 'flex-end', marginTop: 8 }}>
-            <Button variant="indigo" size="sm" disabled={!noteDirty} onClick={saveNote}>Enregistrer</Button>
-          </div>
-        </div>
-
-        {/* LA FUSION — le geste qui soude un doublon sans SQL (14 août).
-            Une cliente inscrite avant que sa fiche ne porte son adresse vit
-            en deux fiches : la vraie (l'histoire) et la neuve (le compte).
-            Ce bouton les fond en une seule — l'historique suit, la coquille
-            s'efface. */}
-        <div style={{ marginTop: 14 }}>
-          <span className="trc-microlabel">Deux fiches pour une même personne ?</span>
-          <Button variant="ghost" size="sm" onClick={() => setFusionOpen(true)}>
-            Fusionner avec une autre fiche…
-          </Button>
-        </div>
-
-        {/* Retrait de la Maison — archive (doux) ou suppression définitive */}
-        <div className="trc-danger">
-          <span className="trc-microlabel">Retirer de la Maison</span>
-          <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
-            <Button variant="ghost" size="sm" onClick={archiveClient}>
-              Archiver la cliente
-            </Button>
-            <button type="button" className="trc-danger__btn" onClick={deleteClient}>
-              Supprimer la cliente
-            </button>
-          </div>
-          <p className="trc-danger__note">
-            L’archivage la retire des listes sans l’effacer. La suppression est définitive.
-          </p>
-        </div>
-
-        {fusionOpen && (
-          <FusionModal
-            client={client}
-            onClose={() => setFusionOpen(false)}
-            onDone={(survivantId) => {
-              setFusionOpen(false);
-              onOpen(survivantId);
-            }}
-          />
-        )}
-        </div>
-        </>
-        )}
-
-        {tab === 'compte' && <PanneauCompte client={client} byId={byId} onEncaisser={setPayAppt} />}
-
-
-
-        {tab === 'docs' && (
-        <div className="trc-docs-onglet">
-        {/* Les fiches de soin en PDF, en tête (11 novembre 2026, « ranger les fiches de M. G. »). */}
-        <FichesDeSoin clientId={client.id} />
-        {/* ══ TROIS RUBRIQUES, CHACUNE SON TITRE ET SON TOTAL — 26 octobre 2026 ══
-            « J'ai besoin de mieux voir chaque rubrique et que tout soit mieux
-            écrit » (Yéman, sur cet onglet). Factures & devis, Factures du
-            compte, Points cercle : un titre lisible, le résumé chiffré à
-            droite, un filet entre deux. Les années se replient : la ligne de
-            l'année EST la ligne du tableau (factures, total, réglé, reste), et
-            elle s'ouvre sur ses pièces, une seule à la fois, la plus récente
-            ouverte d'emblée. La légende des colonnes est dite une fois. */}
-        {(() => {
-          /* ANNÉE PAR ANNÉE (« un détail précis sur son total de chaque année,
-             bien distinct ») : un devis n'entre dans aucun total
-             (documents-par-annee-pur.ts). */
-          const annees = piecesParAnnee(documents, invoiceTotal, invoiceRegleXof);
-          const tout = toutesLesAnnees(annees);
-          const m = (x: number) => fmtMoney(x, currency);
-          const nFactures = (k: number, d: number) => `${k} facture${k > 1 ? 's' : ''}${d > 0 ? ` + ${d} devis` : ''}`;
-          const ouverte = anneeOuverte?.de === client.id ? anneeOuverte.annee : annees[0]?.annee;
-          const bascule = (annee: string) => setAnneeOuverte({ de: client.id, annee: ouverte === annee ? '' : annee });
-          return (
-            <section className="trc-docs">
-              <header className="trc-docs__tete">
-                <h3 className="trc-docs__titre">Factures & devis</h3>
-                {documents.length > 0 && (
-                  <span className="trc-docs__resume">
-                    {nFactures(tout.factures, tout.devis)} · {m(tout.totalXof)}
-                    {tout.factures > 0 && (tout.resteXof > 0
-                      ? <> · <b className="est-du">reste {m(tout.resteXof)}</b></>
-                      : ' · tout est réglé')}
-                  </span>
-                )}
-              </header>
-              {documents.length === 0 && (
-                <div className="trc-docs__vide">Aucun document : ses factures et devis apparaîtront ici.</div>
-              )}
-              {estDirection && documents.some((o) => o.kind !== 'devis') && (remplaceOuvertPour === client.id
-                ? <RemplacerUnePrestation clientId={client.id} documents={documents} onFerme={() => setRemplaceOuvertPour(null)} />
-                : (
-                  <div className="trc-docs__outils">
-                    <button type="button" className="trc-remplace__lien" onClick={() => setRemplaceOuvertPour(client.id)}>
-                      Remplacer une prestation sur ses factures…
-                    </button>
-                  </div>
-                ))}
-              {documents.length > 0 && (
-                <div className="trc-annees-cadre">
-                  <table className="trc-annees">
-                    <thead>
-                      <tr><th>Année</th><th className="num">Pièces</th><th className="num">Total</th><th className="num">Réglé</th><th className="num">Reste</th></tr>
-                    </thead>
-                    <tbody>
-                      {annees.map((a) => {
-                        const ouvert = ouverte === a.annee;
-                        return (
-                          <Fragment key={a.annee}>
-                            <tr className={`trc-annees__an${ouvert ? ' est-ouvert' : ''}`} onClick={() => bascule(a.annee)}>
-                              <td>
-                                <button type="button" className="trc-annees__bascule" aria-expanded={ouvert} onClick={(e) => { e.stopPropagation(); bascule(a.annee); }}>
-                                  <span className="trc-chevron" aria-hidden="true" />{a.annee}
-                                </button>
-                              </td>
-                              <td className="num">{nFactures(a.factures, a.devis)}</td>
-                              <td className="num">{m(a.totalXof)}</td>
-                              <td className="num">{m(a.regleXof)}</td>
-                              <td className={`num${a.resteXof > 0 ? ' est-du' : ' est-nul'}`}>{m(a.resteXof)}</td>
-                            </tr>
-                            {ouvert && (
-                              <tr className="trc-annees__detail">
-                                <td colSpan={5}>{piecesEnLignes(a.pieces, { avecPour: true })}</td>
-                              </tr>
-                            )}
-                          </Fragment>
-                        );
-                      })}
-                    </tbody>
-                    {annees.length > 1 && (
-                      <tfoot>
-                        <tr className="est-total">
-                          <td>Toutes</td><td className="num">{nFactures(tout.factures, tout.devis)}</td>
-                          <td className="num">{m(tout.totalXof)}</td><td className="num">{m(tout.regleXof)}</td>
-                          <td className={`num${tout.resteXof > 0 ? ' est-du' : ''}`}>{m(tout.resteXof)}</td>
-                        </tr>
-                      </tfoot>
-                    )}
-                  </table>
                 </div>
               )}
-            </section>
-          );
-        })()}
-
-        {/* LES PIÈCES DU RESTE DU COMPTE. Chaque facture reste au nom de celle
-            qu'elle concerne — c'est juste — mais elle est réglée par le parent,
-            et c'est lui qui vient la réclamer. Elle ne figurait nulle part chez
-            lui. Elles s'ouvrent d'ici comme les siennes. */}
-        {documentsDuCompte.length > 0 && (
-          <section className="trc-docs">
-            <header className="trc-docs__tete">
-              <h3 className="trc-docs__titre">{estLePayeur ? 'Factures du compte' : 'Réglées par le compte'}</h3>
-              <span className="trc-docs__resume">
-                {documentsDuCompte.length} pièce{documentsDuCompte.length > 1 ? 's' : ''} · {fmtMoney(documentsDuCompte.filter((o) => o.kind !== 'devis').reduce((n, o) => n + invoiceTotal(o), 0), currency)}
-              </span>
-            </header>
-            <div className="trc-docs__note">
-              {estLePayeur
-                ? 'Au nom des autres membres, réglées par elle.'
-                : `Ses rituels, au nom de ${nomTete(clientFamily?.payerClientId)}, qui règle le compte.`}
-            </div>
-            {piecesEnLignes(documentsDuCompte, { avecPour: estLePayeur, avecQui: true })}
-          </section>
-        )}
-
-        <section className="trc-docs">
-          <header className="trc-docs__tete">
-            <h3 className="trc-docs__titre">Points cercle</h3>
-            <span className="trc-docs__resume">{client.loyaltyPoints ?? 0} pts</span>
-          </header>
-          {myPoints.length > 0 ? (
-            <div className="trc-lignes-doc">
-              <div className="trc-lignes-doc__legende trc-ligne-pts" aria-hidden="true">
-                <span>Date</span><span>Derniers mouvements</span><span className="num">Points</span>
-              </div>
-              {myPoints.map((e) => (
-                <div className="trc-ligne-pts" key={e.id}>
-                  <span className="trc-ligne-doc__date">{frJourAn(e.at.slice(0, 10))}</span>
-                  <span className="trc-ligne-doc__quoi">{e.label}</span>
-                  <span className={`trc-ligne-pts__pts${e.pts < 0 ? ' est-moins' : ''}`}>{e.pts > 0 ? `+${e.pts}` : e.pts} pts</span>
-                </div>
-              ))}
-            </div>
-          ) : (
-            <div className="trc-docs__vide">Aucun mouvement de points.</div>
-          )}
-        </section>
-        </div>
-        )}
-
-        {tab === 'parcours' && (
-        <>
+              <div id="c360-comptages" className="trv-lafiche-pile">
         {/* ══ LE COMPTAGE DES LOCKS, DANS LE TEMPS ═══════════════════════
             « Je peux avoir quelque part de formel où je peux tracker le
             comptage des locks ? Parfois ça change » puis « inclure le comptage
@@ -5502,7 +4218,7 @@ function Customer360({
             </div>
           );
         })()}
-
+              </div>
         {/* ══ LE SUIVI DE LA COURONNE, EN COURBES — 5 septembre 2026 ═════
             (maquette validée)
 
@@ -5839,7 +4555,6 @@ function Customer360({
             </>
           );
         })()}
-
         <CourbeDesJauges bilans={mesBilans} />
         <CourbeDeLaPousse serie={serieDesComptages(tousFil, branch.id, client)} />
         {/* ══ LES QUATRE TEMPS DESCENDENT, ET SE REPLIENT ═══════════════
@@ -5898,65 +4613,16 @@ function Customer360({
             </div>
           )}
         </div>
-
-
-        {/* Historique — chaque passage s'ouvre : le RDV dans sa modale, et s'il a
-            été encaissé, sa facture d'un second geste. */}
-        <div>
-          <span className="trc-microlabel">Historique du carnet</span>
-          {history.length === 0 && <div style={{ fontSize: 12, color: 'var(--ink-soft)' }}>Aucun passage enregistré.</div>}
-          <div className="trc-timeline" style={{ flexDirection: 'column', gap: 0 }}>
-            {history.map((a, i) => (
-              <Fragment key={a.id}>
-              <div style={{ display: 'flex', gap: 12, alignItems: 'flex-start' }}>
-                <div className="trc-timeline__rail">
-                  <span className="trc-timeline__dot" style={{ background: a.status === 'honoré' ? 'var(--color-copper)' : 'var(--indigo-200)' }} />
-                  {i < history.length - 1 && <span className="trc-timeline__line" />}
-                </div>
-                <button type="button" className="trc-timeline__open" onClick={() => setEditAppt(a)} title="Ouvrir ce rendez-vous">
-                  <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
-                    {/* MÊME MAL, MÊME REMÈDE : le fil montre les six derniers
-                        passages, qui s'étalent souvent sur deux ou trois ans. */}
-                    <span style={{ fontSize: 12.5, color: 'var(--ink)' }}>{frJourAn(a.date)} · {a.time}</span>
-                    <StatusPill status={a.status} rdv={a} />
-                  </div>
-                  <div style={{ fontSize: 12, color: 'var(--ink-soft)', marginTop: 3 }}>
-                    {apptLabelDit(a, byId)} · {a.master}
-                    {a.invoiceId && <span className="trc-timeline__inv"> · facture</span>}
-                  </div>
-                  {/* LA NOTE SUR SA LIGNE : elle appartient à ce passage-là, et
-                      c'est en la lisant dans la suite qu'on voit la couronne
-                      pousser. */}
-                  {(a.note ?? '').trim() !== '' && (
-                    <div style={{ fontSize: 11.5, marginTop: 4, fontStyle: 'italic', color: 'var(--color-copper-700, var(--copper-700))' }}>
-                      « {a.note} »
-                    </div>
-                  )}
+              <div className="trc-c360-actions">
+                <button className="trc-c360-linkbtn" onClick={() => setBilanOpen(true)} title="Rédiger le bilan, l'enregistrer au registre, l'imprimer">
+                  {dernierBilan ? `Bilan de séance · dernier remis ${frShortAn(dernierBilan.remisLe)} →` : 'Bilan de séance · rédiger & remettre →'}
                 </button>
-                {a.invoiceId && (
-                  <button
-                    type="button"
-                    className="trc-timeline__facbtn"
-                    title="Ouvrir la facture"
-                    onClick={() => navigate(`/factures?id=${a.invoiceId}`)}
-                  >
-                    Facture →
+                {mesBilans.length > 0 && (
+                  <button className="trc-c360-linkbtn" onClick={() => setRegistreOuvert(true)} title="Renvoyer un bilan signé par WhatsApp, l'imprimer">
+                    Ses bilans remis ({mesBilans.length}) · renvoyer, imprimer →
                   </button>
                 )}
               </div>
-              {/* AVANT LE FAUTEUIL (31 octobre 2026, choix 1) : sous chaque
-                  passage à venir, le même briefing qu'au Carnet, en retrait
-                  du rail. */}
-              {a.status !== 'annulé' && a.status !== 'honoré' && a.date >= today && (
-                <div style={{ marginLeft: 22, marginBottom: 14 }}>
-                  <AvantLeFauteuil appt={a} />
-                </div>
-              )}
-              </Fragment>
-            ))}
-          </div>
-        </div>
-
         {/* Consultations — repliable pour alléger la fiche */}
         {parsedNotes.blocks.length > 0 && (
           <div>
@@ -5972,11 +4638,1466 @@ function Customer360({
             {consultOpen && <ConsultCards blocks={parsedNotes.blocks} onEdit={(i) => setEditIdx(i)} />}
           </div>
         )}
-        </>
-        )}
+            </div>
+          </Section>
 
+          <Section cle="profil" titre="Profil" resume={personaName} ouverte={ouvertes.has('profil')} onBascule={bascule}>
+            <div className="trv-lafiche-pile">
+              <div className="trc-fiche">
+        {/* LA JOINDRE — ses coordonnées. En lecture, trois valeurs ; le
+            formulaire ne paraît que si on le demande. */}
+        <div className={`trc-pan ${panEdite === 'joindre' ? 'trc-pan--edite' : ''}`}>
+          <div className="trc-pan__t">
+            <span>La joindre</span>
+            <button type="button" className="trc-pan__mod" onClick={() => setPanEdite((v) => (v === 'joindre' ? '' : 'joindre'))}>
+              {panEdite === 'joindre' ? 'Replier' : 'Modifier'}
+            </button>
+          </div>
+          {panEdite !== 'joindre' && (
+            <>
+              {/* LA CIVILITÉ (2 octobre 2026) : « Madame Naffi » dans les messages.
+                  Un clic suffit et s'enregistre aussitôt, comme le genre des cartes. */}
+              <div className="trc-v"><u>Civilité</u><span style={{ display: 'inline-flex', gap: 6, flexWrap: 'wrap' }}>
+                {CIVILITES.map((x) => (
+                  <button key={x.cle} type="button" className={`trc-chip ${civiliteNotee(client) === x.cle ? 'is-active' : ''}`}
+                    onClick={() => patch(ficheAvecCivilite(x.cle))}>{x.dit}</button>
+                ))}
+              </span></div>
+              {/* LE PRÉNOM D'USAGE (7 novembre 2026) : « tout le prénom composé »
+                  dans ses messages. Vide, le gris dit ce que le Trône devine. */}
+              <div className="trc-v trc-v--champ"><u>Prénom d’usage</u>
+                <ChampDuPrenomDUsage client={client} onPose={(v) => patch({ prenomUsage: v })} />
+              </div>
+              <div className="trc-v"><u>Tél.</u><span className={client.phone ? '' : 'is-vide'}>{client.phone ? `${client.phoneNom ? `${client.phoneNom} · ` : ''}${client.phone}` : '—'}</span></div>
+              {client.phone2 && (
+                <div className="trc-v"><u>Tél. 2</u><span>{`${client.phone2Nom ? `${client.phone2Nom} · ` : ''}${client.phone2}`}</span></div>
+              )}
+              <div className="trc-v"><u>E-mail</u><span className={client.email ? '' : 'is-vide'}>{client.email || '—'}</span></div>
+              <div className="trc-v"><u>Ville</u><span className={client.city ? '' : 'is-vide'}>{client.city || '—'}</span></div>
+              <div className="trc-v"><u>Profession</u><span className={client.profession ? '' : 'is-vide'}>{client.profession || '—'}</span></div>
+              <div className="trc-v"><u>Anniv.</u><span className={client.birthday ? '' : 'is-vide'}>{client.birthday ? frBirthday(client.birthday) : '—'}</span></div>
+              {/* SON CADEAU (20 novembre 2026) : hors du formulaire, loin
+                  d'« Enregistrer ses coordonnées », et chaque geste confirmé. */}
+              {client.birthday && (
+                <div className="trc-v"><u>Son cadeau</u><span style={{ display: 'inline-flex', alignItems: 'center', gap: 10, flexWrap: 'wrap' }}>
+                  {giftedThisYear && <span>Séance offerte le {frShortAn(client.birthdayGiftAt!)}</span>}
+                  <button type="button" className="trc-note__geste" disabled={giftBusy} onClick={() => void giftBirthday()}>
+                    {giftBusy ? 'Envoi…' : giftedThisYear ? 'Renvoyer' : 'Offrir une séance anniversaire'}
+                  </button>
+                  {giftedThisYear && (
+                    <button type="button" className="trc-note__geste" disabled={giftBusy} onClick={() => void retirerLeCadeau()}>
+                      Retirer
+                    </button>
+                  )}
+                </span></div>
+              )}
+              {/* « Comment nous avez-vous connus ? » (2 novembre 2026) : un clic
+                  s'enregistre aussitôt, comme la civilité. */}
+              <div className="trc-v"><u>Nous connaît par</u><span style={{ display: 'inline-flex', gap: 6, flexWrap: 'wrap' }}>
+                {CANAUX_DE_CONNAISSANCE.map((k) => (
+                  <button key={k} type="button" className={`trc-chip ${estConnuePar(client.connuePar) && client.connuePar === k ? 'is-active' : ''}`}
+                    onClick={() => patch({ connuePar: k, connueParLe: todayISO() })}>{CONNUE_PAR_DIT[k]}</button>
+                ))}
+              </span></div>
+            </>
+          )}
+          {panEdite === 'joindre' && (<>
+          <span className="trc-microlabel">Identité</span>
+          <div className="trc-crown__grid">
+            <Field label="Nom complet">
+              <Input value={idName} onChange={(e) => setIdName(e.target.value)} placeholder="Nom et prénom" />
+            </Field>
+            <Field label="Téléphone">
+              <ChampTelephone id="c360-phone" value={idPhone} onChange={setIdPhone} dialDefaut={branch.dial} />
+            </Field>
+            {/* QUI RÉPOND (27 octobre 2026) : sur la fiche d'un enfant, le
+                rendez-vous prévient le parent qui l'a pris. Le premier numéro
+                est celui du parent qui paie : la facture y part. */}
+            <Field label="Qui répond à ce numéro (facultatif)">
+              <Input value={idPhoneNom} onChange={(e) => setIdPhoneNom(e.target.value)} placeholder="Maman, papa… (celui qui paie)" />
+            </Field>
+            <Field label="Deuxième téléphone (facultatif)">
+              <ChampTelephone id="c360-phone2" value={idPhone2} onChange={setIdPhone2} dialDefaut={branch.dial} />
+            </Field>
+            {numeroTelReel(idPhone2) && (
+              <Field label="Qui répond au deuxième (facultatif)">
+                <Input value={idPhone2Nom} onChange={(e) => setIdPhone2Nom(e.target.value)} placeholder="Papa, maman…" />
+              </Field>
+            )}
+            <Field label="Adresse e-mail">
+              <Input type="email" value={idEmail} onChange={(e) => setIdEmail(e.target.value)} placeholder="—" autoComplete="email" />
+            </Field>
+            <Field label="Ville">
+              <Input id="c360-city" list={ID_DES_VILLES} value={idCity} onChange={(e) => setIdCity(e.target.value)} placeholder="Cotonou, Abomey-Calavi, Paris…" />
+              <ListeDesVilles />
+              {client.villeDeduiteLe && idCity === client.city && client.city && (
+                <span style={{ fontSize: 12, color: 'var(--ink-soft)' }}>Déduite de l’indicatif du numéro : précisez la ville si vous la connaissez.</span>
+              )}
+            </Field>
+            <Field label="Profession">
+              <Input id="c360-profession" value={idProfession} onChange={(e) => setIdProfession(e.target.value)} placeholder="Infirmière, avocate, enseignante…" autoComplete="organization-title" />
+            </Field>
+          </div>
+          {/* ══ UN BOUTON PAR BLOC, NOMMÉ PAR CE QU'IL EMPORTE ═══════════
+              6 septembre 2026, arbitrage de la Maison.
+
+              IL FLOTTAIT AU MILIEU DU FORMULAIRE, à hauteur d'une phrase
+              d'information, et n'emportait que cinq champs quand tout le reste
+              de la page s'écrit à la frappe. DEUX COMPORTEMENTS DANS UN MÊME
+              ÉCRAN, et rien ne le disait : on cliquait par prudence sur un
+              bouton qui ne concernait pas ce qu'on venait de changer.
+
+              Il descend donc à la fin de SON bloc, il nomme ce qu'il emporte,
+              et ce qui s'écrit tout seul le dit en clair. */}
+          <div className="trc-bday">
+            <div className="trc-bday__field">
+              <Field label="Anniversaire">
+                <DateEnClair value={client.birthday} onChange={(iso) => patch({ birthday: iso })} ariaLabel="Anniversaire" max={todayISO()} />
+              </Field>
+            </div>
+            {client.birthday && bday && (
+              <div className="trc-bday__info">
+                <span className="trc-bday__age">{frBirthday(client.birthday)} · {bday.age} ans</span>
+                {bday.soon && <span className="trc-bday-chip">Anniversaire bientôt</span>}
+              </div>
+            )}
+          </div>
+          {/* 7 novembre 2026 (Y.) : « mettre le bouton Enregistrer ses coordonnées en dessous de Anniversaire ». Il ferme le bloc, après la date de naissance.
+              20 novembre 2026 (Y.) : « au lieu d'Enregistrer ses coordonnées, j'ai appuyé Offrir une séance d'anniversaire ; ces deux boutons sont trop proches ». Le cadeau a quitté le formulaire : il vit dans la lecture, sous l'anniversaire (`SonCadeau`), et il demande toujours confirmation. */}
+          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 12, flexWrap: 'wrap', marginTop: 12, paddingTop: 12, borderTop: '1px solid var(--hairline)' }}>
+            <span className="trc-sub" style={{ display: 'inline-flex', alignItems: 'center', gap: 12, flexWrap: 'wrap' }}>
+              {/* « Retirer la photo » VIVAIT ICI, à côté d'une date d'ancienneté,
+                  et n'y était trouvé par personne. Il est remonté sur le
+                  portrait, avec « Changer la photo » : deux gestes sur la même
+                  chose se cherchent au même endroit. */}
+              Cliente depuis le {client.since ? frLongAn(client.since) : '—'}
+            </span>
+            <span style={{ display: 'inline-flex', alignItems: 'center', gap: 10 }}>
+              {idSaved && !idDirty && (
+                <span style={{ fontFamily: 'var(--font-sans)', fontSize: 11.5, color: 'var(--trv-success, var(--color-indigo))' }}>
+                  Enregistré.
+                </span>
+              )}
+              <Button variant="indigo" size="sm" disabled={!idDirty} onClick={saveIdentity}>
+                Enregistrer ses coordonnées
+              </Button>
+            </span>
+          </div>
+          </>)}
+        </div>
+              </div>
+              <div>
+            <span className="trc-microlabel">Persona attribué</span>
+            <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', border: '1px solid var(--hairline)', borderRadius: 3, padding: '10px 13px', background: 'var(--surface-card)' }}>
+              <span style={{ fontFamily: 'var(--font-serif)', fontSize: 17, color: 'var(--color-indigo)' }}>{personaName}</span>
+              <button style={{ background: 'none', border: '1px solid var(--color-argile)', borderRadius: 2, cursor: 'pointer', fontSize: 10, letterSpacing: '.1em', textTransform: 'uppercase', color: 'var(--color-indigo)', padding: '7px 12px' }} onClick={() => setPickPersona((v) => !v)}>
+                Changer ▾
+              </button>
+            </div>
+            {pickPersona && (
+              <div style={{ marginTop: 8, display: 'flex', flexWrap: 'wrap', gap: 7 }}>
+                {personas.map((p) => (
+                  <button key={p.id} className={`trc-chip ${p.id === client.persona ? 'is-active' : ''}`} onClick={() => setPersona(p.id)}>
+                    {p.name}
+                  </button>
+                ))}
+              </div>
+            )}
+            {/* CE QUE LA MAISON OBSERVE D'ELLE. Le carnet dit ce qu'elle a pris ;
+                ceci dit comment elle l'a pris — et ce qu'on y lit s'affiche,
+                pour que la phrase se corrige quand la lecture se trompe. */}
+            <div style={{ marginTop: 14 }}>
+              <span className="trc-microlabel">Ce que la maison observe d’elle</span>
+              <Textarea
+                value={client.observation ?? ''}
+                onChange={(e) => patch({ observation: e.target.value || undefined })}
+                placeholder="Comment elle réagit au prix, son rythme pendant le rituel, ce qu’elle annonce pour la suite…"
+                style={{ minHeight: 76, resize: 'vertical', fontSize: 13, lineHeight: 1.5 }}
+              />
+              {(() => {
+                const lu = Object.entries(litObservation(client.observation));
+                if (!client.observation?.trim()) {
+                  /* Le champ vide n'a pas besoin d'un mode d'emploi : le
+                     placeholder du dessus donne déjà les exemples. Une ligne
+                     dit l'essentiel, le survol garde le reste. */
+                  return (
+                    <div
+                      className="trc-sub"
+                      style={{ marginTop: 6, lineHeight: 1.5 }}
+                      title="La maison y lira le rapport au prix, la hâte, les séjours, un grand jour à venir, une fibre fragile, et en tiendra compte pour son archétype."
+                    >
+                      Phrases libres, la maison en tient compte pour son archétype.
+                    </div>
+                  );
+                }
+                return (
+                  <div className="trc-sub" style={{ marginTop: 6, lineHeight: 1.5 }}>
+                    {lu.length === 0
+                      ? 'La maison n’y lit aucun signal, reformulez si vous en attendiez un.'
+                      : <>La maison y lit : {lu.map(([k]) => SIGNAL_NOMS[k as SignalCle]).join(' · ')}.</>}
+                  </div>
+                );
+              })()}
+            </div>
+            {/* D'OÙ VIENT CET ARCHÉTYPE — figé par la Maison, ou relu au carnet.
+                Un rangement dont on ignore l'origine ne se corrige jamais. */}
+            <div className="trc-sub" style={{ marginTop: 8, lineHeight: 1.5 }}>
+              {client.personaFige ? (
+                <>
+                  Choisi par la Maison, la lecture automatique ne le corrige plus.{' '}
+                  <button
+                    type="button"
+                    className="tre-link-btn"
+                    onClick={libererPersona}
+                  >
+                    Rendre à la lecture du carnet
+                  </button>
+                </>
+              ) : (
+                'Relu à chaque mouvement du carnet, choisir ci-dessus le fige.'
+              )}
+            </div>
+              </div>
+          {/* CE QU'ELLE EST POUR LA MAISON — une relation, ou un passage.
+              Distinct de l'archétype juste au-dessus : le persona dit son GOÛT,
+              ceci dit son STATUT. Les confondre reviendrait à choisir entre
+              savoir ce qu'elle aime et savoir si elle revient. */}
+          {/* ══ TROIS FAMILLES, TROIS BLOCS — 6 septembre 2026 ═══════════════
+              Le bloc mêlait ce qu'elle EST (couronnée, visiteuse, de passage),
+              ce qu'on NE LUI RÉCLAME PLUS (ailleurs, sans locks) et ce qu'on
+              PEUT FAIRE (sa carte) sur une seule ligne de pastilles. Trois
+              natures différentes qui se ressemblaient : on cliquait « Sa
+              carte » en croyant poser un état.
+
+              L'ACTION MONTE DANS LE TITRE, où l'œil cherche les gestes ; les
+              deux familles d'états se rangent dessous, chacune sous son mot.
+              Ce n'est pas décoratif : c'est ce qui dit qu'un clic à gauche
+              change ce qu'elle est, et un clic à droite ouvre une image. */}
+          <div>
+            <div style={{ display: 'flex', alignItems: 'baseline', justifyContent: 'space-between', gap: 10, flexWrap: 'wrap' }}>
+              <span className="trc-microlabel">Sa place à la Maison</span>
+              <button
+                type="button"
+                className="trc-rowact trc-rowact--rdv"
+                title={`Anniversaire, merci, Cercle · dessiner une carte pour ${client.name}`}
+                onClick={() => setCarteOuverte(true)}
+              >
+                Sa carte
+              </button>
+            </div>
+            {carteOuverte && <CarteModal client={client} onClose={() => setCarteOuverte(false)} />}
+            <div style={{ display: 'flex', alignItems: 'center', gap: 6, flexWrap: 'wrap' }}>
+              {/* TROIS PLACES, DONT UNE QUI NE SE CHOISIT PAS.
+                  « Visiteur » n'est pas un réglage : c'est ce que dit le carnet
+                  quand personne ne s'est encore assis. On l'affiche pour que la
+                  fiche explique d'elle-même pourquoi elle ne compte pas dans les
+                  têtes — mais on ne le rend pas cliquable : il n'y aurait rien à
+                  écrire, et un bouton qui ne fait rien se lit comme une panne. */}
+              <button
+                type="button"
+                className={`trc-chip ${!estDePassage(client) && venues >= 1 ? 'is-active' : ''}`}
+                disabled={venues === 0}
+                title={venues === 0 ? 'Elle ne s’est pas encore assise, c’est sa venue qui la couronnera.' : undefined}
+                style={venues === 0 ? { opacity: 0.4, cursor: 'not-allowed' } : undefined}
+                /* La Maison retient qu'elle a porté la marque : si ses venues
+                   retombent sous le seuil, elle la retrouvera d'elle-même. */
+                /* ET LA REND À LA MACHINE : `passagePose` levé, la marque
+                   redeviendra automatique si ses venues retombent. Le garder
+                   figerait la fiche sur une décision qu'on vient de défaire. */
+                onClick={() => patch({ dePassage: undefined, futDePassage: true, passagePose: undefined })}
+              >
+                Tête couronnée
+              </button>
+              <button
+                type="button"
+                className={`trc-chip ${!estDePassage(client) && venues === 0 ? 'is-active' : ''}`}
+                disabled
+                title="Constat du carnet, pas un réglage : aucune venue à ce jour."
+                style={{ opacity: !estDePassage(client) && venues === 0 ? 1 : 0.4, cursor: 'not-allowed' }}
+              >
+                Visiteur
+              </button>
+              {/* ELLE TIENT MAINTENANT, MÊME SUR UNE TÊTE REVENUE — 6 septembre
+                  2026. `usePassageVivant` la retirait dès deux venues honorées,
+                  et il avait raison : elle est revenue, c'est un fait observé.
+                  Le clic était donc interdit ici, et il le fallait.
+
+                  Mais la Maison veut parfois dire d'une tête qu'elle ne
+                  s'entretient pas, même vue trois fois. `passagePose` fait
+                  taire la machine sur cette fiche : une décision bat une
+                  déduction, comme pour le persona et le jour favori. Elle se
+                  rend d'un clic sur « Tête couronnée ». */}
+              <button
+                type="button"
+                className={`trc-chip ${estDePassage(client) ? 'is-active' : ''}`}
+                title={venues >= 2
+                  ? 'Elle est revenue, mais la Maison tranche : la marque tiendra.'
+                  : undefined}
+                onClick={() => patch({ dePassage: true, futDePassage: true, passagePose: true })}
+              >
+                De passage
+              </button>
+
+            </div>
+            {/* UNE LIGNE, PAS UN PARAGRAPHE (retour de Yéman, 11 août — « trop
+                de texte »). L'état se dit en une phrase ; la doctrine complète
+                vit au survol, pour qui la cherche. */}
+            <div
+              className="trc-sub"
+              style={{ marginTop: 8, lineHeight: 1.5 }}
+              title={estDePassage(client)
+                ? 'Son argent et son travail comptent (chiffre, production, primes) ; elle reste hors des têtes couronnées, de la rétention et des relances.'
+                : venues === 0
+                  ? 'Elle reste hors des têtes couronnées et de la rétention, sans rien à faire : sa première venue honorée l’y fera entrer d’elle-même.'
+                  : 'Têtes couronnées, rétention, relances, tout ce qui compte des relations la compte.'}
+            >
+              {estDePassage(client)
+                ? `De passage, la marque se lève à sa 2ᵉ venue (${venues} à ce jour).`
+                : venues === 0
+                  ? 'Aucune venue, c’est sa première qui la couronnera.'
+                  : venues >= 2
+                    ? `Une relation, revenue ${venues} fois. « De passage » se lèverait aussitôt.`
+                    : 'Elle compte comme relation.'}
+            </div>
+            <div className="trc-sub" style={{ marginTop: 6, lineHeight: 1.5 }}>
+              {/* UNE SEULE HORLOGE (10 octobre 2026) : le Cercle fermé, on dit
+                  ses venues, la Graine se lit à côté. */}
+              {!statut.cercleOuvert
+                ? (statut.convenu ? 'Prix convenu · sa reconnaissance est déjà son prix.'
+                  : statut.dependant ? 'Rattachée à un foyer.'
+                    : `${venuesCercle} venue${venuesCercle > 1 ? 's' : ''} honorée${venuesCercle > 1 ? 's' : ''} en douze mois.`)
+                : statut.convenu
+                ? 'Prix convenu · sa reconnaissance est déjà son prix. Elle n’entre pas au Cercle et ne cumule pas de points.'
+                : statut.dependant
+                  ? `Dépendante du foyer · ses venues nourrissent le Foyer, pas le Cercle.${statut.foyer ? ` Foyer : ${fmtMoney(statut.depenseFoyer, currency)} / ${fmtMoney(statut.seuilFoyer, currency)}.` : ''}`
+                  : statut.membreCercle
+                    ? `Du Cercle · ${(client.loyaltyPoints ?? 0).toLocaleString('fr-FR')} points.`
+                    : `Cercle à sa ${seuilCercle}ᵉ venue, elle en a ${venuesCercle}.`}
+              {statut.foyer && !statut.dependant && statut.foyerOuvert && (
+                <> Foyer : {fmtMoney(statut.depenseFoyer, currency)} cumulés{palierFoyer ? <>, sceau « {nomDuSoinDit(tousServices.find((s) => s.id === palierFoyer.serviceId)) || 'soin'} » à offrir à la maisonnée.</> : '.'}</>
+              )}
+            </div>
+
+            {/* ══ CE QU'ON NE LUI RÉCLAME PLUS ═══════════════════════════════
+                « À côté de "vit ailleurs" : sans locks » (Yéman). Elles se
+                posent depuis « À faire », là où on s'en aperçoit ; elles se
+                RETIRENT ici. Une marque qui ne se défait nulle part est un
+                piège.
+
+                ELLES NE DISENT PAS SA PLACE, elles disent ce que la Maison
+                cesse de lui demander. Mêlées aux trois autres, on les prenait
+                pour un statut de plus. */}
+            <div style={{ marginTop: 16 }}>
+              <span className="trc-microlabel">Ce qu’on ne lui réclame plus</span>
+              <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap' }}>
+                {/* ══ UN SEUL INTERRUPTEUR — 6 septembre 2026 ═════════════
+                    « Vit ailleurs et Diaspora ont la même fonctionnalité ? »
+                    (Yéman). Oui, et aucune des deux ne voyait ce que faisait
+                    l'autre : `estDiaspora` lit LE CHAMP ET LE SEGMENT, mais
+                    cette pastille ne lisait que le champ. Poser le segment
+                    « Diaspora » sortait donc la tête du compte et de la
+                    cadence, le témoin restant éteint — l'écart qu'on met des
+                    mois à comprendre.
+
+                    ELLE LIT MAINTENANT LE MÊME JUGE que tout le reste, et
+                    quand on l'éteint elle éteint LES DEUX SOURCES : sans cela
+                    une marque posée par le segment ne se serait pas retirée
+                    ici, et le clic aurait eu l'air mort.
+
+                    ON ÉCRIT LE CHAMP, jamais le segment (leçon du 16 août) :
+                    un segment se renomme et s'efface depuis une liste, et le
+                    prédicat casserait en silence. */}
+                <button
+                  type="button"
+                  className={`trc-chip ${isDiaspora(client) ? 'is-active' : ''}`}
+                  title="Elle vit ailleurs : on ne prédit pas son retour, et on ne lui réclame ni compte ni cadence."
+                  onClick={() => patch(isDiaspora(client)
+                    ? { diaspora: undefined, segments: client.segments.filter((x) => x.trim().toLowerCase() !== 'diaspora') }
+                    : { diaspora: true })}
+                >
+                  Diaspora
+                </button>
+                <button
+                  type="button"
+                  className={`trc-chip ${client.locksDefaits ? 'is-active' : ''}`}
+                  title="Elle a défait ses locks, ici ou ailleurs : elle passe aux Inactives, et il n’y a plus rien à compter. Une nouvelle création la ramène toute seule."
+                  onClick={() => patch(client.locksDefaits ? RELACHE_SANS_LOCKS : marqueSansLocks(todayISO()))}
+                >
+                  Sans locks
+                </button>
+                {/* LE VERROU DE LA CINQUIÈME RUBRIQUE — 11 septembre 2026.
+                    Il ne se POSE pas ici : on le pose là où on la voit sortie,
+                    d'un bouton « La ramener » dans le registre des Inactives.
+                    Il se RELÂCHE ici, et c'est la règle de toute la Maison :
+                    une marque qui ne se défait nulle part est un piège. */}
+                {client.resteDeLaMaison && (
+                  <button
+                    type="button"
+                    className="trc-chip is-active"
+                    title="Ramenée à la main : elle ne sortira plus toute seule, quoi que dise le carnet. Cliquez pour relâcher."
+                    onClick={() => patch({ resteDeLaMaison: undefined })}
+                  >
+                    Gardée dans la Maison
+                  </button>
+                )}
+              </div>
+              {/* LA PHRASE NE PARAÎT QUE SI UNE MARQUE EST POSÉE : expliquer
+                  une exemption qui n'existe pas fait lire pour rien. */}
+              {(client.diaspora || client.locksDefaits || estDePassage(client)) && (
+                <div className="trc-sub" style={{ marginTop: 8, lineHeight: 1.5 }}>
+                  Hors du compte, de la cadence, de la mèche et de la longueur.
+                  Elle garde l’e-mail et le bilan.
+                  {client.locksDefaits && !estDePassage(client) && (
+                    <> Sans locks{client.locksDefaitsLe ? ` depuis le ${new Date(`${client.locksDefaitsLe.slice(0, 10)}T12:00:00`).toLocaleDateString('fr-FR', { day: 'numeric', month: 'long', year: 'numeric' })}` : ''}, elle est rangée aux Inactives ; une nouvelle création la ramène.</>
+                  )}
+                </div>
+              )}
+            </div>
+          </div>
+          <div>
+            <span className="trc-microlabel">Segments</span>
+            <div style={{ display: 'flex', flexWrap: 'wrap', gap: 7 }}>
+              {/* « DIASPORA » N'EST PLUS ICI — elle a son interrupteur dans
+                  « Ce qu'on ne lui réclame plus », juste au-dessus. Deux
+                  pastilles pour un seul réglage, et l'on se demande toujours
+                  laquelle est la bonne. Le segment continue d'exister dans les
+                  données, et le registre Clientes › Diaspora avec lui. */}
+              {[...new Set([...segmentList, ...client.segments])]
+                .filter((s) => s.trim().toLowerCase() !== 'diaspora')
+                .map((s) => (
+                <button
+                  key={s}
+                  type="button"
+                  className={`trc-chip ${client.segments.includes(s) ? 'is-active' : ''}`}
+                  onClick={() => toggleSegment(s)}
+                >
+                  {s}
+                </button>
+              ))}
+              <button type="button" className="trc-chip" style={{ borderStyle: 'dashed', color: 'var(--copper-600)' }} onClick={addSegment}>
+                + Segment
+              </button>
+            </div>
+          </div>
+              <div>
+              <span className="trc-microlabel">Sa porte</span>
+              <div className={`trc-presence ${onlineNow ? 'is-online' : ''}`}>
+                <span className="trc-presence__dot" />
+                <span>
+                  {mySessions.length === 0
+                    ? 'Jamais connectée à Ma Couronne.'
+                    : onlineNow
+                      ? `En ligne maintenant${lastScreen ? ` · ${lastScreen}` : ''}${totalSec > 0 ? ` · ${fmtDur(totalSec)} au total` : ''}`
+                      : `Vue ${lastSeenISO ? relDays(lastSeenISO.slice(0, 10)) : '—'}${totalSec > 0 ? ` · ${fmtDur(totalSec)} au total` : ''}`}
+                </span>
+              </div>
+              </div>
+              <div className="trc-c360-actions">
+                {/* LA TROISIÈME PORTE « DEMANDER » — 20 août, dernière pièce de la
+                    liste du Fil : la facture et le rituel l'avaient, la fiche non.
+                    La demande part avec LA CLIENTE attachée : celui qui la reçoit
+                    ouvre sa fiche d'un clic. */}
+                <button className="trc-c360-linkbtn" onClick={() => setDemanderOuvert(true)} title="La demande part dans Le Fil et sur le Tableau, la fiche attachée">
+                  Demander à quelqu’un de s’en occuper →
+                </button>
+              </div>
+            {/* ══ SON AVIS GOOGLE — 20 octobre 2026 ═════════════════════
+                L'avis relié dans Vitrines › Les avis Google, et sa réponse. */}
+            <SonAvisGoogle client={client} />
+        {/* ── CE QUI NE SE FAIT QU'UNE FOIS ──────────────────────────
+            Fusionner deux fiches, retirer une tête de la Maison : deux gestes
+            qui ne se rattrapent pas. Ils vivaient au milieu du reste, à hauteur
+            d'un champ de ville. Ils descendent au bas de la page, derrière un
+            filet, là où l'on ne clique pas par mégarde. */}
+        <div className="trc-profil trc-profil--sensible">
+          <span className="trc-microlabel trc-profil__garde">Zone sensible · ces gestes ne se défont pas</span>
+        {/* Note de la maison — texte libre éditable */}
+        <div>
+          <span className="trc-microlabel">Note de la maison</span>
+          <textarea
+            className="trc-dossier-notes"
+            value={noteText}
+            onChange={(e) => setNoteText(e.target.value)}
+            rows={3}
+          />
+          <div style={{ display: 'flex', justifyContent: 'flex-end', marginTop: 8 }}>
+            <Button variant="indigo" size="sm" disabled={!noteDirty} onClick={saveNote}>Enregistrer</Button>
+          </div>
+        </div>
+
+        {/* LA FUSION — le geste qui soude un doublon sans SQL (14 août).
+            Une cliente inscrite avant que sa fiche ne porte son adresse vit
+            en deux fiches : la vraie (l'histoire) et la neuve (le compte).
+            Ce bouton les fond en une seule — l'historique suit, la coquille
+            s'efface. */}
+        <div style={{ marginTop: 14 }}>
+          <span className="trc-microlabel">Deux fiches pour une même personne ?</span>
+          <Button variant="ghost" size="sm" onClick={() => setFusionOpen(true)}>
+            Fusionner avec une autre fiche…
+          </Button>
+        </div>
+
+        {/* Retrait de la Maison — archive (doux) ou suppression définitive */}
+        <div className="trc-danger">
+          <span className="trc-microlabel">Retirer de la Maison</span>
+          <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
+            <Button variant="ghost" size="sm" onClick={archiveClient}>
+              Archiver la cliente
+            </Button>
+            <button type="button" className="trc-danger__btn" onClick={deleteClient}>
+              Supprimer la cliente
+            </button>
+          </div>
+          <p className="trc-danger__note">
+            L’archivage la retire des listes sans l’effacer. La suppression est définitive.
+          </p>
+        </div>
+
+        {fusionOpen && (
+          <FusionModal
+            client={client}
+            onClose={() => setFusionOpen(false)}
+            onDone={(survivantId) => {
+              setFusionOpen(false);
+              onOpen(survivantId);
+            }}
+          />
+        )}
+        </div>
+            </div>
+          </Section>
+
+          <Section cle="photos" titre="Photos" resume={client.photo ? 'son portrait' : 'aucune'} ouverte={ouvertes.has('photos')} onBascule={bascule}>
+            {/* SES PHOTOS : les séances et les bilans ne gardent aucune photo au
+                Trône (le bilan garde ses jauges, la séance ses gestes) ; seul son
+                portrait se montre ici, avec ses deux gestes. */}
+            <div className="trv-lafiche-photos">
+              <Avatar client={client} size={112} />
+              <div className="trv-lafiche-photos__gestes">
+                <Button variant="ghost" size="sm" disabled={photoBusy} onClick={choisirUnFichier}>{client.photo ? 'Changer la photo' : 'Ajouter une photo'}</Button>
+                {client.photo && <Button variant="ghost" size="sm" disabled={photoBusy} onClick={() => void retirerLaPhoto()}>Retirer la photo</Button>}
+                <span className="trv-lafiche-petit">Les séances et les bilans ne gardent pas de photo au Trône : seul son portrait se montre ici.</span>
+              </div>
+            </div>
+          </Section>
+
+          <Section cle="preferences" titre="Préférences" resume={client.rythmeSemaines ? `toutes les ${client.rythmeSemaines} sem.` : undefined} ouverte={ouvertes.has('preferences')} onBascule={bascule}>
+            <div className="trv-lafiche-pile">
+              <div className="trc-fiche">
+        {/* CE QUE LA MAISON A DÉCIDÉ — des choix, pas des faits. Ils commandent
+            la prédiction, la reprise et son Carnet de Suivi. */}
+        <div id="c360-pan-decide" className={`trc-pan ${panEdite === 'decide' ? 'trc-pan--edite' : ''}`}>
+          <div className="trc-pan__t">
+            <span>La Maison décide</span>
+            <button type="button" className="trc-pan__mod" onClick={() => setPanEdite((v) => (v === 'decide' ? '' : 'decide'))}>
+              {panEdite === 'decide' ? 'Replier' : 'Modifier'}
+            </button>
+          </div>
+          {panEdite !== 'decide' && (
+            <>
+              <div className="trc-v"><u>Cadence</u><span className={`is-fort ${client.rythmeSemaines || cadenceObs ? '' : 'is-vide'}`}>{client.rythmeSemaines ? `${client.rythmeSemaines} sem.` : cadenceObs ? `≈ ${cadenceObs.semaines} sem. · observée` : 'en observation'}</span></div>
+              <div className="trc-v"><u>Reprise</u><span className={repriseActive ? '' : 'is-vide'}>{repriseActive ? 'à la clôture' : client.sansRepriseAuto ? 'coupée à la main' : sansRepriseCar ? `aucune · ${sansRepriseCar.court}` : 'dès que la cadence se lira'}</span></div>
+              <div className="trc-v"><u>{sesJours.length > 1 ? 'Ses jours favoris' : 'Son jour favori'}</u>
+                <span className={sesJours.length === 0 ? 'is-vide' : ''}>
+                  {sesJours.length === 0
+                    ? 'tous'
+                    : sesJours.map((n) => JOURS_SEMAINE.find((j) => j.n === n)?.label ?? '').filter(Boolean).join(' ou ')}
+                </span>
+              </div>
+              {/* D'OÙ VIENT CE JOUR. Une valeur posée sans sa raison ne se
+                  conteste pas : on la subit, ou on l'efface au hasard. */}
+              {!client.jourPose && (
+                <div className="mnd-muted" style={{ fontSize: 10.5, lineHeight: 1.5, paddingTop: 4 }}>
+                  {jourFavori && sesJours.length > 0 && sesJours[0] === jourFavori.jour
+                    ? diraLeJourFavori(
+                      jourFavori,
+                      JOURS_SEMAINE.find((j) => j.n === jourFavori.jour)?.label ?? '',
+                      jourFavori.jours[1] !== undefined
+                        ? JOURS_SEMAINE.find((j) => j.n === jourFavori.jours[1])?.label
+                        : undefined,
+                    )
+                    : diraPourquoiPasDeJour(
+                      lectureDuJour,
+                      lectureDuJour.tete ? JOURS_SEMAINE.find((j) => j.n === lectureDuJour.tete!.jour)?.label : undefined,
+                    )}
+                </div>
+              )}
+              <div className="trc-v"><u>Produit</u>
+                <span className={client.recoProductId ? '' : 'is-vide'}>
+                  {products.find((x) => x.id === client.recoProductId)?.name ?? 'aucun'}
+                </span>
+              </div>
+            </>
+          )}
+          {panEdite === 'decide' && (<>
+          <span className="trc-microlabel">Ce que la Maison a décidé pour elle</span>
+          <div className="trc-crown">
+            <div className="trc-crown__grid">
+              <Field label="Ses jours favoris · commandent la prédiction">
+                {/* SEPT PASTILLES, DEUX AU PLUS — 6 septembre 2026.
+                    « Si elle a fait 4 fois le mardi et 4 fois le mercredi,
+                    sélectionne les deux : la cadence peut proposer l'un ou
+                    l'autre » (Yéman).
+
+                    UN SÉLECTEUR NE SAIT DIRE QU'UNE CHOSE. Il fallait des
+                    pastilles pour en dire deux, et elles montrent d'un coup ce
+                    qui est retenu au lieu de le cacher dans une liste fermée.
+
+                    TROIS NE SERAIENT PLUS UNE PRÉFÉRENCE, mais une
+                    disponibilité : la troisième pousse la plus ancienne
+                    dehors, plutôt que de refuser le clic sans rien dire. */}
+                <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap' }}>
+                  {JOURS_SEMAINE.map((j) => {
+                    const on = sesJours.includes(j.n);
+                    return (
+                      <button
+                        key={j.n}
+                        type="button"
+                        className={`tre-chip ${on ? 'is-on' : ''}`}
+                        onClick={() => {
+                          const suivants = on
+                            ? sesJours.filter((n) => n !== j.n)
+                            : [...sesJours, j.n].slice(-2);
+                          patch({
+                            joursPreferes: suivants.length > 0 ? suivants : undefined,
+                            jourPrefere: undefined,
+                            /* LA MAIN TRANCHE, ET LA DÉDUCTION SE TAIT POUR TOUJOURS. */
+                            jourPose: true,
+                          });
+                        }}
+                      >
+                        {j.label}{j.ferme ? ' · fermé' : ''}
+                      </button>
+                    );
+                  })}
+                </div>
+                {sesJours.length === 0 && (
+                  <div className="mnd-muted" style={{ fontSize: 11.5, marginTop: 6 }}>
+                    Aucun jour retenu : la prédiction tombera n'importe quel jour ouvert.
+                  </div>
+                )}
+                {sesJours.some((n) => JOURS_SEMAINE.find((j) => j.n === n)?.ferme) && (
+                  <div className="mnd-muted" style={{ fontSize: 11.5, marginTop: 6, color: 'var(--copper-700)' }}>
+                    La Maison est fermée l'un de ces jours-là, la prédiction glissera au premier jour ouvert.
+                  </div>
+                )}
+              </Field>
+              {/* ══ SA CADENCE SE LIT, LA REPRISE EST LE DÉFAUT — 9 sept. ═══
+                  « Que la cadence ne se remplisse plus à la main, mais
+                  automatiquement selon le calcul des derniers rendez-vous ;
+                  et que ça reprogramme automatiquement le prochain
+                  rendez-vous » (Yéman). L'observée vient du juge
+                  cadenceObservee — celui de la prédiction et de la reprise.
+                  Poser un rythme à la main reste possible et GARDE LE DERNIER
+                  MOT ; la case ci-dessous COUPE la reprise, tête par tête. */}
+              <Field label="Sa cadence · la reprise">
+                <div className="mnd-muted" style={{ fontSize: 11.5, marginBottom: 8, lineHeight: 1.55 }}>
+                  {cadenceObs
+                    ? <>Observée sur ses venues : <b style={{ fontWeight: 600, color: 'var(--color-indigo)' }}>≈ {cadenceObs.semaines} semaines</b> ({cadenceLabel(cadenceObs.jours)}, {cadenceObs.sample} intervalle{cadenceObs.sample > 1 ? 's' : ''}, confiance {cadenceObs.confidence}).</>
+                    : <>Pas encore de cadence observée : il faut au moins deux venues honorées.</>}
+                </div>
+                <div style={{ display: 'flex', gap: 7, flexWrap: 'wrap' }}>
+                  {RYTHMES_ABO.map((sem) => (
+                    <button
+                      key={sem} type="button"
+                      className={`tre-chip ${semEnEvidence === sem ? 'is-on' : ''}`}
+                      onClick={() => patch({ rythmeSemaines: client.rythmeSemaines === sem ? undefined : sem })}
+                    >
+                      {sem} semaines
+                    </button>
+                  ))}
+                </div>
+                <div className="mnd-muted" style={{ fontSize: 10.5, marginTop: 5 }}>
+                  Un rythme posé à la main remplace l’observée ; le décocher la laisse reprendre la main.
+                </div>
+                <label style={{ display: 'flex', alignItems: 'center', gap: 9, marginTop: 10, cursor: 'pointer' }}>
+                  <input
+                    type="checkbox"
+                    checked={!client.sansRepriseAuto}
+                    onChange={(e) => patch({ sansRepriseAuto: e.target.checked ? undefined : true })}
+                    style={{ accentColor: 'var(--color-copper)' }}
+                  />
+                  <span style={{ fontSize: 12.5 }}>Poser la reprise dès qu’un rituel est honoré</span>
+                </label>
+                <div className="mnd-muted" style={{ fontSize: 11.5, marginTop: 6, lineHeight: 1.55 }}>
+                  {client.sansRepriseAuto
+                    ? <>Coupée pour elle : la Maison n’écrira aucun rendez-vous à sa place.</>
+                    : rythme
+                      ? <>Le prochain rendez-vous se posera <b>{rythme.semaines} semaines</b> après le rituel honoré, sur son jour favori et une porte ouverte. Rien ne se pose si elle en a déjà un à venir.</>
+                      : sansRepriseCar
+                        ? <>Aucune reprise ne se posera : {sansRepriseCar.dit}. Un rythme posé à la main ci-dessus l’armera.</>
+                        : <>Elle s’armera toute seule dès que deux venues honorées donneront une cadence. Jamais pour une tête de passage ni une diaspora sans rythme posé.</>}
+                </div>
+              </Field>
+              {/* SES PAPIERS SUR WHATSAPP — 4 novembre 2026 (« trop de messages ») :
+                  la case coupée, ni reçu ni facture ne partent seuls vers elle. */}
+              <Field label="Reçus et factures sur WhatsApp">
+                <label style={{ display: 'flex', alignItems: 'center', gap: 9, cursor: 'pointer' }}>
+                  <input
+                    type="checkbox"
+                    checked={!client.sansPapiersWa}
+                    onChange={(e) => patch({ sansPapiersWa: e.target.checked ? undefined : true })}
+                    style={{ accentColor: 'var(--color-copper)' }}
+                  />
+                  <span style={{ fontSize: 12.5 }}>Lui envoyer son reçu et sa facture sur WhatsApp</span>
+                </label>
+                <div className="mnd-muted" style={{ fontSize: 11.5, marginTop: 6, lineHeight: 1.55 }}>
+                  {client.sansPapiersWa
+                    ? <>Coupé pour elle : ni reçu ni facture ne partent seuls. « Renvoyer la facture » reste possible, exprès.</>
+                    : <>Le reçu part à l’encaissement, la facture en terminant la séance. La case de l’encaissement peut les retenir, une fois.</>}
+                </div>
+              </Field>
+              {/* PASSE AU COMPTOIR — 6 novembre 2026 (Terminer et régler, son
+                  arbitrage : « toutes les clientes ; une case "Passe au comptoir"
+                  sur la fiche pour l'éteindre »). Cochée, elle ne termine ni ne
+                  règle elle-même : Ma Couronne, le site et le WhatsApp de la
+                  Maison la renvoient au comptoir. */}
+              <Field label="Terminer et régler elle-même">
+                <label style={{ display: 'flex', alignItems: 'center', gap: 9, cursor: 'pointer' }}>
+                  <input
+                    type="checkbox"
+                    checked={client.passeAuComptoir === true}
+                    onChange={(e) => patch({ passeAuComptoir: e.target.checked ? true : undefined })}
+                    style={{ accentColor: 'var(--color-copper)' }}
+                  />
+                  <span style={{ fontSize: 12.5 }}>Passe au comptoir</span>
+                </label>
+                <div className="mnd-muted" style={{ fontSize: 11.5, marginTop: 6, lineHeight: 1.55 }}>
+                  {client.passeAuComptoir
+                    ? <>Éteint pour elle : ni « Terminer mon rituel » dans Ma Couronne, ni « Terminer et régler » sur le site, ni lien de règlement sur WhatsApp. Elle règle au comptoir.</>
+                    : <>À la fin de son rituel, elle peut terminer et régler depuis son téléphone : Ma Couronne, son code sur le site, ou « J’ai terminé » sur le WhatsApp de la Maison.</>}
+                </div>
+              </Field>
+              {/* FICHE D'ESSAI — 7 novembre 2026 (« des RDV test qui ne vont pas
+                  dans notre liste de RDV, ni dans le chiffre d'affaires »,
+                  Yéman). La direction seule la coche : tout ce qui appartient à
+                  cette cliente marche comme pour une vraie, mais ne compte nulle
+                  part (shared/essai-pur.ts). */}
+              {estDirection && (
+                <Field label="Fiche d’essai">
+                  <label style={{ display: 'flex', alignItems: 'center', gap: 9, cursor: estDirection ? 'pointer' : 'default' }}>
+                    <input
+                      type="checkbox"
+                      checked={client.essai === true}
+                      disabled={!estDirection}
+                      onChange={(e) => patch({ essai: e.target.checked ? true : undefined })}
+                      style={{ accentColor: 'var(--color-copper)' }}
+                    />
+                    <span style={{ fontSize: 12.5 }}>{CASE_DE_LA_FICHE}</span>
+                  </label>
+                  <div className="mnd-muted" style={{ fontSize: 11.5, marginTop: 6, lineHeight: 1.55 }}>{PHRASE_DE_LA_CASE}</div>
+                </Field>
+              )}
+              {/* LA REMISE DU RITUEL COMPLET — 5 novembre 2026 (« Celles que je
+                  coche », Yéman) : shampoing et reprise au même rituel, 5 000 F
+                  de moins sur le shampoing, tout seuls. Le geste vit au
+                  Catalogue (KLƆKLƆ™ Essentiel), réservé aux fiches cochées. */}
+              <Field label="Remise du rituel complet">
+                <label style={{ display: 'flex', alignItems: 'center', gap: 9, cursor: 'pointer' }}>
+                  <input
+                    type="checkbox"
+                    checked={!!client.remiseDuRituelComplet}
+                    onChange={(e) => patch({ remiseDuRituelComplet: e.target.checked ? true : undefined })}
+                    style={{ accentColor: 'var(--color-copper)' }}
+                  />
+                  <span style={{ fontSize: 12.5 }}>Shampoing et reprise au même rituel : sa remise se pose seule</span>
+                </label>
+                <div className="mnd-muted" style={{ fontSize: 11.5, marginTop: 6, lineHeight: 1.55 }}>
+                  {client.remiseDuRituelComplet
+                    ? <>Cochée : quand elle fait le shampoing et une reprise SÍNSIN™, le shampoing baisse du geste réglé au Catalogue. C’est sa seule remise du rituel.</>
+                    : <>Non cochée : le geste du rituel complet ne s’applique pas à elle.</>}
+                </div>
+              </Field>
+              <Field label="Produit recommandé · son Carnet de Suivi">
+                <Select value={client.recoProductId ?? ''} onChange={(e) => patch({ recoProductId: e.target.value || undefined })}>
+                  <option value="">— aucun —</option>
+                  {products.slice().sort((a, b) => a.order - b.order).map((p) => (
+                    <option key={p.id} value={p.id}>{p.name} · {fmtMoney(p.priceXof, currency)}</option>
+                  ))}
+                </Select>
+              </Field>
+            </div>
+          </div>
+          </>)}
+        </div>
+              </div>
+              <div className="tr-grid">
+          {/* ══ CE QU'ELLE AUTORISE — 6 septembre 2026 ═══════════════════
+              Posé AVANT l'outil qui s'en servira : le rendu par intelligence
+              artificielle enverrait sa photo hors de la Maison, et cette
+              décision-là se prend une fois, calmement, pas au moment où
+              quelqu'un veut essayer un bouton.
+
+              DEUX ACCORDS, PAS UN. Être montrée dans la vitrine du salon et
+              voir son visage partir vers un service étranger ne se demandent
+              pas ensemble. Un seul interrupteur lui ferait dire oui à ce
+              qu'elle n'a pas lu.
+
+              ILS PORTENT LEUR DATE : un consentement sans date ne se défend
+              pas. C'est elle, la preuve, pas la pastille allumée. */}
+          <div>
+            <span className="trc-microlabel">Ce qu’elle autorise</span>
+            {(() => {
+              /* ══ UN DOCUMENT SIGNÉ, PAS DEUX CASES — 6 septembre 2026 ══
+                 « Où est le contrat du droit à l'image signé par la
+                 cliente ? » (Yéman). Il n'existait pas : la fiche portait
+                 deux dates posées PAR LA MAISON, c'est-à-dire par celui qui
+                 en profite. Elles ne valaient rien.
+
+                 CE QUI SE LIT ICI EST L'ÉTAT DU DOCUMENT, jamais un réglage :
+                 il n'y a plus rien à cocher sur cette fiche, il y a quelqu'un
+                 à faire signer. */
+              const mineure = estMineure(client.birthday, todayISO());
+              const a = client.accordImage;
+              return (
+                <>
+                  <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap' }}>
+                    <button
+                      type="button"
+                      className="trc-rowact trc-rowact--rdv"
+                      onClick={() => setDroitOuvert(true)}
+                    >
+                      {a && !a.retireLe ? 'Refaire signer' : 'Faire signer le droit à l’image'}
+                    </button>
+                    {/* ══ SON EXEMPLAIRE, À TOUT MOMENT — 6 septembre 2026 ══
+                        « Je veux aussi la version PDF à imprimer et remettre
+                        au client » (Yéman). Il ne se produisait qu'à la
+                        seconde de la signature : un téléchargement qui échoue,
+                        une imprimante éteinte, et l'exemplaire n'existait plus.
+
+                        IL SE REJOUE À L'IDENTIQUE depuis l'accord gardé, y
+                        compris pour un accord retiré ou expiré : c'est
+                        justement là qu'on a besoin de relire ce qui a été
+                        signé. Le texte suit le TERME de l'accord, pas la règle
+                        du jour, sinon l'exemplaire dirait cinq ans sous une
+                        signature donnée pour deux. */}
+                    {a && (
+                      <button
+                        type="button"
+                        className="trc-rowact"
+                        title="Réimprimer le document tel qu’elle l’a signé, pour le lui remettre."
+                        onClick={() => void reimprime(a)}
+                      >
+                        Son exemplaire
+                      </button>
+                    )}
+                    {a && !a.retireLe && (
+                      <button
+                        type="button"
+                        className="trc-rowact"
+                        title="Elle retire son accord. Le document reste au dossier : savoir qu’il a existé compte autant que savoir qu’il ne vaut plus."
+                        onClick={() => patch({ accordImage: { ...a, retireLe: todayISO() } })}
+                      >
+                        Elle retire son accord
+                      </button>
+                    )}
+                  </div>
+                  <div className="trc-sub" style={{ marginTop: 8, lineHeight: 1.5 }}>
+                    {ditLAccord(a, todayISO(), mineure)}
+                  </div>
+                  {/* CE QUE LES DEUX DATES D'AVANT VALENT ENCORE : elles sont
+                      lues, pour ne pas redemander à qui a déjà dit oui, mais
+                      la fiche dit franchement qu'elles ne sont pas signées. */}
+                  {!a && (client.accordVitrine || client.accordSimulation) && (
+                    <div className="trc-sub" style={{ marginTop: 6, lineHeight: 1.5, color: 'var(--copper-700)' }}>
+                      Un accord a été noté à la main, sans document ni signature. Il tient pour
+                      l’instant, il ne tiendrait pas devant une contestation.
+                    </div>
+                  )}
+                  {droitOuvert && (
+                    <DroitImageModal client={client} onClose={() => setDroitOuvert(false)} />
+                  )}
+                </>
+              );
+            })()}
+          </div>
+          {/* LES NOUVELLES DE LA MAISON — 21 octobre 2026. Oui ou non, daté, tel
+              qu'elle l'a dit : sans « oui », aucune campagne WhatsApp ne lui
+              part, jamais (règle de WhatsApp, choix de Yéman). Les rappels, les
+              confirmations et les reçus n'en dépendent pas.
+              D'UN BOUTON (26 novembre 2026, l'audit B1) : la réponse dit son
+              jour et d'où elle vient, et ne se corrige qu'ici, au jour du
+              salon ; un STOP ne se lève qu'en second toucher (AccordDesNouvelles.tsx). */}
+          <AccordSurLaFiche client={client} />
+              </div>
+            </div>
+          </Section>
+
+          <Section cle="avantages" titre="Avantages" resume={pointsOn ? `${client.loyaltyPoints ?? 0} points` : (lecturePalier.palier ?? undefined)} ouverte={ouvertes.has('avantages')} onBascule={bascule}>
+            <div className="trv-lafiche-pile">
+              <div className="trc-profil">
+        {/* ══ SA COURONNE, OÙ ELLE EN EST — 16 septembre 2026 ══════════════
+            Elle monte, elle ne redescend jamais ; rien ne se dit avant son
+            premier rituel honoré. */}
+        <div className="trc-palier">
+          <span className="trc-palier__mot">
+            {lecturePalier.palier ?? 'Pas encore de palier'}
+            {lecturePalier.palier && (
+              <span className={`mnd-palier mnd-palier--${RANG_DU_PALIER[lecturePalier.palier]}`}>{lecturePalier.palier}</span>
+            )}
+          </span>
+          {lecturePalier.palier ? (
+            <>
+              <span className="trc-palier__l">Ce qui l’y a menée</span>
+              <span className="trc-palier__v">
+                {lecturePalier.motif}{lecturePalier.depuis ? `, le ${frJourAn(lecturePalier.depuis)}` : ''} · {lecturePalier.resume}
+              </span>
+              <span className="trc-palier__l">Ce que cela dit</span>
+              <span className="trc-palier__v">{PALIER_DIT[lecturePalier.palier].couronne}</span>
+            </>
+          ) : (
+            <>
+              <span className="trc-palier__l">Pourquoi</span>
+              <span className="trc-palier__v">La Maison ne dit rien de ce qu’elle n’a pas vu : son premier rituel honoré la posera en Fondation.</span>
+            </>
+          )}
+          <span className="trc-palier__l">Le pas suivant</span>
+          <span className="trc-palier__v">
+            {pasSuivantDeLaTete
+              ? <><b>{nomDuSoinDit(pasSuivantDeLaTete)}</b> · {pasSuivantDeLaTete.palier}</>
+              : lecturePalier.palier === 'Souveraineté'
+                ? 'Elle a vécu tous les actes de Souveraineté du catalogue.'
+                : 'Aucune prestation du palier suivant qu’elle n’ait déjà vécue.'}
+          </span>
+        </div>
+              </div>
+        {/* ══ ①bis SA FORMULE — 20 octobre 2026 : la carte Abonnement, sous ce
+            qui presse. Elle ne paraît que pour une tête qui a ou a eu une formule. */}
+        {aDesFormules && <CarteAbonnement client={client} appts={appts} invoices={invoices} />}
+        {/* ══ ①ter LE CLUB DES PETITES COURONNES — 21 octobre 2026 : le
+            collier de cauris d'un enfant (MND Kids). Rien pour un adulte. */}
+        <CarteDuClub client={client} appts={appts} />
+          {/* SES PRIX FERMES — un montant convenu avec elle, geste par geste.
+              Le Juste Prix est un COEFFICIENT : il multiplie ce que rend le
+              barème, donc il ne sait pas dire « elle paie 20 000 F, quoi
+              qu'annonce le catalogue », et il s'applique à TOUTES ses
+              prestations à la fois. Ici le montant est ferme : il passe avant
+              le calibre, le tarif au lock, le plancher et le coefficient. */}
+          <div>
+            <span
+              className="trc-microlabel"
+              title="Ni son nombre de locks ni une révision du catalogue ne le déplaceront, au fauteuil comme sur Ma Couronne, c’est ce montant qui sort."
+            >
+              Ses prix fermes
+            </span>
+            <div className="trc-sub" style={{ marginTop: 4, marginBottom: 8, lineHeight: 1.5 }}>
+              Un montant convenu avec elle, geste par geste, rien ne le déplace.
+            </div>
+
+            {Object.entries(client.prixFixes ?? {}).map(([sid, montant]) => {
+              const sv = tousServices.find((x) => x.id === sid);
+              const enEdition = fixEdit?.sid === sid;
+              const editNum = enEdition ? (parseInt(fixEdit.montant.replace(/[^0-9]/g, ''), 10) || 0) : 0;
+              return (
+                /* Pas de `trf-tally` ici : la classe vit dans finances.css, que
+                   les écrans Clientes ne chargent pas — la ligne s'affichait
+                   sans espacement, nom et prix collés. Le style se porte
+                   lui-même, comme les pastilles de la modale RDV. */
+                <div
+                  key={sid}
+                  style={{
+                    display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 12,
+                    padding: '9px 0', borderTop: '1px solid var(--hairline)', flexWrap: 'wrap',
+                  }}
+                >
+                  <span style={{ fontFamily: 'var(--font-sans)', fontSize: 12.5, color: 'var(--ink-soft)', minWidth: 0 }}>
+                    {/* Une prestation disparue du catalogue garde son accord : on
+                        le dit plutôt que d'afficher une ligne muette. */}
+                    {sv ? nomDuSoinDit(sv) : 'Prestation retirée du catalogue'}
+                  </span>
+                  {enEdition ? (
+                    <span style={{ display: 'inline-flex', alignItems: 'center', gap: 8 }}>
+                      <Input
+                        inputMode="numeric"
+                        value={fixEdit.montant}
+                        onChange={(e) => setFixEdit({ sid, montant: e.target.value })}
+                        style={{ width: 120, textAlign: 'right' }}
+                        aria-label={`Prix ferme, ${sv?.name ?? sid}`}
+                      />
+                      <Button
+                        variant="indigo"
+                        size="sm"
+                        disabled={editNum <= 0}
+                        onClick={() => {
+                          if (editNum <= 0) return;
+                          patch({ prixFixes: { ...(client.prixFixes ?? {}), [sid]: editNum } });
+                          setFixEdit(null);
+                        }}
+                      >
+                        Enregistrer
+                      </Button>
+                      <button className="trc-c360-linkbtn trc-c360-linkbtn--muted" onClick={() => setFixEdit(null)}>
+                        Annuler
+                      </button>
+                    </span>
+                  ) : (
+                    <span style={{ display: 'inline-flex', alignItems: 'center', gap: 10 }}>
+                      <span style={{ fontFamily: 'var(--font-sans)', fontSize: 13.5, fontWeight: 500, color: 'var(--color-indigo)' }}>
+                        {fmtMoney(montant, currency)}
+                      </span>
+                      <button
+                        className="trc-c360-linkbtn"
+                        onClick={() => setFixEdit({ sid, montant: String(montant) })}
+                      >
+                        Modifier
+                      </button>
+                      <button
+                        className="trc-c360-linkbtn trc-c360-linkbtn--muted"
+                        onClick={() => {
+                          const reste = { ...(client.prixFixes ?? {}) };
+                          delete reste[sid];
+                          patch({ prixFixes: Object.keys(reste).length ? reste : undefined });
+                        }}
+                      >
+                        Retirer
+                      </button>
+                    </span>
+                  )}
+                </div>
+              );
+            })}
+
+            <div style={{ display: 'flex', gap: 8, alignItems: 'flex-end', flexWrap: 'wrap', marginTop: 10 }}>
+              <Select value={fixSvc} onChange={(e) => setFixSvc(e.target.value)} style={{ flex: 1, minWidth: 200 }}>
+                <option value="">— choisir une prestation —</option>
+                {tousServices
+                  .filter((sv) => !(client.prixFixes ?? {})[sv.id])
+                  .slice()
+                  .sort((a, b) => a.name.localeCompare(b.name, 'fr'))
+                  .map((sv) => <option key={sv.id} value={sv.id}>{nomDuSoinDit(sv)}</option>)}
+              </Select>
+              <Input
+                inputMode="numeric"
+                value={fixMontant}
+                onChange={(e) => setFixMontant(e.target.value)}
+                placeholder={`Prix (${currency})`}
+                style={{ width: 140, textAlign: 'right' }}
+              />
+              <Button
+                variant="indigo"
+                size="sm"
+                disabled={!fixSvc || !(parseInt(fixMontant.replace(/[^0-9]/g, ''), 10) > 0)}
+                onClick={() => {
+                  const n = parseInt(fixMontant.replace(/[^0-9]/g, ''), 10) || 0;
+                  if (!fixSvc || n <= 0) return;
+                  patch({ prixFixes: { ...(client.prixFixes ?? {}), [fixSvc]: n } });
+                  setFixSvc('');
+                  setFixMontant('');
+                }}
+              >
+                Poser le prix
+              </Button>
+            </div>
+          </div>
+            {/* ══ SA CARTE DE MARRAINE — 28 septembre 2026 ══════════════ */}
+            <CarteDeMarrainePanneau client={client} />
+              <div className="trc-docs-onglet">
+        <section className="trc-docs">
+          <header className="trc-docs__tete">
+            <h3 className="trc-docs__titre">Points cercle</h3>
+            <span className="trc-docs__resume">{client.loyaltyPoints ?? 0} pts</span>
+          </header>
+          {myPoints.length > 0 ? (
+            <div className="trc-lignes-doc">
+              <div className="trc-lignes-doc__legende trc-ligne-pts" aria-hidden="true">
+                <span>Date</span><span>Derniers mouvements</span><span className="num">Points</span>
+              </div>
+              {myPoints.map((e) => (
+                <div className="trc-ligne-pts" key={e.id}>
+                  <span className="trc-ligne-doc__date">{frJourAn(e.at.slice(0, 10))}</span>
+                  <span className="trc-ligne-doc__quoi">{e.label}</span>
+                  <span className={`trc-ligne-pts__pts${e.pts < 0 ? ' est-moins' : ''}`}>{e.pts > 0 ? `+${e.pts}` : e.pts} pts</span>
+                </div>
+              ))}
+            </div>
+          ) : (
+            <div className="trc-docs__vide">Aucun mouvement de points.</div>
+          )}
+        </section>
+              </div>
+            </div>
+          </Section>
+
+          <Section cle="foyer" titre="Foyer" resume={clientFamily ? `${membresDuCompte.length + 1} membres` : 'personne'} ouverte={ouvertes.has('foyer')} onBascule={bascule}>
+            <div className="trv-lafiche-pile">
+              {/* LA FICHE D'UN ENFANT RENVOIE VERS LE PARENT QUI RÈGLE (maquette). */}
+              {clientFamily && !estLePayeur && clientFamily.payerClientId && clientFamily.payerClientId !== client.id && (
+                <button type="button" className="trv-lafiche-payeur" onClick={() => onOpen(clientFamily.payerClientId!)}>
+                  <span>{nomTete(clientFamily.payerClientId)} règle pour elle</span>
+                  <span className="trv-lafiche-payeur__va">Ouvrir sa fiche →</span>
+                </button>
+              )}
+            {/* LES TÊTES QU'ELLE PORTE. Elles n'apparaissent que si elle est le
+                PARENT PAYEUR du compte : un membre de la famille qui ne règle
+                pas ne porte personne. Et un enfant en sort le jour de ses
+                dix-huit ans — ses données lui appartiennent alors. */}
+            {/* LE RATTACHEMENT SE FAIT AILLEURS, ET ON LE DIT. Les enfants
+                s'accrochent au compte famille, dans Finances › Comptes & Avoirs.
+                Rien ne l'indiquait ici — or c'est ici qu'on les cherche. Le lien
+                ouvre directement le bon compte, ou en prépare un neuf avec elle
+                comme parent payeur. */}
+            {/* LE COMPTE FAMILLE NE PARAÎT QUE S'IL EXISTE. Il s'affichait sur
+                TOUTES les fiches, avec sa phrase « elle n'est rattachée à aucun
+                compte » et son bouton d'ouverture : cent soixante-dix-huit
+                fiches portaient donc un bloc qui ne concernait presque personne,
+                et proposaient un compte à des clientes qui n'ont pas de foyer à
+                tenir. Le rattachement se fait là où il se décide — Finances ›
+                Comptes & Avoirs — et se LIT ici quand il existe. */}
+            {clientFamily && (
+            <div style={{ marginTop: 14 }}>
+              <span className="trc-microlabel">
+                {clientFamily.name}
+                {membresDuCompte.length ? ` · ${membresDuCompte.length + 1} membres` : ''}
+              </span>
+
+              <div style={{ border: '1px solid var(--hairline)', borderLeft: '3px solid var(--color-indigo)', borderRadius: 3, background: 'var(--surface-card)' }}>
+                  {/* CE QUE FINANCES EN SAIT, dit ici : qui règle, et ce qui
+                      reste d'avance sur le compte. */}
+                  <div style={{ display: 'flex', alignItems: 'baseline', justifyContent: 'space-between', gap: 10, padding: '10px 13px', borderBottom: '1px solid var(--hairline)' }}>
+                    <span className="trc-sub">
+                      Parent payeur · <b style={{ fontWeight: 600, color: 'var(--copper-700)' }}>
+                        {estLePayeur ? 'elle-même' : (nomTete(clientFamily.payerClientId) || 'à désigner')}
+                      </b>
+                    </span>
+                    <span className="trc-sub" style={{ flex: 'none' }}>
+                      Avoir · <b style={{ fontWeight: 600, color: avoirDuCompte > 0 ? 'var(--copper-700)' : 'var(--ink-soft)' }}>{fmtMoney(avoirDuCompte, currency)}</b>
+                    </span>
+                  </div>
+
+                  {/* L'AVANTAGE DU COMPTE — la remise famille se lit ici même,
+                      pas seulement dans Finances › Comptes : c'est sur cette
+                      fiche qu'on prend le rendez-vous qui la portera. */}
+                  <div className="trc-sub" style={{ padding: '10px 13px', borderBottom: '1px solid var(--hairline)', lineHeight: 1.5 }}>
+                    {/* UNE SEULE REMISE (4 novembre 2026) : aux prix convenus, ou
+                        abonnée, la tête ne prend pas la remise de son compte. */}
+                    {remiseFamillePct(clientFamily, tetesBranche, todayISO()) > 0 && (aUnPrixConvenu(client) || !!contratPourLaDate(subs, client.id, todayISO(), plans)) ? (
+                      <>Remise famille · <b style={{ fontWeight: 600 }}>aucune pour elle</b> : {aUnPrixConvenu(client) ? 'ses prix convenus s’appliquent' : 'sa formule court'} (une seule remise). Les autres têtes du compte gardent −{remiseFamillePct(clientFamily, tetesBranche, todayISO())}%.</>
+                    ) : remiseFamillePct(clientFamily, tetesBranche, todayISO()) > 0 ? (
+                      <>Remise famille · <b style={{ fontWeight: 600, color: 'var(--copper-700)' }}>−{remiseFamillePct(clientFamily, tetesBranche, todayISO())}%</b>
+                        {clientFamily.remisePct === undefined ? ' (barème du foyer)' : ' (personnalisée)'}, posée d'office sur les rendez-vous des membres, hors forfaits.</>
+                    ) : (
+                      <>Remise famille · <b style={{ fontWeight: 600 }}>aucune</b>, ce compte n'en porte pas (réglable dans Finances › Comptes).</>
+                    )}
+                  </div>
+
+                  {membresDuCompte.length === 0 && (
+                    <div className="trc-sub" style={{ padding: '10px 13px' }}>
+                      Elle est seule sur ce compte pour l’instant.
+                    </div>
+                  )}
+
+                  {/* CHAQUE MEMBRE S'OUVRE. Un compte qu'on ne peut pas parcourir
+                      oblige à refermer la fiche et à chercher le nom à la main. */}
+                  {membresDuCompte.map((m) => {
+                    const a = ageDe(m.birthday, todayISO());
+                    const mineur = estMineur(m, todayISO());
+                    return (
+                      <button
+                        type="button"
+                        key={m.id}
+                        onClick={() => onOpen(m.id)}
+                        title={`Ouvrir la fiche de ${m.name}`}
+                        style={{
+                          width: '100%', textAlign: 'left', background: 'none', border: 'none',
+                          borderBottom: '1px solid var(--hairline)', cursor: 'pointer',
+                          display: 'flex', alignItems: 'center', justifyContent: 'space-between',
+                          gap: 10, padding: '9px 13px', font: 'inherit',
+                        }}
+                      >
+                        <span style={{ minWidth: 0 }}>
+                          <span style={{ fontSize: 13, color: 'var(--color-indigo)', display: 'block' }}>{m.name}</span>
+                          <span className="trc-sub">
+                            {/* L'ÂGE SE LIT, IL NE SE SAISIT PAS DEUX FOIS : il
+                                vient de la naissance déjà portée par la fiche. */}
+                            {a !== undefined
+                              ? `${a} an${a > 1 ? 's' : ''}${naissanceEnClair(m.birthday) ? ` · ${naissanceEnClair(m.birthday)}` : ''}`
+                              : 'naissance à renseigner'}
+                            {m.lockCount ? ` · ${m.lockCount} locks` : ''}
+                          </span>
+                        </span>
+                        <span className="trc-src" style={{ flex: 'none' }}>
+                          {m.id === clientFamily.payerClientId ? 'Règle pour tous' : mineur ? 'Mineur' : 'Membre'}
+                        </span>
+                      </button>
+                    );
+                  })}
+                </div>
+
+              {/* POSER UN ENFANT EN UN GESTE (écran 3) — le compte existe déjà,
+                  c'est le geste qui manquait. L'enfant hérite de la ville, du
+                  persona et du coefficient du parent payeur, comme au serveur. */}
+              <AjoutEnfantAuCompte
+                famille={clientFamily}
+                parent={tetesBranche.find((c) => c.id === clientFamily.payerClientId) ?? client}
+                tetes={tetesBranche}
+              />
+
+              {portees.length > 0 && (
+                <div className="trc-sub" style={{ marginTop: 6, lineHeight: 1.5 }}>
+                  Elle les retrouve dans Ma Couronne et réserve pour eux. Un seul règlement, un seul
+                  avoir, et un seul compteur du Cercle pour tout le foyer.
+                </div>
+              )}
+              {/* LA MINORITÉ NE SE PRÉSUME PAS. Sans date de naissance, la base
+                  refuse au parent l'accès à son espace — et on ne le voit nulle
+                  part si on ne le dit pas ici. */}
+              {clientFamily && estLePayeur && membresDuCompte.some((m) => !m.birthday) && (
+                <div className="trc-sub" style={{ marginTop: 6, lineHeight: 1.5, color: 'var(--copper-700)' }}>
+                  {membresDuCompte.filter((m) => !m.birthday).length} membre(s) sans date de naissance,
+                  elle ne les verra pas dans Ma Couronne tant qu’elle manque.
+                </div>
+              )}
+
+              <button
+                type="button"
+                className="trc-c360-linkbtn"
+                style={{ marginTop: 8 }}
+                onClick={() => navigate(`/comptes?famille=${clientFamily.id}`)}
+              >
+                Modifier le compte · rattacher →
+              </button>
+            </div>
+            )}
+            {/* ══ LES RENDEZ-VOUS DU FOYER — 7 septembre 2026 ═══════════
+                « Je dois avoir le résumé des rendez-vous de la famille ou du
+                foyer sur le compte parent » (Yéman). La payeuse ne voyait que
+                les siens : pour savoir quand ses enfants passaient, il fallait
+                ouvrir chaque fiche. C'est elle qui règle et qui amène.
+
+                CHAQUE LIGNE OUVRE LA FICHE DU MEMBRE, pas le rendez-vous : on
+                modifie un rendez-vous depuis la tête qu'il concerne, jamais
+                depuis une autre. */}
+            {estLePayeur && clientFamily && (
+              <div>
+                <span className="trc-microlabel">
+                  Rendez-vous à venir du foyer · {rdvDuFoyer.length}
+                </span>
+                {rdvDuFoyer.length === 0 ? (
+                  <div className="trc-sub" style={{ fontSize: 12.5, padding: '6px 0 2px' }}>
+                    Aucun rendez-vous à venir pour les {membresDuCompte.length} autre{membresDuCompte.length > 1 ? 's' : ''} membre{membresDuCompte.length > 1 ? 's' : ''} du foyer.
+                  </div>
+                ) : (
+                  <div className="trc-upcoming">
+                    {rdvDuFoyer.map((a) => (
+                      <button
+                        key={a.id} type="button" className="trc-upcoming__row"
+                        onClick={() => onOpen(a.clientId)}
+                        title={`Ouvrir la fiche de ${nomDe(a.clientId)}`}
+                      >
+                        <span className="trc-upcoming__date">{frShortAn(a.date)} · {a.time}</span>
+                        <span className="trc-upcoming__svc" title={apptLabelDit(a, byId)}>
+                          <b style={{ fontWeight: 500, color: 'var(--color-indigo)' }}>{nomDe(a.clientId)}</b>
+                          {' · '}{apptLabelDit(a, byId)}{a.master ? ` · ${a.master}` : ''}
+                        </span>
+                        <StatusPill status={a.status} rdv={a} />
+                      </button>
+                    ))}
+                  </div>
+                )}
+              </div>
+            )}
+              {!clientFamily && (
+                <span className="trv-lafiche-petit">Personne n’est rattaché à son compte. Le rattachement se fait dans Finances › Comptes &amp; Avoirs.</span>
+              )}
+            </div>
+          </Section>
+
+          <Section cle="compte" titre="Compte" resume={due > 0 ? (prixVisibles ? `${fmtMoney(due, currency)} à régler` : 'à régler') : 'rien à recouvrer'} ouverte={ouvertes.has('compte')} onBascule={bascule}>
+            <div className="trv-lafiche-pile">
+            <div>
+              <span className="trc-microlabel">Ce qu’elle représente</span>
+              <div className="trc-finrow">
+                <div className="trc-ministat"><b>{fmtMoney(spend, currency)}</b><span>Total dépensé</span></div>
+                <div className="trc-ministat"><b>{basket > 0 ? fmtMoney(basket, currency) : '—'}</b><span>Panier moyen</span></div>
+                <div className="trc-ministat"><b>{honored.length}</b><span>Séances</span></div>
+                {/* Les points ne paraissent que si le programme est ALLUMÉ : un zéro
+                    d'un programme éteint se lit comme une panne — l'absence est une
+                    décision, pas un oubli. */}
+                {pointsOn && <div className="trc-ministat"><b>{client.loyaltyPoints ?? 0}</b><span>Points cercle</span></div>}
+              </div>
+              {/* LES DEUX CÔTÉS DU GESTE. Sans ces lignes, la fiche d'Ahmed montre
+                  une séance sans dépense — on la croit impayée — et celle de Rhanda
+                  une dépense sans séance — on la croit fausse. */}
+              {(offertsAElle.length > 0 || offertsParElle.length > 0) && (
+                <div className="trc-finrow" style={{ display: 'block' }}>
+                  {offertsAElle.length > 0 && (
+                    <div className="trc-sub" style={{ lineHeight: 1.55 }}>
+                      {offertsAElle.length === 1 ? 'Un rituel lui a été offert' : `${offertsAElle.length} rituels lui ont été offerts`} :{' '}
+                      {offertsAElle.map((a) => `${nomTete(a.offertPar)} · ${frShortAn(a.date)}`).join(' · ')}.
+                      Ces montants comptent dans la dépense de qui les a réglés, pas dans la sienne.
+                    </div>
+                  )}
+                  {offertsParElle.length > 0 && (
+                    <div className="trc-sub" style={{ lineHeight: 1.55, marginTop: offertsAElle.length > 0 ? 6 : 0 }}>
+                      Elle a offert {offertsParElle.length === 1 ? 'une séance' : `${offertsParElle.length} séances`} :{' '}
+                      {offertsParElle.map((a) => `${nomTete(a.clientId)} · ${frShortAn(a.date)}`).join(' · ')}.
+                      Compté dans sa dépense et ses points.
+                    </div>
+                  )}
+                </div>
+              )}
+              {/* LE COMPTE S'OUVRE D'ICI. La carte annonçait un compte et un avoir
+                  sans y mener : pour verser un avoir, changer le payeur ou rattacher
+                  une tête, il fallait deviner que tout cela vit dans Finances. */}
+              {(clientFamily || avoirBal > 0) && (
+                <button
+                  type="button"
+                  title={clientFamily ? `Ouvrir ${clientFamily.name} dans Comptes & Avoirs` : 'Ouvrir Comptes & Avoirs'}
+                  /* SON COMPTE, PAS L'ANNUAIRE. Sans foyer, le lien menait à la
+                     liste entière : « Avoir de la cliente → » annonçait un
+                     compte et ouvrait cent noms. */
+                  onClick={() => navigate(clientFamily ? `/comptes?famille=${clientFamily.id}` : `/comptes?cliente=${client.id}`)}
+                  className="trc-compte-lien"
+                  style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 10, flexWrap: 'wrap', marginTop: 10, width: '100%', textAlign: 'left', font: 'inherit', cursor: 'pointer', border: '1px solid var(--copper-300)', borderLeft: '3px solid var(--color-copper)', borderRadius: 'var(--radius-md)', background: 'var(--copper-50)', padding: '10px 13px' }}
+                >
+                  <span style={{ minWidth: 0 }}>
+                    <span style={{ display: 'block', fontSize: 12.5, color: 'var(--color-indigo)' }}>
+                      {clientFamily ? `Compte ${clientFamily.name}` : 'Avoir de la cliente'}
+                      <span aria-hidden style={{ color: 'var(--copper-700)', marginLeft: 6 }}>→</span>
+                    </span>
+                    <span className="trc-sub" style={{ fontSize: 11 }}>
+                      {clientFamily ? `Réglé par ${clientPayerName}` : 'crédit prépayé'} · avoir disponible
+                      {clientFamily && membresDuCompte.length > 0 && ` · ${membresDuCompte.length + 1} membres`}
+                      {estLePayeur && rdvDuFoyer.length > 0 && ` · ${rdvDuFoyer.length} rendez-vous à venir dans le foyer`}
+                    </span>
+                  </span>
+                  <span style={{ fontFamily: 'var(--font-serif)', fontSize: 20, color: avoirBal > 0 ? 'var(--copper-700)' : 'var(--ink-soft)', flex: 'none' }}>{fmtMoney(avoirBal, currency)}</span>
+                </button>
+              )}
+            </div>
+              <PanneauCompte client={client} byId={byId} onEncaisser={setPayAppt} />
+            </div>
+          </Section>
+
+          <Section cle="documents" titre="Documents" resume={documents.length > 0 ? `${documents.length} pièce${documents.length > 1 ? 's' : ''}` : undefined} ouverte={ouvertes.has('documents')} onBascule={bascule}>
+            <div className="trc-docs-onglet">
+        {/* Les fiches de soin en PDF, en tête (11 novembre 2026, « ranger les fiches de M. G. »). */}
+        <FichesDeSoin clientId={client.id} />
+        {/* ══ TROIS RUBRIQUES, CHACUNE SON TITRE ET SON TOTAL — 26 octobre 2026 ══
+            « J'ai besoin de mieux voir chaque rubrique et que tout soit mieux
+            écrit » (Yéman, sur cet onglet). Factures & devis, Factures du
+            compte, Points cercle : un titre lisible, le résumé chiffré à
+            droite, un filet entre deux. Les années se replient : la ligne de
+            l'année EST la ligne du tableau (factures, total, réglé, reste), et
+            elle s'ouvre sur ses pièces, une seule à la fois, la plus récente
+            ouverte d'emblée. La légende des colonnes est dite une fois. */}
+        {(() => {
+          /* ANNÉE PAR ANNÉE (« un détail précis sur son total de chaque année,
+             bien distinct ») : un devis n'entre dans aucun total
+             (documents-par-annee-pur.ts). */
+          const annees = piecesParAnnee(documents, invoiceTotal, invoiceRegleXof);
+          const tout = toutesLesAnnees(annees);
+          const m = (x: number) => fmtMoney(x, currency);
+          const nFactures = (k: number, d: number) => `${k} facture${k > 1 ? 's' : ''}${d > 0 ? ` + ${d} devis` : ''}`;
+          const ouverte = anneeOuverte?.de === client.id ? anneeOuverte.annee : annees[0]?.annee;
+          const bascule = (annee: string) => setAnneeOuverte({ de: client.id, annee: ouverte === annee ? '' : annee });
+          return (
+            <section className="trc-docs">
+              <header className="trc-docs__tete">
+                <h3 className="trc-docs__titre">Factures & devis</h3>
+                {documents.length > 0 && (
+                  <span className="trc-docs__resume">
+                    {nFactures(tout.factures, tout.devis)} · {m(tout.totalXof)}
+                    {tout.factures > 0 && (tout.resteXof > 0
+                      ? <> · <b className="est-du">reste {m(tout.resteXof)}</b></>
+                      : ' · tout est réglé')}
+                  </span>
+                )}
+              </header>
+              {documents.length === 0 && (
+                <div className="trc-docs__vide">Aucun document : ses factures et devis apparaîtront ici.</div>
+              )}
+              {estDirection && documents.some((o) => o.kind !== 'devis') && (remplaceOuvertPour === client.id
+                ? <RemplacerUnePrestation clientId={client.id} documents={documents} onFerme={() => setRemplaceOuvertPour(null)} />
+                : (
+                  <div className="trc-docs__outils">
+                    <button type="button" className="trc-remplace__lien" onClick={() => setRemplaceOuvertPour(client.id)}>
+                      Remplacer une prestation sur ses factures…
+                    </button>
+                  </div>
+                ))}
+              {documents.length > 0 && (
+                <div className="trc-annees-cadre">
+                  <table className="trc-annees">
+                    <thead>
+                      <tr><th>Année</th><th className="num">Pièces</th><th className="num">Total</th><th className="num">Réglé</th><th className="num">Reste</th></tr>
+                    </thead>
+                    <tbody>
+                      {annees.map((a) => {
+                        const ouvert = ouverte === a.annee;
+                        return (
+                          <Fragment key={a.annee}>
+                            <tr className={`trc-annees__an${ouvert ? ' est-ouvert' : ''}`} onClick={() => bascule(a.annee)}>
+                              <td>
+                                <button type="button" className="trc-annees__bascule" aria-expanded={ouvert} onClick={(e) => { e.stopPropagation(); bascule(a.annee); }}>
+                                  <span className="trc-chevron" aria-hidden="true" />{a.annee}
+                                </button>
+                              </td>
+                              <td className="num">{nFactures(a.factures, a.devis)}</td>
+                              <td className="num">{m(a.totalXof)}</td>
+                              <td className="num">{m(a.regleXof)}</td>
+                              <td className={`num${a.resteXof > 0 ? ' est-du' : ' est-nul'}`}>{m(a.resteXof)}</td>
+                            </tr>
+                            {ouvert && (
+                              <tr className="trc-annees__detail">
+                                <td colSpan={5}>{piecesEnLignes(a.pieces, { avecPour: true })}</td>
+                              </tr>
+                            )}
+                          </Fragment>
+                        );
+                      })}
+                    </tbody>
+                    {annees.length > 1 && (
+                      <tfoot>
+                        <tr className="est-total">
+                          <td>Toutes</td><td className="num">{nFactures(tout.factures, tout.devis)}</td>
+                          <td className="num">{m(tout.totalXof)}</td><td className="num">{m(tout.regleXof)}</td>
+                          <td className={`num${tout.resteXof > 0 ? ' est-du' : ''}`}>{m(tout.resteXof)}</td>
+                        </tr>
+                      </tfoot>
+                    )}
+                  </table>
+                </div>
+              )}
+            </section>
+          );
+        })()}
+        {/* LES PIÈCES DU RESTE DU COMPTE. Chaque facture reste au nom de celle
+            qu'elle concerne — c'est juste — mais elle est réglée par le parent,
+            et c'est lui qui vient la réclamer. Elle ne figurait nulle part chez
+            lui. Elles s'ouvrent d'ici comme les siennes. */}
+        {documentsDuCompte.length > 0 && (
+          <section className="trc-docs">
+            <header className="trc-docs__tete">
+              <h3 className="trc-docs__titre">{estLePayeur ? 'Factures du compte' : 'Réglées par le compte'}</h3>
+              <span className="trc-docs__resume">
+                {documentsDuCompte.length} pièce{documentsDuCompte.length > 1 ? 's' : ''} · {fmtMoney(documentsDuCompte.filter((o) => o.kind !== 'devis').reduce((n, o) => n + invoiceTotal(o), 0), currency)}
+              </span>
+            </header>
+            <div className="trc-docs__note">
+              {estLePayeur
+                ? 'Au nom des autres membres, réglées par elle.'
+                : `Ses rituels, au nom de ${nomTete(clientFamily?.payerClientId)}, qui règle le compte.`}
+            </div>
+            {piecesEnLignes(documentsDuCompte, { avecPour: estLePayeur, avecQui: true })}
+          </section>
+        )}
+            </div>
+          </Section>
+        </div>
       </div>
 
+        {bilanOpen && (
+          <BilanModal client={client} honored={honored} byId={byId} branchId={client.branchId} onClose={() => setBilanOpen(false)} />
+        )}
+        {registreOuvert && <RegistreDesBilans client={client} onClose={() => setRegistreOuvert(false)} />}
+        {demanderOuvert && (
+          <DemanderModal
+            piece={{ kind: 'cliente', id: client.id, label: client.name }}
+            sousTitre={`La fiche de ${client.name}`}
+            onClose={() => setDemanderOuvert(false)}
+          />
+        )}
       {bookOpen && <RdvModal onClose={() => setBookOpen(false)} initial={{ clientId: client.id }} title={`Rendez-vous · ${client.name.split(' ')[0]}.`} />}
       {liensOuverts && (
         <LiensAEnvoyer
@@ -6000,7 +6121,7 @@ function Customer360({
       {editBlock && (
         <EditConsultModal block={editBlock} onSave={saveConsult} onDelete={deleteConsult} onClose={() => setEditIdx(null)} />
       )}
-    </Drawer>
+    </div>
   );
 }
 
