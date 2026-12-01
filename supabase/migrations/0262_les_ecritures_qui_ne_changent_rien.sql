@@ -69,25 +69,46 @@
 -- 73 quand `liste_d_attente` (0252) est passée avant. Une table née APRÈS
 -- ce passage pose ses deux déclencheurs dans sa propre migration (les deux
 -- `create trigger` du § 3, mêmes noms, mêmes fonctions).
+-- LA RÈGLE DE NOMMAGE, POUR TOUTE MIGRATION À VENIR : aucun déclencheur
+-- BEFORE UPDATE ne doit se nommer avant `a_rien_a_ecrire` (rien qui
+-- commence par un chiffre, une majuscule, « _ », ni par « a_ » suivi de
+-- moins que « rien »), ni après `z_l_heure_ne_bouge_pas` dans l'ordre des
+-- octets (en pratique : aucun nom en « z »). `z_` doit rester le DERNIER :
+-- sinon une garde rangée après lui changerait la ligne sans que l'heure
+-- ne bouge. Le contrôle du § 6 refuse la migration si l'ordre est rompu,
+-- et le banc `verifie-les-ecritures-inutiles` relit tous les noms du dépôt.
 --
 -- Rejouable : `create or replace`, `drop trigger if exists`, `if not
 -- exists`, le réveil retiré avant d'être reposé. Le banc intérieur (§ 5)
 -- s'exécute sur une table temporaire et lève une erreur, donc annule tout,
 -- si une promesse ne tient pas.
+-- TOUT TIENT DANS UNE TRANSACTION, une centaine de tables : on n'attend pas
+-- plus de cinq secondes un verrou (`lock_timeout`). Un poste qui écrit au
+-- même instant fait échouer la migration proprement, rien n'est posé, on la
+-- repasse ; jamais les postes ne restent suspendus derrière elle.
 -- `est_direction()` vient de 0089, `appelle_fonction_edge` de 0069.
 -- ══════════════════════════════════════════════════════════════════
+
+set local lock_timeout = '5s';
 
 -- ── 1. LE SAUT : UNE LIGNE IDENTIQUE QUE PERSONNE NE RELIT ────────
 create or replace function public.a_rien_a_ecrire() returns trigger
 language plpgsql set search_path = public as $$
 declare
-  v_prefer text;
+  v_entetes text;
+  v_prefer  text;
 begin
   if tg_op <> 'UPDATE' or pg_trigger_depth() <> 1 then
     return new;
   end if;
+  -- Sans en-têtes (le SQL, le cron, une fonction de la base) : on écrit, sans
+  -- ouvrir le bloc d'exception ci-dessous (une sous-transaction par ligne).
+  v_entetes := current_setting('request.headers', true);
+  if v_entetes is null or v_entetes = '' then
+    return new;
+  end if;
   begin
-    v_prefer := lower(coalesce(nullif(current_setting('request.headers', true), '')::jsonb ->> 'prefer', ''));
+    v_prefer := lower(coalesce(v_entetes::jsonb ->> 'prefer', ''));
   exception when others then
     return new;                                    -- en-têtes illisibles : on écrit, comme avant
   end;
@@ -376,7 +397,36 @@ begin
   drop table banc_0262;
 end $banc$;
 
--- ── 6. CONTRÔLE ───────────────────────────────────────────────────
+-- ── 6. L'ORDRE, EXIGÉ ─────────────────────────────────────────────
+-- Sur chaque table gardée, `a_rien_a_ecrire` est le premier déclencheur
+-- BEFORE UPDATE et, là où il est posé, `z_l_heure_ne_bouge_pas` le dernier.
+-- Sinon la migration s'annule (le 1er décembre en base : aucune table mal
+-- rangée).
+do $ordre$
+declare
+  v_mal integer;
+  v_noms text;
+begin
+  select count(*), string_agg(o.nom, ', ' order by o.nom)
+    into v_mal, v_noms
+    from (
+      select c.relname as nom,
+             min(tg.tgname::text collate "C") as premier,
+             max(tg.tgname::text collate "C") as dernier,
+             bool_or(tg.tgname = 'z_l_heure_ne_bouge_pas') as a_l_heure
+        from pg_trigger tg
+        join pg_class c on c.oid = tg.tgrelid
+       where not tg.tgisinternal and (tg.tgtype & 2) = 2 and (tg.tgtype & 16) = 16 and (tg.tgtype & 1) = 1
+         and tg.tgrelid in (select tgrelid from pg_trigger where tgname = 'a_rien_a_ecrire')
+       group by c.relname
+    ) o
+   where o.premier <> 'a_rien_a_ecrire' or (o.a_l_heure and o.dernier <> 'z_l_heure_ne_bouge_pas');
+  if v_mal > 0 then
+    raise exception 'ORDRE 0262 : % table(s) où le saut n''est pas le premier déclencheur, ou l''heure fixe pas le dernier : %', v_mal, v_noms;
+  end if;
+end $ordre$;
+
+-- ── 7. CONTRÔLE ───────────────────────────────────────────────────
 -- Attendu : tables_qui_sautent 101 et tables_a_l_heure_fixe 72 au 29
 -- novembre (102 et 73 avec `liste_d_attente`, plus si des tables sont nées
 -- depuis) ; liste_d_attente_gardee true si 0252 est passée ;

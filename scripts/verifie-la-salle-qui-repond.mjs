@@ -198,8 +198,10 @@ function eprouve(m, textes) {
     /ecoute\(\{ eventType: 'UPDATE', new: ligne, old: \{\}, confirmee: true \}/.test(sync)
     && /\) => \{ if \(payload\.confirmee\) \{ generation \+= 1; confirmations \+= 1; derniereConfirmation = Date\.now\(\); if \(relectureRemise\) relisPlusTard\(\); if \(payload\.repereSeul\) return; \} const items = \[\.\.\.store\.get\(\)\];/.test(sync)
     && !/recusPendantLaLecture|noteSiUneLectureVole/.test(sync));
+  /* Quatre depuis le 1er décembre 2026 : la relecture d'une table vide
+     (`relisLaTableVide`, audit A3) est une première lecture, et suit la règle. */
   vrai('sync : la première lecture et la fusion avec la file suivent la même règle',
-    (sync.match(/if \(confirmations !== confirmationsAuDepart\)/g) ?? []).length === 3
+    (sync.match(/if \(confirmations !== confirmationsAuDepart\)/g) ?? []).length === 4
     && /const \{ items: fusion, aPousser \} = await fusionne\(items\); if \(confirmations !== confirmationsAuDepart\) \{/.test(sync));
   vrai('sync : la lecture jetée se refait une fois, après la rafale',
     /if \(pousseesEnVol > 0 \|\| timer\) relectureDue = true; else relisPlusTard\(\); return; \}/.test(sync)

@@ -1187,8 +1187,10 @@ export function bindCollection<T extends WithId>(
        identique rafraîchissait l'heure de la ligne au serveur : un vrai geste
        d'un autre poste pouvait alors perdre l'arbitrage. */
     const upserts = items.filter((it) => !memeTexte(prev.get(it.id), next.get(it.id))).map(rowOf);
-    /* Les lignes réellement envoyées : le journal ne parle que d'elles. */
+    /* Les lignes réellement envoyées, et les suppressions réellement
+       passées : le journal ne parle que d'elles. */
     const envoyees = new Set<string>();
+    let effacees = false;
     const deletes: string[] = [];
     for (const id of prev.keys()) if (!next.has(id)) deletes.push(id);
     /* Le laissez-passer de purge se consomme ICI, qu'il serve ou non : une
@@ -1422,6 +1424,7 @@ export function bindCollection<T extends WithId>(
            reprise a droit au même laissez-passer, et à lui seul. */
         if (error && purgeVoulue && seRattrape(error.message)) purgesAutorisees.add(table);
         if (error) { ok = false; refus ??= error.message; console.warn(`[mnd-sync] ${table} delete:`, error.message); }
+        else effacees = true;
       }
     }
     /* ── LE JOURNAL DES GESTES — 21 août 2026 ─────────────────────
@@ -1440,8 +1443,16 @@ export function bindCollection<T extends WithId>(
          (files d'attente, sessions, échos) ne dit rien de personne.
 
        Les échos du serveur n'y passent pas : ils avancent `lastPushed` sans
-       créer de diff, donc `upserts` et `deletes` sont vides pour eux. */
-    if (ok && tableSuivie(table)) {
+       créer de diff, donc `upserts` et `deletes` sont vides pour eux.
+
+       CE QUI EST ÉCRIT SE DIT, MÊME QUAND LA SUITE ÉCHOUE — 1er décembre 2026
+       (relecture de l'audit A3). Une tranche refusée faisait taire tout le
+       journal, y compris les tranches déjà écrites avant elle : leurs gestes
+       ne repartent pas (le serveur les porte, la relecture suivante les
+       écarte), et ne se seraient jamais dits. On parle donc de ce qui a
+       réellement passé : les lignes des tranches réussies, les suppressions
+       acceptées. */
+    if (tableSuivie(table) && (envoyees.size > 0 || effacees)) {
       try {
         const qui = identiteCourante();
         const carte = CARTE_DES_TABLES[table];
@@ -1484,7 +1495,7 @@ export function bindCollection<T extends WithId>(
           if (champs.length === 0) continue;
           ligne('modifie', u.id, apres, champs);
         }
-        for (const id of deletes) {
+        for (const id of effacees ? deletes : []) {
           const avantJson = prev.get(id);
           if (!avantJson) continue;
           ligne('efface', id, JSON.parse(avantJson) as Record<string, unknown>);
@@ -1614,6 +1625,12 @@ export function bindCollection<T extends WithId>(
     applyingRemote = false;
     lastPushed = snapshot(serverItems);
     lu = true;
+    /* L'attente d'une table vide est finie (1er décembre 2026, relecture de
+       l'audit A3) : sans cette remise à zéro, après la purge de
+       déconnexion (`lu` repasse à faux), une table encore vide attendait
+       une relecture qu'aucun minuteur ne viendrait faire, et chaque geste
+       neuf restait en file jusqu'au rechargement. */
+    tableVideVueLe = 0;
     marqueTableResolue(table);
     if (aPousser) planifiePoussee();
   };
@@ -1656,6 +1673,11 @@ export function bindCollection<T extends WithId>(
   };
   const relisLaTableVide = async (): Promise<void> => {
     if (lu || ongletEnPause()) return;
+    /* LES GARDES DE `refetch` (1er décembre 2026, relecture de l'audit A3).
+       Sans session, la file ne se rejoue pas : la connexion relira, et
+       l'attente recommencera depuis le début. */
+    if (attente.size > 0 && !(await sb.auth.getSession()).data.session) { tableVideVueLe = 0; return; }
+    const confirmationsAuDepart = confirmations;
     const { data, error } = await litTouteLaTable();
     if (lu) return;
     if (error || !data) {
@@ -1674,6 +1696,9 @@ export function bindCollection<T extends WithId>(
     }
     await premiereLecture(lignes);
     lectureReussie();
+    /* Une ligne confirmée pendant cette lecture : la photo d'avant vient de
+       la recouvrir, on relit (même règle que `refetch`). */
+    if (confirmations !== confirmationsAuDepart) relisPlusTard();
   };
 
   // 1. Hydratation — MAIS PAS AVANT QUE LA SESSION SOIT LÀ.

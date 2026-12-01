@@ -131,11 +131,22 @@ function jugeLaSynchro(r) {
   dit('E5 le serveur saute la ligne identique : un seul envoi, rien d écrit, ni attente ni échec, file vide',
     { envois: 1, ecritures: 0, attente: false, echec: false, file: 0, ecran: 1 }, r.E5);
   dit('ER sans écho, le geste reçu sort de la file', { envois: 1, serveur: 'Audrey', file: 0 }, r.ER);
+  dit('E4r vide, alignée, création hors ligne, purge, réseau, création : les deux arrivent, la file se vide',
+    { aligne: 0, auServeur: ['a1', 'a2'], file: 0 }, r.E4r);
+  dit('E11 la seconde tranche refusée : le journal dit les 400 lignes de la première', { envois: [400, 1], journal: 400, verbes: ['modifie:1'] }, r.E11);
 }
 
 /* ══ ② LA MIGRATION, LUE ═══════════════════════════════════════════════ */
-function litLaMigration() {
+function litLaMigration(SQL) {
   const sansCommentaires = SQL.replace(/--[^\n]*/g, '');
+  dit('0262 : un verrou ne s attend pas plus de cinq secondes, posé avant tout', true,
+    /^set local lock_timeout = '5s';$/m.test(sansCommentaires) && sansCommentaires.indexOf("set local lock_timeout = '5s';") < sansCommentaires.indexOf('create or replace function'));
+  dit('0262 : sans en-têtes, le saut rend la ligne avant d ouvrir son bloc d exception', true,
+    /v_entetes := current_setting\('request\.headers', true\);\s+if v_entetes is null or v_entetes = '' then\s+return new;\s+end if;\s+begin\s+v_prefer := lower\(coalesce\(v_entetes::jsonb/.test(SQL));
+  dit('0262 : un ordre rompu annule la migration', true,
+    /do \$ordre\$[\s\S]*if v_mal > 0 then\s+raise exception 'ORDRE 0262[\s\S]*end \$ordre\$;/.test(SQL));
+  dit('0262 : la règle de nommage est écrite à côté de la consigne des tables à venir', true,
+    /[Uu]ne table née APRÈS[\s\S]{0,400}LA RÈGLE DE NOMMAGE[\s\S]{0,700}`z_` doit rester le DERNIER/.test(SQL));
   dit('0262 : la migration existe', true, !!MIGRATION);
   dit('0262 : le saut ne vise que l « insérer ou remplacer » de l API',
     true, /v_prefer not like '%resolution=merge-duplicates%'/.test(SQL));
@@ -165,7 +176,7 @@ function litLaMigration() {
   dit('0262 : le guet ne s ouvre ni aux anonymes ni au personnel', true, SQL.includes('revoke execute on function public.guette_les_ecritures() from public, anon, authenticated;'));
   dit('0262 : les alertes s effacent au bout de 90 jours', true, SQL.includes("updated_at < v_maintenant - interval '90 days'"));
   dit('0262 : un banc intérieur qui lève une erreur', true, /do \$banc\$[\s\S]*raise exception 'BANC 0262[\s\S]*end \$banc\$;/.test(SQL));
-  dit('0262 : une relecture de contrôle à la fin', true, /-- ── 6\. CONTRÔLE[\s\S]*select\s+\(select count\(\*\) from pg_trigger where tgname = 'a_rien_a_ecrire'/.test(SQL));
+  dit('0262 : une relecture de contrôle à la fin', true, /-- ── 7\. CONTRÔLE[\s\S]*select\s+\(select count\(\*\) from pg_trigger where tgname = 'a_rien_a_ecrire'/.test(SQL));
   dit('0262 : aucun COMMIT, aucun tiret long', [false, false], [/\bcommit\b/i.test(sansCommentaires), SQL.includes('—')]);
 
   /* L'ORDRE, FACE À TOUS LES DÉCLENCHEURS DU DÉPÔT : le saut avant tous, l'heure après tous. */
@@ -374,6 +385,20 @@ async function joueLaMigration(PGlite, sql) {
     lignes: (await un(`select count(*)::int as n from public.guet_des_ecritures`)).n,
   };
   await base.close();
+
+  /* S11 · Une garde nommée après « z_ » (la règle de nommage rompue) : la
+     migration s'annule, rien n'est posé. */
+  const rompue = new PGlite();
+  await rompue.exec(MAQUETTE);
+  await rompue.exec(`create trigger zz_tardive before update on public.clients for each row execute function public.identite();`);
+  let refus = null;
+  try { await rompue.exec(sql); } catch (e) { refus = String(e?.message ?? e); }
+  r.S11 = {
+    annulee: /ORDRE 0262/.test(refus ?? ''),
+    nommee: /clients/.test(refus ?? ''),
+    rienPose: (await rompue.query(`select count(*)::int as n from pg_trigger where tgname = 'a_rien_a_ecrire'`)).rows[0].n,
+  };
+  await rompue.close();
   return r;
 }
 
@@ -401,6 +426,22 @@ function jugeLaMigration(r) {
   dit('PGlite S10 : le guet se tait au premier relevé, dit la rafale une fois à la direction, se tait 6 h, puis la redit', {
     premier: true, deuxieme: ['appointments:parti'], mode: 'direction', corps: true, troisieme: ['appointments:deja-dit'], appels: [1, 1, 2], lignes: 5,
   }, r.S10);
+  dit('PGlite S11 : une garde nommée après « z_ » : la migration s annule en nommant la table, rien n est posé', { annulee: true, nommee: true, rienPose: 0 }, r.S11);
+}
+
+/* ══ LA SYNCHRONISATION, LUE ═════════════════════════════════════════════
+   Les gardes qu'aucune séance ne met en défaut sans une session qui tombe
+   ou une ligne confirmée au même instant : on les lit (1er décembre 2026,
+   relecture de l'audit A3). */
+const SYNC_TS = readFileSync(path.join(racine, 'src/shared/sync.ts'), 'utf8').replace(/\r\n/g, '\n');
+function litLaSynchro(source) {
+  const corps = source.slice(source.indexOf('const relisLaTableVide = async'), source.indexOf('// 1. Hydratation'));
+  dit('sync : la relecture d une table vide attend la session quand des gestes attendent (garde de refetch)', true,
+    /if \(attente\.size > 0 && !\(await sb\.auth\.getSession\(\)\)\.data\.session\) \{ tableVideVueLe = 0; return; \}/.test(corps));
+  dit('sync : la relecture d une table vide relit encore si une ligne a été confirmée pendant elle', true,
+    /const confirmationsAuDepart = confirmations;[\s\S]*if \(confirmations !== confirmationsAuDepart\) relisPlusTard\(\);/.test(corps));
+  dit('sync : l attente d une table vide se remet à zéro à la première lecture', true,
+    /lu = true;[\s\S]{0,700}tableVideVueLe = 0;\s+marqueTableResolue\(table\);/.test(source));
 }
 
 /* ══ LES PANNES (`--prouve`) ═══════════════════════════════════════════ */
@@ -411,12 +452,18 @@ const PANNES_SYNC = [
   { nom: 'l envoi massif ne relit pas les lignes qu il croit neuves', remplacements: [['sync.ts', '(massif ? upserts : upserts.filter((u) => prev.has(u.id)))', '(upserts.filter((u) => prev.has(u.id)))']] },
   { nom: 'le journal inscrit « modifié » sans champ', remplacements: [['sync.ts', '          if (champs.length === 0) continue;\n', '']] },
   { nom: 'le journal parle des lignes non envoyées', remplacements: [['sync.ts', '          if (!envoyees.has(u.id)) continue;\n', '']] },
+  { nom: 'le journal se tait dès qu une tranche échoue', remplacements: [['sync.ts', 'if (tableSuivie(table) && (envoyees.size > 0 || effacees)) {', 'if (ok && tableSuivie(table)) {']] },
   { nom: 'une première lecture vide est crue tout de suite', remplacements: [['sync.ts', '    if (lignes.length > 0 || lu) return false;', '    return false;']] },
+  { nom: 'l attente d une table vide n est jamais remise à zéro', remplacements: [['sync.ts', '    tableVideVueLe = 0;\n    marqueTableResolue(table);\n    if (aPousser)', '    marqueTableResolue(table);\n    if (aPousser)']] },
+  { nom: 'la relecture d une table vide rejoue la file sans session', remplacements: [['sync.ts', '    if (attente.size > 0 && !(await sb.auth.getSession()).data.session) { tableVideVueLe = 0; return; }\n', '']] },
+  { nom: 'la relecture d une table vide oublie les lignes confirmées', remplacements: [['sync.ts', '    lectureReussie();\n    /* Une ligne confirmée pendant cette lecture : la photo d\'avant vient de\n       la recouvrir, on relit (même règle que `refetch`). */\n    if (confirmations !== confirmationsAuDepart) relisPlusTard();\n', '    lectureReussie();\n']] },
   { nom: 'un réglage rangé autrement redevient un geste', remplacements: [['sync.ts', '    if (memeTexte(j, vu)) { vu = j; return; }', '    if (j === vu) return;']] },
   { nom: 'l envoi d un réglage compare le texte', remplacements: [['sync.ts', '    if (memeTexte(j, lastPushed)) {', '    if (j === lastPushed) {']] },
   { nom: 'la file ne reconnaît pas un geste rangé autrement', remplacements: [['sync.ts', 'recus(attente, next, memeTexte)', 'recus(attente, next)']] },
   { nom: 'memeTexte compare à la lettre', remplacements: [['meme-contenu.ts', '  if (a === undefined || b === undefined) return false;\n  try {', '  if (a !== b) return false;\n  try {']] },
 ];
+/** Le texte de sync.ts tel que la panne le laisse (pour la lecture). */
+const syncAvecLaPanne = (panne) => panne.remplacements.filter(([f]) => f === 'sync.ts').reduce((s, [, a, b]) => s.split(a).join(b), SYNC_TS);
 const casse = (a, b) => {
   if (!SQL.includes(a)) throw new Error(`panne SQL : texte introuvable : ${a.slice(0, 80)}`);
   return SQL.split(a).join(b);
@@ -426,9 +473,12 @@ const PANNES_SQL = [
   ['le saut vise aussi l écrivain qui relit sa réponse', () => casse("     or v_prefer like '%return=representation%'\n", '')],
   ['le saut vise toute écriture, pas seulement l « insérer ou remplacer »', () => casse("  if v_prefer not like '%resolution=merge-duplicates%'\n     or", '  if')],
   ['le saut oublie la branche', () => casse('if to_jsonb(new) = to_jsonb(old) then', "if (to_jsonb(new) -> 'data') = (to_jsonb(old) -> 'data') then")],
+  ['le saut ouvre son bloc d exception même sans en-têtes', () => casse("  if v_entetes is null or v_entetes = '' then\n    return new;\n  end if;\n", '')],
   ['l heure fixe passe avant touch_updated_at', () => SQL.split('z_l_heure_ne_bouge_pas').join('b_l_heure_ne_bouge_pas')],
   ['l heure fixe se pose aussi sans touch_updated_at', () => casse("    if exists (select 1 from pg_trigger tg join pg_proc p on p.oid = tg.tgfoid\n                where tg.tgrelid = t.oid and not tg.tgisinternal and p.proname = 'touch_updated_at') then", '    if true then')],
   ['les copies de réparation sont gardées aussi', () => casse("and c.relname not like 'repli%' ", '')],
+  ['un ordre rompu ne s annule plus', () => casse('  if v_mal > 0 then\n    raise exception', '  if false then\n    raise exception')],
+  ['un verrou s attend sans limite', () => casse("set local lock_timeout = '5s';\n", '')],
   ['le juge laisse passer le seuil juste', () => casse('>= greatest(coalesce(seuil, 500), 1)', '> greatest(coalesce(seuil, 500), 1)')],
   ['le guet redit la rafale à chaque heure', () => casse("      v_issue := 'deja-dit';\n    else", '      v_issue := \'parti\';\n    else')],
 ];
@@ -440,7 +490,8 @@ try {
     const seance = path.join(travail, 'seance.mjs');
     await construis(seance, null);
     jugeLaSynchro(lance(seance));
-    litLaMigration();
+    litLaSynchro(SYNC_TS);
+    litLaMigration(SQL);
     if (PGlite) jugeLaMigration(await joueLaMigration(PGlite, SQL));
     else console.log('SAUTE la migration jouée dans PGlite : PGlite absent (BANC_PGLITE=<dossier qui porte node_modules/@electric-sql/pglite>)');
   } else {
@@ -453,6 +504,7 @@ try {
       const seance = path.join(travail, `panne-${total}.mjs`);
       await construis(seance, panne);
       jugeLaSynchro(lance(seance));
+      litLaSynchro(syncAvecLaPanne(panne));
       const cris = ko - avant;
       if (cris > 0) prouvees++;
       console.log(`${cris > 0 ? 'PROUVÉ    ' : 'NON PROUVÉ'} synchro : ${panne.nom} (${cris} cri(s))`);
@@ -461,7 +513,9 @@ try {
       for (const [nom, fabrique] of PANNES_SQL) {
         total++;
         const avant = ko;
-        jugeLaMigration(await joueLaMigration(PGlite, fabrique()));
+        const sql = fabrique();
+        litLaMigration(sql);
+        jugeLaMigration(await joueLaMigration(PGlite, sql));
         const cris = ko - avant;
         if (cris > 0) prouvees++;
         console.log(`${cris > 0 ? 'PROUVÉ    ' : 'NON PROUVÉ'} 0262 : ${nom} (${cris} cri(s))`);

@@ -33,10 +33,16 @@
      E5   · le serveur saute une ligne identique (0262) : l'envoi ne se
             répète pas, la table ne reste ni « en attente » ni en échec ;
      ER   · sans écho, un geste reçu sort de la file même si sa ligne a été
-            rangée autrement pendant l'envoi. */
+            rangée autrement pendant l'envoi ;
+     E4r  · vide puis alignée, une création hors ligne, la purge de
+            déconnexion, le retour du réseau, une autre création : les deux
+            arrivent (1er décembre 2026) ;
+     E11  · la seconde tranche refusée : le journal dit quand même la
+            première (1er décembre 2026). */
 import './faux-stockage';
+import { leReseauRevient } from './faux-stockage';
 import { faux, heureServeur, supabase as fauxSb } from './faux-supabase';
-import { createStore } from '../src/shared/store';
+import { createStore, purgeLocalKeys } from '../src/shared/store';
 import * as synchro from '../src/shared/sync';
 import { laPorteARepondu } from '../src/shared/auth';
 import { gestesEntre, lisLesConflitsNotes, recus, type Entree } from '../src/shared/file-d-attente';
@@ -63,9 +69,15 @@ proto.in = function (this: Req & { op?: string }, col: unknown, v: unknown) {
 const journal: { table: string; verbe: string; champs: number }[] = [];
 /** Les tables où le faux serveur saute une ligne identique, comme 0262. */
 const sautees = new Set<string>();
+/** Les tables où le faux serveur refuse le DEUXIÈME envoi (une contrainte). */
+const deuxiemeRefuse = new Set<string>();
 proto.upsert = function (this: Req, rows: unknown) {
   let lignes = (Array.isArray(rows) ? rows : [rows]) as Charge[];
   envois.push({ table: this.t, lignes: lignes.length });
+  if (deuxiemeRefuse.has(this.t) && envoisDe(this.t).length === 2) {
+    const refus = { data: null, error: { message: 'new row violates check constraint "banc"' } };
+    return { then: (ok?: (v: unknown) => unknown, ko?: (e: unknown) => unknown) => Promise.resolve(refus).then(ok, ko) };
+  }
   if (sautees.has(this.t)) {
     const m = faux.base.get(this.t);
     lignes = lignes.filter((r) => {
@@ -382,6 +394,45 @@ const L = (id: string, o: Record<string, unknown> = {}): Ligne => ({ id, branchI
   s.set((p) => p.map(renverse));
   await attend(900);
   resultat.ER = { envois: envoisDe(t).length, serveur: serveur(t, 'r')?.nom, file: fileDe(t) };
+}
+
+/* E4r : vide, relue, alignée ; puis hors ligne, une création, la purge de
+   déconnexion, le réseau revient, une autre création. Les deux lignes
+   arrivent, la file se vide (1er décembre 2026, relecture : l'attente d'une
+   table vide n'était jamais remise à zéro, et tout restait en file). */
+{
+  const t = 'ei_vide_retour';
+  localStorage.setItem(`trone::mnd_${t}`, JSON.stringify([L('vieux')]));
+  const s = createStore<Ligne[]>(`mnd_${t}`, []);
+  synchro.bindCollection(s, t);
+  await attend(2700);
+  const aligne = s.get().length;
+  faux.enLigne = false;
+  s.set((p) => [...p, L('a1')]);
+  await attend(500);
+  purgeLocalKeys([`mnd_${t}`]);
+  await attend(100);
+  faux.enLigne = true;
+  leReseauRevient();
+  await attend(300);
+  s.set((p) => [...p, L('a2')]);
+  await attend(3500);
+  resultat.E4r = { aligne, auServeur: [...(faux.base.get(t)?.keys() ?? [])].sort(), file: fileDe(t) };
+}
+
+/* E11 : deux tranches (401 lignes) ; la première passe, la seconde est
+   refusée. Le journal dit les 400 lignes écrites (1er décembre 2026). */
+{
+  const t = 'invoices';
+  const P = (k: number, o: Record<string, unknown> = {}): Ligne => ({ id: `f${String(k).padStart(3, '0')}`, branchId: 'b', number: `MND-${k}`, status: 'brouillon', ...o });
+  const lignes = Array.from({ length: 401 }, (_, k) => P(k));
+  const s = await ouvre(t, lignes, { attente: 900 });
+  deuxiemeRefuse.add(t);
+  const i = instant();
+  s.set((p) => p.map((x) => ({ ...x, status: 'envoyée' })));
+  await attend(2500);
+  const j = journal.slice(i.j).filter((x) => x.table === t);
+  resultat.E11 = { envois: envoisDe(t).map((e) => e.lignes), journal: j.length, verbes: [...new Set(j.map((x) => `${x.verbe}:${x.champs}`))] };
 }
 
 console.log(`RESULTAT ${JSON.stringify(resultat)}`);
