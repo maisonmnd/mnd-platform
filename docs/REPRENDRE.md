@@ -110,7 +110,7 @@
 - **Banc** : `verifie-la-sauvegarde-hors-de-supabase` (122, `--prouve` 37 pannes).
 - **Lot 2** : une vraie connexion avec un compte d'essai ; les secrets Edge (seuls leurs noms sont gardés) ; les autres tables `auth` ; une seconde copie hors OneDrive ; une alerte WhatsApp au-delà de deux jours ; retirer la fonction `sauvegarde-nuit` et le seau `sauvegardes`, inutilisés.
 
-## LA SAISON « RETOUR AU PAYS » (AUDIT B6, LOT 1, SUITE) — 29 novembre 2026, mise en ligne confiée (`demande-submit` 2026-11-29-b, Verify JWT oui ; le site public, Ma Couronne, le Trône ; aucun SQL, aucun secret, aucun modèle Meta, aucun réglage en base)
+## LA SAISON « RETOUR AU PAYS » (AUDIT B6, LOT 1, SUITE) — EN LIGNE le 1er décembre 2026 (`demande-submit` v86, 2026-11-29-b, Verify JWT oui ; build 20261201091524 depuis 2bf55ce1 : site public 6e8dbca24 397/397, Ma Couronne 93e16059b 318/318, Trône d39f5ed41 580/580 ; portail inchangé ; aucun SQL, aucun secret, aucun modèle Meta, aucun réglage en base ; essais au servi : /retour-au-pays/ 200, Réserver porte « Heures de Cotonou » et le parcours, Ma Couronne « Vous rentrez à Cotonou », le Trône « Le retour au pays »)
 
 « La diaspora, avant les fêtes » (audit du Trône, validé par Yéman) : décembre 2025 fut le mois le plus chargé (79 rendez-vous : 14, 15, 19, 20, 11 par semaine) ; aucune offre ne parlait au « retour au pays ». Construit le 26 novembre (commit d'origine 3812fad6), rebasé le 29 sur la saison des fêtes et la Centrale (7f65575b) : `demande-submit` passe en 2026-11-29-b, par-dessus la 2026-11-29-a de la saison des fêtes.
 
