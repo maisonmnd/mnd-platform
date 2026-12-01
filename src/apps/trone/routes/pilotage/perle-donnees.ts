@@ -2,7 +2,10 @@ import { useEffect, useMemo, useState } from 'react';
 import { useBranch } from '../../../../shared/branches';
 import { useFamilies } from '../../../../shared/clients';
 import { useClientsDeLaMaison, usePiecesDeLaMaison } from '../../../../shared/essai';
-import { invoiceResteXof, useDepensesComptees } from '../../../../shared/finance';
+import { estUneCharge, expenseOccurrences, expenseTotal, invoiceResteXof, useDepensesComptees } from '../../../../shared/finance';
+import {
+  bornesDuMois, chiffreDAffairesDuMois, clientesActives, encaisseDuMois, impayes, lignesDesDepenses, nouvellesClientes, panierMoyen, TETES_ACTIVES_JOURS,
+} from '../../../../shared/chiffres-du-mois-pur';
 import { EST_ACTIVITE, receiptKindLabel } from '../../../../shared/receipts';
 import { usePlans, useSubscribers } from '../../../../shared/abonnements';
 import { useServices } from '../../../../shared/catalog';
@@ -34,9 +37,9 @@ import { useAvisDeGoogle } from '../../../../shared/avis-google-pont';
 import { useReleveDesAvis } from '../clients/releve-des-avis';
 import type { JourDePlaces } from '../../../../shared/ia-reponse-wa-pur';
 import { useContexteDeLaReponse } from '../clients/contexte-de-la-reponse';
-import { useAutoConfig, useStaff as useEquipe } from '../equipe/data';
+import { useAutoConfig, useStaff as useEquipe, useApprenants } from '../equipe/data';
 import { useRegistreEncaissements } from '../finances/_shared';
-import { apptDueXof, apptDurationMin, apptNetXof, timeToMin, useBranchAppointments, useServicesById } from '../clients/_shared';
+import { apptDueXof, apptDurationMin, apptNetXof, donneesDesChiffres, timeToMin, useBranchAppointments, useServicesById } from '../clients/_shared';
 import { placesDuJour, type Occupant } from '../clients/rdv-fluide-pur';
 import { aDejaSaPiece } from '../vente/encaissement-pur';
 import { aEncaisserMaintenant } from '../vente/caisse-fluide-pur';
@@ -168,6 +171,14 @@ export function usePerle(): Perle {
   const [formules] = usePlans();
   const [blocages] = useBlocages();
   const [classement] = useClassement();
+  const [apprenants] = useApprenants();
+  /* LES CHIFFRES DU MOIS PAR LA PORTE UNIQUE (shared/chiffres-du-mois-pur,
+     1er décembre 2026, audit A10) : Perle dit l'encaissé, les impayés, le
+     panier, les dépenses et les clientes du tableau de bord, au franc près. */
+  const donnees = useMemo(
+    () => donneesDesChiffres({ invoices: pieces, appts: rdvs, byId, apprenants, abonnes, branchId: branch.id }),
+    [pieces, rdvs, byId, apprenants, abonnes, branch.id],
+  );
   const { tous: tousLesFils, enAttente } = useConversationsQuiAttendent(tick);
   /* Le fil, la fiche, le compte et le catalogue d'une réponse : la source du bouton du composeur. */
   const contexteDe = useContexteDeLaReponse();
@@ -321,10 +332,18 @@ export function usePerle(): Perle {
     }
 
     if (l.nom === 'impayes') {
-      const dues = pieces.filter((i) => i.kind === 'facture' && invoiceResteXof(i) > 0).sort((a, b) => invoiceResteXof(b) - invoiceResteXof(a));
-      return [fait('Les factures qui doivent encore', dues.length
-        ? `${dues.length} factures doivent encore ${francsPourPerle(somme(dues.map((i) => invoiceResteXof(i))))}.\n${dues.slice(0, 40).map((i) => `- ${etiquette(i.clientId, i.clientName)} : ${francsPourPerle(invoiceResteXof(i))} (facture du ${dateDite(i.date)})`).join('\n')}`
-        : 'Aucune facture ne doit d’argent.')];
+      /* LES IMPAYÉS DU TABLEAU DE BORD (`impayes`) : les restes des factures,
+         et les rituels honorés avant aujourd'hui, sans pièce, qui doivent encore. */
+      const imp = impayes(donnees, jour);
+      const pieces = [...imp.pieces].sort((a, b) => b.resteXof - a.resteXof);
+      const rituels = [...imp.rituels].sort((a, b) => b.duXof - a.duXof);
+      return [fait('Les impayés', imp.xof > 0
+        ? [
+          `Impayés à ce jour : ${francsPourPerle(imp.xof)}.`,
+          pieces.length ? `${pieces.length} factures doivent encore ${francsPourPerle(imp.resteFactures)} :\n${pieces.slice(0, 40).map((x) => `- ${etiquette(x.piece.clientId, x.piece.clientName)} : ${francsPourPerle(x.resteXof)} (facture du ${dateDite(x.piece.date)})`).join('\n')}` : '',
+          rituels.length ? `${rituels.length} rituels honorés sans pièce doivent encore ${francsPourPerle(imp.resteRituels)} :\n${rituels.slice(0, 40).map((x) => `- ${etiquette(x.rdv.clientId, x.rdv.clientName)} : ${francsPourPerle(x.duXof)} (rituel du ${dateDite(x.rdv.date)})`).join('\n')}` : '',
+        ].filter(Boolean).join('\n')
+        : 'Rien ne reste à encaisser : aucune facture ni aucun rituel honoré ne doit d’argent.')];
     }
 
     if (l.nom === 'mois') {
@@ -332,19 +351,25 @@ export function usePerle(): Perle {
       const avant = moisDAvant(mois);
       const duMois = recettes.filter((r) => r.date.slice(0, 7) === mois);
       const activite = duMois.filter((r) => EST_ACTIVITE[r.kind]);
-      const dAvant = recettes.filter((r) => r.date.slice(0, 7) === avant && EST_ACTIVITE[r.kind]);
       const enCours = mois === jour.slice(0, 7);
       /* Le mois en cours se compare au même jour du mois d'avant, sinon il paraît toujours en retard. */
       const jusquAu = `${avant}-${jour.slice(8, 10)}`;
-      const sorties = depenses.filter((d) => d.date.slice(0, 7) === mois);
+      const coupe = enCours ? jour : null;
+      const { du, au } = bornesDuMois(mois, coupe);
+      const gagne = chiffreDAffairesDuMois(donnees, mois, coupe);
+      const panier = panierMoyen(donnees, du, au);
+      /* Les dépenses de la porte unique, récurrentes comprises (la somme des lignes est le total). */
+      const sorties = lignesDesDepenses(depensesComptees, branch.id, mois, { occurrences: expenseOccurrences, total: expenseTotal, estUneCharge });
+      const imp = enCours ? impayes(donnees, jour) : null;
       const texte = [
-        `Mois ${mois}${enCours ? `, au ${dateDite(jour)}` : ''}. Argent entré : ${francsPourPerle(somme(activite.map((r) => r.amountXof)))}.`,
-        activite.length ? `Par nature : ${parCle(activite, (r) => receiptKindLabel(r.kind), (r) => r.amountXof).map((x) => `${x.k} ${francsPourPerle(x.xof)}`).join(', ')}.` : '',
-        activite.length ? `Par moyen : ${parCle(activite, (r) => r.method, (r) => r.amountXof).map((x) => `${x.k} ${francsPourPerle(x.xof)}`).join(', ')}.` : '',
+        `Mois ${mois}${enCours ? `, au ${dateDite(jour)}` : ''}. Encaissé : ${francsPourPerle(encaisseDuMois(donnees, mois, { jusquAu: coupe }))} (le chiffre du tableau de bord et de la Synthèse ; un rituel honoré pas encore payé n’y est pas, il est dans les impayés).`,
+        `Gagné, les rituels honorés du mois à leur net : ${francsPourPerle(gagne.xof)}. Rituels honorés : ${gagne.nombre}. Panier moyen : ${francsPourPerle(panier.xof)}, sur ${panier.rituels} rituels qui rapportent.`,
+        `Le mois d’avant (${avant}), entier : ${francsPourPerle(encaisseDuMois(donnees, avant))}.${enCours ? ` Au même jour du mois d’avant : ${francsPourPerle(encaisseDuMois(donnees, avant, { jusquAu }))}.` : ''}`,
+        activite.length ? `Le registre des tiroirs, daté par l’argent (acomptes compris, un autre chiffre que l’encaissé) : ${francsPourPerle(somme(activite.map((r) => r.amountXof)))}. Par nature : ${parCle(activite, (r) => receiptKindLabel(r.kind), (r) => r.amountXof).map((x) => `${x.k} ${francsPourPerle(x.xof)}`).join(', ')}. Par moyen : ${parCle(activite, (r) => r.method, (r) => r.amountXof).map((x) => `${x.k} ${francsPourPerle(x.xof)}`).join(', ')}.` : '',
         `Pourboires, à part : ${francsPourPerle(somme(duMois.filter((r) => r.kind === 'pourboire').map((r) => r.amountXof)))}.`,
-        `Le mois d’avant (${avant}), entier : ${francsPourPerle(somme(dAvant.map((r) => r.amountXof)))}.${enCours ? ` Au même jour du mois d’avant : ${francsPourPerle(somme(dAvant.filter((r) => r.date <= jusquAu).map((r) => r.amountXof)))}.` : ''}`,
-        `Dépenses du mois : ${francsPourPerle(somme(sorties.map((d) => d.amountXof)))}${sorties.length ? ` (${parCle(sorties, (d) => d.category, (d) => d.amountXof).slice(0, 10).map((x) => `${x.k} ${francsPourPerle(x.xof)}`).join(', ')})` : ''}.`,
-        `Rituels honorés : ${rdvs.filter((a) => a.status === 'honoré' && a.date.slice(0, 7) === mois).length}. Nouvelles fiches : ${clients.filter((c) => String(c.since ?? '').slice(0, 7) === mois).length}.`,
+        `Dépenses du mois, récurrentes comprises : ${francsPourPerle(somme(sorties.map((x) => x.montant)))}${sorties.length ? ` (${parCle(sorties, (x) => x.depense.category, (x) => x.montant).slice(0, 10).map((x) => `${x.k} ${francsPourPerle(x.xof)}`).join(', ')})` : ''}.`,
+        imp ? `Impayés à ce jour : ${francsPourPerle(imp.xof)}.` : '',
+        `Nouvelles clientes (première venue honorée ce mois) : ${nouvellesClientes(rdvs, mois, { jusquAu: coupe })}.${enCours ? ` Clientes actives sur ${TETES_ACTIVES_JOURS} jours : ${clientesActives(rdvs, jour, TETES_ACTIVES_JOURS, toutesLesFiches)}.` : ''}`,
         enCours ? `Le mois se termine le ${dateDite(dernierJourDuMois(mois))}.` : '',
       ].filter(Boolean).join('\n');
       return [fait(`Le mois ${mois}`, texte)];

@@ -108,7 +108,8 @@ dit(6, 'ecart : revenus en hausse = bon ; depenses en hausse = mauvais ; mois d 
   dit(8, 'anneaux au rang de l historique ; rangs sans le mois ; tuile des depenses ; quatre anneaux et quatre tuiles', [true, true, true, [4, 4]], [
     page.includes('partsDeLAnneau(byCashbox.map((c) => ({ nom: c.name, valeur: c.value, n: c.count })), rangs.caisses)')
       && page.includes('partsDeLAnneau(byMethod.map((m) => ({ nom: m.name, valeur: m.value, n: m.count })), rangs.modes)'),
-    /const rangs = useMemo\(\(\) => \{[\s\S]*?\}, \[invoices, appts, apprenants, expenses, branch\.id, byId\]\);/.test(page),
+    /* Les abonnements entrent dans les rangs depuis le 1er decembre 2026 (audit A10). */
+    /const rangs = useMemo\(\(\) => \{[\s\S]*?\}, \[invoices, appts, apprenants, abonnes, expenses, branch\.id, byId\]\);/.test(page),
     page.includes('ecart={ecartAuMois(spent, prevSpent, false)}'),
     [(page.match(/<Anneau\b/g) ?? []).length, (page.match(/<TuileDuMois\b/g) ?? []).length],
   ]);

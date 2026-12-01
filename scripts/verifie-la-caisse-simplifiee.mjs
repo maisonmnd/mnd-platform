@@ -110,8 +110,10 @@ const BRANCHEMENTS = [
   }],
   ['les restes dus suivent la regle des Impayes du tableau de bord', (l) => {
     const t = sansCommentaires(l(TABLEAU));
-    return t.includes("invoices.filter((i) => i.branchId === branch.id && i.kind === 'facture' && invoiceResteXof(i) > 0)")
-      && t.includes("appts.filter((a) => a.status === 'honoré' && !a.invoiceId && a.date < today && apptDueXof(a, byId) > 0)");
+    /* Depuis le 1er decembre 2026 (audit A10), le tableau de bord lit `impayes`
+       (shared/chiffres-du-mois-pur) : un rituel qui a sa piece ne compte que
+       par elle, la regle de `restesDus` (pieceDuRendezVous). */
+    return t.includes('const i = impayes(donneesDesChiffres({ invoices, appts, byId, apprenants, abonnes, branchId: branch.id }), today);');
   }],
   ['aucun texte en cuivre dans les styles de la Caisse simplifiee', (l) => {
     const css = l(CSS);
@@ -151,7 +153,7 @@ const PANNES = [
   ['on encaisse sans moyen', CAISSE, '    if (!mndPay && resteApresParts > 0 && (!pay || especesCourtes)) return;\n', ''],
   ['« Encaisser » de la journee ne mene nulle part', JOURNEE, 'onClick={() => onEncaisser(a.id, a.clientId!)}', 'onClick={() => undefined}'],
   ['les restes dus ne lisent plus la regle', JOURNEE, 'restesDus(invoices, carnet, { branchId: branch.id, aujourdhui, duXof: (a) => apptDueXof(a, svcById) })', '[] as ReturnType<typeof restesDus>'],
-  ['le tableau de bord change sa regle des Impayes sans la Caisse', TABLEAU, "a.status === 'honoré' && !a.invoiceId && a.date < today && apptDueXof(a, byId) > 0", "a.status === 'honoré' && !a.invoiceId && apptDueXof(a, byId) > 0"],
+  ['le tableau de bord change sa regle des Impayes sans la Caisse', TABLEAU, 'const i = impayes(donneesDesChiffres({ invoices, appts, byId, apprenants, abonnes, branchId: branch.id }), today);', "const i = impayes(donneesDesChiffres({ invoices, appts, byId, apprenants, abonnes, branchId: branch.id }), '9999-12-31');"],
   ['un texte passe en cuivre', CSS, '.trv-jour-heure { font-family: var(--font-serif); font-size: 21px; color: var(--color-indigo);', '.trv-jour-heure { font-family: var(--font-serif); font-size: 21px; color: var(--color-copper);'],
 ].map(([nom, fichier, cherche, remplace]) => ({ nom, fichier, cherche, remplace }));
 

@@ -25,36 +25,11 @@ export function decaleJour(iso: string, n: number): string {
   return d.toISOString().slice(0, 10);
 }
 
-/** LES RITUELS HONORÉS D'UN MOIS, jusqu'à un jour (inclus) : leur nombre, et
-    ce qu'ils valent. La règle du « chiffre des prestations » : une séance de
-    formule ou la suite d'une série se compte en nombre, sans argent ; un
-    annulé ne compte nulle part. */
-export function honoresDuMois<T extends RdvDuTableau>(
-  rdvs: readonly T[], mois: string, jusquA: string | null, netDe: (a: T) => number,
-): { nombre: number; xof: number } {
-  let nombre = 0; let xof = 0;
-  for (const a of rdvs) {
-    if (a.status !== 'honoré') continue;
-    const j = jourDe(a.date);
-    if (j.slice(0, 7) !== mois || (jusquA && j > jusquA)) continue;
-    nombre += 1;
-    if (a.coveredBySub || (a.seriesIndex ?? 1) > 1) continue;
-    xof += Math.max(0, netDe(a));
-  }
-  return { nombre, xof };
-}
-
-/** LES CLIENTES ACTIVES : les têtes distinctes venues (un rituel honoré)
-    pendant les `jours` derniers jours, aujourd'hui compris. */
-export function clientesActives(rdvs: readonly RdvDuTableau[], aujourdhui: string, jours = 90): number {
-  const depuis = decaleJour(aujourdhui, -(jours - 1));
-  const tetes = new Set<string>();
-  for (const a of rdvs) {
-    const j = jourDe(a.date);
-    if (a.status === 'honoré' && a.clientId && j >= depuis && j <= aujourdhui) tetes.add(a.clientId);
-  }
-  return tetes.size;
-}
+/* LES RITUELS HONORÉS DU MOIS (« Gagné », `honoresDuMois`) ET LES CLIENTES
+   ACTIVES (`clientesActives`) ont quitté ce module le 1er décembre 2026 (audit
+   A10, un seul chiffre par question) : ils vivent dans
+   `shared/chiffres-du-mois-pur.ts`, que le Tableau de bord, la Synthèse, le
+   Bilan, Analytics et Perle lisent tous. */
 
 /** LES SEPT JOURS QUI VIENNENT, aujourd'hui compris : les rendez-vous posés
     (non annulés) et les jours ouverts où rien n'est posé. */

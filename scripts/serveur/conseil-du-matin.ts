@@ -33,6 +33,7 @@ import { aCotonou } from '../../src/shared/assistants-pur';
 import { CLES_DES_COMPTEURS } from '../../src/shared/maison-intelligente-pur';
 import { ecrisLeConseil, type EnvoisMetaDuMatin, type FaitsDuConseil, type PageDuConseil } from '../../src/shared/conseil-du-matin-pur';
 import { heuresDesRappels, rappelDeLaVeilleSeTait } from '../../src/shared/heures-des-rappels-pur';
+import { clientesActives, TETES_ACTIVES_JOURS } from '../../src/shared/chiffres-du-mois-pur';
 import { memeCle, noteLeRefus } from '../../src/shared/cle-du-cron-pur';
 import type { PlaceDeLaBase } from '../../src/shared/place-de-la-base-pur';
 
@@ -43,8 +44,9 @@ declare const Deno: {
 
 /* 2026-11-17-a : la clé du cron se compare à temps constant (memeCle, src/shared/cle-du-cron-pur) ; un refus se note au journal en longueurs seules (noteLeRefus), la réponse 403 ne change pas.
    2026-12-01-a : la place de la base (audit A2, 0263) : `place_de_la_base()` lue chaque matin ; à 400 Mo sur les 500 du plan gratuit, un point qui presse.
-   2026-12-01-b : le livre des crédits (audit A8) rend à Opale son compte (`mnd_opale_compte`, plafond 25 $ par défaut) et à Perle le chantier « rendez-vous ». */
-const VERSION = '2026-12-01-b';
+   2026-12-01-b : le livre des crédits (audit A8) rend à Opale son compte (`mnd_opale_compte`, plafond 25 $ par défaut) et à Perle le chantier « rendez-vous ».
+   2026-12-01-c : le chiffre du lundi est celui du tableau de bord (audit A10, `clientesActives`, shared/chiffres-du-mois-pur) : ni cliente de passage, ni tête sans locks. */
+const VERSION = '2026-12-01-c';
 const ADRESSE = '/trone/#/assistants';
 const ETIQUETTE = 'mnd-conseil';
 /** Un appel à push-notify ne pend jamais au-delà. */
@@ -195,13 +197,20 @@ async function litLesFaits(sb: Base, maintenantMs: number): Promise<FaitsDuConse
     return (data ?? null) as PlaceDeLaBase | null;
   });
 
-  /* Le lundi : les clientes distinctes avec un rituel honoré dans les 90 derniers jours. */
+  /* Le lundi : les clientes actives, la définition du tableau de bord (`clientesActives`,
+     shared/chiffres-du-mois-pur) : les têtes venues dans les 90 derniers jours, ni de
+     passage, ni sans locks. Les fiches ne se lisent que pour ces deux marques. */
   let actives90: number | null = null;
   if (c.jour === 1) {
     actives90 = await essaie('actives', null as number | null, async () => {
       const lignes = await parPages((de, a) =>
-        sb.from('appointments').select('id, data').eq('data->>status', 'honoré').gt('data->>date', moinsDesJours(jour, 90)).lte('data->>date', jour).order('id').range(de, a));
-      return new Set(lignes.filter((r) => !rdvDEssai(r.data, essais)).map((r) => String(r.data?.clientId ?? '')).filter(Boolean)).size;
+        sb.from('appointments').select('id, data').eq('data->>status', 'honoré').gt('data->>date', moinsDesJours(jour, TETES_ACTIVES_JOURS)).lte('data->>date', jour).order('id').range(de, a));
+      const fiches = (await parPages((de, a) =>
+        sb.from('clients').select('id, dePassage:data->dePassage, locksDefaits:data->locksDefaits, resteDeLaMaison:data->resteDeLaMaison').order('id').range(de, a)))
+        .map((f) => ({ id: String(f.id), dePassage: f.dePassage === true, locksDefaits: f.locksDefaits === true, resteDeLaMaison: f.resteDeLaMaison === true }));
+      const rdvs = lignes.filter((r) => !rdvDEssai(r.data, essais))
+        .map((r) => ({ clientId: String(r.data?.clientId ?? ''), date: String(r.data?.date ?? ''), status: String(r.data?.status ?? '') }));
+      return clientesActives(rdvs, jour, TETES_ACTIVES_JOURS, fiches);
     });
   }
 

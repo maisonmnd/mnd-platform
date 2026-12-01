@@ -26,7 +26,8 @@ import {
   messageDeLaLigne, nettoieLeProcessus, prochainCreneau, statsDuProcessus,
   type CleDAudience, type Passage, type Processus,
 } from '../../../../shared/processus-pur';
-import { RdvModal, apptDueXof, apptNetXof, todayISO, useBranchAppointments, useServicesById } from '../clients/_shared';
+import { RdvModal, apptDueXof, apptNetXof, donneesDesChiffres, todayISO, useBranchAppointments, useServicesById } from '../clients/_shared';
+import { impayes } from '../../../../shared/chiffres-du-mois-pur';
 import {
   enregistreLeProcessus, maintenantLocal, poseLeStatut, preparePassageMaintenant, retireLeProcessus, useDepenseDuMois, useLancePassagesDus,
   useLesProcessus, usePlacesLibres, useTetesDuProcessus,
@@ -267,11 +268,17 @@ function AgentDesEncaissements() {
   const appts = useBranchAppointments();
   const byId = useServicesById();
   const lues = capturesAInscrire(captures).length;
-  const factures = useMemo(() => invoices.filter((i) => i.branchId === branch.id && i.kind === 'facture' && invoiceResteXof(i) > 0), [invoices, branch.id]);
-  const resteFactures = factures.reduce((s, i) => s + invoiceResteXof(i), 0);
-  const aujourdhui = todayISO();
-  const rituels = useMemo(() => appts.filter((a) => a.status === 'honoré' && !a.invoiceId && a.date < aujourdhui && apptDueXof(a, byId) > 0), [appts, byId, aujourdhui]);
-  const resteRituels = rituels.reduce((s, a) => s + apptDueXof(a, byId), 0);
+  /* LES IMPAYÉS DU TABLEAU DE BORD, par la même porte (`impayes`,
+     shared/chiffres-du-mois-pur, 1er décembre 2026, audit A10), au jour du salon. */
+  const aujourdhui = momentDuSalon().jour;
+  const imp = useMemo(
+    () => impayes(donneesDesChiffres({ invoices, appts, byId, apprenants: [], abonnes: [], branchId: branch.id }), aujourdhui),
+    [invoices, appts, byId, branch.id, aujourdhui],
+  );
+  const factures = imp.pieces;
+  const resteFactures = imp.resteFactures;
+  const rituels = imp.rituels;
+  const resteRituels = imp.resteRituels;
   const relancesActives = !!reglages.relances?.actives;
   const fmt = (x: number) => fmtMoney(x, currency);
   return (

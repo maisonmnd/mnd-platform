@@ -53,6 +53,9 @@ import { LaVeilleAValider } from '../finances/LaVeilleAValider';
 import { useClotureDuJour } from '../finances/useClotureDuJour';
 import { useRegistreEncaissements } from '../finances/_shared';
 import { revenuDuJour } from '../../../../shared/caisse-du-soir-pur';
+import { momentDuSalon } from '../../../../shared/calendrier';
+import { bornesDuMois, clientesActives, honoresDuMois, impayes, lignesEncaissees, TETES_ACTIVES_JOURS } from '../../../../shared/chiffres-du-mois-pur';
+import { donneesDesChiffres } from '../clients/_shared';
 import { ChampDeDate } from '../../../../ds/dates';
 import { cheminDeLaConversation, lienDuFil } from '../../../../shared/conversations';
 import { ListeDeLAlarme, filPressant, useLAlarmeWhatsApp } from './AlarmeWhatsApp';
@@ -68,7 +71,7 @@ import {
   useEngagements, useDevisRecus, useVersementsEngagement, litLesDossiers, bilanDesEngagements, restesDits,
 } from '../../../../shared/engagements';
 import {
-  clientesActives, dateDuTitre, decaleJour, encaissePourLesMoisDAvant, gesteDeLaLigne, honoresDuMois, joursDits, leJourCourt,
+  dateDuTitre, decaleJour, encaissePourLesMoisDAvant, gesteDeLaLigne, joursDits, leJourCourt,
   leJourDit, moisAvant, nombreDe, nomDuMois, pastilleDuJour, quandDit, semaineDe, septJours, versementsDuMois,
 } from './tableau-de-bord-pur';
 import {
@@ -195,7 +198,9 @@ function TableauDeLaDirection() {
   /* Son prochain rituel après « honoré » (4 novembre 2026) : proposé, validé d'un toucher. */
   const [prochainPour, setProchainPour] = useState<string | null>(null);
 
-  const today = todayISO();
+  /* Le jour du salon, jamais celui du poste (1er décembre 2026, audit A10) :
+     les chiffres « à ce jour » se coupent au même jour que la prévision. */
+  const today = momentDuSalon().jour;
   /* La prévision du mois : le tableau de bord n'en lit que la fourchette (son
      bloc et « Demander aux chiffres » vivent aux Prévisions, 5 novembre 2026). */
   const prevDuMois = usePrevisionDuMois();
@@ -337,64 +342,26 @@ function TableauDeLaDirection() {
     [registre, jourVu],
   );
 
-  /* — décomposition du revenu du mois : rituels par catégorie + encaissements par moyen — */
+  /* — LA DÉCOMPOSITION DE L'ENCAISSÉ DU MOIS (1er décembre 2026, audit A10) :
+     les lignes mêmes du chiffre (`lignesEncaissees`, shared/chiffres-du-mois-pur),
+     rangées par moyen ; leur somme est « Encaissé » au franc près. Les rituels
+     par catégorie à leur prix de catalogue n'y sont plus : ils ne sommaient
+     pas au total (« Gagné » par prestation vit au Chiffre des prestations). — */
   const breakdown = useMemo(() => {
-    // Même règle que le revenu : un rituel encaissé (invoiceId) est compté par sa facture, pas ici.
-    /* SEUL un rituel HONORÉ est du chiffre. L'ancienne présomption « confirmé et
-       daté d'aujourd'hui ou avant = réalisé » comptait les RDV du jour dès le matin
-       (avant que la cliente n'arrive) et les no-shows confirmés pour toujours —
-       des revenus « réels » qui n'avaient jamais eu lieu. */
-    const realized = (a: Appointment) => !a.invoiceId && a.status === 'honoré';
-
-    const rit = new Map<string, { count: number; total: number }>();
-    for (const a of appts) {
-      if (monthKey(a.date) !== thisMonth || !realized(a)) continue;
-      for (const sid of a.serviceIds) {
-        const sv = byId.get(sid);
-        if (!sv) continue;
-        const cur = rit.get(sv.categoryId) ?? { count: 0, total: 0 };
-        cur.count += 1;
-        cur.total += sv.priceXof;
-        rit.set(sv.categoryId, cur);
-      }
+    const d = donneesDesChiffres({ invoices, appts, byId, apprenants, abonnes, branchId: branch.id });
+    const { du, au } = bornesDuMois(thisMonth, today);
+    const parMoyen = new Map<string, { label: string; count: number; total: number; piece: boolean }>();
+    for (const l of lignesEncaissees(d, du, au)) {
+      const k = l.genre === 'versement' ? (l.versement.method || 'Autre') : `·${l.genre}`;
+      const label = l.genre === 'versement' ? k : l.genre === 'rituel' ? 'Réglé au carnet, sans pièce' : l.genre === 'formation' ? 'Académie · formation' : 'Abonnements';
+      const cur = parMoyen.get(k) ?? { label, count: 0, total: 0, piece: l.genre === 'versement' };
+      cur.count += 1;
+      cur.total += l.montant;
+      parMoyen.set(k, cur);
     }
-    const rituels = [...rit]
-      .map(([catId, v]) => {
-        const cat = categories.find((c) => c.id === catId);
-        return { id: catId, label: cat ? `${cat.fon} · ${cat.label}` : 'Hors catalogue', ...v };
-      })
-      .sort((a, b) => b.total - a.total);
-
-    const pay = new Map<string, { count: number; total: number }>();
-    for (const i of invoices) {
-      if (i.branchId !== branch.id || i.kind !== 'facture') continue;
-      /* Un versement par moyen : un rituel réglé moitié espèces moitié Mobile
-         Money compte dans les DEUX, chacun pour sa part. */
-      for (const p of invoiceReglements(i)) {
-        if (!(p.date ?? '').startsWith(thisMonth) || (p.date ?? '') > today || p.amountXof <= 0) continue;
-        const k = p.method || 'Autre';
-        const cur = pay.get(k) ?? { count: 0, total: 0 };
-        cur.count += 1;
-        cur.total += p.amountXof;
-        pay.set(k, cur);
-      }
-    }
-    const encaissements = [...pay].map(([k, v]) => ({ id: k, label: k, ...v }));
-    // Formation de l'Académie — un encaissement du mois, tous parcours confondus.
-    const scol = apprenants
-      .flatMap((ap) => ap.payments ?? [])
-      .filter((p) => payMonthKey(p.date) === thisMonth && payISO(p.date) <= today)
-      .reduce((acc, p) => ({ count: acc.count + 1, total: acc.total + p.amountXof }), { count: 0, total: 0 });
-    if (scol.total > 0) encaissements.push({ id: 'academie', label: 'Académie · formation', count: scol.count, total: scol.total });
-    encaissements.sort((a, b) => b.total - a.total);
-
-    return {
-      rituels,
-      encaissements,
-      rituelsTotal: rituels.reduce((s, r) => s + r.total, 0),
-      encTotal: encaissements.reduce((s, e) => s + e.total, 0),
-    };
-  }, [appts, byId, categories, invoices, apprenants, branch.id, thisMonth, today]);
+    const encaissements = [...parMoyen].map(([id, v]) => ({ id, ...v })).sort((a, b) => b.total - a.total);
+    return { encaissements, encTotal: encaissements.reduce((s, e) => s + e.total, 0) };
+  }, [appts, byId, invoices, apprenants, abonnes, branch.id, thisMonth, today, clefDuTarif]);
 
   /* Rendez-vous impayés — solde restant dû (net − acompte − encaissé), hors annulés.
      Scindés : ÉCHUS (date passée, en retard) d'un côté, À VENIR (aujourd'hui + futur)
@@ -441,18 +408,20 @@ function TableauDeLaDirection() {
      exactement celles-là) et les rituels (le Carnet). Les « factures à
      régler » d'avant (`facturesQuiAttendent`) en étaient une part : un seul
      compte des factures, pour qu'un chiffre ne contredise pas l'autre. */
+  /* LE CALCUL EST `impayes` (shared/chiffres-du-mois-pur, 1er décembre 2026,
+     audit A10) : un rituel qui a sa pièce ne compte que par elle (il comptait
+     aussi par lui-même quand la pièce le désignait sans qu'il la désigne). */
   const aEncaisser = useMemo(() => {
-    const factures = invoices.filter((i) => i.branchId === branch.id && i.kind === 'facture' && invoiceResteXof(i) > 0);
-    const rituels = appts.filter((a) => a.status === 'honoré' && !a.invoiceId && a.date < today && apptDueXof(a, byId) > 0);
+    const i = impayes(donneesDesChiffres({ invoices, appts, byId, apprenants, abonnes, branchId: branch.id }), today);
     return {
-      factures: factures.length,
-      resteFactures: factures.reduce((s, i) => s + invoiceResteXof(i), 0),
-      rituels: rituels.length,
-      resteRituels: rituels.reduce((s, a) => s + apptDueXof(a, byId), 0),
-      lesFactures: factures,
-      lesRituels: rituels,
+      factures: i.pieces.length,
+      resteFactures: i.resteFactures,
+      rituels: i.rituels.length,
+      resteRituels: i.resteRituels,
+      lesFactures: i.pieces.map((x) => x.piece),
+      lesRituels: i.rituels.map((x) => x.rdv),
     };
-  }, [clefDuTarif, invoices, appts, byId, branch.id, today]);
+  }, [clefDuTarif, invoices, appts, byId, apprenants, abonnes, branch.id, today]);
 
   /* LES BILANS DUS ne sont plus une alerte du tableau de bord (27 octobre 2026,
      lot 3 de l'Assistant Maison, spec §12) : le juge `seancesSansBilan` reste
@@ -734,10 +703,10 @@ function TableauDeLaDirection() {
         { mois: prevMonth, xof: revenuDuMois(args, prevMonth), enCours: false },
         { mois: thisMonth, xof: revenue, enCours: true },
       ],
-      actives: clientesActives(appts, today, 90),
+      actives: clientesActives(appts, today, TETES_ACTIVES_JOURS, allClients),
       sept: septJours(appts, today, estFermeLe),
     };
-  }, [invoices, appts, byId, apprenants, abonnes, branch.id, thisMonth, prevMonth, today, revenue, clefDuTarif]);
+  }, [invoices, appts, byId, apprenants, abonnes, branch.id, thisMonth, prevMonth, today, revenue, clefDuTarif, allClients]);
 
   /* LES FAUTEUILS DU JOUR : combien sont pris au plus fort de la journée,
      sur ceux de la Maison (les durées du calendrier). */
@@ -1099,11 +1068,11 @@ function TableauDeLaDirection() {
             {unpaid.overdue.rows.length + unpaid.upcoming.rows.length > 0 && (
               <div id="tdb-detail-impayes">
                 <Repli
-                  cle="impayes" titre="Rendez-vous impayés" compte={unpaid.overdue.rows.length} ton={unpaid.overdue.rows.length > 0 ? 'presse' : 'calme'}
+                  cle="impayes" titre="Restes des rendez-vous" compte={unpaid.overdue.rows.length} ton={unpaid.overdue.rows.length > 0 ? 'presse' : 'calme'}
                   resume={`Échus : ${unpaid.overdue.rows.length} · ${fmtMoney(unpaid.overdue.total, currency)} · à venir : ${unpaid.upcoming.rows.length} · ${fmtMoney(unpaid.upcoming.total, currency)}`}
                 >
           <div ref={unpaidRef} className="tr-grid trd-impayes" style={{ marginTop: 18, alignItems: 'start' }}>
-            {renderUnpaidGroup('Impayés échus · en retard', unpaid.overdue, 'Aucun impayé échu, rien en retard.')}
+            {renderUnpaidGroup('Échus · rendez-vous passés', unpaid.overdue, 'Aucun reste sur un rendez-vous passé.')}
             {renderUnpaidGroup('Soldes à venir', unpaid.upcoming, 'Aucun solde à venir.')}
           </div>
                 </Repli>
@@ -1306,55 +1275,34 @@ function TableauDeLaDirection() {
       {/* Décomposition du revenu du mois */}
       {breakOpen && (
         <Modal
-          title={`Revenus réels · ${fromISO(`${thisMonth}-15`).toLocaleDateString('fr-FR', { month: 'long', year: 'numeric' })}.`}
+          title={`Encaissé · ${fromISO(`${thisMonth}-15`).toLocaleDateString('fr-FR', { month: 'long', year: 'numeric' })}.`}
           onClose={() => setBreakOpen(false)}
           width={560}
         >
           <div style={{ display: 'flex', flexDirection: 'column', gap: 20 }}>
             <div>
-              <div className="trp-break__head">Rituels honorés · par catégorie</div>
-              {breakdown.rituels.length === 0 && (
-                <div className="trp-break__empty">Aucun rituel honoré ce mois-ci, le carnet écrira la suite.</div>
-              )}
-              {breakdown.rituels.map((r) => (
-                <button className="trp-break__row" key={r.id} onClick={() => { setBreakOpen(false); navigate('/calendrier'); }}>
-                  <span className="trp-break__label">{r.label}</span>
-                  <span className="trp-break__count">{r.count} prestation{r.count > 1 ? 's' : ''}</span>
-                  <span className="trp-break__num">{fmtMoney(r.total, currency)}</span>
-                </button>
-              ))}
-              {breakdown.rituels.length > 0 && (
-                <div className="trp-break__sub">
-                  <span>Sous-total rituels</span>
-                  <span>{fmtMoney(breakdown.rituelsTotal, currency)}</span>
-                </div>
-              )}
-            </div>
-
-            <div>
               <div className="trp-break__head">Encaissements · par moyen de paiement</div>
               {breakdown.encaissements.length === 0 && (
-                <div className="trp-break__empty">Aucune facture payée ce mois-ci.</div>
+                <div className="trp-break__empty">Rien d’encaissé ce mois-ci pour l’instant.</div>
               )}
               {breakdown.encaissements.map((e) => (
-                <button className="trp-break__row" key={e.id} title="Voir les factures" onClick={() => { setBreakOpen(false); openPayMethod(e.id); }}>
+                <button className="trp-break__row" key={e.id} title={e.piece ? 'Voir les factures' : undefined} onClick={() => { if (!e.piece) return; setBreakOpen(false); openPayMethod(e.id); }}>
                   <span className="trp-break__label">{e.label}</span>
-                  <span className="trp-break__count">{e.count} facture{e.count > 1 ? 's' : ''}</span>
+                  <span className="trp-break__count">{e.count} {e.piece ? `versement${e.count > 1 ? 's' : ''}` : `règlement${e.count > 1 ? 's' : ''}`}</span>
                   <span className="trp-break__num">{fmtMoney(e.total, currency)}</span>
                 </button>
               ))}
-              {breakdown.encaissements.length > 0 && (
-                <div className="trp-break__sub">
-                  <span>Sous-total encaissements</span>
-                  <span>{fmtMoney(breakdown.encTotal, currency)}</span>
-                </div>
-              )}
             </div>
 
             <div className="trp-break__total">
-              <span>Total du mois</span>
+              <span>Encaissé au {jourDuMois}</span>
               <span>{fmtMoney(revenue, currency)}</span>
             </div>
+            <button type="button" className="trp-break__row" onClick={() => { setBreakOpen(false); navigate('/chiffre-des-prestations'); }}>
+              <span className="trp-break__label">Gagné {nomDuMois(thisMonth)}, rituels honorés à leur net</span>
+              <span className="trp-break__count">{nombreDe(chiffres.honores.nombre, 'rituel')}</span>
+              <span className="trp-break__num">{fmtMoney(chiffres.honores.xof, currency)}</span>
+            </button>
           </div>
         </Modal>
       )}

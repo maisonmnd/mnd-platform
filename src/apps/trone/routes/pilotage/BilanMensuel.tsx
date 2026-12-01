@@ -9,10 +9,14 @@ import { useAppointments, type Appointment } from '../../../../shared/agenda';
 import { useApprenants, useSubscribers } from '../equipe/data';
 import { estDePassage, useClients } from '../../../../shared/clients';
 import { useInvoices, invoiceReglements, caissesHorsBilan, useCashboxes } from '../../../../shared/finance';
+import type { Invoice } from '../../../../shared/finance';
+import { bornesDuMois, encaisseEntre, finDeMoisDite, lignesEncaissees, nouvellesClientes, panierMoyen, rituelsHonores } from '../../../../shared/chiffres-du-mois-pur';
+import { momentDuSalon } from '../../../../shared/calendrier';
+import { usePrevisionDuMois } from './PrevisionDuMois';
 import {
   apptLabelDit, apptNetXof, apptServices, apptDiscountFactor, apptPayState, apptDueXof,
   frShort, todayISO, useServicesById, RdvModal, PayStatusPill,
-  DrillModal, revenuDuMois, revenusProjetesDuMois, type Drill, type DrillRow,
+  DrillModal, revenuDuMois, revenusProjetesDuMois, donneesDesChiffres, type Drill, type DrillRow,
 } from '../clients/_shared';
 import { PayAppointmentModal } from '../clients/actions';
 import { TuileDuMois, ColonnesEmpilees, LignesDuCumul, Anneau, Classement } from '../finances/SyntheseGraphes';
@@ -75,8 +79,11 @@ export default function BilanMensuel() {
   const [apprenants] = useApprenants();
   const [abonnes] = useSubscribers();
   const byId = useServicesById();
-  const today = todayISO();
+  /* Le jour du salon, jamais celui du poste (1er décembre 2026, audit A10). */
+  const today = momentDuSalon().jour;
   const thisMonth = today.slice(0, 7);
+  /* LA PRÉVISION DE FIN DE MOIS, UNE SEULE : celle du tableau de bord. */
+  const prevDuMois = usePrevisionDuMois();
 
   const [month, setMonth] = useState(thisMonth);
   const [drill, setDrill] = useState<Drill | null>(null);
@@ -99,24 +106,27 @@ export default function BilanMensuel() {
 
   const d = useMemo(() => {
     const borne = borneDuMois(month, today);
-    const dansLaBorne = (iso?: string) => !borne || (iso ?? '') <= borne;
     const inMonth = (iso: string) => iso.slice(0, 7) === month;
-    const factures = invoices.filter((i) => i.branchId === branch.id && i.kind === 'facture');
-    /* Ce qu'une pièce a reçu sur `prefixe` (un mois, ou un jour), à ce jour,
-       hors des caisses écartées quand `sauf` le demande. */
-    const regle = (i: (typeof factures)[number], prefixe: string, sauf: boolean, cut?: string) => invoiceReglements(i)
-      .filter((p) => (p.date ?? '').startsWith(prefixe) && (!cut || (p.date ?? '') <= cut) && (!sauf || !exclues.has(p.cashbox ?? '')))
-      .reduce((s, p) => s + p.amountXof, 0);
 
-    /* LES PIÈCES QUI ONT REÇU DE L'ARGENT CE MOIS-CI — 17 août 2026.
-       Depuis qu'une facture porte plusieurs règlements, son STATUT ne dit plus
-       ce qui est entré : une pièce à moitié réglée est « envoyée », et filtrer
-       sur `payée` effacerait l'argent déjà reçu. On ne retient plus la date
-       d'ÉMISSION mais celle des VERSEMENTS. */
-    const paidInv = factures.filter((i) => regle(i, month, false, borne) > 0);
-    /* Rituels honorés NON facturés : la facture d'encaissement, quand elle existe,
-       les compte déjà — on ne retient donc que ceux sans invoiceId (jamais deux fois). */
-    const honoredNoInv = appts.filter((a) => a.branchId === branch.id && a.status === 'honoré' && !a.invoiceId && inMonth(a.date) && dansLaBorne(a.date));
+    /* LES CHIFFRES DU MOIS PAR LA PORTE UNIQUE — 1er décembre 2026, audit A10
+       (shared/chiffres-du-mois-pur) : l'encaissé ligne à ligne, hors des
+       caisses écartées ; les rituels honorés, le panier moyen, les nouvelles
+       clientes. Les colonnes du jour, le cumul, les meilleures clientes et le
+       détail lisent les MÊMES lignes que le total : un rituel honoré sans
+       pièce n'y apporte que ce qu'il a reçu (pas payé, il est dans les
+       Impayés), une facture ce que ses versements ont apporté. */
+    const donnees = donneesDesChiffres({ invoices, appts, byId, apprenants, abonnes, branchId: branch.id });
+    const { du: duMois, au: auMois } = bornesDuMois(month, borne);
+    const lignes = lignesEncaissees(donnees, duMois, auMois, { exclues });
+    /* Une pièce se lit une fois : ce que ses versements ont apporté ce mois-ci. */
+    const parPiece = new Map<string, { piece: Invoice; montant: number }>();
+    for (const l of lignes) {
+      if (l.genre !== 'versement') continue;
+      const cur = parPiece.get(l.piece.id) ?? { piece: l.piece, montant: 0 };
+      cur.montant += l.montant;
+      parPiece.set(l.piece.id, cur);
+    }
+    const paidInv = [...parPiece.values()].map((x) => x.piece);
     const monthAppts = appts.filter((a) => a.branchId === branch.id && a.status !== 'annulé' && inMonth(a.date));
     /* Un rendez-vous à reprogrammer n'est pas une annulation (19 novembre 2026). */
   const annulesDuMois = appts.filter((a) => a.branchId === branch.id && a.status === 'annulé' && !estAReprogrammer(a) && inMonth(a.date));
@@ -125,9 +135,9 @@ export default function BilanMensuel() {
 
     /* LES CAISSES HORS BILAN N'ENTRENT PAS DANS LE REVENU — 22 août 2026.
        Une épargne personnelle, un tiroir tenu pour quelqu'un d'autre : ce qui
-       y tombe n'a pas été gagné par la Maison. L'exclusion est DITE plus haut :
-       un total amputé en silence se croirait faux sans qu'on sache pourquoi. */
-    const revRit = honoredNoInv.reduce((s, a) => s + apptNetXof(a, byId), 0);
+       y tombe n'a pas été gagné par la Maison. L'exclusion est DITE plus haut,
+       et la tuile le dit aussi. */
+    const revRit = lignes.filter((l) => l.genre === 'rituel').reduce((s, l) => s + l.montant, 0);
     /* LE CA DU MOIS PAR LA PORTE UNIQUE `revenuDuMois` (clients/_shared), la même
        que la Synthèse / le Dashboard / Analytics — mais avec `exclureHorsBilan`,
        car le Bilan seul écarte les caisses hors bilan (livres officiels). Les
@@ -142,14 +152,12 @@ export default function BilanMensuel() {
        rendez-vous, lui, compte aussi ceux à venir : c'est le carnet du mois. */
     const chiffresDu = (mk: string, cut?: string) => {
       const rdv = appts.filter((a) => a.branchId === branch.id && a.status !== 'annulé' && a.date.slice(0, 7) === mk);
-      const honores = rdv.filter((a) => a.status === 'honoré' && (!cut || a.date <= cut));
-      const valeur = honores.filter((a) => !(a.seriesIndex && a.seriesIndex > 1));
-      const net = valeur.reduce((s, a) => s + apptNetXof(a, byId), 0);
+      const { du, au } = bornesDuMois(mk, cut);
       return {
         rdv: rdv.length,
-        honores: honores.length,
+        honores: rituelsHonores(donnees, du, au),
         revenu: revenuDuMois(args, mk, { exclureHorsBilan: true, cut }),
-        panier: valeur.length > 0 ? Math.round(net / valeur.length) : 0,
+        panier: panierMoyen(donnees, du, au).xof,
       };
     };
     const moisDuFil = Array.from({ length: 6 }, (_, i) => shiftMonth(month, i - 5));
@@ -160,9 +168,9 @@ export default function BilanMensuel() {
     const avantRdv = chiffresDu(moisAvant).rdv;
 
     const honoredNet = honoredValue.reduce((s, a) => s + apptNetXof(a, byId), 0);
-    const honoredCount = monthAppts.filter((a) => a.status === 'honoré').length;
+    const honoredCount = rituelsHonores(donnees, duMois, auMois);
     const totalRdv = monthAppts.length;
-    const basket = honoredValue.length > 0 ? Math.round(honoredNet / honoredValue.length) : 0;
+    const basket = panierMoyen(donnees, duMois, auMois).xof;
     /* DES TÊTES, PAS DES VENUES. Le revenu ci-dessus compte la passante au franc
        près — c'est son argent, il est réel. Ces deux compteurs-ci disent la
        clientèle : « 12 clientes · 4 nouvelles » ne doit pas monter parce que
@@ -171,39 +179,25 @@ export default function BilanMensuel() {
     const passage = new Set(clients.filter(estDePassage).map((c) => c.id));
     const heads = new Set(monthAppts.filter((a) => !passage.has(a.clientId)).map((a) => a.clientId)).size;
     /* UNE NOUVELLE EST UNE TÊTE DONT LA PREMIÈRE VENUE HONORÉE TOMBE CE
-       MOIS-CI (12 août). Deux versions fausses avant celle-ci : compter les
-       fiches ouvertes (les comptes Ma Couronne jamais venus gonflaient), puis
-       « couronnée ET fiche ouverte ce mois » — or la fiche du comptoir naît
-       « de passage » (levée à la 2ᵉ venue) : le mois courant lisait ~0
-       nouvelle, le chiffre se remplissait rétroactivement au retour, et une
-       tête venue une seule fois ne comptait dans AUCUN mois. La première
-       venue honorée est un fait stable : ni le statut de passage ni le mois
-       d'ouverture de la fiche ne le déplacent. */
+       MOIS-CI (12 août) : `nouvellesClientes` (shared/chiffres-du-mois-pur),
+       la même que Perle. La première venue honorée est un fait stable : ni le
+       statut de passage ni le mois d'ouverture de la fiche ne le déplacent. */
     const branchClientIds = new Set(clients.filter((c) => c.branchId === branch.id).map((c) => c.id));
-    const premiereVenue = new Map<string, string>();
-    for (const a of appts) {
-      if (a.status !== 'honoré' || !a.clientId) continue;
-      const cur = premiereVenue.get(a.clientId);
-      if (!cur || a.date < cur) premiereVenue.set(a.clientId, a.date);
-    }
-    const nouvelles = [...premiereVenue.entries()]
-      .filter(([id, date]) => branchClientIds.has(id) && date.slice(0, 7) === month).length;
+    const nouvelles = nouvellesClientes(appts, month, { jusquAu: borne, tetes: branchClientIds });
     const dePassage = new Set(monthAppts.filter((a) => passage.has(a.clientId)).map((a) => a.clientId)).size;
 
-    /* — LE REVENU JOUR PAR JOUR : l'encaissé jusqu'à aujourd'hui ; pour les
-       jours à venir (et ce qui reste d'aujourd'hui), l'ATTENDU : les versements
-       datés de ce jour-là et le reste dû des rendez-vous prévus. Les caisses
-       écartées n'y entrent pas, comme dans le total. — */
-    const encaisseDu = (mk: string, iso: string) =>
-      factures.reduce((s, x) => s + regle(x, iso, true), 0)
-      + appts.filter((a) => a.branchId === branch.id && a.status === 'honoré' && !a.invoiceId && a.date === iso && a.date.slice(0, 7) === mk)
-        .reduce((s, a) => s + apptNetXof(a, byId), 0);
+    /* — LE REVENU JOUR PAR JOUR : l'encaissé jusqu'à aujourd'hui, par les
+       lignes du total (formations et abonnements compris : la somme des
+       colonnes est le chiffre) ; pour les jours à venir (et ce qui reste
+       d'aujourd'hui), l'ATTENDU : ce qui est daté de ce jour-là et le reste dû
+       des rendez-vous prévus. Les caisses écartées n'y entrent pas. — */
+    const encaisseDu = (iso: string) => encaisseEntre(donnees, iso, iso, { exclues });
     const dim = daysInMonth(month);
     const days = Array.from({ length: dim }, (_, i) => {
       const iso = `${month}-${pad2(i + 1)}`;
       const passe = !borne || iso <= borne;
-      const encaisse = passe ? encaisseDu(month, iso) : 0;
-      const verseePlusTard = !passe ? factures.reduce((s, x) => s + regle(x, iso, true), 0) : 0;
+      const encaisse = passe ? encaisseDu(iso) : 0;
+      const verseePlusTard = !passe ? encaisseDu(iso) : 0;
       const resteDesRdv = borne && iso >= today
         ? appts.filter((a) => a.branchId === branch.id && a.date === iso && a.status !== 'annulé' && a.status !== 'honoré')
           .reduce((s, a) => s + Math.max(0, apptDueXof(a, byId)), 0)
@@ -214,17 +208,20 @@ export default function BilanMensuel() {
     /* LE CUMUL, face au mois d'avant ENTIER (on y lit où l'on en était au même
        jour, et où il a fini). */
     const dimAvant = daysInMonth(moisAvant);
-    const joursAvant = Array.from({ length: dimAvant }, (_, i) => encaisseDu(moisAvant, `${moisAvant}-${pad2(i + 1)}`));
+    const joursAvant = Array.from({ length: dimAvant }, (_, i) => encaisseDu(`${moisAvant}-${pad2(i + 1)}`));
     const indexDuJour = borne ? Number(borne.slice(8, 10)) - 1 : dim - 1;
     const cumulDuMois = cumul(days.map((x) => x.total), indexDuJour);
     const cumulDuMoisAvant = cumul(joursAvant);
     const cumulAvant = Array.from({ length: dim }, (_, i) => (i < dimAvant ? cumulDuMoisAvant[i] : null));
 
-    /* — meilleures clientes du mois (revenu) — */
+    /* — meilleures clientes du mois (l'encaissé, ligne à ligne) — */
     const cliMap = new Map<string, { value: number; count: number }>();
     const bumpCli = (k: string, v: number) => { const c = cliMap.get(k) ?? { value: 0, count: 0 }; cliMap.set(k, { value: c.value + v, count: c.count + 1 }); };
-    paidInv.forEach((i) => bumpCli(i.clientName ?? nameOf(i.clientId), regle(i, month, false, borne)));
-    honoredNoInv.forEach((a) => bumpCli(nameOf(a.clientId), apptNetXof(a, byId)));
+    for (const x of parPiece.values()) bumpCli(x.piece.clientName ?? nameOf(x.piece.clientId), x.montant);
+    for (const l of lignes) {
+      if (l.genre === 'rituel') bumpCli(nameOf(l.rdv.clientId), l.montant);
+      else if (l.genre === 'formation' || l.genre === 'abonnement') bumpCli(l.porteur.name || 'Cliente', l.montant);
+    }
     const topClients = Array.from(cliMap.entries()).map(([name, v]) => ({ name, ...v })).sort((a, b) => b.value - a.value).slice(0, 8);
 
     /* — résumé des prestations réalisées : combien de CHAQUE, et le revenu —
@@ -248,23 +245,14 @@ export default function BilanMensuel() {
       rdv: e.k === 'annulé' ? annulesDuMois : monthAppts.filter((a) => a.status === e.k),
     }));
 
-    /* LES FORMATIONS : leurs règlements entrent dans le revenu (revenuDuMois)
-       mais pas dans les colonnes du jour ; on dit l'écart plutôt que de le
-       cacher. */
-    const formations = apprenants
-      .flatMap((ap) => ap.payments ?? [])
-      .filter((pm) => inMonth(payISOLocal(pm.date)) && dansLaBorne(payISOLocal(pm.date)))
-      .reduce((s2, pm) => s2 + pm.amountXof, 0);
-
     return {
-      /* Le mois voyage avec ses chiffres : les journaux en aval doivent
-         additionner les VERSEMENTS de ce mois-là, pas le total des pièces. */
-      month, borne, borneAvant, moisAvant,
-      paidInv, honoredNoInv, monthAppts, honoredValue,
+      /* Le mois voyage avec ses chiffres : les journaux en aval additionnent
+         les LIGNES de l'encaissé de ce mois-là, pas le total des pièces. */
+      month, borne, borneAvant, moisAvant, lignes,
+      paidInv, monthAppts, honoredValue,
       revenue, projete, revRit, honoredNet, honoredCount, totalRdv, basket, heads, nouvelles, dePassage,
       days, dayMax, cumulDuMois, cumulAvant, topClients, services, svcTotalCount, parEtat,
-      moisDuFil, fil, avant, avantRdv, formations,
-      regleDuMois: (i: (typeof factures)[number]) => regle(i, month, false, borne),
+      moisDuFil, fil, avant, avantRdv,
     };
   }, [appts, invoices, branch.id, month, byId, clients, apprenants, abonnes, cashboxes, exclues, today, thisMonth]);
 
@@ -289,20 +277,32 @@ export default function BilanMensuel() {
     return { rows, shown, unpaid, paid, total: rows.length, dueTotal };
   }, [appts, branch.id, month, carnetScope, carnetStatus, byId]);
 
-  /* ---------- Détails cliquables ---------- */
-  const revenueRows = (from: string, to: string): DrillRow[] =>
-    [
-      ...d.honoredNoInv
-        .filter((a) => a.date >= from && a.date <= to)
-        .map((a) => ({ date: a.date, who: nameOf(a.clientId), sub: apptLabelDit(a, byId), amount: apptNetXof(a, byId), ...apptLink(a) })),
-      ...d.paidInv
-        .filter((i) => invoiceReglements(i).some((p) => p.date >= from && p.date <= to))
-        .map((i) => ({ date: i.date, who: i.clientName ?? nameOf(i.clientId), sub: `Facture ${i.number}`, amount: d.regleDuMois(i), invoiceId: i.id })),
-    ].sort((a, b) => ((a.date ?? '') < (b.date ?? '') ? 1 : -1));
+  /* ---------- Détails cliquables : les lignes de l'encaissé (audit A10) ----------
+     Une pièce dit ce que ses versements ont apporté DANS LA FENÊTRE (le jour,
+     ou le mois) ; un rituel sans pièce, ce qu'il a reçu ; la formation et
+     l'abonnement ont leur ligne. La somme est le chiffre ouvert. */
+  const revenueRows = (from: string, to: string): DrillRow[] => {
+    const parPiece = new Map<string, { piece: Invoice; montant: number }>();
+    const rows: DrillRow[] = [];
+    for (const l of d.lignes) {
+      if (l.jour < from || l.jour > to) continue;
+      if (l.genre === 'versement') {
+        const c = parPiece.get(l.piece.id) ?? { piece: l.piece, montant: 0 };
+        c.montant += l.montant;
+        parPiece.set(l.piece.id, c);
+      } else if (l.genre === 'rituel') {
+        rows.push({ date: l.jour, who: nameOf(l.rdv.clientId), sub: `${apptLabelDit(l.rdv, byId)} · réglé au carnet`, amount: l.montant, ...apptLink(l.rdv) });
+      } else {
+        rows.push({ date: l.jour, who: l.porteur.name || 'Cliente', sub: l.genre === 'formation' ? 'Formation · Académie' : 'Abonnement', amount: l.montant });
+      }
+    }
+    for (const { piece: i, montant } of parPiece.values()) rows.push({ date: i.date, who: i.clientName ?? nameOf(i.clientId), sub: `Facture ${i.number}`, amount: montant, invoiceId: i.id });
+    return rows.sort((a, b) => ((a.date ?? '') < (b.date ?? '') ? 1 : -1));
+  };
 
   const openRevenueMonth = () => {
     const rows = revenueRows(`${month}-01`, d.borne ?? `${month}-31`);
-    setDrill({ title: `Revenu · ${monthTitle(month)}`, sub: d.borne ? `Factures payées et rituels honorés, encaissés au ${frShort(d.borne)}` : 'Factures payées et rituels honorés du mois', rows, total: rows.reduce((s, r) => s + (r.amount ?? 0), 0) });
+    setDrill({ title: `Encaissé · ${monthTitle(month)}`, sub: d.borne ? `Ce qui est entré au ${frShort(d.borne)}` : 'Ce qui est entré dans le mois', rows, total: rows.reduce((s, r) => s + (r.amount ?? 0), 0) });
   };
   const openDay = (iso: string) => {
     if (d.borne && iso > d.borne) {
@@ -333,10 +333,7 @@ export default function BilanMensuel() {
     setDrill({ title: `${e.nom} · ${monthTitle(month)}`, sub: `${rows.length} rendez-vous`, rows });
   };
   const openClient = (name: string) => {
-    const rows: DrillRow[] = [
-      ...d.honoredNoInv.filter((a) => nameOf(a.clientId) === name).map((a) => ({ date: a.date, who: name, sub: apptLabelDit(a, byId), amount: apptNetXof(a, byId), ...apptLink(a) })),
-      ...d.paidInv.filter((i) => (i.clientName ?? nameOf(i.clientId)) === name).map((i) => ({ date: i.date, who: name, sub: `Facture ${i.number}`, amount: d.regleDuMois(i), invoiceId: i.id })),
-    ].sort((a, b) => ((a.date ?? '') < (b.date ?? '') ? 1 : -1));
+    const rows: DrillRow[] = revenueRows(`${month}-01`, d.borne ?? `${month}-31`).filter((r) => r.who === name);
     setDrill({ title: name, sub: `Le mois de ${monthTitle(month)}`, rows, total: rows.reduce((s, r) => s + (r.amount ?? 0), 0) });
   };
   const openService = (svcName: string) => {
@@ -420,15 +417,15 @@ export default function BilanMensuel() {
           serie={d.fil.map((x) => x.honores)} indexCourant={indexDuMois}
         />
         <TuileDuMois
-          libelle={enCours ? 'Revenu encaissé à ce jour' : 'Revenu du mois'} valeur={fmtMoney(d.revenue, currency)}
+          libelle={`${enCours ? 'Encaissé à ce jour' : 'Encaissé du mois'}${nomsExclus.length > 0 ? ' · hors caisses écartées' : ''}`} valeur={fmtMoney(d.revenue, currency)}
           ecart={ecartAuMois(d.revenue, d.avant.revenu)} avantNom={avantNom} vsNom={vsNom} avantValeur={fmtMoney(d.avant.revenu, currency)}
-          extra={d.projete && d.projete.total > 0 ? `Projeté sur le mois : ${fmtMoney(d.revenue + d.projete.total, currency)}` : undefined}
+          extra={finDeMoisDite(month, thisMonth, prevDuMois.prevision, d.projete, (x) => fmtMoney(x, currency))}
           serie={d.fil.map((x) => x.revenu)} indexCourant={indexDuMois} onOuvrir={d.revenue > 0 ? openRevenueMonth : undefined}
         />
         <TuileDuMois
           libelle="Panier moyen" valeur={fmtMoney(d.basket, currency)}
           ecart={ecartAuMois(d.basket, d.avant.panier)} avantNom={avantNom} vsNom={vsNom} avantValeur={fmtMoney(d.avant.panier, currency)}
-          extra="par rituel honoré"
+          extra="par rituel honoré qui rapporte"
           serie={d.fil.map((x) => x.panier)} indexCourant={indexDuMois}
         />
       </div>
@@ -456,9 +453,8 @@ export default function BilanMensuel() {
             vide="Aucun encaissement ce mois-ci, le premier rituel honoré posera la première colonne."
           />
           <div className="tsy-note">
-            {d.honoredCount} rituel{d.honoredCount > 1 ? 's' : ''} honoré{d.honoredCount > 1 ? 's' : ''} · {d.paidInv.length} facture{d.paidInv.length > 1 ? 's' : ''} payée{d.paidInv.length > 1 ? 's' : ''}.
-            {' '}Une colonne dit les factures réglées et les rituels honorés du jour
-            {d.formations > 0 ? ` ; les ${fmtMoney(d.formations, currency)} de formations et les abonnements comptent dans le total sans jour de caisse` : ''}.
+            {d.honoredCount} rituel{d.honoredCount > 1 ? 's' : ''} honoré{d.honoredCount > 1 ? 's' : ''} · {d.paidInv.length} facture{d.paidInv.length > 1 ? 's' : ''} réglée{d.paidInv.length > 1 ? 's' : ''} ce mois.
+            {' '}Une colonne dit tout ce qui est entré ce jour-là : versements des factures, rituels réglés au carnet, formations et abonnements. Un rituel honoré et pas encore payé n’y est pas : il est dans les impayés.
           </div>
         </div>
         <div className="trf-panel">
@@ -475,7 +471,7 @@ export default function BilanMensuel() {
         <div className="trf-panel">
           <div className="tsy-panneau__tete">
             <div className="trf-panel__title">Le cumul du mois · face à {nomAvant}</div>
-            <span className="tsy-panneau__sous">Factures réglées et rituels honorés, depuis le 1er</span>
+            <span className="tsy-panneau__sous">L’encaissé, depuis le 1er</span>
           </div>
           <LignesDuCumul
             points={d.days.length}

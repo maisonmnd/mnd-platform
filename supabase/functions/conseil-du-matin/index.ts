@@ -823,6 +823,38 @@ function rappelDeLaVeilleSeTait(a) {
   return String(a.confirmeeParLaClienteLe).slice(0, 10) >= new Date(t - 3 * 864e5).toISOString().slice(0, 10);
 }
 
+// src/shared/clients-pur.ts
+var estDePassage = (c) => c.dePassage === true;
+var aDefaitSesLocks = (c) => c.locksDefaits === true;
+
+// src/shared/agenda-pur.ts
+var PREMIER_RENDEZ_VOUS_MIN = 8 * 60 + 30;
+
+// src/shared/occupation-pur.ts
+var midi = (j) => Date.UTC(Number(j.slice(0, 4)), Number(j.slice(5, 7)) - 1, Number(j.slice(8, 10)), 12);
+var enIso = (t) => {
+  const d = new Date(t);
+  return `${d.getUTCFullYear()}-${String(d.getUTCMonth() + 1).padStart(2, "0")}-${String(d.getUTCDate()).padStart(2, "0")}`;
+};
+var plusJours = (j, n) => enIso(midi(j) + n * 864e5);
+
+// src/shared/chiffres-du-mois-pur.ts
+var jourDe = (d) => String(d ?? "").slice(0, 10);
+var TETES_ACTIVES_JOURS = 90;
+var teteEcartee = (c) => !!c && (estDePassage(c) || aDefaitSesLocks(c) && !c.resteDeLaMaison);
+function clientesActives(rdvs, aujourdhui2, jours, fiches) {
+  const depuis = plusJours(jourDe(aujourdhui2), -(Math.max(1, Math.floor(jours)) - 1));
+  const parId = new Map(fiches.map((c) => [c.id, c]));
+  const tetes = /* @__PURE__ */ new Set();
+  for (const a of rdvs) {
+    const j = jourDe(a.date);
+    if (a.status !== "honoré" || !a.clientId || j < depuis || j > aujourdhui2) continue;
+    if (teteEcartee(parId.get(a.clientId))) continue;
+    tetes.add(a.clientId);
+  }
+  return tetes.size;
+}
+
 // src/shared/cle-du-cron-pur.ts
 var memeCle = (a, b) => {
   const x = new TextEncoder().encode(a);
@@ -837,7 +869,7 @@ var noteLeRefus = (porte, attendue, recue) => {
 };
 
 // scripts/serveur/conseil-du-matin.ts
-var VERSION = "2026-12-01-b";
+var VERSION = "2026-12-01-c";
 var ADRESSE = "/trone/#/assistants";
 var ETIQUETTE = "mnd-conseil";
 var ENVOI_MAX_MS = 8e3;
@@ -955,8 +987,10 @@ async function litLesFaits(sb, maintenantMs) {
   let actives90 = null;
   if (c.jour === 1) {
     actives90 = await essaie("actives", null, async () => {
-      const lignes = await parPages((de2, a) => sb.from("appointments").select("id, data").eq("data->>status", "honoré").gt("data->>date", moinsDesJours(jour, 90)).lte("data->>date", jour).order("id").range(de2, a));
-      return new Set(lignes.filter((r) => !rdvDEssai(r.data, essais)).map((r) => String(r.data?.clientId ?? "")).filter(Boolean)).size;
+      const lignes = await parPages((de2, a) => sb.from("appointments").select("id, data").eq("data->>status", "honoré").gt("data->>date", moinsDesJours(jour, TETES_ACTIVES_JOURS)).lte("data->>date", jour).order("id").range(de2, a));
+      const fiches = (await parPages((de2, a) => sb.from("clients").select("id, dePassage:data->dePassage, locksDefaits:data->locksDefaits, resteDeLaMaison:data->resteDeLaMaison").order("id").range(de2, a))).map((f) => ({ id: String(f.id), dePassage: f.dePassage === true, locksDefaits: f.locksDefaits === true, resteDeLaMaison: f.resteDeLaMaison === true }));
+      const rdvs2 = lignes.filter((r) => !rdvDEssai(r.data, essais)).map((r) => ({ clientId: String(r.data?.clientId ?? ""), date: String(r.data?.date ?? ""), status: String(r.data?.status ?? "") }));
+      return clientesActives(rdvs2, jour, TETES_ACTIVES_JOURS, fiches);
     });
   }
   return {

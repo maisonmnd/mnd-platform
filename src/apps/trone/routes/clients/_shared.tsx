@@ -59,7 +59,8 @@ import { modelBandsStore, bandSetsStore, prixFerme, prixFixeDe, useModelBands, u
 import { sameName } from '../../../../shared/text';
 import { gammeNetteXof, gammeBruteXof, ligneNetteXof, ligneBruteXof, poseUnProduit, retireUnProduit, remiseDeLaLigne, ecartsDeTarif, manqueALEtagere, type LigneGamme } from '../../../../shared/gamme';
 import type { CommRates } from '../equipe/payroll';
-import { invoicesStore, invoiceTotal, invoiceReglements, caissesHorsBilan, quiEncaisse, type Invoice, type InvoiceLine, type Cashbox, totalProduitsXof } from '../../../../shared/finance';
+import { invoicesStore, invoiceTotal, caissesHorsBilan, quiEncaisse, type Invoice, type InvoiceLine, type Cashbox, totalProduitsXof } from '../../../../shared/finance';
+import { attenduDuMois, encaisseDuMois, type DonneesDesChiffres, type PorteurDeReglements } from '../../../../shared/chiffres-du-mois-pur';
 import { estLigneDeFraisDeCarte } from '../../../../shared/frais-de-carte-pur';
 import { releveDeLAbonnee, formuleProposeePourReserver, dansLaVie } from '../../../../shared/abonnee-pur';
 import { jourDeCotonou } from '../../../../shared/ia-faits-pur';
@@ -497,22 +498,8 @@ export function commissionDetaillee(
   return { presta, produit };
 }
 
-/* Date d'un règlement (jj/mm/aaaa OU ISO) → clé de mois « aaaa-mm », et → ISO
-   « aaaa-mm-jj » pour la borne du jour. Les règlements de formation/abonnement
-   se saisissent dans les deux formats ; ces deux helpers les unifient. */
-const revMonthKey = (d: string): string => {
-  const fr = d.match(/^(\d{2})\/(\d{2})\/(\d{4})$/);
-  if (fr) return `${fr[3]}-${fr[2]}`;
-  const iso = d.match(/^(\d{4})-(\d{2})-(\d{2})$/);
-  return iso ? `${iso[1]}-${iso[2]}` : '';
-};
-const revISO = (d: string): string => {
-  const fr = d.match(/^(\d{2})\/(\d{2})\/(\d{4})$/);
-  return fr ? `${fr[3]}-${fr[2]}-${fr[1]}` : d;
-};
-
-type ReglementLite = { date: string; amountXof: number };
-type PorteurDeReglements = { payments?: readonly ReglementLite[] };
+/* Les règlements de formation et d'abonnement (jj/mm/aaaa OU ISO) se lisent
+   par `jourDuReglement` (shared/chiffres-du-mois-pur). */
 
 /** LE CHIFFRE D'AFFAIRES D'UN MOIS — une seule porte pour TOUS les écrans.
 
@@ -540,33 +527,24 @@ export function revenuDuMois(
   mk: string,
   opts: { cut?: string; exclureHorsBilan?: boolean } = {},
 ): number {
-  const { invoices, appts, byId, apprenants, abonnes, branchId, cashboxes } = args;
-  const { cut, exclureHorsBilan } = opts;
-  const exclues = exclureHorsBilan ? caissesHorsBilan(cashboxes ?? [], branchId) : null;
+  /* LE CALCUL VIT DANS `shared/chiffres-du-mois-pur.ts` (1er décembre 2026,
+     audit A10) : `encaisseDuMois`. Un rituel honoré sans pièce n'y apporte
+     que ce qu'il a reçu ; pas payé, il est dans les Impayés. */
+  const exclues = opts.exclureHorsBilan ? caissesHorsBilan(args.cashboxes ?? [], args.branchId) : undefined;
+  return encaisseDuMois(donneesDesChiffres(args), mk, { jusquAu: opts.cut, exclues });
+}
 
-  const factures = invoices
-    .filter((i) => i.branchId === branchId && i.kind === 'facture')
-    .reduce((s, i) => s + invoiceReglements(i)
-      .filter((p) => (p.date ?? '').startsWith(mk)
-        && (!cut || (p.date ?? '') <= cut)
-        && (!exclues || !exclues.has(p.cashbox ?? '')))
-      .reduce((n, p) => n + p.amountXof, 0), 0);
-
-  /* Rituels honorés SANS facture d'encaissement : celle-ci, quand elle existe,
-     les compte déjà (jamais deux fois). */
-  const rituels = appts
-    .filter((a) => a.branchId === branchId && a.status === 'honoré' && !a.invoiceId
-      && a.date.slice(0, 7) === mk && (!cut || a.date <= cut))
-    .reduce((s, a) => s + apptNetXof(a, byId), 0);
-
-  const flux = (porteurs: readonly PorteurDeReglements[], positifSeul: boolean): number =>
-    porteurs
-      .flatMap((p) => p.payments ?? [])
-      .filter((r) => (!positifSeul || r.amountXof > 0)
-        && revMonthKey(r.date) === mk && (!cut || revISO(r.date) <= cut))
-      .reduce((s, r) => s + r.amountXof, 0);
-
-  return factures + rituels + flux(apprenants, false) + flux(abonnes, true);
+/** Les données des chiffres du mois (`shared/chiffres-du-mois-pur`), avec les
+    juges de la Maison pour le net et le reste d'un rendez-vous. */
+export function donneesDesChiffres<A extends PorteurDeReglements, B extends PorteurDeReglements>(args: {
+  invoices: readonly Invoice[]; appts: readonly Appointment[]; byId: Map<string, Service>;
+  apprenants: readonly A[]; abonnes: readonly B[]; branchId: string | null;
+}): DonneesDesChiffres<Appointment, A | B> {
+  const { invoices, appts, byId, apprenants, abonnes, branchId } = args;
+  return {
+    branchId, rdvs: appts, pieces: invoices, apprenants, abonnes,
+    prix: { netDe: (a) => apptNetXof(a, byId), duDe: (a) => apptDueXof(a, byId) },
+  };
 }
 
 /** CE QUI EST ATTENDU D'ICI LA FIN DU MOIS, ET QUI N'EST PAS ENCORE ENTRÉ — 1er octobre 2026.
@@ -587,19 +565,13 @@ export function revenusProjetesDuMois(
   mk: string,
   aujourdhui: string,
 ): { versements: number; rendezVous: number; nombre: number; attendus: number; total: number } {
-  const versements = Math.max(0, revenuDuMois(args, mk) - revenuDuMois(args, mk, { cut: aujourdhui }));
   /* « Revenus projetés montre 17 RDV, le Carnet montre 22 rituels. Que se passe-t-il ? »
      (Yéman, 1er octobre 2026). Les deux disaient vrai : le Carnet compte TOUS les
      rendez-vous à venir du mois, à leur valeur entière ; ici on ne compte que ce qui
-     RESTE à régler. Un rendez-vous déjà soldé n'attend plus rien. On rend donc les
-     deux nombres, `attendus` (ceux du Carnet) et `nombre` (ceux qui doivent encore),
-     pour que la tuile se recoupe avec le Carnet au lieu de le contredire. */
-  const tous = args.appts
-    .filter((a) => a.branchId === args.branchId && a.status !== 'annulé' && a.status !== 'honoré'
-      && a.date.slice(0, 7) === mk && a.date >= aujourdhui);
-  const aRegler = tous.map((a) => apptDueXof(a, args.byId)).filter((du) => du > 0);
-  const rendezVous = aRegler.reduce((n, du) => n + du, 0);
-  return { versements, rendezVous, nombre: aRegler.length, attendus: tous.length, total: versements + rendezVous };
+     RESTE à régler. On rend donc les deux nombres, `attendus` (ceux du Carnet) et
+     `nombre` (ceux qui doivent encore). Le calcul : `attenduDuMois`
+     (shared/chiffres-du-mois-pur, 1er décembre 2026). */
+  return attenduDuMois(donneesDesChiffres(args), mk, aujourdhui);
 }
 
 /* ---------- Les factures suivent le rituel ----------

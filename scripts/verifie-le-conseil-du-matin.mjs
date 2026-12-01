@@ -53,11 +53,12 @@ const PANNES = [
   ['une seule page de mille lignes', SERVEUR, 'const PAGES_AU_PLUS = 20;', 'const PAGES_AU_PLUS = 1;'],
   ['hier deborde sur ce matin', SERVEUR, ".gte('data->>quand', debutHier).lt('data->>quand', debutJour)", ".gte('data->>quand', debutHier)"],
   ['le nom de la cliente sort des rendez-vous', SERVEUR, '.map((r) => ({ time: r.data?.time, master: r.data?.master, status: r.data?.status })))', '.map((r) => ({ ...r.data })))'],
-  ['le lundi compte les rendez-vous, pas les clientes', SERVEUR, "      return new Set(lignes.filter((r) => !rdvDEssai(r.data, essais)).map((r) => String(r.data?.clientId ?? '')).filter(Boolean)).size;", '      return lignes.filter((r) => !rdvDEssai(r.data, essais)).length;'],
+  /* Depuis le 1er decembre 2026 (audit A10), le lundi lit `clientesActives` (shared/chiffres-du-mois-pur). */
+  ['le lundi compte les rendez-vous, pas les clientes', SERVEUR, '      return clientesActives(rdvs, jour, TETES_ACTIVES_JOURS, fiches);', '      return rdvs.length;'],
   ['un relais perime reste a traiter', SERVEUR, "      .filter((r) => !r.perime_le || String(r.perime_le) > maintenant).length),", '      .length),'],
   ['une lecture manquee tue la page', SERVEUR, "    try { return await f(); } catch (e) { lacunes.push(cle);", '    try { return await f(); } catch (e) { throw e;'],
   ['un souverain deux fois notifie deux fois', SERVEUR, "  const ids = [...new Set(((data ?? []) as Ligne[]).map((s) => String(s.user_id ?? '')).filter(Boolean))];", "  const ids = ((data ?? []) as Ligne[]).map((s) => String(s.user_id ?? '')).filter(Boolean);"],
-  ['la fonction garde une ancienne version', SERVEUR, "const VERSION = '2026-12-01-b';", "const VERSION = '2026-12-01-a';"],
+  ['la fonction garde une ancienne version', SERVEUR, "const VERSION = '2026-12-01-c';", "const VERSION = '2026-12-01-b';"],
   // la place de la base (1er decembre 2026, audit A2, 0263)
   ['la place de la base ne presse plus', PUR, "  if (place) points.push({ rang: 1, ton: 'alerte', texte: place });", "  if (false) points.push({ rang: 1, ton: 'alerte', texte: place });"],
   ['la place de la base n est plus lue', SERVEUR, "await sb.rpc('place_de_la_base')", "await sb.rpc('place_de_la_maison')"],

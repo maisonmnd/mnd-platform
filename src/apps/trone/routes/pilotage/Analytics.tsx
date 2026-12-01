@@ -10,12 +10,18 @@ import { useCategories } from '../../../../shared/catalog';
 import { useApprenants, useSubscribers } from '../equipe/data';
 import { estCouronnee, estDePassage, sortiesDeLaMaison, useClients } from '../../../../shared/clients';
 import { useInvoices, invoiceRegleAu, invoiceReglements, type Invoice } from '../../../../shared/finance';
+import {
+  bornesDuMois, clientesActives, encaisseDuMois, lignesEncaissees, panierMoyen, remplissage, remplissageParMaitre, rituelsHonores, TETES_ACTIVES_JOURS,
+} from '../../../../shared/chiffres-du-mois-pur';
+import { momentDuSalon } from '../../../../shared/calendrier';
+import { openingForIso, useExceptionsHoraires, useSettings } from '../../../../shared/settings';
+import { usePrevisionDuMois } from './PrevisionDuMois';
 import { consultationsQueueStore } from '../../../../shared/bridges';
 import { useStore } from '../../../../shared/store';
 import { useClientSessions, isOnline, type ClientSession } from '../../../../shared/activity';
 import {
   apptLabelDit, apptNetXof, apptServices, apptDiscountFactor,
-  addDaysISO, frShort, todayISO, useServicesById,
+  addDaysISO, apptDurationMin, frShort, todayISO, useServicesById, donneesDesChiffres,
   DrillModal, type Drill, type DrillRow,
 } from '../clients/_shared';
 import './pilotage.css';
@@ -130,9 +136,21 @@ export default function Analytics() {
       .filter((p) => (p.date ?? '') >= from && (p.date ?? '') <= to)
       .reduce((n, p) => n + p.amountXof, 0);
 
-  const today = todayISO();
+  /* Le jour du salon, jamais celui du poste (1er décembre 2026, audit A10). */
+  const today = momentDuSalon().jour;
   const thisMonth = today.slice(0, 7);
   const periodStart = period === 'mois' ? `${thisMonth}-01` : addDaysISO(today, -PERIOD_DAYS[period]);
+  /* LES CHIFFRES PAR LA PORTE UNIQUE (shared/chiffres-du-mois-pur, audit A10) :
+     l'encaissé, les rituels honorés, le panier moyen et les clientes actives
+     se lisent là, comme au tableau de bord, à la Synthèse et au Bilan. */
+  const donnees = useMemo(
+    () => donneesDesChiffres({ invoices, appts: appointments, byId, apprenants, abonnes, branchId: scope === 'toutes' ? null : scope }),
+    [invoices, appointments, byId, apprenants, abonnes, scope],
+  );
+  /* LA PRÉVISION DE FIN DE MOIS, UNE SEULE : celle du tableau de bord. */
+  const prevDuMois = usePrevisionDuMois();
+  const [reglagesDeLaMaison] = useSettings();
+  const [exceptionsHoraires] = useExceptionsHoraires();
 
   /* — indices prospectifs : dérivés du vécu de la période, jamais inventés —
      `apptNetXof` et non `apptTotalXof` : cette carte dit « Revenu ENCAISSÉ ».
@@ -140,47 +158,23 @@ export default function Analytics() {
      un encaissement que la maison n'a jamais vu. */
   const life = useMemo(() => {
     const inWindow = scopedAppts.filter((a) => a.date >= periodStart && a.date <= today && a.status !== 'annulé');
-    const honored = inWindow.filter((a) => a.status === 'honoré');
-    /* Valeur des rituels honorés, TOUS : c'est le panier moyen et le plus gros
-       ticket. Ce n'est PAS le revenu — voir juste en dessous. */
-    const honoredXof = honored.reduce((s, a) => s + apptNetXof(a, byId), 0);
-    const revInv = scopedPaidInvoices.reduce((s, i) => s + regleEntre(i, periodStart, today), 0);
-    /* JAMAIS DEUX FOIS. Un rituel encaissé par facture est déjà compté par sa
-       facture : on n'ajoute donc que les rituels honorés SANS `invoiceId`.
-       Additionner les deux totaux entiers gonflait le revenu de tout ce qui
-       avait été facturé — même règle que la Synthèse et le Bilan mensuel,
-       qui sont la source de vérité du chiffre d'affaires. */
-    const revRit = honored
-      .filter((a) => !a.invoiceId)
-      .reduce((s, a) => s + apptNetXof(a, byId), 0);
-    /* LES REGLEMENTS DE FORMATION SONT DU REVENU. La Synthese et le Tableau de
-       bord les comptent ; cet ecran les oubliait, et affichait donc un chiffre
-       inferieur pour le meme mois — sur la courbe 12 mois comme sur le panier
-       moyen. Les apprenant·e·s ne sont pas rattachees a une branche : la
-       formation compte quelle que soit la branche affichee, comme ailleurs. */
-    const revForm = apprenants
-      .flatMap((ap) => ap.payments ?? [])
-      .filter((pm) => { const j = payISOLocal(pm.date); return j >= periodStart && j <= today; })
-      .reduce((s2, pm) => s2 + pm.amountXof, 0);
-    /* LES REGLEMENTS D'ABONNEMENT AUSSI (decision du 3 aout) : la Synthese et le
-       Dashboard les comptent, cet ecran les oubliait — meme motif que la
-       formation ci-dessus. Meme fenetre de dates. */
-    const revAbo = abonnes
-      .flatMap((sub) => sub.payments ?? [])
-      .filter((pm) => pm.amountXof > 0 && (() => { const j = payISOLocal(pm.date); return j >= periodStart && j <= today; })())
-      .reduce((s2, pm) => s2 + pm.amountXof, 0);
-    const revenue = revInv + revRit + revForm + revAbo;
-    /* Des TÊTES, pas des venues : la passante a laissé son argent au-dessus,
-       elle ne gonfle pas le compte des clientes de la Maison. */
-    const heads = new Set(inWindow.filter((a) => !passageIds.has(a.clientId)).map((a) => a.clientId)).size;
-    const basket = honored.length > 0 ? Math.round(honoredXof / honored.length) : 0;
-    const maxTicket = honored.reduce((m, a) => Math.max(m, apptNetXof(a, byId)), 0);
+    /* L'ENCAISSÉ DE LA PÉRIODE (`lignesEncaissees`) : les versements des
+       factures, ce qu'un rituel honoré sans pièce a reçu, les formations et
+       les abonnements. Un rituel honoré et pas payé n'y est pas : il est dans
+       les Impayés du tableau de bord. */
+    const lignes = lignesEncaissees(donnees, periodStart, today);
+    const revenue = lignes.reduce((s, l) => s + l.montant, 0);
+    const revRit = lignes.filter((l) => l.genre === 'rituel').reduce((s, l) => s + l.montant, 0);
+    const panier = panierMoyen(donnees, periodStart, today);
     return {
-      revenue, revRit, honoredXof, honoredCount: honored.length, apptCount: inWindow.length,
-      heads, basket, maxTicket,
+      revenue, revRit, honoredCount: rituelsHonores(donnees, periodStart, today), apptCount: inWindow.length,
+      /* LES CLIENTES ACTIVES : 90 jours finis aujourd'hui, la même définition
+         que le tableau de bord, quelle que soit la période choisie. */
+      heads: clientesActives(scopedAppts, today, TETES_ACTIVES_JOURS, clients),
+      basket: panier.xof, maxTicket: panier.plusGros,
       hasLife: revenue > 0 || inWindow.length > 0,
     };
-  }, [scopedAppts, scopedPaidInvoices, byId, periodStart, today, apprenants, abonnes, passageIds]);
+  }, [scopedAppts, donnees, periodStart, today, clients]);
 
   const nameOf = (id: string) => clientNameById.get(id) ?? 'Cliente';
 
@@ -207,23 +201,25 @@ export default function Analytics() {
         invoiceId: a.invoiceId,
       }));
 
-  /** Factures ayant reçu de l'argent dans une fenêtre. */
-  const invoiceRows = (from: string, to: string): DrillRow[] =>
-    scopedPaidInvoices
-      .filter((i) => regleEntre(i, from, to) > 0)
-      .sort((a, b) => (a.date < b.date ? 1 : -1))
-      .map((i) => ({
-        date: i.date,
-        who: i.clientName ?? nameOf(i.clientId),
-        sub: `Facture ${i.number}`,
-        amount: regleEntre(i, from, to),
-        invoiceId: i.id,
-      }));
-
+  /** CE QUI EST ENTRÉ DANS UNE FENÊTRE, ligne à ligne : les mêmes lignes que
+      le chiffre (`lignesEncaissees`), une pièce par ce que ses versements y
+      ont apporté. La somme est le chiffre ouvert. */
   const openRevenue = (from: string, to: string, title: string, sub: string) => {
-    const rows = [...honoredRows(from, to, true), ...invoiceRows(from, to)].sort((a, b) =>
-      (a.date ?? '') < (b.date ?? '') ? 1 : -1,
-    );
+    const parPiece = new Map<string, { piece: Invoice; montant: number }>();
+    const rows: DrillRow[] = [];
+    for (const l of lignesEncaissees(donnees, from, to)) {
+      if (l.genre === 'versement') {
+        const c = parPiece.get(l.piece.id) ?? { piece: l.piece, montant: 0 };
+        c.montant += l.montant;
+        parPiece.set(l.piece.id, c);
+      } else if (l.genre === 'rituel') {
+        rows.push({ date: l.jour, who: nameOf(l.rdv.clientId), sub: `${apptLabelDit(l.rdv, byId)} · réglé au carnet`, amount: l.montant });
+      } else {
+        rows.push({ date: l.jour, who: l.porteur.name || 'Cliente', sub: l.genre === 'formation' ? 'Formation · Académie' : 'Abonnement', amount: l.montant });
+      }
+    }
+    for (const { piece: i, montant } of parPiece.values()) rows.push({ date: i.date, who: i.clientName ?? nameOf(i.clientId), sub: `Facture ${i.number}`, amount: montant, invoiceId: i.id });
+    rows.sort((a, b) => ((a.date ?? '') < (b.date ?? '') ? 1 : -1));
     setDrill({ title, sub, rows, total: rows.reduce((s, r) => s + (r.amount ?? 0), 0) });
   };
 
@@ -271,7 +267,7 @@ export default function Analytics() {
     {
       l: 'Revenu encaissé · période',
       v: life.revenue > 0 ? fmtMoney(life.revenue, currency) : '—',
-      cap: life.revenue > 0 ? 'factures payées + rituels honorés non facturés' : 'en attente de vécu',
+      cap: life.revenue > 0 ? 'versements des factures, rituels réglés au carnet, formations, abonnements' : 'en attente de vécu',
       up: life.revenue > 0,
       a: 'var(--color-copper)',
       /* Part du revenu qui vient des rituels PAS encore passés en facture.
@@ -291,9 +287,9 @@ export default function Analytics() {
       open: life.honoredCount > 0 ? openHonored : undefined,
     },
     {
-      l: 'Têtes actives',
+      l: 'Clientes actives',
       v: life.heads > 0 ? String(life.heads) : '—',
-      cap: `${scopedClients.length} au carnet de la maison${passageIds.size > 0 ? ` · ${passageIds.size} de passage à part` : ''}`,
+      cap: `sur ${TETES_ACTIVES_JOURS} jours · ${scopedClients.length} au carnet de la maison${passageIds.size > 0 ? ` · ${passageIds.size} de passage à part` : ''}`,
       up: false,
       a: 'var(--copper-600)',
       pct: scopedClients.length > 0 ? Math.min(100, Math.round((life.heads / scopedClients.length) * 100)) : 0,
@@ -301,25 +297,18 @@ export default function Analytics() {
     {
       l: 'Panier moyen · rituel',
       v: life.basket > 0 ? fmtMoney(life.basket, currency) : '—',
-      cap: life.basket > 0 ? 'par rituel honoré' : 'se calculera à l’usage',
+      cap: life.basket > 0 ? 'par rituel honoré qui rapporte' : 'se calculera à l’usage',
       up: false,
       a: 'var(--indigo-400)',
       pct: life.maxTicket > 0 ? Math.round((life.basket / life.maxTicket) * 100) : 0,
     },
   ];
 
-  /* — prévision : rythme du mois × jours restants — */
-  const forecast = useMemo(() => {
-    const realized = scopedAppts.filter(
-      /* La prévision extrapole le RYTHME RÉEL — la bâtir sur des RDV confirmés
-         non honorés gonflait le rythme avec de l'argent jamais entré. */
-      (a) => a.date.slice(0, 7) === thisMonth && a.date <= today && a.status === 'honoré',
-    );
-    const soFar = realized.reduce((s, a) => s + apptNetXof(a, byId), 0);
-    const dayOfMonth = new Date().getDate();
-    const daysInMonth = new Date(new Date().getFullYear(), new Date().getMonth() + 1, 0).getDate();
-    return Math.round((soFar / Math.max(1, dayOfMonth)) * daysInMonth);
-  }, [scopedAppts, byId, thisMonth, today]);
+  /* — LA PRÉVISION DE FIN DE MOIS : celle de la Maison (`prevoisLeMois`, lue
+     par `usePrevisionDuMois`), la même qu'au tableau de bord. L'extrapolation
+     d'ici (le rythme des rituels honorés × les jours du mois) était une
+     quatrième prévision, qui ne comptait ni les créances ni le carnet. — */
+  const forecast = prevDuMois.prevision.centraleXof;
 
   /* — mix de services par nomenclature ™ — */
   const mix = useMemo(() => {
@@ -347,23 +336,30 @@ export default function Analytics() {
     };
   }, [scopedAppts, byId, categories]);
 
-  /* — taux de remplissage par maître (fenêtre ± 7 jours, 10 h / jour) — */
+  /* — LE REMPLISSAGE, fenêtre de sept jours avant et après aujourd'hui, sur la
+     capacité RÉELLE (`remplissage`, shared/chiffres-du-mois-pur, le calcul de
+     L'occupation) : les minutes où la Maison reçoit, dès 08:30, jours fermés
+     et fermetures annoncées exclus ; un fauteuil par maître, les fauteuils
+     de la branche pour la Maison. Jusqu'au 1er décembre 2026, quinze jours ×
+     dix heures écrits en dur. — */
   const fillRates = useMemo(() => {
     const masters = scope === 'toutes' ? branches.flatMap((b) => b.masters) : (branches.find((b) => b.id === scope)?.masters ?? []);
-    const lo = addDaysISO(today, -7);
-    const hi = addDaysISO(today, 7);
-    const capacityMin = 15 * 10 * 60; // 15 jours × 10 h d'ouverture
-    const booked = new Map<string, number>();
-    scopedAppts
-      .filter((a) => a.status !== 'annulé' && a.date >= lo && a.date <= hi)
-      .forEach((a) => {
-        const min = a.serviceIds.reduce((s, id) => s + (byId.get(id)?.durationMin ?? 60), 0);
-        booked.set(a.master, (booked.get(a.master) ?? 0) + min);
-      });
-    return masters
-      .map((m) => ({ name: m, pct: Math.min(100, Math.round(((booked.get(m) ?? 0) / capacityMin) * 100)) }))
-      .sort((a, b) => b.pct - a.pct);
-  }, [scopedAppts, byId, branches, scope, today]);
+    const du = addDaysISO(today, -7);
+    const au = addDaysISO(today, 7);
+    const lus = scopedAppts.map((a) => ({ date: a.date, time: a.time, status: a.status, dureeMin: apptDurationMin(a, byId), master: a.master }));
+    const sieges = scope === 'toutes'
+      ? branches.reduce((s, b) => s + Math.max(0, Number(b.seats) || 0), 0)
+      : Math.max(0, Number(branches.find((b) => b.id === scope)?.seats) || 0);
+    const pct = (t: number | null) => (t === null ? 0 : Math.min(100, Math.round(t * 100)));
+    const maison = remplissage({ rdvs: lus, du, au, sieges: Math.max(1, sieges), ouvertureDe: openingForIso });
+    return {
+      maison: pct(maison.taux),
+      maitres: remplissageParMaitre({ rdvs: lus, du, au, maitres: masters, ouvertureDe: openingForIso })
+        .map((m) => ({ name: m.nom, pct: pct(m.taux) }))
+        .sort((a, b) => b.pct - a.pct),
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [scopedAppts, byId, branches, scope, today, reglagesDeLaMaison, exceptionsHoraires]);
 
   /* — transmission : consultation → réservation → fidélisation — */
   const funnel = useMemo(() => {
@@ -425,23 +421,16 @@ export default function Analytics() {
        rituel déjà encaissé par sa facture. La formation et l'abonnement y
        manquaient : chaque barre sous-estimait le mois. */
   const monthly = useMemo(() => {
-    const now = new Date();
-    const fluxDuMois = (porteurs: { payments?: readonly { date: string; amountXof: number }[] }[], mk: string, positifSeul: boolean) =>
-      porteurs.flatMap((p) => p.payments ?? [])
-        .filter((pm) => (!positifSeul || pm.amountXof > 0) && payISOLocal(pm.date).slice(0, 7) === mk)
-        .reduce((s, pm) => s + pm.amountXof, 0);
+    /* `encaisseDuMois` (audit A10) : le mois en cours s'arrête à aujourd'hui,
+       comme partout ; les mois se comptent depuis le jour du salon. */
+    const [an, mo] = thisMonth.split('-').map(Number);
     return Array.from({ length: 12 }, (_, i) => {
-      const d = new Date(now.getFullYear(), now.getMonth() - (11 - i), 1);
-      const mk = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}`;
-      const appt = scopedAppts
-        .filter((a) => a.status === 'honoré' && !a.invoiceId && a.date.slice(0, 7) === mk)
-        .reduce((s, a) => s + apptNetXof(a, byId), 0);
-      const inv = scopedPaidInvoices.reduce((s, x) => s + invoiceRegleAu(x, mk), 0);
-      const form = fluxDuMois(apprenants, mk, false);
-      const abo = fluxDuMois(abonnes, mk, true);
-      return { mk, label: d.toLocaleDateString('fr-FR', { month: 'narrow' }).toUpperCase(), total: appt + inv + form + abo };
+      const d = new Date(Date.UTC(an, mo - 1 - (11 - i), 1, 12));
+      const mk = `${d.getUTCFullYear()}-${String(d.getUTCMonth() + 1).padStart(2, '0')}`;
+      const { du, au } = bornesDuMois(mk, mk === thisMonth ? today : null);
+      return { mk, du, au, label: d.toLocaleDateString('fr-FR', { month: 'narrow', timeZone: 'UTC' }).toUpperCase(), total: encaisseDuMois(donnees, mk, { jusquAu: mk === thisMonth ? today : null }) };
     });
-  }, [scopedAppts, scopedPaidInvoices, byId, apprenants, abonnes]);
+  }, [donnees, thisMonth, today]);
   const yearTotal = monthly.reduce((s, m) => s + m.total, 0);
   const chartMax = Math.max(...monthly.map((m) => m.total), 1);
 
@@ -590,7 +579,7 @@ export default function Analytics() {
           <div>
             <div className="trp-rev__eyebrow">Revenu encaissé · 12 mois</div>
             <div style={{ fontSize: 11.5, color: 'var(--indigo-100)', marginTop: 4 }}>
-              Rituels honorés et factures payées, la preuve se construit mois après mois.
+              Ce qui est entré chaque mois, le mois en cours à ce jour.
             </div>
           </div>
         </div>
@@ -600,7 +589,7 @@ export default function Analytics() {
               const x = 10 + i * 39;
               const h = (m.total / chartMax) * 150;
               const openMonth = () =>
-                openRevenue(`${m.mk}-01`, `${m.mk}-31`, `Revenu encaissé · ${m.mk}`, 'Rituels honorés et factures payées du mois');
+                openRevenue(m.du, m.au, `Revenu encaissé · ${m.mk}`, 'Ce qui est entré dans le mois');
               return (
                 <g
                   key={m.mk}
@@ -658,8 +647,12 @@ export default function Analytics() {
           ))}
         </div>
         <div className="trp-panel">
-          <div className="trp-panel__title">Taux de remplissage · par Maître</div>
-          {fillRates.map((f, i) => (
+          <div className="trp-panel__title">Taux de remplissage · 7 jours avant et après</div>
+          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'baseline', marginBottom: 13 }}>
+            <span style={{ fontSize: 13, color: 'var(--ink)' }}>La Maison, tous fauteuils</span>
+            <span className="mnd-serif" style={{ fontSize: 17, color: 'var(--color-indigo)' }}>{fillRates.maison > 0 ? `${fillRates.maison} %` : '—'}</span>
+          </div>
+          {fillRates.maitres.map((f, i) => (
             <div key={f.name} style={{ marginBottom: 13 }}>
               <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'baseline' }}>
                 <span style={{ fontSize: 13, color: 'var(--ink)' }}>{f.name}</span>
@@ -670,8 +663,8 @@ export default function Analytics() {
               </div>
             </div>
           ))}
-          {fillRates.length === 0 && <div className="mnd-muted" style={{ fontSize: 13 }}>Aucun maître sur ce périmètre.</div>}
-          {fillRates.length > 0 && fillRates.every((f) => f.pct === 0) && (
+          {fillRates.maitres.length === 0 && <div className="mnd-muted" style={{ fontSize: 13 }}>Aucun maître sur ce périmètre.</div>}
+          {fillRates.maitres.length > 0 && fillRates.maitres.every((f) => f.pct === 0) && (
             <div className="mnd-muted" style={{ fontSize: 12, fontFamily: 'var(--font-serif)', fontStyle: 'italic', marginTop: 4 }}>
               Les fauteuils attendent leurs premiers rendez-vous, le remplissage se lira ici.
             </div>
@@ -684,19 +677,19 @@ export default function Analytics() {
         <div className="trp-panel" style={{ position: 'relative', overflow: 'hidden' }}>
           <span className="trp-kpi__bar" style={{ background: 'var(--indigo-400)' }} />
           <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-            <div className="trp-panel__title" style={{ marginBottom: 0 }}>Prévision · IA souveraine</div>
+            <div className="trp-panel__title" style={{ marginBottom: 0 }}>Prévision · {branch.name}</div>
             <span className="mnd-badge">fin de mois</span>
           </div>
           <div style={{ display: 'flex', alignItems: 'baseline', gap: 12, marginTop: 14 }}>
             <span className="mnd-serif" style={{ fontSize: 42, lineHeight: 1, color: 'var(--color-indigo)' }}>
               {forecast > 0 ? fmtMoney(forecast, currency) : '—'}
             </span>
-            <span style={{ fontSize: 12, color: 'var(--copper-600)' }}>{forecast > 0 ? 'au rythme réel du carnet' : ''}</span>
+            <span style={{ fontSize: 12, color: 'var(--copper-600)' }}>{forecast > 0 ? `de ${fmtMoney(prevDuMois.prevision.basXof, currency)} à ${fmtMoney(prevDuMois.prevision.hautXof, currency)}` : ''}</span>
           </div>
           <div style={{ fontSize: 13, fontWeight: 300, color: 'var(--ink-soft)', marginTop: 10, lineHeight: 1.5 }}>
             {forecast > 0
-              ? 'Projection au rythme réel du carnet, portée par les rituels confirmés et honorés du mois.'
-              : 'La prévision attend les premiers rituels du mois, elle se calcule sur le rythme réel du carnet, jamais sur une hypothèse.'}
+              ? 'La prévision de la Maison, la même qu’au tableau de bord : l’encaissé, les rendez-vous posés, les reprises attendues et les créances.'
+              : 'La prévision attend les premiers rituels du mois.'}
           </div>
           <div style={{ fontSize: 11, color: 'var(--ink-soft)', marginTop: 12, paddingTop: 12, borderTop: '1px solid var(--hairline)' }}>
             L’humain décide · la maison propose.

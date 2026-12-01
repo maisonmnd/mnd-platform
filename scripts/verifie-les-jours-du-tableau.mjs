@@ -180,7 +180,7 @@ const controles = [
   {
     dit: 'le reste ne voyage pas : la date du titre, la journee de Grenat, le mois, les clientes actives restent a aujourd hui',
     ok: (s) => s.bord.includes('<h1 className="tdb-tete__titre">{dateDuTitre(today)}</h1>') && s.bord.includes('const journee = useClotureDuJour(today);')
-      && s.bord.includes('actives: clientesActives(appts, today, 90),') && s.bord.includes('sept: septJours(appts, today, estFermeLe),')
+      && s.bord.includes('actives: clientesActives(appts, today, TETES_ACTIVES_JOURS, allClients),') && s.bord.includes('sept: septJours(appts, today, estFermeLe),')
       && s.bord.includes('if (todayRows.length > 0) return 0;') && !/useClotureDuJour\(jourVu\)|clientesActives\(appts, jourVu|dateDuTitre\(jourVu\)/.test(s.bord),
     casse: (s) => ({ ...s, bord: remplace(s.bord, 'const journee = useClotureDuJour(today);', 'const journee = useClotureDuJour(jourVu);') }),
   },
