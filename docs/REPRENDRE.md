@@ -12,6 +12,16 @@
 - **B6 n'est pas fini** : seule l'heure de Cotonou (lot 1) est en ligne. La saison « Retour au pays » (page /retour-au-pays/, carte Ma Couronne, Classement › Le retour au pays, une version de demande-submit) est publiée par la session qui l'a construite, juste après celle-ci, depuis main.
 - **Aucun essai réel** : rien n'écrit dans la liste d'attente tant qu'une cliente ne la demande pas ; la première demande d'un jour plein en sera la preuve (une ligne dans `liste_d_attente`, la file au-dessus du Calendrier).
 
+## LES DÉPENSES DE L'ANCIEN LOGICIEL SOUS « Ancien logiciel » — 1er décembre 2026 (un réglage SQL ; aucun code, aucune publication)
+
+« Corrige les anciens codes de caisse », puis « option 2, regroupe tout sous Ancien logiciel » (Yéman).
+
+- **Ce que c'était.** L'import de juillet avait écrit l'identifiant de la caisse de l'ancien ERP à la place de son nom. Soixante dépenses (6 062 453 F) portaient encore l'un de sept codes : `9a7vogg`, `d01rzszemqb9lf7v`, `caisse-especes`, `liof41n`, `1mo8euw`, `2hf6476wmqb98k8q`, `ja1y92oymqfhqzu1`.
+- **Ce qui est fait.** `reglage_caisses_de_l_ancien_logiciel_20261201.sql` leur donne à toutes la caisse « Ancien logiciel ». Aucune caisse ne porte ce nom, donc aucun tiroir ne bouge ; le réglage refuse de s'écrire s'il en existe une. Ne pas créer de caisse de ce nom.
+- **Les codes sont gardés** dans `repli_caisses_ancien_logiciel_20261201` (une ligne par dépense, avec son code). La vraie correspondance code → caisse n'existe ni en base ni sur le poste : elle est restée dans l'ancien logiciel (Firebase). La clé est dans ses Téléchargements, mais son usage a été refusé par le garde-fou de sécurité : ne pas s'en servir sans son accord explicite.
+- **Pas touché.** Douze factures (`cashbox` : `9a7vogg`, `ja1y92oymqfhqzu1`, `uu5mhlr`, `caisse-especes`, `mobile-money`) et les versements de dix rendez-vous repris portent encore ces codes. La Synthèse les affiche déjà sous « Caisse · ancien logiciel » (`cashboxLabel`, finance.ts).
+- **Un doublon probable, pas tranché.** Le 23 juillet 2025, 1 000 000 F figure deux fois : « Avance Vodounon » en Caisse Bito (saisie à la main) et « Vodounon Bito » (importée, désormais sous « Ancien logiciel »).
+
 ## LES ACHATS SIMPLIFIÉS — 1er décembre 2026, EN LIGNE (Trône build 20261201084928 @ e1236c11a ; aucun SQL, aucune fonction ; regard à l'écran pas fait, premier essai réel avec Yéman à faire)
 
 « L'achat c'est trop compliqué, il faut simplifier » ; « le tableau de bord, tout doit être facile à lire » (Yéman, 29 nov.). Maquette VXRPZy553qme39Kbg2pF9k (collection `decisions` : dix « oui » ; « tout maintenir comme achat » pour les brouillons ; la correction des mèches « on verra plus tard »), puis « construis ».
