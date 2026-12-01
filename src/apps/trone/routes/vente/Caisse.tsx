@@ -1247,10 +1247,12 @@ export default function Caisse() {
     if (vendus.length) {
       /* Boucle EXPLICITE : écrire au journal est un geste, pas l'effet de bord
          d'un prédicat de filtre. Et la vente porte SA branche — vendre au
-         Studio ne draine pas la réserve de l'Atelier. */
+         Studio ne draine pas la réserve de l'Atelier. Et SA PIÈCE (1er
+         décembre 2026, audit A11) : une ligne par produit au ticket, une
+         sortie sous l'identifiant de la pièce, jamais deux. */
       const sansFiche: typeof vendus = [];
       for (const l of vendus) {
-        if (!venteGamme(l.key.slice(2), l.qty, inv.number, dateVente, branch.id)) sansFiche.push(l);
+        if (!venteGamme(l.key.slice(2), l.qty, inv.number, dateVente, branch.id, { pieceId: inv.id })) sansFiche.push(l);
       }
       if (sansFiche.length) {
         productsStore.set((prev) => prev.map((prod) => {

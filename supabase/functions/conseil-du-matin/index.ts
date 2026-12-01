@@ -477,6 +477,64 @@ function alerteDuMatin(p) {
   return l.pleine ? `La base est pleine (${l.mo} Mo sur ${PLAFOND_DE_LA_BASE_MO}) : plus aucun rendez-vous ni paiement ne s’enregistre. Système › Paramètres en dit le détail.` : `La base pèse ${l.mo} Mo sur ${PLAFOND_DE_LA_BASE_MO} : au-delà, plus aucun rendez-vous ni paiement ne s’enregistre. Système › Paramètres en dit le détail.`;
 }
 
+// src/shared/la-gamme-sort-du-stock-pur.ts
+var SEUIL_DE_LA_GAMME_SANS_FICHE = 3;
+var CATEGORIES_HORS_DU_STOCK = ["attentions"];
+var nombreEnRayon = (v) => {
+  const x = typeof v === "number" ? v : typeof v === "string" && v.trim() !== "" ? Number(v.trim()) : NaN;
+  return Number.isFinite(x) ? x : 0;
+};
+function laGammeEnRayon(o) {
+  const parFiche = /* @__PURE__ */ new Map();
+  for (const m of o.mouvements ?? []) {
+    const id = String(m?.produitId ?? "");
+    if (id) parFiche.set(id, (parFiche.get(id) ?? 0) + nombreEnRayon(m.quantite));
+  }
+  const rendu = /* @__PURE__ */ new Map();
+  for (const p of o.produits ?? []) {
+    if (!p || !p.id) continue;
+    const compteur = Math.round(nombreEnRayon(p.stock) * 1e3) / 1e3;
+    if (CATEGORIES_HORS_DU_STOCK.includes(String(p.categoryId ?? ""))) {
+      rendu.set(p.id, { id: p.id, stock: compteur, seuil: 0, etat: compteur > 0 ? "en_rayon" : "rupture", horsDuStock: true });
+      continue;
+    }
+    const siennes = (o.fiches ?? []).filter((f) => !!f && String(f.catalogProductId ?? "") === p.id && !!f.actif && String(f.branchId ?? "") === o.branchId);
+    const stock = siennes.length ? Math.round(siennes.reduce((t, f) => t + (parFiche.get(f.id) ?? 0), 0) * 1e3) / 1e3 : compteur;
+    const seuil = siennes.length ? siennes.reduce((t, f) => t + nombreEnRayon(f.seuilAlerte), 0) : SEUIL_DE_LA_GAMME_SANS_FICHE;
+    const cible = siennes.reduce((t, f) => t + nombreEnRayon(f.stockCible), 0);
+    const etat = siennes.length && stock === 0 && seuil === 0 && cible === 0 ? "non_suivi" : stock <= 0 ? "rupture" : stock <= seuil ? "sous_le_seuil" : "en_rayon";
+    rendu.set(p.id, { id: p.id, stock, seuil, etat });
+  }
+  return rendu;
+}
+var NOMS_DU_MATIN_AU_PLUS = 3;
+function nomDuProduitDit(nom) {
+  const n = String(nom ?? "").replace(/\s+/g, " ").trim();
+  return n.length > 40 ? `${n.slice(0, 39).trim()}…` : n;
+}
+var listeDite = (noms) => {
+  const vus = noms.slice(0, NOMS_DU_MATIN_AU_PLUS);
+  const reste = noms.length - vus.length;
+  if (reste > 0) return `${vus.join(", ")} et ${reste === 1 ? "un autre" : `${reste} autres`}`;
+  return vus.length > 1 ? `${vus.slice(0, -1).join(", ")} et ${vus[vus.length - 1]}` : vus.join("");
+};
+function pointDuStockDuMatin(lignes) {
+  const tri = (etat) => [...new Set((lignes ?? []).filter((l) => !!l && l.etat === etat && !l.horsDuStock).map((l) => nomDuProduitDit(l.nom)).filter(Boolean))].sort((a, b) => a.localeCompare(b, "fr"));
+  const rupture = tri("rupture");
+  const seuil = tri("sous_le_seuil");
+  if (!rupture.length && !seuil.length) return null;
+  const produits = (n) => n === 1 ? "un produit" : `${n} produits`;
+  const sousLeSeuil = (n, apres) => n === 1 ? `${apres ? "un" : "un produit"} sous son seuil` : `${apres ? n : `${n} produits`} sous leur seuil`;
+  const parts = [
+    rupture.length ? `${produits(rupture.length)} en rupture (${listeDite(rupture)})` : "",
+    seuil.length ? `${sousLeSeuil(seuil.length, rupture.length > 0)} (${listeDite(seuil)})` : ""
+  ].filter(Boolean);
+  return {
+    texte: `La Gamme : ${parts.join(" et ")}, à racheter dans Stock & Achats.`,
+    ton: rupture.length ? "alerte" : "attention"
+  };
+}
+
 // src/shared/conseil-du-matin-pur.ts
 var VERSION_DU_CONSEIL = "2026-11-02-a";
 var PRESSE_AU_PLUS = 5;
@@ -495,7 +553,8 @@ var LACUNES_DITES = {
   actives: "les clientes actives",
   reglages: "les réglages",
   envois: "les messages Meta",
-  place: "la place de la base"
+  place: "la place de la base",
+  gamme: "le stock de la Gamme"
 };
 var MOTIFS_COURTS = {
   "deja-parti": ["déjà parti", "déjà partis"],
@@ -622,6 +681,8 @@ function pointsQuiPressent(f, maintenantMs, livre) {
   }
   const dep = entier(f.depensesAValider);
   if (dep > 0) points.push({ rang: 5, ton: "attention", texte: dep === 1 ? "Une dépense attend sa validation." : `${dep} dépenses attendent leur validation.` });
+  const gamme = pointDuStockDuMatin(f.gammeEnRayon);
+  if (gamme) points.push({ rang: 5, ton: gamme.ton, texte: gamme.texte });
   const places = (f.cartes ?? []).filter((c) => c.genre === "place-tenue" && decisionEnAttente({ tranchee: c.tranchee ?? null, echeance: c.echeance ?? null }, maintenantMs)).length;
   if (places > 0) points.push({ rang: 6, ton: "attention", texte: `${places === 1 ? "Une place tenue attend" : `${places} places tenues attendent`} une réponse.` });
   return points.sort((a, b) => a.rang - b.rang);
@@ -869,7 +930,7 @@ var noteLeRefus = (porte, attendue, recue) => {
 };
 
 // scripts/serveur/conseil-du-matin.ts
-var VERSION = "2026-12-01-c";
+var VERSION = "2026-12-01-d";
 var ADRESSE = "/trone/#/assistants";
 var ETIQUETTE = "mnd-conseil";
 var ENVOI_MAX_MS = 8e3;
@@ -984,6 +1045,28 @@ async function litLesFaits(sb, maintenantMs) {
     if (error) throw new Error(error.message);
     return data ?? null;
   });
+  const gammeEnRayon = await essaie("gamme", null, async () => {
+    const produits = await parPages((de2, a) => sb.from("catalog_products").select("id, branch_id, data").order("id").range(de2, a));
+    const fiches = await parPages((de2, a) => sb.from("stock_produits").select("id, data").order("id").range(de2, a));
+    const mouvements = await parPages((de2, a) => sb.from("stock_mouvements").select("id, data").order("id").range(de2, a));
+    const lues = fiches.map((l) => ({ ...l.data ?? {}, id: String(l.id) }));
+    const journal = mouvements.map((l) => l.data ?? {});
+    const rendu = [];
+    for (const maison of [...new Set(produits.map((p) => String(p.branch_id ?? "")))]) {
+      const siens = produits.filter((p) => String(p.branch_id ?? "") === maison);
+      const enRayon = laGammeEnRayon({
+        produits: siens.map((p) => ({ id: String(p.id), stock: p.data?.stock, categoryId: p.data?.categoryId })),
+        fiches: lues,
+        mouvements: journal,
+        branchId: maison
+      });
+      for (const p of siens) {
+        const e = enRayon.get(String(p.id));
+        if (e) rendu.push({ nom: String(p.data?.name ?? ""), etat: e.etat, ...e.horsDuStock ? { horsDuStock: true } : {} });
+      }
+    }
+    return rendu;
+  });
   let actives90 = null;
   if (c.jour === 1) {
     actives90 = await essaie("actives", null, async () => {
@@ -1010,6 +1093,7 @@ async function litLesFaits(sb, maintenantMs) {
     actives90,
     envoisMeta,
     placeDeLaBase,
+    gammeEnRayon,
     lacunes: [...new Set(lacunes)]
   };
 }

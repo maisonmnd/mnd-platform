@@ -84,7 +84,7 @@ const BRANCHEMENTS = [
     const p = sansCommentaires(l(SOINS));
     return p.includes('prestationsFaites(rdvs, branch.id, ilYA(JOURS_REGARDES))') && p.includes('recetteSelonLesLocks(c, e.target.value === \'locks\')') && p.includes('poserRecette(branch.id, serviceId, p,');
   }],
-  ['la caisse vend avec sa branche : la fiche peut naitre a la vente', (l) => sansCommentaires(l(CAISSE)).includes('venteGamme(l.key.slice(2), l.qty, inv.number, dateVente, branch.id)')],
+  ['la caisse vend avec sa branche : la fiche peut naitre a la vente', (l) => sansCommentaires(l(CAISSE)).includes('venteGamme(l.key.slice(2), l.qty, inv.number, dateVente, branch.id, { pieceId: inv.id })')],
   ['le Catalogue fait naitre la fiche avec le produit', (l) => /setProducts\(\(prev\) => \[\.\.\.prev, \{ id, categoryId[^\n]*\n\s*assureLaFiche\(id, branch\.id, todayISO\(\)\);/.test(sansCommentaires(l(CATALOGUE)).replace(/\r/g, ''))],
   ['les trois gestes de la Gamme passent par assureLaFiche', (l) => (sansCommentaires(l(STOCK)).match(/const fiche = assureLaFiche\(catalogProductId, branchId, date\);/g) ?? []).length === 3
     && sansCommentaires(l(STOCK)).includes('const fiche = assureLaFiche(g.catalogProductId, g.branchId, g.date);')],
@@ -121,7 +121,7 @@ const PANNES = [
   ['la page s ouvre encore sur les achats', PAGE, "useState<Onglet>('stock')", "useState<Onglet>('lesachats')"],
   ['un cinquieme onglet revient', PAGE, "<Chip actif={onglet === 'soins'} onClick={() => va('soins')}>Les soins</Chip>", "<Chip actif={onglet === 'soins'} onClick={() => va('soins')}>Les soins</Chip><Chip actif={false} onClick={() => va('soins')}>La Gamme</Chip>"],
   ['le Catalogue cree un produit sans fiche', CATALOGUE, 'assureLaFiche(id, branch.id, todayISO());', ''],
-  ['la caisse vend sans dire sa branche', CAISSE, 'venteGamme(l.key.slice(2), l.qty, inv.number, dateVente, branch.id)', 'venteGamme(l.key.slice(2), l.qty, inv.number, dateVente)'],
+  ['la caisse vend sans dire sa branche', CAISSE, 'venteGamme(l.key.slice(2), l.qty, inv.number, dateVente, branch.id, { pieceId: inv.id })', 'venteGamme(l.key.slice(2), l.qty, inv.number, dateVente, undefined, { pieceId: inv.id })'],
   ['le comptage n exige plus la raison', COMPTER, 'if (sansRaison.length)', 'if (false)'],
   ['la fiche pose une perte comme une correction', FICHE, 'estUnePerte(raison, ecart) ? declarerPerte(fiche, -ecart, raison, jour()) : ajusterStock(fiche, n, raison, jour())', 'ajusterStock(fiche, n, raison, jour())'],
   ['A racheter du stock ne compte plus comme les Achats', LISTE, 'reappro(s.fiches, s.mouvements, s.branch.id)', 'reappro(s.fiches, [], s.branch.id)'],

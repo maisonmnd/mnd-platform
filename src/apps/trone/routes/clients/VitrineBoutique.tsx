@@ -11,7 +11,7 @@ import { useStore } from '../../../../shared/store';
 import { vitrineConfigStore } from '../../../../shared/bridges';
 import { categoriesStore, productsStore, useCategories, useProducts, type Product } from '../../../../shared/catalog';
 import { invoicesStore, useInvoices, usePayments, invoiceTotal, invoiceRegleXof, invoiceResteXof } from '../../../../shared/finance';
-import { bougerStockGamme, corrigerStockGamme, litQuantite, venteGamme } from '../../../../shared/stock';
+import { bougerStockGamme, corrigerStockGamme, litQuantite, venteDeLaPiece } from '../../../../shared/stock';
 import { jourEnLettres } from '../../../../shared/calendrier';
 import {
   RAYONS, CATEGORIE_BOUTIQUE, CATEGORIE_BOUTIQUE_SEMENCE, articlesAPoser, boutiqueOuverte,
@@ -418,11 +418,13 @@ function Commandes({ pieces, clients, currency, branchId, navigate }: {
       refuser: 'Pas encore',
     })) return;
     /* LE STOCK SORT À LA REMISE, comme à la Caisse : au journal quand la fiche
-       existe, sur l'ancien compteur sinon. */
-    const sansFiche = sorties.filter((l) => !venteGamme(l.produitId!, l.qty, p.number, todayISO(), branchId));
-    if (sansFiche.length) {
+       existe, sur l'ancien compteur sinon. Une sortie par produit, sous
+       l'identifiant de la pièce (1er décembre 2026, audit A11) : une remise
+       touchée deux fois ne sort rien de plus. */
+    const sansFiche = venteDeLaPiece(p, sorties, todayISO(), branchId);
+    if (sansFiche.size) {
       productsStore.set((prev) => prev.map((prod) => {
-        const q = sansFiche.filter((l) => l.produitId === prod.id).reduce((n, l) => n + l.qty, 0);
+        const q = sansFiche.get(prod.id) ?? 0;
         return q ? { ...prod, stock: prod.stock - q } : prod;
       }));
     }

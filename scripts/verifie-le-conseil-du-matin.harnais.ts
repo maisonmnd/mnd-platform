@@ -231,6 +231,8 @@ const tables: Record<string, Row[]> = {
     { user_id: 'u-brice', role: 'souverain', name: 'B bis' }, { user_id: 'u-maitre', role: 'maitre', name: 'M' },
   ],
   conseil_du_matin: [],
+  /* La Gamme en rayon (1er décembre 2026, audit A11) : vide ici, rien ne presse ; verifie-la-gamme-sort-du-stock la remplit. */
+  catalog_products: [], stock_produits: [], stock_mouvements: [],
   /* Ce qui va partir (5 novembre 2026) : le mot d'Opale lit les envois et les modèles en pause. */
   envois: [
     { id: 'e-deja-1', data: { statut: 'périmé', detail: 'retenu par Opale : déjà parti : le même message est au journal depuis moins de 20 h', quand: enIso(DEBUT_HIER + 3_600_000), clientId: 'cl-x' } },
@@ -344,7 +346,7 @@ const appelle = async (entetes: Record<string, string>, methode = 'POST', corps 
 const service = { authorization: 'Bearer cle-service' };
 
 const sante = await appelle({}, 'GET');
-dit('la santé : sa version, sans clé', [200, true, 'conseil-du-matin', '2026-12-01-c'], [sante.status, sante.corps.ok, sante.corps.fonction, sante.corps.version]);
+dit('la santé : sa version, sans clé', [200, true, 'conseil-du-matin', '2026-12-01-d'], [sante.status, sante.corps.ok, sante.corps.fonction, sante.corps.version]);
 dit('sans clé, refusé', 403, (await appelle({})).status);
 dit('une clé inconnue, refusée', 403, (await appelle({ authorization: 'Bearer autre-chose' })).status);
 dit('un maître, refusé', 403, (await appelle({ authorization: 'Bearer jwt-maitre' })).status);
@@ -362,7 +364,7 @@ dit('le cron écrit et notifie chaque souverain une fois (deux comptes, pas troi
 dit('la notification part en to-staff, armée de la clé service, sans nom', [['to-staff'], ['Bearer cle-service'], ['Le Conseil du matin'], true],
   [[...new Set(pushs.map((x) => x.corps.mode))], [...new Set(pushs.map((x) => x.autorisation))], [...new Set(pushs.map((x) => x.corps.title))],
     pushs.every((x) => /^(Un point presse|\d+ points pressent|Rien ne presse) ce matin\./.test(String(x.corps.body)) && !String(x.corps.body).includes('Awa'))]);
-dit('la page du jour, à la clé du jour de Cotonou, avec son heure de notification', ['2026-11-02', '2026-12-01-c', enIso(LUNDI_7H)],
+dit('la page du jour, à la clé du jour de Cotonou, avec son heure de notification', ['2026-11-02', '2026-12-01-d', enIso(LUNDI_7H)],
   [tables.conseil_du_matin[0].jour, tables.conseil_du_matin[0].version, page1.notifieLe]);
 dit('le journal d hier lu par pages : 2 500 gestes, ni avant ni ce matin', 'Hier, 2500 gestes au journal : 2400 au Trône, 100 par les assistants.', page1.hier[0]);
 dit('les relais d hier, et ceux à traiter non périmés', '2 relais entre professionnels hier, 1 encore à traiter.', page1.hier[2]);

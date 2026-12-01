@@ -208,7 +208,7 @@ async function harnais() {
     const serveur = lis(SERVEUR);
     dit('E2 la fonction lit la place par la cle service, une lecture manquee se dit', /const placeDeLaBase = await essaie\('place', null as PlaceDeLaBase \| null, async \(\) => \{\s+const \{ data, error \} = await sb\.rpc\('place_de_la_base'\);/.test(serveur)
       && /envoisMeta,\s+placeDeLaBase,/.test(serveur));
-    dit('E3 la version de la fonction a bouge, et le fichier deploye suit', serveur.includes("const VERSION = '2026-12-01-c';") && lis(FONCTION).includes('var VERSION = "2026-12-01-c";')
+    dit('E3 la version de la fonction a bouge, et le fichier deploye suit', serveur.includes("const VERSION = '2026-12-01-d';") && lis(FONCTION).includes('var VERSION = "2026-12-01-d";')
       && lis(FONCTION).includes('await sb.rpc("place_de_la_base")') && lis(FONCTION).includes('function alerteDuMatin(p)'));
     egal('E4 un seul nom de fonction, de la base au Trone et au Conseil', [true, true, true],
       [code.includes('function public.place_de_la_base()'), ligne.includes("'place_de_la_base'"), serveur.includes("'place_de_la_base'")]);
@@ -430,7 +430,7 @@ const PANNES = [
   { nom: 'le rouge des erreurs perdu', fichier: CSS, r: [['.sys-row__sub.is-alerte { color: var(--trv-error, #8c3b2e); }', '.sys-row__sub.is-alerte { font-weight: 600; }']] },
   { nom: 'le Conseil se tait a 400 Mo', fichier: CONSEIL, r: [["  if (place) points.push({ rang: 1, ton: 'alerte', texte: place });", "  if (place) points.push({ rang: 6, ton: 'attention', texte: place });"]] },
   { nom: 'la fonction du matin ne lit plus la place', fichier: SERVEUR, r: [["await sb.rpc('place_de_la_base')", "await sb.rpc('place_de_la_maison')"]] },
-  { nom: 'le fichier deploye garde l ancienne version', fichier: FONCTION, r: [['var VERSION = "2026-12-01-c";', 'var VERSION = "2026-12-01-b";']] },
+  { nom: 'le fichier deploye garde l ancienne version', fichier: FONCTION, r: [['var VERSION = "2026-12-01-d";', 'var VERSION = "2026-12-01-c";']] },
 ];
 
 const prouve = process.argv.includes('--prouve');

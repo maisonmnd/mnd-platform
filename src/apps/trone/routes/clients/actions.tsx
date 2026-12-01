@@ -2222,9 +2222,13 @@ export function PayAppointmentModal({ appt: apptEntrant, onClose, onRetour, init
 
          ON NE BORNE PAS À ZÉRO : un stock négatif dit qu'on a vendu plus que ce
          qui était compté, et cette information vaut mieux qu'un zéro
-         rassurant. */
+         rassurant.
+
+         SOUS L'IDENTIFIANT DE LA PIÈCE (1er décembre 2026, audit A11) : la
+         base écrit la même sortie quand la pièce passe « payée » (0269) ;
+         une pièce reprise pour un second règlement prend la ligne suivante. */
       for (const l of lignesGamme) {
-        if (l.produitId) venteGamme(l.produitId, l.qty, inv.number, invDate, branch.id);
+        if (l.produitId) venteGamme(l.produitId, l.qty, inv.number, invDate, branch.id, { pieceId: inv.id, enPlus: !!pieceDuRituel });
       }
       /* Les articles à la carte de la boutique des attentions (6 novembre
          2026) : ce qui vient d'être vendu sort de leur réserve comptée. */

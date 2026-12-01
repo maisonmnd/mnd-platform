@@ -58,7 +58,7 @@ const PANNES = [
   ['un relais perime reste a traiter', SERVEUR, "      .filter((r) => !r.perime_le || String(r.perime_le) > maintenant).length),", '      .length),'],
   ['une lecture manquee tue la page', SERVEUR, "    try { return await f(); } catch (e) { lacunes.push(cle);", '    try { return await f(); } catch (e) { throw e;'],
   ['un souverain deux fois notifie deux fois', SERVEUR, "  const ids = [...new Set(((data ?? []) as Ligne[]).map((s) => String(s.user_id ?? '')).filter(Boolean))];", "  const ids = ((data ?? []) as Ligne[]).map((s) => String(s.user_id ?? '')).filter(Boolean);"],
-  ['la fonction garde une ancienne version', SERVEUR, "const VERSION = '2026-12-01-c';", "const VERSION = '2026-12-01-b';"],
+  ['la fonction garde une ancienne version', SERVEUR, "const VERSION = '2026-12-01-d';", "const VERSION = '2026-12-01-c';"],
   // la place de la base (1er decembre 2026, audit A2, 0263)
   ['la place de la base ne presse plus', PUR, "  if (place) points.push({ rang: 1, ton: 'alerte', texte: place });", "  if (false) points.push({ rang: 1, ton: 'alerte', texte: place });"],
   ['la place de la base n est plus lue', SERVEUR, "await sb.rpc('place_de_la_base')", "await sb.rpc('place_de_la_maison')"],

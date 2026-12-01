@@ -94,7 +94,7 @@ const BRANCHEMENTS = [
   ['les regles d argent de la Caisse sont a leur place', (l) => {
     const c = sansCommentaires(l(CAISSE));
     return c.includes('const checkout = async (mndPay?: DemandeMndPay) => {') && c.includes('if (!mndPay && resteApresParts > 0 && (!pay || especesCourtes)) return;')
-      && c.includes('venteGamme(l.key.slice(2), l.qty, inv.number, dateVente, branch.id)') && c.includes('const monnaie = renduDeMonnaie(duEnEspeces, donne);')
+      && c.includes('venteGamme(l.key.slice(2), l.qty, inv.number, dateVente, branch.id, { pieceId: inv.id })') && c.includes('const monnaie = renduDeMonnaie(duEnEspeces, donne);')
       && c.includes("const habituel = moyenHabituel(invoices, clientId, moyensDeLaCaisse);") && c.includes('const offreProposee = offreAProposer(offresDeLaBranche, lignesRemisables, { codeTape });');
   }],
   ['la journee lit le juge pur ; « Encaisser » ouvre la vente, le reste d une piece ouvre sa facture', (l) => {

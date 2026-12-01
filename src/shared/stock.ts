@@ -3,6 +3,7 @@ import { productsStore, type Product } from './catalog';
 import { declareChampsDerives } from './file-d-attente';
 import { coutMoyenPondere } from './centrale-d-achat-pur';
 import { quantitePourLaTete } from './achats-simples-pur';
+import { idDeLaSortieDeVente, idLibreDeLaSortie, quantitesParProduit } from './la-gamme-sort-du-stock-pur';
 
 /* LE STOCK & LES ACHATS — le compagnon du catalogue.
 
@@ -444,13 +445,27 @@ const catalogDe = (produitIds: Iterable<string>): Set<string> => {
     et le miroir recalculé pour les produits touchés. C'est la SEULE porte
     d'écriture du journal : le Laboratoire l'emprunte aussi, au lieu de pousser
     lui-même et d'oublier le miroir. */
-export function ecrireMouvements(liste: Omit<MouvementStock, 'id'>[]): void {
+export function ecrireMouvements(liste: (Omit<MouvementStock, 'id'> & { id?: string })[]): void {
   if (!liste.length) return;
-  mouvementsStockStore.set((prev) => [...prev, ...liste.map((m) => ({ id: `mvt-${uid()}`, ...m }))]);
+  /* UN IDENTIFIANT DONNÉ NE S'ÉCRIT QU'UNE FOIS (1er décembre 2026, audit
+     A11) : la sortie d'une vente porte celui de sa pièce et de son produit
+     (`idDeLaSortieDeVente`), et la base peut l'avoir écrite avant ce poste.
+     La ligne déjà là reste ; sinon le journal la compterait deux fois. */
+  mouvementsStockStore.set((prev) => {
+    const vus = new Set(prev.map((m) => m.id));
+    const neufs: MouvementStock[] = [];
+    for (const m of liste) {
+      const id = m.id ?? `mvt-${uid()}`;
+      if (vus.has(id)) continue;
+      vus.add(id);
+      neufs.push({ ...m, id });
+    }
+    return neufs.length ? [...prev, ...neufs] : prev;
+  });
   recalculeMiroir(catalogDe(liste.map((m) => m.produitId)));
 }
 
-const ecrireMouvement = (m: Omit<MouvementStock, 'id'>): void => ecrireMouvements([m]);
+const ecrireMouvement = (m: Omit<MouvementStock, 'id'> & { id?: string }): void => ecrireMouvements([m]);
 
 /** LE REMBOBINAGE PAR RÉFÉRENCE — la primitive commune. Un rituel dés-honoré
     (`rdv:<id>`), une fabrication annulée (`prep:<id>`), une facture supprimée
@@ -734,10 +749,26 @@ export const fichePourGamme = (catalogProductId: string, branchId?: string): Pro
   return (branchId ? fiches.find((p) => p.branchId === branchId) : undefined) ?? fiches[0];
 };
 
+/** LA PIÈCE QUI PORTE LA VENTE (1er décembre 2026, audit A11). Donnée, la
+    sortie prend l'identifiant de la pièce et du produit : la base (0269)
+    écrit LA MÊME quand la pièce passe « payée », et une vente rejouée ne
+    s'écrit pas deux fois. `enPlus` : une vente de plus sur une pièce déjà
+    là (« Encaisser » reprend la pièce du rituel) prend la ligne libre
+    suivante, `…-2`, au lieu de se confondre avec la première. */
+export type PieceDeLaVente = { pieceId: string; enPlus?: boolean };
+
+const idDeLaVente = (catalogProductId: string, piece: PieceDeLaVente | undefined): string | undefined => {
+  if (!piece?.pieceId) return undefined;
+  if (!piece.enPlus) return idDeLaSortieDeVente(piece.pieceId, catalogProductId);
+  const ids = new Set(mouvementsStockStore.get().map((m) => m.id));
+  return idLibreDeLaSortie(piece.pieceId, catalogProductId, (id) => ids.has(id));
+};
+
 /** Rend vrai si le mouvement a été écrit ; faux quand la fiche liée n'existe pas
     encore — la Caisse décrémente alors l'ancien compteur, comme avant. */
-export function venteGamme(catalogProductId: string, quantite: number, reference: string, date: string, branchId?: string): boolean {
+export function venteGamme(catalogProductId: string, quantite: number, reference: string, date: string, branchId?: string, piece?: PieceDeLaVente): boolean {
   if (quantite <= 0) return false;
+  const id = idDeLaVente(catalogProductId, piece);
   /* Sans fiche, elle naît ici (`assureLaFiche`) : la vente va au journal. */
   const fiche = assureLaFiche(catalogProductId, branchId, date);
   if (!fiche) {
@@ -746,7 +777,7 @@ export function venteGamme(catalogProductId: string, quantite: number, reference
        compteur, que le miroir effacerait au premier recalcul. Le repli d'une
        Gamme jamais reprise se rejoue au même endroit (voir `rejoueAttente`). */
     if (!tablePrete('stock_produits')) {
-      mettreEnAttente({ k: 'vente', catalogProductId, quantite, reference, date, branchId });
+      mettreEnAttente({ k: 'vente', catalogProductId, quantite, reference, date, branchId, ...(id ? { id } : {}) });
       return true;
     }
     return false;
@@ -754,10 +785,29 @@ export function venteGamme(catalogProductId: string, quantite: number, reference
   /* On ne borne pas à zéro : un stock négatif dit qu'on a vendu plus que ce qui
      était compté, et cette information vaut mieux qu'un zéro rassurant. */
   ecrireMouvement({
+    ...(id ? { id } : {}),
     branchId: fiche.branchId, date, type: 'sortie_vente', produitId: fiche.id,
     quantite: -Math.round(quantite), reference,
   });
   return true;
+}
+
+/** LA GAMME D'UNE PIÈCE SORT EN UNE FOIS PAR PRODUIT (1er décembre 2026,
+    audit A11) : ses lignes réunies par produit (`quantitesParProduit`), une
+    sortie chacune, sous l'identifiant de la pièce. Rend ce qui n'a pas de
+    fiche (produit → quantité) : l'appelant garde l'ancien compteur. */
+export function venteDeLaPiece(
+  piece: { id: string; number: string },
+  lignes: readonly { produitId?: string; qty: number }[],
+  date: string,
+  branchId?: string,
+  enPlus?: boolean,
+): Map<string, number> {
+  const sansFiche = new Map<string, number>();
+  for (const [produitId, q] of quantitesParProduit(lignes)) {
+    if (!venteGamme(produitId, q, piece.number, date, branchId, { pieceId: piece.id, enPlus })) sansFiche.set(produitId, q);
+  }
+  return sansFiche;
 }
 
 /* ---------- Comportement C — la prestation encaissée ---------- */
@@ -997,7 +1047,7 @@ produitsStockStore.subscribe(replanifieMiroir);
 type GesteEnAttente =
   | { k: 'retrait'; refs: string[] }
   | { k: 'rituel'; appt: { id: string; branchId: string; serviceIds: string[]; locks?: number }; date: string }
-  | { k: 'vente'; catalogProductId: string; quantite: number; reference: string; date: string; branchId?: string }
+  | { k: 'vente'; catalogProductId: string; quantite: number; reference: string; date: string; branchId?: string; id?: string }
   | { k: 'cible'; produitId: string; quantite: number; note: string; date: string };
 
 const attenteStockStore = createStore<GesteEnAttente[]>('mnd_stock_attente', []);
@@ -1030,7 +1080,10 @@ function rejoueAttente(): void {
     } else {
       const fiche = assureLaFiche(g.catalogProductId, g.branchId, g.date);
       if (fiche) {
+        /* Sous l'identifiant de sa pièce : si la base l'a déjà sortie
+           (la pièce réglée, 0269), la ligne est là et rien ne double. */
         ecrireMouvement({
+          ...(g.id ? { id: g.id } : {}),
           branchId: fiche.branchId, date: g.date, type: 'sortie_vente',
           produitId: fiche.id, quantite: -Math.round(g.quantite), reference: g.reference,
         });

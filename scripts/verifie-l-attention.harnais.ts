@@ -314,7 +314,7 @@ const caisse = lis('src/apps/trone/routes/clients/actions.tsx');
 dit('l encaissement propose « Avant de partir » avant la Gamme, et note la vente après elle', [true, true],
   [caisse.indexOf('<AvantDePartir branchId={branch.id} produits={produitsBranche} panier={panier} auPanier={auPanier} currency={currency} />') > 0
     && caisse.indexOf('<AvantDePartir ') < caisse.indexOf('{/* ══ LA GAMME AU COMPTOIR'),
-    /venteGamme\(l\.produitId, l\.qty, inv\.number, invDate, branch\.id\);\n      \}\n[^\n]*\n[^\n]*\n      sortLesArticlesVendus\(lignesGamme\);/.test(caisse)]);
+    /venteGamme\(l\.produitId, l\.qty, inv\.number, invDate, branch\.id, \{ pieceId: inv\.id, enPlus: !!pieceDuRituel \}\);\n      \}\n[^\n]*\n[^\n]*\n      sortLesArticlesVendus\(lignesGamme\);/.test(caisse)]);
 const avant = lis('src/apps/trone/routes/clients/AvantDePartir.tsx');
 dit('« Avant de partir » : un toucher ajoute au panier de la Gamme, un second retire ; jamais hors de la fourchette', [true, true],
   [avant.includes('onClick={() => auPanier(produit.id, q > 0 ? -q : 1)}'), avant.includes('x.produit.priceXof >= PRIX_A_LA_CARTE.min && x.produit.priceXof <= PRIX_A_LA_CARTE.max')]);

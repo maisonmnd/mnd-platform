@@ -21,7 +21,8 @@
    les rendez-vous du jour, l'équipe, les dépenses à valider, les tâches de la
    nuit en échec (`conseil_taches_en_echec`), les compteurs de crédits et
    `mnd_settings` (assistants, livreDesCredits, conseil), la place de la base
-   (`place_de_la_base`, 0263, depuis le 1er décembre 2026) ; le lundi, les
+   (`place_de_la_base`, 0263, depuis le 1er décembre 2026), la Gamme, ses
+   fiches et leur journal (audit A11, le même jour) ; le lundi, les
    clientes actives à 90 jours. Toujours par pages de mille lignes. Ce qu'elle
    n'a pas pu lire, la page le dit.
 
@@ -36,6 +37,7 @@ import { heuresDesRappels, rappelDeLaVeilleSeTait } from '../../src/shared/heure
 import { clientesActives, TETES_ACTIVES_JOURS } from '../../src/shared/chiffres-du-mois-pur';
 import { memeCle, noteLeRefus } from '../../src/shared/cle-du-cron-pur';
 import type { PlaceDeLaBase } from '../../src/shared/place-de-la-base-pur';
+import { laGammeEnRayon, type FicheEnRayon, type GammeDuMatin, type MouvementEnRayon } from '../../src/shared/la-gamme-sort-du-stock-pur';
 
 declare const Deno: {
   env: { get(nom: string): string | undefined };
@@ -45,8 +47,9 @@ declare const Deno: {
 /* 2026-11-17-a : la clé du cron se compare à temps constant (memeCle, src/shared/cle-du-cron-pur) ; un refus se note au journal en longueurs seules (noteLeRefus), la réponse 403 ne change pas.
    2026-12-01-a : la place de la base (audit A2, 0263) : `place_de_la_base()` lue chaque matin ; à 400 Mo sur les 500 du plan gratuit, un point qui presse.
    2026-12-01-b : le livre des crédits (audit A8) rend à Opale son compte (`mnd_opale_compte`, plafond 25 $ par défaut) et à Perle le chantier « rendez-vous ».
-   2026-12-01-c : le chiffre du lundi est celui du tableau de bord (audit A10, `clientesActives`, shared/chiffres-du-mois-pur) : ni cliente de passage, ni tête sans locks. */
-const VERSION = '2026-12-01-c';
+   2026-12-01-c : le chiffre du lundi est celui du tableau de bord (audit A10, `clientesActives`, shared/chiffres-du-mois-pur) : ni cliente de passage, ni tête sans locks.
+   2026-12-01-d : la Gamme en rayon (audit A11) : la Gamme, ses fiches et leur journal lus chaque matin ; les produits en rupture ou sous leur seuil, en une ligne qui presse. */
+const VERSION = '2026-12-01-d';
 const ADRESSE = '/trone/#/assistants';
 const ETIQUETTE = 'mnd-conseil';
 /** Un appel à push-notify ne pend jamais au-delà. */
@@ -197,6 +200,29 @@ async function litLesFaits(sb: Base, maintenantMs: number): Promise<FaitsDuConse
     return (data ?? null) as PlaceDeLaBase | null;
   });
 
+  /* LA GAMME EN RAYON (1er décembre 2026, audit A11) : la Gamme de chaque
+     maison, ses fiches et leur journal ; la règle de la page « Régler ». Le
+     nom du produit et son état, rien d'autre. */
+  const gammeEnRayon = await essaie('gamme', null as GammeDuMatin[] | null, async () => {
+    const produits = await parPages((de, a) => sb.from('catalog_products').select('id, branch_id, data').order('id').range(de, a));
+    const fiches = await parPages((de, a) => sb.from('stock_produits').select('id, data').order('id').range(de, a));
+    const mouvements = await parPages((de, a) => sb.from('stock_mouvements').select('id, data').order('id').range(de, a));
+    const lues = fiches.map((l) => ({ ...(l.data ?? {}), id: String(l.id) }) as FicheEnRayon);
+    const journal = mouvements.map((l) => (l.data ?? {}) as MouvementEnRayon);
+    const rendu: GammeDuMatin[] = [];
+    for (const maison of [...new Set(produits.map((p) => String(p.branch_id ?? '')))]) {
+      const siens = produits.filter((p) => String(p.branch_id ?? '') === maison);
+      const enRayon = laGammeEnRayon({
+        produits: siens.map((p) => ({ id: String(p.id), stock: p.data?.stock, categoryId: p.data?.categoryId })), fiches: lues, mouvements: journal, branchId: maison,
+      });
+      for (const p of siens) {
+        const e = enRayon.get(String(p.id));
+        if (e) rendu.push({ nom: String(p.data?.name ?? ''), etat: e.etat, ...(e.horsDuStock ? { horsDuStock: true } : {}) });
+      }
+    }
+    return rendu;
+  });
+
   /* Le lundi : les clientes actives, la définition du tableau de bord (`clientesActives`,
      shared/chiffres-du-mois-pur) : les têtes venues dans les 90 derniers jours, ni de
      passage, ni sans locks. Les fiches ne se lisent que pour ces deux marques. */
@@ -223,6 +249,7 @@ async function litLesFaits(sb: Base, maintenantMs: number): Promise<FaitsDuConse
     actives90,
     envoisMeta,
     placeDeLaBase,
+    gammeEnRayon,
     lacunes: [...new Set(lacunes)],
   };
 }

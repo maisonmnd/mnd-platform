@@ -23,6 +23,7 @@ import {
   type ReglagesDuLivre,
 } from './maison-intelligente-pur';
 import { alerteDuMatin, type PlaceDeLaBase } from './place-de-la-base-pur';
+import { pointDuStockDuMatin, type GammeDuMatin } from './la-gamme-sort-du-stock-pur';
 
 export const VERSION_DU_CONSEIL = '2026-11-02-a';
 /** Le nombre de lignes de « Ce qui presse » : le reste se compte. */
@@ -71,6 +72,9 @@ export type FaitsDuConseil = {
   /** LA PLACE DE LA BASE (1er décembre 2026, audit A2) : ce que rend
       `place_de_la_base()` (0263), un poids et des noms de tables. */
   placeDeLaBase?: PlaceDeLaBase | null;
+  /** LA GAMME EN RAYON (1er décembre 2026, audit A11) : chaque produit de la
+      Gamme, son nom au catalogue et son état (la règle de la page « Régler »). */
+  gammeEnRayon?: GammeDuMatin[] | null;
 };
 
 /** Les messages Meta du jour, vus par la porte d'Opale. */
@@ -95,6 +99,7 @@ export const LACUNES_DITES: Record<string, string> = {
   journal: 'le journal', rdv: 'les rendez-vous du jour', equipe: "l'équipe", depenses: 'les dépenses', taches: 'les tâches de la nuit',
   compteurs: 'les compteurs de crédits', actives: 'les clientes actives', reglages: 'les réglages',
   envois: 'les messages Meta', place: 'la place de la base',
+  gamme: 'le stock de la Gamme',
 };
 
 /** CE QU'OPALE A RETENU, en peu de mots : le motif de la porte réduit à sa
@@ -295,6 +300,11 @@ function pointsQuiPressent(f: FaitsDuConseil, maintenantMs: number, livre: Retur
   /* ⑤ Les dépenses à valider. */
   const dep = entier(f.depensesAValider);
   if (dep > 0) points.push({ rang: 5, ton: 'attention', texte: dep === 1 ? 'Une dépense attend sa validation.' : `${dep} dépenses attendent leur validation.` });
+
+  /* ⑤ bis LA GAMME EN RAYON (1er décembre 2026, audit A11) : en une ligne,
+     chaque matin, les produits en rupture ou sous leur seuil. */
+  const gamme = pointDuStockDuMatin(f.gammeEnRayon);
+  if (gamme) points.push({ rang: 5, ton: gamme.ton, texte: gamme.texte });
 
   /* ⑥ Les places tenues sans réponse. */
   const places = (f.cartes ?? []).filter((c) => c.genre === 'place-tenue' && decisionEnAttente({ tranchee: (c.tranchee ?? null) as Parameters<typeof decisionEnAttente>[0]['tranchee'], echeance: c.echeance ?? null }, maintenantMs)).length;

@@ -118,7 +118,7 @@ const caisse = source('src/apps/trone/routes/vente/Caisse.tsx');
 /* ══ #6 — LES TROIS DEFAUTS DE L'INVENTAIRE ══ */
 dit(6, 'la barre du pouce garde la trace ; le stock se date de la vente ; l alerte de devise lit le bon reglage', [true, true, true], [
   /\|\| \(pay !== MND && resteApresParts > 0 && !traceDuMoyenOk\)( \|\| \(pay !== MND && quiManque\))?\}/.test(caisse),
-  /venteGamme\(l\.key\.slice\(2\), l\.qty, inv\.number, dateVente, branch\.id\)/.test(caisse),
+  /venteGamme\(l\.key\.slice\(2\), l\.qty, inv\.number, dateVente, branch\.id, \{ pieceId: inv\.id \}\)/.test(caisse),
   /\{fxOnEff\n\s*\? `Aucune caisse en \$\{payCurrency\}/.test(caisse),
 ]);
 
