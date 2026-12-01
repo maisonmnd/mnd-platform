@@ -137,15 +137,20 @@ await cdp('Page.navigate', { url: `http://127.0.0.1:${port}/trone.html#/caisse` 
 await attend(8000);
 
 /* ── 1. LE TICKET : elle, son geste, en espèces ── */
+/* LA CAISSE SIMPLIFIÉE (1er décembre 2026) : la page ouvre sur la journée ; une vente
+   part de « Nouvelle vente », son catalogue complet est à un toucher, « Le paiement »
+   est toujours ouvert, et « Ticket suivant » se dit « Revenir à la caisse ». */
 const encaisse = async (qui, nom, geste, montant) => {
+  await clique('button', 'Nouvelle vente');
+  await attend(700);
   await tape('.trc-clientpick input', qui);
   await attend(400);
   const prise = await clique('.trc-clientpick__opt', nom);
   await attend(600);
+  await evalue(`(() => { const c = document.querySelector('.trv-catall'); if (c && c.getAttribute('aria-expanded') !== 'true') c.click(); return true; })()`);
+  await attend(400);
   const pris = await clique('.trv-pick', geste);
   await attend(600);
-  await clique('.trv-etape__ligne', 'Comment elle paie');
-  await attend(300);
   const especes = await clique('.trv-pay', 'Espèces');
   await attend(400);
   /* Le bouton du pied du ticket : l'onglet « Encaisser » porte le même mot. */
@@ -154,7 +159,7 @@ const encaisse = async (qui, nom, geste, montant) => {
   return prise && pris && especes && ok;
 };
 const siens = async (c = 'cl-pa') => ((await lis('trone::mnd_appointments')) ?? []).filter((a) => a.clientId === c && a.date > jourPlus(0));
-dit('la caisse s ouvre', await evalue(`!!document.querySelector('.trv-pick')`));
+dit('la caisse s ouvre sur la journée', await evalue(`!!document.querySelector('.trv-ach-bonjour')`));
 dit('Paule A. règle son lavage en espèces', await encaisse('Paule', 'Paule A.', 'Lavage du banc', '10'));
 dit('l écran de réussite paraît', await evalue(`!!document.querySelector('.trv-reussite')`));
 
@@ -222,17 +227,17 @@ dit('une autre place déplace le même rendez-vous, sans en poser un second', po
 dit('la pastille dit « Suggéré · changé »', (await pastille()) === 'Suggéré · changé', await pastille());
 
 /* ── 5. « TICKET SUIVANT » : LA CONFIRMATION PART, UNE FOIS ── */
-dit('« Ticket suivant » passe par la carte', await clique('.trv-reussite__boutons button', 'Ticket suivant'));
+dit('« Revenir à la caisse » passe par la carte', await clique('.trv-reussite__boutons button', 'Revenir à la caisse'));
 await attend(900);
 p = (await siens())[0];
 dit('le drapeau tombe : la confirmation-rdv le balaiera, une fois', !!p && !('sansConfirmation' in p), JSON.stringify({ sans: p?.sansConfirmation }));
-dit('le ticket suivant repart', !(await evalue(`!!document.querySelector('.trv-reussite')`)));
+dit('la journée revient, l écran de réussite est parti', await evalue(`!document.querySelector('.trv-reussite') && !!document.querySelector('.trv-ach-bonjour')`));
 
 /* ── 6. SON RENDEZ-VOUS DÉJÀ POSÉ SE MONTRE ── */
 dit('un second lavage se règle', await encaisse('Paule', 'Paule A.', 'Lavage du banc', '10'));
 dit('son rendez-vous déjà posé se montre, toujours suggéré', (await pastille()) === 'Suggéré' && (await texte('.trv-prochain__pourquoi')).startsWith('Un rituel, un seul prochain rendez-vous'), `${await pastille()} · ${await texte('.trv-prochain__pourquoi')}`);
 dit('« Ce qu elle reçoit » : rien de plus', (await texte('.trv-prochain__quand')).startsWith('Rien de plus'), await texte('.trv-prochain__quand'));
-dit('« Ticket suivant »', await clique('.trv-reussite__boutons button', 'Ticket suivant'));
+dit('« Revenir à la caisse »', await clique('.trv-reussite__boutons button', 'Revenir à la caisse'));
 await attend(800);
 dit('... sans rien ajouter au carnet', (await siens()).length === 1, (await siens()).length);
 
@@ -242,7 +247,7 @@ dit('pas de date en grand : rien n est posé d office', (await enGrand()) === 'R
 const sesPlaces = await evalue(`document.querySelectorAll('.trv-prochain__carte .trv-prochain__place').length`);
 dit('... trois places à toucher', sesPlaces > 0 && sesPlaces <= 3, sesPlaces);
 await capture('caisse-premiere-venue', 1280, 1400, false);
-dit('« Ticket suivant » ferme sans rien poser', await clique('.trv-reussite__boutons button', 'Ticket suivant'));
+dit('« Revenir à la caisse » ferme sans rien poser', await clique('.trv-reussite__boutons button', 'Revenir à la caisse'));
 await attend(800);
 dit('... aucun rendez-vous pour elle', (await siens('cl-ib')).length === 0, (await siens('cl-ib')).length);
 

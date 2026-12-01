@@ -91,9 +91,16 @@ const caisse = source('src/apps/trone/routes/vente/Caisse.tsx');
 /* ══ #5 — LE CABLAGE DE LA CAISSE ══ */
 {
   const fin = caisse.lastIndexOf('</TempsDeLaCaisse>');
-  dit(5, 'les trois temps, la recherche, a encaisser maintenant, l offre proposee, la monnaie, la reussite', [true, true, true, true, true, true, true, true], [
-    /<TempsDeLaCaisse titre="Le ticket"/.test(caisse) && /<TempsDeLaCaisse titre="Les remises"/.test(caisse) && /<TempsDeLaCaisse titre="Comment elle paie"/.test(caisse),
-    /aEncaisserMaintenant\(carnet, \{ aujourdhui: todayIso\(\), maintenantMin,/.test(caisse),
+  /* LA CAISSE SIMPLIFIEE (1er decembre 2026, maquette USxu8Cio..., « construis ») :
+     les trois temps replies sont trois blocs toujours ouverts (« Le ticket »
+     se dit « Ce qu'elle prend », « Comment elle paie » se dit « Le paiement ») ;
+     « a encaisser maintenant » est devenu la page d'ouverture, la journee
+     (`caisse/LaJournee`, `lignesDeLaJournee`). Le reste des arbitrages du
+     24 octobre tient tel quel. */
+  const journee = source('src/apps/trone/routes/vente/caisse/LaJournee.tsx');
+  dit(5, 'les trois blocs, la journee, l offre proposee, la monnaie, la reussite', [true, true, true, true, true, true, true, true], [
+    /<TempsDeLaCaisse titre="Ce qu’elle prend"/.test(caisse) && /<TempsDeLaCaisse titre="Les remises"/.test(caisse) && /<TempsDeLaCaisse titre="Le paiement"/.test(caisse),
+    /lignesDeLaJournee\(carnet, \{ aujourdhui, maintenantMin, pieces: invoices, duXof: \(a\) => apptDueXof\(a, svcById\) \}\)/.test(journee) && /\{vue === 'jour' && \(\n\s*<LaJournee/.test(caisse),
     /const offreProposee = offreAProposer\(offresDeLaBranche, lignesRemisables, \{ codeTape \}\);/.test(caisse) && /onClick=\{\(\) => setCodeTape\(offreProposee\.offre\.code \?\? ''\)\}/.test(caisse),
     /const habituel = moyenHabituel\(invoices, clientId, moyensDeLaCaisse\);/.test(caisse) && /if \(!payTouche\.current\) setPay\(habituel \?\? ''\);/.test(caisse),
     /const \[pay, setPay\] = useState<PaymentMethod>\(''\);/.test(caisse),

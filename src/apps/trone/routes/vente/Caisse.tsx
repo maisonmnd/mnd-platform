@@ -45,7 +45,7 @@ import { cheminDeLaConversation } from '../../../../shared/conversations';
 import { RattacherUneCarte } from './RattacherUneCarte';
 import { leTicket, versementsDuTicket, ceQueLeRendezVousRecoit, lArgentDejaRecu, aDejaSaPiece, remiseDeLaLigneDuTicket, remiseDeLaLigneTenue, PALIER_DU_CODE_XOF, libelleDuCode } from './encaissement-pur';
 import { remisesDuPapier } from './pdf-de-la-piece';
-import { aEncaisserMaintenant, billetsRonds, moyenHabituel, offreAProposer, renduDeMonnaie } from './caisse-fluide-pur';
+import { billetsRonds, moyenHabituel, offreAProposer, renduDeMonnaie } from './caisse-fluide-pur';
 import { ditCeQuiManque, familleDeTrace, traceAEcrire, traceSuffit, type TraceDuMoyen } from '../../../../shared/trace-du-moyen-pur';
 import { ChampsDeLaTrace } from './TraceDuMoyen';
 import { useStaff, adresseDe, useSubscribers, usePlans, contratPourLaDate } from '../equipe/data';
@@ -65,6 +65,7 @@ import { CLE_DE_LA_PIECE, enRouteAilleurs } from '../../../../shared/une-piece-u
 import { noteLaPiecePartie } from '../../../../shared/une-piece-un-message';
 import { PanneauMndPay } from './MndPay';
 import { DepenseEnUnePhrase } from '../finances/DepenseEnUnePhrase';
+import LaJournee, { LesRestesDus } from './caisse/LaJournee';
 
 /** La tuile MND PAY dans la grille des moyens : un moyen à part, qui ne
     s'encaisse pas d'un bouton mais par la confirmation du prestataire. */
@@ -102,22 +103,22 @@ const todayIso = () => {
   return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
 };
 
-/** UN TEMPS DE LA CAISSE — 24 octobre 2026 (maquette EUoSyHQd…) : un seul
-    ouvert à la fois, le temps fermé garde son résumé, comme « Encaisser le
-    rituel » du 17 octobre. */
-function TempsDeLaCaisse({ titre, resume, etat, fait, ouvert, onBascule, children }: {
+/** UN BLOC DE LA VENTE — 1er décembre 2026 (la Caisse simplifiée, maquette
+    USxu8Cio…). Né « temps de la caisse » le 24 octobre (maquette EUoSyHQd…) :
+    trois temps repliés, un seul ouvert. Les quatre blocs d'une vente sont
+    désormais visibles ENSEMBLE : presque un ticket sur deux porte une remise,
+    elle se voit sans rien déplier. Le bloc garde son titre et son état ; son
+    résumé et sa bascule ne servent plus (les appelants les passent encore). */
+function TempsDeLaCaisse({ titre, etat, fait, children }: {
   titre: string; resume: string; etat: string; fait: boolean; ouvert: boolean; onBascule: () => void; children: React.ReactNode;
 }) {
   return (
-    <section className={`trv-etape ${ouvert ? 'is-open' : ''}`}>
-      <button type="button" className="trv-etape__ligne" aria-expanded={ouvert} onClick={onBascule}>
-        <span style={{ minWidth: 0 }}>
-          <span className="trv-etape__titre">{titre}</span>
-          <span className={`trv-etape__resume ${fait ? 'is-fait' : ''}`}>{resume}</span>
-        </span>
+    <section className="trv-stk-bloc trv-vente__bloc">
+      <div className="trv-vente__titre">
+        <span className="trv-stk-bloc__t">{titre}</span>
         <span className={`trv-etape__etat ${fait ? 'is-ok' : ''}`}>{etat}</span>
-      </button>
-      {ouvert && <div className="trv-etape__corps">{children}</div>}
+      </div>
+      <div className="trv-vente__corps">{children}</div>
     </section>
   );
 }
@@ -347,6 +348,11 @@ export default function Caisse() {
      rendue, et un écran qui dit que c'est encaissé. */
   const [tempsOuvert, setTempsOuvert] = useState<'ticket' | 'remises' | 'paie' | ''>('ticket');
   const bascule = (t: 'ticket' | 'remises' | 'paie') => setTempsOuvert((cur) => (cur === t ? '' : t));
+  /* ══ LA CAISSE SIMPLIFIÉE — 1er décembre 2026 (maquette USxu8Cio…) ═══════
+     La Caisse ouvre sur la journée ; une vente, les restes dus et « Plus »
+     sont ses autres vues. Le catalogue complet ne s'ouvre qu'à la demande. */
+  const [vue, setVue] = useState<'jour' | 'vente' | 'restes' | 'plus'>('jour');
+  const [catalogueOuvert, setCatalogueOuvert] = useState(false);
   const [recherche, setRecherche] = useState('');
   const [donneStr, setDonneStr] = useState('');
   /* Le rendez-vous touché dans « À encaisser maintenant » : il se pose au
@@ -540,8 +546,6 @@ export default function Caisse() {
   const nbOffre = groups.reduce((s, g) => s + g.items.length, 0);
 
   /* Repli des catégories — la liste des prestations peut être longue. */
-  const allCollapsed = groups.length > 0 && groups.every((g) => collapsed.has(g.key));
-  const toggleAllGroups = () => setCollapsed(allCollapsed ? new Set() : new Set(groups.map((g) => g.key)));
   const toggleGroup = (key: string) =>
     setCollapsed((prev) => { const n = new Set(prev); if (n.has(key)) n.delete(key); else n.add(key); return n; });
 
@@ -775,13 +779,9 @@ export default function Caisse() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [clientId, habituel]);
   useEffect(() => { setDonneStr(''); }, [pay]);
-  /* À ENCAISSER MAINTENANT (arbitrage 1) : du jour, au fauteuil ou fini, pas
-     encore réglé, le plus ancien en premier. */
-  const maintenantMin = new Date().getHours() * 60 + new Date().getMinutes();
-  const aEncaisser = useMemo(
-    () => aEncaisserMaintenant(carnet, { aujourdhui: todayIso(), maintenantMin, dejaSaPiece: (a) => aDejaSaPiece(a, invoices), duXof: (a) => apptDueXof(a, svcById) }),
-    [carnet, invoices, svcById, maintenantMin],
-  );
+  /* « À ENCAISSER MAINTENANT » (arbitrage 1 du 24 octobre) EST DEVENU LA
+     JOURNÉE (1er décembre 2026) : la page d'ouverture de la Caisse, une ligne
+     par cliente du jour (`caisse/LaJournee`, `lignesDeLaJournee`). */
   /* LA CASE UNIQUE : une cliente, une prestation, un produit ou une formation. */
   const trouves = useMemo(() => {
     const q = recherche.trim().toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '');
@@ -817,6 +817,35 @@ export default function Caisse() {
     setRecuHint(null);
     setWaHint(null);
     setTempsOuvert('ticket');
+    /* Après « Encaissé », on revient à la journée : la ligne passe à
+       « Réglé », les trois chiffres bougent (1er décembre 2026). */
+    setVue('jour');
+  };
+  /** QUITTER UNE VENTE SANS L'ENCAISSER : le ticket repart vide, comme après
+      un encaissement, pour que la vente suivante ne porte rien de celle-ci
+      (ni une ligne posée à la main, ni une remise, ni un pourboire). */
+  const quitteLaVente = () => {
+    ticketSuivant();
+    setCart({});
+    setTraceCaisse({});
+    setDateVente(todayIso());
+    setApptToSettle('');
+    setGlobalDisc(0);
+    setGlobalDiscXof(0);
+    setRemiseGamme(0);
+    setCodeTape('');
+    setAvoirStr('0');
+    setPourboireStr('0');
+    setParts([]);
+    setPartStr('');
+    setRecherche('');
+    setCatalogueOuvert(false);
+  };
+  /** Une ligne de la journée ou des restes dus ouvre SA vente, déjà remplie. */
+  const ouvreLeRendezVous = (rdvId: string, cliente: string) => {
+    quitteLaVente();
+    prendsLeRendezVous(rdvId, cliente);
+    setVue('vente');
   };
   const changeDeCliente = (id: string) => {
     if (id !== clientId) {
@@ -1293,57 +1322,120 @@ export default function Caisse() {
       <PageHead
         eyebrow={`Caisse · ${branch.name}`}
         title="Caisse."
-        actions={
-          <label style={{ display: 'flex', alignItems: 'center', gap: 10, fontFamily: 'var(--font-sans)', fontSize: 10, letterSpacing: '.16em', textTransform: 'uppercase', color: 'var(--ink-soft)' }}>
-            Caisse active
-            {hasCashbox && !peutChangerPos ? (
-              <span title={proposeePos.pourquoi} style={{ fontFamily: 'var(--font-serif)', fontSize: 15, color: 'var(--color-indigo)', textTransform: 'none', letterSpacing: 0 }}>
-                {pay ? activeCashbox : 'selon le moyen'}
-              </span>
-            ) : hasCashbox ? (
-              <select
-                className="mnd-select"
-                value={activeCashbox}
-                onChange={(e) => { setCashbox(e.target.value); setCaisseTouchee(true); }}
-                style={{ fontFamily: 'var(--font-serif)', fontSize: 15, color: 'var(--color-indigo)' }}
-              >
-                {/* Jamais la caisse d'un autre caissier à qui n'est pas la direction. */}
-                {caissesAuChoix(eligibleBoxes, { staffId: maFiche?.id, estDirection, anneePassee: false, garder: activeCashbox }).map((c) => (
-                  <option key={c.id} value={c.name}>{c.name}</option>
-                ))}
-                {/* La caisse du paiement qui naîtra à l'encaissement. */}
-                {caisseANaitre && !eligibleBoxes.some((c) => c.name === activeCashbox) && <option value={activeCashbox}>{activeCashbox}</option>}
-              </select>
-            ) : (
-              <span style={{ fontFamily: 'var(--font-serif)', fontSize: 13, color: 'var(--ink-soft)', textTransform: 'none', letterSpacing: 0 }}>
-                {fxOnEff
-                  ? `Aucune caisse en ${payCurrency}, créez-en une dans Dépenses`
-                  : 'Aucune caisse, créez-en une dans Dépenses'}
-              </span>
-            )}
-          </label>
-        }
       />
 
-      {/* PLUS DE BARRE « Encaisser | Journal de caisse » (4 novembre 2026) :
-          le journal du jour vit dans Finances › La journée. */}
-      <div className="trv-lien-journee">
-        <button type="button" className="trv-linkbtn" onClick={() => navigate('/la-journee')}>La caisse du jour et la clôture de Grenat : Finances › La journée ›</button>
-        {/* LES POURBOIRES DE L'ÉQUIPE (5 novembre 2026) : « c'est quelque part
-            dans l'encaissement, et ce n'est pas facile à voir » (Yéman). */}
-        {voitLesPourboires && (
-          <button type="button" className="trv-linkbtn" data-lien="pourboires" onClick={() => navigate('/pourboires')}>Les pourboires de l’équipe : Équipe › Les pourboires ›</button>
-        )}
-      </div>
-      {/* UNE DÉPENSE EN UNE PHRASE (5 novembre 2026, maquette des dépenses
-          préparées) : en tête seulement, à part du ticket. */}
-      <DepenseEnUnePhrase ou="caisse" />
-        <>
-        {/* LA CLIENTE ET LA LONGUEUR EN TÊTE (maquette écran 3) : le rush
-            commence par QUI, pas par le catalogue. La cliente choisie se dit
-            en chip ; « Changer » rouvre le sélecteur. La longueur — quand une
-            prestation du ticket s'y facture — commande le prix : elle se
-            choisit AVANT, pas au fond de la colonne. */}
+      {/* ══ LA CAISSE SIMPLIFIÉE — 1er décembre 2026 ════════════════════════
+          « Fais la maquette de la Caisse sur le même plan », puis « construis »
+          (Yéman ; maquette USxu8CioroPpJoacuzdVRu, ses douze « oui »). Le plan
+          des Achats et du Stock : la Caisse ouvre sur LA JOURNÉE (trois
+          chiffres, une ligne par cliente du jour, `caisse/LaJournee`) ; une
+          vente est une fiche en quatre blocs visibles ensemble (Elle, Ce
+          qu'elle prend, Les remises, Le paiement) ; les restes dus ont leur
+          vue ; « Plus » range ce qui sert moins souvent.
+
+          AUCUNE RÈGLE D'ARGENT N'A BOUGÉ : le ticket, les remises, la caisse
+          de chaque moyen, la pièce et `checkout` sont ceux d'avant, ligne pour
+          ligne. Les morceaux d'écran ont seulement changé de place. Ce qui
+          était validé le 24 octobre reste : le moyen habituel, la monnaie à
+          rendre, l'offre proposée, la barre du bas, l'écran « Encaissé ». */}
+      {vue === 'jour' && (
+        <LaJournee
+          onEncaisser={ouvreLeRendezVous}
+          onNouvelle={() => { quitteLaVente(); setVue('vente'); }}
+          onRestes={() => setVue('restes')}
+          onPlus={() => setVue('plus')}
+        />
+      )}
+      {vue === 'restes' && <LesRestesDus onRetour={() => setVue('jour')} onEncaisser={ouvreLeRendezVous} />}
+      {vue === 'plus' && (
+        <div className="trv-ach">
+          <div className="trv-ach-tete">
+            <p className="trv-ach-bonjour">Ce qui sert moins souvent reste là.</p>
+            <button type="button" className="trv-ach-lien" onClick={() => setVue('jour')}>Revenir à la caisse</button>
+          </div>
+          {/* PLUS DE BARRE « Encaisser | Journal de caisse » (4 novembre 2026) :
+              le journal du jour vit dans Finances › La journée. */}
+          <div className="trv-lien-journee">
+            <button type="button" className="trv-linkbtn" data-lien="factures" onClick={() => navigate('/factures')}>Factures et devis : toutes les pièces ›</button>
+            <button type="button" className="trv-linkbtn" data-lien="journee" onClick={() => navigate('/la-journee')}>La caisse du jour et la clôture de Grenat : Finances › La journée ›</button>
+            {/* LES POURBOIRES DE L'ÉQUIPE (5 novembre 2026) : « c'est quelque part
+                dans l'encaissement, et ce n'est pas facile à voir » (Yéman). */}
+            {voitLesPourboires && (
+              <button type="button" className="trv-linkbtn" data-lien="pourboires" onClick={() => navigate('/pourboires')}>Les pourboires de l’équipe : Équipe › Les pourboires ›</button>
+            )}
+          </div>
+          {/* UNE DÉPENSE EN UNE PHRASE (5 novembre 2026, maquette des dépenses
+              préparées) : à part du ticket ; sous « Plus » depuis le 1er décembre. */}
+          <DepenseEnUnePhrase ou="caisse" />
+          <p className="trv-stk-sous">La date d’une vente, la caisse et la devise se règlent dans le bloc « Le paiement » de la vente.</p>
+        </div>
+      )}
+      {vue === 'vente' && (
+        <div className="trv-vente">
+          <div className="trv-ach-tete">
+            <button type="button" className="trv-ach-lien" onClick={quitteLaVente}>Revenir à la caisse</button>
+            {!reussite && <span className="trv-stk-sous">{apptToSettle ? 'Un rendez-vous' : 'Vente sans rendez-vous'}</span>}
+          </div>
+          {reussite ? (
+              <div className="trv-reussite" aria-live="polite">
+                <span className="trv-reussite__coche">Encaissé</span>
+                <span className="trv-reussite__montant">{reussite.montant}</span>
+                <p>{reussite.detail}</p>
+                {recuHint && <p>{recuHint}</p>}
+                {waHint && <p>{waHint}</p>}
+                {/* SON PROCHAIN RITUEL, LA MÊME CARTE QUE « C'EST RÉGLÉ » (4 novembre
+                    2026, maquette du prochain rituel à l'encaissement, v2) :
+                    proposé, validé d'un toucher. « Ticket suivant » passe par la
+                    carte : un rendez-vous non validé se demande, un rendez-vous
+                    validé reçoit sa seule confirmation. Sans fiche, comme avant. */}
+                {reussite.clientId ? (
+                  <SonProchainRituel
+                    key={reussite.invoiceId}
+                    clientId={reussite.clientId}
+                    serviceIds={reussite.serviceIds}
+                    jour={reussite.jour}
+                    longueur={reussite.longueur}
+                    rituelId={reussite.rituelId}
+                    onALaMain={(initial) => setRdvPour(initial)}
+                    onFerme={ticketSuivant}
+                  >
+                    {({ carte, pied, terminer, plein }) => (
+                      <>
+                        <div className="trv-reussite__boutons">
+                          <Button variant={plein ? 'copper' : 'ghost'} onClick={terminer}>Revenir à la caisse</Button>
+                          <Button variant="ghost" onClick={() => navigate(`/factures?id=${reussite.invoiceId}`)}>Voir la pièce</Button>
+                        </div>
+                        {pied && <div className="trv-prochain__pied">{pied}</div>}
+                        {carte}
+                      </>
+                    )}
+                  </SonProchainRituel>
+                ) : (
+                  <div className="trv-reussite__boutons">
+                    <Button variant="copper" onClick={ticketSuivant}>Revenir à la caisse</Button>
+                    <Button variant="ghost" onClick={() => navigate(`/factures?id=${reussite.invoiceId}`)}>Voir la pièce</Button>
+                  </div>
+                )}
+              </div>
+          ) : (
+          <>
+          <div className="trv-stk-fichetete">
+            <div style={{ minWidth: 0 }}>
+              <h3 className="trv-stk-fichetete__nom">{posClient?.name ?? 'Nouvelle vente'}</h3>
+              <span className="trv-stk-sous">{lines.length ? lines.map((l) => l.n).join(' + ') : 'Rien encore sur le ticket.'}</span>
+            </div>
+            <div>
+              <div className="trv-stk-fichetete__n">{fmtMoney(aPayerXof, currency)}</div>
+              <div className="trv-stk-sous" style={{ textAlign: 'right' }}>à payer</div>
+            </div>
+          </div>
+          <div className="trv-stk-blocs trv-vente__blocs">
+            <section className="trv-stk-bloc trv-vente__bloc">
+              <div className="trv-vente__titre"><span className="trv-stk-bloc__t">Elle</span></div>
+              {/* LA CLIENTE ET LA LONGUEUR (maquette écran 3) : le rush commence
+                  par QUI. La cliente choisie se dit en chip ; « Changer » rouvre
+                  le sélecteur. La longueur, quand une prestation du ticket s'y
+                  facture, commande le prix : elle se choisit AVANT. */}
         <div className="trv-poshead">
           <div className="trv-poshead__row">
             <span className="trv-poshead__lb">Cliente</span>
@@ -1377,178 +1469,12 @@ export default function Caisse() {
             </div>
           )}
         </div>
-
-        <div className="trv-pos-grid">
-          {/* — l'offre — */}
-          <div className="trv-pos-offre">
-            {/* LA CASE UNIQUE ET CE QUI EST À ENCAISSER MAINTENANT (24 octobre
-                2026, maquette EUoSyHQd…) : la Caisse ouvre sur ce qui attend
-                au comptoir, avant même de chercher un nom. */}
-            <div className="trv-maintenant">
-              <input className="mnd-input trv-recherche" type="search" value={recherche} onChange={(e) => setRecherche(e.target.value)}
-                placeholder="Cliente, prestation ou produit" aria-label="Chercher une cliente, une prestation ou un produit" />
-              {(trouves.clientes.length > 0 || trouves.articles.length > 0) && (
-                <div className="trv-choix-liste">
-                  {trouves.clientes.map((c) => (
-                    <button key={`c-${c.id}`} type="button" className="trv-choix" onClick={() => { changeDeCliente(c.id); setChangeCliente(false); setRecherche(''); setTempsOuvert('ticket'); }}>
-                      <span><span className="trv-choix__genre">Cliente</span>{c.name}</span>
-                    </button>
-                  ))}
-                  {trouves.articles.map(([cle, it]) => (
-                    <button key={`a-${cle}`} type="button" className="trv-choix" onClick={() => { add(cle); setRecherche(''); setTempsOuvert('ticket'); }}>
-                      <span><span className="trv-choix__genre">{it.kind === 'product' ? 'Produit' : it.kind === 'formation' ? 'Formation' : 'Prestation'}</span>{it.n}</span>
-                      <span className="trv-choix__montant">{it.mode === 'devis' ? 'sur devis' : it.mode === 'variable' ? `dès ${fmtMoney(it.priceXof, currency)}` : fmtMoney(it.priceXof, currency)}</span>
-                    </button>
-                  ))}
-                </div>
-              )}
-              {aEncaisser.length > 0 && (
-                <>
-                  <div className="trv-sec-label trv-sec-label--copper" style={{ margin: '4px 0 0' }}>À encaisser maintenant</div>
-                  <div className="trv-choix-liste">
-                    {aEncaisser.map((a) => {
-                      const nom = clients.find((c) => c.id === a.clientId)?.name ?? a.clientName ?? 'Cliente';
-                      return (
-                        <button key={`m-${a.id}`} type="button" className={`trv-choix ${apptToSettle === a.id ? 'is-on' : ''}`} onClick={() => prendsLeRendezVous(a.id, a.clientId!)}>
-                          <span>
-                            {nom} <small>· {apptLabel(a, svcById)}{a.master ? ` · ${a.master}` : ''}</small>
-                            <small className="trv-choix__etat">{a.status === 'honoré' ? 'honoré' : `depuis ${a.time}`}{a.depositConfirmed && Number(a.depositXof) > 0 ? ` · acompte reçu ${fmtMoney(Number(a.depositXof), currency)}` : ''}</small>
-                          </span>
-                          <span className="trv-choix__montant">{fmtMoney(apptDueXof(a, svcById), currency)}</span>
-                        </button>
-                      );
-                    })}
-                  </div>
-                </>
-              )}
-            </div>
-            {/* Les gestes de la maison — le quotidien à un tap, le catalogue dessous. */}
-            {gestes.length >= 3 && (
-              <div style={{ marginBottom: 20 }}>
-                <div className="trv-sec-label trv-sec-label--copper" style={{ margin: '0 0 10px' }}>Les gestes de la maison</div>
-                <div className="tr-grid tr-grid--2">
-                  {gestes.map((g) => (
-                    <button key={`g-${g.key}`} className="trv-pick" onClick={() => add(g.key)}>
-                      <div className="n">{g.it.n}</div>
-                      <div className="p">
-                        {g.it.mode === 'devis'
-                          ? 'sur devis, montant à saisir au ticket'
-                          : g.it.mode === 'variable'
-                            ? `dès ${fmtMoney(g.it.priceXof, currency)}`
-                            : fmtMoney(g.it.priceXof, currency)}
-                      </div>
-                    </button>
-                  ))}
-                </div>
-              </div>
-            )}
-            {/* LA LIGNE DU CATALOGUE (maquette écran 3) : une seule phrase qui
-                dit combien, et un geste qui ouvre ou referme tout. */}
-            {groups.length > 0 && (
-              <button className="trv-catall" onClick={toggleAllGroups} aria-expanded={!allCollapsed}>
-                <span>Tout le catalogue, {nbOffre} prestation{nbOffre > 1 ? 's' : ''} & produits</span>
-                <span className="trv-catall__go">{allCollapsed ? 'Déplier ▾' : 'Replier ▴'}</span>
-              </button>
-            )}
-            {groups.map((g, gi) => {
-              const [fon, ...rest] = g.label.split(' · ');
-              const open = !collapsed.has(g.key);
-              /* Le bandeau du MONDE quand il change — Atelier, plateau,
-                 Studio, la Gamme, l'Académie. */
-              const nouveauMonde = g.monde && g.monde !== groups[gi - 1]?.monde;
-              return (
-                <div key={g.key} className="trv-catgroup" style={gi > 0 ? { borderTop: '1px solid var(--hairline)', marginTop: 18, paddingTop: 16 } : undefined}>
-                  {nouveauMonde && (
-                    <div style={{ fontFamily: 'var(--font-sans)', fontSize: 10.5, letterSpacing: '.16em', textTransform: 'uppercase', color: 'var(--copper-700)', borderBottom: '2px solid var(--copper-300)', paddingBottom: 6, marginBottom: 12 }}>
-                      {g.monde}
-                    </div>
-                  )}
-                  <div className="trv-catgroup__head" onClick={() => toggleGroup(g.key)} style={{ cursor: 'pointer' }} role="button" title={open ? 'Replier' : 'Déplier'}>
-                    <span style={{ marginRight: 8, color: 'var(--ink-soft)', fontSize: 12, flex: 'none' }}>{open ? '▾' : '▸'}</span>
-                    <span className="trv-catgroup__fon">{fon}</span>
-                    {rest.length > 0 && <span className="trv-catgroup__label">{rest.join(' · ')}</span>}
-                    <span className="trv-catgroup__count">{g.items.length}</span>
-                  </div>
-                  {open && (
-                    <div className="tr-grid tr-grid--2">
-                      {g.items.map((it) => (
-                        <button key={it.key} className="trv-pick" onClick={() => add(it.key)}>
-                          <div className="n">{it.n}</div>
-                          <div className="p">
-                            {it.mode === 'devis'
-                              ? 'sur devis, montant à saisir au ticket'
-                              : it.mode === 'variable'
-                                ? `dès ${fmtMoney(it.priceXof, currency)}`
-                                : fmtMoney(it.priceXof, currency)}
-                          </div>
-                        </button>
-                      ))}
-                    </div>
-                  )}
-                </div>
-              );
-            })}
-          </div>
-
-          {/* — le ticket — */}
-          <div className="trv-ticket">
-            <div className="trv-ticket__head">
-              <span className="t">Ticket</span>
-              <span style={{ fontFamily: 'var(--font-sans)', fontSize: 10, letterSpacing: '.14em', textTransform: 'uppercase', color: 'var(--copper-200)' }}>{pay ? (activeCashbox || 'Caisse principale') : 'caisse selon le moyen'}</span>
-            </div>
-            {reussite ? (
-              <div className="trv-reussite" aria-live="polite">
-                <span className="trv-reussite__coche">Encaissé</span>
-                <span className="trv-reussite__montant">{reussite.montant}</span>
-                <p>{reussite.detail}</p>
-                {recuHint && <p>{recuHint}</p>}
-                {waHint && <p>{waHint}</p>}
-                {/* SON PROCHAIN RITUEL, LA MÊME CARTE QUE « C'EST RÉGLÉ » (4 novembre
-                    2026, maquette du prochain rituel à l'encaissement, v2) :
-                    proposé, validé d'un toucher. « Ticket suivant » passe par la
-                    carte : un rendez-vous non validé se demande, un rendez-vous
-                    validé reçoit sa seule confirmation. Sans fiche, comme avant. */}
-                {reussite.clientId ? (
-                  <SonProchainRituel
-                    key={reussite.invoiceId}
-                    clientId={reussite.clientId}
-                    serviceIds={reussite.serviceIds}
-                    jour={reussite.jour}
-                    longueur={reussite.longueur}
-                    rituelId={reussite.rituelId}
-                    onALaMain={(initial) => setRdvPour(initial)}
-                    onFerme={ticketSuivant}
-                  >
-                    {({ carte, pied, terminer, plein }) => (
-                      <>
-                        <div className="trv-reussite__boutons">
-                          <Button variant={plein ? 'copper' : 'ghost'} onClick={terminer}>Ticket suivant</Button>
-                          <Button variant="ghost" onClick={() => navigate(`/factures?id=${reussite.invoiceId}`)}>Voir la pièce</Button>
-                        </div>
-                        {pied && <div className="trv-prochain__pied">{pied}</div>}
-                        {carte}
-                      </>
-                    )}
-                  </SonProchainRituel>
-                ) : (
-                  <div className="trv-reussite__boutons">
-                    <Button variant="copper" onClick={ticketSuivant}>Ticket suivant</Button>
-                    <Button variant="ghost" onClick={() => navigate(`/factures?id=${reussite.invoiceId}`)}>Voir la pièce</Button>
-                  </div>
-                )}
-              </div>
-            ) : (
-            <>
-            <TempsDeLaCaisse titre="Le ticket" resume={lines.length ? `${posClient?.name ?? 'Sans fiche'} · ${lines.reduce((n, l) => n + l.qty, 0)} ligne${lines.reduce((n, l) => n + l.qty, 0) > 1 ? 's' : ''} · net ${fmtMoney(netXof, currency)}` : 'Une cliente, puis ce qu’elle règle'}
-              etat={lines.length ? 'prêt' : 'vide'} fait={lines.length > 0} ouvert={tempsOuvert === 'ticket'} onBascule={() => bascule('ticket')}>
-              {/* La cliente et la longueur vivent désormais EN TÊTE d'écran
-                  (trv-poshead) — le ticket commence au rituel du jour. */}
               {rituelsDuJour.length > 0 && (
-                <div style={{ display: 'flex', alignItems: 'center', gap: 14, padding: '14px 0', borderBottom: '1px solid var(--hairline)' }}>
+                <div style={{ display: 'flex', alignItems: 'center', gap: 14, padding: '14px 0 0', borderTop: '1px solid var(--hairline)' }}>
                   <span style={{ fontFamily: 'var(--font-sans)', fontSize: 10, letterSpacing: '.16em', textTransform: 'uppercase', color: 'var(--ink-soft)', flex: 'none' }}>Rituel</span>
                   <div style={{ flex: 1 }}>
                     <select
-                      className="ds-select"
+                      className="mnd-select"
                       value={apptToSettle}
                       onChange={(e) => choisirRituel(e.target.value)}
                     >
@@ -1564,6 +1490,11 @@ export default function Caisse() {
                   </div>
                 </div>
               )}
+            </section>
+            <TempsDeLaCaisse titre="Ce qu’elle prend" resume={lines.length ? `${posClient?.name ?? 'Sans fiche'} · ${lines.reduce((n, l) => n + l.qty, 0)} ligne${lines.reduce((n, l) => n + l.qty, 0) > 1 ? 's' : ''} · net ${fmtMoney(netXof, currency)}` : 'Une cliente, puis ce qu’elle règle'}
+              etat={lines.length ? 'prêt' : 'vide'} fait={lines.length > 0} ouvert={tempsOuvert === 'ticket'} onBascule={() => bascule('ticket')}>
+              {/* La cliente et la longueur vivent désormais EN TÊTE d'écran
+                  (trv-poshead) — le ticket commence au rituel du jour. */}
 
               {lines.length === 0 && (
                 <div style={{ textAlign: 'center', padding: '34px 16px', fontFamily: 'var(--font-sans)', fontSize: 13, color: 'var(--ink-soft)' }}>
@@ -1635,6 +1566,102 @@ export default function Caisse() {
                 </div>
               ))}
 
+              {/* AJOUTER (1er décembre 2026) : la case unique, les gestes de la
+                  maison, et le catalogue complet à un toucher. Six tickets sur
+                  160 portent un produit : le catalogue n'occupe plus la page. */}
+          <div className="trv-pos-offre">
+            {/* LA CASE UNIQUE (24 octobre 2026, maquette EUoSyHQd…) : une cliente,
+                une prestation ou un produit, d'un seul champ. « À encaisser
+                maintenant » vit depuis le 1er décembre sur la journée, la page
+                d'ouverture (`caisse/LaJournee`). */}
+            <div className="trv-maintenant">
+              <input className="mnd-input trv-recherche" type="search" value={recherche} onChange={(e) => setRecherche(e.target.value)}
+                placeholder="Cliente, prestation ou produit" aria-label="Chercher une cliente, une prestation ou un produit" />
+              {(trouves.clientes.length > 0 || trouves.articles.length > 0) && (
+                <div className="trv-choix-liste">
+                  {trouves.clientes.map((c) => (
+                    <button key={`c-${c.id}`} type="button" className="trv-choix" onClick={() => { changeDeCliente(c.id); setChangeCliente(false); setRecherche(''); setTempsOuvert('ticket'); }}>
+                      <span><span className="trv-choix__genre">Cliente</span>{c.name}</span>
+                    </button>
+                  ))}
+                  {trouves.articles.map(([cle, it]) => (
+                    <button key={`a-${cle}`} type="button" className="trv-choix" onClick={() => { add(cle); setRecherche(''); setTempsOuvert('ticket'); }}>
+                      <span><span className="trv-choix__genre">{it.kind === 'product' ? 'Produit' : it.kind === 'formation' ? 'Formation' : 'Prestation'}</span>{it.n}</span>
+                      <span className="trv-choix__montant">{it.mode === 'devis' ? 'sur devis' : it.mode === 'variable' ? `dès ${fmtMoney(it.priceXof, currency)}` : fmtMoney(it.priceXof, currency)}</span>
+                    </button>
+                  ))}
+                </div>
+              )}
+            </div>
+            {/* Les gestes de la maison — le quotidien à un tap, le catalogue dessous. */}
+            {gestes.length >= 3 && (
+              <div style={{ marginBottom: 20 }}>
+                <div className="trv-sec-label trv-sec-label--copper" style={{ margin: '0 0 10px' }}>Les gestes de la maison</div>
+                <div className="tr-grid tr-grid--2">
+                  {gestes.map((g) => (
+                    <button key={`g-${g.key}`} className="trv-pick" onClick={() => add(g.key)}>
+                      <div className="n">{g.it.n}</div>
+                      <div className="p">
+                        {g.it.mode === 'devis'
+                          ? 'sur devis, montant à saisir au ticket'
+                          : g.it.mode === 'variable'
+                            ? `dès ${fmtMoney(g.it.priceXof, currency)}`
+                            : fmtMoney(g.it.priceXof, currency)}
+                      </div>
+                    </button>
+                  ))}
+                </div>
+              </div>
+            )}
+            {/* LA LIGNE DU CATALOGUE (maquette écran 3) : une seule phrase qui
+                dit combien, et un geste qui ouvre ou referme tout. */}
+            {/* LE CATALOGUE COMPLET, À UN TOUCHER (1er décembre 2026) : fermé à
+                l'ouverture d'une vente, le rituel du rendez-vous est déjà au ticket. */}
+            {groups.length > 0 && (
+              <button className="trv-catall" onClick={() => setCatalogueOuvert((v) => !v)} aria-expanded={catalogueOuvert}>
+                <span>Tout le catalogue, {nbOffre} prestation{nbOffre > 1 ? 's' : ''} & produits</span>
+                <span className="trv-catall__go">{catalogueOuvert ? 'Fermer ▴' : 'Ouvrir ▾'}</span>
+              </button>
+            )}
+            {catalogueOuvert && groups.map((g, gi) => {
+              const [fon, ...rest] = g.label.split(' · ');
+              const open = !collapsed.has(g.key);
+              /* Le bandeau du MONDE quand il change — Atelier, plateau,
+                 Studio, la Gamme, l'Académie. */
+              const nouveauMonde = g.monde && g.monde !== groups[gi - 1]?.monde;
+              return (
+                <div key={g.key} className="trv-catgroup" style={gi > 0 ? { borderTop: '1px solid var(--hairline)', marginTop: 18, paddingTop: 16 } : undefined}>
+                  {nouveauMonde && (
+                    <div style={{ fontFamily: 'var(--font-sans)', fontSize: 10.5, letterSpacing: '.16em', textTransform: 'uppercase', color: 'var(--copper-700)', borderBottom: '2px solid var(--copper-300)', paddingBottom: 6, marginBottom: 12 }}>
+                      {g.monde}
+                    </div>
+                  )}
+                  <div className="trv-catgroup__head" onClick={() => toggleGroup(g.key)} style={{ cursor: 'pointer' }} role="button" title={open ? 'Replier' : 'Déplier'}>
+                    <span style={{ marginRight: 8, color: 'var(--ink-soft)', fontSize: 12, flex: 'none' }}>{open ? '▾' : '▸'}</span>
+                    <span className="trv-catgroup__fon">{fon}</span>
+                    {rest.length > 0 && <span className="trv-catgroup__label">{rest.join(' · ')}</span>}
+                    <span className="trv-catgroup__count">{g.items.length}</span>
+                  </div>
+                  {open && (
+                    <div className="tr-grid tr-grid--2">
+                      {g.items.map((it) => (
+                        <button key={it.key} className="trv-pick" onClick={() => add(it.key)}>
+                          <div className="n">{it.n}</div>
+                          <div className="p">
+                            {it.mode === 'devis'
+                              ? 'sur devis, montant à saisir au ticket'
+                              : it.mode === 'variable'
+                                ? `dès ${fmtMoney(it.priceXof, currency)}`
+                                : fmtMoney(it.priceXof, currency)}
+                          </div>
+                        </button>
+                      ))}
+                    </div>
+                  )}
+                </div>
+              );
+            })}
+          </div>
               <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', paddingTop: 16, fontFamily: 'var(--font-sans)', fontSize: 13, color: 'var(--ink-soft)' }}>
                 <span>Sous-total</span>
                 <span>{fmtMoney(Math.round(subXof), currency)}</span>
@@ -1826,7 +1853,7 @@ export default function Caisse() {
               )}
 
             </TempsDeLaCaisse>
-            <TempsDeLaCaisse titre="Comment elle paie" resume={pay ? `${pay}${pay !== MND && activeCashbox ? ` · caisse ${activeCashbox}` : ''}${posAvoir > 0 ? ` + avoir ${fmtMoney(posAvoir, currency)}` : ''}${partsXof > 0 ? ` · ${parts.length} part${parts.length > 1 ? 's' : ''} déjà posée${parts.length > 1 ? 's' : ''}` : ''}${pourboire > 0 ? ` · pourboire ${fmtMoney(pourboire, currency)}` : ''}` : (lines.length && resteApresParts === 0 ? 'Rien à encaisser en plus' : 'Le moyen, la caisse, le pourboire')}
+            <TempsDeLaCaisse titre="Le paiement" resume={pay ? `${pay}${pay !== MND && activeCashbox ? ` · caisse ${activeCashbox}` : ''}${posAvoir > 0 ? ` + avoir ${fmtMoney(posAvoir, currency)}` : ''}${partsXof > 0 ? ` · ${parts.length} part${parts.length > 1 ? 's' : ''} déjà posée${parts.length > 1 ? 's' : ''}` : ''}${pourboire > 0 ? ` · pourboire ${fmtMoney(pourboire, currency)}` : ''}` : (lines.length && resteApresParts === 0 ? 'Rien à encaisser en plus' : 'Le moyen, la caisse, le pourboire')}
               etat={lines.length && (pay || resteApresParts === 0) ? 'fait' : 'à remplir'} fait={lines.length > 0 && (!!pay || resteApresParts === 0)} ouvert={tempsOuvert === 'paie'} onBascule={() => bascule('paie')}>
               {posAvoirBal > 0 && aPayerXof > 0 && (
                 <div style={{ marginTop: 12, border: '1px solid var(--copper-300)', borderLeft: '3px solid var(--color-copper)', borderRadius: 'var(--radius-md)', background: 'var(--copper-50)', padding: '10px 12px' }}>
@@ -1883,6 +1910,40 @@ export default function Caisse() {
               {/* LA CAISSE SE DIT EN CLAIR, plus seulement au survol (24 octobre 2026). */}
               {pay && pay !== MND && lines.length > 0 && resteApresParts > 0 && hasCashbox && (
                 <div className="trv-caisse-dite">Caisse : <b>{activeCashbox}</b>. {proposeePos.pourquoi}</div>
+              )}
+              {/* « CAISSE ACTIVE » A QUITTÉ LA TÊTE DE PAGE (1er décembre 2026) : la
+                  caisse suit le moyen et se dit ci-dessus ; la direction la change ici. */}
+              {(!hasCashbox || peutChangerPos) && (
+                <div className="trv-vente__caisse">
+          <label style={{ display: 'flex', alignItems: 'center', gap: 10, fontFamily: 'var(--font-sans)', fontSize: 10, letterSpacing: '.16em', textTransform: 'uppercase', color: 'var(--ink-soft)' }}>
+            Caisse active
+            {hasCashbox && !peutChangerPos ? (
+              <span title={proposeePos.pourquoi} style={{ fontFamily: 'var(--font-serif)', fontSize: 15, color: 'var(--color-indigo)', textTransform: 'none', letterSpacing: 0 }}>
+                {pay ? activeCashbox : 'selon le moyen'}
+              </span>
+            ) : hasCashbox ? (
+              <select
+                className="mnd-select"
+                value={activeCashbox}
+                onChange={(e) => { setCashbox(e.target.value); setCaisseTouchee(true); }}
+                style={{ fontFamily: 'var(--font-serif)', fontSize: 15, color: 'var(--color-indigo)' }}
+              >
+                {/* Jamais la caisse d'un autre caissier à qui n'est pas la direction. */}
+                {caissesAuChoix(eligibleBoxes, { staffId: maFiche?.id, estDirection, anneePassee: false, garder: activeCashbox }).map((c) => (
+                  <option key={c.id} value={c.name}>{c.name}</option>
+                ))}
+                {/* La caisse du paiement qui naîtra à l'encaissement. */}
+                {caisseANaitre && !eligibleBoxes.some((c) => c.name === activeCashbox) && <option value={activeCashbox}>{activeCashbox}</option>}
+              </select>
+            ) : (
+              <span style={{ fontFamily: 'var(--font-serif)', fontSize: 13, color: 'var(--ink-soft)', textTransform: 'none', letterSpacing: 0 }}>
+                {fxOnEff
+                  ? `Aucune caisse en ${payCurrency}, créez-en une dans Dépenses`
+                  : 'Aucune caisse, créez-en une dans Dépenses'}
+              </span>
+            )}
+          </label>
+                </div>
               )}
               {/* LA MONNAIE RENDUE (arbitrage 3) : pour les espèces seulement. */}
               {enEspeces && lines.length > 0 && resteApresParts > 0 && (
@@ -2093,6 +2154,7 @@ export default function Caisse() {
                 {mndOn ? 'Reçu WhatsApp · FedaPay se rapproche seul, le code MoMo se rapproche au relevé.' : 'Reçu WhatsApp · le code MoMo se rapproche au relevé.'}
               </div>
             </TempsDeLaCaisse>
+          </div>
               {pay === MND && (
                 <PanneauMndPay
                   style={{ marginTop: 16 }}
@@ -2141,10 +2203,8 @@ export default function Caisse() {
               </Button>
               )}
             </div>
-            </>
-            )}
-          </div>
-
+          </>
+          )}
           {/* LE TOTAL ANCRÉ EN ZONE DU POUCE — téléphone seulement (CSS). Sous
               1 100 px le ticket passe sous tout le catalogue : « Net à payer »
               et « Encaisser » vivaient au fond du défilement. La barre dit le
@@ -2175,7 +2235,7 @@ export default function Caisse() {
             </div>
           )}
         </div>
-        </>
+      )}
 
       {/* SON PROCHAIN RENDEZ-VOUS, ouvert depuis l'écran de réussite (24 octobre 2026) ;
           depuis le 2 novembre 2026, posé sur la place touchée quand le rituel

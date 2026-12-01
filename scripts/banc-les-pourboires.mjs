@@ -223,8 +223,11 @@ async function lanceLeBanc({ panne }) {
   /* ── 5. LES LIENS ── */
   await evalue(`location.hash = '#/caisse'`);
   await attend(3000);
-  const ordre = await evalue(`[...document.querySelectorAll('.trv-lien-journee button')].map((b) => b.getAttribute('data-lien') ?? 'journee')`);
-  dit('la Caisse : le lien de La journee d abord, puis celui des pourboires', JSON.stringify(ordre) === JSON.stringify(['journee', 'pourboires']), JSON.stringify(ordre));
+  /* LA CAISSE SIMPLIFIÉE (1er décembre 2026) : les liens vivent sous « Plus », au bas de la journée de caisse. */
+  await evalue(`document.querySelector('.trv-ach-plus .trv-ach-lien')?.click()`);
+  await attend(600);
+  const ordre = await evalue(`[...document.querySelectorAll('.trv-lien-journee button')].map((b) => b.getAttribute('data-lien') ?? '')`);
+  dit('la Caisse, sous « Plus » : les factures, La journee, puis les pourboires', JSON.stringify(ordre) === JSON.stringify(['factures', 'journee', 'pourboires']), JSON.stringify(ordre));
   await evalue(`document.querySelector('.trv-lien-journee [data-lien="pourboires"]')?.click()`);
   await attend(1200);
   dit('... il mene a Equipe › Les pourboires', /#\/pourboires/.test(await evalue('location.hash') ?? ''), await evalue('location.hash'));

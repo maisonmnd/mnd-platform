@@ -251,7 +251,10 @@ async function lanceLeBanc({ geste, scenario = 'complet' }) {
   await evalue(`location.hash = '#/caisse'`);
   await attend(3000);
   dit('la Caisse n a plus la barre « Encaisser | Journal de caisse »', await evalue(`!document.querySelector('.trv-tabs') && ![...document.querySelectorAll('button')].some((b) => b.textContent.trim() === 'Journal de caisse')`));
-  const lien = await evalue(`(() => { const b = [...document.querySelectorAll('.trv-lien-journee button')][0]; if (b) b.click(); return !!b; })()`);
+  /* LA CAISSE SIMPLIFIÉE (1er décembre 2026) : le lien vit sous « Plus », au bas de la journée de caisse. */
+  await evalue(`document.querySelector('.trv-ach-plus .trv-ach-lien')?.click()`);
+  await attend(600);
+  const lien = await evalue(`(() => { const b = document.querySelector('.trv-lien-journee [data-lien="journee"]'); if (b) b.click(); return !!b; })()`);
   await attend(1500);
   dit('... son lien mene a La journee', lien && /#\/la-journee/.test(await evalue('location.hash') ?? ''), await evalue('location.hash'));
   await photo('3-caisse');

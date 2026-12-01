@@ -15,6 +15,9 @@
    24 octobre 2026, la Caisse en trois temps (maquette EUoSyHQd…) : le
    paiement s'ouvre par « Comment elle paie », la monnaie se rend à l'écran,
    et l'écran de réussite précède « Ticket suivant ».
+   1er décembre 2026, la Caisse simplifiée (maquette USxu8Cio…) : la page ouvre
+   sur la journée, la vente part de « Nouvelle vente », « Le paiement » est un
+   bloc toujours ouvert, et « Ticket suivant » se dit « Revenir à la caisse ».
 
    Il attend le Trône construit sans serveur (sous Bash : sous PowerShell, une
    variable vide est SUPPRIMÉE et Vite reprend le vrai .env) :
@@ -93,12 +96,19 @@ await cdp('Page.addScriptToEvaluateOnNewDocument', { source: `try { if (!session
 await cdp('Page.navigate', { url: `http://127.0.0.1:${port}/trone.html#/caisse` });
 await attend(8000);
 
-dit('la caisse s ouvre', await evalue(`!!document.querySelector('.trv-pick')`));
+/* LA CAISSE SIMPLIFIÉE (1er décembre 2026) : elle ouvre sur la journée ; une vente
+   sans rendez-vous part de « Nouvelle vente », son catalogue complet est à un toucher,
+   et le bloc « Le paiement » est toujours ouvert. */
+dit('la caisse s ouvre sur la journée', await evalue(`!!document.querySelector('.trv-ach-bonjour') && !document.querySelector('.trv-pick')`));
+dit('« Nouvelle vente » ouvre un ticket vide', await clique('button', 'Nouvelle vente'));
+await attend(700);
+dit('le catalogue complet s ouvre d un toucher', await clique('.trv-catall', 'Tout le catalogue'));
+await attend(400);
 dit('hors ligne, pas de tuile FedaPay (pas de connexion, pas de demande)', (await evalue(`[...document.querySelectorAll('.trv-pay .n')].some((x) => x.textContent.trim() === 'FedaPay')`)) === false);
 dit('le produit entre au ticket', await clique('.trv-pick', 'Brume d’aloès du banc'));
 await attend(700);
 dit('rien n est choisi d avance pour une vente sans historique', (await evalue(`[...document.querySelectorAll('.trv-pay.is-active')].length`)) === 0);
-dit('« Comment elle paie » s ouvre', await clique('.trv-etape__ligne', 'Comment elle paie'));
+dit('« Le paiement » est déjà ouvert, sans rien déplier', await evalue(`!document.querySelector('.trv-etape__ligne') && !!document.querySelector('#caisse-pourboire') && [...document.querySelectorAll('.trv-vente__blocs .trv-stk-bloc__t')].some((t) => t.textContent.trim() === 'Le paiement')`));
 await attend(300);
 dit('le pourboire se tape librement', await tape('#caisse-pourboire', '2000'));
 await attend(300);
@@ -137,9 +147,11 @@ dit('deux versements : 20 000 F en espèces, 27 000 F en MTN MoMo', JSON.stringi
 dit('la pièce est payée, le pourboire à part (hors du total)', p?.status === 'payée' && p?.tipXof === 2000, `${p?.status} · ${p?.tipXof}`);
 const tips = ((await lis('trone::mnd_tips_v2')) ?? []).filter((x) => x.invoiceId === p?.id);
 dit('l équipe reçoit ses parts du pourboire (2 × 1 000 F)', tips.length === 2 && tips.reduce((n, x) => n + x.amountXof, 0) === 2000, JSON.stringify(tips.map((x) => x.amountXof)));
-dit('« Ticket suivant » repart', await clique('button', 'Ticket suivant'));
-await attend(500);
-dit('le ticket suivant repart vide de parts et de pourboire', (await evalue(`document.querySelector('#caisse-pourboire') === null || document.querySelector('#caisse-pourboire').value === '0'`)));
+dit('« Revenir à la caisse » ramène à la journée', await clique('.trv-reussite__boutons button', 'Revenir à la caisse') && (await attend(700), await evalue(`!!document.querySelector('.trv-ach-bonjour') && !document.querySelector('.trv-reussite')`)));
+dit('la vente est comptée dans « Encaissé aujourd’hui »', /47\s?000\s?F/u.test(await evalue(`[...document.querySelectorAll('.trv-ach-tuile')].map((t) => t.textContent)[1] ?? ''`)), await evalue(`[...document.querySelectorAll('.trv-ach-tuile')].map((t) => t.textContent)[1] ?? ''`));
+await clique('button', 'Nouvelle vente');
+await attend(700);
+dit('la vente suivante repart vide de lignes, de parts et de pourboire', (await evalue(`document.querySelectorAll('.trv-line').length === 0 && !document.body.innerText.includes('reste 27') && (document.querySelector('#caisse-pourboire') === null || document.querySelector('#caisse-pourboire').value === '0')`)));
 dit('aucune erreur dans la page', erreurs.length === 0, erreurs.slice(0, 3).join(' | ') || 'aucune');
 
 ws.close(); chrome.kill(); serveur.close();

@@ -185,7 +185,10 @@ async function lanceLeBanc({ geste }) {
   /* 6. La Caisse : la même case, en tête, avant le ticket. */
   await evalue(`location.hash = '#/caisse'`);
   await attend(3500);
-  dit('la Caisse porte la case en tête, avant le ticket', await evalue(`(() => { const c = document.querySelector('[data-phrase="case"]'); const t = document.querySelector('.trv-poshead'); const l = document.querySelector('.trv-lien-journee'); return !!c && !!t && !!l && (l.compareDocumentPosition(c) & Node.DOCUMENT_POSITION_FOLLOWING) > 0 && (c.compareDocumentPosition(t) & Node.DOCUMENT_POSITION_FOLLOWING) > 0; })()`));
+  /* LA CAISSE SIMPLIFIÉE (1er décembre 2026) : la case vit sous « Plus », au bas de la journée de caisse, loin de tout ticket. */
+  await evalue(`document.querySelector('.trv-ach-plus .trv-ach-lien')?.click()`);
+  await attend(700);
+  dit('la Caisse porte la case sous « Plus », après les liens, à part du ticket', await evalue(`(() => { const c = document.querySelector('[data-phrase="case"]'); const t = document.querySelector('.trv-poshead'); const l = document.querySelector('.trv-lien-journee'); return !!c && !t && !!l && (l.compareDocumentPosition(c) & Node.DOCUMENT_POSITION_FOLLOWING) > 0; })()`));
   await photo('4-caisse');
   dit('aucune erreur dans la page', erreurs.length === 0, erreurs.slice(0, 3).join(' | ') || 'aucune');
 

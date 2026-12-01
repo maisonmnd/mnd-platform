@@ -1886,3 +1886,32 @@
   .trv-stk-compte { grid-template-columns: minmax(0, 1fr) 104px; }
   .trv-stk-fichetete__n { text-align: left; }
 }
+
+/* ══ LA CAISSE SIMPLIFIÉE — 1er décembre 2026 ═════════════════════════════
+   La journée reprend les pièces des Achats (.trv-ach-*) et du Stock
+   (.trv-stk-*). Ici, seulement ce qui leur manquait : l'heure d'une ligne,
+   l'état « pas encore arrivée », et la vente en quatre blocs, où les pièces
+   de l'ancienne Caisse (la tête, les lignes, la barre) perdent leur cadre. */
+.trv-stk-etat--neutre { background: var(--hairline); color: var(--ink-soft); }
+.trv-jour-ligne { grid-template-columns: 62px minmax(0, 1.7fr) 112px 196px auto; }
+.trv-jour-ligne--reste { grid-template-columns: minmax(0, 1.7fr) 112px 216px auto; }
+.trv-jour-heure { font-family: var(--font-serif); font-size: 21px; color: var(--color-indigo); font-variant-numeric: tabular-nums; white-space: nowrap; }
+.trv-vente { display: grid; gap: 18px; margin-top: 16px; }
+.trv-vente__blocs { align-items: start; }
+.trv-vente__bloc { gap: 10px; }
+.trv-vente__titre { display: flex; justify-content: space-between; align-items: baseline; gap: 10px; }
+.trv-vente__corps { min-width: 0; }
+.trv-vente__caisse { margin-top: 10px; }
+.trv-vente .trv-poshead { background: none; border: 0; border-radius: 0; padding: 0; margin: 0; }
+.trv-vente .trv-pos-offre { padding-top: 14px; border-top: 1px solid var(--hairline); margin-top: 4px; }
+.trv-vente .trv-maintenant { margin-bottom: 14px; }
+.trv-vente .trv-reussite { padding: 10px 0; }
+/* Le lecteur de la page garde une marge en bas (--space-9) que le collant ne franchit pas seul :
+   sans ce retrait, la barre flottait au milieu des blocs. */
+.trv-vente .trv-ticket__pied { border-radius: 4px; bottom: calc(12px - var(--space-9)); }
+@media (max-width: 900px) {
+  .trv-jour-ligne { grid-template-columns: 56px minmax(0, 1fr) auto; }
+  .trv-jour-ligne--reste { grid-template-columns: minmax(0, 1fr) auto; }
+  .trv-jour-ligne .trv-stk-etat, .trv-jour-ligne .trv-stk-actions { grid-column: 2 / -1; justify-content: flex-start; }
+  .trv-jour-ligne--reste .trv-stk-etat, .trv-jour-ligne--reste .trv-stk-actions { grid-column: 1 / -1; }
+}
