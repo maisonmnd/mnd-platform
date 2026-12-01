@@ -1,0 +1,11 @@
+-- ═══════════════════════════════════════════════════════════════════
+-- LA PLACE DES CLICHÉS, RENDUE POUR DE BON — 1er décembre 2026
+--
+-- 0261 a effacé douze clichés de nuit puis lancé CLUSTER dans la MÊME
+-- transaction. CLUSTER garde les lignes que sa propre transaction efface
+-- (elle pourrait encore revenir en arrière) : il a recopié les quinze, et
+-- le coffre est resté à 81 Mo pour 17 Mo de clichés vivants. Seul, après
+-- coup, il ne recopie que les trois clichés vivants.
+-- Une seule instruction, rien d'effacé : la place revient au compteur.
+-- ═══════════════════════════════════════════════════════════════════
+cluster public.sauvegardes_nuit using sauvegardes_nuit_pkey;
