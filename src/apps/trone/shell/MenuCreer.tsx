@@ -1,11 +1,15 @@
 import { useEffect, useRef, useState, type CSSProperties } from 'react';
 import { createPortal } from 'react-dom';
 import { useNavigate } from 'react-router-dom';
-import { BookOpen, CalendarClock, CalendarPlus, ClipboardList, FileText, Gift, Link2, Plus, ReceiptText, Repeat, UserRound, Wallet, type LucideIcon } from 'lucide-react';
+import { BookOpen, CalendarClock, CalendarPlus, ClipboardList, FileText, Gift, Inbox, Link2, NotebookPen, Plus, ReceiptText, Repeat, Sparkles, UserRound, Wallet, type LucideIcon } from 'lucide-react';
 import { peutVoir } from '../routes/index';
 import { staffAccessStore } from '../routes/equipe/data';
 import { useStore } from '../../../shared/store';
 import { useStaff } from '../../../shared/auth';
+import { VERS } from '../../../shared/prochaine-action-pur';
+import { jourDitCourt } from '../../../shared/aujourdhui-pur';
+import { useContexteDeLEcran } from '../prochaine-action/contexte-de-l-ecran';
+import type { RdvInitial } from '../routes/clients/_shared';
 import './menu-creer.css';
 
 /* ══ LE BOUTON « + CRÉER » — 10 novembre 2026 ══════════════════════════
@@ -30,12 +34,22 @@ import './menu-creer.css';
    bouton, à l'intérieur de la barre, était coupé net, invisible. Le toucher
    l'ouvrait pour rien. Comme la Recherche et Trouver, il passe désormais par
    un portail, en position fixe, placé sous le bouton au moment de l'ouvrir ;
-   au téléphone, il prend la largeur de l'écran. */
+   au téléphone, il prend la largeur de l'écran.
+
+   CRÉER SUIT L'ÉCRAN — 1er décembre 2026 (« La prochaine action », choix
+   C03). L'écran ouvert déclare ce qu'il montre (`useDeclareLeContexte`) ;
+   le menu le lit. Depuis une fiche : un rendez-vous, une demande, une note
+   pour ELLE ; depuis une demande : son devis, son rendez-vous ; depuis
+   Rendez-vous : le jour déjà choisi. Ailleurs, les choix d'aujourd'hui, le
+   rendez-vous en tête. Perle y entre (« Un rendez-vous en une phrase »). */
 
 type Entree = { id: string; label: string; sub: string; Icon: LucideIcon; act: () => void; ou?: string };
 
-export default function MenuCreer({ onRendezVous, onProgrammer, onLiens }: {
-  onRendezVous: () => void;
+export default function MenuCreer({ onRendezVous, onProgrammer, onLiens, onEnUnePhrase }: {
+  /** Le rendez-vous, déjà rempli (la cliente, le jour, les prestations) ; `dossierId` : il gardera sa demande. */
+  onRendezVous: (initial?: RdvInitial, dossierId?: string) => void;
+  /** « Un rendez-vous en une phrase » (Perle) : absent si elle ne sait pas, ou si la personne n'y a pas droit. */
+  onEnUnePhrase?: () => void;
   /** « Programmer un WhatsApp » (13 novembre 2026) : il remplace « Appel reçu ». */
   onProgrammer: () => void;
   onLiens: () => void;
@@ -60,13 +74,38 @@ export default function MenuCreer({ onRendezVous, onProgrammer, onLiens }: {
 
   const peut = (p: string) => peutVoir(role, p, mesDomaines);
   const lance = (act: () => void) => { setOuvert(false); act(); };
+  const ctx = useContexteDeLEcran();
+  const prenom = (ctx.prenom ?? '').trim() || 'elle';
+
+  /* CE QUE L'ÉCRAN MONTRE D'ABORD : la demande ouverte, sinon la cliente. */
+  const pourLEcran: { nom: string; entrees: Entree[] } | null = ctx.dossierId
+    ? {
+      nom: 'Pour cette demande',
+      entrees: [
+        { id: 'devis-demande', label: 'Un devis pour cette demande', sub: 'la cliente et l’offre déjà remplies', Icon: ClipboardList, act: () => navigate(VERS.nouveauDevis(ctx.clientId, ctx.dossierId)), ou: '/factures' },
+        { id: 'rdv-demande', label: 'Un rendez-vous pour cette demande', sub: 'il gardera sa demande', Icon: CalendarPlus, act: () => onRendezVous({ ...(ctx.clientId ? { clientId: ctx.clientId } : {}), ...(ctx.serviceIds?.length ? { serviceIds: ctx.serviceIds } : {}) }, ctx.dossierId) },
+      ],
+    }
+    : ctx.clientId
+      ? {
+        nom: `Pour ${prenom}`,
+        entrees: [
+          { id: 'rdv-fiche', label: `Un rendez-vous pour ${prenom}`, sub: 'sa fiche déjà remplie', Icon: CalendarPlus, act: () => onRendezVous({ clientId: ctx.clientId }) },
+          { id: 'demande-fiche', label: `Une demande pour ${prenom}`, sub: 'ouvrir son projet', Icon: Inbox, act: () => navigate(VERS.nouvelleDemande(ctx.clientId)), ou: '/demandes' },
+          { id: 'note-fiche', label: 'Une note sur sa fiche', sub: 'ce que l’équipe doit savoir', Icon: NotebookPen, act: () => navigate(`${VERS.fiche(ctx.clientId as string)}&note=1`), ou: '/customers' },
+        ],
+      }
+      : null;
 
   const groupes: { nom: string; entrees: Entree[] }[] = [
+    ...(pourLEcran ? [pourLEcran] : []),
     {
       nom: 'Clientèle',
       entrees: [
+        /* LE RENDEZ-VOUS EN TÊTE (1er décembre 2026) ; depuis Rendez-vous, au jour regardé. */
+        { id: 'rdv', label: ctx.jour ? `Rendez-vous · ${jourDitCourt(ctx.jour)}` : 'Rendez-vous', sub: 'poser une venue au Carnet', Icon: CalendarPlus, act: () => onRendezVous(ctx.jour ? { date: ctx.jour } : undefined) },
+        ...(onEnUnePhrase ? [{ id: 'phrase', label: 'Un rendez-vous en une phrase', sub: 'dites-le, Perle le pose', Icon: Sparkles, act: onEnUnePhrase }] : []),
         { id: 'liens', label: 'Lien de réservation', sub: 'réserver, ou venir au salon', Icon: Link2, act: onLiens },
-        { id: 'rdv', label: 'Rendez-vous', sub: 'poser une venue au Carnet', Icon: CalendarPlus, act: onRendezVous },
         { id: 'cliente', label: 'Cliente', sub: 'une nouvelle fiche', Icon: UserRound, act: () => navigate('/customers?nouvelle=1'), ou: '/customers' },
         /* PROGRAMMER UN WHATSAPP (13 novembre 2026, maquette validée) : il remplace
            « Appel reçu » ; « Suite à son appel » est son premier modèle. */
@@ -151,7 +190,7 @@ export default function MenuCreer({ onRendezVous, onProgrammer, onLiens }: {
               {g.entrees.map((e) => {
                 const Icon = e.Icon;
                 return (
-                  <button key={e.id} type="button" role="menuitem" className="trc-creer__item" onClick={() => lance(e.act)}>
+                  <button key={e.id} type="button" role="menuitem" className="trc-creer__item" data-creer={e.id} onClick={() => lance(e.act)}>
                     <span className="trc-creer__ic"><Icon size={15} /></span>
                     <span className="trc-creer__txt"><b>{e.label}</b><span>{e.sub}</span></span>
                   </button>

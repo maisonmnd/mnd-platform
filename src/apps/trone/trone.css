@@ -758,6 +758,54 @@ body[data-surface='trone'] {
   .tr-shell--barre .tr-content { padding-bottom: 78px; }
 }
 
+/* ═══════════ La barre du bas, pour tous (1er décembre 2026) ═══════════
+   « La prochaine action », C02 : les cinq entrées du haut de la barre, au
+   téléphone, pour tous les rôles. Cinq cases égales, l'icône et un mot court,
+   la pastille cuivre sur l'icône ; rien ne déborde à 320 px. */
+@media (max-width: 900px) {
+  .tr-barre__it { min-width: 0; letter-spacing: 0.02em; }
+  .tr-barre__ic { position: relative; display: inline-flex; }
+  .tr-barre__pastille {
+    position: absolute; top: -6px; left: 11px; min-width: 16px; height: 16px; padding: 0 4px;
+    display: inline-flex; align-items: center; justify-content: center;
+    border-radius: var(--radius-pill, 999px); background: var(--color-copper); color: #fff;
+    font-style: normal; font-size: 9.5px; font-weight: var(--weight-medium, 500); letter-spacing: 0;
+  }
+  .tr-barre__mot { max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+}
+
+/* LES CINQ ENTRÉES DU HAUT DE LA BARRE LATÉRALE (1er décembre 2026) : toujours
+   dépliées, un filet les sépare des départements repliés. */
+.tr-nav__haut { display: flex; flex-direction: column; padding-bottom: 10px; margin-bottom: 8px; border-bottom: 1px solid var(--hairline-invert); }
+.tr-nav__item--haut > span:first-child { font-size: 14px; }
+
+/* ═══════════ Sous les initiales (1er décembre 2026, C03) ═══════════
+   Dicter, Rechercher, l'empreinte, la sortie : un menu sous le rond des
+   initiales, posé en fondu. */
+.tr-moi { position: relative; display: inline-flex; flex: none; }
+.tr-moi__bouton {
+  width: 36px; height: 36px; border-radius: 50%; border: 1px solid var(--hairline);
+  background: var(--color-indigo); color: var(--color-ivoire); cursor: pointer;
+  font-family: var(--font-sans); font-size: 12px; font-weight: 500; letter-spacing: .06em;
+}
+.tr-moi__bouton:focus-visible { outline: 2px solid var(--color-copper); outline-offset: 2px; }
+.tr-moi__menu {
+  position: fixed; top: 58px; right: 12px; z-index: 400; min-width: 220px; max-width: calc(100vw - 24px);
+  display: flex; flex-direction: column; gap: 2px; padding: 6px; background: var(--surface-card, #fff);
+  border: 1px solid var(--hairline); border-radius: 4px; box-shadow: var(--shadow-md);
+  animation: mnd-fade var(--dur-base, .2s) var(--ease-soft, ease);
+}
+.tr-moi__menu[hidden] { display: none; }
+.tr-moi__nom { padding: 8px 10px 6px; font-size: 11px; letter-spacing: .14em; text-transform: uppercase; color: var(--copper-700); }
+.tr-moi__menu .rc-bouton, .tr-moi__item {
+  display: flex; align-items: center; gap: 10px; width: 100%; padding: 10px; border: 0; border-radius: 3px;
+  background: transparent; color: var(--ink); cursor: pointer; text-align: left;
+  font: 400 13.5px/1.2 var(--font-sans); letter-spacing: 0; text-transform: none;
+}
+.tr-moi__menu .rc-bouton span { display: inline; }
+.tr-moi__menu .rc-bouton:hover, .tr-moi__item:hover { background: var(--indigo-50); }
+.tr-moi__sortir { border-top: 1px solid var(--hairline); border-radius: 0 0 3px 3px; margin-top: 4px; }
+
 /* ── Ranger le menu — 22 août 2026 ─────────────────────────────────
    L'ordre du menu était le même pour tout le monde. Il n'y a pourtant pas UN
    bon ordre : c'est une habitude, et elle vit par poste. */
@@ -982,3 +1030,12 @@ body[data-surface='trone'] {
 .tr-side__deplier:hover { background: var(--indigo-500); color: var(--color-ivoire); }
 .tr-side__deplier:focus-visible { outline: 2px solid var(--color-copper); outline-offset: 2px; }
 @media (max-width: 900px) { .tr-nav__replier { display: none; } }
+
+/* ═══════════ Les visios du jour, au calendrier (1er décembre 2026) ═══════════
+   « La prochaine action » : une bande en lecture seule au-dessus de la grille ;
+   une visio ne prend pas de place au Carnet. */
+.tra-visios { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin: 0 0 12px; padding: 8px 12px; border: 1px dashed var(--hairline); border-radius: 3px; min-width: 0; }
+.tra-visios__sur { font-size: 11px; font-weight: 500; letter-spacing: .18em; text-transform: uppercase; color: var(--copper-700); }
+.tra-visios__une { display: inline-flex; align-items: baseline; gap: 6px; font-size: 13px; color: var(--ink); }
+.tra-visios__une b { font-weight: 500; color: var(--color-indigo); }
+.tra-visios__une i { font-style: normal; font-size: 11.5px; color: var(--ink-soft); }

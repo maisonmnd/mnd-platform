@@ -1,0 +1,118 @@
+/* ══ AUJOURD'HUI · 1er décembre 2026 (« La prochaine action », lot 1) ══════
+   Cormorant 300 pour les titres et les grands chiffres, Jost pour le reste ;
+   rayons 2 à 4 px ; le cuivre en accent (boutons, filets) ; « À attribuer »
+   en brique ; au téléphone, les mêmes lignes empilées, le bouton sous le
+   pouce, sans défilement de côté. */
+
+.tra-auj { display: flex; flex-direction: column; gap: 26px; min-width: 0; }
+
+.tra-auj__tete { display: flex; align-items: flex-end; justify-content: space-between; gap: 16px; flex-wrap: wrap; }
+.tra-auj__date { margin: 0; font-size: 11.5px; font-weight: 500; letter-spacing: .2em; text-transform: uppercase; color: var(--copper-700); }
+.tra-auj__titre { margin: 4px 0 0; font-family: var(--font-serif); font-weight: 300; font-size: 44px; line-height: 1; color: var(--color-indigo); }
+.tra-auj__outils { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
+
+.tra-auj__bascule { display: inline-flex; border: 1px solid var(--hairline); border-radius: 3px; overflow: hidden; }
+.tra-auj__bascule button {
+  font: inherit; font-size: 13px; padding: 8px 14px; min-height: 38px; border: 0; background: transparent;
+  color: var(--ink-soft); cursor: pointer; transition: background .2s ease, color .2s ease;
+}
+.tra-auj__bascule button + button { border-left: 1px solid var(--hairline); }
+.tra-auj__bascule button.est-choisi { background: var(--color-indigo); color: var(--color-ivoire); }
+
+.tra-auj__chiffres { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px; }
+.tra-auj__chiffres > div {
+  display: flex; align-items: baseline; gap: 10px; padding: 14px 16px; border: 1px solid var(--hairline);
+  border-radius: 3px; background: var(--surface-card); min-width: 0;
+}
+.tra-auj__chiffres b { font-family: var(--font-serif); font-weight: 300; font-size: 40px; line-height: 1; color: var(--color-indigo); }
+.tra-auj__chiffres span { font-size: 13.5px; color: var(--ink-soft); }
+.tra-auj__chiffres > div.est-retard { border-color: var(--color-brique); }
+.tra-auj__chiffres > div.est-retard b { color: var(--color-brique); }
+
+.tra-auj__bloc { display: flex; flex-direction: column; gap: 10px; min-width: 0; }
+.tra-auj__sur { margin: 0; font-family: var(--font-sans); font-size: 11.5px; font-weight: 500; letter-spacing: .2em; text-transform: uppercase; color: var(--copper-700); }
+.tra-auj__rien { margin: 0; font-size: 13.5px; color: var(--ink-soft); }
+
+.tra-auj__liste { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; border-top: 1px solid var(--hairline); }
+.tra-auj__ligne {
+  display: grid; grid-template-columns: 132px minmax(0, 1.1fr) minmax(0, 1.6fr) 112px auto;
+  align-items: center; gap: 14px; padding: 12px 4px; border-bottom: 1px solid var(--hairline); min-width: 0;
+}
+.tra-auj__quand { font-size: 12.5px; color: var(--ink-soft); }
+.tra-auj__ligne.est-retard .tra-auj__quand { color: var(--color-brique); font-weight: 500; }
+.tra-auj__heure { font-family: var(--font-serif); font-weight: 300; font-size: 22px; color: var(--color-indigo); }
+.tra-auj__qui { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+.tra-auj__nom {
+  font: inherit; font-size: 14.5px; font-weight: 500; color: var(--color-indigo); text-align: left; padding: 0;
+  border: 0; background: none; cursor: pointer; overflow-wrap: anywhere;
+}
+button.tra-auj__nom:hover { text-decoration: underline; text-decoration-color: var(--color-copper); text-underline-offset: 3px; }
+.tra-auj__offre { font-size: 12px; color: var(--ink-soft); }
+.tra-auj__quoi { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+.tra-auj__quoi b { font-weight: 500; font-size: 14px; color: var(--ink); }
+.tra-auj__quoi span { font-size: 12.5px; color: var(--ink-soft); overflow-wrap: anywhere; }
+.tra-auj__resp { position: relative; font-size: 13px; color: var(--ink); min-width: 0; }
+.tra-auj__resp .est-libre, .tra-auj__qui-le-tient.est-libre { color: var(--color-brique); font-weight: 500; }
+.tra-auj__qui-le-tient {
+  font: inherit; font-size: 13px; padding: 4px 8px; border: 1px dashed var(--hairline); border-radius: 2px;
+  background: transparent; color: var(--ink); cursor: pointer;
+}
+.tra-auj__confier {
+  position: absolute; z-index: 30; top: calc(100% + 4px); left: 0; min-width: 180px; max-width: 70vw;
+  display: flex; flex-direction: column; padding: 4px; background: var(--surface-card);
+  border: 1px solid var(--hairline); border-radius: 3px; box-shadow: var(--shadow-md);
+  animation: tra-auj-fondu .18s ease-out;
+}
+.tra-auj__confier button { font: inherit; font-size: 13px; text-align: left; padding: 8px 10px; border: 0; background: none; cursor: pointer; border-radius: 2px; color: var(--ink); }
+.tra-auj__confier button:hover { background: var(--indigo-50); }
+.tra-auj__confier button.est-rendre { color: var(--color-brique); }
+.tra-auj__geste { display: flex; justify-content: flex-end; }
+
+.tra-auj__btn {
+  font: inherit; font-size: 13px; font-weight: 500; padding: 8px 14px; min-height: 38px; white-space: nowrap;
+  border: 1px solid var(--hairline); border-radius: 3px; background: transparent; color: var(--color-indigo);
+  cursor: pointer; transition: background .2s ease, border-color .2s ease;
+}
+.tra-auj__btn:hover { background: var(--indigo-50); }
+.tra-auj__btn:focus-visible, .tra-auj__nom:focus-visible, .tra-auj__bascule button:focus-visible { outline: 2px solid var(--color-copper); outline-offset: 2px; }
+.tra-auj__btn--plein { background: var(--copper-600); border-color: var(--copper-600); color: #FFF8EF; }
+.tra-auj__btn--plein:hover { background: var(--copper-700); }
+
+.tra-auj__deplier {
+  align-self: flex-start; font: inherit; font-size: 11.5px; font-weight: 500; letter-spacing: .2em; text-transform: uppercase;
+  color: var(--copper-700); background: none; border: 0; padding: 4px 0; cursor: pointer;
+}
+.tra-auj__deplier::after { content: ' ›'; }
+.tra-auj__deplier[aria-expanded="true"]::after { content: ' ⌄'; }
+
+.tra-auj__maison { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; border-top: 1px solid var(--hairline); }
+.tra-auj__maison li { display: grid; grid-template-columns: 52px minmax(0, 1fr) auto; align-items: center; gap: 12px; padding: 8px 4px; border-bottom: 1px solid var(--hairline); }
+.tra-auj__maison b { font-family: var(--font-serif); font-weight: 300; font-size: 26px; color: var(--color-indigo); }
+.tra-auj__maison span { font-size: 13.5px; color: var(--ink); }
+.tra-auj__maison li.est-ko b, .tra-auj__maison li.est-ko span { color: var(--color-brique); }
+
+@keyframes tra-auj-fondu { from { opacity: 0; } to { opacity: 1; } }
+
+/* AU TÉLÉPHONE (≤ 900 px) : les mêmes lignes, empilées ; le bouton reste sous le pouce. */
+@media (max-width: 900px) {
+  .tra-auj { gap: 20px; }
+  .tra-auj__titre { font-size: 34px; }
+  .tra-auj__chiffres { gap: 8px; }
+  .tra-auj__chiffres > div { flex-direction: column; align-items: flex-start; gap: 2px; padding: 10px 12px; }
+  .tra-auj__chiffres b { font-size: 30px; }
+  .tra-auj__chiffres span { font-size: 12px; }
+  .tra-auj__ligne {
+    grid-template-columns: minmax(0, 1fr) auto;
+    grid-template-areas: "quand resp" "qui qui" "quoi quoi" "geste geste";
+    gap: 6px 10px; padding: 12px 2px;
+  }
+  .tra-auj__quand { grid-area: quand; }
+  .tra-auj__qui { grid-area: qui; }
+  .tra-auj__quoi { grid-area: quoi; }
+  .tra-auj__resp { grid-area: resp; text-align: right; }
+  .tra-auj__confier { left: auto; right: 0; }
+  .tra-auj__geste { grid-area: geste; justify-content: stretch; }
+  .tra-auj__geste .tra-auj__btn { width: 100%; min-height: 44px; }
+  .tra-auj__maison li { grid-template-columns: 40px minmax(0, 1fr); }
+  .tra-auj__maison li .tra-auj__btn { grid-column: 1 / -1; width: 100%; }
+}

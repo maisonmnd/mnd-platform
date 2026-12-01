@@ -283,7 +283,12 @@ dit('le soir du 2, elles finissent le 3 a 8 h', iso(salon('2026-10-03', '08:00')
   dit('avec un serveur, l ecran n ecrit pas dans le magasin (sa poussee pourrait remettre en attente un message parti)', 2, (ecran.match(/envoisStore\.set\(/g) ?? []).length);
   dit('... et ces ecritures sont celles du poste sans serveur', 2, (ecran.match(/if \(!supabase\) \{ envoisStore\.set\(/g) ?? []).length);
   const barre = sansCommentaires('src/apps/trone/shell/Shell.tsx');
-  dit('la pastille de la salle vit dans la barre du Trone', true, /<SyncDot \/> <PastilleDeLaSalle \/>/.test(barre));
+  const pastille0 = sansCommentaires('src/apps/trone/shell/PastilleDeLaSalle.tsx');
+  /* 1er décembre 2026 (« La prochaine action », C03) : son veilleur reste monté dans la barre du
+     haut, muet (il sonne, il recolle) ; son mot devient la ligne « La salle des envois » d'Aujourd'hui. */
+  dit('le veilleur de la salle reste monte dans la barre du Trone, muet ; son mot est une ligne d Aujourd hui', [true, true, true],
+    [/<SyncDot \/> <PastilleDeLaSalle muette \/>/.test(barre), pastille0.includes('const mot = motDeLaSalle(r);'),
+      sansCommentaires('src/shared/aujourdhui-pur.ts').includes("quoi: r.tenus > 0 ? 'Décider des envois retenus' : 'Regarder ce qui part',")]);
   const pastille = sansCommentaires('src/apps/trone/shell/PastilleDeLaSalle.tsx');
   dit('elle sonne pour ce qui entre, pas pour ce qui etait deja la', true, /if \(avant === null\) return;/.test(pastille) && /sonne\(\)/.test(pastille));
 }

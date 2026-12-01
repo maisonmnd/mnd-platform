@@ -179,12 +179,13 @@ const photo = async (largeur) => {
   await attend(400);
 };
 
-await cdp('Page.navigate', { url: `http://127.0.0.1:${port}/trone.html#/` });
+/* Le Tableau de bord vit à `#/tableau-de-bord` depuis le 1er décembre 2026 ; `#/` est Aujourd'hui. */
+await cdp('Page.navigate', { url: `http://127.0.0.1:${port}/trone.html#/tableau-de-bord` });
 await jusqua(`!!document.querySelector('[data-tdb="bandeau"]')`, 20000);
 await attend(2500);
 
 /* 1. L'écran s'ouvre. */
-dit('le tableau de bord s ouvre, aucune page d erreur', !(await erreurDuRouteur()) && (await evalue('location.hash')) === '#/', await evalue('location.hash'));
+dit('le tableau de bord s ouvre, aucune page d erreur', !(await erreurDuRouteur()) && (await evalue('location.hash')) === '#/tableau-de-bord', await evalue('location.hash'));
 
 /* 2. Les quatre bandes, visibles, dans l'ordre. */
 const bandes = await evalue(`(() => {
@@ -220,7 +221,7 @@ dit('Le detail est ferme au depart', (await evalue(`!!document.querySelector('[d
 await evalue(`document.querySelector('[data-kpi="sept"]')?.click(); true`);
 await attend(1500);
 dit('« 7 jours » s ouvre sur le calendrier', (await evalue('location.hash')) === '#/calendrier' && !(await erreurDuRouteur()), await evalue('location.hash'));
-await evalue(`location.hash = '#/'; true`);
+await evalue(`location.hash = '#/tableau-de-bord'; true`);
 await jusqua(`!!document.querySelector('[data-tdb="bandeau"]')`, 15000);
 await attend(800);
 await photo(1280);
@@ -228,7 +229,7 @@ await photo(1280);
 /* 8. Une adresse inconnue. */
 await cdp('Page.navigate', { url: `http://127.0.0.1:${port}/trone.html#/le-mois` });
 await attend(3500);
-dit('une adresse inconnue ramene au tableau de bord, sans page d erreur', (await evalue('location.hash')) === '#/' && !(await erreurDuRouteur()) && !!(await jusqua(`!!document.querySelector('[data-tdb="bandeau"]')`, 10000)), await evalue('location.hash'));
+dit('une adresse inconnue ramene a Aujourd hui (l entree de tous, 1er decembre 2026), sans page d erreur', (await evalue('location.hash')) === '#/' && !(await erreurDuRouteur()) && !!(await jusqua(`!!document.querySelector('[data-auj="ecran"]')`, 10000)), await evalue('location.hash'));
 
 /* 9. Les largeurs : trois colonnes à 800 px, deux à 400 px, rien ne déborde. */
 await taille(800);

@@ -113,7 +113,8 @@ dit('rien n est propose tant que la Maison n a pas allume les cles d acces (Supa
   /setProposer\(allumees && doitProposer\(/.test(ecrans) && /return r\.passkeys_enabled === true;/.test(navig));
 dit('chacun ses cles (liste, retrait) ; la direction celles de l equipe, dans Acces & roles', true,
   /supabase\.auth\.passkey\.list\(\)/.test(navig) && /supabase\.auth\.passkey\.delete\(\{ passkeyId \}\)/.test(navig)
-  && /<LesClesDeLEquipe \/>/.test(acces) && /<BoutonDesCles className="tr-top__bell" \/>/.test(tete));
+  /* 1er décembre 2026 (« La prochaine action », C03) : l'empreinte passe sous les initiales de l'en-tête. */
+  && /<LesClesDeLEquipe \/>/.test(acces) && /<MenuDesInitiales[\s\S]*<BoutonDesCles className="tr-moi__item" libelle="L’empreinte" \/>[\s\S]*<\/MenuDesInitiales>/.test(tete));
 dit('la fonction de la direction : souverain ou gerant seulement, l equipe seulement, identifiants verifies', true,
   /if \(role !== 'souverain' && role !== 'gerant'\) return json\(/.test(fonction) && /if \(!membres\.some\(\(m\) => m\.user_id === userId\)\) return json\(/.test(fonction)
   && /if \(!UUID\.test\(userId\) \|\| !UUID\.test\(passkeyId\)\) return json\(/.test(fonction));

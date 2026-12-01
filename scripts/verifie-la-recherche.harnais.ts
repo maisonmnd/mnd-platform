@@ -111,7 +111,8 @@ const regles: Regle[] = [
     nom: 'le panneau est monté dans la barre du Trône, et son magasin n’est jamais relié au serveur',
     eprouve: (e) => {
       const x: string[] = [];
-      if (!/<Trouver \/>[\s\S]{0,400}<Recherche \/>/.test(e.shell)) x.push('le bouton n’est pas dans la barre du haut');
+      /* 1er décembre 2026 (« La prochaine action », C03) : sous les initiales de l'en-tête. */
+      if (!/<MenuDesInitiales[^>]*>[\s\S]{0,400}<Recherche \/>[\s\S]{0,400}<\/MenuDesInitiales>/.test(e.shell)) x.push('le bouton n’est pas sous les initiales de la barre du haut');
       if (/bindDocument|bindCollection/.test(e.composant)) x.push('l’historique part au serveur');
       return x;
     },

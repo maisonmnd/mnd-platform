@@ -39,6 +39,12 @@ export type Appointment = {
       l'enregistrer de nouveau aurait ouvert un second rendez-vous. Avec les
       deux sens, la création vérifie l'un ou l'autre avant d'agir. */
   devisId?: string;
+  /** LA DEMANDE QUI L'A FAIT NAÎTRE — 1er décembre 2026 (« La prochaine
+      action ») : l'identifiant du dossier (`Dossier.id`, une ligne
+      `demandes`) quand le rendez-vous est pris depuis sa demande
+      (`VERS.nouveauRendezVous`). Le Calendrier le pose ; Rendez-vous dit
+      alors « Sa demande ». Absent : un rendez-vous pris sans demande. */
+  dossierId?: string;
   /** Nom de la cliente au moment du RDV — porté depuis Ma Couronne pour que Le Trône
       l'affiche même si la fiche n'est pas (encore) synchronisée, et pour l'auto-réparation. */
   clientName?: string;

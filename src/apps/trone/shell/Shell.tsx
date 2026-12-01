@@ -1,29 +1,34 @@
 import { Suspense, useEffect, useState, useSyncExternalStore } from 'react';
 import { NavLink, Outlet, useNavigate, useLocation } from 'react-router-dom';
 import { ChevronDown, Gem, LogOut, Menu, Sparkles, X } from 'lucide-react';
-import { NAV, peutVoir, accueilDe, premierEcranVisible, gestesRapides, cheminOuvert, reunionDe, type TroneRoute } from '../routes/index';
+import { peutVoir, premierEcranVisible, cheminOuvert, reunionDe, laBarre, entreeAllumee, type TroneRoute } from '../routes/index';
 import { staffAccessStore } from '../routes/equipe/data';
 import { createStore, useStore } from '../../../shared/store';
 import NotificationsBell from './Notifications';
 import Trouver from './Trouver';
 import MenuCreer from './MenuCreer';
-import AgentDesRendezVous from './AgentDesRendezVous';
+import { FenetreEnUnePhrase, usePeutPoserEnUnePhrase } from './AgentDesRendezVous';
 import LiensAEnvoyer from './LiensAEnvoyer';
 import Recherche from './Recherche';
 import BoutonDictee from './BoutonDictee';
-import BarreEquipe from './BarreEquipe';
+import BarreDuBas from './BarreDuBas';
+import MenuDesInitiales from './MenuDesInitiales';
 import ProgrammerUnWhatsApp from './ProgrammerUnWhatsApp';
 import { useLaMainDesEnvoisProgrammes } from '../routes/clients/envois-programmes-donnees';
 import { AppelQuiSonne } from './AppelQuiSonne';
 import { PastilleDeLaSalle } from './PastilleDeLaSalle';
-import { PastilleDesRecus } from './PastilleDesRecus';
 import { useRecus } from './useRecus';
 import { titreDeBase, titreDeLOnglet } from '../../../shared/recus-pur';
 import { useReprisesNuesVivant } from './useReprisesNuesVivant';
 /* La pastille ronde du menu (26 octobre 2026) : sa feuille n'était importée nulle part jusqu'au 6 novembre 2026. */
 import './shell.css';
 import { marquerAppelFait } from '../../../shared/appels';
-import { RdvModal } from '../routes/clients/_shared';
+import { RdvModal, type RdvInitial } from '../routes/clients/_shared';
+import { useActions } from '../prochaine-action/useActions';
+import { useDossiers } from '../prochaine-action/useDossiers';
+import { aTraiterPourMoi } from '../../../shared/aujourdhui-pur';
+import { QUI_AGIT } from '../../../shared/prochaine-action-pur';
+import { gardeLeDossier, rdvsDeLaCliente } from '../prochaine-action/rendez-vous-du-dossier';
 import { RdvFoyerHote } from '../routes/clients/RdvFoyer';
 
 /* LE MENU À DEUX ÉTAGES (chantier ③). Le QUOTIDIEN — les gestes du comptoir —
@@ -637,6 +642,13 @@ export default function Shell() {
      récente. Ni son ni mot de plus : la sonnerie des Conversations suffit. */
   const recus = useRecus();
   const nbRecus = recus.length;
+  /* LES PASTILLES DES CINQ ENTRÉES — 1er décembre 2026 (« La prochaine action »,
+     C02) : Aujourd'hui compte ce qui est à traiter POUR MOI (les miennes et ce
+     que personne n'a pris) ; Demandes, les dossiers où la Maison doit agir. */
+  const actionsDuShell = useActions();
+  const nAujourdhui = aTraiterPourMoi(actionsDuShell, staff?.name ?? undefined, Date.now());
+  const dossiersDuShell = useDossiers();
+  const nDemandes = dossiersDuShell.filter((d) => QUI_AGIT[d.etape] === 'maison').length;
   const [titreDuTrone] = useState(() => titreDeBase(document.title));
   useEffect(() => { document.title = titreDeLOnglet(titreDuTrone, nbRecus); }, [titreDuTrone, nbRecus]);
   const today = new Date();
@@ -648,7 +660,13 @@ export default function Shell() {
   /* + RDV — poser un rendez-vous depuis N'IMPORTE OÙ, comme on encaisse depuis
      n'importe où : le geste du comptoir ne doit pas dépendre de l'écran où l'on
      se trouve (demande du 25 août). */
-  const [rdvNouveau, setRdvNouveau] = useState(false);
+  /* CRÉER SUIT L'ÉCRAN (1er décembre 2026, C03) : le rendez-vous s'ouvre déjà
+     rempli (la cliente de la fiche, le jour du calendrier), et un rendez-vous
+     pris pour une demande garde son dossier (`gardeLeDossier`). */
+  const [rdvNouveau, setRdvNouveau] = useState<{ initial?: RdvInitial; dossierId?: string; avant: Set<string> } | null>(null);
+  /* « Un rendez-vous en une phrase » (Perle, dans Créer depuis le 1er décembre 2026). */
+  const peutEnUnePhrase = usePeutPoserEnUnePhrase();
+  const [phraseOuverte, setPhraseOuverte] = useState(false);
   const [liensOuverts, setLiensOuverts] = useState(false);
 
   /* PARTAGER → LE TRÔNE (25 août). Depuis les appels récents du téléphone,
@@ -713,9 +731,12 @@ export default function Shell() {
     setOrdreNav((prev) => ({ ...prev, [cle]: chemins }));
   };
   /* LA BARRE RÉUNIE (14 octobre 2026) : une rubrique réunie se montre dès
-     qu'un de ses onglets s'ouvre à la personne. */
-  const visibles = NAV.map((g) => ({ ...g, items: g.items.filter((it) => !it.horsMenu && cheminOuvert(role, it.path, mesDomaines) !== null) }))
-    .filter((g) => g.items.length > 0);
+     qu'un de ses onglets s'ouvre à la personne.
+     LA BARRE EN CINQ ENTRÉES (1er décembre 2026, « La prochaine action », C02) :
+     `laBarre` (routes/index) donne les cinq entrées du haut qu'elle ouvre, puis
+     chaque département, rangé et titré pour la barre, sans ces entrées. */
+  const barre = laBarre(role, mesDomaines);
+  const visibles = barre.groupes;
   const deuxEtages = visibles.reduce((s, g) => s + g.items.length, 0) > 8;
   /* Un écran absorbé, rangé au quotidien avant la réunion, y suit sa rubrique. */
   const quotidien = selonLaMain(ordreNav['Le quotidien'], [...new Set(quotidienPerso.map((p) => reunionDe(p)?.hote ?? p))]
@@ -875,7 +896,7 @@ export default function Shell() {
        Elle ne paraît plus dès qu'on est maître, mais seulement si un de ses
        trois gestes reste ouvert ; garder les 78 px sans elle laissait une
        bande morte sous la dernière ligne de chaque écran. */
-    <div className={`tr-shell ${sideOpen ? 'is-side-open' : ''} ${gestesRapides(staff?.role, mesDomaines).aucun ? '' : 'tr-shell--barre'}${repliee ? ' tr-shell--repliee' : ''}`}>
+    <div className={`tr-shell ${sideOpen ? 'is-side-open' : ''} ${barre.haut.length === 0 ? '' : 'tr-shell--barre'}${repliee ? ' tr-shell--repliee' : ''}`}>
       {sideOpen && <div className="tr-side-veil" onClick={closeSide} />}
       <aside className="tr-side">
         {/* La bande repliée : le monogramme, et le bouton qui rouvre la barre. */}
@@ -914,15 +935,28 @@ export default function Shell() {
         </div>
 
         <nav className="tr-nav">
-          {/* DEMANDER À PERLE, EN TÊTE DE LA BARRE (21 novembre 2026, maquette
-              7XvdzJ99…) : une seule porte pour poser une question au Trône, au
-              premier regard. La direction seule (`peutVoir`, ROUTES_DIRECTION). */}
-          {peutVoir(role, '/demander', mesDomaines) && (
-            <NavLink to="/demander" className={({ isActive }) => `tr-nav__perle${isActive ? ' active' : ''}`} onClick={closeSide}>
-              <Sparkles size={15} aria-hidden="true" />
-              <span>Demander à Perle</span>
-              <kbd>Alt P</kbd>
-            </NavLink>
+          {/* LES CINQ ENTRÉES DU HAUT (1er décembre 2026, C02) : Aujourd'hui,
+              Clientes, Demandes, Rendez-vous, Conversations, chacune avec sa
+              pastille, toujours dépliées. Une réunion mène à son premier onglet
+              ouvert ; l'entrée s'allume sur chacun de ses onglets. */}
+          {barre.haut.length > 0 && (
+            <div className="tr-nav__haut">
+              {barre.haut.map((e) => {
+                const n = e.path === '/' ? nAujourdhui : e.path === '/demandes' ? nDemandes : e.path === '/gerard' ? nbRecus + aRelire : 0;
+                return (
+                  <NavLink
+                    key={e.path}
+                    to={e.vers}
+                    end={e.path === '/'}
+                    className={() => `tr-nav__item tr-nav__item--haut${entreeAllumee(e.path, emplacement.pathname) ? ' active' : ''}`}
+                    onClick={closeSide}
+                  >
+                    <span>{e.label}</span>
+                    {n > 0 && <span className="tr-nav__pastille" title={e.path === '/' ? `${n} à traiter pour vous` : e.path === '/demandes' ? `${n} demande${n > 1 ? 's' : ''} où la Maison doit agir` : `${n} à lire ou relire`}>{n}</span>}
+                  </NavLink>
+                );
+              })}
+            </div>
           )}
           {/* CHAQUE ROLE NE VOIT QUE CE QU'IL OUVRE. Un groupe dont tous les
               ecrans sont fermes disparait avec eux : un titre seul ne dit rien
@@ -930,7 +964,7 @@ export default function Shell() {
           {!deuxEtages ? (
             visibles.map((g) => (
               <div key={g.group}>
-                <div className="tr-nav__group">{g.group}</div>
+                <div className="tr-nav__group">{g.titre}</div>
                 {rangement ? g.items.map(lienRangeable(g.group, g.items)) : g.items.map(lien)}
               </div>
             ))
@@ -959,7 +993,7 @@ export default function Shell() {
                       aria-expanded={ouvert}
                       onClick={() => setDeplies((prev) => ({ ...prev, [g.group]: !(prev[g.group] === true) }))}
                     >
-                      <span>{g.group}</span>
+                      <span>{g.titre}</span>
                       <ChevronDown size={13} className={`tr-nav__chev ${ouvert ? 'is-open' : ''}`} />
                     </button>
                     {ouvert && (rangement ? g.items.map(lienRangeable(g.group, g.items)) : g.items.map(lien))}
@@ -967,6 +1001,19 @@ export default function Shell() {
                 );
               })}
             </>
+          )}
+          {/* DEMANDER À PERLE (21 novembre 2026, maquette 7XvdzJ99…) : une seule
+              porte pour poser une question au Trône. La direction seule
+              (`peutVoir`, ROUTES_DIRECTION). EN PIED DES RUBRIQUES depuis le
+              1er décembre 2026 (« La prochaine action », la barre de la
+              maquette) : les cinq entrées tiennent la tête. Alt P l'ouvre
+              toujours de partout. */}
+          {peutVoir(role, '/demander', mesDomaines) && (
+            <NavLink to="/demander" className={({ isActive }) => `tr-nav__perle${isActive ? ' active' : ''}`} onClick={closeSide}>
+              <Sparkles size={15} aria-hidden="true" />
+              <span>Demander à Perle</span>
+              <kbd>Alt P</kbd>
+            </NavLink>
           )}
           {/* LE BOUTON QUI RANGE — discret, en pied de menu : on n'y vient
               qu'une fois, le jour où l'ordre du code ne convient plus. */}
@@ -1000,38 +1047,39 @@ export default function Shell() {
           <button className="tr-burger" onClick={() => setSideOpen(true)} aria-label="Ouvrir le menu">
             <Menu size={20} />
           </button>
-          <div className="tr-top__trail">
-            Le Trône · {branch.city} · {fmtDate(today, fuseauIana(identite.fuseau))}
-          </div>
+          {/* L'EN-TÊTE EN QUATRE ÉLÉMENTS — 1er décembre 2026 (« La prochaine
+              action », choix C03) : Trouver, la cloche, Créer, les initiales, et
+              le petit point de synchronisation. Dicter, Rechercher, l'empreinte
+              et la sortie passent sous les initiales ; Perle entre dans Créer
+              (« Un rendez-vous en une phrase ») ; les envois retenus et les
+              messages reçus deviennent des lignes d'Aujourd'hui. La branche et
+              la date se lisent dans la barre et dans Aujourd'hui. */}
           {/* Trouver — la recherche globale (Ctrl K), chantier ② de la refonte. */}
           <Trouver />
-          {/* Dicter (31 octobre 2026) : la Dictée MND depuis chaque écran ; l'écran est hors menu. */}
-          {peutVoir(role, '/dictee', mesDomaines) && <BoutonDictee />}
-          {/* Rechercher (13 octobre 2026) : Claude ou ChatGPT à côté du Trône, sur l'abonnement de la personne ; fondateurs seuls. */}
-          <Recherche />
+          {/* Le point de synchronisation, puis la salle d'attente des envois : son
+              veilleur reste monté (il sonne pour ce qui entre, il recolle les
+              confirmations), muet ; sa ligne est dans Aujourd'hui. */}
           <SyncDot />
-          <PastilleDeLaSalle />
-          {/* Les conversations reçues (6 novembre 2026) : à qui voit les Conversations ; après la salle, que son banc veut collée au point de synchro. */}
-          {peutVoir(role, '/gerard', mesDomaines) && <PastilleDesRecus recus={recus} />}
+          <PastilleDeLaSalle muette />
           <BanniereDeVersion />
           <NotificationsBell />
-          {/* + CRÉER (10 novembre 2026) — un seul bouton pour tout créer, à la
-              place des trois boutons « + Dépense », « + RDV » et « + Encaisser ».
-              Chaque ligne du menu respecte les accès de la personne. */}
-          {/* L'AGENT DES RENDEZ-VOUS (18 novembre 2026) : « dites-le, c'est posé ».
-              Il n'apparaît que si la fonction le sait et que la personne y a droit. */}
-          <AgentDesRendezVous />
-          <MenuCreer onRendezVous={() => setRdvNouveau(true)} onProgrammer={() => { setProgrammerInitial(null); setProgrammerOuvert(true); }} onLiens={() => setLiensOuverts(true)} />
-          {session && <BoutonDesCles className="tr-top__bell" />}
+          {/* + CRÉER (10 novembre 2026) — un seul bouton pour tout créer. Il suit
+              l'écran depuis le 1er décembre 2026 (C03). Chaque ligne du menu
+              respecte les accès de la personne. */}
+          <MenuCreer
+            onRendezVous={(initial, dossierId) => setRdvNouveau({ initial, dossierId, avant: rdvsDeLaCliente(initial?.clientId) })}
+            onProgrammer={() => { setProgrammerInitial(null); setProgrammerOuvert(true); }}
+            onLiens={() => setLiensOuverts(true)}
+            onEnUnePhrase={peutEnUnePhrase ? () => setPhraseOuverte(true) : undefined}
+          />
+          {/* LES INITIALES : Dicter (31 octobre 2026), Rechercher (13 octobre
+              2026, les fondateurs seuls), l'empreinte, la sortie. */}
           {session && (
-            <button
-              className="tr-top__bell"
-              aria-label="Se déconnecter"
-              title={`${staff?.name ?? 'Personnel'}, se déconnecter`}
-              onClick={() => void signOut()}
-            >
-              <LogOut size={15} />
-            </button>
+            <MenuDesInitiales nom={staff?.name ?? 'Personnel'} onSortir={() => void signOut()}>
+              {peutVoir(role, '/dictee', mesDomaines) && <BoutonDictee />}
+              <Recherche />
+              <BoutonDesCles className="tr-moi__item" libelle="L’empreinte" />
+            </MenuDesInitiales>
           )}
         </header>
 
@@ -1052,7 +1100,14 @@ export default function Shell() {
             qui ouvre « Elles viennent à N » depuis n'importe quelle modale de
             rendez-vous, sans que chacune ait à le câbler. */}
         <RdvFoyerHote />
-        {rdvNouveau && <RdvModal title="Nouveau rendez-vous" onClose={() => setRdvNouveau(false)} />}
+        {rdvNouveau && (
+          <RdvModal
+            title="Nouveau rendez-vous"
+            initial={rdvNouveau.initial}
+            onClose={() => { gardeLeDossier(rdvNouveau.initial?.clientId, rdvNouveau.avant, rdvNouveau.dossierId); setRdvNouveau(null); }}
+          />
+        )}
+        {phraseOuverte && <FenetreEnUnePhrase onClose={() => setPhraseOuverte(false)} />}
         {/* LES LIENS À ENVOYER (12 novembre 2026) : ouverts par « Créer ›
             Lien de réservation », montés ici comme les autres fenêtres de la
             barre, hors de l'en-tête. */}
@@ -1078,8 +1133,11 @@ export default function Shell() {
         </main>
       </div>
 
-      {/* La barre de gestes de l'équipe — téléphone seulement, rôle maître seulement. */}
-      <BarreEquipe />
+      {/* LA BARRE DU BAS — téléphone seulement (CSS), POUR TOUS LES RÔLES depuis
+          le 1er décembre 2026 (« La prochaine action », C02) : les cinq entrées
+          du haut, avec leurs pastilles. Elle remplace la barre des gestes des
+          maîtres ; « Pointer » vit en tête d'Aujourd'hui. */}
+      <BarreDuBas haut={barre.haut} pastilles={{ '/': nAujourdhui, '/demandes': nDemandes, '/gerard': nbRecus + aRelire }} />
     </div>
   );
 }

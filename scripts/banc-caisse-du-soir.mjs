@@ -113,7 +113,7 @@ const SEMENCE = {
 
 await cdp('Page.navigate', { url: `http://127.0.0.1:${port}/trone.html` });
 await attend(4000);
-await evalue(`(() => { for (const [k, v] of Object.entries(${JSON.stringify(SEMENCE)})) localStorage.setItem(k, JSON.stringify(v)); location.hash = '#/'; location.reload(); return true; })()`);
+await evalue(`(() => { for (const [k, v] of Object.entries(${JSON.stringify(SEMENCE)})) localStorage.setItem(k, JSON.stringify(v)); location.hash = '#/tableau-de-bord'; location.reload(); return true; })()`);
 await attend(7000);
 
 /* 1. Le revenu du jour, pointé. */
@@ -186,7 +186,7 @@ await photo('5-cloture');
 
 /* 3. Le revenu, après la clôture. */
 await evalue(`document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }))`);
-await evalue(`location.hash = '#/'`);
+await evalue(`location.hash = '#/tableau-de-bord'`);
 await attend(2500);
 await evalue(`document.querySelector('.trp-rev__foot--btn')?.click()`);
 await attend(1000);

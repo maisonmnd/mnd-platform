@@ -249,8 +249,10 @@ const lit = (f: string) => readFileSync(f, 'utf8').replace(/\r\n/g, '\n');
     [routes.includes("{ path: '/demander', horsMenu: true, label: 'Demander à Perle', icon: Sparkles, Component: lazy(() => import('./pilotage/DemanderAPerle')) },"),
       /ECRANS_NES_APRES_LES_DEPARTEMENTS[^\n]*'\/demander'/.test(routes)]);
   const shell = lit('src/apps/trone/shell/Shell.tsx');
-  dit('son entree est en tete de la barre, sous la meme garde, et Alt P l ouvre', [true, true, true],
-    [/<nav className="tr-nav">[\s\S]{0,400}\{peutVoir\(role, '\/demander', mesDomaines\) && \(\s*<NavLink to="\/demander"/.test(shell),
+  /* 1er décembre 2026 (« La prochaine action », C02) : les cinq entrées tiennent la tête de la
+     barre ; « Demander à Perle » y reste, en pied des rubriques, sous la même garde. */
+  dit('son entree est dans la barre, apres les cinq entrees du haut, sous la meme garde, et Alt P l ouvre', [true, true, true],
+    [/<nav className="tr-nav">[\s\S]*<div className="tr-nav__haut">[\s\S]*\{peutVoir\(role, '\/demander', mesDomaines\) && \(\s*<NavLink to="\/demander"[\s\S]*<\/nav>/.test(shell),
       shell.includes("const ouvrePerle = peutVoir(staff?.role, '/demander', mesDomaines);"),
       shell.includes("if (e.altKey && !e.ctrlKey && !e.metaKey && e.code === 'KeyP') { e.preventDefault(); navigate('/demander'); }")]);
   const ecran = lit('src/apps/trone/routes/pilotage/DemanderAPerle.tsx');

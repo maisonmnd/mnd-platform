@@ -234,13 +234,18 @@ dit('la pastille du nombre est cuivre plein ; aucun vert, rouge ou jaune dans ce
 dit('le Shell compte avec les memes boites et le meme pur, sans un juge de plus', [true, true, true],
   [crochet.includes('boitesDeLaMaison({'), crochet.includes('recusDesBoites(boites, lues)'), crochet.includes("tiroirs: ['clientes']")]);
 dit('le compte sur l entree « Conversations » de la barre (/gerard), avec la pastille ronde du menu', [true, true], [
-  shell.includes("{it.path === '/gerard' && nbRecus > 0 && (") && shell.includes('<span className="tr-nav__pastille" title={`${nbRecus} conversation'),
+  /* 1er décembre 2026 : Conversations est une des cinq entrées du haut ; sa pastille compte les reçus (et les avis à relire). */
+  shell.includes("const n = e.path === '/' ? nAujourdhui : e.path === '/demandes' ? nDemandes : e.path === '/gerard' ? nbRecus + aRelire : 0;") && shell.includes('{n > 0 && <span className="tr-nav__pastille"'),
   shell.includes("import './shell.css';"),
 ]);
 dit('le titre de l onglet du navigateur suit le compte', [true, true],
   [shell.includes('useEffect(() => { document.title = titreDeLOnglet(titreDuTrone, nbRecus); }, [titreDuTrone, nbRecus]);'), shell.includes('useState(() => titreDeBase(document.title))')]);
-dit('la pastille de la barre du haut, sur tous les ecrans, a qui voit les Conversations, et elle mene a la plus recente', [true, true, true], [
-  shell.includes("{peutVoir(role, '/gerard', mesDomaines) && <PastilleDesRecus recus={recus} />}"),
+/* 1er décembre 2026 (« La prochaine action », C03) : la pastille quitte l'en-tête (quatre
+   éléments) ; chaque conversation reçue devient une ligne d'Aujourd'hui, qui l'ouvre de la main
+   (`ouvre=1`). Le composant reste, prêt, s'il fallait la remonter. */
+const auj = sansCommentaires(lis('src/shared/aujourdhui-pur.ts'));
+dit('la conversation recue devient une ligne d Aujourd hui, qui l ouvre de la main ; la pastille garde sa regle', [true, true, true], [
+  !shell.includes('<PastilleDesRecus') && auj.includes("if (!s.recus?.has(b.cle)) continue;") && auj.includes("geste: { libelle: 'Lire', vers: `/gerard?vue=conversations${adresse ? `&${adresse}` : ''}&ouvre=1` },"),
   pastille.includes('const premiere = plusRecente(recus);'), pastille.includes("navigate(`/gerard?vue=conversations${premiere.adresse ? `&${premiere.adresse}` : ''}&ouvre=1`)"),
 ]);
 dit('UNE SEULE SONNERIE : ni la pastille ni le compte du Shell ne sonnent', [false, false, false],

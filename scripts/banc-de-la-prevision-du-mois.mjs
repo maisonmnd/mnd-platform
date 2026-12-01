@@ -189,7 +189,7 @@ try {
   await photo('5-page');
 
   /* 5. Le tableau de bord n'en garde que la fourchette, et elle mène ici. */
-  await evalue(`location.hash = '#/'; true`);
+  await evalue(`location.hash = '#/tableau-de-bord'; true`);
   const ligne = await jusqua(`(() => { const b = document.querySelector('[data-ligne="prevision"]'); return b ? b.innerText.replace(/\\s+/g, ' ') : null; })()`, 20000);
   dit('le tableau de bord garde la fourchette de la prévision, jamais le grand bloc', !!ligne && /Prévision fin de mois .+ à .+/.test(ligne) && (await evalue(`document.querySelectorAll('.trd-mois').length`)) === 0, ligne);
   await evalue(`document.querySelector('[data-ligne="prevision"]')?.click(); true`);
@@ -209,7 +209,7 @@ try {
   await evalue(`(() => {
     localStorage.setItem(${JSON.stringify(`mnd_hors_ligne::tete::${CLE}`)}, JSON.stringify({ uid: ${JSON.stringify(UID)}, le: ${JSON.stringify(le)}, tete: { user_id: ${JSON.stringify(UID)}, name: 'Banc', role: 'maitre', rubrics: [] } }));
     localStorage.setItem('trone::mnd_staff_access', JSON.stringify({ ${JSON.stringify(UID)}: { '/': true } }));
-    location.hash = '#/'; location.reload(); return true;
+    location.hash = '#/tableau-de-bord'; location.reload(); return true;
   })()`);
   const equipe = await jusqua(`!!document.querySelector('[data-tdb="equipe"]')`, 40000);
   const vueEquipe = await evalue(`(() => { const t = document.querySelector('.tdb')?.innerText ?? ''; return {

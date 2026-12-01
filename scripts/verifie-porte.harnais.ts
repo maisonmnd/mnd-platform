@@ -123,7 +123,8 @@ dit('un gérant voit tout le reste', true, peutVoir('gerant', '/depenses', {}));
    domaines cochés avant ce jour gardent EXACTEMENT leur ancienne portée. */
 dit('un département donné ouvre ses écrans', true, peutVoir('maitre', '/caisse', { 'dept-vente-caisse': true }));
 dit('… et pas ceux d’un autre', false, peutVoir('maitre', '/depenses', { 'dept-vente-caisse': true }));
-dit('le tableau de bord est à la Direction', true, peutVoir('maitre', '/', { 'dept-direction': true }));
+/* Le Tableau de bord à son adresse depuis le 1er décembre 2026 (« La prochaine action », C01). */
+dit('le tableau de bord est à la Direction', [true, false], [peutVoir('maitre', '/tableau-de-bord', { 'dept-direction': true }), peutVoir('maitre', '/tableau-de-bord', {})]);
 /* LE QUOTIDIEN N'EST PAS UN DÉPARTEMENT : chaque poste y envoie ses onglets
    lui-même (Shell). Il ne s'attribue donc pas, et il n'est pas dans la barre. */
 dit('le Quotidien n’est pas un groupe de la barre', false, NAV.some((g) => g.group === 'Le Quotidien'));
@@ -178,7 +179,9 @@ dit('l’Audience, née le 27 octobre 2026, est nommée parmi les écrans nés a
    `/mon-mois` pour un maître. Le jour où l'on ferme cet écran, la redirection
    l'y renvoie, la garde le refuse, elle l'y renvoie encore — l'application
    tourne sur elle-même et personne n'entre plus. */
-dit('un maître ordinaire atterrit sur Mon mois', '/mon-mois', premierEcranVisible('maitre', {}));
+/* TOUT LE MONDE ENTRE PAR AUJOURD'HUI — 1er décembre 2026 (« La prochaine action », C01). */
+dit('un maître ordinaire atterrit sur Aujourd’hui', '/', premierEcranVisible('maitre', {}));
+dit('… Aujourd’hui fermé, il atterrit sur le premier écran qui lui reste ouvert (le calendrier)', '/calendrier', premierEcranVisible('maitre', { '/': false }));
 dit('… Mon mois fermé, il atterrit ailleurs, mais pas dessus', true,
   premierEcranVisible('maitre', { '/mon-mois': false }) !== '/mon-mois');
 dit('… et cet ailleurs lui est bien ouvert', true, (() => {
@@ -190,7 +193,7 @@ dit('… et cet ailleurs lui est bien ouvert', true, (() => {
 /* TOUT FERMÉ = AUCUNE DESTINATION. Le Shell le dit alors en toutes lettres au
    lieu d'ouvrir une application vide. */
 dit('tout fermé, aucune destination', null,
-  premierEcranVisible('maitre', { '/mon-mois': false, '/calendrier': false, '/fil': false, '/tableau': false, '/mes-taches': false }));
+  premierEcranVisible('maitre', { '/': false, '/mon-mois': false, '/calendrier': false, '/fil': false, '/tableau': false, '/mes-taches': false }));
 /* MES TÂCHES (24 octobre 2026) s'ouvre d'office comme le Tableau, et se
    referme de même : c'est la liste de qui travaille, vue 7 de la maquette. */
 dit('Mes tâches s ouvre d office a un maitre, et se referme un par un', [true, false],

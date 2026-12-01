@@ -107,10 +107,12 @@ async function essai(nom, largeur, hauteur, mobile) {
   if (mobile) await touche(bouton.x, bouton.y); else await clique(bouton.x, bouton.y);
   await attend(500);
   await photo(`${nom}-menu`);
-  const ligne = await centre('.trc-creer__menu .trc-creer__item');
-  dit(`${nom} : le menu s’ouvre, sa première ligne est visible et touchable`, !!ligne?.visible && !!ligne?.atteint, JSON.stringify(ligne));
+  /* 1er décembre 2026 (« La prochaine action », C03) : le rendez-vous est en tête de Créer ;
+     la ligne des liens se cherche par son nom. */
   const texte = await evalue(`document.querySelector('.trc-creer__menu .trc-creer__item b')?.textContent ?? ''`);
-  dit(`${nom} : la première ligne est « Lien de réservation »`, texte === 'Lien de réservation', texte);
+  dit(`${nom} : la première ligne est « Rendez-vous »`, texte.startsWith('Rendez-vous'), texte);
+  const ligne = await centre('.trc-creer__menu .trc-creer__item[data-creer="liens"]');
+  dit(`${nom} : le menu s’ouvre, la ligne « Lien de réservation » est visible et touchable`, !!ligne?.visible && !!ligne?.atteint, JSON.stringify(ligne));
   if (!ligne) return;
   if (mobile) await touche(ligne.x, ligne.y); else await clique(ligne.x, ligne.y);
   await attend(800);

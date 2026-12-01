@@ -195,10 +195,15 @@ dit('Perle deplace comme le calendrier : le meme rendez-vous, son heure gardee s
     /deplaceAvecLeFoyer\(rdv, \{ date: place\.iso, time: place\.heure \}\);/.test(fenetre),
     /if \(a && avant\) deplaceAvecLeFoyer\(a, avant\);/.test(fenetre)]);
 dit('la cliente choisie a la main suit le meme chemin (poser ou deplacer)', 2, (fenetre.match(/suite\(lu, /g) ?? []).length);
-dit('l agent s appelle Perle : le bouton, la fenetre, sa phrase', [true, true, true, false],
-  [/<span>Perle<\/span>/.test(bouton), (fenetre.match(/<Modal title="Perle"/g) ?? []).length === 4, /Perle lit la demande…/.test(fenetre), /L’agent|l’agent|<span>Agent<\/span>/.test(fenetre + bouton)]);
-dit('le bouton est dans la barre du haut, a cote de Creer, et n apparait que s il le peut', [true, true],
-  [/<AgentDesRendezVous \/>\s*\n\s*<MenuCreer /.test(shell), /if \(!saitFaire \|\| !peutDemander\(moi\?\.role, CHANTIER_DE_L_AGENT, mesDomaines\)\) return null;/.test(bouton)]);
+/* 1er décembre 2026 (« La prochaine action », C03) : Perle passe dans Créer, sous le nom
+   « Un rendez-vous en une phrase » ; la fenêtre, son nom et ses droits ne changent pas. */
+const menu = lis('src/apps/trone/shell/MenuCreer.tsx');
+dit('l agent s appelle Perle : sa ligne dans Creer, la fenetre, sa phrase', [true, true, true, false],
+  [menu.includes("label: 'Un rendez-vous en une phrase', sub: 'dites-le, Perle le pose'"), (fenetre.match(/<Modal title="Perle"/g) ?? []).length === 4, /Perle lit la demande…/.test(fenetre), /L’agent|l’agent|<span>Agent<\/span>/.test(fenetre + bouton)]);
+dit('sa ligne est dans Creer, et n apparait que s il le peut', [true, true, true],
+  [shell.includes('onEnUnePhrase={peutEnUnePhrase ? () => setPhraseOuverte(true) : undefined}'),
+    menu.includes("...(onEnUnePhrase ? [{ id: 'phrase'"),
+    bouton.includes('return saitFaire && peutDemander(moi?.role, CHANTIER_DE_L_AGENT, mesDomaines);')]);
 
 console.log(`\n${n} verifications.`);
 if (process.exitCode) console.log('ECHEC : l agent des rendez-vous ne tient pas ses promesses.');

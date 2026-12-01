@@ -14,6 +14,9 @@ export type ContexteDeLEcran = {
   offre?: Offre;
   devisId?: string;
   serviceIds?: string[];
+  /** Lot 1 (1er décembre 2026) : le jour que Rendez-vous regarde (AAAA-MM-JJ) ;
+      « Créer › Rendez-vous » s'ouvre à ce jour. */
+  jour?: string;
 };
 
 let courant: ContexteDeLEcran = {};

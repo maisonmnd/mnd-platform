@@ -166,7 +166,8 @@ dit('Les avis, comme la direction : la liste s ouvre', !!vu);
 /* La barre : la rubrique n'y est plus ; « Conversations » (l'Assistant Maison, renommé), sous « Clientes », est allumée. */
 const barre = await evalue(String.raw`(() => { const l = [...document.querySelectorAll('.tr-nav__item')].map((a) => a.textContent.replace(/\s+/g, ' ').trim()); return l; })()`);
 const iClientes = (barre ?? []).findIndex((t) => t.startsWith('Clientes'));
-dit('la barre : « Conversations » juste sous « Clientes », allumée ; « Les avis Google » n y est plus', iClientes >= 0 && String(barre[iClientes + 1]).startsWith('Conversations')
+/* 1er décembre 2026 (« La prochaine action », C02) : Clientes, Demandes, Rendez-vous, Conversations. */
+dit('la barre : « Conversations », cinquième des entrées du haut, allumée ; « Les avis Google » n y est plus', iClientes >= 0 && String(barre[iClientes + 3]).startsWith('Conversations')
   && !(barre ?? []).some((t) => t.startsWith('Les avis Google'))
   && !!(await evalue(String.raw`[...document.querySelectorAll('.tr-nav__item.active')].some((a) => a.textContent.includes('Conversations'))`)), JSON.stringify(barre?.slice(iClientes, iClientes + 2)));
 dit('... l onglet « Les avis » de la barre des vues est choisi', await evalue(String.raw`document.querySelector('.trc-am__vues [aria-selected="true"]')?.id === 'am-ong-avis'`));

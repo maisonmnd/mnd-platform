@@ -28,7 +28,7 @@ import { appelDe } from '../../../../shared/civilite';
 import { invoiceResteXof, useInvoices } from '../../../../shared/finance';
 import { useSettings } from '../../../../shared/settings';
 import { jourDuSalon } from '../../../../shared/envois';
-import { aAppeler, departDesRelances, etatDesRelancesDeLaPiece, relanceDeLaPiece, seRelance } from '../../../../shared/relances-pur';
+import { piecesAAppeler } from '../../../../shared/relances-pur';
 import { useSubscribers } from '../../../../shared/abonnements';
 import { useEnvois } from '../equipe/data';
 import { TuileCapturesAInscrire } from './TuileCapturesAInscrire';
@@ -122,34 +122,15 @@ export default function AFaire() {
   /* 28 octobre 2026 : un rappel groupé (le payeur d'un compte famille, ses
      factures du même numéro) ne fait qu'UNE ligne, au total, au nom de celui
      qui le reçoit ; le rythme de son type dit quand la dernière est partie. */
+  /* LA RÈGLE VIT DANS relances-pur depuis le 1er décembre 2026 (`piecesAAppeler`) :
+     Aujourd'hui lit la même. */
   const aAppelerListe = useMemo(() => {
-    const auj = todayISO();
     const piecesDesContrats = new Set(contrats.map((c) => c.invoiceId).filter((x): x is string => !!x));
-    const estFormule = (f: (typeof factures)[number]) => piecesDesContrats.has(f.id) || /^Abonnement/.test(f.note ?? '');
-    const vues = new Set<string>();
-    const liste: { f: (typeof factures)[number]; nom?: string; tel?: string; n: number; resteXof: number }[] = [];
-    for (const f of factures) {
-      if (f.branchId !== branch.id || !seRelance(f) || vues.has(f.id)) continue;
-      const reste = invoiceResteXof(f);
-      const enPause = !!f.relancesPause;
-      if (estFormule(f)) {
-        const depart = departDesRelances(f, reglagesMaison.relances, jourDuSalon);
-        if (!depart || !(reste > 0)) continue;
-        const e = etatDesRelancesDeLaPiece({ factureId: f.id, depart, journal: envoisDuJournal, resteXof: reste, enPause, aujourdhui: auj, jourDe: jourDuSalon });
-        if (aAppeler(e, { resteXof: reste, enPause, aujourdhui: auj })) liste.push({ f, n: 1, resteXof: reste });
-        continue;
-      }
-      const rel = relanceDeLaPiece({
-        piece: f, pieces: factures, fiches: clients, familles, reglages: reglagesMaison.relances, journal: envoisDuJournal,
-        aujourdhui: auj, jourDe: jourDuSalon, resteDe: invoiceResteXof, estFormule,
-      });
-      if (!rel) continue;
-      for (const m of rel.membres) vues.add(m.id);
-      if (aAppeler(rel.etat, { resteXof: rel.resteXof, enPause: rel.enPause, aujourdhui: auj })) {
-        liste.push({ f, nom: rel.destinataire?.name, tel: rel.destinataire?.phone, n: rel.membres.length, resteXof: rel.resteXof });
-      }
-    }
-    return liste;
+    return piecesAAppeler({
+      pieces: factures, branchId: branch.id, fiches: clients, familles, reglages: reglagesMaison.relances, journal: envoisDuJournal,
+      aujourdhui: todayISO(), jourDe: jourDuSalon, resteDe: invoiceResteXof,
+      estFormule: (f) => piecesDesContrats.has(f.id) || f.note?.startsWith('Abonnement') === true,
+    });
   }, [factures, envoisDuJournal, reglagesMaison.relances, branch.id, clients, familles, contrats]);
 
   const travail = useMemo(() => leTravail({

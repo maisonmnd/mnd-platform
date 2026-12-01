@@ -7,7 +7,13 @@
    et l'heure de la plus récente, et un clic ouvre cette conversation.
 
    ELLE NE SONNE PAS. La sonnerie des Conversations existe et sonne déjà pour
-   ce qui arrive : une seule sonnerie dans la Maison. */
+   ce qui arrive : une seule sonnerie dans la Maison.
+
+   HORS DE L'EN-TÊTE DEPUIS LE 1er DÉCEMBRE 2026 (« La prochaine action »,
+   choix C03 : quatre éléments). Chaque conversation reçue devient une ligne
+   d'Aujourd'hui (« Lire son message », `actionsDesMessages`), qui l'ouvre de
+   la même façon ; le compte reste sur l'entrée « Conversations ». Le
+   composant reste ici, prêt. */
 
 import { useNavigate } from 'react-router-dom';
 import { motDeLaPastille, plusRecente, type Recu } from '../../../shared/recus-pur';

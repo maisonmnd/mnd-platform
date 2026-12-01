@@ -533,3 +533,44 @@ export function relanceDeLaPiece<P extends PieceDeRelance>(o: {
   });
   return { depart, membres, ...(sienne.fiche ? { destinataire: sienne.fiche } : {}), famille, forme, cadence, decalage, enPause, resteXof, etat };
 }
+
+/* ══ À APPELER, LA LISTE — déplacée d'À faire le 1er décembre 2026 ════════
+   Écrite dans l'écran À faire (18 octobre 2026, « Les relances »), elle
+   vit ici pour qu'À faire et Aujourd'hui (« La prochaine action ») lisent la
+   même : une pièce de la branche, relancée, dont la dernière relance de son
+   rythme est partie hier ou avant, et rien n'est réglé. Un rappel groupé (le
+   payeur d'un compte famille, ses factures du même numéro) ne fait qu'UNE
+   ligne, au total, au nom de celui qui le reçoit ; la pièce d'une formule suit
+   sa propre suite. */
+export function piecesAAppeler<P extends PieceDeRelance>(o: {
+  pieces: readonly P[]; branchId: string; fiches: readonly TeteDeRelance[];
+  familles: readonly { id: string; payerClientId?: string }[];
+  reglages: ReglagesRelances | undefined; journal: readonly LigneDeRelance[];
+  aujourdhui: string; jourDe: (iso: string) => string; resteDe: (p: P) => number;
+  estFormule: (p: P) => boolean;
+}): { f: P; nom?: string; tel?: string; n: number; resteXof: number }[] {
+  const vues = new Set<string>();
+  const liste: { f: P; nom?: string; tel?: string; n: number; resteXof: number }[] = [];
+  for (const f of o.pieces) {
+    if (f.branchId !== o.branchId || !seRelance(f) || vues.has(f.id)) continue;
+    const reste = o.resteDe(f);
+    const enPause = !!f.relancesPause;
+    if (o.estFormule(f)) {
+      const depart = departDesRelances(f, o.reglages, o.jourDe);
+      if (!depart || !(reste > 0)) continue;
+      const e = etatDesRelancesDeLaPiece({ factureId: f.id, depart, journal: o.journal, resteXof: reste, enPause, aujourdhui: o.aujourdhui, jourDe: o.jourDe });
+      if (aAppeler(e, { resteXof: reste, enPause, aujourdhui: o.aujourdhui })) liste.push({ f, n: 1, resteXof: reste });
+      continue;
+    }
+    const rel = relanceDeLaPiece({
+      piece: f, pieces: o.pieces, fiches: o.fiches, familles: o.familles, reglages: o.reglages, journal: o.journal,
+      aujourdhui: o.aujourdhui, jourDe: o.jourDe, resteDe: o.resteDe, estFormule: o.estFormule,
+    });
+    if (!rel) continue;
+    for (const m of rel.membres) vues.add(m.id);
+    if (aAppeler(rel.etat, { resteXof: rel.resteXof, enPause: rel.enPause, aujourdhui: o.aujourdhui })) {
+      liste.push({ f, nom: rel.destinataire?.name, tel: rel.destinataire?.phone, n: rel.membres.length, resteXof: rel.resteXof });
+    }
+  }
+  return liste;
+}

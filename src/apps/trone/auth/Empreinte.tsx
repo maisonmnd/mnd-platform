@@ -218,7 +218,9 @@ function MesClesDAcces({ onClose, surVerrouille }: { onClose: () => void; surVer
 }
 
 /** Le bouton de l'en-tête (à côté de « Se déconnecter »). */
-export function BoutonDesCles({ className }: { className?: string }) {
+/* `libelle` (1er décembre 2026) : sous les initiales de l'en-tête, le bouton
+   dit son nom à côté de l'icône. */
+export function BoutonDesCles({ className, libelle }: { className?: string; libelle?: string }) {
   const { session } = useAuth();
   const [ouvert, setOuvert] = useState(false);
   if (!session) return null;
@@ -226,6 +228,7 @@ export function BoutonDesCles({ className }: { className?: string }) {
     <>
       <button type="button" className={className} aria-label="Entrer par l’empreinte" title="Entrer par l’empreinte" onClick={() => setOuvert(true)}>
         <Fingerprint size={15} aria-hidden />
+        {libelle && <span>{libelle}</span>}
       </button>
       {ouvert && <MesClesDAcces onClose={() => setOuvert(false)} surVerrouille={verrouilleMaintenantPartout} />}
     </>

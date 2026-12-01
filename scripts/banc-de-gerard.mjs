@@ -148,8 +148,10 @@ try {
   /* 1. La rubrique. */
   dit('Gérard s ouvre, comme la direction', !!vu && !(await tombe()));
   const barre = await evalue(String.raw`[...document.querySelectorAll('.tr-nav__item')].map((a) => a.textContent.replace(/\s+/g, ' ').trim())`);
+  /* 1er décembre 2026 (« La prochaine action », C02) : cinq entrées en tête,
+     Aujourd'hui, Clientes, Demandes, Rendez-vous, Conversations. */
   const iClientes = (barre ?? []).findIndex((t) => t.startsWith('Clientes'));
-  dit('la barre : « Conversations » juste sous « Clientes », allumé', iClientes >= 0 && String(barre[iClientes + 1]).startsWith('Conversations')
+  dit('la barre : « Conversations », cinquième des entrées du haut (deux sous « Clientes »), allumé', iClientes >= 0 && String(barre[iClientes + 3]).startsWith('Conversations')
     && !!(await evalue(String.raw`[...document.querySelectorAll('.tr-nav__item.active')].some((a) => a.textContent.trim().startsWith('Conversations'))`)), JSON.stringify(barre?.slice(Math.max(0, iClientes), iClientes + 2)));
   dit('en pause, la pastille le dit, avec « Reprendre » pour la direction', JSON.stringify(await pastille()) === JSON.stringify(['Perle est en pause', 'Reprendre']), JSON.stringify(await pastille()));
 

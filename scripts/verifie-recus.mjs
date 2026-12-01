@@ -111,9 +111,10 @@ const PANNES = [
   ['la pastille du nombre passe au vert', CSS, '  background: var(--color-copper); color: #FFFFFF; border-radius: 10px;\n  font: 600 11px/1', '  background: var(--am-vert); color: #FFFFFF; border-radius: 10px;\n  font: 600 11px/1'],
   ['« Perle a repondu » ne se dit plus', ECRAN, "                  {recu.perleARepondu && <span className=\"trc-bx__pastille trc-bx__badge--cuivre\">Perle a répondu</span>}\n", ''],
   /* ── Le Shell, la pastille, le compte ── */
-  ['la barre ne compte plus', SHELL, "      {it.path === '/gerard' && nbRecus > 0 && (", "      {false && nbRecus > 0 && ("],
+  ['la barre ne compte plus', SHELL, "e.path === '/gerard' ? nbRecus + aRelire : 0;", "e.path === '/gerard' ? 0 : 0;"],
   ['le titre de l onglet ne bouge plus', SHELL, '  useEffect(() => { document.title = titreDeLOnglet(titreDuTrone, nbRecus); }, [titreDuTrone, nbRecus]);\n', ''],
-  ['la pastille du haut n est plus montee', SHELL, "{peutVoir(role, '/gerard', mesDomaines) && <PastilleDesRecus recus={recus} />}", '{null}'],
+  /* 1er décembre 2026 : la pastille du haut devient une ligne d'Aujourd'hui. */
+  ['la conversation recue ne fait plus de ligne d Aujourd hui', 'src/shared/aujourdhui-pur.ts', 'if (!s.recus?.has(b.cle)) continue;', 'continue;'],
   ['la feuille de la pastille ronde n est plus chargee', SHELL, "import './shell.css';\n", ''],
   ['la pastille sonne une seconde fois', PASTILLE, '  const premiere = plusRecente(recus);\n', '  const premiere = plusRecente(recus);\n  if (premiere) sonne();\n'],
   ['la pastille mene a l ecran sans la conversation', PASTILLE, "navigate(`/gerard?vue=conversations${premiere.adresse ? `&${premiere.adresse}` : ''}&ouvre=1`)", "navigate('/gerard?vue=conversations&ouvre=1')"],

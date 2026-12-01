@@ -150,7 +150,8 @@ try {
   dit('Conversations s ouvre sur Aujourd hui, comme la direction', !!vu && !(await tombe()));
   const barre = await evalue(String.raw`[...document.querySelectorAll('.tr-nav__item')].map((a) => a.textContent.replace(/\s+/g, ' ').trim())`);
   const iClientes = (barre ?? []).findIndex((t) => t.startsWith('Clientes'));
-  dit('la barre : « Conversations » juste sous « Clientes »', iClientes >= 0 && String(barre[iClientes + 1]).startsWith('Conversations'), JSON.stringify(barre?.slice(Math.max(0, iClientes), iClientes + 2)));
+  /* 1er décembre 2026 (« La prochaine action », C02) : Clientes, Demandes, Rendez-vous, Conversations. */
+  dit('la barre : « Conversations », cinquième des entrées du haut', iClientes >= 0 && String(barre[iClientes + 3]).startsWith('Conversations'), JSON.stringify(barre?.slice(Math.max(0, iClientes), iClientes + 4)));
   /* L'eyebrow est en petites capitales par CSS : `innerText` la rendrait en capitales, `textContent` donne la lettre. */
   const tete = await evalue(String.raw`document.querySelector('.tr-page-head__head')?.textContent.replace(/\s+/g, ' ').trim() || ''`);
   dit('l en-tete dit « Conversations », puis « Aujourd hui. »', /^Conversations/.test(tete) && /Aujourd’hui\./.test(tete), tete);

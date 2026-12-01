@@ -1,5 +1,5 @@
 import { lazy, type LazyExoticComponent, type ComponentType } from 'react';
-import { Sparkles, Smartphone, Coins, Compass, Bot, TrendingUp, UserRoundCheck, FolderKanban, ListTodo, Clapperboard, Activity, BadgeCheck, HeartHandshake, BarChart3, BookOpen, CalendarDays, ClipboardCheck, ClipboardList, Crown, Drama, FileSignature, FileText, FlaskConical, Gift, GraduationCap, Hammer, HandCoins, Handshake, MessageCircle, Handshake as PoigneeDeMain, HeartPulse, Inbox, KeyRound, Landmark, LayoutDashboard, Lightbulb, LineChart, ListChecks, MapPin, Megaphone, MessageSquare, MessagesSquare, Mic, MonitorPlay, NotebookPen, Palette, PieChart, CalendarClock, PiggyBank, QrCode, Radio, ReceiptText, Repeat, Scale, ScrollText, Settings, ShieldCheck, ShoppingBag, SquareKanban, Star, Store, Users, UsersRound, Wallet, type LucideIcon } from 'lucide-react';
+import { Sun, Sparkles, Smartphone, Coins, Compass, Bot, TrendingUp, UserRoundCheck, FolderKanban, ListTodo, Clapperboard, Activity, BadgeCheck, HeartHandshake, BarChart3, BookOpen, CalendarDays, ClipboardCheck, ClipboardList, Crown, Drama, FileSignature, FileText, FlaskConical, Gift, GraduationCap, Hammer, HandCoins, Handshake, MessageCircle, Handshake as PoigneeDeMain, HeartPulse, Inbox, KeyRound, Landmark, LayoutDashboard, Lightbulb, LineChart, ListChecks, MapPin, Megaphone, MessageSquare, MessagesSquare, Mic, MonitorPlay, NotebookPen, Palette, PieChart, CalendarClock, PiggyBank, QrCode, Radio, ReceiptText, Repeat, Scale, ScrollText, Settings, ShieldCheck, ShoppingBag, SquareKanban, Star, Store, Users, UsersRound, Wallet, type LucideIcon } from 'lucide-react';
 
 /* Registre des routes du Trône, groupées par DÉPARTEMENT.
    Le module d'un écran (routes/<dossier>/) dit d'où il vient, pas où il se range :
@@ -46,7 +46,11 @@ const NAV_DES_ECRANS: TroneGroup[] = [
        boutons : c'est la direction qui le lit. */
     group: 'Direction',
     items: [
-      { path: '/', label: 'Tableau de bord', icon: LayoutDashboard, Component: lazy(() => import('./pilotage/Dashboard')) },
+      /* LE TABLEAU DE BORD QUITTE L'ENTRÉE — 1er décembre 2026 (« La prochaine
+         action », choix C01 : « Toute l'équipe ouvre Le Trône sur Aujourd'hui.
+         Le Tableau de bord reste sous Direction »). Il prend sa propre adresse ;
+         `/` est à Aujourd'hui. */
+      { path: '/tableau-de-bord', label: 'Tableau de bord', icon: LayoutDashboard, Component: lazy(() => import('./pilotage/Dashboard')) },
       /* DEMANDER À PERLE (21 novembre 2026) — l'assistante à qui la direction
          pose ses questions, et le fil « En direct ». Maquette 7XvdzJ99… ; son
          entrée est en tête de la barre (Shell), pas dans un département ; la
@@ -92,6 +96,14 @@ const NAV_DES_ECRANS: TroneGroup[] = [
        avec la clientèle, pas avec la caisse. */
     group: 'Clientèle',
     items: [
+      /* AUJOURD'HUI — 1er décembre 2026 (« La prochaine action », lot 1, choix
+         C01 à C05). L'écran d'entrée de toute l'équipe : ce qu'il y a à traiter,
+         pour qui, par qui, pour quand, et les rendez-vous du jour. Il se range
+         ici parce que tout ce qu'il montre vient des clientes ; il s'OUVRE à
+         tous d'office et se referme un par un, comme Mon mois
+         (ROUTES_MAITRE_FERMABLES). Ce qu'on y voit suit les accès : chaque
+         ligne ne paraît que si son geste mène à un écran ouvert. */
+      { path: '/', label: 'Aujourd’hui', icon: Sun, Component: lazy(() => import('./aujourdhui/Aujourdhui')) },
       /* Ordre voulu par la maison : le jour d'abord, la lignée ensuite. */
       { path: '/calendrier', label: 'Calendrier', icon: CalendarDays, Component: lazy(() => import('./clients/Calendrier')) },
       { path: '/customers', label: 'Clientes', icon: Users, Component: lazy(() => import('./clients/Customers')) },
@@ -378,7 +390,13 @@ export const REUNIONS: readonly Reunion[] = [
   { hote: '/customers', titre: 'Clientes', onglets: [{ path: '/customers', label: 'Les clientes' }, { path: '/classement', label: 'Le classement' }, { path: '/audience', label: 'Audience' }, { path: '/parrainages', label: 'Ambassadrices' }] },
   /* LE CHAT DU SITE (19 octobre 2026) entre dans Conversations, sans rubrique de plus : tout ce que les clientes écrivent au même endroit. */
   { hote: '/conversations', titre: 'Conversations', onglets: [{ path: '/conversations', label: 'WhatsApp' }, { path: '/discussions', label: 'Le chat du site' }, { path: '/appels', label: 'Les envois programmés' }] },
-  { hote: '/demandes', titre: 'Demandes & consultations', onglets: [{ path: '/demandes', label: 'Les demandes' }, { path: '/consultations', label: 'Les consultations' }] },
+  /* DEMANDES, REVENUE DANS LA BARRE — 1er décembre 2026 (« La prochaine
+     action », choix C02) : une des cinq entrées du haut, sous son nom court. */
+  { hote: '/demandes', titre: 'Demandes', onglets: [{ path: '/demandes', label: 'Les demandes' }, { path: '/consultations', label: 'Les consultations' }] },
+  /* RENDEZ-VOUS — 1er décembre 2026 (choix C02) : le Calendrier et le Carnet
+     sous une seule entrée, deux onglets, les mêmes écrans sans rien leur
+     retirer. Chacun garde son adresse et sa clef. */
+  { hote: '/calendrier', titre: 'Rendez-vous', onglets: [{ path: '/calendrier', label: 'Le calendrier' }, { path: '/carnet', label: 'La liste' }] },
   { hote: '/home-rituals', titre: 'Stock & Achats', onglets: [{ path: '/home-rituals', label: 'Stock & achats' }, { path: '/fournisseurs', label: 'Les fournisseurs' }] },
   { hote: '/comptes', titre: 'Avoirs & cartes cadeaux', onglets: [{ path: '/comptes', label: 'Comptes & avoirs' }, { path: '/cartes-cadeaux', label: 'Les cartes cadeaux' }] },
   { hote: '/caisses', titre: 'Caisses & coffre', onglets: [{ path: '/caisses', label: 'Les caisses' }, { path: '/coffre', label: 'Le coffre' }] },
@@ -397,7 +415,9 @@ export const REUNIONS: readonly Reunion[] = [
 export const RETIRES_DE_LA_BARRE: readonly string[] = [
   '/recommandations',
   '/centre-de-commande', '/analytics', '/a-faire', '/juste-prix',
-  '/conversations', '/entre-deux', '/demandes',
+  /* `/demandes` en est ressortie le 1er décembre 2026 : elle est une des cinq
+     entrées du haut (« La prochaine action », choix C02). */
+  '/conversations', '/entre-deux',
   '/laboratoire',
   '/encaissements',
   '/creances', '/chiffre-des-prestations', '/salon-foyer',
@@ -486,7 +506,10 @@ export const reunionDe = (path: string): Reunion | undefined => REUNIONS.find((r
 export const ROUTES_MAITRE: string[] = [];
 
 /** Ouverts d'office, mais qu'un souverain peut refermer un par un. */
-export const ROUTES_MAITRE_FERMABLES = ['/mon-mois', '/calendrier', '/fil', '/tableau', '/mes-taches', '/dictee'];
+/* AUJOURD'HUI (`/`) S'Y AJOUTE le 1er décembre 2026 : « tout le monde entre
+   par Aujourd'hui » (C01), et rien n'est imposé (31 août) ; un refus posé à
+   la main le referme, et la personne entre alors par son premier écran. */
+export const ROUTES_MAITRE_FERMABLES = ['/', '/mon-mois', '/calendrier', '/fil', '/tableau', '/mes-taches', '/dictee'];
 
 /* ── DEUX CASQUETTES, UN SEUL COMPTE ────────────────────────────────────
    Gerard tient le secrétariat et le fauteuil. Lui donner deux comptes
@@ -542,8 +565,13 @@ export const domaineDe = (path: string): string | undefined => {
 /* LES ANCIENS DOMAINES, TELS QU'ILS ÉTAIENT LE 21 SEPTEMBRE 2026. Une case
    cochée avant ce jour ouvre encore les mêmes écrans, et seulement ceux-là.
    Cette table ne se met pas à jour : c'est une photographie, pas une règle. */
+/* LA PHOTOGRAPHIE NOMME DES ÉCRANS, PAS DES ADRESSES — 1er décembre 2026. Le
+   Tableau de bord vivait à `/` ; il passe à `/tableau-de-bord` et `/` est à
+   Aujourd'hui (C01). « pilotage » ouvrait le Tableau de bord : il l'ouvre
+   encore, à sa nouvelle adresse, et n'ouvre rien de plus. Aucune matrice ne
+   portait la clef d'écran `/` ce jour-là (lu en base : 0 compte sur 3). */
 export const ANCIENS_DOMAINES: Record<string, string[]> = {
-  pilotage: ['/', '/bilan-mensuel', '/a-faire', '/analytics', '/cadence'],
+  pilotage: ['/tableau-de-bord', '/bilan-mensuel', '/a-faire', '/analytics', '/cadence'],
   clients: ['/calendrier', '/appels', '/conversations', '/carnet', '/customers', '/consultations', '/demandes', '/personas', '/vitrine', '/qr-codes'],
   vente: ['/catalogue', '/caisse', '/home-rituals', '/factures', '/engagements', '/laboratoire'],
   finances: ['/synthese', '/encaissements', '/creances', '/caisses', '/coffre', '/comptes', '/prets', '/juste-prix', '/depenses', '/fournisseurs', '/salon-foyer'],
@@ -556,7 +584,7 @@ export const ANCIENS_DOMAINES: Record<string, string[]> = {
    un : la table ci-dessus ne se met pas à jour. Il s'ouvre par son
    département seul. On les NOMME ici, pour que la barre et la photographie
    restent vérifiables : un écran absent des deux listes est un oubli. */
-export const ECRANS_NES_APRES_LES_DEPARTEMENTS: readonly string[] = ['/tpe-de-poche', '/compte-courant','/point', '/parrainages', '/cartes-cadeaux', '/secretariat', '/centre-de-commande', '/atelier-des-contenus', '/chiffre-des-prestations', '/prets-personnel', '/entre-deux', '/discussions', '/projets', '/mes-taches', '/agents', '/avis-google', '/previsions', '/gerard', '/audience', '/dictee', '/assistants', '/la-journee', '/paiements', '/pourboires', '/mtn', '/besoins', '/classement', '/demander', '/occupation'];
+export const ECRANS_NES_APRES_LES_DEPARTEMENTS: readonly string[] = ['/tpe-de-poche', '/compte-courant','/point', '/parrainages', '/cartes-cadeaux', '/secretariat', '/centre-de-commande', '/atelier-des-contenus', '/chiffre-des-prestations', '/prets-personnel', '/entre-deux', '/discussions', '/projets', '/mes-taches', '/agents', '/avis-google', '/previsions', '/gerard', '/audience', '/dictee', '/assistants', '/la-journee', '/paiements', '/pourboires', '/mtn', '/besoins', '/classement', '/demander', '/occupation', '/'];
 
 /** L'ancien domaine d'un écran, celui d'avant les départements. */
 export const ancienDomaineDe = (path: string): string | undefined =>
@@ -643,10 +671,73 @@ export const voitLesPrix = (role: string | undefined, acces: Record<string, bool
   || acces['/caisse'] === true || acces['/factures'] === true;
 
 /** L'écran d'accueil d'un rôle — celui vers lequel on renvoie quand la route
-    demandée ne lui est pas ouverte. Un maître qui tape une adresse de finances
-    atterrit sur son mois, pas sur une page blanche. */
-export const accueilDe = (role: string | undefined): string =>
-  role === 'maitre' ? '/mon-mois' : '/';
+    demandée ne lui est pas ouverte.
+
+    TOUT LE MONDE ENTRE PAR AUJOURD'HUI — 1er décembre 2026 (« La prochaine
+    action », choix C01). La direction entrait par le Tableau de bord, un
+    maître par Mon mois ; chacun ouvre désormais Aujourd'hui, avec ce que ses
+    accès lui ouvrent. Le rôle reste en paramètre : les appels ne changent pas. */
+export const accueilDe = (_role?: string | undefined): string => '/';
+
+/* ══ LA BARRE EN CINQ ENTRÉES — 1er décembre 2026 ══════════════════════════
+   « La prochaine action », choix C02 : cinq entrées en haut (Aujourd'hui,
+   Clientes, Demandes, Rendez-vous, Conversations), le reste replié par
+   département. LA DÉCISION DU 23 NOVEMBRE TIENT (« La barre claire ») : ce
+   rangement ne change AUCUNE clef. Les entrées du haut restent des écrans de
+   la Clientèle, les départements gardent leur libellé (la matrice les lit par
+   lui) ; seuls leur ordre et leur titre DANS LA BARRE changent ici. */
+export type EntreeDuHaut = { path: string; label: string };
+export const ENTREES_DU_HAUT: readonly EntreeDuHaut[] = [
+  { path: '/', label: 'Aujourd’hui' },
+  { path: '/customers', label: 'Clientes' },
+  { path: '/demandes', label: 'Demandes' },
+  { path: '/calendrier', label: 'Rendez-vous' },
+  { path: '/gerard', label: 'Conversations' },
+];
+/** L'ordre des départements repliés, et leur titre court dans la barre. */
+export const RANGEMENT_DE_LA_BARRE: readonly { groupe: string; titre: string }[] = [
+  { groupe: 'Clientèle', titre: 'Clientèle' },
+  { groupe: 'Atelier', titre: 'Atelier' },
+  { groupe: 'Vente & Caisse', titre: 'Caisse' },
+  { groupe: 'Finances', titre: 'Finances' },
+  { groupe: 'Équipe', titre: 'Équipe' },
+  { groupe: 'Direction', titre: 'Direction' },
+  { groupe: 'Marketing & Fidélité', titre: 'Marketing' },
+  { groupe: 'Système', titre: 'Système' },
+];
+/** Une entrée du haut est-elle « là » ? Son écran, un onglet de sa réunion,
+    ou une adresse qui lui appartient (les Conversations ont deux portes). */
+export const entreeAllumee = (entree: string, pathname: string): boolean => {
+  if (entree === '/') return pathname === '/';
+  if (pathname === entree) return true;
+  const r = reunionDe(pathname);
+  if (r?.hote === entree) return true;
+  return entree === '/gerard' && reunionDe('/conversations')?.onglets.some((o) => o.path === pathname) === true;
+};
+
+export type LaBarre = {
+  haut: (EntreeDuHaut & { vers: string })[];
+  groupes: { group: string; titre: string; items: TroneRoute[] }[];
+};
+/** CE QUE LA BARRE MONTRE À UNE PERSONNE. Les entrées du haut qu'elle peut
+    ouvrir (pour une réunion, le premier onglet ouvert), puis chaque
+    département replié, sans ces entrées ni les écrans hors menu. Le Shell la
+    dessine ; la barre du bas du téléphone en prend le haut. */
+export function laBarre(role: string | undefined, acces: Record<string, boolean> = {}): LaBarre {
+  const enHaut = new Set(ENTREES_DU_HAUT.map((e) => e.path));
+  const haut = ENTREES_DU_HAUT
+    .map((e) => ({ ...e, vers: cheminOuvert(role, e.path, acces) ?? '' }))
+    .filter((e) => !!e.vers);
+  const groupes = RANGEMENT_DE_LA_BARRE
+    .map(({ groupe, titre }) => ({
+      group: groupe,
+      titre,
+      items: (NAV.find((g) => g.group === groupe)?.items ?? [])
+        .filter((it) => !it.horsMenu && !enHaut.has(it.path) && cheminOuvert(role, it.path, acces) !== null),
+    }))
+    .filter((g) => g.items.length > 0);
+  return { haut, groupes };
+}
 
 /** LES GESTES QU'ON PEUT ENCORE TENDRE À QUELQU'UN — 31 août 2026.
 

@@ -213,8 +213,8 @@ async function lanceLeBanc({ panne }) {
   dit('... le total du mois monte a 2 250 F', (await texteDe('[data-pourboires="moi"] [data-pourboires="mois"]')) === F('2 250 F'), await texteDe('[data-pourboires="moi"] [data-pourboires="mois"]'));
   await photo('4-en-direct', '[data-pourboires="moi"]');
 
-  /* ── 4. LE TABLEAU DE BORD ── */
-  await evalue(`location.hash = '#/'`);
+  /* ── 4. LE TABLEAU DE BORD (à son adresse depuis le 1er décembre 2026) ── */
+  await evalue(`location.hash = '#/tableau-de-bord'`);
   await attend(2500);
   const sousLaSalutation = await evalue(`(() => { const h = [...document.querySelectorAll('h2')].find((x) => /^(Bonjour|Bonsoir)/.test(x.textContent.trim())); const b = document.querySelector('[data-pourboires="moi"]'); return !!h && !!b && h.nextElementSibling === b; })()`);
   dit('le Tableau de bord porte le bloc sous la salutation', sousLaSalutation);

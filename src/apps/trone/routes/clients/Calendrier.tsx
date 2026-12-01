@@ -1,6 +1,9 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { useNavigate, useSearchParams } from 'react-router-dom';
 import { PageHead } from '../_ui';
+import { useDeclareLeContexte } from '../../prochaine-action/contexte-de-l-ecran';
+import { useRendezVousParLAdresse, VisiosDuJour } from '../../prochaine-action/rendez-vous-par-l-adresse';
+import { gardeLeDossier, rdvsDeLaCliente } from '../../prochaine-action/rendez-vous-du-dossier';
 import { useFichesParId, useMontrerLesEssais } from '../../../../shared/essai';
 import { MONTRER_LES_ESSAIS, estUnRdvDEssai, nombreDEssais, rdvsDuCalendrier } from '../../../../shared/essai-pur';
 import { BadgeEssai } from './BadgeEssai';
@@ -138,6 +141,18 @@ export default function Calendrier() {
   /* EN DIRECT (25 novembre 2026) : le Calendrier est le seul écran où un
      rendez-vous d'essai se voit ; sa fiche y ouvre son devis et son règlement. */
   const [directAppt, setDirectAppt] = useState<Appointment | null>(null);
+  /* « LA PROCHAINE ACTION » (1er décembre 2026, lot 1) : `?rdv=` ouvre une fiche,
+     `?nouveau=1&client=&services=&dossier=` une création remplie, qui garde sa
+     demande ; « Créer » lit le jour regardé. */
+  const [dossierDuNouveau, setDossierDuNouveau] = useState<{ dossierId: string; avant: Set<string> } | null>(null);
+  useRendezVousParLAdresse({
+    ouvreLeRdv: (a) => setEditAppt(a),
+    ouvreLaCreation: (initial, dossierId) => {
+      setDossierDuNouveau(dossierId ? { dossierId, avant: rdvsDeLaCliente(initial.clientId) } : null);
+      setCreateInit({ date: todayISO(), ...initial });
+    },
+  });
+  useDeclareLeContexte({ jour: anchor });
 
   /* — Déplacement direct (glisser-déposer natif) — */
   const [dragId, setDragId] = useState<string | null>(null); // rituel en cours de déplacement
@@ -169,8 +184,11 @@ export default function Calendrier() {
   /* PRIS SUR WHATSAPP · 9 octobre 2026 : la réponse automatique l'a posé
      confirmé au « Je confirme » de la cliente. La marque le dit au calendrier,
      à côté de la série. */
+  /* RÉSERVÉ SUR LE SITE (1er décembre 2026, « La prochaine action ») : la même
+     marque, pour un rendez-vous pris sur le site (`source: 'site'`). */
   const marqueWhatsApp = (a: Appointment) => (a.source === 'whatsapp'
     ? <span className="trc-cal__serie" title="Pris sur WhatsApp, réponse automatique">WhatsApp</span>
+    : a.source === 'site' ? <span className="trc-cal__serie" title="Réservé sur le site">Réservé sur le site</span>
     : null);
 
   /* Chevauchement — même maître, même jour, statut non annulé (indication non bloquante). */
@@ -521,6 +539,7 @@ export default function Calendrier() {
         </div>
       )}
 
+      {view === 'jour' && <VisiosDuJour jour={anchor} />}
       <ListeDAttente sansPrix={estMaitre} />
       {/* À REPROGRAMMER (19 novembre 2026) : les rendez-vous empêchés quittent
           la grille (leur place est rendue) et attendent ici leur nouvelle date. */}
@@ -841,7 +860,7 @@ export default function Calendrier() {
                         <i className="trc-week__who">{nomDuRdv(a)}</i>
                         <i>
                           {a.master[0]} · {first?.name ?? 'Rituel'}
-                          {estEssai(a) ? ' · Essai' : ''}{classeDuSuggere(a) ? ' · Suggéré' : ''}{serieMark(a) ? ` · ${serieMark(a)}` : ''}{a.source === 'whatsapp' ? ' · WhatsApp' : ''}
+                          {estEssai(a) ? ' · Essai' : ''}{classeDuSuggere(a) ? ' · Suggéré' : ''}{serieMark(a) ? ` · ${serieMark(a)}` : ''}{a.source === 'whatsapp' ? ' · WhatsApp' : a.source === 'site' ? ' · Site' : ''}
                         </i>
                         <span style={{ display: 'inline-flex', alignItems: 'center', gap: 5, marginTop: 2 }}>
                           <span style={{ pointerEvents: 'none', display: 'inline-flex' }}>
@@ -977,7 +996,15 @@ export default function Calendrier() {
           pose donc, sans jamais voir un prix : le tarif se lit au catalogue et
           se règle à la caisse, pas au fauteuil. */}
       {createInit && (
-        <RdvModal onClose={() => setCreateInit(null)} initial={createInit} sansPrix={estMaitre} />
+        <RdvModal
+          onClose={() => {
+            if (dossierDuNouveau) gardeLeDossier(createInit.clientId, dossierDuNouveau.avant, dossierDuNouveau.dossierId);
+            setDossierDuNouveau(null);
+            setCreateInit(null);
+          }}
+          initial={createInit}
+          sansPrix={estMaitre}
+        />
       )}
       {editAppt && (
         <RdvModal

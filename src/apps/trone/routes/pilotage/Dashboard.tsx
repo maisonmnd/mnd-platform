@@ -30,6 +30,7 @@ import {
   DrillModal, revenuDuMois, useClefDuTarif, type Drill, type DrillRow,
 } from '../clients/_shared';
 import { relancesAReprendre } from '../../../../shared/afaire';
+import { tachesDuTableau } from '../../../../shared/a-traiter-du-tableau-pur';
 import { composeStore, compositionsRecuesStore } from '../../../../shared/bridges';
 import { useEnfantsDeclares, nomPropose } from '../../../../shared/enfants';
 import { createStore, useStore } from '../../../../shared/store';
@@ -791,7 +792,9 @@ function TableauDeLaDirection() {
   /* ── À TRAITER : une ligne par sujet, un grand chiffre, trois à six mots,
      un geste. Rouge : une anomalie. Une ligne ne paraît que si elle compte
      quelque chose, sauf l'anomalie à zéro (aucune dépense depuis le 1er). */
-  type Tache = { k: string; n: number; dit: string; geste: string; go: () => void; ko?: boolean };
+  /* « À TRAITER » SORT DU COMPOSANT — 1er décembre 2026 (« La prochaine action ») :
+     la règle vit dans `tachesDuTableau` (shared/a-traiter-du-tableau-pur), que
+     lit aussi Aujourd'hui ; ici, les nombres jugés et le geste de chaque clé. */
   const dep = journee.cloture.depenses?.comptes;
   const piecesEffacees = journee.alarmes.filter((x) => x.ouverte).length;
   const aClore = journee.cloture.comptes.aEncaisser + journee.cloture.comptes.sansEtat;
@@ -801,83 +804,43 @@ function TableauDeLaDirection() {
   const pressants = alarme.enAttente.filter(filPressant).length;
   const seulFil = alarme.enAttente.length === 1 ? alarme.enAttente[0] : null;
   const versLaJournee = () => navigate('/la-journee');
-  const toutes: Tache[] = [
-    ...(alarme.enAttente.length > 0 ? [{
-      k: 'whatsapp', n: alarme.enAttente.length, ko: true,
-      dit: `${alarme.enAttente.length > 1 ? 'messages WhatsApp sans réponse' : 'message WhatsApp sans réponse'}${pressants ? ` · ${pressants} sous 2 h` : ''}`,
-      geste: 'Répondre',
-      go: seulFil ? () => navigate(cheminDeLaConversation(seulFil.numero) ?? '/conversations') : () => ouvreLeDetail('messages'),
-    }] : []),
-    ...(piecesEffacees > 0 ? [{ k: 'effacees', n: piecesEffacees, ko: true, dit: piecesEffacees > 1 ? 'pièces payées effacées' : 'pièce payée effacée', geste: 'Trancher', go: versLaJournee }] : []),
-    ...(veille.ecarts > 0 ? [{ k: 'ecarts', n: veille.ecarts, ko: true, dit: veille.ecarts > 1 ? 'écarts de caisse à trancher' : 'écart de caisse à trancher', geste: 'Trancher', go: () => ouvreLeDetail('veille') }] : []),
-    ...(veille.oublies.length > 0 ? [{ k: 'tiroirs', n: veille.oublies.length, ko: true, dit: veille.oublies.length > 1 ? 'tiroirs non comptés hier' : 'tiroir non compté hier', geste: 'Compter', go: () => ouvreLeDetail('veille') }] : []),
-    ...(dep && dep.aValiderDuJour > 0 ? [{ k: 'dep-jour', n: dep.aValiderDuJour, ko: true, dit: dep.aValiderDuJour > 1 ? 'dépenses du jour à valider' : 'dépense du jour à valider', geste: 'Valider', go: versLaJournee }] : []),
-    ...(dep && dep.ecarts > 0 ? [{ k: 'dep-ecarts', n: dep.ecarts, ko: true, dit: dep.ecarts > 1 ? 'écarts de tiroir sans dépense' : 'écart de tiroir sans dépense', geste: 'Voir', go: versLaJournee }] : []),
-    ...(zeroDepenseDuMois
-      ? [{ k: 'dep-mois', n: 0, ko: true, dit: 'dépense depuis le 1er', geste: 'Saisir', go: () => navigate('/depenses') }]
-      : dep && dep.sansDepense > 0 ? [{ k: 'dep-sans', n: 0, ko: true, dit: 'dépense saisie aujourd’hui', geste: 'Saisir', go: versLaJournee }] : []),
-    ...(santeOuverte > 0 || entreDeuxEnRetard > 0 ? [{
-      k: 'entre-deux', n: santeOuverte || entreDeuxEnRetard, ko: santeOuverte > 0,
-      dit: santeOuverte > 0 ? accorde(santeOuverte, 'souci santé à rappeler', 'soucis santé à rappeler') : accorde(entreDeuxEnRetard, 'souci entre deux séances en retard', 'soucis entre deux séances en retard'),
-      geste: 'Voir', go: () => navigate('/entre-deux'),
-    }] : []),
-    ...(rappelsALaMain > 0 ? [{ k: 'rappels', n: rappelsALaMain, ko: true, dit: accorde(rappelsALaMain, 'rappel de demain à la main', 'rappels de demain à la main'), geste: 'Rappeler', go: () => ouvreLeDetail('tournee') }] : []),
-    ...(engagementsDus.livraisonsEnRetard.length > 0 ? [{ k: 'livraisons', n: engagementsDus.livraisonsEnRetard.length, ko: true, dit: accorde(engagementsDus.livraisonsEnRetard.length, 'livraison en retard', 'livraisons en retard'), geste: 'Voir', go: () => navigate('/engagements') }] : []),
-    ...(pretsAVeiller.length > 0 ? [{
-      k: 'prets', n: pretsAVeiller.length, ko: pretsEnRetard > 0,
-      dit: pretsEnRetard > 0 ? `${accorde(pretsAVeiller.length, 'remboursement de prêt', 'remboursements de prêt')} · ${pretsEnRetard} en retard` : accorde(pretsAVeiller.length, 'remboursement de prêt attendu', 'remboursements de prêt attendus'),
-      geste: 'Voir', go: () => navigate('/prets'),
-    }] : []),
-    ...(jalonsAVeiller.length > 0 ? [{
-      k: 'jalons', n: jalonsAVeiller.length, ko: jalonsEnRetard > 0,
-      dit: jalonsEnRetard > 0 ? `${accorde(jalonsAVeiller.length, 'versement d’épargne', 'versements d’épargne')} · ${jalonsEnRetard} en retard` : accorde(jalonsAVeiller.length, 'versement d’épargne attendu', 'versements d’épargne attendus'),
-      geste: 'Voir', go: () => navigate('/prets?onglet=objectifs'),
-    }] : []),
-    ...(aClore > 0 ? [{ k: 'a-clore', n: aClore, dit: 'rendez-vous du jour à clore', geste: 'Clore', go: versLaJournee }] : []),
-    ...(journee.cloture.comptes.aRevoir > 0 ? [{ k: 'a-revoir', n: journee.cloture.comptes.aRevoir, dit: accorde(journee.cloture.comptes.aRevoir, 'facture du jour à revoir', 'factures du jour à revoir'), geste: 'Revoir', go: versLaJournee }] : []),
-    ...(journee.cloture.gestes.length > 0 ? [{ k: 'gestes', n: journee.cloture.gestes.length, dit: accorde(journee.cloture.gestes.length, 'geste que Grenat fait seul', 'gestes que Grenat fait seul'), geste: 'Voir', go: versLaJournee }] : []),
-    /* LES DÉPENSES PRÉPARÉES, À VALIDER (5 novembre 2026) : la liste de Finances ›
-       Dépenses ; celles du jour, qui retiennent le comptage, ont leur ligne rouge. */
-    ...(depensesAValider - (dep?.aValiderDuJour ?? 0) > 0 ? [{ k: 'dep-preparees', n: depensesAValider - (dep?.aValiderDuJour ?? 0), dit: depensesAValider - (dep?.aValiderDuJour ?? 0) > 1 ? 'dépenses préparées à valider' : 'dépense préparée à valider', geste: 'Valider', go: () => navigate('/depenses') }] : []),
-    ...(dep && dep.aCompleter > 0 ? [{ k: 'dep-completer', n: dep.aCompleter, dit: accorde(dep.aCompleter, 'dépense à compléter', 'dépenses à compléter'), geste: 'Compléter', go: versLaJournee }] : []),
+  const gesteDe: Record<string, () => void> = {
+    whatsapp: seulFil ? () => navigate(cheminDeLaConversation(seulFil.numero) ?? '/conversations') : () => ouvreLeDetail('messages'),
+    effacees: versLaJournee, ecarts: () => ouvreLeDetail('veille'), tiroirs: () => ouvreLeDetail('veille'),
+    'dep-jour': versLaJournee, 'dep-ecarts': versLaJournee, 'dep-mois': () => navigate('/depenses'), 'dep-sans': versLaJournee,
+    'entre-deux': () => navigate('/entre-deux'), rappels: () => ouvreLeDetail('tournee'), livraisons: () => navigate('/engagements'),
+    prets: () => navigate('/prets'), jalons: () => navigate('/prets?onglet=objectifs'),
+    'a-clore': versLaJournee, 'a-revoir': versLaJournee, gestes: versLaJournee,
+    'dep-preparees': () => navigate('/depenses'), 'dep-completer': versLaJournee,
     /* EXACTEMENT CELLES-LÀ : la page ouvre le même juge par `?filtre=reste`. */
-    ...(aEncaisser.factures > 0 ? [{ k: 'factures', n: aEncaisser.factures, dit: aEncaisser.factures > 1 ? 'factures impayées' : 'facture impayée', geste: 'Relancer', go: () => navigate('/factures?filtre=reste') }] : []),
-    ...(aEncaisser.rituels > 0 ? [{ k: 'rituels', n: aEncaisser.rituels, dit: aEncaisser.rituels > 1 ? 'rituels honorés sans versement' : 'rituel honoré sans versement', geste: 'Encaisser', go: () => navigate('/carnet') }] : []),
-    ...(aRecevoir.length > 0 ? [{ k: 'attente', n: aRecevoir.length, dit: aRecevoir.length > 1 ? 'réservations à recevoir' : 'réservation à recevoir', geste: 'Recevoir', go: () => setAttenteOpen(true) }] : []),
-    ...(demandesRows.length > 0 ? [{ k: 'demandes', n: demandesRows.length, dit: demandesRows.length > 1 ? 'demandes du site' : 'demande du site', geste: 'Traiter', go: () => navigate('/demandes') }] : []),
-    ...(appelsAFaire.length > 0 ? [{
-      k: 'appels', n: appelsAFaire.length, ko: appelsEnRetard > 0,
-      dit: `${appelsAFaire.length > 1 ? 'appels à traiter' : 'appel à traiter'}${appelsEnRetard ? ` · ${appelsEnRetard} en retard` : ''}`,
-      geste: 'Appeler', go: () => ouvreLeDetail('appels'),
-    }] : []),
-    ...(envoisAValider > 0 ? [{ k: 'envois-a-valider', n: envoisAValider, dit: accorde(envoisAValider, 'WhatsApp programmé attend une main', 'WhatsApp programmés attendent une main'), geste: 'Voir', go: () => navigate('/appels') }] : []),
-    ...(compoNouvelles.length > 0 ? [{ k: 'compositions', n: compoNouvelles.length, dit: accorde(compoNouvelles.length, 'rituel sur-mesure à sceller', 'rituels sur-mesure à sceller'), geste: 'Sceller', go: () => setCompoOpen(true) }] : []),
-    ...(anniversaires.length > 0 ? [{
-      k: 'anniversaires', n: anniversaires.length, dit: anniversaires.length > 1 ? 'anniversaires sous 2 jours' : 'anniversaire sous 2 jours',
-      geste: anniversaires.length > 1 ? 'Les cartes' : 'Sa carte',
-      go: anniversaires.length === 1 ? () => setCarteFor(anniversaires[0].c) : () => ouvreLeDetail('anniversaires'),
-    }] : []),
-    ...(enfantsArrives.length > 0 ? [{
-      k: 'enfants', n: enfantsArrives.length, dit: accorde(enfantsArrives.length, 'enfant rattaché depuis Ma Couronne', 'enfants rattachés depuis Ma Couronne'), geste: 'Voir',
-      go: () => {
-        /* Vus = reçus : la ligne s'éteint, le journal demeure. */
-        const ids = enfantsArrives.map((d) => d.id);
-        enfantsRecusVusStore.set((prev) => [...new Set([...prev, ...ids])]);
-        navigate('/customers');
-      },
-    }] : []),
-    /* LE MÊME JUGE QU'À FAIRE (`relancesAReprendre`) : la même liste, en tête de page. */
-    ...(reprisesARelancer > 0 ? [{ k: 'relances-j3', n: reprisesARelancer, dit: accorde(reprisesARelancer, 'retenue à relancer sous 3 jours', 'retenues à relancer sous 3 jours'), geste: 'Relancer', go: () => navigate('/a-faire') }] : []),
-    ...(engagementsDus.enCours > 0 || engagementsDus.sansDecharge > 0 ? [{
-      k: 'engagements', n: engagementsDus.enCours || engagementsDus.sansDecharge,
-      dit: engagementsDus.enCours > 0 ? `${accorde(engagementsDus.enCours, 'engagement en cours', 'engagements en cours')} · ${restesDits(engagementsDus.restes, currency)}` : accorde(engagementsDus.sansDecharge, 'versement sans décharge', 'versements sans décharge'),
-      geste: 'Voir', go: () => navigate('/engagements'),
-    }] : []),
-    /* UN CARNET LIBRE PROPOSE : les couronnes qui ont passé leur cadence. */
-    ...(relances > 0 ? [{ k: 'cadence', n: relances, dit: accorde(relances, 'couronne au-delà de sa cadence', 'couronnes au-delà de leur cadence'), geste: 'Relancer', go: () => navigate('/customers') }] : []),
-  ];
-  /* Les anomalies d'abord, l'alarme WhatsApp en tête. */
-  const taches = [...toutes.filter((t) => t.ko), ...toutes.filter((t) => !t.ko)];
+    factures: () => navigate('/factures?filtre=reste'), rituels: () => navigate('/carnet'),
+    attente: () => setAttenteOpen(true), demandes: () => navigate('/demandes'), appels: () => ouvreLeDetail('appels'),
+    'envois-a-valider': () => navigate('/appels'), compositions: () => setCompoOpen(true),
+    anniversaires: anniversaires.length === 1 ? () => setCarteFor(anniversaires[0].c) : () => ouvreLeDetail('anniversaires'),
+    enfants: () => {
+      /* Vus = reçus : la ligne s'éteint, le journal demeure. */
+      const ids = enfantsArrives.map((d) => d.id);
+      enfantsRecusVusStore.set((prev) => [...new Set([...prev, ...ids])]);
+      navigate('/customers');
+    },
+    'relances-j3': () => navigate('/a-faire'), engagements: () => navigate('/engagements'), cadence: () => navigate('/customers'),
+  };
+  /* Les anomalies d'abord, l'alarme WhatsApp en tête (la règle le fait). */
+  const taches = tachesDuTableau({
+    whatsapp: { n: alarme.enAttente.length, pressants },
+    piecesEffacees, ecartsDeCaisse: veille.ecarts, tiroirsOublies: veille.oublies.length,
+    depenses: dep ?? null, zeroDepenseDuMois, santeOuverte, entreDeuxEnRetard, rappelsALaMain,
+    livraisonsEnRetard: engagementsDus.livraisonsEnRetard.length,
+    prets: { n: pretsAVeiller.length, enRetard: pretsEnRetard }, jalons: { n: jalonsAVeiller.length, enRetard: jalonsEnRetard },
+    aClore, aRevoir: journee.cloture.comptes.aRevoir, gestesDeGrenat: journee.cloture.gestes.length,
+    depensesAValider, factures: aEncaisser.factures, rituels: aEncaisser.rituels,
+    aRecevoir: aRecevoir.length, demandes: demandesRows.length,
+    appels: { n: appelsAFaire.length, enRetard: appelsEnRetard }, envoisAValider,
+    compositions: compoNouvelles.length, anniversaires: anniversaires.length, enfants: enfantsArrives.length,
+    reprisesARelancer,
+    engagements: { enCours: engagementsDus.enCours, sansDecharge: engagementsDus.sansDecharge, restesDits: restesDits(engagementsDus.restes, currency) },
+    cadence: relances,
+  }).map((t) => ({ ...t, go: gesteDe[t.k] ?? (() => undefined) }));
 
   /* ── LE MOIS ── */
   const maxBarre = Math.max(1, ...chiffres.barres.map((b) => b.xof));

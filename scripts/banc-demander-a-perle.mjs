@@ -167,8 +167,10 @@ await seme('souverain', true);
 await evalue('location.reload()');
 await attend(9000);
 dit('le Trone s ouvre sur ses ecrans, session gardee', await evalue(`!!document.querySelector('.tr-top__sync, .tr-side')`));
-const premier = await evalue(`(() => { const n = document.querySelector('.tr-nav'); const a = n?.firstElementChild; return a ? { classe: a.className, texte: a.textContent.replace(/\\s+/g, ' ').trim(), href: a.getAttribute('href') } : null; })()`);
-dit('« Demander à Perle » est la premiere entree de la barre', !!premier && premier.classe.includes('tr-nav__perle') && premier.texte.startsWith('Demander à Perle') && String(premier.href).endsWith('/demander'), JSON.stringify(premier));
+/* 1er décembre 2026 (« La prochaine action », C02) : les cinq entrées tiennent la tête de la barre ;
+   « Demander à Perle » reste dans la barre, en pied des rubriques (la maquette). */
+const premier = await evalue(`(() => { const a = document.querySelector('.tr-nav .tr-nav__perle'); return a ? { classe: a.className, texte: a.textContent.replace(/\\s+/g, ' ').trim(), href: a.getAttribute('href'), apresLeHaut: !!document.querySelector('.tr-nav__haut') && !!(document.querySelector('.tr-nav__haut').compareDocumentPosition(a) & Node.DOCUMENT_POSITION_FOLLOWING) } : null; })()`);
+dit('« Demander à Perle » est dans la barre, après les cinq entrées du haut', !!premier && premier.texte.startsWith('Demander à Perle') && String(premier.href).endsWith('/demander') && premier.apresLeHaut, JSON.stringify(premier));
 await ouvre('#/carnet');
 dit('Alt + P ouvre Perle depuis le Carnet', await evalue(`(() => { window.dispatchEvent(new KeyboardEvent('keydown', { altKey: true, code: 'KeyP', key: 'p', bubbles: true })); return true; })()`));
 await attend(2500);

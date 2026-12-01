@@ -76,21 +76,24 @@ const router = createHashRouter([
   {
     path: '/',
     element: <Shell />,
-    children: NAV.flatMap((g) =>
-      g.items.map((it) => ({
-        path: it.path === '/' ? undefined : it.path.slice(1),
-        index: it.path === '/',
-        element: <it.Component />,
-        /* Un écran qui ne s'ouvre pas le dit, la barre reste (4 oct. 2026). */
-        errorElement: <ErreurDEcran />,
-      })).concat([
-        /* UNE ADRESSE INCONNUE RAMÈNE AU TABLEAU DE BORD — 5 novembre 2026 :
-           une ancre suivie comme une page (« #le-mois ») ou un vieux lien
-           montrait la page d'erreur brute du routeur, « Unexpected
-           Application Error ». */
-        { path: '*', element: <Navigate to="/" replace /> },
-      ] as never[])
-    ),
+    children: [
+      ...NAV.flatMap((g) =>
+        g.items.map((it) => ({
+          path: it.path === '/' ? undefined : it.path.slice(1),
+          index: it.path === '/',
+          element: <it.Component />,
+          /* Un écran qui ne s'ouvre pas le dit, la barre reste (4 oct. 2026). */
+          errorElement: <ErreurDEcran />,
+        }))),
+      /* `/aujourdhui` (l'adresse que nomme `VERS.aujourdhui`, 1er décembre
+         2026) est `/`, l'entrée de tous. */
+      { path: 'aujourdhui', element: <Navigate to="/" replace /> },
+      /* UNE ADRESSE INCONNUE RAMÈNE À L'ENTRÉE — 5 novembre 2026 : une ancre
+         suivie comme une page (« #le-mois ») ou un vieux lien montrait la
+         page d'erreur brute du routeur, « Unexpected Application Error ».
+         Depuis le 1er décembre 2026, l'entrée est Aujourd'hui. */
+      { path: '*', element: <Navigate to="/" replace /> },
+    ] as never[],
   },
 ]);
 

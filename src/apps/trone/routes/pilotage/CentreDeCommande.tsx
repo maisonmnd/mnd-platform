@@ -271,7 +271,8 @@ export default function CentreDeCommande() {
             <span className="cc-tuile__nom">Validations</span>
             <span className="cc-tuile__sous">vous attendent</span>
           </button>
-          <button type="button" className="cc-tuile" onClick={() => navigate('/')}>
+          {/* L'encaissé se lit au Tableau de bord, à son adresse depuis le 1er décembre 2026. */}
+          <button type="button" className="cc-tuile" onClick={() => navigate('/tableau-de-bord')}>
             <span className="cc-tuile__chiffre cc-tuile__chiffre--argent">{francs(faits.encaisse?.aCeJour ?? 0)}</span>
             <span className="cc-tuile__nom">Encaissé à ce jour</span>
             <span className="cc-tuile__sous">mois dernier au même jour : {francs(faits.encaisse?.moisPrecedent ?? 0)}</span>

@@ -68,10 +68,15 @@ const dansLaBarre = items.filter((it) => !it.horsMenu);
    LE 25 NOVEMBRE 2026 AUSSI, LE TPE DE POCHE, dans Vente & Caisse (« Create a
    terminal of payment for the Trône… give the access to certain employees »,
    Yéman ; lot 1 au sélecteur) : 35 rubriques. Réservé à la direction
-   (ROUTES_DIRECTION) : un maître ne le voit pas. */
-dit('la barre montre 35 rubriques', 35, dansLaBarre.length);
-dit('... par département : Direction 4, Clientèle 4, Atelier 2, Vente & Caisse 6, Finances 6, Marketing & Fidélité 2, Équipe 6, Système 5',
-  { Direction: 4, 'Clientèle': 4, Atelier: 2, 'Vente & Caisse': 6, Finances: 6, 'Marketing & Fidélité': 2, 'Équipe': 6, 'Système': 5 },
+   (ROUTES_DIRECTION) : un maître ne le voit pas.
+   LE 1er DÉCEMBRE 2026 (« La prochaine action », C01 et C02) : Aujourd'hui
+   entre à `/` (Clientèle), le Tableau de bord passe à `/tableau-de-bord`,
+   Demandes revient dans la barre, le Carnet devient l'onglet « La liste » de
+   Rendez-vous (l'hôte est le Calendrier) : 36 rubriques, la Clientèle à 5,
+   qui forment les cinq entrées du haut (`laBarre`). */
+dit('la barre montre 36 rubriques', 36, dansLaBarre.length);
+dit('... par département : Direction 4, Clientèle 5, Atelier 2, Vente & Caisse 6, Finances 6, Marketing & Fidélité 2, Équipe 6, Système 5',
+  { Direction: 4, 'Clientèle': 5, Atelier: 2, 'Vente & Caisse': 6, Finances: 6, 'Marketing & Fidélité': 2, 'Équipe': 6, 'Système': 5 },
   Object.fromEntries(NAV.map((g) => [g.group, g.items.filter((it) => !it.horsMenu).length])));
 /* L'ACADÉMIE N'EST PLUS UN DÉPARTEMENT DE LA BARRE — 23 novembre 2026 : une
    rubrique seule fait un titre pour rien. Elle se range chez l'Équipe et garde
@@ -110,9 +115,11 @@ const absorbes = ['/tableau', '/recommandations', '/bilan-mensuel', '/consultati
 dit('les quatorze ecrans absorbes ont quitte la barre', absorbes, absorbes.filter((p) => item(p)?.horsMenu === true));
 /* Les seize du 27 octobre 2026 (spec §3, tableau « Quitte la barre »). */
 const retiresLe27 = ['/centre-de-commande', '/analytics', '/a-faire', '/juste-prix', '/conversations', '/entre-deux', '/demandes', '/laboratoire', '/encaissements', '/creances', '/chiffre-des-prestations', '/salon-foyer', '/marketing', '/cercle', '/avis-google', '/prestataires'];
-dit('les seize rubriques retirees le 27 octobre 2026 ont quitte la barre', retiresLe27, retiresLe27.filter((p) => item(p)?.horsMenu === true));
-dit('... RETIRES_DE_LA_BARRE les nomme toutes, avec les Recommandations : dix-sept', [17, true],
-  [RETIRES_DE_LA_BARRE.length, retiresLe27.every((p) => RETIRES_DE_LA_BARRE.includes(p)) && RETIRES_DE_LA_BARRE.includes('/recommandations')]);
+/* `/demandes` en est ressortie le 1er décembre 2026 : une des cinq entrées du haut. */
+const revenues = ['/demandes'];
+dit('les seize rubriques retirees le 27 octobre 2026 ont quitte la barre, sauf Demandes, revenue le 1er decembre 2026', retiresLe27.filter((p) => !revenues.includes(p)), retiresLe27.filter((p) => item(p)?.horsMenu === true));
+dit('... RETIRES_DE_LA_BARRE les nomme toutes, avec les Recommandations, sans Demandes : seize', [16, true, false],
+  [RETIRES_DE_LA_BARRE.length, retiresLe27.filter((p) => !revenues.includes(p)).every((p) => RETIRES_DE_LA_BARRE.includes(p)) && RETIRES_DE_LA_BARRE.includes('/recommandations'), RETIRES_DE_LA_BARRE.includes('/demandes')]);
 const horsBarre = [...absorbes, ...retiresLe27.filter((p) => !absorbes.includes(p))];
 dit('... et les trente restent joignables : chacun garde son adresse', 30, horsBarre.filter((p) => !!item(p)).length);
 const titres: Record<string, string> = {
@@ -120,6 +127,8 @@ const titres: Record<string, string> = {
   '/caisses': 'Caisses & coffre', '/comptes': 'Avoirs & cartes cadeaux',
   '/home-rituals': 'Stock & Achats', '/prets': 'Prêts & compte courant',
   '/personnel': 'Ressources humaines', '/customers': 'Clientes',
+  /* 1er décembre 2026 : Rendez-vous (le Calendrier et Le Carnet), Demandes revenue. */
+  '/calendrier': 'Rendez-vous', '/demandes': 'Demandes',
 };
 dit('chaque rubrique reunie porte son titre et reste dans la barre', titres,
   Object.fromEntries(Object.keys(titres).map((p) => [p, item(p)?.horsMenu ? 'HORS BARRE' : item(p)?.label])));
@@ -128,9 +137,9 @@ dit('chaque rubrique reunie porte son titre et reste dans la barre', titres,
    `/analytics` n'en est plus un depuis le 23 novembre 2026 : ses onglets sont
    ceux de la Synthèse, et son adresse y mène. */
 const hotesRetires: Record<string, string> = {
-  '/centre-de-commande': 'HORS BARRE', '/conversations': 'HORS BARRE', '/demandes': 'HORS BARRE', '/marketing': 'HORS BARRE',
+  '/centre-de-commande': 'HORS BARRE', '/conversations': 'HORS BARRE', '/marketing': 'HORS BARRE',
 };
-dit('les quatre hotes retires sont hors barre, et gardent leur reunion et son titre', [hotesRetires, true],
+dit('les trois hotes retires sont hors barre (Demandes est revenue le 1er decembre 2026), et gardent leur reunion et son titre', [hotesRetires, true],
   [Object.fromEntries(Object.keys(hotesRetires).map((p) => [p, item(p)?.horsMenu ? 'HORS BARRE' : item(p)?.label])),
     Object.keys(hotesRetires).every((p) => reunionDe(p)?.hote === p && item(p)?.label === reunionDe(p)?.titre)]);
 dit('les vitrines et les QR codes restent separes (choix du 14 octobre), seuls visibles dans Marketing & Fidelite', [false, false, undefined, ['/vitrine', '/qr-codes']],
@@ -202,8 +211,11 @@ dit('ce que la Maison doit et les objectifs restent aux Finances', true,
 
 /* ── 4. LA BARRE ET L'ÉCRAN RÉUNI ── */
 const shell = sansCommentaires('src/apps/trone/shell/Shell.tsx');
+/* Depuis le 1er décembre 2026, le filtre vit dans `laBarre` (routes/index), que le Shell lit. */
+const routesIndex = sansCommentaires('src/apps/trone/routes/index.tsx');
 dit('la barre montre une rubrique des qu un de ses onglets s ouvre, et y mene', true,
-  shell.includes('g.items.filter((it) => !it.horsMenu && cheminOuvert(role, it.path, mesDomaines) !== null)')
+  routesIndex.includes('.filter((it) => !it.horsMenu && !enHaut.has(it.path) && cheminOuvert(role, it.path, acces) !== null)')
+  && shell.includes('const barre = laBarre(role, mesDomaines);')
   && shell.includes('to={cheminOuvert(role, it.path, mesDomaines) ?? it.path}'));
 dit('un ecran absorbe range au quotidien suit sa rubrique', true, shell.includes('quotidienPerso.map((p) => reunionDe(p)?.hote ?? p)'));
 const reuni = sansCommentaires('src/apps/trone/routes/_reuni.tsx');
@@ -212,11 +224,13 @@ dit('l ecran reuni ne montre que les onglets que la personne peut ouvrir', true,
 /* 27 octobre 2026 : la réunion des Demandes a quitté la barre ; le premier
    écran d'un maître se lit sur une réunion encore visible (le mois, onglet
    de Synthèse). Qui n'a qu'un écran retiré n'a plus de premier écran : la
-   barre ne le montre pas, l'adresse reste. */
-const seulementLeMois = { '/bilan-mensuel': true, '/mon-mois': false, '/calendrier': false, '/fil': false, '/tableau': false, '/mes-taches': false };
+   barre ne le montre pas, l'adresse reste. Depuis le 1er décembre 2026,
+   Aujourd'hui (`/`) s'ouvre aussi d'office : on le ferme ici comme les autres. */
+const seulementLeMois = { '/bilan-mensuel': true, '/': false, '/mon-mois': false, '/calendrier': false, '/fil': false, '/tableau': false, '/mes-taches': false };
 dit('le premier ecran ouvert d un maitre tient compte des reunions (un onglet absorbe)', '/bilan-mensuel', premierEcranVisible('maitre', seulementLeMois));
-const seulementConsultations = { '/consultations': true, '/mon-mois': false, '/calendrier': false, '/fil': false, '/tableau': false, '/mes-taches': false };
-dit('... et qui ne voit qu un ecran retire de la barre n a pas de premier ecran (l adresse reste)', null, premierEcranVisible('maitre', seulementConsultations));
+const seulementConsultations = { '/consultations': true, '/': false, '/mon-mois': false, '/calendrier': false, '/fil': false, '/tableau': false, '/mes-taches': false };
+/* Depuis le 1er décembre 2026, Demandes est revenue dans la barre : qui n'ouvre que les consultations y entre par son onglet. */
+dit('... et qui ne voit que les consultations entre par Demandes, revenue dans la barre, a son onglet', '/consultations', premierEcranVisible('maitre', seulementConsultations));
 
 /* LA JOURNÉE (4 novembre 2026) : en Finances, ouverte à qui ouvre la Caisse. */
 dit('La journée est la première des Finances', ['Finances', false, '/la-journee'], [item('/la-journee')?.groupe, !!item('/la-journee')?.horsMenu, NAV.find((g) => g.group === 'Finances')?.items[0]?.path]);
