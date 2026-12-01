@@ -654,6 +654,10 @@ export const PAGES: Page[] = [
       apres: [
         ['Vous préparez la pose', 'Deux ou trois lavages clarifiants, sans produit lourd : tout est précisé avec votre devis.'],
         ['Le jour de la pose', 'VÈKPÈ™, la création : quelques heures ou une journée, selon la méthode et vos cheveux.'],
+        /* LA RETOUCHE COMPRISE, ANNONCÉE — 1er décembre 2026 (« l'annoncer », Yéman,
+           au sélecteur). La règle vit au Trône : shared/retouche-comprise-pur,
+           SEMAINES_DE_LA_RETOUCHE = 4, la Retouche · contours et racines. */
+        ['La Retouche, comprise', 'Quatre semaines après la pose, la Maison reprend contours et racines : c’est compris.'],
         ['Le suivi', 'Les premières semaines comptent : nous restons présents.'],
       ],
     },
@@ -700,6 +704,8 @@ export const PAGES: Page[] = [
       reperes: [
         ['Condition', 'La consultation est requise avant toute réparation.'],
         ['À prévoir', 'Vos locks telles qu’elles sont, sans les resserrer avant.'],
+        /* LE JOUR MÊME — 1er décembre 2026 (« oui, souvent le jour même », Yéman, au sélecteur). */
+        ['Le jour même', 'Si le temps le permet, la réparation peut commencer le jour même, après votre oui.'],
       ],
       signes: {
         sur: 'Reconnaître les signes',
@@ -723,7 +729,7 @@ export const PAGES: Page[] = [
       ],
       apres: [
         ['Le devis, par écrit', 'Le tarif est établi après la consultation, avant toute intervention. Rien ne commence sans votre oui.'],
-        ['L’intervention', 'À votre rythme, en une ou plusieurs séances.'],
+        ['L’intervention', 'Souvent le jour même, si le temps le permet. Sinon à votre rythme, en une ou plusieurs séances.'],
         ['Le suivi', 'Nous regardons comment votre couronne réagit, et ajustons.'],
       ],
     },
@@ -895,19 +901,21 @@ export const PAGES: Page[] = [
     offre: {
       situation: situationDe('couleur'),
       pourMoi: 'Oui, si vos locks sont saines. Henné, indigo et plantes, sans ammoniaque : la couleur végétale se pose sur une couronne en bonne santé.',
-      premierRdv: 'Votre couleur, directement, sans consultation. Un test sur mèche se fait avant la première couleur.',
+      premierRdv: 'Votre couleur, directement, sans consultation. Le test sur mèche se fait au début du rendez-vous, avant la première couleur.',
       reserver: 'En ligne : choisissez votre geste (Couleur, Éclat ou Lumière), puis votre créneau.',
       premier: { lu: 'famille', nom: 'couleur' },
       tarif: 'Selon le geste et la longueur de vos locks : le détail est plus bas.',
       reperes: [
-        ['Conditions', 'Une couronne saine, et un test sur mèche avant la première couleur.'],
+        /* LE TEST SUR MÈCHE, LE JOUR MÊME — 1er décembre 2026 (Yéman, au sélecteur). */
+        ['Conditions', 'Une couronne saine. Le test sur mèche se fait le jour même, avant la première couleur.'],
         ['À prévoir', 'Dites-nous votre couleur actuelle et ce que vos locks ont déjà reçu.'],
       ],
       avant: [
         ['Dites-nous d’où vous partez', 'Votre couleur de départ et ce que vos locks ont déjà reçu (coloration, décoloration, henné) : un mot suffit, au moment de réserver.'],
-        ['Le test sur mèche', 'Il se fait avant la première couleur : ce qui est possible dépend de votre couleur de départ et de l’histoire de vos locks.'],
+        ['Une seule venue', 'Le test sur mèche se fait le jour même : pas de rendez-vous à part.'],
       ],
       pendant: [
+        ['Le test sur mèche', 'Au début du rendez-vous, avant la première couleur : ce qui est possible dépend de votre couleur de départ et de l’histoire de vos locks.'],
         ['Nous regardons vos locks', 'La couleur se pose sur une couronne saine. Fragiles, elles se soignent d’abord.'],
         ['La couleur', 'Henné, indigo et plantes, sans ammoniaque, sur toute la couronne.'],
         ['L’hydratation et la coiffure de sortie', 'Comprises avec la Couleur et avec l’Éclat.'],
