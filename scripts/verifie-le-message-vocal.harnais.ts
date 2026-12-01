@@ -201,8 +201,9 @@ const ecrans = () => {
   const voix = sansCommentaires(lis('src/apps/trone/routes/clients/VoixDeLaDemande.tsx'));
   const dem = sansCommentaires(lis('src/apps/trone/routes/clients/Demandes.tsx'));
   dit('le Trône : on écoute par une adresse signée de dix minutes ; la purge des 90 jours est à la direction ; supprimer emporte la voix', [true, true, true, true],
-    [/createSignedUrl\(v\.chemin, 600\)/.test(voix), /if \(!estDirection \|\| purgee\.current/.test(dem), /voixAEffacer\(toutes, Date\.now\(\)\)/.test(dem),
-      /if \(d\.voix\?\.chemin && !d\.voix\.effaceeLe && supabase\) void supabase\.storage\.from\(COFFRE_DES_VOIX\)\.remove\(\[d\.voix\.chemin\]\)/.test(dem)]);
+    /* 1er décembre 2026 (« La prochaine action », lot 3) : les lignes s'appellent `lignes`, la demande ouverte `ligne`. */
+    [/createSignedUrl\(v\.chemin, 600\)/.test(voix), /if \(!estDirection \|\| purgee\.current/.test(dem), /voixAEffacer\((toutes|lignes), Date\.now\(\)\)/.test(dem),
+      /if \((d|ligne)\.voix\?\.chemin && !\1\.voix\.effaceeLe && supabase\) void supabase\.storage\.from\(COFFRE_DES_VOIX\)\.remove\(\[\1\.voix\.chemin\]\)/.test(dem)]);
 };
 
 await essais();

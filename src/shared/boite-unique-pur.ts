@@ -538,6 +538,8 @@ export function boitesDeLaMaison(e: EntreeDesBoites): Boite[] {
 
   for (const d of e.demandes ?? []) {
     if (!deLaBranche(d.branchId, branchId)) continue;
+    /* Une ligne née au Trône (le dossier d'une consultation, une demande ouverte à la main, 1er décembre 2026) : elle n'a rien écrit. */
+    if (d.neeAuTrone) continue;
     const b = brouillon(cle(d.clientId, d.telephone, `q:${d.id}`));
     b.demandes.push(d);
     b.branchId ??= d.branchId;

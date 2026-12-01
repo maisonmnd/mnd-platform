@@ -44,6 +44,7 @@ import { familleDe } from '../equipe/rh/familles';
 import { enPause } from '../../../../shared/formules-en-lunes-pur';
 import { regardADeduire, remiseAvecLeRegard, type RegardADeduire } from '../../../../shared/regard-deduit-pur';
 import { useEstDirection, useVieDuRendezVous, TamponDeNaissance, SaVie, nombreDeGestes } from '../_vie';
+import { SaDemandeDuRdv } from '../../prochaine-action/SaDemande';
 import { referenceDuRendezVous } from '../../../../shared/lien-du-rdv-pur';
 import { ceQueDitLaSuggestion, ceQueDitLeRetourEnSuggestion, estSuggere, peutRepasserEnSuggestion } from '../../../../shared/rendez-vous-suggere-pur';
 import { ceQueDitLAttente, etatDeLAttente, motDuStatut, seLibereraSansReponse } from '../../../../shared/rendez-vous-en-attente-pur';
@@ -4131,6 +4132,8 @@ function RdvModalCorps({
           <button type="button" className="tr-code-rdv__copie" onClick={() => { const c = referenceDuRendezVous(appt.id); void navigator.clipboard?.writeText(c).then(() => toast('Code copié.')).catch(() => toast(c)); }}>Copier</button>
         </div>
       )}
+      {/* SA DEMANDE (1er décembre 2026, lot 3) : le rendez-vous d'une demande y mène. */}
+      {appt && <SaDemandeDuRdv apptId={appt.id} onOuvre={onClose} />}
       {/* LE RENDEZ-VOUS SUGGÉRÉ (15 novembre 2026) : la Maison l'a proposé, elle
           ne l'a pas pris. Le dire ici, avant tout geste ; le comptoir note son oui. */}
       {/* LE RENDEZ-VOUS EN ATTENTE (17 novembre 2026) : pris en ligne, la place

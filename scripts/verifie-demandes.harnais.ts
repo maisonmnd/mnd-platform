@@ -189,7 +189,8 @@ dit('... et ne se lit que sous « Archivées »', true, dansLeFiltre(vue('conver
 dit('une demande non archivee n est pas sous « Archivées »', false, dansLeFiltre(vue('traitee'), 'archivees'));
 const ecran = readFileSync('src/apps/trone/routes/clients/Demandes.tsx', 'utf8');
 dit('supprimer demande confirmation, et efface la demande seule', true,
-  /await demande\(\{[\s\S]{0,400}dur: true/.test(ecran) && /setDemandes\(\(prev\) => prev\.filter\(\(x\) => x\.id !== d\.id\)\)/.test(ecran) && !/appointmentsStore\.set\(\(prev\) => prev\.filter/.test(ecran));
+  /* 1er décembre 2026 (lot 3) : la suppression vit dans « Une demande », sur sa ligne (`ligne`), au magasin même. */
+  /await demande\(\{[\s\S]{0,400}dur: true/.test(ecran) && /(setDemandes|demandesStore\.set)\(\(prev\) => prev\.filter\(\(x\) => x\.id !== (d|ligne)\.id\)\)/.test(ecran) && !/appointmentsStore\.set\(\(prev\) => prev\.filter/.test(ecran));
 
 /* LE VERDICT EN DERNIER (4 octobre 2026) : il tombait avant le genre, et un
    échec dans ce qui suivait sortait quand même en succès. */

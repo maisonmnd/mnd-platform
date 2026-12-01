@@ -57,6 +57,7 @@ import { bloqueLesNumeros, debloqueLeNumero, relisLesDernieresHeures, rendsLaCli
 import { motifDit } from '../../../../shared/tri-des-messages-pur';
 import { badgeDe, enAttenteDElle, enSalleDAttente, quiTient, tenueDite, type Tenue } from '../../../../shared/qui-tient-pur';
 import { prendsLaBoite, rendsLaBoite, usePrises } from '../../../../shared/qui-tient';
+import { SaDemandeSousLeFil } from '../../prochaine-action/SaDemande';
 import { ALLUMAGE_DIT, AUTOMATISATIONS_REELLES, GROUPES_DES_AUTOMATISATIONS, compteDuMois, moisDuSalon, type AutomatisationReelle } from '../../../../shared/automatisations-reelles-pur';
 import { reglesDepuis } from '../../../../shared/salle-des-envois';
 import type { EnvoiLu } from '../../../../shared/envois';
@@ -1226,6 +1227,8 @@ export default function LesConversations({ cerveau, moi }: PropsDUneVue) {
           </span>
         </div>
         <div className="trc-am__corps">
+          {/* SA DEMANDE (1er décembre 2026, lot 3) : où elle en est, et sa demande d'un geste. */}
+          <SaDemandeSousLeFil clientId={b.clientId} numero={b.numero} />
           {/* LE TRI DES DÉMARCHEURS dans la conversation (4 novembre 2026) : bloqué, proposition, ou la confirmation de « Bloquer ce numéro ». */}
           {(b.tri || aConfirmer === b.cle) && <div className="trc-bx__tri-conv">{leTri(b)}</div>}
           {/* L'ACTION SUGGÉRÉE : « Ce qu'il faut faire » sur une ligne, sous la tête, sa phrase et ses gestes, le principal d'abord ; elle se masque pour cette phrase. */}

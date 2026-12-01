@@ -31,6 +31,7 @@ import { ChampDeDate } from '../../../../ds/dates';
 import { cheminDeLaConversation } from '../../../../shared/conversations';
 import { appelDe } from '../../../../shared/civilite';
 import { DiagnosticsARelire } from './DiagnosticsARelire';
+import { OuvrirLaDemande } from '../../prochaine-action/SaDemande';
 
 /* Consultations — trois temps : les dossiers clients (avec archivage), les cinq
    formulaires personnalisables (gestionnaire de questions) et les consultations
@@ -1089,12 +1090,13 @@ function OnlineSection() {
       <div style={{ display: 'flex', flexDirection: 'column', gap: 9 }}>
         {open.length === 0 && <div className="trc-empty">Aucune consultation en ligne en attente.</div>}
         {open.map((o) => (
-          <div key={o.id} style={{ background: 'var(--surface-card)', border: '1px solid var(--hairline)', borderRadius: 4, padding: '14px 20px', display: 'flex', alignItems: 'center', gap: 16 }}>
+          <div key={o.id} style={{ background: 'var(--surface-card)', border: '1px solid var(--hairline)', borderRadius: 4, padding: '14px 20px', display: 'flex', flexWrap: 'wrap', alignItems: 'center', gap: 16 }}>
             <div style={{ flex: 1, minWidth: 0 }}>
               <div style={{ fontFamily: 'var(--font-serif)', fontSize: 18, color: 'var(--color-indigo)' }}>{o.client.name}</div>
               <div style={{ fontSize: 12, color: 'var(--ink-soft)' }}>{o.client.city} · {o.parcours === 'sos' ? 'SOS Locks' : 'Création'} · {ditLeReglement(o)}</div>
             </div>
             <span style={{ fontSize: 11.5, color: 'var(--ink-soft)' }}>{whenAgo(o.createdAt)}</span>
+            <OuvrirLaDemande consultationId={o.id} />
             <span className={`trc-pill ${o.status === 'nouvelle' ? 'trc-pill--new' : 'trc-pill--honore'}`}>{o.status}</span>
             <button className="trc-iconbtn" style={{ width: 'auto', height: 28, padding: '0 12px', fontSize: 10, letterSpacing: '.08em', textTransform: 'uppercase' }} onClick={() => setEditId(o.id)}>
               Modifier

@@ -1,83 +1,61 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { useNavigate } from 'react-router-dom';
+import { useNavigate, useSearchParams } from 'react-router-dom';
 import { PageHead } from '../_ui';
-import { Button, Select, Textarea, demande, toast } from '../../../../ds/components';
+import { Button, demande, toast } from '../../../../ds/components';
 import { useBranch } from '../../../../shared/branches';
 import { signeLeMessage } from '../../../../shared/identite';
-import { clientsStore, ensureInitiePersona } from '../../../../shared/clients';
-import { appointmentsStore } from '../../../../shared/agenda';
+import { clientsStore, ensureInitiePersona, useClients } from '../../../../shared/clients';
+import { appointmentsStore, useAppointments } from '../../../../shared/agenda';
+import { useInvoices, invoiceTotal } from '../../../../shared/finance';
+import { fmtMoney } from '../../../../shared/currency';
+import { uid, useStore } from '../../../../shared/store';
+import { consultationsQueueStore, type OnlineConsultation } from '../../../../shared/bridges';
+import { useStaff as useMaTete } from '../../../../shared/auth';
+import { lienWaMe } from '../../../../shared/conversations';
+import { appelDe } from '../../../../shared/civilite';
+import { numeroWa } from '../../../../shared/numero-wa-pur';
 import {
-  useDemandes, demandesStore, demandesTriees, ditLeBesoin, ditLeGenre, messageDeRappel, ficheDepuisLaDemande,
-  telephoneMasque, telephoneNormalise, depuisQuand, BESOINS, dansLeFiltre, nomDeLaDemande,
-  type Demande, type BesoinDeLaDemande, type StatutDeLaDemande, type FiltreDesDemandes,
+  useDemandes, demandesStore, ficheDepuisLaDemande, telephoneMasque, telephoneNormalise, nomDeLaDemande, messageDeRappel, doublonDe,
+  type Demande,
 } from '../../../../shared/demandes';
 import { supabase } from '../../../../shared/supabase';
 import { COFFRE_DES_VOIX, voixAEffacer } from '../../../../shared/message-vocal-pur';
+import { NOM_DE_L_OFFRE, OFFRES, VERS, estAMoi, retardDit, type Offre } from '../../../../shared/prochaine-action-pur';
+import {
+  GROUPES_D_ETAPE, RAISONS_DE_CLOTURE, SUITES_CHOISIES, besoinDeLOffre, cheminDuDossier, filtreLesDossiers, groupeDuDossier,
+  jourACotonou, jourCourt, laMaisonDoitAgir, ligneOuverteALaMain, momentDit, pastilleDuDossier, quiAgitDans, trieLesDossiers, trouveLeDossier,
+  type Dossier, type GroupeDEtape, type RaisonDeCloture, type SuiteChoisie,
+} from '../../../../shared/dossiers-pur';
+import { ecrisLaVisio, type Visio } from '../../../../shared/visios';
+import { useDossiers, useVisiosDesDossiers, relisLesVisiosDesDossiers } from '../../prochaine-action/useDossiers';
+import { cEstElle, choisisLaSuite, closLeDossier, noteAuJournal, nouvelleFiche, prendsLeDossier, rouvreLeDossier } from '../../prochaine-action/gestes-du-dossier';
+import { useDeclareLeContexte } from '../../prochaine-action/contexte-de-l-ecran';
 import { useEstDirection } from '../_vie';
+import { staffAccessStore, useStaff } from '../equipe/data';
+import { voitLesPrix } from '../index';
 import { VoixDeLaDemande } from './VoixDeLaDemande';
+import { ResumeEnTroisTouches } from './ConsultationsVisios';
+import { ClientPicker, apptLabelDit, useServicesById } from './_shared';
 import './clients.css';
+import '../vente/vente.css';
+import './demandes.css';
 
-/* ══ LES DEMANDES VENUES DU SITE · 17 septembre 2026 ═══════════════════
-   Le site révélateur dépose des demandes sans compte : un prénom, un
-   numéro, un besoin, parfois un mot. Elles arrivent ICI, à côté des
-   Consultations, parce que c'est la même chose : quelqu'un dehors a tendu
-   la main, et la Maison lui répond.
+/* ══ DEMANDES · 1er décembre 2026 (« La prochaine action », lot 3) ═════════
+   Maquette validée, choix C04 à C09. Trois questions par ligne : où elle en
+   est, ce qu'elle attend, ce que la Maison doit faire (qui, pour quand, et
+   le bouton qui le fait). Une demande ouverte (`?d=`) dit « Maintenant »,
+   ce qui lui a été dit, ses réponses, ses rendez-vous et son journal.
 
-   UNE FILE QUE PERSONNE NE REGARDE NE SERT À RIEN. Trois tuiles disent ce
-   qui attend ; chaque carte porte ses gestes : écrire sur WhatsApp, dire
-   qu'on l'a rappelée, en faire une cliente, écarter. « En faire une
-   cliente » ouvre une fiche au segment Prospect, le même geste que le Trône
-   fait déjà pour chaque consultation en ligne (`useReconcileClients`), avec
-   en plus la provenance : la page, la campagne, le jour du consentement.
+   LE MODÈLE EST PUR (`shared/dossiers-pur`) : l'étape se déduit des objets
+   liés (visio, devis, rendez-vous), l'équipe ne la choisit que quand rien ne
+   la déduit. Les consultations du site y entrent sans ligne (dossier
+   virtuel) ; le premier geste leur en écrit une.
 
-   LE NUMÉRO SE MASQUE. Le Trône est un écran de comptoir, lu par-dessus
-   l'épaule : les quatre derniers chiffres suffisent à reconnaître, le
-   numéro entier ne se montre qu'à qui le demande. */
-
-/* ══ TRAITÉE, ARCHIVÉE, SUPPRIMÉE — 4 octobre 2026 ═══════════════════
-   « Quand les demandes de site sont traitées je veux les faire disparaître.
-   Aussi je veux archiver et supprimer » (Yéman).
-   · TRAITÉE : un statut. Elle quitte « À traiter », se retrouve sous
-     « Traitées ».
-   · ARCHIVÉE : un rangement, pas un statut. Elle quitte TOUTES les listes,
-     « Toutes » compris, et ne se lit plus que sous « Archivées ».
-   · SUPPRIMÉE : pour de bon, après confirmation. Le rendez-vous qu'elle a
-     posé au calendrier reste : il appartient au calendrier. */
-type FiltreStatut = FiltreDesDemandes;
-type FiltreBesoin = 'tous' | BesoinDeLaDemande;
-
-const STATUT_DIT: Record<StatutDeLaDemande, { mot: string; classe: string }> = {
-  nouvelle: { mot: 'nouvelle', classe: 'trc-pill--new' },
-  rappelee: { mot: 'rappelée', classe: 'trc-pill--attente' },
-  traitee: { mot: 'traitée', classe: 'trc-pill--confirme' },
-  convertie: { mot: 'cliente', classe: 'trc-pill--confirme' },
-  ecartee: { mot: 'écartée', classe: 'trc-pill--annule' },
-};
-
-/** Le lundi de cette semaine, à minuit, en millisecondes. */
-/** « mercredi 24 septembre 2026, 10:00 » — la place qu'une visiteuse a prise.
-    L'année depuis le 10 octobre 2026 : la file garde les demandes traitées et
-    écartées, et une place prise en décembre pour janvier se lisait passée. */
-const placeDite = (d: Demande): string => {
-  if (!d.date || !d.time) return '';
-  const quand = new Date(`${d.date}T00:00:00`).toLocaleDateString('fr-FR', { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' });
-  return `${quand}, ${d.time}${d.master ? ` · ${d.master}` : ''}`;
-};
-
-const debutDeSemaine = (maintenant: number): number => {
-  const d = new Date(maintenant);
-  d.setDate(d.getDate() - ((d.getDay() + 6) % 7));
-  d.setHours(0, 0, 0, 0);
-  return d.getTime();
-};
-
-const debutDeMois = (maintenant: number): number => {
-  const d = new Date(maintenant);
-  return new Date(d.getFullYear(), d.getMonth(), 1).getTime();
-};
-
-const lienWhatsApp = (d: Demande): string =>
-  `https://wa.me/${d.telephone.replace(/\D/g, '')}?text=${encodeURIComponent(signeLeMessage(messageDeRappel(d)))}`;
+   CE QUI RESTE DE L'ÉCRAN D'AVANT (17 septembre – 19 octobre 2026) : « En
+   faire une cliente » (`convertir`, que les Conversations appellent), le
+   message de rappel signé, la voix du site et son effacement à 90 jours, la
+   suppression d'une demande. Le numéro se masque toujours : écran de comptoir.
+   L'onglet « Les consultations » reste à côté, tel quel. */
 
 /* EN FAIRE UNE CLIENTE. Si une fiche porte déjà ce numéro, on s'y rattache
    au lieu d'en ouvrir une seconde : deux fiches pour une tête, c'est deux
@@ -111,39 +89,92 @@ export const convertir = (d: Demande, navigate: (chemin: string) => void): void 
   navigate(`/customers?id=${id}`);
 };
 
-export default function Demandes() {
-  const { branch } = useBranch();
+/* ── LES PETITS MOTS DE L'ÉCRAN ───────────────────────────────────────── */
+
+const prenomDe = (d: Pick<Dossier, 'nom'>): string => d.nom.trim().split(/\s+/)[0] ?? '';
+const offreDite = (d: Dossier): string => {
+  const o = d.offre ? NOM_DE_L_OFFRE[d.offre] : 'Offre à préciser';
+  if (d.pour) return `${o} · parent ${d.nom}`;
+  const t = d.titre && d.titre !== o ? d.titre : '';
+  return t ? `${o} · ${t.length > 44 ? `${t.slice(0, 42)}…` : t}` : o;
+};
+const quandDit = (t: number, now: number): string => {
+  const j = jourACotonou(t);
+  if (j === jourACotonou(now)) return 'aujourd’hui';
+  if (j === jourACotonou(now + 86_400_000)) return 'demain';
+  return `le ${jourCourt(j)}`;
+};
+function echeanceDite(d: Dossier, now: number): { dit: string; retard: boolean } {
+  if (d.etape === 'close') return { dit: d.cloture?.dit.toLowerCase() ?? 'close', retard: false };
+  const qui = quiAgitDans(d);
+  if (!d.echeance) return { dit: qui === 'maison' ? 'sans délai' : 'rien à faire', retard: false };
+  const t = Date.parse(d.echeance);
+  if (qui !== 'maison') return { dit: `relance ${quandDit(t, now)}`, retard: false };
+  if (t < now) return { dit: `en retard · ${retardDit(d, now)}`, retard: true };
+  return { dit: `pour ${quandDit(t, now)}`, retard: false };
+}
+const responsableDit = (d: Dossier, moi: string | undefined): string =>
+  (d.responsable ? (estAMoi(d.responsable, moi) ? 'Vous' : d.responsable) : quiAgitDans(d) === 'maison' ? 'À attribuer' : '');
+
+/** Les gestes partagés par la liste et la demande. */
+function useLesGestes() {
   const navigate = useNavigate();
-  const [toutes, setDemandes] = useDemandes();
-  const [statut, setStatut] = useState<FiltreStatut>('a-traiter');
-  const [besoin, setBesoin] = useState<FiltreBesoin>('tous');
-  const [depliees, setDepliees] = useState<Set<string>>(() => new Set());
-  const [brouillons, setBrouillons] = useState<Record<string, string>>({});
+  const { branch } = useBranch();
+  const me = useMaTete();
+  const moi = me?.name?.trim() || undefined;
+  const visios = useVisiosDesDossiers();
+  const [lignes] = useDemandes();
+  const ctx = { branchId: branch.id, moi, visios };
+  const appel = (d: Dossier) => appelDe({ name: prenomDe(d), civilite: lignes.find((x) => x.id === d.id)?.civilite });
+
+  /** « Proposer une visio » : le lien de la consultation, où elle choisit son heure, par WhatsApp. */
+  const proposeLaVisio = (d: Dossier) => {
+    const texte = signeLeMessage(`Bonjour ${appel(d)}, ici la Maison MND. Pour bien vous conseiller, nous vous proposons une visio de quinze minutes avec la Maison. Vous choisissez votre heure ici : ${window.location.origin}/consultation/`);
+    const lien = lienWaMe(d.telephone, texte);
+    if (!lien) { toast('Pas de numéro lisible pour WhatsApp : écrivez-lui depuis sa fiche.'); return; }
+    window.open(lien, '_blank', 'noopener');
+    noteAuJournal(d, { quoi: 'Visio proposée sur WhatsApp', geste: 'visio-proposee' }, ctx);
+  };
+  /** « Relancer » : un mot court sur WhatsApp, noté au journal (la relance suivante part de là). */
+  const relance = (d: Dossier) => {
+    if (d.etape === 'visio-a-planifier') { proposeLaVisio(d); return; }
+    const texte = signeLeMessage(`Bonjour ${appel(d)}, ici la Maison MND. Avez-vous pu lire votre devis ? Nous restons à votre écoute pour vos questions, et pour fixer votre séance.`);
+    const lien = lienWaMe(d.telephone, texte);
+    if (!lien) { toast('Pas de numéro lisible pour WhatsApp : écrivez-lui depuis sa fiche.'); return; }
+    window.open(lien, '_blank', 'noopener');
+    noteAuJournal(d, { quoi: 'Relance du devis sur WhatsApp', geste: 'relance' }, ctx);
+  };
+  const fais = (d: Dossier) => {
+    if (!d.geste) { navigate(VERS.demande(d.id)); return; }
+    if (d.geste.libelle === 'Proposer une visio') proposeLaVisio(d);
+    else if (d.geste.libelle === 'Relancer') relance(d);
+    else navigate(d.geste.vers);
+  };
+  const prends = (d: Dossier, nom = moi) => {
+    if (!nom) return;
+    prendsLeDossier(d, nom, ctx);
+    toast(nom === moi ? `Vous vous occupez de la demande de ${prenomDe(d)}.` : `${nom} s’occupe de la demande de ${prenomDe(d)}.`);
+  };
+  return { navigate, ctx, moi, me, fais, prends, proposeLaVisio, relance, lignes };
+}
+
+export default function Demandes() {
+  const [params] = useSearchParams();
+  const id = params.get('d');
+  if (params.get('nouvelle') === '1') return <NouvelleDemande clientId={params.get('client') ?? ''} />;
+  if (id) return <UneDemande id={id} />;
+  return <LesDemandes />;
+}
+
+/* ══ LA LISTE ═════════════════════════════════════════════════════════════ */
+
+function LesDemandes() {
+  const dossiers = useDossiers();
+  const { navigate, moi, fais, prends, lignes } = useLesGestes();
+  const [offre, setOffre] = useState<Offre | 'toutes'>('toutes');
+  const [groupe, setGroupe] = useState<GroupeDEtape | 'ouvertes'>('ouvertes');
+  const [resp, setResp] = useState<string>('tous');
   const maintenant = Date.now();
-
-  /* La branche impose tout. Une demande sans branche (un dépôt d'avant que le
-     site ne la porte) se montre partout plutôt que nulle part. */
-  const dansLaBranche = useMemo(
-    () => toutes.filter((d) => !d.branchId || d.branchId === branch.id),
-    [toutes, branch.id],
-  );
-
-  const nouvelles = dansLaBranche.filter((d) => d.statut === 'nouvelle' && !d.archiveeLe).length;
-  const semaine = debutDeSemaine(maintenant);
-  const rappeleesSemaine = dansLaBranche.filter((d) => d.rappeleeLe && Date.parse(d.rappeleeLe) >= semaine).length;
-  /* La demande ne porte pas le jour de sa conversion : on compte celles
-     converties qui sont ARRIVÉES ce mois, ce qui est la même chose neuf fois
-     sur dix, une file se traitant dans la semaine. */
-  const mois = debutDeMois(maintenant);
-  const convertiesMois = dansLaBranche.filter((d) => d.statut === 'convertie' && Date.parse(d.createdAt) >= mois).length;
-
-  const visibles = useMemo(() => demandesTriees(dansLaBranche.filter((d) => {
-    if (!dansLeFiltre(d, statut)) return false;
-    return besoin === 'tous' || d.besoin === besoin;
-  })), [dansLaBranche, statut, besoin]);
-
-  const poser = (d: Demande, patch: Partial<Demande>) =>
-    setDemandes((prev) => prev.map((x) => (x.id === d.id ? { ...x, ...patch } : x)));
 
   /* LES VOIX DE PLUS DE 90 JOURS S'EFFACENT (19 octobre 2026, sa décision) :
      quand la direction ouvre Les demandes, une fois. La demande reste et dit
@@ -152,241 +183,457 @@ export default function Demandes() {
   const estDirection = useEstDirection();
   const purgee = useRef(false);
   useEffect(() => {
-    if (!estDirection || purgee.current || !supabase || toutes.length === 0) return;
+    if (!estDirection || purgee.current || !supabase || lignes.length === 0) return;
     purgee.current = true;
-    const vieilles = voixAEffacer(toutes, Date.now());
+    const vieilles = voixAEffacer(lignes, Date.now());
     if (vieilles.length === 0) return;
     void supabase.storage.from(COFFRE_DES_VOIX).remove(vieilles.map((d) => d.voix!.chemin)).then(({ error }) => {
       if (error) return;
       const le = new Date().toISOString();
       const ids = new Set(vieilles.map((d) => d.id));
-      setDemandes((prev) => prev.map((x) => (ids.has(x.id) && x.voix ? { ...x, voix: { ...x.voix, effaceeLe: le } } : x)));
+      demandesStore.set((prev) => prev.map((x) => (ids.has(x.id) && x.voix ? { ...x, voix: { ...x.voix, effaceeLe: le } } : x)));
     });
-  }, [estDirection, toutes, setDemandes]);
+  }, [estDirection, lignes]);
 
-  const archiver = (d: Demande) => {
-    poser(d, { archiveeLe: new Date().toISOString() });
-    toast(`La demande de ${d.prenom} est archivée.`);
-  };
-  const supprimer = async (d: Demande) => {
-    /* UNE DEMANDE PARRAINÉE PORTE LA LIGNÉE D'UNE MARRAINE (Les
-       ambassadrices) : la supprimer la lui retire. On le dit, et on propose
-       d'archiver, qui la range sans rien effacer. */
-    const p = d as Demande & { codeParrain?: string; marraineId?: string };
-    const parrainee = !!(p.codeParrain || p.marraineId);
-    const suite = [
-      d.apptId ? 'Le rendez-vous qu’elle a posé reste au calendrier.' : '',
-      parrainee ? 'Elle est venue par une marraine : la supprimer la retire de ses filleules. Archiver la range sans rien effacer.' : '',
-    ].filter(Boolean).join(' ');
-    if (!await demande({
-      quoi: 'Demande du site',
-      titre: `Supprimer la demande de ${d.prenom} ?`,
-      dit: 'Elle quitte les demandes pour de bon.',
-      suite: suite || undefined,
-      accepter: 'Supprimer la demande',
-      refuser: 'La garder',
-      dur: true,
-    })) return;
-    setDemandes((prev) => prev.filter((x) => x.id !== d.id));
-    /* Sa voix part avec elle : une voix sans demande ne se retrouverait plus. */
-    if (d.voix?.chemin && !d.voix.effaceeLe && supabase) void supabase.storage.from(COFFRE_DES_VOIX).remove([d.voix.chemin]);
-    toast(`La demande de ${d.prenom} est supprimée.`);
-  };
-
-  const deplier = (id: string) => setDepliees((prev) => {
-    const suite = new Set(prev);
-    if (suite.has(id)) suite.delete(id); else suite.add(id);
-    return suite;
-  });
-
-  const noteDe = (d: Demande) => brouillons[d.id] ?? d.note ?? '';
-  const poserLaNote = (d: Demande) => {
-    const v = noteDe(d).trim();
-    if (v !== (d.note ?? '')) poser(d, { note: v || undefined });
-    setBrouillons((prev) => { const { [d.id]: _, ...reste } = prev; return reste; });
-  };
+  const ouvertes = dossiers.filter((d) => d.etape !== 'close').length;
+  const responsables = useMemo(() => [...new Set(dossiers.filter((d) => d.etape !== 'close' && d.responsable && !estAMoi(d.responsable, moi)).map((d) => d.responsable!))]
+    .sort((a, b) => a.localeCompare(b, 'fr')), [dossiers, moi]);
+  const visibles = useMemo(
+    () => trieLesDossiers(filtreLesDossiers(dossiers, { offre, groupe, responsable: resp }, moi), maintenant),
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [dossiers, offre, groupe, resp, moi],
+  );
+  const choix = <T extends string>(actif: T, valeur: T, dit: string, poser: (v: T) => void) => (
+    <button key={valeur} type="button" className="trv-ach-choix" aria-pressed={actif === valeur} onClick={() => poser(valeur)}>{dit}</button>
+  );
 
   return (
-    <>
+    <div className="tdm mnd-rise">
       <PageHead
-        eyebrow="Clients & Agenda"
-        title="Les demandes"
-        sub="Ce que le site public a reçu : un prénom, un numéro, un besoin, parfois une place déjà prise au calendrier. La Maison confirme."
+        eyebrow={`${ouvertes} ouverte${ouvertes > 1 ? 's' : ''}`}
+        title="Demandes"
+        actions={<Button variant="indigo" size="sm" onClick={() => navigate(VERS.nouvelleDemande())}>Créer une demande</Button>}
       />
-
-      <div className="trc-kpis" style={{ gridTemplateColumns: 'repeat(auto-fit, minmax(160px, 1fr))' }}>
-        <div className={`trc-kpi${nouvelles > 0 ? ' trc-kpi--live' : ''}`}>
-          <b>{nouvelles}</b><span>{nouvelles > 1 ? 'nouvelles' : 'nouvelle'}</span>
+      <div className="tdm-filtres">
+        <div className="tdm-filtre" role="group" aria-label="Offre">
+          <span className="tdm-filtre__nom">Offre</span>
+          {choix(offre, 'toutes' as Offre | 'toutes', 'Toutes', setOffre)}
+          {OFFRES.map((o) => choix(offre, o as Offre | 'toutes', NOM_DE_L_OFFRE[o], setOffre))}
         </div>
-        <div className="trc-kpi"><b>{rappeleesSemaine}</b><span>rappelées cette semaine</span></div>
-        <div className="trc-kpi"><b>{convertiesMois}</b><span>converties ce mois</span></div>
+        <div className="tdm-filtre" role="group" aria-label="Étape">
+          <span className="tdm-filtre__nom">Étape</span>
+          {choix(groupe, 'ouvertes' as GroupeDEtape | 'ouvertes', 'Toutes', setGroupe)}
+          {GROUPES_D_ETAPE.map((g) => choix(groupe, g.id as GroupeDEtape | 'ouvertes', g.dit, setGroupe))}
+        </div>
+        <div className="tdm-filtre" role="group" aria-label="Responsable">
+          <span className="tdm-filtre__nom">Responsable</span>
+          {choix(resp, 'tous', 'Toute l’équipe', setResp)}
+          {moi && choix(resp, 'vous', 'Vous', setResp)}
+          {responsables.map((r) => choix(resp, r, r.split(/\s+/)[0] ?? r, setResp))}
+          {choix(resp, 'a-attribuer', 'À attribuer', setResp)}
+        </div>
       </div>
 
-      <div className="trc-toolbar">
-        <Select aria-label="Statut" value={statut} onChange={(e) => setStatut(e.target.value as FiltreStatut)}>
-          <option value="a-traiter">À traiter</option>
-          <option value="nouvelle">Nouvelles</option>
-          <option value="rappelee">Rappelées</option>
-          <option value="traitee">Traitées</option>
-          <option value="convertie">Converties</option>
-          <option value="ecartee">Écartées</option>
-          <option value="toutes">Toutes</option>
-          <option value="archivees">Archivées</option>
-        </Select>
-        <Select aria-label="Besoin" value={besoin} onChange={(e) => setBesoin(e.target.value as FiltreBesoin)}>
-          <option value="tous">Tous les besoins</option>
-          {BESOINS.map((b) => <option key={b} value={b}>{ditLeBesoin(b)}</option>)}
-        </Select>
-        <span className="trc-sub" style={{ marginLeft: 'auto' }}>
-          {visibles.length} demande{visibles.length > 1 ? 's' : ''}
-        </span>
-      </div>
-
-      {visibles.length === 0 && (
-        <div className="trc-empty">
-          {dansLaBranche.length === 0
-            ? 'Aucune demande pour l’instant. Le site déposera ici chaque prénom qui vous écrit.'
-            : 'Rien sous ce filtre.'}
-        </div>
-      )}
-
-      <div style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
+      <div className="tdm-liste">
+        {visibles.length === 0 && <div className="tdm-vide">Aucune demande pour ce tri.</div>}
         {visibles.map((d) => {
-          const ouverte = depliees.has(d.id);
+          const g = groupeDuDossier(d);
+          const e = echeanceDite(d, maintenant);
+          const agir = laMaisonDoitAgir(d);
+          const enfant = !!d.pour;
           return (
-            <article
-              key={d.id}
-              style={{
-                background: 'var(--surface-card)',
-                border: '1px solid var(--hairline)',
-                borderLeft: d.statut === 'nouvelle' ? 'var(--filet-copper)' : '1px solid var(--hairline)',
-                borderRadius: 'var(--radius-sm)',
-                padding: '14px 16px',
-                display: 'flex', flexDirection: 'column', gap: 10,
-              }}
-            >
-              <header style={{ display: 'flex', alignItems: 'baseline', gap: 10, flexWrap: 'wrap' }}>
-                <span style={{ fontFamily: 'var(--font-serif)', fontSize: 20, color: 'var(--color-indigo)', lineHeight: 1.1 }}>
-                  {nomDeLaDemande(d)}
-                </span>
-                <span className={`trc-pill ${STATUT_DIT[d.statut].classe}`}>{STATUT_DIT[d.statut].mot}</span>
-                <span className={`trc-src${d.genre === 'rdv' ? '' : ' trc-src--indigo'}`}>{ditLeGenre(d.genre)}</span>
-                <span className="trc-sub" style={{ marginLeft: 'auto' }} title={new Date(d.createdAt).toLocaleString('fr-FR')}>
-                  {depuisQuand(d.createdAt, maintenant)}
-                </span>
-              </header>
-
-              <div className="trc-name">
-                {ditLeBesoin(d.besoin)}
-                {d.profil ? <span className="trc-sub"> · {d.profil}</span> : null}
+            <div key={d.id} className={`tdm-ligne${e.retard ? ' is-retard' : ''}`}>
+              <div className="tdm-qui">
+                <button type="button" className="tdm-qui__nom" onClick={() => navigate(VERS.demande(d.id))}>{d.pour ?? d.nom}</button>
+                <span className="tdm-qui__offre">{offreDite(d)}</span>
               </div>
-              {/* LA PLACE DEMANDÉE EN LIGNE — 17 septembre 2026. Le site pose
-                  déjà le rendez-vous en attente : le comptoir n'a qu'à le
-                  confirmer au Calendrier, ou à le déplacer. */}
-              {d.date && d.time && (
-                <div className="trc-name" style={{ display: 'flex', alignItems: 'center', gap: 10, flexWrap: 'wrap' }}>
-                  <span className="trc-pill trc-pill--new">{placeDite(d)}</span>
-                  {d.apptId && (
-                    <button type="button" className="trc-c360-linkbtn" onClick={() => navigate('/calendrier')}>
-                      Voir au calendrier
-                    </button>
-                  )}
-                </div>
-              )}
-              {(d.page || d.campagne) && (
-                <div className="trc-sub">
-                  {d.page ? `Depuis ${d.page}` : ''}
-                  {d.page && d.campagne ? ' · ' : ''}
-                  {d.campagne ? `campagne ${d.campagne}` : ''}
-                </div>
-              )}
-
-              {d.mot && (
-                <p style={{ margin: 0, fontFamily: 'var(--font-serif)', fontStyle: 'italic', fontSize: 15, color: 'var(--color-indigo)', lineHeight: 1.5, whiteSpace: 'pre-wrap' }}>
-                  « {d.mot} »
-                </p>
-              )}
-              {/* LE MESSAGE VOCAL DU SITE (19 octobre 2026) : on l'écoute ici. */}
-              <VoixDeLaDemande d={d} />
-
-              <div style={{ display: 'flex', alignItems: 'center', gap: 10, flexWrap: 'wrap' }}>
-                <button
-                  type="button"
-                  className={`trc-chip${ouverte ? ' is-active' : ''}`}
-                  aria-expanded={ouverte}
-                  title={ouverte ? 'Masquer le numéro' : 'Voir le numéro entier'}
-                  onClick={() => deplier(d.id)}
-                >
-                  {ouverte ? d.telephone : telephoneMasque(d.telephone)}
-                </button>
-                {ouverte && d.email && <span className="trc-sub">{d.email}</span>}
-                {ouverte && (
-                  <span className="trc-sub">
-                    consentement le {new Date(d.consentementLe).toLocaleDateString('fr-FR')}
-                  </span>
-                )}
+              <div className="tdm-col">
+                <span className="tdm-col__nom">{enfant ? 'Où il en est' : 'Où elle en est'}</span>
+                <span className={`tdm-pastille tdm-pastille--${g}`}>{pastilleDuDossier(d)}</span>
               </div>
-
-              <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
-                {d.statut !== 'ecartee' && (
-                  <a className="trc-wa" href={lienWhatsApp(d)} target="_blank" rel="noreferrer">
-                    <span className="trc-wa__num">WhatsApp</span>
-                  </a>
-                )}
-                {d.statut === 'nouvelle' && (
-                  <Button variant="ghost" size="sm" onClick={() => poser(d, { statut: 'rappelee', rappeleeLe: new Date().toISOString() })}>
-                    Rappelée
-                  </Button>
-                )}
-                {d.statut !== 'convertie' && d.statut !== 'ecartee' && (
-                  <Button variant="copper" size="sm" onClick={() => convertir(d, navigate)}>En faire une cliente</Button>
-                )}
-                {d.statut === 'convertie' && d.clientId && (
-                  <button type="button" className="trc-c360-linkbtn" onClick={() => navigate(`/customers?id=${d.clientId}`)}>
-                    Ouvrir sa fiche
-                  </button>
-                )}
-                {(d.statut === 'nouvelle' || d.statut === 'rappelee') && !d.archiveeLe && (
-                  <Button variant="ghost" size="sm" onClick={() => { poser(d, { statut: 'traitee' }); toast(`La demande de ${d.prenom} est traitée, elle quitte « À traiter ».`); }}>
-                    Traitée
-                  </Button>
-                )}
-                {d.statut === 'ecartee' || d.statut === 'traitee' ? (
-                  <Button variant="ghost" size="sm" onClick={() => poser(d, { statut: 'nouvelle', archiveeLe: undefined })}>Reprendre</Button>
-                ) : d.statut !== 'convertie' && (
-                  <button type="button" className="trc-c360-linkbtn trc-c360-linkbtn--muted" onClick={() => poser(d, { statut: 'ecartee' })}>
-                    Écarter
-                  </button>
-                )}
-                <span style={{ marginLeft: 'auto', display: 'flex', gap: 12, alignItems: 'center' }}>
-                  {d.archiveeLe ? (
-                    <button type="button" className="trc-c360-linkbtn trc-c360-linkbtn--muted" onClick={() => poser(d, { archiveeLe: undefined })}>
-                      Désarchiver
-                    </button>
-                  ) : (
-                    <button type="button" className="trc-c360-linkbtn trc-c360-linkbtn--muted" onClick={() => archiver(d)}>
-                      Archiver
-                    </button>
-                  )}
-                  <button type="button" className="trc-c360-linkbtn trc-c360-linkbtn--muted" style={{ color: 'var(--color-brique, #96412E)' }} onClick={() => void supprimer(d)}>
-                    Supprimer
-                  </button>
-                </span>
+              <div className="tdm-col tdm-col--attend">
+                <span className="tdm-col__nom">{enfant ? 'Le parent attend' : 'Elle attend'}</span>
+                <span className="tdm-col__dit">{d.attend}{d.manque?.length && g === 'maison' ? ` · il manque ${d.manque[0]}` : ''}</span>
               </div>
-
-              <Textarea
-                aria-label="Note du personnel"
-                rows={2}
-                style={{ minHeight: 0 }}
-                placeholder="Une note pour la Maison : ce qu’elle a dit, quand la rappeler."
-                value={noteDe(d)}
-                onChange={(e) => setBrouillons((prev) => ({ ...prev, [d.id]: e.target.value }))}
-                onBlur={() => poserLaNote(d)}
-              />
-            </article>
+              <div className="tdm-col">
+                <span className="tdm-col__dit">{responsableDit(d, moi) || ' '}</span>
+                <span className={`tdm-col__sous${e.retard ? ' is-retard' : ''}`}>{e.dit}</span>
+              </div>
+              <div className="tdm-geste">
+                {agir && !d.responsable && moi
+                  ? <Button size="sm" variant="ghost" onClick={() => prends(d)}>Je m’en occupe</Button>
+                  : agir
+                    ? <Button size="sm" variant="copper" onClick={() => fais(d)}>{d.geste!.libelle}</Button>
+                    : <Button size="sm" variant="ghost" onClick={() => navigate(VERS.demande(d.id))}>Ouvrir</Button>}
+              </div>
+            </div>
           );
         })}
       </div>
-    </>
+    </div>
+  );
+}
+
+/* ══ UNE DEMANDE ══════════════════════════════════════════════════════════ */
+
+function UneDemande({ id }: { id: string }) {
+  const dossiers = useDossiers();
+  const d = trouveLeDossier(dossiers, id);
+  const { navigate, ctx, moi, me, fais, prends, proposeLaVisio, lignes } = useLesGestes();
+  const { branch, currency } = useBranch();
+  const estDirection = useEstDirection();
+  const [queue] = useStore(consultationsQueueStore);
+  const visios = useVisiosDesDossiers();
+  const [invoices] = useInvoices();
+  const [appts] = useAppointments();
+  const [clients] = useClients();
+  const byId = useServicesById();
+  const [equipe] = useStaff();
+  const [acces] = useStore(staffAccessStore);
+  const prix = voitLesPrix(me?.role, acces[me?.user_id ?? ''] ?? {});
+  const [noter, setNoter] = useState(false);
+  const [clore, setClore] = useState<RaisonDeCloture | null>(null);
+  const [motDeCloture, setMotDeCloture] = useState('');
+  const [note, setNote] = useState('');
+  const [choisirFiche, setChoisirFiche] = useState('');
+
+  const ligne = d ? lignes.find((x) => x.id === d.id) : undefined;
+  useDeclareLeContexte(d ? {
+    ...(d.clientId ? { clientId: d.clientId } : {}), prenom: prenomDe(d), dossierId: d.id, ...(d.offre ? { offre: d.offre } : {}),
+    ...(d.devis ? { devisId: d.devis.id } : {}), ...(d.serviceIds?.length ? { serviceIds: d.serviceIds } : {}),
+  } : null);
+
+  const lEquipe = useMemo(() => equipe
+    .filter((m) => (!m.branchId || m.branchId === branch.id) && (m.compteMail || m.roleDAcces) && !/part|sorti|ancien|archiv/i.test(m.statut ?? ''))
+    .map((m) => m.name.trim()).filter((n, i, t) => n && t.indexOf(n) === i)
+    .sort((a, b) => a.localeCompare(b, 'fr')), [equipe, branch.id]);
+
+  if (!d) {
+    return (
+      <div className="tdm mnd-rise">
+        <button type="button" className="tdm-retour" onClick={() => navigate('/demandes')}>‹ Demandes</button>
+        <div className="tdm-vide">Cette demande n’existe plus, ou elle appartient à une autre Maison.</div>
+      </div>
+    );
+  }
+
+  const maintenant = Date.now();
+  const consultation = d.liens.consultationId ? queue.find((o) => o.id === d.liens.consultationId) : undefined;
+  const visioTable = d.liens.visioId ? visios.find((v) => v.id === d.liens.visioId) : undefined;
+  const devis = d.devis ? invoices.find((i) => i.id === d.devis!.id) : undefined;
+  const rdvs = d.liens.rdvIds.map((rid) => appts.find((a) => a.id === rid)).filter((a): a is NonNullable<typeof a> => !!a);
+  const agir = laMaisonDoitAgir(d);
+  const e = echeanceDite(d, maintenant);
+  const chemin = cheminDuDossier(d);
+  const ouverte = d.etape !== 'close';
+  const aVerifier = ouverte && (d.etape === 'a-verifier' || d.etape === 'recue');
+  const nombre = numeroWa(d.telephone);
+  const fiche = d.clientId ? clients.find((c) => c.id === d.clientId) : undefined;
+
+  /* Une demande pareille arrivée juste avant (même numéro, même besoin, 48 h) : un doublon possible. */
+  const doublon = ligne && ouverte && !ligne.neeAuTrone
+    ? doublonDe(lignes.filter((x) => x.id !== ligne.id && !x.neeAuTrone && Date.parse(x.createdAt) <= Date.parse(ligne.createdAt)), ligne.telephone, ligne.besoin, new Date(Date.parse(ligne.createdAt) - 2 * 86_400_000).toISOString())
+    : undefined;
+
+  /* La visio à noter : le résumé en trois touches de la file B, ici même. */
+  const visioANoter: Visio | null = d.visio?.aNoter && visioTable ? {
+    id: visioTable.id, consultationId: visioTable.consultationId ?? null, debut: visioTable.debut,
+    fin: visioTable.fin ?? new Date(Date.parse(visioTable.debut) + 15 * 60_000).toISOString(),
+    nom: visioTable.nom ?? d.nom, telephone: visioTable.telephone ?? d.telephone ?? '', statut: visioTable.statut as Visio['statut'],
+    resume: visioTable.resume ?? null, deplacements: 0, deplaceeDe: null, rdvId: visioTable.rdvId ?? null, lienEtat: null, annuleePar: null, suiteVueLe: null,
+  } : null;
+
+  const lienDeRappel = (): string | null => {
+    if (d.source === 'trone' || !nombre) return null;
+    const base = ligne ?? { prenom: prenomDe(d), besoin: besoinDeLOffre(d.offre), civilite: undefined };
+    return lienWaMe(d.telephone, signeLeMessage(messageDeRappel(base)));
+  };
+  const choisis = (s: SuiteChoisie) => {
+    /* La Retouche se prépare : la prestation du catalogue qui porte ce nom, si elle existe. */
+    const retouche = s === 'retouche' ? [...byId.values()].find((sv) => /^la retouche/i.test(sv.name.trim()) && !(sv as { archived?: boolean }).archived) : undefined;
+    choisisLaSuite(d, s, ctx, retouche ? [retouche.id] : undefined);
+    toast(`Suite choisie : ${SUITES_CHOISIES.find((x) => x.id === s)?.dit ?? s}.`);
+  };
+  const clos = () => {
+    if (!clore) return;
+    closLeDossier(d, clore, ctx, motDeCloture);
+    setClore(null); setMotDeCloture('');
+    toast(`La demande de ${prenomDe(d)} est close.`);
+  };
+  const posLaNote = () => {
+    const t = note.trim();
+    if (!t) return;
+    noteAuJournal(d, { quoi: `Note : ${t}`, geste: 'note' }, ctx);
+    setNote('');
+  };
+  const supprime = async () => {
+    if (!ligne) return;
+    const p = ligne as Demande & { codeParrain?: string; marraineId?: string };
+    const suite = [
+      ligne.apptId ? 'Le rendez-vous qu’elle a posé reste au calendrier.' : '',
+      p.codeParrain || p.marraineId ? 'Elle est venue par une marraine : la supprimer la retire de ses filleules. Clore la range sans rien effacer.' : '',
+    ].filter(Boolean).join(' ');
+    if (!await demande({
+      quoi: 'Demande', titre: `Supprimer la demande de ${prenomDe(d)} ?`, dit: 'Elle quitte les demandes pour de bon.',
+      suite: suite || undefined, accepter: 'Supprimer la demande', refuser: 'La garder', dur: true,
+    })) return;
+    demandesStore.set((prev) => prev.filter((x) => x.id !== ligne.id));
+    if (ligne.voix?.chemin && !ligne.voix.effaceeLe && supabase) void supabase.storage.from(COFFRE_DES_VOIX).remove([ligne.voix.chemin]);
+    toast(`La demande de ${prenomDe(d)} est supprimée.`);
+    navigate('/demandes');
+  };
+
+  /* Le bouton principal de « Maintenant » : le geste, sauf quand il ne ferait que rouvrir cette page. */
+  const direct = (l: string) => l === 'Proposer une visio' || l === 'Relancer' || (l === 'Noter la visio' && !!visioANoter);
+  const principal = agir && d.geste && (direct(d.geste.libelle) || d.geste.vers !== VERS.demande(d.id)) ? d.geste : undefined;
+  const rappel = lienDeRappel();
+
+  return (
+    <div className="tdm mnd-rise">
+      <button type="button" className="tdm-retour" onClick={() => navigate('/demandes')}>‹ Demandes</button>
+
+      <header className="tdm-tete">
+        <span className="tdm-tete__sur">
+          {d.offre ? NOM_DE_L_OFFRE[d.offre] : 'Offre à préciser'} · {d.pour ? `${d.pour} · parent ${d.nom}` : d.nom}
+        </span>
+        <h1 className="tdm-tete__titre">{d.titre}</h1>
+        <span className="tdm-tete__sous">
+          <span className={`tdm-pastille tdm-pastille--${groupeDuDossier(d)}`}>{pastilleDuDossier(d)}</span>
+          {d.telephone && <span>{telephoneMasque(d.telephone)}</span>}
+          {d.clientId && <button type="button" className="tdm-lien" onClick={() => navigate(VERS.fiche(d.clientId!))}>Sa fiche</button>}
+          {nombre && <button type="button" className="tdm-lien" onClick={() => navigate(VERS.conversation(nombre))}>Sa conversation</button>}
+        </span>
+      </header>
+
+      <ol className="tdm-chemin" aria-label="Les étapes">
+        {chemin.map((p) => (
+          <li key={p.cle} className={`tdm-pas is-${p.etat}`} aria-current={p.etat === 'en-cours' ? 'step' : undefined}>
+            <b>{p.nom}</b>
+            {p.sous && <span>{p.sous}</span>}
+          </li>
+        ))}
+      </ol>
+
+      <section className={`tdm-maintenant${agir ? '' : ' is-calme'}`} aria-label="Maintenant">
+        <span className="trv-stk-bloc__t">Maintenant</span>
+        <h2 className="tdm-maintenant__titre">
+          {!ouverte ? `Close · ${d.cloture?.dit ?? ''}` : d.aFaire ?? 'Rien à faire'}
+        </h2>
+        <span className={`tdm-maintenant__qui${e.retard ? ' is-retard' : ''}`}>
+          {ouverte ? [responsableDit(d, moi), agir || d.echeance ? e.dit : d.attend].filter(Boolean).join(' · ') : d.attend}
+        </span>
+        <div className="tdm-gestes">
+          {principal && <Button size="sm" variant="copper" onClick={() => (principal.libelle === 'Noter la visio' && visioANoter ? setNoter((v) => !v) : fais(d))}>{principal.libelle}</Button>}
+          {d.aFaire === 'Relire ses réponses' && rdvs[0] && <Button size="sm" variant="ghost" onClick={() => navigate(VERS.rendezVous(rdvs[0].id))}>Voir le rendez-vous</Button>}
+          {d.aFaire === 'Relire ses réponses' && <Button size="sm" variant="copper" onClick={() => { noteAuJournal(d, { quoi: 'Réponses relues', geste: 'relue' }, ctx, { relueLe: new Date().toISOString() }); toast('Relu : rien d’autre à faire avant sa séance.'); }}>C’est relu</Button>}
+          {d.etape === 'suivi' && <Button size="sm" variant="ghost" onClick={() => { closLeDossier(d, 'fait', ctx); toast('Suivi fait : la demande est close.'); }}>Suivi fait</Button>}
+          {ouverte && quiAgitDans(d) === 'maison' && moi && !d.responsable && <Button size="sm" variant="ghost" onClick={() => prends(d)}>Je m’en occupe</Button>}
+          {ouverte && rappel && (d.etape === 'recue' || d.etape === 'a-verifier' || d.etape === 'suivi') && (
+            <a className="mnd-btn mnd-btn--ghost mnd-btn--sm" style={{ textDecoration: 'none' }} href={rappel} target="_blank" rel="noreferrer">Lui écrire</a>
+          )}
+          {ouverte && estDirection && lEquipe.length > 0 && (
+            <label className="tdm-confier">
+              Confier à
+              <select value="" onChange={(ev) => { if (ev.target.value) prends(d, ev.target.value); }}>
+                <option value="">Choisir</option>
+                {lEquipe.map((n) => <option key={n} value={n}>{n}</option>)}
+              </select>
+            </label>
+          )}
+          {ouverte
+            ? <button type="button" className="tdm-lien tdm-lien--doux" onClick={() => setClore(clore ? null : 'fait')}>Clore</button>
+            : ligne && <button type="button" className="tdm-lien" onClick={() => { rouvreLeDossier(d, ctx); toast('La demande est rouverte.'); }}>Rouvrir</button>}
+        </div>
+        {clore && ouverte && (
+          <div className="tdm-saisie">
+            <div className="tdm-filtre" role="group" aria-label="La raison">
+              {RAISONS_DE_CLOTURE.map((r) => (
+                <button key={r.id} type="button" className="trv-ach-choix" aria-pressed={clore === r.id} onClick={() => setClore(r.id)}>{r.dit}</button>
+              ))}
+            </div>
+            <input value={motDeCloture} onChange={(ev) => setMotDeCloture(ev.target.value)} placeholder="Un mot, si besoin" maxLength={200} />
+            <div className="tdm-gestes">
+              <Button size="sm" variant="indigo" onClick={clos}>Clore la demande</Button>
+              <button type="button" className="tdm-lien tdm-lien--doux" onClick={() => setClore(null)}>Ne pas clore</button>
+            </div>
+          </div>
+        )}
+        {noter && visioANoter && (
+          <ResumeEnTroisTouches
+            visio={visioANoter}
+            consultation={consultation as OnlineConsultation | undefined}
+            onEcrit={(mot) => { setNoter(false); if (mot) toast(mot); void relisLesVisiosDesDossiers(); }}
+          />
+        )}
+        {d.aFaire === 'Noter la visio' && visioTable?.statut === 'réservée' && (
+          <button type="button" className="tdm-lien tdm-lien--doux" style={{ justifySelf: 'start' }} onClick={() => void ecrisLaVisio(visioTable.id, { statut: 'manquée' }).then(() => relisLesVisiosDesDossiers())}>
+            Elle n’est pas venue
+          </button>
+        )}
+        {d.aFaire === 'Noter la visio' && !visioTable && (
+          <button type="button" className="tdm-lien" style={{ justifySelf: 'start' }} onClick={() => navigate('/consultations')}>Ouvrir la file des visios</button>
+        )}
+      </section>
+
+      <div className="tdm-deux">
+        <div className="tdm-pile">
+          {ouverte && !d.clientId && (
+            <section className="trv-stk-bloc" aria-label="Sa fiche">
+              <span className="trv-stk-bloc__t">{d.candidats?.length ? 'Quelle fiche ?' : 'Pas encore de fiche'}</span>
+              {d.candidats?.map((c) => (
+                <div key={c.id} className="tdm-candidat">
+                  <div><b>{c.nom}</b><span>{c.pourquoi}</span></div>
+                  <Button size="sm" variant="ghost" onClick={() => { cEstElle(d, { id: c.id, name: c.nom }, ctx); toast(`Rattachée à la fiche de ${c.nom}.`); }}>C’est elle</Button>
+                </div>
+              ))}
+              <ClientPicker value={choisirFiche} onChange={(cid) => {
+                setChoisirFiche(cid);
+                const f = clients.find((c) => c.id === cid);
+                if (f) { cEstElle(d, f, ctx); toast(`Rattachée à la fiche de ${f.name}.`); }
+              }} placeholder="Chercher une autre fiche" />
+              <div className="tdm-gestes">
+                <Button size="sm" variant="indigo" onClick={() => { const f = nouvelleFiche(d, ctx); if (f) toast(`${f.name} entre au carnet, au segment Prospect.`); }}>Nouvelle fiche</Button>
+              </div>
+            </section>
+          )}
+
+          <section className="trv-stk-bloc" aria-label="Ce qui lui a été dit">
+            <span className="trv-stk-bloc__t">Ce qui lui a été dit</span>
+            {d.promis ? <p className="tdm-dit">{d.promis}</p> : <p className="tdm-dit tdm-note-doux">Rien encore.</p>}
+            {devis && (
+              <p className="tdm-dit">
+                {`Devis ${devis.number}${prix ? ` · ${fmtMoney(invoiceTotal(devis), currency)}` : ''} · ${devis.status} `}
+                <button type="button" className="tdm-lien" onClick={() => navigate(VERS.devis(devis.id))}>Ouvrir le devis</button>
+              </p>
+            )}
+          </section>
+
+          <section className="trv-stk-bloc" aria-label="Ses réponses sur le site">
+            <span className="trv-stk-bloc__t">{d.source === 'trone' ? 'Ce que l’équipe a noté' : 'Ses réponses sur le site'}</span>
+            {d.reponses?.length ? (
+              <dl className="tdm-reponses">
+                {d.reponses.map(([k, v]) => <div key={k}><dt>{k}</dt><dd>{v}</dd></div>)}
+              </dl>
+            ) : <p className="tdm-dit tdm-note-doux">Aucune réponse en ligne.</p>}
+            {ligne?.voix && <VoixDeLaDemande d={ligne} />}
+          </section>
+
+          {aVerifier && (
+            <section className="trv-stk-bloc" aria-label="Si les réponses ne suffisent pas">
+              <span className="trv-stk-bloc__t">Si les réponses ne suffisent pas</span>
+              {d.manque?.length
+                ? <p className="tdm-manque">Il manque {d.manque.join(', ')}.</p>
+                : <p className="tdm-dit tdm-note-doux">Rien ne manque : choisissez la suite.</p>}
+              <div className="tdm-gestes">
+                {SUITES_CHOISIES.map((s) => <Button key={s.id} size="sm" variant="ghost" onClick={() => choisis(s.id)}>{s.dit}</Button>)}
+                {d.etape === 'visio-a-planifier' && <Button size="sm" variant="copper" onClick={() => proposeLaVisio(d)}>Proposer une visio</Button>}
+              </div>
+              {estDirection && <button type="button" className="tdm-lien tdm-lien--doux" style={{ justifySelf: 'start' }} onClick={() => navigate('/besoins')}>Les règles d’orientation</button>}
+            </section>
+          )}
+          {doublon && (
+            <p className="tdm-manque">
+              {`Une demande pareille est arrivée ${quandDit(Date.parse(doublon.createdAt), maintenant)}. `}
+              <button type="button" className="tdm-lien" onClick={() => { closLeDossier(d, 'doublon', ctx); toast('Close comme doublon.'); }}>Clore celle-ci : doublon</button>
+            </p>
+          )}
+        </div>
+
+        <div className="tdm-pile">
+          <section className="trv-stk-bloc" aria-label="Rendez-vous de cette demande">
+            <span className="trv-stk-bloc__t">Rendez-vous de cette demande</span>
+            {d.visio && (
+              <div className="tdm-rdv">
+                <span>{`Visio · ${momentDit(d.visio.debut)} · ${d.visio.statut}`}</span>
+                {d.visio.aNoter && <span className="tdm-note-doux">à noter</span>}
+              </div>
+            )}
+            {rdvs.map((a) => (
+              <div key={a.id} className="tdm-rdv">
+                <span>{`${jourCourt(a.date)} à ${a.time} · ${apptLabelDit(a, byId)} · ${a.status}${a.master ? ` · ${a.master}` : ''}`}</span>
+                <button type="button" className="tdm-lien" onClick={() => navigate(VERS.rendezVous(a.id))}>Voir</button>
+              </div>
+            ))}
+            {!d.visio && rdvs.length === 0 && <p className="tdm-dit tdm-note-doux">Aucun pour l’instant.</p>}
+            {d.serviceIds?.length && rdvs.length === 0 ? <p className="tdm-dit">{`Prestation reconnue : ${apptLabelDit({ serviceIds: d.serviceIds }, byId)}`}</p> : null}
+            {ouverte && d.clientId && d.etape !== 'rdv-confirme' && (
+              <div className="tdm-gestes">
+                <Button size="sm" variant="ghost" onClick={() => navigate(VERS.nouveauRendezVous(d.clientId, d.serviceIds, d.id))}>Planifier la séance</Button>
+                {(d.etape === 'devis-a-preparer' || d.etape === 'a-verifier') && <Button size="sm" variant="ghost" onClick={() => navigate(d.devis ? VERS.devis(d.devis.id) : VERS.nouveauDevis(d.clientId, d.id))}>Préparer le devis</Button>}
+              </div>
+            )}
+            {fiche && d.pour && <p className="tdm-note-doux">{`Le parent qui règle : ${fiche.name}.`}</p>}
+          </section>
+
+          <section className="trv-stk-bloc" aria-label="Journal">
+            <span className="trv-stk-bloc__t">Journal</span>
+            <div className="tdm-journal">
+              {(d.journal ?? []).map((j, i) => (
+                <div key={`${j.le}-${i}`} className="tdm-journal__l">
+                  <time dateTime={j.le}>{momentDit(j.le)}</time>
+                  <span>{j.par ? `${j.par.split(/\s+/)[0]} · ` : ''}{j.quoi}</span>
+                </div>
+              ))}
+            </div>
+            <div className="tdm-saisie">
+              <textarea rows={2} value={note} onChange={(ev) => setNote(ev.target.value)} placeholder="Une note pour la Maison" maxLength={600} />
+              <div className="tdm-gestes">
+                <Button size="sm" variant="ghost" onClick={posLaNote} disabled={!note.trim()}>Ajouter la note</Button>
+                {ligne && !ligne.neeAuTrone && <button type="button" className="tdm-lien tdm-lien--doux" onClick={() => void supprime()}>Supprimer la demande</button>}
+              </div>
+            </div>
+          </section>
+        </div>
+      </div>
+    </div>
+  );
+}
+
+/* ══ UNE DEMANDE OUVERTE À LA MAIN (`?nouvelle=1&client=`) ═════════════════ */
+
+function NouvelleDemande({ clientId }: { clientId: string }) {
+  const navigate = useNavigate();
+  const { branch } = useBranch();
+  const me = useMaTete();
+  const [clients] = useClients();
+  const [cid, setCid] = useState(clientId);
+  const [offre, setOffre] = useState<Offre | undefined>(undefined);
+  const [titre, setTitre] = useState('');
+  const [note, setNote] = useState('');
+  const fiche = clients.find((c) => c.id === cid);
+  useDeclareLeContexte(fiche ? { clientId: fiche.id, prenom: fiche.name.split(/\s+/)[0] ?? '', ...(offre ? { offre } : {}) } : null);
+
+  const ouvre = () => {
+    if (!fiche) return;
+    const id = `dem-main-${uid()}`;
+    const ligne = ligneOuverteALaMain({
+      id, fiche, branchId: branch.id, offre, titre, note, maintenantIso: new Date().toISOString(), par: me?.name?.trim() || undefined,
+    });
+    demandesStore.set((prev) => [...prev, ligne]);
+    toast(`La demande de ${fiche.name.split(/\s+/)[0]} est ouverte.`);
+    navigate(VERS.demande(id), { replace: true });
+  };
+
+  return (
+    <div className="tdm mnd-rise">
+      <button type="button" className="tdm-retour" onClick={() => navigate('/demandes')}>‹ Demandes</button>
+      <PageHead eyebrow="Une demande" title={fiche ? `Pour ${fiche.name}` : 'Pour quelle cliente ?'} />
+      <section className="trv-stk-bloc">
+        {!fiche && <ClientPicker value={cid} onChange={setCid} />}
+        <span className="trv-stk-bloc__t">L’offre</span>
+        <div className="tdm-filtre" role="group" aria-label="L’offre">
+          {OFFRES.map((o) => <button key={o} type="button" className="trv-ach-choix" aria-pressed={offre === o} onClick={() => setOffre(o)}>{NOM_DE_L_OFFRE[o]}</button>)}
+        </div>
+        <div className="tdm-saisie">
+          <span className="trv-stk-bloc__t">Ce qu’elle veut</span>
+          <input value={titre} onChange={(ev) => setTitre(ev.target.value)} placeholder="Retrouver du volume au sommet" maxLength={90} />
+          <span className="trv-stk-bloc__t">Une note</span>
+          <textarea rows={3} value={note} onChange={(ev) => setNote(ev.target.value)} placeholder="Ce qu’elle a dit, ce qui est promis" maxLength={600} />
+        </div>
+        <div className="tdm-gestes">
+          <Button variant="indigo" size="sm" disabled={!fiche || !offre} onClick={ouvre}>Ouvrir la demande</Button>
+        </div>
+      </section>
+    </div>
   );
 }

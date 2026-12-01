@@ -2,6 +2,9 @@ import { createStore, useStore } from './store';
 import { bindCollection } from './sync';
 import type { Client } from './clients';
 import { CIVILITES, appelDe, ficheAvecCivilite, type Civilite } from './civilite';
+import type { Offre } from './prochaine-action-pur';
+import type { Prise } from './qui-tient-pur';
+import type { Cloture, EntreeDuJournal, EtapeChoisie, NeeAuTrone } from './dossiers-pur';
 
 /* ══ LES DEMANDES VENUES DU SITE · 17 septembre 2026 ═══════════════════
    Le site révélateur dépose des DEMANDES sans compte : un prospect qui
@@ -62,7 +65,8 @@ export type Demande = {
   /* 'whatsapp' · 9 octobre 2026 : une inconnue a réservé sur WhatsApp
      (`shared/automate-wa`) et a choisi sa civilité. La fiche née au
      rattachement l'emporte, avec sa provenance (`ficheDepuisLaDemande`). */
-  source: 'site' | 'whatsapp';
+  /* 'trone' · 1er décembre 2026 : une demande ouverte à la main au Trône (lot 3). */
+  source: 'site' | 'whatsapp' | 'trone';
   civilite?: Civilite;
   page?: string;              // le chemin de la page d'où elle vient (/premiere-couronne/)
   campagne?: string;          // utm_campaign s'il y en a une
@@ -90,6 +94,41 @@ export type Demande = {
   /** ARCHIVÉE — 4 octobre 2026. Rangée hors de toutes les listes, sauf
       « Archivées » ; son statut reste ce qu'il était. */
   archiveeLe?: string;
+  /* ── LE DOSSIER · 1er décembre 2026 (« La prochaine action », lot 3) ──────
+     Ce que la rubrique Demandes écrit, dans `data`, sans colonne neuve. Le
+     modèle (`shared/dossiers-pur`) les lit ; les lecteurs d'avant les
+     ignorent. L'étape ne s'écrit pas : elle se déduit des objets liés. */
+  /** L'offre (C06). Le site la transmettra (lot 4b) ; sinon elle se déduit. */
+  offre?: Offre;
+  /** La famille de la réservation du site (`?besoin=entretien&famille=soins`). */
+  famille?: string;
+  /** Ce qu'elle veut, en une ligne, quand l'équipe l'a écrit. */
+  titre?: string;
+  /** Ses réponses utiles, en mots : [la question, sa réponse]. */
+  reponses?: [string, string][];
+  /** Qui s'en occupe (C04) : « Je m'en occupe », ou confiée par la direction. */
+  responsable?: Prise;
+  /** Une échéance posée par l'équipe (lue seulement pour l'étape qu'elle a choisie). */
+  echeance?: string;
+  /** L'étape choisie par l'équipe quand rien ne la déduit (« À vérifier »). */
+  etapeChoisie?: EtapeChoisie;
+  /** Les objets liés : la consultation du site (posée aussi par `visio-salle`
+      sur la demande de la privée), la visio, le devis, les rendez-vous. */
+  consultationId?: string;
+  visioId?: string;
+  devisId?: string;
+  apptIds?: string[];
+  /** MND Kids : l'enfant pour qui c'est (`clientId` reste le parent qui règle). */
+  pour?: string;
+  /** Une réservation de Réparer relue par l'équipe (C09). */
+  relueLe?: string;
+  /** Ce que l'équipe a fait : qui, quand, quoi. */
+  journal?: EntreeDuJournal[];
+  /** Close par l'équipe : quand, pourquoi (dont « Essai »). */
+  close?: Cloture;
+  /** Née au Trône (d'une consultation, d'une visio, ou à la main) : pas une
+      demande du site. Les Conversations et les comptes du site l'ignorent. */
+  neeAuTrone?: NeeAuTrone;
 };
 
 export const BESOINS: readonly BesoinDeLaDemande[] = ['creation', 'reparation', 'entretien', 'enfant', 'formation', 'inconnu'];

@@ -16,6 +16,8 @@ import { poseLIdentite } from '../../../shared/journal';
    (1er octobre 2026, voir shared/ecriture-automatique.ts). */
 import { gardeLEcriture } from '../../../shared/ecriture-automatique';
 import { rendezVousEnOrdre } from '../../../shared/ordre-canonique';
+import { useDemandes } from '../../../shared/demandes';
+import { numeroWa } from '../../../shared/numero-wa-pur';
 /** Segment marquant une personne encore en phase de consultation (pas encore cliente). */
 export const PROSPECT_SEGMENT = 'Prospect';
 
@@ -276,13 +278,26 @@ export function useReconcileClients(): void {
 
   /* Prospects — chaque consultation en ligne (tunnel Ma Couronne) crée
      automatiquement une fiche « Prospect » (personne en phase de consultation,
-     pas encore cliente), si aucune fiche ne correspond déjà par nom ou téléphone. */
+     pas encore cliente), si aucune fiche ne correspond déjà par nom ou téléphone.
+
+     LE MÊME NUMÉRO, ET CE QUE L'ÉQUIPE A DIT — 1er décembre 2026 (« La
+     prochaine action », lot 3). Le numéro se compare au format de Meta
+     (`numeroWa`) : « 97 00 00 00 » et « +229 01 97 00 00 00 » sont le même,
+     et la fiche ne se double plus. Le nom se compare sans accents. Un homonyme
+     arrête toujours la fiche, mais ne se tait plus : le dossier de la
+     consultation passe « À vérifier » et montre les fiches possibles
+     (`shared/dossiers-pur`, `rattache`). Et une consultation que l'équipe a
+     déjà rattachée (« C'est elle », « Nouvelle fiche » : sa ligne `demandes`
+     porte `clientId`) n'ouvre plus de fiche. */
+  const [demandesLues] = useDemandes();
   useEffect(() => {
     if (!session || queue.length === 0) return;
-    const digits = (s: string) => s.replace(/\D/g, '');
+    const digits = (s: string) => numeroWa(s);
+    const sansAccents = (s: string) => s.normalize('NFD').replace(/[̀-ͯ]/g, '').trim().toLowerCase();
+    const rattachees = new Set(demandesLues.filter((d) => d.consultationId && d.clientId).map((d) => d.consultationId as string));
     const clients = clientsStore.get();
-    const names = new Set(clients.map((c) => c.name.trim().toLowerCase()));
-    const phones = new Set(clients.map((c) => digits(c.phone)).filter((p) => p.length >= 6));
+    const names = new Set(clients.map((c) => sansAccents(c.name)));
+    const phones = new Set(clients.map((c) => digits(c.phone)).filter((p) => p.length >= 8));
     /* La consultation en ligne ne porte pas de branche → on crée le prospect dans
        la branche actuellement affichée (résolue comme useBranch), pour qu'il soit
        toujours visible là où le personnel travaille. */
@@ -293,12 +308,13 @@ export function useReconcileClients(): void {
     const seen = new Set<string>();
     const created: Client[] = [];
     for (const o of queue) {
+      if (rattachees.has(o.id)) continue;
       const nm = o.client.name.trim();
       if (!nm) continue;
-      const nameKey = nm.toLowerCase();
+      const nameKey = sansAccents(nm);
       const phoneKey = digits(o.client.phone);
       if (names.has(nameKey)) continue;
-      if (phoneKey.length >= 6 && phones.has(phoneKey)) continue;
+      if (phoneKey.length >= 8 && phones.has(phoneKey)) continue;
       const key = `${nameKey}|${phoneKey}`;
       if (seen.has(key)) continue;
       seen.add(key);
@@ -322,5 +338,5 @@ export function useReconcileClients(): void {
         return add.length ? [...prev, ...add] : prev;
       });
     }
-  }, [session, queue]);
+  }, [session, queue, demandesLues]);
 }

@@ -295,7 +295,7 @@ function ChoixDuRituel({ choisis, onChange }: { choisis: string[]; onChange: (id
 }
 
 /* ── V4 · LE RÉSUMÉ EN TROIS TOUCHES ───────────────────────────────────── */
-function ResumeEnTroisTouches({ visio, consultation, onEcrit, sombre = false }: { visio: Visio; consultation?: OnlineConsultation; onEcrit: (mot?: string) => void; sombre?: boolean }) {
+export function ResumeEnTroisTouches({ visio, consultation, onEcrit, sombre = false }: { visio: Visio; consultation?: OnlineConsultation; onEcrit: (mot?: string) => void; sombre?: boolean }) {
   const moi = useStaff();
   const { currency } = useBranch();
   const [services] = useServices();

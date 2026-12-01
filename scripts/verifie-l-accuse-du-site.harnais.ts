@@ -128,7 +128,8 @@ dit('... et la civilite reconnait toujours la fiche par son prenom', 'monsieur',
 const rattache = sansCommentaires(lis('src/apps/trone/shell/useRattacheLesReservations.ts'));
 const ecran = sansCommentaires(lis('src/apps/trone/routes/clients/Demandes.tsx'));
 dit('le rendez-vous rattache prend le nom entier (calendrier et ecran des demandes)', [true, true, true],
-  [rattache.includes('prenom: nomDeLaDemande(r.demande),'), ecran.includes('clientName: nomDeLaDemande(d) || a.clientName'), ecran.includes('{nomDeLaDemande(d)}')]);
+  /* 1er décembre 2026 (lot 3) : la ligne dit le nom du dossier, prénom et nom joints par `shared/dossiers-pur` (verifie-les-dossiers). */
+  [rattache.includes('prenom: nomDeLaDemande(r.demande),'), ecran.includes('clientName: nomDeLaDemande(d) || a.clientName'), ecran.includes('{nomDeLaDemande(d)}') || ecran.includes('{d.pour ?? d.nom}')]);
 
 console.log(ko ? `\n${ko} ECHEC.` : '\nL accuse dit la demande, et le nom a sa case.');
 if (ko) process.exitCode = 1;

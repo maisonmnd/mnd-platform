@@ -1,0 +1,115 @@
+/* ══ DEMANDES · 1er décembre 2026 (« La prochaine action », lot 3) ════════
+   La liste et une demande. Les pièces viennent des rubriques refaites
+   (.trv-ach-choix pour les filtres, .trv-stk-etat pour les pastilles,
+   .trv-stk-bloc pour les blocs) ; ici, seulement ce qui leur manquait : la
+   ligne en cinq colonnes, la barre des étapes, le bloc « Maintenant ».
+   Rayons 2 à 4 px, cuivre en filet seulement, fondus sans rebond. */
+
+.tdm { display: grid; gap: 18px; }
+.tdm-filtres { display: grid; gap: 10px; }
+.tdm-filtre { display: flex; flex-wrap: wrap; gap: 6px 8px; align-items: center; }
+.tdm-filtre__nom { font-size: 11px; letter-spacing: .14em; text-transform: uppercase; color: var(--ink-soft); min-width: 98px; }
+.tdm-filtre .trv-ach-choix { font-size: 13.5px; padding: 6px 12px; }
+
+/* ── La ligne ── */
+.tdm-liste { display: grid; }
+.tdm-ligne {
+  /* La dernière colonne a sa largeur : les colonnes s'alignent d'une ligne à l'autre, quel que soit le bouton. */
+  display: grid; grid-template-columns: minmax(0, 1.5fr) minmax(0, 1fr) minmax(0, 1.4fr) minmax(0, .9fr) 196px;
+  gap: 8px 16px; align-items: center; padding: 14px 2px; border-bottom: 1px solid var(--hairline);
+  animation: tdm-fondu .25s ease both;
+}
+.tdm-ligne.is-retard { box-shadow: inset 2px 0 0 var(--color-copper); padding-left: 10px; }
+.tdm-qui { min-width: 0; }
+.tdm-qui__nom { appearance: none; background: none; border: 0; padding: 0; cursor: pointer; font: inherit; text-align: left; font-family: var(--font-serif); font-weight: 300; font-size: 20px; line-height: 1.15; color: var(--color-indigo); overflow-wrap: anywhere; }
+.tdm-qui__nom:hover { text-decoration: underline; text-decoration-color: var(--color-copper); text-underline-offset: 3px; }
+.tdm-qui__offre { display: block; font-size: 13px; color: var(--ink-soft); overflow-wrap: anywhere; }
+.tdm-col { display: grid; gap: 3px; min-width: 0; }
+.tdm-col__nom { font-size: 10.5px; letter-spacing: .12em; text-transform: uppercase; color: var(--ink-soft); }
+.tdm-col__dit { font-size: 14px; color: var(--ink); overflow-wrap: anywhere; }
+.tdm-col__sous { font-size: 12.5px; color: var(--ink-soft); }
+.tdm-col__sous.is-retard { color: #8F3B30; }
+.tdm-geste { display: flex; justify-content: flex-end; }
+.tdm-vide { padding: 22px 2px; color: var(--ink-soft); font-size: 14px; }
+
+/* Les pastilles, en plus de celles du stock : l'étape à la Maison, chez elle, posée, close. */
+.tdm-pastille { justify-self: start; display: inline-block; font-size: 13px; border-radius: 3px; padding: 4px 10px; white-space: nowrap; }
+.tdm-pastille--maison { background: #FAF0DC; color: #7E5512; }
+.tdm-pastille--cliente { background: #E9EAF4; color: var(--color-indigo); }
+.tdm-pastille--confirme { background: #E8F1EA; color: #3F6448; }
+.tdm-pastille--close { background: var(--hairline); color: var(--ink-soft); }
+
+/* ── Une demande ── */
+.tdm-retour { appearance: none; background: none; border: 0; padding: 0; cursor: pointer; font: inherit; font-size: 13.5px; color: var(--color-indigo); justify-self: start; }
+.tdm-tete { display: grid; gap: 4px; }
+.tdm-tete__sur { font-size: 11px; letter-spacing: .14em; text-transform: uppercase; color: var(--ink-soft); }
+.tdm-tete__titre { margin: 0; font-family: var(--font-serif); font-weight: 300; font-size: 34px; line-height: 1.1; color: var(--color-indigo); overflow-wrap: anywhere; }
+.tdm-tete__sous { display: flex; flex-wrap: wrap; gap: 6px 14px; align-items: center; font-size: 13.5px; color: var(--ink-soft); }
+.tdm-lien { appearance: none; background: none; border: 0; padding: 0; cursor: pointer; font: inherit; font-size: 13.5px; color: var(--color-indigo); text-decoration: underline; text-decoration-color: var(--color-copper); text-underline-offset: 3px; }
+.tdm-lien--doux { color: var(--ink-soft); text-decoration-color: var(--hairline); }
+
+.tdm-chemin { display: grid; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); gap: 6px; list-style: none; margin: 0; padding: 0; }
+.tdm-pas { display: grid; gap: 3px; align-content: start; padding: 10px 10px 9px; border-top: 3px solid var(--hairline); min-width: 0; }
+.tdm-pas b { font-weight: 400; font-size: 14px; color: var(--ink-soft); }
+.tdm-pas span { font-size: 12px; color: var(--ink-soft); overflow-wrap: anywhere; }
+.tdm-pas.is-fait { border-top-color: #3F6448; }
+.tdm-pas.is-fait b { color: #3F6448; }
+.tdm-pas.is-en-cours { border-top-color: var(--color-copper); }
+.tdm-pas.is-en-cours b { color: var(--color-indigo); }
+
+.tdm-maintenant { display: grid; gap: 10px; padding: 16px 18px; border: 1px solid var(--hairline); border-left: 2px solid var(--color-copper); border-radius: 4px; background: var(--surface-card); }
+.tdm-maintenant.is-calme { border-left-color: var(--hairline); }
+.tdm-maintenant__titre { margin: 0; font-family: var(--font-serif); font-weight: 300; font-size: 26px; line-height: 1.15; color: var(--color-indigo); }
+.tdm-maintenant__qui { font-size: 14px; color: var(--ink-soft); }
+.tdm-maintenant__qui.is-retard { color: #8F3B30; }
+.tdm-gestes { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+.tdm-confier { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; font-size: 13px; color: var(--ink-soft); }
+.tdm-confier select { font: inherit; font-size: 13px; padding: 5px 8px; border: 1px solid var(--hairline); border-radius: 3px; background: var(--surface-card); color: var(--ink); }
+
+.tdm-deux { display: grid; grid-template-columns: minmax(0, 1.15fr) minmax(0, 1fr); gap: 12px; align-items: start; }
+.tdm-pile { display: grid; gap: 12px; min-width: 0; }
+.tdm-dit { margin: 0; font-size: 14.5px; line-height: 1.55; color: var(--ink); }
+.tdm-reponses { display: grid; margin: 0; }
+.tdm-reponses div { display: grid; grid-template-columns: minmax(96px, .8fr) minmax(0, 1.6fr); gap: 10px; padding: 7px 0; border-top: 1px solid var(--hairline); font-size: 14px; }
+.tdm-reponses div:first-child { border-top: 0; }
+.tdm-reponses dt { color: var(--ink-soft); }
+.tdm-reponses dd { margin: 0; color: var(--ink); overflow-wrap: anywhere; }
+.tdm-manque { margin: 0; padding: 8px 12px; border-radius: 3px; background: #FAF0DC; color: #7E5512; font-size: 14px; }
+.tdm-note-doux { margin: 0; font-size: 12.5px; color: var(--ink-soft); }
+
+.tdm-rdv { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 4px 12px; align-items: center; padding: 8px 0; border-top: 1px solid var(--hairline); font-size: 14px; }
+.tdm-rdv:first-child { border-top: 0; }
+.tdm-candidat { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 4px 12px; align-items: center; padding: 8px 0; border-top: 1px solid var(--hairline); }
+.tdm-candidat:first-child { border-top: 0; }
+.tdm-candidat b { font-weight: 400; font-size: 15px; }
+.tdm-candidat span { display: block; font-size: 12.5px; color: var(--ink-soft); }
+
+.tdm-journal { display: grid; }
+.tdm-journal__l { display: grid; grid-template-columns: 118px minmax(0, 1fr); gap: 10px; padding: 7px 0; border-top: 1px solid var(--hairline); font-size: 13.5px; }
+.tdm-journal__l:first-child { border-top: 0; }
+.tdm-journal__l time { color: var(--ink-soft); font-variant-numeric: tabular-nums; }
+.tdm-saisie { display: grid; gap: 8px; }
+.tdm-saisie textarea, .tdm-saisie input { font: inherit; font-size: 14px; padding: 8px 10px; border: 1px solid var(--hairline); border-radius: 3px; background: var(--surface-card); color: var(--ink); min-width: 0; }
+
+/* ── Ailleurs : la ligne « Sa demande » (Conversations, fenêtre du rendez-vous, Consultations) ── */
+.tdm-sa-demande { display: flex; flex-wrap: wrap; gap: 4px 10px; align-items: center; padding: 7px 12px; border: 1px solid var(--hairline); border-left: 2px solid var(--color-copper); border-radius: 3px; background: var(--surface-card); font-size: 13.5px; color: var(--ink); }
+.tdm-sa-demande b { font-weight: 400; color: var(--ink-soft); }
+
+@keyframes tdm-fondu { from { opacity: 0; } to { opacity: 1; } }
+@media (prefers-reduced-motion: reduce) { .tdm-ligne { animation: none; } }
+
+@media (max-width: 900px) {
+  .tdm-ligne { grid-template-columns: minmax(0, 1fr) auto; }
+  .tdm-ligne .tdm-qui { grid-column: 1 / -1; }
+  .tdm-ligne .tdm-col--attend { grid-column: 1 / -1; }
+  .tdm-ligne .tdm-geste { grid-column: 1 / -1; justify-content: flex-start; }
+  .tdm-deux { grid-template-columns: minmax(0, 1fr); }
+  .tdm-chemin { grid-auto-flow: row; grid-template-columns: repeat(2, minmax(0, 1fr)); grid-auto-columns: auto; }
+  .tdm-tete__titre { font-size: 28px; }
+  /* Au téléphone, chaque filtre tient sur une rangée qui glisse sous le doigt. */
+  .tdm-filtres .tdm-filtre { flex-wrap: nowrap; overflow-x: auto; scrollbar-width: none; padding-bottom: 2px; }
+  .tdm-filtres .tdm-filtre::-webkit-scrollbar { display: none; }
+  .tdm-filtres .tdm-filtre > * { flex: none; white-space: nowrap; }
+  .tdm-filtre__nom { min-width: 0; }
+  .tdm-journal__l { grid-template-columns: minmax(0, 1fr); gap: 2px; }
+}
