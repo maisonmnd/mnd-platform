@@ -2,6 +2,22 @@
 
 État au 15 août 2026. À lire en premier dans une nouvelle session.
 
+## LA PROCHAINE ACTION, LOT 1 : AUJOURD'HUI ET LA BARRE — 1er décembre 2026 (Trône seul ; aucun SQL : la RLS `docs_staff_*` couvre `mnd_prises` ; aucune fonction)
+
+Choix C01 à C05 de la maquette 1WmmpHvEWDaaiXe9G1e5mm. Assemblé avec les lots 2, 3 et 4b dans `crm-assemblage`.
+
+- **L'entrée (C01)** : `/` = Aujourd'hui pour tous les rôles (un maître peut le voir refermé à la main) ; le Tableau de bord passe à `/tableau-de-bord`, sous Direction (l'ancien domaine « pilotage » le suit) ; `/aujourdhui` et toute adresse inconnue mènent à `/`.
+- **L'écran** (`routes/aujourdhui/`) : trois chiffres, « Mes actions » / « Équipe », « À traiter », « La Maison » (direction : les sujets du Tableau de bord), les rendez-vous du jour, « Plus ancien » replié (plus de 45 jours). « Pointer » en tête pour un maître.
+- **Les règles** : `shared/aujourdhui-pur.ts` fabrique les actions par les juges existants (boîtes des Conversations à une heure, salle des envois, à reprogrammer, rendez-vous du jour, restes dus et relances, liste d'attente, avis, bilans, devis hors demande par `relanceDuDevisDue`) ; un devis qui porte `dossierId` et tout ce qui vient d'une consultation ou d'une visio passent par `actionsDesDossiers` (lot 3). `prochaine-action/useActions.ts` réunit les deux. Le « À traiter » du Tableau de bord est sorti en règle pure, `tachesDuTableau` (a-traiter-du-tableau-pur) ; la liste « à appeler » d'À faire vit dans `relances-pur` (`piecesAAppeler`).
+- **Qui s'en occupe (C04)** : `prises-pur.ts` et `prises.ts` (document `mnd_prises`, clé = `Action.cle`) ; un message se prend dans `mnd_qui_tient`. Une ligne « À attribuer » n'a qu'un bouton : « Je m'en occupe » ; la direction confie.
+- **La barre (C02)** : `laBarre()` (routes/index) : Aujourd'hui, Clientes, Demandes, Rendez-vous (réunion `/calendrier` « Le calendrier » + `/carnet` « La liste »), Conversations, avec leurs pastilles (Aujourd'hui : à traiter pour moi ; Demandes : `pastilleDesDemandes` du lot 3 ; Conversations : comme avant) ; les départements suivent, repliés ; aucune clef d'ouverture ne bouge. « Demander à Perle » en pied de barre.
+- **L'en-tête (C03)** : Trouver, le point de synchro, la cloche, Créer, les initiales (Dicter, Rechercher, L'empreinte, Se déconnecter). Les pastilles de la salle et des reçus sont des lignes d'Aujourd'hui (le veilleur de la salle reste monté, muet). Perle est dans Créer : « Un rendez-vous en une phrase ». Créer suit l'écran (le jour regardé, une fiche, une demande ; « Une note sur sa fiche » → `/customers?id=…&note=1`, que la fiche lit).
+- **Rendez-vous** : `/calendrier?rdv=` ouvre la fiche du rendez-vous ; `?nouveau=1&client=&services=&dossier=` ouvre une création préremplie qui garde son dossier (`Appointment.dossierId`) ; « Réservé sur le site » au Calendrier ; les visios du jour en lecture seule (rien posé au Carnet).
+- **Au téléphone** : `BarreDuBas` pour tous ; `BarreEquipe.tsx` supprimée.
+- **Choix de l'agent, à dire à Yéman** : les messages viennent des boîtes des Conversations (délai une heure), pas de `attendUnHumain` (24 h) ; un reste dû a la semaine, puis « L'appeler » en retard quand les relances sont finies ; un rendez-vous passé non clos fait une ligne ; la liste d'attente, une ligne par jour, avant 8 h ; un brouillon de devis de plus de 48 h devient « Finir le devis » ; une conversation que Perle a répondue devient « Lire son message », sans délai ; la date et la ville quittent l'en-tête.
+- **Pas fait** : les WhatsApp « à son toucher » de Perle dans Aujourd'hui ; le Carnet dit encore « Le site » (`SourceBadge`, _shared.tsx).
+- **Bancs** : `verifie-aujourdhui` (80, `--prouve` 29/29), `banc-aujourdhui` (Chrome, 20/20, un maître, 390 px) ; recalés : barre réunie, porte, reçus (`--prouve` 59/59), salle des envois, agent des rendez-vous, recherche, empreinte, demander à Perle, côte à côte ; huit bancs Chrome recalés sans être rejoués (gérard, assistant-maison, avis-google, demander-à-Perle, menu-créer-au-téléphone, ancres, caisse-du-soir, prévision-du-mois). Rouges d'avant : `verifie-porte` (9 groupes contre 8), `verifie-le-parrainage` (site), deux fautes INTROUVABLE de `verifie-la-barre-reunie --prouve`.
+
 ## LA PROCHAINE ACTION, LOT 3 : DEMANDES — 1er décembre 2026 (Trône seul ; aucun SQL : la RLS `demandes_maison` (is_staff, ALL) suffit, vérifiée en base)
 
 Choix C04, C05, C06, C07, C08, C09 de la maquette 1WmmpHvEWDaaiXe9G1e5mm.
@@ -41,7 +57,9 @@ Choix C10 et C11 de la maquette 1WmmpHvEWDaaiXe9G1e5mm, et sa correction : « +R
 - **Bancs** : `verifie-l-histoire` (33, `--prouve` 15/15), `banc-de-la-fiche` (Chrome, 33/33, téléphone compris) ; 31 sur 32 bancs qui lisent Customers.tsx verts, comme sur le tronc (le rouge : prénom d'usage, whatsapp-automate, d'avant). `banc-dans-trois-semaines` recalé, pas rejoué (build).
 - **Pas vérifié** : rien essayé sur les vraies données ; `visios.telephone` supposé E.164.
 
-## LA PROCHAINE ACTION, LOT 4a : LE DEVIS LISIBLE — 1er décembre 2026, poussé @ 911437a1e (Trône et Ma Couronne ; aucune fonction, aucun SQL, aucun secret)
+## LA PROCHAINE ACTION, LOT 4a : LE DEVIS LISIBLE — 1er décembre 2026, EN LIGNE (Trône et Ma Couronne build 20261201154452 @ a7e20f537, gh-pages trone 53d37f03e 580/580, couronne 688a3d424 318/318, servis à 15:55Z ; aucune fonction, aucun SQL, aucun secret)
+
+- **Mise en ligne, 1er déc. à 15:55Z** : Trône et Ma Couronne depuis une copie propre à a7e20f537, avec l'accord de mnd-platform-61, -f9 et -99 ; emporte aussi les mots en clair (f6b6a2ce3), « Au dernier RDV » (04ab72bfe, laissé par boyay-f3) et, dans Ma Couronne, le sync.ts d'A3 et d'A4. Preuve au servi : `Factures-DFekEm8d.js` porte « Planifier la séance », « Elle refuse », « Voir la version partie », « Proposer autre chose », plus de « Confirmer et créer » ; `couronne-DKiDxThe.js` porte « Ce qui sera fait », « Non retenu », « La suite ». Build passé par le préchargement esbuild. Site public resté à 321024fe1, portail à e1236c11a. `verifie-la-visio` recalé ensuite (3510fbd0b : le devis ferme vaut aussi depuis une demande à privée réglée).
 
 « Repenser le CRM de Maison MND… concevoir la fiche cliente autour de la prochaine action » (Yéman). Maquette 1WmmpHvEWDaaiXe9G1e5mm, ses treize choix « oui », puis « construis » et « mets en ligne dès que c'est prêt ». Cinq lots, construits en parallèle sur des branches `crm-*` ; celui-ci part le premier. Choix C12 : « Chaque ligne vient du catalogue et dit ce qu'elle couvre. Le prix convenu s'affiche avec sa date. La visio ou la consultation privée a sa ligne à part. Un état de plus : Refusé. À l'acceptation : « Planifier la séance ». »
 

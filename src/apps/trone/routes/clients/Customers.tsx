@@ -2473,6 +2473,16 @@ function Customer360({
   const dossiers = dossiersOuvertsDe(useDossiers(), client.id);
   /* LA NOTE S'ÉCRIT SOUS LES QUATRE GESTES, et se reprend depuis l'histoire. */
   const [composeur, setComposeur] = useState(false);
+  /* « Créer › Une note sur sa fiche » arrive par `&note=1` : le champ s'ouvre,
+     et l'adresse oublie le paramètre (un retour ne le rouvrirait pas). */
+  const [paramsDeLaFiche, setParamsDeLaFiche] = useSearchParams();
+  useEffect(() => {
+    if (paramsDeLaFiche.get('note') !== '1') return;
+    setComposeur(true);
+    const suite = new URLSearchParams(paramsDeLaFiche);
+    suite.delete('note');
+    setParamsDeLaFiche(suite, { replace: true });
+  }, [paramsDeLaFiche, setParamsDeLaFiche]);
   const reprendsLaNote = (id: string) => {
     const n = notesTete.find((x) => x.id === id);
     if (!n || n.auteurMail.trim().toLowerCase() !== monMailFiche) return;

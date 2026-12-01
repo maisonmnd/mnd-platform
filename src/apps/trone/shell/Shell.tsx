@@ -27,7 +27,7 @@ import { RdvModal, type RdvInitial } from '../routes/clients/_shared';
 import { useActions } from '../prochaine-action/useActions';
 import { useDossiers } from '../prochaine-action/useDossiers';
 import { aTraiterPourMoi } from '../../../shared/aujourdhui-pur';
-import { QUI_AGIT } from '../../../shared/prochaine-action-pur';
+import { pastilleDesDemandes } from '../../../shared/dossiers-pur';
 import { gardeLeDossier, rdvsDeLaCliente } from '../prochaine-action/rendez-vous-du-dossier';
 import { RdvFoyerHote } from '../routes/clients/RdvFoyer';
 
@@ -648,7 +648,8 @@ export default function Shell() {
   const actionsDuShell = useActions();
   const nAujourdhui = aTraiterPourMoi(actionsDuShell, staff?.name ?? undefined, Date.now());
   const dossiersDuShell = useDossiers();
-  const nDemandes = dossiersDuShell.filter((d) => QUI_AGIT[d.etape] === 'maison').length;
+  /* Une seule règle : celle de la rubrique Demandes (lot 3). */
+  const nDemandes = pastilleDesDemandes(dossiersDuShell);
   const [titreDuTrone] = useState(() => titreDeBase(document.title));
   useEffect(() => { document.title = titreDeLOnglet(titreDuTrone, nbRecus); }, [titreDuTrone, nbRecus]);
   const today = new Date();
