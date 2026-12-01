@@ -23,7 +23,10 @@ const TRESORERIE = 'src/shared/tresorerie-30-jours-pur.ts';
 const ECRAN = 'src/apps/trone/routes/finances/Tresorerie.tsx';
 const DONNEES = 'src/apps/trone/routes/finances/tresorerie-donnees.ts';
 const ROUTES = 'src/apps/trone/routes/index.tsx';
+const CSS = 'src/apps/trone/routes/finances/tresorerie.css';
 const PANNES = [
+  ['la carte sombre delavee (degrade et opacite)', CSS, '  background: var(--color-indigo); color: var(--color-ivoire);', '  background: var(--grad-indigo); opacity: 0.85; color: var(--color-ivoire);'],
+  ['du cuivre en texte sur la carte', CSS, '.trs-courbe__etiquette { font-family: var(--font-sans); font-size: 11.5px; fill: var(--color-ivoire); }', '.trs-courbe__etiquette { font-family: var(--font-sans); font-size: 11.5px; fill: var(--copper-200); }'],
   ['le compte de collecte compte deux fois (lu et son tiroir)', POSITION, '    else if (mtn && collecteLue) pourquoiHors =', '    else if (false) pourquoiHors ='],
   ['une caisse discrete fermee montre son solde', POSITION, '      montant: cache ? null : Math.round(t.solde * 100) / 100,', '      montant: Math.round(t.solde * 100) / 100,'],
   ['un tiroir en dollars s additionne aux francs', POSITION, '    if (t.devise !== o.devise) pourquoiHors =', '    if (false) pourquoiHors ='],

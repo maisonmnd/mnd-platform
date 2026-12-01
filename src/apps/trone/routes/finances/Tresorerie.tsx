@@ -169,8 +169,8 @@ export default function Tresorerie() {
       />
 
       {/* ① LA PHRASE ET LA COURBE */}
-      <section className="trf-obsidian trs-tete" aria-label="Les trente prochains jours">
-        <div className="trf-obsidian__eyebrow">Les {t.jours.length} prochains jours · du {jourDit(t.du, false)} au {jourDit(t.au, false)}</div>
+      <section className="trs-tete" aria-label="Les trente prochains jours">
+        <div className="trs-tete__titre">Les {t.jours.length} prochains jours · du {jourDit(t.du, false)} au {jourDit(t.au, false)}</div>
         <p className={`trs-phrase${manque ? ' trs-phrase--manque' : ''}`} data-phrase-de-la-tresorerie>{phrase}</p>
         <div className="trs-chiffres">
           <span><small>Aujourd’hui</small><b>{fmt(t.departXof)}</b></span>

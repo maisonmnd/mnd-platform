@@ -272,6 +272,12 @@ dit('les rendez-vous : le juge de la Maison (apptDueXof) et les venues comme la 
   [dd.includes('apptDueXof(a, byId)'), dd.includes("a.status === 'annulé' && !estAReprogrammer(a)")]);
 dit('la courbe ecarte les sorties des caisses hors du total, et l ecran les nomme', [true, true],
   [dd.includes('horsDuTotal(mouvements, (nom) => garde.has(nom))') && dd.includes("l.cle.startsWith('caisse:') && (l.compte ||"), e.includes('d.ecartes.map((m) =>')]);
+const css = sansCommentaires('src/apps/trone/routes/finances/tresorerie.css');
+const cuivreDeLaCarte = [...css.matchAll(/(\.trs-(?:tete|phrase|chiffres|courbe)[^{]*)\{([^}]*)\}/g)].filter((x) => /copper/.test(x[2])).map((x) => x[1].trim());
+dit('la carte sombre : le vrai indigo de la Maison (le jeton de la barre laterale), a plat, sans opacite ni melange ; le cuivre au filet de la phrase et a la courbe MTN seulement',
+  [true, true, true, true, ['.trs-phrase--manque', '.trs-courbe__mtn']],
+  [/\.trs-tete \{[^}]*background: var\(--color-indigo\);/.test(css), /\.tr-side \{[^}]*background: var\(--color-indigo\);/.test(sansCommentaires('src/apps/trone/trone.css')),
+    !/opacity|color-mix|rgba\(|gradient|grad-indigo/.test(css), !e.includes('trf-obsidian'), cuivreDeLaCarte]);
 const purs = ['src/shared/position-de-la-maison-pur.ts', 'src/shared/rapprochement-mtn-pur.ts', 'src/shared/tresorerie-30-jours-pur.ts'];
 dit('les trois regles sont pures : ni magasin, ni base, ni React, ni horloge du poste', [],
   purs.filter((f) => /from '\.\/(store|sync|supabase|finance)'|from 'react'|Date\.now\(\)|getHours\(|todayISO\(/.test(sansCommentaires(f))));

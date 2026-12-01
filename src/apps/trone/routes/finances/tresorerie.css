@@ -7,8 +7,18 @@
 .trs { display: flex; flex-direction: column; gap: 16px; }
 .trs-bloc { display: flex; flex-direction: column; gap: 10px; }
 
-/* ── La tête ── */
-.trs-tete { display: flex; flex-direction: column; gap: 12px; }
+/* ── La tête ──
+   L'INDIGO PROFOND DE LA MAISON, le même jeton que la barre latérale
+   (`.tr-side`, `--color-indigo`) : à plat, sans dégradé, sans opacité ni
+   mélange (1er décembre 2026, une capture la disait gris-mauve). Le texte
+   est ivoire ou indigo-100/200 (contraste ≥ 6,7:1) ; le cuivre ne sert
+   qu'au filet de la phrase et à la courbe MTN. */
+.trs-tete {
+  display: flex; flex-direction: column; gap: 12px;
+  background: var(--color-indigo); color: var(--color-ivoire);
+  border-radius: var(--radius-md); padding: 18px 22px;
+}
+.trs-tete__titre { font-family: var(--font-sans); font-size: 10.5px; letter-spacing: 0.16em; text-transform: uppercase; color: var(--indigo-100); }
 .trs-phrase {
   margin: 0; font-family: var(--font-serif); font-weight: var(--weight-light);
   font-size: clamp(22px, 4.4vw, 30px); line-height: 1.2; color: var(--color-ivoire);
@@ -27,12 +37,12 @@
 .trs-courbe__axe { font-family: var(--font-sans); font-size: 11px; fill: var(--indigo-200); }
 .trs-courbe__total { fill: none; stroke: var(--color-ivoire); stroke-width: 2; stroke-linejoin: round; stroke-linecap: round; }
 .trs-courbe__mtn { fill: none; stroke: var(--copper-200); stroke-width: 1.5; stroke-dasharray: 5 4; stroke-linejoin: round; }
-.trs-courbe__bas { fill: var(--copper-300); stroke: var(--color-indigo); stroke-width: 1.5; }
-.trs-courbe__manque { fill: none; stroke: var(--copper-300); stroke-width: 2; }
-.trs-courbe__etiquette { font-family: var(--font-sans); font-size: 11.5px; fill: var(--copper-200); }
+.trs-courbe__bas { fill: var(--color-ivoire); stroke: var(--color-indigo); stroke-width: 1.5; }
+.trs-courbe__manque { fill: none; stroke: var(--color-ivoire); stroke-width: 2; }
+.trs-courbe__etiquette { font-family: var(--font-sans); font-size: 11.5px; fill: var(--color-ivoire); }
 .trs-courbe__curseur { stroke: var(--indigo-200); stroke-width: 1; }
 .trs-courbe__cible { fill: transparent; cursor: pointer; outline: none; }
-.trs-courbe__cible:focus-visible { fill: rgba(246, 241, 231, 0.06); }
+.trs-courbe__cible:focus-visible { stroke: var(--indigo-200); stroke-width: 1; }
 .trs-courbe__legende { display: flex; flex-wrap: wrap; gap: 6px 18px; align-items: center; font-family: var(--font-sans); font-size: 12px; color: var(--indigo-100); margin-top: 6px; }
 .trs-courbe__jour { flex: 1 1 100%; color: var(--color-ivoire); }
 .trs-pastille { display: inline-block; width: 18px; height: 0; border-top: 2px solid var(--color-ivoire); vertical-align: middle; margin-right: 6px; }

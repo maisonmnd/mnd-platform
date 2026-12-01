@@ -11,6 +11,10 @@
      - la position de la Maison fait son total, une ligne par tiroir, chacune
        avec son écran ;
      - la courbe est dessinée (SVG), et une ligne mène à son écran ;
+     - la carte sombre est du vrai indigo de la barre latérale, à plat, sans
+       opacité une fois le fondu d'entrée fini, et chaque texte tient 4,5:1
+       au moins (carte et panneaux clairs), à la préférence claire comme
+       sombre du système et au téléphone ;
      - au téléphone (390 px), rien ne déborde ; aucune erreur dans la page.
 
    Noms et montants inventés. `capture` (facultatif) : un préfixe, chaque
@@ -90,8 +94,13 @@ await cdp('Emulation.setDeviceMetricsOverride', { width: 1280, height: 900, devi
 
 let ko = 0;
 const dit = (nom, ok, detail) => { if (!ok) ko++; console.log(`${ok ? 'OK   ' : 'ECHEC'} ${nom}${detail !== undefined ? ' -> ' + detail : ''}`); };
+/* LA PAGE ENTRE EN FONDU (`mnd-rise`, 420 ms, comme toutes les pages du
+   Trône) : une capture prise pendant le fondu montre l'indigo délavé. On
+   attend que les animations aient fini avant de mesurer ou de photographier. */
+const finDesFondus = () => jusqua(`document.getAnimations().every((a) => a.playState !== 'running')`, 5000);
 const photo = async (etape) => {
   if (!capture) return;
+  await finDesFondus();
   const img = await cdp('Page.captureScreenshot', { format: 'png', captureBeyondViewport: true });
   writeFileSync(`${capture}-${etape}.png`, Buffer.from(img.result.data, 'base64'));
 };
@@ -146,6 +155,47 @@ await jusqua(`!!document.querySelector('.tr-top__sync, .tr-side, nav')`, 20000);
 await evalue(`location.hash = '#/tresorerie'; true`);
 const vu = await jusqua(`!!document.querySelector('[data-phrase-de-la-tresorerie]')`, 20000);
 dit('Finances › La trésorerie, comme le souverain : la page paraît', !!vu);
+/* Ce que l'œil voit pendant le fondu d'entrée (pour le dire, pas pour juger). */
+const pendant = await evalue(`(() => { let op = 1; for (let e = document.querySelector('.trs-tete'); e; e = e.parentElement) op *= Number(getComputedStyle(e).opacity); return Math.round(op * 100) / 100; })()`);
+console.log(`      (pendant le fondu d'entrée, l'opacité de la carte vaut ${pendant})`);
+
+/* LA CARTE SOMBRE : le vrai indigo de la barre, à plat, sans opacité, et un
+   contraste d'au moins 4,5:1 pour chaque texte, sur la carte comme sur les
+   panneaux clairs. Mesuré dans la page, fondu fini, aux deux préférences de
+   couleur du système (le Trône n'a pas de mode sombre : rien ne doit bouger). */
+const CONTRASTE = `(() => {
+  const rgb = (s) => (String(s).match(/[\\d.]+/g) || []).slice(0, 3).map(Number);
+  const lum = (c) => { const [r, g, b] = c.map((v) => { v /= 255; return v <= 0.03928 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4; }); return 0.2126 * r + 0.7152 * g + 0.0722 * b; };
+  const ratio = (a, b) => { const x = lum(rgb(a)), y = lum(rgb(b)); return (Math.max(x, y) + 0.05) / (Math.min(x, y) + 0.05); };
+  const carte = document.querySelector('.trs-tete');
+  const fond = getComputedStyle(carte).backgroundColor;
+  const panneau = getComputedStyle(document.querySelector('.trs-bloc')).backgroundColor;
+  const c = (sel, prop = 'color') => { const e = document.querySelector(sel); return e ? getComputedStyle(e)[prop] : null; };
+  const paires = { phrase: [c('.trs-phrase'), fond], titre: [c('.trs-tete__titre'), fond], chiffres: [c('.trs-chiffres small'), fond], montants: [c('.trs-chiffres b'), fond],
+    axe: [c('.trs-courbe__axe', 'fill'), fond], legende: [c('.trs-courbe__legende'), fond], jour: [c('.trs-courbe__jour'), fond],
+    note: [c('.trs-note'), panneau], entete: [c('.trs-table th'), panneau], detail: [c('.trs-table td small'), panneau], ecran: [c('.trs-ecran'), panneau] };
+  const ratios = {};
+  for (const [k, [t, f]] of Object.entries(paires)) ratios[k] = t && f ? Math.round(ratio(t, f) * 100) / 100 : null;
+  let opacite = 1;
+  for (let e = carte; e; e = e.parentElement) opacite *= Number(getComputedStyle(e).opacity);
+  return { fond, barre: getComputedStyle(document.querySelector('.tr-side')).backgroundColor, image: getComputedStyle(carte).backgroundImage, opacite, panneau, ratios };
+})()`;
+const jugeLaCarte = async (quand) => {
+  await finDesFondus();
+  const m = await evalue(CONTRASTE);
+  dit(`${quand} : la carte est du vrai indigo de la barre (#1E2150), à plat, sans opacité`,
+    !!m && m.fond === 'rgb(30, 33, 80)' && m.fond === m.barre && m.image === 'none' && m.opacite === 1, m && `${m.fond} · barre ${m.barre} · ${m.image} · opacité ${m.opacite}`);
+  const faibles = m ? Object.entries(m.ratios).filter(([, r]) => r === null || r < 4.5) : [['mesure', null]];
+  dit(`${quand} : chaque texte tient 4,5:1 au moins, sur la carte et sur les panneaux`, faibles.length === 0,
+    m && Object.entries(m.ratios).map(([k, r]) => `${k} ${r}`).join(', '));
+};
+await jugeLaCarte('en clair');
+await cdp('Emulation.setEmulatedMedia', { features: [{ name: 'prefers-color-scheme', value: 'dark' }] });
+await attend(400);
+await jugeLaCarte('préférence sombre du système');
+await photo('sombre');
+await cdp('Emulation.setEmulatedMedia', { features: [{ name: 'prefers-color-scheme', value: 'light' }] });
+await attend(400);
 const phrase = (await evalue(`document.querySelector('[data-phrase-de-la-tresorerie]')?.textContent || ''`)) ?? '';
 dit('la phrase du matin : il manque 70 000 F sur MTN pour la paie (100 000 F par MTN, 30 000 F au livre de MTN Collection, le compte non lu hors ligne)',
   /il manque 70\s?000\sF sur MTN pour la paie\.$/.test(phrase), phrase);
@@ -166,6 +216,7 @@ await cdp('Emulation.setDeviceMetricsOverride', { width: 390, height: 844, devic
 await attend(1200);
 const largeur = await evalue('document.documentElement.scrollWidth');
 dit('au téléphone (390 px), la page ne glisse pas de côté', largeur <= 390, `${largeur} px`);
+await jugeLaCarte('au téléphone');
 await photo('telephone');
 dit('aucune erreur dans la page', erreurs.length === 0, erreurs.slice(0, 3).join(' | ') || 'aucune');
 
