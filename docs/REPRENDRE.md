@@ -2,7 +2,7 @@
 
 État au 15 août 2026. À lire en premier dans une nouvelle session.
 
-## LA PROCHAINE ACTION, LOT 1 : AUJOURD'HUI ET LA BARRE — 1er décembre 2026 (Trône seul ; aucun SQL : la RLS `docs_staff_*` couvre `mnd_prises` ; aucune fonction)
+## LA PROCHAINE ACTION, LOT 1 : AUJOURD'HUI ET LA BARRE — 1er décembre 2026, EN LIGNE (Trône build 20261201162356 @ 8cc0b6684, gh-pages trone 0b204de41, 585/585, servi à 16:34Z ; aucun SQL : la RLS `docs_staff_*` couvre `mnd_prises` ; aucune fonction)
 
 Choix C01 à C05 de la maquette 1WmmpHvEWDaaiXe9G1e5mm. Assemblé avec les lots 2, 3 et 4b dans `crm-assemblage`.
 
@@ -18,7 +18,7 @@ Choix C01 à C05 de la maquette 1WmmpHvEWDaaiXe9G1e5mm. Assemblé avec les lots 
 - **Pas fait** : les WhatsApp « à son toucher » de Perle dans Aujourd'hui ; le Carnet dit encore « Le site » (`SourceBadge`, _shared.tsx).
 - **Bancs** : `verifie-aujourdhui` (80, `--prouve` 29/29), `banc-aujourdhui` (Chrome, 20/20, un maître, 390 px) ; recalés : barre réunie, porte, reçus (`--prouve` 59/59), salle des envois, agent des rendez-vous, recherche, empreinte, demander à Perle, côte à côte ; huit bancs Chrome recalés sans être rejoués (gérard, assistant-maison, avis-google, demander-à-Perle, menu-créer-au-téléphone, ancres, caisse-du-soir, prévision-du-mois). Rouges d'avant : `verifie-porte` (9 groupes contre 8), `verifie-le-parrainage` (site), deux fautes INTROUVABLE de `verifie-la-barre-reunie --prouve`.
 
-## LA PROCHAINE ACTION, LOT 3 : DEMANDES — 1er décembre 2026 (Trône seul ; aucun SQL : la RLS `demandes_maison` (is_staff, ALL) suffit, vérifiée en base)
+## LA PROCHAINE ACTION, LOT 3 : DEMANDES — 1er décembre 2026, EN LIGNE (Trône build 20261201162356 @ 8cc0b6684, gh-pages trone 0b204de41, 585/585, servi à 16:34Z ; aucun SQL : la RLS `demandes_maison` (is_staff, ALL) suffit ; aucune fonction)
 
 Choix C04, C05, C06, C07, C08, C09 de la maquette 1WmmpHvEWDaaiXe9G1e5mm.
 
@@ -31,7 +31,7 @@ Choix C04, C05, C06, C07, C08, C09 de la maquette 1WmmpHvEWDaaiXe9G1e5mm.
 - **Bancs** : `verifie-les-dossiers` (`--prouve` 29/29), `banc-des-demandes` (Chrome, 19/19, 390 px sans défilement) ; recalés : `verifie-demandes`, `verifie-l-accuse-du-site`, `verifie-le-message-vocal`. Rouges d'avant : `le-bilan-sous-cle` (3), `la-consultation-ouverte` (2), `le-prenom-d-usage` (1).
 - **Pas vérifié** : aucun essai sur la vraie base ; les bancs Chrome de Gérard et du téléphone pas rejoués (ils ne sèment aucune demande).
 
-## LA PROCHAINE ACTION, LOT 4b : LE SITE VERS LE TRÔNE — 1er décembre 2026 (demande-submit et push-notify 2026-12-01-s ; site public ; Trône pour Vos envies ; réglage `reglage_reparer_deux_chemins_20261201.sql` EN DERNIER)
+## LA PROCHAINE ACTION, LOT 4b : LE SITE VERS LE TRÔNE — 1er décembre 2026, EN LIGNE (demande-submit v88 et push-notify v99 en 2026-12-01-s @ 8cc0b6684 ; site public build 20261201162356, github.io main 4dff9ae92, 397/397, servi à 16:32Z ; Trône même build ; réglage `reglage_reparer_deux_chemins_20261201.sql` PASSÉ après le site, repli `repli_reparer_deux_chemins_20261201` 2 lignes, RLS activée, contrôle : Réparer commence par « Quelques locks à reprendre », « Une zone s’affine », 94 autres besoins avant comme après ; NE PAS RELANCER)
 
 Choix C06, C07, C09 : « Quelques locks à reprendre : La Retouche se réserve tout de suite. Une zone à défaire pour retrouver du volume : la visio d'abord, puis le devis. »
 
@@ -43,7 +43,7 @@ Choix C06, C07, C09 : « Quelques locks à reprendre : La Retouche se réserve t
 - **Bancs** : `verifie-le-site-vers-le-trone` (66, `--prouve` 54/54, BANC_PGLITE pour le réglage) ; `verifie-les-envies` (216, `--prouve` 188/189, la faute introuvable l'est déjà sur le tronc) ; réservation du site 75, plan après la réservation 33, rdv du site 150. Piège : PGlite remet `process.exitCode` à zéro en se fermant ; le harnais compte ses échecs à part.
 - **Pas fait** : aucun essai dans un vrai navigateur ; /reparation-locks/ et `/reserver/?besoin=reparation` disent encore « une consultation d'abord » ; une consultation déposée après le rituel ne connaît pas sa demande.
 
-## LA PROCHAINE ACTION, LOT 2 : LA FICHE ET LA LISTE — 1er décembre 2026 (Trône seul ; aucune fonction, aucun SQL)
+## LA PROCHAINE ACTION, LOT 2 : LA FICHE ET LA LISTE — 1er décembre 2026, EN LIGNE (Trône build 20261201162356 @ 8cc0b6684, gh-pages trone 0b204de41, 585/585, servi à 16:34Z ; aucune fonction, aucun SQL)
 
 Choix C10 et C11 de la maquette 1WmmpHvEWDaaiXe9G1e5mm, et sa correction : « +RDV sur la ligne de chaque client ne me convient pas. Je préfère dernière visite et prochain RDV » (Yéman ; « Au dernier RDV » de 04ab72bfe est gardé).
 
