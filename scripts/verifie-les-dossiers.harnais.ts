@@ -12,7 +12,7 @@ import { readFileSync } from 'node:fs';
 import {
   BESOIN_EN_MOTS, DEBUT_DES_DOSSIERS, actionsDesDossiers, cheminDuDossier, dossiersDe, dossiersOuvertsDe, filtreLesDossiers,
   groupeDuDossier, idDuDossierDeLaConsultation, ligneDuDossierVirtuel, ligneOuverteALaMain, offreDeLaConsultation,
-  pastilleDesDemandes, patchDeCloture, patchDePrise, patchDeRattachement, patchDeReouverture, patchDeSuite, relanceDuDevis,
+  jourCourt, pastilleDesDemandes, patchDeCloture, patchDePrise, patchDeRattachement, patchDeReouverture, patchDeSuite, relanceDuDossier,
   trouveLeDossier, type ConsultationLue, type DemandeLue, type Dossier, type SourcesDesDossiers,
 } from '../src/shared/dossiers-pur';
 import { VERS, finDeJournee, offreDeLaDemande } from '../src/shared/prochaine-action-pur';
@@ -116,14 +116,28 @@ const envoyeIlYA5 = avecDevis('envoyée', { remisLe: il(5 * 24) });
 dit('devis envoyé il y a cinq jours : « Relancer le devis », en retard, vers sa conversation',
   [['devis-envoye', 'maison', 'Relancer', 1], 'Relancer le devis', 'Envoyé il y a 5 jours, sans réponse', VERS.conversation('2290197000011')],
   [vue(envoyeIlYA5), envoyeIlYA5.geste?.quoi, envoyeIlYA5.geste?.detail, envoyeIlYA5.geste?.vers]);
-dit('… une relance notée hier repart pour trois jours : plus d’action', 0,
-  actionsDesDossiers([avecDevis('envoyée', { remisLe: il(5 * 24) }, [{ le: il(24), quoi: 'Relance', geste: 'relance' }])], M).length);
-dit('… la règle minimale de relance (À REMPLACER par `devisARelancer`)', [new Date(M + 3 * J).toISOString(), new Date(M + 4 * J).toISOString()],
-  [relanceDuDevis(new Date(M).toISOString()), relanceDuDevis(new Date(M).toISOString(), [{ le: new Date(M + J).toISOString(), quoi: 'x', geste: 'relance' }])]);
+dit('… une relance posée hier SUR LE DEVIS (lot 4a, `marqueLaRelance`) repart pour trois jours : plus d’action', 0,
+  actionsDesDossiers([avecDevis('envoyée', { remisLe: il(5 * 24), relanceDuDevis: { le: il(24), par: 'Awa D.' } })], M).length);
+dit('… la règle est celle du lot 4a (`relanceDuDevisDue`) : la version partie compte, la relance aussi',
+  [[new Date(M - 30 * H + 3 * J).toISOString(), false], [new Date(M - 80 * H + 3 * J).toISOString(), true], [new Date(M - 10 * H + 3 * J).toISOString(), false]],
+  [relanceDuDossier({ id: 'x', kind: 'devis', date: jour(-9), status: 'envoyée', envoye: { le: il(30) } }, M),
+    relanceDuDossier({ id: 'x', kind: 'devis', date: jour(-9), status: 'envoyée', envoye: { le: il(80) } }, M),
+    relanceDuDossier({ id: 'x', kind: 'devis', date: jour(-9), status: 'envoyée', envoye: { le: il(80) }, relanceDuDevis: { le: il(10) } }, M)]
+    .map((r) => [r.echeance, r.due]));
+dit('… la date dite est celle de la version partie (pas celle du devis)', 'Devis D-12 envoyé le lun. 30 nov.', avecDevis('envoyée', { envoye: { le: il(30) } }).promis);
+dit('… le jour court, à Cotonou', 'lun. 30 nov.', jourCourt('2026-11-30'));
 const accepte = avecDevis('acceptée');
 dit('devis accepté : Séance à planifier, vers un rendez-vous neuf pour sa fiche et cette demande',
   ['seance-a-planifier', VERS.nouveauRendezVous('cl3', undefined, 'q3')], [accepte.etape, accepte.geste?.vers]);
-dit('devis refusé (l’état du lot 4) : À vérifier', ['a-verifier', 'Choisir la suite'], [avecDevis('refusée').etape, avecDevis('refusée').aFaire]);
+const refuse = avecDevis('refusée', { refus: { le: il(5), par: 'Brice', raison: 'trop cher pour l’instant' } });
+dit('devis refusé (lot 4a) : À vérifier, et ce qui lui a été dit le refus, sa raison', ['a-verifier', 'Choisir la suite', true, 'trop cher pour l’instant'],
+  [refuse.etape, refuse.aFaire, /refusé le .* par Brice · trop cher/.test(refuse.promis ?? ''), refuse.geste?.detail]);
+const parLeDossier = un({
+  demandes: [ligne({ id: 'q3b', besoin: 'reparation', clientId: 'cl3', statut: 'convertie' })],
+  clients: [{ id: 'cl3', name: 'C. D.', phone: '+2290197000033' }],
+  devis: [{ id: 'f3b', kind: 'devis', date: jour(-1), status: 'brouillon', clientId: 'cl3', dossierId: 'q3b' }],
+});
+dit('un devis né de la demande (`Invoice.dossierId`, lot 4a) s’y rattache sans rien écrire sur la ligne', ['f3b', 'devis-a-preparer'], [parLeDossier.liens.devisId, parLeDossier.etape]);
 
 /* ── 4. Les rendez-vous ── */
 const avecRdv = (status: string, date: string, o: Partial<Demande> = {}, rdv: Record<string, unknown> = {}) => un({

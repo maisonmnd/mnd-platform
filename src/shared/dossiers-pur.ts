@@ -42,6 +42,7 @@ import { lignesDeSaFiche } from './lecture-de-la-maison-pur';
 import { lectureDite, priveeObligatoire, type ResumeDeLaVisio } from './visio-pur';
 import { idDuRdvDeLaPrivee } from './consultation-privee-pur';
 import { estMineur } from './clients-pur';
+import { refusDit, relanceDuDevisDue } from './devis-lisible-pur';
 
 /* ── LE CONTRAT (socle, lu par les lots 1 et 2) ─────────────────────────── */
 
@@ -164,8 +165,12 @@ export type VisioLue = {
 export type DevisLu = {
   id: string; kind: string; clientId?: string; number?: string; date: string; status: string;
   consultationId?: string; remisLe?: string; aValiderPar?: string;
-  /** Posé par le lot 4 quand le devis naît d'une demande. */
+  /** Posé par le lot 4 quand le devis naît d'une demande (`/factures?nouveau=devis&dossier=`). */
   dossierId?: string;
+  /** Lot 4a : la version partie (son instant), la dernière relance, le refus. */
+  envoye?: { le?: string };
+  relanceDuDevis?: { le: string; par?: string };
+  refus?: { le: string; par?: string; raison?: string };
 };
 export type RdvLu = {
   id: string; clientId?: string; clientName?: string; date: string; time?: string; status: string;
@@ -219,6 +224,8 @@ export function momentDit(iso: string): string {
   const l = new Date(t + COTONOU_MS).toISOString();
   return `${jourCourt(l.slice(0, 10))} à ${l.slice(11, 16)}`;
 }
+/** Un point final, jamais deux (« … le 30 nov. »). */
+const finDePhrase = (s: string): string => (s.endsWith('.') ? s : `${s}.`);
 const rdvDit = (r: Pick<RdvLu, 'date' | 'time'>): string => `${jourCourt(r.date)}${r.time ? ` à ${r.time}` : ''}`;
 
 const plat = (s: unknown): string =>
@@ -465,12 +472,17 @@ const ACTIFS = new Set(['confirmé', 'en attente']);
 const DEVIS_A_PREPARER = new Set(['brouillon', 'estimé']);
 const DEVIS_ACCEPTE = new Set(['acceptée', 'confirmé', 'payée']);
 
-/** À REMPLACER par `devisARelancer` du lot 4 : la relance d'un devis envoyé,
-    trois jours après l'envoi, puis trois jours après chaque relance notée. */
-export function relanceDuDevis(envoyeLe: string, journal: readonly EntreeDuJournal[] = []): string {
-  const relances = journal.filter((e) => e.geste === 'relance').map((e) => e.le).filter((x) => Date.parse(x) >= Date.parse(envoyeLe));
-  const derniere = [envoyeLe, ...relances].sort().pop() ?? envoyeLe;
-  return plus(derniere, DELAIS.relanceDevisMs);
+/** LA RELANCE D'UN DEVIS ENVOYÉ : la règle du lot 4a (`relanceDuDevisDue`,
+    `devisARelancer`, shared/devis-lisible-pur), une seule pour Aujourd'hui et
+    pour Demandes. Trois jours après l'envoi, puis après chaque relance posée
+    sur le devis (`marqueLaRelance`). Rend l'échéance de la prochaine relance,
+    et si elle est due. */
+const PLUS_TARD = Date.parse('2999-01-01T00:00:00Z');
+export function relanceDuDossier(devis: DevisLu, maintenant: number): { echeance?: string; due: boolean } {
+  const lu = devis as unknown as Parameters<typeof relanceDuDevisDue>[0];
+  const due = relanceDuDevisDue(lu, maintenant);
+  if (due) return { echeance: due.echeance, due: true };
+  return { echeance: relanceDuDevisDue(lu, PLUS_TARD)?.echeance, due: false };
 }
 
 type Lecture = {
@@ -595,8 +607,8 @@ export function dossierDe(p: {
       const quand = rdvDit(prochaine);
       const presta = prestationsDe(prochaine);
       const base: Lecture = prochaine.status === 'confirmé'
-        ? { etape: 'rdv-confirme', attend: `Sa séance, ${quand}`, promis: `Sa séance : ${quand}${presta ? `, ${presta}` : ''}.` }
-        : { etape: 'rdv-confirme', qui: 'cliente', pastille: 'Place tenue', attend: 'Rien : elle doit répondre « Je confirme »', promis: `Sa place : ${quand}${presta ? `, ${presta}` : ''}.` };
+        ? { etape: 'rdv-confirme', attend: `Sa séance, ${quand}`, promis: finDePhrase(`Sa séance : ${quand}${presta ? `, ${presta}` : ''}`) }
+        : { etape: 'rdv-confirme', qui: 'cliente', pastille: 'Place tenue', attend: 'Rien : elle doit répondre « Je confirme »', promis: finDePhrase(`Sa place : ${quand}${presta ? `, ${presta}` : ''}`) };
       /* C09 : une Retouche réservée sur le site se relit (la retouche suffit-elle ?). */
       if (relire) {
         return {
@@ -634,9 +646,11 @@ export function dossierDe(p: {
       const st = devis.status;
       const num = devis.number ? `Devis ${devis.number}` : 'Le devis';
       if (st === 'refusée') {
+        /* « Refusé le 3 décembre par Brice · trop cher pour l'instant » (lot 4a, `refusDit`). */
+        const refus = refusDit({ refus: devis.refus });
         return {
-          etape: 'a-verifier', attend: 'Rien : elle a refusé le devis', aFaire: 'Choisir la suite', promis: `${num} refusé.`,
-          geste: { quoi: 'Devis refusé', detail: titre, libelle: 'Ouvrir la demande', cible: 'demande' },
+          etape: 'a-verifier', attend: 'Rien : elle a refusé le devis', aFaire: 'Choisir la suite', promis: finDePhrase(`${num} : ${refus ? refus.charAt(0).toLowerCase() + refus.slice(1) : 'refusé'}`),
+          geste: { quoi: 'Devis refusé', detail: devis.refus?.raison ?? titre, libelle: 'Ouvrir la demande', cible: 'demande' },
         };
       }
       if (DEVIS_ACCEPTE.has(st)) {
@@ -647,17 +661,17 @@ export function dossierDe(p: {
       }
       const envoye = st === 'envoyée' || (st === 'à valider' && devis.aValiderPar === 'cliente');
       if (envoye) {
-        const le = devis.remisLe || `${devis.date}T12:00:00+01:00`;
-        const relance = relanceDuDevis(le, journalEcrit);
+        const le = devis.envoye?.le || devis.remisLe || `${devis.date}T12:00:00+01:00`;
+        const relance = relanceDuDossier(devis, now);
         const jours = Math.max(0, Math.floor((now - Date.parse(le)) / JOUR_MS));
-        const promis = `${num} envoyé le ${jourCourt(jourACotonou(Date.parse(le)))}.`;
-        if (now >= Date.parse(relance)) {
+        const promis = finDePhrase(`${num} envoyé le ${jourCourt(jourACotonou(Date.parse(le)))}`);
+        if (relance.due) {
           return {
-            etape: 'devis-envoye', qui: 'maison', attend: 'Rien : c’est à elle de répondre', aFaire: 'Relancer', echeance: relance, promis,
+            etape: 'devis-envoye', qui: 'maison', attend: 'Rien : c’est à elle de répondre', aFaire: 'Relancer', echeance: relance.echeance, promis,
             geste: { quoi: 'Relancer le devis', detail: `Envoyé il y a ${jours} jour${jours > 1 ? 's' : ''}, sans réponse`, libelle: 'Relancer', cible: 'conversation' },
           };
         }
-        return { etape: 'devis-envoye', attend: 'Rien : c’est à elle de répondre', echeance: relance, promis };
+        return { etape: 'devis-envoye', attend: 'Rien : c’est à elle de répondre', ...(relance.echeance ? { echeance: relance.echeance } : {}), promis };
       }
       if (DEVIS_A_PREPARER.has(st) || st === 'à valider') {
         const base = visioTenue && v ? v.debut : privee?.status === 'honoré' ? new Date(instantDuRdv(privee)).toISOString() : devis.date ? `${devis.date}T12:00:00+01:00` : depuis;
@@ -678,7 +692,7 @@ export function dossierDe(p: {
       };
     }
     if (privee && ACTIFS.has(privee.status) && dansLeDossier(privee)) {
-      return { etape: 'rdv-confirme', attend: `Sa consultation privée, ${rdvDit(privee)}`, promis: `Sa consultation privée : ${rdvDit(privee)}.` };
+      return { etape: 'rdv-confirme', attend: `Sa consultation privée, ${rdvDit(privee)}`, promis: finDePhrase(`Sa consultation privée : ${rdvDit(privee)}`) };
     }
 
     /* ⑥ La visio. */
@@ -821,7 +835,10 @@ export function dossierDe(p: {
   }
   for (const x of devisTries) {
     journal.push({ le: `${x.date}T12:00:00+01:00`, quoi: `${x.number ? `Devis ${x.number}` : 'Devis'} préparé` });
-    if (x.remisLe) journal.push({ le: x.remisLe, quoi: `${x.number ? `Devis ${x.number}` : 'Devis'} envoyé` });
+    const parti = x.envoye?.le || x.remisLe;
+    if (parti) journal.push({ le: parti, quoi: `${x.number ? `Devis ${x.number}` : 'Devis'} envoyé` });
+    if (x.relanceDuDevis?.le) journal.push({ le: x.relanceDuDevis.le, ...(x.relanceDuDevis.par ? { par: x.relanceDuDevis.par } : {}), quoi: 'Devis relancé' });
+    if (x.status === 'refusée' && x.refus?.le) journal.push({ le: x.refus.le, ...(x.refus.par ? { par: x.refus.par } : {}), quoi: `Devis refusé${x.refus.raison ? ` · ${x.refus.raison}` : ''}` });
   }
   for (const r of rdvs) {
     const quand = rdvDit(r);

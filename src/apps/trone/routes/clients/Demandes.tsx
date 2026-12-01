@@ -6,7 +6,8 @@ import { useBranch } from '../../../../shared/branches';
 import { signeLeMessage } from '../../../../shared/identite';
 import { clientsStore, ensureInitiePersona, useClients } from '../../../../shared/clients';
 import { appointmentsStore, useAppointments } from '../../../../shared/agenda';
-import { useInvoices, invoiceTotal } from '../../../../shared/finance';
+import { invoicesStore, useInvoices, invoiceTotal } from '../../../../shared/finance';
+import { marqueLaRelance, motDeLaRelance } from '../../../../shared/devis-lisible-pur';
 import { fmtMoney } from '../../../../shared/currency';
 import { uid, useStore } from '../../../../shared/store';
 import { consultationsQueueStore, type OnlineConsultation } from '../../../../shared/bridges';
@@ -135,14 +136,18 @@ function useLesGestes() {
     window.open(lien, '_blank', 'noopener');
     noteAuJournal(d, { quoi: 'Visio proposée sur WhatsApp', geste: 'visio-proposee' }, ctx);
   };
-  /** « Relancer » : un mot court sur WhatsApp, noté au journal (la relance suivante part de là). */
+  /** « Relancer » le devis : le mot du lot 4a sur WhatsApp, et la relance
+      posée SUR LE DEVIS (`marqueLaRelance`) : la suivante part de là, pour
+      Aujourd'hui comme pour Demandes (`devisARelancer`). */
   const relance = (d: Dossier) => {
     if (d.etape === 'visio-a-planifier') { proposeLaVisio(d); return; }
-    const texte = signeLeMessage(`Bonjour ${appel(d)}, ici la Maison MND. Avez-vous pu lire votre devis ? Nous restons à votre écoute pour vos questions, et pour fixer votre séance.`);
-    const lien = lienWaMe(d.telephone, texte);
+    const lien = lienWaMe(d.telephone, signeLeMessage(motDeLaRelance(appel(d))));
     if (!lien) { toast('Pas de numéro lisible pour WhatsApp : écrivez-lui depuis sa fiche.'); return; }
     window.open(lien, '_blank', 'noopener');
-    noteAuJournal(d, { quoi: 'Relance du devis sur WhatsApp', geste: 'relance' }, ctx);
+    if (d.devis) {
+      const marque = marqueLaRelance(new Date().toISOString(), moi);
+      invoicesStore.set((prev) => prev.map((i) => (i.id === d.devis!.id ? { ...i, ...marque } : i)));
+    }
   };
   const fais = (d: Dossier) => {
     if (!d.geste) { navigate(VERS.demande(d.id)); return; }
