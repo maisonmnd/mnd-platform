@@ -1,6 +1,7 @@
 import type { ChantierIa, UsageIa } from './ia-maison-pur';
 import type { Service, LongueurId } from './catalog';
 import { CATEGORIE_FINFIN, CATEGORIE_VEKPE } from './catalogue-pur';
+import { ligneNetXof } from './finance-pur';
 
 /* ══ LE DEVIS ÉCRIT PAR L'ASSISTANT — 13 novembre 2026 ═══════════════════
    « Je veux construire dans devis l'assistant qui crée les devis des clientes
@@ -44,9 +45,19 @@ const FAMILLES_ECARTEES = new Set(['8p8i2vwmx3']);
 export const prestationsProposables = <T extends PrestationDuCatalogue>(services: readonly T[]): T[] =>
   services.filter((s) => s.archived !== true && !FAMILLES_ECARTEES.has(s.categoryId) && !/^essai de paiement/i.test(s.name));
 
-/** Une prestation qui se compte AU LOCK : son prix suit un nombre de locks. */
+/** Une prestation qui se compte AU LOCK : son prix suit un nombre de locks.
+
+    LA MÊME LECTURE QUE LE JUGE DES PRIX (revue du 1er décembre 2026).
+    `personalPriceXof` chiffre au lock dès que la grille `tarifLockParLongueur`
+    porte la longueur, même sans `tarifMode` ni `ratePerLock`. Ici, une telle
+    création était dite « prix fixe » : ses locks tombaient à 0 à la lecture,
+    et le juge la chiffrait sur toute la tête (295 × 1 100 F pour 100 locks à
+    recréer), sans un mot. Une grille au lock compte donc, SAUF quand des prix
+    par calibre (`priceFloors`) la rendent inerte : le juge rend alors le prix
+    du calibre. */
 export const seCompteAuLock = (s: PrestationDuCatalogue): boolean =>
-  s.tarifMode === 'lock' || (s.tarifMode === undefined && !!s.ratePerLock);
+  s.tarifMode === 'lock' || (s.tarifMode === undefined && !!s.ratePerLock)
+  || (Object.keys(s.tarifLockParLongueur ?? {}).length > 0 && Object.keys(s.priceFloors ?? {}).length === 0);
 
 /** Les calibres qu'une prestation sert, quand elle en désigne : sa liste
     `bandIds` (le catalogue en base : « VÈKPÈ™ Création Pico et Galaxy » en
@@ -262,10 +273,22 @@ export type LigneDuDevis = {
   /** Les locks comptés, pour une prestation au lock ; 0 sinon. */
   locks: number;
   raison: string;
+  /** LE GESTE DE LA MAISON sur cette ligne, écrit comme sur une pièce : un
+      pourcentage (`gestePct`), ou des francs (`gesteXof`) pour un geste en
+      francs. 0 et 0 sans geste. `unitXof` reste le prix plein. */
+  gestePct: number;
+  gesteXof: number;
 };
+
+/** Ce que vaut une ligne, son geste déduit : LA FORMULE DES PIÈCES
+    (`ligneNetXof` de `finance-pur`), pour que le brouillon et l'éditeur
+    disent le même sous-total. */
+export const netDeLaLigneDuDevis = (l: Pick<LigneDuDevis, 'qty' | 'unitXof' | 'gestePct' | 'gesteXof'>): number =>
+  ligneNetXof({ qty: l.qty, unitXof: l.unitXof, discountPct: l.gestePct, discountXof: l.gesteXof });
 
 export type DevisPropose = {
   lignes: LigneDuDevis[];
+  /** La somme des lignes, GESTES DE LA MAISON DÉDUITS : le sous-total que l'éditeur affichera. */
   brutXof: number;
   remiseXof: number;
   totalXof: number;
@@ -281,6 +304,18 @@ export type DevisPropose = {
     Il prend les locks et la longueur TELS QU'ILS LUI SONT DONNÉS, sans repli sur la fiche : c'est
     `devisDepuisLaLecture` qui décide d'où ils viennent, pour que ses avertissements disent vrai. */
 export type JugeDesPrix = (sv: PrestationDuCatalogue, o: { locks: number | undefined; longueur: LongueurId | '' }) => number;
+
+/** LE JUGE DES GESTES (revue du 1er décembre 2026) : ce que la Maison offre sur
+    une prestation parce qu'une AUTRE est au même devis (le shampoing à moitié
+    prix avec une coloration). Celui du rendez-vous et de la Caisse
+    (`remiseGestePct`, `remiseGesteXof`), injecté. Le juge des prix ne voit
+    qu'une prestation à la fois : sans celui-ci, le devis annonçait plus que
+    ce que le rendez-vous fera payer. `panier` : les prestations du devis. */
+export type JugeDesGestes = (
+  sv: PrestationDuCatalogue,
+  o: { locks: number | undefined; longueur: LongueurId | '' },
+  panier: readonly PrestationDuCatalogue[],
+) => { pct: number; xof: number };
 
 /** Ce que la fiche de la cliente sait déjà, quand une cliente est choisie. */
 export type CeQueSaitLaFiche = { lockCount?: number; longueur?: LongueurId | '' };
@@ -308,9 +343,14 @@ export function devisDepuisLaLecture(
         (`servesBand`), injecté. Hors de son calibre, une création sort au prix du catalogue :
         il faut le dire. Absent : on ne le vérifie pas. */
     horsDeSonCalibre?: (sv: PrestationDuCatalogue, locks: number) => boolean;
+    /** Les gestes de la Maison, jugés sur le panier du devis. Absent : aucun geste. */
+    gesteDe?: JugeDesGestes;
   },
 ): DevisPropose {
   const parId = new Map(o.services.map((s) => [s.id, s]));
+  /* LE PANIER : toutes les prestations gardées. Un geste dépend de ce qui est
+     au même devis, pas de la seule ligne. */
+  const panier = lu.lignes.map((l) => parId.get(l.serviceId)).filter((s): s is PrestationDuCatalogue => !!s);
   const avertissements: string[] = lu.ecartees.map((e) => `Écartée : ${e}.`);
 
   /* D'OÙ VIENNENT LA TÊTE ET LA LONGUEUR : la description d'abord, la fiche
@@ -342,7 +382,22 @@ export function devisDepuisLaLecture(
     const unit = Math.max(0, Math.round(o.prixDe(sv, { locks: locksDuPrix, longueur })));
     if (unit <= 0) avertissements.push(sv.priceMode === 'devis' ? `« ${sv.name} » se chiffre sur devis : son prix est à écrire à la main.` : `« ${sv.name} » n’a pas de prix pour cette situation (calibre ou nombre de locks) : prix à écrire à la main.`);
     else if (creation && locks > 0 && o.horsDeSonCalibre?.(sv, locks)) avertissements.push(`« ${sv.name} » ne sert pas une création de ${locks} locks (hors de son calibre) : prix du catalogue, à vérifier.`);
-    lignes.push({ serviceId: sv.id, label: sv.name, qty: l.quantite, unitXof: unit, locks, raison: l.raison });
+    /* LE GESTE DE LA MAISON, écrit comme sur une pièce : le prix plein reste
+       sur la ligne, le geste en remise de ligne (des francs pour un geste en
+       francs, un pourcentage sinon). IL VAUT UNE FOIS : au rendez-vous, une
+       prestation ne se pose qu'une fois ; sur une ligne comptée deux fois, le
+       pourcentage s'écrit donc en francs, sur une seule. */
+    let gestePct = 0;
+    let gesteXof = 0;
+    if (unit > 0 && o.gesteDe) {
+      const g = o.gesteDe(sv, { locks: locksDuPrix, longueur }, panier);
+      const francs = Number.isFinite(g.xof) ? Math.min(unit, Math.max(0, Math.round(g.xof))) : 0;
+      const pct = Number.isFinite(g.pct) ? Math.min(100, Math.max(0, g.pct)) : 0;
+      if (francs > 0) gesteXof = francs;
+      else if (pct > 0 && l.quantite > 1) gesteXof = Math.round((unit * pct) / 100);
+      else gestePct = pct;
+    }
+    lignes.push({ serviceId: sv.id, label: sv.name, qty: l.quantite, unitXof: unit, locks, raison: l.raison, gestePct, gesteXof });
   }
   if (lignes.length === 0) avertissements.push('Aucune prestation du catalogue ne répond à cette situation : ajoutez-les à la main.');
   if (laTeteCompte && lu.locksDeLaTete <= 0 && teteDeLaFiche !== undefined) avertissements.push(`Le nombre de locks de la tête n’est pas dit : celui de sa fiche est pris (${teteDeLaFiche} locks).`);
@@ -353,7 +408,9 @@ export function devisDepuisLaLecture(
   }
   for (const r of lu.reserves) avertissements.push(r);
 
-  const brutXof = lignes.reduce((s, l) => s + l.qty * l.unitXof, 0);
+  /* La somme, gestes déduits : c'est sur elle que la remise vers le total
+     voulu se calcule et se plafonne, comme dans l'éditeur. */
+  const brutXof = Math.round(lignes.reduce((s, l) => s + netDeLaLigneDuDevis(l), 0));
   const vouluXof = lu.totalVoulu > 0 ? Math.max(0, Math.round(o.enXof ? o.enXof(lu.totalVoulu) : lu.totalVoulu)) : 0;
   let remiseXof = 0;
   if (vouluXof > 0) {

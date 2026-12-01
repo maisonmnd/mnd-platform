@@ -6,15 +6,15 @@ import { fmtIn, fmtMoney, toXof } from '../../../../shared/currency';
 import { useStore } from '../../../../shared/store';
 import { useStaff } from '../../../../shared/auth';
 import { staffAccessStore } from '../equipe/data';
-import { useCategories, useServices, type Service } from '../../../../shared/catalog';
+import { useCategories, useProducts, useServices, type Service } from '../../../../shared/catalog';
 import { useClients } from '../../../../shared/clients';
-import { useModelBands, useBandSets, pricingOf, personalPriceXof, plafondDeRemiseXof, servesBand, bandForService } from '../../../../shared/pricing';
+import { useModelBands, useBandSets, pricingOf, personalPriceXof, plafondDeRemiseXof, remiseGestePct, remiseGesteXof, servesBand, bandForService } from '../../../../shared/pricing';
 import { demandeAClaude, versionDeIaMaison } from '../../../../shared/ia-maison';
 import { peutDemander, saitLeDevisParDescription } from '../../../../shared/ia-maison-pur';
 import {
   CHANTIER_DU_DEVIS, USAGE_DU_DEVIS, SCHEMA_DU_DEVIS, SIGNES_MAX_DE_LA_DESCRIPTION,
-  consigneDuDevis, descriptionPourClaude, devisDepuisLaLecture, lectureDuDevis,
-  type DevisPropose, type PrestationDuCatalogue,
+  consigneDuDevis, descriptionPourClaude, devisDepuisLaLecture, lectureDuDevis, netDeLaLigneDuDevis,
+  type DevisPropose, type JugeDesGestes, type PrestationDuCatalogue,
 } from '../../../../shared/devis-par-description-pur';
 import { ClientPicker, todayISO } from '../clients/_shared';
 import { useEstDirection } from '../_vie';
@@ -53,6 +53,7 @@ export default function AssistantDuDevis({ onOuvrir }: { onOuvrir: (b: Brouillon
   const estDirection = useEstDirection();
   const [services] = useServices();
   const [categories] = useCategories();
+  const [produits] = useProducts();
   const [clients] = useClients();
   const bands = useModelBands()[0];
   const sets = useBandSets()[0];
@@ -92,7 +93,19 @@ export default function AssistantDuDevis({ onOuvrir }: { onOuvrir: (b: Brouillon
     bands, sets, categories,
   );
   const prixDe = (sv: PrestationDuCatalogue, o: { locks: number | undefined; longueur: string }): number =>
-    personalPriceXof(sv as Service, contexte(o.locks, o.longueur), maCarte);
+    personalPriceXof(sv as Service, contexte(o.locks, o.longueur), maCarte, produits);
+  /* LES GESTES DE LA MAISON, jugés sur le panier du devis comme au rendez-vous
+     et à la Caisse (revue du 1er décembre 2026). `personalPriceXof` ne voit
+     qu'une prestation à la fois : le shampoing à moitié prix avec une
+     coloration sortait plein tarif, et le devis annonçait plus que ce que le
+     rendez-vous ferait payer. Le module l'écrit en remise de ligne. */
+  const gesteDe: JugeDesGestes = (sv, o, panier) => {
+    const tete = contexte(o.locks, o.longueur);
+    return {
+      pct: remiseGestePct(sv as Service, tete, panier as readonly Service[]),
+      xof: remiseGesteXof(sv as Service, tete, panier as readonly Service[]),
+    };
+  };
   /* Le juge des calibres de la Caisse : une création qui ne sert pas ce nombre de locks
      sort au prix du catalogue, et le brouillon doit le dire. */
   const horsDeSonCalibre = (sv: PrestationDuCatalogue, locks: number): boolean =>
@@ -136,7 +149,7 @@ export default function AssistantDuDevis({ onOuvrir }: { onOuvrir: (b: Brouillon
       const lu = lectureDuDevis(r.data, maCarte);
       if (!lu) { setMot('La lecture n’a pas donné de devis exploitable. Reformulez, ou écrivez-le à la main.'); return; }
       const devis = devisDepuisLaLecture(lu, {
-        services: maCarte, prixDe,
+        services: maCarte, prixDe, gesteDe,
         plafondDeRemiseXof: (base) => plafondDeRemiseXof(estDirection, base),
         somme: (xof) => fmtMoney(xof, currency),
         enXof: (montant) => Math.round(toXof(montant, currency)),
@@ -200,16 +213,22 @@ export default function AssistantDuDevis({ onOuvrir }: { onOuvrir: (b: Brouillon
         <div className="trv-assistant__resultat">
           <div className="trv-assistant__sous-titre">Ce que l’assistant a compris{clienteDuDevis ? ` pour ${clienteDuDevis.name}` : ''}</div>
           <ol className="trv-assistant__lignes">
-            {propose.lignes.map((l, i) => (
-              <li key={`${l.serviceId}-${i}`}>
-                <span className="trv-assistant__ligne-nom">
-                  {l.label}{l.qty > 1 ? ` ×${l.qty}` : ''}
-                  {l.locks > 0 && <em> · {l.locks} locks</em>}
-                  {l.raison && <small>{l.raison}</small>}
-                </span>
-                <span className="trv-assistant__ligne-prix">{fmtMoney(l.qty * l.unitXof, currency)}</span>
-              </li>
-            ))}
+            {propose.lignes.map((l, i) => {
+              /* Le geste de la Maison se lit sur sa ligne : le prix est celui qu'elle paiera. */
+              const net = Math.round(netDeLaLigneDuDevis(l));
+              const geste = l.qty * l.unitXof - net;
+              return (
+                <li key={`${l.serviceId}-${i}`}>
+                  <span className="trv-assistant__ligne-nom">
+                    {l.label}{l.qty > 1 ? ` ×${l.qty}` : ''}
+                    {l.locks > 0 && <em> · {l.locks} locks</em>}
+                    {geste > 0 && <em> · {net <= 0 ? 'offerte, geste de la Maison' : `geste de la Maison, − ${fmtMoney(geste, currency)}`}</em>}
+                    {l.raison && <small>{l.raison}</small>}
+                  </span>
+                  <span className="trv-assistant__ligne-prix">{fmtMoney(net, currency)}</span>
+                </li>
+              );
+            })}
           </ol>
           <dl className="trv-assistant__totaux">
             <div><dt>Sous-total</dt><dd>{fmtMoney(propose.brutXof, currency)}</dd></div>

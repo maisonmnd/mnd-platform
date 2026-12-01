@@ -8,7 +8,7 @@ import type { Invoice, InvoiceLine, InvoicePayment } from './finance';
     francs ensuite, jamais négatif. Une seule définition : trois écrans
     recalculaient la ligne à la main, et le jour où la remise en francs est
     arrivée, ils auraient divergé un par un. */
-export const ligneNetXof = (l: InvoiceLine): number =>
+export const ligneNetXof = (l: Pick<InvoiceLine, 'qty' | 'unitXof' | 'discountPct' | 'discountXof'>): number =>
   Math.max(0, l.qty * l.unitXof * (1 - l.discountPct / 100) - (l.discountXof ?? 0));
 
 export const invoiceTotal = (inv: Invoice): number => {

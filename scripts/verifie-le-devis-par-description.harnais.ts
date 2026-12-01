@@ -9,11 +9,12 @@
 import {
   CHANTIER_DU_DEVIS, USAGE_DU_DEVIS, SCHEMA_DU_DEVIS, LIGNES_MAX, QUANTITE_MAX,
   consigneDuDevis, descriptionPourClaude, devisDepuisLaLecture, lectureDuDevis, prestationsProposables, seCompteAuLock,
-  estUneCreationAuLock, suitLaTete, calibresDits, estUnDefaisage, estUneReparation,
-  type PrestationDuCatalogue,
+  estUneCreationAuLock, suitLaTete, calibresDits, estUnDefaisage, estUneReparation, netDeLaLigneDuDevis,
+  type JugeDesGestes, type PrestationDuCatalogue,
 } from '../src/shared/devis-par-description-pur';
+import { ligneNetXof } from '../src/shared/finance-pur';
 import { CHANTIERS_IA, DEPARTEMENTS_PAR_CHANTIER, peutDemander, saitLeDevisParDescription } from '../src/shared/ia-maison-pur';
-import { MODEL_BANDS_SEED, bandForService, personalPriceXof, pricingOf, servesBand } from '../src/shared/pricing';
+import { MODEL_BANDS_SEED, bandForService, personalPriceXof, pricingOf, prixDansPanier, remiseGestePct, remiseGesteXof, servesBand } from '../src/shared/pricing';
 import { CATALOG_V6 } from '../src/shared/catalog-v6';
 import { defaitLaCouronne, type Service } from '../src/shared/catalog';
 import { readFileSync } from 'node:fs';
@@ -234,6 +235,87 @@ const luRepareSeule = lectureDuDevis({ lignes: [{ serviceId: 'consult', quantite
 dit('(D) une reparation sans defaisage reste au devis', [['consult', 'repare'], []], [luRepareSeule.lignes.map((l) => l.serviceId), luRepareSeule.ecartees]);
 dit('(D) la consigne dit la regle a Claude', true, /défaisage et une réparation ne vont JAMAIS ensemble/.test(consigne) && /cheveux naturels/.test(consigne) && /création nouvelle/.test(consigne));
 dit('(D) l exemple de l ecran ne defait et ne repare plus en meme temps', [false, true], [/défait, on répare/.test(ecran), /On les défait, retour aux cheveux naturels, puis une nouvelle création/.test(ecran)]);
+
+/* ── ⑦ LA REVUE DU 1er DÉCEMBRE 2026 ──────────────────────────────────────
+   Deux points : une création qui n'a QUE sa grille au lock par longueur se
+   compte au lock, comme le juge des prix la chiffre (C) ; les gestes de la
+   Maison (une prestation moins chère parce qu'une autre est au même devis)
+   s'appliquent au devis comme au rendez-vous (G). Le juge des gestes est LE
+   VRAI (`remiseGestePct`, `remiseGesteXof`), celui que l'écran injecte. */
+
+/* (C) La grille au lock par longueur suffit à compter au lock. */
+const grilleSeule: PrestationDuCatalogue = { id: 'cree-grille', name: 'Creation a la grille', priceXof: 0, categoryId: 'atl-i-vekpe', bandIds: ['cal-medium'], tarifLockParLongueur: { court: 1100, 'mi-long': 1300, long: 1500 } };
+dit('(C) une creation qui n a que sa grille au lock se compte au lock : une creation, pas un prix fixe', [true, true, false],
+  [seCompteAuLock(grilleSeule), estUneCreationAuLock(grilleSeule), suitLaTete(grilleSeule)]);
+dit('(C) des prix par calibre rendent la grille inerte, comme chez le juge : pas au lock', [false, false],
+  [seCompteAuLock({ id: 'k', name: 'k', priceXof: 0, categoryId: 'g', tarifMode: 'calibre', tarifLockParLongueur: { court: 100 }, priceFloors: { 'cal-mini': 1, 'cal-micro': 2 } }),
+    seCompteAuLock({ id: 'k2', name: 'k2', priceXof: 0, categoryId: 'g', tarifLockParLongueur: { court: 100 }, priceFloors: { 'cal-mini': 1 } })]);
+dit('(C) une grille vide ne compte pas', false, seCompteAuLock({ id: 'v0', name: 'v0', priceXof: 5000, categoryId: 'g', tarifLockParLongueur: {} }));
+const CAT_GRILLE = [...CAT, grilleSeule];
+dit('(C) la consigne la dit « creation au lock », plus « prix fixe »', [true, false],
+  [consigneDuDevis({ services: CAT_GRILLE, aujourdhui: '2026-12-01' }).includes('cree-grille | Creation a la grille | création au lock'), consigneDuDevis({ services: CAT_GRILLE, aujourdhui: '2026-12-01' }).includes('cree-grille | Creation a la grille | prix fixe')]);
+const luGrille = lectureDuDevis({ lignes: [{ serviceId: 'cree-grille', quantite: 1, locks: 100, raison: 'recreer 100 locks' }], locksDeLaTete: 295, longueur: 'court', totalVoulu: 0, reserves: [] }, CAT_GRILLE)!;
+dit('(C) ses locks restent sur sa ligne (100), plus forces a 0', 100, luGrille.lignes[0].locks);
+const devisGrille = devisDepuisLaLecture(luGrille, { services: CAT_GRILLE, prixDe: vraiPrixDe, plafondDeRemiseXof: plafondDirection, somme });
+dit('(C) « recreer 100 locks » sur une tete de 295 : 100 x 1 100 F chez le vrai juge, pas 295 x 1 100 F', [110000, 100, false],
+  [devisGrille.lignes[0].unitXof, devisGrille.lignes[0].locks, devisGrille.lignes[0].unitXof === vraiPrixDe(grilleSeule, { locks: 295, longueur: 'court' })]);
+
+/* (G) Les gestes de la Maison. Un shampoing a moitie prix avec une coloration, offert aux
+   Micro avec une reprise, 5 000 F de moins avec un soin : les formes du catalogue en base. */
+type AvecGestes = PrestationDuCatalogue & Pick<Service, 'offertAvec'>;
+const CAT_GESTES: AvecGestes[] = [
+  { id: 'shamp', name: 'Shampoing', priceXof: 8000, categoryId: 'lav', offertAvec: [{ pct: 50, serviceIds: ['colo'] }, { pct: 100, bandIds: ['cal-micro'], serviceIds: ['reprise'] }, { xof: 5000, serviceIds: ['soin'] }] },
+  { id: 'colo', name: 'Coloration', priceXof: 30000, categoryId: 'col' },
+  { id: 'reprise', name: 'Reprise', priceXof: 20000, categoryId: 'rep' },
+  { id: 'soin', name: 'Soin', priceXof: 12000, categoryId: 'soi' },
+];
+const prixSimple = (sv: PrestationDuCatalogue, o: { locks: number | undefined; longueur: string }) => personalPriceXof(sv as Service, leJuge(o.locks, o.longueur), CAT_GESTES as unknown as Service[]);
+const vraiGeste: JugeDesGestes = (sv, o, panier) => {
+  const tete = leJuge(o.locks, o.longueur);
+  return { pct: remiseGestePct(sv as Service, tete, panier as readonly Service[]), xof: remiseGesteXof(sv as Service, tete, panier as readonly Service[]) };
+};
+const devisAvec = (ids: (string | [string, number])[], over: { tete?: number; voulu?: number; plafond?: (b: number) => number; gesteDe?: JugeDesGestes | null } = {}) => devisDepuisLaLecture(
+  lectureDuDevis({ lignes: ids.map((x) => ({ serviceId: typeof x === 'string' ? x : x[0], quantite: typeof x === 'string' ? 1 : x[1], locks: 0, raison: '' })), locksDeLaTete: over.tete ?? 0, longueur: '', totalVoulu: over.voulu ?? 0, reserves: [] }, CAT_GESTES)!,
+  { services: CAT_GESTES, prixDe: prixSimple, plafondDeRemiseXof: over.plafond ?? plafondDirection, somme, ...(over.gesteDe === null ? {} : { gesteDe: over.gesteDe ?? vraiGeste }) },
+);
+const gestesDe = (d: ReturnType<typeof devisDepuisLaLecture>) => d.lignes.map((l) => [l.unitXof, l.gestePct, l.gesteXof, netDeLaLigneDuDevis(l)]);
+const moitie = devisAvec(['shamp', 'colo']);
+dit('(G) shampoing + coloration : le shampoing a moitie prix, son prix plein reste sur la ligne', [[8000, 50, 0, 4000], [30000, 0, 0, 30000]], gestesDe(moitie));
+dit('(G) ... et le sous-total est celui du rendez-vous (34 000, pas 38 000)', [34000, 34000], [moitie.brutXof, moitie.totalXof]);
+/* Le même chiffre que le juge des totaux du rendez-vous et de la Caisse. */
+const panierDe = (ids: string[]) => ids.map((id) => CAT_GESTES.find((s) => s.id === id)! as unknown as Service);
+const auRendezVous = (ids: string[], tete?: number) => panierDe(ids).reduce((s, sv) => s + prixDansPanier(sv, leJuge(tete, ''), panierDe(ids), CAT_GESTES as unknown as Service[]), 0);
+dit('(G) le devis dit ce que `prixDansPanier` fera payer', [auRendezVous(['shamp', 'colo']), auRendezVous(['shamp', 'soin']), auRendezVous(['shamp', 'reprise'], 300), auRendezVous(['shamp', 'reprise'], 100)],
+  [moitie.brutXof, devisAvec(['shamp', 'soin']).brutXof, devisAvec(['shamp', 'reprise'], { tete: 300 }).brutXof, devisAvec(['shamp', 'reprise'], { tete: 100 }).brutXof]);
+dit('(G) un geste en francs s ecrit en francs, jamais en pourcentage a virgule', [8000, 0, 5000, 3000], gestesDe(devisAvec(['shamp', 'soin']))[0]);
+dit('(G) deux gestes ensemble : le plus genereux gagne, sans cumul', [8000, 0, 5000, 3000], gestesDe(devisAvec(['shamp', 'colo', 'soin']))[0]);
+const offert = devisAvec(['shamp', 'reprise'], { tete: 300 });
+dit('(G) borne a un calibre : offert a une tete Micro (300 locks), et ce n est pas « sans prix »', [[8000, 100, 0, 0], false],
+  [gestesDe(offert)[0], offert.avertissements.some((a) => /n’a pas de prix|sur devis/.test(a))]);
+dit('(G) ... rien pour une tete Medium, ni pour une tete inconnue', [[8000, 0, 0, 8000], [8000, 0, 0, 8000]],
+  [gestesDe(devisAvec(['shamp', 'reprise'], { tete: 100 }))[0], gestesDe(devisAvec(['shamp', 'reprise']))[0]]);
+dit('(G) sans l autre prestation au devis, aucun geste', [[8000, 0, 0, 8000]], gestesDe(devisAvec(['shamp'])));
+dit('(G) une ligne comptee deux fois : le geste vaut une fois, ecrit en francs', [8000, 0, 4000, 12000], gestesDe(devisAvec([['shamp', 2], 'colo']))[0]);
+const versTotal = devisAvec(['shamp', 'colo'], { voulu: 30000 });
+dit('(G) la remise vers le total voulu se compte APRES le geste (4 000, pas 8 000)', [34000, 4000, 30000], [versTotal.brutXof, versTotal.remiseXof, versTotal.totalXof]);
+const plafonneApres = devisAvec(['shamp', 'colo'], { voulu: 10000, plafond: plafondEquipe });
+dit('(G) le plafond de l equipe se prend sur la somme, gestes deduits', [Math.floor(34000 * 49 / 100), 34000 - Math.floor(34000 * 49 / 100)], [plafonneApres.remiseXof, plafonneApres.totalXof]);
+dit('(G) sans juge des gestes, rien ne change', [[8000, 0, 0, 8000], 38000], [gestesDe(devisAvec(['shamp', 'colo'], { gesteDe: null }))[0], devisAvec(['shamp', 'colo'], { gesteDe: null }).brutXof]);
+dit('(G) un juge qui rendrait n importe quoi est borne : jamais plus que le prix', [[8000, 0, 8000, 0], [8000, 100, 0, 0], [8000, 0, 0, 8000]], [
+  gestesDe(devisAvec(['shamp'], { gesteDe: () => ({ pct: 10, xof: 99999 }) }))[0],
+  gestesDe(devisAvec(['shamp'], { gesteDe: () => ({ pct: 250, xof: 0 }) }))[0],
+  gestesDe(devisAvec(['shamp'], { gesteDe: () => ({ pct: Number.NaN, xof: -5 }) }))[0],
+]);
+/* L'éditeur reçoit la ligne comme une pièce née d'un rituel : même sous-total. */
+const commeLEditeur = (d: ReturnType<typeof devisDepuisLaLecture>) => Math.round(d.lignes.reduce((s, l) => s + ligneNetXof({ qty: l.qty, unitXof: l.unitXof, discountPct: l.gestePct, ...(l.gesteXof > 0 ? { discountXof: l.gesteXof } : {}) }), 0));
+dit('(G) le sous-total du brouillon est celui que l editeur recalcule', [moitie.brutXof, offert.brutXof, 42000], [commeLEditeur(moitie), commeLEditeur(offert), commeLEditeur(devisAvec([['shamp', 2], 'colo']))]);
+const editeur = lf(readFileSync('src/apps/trone/routes/vente/Factures.tsx', 'utf8'));
+dit('(G) l ecran injecte le juge des gestes et montre le prix net ; l editeur ecrit la remise de ligne', [true, true, true, true, true], [
+  /services: maCarte, prixDe, gesteDe,/.test(ecran), /remiseGestePct\(sv as Service, tete, panier/.test(ecran) && /remiseGesteXof\(sv as Service, tete, panier/.test(ecran),
+  /fmtMoney\(net, currency\)/.test(ecran) && !/fmtMoney\(l\.qty \* l\.unitXof, currency\)/.test(ecran),
+  /ligneFacture\(l\.label, l\.unitXof, l\.qty, auMenu \? l\.gestePct : 0\)/.test(editeur), /gesteXof > 0 \? \{ discountXof: gesteXof \} : \{\}/.test(editeur),
+]);
+dit('(G) le juge des prix de l ecran recoit les produits, comme la Caisse (un forfait qui en porte)', true, /personalPriceXof\(sv as Service, contexte\(o\.locks, o\.longueur\), maCarte, produits\)/.test(ecran));
 
 /* ── ④ LA PORTE ───────────────────────────────────────────────────────── */
 dit('le chantier est ouvert dans la porte, usage texte', ['devis', 'texte', true], [CHANTIER_DU_DEVIS, USAGE_DU_DEVIS, (CHANTIERS_IA as readonly string[]).includes('devis')]);

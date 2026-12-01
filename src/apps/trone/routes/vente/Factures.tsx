@@ -871,7 +871,9 @@ export default function Factures() {
 
   /* LE BROUILLON DE L'ASSISTANT S'OUVRE DANS L'ÉDITEUR, jamais ailleurs : un
      devis n'existe qu'une fois « Créer le document » pressé, après relecture.
-     Les locks comptés se lisent sous la ligne (« 100 locks »), sans prix. */
+     Les locks comptés se lisent sous la ligne (« 100 locks »), sans prix.
+     Un geste de la Maison s'écrit comme sur une pièce née d'un rituel : le
+     prix plein, et sa remise de ligne (des francs pour un geste en francs). */
   const ouvrirLeBrouillonDuDevis = ({ clientId, propose }: BrouillonDuDevis) => {
     setOnglet('devis');
     setStatusFilter('tous');
@@ -881,10 +883,17 @@ export default function Factures() {
       draft: {
         ...blankDraft('devis'),
         clientId,
-        lines: propose.lignes.map((l) => ({
-          ...ligneFacture(l.label, l.unitXof, l.qty),
-          ...(l.locks > 0 ? { detail: [`${l.locks} locks`] } : {}),
-        })),
+        lines: propose.lignes.map((l) => {
+          /* Un pourcentage que le menu des remises ne connaît pas s'écrit en
+             francs : le menu montrerait un autre taux que celui qui est compté. */
+          const auMenu = DISC_OPTIONS.includes(l.gestePct);
+          const gesteXof = l.gesteXof + (auMenu ? 0 : Math.round((l.qty * l.unitXof * l.gestePct) / 100));
+          return {
+            ...ligneFacture(l.label, l.unitXof, l.qty, auMenu ? l.gestePct : 0),
+            ...(gesteXof > 0 ? { discountXof: gesteXof } : {}),
+            ...(l.locks > 0 ? { detail: [`${l.locks} locks`] } : {}),
+          };
+        }),
         globalDiscountXof: propose.remiseXof > 0 ? propose.remiseXof : undefined,
       },
     });
