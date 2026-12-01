@@ -2,9 +2,11 @@
 
 État au 15 août 2026. À lire en premier dans une nouvelle session.
 
-## LE STOCK SIMPLIFIÉ : STOCK & ACHATS EN QUATRE ONGLETS — 1er décembre 2026, mise en ligne confiée (le Trône seul ; aucun SQL, aucune fonction, aucun secret)
+## LE STOCK SIMPLIFIÉ : STOCK & ACHATS EN QUATRE ONGLETS — 1er décembre 2026, EN LIGNE (Trône build 20261201104559 @ 65e3f94cc, gh-pages 85e559939, 580/580 ; aucun SQL, aucune fonction, aucun secret ; regard à l'écran sur le vrai stock pas fait)
 
 « Revisite l'UI stock achat de inventaire, gamme, à revisiter complètement », « et que toutes les autres rubriques suivent le même format et la même architecture » (Yéman). Maquette https://claude.ai/artifact/P1M8MT7L6FrNnvea6qftET (collection `decisions`, restée vide), puis « construis » : les treize choix pris tels que proposés.
+
+- **Mise en ligne, 1er déc. à 10:53Z** : le Trône seul, depuis une copie propre à 65e3f94cc, par-dessus A3 (20261201102823 @ 04b1c3cbf). Preuve au servi : `HomeRituals-4edP7QVH.js` porte « Voici votre stock. », « Comptez un rayon à la fois. », « Ce que chaque prestation consomme. », et toujours « Voici où en sont vos achats. » ; plus de « Bons à préparer » ni de « Reprendre la Gamme ». En base juste après : aucune fiche `stk-g-…` ni mouvement `mvt-ini-…` (la première vente d'un produit sans fiche en fera naître une). A2 (639936b07) et A4 (131a5aa14), poussés pendant la publication, n'étaient pas dans ce build.
 
 - **Un seul plan, celui de l'onglet Achats** : trois chiffres, une ligne par chose avec son état en mots et un bouton, une fiche en blocs, « Plus » pour le reste. Quatre onglets : **Achats** (inchangé), **Le stock**, **Compter**, **Les soins**. Les écrans vivent dans `routes/vente/stock/` (LeStock, FicheDuStock, Compter, LesSoins, Historique, stock-ui) et réutilisent les classes `.trv-ach-*` ; ce qui manquait est en `.trv-stk-*` (fin de `vente.css`). `HomeRituals.tsx` ne garde que la page, ses puces et l'ancien écran des bons (ouvert par « Plus » des Achats).
 - **Le stock** réunit l'ancienne Gamme et la Vue d'ensemble : UN produit, UNE ligne (`lignesDuStock`, `shared/le-stock-pur.ts`). Trois rayons : à vendre (les produits de la Gamme et les fiches Revente), pour les soins (consommable, mèches), le matériel (jetable, fourniture). Les équipements n'ont pas de rayon : « Plus › les équipements » ouvre la Centrale sur leur vue (`LaCentrale vueDeDepart`). Un produit lié à plusieurs fiches (les cases d'un modèle de mèches) montre ses cases.
