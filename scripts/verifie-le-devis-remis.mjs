@@ -81,8 +81,9 @@ const FAUTES = [
   { n: 6, fichier: C, avant: '  if (perime(d, aujourdhui)) return MOT_DU_DEVIS_PERIME;', apres: '' },
   { n: 6, fichier: 'src/apps/couronne/i18n/en-devis.ts', avant: "  'Ce devis a dépassé ses quinze jours. Écrivez à la Maison : elle le renouvelle.':", apres: "  'Ce devis a depasse ses quinze jours.':" },
   /* #7 : un devis par consultation, la deduction une fois. */
-  { n: 7, fichier: R, avant: '    .filter((p) => p.consultationId === consultationId && p.id !== saufId)', apres: '    .filter((p) => p.consultationId === consultationId)' },
-  { n: 7, fichier: R, avant: '    .filter((p) => p.consultationId === consultationId && p.id !== saufId)', apres: '    .filter((p) => p.id !== saufId)' },
+  /* 1er décembre 2026 (C12) : le filtre écarte aussi un devis refusé (verifie-le-devis-lisible le tient). */
+  { n: 7, fichier: R, avant: "    .filter((p) => p.consultationId === consultationId && p.id !== saufId && p.status !== 'refusée')", apres: "    .filter((p) => p.consultationId === consultationId && p.status !== 'refusée')" },
+  { n: 7, fichier: R, avant: "    .filter((p) => p.consultationId === consultationId && p.id !== saufId && p.status !== 'refusée')", apres: "    .filter((p) => p.id !== saufId && p.status !== 'refusée')" },
   { n: 7, fichier: R, avant: "  if ((d.discountLabel ?? '').includes(LIBELLE_DE_LA_CONSULTATION_DEDUITE)) return {};", apres: '' },
   { n: 7, fichier: R, avant: '    globalDiscountXof: deja + deduction.globalDiscountXof,', apres: '    globalDiscountXof: deduction.globalDiscountXof,' },
   /* #8 : l'acompte juste. */

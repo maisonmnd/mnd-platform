@@ -1921,3 +1921,21 @@
 .trv-svc__clair { display: block; margin-top: 3px; font-family: var(--font-sans); font-weight: 400; font-size: 12.5px; line-height: 1.4; color: var(--ink-soft); }
 /* À la Caisse, sous le nom d'une tuile de prestation : ses mots en clair. */
 .trv-pick__clair { display: block; margin-top: 3px; font-family: var(--font-sans); font-weight: 400; font-size: 11.5px; line-height: 1.35; color: var(--ink-soft); }
+
+/* ══ LE DEVIS LISIBLE — 1er décembre 2026 (« La prochaine action », C12) ══
+   « Refusé » se lit sans alarme : un état parmi les autres, barré d'un filet.
+   Sous une ligne de l'éditeur, ce que l'équipe seule lit (le prix convenu,
+   la raison de l'assistant) ; à côté de la pièce, le même relevé ; sous le
+   mot du maître, la suite telle qu'elle se passe. */
+.trv-status--refusee { background: transparent; color: var(--ink-soft); box-shadow: inset 0 0 0 1px var(--hairline); text-decoration: line-through; text-decoration-color: var(--hairline); }
+.trv-ligne-equipe { display: block; margin-top: 3px; font-family: var(--font-sans); font-size: 10.5px; line-height: 1.4; color: var(--ink-soft); overflow-wrap: anywhere; }
+.trv-ligne-equipe--convenu { color: var(--color-indigo); }
+.trv-equipe { display: flex; flex-direction: column; gap: 6px; border: 1px solid var(--hairline); border-left: 2px solid var(--color-indigo); border-radius: 3px; background: var(--surface-card); padding: 10px 12px; }
+.trv-equipe__titre { font-family: var(--font-sans); font-size: 10px; letter-spacing: .12em; text-transform: uppercase; color: var(--color-indigo); font-weight: 600; }
+.trv-equipe__ligne { display: flex; flex-direction: column; gap: 2px; font-family: var(--font-sans); font-size: 11.5px; line-height: 1.4; color: var(--ink-soft); overflow-wrap: anywhere; }
+.trv-equipe__ligne b { font-weight: 500; color: var(--ink); }
+.trv-doc__suite { margin-top: 12px; font-family: var(--font-sans); font-size: 12px; line-height: 1.5; color: var(--ink); }
+.trv-doc__suite span { display: block; font-size: 10px; letter-spacing: .14em; text-transform: uppercase; color: var(--ink-soft); margin-bottom: 3px; }
+@media print {
+  .trv-equipe { display: none !important; }
+}

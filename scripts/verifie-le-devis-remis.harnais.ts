@@ -364,7 +364,8 @@ const rd = source('src/apps/trone/routes/vente/RemiseDuDevis.tsx');
 const entre = (s: string, a: string, b: string) => { const i = s.indexOf(a); const k = i < 0 ? -1 : s.indexOf(b, i + a.length); return i >= 0 && k > i ? s.slice(i, k) : ''; };
 dit(10, 'les Factures tendent a la porte ce que le Trone lit, l ecriture de la marque et le nom de qui remet', [true, true, true], [
   /return porteDeLaRemise<Invoice>\(useContexteDeLaRemise\(\), todayISO\(\), \{ \.\.\.o, maintenant: \(\) => new Date\(\)\.toISOString\(\) \}\);/.test(rd),
-  /const remise = useLaPorteDeLaRemise\(\{\n\s*ecris: \(id, marque\) => setInvoices\(\(prev\) => prev\.map\(\(i\) => \(i\.id === id \? \{ \.\.\.i, \.\.\.marque \} : i\)\)\),\n\s*qui: monNomFil,/.test(fac),
+  /* 1er décembre 2026 (C12) : la marque posée, la version qui part se fige. */
+  /const remise = useLaPorteDeLaRemise\(\{\n\s*ecris: \(id, marque\) => setInvoices\(\(prev\) => prev\.map\(\(i\) => \(i\.id === id \? avecLaVersionQuiPart\(\{ \.\.\.i, \.\.\.marque \}\) : i\)\)\),\n\s*qui: monNomFil,/.test(fac),
   /dit: \(mot\) => \{ toast\(mot\); setWaHint\(mot\); \},/.test(fac),
 ]);
 dit(10, '« Adresser par WhatsApp », le PDF et l impression passent par la porte, avant de construire le papier', [true, true, true], [
@@ -378,7 +379,10 @@ dit(10, 'les boutons d envoi se ferment avec la raison : WhatsApp, l application
   (fac.match(/disabled=\{!!remise\.fermeAuDevis\(selected\)\} title=\{remise\.fermeAuDevis\(selected\) \?\? undefined\}/g) ?? []).length,
 ]);
 dit(10, 'confirmer, convertir et enregistrer demandent leur accord a la porte', [true, true, true], [
-  /disabled=\{!!remise\.fermeALaConfirmation\(selected\)\} title=\{remise\.fermeALaConfirmation\(selected\) \?\? undefined\} onClick=\{\(\) => patchSelected\(\{ status: 'confirmé' \}\)\}/.test(fac),
+  /* 1er décembre 2026 (C12) : « Confirmer et créer le rendez-vous » devient
+     « Planifier la séance » (la fenêtre du rendez-vous, sans pose d'office) ;
+     la porte garde son accord. */
+  /disabled=\{!!remise\.fermeALaConfirmation\(selected\)\} title=\{remise\.fermeALaConfirmation\(selected\) \?\? undefined\} onClick=\{\(\) => planifierLaSeance\(selected\)\}/.test(fac),
   /disabled=\{!!remise\.fermeALaFacture\(selected\)\}\n\s*title=\{remise\.fermeALaFacture\(selected\) \?\? undefined\}/.test(fac),
   /const refusDeLaRemise = remise\.refuseLEnregistrement\(d, editing\.mode === 'edit' \? invoices\.find\(\(i\) => i\.id === d\.id\) : undefined, invoicesStore\.get\(\)\);\n\s*if \(refusDeLaRemise\) \{ toast\(refusDeLaRemise\); return; \}\n\s*if \(editing\.mode === 'new'\) setInvoices/.test(entre(fac, 'const saveDraft = ', 'const deleteDoc = ')),
 ]);

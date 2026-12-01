@@ -84,7 +84,8 @@ import { useTheme } from './theme';
 import { t, locale, langue, useLangue, changeLaLangue, anglaisPropose, prix, motsDeDate } from './i18n';
 import { SonCollier } from './SonCollier';
 import { BoutiqueGamme, estCommandeBoutique } from './Boutique';
-import { nomEtEnClair } from '../../shared/en-clair-pur';
+import { enClairDuLibelle, nomEtEnClair } from '../../shared/en-clair-pur';
+import { laSuiteDuDevis, lignesDites, pieceTelleQuEnvoyee } from '../../shared/devis-lisible-pur';
 
 /* Les cinq onglets de Ma Couronne + le panneau de notifications. */
 
@@ -2194,6 +2195,8 @@ const ORDER_STATUS: Record<Invoice['status'], { label: string; cls: string }> = 
   'envoyée': { label: 'Reçue par la maison', cls: 'mc-stchip--wait' },
   'acceptée': { label: 'Confirmée', cls: 'mc-stchip--info' },
   'payée': { label: 'Réglée', cls: 'mc-stchip--ok' },
+  /* Le devis refusé (1er décembre 2026, C12) : il se dit sans reproche. */
+  'refusée': { label: 'Non retenu', cls: '' },
 };
 
 /** L'ÉTAT D'UNE COMMANDE DE LA BOUTIQUE — 22 octobre 2026 : la Maison la
@@ -2343,7 +2346,42 @@ export function Notifications({ onClose, onOpenRdv }: { onClose: () => void; onO
                 <span className="mc-notif__time">{jourDit(d.date)}</span>
               </div>
               <div className="mc-notif__msg">{t(motPourElle(d, todayIso()))}</div>
-              <div className="mc-notif__total">{prix(invoiceTotal(d), currency)}</div>
+              {/* LE DEVIS LISIBLE (1er décembre 2026, C12) : ce qui sera fait et ce que
+                  chaque ligne couvre, la visio ou la privée à part, puis la suite.
+                  Elle lit la version que la Maison lui a envoyée. */}
+              {(() => {
+                const parti = pieceTelleQuEnvoyee(d) ?? d;
+                const { intervention, evaluation } = lignesDites(parti, (x) => prix(x, currency), (lib) => enClairDuLibelle(lib, services));
+                const suite = laSuiteDuDevis(d, 'couronne');
+                return (
+                  <>
+                    {intervention.length > 0 && (
+                      <div className="mc-notif__devis">
+                        <span className="mc-notif__devis-titre">{t('Ce qui sera fait')}</span>
+                        {intervention.map((l, i) => (
+                          <div key={`i-${i}`} className="mc-notif__devis-ligne">
+                            <span>{l.qty > 1 ? `${l.qty} × ` : ''}{t(l.nom)}{l.couvre ? <small>{t(l.couvre)}</small> : null}</span>
+                            <span className="num">{l.montant}</span>
+                          </div>
+                        ))}
+                        {evaluation.map((l, i) => (
+                          <div key={`e-${i}`} className="mc-notif__devis-ligne">
+                            <span>{l.nom}<small>{t(l.couvre)}</small></span>
+                            <span className="num">{l.montant === 'offerte' ? t('offerte') : l.montant}</span>
+                          </div>
+                        ))}
+                      </div>
+                    )}
+                    <div className="mc-notif__total">{prix(invoiceTotal(parti), currency)}</div>
+                    {suite && (
+                      <div className="mc-notif__devis">
+                        <span className="mc-notif__devis-titre">{t('La suite')}</span>
+                        <span>{t(suite)}</span>
+                      </div>
+                    )}
+                  </>
+                );
+              })()}
               {/* Un devis vaut quinze jours (17 novembre 2026) : sa date se lit tant qu'il attend. */}
               {geste && validiteDite(d) && (
                 <div className="mc-notif__time" style={{ marginTop: 4 }}>{t('Valable jusqu’au {date}', { date: dateDansLaPhrase(dernierJourValable(d)) })}</div>

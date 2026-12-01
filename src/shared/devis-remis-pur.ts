@@ -390,13 +390,15 @@ export const motDuLienDeLAcompte = (appel: string, acompte: string, lien: string
 
 /* ── UN DEVIS PAR CONSULTATION ────────────────────────────────────────── */
 
-/** La pièce déjà née de cette consultation (devis, ou facture née de lui), la plus récente. */
-export function pieceDeLaConsultation<T extends { id: string; date: string; number?: string; consultationId?: string }>(
+/** La pièce déjà née de cette consultation (devis, ou facture née de lui), la plus récente.
+    Un devis REFUSÉ (1er décembre 2026, C12) n'est plus « son » devis : la
+    Maison en propose un autre, qui garde la consultation. */
+export function pieceDeLaConsultation<T extends { id: string; date: string; number?: string; consultationId?: string; status?: string }>(
   pieces: readonly T[], consultationId: string, saufId?: string,
 ): T | undefined {
   if (!consultationId) return undefined;
   return pieces
-    .filter((p) => p.consultationId === consultationId && p.id !== saufId)
+    .filter((p) => p.consultationId === consultationId && p.id !== saufId && p.status !== 'refusée')
     .sort((a, b) => b.date.localeCompare(a.date) || String(b.number ?? '').localeCompare(String(a.number ?? '')))[0];
 }
 

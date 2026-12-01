@@ -13,8 +13,8 @@ import { maisonNom, maisonRaisonAu, signeLeMessage, DEVISE_COMPLETE } from '../.
 import { useServices } from '../../../../shared/catalog';
 import { useClients, useFamilies } from '../../../../shared/clients';
 import { payerClientIdOf } from '../../../../shared/accounts';
-import { Avatar, ClientPicker, RdvModal, alignerFacturesDuRituel, facturesQuiAttendent, frDay, frShortAn, tarifsDuRituel, todayISO, useServicesById, type EcartDeConformite } from '../clients/_shared';
-import { useModelBands, useBandSets, TAUX_DE_REMISE, francsDuGeste } from '../../../../shared/pricing';
+import { Avatar, ClientPicker, RdvModal, type RdvInitial, alignerFacturesDuRituel, facturesQuiAttendent, frDay, frShortAn, tarifsDuRituel, todayISO, useServicesById, type EcartDeConformite } from '../clients/_shared';
+import { useModelBands, useBandSets, TAUX_DE_REMISE, francsDuGeste, personalPriceXof, pricingOf } from '../../../../shared/pricing';
 import { useCategories, useProducts } from '../../../../shared/catalog';
 import { Modal, toast, Field, Input } from '../../../../ds/components';
 import { rewindPaymentForDeletedInvoice } from '../clients/actions';
@@ -31,7 +31,7 @@ import { LienDeLAcompte, PanneauDeLaRemise, PastilleDeLaRemise, RemiseDuBrouillo
 import { depositRateFor } from '../../../../shared/settings';
 import { clienteDeLaConsultation, deductionDeLaConsultation, lignesDuDevisEstime, motDuDevisEstime, motDuDevisFerme } from '../../../../shared/devis-de-la-consultation-pur';
 import { fmtDateFr, useLaPieceEnPdf, detailPorte } from './pdf-de-la-piece';
-import { nomEtEnClair } from '../../../../shared/en-clair-pur';
+import { enClairDe, nomEtEnClair } from '../../../../shared/en-clair-pur';
 import { BoutonDuPoint, FenetreDuPoint } from './FenetreDuPoint';
 import { filStore, nouveauMessage } from '../../../../shared/fil';
 import { useAuth, useStaff as useMaTete } from '../../../../shared/auth';
@@ -59,6 +59,16 @@ import { familleDeTrace, traceAEcrire, traceDite, traceSuffit, type TraceDuMoyen
 import { avecLesMoyensDeLaMaison, caisseProposee, deviseDuMoyen, poseLaCaisse } from '../../../../shared/caisses-des-caissiers-pur';
 import { caissesPourCorriger } from '../../../../shared/tri-des-caisses-pur';
 import { ChampsDeLaTrace, VoirLaPhoto } from './TraceDuMoyen';
+import { demandesStore } from '../../../../shared/demandes';
+import { useVisiosDeLaRemise } from '../../../../shared/devis-remis';
+import { jourDeLInstant } from '../../../../shared/devis-remis-pur';
+import { useDossiers } from '../../prochaine-action/useDossiers';
+import { useDeclareLeContexte } from '../../prochaine-action/contexte-de-l-ecran';
+import {
+  changeDepuisLEnvoi, devisApresLaSeance, dupliqueEnBrouillon, evaluationDite, figeLEnvoi, laSuiteDuDevis, ligneDeLaPrivee, ligneDeLaVisio,
+  ligneDuCatalogue, marqueLaRelance, motDeLaRelance, papierDuDevis, pieceTelleQuEnvoyee, prixConvenuDit, refuseLeDevis, refusDit,
+  relanceDuDevisDue, remisesDuDevis, seanceAPlanifier, seanceDuDevis, seanceDuDevisAPoser, seFacture,
+} from '../../../../shared/devis-lisible-pur';
 
 /* Factures & devis — documents de marque à âme. Six thèmes émotionnels,
    remises par ligne et globale, conversion devis → facture, impression.
@@ -118,7 +128,8 @@ const DISC_OPTIONS = [0, ...TAUX_DE_REMISE, 30].sort((a, b) => a - b);
    vit « estimé », « à valider », « accepté » puis « confirmé » ; une facture ne
    connaît que brouillon, envoyée, payée. L'état présent d'une pièce reste
    toujours dans la liste, même s'il n'appartient plus à son registre. */
-const ETATS_DU_DEVIS: Invoice['status'][] = ['brouillon', 'estimé', 'à valider', 'envoyée', 'acceptée', 'confirmé'];
+/* « refusée » — 1er décembre 2026 (C12) : elle a dit non. */
+const ETATS_DU_DEVIS: Invoice['status'][] = ['brouillon', 'estimé', 'à valider', 'envoyée', 'acceptée', 'confirmé', 'refusée'];
 const ETATS_DE_LA_FACTURE: Invoice['status'][] = ['brouillon', 'envoyée', 'payée'];
 /** Les paramètres de l'adresse À L'INSTANT, lus dans la barre et non dans le
     rendu : le Trône route par le dièse, et le rendu peut avoir une écriture de
@@ -161,6 +172,8 @@ type EditState = { mode: 'new' | 'edit'; draft: Invoice };
 
 export default function Factures() {
   const { branch, currency } = useBranch();
+  /** Un montant en XOF, dit dans la devise de la branche. */
+  const argent = (xof: number): string => fmtMoney(xof, currency);
   /* 50 % et 100 % : la direction seulement (10 octobre 2026). Une remise déjà
      posée reste lisible dans le menu, même pour l'équipe. */
   const estDirection = useEstDirection();
@@ -383,8 +396,13 @@ export default function Factures() {
     setOnglet((o) => (o === voulu ? o : voulu));
   }, [selected?.id, selected?.kind]); // eslint-disable-line react-hooks/exhaustive-deps
 
+  /* LA VERSION PARTIE, À RELIRE (1er décembre 2026, C12) : un devis modifié
+     depuis son envoi montre, sur demande, ce qu'elle a reçu. Rien ne s'écrit. */
+  const [voirLaVersionPartie, setVoirLaVersionPartie] = useState(false);
+  useEffect(() => { setVoirLaVersionPartie(false); }, [selectedId]);
+  const versionPartie = !editing && voirLaVersionPartie && selected ? pieceTelleQuEnvoyee(selected) : null;
   /* Document affiché dans l’aperçu vivant : le brouillon en cours d’édition, sinon la sélection. */
-  const active = editing ? editing.draft : selected;
+  const active = editing ? editing.draft : versionPartie ?? selected;
 
   /* Position GPS partagée par la cliente (livraison Ma Couronne) — ouvre l'itinéraire. */
   const geoDest = selected ? geoDestFromNote(selected.note) : null;
@@ -737,68 +755,85 @@ export default function Factures() {
   const patchDraft = (patch: Partial<Invoice>) =>
     setEditing((e) => (e ? { ...e, draft: { ...e.draft, ...patch } } : e));
 
-  /* Devis confirmé → rendez-vous dans le Carnet. Les lignes dont le libellé correspond
-     à une prestation du catalogue deviennent les services du RDV (qté comprise) ; il
-     est posé à un créneau par défaut (aujourd’hui 09:00, « en attente » à planifier).
-
-     UN SEUL RENDEZ-VOUS PAR DEVIS, LU DES DEUX CÔTÉS — 13 novembre 2026. Le devis
+  /* UN SEUL RENDEZ-VOUS PAR DEVIS, LU DES DEUX CÔTÉS — 13 novembre 2026. Le devis
      mémorise `apptId`, le rendez-vous mémorise `devisId`. Le 13 novembre, un devis
      accepté a perdu son `apptId` (cause non trouvée) : le réenregistrer aurait
      ouvert un second rendez-vous. On regarde donc les deux sens, et pour les
-     rendez-vous nés avant ce jour, la note qu'ils portent (« Devis MND-D-… »). */
-  const rendezVousDuDevis = (devis: Invoice): Appointment | undefined => {
-    const tous = appointmentsStore.get();
-    return (devis.apptId ? tous.find((a) => a.id === devis.apptId) : undefined)
-      ?? tous.find((a) => a.devisId === devis.id)
-      ?? tous.find((a) => a.clientId === devis.clientId && !!devis.number && (a.note ?? '').includes(`Devis ${devis.number} `));
+     rendez-vous nés avant ce jour, la note qu'ils portent (« Devis MND-D-… »).
+     La règle vit dans `seanceDuDevis` (devis-lisible-pur, 1er décembre 2026) :
+     le devis en direct porte déjà l'`apptId` du fauteuil, qui n'est pas sa séance. */
+  const rendezVousDuDevis = (devis: Invoice): Appointment | undefined => seanceDuDevis(devis, appointmentsStore.get());
+
+  /* ══ « PLANIFIER LA SÉANCE » — 1er décembre 2026 (C12) ══════════════════
+     « À l'acceptation : Planifier la séance » (Yéman). Le rendez-vous ne se
+     pose plus d'office aujourd'hui à 09:00, « en attente » : la fenêtre du
+     rendez-vous s'ouvre, la cliente, les prestations du devis, ses remises et
+     une note déjà remplies, et la Maison CHOISIT le jour. Le rendez-vous posé
+     porte `devisId` ; la pièce prend son `apptId` et passe « confirmé ». */
+  const [seanceDe, setSeanceDe] = useState<{ devisId: string; initial: RdvInitial } | null>(null);
+  const relieLaSeance = (devis: Invoice, rdv: Appointment) => {
+    const apres = devisApresLaSeance(devis, rdv.id);
+    setInvoices((prev) => prev.map((i) => (i.id === devis.id ? { ...i, ...apres } : i)));
+    if (rdv.devisId !== devis.id) appointmentsStore.set((prev) => prev.map((a) => (a.id === rdv.id ? { ...a, devisId: devis.id } : a)));
   };
   const convertDevisToAppt = (devis: Invoice) => {
-    if (!devis.clientId) { setWaHint('Rattachez une cliente au devis pour créer le rendez-vous.'); return; }
+    if (!devis.clientId && !devis.forClientId) { setWaHint('Rattachez une cliente au devis pour planifier la séance.'); return; }
     const deja = rendezVousDuDevis(devis);
     if (deja) {
       /* Le lien perdu se repose ; aucun second rendez-vous. */
-      if (devis.apptId !== deja.id) setInvoices((prev) => prev.map((i) => (i.id === devis.id ? { ...i, apptId: deja.id } : i)));
-      if (deja.devisId !== devis.id) appointmentsStore.set((prev) => prev.map((a) => (a.id === deja.id ? { ...a, devisId: devis.id } : a)));
+      relieLaSeance(devis, deja);
       return;
     }
-    const svcIds: string[] = [];
-    devis.lines.forEach((l) => {
-      const svc = services.find((s) => s.name === l.label);
-      if (svc) for (let n = 0; n < Math.max(1, l.qty); n++) svcIds.push(svc.id);
-    });
-    const acompte = acompteDuDevis(devis.lines, (nom) => services.find((s) => s.name === nom)?.id, depositRateFor, devis.globalDiscountPct, devis.globalDiscountXof ?? 0);
-    const t = new Date();
-    const todayIso = `${t.getFullYear()}-${String(t.getMonth() + 1).padStart(2, '0')}-${String(t.getDate()).padStart(2, '0')}`;
-    const appt: Appointment = {
-      id: `apt-${uid()}`,
-      branchId: devis.branchId || branch.id,
-      clientId: devis.clientId,
-      clientName: devis.clientName ?? clientOf(devis)?.name,
-      serviceIds: svcIds,
-      date: todayIso,
-      time: '09:00',
-      master: devis.master ?? branch.masters[0] ?? '',
-      status: 'en attente',
-      discountPct: devis.globalDiscountPct || undefined,
-      discountXof: devis.globalDiscountXof || undefined, // la remise en CFA suit le devis
-      /* L'ACOMPTE (la Consultation, lot 4) : chaque ligne reconnue à SON taux, au prix du devis.
-         Demandé, jamais « reçu » : seul le serveur ou le comptoir le confirme. */
-      ...(acompte > 0 ? { depositXof: acompte } : {}),
-      note: `Devis ${devis.number} confirmé, à planifier${svcIds.length === 0 ? ' (prestations à préciser)' : ''}.`,
-      source: 'trone',
-      devisId: devis.id,
-    };
-    appointmentsStore.set((prev) => [...prev, estampilleLaPose(appt)]);
-    setInvoices((prev) => prev.map((i) => (i.id === devis.id ? { ...i, apptId: appt.id } : i)));
-    setWaHint(acompte > 0
-      ? `Devis confirmé → rendez-vous créé dans le Carnet, avec un acompte de ${fmtMoney(acompte, currency)} à recevoir. Planifiez le créneau.`
-      : 'Devis confirmé → rendez-vous créé dans le Carnet. Planifiez le créneau, puis finalisez le paiement.');
+    setSeanceDe({ devisId: devis.id, initial: seanceDuDevisAPoser(devis, (nom) => services.find((s) => s.name === nom)?.id) });
+  };
+  const planifierLaSeance = convertDevisToAppt;
+  /* La fenêtre se referme : la séance posée (le rendez-vous porte le devis) se relie. */
+  const finDeLaSeance = () => {
+    const s = seanceDe;
+    setSeanceDe(null);
+    if (!s) return;
+    const devis = invoicesStore.get().find((i) => i.id === s.devisId);
+    if (!devis) return;
+    const rdv = rendezVousDuDevis(devis);
+    if (rdv) {
+      relieLaSeance(devis, rdv);
+      /* L'ACOMPTE DE LA SÉANCE SUIT LE DEVIS (la Consultation, lot 4 ; 17 novembre
+         2026) : chaque ligne reconnue à SON taux, au prix du devis, ses remises
+         en francs comprises. Demandé, jamais « reçu » : seul le serveur ou le
+         comptoir le confirme. Une séance dont l'acompte est déjà reconnu ne bouge pas. */
+      const acompte = acompteDuDevis(devis.lines, (nom) => services.find((s) => s.name === nom)?.id, depositRateFor, devis.globalDiscountPct, devis.globalDiscountXof ?? 0);
+      if (!rdv.depositConfirmed && rdv.devisId === devis.id) {
+        appointmentsStore.set((prev) => prev.map((a) => (a.id === rdv.id ? { ...a, ...(acompte > 0 ? { depositXof: acompte } : {}) } : a)));
+      }
+      setWaHint(acompte > 0
+        ? `Séance posée au Carnet, le ${frDay(rdv.date)} à ${rdv.time}, avec un acompte de ${fmtMoney(acompte, currency)} à recevoir : le devis est confirmé.`
+        : `Séance posée au Carnet, le ${frDay(rdv.date)} à ${rdv.time} : le devis est confirmé.`);
+    } else {
+      setWaHint('Aucune séance posée : « Planifier la séance » rouvre la fenêtre.');
+    }
   };
 
   const {
     payeurDe, clientOf, clientNameOf, prenomOf, appelOf, payeurAutreQue, clientNameForPdf,
-    defaultNoteFor, contenuDeLaLigne, enClairDeLaLigne, buildPdfData, reglagesMnd, sousLeVerrou,
+    defaultNoteFor, contenuDeLaLigne, enClairDeLaLigne, buildPdfData: papierDeLaPiece, reglagesMnd, sousLeVerrou,
   } = useLaPieceEnPdf();
+  /* LE PAPIER DU DEVIS (1er décembre 2026, C12) : la visio ou la privée dite
+     sur sa ligne, la déduction hors du bloc des remises, et la suite. Une
+     facture passe telle quelle. */
+  const buildPdfData = (d: Invoice): InvoicePdfData => papierDuDevis(papierDeLaPiece(d), d, (n) => fmtMoney(n, currency));
+
+  /* « CRÉER » SUIT L'ÉCRAN (choix C03) : un devis ouvert déclare sa cliente,
+     son dossier et ses prestations ; le menu Créer les reprend. Un devis neuf
+     déclare sa cliente et son dossier, pas encore d'identifiant. */
+  const devisALEcran = editing ? (editing.draft.kind === 'devis' ? editing.draft : null) : selected?.kind === 'devis' ? selected : null;
+  const teteDuDevis = devisALEcran ? devisALEcran.forClientId ?? devisALEcran.clientId : '';
+  const serviceIdsDuDevis = devisALEcran ? devisALEcran.lines.map((l) => l.serviceId).filter((x): x is string => !!x) : [];
+  useDeclareLeContexte(devisALEcran ? {
+    ...(teteDuDevis ? { clientId: teteDuDevis, prenom: prenomOf(devisALEcran) } : {}),
+    ...(editing?.mode !== 'new' ? { devisId: devisALEcran.id } : {}),
+    ...(devisALEcran.dossierId ? { dossierId: devisALEcran.dossierId } : {}),
+    ...(serviceIdsDuDevis.length ? { serviceIds: serviceIdsDuDevis } : {}),
+  } : null);
   /* La ligne dite à l'écran comme sur le PDF : son nom écrit, puis les mots
      en clair de la prestation de ce nom (1er décembre 2026). La pièce, elle,
      garde son libellé tel quel. */
@@ -810,10 +845,22 @@ export default function Factures() {
      Imprimer, PDF), qui le marque remis ; et la pièce déjà née d'une
      consultation, qui se rouvre plutôt qu'un second devis. */
   const remise = useLaPorteDeLaRemise({
-    ecris: (id, marque) => setInvoices((prev) => prev.map((i) => (i.id === id ? { ...i, ...marque } : i))),
+    ecris: (id, marque) => setInvoices((prev) => prev.map((i) => (i.id === id ? avecLaVersionQuiPart({ ...i, ...marque }) : i))),
     qui: monNomFil,
     dit: (mot) => { toast(mot); setWaHint(mot); },
   });
+  /* ══ LA VERSION QUI PART — 1er décembre 2026 (C12) ══════════════════════
+     « Un devis envoyé garde ses lignes et ses tarifs tels qu'ils sont partis. »
+     Chaque sortie du devis (la remise, WhatsApp, le PDF, l'impression) fige
+     la version qui part ; une sortie du même devis ne réécrit rien. Modifié
+     ensuite, la version partie reste lisible tant qu'il n'est pas renvoyé. */
+  function avecLaVersionQuiPart(d: Invoice): Invoice {
+    return { ...d, ...figeLEnvoi(d, new Date().toISOString(), monNomFil) };
+  }
+  const figeLaSortie = (doc: Invoice) => {
+    const marque = figeLEnvoi(doc, new Date().toISOString(), monNomFil);
+    if ('envoye' in marque && marque.envoye) setInvoices((prev) => prev.map((i) => (i.id === doc.id ? { ...i, ...marque } : i)));
+  };
   useUnDevisParConsultation({
     neuf: editing?.mode === 'new' ? editing.draft : null,
     argent: (n) => fmtMoney(n, currency),
@@ -827,6 +874,7 @@ export default function Factures() {
     if (!doc) return;
     await invoicePdf(avecLaValidite(buildPdfData(doc), doc));
     setWaHint('PDF téléchargé.');
+    figeLaSortie(doc);
   };
 
   const branchClients = clients.filter((c) => c.branchId === branch.id && !c.archived);
@@ -857,12 +905,62 @@ export default function Factures() {
     });
 
   /* Ouvre l’éditeur — mode création (document neuf, non enregistré). */
-  const openNew = (kind: Invoice['kind']) => {
+  /* `avec` (1er décembre 2026) : un devis neuf qui naît d'une adresse
+     (`VERS.nouveauDevis`) arrive avec sa cliente, son dossier et la ligne de
+     sa visio. */
+  const openNew = (kind: Invoice['kind'], avec?: Partial<Invoice>) => {
     setOnglet(kind === 'devis' ? 'devis' : 'factures');
-    setEditing({ mode: 'new', draft: blankDraft(kind) });
+    setEditing({ mode: 'new', draft: { ...blankDraft(kind), ...(avec ?? {}) } });
     setStatusFilter('tous');
     setQ('');
   };
+
+  /* ══ LE DEVIS D'UNE DEMANDE — 1er décembre 2026 (La prochaine action) ═══
+     `/factures?nouveau=devis&client=<id>&dossier=<id>` (`VERS.nouveauDevis`) :
+     un devis neuf, la cliente remplie, rattaché à son dossier (une ligne de
+     la table `demandes`, lue sans la modifier). Le dossier porte-t-il une
+     consultation, c'est le chemin « devis de la consultation » qui s'ouvre,
+     avec la privée déduite ; une visio sans consultation donne sa ligne,
+     offerte. */
+  const dossiers = useDossiers();
+  const visiosDeLaMaison = useVisiosDeLaRemise();
+  const leDossier = (dossierId: string) => {
+    const d = dossierId ? dossiers.find((x) => x.id === dossierId) : undefined;
+    const ligne = dossierId ? demandesStore.get().find((x) => x.id === dossierId) : undefined;
+    const lu = (ligne ?? {}) as { clientId?: string; consultationId?: string; visioId?: string };
+    return {
+      clientId: d?.clientId ?? lu.clientId,
+      consultationId: d?.liens.consultationId ?? lu.consultationId,
+      visioId: d?.liens.visioId ?? lu.visioId,
+    };
+  };
+  /** La ligne de la visio d'une consultation ou d'un dossier, si elle n'est ni manquée ni annulée. */
+  const ligneDeSaVisio = (visioId: string | undefined, debut?: string): InvoiceLine[] => {
+    if (!visioId) return [];
+    const v = visiosDeLaMaison.find((x) => x.id === visioId);
+    if (v && /manqu|annul/.test(v.statut)) return [];
+    const quand = debut ?? v?.debut;
+    return quand ? [ligneDeLaVisio(`il-${uid()}`, quand)] : [];
+  };
+  /** La ligne de la consultation privée réglée : son jour (son rendez-vous au Carnet, sinon son paiement). */
+  const ligneDeSaPrivee = (c: { paidXof: number; payeLe?: string; createdAt: string; rdvId?: string }): InvoiceLine[] => {
+    if (!((Number(c.paidXof) || 0) > 0)) return [];
+    const rdv = c.rdvId ? appointments.find((a) => a.id === c.rdvId) : undefined;
+    return [ligneDeLaPrivee(`il-${uid()}`, rdv?.date ?? jourDeLInstant(c.payeLe ?? c.createdAt), c.paidXof)];
+  };
+  /** Le dossier et la cliente que l'adresse nomme (`&dossier=`, `&client=`), pour un devis. */
+  const laDemandeDeLAdresse = (k: string | null) => {
+    const dossierId = k === 'devis' ? params.get('dossier') ?? '' : '';
+    const dos = leDossier(dossierId);
+    return { dossierId, dos, pour: (k === 'devis' ? params.get('client') : '') || dos.clientId || '' };
+  };
+  const laConsultation = (id: string | null | undefined) => (id ? consultationsQueueStore.get().find((o) => o.id === id) : undefined);
+  /** Les lignes de l'estimation, avec leur prestation et ce qu'elle couvre. */
+  const lignesDeLEstimation = (c: Parameters<typeof lignesDuDevisEstime>[0]): InvoiceLine[] =>
+    lignesDuDevisEstime(c).map((l) => {
+      const s = l.serviceId ? services.find((x) => x.id === l.serviceId) : undefined;
+      return s ? { ...ligneDuCatalogue(s, { id: `il-${uid()}` }), label: l.label, unitXof: l.unitXof } : ligneFacture(l.label, l.unitXof);
+    });
   /* Ouvre le MÊME éditeur pré-rempli avec un document existant — mode modification.
      On amène l'éditeur à l'écran (comme un clic sur la ligne), sinon « Modifier »
      depuis la liste ouvrait l'éditeur hors du champ de vision — l'impression que le
@@ -879,6 +977,20 @@ export default function Factures() {
      Les locks comptés se lisent sous la ligne (« 100 locks »), sans prix.
      Un geste de la Maison s'écrit comme sur une pièce née d'un rituel : le
      prix plein, et sa remise de ligne (des francs pour un geste en francs). */
+  /* LE PRIX CONVENU SUR LA LIGNE — 1er décembre 2026 (C12). Quand le tarif de
+     la ligne EST le prix ferme de sa fiche (`Client.prixFixes`), la ligne garde
+     ce qu'elle aurait coûté sans l'accord, au juge de la Caisse (son barème,
+     ses locks) : l'équipe lit « Prix convenu : X F au lieu de Y F ». La fiche
+     ne garde ni la date ni la raison d'un accord : « posé sur sa fiche ». */
+  const prixConvenuDeLaLigne = (clientId: string, serviceId: string | undefined, unitXof: number, locks = 0): InvoiceLine['prixConvenu'] | undefined => {
+    const tete = clients.find((c) => c.id === clientId);
+    const svc = serviceId ? services.find((s) => s.id === serviceId) : undefined;
+    const v = svc ? tete?.prixFixes?.[svc.id] : undefined;
+    if (!svc || !tete || typeof v !== 'number' || !(v > 0) || Math.round(v) !== Math.round(unitXof)) return undefined;
+    const sansAccord = personalPriceXof(svc, pricingOf({ ...tete, prixFixes: undefined, prixTenus: undefined, ...(locks > 0 ? { lockCount: locks } : {}) }, bands, sets, cats), services, produits);
+    return sansAccord !== Math.round(v) ? { xof: Math.round(v), sansAccordXof: sansAccord } : undefined;
+  };
+
   const ouvrirLeBrouillonDuDevis = ({ clientId, propose }: BrouillonDuDevis) => {
     setOnglet('devis');
     setStatusFilter('tous');
@@ -893,10 +1005,18 @@ export default function Factures() {
              francs : le menu montrerait un autre taux que celui qui est compté. */
           const auMenu = DISC_OPTIONS.includes(l.gestePct);
           const gesteXof = l.gesteXof + (auMenu ? 0 : Math.round((l.qty * l.unitXof * l.gestePct) / 100));
+          /* LA LIGNE GARDE SA PRESTATION, CE QU'ELLE COUVRE, SON PRIX CONVENU
+             ET LA RAISON DE L'ASSISTANT (1er décembre 2026, C12). */
+          const enClair = enClairDe(services.find((s) => s.id === l.serviceId));
+          const convenu = prixConvenuDeLaLigne(clientId, l.serviceId, l.unitXof, l.locks);
           return {
             ...ligneFacture(l.label, l.unitXof, l.qty, auMenu ? l.gestePct : 0),
             ...(gesteXof > 0 ? { discountXof: gesteXof } : {}),
             ...(l.locks > 0 ? { detail: [`${l.locks} locks`] } : {}),
+            ...(l.serviceId ? { serviceId: l.serviceId } : {}),
+            ...(enClair ? { enClair } : {}),
+            ...(convenu ? { prixConvenu: convenu } : {}),
+            ...(l.raison?.trim() ? { raison: l.raison.trim() } : {}),
           };
         }),
         globalDiscountXof: propose.remiseXof > 0 ? propose.remiseXof : undefined,
@@ -919,16 +1039,17 @@ export default function Factures() {
     /* LE DEVIS ESTIMÉ NÉ D'UNE CONSULTATION — 13 novembre 2026 (lot 2) :
        `?nouveau=devis&consultation=<id>` ouvre le brouillon pré-rempli. */
     const cid = params.get('consultation');
-    const cle = cid ? `${k}:${cid}` : k;
+    const { dossierId, pour, dos } = laDemandeDeLAdresse(k);
+    const cle = [k, cid, dossierId, pour].filter(Boolean).join(':');
     if (k !== 'facture' && k !== 'devis') { dejaCreePour.current = null; return; }
     if (dejaCreePour.current !== cle) {
       dejaCreePour.current = cle;
-      const c = cid && k === 'devis' ? consultationsQueueStore.get().find((o) => o.id === cid) : undefined;
+      const c = k === 'devis' ? laConsultation(cid || dos.consultationId) : undefined;
       if (c) {
-        const cliente = clienteDeLaConsultation(c, clients);
+        const cliente = clients.find((x) => x.id === pour) ?? clienteDeLaConsultation(c, clients);
         /* LE DEVIS FERME (lot 3) : `&ferme=1`, depuis la file C. À valider par
            elle, la consultation réglée déduite en remise nommée. */
-        const ferme = params.get('ferme') === '1';
+        const ferme = params.get('ferme') === '1' || (!cid && (Number(c.paidXof) || 0) > 0);
         const deduction = ferme ? deductionDeLaConsultation(c) : null;
         setOnglet('devis');
         setStatusFilter('tous');
@@ -942,7 +1063,9 @@ export default function Factures() {
             consultationId: c.id,
             clientId: cliente?.id ?? '',
             ...(cliente ? {} : { clientName: c.client.name }),
-            lines: lignesDuDevisEstime(c).map((l) => ligneFacture(l.label, l.unitXof)),
+            /* La visio ou la privée a sa ligne à part (C12) ; la privée reste déduite par sa remise nommée. */
+            lines: [...lignesDeLEstimation(c), ...(deduction ? ligneDeSaPrivee(c) : ligneDeSaVisio(c.visio?.id, c.visio?.debut))],
+            ...(dossierId ? { dossierId } : {}),
             ...(deduction ?? {}),
             note: ferme ? motDuDevisFerme(c, (n) => fmtMoney(n, currency)) : motDuDevisEstime(c, (n) => fmtMoney(n, currency)),
           },
@@ -950,6 +1073,12 @@ export default function Factures() {
         setWaHint(ferme
           ? 'Devis ferme préparé depuis la consultation privée : ajustez les lignes devant les témoins ; la consultation réglée est déduite.'
           : 'Brouillon préparé depuis la consultation gratuite : chaque ligne au bas de sa fourchette, à ajuster avant de créer.');
+      } else if (k === 'devis' && (pour || dossierId)) {
+        openNew(k, {
+          ...(pour ? { clientId: pour } : {}),
+          ...(dossierId ? { dossierId } : {}),
+          lines: ligneDeSaVisio(dos?.visioId),
+        });
       } else {
         openNew(k);
       }
@@ -958,10 +1087,23 @@ export default function Factures() {
        endroit (la règle de l'onglet et de l'adresse, plus haut), qui repart
        de l'adresse de la barre et ne perd donc pas cette écriture. */
     const reste = adresseVivante();
-    reste.delete('nouveau'); reste.delete('consultation'); reste.delete('ferme');
+    reste.delete('nouveau'); reste.delete('consultation'); reste.delete('ferme'); reste.delete('client'); reste.delete('dossier');
     setParams(reste, { replace: true });
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [params]);
+
+  /** Le refus et l'envoi posés à la main dans l'éditeur (le menu « Statut »). */
+  const marqueLEtatDuDevis = (d: Invoice, avant: Invoice | undefined): Invoice => {
+    if (d.kind !== 'devis') return d;
+    const quand = new Date().toISOString();
+    if (d.status === 'refusée') return d.refus ? d : { ...d, refus: { le: quand, par: monNomFil } };
+    /* Un refus levé à la main ne laisse pas sa marque derrière lui. */
+    const sansRefus: Invoice = d.refus ? { ...d, refus: undefined } : d;
+    if (sansRefus.status === 'envoyée' && avant?.status !== 'envoyée' && !sansRefus.envoye) {
+      return { ...sansRefus, ...figeLEnvoi(figeLesRemisesDeLaPiece(sansRefus, avant ?? null), quand, monNomFil) };
+    }
+    return sansRefus;
+  };
 
   /* Enregistre : ajoute (création) ou remplace par id (modification). */
   const saveDraft = () => {
@@ -979,9 +1121,12 @@ export default function Factures() {
        les ventes au comptoir venaient s'empiler. La Caisse, elle, le traduit
        depuis toujours (`clientId: ''` + `clientName`) — on fait pareil ici.
        Une cliente de passage, elle, a désormais une vraie fiche. */
-    const dBrut = editing.draft.clientId === 'walkin'
+    const dWalk = editing.draft.clientId === 'walkin'
       ? { ...editing.draft, clientId: '', clientName: editing.draft.clientName ?? 'Walk-in' }
       : editing.draft;
+    /* L'ÉTAT DU DEVIS SE MARQUE (1er décembre 2026, C12) : « refusée » porte sa
+       date et qui l'a noté ; « envoyée » à la main fige la version qui part. */
+    const dBrut = marqueLEtatDuDevis(dWalk, editing.mode === 'edit' ? invoices.find((i) => i.id === dWalk.id) : undefined);
     /* L'ARRONDI DES REMISES EN % (7 novembre 2026) : un pourcentage posé ici
        monte au 500 F supérieur et s'écrit en francs ; ceux que la pièce portait
        déjà, inchangés, restent tels quels (le passé ne bouge pas). */
@@ -1091,6 +1236,18 @@ export default function Factures() {
   const addServiceLine = (svcId: string) => {
     const svc = services.find((s) => s.id === svcId);
     if (!svc) return;
+    /* LE DEVIS LISIBLE (1er décembre 2026, C12) : sur un devis, la ligne du
+       catalogue porte sa prestation, ce qu'elle couvre, et le prix convenu
+       de sa fiche s'il y en a un. Une facture garde la ligne d'avant. */
+    if (editing?.draft.kind === 'devis') {
+      const tete = editing.draft.forClientId ?? editing.draft.clientId;
+      const fixe = clients.find((c) => c.id === tete)?.prixFixes?.[svc.id];
+      const ligne = ligneDuCatalogue(svc, { id: `il-${uid()}`, prixConvenuXof: typeof fixe === 'number' && fixe > 0 ? fixe : undefined });
+      const convenu = prixConvenuDeLaLigne(tete, svc.id, ligne.unitXof);
+      const { prixConvenu: _p, ...sans } = ligne;
+      patchLines((ls) => [...ls, convenu ? { ...sans, prixConvenu: convenu } : sans]);
+      return;
+    }
     patchLines((ls) => [...ls, ligneFacture(svc.name, svc.priceXof)]);
   };
   const addFreeLine = () => {
@@ -1131,7 +1288,12 @@ export default function Factures() {
         const lineDisc = gross - afterLines;
         const globalDisc = afterLines * (apercu.globalDiscountPct / 100);
         const manualDisc = apercu.globalDiscountXof ?? 0;
-        return { gross, lineDisc, globalDisc, manualDisc, net: invoiceTotal(apercu) };
+        /* LA PRIVÉE SE DIT SUR SA LIGNE (1er décembre 2026, C12) : sur un devis,
+           sa déduction quitte le bloc des remises et le sous-total. */
+        const lu = apercu.kind === 'devis'
+          ? remisesDuDevis(apercu)
+          : { deduiteXof: 0, francs: manualDisc > 0 ? { label: apercu.discountLabel ?? 'Remise manuelle', xof: manualDisc } : null };
+        return { gross, lineDisc, globalDisc, manualDisc, net: invoiceTotal(apercu), deduite: lu.deduiteXof, manuelle: lu.francs };
       })()
     : null;
 
@@ -1141,6 +1303,7 @@ export default function Factures() {
   const printDoc = () => {
     if (selected && !remise.sortLeDevis(selected)) return;
     document.body.classList.add('trv-print-doc');
+    if (selected) figeLaSortie(selected);
     window.print();
     window.setTimeout(() => document.body.classList.remove('trv-print-doc'), 400);
   };
@@ -1191,12 +1354,58 @@ export default function Factures() {
     } else {
       setWaHint('PDF téléchargé, joignez-le dans l’application. Ce message n’entrera pas dans le fil de la Maison.');
     }
+    figeLaSortie(doc);
     if (doc.status === 'brouillon') patchSelected({ status: 'envoyée' });
+  };
+
+  /* ══ ELLE A DIT NON — 1er décembre 2026 (C12) ═══════════════════════════
+     « Un état de plus : Refusé » (Yéman). La date et qui l'a noté se posent
+     d'office ; sa raison, si elle l'a dite, se demande sans être exigée. */
+  const noteLeRefus = async (d: Invoice) => {
+    const raison = await demandeUnTexte({
+      quoi: 'Devis',
+      titre: `Elle refuse le devis ${d.number} ?`,
+      dit: 'Le devis passe « refusé » : il ne se facture plus. Il peut ensuite se recopier en un nouveau brouillon.',
+      etiquette: 'Sa raison, si elle l’a dite (facultatif)',
+      gabarit: 'Elle préfère attendre la rentrée',
+      accepter: 'Noter le refus',
+      refuser: 'Garder le devis',
+      facultatif: true,
+    });
+    if (raison === null) return;
+    const patch = refuseLeDevis(d, new Date().toISOString(), monNomFil, raison);
+    if (!patch) { toast('Ce devis ne peut plus se refuser : sa séance est posée, ou il n’est jamais parti.'); return; }
+    patchSelected(patch);
+    setWaHint('Refus noté. « Proposer autre chose » ouvre un nouveau brouillon, copie de celui-ci.');
+  };
+  /* « Proposer autre chose » : le devis refusé, recopié en un brouillon neuf, dans l'éditeur. */
+  const proposerAutreChose = (d: Invoice) => {
+    const copie = dupliqueEnBrouillon(d, {
+      id: `inv-${uid()}`,
+      number: nextInvoiceNumber(invoicesStore.get(), 'MND-D'),
+      date: jourLocalIso(),
+      creeeLe: new Date().toISOString(),
+      idDeLigne: () => `il-${uid()}`,
+    });
+    setOnglet('devis');
+    setEditing({ mode: 'new', draft: copie });
+    setWaHint(`Nouveau brouillon, copie du devis ${d.number} : changez ce qui doit l’être, puis « Créer le document ».`);
+    revealDetail();
+  };
+  /* ══ RELANCER — 1er décembre 2026 (C12, C05) : un devis envoyé sans réponse
+     depuis trois jours remonte dans Aujourd'hui ; d'ici, le message part
+     dans sa conversation et le devis repart pour trois jours. */
+  const relanceLeDevis = (d: Invoice) => {
+    const tel = clientOf(d)?.phone?.replace(/\D/g, '') ?? '';
+    if (!tel) { toast('Sa fiche n’a pas de numéro : la relance ne peut pas partir d’ici.'); return; }
+    setInvoices((prev) => prev.map((i) => (i.id === d.id ? { ...i, ...marqueLaRelance(new Date().toISOString(), monNomFil) } : i)));
+    window.location.hash = `#${cheminDeLaConversation(tel, signeLeMessage(`${maisonNom()}\n${motDeLaRelance(appelOf(d))}`)) ?? '/conversations'}`;
   };
 
   const statusClass = (s: Invoice['status']) =>
     s === 'payée' ? 'trv-status--payee' : s === 'envoyée' ? 'trv-status--envoyee' : s === 'acceptée' ? 'trv-status--acceptee'
-      : s === 'estimé' ? 'trv-status--estime' : s === 'à valider' ? 'trv-status--avalider' : s === 'confirmé' ? 'trv-status--confirme' : '';
+      : s === 'estimé' ? 'trv-status--estime' : s === 'à valider' ? 'trv-status--avalider' : s === 'confirmé' ? 'trv-status--confirme'
+        : s === 'refusée' ? 'trv-status--refusee' : '';
 
   const draft = editing?.draft ?? null;
 
@@ -1494,6 +1703,13 @@ export default function Factures() {
                 <span className={`trv-status ${statusClass(draft.status)}`}>{draft.status}</span>
               </div>
               <RemiseDuBrouillon d={draft} porte={remise} />
+              {/* LA VERSION PARTIE RESTE LISIBLE (1er décembre 2026, C12). */}
+              {draft.kind === 'devis' && draft.envoye && (
+                <div className="trv-pdf-hint" style={{ textAlign: 'left' }}>
+                  Parti chez elle le {frDay(jourDeLInstant(draft.envoye.le))}, à {argent(draft.envoye.totalXof)}.
+                  {changeDepuisLEnvoi(draft as Invoice) ? ' Modifié depuis : elle lit encore la version partie (son PDF, Ma Couronne), jusqu’au prochain envoi.' : ' Ce que vous changez ici ne lui parvient qu’au prochain envoi.'}
+                </div>
+              )}
 
               <div>
                 <div className="trv-sec-label">Tête couronnée & maître</div>
@@ -1523,9 +1739,20 @@ export default function Factures() {
                               {detailPorte(l.detail).join(' · ')}
                             </span>
                           )}
+                          {/* LE DEVIS LISIBLE (1er décembre 2026, C12) : ce que l'équipe
+                              lit sous la ligne, jamais sur le papier de la cliente. */}
+                          {l.evaluation && (
+                            <span className="trv-ligne-equipe">{evaluationDite(l, argent)?.couvre}</span>
+                          )}
+                          {l.prixConvenu && (
+                            <span className="trv-ligne-equipe trv-ligne-equipe--convenu">{prixConvenuDit(l, argent)}</span>
+                          )}
+                          {l.raison && (
+                            <span className="trv-ligne-equipe">L’assistant : {l.raison}</span>
+                          )}
                         </span>
                         <span style={{ display: 'flex', alignItems: 'center', gap: 8, flex: 'none' }}>
-                          <span style={{ fontFamily: 'var(--font-sans)', fontSize: 12, color: 'var(--ink)' }}>{fmtMoney(Math.round(l.qty * l.unitXof * (1 - l.discountPct / 100)), currency)}</span>
+                          <span style={{ fontFamily: 'var(--font-sans)', fontSize: 12, color: 'var(--ink)' }}>{l.evaluation ? evaluationDite(l, argent)?.montant : fmtMoney(Math.round(l.qty * l.unitXof * (1 - l.discountPct / 100)), currency)}</span>
                           {/* Monter / descendre — l'ordre des lignes est celui
                               du document imprimé. Grisé aux extrémités. */}
                           {draft.lines.length > 1 && (
@@ -1562,6 +1789,7 @@ export default function Factures() {
                           </button>
                         </span>
                       </div>
+                      {!l.evaluation && (
                       <div style={{ display: 'flex', alignItems: 'center', gap: 8, marginTop: 8, flexWrap: 'wrap' }}>
                         <span className="trv-stepper">
                           <button className="trv-sq" title="Moins" onClick={() => setLine(l.id, { qty: Math.max(1, l.qty - 1) })}>−</button>
@@ -1590,6 +1818,7 @@ export default function Factures() {
                           ))}
                         </select>
                       </div>
+                      )}
                     </div>
                   ))}
                   {draft.lines.length === 0 && (
@@ -1920,6 +2149,34 @@ export default function Factures() {
                   (0092). La direction seule : le composant ne rend rien aux autres. */}
               <VieDeLaFacture invoice={selected} />
               <PanneauDeLaRemise d={selected} porte={remise} estDirection={estDirection} dit={setWaHint} surRenouveler={openEdit} />
+              {/* LE DEVIS LISIBLE, CE QUE L'ÉQUIPE LIT (1er décembre 2026, C12) :
+                  la version partie, et sous chaque ligne le prix convenu et la
+                  raison de l'assistant. Rien de ceci n'est sur son papier. */}
+              {selected.kind === 'devis' && selected.envoye && (
+                <div className="trv-pdf-hint" style={{ textAlign: 'left' }}>
+                  Parti chez elle le {frDay(jourDeLInstant(selected.envoye.le))}{selected.envoye.par ? ` par ${selected.envoye.par}` : ''}, à {argent(selected.envoye.totalXof)}.
+                  {changeDepuisLEnvoi(selected) && (
+                    <>
+                      {' '}Modifié depuis.{' '}
+                      <button type="button" className="trv-linkbtn" onClick={() => setVoirLaVersionPartie((v) => !v)}>
+                        {voirLaVersionPartie ? 'Revenir au devis d’aujourd’hui' : 'Voir la version partie'}
+                      </button>
+                    </>
+                  )}
+                </div>
+              )}
+              {selected.kind === 'devis' && selected.lines.some((l) => l.prixConvenu || l.raison) && (
+                <div className="trv-equipe">
+                  <span className="trv-equipe__titre">Pour l’équipe</span>
+                  {selected.lines.filter((l) => l.prixConvenu || l.raison).map((l) => (
+                    <span key={l.id} className="trv-equipe__ligne">
+                      <b>{l.label}</b>
+                      {l.prixConvenu && <span>{prixConvenuDit(l, argent)}</span>}
+                      {l.raison && <span>L’assistant : {l.raison}</span>}
+                    </span>
+                  ))}
+                </div>
+              )}
               {/* LE RITUEL S'OUVRE ICI, PAS DANS UN AUTRE ÉCRAN. Corriger une
                   prestation obligeait à quitter la pièce pour le Carnet, à y
                   retrouver la cliente, puis à revenir vérifier ce que la facture
@@ -2080,16 +2337,56 @@ export default function Factures() {
               </div>
               {waHint && <div className="trv-pdf-hint">{waHint}</div>}
               <LienDeLAcompte d={selected} rdvs={appointments} appel={appelOf(selected)} telephone={clientOf(selected)?.phone} />
-              {selected.kind === 'devis' && selected.status !== 'confirmé' && (
-                /* CONFIRMER — 13 novembre 2026 : le rendez-vous naît ici, plus à
-                   l'acceptation. Accepter dit oui à la proposition ; confirmer
-                   prend le créneau. Un seul rendez-vous par devis (voir
-                   `rendezVousDuDevis`). */
-                <Button variant="ghost" size="sm" disabled={!!remise.fermeALaConfirmation(selected)} title={remise.fermeALaConfirmation(selected) ?? undefined} onClick={() => patchSelected({ status: 'confirmé' })}>
-                  Confirmer et créer le rendez-vous
+              {selected.kind === 'devis' && seanceAPlanifier(selected, appointments) && (
+                /* « PLANIFIER LA SÉANCE » — 1er décembre 2026 (C12), à la place de
+                   « Confirmer et créer le rendez-vous » qui posait la séance
+                   aujourd'hui à 09:00. La fenêtre du rendez-vous s'ouvre, remplie ;
+                   la Maison choisit le jour. Un seul rendez-vous par devis (voir
+                   `rendezVousDuDevis`). La porte de la remise garde son accord. */
+                <Button variant="copper" size="sm" disabled={!!remise.fermeALaConfirmation(selected)} title={remise.fermeALaConfirmation(selected) ?? undefined} onClick={() => planifierLaSeance(selected)}>
+                  Planifier la séance
                 </Button>
               )}
-              {selected.kind === 'devis' ? (
+              {/* ELLE RÉPOND (1er décembre 2026, C12) : le Trône note son oui ou son non. */}
+              {selected.kind === 'devis' && ['estimé', 'à valider', 'envoyée', 'acceptée'].includes(selected.status) && (
+                <div className="trv-doc-actions__row" style={{ display: 'flex', gap: 8 }}>
+                  {selected.status !== 'acceptée' && (
+                    <Button variant="ghost" size="sm" style={{ flex: 1 }} disabled={!!remise.fermeALaConfirmation(selected)}
+                      title={remise.fermeALaConfirmation(selected) ?? 'Elle a dit oui : le devis passe « accepté », la séance se planifie.'}
+                      onClick={() => patchSelected({ status: 'acceptée', aValiderPar: undefined })}>
+                      Elle accepte
+                    </Button>
+                  )}
+                  <Button variant="ghost" size="sm" style={{ flex: 1 }} onClick={() => void noteLeRefus(selected)}>
+                    Elle refuse
+                  </Button>
+                </div>
+              )}
+              {selected.kind === 'devis' && (selected.status === 'envoyée' || (selected.status === 'à valider' && selected.aValiderPar === 'cliente')) && (() => {
+                const due = relanceDuDevisDue(selected, Date.now());
+                return (
+                  <>
+                    <Button variant="ghost" size="sm" onClick={() => relanceLeDevis(selected)}
+                      title="Son message part dans sa conversation ; le devis repart pour trois jours.">
+                      Relancer
+                    </Button>
+                    {due && (
+                      <div className="trv-pdf-hint">
+                        Sans réponse depuis le {frDay(jourDeLInstant(due.depuis))}.{due.perime ? ' Il a passé ses quinze jours : renouvelez-le avant de le renvoyer.' : ''}
+                      </div>
+                    )}
+                  </>
+                );
+              })()}
+              {selected.kind === 'devis' && selected.status === 'refusée' && (
+                <>
+                  <div className="trv-pdf-hint">{refusDit(selected)}. Un devis refusé ne se facture pas.</div>
+                  <Button variant="copper" size="sm" onClick={() => proposerAutreChose(selected)}>
+                    Proposer autre chose
+                  </Button>
+                </>
+              )}
+              {selected.kind === 'devis' ? (seFacture(selected) &&
                 <Button
                   variant="copper"
                   size="sm"
@@ -2274,6 +2571,22 @@ export default function Factures() {
                      « les 60 000 F barrés, la vraie remise, puis le nouveau
                      montant ». Seul le pourcentage se disait ; une remise de
                      20 000 F laissait la ligne intacte et le total inexpliqué. */
+                  /* LA VISIO OU LA PRIVÉE, À PART (1er décembre 2026, C12) :
+                     « offerte », ou « déjà réglée, déduite » et son montant. */
+                  const ev = evaluationDite(l, argent);
+                  if (ev) {
+                    return (
+                      <div key={l.id} className="trv-doc__item">
+                        <div>
+                          <div className="lbl">{l.label}</div>
+                          <div className="temps">{ev.couvre}</div>
+                        </div>
+                        <div style={{ textAlign: 'right', flex: 'none' }}>
+                          <div className="amt">{ev.tarif === 'offerte' ? 'offerte' : ev.montant}</div>
+                        </div>
+                      </div>
+                    );
+                  }
                   const net = ligneNetXof(l);
                   const remisee = l.discountPct > 0 || (l.discountXof ?? 0) > 0;
                   const ditLaRemise = [
@@ -2310,17 +2623,17 @@ export default function Factures() {
               {/* La remise manuelle SEULE doit aussi montrer le bloc : sans lui, le
                   document affichait une ligne à 25 000 F et un total à 22 500 F sans
                   la moindre explication — litige assuré. */}
-              {(totals.lineDisc > 0 || totals.globalDisc > 0 || totals.manualDisc > 0) && (
+              {(totals.lineDisc > 0 || totals.globalDisc > 0 || (totals.manuelle?.xof ?? 0) > 0) && (
                 <>
-                  <div className="trv-doc__totline"><span>Sous-total</span><span>{fmtMoney(Math.round(totals.gross), currency)}</span></div>
+                  <div className="trv-doc__totline"><span>Sous-total</span><span>{fmtMoney(Math.round(totals.gross - totals.deduite), currency)}</span></div>
                   {totals.lineDisc > 0 && (
                     <div className="trv-doc__totline disc"><span>Remises sur les lignes</span><span>− {fmtMoney(Math.round(totals.lineDisc), currency)}</span></div>
                   )}
                   {totals.globalDisc > 0 && (
                     <div className="trv-doc__totline disc"><span>Remise globale · −{active.globalDiscountPct}%</span><span>− {fmtMoney(Math.round(totals.globalDisc), currency)}</span></div>
                   )}
-                  {totals.manualDisc > 0 && (
-                    <div className="trv-doc__totline disc"><span>{active.discountLabel ?? 'Remise manuelle'}</span><span>− {fmtMoney(totals.manualDisc, currency)}</span></div>
+                  {totals.manuelle && totals.manuelle.xof > 0 && (
+                    <div className="trv-doc__totline disc"><span>{totals.manuelle.label}</span><span>− {fmtMoney(totals.manuelle.xof, currency)}</span></div>
                   )}
                 </>
               )}
@@ -2365,6 +2678,10 @@ export default function Factures() {
                 <div className="txt">{active.note?.trim() || defaultNote}</div>
               </div>
               <ValiditeDuDevis d={active} />
+              {/* LA SUITE, TELLE QUE LE CHEMIN RÉEL LA FAIT (1er décembre 2026, C12). */}
+              {active.kind === 'devis' && laSuiteDuDevis(active, 'papier') && (
+                <div className="trv-doc__suite"><span>La suite</span>{laSuiteDuDevis(active, 'papier')}</div>
+              )}
 
               {/* LE RÈGLEMENT DIT AUSSI QUAND — 17 août 2026, demande de Yéman :
                   « reporte la date du règlement sur la facture ». La pièce
@@ -2477,6 +2794,11 @@ export default function Factures() {
           au-dessus se réécrit sans qu'on ait rien à recharger. */}
       {rdvOuvert && (
         <RdvModal appt={rdvOuvert} onClose={() => setRdvOuvertId(null)} />
+      )}
+      {/* « PLANIFIER LA SÉANCE » (1er décembre 2026, C12) : la même fenêtre,
+          remplie depuis le devis ; la Maison choisit le jour. */}
+      {seanceDe && (
+        <RdvModal initial={seanceDe.initial} title="Planifier la séance" onClose={finDeLaSeance} />
       )}
 
       {demandePour && (

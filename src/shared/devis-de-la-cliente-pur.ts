@@ -19,7 +19,9 @@
    périmé, il se dit, et n'offre plus de geste. MODULE PUR. */
 import { estPerime, horsRegle, lisibleParElle } from './devis-remis-pur';
 
-export type EtatDuDevis = 'brouillon' | 'estimé' | 'à valider' | 'envoyée' | 'acceptée' | 'confirmé' | 'payée';
+/* « refusée » (1er décembre 2026, C12) : elle a dit non. Elle ne le voit plus
+   dans sa cloche (`visiblePourElle`) et n'y a plus de geste. */
+export type EtatDuDevis = 'brouillon' | 'estimé' | 'à valider' | 'envoyée' | 'acceptée' | 'confirmé' | 'payée' | 'refusée';
 export type DevisLu = {
   status: EtatDuDevis; aValiderPar?: 'maison' | 'cliente';
   /** Ce que lit la remise (`devis-remis-pur`) : absents, le devis n'est pas remis. */

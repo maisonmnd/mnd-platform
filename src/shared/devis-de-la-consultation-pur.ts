@@ -11,14 +11,19 @@ import type { OnlineConsultation } from './bridges';
    par la fiche « prospect » que la réconciliation pose pour chaque
    consultation (`prospect-<id>`). MODULE PUR. */
 
-export type LigneDuBrouillon = { label: string; unitXof: number; aChiffrer: boolean };
+/** `serviceId` (1er décembre 2026, le devis lisible) : la prestation du
+    catalogue que l'estimation avait retenue, gardée sur la ligne du devis. */
+export type LigneDuBrouillon = { label: string; unitXof: number; aChiffrer: boolean; serviceId?: string };
 
 export function lignesDuDevisEstime(c: OnlineConsultation): LigneDuBrouillon[] {
   const e = c.estimation;
   if (!e) return [];
   const retenues = e.lignes.filter((l) => l.retenue);
   const source = retenues.length ? retenues : e.lignes;
-  return source.map((l) => ({ label: l.nom, unitXof: Math.max(0, Math.round(l.min ?? 0)), aChiffrer: l.min === null }));
+  return source.map((l) => ({
+    label: l.nom, unitXof: Math.max(0, Math.round(l.min ?? 0)), aChiffrer: l.min === null,
+    ...(l.serviceId ? { serviceId: l.serviceId } : {}),
+  }));
 }
 
 const huitDerniers = (t: string | undefined): string => String(t ?? '').replace(/\D/g, '').slice(-8);

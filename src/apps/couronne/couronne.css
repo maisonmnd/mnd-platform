@@ -2203,6 +2203,14 @@ button.mc-liste__rang:hover { background: var(--hover-veil); }
 .mc-notif__time { font-size: 11px; color: var(--ink-soft); }
 .mc-notif__msg { font-size: 13.5px; color: var(--ink); margin-top: 4px; line-height: 1.45; }
 .mc-notif__total { font-family: var(--font-serif); font-size: 21px; color: var(--mc-encre); margin-top: 6px; }
+/* LE DEVIS LISIBLE (1er décembre 2026, C12) : ce qui sera fait, ligne à ligne,
+   ce que chacune couvre, la visio à part, puis la suite. */
+.mc-notif__devis { display: flex; flex-direction: column; gap: 5px; margin-top: 8px; font-size: 12.5px; line-height: 1.4; color: var(--ink); }
+.mc-notif__devis-titre { font-size: 9.5px; letter-spacing: 0.14em; text-transform: uppercase; color: var(--ink-soft); }
+.mc-notif__devis-ligne { display: flex; justify-content: space-between; align-items: baseline; gap: 10px; }
+.mc-notif__devis-ligne > span:first-child { min-width: 0; overflow-wrap: anywhere; }
+.mc-notif__devis-ligne small { display: block; font-size: 11.5px; color: var(--ink-soft); }
+.mc-notif__devis-ligne .num { flex: none; font-variant-numeric: tabular-nums; }
 
 /* ============================================================
    BUREAU (≥ 900 px, souris + survol) — vraie app web.

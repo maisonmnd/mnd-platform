@@ -148,6 +148,42 @@ export type InvoiceLine = {
       fauteuil). La cliente a pris un produit sur l'étagère ; le Trône coche
       ici le moment où il lui a été remis. Absent : pas encore remis. */
   remisLe?: string;
+  /* ── LE DEVIS LISIBLE — 1er décembre 2026 (« La prochaine action », C12) ──
+     « Chaque ligne vient du catalogue et dit ce qu'elle couvre. Le prix
+     convenu s'affiche avec sa date. La visio ou la consultation privée a sa
+     ligne à part » (Yéman). Tous absents sur les pièces d'avant : rien ne
+     change pour elles. La règle : shared/devis-lisible-pur.ts. */
+  /** La prestation du catalogue que la ligne vend. Le libellé reste le nom
+      écrit ce jour-là ; l'identifiant sert au rendez-vous né du devis. */
+  serviceId?: string;
+  /** Ce que la ligne couvre, en mots simples, figé le jour où elle est posée
+      (le `enClair` de la prestation, shared/en-clair-pur). */
+  enClair?: string;
+  /** LE PRIX CONVENU APPLIQUÉ À CETTE LIGNE : son montant, celui qu'elle
+      aurait eu sans l'accord, et, quand la fiche les garde, sa raison, sa
+      date et qui l'a posé. Au Trône seulement : la cliente lit le prix. */
+  prixConvenu?: { xof: number; sansAccordXof: number; raison?: string; le?: string; par?: string };
+  /** La raison écrite par l'assistant des devis pour cette ligne (au Trône). */
+  raison?: string;
+  /** LA VISIO OU LA CONSULTATION PRIVÉE, À PART DU PRIX DE L'INTERVENTION.
+      Une ligne à 0 F, jamais négative : la visio est offerte ; la privée,
+      déjà réglée, est déduite par la remise nommée de la pièce, et le
+      papier la dit sur cette ligne (`deduiteXof`). */
+  evaluation?: { sorte: 'visio' | 'privee'; jour?: string; deduiteXof?: number };
+};
+
+/** LA VERSION DU DEVIS TELLE QU'ELLE EST PARTIE — 1er décembre 2026 (C12). Ses
+    lignes, ses remises et son total au moment où la Maison l'a envoyé. Une
+    modification d'après ne la réécrit pas : elle reste lisible tant que le
+    devis n'est pas renvoyé. */
+export type VersionEnvoyeeDuDevis = {
+  le: string;
+  par?: string;
+  lines: InvoiceLine[];
+  globalDiscountPct: number;
+  globalDiscountXof?: number;
+  discountLabel?: string;
+  totalXof: number;
 };
 
 export type Invoice = {
@@ -190,7 +226,9 @@ export type Invoice = {
      plus, pour les devis seulement : « estimé » (une fourchette, sans
      engagement), « à valider » (la Maison vérifie, puis la cliente choisit) et
      « confirmé » (le créneau est pris : c'est là que naît le rendez-vous). */
-  status: 'brouillon' | 'estimé' | 'à valider' | 'envoyée' | 'acceptée' | 'confirmé' | 'payée';
+  /* « refusée » — 1er décembre 2026 (C12) : elle a dit non. Un devis
+     seulement ; il ne se facture pas, il se duplique en un nouveau brouillon. */
+  status: 'brouillon' | 'estimé' | 'à valider' | 'envoyée' | 'acceptée' | 'confirmé' | 'payée' | 'refusée';
   /** Qui doit agir sur un devis « à valider » : la Maison vérifie, ou la cliente choisit. */
   aValiderPar?: 'maison' | 'cliente';
   /** La consultation d'où vient ce devis (la Consultation, lot 4) : la mesure compare l'estimation au prix ferme. */
@@ -204,6 +242,17 @@ export type Invoice = {
   remisLe?: string;
   remisPar?: string;
   remisHorsRegle?: string;
+  /* ── LE DEVIS LISIBLE — 1er décembre 2026 (C12) ─────────────────────── */
+  /** Elle a refusé : quand, qui l'a noté, et sa raison si elle l'a dite. */
+  refus?: { le: string; par?: string; raison?: string };
+  /** Le dossier qui porte ce devis : une ligne de la table `demandes`. */
+  dossierId?: string;
+  /** La version partie chez elle (voir `VersionEnvoyeeDuDevis`). */
+  envoye?: VersionEnvoyeeDuDevis;
+  /** La dernière relance de ce devis sans réponse. */
+  relanceDuDevis?: { le: string; par?: string };
+  /** Le devis refusé dont celui-ci est la copie (« Proposer autre chose »). */
+  dupliqueDe?: string;
   payment?: PaymentMethod;
   /** LE JOURNAL DES RÈGLEMENTS — plusieurs versements sur UNE pièce, chacun
       avec sa date, son moyen et sa caisse. Absent sur les pièces d'avant le

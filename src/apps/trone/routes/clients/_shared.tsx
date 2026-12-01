@@ -1908,7 +1908,11 @@ function ChipChoix({ actif, onClick, title, children, petit }: {
 export type RdvInitial = Partial<Pick<Appointment, 'clientId' | 'serviceIds' | 'date' | 'time' | 'master' | 'note'>>
   /** Le rituel déjà facturé dont ce nouveau rendez-vous est la séance suivante
       (15 août) — la modale s'ouvre déjà rattachée, il ne reste que la date. */
-  & { suiteDe?: string };
+  & { suiteDe?: string }
+  /** « PLANIFIER LA SÉANCE » D'UN DEVIS ACCEPTÉ — 1er décembre 2026 (C12) : le
+      rendez-vous créé porte son devis (`devisId`) et ses remises ; la Maison
+      choisit le jour. Plus aucun rendez-vous posé d'office à 09:00. */
+  & Partial<Pick<Appointment, 'devisId' | 'discountPct' | 'discountXof'>>;
 
 const RDV_STATUSES: Appointment['status'][] = ['en attente', 'confirmé', 'honoré', 'annulé'];
 const NOMS_DES_JOURS = ['dimanche', 'lundi', 'mardi', 'mercredi', 'jeudi', 'vendredi', 'samedi'];
@@ -2120,8 +2124,9 @@ function RdvModalCorps({
      fauteuil », choix 5) : les photos, vidéos et liens attachés au
      rendez-vous, écrits avec la note sur les deux chemins d'enregistrement. */
   const [pieces, setPieces] = useState<PieceEnvoyee[]>(appt?.pieces ?? []);
-  const [discountPctSaisi, setDiscountPct] = useState<number>(appt?.discountPct ?? 0);
-  const [discountXofSaisi, setDiscountXof] = useState<number>(appt?.discountXof ?? 0);
+  /* La séance d'un devis accepté arrive avec les remises du devis (C12). */
+  const [discountPctSaisi, setDiscountPct] = useState<number>(appt?.discountPct ?? initial?.discountPct ?? 0);
+  const [discountXofSaisi, setDiscountXof] = useState<number>(appt?.discountXof ?? initial?.discountXof ?? 0);
   /* LE FORFAIT PONCTUEL — un total négocié pour l'ensemble des gestes. Il
      REMPLACE les remises tant qu'il est posé : deux mécaniques sur le même
      rituel, et plus personne ne sait ce qui a été consenti. */
@@ -3807,6 +3812,8 @@ function RdvModalCorps({
         priceXof: effCovered ? 0 : needsAmount ? effGross : grossBase + arrondiDuCode,
         depositServiceIds: effCovered ? [] : depositServiceIds,
         depositXof: effCovered ? 0 : depositXof,
+        /* LA SÉANCE D'UN DEVIS (1er décembre 2026, C12) : le rendez-vous porte son devis. */
+        ...(initial?.devisId ? { devisId: initial.devisId } : {}),
       };
 
       /* ══ LE MOMENT EN TROIS VENUES SE POSE EN UN GESTE — 7 novembre 2026 ══

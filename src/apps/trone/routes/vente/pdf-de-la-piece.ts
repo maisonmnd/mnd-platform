@@ -229,7 +229,10 @@ export function useLaPieceEnPdf() {
   /* LA PRESTATION EN CLAIR (25 novembre 2026) : la ligne ne porte que le nom
      écrit le jour de la pièce ; ses mots simples se retrouvent par la
      prestation du même nom au catalogue d'aujourd'hui. */
-  const enClairDeLaLigne = (l: InvoiceLine): string => enClairDuLibelle(l.label, services);
+  /* LE DEVIS LISIBLE (1er décembre 2026, C12) : une ligne posée depuis le
+     catalogue garde ses mots du jour (`enClair`) ; les autres les retrouvent
+     par leur nom, comme avant. */
+  const enClairDeLaLigne = (l: InvoiceLine): string => (l.enClair ?? '').trim() || enClairDuLibelle(l.label, services);
   /* ── LA TÊTE SOIGNÉE ET CELLE QUI RÈGLE — 28 août 2026 ─────────────
      « Comment garder le nom des enfants sur la facture mais dire que c'est
      Merine le parent qui paye ? Sinon cela sème la confusion : le parent
