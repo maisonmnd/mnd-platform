@@ -2,7 +2,7 @@
 
 État au 15 août 2026. À lire en premier dans une nouvelle session.
 
-## LE PLAN APRÈS LA RÉSERVATION — 1er décembre 2026, PAS ENCORE EN LIGNE (deux fonctions : confirmation-rdv et whatsapp-automate ; un modèle Meta à déposer ; aucun SQL)
+## LE PLAN APRÈS LA RÉSERVATION — 1er décembre 2026, EN LIGNE (confirmation-rdv v85 et whatsapp-automate v94 @ 7f092cdb4, 13:35Z ; modèle `plan_pour_venir` APPROUVÉ chez Meta, id 1954753758819701 ; `WA_TEMPLATE_PLAN` posé à 14:05Z ; aucun SQL)
 
 « À chaque fois qu'un nouveau client contacte la maison et a fini de prendre son RDV, il faut automatiquement lui envoyer l'itinéraire de la maison. Ne pas attendre que le client demande » (Yéman). Constat avant : depuis le 1er novembre, une poignée de nouvelles clientes (Trône, site, assistants reliés) n'avaient reçu que la confirmation ; seul le parcours à boutons et Opale, quand son mot donnait l'adresse, joignaient le plan.
 
@@ -11,7 +11,8 @@
 - **Par où** : fenêtre WhatsApp ouverte (elle a écrit au numéro de la Maison depuis moins de 23 h 30), l'image `plan-depuis-super-u.png` puis « Maison MND sur Google Maps : …/venir/ », comme Opale ; fenêtre fermée, le modèle **`plan_pour_venir`** (Utilitaire, en-tête IMAGE le plan, corps « Bonjour {{1}}, voici le plan pour venir à la Maison MND. Votre rendez-vous : {{2}}. Le bouton ci-dessous ouvre la Maison sur Google Maps. », bouton URL « Ouvrir Google Maps » vers /venir/, pied « mi nyɔ́ ɖɛkpɛ, votre beauté est déjà là »), lu au secret `WA_TEMPLATE_PLAN`. Sans le secret, rien ne part par cette voie et rien ne s'écrit. Meta dit la fenêtre fermée (131047) : le modèle prend le relais.
 - La règle est pure (`src/shared/plan-apres-la-reservation-pur.ts`, repère ⟨plan-apres-la-reservation⟩, déclaré au banc des douze lunes). Le Trône nomme la ligne (« Le plan pour venir ») et le modèle (`MODELES_CONNUS`, `GENRES_PREVUS`). La réponse du balayage dit `plans` et `plansRetenus` (le pourquoi de chaque plan qui n'est pas parti).
 - Bancs : `verifie-le-plan-apres-la-reservation` 33/33, `--prouve` 18 pannes crient. `verifie-les-autres-portes` et `verifie-opale` ne lisaient qu'une version de novembre, `verifie-le-retour-au-pays` un type en fin d'union : relâchés sans perdre leur règle.
-- **Reste** : déposer `plan_pour_venir` chez Meta, suivre son approbation, poser `WA_TEMPLATE_PLAN`, le cocher au Trône ; mettre en ligne les deux fonctions ; regarder la première vraie nouvelle cliente.
+- **Servi** : le balayage répond en 2026-12-01-a depuis 13:40Z ; à 14:40Z, `plansRetenus: {"elle connaît déjà la Maison": 1}` (une confirmation du Trône à une habituée : rien, comme voulu). Le document Claude Docs « Modèles WhatsApp de la Maison MND » a sa fiche 44 · plan_pour_venir.
+- **Reste** : cocher `plan_pour_venir` au Trône (« Relire chez Meta », pas fait pour ne pas mettre en pause l'onglet de Yéman ; l'envoi n'en dépend pas) ; regarder la première vraie nouvelle cliente (une ligne `plan-<numéro>`, voie `fil-ouvert` ou `modele`). À surveiller : aux heures rondes, pg_net dépasse parfois ses 5 s et un passage du cron se perd (vu dès 12:45Z, avant ce lot) ; la fenêtre de deux heures le rattrape, sauf aux heures calmes où le plan n'a que vingt minutes après la confirmation.
 
 ## LES MOTS EN CLAIR AU TRÔNE — 1er décembre 2026, PAS ENCORE EN LIGNE (le Trône seul ; aucun SQL, aucune fonction, aucun secret)
 
