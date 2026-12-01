@@ -17,13 +17,18 @@ import { pathToFileURL } from 'node:url';
         400 Mo, la base pleine a 500, la table la plus lourde par son nom.
      B. LA MIGRATION 0263, LUE : la garde avant tout effacement, seules les
         tables permises touchees, les verbes gardes, les deux regles de
-        trente jours, la liste des replis, lock_timeout, la place rendue,
-        la relecture en dernier.
-     C. LA MIGRATION 0263, JOUEE dans PGlite (un Postgres en memoire) quand
+        trente jours, la liste des replis, lock_timeout, AUCUNE reecriture
+        dans sa transaction, la relecture en dernier ; puis le reglage a
+        part (reglage_la_place_du_journal_20261201.sql) : un CLUSTER seul,
+        du journal seul, sa garde, lock_timeout, sa relecture.
+     C. LES DEUX FICHIERS, JOUES dans PGlite (un Postgres en memoire) quand
         `BANC_PGLITE=<dossier qui porte node_modules/@electric-sql/pglite>`
         le permet : chaque refus de la garde ne touche a rien ; puis ce qui
-        part, ce qui reste, les replis, la reecriture, la relecture, la
-        fonction et ses portes, la seconde passe. Sans PGlite, C saute (dit).
+        part, ce qui reste, les replis, la relecture ; le reglage refuse
+        avant 0263 et tant que l orage est la, puis rend la place ; la
+        fonction et ses portes ; la seconde passe ; et le piege de 0261
+        (les deux dans une transaction : rien de rendu). Sans PGlite, C
+        saute (dit).
      D. LE TRONE : la ligne de Systeme › Parametres et son branchement.
      E. LE CONSEIL DU MATIN : le point qui presse a 400 Mo, branche (le
         comportement est eprouve par verifie-le-conseil-du-matin).
@@ -39,6 +44,7 @@ const R = (rel) => path.join(racine, rel);
 const lis = (rel) => readFileSync(R(rel), 'utf8').replace(/\r\n/g, '\n');
 
 const SQL = 'supabase/migrations/0263_la_place_de_la_base.sql';
+const REGLAGE = 'supabase/reglage_la_place_du_journal_20261201.sql';
 const PUR = 'src/shared/place-de-la-base-pur.ts';
 const LIGNE = 'src/apps/trone/routes/systeme/PlaceDeLaBase.tsx';
 const PARAMS = 'src/apps/trone/routes/systeme/Parametres.tsx';
@@ -46,7 +52,7 @@ const CSS = 'src/apps/trone/routes/systeme/systeme.css';
 const CONSEIL = 'src/shared/conseil-du-matin-pur.ts';
 const SERVEUR = 'scripts/serveur/conseil-du-matin.ts';
 const FONCTION = 'supabase/functions/conseil-du-matin/index.ts';
-const FICHIERS = [SQL, PUR, LIGNE, PARAMS, CSS, CONSEIL, SERVEUR, FONCTION];
+const FICHIERS = [SQL, REGLAGE, PUR, LIGNE, PARAMS, CSS, CONSEIL, SERVEUR, FONCTION];
 
 /* Les quatorze replis de plus de trente jours, et leur migration d'origine
    (passee : compte rendu garde avec elles, ou journal de mise en ligne). */
@@ -126,9 +132,9 @@ async function harnais() {
     dit('B2 chaque refus leve une erreur (tout s annule) et le dit en clair', (code.match(/raise exception '0263 refusée : /g) ?? []).length === 5);
     const cibles = (re) => [...new Set([...code.matchAll(re)].map((m) => m[1].toLowerCase()))].sort();
     egal('B3 effacer : le journal et la table de relecture, rien d autre', ['pg_temp.place_0263', 'public.journal_gestes'], cibles(/\bdelete\s+from\s+([a-z_.0-9]+)/gi));
-    egal('B4 ecrire : la table de relecture seule', [['pg_temp.place_0263'], ['pg_temp.place_0263']], [cibles(/\binsert\s+into\s+([a-z_.0-9]+)/gi), cibles(/\bupdate\s+([a-z_.0-9]+)\s+set\b/gi)]);
-    egal('B5 reecrire : le journal seul, par CLUSTER (permis en transaction), jamais VACUUM ni TRUNCATE', [['public.journal_gestes'], false, false, false],
-      [cibles(/\bcluster\s+([a-z_.0-9]+)/gi), /\bvacuum\b/i.test(code), /\btruncate\b/i.test(code), /\balter\s+table\b/i.test(code)]);
+    egal('B4 ecrire : la table de relecture seule (aucune mise a jour)', [['pg_temp.place_0263'], []], [cibles(/\binsert\s+into\s+([a-z_.0-9]+)/gi), cibles(/\bupdate\s+([a-z_.0-9]+)\s+set\b/gi)]);
+    egal('B5 0263 ne reecrit rien : ni CLUSTER, ni VACUUM, ni TRUNCATE, ni ALTER, ni commit ou begin au milieu', [[], false, false, false, false],
+      [cibles(/\bcluster\s+([a-z_.0-9]+)/gi), /\bvacuum\b/i.test(code), /\btruncate\b/i.test(code), /\balter\s+table\b/i.test(code), /\b(commit|begin|rollback)\s*;/i.test(code)]);
     const drops = [...code.matchAll(/\bdrop\s+(table|schema|function|index|trigger|policy|view)\b[^;]*/gi)].map((m) => m[0].replace(/\s+/g, ' '));
     egal('B6 detruire : une seule forme, les replis de la liste, un a un', ["drop table if exists public.%I', v_t)"], drops);
     dit('B7 la boucle des drops parcourt la liste, rien qu elle', /foreach v_t in array v_replis loop\s+execute format\('drop table if exists public\.%I', v_t\);\s+end loop;/.test(code));
@@ -148,28 +154,39 @@ async function harnais() {
     dit('B13 l orage (28 septembre - 1er octobre) et plus de trente jours ; l heure lisible ; avant l archive', /j\.data ->> 'quand' >= '2026-09-28' and j\.data ->> 'quand' < '2026-10-02'/.test(efface)
       && /or j\.data ->> 'quand' < v_trente/.test(efface) && /v_trente\s+text := to_char\(\(now\(\) - interval '30 days'\) at time zone 'UTC'/.test(code)
       && /j\.data ->> 'quand' ~ '\^\[0-9\]\{4\}-\[0-9\]\{2\}-\[0-9\]\{2\}T'/.test(efface) && /j\.data ->> 'quand' < v_archive/.test(efface));
-    dit('B14 lock_timeout : pose en tete, repose dans le bloc avant la garde, et de nouveau avant la reecriture ; le journal verrouille avant de compter',
+    dit('B14 lock_timeout : pose en tete, et repose dans le bloc avant la garde ; le journal verrouille avant de compter',
       /^\s*set local lock_timeout = '5s';/.test(code.replace(/^\s+/, '')) && indice("perform set_config('lock_timeout', '5s', true);") >= 0
       && indice("perform set_config('lock_timeout', '5s', true);") < indice("if to_regclass('public.sauvegardes_hors_supabase') is null then")
-      && avantLEffacement('lock table public.journal_gestes in exclusive mode;')
-      && /commit;\s+set local lock_timeout = '5s';\s+set local statement_timeout = '15min';\s+cluster public\.journal_gestes/.test(code));
+      && avantLEffacement('lock table public.journal_gestes in exclusive mode;'));
     dit('B15 tout ce qui efface tient dans UNE instruction (un bloc do)', (() => {
       const debut = indice('do $place$'); const fin = indice('$place$;');
       return debut >= 0 && fin > debut && ['delete from public.journal_gestes j', 'drop table if exists'].every((s) => indice(s) > debut && indice(s) < fin);
     })());
-    dit('B18 la reecriture APRES le commit de l effacement (un CLUSTER dans la meme transaction recopierait les lignes effacees)', (() => {
-      const fin = indice('$place$;'); const commit = code.indexOf('\ncommit;', fin); const cluster = indice('cluster public.journal_gestes using journal_gestes_pkey;');
-      return fin > 0 && commit > fin && cluster > commit && (code.match(/\bcommit;/g) ?? []).length === 1 && !/\bbegin;/i.test(code);
-    })());
+    /* LA REECRITURE, A PART (le piege de 0261, 1er decembre) : un CLUSTER dans
+       la transaction qui efface recopie les lignes effacees. */
+    const reglage = lis(REGLAGE);
+    const rcode = reglage.replace(/--[^\n]*/g, '');
+    const ri = (s) => rcode.indexOf(s);
+    egal('B18 le reglage a part : un CLUSTER seul, du journal seul, rien d efface ni d ecrit', [['public.journal_gestes'], false, false],
+      [[...new Set([...rcode.matchAll(/\bcluster\s+([a-z_.0-9]+)/gi)].map((m) => m[1].toLowerCase()))],
+        /\b(delete\s+from|insert\s+into|update\s+[a-z_.]+\s+set|drop\s+\w+|truncate|alter\s+table|vacuum)\b/i.test(rcode), /\b(commit|begin|rollback)\s*;/i.test(rcode)]);
+    dit('B19 le reglage : lock_timeout en tete, la garde (0263 passee, l orage parti) avant la reecriture, la relecture en dernier',
+      /^\s*set local lock_timeout = '5s';\s+set local statement_timeout = '15min';/.test(rcode.replace(/^\s+/, ''))
+      && ri("if to_regprocedure('public.place_de_la_base()') is null then") >= 0
+      && ri("if to_regprocedure('public.place_de_la_base()') is null then") < ri('cluster public.journal_gestes using journal_gestes_pkey;')
+      && /and data ->> 'quand' >= '2026-09-28' and data ->> 'quand' < '2026-10-02'\) then\s+raise exception/.test(rcode)
+      && /select 'la place du journal rendue' as etat,[\s\S]*journal_avant[\s\S]*journal_apres[\s\S]*base_apres_au_commit;\s*$/.test(rcode));
+    dit('B20 0263 envoie au reglage, et le reglage nomme 0263', code.includes("'passez maintenant supabase/reglage_la_place_du_journal_20261201.sql' as ensuite;")
+      && REGLAGE === 'supabase/reglage_la_place_du_journal_20261201.sql' && /JUSTE APRÈS 0263/.test(reglage));
     dit('B16 la fonction : definer, direction ou cle de service, fermee aux clientes', /create or replace function public\.place_de_la_base\(\)\s+returns jsonb[\s\S]*security definer[\s\S]*'service_role'\s+and not public\.est_direction\(\) then\s+return null;/.test(code)
       && code.includes('revoke execute on function public.place_de_la_base() from public, anon;')
       && code.includes('grant execute on function public.place_de_la_base() to authenticated, service_role;'));
-    dit('B17 la relecture en dernier : avant et apres, ce qui part, ce qui reste', /select 'la place de la base' as etat,[\s\S]*effaces_de_l_orage[\s\S]*autres_gestes_intacts[\s\S]*vieux_sans_champ_restants[\s\S]*replis_partis[\s\S]*cliches_intacts[\s\S]*base_apres_au_commit[\s\S]*fonction_fermee_aux_clientes;\s*$/.test(code));
+    dit('B17 la relecture en dernier : l archive, ce qui part, ce qui reste, la suite', /select 'la place de la base' as etat,\s+\(select data ->> 'archive' from public\.sauvegardes_hors_supabase where id = 'derniere'\) as archive,[\s\S]*effaces_de_l_orage[\s\S]*autres_gestes_intacts[\s\S]*vieux_sans_champ_restants[\s\S]*journal_a_reecrire[\s\S]*replis_partis[\s\S]*cliches_intacts[\s\S]*fonction_fermee_aux_clientes,[\s\S]*as ensuite;\s*$/.test(code));
 
     /* ══ C. LA MIGRATION 0263, JOUEE DANS PGLITE ═══════════════════════ */
     const PGlite = await chargePGlite();
     if (!PGlite) console.log('SAUTE C : PGlite absent (BANC_PGLITE=<dossier qui porte node_modules/@electric-sql/pglite>).');
-    else await joue(PGlite, sql);
+    else await joue(PGlite, sql, reglage);
 
     /* ══ D. LE TRONE ═══════════════════════════════════════════════════ */
     const params = lis(PARAMS);
@@ -256,24 +273,31 @@ const JOURNAL = `
 `;
 const TOUT = 3015;
 const PARTENT = 3000 + 5;
-const NOTE = (quand, plus = '') => `insert into public.sauvegardes_hors_supabase (id, data) values ('derniere', jsonb_build_object('quand', ${quand}, 'ok', true, 'hors_de_la_machine', true, 'lignes', 100000${plus}))
+const NOTE = (quand, plus = '') => `insert into public.sauvegardes_hors_supabase (id, data) values ('derniere', jsonb_build_object('quand', ${quand}, 'ok', true, 'hors_de_la_machine', true, 'lignes', 100000, 'archive', 'mnd-sauvegarde-banc.mndsauv'${plus}))
   on conflict (id) do update set data = excluded.data;`;
 const TABLE_DES_NOTES = `create table if not exists public.sauvegardes_hors_supabase (id text primary key, branch_id text, data jsonb not null default '{}'::jsonb, updated_at timestamptz not null default now());`;
 
-async function joue(PGlite, sql) {
+async function joue(PGlite, sql, reglage) {
   const base = new PGlite();
   try {
     await base.exec(MAQUETTE + JOURNAL);
     const v = async (s) => (await base.query(s)).rows;
     const un = async (s) => (await v(s))[0];
+    const fichier = async () => un(`select pg_relation_filenode('public.journal_gestes')::text as f, pg_relation_size('public.journal_gestes')::int as t,
+      (select indisclustered from pg_index where indexrelid = 'public.journal_gestes_pkey'::regclass) as c`);
     const etat = async () => ({
       journal: (await un('select count(*)::int as n from public.journal_gestes')).n,
       replis: (await un(`select count(*)::int as n from pg_class where relnamespace = 'public'::regnamespace and relkind = 'r' and (relname like 'repli%' or relname like 'menage%')`)).n,
       fonction: !!(await un(`select to_regprocedure('public.place_de_la_base()') is not null as f`)).f,
+      fichier: (await fichier()).f,
     });
     const avant = await etat();
-    egal('C0 la maquette : 3 015 gestes, 18 copies de reparation, pas de fonction', { journal: TOUT, replis: 18, fonction: false }, avant);
-    const passe = async () => { try { const r = await base.exec(sql); return { ok: true, relu: r.at(-1)?.rows?.[0] ?? null }; } catch (e) { return { ok: false, erreur: String(e?.message ?? e) }; } };
+    egal('C0 la maquette : 3 015 gestes, 18 copies de reparation, pas de fonction', { journal: TOUT, replis: 18, fonction: false }, { ...avant, fichier: undefined });
+    const joueLe = (texte) => async () => { try { const r = await base.exec(texte); return { ok: true, relu: r.at(-1)?.rows?.[0] ?? null }; } catch (e) { return { ok: false, erreur: String(e?.message ?? e) }; } };
+    const passe = joueLe(sql);
+    const regle = joueLe(reglage);
+    const r0 = await regle();
+    egal('C1 le reglage avant 0263 : refuse, rien ne bouge (ni lignes, ni fichier)', [false, true, avant], [r0.ok, /0263 \(la place de la base\) n'est pas passée/.test(r0.erreur ?? ''), await etat()]);
     const refuse = async (nom, motif, prepare) => {
       if (prepare) await base.exec(prepare);
       const r = await passe();
@@ -288,7 +312,7 @@ async function joue(PGlite, sql) {
     await refuse('une archive plus petite que le journal', /moins que les 3015 du journal à son heure/, `${NOTE(q('2 hours'))} update public.sauvegardes_hors_supabase set data = data || '{"lignes": 12}' where id = 'derniere';`);
 
     await base.exec(NOTE(q('2 hours')));
-    const { f: noeud, t: poids } = await un(`select pg_relation_filenode('public.journal_gestes')::text as f, pg_relation_size('public.journal_gestes')::int as t`);
+    const { f: noeud, t: poids } = await fichier();
     const clients = await v('select * from public.clients');
     const cliches = await v('select jour::text, cliche from public.sauvegardes_nuit order by jour');
     const r = await passe();
@@ -302,17 +326,28 @@ async function joue(PGlite, sql) {
     egal('C5 les quatorze replis partis, les leurres gardes', [[], LEURRES.every((n) => tables.includes(n))], [Object.keys(REPLIS).filter((n) => tables.includes(n)), true]);
     egal('C6 ni la table de donnees, ni les cliches de nuit ne bougent', [clients, cliches],
       [await v('select * from public.clients'), await v('select jour::text, cliche from public.sauvegardes_nuit order by jour')]);
-    const apres = await un(`select pg_relation_filenode('public.journal_gestes')::text as f, pg_relation_size('public.journal_gestes')::int as t,
-      (select indisclustered from pg_index where indexrelid = 'public.journal_gestes_pkey'::regclass) as c`);
-    egal('C7 le journal reecrit (nouveau fichier, range sur sa cle), et la place vraiment rendue (moins d un dixieme)', [true, true, true],
-      [apres.f !== noeud, apres.c, apres.t * 10 < poids]);
+    const apres0263 = await fichier();
+    egal('C7 0263 ne reecrit rien : le meme fichier, le meme poids (la place attend le reglage)', [true, true], [apres0263.f === noeud, apres0263.t === poids]);
     const relu = r.relu ?? {};
-    egal('C8 la relecture : ce qui part, l orage, les autres intacts, plus rien de vieux, les replis, les cliches, la fonction fermee', {
-      effaces_de_l_orage: 3000, effaces_en_tout: PARTENT, journal_lignes_avant: TOUT, journal_lignes_apres: TOUT - PARTENT,
+    egal('C8 la relecture : l archive, ce qui part, l orage, les autres intacts, plus rien de vieux, les replis, les cliches, la fonction fermee', {
+      archive: 'mnd-sauvegarde-banc.mndsauv', effaces_de_l_orage: 3000, effaces_en_tout: PARTENT, journal_lignes_avant: TOUT, journal_lignes_apres: TOUT - PARTENT,
       autres_gestes_intacts: true, vieux_sans_champ_restants: 0, replis_partis: 14, replis_restants: 3, cliches_intacts: true, fonction_fermee_aux_clientes: true,
-    }, Object.fromEntries(['effaces_de_l_orage', 'effaces_en_tout', 'journal_lignes_avant', 'journal_lignes_apres', 'autres_gestes_intacts',
+    }, Object.fromEntries(['archive', 'effaces_de_l_orage', 'effaces_en_tout', 'journal_lignes_avant', 'journal_lignes_apres', 'autres_gestes_intacts',
       'vieux_sans_champ_restants', 'replis_partis', 'replis_restants', 'cliches_intacts', 'fonction_fermee_aux_clientes'].map((k) => [k, typeof relu[k] === 'bigint' ? Number(relu[k]) : relu[k]])));
-    dit('C9 la relecture dit l archive, le poids d avant et celui du commit', /^\d{4}-\d{2}-\d{2} /.test(String(relu.archive_du ?? '')) && !!relu.base_avant && !!relu.base_apres_au_commit && !!relu.journal_avant && !!relu.journal_apres);
+    dit('C9 la relecture dit l heure de l archive, le poids d avant, ce qui reste a reecrire, et la suite', /^\d{4}-\d{2}-\d{2} /.test(String(relu.archive_du ?? '')) && !!relu.base_avant
+      && !!relu.journal_a_reecrire && /reglage_la_place_du_journal_20261201\.sql/.test(String(relu.ensuite ?? '')));
+
+    /* Le réglage, à part : il refuse tant que l'orage est là, puis rend la place. */
+    await base.exec(`insert into public.journal_gestes (id, branch_id, data) values ('orage-revenu', 'b', '{"verbe":"modifie","quand":"2026-09-30T12:00:00.000Z"}')`);
+    const rOrage = await regle();
+    egal('C7b le reglage refuse tant que l orage est la, et ne reecrit rien', [false, true, noeud], [rOrage.ok, /orage du journal est encore là/.test(rOrage.erreur ?? ''), (await fichier()).f]);
+    await base.exec(`delete from public.journal_gestes where id = 'orage-revenu'`);
+    const rr = await regle();
+    const apres = await fichier();
+    egal('C7c le reglage, seul : le journal reecrit (nouveau fichier, range sur sa cle), la place vraiment rendue (moins d un dixieme), les lignes intactes',
+      [true, true, true, true, 'la place du journal rendue', TOUT - PARTENT],
+      [rr.ok, apres.f !== noeud, apres.c, apres.t * 10 < poids, rr.relu?.etat, Number(rr.relu?.lignes)]);
+    dit('C7d sa relecture dit le journal avant et apres, et la base au commit', !!rr.relu?.journal_avant && !!rr.relu?.journal_apres && !!rr.relu?.base_apres_au_commit);
 
     /* La fonction et ses portes. */
     const appelle = async (role, claims, direction) => {
@@ -332,10 +367,27 @@ async function joue(PGlite, sql) {
     /* La seconde passe : rien de plus a effacer, rien a detruire, la fonction remplacee. */
     await base.exec(NOTE(q('1 hour')));
     const r2 = await passe();
-    egal('C12 rejouable : une seconde passe n efface rien et ne detruit rien', [true, 0, 0, 0, TOUT - PARTENT],
-      [r2.ok, Number(r2.relu?.effaces_en_tout), Number(r2.relu?.effaces_de_l_orage), Number(r2.relu?.replis_partis), Number(r2.relu?.journal_lignes_apres)]);
+    const rr2 = await regle();
+    egal('C12 rejouable : une seconde passe n efface rien et ne detruit rien, le reglage repasse', [true, 0, 0, 0, TOUT - PARTENT, true],
+      [r2.ok, Number(r2.relu?.effaces_en_tout), Number(r2.relu?.effaces_de_l_orage), Number(r2.relu?.replis_partis), Number(r2.relu?.journal_lignes_apres), rr2.ok]);
   } finally {
     await base.close();
+  }
+
+  /* LE PIEGE, EPROUVE (0261, 1er decembre) : les deux fichiers dans UNE
+     transaction, et la reecriture recopie les lignes effacees. C'est pour
+     cela que le reglage est a part ; si Postgres changeait, ce banc le dirait. */
+  const piege = new PGlite();
+  try {
+    await piege.exec(MAQUETTE + JOURNAL + TABLE_DES_NOTES + NOTE(q('2 hours')));
+    const lePoids = async () => (await piege.query(`select pg_relation_size('public.journal_gestes')::int as t`)).rows[0].t;
+    const p0 = await lePoids();
+    let ok = true;
+    try { await piege.exec(`${sql}\n${reglage}`); } catch { ok = false; }
+    const p1 = await lePoids();
+    egal('C13 le piege : dans la meme transaction, la reecriture ne rend rien (d ou le reglage a part)', [true, true], [ok, p1 * 2 > p0]);
+  } finally {
+    await piege.close();
   }
 }
 
@@ -355,8 +407,14 @@ const PANNES = [
   { nom: 'un repli de sept jours ajoute a la liste', fichier: SQL, r: [["    'repli_0146_finfin_legere'\n  ];", "    'repli_0146_finfin_legere', 'repli_0195_appointments'\n  ];"]] },
   { nom: 'un repli trouve au passage', fichier: SQL, r: [["    execute format('drop table if exists public.%I', v_t);\n  end loop;", "    execute format('drop table if exists public.%I', v_t);\n  end loop;\n  drop table if exists public.repli_mnd_offers_20261102;"]] },
   { nom: 'les cliches de nuit purges au passage', fichier: SQL, r: [["  -- ③ LES REPLIS : la liste, rien qu'elle", "  delete from public.sauvegardes_nuit where jour < current_date;\n  -- ③ LES REPLIS : la liste, rien qu'elle"]] },
-  { nom: 'la place n est pas rendue (pas de reecriture)', fichier: SQL, r: [['\ncluster public.journal_gestes using journal_gestes_pkey;\n', '\n']] },
-  { nom: 'la reecriture dans la transaction de l effacement (pas de commit)', fichier: SQL, r: [['\ncommit;\n', '\n']] },
+  { nom: 'le cluster remis dans la transaction de 0263', fichier: SQL, r: [['$place$;\n\n-- ── ④', '$place$;\ncluster public.journal_gestes using journal_gestes_pkey;\n\n-- ── ④']] },
+  { nom: 'un commit glisse dans 0263', fichier: SQL, r: [['$place$;\n\n-- ── ④', '$place$;\ncommit;\n\n-- ── ④']] },
+  { nom: 'le reglage ne reecrit pas', fichier: REGLAGE, r: [['\ncluster public.journal_gestes using journal_gestes_pkey;\n', '\n']] },
+  { nom: 'le reglage reecrit les cliches de nuit', fichier: REGLAGE, r: [['\ncluster public.journal_gestes using journal_gestes_pkey;\n', '\ncluster public.journal_gestes using journal_gestes_pkey;\ncluster public.sauvegardes_nuit using sauvegardes_nuit_pkey;\n']] },
+  { nom: 'le reglage efface aussi', fichier: REGLAGE, r: [['\ncluster public.journal_gestes using journal_gestes_pkey;\n', "\ndelete from public.journal_gestes where data ->> 'verbe' = 'modifie';\ncluster public.journal_gestes using journal_gestes_pkey;\n"]] },
+  { nom: 'le reglage passe avant 0263', fichier: REGLAGE, r: [["  if to_regprocedure('public.place_de_la_base()') is null then", '  if false then']] },
+  { nom: 'le reglage passe malgre l orage', fichier: REGLAGE, r: [["                and data ->> 'quand' >= '2026-09-28' and data ->> 'quand' < '2026-10-02') then", "                and data ->> 'quand' >= '2026-09-28' and data ->> 'quand' < '2026-10-02' and false) then"]] },
+  { nom: 'le reglage sans lock_timeout', fichier: REGLAGE, r: [["set local lock_timeout = '5s';\n", '']] },
   { nom: 'sans lock_timeout en tete', fichier: SQL, r: [["set local lock_timeout = '5s';\n", '']] },
   { nom: 'le journal n est pas verrouille avant de compter', fichier: SQL, r: [['  lock table public.journal_gestes in exclusive mode;\n', '']] },
   { nom: 'la relecture oublie les replis', fichier: SQL, r: [["       (select count(*) from pg_temp.place_0263 where quoi like 'repli\\_%' and to_regclass('public.' || quoi) is null) as replis_partis,\n", '']] },

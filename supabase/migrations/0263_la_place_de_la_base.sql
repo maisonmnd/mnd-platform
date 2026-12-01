@@ -8,9 +8,10 @@
 -- Supabase (A1), puis effacer l'orage du journal et les vieux replis ;
 -- une alerte à 400 Mo dans le message du matin.
 --
--- LU LE 1er DÉCEMBRE 2026, à 09:40 UTC (lecture seule, des comptes) :
---   la base postgres 344 886 419 octets (329 Mo) ; avec les deux modèles
---   du serveur (template0, template1), 343 Mo.
+-- LU LE 1er DÉCEMBRE 2026 (lecture seule, des comptes), à 09:40 UTC puis,
+-- après 0261 et la place des clichés rendue, à 10:22 UTC :
+--   la base postgres 344 886 419 octets (329 Mo), puis 272 084 115 (259 Mo) ;
+--   avec les deux modèles du serveur (template0, template1), 274 Mo.
 --   journal_gestes 134 406 144 octets (128 Mo), 244 850 lignes, dont
 --   182 108 « modifie » SANS AUCUN CHAMP (74 Mo de lignes) :
 --     164 890 de l'orage du 28 septembre au 1er octobre 2026 (164 854 sur
@@ -21,8 +22,8 @@
 --   et 62 742 autres gestes, TOUS gardés : 56 841 « pose », 4 802
 --   « modifie » qui nomment un champ, 1 043 « efface », 56 « lit ».
 --   Les copies de réparation : 53 tables repli_* (10 Mo) et 3 menage_*.
---   sauvegardes_nuit, 91 Mo : l'affaire de 0261 (A1), PAS de ce fichier.
---   cron.job_run_details, 40 Mo : pas de ce fichier non plus.
+--   sauvegardes_nuit, 91 Mo puis 17 Mo : l'affaire de 0261 (A1), PAS de
+--   ce fichier. cron.job_run_details, 38 Mo : pas de ce fichier non plus.
 --
 -- ① LA GARDE. Rien ne s'efface sans une archive hors de Supabase réussie
 --    depuis moins de vingt-quatre heures : la note 'derniere' de
@@ -31,8 +32,11 @@
 --    et comptant au moins autant de lignes que le journal en avait à son
 --    heure. Sans 0261 la table n'existe pas : refus. Du journal ne part que
 --    ce qui précède l'archive : tout ce qui s'efface a sa copie scellée.
---    (La vérification de l'archive, « L'archive est entière », se fait sur
---    le PC, avant : `node scripts/sauvegarde-restaure.mjs verifie derniere`.)
+--    La note dit qu'une archive a été ÉCRITE, pas qu'elle a été RELUE : la
+--    vérification se fait sur le PC, JUSTE AVANT ce fichier,
+--    `node scripts/sauvegarde-restaure.mjs verifie derniere --fiche <fiche>`
+--    doit dire « L'archive est entière », pour l'archive même que nomme la
+--    note (la relecture d'ici la redit : `archive`).
 -- ② LE JOURNAL. Partent les « modifie » sans aucun champ (ni champ, ni
 --    avant, ni après : une écriture qui ne changeait rien de visible) de
 --    l'orage, et par défaut tous ceux de plus de trente jours. Restent :
@@ -61,35 +65,32 @@
 --    Quatorze tables, 8,5 Mo. Les 39 autres repli_* (du 2 novembre au
 --    1er décembre, dont repli_0195_appointments du 7 novembre) et les trois
 --    menage_* restent : moins de trente jours, ou hors de la règle.
--- ④ LA PLACE RENDUE. Un DELETE ne rend rien au compteur de Supabase : le
---    journal se réécrit (CLUSTER, comme un VACUUM FULL mais permis dans une
---    transaction). APRÈS UN COMMIT : l'API passe tout le fichier en UNE
---    transaction (sondé le 1er décembre : un réglage local tient d'une
---    instruction à l'autre), et un CLUSTER fait dans la transaction qui a
---    effacé RECOPIE les lignes qu'elle vient d'effacer (elles ne sont pas
---    encore mortes pour lui) : la place ne reviendrait pas. Éprouvé dans
---    PGlite : 11 Mo restent 11 Mo dans la même transaction, 2,2 Mo après un
---    commit. Pendant la réécriture le journal est FERMÉ (verrou exclusif) :
---    quelques dizaines de secondes, à passer à une heure calme (le salon
---    reçoit de 08:30 à 19:00, heure de Cotonou ; ni à 02:00 UTC, le cliché
---    de nuit, ni vers 02:30 UTC, l'archive de nuit, qui tient une longue
---    lecture : tant qu'elle court, les lignes effacées restent recopiées).
---    lock_timeout : un verrou qui ne vient pas en cinq secondes arrête le
---    fichier ; on le repasse plus tard, tel quel.
+-- ④ LA PLACE RENDUE : PAS ICI. Un DELETE ne rend rien au compteur de
+--    Supabase : le journal doit se réécrire (CLUSTER). Mais l'API passe
+--    tout un fichier en UNE transaction (sondé le 1er décembre : un réglage
+--    local tient d'une instruction à l'autre), et un CLUSTER fait dans la
+--    transaction qui efface RECOPIE les lignes qu'elle vient d'effacer
+--    (elles ne sont encore mortes pour personne) : 0261 l'a vécu le
+--    1er décembre, le coffre est resté à 81 Mo jusqu'au réglage
+--    `reglage_la_place_des_cliches_20261201.sql`. La réécriture est donc un
+--    fichier à part, passé JUSTE APRÈS celui-ci :
+--    `supabase/reglage_la_place_du_journal_20261201.sql` (un CLUSTER seul).
+--    Ce fichier-ci ne réécrit rien.
 -- ⑤ LA PLACE, LUE. `place_de_la_base()` dit le poids (direction et clé de
 --    service seulement ; jamais une donnée personnelle) : la ligne de
 --    Système › Paramètres et le Conseil du matin, qui fait presser un point
 --    à partir de 400 Mo (src/shared/place-de-la-base-pur.ts).
 -- ⑥ LA RELECTURE, en dernier.
 --
--- TOUT OU RIEN, LÀ OÙ C'EST POSSIBLE. ① à ③ sont UNE instruction (un bloc
--- do) : une garde qui refuse, un verrou qui ne vient pas, et rien n'est
--- effacé. Puis le commit. Puis ④ à ⑥ : si la réécriture n'a pas son
--- verrou, l'effacement reste fait (sa copie est dans l'archive) et la
--- place n'est pas encore rendue ; on repasse le fichier.
+-- TOUT OU RIEN. ① à ③ sont UNE instruction (un bloc do), et tout le
+-- fichier une transaction : une garde qui refuse, un verrou qui ne vient
+-- pas en cinq secondes (lock_timeout), et rien n'est effacé ; on repasse
+-- plus tard, tel quel. À une heure calme : le salon reçoit de 08:30 à
+-- 19:00, heure de Cotonou ; ni à 02:00 UTC (le cliché de nuit), ni vers
+-- 02:30 UTC (l'archive de nuit).
 -- Rejouable : une seconde passe (une archive de moins de vingt-quatre
 -- heures toujours exigée) ne trouve plus de replis (if exists), plus de
--- vieux « modifie » sans champ, réécrit le journal, remplace la fonction.
+-- vieux « modifie » sans champ, et remplace la fonction.
 -- ═══════════════════════════════════════════════════════════════════
 
 set local lock_timeout = '5s';
@@ -196,19 +197,8 @@ begin
 end
 $place$;
 
--- L'effacement est validé ICI, avant la réécriture (voir ④ en tête).
-commit;
-
-set local lock_timeout = '5s';
-set local statement_timeout = '15min';
-
--- ── ④ La place rendue : le journal réécrit ──────────────────────────
-cluster public.journal_gestes using journal_gestes_pkey;
-
-update pg_temp.place_0263
-   set apres = pg_total_relation_size('public.journal_gestes'),
-       lignes_apres = (select count(*) from public.journal_gestes)
- where quoi = 'journal_gestes';
+-- ── ④ La place rendue : PAS ICI (voir ④ en tête), par
+--    supabase/reglage_la_place_du_journal_20261201.sql, juste après.
 
 -- ── ⑤ La place, lue : direction et clé de service ───────────────────
 -- La somme des bases du serveur (un compte large : jamais en dessous de ce
@@ -245,14 +235,15 @@ revoke execute on function public.place_de_la_base() from public, anon;
 grant execute on function public.place_de_la_base() to authenticated, service_role;
 
 -- ── ⑥ LA RELECTURE ──────────────────────────────────────────────────
--- Attendu : l'archive d'il y a moins de vingt-quatre heures ; environ
--- 174 700 lignes effacées dont 164 890 de l'orage ; autres_gestes_intacts
--- true ; vieux_sans_champ_restants 0 ; journal d'environ 128 Mo à environ
--- 40 Mo ; quatorze replis partis, 39 restants ; les clichés intacts ;
--- fonction_fermee_aux_clientes true. `base_apres_au_commit` est le poids
--- que la base aura une fois ce fichier passé (les anciens fichiers ne
--- s'effacent qu'au commit) : le relire ensuite par une requête.
+-- Attendu : l'archive vérifiée juste avant (son nom, et moins de
+-- vingt-quatre heures) ; environ 174 700 lignes effacées dont 164 890 de
+-- l'orage ; autres_gestes_intacts true ; vieux_sans_champ_restants 0 ;
+-- quatorze replis partis (8,5 Mo, rendus au commit), 39 restants ; les
+-- clichés intacts ; fonction_fermee_aux_clientes true. Le journal pèse
+-- ENCORE ses 128 Mo (`journal_a_reecrire`) : `ensuite` dit le fichier à
+-- passer tout de suite.
 select 'la place de la base' as etat,
+       (select data ->> 'archive' from public.sauvegardes_hors_supabase where id = 'derniere') as archive,
        to_timestamp((select avant from pg_temp.place_0263 where quoi = 'archive'))::text as archive_du,
        (select lignes_apres from pg_temp.place_0263 where quoi = 'efface_orage') as effaces_de_l_orage,
        (select lignes_apres from pg_temp.place_0263 where quoi = 'efface_en_tout') as effaces_en_tout,
@@ -268,8 +259,7 @@ select 'la place de la base' as etat,
            and data ->> 'quand' ~ '^[0-9]{4}-[0-9]{2}-[0-9]{2}T'
            and data ->> 'quand' < to_char((now() - interval '30 days') at time zone 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS'))
          as vieux_sans_champ_restants,
-       (select pg_size_pretty(avant) from pg_temp.place_0263 where quoi = 'journal_gestes') as journal_avant,
-       pg_size_pretty(pg_total_relation_size('public.journal_gestes')) as journal_apres,
+       (select pg_size_pretty(avant) from pg_temp.place_0263 where quoi = 'journal_gestes') as journal_a_reecrire,
        (select count(*) from pg_temp.place_0263 where quoi like 'repli\_%' and to_regclass('public.' || quoi) is null) as replis_partis,
        (select pg_size_pretty(sum(avant)) from pg_temp.place_0263 where quoi like 'repli\_%') as replis_rendus,
        (select count(*) from pg_class where relnamespace = 'public'::regnamespace and relkind = 'r' and relname like 'repli\_%') as replis_restants,
@@ -277,7 +267,5 @@ select 'la place de la base' as etat,
          and (select lignes_avant from pg_temp.place_0263 where quoi = 'sauvegardes_nuit') = (select count(*) from public.sauvegardes_nuit)
          as cliches_intacts,
        (select pg_size_pretty(avant) from pg_temp.place_0263 where quoi = 'base') as base_avant,
-       pg_size_pretty((select avant from pg_temp.place_0263 where quoi = 'base')
-         - (select avant - apres from pg_temp.place_0263 where quoi = 'journal_gestes')
-         - coalesce((select sum(avant) from pg_temp.place_0263 where quoi like 'repli\_%'), 0)) as base_apres_au_commit,
-       not has_function_privilege('anon', 'public.place_de_la_base()', 'execute') as fonction_fermee_aux_clientes;
+       not has_function_privilege('anon', 'public.place_de_la_base()', 'execute') as fonction_fermee_aux_clientes,
+       'passez maintenant supabase/reglage_la_place_du_journal_20261201.sql' as ensuite;
