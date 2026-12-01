@@ -79,7 +79,7 @@ export function lisLesReglages(argv = process.argv.slice(2), env = process.env) 
     garder,
     clePublique: opt('--cle-publique') ?? env.MND_SAUVEGARDE_CLE_PUBLIQUE ?? c.clePublique ?? path.join(MAISON, 'sauvegarde-cle-publique.pem'),
     journal: env.MND_SAUVEGARDE_JOURNAL ?? c.journal ?? path.join(MAISON, 'sauvegarde-journal.txt'),
-    verrou: path.join(MAISON, 'sauvegarde.verrou'),
+    verrou: env.MND_SAUVEGARDE_VERROU ?? path.join(MAISON, 'sauvegarde.verrou'),
     fichiers: !argv.includes('--sans-fichiers') && c.fichiers !== false,
     avecLesCliches: argv.includes('--avec-les-cliches'),
     siBesoin: argv.includes('--si-besoin'),
@@ -344,7 +344,7 @@ export async function sauvegarde({ source, projet, dossier, clePub, garder = GAR
 const lisible = (octets) => (octets >= 1024 * 1024 ? `${(octets / (1024 * 1024)).toFixed(1).replace('.', ',')} Mo` : `${Math.round(octets / 1024)} ko`);
 
 /* ── LE GESTE DE NUIT ─────────────────────────────────────────────────── */
-export async function principal(argv = process.argv.slice(2), env = process.env) {
+export async function principal(argv = process.argv.slice(2), env = process.env, { fetch: f = globalThis.fetch } = {}) {
   let reglages;
   try {
     reglages = lisLesReglages(argv, env);
@@ -361,12 +361,12 @@ export async function principal(argv = process.argv.slice(2), env = process.env)
   };
   try {
     if (!reglages.ref) throw Object.assign(new Error('adresse du projet introuvable (VITE_SUPABASE_URL, réglages ou .env.local).'), { etape: 'reglages' });
-    const gestion = etapeDe('cle-de-gestion', () => clientDeGestion({ jeton: laCleDeGestion(env), ref: reglages.ref }));
+    const gestion = etapeDe('cle-de-gestion', () => clientDeGestion({ jeton: laCleDeGestion(env), ref: reglages.ref, fetch: f }));
     let stockageClient;
     const stockage = async () => {
       if (!stockageClient) {
         const { service } = await clesDuProjet(gestion);
-        stockageClient = clientDuStockage({ url: adresseDuProjet(reglages.url, reglages.ref, reglages.ref), cle: service });
+        stockageClient = clientDuStockage({ url: adresseDuProjet(reglages.url, reglages.ref, reglages.ref), cle: service, fetch: f });
       }
       return stockageClient;
     };

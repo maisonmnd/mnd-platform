@@ -422,23 +422,35 @@ async function harnais() {
   dit('C15 un fichier cite par une archive gardee reste ; un orphelin part', resteFichiers.includes(`${citeParUneVieille}.mndf`) && !resteFichiers.includes(`${'d'.repeat(40)}.mndf`) && resteFichiers.length === 3);
 
   const journal = path.join(banc, 'journal.txt');
-  const envDeBanc = { VITE_SUPABASE_URL: `https://${REF}.supabase.co`, SUPABASE_ACCESS_TOKEN: 'faux-jeton', MND_SAUVEGARDE_JOURNAL: journal, MND_SAUVEGARDE_DOSSIER: dossier, MND_SAUVEGARDE_CLE_PUBLIQUE: path.join(banc, 'absente.pem') };
+  /* Le geste de nuit en entier, mais enferme : son verrou dans le banc, et
+     aucun appel ne sort (un fetch qui refuse et se compte). Jamais
+     %USERPROFILE%\.mnd, jamais l'API de gestion. */
+  const envDeBanc = {
+    VITE_SUPABASE_URL: `https://${REF}.supabase.co`, SUPABASE_ACCESS_TOKEN: 'faux-jeton', MND_SAUVEGARDE_JOURNAL: journal,
+    MND_SAUVEGARDE_DOSSIER: dossier, MND_SAUVEGARDE_CLE_PUBLIQUE: path.join(banc, 'absente.pem'),
+    MND_SAUVEGARDE_VERROU: path.join(banc, 'sauvegarde.verrou'), MND_SAUVEGARDE_ATTENTE_MIN: '0',
+  };
+  let sorties = 0;
+  const enferme = { fetch: async () => { sorties++; throw new Error('le banc ne sort jamais sur le reseau'); } };
   const config = ['--config', path.join(banc, 'pas-de-config.json'), '--sans-noter'];
   const sortieErreur = console.error;
   console.error = () => {};
-  const c16 = await E.principal(config, envDeBanc);
+  const c16 = await E.principal(config, envDeBanc, enferme);
   const pem = path.join(banc, 'publique.pem');
   writeFileSync(pem, paire.publique);
-  const c17 = await E.principal(config, { ...envDeBanc, MND_SAUVEGARDE_CLE_PUBLIQUE: pem, MND_SAUVEGARDE_DOSSIER: path.join(depot, 'scripts') });
+  const c17 = await E.principal(config, { ...envDeBanc, MND_SAUVEGARDE_CLE_PUBLIQUE: pem, MND_SAUVEGARDE_DOSSIER: path.join(depot, 'scripts') }, enferme);
   console.error = sortieErreur;
   const lignesDuJournal = readFileSync(journal, 'utf8').split('\n');
   dit('C16 sans cle publique : sortie en erreur, ligne ECHEC au journal', c16 === 1 && lignesDuJournal.some((l) => l.includes('ÉCHEC  cle')));
   dit('C17 un dossier dans le depot (public) est refuse', c17 === 1 && lignesDuJournal.some((l) => l.includes('ÉCHEC  dossier')));
   const sortieLog = console.log;
   console.log = () => {};
-  const c18 = await E.principal([...config, '--si-besoin'], { ...envDeBanc, MND_SAUVEGARDE_CLE_PUBLIQUE: pem });
+  console.error = () => {};
+  const c18 = await E.principal([...config, '--si-besoin'], { ...envDeBanc, MND_SAUVEGARDE_CLE_PUBLIQUE: pem }, enferme);
   console.log = sortieLog;
+  console.error = sortieErreur;
   dit('C18 --si-besoin ne refait rien apres une archive de moins de vingt heures', c18 === 0 && readFileSync(journal, 'utf8').includes('RIEN'));
+  egal('C18b le banc ne touche ni au reseau ni au verrou de la Maison', [0, false], [sorties, existsSync(path.join(banc, 'sauvegarde.verrou'))]);
   const reg = E.lisLesReglages(['--dossier', 'A', '--config', path.join(banc, 'pas-de-config.json')], { MND_SAUVEGARDE_DOSSIER: 'B', OneDrive: 'C:\\OD', VITE_SUPABASE_URL: `https://${REF}.supabase.co` });
   const reg2 = E.lisLesReglages(['--config', path.join(banc, 'pas-de-config.json')], { OneDrive: 'C:\\OD', VITE_SUPABASE_URL: `https://${REF}.supabase.co` });
   egal('C19 les reglages : option, puis environnement, puis OneDrive', ['A', path.join('C:\\OD', 'Sauvegardes MND'), 30, REF], [reg.dossier, reg2.dossier, reg2.garder, reg2.ref]);
