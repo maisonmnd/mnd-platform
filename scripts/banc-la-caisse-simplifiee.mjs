@@ -69,13 +69,22 @@ const serveur = createServer((req, res) => {
 });
 await new Promise((r) => serveur.listen(0, '127.0.0.1', r));
 const origine = `http://127.0.0.1:${serveur.address().port}`;
-const dbg = 9300 + Math.floor(Math.random() * 500);
 const profil = mkdtempSync(path.join(tmpdir(), 'banc-caisse-chrome-'));
 const chrome = spawn('C:/Program Files/Google/Chrome/Application/chrome.exe', ['--headless=new', '--disable-gpu', '--no-first-run',
-  `--user-data-dir=${profil}`, `--remote-debugging-port=${dbg}`, 'about:blank'], { stdio: 'ignore' });
+  `--user-data-dir=${profil}`, '--remote-debugging-port=0', 'about:blank'], { stdio: 'ignore' });
 const attend = (ms) => new Promise((r) => setTimeout(r, ms));
+/* LE PORT, CHOISI PAR CHROME ET LU DANS SON PROFIL (1er décembre 2026) : un port tiré au
+   hasard entre 9300 et 9800 tombait parfois sur le Chrome d'un autre banc lancé au même
+   moment par une autre session, et ce banc-ci pilotait alors la page de l'autre. */
 let cible;
-for (let i = 0; i < 50 && !cible; i++) { await attend(300); try { cible = (await (await fetch(`http://127.0.0.1:${dbg}/json`)).json()).find((t) => t.type === 'page'); } catch { /* pas encore */ } }
+let dbg = 0;
+for (let i = 0; i < 50 && !cible; i++) {
+  await attend(300);
+  try {
+    if (!dbg) dbg = Number(readFileSync(path.join(profil, 'DevToolsActivePort'), 'utf8').trim().split(String.fromCharCode(10))[0].trim()) || 0;
+    if (dbg) cible = (await (await fetch(`http://127.0.0.1:${dbg}/json`)).json()).find((t) => t.type === 'page');
+  } catch { /* pas encore */ }
+}
 if (!cible) { console.error('Chrome ne repond pas.'); chrome.kill(); process.exit(2); }
 const ws = new WebSocket(cible.webSocketDebuggerUrl);
 await new Promise((r) => ws.addEventListener('open', r));
@@ -184,6 +193,9 @@ const clique = async (libelle, sel = 'button') => { const ok = await evalue(`(()
 /** Le bouton d'une ligne de la journée ou des restes, trouvée par le nom de la cliente. */
 const cliqueSurLaLigne = async (nom, libelle) => { const ok = await evalue(`(() => { const l = [...document.querySelectorAll('.trv-jour-ligne')].find((x) => x.querySelector('.trv-stk-nom')?.textContent === ${JSON.stringify(nom)}); const b = l && [...l.querySelectorAll('button')].find((x) => x.textContent.trim() === ${JSON.stringify(libelle)}); if (b) b.click(); return !!b; })()`); await attend(900); return ok; };
 const lu = (cle) => evalue(`JSON.parse(localStorage.getItem(${JSON.stringify(`trone::${cle}`)}) || 'null')`);
+/** Attend qu'une condition de la page tienne (au plus `ms`) : au premier lancement d'une
+    construction fraîche, la page met plus longtemps à dessiner la vente (vu le 1er déc. 2026). */
+const attendQue = async (expr, ms = 8000) => { const fin = Date.now() + ms; while (Date.now() < fin) { if (await evalue(expr)) return true; await attend(250); } return false; };
 const textes = async (sel) => (await evalue(`[...document.querySelectorAll(${JSON.stringify(sel)})].map((x) => x.textContent)`) ?? []).map(plat);
 const ligneDe = async (nom) => plat(await evalue(`([...document.querySelectorAll('.trv-jour-ligne')].find((x) => x.querySelector('.trv-stk-nom')?.textContent === ${JSON.stringify(nom)})?.textContent) || ''`));
 /** Les noms des clientes sous une étiquette de la journée (« Au comptoir », « Réglés »…). */
@@ -212,6 +224,7 @@ await photo('caisse-journee');
 
 /* ── 2. UNE LIGNE OUVRE SA VENTE, EN QUATRE BLOCS ── */
 dit('« Encaisser » sur la ligne d Awa', await cliqueSurLaLigne('Awa du banc', 'Encaisser'));
+await attendQue(`document.querySelectorAll('.trv-vente__bloc').length === 4 && document.querySelectorAll('.trv-line').length > 0`);
 dit('la vente d Awa, deja remplie : son rituel, son net', (await textes('.trv-stk-fichetete__nom'))[0] === 'Awa du banc'
   && /25 000 F/.test((await textes('.trv-stk-fichetete__n'))[0] ?? '') && (await textes('.trv-line')).some((t) => t.startsWith('Reprise du banc')), JSON.stringify([await textes('.trv-stk-fichetete__nom'), await textes('.trv-stk-fichetete__n'), await textes('.trv-line')]));
 dit('quatre blocs visibles ensemble', JSON.stringify(await textes('.trv-vente__blocs .trv-stk-bloc__t')) === JSON.stringify(['Elle', 'Ce qu’elle prend', 'Les remises', 'Le paiement'])
@@ -221,6 +234,7 @@ dit('le catalogue complet est ferme, a un toucher', (await evalue(`document.quer
 await evalue(`document.querySelector('.trv-catall')?.click()`);
 await attend(300);
 dit('sans moyen, on n encaisse pas', await evalue(`[...document.querySelectorAll('.trv-ticket__pied button')].every((b) => b.disabled)`));
+await attendQue(`document.querySelectorAll('.trv-pay .n').length > 1`);
 dit('Espèces se choisit, la caisse se dit (les especes vont au tiroir « Espèces »)', await evalue(`(() => { const b = [...document.querySelectorAll('.trv-pay')].find((x) => x.querySelector('.n')?.textContent === 'Espèces'); if (b) b.click(); return !!b; })()`) && (await attend(500), true) && /Caisse : Espèces\. Les espèces vont dans la caisse « Espèces » du comptoir/.test((await textes('.trv-caisse-dite'))[0] ?? ''), JSON.stringify([await textes('.trv-pay'), await textes('.trv-caisse-dite')]));
 await tape('#caisse-donne', '30000');
 await attend(300);
