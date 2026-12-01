@@ -5,7 +5,7 @@ import { supabase } from '../../../../shared/supabase';
 import { useAuth, useStaff, vientDeMaCouronne, type CompteEnAttente } from '../../../../shared/auth';
 import { staffAccessStore, useStaff as useEquipe } from '../equipe/data';
 import { adresseDArrivee, etatDeLArrivee, seRessemblent } from '../../../../shared/arrivee-pure';
-import { ANCIENS_DOMAINES, DEPARTEMENTS, NAV, ROUTES_MAITRE, ROUTES_MAITRE_FERMABLES, ancienDomaineDe, domaineDe } from '../index';
+import { ANCIENS_DOMAINES, DEPARTEMENTS, NAV, ROUTES_DIRECTION, ROUTES_MAITRE, ROUTES_MAITRE_FERMABLES, ROUTES_SOUVERAIN, ancienDomaineDe, domaineDe, peutVoir } from '../index';
 import { useClients } from '../../../../shared/clients';
 import { LesClesDeLEquipe } from '../../auth/Empreinte';
 import { useStore } from '../../../../shared/store';
@@ -143,15 +143,29 @@ export default function Acces() {
     const ancien = ancienDomaineDe(path);
     return !!ancien && acces[userId]?.[ancien] === true;
   };
-  const ecranOuvert = (userId: string, path: string, toutOuvert: boolean) =>
-    (estFermable(path)
-      ? acces[userId]?.[path] !== false
-      : (toutOuvert || acces[userId]?.[path] === true || ouvertParLAncienDomaine(userId, path)));
-  const basculeEcran = (userId: string, path: string, toutOuvert: boolean) => {
+  /* LE MÊME JUGE QUE LA BARRE — 1er décembre 2026. La matrice refaisait le
+     calcul de son côté, et s'en écartait là où `peutVoir` tranche AVANT de
+     lire les cases : un écran du souverain ou de la direction s'affichait
+     « ouvert par le département » pour un maître à qui la route le refuse, et
+     un gérant comptait parmi ceux qui atteignent Les paiements. Elle pose
+     désormais la question à `peutVoir`, le juge de la barre et des routes. */
+  const ecranOuvert = (m: { user_id: string; role: string }, path: string) =>
+    peutVoir(m.role, path, acces[m.user_id] ?? {});
+  /* UNE CASE QUI N'OUVRE RIEN NE SE COCHE PAS. Réservé par le rôle
+     (ROUTES_SOUVERAIN, ROUTES_DIRECTION), ou ouvert par un autre écran (les
+     prêts au personnel suivent Les prêts) : la pastille le dit et reste
+     inerte, au lieu de poser une case sans effet. */
+  const estReserve = (path: string) => ROUTES_SOUVERAIN.includes(path) || ROUTES_DIRECTION.includes(path);
+  const sansCase = (path: string) => !peutVoir('maitre', path, { [path]: true });
+  const pourquoiSansCase = (path: string) => (
+    ROUTES_SOUVERAIN.includes(path) ? 'Réservé au souverain : aucune case ne l’ouvre.'
+      : ROUTES_DIRECTION.includes(path) ? 'Réservé à la direction (souverain et gérant) : aucune case ne l’ouvre.'
+        : 'S’ouvre avec un autre écran : pas de case à lui.');
+  const basculeEcran = (userId: string, path: string) => {
+    if (sansCase(path)) return;
     if (!estFermable(path)) { basculeDomaine(userId, path); return; }
     const ouvert = acces[userId]?.[path] !== false;
     setAcces((prev) => ({ ...prev, [userId]: { ...(prev[userId] ?? {}), [path]: !ouvert } }));
-    void toutOuvert;
   };
 
   const basculeDomaine = (userId: string, d: string) =>
@@ -197,8 +211,9 @@ export default function Acces() {
   };
   const compteDuDomaine = (m: StaffFull, ecrans: { path: string }[]): [number, number] => {
     if (m.role !== 'maitre') return [ecrans.length, ecrans.length];
-    const tout = toutLeDomaine(m.user_id, ecrans);
-    return [ecrans.filter((it) => ecranOuvert(m.user_id, it.path, tout)).length, ecrans.length];
+    /* Un écran réservé ne compte ni pour ni contre : il n'est pas à donner. */
+    const aDonner = ecrans.filter((it) => !estReserve(it.path));
+    return [aDonner.filter((it) => ecranOuvert(m, it.path)).length, aDonner.length];
   };
   /* Générique : le groupe garde ses libellés, qu'on affiche sur chaque pastille. */
   const ecransDuGroupe = <T extends { path: string }>(items: T[]): T[] =>
@@ -219,8 +234,7 @@ export default function Acces() {
   /* QUI ATTEINT CET ÉCRAN : la même question, prise par l'autre bout. On se
      la pose après avoir fermé la Caisse à quelqu'un, et y répondre demandait
      d'ouvrir les personnes une par une. */
-  const quiAtteint = (path: string, ecrans: { path: string }[]) =>
-    team.filter((m) => m.role !== 'maitre' || ecranOuvert(m.user_id, path, toutLeDomaine(m.user_id, ecrans)));
+  const quiAtteint = (path: string) => team.filter((m) => ecranOuvert(m, path));
 
   const initiales = (m: StaffFull) =>
     (m.name || nameFromEmail(m.email)).split(/[\s.·-]+/).filter(Boolean).slice(0, 2)
@@ -549,6 +563,7 @@ export default function Acces() {
               <span><i className="sys-acces__chip is-herite" /> ouvert par le domaine</span>
               <span><i className="sys-acces__chip" /> fermé</span>
               <span><i className="sys-acces__chip is-barre" /> retiré alors qu’il est ouvert d’office</span>
+              <span><i className="sys-acces__chip est-inerte" /> réservé à la direction ou au souverain</span>
             </div>
 
             {!loading && team.length === 0 && <div className="sys-acc-empty">Aucun personnel rattaché.</div>}
@@ -708,9 +723,9 @@ export default function Acces() {
                                   <button type="button" className="sys-acc-grp__tete" aria-expanded={deplie} onClick={() => basculeGroupe(clef)}>
                                     <svg className="sys-acc-fleche" width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" aria-hidden="true"><path d="m9 6 6 6-6 6" /></svg>
                                     <span className="sys-acc-grp__nom">{d.l}</span>
-                                    <span className="sys-acc-grp__compte">{n === t ? 'tout' : `${n} sur ${t}`}</span>
+                                    <span className="sys-acc-grp__compte">{t === 0 ? 'réservé' : n === t ? 'tout' : `${n} sur ${t}`}</span>
                                     <span className="sys-acc-jauge" aria-hidden="true">
-                                      <i className={n === t ? 'est-plein' : ''} style={{ width: `${Math.round((n / t) * 100)}%` }} />
+                                      <i className={t > 0 && n === t ? 'est-plein' : ''} style={{ width: `${t > 0 ? Math.round((n / t) * 100) : 0}%` }} />
                                     </span>
                                   </button>
                                   {deplie && (
@@ -730,10 +745,15 @@ export default function Acces() {
                                            l'est, ou fermé. Le deuxième s'éteindra en même
                                            temps que « tout » : le confondre avec le premier
                                            ferait croire à douze réglages posés à la main. */
-                                        const ouvertIci = ecranOuvert(m.user_id, it.path, toutOuvert);
+                                        const ouvertIci = ecranOuvert(m, it.path);
                                         const propre = acces[m.user_id]?.[it.path] === true;
-                                        const herite = ouvertIci && !propre && !estFermable(it.path);
+                                        /* Sans case à lui (réservé, ou ouvert par un
+                                           autre écran) : la pastille dit l'état et
+                                           pourquoi, et ne se coche pas. */
+                                        const inerte = sansCase(it.path);
+                                        const herite = ouvertIci && !estFermable(it.path) && (inerte || !propre);
                                         const barre = estFermable(it.path) && !ouvertIci;
+                                        const parLeDomaine = toutOuvert || ouvertParLAncienDomaine(m.user_id, it.path);
                                         return (
                                           <button
                                             key={it.path}
@@ -741,14 +761,20 @@ export default function Acces() {
                                               'sys-acces__chip',
                                               herite ? 'is-herite' : (ouvertIci ? 'is-on' : ''),
                                               barre ? 'is-barre' : '',
+                                              inerte ? 'est-inerte' : '',
                                             ].filter(Boolean).join(' ')}
                                             aria-pressed={ouvertIci}
-                                            onClick={() => basculeEcran(m.user_id, it.path, toutOuvert)}
-                                            title={estFermable(it.path)
-                                              ? (ouvertIci
-                                                ? 'Ouvert d’office ; cliquez pour le fermer à cette personne.'
-                                                : 'Fermé à cette personne ; cliquez pour le rouvrir.')
-                                              : (herite ? 'Ouvert par le domaine entier' : undefined)}
+                                            aria-disabled={inerte || undefined}
+                                            onClick={() => basculeEcran(m.user_id, it.path)}
+                                            title={inerte
+                                              ? pourquoiSansCase(it.path)
+                                              : estFermable(it.path)
+                                                ? (ouvertIci
+                                                  ? 'Ouvert d’office ; cliquez pour le fermer à cette personne.'
+                                                  : 'Fermé à cette personne ; cliquez pour le rouvrir.')
+                                                : (herite
+                                                  ? (parLeDomaine ? 'Ouvert par le domaine entier' : 'Ouvert par un autre écran qui y mène')
+                                                  : undefined)}
                                           >
                                             {it.label}
                                           </button>
@@ -782,7 +808,7 @@ export default function Acces() {
                 || it.label.toLowerCase().includes(cherche) || d.l.toLowerCase().includes(cherche));
               if (!vus.length) return null;
               return vus.map((it) => {
-                const dedans = quiAtteint(it.path, ecrans);
+                const dedans = quiAtteint(it.path);
                 return (
                   <div className="sys-acc-ecran" key={it.path}>
                     <span className="sys-acc-ecran__grp">{d.l}</span>

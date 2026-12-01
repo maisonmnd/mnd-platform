@@ -116,7 +116,11 @@ export default function LiensAEnvoyer({ appel = '', numero = '', choisi: choisiA
   const copier = (l: Ligne) => {
     setChoisi(l.id);
     const t = texte(l);
-    void navigator.clipboard?.writeText(t)
+    /* Sans presse-papiers (une adresse en http, certaines vues d'app), la
+       chaîne optionnelle sautait TOUT, le repli compris : le bouton ne faisait
+       rien. Le message s'affiche alors, pour être recopié à la main. */
+    if (!navigator.clipboard) { toast(t, 9000); return; }
+    void navigator.clipboard.writeText(t)
       .then(() => {
         setCopie(l.id);
         toast('Message copié.');

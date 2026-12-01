@@ -245,8 +245,25 @@ dit('la vente et la clientele le demandent, l\'atelier non', [true, true, false]
 dit('la direction a tout', true, peutDemander('souverain', 'devis', {}));
 dit('departements du chantier', ['dept-vente-caisse', 'dept-clientele'], [...DEPARTEMENTS_PAR_CHANTIER.devis]);
 dit('le Trone ne propose le chantier que si la fonction le sait', [false, false, true], [saitLeDevisParDescription(undefined), saitLeDevisParDescription('2026-11-01-a'), saitLeDevisParDescription('2026-11-13-a')]);
-dit('le schema demande des identifiants et des nombres, aucun prix', true, !JSON.stringify(SCHEMA_DU_DEVIS).match(/prix|Xof|francs? par/i) || /totalVoulu/.test(JSON.stringify(SCHEMA_DU_DEVIS)));
+/* CLAUDE NE DIT JAMAIS UN PRIX, ET LE CONTRÔLE PEUT ÉCHOUER — 1er décembre 2026.
+   L'ancien contrôle était vrai dès que `totalVoulu` existait (un « ou » qui
+   l'emportait toujours) : un `prixXof` ajouté au schéma serait passé. On lit
+   désormais chaque champ, à toute profondeur. Le seul qui parle d'argent est
+   `totalVoulu`, le total que la Maison veut atteindre, recopié et jamais
+   calculé ; et hors de lui, aucun texte du schéma ne parle de prix. */
 const schema = SCHEMA_DU_DEVIS as { properties: Record<string, unknown> };
+const champsDuSchema = (noeud: unknown): string[] => {
+  if (!noeud || typeof noeud !== 'object') return [];
+  const o = noeud as { properties?: Record<string, unknown>; items?: unknown };
+  return [
+    ...Object.entries(o.properties ?? {}).flatMap(([k, v]) => [k, ...champsDuSchema(v)]),
+    ...champsDuSchema(o.items),
+  ];
+};
+const parleDArgent = (k: string) => /prix|xof|montant|tarif|total|francs?|unit/i.test(k);
+dit('le schema demande des identifiants et des nombres, aucun prix', [], champsDuSchema(SCHEMA_DU_DEVIS).filter((k) => k !== 'totalVoulu' && parleDArgent(k)));
+dit('hors du total voulu, aucun texte du schema ne parle de prix', false, /prix|Xof|francs? par/i.test(JSON.stringify({ ...schema, properties: { ...schema.properties, totalVoulu: undefined } })));
+dit('le controle des champs sait echouer : un prixXof ajoute serait vu', ['prixXof'], champsDuSchema({ properties: { lignes: { items: { properties: { serviceId: {}, prixXof: {} } } }, totalVoulu: {} } }).filter((k) => k !== 'totalVoulu' && parleDArgent(k)));
 dit('le schema ne porte aucun champ de prix de ligne', false, Object.keys(((schema.properties.lignes as { items: { properties: Record<string, unknown> } }).items.properties)).some((k) => /prix|unit|montant/i.test(k)));
 const serveur = lf(readFileSync('supabase/functions/ia-maison/index.ts', 'utf8'));
 dit('la fonction connait le chantier, sa version et ses departements', [true, true, true], [

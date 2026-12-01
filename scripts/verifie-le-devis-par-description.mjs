@@ -4,7 +4,7 @@ import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { pathToFileURL } from 'node:url';
 
-/* L'ACHAT SAISI PAR PHOTOS, ÉPROUVÉ : `node scripts/verifie-le-devis-par-description.mjs`.
+/* LE DEVIS PAR DESCRIPTION, ÉPROUVÉ : `node scripts/verifie-le-devis-par-description.mjs`.
 
    Le harnais (verifie-le-devis-par-description.harnais.ts) importe la vraie couche de données ;
    on la bundle avec esbuild (déjà là via Vite) en simulant juste ce que le

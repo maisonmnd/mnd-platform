@@ -239,5 +239,22 @@ dit('Les paiements : en Équipe, onglet des Ressources humaines (hors barre), n�
 dit('... le souverain seul : ni le gérant, ni un maître (département Équipe, case de l écran)', [true, false, false, false],
   [peutVoir('souverain', '/paiements', {}), peutVoir('gerant', '/paiements', {}), peutVoir('maitre', '/paiements', { 'dept-equipe': true }), peutVoir('maitre', '/paiements', { '/paiements': true })]);
 
+/* ACCÈS & RÔLES JUGE COMME LA BARRE (1er décembre 2026, revue de code). La
+   matrice refaisait le calcul de son côté : un écran du souverain ou de la
+   direction s'y affichait « ouvert par le département » pour un maître à qui
+   la route le refuse, et un gérant comptait parmi ceux qui atteignent Les
+   paiements. Elle demande désormais à `peutVoir`, et une case qui ne peut
+   rien ouvrir (réservée par le rôle, ou ouverte par un autre écran) ne se
+   coche pas. */
+const accesEcran = sansCommentaires('src/apps/trone/routes/systeme/Acces.tsx');
+dit('Accès et rôles demande à peutVoir, pour chaque pastille et pour « qui atteint »', [true, true],
+  [accesEcran.includes('peutVoir(m.role, path, acces[m.user_id] ?? {})'), accesEcran.includes('const quiAtteint = (path: string) => team.filter((m) => ecranOuvert(m, path));')]);
+dit('une case qui n ouvre rien : Les paiements, le TPE de poche, les prêts au personnel ; la Caisse et La journée ont la leur', [true, true, true, false, false],
+  [!peutVoir('maitre', '/paiements', { '/paiements': true }), !peutVoir('maitre', '/tpe-de-poche', { '/tpe-de-poche': true }), !peutVoir('maitre', '/prets-personnel', { '/prets-personnel': true }),
+    !peutVoir('maitre', '/caisse', { '/caisse': true }), !peutVoir('maitre', '/la-journee', { '/la-journee': true })]);
+dit('... et l écran le pose : la bascule s arrête, la pastille est inerte, un réservé sort du compte', [true, true, true, true],
+  [accesEcran.includes("const sansCase = (path: string) => !peutVoir('maitre', path, { [path]: true });"), accesEcran.includes('if (sansCase(path)) return;'),
+    accesEcran.includes("inerte ? 'est-inerte' : ''"), accesEcran.includes('const aDonner = ecrans.filter((it) => !estReserve(it.path));')]);
+
 console.log(ko ? `\n${ko} ECHEC.` : '\nLa barre reunie tient ses promesses.');
 if (ko) process.exitCode = 1;

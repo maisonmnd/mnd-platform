@@ -347,8 +347,12 @@ export default function Factures() {
     [filtre, invoices, appointments, byId, branch.id],
   );
 
+  /* LE FILTRE DU TABLEAU DE BORD NE TRIE QUE DES FACTURES — 1er décembre 2026.
+     Un devis n'est jamais « à régler » : appliqué aux deux registres, le
+     filtre vidait l'onglet Devis (« Aucun devis en attente ») à côté d'un
+     compteur qui en annonçait douze. */
   const filtered = branchDocs
-    .filter((d) => !idsARegler || idsARegler.has(d.id))
+    .filter((d) => !idsARegler || d.kind !== 'facture' || idsARegler.has(d.id))
     .filter((d) => statusFilter === 'tous' || d.status === statusFilter)
     .filter((d) => moisFilter === 'tous' || moisCle(d.date) === moisFilter)
     .filter((d) => {
@@ -1429,6 +1433,18 @@ export default function Factures() {
         <Button variant="ghost" size="sm" onClick={() => setLienLibre({ montant: '', clientId: '', tel: '', motif: '' })}>
           Un lien de paiement
         </Button>
+        {/* Le filtre venu du tableau de bord se voit, et se lève d'un toucher :
+            il raccourcissait le registre sans que rien ne le dise. */}
+        {idsARegler && onglet === 'factures' && (
+          <Button
+            variant="ghost"
+            size="sm"
+            title="Lever ce filtre et revoir toutes les factures"
+            onClick={() => { const reste = adresseVivante(); reste.delete('filtre'); setParams(reste, { replace: true }); }}
+          >
+            {filtre === 'reste' ? 'Avec un reste seulement' : 'À régler seulement'} · tout voir
+          </Button>
+        )}
         <Select value={moisFilter} onChange={(e) => setMoisFilter(e.target.value)} style={{ fontSize: 12, maxWidth: 180 }}>
           <option value="tous">Tous les mois</option>
           {moisDisponibles.map((cle) => (
@@ -2422,7 +2438,11 @@ export default function Factures() {
           <>
             <div className="trc-sheet__group">Factures ({factures.length})</div>
             {factures.length === 0 && (
-              <div className="trc-empty">{q || statusFilter !== 'tous' ? 'Aucune facture pour cette recherche.' : 'Aucune facture, la maison attend son premier encaissement.'}</div>
+              <div className="trc-empty">{q || statusFilter !== 'tous' || moisFilter !== 'tous'
+                ? 'Aucune facture pour cette recherche.'
+                : idsARegler
+                  ? (filtre === 'reste' ? 'Aucune facture ne garde de reste.' : 'Aucune facture à régler.')
+                  : 'Aucune facture, la maison attend son premier encaissement.'}</div>
             )}
             {renderParMois(factures)}
           </>
@@ -2430,7 +2450,7 @@ export default function Factures() {
           <>
             <div className="trc-sheet__group">Devis ({devis.length})</div>
             {devis.length === 0 && (
-              <div className="trc-empty">{q || statusFilter !== 'tous' ? 'Aucun devis pour cette recherche.' : 'Aucun devis en attente. Décrivez une situation à l’assistant ci-dessus, ou écrivez-le à la main.'}</div>
+              <div className="trc-empty">{q || statusFilter !== 'tous' || moisFilter !== 'tous' ? 'Aucun devis pour cette recherche.' : 'Aucun devis en attente. Décrivez une situation à l’assistant ci-dessus, ou écrivez-le à la main.'}</div>
             )}
             {renderParMois(devis, false)}
           </>

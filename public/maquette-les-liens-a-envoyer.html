@@ -84,7 +84,7 @@ section { display: flex; flex-direction: column; gap: 20px; min-width: 0; }
 .hero p { color: var(--sur-bande-doux); font-size: 17px; max-width: 56ch; }
 .hero p b { color: var(--sur-bande); font-weight: 500; }
 .sommaire { display: flex; flex-wrap: wrap; gap: 8px; }
-.sommaire a { border: 1px solid rgba(246, 241, 231, .3); border-radius: 999px; padding: 6px 14px; font-size: 13px; color: var(--sur-bande); text-decoration: none; }
+.sommaire a { border: 1px solid rgba(246, 241, 231, .3); border-radius: 3px; padding: 6px 14px; font-size: 13px; color: var(--sur-bande); text-decoration: none; }
 .sommaire a:hover { background: rgba(246, 241, 231, .1); }
 
 /* ── Le geste : deux colonnes ── */
@@ -368,9 +368,10 @@ section { display: flex; flex-direction: column; gap: 20px; min-width: 0; }
 </main>
 
 <script>
-/* L'adresse du site. Au Trône, elle viendra de window.location.origin, comme
-   pour le lien préparé de Conversations : jamais écrite à la main. */
-const SITE = 'https://maisonmnd.com/';
+/* L'adresse du site : celle d'où la maquette est servie, comme au Trône
+   (window.location.origin), jamais un nom de domaine écrit à la main. Ouverte
+   depuis un fichier, elle n'a pas d'origine : les liens se disent « /… ». */
+const SITE = (/^https?:/.test(window.location.origin) ? window.location.origin : '') + '/';
 /* La signature que le Trône pose sous un message pré-écrit (signeLeMessage). */
 const SIGNATURE = '◈ Maison MND · mi nyɔ́ ɖɛkpɛ, votre beauté est déjà là';
 

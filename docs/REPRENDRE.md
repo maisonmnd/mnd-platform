@@ -21,6 +21,18 @@
 - **Vu dans le stock réel le 1er décembre, NON corrigé** (à faire une fois, avec Yéman, depuis « À regarder ») : quatre des six ventes de produits depuis septembre hors journal (produits créés au Catalogue sans fiche) ; 19 produits à vendre sans prix d'achat ; deux stocks sous zéro ; « Recharge Spray » deux fois ; trois produits en stock absents de la caisse ; un produit vendu à 0 F ; des perles vendues moins cher qu'achetées ; aucune recette posée sur 113 prestations. Les mèches : leur correction attend (« on verra plus tard »).
 - **Pas fait** : étendre ce plan aux autres rubriques du Trône (une à la fois, chacune avec sa maquette) ; un comptage à la demi-unité (`ajusterStock` arrondit à l'entier).
 
+## LA REVUE DE CODE DU 1er DÉCEMBRE — 1er décembre 2026, mise en ligne confiée (Trône seul ; aucun SQL, aucune fonction, aucun secret)
+
+« fix everything » (Yéman), après une revue de code lancée sur la `main` locale du dossier principal, en retard de 513 commits sur le tronc. Douze de ses quinze constats étaient déjà corrigés sur `origin/main` (revue du 17 novembre : la dictée du devis, le chantier `devis`, les bancs « + RDV », `?nouveau=`, le repli de `prixDe`, le geste interrompu de la Dictée, les montants du devis, `.dct-sante`). Ce qui tenait encore :
+
+- **Accès & rôles juge comme la barre** (`Acces.tsx`) : chaque pastille et « qui atteint cet écran » demandent à `peutVoir`. Un écran réservé (`ROUTES_SOUVERAIN`, `ROUTES_DIRECTION`) ou ouvert par un autre (les prêts au personnel suivent Les prêts) a une pastille inerte, sa raison en infobulle, et sort du compte « n sur t ». Avant : affiché « ouvert par le département » pour un maître à qui la route le refuse, et un gérant compté parmi ceux qui atteignent Les paiements.
+- **Factures** : le filtre du tableau de bord (`?filtre=a-regler`, `reste`) ne trie plus que les factures (il vidait l'onglet Devis à côté d'un compteur plein) ; il se voit et se lève (« À régler seulement · tout voir ») ; les messages de liste vide tiennent compte du mois et du filtre.
+- **Un lien à envoyer** : « Copier » sans presse-papiers affiche le message au lieu de ne rien faire.
+- **Dépôt public** : le prénom d'une cliente retiré d'un commentaire (`devis-par-description-pur.ts`) et de ce journal. Il reste dans l'historique git.
+- **La maquette des liens** (`public/maquette-les-liens-a-envoyer.html`) : plus de nom de domaine en dur, rayon à 3 px.
+- **Bancs** : `verifie-le-devis-par-description` 73 (le contrôle « aucun prix » ne pouvait pas échouer : trois contrôles à sa place) ; `verifie-la-barre-reunie` 55 (trois contrôles de la matrice) ; typecheck 0. Rouges d'avant, inchangés : `verifie-la-bascule` (1), `verifie-les-besoins` (2).
+- **Pas dans ce lot** : mnd-platform-bf pose par-dessus les prix du devis par `prixDansPanier` et `seCompteAuLock` pour `tarifLockParLongueur`. Le constat sur `HomeRituals` et l'approvisionnement non suivis ne concerne que le dossier principal (travail non commité d'une autre session), pas le tronc.
+
 ## LA BASE SERVIE EST DE NOUVEAU MAIN — B2, B3, B6 LOT 1 ET LE RESTE DE B1 EN LIGNE — 1er décembre 2026
 
 « mets en ligne B2, B3 et B6 » (Yéman, 29 nov. au soir). L'alerte « LA BASE SERVIE N'EST PAS MAIN » (29 nov.) est LEVÉE : les branches `origin/publication-saison-des-fetes` et `origin/publication-centrale` ne sont plus des bases de publication (le cherry-pick e4733228d laissé sur la seconde est à ignorer). On publie depuis le sommet de `origin/main`, en relisant le servi juste avant.
@@ -1315,7 +1327,7 @@ Jocelyne S. (parente de trois filles d’un même foyer) ne voyait pas ses fille
 - **L’écran** Système › Besoins et règles (`/besoins`, `systeme/BesoinsEtRegles.tsx`) : ajouter un besoin (mots, famille, points 5 à 30, prestations, garde) avec un aperçu de ce qu’il fait proposer ; « Essayer » rejoue le calcul ; « Seuils et preuves » règle tout. Un besoin sans prestation est dit « à relier » (aujourd’hui : « Je veux des locks plus longues, tout de suite », en attendant les extensions).
 - **La fiche technique** (Catalogue › une prestation › rubrique 7) : indications, éligibilité, contre-indications, actifs, compléments (`Service.fiche`), et dessous les besoins qui y mènent, le palier, « sans seuil ». Le lien besoin ↔ prestation est un seul lien, posé d’ici ou de Besoins et règles.
 - **Les états du devis** : `estimé`, `à valider` (+ `aValiderPar` maison / cliente), `confirmé`. Chaque registre ne propose que les siens. **Le rendez-vous naît à « confirmé »**, plus à « acceptée » ; bouton « Confirmer et créer le rendez-vous » sur un devis.
-- **Le lien devis ↔ rendez-vous** se lit des deux côtés (`Appointment.devisId`) ; avant de créer, on cherche `apptId`, puis `devisId`, puis la note « Devis MND-D-… » des rendez-vous nés avant ce jour : plus jamais de second rendez-vous. La cause de l’`apptId` perdu le 13 novembre (devis de Faïza K.) n’a pas été trouvée.
+- **Le lien devis ↔ rendez-vous** se lit des deux côtés (`Appointment.devisId`) ; avant de créer, on cherche `apptId`, puis `devisId`, puis la note « Devis MND-D-… » des rendez-vous nés avant ce jour : plus jamais de second rendez-vous. La cause de l’`apptId` perdu le 13 novembre (le devis bâti à la main ce jour-là) n’a pas été trouvée.
 - Banc : `node scripts/verifie-les-besoins.mjs` (33).
 - **Reste au lot 1** : le questionnaire conditionnel et les règles de niveau de réparation (pris au lot 2, avec le site qui les exécute). **Lot 2** : le document `mnd_besoins` devra être lisible par le site (SQL) et l’écriture réservée à la direction.
 
@@ -1447,7 +1459,7 @@ Choix ⑥ de la maquette « Le choix du moyen » : la paie du 5 d'abord, le surp
 - **Reste** : le sous-titre de la caisse KkiaPay dit encore « Paiements en ligne et QR Chap Chap » (`caisses-des-caissiers-pur.ts`), laissé tel quel (les caisses d'avant ne bougent pas).
 ## LE DEVIS ÉCRIT PAR L'ASSISTANT, ET LES DEVIS À PART — 13 novembre 2026 (Trône + fonction ia-maison 2026-11-13-a)
 
-« Je veux construire dans devis l'assistant qui crée les devis à partir d'une description. Je veux retrouver les devis à part et les factures à part. Revois l'UI, l'UX » (Yéman), après le devis de Faïza K. bâti à la main. Sélecteur : une page à deux onglets, un brouillon à relire, du texte ou de la dictée.
+« Je veux construire dans devis l'assistant qui crée les devis à partir d'une description. Je veux retrouver les devis à part et les factures à part. Revois l'UI, l'UX » (Yéman), après le devis d'une cliente bâti à la main. Sélecteur : une page à deux onglets, un brouillon à relire, du texte ou de la dictée.
 
 - **Deux onglets** dans Factures & devis (`Factures.tsx`) : Devis et Factures, chacun son registre, ses statuts (un devis n'est jamais « payé »), ses boutons ; `?onglet=devis` ; une pièce ouverte amène son onglet.
 - **L'assistant** `vente/AssistantDuDevis.tsx` (onglet Devis) : une zone de texte (dictée du navigateur si elle existe), une cliente facultative, « Préparer le brouillon », puis ce qui a été compris (lignes, raison, remise, total, doutes) et « Ouvrir le brouillon à relire » → l'éditeur ; rien n'est enregistré avant « Créer le document ».

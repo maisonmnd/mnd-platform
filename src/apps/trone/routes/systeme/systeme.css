@@ -525,6 +525,13 @@
   border-style: dashed;
 }
 
+/* SANS CASE À LUI — 1er décembre 2026 : réservé par le rôle (souverain,
+   direction) ou ouvert par un autre écran. La pastille dit l'état, son
+   infobulle dit pourquoi, et elle ne se coche pas. */
+.sys-acces__chip.est-inerte { cursor: default; border-style: dotted; opacity: .62; }
+.sys-acces__chip.est-inerte:hover { border-color: var(--hairline); color: var(--ink-soft); }
+.sys-acces__chip.est-inerte.is-herite:hover { border-color: var(--indigo-200); color: var(--indigo-600); }
+
 /* ══ ACCÈS & PERSONNEL : UNE PERSONNE À LA FOIS — 22 septembre 2026 ══
    « Too congested. Je ne sais plus sur quel membre je suis quand je fais
    défiler » (Yéman). L'écran dépliait les quarante-quatre écrans de chaque
