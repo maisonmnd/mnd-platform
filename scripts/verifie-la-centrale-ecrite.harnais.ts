@@ -17,7 +17,10 @@ import {
   poserCategorie, poserAttribut, retirerCategorie, rangerFiche, poserLesCategoriesDeDepart,
   contexteDuScenario, prendreLePlan, fraisEstimesEtReels, recalculerAuReel,
   documentsAchatStore, brouillonsAchatStore, equipementsStore, poserEquipement, noterEntretien,
+  lesAchats, commanderLAchat, acheterEtEmporter,
 } from '../src/shared/centrale';
+import { productsStore } from '../src/shared/catalog';
+import { lignesDeLaGrille } from '../src/shared/achats-simples-pur';
 import { deposerLeCatalogue, faireLireLeCatalogue, approuverLeBrouillon, completerLeBrouillon, ecarterLeBrouillon } from '../src/shared/centrale-catalogue';
 import { lisLeCatalogue } from '../src/shared/centrale-catalogue-pur';
 import { calculeScenario, fiabiliteLue, proposeLesStrategies } from '../src/shared/centrale-d-achat-pur';
@@ -234,6 +237,72 @@ vrai('un équipement sans coût est refusé', !poserEquipement(BR, { nom: 'Casqu
 const eq = poserEquipement(BR, { nom: 'Casque vapeur', dateAchat: '2026-01-15', coutXof: 170000, garantieMois: 12, entretienMois: 6, amortissementMois: 36 });
 noterEntretien(eq.ok ? eq.id! : '', { date: '2026-07-20', note: 'Joint changé' });
 dit('l’entretien se note sur l’équipement', ['Joint changé'], equipementsStore.get()[0].entretiens.map((e) => e.note));
+
+/* ══ LES ACHATS SIMPLIFIÉS (1er décembre 2026) ══ */
+{
+  const BR2 = 'br-simple';
+  const tm = creerFournisseur(BR2, { nom: 'Tout Mèches Akpakpa' }).id!;
+  const gel = creerProduitStock(BR2, { nom: 'Gel Eco Styler', famille: 'consommable', unite: 'pot', prixAchatXof: 1500 }, 0, J).id!;
+  const vide = creerScenario(BR2, 'Achat Decembre', 'Yéman', T).id!;
+  const vu0 = lesAchats(BR2).find((a) => a.scenarioId === vide)!;
+  dit('un brouillon vide reste un achat, à commander, fournisseur à choisir', ['a_commander', 'Fournisseur à choisir'], [vu0.etape, vu0.nom]);
+  dit('commander un achat vide est refusé', false, commanderLAchat(vide, { parNom: 'Yéman', date: J, maintenant: T }).ok);
+
+  /* Une commande : commander, payer en deux fois, recevoir. */
+  const a1 = creerScenario(BR2, 'Gel', 'Yéman', T).id!;
+  majScenario(a1, T, (s) => ({ ...s, fournisseurId: tm, lignes: [{ ...ligneDepuisFiche(produitsStockStore.get().find((p) => p.id === gel)!, 'consommation'), fournisseurId: tm, colis: 10, prixColis: 1400 }] }));
+  const c1 = commanderLAchat(a1, { parNom: 'Yéman', date: J, maintenant: T });
+  vrai('commander : le bon naît et part', c1.ok && commandesAchatStore.get().find((c) => c.id === (c1.ok ? c1.commandeIds[0] : ''))?.statut === 'envoyee');
+  const bc1 = c1.ok ? c1.commandeIds[0] : '';
+  dit('… il est à payer, 14 000 F', ['a_payer', 14000], [lesAchats(BR2).find((a) => a.commandeId === bc1)?.etape, lesAchats(BR2).find((a) => a.commandeId === bc1)?.resteXof]);
+  payerLeBon(bc1, { quoi: 'Acompte', xof: 4000, date: J, caisse: 'Caisse Principale', categorie: 'Matières premières' }, { parNom: 'Yéman', role: 'souverain' });
+  dit('… après 4 000 F, il en reste 10 000', 10000, lesAchats(BR2).find((a) => a.commandeId === bc1)?.resteXof);
+  payerLeBon(bc1, { quoi: 'Solde', xof: 10000, date: J, caisse: 'Caisse Principale', categorie: 'Matières premières' }, { parNom: 'Yéman', role: 'souverain' });
+  dit('… soldé, il est à recevoir', 'a_recevoir', lesAchats(BR2).find((a) => a.commandeId === bc1)?.etape);
+  const dep = expensesStore.get().find((e) => e.label.startsWith('Solde'))!;
+  dit('… la dépense dit que la Maison a payé, depuis sa caisse', [true, 'Caisse Principale'], [dep.laMaisonAPaye, dep.cashbox]);
+  const l1 = lignesAchatStore.get().find((l) => l.commandeId === bc1)!;
+  recevoirAvecControle(l1, 10, 0, J);
+  dit('… reçu, il est terminé, et le stock est monté', ['termine', 10], [lesAchats(BR2).find((a) => a.commandeId === bc1)?.etape, stockDe(gel, mouvementsStockStore.get())]);
+
+  /* Payé et emporté : un geste. */
+  const a2 = creerScenario(BR2, 'Marché', 'Sandrine', T).id!;
+  majScenario(a2, T, (s) => ({
+    ...s, fournisseurId: tm,
+    lignes: [{ ...ligneDepuisFiche(produitsStockStore.get().find((p) => p.id === gel)!, 'consommation'), fournisseurId: tm, colis: 4, prixColis: 1500 }],
+    frais: [{ id: 'frs-course', nature: 'transport_local', libelle: 'Transport', montant: 1000, devise: 'XOF', portee: { type: 'tout' }, cle: 'valeur' }],
+  }));
+  const avantStock = stockDe(gel, mouvementsStockStore.get());
+  const e2 = acheterEtEmporter(a2, { caisse: 'Real Money', date: J, fichier: { chemin: 'br/depense/recu.jpg', nom: 'recu.jpg', type: 'image/jpeg', taille: 1 } }, { parNom: 'Sandrine', role: 'maitre', maintenant: T });
+  vrai('payé et emporté : tout se fait en un geste', e2.ok);
+  const bc2 = commandesAchatStore.get().find((c) => c.scenarioId === a2)!;
+  dit('… le bon est reçu, payé, le stock monte de 4', ['recue', 4], [bc2.statut, stockDe(gel, mouvementsStockStore.get()) - avantStock]);
+  dit('… deux paiements : la marchandise, puis la course, en nature', [['Payé et emporté', 6000, undefined], ['Transport', 1000, 'transport_local']], (bc2.paiements ?? []).map((p) => [p.quoi, p.xof, p.nature]));
+  const depMarche = expensesStore.get().find((e) => e.id === bc2.paiements![0].depenseId)!;
+  dit('… la photo du reçu va sur la dépense, et un compte à valider soumet', ['recu.jpg', 'attente'], [depMarche.fichier?.nom, depMarche.validation?.etat]);
+  dit('… et l’achat est terminé', 'termine', lesAchats(BR2).find((a) => a.commandeId === bc2.id)?.etape);
+  dit('… une caisse manquante est refusée', false, acheterEtEmporter(a2, { caisse: '', date: J }, { parNom: 'S', role: undefined, maintenant: T }).ok);
+
+  /* La grille des mèches : les fiches naissent habillées, la Gamme porte le prix. */
+  const a3 = creerScenario(BR2, 'Mèches', 'Yéman', T).id!;
+  const grille = lignesDeLaGrille({
+    modele: 'Extensions de locks', couleur: '1B', vendues: true, unite: 'paquet', epaisseurs: ['Fine', 'Moyenne'],
+    longueurs: [{ nom: '40 cm', achat: 11000, vente: 20000 }], quantites: [[2, 3]], categorieId: 'cat-meches', categorieGamme: 'meches',
+  }, produitsStockStore.get(), () => `lgn-g${Math.random().toString(36).slice(2, 7)}`);
+  majScenario(a3, T, (s) => ({ ...s, fournisseurId: tm, lignes: grille.map((l) => ({
+    id: l.id, libelle: l.nom, uniteStock: l.unite, fournisseurId: tm, emballage: { unite: l.unite, contient: [] }, colis: l.quantite, prixColis: l.prix, devise: 'XOF', usage: l.usage, ficheNeuve: l.ficheNeuve,
+  })) }));
+  const avantGamme = productsStore.get().length;
+  const c3 = commanderLAchat(a3, { parNom: 'Yéman', date: J, maintenant: T });
+  vrai('la grille se commande', c3.ok);
+  const nees = produitsStockStore.get().filter((p) => p.nom.startsWith('Extensions de locks · 1B · 40 cm'));
+  dit('… deux fiches Revente, rangées, avec longueur, épaisseur et modèle', [['revente', 'cat-meches', 40, 'Fine'], ['revente', 'cat-meches', 40, 'Moyenne']],
+    nees.map((p) => [p.famille, p.categorieId, p.attributs?.longueur, p.attributs?.epaisseur]));
+  dit('… un seul modèle les réunit', 1, new Set(nees.map((p) => p.modeleId)).size);
+  const gammeNee = productsStore.get().slice(avantGamme);
+  dit('… un seul produit de Gamme pour la longueur, à 20 000 F, dans les mèches', [[1], 'Extensions de locks · 1B · 40 cm', 20000, 'meches'], [[gammeNee.length], gammeNee[0]?.name, gammeNee[0]?.priceXof, gammeNee[0]?.categoryId]);
+  vrai('… et les deux fiches y sont liées', nees.every((p) => p.catalogProductId === gammeNee[0]?.id));
+}
 
 console.log(ko === 0 ? '\nTout passe.' : `\n${ko} ÉCHEC(S).`);
 process.exit(ko === 0 ? 0 : 1);

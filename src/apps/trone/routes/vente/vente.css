@@ -1764,3 +1764,72 @@
 .trv-cen-puce { font-size: 11.5px; border: 1px solid var(--hairline); border-radius: 2px; padding: 0 6px; background: var(--surface-page, transparent); }
 .trv-cen-niveau { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; font-size: 12.5px; }
 .trv-cen-niveau .mnd-input { width: 90px; }
+
+/* ══ LES ACHATS SIMPLIFIÉS — 1er décembre 2026 ══════════════════════════
+   « Le tableau de bord, tout doit être facile à lire » : de grands chiffres,
+   une ligne par achat, l'étape en toutes lettres, un bouton. */
+.trv-ach { display: grid; gap: 22px; margin-top: 16px; }
+.trv-ach-tete { display: flex; flex-wrap: wrap; gap: 10px 16px; align-items: center; justify-content: space-between; }
+.trv-ach-bonjour { font-family: var(--font-serif); font-size: 22px; color: var(--color-indigo); margin: 0; }
+.trv-ach-tuiles { display: grid; gap: 12px; grid-template-columns: repeat(3, minmax(0, 1fr)); }
+.trv-ach-tuile { display: grid; gap: 4px; align-content: start; padding: 16px 16px 14px; border: 1px solid var(--hairline); border-radius: 4px; background: var(--surface-card); }
+.trv-ach-tuile .mnd-btn { justify-self: start; margin-top: 6px; }
+.trv-ach-tuile__nom { font-size: 14px; color: var(--ink-soft); }
+.trv-ach-tuile__chiffre { font-family: var(--font-serif); font-size: 38px; line-height: 1.05; color: var(--color-indigo); font-variant-numeric: tabular-nums; }
+.trv-ach-tuile__dit { font-size: 14px; color: var(--ink); }
+.trv-ach-etiquette { font-size: 11px; letter-spacing: .18em; text-transform: uppercase; color: var(--ink-soft); margin-bottom: 6px; }
+.trv-ach-liste { display: grid; border-top: 1px solid var(--hairline); }
+.trv-ach-vide { font-size: 14px; color: var(--ink-soft); margin: 12px 0; }
+.trv-ach-ligne { display: grid; grid-template-columns: minmax(0, 1.6fr) minmax(0, .8fr) auto auto; gap: 8px 16px; align-items: center; padding: 14px 2px; border-bottom: 1px solid var(--hairline); }
+.trv-ach-ligne__qui { font-size: 16px; color: var(--ink); }
+.trv-ach-ligne__quoi { font-size: 13px; color: var(--ink-soft); overflow-wrap: anywhere; }
+.trv-ach-ligne__total { font-size: 15px; text-align: right; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.trv-ach-etat { display: inline-block; font-size: 13.5px; border-radius: 3px; padding: 5px 10px; white-space: nowrap; }
+.trv-ach-etat--a_payer { background: #FAF0DC; color: #7E5512; }
+.trv-ach-etat--a_recevoir { background: #E9EAF4; color: var(--color-indigo); }
+.trv-ach-etat--a_commander { background: #F6EBDF; color: var(--ink); }
+.trv-ach-etat--termine { background: #E8F1EA; color: #3F6448; }
+.trv-ach-etat--annule { background: var(--hairline); color: var(--ink-soft); }
+.trv-ach-plus { display: flex; flex-wrap: wrap; gap: 4px 14px; align-items: baseline; }
+.trv-ach-lien { appearance: none; background: none; border: 0; padding: 4px 0; font: inherit; font-size: 13px; color: var(--color-indigo); cursor: pointer;
+  text-decoration: underline; text-underline-offset: 3px; text-decoration-color: var(--color-copper); }
+.trv-ach-question { display: grid; gap: 12px; }
+.trv-ach-question h3 { display: flex; gap: 12px; align-items: baseline; margin: 0; font-family: var(--font-serif); font-weight: 300; font-size: 24px; color: var(--color-indigo); }
+.trv-ach-question h3 span { font-size: 28px; color: var(--color-copper); min-width: 20px; }
+.trv-ach-rang { display: flex; flex-wrap: wrap; gap: 8px 10px; align-items: center; }
+.trv-ach-choix { appearance: none; cursor: pointer; font: inherit; font-size: 14px; padding: 8px 14px; border: 1px solid var(--hairline); border-radius: 3px; background: var(--surface-card); color: var(--ink); }
+.trv-ach-choix[aria-pressed="true"] { background: var(--color-indigo); border-color: var(--color-indigo); color: var(--color-ivoire); }
+.trv-ach-portes { display: grid; gap: 10px; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); }
+.trv-ach-portes--2 { grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); }
+.trv-ach-porte { appearance: none; cursor: pointer; font: inherit; text-align: left; display: grid; gap: 4px; padding: 14px; border: 1px solid var(--hairline); border-radius: 4px; background: var(--surface-card); color: var(--ink); }
+.trv-ach-porte b { font-weight: 400; font-size: 16px; }
+.trv-ach-porte span { font-size: 13px; color: var(--ink-soft); }
+.trv-ach-porte:hover { border-color: var(--color-copper); }
+.trv-ach-porte[aria-pressed="true"] { background: var(--color-indigo); border-color: var(--color-indigo); color: var(--color-ivoire); }
+.trv-ach-porte[aria-pressed="true"] span { color: var(--color-ivoire); opacity: .8; }
+.trv-ach-porte:disabled, .trv-ach-porte[aria-disabled="true"] { opacity: .45; cursor: not-allowed; }
+.trv-ach-lu { font-size: 14px; padding: 8px 12px; border-radius: 3px; background: #E9EAF4; color: var(--color-indigo); margin: 0; }
+.trv-ach-champ { font: inherit; font-size: 14px; padding: 7px 9px; border: 1px solid var(--hairline); border-radius: 3px; background: var(--surface-card); color: var(--ink); min-width: 0; }
+.trv-ach-champ--petit { width: 76px; font-size: 13px; padding: 5px 7px; }
+.trv-ach-lignes td { vertical-align: top; }
+.trv-ach-neuf { font-size: 12px; color: var(--ink-soft); margin-top: 4px; display: flex; flex-wrap: wrap; gap: 6px; align-items: center; }
+.trv-ach-neuf select { font: inherit; font-size: 12px; }
+.trv-ach-encart { display: grid; gap: 10px; padding: 14px; border: 1px solid var(--hairline); border-radius: 4px; background: var(--surface-card); }
+.trv-ach-filet { border-top: 1px solid var(--hairline); padding-top: 8px; }
+.trv-ach-total { display: flex; justify-content: space-between; align-items: baseline; border-top: 1px solid var(--color-copper); padding-top: 10px; }
+.trv-ach-total b, .trv-ach-grand { font-family: var(--font-serif); font-weight: 300; font-size: 30px; color: var(--color-indigo); font-variant-numeric: tabular-nums; }
+.trv-ach-etapes { display: grid; gap: 10px; grid-template-columns: repeat(3, minmax(0, 1fr)); }
+.trv-ach-etape { display: grid; gap: 5px; align-content: start; padding: 14px; border: 1px solid var(--hairline); border-radius: 4px; background: var(--surface-card); }
+.trv-ach-etape .mnd-btn { justify-self: start; margin-top: 4px; }
+.trv-ach-etape__nom { font-size: 11px; letter-spacing: .14em; text-transform: uppercase; color: var(--ink-soft); }
+.trv-ach-etape__dit { font-family: var(--font-serif); font-size: 24px; color: var(--color-indigo); }
+.trv-ach-etape.is-fait { border-color: #3F6448; }
+.trv-ach-etape.is-fait .trv-ach-etape__nom { color: #3F6448; }
+.trv-ach-etape.is-maintenant { border-color: var(--color-copper); box-shadow: inset 0 3px 0 var(--color-copper); }
+.trv-ach-jauge { height: 7px; border-radius: 2px; background: var(--hairline); overflow: hidden; }
+.trv-ach-jauge i { display: block; height: 100%; background: var(--color-copper); transition: width .4s ease; }
+@media (max-width: 760px) {
+  .trv-ach-tuiles, .trv-ach-etapes { grid-template-columns: minmax(0, 1fr); }
+  .trv-ach-ligne { grid-template-columns: minmax(0, 1fr) auto; }
+  .trv-ach-ligne__total { text-align: left; }
+}

@@ -14,6 +14,9 @@ import {
 import {
   lisUnNombre, deviseLue, consigneDuCatalogue, lisLeCatalogue, emballageDuBrouillon, chainesPartagees, lignesDeLaFeuille, texteBorne,
 } from '../src/shared/centrale-catalogue-pur';
+import {
+  resteAPayer, etapeDeLAchat, etapeDite, natureDuBouton, ficheDuNom, lignesDeLaGrille, nomDeLaCase, modeleIdDe, type Grille,
+} from '../src/shared/achats-simples-pur';
 
 let ko = 0;
 const dit = (nom: string, attendu: unknown, obtenu: unknown) => {
@@ -319,6 +322,46 @@ const recettes = [{ branchId: 'b', serviceId: 'tresse', produitId: 'xp', quantit
 dit('le planning : trois tresses à venir, ni l’annulée, ni la lointaine, ni l’autre branche',
   [{ produitId: 'xp', prevu: 12, enStock: 5, manque: 7, rdvs: 2 }, { produitId: 'gel', prevu: 1.5, enStock: 3, manque: 0, rdvs: 2 }],
   besoinsDuPlanning(rdvs, recettes, new Map([['xp', 5], ['gel', 3]]), { branchId: 'b', du: '2026-11-29', au: '2026-12-29' }));
+
+/* ══ LES ACHATS SIMPLIFIÉS (1er décembre 2026) ══ */
+dit('le reste à payer : la marchandise non réglée, puis l’estimé des frais pas encore couvert',
+  727320, resteAPayer({ marchandiseXof: 1162800, payeMarchandiseXof: 492480, frais: [{ estimeXof: 28500, reelXof: 0 }, { estimeXof: 28500, reelXof: 0 }] }));
+dit('… un frais payé plus cher que prévu ne rend rien négatif', 0, resteAPayer({ marchandiseXof: 10000, payeMarchandiseXof: 10000, frais: [{ estimeXof: 3000, reelXof: 4500 }] }));
+dit('… un trop-payé sur la marchandise non plus', 0, resteAPayer({ marchandiseXof: 10000, payeMarchandiseXof: 12000 }));
+dit('les étapes : brouillon, à payer, à recevoir, terminé, annulé',
+  ['a_commander', 'a_commander', 'a_payer', 'a_recevoir', 'termine', 'termine', 'annule'],
+  [etapeDeLAchat({ statut: 'scenario', resteXof: 0, suiviDesPaiements: false }),
+    etapeDeLAchat({ statut: 'brouillon', resteXof: 500, suiviDesPaiements: true }),
+    etapeDeLAchat({ statut: 'envoyee', resteXof: 500, suiviDesPaiements: true }),
+    etapeDeLAchat({ statut: 'partielle', resteXof: 0, suiviDesPaiements: true }),
+    etapeDeLAchat({ statut: 'recue', resteXof: 0, suiviDesPaiements: true }),
+    etapeDeLAchat({ statut: 'recue', resteXof: 9000, suiviDesPaiements: false }),
+    etapeDeLAchat({ statut: 'annulee', resteXof: 9000, suiviDesPaiements: true })]);
+dit('… un bon reçu mais pas soldé reste à payer', 'a_payer', etapeDeLAchat({ statut: 'recue', resteXof: 1, suiviDesPaiements: true }));
+dit('l’étape en toutes lettres', ['À payer : 727 320 F', 'À recevoir'], [etapeDite('a_payer', 727320, (x) => `${x.toLocaleString('fr-FR').replace(/ /g, ' ')} F`), etapeDite('a_recevoir', 0, String)]);
+dit('les frais d’un bouton : le transport d’ici et d’ailleurs, la douane, le transitaire, le reste',
+  ['transport_local', 'transport_international', 'douane', 'transit', 'divers'],
+  [natureDuBouton('transport', false), natureDuBouton('transport', true), natureDuBouton('douane', true), natureDuBouton('transitaire', true), natureDuBouton('autre', false)]);
+const fichesConnues = [{ id: 'f1', nom: 'Gel Eco Styler Krystal 236 ml' }, { id: 'f2', nom: 'Extensions de locks · 1B · 40 cm · moyenne' }, { id: 'f3', nom: 'Vieux gel', actif: false }];
+dit('la fiche d’un nom tapé : même nom aux accents et à la casse près, rien de proche', ['f1', undefined, undefined],
+  [ficheDuNom('gel eco styler krystal 236 ML', fichesConnues)?.id, ficheDuNom('Gel Eco Styler', fichesConnues)?.id, ficheDuNom('Vieux gel', fichesConnues)?.id]);
+const g: Grille = {
+  modele: 'Extensions de locks', couleur: '1B', vendues: true, unite: 'paquet', epaisseurs: ['Fine', 'Moyenne'],
+  longueurs: [{ nom: '30 cm', achat: 9000, vente: 15000 }, { nom: '40 cm', achat: 11000, vente: 20000 }],
+  quantites: [[2, 0], [1, 3]], categorieId: 'cat-meches', categorieGamme: 'meches',
+};
+let n = 0;
+const lg = lignesDeLaGrille(g, fichesConnues, () => `l${++n}`);
+dit('la grille : une ligne par case remplie, nommée modèle · couleur · longueur · épaisseur',
+  ['Extensions de locks · 1B · 30 cm · fine', 'Extensions de locks · 1B · 40 cm · fine', 'Extensions de locks · 1B · 40 cm · moyenne'], lg.map((l) => l.nom));
+dit('… une case dont la fiche existe la reprend (son stock continue)', [undefined, undefined, 'f2'], lg.map((l) => l.produitId));
+dit('… une case nouvelle dit sa fiche : revente, catégorie, longueur en cm, épaisseur, couleur, modèle',
+  { famille: 'revente', categorieId: 'cat-meches', attributs: { longueur: 30, epaisseur: 'Fine', couleur: '1B' }, modeleId: modeleIdDe(g), gamme: { nom: 'Extensions de locks · 1B · 30 cm', prixXof: 15000, categorieGamme: 'meches' } },
+  lg[0].ficheNeuve);
+dit('… quantité, prix d’achat de la longueur, unité, usage', [2, 9000, 'paquet', 'revente'], [lg[0].quantite, lg[0].prix, lg[0].unite, lg[0].usage]);
+const posees = lignesDeLaGrille({ ...g, vendues: false }, [], () => 'x');
+dit('posées en prestation : famille Mèches, usage consommation, pas de Gamme', ['meches', 'consommation', undefined], [posees[0].ficheNeuve?.famille, posees[0].usage, posees[0].ficheNeuve?.gamme]);
+dit('le nom d’une case sans couleur', 'Kanekalon · 60 cm · épaisse', nomDeLaCase({ modele: 'Kanekalon' }, '60 cm', 'Épaisse'));
 
 console.log(ko === 0 ? '\nTout passe.' : `\n${ko} ÉCHEC(S).`);
 process.exit(ko === 0 ? 0 : 1);

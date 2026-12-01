@@ -25,10 +25,13 @@ import {
 import { tablePrete } from './sync';
 import {
   produitsStockStore, commandesAchatStore, lignesAchatStore, fournisseursStore, mouvementsStockStore, stockDe,
-  creerProduitStock, creerCommande, ajouterLigneCommande, recevoirLigne, lignesDe,
+  creerProduitStock, creerCommande, ajouterLigneCommande, recevoirLigne, lignesDe, envoyerCommande,
   type ProduitStock, type CommandeFournisseur, type LigneCommande, type PaiementDuBon,
 } from './stock';
-import { expensesStore, doitEtreValidee, soumission, type Expense } from './finance';
+import { expensesStore, doitEtreValidee, soumission, type Expense, type PieceJointe } from './finance';
+import { productsStore } from './catalog';
+import { nomComparable, type FicheNeuve } from './centrale-d-achat-pur';
+import { resteAPayer, etapeDeLAchat, type EtapeAchat } from './achats-simples-pur';
 
 /* ═══════════ LES FORMES RANGÉES ═══════════ */
 
@@ -68,6 +71,10 @@ export type ScenarioAchat = Scenario & {
   fige?: { marchandiseXof: number; fraisXof: number; totalXof: number };
   commandeIds?: string[];
   copieDe?: string;
+  /** LES ACHATS SIMPLIFIÉS (1er décembre 2026) : le fournisseur unique de
+      l'achat, posé avant même la première ligne. Absent sur les scénarios
+      d'avant, qui lisent le leur sur leurs lignes. */
+  fournisseurId?: string;
   /** LE DERNIER RECALCUL AU RÉEL (les frais réellement payés). Une
       annotation, pas une réécriture : `fige` garde l'estimé du jour du oui. */
   auReel?: { le: string; reelXof: number; nonAbsorbeXof: number; lignes: { ligneId: string; parUniteEstimeXof: number | null; parUniteReelXof: number | null }[] };
@@ -404,15 +411,20 @@ export function approuverScenario(id: string, ctx: { parNom: string; date: strin
   const sansFournisseur = plan.bons.find((b) => !fournisseurs.some((f) => f.id === b.fournisseurId));
   if (sansFournisseur) return { ok: false, erreur: `Une ligne n’a pas de fournisseur connu (${sansFournisseur.lignes[0]?.libelle ?? '?'}).` };
 
-  /* 1. Les fiches des lignes libres. */
+  /* 1. Les fiches des lignes libres, avec ce que la ligne dit d'elles
+     (une case de mèches : famille, catégorie, longueur, épaisseur, modèle,
+     produit de la Gamme). */
   const ficheDe = new Map<string, string>();
   for (const b of plan.bons) {
     for (const l of b.lignes) {
       if (l.produitId) continue;
+      const fn = s.lignes.find((x) => x.id === l.ligneId)?.ficheNeuve;
+      const famille = fn?.famille ?? familleDeLUsage(l.usage);
       const c = creerProduitStock(s.branchId, {
-        nom: l.libelle, famille: familleDeLUsage(l.usage), unite: l.uniteStock, prixAchatXof: 0, fournisseurId: b.fournisseurId,
+        nom: l.libelle, famille, unite: l.uniteStock, prixAchatXof: 0, fournisseurId: b.fournisseurId,
       }, 0, ctx.date);
       if (!c.ok || !c.id) return { ok: false, erreur: `La fiche « ${l.libelle} » n’a pas pu naître : ${c.erreur ?? 'raison inconnue'}.` };
+      if (fn) habillerLaFiche(c.id, fn, famille);
       ficheDe.set(l.ligneId, c.id);
     }
   }
@@ -452,6 +464,34 @@ export function approuverScenario(id: string, ctx: { parNom: string; date: strin
   return { ok: true, numeros };
 }
 
+/** CE QUE LA LIGNE DISAIT DE SA FICHE, posé sur la fiche qui vient de naître :
+    sa catégorie et ses attributs, son modèle, et pour la revente le produit de
+    la Gamme qui porte son prix (celui qui a le même nom et le même prix, ou un
+    neuf, au comptoir : la Boutique ne le montre qu'avec sa fiche boutique). */
+function habillerLaFiche(ficheId: string, fn: FicheNeuve, famille: ProduitStock['famille']): void {
+  let catalogProductId: string | undefined;
+  if (fn.gamme && famille === 'revente' && fn.gamme.prixXof > 0) {
+    const g = fn.gamme;
+    const connu = productsStore.get().find((p) => p.categoryId === g.categorieGamme && p.priceXof === g.prixXof && nomComparable(p.name) === nomComparable(g.nom));
+    if (connu) catalogProductId = connu.id;
+    else {
+      const id = `pr-${uid()}`;
+      productsStore.set((prev) => [...prev, {
+        id, categoryId: g.categorieGamme, name: g.nom, priceXof: g.prixXof, stock: 0,
+        order: prev.filter((p) => p.categoryId === g.categorieGamme).reduce((m, p) => Math.max(m, p.order), 0) + 1,
+      }]);
+      catalogProductId = id;
+    }
+  }
+  produitsStockStore.set((prev) => prev.map((p) => (p.id === ficheId ? {
+    ...p,
+    ...(fn.categorieId ? { categorieId: fn.categorieId } : {}),
+    ...(fn.attributs && Object.keys(fn.attributs).length ? { attributs: { ...(p.attributs ?? {}), ...fn.attributs } } : {}),
+    ...(fn.modeleId ? { modeleId: fn.modeleId } : {}),
+    ...(catalogProductId ? { catalogProductId } : {}),
+  } : p)));
+}
+
 /* ═══════════ PAYER ═══════════ */
 
 /** La catégorie de dépense d'un frais, lue sur sa nature. */
@@ -483,6 +523,8 @@ export type Paiement = {
   fx?: { code: string; rate: number; amount: number };
   /** Un frais réglé : sa nature (absent : la marchandise). */
   nature?: NatureFrais;
+  /** La photo du reçu, déjà déposée au coffre des pièces. */
+  fichier?: PieceJointe;
 };
 
 /** UN PAIEMENT EST UNE DÉPENSE (choix « bons ») : liée au bon, dans la
@@ -505,6 +547,8 @@ export function payerLeBon(commandeId: string, p: Paiement, ctx: { parNom: strin
     ...(p.porteur?.trim() ? { porteur: p.porteur.trim() } : {}),
     ...(p.avancee ? { avancee: true } : {}),
     ...(p.fx ? { fx: p.fx } : {}),
+    ...(p.fichier ? { fichier: p.fichier } : {}),
+    ...(!p.avancee && !p.porteur?.trim() ? { laMaisonAPaye: true } : {}),
     ...(doitEtreValidee(ctx.role) ? { validation: soumission(ctx.parNom || 'Sans nom', new Date().toISOString()) } : {}),
   };
   expensesStore.set((prev) => [depense, ...prev]);
@@ -706,4 +750,148 @@ export function majEquipement(id: string, champs: Partial<Omit<Equipement, 'id' 
 
 export function noterEntretien(id: string, e: { date: string; note: string; coutXof?: number }): void {
   equipementsStore.set((prev) => prev.map((x) => (x.id === id ? { ...x, entretiens: [...x.entretiens, e] } : x)));
+}
+
+/* ═══════════ LES ACHATS SIMPLIFIÉS — 1er décembre 2026 ═══════════
+   Un achat = un fournisseur : un scénario d'une seule source, puis son bon.
+   Les gestes ci-dessous enchaînent ceux qui existent (approuver, envoyer,
+   payer, recevoir) : aucun calcul neuf, le coût de revient reste celui de la
+   Centrale. La règle de l'écran vit dans `achats-simples-pur.ts`. */
+
+/** UN ACHAT TEL QUE LE TABLEAU DE BORD LE LIT : un brouillon (à commander)
+    ou un bon (né d'un achat, d'une saisie par photos ou fait à la main). */
+export type AchatVu = {
+  cle: string;
+  scenarioId?: string;
+  commandeId?: string;
+  numero?: string;
+  fournisseurId?: string;
+  nom: string;
+  quoi: string;
+  date: string;
+  totalXof: number;
+  payeXof: number;
+  resteXof: number;
+  etape: EtapeAchat;
+  suiviDesPaiements: boolean;
+  unites: number;
+};
+
+/** La marchandise d'un bon, au prix figé de ses lignes. */
+export const marchandiseDuBon = (commandeId: string): number =>
+  lignesAchatStore.get().filter((l) => l.commandeId === commandeId).reduce((t, l) => t + l.quantiteCommandee * l.prixAchatUnitaireXof, 0);
+
+/** Le fournisseur d'un achat : le sien, sinon celui de sa première ligne. */
+export const fournisseurDeLAchat = (s: ScenarioAchat): string | undefined => s.fournisseurId || s.lignes.find((l) => l.fournisseurId)?.fournisseurId;
+
+const quoiDit = (noms: string[]): string => {
+  const n = noms.filter(Boolean);
+  if (!n.length) return 'Aucun article encore';
+  return n.length <= 2 ? n.join(', ') : `${n.slice(0, 2).join(', ')} et ${n.length - 2} autre${n.length - 2 > 1 ? 's' : ''}`;
+};
+
+/** TOUS LES ACHATS DE LA BRANCHE, du plus récent au plus ancien : chaque
+    brouillon (même vide : « tout maintenir comme achat »), chaque bon. Un
+    scénario abandonné et un bon annulé n'y sont plus. */
+export function lesAchats(branchId: string): AchatVu[] {
+  const fournisseurs = fournisseursStore.get();
+  const nomDe = (id?: string) => (id ? fournisseurs.find((f) => f.id === id)?.nom ?? 'Fournisseur inconnu' : 'Fournisseur à choisir');
+  const fiches = produitsStockStore.get();
+  const lignes = lignesAchatStore.get();
+  const commandes = commandesAchatStore.get().filter((c) => c.branchId === branchId);
+  const scenarios = scenariosAchatStore.get().filter((s) => s.branchId === branchId);
+  const vus: AchatVu[] = [];
+  for (const s of scenarios) {
+    if (s.statut !== 'brouillon') continue;
+    const r = calculeScenario(s);
+    const fid = fournisseurDeLAchat(s);
+    vus.push({
+      cle: `scn:${s.id}`, scenarioId: s.id, fournisseurId: fid, nom: nomDe(fid),
+      quoi: s.lignes.length ? quoiDit(s.lignes.map((l) => l.libelle)) : `${s.nom} · aucun article encore`,
+      date: s.creeLe.slice(0, 10), totalXof: Math.round(r.totalXof), payeXof: 0, resteXof: Math.round(r.totalXof),
+      etape: 'a_commander', suiviDesPaiements: false, unites: r.lignes.reduce((t, l) => t + (l.unites || 0), 0),
+    });
+  }
+  for (const c of commandes) {
+    if (c.statut === 'annulee') continue;
+    const siennes = lignes.filter((l) => l.commandeId === c.id);
+    const m = siennes.reduce((t, l) => t + l.quantiteCommandee * l.prixAchatUnitaireXof, 0);
+    const s = c.scenarioId ? scenarios.find((x) => x.id === c.scenarioId) : undefined;
+    const bonsDuScenario = s ? commandes.filter((x) => x.scenarioId === s.id) : [];
+    const frais = s && bonsDuScenario.length === 1 ? fraisEstimesEtReels(s, bonsDuScenario) : [];
+    const suivi = !!c.scenarioId;
+    const reste = suivi ? resteAPayer({ marchandiseXof: m, payeMarchandiseXof: payeSurLeBon(c), frais }) : 0;
+    const paye = suivi ? (c.paiements ?? []).reduce((t, p) => t + p.xof, 0) : (c.depenseId || c.saisieId ? m : 0);
+    vus.push({
+      cle: `bc:${c.id}`, commandeId: c.id, scenarioId: c.scenarioId, numero: c.numero, fournisseurId: c.fournisseurId, nom: nomDe(c.fournisseurId),
+      quoi: quoiDit(siennes.map((l) => fiches.find((p) => p.id === l.produitId)?.nom ?? '')),
+      date: c.dateCommande, totalXof: Math.round(m + frais.reduce((t, x) => t + Math.max(x.estimeXof, x.reelXof), 0)), payeXof: Math.round(paye), resteXof: reste,
+      etape: etapeDeLAchat({ statut: c.statut, resteXof: reste, suiviDesPaiements: suivi }),
+      suiviDesPaiements: suivi, unites: siennes.reduce((t, l) => t + Math.max(0, l.quantiteCommandee - l.quantiteRecue), 0),
+    });
+  }
+  return vus.sort((a, b) => b.date.localeCompare(a.date));
+}
+
+/** COMMANDER (« Commander » remplace « approuver ») : le oui, le bon, et le
+    bon part chez le fournisseur. Réservé à la direction par l'écran. */
+export function commanderLAchat(scenarioId: string, ctx: { parNom: string; date: string; maintenant: string }):
+  { ok: true; numeros: string[]; commandeIds: string[] } | { ok: false; erreur: string } {
+  const s = scenariosAchatStore.get().find((x) => x.id === scenarioId);
+  if (!s) return { ok: false, erreur: 'Achat introuvable.' };
+  if (!s.lignes.some((l) => l.colis > 0)) return { ok: false, erreur: 'Il manque au moins un article.' };
+  const a = approuverScenario(scenarioId, ctx);
+  if (!a.ok) return a;
+  const bons = commandesAchatStore.get().filter((c) => c.scenarioId === scenarioId);
+  for (const b of bons) {
+    const e = envoyerCommande(b);
+    if (!e.ok) return { ok: false, erreur: e.erreur ?? 'Le bon n’a pas pu partir.' };
+  }
+  return { ok: true, numeros: a.numeros, commandeIds: bons.map((b) => b.id) };
+}
+
+const FRAIS_DITS: Partial<Record<NatureFrais, string>> = {
+  transport_international: 'Transport', transport_local: 'Transport', douane: 'Douane', transit: 'Transitaire', divers: 'Frais',
+};
+
+/** PAYÉ ET EMPORTÉ : l'achat du marché, fini en un geste. Le bon naît et
+    part, la marchandise et chaque frais prévu se paient (des dépenses liées
+    au bon, la photo du reçu sur la première), puis tout est reçu : le stock
+    monte au coût de revient. Un compte qui doit être validé soumet ses
+    dépenses, comme partout. */
+export function acheterEtEmporter(
+  scenarioId: string,
+  p: { caisse: string; date: string; fichier?: PieceJointe },
+  ctx: { parNom: string; role: string | undefined; maintenant: string },
+): { ok: true; numeros: string[]; dit: string } | { ok: false; erreur: string } {
+  if (!p.caisse) return { ok: false, erreur: 'Il faut la caisse d’où sort l’argent.' };
+  const c = commanderLAchat(scenarioId, { parNom: ctx.parNom, date: p.date, maintenant: ctx.maintenant });
+  if (!c.ok) return c;
+  const s = scenariosAchatStore.get().find((x) => x.id === scenarioId)!;
+  const bons = () => commandesAchatStore.get().filter((x) => x.scenarioId === scenarioId);
+  let premier = true;
+  for (const b of bons()) {
+    const m = Math.round(marchandiseDuBon(b.id));
+    if (m > 0) {
+      const r = payerLeBon(b.id, { quoi: 'Payé et emporté', xof: m, date: p.date, caisse: p.caisse, categorie: categorieDuBon(s, b), ...(premier && p.fichier ? { fichier: p.fichier } : {}) }, ctx);
+      if (!r.ok) return { ok: false, erreur: r.erreur };
+      premier = false;
+    }
+  }
+  if (bons().length === 1) {
+    for (const f of fraisEstimesEtReels(s, bons())) {
+      if (f.estimeXof <= 0) continue;
+      const r = payerLeBon(bons()[0].id, { quoi: FRAIS_DITS[f.nature] ?? 'Frais', xof: Math.round(f.estimeXof), date: p.date, caisse: p.caisse, categorie: CATEGORIE_DU_FRAIS[f.nature], nature: f.nature }, ctx);
+      if (!r.ok) return { ok: false, erreur: r.erreur };
+    }
+  }
+  for (const b of bons()) {
+    for (const l of lignesAchatStore.get().filter((x) => x.commandeId === b.id)) {
+      const reste = l.quantiteCommandee - l.quantiteRecue;
+      if (reste <= 0) continue;
+      const r = recevoirAvecControle(l, reste, 0, p.date);
+      if (!r.ok) return { ok: false, erreur: r.erreur };
+    }
+  }
+  return { ok: true, numeros: c.numeros, dit: `Enregistré : ${c.numeros.join(', ')} payé et reçu, le stock est monté.` };
 }

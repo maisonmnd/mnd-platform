@@ -26,6 +26,7 @@ import { frDay, todayISO } from '../clients/_shared';
 import './vente.css';
 import SaisirUnAchat from './SaisirUnAchat';
 import LaCentrale from './LaCentrale';
+import LesAchats from './LesAchats';
 
 /* STOCK & ACHATS — le compagnon du catalogue, sur l'écran qui portait la Gamme.
 
@@ -48,7 +49,11 @@ const frJour = frDay;
 const codeDe = (fon: string): string =>
   (fon.normalize('NFD').replace(/[̀-ͯ]/g, '').replace(/[^A-Za-z0-9]/g, '').toUpperCase().slice(0, 4)) || 'LGN';
 
-type Onglet = 'centrale' | 'vue' | 'saisir' | 'achats' | 'journal' | 'comptage' | 'recettes' | 'gamme';
+/* LES ACHATS SIMPLIFIÉS (1er décembre 2026) : « lesachats » est l'onglet
+   « Achats » ; La Centrale, l'ancien écran des bons et la saisie par photos
+   restent ouverts, mais seulement par « Plus », depuis le tableau de bord. */
+type Onglet = 'lesachats' | 'centrale' | 'vue' | 'saisir' | 'achats' | 'journal' | 'comptage' | 'recettes' | 'gamme';
+const SOUS_LES_ACHATS: readonly Onglet[] = ['lesachats', 'centrale', 'saisir', 'achats'];
 
 /* L'habit des pastilles d'état — trois mots, trois encres. */
 const ETAT_MOTS: Record<EtatReserve, string> = { rupture: 'Rupture', sous_seuil: 'Sous seuil', ok: 'En réserve' };
@@ -135,7 +140,7 @@ export default function HomeRituals() {
           type="button"
           className={`trv-mag-kpi${bons.produits ? ' trv-mag-kpi--alerte' : ''}`}
           style={{ display: 'block', width: '100%', textAlign: 'left', cursor: 'pointer', font: 'inherit', marginTop: 14 }}
-          onClick={() => setOnglet('achats')}
+          onClick={() => setOnglet('lesachats')}
           title="Ouvre les Achats, où chaque bon se prépare"
           aria-label="Bons à préparer"
         >
@@ -154,15 +159,11 @@ export default function HomeRituals() {
         {/* LA CENTRALE D'ACHAT (29 novembre 2026, choix « place ») : le premier
             onglet, avant la Vue d'ensemble ; la Vue reste celle qui s'ouvre,
             le geste quotidien du comptoir. */}
-        <Chip actif={onglet === 'centrale'} onClick={() => setOnglet('centrale')}>La Centrale</Chip>
+        <Chip actif={SOUS_LES_ACHATS.includes(onglet)} onClick={() => setOnglet('lesachats')}>
+          Achats{bcOuverts ? ` · ${bcOuverts} en cours` : ''}
+        </Chip>
         <Chip actif={onglet === 'vue'} onClick={() => setOnglet('vue')}>
           Vue d’ensemble{manquants ? ` · ${manquants} à commander` : ''}
-        </Chip>
-        {/* SAISIR UN ACHAT (1er novembre 2026, maquette « Dépenses du jour et
-            achats ») : un achat payé et emporté, saisi par ses photos en un geste. */}
-        <Chip actif={onglet === 'saisir'} onClick={() => setOnglet('saisir')}>Saisir un achat</Chip>
-        <Chip actif={onglet === 'achats'} onClick={() => setOnglet('achats')}>
-          Achats{bcOuverts ? ` · ${bcOuverts} en cours` : ''}
         </Chip>
         <Chip actif={onglet === 'journal'} onClick={() => setOnglet('journal')}>Journal</Chip>
         <Chip actif={onglet === 'comptage'} onClick={() => setOnglet('comptage')}>Inventaire</Chip>
@@ -170,6 +171,12 @@ export default function HomeRituals() {
         <Chip actif={onglet === 'gamme'} onClick={() => setOnglet('gamme')}>La Gamme</Chip>
       </div>
 
+      {(onglet === 'centrale' || onglet === 'saisir' || onglet === 'achats') && (
+        <div style={{ marginTop: 10 }}>
+          <button type="button" className="trv-ach-lien" onClick={() => setOnglet('lesachats')}>Revenir au tableau de bord des achats</button>
+        </div>
+      )}
+      {onglet === 'lesachats' && <LesAchats onPlus={(q) => setOnglet(q === 'centrale' ? 'centrale' : q === 'bons' ? 'achats' : 'saisir')} />}
       {onglet === 'centrale' && <LaCentrale onVoirLesAchats={() => setOnglet('achats')} />}
       {onglet === 'vue' && <OngletVue />}
       {onglet === 'saisir' && <SaisirUnAchat onVoirLesAchats={() => setOnglet('achats')} />}
