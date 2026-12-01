@@ -18,6 +18,8 @@ import {
 import { fmtMoney } from '../src/shared/currency';
 import { PAGES } from '../src/apps/revelateur/contenu';
 import { REMISE_EXCLUE } from '../src/apps/revelateur/remise-pure';
+import { ETAPES_DE_LA_RESERVATION, familleLue, nomDeLOffre, OFFRES_DE_LA_MAISON } from '../src/apps/revelateur/offres-de-la-maison';
+import { plancherDe, quandChoisir } from '../src/apps/revelateur/offre-pure';
 
 let ko = 0;
 let n = 0;
@@ -122,6 +124,26 @@ const avant = (t: string, a: string | RegExp, b: string | RegExp): boolean => {
   const j = typeof b === 'string' ? t.indexOf(b) : t.search(b);
   return i >= 0 && j >= 0 && i < j;
 };
+/* ── NOS OFFRES, À PARTIR DE LA SITUATION — 1er décembre 2026 ── */
+dit('O1 six offres, chacune sa situation a la premiere personne', 6,
+  OFFRES_DE_LA_MAISON.filter((o) => /^(Je|Mes) .+\.$/.test(o.situation) && o.nom && o.porte).length);
+dit('O2 le nom de l offre suit sa famille, et un parcours sans offre n en invente pas',
+  ['Soins', 'Couleur végétale', 'Entretenir', 'Créer · La Première Couronne', 'Réparer', 'MND Kids', ''],
+  [nomDeLOffre('entretien', 'soins'), nomDeLOffre('entretien', 'couleur'), nomDeLOffre('entretien', ''), nomDeLOffre('creation', ''),
+    nomDeLOffre('reparation', ''), nomDeLOffre('enfant', ''), nomDeLOffre('formation', '')]);
+dit('O3 une famille inconnue de l adresse ne compte pas', ['soins', 'couleur', '', ''], [familleLue('soins'), familleLue('couleur'), familleLue('kids'), familleLue(null)]);
+dit('O4 les quatre etapes, dites', ['Mon offre', 'Mon créneau', 'Mes coordonnées', 'Confirmation'], [...ETAPES_DE_LA_RESERVATION]);
+dit('O5 le premier prix lit la grille au calibre, puis la grille par longueur ; un devis n en a pas',
+  [{ xof: 20000, des: true }, { xof: 18000, des: true }, { xof: 15000, des: false }, { xof: 0, des: false }],
+  [
+    plancherDe({ id: 'a', name: 'a', categoryId: 'c', priceXof: 20000, tarifMode: 'calibre', priceFloors: { jumbo: 20000, nano: 40000 } }),
+    plancherDe({ id: 'b', name: 'b', categoryId: 'c', priceXof: 18000, prixParLongueur: { court: 18000, long: 22000 } }),
+    plancherDe({ id: 'c', name: 'c', categoryId: 'c', priceXof: 15000 }),
+    plancherDe({ id: 'd', name: 'd', categoryId: 'c', priceXof: 15000, priceMode: 'devis' }),
+  ]);
+dit('O6 « A choisir quand » se lit dans la fiche, telle que la Maison l a ecrite', ['Vos cheveux sont secs, ou fragiles.', ''],
+  [quandChoisir('Un soin.\n\nÀ choisir quand : vos cheveux sont secs, ou fragiles\nSuite.'), quandChoisir('Une fiche sans la phrase.')]);
+
 function controles(t: Textes): string[] {
   const tombes: string[] = [];
   const exige = (nom: string, ok: boolean) => { if (!ok) tombes.push(nom); };
@@ -135,7 +157,15 @@ function controles(t: Textes): string[] {
   exige('le lien prepare l emporte sur le geste de l adresse', /if \(prepare\.gestes\.length > 0\) return;\s*const pris = gestesAPrecocher\(voulusDeLAdresse, offerts, PLAFOND_GESTES\);/.test(r));
   exige('l adresse l emporte sur la memoire du telephone', avant(r, 'if (gestesAPrecocher(voulusDeLAdresse, offerts, PLAFOND_GESTES).length > 0) return;', 'const ok = moi.serviceIds.every('));
   exige('la famille du geste s ouvre', r.includes('if (aOuvrir.length) setPlies((p) => ({ ...(p ?? {}), ...Object.fromEntries(aOuvrir.map((g) => [g.id, true])) }));'));
-  exige('le parcours se voit', r.includes('<span>Votre parcours : <b>{NOM_DU_PARCOURS[besoin]}</b></span>'));
+  exige('le parcours se voit', r.includes('<span>Votre offre : <b>{offreDite}</b></span>'));
+  /* Nos offres (1er décembre 2026) : la porte part des six situations et garde
+     la famille de l'offre ; quatre étapes ; la confirmation dit tout. */
+  exige('la porte part des six situations', r.includes('{OFFRES_DE_LA_MAISON.map((o) => (') && r.includes('<em>« {o.situation} »</em>'));
+  exige('la porte garde la famille de l offre', r.includes("${o.famille ? `&famille=${o.famille}` : ''}"));
+  exige('les soins seuls se lisent dans l adresse', r.includes("useState(() => familleDeLAdresse() === 'soins')"));
+  exige('quatre etapes, la derniere comprise', r.includes('<li><span>{ETAPES_DE_LA_RESERVATION[3]}</span></li>') && r.includes('{ETAPES_DE_LA_RESERVATION.map((e, i) => ('));
+  exige('la confirmation dit l offre, la prestation, la date, l heure et le lieu',
+    ['<div><dt>Offre</dt>', '<div><dt>Prestation</dt>', '<div><dt>Date</dt>', '<div><dt>Heure</dt>', '<div><dt>Lieu</dt>'].every((x) => r.includes(x)));
   exige('le bouton Reserver de la barre et l appel de fin gardent le parcours', (t.gen.match(/href="\$\{attr\(reserverDeLaPage\(chemin\)\)\}">Réserver<\/a>/g) ?? []).length === 2 && t.gen.includes('corps + appelDeFin(chemin)'));
   exige('la regle du bouton suit la page : parcours reservable, pas de message', t.gen.includes("return p && RESERVABLES.has(p.besoin ?? '') && !p.cta?.vers ? versLaReservation(p.besoin, p.cta?.famille) : lien('/reserver/');"));
   /* La reference, avant WhatsApp ; deplacer, annuler ; l agenda du contrat. */
@@ -185,7 +215,11 @@ const PANNES: [string, keyof Textes, string, string][] = [
   ['la barre ne colle plus', 'css', '.barre-du-total { position: sticky;', '.barre-du-total { position: static;'],
   ['le geste de l adresse chasse le lien prepare', 'reserver', 'if (prepare.gestes.length > 0) return;\n    const pris', '\n    const pris'],
   ['la memoire chasse le geste de l adresse', 'reserver', '    if (gestesAPrecocher(voulusDeLAdresse, offerts, PLAFOND_GESTES).length > 0) return;\n', ''],
-  ['le parcours ne se voit plus', 'reserver', '<span>Votre parcours : <b>{NOM_DU_PARCOURS[besoin]}</b></span>', '<span />'],
+  ['le parcours ne se voit plus', 'reserver', '<span>Votre offre : <b>{offreDite}</b></span>', '<span />'],
+  ['la porte revient a trois choix', 'reserver', '{OFFRES_DE_LA_MAISON.map((o) => (', '{OFFRES_DE_LA_MAISON.slice(0, 3).map((o) => ('],
+  ['la porte perd la famille de l offre', 'reserver', "${o.famille ? `&famille=${o.famille}` : ''}", ''],
+  ['la derniere etape disparait', 'reserver', '<li><span>{ETAPES_DE_LA_RESERVATION[3]}</span></li>', ''],
+  ['la confirmation oublie le lieu', 'reserver', '<div><dt>Lieu</dt>', '<div><dt>Ici</dt>'],
   ['la barre du site repart a la porte', 'gen', 'href="${attr(reserverDeLaPage(chemin))}">Réserver</a>\n      </div>\n    </header>', 'href="${lien(\'/reserver/\')}">Réserver</a>\n      </div>\n    </header>'],
   ['une page par message ouvre le calendrier', 'gen', "&& !p.cta?.vers ? versLaReservation(p.besoin, p.cta?.famille)", '? versLaReservation(p.besoin, p.cta?.famille)'],
   ['la reference se tait', 'reserver', '{(recu.confirme || enAttente) && recu.reference && (\n          <p className="merci__reference">', '{false && (\n          <p className="merci__reference">'],

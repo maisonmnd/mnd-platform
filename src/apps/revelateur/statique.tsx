@@ -20,6 +20,9 @@ export { remisesAEcrire, REMISE_EXCLUE, FENETRE_RETENUE, jourACotonou } from './
 /* La couleur a sa page (30 octobre 2026) : ses gestes et leurs prix, lus au catalogue à la construction. */
 export { gestesDeLaCouleurPourLaPage, GESTES_DE_LA_COULEUR_DITS } from './couleur-pure';
 export { fmtMoney } from '../../shared/currency';
+/* Le premier rendez-vous de chaque offre, et les soins un par un (1er décembre
+   2026) : lus au catalogue à la construction, par la règle de la réservation. */
+export { premierRendezVous, soinsPourLaPage } from './offre-pure';
 
 export function rendsLesOffres(offres: OffreDuSite[], genre?: string): string {
   return renderToString(<Offres genre={genre} initiales={offres} />);

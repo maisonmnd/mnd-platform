@@ -42,6 +42,7 @@ import {
   referenceDeLaReponse, texteDeLaBarre, type DitDuRetour,
 } from '../reservation-du-site-pure';
 import { Chargeur, RepliDuChargement } from './Chargeur';
+import { ETAPES_DE_LA_RESERVATION, familleLue, nomDeLOffre, OFFRES_DE_LA_MAISON, type FamilleDOffre, type OffreDeLaMaison } from '../offres-de-la-maison';
 import { litLaPhrase, departage } from '../../../shared/phrase-de-rendez-vous-pur';
 import { FORME_DU_CODE } from '../../../shared/parrainage-pur';
 import {
@@ -273,6 +274,12 @@ const codeDeLAdresse = (): string => {
 const laCouleurDeLAdresse = (): boolean => {
   try { return new URLSearchParams(location.search).get('famille') === 'couleur'; } catch { return false; }
 };
+/** `?famille=soins` (1er décembre 2026) : la page des soins, ou « Soins » à
+    la porte, ouvrent la réservation sur les soins seuls. Une famille que le
+    site ne connaît pas ne compte pas. */
+const familleDeLAdresse = (): FamilleDOffre | '' => {
+  try { return familleLue(new URLSearchParams(location.search).get('famille')); } catch { return ''; }
+};
 
 /** LE PRIX FERME D'UNE PRESTATION, ou zéro. Un devis, un prix absent : la
     Maison ne l'invente pas. C'est le même juge pour la ligne et pour le
@@ -405,10 +412,12 @@ function Calendrier({ besoin: besoinInitial, initiales, surLaPorte }: Props) {
   const [codeOuvert, setCodeOuvert] = useState(false);
   /* LE CHEMIN : les formules en grandes cartes, ou « composer moi-même »
      (l'assistant par famille, tel qu'avant). */
-  const [composer, setComposer] = useState(laCouleurDeLAdresse);
+  const [composer, setComposer] = useState(() => familleDeLAdresse() !== '');
   /* LA COULEUR SEULE (30 octobre 2026) : « Une couleur ? » sous les tuiles,
      ou la page de la couleur, n'ouvrent que ses gestes. */
   const [laCouleur, setLaCouleur] = useState(laCouleurDeLAdresse);
+  /* LES SOINS SEULS (1er décembre 2026) : comme la couleur, pour qui vient de la page des soins. */
+  const [lesSoins, setLesSoins] = useState(() => familleDeLAdresse() === 'soins');
   /* L'HORIZON DU SITE, LU UNE FOIS — 6 novembre 2026 : de demain à Cotonou au
      dernier jour du troisième mois qui suit (`horizonDuSite`, la borne du
      serveur), la même fenêtre que main.ts précharge. */
@@ -645,10 +654,20 @@ function Calendrier({ besoin: besoinInitial, initiales, surLaPorte }: Props) {
     [agenda, prestations, besoin],
   );
   const groupeDeLaCouleur = tousLesGroupes.find((g) => g.couleur);
+  /* La famille des soins se reconnaît à son NOM (« LES SOINS »), jamais à
+     son identifiant : un nom qui change fait perdre le raccourci, pas les gestes. */
+  const groupesDesSoins = useMemo(() => {
+    const siennes = new Set((agenda?.categories ?? []).filter((c) => /\bsoins\b/i.test(`${c.label ?? ''} ${c.fon ?? ''}`)).map((c) => c.id));
+    return tousLesGroupes.filter((g) => siennes.has(g.id) && !g.couleur);
+  }, [agenda, tousLesGroupes]);
   const groupes = useMemo(
-    () => (laCouleur && groupeDeLaCouleur ? [groupeDeLaCouleur] : tousLesGroupes),
-    [laCouleur, groupeDeLaCouleur, tousLesGroupes],
+    () => (laCouleur && groupeDeLaCouleur ? [groupeDeLaCouleur] : lesSoins && groupesDesSoins.length > 0 ? groupesDesSoins : tousLesGroupes),
+    [laCouleur, groupeDeLaCouleur, lesSoins, groupesDesSoins, tousLesGroupes],
   );
+  /* LE NOM DE L'OFFRE RESTE VISIBLE (1er décembre 2026) : du premier écran à
+     la confirmation, la cliente lit ce qu'elle réserve. Celui de sa famille
+     quand elle en a ouvert une, sinon celui de son parcours. */
+  const offreDite = nomDeLOffre(besoin, laCouleur && groupeDeLaCouleur ? 'couleur' : lesSoins && groupesDesSoins.length > 0 ? 'soins' : '') || NOM_DU_PARCOURS[besoin];
   const familles = useMemo(() => ordonneParLeSoin(groupes), [groupes]);
 
   /* L'ÉTAT D'OUVERTURE, SANS EFFET. La porte ouvre ses familles ; si elle
@@ -1202,16 +1221,35 @@ function Calendrier({ besoin: besoinInitial, initiales, surLaPorte }: Props) {
     const jeConfirme = `Je confirme mon rendez-vous du ${jourDit(recu.date)} à ${heureDite(recu.heure)}${recu.reference ? ` (réf. ${recu.reference})` : ''}.`;
     return (
       <div className="merci">
+        {/* LA DERNIÈRE ÉTAPE SE VOIT (1er décembre 2026) : trois faites, et la
+            confirmation en cours tant que la place attend son oui. */}
+        <ol className="pas-reservation" aria-label="Les étapes de la réservation">
+          {ETAPES_DE_LA_RESERVATION.map((e, i) => (
+            <li key={e} className={i < 3 || (recu.confirme && !enAttente) ? 'fait' : 'ici'} aria-current={i === 3 ? 'step' : undefined}><span>{e}</span></li>
+          ))}
+        </ol>
         {/* C'EST RÉSERVÉ — 29 septembre 2026 : la place revérifiée libre
             par le serveur est tenue, la confirmation part sur WhatsApp dans
             la seconde. Si le serveur n'a pas pu poser le rendez-vous, la
             demande vit quand même et la Maison rappelle : on le dit. */}
         <p className="sur">{enAttente ? 'Place tenue' : recu.confirme ? 'Réservé' : recu.deja ? 'Déjà enregistrée' : 'Demande reçue'}</p>
-        <h2>{enAttente ? 'Répondez « Je confirme » sur WhatsApp.'
+        <h2>{enAttente ? 'Répondez «\u00a0Je confirme\u00a0» sur WhatsApp.'
           : recu.confirme ? `C’est réservé${prenomDevine(prenom) ? `, ${prenomDevine(prenom)}` : ''}.`
             : recu.deja ? 'Cette demande est déjà enregistrée.' : 'Votre place est demandée.'}</h2>
         <p className="merci__place">{jourDit(recu.date)}, à {recu.heure}.</p>
         {recu.resume && <p className="merci__resume">{recu.resume}</p>}
+        {/* CE QU'ELLE A RÉSERVÉ, D'UN REGARD (1er décembre 2026) : l'offre, la
+            prestation, la date, l'heure et le lieu. Les consignes suivent,
+            sous « Avant de venir ». */}
+        <dl className="merci__recap">
+          {offreDite && besoin !== 'inconnu' && <div><dt>Offre</dt><dd>{offreDite}</dd></div>}
+          {recu.gestes.length > 0 && (
+            <div><dt>Prestation</dt><dd>{recu.gestes.map((n) => <span key={n} style={{ display: 'block' }}>{nomEnFrancaisWa(n).francais}{nomEnFrancaisWa(n).fon && <small>{nomEnFrancaisWa(n).fon}</small>}</span>)}</dd></div>
+          )}
+          <div><dt>Date</dt><dd>{jourDit(recu.date)}</dd></div>
+          <div><dt>Heure</dt><dd>{heureDite(recu.heure)}{aLEtranger() ? ', heure de Cotonou' : ''}</dd></div>
+          <div><dt>Lieu</dt><dd>{COMMUN.nom}<small>{COMMUN.editeur.adresseComplete}</small></dd></div>
+        </dl>
         {/* LA RÉFÉRENCE, AVANT WHATSAPP — 3 novembre 2026 : « On-screen
             confirmation with reference number before the WhatsApp message »
             (Yéman). La même que dans la confirmation WhatsApp et au Trône. */}
@@ -1246,11 +1284,6 @@ function Calendrier({ besoin: besoinInitial, initiales, surLaPorte }: Props) {
         ) : null}
         {f.avantDeVenir[besoin] && (
           <div className="avant-de-venir"><b>Avant de venir</b><p>{f.avantDeVenir[besoin]}</p></div>
-        )}
-        {recu.gestes.length > 0 && (
-          <ul className="panier">
-            {recu.gestes.map((n) => <li key={n} className="panier__ligne"><span className="panier__quoi">{nomEnFrancaisWa(n).francais}{nomEnFrancaisWa(n).fon && <small className="geste-fon">{nomEnFrancaisWa(n).fon}</small>}</span></li>)}
-          </ul>
         )}
         {/* LE SORT DU CODE, DIT AU CLIC. Trois raisons possibles, et chacune
             a ses mots : une remise déjà prise n'est pas une faute, un code
@@ -1593,21 +1626,26 @@ function Calendrier({ besoin: besoinInitial, initiales, surLaPorte }: Props) {
   return (
     <div className="reservation">
       {/* TROIS PAS, TROIS MOTS, UNE LIGNE — 11 octobre 2026 : « La consultation ·
-          Le jour et l'heure · Votre numéro » se cassait sur deux lignes à 390 px. */}
-      <ol className="pas-reservation">
-        <li className={pret ? 'fait' : 'ici'}>Quoi</li>
-        <li className={heure ? 'fait' : pret ? 'ici' : ''}>Quand</li>
-        <li className={heure ? 'ici' : ''}>Vous</li>
+          Le jour et l'heure · Votre numéro » se cassait sur deux lignes à 390 px.
+          QUATRE ÉTAPES, DITES — 1er décembre 2026 : Mon offre, Mon créneau, Mes
+          coordonnées, Confirmation. Sur un téléphone, seule l'étape en cours
+          garde son nom ; les autres gardent leur chiffre (la feuille), et la
+          ligne ne se casse toujours pas. */}
+      <ol className="pas-reservation" aria-label="Les étapes de la réservation">
+        <li className={pret ? 'fait' : 'ici'} aria-current={pret ? undefined : 'step'}><span>{ETAPES_DE_LA_RESERVATION[0]}</span></li>
+        <li className={heure ? 'fait' : pret ? 'ici' : ''} aria-current={pret && !heure ? 'step' : undefined}><span>{ETAPES_DE_LA_RESERVATION[1]}</span></li>
+        <li className={heure ? 'ici' : ''} aria-current={heure ? 'step' : undefined}><span>{ETAPES_DE_LA_RESERVATION[2]}</span></li>
+        <li><span>{ETAPES_DE_LA_RESERVATION[3]}</span></li>
       </ol>
       {desPlacesOuvertes && <p className="bandeau-des-places" role="note">{bandeauDesPlaces(desPlacesOuvertes)}</p>}
       {/* LE PARCOURS SE VOIT — 3 novembre 2026 : venue d'une page (`?besoin=`),
           la cliente lit d'où elle vient, et en change d'un toucher. */}
       {besoin !== 'inconnu' ? (
         <p className="parcours-dit">
-          <span>Votre parcours : <b>{NOM_DU_PARCOURS[besoin]}</b></span>
-          {surLaPorte && <button type="button" className="btn btn--lien" onClick={surLaPorte}>Changer de porte</button>}
+          <span>Votre offre : <b>{offreDite}</b></span>
+          {surLaPorte && <button type="button" className="btn btn--lien" onClick={surLaPorte}>Changer d’offre</button>}
         </p>
-      ) : surLaPorte && <p className="changer-porte"><button type="button" className="btn btn--lien" onClick={surLaPorte}>Changer de porte</button></p>}
+      ) : surLaPorte && <p className="changer-porte"><button type="button" className="btn btn--lien" onClick={surLaPorte}>Changer d’offre</button></p>}
       {identiteLue && identiteLue !== 'passee' && (
         <p className="retour-lu" role="status">Bon retour{identiteLue.appel ? `, ${identiteLue.appel}` : ''}. Vos coordonnées sont prêtes : choisissez votre jour et votre heure.</p>
       )}
@@ -1703,7 +1741,7 @@ function Calendrier({ besoin: besoinInitial, initiales, surLaPorte }: Props) {
             </button>
           )}
           <PhraseDuSite onLire={lisLaPhrase} />
-          <p><button type="button" className="btn btn--lien" onClick={() => { setLaCouleur(false); setComposer(true); setRepondu(false); setRang(0); }}>Composer moi-même, geste par geste</button></p>
+          <p><button type="button" className="btn btn--lien" onClick={() => { setLaCouleur(false); setLesSoins(false); setComposer(true); setRepondu(false); setRang(0); }}>Composer moi-même, geste par geste</button></p>
         </div>
       ) : express && choisi ? (
         <div className="bloc-reservation">
@@ -1744,12 +1782,18 @@ function Calendrier({ besoin: besoinInitial, initiales, surLaPorte }: Props) {
           {assistant && !repondu && familleEnCours ? `Question ${rang + 1} sur ${familles.length}` : consultation ? 'La consultation' : 'Vos gestes'}
         </p>
         <h3>
-          {assistant && !repondu && familleEnCours ? questionPour(familleEnCours.titre) : assistant ? 'Ce que vous avez choisi' : consultation ? 'Ce que nous allons regarder' : laCouleur && groupeDeLaCouleur ? 'Votre couleur' : 'Ce dont votre couronne a besoin'}
+          {assistant && !repondu && familleEnCours ? questionPour(familleEnCours.titre) : assistant ? 'Ce que vous avez choisi' : consultation ? 'Ce que nous allons regarder' : laCouleur && groupeDeLaCouleur ? 'Votre couleur' : lesSoins && groupesDesSoins.length > 0 ? 'Votre soin' : 'Ce dont votre couronne a besoin'}
         </h3>
         {laCouleur && groupeDeLaCouleur && (
           <p className="legende" style={{ marginBottom: 14 }}>
             Henné, indigo et plantes, sans ammoniaque. Un test sur mèche se fait avant ; la couleur demande une couronne saine.{' '}
-            <button type="button" className="btn btn--lien" onClick={() => { setLaCouleur(false); setRepondu(false); setRang(0); }}>Voir tous les gestes</button>
+            <button type="button" className="btn btn--lien" onClick={() => { setLaCouleur(false); setLesSoins(false); setRepondu(false); setRang(0); }}>Voir tous les gestes</button>
+          </p>
+        )}
+        {lesSoins && !laCouleur && groupesDesSoins.length > 0 && (
+          <p className="legende" style={{ marginBottom: 14 }}>
+            Chaque soin répond à un besoin : cochez le vôtre.{' '}
+            <button type="button" className="btn btn--lien" onClick={() => { setLesSoins(false); setRepondu(false); setRang(0); }}>Voir tous les gestes</button>
           </p>
         )}
         {assistant && !repondu && familleEnCours && (
@@ -2206,11 +2250,11 @@ export default function Reserver({ besoin: besoinInitial, initiales }: Props) {
      `?code=` sans parcours ; « entretien » réécrivait l'adresse en
      `?besoin=` seul, et le calendrier, qui relit l'adresse en montant, ne
      trouvait plus le code que la bannière disait « déjà posé ». */
-  const choisit = (b: Besoin) => {
-    mesure('parcours_choisi', { parcours: b });
+  const choisit = (o: OffreDeLaMaison) => {
+    mesure('parcours_choisi', { parcours: o.besoin, chemin: `porte-${o.cle}` });
     const codePose = codeDeLAdresse();
-    try { history.replaceState(null, '', `${location.pathname}?besoin=${b}${codePose ? `&code=${encodeURIComponent(codePose)}` : ''}`); } catch { /* sans histoire, tant pis */ }
-    setBesoin(b);
+    try { history.replaceState(null, '', `${location.pathname}?besoin=${o.besoin}${o.famille ? `&famille=${o.famille}` : ''}${codePose ? `&code=${encodeURIComponent(codePose)}` : ''}`); } catch { /* sans histoire, tant pis */ }
+    setBesoin(o.besoin);
   };
   /* PLUS DE RAPPEL SOUS LA PORTE — 15 octobre 2026. « Pour votre enfant, ou
      si vous préférez qu'on vous appelle : laissez votre numéro » : « retirer
@@ -2220,29 +2264,29 @@ export default function Reserver({ besoin: besoinInitial, initiales }: Props) {
     <>
     <BanniereDInvitation />
     <SejourDuRetour />
+    {/* LES OFFRES, À PARTIR DE LA SITUATION — 1er décembre 2026. « Réserver »,
+        le bouton le plus visible du site, arrive ici sans offre choisie : la
+        cliente y lit les six situations de la Maison, à la première personne,
+        et chacune ouvre son calendrier (la consultation pour une création,
+        une réparation ou un enfant ; les gestes pour l'entretien, les soins,
+        la couleur). Les trois réponses du 22 septembre y sont toujours ; les
+        soins, la couleur et MND Kids les ont rejointes. Celle qui hésite a
+        sa porte : la consultation en cinq questions. */}
     <div className="porte-rdv" role="group" aria-labelledby="porte-rdv-titre">
-      <h3 id="porte-rdv-titre">Vous avez déjà des locks ?</h3>
-      <button type="button" className="porte-rdv__choix" onClick={() => choisit('entretien')}>
-        <span>Oui, elles ont besoin de leur entretien</span>
-        <small>Lavage, reprise des racines, soin, couleur : vous choisissez votre heure en ligne, en trois pas.</small>
-      </button>
-      {/* LA RÉPARATION RÉSERVE SA CONSULTATION EN LIGNE — 11 octobre 2026
-          (maquette validée). Cette porte menait au rappel alors que le
-          diagnostic et l'accueil réservaient la même consultation en ligne ;
-          et « besoin de soin » attirait les clientes d'entretien, dont le
-          catalogue est fait de soins. */}
-      <button type="button" className="porte-rdv__choix" onClick={() => choisit('reparation')}>
-        <span>Oui, mais elles sont abîmées, cassent ou s’amincissent</span>
-        <small>Une consultation d’abord, son heure en ligne. Le devis vient après, et vous décidez ensuite.</small>
-      </button>
-      {/* LA CONSULTATION DE CRÉATION SE RÉSERVE EN LIGNE — 11 octobre 2026.
-          « Est-ce possible de tomber directement sur les consultations et
-          réserver directement sans passer par un message ? » (Yéman, 17
-          septembre) : le diagnostic y menait déjà, ce bouton menait au rappel. */}
-      <button type="button" className="porte-rdv__choix" onClick={() => choisit('creation')}>
-        <span>Je veux créer ma couronne</span>
-        <small>Une création commence par une consultation : choisissez son heure en ligne.</small>
-      </button>
+      <h3 id="porte-rdv-titre">Quelle est votre situation ?</h3>
+      <p className="porte-rdv__intro">Choisissez l’offre qui vous correspond : ses créneaux s’ouvrent aussitôt.</p>
+      {OFFRES_DE_LA_MAISON.map((o) => (
+        <button type="button" key={o.cle} className="porte-rdv__choix" onClick={() => choisit(o)}>
+          <em>« {o.situation} »</em>
+          <span>{o.nom}</span>
+          <small>{o.porte}</small>
+        </button>
+      ))}
+      <div className="porte-rdv__aide">
+        <b>Vous hésitez sur le bon rendez-vous ?</b>
+        <p>Cinq questions sur vos locks, puis la Maison vous propose votre rendez-vous.</p>
+        <a className="btn" href={`${import.meta.env.BASE_URL}consultation/`} onClick={() => mesure('parcours_choisi', { parcours: 'inconnu', chemin: 'porte-aide' })}>M’aider à choisir</a>
+      </div>
     </div>
     </>
   );

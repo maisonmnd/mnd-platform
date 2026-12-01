@@ -9,6 +9,7 @@
 
 import type { Accueil, Commun, Galerie, Page } from './contenu-types';
 import { PARRAINAGE } from './communaute';
+import { situationDe } from './offres-de-la-maison';
 import { REGISTRE_MAISON_MND } from '../../shared/registre';
 
 /* La communauté, le parrainage, les ingrédients, l'avant / après : 28 septembre 2026. */
@@ -98,7 +99,10 @@ export const COMMUN: Commun = {
        nous trichera » (Yéman). L'entrée mène à la consultation ; la routine
        en trois temps se remet avec le rendez-vous, par la Maison. */
     { texte: 'Consultation', vers: '/consultation/' },
-    { texte: 'Services', vers: '/#portes' },
+    /* « NOS OFFRES » AU MENU — 1er décembre 2026 (« Quel rendez-vous pour vos
+       locks ? »). L'entrée s'appelait « Services » ; elle mène à la même
+       section de l'accueil, qui part désormais de la situation de la cliente. */
+    { texte: 'Nos offres', vers: '/#portes' },
     { texte: 'Offrir', vers: '/offrir/' },
     /* LA BOUTIQUE — 22 octobre 2026. Écrite dans le menu de chaque page mais
        cachée : main.ts la révèle le jour où la Boutique ouvre, à la date
@@ -128,7 +132,7 @@ export const COMMUN: Commun = {
     phrase: 'La Maison MND, Cotonou. Locks créées, réparées, entretenues, depuis 2010.',
     colonnes: [
       {
-        titre: 'Services',
+        titre: 'Nos offres',
         liens: [
           { texte: 'Première Couronne', vers: '/premiere-couronne/' },
           { texte: 'Réparation', vers: '/reparation-locks/' },
@@ -138,7 +142,10 @@ export const COMMUN: Commun = {
           { texte: 'MND Kids', vers: '/mnd-kids/' },
           { texte: 'Abonnements', vers: '/abonnements/' },
           { texte: 'Formations', vers: '/formations/' },
-          { texte: 'Les offres', vers: '/les-offres/' },
+          /* « Nos offres » nomme désormais les six rendez-vous de la Maison
+             (1er décembre 2026) : les remises de saison se disent « du moment »,
+             comme le titre de leur page, pour que les deux ne se confondent pas. */
+          { texte: 'Les offres du moment', vers: '/les-offres/' },
           { texte: 'La Couronne à domicile', vers: '/couronne-a-domicile/' },
         ],
       },
@@ -288,6 +295,10 @@ export const COMMUN: Commun = {
       entretien: 'Rien à apporter. Venez à l’heure dite, la durée affichée est celle de votre venue, comptée sur place ; le règlement se fait à la Maison. Un empêchement ? Un mot sur WhatsApp suffit.',
       creation: 'Venez avec vos cheveux tels qu’ils sont, sans tresses ni extensions si possible, pour que la Maison les voie. La pose, elle, se prépare par deux ou trois lavages clarifiants, sans produit lourd : vous le saurez avec votre devis, écrit avant tout geste.',
       reparation: 'Venez avec vos locks telles qu’elles sont, sans les resserrer avant : la Maison les regarde zone par zone, puis écrit le devis. Rien ne commence sans votre oui.',
+      /* L'ENFANT (1er décembre 2026) : rien de neuf, les promesses de la page
+         MND Kids (un échange avec vous d'abord, un parent toujours présent,
+         l'enfant libre de dire non). */
+      enfant: 'Venez avec votre enfant : la visite commence par un échange avec vous, et vous restez à ses côtés du début à la fin. Il reste libre de dire non.',
     } as Partial<Record<'creation' | 'reparation' | 'entretien' | 'enfant' | 'formation' | 'inconnu', string>>,
   },
 };
@@ -464,11 +475,22 @@ export const ACCUEIL: Accueil = {
      restent sur l'accueil, en petites cartes sous « Et aussi ». La carte
      n'est jamais un seul grand lien : le mot (et sa photo) mène à la page,
      le bouton réserve, et rien ne s'imbrique. */
+  /* NOS OFFRES, À PARTIR DE LA SITUATION — 1er décembre 2026 (demande de
+     Yéman : « Quel rendez-vous pour vos locks ? »). La structure du 11 octobre
+     tient (trois grandes entrées, trois petites) ; ce qui change : la section
+     s'ouvre sur une question, chaque carte dit une situation à la première
+     personne, son bouton mène à la page de l'offre (« Découvrir… »), et la
+     réservation directe reste, en second, pour celle qui connaît déjà son
+     offre. L'aide au choix se lit dès le haut de la section. */
   portes: {
-    sur: 'Par où entrer',
-    titre: 'Trois chemins, une méthode.',
-    ligne: 'Ils ne commencent pas au même endroit. Choisissez celui de votre point de départ : chacun mène à sa page et à son rendez-vous.',
+    sur: 'Nos offres',
+    titre: 'Quel rendez-vous pour vos locks ?',
+    ligne: 'Vous souhaitez commencer vos locks, vous avez remarqué un changement qui vous inquiète, ou vous cherchez à les entretenir ? Choisissez l’offre qui correspond à votre situation. Vous découvrirez comment se déroule le rendez-vous et par quoi commencer.',
     aussi: 'Et aussi',
+    aide: {
+      court: 'Vous hésitez ?',
+      texte: 'Répondez à quelques questions sur vos locks et ce que vous souhaitez. Nous vous orienterons vers l’offre qui correspond à votre situation.',
+    },
     /* LES CINQ PORTES DE LA MAQUETTE VALIDÉE (27 septembre 2026) : la
        Première Couronne, la Réparation, l'Entretien, les Soins, MND Kids. La
        formation garde sa page et son entrée au pied ; sur l'accueil, on ne
@@ -477,19 +499,23 @@ export const ACCUEIL: Accueil = {
        la remet pas ici), le regard sur la réparation, l'entretien, l'attention
        sur les soins, la mère et l'enfant sur MND Kids. */
     cartes: [
-      { titre: 'Première Couronne', mot: 'Créer', pour: "Je n'ai pas encore de locks", accroche: 'Donner vie à votre première couronne.', ligne: 'Vos premières locks, préparées puis posées.', comment: 'Consultation · Préparation · Création · Premier suivi', reserver: 'Réserver ma consultation', porte: 'Commence par une consultation, réservée en ligne.', suite: 'La Première Couronne', vers: '/premiere-couronne/', image: 'portrait-accueil.jpg' },
-      { titre: 'Réparation', mot: 'Réparer', pour: 'Mes locks m’inquiètent', accroche: 'Rendre à vos locks leur force et leur équilibre.', ligne: "Casse, amincissement, racines : on regarde d'abord, zone par zone.", comment: 'Diagnostic zone par zone · Devis · Réparation', reserver: 'Réserver ma consultation', porte: 'Commence par une consultation, réservée en ligne.', suite: 'La réparation', vers: '/reparation-locks/', image: 'regard.jpg' },
-      { titre: 'Entretien', mot: 'Entretenir', pour: 'Mes locks vont bien', accroche: 'Garder leur beauté, saison après saison.', ligne: 'Leur rendez-vous, au rythme de votre couronne.', comment: 'Lavage · Resserrage · Hydratation', reserver: 'Réserver mon entretien', porte: 'Se réserve directement, sans consultation.', suite: 'L’entretien', vers: '/entretien-locks/', image: 'entretien.jpg' },
-      { titre: 'Soins', pour: 'Cuir chevelu et longueurs', ligne: 'En profondeur, selon la saison.', comment: 'Purifier · Nourrir · Sceller · Couronner', suite: 'Les soins', vers: '/soins-locks/', image: 'attention.jpg' },
+      { titre: 'La Première Couronne', mot: 'Créer', pour: situationDe('creer'), accroche: 'Donner vie à votre première couronne.', ligne: 'Vos premières locks, préparées puis posées.', comment: 'Consultation · Préparation · Création · Premier suivi', decouvrir: 'Découvrir la création', reserver: 'Réserver ma consultation', porte: 'Commence par une consultation, réservée en ligne.', suite: 'La Première Couronne', vers: '/premiere-couronne/', image: 'portrait-accueil.jpg' },
+      { titre: 'La réparation', mot: 'Réparer', pour: situationDe('reparer'), accroche: 'Rendre à vos locks leur force et leur équilibre.', ligne: 'Casse, amincissement, racines : on regarde d’abord, zone par zone.', comment: 'Consultation · Devis · Réparation', decouvrir: 'Découvrir la réparation', reserver: 'Réserver ma consultation', porte: 'Commence par une consultation, réservée en ligne.', suite: 'La réparation', vers: '/reparation-locks/', image: 'regard.jpg' },
+      { titre: 'L’entretien', mot: 'Entretenir', pour: situationDe('entretenir'), accroche: 'Garder leur beauté, saison après saison.', ligne: 'Leur rendez-vous, au rythme de votre couronne.', comment: 'Lavage · Reprise des racines · Coiffure de sortie', decouvrir: 'Découvrir l’entretien', reserver: 'Réserver mon entretien', porte: 'Se réserve directement, sans consultation.', suite: 'L’entretien', vers: '/entretien-locks/', image: 'entretien.jpg' },
+      { titre: 'Soins', pour: situationDe('soins'), ligne: 'Hydrater, purifier, renforcer : chaque soin répond à un besoin.', comment: 'Purifier · Nourrir · Sceller · Couronner', decouvrir: 'Découvrir les soins', suite: 'Les soins', vers: '/soins-locks/', image: 'attention.jpg', famille: 'soins' },
       /* LA COULEUR (30 octobre 2026, au sélecteur : « oui, sans photo ») :
          le nuancier tient la place de la photo, jusqu'à celle que la Maison
          choisira, avec l'accord de la personne et sa ligne au registre. */
-      { titre: 'Couleur végétale', pour: 'Ma couleur', ligne: 'Henné, indigo et plantes, sans ammoniaque.', comment: 'Couleur · Éclat · Brillance', suite: 'La couleur', vers: '/couleur-locks/', nuancier: true },
-      { titre: 'MND Kids', pour: 'Pour mon enfant', ligne: 'Tout va plus doucement.', comment: 'Un échange avec vous · Une séance courte · Le temps qu’il faut', suite: 'MND Kids', vers: '/mnd-kids/', image: 'mnd-kids.jpg' },
+      { titre: 'Couleur végétale', pour: situationDe('couleur'), ligne: 'Henné, indigo et plantes, sans ammoniaque.', comment: 'Couleur · Éclat · Brillance', decouvrir: 'Découvrir la couleur végétale', suite: 'La couleur', vers: '/couleur-locks/', nuancier: true, famille: 'couleur' },
+      { titre: 'MND Kids', pour: situationDe('kids'), ligne: 'Pour votre enfant, tout va plus doucement.', comment: 'Un échange avec vous · Une séance courte · Le temps qu’il faut', decouvrir: 'Découvrir MND Kids', suite: 'MND Kids', vers: '/mnd-kids/', image: 'mnd-kids.jpg' },
     ],
-    repli: 'Vous hésitez entre deux chemins ?',
-    repliNote: 'Cinq questions, puis votre rendez-vous.',
-    repliBouton: { texte: 'Ma consultation', vers: '/consultation/' },
+    /* L'AIDE AU CHOIX mène à la consultation en affiches (17 novembre 2026) :
+       cinq questions, puis le rendez-vous. La note dit ce qui se passe après
+       les questions, parce que ces questions préparent un rendez-vous : elles
+       ne rendent pas un bilan (« pas de bilan sans rendez-vous », Yéman). */
+    repli: 'Vous hésitez sur le bon rendez-vous ?',
+    repliNote: 'Cinq questions, puis la Maison vous propose votre rendez-vous : votre rituel à réserver, une visio gratuite ou une consultation à la Maison.',
+    repliBouton: { texte: 'M’aider à choisir', vers: '/consultation/' },
   },
   confiance: {
     sur: 'Entre de bonnes mains',
@@ -573,7 +599,10 @@ export const PAGES: Page[] = [
     description: 'Cinq questions sur vos locks, puis votre rendez-vous à la Maison MND, Cotonou : votre rituel, une visio gratuite, ou une consultation privée.',
     h1: 'Ma consultation gratuite',
     sur: 'Consultation',
-    ligne: 'Cinq questions, puis votre rendez-vous.',
+    /* CE QUI SE PASSE APRÈS LES QUESTIONS, DIT DÈS LE DÉPART — 1er décembre
+       2026. Ces questions préparent un rendez-vous, elles ne rendent pas un
+       bilan : la ligne le dit, en une phrase. */
+    ligne: 'Cinq questions, puis votre rendez-vous : votre rituel à réserver, une visio gratuite ou une consultation à la Maison.',
     besoin: 'inconnu',
     ilot: 'consultation',
     ton: 'reservation',
@@ -592,11 +621,42 @@ export const PAGES: Page[] = [
     titre: 'Création de dreadlocks à Cotonou · Maison MND',
     description: 'Créez vos premières dreadlocks à Cotonou avec la Maison MND : consultation, choix du calibre, création VÈKPÈ™ lock par lock, suivi des premières semaines.',
     h1: 'La première couronne : créer ses dreadlocks à Cotonou',
-    sur: 'Je veux créer ma couronne',
+    sur: 'Créer · La Première Couronne',
     ligne: "Vous n'avez jamais porté de locks ? Vous n'avez pas besoin de tout savoir avant de commencer.",
     image: 'portrait-accueil.jpg',
     besoin: 'creation',
     cta: { texte: 'Réserver ma consultation', note: "Le premier pas, et le seul à faire aujourd'hui." },
+    /* LE PARCOURS DE L'OFFRE — 1er décembre 2026. Rien de neuf sur le fond :
+       chaque phrase reprend ce que le site affirmait déjà (les six pas, « avant
+       de venir », la foire aux questions), rangé en trois questions et trois
+       temps. La durée et le prix de la consultation se lisent au catalogue. */
+    offre: {
+      situation: situationDe('creer'),
+      pourMoi: 'Oui, si vous n’avez pas encore de locks. Cheveux fins, courts ou fragilisés : la consultation sert justement à voir ce qui est possible pour vous.',
+      premierRdv: 'Une consultation, à la Maison. Elle précède toujours la pose : nous regardons vos cheveux, la méthode se choisit avec vous, et vous repartez avec un devis écrit.',
+      reserver: 'En ligne : choisissez le jour et l’heure de votre consultation. Votre place est tenue deux heures, vous la confirmez sur WhatsApp.',
+      premier: { lu: 'porte' },
+      tarif: 'La création se chiffre ensuite, par devis écrit.',
+      reperes: [
+        ['Condition', 'La consultation est requise avant la pose.'],
+        ['À prévoir', 'Vos cheveux tels qu’ils sont, sans tresses ni extensions si possible.'],
+      ],
+      avant: [
+        ['Vous réservez la consultation', 'En ligne, à l’heure qui vous convient.'],
+        ['Vous venez comme vous êtes', 'Vos cheveux tels qu’ils sont, sans tresses ni extensions si possible, pour que la Maison les voie.'],
+      ],
+      pendant: [
+        ['Nous vous écoutons', 'Votre envie, votre quotidien, l’histoire de vos cheveux.'],
+        ['Nous regardons vos cheveux', 'Leur texture, votre cuir chevelu, tels qu’ils sont.'],
+        ['La méthode se choisit ensemble', 'Le calibre de vos locks et la méthode sont arrêtés pendant la consultation.'],
+        ['Vous repartez avec un devis écrit', 'Le prix et la durée de la pose, avant tout geste. Vous décidez ensuite.'],
+      ],
+      apres: [
+        ['Vous préparez la pose', 'Deux ou trois lavages clarifiants, sans produit lourd : tout est précisé avec votre devis.'],
+        ['Le jour de la pose', 'VÈKPÈ™, la création : quelques heures ou une journée, selon la méthode et vos cheveux.'],
+        ['Le suivi', 'Les premières semaines comptent : nous restons présents.'],
+      ],
+    },
     geste: 'La création porte un nom : <b>VÈKPÈ™</b>. Elle pose le premier palier de votre chemin, <b>Fondation</b>.',
     temps: true,
     pas: {
@@ -625,11 +685,48 @@ export const PAGES: Page[] = [
     titre: 'Réparation de dreadlocks à Cotonou · Maison MND',
     description: 'Réparez vos locks abîmées, collées ou cassantes à Cotonou : bilan écrit, restauration FÍNFÍN™, plan de soin. Commencez par un diagnostic de la Maison MND.',
     h1: 'Réparer des locks abîmées : la restauration FÍNFÍN™',
-    sur: "Ma couronne a besoin d'attention",
+    sur: 'Réparer',
     ligne: "Une réparation commence par un diagnostic. Votre couronne raconte déjà une histoire : nous l'écoutons d'abord.",
     image: 'regard.jpg',
     besoin: 'reparation',
-    cta: { texte: 'Diagnostiquer ma couronne', note: 'Le diagnostic a lieu pendant la consultation Réparation.' },
+    cta: { texte: 'Réserver ma consultation Réparation', note: 'Le diagnostic a lieu pendant la consultation Réparation.' },
+    offre: {
+      situation: situationDe('reparer'),
+      pourMoi: 'Oui, si vos locks cassent, s’amincissent, se collent ou vous inquiètent. Créées à la Maison ou ailleurs, nous les prenons là où elles en sont.',
+      premierRdv: 'Une consultation Réparation, à la Maison. Nous regardons vos locks zone par zone avant de proposer quoi que ce soit.',
+      reserver: 'En ligne : choisissez le jour et l’heure. Le devis vient après la consultation, et rien ne commence sans votre accord.',
+      premier: { lu: 'porte' },
+      tarif: 'La réparation se chiffre ensuite, par devis écrit.',
+      reperes: [
+        ['Condition', 'La consultation est requise avant toute réparation.'],
+        ['À prévoir', 'Vos locks telles qu’elles sont, sans les resserrer avant.'],
+      ],
+      signes: {
+        sur: 'Reconnaître les signes',
+        titre: 'Ce qui peut vous amener à consulter',
+        items: [
+          'Des locks qui cassent, ou qui tombent.',
+          'Des locks qui s’amincissent, à la racine ou sur la longueur.',
+          'Des locks collées entre elles.',
+          'Des racines fragilisées.',
+          'Des locks abîmées après une coloration chimique, ou après une longue absence de soin.',
+        ],
+      },
+      avant: [
+        ['Vous réservez la consultation', 'En ligne, à l’heure qui vous convient.'],
+        ['Vous ne resserrez rien avant', 'Venez avec vos locks telles qu’elles sont : c’est leur état réel que la Maison regarde.'],
+      ],
+      pendant: [
+        ['Vous racontez', 'Nous écoutons, sans juger.'],
+        ['Nous regardons, zone par zone', 'Racines, corps des locks, pointes, cuir chevelu.'],
+        ['Les options vous sont présentées', 'Ce qui se restaure, ce qui demande du temps : le plan de réparation se dit pendant la consultation.'],
+      ],
+      apres: [
+        ['Le devis, par écrit', 'Le tarif est établi après la consultation, avant toute intervention. Rien ne commence sans votre oui.'],
+        ['L’intervention', 'À votre rythme, en une ou plusieurs séances.'],
+        ['Le suivi', 'Nous regardons comment votre couronne réagit, et ajustons.'],
+      ],
+    },
     geste: 'La restauration porte un nom : <b>FÍNFÍN™</b>. Selon le diagnostic, un <b>SÍNSIN™</b> pour resserrer, un <b>DÀNDÀN™</b> pour hydrater ou un <b>GBÀTÀ™</b> pour défaire l\'accompagne.',
     pas: {
       sur: 'Comment cela se passe',
@@ -657,11 +754,45 @@ export const PAGES: Page[] = [
     titre: 'Entretien de dreadlocks à Cotonou · Maison MND',
     description: 'Entretenez vos dreadlocks à Cotonou : reprise des racines SÍNSIN™, resserrage de précision, contours nets. Réservez votre entretien à la Maison MND.',
     h1: "L'entretien des locks : la reprise des racines SÍNSIN™",
-    sur: 'Je veux entretenir ma couronne',
+    sur: 'Entretenir',
     ligne: 'Vos locks ont été créées ailleurs ? Bienvenue quand même. Nous prenons votre couronne là où elle en est.',
     image: 'entretien.jpg',
     besoin: 'entretien',
     cta: { texte: 'Réserver mon entretien', note: 'Se réserve directement, sans consultation.' },
+    offre: {
+      situation: situationDe('entretenir'),
+      pourMoi: 'Oui, si vos locks vont bien et attendent leur rendez-vous régulier. Créées ailleurs ? Bienvenue : nous prenons votre couronne là où elle en est.',
+      premierRdv: 'Votre entretien, directement, sans consultation : la reprise des racines, seule ou avec un lavage.',
+      reserver: 'En ligne, en trois pas : votre venue, votre créneau, vos coordonnées. Le prix suit le nombre de vos locks et s’affiche avant de réserver.',
+      /* La reprise des racines « Essentiel » : le rituel que « Vos envies »
+         pose pour l'entretien (shared/envies-pur). Absente du catalogue, la
+         page tait la durée et le prix, et garde ses mots. */
+      premier: { lu: 'geste', id: 'sv-atl-ii-e' },
+      tarif: 'Selon le nombre de vos locks, affiché avant de réserver.',
+      reperes: [
+        ['Condition', 'Aucune : l’entretien se réserve sans consultation.'],
+        ['À prévoir', 'Rien à apporter. Le règlement se fait à la Maison.'],
+      ],
+      avant: [
+        ['Vous choisissez votre venue', 'La reprise des racines, seule ou avec un lavage. Un soin ou une coiffure peuvent s’y ajouter.'],
+        ['Rien à apporter', 'Venez à l’heure dite. Un empêchement ? Un mot sur WhatsApp suffit.'],
+      ],
+      pendant: [
+        ['La reprise des racines · SÍNSIN™', 'Lock par lock, régulière, sans excès, pour une repousse propre.'],
+        ['Les contours', 'Tempes, nuque et lisière, repris avec précision.'],
+        ['La coiffure de sortie', 'Comprise, au choix : chignon, demi-attache ou détaché structuré.'],
+      ],
+      apres: [
+        ['Votre rythme', 'Nous vous conseillons la fréquence qui convient à votre couronne après l’avoir vue, pas une règle générale.'],
+        ['Votre prochain rendez-vous', 'Il se réserve en ligne, quand vous le voulez.'],
+        ['Ma Couronne', 'Votre espace s’ouvre à votre premier rendez-vous : vos venues et votre suivi.'],
+      ],
+      renvoi: {
+        titre: 'Vos locks cassent ou s’amincissent ?',
+        ligne: 'L’entretien ne suffit plus : commencez par une consultation Réparation.',
+        bouton: { texte: 'Découvrir la réparation', vers: '/reparation-locks/' },
+      },
+    },
     geste: 'Chaque entretien suit les quatre temps de la méthode MND.',
     temps: true,
     pas: {
@@ -690,10 +821,39 @@ export const PAGES: Page[] = [
     description: 'Prenez soin de vos locks à Cotonou : lavage rituel KLƆKLƆ™, hydratation DÀNDÀN™, couleur végétale YÈKPÈ™. Les gestes de soin de la Maison MND.',
     image: 'attention.jpg',
     h1: 'Les soins des locks : laver, hydrater, colorer',
-    sur: 'Je veux entretenir ma couronne',
+    sur: 'Soins',
     ligne: 'Des gestes simples, répétés avec soin, qui gardent votre couronne propre, souple et bien tenue.',
     besoin: 'entretien',
-    cta: { texte: 'Réserver mon entretien', note: 'Se réserve directement, sans consultation.' },
+    cta: { texte: 'Réserver mon soin', note: 'Se réserve directement, sans consultation.', famille: 'soins' },
+    offre: {
+      situation: situationDe('soins'),
+      pourMoi: 'Oui, si vos locks sont sèches, ternes ou chargées de résidus, ou si votre cuir chevelu demande de l’attention.',
+      premierRdv: 'Le soin de votre choix, directement, sans consultation. Il se réserve seul, ou dans la même venue qu’un lavage ou une reprise des racines.',
+      reserver: 'En ligne : cochez votre soin, puis votre créneau. La durée et le prix s’additionnent sous vos yeux.',
+      premier: { lu: 'famille', nom: 'soins' },
+      tarif: 'Selon le soin et la longueur de vos locks, affiché avant de réserver.',
+      reperes: [
+        ['Condition', 'Aucune : un soin se réserve sans consultation.'],
+        ['À prévoir', 'Rien à apporter. Le règlement se fait à la Maison.'],
+      ],
+      besoins: {
+        sur: 'Comment choisir',
+        titre: 'Chaque soin, son besoin',
+        ligne: 'Partez de ce que vous constatez : chaque soin dit quand le choisir.',
+      },
+      avant: [
+        ['Vous choisissez votre soin', 'Chacun dit à quel besoin il répond. Vous hésitez ? « M’aider à choisir » vous oriente en cinq questions.'],
+        ['Rien à apporter', 'Venez à l’heure dite. Un empêchement ? Un mot sur WhatsApp suffit.'],
+      ],
+      pendant: [
+        ['Les quatre temps de la méthode MND', 'Purifier, Nourrir, Sceller, Couronner : nous vous expliquons le geste qui vous concerne.'],
+        ['Votre soin', 'En profondeur, sans agresser, de la racine à la pointe.'],
+      ],
+      apres: [
+        ['À la maison', 'Des gestes simples entre deux visites.'],
+        ['La suite', 'Un soin se refait quand vos locks le demandent : nous vous le disons après les avoir vues.'],
+      ],
+    },
     geste: 'Chaque soin suit les quatre temps de la méthode MND.',
     temps: true,
     pas: {
@@ -728,10 +888,36 @@ export const PAGES: Page[] = [
     titre: 'Coloration végétale des locks à Cotonou · Maison MND',
     description: 'Colorez vos locks à Cotonou avec YÈKPÈ™, la couleur végétale de la Maison MND : henné, indigo et plantes, sans ammoniaque. Gestes et prix.',
     h1: 'La couleur végétale des locks, à Cotonou',
-    sur: 'Je veux colorer mes locks',
+    sur: 'Couleur végétale',
     ligne: 'Henné, indigo et plantes africaines, sans ammoniaque. Un test sur mèche se fait avant ; la couleur demande une couronne saine.',
     besoin: 'entretien',
     cta: { texte: 'Réserver ma couleur', note: 'Se réserve directement, sans consultation.', famille: 'couleur' },
+    offre: {
+      situation: situationDe('couleur'),
+      pourMoi: 'Oui, si vos locks sont saines. Henné, indigo et plantes, sans ammoniaque : la couleur végétale se pose sur une couronne en bonne santé.',
+      premierRdv: 'Votre couleur, directement, sans consultation. Un test sur mèche se fait avant la première couleur.',
+      reserver: 'En ligne : choisissez votre geste (Couleur, Éclat ou Lumière), puis votre créneau.',
+      premier: { lu: 'famille', nom: 'couleur' },
+      tarif: 'Selon le geste et la longueur de vos locks : le détail est plus bas.',
+      reperes: [
+        ['Conditions', 'Une couronne saine, et un test sur mèche avant la première couleur.'],
+        ['À prévoir', 'Dites-nous votre couleur actuelle et ce que vos locks ont déjà reçu.'],
+      ],
+      avant: [
+        ['Dites-nous d’où vous partez', 'Votre couleur de départ et ce que vos locks ont déjà reçu (coloration, décoloration, henné) : un mot suffit, au moment de réserver.'],
+        ['Le test sur mèche', 'Il se fait avant la première couleur : ce qui est possible dépend de votre couleur de départ et de l’histoire de vos locks.'],
+      ],
+      pendant: [
+        ['Nous regardons vos locks', 'La couleur se pose sur une couronne saine. Fragiles, elles se soignent d’abord.'],
+        ['La couleur', 'Henné, indigo et plantes, sans ammoniaque, sur toute la couronne.'],
+        ['L’hydratation et la coiffure de sortie', 'Comprises avec la Couleur et avec l’Éclat.'],
+      ],
+      apres: [
+        ['Votre carte colorimétrique', 'Comprise avec la Couleur.'],
+        ['Entre deux colorations', 'L’Éclat ravive une couleur déjà posée.'],
+        ['La brillance', 'Lumière : une tenue de 3 à 4 semaines.'],
+      ],
+    },
     nuancier: true,
     couleur: {
       sur: 'Les gestes',
@@ -756,7 +942,7 @@ export const PAGES: Page[] = [
     titre: 'Dreadlocks pour enfants à Cotonou · MND Kids',
     description: 'Offrez à votre enfant le Club des Petites Couronnes à Cotonou : un collier de cauris, un carnet, des soins doux pour ses locks. Organisez votre visite.',
     h1: 'MND Kids : les dreadlocks des enfants, à Cotonou',
-    sur: 'MND Kids · Le Club des Petites Couronnes',
+    sur: 'MND Kids',
     /* SA PROPRE PHOTO DEPUIS LE 24 SEPTEMBRE 2026 : la page et la porte de
        l'accueil montraient la même image. L'enfant au jardin tient seul sur
        cette page, où son échelle de visage n'a personne à côté de qui se
@@ -765,7 +951,35 @@ export const PAGES: Page[] = [
     image: 'mnd-kids.jpg',
     ligne: "Un enfant a besoin de temps, de douceur, et d'une main qui ne tire pas. Vous restez à ses côtés.",
     besoin: 'enfant',
-    cta: { texte: 'Organiser notre visite', note: 'La visite commence par un échange avec vous.' },
+    cta: { texte: 'Voir les créneaux MND Kids', note: 'La visite commence par un échange avec vous.' },
+    /* LE PARCOURS, DIT AU PARENT — 1er décembre 2026. Chaque phrase vient de la
+       voix des parents déjà validée le 21 octobre (première visite sans
+       toucher, de 3 à 15 ans, un parent toujours présent, sa vie privée). */
+    offre: {
+      situation: situationDe('kids'),
+      pourMoi: 'Oui, si votre enfant a entre 3 et 15 ans, qu’il porte déjà des locks ou qu’il en ait envie. Rien ne se crée sans en avoir parlé avec vous, et sans qu’il le souhaite lui-même.',
+      premierRdv: 'Un échange avec vous, à la Maison : ses cheveux, son âge, son envie. Votre enfant découvre l’atelier et choisit son fauteuil ; on ne touche pas encore à ses cheveux.',
+      reserver: 'En ligne : choisissez le jour et l’heure. Vous restez à ses côtés du début à la fin.',
+      premier: { lu: 'porte' },
+      reperes: [
+        ['Pour qui', 'Les enfants de 3 à 15 ans.'],
+        ['Votre place', 'Un parent toujours présent, à ses côtés.'],
+      ],
+      avant: [
+        ['Vous réservez', 'La première visite commence par un échange avec vous.'],
+        ['Vous lui en parlez', 'Il vient parce qu’il en a envie : votre enfant reste libre de dire non.'],
+      ],
+      pendant: [
+        ['À son rythme', 'Une séance plus longue plutôt qu’un enfant qui a mal : une pause, une histoire, un moment.'],
+        ['Il choisit', 'Une histoire, une musique ou le silence. Il peut demander une pause quand il veut.'],
+        ['Vous êtes là', 'Un parent toujours présent, à ses côtés.'],
+      ],
+      apres: [
+        ['Son carnet et son collier', 'Il repart avec son carnet, son cordon et son premier cauris : le Club des Petites Couronnes est offert.'],
+        ['Ses prochaines visites', 'Dans votre espace Ma Couronne : sa prochaine visite, et son rappel la veille.'],
+        ['Sa vie privée', 'Jamais son prénom ni sa photo sur le site ou les réseaux sans votre accord écrit.'],
+      ],
+    },
     /* LA PAGE À DEUX VOIX — 21 octobre 2026. « Un enfant est venu sur le
        site, tout fier, et voulait savoir en quoi consistait le programme de
        MND Kids. Je n'avais pas grande réponse pour lui » (Yéman). Le Club des

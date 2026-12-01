@@ -148,8 +148,21 @@ dit('… et les deux petites portes aussi', ['attention.jpg', 'mnd-kids.jpg'],
 const entrees = [...blocDesPortes.matchAll(/<article class="entree">([\s\S]*?)<\/article>/g)].map((m) => m[1]);
 dit('trois entrées, et aucun lien n’en contient un autre', [],
   entrees.length === 3 ? entrees.filter((e) => /<a [^>]*>(?:(?!<\/a>)[\s\S])*<a /.test(e)).map(() => 'lien dans un lien') : ['pas trois entrées']);
-dit('chaque bouton réserve dans le calendrier de son parcours', ['creation', 'reparation', 'entretien'],
-  entrees.map((e) => e.match(/class="btn btn--fort" href="[^"]*\/reserver\/\?besoin=([a-z]+)"/)?.[1] ?? null));
+/* NOS OFFRES, À PARTIR DE LA SITUATION — 1er décembre 2026. Le bouton plein
+   mène à la page de l'offre (« Découvrir… ») ; la réservation directe reste
+   dans la carte, juste dessous, vers le calendrier de SON parcours. Les deux
+   se tiennent : une carte qui ne ferait plus que l'un des deux perdrait soit
+   celle qui découvre, soit celle qui connaît déjà son offre. */
+dit('chaque bouton plein mène à la page de son offre', ['premiere-couronne', 'reparation-locks', 'entretien-locks'],
+  entrees.map((e) => e.match(/class="btn btn--fort" href="[^"]*\/([a-z-]+)\/"/)?.[1] ?? null));
+dit('… et dit « Découvrir »', [true, true, true],
+  entrees.map((e) => /class="btn btn--fort"[^>]*>Découvrir /.test(e)));
+dit('chaque carte réserve aussi dans le calendrier de son parcours', ['creation', 'reparation', 'entretien'],
+  entrees.map((e) => e.match(/class="suite" href="[^"]*\/reserver\/\?besoin=([a-z]+)"/)?.[1] ?? null));
+dit('la situation se lit à la première personne, sur chaque entrée', [true, true, true],
+  entrees.map((e) => /class="entree__pour">« (?:Je|Mes) [^<]+ »<\/p>/.test(e)));
+dit('l’aide au choix se lit dès le haut de la section, et sous les cartes', [true, true],
+  [/class="offres-aide">[\s\S]*?\/consultation\/[\s\S]*?M’aider à choisir/.test(blocDesPortes), /id="aide-au-choix"[\s\S]*?M’aider à choisir/.test(blocDesPortes)]);
 dit('… et dit ce qui commence', ['consultation', 'consultation', 'directement'],
   entrees.map((e) => /class="entree__porte">Commence par une consultation/.test(e) ? 'consultation' : /class="entree__porte">Se réserve directement/.test(e) ? 'directement' : null));
 /* LA MÊME PHOTO DE LA PORTE À SA PAGE — 28 septembre 2026 : « quand on appuie

@@ -35,8 +35,12 @@ const PARTAGE = lis('src/shared/accuse-du-site.ts');
 /* ── 1. LA PHRASE DU RAPPEL N'EST PLUS SOUS LA PORTE ── */
 dit('la porte ne dit plus « qu on vous appelle » ni « laissez votre numero »', [false, false, false],
   [RESERVER.includes('qu’on vous appelle'), RESERVER.includes('laissez votre numéro'), RESERVER.includes('porte-rdv__rappel')]);
-dit('... et garde ses trois choix', [true, true, true],
-  ["choisit('entretien')", "choisit('reparation')", "choisit('creation')"].map((c) => RESERVER.includes(c)));
+/* LES TROIS CHOIX SONT DEVENUS SIX OFFRES (1er décembre 2026) : la porte les
+   lit dans offres-de-la-maison, la seule source ; l'entretien, la réparation
+   et la création y sont toujours. */
+dit('... et garde ses trois choix, parmi les six offres', [true, true, true, true, true],
+  [RESERVER.includes('OFFRES_DE_LA_MAISON.map((o) => ('), RESERVER.includes('onClick={() => choisit(o)}'),
+    ...["besoin: 'entretien'", "besoin: 'reparation'", "besoin: 'creation'"].map((c) => lis('src/apps/revelateur/offres-de-la-maison.ts').includes(c))]);
 dit('... l enfant se dit toujours au moment de la place (« Pour qui ? »)', true, RESERVER.includes('setPourQui(v as \'moi\' | \'enfant\' | \'autre\')'));
 
 /* ── 2. L'ACCUSÉ DIT CE QU'ELLE A DEMANDÉ ── */

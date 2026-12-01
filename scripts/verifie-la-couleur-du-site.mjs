@@ -31,9 +31,9 @@ const PANNES = [
   ['la porte de la reservation disparait', RES, '{groupeDeLaCouleur && (', '{false && ('],
   ['l adresse famille=couleur ignoree', RES, ".get('famille') === 'couleur'", ".get('famille') === 'jamais'"],
   ['la couleur seule redemande les locks', RES, ' && !(laCouleur && groupeDeLaCouleur)', ''],
-  ['le bouton de la page n ouvre pas la couleur', CONTENU, ", famille: 'couleur' }", ' }'],
+  ['le bouton de la page n ouvre pas la couleur', CONTENU, "note: 'Se réserve directement, sans consultation.', famille: 'couleur' }", "note: 'Se réserve directement, sans consultation.' }"],
   ['le lien perd la famille', GEN, 'versLaReservation(p.besoin, p.cta.famille)', 'versLaReservation(p.besoin)'],
-  ['la carte de l accueil disparait', CONTENU, "{ titre: 'Couleur végétale', pour: 'Ma couleur'", "{ titre: 'Couleur', pour: 'Ma couleur'"],
+  ['la carte de l accueil disparait', CONTENU, "{ titre: 'Couleur végétale', pour: situationDe('couleur')", "{ titre: 'Couleur', pour: situationDe('couleur')"],
 ].map(([nom, fichier, avant, apres]) => ({ nom, fichier, avant, apres }));
 
 const greffon = (panne) => ({

@@ -80,10 +80,11 @@ dit('la reservation lit ?famille=couleur', true, reserver.includes(".get('famill
 dit('la couleur seule ne demande pas le nombre de locks', true, reserver.includes('const demandeLeCalibre = !consultation && !(laCouleur && groupeDeLaCouleur) && bandes.length > 0'));
 dit('la page /couleur-locks/ existe, son bouton ouvre la couleur', true,
   contenu.includes("chemin: '/couleur-locks/'") && contenu.includes("cta: { texte: 'Réserver ma couleur', note: 'Se réserve directement, sans consultation.', famille: 'couleur' }"));
-dit('le generateur porte la famille jusqu au lien de reservation', true, generateur.includes('versLaReservation(p.besoin, p.cta.famille)'));
+/* Deux gabarits portent la famille depuis le 1er décembre 2026 : la page d'offre et la page de service. */
+dit('le generateur porte la famille jusqu au lien de reservation, page d offre comme page de service', 2, generateur.split('versLaReservation(p.besoin, p.cta.famille)').length - 1);
 dit('le generateur ecrit les gestes de la couleur et le nuancier', true, generateur.includes("${p.couleur ? rendLaCouleur(p.couleur) : ''}") && generateur.includes(': c.nuancier ? NUANCIER :'));
 dit('l accueil a sa carte Couleur vegetale, le pied de page son lien', true,
-  contenu.includes("{ titre: 'Couleur végétale', pour: 'Ma couleur'") && contenu.includes("{ texte: 'Couleur végétale', vers: '/couleur-locks/' }"));
+  contenu.includes("{ titre: 'Couleur végétale', pour: situationDe('couleur')") && contenu.includes("{ texte: 'Couleur végétale', vers: '/couleur-locks/' }"));
 
 console.log(ko === 0 ? '\nLa couleur se voit sur le site.' : `\n${ko} ECHEC(S).`);
 process.exit(ko === 0 ? 0 : 1);

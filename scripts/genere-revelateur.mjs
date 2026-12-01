@@ -158,6 +158,7 @@ async function tablePublique(table, select) {
   }
 }
 let AGENDA_PAGE = null;
+let AGENDA_ENTIER = null;
 if (statique) {
   const [services, categories, docsAgenda, branches] = await Promise.all([
     tablePublique('catalog_services', 'id,data'),
@@ -168,6 +169,10 @@ if (statique) {
   if (services && categories && docsAgenda && branches) {
     const a = statique.assembleLAgenda({ services, categories, docs: docsAgenda, blocages: [], branches });
     AGENDA_PAGE = a ? statique.elagueLAgenda(a) : null;
+    /* L'agenda ENTIER, pour ce que la construction lit et n'écrit jamais
+       tel quel (1er décembre 2026) : la phrase « À choisir quand » d'un soin
+       vit dans sa fiche, que l'agenda de la page élague. */
+    AGENDA_ENTIER = a ?? null;
   }
   console.log(AGENDA_PAGE
     ? `  agenda écrit dans la page de réservation : ${AGENDA_PAGE.services.length} prestation(s), ${(AGENDA_PAGE.formules ?? []).length} formule(s), ${AGENDA_PAGE.semaine.length} jour(s) d'horaires`
@@ -726,6 +731,9 @@ function clubParents(s) {
    premier geste, il se prend simplement au calendrier. */
 const RESERVABLES = new Set(['creation', 'reparation', 'entretien', 'enfant']);
 const versLaReservation = (besoin, famille) => `${lien('/reserver/')}?besoin=${besoin ?? 'inconnu'}${famille ? `&famille=${famille}` : ''}`;
+/* La réservation d'une carte de l'accueil : le parcours de sa page, et sa
+   famille quand elle en ouvre une (les soins, la couleur). */
+const versLaReservationDeLaCarte = (c, p) => versLaReservation(p?.besoin, c.famille ?? p?.cta?.famille);
 /* LE BOUTON « RÉSERVER » GARDE LE PARCOURS DE LA PAGE — 3 novembre 2026.
    « Pre-select the service based on the page the user came from (fix the
    ?besoin= parameter visibility) » (Yéman). Le bouton de la barre et l'appel
@@ -1143,8 +1151,81 @@ function rendLaCouleur(c) {
   return `<section class="serre"><div class="conteneur"><div class="tete"><p class="sur">${echappe(c.sur)}</p><h2>${echappe(c.titre)}</h2></div><div class="gestes-couleur"><ul>${lignes}</ul></div></div></section>`;
 }
 
+/* ── UNE PAGE D'OFFRE — 1er décembre 2026 ─────────────────────────────
+   « Quel rendez-vous pour vos locks ? » (demande de Yéman). Les six offres
+   (créer, réparer, entretenir, soins, couleur, MND Kids) portent un champ
+   `offre` : la page répond en tête à trois questions, pose près du bouton les
+   repères qui aident à décider, puis dit le déroulement en trois temps. Le
+   bouton paraît trois fois : en tête, après le déroulement, et dans la bande
+   de fin. La durée et le prix du premier rendez-vous se lisent au catalogue
+   (offre-pure) ; sans base lue, ces repères se taisent, et la page garde ses
+   mots et son bouton. Une page de service sans `offre` garde son gabarit. */
+const TEMPS_DE_LOFFRE = [['avant', 'Avant le rendez-vous'], ['pendant', 'Pendant la séance'], ['apres', 'Après la séance']];
+function rendOffre(p) {
+  const o = p.offre;
+  const xof = (n) => statique.fmtMoney(n, 'XOF');
+  const vers = versLaReservation(p.besoin, p.cta.famille);
+  const cta = (sortie) => `<a class="btn btn--plein" href="${attr(vers)}" data-mesure="parcours_choisi" data-parcours="${attr(p.besoin ?? 'inconnu')}" data-sortie="${sortie}">${echappe(p.cta.texte)}</a>`;
+  const secondaire = bouton({ texte: 'Écrire sur WhatsApp', vers: `whatsapp:${p.besoin ?? 'inconnu'}` }, 'btn btn--lien');
+  const lu = AGENDA_ENTIER && statique?.premierRendezVous ? statique.premierRendezVous(AGENDA_ENTIER, p.besoin ?? 'inconnu', o.premier) : null;
+  /* LES REPÈRES, PRÈS DU BOUTON : ce que le catalogue dit (le rendez-vous, sa
+     durée, son prix), puis ce que la Maison a écrit (conditions, préparation). */
+  const prixDit = lu?.prixXof ? `${lu.des ? 'dès ' : ''}${xof(lu.prixXof)}${o.premier.lu === 'porte' ? ' la consultation' : ''}.` : '';
+  const reperes = [
+    lu && o.premier.lu !== 'famille' ? ['Premier rendez-vous', lu.nom] : null,
+    lu?.duree ? ['Durée', lu.duree] : null,
+    prixDit || o.tarif ? ['Tarif', [prixDit, o.tarif].filter(Boolean).join(' ')] : null,
+    ...o.reperes,
+  ].filter(Boolean);
+  const visuel = p.image ? image(p.image, '', ' fetchpriority="high"').replace(' loading="lazy"', '') : p.nuancier ? NUANCIER : `<div class="tuile">${echappe(p.court)}</div>`;
+  const questions = [['Est-ce pour moi ?', o.pourMoi], ['Mon premier rendez-vous', o.premierRdv], ['Comment le réserver ?', o.reserver]];
+  const signes = o.signes ? `<section class="serre"><div class="conteneur"><div class="tete"><p class="sur">${echappe(o.signes.sur)}</p><h2>${echappe(o.signes.titre)}</h2></div><ul class="offre-signes">${o.signes.items.map((s) => `<li>${echappe(s)}</li>`).join('')}</ul></div></section>` : '';
+  const deroule = `<section class="serre"><div class="conteneur"><div class="tete"><p class="sur">Le déroulement</p><h2>Comment se passe votre rendez-vous</h2></div><div class="offre-temps">${TEMPS_DE_LOFFRE.map(([cle, titre], i) => `<article><p class="offre-temps__rang" aria-hidden="true">${String(i + 1).padStart(2, '0')}</p><h3>${titre}</h3><ul>${o[cle].map(([t, l]) => `<li><b>${echappe(t)}</b><span>${echappe(l)}</span></li>`).join('')}</ul></article>`).join('')}</div></div></section>`;
+  /* CHAQUE SOIN, SON BESOIN : la phrase « À choisir quand » de sa fiche, sa
+     durée, son prix. Sans base lue, la section se tait. */
+  const soins = o.besoins && AGENDA_ENTIER && statique?.soinsPourLaPage ? statique.soinsPourLaPage(AGENDA_ENTIER) : [];
+  const besoins = o.besoins && soins.length ? `<section class="serre"><div class="conteneur"><div class="tete"><p class="sur">${echappe(o.besoins.sur)}</p><h2>${echappe(o.besoins.titre)}</h2>${o.besoins.ligne ? `<p class="ligne">${echappe(o.besoins.ligne)}</p>` : ''}</div><ul class="offre-soins">${soins.map((s) => `<li><div><b>${echappe(s.nom)}</b>${s.fon ? `<span class="fon">${echappe(s.fon)}</span>` : ''}${s.quand ? `<p>${echappe(s.quand)}</p>` : ''}</div><span class="offre-soins__chiffres">${[s.duree, `${s.des ? 'dès ' : ''}${xof(s.prixXof)}`].filter(Boolean).map(echappe).join(' · ')}</span></li>`).join('')}</ul><p class="legende" style="margin-top:14px">Vous hésitez entre deux soins ? <a href="${attr(lien('/consultation/'))}">M’aider à choisir</a> : cinq questions, puis votre rendez-vous.</p></div></section>` : '';
+  const geste = p.geste ? `<section class="serre"><div class="conteneur"><div class="geste"><span>${p.geste}</span>${p.temps ? '<div class="temps"><span>Purifier</span><span>Nourrir</span><span>Sceller</span><span>Couronner</span></div>' : ''}</div></div></section>` : '';
+  /* LA RÉSERVATION REVIENT APRÈS CE QUI AIDE À DÉCIDER. */
+  const decide = `<section class="serre"><div class="conteneur"><div class="rassure"><p>${echappe(p.rassure ?? o.premierRdv)}</p><div class="colonne">${cta('offre-milieu')}${p.cta?.note ? `<span class="legende">${echappe(p.cta.note)}</span>` : ''}</div></div></div></section>`;
+  const renvoi = o.renvoi ? `<section class="serre"><div class="conteneur"><div class="offre-renvoi"><div><b>${echappe(o.renvoi.titre)}</b><p>${echappe(o.renvoi.ligne)}</p></div>${bouton(o.renvoi.bouton, 'btn')}</div></div></section>` : '';
+  const faq = p.faq?.length ? `<section class="serre"><div class="conteneur"><div class="tete"><p class="sur">Vos questions</p></div><div class="faq">${p.faq.map(([q, r], i) => `<details${i === 0 ? ' open' : ''}><summary>${echappe(q)}</summary><p>${echappe(r)}</p></details>`).join('')}</div></div></section>` : '';
+  const galerie = `<section class="serre"><div class="conteneur"><div class="tete"><p class="sur">À la Maison</p></div><div class="galerie">
+    ${bandeauDeLaMaison(p.chemin).map(([f, alt, dit]) => `<figure>${image(f, alt)}<figcaption>${echappe(dit)}</figcaption></figure>`).join('\n    ')}
+  </div></div></section>`;
+  const sections = (p.sections ?? []).map(rendSection).join('\n');
+  const avant = (p.sectionsAvant ?? []).map(rendSection).join('\n');
+  const appel = `<section class="appel"><div class="conteneur"><div><h2>${echappe(p.cta.texte)}</h2><p class="ligne" style="margin-top:8px">${echappe(p.cta.note ?? '')}</p></div><div class="rangee">${cta('offre-fin')}${secondaire}</div></div></section>`;
+  const mobile = `<div class="barre-mobile">${cta('offre-barre')}${bouton({ texte: 'WhatsApp', vers: `whatsapp:${p.besoin ?? 'inconnu'}` }, 'btn')}</div>`;
+  return `
+      <nav aria-label="Fil d’Ariane" class="conteneur"><ol class="fil"><li><a href="${BASE}">Accueil</a></li><li aria-hidden="true">·</li><li><a href="${BASE}#portes">Nos offres</a></li><li aria-hidden="true">·</li><li aria-current="page">${echappe(p.court)}</li></ol></nav>
+      <section class="page-hero offre-hero"><div class="conteneur">
+        <div>${p.sur ? `<p class="sur">${echappe(p.sur)}</p>` : ''}<h1>${echappe(p.h1)}</h1>
+          <p class="offre-situation">« ${echappe(o.situation)} »</p>
+          <dl class="offre-questions">${questions.map(([q, r]) => `<div><dt>${q}</dt><dd>${echappe(r)}</dd></div>`).join('')}</dl>
+          <div class="rangee offre-geste">${cta('offre-haut')}${secondaire}</div>
+          <dl class="offre-reperes">${reperes.map(([t, l]) => `<div><dt>${echappe(t)}</dt><dd>${echappe(l)}</dd></div>`).join('')}</dl>
+        </div>
+        <div class="offre-hero__visuel">${visuel}</div>
+      </div></section>
+${signes}
+${deroule}
+${besoins}
+${p.couleur ? rendLaCouleur(p.couleur) : ''}
+${geste}
+${decide}
+${renvoi}
+${avant}
+${sections}
+${faq}
+${galerie}
+${appel}
+${mobile}`;
+}
+
 /* ── Une page de service ─────────────────────────────────────────────── */
 function rendService(p) {
+  if (p.offre && p.cta && RESERVABLES.has(p.besoin ?? '') && !p.cta.vers) return rendOffre(p);
   const reservable = RESERVABLES.has(p.besoin ?? '');
   /* LE SECOND GESTE SUIT LE PREMIER — 11 octobre 2026 (revue des pages) :
      quand le bouton principal a sa propre destination (la Couronne à
@@ -1184,7 +1265,7 @@ function rendService(p) {
   const appel = `<section class="appel"><div class="conteneur"><div><h2>${echappe(p.cta?.texte ?? p.h1)}</h2>${p.ligne ? `<p class="ligne" style="margin-top:8px">${echappe(p.cta?.note ?? '')}</p>` : ''}</div><div class="rangee">${cta}${auCalendrier ? secondaire : ''}</div></div></section>`;
   const mobile = p.cta ? `<div class="barre-mobile">${cta}${auCalendrier ? bouton({ texte: 'WhatsApp', vers: `whatsapp:${p.besoin ?? 'inconnu'}` }, 'btn') : `<a class="btn" href="${attr(versLeRappel(p.besoin))}">Me faire rappeler</a>`}</div>` : '';
   return `
-      <nav aria-label="Fil d’Ariane" class="conteneur"><ol class="fil"><li><a href="${BASE}">Accueil</a></li><li aria-hidden="true">·</li><li><a href="${BASE}#portes">Services</a></li><li aria-hidden="true">·</li><li aria-current="page">${echappe(p.court)}</li></ol></nav>
+      <nav aria-label="Fil d’Ariane" class="conteneur"><ol class="fil"><li><a href="${BASE}">Accueil</a></li><li aria-hidden="true">·</li><li><a href="${BASE}#portes">Nos offres</a></li><li aria-hidden="true">·</li><li aria-current="page">${echappe(p.court)}</li></ol></nav>
       <section class="page-hero"><div class="conteneur">
         <div>${p.sur ? `<p class="sur">${echappe(p.sur)}</p>` : ''}<h1>${echappe(p.h1)}</h1>${p.ligne ? `<p class="ligne">${echappe(p.ligne)}</p>` : ''}
           ${p.cta ? `<div class="rangee" style="margin-top:22px">${cta}${auCalendrier ? secondaire : `<a class="btn btn--lien" href="${attr(versLeRappel(p.besoin))}">Me faire rappeler</a>`}</div>` : ''}
@@ -1255,7 +1336,13 @@ function rendAccueil(articles) {
      dans la photo), le bouton réserve dans le calendrier du parcours, la
      suite nomme la page. Jamais un lien dans un lien. Les autres cartes se
      rangent en petites cartes : leur ligne et leur déroulé en une phrase. */
-  const suite = (c, p) => `<a class="suite" href="${attr(lien(c.vers))}" data-mesure="parcours_choisi" data-parcours="${attr(p?.besoin ?? 'inconnu')}">${echappe(c.suite)} <svg><use href="#i-fleche"/></svg></a>`;
+  /* NOS OFFRES, À PARTIR DE LA SITUATION — 1er décembre 2026. La situation se
+     lit sur la photo, à la première personne, au-dessus du mot ; le bouton
+     plein mène à la page de l'offre (« Découvrir… ») ; la réservation directe
+     reste juste dessous, pour celle qui connaît déjà son offre. Le lien du mot
+     couvre toujours la photo, et rien ne s'imbrique. */
+  const mesure = (p, sortie) => `data-mesure="parcours_choisi" data-parcours="${attr(p?.besoin ?? 'inconnu')}"${sortie ? ` data-sortie="${sortie}"` : ''}`;
+  const fleche = '<svg><use href="#i-fleche"/></svg>';
   const entrees = a.portes.cartes.filter((c) => c.mot).map((c, i) => {
     const p = PAGES.find((x) => x.chemin === c.vers);
     const temps = c.comment.split('·').map((t) => t.trim()).filter(Boolean);
@@ -1263,27 +1350,27 @@ function rendAccueil(articles) {
           <div class="entree__photo">
             ${image(c.image)}
             <span class="entree__rang" aria-hidden="true">${String(i + 1).padStart(2, '0')}</span>
-            <div class="entree__sur"><p class="entree__pour">${echappe(c.pour)}</p><h3 class="entree__mot"><a href="${attr(lien(c.vers))}" data-mesure="parcours_choisi" data-parcours="${attr(p?.besoin ?? 'inconnu')}">${echappe(c.mot)}</a></h3></div>
+            <div class="entree__sur"><p class="entree__pour">« ${echappe(c.pour)} »</p><h3 class="entree__mot"><a href="${attr(lien(c.vers))}" ${mesure(p)}>${echappe(c.mot)}</a></h3></div>
           </div>
           <div class="entree__corps">
+            <p class="entree__nom">${echappe(c.titre)}</p>
             <p class="entree__accroche">${echappe(c.accroche)}</p>
             <p class="entree__detail">${echappe(c.ligne)}</p>
             <ol class="porte__temps">${temps.map((t) => `<li>${echappe(t)}</li>`).join('')}</ol>
             <div class="entree__geste">
-              <a class="btn btn--fort" href="${attr(versLaReservation(p?.besoin))}" data-mesure="parcours_choisi" data-parcours="${attr(p?.besoin ?? 'inconnu')}" data-sortie="entree">${echappe(c.reserver)}</a>
-              <p class="entree__porte">${echappe(c.porte)}</p>
-              ${suite(c, p)}
+              <a class="btn btn--fort" href="${attr(lien(c.vers))}" ${mesure(p, 'entree')}>${echappe(c.decouvrir ?? c.suite)}</a>
+              ${c.reserver ? `<a class="suite" href="${attr(versLaReservationDeLaCarte(c, p))}" ${mesure(p, 'entree-reserver')}>${echappe(c.reserver)} ${fleche}</a>` : ''}
+              ${c.porte ? `<p class="entree__porte">${echappe(c.porte)}</p>` : ''}
             </div>
           </div>
         </article>`;
   }).join('\n        ');
   const petites = a.portes.cartes.filter((c) => !c.mot).map((c) => {
     const p = PAGES.find((x) => x.chemin === c.vers);
-    const temps = c.comment.split('·').map((t) => t.trim()).filter(Boolean);
-    const phrase = `${c.ligne.replace(/\.$/, '')} : ${temps.map((t) => t.charAt(0).toLowerCase() + t.slice(1)).join(', ')}.`;
     return `<div class="petite">
           ${c.image ? image(c.image) : c.nuancier ? NUANCIER : ''}
-          <div class="petite__texte"><p class="petite__pour">${echappe(c.pour)}</p><h3>${echappe(c.titre)}</h3><p>${echappe(phrase)}</p>${suite(c, p)}</div>
+          <div class="petite__texte"><p class="petite__pour">« ${echappe(c.pour)} »</p><h3><a href="${attr(lien(c.vers))}" ${mesure(p)}>${echappe(c.titre)}</a></h3><p>${echappe(c.ligne)}</p></div>
+          <a class="suite petite__suite" href="${attr(lien(c.vers))}" ${mesure(p, 'petite')}>${echappe(c.decouvrir ?? c.suite)} ${fleche}</a>
         </div>`;
   }).join('\n        ');
   const journal = articles.slice(0, 3).map(carteDArticle).join('\n        ');
@@ -1322,14 +1409,14 @@ function rendAccueil(articles) {
       <!-- LES TROIS ENTRÉES JUSTE APRÈS LE PREMIER ÉCRAN, la Maison ensuite
            (11 octobre 2026, maquette validée). -->
       <section id="portes"><div class="conteneur">
-        <div class="tete"><p class="sur">${echappe(a.portes.sur)}</p><h2>${echappe(a.portes.titre)}</h2>${a.portes.ligne ? `<p class="ligne">${echappe(a.portes.ligne)}</p>` : ''}</div>
+        <div class="tete"><p class="sur">${echappe(a.portes.sur)}</p><h2>${echappe(a.portes.titre)}</h2>${a.portes.ligne ? `<p class="ligne">${echappe(a.portes.ligne)}</p>` : ''}${a.portes.aide ? `<p class="offres-aide">${echappe(a.portes.aide.court)} <a href="${attr(lien(a.portes.repliBouton.vers))}" data-mesure="parcours_choisi" data-parcours="inconnu" data-sortie="aide-haut">${echappe(a.portes.repliBouton.texte)} <svg><use href="#i-fleche"/></svg></a></p>` : ''}</div>
         <div class="entrees">
         ${entrees}
         </div>
         ${petites ? `<div class="aussi${a.portes.cartes.filter((c) => !c.mot).length === 3 ? ' aussi--trois' : ''}">${a.portes.aussi ? `<p class="sur aussi__titre">${echappe(a.portes.aussi)}</p>` : ''}
         ${petites}
         </div>` : ''}
-        <div class="repli"><p>${echappe(a.portes.repli)}</p>${bouton(a.portes.repliBouton, 'btn btn--fort')}${a.portes.repliNote ? `<small>${echappe(a.portes.repliNote)}</small>` : ''}</div>
+        <div class="repli" id="aide-au-choix"><p>${echappe(a.portes.repli)}</p>${a.portes.aide ? `<span class="repli__texte">${echappe(a.portes.aide.texte)}</span>` : ''}${bouton(a.portes.repliBouton, 'btn btn--fort')}${a.portes.repliNote ? `<small>${echappe(a.portes.repliNote)}</small>` : ''}</div>
       </div></section>
       <section class="objectif" id="objectif"><div class="conteneur">
         <p class="sur">${echappe(a.objectif.sur)}</p>

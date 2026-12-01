@@ -81,6 +81,40 @@ export type Section =
     items: { cle: 'lune' | 'carnet' | 'creation'; titre: string; texte: string }[];
   };
 
+/** Où le générateur lit la durée et le prix du premier rendez-vous d'une
+    offre : la consultation de la porte (`porte`), un geste nommé par son
+    identifiant au catalogue (`geste`), ou toute une famille reconnue à son
+    nom (`famille` : du plus court au plus long, « dès » le moins cher). */
+export type PremierRendezVous =
+  | { lu: 'porte' }
+  | { lu: 'geste'; id: string }
+  | { lu: 'famille'; nom: 'soins' | 'couleur' };
+
+export type Offre = {
+  /** La situation, dite à la première personne : celle de la carte de l'accueil. */
+  situation: string;
+  /** Les trois réponses de tête. */
+  pourMoi: string;
+  premierRdv: string;
+  reserver: string;
+  premier: PremierRendezVous;
+  /** Ce que le tarif veut dire, à la suite du prix lu au catalogue
+      (« La création se chiffre ensuite, par devis écrit. »). */
+  tarif?: string;
+  /** Les repères écrits : conditions, préparation. Deux ou trois, courts. */
+  reperes: [string, string][];
+  /** Réparer : les signes qui amènent à consulter. */
+  signes?: { sur: string; titre: string; items: string[] };
+  /** Les trois temps. Chaque item : un titre, une ligne. */
+  avant: [string, string][];
+  pendant: [string, string][];
+  apres: [string, string][];
+  /** Soins : chaque soin et son besoin, lus au catalogue ; ici seulement le titre. */
+  besoins?: { sur: string; titre: string; ligne?: string };
+  /** Un renvoi vers une autre offre (l'entretien renvoie à la réparation). */
+  renvoi?: { titre: string; ligne: string; bouton: Lien };
+};
+
 export type Page = {
   /** Le chemin canonique, avec la barre finale : `/premiere-couronne/`. */
   chemin: string;
@@ -97,8 +131,17 @@ export type Page = {
   /** L'appel principal de la page. Sans `vers`, il ouvre WhatsApp avec le
       message du besoin ; avec, il mène où on lui dit, y compris une sœur de
       la Maison (`soeur:academie`). */
-  /** `famille` (30 octobre 2026) : la réservation s'ouvre sur cette famille seule (`couleur`). */
-  cta?: { texte: string; note?: string; vers?: string; famille?: 'couleur' };
+  /** `famille` (30 octobre 2026) : la réservation s'ouvre sur cette famille seule (`couleur` ; `soins` depuis le 1er décembre 2026). */
+  cta?: { texte: string; note?: string; vers?: string; famille?: 'couleur' | 'soins' };
+  /** LE PARCOURS DE L'OFFRE — 1er décembre 2026 (« Quel rendez-vous pour vos
+      locks ? »). Une page d'offre répond en tête à trois questions (est-ce
+      pour moi, quel est mon premier rendez-vous, comment le réserver), pose
+      près du bouton les repères qui aident à décider, puis dit le déroulement
+      en trois temps : avant le rendez-vous, pendant la séance, après la
+      séance. La durée et le prix du premier rendez-vous ne s'écrivent PAS
+      ici : le générateur les lit au catalogue, à chaque construction
+      (`premier` dit où les lire). Sans base lue, ces deux lignes se taisent. */
+  offre?: Offre;
   /** LA COULEUR (30 octobre 2026) : sans photo, le nuancier tient sa place ;
       `gestes` dit ce que fait chaque geste, le prix vient du catalogue. */
   nuancier?: boolean;
@@ -204,7 +247,18 @@ export type Accueil = {
       son `accroche`, et un bouton `reserver` vers le calendrier de son
       parcours, dont `porte` dit ce qui commence. Les autres se rangent sous
       `aussi`, en petites cartes. */
-  portes: { sur: string; titre: string; ligne?: string; cartes: { titre: string; pour: string; ligne: string; comment: string; suite: string; vers: string; image?: string; nuancier?: boolean; mot?: string; accroche?: string; reserver?: string; porte?: string }[]; aussi?: string; repli: string; repliNote?: string; repliBouton: Lien };
+  /** NOS OFFRES — 1er décembre 2026. La section s'ouvre sur une question
+      (« Quel rendez-vous pour vos locks ? ») ; chaque carte dit une situation
+      à la première personne (`pour`), le nom de l'offre et un bouton
+      `decouvrir` qui mène à sa page. `reserver` reste, en second : celle qui
+      connaît déjà son offre réserve sans détour. `aide` est l'aide au choix,
+      dite deux fois : un lien sous le titre, le bloc entier sous les cartes. */
+  portes: {
+    sur: string; titre: string; ligne?: string;
+    cartes: { titre: string; pour: string; ligne: string; comment: string; suite: string; vers: string; image?: string; nuancier?: boolean; mot?: string; accroche?: string; reserver?: string; porte?: string; decouvrir?: string; famille?: 'couleur' | 'soins' }[];
+    aussi?: string; repli: string; repliNote?: string; repliBouton: Lien;
+    aide?: { court: string; texte: string };
+  };
   confiance: { sur: string; citation: string; gages: { titre: string; ligne: string }[] };
   fondateurs: { sur: string; titre: string; ligne: string; message: string; legende?: string; trois: string[]; image: string };
   journal: { sur: string; titre: string };
