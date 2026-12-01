@@ -67,8 +67,10 @@ declare const Deno: {
    2026-11-18-b : refaite depuis ses sources après « deux têtes chez Team » (agenda-pur et place-du-serveur, 60603719) :
    la consultation privée lit les places du jour et la tête des créneaux pris, comme le verrou de 0238.
    2026-11-20-a : refaite depuis ses sources après « le petit service partage l'heure » (0240) et « une place par paire » (0242) :
-   un rendez-vous d'une heure ou moins partage l'heure et UNE place avec un voisin, comme le verrou. */
-const VERSION = '2026-11-20-a';
+   un rendez-vous d'une heure ou moins partage l'heure et UNE place avec un voisin, comme le verrou.
+   2026-12-01-a : « Pourquoi on annule » (audit B4) : la visio qu'elle annule annule sa ligne du Carnet
+   en disant qui et quand (`annuleePar: 'cliente'`, `annuleeLe`), comme Ma Couronne par la base. */
+const VERSION = '2026-12-01-a';
 const DAILY = 'https://api.daily.co/v1';
 /** La limite du public : six réservations par dix minutes et par adresse. */
 const LIMITE = { seau: 'visio', max: 6, fenetreMin: 10 };
@@ -608,7 +610,7 @@ Deno.serve(async (req) => {
         let { error } = await sb.from('visios').update({ statut: 'annulée', annulee_par: 'cliente', maj_le: le }).eq('id', l.id);
         if (error && /column|schema cache/i.test(String(error.message))) ({ error } = await sb.from('visios').update({ statut: 'annulée', maj_le: le }).eq('id', l.id));
         if (error) return json({ ok: false, motif: 'ecriture' }, 500);
-        await suisAuCarnet(sb, l.rdv_id, { status: 'annulé' });
+        await suisAuCarnet(sb, l.rdv_id, { status: 'annulé', annuleeLe: le, annuleePar: 'cliente' });
         await retireDeLaSalle(sb, l.id, 'visio annulée par la cliente');
         await noteSurLaConsultation(sb, l.consultation_id, { visio: { id: l.id, debut: l.debut, statut: 'annulée' } });
         dis('annulée par la cliente', { id: l.id });

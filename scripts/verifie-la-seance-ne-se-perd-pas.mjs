@@ -39,7 +39,7 @@ const PANNES = [
   ['le Trone remarque manquee', T + 'SeanceDeLaFormule.tsx', '          Absente : annuler la séance', '          Absente : marquer manquée'],
   ['le Trone rend de nouveau une seance', T + 'CarteAbonnement.tsx', "onClick={() => ouvre(c.sub.id, 'resilier')}>Résilier daté</button>", "onClick={() => ouvre(c.sub.id, 'resilier')}>Résilier daté</button>\n              <button type=\"button\">Rendre la séance</button>"],
   ['le geste absente redit comptee', T + 'gestes-de-l-abonnement.ts', "    laClienteLit: 'Annulée, la séance revient à votre formule.',\n  };\n}\n\nconst metsAJour", "    laClienteLit: 'Manquée · comptée.',\n  };\n}\n\nconst metsAJour"],
-  ['le comptoir redemande qui annule', T + '_shared.tsx', "    const parQui: 'maison' | null = appt.coveredBySub && appt.coverKind !== 'forfait' ? 'maison' : null;", "    const parQui: 'cliente' | 'maison' | null = appt.coveredBySub ? ((await demande({ quoi: 'Séance de sa formule', titre: 'Qui annule cette séance ?', dit: '', accepter: 'La cliente annule', refuser: 'La Maison annule' })) ? 'cliente' : 'maison') : null;"],
+  ['le comptoir redemande qui annule', T + '_shared.tsx', "    const qui = await quiAnnuler(frais);\n    if (!qui) return;", "    if (appt.coveredBySub && !(await demande({ quoi: 'Séance de sa formule', titre: 'Qui annule cette séance ?', dit: '', accepter: 'La cliente annule', refuser: 'La Maison annule' }))) return;\n    const qui = await quiAnnuler(frais);\n    if (!qui) return;"],
 ];
 
 const md5 = (f) => createHash('md5').update(readFileSync(path.join(racine, f))).digest('hex');

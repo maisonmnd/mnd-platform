@@ -184,6 +184,11 @@ export type Settings = {
       journées exceptionnelles (`shared/saison-des-fetes-pur`). Absent = le
       mode par défaut, actif. */
   saisonDesFetes?: import('./saison-des-fetes-pur').SaisonDesFetes;
+  /** LES ABSENCES — 1er décembre 2026 (audit B4, shared/annulations-pur) :
+      sur combien de mois on les compte, à partir de combien, et le taux
+      d'acompte proposé d'office ensuite. Le taux n'a PAS de défaut : c'est
+      la décision de la direction. Absent : 12 mois, 2 absences, aucun taux. */
+  regleDesAbsences?: import('./annulations-pur').ReglageDesAbsences;
 };
 
 /** Créneaux d'ouverture proposés — repris du prototype. */

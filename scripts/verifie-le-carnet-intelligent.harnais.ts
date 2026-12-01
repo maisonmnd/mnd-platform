@@ -45,8 +45,9 @@ const rdvs: RdvLu[] = [
   r({ id: 'annule-vieux', clientId: 'bake', date: '2026-07-01', status: 'annulé', resteXof: 50000 }),
   r({ id: 'futur-bake', clientId: 'bake', date: '2026-10-27', time: '10:00' }),
   r({ id: 'rita', clientId: 'rita', date: '2026-10-27', time: '11:00', depositXof: 18000, depositConfirmed: false, creeLe: '2026-10-26T21:00:00Z' }),
-  r({ id: 'm1', clientId: 'manthita', date: '2026-08-01', status: 'annulé' }),
-  r({ id: 'm2', clientId: 'manthita', date: '2026-09-01', status: 'annulé' }),
+  /* 1er décembre 2026 (audit B4) : le risque ne lit plus que les vraies absences. */
+  r({ id: 'm1', clientId: 'manthita', date: '2026-08-01', status: 'annulé', absente: true }),
+  r({ id: 'm2', clientId: 'manthita', date: '2026-09-01', status: 'annulé', absente: true }),
   r({ id: 'm3', clientId: 'manthita', date: '2026-09-15', status: 'honoré', resteXof: 0 }),
   r({ id: 'manthita', clientId: 'manthita', date: '2026-10-29', time: '09:00' }),
 ];
@@ -54,7 +55,9 @@ const dettes = dettesParCliente(rdvs, AUJ);
 dit('ce qu elle doit d avant : les rituels rendus non annules qui gardent un reste ; le plus ancien pour le geste', [30000, 2, 'vieux2', false],
   [dettes.get('bake')!.xof, dettes.get('bake')!.n, dettes.get('bake')!.plusAncien.id, dettes.has('rita')]);
 const histos = historiqueParCliente(rdvs, AUJ);
-dit('le risque : deux annulations sur trois rendez-vous', { risque: true, raisons: ['2 annulations sur 3 rendez-vous'] }, risqueDAbsence(rdvs[8], histos.get('manthita')));
+dit('le risque : deux absences sur douze mois', { risque: true, raisons: ['2 absences en 12 mois'] }, risqueDAbsence(rdvs[8], histos.get('manthita')));
+dit('deux annulations sans absence (un report, la Maison, elle a prevenu) ne font plus un risque', false,
+  risqueDAbsence(rdvs[8], historiqueParCliente(rdvs.map((x) => ({ ...x, absente: false })), AUJ).get('manthita')).risque);
 dit('le risque : une premiere venue sans acompte, prise la veille', { risque: true, raisons: ['première venue, sans acompte reçu', 'pris la veille ou le jour même'] }, risqueDAbsence(rdvs[4], histos.get('rita')));
 dit('pas de risque : une fidele qui a deja honore, meme prise la veille', false, risqueDAbsence({ date: '2026-10-27', creeLe: '2026-10-26' }, { total: 9, honores: 9, annules: 0 }).risque);
 dit('une annulation sur dix ne fait pas un risque', false, risqueDAbsence({ date: '2026-10-27' }, { total: 10, honores: 8, annules: 2 }).risque);

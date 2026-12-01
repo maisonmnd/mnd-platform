@@ -13,6 +13,7 @@
 
    Ce module est PUR : l'écran lui passe des rendez-vous déjà chiffrés (net,
    reste, durée). `scripts/verifie-le-carnet-intelligent.mjs` le prouve. */
+import { FENETRE_DES_ABSENCES_MOIS, SEUIL_DES_ABSENCES, debutDeLaFenetre } from '../../../../shared/annulations-pur';
 
 export type RdvLu = {
   id: string;
@@ -32,6 +33,9 @@ export type RdvLu = {
       « honoré » (26 octobre 2026). */
   encaisse?: boolean;
   facture?: boolean;
+  /** Elle n'est pas venue : une vraie absence (`estUneAbsence`,
+      shared/annulations-pur), jamais un report ni une annulation. */
+  absente?: boolean;
 };
 
 /* ── LES DATES, SANS FUSEAU ─────────────────────────────────────────── */
@@ -118,12 +122,21 @@ export function dettesParCliente(rdvs: readonly RdvLu[], aujourdhui: string): Ma
   return m;
 }
 
-/** L'HISTOIRE D'UNE TÊTE : ses rendez-vous passés, honorés, annulés. */
-export function historiqueParCliente(rdvs: readonly Pick<RdvLu, 'clientId' | 'date' | 'status' | 'encaisse' | 'facture'>[], aujourdhui: string): Map<string, { total: number; honores: number; annules: number }> {
-  const m = new Map<string, { total: number; honores: number; annules: number }>();
+/** L'HISTOIRE D'UNE TÊTE : ses rendez-vous passés, honorés, annulés, et ses
+    vraies absences sur la fenêtre du réglage (1er décembre 2026, audit B4 :
+    `fenetreMois` mois jusqu'à aujourd'hui compris ; 12 par défaut). */
+export type HistoireDUneTete = { total: number; honores: number; annules: number; absences: number };
+export function historiqueParCliente(
+  rdvs: readonly Pick<RdvLu, 'clientId' | 'date' | 'status' | 'encaisse' | 'facture' | 'absente'>[],
+  aujourdhui: string,
+  reglage: { fenetreMois: number } = { fenetreMois: FENETRE_DES_ABSENCES_MOIS },
+): Map<string, HistoireDUneTete> {
+  const debut = debutDeLaFenetre(aujourdhui, reglage.fenetreMois);
+  const m = new Map<string, HistoireDUneTete>();
   for (const a of rdvs) {
     if (a.date >= aujourdhui && a.status !== 'honoré' && a.status !== 'annulé') continue;
-    const cur = m.get(a.clientId) ?? { total: 0, honores: 0, annules: 0 };
+    const cur = m.get(a.clientId) ?? { total: 0, honores: 0, annules: 0, absences: 0 };
+    if (a.absente && a.status === 'annulé' && a.date >= debut && a.date <= aujourdhui) cur.absences += 1;
     cur.total += 1;
     /* UNE VENUE, C'EST AUSSI UN RENDEZ-VOUS PASSÉ ENCAISSÉ OU FACTURÉ —
        26 octobre 2026 (« Mariette M. n'annule jamais », elle passait pour une
@@ -138,16 +151,21 @@ export function historiqueParCliente(rdvs: readonly Pick<RdvLu, 'clientId' | 'da
 }
 
 /** LE RISQUE D'ABSENCE, SUR SON HISTORIQUE (choix du 25 octobre 2026) :
-    au moins deux annulations et une sur trois de ses rendez-vous ; ou une
-    première venue sans acompte reçu. « Pris la veille » s'ajoute à la raison,
-    sans suffire seul. Le calcul se dit toujours ; aucune note inventée. */
+    une première venue sans acompte reçu ; ou, depuis le 1er décembre 2026
+    (audit B4), ses VRAIES absences sur la fenêtre, au seuil du réglage (deux
+    par défaut, le même qui propose l'acompte). Un report, une annulation de
+    la Maison ou une annulation qu'elle a prévenue ne comptent plus : le
+    risque les prenait pour des absences. « Pris la veille » s'ajoute à la
+    raison, sans suffire seul. Le calcul se dit toujours ; aucune note
+    inventée. */
 export function risqueDAbsence(
   a: Pick<RdvLu, 'date' | 'depositConfirmed' | 'creeLe'>,
-  h: { total: number; honores: number; annules: number } | undefined,
+  h: Partial<HistoireDUneTete> | undefined,
+  reglage: { fenetreMois: number; seuil: number } = { fenetreMois: FENETRE_DES_ABSENCES_MOIS, seuil: SEUIL_DES_ABSENCES },
 ): { risque: boolean; raisons: string[] } {
-  const histoire = h ?? { total: 0, honores: 0, annules: 0 };
+  const histoire = { total: 0, honores: 0, annules: 0, absences: 0, ...h };
   const raisons: string[] = [];
-  if (histoire.annules >= 2 && histoire.annules * 3 >= histoire.total) raisons.push(`${histoire.annules} annulations sur ${histoire.total} rendez-vous`);
+  if (histoire.absences >= reglage.seuil) raisons.push(`${histoire.absences} absence${histoire.absences > 1 ? 's' : ''} en ${reglage.fenetreMois} mois`);
   if (histoire.honores === 0 && !a.depositConfirmed) raisons.push('première venue, sans acompte reçu');
   if (raisons.length && a.creeLe && a.creeLe.slice(0, 10) >= ajouteJours(a.date, -1)) raisons.push('pris la veille ou le jour même');
   return { risque: raisons.length > 0 && !(raisons.length === 1 && raisons[0].startsWith('pris')), raisons };
@@ -188,7 +206,9 @@ export type ContexteDesSignaux = {
   aujourdhui: string;
   sieges: number;
   dettes: Map<string, { xof: number; n: number; plusAncien: RdvLu }>;
-  historiques: Map<string, { total: number; honores: number; annules: number }>;
+  historiques: Map<string, Partial<HistoireDUneTete>>;
+  /** Le réglage des absences (fenêtre et seuil) ; absent : 12 mois, 2. */
+  absences?: { fenetreMois: number; seuil: number };
   duJour: (iso: string) => readonly RdvLu[];
   anniversaireDe: (clientId: string) => string | undefined;
   /** Un maître ne lit pas l'argent : le signal de la dette se tait. */
@@ -208,7 +228,7 @@ export function signauxDuRdv(a: RdvLu, ctx: ContexteDesSignaux): Signal[] {
   if (sansAcompteA48h(a, ctx.aujourdhui)) {
     out.push({ cle: 'acompte', alerte: true, dit: 'sans acompte', pourquoi: `Acompte demandé : ${fmtXof(a.depositXof ?? 0)}, pas encore reçu, pour un rendez-vous d’ici deux jours.` });
   }
-  const r = risqueDAbsence(a, ctx.historiques.get(a.clientId));
+  const r = risqueDAbsence(a, ctx.historiques.get(a.clientId), ctx.absences);
   if (r.risque) out.push({ cle: 'risque', alerte: false, dit: 'risque d’absence', pourquoi: `${r.raisons.join(' ; ')}.` });
   if (ctx.sieges > 0) {
     const p = plusDeTetes(a, ctx.duJour(a.date));

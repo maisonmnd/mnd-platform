@@ -66,10 +66,11 @@ export function ConsultationsVisios() {
     setLiens((x) => ({ ...x, [v.id]: { lien, mot: wa ? 'Lien neuf : WhatsApp s’ouvre avec le message prêt, il reste à l’envoyer. L’ancien lien n’ouvre plus la salle.' : 'Numéro illisible pour WhatsApp : copiez le lien ci-dessous.' } }));
     void relis();
   };
-  /* Annulée par la Maison : sa ligne du Carnet, s'il y en a une, s'annule avec elle. */
+  /* Annulée par la Maison : sa ligne du Carnet, s'il y en a une, s'annule avec elle,
+     et le dit (`annuleePar`, audit B4, 1er décembre 2026). */
   const annule = async (v: Visio) => {
     const ok = await ecrisLaVisio(v.id, { statut: 'annulée' });
-    if (ok && v.rdvId) appointmentsStore.set((prev) => prev.map((a) => (a.id === v.rdvId ? { ...a, status: 'annulé' as const } : a)));
+    if (ok && v.rdvId) appointmentsStore.set((prev) => prev.map((a) => (a.id === v.rdvId && a.status !== 'annulé' ? { ...a, status: 'annulé' as const, annuleeLe: new Date().toISOString(), annuleePar: 'maison' as const } : a)));
     void relis();
   };
   /* APRÈS LA VISIO, À LA MAIN : les mêmes affiches que sa page, dans un WhatsApp prêt. */

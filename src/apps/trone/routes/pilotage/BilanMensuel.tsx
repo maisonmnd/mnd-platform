@@ -25,6 +25,7 @@ import {
 } from '../finances/synthese-graphes-pur';
 import './pilotage.css';
 import { estAReprogrammer } from '../../../../shared/a-reprogrammer-pur';
+import { LesAnnulationsDuMois } from './LesAnnulationsDuMois';
 
 /* Bilan mensuel — le mois d'un regard : combien de rendez-vous, combien de revenu,
    qui sont les meilleures clientes, et combien de chaque prestation. Même base que
@@ -465,6 +466,9 @@ export default function BilanMensuel() {
           />
         </div>
       </div>
+
+      {/* POURQUOI ON ANNULE (audit B4, 1er décembre 2026) : taux, motifs, francs perdus. */}
+      <LesAnnulationsDuMois mois={month} />
 
       {/* LE CUMUL FACE AU MOIS D'AVANT, et les meilleures clientes. */}
       <div className="tsy-rangee">

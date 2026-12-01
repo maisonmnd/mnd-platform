@@ -126,8 +126,10 @@ dit('les gestes : absente annule et rend à la formule ; plus rien à rendre, pl
   [gestes.includes("laClienteLit: 'Annulée, la séance revient à votre formule.'"), /export function (effetDeRendre|rendLaSeance|effetDeLAnnulation)\(/.test(gestes),
     /COMPTÉE|Manquée|marquée « Manquée »/.test(gestes), /'manquee'/.test(gestes)]);
 const shared = lis(T + '_shared.tsx');
-dit('annuler au comptoir ne demande plus « Qui annule ? » : la séance revient à la formule', [false, true],
-  [sansCommentaires(shared).includes('Qui annule cette séance ?'), shared.includes("const parQui: 'maison' | null = appt.coveredBySub && appt.coverKind !== 'forfait' ? 'maison' : null;")]);
+/* 1er décembre 2026 (audit B4) : le comptoir demande le MOTIF de toute annulation (elle, la Maison,
+   absente, reportée), pour le Bilan et les absences ; il ne compte toujours aucune séance. */
+dit('annuler au comptoir ne demande plus « Qui annule ? » : la séance revient à la formule, le motif n est qu une trace', [false, true],
+  [sansCommentaires(shared).includes('Qui annule cette séance ?'), shared.includes('ecrisLeMotif(qui.ids.includes(appt.id) ? qui.ids : [appt.id, ...qui.ids], motif, appt.id);')]);
 dit('les comptes des abonnées (équipe) ne disent plus « manquée »', false, /manquees|manquée\{/.test(sansCommentaires(lis('src/apps/trone/routes/equipe/Abonnements.tsx'))));
 
 console.log(ko === 0 ? '\nUne séance manquée ne se perd pas : la règle tient partout.' : `\n${ko} ECHEC(S)`);

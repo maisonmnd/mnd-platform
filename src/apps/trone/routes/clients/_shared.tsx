@@ -107,6 +107,8 @@ import {
   prenomDe, prenomsDits, questionDAnnulation, type RdvDuFoyer,
 } from '../../../../shared/foyer-pur';
 import { lieLeFoyer, quiAnnuler } from './foyer-gestes';
+import { acompteApresAbsences, absencesDe, acompteDuPanier, marquesDuRetablissement, pctAvecLesAbsences, reglageDesAbsences, type MotifDAnnulation } from '../../../../shared/annulations-pur';
+import { demandeLeMotif, ecrisLeMotif, marquesDuMotifIci, motifsAuComptoir } from './pourquoi-annuler';
 import { OptionsPrestations } from '../_ui';
 import { enClairDe, nomEtEnClair, nomDuSoinDit, nomCourtDuSoinDit, libelleDit } from '../../../../shared/en-clair-pur';
 import { refusAvantDEffacer } from '../../../../shared/effacement-de-la-direction-pur';
@@ -2876,15 +2878,27 @@ function RdvModalCorps({
     : ((surTout.enFrancs ? surTout.pctXof + surTout.xof : surTout.xof) || undefined);
   /* Acompte piloté par Paramètres : SEULEMENT les prestations qui l'exigent,
      CHACUNE à son propre taux. Aucune (ou taux 0) → pas d'acompte. */
-  const depositServiceIds = chosen.filter((s) => depositPctFor(s.id) > 0).map((s) => s.id);
+  /* APRÈS DEUX ABSENCES, UN ACOMPTE D'OFFICE (1er décembre 2026, audit B4) :
+     sur un rendez-vous NEUF d'une cliente qui a manqué `seuil` rendez-vous sur
+     la fenêtre du réglage, chaque prestation prend au moins le taux réglé ; le
+     comptoir peut le retirer pour cette fois. Sans taux réglé, le panier le
+     dit et rien ne change (shared/annulations-pur). */
+  const [sansAcompteDAbsences, setSansAcompteDAbsences] = useState(false);
+  const acompteAbsences = useMemo(() => {
+    if (appt || !clientId) return null;
+    const r = reglageDesAbsences(settings.regleDesAbsences);
+    return acompteApresAbsences({ absences: absencesDe(tousLesRdv, clientId, momentDuSalon().jour, r.fenetreMois), reglage: r, sansCetteFois: sansAcompteDAbsences });
+  }, [appt, clientId, tousLesRdv, settings.regleDesAbsences, sansAcompteDAbsences]);
+  const pctAcompte = (id: string) => pctAvecLesAbsences(depositPctFor(id), acompteAbsences);
+  const depositServiceIds = chosen.filter((s) => pctAcompte(s.id) > 0).map((s) => s.id);
   /* La remise en CFA ne se répartit pas prestation par prestation : l'acompte se
      calcule sur le prix remisé en %, puis on le plafonne au net — réclamer un
      acompte supérieur au total à payer n'aurait aucun sens. */
-  const depositXof = Math.min(depositForServices(chosen, discountPct), totalXof);
+  const depositXof = Math.min(acompteDuPanier(chosen, discountPct, pctAcompte), totalXof);
   const hasDeposit = depositXof > 0;
   /* Un pourcentage n'est affichable que s'il est unique parmi les prestations
      concernées ; sinon seul le montant a du sens. */
-  const depositRates = [...new Set(chosen.map((s) => depositPctFor(s.id)).filter((p) => p > 0))];
+  const depositRates = [...new Set(chosen.map((s) => pctAcompte(s.id)).filter((p) => p > 0))];
   const depositPct = depositRates.length === 1 ? depositRates[0] : null;
 
   /* CE QUI S'ÉCRIT SUR LE RITUEL. `baseXof` se réaffirme à chaque enregistrement :
@@ -3231,6 +3245,10 @@ function RdvModalCorps({
   /* L'ANNULATION PAR LE STATUT : la même question que le bouton, posée sous
      le sélecteur (« les deux, ou seulement elle ? »). */
   const [annuleLeFoyer, setAnnuleLeFoyer] = useState<'tous' | 'elle' | null>(null);
+  /* LE MOTIF PAR LE STATUT (1er décembre 2026, audit B4) : « annulé » choisi au
+     sélecteur demande pourquoi, sous le sélecteur ; sans réponse, rien ne
+     s'écrit. « Reportée » reste le lien « À reprogrammer » du bas. */
+  const [motifIci, setMotifIci] = useState<Exclude<MotifDAnnulation, 'reportee'> | null>(null);
   const aLierIci = rdvDuMagasin ? aLierAvec(rdvDuMagasin, branchAppts, clients) : [];
   /* LES TÊTES QUI VIENNENT AVEC ELLE, sur un rendez-vous neuf. `exclues` :
      retirées pour cette fois ; `gestesDesCompagnes` : les gestes changés pour
@@ -3563,6 +3581,11 @@ function RdvModalCorps({
     /* L'ANNULATION DU FOYER PAR LE STATUT — 4 novembre 2026 (arbitrage 2) :
        la même question que « Annuler le rendez-vous », posée sous le
        sélecteur. Sans réponse, rien ne s'écrit. */
+    if (appt && chosenStatus === 'annulé' && appt.status !== 'annulé' && !motifIci) {
+      setError('Dites d’abord, sous le statut, pourquoi ce rendez-vous est annulé.');
+      setRang('plus');
+      return false;
+    }
     const annuleIci = !!appt && chosenStatus === 'annulé' && appt.status !== 'annulé' && suiventIci.length > 0;
     if (annuleIci && !annuleLeFoyer) {
       setError(`Dites d’abord, sous le statut, s’il faut annuler tout le foyer ou seulement ${prenomIci}.`);
@@ -3670,11 +3693,14 @@ function RdvModalCorps({
                 ...(x.coveredBySub && !effCovered && motifRetrait
                   ? { couvertureRetiree: { le: jourDeCotonou(), motif: motifRetrait, ...(quiEncaisse() ? { par: quiEncaisse() } : {}) } }
                   : {}),
-                ...(chosenStatus === 'annulé' && x.status !== 'annulé' && !x.annuleeLe
-                  ? { annuleeLe: new Date().toISOString(), annuleePar: 'maison' as const }
+                /* Le motif choisi sous le statut (audit B4), avec l'instant et
+                   la main ; « Rétablir » efface la trace d'une annulation. */
+                ...(chosenStatus === 'annulé' && x.status !== 'annulé' && motifIci
+                  ? marquesDuMotifIci(motifIci)
                   : {}),
                 /* REPOSER UNE DATE (19 novembre 2026) : un rendez-vous à reprogrammer
                    qui reprend un statut vivant perd ses marques de report. */
+                ...(chosenStatus !== 'annulé' ? marquesDuRetablissement(x) : {}),
                 ...(chosenStatus !== 'annulé' ? marquesDeLaRepriseAuTrone(x) : {}),
                 offertPar: offertRetenu,
                 forfait: forfaitEnregistre,
@@ -3744,10 +3770,8 @@ function RdvModalCorps({
          avec elle, de la main de la Maison. */
       if (annuleIci && annuleLeFoyer === 'tous') {
         const ids = suiventIci.map((a) => a.id);
-        const le = new Date().toISOString();
-        appointmentsStore.set((prev) => prev.map((x) => (ids.includes(x.id) && x.status !== 'annulé'
-          ? { ...x, status: 'annulé' as const, ...(x.annuleeLe ? {} : { annuleeLe: le, annuleePar: 'maison' as const }) }
-          : x)));
+        /* Le même motif pour ses sœurs (audit B4). */
+        if (motifIci) ecrisLeMotif(ids, motifIci);
       }
       reglerLeSalon(appt.id, chosenStatus);
       /* LE STOCK SUIT LE STATUT, quel que soit le chemin. Le bouton du Carnet
@@ -4094,42 +4118,33 @@ function RdvModalCorps({
      mais reste visible (barré) au Carnet — l'histoire n'est pas effacée. */
   const cancelRdv = async () => {
     if (!appt) return;
-    const paidIci = appt.paidXof ?? 0;
-    /* ══ LES DEUX, OU SEULEMENT ELLE ? — 4 novembre 2026 (arbitrage 2) ══════
-       Un rendez-vous du foyer demande d'abord qui s'annule ; la question
-       nomme l'acte et porte ce qu'il change, elle tient donc lieu de la
-       confirmation d'après. Hors foyer, rien ne change. */
-    const qui = await quiAnnuler(appointmentsStore.get().find((x) => x.id === appt.id) ?? appt, paidIci > 0
-      ? `Le rendez-vous de ${prenomIci} porte déjà ${argent(paidIci)} encaissés : l’annulation ne rembourse rien. Les places annulées sortent du calendrier et de tout chiffre, et restent visibles, barrées, au Carnet.`
-      : undefined);
-    if (!qui) return;
-    /* ══ UNE SÉANCE DE FORMULE ANNULÉE NE SE PERD PAS : 6 novembre 2026 ══
-       « On ne perd pas les séances qu'on a manquées, donc je préfère ne même
-       pas comptabiliser. J'annule et je reprogramme seulement. » (Yéman.) La
-       séance revient à la formule, quelle que soit l'heure et qui que ce soit
-       qui annule : plus de question « Qui annule ? ». Le comptoir écrit
-       l'instant et son nom, pour la trace. */
-    const parQui: 'maison' | null = appt.coveredBySub && appt.coverKind !== 'forfait' ? 'maison' : null;
+    const frais = appointmentsStore.get().find((x) => x.id === appt.id) ?? appt;
+    /* ══ POURQUOI ON ANNULE — 1er décembre 2026 (audit B4) ══════════════════
+       Le motif en un toucher (elle, la Maison, absente, reportée) TIENT LIEU
+       de la confirmation : il nomme l'acte et porte ce qu'il change. Il
+       s'écrit avec l'instant et la main. Une séance de formule revient
+       toujours à la formule (6 novembre 2026) : le motif n'est qu'une trace,
+       pour le Bilan et les absences. « Reportée » ne l'annule pas : il passe
+       à reprogrammer, sa place se rend. */
     const paid = appt.paidXof ?? 0;
-    const msg = paid > 0
-      ? `Annuler ce rendez-vous ? Il porte déjà ${argent(paid)} encaissés, l'annulation ne rembourse rien (passez par « Encaisser → Annuler l'encaissement » d'abord si besoin). Le rituel sortira du calendrier et ne comptera dans aucun chiffre.`
-      : 'Annuler ce rendez-vous ? Il sortira du calendrier et ne comptera dans aucun chiffre, il restera visible, barré, au Carnet.';
-    if (!qui.demande && !await demande({
-      quoi: 'Annulation',
-      titre: 'Annuler ce rendez-vous ?',
-      dit: msg,
-      accepter: 'Annuler le rendez-vous',
-      refuser: 'Le garder au calendrier',
-      dur: true,
-    })) return;
-    const le = new Date().toISOString();
-    appointmentsStore.set((prev) => prev.map((x) => {
-      if (x.id === appt.id) return { ...x, status: 'annulé', ...(parQui ? { annuleeLe: le, annuleePar: parQui } : {}) };
-      /* Ses sœurs du foyer (« Les deux ») : une séance de formule garde qui
-         l'a annulée, la réponse donnée pour elle, sinon la Maison. */
-      if (!qui.ids.includes(x.id) || x.status === 'annulé' || x.status === 'honoré') return x;
-      return { ...x, status: 'annulé', ...(x.coveredBySub && x.coverKind !== 'forfait' && !x.annuleeLe ? { annuleeLe: le, annuleePar: parQui ?? 'maison' } : {}) };
-    }));
+    const motif = await demandeLeMotif({
+      qui: prenomIci,
+      motifs: motifsAuComptoir(frais),
+      suite: paid > 0 ? `Il porte déjà ${argent(paid)} encaissés : l’annulation ne rembourse rien (passez par « Encaisser → Annuler l’encaissement » d’abord si besoin).` : undefined,
+    });
+    if (!motif) return;
+    if (motif === 'reportee') {
+      metsAReprogrammer(appt.id);
+      toast('À reprogrammer : sa place est rendue. Il attend sa nouvelle date dans le Calendrier.');
+      onClose();
+      return;
+    }
+    /* ══ LES DEUX, OU SEULEMENT ELLE ? — 4 novembre 2026 (arbitrage 2) ══════
+       Un rendez-vous du foyer demande ensuite qui s'annule ; ses sœurs
+       prennent le même motif. Hors foyer, aucune autre question. */
+    const qui = await quiAnnuler(frais);
+    if (!qui) return;
+    ecrisLeMotif(qui.ids.includes(appt.id) ? qui.ids : [appt.id, ...qui.ids], motif, appt.id);
     /* S'il avait été honoré, sa recette revient au stock — un rituel annulé
        n'a rien consommé. Sans mouvement : geste muet. */
     rembobinerRituel(appt.id);
@@ -4170,7 +4185,12 @@ function RdvModalCorps({
           <b>À reprogrammer : sa place est rendue</b>
           <span>{`${etatDuReportDit(rdvDuMagasin, Date.now())}. Prévu le ${frShortAn(rdvDuMagasin.date)} à ${rdvDuMagasin.time}. Choisissez la nouvelle date et l’heure, puis Enregistrer : il redevient confirmé.`}</span>
           <span className="trc-rdv-suggere__gestes">
-            <button type="button" className="trv-prochain__lien" onClick={() => { annuleLeReport(rdvDuMagasin.id); toast('Annulé pour de bon : il ne sera pas reprogrammé.'); onClose(); }}>Annuler pour de bon</button>
+            <button type="button" className="trv-prochain__lien" onClick={async () => {
+              /* Qui l'annule pour de bon (audit B4) : elle, ou la Maison. */
+              const m = await demandeLeMotif({ qui: prenomIci, motifs: ['elle', 'maison'], dit: 'Il ne sera pas reprogrammé : il reste au Carnet, barré, et compte au Bilan du mois.' });
+              if (!m) return;
+              annuleLeReport(rdvDuMagasin.id, m === 'maison' ? 'maison' : 'cliente'); toast('Annulé pour de bon : il ne sera pas reprogrammé.'); onClose();
+            }}>Annuler pour de bon</button>
           </span>
         </div>
       )}
@@ -5721,7 +5741,7 @@ function RdvModalCorps({
               reste que ce qui appartient au moment. */}
           {appt && (
             <Field label="Statut">
-              <Select value={status} onChange={(e) => { setStatus(e.target.value as Appointment['status']); setAnnuleLeFoyer(null); }}>
+              <Select value={status} onChange={(e) => { setStatus(e.target.value as Appointment['status']); setAnnuleLeFoyer(null); setMotifIci(null); }}>
                 {RDV_STATUSES.map((s) => (
                   <option key={s} value={s}>
                     {s}
@@ -5748,6 +5768,21 @@ function RdvModalCorps({
             >
               Repasser en suggestion
             </button>
+          )}
+          {/* POURQUOI ? — 1er décembre 2026 (audit B4) : « annulé » au
+              sélecteur demande le motif ici, comme le bouton « Annuler le
+              rendez-vous » ; l'enregistrement l'attend. */}
+          {appt && status === 'annulé' && appt.status !== 'annulé' && (
+            <div className="trc-motif-statut" role="group" aria-label="Pourquoi est-il annulé ?">
+              <span>Pourquoi est-il annulé ? Un report se fait par « À reprogrammer », en bas.</span>
+              <div className="trc-motif-statut__choix">
+                {motifsAuComptoir(appt).filter((m): m is Exclude<MotifDAnnulation, 'reportee'> => m !== 'reportee').map((m) => (
+                  <button key={m} type="button" className={`tre-chip${motifIci === m ? ' is-on' : ''}`} aria-pressed={motifIci === m} onClick={() => setMotifIci(m)}>
+                    {m === 'elle' ? 'Elle a annulé' : m === 'maison' ? 'La Maison a annulé' : 'Absente'}
+                  </button>
+                ))}
+              </div>
+            </div>
           )}
           {/* LES DEUX, OU SEULEMENT ELLE ? — 4 novembre 2026 : « annulé » sur
               un rendez-vous du foyer pose la question ici, et l'enregistrement
@@ -6460,6 +6495,17 @@ function RdvModalCorps({
             <div className="trc-rdv5__total"><span>Total</span><b>{prixDuRituelDit}</b></div>
           )}
           {!sansPrix && hasDeposit && <p className="trc-rdv5__vide">Acompte demandé à la pose : {argent(depositXof)}</p>}
+          {/* APRÈS DEUX ABSENCES (audit B4) : pourquoi un acompte, et le retirer pour cette fois. */}
+          {!sansPrix && !effCovered && acompteAbsences && (
+            <p className="trc-acompte-absences" role="note">
+              {acompteAbsences.dit}
+              {acompteAbsences.pct !== null && (
+                <button type="button" onClick={() => setSansAcompteDAbsences((v) => !v)}>
+                  {sansAcompteDAbsences ? 'Le demander' : 'Pas cette fois'}
+                </button>
+              )}
+            </p>
+          )}
           {/* LE MONTANT DU FOYER — 4 novembre 2026 : ses sœurs posées avec elle
               (ou déjà du foyer), chacune à son prix, et ce que le foyer règle.
               Un ticket, une facture du foyer, un lien (déjà là). */}

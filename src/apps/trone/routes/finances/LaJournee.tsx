@@ -25,6 +25,8 @@ import { factureAEnvoyer, honoreSansEncaisser, PayAppointmentModal } from '../cl
 import { useEnvoiDeLaPiece } from '../vente/envoi-de-la-piece';
 import { JournalDeCaisse } from './JournalDeCaisse';
 import { todayISO } from './_shared';
+import { demandeLeMotif, ecrisLeMotif, motifsAuComptoir } from '../clients/pourquoi-annuler';
+import { metsAReprogrammer } from '../clients/a-reprogrammer';
 import './la-journee.css';
 
 /* ══ LA JOURNÉE — 4 novembre 2026 ════════════════════════════════════════
@@ -200,12 +202,22 @@ export default function LaJournee() {
     }
     /* « Absente » comme « Absente : annuler la séance » (la séance d'une
        formule revient à la formule) ; « Annulée » comme le toucher du Carnet :
-       le statut seul. */
-    const absente = g === 'absente';
-    appointmentsStore.set((prev) => prev.map((x) => (x.id === id && x.status !== 'honoré'
-      ? { ...x, status: 'annulé', ...(absente ? { absente: { le: jour, par: moi } } : {}) }
-      : x)));
-    toast(absente ? 'Marquée absente : le rendez-vous est clos.' : 'Rendez-vous annulé : il est clos.');
+       le motif d'abord, en un toucher (audit B4, 1er décembre 2026). Les deux
+       écrivent l'instant et la main (`pourquoi-annuler`). */
+    if (a.status === 'honoré') return;
+    if (g === 'absente') {
+      ecrisLeMotif([id], 'absente');
+      toast('Marquée absente : le rendez-vous est clos.');
+      return;
+    }
+    void (async () => {
+      const qui = clients.find((c) => c.id === a.clientId)?.name ?? a.clientName ?? 'Cliente de passage';
+      const motif = await demandeLeMotif({ qui, motifs: motifsAuComptoir(a).filter((m) => m !== 'absente') });
+      if (!motif || motif === 'absente') return;
+      if (motif === 'reportee') { metsAReprogrammer(id); toast('À reprogrammer : sa place est rendue, il attend sa nouvelle date.'); return; }
+      ecrisLeMotif([id], motif);
+      toast('Rendez-vous annulé : il est clos.');
+    })();
   };
   const trancher = async (cle: string, dit: string) => {
     if (!souverain) { toast('La direction seule tranche.'); return; }

@@ -24,6 +24,7 @@ import { downloadBackup, restoreBackup, LAST_BACKUP_KEY, type RestoreReport } fr
 import { resetAllPaidInvoices } from '../clients/actions';
 import { factoryResetServer, activateBlankAndReload, replaceHouseFromFile } from '../../houseReset';
 import { ceQuiEffaceSOuvre } from '../../../../shared/effacement-de-la-direction-pur';
+import { ReglageDesAbsencesCarte } from './ReglageDesAbsences';
 import '../equipe/equipe.css'; // styles des composants partagés (Toggle, tre-*)
 import { useStaff } from '../equipe/data';
 import { useExceptionsHoraires, usePointageConfig, assurerCodeDuJour, type HoraireException } from '../equipe/payroll';
@@ -2385,6 +2386,9 @@ export default function Parametres() {
                   )}
                 </div>
               </Card>
+
+              {/* LES ABSENCES ET L'ACOMPTE (audit B4, 1er décembre 2026). */}
+              <ReglageDesAbsencesCarte />
 
               {/* ── LE CALENDRIER DE RÉSERVATION ────────────────────────────
                   Ce que les horaires ne savent pas dire : combien de rendez-vous la

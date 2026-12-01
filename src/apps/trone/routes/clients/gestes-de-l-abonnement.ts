@@ -428,9 +428,10 @@ export function effetDeMarquerAbsente(c: ReleveDuContrat | undefined, s: SeanceD
 const metsAJour = (id: string, f: (a: Appointment) => Appointment): void =>
   appointmentsStore.set((prev) => prev.map((a) => (a.id === id ? f(a) : a)));
 
-/** ABSENTE : la séance sort du calendrier et revient à la formule. */
+/** ABSENTE : la séance sort du calendrier et revient à la formule. L'instant
+    s'écrit et un auteur d'avant tombe (audit B4) : l'absence est son motif. */
 export function marqueAbsente(apptId: string, par?: string, aujourdhui = jourDeCotonou()): void {
-  metsAJour(apptId, (a) => ({ ...a, status: 'annulé', absente: { le: aujourdhui, ...(par ? { par } : {}) } }));
+  metsAJour(apptId, (a) => ({ ...a, status: 'annulé', annuleeLe: new Date().toISOString(), annuleePar: undefined, absente: { le: aujourdhui, ...(par ? { par } : {}) } }));
 }
 
 /** ANNULER, EN DISANT QUI : l'instant et l'auteur sont écrits, pour la trace.

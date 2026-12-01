@@ -571,7 +571,7 @@ function rdvDeLaPrivee(o) {
 var PRIX_DE_LA_CONSULTATION_PRIVEE_XOF = 15e3;
 
 // scripts/serveur/visio-salle.ts
-var VERSION = "2026-11-20-a";
+var VERSION = "2026-12-01-a";
 var DAILY = "https://api.daily.co/v1";
 var LIMITE = { seau: "visio", max: 6, fenetreMin: 10 };
 var DAILY_MAX_MS = 8e3;
@@ -1072,7 +1072,7 @@ Deno.serve(async (req) => {
         let { error } = await sb.from("visios").update({ statut: "annulée", annulee_par: "cliente", maj_le: le }).eq("id", l.id);
         if (error && /column|schema cache/i.test(String(error.message))) ({ error } = await sb.from("visios").update({ statut: "annulée", maj_le: le }).eq("id", l.id));
         if (error) return json({ ok: false, motif: "ecriture" }, 500);
-        await suisAuCarnet(sb, l.rdv_id, { status: "annulé" });
+        await suisAuCarnet(sb, l.rdv_id, { status: "annulé", annuleeLe: le, annuleePar: "cliente" });
         await retireDeLaSalle(sb, l.id, "visio annulée par la cliente");
         await noteSurLaConsultation(sb, l.consultation_id, { visio: { id: l.id, debut: l.debut, statut: "annulée" } });
         dis("annulée par la cliente", { id: l.id });

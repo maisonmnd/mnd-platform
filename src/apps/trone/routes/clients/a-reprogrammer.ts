@@ -17,13 +17,15 @@ export function metsAReprogrammer(id: string): void {
     : a)));
 }
 
-/** Il ne sera pas repris : une vraie annulation, ses marques de report tombent. */
-export function annuleLeReport(id: string): void {
+/** Il ne sera pas repris : une vraie annulation, ses marques de report tombent.
+    `par` : qui l'annule, dit au comptoir (audit B4) ; sans lui, comme avant,
+    celui qui l'avait mis à reprogrammer. */
+export function annuleLeReport(id: string, par?: 'cliente' | 'maison'): void {
   const le = new Date().toISOString();
   appointmentsStore.set((prev) => prev.map((a) => {
     if (a.id !== id || !estAReprogrammer(a)) return a;
     const sans = sansLeReport(a);
-    return { ...sans, status: 'annulé', annuleeLe: le, annuleePar: a.aReprogrammerPar === 'trone' ? 'maison' : 'cliente' };
+    return { ...sans, status: 'annulé', annuleeLe: le, annuleePar: par ?? (a.aReprogrammerPar === 'trone' ? 'maison' : 'cliente') };
   }));
 }
 

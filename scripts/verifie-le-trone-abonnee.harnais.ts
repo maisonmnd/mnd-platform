@@ -356,8 +356,10 @@ dit('fiche du rendez-vous : plus de « marquer manquee », plus de « Rendre la 
   [seanceSrc.includes('marquer manquée'), /className="trc-abo__btn[^\n]*\n\s*Rendre la séance/.test(seanceSrc)]);
 const shared = lis('src/apps/trone/routes/clients/_shared.tsx');
 dit('decocher une couverture demande son motif', true, shared.includes('Décocher la couverture') && shared.includes('couvertureRetiree'));
+/* 1er décembre 2026 (audit B4) : le motif de toute annulation est demandé (une trace pour le Bilan) ;
+   la séance revient toujours à la formule. */
 dit('annuler une seance de formule ne demande plus qui annule : elle revient a la formule', [false, true],
-  [shared.includes('Qui annule cette séance ?'), shared.includes("const parQui: 'maison' | null = appt.coveredBySub && appt.coverKind !== 'forfait' ? 'maison' : null;")]);
+  [shared.includes('Qui annule cette séance ?'), shared.includes('ecrisLeMotif(qui.ids.includes(appt.id) ? qui.ids : [appt.id, ...qui.ids], motif, appt.id);')]);
 dit('le reste se dit pour un paquet, sans « ce cycle »', false, shared.includes('ce cycle`'));
 const cust = lis('src/apps/trone/routes/clients/Customers.tsx');
 dit('la pastille Abonnee est devenue la carte', { pastille: false, carte: true }, { pastille: cust.includes('★ Abonnée'), carte: cust.includes('<CarteAbonnement') });

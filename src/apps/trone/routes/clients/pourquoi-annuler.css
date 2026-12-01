@@ -1,0 +1,66 @@
+/* POURQUOI ON ANNULE — 1er décembre 2026 (audit B4). Les motifs se lisent
+   comme des boutons creux de la question de la Maison : un nom, une ligne
+   qui dit ce qu'il veut dire. Aucun n'est plein : aucun n'est « le bon ». */
+.trc-motifs {
+  display: grid;
+  gap: 8px;
+  margin-top: 16px;
+}
+.trc-motif {
+  display: grid;
+  gap: 3px;
+  text-align: left;
+  padding: 11px 14px;
+  border: 1px solid var(--hairline, #D9CFBC);
+  border-left: 2px solid var(--color-indigo, #1E2150);
+  border-radius: 3px;
+  background: #fff;
+  color: var(--ink, #2A2722);
+  font-family: var(--font-sans);
+  cursor: pointer;
+  transition: background var(--dur-base, 180ms) var(--ease-soft, ease), border-color var(--dur-base, 180ms) var(--ease-soft, ease);
+}
+.trc-motif b {
+  font-weight: 500;
+  font-size: 13.5px;
+  color: var(--color-indigo, #1E2150);
+}
+.trc-motif span {
+  font-size: 12px;
+  line-height: 1.5;
+  color: var(--ink-soft, #746F65);
+}
+.trc-motif:hover { background: var(--paper, #FBF8F2); border-color: var(--color-copper, #B97A4A); }
+.trc-motif:focus-visible { outline: 2px solid var(--color-copper, #B97A4A); outline-offset: 2px; }
+/* L'absente est un fait qui pèse (elle compte pour l'acompte) : filet brique. */
+.trc-motif--absente { border-left-color: var(--color-brique, #96412E); }
+.trc-motif--absente b { color: var(--color-brique, #96412E); }
+/* Le report n'annule rien : filet cuivre, l'accent des gestes doux. */
+.trc-motif--reportee { border-left-color: var(--color-copper, #B97A4A); }
+
+/* Le motif sous le sélecteur de statut de la fiche (même dessin que la
+   question du foyer). */
+.trc-motif-statut { display: grid; gap: 6px; }
+.trc-motif-statut > span { font-size: 12px; color: var(--ink-soft, #746F65); }
+.trc-motif-statut__choix { display: flex; flex-wrap: wrap; gap: 6px; }
+
+/* L'acompte après les absences, dans la fenêtre du rendez-vous. */
+.trc-acompte-absences {
+  margin: 10px 0 0;
+  padding: 9px 12px;
+  border-left: 2px solid var(--color-brique, #96412E);
+  background: var(--brique-faible, #FBF0ED);
+  font-size: 12.5px;
+  line-height: 1.55;
+}
+.trc-acompte-absences button {
+  margin-left: 6px;
+  background: none;
+  border: none;
+  padding: 0;
+  font: inherit;
+  font-weight: 600;
+  color: var(--copper-700, #8C5A33);
+  cursor: pointer;
+  text-decoration: underline;
+}

@@ -64,8 +64,10 @@ import { cheminDeLaConversation } from '../../../../shared/conversations';
 import { PassageAvantLeFauteuil } from './PassageAvantLeFauteuil';
 import { AvantLeFauteuil } from './AvantLeFauteuil';
 import { estAReprogrammer } from '../../../../shared/a-reprogrammer-pur';
-import { marquesDeLaRepriseAuTrone } from './a-reprogrammer';
+import { marquesDeLaRepriseAuTrone, metsAReprogrammer } from './a-reprogrammer';
 import { estDeLaDirection, refusAvantDEffacer } from '../../../../shared/effacement-de-la-direction-pur';
+import { GESTE_DIT, NOM_DU_MOTIF, estUneAbsence, marquesDuRetablissement, motifDeLAnnulation, reglageDesAbsences } from '../../../../shared/annulations-pur';
+import { defaisLeMotif, demandeLeMotif, ditLeMotifApresCoup, ecrisLeMotif, motifsAuComptoir } from './pourquoi-annuler';
 
 /* Le Carnet — le registre des rendez-vous : multi-services, duplication, statuts. */
 
@@ -419,6 +421,7 @@ export default function Carnet() {
     depositXof: a.depositXof, depositConfirmed: a.depositConfirmed, creeLe: a.creeLe,
     dureeMin: apptDurationMin(a, byId), netXof: apptNetXof(a, byId), resteXof: apptDueXof(a, byId),
     encaisse: apptPaidXof(a) > 0, facture: !!a.invoiceId || rdvsFactures.has(a.id),
+    absente: estUneAbsence(a),
   })), [appts, byId, bands, sets, produits, reglages, rdvsFactures]);
   const luDe = useMemo(() => new Map(lus.map((l) => [l.id, l] as const)), [lus]);
   /* ══ LES OBJECTIFS DES FAUTEUILS — 26 octobre 2026 ═══════════════════
@@ -437,18 +440,20 @@ export default function Carnet() {
     [comptesParJour, today, reglages]);
   const signaux = useMemo(() => {
     const dettes = dettesParCliente(lus, today);
-    const historiques = historiqueParCliente(lus, today);
+    /* Les absences seules, sur la fenêtre et au seuil du réglage (audit B4). */
+    const absences = reglageDesAbsences(reglages.regleDesAbsences);
+    const historiques = historiqueParCliente(lus, today, absences);
     const parJour = new Map<string, RdvLu[]>();
     for (const l of lus) { const j = parJour.get(l.date); if (j) j.push(l); else parJour.set(l.date, [l]); }
     const ctx = {
-      aujourdhui: today, sieges: Math.max(0, branch.seats ?? 0), dettes, historiques, sansPrix,
+      aujourdhui: today, sieges: Math.max(0, branch.seats ?? 0), dettes, historiques, absences, sansPrix,
       duJour: (iso: string) => parJour.get(iso) ?? [],
       anniversaireDe: (id: string) => { const b = ficheParId.get(id)?.birthday; return b && /^\d{4}-\d{2}-\d{2}/.test(b) ? b.slice(5, 10) : undefined; },
     };
     const parRdv = new Map<string, Signal[]>();
     for (const l of lus) if (estAVenir(l, today)) parRdv.set(l.id, signauxDuRdv(l, ctx));
     return { dettes, parRdv, honneur: tauxDHonneur(lus, today) };
-  }, [lus, today, branch.seats, ficheParId, sansPrix]);
+  }, [lus, today, branch.seats, ficheParId, sansPrix, reglages.regleDesAbsences]);
   const maitresConnus = useMemo(() => [...new Set(appts.map((a) => a.master).filter(Boolean))], [appts]);
   /* LA RECHERCHE QUI COMPREND UNE PHRASE : « impayés de septembre », « Team
      samedi », « sans acompte cette semaine ». Ce qui reste est un nom. */
@@ -562,7 +567,7 @@ export default function Carnet() {
   });
 
   const setStatus = (id: string, status: Appointment['status']) =>
-    appointmentsStore.set((prev) => prev.map((a) => (a.id === id ? { ...a, status, ...(status !== 'annulé' ? marquesDeLaRepriseAuTrone(a) : {}) } : a)));
+    appointmentsStore.set((prev) => prev.map((a) => (a.id === id ? { ...a, status, ...(status !== 'annulé' ? { ...marquesDuRetablissement(a), ...marquesDeLaRepriseAuTrone(a) } : {}) } : a)));
 
   /* Honorer sans encaisser émet la facture (4 octobre 2026) ; « Terminer la
      séance » l'envoie sur son WhatsApp (25 octobre). Un seul chemin pour le
@@ -598,16 +603,42 @@ export default function Carnet() {
      arbitrage 2). Un rendez-vous du foyer pose la question (shared/foyer-pur,
      `questionDAnnulation`) ; hors foyer, le toucher annule comme avant.
      « Défaire » rend à chacune son statut d'avant. */
+  /* POURQUOI ON ANNULE — 1er décembre 2026 (audit B4) : le motif d'abord, en
+     un toucher (elle, la Maison, absente, reportée) ; il s'écrit avec
+     l'instant et la main (`pourquoi-annuler`). « Reportée » passe le
+     rendez-vous à reprogrammer, sans l'annuler. */
   const annuleDuDoigt = async (a: Appointment) => {
+    const qui = clientOf(a.clientId)?.name ?? a.clientName ?? 'Cliente de passage';
+    const motif = await demandeLeMotif({ qui, motifs: motifsAuComptoir(a) });
+    if (!motif) return;
+    if (motif === 'reportee') {
+      const avantReport = new Map([[a.id, a] as const]);
+      metsAReprogrammer(a.id);
+      setDefaire({ dit: `${qui} · ${a.time} : à reprogrammer, sa place est rendue`, fn: () => defaisLeMotif(avantReport) });
+      return;
+    }
     const r = await quiAnnuler(a);
     if (!r) return;
-    const avant = new Map(appointmentsStore.get().filter((x) => r.ids.includes(x.id)).map((x) => [x.id, x.status] as const));
-    appointmentsStore.set((prev) => prev.map((x) => (avant.has(x.id) && x.status !== 'annulé' && x.status !== 'honoré' ? { ...x, status: 'annulé' } : x)));
-    const qui = clientOf(a.clientId)?.name ?? a.clientName ?? 'Cliente de passage';
+    const avant = ecrisLeMotif(r.ids, motif);
     setDefaire({
-      dit: r.ids.length > 1 ? `${qui} · ${a.time} : le foyer est annulé (${r.ids.length} rendez-vous)` : `${qui} · ${a.time} : annulé`,
-      fn: () => appointmentsStore.set((prev) => prev.map((x) => (avant.has(x.id) ? { ...x, status: avant.get(x.id)! } : x))),
+      dit: r.ids.length > 1 ? `${qui} · ${a.time} : le foyer est ${motif === 'absente' ? 'absent' : 'annulé'} (${r.ids.length} rendez-vous) · ${NOM_DU_MOTIF[motif]}` : `${qui} · ${a.time} : ${GESTE_DIT[motif]}`,
+      fn: () => defaisLeMotif(avant),
     });
+  };
+
+  /* LE MOTIF APRÈS COUP (audit B4) : un annulé « sans motif dit » — les vingt
+     et un de novembre — le reçoit d'un toucher ; il reste annulé, aucun
+     instant n'est inventé. */
+  const direLeMotif = async (a: Appointment) => {
+    const qui = clientOf(a.clientId)?.name ?? a.clientName ?? 'Cliente de passage';
+    const motif = await demandeLeMotif({
+      qui, motifs: motifsAuComptoir(a).filter((m) => m !== 'reportee'),
+      titre: 'Pourquoi a-t-il été annulé ?', refuser: 'Laisser sans motif',
+      dit: 'Il reste annulé. Le motif rejoint le Bilan du mois et, pour une absence, le compte de ses absences.',
+    });
+    if (!motif || motif === 'reportee') return;
+    ditLeMotifApresCoup(a.id, motif);
+    toast(`Motif noté : ${NOM_DU_MOTIF[motif]}.`);
   };
 
   /* Suppression définitive d'un rendez-vous (depuis le menu ⋯) — confirmation requise. */
@@ -1034,7 +1065,7 @@ export default function Carnet() {
                 setMenuFor(a.id);
               }}
             >
-              {estAReprogrammer(a) ? 'à reprogrammer' : motDuStatut(a).mot}<span className="trc-statut__chevron" aria-hidden="true">▾</span>
+              {estAReprogrammer(a) ? 'à reprogrammer' : estUneAbsence(a) ? 'absente' : motDuStatut(a).mot}<span className="trc-statut__chevron" aria-hidden="true">▾</span>
             </button>
             {menuFor === a.id && menuAncre && (
               <MenuFlottant ancre={menuAncre} onClose={fermeLeMenu}>
@@ -1097,6 +1128,9 @@ export default function Carnet() {
                 )}
                 {a.status === 'annulé' && (
                   <button onClick={() => { setStatus(a.id, 'confirmé'); setMenuFor(null); }}>Rétablir le rendez-vous</button>
+                )}
+                {motifDeLAnnulation(a) === 'non-dit' && (
+                  <button onClick={() => { setMenuFor(null); void direLeMotif(a); }}>Dire pourquoi il est annulé</button>
                 )}
                 <div className="trc-menu__filet" role="separator" />
                 {canEncaisser && !sansPrix && (
