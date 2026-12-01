@@ -164,8 +164,10 @@ dit('une commande fermee se refuse au serveur aussi (le juge lit l ouverture)', 
 dit('une cliente de Ma Couronne est rattachee a SA FICHE (adoptee : authUserId), jamais a son seul compte', [true, true],
   [serveur.includes("eq('data->>authUserId', uid)"), /const fiche = await ficheDuCompte\(clienteJeton\)/.test(serveur)]);
 const recus = lis('src/shared/receipts.ts');
+/* 1er décembre 2026 (A6, une seule porte) : toute transaction portée par une pièce (le versement kkia-…
+   de la Boutique compris) s'écarte par `transactionsPortees` ; verifie-une-seule-porte l'éprouve. */
 dit('le registre compte une commande payee une fois : par sa piece, pas par la transaction', [true, true],
-  [recus.includes("versementsBoutique.has(`kkia-${p.id}`)"), recus.includes("'Commande de la Boutique, à rapprocher'")]);
+  [recus.includes('if (portees.has(p.id)) {') && lis('src/shared/une-seule-porte-pur.ts').includes("if (!v.startsWith('kkia-') || v.length <= 5) return;"), recus.includes("'Commande de la Boutique, à rapprocher'")]);
 
 console.log(`\n${n - ko}/${n} epreuves de la Boutique tiennent.`);
 if (ko) console.log(`${ko} ECHEC(S).`);

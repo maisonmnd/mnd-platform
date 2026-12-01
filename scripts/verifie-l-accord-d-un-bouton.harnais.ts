@@ -126,7 +126,8 @@ const bloc = (t: string): string | null => {
 };
 const original = bloc(lis('src/shared/accord-des-nouvelles-pur.ts'));
 dit('B1 la fonction porte le bloc de la regle, mot pour mot', [true, true], [bloc(fn) !== null, bloc(fn) === original && original !== null]);
-dit('B2 la fonction dit sa version : 2026-11-26-b', true, /const VERSION = '2026-11-26-b';/.test(fn));
+/* La version suit chaque lot : 2026-11-26-b au moins (1er décembre 2026, une seule porte : 2026-12-01-a). */
+dit('B2 la fonction dit sa version : 2026-11-26-b ou apres', true, (/const VERSION = '(\d{4}-\d{2}-\d{2}-[a-z])';/.exec(fn)?.[1] ?? '') >= '2026-11-26-b');
 dit('B3 l action nouvelles est routee', true, fn.includes("if (b.action === 'nouvelles') return await nouvelles(req, b);"));
 
 type Row = { id?: string; branch_id?: string; data?: any; updated_at?: string; [k: string]: any };

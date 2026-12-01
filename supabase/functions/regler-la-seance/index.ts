@@ -49,9 +49,11 @@ const enClairDuLibelle = (libelle: string, services: readonly { name?: unknown; 
  *   regler     — après le widget KkiaPay : redemande la vérité à KkiaPay,
  *                inscrit la transaction au registre `payments` (référence
  *                reg-<rendez-vous>), pose le versement kkia-<id> sur la pièce
- *                ET sur le rendez-vous, caisse KkiaPay. Ce qui dépasse le
- *                reste est le pourboire de l'équipe (tipXof), jamais dans la
- *                pièce. Rejouable : un rejeu ne double rien.
+ *                ET sur le rendez-vous, caisse KkiaPay. Depuis le 1er
+ *                décembre 2026 (0266), la pièce passe par la porte de la base
+ *                `verse_sur_la_piece` : le merci est celui que la page a
+ *                choisi (tipXof), ce qui dépasse encore est « à rapprocher »
+ *                au registre. Rejouable : un rejeu ne double rien.
  *   rattraper  — comme lire, sans noter d'ouverture (le Trône s'en sert).
  *
  * LE FOYER (28 octobre 2026, « le bouton lien de paiement doit mener au
@@ -85,7 +87,10 @@ const enClairDuLibelle = (libelle: string, services: readonly { name?: unknown; 
 /* 2026-11-25-a : les mots en clair à côté des lignes de la page (avecLesMotsEnClair). */
 /* 2026-11-26-a : le nom de l'employée sur le versement d'une séance encaissée par son TPE de poche (leTpeDuReglement). */
 /* 2026-11-26-b : l'accord des nouvelles d'un bouton, à la sortie (`lire` dit `accordADemander`, l'action `nouvelles` l'écrit, source `reglement`). */
-const VERSION = '2026-11-26-b';
+/* 2026-12-01-a : une seule porte (audit A6, 0266). L'argent se pose sur la pièce par `verse_sur_la_piece`, sous verrou ;
+   le merci est celui que la page dit avoir choisi (`pourboireXof`), ce qui dépasse est « à rapprocher » au registre ;
+   un argent plus court que le reste se pose en partie ; le rendez-vous suit sous condition. */
+const VERSION = '2026-12-01-a';
 
 const SUPABASE_URL = Deno.env.get('SUPABASE_URL')!;
 const SERVICE_KEY = Deno.env.get('SERVICE_KEY') ?? Deno.env.get('SUPABASE_SERVICE_ROLE_KEY')!;
@@ -1001,6 +1006,11 @@ async function appliquerSansPiece(rdv: Ligne, t: { id: string; amountXof: number
     if (refus) throw new Error(refus.message);
     /* La ligne a bougé entre la lecture et l'écriture : on relit, on rejuge. */
     if (!(ecrites ?? []).length) continue;
+    /* CE QUI DÉPASSE, RANGÉ (1er décembre 2026, 0266) : le rendez-vous porte
+       la transaction, le registre ne la compte donc plus entière ; le surplus
+       que la notification dit « à rapprocher » s'y écrit, sous la clé du
+       versement. */
+    if (partage.pourboireXof > 0) await rangeAuRegistre(t.id, v.id, partage.pourboireXof, 'trop_percu', { rdvId: rdv.id, le: quand.toISOString() });
     await previensLePersonnel(notificationAvantApres({
       prenom: await prenomDUsageDe(r.clientId, r.clientName), quand: sp.moment, jour: String(r.date ?? ''), heure: String(r.time ?? ''),
       montantXof: partage.versementXof, enPlusXof: partage.pourboireXof,
@@ -1047,14 +1057,55 @@ function leTpeDuReglement(lien: unknown, quandMs: number): { encaissePar: string
   return { encaissePar: `${nom} · TPE de poche`, tpe: { membreId, nom } };
 }
 
+/* ══ UNE SEULE PORTE — 1er décembre 2026 (audit du Trône, A6, 0266) ══════
+   La pièce ne se réécrit plus ici. Avant, la fonction relisait la pièce,
+   calculait la pièce réglée, puis l'écrivait entière, sans condition : un
+   versement posé au comptoir entre les deux disparaissait, et ce qui
+   dépassait le reste devenait un pourboire sans que personne le dise.
+   `verse_sur_la_piece` (la base) tient la pièce sous verrou, refuse un
+   versement déjà posé, relit le reste, pose ce qui est dû, garde le merci
+   que la page dit avoir choisi, et range le reste « à rapprocher » sur la
+   ligne de la transaction au registre. La fonction ne garde que ce qui
+   vient d'elle : la ligne du versement (le moyen, la note, le TPE), la
+   trace, et le rendez-vous qui suit. */
+type PoseALaPiece = {
+  ok: boolean; raison?: string; dejaVerse?: boolean; surLeRdv?: boolean; pieceId?: string;
+  versementXof?: number; pourboireXof?: number; aRapprocherXof?: number; resteXof?: number; statut?: string;
+};
+async function verseSurLaPiece(pieceId: string, versement: Record<string, unknown>): Promise<PoseALaPiece> {
+  const { data, error } = await admin.rpc('verse_sur_la_piece', { p_piece_id: pieceId, p_versement: versement });
+  if (error) throw new Error(`verse_sur_la_piece : ${error.message}`);
+  return ((data ?? null) as PoseALaPiece | null) ?? { ok: false, raison: 'sans_reponse' };
+}
+/** « À rapprocher » sur la ligne de la transaction au registre (une clé, une fois). */
+async function rangeAuRegistre(transactionId: string, cle: string, xof: number, raison: string, detail: Record<string, unknown> = {}): Promise<void> {
+  const { data, error } = await admin.rpc('range_au_registre', { p_id: transactionId, p_cle: cle, p_xof: Math.max(0, Math.round(xof)), p_raison: raison, p_detail: detail });
+  if (error) throw new Error(`range_au_registre : ${error.message}`);
+  if ((data as { ok?: boolean } | null)?.ok !== true) console.error('regler-la-seance : registre', (data as { raison?: string } | null)?.raison ?? '?');
+}
+
+/** CE QUE LA PAGE A CHOISI ET VU (1er décembre 2026) : le merci qu'elle a
+    choisi (zéro sans merci) et le reste qu'elle affichait. Rien d'autre ne
+    vient d'elle : le montant vient de KkiaPay, le reste de la pièce relue
+    sous verrou. Une page d'avant ne dit rien : tout ce qui dépasse le reste
+    est alors « à rapprocher », jamais un merci deviné. */
+type ChoixDeLaPage = { pourboireXof: number; resteVuXof?: number };
+const SANS_CHOIX: ChoixDeLaPage = { pourboireXof: 0 };
+function choixDeLaPage(b: any): ChoixDeLaPage {
+  const p = Math.floor(Number(b?.pourboireXof));
+  const r = Math.round(Number(b?.resteVuXof));
+  return { pourboireXof: Number.isFinite(p) && p > 0 ? Math.min(p, 1_000_000) : 0, ...(Number.isFinite(r) && r >= 0 && b?.resteVuXof !== undefined && b?.resteVuXof !== null ? { resteVuXof: r } : {}) };
+}
+
 /* ══ L'ARGENT POSÉ ═══════════════════════════════════════════════════════
    Le registre d'abord (sa clé est la transaction : elle ne règle qu'UN
-   rendez-vous), puis la pièce relue à l'instant, puis le rendez-vous. Une
-   transaction déjà posée ne se pose plus ; un argent qui ne couvre pas le
-   reste reste au registre, « à rapprocher » au comptoir : on ne perd jamais
-   un franc reçu. */
-async function appliquer(rdv: Ligne, t: { id: string; amountXof: number; feesXof: number; source?: string }): Promise<
-  { ok: true; deja?: boolean; versementXof: number; pourboireXof: number; honore?: boolean } | { ok: false; erreur: string; status: number }
+   rendez-vous), puis la pièce par la porte de la base, puis le rendez-vous.
+   Une transaction déjà posée ne se pose plus ; un argent plus court que le
+   reste se pose en partie (la page relit ce qui reste) ; ce qui dépasse le
+   reste et le merci choisi est « à rapprocher » au registre : on ne perd
+   jamais un franc reçu, on n'en devine aucun. */
+async function appliquer(rdv: Ligne, t: { id: string; amountXof: number; feesXof: number; source?: string }, choix: ChoixDeLaPage = SANS_CHOIX): Promise<
+  { ok: true; deja?: boolean; versementXof: number; pourboireXof: number; aRapprocherXof?: number; resteXof?: number; honore?: boolean } | { ok: false; erreur: string; status: number }
 > {
   const reference = referenceDuRdv(rdv.id);
   const r = rdv.data ?? {};
@@ -1085,39 +1136,74 @@ async function appliquer(rdv: Ligne, t: { id: string; amountXof: number; feesXof
     return { ok: true, deja: true, versementXof: 0, pourboireXof: 0, honore };
   }
 
-  const partage = partageDuPaiement(t.amountXof, resteDeLaPiece(piece));
-  if (!partage.ok) return { ok: false, erreur: partage.raison, status: 409 };
-
   const quand = new Date();
   const parLeTpe = leTpeDuReglement(r.lienDeReglement, quand.getTime());
-  const v = { ...versementEnLigne({ transactionId: t.id, montantXof: partage.versementXof, source: t.source, quand }), ...(parLeTpe ?? {}) };
-  const trace: ReglementEnLigne = {
-    id: v.id, transactionId: t.id, payeLe: quand.toISOString(), montantXof: partage.versementXof,
-    pourboireXof: partage.pourboireXof, fraisXof: t.feesXof, ...(moyenDit(t.source) ? { moyen: moyenDit(t.source) } : {}),
+  const v = { ...versementEnLigne({ transactionId: t.id, montantXof: t.amountXof, source: t.source, quand }), ...(parLeTpe ?? {}) };
+  const { id: _cle, amountXof: _montant, ...ligne } = v;
+  const pose = await verseSurLaPiece(piece.id, {
+    id: v.id, montantXof: t.amountXof, pourboireChoisiXof: choix.pourboireXof,
+    ...(choix.resteVuXof !== undefined ? { resteVuXof: choix.resteVuXof } : {}),
+    quand: quand.toISOString(), ligne,
+    trace: { transactionId: t.id, payeLe: quand.toISOString(), fraisXof: t.feesXof, ...(moyenDit(t.source) ? { moyen: moyenDit(t.source) } : {}) },
+    defauts: { payment: CAISSE_EN_LIGNE, cashbox: CAISSE_EN_LIGNE },
+    registre: t.id,
+  });
+  if (!pose.ok) {
+    /* La pièce a disparu ou s'est annulée sous le verrou : l'argent est rangé « à rapprocher ». */
+    if (pose.raison === 'piece_introuvable' || pose.raison === 'piece_annulee') return { ok: false, erreur: 'sans_piece', status: 409 };
+    throw new Error(`verse_sur_la_piece : ${pose.raison ?? '?'}`);
+  }
+  if (pose.dejaVerse) {
+    /* Un autre appel l'a posée entre-temps (le filet, ou un second toucher) : rien de plus. */
+    const honore = await suisLeRdv(rdv.id, null, piece.id, Number(pose.resteXof) || 0, quand);
+    return { ok: true, deja: true, versementXof: 0, pourboireXof: 0, honore };
+  }
+  const verse = Math.round(Number(pose.versementXof) || 0);
+  /* La pièce ne devait plus rien : tout est « à rapprocher », la page le dit comme avant. */
+  if (verse <= 0) return { ok: false, erreur: 'deja_reglee', status: 409 };
+  const honore = await suisLeRdv(rdv.id, { ...v, amountXof: verse }, piece.id, Number(pose.resteXof) || 0, quand);
+  return {
+    ok: true, versementXof: verse, pourboireXof: Math.round(Number(pose.pourboireXof) || 0),
+    aRapprocherXof: Math.round(Number(pose.aRapprocherXof) || 0), resteXof: Math.round(Number(pose.resteXof) || 0), honore,
   };
-  const neuve = pieceReglee(piece, v, partage.pourboireXof, trace);
-  const { error: e1 } = await admin.from('invoices').update({ data: neuve }).eq('id', piece.id);
-  if (e1) throw new Error(e1.message);
-
-  const honore = await suisLeRdv(rdv.id, v, piece.id, resteDeLaPiece(neuve), quand);
-  return { ok: true, versementXof: partage.versementXof, pourboireXof: partage.pourboireXof, honore };
 }
 
 /** LE RENDEZ-VOUS SUIT SA PIÈCE, relu à l'instant : le versement, puis
     l'honneur quand elle avait déclaré avoir terminé (`rdvApresLeReglement`).
     Rend vrai quand le rendez-vous porte l'honneur du règlement (posé ici ou
-    déjà là) : la page dit alors « vous pouvez partir ». */
+    déjà là) : la page dit alors « vous pouvez partir ». SOUS CONDITION
+    (1er décembre 2026, A6) : le Trône écrit les mêmes lignes ; une ligne qui
+    a bougé entre la lecture et l'écriture se relit et se rejuge, jamais
+    écrasée (la forme de `collecte-mtn`). */
 async function suisLeRdv(rdvId: string, v: VersementLu | null, pieceId: string, resteXof: number, quand: Date, parLeFoyer = false): Promise<boolean> {
-  const { data: frais } = await admin.from('appointments').select('id,data').eq('id', rdvId).maybeSingle();
-  if (!frais) return false;
-  const avant: RdvLu = { ...(frais.data ?? {}), id: frais.id };
-  const apres = rdvApresLeReglement(avant, v, pieceId, resteXof, quand, parLeFoyer);
-  const honore = !!(apres as { honoreAuReglement?: { le?: string } }).honoreAuReglement?.le;
-  if (apres === avant) return honore;
-  const { error } = await admin.from('appointments').update({ data: apres }).eq('id', rdvId);
-  if (error) throw new Error(error.message);
-  return honore;
+  for (let essai = 0; essai < 3; essai++) {
+    const { data: frais, error: lecture } = await admin.from('appointments').select('id,data,updated_at').eq('id', rdvId).maybeSingle();
+    if (lecture) throw new Error(lecture.message);
+    if (!frais) return false;
+    const avant: RdvLu = { ...(frais.data ?? {}), id: frais.id };
+    const apres = rdvApresLeReglement(avant, v, pieceId, resteXof, quand, parLeFoyer);
+    const honore = !!(apres as { honoreAuReglement?: { le?: string } }).honoreAuReglement?.le;
+    if (apres === avant) return honore;
+    let q = admin.from('appointments').update({ data: apres }).eq('id', rdvId);
+    if (frais.updated_at) q = q.eq('updated_at', frais.updated_at);
+    const { data: ecrites, error } = await q.select('id');
+    if (error) throw new Error(error.message);
+    if ((ecrites ?? []).length) return honore;
+  }
+  console.error('regler-la-seance : le rendez-vous bouge sans cesse, il suivra au prochain passage', rdvId);
+  return false;
 }
+
+/* LE FILET LAISSE PASSER LA PAGE D'ABORD (1er décembre 2026, A6). Une
+   transaction de moins de deux minutes attend l'appel `regler` de la page,
+   qui seule sait le merci qu'elle a choisi : posée par le filet, ce merci
+   partirait « à rapprocher ». Une page fermée trop tôt se rattrape à la
+   lecture suivante, comme avant. */
+const LE_FILET_ATTEND_MS = 2 * 60_000;
+const tropFraiche = (at: unknown): boolean => {
+  const t = Date.parse(String(at ?? ''));
+  return Number.isFinite(t) && Date.now() - t < LE_FILET_ATTEND_MS;
+};
 
 /** LE FILET : les transactions du registre pour ce rendez-vous (posées par
     kkiapay-webhook quand la page s'est fermée trop tôt), pas encore sur la pièce. */
@@ -1127,6 +1213,7 @@ async function rattrapeLeRegistre(rdv: Ligne): Promise<number> {
   for (const row of data ?? []) {
     const d = row.data ?? {};
     if (String(d.status ?? '') !== 'success' || String(d.provider ?? 'kkiapay') !== 'kkiapay') continue;
+    if (tropFraiche(d.at)) continue;
     const r = await appliquer(rdv, { id: String(row.id), amountXof: Math.round(Number(d.amountXof) || 0), feesXof: Math.round(Number(d.feesXof) || 0), source: d.method });
     if (r.ok && !r.deja) poses += 1;
   }
@@ -1147,12 +1234,14 @@ async function lesRdvsDuFoyer(jeton: string): Promise<Ligne[]> {
 }
 
 /** L'ARGENT DU FOYER POSÉ : le registre d'abord (référence du foyer), puis
-    chaque pièce relue à l'instant reçoit son reste, dans l'ordre ; le
-    pourboire va sur la dernière. Une pièce où la transaction est déjà posée
-    ne se repose pas (un rejeu ne double rien) ; un argent qui ne couvre pas
-    le tout reste au registre, « à rapprocher » au comptoir. */
-async function appliquerAuFoyer(jeton: string, rdvs: Ligne[], t: { id: string; amountXof: number; feesXof: number; source?: string }): Promise<
-  { ok: true; deja?: boolean; versementXof: number; pourboireXof: number; honore?: boolean } | { ok: false; erreur: string; status: number }
+    chaque pièce reçoit sa part par la porte de la base (`verse_sur_la_piece`,
+    1er décembre 2026), dans l'ordre ; ce qui dépasse le tout va avec la
+    dernière part, où la porte garde le merci choisi et range le reste « à
+    rapprocher ». Une pièce où la transaction est déjà posée ne se repose pas
+    (un rejeu ne double rien) ; un argent qui ne couvre pas le tout reste au
+    registre, « à rapprocher » au comptoir. */
+async function appliquerAuFoyer(jeton: string, rdvs: Ligne[], t: { id: string; amountXof: number; feesXof: number; source?: string }, choix: ChoixDeLaPage = SANS_CHOIX): Promise<
+  { ok: true; deja?: boolean; versementXof: number; pourboireXof: number; aRapprocherXof?: number; honore?: boolean } | { ok: false; erreur: string; status: number }
 > {
   const reference = referenceDuFoyer(jeton);
   const { error: insErr } = await admin.from('payments').insert({
@@ -1184,29 +1273,57 @@ async function appliquerAuFoyer(jeton: string, rdvs: Ligne[], t: { id: string; a
     return { ok: true as const, deja: true, versementXof: 0, pourboireXof: 0, honore };
   };
   if (dejaRecu > 0 && aPoser.every((x) => resteDeLaPiece(x.piece) <= 0)) return await rejeu();
-  const rep = repartitionDuFoyer(t.amountXof - dejaRecu, aPoser.map((x) => ({ id: x.piece.id, resteXof: resteDeLaPiece(x.piece) })));
-  if (!rep.ok) return dejaRecu > 0 ? await rejeu() : { ok: false, erreur: rep.raison, status: 409 };
+  /* Ce que la porte a déjà rangé « à rapprocher » pour une pièce de ce foyer
+     (un passage interrompu entre deux pièces) ne se redistribue pas. */
+  const { data: auRegistre } = await admin.from('payments').select('data').eq('id', t.id).maybeSingle();
+  const ranges = (auRegistre?.data?.aRapprocherDe ?? {}) as Record<string, { xof?: unknown }>;
+  const dejaRange = pieces.reduce((s, x) => s + n(ranges[idDuVersementDuFoyer(t.id, x.piece.id)]?.xof), 0);
+  const rep = repartitionDuFoyer(t.amountXof - dejaRecu - dejaRange, aPoser.map((x) => ({ id: x.piece.id, resteXof: resteDeLaPiece(x.piece) })));
+  if (!rep.ok) {
+    if (dejaRecu > 0 || dejaRange > 0) return await rejeu();
+    /* Le foyer ne prend rien : l'argent entier reste au registre, et il y est dit (1er décembre 2026). */
+    await rangeAuRegistre(t.id, 'foyer', t.amountXof, rep.raison, { le: new Date().toISOString() });
+    return { ok: false, erreur: rep.raison, status: 409 };
+  }
 
   const quand = new Date();
   const derniere = rep.parts[rep.parts.length - 1].id;
   let verse = 0;
+  let pourboire = 0;
+  let aRapprocher = 0;
   let tousHonores = true;
   for (const part of rep.parts) {
     const x = aPoser.find((y) => y.piece.id === part.id);
     if (!x) continue;
+    const estLaDerniere = part.id === derniere;
     const v = { ...versementEnLigne({ transactionId: t.id, montantXof: part.montantXof, source: t.source, quand }), id: idDuVersementDuFoyer(t.id, x.piece.id) };
-    const pourboire = part.id === derniere ? rep.pourboireXof : 0;
-    const trace: ReglementEnLigne = {
-      id: v.id, transactionId: t.id, payeLe: quand.toISOString(), montantXof: part.montantXof,
-      pourboireXof: pourboire, fraisXof: part.id === derniere ? t.feesXof : 0, ...(moyenDit(t.source) ? { moyen: moyenDit(t.source) } : {}),
-    };
-    const neuve = pieceReglee(x.piece, v, pourboire, trace);
-    const { error: e1 } = await admin.from('invoices').update({ data: neuve }).eq('id', x.piece.id);
-    if (e1) throw new Error(e1.message);
-    tousHonores = (await suisLeRdv(x.rdv.id, v, x.piece.id, resteDeLaPiece(neuve), quand, true)) && tousHonores;
-    verse += part.montantXof;
+    const { id: _cle, amountXof: _montant, ...ligne } = v;
+    /* La dernière part porte ce qui dépasse le tout : la porte y garde le
+       merci choisi et range le reste « à rapprocher ». */
+    const pose = await verseSurLaPiece(x.piece.id, {
+      id: v.id, montantXof: part.montantXof + (estLaDerniere ? rep.pourboireXof : 0),
+      pourboireChoisiXof: estLaDerniere ? choix.pourboireXof : 0,
+      ...(estLaDerniere && choix.resteVuXof !== undefined ? { resteVuXof: choix.resteVuXof } : {}),
+      quand: quand.toISOString(), ligne,
+      trace: { transactionId: t.id, payeLe: quand.toISOString(), fraisXof: estLaDerniere ? t.feesXof : 0, ...(moyenDit(t.source) ? { moyen: moyenDit(t.source) } : {}) },
+      defauts: { payment: CAISSE_EN_LIGNE, cashbox: CAISSE_EN_LIGNE },
+      registre: t.id,
+    });
+    if (!pose.ok) {
+      if (pose.raison === 'piece_introuvable' || pose.raison === 'piece_annulee') { aRapprocher += Math.round(Number(pose.aRapprocherXof) || 0); continue; }
+      throw new Error(`verse_sur_la_piece : ${pose.raison ?? '?'}`);
+    }
+    if (pose.dejaVerse) continue;
+    const vp = Math.round(Number(pose.versementXof) || 0);
+    pourboire += Math.round(Number(pose.pourboireXof) || 0);
+    aRapprocher += Math.round(Number(pose.aRapprocherXof) || 0);
+    if (vp <= 0) continue;
+    tousHonores = (await suisLeRdv(x.rdv.id, { ...v, amountXof: vp }, x.piece.id, Number(pose.resteXof) || 0, quand, true)) && tousHonores;
+    verse += vp;
   }
-  return { ok: true, versementXof: verse, pourboireXof: rep.pourboireXof, honore: tousHonores };
+  /* Un passage d'avant avait dit « rien ne se pose » : posé, il ne l'est plus. */
+  if (n(ranges.foyer?.xof) > 0) await rangeAuRegistre(t.id, 'foyer', 0, 'montant');
+  return { ok: true, versementXof: verse, pourboireXof: pourboire, aRapprocherXof: aRapprocher, honore: tousHonores };
 }
 
 /** LE FILET DU FOYER : les transactions du registre à sa référence, pas encore posées. */
@@ -1216,6 +1333,7 @@ async function rattrapeLeFoyer(jeton: string, rdvs: Ligne[]): Promise<number> {
   for (const row of data ?? []) {
     const d = row.data ?? {};
     if (String(d.status ?? '') !== 'success' || String(d.provider ?? 'kkiapay') !== 'kkiapay') continue;
+    if (tropFraiche(d.at)) continue;
     const r = await appliquerAuFoyer(jeton, rdvs, { id: String(row.id), amountXof: Math.round(Number(d.amountXof) || 0), feesXof: Math.round(Number(d.feesXof) || 0), source: d.method });
     if (r.ok && !r.deja) poses += 1;
   }
@@ -1296,11 +1414,21 @@ async function regler(req: Request, b: any) {
   const tx = await transaction(transactionId);
   if ((tx.status ?? '').toUpperCase() !== 'SUCCESS') return json({ error: 'echec', detail: tx.failureMessage ?? tx.status ?? '' }, 402);
   const argent = { id: transactionId, amountXof: Math.round(Number(tx.amount ?? 0)), feesXof: Math.round(Number(tx.fees ?? 0)), source: tx.source };
-  const r = rdv ? await appliquer(rdv, argent) : await appliquerAuFoyer(jeton, foyer, argent);
+  /* Le merci qu'elle a choisi et le reste qu'elle voyait (1er décembre 2026) : la page les dit, la porte en juge. */
+  const choix = choixDeLaPage(b);
+  const r = rdv ? await appliquer(rdv, argent, choix) : await appliquerAuFoyer(jeton, foyer, argent, choix);
   if (!r.ok) return json({ error: r.erreur }, r.status);
   /* `honore` : elle avait terminé elle-même et tout est réglé, le rendez-vous
-     vient de passer honoré. La page lui dit qu'elle peut partir. */
-  return json({ ok: true, deja: !!r.deja, versementXof: r.versementXof, pourboireXof: r.pourboireXof, moyen: moyenDit(tx.source), honore: !!r.honore });
+     vient de passer honoré. La page lui dit qu'elle peut partir.
+     `partiel` (1er décembre 2026) : l'argent ne couvrait pas le reste (un
+     soin ajouté pendant qu'elle payait) ; il est posé, la page relit ce qui
+     reste. `aRapprocherXof` : ce que la Maison rapprochera. */
+  const reste = 'resteXof' in r ? Math.round(Number(r.resteXof) || 0) : 0;
+  return json({
+    ok: true, deja: !!r.deja, versementXof: r.versementXof, pourboireXof: r.pourboireXof, moyen: moyenDit(tx.source), honore: !!r.honore,
+    ...(Number(r.aRapprocherXof) > 0 ? { aRapprocherXof: Math.round(Number(r.aRapprocherXof)) } : {}),
+    ...(!r.deja && reste > 0 ? { partiel: true, resteXof: reste } : {}),
+  });
 }
 
 /* ══ LE SCEAU POSÉ — 22 novembre 2026 ═══════════════════════════════════
@@ -1446,26 +1574,39 @@ async function gamme(req: Request, b: any) {
   if (geste === 'lire') return json({ ok: true, produits });
   const produit = produits.find((p) => p.id === String(b.produitId ?? ''));
   if (!produit) return json({ error: 'produit' }, 400);
-  const piece = await laPiece(rdv.id);
-  if (!piece) return json({ error: 'sans_piece' }, 409);
-  const d = piece.data ?? {};
-  if (d.status === 'payée' || resteDeLaPiece({ ...d, id: piece.id }) <= 0) return json({ error: 'deja_reglee' }, 409);
-  const lignes: any[] = Array.isArray(d.lines) ? d.lines : [];
+  const trouvee = await laPiece(rdv.id);
+  if (!trouvee) return json({ error: 'sans_piece' }, 409);
+  if (geste !== 'ajouter' && geste !== 'retirer') return json({ error: 'bad_request' }, 400);
   const id = idDeLaLigneGamme(produit.id);
-  if (geste === 'ajouter') {
-    if (lignes.some((l) => l.id === id)) return json({ ok: true, deja: true });
-    const ligne = { id, label: produit.nom, qty: 1, unitXof: produit.xof, discountPct: 0, produitId: produit.id };
-    const { error } = await admin.from('invoices').update({ data: { ...d, lines: [...lignes, ligne] } }).eq('id', piece.id);
+  /* SOUS CONDITION (1er décembre 2026, audit A6) : la pièce se relit avec son
+     heure, et ne se réécrit que si elle n'a pas bougé entre-temps ; sinon
+     elle se relit et se rejuge. Avant, la pièce entière repartait telle que
+     lue : un versement posé au comptoir pendant qu'elle touchait un produit
+     disparaissait. */
+  for (let essai = 0; essai < 3; essai++) {
+    const { data: piece, error: lecture } = await admin.from('invoices').select('id,data,updated_at').eq('id', trouvee.id).maybeSingle();
+    if (lecture) throw new Error(lecture.message);
+    if (!piece) return json({ error: 'sans_piece' }, 409);
+    const d = piece.data ?? {};
+    if (d.status === 'payée' || resteDeLaPiece({ ...d, id: piece.id }) <= 0) return json({ error: 'deja_reglee' }, 409);
+    const lignes: any[] = Array.isArray(d.lines) ? d.lines : [];
+    let suivantes: any[];
+    if (geste === 'ajouter') {
+      if (lignes.some((l) => l.id === id)) return json({ ok: true, deja: true });
+      const ligne = { id, label: produit.nom, qty: 1, unitXof: produit.xof, discountPct: 0, produitId: produit.id };
+      suivantes = [...lignes, ligne];
+    } else {
+      if (!lignes.some((l) => l.id === id)) return json({ ok: true, deja: true });
+      suivantes = lignes.filter((l) => l.id !== id);
+    }
+    let q = admin.from('invoices').update({ data: { ...d, lines: suivantes } }).eq('id', piece.id);
+    if (piece.updated_at) q = q.eq('updated_at', piece.updated_at);
+    const { data: ecrites, error } = await q.select('id');
     if (error) throw new Error(error.message);
-    return json({ ok: true, produit: { id: produit.id, nom: produit.nom, xof: produit.xof } });
+    if (!(ecrites ?? []).length) continue;
+    return json(geste === 'ajouter' ? { ok: true, produit: { id: produit.id, nom: produit.nom, xof: produit.xof } } : { ok: true });
   }
-  if (geste === 'retirer') {
-    if (!lignes.some((l) => l.id === id)) return json({ ok: true, deja: true });
-    const { error } = await admin.from('invoices').update({ data: { ...d, lines: lignes.filter((l) => l.id !== id) } }).eq('id', piece.id);
-    if (error) throw new Error(error.message);
-    return json({ ok: true });
-  }
-  return json({ error: 'bad_request' }, 400);
+  return json({ error: 'ecriture' }, 409);
 }
 
 /* ══ L'ACCORD DES NOUVELLES, D'UN BOUTON — 26 novembre 2026 ═════════════

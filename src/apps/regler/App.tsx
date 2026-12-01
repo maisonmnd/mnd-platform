@@ -340,7 +340,18 @@ export default function App() {
       setSouci(e instanceof Error ? e.message : 'Le paiement n’a pas abouti.');
       return;
     }
-    const r = await regleLeLien(jeton, transactionId);
+    const r = await regleLeLien(jeton, transactionId, { pourboireXof: p.pourboire ? pourboire : 0, resteVuXof: p.resteXof });
+    /* LA NOTE A CHANGÉ PENDANT QU'ELLE PAYAIT (1er décembre 2026, A6) : un
+       soin ajouté, son paiement ne couvre pas tout. Il est posé ; la page
+       relit ce qui reste et le dit, sans rien rouvrir seule. */
+    if (r.ok && r.partiel === true) {
+      const relue = await lisLeLien(jeton);
+      if (relue.ok && relue.page?.etat === 'a-regler') {
+        setEcran({ k: 'page', page: relue.page });
+        setSouci(`Votre paiement de ${francs(Number(r.versementXof) || 0)} est reçu. Il reste ${francs(relue.page.resteXof)} à régler.`);
+        return;
+      }
+    }
     if (r.ok) { setEcran({ k: 'reglee', page: { ...p, resteXof: 0 }, paye: montant, honore: r.honore === true }); return; }
     if (r.error === 'reseau' || r.error === 'hors_ligne') {
       /* L'argent est chez KkiaPay ; son filet préviendra la Maison. */

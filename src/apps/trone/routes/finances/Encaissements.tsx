@@ -64,6 +64,8 @@ const KINDS: { k: ReceiptKind | 'tous'; l: string }[] = [
   { k: 'avoir', l: 'Avoirs' },
   { k: 'pourboire', l: 'Pourboires' },
   { k: 'hors-activite', l: 'Hors activité' },
+  /* 1er décembre 2026 (A6) : l'argent en ligne rangé à part par la base. */
+  { k: 'a-rapprocher', l: 'À rapprocher' },
 ];
 
 /* LE JOUR D'UN ENCAISSEMENT PASSE PAR LA PORTE DE LA MAISON — 12 septembre

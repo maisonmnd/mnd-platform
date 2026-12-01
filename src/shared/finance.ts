@@ -2156,6 +2156,15 @@ export type Payment = {
   clientId?: string;
   status: 'success' | 'failed';
   at: string; // ISO
+  /** « À RAPPROCHER » (1er décembre 2026, 0266, shared/une-seule-porte-pur) :
+      ce que la base a rangé à part sur cette transaction (un trop-perçu, une
+      séance déjà réglée, un paiement plus court que le dû), et pourquoi. */
+  aRapprocher?: string;
+  aRapprocherXof?: number;
+  /** Un paiement plus court que son dû : sa cible, gardée hors de `partnerId`. */
+  cibleVisee?: string;
+  /** Le TPE KkiaPay (`kkiapay-tpe`, 22 novembre 2026). */
+  origine?: string;
 };
 export const paymentsStore = createStore<Payment[]>('mnd_payments', []);
 export const usePayments = () => useStore(paymentsStore);

@@ -141,8 +141,14 @@ export function PayerParKkiapayAuTrone({ rdvId, currency, emetLaPiece, onRegle, 
     }
     if (!encore()) return;
     setEtat({ k: 'verifie', montantXof: montant });
-    const r = await regleLeLien(prep.jeton, transactionId);
+    /* Le merci tapé au comptoir et le reste lu (1er décembre 2026, A6) : la base en juge sous verrou. */
+    const r = await regleLeLien(prep.jeton, transactionId, { pourboireXof: pourboire, resteVuXof: prep.page.resteXof });
     if (!encore()) return;
+    /* La pièce a grandi pendant le paiement : ce qui est reçu est posé, le reste s'encaisse encore. */
+    if (r.ok && r.partiel === true) {
+      setEtat({ k: 'erreur', dit: `Reçu par KkiaPay : ${fmtMoney(Number(r.versementXof) || 0, currency)}, posé sur la pièce. Elle a changé pendant le paiement : il reste ${fmtMoney(Number(r.resteXof) || 0, currency)} à encaisser.` });
+      return;
+    }
     if (r.ok) { onReussite?.(); setEtat({ k: 'recu', montantXof: montant }); return; }
     /* L'argent est chez KkiaPay ; son filet le posera sur la pièce dès que le serveur le verra. */
     if (r.error === 'reseau' || r.error === 'hors_ligne') { setEtat({ k: 'recu', montantXof: montant, aVoir: true }); return; }

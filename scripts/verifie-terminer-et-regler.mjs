@@ -55,8 +55,9 @@ const PANNES = [
   ['le reglement n honore plus', REG, "  return honneur ? ({ ...regle, status: 'honoré', honoreAuReglement: honneur } as RdvLu) : regle;", '  return regle;'],
   ['l honneur sans la marque que le Trone suit', REG, "({ ...regle, status: 'honoré', honoreAuReglement: honneur } as RdvLu)", "({ ...regle, status: 'honoré' } as RdvLu)"],
   ['un rejeu ne rattrape pas l honneur', REG, '    const honore = await suisLeRdv(rdv.id, null, piece.id, resteDeLaPiece(piece), new Date());\n', '    const honore = false;\n'],
-  ['le foyer regle n honore pas', REG, 'tousHonores = (await suisLeRdv(x.rdv.id, v, x.piece.id, resteDeLaPiece(neuve), quand, true)) && tousHonores;', 'tousHonores = (await suisLeRdv(x.rdv.id, v, x.piece.id, 1, quand, true)) && tousHonores;'],
-  ['la page dit « vous pouvez partir » sans honneur', REG, 'moyen: moyenDit(tx.source), honore: !!r.honore });', 'moyen: moyenDit(tx.source), honore: true });'],
+  /* 1er décembre 2026 (A6) : le foyer passe par la porte de la base, le reste vient d'elle (`pose.resteXof`). */
+  ['le foyer regle n honore pas', REG, 'tousHonores = (await suisLeRdv(x.rdv.id, { ...v, amountXof: vp }, x.piece.id, Number(pose.resteXof) || 0, quand, true)) && tousHonores;', 'tousHonores = (await suisLeRdv(x.rdv.id, { ...v, amountXof: vp }, x.piece.id, 1, quand, true)) && tousHonores;'],
+  ['la page dit « vous pouvez partir » sans honneur', REG, 'moyen: moyenDit(tx.source), honore: !!r.honore,', 'moyen: moyenDit(tx.source), honore: true,'],
   ['la page ne sait pas que le rendez-vous est honore', REG, "  const honore = !!(apres as { honoreAuReglement?: { le?: string } }).honoreAuReglement?.le;", '  const honore = false;'],
   ['la page renonce pendant que le Trone prepare la piece', REG, "    ...(e.etat === 'sans-piece' && o.rdv?.termineParElle?.le ? { enPreparation: true } : {}),\n", ''],
   ['le foyer se regle a moitie pret', REG, "      : avecPiece.length === 0 || enPreparation ? 'sans-piece'", "      : avecPiece.length === 0 ? 'sans-piece'"],
@@ -333,7 +334,11 @@ const PANNES = [
   ['avant-apres serveur : le frein de la porte desserre', TER, "permis(ipOf(req), 'fin-regler', 20)", "permis(ipOf(req), 'fin-regler', 200)"],
   ['avant-apres serveur : avance et apres ne sont plus servis', TER, "    if (b.action === 'avance' || b.action === 'apres') return await reglerDeMaCouronne(req, b, b.action);\n", ''],
   ['avant-apres serveur : apres se juge comme avance', TER, 'return await reglerDeMaCouronne(req, b, b.action);', "return await reglerDeMaCouronne(req, b, 'avance');"],
-  ['avant-apres serveur : la transaction d avance se pose une seconde fois sur la piece du jour', REG, ' || (r.payments ?? []).some((x: any) => x?.id === `${PREFIXE_DU_VERSEMENT}${t.id}`)) {', ') {'],
+  /* « La transaction d'avance se pose une seconde fois sur la pièce du jour » : depuis le 1er décembre 2026
+     (A6, 0266), la porte de la base refuse aussi un versement que le rendez-vous de la pièce porte déjà
+     (`surLeRdv`). Retirer la garde de la fonction seule ne fait donc plus rien poser deux fois : la panne
+     vit dans verifie-une-seule-porte (« la transaction d avance se pose une seconde fois »), et l'épreuve
+     d'ici (le filet d'avance, `deja`) tient toujours. */
   ['avant-apres serveur : sans piece, plus rien ne se regle', REG, '  if (!pieceLigne) return await appliquerSansPiece(rdv, t);', "  if (!pieceLigne) return { ok: false, erreur: 'sans_piece', status: 409 };"],
   ['avant-apres serveur : la porte n est pas rejugee au reglement', REG, '    if (!sp || !sp.porte.ouverte || !sp.porte.resteXof) {', '    if (!sp) {'],
   ['avant-apres serveur : « Passe au comptoir » ignore au reglement', REG, 'passeAuComptoir: await passeAuComptoirDe(r.clientId), piece: null });', 'passeAuComptoir: false, piece: null });'],

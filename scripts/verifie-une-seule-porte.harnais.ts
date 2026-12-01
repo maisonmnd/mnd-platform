@@ -1,0 +1,624 @@
+/* UNE SEULE PORTE POUR POSER L'ARGENT SUR UNE PIÈCE, ÉPROUVÉE —
+   `node scripts/verifie-une-seule-porte.mjs [--prouve]` (1er décembre 2026,
+   audit du Trône A6, validé par Yéman).
+
+   ① LE PARTAGE, en règle pure (shared/une-seule-porte-pur) : le reste
+      d'abord, le merci CHOISI, le reste « à rapprocher », l'argent court
+      posé en partie ;
+   ② UNE TRANSACTION NE SE COMPTE QU'UNE FOIS au registre des
+      encaissements (receipts.ts) : le TPE, ses deux références, le foyer, le
+      rendez-vous réglé d'avance ; l'argent à rapprocher se montre, hors du
+      chiffre d'affaires ; un paiement sans maison se montre une fois ;
+   ③ LA PORTE DE LA BASE (0266), JOUÉE dans PGlite quand BANC_PGLITE le
+      permet, cas par cas CONTRE LE MODÈLE EN MÉMOIRE que les autres bancs
+      utilisent : mêmes réponses, mêmes lignes ; le reste et le partage sur
+      des centaines de pièces tirées au hasard ; la porte fermée à l'équipe ;
+   ④ LES VRAIES FONCTIONS `regler-la-seance` et `kkiapay-webhook`, rejouées
+      contre une base simulée : le comptoir qui encaisse pendant qu'elle
+      paie, le merci deviné, le rendez-vous qui bouge, le filet qui attend la
+      page, le foyer, la Gamme, le paiement court du filet de KkiaPay ;
+   ⑤ LE CÂBLAGE, lu dans les fichiers (le verrou, la version, la page qui dit
+      son merci, MTN et FedaPay restés sur leur chemin).
+   Les textes viennent du lanceur (PORTE_TEXTES), avec la panne posée en
+   mémoire sous `--prouve`. Sortie ASCII : la console de Windows. */
+import { readFileSync } from 'node:fs';
+import path from 'node:path';
+import { pathToFileURL } from 'node:url';
+import { partageALaPiece, transactionsPortees, aRapprocherDuRegistre } from '../src/shared/une-seule-porte-pur';
+import { resteDeLaPiece, jetonDe, type PieceLue } from '../src/shared/regler-la-seance-pur';
+import { buildReceipts, EST_ACTIVITE, type Receipt } from '../src/shared/receipts';
+import { recuDuRegistre } from '../src/shared/tpe-kkiapay-pur';
+import { verseSurLaPiece as verseEnMemoire, rangeAuRegistre as rangeEnMemoire, rpcDeLaPorte, type BaseSimulee } from './une-seule-porte.modele';
+
+type Any = any; // eslint-disable-line @typescript-eslint/no-explicit-any
+const TEXTES: Record<string, string> = JSON.parse(readFileSync(process.env.PORTE_TEXTES as string, 'utf8'));
+const lis = (f: string): string => {
+  const t = TEXTES[f];
+  if (t === undefined) throw new Error(`texte absent du lanceur : ${f}`);
+  return t.replace(/\r\n/g, '\n');
+};
+const sansCommentaires = (s: string): string => s.replace(/\/\*[\s\S]*?\*\//g, '').replace(/^\s*\/\/.*$/gm, '');
+
+let ko = 0;
+let n = 0;
+const ascii = (v: unknown): string =>
+  (JSON.stringify(v) ?? 'undefined').replace(/[^\x20-\x7e]/g, (c) => `\\u${c.charCodeAt(0).toString(16).padStart(4, '0')}`);
+const dit = (nom: string, attendu: unknown, obtenu: unknown) => {
+  n++;
+  const ok = JSON.stringify(attendu) === JSON.stringify(obtenu);
+  if (!ok) ko++;
+  console.log(`${ok ? 'OK   ' : 'ECHEC'} ${nom}${ok ? '' : ` -> ${ascii(obtenu)}`}`);
+  if (!ok) console.log(`       attendu ${ascii(attendu)}`);
+};
+/** Un JSON aux clés rangées : la base rend ses objets dans son ordre à elle. */
+const range = (v: unknown): unknown => (Array.isArray(v) ? v.map(range)
+  : v && typeof v === 'object' ? Object.fromEntries(Object.keys(v as object).sort().map((k) => [k, range((v as Any)[k])])) : v);
+
+/* ══ ① LE PARTAGE ══════════════════════════════════════════════════════ */
+const P = (m: unknown, r: unknown, c: unknown) => partageALaPiece({ montantXof: m, resteXof: r, pourboireChoisiXof: c });
+const pa = (versementXof: number, pourboireXof: number, aRapprocherXof: number, raison: string) => ({ versementXof, pourboireXof, aRapprocherXof, raison });
+dit('P1 le reste juste : soldee, sans merci', pa(12000, 0, 0, 'solde'), P(12000, 12000, 0));
+dit('P2 le merci choisi sur la page reste un merci', pa(12000, 1000, 0, 'solde'), P(13000, 12000, 1000));
+dit('P3 au-dela du merci choisi : a rapprocher, jamais un merci de plus', pa(12000, 1000, 500, 'trop_percu'), P(13500, 12000, 1000));
+dit('P4 sans merci dit, tout le surplus est a rapprocher', pa(12000, 0, 1000, 'trop_percu'), P(13000, 12000, 0));
+dit('P5 le merci ne depasse jamais ce que l argent couvre au-dela du reste', pa(12000, 300, 0, 'solde'), P(12300, 12000, 1000));
+dit('P6 un argent court se pose entier, sans merci (le reste d abord)', pa(8000, 0, 0, 'partiel'), P(8000, 12000, 1000));
+dit('P7 le franc d arrondi s absorbe, comme partageDuPaiement', pa(12000, 0, 0, 'solde'), P(11999, 12000, 0));
+dit('P8 une piece soldee ne prend rien : tout est a rapprocher', pa(0, 0, 5000, 'deja_reglee'), P(5000, 0, 1000));
+dit('P9 le reste arrondi comme la page le montre (23 499,6 -> 23 500)', pa(23500, 0, 0, 'solde'), P(23500, 23499.6, 0));
+
+/* ══ ② UNE TRANSACTION, UNE FOIS ═══════════════════════════════════════ */
+{
+  const portees = transactionsPortees({
+    pieces: [
+      { id: 'fa', payments: [{ id: 'kkia-txF-fa' }, { id: 'esp' }] },
+      { id: 'f1', payments: [{ id: 'kkia-tx1' }, { id: 'c1', trace: { kkiapay: { ref: 'rcp_7757889838121264' } } }, { id: 'c2', trace: { kkiapay: { ref: '88123456', repondSous: 'rcp_88123456' } } }] },
+    ],
+    rdvs: [{ payments: [{ id: 'kkia-txR' }] }],
+  });
+  dit('T1 portees : le foyer (sans sa piece), la piece, le TPE sous ses deux formes, le rendez-vous regle d avance ; jamais un versement en especes',
+    [true, true, true, true, true, true, true, false, false],
+    ['txF', 'tx1', '7757889838121264', 'rcp_7757889838121264', '88123456', 'rcp_88123456', 'txR', 'esp', 'tx2'].map((x) => portees.has(x)));
+  dit('T2 le registre dit ce qui est a rapprocher, ou rien', [{ xof: 1000, raison: 'trop_percu' }, null, { xof: 100, raison: 'sous_paye' }],
+    [aRapprocherDuRegistre({ aRapprocher: 'trop_percu', aRapprocherXof: 1000 }), aRapprocherDuRegistre({}), aRapprocherDuRegistre({ aRapprocher: 'sous_paye', aRapprocherXof: '100' })]);
+}
+
+const JOUR = '2026-12-01';
+const AT = `${JOUR}T09:00:00.000Z`;
+const piece = (id: string, payments: Any[], extra: Record<string, unknown> = {}): Any => ({
+  id, branchId: 'b1', kind: 'facture', number: `MND-${id}`, date: JOUR, clientId: 'c1', clientName: 'Cliente', status: 'payée',
+  lines: [{ id: 'l', label: 'Rituel', qty: 1, unitXof: 0, discountPct: 0 }], globalDiscountPct: 0, payments, theme: 'Aube', ...extra,
+});
+const enLigne = (id: string, amountXof: number, extra: Record<string, unknown> = {}): Any => ({ id, branchId: 'b1', provider: 'kkiapay', amountXof, feesXof: 0, status: 'success', at: AT, partnerId: '', ...extra });
+const registre = (o: { invoices?: Any[]; online?: Any[]; appointments?: Any[]; credits?: Any[]; recoit?: boolean }): Receipt[] => buildReceipts({
+  branchId: 'b1', invoices: o.invoices ?? [], online: o.online ?? [], appointments: o.appointments ?? [], credits: o.credits ?? [],
+  formation: [], abonnements: [], nameOf: () => 'Cliente', apptLabel: () => 'Rituel', ...(o.recoit !== undefined ? { recoitLesSansMaison: o.recoit } : {}),
+});
+const lignes = (rs: Receipt[]) => rs.map((r) => [r.id, r.kind, r.amountXof]);
+const somme = (rs: Receipt[]) => rs.reduce((s, r) => s + r.amountXof, 0);
+const activite = (rs: Receipt[]) => rs.filter((r) => EST_ACTIVITE[r.kind]).reduce((s, r) => s + r.amountXof, 0);
+{
+  const tpe = registre({
+    invoices: [piece('f1', [{ id: 'v1', date: JOUR, amountXof: 10000, method: 'Carte · KkiaPay', cashbox: 'KkiaPay', trace: { kkiapay: { ref: '77578901' } } }])],
+    online: [enLigne('77578901', 10000, { origine: 'tpe' })],
+  });
+  dit('R1 un paiement au TPE range sur sa piece ne se compte qu une fois (avant : deux)', [['r-inv-f1-v1', 'facture', 10000]], lignes(tpe));
+  const rcp = registre({
+    invoices: [piece('f1', [{ id: 'v1', date: JOUR, amountXof: 100, method: 'Carte · KkiaPay', cashbox: 'KkiaPay', trace: { kkiapay: { ref: 'rcp_7757889838121264' } } }])],
+    online: [enLigne('7757889838121264', 100, { branchId: '' })], recoit: true,
+  });
+  dit('R2 ... meme quand KkiaPay l annonce sous l autre forme (rcp_) et sans maison', [['r-inv-f1-v1', 'facture', 100]], lignes(rcp));
+  const foyer = registre({
+    invoices: [piece('fa', [{ id: 'kkia-txF-fa', date: JOUR, amountXof: 7000, method: 'KkiaPay', cashbox: 'KkiaPay' }]),
+      piece('fb', [{ id: 'kkia-txF-fb', date: JOUR, amountXof: 5000, method: 'KkiaPay', cashbox: 'KkiaPay' }], { tipXof: 1000 })],
+    online: [enLigne('txF', 13000, { partnerId: 'reg-foyer-abc' })],
+  });
+  dit('R3 le foyer : chaque piece sa part, le merci a part, la transaction une fois (avant : 13 000 de plus)', [13000, 0],
+    [somme(foyer), foyer.filter((r) => r.id.startsWith('r-pay-')).length]);
+  const avance = registre({
+    appointments: [{ id: 'r1', branchId: 'b1', clientId: 'c1', date: JOUR, payments: [{ id: 'kkia-txR', amountXof: 12000, date: JOUR, method: 'KkiaPay', cashbox: 'KkiaPay' }] }],
+    online: [enLigne('txR', 12000, { partnerId: 'reg-r1' })],
+  });
+  dit('R4 le rendez-vous regle d avance : par son versement, une fois (avant : deux)', [['r-rdv-kkia-txR', 'rituel', 12000]], lignes(avance));
+  const trop = registre({
+    invoices: [piece('f2', [{ id: 'kkia-txT', date: JOUR, amountXof: 12000, method: 'KkiaPay', cashbox: 'KkiaPay' }])],
+    online: [enLigne('txT', 13000, { partnerId: 'reg-r2', aRapprocher: 'trop_percu', aRapprocherXof: 1000 })],
+  });
+  dit('R5 un trop-percu : la piece compte son reste, les 1 000 se montrent « a rapprocher », hors du chiffre d affaires',
+    [[['r-inv-f2-kkia-txT', 'facture', 12000], ['r-rap-txT', 'a-rapprocher', 1000]], 13000, 12000, 'À rapprocher : trop-perçu en ligne'],
+    [lignes(trop), somme(trop), activite(trop), trop.find((r) => r.id === 'r-rap-txT')?.label]);
+  const court = registre({
+    appointments: [{ id: 'a1', branchId: 'b1', clientId: 'c1', clientName: 'Cliente', date: JOUR, depositXof: 25000, depositConfirmed: true, depositConfirmedAt: JOUR }],
+    online: [enLigne('txS', 100, { cibleVisee: 'a1', aRapprocher: 'sous_paye', aRapprocherXof: 100, attenduXof: 25000 })],
+  });
+  dit('R6 un paiement plus court que son du : au registre « a rapprocher », sur sa cible, sans cacher l acompte recu au comptoir',
+    [[['r-pay-txS', 'a-rapprocher', 100], ['r-dep-a1', 'acompte', 25000]], 'a1', 'À rapprocher : paiement plus court que le dû · Rituel'],
+    [lignes(court), court[0]?.apptId, court[0]?.label]);
+  const sans = (recoit?: boolean) => registre({ online: [enLigne('txN', 5000, { branchId: '' })], ...(recoit !== undefined ? { recoit } : {}) });
+  dit('R7 un paiement au TPE sans maison : a la maison principale seule, « a rapprocher » ; ailleurs, et sans le dire, rien',
+    [[['r-pay-txN', 'a-rapprocher', 5000]], 'À rapprocher : paiement au TPE KkiaPay, sur aucune pièce', [], []],
+    [lignes(sans(true)), sans(true)[0]?.label, lignes(sans(false)), lignes(sans())]);
+  const enAttente = registre({ online: [enLigne('txW', 12000, { partnerId: 'reg-r9' })] });
+  dit('R8 une seance reglee en ligne pas encore posee : comme avant (acompte, a rapprocher)', [[['r-pay-txW', 'acompte', 12000]], 'Séance réglée en ligne, à rapprocher'],
+    [lignes(enAttente), enAttente[0]?.label]);
+  const carte = registre({
+    online: [enLigne('txC', 30000, { partnerId: 'cc-x' })],
+    credits: [{ id: 'cre-cc-x', branchId: 'b1', holderType: 'carte', holderId: 'cc-x', kind: 'depot', amountXof: 30000, date: AT, cashbox: 'KkiaPay', method: 'KkiaPay' }],
+  });
+  dit('R9 une carte cadeau : par son depot d avoir, comme avant', [['r-cre-cre-cc-x', 'avoir', 30000]], lignes(carte));
+  const autre = registre({
+    invoices: [piece('f3', [{ id: 'v3', date: JOUR, amountXof: 8000, method: 'KkiaPay', cashbox: 'KkiaPay', trace: { kkiapay: { ref: 'tpa-abc123' } } }])],
+    online: [enLigne('tpa-abc123', 8000, { partnerId: 'tpa-abc123' })],
+  });
+  dit('R10 l autre montant d un TPE de poche range au comptoir : une fois (avant : deux)', [['r-inv-f3-v3', 'facture', 8000]], lignes(autre));
+  dit('R11 l argent a rapprocher n est pas du chiffre d affaires', false, EST_ACTIVITE['a-rapprocher']);
+  dit('R12 le TPE de poche ne propose pas un paiement court d un rendez-vous comme son paiement ; un vrai paiement du TPE, si',
+    [null, '77578901'], [recuDuRegistre({ id: 'txS', data: enLigne('txS', 100, { cibleVisee: 'a1', aRapprocher: 'sous_paye' }) }), recuDuRegistre({ id: '77578901', branch_id: 'b1', data: enLigne('77578901', 10000) })?.ref]);
+}
+
+/* ══ ③ LA PORTE DE LA BASE, DANS PGLITE, CONTRE LE MODÈLE ═══════════════ */
+const MIGRATION = lis('supabase/migrations/0266_une_seule_porte.sql');
+const MAISON = `
+  create role anon nologin; create role authenticated nologin; create role service_role nologin;
+  -- Comme Supabase : toute fonction neuve du schéma public est donnée d'office aux trois rôles.
+  alter default privileges in schema public grant execute on functions to anon, authenticated, service_role;
+  create function public.touch_updated_at() returns trigger language plpgsql as $$ begin new.updated_at = now(); return new; end $$;
+  create table public.invoices (id text primary key, branch_id text, data jsonb not null default '{}'::jsonb, updated_at timestamptz not null default now());
+  create table public.payments (id text primary key, branch_id text, data jsonb not null, updated_at timestamptz not null default now());
+  create table public.appointments (id text primary key, branch_id text, data jsonb, updated_at timestamptz not null default now());
+  create trigger invoices_touch before update on public.invoices for each row execute function public.touch_updated_at();
+  create trigger payments_touch before update on public.payments for each row execute function public.touch_updated_at();
+  create trigger appointments_touch before update on public.appointments for each row execute function public.touch_updated_at();
+`;
+const QUAND = '2026-12-01T10:00:00.000Z';
+const ligneV = { date: JOUR, time: '11:00', method: 'KkiaPay', cashbox: 'KkiaPay', note: 'Réglé en ligne' };
+const verse = (id: string, montantXof: number, o: Record<string, unknown> = {}): Any => ({
+  id, montantXof, pourboireChoisiXof: 0, quand: QUAND, ligne: ligneV,
+  trace: { transactionId: id.replace(/^kkia-/, ''), payeLe: QUAND, fraisXof: 0 }, defauts: { payment: 'KkiaPay', cashbox: 'KkiaPay' }, ...o,
+});
+const facture = (total: number, payments: Any[] = [], extra: Record<string, unknown> = {}): Any => ({
+  kind: 'facture', status: 'envoyée', apptId: 'r1', number: 'MND-2026-0900', lines: [{ label: 'Rituel', qty: 1, unitXof: total, discountPct: 0 }], globalDiscountPct: 0, payments, ...extra,
+});
+const tx = (id: string, amountXof: number, extra: Record<string, unknown> = {}): Any => ({ id, provider: 'kkiapay', amountXof, status: 'success', partnerId: 'reg-r1', ...extra });
+
+async function laBase(): Promise<Any> {
+  const dossier = process.env.BANC_PGLITE;
+  if (!dossier) return null;
+  try {
+    const m = await import(pathToFileURL(path.join(dossier, 'node_modules/@electric-sql/pglite/dist/index.js')).href);
+    return m?.PGlite ?? null;
+  } catch { return null; }
+}
+
+/* PGlite se croit dans un navigateur quand `window` existe (la bannière la
+   pose pour les magasins du Trône) : on la retire le temps de la base. */
+const fenetre = (globalThis as Any).window;
+const docu = (globalThis as Any).document;
+delete (globalThis as Any).window;
+delete (globalThis as Any).document;
+const PGlite = await laBase();
+if (!PGlite) {
+  console.log('SAUTE la porte jouee dans PGlite : PGlite absent (BANC_PGLITE=<dossier qui porte node_modules/@electric-sql/pglite>)');
+} else {
+  const base = new PGlite();
+  await base.exec(MAISON);
+  let erreur: string | null = null;
+  try { await base.exec(MIGRATION); } catch (e) { erreur = String((e as Error)?.message ?? e); }
+  dit('B0 la migration passe, banc interieur compris', null, erreur);
+  if (!erreur) {
+    const modele: BaseSimulee = {};
+    const un = async (q: string, p: unknown[] = []) => (await base.query(q, p)).rows[0] as Any;
+    const vide = async () => {
+      await base.exec('delete from public.invoices; delete from public.payments; delete from public.appointments;');
+      modele.invoices = []; modele.payments = []; modele.appointments = [];
+    };
+    const pose = async (table: 'invoices' | 'payments' | 'appointments', id: string, data: Any) => {
+      await base.query(`insert into public.${table} (id, branch_id, data) values ($1, 'b1', $2::jsonb)`, [id, JSON.stringify(data)]);
+      (modele[table] ??= []).push({ id, branch_id: 'b1', data: structuredClone(data), updated_at: 'm0' });
+    };
+    /* Le comptoir écrit, entre la lecture de la fonction et son appel : dans la base et dans le modèle. */
+    const ecrisAuComptoir = async (id: string, data: Any) => {
+      await base.query('update public.invoices set data = $2::jsonb where id = $1', [id, JSON.stringify(data)]);
+      const r = (modele.invoices ?? []).find((x) => x.id === id)!; r.data = structuredClone(data); r.updated_at = 'm-comptoir';
+    };
+    const lignesDe = async (table: string) => (await base.query(`select id, data from public.${table} order by id`)).rows.map((r: Any) => [r.id, range(r.data)]);
+    const lignesDuModele = (table: string) => [...(modele[table] ?? [])].sort((a, b) => String(a.id).localeCompare(String(b.id))).map((r) => [r.id, range(r.data)]);
+    /** Le même appel, dans la base et dans le modèle : mêmes réponses, mêmes lignes. Rend la réponse de la base. */
+    const lesDeux = async (nom: string, pieceId: string, v: Any): Promise<Any> => {
+      const sql = (await un('select public.verse_sur_la_piece($1, $2::jsonb) as r', [pieceId, JSON.stringify(v)])).r;
+      const js = verseEnMemoire(modele, pieceId, v, QUAND);
+      dit(`${nom} : le modele repond comme la base`, range(sql), range(js));
+      for (const t of ['invoices', 'payments']) dit(`${nom} : le modele ecrit les memes lignes (${t})`, await lignesDe(t), lignesDuModele(t));
+      return sql;
+    };
+
+    /* S1 · Le reste juste, le merci choisi. */
+    await vide();
+    await pose('invoices', 'f1', facture(12000));
+    await pose('payments', 'tx1', tx('tx1', 13000));
+    const s1 = await lesDeux('S1', 'f1', verse('kkia-tx1', 13000, { pourboireChoisiXof: 1000, registre: 'tx1', resteVuXof: 12000 }));
+    const f1 = (await un("select data from public.invoices where id = 'f1'")).data;
+    dit('S1 soldee : le versement de son reste, le merci choisi, la trace, le moyen et la caisse',
+      [true, 12000, 1000, 0, 'payée', 1000, ['kkia-tx1'], 'KkiaPay', 'KkiaPay', '11:00', { id: 'kkia-tx1', montantXof: 12000, pourboireXof: 1000, resteVuXof: 12000 }],
+      [s1.ok, s1.versementXof, s1.pourboireXof, s1.aRapprocherXof, f1.status, f1.tipXof, f1.payments.map((p: Any) => p.id), f1.payment, f1.cashbox, f1.time,
+        (({ id, montantXof, pourboireXof, resteVuXof }: Any) => ({ id, montantXof, pourboireXof, resteVuXof }))(f1.reglementsEnLigne[0])]);
+    /* S2 · Le même versement deux fois. */
+    const s2 = await lesDeux('S2', 'f1', verse('kkia-tx1', 13000, { pourboireChoisiXof: 1000, registre: 'tx1' }));
+    dit('S2 le meme versement deux fois : refuse, rien ne double (ni versement, ni merci)', [true, true, 1, 1000],
+      [s2.ok, s2.dejaVerse, (await un("select jsonb_array_length(data->'payments') as k from public.invoices where id = 'f1'")).k, (await un("select data->'tipXof' as t from public.invoices where id = 'f1'")).t]);
+
+    /* S3 · Le comptoir encaisse pendant qu'elle paie : sa ligne demeure, le surplus est à rapprocher. */
+    await vide();
+    await pose('invoices', 'f1', facture(12000));
+    await pose('payments', 'tx1', tx('tx1', 12000));
+    await ecrisAuComptoir('f1', facture(12000, [{ id: 'esp-1', amountXof: 5000, method: 'Espèces', date: JOUR }]));
+    const s3 = await lesDeux('S3', 'f1', verse('kkia-tx1', 12000, { registre: 'tx1', resteVuXof: 12000 }));
+    const p3 = (await un("select data from public.payments where id = 'tx1'")).data;
+    dit('S3 le comptoir encaisse 5 000 pendant qu elle paie 12 000 : les especes demeurent, la piece recoit 7 000, les 5 000 de plus sont a rapprocher (jamais un merci)',
+      [['esp-1', 'kkia-tx1'], [5000, 7000], 'payée', null, 5000, 'trop_percu', 5000, 'f1'],
+      [(await un("select data from public.invoices where id = 'f1'")).data.payments.map((p: Any) => p.id), (await un("select data from public.invoices where id = 'f1'")).data.payments.map((p: Any) => p.amountXof),
+        (await un("select data->>'status' as s from public.invoices where id = 'f1'")).s, (await un("select data->'tipXof' as t from public.invoices where id = 'f1'")).t,
+        s3.aRapprocherXof, p3.aRapprocher, p3.aRapprocherXof, p3.aRapprocherDe?.['kkia-tx1']?.pieceId]);
+
+    /* S4 · Deux règlements de la même pièce, l'un après l'autre (le second attend le verrou du premier, puis relit). */
+    await vide();
+    await pose('invoices', 'f1', facture(12000));
+    await pose('payments', 'txA', tx('txA', 12000));
+    await pose('payments', 'txB', tx('txB', 12000));
+    await lesDeux('S4a', 'f1', verse('kkia-txA', 12000, { registre: 'txA' }));
+    const s4 = await lesDeux('S4b', 'f1', verse('kkia-txB', 12000, { registre: 'txB', pourboireChoisiXof: 2000 }));
+    dit('S4 deux reglements de la meme piece : le second ne pose rien, tout son argent est a rapprocher (« seance deja reglee »)',
+      [0, 12000, 'deja_reglee', ['kkia-txA'], 12000, 'deja_reglee'],
+      [s4.versementXof, s4.aRapprocherXof, s4.raison, (await un("select data from public.invoices where id = 'f1'")).data.payments.map((p: Any) => p.id),
+        (await un("select data->'aRapprocherXof' as x from public.payments where id = 'txB'")).x, (await un("select data->>'aRapprocher' as x from public.payments where id = 'txB'")).x]);
+
+    /* S5 · Un argent court : posé en partie. */
+    await vide();
+    await pose('invoices', 'f1', facture(12000));
+    await pose('payments', 'tx1', tx('tx1', 8000));
+    const s5 = await lesDeux('S5', 'f1', verse('kkia-tx1', 8000, { registre: 'tx1', pourboireChoisiXof: 1000 }));
+    dit('S5 un argent court se pose en partie : 8 000 sur la piece, il reste 4 000, ni merci ni « payee »', [8000, 0, 'partiel', 4000, 'envoyée', null],
+      [s5.versementXof, s5.pourboireXof, s5.raison, s5.resteXof, (await un("select data->>'status' as s from public.invoices where id = 'f1'")).s, (await un("select data->'tipXof' as t from public.invoices where id = 'f1'")).t]);
+
+    /* S6 · La pièce annulée, la pièce introuvable : l'argent rangé, rien posé. */
+    await vide();
+    await pose('invoices', 'f1', facture(12000, [], { status: 'annulée' }));
+    await pose('payments', 'tx1', tx('tx1', 12000));
+    await pose('payments', 'tx2', tx('tx2', 9000));
+    const s6 = await lesDeux('S6a', 'f1', verse('kkia-tx1', 12000, { registre: 'tx1' }));
+    const s6b = await lesDeux('S6b', 'f-absente', verse('kkia-tx2', 9000, { registre: 'tx2' }));
+    dit('S6 une piece annulee, une piece introuvable : rien n est pose, l argent est range a rapprocher', [false, 'piece_annulee', 12000, false, 'piece_introuvable', 9000, []],
+      [s6.ok, s6.raison, s6.aRapprocherXof, s6b.ok, s6b.raison, s6b.aRapprocherXof, (await un("select data from public.invoices where id = 'f1'")).data.payments]);
+    /* S7 · La pièce revenue : le versement se pose, son ancienne entrée « à rapprocher » s'efface. */
+    await ecrisAuComptoir('f1', facture(12000));
+    await lesDeux('S7', 'f1', verse('kkia-tx1', 12000, { registre: 'tx1' }));
+    dit('S7 la piece revenue : le versement se pose, l ancienne entree « a rapprocher » s efface du registre', [['kkia-tx1'], null, null],
+      [(await un("select data from public.invoices where id = 'f1'")).data.payments.map((p: Any) => p.id), (await un("select data->'aRapprocherXof' as x from public.payments where id = 'tx1'")).x,
+        (await un("select data->'aRapprocherDe' as x from public.payments where id = 'tx1'")).x]);
+
+    /* S8 · Un surplus sans place au registre : refusé, rien n'est écrit. */
+    await vide();
+    await pose('invoices', 'f1', facture(12000));
+    const s8 = await lesDeux('S8', 'f1', verse('kkia-tx9', 13000));
+    dit('S8 un surplus sans ligne au registre pour le ranger : refuse, la piece intacte', [false, 'registre_requis', []],
+      [s8.ok, s8.raison, (await un("select data from public.invoices where id = 'f1'")).data.payments]);
+
+    /* S9 · Réglé d'avance sur le rendez-vous, puis la pièce l'a repris : jamais une seconde fois. */
+    await vide();
+    await pose('invoices', 'f1', facture(12000, [{ id: 'acompte-r1', amountXof: 12000, method: 'Acompte', date: JOUR }]));
+    await pose('appointments', 'r1', { payments: [{ id: 'kkia-txR', amountXof: 12000, date: JOUR }] });
+    await pose('payments', 'txR', tx('txR', 12000));
+    const s9 = await lesDeux('S9', 'f1', verse('kkia-txR', 12000, { registre: 'txR' }));
+    dit('S9 la transaction deja posee sur le rendez-vous ne se pose jamais sur la piece', [true, true, true, 1], [s9.ok, s9.dejaVerse, s9.surLeRdv, (await un("select jsonb_array_length(data->'payments') as k from public.invoices where id = 'f1'")).k]);
+
+    /* S10 · Le foyer : deux pièces, une transaction, chaque surplus sous sa clé. */
+    await vide();
+    await pose('invoices', 'fa', facture(7000, [], { apptId: 'ra' }));
+    await pose('invoices', 'fb', facture(5000, [{ id: 'esp', amountXof: 2000, date: JOUR }], { apptId: 'rb' }));
+    await pose('payments', 'txF', tx('txF', 13000, { partnerId: 'reg-foyer-abc' }));
+    await lesDeux('S10a', 'fa', verse('kkia-txF-fa', 7000, { registre: 'txF' }));
+    await lesDeux('S10b', 'fb', verse('kkia-txF-fb', 6000, { registre: 'txF' }));
+    const p10 = (await un("select data from public.payments where id = 'txF'")).data;
+    dit('S10 le foyer : la piece qui a recu 2 000 au comptoir ne prend que 3 000, les 3 000 de plus sont a rapprocher, sous la cle de son versement',
+      [3000, 'trop_percu', ['kkia-txF-fb'], 3000], [p10.aRapprocherXof, p10.aRapprocher, Object.keys(p10.aRapprocherDe ?? {}), (await un("select data from public.invoices where id = 'fb'")).data.payments[1].amountXof]);
+
+    /* S11 · range_au_registre : une clé une fois, zéro la retire, la somme suit. */
+    await vide();
+    await pose('payments', 'txG', tx('txG', 20000));
+    const range1 = (await un("select public.range_au_registre('txG', 'k1', 1000, 'trop_percu', '{\"le\":\"2026-12-01T10:00:00.000Z\"}'::jsonb) as r")).r;
+    const range2 = (await un("select public.range_au_registre('txG', 'k1', 1000, 'trop_percu', '{\"le\":\"2026-12-01T11:00:00.000Z\"}'::jsonb) as r")).r;
+    const range3 = (await un("select public.range_au_registre('txG', 'k2', 3000, 'deja_reglee', '{\"le\":\"2026-12-01T10:00:00.000Z\"}'::jsonb) as r")).r;
+    const range4 = (await un("select public.range_au_registre('txG', 'k2', 0, 'deja_reglee', '{}'::jsonb) as r")).r;
+    rangeEnMemoire(modele, 'txG', 'k1', 1000, 'trop_percu', { le: '2026-12-01T10:00:00.000Z' }, QUAND);
+    rangeEnMemoire(modele, 'txG', 'k1', 1000, 'trop_percu', { le: '2026-12-01T11:00:00.000Z' }, QUAND);
+    rangeEnMemoire(modele, 'txG', 'k2', 3000, 'deja_reglee', { le: '2026-12-01T10:00:00.000Z' }, QUAND);
+    rangeEnMemoire(modele, 'txG', 'k2', 0, 'deja_reglee', {}, QUAND);
+    dit('S11 le registre : une cle s ecrit une fois, la somme suit, zero retire la cle', [false, true, 4000, 1000], [range1.deja, range2.deja, range3.aRapprocherXof, range4.aRapprocherXof]);
+    dit('S11 le modele range le registre comme la base', await lignesDe('payments'), lignesDuModele('payments'));
+
+    /* S12 · La porte fermée à l'équipe, ouverte au service. */
+    const droits = await un(`select has_function_privilege('anon', 'public.verse_sur_la_piece(text, jsonb)', 'execute') as a,
+      has_function_privilege('authenticated', 'public.verse_sur_la_piece(text, jsonb)', 'execute') as e,
+      has_function_privilege('authenticated', 'public.range_au_registre(text, text, numeric, text, jsonb)', 'execute') as er,
+      has_function_privilege('service_role', 'public.verse_sur_la_piece(text, jsonb)', 'execute') as s`);
+    await base.query(`select set_config('request.jwt.claims', '{"role":"authenticated","sub":"x"}', false)`);
+    const refus = (await un("select public.verse_sur_la_piece('f1', '{\"id\":\"kkia-x\",\"montantXof\":100}'::jsonb) as r")).r;
+    await base.query(`select set_config('request.jwt.claims', '{"role":"service_role"}', false)`);
+    const service = (await un("select public.verse_sur_la_piece('f-absente', '{\"id\":\"kkia-x\",\"montantXof\":100}'::jsonb) as r")).r;
+    await base.query(`select set_config('request.jwt.claims', '', false)`);
+    dit('S12 la porte : ni anon ni l equipe ; un jeton qui n est pas le service est refuse dedans ; le service passe',
+      [false, false, false, true, 'reserve_au_serveur', 'piece_introuvable'], [droits.a, droits.e, droits.er, droits.s, refus.raison, service.raison]);
+    const reglages = (await base.query("select proname, prosecdef, array_to_string(proconfig, ' ') as c from pg_proc where proname in ('verse_sur_la_piece','range_au_registre') order by proname")).rows;
+    dit('S13 les deux portes : security definer, verrou de cinq secondes au plus', [['range_au_registre', true, true], ['verse_sur_la_piece', true, true]],
+      reglages.map((r: Any) => [r.proname, r.prosecdef, /lock_timeout=5s/.test(r.c)]));
+
+    /* S14 · Le reste et le partage, sur des pièces tirées au hasard : la base et finance.ts au franc près. */
+    let graine = 20261201;
+    const hasard = () => { graine = (graine * 1103515245 + 12345) % 2147483648; return graine / 2147483648; };
+    const parmi = <T,>(xs: T[]): T => xs[Math.floor(hasard() * xs.length)];
+    const pieces: Any[] = [];
+    for (let i = 0; i < 400; i++) {
+      const lines = Array.from({ length: 1 + Math.floor(hasard() * 4) }, () => ({
+        qty: parmi([1, 1, 2, 3, 0.5]), unitXof: parmi([0, 2500, 7000, 12345, 17999.5, Math.round(hasard() * 90000), hasard() * 50000]),
+        discountPct: parmi([0, 0, 5, 10, 12.5, 15, 33, 100]), ...(hasard() < 0.3 ? { discountXof: parmi([500, 1234.5, 99999]) } : {}),
+      }));
+      pieces.push({
+        lines, globalDiscountPct: parmi([0, 0, 5, 10, 7.5]), ...(hasard() < 0.3 ? { globalDiscountXof: parmi([1000, 2500.5]) } : {}),
+        ...(hasard() < 0.7 ? { payments: Array.from({ length: Math.floor(hasard() * 3) }, () => ({ amountXof: parmi([1000, 5000.5, Math.round(hasard() * 30000)]) })) } : {}),
+        ...(hasard() < 0.3 ? { status: parmi(['payée', 'envoyée']) } : {}),
+      });
+    }
+    const restesSql = (await base.query('select public.reste_de_la_piece(x.v) as r from jsonb_array_elements($1::jsonb) with ordinality as x(v, o) order by x.o', [JSON.stringify(pieces)])).rows.map((r: Any) => r.r);
+    const ecarts = pieces.map((p, i) => [i, restesSql[i], resteDeLaPiece(p as PieceLue)]).filter(([, a, b]) => a !== b);
+    dit('S14 le reste de 400 pieces tirees au hasard : la base et finance.ts egaux au franc, a la virgule pres', [], ecarts.slice(0, 3));
+    const cas = Array.from({ length: 400 }, () => [parmi([100, 5000, 11999, 12000, 12001, 13000, Math.round(hasard() * 40000), hasard() * 30000]),
+      parmi([0, 0.4, 0.5, 12000, 11999.5, 23499.6, hasard() * 30000]), parmi([0, 0, 500, 1000, hasard() * 3000])]);
+    const partagesSql = (await base.query('select public.partage_a_la_piece((x.v->>0)::float8, (x.v->>1)::float8, (x.v->>2)::float8) as r from jsonb_array_elements($1::jsonb) with ordinality as x(v, o) order by x.o', [JSON.stringify(cas)])).rows.map((r: Any) => range(r.r));
+    const ecartsP = cas.map((c, i) => [c, partagesSql[i], range(P(c[0], c[1], c[2]))]).filter(([, a, b]) => JSON.stringify(a) !== JSON.stringify(b));
+    dit('S15 le partage de 400 reglements tires au hasard : la base et la regle pure identiques', [], ecartsP.slice(0, 3));
+
+    /* S16 · L'essai à blanc que la mise en ligne jouera en base : il tient, et ne laisse rien. */
+    let essai = '';
+    try { await base.exec(lis('supabase/essai_0266_a_blanc.sql')); } catch (e) { essai = String((e as Error)?.message ?? e); }
+    dit('S16 l essai a blanc de la mise en ligne : « TIENT », et il ne laisse aucune ligne', ['ESSAI 0266 : TIENT. Tout est annule.', 0, 0],
+      [essai, (await un("select count(*)::int as k from public.invoices where id like 'essai-0266-%'")).k, (await un("select count(*)::int as k from public.payments where id like 'essai-0266-%'")).k]);
+  }
+  await base.close();
+}
+(globalThis as Any).window = fenetre;
+(globalThis as Any).document = docu;
+
+/* ══ ④ LES VRAIES FONCTIONS, CONTRE UNE BASE SIMULÉE ════════════════════ */
+type Row = { id?: string; branch_id?: string | null; data?: Any; updated_at?: string; [k: string]: unknown };
+const db: BaseSimulee = {};
+let tic = 0;
+let avantLaPorte: (() => void) | null = null;
+let avantLeRdv: (() => void) | null = null;
+let avantLaPiece: (() => void) | null = null;
+const litCol = (r: Row, col: string): unknown => {
+  if (!col.startsWith('data')) return r[col];
+  let x: Any = r.data;
+  for (const p of col.replace(/^data/, '').split(/->>?/).filter(Boolean)) x = x?.[p];
+  return x;
+};
+class Requete {
+  filtres: ((r: Row) => boolean)[] = [];
+  mode: 'select' | 'insert' | 'update' = 'select';
+  valeur: Any = null; lim = Infinity; seul = false; compte = false; rend = false;
+  constructor(public table: string) {}
+  select(_c?: string, o?: { count?: string; head?: boolean }) { if (this.mode !== 'select') this.rend = true; if (o?.count) this.compte = true; return this; }
+  eq(c: string, v: unknown) { this.filtres.push((r) => String(litCol(r, c) ?? '') === String(v)); return this; }
+  gte(c: string, v: unknown) { this.filtres.push((r) => String(litCol(r, c) ?? '') >= String(v)); return this; }
+  in(c: string, vs: unknown[]) { this.filtres.push((r) => vs.map(String).includes(String(litCol(r, c) ?? ''))); return this; }
+  like(c: string, motif: string) { const re = new RegExp(`^${motif.replace(/[.*+?^${}()|[\]\\]/g, '\\$&').replace(/%/g, '.*')}$`); this.filtres.push((r) => re.test(String(litCol(r, c) ?? ''))); return this; }
+  order() { return this; }
+  limit(k: number) { this.lim = k; return this; }
+  maybeSingle() { this.seul = true; return this; }
+  insert(row: Row) { this.mode = 'insert'; this.valeur = row; return this; }
+  update(o: Any) { this.mode = 'update'; this.valeur = o; return this; }
+  then(ok: (x: Any) => Any, ko2?: (e: Any) => Any) { return Promise.resolve(this.fais()).then(ok, ko2); }
+  fais(): Any {
+    const t = (db[this.table] ??= []);
+    if (this.mode === 'insert') {
+      const row = { ...structuredClone(this.valeur), updated_at: `t${++tic}` };
+      if (row.id !== undefined && t.some((r) => r.id === row.id)) return { data: null, error: { code: '23505', message: 'duplicate key' } };
+      t.push(row);
+      return { data: this.rend ? [{ id: row.id }] : null, error: null };
+    }
+    if (this.mode === 'update' && this.table === 'appointments' && avantLeRdv) { const f = avantLeRdv; avantLeRdv = null; f(); }
+    if (this.mode === 'update' && this.table === 'invoices' && avantLaPiece) { const f = avantLaPiece; avantLaPiece = null; f(); }
+    const lus = t.filter((r) => this.filtres.every((f) => f(r)));
+    if (this.mode === 'update') {
+      for (const r of lus) { Object.assign(r, structuredClone(this.valeur)); r.updated_at = `t${++tic}`; }
+      return { data: this.rend ? lus.map((r) => ({ id: r.id })) : null, error: null };
+    }
+    if (this.compte) return { count: lus.length, error: null };
+    const data = structuredClone(lus.slice(0, this.lim));
+    return { data: this.seul ? (data[0] ?? null) : data, error: null };
+  }
+}
+const porte = rpcDeLaPorte(db, () => new Date().toISOString());
+const admin = {
+  from: (t: string) => new Requete(t),
+  rpc: async (nom: string, a: Record<string, unknown>) => {
+    if (nom === 'verse_sur_la_piece' && avantLaPorte) { const f = avantLaPorte; avantLaPorte = null; f(); }
+    return porte(nom, a);
+  },
+};
+const transactions: Record<string, { status: string; amount: number; fees: number; source: string }> = {};
+const env: Record<string, string> = {
+  SUPABASE_URL: 'http://base', SERVICE_KEY: 'service', KKIAPAY_PUBLIC_KEY: 'pk', KKIAPAY_PRIVATE_KEY: 'pv', KKIAPAY_SECRET_KEY: 'sk', KKIAPAY_WEBHOOK_SECRET: 'secret-du-filet',
+};
+const fauxFetch = async (url: string, init?: { body?: string }) => {
+  if (String(url).includes('/functions/v1/push-notify')) return new Response('{"sent":0}', { status: 200 });
+  if (!String(url).includes('/api/v1/transactions/status')) return new Response('', { status: 404 });
+  const t = transactions[JSON.parse(init?.body ?? '{}').transactionId];
+  return t ? new Response(JSON.stringify(t), { status: 200 }) : new Response('{}', { status: 404 });
+};
+const charge = (fichier: string): ((req: Request) => Promise<Response>) => {
+  let h: ((req: Request) => Promise<Response>) | null = null;
+  const module = { exports: {} as Record<string, unknown> };
+  new Function('createClient', 'Deno', 'fetch', 'module', 'exports', readFileSync(fichier, 'utf8'))(
+    () => admin, { env: { get: (k: string) => env[k] }, serve: (x: typeof h) => { h = x; } }, fauxFetch, module, module.exports,
+  );
+  return h!;
+};
+const regler = charge(process.env.PORTE_REGLER as string);
+const webhook = charge(process.env.PORTE_WEBHOOK as string);
+let ip = 0;
+const appelle = async (f: (req: Request) => Promise<Response>, corps?: Record<string, unknown>, entetes: Record<string, string> = {}) => {
+  const r = await f(new Request('http://f/x', corps ? { method: 'POST', body: JSON.stringify(corps), headers: { 'x-forwarded-for': `9.9.${++ip % 250}.1`, ...entetes } } : { method: 'GET' }));
+  const texte = await r.text();
+  let c: Any = texte;
+  try { c = JSON.parse(texte); } catch { /* le filet de KkiaPay répond « ok » */ }
+  return { status: r.status, corps: c };
+};
+const J = jetonDe([3, 1, 4, 1, 5, 9, 2, 6, 5, 3, 5, 8, 9, 7]);
+const JF = jetonDe([2, 7, 1, 8, 2, 8, 1, 8, 2, 8, 4, 5, 9, 0]);
+const rdv = (id: string, extra: Record<string, unknown> = {}): Row => ({ id, branch_id: 'b1', updated_at: 't0', data: { id, branchId: 'b1', clientId: 'c1', clientName: 'Awa K.', date: JOUR, time: '10:00', status: 'honoré', ...extra } });
+const pieceDu = (id: string, rdvId: string, total: number, extra: Record<string, unknown> = {}): Row => ({
+  id, branch_id: 'b1', updated_at: 't0', data: { id, kind: 'facture', status: 'envoyée', apptId: rdvId, date: JOUR, number: `MND-${id}`, lines: [{ label: 'Rituel', qty: 1, unitXof: total, discountPct: 0 }], globalDiscountPct: 0, payments: [], ...extra },
+});
+const remplis = (o: { rdvs?: Row[]; pieces?: Row[]; payments?: Row[] } = {}) => {
+  db.appointments = o.rdvs ?? [rdv('r1', { lienDeReglement: { jeton: J, creeLe: 'x' } })];
+  db.invoices = o.pieces ?? [pieceDu('f1', 'r1', 12000)];
+  db.payments = o.payments ?? [];
+  db.clients = [{ id: 'c1', branch_id: 'b1', data: { name: 'Awa K.' } }];
+  db.edge_rate_limits = []; db.catalog_services = []; db.envois = [];
+};
+const ligneDe = (t: string, id: string): Any => (db[t] ?? []).find((r) => r.id === id)?.data;
+const regle = (txId: string, montant: number, choix: Record<string, unknown> = {}, jeton = J) => {
+  transactions[txId] = { status: 'SUCCESS', amount: montant, fees: Math.round(montant * 0.015), source: 'MTN_BENIN' };
+  return appelle(regler, { action: 'regler', jeton, transactionId: txId, ...choix });
+};
+
+remplis();
+dit('F0 la fonction dit sa version neuve', '2026-12-01-a', (await appelle(regler)).corps.version);
+/* F1 · Le comptoir encaisse 5 000 en espèces entre la lecture de la fonction et la porte. */
+remplis();
+avantLaPorte = () => { const p = db.invoices!.find((r) => r.id === 'f1')!; p.data = { ...p.data, payments: [{ id: 'esp-1', amountXof: 5000, method: 'Espèces', date: JOUR }] }; p.updated_at = 't-comptoir'; };
+const f1 = await regle('txc1', 12000, { resteVuXof: 12000 });
+dit('F1 le comptoir encaisse 5 000 pendant qu elle paie 12 000 : les especes demeurent, la piece recoit 7 000, les 5 000 de plus sont a rapprocher, jamais un merci',
+  [200, 7000, 0, 5000, ['esp-1', 'kkia-txc1'], 'payée', undefined, 5000, 'trop_percu', ['kkia-txc1'], [7000]],
+  [f1.status, f1.corps.versementXof, f1.corps.pourboireXof, f1.corps.aRapprocherXof, ligneDe('invoices', 'f1').payments.map((p: Any) => p.id), ligneDe('invoices', 'f1').status,
+    ligneDe('invoices', 'f1').tipXof, ligneDe('payments', 'txc1').aRapprocherXof, ligneDe('payments', 'txc1').aRapprocher,
+    ligneDe('appointments', 'r1').payments.map((p: Any) => p.id), ligneDe('appointments', 'r1').payments.map((p: Any) => p.amountXof)]);
+/* F2 · Sans merci dit (une page d'avant, le filet), le surplus est à rapprocher. */
+remplis();
+const f2 = await regle('txc2', 13000);
+dit('F2 sans merci dit, les 1 000 de plus sont a rapprocher : ni pourboire ni merci de l equipe', [200, 12000, 0, 1000, undefined, 1000],
+  [f2.status, f2.corps.versementXof, f2.corps.pourboireXof, f2.corps.aRapprocherXof, ligneDe('invoices', 'f1').tipXof, ligneDe('payments', 'txc2').aRapprocherXof]);
+/* F3 · Le merci choisi sur la page. */
+remplis();
+const f3 = await regle('txc3', 13000, { pourboireXof: 1000, resteVuXof: 12000 });
+dit('F3 le merci choisi sur la page reste le merci de l equipe ; rien a rapprocher', [200, 1000, 1000, undefined, undefined, 12000],
+  [f3.status, f3.corps.pourboireXof, ligneDe('invoices', 'f1').tipXof, f3.corps.aRapprocherXof, ligneDe('payments', 'txc3').aRapprocherXof, ligneDe('invoices', 'f1').reglementsEnLigne?.[0]?.resteVuXof]);
+/* F4 · Deux règlements, le même deux fois. */
+const f4 = await regle('txc4', 12000);
+const f4b = await regle('txc3', 13000, { pourboireXof: 1000 });
+dit('F4 une seance deja reglee : 409, tout l argent a rapprocher ; le meme reglement rejoue : rien ne double', [409, 'deja_reglee', 12000, 'deja_reglee', true, 1, 1000],
+  [f4.status, f4.corps.error, ligneDe('payments', 'txc4').aRapprocherXof, ligneDe('payments', 'txc4').aRapprocher, f4b.corps.deja, ligneDe('invoices', 'f1').payments.length, ligneDe('invoices', 'f1').tipXof]);
+/* F5 · Un argent court. */
+remplis();
+const f5 = await regle('txc5', 8000, { pourboireXof: 1000 });
+dit('F5 un argent court : pose en partie, la page sait qu il reste 4 000 ; le rendez-vous recoit les 8 000', [200, true, 8000, 4000, 'envoyée', [8000]],
+  [f5.status, f5.corps.partiel, f5.corps.versementXof, f5.corps.resteXof, ligneDe('invoices', 'f1').status, ligneDe('appointments', 'r1').payments.map((p: Any) => p.amountXof)]);
+/* F6 · Le rendez-vous qui bouge pendant qu'il suit sa pièce. */
+remplis();
+avantLeRdv = () => { const r = db.appointments!.find((x) => x.id === 'r1')!; r.data = { ...r.data, noteDuTrone: 'posee pendant le paiement' }; r.updated_at = 't-trone'; };
+await regle('txc6', 12000);
+dit('F6 une ecriture du Trone sur le rendez-vous pendant le reglement : relue, jamais ecrasee ; le versement suit une fois',
+  ['posee pendant le paiement', ['kkia-txc6']], [ligneDe('appointments', 'r1').noteDuTrone, ligneDe('appointments', 'r1').payments.map((p: Any) => p.id)]);
+/* F7 · Le filet laisse passer la page d'abord. */
+remplis({ payments: [{ id: 'txf', branch_id: 'b1', data: { id: 'txf', provider: 'kkiapay', amountXof: 12000, status: 'success', partnerId: 'reg-r1', at: new Date(Date.now() - 30_000).toISOString() } }] });
+const f7 = await appelle(regler, { action: 'rattraper', jeton: J });
+const f7b = (ligneDe('payments', 'txf').at = new Date(Date.now() - 10 * 60_000).toISOString(), await appelle(regler, { action: 'rattraper', jeton: J }));
+dit('F7 le filet : une transaction de trente secondes attend l appel de la page (qui sait son merci) ; dix minutes plus tard, elle se pose',
+  [0, 'a-regler', 1, 'reglee'], [f7.corps.rattrapes, f7.corps.page?.etat, f7b.corps.rattrapes, f7b.corps.page?.etat]);
+/* F8 · Le foyer, sans merci dit. */
+const foyerLien = { jeton: JF, apptIds: ['ra', 'rb'], creeLe: 'x' };
+remplis({ rdvs: [rdv('ra', { time: '09:00', lienDuFoyer: foyerLien }), rdv('rb', { time: '10:00', lienDuFoyer: foyerLien })], pieces: [pieceDu('fa', 'ra', 7000), pieceDu('fb', 'rb', 5000)] });
+const f8 = await regle('txF', 13000, {}, JF);
+dit('F8 le foyer, 13 000 pour 12 000, sans merci dit : chaque piece soldee, les 1 000 de plus a rapprocher sous la derniere, aucun merci',
+  [200, 12000, 0, 1000, 'payée', 'payée', undefined, ['kkia-txF-fb']], [f8.status, f8.corps.versementXof, f8.corps.pourboireXof, f8.corps.aRapprocherXof,
+    ligneDe('invoices', 'fa').status, ligneDe('invoices', 'fb').status, ligneDe('invoices', 'fb').tipXof, Object.keys(ligneDe('payments', 'txF').aRapprocherDe ?? {})]);
+remplis({ rdvs: [rdv('ra', { time: '09:00', lienDuFoyer: foyerLien }), rdv('rb', { time: '10:00', lienDuFoyer: foyerLien })], pieces: [pieceDu('fa', 'ra', 7000), pieceDu('fb', 'rb', 5000)] });
+const f8b = await regle('txG', 13000, { pourboireXof: 1000 }, JF);
+const merciDuFoyer = ligneDe('invoices', 'fb').tipXof;
+remplis({ rdvs: [rdv('ra', { time: '09:00', lienDuFoyer: foyerLien }), rdv('rb', { time: '10:00', lienDuFoyer: foyerLien })], pieces: [pieceDu('fa', 'ra', 7000), pieceDu('fb', 'rb', 5000)] });
+const f8c = await regle('txH', 9000, {}, JF);
+dit('F8 ... avec le merci choisi : le merci sur la derniere ; un paiement du foyer plus court que le tout : rien ne se pose, il est dit au registre', [1000, 1000, 409, 'montant', 9000, 'montant', []],
+  [f8b.corps.pourboireXof, merciDuFoyer, f8c.status, f8c.corps.error, ligneDe('payments', 'txH').aRapprocherXof, ligneDe('payments', 'txH').aRapprocher, ligneDe('invoices', 'fa').payments]);
+/* F9 · La Gamme au fauteuil, pendant que le comptoir encaisse. */
+remplis();
+db.catalog_products = [{ id: 'huile', branch_id: 'b1', data: { name: 'Huile', priceXof: 3000, stock: 5 } }];
+avantLaPiece = () => { const p = db.invoices!.find((r) => r.id === 'f1')!; p.data = { ...p.data, payments: [{ id: 'esp-2', amountXof: 2000, method: 'Espèces', date: JOUR }] }; p.updated_at = 't-comptoir'; };
+const f9 = await appelle(regler, { action: 'gamme', jeton: J, geste: 'ajouter', produitId: 'huile' });
+dit('F9 la Gamme ajoutee pendant que le comptoir encaisse : la ligne entre, les especes demeurent', [true, ['Rituel', 'Huile'], ['esp-2']],
+  [f9.corps.ok, ligneDe('invoices', 'f1').lines.map((l: Any) => l.label), ligneDe('invoices', 'f1').payments.map((p: Any) => p.id)]);
+
+/* Le filet de KkiaPay : un paiement plus court que le dû. */
+const filet = (txId: string, montant: number, etat: Record<string, unknown>) => {
+  transactions[txId] = { status: 'SUCCESS', amount: montant, fees: 0, source: 'MTN_BENIN' };
+  return appelle(webhook, { transactionId: txId, stateData: etat }, { 'x-kkiapay-secret': 'secret-du-filet' });
+};
+remplis({ rdvs: [rdv('a1', { status: 'confirmé', depositXof: 25000 })], pieces: [] });
+db.cartes_cadeaux = [{ id: 'cc-x', branch_id: 'b1', data: { id: 'cc-x', objet: 'montant', montantXof: 30000, statut: 'a-regler' } }];
+db.subscribers = []; db.academie_demandes = [];
+const w1 = await filet('txW1', 100, { partnerId: 'a1', branchId: 'b1' });
+const r1 = ligneDe('payments', 'txW1');
+dit('W1 le filet : 100 F pour un acompte de 25 000 entrent au registre « a rapprocher », sans cible, sans rien confirmer (avant : nulle part)',
+  [200, 100, '', 'a1', 25000, 'sous_paye', 100, undefined], [w1.status, r1?.amountXof, r1?.partnerId, r1?.cibleVisee, r1?.attenduXof, r1?.aRapprocher, r1?.aRapprocherXof, ligneDe('appointments', 'a1').depositConfirmed]);
+await filet('txW1', 100, { partnerId: 'a1', branchId: 'b1' });
+const w3 = await filet('txW3', 25000, { partnerId: 'a1', branchId: 'b1' });
+dit('W2 rejoue, il ne s ecrit pas deux fois ; un acompte entier se confirme comme avant', [1, 200, true, 'a1'],
+  [(db.payments ?? []).filter((p) => p.id === 'txW1').length, w3.status, ligneDe('appointments', 'a1').depositConfirmed, ligneDe('payments', 'txW3')?.partnerId]);
+await filet('txW4', 1000, { partnerId: 'cc-x', branchId: 'b1' });
+dit('W3 une carte cadeau payee trop court : au registre « a rapprocher », la carte ni reglee ni codee', ['cc-x', 'sous_paye', 'a-regler', undefined],
+  [ligneDe('payments', 'txW4')?.cibleVisee, ligneDe('payments', 'txW4')?.aRapprocher, ligneDe('cartes_cadeaux', 'cc-x').statut, ligneDe('cartes_cadeaux', 'cc-x').code]);
+
+/* ══ ⑤ LE CÂBLAGE ═════════════════════════════════════════════════════ */
+const sql = MIGRATION;
+const fonctionDe = (nom: string): string => { const a = sql.indexOf(`create or replace function public.${nom}(`); return a < 0 ? '' : sql.slice(a, sql.indexOf('end $$;', a)); };
+dit('C1 la porte tient la piece sous verrou, et le registre aussi', [true, true],
+  [/from public\.invoices where id = p_piece_id for update;/.test(fonctionDe('verse_sur_la_piece')), /from public\.payments where id = p_id for update;/.test(fonctionDe('range_au_registre'))]);
+dit('C2 la migration n ecrit aucune donnee et ne pose ni table ni declencheur', [false, false, false],
+  [/^\s*(insert into|delete from|update public\.\w+ set)/im.test(sql.replace(/create or replace function[\s\S]*?end \$\$;/g, '')), /create table/i.test(sql), /create trigger/i.test(sql)]);
+dit('C3 la migration finit par sa relecture, sous lock_timeout ; chaque porte attend un verrou cinq secondes au plus', [true, true, 2],
+  [/set local lock_timeout = '5s';/.test(sql), /-- ── 5\. CONTRÔLE[\s\S]*select p\.proname as fonction/.test(sql), (sql.match(/\nset lock_timeout = '5s'\nas \$\$/g) ?? []).length]);
+const fn = lis('supabase/functions/regler-la-seance/index.ts');
+const fnSans = sansCommentaires(fn);
+dit('C4 regler-la-seance : la piece passe par la porte ; une seule ecriture directe d une piece demeure (la Gamme), sous condition',
+  [true, 1, true, false],
+  [/admin\.rpc\('verse_sur_la_piece'/.test(fnSans), (fnSans.match(/from\('invoices'\)\.update\(/g) ?? []).length,
+    /let q = admin\.from\('invoices'\)\.update\(\{ data: \{ \.\.\.d, lines: suivantes \} \}\)\.eq\('id', piece\.id\);\s*if \(piece\.updated_at\) q = q\.eq\('updated_at', piece\.updated_at\);/.test(fnSans),
+    /pieceReglee\(\w/.test(sansCommentaires(fn.slice(fn.indexOf('// ── FIN copie de shared/regler-la-seance-pur.ts'))))]);
+dit('C5 regler-la-seance : le merci vient de la page, le surplus a sa place, le rendez-vous suit sous condition, le filet attend',
+  [true, true, true, true, true],
+  [/pourboireChoisiXof: choix\.pourboireXof/.test(fnSans), /registre: t\.id,/.test(fnSans), /const choix = choixDeLaPage\(b\);/.test(fnSans),
+    /if \(frais\.updated_at\) q = q\.eq\('updated_at', frais\.updated_at\);/.test(fnSans), (fnSans.match(/if \(tropFraiche\(d\.at\)\) continue;/g) ?? []).length === 2]);
+dit('C6 regler-la-seance dit sa version', true, /const VERSION = '2026-12-01-a';/.test(fn));
+const wh = lis('supabase/functions/kkiapay-webhook/index.ts');
+const ver = lis('supabase/functions/kkiapay-verify/index.ts');
+const ap = (t: string) => { const a = t.indexOf('async function applyPayment('); return t.slice(a, t.indexOf('\n}\n', a)); };
+dit('C7 kkiapay-webhook : la version neuve ; les deux paiements courts entrent au registre ; le jumeau applyPayment est intact',
+  [true, 2, true],
+  [/const VERSION = '2026-12-01-a';/.test(wh), (sansCommentaires(wh).match(/await noteLeSousPaiement\(admin, \{/g) ?? []).length, ap(wh).length > 500 && ap(wh) === ap(ver)]);
+const page = sansCommentaires(lis('src/apps/regler/App.tsx'));
+const auTrone = sansCommentaires(lis('src/apps/trone/routes/clients/KkiapayAuTrone.tsx'));
+const serveur = sansCommentaires(lis('src/shared/regler-la-seance-serveur.ts'));
+dit('C8 la page et le Trone disent le merci choisi et le reste vu ; un paiement partiel se relit',
+  [true, true, true, true, true],
+  [/regleLeLien\(jeton, transactionId, \{ pourboireXof: p\.pourboire \? pourboire : 0, resteVuXof: p\.resteXof \}\)/.test(page), /if \(r\.ok && r\.partiel === true\)/.test(page),
+    /regleLeLien\(prep\.jeton, transactionId, \{ pourboireXof: pourboire, resteVuXof: prep\.page\.resteXof \}\)/.test(auTrone), /r\.ok && r\.partiel === true/.test(auTrone),
+    /pourboireXof: Math\.round\(Number\(choix\.pourboireXof\)\)/.test(serveur) && /resteVuXof: Math\.round\(Number\(choix\.resteVuXof\)\)/.test(serveur)]);
+dit('C9 Encaissements : le segment « A rapprocher », et le paiement sans maison a la maison principale', [true, true],
+  [/\{ k: 'a-rapprocher', l: 'À rapprocher' \}/.test(lis('src/apps/trone/routes/finances/Encaissements.tsx')),
+    /recoitLesSansMaison = \(branches\.find\(\(b\) => b\.flagship\) \?\? branches\[0\]\)\?\.id === branch\.id;/.test(lis('src/apps/trone/routes/finances/_shared.tsx'))]);
+const mtn = sansCommentaires(lis('supabase/functions/collecte-mtn/index.ts'));
+const fp = sansCommentaires(lis('supabase/functions/mnd-pay/index.ts'));
+dit('C10 MTN et FedaPay restent sur leur chemin, deja sous condition (lot 2 : la meme porte)', [true, true, false, false],
+  [/invoices\?id=eq\.\$\{enc\(piece\.id\)\}\$\{ligne\.updated_at \? `&updated_at=eq\./.test(mtn), /updated_at/.test(fp), /verse_sur_la_piece/.test(mtn), /verse_sur_la_piece/.test(fp)]);
+
+console.log(`RESULTAT ${JSON.stringify({ ko, n })}`);
+console.log(ko ? `\n${ko} echec(s) sur ${n}.` : `\nUne seule porte : tout tient (${n} controles).`);

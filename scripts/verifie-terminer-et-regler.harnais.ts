@@ -41,6 +41,9 @@ import { EN } from '../src/apps/couronne/i18n/en';
 import {
   CHEMIN_POUR_RETROUVER, MOTS_DE_LA_RECHERCHE, billetDeLaPageLu, billetLu, codeDeLAdresse, finLue, rechercheLue, refusDit, reglementDuBillet, saisieARevoir,
 } from '../src/apps/revelateur/billet-du-rdv-pur';
+/* UNE SEULE PORTE (1er décembre 2026, A6) : regler-la-seance règle la pièce par la base
+   (`verse_sur_la_piece`, 0266) ; le modèle en mémoire lui répond (verifie-une-seule-porte le tient égal au SQL). */
+import { rpcDeLaPorte } from './une-seule-porte.modele';
 
 let ko = 0; let n = 0;
 const dit = (nom: string, attendu: unknown, obtenu: unknown) => {
@@ -492,7 +495,7 @@ class Requete {
 }
 /* Les comptes de Ma Couronne : un jeton en trois morceaux, comme un vrai. */
 const COMPTES: Record<string, string> = { 'jeton.de.awa': 'c1', 'jeton.de.sena': 'c2', 'jeton.d.adoptee': 'uid-9' };
-const admin = { from: (t: string) => new Requete(t), auth: { getUser: async (j: string) => ({ data: { user: COMPTES[j] ? { id: COMPTES[j] } : null } }) } };
+const admin = { from: (t: string) => new Requete(t), auth: { getUser: async (j: string) => ({ data: { user: COMPTES[j] ? { id: COMPTES[j] } : null } }) }, rpc: rpcDeLaPorte(db, () => new Date(maintenant).toISOString()) };
 const transactions: Record<string, { status: string; amount: number; fees: number; source: string }> = {};
 const notifications: { titre: string; corps: string; url: string; mode: string; cle: string }[] = [];
 const fauxFetch = async (url: string, init?: { body?: string; headers?: Record<string, string> }) => {
@@ -769,7 +772,8 @@ dit('la piece ecrite par le Trone : la page dit le juste reste, et terminer dit 
     (await appelle(finir, { action: 'terminer', porte: 'couronne', rdvId: 'rdv-jour' }, { cle: 'jeton.de.awa' })).corps.piecePrete]);
 maintenant = A_10H + 4 * 60_000;
 transactions.tx1 = { status: 'SUCCESS', amount: 13000, fees: 247, source: 'MTN_BENIN' };
-const paye = await appelle(regler, { action: 'regler', jeton: j1, transactionId: 'tx1' });
+/* Le merci, choisi sur sa page (1er décembre 2026, A6 : sans lui, les 1 000 seraient « à rapprocher »). */
+const paye = await appelle(regler, { action: 'regler', jeton: j1, transactionId: 'tx1', pourboireXof: 1000 });
 dit('elle regle : 12 000 sur la piece, 1 000 de merci pour l equipe, la piece soldee', [200, 12000, 1000, 'payée', 1000],
   [paye.status, paye.corps.versementXof, paye.corps.pourboireXof, db.invoices[0].data.status, db.invoices[0].data.tipXof]);
 dit('... et LE RENDEZ-VOUS PASSE HONORE, a l instant du reglement, avec la marque que le Trone suivra',
@@ -1278,7 +1282,7 @@ const remplisAvantApres = () => {
 };
 const ma = (action: 'avance' | 'apres', rdvId: string, cle = 'jeton.de.awa', ip = '2.2.2.2') => appelle(finir, { action, rdvId }, { cle, ip });
 remplisAvantApres();
-dit('avant-apres : les deux fonctions disent leur version', ['2026-11-17-a · la clé de service comparée à temps constant, son refus au journal en longueurs seules (cle-du-cron) ; le prénom d’usage entier sur le billet (« Merci, Anne-Marie ») ; régler dès maintenant depuis la page du rendez-vous (le billet dit si la porte d’avance est ouverte) ; le billet réglé porte sa facture (PDF) ; Mes RDV jusqu’à douze mois ; régler avant et après', '2026-11-26-b'], [(await appelle(finir)).corps.version, (await appelle(regler)).corps.version]);
+dit('avant-apres : les deux fonctions disent leur version', ['2026-11-17-a · la clé de service comparée à temps constant, son refus au journal en longueurs seules (cle-du-cron) ; le prénom d’usage entier sur le billet (« Merci, Anne-Marie ») ; régler dès maintenant depuis la page du rendez-vous (le billet dit si la porte d’avance est ouverte) ; le billet réglé porte sa facture (PDF) ; Mes RDV jusqu’à douze mois ; régler avant et après', '2026-12-01-a'], [(await appelle(finir)).corps.version, (await appelle(regler)).corps.version]);
 const av1 = await ma('avance', 'rdv-demain');
 const jAv = String(av1.corps.jeton);
 dit('avant-apres serveur : d avance, son compte, son rendez-vous de demain ; le reste du serveur, le lien pose une fois avec sa marque, et RIEN d autre ne bouge (ni statut, ni marque de fin, ni notification)',

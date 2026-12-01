@@ -137,7 +137,9 @@ export function MonthNav({ month, onChange }: { month: string; onChange: (mk: st
 
     Les deux écrans lisent désormais la même chose, par la même porte. */
 export function useRegistreEncaissements(): Receipt[] {
-  const { branch } = useBranch();
+  const { branch, branches } = useBranch();
+  /* Un paiement KkiaPay sans maison se montre à la maison principale seule (A6). */
+  const recoitLesSansMaison = (branches.find((b) => b.flagship) ?? branches[0])?.id === branch.id;
   const [invoices] = usePiecesDeLaMaison();
   const [online] = usePaiementsDeLaMaison();
   const [appointments] = useRdvsDeLaMaison();
@@ -161,8 +163,9 @@ export function useRegistreEncaissements(): Receipt[] {
       familleNommee: (id) => familles.find((f) => f.id === id)?.name,
       apptLabel: (a) => apptLabel(a, byId),
       horsActivite,
+      recoitLesSansMaison,
     }),
-    [branch.id, invoices, online, appointments, credits, apprenants, subscribers, clients, familles, byId, horsActivite],
+    [branch.id, invoices, online, appointments, credits, apprenants, subscribers, clients, familles, byId, horsActivite, recoitLesSansMaison],
   );
 }
 

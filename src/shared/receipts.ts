@@ -1,5 +1,6 @@
 import { invoiceReglements, sensDe, type Invoice, type Payment as OnlinePayment, type CreditMovement } from './finance';
 import type { Appointment, ApptPayment } from './agenda';
+import { aRapprocherDuRegistre, libelleARapprocher, transactionsPortees } from './une-seule-porte-pur';
 
 /* Le registre des encaissements — TOUT ce que la Maison reçoit, d'où que ça vienne.
  *
@@ -25,7 +26,7 @@ import type { Appointment, ApptPayment } from './agenda';
  * TRÉSORERIE (ce qui est ENTRÉ, pourboire compris — sur sa ligne à lui —, avoir
  * exclu). Les deux totaux diffèrent légitimement — ne jamais les faire coïncider. */
 
-export type ReceiptKind = 'facture' | 'rituel' | 'acompte' | 'formation' | 'abonnement' | 'avoir' | 'pourboire' | 'hors-activite';
+export type ReceiptKind = 'facture' | 'rituel' | 'acompte' | 'formation' | 'abonnement' | 'avoir' | 'pourboire' | 'hors-activite' | 'a-rapprocher';
 
 /* ══ LES GENRES QUI SONT DU CHIFFRE D'AFFAIRES — 11 septembre 2026 ═══
    Le registre mesure la TRÉSORERIE : tout ce qui entre, y compris ce qui
@@ -37,6 +38,11 @@ export type ReceiptKind = 'facture' | 'rituel' | 'acompte' | 'formation' | 'abon
 export const EST_ACTIVITE: Record<ReceiptKind, boolean> = {
   facture: true, rituel: true, acompte: true, formation: true, abonnement: true,
   avoir: true, pourboire: false, 'hors-activite': false,
+  /* L'ARGENT « À RAPPROCHER » (1er décembre 2026, audit A6) : entré chez
+     KkiaPay, il n'est rattaché à rien, ou il dépasse ce qui était dû. Il est
+     au registre (la trésorerie), pas encore au chiffre d'affaires : la
+     direction le rattache, ou le rend. */
+  'a-rapprocher': false,
 };
 
 /** LE BOCAL DES POURBOIRES — un nom, à UN seul endroit. Ce n'est pas une
@@ -79,6 +85,7 @@ const LABEL_KIND: Record<ReceiptKind, string> = {
   abonnement: 'Abonnement',
   avoir: 'Dépôt d’avoir',
   pourboire: 'Pourboire',
+  'a-rapprocher': 'À rapprocher',
 };
 export const receiptKindLabel = (k: ReceiptKind): string => LABEL_KIND[k];
 
@@ -193,6 +200,12 @@ export type ReceiptSources = {
     /** ABSENT = entrée (les lignes du premier jour). Voir `sensDe`. */
     sens?: 'entree' | 'sortie';
   }[];
+  /** CETTE MAISON REÇOIT LES PAIEMENTS SANS MAISON (1er décembre 2026, A6) :
+      un paiement au TPE KkiaPay que KkiaPay annonce sans rien (ni cible, ni
+      maison) n'apparaissait nulle part. La maison principale (`flagship`,
+      sinon la première) le montre « à rapprocher » ; les autres, non — il
+      ne se compte qu'une fois. Absent : comme avant, il ne paraît pas. */
+  recoitLesSansMaison?: boolean;
 };
 
 export function buildReceipts(s: ReceiptSources): Receipt[] {
@@ -281,10 +294,42 @@ export function buildReceipts(s: ReceiptSources): Receipt[] {
 
   /* ② Acomptes réglés EN LIGNE — la preuve est la transaction elle-même. */
   const onlineByAppt = new Set<string>();
-  const versementsBoutique = new Set<string>();
-  for (const i of s.invoices) for (const v of i.payments ?? []) if (v.id.startsWith('kkia-')) versementsBoutique.add(v.id);
+  /* UNE TRANSACTION NE SE COMPTE QU'UNE FOIS (1er décembre 2026, A6). Une
+     pièce ou un rendez-vous qui la porte déjà la compte (①, ②bis) : le
+     versement kkia-<transaction> d'une pièce, de la Boutique ou d'un
+     rendez-vous réglé d'avance, kkia-<transaction>-<pièce> d'un foyer, la
+     référence d'un TPE KkiaPay rangée dans la trace du versement (« C'est
+     son paiement », sous ses deux formes). Avant, seuls les versements
+     kkia-<transaction> d'une pièce étaient reconnus : le foyer, le rendez-
+     vous réglé d'avance et le TPE se comptaient deux fois. */
+  const portees = transactionsPortees({ pieces: s.invoices, rdvs: s.appointments });
   for (const p of s.online) {
-    if (p.branchId !== s.branchId || p.status !== 'success') continue;
+    if (p.status !== 'success') continue;
+    /* SANS MAISON (un TPE KkiaPay que KkiaPay annonce sans rien) : à la maison principale seule. */
+    const sansMaison = !String(p.branchId ?? '').trim();
+    if (sansMaison ? !s.recoitLesSansMaison : p.branchId !== s.branchId) continue;
+    const marque = aRapprocherDuRegistre(p);
+    const cibleVisee = String(p.cibleVisee ?? p.partnerId ?? '').trim();
+    const seanceVisee = cibleVisee.startsWith('reg-') ? cibleVisee.slice(4) : '';
+    const apptVise = s.appointments.find((a) => a.id === (seanceVisee || cibleVisee));
+    const ligneARapprocher = (id: string, amountXof: number, raison: string): Receipt => ({
+      id, kind: 'a-rapprocher', date: (p.at ?? '').slice(0, 10),
+      clientId: p.clientId ?? apptVise?.clientId,
+      clientName: apptVise?.clientName ?? s.nameOf(p.clientId ?? apptVise?.clientId),
+      amountXof,
+      method: `KkiaPay${p.method ? ` · ${p.method === 'CARD' ? 'carte' : 'Mobile Money'}` : ''}`,
+      cashbox: 'KkiaPay', ref: p.id,
+      label: `${libelleARapprocher(raison)}${apptVise ? ` · ${s.apptLabel(apptVise)}` : ''}`,
+      ...(apptVise ? { apptId: apptVise.id } : {}),
+      ...(p.at && !Number.isNaN(new Date(p.at).getTime()) ? { heure: new Date(p.at).toTimeString().slice(0, 5) } : {}),
+    });
+    /* PORTÉE PAR UNE PIÈCE OU UN RENDEZ-VOUS : ils la comptent. Il ne reste
+       ici que ce que la base a rangé à part (un trop-perçu, la part d'une
+       pièce déjà réglée). Ni effaçable ici : le versement, lui, vit sur la pièce. */
+    if (portees.has(p.id)) {
+      if (marque && marque.xof > 0) out.push(ligneARapprocher(`r-rap-${p.id}`, Math.min(marque.xof, p.amountXof), marque.raison));
+      continue;
+    }
     /* UNE CARTE CADEAU RÉGLÉE EN LIGNE (`cc-…`, 2 octobre 2026) entre au
        registre par son DÉPÔT D'AVOIR (⑥), dans la caisse KkiaPay, qui dit
        la carte et pour qui. Le paiement KkiaPay qui l'a réglée la compterait
@@ -296,13 +341,23 @@ export function buildReceipts(s: ReceiptSources): Receipt[] {
        trop tôt, seule la fonction de rappel l'a vu), la transaction reste
        ici, « à rapprocher » : on ne perd jamais un franc reçu. */
     const commandeId = p.partnerId?.startsWith('cmd-') ? p.partnerId.slice(4) : '';
-    if (commandeId && versementsBoutique.has(`kkia-${p.id}`)) continue;
     /* UNE SÉANCE RÉGLÉE DEPUIS SON TÉLÉPHONE (`reg-<rendez-vous>`, 25 octobre
        2026) : même règle que la Boutique. Le versement kkia-… que la fonction
        `regler-la-seance` pose sur la pièce entre par elle (①) ; tant qu'il
        n'y est pas, la transaction reste ici, à rapprocher. */
     const seanceId = p.partnerId?.startsWith('reg-') ? p.partnerId.slice(4) : '';
-    if (seanceId && versementsBoutique.has(`kkia-${p.id}`)) continue;
+    /* RANGÉE « À RAPPROCHER » PAR LA BASE, OU RATTACHÉE À RIEN (1er décembre
+       2026, A6) : un paiement plus court que son dû (sa cible gardée à part),
+       une séance déjà réglée, un TPE KkiaPay que personne n'a rangé sur une
+       pièce. Entière, à la trésorerie ; hors du chiffre d'affaires tant que
+       la direction ne l'a pas rattachée. */
+    if (marque || !String(p.partnerId ?? '').trim()) {
+      out.push({
+        ...ligneARapprocher(`r-pay-${p.id}`, p.amountXof, marque?.raison ?? ''),
+        ...(!marque ? { label: p.origine === 'tpe' || sansMaison ? 'À rapprocher : paiement au TPE KkiaPay, sur aucune pièce' : 'À rapprocher : paiement en ligne, sur aucune pièce' } : {}),
+      });
+      continue;
+    }
     if (p.partnerId) onlineByAppt.add(p.partnerId);
     const appt = s.appointments.find((a) => a.id === (seanceId || p.partnerId));
     out.push({

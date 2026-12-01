@@ -73,7 +73,16 @@ export const laGamme = (jeton: string) => appel({ action: 'gamme', jeton, geste:
 export const ajouteALaGamme = (jeton: string, produitId: string) => appel({ action: 'gamme', jeton, geste: 'ajouter', produitId });
 export const retireDeLaGamme = (jeton: string, produitId: string) => appel({ action: 'gamme', jeton, geste: 'retirer', produitId });
 export const rattrapeLeLien = (jeton: string) => appel({ action: 'rattraper', jeton });
-export const regleLeLien = (jeton: string, transactionId: string) => appel({ action: 'regler', jeton, transactionId });
+/** UNE SEULE PORTE (1er décembre 2026, A6) : la page dit le merci qu'elle a
+    choisi et le reste qu'elle affichait ; la base en juge, sous le verrou de
+    la pièce. Sans merci dit, ce qui dépasse le reste est « à rapprocher »,
+    jamais un pourboire deviné. Une fonction d'avant ignore ces deux champs. */
+export const regleLeLien = (jeton: string, transactionId: string, choix?: { pourboireXof?: number; resteVuXof?: number }) =>
+  appel({
+    action: 'regler', jeton, transactionId,
+    ...(choix && Number(choix.pourboireXof) > 0 ? { pourboireXof: Math.round(Number(choix.pourboireXof)) } : {}),
+    ...(choix && Number.isFinite(Number(choix.resteVuXof)) ? { resteVuXof: Math.round(Number(choix.resteVuXof)) } : {}),
+  });
 /** LE SCEAU POSÉ — 22 novembre 2026. La page dit le moyen qu'elle a choisi ;
     la fonction le note sur le lien, le Trône voit « Elle règle » à l'instant.
     Ni montant, ni nom : l'argent ne s'écrit qu'à la confirmation de MTN ou de

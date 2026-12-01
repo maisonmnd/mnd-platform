@@ -164,7 +164,8 @@ dit('... l etat de KkiaPay : sa cle, le serveur et le reseau, une panne retenue 
   enc.includes("const etatKkiapay = !kkiapayPeutSOuvrir() ? { ouvert: false, pourquoi: 'la clé KkiaPay n’est pas posée au Trône' } : !supabase || (typeof navigator !== 'undefined' && navigator.onLine === false) ? { ouvert: false, pourquoi: 'le Trône est hors ligne' } : kkiaPanneLe !== null && Date.now() - kkiaPanneLe < PANNE_RETENUE_MS"));
 dit('les panneaux KkiaPay passent par le lien Regler : le jeton pose, la page lue, le paiement rendu au serveur ; jamais d argent ecrit par le Trone', [true, true, true, false, false],
   [KK.includes('const jeton = poseLeLienDeReglement(rdvId);'), KK.includes('const r = await lisLeLien(jeton);'),
-    KK.includes('const r = await regleLeLien(prep.jeton, transactionId);'), /invoicesStore|setInvoices|paymentsStore|\.payments\s*=/.test(KK), /appointmentsStore\.set/.test(KK)]);
+    /* 1er décembre 2026 (A6) : le merci du comptoir et le reste lu voyagent avec la transaction. */
+    /const r = await regleLeLien\(prep\.jeton, transactionId[,)]/.test(KK), /invoicesStore|setInvoices|paymentsStore|\.payments\s*=/.test(KK), /appointmentsStore\.set/.test(KK)]);
 dit('... une fenetre KkiaPay remplacee ne touche plus l ecran ; le QR se voit regle sur la piece, ou relu au serveur', [true, true, true],
   [KK.includes('const encore = () => vivant.current && tour.current === n;'), KK.includes("if (etat.k === 'qr' && lu.etat === 'reglee' && regleEnLigne === null) setRegleEnLigne(lu.recuXof);"),
     KK.includes("if (vivant.current && r.page?.etat === 'reglee') setRegleEnLigne(r.page.recuXof);")]);

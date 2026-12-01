@@ -25,6 +25,10 @@ import { motDuFoyer } from '../src/shared/facture-du-foyer-pur';
 import { DEVISE_COMPLETE } from '../src/shared/identite';
 // @ts-expect-error module .mjs sans types
 import { copieAttendue, copieDuServeur } from './regler-copie-serveur.mjs';
+/* UNE SEULE PORTE (1er décembre 2026, A6) : la pièce se règle par la base
+   (`verse_sur_la_piece`, 0266) ; le modèle en mémoire lui répond ici,
+   verifie-une-seule-porte le tient égal au vrai SQL. */
+import { rpcDeLaPorte } from './une-seule-porte.modele';
 import { readFileSync } from 'node:fs';
 import path from 'node:path';
 
@@ -210,9 +214,9 @@ const lit = (r: Row, col: string): unknown => {
 class Requete {
   filtres: ((r: Row) => boolean)[] = [];
   mode: 'select' | 'insert' | 'update' = 'select';
-  valeur: any = null; lim = Infinity; seul = false; compte = false; tete = false;
+  valeur: any = null; lim = Infinity; seul = false; compte = false; tete = false; rend = false;
   constructor(public table: string) {}
-  select(_c?: string, o?: { count?: string; head?: boolean }) { if (o?.count) this.compte = true; if (o?.head) this.tete = true; return this; }
+  select(_c?: string, o?: { count?: string; head?: boolean }) { if (this.mode === 'update') this.rend = true; if (o?.count) this.compte = true; if (o?.head) this.tete = true; return this; }
   eq(c: string, v: unknown) { this.filtres.push((r) => String(lit(r, c) ?? '') === String(v)); return this; }
   gte(c: string, v: unknown) { this.filtres.push((r) => String(lit(r, c) ?? '') >= String(v)); return this; }
   limit(k: number) { this.lim = k; return this; }
@@ -229,13 +233,13 @@ class Requete {
       return { error: null };
     }
     const lus = t.filter((r) => this.filtres.every((f) => f(r)));
-    if (this.mode === 'update') { for (const r of lus) Object.assign(r, structuredClone(this.valeur)); return { error: null }; }
+    if (this.mode === 'update') { for (const r of lus) Object.assign(r, structuredClone(this.valeur)); return { data: this.rend ? lus.map((r) => ({ id: r.id })) : null, error: null }; }
     if (this.compte) return { count: lus.length, error: null };
     const data = structuredClone(lus.slice(0, this.lim));
     return { data: this.seul ? (data[0] ?? null) : data, error: null };
   }
 }
-const admin = { from: (t: string) => new Requete(t) };
+const admin = { from: (t: string) => new Requete(t), rpc: rpcDeLaPorte(db, () => new Date().toISOString()) };
 const transactions: Record<string, { status: string; amount: number; fees: number; source: string }> = {};
 let handler: ((req: Request) => Promise<Response>) | null = null;
 const env: Record<string, string> = { SUPABASE_URL: 'http://base', SERVICE_KEY: 'service', KKIAPAY_PUBLIC_KEY: 'pk', KKIAPAY_PRIVATE_KEY: 'pv', KKIAPAY_SECRET_KEY: 'sk' };
@@ -262,15 +266,16 @@ const remplis = () => {
 };
 remplis();
 const sante = await appelle();
-dit('GET : la version et les secrets en booleens, sans valeur', ['2026-11-26-b',{ public: true, private: true, secret: true, service: true }], [sante.corps.version, sante.corps.secrets]);
+dit('GET : la version et les secrets en booleens, sans valeur', ['2026-12-01-a',{ public: true, private: true, secret: true, service: true }], [sante.corps.version, sante.corps.secrets]);
 const lu = await appelle({ action: 'lire', jeton: j });
 dit('lire : le juste reste et le prenom, et la premiere ouverture se note sur le rendez-vous',
   [200, 'a-regler', 23500, 'Awa', true], [lu.status, lu.corps.page?.etat, lu.corps.page?.resteXof, lu.corps.page?.prenom, !!db.appointments[0].data.lienDeReglement.ouvertLe]);
 dit('lire : un jeton mal forme se refuse, un jeton inconnu ne dit rien', [400, 'introuvable'], [(await appelle({ action: 'lire', jeton: 'abc' })).status, (await appelle({ action: 'lire', jeton: jetonDe(new Array(14).fill(5)) })).corps.page?.etat]);
 transactions.tx1 = { status: 'SUCCESS', amount: 24500, fees: 466, source: 'MTN_BENIN' };
-const r1 = await appelle({ action: 'regler', jeton: j, transactionId: 'tx1' });
+/* 1er décembre 2026 (A6) : la page dit le merci qu'elle a choisi ; sans lui, les 1 000 seraient « à rapprocher » (verifie-une-seule-porte). */
+const r1 = await appelle({ action: 'regler', jeton: j, transactionId: 'tx1', pourboireXof: 1000, resteVuXof: 23500 });
 const f1 = () => db.invoices[0].data;
-dit('regler : 23 500 sur la piece, 1 000 de pourboire, la piece soldee, le registre a la reference du rendez-vous',
+dit('regler : 23 500 sur la piece, 1 000 de pourboire (choisi sur la page), la piece soldee, le registre a la reference du rendez-vous',
   [200, 23500, 1000, 'payée', 1000, 'reg-rdv-1'], [r1.status, r1.corps.versementXof, r1.corps.pourboireXof, f1().status, f1().tipXof, db.payments.find((p) => p.id === 'tx1')?.data?.partnerId]);
 dit('... le rendez-vous recoit le meme versement et le lien dit paye', [['ac', 'kkia-tx1'], true], [db.appointments[0].data.payments.map((p: any) => p.id), !!db.appointments[0].data.lienDeReglement.payeLe]);
 const r2 = await appelle({ action: 'regler', jeton: j, transactionId: 'tx1' });
@@ -285,9 +290,11 @@ transactions.txA = { status: 'SUCCESS', amount: 23500, fees: 0, source: 'MTN_BEN
 dit('une transaction d une autre cible ne regle pas cette seance', [409, 'transaction_deja_utilisee', undefined], [(await appelle({ action: 'regler', jeton: j, transactionId: 'txA' })).status, (await appelle({ action: 'regler', jeton: j, transactionId: 'txA' })).corps.error, f1().tipXof]);
 transactions.txB = { status: 'SUCCESS', amount: 20000, fees: 0, source: 'MTN_BENIN' };
 const r4 = await appelle({ action: 'regler', jeton: j, transactionId: 'txB' });
-dit('un argent qui ne couvre pas ne pose rien sur la piece', [409, 'montant', 1], [r4.status, r4.corps.error, f1().payments.length]);
+/* 1er décembre 2026 (A6, une seule porte) : un argent plus court que le reste se pose en partie, la page relit ce qui reste. */
+dit('un argent qui ne couvre pas se pose en partie : 20 000 sur la piece, il reste 3 500, la page le sait', [200, true, 2, 20000, 3500, 'envoyée'],
+  [r4.status, r4.corps.partiel, f1().payments.length, r4.corps.versementXof, r4.corps.resteXof, f1().status]);
 transactions.txC = { status: 'FAILED', amount: 23500, fees: 0, source: 'MTN_BENIN' };
-dit('une transaction echouee ne pose rien', [402, 1], [(await appelle({ action: 'regler', jeton: j, transactionId: 'txC' })).status, f1().payments.length]);
+dit('une transaction echouee ne pose rien (les deux versements d avant restent seuls)', [402, 2], [(await appelle({ action: 'regler', jeton: j, transactionId: 'txC' })).status, f1().payments.length]);
 remplis();
 db.payments.push({ id: 'txF', branch_id: 'b1', data: { id: 'txF', partnerId: 'reg-rdv-1', amountXof: 23500, feesXof: 446, method: 'MTN_BENIN', status: 'success', provider: 'kkiapay' } });
 const filet = await appelle({ action: 'rattraper', jeton: j });
@@ -324,7 +331,7 @@ dit('le foyer : un seul reste (37 000 + 7 000), les deux tetes dans l ordre de l
 dit('... la premiere ouverture se note sur chaque rendez-vous du foyer', [true, true],
   [!!db.appointments.find((a) => a.id === 'rdv-a')?.data.lienDuFoyer.ouvertLe, !!db.appointments.find((a) => a.id === 'rdv-b')?.data.lienDuFoyer.ouvertLe]);
 transactions.txF1 = { status: 'SUCCESS', amount: 45000, fees: 855, source: 'MTN_BENIN' };
-const rf = await appelle({ action: 'regler', jeton: jf, transactionId: 'txF1' });
+const rf = await appelle({ action: 'regler', jeton: jf, transactionId: 'txF1', pourboireXof: 1000 });
 const fa = () => db.invoices.find((x) => x.id === 'fa')!.data;
 const fb = () => db.invoices.find((x) => x.id === 'fb')!.data;
 dit('regler le foyer : chaque piece recoit son reste et se solde, le pourboire (1 000) sur la derniere, le registre a la reference du foyer',

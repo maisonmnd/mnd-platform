@@ -44,6 +44,11 @@ export function recuDuRegistre(row: { id?: unknown; branch_id?: unknown; data?: 
   const d = (row?.data ?? {}) as Record<string, unknown>;
   if (String(d.provider ?? '') !== 'kkiapay') return null;
   if (String(d.status ?? 'success') !== 'success') return null;
+  /* UN PAIEMENT EN LIGNE PLUS COURT QUE SON DÛ (1er décembre 2026, A6) :
+     `kkiapay-webhook` l'inscrit sans cible pour qu'il ne confirme rien, la
+     cible gardée à part. Ce n'est pas un paiement du TPE : il est « à
+     rapprocher », aux encaissements. */
+  if (String(d.cibleVisee ?? '').trim()) return null;
   const cible = String(d.partnerId ?? '').trim();
   const estUnAutre = cible.startsWith(PREFIXE_DE_L_AUTRE_DU_TPE);
   if (cible && !estUnAutre) return null;

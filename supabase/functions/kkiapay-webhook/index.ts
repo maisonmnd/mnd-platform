@@ -39,8 +39,10 @@ const KKIA_VERIFY_PATH = '/api/v1/transactions/status';
     contrat passe par `verse_sur_l_abonnement` (0138), au contrat ET à sa
     pièce ; le dû se relit sur les deux. 17 novembre 2026 : le secret de
     KkiaPay comparé à temps constant, son refus au journal en longueurs
-    seules (⟨cle-du-cron⟩). */
-const VERSION = '2026-11-17-a';
+    seules (⟨cle-du-cron⟩). 1er décembre 2026 (audit A6) : un paiement plus
+    court que le dû n'est plus accusé en silence, il entre au registre « à
+    rapprocher » (`noteLeSousPaiement`), sans rien confirmer. */
+const VERSION = '2026-12-01-a';
 
 /* ── CE QUE LE CONTRAT ATTEND — 20 octobre 2026 (le parcours de l'abonnée) ──
    Le dû d'un abonnement est ce qui reste de la plus vieille échéance pas
@@ -295,6 +297,41 @@ async function applyPayment(admin: any, opts: {
   return true;
 }
 
+/* ══ UN PAIEMENT PLUS COURT QUE LE DÛ — 1er décembre 2026 (audit A6) ══════
+   Avant, il était accusé (200, KkiaPay cesse de rappeler) sans rien écrire :
+   l'argent était chez KkiaPay et nulle part à la Maison. Il entre désormais
+   au registre `payments`, à SON montant, et rien n'est confirmé (ni
+   l'acompte, ni le contrat, ni la carte, ni l'inscription) :
+     · `partnerId` reste VIDE et la cible se garde à part (`cibleVisee`) :
+       aucune porte qui lit le registre par sa cible (l'acompte, le contrat
+       déjà inscrit de kkiapay-verify, la carte) ne le prendra pour un
+       paiement complet, et un rejeu d'`applyPayment` n'y pose rien (la
+       cible inscrite n'est pas la sienne) ;
+     · « à rapprocher » est écrit dans la forme de `range_au_registre`
+       (0266) : `aRapprocherDe.sous_paye`, `aRapprocherXof`, `aRapprocher`.
+       Le registre des encaissements le montre, la direction le rapproche.
+   Écrit une fois : un second appel trouve la ligne et n'y touche pas. */
+async function noteLeSousPaiement(admin: any, o: {
+  transactionId: string; tx: KkiaTransaction; partnerId: string; branchId: string; clientId?: string; attenduXof: number;
+}): Promise<void> {
+  const amount = Math.round(Number(o.tx.amount ?? 0));
+  const fees = Math.round(Number(o.tx.fees ?? 0));
+  const at = new Date().toISOString();
+  const attendu = Math.max(0, Math.round(Number(o.attenduXof) || 0));
+  const { error } = await admin.from('payments').insert({
+    id: o.transactionId,
+    branch_id: o.branchId,
+    data: {
+      id: o.transactionId, branchId: o.branchId, provider: 'kkiapay', amountXof: amount, feesXof: fees,
+      method: o.tx.source ?? undefined, partnerId: '', cibleVisee: o.partnerId, attenduXof: attendu,
+      clientId: o.clientId, status: 'success', at,
+      aRapprocher: 'sous_paye', aRapprocherXof: amount,
+      aRapprocherDe: { sous_paye: { cible: o.partnerId, attenduXof: attendu, xof: amount, raison: 'sous_paye', le: at } },
+    },
+  });
+  if (error && error.code !== '23505') throw new Error(error.message);
+}
+
 /* ══ LA CARTE CADEAU RÉGLÉE — 2 octobre 2026 ═══════════════════════════
    JUMELLE À L'IDENTIQUE dans kkiapay-verify et kkiapay-webhook (le harnais
    `verifie-cartes-cadeaux` compare les deux copies, et l'alphabet avec celui
@@ -419,8 +456,9 @@ Deno.serve(async (req) => {
     // LE MONTANT ATTENDU VIENT DU SERVEUR — 24 août 2026 (audit), jumeau du
     // contrôle de kkiapay-verify. On lit le dû SUR ce qui est réglé. Un paiement
     // réel INFÉRIEUR (100 F pour un acompte de 25 000 F) ne confirme rien : on
-    // accuse réception (200, KkiaPay cesse de retenter) sans rien créditer, et
-    // le comptoir rapprochera via le tableau KkiaPay.
+    // accuse réception (200, KkiaPay cesse de retenter) sans rien créditer ;
+    // depuis le 1er décembre 2026, il entre au registre « à rapprocher »
+    // (`noteLeSousPaiement`), et la direction le voit aux encaissements.
     const paid = Math.round(Number(tx.amount ?? 0));
     /* LA CARTE CADEAU (`cc-…`) — 2 octobre 2026. Même lecture que
        kkiapay-verify : le montant de la commande déposée, jamais le corps, et
@@ -430,6 +468,10 @@ Deno.serve(async (req) => {
       const attendu = Math.round(Number(cc?.data?.montantXof ?? 0));
       if (!cc || cc.data?.objet !== 'montant' || attendu <= 0 || paid + 1 < attendu) {
         console.log(`kkiapay-webhook ${VERSION}: carte ${partnerId} non reglee (${paid} pour ${attendu})`);
+        /* Un argent réel, plus court que la carte : au registre, « à rapprocher » (1er décembre 2026). */
+        if (cc && paid > 0 && attendu > 0 && paid + 1 < attendu) {
+          await noteLeSousPaiement(admin, { transactionId, tx, partnerId, branchId: branchId || String(cc.branch_id ?? ''), clientId: state?.clientId, attenduXof: attendu });
+        }
         return new Response('ok', { status: 200 });
       }
       if (!branchId) branchId = String(cc.branch_id ?? '');
@@ -471,7 +513,9 @@ Deno.serve(async (req) => {
         }
       }
       if (expected > 0 && paid + 1 < expected) {
-        console.log(`kkiapay-webhook ${VERSION}: ${transactionId} sous-payé (${paid} < ${expected}), non confirmé`);
+        console.log(`kkiapay-webhook ${VERSION}: ${transactionId} sous-payé (${paid} < ${expected}), non confirmé, au registre à rapprocher`);
+        /* Jamais un « ok » muet (1er décembre 2026) : l'argent entre au registre, rien n'est confirmé. */
+        if (paid > 0) await noteLeSousPaiement(admin, { transactionId, tx, partnerId, branchId, clientId: state?.clientId, attenduXof: expected });
         return new Response('ok', { status: 200 });
       }
     }
