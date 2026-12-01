@@ -34,12 +34,14 @@ import { depotPropre } from '../src/shared/depot-de-la-consultation-pur';
 import type { Bande } from '../src/apps/revelateur/prix-calibre';
 
 let n = 0;
+/* Les échecs se comptent ici : PGlite remet `process.exitCode` à zéro en se fermant. */
+let ko = 0;
 const ascii = (v: unknown): string =>
   (JSON.stringify(v) ?? 'undefined').replace(/[^\x20-\x7e]/g, (c) => `\\u${c.charCodeAt(0).toString(16).padStart(4, '0')}`);
 const dit = (nom: string, attendu: unknown, obtenu: unknown) => {
   n++;
   const ok = JSON.stringify(attendu) === JSON.stringify(obtenu);
-  if (!ok) process.exitCode = 1;
+  if (!ok) ko++;
   console.log(`${ok ? 'OK   ' : 'ECHEC'} ${nom}${ok ? '' : ` -> ${ascii(obtenu)}`}`);
   if (!ok) console.log(`       attendu ${ascii(attendu)}`);
 };
@@ -496,7 +498,7 @@ else {
       regleDeLaDirection.soucis, ['bs-001', 'bs-souci-reprendre', 'bs-souci-zone', 'bs-012', 'bs-021', 'bs-011'], 'Mes mots à moi',
     ], [trois.mnd_envies.data.soucis, trois.mnd_besoins.data.besoins.map((x: { id: string }) => x.id), trois.mnd_besoins.data.besoins[1].mots]);
   } catch (e) {
-    process.exitCode = 1;
+    ko++;
     console.log(`ECHEC PGlite : le reglage ne se joue pas : ${String((e as Error)?.message ?? e).split('\n')[0]}`);
   } finally {
     try { await db.close(); } catch { /* deja fermee */ }
@@ -504,5 +506,6 @@ else {
 }
 
 console.log(`\n${n} verifications.`);
-if (process.exitCode) console.log('ECHEC : le site ne dit pas tout au Trone.');
+process.exitCode = ko ? 1 : 0;
+if (ko) console.log(`ECHEC : le site ne dit pas tout au Trone (${ko} en echec).`);
 else console.log('TOUT VA BIEN : le site dit au Trone l offre, ses reponses et le rendez-vous, et Reparer prend ses deux chemins.');
