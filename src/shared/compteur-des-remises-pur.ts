@@ -133,7 +133,10 @@ export function codeDuLibelle(libelle: string | undefined): string | null {
 
 export type EnvoiDuCompteur = EnvoiLu & { genre?: string; codePromo?: string };
 export type PieceLue = Pick<Invoice, 'id' | 'number' | 'date' | 'clientId' | 'apptId' | 'discountLabel' | 'globalDiscountXof' | 'payments' | 'kind' | 'status'>;
-export type RdvLu = Pick<Appointment, 'id' | 'clientId' | 'status' | 'creeLe' | 'date' | 'codeOffre' | 'remisesLignes' | 'payments' | 'paidXof'>;
+/* `offreId` et `source` (1er décembre 2026, audit B5) : une offre se reconnaît
+   aussi à son identifiant, et la porte d'un usage se lit sur le rendez-vous. */
+export type RdvLu = Pick<Appointment, 'id' | 'clientId' | 'status' | 'creeLe' | 'date' | 'codeOffre' | 'remisesLignes' | 'payments' | 'paidXof'>
+  & Partial<Pick<Appointment, 'offreId' | 'source'>>;
 /** Une offre DATÉE (`du`/`au`) est une saison (ROSE15, NOEL) ; une offre sans
     dates est une offre de parcours, permanente sur le site (`vitrine`). Le
     champ `parcours` ne les distingue pas : les saisons le portent aussi. */
@@ -143,7 +146,9 @@ export type OffreLue = Pick<InstantOffer, 'id' | 'title' | 'code' | 'discountPct
     sert qu'à dire d'où vient un rendez-vous (le site). */
 export type DemandeLue = { apptId?: string; code?: string; codeApplique?: string };
 
-export type SourceDUsage = 'caisse' | 'site' | 'couronne';
+/** 'whatsapp' (1er décembre 2026, audit B5) : un rendez-vous posé par la
+    réponse automatique de WhatsApp, par Opale ou par Onyx. */
+export type SourceDUsage = 'caisse' | 'site' | 'couronne' | 'whatsapp';
 
 export type UsageDUnCode = {
   /** Le jour, à l'heure de Cotonou (AAAA-MM-JJ) : l'écran y met l'année. */
@@ -156,6 +161,8 @@ export type UsageDUnCode = {
   rdvId?: string;
   remiseXof: number;
   source: SourceDUsage;
+  /** Ce que la venue a encaissé (offres publiques ; 1er décembre 2026). */
+  encaisseXof?: number;
 };
 
 export type EtatDuVerdict = 'a-mesurer' | 'utile' | 'a-eteindre' | 'a-regarder' | 'public';
@@ -305,6 +312,18 @@ const sourceDeLHonneur = (utilisePar: string | undefined): SourceDUsage => {
   return 'caisse';
 };
 
+/** LA PORTE D'UN RENDEZ-VOUS QUI PORTE UN CODE D'OFFRE (1er décembre 2026,
+    audit B5). Le rendez-vous dit lui-même par où il est né (`source`) ; une
+    demande du site qui le nomme le dit aussi. Le Trône (la fenêtre du
+    rendez-vous, qui pose l'offre du jour) se range avec la Caisse ; sans
+    rien de lisible, Ma Couronne, comme avant. */
+const sourceDuRdv = (a: RdvLu, duSite: ReadonlySet<string>): SourceDUsage => {
+  if (a.source === 'site' || duSite.has(a.id)) return 'site';
+  if (a.source === 'trone') return 'caisse';
+  if (a.source === 'whatsapp' || a.source === 'assistant') return 'whatsapp';
+  return 'couronne';
+};
+
 const pieceVivante = (p: PieceLue): boolean => p.kind === 'facture' && p.status !== 'brouillon';
 
 const parJourRecent = (a: UsageDUnCode, b: UsageDUnCode): number => b.jour.localeCompare(a.jour);
@@ -401,7 +420,8 @@ export function compteParCode(o: {
        famille) ou rien du tout : sa remise n'est pas celle du code. Ce que le
        code a retiré vit sur les lignes du rendez-vous (`remiseDuRdvXof`). */
     for (const a of o.rdvs) {
-      if (!a.codeOffre || codeNormalise(a.codeOffre) !== cle) continue;
+      /* Par son code, ou par l'identifiant de l'offre (1er décembre 2026). */
+      if (!(!!offre.id && a.offreId === offre.id) && (!a.codeOffre || codeNormalise(a.codeOffre) !== cle)) continue;
       const cleU = `rdv:${a.id}`;
       if (entrees.has(cleU)) continue;
       const pr = piecesDuRdv.get(a.id);
@@ -409,7 +429,7 @@ export function compteParCode(o: {
         usage: {
           jour: a.date, code: offre.code ?? '', clientId: a.clientId, piece: pr?.number, rdvId: a.id,
           remiseXof: o.remiseDuRdvXof(a.id),
-          source: rdvDuSite.has(a.id) ? 'site' : 'couronne',
+          source: sourceDuRdv(a, rdvDuSite),
         },
         piece: pr, rdv: a,
       });
@@ -421,10 +441,10 @@ export function compteParCode(o: {
       remise += e.usage.remiseXof;
       if (e.rdv) {
         const paye = apptPaidXof(e.rdv);
-        if (e.rdv.status === 'honoré' && paye > 0) { venuesGagnees += 1; ca += paye; }
+        if (e.rdv.status === 'honoré' && paye > 0) { venuesGagnees += 1; ca += paye; e.usage.encaisseXof = paye; }
       } else if (e.piece) {
         const paye = (e.piece.payments ?? []).reduce((s, p) => s + francs(p.amountXof), 0);
-        if (paye > 0) { venuesGagnees += 1; ca += paye; }
+        if (paye > 0) { venuesGagnees += 1; ca += paye; e.usage.encaisseXof = paye; }
       }
     }
     const usages = [...entrees.values()].map((e) => e.usage).sort(parJourRecent);

@@ -78,7 +78,7 @@ function useEtroit(largeur = 900): boolean {
 const TON_DU_VERDICT: Record<EtatDuVerdict, 'vert' | 'indigo' | 'cuivre' | 'terre'> = {
   utile: 'vert', 'a-mesurer': 'indigo', 'a-regarder': 'cuivre', 'a-eteindre': 'terre', public: 'indigo',
 };
-const SOURCE_DITE: Record<SourceDUsage, string> = { caisse: 'Caisse', site: 'site', couronne: 'Ma Couronne' };
+const SOURCE_DITE: Record<SourceDUsage, string> = { caisse: 'Caisse', site: 'site', couronne: 'Ma Couronne', whatsapp: 'WhatsApp' };
 
 /** « M. D. » → « MD » : l'avatar à initiales de la maquette ; les usages disent la cliente ainsi. */
 const initiales = (nom: string): string => nom.split(/\s+/).filter(Boolean).map((m) => m[0]).join('').slice(0, 2).toUpperCase() || '·';

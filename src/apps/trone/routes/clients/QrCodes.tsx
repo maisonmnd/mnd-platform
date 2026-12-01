@@ -9,7 +9,7 @@ import { PageHead } from '../_ui';
 import { createStore, useStore } from '../../../../shared/store';
 import { maisonNom, DEVISE_COMPLETE, signeLeMessage, estLaMaisonMND } from '../../../../shared/identite';
 import { autoConfigStore, MOMO_QR_DEFAUT, lienPaiementMomo } from '../equipe/data';
-import { MESSAGE_DU_PROCHAIN_RITUEL, useLiensDesQrCodes } from './liens-des-qr-codes';
+import { MESSAGE_DU_PROCHAIN_RITUEL, qrMarque, useLiensDesQrCodes } from './liens-des-qr-codes';
 import { CODE_MOMOPAY } from '../../../../shared/momopay-de-la-maison-pur';
 import { usePointageConfig } from '../equipe/payroll';
 import { QrSvg, qrMatrice, lienDuJour } from '../equipe/Comptoir';
@@ -492,15 +492,15 @@ export default function QrCodes() {
   const sansPlan = 'Renseignez l’adresse dans Système › Branches';
   const sansAvis = 'Renseignez le lien dans Paramètres › Automatisations';
   const afficheMtn: Geste = { texte: 'Afficher', fort: true, faire: () => setGrand({ titre: 'Régler par MTN.', phrase: 'Scannez, tapez votre numéro MTN, validez sur votre téléphone.', valeur: lienComptoirMtn }) };
-  const afficheSite: Geste = { texte: 'Afficher', fort: true, faire: () => setGrand({ titre: `${maisonNom()}.`, phrase: 'Scannez, la Maison s’ouvre sur votre téléphone.', valeur: lienSite }) };
+  const afficheSite: Geste = { texte: 'Afficher', fort: true, faire: () => setGrand({ titre: `${maisonNom()}.`, phrase: 'Scannez, la Maison s’ouvre sur votre téléphone.', valeur: qrMarque(lienSite, 'site', 'comptoir') }) };
   const afficheCarte: Geste = { texte: 'Afficher', fort: true, faire: () => setGrand({ titre: 'Notre carte.', phrase: 'Scannez, tous nos prix s’ouvrent sur votre téléphone.', valeur: lienCarte }) };
   const affichePlan: Geste = { texte: 'Afficher', fort: true, faire: () => setGrand({ titre: 'Nous trouver.', phrase: adresseComplete, valeur: lienPlan }), empeche: lienPlan ? undefined : sansPlan };
   const afficheMomo: Geste = { texte: 'Afficher', fort: true, faire: () => setGrand({ titre: 'Régler par MoMo.', phrase: `Marchand ${momoMarchand}, le montant en francs.`, valeur: momoQr }) };
   const afficheAvis: Geste = { texte: 'Afficher', fort: true, faire: () => setGrand({ titre: 'Un avis, un merci.', phrase: 'Scannez, deux phrases suffisent, la Maison vous lit.', valeur: lienAvis }), empeche: lienAvis ? undefined : sansAvis };
-  const afficheCouronne: Geste = { texte: 'Afficher', fort: true, faire: () => setGrand({ titre: 'Ma Couronne.', phrase: 'Scannez, votre couronne vous reconnaît.', valeur: lienCouronne }) };
+  const afficheCouronne: Geste = { texte: 'Afficher', fort: true, faire: () => setGrand({ titre: 'Ma Couronne.', phrase: 'Scannez, votre couronne vous reconnaît.', valeur: qrMarque(lienCouronne, 'couronne', 'comptoir') }) };
   const afficheAcademie: Geste = { texte: 'Afficher', fort: true, faire: () => setGrand({ titre: 'Académie MND.', phrase: 'Scannez, la Maison vous apprend le métier.', valeur: lienAcademie }) };
   const afficheProchainWa: Geste = { texte: 'Afficher', fort: true, faire: () => setGrand({ titre: 'Mon prochain rituel.', phrase: 'Scannez : WhatsApp s’ouvre, le message est déjà écrit. Envoyez-le.', valeur: lienProchainWhatsApp }) };
-  const afficheProchainCouronne: Geste = { texte: 'Afficher', fort: true, faire: () => setGrand({ titre: 'Mon prochain rituel.', phrase: 'Scannez : votre rituel habituel et vos prochaines places. Un toucher réserve.', valeur: lienProchainCouronne }) };
+  const afficheProchainCouronne: Geste = { texte: 'Afficher', fort: true, faire: () => setGrand({ titre: 'Mon prochain rituel.', phrase: 'Scannez : votre rituel habituel et vos prochaines places. Un toucher réserve.', valeur: qrMarque(lienProchainCouronne, 'prochain-couronne', 'comptoir') }) };
   const afficheJour: Geste | undefined = codeJour ? { texte: 'Afficher', fort: true, faire: () => setGrand({ titre: 'Le code du jour.', phrase: 'Le pointage de l’équipe, il change chaque nuit.', valeur: lienDuJour(codeJour) }) } : undefined;
   /* Le wifi n'a pas de bouton unique (deux box) : la 5G d'abord, sinon la 2G. */
   const wifiDuMoment = wifi1 ? wifiPayload(autoRaw.wifiSsid!.trim(), autoRaw.wifiPass!.trim())
@@ -582,13 +582,13 @@ export default function QrCodes() {
       carte: {
         signe: Globe, nom: 'Le site de la Maison.', qui: 'Elle scanne · la Maison s’ouvre',
         dit: <>Ce que la Maison fait, pour qui ne la connaît pas encore : les gestes, les parcours, les avis et la prise de rendez-vous. C’est le carré de la vitrine et du dos de carte.</>,
-        valeur: lienSite, champ: { lab: 'Mène à', val: <span style={{ wordBreak: 'break-all' }}>{lienSite}</span> },
+        valeur: qrMarque(lienSite, 'site', 'comptoir'), champ: { lab: 'Mène à', val: <span style={{ wordBreak: 'break-all' }}>{lienSite}</span> },
         gestes: [
           { ...afficheSite, texte: 'Afficher au comptoir' },
           { texte: 'Imprimer l’affiche', faire: () => imprime(carteA5({
             verrou: verrouDeLaMaison(), titre: 'La Maison, en entier.',
             sous: 'Nos gestes, nos parcours, nos avis, et la prise de rendez-vous.',
-            qr: lienSite, grand: hote, sousGrand: 'Ou tapez cette adresse.',
+            qr: qrMarque(lienSite, 'site', 'affiche'), grand: hote, sousGrand: 'Ou tapez cette adresse.',
             etapes: ['Ouvrez l’appareil photo du téléphone', 'Visez le carré', 'La Maison s’ouvre, prenez rendez-vous'],
             ariaQr: 'QR du site de la Maison',
           })) },
@@ -638,7 +638,7 @@ export default function QrCodes() {
       carte: {
         signe: Crown, nom: 'Ma Couronne.', qui: 'La cliente scanne · elle installe l’application',
         dit: <>Elle se crée un compte, puis « Ajouter à l’écran d’accueil » l’installe comme une application. Son parcours, ses rendez-vous et son Cercle la suivent.</>,
-        valeur: lienCouronne, champ: { lab: 'Mène à', val: <span style={{ wordBreak: 'break-all' }}>{lienCouronne}</span> },
+        valeur: qrMarque(lienCouronne, 'couronne', 'comptoir'), champ: { lab: 'Mène à', val: <span style={{ wordBreak: 'break-all' }}>{lienCouronne}</span> },
         gestes: [
           { ...afficheCouronne, texte: 'Afficher au comptoir' },
           { texte: 'Carte A5', faire: imprimeCarteCouronne },
@@ -669,7 +669,7 @@ export default function QrCodes() {
       carte: {
         signe: CalendarCheck, nom: 'Mon prochain rituel, dans Ma Couronne.', qui: 'Elle scanne · elle touche une place',
         dit: <>Ma Couronne s’ouvre sur sa réservation express : son rituel habituel et ses prochaines places. Un toucher réserve. Elle doit avoir son compte : sinon, Ma Couronne le lui fait créer d’abord.</>,
-        valeur: lienProchainCouronne, champ: { lab: 'Mène à', val: <span style={{ wordBreak: 'break-all' }}>{lienProchainCouronne}</span> },
+        valeur: qrMarque(lienProchainCouronne, 'prochain-couronne', 'comptoir'), champ: { lab: 'Mène à', val: <span style={{ wordBreak: 'break-all' }}>{lienProchainCouronne}</span> },
         gestes: [
           { ...afficheProchainCouronne, texte: 'Afficher au comptoir' },
           { texte: 'Copier le lien', faire: () => copier(lienProchainCouronne, 'du prochain rituel dans Ma Couronne') },

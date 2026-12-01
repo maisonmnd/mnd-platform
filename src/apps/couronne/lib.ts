@@ -15,6 +15,7 @@ import { vitrineConfigStore, catalogueVisiblePour } from '../../shared/bridges';
 import { aUnPrixConvenu, clientsStore, initiePersonaId, useClients, type Client } from '../../shared/clients';
 import { branchesStore, useBranch } from '../../shared/branches';
 import { tablePrete } from '../../shared/sync';
+import { marqueRetenue } from '../../shared/marque-de-source';
 import { type Appointment } from '../../shared/agenda';
 import { openingForIso, hourToMin, settingsStore } from '../../shared/settings';
 import {
@@ -146,6 +147,8 @@ export function ensureClient(clientId: string, email?: string | null, branchId?:
                Trône la nommera — mieux qu'une écriture rejetée. */
             persona: initiePersonaId(), since, segments: ['Ma Couronne', 'Nouvelle'],
             priceCoef: 1, loyaltyPoints: 0,
+            /* Le QR de la Maison qui l'a amenée (audit B5, 1er décembre 2026). */
+            ...(marqueRetenue() ? { campagne: marqueRetenue() } : {}),
           },
         ]
   );

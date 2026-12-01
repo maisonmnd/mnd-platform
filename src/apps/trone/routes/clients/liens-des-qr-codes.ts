@@ -3,6 +3,16 @@ import { useBranch } from '../../../../shared/branches';
 import { useStore } from '../../../../shared/store';
 import { autoConfigStore, MOMO_MARCHAND_DEFAUT, MOMO_USSD_DEFAUT, REVIEW_LINK_DEFAUT } from '../equipe/data';
 import { COMMUN } from '../../../revelateur/contenu';
+import { avecLaMarque, marqueDuQr, type LieuDuQr, type QrMarque } from '../../../../shared/d-ou-elles-viennent-pur';
+
+/* ══ LA MARQUE DE SOURCE DES QR — 1er décembre 2026 (audit B5) ═══════════
+   « Savoir d'où viennent les nouvelles clientes » (Yéman) : le carré qui
+   mène au site ou à Ma Couronne porte `?campagne=qr-<code>-<lieu>`, que le
+   site garde jusqu'à la demande (puis la fiche) et Ma Couronne jusqu'à
+   l'inscription ; la carte des canaux la lit. Le CARRÉ seulement : le lien
+   copié pour WhatsApp et l'adresse écrite sous le carré restent nus. Les QR
+   déjà imprimés, sans marque, mènent toujours au même endroit. */
+export const qrMarque = (adresse: string, code: QrMarque, lieu: LieuDuQr): string => avecLaMarque(adresse, marqueDuQr(code, lieu));
 
 /* ══ LES LIENS DES QR CODES, UNE SEULE SOURCE — 12 novembre 2026 ═════════
    « Ajoute dans les liens la liste des liens des QR codes » (Yéman). Ces

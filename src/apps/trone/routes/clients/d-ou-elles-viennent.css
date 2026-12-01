@@ -1,0 +1,50 @@
+/* D'OÙ ELLES VIENNENT (1er décembre 2026, audit B5). L'indigo seul pour les
+   barres, du plus profond (les canaux) au plus pâle (« non renseigné », en
+   tirets) ; les chiffres en encre ; le cuivre ne sert que de filet. Les
+   jetons du thème seulement. */
+.dov { display: grid; gap: 18px; }
+.dov-select { font: inherit; font-family: var(--font-sans); font-size: 13px; color: var(--ink); background: var(--paper); border: 1px solid var(--hairline); border-radius: 3px; padding: 7px 10px; max-width: 100%; }
+
+.dov-tuiles { display: grid; grid-template-columns: repeat(auto-fit, minmax(170px, 1fr)); gap: 12px; }
+.dov-tuile { display: grid; gap: 4px; padding: 14px 16px; background: var(--surface-card); border: 1px solid var(--hairline); border-top: 2px solid var(--color-copper); border-radius: var(--radius-md); font-family: var(--font-sans); min-width: 0; }
+.dov-tuile span { font-size: 11px; letter-spacing: .16em; text-transform: uppercase; color: var(--ink-soft); }
+.dov-tuile b { font-family: var(--font-serif); font-weight: 300; font-size: 32px; line-height: 1.05; color: var(--color-indigo); overflow-wrap: anywhere; }
+.dov-tuile small { font-size: 12.5px; color: var(--ink-soft); }
+
+.dov-bloc { display: grid; gap: 10px; padding: 16px; background: var(--surface-card); border: 1px solid var(--hairline); border-radius: var(--radius-md); font-family: var(--font-sans); min-width: 0; }
+.dov-bloc h3 { margin: 0; font-family: var(--font-serif); font-weight: 300; font-size: 24px; color: var(--color-indigo); }
+.dov-aide { margin: 0; font-size: 13px; line-height: 1.5; color: var(--ink-soft); }
+.dov-aide b { color: var(--ink); font-weight: var(--weight-medium); }
+.dov-defile { overflow-x: auto; }
+
+.dov-barres { display: block; width: 100%; max-width: 680px; height: auto; font-family: var(--font-sans); }
+.dov-barres__nom, .dov-barres__valeur { font-size: 12px; fill: var(--ink); }
+.dov-barres__base { stroke: var(--hairline); stroke-width: 1; }
+.dov-barres__barre { fill: var(--indigo-400); transition: opacity .2s ease; }
+.dov-barres__barre:hover { opacity: .85; }
+.dov-barres__barre.is-non-dit { fill: var(--indigo-100); stroke: var(--indigo-400); stroke-width: 1; stroke-dasharray: 3 3; }
+
+.dov-table { width: 100%; border-collapse: collapse; font-size: 13px; color: var(--ink); }
+.dov-table th { text-align: left; font-weight: var(--weight-medium); font-size: 11px; letter-spacing: .12em; text-transform: uppercase; color: var(--ink-soft); padding: 6px 8px; border-bottom: 1px solid var(--hairline); }
+.dov-table td { padding: 7px 8px; border-bottom: 1px solid var(--hairline); vertical-align: top; }
+.dov-table td small { color: var(--ink-soft); font-size: 11.5px; }
+.dov-table tr.is-non-dit td { background: var(--paper); }
+.dov-table tr.is-mois td { font-weight: var(--weight-medium); }
+.dov-table__total td { font-weight: var(--weight-medium); }
+
+.dov-manque { margin: 0; padding: 10px 12px; border-left: 2px solid var(--color-copper); font-size: 13.5px; line-height: 1.5; color: var(--ink); background: var(--paper); border-radius: 2px; }
+.dov-manque b { font-weight: var(--weight-medium); }
+
+.dov-rattrape { display: grid; gap: 10px; justify-items: start; }
+.dov-liste { list-style: none; margin: 0; padding: 0; display: grid; gap: 10px; width: 100%; }
+.dov-liste li { display: grid; gap: 6px; padding: 10px 0; border-bottom: 1px solid var(--hairline); }
+.dov-liste__qui { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 10px; }
+.dov-liste__qui b { font-weight: var(--weight-medium); color: var(--color-indigo); }
+.dov-liste__qui small { font-size: 12px; color: var(--ink-soft); }
+.dov-diag { display: grid; gap: 6px; }
+
+@media (max-width: 640px) {
+  .dov-table { font-size: 12px; }
+  .dov-table th, .dov-table td { padding: 6px 4px; }
+  .dov-tuile b { font-size: 26px; }
+}

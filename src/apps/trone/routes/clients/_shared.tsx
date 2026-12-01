@@ -112,6 +112,8 @@ import { demandeLeMotif, ecrisLeMotif, marquesDuMotifIci, motifsAuComptoir } fro
 import { OptionsPrestations } from '../_ui';
 import { enClairDe, nomEtEnClair, nomDuSoinDit, nomCourtDuSoinDit, libelleDit } from '../../../../shared/en-clair-pur';
 import { refusAvantDEffacer } from '../../../../shared/effacement-de-la-direction-pur';
+import { ConnueParDUnToucher, reponseDuComptoir } from './ConnueParDUnToucher';
+import type { ConnuePar } from '../../../../shared/connue-par-pur';
 
 export { ChampDeDate };
 /* Les mots en clair à l'écran (1er décembre 2026), pour les écrans voisins. */
@@ -6788,6 +6790,8 @@ export function ClientPicker({
   const [open, setOpen] = useState(false);
   /* null = menu ; objet = le petit formulaire de passage, ouvert par-dessus. */
   const [passage, setPassage] = useState<{ name: string; phone: string } | null>(null);
+  /* « Comment nous avez-vous connus ? », facultatif, d'un toucher (audit B5, 1er décembre 2026). */
+  const [connuePar, setConnuePar] = useState<ConnuePar | null>(null);
   const wrapRef = useRef<HTMLDivElement>(null);
 
   const selected = clients.find((c) => c.id === value);
@@ -6866,7 +6870,8 @@ export function ClientPicker({
          son statut ; les deux notions ne se remplacent pas. */
       persona: ensureInitiePersona(),
     });
-    clientsStore.set((prev) => [...prev, c]);
+    clientsStore.set((prev) => [...prev, { ...c, ...reponseDuComptoir(connuePar, momentDuSalon().jour) }]);
+    setConnuePar(null);
     onChange(c.id);
     setDeja(null);
     setPassage(null);
@@ -6935,6 +6940,7 @@ export function ClientPicker({
             onChange={(e) => { setPassage({ ...passage, phone: e.target.value }); setDeja(null); }}
             onKeyDown={(e) => { if (e.key === 'Enter') { e.preventDefault(); enregistrePassage(); } }}
           />
+          <ConnueParDUnToucher valeur={connuePar} onChange={setConnuePar} compact />
           {deja && (
             <div style={{ border: '1px solid var(--copper-300)', borderLeft: '3px solid var(--color-copper)', borderRadius: 2, background: 'var(--copper-50, #f9efe7)', padding: '10px 12px' }}>
               <div style={{ fontSize: 12.5, color: 'var(--color-indigo)', lineHeight: 1.5 }}>

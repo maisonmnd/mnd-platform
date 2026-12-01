@@ -1,6 +1,6 @@
 import './revelateur.css';
 import { maison } from './maison';
-import { mesure } from './mesure';
+import { campagne, mesure } from './mesure';
 
 /* LE SITE RÉVÉLATEUR, CE QUI VIT — 17 septembre 2026.
 
@@ -27,6 +27,11 @@ function relieWhatsApp(numero: string) {
 }
 
 function compte() {
+  /* LA MARQUE DE L'ARRIVÉE — 1er décembre 2026 (audit B5). Un QR de la
+     Maison mène ici avec `?campagne=qr-…` : gardée dès la page d'arrivée,
+     elle suit la visite jusqu'à la demande, même quand la réservation se
+     fait trois pages plus loin. */
+  campagne();
   mesure('page_vue');
   document.addEventListener('click', (e) => {
     const a = (e.target as HTMLElement).closest<HTMLElement>('[data-mesure]');

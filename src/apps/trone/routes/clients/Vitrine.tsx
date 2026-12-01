@@ -29,7 +29,7 @@ import { VitrineSite, BandeDeVitrine, Pastille } from './VitrineSite';
 import { VitrineBoutique } from './VitrineBoutique';
 import { boutiqueOuverte } from '../../../../shared/boutique-pur';
 import { tapisDuSite } from './tapis-du-site';
-import { lienMaCouronne } from './liens-des-qr-codes';
+import { lienMaCouronne, qrMarque } from './liens-des-qr-codes';
 import './clients.css';
 
 /* Les vitrines — le site public, Ma Couronne, la carte du comptoir : trois
@@ -213,7 +213,7 @@ export { lienMaCouronne };
 export const imprimeCarteCouronne = () => {
   const lienCouronne = lienMaCouronne();
   {
-    const { path, n } = qrMatrice(lienCouronne);
+    const { path, n } = qrMatrice(qrMarque(lienCouronne, 'couronne', 'affiche'));
     /* Sans 'noopener' (10 octobre 2026) : avec lui, window.open rend null et
        la carte ne s'imprimait jamais. Le lien vers le Trône se coupe à la main. */
     const fen = window.open('', '_blank', 'width=520,height=760');
@@ -274,7 +274,7 @@ export function InvitationCouronne({ surComptoir }: {
           module du Comptoir et imposait ses 340 px d'écran de salon — le code
           débordait sous le texte (12 août). */}
       <div style={{ width: 96, height: 96, flex: 'none', border: '1px solid var(--hairline)', borderRadius: 3, padding: 5, background: '#f6f1e8' }}>
-        <QrSvg valeur={lienCouronne} style={{ width: '100%', height: '100%', display: 'block' }} />
+        <QrSvg valeur={qrMarque(lienCouronne, 'couronne', 'comptoir')} style={{ width: '100%', height: '100%', display: 'block' }} />
       </div>
       <div style={{ flex: 1, minWidth: 240 }}>
         <div style={{ fontFamily: 'var(--font-serif)', fontWeight: 300, fontSize: 21, color: 'var(--color-indigo)' }}>
@@ -302,7 +302,7 @@ export function InvitationCouronne({ surComptoir }: {
             onClick={() => surComptoir({
               titre: 'Ma Couronne.',
               phrase: 'Scannez, votre couronne vous reconnaît.',
-              valeur: lienCouronne,
+              valeur: qrMarque(lienCouronne, 'couronne', 'comptoir'),
             })}
           >
             Afficher au comptoir

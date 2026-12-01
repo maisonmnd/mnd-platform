@@ -157,7 +157,8 @@ dit('un onglet n appartient qu a une reunion', true,
   REUNIONS.flatMap((r) => r.onglets.map((o) => o.path)).every((p, i, t) => t.indexOf(p) === i));
 /* Les trois réunions qui grandissent le 27 octobre 2026. */
 /* LE CLASSEMENT (20 novembre 2026) entre en onglet des Clientes, juste après le registre. */
-dit('Clientes : les clientes, le classement, l Audience, les Ambassadrices', ['/customers', '/classement', '/audience', '/parrainages'], REUNIONS.find((r) => r.hote === '/customers')?.onglets.map((o) => o.path));
+/* D'OÙ ELLES VIENNENT (1er décembre 2026, audit B5) entre en dernier onglet des Clientes, direction seule. */
+dit('Clientes : les clientes, le classement, l Audience, les Ambassadrices, d ou elles viennent', ['/customers', '/classement', '/audience', '/parrainages', '/d-ou-elles-viennent'], REUNIONS.find((r) => r.hote === '/customers')?.onglets.map((o) => o.path));
 dit('Synthese & bilan : le resultat, le mois, les prestations, l analyse, la cadence', ['/synthese', '/bilan-mensuel', '/chiffre-des-prestations', '/analytics', '/cadence'], REUNIONS.find((r) => r.hote === '/synthese')?.onglets.map((o) => o.path));
 /* 5 novembre 2026 : « Les paiements » (maquette maquette-les-paiements.html,
    v5) entre aux Ressources humaines, en deuxième onglet. */
