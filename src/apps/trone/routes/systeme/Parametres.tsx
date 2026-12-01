@@ -39,6 +39,7 @@ import {
 import './systeme.css';
 import { CarteMndPay } from './CarteMndPay';
 import { SaisonDesFetesCarte } from './SaisonDesFetes';
+import { LigneDeLaSauvegardeHors } from './SauvegardeHorsDeSupabase';
 import { HEURES_DES_ETOILES, heureDite, reglagesDesEtoiles } from '../../../../shared/etoiles-pur';
 import { CarteDesFrais } from './CarteDesFrais';
 import { CarteRelances } from './CarteRelances';
@@ -591,6 +592,7 @@ function SauvegardeCard({ deverrouille }: { deverrouille: boolean }) {
             : 'Aucune sauvegarde encore téléchargée sur ce poste.'}
         </span>
       </div>
+      <LigneDeLaSauvegardeHors />
 
       {report && (
         <div className="tre-inline-note" style={{ marginTop: 14 }}>
