@@ -567,7 +567,7 @@ const confirmationEstNeuve = (
 /** La version de ce fichier, rendue dans chaque réponse : dire ce qui tourne
     vraiment évite de chercher une panne dans un fichier qui n'est pas celui
     qu'on croit déployé. */
-const VERSION = '2026-11-25-a · les prestations en clair dans proposition_rituel ; 2026-11-18-b · la règle de l’attente recopiée du dépôt (une place dont l’heure est venue, ou dont le comptoir a noté le oui, ne se libère pas ; « Je confirme » écrit pour toutes ses places) ; le balayage ne change pas · 2026-11-18-a · le rendez-vous en attente : une place tenue depuis le site, tant qu’elle attend son oui ou son acompte, ne reçoit ni proposition ni confirmation ; elle les reçoit ferme · 2026-11-15-b · la proposition finit par « Cette date vous convient-elle ? », comme le modèle approuvé chez Meta · 2026-11-15-a · le rendez-vous suggéré : un rendez-vous posé « Suggéré par la Maison » reçoit la proposition (modèle proposition_rituel, WA_TEMPLATE_PROPOSITION, « Je confirme » et « Un autre moment ») à la place de la confirmation, une seule fois ; sans le modèle, rien ne part sur WhatsApp · 2026-11-11-a · ce qui va partir : une confirmation arrêtée d’avance, ou d’un modèle en pause, ne part pas ; le modèle à liens en pause, l’ancien part à sa place ; un message par foyer, qui nomme chaque tête ; un périmé retenu par Opale ne se redépose pas';
+const VERSION = '2026-12-01-a · le plan après la confirmation : une nouvelle cliente (aucune venue) reçoit le plan pour venir juste après sa confirmation, une fois par numéro (plan-<numéro>), fenêtre ouverte par l’image et le lien, sinon par le modèle plan_pour_venir (WA_TEMPLATE_PLAN) ; 2026-11-25-a · les prestations en clair dans proposition_rituel ;2026-11-18-b · la règle de l’attente recopiée du dépôt (une place dont l’heure est venue, ou dont le comptoir a noté le oui, ne se libère pas ; « Je confirme » écrit pour toutes ses places) ; le balayage ne change pas · 2026-11-18-a · le rendez-vous en attente : une place tenue depuis le site, tant qu’elle attend son oui ou son acompte, ne reçoit ni proposition ni confirmation ; elle les reçoit ferme · 2026-11-15-b · la proposition finit par « Cette date vous convient-elle ? », comme le modèle approuvé chez Meta · 2026-11-15-a · le rendez-vous suggéré : un rendez-vous posé « Suggéré par la Maison » reçoit la proposition (modèle proposition_rituel, WA_TEMPLATE_PROPOSITION, « Je confirme » et « Un autre moment ») à la place de la confirmation, une seule fois ; sans le modèle, rien ne part sur WhatsApp · 2026-11-11-a · ce qui va partir : une confirmation arrêtée d’avance, ou d’un modèle en pause, ne part pas ; le modèle à liens en pause, l’ancien part à sa place ; un message par foyer, qui nomme chaque tête ; un périmé retenu par Opale ne se redépose pas';
 
 /* LE LIEN DU RENDEZ-VOUS — 3 novembre 2026. Bloc RECOPIÉ tel quel de
    `src/shared/lien-du-rdv-pur.ts` (ses choix y sont écrits) ;
@@ -1084,6 +1084,349 @@ async function litLesArretsEtLesPauses(sb: BaseDAvance): Promise<{ arrets: Arret
 }
 /* ⟨/arret-d-avance⟩ */
 
+/* ══ LE PLAN APRÈS LA RÉSERVATION — 1er décembre 2026 ══════════════════
+   « Ne pas attendre que le client demande » (Yéman). Bloc RECOPIÉ tel quel
+   de `src/shared/plan-apres-la-reservation-pur.ts` (ses choix y sont
+   écrits) ; `verifie-le-plan-apres-la-reservation` et le banc des douze
+   lunes confrontent la copie. NE RIEN RETOUCHER ENTRE LES REPÈRES. */
+/* ⟨plan-apres-la-reservation⟩ */
+/** Le plan dessiné par la Maison (depuis Super U Akpakpa), celui d'Opale. */
+export const PLAN_DE_LA_MAISON = 'https://maisonmnd.com/assets/itineraire/plan-depuis-super-u.png';
+/** La page qui ouvre aussitôt Google Maps sur la porte de la Maison. */
+export const CHEMIN_DE_LA_MAISON = 'https://maisonmnd.com/venir/';
+/** La ligne du lien, mot pour mot celle d'Opale. */
+export const LIGNE_DU_CHEMIN = `Maison MND sur Google Maps : ${CHEMIN_DE_LA_MAISON}`;
+/** L'image, telle que le fil du Trône la dit (celle d'Opale aussi). */
+export const TEXTE_DU_PLAN_AU_FIL = 'Le plan pour venir à la Maison (image)';
+/** Le nom du modèle chez Meta, quand le secret n'en nomme pas un autre. */
+export const MODELE_DU_PLAN = 'plan_pour_venir';
+/** La fenêtre de WhatsApp : 24 heures après son dernier message ; une demi-heure de marge. */
+export const FIL_OUVERT_MS = 23.5 * 3_600_000;
+/** Une confirmation partie depuis plus longtemps ne se suit plus d'un plan. */
+export const PLAN_APRES_CONFIRMATION_MS = 2 * 3_600_000;
+/** Aux heures calmes, le plan ne suit qu'une confirmation toute fraîche. */
+export const PLAN_AUX_HEURES_CALMES_MS = 20 * 60_000;
+/** Les plans d'un passage, au plus. */
+export const PLANS_PAR_PASSAGE = 5;
+
+/** Le numéro réduit à sa clé : 229 et huit chiffres (comme `cle_du_numero_wa`). */
+export function cleDuNumeroDuPlan(brut: unknown): string {
+  let d = String(brut ?? '').replace(/\D/g, '');
+  if (!d) return '';
+  if (d.startsWith('00229')) d = d.slice(2);
+  else if (!d.startsWith('229') && d.length === 10 && d.startsWith('01')) d = `229${d}`;
+  else if (!d.startsWith('229') && d.length === 8) d = `22901${d}`;
+  return d.length === 13 && d.startsWith('22901') ? `229${d.slice(5)}` : d;
+}
+
+/** Les formes sous lesquelles un numéro vit dans `messages_wa`. */
+export function variantesDuNumeroDuPlan(brut: unknown): string[] {
+  const k = cleDuNumeroDuPlan(brut);
+  if (!k) return [];
+  const formes = /^229\d{8}$/.test(k) ? [k, `22901${k.slice(3)}`] : [k];
+  return formes.flatMap((f) => [f, `+${f}`]);
+}
+
+/** La ligne du journal : une par numéro, pour toujours. Vide sans numéro. */
+export function idDuPlan(brut: unknown): string {
+  const k = cleDuNumeroDuPlan(brut);
+  return k ? `plan-${k}` : '';
+}
+
+/** UN MESSAGE DU FIL QUI PORTE DÉJÀ LE PLAN : l'image de la Maison (Opale,
+    le parcours à boutons, ce balayage), le plan joint par l'équipe
+    (Conversations, un envoi programmé), ou le modèle. Un message que
+    WhatsApp n'a pas remis ne compte pas ; une phrase qui parle du plan sans
+    le joindre non plus. */
+export function porteDejaLePlan(m: {
+  sens?: unknown; etat?: unknown; type?: unknown; lienImage?: unknown; texte?: unknown; modele?: unknown; piece?: { nom?: unknown } | null;
+} | null | undefined): boolean {
+  if (!m || m.sens !== 'sortant' || m.etat === 'non-remis') return false;
+  if (String(m.modele ?? '') === MODELE_DU_PLAN) return true;
+  if (/itineraire\/plan/i.test(String(m.lienImage ?? ''))) return true;
+  if (m.type !== 'image' && m.type !== 'document') return false;
+  return /plan[\s_-]+pour[\s_-]+venir|plan-depuis-super-u/i.test(`${String(m.texte ?? '')} ${String(m.piece?.nom ?? '')}`);
+}
+
+/** La minute de Cotonou (UTC+1, sans heure d'été), « AAAA-MM-JJ HH:MM ». */
+const minuteDuSalonDuPlan = (ms: number): string => new Date(ms + 3_600_000).toISOString().slice(0, 16).replace('T', ' ');
+
+export type ConfirmationDuPlan = { type?: unknown; canal?: unknown; statut?: unknown; quand?: unknown };
+export type RendezVousDuPlan = { status?: unknown; source?: unknown; date?: unknown; time?: unknown };
+export type VerdictDuPlan =
+  | { part: true; voie: 'fil-ouvert' | 'modele' }
+  | { part: false; pourquoi: string };
+
+/** LE PLAN SUIT-IL CETTE CONFIRMATION ? Dans l'ordre : la confirmation est
+    partie, il y a moins de deux heures ; le rendez-vous tient, n'a pas été
+    pris dans une conversation (Opale y donne son plan elle-même), et n'est
+    pas passé ; elle n'est jamais venue ; son numéro n'a pas déjà le plan ;
+    aux heures calmes, seulement juste après sa confirmation. Puis la voie :
+    la fenêtre ouverte, sinon le modèle, sinon rien. */
+export function lePlanSuitLaConfirmation(o: {
+  confirmation: ConfirmationDuPlan | null | undefined;
+  rdv: RendezVousDuPlan | null | undefined;
+  venues: number;
+  dejaRecu: boolean;
+  dernierEntrantMs: number | null | undefined;
+  maintenantMs: number;
+  calme: boolean;
+  modele: string;
+}): VerdictDuPlan {
+  const c = o.confirmation;
+  if (!c || c.type !== 'confirmation' || c.canal !== 'whatsapp' || c.statut !== 'envoyé') return { part: false, pourquoi: 'la confirmation n’est pas partie' };
+  const partie = Date.parse(String(c.quand ?? ''));
+  if (!Number.isFinite(partie) || !Number.isFinite(o.maintenantMs)) return { part: false, pourquoi: 'l’heure de la confirmation est illisible' };
+  const depuis = o.maintenantMs - partie;
+  if (depuis > PLAN_APRES_CONFIRMATION_MS || depuis < -5 * 60_000) return { part: false, pourquoi: 'la confirmation n’est pas récente' };
+  const r = o.rdv;
+  if (!r || r.status !== 'confirmé') return { part: false, pourquoi: 'le rendez-vous ne tient plus' };
+  if (r.source === 'whatsapp') return { part: false, pourquoi: 'pris dans la conversation : Opale y donne le plan' };
+  const jour = typeof r.date === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(r.date) ? r.date : '';
+  const heure = typeof r.time === 'string' && /^\d{2}:\d{2}$/.test(r.time) ? r.time : '';
+  if (!jour || !heure || `${jour} ${heure}` <= minuteDuSalonDuPlan(o.maintenantMs)) return { part: false, pourquoi: 'le rendez-vous est passé' };
+  if (!(o.venues === 0)) return { part: false, pourquoi: 'elle connaît déjà la Maison' };
+  if (o.dejaRecu) return { part: false, pourquoi: 'le plan est déjà à ce numéro' };
+  if (o.calme && depuis > PLAN_AUX_HEURES_CALMES_MS) return { part: false, pourquoi: 'heures calmes' };
+  const entrant = Number(o.dernierEntrantMs);
+  if (o.dernierEntrantMs != null && Number.isFinite(entrant) && o.maintenantMs - entrant < FIL_OUVERT_MS && entrant - o.maintenantMs < 5 * 60_000) {
+    return { part: true, voie: 'fil-ouvert' };
+  }
+  if (String(o.modele ?? '').trim()) return { part: true, voie: 'modele' };
+  return { part: false, pourquoi: 'fenêtre fermée, et le modèle du plan n’est pas encore posé' };
+}
+
+/** FENÊTRE OUVERTE : l'image, puis la ligne du lien, comme Opale. */
+export function messagesDuPlan(numero: string): Record<string, unknown>[] {
+  return [
+    { messaging_product: 'whatsapp', recipient_type: 'individual', to: numero, type: 'image', image: { link: PLAN_DE_LA_MAISON } },
+    { messaging_product: 'whatsapp', recipient_type: 'individual', to: numero, type: 'text', text: { body: LIGNE_DU_CHEMIN, preview_url: true } },
+  ];
+}
+
+/** FENÊTRE FERMÉE : le modèle `plan_pour_venir`. L'en-tête porte le plan ;
+    {{1}} l'appel (« Mme Awa »), {{2}} le moment, comme la confirmation ; le
+    bouton « Ouvrir Google Maps » est fixe chez Meta. */
+export function composantsDuPlan(o: { appel: string; quand: string }): unknown[] {
+  return [
+    { type: 'header', parameters: [{ type: 'image', image: { link: PLAN_DE_LA_MAISON } }] },
+    { type: 'body', parameters: [{ type: 'text', text: o.appel }, { type: 'text', text: o.quand }] },
+  ];
+}
+
+/** Le modèle tel qu'elle le lit, pour le fil du Trône : le corps déposé chez Meta. */
+export function texteDuModeleDuPlan(o: { appel: string; quand: string }): string {
+  return `Bonjour ${o.appel}, voici le plan pour venir à la Maison MND. Votre rendez-vous : ${o.quand}. Le bouton ci-dessous ouvre la Maison sur Google Maps.`;
+}
+/* ⟨/plan-apres-la-reservation⟩ */
+
+/* ══ LE PLAN APRÈS LA CONFIRMATION — 1er décembre 2026 ═════════════════
+   À chaque passage, après les confirmations : celles parties depuis moins
+   de deux heures (par ce balayage, par la salle d'attente, par le site ou un
+   assistant relié) qui nomment une nouvelle cliente reçoivent le plan, une
+   fois par numéro (`plan-<numéro>`, type « plan »). La règle est le bloc
+   ci-dessus ; ici, les lectures, l'envoi et le journal. Il ne passe pas par
+   la salle : il suit une confirmation déjà partie, et la salle ne sait
+   porter ni une image hors modèle ni un message que rien n'a déposé.
+   Une lecture qui échoue tait les plans de ce passage : le suivant les
+   reprend (la fenêtre est de deux heures). */
+type LigneDeConfirmation = {
+  id: string;
+  branch_id: string | null;
+  data: { type?: string; canal?: string; statut?: string; quand?: string; apptId?: string; apptIds?: unknown; colis?: { numero?: string } | null };
+};
+type MessageLuDuPlan = { numero?: unknown; sens?: unknown; etat?: unknown; type?: unknown; lienImage?: unknown; texte?: unknown; modele?: unknown; quand?: unknown; piece?: { nom?: unknown } | null };
+
+async function lesPlansApresLesConfirmations(
+  // deno-lint-ignore no-explicit-any
+  sb: any,
+  o: { maintenantMs: number; calme: boolean; avance: { arrets: ArretDAvance[]; pauses: PauseDuModele[] } },
+): Promise<{ plans: number; plansRetenus?: Record<string, number> }> {
+  const token = Deno.env.get('WA_TOKEN') ?? '';
+  const phoneId = Deno.env.get('WA_PHONE_ID') ?? '';
+  /* Le modèle n'existe chez Meta qu'une fois approuvé : sans son secret, seule la fenêtre ouverte sert. */
+  const modele = (Deno.env.get('WA_TEMPLATE_PLAN') ?? '').trim();
+  const retenus: Record<string, number> = {};
+  const retiens = (pourquoi: string) => { retenus[pourquoi] = (retenus[pourquoi] ?? 0) + 1; };
+  const rends = (plans: number) => ({ plans, ...(Object.keys(retenus).length ? { plansRetenus: retenus } : {}) });
+  if (!token || !phoneId) return rends(0);
+
+  /* ① Les confirmations parties depuis moins de deux heures. */
+  const depuisIso = new Date(o.maintenantMs - PLAN_APRES_CONFIRMATION_MS).toISOString();
+  const { data: lues, error } = await sb.from('envois').select('id, branch_id, data')
+    .eq('data->>type', 'confirmation').eq('data->>canal', 'whatsapp').eq('data->>statut', 'envoyé')
+    .gte('data->>quand', depuisIso).limit(100);
+  if (error || !lues?.length) return rends(0);
+  const lignes = lues as LigneDeConfirmation[];
+  const idsDe = (l: LigneDeConfirmation): string[] => {
+    const foyer = Array.isArray(l.data?.apptIds) ? (l.data.apptIds as unknown[]).filter((x): x is string => typeof x === 'string' && x !== '') : [];
+    return foyer.length > 0 ? foyer : (l.data?.apptId ? [l.data.apptId] : []);
+  };
+
+  /* ② Leurs rendez-vous, relus, et les fiches (le prénom, le numéro). */
+  const ids = [...new Set(lignes.flatMap(idsDe))];
+  if (ids.length === 0) return rends(0);
+  const { data: rdvRows, error: errR } = await sb.from('appointments').select('id, branch_id, data').in('id', ids);
+  if (errR) return rends(0);
+  const rdvs = new Map<string, Rdv>(((rdvRows ?? []) as { id: string; branch_id: string | null; data: Rdv }[])
+    .map((r) => [r.id, { ...(r.data ?? {}), id: r.id, branchId: r.branch_id ?? undefined } as Rdv]));
+  const idsFiches = [...new Set([...rdvs.values()].map((a) => a.clientId).filter((c): c is string => typeof c === 'string' && c !== ''))];
+  const { data: ficheRows, error: errF } = idsFiches.length > 0
+    ? await sb.from('clients').select('id, data').in('id', idsFiches)
+    : { data: [], error: null };
+  if (errF) return rends(0);
+  const fiches = new Map<string, Fiche>(((ficheRows ?? []) as { id: string; data: Fiche }[]).map((r) => [r.id, { ...(r.data ?? {}), id: r.id }]));
+
+  /* ③ Un candidat par numéro : la confirmation, sa première tête, les autres. */
+  type Candidat = { ligne: LigneDeConfirmation; porteur: Rdv; tetes: Rdv[]; numero: string; id: string };
+  const parNumero = new Map<string, Candidat>();
+  for (const l of lignes) {
+    const tetes = idsDe(l).map((id) => rdvs.get(id)).filter((a): a is Rdv => !!a);
+    const porteur = rdvs.get(l.data?.apptId ?? '') ?? tetes[0];
+    if (!porteur) continue;
+    const numero = numeroIntl(String(l.data?.colis?.numero ?? '') || telDuRdv(porteur, fiches.get(porteur.clientId)));
+    const id = idDuPlan(numero);
+    if (!numero || !id || parNumero.has(id)) continue;
+    parNumero.set(id, { ligne: l, porteur, tetes: tetes.length > 0 ? tetes : [porteur], numero, id });
+  }
+  const candidats = [...parNumero.values()];
+  if (candidats.length === 0) return rends(0);
+
+  /* ④ Ce qui dit qu'elle a déjà le plan, ou qu'elle connaît la Maison, et
+     son dernier message (la fenêtre de WhatsApp). */
+  const { data: planRows, error: errP } = await sb.from('envois').select('id, data').in('id', candidats.map((c) => c.id));
+  if (errP) return rends(0);
+  const plansLus = new Map<string, { statut?: string; quand?: string }>(((planRows ?? []) as { id: string; data: { statut?: string; quand?: string } }[]).map((r) => [r.id, r.data ?? {}]));
+  const idsTetes = [...new Set(candidats.flatMap((c) => c.tetes.map((t) => t.clientId)).filter((x): x is string => typeof x === 'string' && x !== ''))];
+  const { data: honores, error: errH } = idsTetes.length > 0
+    ? await sb.from('appointments').select('cid:data->>clientId').in('data->>clientId', idsTetes).eq('data->>status', 'honoré').limit(5000)
+    : { data: [], error: null };
+  if (errH) return rends(0);
+  const venues = new Map<string, number>();
+  for (const h of (honores ?? []) as { cid?: string }[]) if (h?.cid) venues.set(h.cid, (venues.get(h.cid) ?? 0) + 1);
+  const variantes = [...new Set(candidats.flatMap((c) => variantesDuNumeroDuPlan(c.numero)))];
+  const [{ data: pieces, error: errI }, { data: entrants, error: errE }] = await Promise.all([
+    sb.from('messages_wa').select('data').in('data->>numero', variantes).eq('data->>sens', 'sortant').in('data->>type', ['image', 'document']).limit(2000),
+    sb.from('messages_wa').select('data').in('data->>numero', variantes).eq('data->>sens', 'entrant')
+      .gte('data->>quand', new Date(o.maintenantMs - 24 * 3_600_000).toISOString()).limit(2000),
+  ]);
+  if (errI || errE) return rends(0);
+  const piecesLues = ((pieces ?? []) as { data: MessageLuDuPlan }[]).map((r) => r.data ?? {});
+  const entrantsLus = ((entrants ?? []) as { data: MessageLuDuPlan }[]).map((r) => r.data ?? {});
+
+  /* ⑤ Le verdict, puis l'envoi, numéro par numéro. */
+  let plans = 0;
+  for (const c of candidats) {
+    if (plans >= PLANS_PAR_PASSAGE) break;
+    const formes = new Set(variantesDuNumeroDuPlan(c.numero));
+    const auNumero = (m: MessageLuDuPlan): boolean => formes.has(String(m?.numero ?? ''));
+    const ligneDuPlan = plansLus.get(c.id);
+    /* Un plan au journal verrouille, sauf un raté, ou une prise « en cours » oubliée. */
+    const reprise = !!ligneDuPlan && (ligneDuPlan.statut === 'échec' || enCoursPerime(ligneDuPlan, o.maintenantMs));
+    const dejaRecu = (!!ligneDuPlan && !reprise) || piecesLues.some((m) => auNumero(m) && porteDejaLePlan(m));
+    const derniers = entrantsLus.filter(auNumero).map((m) => Date.parse(String(m.quand ?? ''))).filter((t) => Number.isFinite(t));
+    const verdict = lePlanSuitLaConfirmation({
+      confirmation: c.ligne.data,
+      rdv: c.porteur,
+      venues: c.tetes.reduce((n, t) => n + (venues.get(t.clientId) ?? 0), 0),
+      dejaRecu,
+      dernierEntrantMs: derniers.length > 0 ? Math.max(...derniers) : null,
+      maintenantMs: o.maintenantMs,
+      calme: o.calme,
+      modele,
+    });
+    if (!verdict.part) { retiens(verdict.pourquoi); continue; }
+    /* Un modèle en pause, ou ce plan arrêté d'avance : rien ne part, rien ne s'écrit. */
+    if (verdict.voie === 'modele') {
+      const v = laPorteDAvance({ id: c.id, type: 'plan', apptId: c.porteur.id, clientId: c.porteur.clientId, colis: { genre: 'whatsapp', modele, repli: null } }, o.avance);
+      if (v && v.verdict !== 'repli') { retiens(v.motif); continue; }
+    }
+
+    /* La ligne se prend d'abord : deux passages ne l'envoient pas deux fois. */
+    const base = {
+      id: c.id, branchId: c.porteur.branchId, type: 'plan', canal: 'whatsapp', apptId: c.porteur.id,
+      ...(c.tetes.length > 1 ? { apptIds: c.tetes.map((t) => t.id) } : {}),
+      clientId: c.porteur.clientId, numero: c.numero, dateRdv: c.porteur.date, heure: c.porteur.time,
+      apresLaConfirmation: c.ligne.id,
+    };
+    const prise = { ...base, statut: 'en cours', voie: verdict.voie, quand: new Date().toISOString() };
+    const { data: tenue, error: errT } = ligneDuPlan
+      ? await sb.from('envois').update({ data: prise }).eq('id', c.id)
+        .eq('data->>statut', String(ligneDuPlan.statut ?? '')).eq('data->>quand', String(ligneDuPlan.quand ?? '')).select('id')
+      : await sb.from('envois').upsert({ id: c.id, branch_id: c.porteur.branchId ?? null, data: prise }, { onConflict: 'id', ignoreDuplicates: true }).select('id');
+    if (errT || !tenue?.length) { retiens('pris par un autre passage'); continue; }
+
+    const appel = appelDe(fiches.get(c.porteur.clientId), c.porteur.clientName);
+    const quand = `${jourEnClair(c.porteur.date)} à ${heureLisible(c.porteur.time)}`;
+    const poste = async (corps: Record<string, unknown>): Promise<{ ok: boolean; waId: string; code?: number; motif: string }> => {
+      try {
+        const r = await fetch(`https://graph.facebook.com/v20.0/${phoneId}/messages`, {
+          method: 'POST',
+          signal: AbortSignal.timeout(ENVOI_MAX_MS),
+          headers: { 'content-type': 'application/json', authorization: `Bearer ${token}` },
+          body: JSON.stringify(corps),
+        });
+        const rep = await r.json().catch(() => ({})) as { messages?: { id?: string }[]; error?: { code?: number; message?: string } };
+        return { ok: r.ok, waId: String(rep?.messages?.[0]?.id ?? ''), code: Number(rep?.error?.code) || undefined, motif: String(rep?.error?.message ?? (r.ok ? '' : `HTTP ${r.status}`)) };
+      } catch (e) {
+        return { ok: false, waId: '', motif: String(e) };
+      }
+    };
+    const auFil: { id: string; branch_id: string | null; data: Record<string, unknown> }[] = [];
+    const auFilDe = (waId: string, plus: Record<string, unknown>) => {
+      if (!waId) return;
+      auFil.push({
+        id: `wa-${waId}`, branch_id: c.porteur.branchId ?? null,
+        data: { id: `wa-${waId}`, waId, branchId: c.porteur.branchId, sens: 'sortant', numero: c.numero, clientId: c.porteur.clientId, quand: new Date().toISOString(), etat: 'en-route', parQui: 'Le Trône', ...plus },
+      });
+    };
+    const parLeModele = async (): Promise<Record<string, unknown>> => {
+      const t = await poste({
+        messaging_product: 'whatsapp', to: c.numero, type: 'template',
+        template: { name: modele, language: { code: 'fr' }, components: composantsDuPlan({ appel, quand }) },
+      });
+      if (!t.ok) return { statut: 'échec', voie: 'modele', modele, detail: t.motif.slice(0, 300), ...(t.code ? { codeMeta: t.code } : {}) };
+      auFilDe(t.waId, { type: 'text', texte: texteDuModeleDuPlan({ appel, quand }), modele, lienImage: PLAN_DE_LA_MAISON });
+      return { statut: 'envoyé', voie: 'modele', modele, ...(t.waId ? { waMessageId: t.waId } : { detail: 'accepté sans identifiant Meta' }) };
+    };
+    let fin: Record<string, unknown>;
+    if (verdict.voie === 'fil-ouvert') {
+      const [image, lien] = messagesDuPlan(c.numero);
+      const a = await poste(image);
+      if (a.ok) {
+        auFilDe(a.waId, { type: 'image', texte: TEXTE_DU_PLAN_AU_FIL, lienImage: PLAN_DE_LA_MAISON });
+        const b = await poste(lien);
+        if (b.ok) auFilDe(b.waId, { type: 'text', texte: LIGNE_DU_CHEMIN });
+        fin = {
+          statut: 'envoyé', voie: 'fil-ouvert',
+          ...(a.waId ? { waMessageId: a.waId } : {}),
+          ...(!b.ok ? { detail: `le plan est parti, le lien n’a pas suivi : ${b.motif}`.slice(0, 300) } : !a.waId ? { detail: 'accepté sans identifiant Meta' } : {}),
+        };
+      } else if (a.code === 131047 && modele) {
+        /* La fenêtre s'est fermée entre-temps (Meta le dit) : le modèle prend le relais. */
+        fin = await parLeModele();
+      } else {
+        fin = { statut: 'échec', voie: 'fil-ouvert', detail: a.motif.slice(0, 300), ...(a.code ? { codeMeta: a.code } : {}) };
+      }
+    } else {
+      fin = await parLeModele();
+    }
+
+    /* Le journal, puis le fil. Le journal qui refuse laisse la ligne « en
+       cours » : elle verrouille dix minutes, puis le passage suivant juge
+       à nouveau, le fil disant ce qui est déjà parti. */
+    const { error: errJ } = await sb.from('envois').update({ data: { ...prise, ...fin, quand: new Date().toISOString() } }).eq('id', c.id);
+    if (errJ) console.error('confirmation-rdv: plan, journal refusé', errJ.message);
+    if (auFil.length > 0) {
+      const { error: errFil } = await sb.from('messages_wa').upsert(auFil, { onConflict: 'id' });
+      if (errFil) console.error('confirmation-rdv: plan, fil', errFil.message);
+    }
+    if (fin.statut === 'envoyé') plans += 1;
+    else retiens(`échec : ${String(fin.detail ?? '').slice(0, 80)}`);
+  }
+  return rends(plans);
+}
+
 
 /* CE QU'OPALE A RETENU NE SE REDÉPOSE PAS, 4 novembre 2026. La porte
    d'Opale (envois-partent) rend « périmé » la confirmation qu'elle retient,
@@ -1388,6 +1731,12 @@ Deno.serve(async (req) => {
   const salleOuverte = facteurVivant((docs?.find((d) => d.key === 'mnd_facteur')?.data as { vuLe?: string } | undefined)?.vuLe, Date.now());
   /* Ce qui va partir (5 novembre 2026) : les confirmations arrêtées d'avance et les modèles en pause. */
   const avanceDuDepot = await litLesArretsEtLesPauses(sb);
+  /* LE PLAN APRÈS LA CONFIRMATION (1er décembre 2026) : à chaque sortie du
+     passage, même quand il n'a plus rien à confirmer (la salle d'attente a
+     porté la confirmation entre deux passages, le plan la suit). */
+  const lesPlans = () => lesPlansApresLesConfirmations(sb, {
+    maintenantMs: Date.now(), calme: dansLesHeuresCalmes(Date.now(), regles), avance: avanceDuDepot,
+  });
 
   /* ── Les rendez-vous NEUFS, à venir, non annulés ─────────────────── */
   const { data: apptRows, error: errA } = await sb.from('appointments')
@@ -1421,7 +1770,7 @@ Deno.serve(async (req) => {
     && confirmationEstNeuve(a, poses.get(a.id), maintenant, FENETRE_MS));
 
   if (rdvs.length === 0) {
-    return new Response(JSON.stringify({ version: VERSION, vus: 0, ecartes: candidats.length, push: 0, whatsapp: 0 }), {
+    return new Response(JSON.stringify({ version: VERSION, vus: 0, ecartes: candidats.length, push: 0, whatsapp: 0, ...(await lesPlans()) }), {
       headers: { 'content-type': 'application/json' },
     });
   }
@@ -1490,7 +1839,7 @@ Deno.serve(async (req) => {
   const aEnvoyer = rdvs.filter((a) => !deja.has(`conf-${a.id}-push`)
     || (!!WA_TOKEN && !!WA_PHONE_ID && (!estSuggere(a) || propositionPossible) && !deja.has(`conf-${a.id}-whatsapp`)));
   if (aEnvoyer.length === 0) {
-    return new Response(JSON.stringify({ version: VERSION, vus: rdvs.length, dejaDits: rdvs.length, push: 0, whatsapp: 0 }), {
+    return new Response(JSON.stringify({ version: VERSION, vus: rdvs.length, dejaDits: rdvs.length, push: 0, whatsapp: 0, ...(await lesPlans()) }), {
       headers: { 'content-type': 'application/json' },
     });
   }
@@ -1502,7 +1851,7 @@ Deno.serve(async (req) => {
   if (aEnvoyer.length > RAFALE_MAX) {
     console.error(`confirmation-rdv: rafale écartée, ${aEnvoyer.length} rendez-vous d'un coup, rien n'est parti`);
     return new Response(
-      JSON.stringify({ version: VERSION, rafaleEcartee: aEnvoyer.length, push: 0, whatsapp: 0 }),
+      JSON.stringify({ version: VERSION, rafaleEcartee: aEnvoyer.length, push: 0, whatsapp: 0, ...(await lesPlans()) }),
       { headers: { 'content-type': 'application/json' } },
     );
   }
@@ -1862,8 +2211,11 @@ Deno.serve(async (req) => {
     }
   }
 
+  /* Le plan suit les confirmations de ce passage (et des précédents) ; pas
+     quand le journal vient de refuser une écriture. */
+  const plansDuPassage = journalRefuse ? {} : await lesPlans();
   return new Response(
-    JSON.stringify({ version: VERSION, vus: rdvs.length, ecartes: candidats.length - rdvs.length, salle: salleOuverte, deposes: nDeposes, push: nPush, whatsapp: nWa, journal: nJournal, propositions: nPropositions, ...(MODELE_PROPOSITION ? { modeleProposition: MODELE_PROPOSITION } : {}), ...(journalRefuse ? { journalRefuse } : {}), modele: WA_TEMPLATE, ...(WA_TEMPLATE_LIENS ? { modeleLiens: WA_TEMPLATE_LIENS } : {}) }),
+    JSON.stringify({ version: VERSION, ...plansDuPassage, vus: rdvs.length, ecartes: candidats.length - rdvs.length, salle: salleOuverte, deposes: nDeposes, push: nPush, whatsapp: nWa, journal: nJournal, propositions: nPropositions, ...(MODELE_PROPOSITION ? { modeleProposition: MODELE_PROPOSITION } : {}), ...(journalRefuse ? { journalRefuse } : {}), modele: WA_TEMPLATE, ...(WA_TEMPLATE_LIENS ? { modeleLiens: WA_TEMPLATE_LIENS } : {}) }),
     { status: journalRefuse ? 500 : 200, headers: { 'content-type': 'application/json' } },
   );
 });

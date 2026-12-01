@@ -323,7 +323,8 @@ const OUI = '2026-11-12T08:00:00.000Z';
     /if \(photoRefusee && !finDuRituel && !issue\.silence && issue\.issue\.genre === 'parle' && !enAttente\) issue\.texte = avecLeLienDeLaConsultation\(issue\.texte, lienConsultation\);/.test(wa),
   ]);
   /* Toute version suivante porte encore la règle (les versions s'empilent). */
-  dit('la fonction dit sa version du jour', true, /const VERSION = '2026-11-\d{2}-[a-z] · [^']*plus d avis sur photo sans rendez-vous/.test(wa));
+  /* Un mois après l'autre (décembre 2026) : la date de tête n'est plus seulement de novembre. */
+  dit('la fonction dit sa version du jour', true, /const VERSION = '20\d{2}-\d{2}-\d{2}-[a-z] · [^']*plus d avis sur photo sans rendez-vous/.test(wa));
   const reception = consigneDeLaReception();
   dit('la réception (l’automate en réserve) ne demande plus de photo non plus', [false, true],
     [/demande-lui une photo/.test(reception), reception.includes('ne demande aucune photo ; dis en une ligne que la Maison le regarde avec elle au rendez-vous')]);

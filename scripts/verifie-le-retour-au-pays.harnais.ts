@@ -179,7 +179,8 @@ dit('F9 le Trone : l onglet du Classement, la liste, le bouton a la main note au
     TR.includes('onClick={() => noteLEnvoi(l.clientId, texte)}'), TR.includes('signeLeMessage(messageDuRetour(')]);
 dit('F10 le Trone ne l envoie jamais par Meta (ni facteur, ni modele)', [false, false], [/colis|modeleMeta|envoieLeModele/.test(TR), /statut: 'en-attente'/.test(PUR)]);
 dit('F11 le journal des envois nomme la ligne ; le magasin l accepte', [true, true],
-  [lis('src/shared/envois.ts').includes("'retour-au-pays': 'Le retour au pays',"), lis('src/apps/trone/routes/equipe/data.ts').includes("| 'retour-au-pays';")]);
+  [lis('src/shared/envois.ts').includes("'retour-au-pays': 'Le retour au pays',"), /* Un type plus loin dans l'union (le plan, 1er décembre 2026) : la ligne reste nommée. */
+    /\| 'retour-au-pays'[;\s]/.test(lis('src/apps/trone/routes/equipe/data.ts'))]);
 dit('F12 les reglages portent la saison', true, lis('src/shared/settings.ts').includes('saisonDuRetour?: ReglageDuRetour'));
 
 console.log(ko === 0 ? `\n${vus} epreuves, toutes tiennent.` : `\n${ko} epreuve(s) en echec sur ${vus}.`);

@@ -116,6 +116,8 @@ export const MODELES_CONNUS: Record<string, { dit: string; sert: string; sorte: 
   reprise_proposee: { dit: 'Relance de la proposition', sert: 'Relancer, trois jours avant, un rendez-vous suggéré resté sans réponse', sorte: 'rdv' },
   /* Le rendez-vous suggéré (15 novembre 2026). */
   proposition_rituel: { dit: 'Proposition du prochain rituel', sert: 'Proposer, en fermant « C’est réglé », le rendez-vous suggéré par la Maison', sorte: 'rdv' },
+  /* Le plan après la réservation (1er décembre 2026) : fenêtre fermée seulement. */
+  plan_pour_venir: { dit: 'Le plan pour venir', sert: 'Le plan pour venir, à une nouvelle cliente, juste après sa confirmation', sorte: 'rdv' },
   point_avant_seance: { dit: 'Point d’avant séance', sert: 'Une semaine avant la séance suivante', sorte: 'rdv' },
   point_apres_seance: { dit: 'Point d’après séance', sert: 'Une semaine après la séance', sorte: 'avis' },
   avis_google: { dit: 'Demande d’avis Google', sert: 'Demander un avis après la séance', sorte: 'avis' },
@@ -181,6 +183,8 @@ export const GENRES_PREVUS: Record<string, GenrePrevu> = {
   'reprise-j3': { dit: 'Relance de la proposition', modele: 'reprise_proposee', sorte: 'rdv', raison: (l) => sonRdv(l, 'Sa suggestion') },
   /* Le rendez-vous suggéré (15 novembre 2026) : la proposition, en fermant la fenêtre. */
   proposition: { dit: 'Proposition du prochain rituel', modele: 'proposition_rituel', sorte: 'rdv', raison: (l) => sonRdv(l, 'Sa suggestion') },
+  /* Le plan après la réservation (1er décembre 2026) : il suit la confirmation, sans salle. */
+  plan: { dit: 'Le plan pour venir', modele: 'plan_pour_venir', sorte: 'rdv', raison: (l) => sonRdv(l) },
   'point-avant': { dit: 'Point d’avant séance', modele: 'point_avant_seance', sorte: 'rdv', raison: (l) => sonRdv(l, 'Sa séance') },
   'point-apres': { dit: 'Point d’après séance', modele: 'point_apres_seance', sorte: 'avis', raison: saSeance },
   'avis-google': { dit: 'Demande d’avis Google', modele: 'avis_google', sorte: 'avis', raison: () => 'Sa première venue, soldée.' },

@@ -36,7 +36,10 @@ export type TypeDEnvoi = 'accuse' | 'confirmation' | 'rappel-j1' | 'avis-google'
   | 'equipe-du-matin'
   /* Le retour au pays (26 novembre 2026) : le message de la saison, envoyé à
      la main depuis le Trône (shared/retour-au-pays-pur), une fois par saison. */
-  | 'retour-au-pays';
+  | 'retour-au-pays'
+  /* Le plan pour venir, après la confirmation d'une nouvelle cliente
+     (1er décembre 2026, confirmation-rdv) : une ligne par numéro. */
+  | 'plan';
 
 /** Ce que le journal lit d'une ligne `envois`. Les champs viennent de
     fonctions différentes, écrites à des dates différentes : tous facultatifs
@@ -138,6 +141,8 @@ export const TYPE_DIT: Record<string, string> = {
   'equipe-du-matin': 'L’équipe du matin',
   /* Le retour au pays (26 novembre 2026). */
   'retour-au-pays': 'Le retour au pays',
+  /* Le plan pour venir, à une nouvelle cliente, après sa confirmation (1er décembre 2026). */
+  plan: 'Le plan pour venir',
 };
 export const typeDit = (t: string): string => TYPE_DIT[t] ?? t;
 

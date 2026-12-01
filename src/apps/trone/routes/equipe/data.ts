@@ -651,7 +651,11 @@ export type Envoi = {
     | 'programme'
     /* LE RETOUR AU PAYS (26 novembre 2026, shared/retour-au-pays-pur) : le
        message de la saison, parti à la main ; noté, jamais porté. */
-    | 'retour-au-pays';
+    | 'retour-au-pays'
+    /* LE PLAN POUR VENIR (1er décembre 2026, shared/plan-apres-la-reservation-pur) :
+       envoyé par confirmation-rdv après la confirmation d'une nouvelle
+       cliente, une ligne par numéro (`plan-<numéro>`), jamais porté par la salle. */
+    | 'plan';
   /** Le papier de Grenat : le reçu ou la facture à régler, son montant, le jour du dépôt. */
   papier?: 'recu' | 'facture';
   montantXof?: number;
