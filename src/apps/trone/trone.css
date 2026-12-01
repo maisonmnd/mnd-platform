@@ -782,6 +782,7 @@ body[data-surface='trone'] {
 /* ═══════════ Sous les initiales (1er décembre 2026, C03) ═══════════
    Dicter, Rechercher, l'empreinte, la sortie : un menu sous le rond des
    initiales, posé en fondu. */
+.tr-top__espace { flex: 1 1 auto; min-width: 0; }
 .tr-moi { position: relative; display: inline-flex; flex: none; }
 .tr-moi__bouton {
   width: 36px; height: 36px; border-radius: 50%; border: 1px solid var(--hairline);

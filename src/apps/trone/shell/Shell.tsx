@@ -1056,6 +1056,8 @@ export default function Shell() {
               la date se lisent dans la barre et dans Aujourd'hui. */}
           {/* Trouver — la recherche globale (Ctrl K), chantier ② de la refonte. */}
           <Trouver />
+          {/* L'espace qui pousse la cloche, Créer et les initiales à droite (il tenait à la date). */}
+          <span className="tr-top__espace" aria-hidden="true" />
           {/* Le point de synchronisation, puis la salle d'attente des envois : son
               veilleur reste monté (il sonne pour ce qui entre, il recolle les
               confirmations), muet ; sa ligne est dans Aujourd'hui. */}
