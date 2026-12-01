@@ -21,7 +21,12 @@ Le Trône, Ma Couronne et le site public sont servis au build 20261129123604 @ *
 - **Une commande se suit en trois temps** : commandé, payé, reçu. On y trouve les panneaux Payer et Recevoir, quatre boutons de frais (`natureDuBouton`), et le coût de revient par article.
 - Une dépense payée depuis une caisse porte désormais `laMaisonAPaye` (`payerLeBon`). **Une dépense nomme sa caisse par son NOM**, jamais par son identifiant (piège payé le 29 novembre sur l'acompte Lico Sign, corrigé le 1er décembre).
 - Bancs : moteur 155, gestes 100 ; typecheck 0.
-- La recette au nombre de locks (« un paquet fait N locks ») vient dans un envoi à part.
+- **La recette au nombre de locks**, envoi suivant, le même jour. Une ligne de recette peut être « selon ses locks » (`Consommation.selonLesLocks`). La fiche de mèches dit combien de locks fait un paquet (`ProduitStock.locksParPaquet`).
+  - Le calcul (`quantitePourLaTete`) : arrondi au paquet du dessus ; sans comptage sur la fiche cliente, la quantité posée.
+  - Il sert à la sortie de stock du rendez-vous honoré (`consommerPourRituel`, les deux appelants passent `lockCount`), au coût matière et aux besoins du planning.
+  - L'écran Recettes porte un essai sur une tête, par défaut la moyenne des fiches comptées.
+  - Les paliers ne sont pas construits.
+  - Bancs : moteur 160, gestes 103.
 
 ## LA CENTRALE : LE COÛT DE REVIENT AU RÉEL, ET LES CATÉGORIES EN BASE — 29 novembre 2026, au soir (le Trône seul ; aucune fonction ; un réglage SQL PASSÉ)
 

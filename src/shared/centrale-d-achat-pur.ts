@@ -1298,10 +1298,13 @@ export function prochainEntretien(dateAchat: string, tousLesMois: number | undef
     par leurs recettes, contre ce qui est en réserve. Un rendez-vous annulé ou
     déjà honoré ne compte pas (honoré, sa consommation est déjà au journal). */
 export function besoinsDuPlanning(
-  rdvs: readonly { branchId: string; date: string; status: string; serviceIds: readonly string[] }[],
-  recettes: readonly { branchId: string; serviceId: string; produitId: string; quantite: number }[],
+  rdvs: readonly { branchId: string; date: string; status: string; serviceIds: readonly string[]; locks?: number }[],
+  recettes: readonly { branchId: string; serviceId: string; produitId: string; quantite: number; selonLesLocks?: boolean }[],
   stocks: ReadonlyMap<string, number>,
-  o: { branchId: string; du: string; au: string },
+  /** `locksParPaquet` : ce que fait un paquet de chaque fiche de mèches.
+      Une recette « selon ses locks » compte alors la tête de chaque
+      rendez-vous (1er décembre 2026) ; sans comptage, la quantité posée. */
+  o: { branchId: string; du: string; au: string; locksParPaquet?: ReadonlyMap<string, number> },
 ): { produitId: string; prevu: number; enStock: number; manque: number; rdvs: number }[] {
   const prevu = new Map<string, { q: number; rdvs: Set<number> }>();
   rdvs.forEach((r, i) => {
@@ -1310,8 +1313,10 @@ export function besoinsDuPlanning(
     for (const s of r.serviceIds) {
       for (const c of recettes) {
         if (c.branchId !== o.branchId || c.serviceId !== s || !(c.quantite > 0)) continue;
+        const lpp = o.locksParPaquet?.get(c.produitId) ?? 0;
+        const q = c.selonLesLocks && lpp > 0 && (r.locks ?? 0) > 0 ? Math.ceil((r.locks as number) / lpp - 1e-9) : c.quantite;
         const x = prevu.get(c.produitId) ?? { q: 0, rdvs: new Set<number>() };
-        x.q += c.quantite; x.rdvs.add(i); prevu.set(c.produitId, x);
+        x.q += q; x.rdvs.add(i); prevu.set(c.produitId, x);
       }
     }
   });

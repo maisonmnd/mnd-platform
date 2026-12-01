@@ -106,6 +106,37 @@ export function ficheDuNom<T extends { id: string; nom: string; actif?: boolean 
   return fiches.find((f) => f.actif !== false && nomComparable(f.nom) === n);
 }
 
+/* ═══════════ LA RECETTE AU NOMBRE DE LOCKS ═══════════
+   « Si je dois savoir de combien de paquets de mèches il faut selon le nombre
+   de locks, comment je pose l'écriture ? » (Yéman, 29 novembre 2026). La
+   recette ne dit plus « 4 paquets » pour toutes : la fiche dit combien de
+   locks fait UN paquet (sa case : épaisseur × longueur), la recette dit
+   « selon ses locks », et le Trône divise le nombre de locks de la cliente,
+   arrondi au paquet du dessus. Sans comptage, la quantité posée vaut (celle
+   d'une tête moyenne) : on ne devine pas une tête. */
+
+/** Les paquets pour une tête : ses locks divisés par ce que fait un paquet,
+    arrondi au-dessus. 230 locks, 25 par paquet : 10 paquets. */
+export const paquetsPourLaTete = (locks: number, locksParPaquet: number): number =>
+  locks > 0 && locksParPaquet > 0 ? Math.ceil(locks / locksParPaquet - 1e-9) : 0;
+
+/** La quantité d'une ligne de recette pour une tête donnée. */
+export function quantitePourLaTete(
+  c: { quantite: number; selonLesLocks?: boolean },
+  locksParPaquet: number | undefined,
+  locks: number | undefined,
+): number {
+  if (c.selonLesLocks && (locksParPaquet ?? 0) > 0 && (locks ?? 0) > 0) return paquetsPourLaTete(locks as number, locksParPaquet as number);
+  return c.quantite;
+}
+
+/** Le nombre de locks d'une fiche cliente, s'il est compté (un texte de
+    chiffres se lit, le reste non). */
+export const locksComptes = (v: unknown): number | undefined => {
+  const n = typeof v === 'number' ? v : typeof v === 'string' && /^\d+$/.test(v.trim()) ? Number(v.trim()) : Number.NaN;
+  return Number.isFinite(n) && n > 0 ? n : undefined;
+};
+
 /* ═══════════ LA GRILLE DES MÈCHES ═══════════ */
 
 /** UN MODÈLE À CASES : une ligne par longueur (son prix d'achat, et son prix

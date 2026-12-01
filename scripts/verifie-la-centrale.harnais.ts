@@ -16,6 +16,7 @@ import {
 } from '../src/shared/centrale-catalogue-pur';
 import {
   resteAPayer, etapeDeLAchat, etapeDite, natureDuBouton, ficheDuNom, lignesDeLaGrille, nomDeLaCase, modeleIdDe, type Grille,
+  paquetsPourLaTete, quantitePourLaTete, locksComptes,
 } from '../src/shared/achats-simples-pur';
 
 let ko = 0;
@@ -362,6 +363,20 @@ dit('… quantité, prix d’achat de la longueur, unité, usage', [2, 9000, 'pa
 const posees = lignesDeLaGrille({ ...g, vendues: false }, [], () => 'x');
 dit('posées en prestation : famille Mèches, usage consommation, pas de Gamme', ['meches', 'consommation', undefined], [posees[0].ficheNeuve?.famille, posees[0].usage, posees[0].ficheNeuve?.gamme]);
 dit('le nom d’une case sans couleur', 'Kanekalon · 60 cm · épaisse', nomDeLaCase({ modele: 'Kanekalon' }, '60 cm', 'Épaisse'));
+
+/* ══ LA RECETTE AU NOMBRE DE LOCKS ══ */
+dit('230 locks, 25 par paquet : 10 paquets (arrondi au-dessus) ; 250 : 10 juste ; 251 : 11', [10, 10, 11], [paquetsPourLaTete(230, 25), paquetsPourLaTete(250, 25), paquetsPourLaTete(251, 25)]);
+dit('une tête sans locks ou un paquet sans rendement : rien à calculer', [0, 0], [paquetsPourLaTete(0, 25), paquetsPourLaTete(230, 0)]);
+dit('selon ses locks : la tête compte ; sans comptage ou sans rendement, la quantité posée ; une recette fixe reste fixe',
+  [10, 4, 4, 4], [quantitePourLaTete({ quantite: 4, selonLesLocks: true }, 25, 230), quantitePourLaTete({ quantite: 4, selonLesLocks: true }, 25, undefined),
+    quantitePourLaTete({ quantite: 4, selonLesLocks: true }, undefined, 230), quantitePourLaTete({ quantite: 4 }, 25, 230)]);
+dit('un nombre de locks se lit en chiffres seulement', [230, 230, undefined, undefined, undefined], [locksComptes(230), locksComptes(' 230 '), locksComptes('environ 200'), locksComptes(0), locksComptes(undefined)]);
+dit('les besoins du planning comptent la tête de chaque rendez-vous',
+  [{ produitId: 'mch', prevu: 14, enStock: 6, manque: 8, rdvs: 2 }],
+  besoinsDuPlanning(
+    [{ branchId: 'b', date: '2026-12-02', status: 'confirmé', serviceIds: ['pose'], locks: 230 }, { branchId: 'b', date: '2026-12-03', status: 'confirmé', serviceIds: ['pose'] }],
+    [{ branchId: 'b', serviceId: 'pose', produitId: 'mch', quantite: 4, selonLesLocks: true }],
+    new Map([['mch', 6]]), { branchId: 'b', du: '2026-12-01', au: '2026-12-31', locksParPaquet: new Map([['mch', 25]]) }));
 
 console.log(ko === 0 ? '\nTout passe.' : `\n${ko} ÉCHEC(S).`);
 process.exit(ko === 0 ? 0 : 1);

@@ -47,6 +47,7 @@ import { ConfirmeParMtn } from './ConfirmeParMtn';
 import { PayerParMtnAuTrone } from './PayerParMtnAuTrone';
 import { signeLeMessage } from '../../../../shared/identite';
 import { consommerPourRituel, rembobinerRituel, retirerParReferences } from '../../../../shared/stock';
+import { locksComptes } from '../../../../shared/achats-simples-pur';
 import { detacherFacture } from '../../../../shared/laboratoire';
 import { useStaff, adresseDe, contratPourLaDate, plansStore, subscribersStore } from '../equipe/data';
 import { offreDesPlacesDuRdv } from './places-au-trone-pur';
@@ -276,7 +277,11 @@ export function honorAppointment(
      des mouvements (référence rdv:<id>) — une seule fois : ré-honorer un rituel
      déjà consommé ne reconsomme rien. Un service sans recette ne décrémente
      rien, sans erreur. Voir shared/stock.ts. */
-  consommerPourRituel({ id: appt.id, branchId: appt.branchId, serviceIds: appt.serviceIds }, todayISO());
+  consommerPourRituel({
+    id: appt.id, branchId: appt.branchId, serviceIds: appt.serviceIds,
+    /* Une recette « selon ses locks » se calcule sur SA tête (1er décembre 2026). */
+    locks: locksComptes(clientsStore.get().find((c) => c.id === appt.clientId)?.lockCount),
+  }, todayISO());
 
   /* ══ LA MISSION DU PRESTATAIRE NAÎT ICI — 1er novembre 2026 ═════════════
      « Quand Hermine ou Ziadath travaille, c'est forcément une mission qu'elle

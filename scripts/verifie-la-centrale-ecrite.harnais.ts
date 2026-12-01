@@ -8,6 +8,7 @@
 import {
   fournisseursStore, produitsStockStore, mouvementsStockStore, commandesAchatStore, lignesAchatStore,
   creerFournisseur, creerProduitStock, envoyerCommande, stockDe, lignesDe,
+  consommationsStore, poserRecette, recetteSelonLesLocks, poserLocksParPaquet, consommerPourRituel, coutMatiereXof,
 } from '../src/shared/stock';
 import { expensesStore } from '../src/shared/finance';
 import {
@@ -302,6 +303,19 @@ dit('l’entretien se note sur l’équipement', ['Joint changé'], equipementsS
   const gammeNee = productsStore.get().slice(avantGamme);
   dit('… un seul produit de Gamme pour la longueur, à 20 000 F, dans les mèches', [[1], 'Extensions de locks · 1B · 40 cm', 20000, 'meches'], [[gammeNee.length], gammeNee[0]?.name, gammeNee[0]?.priceXof, gammeNee[0]?.categoryId]);
   vrai('… et les deux fiches y sont liées', nees.every((p) => p.catalogProductId === gammeNee[0]?.id));
+
+  /* La recette au nombre de locks : la sortie du rendez-vous suit la tête. */
+  const mch = creerProduitStock(BR2, { nom: 'Kanekalon 60 cm', famille: 'meches', unite: 'paquet', prixAchatXof: 2000 }, 20, J).id!;
+  poserLocksParPaquet(mch, 25);
+  poserRecette(BR2, 'svc-pose', produitsStockStore.get().find((p) => p.id === mch)!, 4);
+  recetteSelonLesLocks(consommationsStore.get().find((c) => c.produitId === mch)!, true);
+  const avantPose = stockDe(mch, mouvementsStockStore.get());
+  consommerPourRituel({ id: 'rdv-tete', branchId: BR2, serviceIds: ['svc-pose'], locks: 230 }, J);
+  dit('une pose sur 230 locks, 25 par paquet : 10 paquets sortent', 10, avantPose - stockDe(mch, mouvementsStockStore.get()));
+  consommerPourRituel({ id: 'rdv-sans', branchId: BR2, serviceIds: ['svc-pose'] }, J);
+  dit('… sans comptage sur la fiche : la quantité posée, 4', 14, avantPose - stockDe(mch, mouvementsStockStore.get()));
+  dit('le coût matière suit la tête : 10 paquets à 2 000 F, ou 4 sans tête', [20000, 8000],
+    [coutMatiereXof('svc-pose', consommationsStore.get(), produitsStockStore.get(), BR2, 230), coutMatiereXof('svc-pose', consommationsStore.get(), produitsStockStore.get(), BR2)]);
 }
 
 console.log(ko === 0 ? '\nTout passe.' : `\n${ko} ÉCHEC(S).`);

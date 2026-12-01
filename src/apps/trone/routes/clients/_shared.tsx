@@ -32,6 +32,7 @@ import { BarreDeSaut, FilDesSemaines } from './AllerA';
 import { distanceDeLaSemaine, filDesSemaines, lundiDe as lundiDuFil, remplissageDuJour } from './aller-a-pur';
 import { createStore, uid, useStore } from '../../../../shared/store';
 import { consommerPourRituel, rembobinerRituel } from '../../../../shared/stock';
+import { locksComptes } from '../../../../shared/achats-simples-pur';
 import { ageDe, estKids, AGE_MND_KIDS } from '../../../../shared/accounts';
 import { jourAn, jourCourtAn, jourEnLettres, momentDuSalon } from '../../../../shared/calendrier';
 import { ChampDeDate } from '../../../../ds/dates';
@@ -3704,7 +3705,7 @@ function RdvModalCorps({
          n'était pas le seul à écrire « honoré » : ce sélecteur aussi — et il
          contournait la consommation comme le rembobinage. */
       if (chosenStatus === 'honoré' && appt.status !== 'honoré') {
-        consommerPourRituel({ id: appt.id, branchId: appt.branchId, serviceIds }, todayISO());
+        consommerPourRituel({ id: appt.id, branchId: appt.branchId, serviceIds, locks: locksComptes(clientsStore.get().find((c) => c.id === appt.clientId)?.lockCount) }, todayISO());
       } else if (chosenStatus !== 'honoré' && appt.status === 'honoré') {
         rembobinerRituel(appt.id);
         /* LE RESTE DE L'HONNEUR SUIT (13 septembre 2026), par le même juge que

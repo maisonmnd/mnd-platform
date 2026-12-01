@@ -21,6 +21,8 @@ import {
   reappro, stocksParProduit, FAMILLES, type ProduitStock, type Fournisseur,
 } from '../../../../shared/stock';
 import { useAppointments } from '../../../../shared/agenda';
+import { clientsStore } from '../../../../shared/clients';
+import { locksComptes } from '../../../../shared/achats-simples-pur';
 import {
   calculeScenario, unitesParColis, colisPourBesoin, jugeLesOffres, attributsDe, attributsInvalides, cheminDe, unitesDites, besoinsDuPlanning,
   USAGES, NATURES_FRAIS, CLES,
@@ -127,7 +129,11 @@ export function LePanier({ onVoirLesAchats }: { onVoirLesAchats: () => void }) {
          contre la réserve. Rien ne s'ajoute pour ce qui tient déjà. */
       const du = todayISO();
       const au = new Date(Date.parse(`${du}T12:00:00Z`) + 30 * 86400000).toISOString().slice(0, 10);
-      const besoins = besoinsDuPlanning(rdvs, recettes, stocksParProduit(mouvements), { branchId: branch.id, du, au }).filter((b) => b.manque > 0);
+      /* La tête de chaque cliente compte pour une recette « selon ses locks ». */
+      const tetes = new Map(clientsStore.get().map((c) => [c.id, locksComptes(c.lockCount)]));
+      const avecLocks = rdvs.map((x) => ({ ...x, locks: tetes.get(x.clientId) }));
+      const lpp = new Map(produits.filter((p) => (p.locksParPaquet ?? 0) > 0).map((p) => [p.id, p.locksParPaquet as number]));
+      const besoins = besoinsDuPlanning(avecLocks, recettes, stocksParProduit(mouvements), { branchId: branch.id, du, au, locksParPaquet: lpp }).filter((b) => b.manque > 0);
       for (const b of besoins) { const f = produits.find((p) => p.id === b.produitId && p.actif); if (f) lignes.push(ligneQuiCouvre(f, b.manque)); }
     }
     if (depart) {

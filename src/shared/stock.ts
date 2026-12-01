@@ -2,6 +2,7 @@ import { createStore, useStore, uid } from './store';
 import { productsStore, type Product } from './catalog';
 import { declareChampsDerives } from './file-d-attente';
 import { coutMoyenPondere } from './centrale-d-achat-pur';
+import { quantitePourLaTete } from './achats-simples-pur';
 
 /* LE STOCK & LES ACHATS — le compagnon du catalogue.
 
@@ -103,6 +104,9 @@ export type ProduitStock = {
   categorieId?: string;
   attributs?: Record<string, string | number | boolean>;
   modeleId?: string;
+  /** DES MÈCHES : combien de locks fait UN paquet de cette case (épaisseur ×
+      longueur), constaté au fauteuil — 1er décembre 2026. */
+  locksParPaquet?: number;
 };
 
 export type TypeMouvement = 'entree_achat' | 'sortie_vente' | 'sortie_service' | 'fabrication' | 'ajustement' | 'perte';
@@ -204,8 +208,14 @@ export type Consommation = {
   branchId: string;
   serviceId: string; // catalog_services
   produitId: string;
+  /** La quantité posée ; « selon ses locks », celle d'une tête moyenne,
+      qui vaut quand la tête n'est pas comptée. */
   quantite: number;
   unite: string;
+  /** LA RECETTE AU NOMBRE DE LOCKS (1er décembre 2026) : la quantité se
+      calcule sur la tête de la cliente, avec `ProduitStock.locksParPaquet`.
+      Voir `quantitePourLaTete` (achats-simples-pur). */
+  selonLesLocks?: boolean;
 };
 
 /* ---------- Magasins ---------- */
@@ -349,13 +359,15 @@ export function coutMatiereXof(
   consommations: Consommation[],
   produits: ProduitStock[],
   branchId?: string,
+  /** Les locks de la tête : une recette « selon ses locks » se calcule dessus. */
+  locks?: number,
 ): number {
   let total = 0;
   for (const c of consommations) {
     if (c.serviceId !== serviceId) continue;
     if (branchId && c.branchId !== branchId) continue;
     const p = produits.find((x) => x.id === c.produitId);
-    if (p) total += c.quantite * p.prixAchatXof;
+    if (p) total += quantitePourLaTete(c, p.locksParPaquet, locks) * p.prixAchatXof;
   }
   return total;
 }
@@ -696,7 +708,9 @@ const REF_RDV = (apptId: string): string => `rdv:${apptId}`;
     ré-encaisser — si ses mouvements existent déjà, on ne réécrit pas, sinon
     chaque ré-encaissement viderait le stock une fois de plus. */
 export function consommerPourRituel(
-  appt: { id: string; branchId: string; serviceIds: string[] },
+  /** `locks` : la tête de la cliente, comptée sur sa fiche — une recette
+      « selon ses locks » se calcule dessus (1er décembre 2026). */
+  appt: { id: string; branchId: string; serviceIds: string[]; locks?: number },
   date: string,
 ): number {
   const ref = REF_RDV(appt.id);
@@ -705,17 +719,19 @@ export function consommerPourRituel(
      même doublerait la sortie ; le geste se diffère jusqu'à la première
      lecture, où le contrôle redevient sûr. */
   if (journalFroid()) {
-    mettreEnAttente({ k: 'rituel', appt: { id: appt.id, branchId: appt.branchId, serviceIds: [...appt.serviceIds] }, date });
+    mettreEnAttente({ k: 'rituel', appt: { id: appt.id, branchId: appt.branchId, serviceIds: [...appt.serviceIds], ...(appt.locks ? { locks: appt.locks } : {}) }, date });
     return 0;
   }
   if (mouvementsStockStore.get().some((m) => m.reference === ref)) return 0;
   const recettes = consommationsStore.get().filter((c) => c.branchId === appt.branchId);
+  const fiches = produitsStockStore.get();
   /* Deux fois le même geste dans un rituel = deux fois sa recette. */
   const besoins = new Map<string, number>();
   for (const serviceId of appt.serviceIds) {
     for (const c of recettes) {
       if (c.serviceId !== serviceId) continue;
-      besoins.set(c.produitId, (besoins.get(c.produitId) ?? 0) + c.quantite);
+      const q = quantitePourLaTete(c, fiches.find((p) => p.id === c.produitId)?.locksParPaquet, appt.locks);
+      besoins.set(c.produitId, (besoins.get(c.produitId) ?? 0) + q);
     }
   }
   if (!besoins.size) return 0;
@@ -873,6 +889,18 @@ export function retirerRecette(c: Consommation): void {
   consommationsStore.set((prev) => prev.filter((x) => x.id !== c.id));
 }
 
+/** « SELON SES LOCKS » OU UNE QUANTITÉ FIXE, pour une ligne de recette. */
+export function recetteSelonLesLocks(c: Consommation, oui: boolean): void {
+  consommationsStore.set((prev) => prev.map((x) => (x.id === c.id ? { ...x, selonLesLocks: oui || undefined } : x)));
+}
+
+/** Ce que fait UN paquet de cette fiche, en locks (vide : on ne sait pas). */
+export function poserLocksParPaquet(produitId: string, n: number | undefined): void {
+  produitsStockStore.set((prev) => prev.map((p) => (p.id === produitId
+    ? { ...p, locksParPaquet: n && n > 0 ? Math.round(n) : undefined }
+    : p)));
+}
+
 /* ---------- Synchronisation ---------- */
 
 import { bindCollection, tablePrete, quandTablePrete } from './sync';
@@ -905,7 +933,7 @@ produitsStockStore.subscribe(replanifieMiroir);
 
 type GesteEnAttente =
   | { k: 'retrait'; refs: string[] }
-  | { k: 'rituel'; appt: { id: string; branchId: string; serviceIds: string[] }; date: string }
+  | { k: 'rituel'; appt: { id: string; branchId: string; serviceIds: string[]; locks?: number }; date: string }
   | { k: 'vente'; catalogProductId: string; quantite: number; reference: string; date: string; branchId?: string }
   | { k: 'cible'; produitId: string; quantite: number; note: string; date: string };
 

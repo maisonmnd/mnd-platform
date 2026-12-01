@@ -17,7 +17,7 @@ import {
   envoyerCommande, annulerCommande, recevoirLigne, lignesDe,
   ajusterStock, declarerPerte, corrigerStockGamme, reprendreGamme,
   stocksParProduit, margePct, prixVenteDe, coutMatiereXof, reappro, reliquat, statutLigne,
-  totalCommande, totalRecu, coutLigne, poserRecette, retirerRecette, aCommander,
+  totalCommande, totalRecu, coutLigne, poserRecette, retirerRecette, aCommander, recetteSelonLesLocks, poserLocksParPaquet,
   type CommandeFournisseur, type FamilleProduit, type ProduitStock, type MouvementStock, type EtatReserve,
 } from '../../../../shared/stock';
 import { uid } from '../../../../shared/store';
@@ -27,6 +27,8 @@ import './vente.css';
 import SaisirUnAchat from './SaisirUnAchat';
 import LaCentrale from './LaCentrale';
 import LesAchats from './LesAchats';
+import { useClients } from '../../../../shared/clients';
+import { locksComptes, quantitePourLaTete } from '../../../../shared/achats-simples-pur';
 
 /* STOCK & ACHATS — le compagnon du catalogue, sur l'écran qui portait la Gamme.
 
@@ -1369,11 +1371,21 @@ function OngletRecettes() {
   const [consommations] = useConsommations();
   const [serviceId, setServiceId] = useState('');
   const [ajout, setAjout] = useState<{ produitId: string; qte: string }>({ produitId: '', qte: '' });
+  /* LA RECETTE AU NOMBRE DE LOCKS (1er décembre 2026) : l'essai se fait sur
+     une tête, la moyenne des fiches comptées au départ. */
+  const [clients] = useClients();
+  const moyenne = useMemo(() => {
+    const n = clients.map((c) => locksComptes(c.lockCount)).filter((x): x is number => x != null);
+    return n.length ? Math.round(n.reduce((t, x) => t + x, 0) / n.length) : 0;
+  }, [clients]);
+  const [essai, setEssai] = useState<string>('');
+  const tete = litQuantite(essai) || moyenne;
 
   const tries = useMemo(() => [...services].sort((a, b) => a.name.localeCompare(b.name, 'fr')), [services]);
   const service = services.find((s) => s.id === serviceId);
   const recette = consommations.filter((c) => c.branchId === branch.id && c.serviceId === serviceId);
-  const cout = serviceId ? coutMatiereXof(serviceId, consommations, produits, branch.id) : 0;
+  const selonLesLocks = recette.some((c) => c.selonLesLocks);
+  const cout = serviceId ? coutMatiereXof(serviceId, consommations, produits, branch.id, selonLesLocks ? tete : undefined) : 0;
   const produit = (id: string) => produits.find((p) => p.id === id);
 
   /* Les services qui ont déjà une recette, pour s'y retrouver d'un regard. */
@@ -1414,16 +1426,47 @@ function OngletRecettes() {
               Aucune recette, cette prestation ne décrémente rien à l’encaissement.
             </div>
           )}
+          {selonLesLocks && (
+            <div className="trv-ach-rang" style={{ padding: '10px 2px', borderBottom: '1px solid var(--hairline)' }}>
+              <span style={{ fontSize: 13 }}>Essai sur une tête de</span>
+              <input className="trv-ach-champ trv-ach-champ--petit" inputMode="numeric" value={essai} placeholder={String(moyenne || '')} aria-label="Nombre de locks pour l’essai" onChange={(e) => setEssai(e.target.value)} />
+              <span style={{ fontSize: 13 }}>locks</span>
+              {!essai && moyenne > 0 && <span className="mnd-muted" style={{ fontSize: 11.5 }}>la moyenne de vos clientes</span>}
+            </div>
+          )}
           {recette.map((c) => {
             const p = produit(c.produitId);
+            const q = quantitePourLaTete(c, p?.locksParPaquet, tete);
+            const calcule = c.selonLesLocks && (p?.locksParPaquet ?? 0) > 0 && tete > 0;
             return (
-              <div key={c.id} style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'baseline', gap: 10, flexWrap: 'wrap', padding: '10px 2px', borderBottom: '1px solid var(--hairline)' }}>
-                <span style={{ fontSize: 13 }}>{p?.code} · {p?.nom ?? 'Fiche retirée'}</span>
-                <span style={{ display: 'inline-flex', gap: 12, alignItems: 'baseline' }}>
-                  <span style={{ fontVariantNumeric: 'tabular-nums', fontSize: 13 }}>{c.quantite.toLocaleString('fr-FR')} {c.unite}</span>
-                  <span className="mnd-muted" style={{ fontSize: 11.5 }}>{p ? fmtMoney(c.quantite * p.prixAchatXof, currency) : '—'}</span>
-                  <button className="trv-minibtn" onClick={() => retirerRecette(c)}>Retirer</button>
-                </span>
+              <div key={c.id} style={{ padding: '10px 2px', borderBottom: '1px solid var(--hairline)', display: 'grid', gap: 6 }}>
+                <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'baseline', gap: 10, flexWrap: 'wrap' }}>
+                  <span style={{ fontSize: 13 }}>{p?.code} · {p?.nom ?? 'Fiche retirée'}</span>
+                  <span style={{ display: 'inline-flex', gap: 12, alignItems: 'baseline' }}>
+                    <span style={{ fontVariantNumeric: 'tabular-nums', fontSize: 13 }}>{q.toLocaleString('fr-FR')} {c.unite}{calcule ? ` pour ${tete} locks` : ''}</span>
+                    <span className="mnd-muted" style={{ fontSize: 11.5 }}>{p ? fmtMoney(q * p.prixAchatXof, currency) : '—'}</span>
+                    <button className="trv-minibtn" onClick={() => retirerRecette(c)}>Retirer</button>
+                  </span>
+                </div>
+                {p && (p.famille === 'meches' || c.selonLesLocks) && (
+                  <div className="trv-ach-rang" style={{ fontSize: 12.5 }}>
+                    <select value={c.selonLesLocks ? 'locks' : 'fixe'} aria-label="La quantité" onChange={(e) => recetteSelonLesLocks(c, e.target.value === 'locks')}>
+                      <option value="fixe">Toujours {c.quantite.toLocaleString('fr-FR')} {c.unite}</option>
+                      <option value="locks">Selon ses locks</option>
+                    </select>
+                    {c.selonLesLocks && (
+                      <>
+                        <span>un {p.unite} fait</span>
+                        <input className="trv-ach-champ trv-ach-champ--petit" inputMode="numeric" defaultValue={p.locksParPaquet ?? ''} placeholder="?" aria-label="Locks par paquet"
+                          onBlur={(e) => { const n = litQuantite(e.target.value); if ((n || undefined) !== p.locksParPaquet) poserLocksParPaquet(p.id, n || undefined); }} />
+                        <span>locks</span>
+                        <span className="mnd-muted" style={{ fontSize: 11.5 }}>
+                          {(p.locksParPaquet ?? 0) > 0 ? `arrondi au ${p.unite} du dessus ; sans comptage sur la fiche, ${c.quantite.toLocaleString('fr-FR')}` : 'posez ce que vous constatez au fauteuil'}
+                        </span>
+                      </>
+                    )}
+                  </div>
+                )}
               </div>
             );
           })}
