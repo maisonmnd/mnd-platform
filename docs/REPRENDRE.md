@@ -8,6 +8,21 @@
 
 Le Trône, Ma Couronne et le site public sont servis au build 20261129123604 @ **856b0b6a**, branche `origin/publication-saison-des-fetes` = e0f50a84 (le Trône servi le 26 novembre) + la saison des fêtes. `main` porte la même saison (909cb224) PLUS les lots de l'audit **B2, B3 (migration 0252 JAMAIS passée, la table `liste_d_attente` n'existe pas) et B6 lot 1**, construits le 26 novembre, jamais mis en ligne. Yéman a choisi « Saison seule, maintenant ». Publier depuis le sommet de `main` les embarquerait : le Trône afficherait « table absente en base », et le « Prévenez-moi » du site irait vers une demande que demande-submit ne connaît pas. Pour publier : partir de 856b0b6a et y reprendre son lot, OU mettre d'abord B2/B3/B6 en ligne (0252, puis demande-submit, puis les sites) avec l'accord de Yéman. La part portail de B1 et de B6 et regler-la-seance 2026-11-26-b attendent aussi.
 
+## LES ACHATS SIMPLIFIÉS — 1er décembre 2026 (le Trône seul ; aucun SQL, aucune fonction)
+
+« L'achat c'est trop compliqué, il faut simplifier » ; « le tableau de bord, tout doit être facile à lire » (Yéman, 29 nov.). Maquette VXRPZy553qme39Kbg2pF9k (collection `decisions` : dix « oui » ; « tout maintenir comme achat » pour les brouillons ; la correction des mèches « on verra plus tard »), puis « construis ».
+
+- **Un seul onglet « Achats »** (`vente/LesAchats.tsx`) en tête de Stock & Achats. Il remplace les puces La Centrale, Saisir un achat et Achats, qui restent ouvertes par « Plus » (onglets `centrale`, `saisir`, `achats` de HomeRituals).
+- **Le tableau de bord** : à payer, à recevoir, à racheter, puis chaque achat sur une ligne, son étape en toutes lettres et un bouton. Il est lu par `lesAchats(branchId)` (centrale.ts). Un brouillon, même vide, reste un achat « à commander ». Un bon d'avant la Centrale ne dit pas « à payer », parce qu'on n'en suit pas les paiements.
+- **Un achat = un fournisseur** : `ScenarioAchat.fournisseurId`, trois questions.
+  - Les trois portes : photo ou PDF lu par Claude (le chantier `achat` de la saisie par photos, et les PDF par `pagesDuPdf`), ce qui est à racheter, ou à la main.
+  - La quatrième porte, la grille des mèches : `lignesDeLaGrille`, `LigneAchat.ficheNeuve`. À la commande, la fiche naît habillée : catégorie, longueur, épaisseur, `modeleId`. Pour les mèches vendues, un produit de Gamme par longueur à son prix de vente, au comptoir (sans fiche boutique). Toutes les cases d'une longueur y sont liées.
+- **« Payé et emporté »** fait tout en un geste avec `acheterEtEmporter` : commander, payer la marchandise et chaque frais prévu, recevoir tout. **« Commander »** (`commanderLAchat`) remplace « approuver » : la direction commande, l'équipe propose.
+- **Une commande se suit en trois temps** : commandé, payé, reçu. On y trouve les panneaux Payer et Recevoir, quatre boutons de frais (`natureDuBouton`), et le coût de revient par article.
+- Une dépense payée depuis une caisse porte désormais `laMaisonAPaye` (`payerLeBon`). **Une dépense nomme sa caisse par son NOM**, jamais par son identifiant (piège payé le 29 novembre sur l'acompte Lico Sign, corrigé le 1er décembre).
+- Bancs : moteur 155, gestes 100 ; typecheck 0.
+- La recette au nombre de locks (« un paquet fait N locks ») vient dans un envoi à part.
+
 ## LA CENTRALE : LE COÛT DE REVIENT AU RÉEL, ET LES CATÉGORIES EN BASE — 29 novembre 2026, au soir (le Trône seul ; aucune fonction ; un réglage SQL PASSÉ)
 
 « Comment je m'assure d'avoir bien calculé le prix de revient », puis « Construis le recalcul au réel » et « créé les catégories » (Yéman). Page de validation (les vrais écrans sur des exemples) : https://claude.ai/artifact/3FT6jokmUCnWtCgUoKLBx8, réponses dans sa collection `validations`.

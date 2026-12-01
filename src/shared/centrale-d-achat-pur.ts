@@ -278,6 +278,22 @@ export type LigneAchat = {
   volumeColisM3?: number;
   /** REVENTE : le prix de vente d'une unité de stock (lu sur la Gamme). */
   prixVenteUnitaireXof?: number;
+  /** UN ARTICLE NOUVEAU, DIT COMME IL FAUT (1er décembre 2026, les achats
+      simplifiés) : ce que sa fiche portera quand elle naîtra à la commande.
+      Une case de la grille des mèches y met sa famille, sa catégorie, sa
+      longueur et son épaisseur, le modèle qui réunit les cases, et le prix de
+      vente que la Gamme affichera. Absent : la fiche naît de l'usage, nue. */
+  ficheNeuve?: FicheNeuve;
+};
+
+export type FicheNeuve = {
+  famille?: 'revente' | 'consommable' | 'meches' | 'jetable' | 'equipement' | 'fourniture';
+  categorieId?: string;
+  attributs?: Record<string, string | number | boolean>;
+  modeleId?: string;
+  /** REVENTE : le produit de la Gamme qui porte le prix de vente. Plusieurs
+      cases au même prix partagent le même produit (le stock s'y additionne). */
+  gamme?: { nom: string; prixXof: number; categorieGamme: string };
 };
 
 export type NatureFrais =
