@@ -354,6 +354,18 @@ Choix C10 et C11 de la maquette 1WmmpHvEWDaaiXe9G1e5mm, et sa correction : « +R
 
 « Construis B1, B2, B3 et B6 », puis « Construis aussi A1, A3 et A7 » (Yéman). Chaque point a sa section ci-dessous. A1 (sauvegarde hors de Supabase, 0254 réservée), A3 (écritures qui ne changent rien, 0255 réservée) et la saison « Retour au pays » de B6 sont encore en construction à l'heure de ces lignes.
 
+## LA MARGE RÉELLE DE CHAQUE PRESTATION (AUDIT B9) — construite le 2 décembre 2026 ; le Trône seul (aucun SQL, aucune fonction, aucun secret, aucun modèle Meta)
+
+« La marge par prestation dans le Juste Prix et dans la Synthèse, avec les frais réels de chaque moyen de paiement. À faire compte les recettes qui manquent encore » (audit B9, « construis »).
+
+- **Où la voir** : Le Juste Prix, panneau « La marge réelle de chaque prestation » (au prix du catalogue ; « moyen par moyen » ouvre les frais) ; la Synthèse, « La marge des prestations · <mois> », la direction seule (souverain, gérant) ; À faire, la carte « prestations faites sans recette », dont « Poser » ouvre Stock & Achats › Les soins (`/home-rituals?onglet=soins`). Composants dans `finances/LaMargeReelle.tsx`.
+- **La règle** (`shared/marge-reelle-pur.ts`) : marge = prix − produits de la recette (`coutMatiereXof` de la branche ; « selon ses locks » sur la tête de la cliente, la tête moyenne au Juste Prix) − frais (prix × taux moyen). SANS RECETTE, OU UN PRODUIT SANS PRIX D'ACHAT : AUCUNE MARGE, la ligne dit « recette à poser » (« prix d'achat à saisir ») et seulement « avant produits » (prix moins frais). Ni forfait, ni sur devis, ni archivée.
+- **Le mois** : le « Gagné » de la porte unique (`honoresDuMois`, A10), rendez-vous par rendez-vous, ventilé au prorata des prix du catalogue (`splitByWeights`, comme le chiffre par maison) ; la séance de formule et la suite de série n'apportent rien ce jour-là, leurs produits comptent.
+- **Les frais retenus** : la part de chaque moyen dans l'encaissé des 90 derniers jours (`lignesEncaissees` ; un avoir n'est pas de l'argent) × ce que la Maison paie ELLE-MÊME. Espèces 0 ; Payer par MTN = retenu − ajouté (Paramètres › Paiements), 0 aujourd'hui (1,6 contre 1,6) ; MoMoPay, mobile money sur un numéro, KkiaPay, FedaPay et Tap & Go, carte au terminal, autres : réglage de la direction au Juste Prix (`settings.fraisALaChargeDeLaMaison`), 0 par défaut, car le code les fait payer à la cliente ou ne les écrit nulle part.
+- **En base le 2 décembre** : 0 recette ; 29 prestations mesurables faites en 90 jours, donc 29 à poser ; 22 fiches sur 51 ont un prix d'achat. La marge ne se dit encore nulle part : seulement « avant produits », et un taux moyen de 0 %.
+- **Banc** : `node scripts/verifie-la-marge-reelle.mjs` (82 contrôles ; `--prouve` 33/33).
+- **À valider par Yéman** : la Synthèse réservée à la direction ; les six taux à 0 (ce que la banque retient sur la carte, un transfert sur un numéro) ; « faites sans recette » sur 90 jours et non sur les 106 ; la marge au prix du catalogue au Juste Prix.
+
 ## LES ENDORMIES SANS ACCORD, À LA MAIN (AUDIT B2 · 1, choix du 1er décembre 2026) — construit le 2 décembre 2026 ; le Trône seul
 
 « Leur écrire à la main » (Yéman, carte B2 · 1 de sa page de réglages). Remplace le choix du 27 octobre 2026, qui laissait dehors l'endormie (150 jours et plus) sans Ma Couronne ni accord des nouvelles.

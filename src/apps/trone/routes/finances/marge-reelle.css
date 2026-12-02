@@ -1,0 +1,41 @@
+/* ══ LA MARGE RÉELLE — 2 décembre 2026 (audit B9) ═══════════════════════
+   Le Juste Prix, la Synthèse. Préfixe tmr-. Les couleurs viennent des
+   jetons : le cuivre ne sert qu'aux barres et aux filets, jamais au texte. */
+.tmr {
+  --tmr-produits: var(--copper-400);
+  --tmr-frais: var(--copper-200);
+  --tmr-marge: var(--color-indigo);
+  --tmr-fond: var(--hairline);
+}
+.tmr-tete { display: flex; justify-content: space-between; align-items: baseline; gap: 10px; flex-wrap: wrap; }
+.tmr-sous { font-family: var(--font-sans); font-size: 11.5px; color: var(--ink-soft); }
+.tmr-tuiles { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px; margin: 14px 0 16px; }
+@media (max-width: 760px) { .tmr-tuiles { grid-template-columns: minmax(0, 1fr); } }
+.tmr-tuile { border: 1px solid var(--hairline); border-radius: 4px; background: var(--surface-card); padding: 12px 14px; display: grid; gap: 4px; min-width: 0; }
+.tmr-tuile__l { font-family: var(--font-sans); font-size: 10px; letter-spacing: .16em; text-transform: uppercase; color: var(--ink-soft); }
+.tmr-tuile__v { font-family: var(--font-serif); font-weight: 300; font-size: 26px; line-height: 1.1; color: var(--color-indigo); font-variant-numeric: tabular-nums; }
+.tmr-tuile__v small { font-family: var(--font-sans); font-size: 12px; color: var(--ink-soft); margin-left: 4px; }
+.tmr-tuile__d { font-family: var(--font-sans); font-size: 11.5px; color: var(--ink-soft); line-height: 1.45; }
+.tmr-tuile--creux { border-left: 3px solid var(--copper-300); }
+.tmr-table { width: 100%; border-collapse: collapse; font-family: var(--font-sans); font-size: 12.5px; min-width: 640px; }
+.tmr-table th { font-size: 9.5px; font-weight: 400; letter-spacing: .14em; text-transform: uppercase; color: var(--ink-soft); text-align: right; padding: 6px 8px; border-bottom: 1px solid var(--hairline); white-space: nowrap; }
+.tmr-table th:first-child, .tmr-table td:first-child { text-align: left; }
+.tmr-table td { padding: 7px 8px; border-bottom: 1px solid var(--hairline); text-align: right; font-variant-numeric: tabular-nums; vertical-align: middle; }
+.tmr-table td:first-child { max-width: 300px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.tmr-marge { color: var(--color-indigo); font-weight: 500; }
+.tmr-perte { color: var(--trf-error, #8C3B2E); font-weight: 500; }
+.tmr-manque { color: var(--ink-soft); font-style: italic; white-space: nowrap; }
+.tmr-avant { display: block; font-size: 10.5px; color: var(--ink-soft); white-space: nowrap; }
+.tmr-barre { display: block; margin-left: auto; }
+.tmr-plus { margin-top: 10px; display: flex; gap: 14px; flex-wrap: wrap; align-items: baseline; }
+.tmr-lien { cursor: pointer; background: none; border: none; padding: 0; font-family: var(--font-sans); font-size: 11.5px; color: var(--ink); text-decoration: underline; text-decoration-color: var(--copper-400); text-underline-offset: 3px; }
+.tmr-note { font-family: var(--font-sans); font-size: 11.5px; color: var(--ink-soft); line-height: 1.55; margin-top: 10px; max-width: 820px; }
+.tmr-frais { margin-top: 14px; border-top: 1px solid var(--hairline); padding-top: 12px; }
+.tmr-frais__ligne { display: grid; grid-template-columns: minmax(0, 1fr) 70px 96px; gap: 4px 14px; align-items: center; padding: 8px 0; border-bottom: 1px solid var(--hairline); }
+.tmr-frais__nom { font-family: var(--font-sans); font-size: 12.5px; color: var(--ink); }
+.tmr-frais__sous { display: block; font-size: 11px; color: var(--ink-soft); line-height: 1.45; }
+.tmr-frais__part { font-family: var(--font-sans); font-size: 12px; color: var(--ink-soft); text-align: right; font-variant-numeric: tabular-nums; }
+.tmr-frais__taux { display: flex; align-items: center; justify-content: flex-end; gap: 6px; font-family: var(--font-sans); font-size: 12.5px; font-variant-numeric: tabular-nums; }
+.tmr-frais__taux input { width: 62px; text-align: right; }
+.tmr-legende { display: flex; gap: 14px; flex-wrap: wrap; font-family: var(--font-sans); font-size: 10.5px; color: var(--ink-soft); margin-top: 8px; }
+.tmr-legende i { display: inline-block; width: 10px; height: 8px; border-radius: 2px; margin-right: 5px; vertical-align: baseline; }

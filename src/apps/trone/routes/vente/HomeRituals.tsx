@@ -1,4 +1,5 @@
-import { useMemo, useState, type ReactNode } from 'react';
+import { useEffect, useMemo, useState, type ReactNode } from 'react';
+import { useSearchParams } from 'react-router-dom';
 import { PageHead, WaLien } from '../_ui';
 import { Button, Field, Input, Modal, Select, refus } from '../../../../ds/components';
 import { useBranch } from '../../../../shared/branches';
@@ -81,6 +82,9 @@ export default function HomeRituals() {
   const { branch } = useBranch();
   /* « Le stock » s'ouvre : c'est le geste quotidien du comptoir. */
   const [onglet, setOnglet] = useState<Onglet>('stock');
+  /* « Poser leurs recettes » (la marge réelle, audit B9) ouvre « Les soins ». */
+  const [params] = useSearchParams();
+  useEffect(() => { if (params.get('onglet') === 'soins') setOnglet('soins'); }, [params]);
   /* Ce que « Compter » doit montrer seul : les produits qu'une fiche ou
      « À regarder » envoient au comptage. */
   const [aCompter, setACompter] = useState<string[] | null>(null);

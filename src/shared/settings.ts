@@ -2,6 +2,7 @@ import { createStore, useStore } from './store';
 import type { Plan } from './bascule-des-caisses-pur';
 import type { ReglagesMndPay } from './mnd-pay-pur';
 import type { FraisDesMoyens } from './frais-des-moyens-pur';
+import type { FraisALaChargeDeLaMaison } from './marge-reelle-pur';
 import type { ReglagesRelances } from './relances-pur';
 import type { ReglagesDictee } from './dictee-pur';
 import type { ReglagesAssistants } from './assistants-pur';
@@ -141,6 +142,10 @@ export type Settings = {
       a posé dans Paramètres › Paiements (voir frais-des-moyens-pur.ts). Le
       serveur collecte-mtn lit `mtnAjoutePct` et `mtnRetenuPct` ici. */
   frais?: FraisDesMoyens;
+  /** LA MARGE RÉELLE — 2 décembre 2026 (audit B9) : la part des frais de
+      chaque moyen que la Maison paie elle-même, en pour cent, posée par la
+      direction au Juste Prix. Absente : 0 (voir marge-reelle-pur.ts). */
+  fraisALaChargeDeLaMaison?: FraisALaChargeDeLaMaison;
   /** LES RELANCES DES FACTURES — 18 octobre 2026 (maquette 4Hn8FWmp…) :
       allumées par la direction, le jour du lancement, et le rattrapage des
       trente jours d'avant validé une fois. La tournée du serveur les lit. */

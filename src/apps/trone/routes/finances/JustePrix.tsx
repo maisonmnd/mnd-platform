@@ -15,6 +15,7 @@ import { suitLeModeleRegle, tarifModeOf,
 } from '../../../../shared/pricing';
 import { uid } from '../../../../shared/store';
 import { usePlans } from '../../../../shared/abonnements';
+import { LaMargeAuJustePrix } from './LaMargeReelle';
 import './finances.css';
 
 /* Le Juste Prix — pilotage des prix par le BARÈME DES MODÈLES (tranches de locks).
@@ -805,6 +806,7 @@ export default function JustePrix() {
         <h2 style={{ fontFamily: 'var(--font-serif)', fontWeight: 300, fontSize: 38, color: 'var(--color-indigo)', margin: '6px 0 0' }}>Le Juste Prix.</h2>
         {bandeauSuspension}
         <BaremeModeles currency={currency} />
+        <LaMargeAuJustePrix />
         <div className="trf-empty" style={{ marginTop: 18 }}>Ajoutez une cliente et une prestation pour lire l’aperçu de son prix.</div>
       </div>
     );
@@ -875,6 +877,9 @@ export default function JustePrix() {
           })}
         </div>
       </div>
+
+      {/* LA MARGE RÉELLE DE CHAQUE PRESTATION (audit B9, 2 décembre 2026). */}
+      <LaMargeAuJustePrix />
 
       {/* APERÇU PAR CLIENTE */}
       <div className="trf-panel" style={{ padding: '20px 22px' }}>

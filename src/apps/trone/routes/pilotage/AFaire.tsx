@@ -32,6 +32,7 @@ import { piecesAAppeler } from '../../../../shared/relances-pur';
 import { useSubscribers } from '../../../../shared/abonnements';
 import { useEnvois } from '../equipe/data';
 import { TuileCapturesAInscrire } from './TuileCapturesAInscrire';
+import { GesteDesRecettes } from '../finances/LaMargeReelle';
 /** LES GESTES QUI SE LISENT TÊTE PAR TÊTE. Les mains, le prix d'achat et les
     impayés ne concernent pas une tête : ils vivent sur un rituel ou une fiche
     de stock, et leur liste est ailleurs. */
@@ -407,6 +408,8 @@ export default function AFaire() {
             </span>
           </div>
         ))}
+        {/* Les recettes qui manquent (audit B9, 2 décembre 2026). */}
+        <GesteDesRecettes />
       </div>
       {/* ══ LES DATES QUI SE CONTREDISENT — 11 septembre 2026 ═══════
           « Construire un relevé des fiches dont l'âge lu contredit leur
