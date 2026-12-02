@@ -1948,3 +1948,44 @@
 @media print {
   .trv-equipe { display: none !important; }
 }
+
+/* ══ FACTURES ET DEVIS SIMPLIFIÉS — 2 décembre 2026 ═══════════════════════
+   La page prend les pièces des Achats (.trv-ach-*), du Stock (.trv-stk-*) et
+   de la Caisse. Ici, seulement ce qui leur manquait : la ligne d'une pièce
+   (sa date, la cliente, le montant, l'état, un bouton), les lignes d'un bloc
+   (un libellé, un montant), et au téléphone, le règlement en premier quand
+   elle doit encore (choix « téléphone »). */
+.trv-fac-ligne { grid-template-columns: 104px minmax(0, 1.7fr) 112px minmax(0, 240px) auto; cursor: default; }
+/* Un état long (« Envoyé · sans réponse depuis le… ») passe à la ligne au lieu de mordre sur le bouton. */
+.trv-fac-ligne .trv-stk-etat { white-space: normal; max-width: 100%; }
+.trv-fac-jour { font-size: 13.5px; color: var(--ink-soft); font-variant-numeric: tabular-nums; white-space: nowrap; }
+.trv-fac-nom { appearance: none; background: none; border: 0; padding: 0; margin: 0; font: inherit; color: inherit; text-align: left; cursor: pointer;
+  text-decoration: underline; text-underline-offset: 5px; text-decoration-thickness: 1px; text-decoration-color: var(--color-copper); }
+.trv-fac-droite { text-align: right; }
+.trv-fac-lignes { display: grid; }
+.trv-fac-cle { display: flex; justify-content: space-between; align-items: baseline; gap: 12px; padding: 7px 0; border-top: 1px solid var(--hairline); font-size: 14px; color: var(--ink); }
+.trv-fac-lignes .trv-fac-cle:first-child { border-top: 0; }
+.trv-fac-cle > span:first-child { min-width: 0; overflow-wrap: anywhere; }
+.trv-fac-cle > span:last-child { flex: none; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.trv-fac-cle small { display: block; margin-top: 2px; font-size: 12px; color: var(--ink-soft); }
+.trv-fac-cle--fort { border-top: 1px solid var(--color-copper); font-size: 15px; }
+.trv-fac-cle--fort > span:last-child { font-family: var(--font-serif); font-size: 22px; color: var(--color-indigo); }
+.trv-fac-cle--reste { border-top: 1px solid var(--hairline); color: var(--color-indigo); font-weight: 500; }
+.trv-fac-dit { margin: 0; font-size: 14px; line-height: 1.5; color: var(--ink); }
+.trv-fac-manque { font-style: normal; color: #7E5512; }
+.trv-fac-encart { background: var(--surface-page, transparent); }
+.trv-fac-plus > summary { cursor: pointer; font-size: 14px; color: var(--color-indigo); }
+.trv-fac-plus[open] > summary { margin-bottom: 4px; }
+.trv-ach-lien.trv-fac-danger { color: var(--trv-error); text-decoration-color: var(--trv-error); }
+.trv-ach-lien:disabled { opacity: .45; cursor: not-allowed; }
+.trv-fac .trv-doc-stage { margin-top: 4px; }
+@media (max-width: 900px) {
+  .trv-fac-ligne { grid-template-columns: minmax(0, 1fr) auto; }
+  .trv-fac-ligne .trv-fac-jour { grid-column: 1 / -1; }
+  .trv-fac-ligne .trv-stk-etat, .trv-fac-ligne .trv-stk-actions { grid-column: 1 / -1; justify-content: flex-start; }
+}
+@media (max-width: 760px) {
+  /* Au téléphone, quand elle doit encore, « Encaisser le reste » est le premier geste visible. */
+  .trv-fac-blocs .trv-fac-reglement.is-du { order: -1; }
+  .trv-fac-droite { text-align: left; }
+}

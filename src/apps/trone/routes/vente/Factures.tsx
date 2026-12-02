@@ -2,8 +2,8 @@ import { usePiecesDeLaMaison, useRdvsDeLaMaison } from '../../../../shared/essai
 import { figeLesRemisesDeLaPiece } from '../../../../shared/arrondi-des-remises-pur';
 import { asset } from '../../../../shared/asset';
 import { TexteFon } from '../../../../ds/fon';
-import { useLocation, useSearchParams } from 'react-router-dom';
-import { CalendarClock, MapPin, Search } from 'lucide-react';
+import { useLocation, useNavigate, useSearchParams } from 'react-router-dom';
+import { CalendarClock, MapPin } from 'lucide-react';
 import { useEffect, useMemo, useRef, useState, type CSSProperties, type ReactNode } from 'react';
 import { OptionsPrestations, PageHead } from '../_ui';
 import { Button, Select, demande } from '../../../../ds/components';
@@ -13,7 +13,7 @@ import { maisonNom, maisonRaisonAu, signeLeMessage, DEVISE_COMPLETE } from '../.
 import { useServices } from '../../../../shared/catalog';
 import { useClients, useFamilies } from '../../../../shared/clients';
 import { payerClientIdOf } from '../../../../shared/accounts';
-import { Avatar, ClientPicker, RdvModal, type RdvInitial, alignerFacturesDuRituel, facturesQuiAttendent, frDay, frShortAn, tarifsDuRituel, todayISO, useServicesById, type EcartDeConformite } from '../clients/_shared';
+import { Avatar, ClientPicker, RdvModal, type RdvInitial, alignerFacturesDuRituel, facturesQuiAttendent, frDay, frJourAn, frShortAn, tarifsDuRituel, todayISO, useServicesById, type EcartDeConformite } from '../clients/_shared';
 import { useModelBands, useBandSets, TAUX_DE_REMISE, francsDuGeste, personalPriceXof, pricingOf } from '../../../../shared/pricing';
 import { useCategories, useProducts } from '../../../../shared/catalog';
 import { Modal, toast, Field, Input } from '../../../../ds/components';
@@ -39,7 +39,7 @@ import { demandeUnTexte } from '../../../../ds/demande';
 import { pieceAPaye, type PieceLue } from '../../../../shared/cloture-du-jour-pur';
 import { effaceLaPiecePayee } from '../../../../shared/cloture-du-jour';
 import { useStaff } from '../equipe/data';
-import { coffreStore, useCashboxes, caissesPourLaDate, useInvoices, usePaymentMethods, invoiceTotal, ligneNetXof, invoiceReglements, invoiceRegleXof, invoiceResteXof, invoiceSoldee, type Invoice, type InvoiceLine, type PaymentMethod , nextInvoiceNumber, nouvelleFacture, ligneFacture, invoicesStore } from '../../../../shared/finance';
+import { coffreStore, useCoffre, useCashboxes, caissesPourLaDate, useInvoices, usePaymentMethods, invoiceTotal, ligneNetXof, invoiceReglements, invoiceRegleXof, invoiceResteXof, invoiceSoldee, type Invoice, type InvoiceLine, type PaymentMethod , nextInvoiceNumber, nouvelleFacture, ligneFacture, invoicesStore } from '../../../../shared/finance';
 import { appointmentsStore, useAppointments, type Appointment, estampilleLaPose } from '../../../../shared/agenda';
 import { invoicePdf, type InvoicePdfData } from '../../../../shared/pdf';
 import { uid } from '../../../../shared/store';
@@ -64,6 +64,17 @@ import { useVisiosDeLaRemise } from '../../../../shared/devis-remis';
 import { jourDeLInstant } from '../../../../shared/devis-remis-pur';
 import { useDossiers } from '../../prochaine-action/useDossiers';
 import { useDeclareLeContexte } from '../../prochaine-action/contexte-de-l-ecran';
+import { VERS } from '../../../../shared/prochaine-action-pur';
+import { moyenHabituel } from './caisse-fluide-pur';
+import { useEnvoiDeLaPiece } from './envoi-de-la-piece';
+import { envoieLeRecu, MODELE_RECU } from '../../../../shared/recu-whatsapp';
+import { decisionDEnvoi, enRouteAilleurs, pieceDejaPartie } from '../../../../shared/une-piece-un-message-pur';
+import { noteLaPiecePartie } from '../../../../shared/une-piece-un-message';
+import { quiEncaisse } from '../../../../shared/finance';
+import {
+  CLIENTE_DE_PASSAGE, chiffresDesDevis, chiffresDesFactures, dejaAuCoffre, estUneCommande, etatDeLaFacture, etatDit, etatDuDevis,
+  groupesDesFactures, jourDuReglement, moisDesFactures, nomDePassage, quoiDeLaPiece, resteAMettreAuCoffre, type EtatDeLaPiece, type RangDuDevis,
+} from '../../../../shared/factures-de-la-maison-pur';
 import {
   changeDepuisLEnvoi, devisApresLaSeance, dupliqueEnBrouillon, evaluationDite, figeLEnvoi, laSuiteDuDevis, ligneDeLaPrivee, ligneDeLaVisio,
   ligneDuCatalogue, marqueLaRelance, motDeLaRelance, papierDuDevis, pieceTelleQuEnvoyee, prixConvenuDit, refuseLeDevis, refusDit,
@@ -131,12 +142,19 @@ const DISC_OPTIONS = [0, ...TAUX_DE_REMISE, 30].sort((a, b) => a - b);
 /* « refusée » — 1er décembre 2026 (C12) : elle a dit non. */
 const ETATS_DU_DEVIS: Invoice['status'][] = ['brouillon', 'estimé', 'à valider', 'envoyée', 'acceptée', 'confirmé', 'refusée'];
 const ETATS_DE_LA_FACTURE: Invoice['status'][] = ['brouillon', 'envoyée', 'payée'];
+/* « PAYÉE » NE SE CHOISIT PLUS DANS L'ÉDITEUR — 2 décembre 2026 (Factures et
+   devis simplifiés, choix « payee »). Le menu marquait une facture payée sans
+   écrire de versement : l'argent n'entrait dans aucune caisse, et
+   `invoiceReglements` en fabriquait un du total, au jour de la pièce. Un seul
+   chemin reste : « Encaisser le reste », qui écrit le versement, son moyen et
+   sa caisse. Une facture déjà payée garde son état dans la liste. */
+const ETATS_DE_LA_FACTURE_A_LA_MAIN: Invoice['status'][] = ['brouillon', 'envoyée'];
 /** Les paramètres de l'adresse À L'INSTANT, lus dans la barre et non dans le
     rendu : le Trône route par le dièse, et le rendu peut avoir une écriture de
     retard. Qui réécrit l'adresse part d'ici, sinon il efface l'écriture d'avant. */
 const adresseVivante = (): URLSearchParams => new URLSearchParams(window.location.hash.split('?')[1] ?? '');
 const etatsPour = (kind: Invoice['kind'], present: Invoice['status']): Invoice['status'][] => {
-  const l = kind === 'devis' ? ETATS_DU_DEVIS : ETATS_DE_LA_FACTURE;
+  const l = kind === 'devis' ? ETATS_DU_DEVIS : ETATS_DE_LA_FACTURE_A_LA_MAIN;
   return l.includes(present) ? l : [...l, present];
 };
 /** LE RENDEZ-VOUS NAÎT À « CONFIRMÉ » : accepter dit oui à la proposition,
@@ -200,7 +218,7 @@ export default function Factures() {
   const [params, setParams] = useSearchParams();
   const ongletDeLAdresse: Onglet = params.get('onglet') === 'devis' ? 'devis' : 'factures';
   const [onglet, setOnglet] = useState<Onglet>(ongletDeLAdresse);
-  const changeOnglet = (o: Onglet) => { setOnglet(o); setStatusFilter('tous'); };
+  const changeOnglet = (o: Onglet) => { setOnglet(o); setStatusFilter('tous'); setVue('liste'); };
   /* L'ONGLET ET L'ADRESSE SE SUIVENT — 17 novembre 2026. L'onglet n'était lu
      qu'à l'arrivée et jamais écrit : recharger depuis Devis retombait sur
      Factures, et un lien `?onglet=devis` suivi depuis l'écran lui-même ne
@@ -301,7 +319,12 @@ export default function Factures() {
     openEdit(doc);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [params, invoices]);
-  const [payChoice, setPayChoice] = useState<PaymentMethod>('MTN MoMo');
+  /* LE MOYEN PROPOSÉ EST LE SIEN — 2 décembre 2026 (choix « défauts »). Il
+     valait toujours « MTN MoMo » : une cliente qui paie en espèces depuis
+     un an se voyait proposer le MoMo à chaque solde. Il se repose à chaque
+     pièce ouverte, sur son moyen habituel (la règle de la Caisse,
+     `moyenHabituel`), sinon les espèces. */
+  const [payChoice, setPayChoice] = useState<PaymentMethod>('Espèces');
   /* La trace d'un chèque ou d'une carte marqués payés ici (18 octobre 2026). */
   const [traceSolde, setTraceSolde] = useState<TraceDuMoyen>({});
   const famSolde = familleDeTrace(payChoice);
@@ -388,6 +411,25 @@ export default function Factures() {
      poussait la liste vers le bas dès l'ouverture de l'écran. Un document ne
      s'ouvre que sur un geste — un clic, ou une arrivée par `?id=`. */
   const selected = selectedId ? branchDocs.find((d) => d.id === selectedId) ?? null : null;
+  /* ══ LA PAGE EN TROIS ÉTAGES — 2 décembre 2026 (Factures et devis
+     simplifiés) ══════════════════════════════════════════════════════════
+     L'accueil (trois chiffres, une ligne par pièce), la pièce ouverte en
+     blocs, et « Plus » pour ce qui sert moins. Une pièce ouverte REMPLACE la
+     liste, comme au Stock et à la Caisse : « Revenir aux factures » y ramène.
+     Le papier de la facture se montre d'un toucher ; celui du devis reste
+     sous les yeux, c'est lui que la Maison relit. */
+  const [vue, setVue] = useState<'liste' | 'plus'>('liste');
+  const [voirLePapier, setVoirLePapier] = useState(false);
+  const [encaisserOuvert, setEncaisserOuvert] = useState(false);
+  const [assistantOuvert, setAssistantOuvert] = useState(false);
+  const [moisVu, setMoisVu] = useState('');
+  useEffect(() => {
+    setVoirLePapier(false);
+    setTraceSolde({}); setTauxSolde('');
+    const tete = selected?.clientId ?? '';
+    setPayChoice(moyenHabituel(invoicesStore.get(), tete, methods) ?? 'Espèces');
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [selectedId]);
   /* Une pièce ouverte (`?id=`, la recherche globale, un devis converti en
      facture) amène son onglet avec elle : on ne la cherche pas dans l'autre registre. */
   useEffect(() => {
@@ -517,15 +559,32 @@ export default function Factures() {
   const [auCoffre, setAuCoffre] = useState<Invoice | null>(null);
   const [coffreMontant, setCoffreMontant] = useState('');
   const [coffreCaisse, setCoffreCaisse] = useState('');
+  /* LA MÊME SOMME NE VA PAS DEUX FOIS AU COFFRE — 2 décembre 2026 (choix
+     « défauts »). Rien ne retenait un second dépôt pour la même facture, ni
+     un double toucher sur « Verser au coffre ». Ce qui y est déjà pour cette
+     pièce (`dejaAuCoffre`, sa note « Facture <numéro> ») se retranche, et le
+     geste ne part qu'une fois. */
+  const [coffre] = useCoffre();
+  const depotEnCours = useRef(false);
+  const dejaDeLaPiece = (d: Invoice) => dejaAuCoffre(coffre, branch.id, d.number);
   const ouvrirLeCoffre = (d: Invoice) => {
-    setCoffreMontant(String(invoiceRegleXof(d)));
+    setCoffreMontant(String(resteAMettreAuCoffre(invoiceRegleXof(d), dejaDeLaPiece(d))));
     setCoffreCaisse(invoiceReglements(d).find((p) => p.cashbox)?.cashbox ?? boxesBranche[0]?.name ?? '');
+    depotEnCours.current = false;
     setAuCoffre(d);
   };
   const verserAuCoffre = () => {
-    if (!auCoffre) return;
+    if (!auCoffre || depotEnCours.current) return;
     const montant = Math.max(0, Math.round(Number(coffreMontant.replace(/[^\d]/g, '')) || 0));
     if (montant <= 0) return;
+    const possible = resteAMettreAuCoffre(invoiceRegleXof(auCoffre), dejaAuCoffre(coffreStore.get(), branch.id, auCoffre.number));
+    if (montant > possible) {
+      toast(possible > 0
+        ? `Seuls ${fmtMoney(possible, currency)} de cette facture ne sont pas encore au coffre.`
+        : 'L’argent de cette facture est déjà au coffre.');
+      return;
+    }
+    depotEnCours.current = true;
     coffreStore.set((prev) => [...prev, {
       id: uid(), branchId: branch.id, kind: 'depot', amountXof: montant, date: jourLocalIso(),
       clientId: auCoffre.clientId || undefined,
@@ -638,6 +697,7 @@ export default function Factures() {
   const [fusions, setFusions] = useState<FusionProposee[] | null>(null);
 
   const chercherLesFusions = (): FusionProposee[] => {
+    if (!estDirection) return [];
     const parRituel = new Map<string, Invoice[]>();
     for (const i of invoices) {
       if (i.branchId !== branch.id || i.kind !== 'facture') continue;
@@ -725,7 +785,10 @@ export default function Factures() {
     toast(`${liste.length} rituel${liste.length > 1 ? 's' : ''} rassemblé${liste.length > 1 ? 's' : ''}, ${n} pièce${n > 1 ? 's' : ''} fondue${n > 1 ? 's' : ''}.`);
   };
 
+  /* LA DIRECTION SEULE — 2 décembre 2026 (choix « outils ») : ces deux outils
+     réécrivent les pièces de toute la Maison. */
   const ouvrirLaConformite = () => {
+    if (!estDirection) return;
     setScanEnCours(true);
     /* Le parcours est synchrone : on laisse le rendu poser l'état d'attente
        avant de bloquer le fil, sinon le bouton reste muet sur 400 rituels. */
@@ -1122,7 +1185,7 @@ export default function Factures() {
        depuis toujours (`clientId: ''` + `clientName`) — on fait pareil ici.
        Une cliente de passage, elle, a désormais une vraie fiche. */
     const dWalk = editing.draft.clientId === 'walkin'
-      ? { ...editing.draft, clientId: '', clientName: editing.draft.clientName ?? 'Walk-in' }
+      ? { ...editing.draft, clientId: '', clientName: editing.draft.clientName ?? CLIENTE_DE_PASSAGE }
       : editing.draft;
     /* L'ÉTAT DU DEVIS SE MARQUE (1er décembre 2026, C12) : « refusée » porte sa
        date et qui l'a noté ; « envoyée » à la main fige la version qui part. */
@@ -1416,7 +1479,9 @@ export default function Factures() {
   const detailRef = useRef<HTMLDivElement>(null);
   const docRef = useRef<HTMLDivElement>(null);
   const revealDetail = () => {
-    const el = docRef.current ?? detailRef.current;
+    /* La pièce ouverte s'ouvre par son haut (2 décembre 2026) : le nom, l'état,
+       puis les blocs ; le papier vient ensuite. */
+    const el = detailRef.current ?? docRef.current;
     if (!el) return;
     /* Déjà à l'œil ? On ne rejoue rien — la page sautillerait à chaque clic sur
        une ligne déjà ouverte. */
@@ -1451,1079 +1516,8 @@ export default function Factures() {
        rendu — l'appeler ici viserait l'écran d'avant. */
   };
 
-  /* Une ligne de la feuille — le geste du Carnet : on clique, le document s'ouvre
-     en dessous ; « Modifier » entre directement dans l'éditeur. */
-  const renderRow = (d: Invoice) => {
-    const c = clientOf(d);
-    const isActive = (editing?.draft.id ?? selected?.id) === d.id;
-    return (
-      <div
-        className={`trc-sheet__row ${isActive ? 'is-active' : ''}`}
-        style={{ gridTemplateColumns: GRID, cursor: 'pointer' }}
-        key={d.id}
-        onClick={() => selectDoc(d)}
-        title={`Ouvrir ${d.kind === 'devis' ? 'ce devis' : 'cette facture'}`}
-      >
-        <span className="trc-date">{frDay(d.date)}</span>
-        <span className="trv-row__no">{d.number}</span>
-        <span style={{ display: 'flex', alignItems: 'center', gap: 10, minWidth: 0 }}>
-          {c && <Avatar client={c} size={30} />}
-          <span className="trc-name" style={{ overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
-            {clientNameOf(d)}
-          </span>
-        </span>
-        <span style={{ display: 'flex', alignItems: 'center', gap: 6, minWidth: 0, flexWrap: 'wrap' }}>
-          {/* LE MOYEN SE LIT DANS LE JOURNAL À DÉFAUT DU MIROIR. `payment` est le
-              reflet du PREMIER versement, et il n'est pas toujours posé : une
-              pièce d'abonnement naît de son règlement sans jamais l'écrire. La
-              colonne affichait alors « — » sur une facture pourtant réglée par
-              chèque. Le journal, lui, sait toujours. */}
-          {(() => {
-            const regles = invoiceReglements(d);
-            const moyen = d.payment ?? regles[0]?.method;
-            const recu = invoiceRegleXof(d);
-            const partiel = recu > 0 && recu < invoiceTotal(d);
-            if (!moyen) return <span style={{ fontSize: 12, color: 'var(--ink-soft)', opacity: 0.5 }}>—</span>;
-            return (
-              <span style={{ fontSize: 12, color: 'var(--ink-soft)' }}>
-                {moyen}
-                {/* CE QUI EST ENTRÉ SE DIT SUR LA LIGNE. Une pièce à moitié
-                    réglée se lisait « envoyée », comme si rien n'était venu. */}
-                {partiel && <em style={{ fontStyle: 'normal', color: 'var(--copper-700)' }}> · {fmtMoney(recu, currency)} reçus</em>}
-              </span>
-            );
-          })()}
-          {/* La devise reçue se lit dès la feuille : un euro encaissé ne doit pas
-              se cacher derrière un montant en francs. */}
-          {d.fx && (
-            <span className="trv-fx-chip">
-              {d.fx.amount.toLocaleString('fr-FR', { maximumFractionDigits: 2 })} {d.fx.code}
-            </span>
-          )}
-        </span>
-        <span style={{ fontFamily: 'var(--font-serif)', fontSize: 18, color: 'var(--color-indigo)' }}>
-          {fmtMoney(invoiceTotal(d), currency)}
-        </span>
-        <span style={{ display: 'flex', alignItems: 'center', justifyContent: 'flex-end', gap: 8 }}>
-          <PastilleDeLaRemise d={d} porte={remise} />
-          <span className={`trv-status ${statusClass(d.status)}`}>{d.status}</span>
-          <button className="trv-minibtn" title="Modifier ce document" onClick={(e) => { e.stopPropagation(); openEdit(d); }}>
-            Modifier
-          </button>
-        </span>
-      </div>
-    );
-  };
-
-  /* CE QUI EST RÉELLEMENT ENTRÉ sur une pièce : son total si elle est soldée,
-     sinon le seul acompte déjà reçu. Une facture envoyée n'a rien rapporté tant
-     qu'elle n'est pas réglée — la compter au total gonflerait le mois d'un
-     argent qui n'est pas là. `depositCreditXof` est la part encaissée AVANT le
-     comptoir : elle est entrée, elle compte, même si la pièce reste ouverte. */
-  /* ══ UN VERSEMENT PARTIEL EST DE L'ARGENT REÇU — 3 septembre 2026 ══
-     « Sur la facture 0012 de Mylène, elle a payé 100 000 F. Je vois le montant
-     de la facture envoyée 168 000 F, mais dans les montants reçus en septembre
-     je dois avoir la trace du montant payé de 100 000 F » (Yéman).
-
-     LE COMPTE NE CONNAISSAIT QUE DEUX ÉTATS : soldée, donc tout ; pas soldée,
-     donc rien. Une pièce à moitié réglée comptait pour ZÉRO au perçu du mois,
-     et pour son TOTAL au reste dû. Cent mille francs encaissés par chèque le
-     28 août n'apparaissaient nulle part, et le reste annonçait une dette de
-     168 000 F là où la Maison n'attend que 68 000.
-
-     LE JOURNAL DES VERSEMENTS FAIT FOI quand il existe : c'est lui qui porte
-     les dates, les moyens et les caisses. À défaut — les pièces d'avant le
-     journal, une facture marquée payée à la main — on retombe sur l'ancienne
-     lecture, pour ne rien perdre de ce qui était juste. */
-  const percuDe = (d: Invoice) => {
-    const recu = invoiceRegleXof(d);
-    if (recu > 0) return recu;
-    return d.status === 'payée' ? invoiceTotal(d) : (d.depositCreditXof ?? 0);
-  };
-
-  /* Le registre rangé par mois. Les documents arrivent triés du plus récent au
-     plus ancien : on ouvre un intertitre quand le mois change, et on y porte le
-     compte, ce qui est entré, et ce qui reste dû. Les totaux se comptent sur la
-     liste AFFICHÉE — filtrer sur « payée » donne le perçu du filtre, pas celui
-     du mois entier, et c'est bien ce qu'on veut lire. */
-  const renderParMois = (docs: Invoice[], avecArgent = true) => {
-    const parMois = new Map<string, { n: number; percu: number; du: number }>();
-    docs.forEach((d) => {
-      const cle = moisCle(d.date);
-      const m = parMois.get(cle) ?? { n: 0, percu: 0, du: 0 };
-      m.n += 1;
-      m.percu += percuDe(d);
-      m.du += Math.max(0, invoiceTotal(d) - percuDe(d));
-      parMois.set(cle, m);
-    });
-    const out: ReactNode[] = [];
-    let courant = '';
-    docs.forEach((d) => {
-      const cle = moisCle(d.date);
-      if (cle !== courant) {
-        courant = cle;
-        const m = parMois.get(cle) ?? { n: 0, percu: 0, du: 0 };
-        out.push(
-          <div key={`mois-${cle}`} className="trv-mois">
-            <span className="trv-mois__nom">{moisLabel(cle)}</span>
-            <span className="trv-mois__n">{m.n} pièce{m.n > 1 ? 's' : ''}</span>
-            {avecArgent ? (
-              <span className="trv-mois__chiffres">
-                <span className="trv-mois__percu">
-                  <em>perçu</em> {fmtMoney(m.percu, currency)}
-                </span>
-                {m.du > 0 && (
-                  <span className="trv-mois__du">
-                    <em>reste</em> {fmtMoney(m.du, currency)}
-                  </span>
-                )}
-              </span>
-            ) : (
-              <span className="trv-mois__chiffres">
-                <span className="trv-mois__percu">
-                  <em>total</em> {fmtMoney(m.percu + m.du, currency)}
-                </span>
-              </span>
-            )}
-          </div>,
-        );
-      }
-      out.push(renderRow(d));
-    });
-    return out;
-  };
-
-  return (
-    <div className="mnd-rise">
-      <PageHead
-        eyebrow="Vente · documents de marque"
-        title="Factures & devis."
-        actions={
-          onglet === 'devis' ? (
-            <>
-              <Button variant="ghost" onClick={() => openNew('facture')}>+ Nouvelle facture</Button>
-              <Button onClick={() => openNew('devis')}>+ Nouveau devis</Button>
-            </>
-          ) : (
-            <>
-              <Button variant="ghost" onClick={() => openNew('devis')}>+ Devis</Button>
-              <Button onClick={() => openNew('facture')}>+ Nouvelle facture</Button>
-            </>
-          )
-        }
-      />
-
-      {/* ===== Deux registres, deux onglets ===== */}
-      <div className="trv-tabs" role="tablist" aria-label="Devis et factures">
-        <button role="tab" aria-selected={onglet === 'devis'} className={`trv-tab ${onglet === 'devis' ? 'is-active' : ''}`} onClick={() => changeOnglet('devis')}>
-          Devis <span className="trv-tab__n">{nbDevis}</span>
-        </button>
-        <button role="tab" aria-selected={onglet === 'factures'} className={`trv-tab ${onglet === 'factures' ? 'is-active' : ''}`} onClick={() => changeOnglet('factures')}>
-          Factures <span className="trv-tab__n">{nbFactures}</span>
-        </button>
-      </div>
-
-      {/* ===== L'assistant des devis : on décrit, il propose, on relit ===== */}
-      {/* Une branche, un assistant : changer de branche repart d'une page blanche. Sans cela une
-          proposition restait à l'écran avec ses avertissements dits dans la devise d'avant, et une
-          cliente de l'autre branche. */}
-      {onglet === 'devis' && !editing && <AssistantDuDevis key={branch.id} onOuvrir={ouvrirLeBrouillonDuDevis} />}
-
-      {/* ===== Chercher une cliente ===== */}
-      <div className="trv-search">
-        <span className="trv-search__field">
-          <Search size={15} strokeWidth={1.75} aria-hidden />
-          <input
-            className="trv-search__input"
-            type="search"
-            placeholder="Chercher une cliente, un numéro de document…"
-            value={q}
-            onChange={(e) => setQ(e.target.value)}
-          />
-          {q && (
-            <button className="trv-search__clear" title="Effacer la recherche" onClick={() => setQ('')}>✕</button>
-          )}
-        </span>
-        <Button variant="ghost" size="sm" onClick={ouvrirLaConformite} disabled={scanEnCours}>
-          {scanEnCours ? 'Lecture des rituels…' : 'Conformité au rituel'}
-        </Button>
-        <Button variant="ghost" size="sm" onClick={() => setFusions(chercherLesFusions())}>
-          Rassembler les pièces d'un rituel
-        </Button>
-        {/* LE LIEN SANS PIÈCE. Il vit ici, avec les autres gestes d'argent, et
-            non dans un coin de réglages : on le cherche au moment où l'on
-            réclame, pas au moment où l'on configure. */}
-        <Button variant="ghost" size="sm" onClick={() => setLienLibre({ montant: '', clientId: '', tel: '', motif: '' })}>
-          Un lien de paiement
-        </Button>
-        {/* Le filtre venu du tableau de bord se voit, et se lève d'un toucher :
-            il raccourcissait le registre sans que rien ne le dise. */}
-        {idsARegler && onglet === 'factures' && (
-          <Button
-            variant="ghost"
-            size="sm"
-            title="Lever ce filtre et revoir toutes les factures"
-            onClick={() => { const reste = adresseVivante(); reste.delete('filtre'); setParams(reste, { replace: true }); }}
-          >
-            {filtre === 'reste' ? 'Avec un reste seulement' : 'À régler seulement'} · tout voir
-          </Button>
-        )}
-        <Select value={moisFilter} onChange={(e) => setMoisFilter(e.target.value)} style={{ fontSize: 12, maxWidth: 180 }}>
-          <option value="tous">Tous les mois</option>
-          {moisDisponibles.map((cle) => (
-            <option key={cle} value={cle}>{moisLabel(cle)}</option>
-          ))}
-        </Select>
-        <Select value={statusFilter} onChange={(e) => setStatusFilter(e.target.value as typeof statusFilter)} style={{ fontSize: 12, maxWidth: 200 }}>
-          <option value="tous">Tous les statuts</option>
-          {statutsDeLOnglet.map((s) => (
-            <option key={s} value={s}>{s.charAt(0).toUpperCase() + s.slice(1)}</option>
-          ))}
-        </Select>
-      </div>
-
-      {/* ===== Le document ouvert, AU-DESSUS du registre — rien tant que rien
-           n'est choisi : l'écran s'ouvre sur la liste nue. ===== */}
-      {(active || draft) && (
-      <div className="trv-fac-grid" ref={detailRef}>
-        {/* ===== Colonne gauche — éditeur & actions ===== */}
-        <div style={{ display: 'flex', flexDirection: 'column', gap: 18 }}>
-          {/* ===== Éditeur (création & modification — même formulaire) ===== */}
-          {draft ? (
-            <>
-              <div style={{ borderTop: '1px solid var(--hairline)', paddingTop: 16, display: 'flex', justifyContent: 'space-between', alignItems: 'baseline', gap: 10 }}>
-                <div>
-                  <div className="trv-sec-label trv-sec-label--copper" style={{ marginBottom: 2 }}>
-                    {editing?.mode === 'new' ? 'Nouveau document' : 'Modifier le document'}
-                  </div>
-                  <div style={{ fontFamily: 'var(--font-sans)', fontSize: 11, color: 'var(--ink-soft)' }}>
-                    {draft.kind === 'devis' ? 'Devis' : 'Facture'} · {draft.number}
-                  </div>
-                </div>
-                <span className={`trv-status ${statusClass(draft.status)}`}>{draft.status}</span>
-              </div>
-              <RemiseDuBrouillon d={draft} porte={remise} />
-              {/* LA VERSION PARTIE RESTE LISIBLE (1er décembre 2026, C12). */}
-              {draft.kind === 'devis' && draft.envoye && (
-                <div className="trv-pdf-hint" style={{ textAlign: 'left' }}>
-                  Parti chez elle le {frDay(jourDeLInstant(draft.envoye.le))}, à {argent(draft.envoye.totalXof)}.
-                  {changeDepuisLEnvoi(draft as Invoice) ? ' Modifié depuis : elle lit encore la version partie (son PDF, Ma Couronne), jusqu’au prochain envoi.' : ' Ce que vous changez ici ne lui parvient qu’au prochain envoi.'}
-                </div>
-              )}
-
-              <div>
-                <div className="trv-sec-label">Tête couronnée & maître</div>
-                <div className="tr-grid tr-grid--2" style={{ gap: 8 }}>
-                  <ClientPicker value={draft.clientId} onChange={(id) => patchDraft({ clientId: id })} allowWalkIn allowPassage />
-                  <Select value={draft.master ?? ''} onChange={(e) => patchDraft({ master: e.target.value })} style={{ fontSize: 12 }}>
-                    {[...new Set([draft.master ?? '', ...branch.masters])].filter(Boolean).map((m) => (
-                      <option key={m} value={m}>{m}</option>
-                    ))}
-                  </Select>
-                </div>
-              </div>
-
-              <div>
-                <div className="trv-sec-label">Prestations & remises</div>
-                <div style={{ display: 'flex', flexDirection: 'column', gap: 7 }}>
-                  {draft.lines.map((l, li) => (
-                    <div key={l.id} style={{ border: '1px solid var(--hairline)', borderRadius: 3, padding: '10px 12px', background: 'var(--surface-card)' }}>
-                      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 8 }}>
-                        <span style={{ minWidth: 0, fontFamily: 'var(--font-sans)', fontSize: 12.5, color: 'var(--color-indigo)' }}>
-                          {ligneDite(l)}
-                          {/* PAR `detailPorte`, JAMAIS `l.detail` NU — 31 octobre 2026 :
-                              la pièce MND-2026-0165 portait une chaîne, et
-                              `.join` sur une chaîne tombait comme `.map`. */}
-                          {detailPorte(l.detail).length > 0 && (
-                            <span className="mnd-muted" style={{ display: 'block', fontSize: 10.5, marginTop: 3 }}>
-                              {detailPorte(l.detail).join(' · ')}
-                            </span>
-                          )}
-                          {/* LE DEVIS LISIBLE (1er décembre 2026, C12) : ce que l'équipe
-                              lit sous la ligne, jamais sur le papier de la cliente. */}
-                          {l.evaluation && (
-                            <span className="trv-ligne-equipe">{evaluationDite(l, argent)?.couvre}</span>
-                          )}
-                          {l.prixConvenu && (
-                            <span className="trv-ligne-equipe trv-ligne-equipe--convenu">{prixConvenuDit(l, argent)}</span>
-                          )}
-                          {l.raison && (
-                            <span className="trv-ligne-equipe">L’assistant : {l.raison}</span>
-                          )}
-                        </span>
-                        <span style={{ display: 'flex', alignItems: 'center', gap: 8, flex: 'none' }}>
-                          <span style={{ fontFamily: 'var(--font-sans)', fontSize: 12, color: 'var(--ink)' }}>{l.evaluation ? evaluationDite(l, argent)?.montant : fmtMoney(Math.round(l.qty * l.unitXof * (1 - l.discountPct / 100)), currency)}</span>
-                          {/* Monter / descendre — l'ordre des lignes est celui
-                              du document imprimé. Grisé aux extrémités. */}
-                          {draft.lines.length > 1 && (
-                            <>
-                              <button
-                                className="trv-sq trv-sq--ghost"
-                                style={{ width: 20, height: 20, color: 'var(--ink-soft)' }}
-                                title="Monter cette prestation"
-                                aria-label="Monter cette prestation"
-                                disabled={li === 0}
-                                onClick={() => moveLine(l.id, -1)}
-                              >
-                                ▲
-                              </button>
-                              <button
-                                className="trv-sq trv-sq--ghost"
-                                style={{ width: 20, height: 20, color: 'var(--ink-soft)' }}
-                                title="Descendre cette prestation"
-                                aria-label="Descendre cette prestation"
-                                disabled={li === draft.lines.length - 1}
-                                onClick={() => moveLine(l.id, 1)}
-                              >
-                                ▼
-                              </button>
-                            </>
-                          )}
-                          <button
-                            className="trv-sq trv-sq--ghost"
-                            style={{ width: 20, height: 20, color: 'var(--ink-soft)' }}
-                            title="Retirer la ligne"
-                            onClick={() => removeLine(l.id)}
-                          >
-                            ✕
-                          </button>
-                        </span>
-                      </div>
-                      {!l.evaluation && (
-                      <div style={{ display: 'flex', alignItems: 'center', gap: 8, marginTop: 8, flexWrap: 'wrap' }}>
-                        <span className="trv-stepper">
-                          <button className="trv-sq" title="Moins" onClick={() => setLine(l.id, { qty: Math.max(1, l.qty - 1) })}>−</button>
-                          <span className="val">{l.qty}</span>
-                          <button className="trv-sq" title="Plus" onClick={() => setLine(l.id, { qty: l.qty + 1 })}>+</button>
-                        </span>
-                        <label style={{ display: 'inline-flex', alignItems: 'center', gap: 5 }}>
-                          <input
-                            className="mnd-input"
-                            style={{ width: 92, padding: '5px 8px', fontSize: 11.5 }}
-                            inputMode="numeric"
-                            title="Prix unitaire"
-                            value={l.unitXof}
-                            onChange={(e) => setLine(l.id, { unitXof: parseInt(e.target.value.replace(/[^0-9]/g, ''), 10) || 0 })}
-                          />
-                          <span style={{ fontFamily: 'var(--font-sans)', fontSize: 10, color: 'var(--ink-soft)' }}>F/u</span>
-                        </label>
-                        <select
-                          className="mnd-select"
-                          style={{ padding: '5px 8px', fontSize: 10.5, color: 'var(--copper-700)' }}
-                          value={l.discountPct}
-                          onChange={(e) => setLine(l.id, { discountPct: +e.target.value })}
-                        >
-                          {DISC_OPTIONS.filter((v) => estDirection || v < 50 || v === l.discountPct).map((v) => (
-                            <option key={v} value={v}>{v === 0 ? 'Aucune remise' : `Remise −${v}%`}</option>
-                          ))}
-                        </select>
-                      </div>
-                      )}
-                    </div>
-                  ))}
-                  {draft.lines.length === 0 && (
-                    <div style={{ fontFamily: 'var(--font-serif)', fontStyle: 'italic', fontSize: 13, color: 'var(--ink-soft)', padding: '4px 0' }}>
-                      Aucune prestation, ajoutez-en une ci-dessous.
-                    </div>
-                  )}
-                </div>
-                <select
-                  className="mnd-select"
-                  style={{ width: '100%', marginTop: 8, borderStyle: 'dashed', fontSize: 11.5, color: 'var(--copper-700)' }}
-                  value=""
-                  onChange={(e) => { addServiceLine(e.target.value); e.target.value = ''; }}
-                >
-                  <option value="" disabled>+ Ajouter une prestation…</option>
-                  <OptionsPrestations services={services} prix devise={currency} />
-                </select>
-                <div style={{ display: 'flex', gap: 6, marginTop: 8 }}>
-                  <input className="mnd-input" style={{ flex: 1, padding: '8px 10px', fontSize: 12 }} placeholder="Ligne libre, libellé" value={freeLabel} onChange={(e) => setFreeLabel(e.target.value)} />
-                  <input className="mnd-input" style={{ width: 90, padding: '8px 10px', fontSize: 12 }} placeholder="F CFA" inputMode="numeric" value={freeAmount} onChange={(e) => setFreeAmount(e.target.value)} />
-                  <button className="trv-minibtn" onClick={addFreeLine}>Ajouter</button>
-                </div>
-                <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginTop: 12 }}>
-                  <span style={{ fontFamily: 'var(--font-sans)', fontSize: 10.5, letterSpacing: '.08em', textTransform: 'uppercase', color: 'var(--ink-soft)' }}>Remise globale</span>
-                  <select
-                    className="mnd-select"
-                    style={{ padding: '6px 10px', fontSize: 11.5, color: 'var(--copper-700)' }}
-                    value={draft.globalDiscountPct}
-                    onChange={(e) => patchDraft({ globalDiscountPct: +e.target.value })}
-                  >
-                    {DISC_OPTIONS.filter((v) => estDirection || v < 50 || v === draft.globalDiscountPct).map((v) => (
-                      <option key={v} value={v}>{v === 0 ? 'Aucune' : `−${v}%`}</option>
-                    ))}
-                  </select>
-                </div>
-                {/* LA REMISE EN FRANCS SE COMMANDE ICI, ET S'EFFACE.
-                    Elle s'affichait sur le document sans qu'aucun champ ne
-                    puisse la reprendre : posée depuis le rendez-vous, elle
-                    restait prisonnière de la pièce. Une remise qu'on ne peut
-                    pas retirer n'est pas une remise, c'est une erreur figée.
-
-                    Elle porte parfois un NOM — « Remise famille » pour
-                    l'avantage d'un compte famille. On l'affiche, pour qu'on
-                    sache ce qu'on efface ; et l'effacer emporte le nom avec le
-                    montant, un intitulé sans somme ne voulant rien dire. */}
-                <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 8, marginTop: 10 }}>
-                  <span style={{ fontFamily: 'var(--font-sans)', fontSize: 10.5, letterSpacing: '.08em', textTransform: 'uppercase', color: 'var(--ink-soft)' }}>
-                    {draft.discountLabel ?? 'Remise manuelle'}
-                  </span>
-                  <span style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
-                    <input
-                      className="mnd-input"
-                      style={{ width: 96, padding: '6px 10px', fontSize: 11.5, textAlign: 'right' }}
-                      placeholder="0"
-                      inputMode="numeric"
-                      value={draft.globalDiscountXof ?? ''}
-                      onChange={(e) => {
-                        const n = Math.max(0, Math.round(Number(e.target.value.replace(/[^\d]/g, '')) || 0));
-                        patchDraft(n > 0
-                          ? { globalDiscountXof: n }
-                          : { globalDiscountXof: undefined, discountLabel: undefined });
-                      }}
-                    />
-                    <span style={{ fontFamily: 'var(--font-sans)', fontSize: 10.5, color: 'var(--ink-soft)' }}>F</span>
-                    <button
-                      className="trv-minibtn"
-                      title="Retirer la remise manuelle"
-                      disabled={!draft.globalDiscountXof}
-                      style={{ opacity: draft.globalDiscountXof ? 1 : 0.35 }}
-                      onClick={() => patchDraft({ globalDiscountXof: undefined, discountLabel: undefined })}
-                    >
-                      Retirer
-                    </button>
-                  </span>
-                </div>
-                {/* D'OÙ VIENT CETTE REMISE. Quand elle est née du rendez-vous,
-                    `alignerFacturesDuRituel` la REPOSE à chaque enregistrement
-                    du rituel. La retirer ici ne vaut donc que pour cette pièce,
-                    jusqu'au prochain enregistrement — et l'écran doit le dire,
-                    sans quoi on croit à une panne quand elle revient. */}
-                {(() => {
-                  const r = rituelDe(draft);
-                  if (!r || !(r.discountXof || r.remiseFamille)) return null;
-                  return (
-                    <div className="trv-pdf-hint" style={{ marginTop: 6 }}>
-                      Cette remise vient du rendez-vous : la retirer ici ne vaut que pour cette pièce,
-                      et le prochain enregistrement du rituel la reposera. Pour la retirer à la source,
-                      ouvre le rendez-vous.
-                    </div>
-                  );
-                })()}
-              </div>
-
-              <div style={{ borderTop: '1px solid var(--hairline)', paddingTop: 16 }}>
-                <div className="trv-sec-label trv-sec-label--copper">L’âme du document</div>
-                <div style={{ fontFamily: 'var(--font-sans)', fontSize: 10.5, color: 'var(--ink-soft)', marginBottom: 7 }}>Le motif & le vers</div>
-                <div className="tr-cols" style={{ '--cols': 'repeat(3,1fr)', '--cols-md': 'repeat(3,1fr)', gap: 7 } as CSSProperties}>
-                  {(Object.keys(THEMES) as ThemeKey[]).map((k) => (
-                    <button key={k} title={THEMES[k].amb} className={`trv-theme-btn ${draft.theme === k ? 'is-active' : ''}`} onClick={() => patchDraft({ theme: k })}>
-                      <span style={{ height: 34, display: 'flex', alignItems: 'center' }}>
-                        <Motif theme={k} size={24} color={draft.theme === k ? '#9E6238' : '#B97A4A'} />
-                      </span>
-                      <span className="l">{k}</span>
-                    </button>
-                  ))}
-                </div>
-                <div style={{ fontFamily: 'var(--font-sans)', fontSize: 10.5, color: 'var(--ink-soft)', margin: '14px 0 6px' }}>Le mot du Maître</div>
-                <textarea
-                  className="mnd-textarea"
-                  style={{ width: '100%', minHeight: 74, fontFamily: 'var(--font-serif)', fontStyle: 'italic', fontSize: 15, lineHeight: 1.5 }}
-                  placeholder={defaultNote}
-                  value={draft.note ?? ''}
-                  onChange={(e) => patchDraft({ note: e.target.value })}
-                />
-                <div style={{ fontFamily: 'var(--font-sans)', fontSize: 10.5, color: 'var(--ink-soft)', marginTop: 6 }}>
-                  Ambiance · <span style={{ color: 'var(--copper-700)' }}>{theme.amb}</span>
-                </div>
-              </div>
-
-              <div style={{ borderTop: '1px solid var(--hairline)', paddingTop: 16 }}>
-                <div className="trv-sec-label">Statut & règlement</div>
-                {/* LA DATE DE LA PIÈCE SE CORRIGE ICI. Elle n'avait aucun champ :
-                    une facture mal datée l'était pour toujours. Or c'est elle
-                    qui range la pièce dans son mois — donc qui décide de quel
-                    mois est le chiffre. Sur un carnet en retard, c'est la
-                    différence entre un mois de juin vide et un mois d'août
-                    gonflé de prestations qui n'y ont pas eu lieu. */}
-                <div className="tr-grid tr-grid--2" style={{ gap: 8, marginBottom: 8 }}>
-                  <label style={{ display: 'flex', flexDirection: 'column', gap: 4 }}>
-                    <span style={{ fontFamily: 'var(--font-sans)', fontSize: 10, letterSpacing: '.08em', textTransform: 'uppercase', color: 'var(--ink-soft)' }}>Date de la pièce</span>
-                    <ChampDeDate compact sens="arriere" value={draft.date} onChange={(iso) => patchDraft({ date: iso || draft.date })} style={{ padding: '7px 10px', fontSize: 12 }} />
-                  </label>
-                  {/* ══ LA DATE QUI DÉPLACE VRAIMENT L'ARGENT ═════════════
-                      15 septembre 2026. « Permets-moi d'éditer les dates des
-                      ventes » (Yéman).
-
-                      IL Y A DEUX DATES SUR UNE PIÈCE, et l'éditeur n'en
-                      montrait qu'une. Celle de la PIÈCE s'imprime sur la
-                      facture ; celle du VERSEMENT est la seule que le journal
-                      de caisse et le chiffre du mois comptent — c'est la
-                      décision du 17 août, « une pièce contribue versement par
-                      versement, chacun au sien ». Changer la date de la pièce
-                      sans celle du versement ne déplaçait donc PAS UN FRANC,
-                      et l'on croyait avoir corrigé.
-
-                      UN SEUL VERSEMENT SE DÉPLACE ICI. Au-delà, on ne devine
-                      pas lequel il fallait bouger : l'écran le dit et renvoie
-                      au détail de la pièce. */}
-                  {(() => {
-                    const vers = invoiceReglements(draft as Invoice);
-                    if (vers.length === 0) return null;
-                    if (vers.length > 1) {
-                      return (
-                        <div style={{ display: 'flex', flexDirection: 'column', gap: 4, justifyContent: 'flex-end' }}>
-                          <span style={{ fontFamily: 'var(--font-sans)', fontSize: 10, letterSpacing: '.08em', textTransform: 'uppercase', color: 'var(--ink-soft)' }}>Date du versement</span>
-                          <span style={{ fontFamily: 'var(--font-sans)', fontSize: 11, color: 'var(--ink-soft)', lineHeight: 1.4 }}>
-                            Cette pièce porte {vers.length} versements, chacun à sa date.
-                            Ils se corrigent un par un depuis la pièce.
-                          </span>
-                        </div>
-                      );
-                    }
-                    const v = vers[0];
-                    const changeDeMois = (iso: string) => iso.slice(0, 7) !== (v.date ?? '').slice(0, 7);
-                    return (
-                      <label style={{ display: 'flex', flexDirection: 'column', gap: 4 }}>
-                        <span style={{ fontFamily: 'var(--font-sans)', fontSize: 10, letterSpacing: '.08em', textTransform: 'uppercase', color: 'var(--copper-700)' }}>
-                          Date du versement · celle qui compte
-                        </span>
-                        <ChampDeDate
-                          compact
-                          sens="arriere"
-                          value={v.date}
-                          onChange={(iso) => {
-                            if (!iso) return;
-                            patchDraft({
-                              payments: vers.map((p) => (p.id === v.id ? { ...p, date: iso } : p)),
-                            });
-                          }}
-                          style={{ padding: '7px 10px', fontSize: 12 }}
-                        />
-                        {/* UN MOIS QUI CHANGE SE DIT — décision du 15 septembre.
-                            Le mois précédent a peut-être déjà servi à payer des
-                            commissions : une main décide en connaissance de
-                            cause, elle ne le découvre pas à la paie. */}
-                        {changeDeMois(draft.date) && (
-                          <span style={{ fontFamily: 'var(--font-sans)', fontSize: 11, color: 'var(--color-brique, #96412E)', lineHeight: 1.4 }}>
-                            La pièce et le versement ne sont plus dans le même mois.
-                          </span>
-                        )}
-                      </label>
-                    );
-                  })()}
-                  {(() => {
-                    const r = rituelDe(draft);
-                    if (!r || !r.date || r.date === draft.date) return null;
-                    return (
-                      <div style={{ display: 'flex', flexDirection: 'column', gap: 4, justifyContent: 'flex-end' }}>
-                        <button
-                          className="trv-minibtn"
-                          style={{ alignSelf: 'flex-start' }}
-                          onClick={() => patchDraft({ date: r.date })}
-                        >
-                          Dater du rituel · {frDay(r.date)}
-                        </button>
-                        <span style={{ fontFamily: 'var(--font-sans)', fontSize: 10, color: 'var(--ink-soft)', lineHeight: 1.4 }}>
-                          Le rituel a eu lieu un autre jour que la pièce.
-                        </span>
-                      </div>
-                    );
-                  })()}
-                </div>
-                <div className="tr-grid tr-grid--2" style={{ gap: 8 }}>
-                  <label style={{ display: 'flex', flexDirection: 'column', gap: 4 }}>
-                    <span style={{ fontFamily: 'var(--font-sans)', fontSize: 10, letterSpacing: '.08em', textTransform: 'uppercase', color: 'var(--ink-soft)' }}>Statut</span>
-                    <Select value={draft.status} onChange={(e) => patchDraft({ status: e.target.value as Invoice['status'] })} style={{ fontSize: 12 }}>
-                      {etatsPour(draft.kind, draft.status).map((s) => (
-                        <option key={s} value={s}>{s}</option>
-                      ))}
-                    </Select>
-                  </label>
-                  {draft.kind === 'devis' && draft.status === 'à valider' && (
-                    <label style={{ display: 'flex', flexDirection: 'column', gap: 4 }}>
-                      <span style={{ fontFamily: 'var(--font-sans)', fontSize: 10, letterSpacing: '.08em', textTransform: 'uppercase', color: 'var(--ink-soft)' }}>À valider par</span>
-                      <Select value={draft.aValiderPar ?? 'maison'} onChange={(e) => patchDraft({ aValiderPar: e.target.value as Invoice['aValiderPar'] })} style={{ fontSize: 12 }}>
-                        <option value="maison">la Maison (vérification)</option>
-                        <option value="cliente">la cliente (choix de la formule)</option>
-                      </Select>
-                    </label>
-                  )}
-                  {invoiceReglements(draft as Invoice).length === 0 && (
-                    <label style={{ display: 'flex', flexDirection: 'column', gap: 4 }}>
-                      <span style={{ fontFamily: 'var(--font-sans)', fontSize: 10, letterSpacing: '.08em', textTransform: 'uppercase', color: 'var(--ink-soft)' }}>Moyen de paiement</span>
-                      <Select value={draft.payment ?? ''} onChange={(e) => patchDraft({ payment: (e.target.value || undefined) as PaymentMethod | undefined })} style={{ fontSize: 12 }}>
-                        <option value="">—</option>
-                        {methods.map((p) => (
-                          <option key={p} value={p}>{p}</option>
-                        ))}
-                      </Select>
-                    </label>
-                  )}
-                </div>
-                {/* LE MOYEN ET LA CAISSE DE CHAQUE VERSEMENT — 4 octobre 2026.
-                    « Que le paiement du RDV avec la caisse principale soit
-                    reporté sur la facture et qu'on puisse modifier au besoin »
-                    (Yéman). L'ancien sélecteur écrivait le miroir, que ni le
-                    tiroir ni le journal ne lisent : on corrige ici le versement
-                    lui-même, et le rendez-vous suit à l'enregistrement. Au
-                    Trône seulement : la pièce imprimée ne nomme pas les tiroirs. */}
-                {(() => {
-                  const vers = invoiceReglements(draft as Invoice).filter((p) => p.amountXof > 0);
-                  if (vers.length === 0) return null;
-                  const corrige = (id: string, c: CorrectionDeVersement) =>
-                    setEditing((e) => (e ? { ...e, draft: corrigeLeVersement(e.draft, id, c) } : e));
-                  return (
-                    <div style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
-                      <span style={{ fontFamily: 'var(--font-sans)', fontSize: 10, letterSpacing: '.08em', textTransform: 'uppercase', color: 'var(--copper-700)' }}>
-                        {vers.length > 1 ? 'Versements · moyen et caisse' : 'Versement · moyen et caisse'}
-                      </span>
-                      {vers.map((p) => (
-                        <div key={p.id} style={{ display: 'grid', gridTemplateColumns: 'minmax(0, 1fr) minmax(0, 1fr)', gap: 8, alignItems: 'end' }}>
-                          {vers.length > 1 && (
-                            <span style={{ gridColumn: '1 / -1', fontFamily: 'var(--font-sans)', fontSize: 11, color: 'var(--ink-soft)' }}>
-                              {fmtMoney(p.amountXof, currency)} le {frDay(p.date)}
-                            </span>
-                          )}
-                          {sansTiroir(p) ? (
-                            <span style={{ gridColumn: '1 / -1', fontFamily: 'var(--font-sans)', fontSize: 12, color: 'var(--ink-soft)' }}>
-                              {p.method === 'Avoir' ? 'Avoir, crédit du compte : ne passe par aucune caisse.' : 'Acompte reçu avant le comptoir.'}
-                            </span>
-                          ) : (
-                            <>
-                              <Select aria-label="Moyen du versement" value={p.method} onChange={(e) => corrige(p.id, { method: e.target.value as PaymentMethod })} style={{ fontSize: 12 }}>
-                                {[...new Set([p.method, ...methods])].map((m) => (
-                                  <option key={m} value={m}>{m}</option>
-                                ))}
-                              </Select>
-                              <Select aria-label="Caisse du versement" value={p.cashbox ?? ''} onChange={(e) => corrige(p.id, { cashbox: e.target.value || undefined })} style={{ fontSize: 12 }}>
-                                <option value="">Caisse non dite</option>
-                                {[...new Set([...(p.cashbox ? [p.cashbox] : []), ...caissesPourCorriger(caissesPourLaDate(boxesBranche, p.date, p.cashbox), p.cashbox).map((c) => c.name)])].map((n) => (
-                                  <option key={n} value={n}>{n}</option>
-                                ))}
-                              </Select>
-                            </>
-                          )}
-                        </div>
-                      ))}
-                    </div>
-                  );
-                })()}
-              </div>
-
-              <div style={{ borderTop: '1px solid var(--hairline)', paddingTop: 16, display: 'flex', flexDirection: 'column', gap: 8 }}>
-                <div className="trv-doc-actions__row" style={{ display: 'flex', gap: 8 }}>
-                  <Button variant="copper" style={{ flex: 1 }} onClick={saveDraft}>
-                    {editing?.mode === 'new' ? 'Créer le document' : 'Enregistrer les modifications'}
-                  </Button>
-                  <Button variant="ghost" onClick={cancelEdit}>Annuler</Button>
-                </div>
-                {editing?.mode === 'edit' && peutSupprimer(draft) && (
-                  <button
-                    className="trv-linkbtn trv-linkbtn--muted"
-                    style={{ alignSelf: 'flex-start', color: 'var(--trv-error)' }}
-                    onClick={() => deleteDoc(draft.id, `${draft.kind === 'devis' ? 'ce devis' : 'cette facture'} ${draft.number}`)}
-                  >
-                    Supprimer ce document
-                  </button>
-                )}
-              </div>
-            </>
-          ) : selected ? (
-            /* ===== Actions du document sélectionné (hors édition) ===== */
-            <div className="trv-doc-actions" style={{ borderTop: '1px solid var(--hairline)', paddingTop: 16, display: 'flex', flexDirection: 'column', gap: 8 }}>
-              <div className="trv-doc-actions__row" style={{ display: 'flex', gap: 8 }}>
-                <Button variant="copper" style={{ flex: 1 }} size="sm" onClick={() => openEdit(selected)}>Modifier</Button>
-                {peutSupprimer(selected) && (
-                  <Button
-                    variant="ghost"
-                    size="sm"
-                    style={{ color: 'var(--trv-error)' }}
-                    onClick={() => deleteDoc(selected.id, `${selected.kind === 'devis' ? 'ce devis' : 'cette facture'} ${selected.number}`)}
-                  >
-                    Supprimer
-                  </Button>
-                )}
-              </div>
-              {/* SA NAISSANCE ET SA VIE — 13 septembre 2026, signées par la base
-                  (0092). La direction seule : le composant ne rend rien aux autres. */}
-              <VieDeLaFacture invoice={selected} />
-              <PanneauDeLaRemise d={selected} porte={remise} estDirection={estDirection} dit={setWaHint} surRenouveler={openEdit} />
-              {/* LE DEVIS LISIBLE, CE QUE L'ÉQUIPE LIT (1er décembre 2026, C12) :
-                  la version partie, et sous chaque ligne le prix convenu et la
-                  raison de l'assistant. Rien de ceci n'est sur son papier. */}
-              {selected.kind === 'devis' && selected.envoye && (
-                <div className="trv-pdf-hint" style={{ textAlign: 'left' }}>
-                  Parti chez elle le {frDay(jourDeLInstant(selected.envoye.le))}{selected.envoye.par ? ` par ${selected.envoye.par}` : ''}, à {argent(selected.envoye.totalXof)}.
-                  {changeDepuisLEnvoi(selected) && (
-                    <>
-                      {' '}Modifié depuis.{' '}
-                      <button type="button" className="trv-linkbtn" onClick={() => setVoirLaVersionPartie((v) => !v)}>
-                        {voirLaVersionPartie ? 'Revenir au devis d’aujourd’hui' : 'Voir la version partie'}
-                      </button>
-                    </>
-                  )}
-                </div>
-              )}
-              {selected.kind === 'devis' && selected.lines.some((l) => l.prixConvenu || l.raison) && (
-                <div className="trv-equipe">
-                  <span className="trv-equipe__titre">Pour l’équipe</span>
-                  {selected.lines.filter((l) => l.prixConvenu || l.raison).map((l) => (
-                    <span key={l.id} className="trv-equipe__ligne">
-                      <b>{l.label}</b>
-                      {l.prixConvenu && <span>{prixConvenuDit(l, argent)}</span>}
-                      {l.raison && <span>L’assistant : {l.raison}</span>}
-                    </span>
-                  ))}
-                </div>
-              )}
-              {/* LE RITUEL S'OUVRE ICI, PAS DANS UN AUTRE ÉCRAN. Corriger une
-                  prestation obligeait à quitter la pièce pour le Carnet, à y
-                  retrouver la cliente, puis à revenir vérifier ce que la facture
-                  était devenue. La modale du Carnet est le MÊME composant :
-                  l'enregistrer réaligne les pièces liées, et celle qui est
-                  ouverte se réécrit sous les yeux — on ne change pas d'écran. */}
-              {rituelLie && (
-                <button className="trv-rdv-btn" onClick={() => setRdvOuvertId(rituelLie.id)}>
-                  <CalendarClock size={14} strokeWidth={1.75} />
-                  <span>
-                    Ouvrir le rendez-vous
-                    <em>{frDay(rituelLie.date)} · {rituelLie.time}</em>
-                  </span>
-                </button>
-              )}
-              <Button variant="ghost" size="sm" onClick={() => { setDemandePour(selected); setDemandeQui(''); setDemandeQuoi(''); }}>
-                Demander à quelqu'un de la traiter
-              </Button>
-              {invoiceRegleXof(selected) > 0 && (
-                <Button variant="ghost" size="sm" onClick={() => ouvrirLeCoffre(selected)}>
-                  Mettre au coffre, {fmtMoney(invoiceRegleXof(selected), currency)}
-                </Button>
-              )}
-              {/* LES DEUX PORTES — voir sendWhatsApp. */}
-              {(() => {
-                const versLApp = lienWaMe(clientOf(selected)?.phone, messageDeLaPiece(selected));
-                return (
-                  <div className="trv-doc-actions__row" style={{ display: 'flex', gap: 8 }}>
-                    <button className="trv-wa-btn" style={{ flex: 1, opacity: remise.fermeAuDevis(selected) ? 0.45 : undefined }} disabled={!!remise.fermeAuDevis(selected)} title={remise.fermeAuDevis(selected) ?? undefined} onClick={() => void sendWhatsApp('trone')}>
-                      Adresser par WhatsApp
-                    </button>
-                    {versLApp && !remise.fermeAuDevis(selected) && (
-                      <a
-                        className="trv-wa-btn trv-wa-btn--app"
-                        href={versLApp}
-                        target="_blank"
-                        rel="noreferrer"
-                        onClick={() => void sendWhatsApp('app')}
-                        title="Ouvrir l’application WhatsApp. Ce qui s’y écrit n’entre pas dans le fil de la Maison."
-                      >
-                        App
-                      </a>
-                    )}
-                  </div>
-                );
-              })()}
-              {/* LE LIEN DE PAIEMENT, EN UN CLIC — la page payer.html au montant
-                  exact du reste dû, envoyée sur le WhatsApp de la cliente. Le
-                  message de facture, lui, reste sobre (décision du 22 août) :
-                  ceci est un geste séparé, pour quand on RÉCLAME un règlement. */}
-              {selected.kind === 'facture' && invoiceResteXof(selected) > 0 && (() => {
-                const reste = invoiceResteXof(selected);
-                const tel = clientOf(selected)?.phone.replace(/\D/g, '') ?? '';
-                /* « RÉGLER » D'ABORD (28 octobre 2026) : une facture liée à son
-                   rendez-vous mène à la page de sa séance, KkiaPay (MTN, Moov,
-                   Celtiis, carte), qui solde la pièce seule. Sans rendez-vous,
-                   ou sans la fonction, la page Mobile Money comme avant. */
-                const parRegler = !!selected.apptId && saitRegler(versionDeRegler)
-                  && appointmentsStore.get().some((a) => a.id === selected.apptId);
-                const lienMomo = parRegler ? null : lienPaiementMomo(reste);
-                if (!tel || (!parRegler && !lienMomo)) return null;
-                const motPour = (l: string) => signeLeMessage(`${maisonNom()}\n` + (parRegler
-                  ? `Bonjour ${appelOf(selected)}, pour régler ${fmtMoney(reste, currency)} depuis votre téléphone (MTN, Moov, Celtiis ou carte), touchez « Régler » sur cette page :\n${l}`
-                  : `Bonjour ${appelOf(selected)}, pour régler ${fmtMoney(reste, currency)} par Mobile Money, ouvrez cette page : le code à composer s'y affiche, montant compris.\n${l}`));
-                /* Le jeton se pose AU TOUCHER, jamais à l'affichage : ouvrir une facture n'écrit rien. */
-                const lienAuToucher = (): string | null => {
-                  if (!parRegler) return lienMomo;
-                  const j = poseLeLienDeReglement(selected.apptId!);
-                  return j ? adresseDuLien(j) : null;
-                };
-                const versLeFil = () => {
-                  const l = lienAuToucher();
-                  if (!l) { toast('Le lien n’a pas pu se poser : le rendez-vous de cette facture est introuvable.'); return; }
-                  window.location.hash = `#${cheminDeLaConversation(tel, motPour(l)) ?? '/conversations'}`;
-                };
-                const versLApplication = () => {
-                  const l = lienAuToucher();
-                  const u = l ? lienWaMe(tel, motPour(l)) : null;
-                  if (u) window.open(u, '_blank', 'noreferrer');
-                };
-                return (
-                  <div className="trv-doc-actions__row" style={{ display: 'flex', gap: 8 }}>
-                    <a className="trv-wa-btn" style={{ textDecoration: 'none', flex: 1 }} href="#" role="button"
-                      title={parRegler ? 'La page « Régler » de sa séance : KkiaPay, Mobile Money ou carte. La pièce se solde seule.' : 'La page Mobile Money : le code à composer, montant compris.'}
-                      onClick={(e) => { e.preventDefault(); versLeFil(); }}>
-                      Envoyer le lien de paiement
-                    </a>
-                    {lienWaMe(tel, 'Maison MND') && (
-                      <a
-                        className="trv-wa-btn trv-wa-btn--app"
-                        href="#"
-                        role="button"
-                        onClick={(e) => { e.preventDefault(); versLApplication(); }}
-                        title="Ouvrir l’application WhatsApp. Ce qui s’y écrit n’entre pas dans le fil de la Maison."
-                      >
-                        App
-                      </a>
-                    )}
-                  </div>
-                );
-              })()}
-              {/* ══ LA RÉFÉRENCE N'EST QU'UNE RÉFÉRENCE — 2 septembre 2026 ══
-                   « Sur le message de lien de paiement il ne faut pas mettre en
-                   gras la référence de facture, car ce n'est qu'une référence »
-                   (Yéman).
-
-                   ELLE OUVRAIT LE MESSAGE, ET WHATSAPP LA COLORAIT. « Facture
-                   MND-2026-0013 » en première ligne : le numéro y prenait la
-                   place du montant, et WhatsApp le reconnaît en plus comme un
-                   numéro de téléphone — huit chiffres séparés d'un tiret — donc
-                   l'affiche en bleu et tapable. La cliente lisait d'abord une
-                   référence qu'elle ne peut ni composer ni comprendre.
-
-                   LE MONTANT ET LE LIEN D'ABORD. Puis, le 18 octobre 2026 :
-                   « seul le PDF garde son numéro de pièce » (Yéman) ; la
-                   référence a quitté le message. */}
-              {/* MND PAY (16 octobre 2026) : le lien de FedaPay, carte ou mobile
-                  money, qui règle la pièce seul quand elle a payé. */}
-              {selected.kind === 'facture' && invoiceResteXof(selected) > 0 && (
-                <LienMndPay
-                  branchId={selected.branchId}
-                  pieceId={selected.id}
-                  pieceNumero={selected.number}
-                  clientId={clientOf(selected)?.id}
-                  telephone={clientOf(selected)?.phone.replace(/\D/g, '') ?? ''}
-                  appel={appelOf(selected)}
-                  resteXof={invoiceResteXof(selected)}
-                  currency={currency}
-                  apptId={selected.apptId}
-                />
-              )}
-              {/* LES RELANCES (18 octobre 2026) : où elles en sont, et la pause
-                  que toute personne qui encaisse peut poser. */}
-              {selected.kind === 'facture' && invoiceResteXof(selected) > 0 && (
-                <BlocRelances facture={selected} qui={monNomFil} pose={patchSelected} />
-              )}
-              {/* ══ LE POINT DU COMPTE — 28 octobre 2026 ══════════════════════
-                  À la place de « Un seul lien pour le foyer » : toutes les
-                  factures que le compte doit encore, famille ou cliente seule,
-                  au payeur d'aujourd'hui. Le bouton ne paraît qu'à partir de
-                  deux factures : sur une seule, il doublerait celui du dessus. */}
-              {selected.kind === 'facture' && (
-                <BoutonDuPoint teteId={selected.forClientId ?? selected.clientId} onOpen={setPointDe} />
-              )}
-              {geoDest && (
-                <a
-                  className="trv-route-btn"
-                  href={`https://www.google.com/maps/dir/?api=1&destination=${geoDest}`}
-                  target="_blank"
-                  rel="noopener noreferrer"
-                >
-                  <MapPin size={14} strokeWidth={1.75} /> Itinéraire vers la cliente
-                </a>
-              )}
-              <div className="trv-doc-actions__row" style={{ display: 'flex', gap: 8 }}>
-                <Button style={{ flex: 1 }} size="sm" disabled={!!remise.fermeAuDevis(selected)} title={remise.fermeAuDevis(selected) ?? undefined} onClick={printDoc}>Imprimer</Button>
-                <Button variant="ghost" style={{ flex: 1 }} size="sm" disabled={!!remise.fermeAuDevis(selected)} title={remise.fermeAuDevis(selected) ?? undefined} onClick={() => void downloadPdf()}>PDF</Button>
-              </div>
-              {waHint && <div className="trv-pdf-hint">{waHint}</div>}
-              <LienDeLAcompte d={selected} rdvs={appointments} appel={appelOf(selected)} telephone={clientOf(selected)?.phone} />
-              {selected.kind === 'devis' && seanceAPlanifier(selected, appointments) && (
-                /* « PLANIFIER LA SÉANCE » — 1er décembre 2026 (C12), à la place de
-                   « Confirmer et créer le rendez-vous » qui posait la séance
-                   aujourd'hui à 09:00. La fenêtre du rendez-vous s'ouvre, remplie ;
-                   la Maison choisit le jour. Un seul rendez-vous par devis (voir
-                   `rendezVousDuDevis`). La porte de la remise garde son accord. */
-                <Button variant="copper" size="sm" disabled={!!remise.fermeALaConfirmation(selected)} title={remise.fermeALaConfirmation(selected) ?? undefined} onClick={() => planifierLaSeance(selected)}>
-                  Planifier la séance
-                </Button>
-              )}
-              {/* ELLE RÉPOND (1er décembre 2026, C12) : le Trône note son oui ou son non. */}
-              {selected.kind === 'devis' && ['estimé', 'à valider', 'envoyée', 'acceptée'].includes(selected.status) && (
-                <div className="trv-doc-actions__row" style={{ display: 'flex', gap: 8 }}>
-                  {selected.status !== 'acceptée' && (
-                    <Button variant="ghost" size="sm" style={{ flex: 1 }} disabled={!!remise.fermeALaConfirmation(selected)}
-                      title={remise.fermeALaConfirmation(selected) ?? 'Elle a dit oui : le devis passe « accepté », la séance se planifie.'}
-                      onClick={() => patchSelected({ status: 'acceptée', aValiderPar: undefined })}>
-                      Elle accepte
-                    </Button>
-                  )}
-                  <Button variant="ghost" size="sm" style={{ flex: 1 }} onClick={() => void noteLeRefus(selected)}>
-                    Elle refuse
-                  </Button>
-                </div>
-              )}
-              {selected.kind === 'devis' && (selected.status === 'envoyée' || (selected.status === 'à valider' && selected.aValiderPar === 'cliente')) && (() => {
-                const due = relanceDuDevisDue(selected, Date.now());
-                return (
-                  <>
-                    <Button variant="ghost" size="sm" onClick={() => relanceLeDevis(selected)}
-                      title="Son message part dans sa conversation ; le devis repart pour trois jours.">
-                      Relancer
-                    </Button>
-                    {due && (
-                      <div className="trv-pdf-hint">
-                        Sans réponse depuis le {frDay(jourDeLInstant(due.depuis))}.{due.perime ? ' Il a passé ses quinze jours : renouvelez-le avant de le renvoyer.' : ''}
-                      </div>
-                    )}
-                  </>
-                );
-              })()}
-              {selected.kind === 'devis' && selected.status === 'refusée' && (
-                <>
-                  <div className="trv-pdf-hint">{refusDit(selected)}. Un devis refusé ne se facture pas.</div>
-                  <Button variant="copper" size="sm" onClick={() => proposerAutreChose(selected)}>
-                    Proposer autre chose
-                  </Button>
-                </>
-              )}
-              {selected.kind === 'devis' ? (seFacture(selected) &&
-                <Button
-                  variant="copper"
-                  size="sm"
-                  disabled={!!remise.fermeALaFacture(selected)}
-                  title={remise.fermeALaFacture(selected) ?? undefined}
-                  /* UNE COMMANDE DÉJÀ RÉGLÉE EN LIGNE RESTE RÉGLÉE — 22 octobre 2026
-                     (la Boutique) : convertie, elle repassait « envoyée » avec
-                     tout son argent dessus, et la cloche la réclamait comme
-                     impayée. Le statut suit l'argent. */
-                  onClick={() => patchSelected({ kind: 'facture', number: nextNumber('facture'), status: invoiceTotal(selected) > 0 && invoiceSoldee(selected) ? 'payée' : 'envoyée' })}
-                >
-                  Convertir en facture
-                </Button>
-              ) : selected.status !== 'payée' ? (
-                /* ══ UNE PIÈCE À ZÉRO NE SE PAIE PAS, ELLE SE SOLDE — 4 sept. 2026
-                   « Comment solder une facture à 0 F ? » (Yéman).
-
-                   LE GESTE EXISTAIT, MAIS IL DEMANDAIT UN MOYEN DE PAIEMENT.
-                   « Payée · MTN MoMo » sur une pièce à zéro est un mensonge
-                   poli : aucun argent n'est passé par ce canal, et la ligne
-                   remonterait au registre d'une caisse qui n'a rien reçu. Un
-                   rituel entièrement couvert par un abonnement, ou offert, se
-                   FERME — il ne s'encaisse pas.
-
-                   Le moyen de paiement disparaît donc quand il n'y a rien à
-                   encaisser, et le bouton dit ce qu'il fait. */
-                invoiceTotal(selected) <= 0 ? (
-                  <Button variant="copper" size="sm" style={{ width: '100%' }}
-                    onClick={() => patchSelected({ status: 'payée', payment: undefined })}>
-                    Solder · rien à encaisser
-                  </Button>
-                ) : (
-                <>
-                <div className="trv-doc-actions__row" style={{ display: 'flex', gap: 8 }}>
-                  <Select value={payChoice} onChange={(e) => {
-                    /* Un autre paiement, une autre caisse : celle de son nom. */
-                    setPayChoice(e.target.value as PaymentMethod); setTraceSolde({}); setPayCaisse(''); setTauxSolde('');
-                  }} style={{ flex: 1, fontSize: 12 }}>
-                    {avecLesMoyensDeLaMaison(methods, payChoice).map((p) => (
-                      <option key={p} value={p}>{p}</option>
-                    ))}
-                  </Select>
-                  {/* LE SOLDE EST UN VERSEMENT DU JOUR — 10 octobre 2026, revue.
-                      Le statut seul rangeait l'argent au jour de la FACTURE
-                      (une pièce du 2 réglée le 10 comptait le 2), sans caisse
-                      quand on n'en choisissait pas, et taisait le reste d'une
-                      pièce déjà réglée en partie. Le bouton écrit désormais
-                      un versement daté d'aujourd'hui, du reste dû, à la caisse
-                      choisie, et attend cette caisse quand la branche en a. */}
-                  {estDirection && boxesBranche.length > 0 ? (
-                    <Select aria-label="Caisse créditée" value={caisseDuSolde} onChange={(e) => setPayCaisse(e.target.value)} style={{ flex: 1, fontSize: 12 }}>
-                      <option value="">Caisse…</option>
-                      {caissesPourLaDate(boxesBranche, jourLocalIso(), caisseDuSolde).filter((c) => (c.currency || currency) === (deviseSolde ?? currency) || c.name === caisseDuSolde).map((c) => (
-                        <option key={c.id} value={c.name}>{c.name}</option>
-                      ))}
-                      {/* La caisse du paiement qui naîtra au versement. */}
-                      {proposeeSolde.aCreer && !boxesBranche.some((c) => c.name === caisseDuSolde) && <option value={caisseDuSolde}>{caisseDuSolde}</option>}
-                    </Select>
-                  ) : caisseDuSolde ? (
-                    <span aria-label="Caisse créditée" title={proposeeSolde.pourquoi} style={{ flex: 1, fontSize: 12, alignSelf: 'center', color: 'var(--color-indigo)' }}>→ {caisseDuSolde}</span>
-                  ) : null}
-                  <Button
-                    variant="copper"
-                    size="sm"
-                    disabled={caisseManquante(caisseDuSolde, boxesBranche.length) || (!!famSolde && !traceSuffit(famSolde, traceSolde)) || (!!deviseSolde && !fxSolde)}
-                    title={caisseManquante(caisseDuSolde, boxesBranche.length) ? 'Choisissez la caisse qui reçoit l’argent' : undefined}
-                    onClick={() => {
-                      const trace = famSolde ? traceAEcrire(famSolde, traceSolde) : undefined;
-                      /* La caisse du paiement naît au premier argent qui y entre. */
-                      if (proposeeSolde.aCreer && caisseDuSolde === proposeeSolde.caisse) setCaisses((prev) => poseLaCaisse(prev, proposeeSolde.aCreer!));
-                      patchSelected(soldeDeLaPiece(selected, {
-                        id: `ip-${uid()}`,
-                        jour: jourLocalIso(),
-                        moyen: payChoice,
-                        caisse: caisseDuSolde || undefined,
-                        time: new Date().toTimeString().slice(0, 5),
-                        ...(trace ? { trace } : {}),
-                        ...(fxSolde ? { fx: fxSolde } : {}),
-                      }));
-                      setTraceSolde({});
-                    }}
-                  >
-                    Marquer payée
-                  </Button>
-                </div>
-                {famSolde && (
-                  <ChampsDeLaTrace famille={famSolde} valeur={traceSolde} onChange={setTraceSolde} branchId={selected.branchId} />
-                )}
-                {deviseSolde && (
-                  <div style={{ marginTop: 6, fontFamily: 'var(--font-sans)', fontSize: 11.5, color: 'var(--copper-700)' }}>
-                    1 {deviseSolde} = {tauxSoldeNum > 0 ? `${tauxSoldeNum} ${currency}` : '…'} ·{' '}
-                    <input className="mnd-input" type="number" min={0} step="any" value={tauxSolde || (tauxSoldeNum ? String(tauxSoldeNum) : '')} onChange={(e) => setTauxSolde(e.target.value)} style={{ width: 90, textAlign: 'right' }} aria-label={`Taux : 1 ${deviseSolde} en ${currency}`} />
-                    {' '}Reçu : <b style={{ color: 'var(--color-indigo)' }}>{fxSolde ? `${fxSolde.amount.toLocaleString('fr-FR', { maximumFractionDigits: 2 })} ${deviseSolde}` : '…'}</b>
-                  </div>
-                )}
-                </>
-                )
-              ) : (
-                <div style={{ fontFamily: 'var(--font-sans)', fontSize: 11, color: 'var(--trv-success)', textAlign: 'center' }}>
-                  {/* SOLDÉE N'EST PAS PAYÉE. Sans moyen et sans montant, la pièce
-                      est close, pas encaissée — et l'écran ne prétend pas le
-                      contraire. */}
-                  {selected.payment
-                    ? <>Payée · {selected.payment}</>
-                    : invoiceTotal(selected) <= 0 ? 'Soldée · rien à encaisser' : 'Payée'}
-                  {selected.fx && ` · ${selected.fx.amount.toLocaleString('fr-FR', { maximumFractionDigits: 2 })} ${selected.fx.code}`}
-                </div>
-              )}
-              {/* LA CAISSE DE CHAQUE VERSEMENT, ICI ET PAS SUR LA PIÈCE — 4 oct.
-                  Ce panneau ne s'imprime pas : la Maison y lit ses tiroirs, la
-                  cliente ne les lit jamais. « Modifier » les corrige. */}
-              {(() => {
-                const vers = invoiceReglements(selected).filter((p) => p.amountXof > 0 && !sansTiroir(p));
-                if (vers.length === 0) return null;
-                return (
-                  <div className="trv-caisses-du-doc" style={{ display: 'flex', flexDirection: 'column', gap: 2, fontFamily: 'var(--font-sans)', fontSize: 11.5, color: 'var(--ink-soft)', textAlign: 'center' }}>
-                    {vers.map((p) => (
-                      <span key={p.id}>
-                        {vers.length > 1 && <>{fmtMoney(p.amountXof, currency)} · </>}
-                        {p.method} · {p.cashbox
-                          ? <b style={{ fontWeight: 500, color: 'var(--color-indigo)' }}>{p.cashbox}</b>
-                          : <em style={{ fontStyle: 'normal', color: 'var(--copper-700)' }}>caisse non dite</em>}
-                        {' · '}{frDay(p.date)}
-                        {p.trace && traceDite(p.trace) && <> · {traceDite(p.trace)}</>}
-                        {p.trace?.deposeLe && <> · déposé le {frDay(p.trace.deposeLe)}</>}
-                        {p.trace?.photo?.chemin && <> · <VoirLaPhoto chemin={p.trace.photo.chemin} /></>}
-                      </span>
-                    ))}
-                  </div>
-                );
-              })()}
-            </div>
-          ) : null}
-        </div>
-
-        {/* ===== Le document vivant ===== */}
-        {active && totals && (
+  /* LE PAPIER : la pièce telle qu’elle part (le brouillon en cours, sinon la pièce ouverte). */
+  const lePapier = () => (active && totals ? (
           <div className="trv-doc-stage" ref={docRef}>
             <div className="trv-doc">
               <div className="trv-doc__motif" aria-hidden="true">
@@ -2541,7 +1535,7 @@ export default function Factures() {
 
               <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'baseline' }}>
                 <div className="trv-doc__kind">{active.kind === 'devis' ? 'Devis' : 'Facture'} · {active.number}</div>
-                <span className={`trv-status ${statusClass(active.status)}`}>{active.status}</span>
+                <span className={`trv-status ${statusClass(active.status)}`}>{etatDit(active.kind, active.status)}</span>
               </div>
               {/* UNE PIÈCE, UN SEUL WHATSAPP — 1er novembre 2026 : quand le papier
                   est parti, la pièce le dit sous sa pastille, avec l'heure et le
@@ -2751,42 +1745,1273 @@ export default function Factures() {
               </div>
             </div>
           </div>
+  ) : null);
+
+  /* ══ FACTURES ET DEVIS SIMPLIFIÉS — 2 décembre 2026 ═══════════════════════
+     « Construis » (Yéman), sur la maquette du 1er décembre (FtT3eSDP…) : le
+     plan des Achats, du Stock et de la Caisse. Trois chiffres, une ligne par
+     pièce avec son état en mots et UN bouton, une facture en quatre blocs
+     (Ce qu'elle a pris, Le règlement, Elle la reçoit, Son compte), le papier
+     d'un toucher, le rare dans « Plus ». Les règles d'argent ne bougent pas :
+     les juges sont ceux d'avant, lus par `factures-de-la-maison-pur`. */
+  const navigate = useNavigate();
+  const envoiDeLaPiece = useEnvoiDeLaPiece();
+  const [envoiEnCours, setEnvoiEnCours] = useState(false);
+  const aujourdhui = jourLocalIso();
+  const facturesDeLaBranche = useMemo(() => branchDocs.filter((d) => d.kind === 'facture'), [branchDocs]);
+  const devisDeLaBranche = useMemo(() => branchDocs.filter((d) => d.kind === 'devis'), [branchDocs]);
+  const chiffres = useMemo(() => chiffresDesFactures(facturesDeLaBranche, aujourdhui), [facturesDeLaBranche, aujourdhui]);
+  const pluriel = (n: number, un: string, plusieurs?: string) => `${n} ${n > 1 ? (plusieurs ?? `${un}s`) : un}`;
+  const capital = (s: string) => s.charAt(0).toUpperCase() + s.slice(1);
+  /** Le nom de la cliente, jamais « Walk-in » (choix « mots »). */
+  const nomDe = (d: Invoice) => nomDePassage(clientNameOf(d)) ?? CLIENTE_DE_PASSAGE;
+  /** Une cliente, un numéro, un téléphone : sans casse ni accent. */
+  const trouve = (d: Invoice) => {
+    const needle = fold(q);
+    if (!needle) return true;
+    const c = clients.find((x) => x.id === d.clientId);
+    return [d.number, c?.name, d.clientName, c?.phone].some((v) => fold(v).includes(needle));
+  };
+  const etatDeF = (d: Invoice) => etatDeLaFacture(d, argent);
+  const etatDeD = (d: Invoice): EtatDeLaPiece<RangDuDevis> => {
+    const due = relanceDuDevisDue(d, Date.now());
+    const seance = seanceDuDevis(d, appointments);
+    return etatDuDevis(d, {
+      seanceAPoser: seanceAPlanifier(d, appointments),
+      ...(due ? { relanceDepuis: frJourAn(jourDeLInstant(due.depuis)) } : {}),
+      ...(seance ? { seanceDite: `${frShortAn(seance.date)}${seance.time ? ` à ${seance.time}` : ''}` } : {}),
+    });
+  };
+  const chiffresDevis = chiffresDesDevis(devisDeLaBranche.map((d) => ({ d, e: etatDeD(d) })));
+
+  /* Ouvrir une pièce, revenir à la liste. Le message de la pièce d'avant ne
+     la suit plus (choix « défauts ») : il s'efface à chaque pièce ouverte. */
+  const ouvreLaPiece = (d: Invoice, encaisser = false) => {
+    setWaHint(null);
+    setEditing(null);
+    setVoirLaVersionPartie(false);
+    setEncaisserOuvert(encaisser);
+    setSelectedId(d.id);
+  };
+  const revenir = () => {
+    setWaHint(null);
+    setEditing(null);
+    setEncaisserOuvert(false);
+    setSelectedId(null);
+    const reste = adresseVivante();
+    if (reste.has('id') || reste.has('modifier')) {
+      reste.delete('id'); reste.delete('modifier');
+      setParams(reste, { replace: true });
+    }
+  };
+  const leverLeFiltre = () => { const reste = adresseVivante(); reste.delete('filtre'); setParams(reste, { replace: true }); };
+
+  /* ══ « ENCAISSER LE RESTE » — 2 décembre 2026 (choix « payee ») ══════════
+     Un seul chemin pour « payée » : un vrai versement, son moyen, sa caisse
+     (celle du moyen, la règle du 21 octobre), la date du jour. C'est le geste
+     de l'ancien « Marquer payée » (`soldeDeLaPiece`), inchangé. Quand la
+     vente de la Caisse saura recevoir une facture (« Les portes du
+     paiement », P7, `/caisse?facture=`), c'est ici, et ici seulement, que le
+     bouton l'ouvrira. */
+  const ouvreLEncaissement = () => setEncaisserOuvert((o) => !o);
+  /* `selected` : la pièce ouverte, la seule qu'on encaisse d'ici. */
+  const encaisseLeReste = (selected: Invoice) => {
+    const reste = invoiceResteXof(selected);
+    if (!(reste > 0)) return;
+    const trace = famSolde ? traceAEcrire(famSolde, traceSolde) : undefined;
+    /* La caisse du paiement naît au premier argent qui y entre. */
+    if (proposeeSolde.aCreer && caisseDuSolde === proposeeSolde.caisse) setCaisses((prev) => poseLaCaisse(prev, proposeeSolde.aCreer!));
+    const qui = quiEncaisse();
+    patchSelected(soldeDeLaPiece(selected, {
+      id: `ip-${uid()}`,
+      jour: jourLocalIso(),
+      moyen: payChoice,
+      caisse: caisseDuSolde || undefined,
+      time: new Date().toTimeString().slice(0, 5),
+      ...(qui ? { encaissePar: qui } : {}),
+      ...(trace ? { trace } : {}),
+      ...(fxSolde ? { fx: fxSolde } : {}),
+    }));
+    setTraceSolde({});
+    setEncaisserOuvert(false);
+    setWaHint(`Encaissé : ${argent(reste)} en ${payChoice}${caisseDuSolde && caisseDuSolde !== payChoice ? `, caisse ${caisseDuSolde}` : ''}. La facture est soldée.`);
+    /* Le reçu suit la règle de la Caisse : l'argent d'aujourd'hui, pour un
+       rituel d'aujourd'hui, jamais une facture déjà partie. */
+    void envoiDeLaPiece.apresReglement(selected.id, reste, jourLocalIso(), jourDuPassage(selected));
+  };
+  const encartDEncaissement = (d: Invoice, reste: number) => (
+    <div className="trv-ach-encart trv-fac-encart">
+      <span className="trv-ach-etiquette">Le paiement</span>
+      <div className="trv-ach-rang">
+        <Select aria-label="Le moyen" value={payChoice} onChange={(e) => {
+          /* Un autre paiement, une autre caisse : celle de son nom. */
+          setPayChoice(e.target.value as PaymentMethod); setTraceSolde({}); setPayCaisse(''); setTauxSolde('');
+        }} style={{ flex: '1 1 180px', fontSize: 13 }}>
+          {avecLesMoyensDeLaMaison(methods, payChoice).map((p) => (
+            <option key={p} value={p}>{p}</option>
+          ))}
+        </Select>
+        {estDirection && boxesBranche.length > 0 ? (
+          <Select aria-label="Caisse créditée" value={caisseDuSolde} onChange={(e) => setPayCaisse(e.target.value)} style={{ flex: '1 1 180px', fontSize: 13 }}>
+            <option value="">Caisse…</option>
+            {caissesPourLaDate(boxesBranche, jourLocalIso(), caisseDuSolde).filter((c) => (c.currency || currency) === (deviseSolde ?? currency) || c.name === caisseDuSolde).map((c) => (
+              <option key={c.id} value={c.name}>{c.name}</option>
+            ))}
+            {proposeeSolde.aCreer && !boxesBranche.some((c) => c.name === caisseDuSolde) && <option value={caisseDuSolde}>{caisseDuSolde}</option>}
+          </Select>
+        ) : null}
+      </div>
+      {!estDirection && caisseDuSolde && (
+        <p className="trv-stk-sous" title={proposeeSolde.pourquoi}>Caisse : <b style={{ fontWeight: 500, color: 'var(--color-indigo)' }}>{caisseDuSolde}</b>, celle de ce moyen.</p>
+      )}
+      {famSolde && (
+        <ChampsDeLaTrace famille={famSolde} valeur={traceSolde} onChange={setTraceSolde} branchId={d.branchId} />
+      )}
+      {deviseSolde && (
+        <div style={{ fontFamily: 'var(--font-sans)', fontSize: 12.5, color: 'var(--ink-soft)' }}>
+          1 {deviseSolde} = {tauxSoldeNum > 0 ? `${tauxSoldeNum} ${currency}` : '…'} ·{' '}
+          <input className="mnd-input" type="number" min={0} step="any" value={tauxSolde || (tauxSoldeNum ? String(tauxSoldeNum) : '')} onChange={(e) => setTauxSolde(e.target.value)} style={{ width: 90, textAlign: 'right' }} aria-label={`Taux : 1 ${deviseSolde} en ${currency}`} />
+          {' '}Reçu : <b style={{ color: 'var(--color-indigo)' }}>{fxSolde ? `${fxSolde.amount.toLocaleString('fr-FR', { maximumFractionDigits: 2 })} ${deviseSolde}` : '…'}</b>
+        </div>
+      )}
+      <Button
+        variant="copper"
+        disabled={caisseManquante(caisseDuSolde, boxesBranche.length) || (!!famSolde && !traceSuffit(famSolde, traceSolde)) || (!!deviseSolde && !fxSolde)}
+        title={caisseManquante(caisseDuSolde, boxesBranche.length) ? 'Choisissez la caisse qui reçoit l’argent' : undefined}
+        onClick={() => encaisseLeReste(d)}
+      >
+        Encaisser {argent(reste)}
+      </Button>
+    </div>
+  );
+
+  /* ══ UN SEUL LIEN POUR RÉGLER — 2 décembre 2026 (choix « lien ») ═════════
+     Cinq boutons pour le même geste deviennent un. Il pose ce que la Maison
+     posait déjà : la page « Régler » de sa séance quand la facture tient à son
+     rendez-vous (KkiaPay, MTN, Moov, Celtiis, carte : la pièce se solde
+     seule), sinon la page Mobile Money au montant exact. Le lien de FedaPay
+     reste sous « Plus » (D3 des portes du paiement, en attente). Ce que le lien
+     porte changera dans « Les portes du paiement » (P4), pas ici. */
+  const lienPourRegler = (selected: Invoice): (() => void) | null => {
+    const reste = invoiceResteXof(selected);
+    const tel = clientOf(selected)?.phone?.replace(/\D/g, '') ?? '';
+    if (!tel || !(reste > 0)) return null;
+    const parRegler = !!selected.apptId && saitRegler(versionDeRegler)
+      && appointmentsStore.get().some((a) => a.id === selected.apptId);
+    const lienMomo = parRegler ? null : lienPaiementMomo(reste);
+    if (!parRegler && !lienMomo) return null;
+    const motPour = (l: string) => signeLeMessage(`${maisonNom()}\n` + (parRegler
+      ? `Bonjour ${appelOf(selected)}, pour régler ${fmtMoney(reste, currency)} depuis votre téléphone (MTN, Moov, Celtiis ou carte), touchez « Régler » sur cette page :\n${l}`
+      : `Bonjour ${appelOf(selected)}, pour régler ${fmtMoney(reste, currency)} par Mobile Money, ouvrez cette page : le code à composer s'y affiche, montant compris.\n${l}`));
+    /* Le jeton se pose AU TOUCHER, jamais à l'affichage : ouvrir une facture n'écrit rien. */
+    const lienAuToucher = (): string | null => {
+      if (!parRegler) return lienMomo;
+      const j = poseLeLienDeReglement(selected.apptId!);
+      return j ? adresseDuLien(j) : null;
+    };
+    return () => {
+      const l = lienAuToucher();
+      if (!l) { toast('Le lien n’a pas pu se poser : le rendez-vous de cette facture est introuvable.'); return; }
+      window.location.hash = `#${cheminDeLaConversation(tel, motPour(l)) ?? '/conversations'}`;
+    };
+  };
+
+  /* ══ ELLE LA REÇOIT — 2 décembre 2026 (choix « whatsapp ») ═══════════════
+     Le même envoi que le reste du Trône : le PDF part JOINT, une pièce, un
+     message, et la facture garde la date de son envoi. Une facture qui doit
+     encore part avec son bouton « Régler » (`facture_du_rituel`) ; une facture
+     soldée part en reçu (`recu_de_paiement`). L'ancien geste téléchargeait le
+     PDF, qu'il fallait joindre à la main, et ne marquait rien. */
+  const envoieLeRecuDeLaFacture = async (d: Invoice) => {
+    const payeuse = clients.find((c) => c.id === d.clientId);
+    const soignee = clients.find((c) => c.id === (d.forClientId ?? d.clientId));
+    const dest = payeuse?.phone?.trim() ? payeuse : soignee;
+    if (!dest?.phone?.trim()) { toast(`Facture ${d.number} non envoyée : pas de numéro sur sa fiche.`); return; }
+    const renvoi = pieceDejaPartie(d);
+    if (!renvoi && dest.sansPapiersWa === true) { toast(`Facture ${d.number} : pas de facture par WhatsApp, sa fiche le demande.`); return; }
+    const decision = decisionDEnvoi({ piece: d, geste: renvoi ? 'renvoi' : 'auto', instant: new Date().toISOString() });
+    if (!decision.envoie) { toast(`Facture ${d.number} ${decision.motif} : rien de plus n’est envoyé.`); return; }
+    const r = await envoieLeRecu({
+      client: { ...dest, branchId: dest.branchId }, pdf: buildPdfData(d),
+      montant: fmtMoney(invoiceRegleXof(d), currency), jourIso: jourDuReglement(d), parQui: quiEncaisse(), cleUnique: decision.cle,
+    });
+    if (r.ok && !r.enAttente && !enRouteAilleurs(r)) {
+      noteLaPiecePartie(d.id, { partieLe: r.quand ?? new Date().toISOString(), modele: MODELE_RECU, ...(r.deja ? { dAilleurs: true as const } : { parQui: quiEncaisse() }) });
+    }
+    toast(r.ok
+      ? (r.enAttente ? `Facture ${d.number} gardée : elle partira sur son WhatsApp au retour du réseau.`
+        : r.deja ? `Facture ${d.number} déjà partie sur son WhatsApp : rien de plus n’est envoyé.`
+          : `Facture ${d.number} ${renvoi ? 'renvoyée' : 'envoyée'} sur son WhatsApp, le PDF joint.`)
+      : `Facture ${d.number} non envoyée : ${r.erreur}`);
+  };
+  const envoieLaFacture = async (d: Invoice) => {
+    if (envoiEnCours) return;
+    setEnvoiEnCours(true);
+    try {
+      if (invoiceResteXof(d) > 0) {
+        await envoiDeLaPiece.aRegler(d.id, jourDuPassage(d), { memePasse: true, renvoi: pieceDejaPartie(d) });
+      } else {
+        await envoieLeRecuDeLaFacture(d);
+      }
+      /* Un brouillon parti n'est plus un brouillon. */
+      const apres = invoicesStore.get().find((i) => i.id === d.id);
+      if (apres?.whatsapp && apres.status === 'brouillon') {
+        setInvoices((prev) => prev.map((i) => (i.id === d.id ? { ...i, status: 'envoyée' } : i)));
+      }
+    } finally {
+      setEnvoiEnCours(false);
+    }
+  };
+  /* Imprimer montre le papier d'abord : on n'imprime que ce qui est à l'écran. */
+  const imprimeLaPiece = () => {
+    setVoirLePapier(true);
+    window.setTimeout(printDoc, 80);
+  };
+
+  /** Ce qu'elle doit encore sur d'autres factures, la plus ancienne d'abord. */
+  const autresDues = (d: Invoice): Invoice[] => {
+    const tete = d.forClientId ?? d.clientId;
+    if (!tete) return [];
+    return facturesDeLaBranche
+      .filter((x) => x.id !== d.id && (x.forClientId ?? x.clientId) === tete && etatDeF(x).rang === 'a-regler')
+      .sort((a, b) => a.date.localeCompare(b.date));
+  };
+
+  /* ── LES LIGNES ─────────────────────────────────────────────────────── */
+  const ligneDeFacture = (d: Invoice) => {
+    const e = etatDeF(d);
+    const fx = d.fx ? `${d.fx.amount.toLocaleString('fr-FR', { maximumFractionDigits: 2 })} ${d.fx.code}` : '';
+    return (
+      <div key={d.id} className="trv-stk-ligne trv-fac-ligne">
+        <span className="trv-fac-jour">{frJourAn(d.date)}</span>
+        <div style={{ minWidth: 0 }}>
+          <div className="trv-stk-nom">{nomDe(d)}</div>
+          <div className="trv-stk-sous">{[quoiDeLaPiece(d.lines, enClairDeLaLigne), d.number, d.master, fx].filter(Boolean).join(' · ')}</div>
+        </div>
+        <div className="trv-ach-ligne__total">{argent(invoiceTotal(d))}</div>
+        <span className={`trv-stk-etat trv-stk-etat--${e.ton}`}>{e.mot}</span>
+        <div className="trv-stk-actions">
+          <Button size="sm" variant={e.plein ? 'copper' : 'ghost'} onClick={() => ouvreLaPiece(d, e.rang === 'a-regler')}>{e.bouton}</Button>
+        </div>
+      </div>
+    );
+  };
+  const ligneDeDevis = ({ d, e }: { d: Invoice; e: EtatDeLaPiece<RangDuDevis> }) => (
+    <div key={d.id} className="trv-stk-ligne trv-fac-ligne">
+      <span className="trv-fac-jour">{frJourAn(d.date)}</span>
+      <div style={{ minWidth: 0 }}>
+        <div className="trv-stk-nom">{nomDe(d)}</div>
+        <div className="trv-stk-sous">{[quoiDeLaPiece(d.lines, enClairDeLaLigne), d.number].filter(Boolean).join(' · ')}</div>
+      </div>
+      <div className="trv-ach-ligne__total">{argent(invoiceTotal(d))}</div>
+      <span className={`trv-stk-etat trv-stk-etat--${e.ton}`}>{e.mot}</span>
+      <div className="trv-stk-actions">
+        <PastilleDeLaRemise d={d} porte={remise} />
+        <Button size="sm" variant={e.plein ? 'copper' : 'ghost'} onClick={() => ouvreLaPiece(d)}>{e.bouton}</Button>
+      </div>
+    </div>
+  );
+  const groupe = <T,>(titre: string, items: readonly T[], vide: string, ligne: (x: T) => ReactNode, max = 60) => (
+    <div className="trv-stk-groupe">
+      <div className="trv-stk-groupe__t"><h4>{titre}</h4>{items.length > 0 && <span className="trv-stk-sous">{items.length}</span>}</div>
+      <div className="trv-ach-liste" style={{ borderTop: 0 }}>
+        {items.length === 0 && vide && <p className="trv-ach-vide">{q.trim() ? 'Aucune pièce à ce nom, ce numéro ou ce téléphone ici.' : vide}</p>}
+        {items.slice(0, max).map(ligne)}
+        {items.length > max && <p className="trv-ach-vide">Et {items.length - max} de plus : la recherche les retrouve.</p>}
+      </div>
+    </div>
+  );
+  const laRecherche = (
+    <Input
+      type="search"
+      value={q}
+      onChange={(e) => setQ(e.target.value)}
+      placeholder="Une cliente, un numéro, un téléphone"
+      aria-label="Chercher une pièce par cliente, numéro ou téléphone"
+      autoComplete="off"
+    />
+  );
+
+  /* ══ L'ACCUEIL DES FACTURES ══════════════════════════════════════════════ */
+  const accueilDesFactures = () => {
+    const groupes = groupesDesFactures(facturesDeLaBranche.filter(trouve), aujourdhui, { tout: !!q.trim() });
+    const aRegler = idsARegler ? groupes.aRegler.filter((d) => idsARegler.has(d.id)) : groupes.aRegler;
+    const aSuivre = chiffresDevis.aFinir + chiffresDevis.sansReponse + chiffresDevis.aPlanifier;
+    return (
+      <div className="trv-ach">
+        <div className="trv-ach-tete">
+          <p className="trv-ach-bonjour">Voici vos factures.</p>
+          <button type="button" className="trv-ach-lien" onClick={() => setVue('plus')}>Plus</button>
+        </div>
+        <div className="trv-ach-tuiles">
+          <div className={`trv-ach-tuile${chiffres.pasSoldees ? ' trv-stk-tuile--alerte' : ''}`}>
+            <span className="trv-ach-tuile__nom">Pas soldées</span>
+            <span className="trv-ach-tuile__chiffre">{argent(chiffres.pasSoldeesXof)}</span>
+            <span className="trv-ach-tuile__dit">{chiffres.pasSoldees ? `${pluriel(chiffres.pasSoldees, 'facture')} chez ${pluriel(chiffres.clientes, 'cliente')}` : 'Tout est réglé.'}</span>
+          </div>
+          <div className="trv-ach-tuile">
+            <span className="trv-ach-tuile__nom">Les 30 derniers jours</span>
+            <span className="trv-ach-tuile__chiffre">{argent(chiffres.encaisseXof)}</span>
+            <span className="trv-ach-tuile__dit">{chiffres.pieces ? `encaissés sur ${pluriel(chiffres.pieces, 'facture')}, dont ${argent(chiffres.especesXof)} en espèces` : 'Rien d’encaissé en trente jours.'}</span>
+          </div>
+          <div className={`trv-ach-tuile${chiffresDevis.aFinir + chiffresDevis.aPlanifier ? ' trv-stk-tuile--alerte' : ''}`}>
+            <span className="trv-ach-tuile__nom">Devis à suivre</span>
+            <span className="trv-ach-tuile__chiffre">{aSuivre}</span>
+            <span className="trv-ach-tuile__dit">{aSuivre ? `${chiffresDevis.sansReponse} sans réponse, ${chiffresDevis.aFinir + chiffresDevis.aPlanifier} à faire par la Maison` : 'Aucun devis en attente.'}</span>
+            <Button size="sm" variant="ghost" onClick={() => changeOnglet('devis')}>Voir</Button>
+          </div>
+        </div>
+        {laRecherche}
+        {idsARegler && (
+          <div className="trv-stk-rayons">
+            <span className="trv-stk-sous">{filtre === 'reste' ? 'Seulement les factures qui gardent un reste.' : 'Seulement les factures à régler du tableau de bord.'}</span>
+            <button type="button" className="trv-ach-lien" onClick={leverLeFiltre}>Tout voir</button>
+          </div>
+        )}
+        {groupe('À régler, la plus ancienne d’abord', aRegler, 'Aucune facture n’attend de règlement.', ligneDeFacture)}
+        {!idsARegler && groupes.aFinir.length > 0 && groupe('À finir', groupes.aFinir, '', ligneDeFacture)}
+        {!idsARegler && groupe(q.trim() ? 'Réglées' : 'Réglées ces derniers jours', groupes.reglees,
+          q.trim() ? '' : 'Rien de réglé ces sept derniers jours.', ligneDeFacture, q.trim() ? 60 : 40)}
+        {!idsARegler && !q.trim() && groupes.autresReglees > 0 && (
+          <p className="trv-ach-vide">
+            Et {pluriel(groupes.autresReglees, 'autre facture réglée', 'autres factures réglées')} en trente jours : la recherche les retrouve, « Plus » ouvre les mois d’avant.
+          </p>
         )}
       </div>
-      )}
+    );
+  };
 
-      <div className="trc-sheet trv-sheet">
-        <div className="trc-sheet__head" style={{ gridTemplateColumns: GRID }}>
-          <span>Date</span>
-          <span>Numéro</span>
-          <span>Cliente</span>
-          <span>Règlement</span>
-          <span>Montant</span>
-          <span style={{ textAlign: 'right' }}>Statut</span>
+  /* ══ L'ACCUEIL DES DEVIS (choix « devis ») ════════════════════════════════
+     Le devis lui-même reste celui de « La prochaine action » : ici, la page
+     autour. L'assistant des devis s'ouvre sur « Décrire la situation ». */
+  const accueilDesDevis = () => {
+    const vus = devisDeLaBranche.filter(trouve).map((d) => ({ d, e: etatDeD(d) }));
+    const par = (r: RangDuDevis) => vus.filter((x) => x.e.rang === r);
+    const plusAncien = (a: { d: Invoice }, b: { d: Invoice }) => a.d.date.localeCompare(b.d.date);
+    const plusRecent = (a: { d: Invoice }, b: { d: Invoice }) => b.d.date.localeCompare(a.d.date);
+    const commandes = par('boutique').sort(plusRecent);
+    return (
+      <div className="trv-ach">
+        <div className="trv-ach-tete">
+          <p className="trv-ach-bonjour">Voici vos devis.</p>
+          <div className="trv-ach-rang">
+            <Button variant="ghost" aria-expanded={assistantOuvert} onClick={() => setAssistantOuvert((o) => !o)}>Décrire la situation</Button>
+            <Button variant="copper" onClick={() => openNew('devis')}>Nouveau devis</Button>
+          </div>
+        </div>
+        {/* Une branche, un assistant : changer de branche repart d'une page blanche. */}
+        {assistantOuvert && <AssistantDuDevis key={branch.id} onOuvrir={ouvrirLeBrouillonDuDevis} />}
+        <div className="trv-ach-tuiles">
+          <div className={`trv-ach-tuile${chiffresDevis.aFinir ? ' trv-stk-tuile--alerte' : ''}`}>
+            <span className="trv-ach-tuile__nom">À finir</span>
+            <span className="trv-ach-tuile__chiffre">{chiffresDevis.aFinir}</span>
+            <span className="trv-ach-tuile__dit">{chiffresDevis.aFinir ? `${pluriel(chiffresDevis.aFinir, 'devis', 'devis')} à relire et envoyer` : 'Aucun brouillon.'}</span>
+          </div>
+          <div className="trv-ach-tuile">
+            <span className="trv-ach-tuile__nom">Sans réponse</span>
+            <span className="trv-ach-tuile__chiffre">{chiffresDevis.sansReponse}</span>
+            <span className="trv-ach-tuile__dit">{chiffresDevis.sansReponse ? 'la relance se propose après trois jours' : 'Toutes ont répondu.'}</span>
+          </div>
+          <div className={`trv-ach-tuile${chiffresDevis.aPlanifier ? ' trv-stk-tuile--alerte' : ''}`}>
+            <span className="trv-ach-tuile__nom">À planifier</span>
+            <span className="trv-ach-tuile__chiffre">{chiffresDevis.aPlanifier}</span>
+            <span className="trv-ach-tuile__dit">{chiffresDevis.aPlanifier ? 'acceptés, la séance reste à poser' : 'Rien à poser.'}</span>
+          </div>
+        </div>
+        {laRecherche}
+        {groupe('À faire par la Maison', par('maison').sort(plusAncien), 'Rien à faire.', ligneDeDevis)}
+        {groupe('On attend sa réponse', par('elle').sort(plusAncien), 'Personne à attendre.', ligneDeDevis)}
+        {groupe('Faits', par('faits').sort(plusRecent), 'Rien encore.', ligneDeDevis, 30)}
+        {commandes.length > 0 && groupe('Commandes de la Boutique', commandes, '', ligneDeDevis, 30)}
+      </div>
+    );
+  };
+
+  /* ══ PLUS ═════════════════════════════════════════════════════════════════
+     Les mois d'avant (l'encaissé compté versement par versement, choix
+     « mois »), une facture à la main, et les deux outils qui réécrivent les
+     pièces de toute la Maison : à la direction seule (choix « outils »). */
+  const laPagePlus = () => {
+    const mois = moisDesFactures(facturesDeLaBranche);
+    const cle = moisVu || mois[0]?.cle || '';
+    const m = mois.find((x) => x.cle === cle);
+    const duMois = facturesDeLaBranche.filter((d) => moisCle(d.date) === cle);
+    return (
+      <div className="trv-ach">
+        <div className="trv-ach-tete">
+          <p className="trv-ach-bonjour">Ce qui sert moins souvent.</p>
+          <button type="button" className="trv-ach-lien" onClick={() => setVue('liste')}>Revenir aux factures</button>
+        </div>
+        <section className="trv-stk-bloc">
+          <span className="trv-stk-bloc__t">Pour toute l’équipe</span>
+          <div className="trv-ach-plus">
+            <button type="button" className="trv-ach-lien" onClick={() => openNew('facture')}>Une facture à la main</button>
+          </div>
+          <p className="trv-stk-sous">Pour une vente qui ne passe pas par la Caisse.</p>
+        </section>
+        <div className="trv-stk-groupe">
+          <div className="trv-stk-groupe__t">
+            <h4>Les mois d’avant</h4>
+            {mois.length > 0 && (
+              <Select value={cle} onChange={(e) => setMoisVu(e.target.value)} aria-label="Le mois" style={{ fontSize: 13, maxWidth: 280 }}>
+                {mois.map((x) => <option key={x.cle} value={x.cle}>{capital(moisLabel(x.cle))} · {pluriel(x.pieces, 'facture')}</option>)}
+              </Select>
+            )}
+          </div>
+          {m && (
+            <p className="trv-stk-sous" style={{ margin: '10px 0 0' }}>
+              {capital(moisLabel(m.cle))} : {pluriel(m.pieces, 'facture écrite', 'factures écrites')}, {argent(m.encaisseXof)} encaissés ce mois-là, versement par versement.
+            </p>
+          )}
+          <div className="trv-ach-liste" style={{ borderTop: 0 }}>
+            {duMois.length === 0 && <p className="trv-ach-vide">Aucune facture ce mois-là.</p>}
+            {duMois.map(ligneDeFacture)}
+          </div>
+        </div>
+        {estDirection && (
+          <section className="trv-stk-bloc">
+            <span className="trv-stk-bloc__t">Direction seule</span>
+            <div className="trv-ach-plus">
+              <button type="button" className="trv-ach-lien" disabled={scanEnCours} onClick={ouvrirLaConformite}>
+                {scanEnCours ? 'Lecture des rituels…' : 'Conformité au rituel'}
+              </button>
+              <button type="button" className="trv-ach-lien" onClick={() => setFusions(chercherLesFusions())}>Rassembler les pièces d’un rituel</button>
+            </div>
+            <p className="trv-stk-sous">Ces deux outils réécrivent les pièces de toute la Maison : ils montrent d’abord ce qu’ils feraient.</p>
+          </section>
+        )}
+      </div>
+    );
+  };
+
+  /* ══ UNE FACTURE, EN QUATRE BLOCS (choix « fiche ») ═══════════════════════ */
+  /* `selected` : la fiche ne montre que la pièce ouverte ; `d` la nomme court. */
+  const ficheDeLaFacture = (selected: Invoice) => {
+    const d = selected;
+    const e = etatDeF(d);
+    const total = invoiceTotal(d);
+    const reste = invoiceResteXof(d);
+    const tete = clients.find((c) => c.id === (d.forClientId ?? d.clientId)) ?? clientOf(d);
+    const vers = invoiceReglements(d).filter((p) => p.amountXof > 0);
+    const lien = reste > 0 ? lienPourRegler(d) : null;
+    const autres = autresDues(d);
+    const autresXof = autres.reduce((s, x) => s + invoiceResteXof(x), 0);
+    const auCoffrePossible = resteAMettreAuCoffre(invoiceRegleXof(d), dejaDeLaPiece(d));
+    return (
+      <div className="trv-ach trv-fac" ref={detailRef}>
+        <div className="trv-ach-tete">
+          <button type="button" className="trv-ach-lien" onClick={revenir}>{vue === 'plus' ? 'Revenir aux mois d’avant' : 'Revenir aux factures'}</button>
+        </div>
+        <div className="trv-stk-fichetete">
+          <div style={{ minWidth: 0 }}>
+            <p className="trv-stk-fichetete__nom">
+              {tete
+                ? <button type="button" className="trv-fac-nom" title="Ouvrir sa fiche" onClick={() => navigate(VERS.fiche(tete.id))}>{nomDe(d)}</button>
+                : nomDe(d)}
+            </p>
+            <p className="trv-stk-sous">
+              {[d.number, `le ${frJourAn(d.date)}`, rituelLie ? `son rituel du ${frJourAn(rituelLie.date)} à ${rituelLie.time}` : '', d.master ? `avec ${d.master}` : ''].filter(Boolean).join(' · ')}
+            </p>
+            <span className={`trv-stk-etat trv-stk-etat--${e.ton}`} style={{ marginTop: 8 }}>{e.mot}</span>
+          </div>
+          <div>
+            <p className="trv-stk-fichetete__n">{argent(total)}</p>
+            <p className="trv-stk-sous trv-fac-droite">{reste > 0 ? `reste ${argent(reste)}` : 'tout est réglé'}</p>
+          </div>
         </div>
 
-        {onglet === 'factures' ? (
-          <>
-            <div className="trc-sheet__group">Factures ({factures.length})</div>
-            {factures.length === 0 && (
-              <div className="trc-empty">{q || statusFilter !== 'tous' || moisFilter !== 'tous'
-                ? 'Aucune facture pour cette recherche.'
-                : idsARegler
-                  ? (filtre === 'reste' ? 'Aucune facture ne garde de reste.' : 'Aucune facture à régler.')
-                  : 'Aucune facture, la maison attend son premier encaissement.'}</div>
+        <div className="trv-stk-blocs trv-fac-blocs">
+          <section className="trv-stk-bloc">
+            <span className="trv-stk-bloc__t">Ce qu’elle a pris</span>
+            <div className="trv-fac-lignes">
+              {d.lines.map((l) => {
+                const ev = evaluationDite(l, argent);
+                const remisee = l.discountPct > 0 || (l.discountXof ?? 0) > 0;
+                return (
+                  <div key={l.id} className="trv-fac-cle">
+                    <span>
+                      {l.qty > 1 ? `${ligneDite(l)} ×${l.qty}` : ligneDite(l)}
+                      {remisee && (
+                        <small>remise {[l.discountPct > 0 ? `−${l.discountPct} %` : '', (l.discountXof ?? 0) > 0 ? `−${argent(l.discountXof!)}` : ''].filter(Boolean).join(' puis ')}</small>
+                      )}
+                    </span>
+                    <span>{ev ? (ev.tarif === 'offerte' ? 'offerte' : ev.montant) : argent(Math.round(ligneNetXof(l)))}</span>
+                  </div>
+                );
+              })}
+              {d.lines.length === 0 && <p className="trv-stk-sous">Aucune prestation.</p>}
+              {totals && totals.globalDisc > 0 && (
+                <div className="trv-fac-cle"><span>Remise globale · −{d.globalDiscountPct} %</span><span>− {argent(Math.round(totals.globalDisc))}</span></div>
+              )}
+              {(d.globalDiscountXof ?? 0) > 0 && (
+                <div className="trv-fac-cle"><span>{d.discountLabel ?? 'Remise'}</span><span>− {argent(d.globalDiscountXof!)}</span></div>
+              )}
+              <div className="trv-fac-cle trv-fac-cle--fort"><span>Total</span><span>{argent(total)}</span></div>
+              {(d.tipXof ?? 0) > 0 && (
+                <div className="trv-fac-cle"><span>Pourboire, hors total</span><span>{argent(d.tipXof!)}</span></div>
+              )}
+            </div>
+            <div className="trv-ach-plus">
+              <button type="button" className="trv-ach-lien" onClick={() => openEdit(d)}>Corriger</button>
+              <button type="button" className="trv-ach-lien" onClick={() => setVoirLePapier((v) => !v)}>{voirLePapier ? 'Cacher le papier' : 'Voir le papier'}</button>
+            </div>
+          </section>
+
+          <section className={`trv-stk-bloc trv-fac-reglement${reste > 0 ? ' is-du' : ''}`}>
+            <span className="trv-stk-bloc__t">Le règlement</span>
+            {/* LA CAISSE DE CHAQUE VERSEMENT, ICI ET PAS SUR LA PIÈCE (4 octobre 2026) :
+                la Maison y lit ses tiroirs, la cliente ne les lit jamais. */}
+            {vers.length === 0 ? <p className="trv-stk-sous">Aucun versement pour l’instant.</p> : (
+              <div className="trv-fac-lignes trv-caisses-du-doc">
+                {vers.map((p) => (
+                  <div key={p.id} className="trv-fac-cle">
+                    <span>
+                      {p.method}
+                      {!sansTiroir(p) && <> · {p.cashbox ? p.cashbox : <em className="trv-fac-manque">caisse non dite</em>}</>}
+                      {' · '}le {frJourAn(p.date)}
+                      {p.fx && <small>{p.fx.amount.toLocaleString('fr-FR', { maximumFractionDigits: 2 })} {p.fx.code} reçus · 1 {p.fx.code} = {p.fx.rate} {currency}</small>}
+                      {p.trace && traceDite(p.trace) && <> · {traceDite(p.trace)}</>}
+                      {p.trace?.deposeLe && <> · déposé le {frJourAn(p.trace.deposeLe)}</>}
+                      {p.trace?.photo?.chemin && <> · <VoirLaPhoto chemin={p.trace.photo.chemin} /></>}
+                      {p.encaissePar && <small>encaissé par {p.encaissePar}</small>}
+                    </span>
+                    <span>{argent(p.amountXof)}</span>
+                  </div>
+                ))}
+              </div>
             )}
-            {renderParMois(factures)}
-          </>
-        ) : (
-          <>
-            <div className="trc-sheet__group">Devis ({devis.length})</div>
-            {devis.length === 0 && (
-              <div className="trc-empty">{q || statusFilter !== 'tous' || moisFilter !== 'tous' ? 'Aucun devis pour cette recherche.' : 'Aucun devis en attente. Décrivez une situation à l’assistant ci-dessus, ou écrivez-le à la main.'}</div>
+            {reste > 0
+              ? <div className="trv-fac-cle trv-fac-cle--reste"><span>Reste dû</span><span>{argent(reste)}</span></div>
+              : <span className="trv-stk-etat trv-stk-etat--assez">{total <= 0 ? 'Soldée · rien à encaisser' : 'Soldée'}</span>}
+            {reste > 0 && (
+              <div className="trv-ach-rang">
+                <Button variant={encaisserOuvert ? 'ghost' : 'copper'} size="sm" aria-expanded={encaisserOuvert} onClick={ouvreLEncaissement}>Encaisser le reste</Button>
+                {lien && <Button variant="ghost" size="sm" onClick={lien}>Envoyer un lien pour régler</Button>}
+              </div>
             )}
-            {renderParMois(devis, false)}
-          </>
-        )}
+            {/* UNE PIÈCE À ZÉRO NE SE PAIE PAS, ELLE SE SOLDE (4 septembre 2026). */}
+            {total <= 0 && d.status !== 'payée' && (
+              <Button variant="copper" size="sm" onClick={() => patchSelected({ status: 'payée', payment: undefined })}>Solder · rien à encaisser</Button>
+            )}
+            {encaisserOuvert && reste > 0 && encartDEncaissement(d, reste)}
+            {/* LES RELANCES (18 octobre 2026) : où elles en sont, et la pause. */}
+            {reste > 0 && <BlocRelances facture={selected} qui={monNomFil} pose={patchSelected} />}
+          </section>
+
+          <section className="trv-stk-bloc">
+            <span className="trv-stk-bloc__t">Elle la reçoit</span>
+            <p className="trv-fac-dit">
+              {d.whatsapp
+                ? `${capital(ditLaPiecePartie(d))} · ${papierDit(d.whatsapp.modele)}.`
+                : d.status === 'brouillon' ? 'Pas encore envoyée : c’est un brouillon.' : 'Pas encore partie sur son WhatsApp.'}
+            </p>
+            <div className="trv-ach-rang">
+              <Button size="sm" variant={d.status === 'brouillon' ? 'copper' : 'ghost'} disabled={envoiEnCours} onClick={() => void envoieLaFacture(d)}>
+                {envoiEnCours ? 'Envoi…' : d.status === 'brouillon' ? 'Envoyer par WhatsApp' : d.whatsapp ? 'Renvoyer par WhatsApp' : 'Envoyer par WhatsApp'}
+              </Button>
+              <Button size="sm" variant="ghost" onClick={() => void downloadPdf()}>Le PDF</Button>
+              <Button size="sm" variant="ghost" onClick={imprimeLaPiece}>Imprimer</Button>
+            </div>
+            <p className="trv-stk-sous">Le PDF part joint au message, comme les reçus de la Caisse.</p>
+          </section>
+
+          <section className="trv-stk-bloc">
+            <span className="trv-stk-bloc__t">Son compte</span>
+            {autres.length > 0
+              ? <p className="trv-fac-dit">Elle doit aussi {autres.length > 1 ? `${autres.length} autres factures` : 'une autre facture'} : {argent(autresXof)}, depuis le {frJourAn(autres[0].date)}.</p>
+              : <p className="trv-stk-sous">Elle ne doit rien d’autre.</p>}
+            {/* LE POINT DU COMPTE (28 octobre 2026) : à partir de deux factures. */}
+            <BoutonDuPoint teteId={selected.forClientId ?? selected.clientId} onOpen={setPointDe} />
+            <div className="trv-ach-plus">
+              {/* LE RITUEL S'OUVRE ICI, PAS DANS UN AUTRE ÉCRAN : la modale du Carnet,
+                  qui réaligne les pièces liées à l'enregistrement. */}
+              {rituelLie && <button type="button" className="trv-ach-lien" onClick={() => setRdvOuvertId(rituelLie.id)}>Son rendez-vous du {frJourAn(rituelLie.date)}</button>}
+              {tete && <button type="button" className="trv-ach-lien" onClick={() => navigate(VERS.fiche(tete.id))}>Sa fiche</button>}
+              {geoDest && (
+                <a className="trv-ach-lien" href={`https://www.google.com/maps/dir/?api=1&destination=${geoDest}`} target="_blank" rel="noopener noreferrer">Itinéraire vers elle</a>
+              )}
+            </div>
+          </section>
+        </div>
+
+        {waHint && <div className="trv-pdf-hint" style={{ textAlign: 'left' }}>{waHint}</div>}
+        {voirLePapier && lePapier()}
+
+        <details className="trv-ach-encart trv-fac-plus">
+          <summary>Plus</summary>
+          <div className="trv-ach-plus">
+            <button type="button" className="trv-ach-lien" onClick={() => { setDemandePour(d); setDemandeQui(''); setDemandeQuoi(''); }}>Demander à quelqu’un de la traiter</button>
+            {auCoffrePossible > 0 && (
+              <button type="button" className="trv-ach-lien" onClick={() => ouvrirLeCoffre(d)}>Mettre au coffre, {argent(auCoffrePossible)}</button>
+            )}
+            {peutSupprimer(d) && (
+              <button type="button" className="trv-ach-lien trv-fac-danger" onClick={() => deleteDoc(d.id, `cette facture ${d.number}`)}>Supprimer</button>
+            )}
+          </div>
+          {auCoffrePossible <= 0 && dejaDeLaPiece(d) > 0 && <p className="trv-stk-sous">L’argent de cette facture est au coffre : {argent(dejaDeLaPiece(d))}.</p>}
+          {/* MND PAY (16 octobre 2026) : le lien de FedaPay, tant que « Les portes
+              du paiement » n'ont pas tranché (D3). */}
+          {reste > 0 && (
+            <LienMndPay
+              branchId={d.branchId}
+              pieceId={d.id}
+              pieceNumero={d.number}
+              clientId={clientOf(d)?.id}
+              telephone={clientOf(d)?.phone.replace(/\D/g, '') ?? ''}
+              appel={appelOf(d)}
+              resteXof={reste}
+              currency={currency}
+              apptId={selected.apptId}
+            />
+          )}
+          {/* SA NAISSANCE ET SA VIE (13 septembre 2026) : la direction seule. */}
+          <VieDeLaFacture invoice={d} />
+        </details>
       </div>
+    );
+  };
+
+  /* ══ UN DEVIS ═════════════════════════════════════════════════════════════
+     Le devis lisible de « La prochaine action » (C12), tel quel : son papier
+     sous les yeux, et autour, où il en est et la suite. */
+  const ficheDuDevis = (selected: Invoice) => {
+    const d = selected;
+    const e = etatDeD(d);
+    const total = invoiceTotal(d);
+    const tete = clients.find((c) => c.id === (d.forClientId ?? d.clientId)) ?? clientOf(d);
+    const due = relanceDuDevisDue(d, Date.now());
+    const seance = seanceDuDevis(d, appointments);
+    const attendSaReponse = d.status === 'envoyée' || (d.status === 'à valider' && d.aValiderPar === 'cliente');
+    const versLApp = lienWaMe(clientOf(d)?.phone, messageDeLaPiece(d));
+    return (
+      <div className="trv-ach trv-fac" ref={detailRef}>
+        <div className="trv-ach-tete">
+          <button type="button" className="trv-ach-lien" onClick={revenir}>Revenir aux devis</button>
+        </div>
+        <div className="trv-stk-fichetete">
+          <div style={{ minWidth: 0 }}>
+            <p className="trv-stk-fichetete__nom">
+              {tete
+                ? <button type="button" className="trv-fac-nom" title="Ouvrir sa fiche" onClick={() => navigate(VERS.fiche(tete.id))}>{nomDe(d)}</button>
+                : nomDe(d)}
+            </p>
+            <p className="trv-stk-sous">{[estUneCommande(d) ? 'Commande de la Boutique' : '', d.number, `le ${frJourAn(d.date)}`].filter(Boolean).join(' · ')}</p>
+            <span className={`trv-stk-etat trv-stk-etat--${e.ton}`} style={{ marginTop: 8 }}>{e.mot}</span>
+          </div>
+          <div><p className="trv-stk-fichetete__n">{argent(total)}</p></div>
+        </div>
+
+        <div className="trv-stk-blocs trv-fac-blocs">
+          <section className="trv-stk-bloc">
+            <span className="trv-stk-bloc__t">Où il en est</span>
+            {d.envoye ? (
+              <p className="trv-fac-dit">
+                Parti chez elle le {frJourAn(jourDeLInstant(d.envoye.le))}{d.envoye.par ? ` par ${d.envoye.par}` : ''}, à {argent(d.envoye.totalXof)}.
+                {changeDepuisLEnvoi(d) && (
+                  <>
+                    {' '}Modifié depuis.{' '}
+                    <button type="button" className="trv-ach-lien" onClick={() => setVoirLaVersionPartie((v) => !v)}>
+                      {voirLaVersionPartie ? 'Revenir au devis d’aujourd’hui' : 'Voir la version partie'}
+                    </button>
+                  </>
+                )}
+              </p>
+            ) : (
+              <p className="trv-stk-sous">{d.status === 'brouillon' || d.status === 'estimé' ? 'Pas encore parti chez elle.' : `${etatDit('devis', d.status)}.`}</p>
+            )}
+            {due && (
+              <p className="trv-fac-dit">Sans réponse depuis le {frJourAn(jourDeLInstant(due.depuis))}.{due.perime ? ' Il a passé ses quinze jours : renouvelez-le avant de le renvoyer.' : ''}</p>
+            )}
+            {d.status === 'refusée' && <p className="trv-fac-dit">{refusDit(d)}. Un devis refusé ne se facture pas.</p>}
+            {seance && <p className="trv-fac-dit">Séance posée le {frShortAn(seance.date)}{seance.time ? ` à ${seance.time}` : ''}.</p>}
+            <PanneauDeLaRemise d={selected} porte={remise} estDirection={estDirection} dit={setWaHint} surRenouveler={openEdit} />
+            {/* LE DEVIS LISIBLE, CE QUE L'ÉQUIPE LIT (C12) : rien de ceci n'est sur son papier. */}
+            {d.lines.some((l) => l.prixConvenu || l.raison) && (
+              <div className="trv-equipe">
+                <span className="trv-equipe__titre">Pour l’équipe</span>
+                {d.lines.filter((l) => l.prixConvenu || l.raison).map((l) => (
+                  <span key={l.id} className="trv-equipe__ligne">
+                    <b>{l.label}</b>
+                    {l.prixConvenu && <span>{prixConvenuDit(l, argent)}</span>}
+                    {l.raison && <span>L’assistant : {l.raison}</span>}
+                  </span>
+                ))}
+              </div>
+            )}
+          </section>
+
+          <section className="trv-stk-bloc">
+            <span className="trv-stk-bloc__t">La suite</span>
+            <div className="trv-ach-rang">
+              {/* La porte de la remise ferme l'envoi, l'impression et le PDF, avec sa raison. */}
+              {!estUneCommande(d) && ['brouillon', 'estimé', 'à valider', 'envoyée'].includes(d.status) && (
+                <Button size="sm" variant={d.status === 'brouillon' || d.status === 'estimé' ? 'copper' : 'ghost'} disabled={!!remise.fermeAuDevis(selected)} title={remise.fermeAuDevis(selected) ?? undefined} onClick={() => void sendWhatsApp('trone')}>
+                  {d.envoye ? 'Renvoyer par WhatsApp' : `Envoyer à ${prenomOf(d)}`}
+                </Button>
+              )}
+              {attendSaReponse && (
+                <Button size="sm" variant={due ? 'copper' : 'ghost'} title="Son message part dans sa conversation ; le devis repart pour trois jours." onClick={() => relanceLeDevis(selected)}>Relancer</Button>
+              )}
+              {['estimé', 'à valider', 'envoyée'].includes(d.status) && (
+                <Button size="sm" variant="ghost" disabled={!!remise.fermeALaConfirmation(d)}
+                  title={remise.fermeALaConfirmation(d) ?? 'Elle a dit oui : le devis passe « accepté », la séance se planifie.'}
+                  onClick={() => patchSelected({ status: 'acceptée', aValiderPar: undefined })}>
+                  Elle accepte
+                </Button>
+              )}
+              {['estimé', 'à valider', 'envoyée', 'acceptée'].includes(d.status) && (
+                <Button size="sm" variant="ghost" onClick={() => void noteLeRefus(d)}>Elle refuse</Button>
+              )}
+              {/* « PLANIFIER LA SÉANCE » (C12) : la fenêtre du rendez-vous s'ouvre, remplie ; la Maison choisit le jour. */}
+              {selected.kind === 'devis' && seanceAPlanifier(selected, appointments) && (
+                <Button size="sm" variant="copper" disabled={!!remise.fermeALaConfirmation(selected)} title={remise.fermeALaConfirmation(selected) ?? undefined} onClick={() => planifierLaSeance(selected)}>
+                  Planifier la séance
+                </Button>
+              )}
+              {seance && <Button size="sm" variant="ghost" onClick={() => setRdvOuvertId(seance.id)}>Voir la séance</Button>}
+              {d.status === 'refusée' && (
+                <Button size="sm" variant="copper" onClick={() => proposerAutreChose(selected)}>
+                  Proposer autre chose
+                </Button>
+              )}
+              {selected.kind === 'devis' ? (seFacture(selected) &&
+                <Button
+                  size="sm"
+                  variant="ghost"
+                  disabled={!!remise.fermeALaFacture(selected)}
+                  title={remise.fermeALaFacture(selected) ?? undefined}
+                  /* UNE COMMANDE DÉJÀ RÉGLÉE EN LIGNE RESTE RÉGLÉE (22 octobre 2026) : le statut suit l'argent. */
+                  onClick={() => patchSelected({ kind: 'facture', number: nextNumber('facture'), status: invoiceTotal(selected) > 0 && invoiceSoldee(selected) ? 'payée' : 'envoyée' })}
+                >
+                  Convertir en facture
+                </Button>
+              ) : null}
+            </div>
+            <LienDeLAcompte d={selected} rdvs={appointments} appel={appelOf(selected)} telephone={clientOf(selected)?.phone} />
+          </section>
+        </div>
+
+        {waHint && <div className="trv-pdf-hint" style={{ textAlign: 'left' }}>{waHint}</div>}
+        {lePapier()}
+
+        <details className="trv-ach-encart trv-fac-plus">
+          <summary>Plus</summary>
+          <div className="trv-ach-plus">
+            <button type="button" className="trv-ach-lien" onClick={() => openEdit(d)}>Modifier le devis</button>
+            <button type="button" className="trv-ach-lien" disabled={!!remise.fermeAuDevis(selected)} title={remise.fermeAuDevis(selected) ?? undefined} onClick={() => void downloadPdf()}>Le PDF</button>
+            <button type="button" className="trv-ach-lien" disabled={!!remise.fermeAuDevis(selected)} title={remise.fermeAuDevis(selected) ?? undefined} onClick={printDoc}>Imprimer</button>
+            {versLApp && !remise.fermeAuDevis(selected) && (
+              <a className="trv-ach-lien" href={versLApp} target="_blank" rel="noreferrer" onClick={() => void sendWhatsApp('app')}
+                title="Ouvrir l’application WhatsApp. Ce qui s’y écrit n’entre pas dans le fil de la Maison.">
+                Par l’application WhatsApp
+              </a>
+            )}
+            <button type="button" className="trv-ach-lien" onClick={() => { setDemandePour(d); setDemandeQui(''); setDemandeQuoi(''); }}>Demander à quelqu’un de le traiter</button>
+            {peutSupprimer(d) && (
+              <button type="button" className="trv-ach-lien trv-fac-danger" onClick={() => deleteDoc(d.id, `ce devis ${d.number}`)}>Supprimer</button>
+            )}
+          </div>
+          <VieDeLaFacture invoice={d} />
+        </details>
+      </div>
+    );
+  };
+
+  return (
+    <div className="mnd-rise trv-factures">
+      <PageHead eyebrow="Vente · documents de marque" title="Factures & devis." />
+
+      {/* ===== Deux registres, deux onglets : à l'accueil seulement ===== */}
+      {!draft && !selected && vue === 'liste' && (
+        <div className="trv-tabs" role="tablist" aria-label="Factures et devis">
+          <button role="tab" aria-selected={onglet === 'factures'} className={`trv-tab ${onglet === 'factures' ? 'is-active' : ''}`} onClick={() => changeOnglet('factures')}>
+            Factures
+          </button>
+          <button role="tab" aria-selected={onglet === 'devis'} className={`trv-tab ${onglet === 'devis' ? 'is-active' : ''}`} onClick={() => changeOnglet('devis')}>
+            Devis
+          </button>
+        </div>
+      )}
+
+      {/* ===== Une pièce ouverte, la page Plus, ou l'accueil ===== */}
+      {!draft && (selected
+        ? (selected.kind === 'devis' ? ficheDuDevis(selected) : ficheDeLaFacture(selected))
+        : vue === 'plus' ? laPagePlus()
+          : onglet === 'devis' ? accueilDesDevis() : accueilDesFactures())}
+
+      {/* ===== L'éditeur (création et modification, même formulaire), le papier à côté ===== */}
+      {draft && (
+      <div className="trv-fac-grid" ref={detailRef}>
+        <div style={{ display: 'flex', flexDirection: 'column', gap: 18 }}>
+              <div style={{ borderTop: '1px solid var(--hairline)', paddingTop: 16, display: 'flex', justifyContent: 'space-between', alignItems: 'baseline', gap: 10 }}>
+                <div>
+                  <div className="trv-sec-label trv-sec-label--copper" style={{ marginBottom: 2 }}>
+                    {editing?.mode === 'new' ? 'Nouveau document' : 'Modifier le document'}
+                  </div>
+                  <div style={{ fontFamily: 'var(--font-sans)', fontSize: 11, color: 'var(--ink-soft)' }}>
+                    {draft.kind === 'devis' ? 'Devis' : 'Facture'} · {draft.number}
+                  </div>
+                </div>
+                <span className={`trv-status ${statusClass(draft.status)}`}>{etatDit(draft.kind, draft.status)}</span>
+              </div>
+              <RemiseDuBrouillon d={draft} porte={remise} />
+              {/* LA VERSION PARTIE RESTE LISIBLE (1er décembre 2026, C12). */}
+              {draft.kind === 'devis' && draft.envoye && (
+                <div className="trv-pdf-hint" style={{ textAlign: 'left' }}>
+                  Parti chez elle le {frDay(jourDeLInstant(draft.envoye.le))}, à {argent(draft.envoye.totalXof)}.
+                  {changeDepuisLEnvoi(draft as Invoice) ? ' Modifié depuis : elle lit encore la version partie (son PDF, Ma Couronne), jusqu’au prochain envoi.' : ' Ce que vous changez ici ne lui parvient qu’au prochain envoi.'}
+                </div>
+              )}
+
+              <div>
+                <div className="trv-sec-label">Tête couronnée & maître</div>
+                <div className="tr-grid tr-grid--2" style={{ gap: 8 }}>
+                  <ClientPicker value={draft.clientId} onChange={(id) => patchDraft({ clientId: id })} allowWalkIn allowPassage />
+                  <Select value={draft.master ?? ''} onChange={(e) => patchDraft({ master: e.target.value })} style={{ fontSize: 12 }}>
+                    {[...new Set([draft.master ?? '', ...branch.masters])].filter(Boolean).map((m) => (
+                      <option key={m} value={m}>{m}</option>
+                    ))}
+                  </Select>
+                </div>
+              </div>
+
+              <div>
+                <div className="trv-sec-label">Prestations & remises</div>
+                <div style={{ display: 'flex', flexDirection: 'column', gap: 7 }}>
+                  {draft.lines.map((l, li) => (
+                    <div key={l.id} style={{ border: '1px solid var(--hairline)', borderRadius: 3, padding: '10px 12px', background: 'var(--surface-card)' }}>
+                      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 8 }}>
+                        <span style={{ minWidth: 0, fontFamily: 'var(--font-sans)', fontSize: 12.5, color: 'var(--color-indigo)' }}>
+                          {ligneDite(l)}
+                          {/* PAR `detailPorte`, JAMAIS `l.detail` NU — 31 octobre 2026 :
+                              la pièce MND-2026-0165 portait une chaîne, et
+                              `.join` sur une chaîne tombait comme `.map`. */}
+                          {detailPorte(l.detail).length > 0 && (
+                            <span className="mnd-muted" style={{ display: 'block', fontSize: 10.5, marginTop: 3 }}>
+                              {detailPorte(l.detail).join(' · ')}
+                            </span>
+                          )}
+                          {/* LE DEVIS LISIBLE (1er décembre 2026, C12) : ce que l'équipe
+                              lit sous la ligne, jamais sur le papier de la cliente. */}
+                          {l.evaluation && (
+                            <span className="trv-ligne-equipe">{evaluationDite(l, argent)?.couvre}</span>
+                          )}
+                          {l.prixConvenu && (
+                            <span className="trv-ligne-equipe trv-ligne-equipe--convenu">{prixConvenuDit(l, argent)}</span>
+                          )}
+                          {l.raison && (
+                            <span className="trv-ligne-equipe">L’assistant : {l.raison}</span>
+                          )}
+                        </span>
+                        <span style={{ display: 'flex', alignItems: 'center', gap: 8, flex: 'none' }}>
+                          <span style={{ fontFamily: 'var(--font-sans)', fontSize: 12, color: 'var(--ink)' }}>{l.evaluation ? evaluationDite(l, argent)?.montant : fmtMoney(Math.round(ligneNetXof(l)), currency)}</span>
+                          {/* Monter / descendre — l'ordre des lignes est celui
+                              du document imprimé. Grisé aux extrémités. */}
+                          {draft.lines.length > 1 && (
+                            <>
+                              <button
+                                className="trv-sq trv-sq--ghost"
+                                style={{ width: 20, height: 20, color: 'var(--ink-soft)' }}
+                                title="Monter cette prestation"
+                                aria-label="Monter cette prestation"
+                                disabled={li === 0}
+                                onClick={() => moveLine(l.id, -1)}
+                              >
+                                ▲
+                              </button>
+                              <button
+                                className="trv-sq trv-sq--ghost"
+                                style={{ width: 20, height: 20, color: 'var(--ink-soft)' }}
+                                title="Descendre cette prestation"
+                                aria-label="Descendre cette prestation"
+                                disabled={li === draft.lines.length - 1}
+                                onClick={() => moveLine(l.id, 1)}
+                              >
+                                ▼
+                              </button>
+                            </>
+                          )}
+                          <button
+                            className="trv-sq trv-sq--ghost"
+                            style={{ width: 20, height: 20, color: 'var(--ink-soft)' }}
+                            title="Retirer la ligne"
+                            onClick={() => removeLine(l.id)}
+                          >
+                            ✕
+                          </button>
+                        </span>
+                      </div>
+                      {!l.evaluation && (
+                      <div style={{ display: 'flex', alignItems: 'center', gap: 8, marginTop: 8, flexWrap: 'wrap' }}>
+                        <span className="trv-stepper">
+                          <button className="trv-sq" title="Moins" onClick={() => setLine(l.id, { qty: Math.max(1, l.qty - 1) })}>−</button>
+                          <span className="val">{l.qty}</span>
+                          <button className="trv-sq" title="Plus" onClick={() => setLine(l.id, { qty: l.qty + 1 })}>+</button>
+                        </span>
+                        <label style={{ display: 'inline-flex', alignItems: 'center', gap: 5 }}>
+                          <input
+                            className="mnd-input"
+                            style={{ width: 92, padding: '5px 8px', fontSize: 11.5 }}
+                            inputMode="numeric"
+                            title="Prix unitaire"
+                            value={l.unitXof}
+                            onChange={(e) => setLine(l.id, { unitXof: parseInt(e.target.value.replace(/[^0-9]/g, ''), 10) || 0 })}
+                          />
+                          <span style={{ fontFamily: 'var(--font-sans)', fontSize: 10, color: 'var(--ink-soft)' }}>F/u</span>
+                        </label>
+                        <select
+                          className="mnd-select"
+                          style={{ padding: '5px 8px', fontSize: 10.5, color: 'var(--copper-700)' }}
+                          value={l.discountPct}
+                          onChange={(e) => setLine(l.id, { discountPct: +e.target.value })}
+                        >
+                          {DISC_OPTIONS.filter((v) => estDirection || v < 50 || v === l.discountPct).map((v) => (
+                            <option key={v} value={v}>{v === 0 ? 'Aucune remise' : `Remise −${v}%`}</option>
+                          ))}
+                        </select>
+                        {/* LA REMISE EN FRANCS SE VOIT ET SE CORRIGE — 2 décembre 2026
+                            (choix « remises »). Un pourcentage posé ici s'écrit en
+                            francs à l'enregistrement (l'arrondi du 7 novembre) : rouverte,
+                            la ligne disait « Aucune remise » alors qu'elle comptait
+                            toujours ses francs. Les deux se lisent désormais. */}
+                        <label style={{ display: 'inline-flex', alignItems: 'center', gap: 5 }}>
+                          <input
+                            className="mnd-input"
+                            style={{ width: 84, padding: '5px 8px', fontSize: 11.5, textAlign: 'right' }}
+                            inputMode="numeric"
+                            aria-label="Remise en francs sur cette ligne"
+                            placeholder="0"
+                            value={l.discountXof ?? ''}
+                            onChange={(e) => {
+                              const n = Math.max(0, Math.round(Number(e.target.value.replace(/[^\d]/g, '')) || 0));
+                              /* La moitié ou plus : la direction seule, comme les 50 % et 100 % du menu. */
+                              const base = l.qty * l.unitXof * (1 - l.discountPct / 100);
+                              if (!estDirection && n > 0 && n >= base / 2 && n !== l.discountXof) {
+                                toast('Une remise de la moitié de la ligne ou plus : la direction seulement.');
+                                return;
+                              }
+                              setLine(l.id, { discountXof: n > 0 ? n : undefined });
+                            }}
+                          />
+                          <span style={{ fontFamily: 'var(--font-sans)', fontSize: 10, color: 'var(--ink-soft)' }}>F de remise</span>
+                        </label>
+                      </div>
+                      )}
+                    </div>
+                  ))}
+                  {draft.lines.length === 0 && (
+                    <div style={{ fontFamily: 'var(--font-serif)', fontStyle: 'italic', fontSize: 13, color: 'var(--ink-soft)', padding: '4px 0' }}>
+                      Aucune prestation, ajoutez-en une ci-dessous.
+                    </div>
+                  )}
+                </div>
+                <select
+                  className="mnd-select"
+                  style={{ width: '100%', marginTop: 8, borderStyle: 'dashed', fontSize: 11.5, color: 'var(--copper-700)' }}
+                  value=""
+                  onChange={(e) => { addServiceLine(e.target.value); e.target.value = ''; }}
+                >
+                  <option value="" disabled>+ Ajouter une prestation…</option>
+                  <OptionsPrestations services={services} prix devise={currency} />
+                </select>
+                <div style={{ display: 'flex', gap: 6, marginTop: 8 }}>
+                  <input className="mnd-input" style={{ flex: 1, padding: '8px 10px', fontSize: 12 }} placeholder="Ligne libre, libellé" value={freeLabel} onChange={(e) => setFreeLabel(e.target.value)} />
+                  <input className="mnd-input" style={{ width: 90, padding: '8px 10px', fontSize: 12 }} placeholder="F CFA" inputMode="numeric" value={freeAmount} onChange={(e) => setFreeAmount(e.target.value)} />
+                  <button className="trv-minibtn" onClick={addFreeLine}>Ajouter</button>
+                </div>
+                <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginTop: 12 }}>
+                  <span style={{ fontFamily: 'var(--font-sans)', fontSize: 10.5, letterSpacing: '.08em', textTransform: 'uppercase', color: 'var(--ink-soft)' }}>Remise globale</span>
+                  <select
+                    className="mnd-select"
+                    style={{ padding: '6px 10px', fontSize: 11.5, color: 'var(--copper-700)' }}
+                    value={draft.globalDiscountPct}
+                    onChange={(e) => patchDraft({ globalDiscountPct: +e.target.value })}
+                  >
+                    {DISC_OPTIONS.filter((v) => estDirection || v < 50 || v === draft.globalDiscountPct).map((v) => (
+                      <option key={v} value={v}>{v === 0 ? 'Aucune' : `−${v}%`}</option>
+                    ))}
+                  </select>
+                </div>
+                {/* LA REMISE EN FRANCS SE COMMANDE ICI, ET S'EFFACE.
+                    Elle s'affichait sur le document sans qu'aucun champ ne
+                    puisse la reprendre : posée depuis le rendez-vous, elle
+                    restait prisonnière de la pièce. Une remise qu'on ne peut
+                    pas retirer n'est pas une remise, c'est une erreur figée.
+
+                    Elle porte parfois un NOM — « Remise famille » pour
+                    l'avantage d'un compte famille. On l'affiche, pour qu'on
+                    sache ce qu'on efface ; et l'effacer emporte le nom avec le
+                    montant, un intitulé sans somme ne voulant rien dire. */}
+                <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 8, marginTop: 10 }}>
+                  <span style={{ fontFamily: 'var(--font-sans)', fontSize: 10.5, letterSpacing: '.08em', textTransform: 'uppercase', color: 'var(--ink-soft)' }}>
+                    {draft.discountLabel ?? 'Remise manuelle'}
+                  </span>
+                  <span style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
+                    <input
+                      className="mnd-input"
+                      style={{ width: 96, padding: '6px 10px', fontSize: 11.5, textAlign: 'right' }}
+                      placeholder="0"
+                      inputMode="numeric"
+                      value={draft.globalDiscountXof ?? ''}
+                      onChange={(e) => {
+                        const n = Math.max(0, Math.round(Number(e.target.value.replace(/[^\d]/g, '')) || 0));
+                        patchDraft(n > 0
+                          ? { globalDiscountXof: n }
+                          : { globalDiscountXof: undefined, discountLabel: undefined });
+                      }}
+                    />
+                    <span style={{ fontFamily: 'var(--font-sans)', fontSize: 10.5, color: 'var(--ink-soft)' }}>F</span>
+                    <button
+                      className="trv-minibtn"
+                      title="Retirer la remise manuelle"
+                      disabled={!draft.globalDiscountXof}
+                      style={{ opacity: draft.globalDiscountXof ? 1 : 0.35 }}
+                      onClick={() => patchDraft({ globalDiscountXof: undefined, discountLabel: undefined })}
+                    >
+                      Retirer
+                    </button>
+                  </span>
+                </div>
+                {/* D'OÙ VIENT CETTE REMISE. Quand elle est née du rendez-vous,
+                    `alignerFacturesDuRituel` la REPOSE à chaque enregistrement
+                    du rituel. La retirer ici ne vaut donc que pour cette pièce,
+                    jusqu'au prochain enregistrement — et l'écran doit le dire,
+                    sans quoi on croit à une panne quand elle revient. */}
+                {(() => {
+                  const r = rituelDe(draft);
+                  if (!r || !(r.discountXof || r.remiseFamille)) return null;
+                  return (
+                    <div className="trv-pdf-hint" style={{ marginTop: 6 }}>
+                      Cette remise vient du rendez-vous : la retirer ici ne vaut que pour cette pièce,
+                      et le prochain enregistrement du rituel la reposera. Pour la retirer à la source,
+                      ouvrez le rendez-vous.
+                    </div>
+                  );
+                })()}
+              </div>
+
+              <div style={{ borderTop: '1px solid var(--hairline)', paddingTop: 16 }}>
+                <div className="trv-sec-label trv-sec-label--copper">L’âme du document</div>
+                <div style={{ fontFamily: 'var(--font-sans)', fontSize: 10.5, color: 'var(--ink-soft)', marginBottom: 7 }}>Le motif & le vers</div>
+                <div className="tr-cols" style={{ '--cols': 'repeat(3,1fr)', '--cols-md': 'repeat(3,1fr)', gap: 7 } as CSSProperties}>
+                  {(Object.keys(THEMES) as ThemeKey[]).map((k) => (
+                    <button key={k} title={THEMES[k].amb} className={`trv-theme-btn ${draft.theme === k ? 'is-active' : ''}`} onClick={() => patchDraft({ theme: k })}>
+                      <span style={{ height: 34, display: 'flex', alignItems: 'center' }}>
+                        <Motif theme={k} size={24} color={draft.theme === k ? '#9E6238' : '#B97A4A'} />
+                      </span>
+                      <span className="l">{k}</span>
+                    </button>
+                  ))}
+                </div>
+                <div style={{ fontFamily: 'var(--font-sans)', fontSize: 10.5, color: 'var(--ink-soft)', margin: '14px 0 6px' }}>Le mot du Maître</div>
+                <textarea
+                  className="mnd-textarea"
+                  style={{ width: '100%', minHeight: 74, fontFamily: 'var(--font-serif)', fontStyle: 'italic', fontSize: 15, lineHeight: 1.5 }}
+                  placeholder={defaultNote}
+                  value={draft.note ?? ''}
+                  onChange={(e) => patchDraft({ note: e.target.value })}
+                />
+                <div style={{ fontFamily: 'var(--font-sans)', fontSize: 10.5, color: 'var(--ink-soft)', marginTop: 6 }}>
+                  Ambiance · <span style={{ color: 'var(--copper-700)' }}>{theme.amb}</span>
+                </div>
+              </div>
+
+              <div style={{ borderTop: '1px solid var(--hairline)', paddingTop: 16 }}>
+                <div className="trv-sec-label">Statut & règlement</div>
+                {/* LA DATE DE LA PIÈCE SE CORRIGE ICI. Elle n'avait aucun champ :
+                    une facture mal datée l'était pour toujours. Or c'est elle
+                    qui range la pièce dans son mois — donc qui décide de quel
+                    mois est le chiffre. Sur un carnet en retard, c'est la
+                    différence entre un mois de juin vide et un mois d'août
+                    gonflé de prestations qui n'y ont pas eu lieu. */}
+                <div className="tr-grid tr-grid--2" style={{ gap: 8, marginBottom: 8 }}>
+                  <label style={{ display: 'flex', flexDirection: 'column', gap: 4 }}>
+                    <span style={{ fontFamily: 'var(--font-sans)', fontSize: 10, letterSpacing: '.08em', textTransform: 'uppercase', color: 'var(--ink-soft)' }}>Date de la pièce</span>
+                    <ChampDeDate compact sens="arriere" value={draft.date} onChange={(iso) => patchDraft({ date: iso || draft.date })} style={{ padding: '7px 10px', fontSize: 12 }} />
+                  </label>
+                  {/* ══ LA DATE QUI DÉPLACE VRAIMENT L'ARGENT ═════════════
+                      15 septembre 2026. « Permets-moi d'éditer les dates des
+                      ventes » (Yéman).
+
+                      IL Y A DEUX DATES SUR UNE PIÈCE, et l'éditeur n'en
+                      montrait qu'une. Celle de la PIÈCE s'imprime sur la
+                      facture ; celle du VERSEMENT est la seule que le journal
+                      de caisse et le chiffre du mois comptent — c'est la
+                      décision du 17 août, « une pièce contribue versement par
+                      versement, chacun au sien ». Changer la date de la pièce
+                      sans celle du versement ne déplaçait donc PAS UN FRANC,
+                      et l'on croyait avoir corrigé.
+
+                      UN SEUL VERSEMENT SE DÉPLACE ICI. Au-delà, on ne devine
+                      pas lequel il fallait bouger : l'écran le dit et renvoie
+                      au détail de la pièce. */}
+                  {(() => {
+                    const vers = invoiceReglements(draft as Invoice);
+                    if (vers.length === 0) return null;
+                    if (vers.length > 1) {
+                      return (
+                        <div style={{ display: 'flex', flexDirection: 'column', gap: 4, justifyContent: 'flex-end' }}>
+                          <span style={{ fontFamily: 'var(--font-sans)', fontSize: 10, letterSpacing: '.08em', textTransform: 'uppercase', color: 'var(--ink-soft)' }}>Date du versement</span>
+                          <span style={{ fontFamily: 'var(--font-sans)', fontSize: 11, color: 'var(--ink-soft)', lineHeight: 1.4 }}>
+                            Cette pièce porte {vers.length} versements, chacun à sa date.
+                            Ils se corrigent un par un depuis la pièce.
+                          </span>
+                        </div>
+                      );
+                    }
+                    const v = vers[0];
+                    const changeDeMois = (iso: string) => iso.slice(0, 7) !== (v.date ?? '').slice(0, 7);
+                    return (
+                      <label style={{ display: 'flex', flexDirection: 'column', gap: 4 }}>
+                        <span style={{ fontFamily: 'var(--font-sans)', fontSize: 10, letterSpacing: '.08em', textTransform: 'uppercase', color: 'var(--copper-700)' }}>
+                          Date du versement · celle qui compte
+                        </span>
+                        <ChampDeDate
+                          compact
+                          sens="arriere"
+                          value={v.date}
+                          onChange={(iso) => {
+                            if (!iso) return;
+                            patchDraft({
+                              payments: vers.map((p) => (p.id === v.id ? { ...p, date: iso } : p)),
+                            });
+                          }}
+                          style={{ padding: '7px 10px', fontSize: 12 }}
+                        />
+                        {/* UN MOIS QUI CHANGE SE DIT — décision du 15 septembre.
+                            Le mois précédent a peut-être déjà servi à payer des
+                            commissions : une main décide en connaissance de
+                            cause, elle ne le découvre pas à la paie. */}
+                        {changeDeMois(draft.date) && (
+                          <span style={{ fontFamily: 'var(--font-sans)', fontSize: 11, color: 'var(--color-brique, #96412E)', lineHeight: 1.4 }}>
+                            La pièce et le versement ne sont plus dans le même mois.
+                          </span>
+                        )}
+                      </label>
+                    );
+                  })()}
+                  {(() => {
+                    const r = rituelDe(draft);
+                    if (!r || !r.date || r.date === draft.date) return null;
+                    return (
+                      <div style={{ display: 'flex', flexDirection: 'column', gap: 4, justifyContent: 'flex-end' }}>
+                        <button
+                          className="trv-minibtn"
+                          style={{ alignSelf: 'flex-start' }}
+                          onClick={() => patchDraft({ date: r.date })}
+                        >
+                          Dater du rituel · {frDay(r.date)}
+                        </button>
+                        <span style={{ fontFamily: 'var(--font-sans)', fontSize: 10, color: 'var(--ink-soft)', lineHeight: 1.4 }}>
+                          Le rituel a eu lieu un autre jour que la pièce.
+                        </span>
+                      </div>
+                    );
+                  })()}
+                </div>
+                <div className="tr-grid tr-grid--2" style={{ gap: 8 }}>
+                  <label style={{ display: 'flex', flexDirection: 'column', gap: 4 }}>
+                    <span style={{ fontFamily: 'var(--font-sans)', fontSize: 10, letterSpacing: '.08em', textTransform: 'uppercase', color: 'var(--ink-soft)' }}>Statut</span>
+                    <Select value={draft.status} onChange={(e) => patchDraft({ status: e.target.value as Invoice['status'] })} style={{ fontSize: 12 }}>
+                      {etatsPour(draft.kind, draft.status).map((s) => (
+                        <option key={s} value={s}>{etatDit(draft.kind, s)}</option>
+                      ))}
+                    </Select>
+                  </label>
+                  {draft.kind === 'devis' && draft.status === 'à valider' && (
+                    <label style={{ display: 'flex', flexDirection: 'column', gap: 4 }}>
+                      <span style={{ fontFamily: 'var(--font-sans)', fontSize: 10, letterSpacing: '.08em', textTransform: 'uppercase', color: 'var(--ink-soft)' }}>À valider par</span>
+                      <Select value={draft.aValiderPar ?? 'maison'} onChange={(e) => patchDraft({ aValiderPar: e.target.value as Invoice['aValiderPar'] })} style={{ fontSize: 12 }}>
+                        <option value="maison">la Maison (vérification)</option>
+                        <option value="cliente">la cliente (choix de la formule)</option>
+                      </Select>
+                    </label>
+                  )}
+                  {/* Le moyen seul, sans versement, ne sert plus qu'à relire une
+                      pièce d'avant le journal, déjà payée. */}
+                  {invoiceReglements(draft as Invoice).length === 0 && draft.status === 'payée' && (
+                    <label style={{ display: 'flex', flexDirection: 'column', gap: 4 }}>
+                      <span style={{ fontFamily: 'var(--font-sans)', fontSize: 10, letterSpacing: '.08em', textTransform: 'uppercase', color: 'var(--ink-soft)' }}>Moyen de paiement</span>
+                      <Select value={draft.payment ?? ''} onChange={(e) => patchDraft({ payment: (e.target.value || undefined) as PaymentMethod | undefined })} style={{ fontSize: 12 }}>
+                        <option value="">—</option>
+                        {methods.map((p) => (
+                          <option key={p} value={p}>{p}</option>
+                        ))}
+                      </Select>
+                    </label>
+                  )}
+                </div>
+                {/* LE MOYEN ET LA CAISSE DE CHAQUE VERSEMENT — 4 octobre 2026.
+                    « Que le paiement du RDV avec la caisse principale soit
+                    reporté sur la facture et qu'on puisse modifier au besoin »
+                    (Yéman). L'ancien sélecteur écrivait le miroir, que ni le
+                    tiroir ni le journal ne lisent : on corrige ici le versement
+                    lui-même, et le rendez-vous suit à l'enregistrement. Au
+                    Trône seulement : la pièce imprimée ne nomme pas les tiroirs. */}
+                {(() => {
+                  const vers = invoiceReglements(draft as Invoice).filter((p) => p.amountXof > 0);
+                  if (vers.length === 0) return null;
+                  const corrige = (id: string, c: CorrectionDeVersement) =>
+                    setEditing((e) => (e ? { ...e, draft: corrigeLeVersement(e.draft, id, c) } : e));
+                  return (
+                    <div style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
+                      <span style={{ fontFamily: 'var(--font-sans)', fontSize: 10, letterSpacing: '.08em', textTransform: 'uppercase', color: 'var(--copper-700)' }}>
+                        {vers.length > 1 ? 'Versements · moyen et caisse' : 'Versement · moyen et caisse'}
+                      </span>
+                      {vers.map((p) => (
+                        <div key={p.id} style={{ display: 'grid', gridTemplateColumns: 'minmax(0, 1fr) minmax(0, 1fr)', gap: 8, alignItems: 'end' }}>
+                          {vers.length > 1 && (
+                            <span style={{ gridColumn: '1 / -1', fontFamily: 'var(--font-sans)', fontSize: 11, color: 'var(--ink-soft)' }}>
+                              {fmtMoney(p.amountXof, currency)} le {frDay(p.date)}
+                            </span>
+                          )}
+                          {sansTiroir(p) ? (
+                            <span style={{ gridColumn: '1 / -1', fontFamily: 'var(--font-sans)', fontSize: 12, color: 'var(--ink-soft)' }}>
+                              {p.method === 'Avoir' ? 'Avoir, crédit du compte : ne passe par aucune caisse.' : 'Acompte reçu avant le comptoir.'}
+                            </span>
+                          ) : (
+                            <>
+                              <Select aria-label="Moyen du versement" value={p.method} onChange={(e) => corrige(p.id, { method: e.target.value as PaymentMethod })} style={{ fontSize: 12 }}>
+                                {[...new Set([p.method, ...methods])].map((m) => (
+                                  <option key={m} value={m}>{m}</option>
+                                ))}
+                              </Select>
+                              <Select aria-label="Caisse du versement" value={p.cashbox ?? ''} onChange={(e) => corrige(p.id, { cashbox: e.target.value || undefined })} style={{ fontSize: 12 }}>
+                                <option value="">Caisse non dite</option>
+                                {[...new Set([...(p.cashbox ? [p.cashbox] : []), ...caissesPourCorriger(caissesPourLaDate(boxesBranche, p.date, p.cashbox), p.cashbox).map((c) => c.name)])].map((n) => (
+                                  <option key={n} value={n}>{n}</option>
+                                ))}
+                              </Select>
+                            </>
+                          )}
+                        </div>
+                      ))}
+                    </div>
+                  );
+                })()}
+              </div>
+
+              <div style={{ borderTop: '1px solid var(--hairline)', paddingTop: 16, display: 'flex', flexDirection: 'column', gap: 8 }}>
+                <div className="trv-doc-actions__row" style={{ display: 'flex', gap: 8 }}>
+                  <Button variant="copper" style={{ flex: 1 }} onClick={saveDraft}>
+                    {editing?.mode === 'new' ? 'Créer le document' : 'Enregistrer les modifications'}
+                  </Button>
+                  <Button variant="ghost" onClick={cancelEdit}>Annuler</Button>
+                </div>
+                {editing?.mode === 'edit' && peutSupprimer(draft) && (
+                  <button
+                    className="trv-linkbtn trv-linkbtn--muted"
+                    style={{ alignSelf: 'flex-start', color: 'var(--trv-error)' }}
+                    onClick={() => deleteDoc(draft.id, `${draft.kind === 'devis' ? 'ce devis' : 'cette facture'} ${draft.number}`)}
+                  >
+                    Supprimer ce document
+                  </button>
+                )}
+              </div>
+        </div>
+        {lePapier()}
+      </div>
+      )}
 
       {/* LA MODALE DU CARNET, OUVERTE DEPUIS LA PIÈCE. Même composant, mêmes
           gardes : enregistrer réaligne les factures liées (une pièce payée
@@ -2842,7 +3067,8 @@ export default function Factures() {
           <div style={{ display: 'flex', flexDirection: 'column', gap: 14 }}>
             <div style={{ fontFamily: 'var(--font-sans)', fontSize: 12.5, lineHeight: 1.6, color: 'var(--ink-soft)' }}>
               Facture <b style={{ color: 'var(--color-indigo)' }}>{auCoffre.number}</b> · {auCoffre.clientName ?? clientOf(auCoffre)?.name ?? 'Cliente'}
-              {' — '}{fmtMoney(invoiceRegleXof(auCoffre), currency)} reçus.
+              {' · '}{fmtMoney(invoiceRegleXof(auCoffre), currency)} reçus
+              {dejaDeLaPiece(auCoffre) > 0 ? `, dont ${fmtMoney(dejaDeLaPiece(auCoffre), currency)} déjà au coffre` : ''}.
             </div>
             <label style={{ display: 'flex', flexDirection: 'column', gap: 4 }}>
               <span style={{ fontFamily: 'var(--font-sans)', fontSize: 10, letterSpacing: '.08em', textTransform: 'uppercase', color: 'var(--ink-soft)' }}>Montant mis de côté</span>
@@ -2873,117 +3099,6 @@ export default function Factures() {
           </div>
         </Modal>
       )}
-
-      {/* ══ LE LIEN DU FOYER ══════════════════════════════════════════════
-          Le lien ne fait qu'une chose : il porte un MONTANT. C'est donc au
-          message de dire ce que ce montant couvre, pièce par pièce — sans quoi
-          la payeuse reçoit un chiffre rond sans savoir de quoi il répond. */}
-      {lienLibre && (() => {
-        const montant = Math.max(0, Math.round(parseInt(lienLibre.montant.replace(/[^0-9]/g, ''), 10) || 0));
-        const tete = clients.find((c) => c.id === lienLibre.clientId);
-        /* LE NUMÉRO DE LA FICHE, MODIFIABLE. Une cliente donne parfois celui de
-           son mari, ou paie depuis un autre téléphone : imposer la fiche
-           obligerait à la corriger pour un seul envoi. */
-        const tel = (lienLibre.tel || tete?.phone || '').replace(/\D/g, '');
-        const lien = montant > 0 ? lienPaiementMomo(montant) : null;
-        const prenom = tete ? appelDe(tete) : '';
-        const motif = lienLibre.motif.trim();
-        const msg = lien ? signeLeMessage(
-          `${maisonNom()}\n`
-          + `${prenom ? `Bonjour ${prenom}, pour` : 'Pour'} régler ${fmtMoney(montant, currency)} par Mobile Money, `
-          + `ouvrez cette page : le code à composer s'y affiche, montant compris.\n${lien}`
-          + (motif ? `\n${motif}` : ''),
-        ) : '';
-        return (
-          <Modal title="Un lien de paiement" onClose={() => setLienLibre(null)} width={480}>
-            <div style={{ display: 'flex', flexDirection: 'column', gap: 15 }}>
-              <div className="mnd-muted" style={{ fontSize: 12.5, lineHeight: 1.65 }}>
-                Un montant, un lien, et le message part. Sans facture ni rendez-vous derrière :
-                pour un acompte convenu au téléphone, un flacon mis de côté, une avance.
-              </div>
-
-              <Field label="Le montant à réclamer">
-                <Input
-                  inputMode="numeric"
-                  autoFocus
-                  value={lienLibre.montant}
-                  onChange={(e) => setLienLibre({ ...lienLibre, montant: e.target.value.replace(/[^0-9]/g, '') })}
-                  style={{ textAlign: 'right', fontSize: 20, fontFamily: 'var(--font-serif)' }}
-                />
-              </Field>
-
-              {/* LA TÊTE EST FACULTATIVE : le lien vaut par son montant, pas par
-                  son destinataire. La nommer sert au message et au numéro. */}
-              <Field label="Pour qui · facultatif">
-                <ClientPicker
-                  value={lienLibre.clientId}
-                  onChange={(id) => {
-                    const c = clients.find((x) => x.id === id);
-                    setLienLibre({ ...lienLibre, clientId: id, tel: c?.phone ?? lienLibre.tel });
-                  }}
-                />
-              </Field>
-
-              <Field label="Le numéro qui reçoit">
-                <Input
-                  inputMode="tel"
-                  value={lienLibre.tel}
-                  onChange={(e) => setLienLibre({ ...lienLibre, tel: e.target.value })}
-                  placeholder="+229…"
-                />
-              </Field>
-
-              {/* CE QUE LE MONTANT PAIE, EN TROIS MOTS. Un lien nu se lit comme
-                  une réclamation sans cause, et c'est ce qui fait appeler la
-                  Maison pour comprendre. */}
-              <Field label="Ce que cela règle · facultatif">
-                <Input
-                  value={lienLibre.motif}
-                  onChange={(e) => setLienLibre({ ...lienLibre, motif: e.target.value })}
-                />
-              </Field>
-
-              {montant > 0 && !lien && (
-                <div className="tre-inline-note">
-                  <span className="mark">!</span>
-                  <span>Le paiement Mobile Money n’est pas réglé pour cette Maison. Paramètres → Automatisations.</span>
-                </div>
-              )}
-
-              {lien && (
-                <div style={{ border: '1px solid var(--hairline)', borderRadius: 3, padding: '11px 13px', background: 'var(--surface-card)' }}>
-                  <div className="mnd-eyebrow" style={{ fontSize: 9.5, marginBottom: 6 }}>Ce qu’elle recevra</div>
-                  <div style={{ fontSize: 12, lineHeight: 1.6, whiteSpace: 'pre-wrap', color: 'var(--ink-soft)' }}>{msg}</div>
-                </div>
-              )}
-
-              {/* IL RÉCLAME, IL N'ENCAISSE PAS — et sans pièce derrière, rien ne
-                  suivra tout seul. On le dit ici, là où le geste se fait. */}
-              <div className="mnd-muted" style={{ fontSize: 11.5, lineHeight: 1.55 }}>
-                Ce lien <b>réclame</b>, il n’encaisse pas, et aucune pièce ne le suit. Quand l’argent
-                arrive, écrivez-le vous-même : c’est ce qui garde la caisse juste.
-              </div>
-
-              <div style={{ display: 'flex', gap: 10, flexWrap: 'wrap' }}>
-                <Button variant="ghost" style={{ flex: 1 }} onClick={() => setLienLibre(null)}>Fermer</Button>
-                {lien && tel && (
-                  <a
-                    className="trv-wa-btn" style={{ textDecoration: 'none', flex: 1, textAlign: 'center' }}
-                    href={`#${cheminDeLaConversation(tel, msg) ?? '/conversations'}`}
-                  >
-                    {prenom ? `Adresser à ${prenom}` : 'Adresser par WhatsApp'}
-                  </a>
-                )}
-                {lien && (
-                  <Button onClick={() => { void navigator.clipboard?.writeText(lien); toast('Lien copié.'); }}>
-                    Copier le lien
-                  </Button>
-                )}
-              </div>
-            </div>
-          </Modal>
-        );
-      })()}
 
       {pointDe && <FenetreDuPoint teteId={pointDe} onClose={() => setPointDe(null)} />}
 
@@ -3022,8 +3137,7 @@ export default function Factures() {
               </div>
               {fusions.some((f) => f.recuAvant !== f.recuApres) && (
                 <div className="trv-pdf-hint" style={{ marginTop: 10, color: 'var(--trv-error)' }}>
-                  Une ligne voit l'argent reçu changer, ça ne devrait jamais arriver.
-                  N'applique pas, et signale-le-moi.
+                  Sur une ligne, l’argent reçu changerait : ne rassemblez pas, et prévenez la direction.
                 </div>
               )}
               <div style={{ display: 'flex', gap: 8, marginTop: 16 }}>
@@ -3065,9 +3179,9 @@ export default function Factures() {
                   return (
                     <div key={avant.id} className={`trv-conf__row${bouge ? ' is-move' : ''}`}>
                       <span>{avant.number}</span>
-                      <span>{avant.status}</span>
+                      <span>{etatDit(avant.kind, avant.status)}</span>
                       <span>{fmtMoney(tAvant, currency)}</span>
-                      <span>{bouge ? fmtMoney(tApres, currency) : ', inchangé'}</span>
+                      <span>{bouge ? fmtMoney(tApres, currency) : 'inchangé'}</span>
                       <span>{avant.lines.length} → {apres.lines.length}</span>
                     </div>
                   );
@@ -3075,8 +3189,7 @@ export default function Factures() {
               </div>
               {ecarts.some(({ avant, apres }) => avant.status === 'payée' && invoiceTotal(avant) !== invoiceTotal(apres)) && (
                 <div className="trv-pdf-hint" style={{ marginTop: 10, color: 'var(--trv-error)' }}>
-                  Une pièce PAYÉE verrait son total changer, ça ne devrait jamais arriver.
-                  N'applique pas, et signale-le-moi.
+                  Une facture payée verrait son total changer : ne reconformez pas, et prévenez la direction.
                 </div>
               )}
               <div style={{ display: 'flex', gap: 8, marginTop: 16 }}>
