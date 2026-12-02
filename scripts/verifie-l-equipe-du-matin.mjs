@@ -18,6 +18,7 @@ const FACTEUR = 'supabase/functions/envois-partent/index.ts';
 const WEB = 'supabase/functions/whatsapp-webhook/index.ts';
 const FN = 'supabase/functions/equipe-du-matin/index.ts';
 const SQL = 'supabase/migrations/0243_l_equipe_du_matin.sql';
+const SQL_NOUVEAU = 'supabase/migrations/0270_le_nouveau_rendez_vous_du_jour.sql';
 const PAGE = 'src/apps/trone/routes/clients/Gerard.tsx';
 
 const PANNES = [
@@ -51,6 +52,16 @@ const PANNES = [
   { nom: 'un autre numero repond', fichier: FN, r: [['x.numeroDuDecideur.slice(-8) === numeroDuMatin(o.numero).slice(-8)', 'true']] },
   { nom: 'le reveil a 7 h a Cotonou', fichier: SQL, r: [["select cron.schedule('equipe-du-matin', '0 5 * * *',", "select cron.schedule('equipe-du-matin', '0 6 * * *',"]] },
   { nom: 'le personnel ecrit le document du matin', fichier: SQL, r: [["  as restrictive for update to anon, authenticated\n  using (key <> 'mnd_equipe_du_matin')", "  as restrictive for update to anon, authenticated\n  using (true)"]] },
+  /* Le nouveau rendez-vous du jour (2 decembre 2026). */
+  { nom: 'le nouveau part avant 6 h', fichier: PUR, r: [['export const NOUVEAU_DES_MIN = 6 * 60;', 'export const NOUVEAU_DES_MIN = 0;']] },
+  { nom: 'un rendez-vous pose deja honore previent', fichier: PUR, r: [["export const STATUTS_DU_NOUVEAU: readonly string[] = ['confirmé', 'en attente'];", "export const STATUTS_DU_NOUVEAU: readonly string[] = ['confirmé', 'en attente', 'honoré'];"]] },
+  { nom: 'un rendez-vous deja passe previent', fichier: PUR, r: [["  if (!encoreAVenir(r, maintenant)) return { part: false, pourquoi: 'deja-passe' };\n", '']] },
+  { nom: 'le nouveau perd la tete de la liste', fichier: PUR, r: [["  return [nouveau, ...duJour.filter((r) => String(r.id ?? '') !== nouveauId && encoreAVenir(r, maintenant))];", '  return duJour.filter((r) => encoreAVenir(r, maintenant));']] },
+  { nom: 'la marque du nouveau oubliee', fichier: PUR, r: [['  lignes.map((l, i) => (i === 0 ? `${l}${MARQUE_DU_NOUVEAU}` : l));', '  lignes.map((l) => l);']] },
+  { nom: 'la question reste ouverte', fichier: PUR, r: [["  if (!p || p.etat !== 'proposee') return null;\n  const avant = premierAvant(rdvsDuJour);", "  if (!p || p.etat !== 'proposee') return null;\n  const avant = null as RdvDuMatin | null;"]] },
+  { nom: 'la journee relit la table services', fichier: FN, r: [["sb.from('catalog_services').select('id, data').in('id', idsPrestations", "sb.from('services').select('id, data').in('id', idsPrestations"]] },
+  { nom: 'le declencheur rappelle a chaque retouche', fichier: SQL_NOUVEAU, r: [["    if tg_op = 'UPDATE'\n       and coalesce(old.data ->> 'date', '') = aujourdhui", "    if false\n       and coalesce(old.data ->> 'date', '') = aujourdhui"]] },
+  { nom: 'un message refuse le rendez-vous', fichier: SQL_NOUVEAU, r: [["  exception when others then\n    raise warning 'rendez-vous % : l''équipe n''est pas prévenue (%)', new.id, sqlerrm;\n", '']] },
   { nom: 'la question pour tout le personnel', fichier: PAGE, r: [['const questionDuMatin = direction && estOuverte(propositionDuMatin, maintenantMatin) ? propositionDuMatin : null;', 'const questionDuMatin = estOuverte(propositionDuMatin, maintenantMatin) ? propositionDuMatin : null;']] },
 ];
 

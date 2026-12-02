@@ -2,6 +2,18 @@
 
 État au 15 août 2026. À lire en premier dans une nouvelle session.
 
+## LE NOUVEAU RENDEZ-VOUS DU JOUR À L'ÉQUIPE — 2 décembre 2026, À METTRE EN LIGNE (fonction `equipe-du-matin` 2026-12-02-a, puis `supabase/migrations/0270_le_nouveau_rendez_vous_du_jour.sql` ; aucun écran du Trône, aucun secret, aucun modèle Meta neuf)
+
+« J'ai posé un RDV pour une cliente aujourd'hui à 8 h 30, il faut envoyer au staff le message. Ensuite, quand un nouveau RDV se pose dans le Trône pour la journée, il faut immédiatement informer le staff des nouveaux RDV à venir » (Yéman). Le rendez-vous avait été posé à 6 h 08, après la journée de 6 h (partie sans rendez-vous : seule la question « 9 h ou 10 h » était allée à la direction).
+
+- **Le jour même, à la main** : le passage du matin relancé (`appelle_fonction_edge('equipe-du-matin', '{"force":true}')`, par un SQL d'un commit local jamais poussé) a déposé la journée à Gérard, Nassim et Aimé à 6 h 24 (envoyés). Rien d'autre : un dépôt par jour et par personne.
+- **Le déclencheur (0270)** : après chaque écriture d'un rendez-vous, s'il DEVIENT un rendez-vous du jour (posé pour aujourd'hui, déplacé à aujourd'hui, remis après une annulation), confirmé ou en attente, la base appelle `equipe-du-matin` `{ geste: 'nouveau', apptId }`. Retoucher un rendez-vous déjà du jour n'appelle rien. Tout est dans un bloc qui rattrape ses erreurs : jamais un rendez-vous refusé pour un message. Toutes les sources passent (Trône, site, Ma Couronne, Opale) : l'équipe doit savoir, d'où qu'il vienne.
+- **La fonction juge** (`jugeLeNouveau`, `shared/equipe-du-matin-pur.ts`) : après 6 h (avant, la journée de 6 h le porte), pas commencé depuis plus de 15 min, ni déjà honoré ; la Maison ouverte, les réglages de L'équipe le matin allumés ; ceux qui recevraient la journée (pas au repos, numéro complet). Le message est le modèle de 6 h, `planning_du_jour`, déjà approuvé : « votre planning à la Maison : un nouveau rendez-vous aujourd'hui, … Horaires : 11 h Awa B., Coiffure (nouveau) · 14 h … ». Le nouveau en tête, puis ceux encore à venir. Un dépôt par rendez-vous et par personne (`equipe-nouveau-<jour>-<apptId>-<staffId>`).
+- **La question « 9 h ou 10 h » encore ouverte** se ferme (`refusee`, avec son motif) dès qu'un rendez-vous du jour arrive avant 11 h : la carte du Trône s'en va.
+- **Panne trouvée en chemin** : la journée lisait ses prestations dans `services`, une table qui n'existe pas (l'erreur se taisait) ; depuis le 21 novembre, elle partait sans une prestation. Elle lit `catalog_services`.
+- **Limite connue** : l'équipe déjà priée de venir à 10 h (question « choisie ») reçoit le nouveau rendez-vous de 8 h 30, sans phrase qui lui dise de venir plus tôt (le modèle ne le permet pas).
+- Banc `verifie-l-equipe-du-matin` 100 épreuves, `--prouve` 40 pannes qui crient.
+
 ## LA PROCHAINE ACTION, LOT 1 : AUJOURD'HUI ET LA BARRE — 1er décembre 2026, EN LIGNE (Trône build 20261201162356 @ 8cc0b6684, gh-pages trone 0b204de41, 585/585, servi à 16:34Z ; aucun SQL : la RLS `docs_staff_*` couvre `mnd_prises` ; aucune fonction)
 
 Choix C01 à C05 de la maquette 1WmmpHvEWDaaiXe9G1e5mm. Assemblé avec les lots 2, 3 et 4b dans `crm-assemblage`.

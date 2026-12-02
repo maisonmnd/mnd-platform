@@ -432,4 +432,68 @@ export function jugeLaReponse(o: { proposition: PropositionDuMatin | null | unde
   }
   return { ok: true, heure };
 }
+
+/* ── LE NOUVEAU RENDEZ-VOUS DU JOUR · 2 décembre 2026 ──
+   « Quand un nouveau RDV se pose dans le Trône pour la journée, il faut
+   immédiatement informer le staff des nouveaux RDV à venir » (Yéman, le
+   matin où un rendez-vous de 8 h 30, posé à 6 h 08, n'était pas
+   dans la journée de 6 h). La base prévient la fonction dès qu'un rendez-vous
+   DEVIENT un rendez-vous du jour : posé, déplacé à aujourd'hui, ou remis en
+   place après une annulation (0270). Ceux qui reçoivent la journée de 6 h
+   reçoivent aussitôt le nouveau, en tête, puis ceux qui restent à venir.
+   Le modèle est celui de 6 h (`planning_du_jour`, déjà approuvé) : rien
+   n'attend Meta. Un rendez-vous du jour arrivé avant 11 h ferme aussi la
+   question « 9 h ou 10 h » encore ouverte. */
+/** Avant 6 h, la journée de 6 h le portera : rien ne part. */
+export const NOUVEAU_DES_MIN = 6 * 60;
+/** Commencé depuis plus d'un quart d'heure, un rendez-vous n'est plus « à venir ». */
+export const DEJA_COMMENCE_MIN = 15;
+/** Un rendez-vous posé déjà honoré (la venue saisie après coup) n'apprend rien à l'équipe. */
+export const STATUTS_DU_NOUVEAU: readonly string[] = ['confirmé', 'en attente'];
+export const MARQUE_DU_NOUVEAU = ' (nouveau)';
+
+export type VerdictDuNouveau =
+  | { part: true }
+  | { part: false; pourquoi: 'introuvable' | 'autre-jour' | 'ne-compte-pas' | 'avant-le-matin' | 'deja-passe' };
+/** Encore à venir : pas commencé depuis plus d'un quart d'heure. Une heure
+    illisible compte comme à venir : l'équipe doit le voir. */
+export const encoreAVenir = (r: RdvDuMatin, maintenantMin: number): boolean => {
+  const m = minuteDuRdv(r.time);
+  return m === null || m >= maintenantMin - DEJA_COMMENCE_MIN;
+};
+export function jugeLeNouveau(o: { rdv: RdvDuMatin | null | undefined; maintenantMs: number }): VerdictDuNouveau {
+  const r = o.rdv;
+  if (!r) return { part: false, pourquoi: 'introuvable' };
+  if (String(r.date ?? '') !== jourDeCotonou(o.maintenantMs)) return { part: false, pourquoi: 'autre-jour' };
+  if (!STATUTS_DU_NOUVEAU.includes(String(r.status ?? ''))) return { part: false, pourquoi: 'ne-compte-pas' };
+  const maintenant = minuteDeCotonou(o.maintenantMs);
+  if (maintenant < NOUVEAU_DES_MIN) return { part: false, pourquoi: 'avant-le-matin' };
+  if (!encoreAVenir(r, maintenant)) return { part: false, pourquoi: 'deja-passe' };
+  return { part: true };
+}
+/** Le nouveau en tête (une liste trop longue ne le perd jamais), puis les
+    autres rendez-vous du jour encore à venir, dans l'ordre de l'heure. */
+export function aVenirAvecLeNouveau<R extends RdvDuMatin>(duJour: readonly R[], nouveauId: string, maintenantMs: number): R[] {
+  const nouveau = duJour.find((r) => String(r.id ?? '') === nouveauId);
+  if (!nouveau) return [];
+  const maintenant = minuteDeCotonou(maintenantMs);
+  return [nouveau, ...duJour.filter((r) => String(r.id ?? '') !== nouveauId && encoreAVenir(r, maintenant))];
+}
+export const marqueLeNouveau = (lignes: readonly string[]): string[] =>
+  lignes.map((l, i) => (i === 0 ? `${l}${MARQUE_DU_NOUVEAU}` : l));
+/** `planning_du_jour` encore : « Bonjour Gérard, votre planning à la Maison :
+    un nouveau rendez-vous aujourd’hui, mercredi 2 décembre 2026. Horaires :
+    11 h Awa B., Coiffure (nouveau) · 14 h Fifi K., Reprise. Belle journée à vous. » */
+export const variablesDuNouveau = (o: { appel: string; jour: string; liste: string }): string[] =>
+  [o.appel, 'un nouveau rendez-vous', jourDitDuMatin(o.jour), o.liste].map(variableDuModele);
+export const idDuNouveau = (jour: string, apptId: string, staffId: string): string => `equipe-nouveau-${jour}-${apptId}-${staffId}`;
+/** La question « 9 h ou 10 h » encore ouverte, fermée par un rendez-vous du
+    jour arrivé avant 11 h ; null quand rien ne change. */
+export function questionFermeeParUnRendezVous(p: PropositionDuMatin | null | undefined, rdvsDuJour: readonly RdvDuMatin[]): PropositionDuMatin | null {
+  if (!p || p.etat !== 'proposee') return null;
+  const avant = premierAvant(rdvsDuJour);
+  if (!avant) return null;
+  const m = minuteDuRdv(avant.time);
+  return { ...p, etat: 'refusee', motif: `Un rendez-vous est arrivé avant 11 h (${m === null ? 'heure à revoir' : heureDuMatin(m)}) : l’équipe vient à ${HEURE_HABITUELLE} h.` };
+}
 /* ⟨/equipe-du-matin⟩ */

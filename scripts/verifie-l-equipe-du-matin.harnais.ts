@@ -18,11 +18,11 @@
 import { readFileSync } from 'node:fs';
 import {
   HEURES_PLUS_TARD, LIMITE_PAR_DEFAUT, LISTE_AU_PLUS, MOTIF_DU_MUR, TYPE_DE_L_EQUIPE_DU_MATIN,
-  avecLaProposition, chargeDuBoutonDeLEquipe, composantsDeLAccord, confirmationDuChoix, estLHeureDuPassage, estOuverte,
-  etatDuMatin, idDuMur, instantDeCotonou, jourDeCotonou, jourDitDuMatin, jugeLaReponse, laPropositionDe, ligneDuRendezVous,
-  lisLeBoutonDeLEquipe, listeDuJour, murDeLArrivee, nomCourtDuMatin, nomsDits, nouvelleProposition, numeroDuMatin, ouvertCeJour, ouvertureDuMatin,
-  planDuMatin, premierAvant, reglagesDuMatin, rendezVousDuJour, rienAvant, texteDeLAccord, texteDeLArrivee, texteDuPlanning,
-  variableDuModele, variablesDeLAccord, variablesDeLArrivee, variablesDuPlanning,
+  aVenirAvecLeNouveau, avecLaProposition, chargeDuBoutonDeLEquipe, composantsDeLAccord, confirmationDuChoix, estLHeureDuPassage, estOuverte,
+  etatDuMatin, idDuMur, idDuNouveau, instantDeCotonou, jourDeCotonou, jourDitDuMatin, jugeLaReponse, jugeLeNouveau, laPropositionDe, ligneDuRendezVous,
+  lisLeBoutonDeLEquipe, listeDuJour, marqueLeNouveau, murDeLArrivee, nomCourtDuMatin, nomsDits, nouvelleProposition, numeroDuMatin, ouvertCeJour, ouvertureDuMatin,
+  planDuMatin, premierAvant, questionFermeeParUnRendezVous, reglagesDuMatin, rendezVousDuJour, rienAvant, texteDeLAccord, texteDeLArrivee, texteDuPlanning,
+  variableDuModele, variablesDeLAccord, variablesDeLArrivee, variablesDuNouveau, variablesDuPlanning,
   type MembreDuMatin, type PropositionDuMatin, type RdvDuMatin,
 } from '../src/shared/equipe-du-matin-pur';
 import { traverseLesHeuresCalmes } from '../src/shared/salle-des-envois';
@@ -229,6 +229,56 @@ dit('F15 les Reglages : qui recoit, qui repond, la limite', [true, true, true],
   [PAGE.includes('<h3>L’équipe le matin</h3>'), PAGE.includes('« À 9 h » ou « À 10 h » : la question va à'), PAGE.includes('<span>Sans réponse à</span>')]);
 const PUR = lis('src/shared/equipe-du-matin-pur.ts');
 dit('F16 pas de tiret cadratin dans les regles ni la fonction', [false, false], [PUR.includes('—'), FN.split('/* ⟨arret-d-avance⟩ */')[0].includes('—')]);
+
+/* ── G. LE NOUVEAU RENDEZ-VOUS DU JOUR (2 decembre 2026) ────────────────
+   « Quand un nouveau RDV se pose dans le Trone pour la journee, il faut
+   immediatement informer le staff des nouveaux RDV a venir » (Yeman). */
+const aCotonou = (h: number, m: number): number => Date.UTC(2026, 10, 23, h - 1, m); // J, heure de Cotonou
+const nv = (time: string, status = 'confirmé', extra: Partial<RdvDuMatin> = {}) => rdv('nv', time, status, extra);
+dit('G1 pose a 6 h 08 pour 8 h 30 aujourd hui : il part', { part: true }, jugeLeNouveau({ rdv: nv('08:30'), maintenantMs: aCotonou(6, 8) }));
+dit('G2 pose a 5 h 50 : la journee de 6 h le portera', 'avant-le-matin',
+  (jugeLeNouveau({ rdv: nv('08:30'), maintenantMs: aCotonou(5, 50) }) as { pourquoi?: string }).pourquoi);
+dit('G3 un autre jour, annule, deja honore, introuvable : rien', ['autre-jour', 'ne-compte-pas', 'ne-compte-pas', 'introuvable'],
+  [jugeLeNouveau({ rdv: nv('10:00', 'confirmé', { date: '2026-11-24' }), maintenantMs: aCotonou(9, 0) }),
+    jugeLeNouveau({ rdv: nv('10:00', 'annulé'), maintenantMs: aCotonou(9, 0) }),
+    jugeLeNouveau({ rdv: nv('10:00', 'honoré'), maintenantMs: aCotonou(9, 0) }),
+    jugeLeNouveau({ rdv: null, maintenantMs: aCotonou(9, 0) })].map((v) => (v as { pourquoi?: string }).pourquoi));
+dit('G4 en attente (une place tenue) part aussi', { part: true }, jugeLeNouveau({ rdv: nv('15:00', 'en attente'), maintenantMs: aCotonou(9, 0) }));
+dit('G5 commence depuis 10 min : encore a venir ; depuis 30 min : deja passe', [true, 'deja-passe'],
+  [jugeLeNouveau({ rdv: nv('09:30'), maintenantMs: aCotonou(9, 40) }).part, (jugeLeNouveau({ rdv: nv('09:30'), maintenantMs: aCotonou(10, 0) }) as { pourquoi?: string }).pourquoi]);
+dit('G6 une heure illisible part : l equipe doit la voir', { part: true }, jugeLeNouveau({ rdv: nv('bientot'), maintenantMs: aCotonou(9, 0) }));
+const journee = rendezVousDuJour([rdv('a', '08:30'), rdv('b', '11:00'), nv('15:00'), rdv('c', '14:00'), rdv('d', '09:00', 'annulé')], J, B_);
+dit('G7 le nouveau en tete, puis ceux encore a venir dans l ordre ; le passe et l annule tombent', ['nv', 'b', 'c'],
+  aVenirAvecLeNouveau(journee, 'nv', aCotonou(10, 0)).map((r) => r.id));
+dit('G8 un nouveau absent de la journee : rien', [], aVenirAvecLeNouveau(journee, 'zz', aCotonou(10, 0)));
+dit('G9 la marque sur le seul nouveau', ['15 h Awa B. (nouveau)', '11 h Fifi K.'], marqueLeNouveau(['15 h Awa B.', '11 h Fifi K.']));
+const longueAvecNouveau = listeDuJour(marqueLeNouveau(longues));
+dit('G10 une journee trop longue garde le nouveau, en tete', [true, true], [longueAvecNouveau.startsWith(`${longues[0]} (nouveau)`), longueAvecNouveau.length <= LISTE_AU_PLUS]);
+const vN = variablesDuNouveau({ appel: 'Gérard', jour: J, liste: '15 h Awa B., Coiffure (nouveau) · 11 h Fifi K., Reprise' });
+dit('G11 le message, par le modele deja approuve', `Bonjour Gérard, votre planning à la Maison : un nouveau rendez-vous aujourd’hui, lundi 23 novembre 2026. Horaires : 15 h Awa B., Coiffure (nouveau) · 11 h Fifi K., Reprise. Belle journée à vous.\n${DEVISE_COMPLETE}`,
+  texteDuPlanning(vN, DEVISE_COMPLETE));
+dit('G12 un depot par rendez-vous et par personne', 'equipe-nouveau-2026-11-23-nv-st-g', idDuNouveau(J, 'nv', 'st-g'));
+dit('G13 la question ouverte se ferme sur un rendez-vous avant 11 h, et le dit',
+  { etat: 'refusee', motif: 'Un rendez-vous est arrivé avant 11 h (8 h 30) : l’équipe vient à 8 h.' },
+  ((p) => (p ? { etat: p.etat, motif: p.motif } : null))(questionFermeeParUnRendezVous(p0, [rdv('a', '08:30')])));
+dit('G14 rien a fermer : apres 11 h, deja choisie, pas de question', [null, null, null],
+  [questionFermeeParUnRendezVous(p0, [rdv('b', '11:00')]), questionFermeeParUnRendezVous({ ...p0, etat: 'choisie', heure: 10 }, [rdv('a', '08:30')]), questionFermeeParUnRendezVous(null, [rdv('a', '08:30')])]);
+dit('G15 la fonction : la porte « nouveau », sous la cle service seulement', [true, true],
+  [FN.includes("if (service && memeCle(cleRecue, service)) {\n      if (corps.geste === 'nouveau') {"), FN.includes('return json(await previensDuNouveau(sb, { maintenantMs, apptId, modeles, meta }));')]);
+dit('G16 la fonction : un depot par personne, par le modele de la journee, et la question fermee sur l etat du moment', [true, true, true],
+  [FN.includes("id: idDuNouveau(jour, rdv!.id, q.staffId), branchId, jour, genre: 'nouveau'"), FN.includes('modele: o.modeles.planning, composants: composantsDuCorps(vN)'),
+    FN.includes('const f = questionFermeeParUnRendezVous(laPropositionDe(e, jour, branchId), duJour);')]);
+dit('G17 la journee lit ses prestations dans catalog_services (la table services n existe pas)', [true, false],
+  [FN.includes("sb.from('catalog_services').select('id, data').in('id', idsPrestations"), FN.includes("sb.from('services')")]);
+const SQL_NOUVEAU = lis('supabase/migrations/0270_le_nouveau_rendez_vous_du_jour.sql');
+dit('G18 la base appelle la fonction apres chaque ecriture d un rendez-vous', [true, true],
+  [SQL_NOUVEAU.includes('after insert or update of data on public.appointments'),
+    SQL_NOUVEAU.includes("perform public.appelle_fonction_edge('equipe-du-matin', jsonb_build_object('geste', 'nouveau', 'apptId', new.id));")]);
+dit('G19 la base : seulement ce qui DEVIENT du jour, a l heure de Cotonou', [true, true],
+  [SQL_NOUVEAU.includes("aujourdhui text := to_char(timezone('UTC', now()) + interval '1 hour', 'YYYY-MM-DD');"),
+    SQL_NOUVEAU.includes("    if tg_op = 'UPDATE'\n       and coalesce(old.data ->> 'date', '') = aujourdhui\n       and coalesce(old.data ->> 'status', '') = any (array['confirmé', 'en attente', 'honoré']) then\n      return new;")]);
+dit('G20 la base : jamais un rendez-vous refuse pour un message', true,
+  SQL_NOUVEAU.includes("  exception when others then\n    raise warning 'rendez-vous % : l''équipe n''est pas prévenue (%)', new.id, sqlerrm;\n  end;\n  return new;"));
 
 console.log(`\n${vus} epreuves, ${ko} en echec.`);
 if (ko > 0) process.exitCode = 1;

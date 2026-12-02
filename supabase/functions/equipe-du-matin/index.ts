@@ -10,7 +10,7 @@
    donne la permission, les jours sans rendez-vous avant 11 h » (Yéman),
    puis « donne 2 choix, parfois 9 h ou 10 h », sur WhatsApp et au Trône.
 
-   TROIS PORTES, une fonction :
+   QUATRE PORTES, une fonction :
      · le cron (05:00 UTC, 6 h à Cotonou), clé service, { source: 'cron' } :
        la journée à chacune des personnes choisies, et la question à la
        direction quand rien n'est avant 11 h ;
@@ -18,7 +18,11 @@
        le bouton « À 9 h » ou « À 10 h » ; seul le numéro à qui la question
        est partie répond, et la fonction lui écrit ce qu'elle a fait ;
      · le Trône, une session de la DIRECTION (`est_direction`),
-       { geste: 'repondre', heure, branchId } : la même réponse, d'un toucher.
+       { geste: 'repondre', heure, branchId } : la même réponse, d'un toucher ;
+     · la base (2 décembre 2026, déclencheur 0270), clé service,
+       { geste: 'nouveau', apptId } : un rendez-vous qui devient un
+       rendez-vous du jour après 6 h part aussitôt à l'équipe, en tête de
+       ceux qui restent à venir.
    La réponse se juge à son arrivée (`jugeLaReponse`) : avant la limite
    (7 h 30), une fois, et seulement si aucun rendez-vous n'est arrivé avant
    11 h. Elle pose d'abord le mur du calendrier (`blocages`, jusqu'à 9 h 30
@@ -44,7 +48,7 @@
 
 import { createClient } from 'npm:@supabase/supabase-js@2';
 
-const VERSION = '2026-11-29-a · un lundi de décembre posé « Ouvert » reçoit sa journée ; 2026-11-21-a · la journée à l’équipe à 6 h, et « À 9 h » ou « À 10 h » à la direction quand rien n’est avant 11 h';
+const VERSION = '2026-12-02-a · un rendez-vous qui devient un rendez-vous du jour après 6 h part aussitôt à l’équipe, en tête des rendez-vous encore à venir (geste « nouveau », déclencheur 0270), et ferme la question de 9 h ou 10 h s’il est avant 11 h ; la journée dit enfin ses prestations (catalog_services) ; 2026-11-29-a · un lundi de décembre posé « Ouvert » reçoit sa journée ; 2026-11-21-a · la journée à l’équipe à 6 h, et « À 9 h » ou « À 10 h » à la direction quand rien n’est avant 11 h';
 /** La devise de la Maison (DEVISE_COMPLETE, shared/identite) ; le banc la compare. */
 const DEVISE = 'mi nyɔ́ ɖɛkpɛ, votre beauté est déjà là';
 const CLE_DE_L_ETAT = 'mnd_equipe_du_matin';
@@ -462,6 +466,70 @@ export function jugeLaReponse(o: { proposition: PropositionDuMatin | null | unde
   }
   return { ok: true, heure };
 }
+
+/* ── LE NOUVEAU RENDEZ-VOUS DU JOUR · 2 décembre 2026 ──
+   « Quand un nouveau RDV se pose dans le Trône pour la journée, il faut
+   immédiatement informer le staff des nouveaux RDV à venir » (Yéman, le
+   matin où un rendez-vous de 8 h 30, posé à 6 h 08, n'était pas
+   dans la journée de 6 h). La base prévient la fonction dès qu'un rendez-vous
+   DEVIENT un rendez-vous du jour : posé, déplacé à aujourd'hui, ou remis en
+   place après une annulation (0270). Ceux qui reçoivent la journée de 6 h
+   reçoivent aussitôt le nouveau, en tête, puis ceux qui restent à venir.
+   Le modèle est celui de 6 h (`planning_du_jour`, déjà approuvé) : rien
+   n'attend Meta. Un rendez-vous du jour arrivé avant 11 h ferme aussi la
+   question « 9 h ou 10 h » encore ouverte. */
+/** Avant 6 h, la journée de 6 h le portera : rien ne part. */
+export const NOUVEAU_DES_MIN = 6 * 60;
+/** Commencé depuis plus d'un quart d'heure, un rendez-vous n'est plus « à venir ». */
+export const DEJA_COMMENCE_MIN = 15;
+/** Un rendez-vous posé déjà honoré (la venue saisie après coup) n'apprend rien à l'équipe. */
+export const STATUTS_DU_NOUVEAU: readonly string[] = ['confirmé', 'en attente'];
+export const MARQUE_DU_NOUVEAU = ' (nouveau)';
+
+export type VerdictDuNouveau =
+  | { part: true }
+  | { part: false; pourquoi: 'introuvable' | 'autre-jour' | 'ne-compte-pas' | 'avant-le-matin' | 'deja-passe' };
+/** Encore à venir : pas commencé depuis plus d'un quart d'heure. Une heure
+    illisible compte comme à venir : l'équipe doit le voir. */
+export const encoreAVenir = (r: RdvDuMatin, maintenantMin: number): boolean => {
+  const m = minuteDuRdv(r.time);
+  return m === null || m >= maintenantMin - DEJA_COMMENCE_MIN;
+};
+export function jugeLeNouveau(o: { rdv: RdvDuMatin | null | undefined; maintenantMs: number }): VerdictDuNouveau {
+  const r = o.rdv;
+  if (!r) return { part: false, pourquoi: 'introuvable' };
+  if (String(r.date ?? '') !== jourDeCotonou(o.maintenantMs)) return { part: false, pourquoi: 'autre-jour' };
+  if (!STATUTS_DU_NOUVEAU.includes(String(r.status ?? ''))) return { part: false, pourquoi: 'ne-compte-pas' };
+  const maintenant = minuteDeCotonou(o.maintenantMs);
+  if (maintenant < NOUVEAU_DES_MIN) return { part: false, pourquoi: 'avant-le-matin' };
+  if (!encoreAVenir(r, maintenant)) return { part: false, pourquoi: 'deja-passe' };
+  return { part: true };
+}
+/** Le nouveau en tête (une liste trop longue ne le perd jamais), puis les
+    autres rendez-vous du jour encore à venir, dans l'ordre de l'heure. */
+export function aVenirAvecLeNouveau<R extends RdvDuMatin>(duJour: readonly R[], nouveauId: string, maintenantMs: number): R[] {
+  const nouveau = duJour.find((r) => String(r.id ?? '') === nouveauId);
+  if (!nouveau) return [];
+  const maintenant = minuteDeCotonou(maintenantMs);
+  return [nouveau, ...duJour.filter((r) => String(r.id ?? '') !== nouveauId && encoreAVenir(r, maintenant))];
+}
+export const marqueLeNouveau = (lignes: readonly string[]): string[] =>
+  lignes.map((l, i) => (i === 0 ? `${l}${MARQUE_DU_NOUVEAU}` : l));
+/** `planning_du_jour` encore : « Bonjour Gérard, votre planning à la Maison :
+    un nouveau rendez-vous aujourd’hui, mercredi 2 décembre 2026. Horaires :
+    11 h Awa B., Coiffure (nouveau) · 14 h Fifi K., Reprise. Belle journée à vous. » */
+export const variablesDuNouveau = (o: { appel: string; jour: string; liste: string }): string[] =>
+  [o.appel, 'un nouveau rendez-vous', jourDitDuMatin(o.jour), o.liste].map(variableDuModele);
+export const idDuNouveau = (jour: string, apptId: string, staffId: string): string => `equipe-nouveau-${jour}-${apptId}-${staffId}`;
+/** La question « 9 h ou 10 h » encore ouverte, fermée par un rendez-vous du
+    jour arrivé avant 11 h ; null quand rien ne change. */
+export function questionFermeeParUnRendezVous(p: PropositionDuMatin | null | undefined, rdvsDuJour: readonly RdvDuMatin[]): PropositionDuMatin | null {
+  if (!p || p.etat !== 'proposee') return null;
+  const avant = premierAvant(rdvsDuJour);
+  if (!avant) return null;
+  const m = minuteDuRdv(avant.time);
+  return { ...p, etat: 'refusee', motif: `Un rendez-vous est arrivé avant 11 h (${m === null ? 'heure à revoir' : heureDuMatin(m)}) : l’équipe vient à ${HEURE_HABITUELLE} h.` };
+}
 /* ⟨/equipe-du-matin⟩ */
 
 /* ⟨arret-d-avance⟩ */
@@ -693,7 +761,11 @@ async function lignesDeLaJournee(sb: Sb, rdvs: readonly (RdvDuMatin & { id: stri
     for (const l of (data ?? []) as { id: string; data: Record<string, unknown> }[]) fiches.set(l.id, l.data ?? {});
   }
   for (let i = 0; i < idsPrestations.length; i += 200) {
-    const { data } = await sb.from('services').select('id, data').in('id', idsPrestations.slice(i, i + 200));
+    /* `catalog_services` : la table `services` n'existe pas, et l'erreur se
+       taisait. Jusqu'au 2 décembre 2026, la journée partait sans une seule
+       prestation (l'heure et la cliente seules). */
+    const { data, error } = await sb.from('catalog_services').select('id, data').in('id', idsPrestations.slice(i, i + 200));
+    if (error) console.error('equipe-du-matin: prestations', error.message);
     for (const l of (data ?? []) as { id: string; data: Record<string, unknown> }[]) prestations.set(l.id, String(l.data?.name ?? ''));
   }
   return rdvs.map((r) => {
@@ -709,7 +781,7 @@ async function lignesDeLaJournee(sb: Sb, rdvs: readonly (RdvDuMatin & { id: stri
 
 /* ── ENVOYER : par la salle d'attente, ou d'ici quand le facteur se tait ── */
 type Depot = {
-  id: string; branchId: string; jour: string; genre: 'planning' | 'accord' | 'arrivee';
+  id: string; branchId: string; jour: string; genre: 'planning' | 'accord' | 'arrivee' | 'nouveau';
   staffId: string; numero: string; modele: string; composants: unknown[]; texteAuFil: string;
 };
 type IssueDuDepot = 'depose' | 'deja' | 'arrete' | 'envoye' | 'echec';
@@ -855,6 +927,58 @@ async function passage(sb: Sb, o: { maintenantMs: number; force: boolean; modele
   return { version: VERSION, jour, passage: 'fait', salle: salleOuverte, compte, parBranche };
 }
 
+/* ── ③ LE NOUVEAU RENDEZ-VOUS DU JOUR (2 décembre 2026) ──
+   La base l'appelle (0270) dès qu'un rendez-vous DEVIENT un rendez-vous du
+   jour. Il se juge sur ce que la base garde à l'instant : un appel en retard
+   ou en double ne fait rien de faux (un dépôt par rendez-vous et par
+   personne). */
+async function previensDuNouveau(sb: Sb, o: { maintenantMs: number; apptId: string; modeles: Modeles; meta: Meta }): Promise<Record<string, unknown>> {
+  const jour = jourDeCotonou(o.maintenantMs);
+  const dire = (nouveau: string, plus: Record<string, unknown> = {}) => ({ version: VERSION, jour, apptId: o.apptId, nouveau, ...plus });
+  const { data: lu, error: errLu } = await sb.from('appointments').select('id, data').eq('id', o.apptId).maybeSingle();
+  if (errLu) throw new Error(`rendez-vous : ${errLu.message}`);
+  const rdv = lu ? { ...((lu.data ?? {}) as Record<string, unknown>), id: String(lu.id) } as RdvDuMatin & { id: string } : null;
+  const v = jugeLeNouveau({ rdv, maintenantMs: o.maintenantMs });
+  if (!v.part) return dire(v.pourquoi);
+  if (!o.modeles.planning) return dire('sans-modele');
+  const docs = await litLesDocuments(sb);
+  const reglagesMaison = objet(docs.get('mnd_settings'));
+  const reglages = reglagesDuMatin(reglagesMaison.equipeDuMatin);
+  if (!reglages.actif) return dire('eteint');
+  const ids = [...new Set([...reglages.destinataires.map((d) => d.staffId), reglages.decideur].filter(Boolean))];
+  const equipe = await litLEquipe(sb, ids);
+  const rdvs = await litLesRdvsDuJour(sb, jour);
+  const branchId = String(rdv!.branchId ?? '');
+  const plan = planDuMatin({
+    jour, reglages, equipe, rdvs, hours: reglagesMaison.hours, exceptions: docs.get('mnd_horaires_exceptions'), planning: docs.get('mnd_planning'),
+  }).find((p) => p.branchId === branchId);
+  if (!plan) return dire('personne-dans-sa-branche');
+  if (!plan.ouvert) return dire('ferme');
+  const duJour = rendezVousDuJour(rdvs, jour, branchId);
+  /* La question « 9 h ou 10 h » encore ouverte se ferme : un rendez-vous est là avant 11 h. */
+  let questionFermee = false;
+  if (questionFermeeParUnRendezVous(laPropositionDe(etatDuMatin(docs.get(CLE_DE_L_ETAT)), jour, branchId), duJour)) {
+    questionFermee = await changeLEtat(sb, (e) => {
+      const f = questionFermeeParUnRendezVous(laPropositionDe(e, jour, branchId), duJour);
+      return f ? avecLaProposition(e, f) : null;
+    });
+  }
+  if (plan.planning.length === 0) return dire('personne', { questionFermee, sautes: plan.sautes });
+  const liste = listeDuJour(marqueLeNouveau(await lignesDeLaJournee(sb, aVenirAvecLeNouveau(duJour, rdv!.id, o.maintenantMs))));
+  const salleOuverte = facteurVivant(objet(docs.get('mnd_facteur')).vuLe, o.maintenantMs);
+  const avance = await litLesArretsEtLesPauses(sb);
+  const compte: Record<string, number> = {};
+  for (const q of plan.planning) {
+    const vN = variablesDuNouveau({ appel: q.appel, jour, liste });
+    const issue = await depose(sb, {
+      id: idDuNouveau(jour, rdv!.id, q.staffId), branchId, jour, genre: 'nouveau', staffId: q.staffId, numero: q.numero,
+      modele: o.modeles.planning, composants: composantsDuCorps(vN), texteAuFil: texteDuPlanning(vN, DEVISE),
+    }, { avance, salleOuverte, meta: o.meta });
+    compte[issue] = (compte[issue] ?? 0) + 1;
+  }
+  return dire('parti', { compte, questionFermee, salle: salleOuverte });
+}
+
 /* ── ② LA RÉPONSE : « À 9 h » ou « À 10 h » ── */
 type Reponse = { ok: boolean; motif?: string; heure?: number; noms?: string[]; code?: string };
 async function reponds(
@@ -991,6 +1115,11 @@ Deno.serve(async (req) => {
   try {
     /* LA CLÉ SERVICE : le cron (le passage) ou le webhook (un bouton). */
     if (service && memeCle(cleRecue, service)) {
+      if (corps.geste === 'nouveau') {
+        const apptId = String(corps.apptId ?? '').trim();
+        if (!apptId) return json({ erreur: 'le rendez-vous manque' }, 400);
+        return json(await previensDuNouveau(sb, { maintenantMs, apptId, modeles, meta }));
+      }
       if (corps.geste === 'repondre') {
         const numero = String(corps.numero ?? '');
         if (!numero) return json({ erreur: 'le numéro manque' }, 400);
