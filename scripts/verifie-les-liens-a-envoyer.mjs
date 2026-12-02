@@ -129,7 +129,9 @@ try {
   const fiche = lis('src/apps/trone/routes/clients/Customers.tsx');
   const vitrine = lis('src/apps/trone/routes/clients/Vitrine.tsx');
   const branche = [
-    ['le menu Créer porte « Lien de réservation » en tête de Clientèle', /nom: 'Clientèle',\s*entrees: \[\s*\{ id: 'liens', label: 'Lien de réservation'/.test(menu)],
+    /* 1er décembre 2026 (« La prochaine action », C03) : le rendez-vous passe en tête de Clientèle,
+       le lien de réservation reste dans le groupe, juste après. */
+    ['le menu Créer porte « Lien de réservation » dans Clientèle, après le rendez-vous', /nom: 'Clientèle',\s*entrees: \[[\s\S]{0,600}?\{ id: 'rdv'[\s\S]{0,600}?\{ id: 'liens', label: 'Lien de réservation'/.test(menu)],
     ['la barre monte la fenêtre', /onLiens=\{\(\) => setLiensOuverts\(true\)\}/.test(barre) && /<LiensAEnvoyer surFermer=/.test(barre)],
     ['la fiche l’ouvre avec son appel et son numéro', /<LiensAEnvoyer\s+appel=\{/.test(fiche) && /numero=\{client\.phone/.test(fiche)],
     ['une fiche d’enfant ne prête pas son prénom (voix du numéro)', /ficheDEnfant = !parleSurCeNumero\(client, 'phone', todayISO\(\)\)\s*\|\| muetteSousSonPayeur\(/.test(fiche) && /appelDuLien = ficheDEnfant \? ''/.test(fiche)],
