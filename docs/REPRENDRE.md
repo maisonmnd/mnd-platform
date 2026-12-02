@@ -77,7 +77,7 @@ Maquette « Le chemin du règlement » (https://claude.ai/artifact/U5kekiAppBHnA
   - les bancs de la page sont recalés sur la forme nouvelle, sans changer leurs regex. Ceux qui étaient déjà rouges le restent : la bascule, la consultation ouverte, les besoins, « À faire » des relances, mnd-pay.
 - **Rouges venus de P2, pas de cette page** : `verifie-la-trace-du-moyen` (la Caisse) et `banc-la-caisse-simplifiee`, avec 16 échecs dans Chrome (« Encaisser 8 000 F », « Qui encaisse ? »). Signalés à mnd-platform-e3, qui tient la Caisse.
 
-## LES PORTES DU PAIEMENT, P2 : « ENCAISSER » OUVRE SA VENTE — 2 décembre 2026 (Trône seul ; aucun SQL, aucune fonction, aucun secret)
+## LES PORTES DU PAIEMENT, P2 : « ENCAISSER » OUVRE SA VENTE — 2 décembre 2026, EN LIGNE (Trône build 20261202144519 @ 8e5ba90aa, gh-pages trone 3e2aa70e8, 596/596, servi à 14:48Z par l'agent de mnd-platform-61 avec A8/A10 ; « Qui encaisse » lu au servi ; aucun SQL, aucune fonction, aucun secret)
 
 « Il y a combien d'endroits où on peut effectuer un paiement ? Comment simplifier le tout » (Yéman, 1er déc.). Réponse et proposition sur la page https://claude.ai/artifact/5Pxy947fL9UqqgmFdM8pDn (43 endroits où l'argent entre, 145 accès ; dix chantiers, huit décisions). Ses réponses (collection `decisions`, 2 déc.) : « construis » P2 à P7, P9, P10 ; « plus tard » P8 ; D1, D2, D4 à D8 « oui » ; **D3 « changer » : FedaPay, Tap & Go et MoMoPay RESTENT** (« on revoit ça quand on aura tout fini »). P6, P7 et P9 attendent la maquette https://claude.ai/artifact/RL9nsdpEWdzLQBLskjQxoE (choix M01 à M12).
 
