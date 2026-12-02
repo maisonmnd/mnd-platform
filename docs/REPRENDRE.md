@@ -2,7 +2,7 @@
 
 État au 15 août 2026. À lire en premier dans une nouvelle session.
 
-## « C'EST FAIT » SUR AUJOURD'HUI, « C'EST FAIT » ET « SUPPRIMER » SUR DEMANDES — 2 décembre 2026, PAS ENCORE EN LIGNE (le Trône seul ; aucun SQL : la RLS `docs_staff_*` couvre le document neuf `mnd_actions_faites`, `demandes_maison` couvre la marque ; aucune fonction)
+## « C'EST FAIT » SUR AUJOURD'HUI, « C'EST FAIT » ET « SUPPRIMER » SUR DEMANDES — 2 décembre 2026, EN LIGNE (Trône build 20261202082446 @ dfe6c4dfe, avec « Carnet » de 8f ; gh-pages trone 440903f04, 586/586, servi à 08:3xZ ; publié sur-le-champ : Yéman, « Ne fais plus rien partir la nuit. Tu publies immédiatement » ; aucun SQL : la RLS `docs_staff_*` couvre le document neuf `mnd_actions_faites`, `demandes_maison` couvre la marque ; aucune fonction)
 
 « Sur cette page mettre Répondre ou C'est fait » (Yéman, devant Aujourd'hui : 62 lignes en retard, des messages de 39 jours, des rendez-vous d'octobre jamais clos) ; puis, sur Demandes, « finir ou supprimer une demande » (des essais : Essai Maison, Yems, brice, Brice 2).
 
