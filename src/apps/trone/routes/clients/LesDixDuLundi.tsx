@@ -8,6 +8,7 @@ import { DEVISE_COMPLETE } from '../../../../shared/identite';
 import { prenomDUsage } from '../../../../shared/civilite';
 import { lienWaMe } from '../../../../shared/conversations';
 import { estDiaspora } from '../../../../shared/clients-pur';
+import { useClients } from '../../../../shared/clients';
 import { estAReprogrammer } from '../../../../shared/a-reprogrammer-pur';
 import { fondeLaCouronne } from '../../../../shared/catalogue-pur';
 import { nomEtEnClair } from '../../../../shared/en-clair-pur';
@@ -17,9 +18,9 @@ import { documentDescendu, quandDocumentDescendu, quandTablePrete, tablePrete } 
 import { lisLAssistant } from '../../../../shared/assistant-lecture-pur';
 import { estActif, ligneALaMain, ligneDeNotification, plusJours, type Situation } from '../../../../shared/gerard-pur';
 import {
-  CLE_DES_DIX_DU_LUNDI, MOTIF_DIT, PLUS_TARD_JOURS, RAISON_HORS_DITE, bilanDuLundi, choisisLesDix, cleDeLaListe, documentDuLundiLu,
-  ecarteesParLesListes, encaisseDesRdvs, etatDeLaLigne, figeLaListe, leBonSoin, lundiDeLaSemaine, poseLeGeste, pourquoiElle,
-  retireLeGeste, retourDuContact, semaineIso,
+  CLE_DES_DIX_DU_LUNDI, MOTIF_DIT, PLUS_TARD_JOURS, RAISON_HORS_DITE, SANS_ACCORD_DIT, SANS_ACCORD_LONG, bilanDuLundi, choisisLesDix, cleDeLaListe,
+  documentDuLundiLu, ecarteesParLesListes, encaisseDesRdvs, etatDeLaLigne, figeLaListe, leBonSoin, lundiDeLaSemaine, poseLeGeste, pourquoiElle,
+  reservesDuRegistre, retireLeGeste, retourDuContact, semaineIso,
   type EtatDuLundi, type GesteDuLundi, type LigneDuLundi, type ListeDuLundi, type RaisonHors, type RdvDuRetour, type Retour,
 } from '../../../../shared/les-dix-du-lundi-pur';
 import { lesDixDuLundiStore, useLesDixDuLundi } from '../../../../shared/les-dix-du-lundi';
@@ -44,7 +45,12 @@ import './les-dix-du-lundi.css';
    « ENVOYER » est le geste de Perle, à l'identique : WhatsApp s'ouvre sur le
    message déjà écrit et la ligne `ligneALaMain` s'écrit au journal ; pour
    une cliente de Ma Couronne, la notification se dépose en salle d'attente
-   et le facteur la porte à son heure. Perle en pause : rien ne part. */
+   et le facteur la porte à son heure. Perle en pause : rien ne part.
+
+   SANS ACCORD (1er décembre 2026) : l'endormie sans Ma Couronne ni accord
+   des nouvelles entre, à la main seulement ; toute ligne qui part ainsi le
+   dit d'un mot à côté du motif. Son refus et le STOP de ses numéros se
+   lisent sur le registre ENTIER (`useClients`, pas la seule branche). */
 
 const TABLES = ['clients', 'appointments', 'envois', 'invoices'] as const;
 /** Les abonnements de Ma Couronne se lisent à part : on les attend au plus tant de millisecondes avant de figer. */
@@ -91,6 +97,9 @@ export default function LesDixDuLundi({ reglages, moi }: PropsDUneVue) {
   /* La lecture de Perle, au jour du salon (le cerveau de la page lit le jour du poste). */
   const cerveau = useMemo(() => lisLAssistant({ ...entrees, aujourdhui: jour, maintenantMs: Date.now() }), [entrees, jour]);
   const ficheDe = useMemo(() => new Map(cerveau.fiches.map((f) => [f.id, f])), [cerveau]);
+  /* Ce que la fiche brute dit de l'accord : son refus, le STOP d'un de ses numéros (tout le registre). */
+  const [registre] = useClients();
+  const reserveDe = useMemo(() => reservesDuRegistre(registre), [registre]);
   const encaisse = useMemo(() => encaisseDesRdvs(entrees.rdvs, entrees.pieces), [entrees.rdvs, entrees.pieces]);
   const rdvsDe = useMemo(() => {
     const m = new Map<string, Appointment[]>();
@@ -121,11 +130,11 @@ export default function LesDixDuLundi({ reglages, moi }: PropsDUneVue) {
         apporteXof,
       };
     }).filter((x): x is NonNullable<typeof x> => !!x);
-    const choix = choisisLesDix(candidates, { aujourdhui: jour, eteintes: cerveau.ctx.eteintes, ecartees: ecarteesParLesListes(doc, branch.id, jour) });
+    const choix = choisisLesDix(candidates, { aujourdhui: jour, eteintes: cerveau.ctx.eteintes, ecartees: ecarteesParLesListes(doc, branch.id, jour), reserveDe });
     lesDixDuLundiStore.set((prev) => figeLaListe(documentDuLundiLu(prev), {
       branchId: branch.id, semaine, lundi, figeeLe: new Date().toISOString(), lignes: choix.lignes, vivier: choix.vivier, hors: choix.hors,
     }));
-  }, [pret, abonnementsLus, liste, entrees.clients, ficheDe, rdvsDe, encaisse, jour, cerveau.ctx.eteintes, doc, branch.id, semaine, lundi]);
+  }, [pret, abonnementsLus, liste, entrees.clients, ficheDe, rdvsDe, encaisse, jour, cerveau.ctx.eteintes, doc, branch.id, semaine, lundi, reserveDe]);
 
   /* ── LE RETOUR D'UNE LIGNE CONTACTÉE ── */
   const retourDe = (l: LigneDuLundi): Retour | null => {
@@ -200,7 +209,7 @@ export default function LesDixDuLundi({ reglages, moi }: PropsDUneVue) {
             <ol className="trc-auj__liste trc-dix__liste">
               {lignes.map((l, i) => {
                 const f = ficheDe.get(l.clientId);
-                const e: EtatDuLundi = etatDeLaLigne(l, f, { aujourdhui: jour, eteintes: cerveau.ctx.eteintes, placesDe: (id) => cerveau.ctx.placesDe(id) });
+                const e: EtatDuLundi = etatDeLaLigne(l, f, { aujourdhui: jour, eteintes: cerveau.ctx.eteintes, reserveDe, placesDe: (id) => cerveau.ctx.placesDe(id) });
                 const retour = retourDe(l);
                 const ouvert = ouverte === l.clientId;
                 const siens = rdvsDe.get(l.clientId) ?? [];
@@ -229,6 +238,7 @@ export default function LesDixDuLundi({ reglages, moi }: PropsDUneVue) {
                         <span className="trc-dix__rang" aria-hidden="true">{i + 1}</span>
                         <span className="trc-auj__qui">{nomDe(l.clientId)}</span>
                         <span className={`trc-auj__motif${l.motif === 'une-venue' ? ' trc-auj__motif--cuivre' : ''}`}>{MOTIF_DIT[l.motif]}</span>
+                        {s?.aLaMainSeulement && <span className="trc-dix__sans-accord" title={SANS_ACCORD_LONG}>{SANS_ACCORD_DIT}</span>}
                         <span className="trc-dix__dernier">{`${derniere ? apptLabel(derniere, byId) : 'Son dernier rituel'} · ${dateCourte(l.derniereVenue)}`}</span>
                       </button>
                       <span className="trc-auj__fin">
@@ -255,7 +265,7 @@ export default function LesDixDuLundi({ reglages, moi }: PropsDUneVue) {
                               <span className="trc-ger__pied"><TexteFon texte={DEVISE_COMPLETE} /></span>
                             </div>
                             <small className="trc-ger__doux">
-                              {s.canal === 'couronne' ? 'Ma Couronne : la notification part à l’heure de la salle.' : 'WhatsApp, à la main : « Envoyer » ouvre le message déjà écrit et le note au journal de Perle.'}
+                              {s.canal === 'couronne' ? 'Ma Couronne : la notification part à l’heure de la salle.' : `${s.aLaMainSeulement ? `${SANS_ACCORD_LONG} ` : 'WhatsApp, à la main : '}« Envoyer » ouvre le message déjà écrit et le note au journal de Perle.`}
                             </small>
                           </div>
                         ) : (

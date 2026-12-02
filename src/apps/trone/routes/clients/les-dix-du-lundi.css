@@ -26,6 +26,11 @@
   border: 1px solid var(--indigo-100); border-radius: 3px; font-size: 12.5px; font-weight: 500; color: var(--indigo-500);
   font-variant-numeric: tabular-nums;
 }
+/* « Sans accord » (1er décembre 2026) : à côté du motif, discret, jamais en cuivre. */
+.trc-dix__sans-accord {
+  padding: 2px 8px; border: 1px dashed var(--indigo-100); border-radius: 3px;
+  color: var(--indigo-500); font-size: 12px; font-weight: 500; white-space: nowrap;
+}
 .trc-dix__dernier { flex: 1 1 200px; min-width: 0; font-size: 13px; color: var(--ink-soft); overflow-wrap: anywhere; }
 .trc-dix__resume { display: flex; flex-wrap: wrap; gap: 2px 18px; padding: 0 14px 10px 56px; font-size: 13px; color: var(--indigo-500); }
 .trc-dix__resume > span { min-width: 0; overflow-wrap: anywhere; }

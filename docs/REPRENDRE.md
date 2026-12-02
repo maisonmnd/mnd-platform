@@ -354,6 +354,16 @@ Choix C10 et C11 de la maquette 1WmmpHvEWDaaiXe9G1e5mm, et sa correction : « +R
 
 « Construis B1, B2, B3 et B6 », puis « Construis aussi A1, A3 et A7 » (Yéman). Chaque point a sa section ci-dessous. A1 (sauvegarde hors de Supabase, 0254 réservée), A3 (écritures qui ne changent rien, 0255 réservée) et la saison « Retour au pays » de B6 sont encore en construction à l'heure de ces lignes.
 
+## LES ENDORMIES SANS ACCORD, À LA MAIN (AUDIT B2 · 1, choix du 1er décembre 2026) — construit le 2 décembre 2026 ; le Trône seul
+
+« Leur écrire à la main » (Yéman, carte B2 · 1 de sa page de réglages). Remplace le choix du 27 octobre 2026, qui laissait dehors l'endormie (150 jours et plus) sans Ma Couronne ni accord des nouvelles.
+
+- **Ce qui change** : dans « Les dix du lundi » (`shared/les-dix-du-lundi-pur.ts`, `routes/clients/LesDixDuLundi.tsx`), elle entre au rang, sur WhatsApp, À LA MAIN SEULEMENT (`canalDuLundi`, `endormieSansAccord`) : le bouton ouvre le lien wa.me sur le téléphone de l'équipe, et la ligne `ligneALaMain` (`statut: 'à-la-main'`, sans colis) ne passe jamais par le facteur ni par Meta. La ligne dit « Sans accord » à côté du motif ; le panneau le redit. Toute ligne qui part à la main sans accord (une-venue et en retard comprises) porte ce mot.
+- **Les garde-fous** : jamais une fiche en STOP ni après un « Non merci » (`nouvelles.oui === false`, raison `refus`) ; jamais quand un de ses numéros (premier ou second) a dit STOP sur une autre fiche (`numerosEnStopDe` d'A9, lu sur le registre ENTIER par `reservesDuRegistre`, raison `numero-en-stop`) ; jamais sans numéro. Sans la fiche brute, la règle échoue fermée : elle reste dehors. Le refus et le STOP du numéro se relisent à l'écran (une ligne figée lundi se tait si elle a dit non depuis).
+- **Inchangé** : trois relances d'endormie au plus, six semaines d'écart, 14 jours entre deux messages, deux nouvelles par mois, « plus tard », « pas joignable », les 4 places des une-venue. Perle hors des dix ne bouge pas (`canalDe`, `RELANCES_A_LA_MAIN`, `partSeule` intacts) ; ni relance automatique, ni modèle WhatsApp.
+- **Quand** : la liste de la semaine en cours reste figée ; les endormies sans accord entrent à la prochaine liste (lundi 7 décembre 2026). Le compte « rien ne peut lui parvenir » d'une liste figée avant garde les anciennes endormies sous ce libellé.
+- **Banc** : `verifie-les-dix-du-lundi` 67, `--prouve` 55 (dix pannes neuves : la règle ouverte, la règle du 27 octobre, le « Non merci », le numéro et le second numéro en STOP, le registre, sans numéro, en STOP, la marque, le mot ; deux contrôles neufs : le registre entier, le mot à l'écran) ; `verifie-le-stop-qui-tient` 56/56 ; typecheck 0.
+
 ## LA GAMME AU BON MOMENT (AUDIT B7) — construite le 1er décembre 2026, posée sur A6 et A11 ; mise en ligne avec eux : `regler-la-seance` 2026-12-01-d (Verify JWT non), puis le Trône et le portail ; aucun SQL, aucun secret, aucun modèle Meta
 
 « Proposer le produit de la recette du soin du jour, ou celui qu'elle a acheté il y a quelques semaines et qui doit être fini. Au fauteuil comme sur la page « Régler ». Proposer aussi l'hydratation aux habituées du shampoing » (audit B7, « construis »).

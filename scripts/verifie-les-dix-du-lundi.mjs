@@ -11,6 +11,12 @@ import { pathToFileURL } from 'node:url';
    pret, le bon soin ; le resultat en francs ; et la deuxieme visite proposee
    au fauteuil des la premiere.
 
+   1er decembre 2026 (carte B2 · 1, « Leur ecrire a la main ») : l endormie
+   sans Ma Couronne ni accord des nouvelles entre, a la main seulement, et la
+   ligne le dit ; jamais en STOP, jamais apres un « Non merci », jamais quand
+   un de ses numeros a dit STOP sur une autre fiche (la regle d A9), jamais
+   sans numero ; sans sa fiche brute, elle reste dehors.
+
    Deux parties :
      1. les regles (src/shared/les-dix-du-lundi-pur.ts et
         la-deuxieme-visite-pur.ts), rejouees sur des fiches fabriquees, et
@@ -115,15 +121,54 @@ function epreuves({ dix, g, v }) {
   ]);
   egal('« de passage » pose par la machine (une seule venue) entre : Perle l ecarte (ecartee), la liste non', 'une-venue',
     juge(cand(fiche({ ecartee: true }), { passagePose: false })));
-  /* Le canal, celui de Perle */
-  egal('une seule venue sans accord : a la main sur WhatsApp ; endormie sans Ma Couronne ni accord : rien ne lui parvient ; sans numero : rien', [
-    'une-venue', 'hors:sans-canal', 'endormie', 'endormie', 'hors:sans-canal',
+  /* Le canal, celui de Perle ; et l endormie sans accord, a la main (choix du 1er decembre 2026) */
+  const libre = () => 'aucune';
+  const dort = (o2 = {}) => fiche({ ...deux(200, 42), ...o2 });
+  egal('une seule venue sans accord : a la main ; endormie sans Ma Couronne ni accord : ENTRE quand sa fiche brute est lue, dehors sans elle ou fiche inconnue (la regle echoue fermee) ; Ma Couronne ; accord ; sans numero : rien', [
+    'une-venue', 'endormie', 'hors:sans-canal', 'hors:sans-canal', 'endormie', 'endormie', 'hors:sans-canal',
   ], [
     juge(cand(fiche())),
-    juge(cand(fiche({ ...deux(200, 42) }))),
-    juge(cand(fiche({ ...deux(200, 42), couronne: true }))),
-    juge(cand(fiche({ ...deux(200, 42), accord: true }))),
+    juge(cand(dort()), { reserveDe: libre }),
+    juge(cand(dort())),
+    juge(cand(dort()), { reserveDe: () => undefined }),
+    juge(cand(dort({ couronne: true }))),
+    juge(cand(dort({ accord: true }))),
     juge(cand(fiche({ telephone: false }))),
+  ]);
+  /* Les garde-fous de l endormie sans accord */
+  const reg = dix.reservesDuRegistre([
+    { id: 'c1', phone: '+229 01 97 00 00 01' },
+    { id: 'nm', phone: '0197000002', nouvelles: { oui: false, par: 'comptoir', le: A } },
+    { id: 'st', phone: '0197000003', nouvelles: { oui: false, par: 'stop', le: A } },
+    { id: 'ns', phone: '97 00 00 03' },
+    { id: 'n2', phone: '0197000009', phone2: '+229 01 97 00 00 03' },
+    { id: 'lv', phone: '0197000004', nouvelles: { oui: true, par: 'stop', le: A } },
+  ]);
+  egal('sa reserve, lue sur la fiche brute : rien ; « Non merci » ; STOP ; le meme numero en STOP sur une autre fiche (autre ecriture) ; son second numero en STOP ; un STOP leve ; une fiche inconnue',
+    ['aucune', 'refus', 'refus', 'numero-en-stop', 'numero-en-stop', 'aucune', null],
+    [reg('c1'), reg('nm'), reg('st'), reg('ns'), reg('n2'), reg('lv'), reg('zz') ?? null]);
+  egal('l endormie sans accord : en STOP, jamais ; « Non merci », jamais ; son numero a dit STOP ailleurs, jamais ; sans numero, jamais ; par le registre : elle entre, celle au numero en STOP non', [
+    'hors:stop', 'hors:refus', 'hors:numero-en-stop', 'hors:sans-canal', 'endormie', 'hors:numero-en-stop', 'hors:refus',
+  ], [
+    juge(cand(dort({ stop: true })), { reserveDe: libre }),
+    juge(cand(dort()), { reserveDe: () => 'refus' }),
+    juge(cand(dort()), { reserveDe: () => 'numero-en-stop' }),
+    juge(cand(dort({ telephone: false })), { reserveDe: libre }),
+    juge(cand(dort({ id: 'c1' })), { reserveDe: reg }),
+    juge(cand(dort({ id: 'ns' })), { reserveDe: reg }),
+    juge(cand(dort({ id: 'nm' })), { reserveDe: reg }),
+  ]);
+  egal('l endormie sans accord garde toutes les regles : trois relances, six semaines, quatorze jours, deux nouvelles par mois, plus tard, pas joignable, enfant du foyer, jamais pour elle', [
+    'hors:endormie-assez', 'hors:recemment', 'hors:recemment', 'hors:plafond', 'hors:plus-tard', 'hors:injoignable', 'hors:enfant', 'hors:jamais',
+  ], [
+    juge(cand(dort({ traces: [1, 2, 3].map((k) => ({ quand: `${moins(A, 50 * k)}T09:00:00.000Z`, genre: 'endormie', modele: 'endormie' })) })), { reserveDe: libre }),
+    juge(cand(dort({ traces: [{ quand: `${moins(A, 30)}T09:00:00.000Z`, genre: 'endormie', modele: 'endormie' }] })), { reserveDe: libre }),
+    juge(cand(dort({ dernierMessageHorsService: moins(A, 10) })), { reserveDe: libre }),
+    juge(cand(dort({ traces: [{ quand: `${moins(A, 29)}T09:00:00.000Z`, genre: 'envie', modele: 'envie' }, { quand: `${moins(A, 15)}T09:00:00.000Z`, genre: 'noel', modele: 'fetes' }] })), { reserveDe: libre }),
+    juge(cand(dort()), { reserveDe: libre, ecartees: new Map([['c1', 'plus-tard']]) }),
+    juge(cand(dort()), { reserveDe: libre, ecartees: new Map([['c1', 'injoignable']]) }),
+    juge(cand(dort({ enfantDuFoyer: true })), { reserveDe: libre }),
+    juge(cand(dort({ jamais: ['endormie'] })), { reserveDe: libre }),
   ]);
   /* Les silences et les ecarts de Perle */
   egal('silences : souci ouvert, somme due, jamais pour elle, situation eteinte', ['hors:silence', 'hors:silence', 'hors:jamais', 'hors:eteinte'], [
@@ -163,6 +208,10 @@ function epreuves({ dix, g, v }) {
   egal('peu d autres : les une-venue prennent les places restantes', [10, 7], [l2.lignes.length, l2.lignes.filter((x) => x.venues === 1).length]);
   egal('les raisons de celles restees dehors se comptent', { diaspora: 1, enfant: 1 },
     dix.choisisLesDix([cand(fiche({ id: 'd' }), { diaspora: true }), cand(fiche({ id: 'e', enfantDuFoyer: true }))], { aujourdhui: A }).hors);
+  const dorm = Array.from({ length: 8 }, (_, k) => cand(dort({ id: `d${k}` }), {}, 90000 + 1000 * k));
+  const l3 = dix.choisisLesDix([...une, ...dorm], { aujourdhui: A, reserveDe: libre });
+  egal('les endormies sans accord entrent au rang ; les quatre places des une-venue tiennent ; au-dela des dix, comptees', [10, 4, 6, 6],
+    [l3.lignes.length, l3.lignes.filter((x) => x.venues === 1).length, l3.lignes.filter((x) => x.motif === 'endormie').length, l3.hors['hors-des-dix']]);
 
   /* Le message, celui de Perle mot pour mot */
   const places = [{ iso: g.plusJours(A, 2), heure: '10:00' }, { iso: g.plusJours(A, 3), heure: '14:30' }];
@@ -179,6 +228,22 @@ function epreuves({ dix, g, v }) {
   vrai('endormie : ses mois sans venir, sur Ma Couronne, comme Perle', memeQuePerle(fiche({ ...deux(200, 42), couronne: true }), 'endormie'));
   const sMain = dix.situationDuLundi(fiche(), 'une-venue', { aujourdhui: A, placesDe: () => places });
   vrai('sans accord des nouvelles : a la main seulement, sur WhatsApp', sMain && sMain.canal === 'whatsapp' && sMain.aLaMainSeulement === true);
+  vrai('endormie avec l accord : WhatsApp, comme Perle, sans marque', memeQuePerle(dort({ accord: true }), 'endormie')
+    && !dix.situationDuLundi(dort({ accord: true }), 'endormie', { aujourdhui: A, placesDe: () => places }).aLaMainSeulement);
+  const sDort = dix.situationDuLundi(dort(), 'endormie', { aujourdhui: A, placesDe: () => places, reserveDe: libre });
+  const sCour = dix.situationDuLundi(dort({ couronne: true }), 'endormie', { aujourdhui: A, placesDe: () => places });
+  vrai('l endormie sans accord : le message « endormie » de Perle mot pour mot, sur WhatsApp, a la main seulement, dit dans son pourquoi',
+    !!sDort && !!sCour && sDort.texte === sCour.texte && sDort.modele === 'endormie' && sDort.canal === 'whatsapp' && sDort.aLaMainSeulement === true
+      && sDort.pourquoi.some(([k, x]) => k === 'Accord des nouvelles' && /à la main seulement/.test(x)));
+  vrai('… jamais Meta seule : partSeule la refuse, meme son modele approuve', !!sDort && !g.partSeule(sDort, { mode: 'ouvert', approuves: [g.MODELES_DE_GERARD.endormie.nom] }));
+  vrai('… sans sa fiche brute, aucun message ne se prepare ; Perle, elle, ne lui ecrit toujours pas',
+    dix.situationDuLundi(dort(), 'endormie', { aujourdhui: A, placesDe: () => places }) === null && g.situationDuJour(dort(), ctxPerle) === null && g.canalDe(dort(), 'endormie') === null);
+  vrai('le mot de la ligne : court, en clair', dix.SANS_ACCORD_DIT === 'Sans accord' && /accord des nouvelles/.test(dix.SANS_ACCORD_LONG) && /à la main seulement/.test(dix.SANS_ACCORD_LONG));
+  const lDortMain = g.ligneALaMain(sDort, { branchId: 'b', aujourdhui: A, maintenantIso: `${A}T09:30:00.000Z`, prenom: 'A' });
+  const tDort = g.tracesDesEnvois([lDortMain]).get('c1') ?? [];
+  vrai('« Envoye » pour l endormie sans accord : la ligne a la main, sans colis (le facteur ne la porte pas), genre endormie ; elle compte pour les six semaines',
+    lDortMain.canal === 'wa-main' && lDortMain.statut === 'à-la-main' && lDortMain.genre === 'endormie' && !lDortMain.colis && tDort.length === 1
+      && dix.cequiLaTait(dort({ traces: tDort }), 'endormie', { aujourdhui: g.plusJours(A, 20), reserveDe: libre }) === 'recemment');
 
   /* « Envoye » compte pour Perle */
   const ligne = g.ligneALaMain(sMain, { branchId: 'b', aujourdhui: A, maintenantIso: `${A}T09:30:00.000Z`, prenom: 'A' });
@@ -201,6 +266,16 @@ function epreuves({ dix, g, v }) {
     (() => { const e = dix.etatDeLaLigne(lgn, apres, { ...o, aujourdhui: g.plusJours(A, 2) }); return `${e.etat}:${e.raison}`; })(),
     dix.etatDeLaLigne({ ...lgn, geste: { quoi: 'injoignable', le: `${A}T10:00:00Z`, par: 'x' } }, fiche(), o).etat,
     (() => { const e = dix.etatDeLaLigne(lgn, undefined, o); return `${e.etat}:${e.raison}`; })(),
+  ]);
+  const lDort = { clientId: 'c1', motif: 'endormie', derniereVenue: moins(A, 200), venues: 2, apporteXof: 0 };
+  egal('la ligne de l endormie sans accord, rejugee a l ecran : a faire, a la main ; un « Non merci », le STOP de son numero ou son propre STOP depuis lundi la font taire ; sans sa fiche brute, rien ne part', [
+    'a-faire:main', 'tue:refus', 'tue:numero-en-stop', 'tue:stop', 'tue:sans-canal',
+  ], [
+    (() => { const e = dix.etatDeLaLigne(lDort, dort(), { ...o, reserveDe: libre }); return `${e.etat}:${e.situation?.aLaMainSeulement ? 'main' : 'meta'}`; })(),
+    (() => { const e = dix.etatDeLaLigne(lDort, dort(), { ...o, reserveDe: () => 'refus' }); return `${e.etat}:${e.raison}`; })(),
+    (() => { const e = dix.etatDeLaLigne(lDort, dort(), { ...o, reserveDe: () => 'numero-en-stop' }); return `${e.etat}:${e.raison}`; })(),
+    (() => { const e = dix.etatDeLaLigne(lDort, dort({ stop: true }), { ...o, reserveDe: libre }); return `${e.etat}:${e.raison}`; })(),
+    (() => { const e = dix.etatDeLaLigne(lDort, dort(), o); return `${e.etat}:${e.raison}`; })(),
   ]);
 
   /* Le document */
@@ -273,7 +348,17 @@ const PANNES = [
   { nom: 'les quatorze jours oublies', fichier: PUR, r: [["  if (recemment && ecartJours(recemment, A) < ECART_MIN) return 'recemment';\n", '']] },
   { nom: 'l ecart des relances oublie', fichier: PUR, r: [["  if (relance && ecartJours(relance, A) < intervalleDesRelances(A)) return 'recemment';\n", '']] },
   { nom: 'la promesse des deux par mois oubliee', fichier: PUR, r: [["  if (!promesseDe(f, A).tenue) return 'plafond';\n", '']] },
-  { nom: 'l endormie part a la main', fichier: PUR, r: [["  if (!canalDe(f, motif)) return 'sans-canal';\n  return null;", '  return null;']] },
+  { nom: 'sans canal, elle entre quand meme', fichier: PUR, r: [['  return sansCanalDuLundi(f, motif, o.reserveDe);\n}', '  return null;\n}']] },
+  { nom: 'l endormie sans accord reste dehors (la regle du 27 octobre)', fichier: PUR, r: [["  return endormieSansAccord(f, motif) && reserveDe?.(f.id) === 'aucune' ? 'whatsapp' : null;", '  return null;']] },
+  { nom: 'sans sa fiche brute, l endormie sans accord part (la regle echoue ouverte)', fichier: PUR, r: [["reserveDe?.(f.id) === 'aucune' ? 'whatsapp' : null;", "reserveDe?.(f.id) !== 'refus' && reserveDe?.(f.id) !== 'numero-en-stop' ? 'whatsapp' : null;"]] },
+  { nom: 'le « Non merci » oublie (seul le STOP compte)', fichier: PUR, r: [["c.nouvelles.oui === false) return 'refus';", "c.nouvelles.oui === false && c.nouvelles.par === 'stop') return 'refus';"]] },
+  { nom: 'le STOP d un numero sur une autre fiche oublie', fichier: PUR, r: [["    if (cle && numerosEnStop.has(cle)) return 'numero-en-stop';\n", '']] },
+  { nom: 'le second numero n est pas lu', fichier: PUR, r: [['  for (const n of [c.phone, c.phone2]) {', '  for (const n of [c.phone]) {']] },
+  { nom: 'les numeros en STOP ne se lisent plus sur le registre', fichier: PUR, r: [['  const enStop = numerosEnStopDe(fiches);', '  const enStop = new Set<string>();']] },
+  { nom: 'une endormie sans numero part', fichier: PUR, r: [["  motif === 'endormie' && !f.stop && !f.couronne && !f.accord && f.telephone;", "  motif === 'endormie' && !f.stop && !f.couronne && !f.accord;"]] },
+  { nom: 'une endormie en STOP part', fichier: PUR, r: [["  if (f.stop) return 'stop';\n", ''], ["  motif === 'endormie' && !f.stop && !f.couronne", "  motif === 'endormie' && !f.couronne"]] },
+  { nom: 'l endormie sans accord n est plus dite a la main', fichier: PUR, r: [['(aLaMainSeulement(f, motif) || endormieSansAccord(f, motif))', 'aLaMainSeulement(f, motif)']] },
+  { nom: 'le mot de la ligne disparait', fichier: PUR, r: [["export const SANS_ACCORD_DIT = 'Sans accord';", "export const SANS_ACCORD_DIT = '';"]] },
   { nom: 'le motif hors de l ordre de Perle', fichier: PUR, r: [["  if (sansVenir >= ENDORMIE_DES_JOURS) return 'endormie';\n  return venuesDe(f) === 1 ? 'une-venue' : 'retard';", "  if (venuesDe(f) === 1) return 'une-venue';\n  return sansVenir >= ENDORMIE_DES_JOURS ? 'endormie' : 'retard';"]] },
   { nom: 'une cliente a rythme lent passe pour en retard', fichier: PUR, r: [["    if (!c0 || ecartJours(c0.iso, o.aujourdhui) < RELANCE_APRES_CADENCE) return non('pas-en-retard');\n", '']] },
   { nom: 'trois relances d endormie ne suffisent pas', fichier: PUR, r: [["    if (fois.length >= ENDORMIE_FOIS_MAX) return 'endormie-assez';\n", '']] },
@@ -343,6 +428,19 @@ const controles = [
     ok: (s) => s.vue.includes('lienWaMe(cerveau.telDe(s), `${s.texte}\\n${DEVISE_COMPLETE}`)')
       && s.vue.includes('href={lien} target="_blank" rel="noreferrer" onClick={() => noteLEnvoi(l, s)}>Envoyer</a>'),
     casse: (s) => ({ ...s, vue: remplace(s.vue, 'onClick={() => noteLEnvoi(l, s)}>Envoyer</a>', '>Envoyer</a>') }),
+  },
+  {
+    dit: 'l endormie sans accord : sa reserve se lit sur le registre ENTIER (pas la branche), et passe au figement comme a l ecran',
+    ok: (s) => s.vue.includes('const [registre] = useClients();') && s.vue.includes('const reserveDe = useMemo(() => reservesDuRegistre(registre), [registre]);')
+      && s.vue.includes('ecartees: ecarteesParLesListes(doc, branch.id, jour), reserveDe });')
+      && s.vue.includes('etatDeLaLigne(l, f, { aujourdhui: jour, eteintes: cerveau.ctx.eteintes, reserveDe, placesDe:'),
+    casse: (s) => ({ ...s, vue: remplace(s.vue, 'const [registre] = useClients();', 'const registre = entrees.clients;') }),
+  },
+  {
+    dit: 'la ligne dit « Sans accord » a cote du motif quand le message part a la main seulement, et le panneau le redit',
+    ok: (s) => /<span className=\{`trc-auj__motif[^\n]*\{MOTIF_DIT\[l\.motif\]\}<\/span>\n\s*\{s\?\.aLaMainSeulement && <span className="trc-dix__sans-accord" title=\{SANS_ACCORD_LONG\}>\{SANS_ACCORD_DIT\}<\/span>\}/.test(s.vue)
+      && s.vue.includes('${s.aLaMainSeulement ? `${SANS_ACCORD_LONG} ` :') && /\.trc-dix__sans-accord \{[^}]*border-radius: 3px;/.test(s.css),
+    casse: (s) => ({ ...s, vue: remplace(s.vue, '{s?.aLaMainSeulement && <span className="trc-dix__sans-accord" title={SANS_ACCORD_LONG}>{SANS_ACCORD_DIT}</span>}', '') }),
   },
   {
     dit: 'Perle en pause : rien ne part',

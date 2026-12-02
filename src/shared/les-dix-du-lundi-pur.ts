@@ -23,8 +23,25 @@
    due, une relance de Perle de moins de quatre semaines (deux en saison des
    fêtes), un message de la Maison de moins de quatorze jours, la promesse
    des deux nouvelles par mois déjà tenue, et qui ne peut rien recevoir
-   (sans Ma Couronne ni numéro ; l'endormie sans Ma Couronne ni accord des
-   nouvelles : elle ne part pas à la main, choix du 27 octobre 2026).
+   (ni Ma Couronne ni numéro).
+
+   L'ENDORMIE SANS ACCORD, À LA MAIN (choix de Yéman du 1er décembre 2026,
+   carte B2 · 1 : « Leur écrire à la main » ; il remplace celui du
+   27 octobre 2026, qui la laissait dehors). L'endormie sans Ma Couronne ni
+   accord des nouvelles entre, sur WhatsApp, À LA MAIN SEULEMENT : l'équipe
+   l'écrit elle-même par le bouton (le lien wa.me de son téléphone), jamais
+   Meta seule (`aLaMainSeulement`, que `partSeule` refuse). La ligne le dit
+   d'un mot à côté du motif (`SANS_ACCORD_DIT`). Garde-fous : jamais une
+   fiche qui a dit non (`nouvelles.oui === false` : un STOP, ou « Non merci »),
+   jamais une fiche dont un numéro porte un STOP sur une autre fiche (la
+   règle d'A9, `numerosEnStopDe` de peut-on-lui-ecrire-pur, lue sur tout le
+   registre), jamais sans numéro ; toutes les autres règles restent les
+   siennes (trois relances, six semaines, quatorze jours, deux nouvelles par
+   mois, « plus tard », « pas joignable », les quatre places des une-venue).
+   Ce que la fiche de Perle ne porte pas (le refus, le numéro en STOP) vient
+   de la fiche brute (`reservesDuRegistre`) ; sans elle, la règle échoue
+   fermée : l'endormie sans accord reste dehors. Perle, hors des dix, ne
+   change pas (`canalDe` et `RELANCES_A_LA_MAIN` sont intacts).
 
    « DE PASSAGE » : la marque que la machine pose seule sur une tête venue
    une fois (`clienteDePassage`, levée à la deuxième venue) n'écarte PAS :
@@ -44,8 +61,9 @@
    chute entre la première et la deuxième venue est la plus grosse fuite.
 
    LE MESSAGE est celui de Perle, mot pour mot (ses modèles « place » et
-   « endormie », ses variables) ; le canal aussi (`canalDe`) : Ma Couronne
-   d'abord, sinon le bouton WhatsApp, à la main. « Envoyé » écrit au journal
+   « endormie », ses variables) ; le canal aussi (`canalDe`, plus l'endormie
+   sans accord : `canalDuLundi`) : Ma Couronne d'abord, sinon le bouton
+   WhatsApp, à la main. « Envoyé » écrit au journal
    des envois la même ligne que le toucher de Perle (`ligneALaMain`, ou la
    notification `ligneDeNotification`) : elle compte pour les quatorze jours,
    les relances et la promesse des deux par mois.
@@ -66,6 +84,7 @@ import {
 import { apptPaidXof } from './agenda-pur';
 import { invoiceRegleXof } from './finance-pur';
 import { leRituelDOffice, sesProchainsRituels, type VenueDuProchainRituel } from './prochain-rituel-pur';
+import { cleDuNumeroAEcrire, numerosEnStopDe } from './peut-on-lui-ecrire-pur';
 import type { Invoice } from './finance';
 
 /* ── LES RÈGLES CHOISIES ─────────────────────────────────────────────── */
@@ -122,7 +141,8 @@ export type LigneDuLundi = {
 };
 export type RaisonHors =
   | 'essai' | 'archivee' | 'diaspora' | 'passage-pose' | 'locks' | 'enfant' | 'a-reprogrammer' | 'stop' | 'jamais' | 'eteinte'
-  | 'silence' | 'recemment' | 'plafond' | 'plus-tard' | 'injoignable' | 'pas-en-retard' | 'endormie-assez' | 'sans-canal' | 'hors-des-dix';
+  | 'silence' | 'recemment' | 'plafond' | 'plus-tard' | 'injoignable' | 'pas-en-retard' | 'endormie-assez' | 'refus' | 'numero-en-stop'
+  | 'sans-canal' | 'hors-des-dix';
 export const RAISON_HORS_DITE: Record<RaisonHors, string> = {
   essai: 'fiche d’essai', archivee: 'archivée', diaspora: 'de la diaspora (la saison de la diaspora)', 'passage-pose': '« de passage » posé à la main',
   locks: 'locks défaits', enfant: 'enfant d’un foyer (le parent payeur reçoit)', 'a-reprogrammer': 'un rendez-vous à reprogrammer l’attend déjà',
@@ -130,9 +150,15 @@ export const RAISON_HORS_DITE: Record<RaisonHors, string> = {
   eteinte: 'situation éteinte par la direction', silence: 'un souci ouvert ou une somme due', recemment: 'la Maison lui a écrit récemment',
   plafond: 'deux nouvelles ce mois', 'plus-tard': '« plus tard » (90 jours)', injoignable: '« pas joignable » il y a moins de quatre semaines',
   'pas-en-retard': 'son rythme ne la dit pas encore en retard', 'endormie-assez': 'endormie, déjà relancée trois fois',
-  'sans-canal': 'rien ne peut lui parvenir (endormie sans Ma Couronne ni accord des nouvelles, ou sans numéro)',
+  refus: 'endormie sans Ma Couronne qui a dit non aux nouvelles',
+  'numero-en-stop': 'endormie sans accord dont le numéro a dit STOP sur une autre fiche',
+  'sans-canal': 'rien ne peut lui parvenir (ni Ma Couronne ni numéro)',
   'hors-des-dix': 'au-delà des dix',
 };
+/** LE MOT DE LA LIGNE, à côté du motif (1er décembre 2026) : elle n'a pas
+    donné son accord des nouvelles, le message part à la main seulement. */
+export const SANS_ACCORD_DIT = 'Sans accord';
+export const SANS_ACCORD_LONG = 'Elle n’a pas donné son accord des nouvelles : à la main seulement, depuis le téléphone de l’équipe.';
 export type ListeDuLundi = {
   branchId: string;
   semaine: string;
@@ -273,7 +299,56 @@ export type OptionsDuLundi = {
   eteintes?: readonly GenreDeMessage[];
   /** Ce que les listes passées écartent encore (`ecarteesParLesListes`). */
   ecartees?: ReadonlyMap<string, RaisonHors>;
+  /** CE QUE LA FICHE BRUTE DIT DE L'ACCORD (`reservesDuRegistre`). Absent, ou
+      sans réponse pour elle : l'endormie sans accord reste dehors. */
+  reserveDe?: (clientId: string) => ReserveDeLAccord | undefined;
 };
+
+/* ── L'ENDORMIE SANS ACCORD, À LA MAIN (choix du 1er décembre 2026) ──── */
+/** Ce que la fiche brute dit de l'accord, que la fiche de Perle ne porte
+    pas : `refus`, elle a dit non aux nouvelles (`nouvelles.oui === false`,
+    un STOP comme un « Non merci ») ; `numero-en-stop`, l'un de ses numéros a
+    dit STOP sur une autre fiche (la règle d'A9) ; `aucune`, ni l'un ni l'autre. */
+export type ReserveDeLAccord = 'aucune' | 'refus' | 'numero-en-stop';
+/** Ce qu'on lit d'une fiche brute (`Client`) pour sa réserve. */
+export type FicheBruteDeLAccord = { id: string; nouvelles?: { oui?: unknown; par?: unknown } | null; phone?: unknown; phone2?: unknown };
+/** SA RÉSERVE : son refus d'abord, puis le STOP d'un de ses numéros
+    (« +229 01 97… » et « 97… » sont le même, `cleDuNumeroAEcrire`). */
+export function reserveDeLAccord(c: Omit<FicheBruteDeLAccord, 'id'>, numerosEnStop: ReadonlySet<string>): ReserveDeLAccord {
+  if (c.nouvelles && typeof c.nouvelles === 'object' && c.nouvelles.oui === false) return 'refus';
+  for (const n of [c.phone, c.phone2]) {
+    const cle = cleDuNumeroAEcrire(n);
+    if (cle && numerosEnStop.has(cle)) return 'numero-en-stop';
+  }
+  return 'aucune';
+}
+/** LES RÉSERVES DU REGISTRE ENTIER : les numéros en STOP se lisent sur toutes
+    les fiches, archivées et autres branches comprises, comme le serveur
+    (`litLesNumerosEnStop`). Une fiche inconnue : pas de réponse (dehors). */
+export function reservesDuRegistre(fiches: readonly FicheBruteDeLAccord[]): (clientId: string) => ReserveDeLAccord | undefined {
+  const enStop = numerosEnStopDe(fiches);
+  const parId = new Map(fiches.map((c) => [c.id, c]));
+  return (id) => { const c = parId.get(id); return c ? reserveDeLAccord(c, enStop) : undefined; };
+}
+/** L'ENDORMIE SANS ACCORD : endormie, ni STOP, ni Ma Couronne, ni accord des
+    nouvelles, un numéro. Perle ne lui écrit pas ; les dix, à la main. */
+export const endormieSansAccord = (f: Pick<FicheDeGerard, 'stop' | 'couronne' | 'accord' | 'telephone'>, motif: MotifDuLundi): boolean =>
+  motif === 'endormie' && !f.stop && !f.couronne && !f.accord && f.telephone;
+/** PAR OÙ LUI ÉCRIRE, LES DIX : le canal de Perle (`canalDe`) ; sinon, pour
+    l'endormie sans accord qui n'a ni dit non ni de numéro en STOP, WhatsApp
+    à la main. */
+export function canalDuLundi(f: FicheDeGerard, motif: MotifDuLundi, reserveDe?: OptionsDuLundi['reserveDe']): 'whatsapp' | 'couronne' | null {
+  const c = canalDe(f, motif);
+  if (c) return c;
+  return endormieSansAccord(f, motif) && reserveDe?.(f.id) === 'aucune' ? 'whatsapp' : null;
+}
+/** RIEN NE LUI PARVIENT ? `null` : un canal existe ; sinon pourquoi. */
+function sansCanalDuLundi(f: FicheDeGerard, motif: MotifDuLundi, reserveDe?: OptionsDuLundi['reserveDe']): RaisonHors | null {
+  if (canalDuLundi(f, motif, reserveDe)) return null;
+  if (!endormieSansAccord(f, motif)) return 'sans-canal';
+  const r = reserveDe?.(f.id);
+  return r === 'refus' ? 'refus' : r === 'numero-en-stop' ? 'numero-en-stop' : 'sans-canal';
+}
 
 const RELANCES: readonly GenreDeMessage[] = ['retard', 'une-venue', 'endormie', 'creux'];
 const derniereDe = (f: FicheDeGerard, genres: readonly GenreDeMessage[] | null): string | undefined =>
@@ -305,7 +380,7 @@ export function motifDe(f: FicheDeGerard, sansVenir: number): MotifDuLundi {
 
 /** CE QUI LA FAIT TAIRE AUJOURD'HUI, commun au jour où la liste se fige et à
     l'instant où l'on envoie. `null` : rien, elle peut recevoir. */
-export function cequiLaTait(f: FicheDeGerard, motif: MotifDuLundi, o: Pick<OptionsDuLundi, 'aujourdhui' | 'eteintes'>): RaisonHors | null {
+export function cequiLaTait(f: FicheDeGerard, motif: MotifDuLundi, o: Pick<OptionsDuLundi, 'aujourdhui' | 'eteintes' | 'reserveDe'>): RaisonHors | null {
   const A = o.aujourdhui;
   if (f.stop) return 'stop';
   if (f.jamais?.includes(motif)) return 'jamais';
@@ -321,8 +396,7 @@ export function cequiLaTait(f: FicheDeGerard, motif: MotifDuLundi, o: Pick<Optio
     if (fois.length && ecartJours(fois[fois.length - 1], A) < ENDORMIE_ECART) return 'recemment';
   }
   if (!promesseDe(f, A).tenue) return 'plafond';
-  if (!canalDe(f, motif)) return 'sans-canal';
-  return null;
+  return sansCanalDuLundi(f, motif, o.reserveDe);
 }
 
 /** LE JUGEMENT D'UNE GLISSÉE, au jour où la liste se fige. `null` : elle n'a pas glissé. */
@@ -391,11 +465,12 @@ export function choisisLesDix(candidates: readonly CandidateDuLundi[], o: Option
     mot : « place » avec deux places et son rituel pour une une-venue déjà
     resserrée ou une en retard ; « place » et « premier resserrage des
     racines » pour une une-venue venue pour autre chose ; « endormie » et
-    ses mois sans venir. `null` : rien ne peut partir. */
-export function situationDuLundi(f: FicheDeGerard, motif: MotifDuLundi, ctx: { aujourdhui: string; placesDe: (clientId: string) => readonly Place[] }): Situation | null {
+    ses mois sans venir. L'endormie sans accord : le même « endormie », à la
+    main seulement. `null` : rien ne peut partir. */
+export function situationDuLundi(f: FicheDeGerard, motif: MotifDuLundi, ctx: { aujourdhui: string; placesDe: (clientId: string) => readonly Place[]; reserveDe?: OptionsDuLundi['reserveDe'] }): Situation | null {
   const A = ctx.aujourdhui;
   const s0 = derniereVenue(f, A);
-  const canal = canalDe(f, motif);
+  const canal = canalDuLundi(f, motif, ctx.reserveDe);
   if (!s0 || !canal) return null;
   const modele = MODELE_DU_MOTIF[motif];
   let variables: string[];
@@ -408,7 +483,7 @@ export function situationDuLundi(f: FicheDeGerard, motif: MotifDuLundi, ctx: { a
     variables = [f.appel, dejaResserree ? f.soinDit : 'premier resserrage des racines', deuxPlacesDites(places)];
     extra = dejaResserree ? propositionDesPlaces(f, places) : {};
   }
-  const main = canal === 'whatsapp' && aLaMainSeulement(f, motif);
+  const main = canal === 'whatsapp' && (aLaMainSeulement(f, motif) || endormieSansAccord(f, motif));
   return {
     clientId: f.id, genre: motif, canal, modele, variables, texte: remplis(MODELES_DE_GERARD[modele].corps, variables),
     pourquoi: [['Les dix du lundi', MOTIF_DIT[motif]], ['Dernière venue', jourDit(s0)], ...(main ? [['Accord des nouvelles', 'pas encore : à la main seulement'] as [string, string]] : [])],
@@ -461,7 +536,7 @@ export type EtatDuLundi =
 /** CE QUE LA LIGNE MONTRE : son geste, sinon son rendez-vous repris seule,
     sinon ce qui la fait taire depuis lundi (rejugé ici, à l'instant), sinon
     le message prêt. */
-export function etatDeLaLigne(l: LigneDuLundi, f: FicheDeGerard | undefined, o: Pick<OptionsDuLundi, 'aujourdhui' | 'eteintes'> & { placesDe: (clientId: string) => readonly Place[] }): EtatDuLundi {
+export function etatDeLaLigne(l: LigneDuLundi, f: FicheDeGerard | undefined, o: Pick<OptionsDuLundi, 'aujourdhui' | 'eteintes' | 'reserveDe'> & { placesDe: (clientId: string) => readonly Place[] }): EtatDuLundi {
   if (l.geste) return { etat: l.geste.quoi, geste: l.geste };
   if (!f || f.archivee) return { etat: 'tue', raison: 'sans-fiche', dit: 'Sa fiche n’est plus là.' };
   const r = prochainRdv(f, o.aujourdhui);
