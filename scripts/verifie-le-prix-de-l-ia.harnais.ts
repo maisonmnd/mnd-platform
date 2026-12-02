@@ -271,7 +271,10 @@ const maison2 = maisonDOpale({ ...ctxBase, maintenantMs: ctxBase.maintenantMs + 
 dit('le catalogue de la Maison : le meme octet pour octet d une cliente et d un jour a l autre, sans heure ni fiche', [true, true, false, false],
   [maison1 === maison2, maison1.includes('sv-b · Racines · 1 h 30 · 20 000 F'), /cl-x|2026|Aujourd/.test(maison1), maison1.includes(ctxBase.heureDuJour)]);
 dit('le contexte d une cliente ne repete plus le catalogue', [false, false], [contexteDOpale(ctxBase).includes('LE CATALOGUE'), contexteDOpale(ctxBase).includes('sv-a · Lavage')]);
-dit('la version dit le prix de l IA', true, /const VERSION = '2026-12-01-b · le prix de l IA : /.test(au));
+/* La version du lot A8 est 2026-12-01-b ; un lot suivant (« Le chemin du règlement », 2026-12-02-a) la remplace
+   sans rien retirer d'A8 : la version doit seulement ne pas être antérieure. */
+const versionAu = /const VERSION = '(\d{4}-\d{2}-\d{2}-[a-z]) /.exec(au)?.[1] ?? '';
+dit('la version dit le prix de l IA, ou un lot plus récent', true, versionAu >= '2026-12-01-b');
 
 /* ── ⑨ IA-MAISON ET LE TRÔNE ──────────────────────────────────────────── */
 const ia = lis('supabase/functions/ia-maison/index.ts');
