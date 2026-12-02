@@ -2,6 +2,24 @@
 
 État au 15 août 2026. À lire en premier dans une nouvelle session.
 
+## FACTURES ET DEVIS SIMPLIFIÉS — 2 décembre 2026, construit et poussé @ bd0de366d (Trône seul ; aucun SQL, aucune fonction, aucun secret) ; mise en ligne confiée à la chaîne de mnd-platform-61
+
+« Construis » (Yéman, 2 déc.), sur la maquette https://claude.ai/artifact/FtT3eSDPXyrktVotoKf4ck (le plan de la Caisse simplifiée, suite de son choix « suite »). Elle n'a coché aucun des treize choix : construit tel que proposé (elle délègue, puis valide à l'écran).
+
+- **L'accueil** : trois chiffres. « Pas soldées » ne compte ni brouillon, ni pièce à zéro, ni devis. « Les 30 derniers jours » compte l'encaissé **versement par versement, à leur jour**, comme La journée et la Synthèse ; l'ancien « perçu » rangeait l'argent au mois de la facture. « Devis à suivre » complète les trois. Puis une ligne par pièce : sa date avec l'année (`frJourAn`), ce qu'elle a pris en clair, l'état en mots, un seul bouton. Les groupes : à régler, la plus ancienne d'abord ; à finir ; réglées des sept derniers jours. La recherche ouvre tout le registre. `?filtre=` garde son sens.
+- **Une facture** : quatre blocs, Ce qu'elle a pris, Le règlement, Elle la reçoit, Son compte. Le papier s'ouvre d'un toucher ; le rare passe sous « Plus » : demander, coffre, lien FedaPay (D3 en attente), sa vie, supprimer. Au téléphone, le règlement vient en premier quand elle doit encore.
+- **Un seul chemin pour « payée »** : « Encaisser le reste », qui pose un encart dans la fiche, avec `soldeDeLaPiece` inchangé, le moyen habituel, la caisse du moyen et le nom de qui encaisse. Le menu de l'éditeur ne propose plus « Payée » (`ETATS_DE_LA_FACTURE_A_LA_MAIN`). **Quand P7 sera sur le tronc** (mnd-platform-e3 le dira), `ouvreLEncaissement` ouvrira `VERS.encaisserLaPiece(id)` avec `state.retour`, et l'encart partira.
+- **Un seul lien** : « Envoyer un lien pour régler » (`lienPourRegler`). Le lien à montant libre est retiré (D4).
+- **« Envoyer par WhatsApp »** passe par l'envoi commun, le PDF joint et la pièce marquée : `envoiDeLaPiece.aRegler` si elle doit, un reçu (`recu_de_paiement`) si elle est soldée. Un brouillon parti passe « envoyée ».
+- **Les trois défauts** : le message d'une pièce ne suit plus la suivante ; le coffre ne prend pas deux fois la même somme (`dejaAuCoffre` sur la note « Facture <numéro> », et un double toucher gardé) ; le moyen proposé est son moyen habituel, plus MTN MoMo d'office.
+- **Le reste** : l'éditeur montre et corrige la remise en francs de chaque ligne (la moitié ou plus, la direction seule) ; Conformité et Rassembler passent sous « Plus », à la direction seule ; états accordés (« Envoyé », « Accepté »), « Cliente de passage », plus de phrase au développeur.
+- **Les devis** : trois chiffres (à finir, sans réponse, à planifier) et quatre groupes (à faire par la Maison, on attend sa réponse, faits, commandes de la Boutique). Le devis lisible de 8f reste tel quel, papier sous les yeux, et l'assistant s'ouvre sur « Décrire la situation ».
+- **Règles pures** : `src/shared/factures-de-la-maison-pur.ts`. **Bancs** :
+  - `verifie-les-factures-simplifiees` : 16 contrôles et 13 branchements, `--prouve` 26 pannes sur 26 ;
+  - `banc-les-factures-simplifiees` : 33 contrôles dans Chrome, port 0 ;
+  - les bancs de la page sont recalés sur la forme nouvelle, sans changer leurs regex. Ceux qui étaient déjà rouges le restent : la bascule, la consultation ouverte, les besoins, « À faire » des relances, mnd-pay.
+- **Rouges venus de P2, pas de cette page** : `verifie-la-trace-du-moyen` (la Caisse) et `banc-la-caisse-simplifiee`, avec 16 échecs dans Chrome (« Encaisser 8 000 F », « Qui encaisse ? »). Signalés à mnd-platform-e3, qui tient la Caisse.
+
 ## LES PORTES DU PAIEMENT, P2 : « ENCAISSER » OUVRE SA VENTE — 2 décembre 2026 (Trône seul ; aucun SQL, aucune fonction, aucun secret)
 
 « Il y a combien d'endroits où on peut effectuer un paiement ? Comment simplifier le tout » (Yéman, 1er déc.). Réponse et proposition sur la page https://claude.ai/artifact/5Pxy947fL9UqqgmFdM8pDn (43 endroits où l'argent entre, 145 accès ; dix chantiers, huit décisions). Ses réponses (collection `decisions`, 2 déc.) : « construis » P2 à P7, P9, P10 ; « plus tard » P8 ; D1, D2, D4 à D8 « oui » ; **D3 « changer » : FedaPay, Tap & Go et MoMoPay RESTENT** (« on revoit ça quand on aura tout fini »). P6, P7 et P9 attendent la maquette https://claude.ai/artifact/RL9nsdpEWdzLQBLskjQxoE (choix M01 à M12).
