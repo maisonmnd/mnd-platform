@@ -66,7 +66,14 @@ button.tra-auj__nom:hover { text-decoration: underline; text-decoration-color: v
 .tra-auj__confier button { font: inherit; font-size: 13px; text-align: left; padding: 8px 10px; border: 0; background: none; cursor: pointer; border-radius: 2px; color: var(--ink); }
 .tra-auj__confier button:hover { background: var(--indigo-50); }
 .tra-auj__confier button.est-rendre { color: var(--color-brique); }
-.tra-auj__geste { display: flex; justify-content: flex-end; }
+.tra-auj__geste { display: flex; justify-content: flex-end; gap: 8px; }
+/* « C'EST FAIT » (2 décembre 2026) : la ligne rangée se dit un instant, avec « Annuler ». */
+.tra-auj__rangee {
+  display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 8px 12px;
+  border: 1px solid var(--hairline); border-radius: 3px; background: var(--indigo-50); font-size: 13px; color: var(--ink);
+  animation: tra-auj-fondu .18s ease-out;
+}
+.tra-auj__rangee button { font: inherit; font-size: 13px; font-weight: 500; color: var(--color-indigo); background: none; border: 0; padding: 4px 2px; cursor: pointer; text-decoration: underline; text-decoration-color: var(--color-copper); text-underline-offset: 3px; }
 
 .tra-auj__btn {
   font: inherit; font-size: 13px; font-weight: 500; padding: 8px 14px; min-height: 38px; white-space: nowrap;
@@ -112,7 +119,7 @@ button.tra-auj__nom:hover { text-decoration: underline; text-decoration-color: v
   .tra-auj__resp { grid-area: resp; text-align: right; }
   .tra-auj__confier { left: auto; right: 0; }
   .tra-auj__geste { grid-area: geste; justify-content: stretch; }
-  .tra-auj__geste .tra-auj__btn { width: 100%; min-height: 44px; }
+  .tra-auj__geste .tra-auj__btn { flex: 1 1 0; min-height: 44px; }
   .tra-auj__maison li { grid-template-columns: 40px minmax(0, 1fr); }
   .tra-auj__maison li .tra-auj__btn { grid-column: 1 / -1; width: 100%; }
 }

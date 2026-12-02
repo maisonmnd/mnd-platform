@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { useStore } from '../../../../shared/store';
 import { useStaff } from '../../../../shared/auth';
@@ -8,6 +8,11 @@ import { NOM_DE_L_OFFRE, VERS, enRetard, estAMoi, type Action } from '../../../.
 import { quandDit, vueDuJour, jourDeCotonou } from '../../../../shared/aujourdhui-pur';
 import { sePrend } from '../../../../shared/prises-pur';
 import { prendsLAction, rendsLAction } from '../../../../shared/prises';
+import { cestFait, pasEncoreFait } from '../../../../shared/actions-faites';
+import { seRange } from '../../../../shared/actions-faites-pur';
+import { trouveLeDossier } from '../../../../shared/dossiers-pur';
+import { closLeDossier, rouvreLeDossier } from '../../prochaine-action/gestes-du-dossier';
+import { useDossiers, useVisiosDesDossiers } from '../../prochaine-action/useDossiers';
 import { useActions, useMinuteDuJour } from '../../prochaine-action/useActions';
 import { gestesRapides, peutVoir, voitLesPrix } from '../index';
 import { staffAccessStore, useStaff as useLEquipe } from '../equipe/data';
@@ -29,7 +34,13 @@ import './aujourdhui.css';
    liste des clientes et la fiche). Chaque ligne n'y paraît que si son geste
    mène à un écran ouvert à la personne, et une ligne d'argent qu'à qui voit
    les prix. « Je m'en occupe » pose une prise à son nom ; la direction peut
-   confier la ligne à quelqu'un de l'équipe. */
+   confier la ligne à quelqu'un de l'équipe.
+
+   2 DÉCEMBRE 2026, « mettre Répondre ou C'est fait » (Yéman) : chaque ligne
+   montre son geste (« Répondre », « Voir le rendez-vous »…) et « C'est fait »,
+   qui la range (actions-faites-pur ; une demande se clôt, « Tout est fait »).
+   « Je m'en occupe » passe sous « À attribuer », pour toute l'équipe. Une
+   ligne rangée se dit un instant, avec « Annuler ». */
 
 const JOURS = ['Dimanche', 'Lundi', 'Mardi', 'Mercredi', 'Jeudi', 'Vendredi', 'Samedi'];
 const MOIS = ['janvier', 'février', 'mars', 'avril', 'mai', 'juin', 'juillet', 'août', 'septembre', 'octobre', 'novembre', 'décembre'];
@@ -54,6 +65,38 @@ export default function Aujourdhui() {
   const [equipe, setEquipe] = useState(false);
   const vue = useMemo(() => vueDuJour(actions, { maintenant, moi: moi?.name ?? undefined, equipe }), [actions, maintenant, moi?.name, equipe]);
   const [anciensOuverts, setAnciensOuverts] = useState(false);
+
+  /* « C'EST FAIT » : une ligne se range (une demande se clôt), et se dit un instant, avec « Annuler ». */
+  const { branch } = useBranch();
+  const dossiers = useDossiers();
+  const visios = useVisiosDesDossiers();
+  const ctx = { branchId: branch.id, moi: moi?.name?.trim() || undefined, visios };
+  const [rangee, setRangee] = useState<{ cle: string; nom: string; dossierId?: string } | null>(null);
+  useEffect(() => {
+    if (!rangee) return;
+    const t = window.setTimeout(() => setRangee(null), 10_000);
+    return () => window.clearTimeout(t);
+  }, [rangee]);
+  const range = (a: Action) => {
+    if (a.sorte === 'demande') {
+      const d = a.dossierId ? trouveLeDossier(dossiers, a.dossierId) : undefined;
+      if (!d) return;
+      closLeDossier(d, 'fait', ctx);
+      setRangee({ cle: a.cle, nom: a.nom, dossierId: d.id });
+      return;
+    }
+    if (!seRange(a)) return;
+    cestFait(a, ctx.moi);
+    setRangee({ cle: a.cle, nom: a.nom });
+  };
+  const annule = () => {
+    if (!rangee) return;
+    if (rangee.dossierId) {
+      const d = trouveLeDossier(dossiers, rangee.dossierId);
+      if (d) rouvreLeDossier(d, ctx);
+    } else pasEncoreFait(rangee.cle);
+    setRangee(null);
+  };
 
   /* LES GESTES QUI S'OUVRENT ICI : la fiche d'un rendez-vous, son encaissement. */
   const [rdvOuvert, setRdvOuvert] = useState<Appointment | null>(null);
@@ -100,11 +143,17 @@ export default function Aujourdhui() {
 
       <section className="tra-auj__bloc" aria-labelledby="auj-a-traiter" data-auj="a-traiter">
         <h2 id="auj-a-traiter" className="tra-auj__sur">À traiter</h2>
+        {rangee && (
+          <p className="tra-auj__rangee" role="status" data-auj="rangee">
+            <span>{rangee.dossierId ? `La demande de ${prenomDe(rangee.nom)} est close : tout est fait.` : `C’est fait : la ligne de ${prenomDe(rangee.nom)} est rangée.`}</span>
+            <button type="button" onClick={annule}>Annuler</button>
+          </p>
+        )}
         {vue.aTraiter.length === 0
           ? <p className="tra-auj__rien">{equipe ? 'Rien à traiter pour l’équipe.' : 'Rien à traiter pour vous.'}</p>
           : (
             <ul className="tra-auj__liste">
-              {vue.aTraiter.map((a) => <LigneDAction key={a.cle} a={a} maintenant={maintenant} moi={moi?.name ?? undefined} direction={direction} peut={peut} fais={fais} />)}
+              {vue.aTraiter.map((a) => <LigneDAction key={a.cle} a={a} maintenant={maintenant} moi={moi?.name ?? undefined} direction={direction} peut={peut} fais={fais} range={range} />)}
             </ul>
           )}
       </section>
@@ -129,7 +178,7 @@ export default function Aujourdhui() {
           </button>
           {anciensOuverts && (
             <ul className="tra-auj__liste">
-              {vue.anciennes.map((a) => <LigneDAction key={a.cle} a={a} maintenant={maintenant} moi={moi?.name ?? undefined} direction={direction} peut={peut} fais={fais} />)}
+              {vue.anciennes.map((a) => <LigneDAction key={a.cle} a={a} maintenant={maintenant} moi={moi?.name ?? undefined} direction={direction} peut={peut} fais={fais} range={range} />)}
             </ul>
           )}
         </section>
@@ -173,8 +222,8 @@ function LaCliente({ a, peut }: { a: Action; peut: (c: string) => boolean }) {
   );
 }
 
-function LigneDAction({ a, maintenant, moi, direction, peut, fais }: {
-  a: Action; maintenant: number; moi?: string; direction: boolean; peut: (c: string) => boolean; fais: (a: Action) => void;
+function LigneDAction({ a, maintenant, moi, direction, peut, fais, range }: {
+  a: Action; maintenant: number; moi?: string; direction: boolean; peut: (c: string) => boolean; fais: (a: Action) => void; range: (a: Action) => void;
 }) {
   const retard = enRetard(a, maintenant);
   const aMoi = estAMoi(a.responsable, moi);
@@ -186,26 +235,28 @@ function LigneDAction({ a, maintenant, moi, direction, peut, fais }: {
       <LaCliente a={a} peut={peut} />
       <span className="tra-auj__quoi"><b>{a.quoi}</b>{a.detail && <span>{a.detail}</span>}</span>
       <span className="tra-auj__resp">
-        {direction && sePrend(a)
+        {sePrend(a) && (direction || libre || aMoi) && (direction || moi)
           ? (
             <button type="button" className={`tra-auj__qui-le-tient${libre ? ' est-libre' : ''}`} aria-expanded={confier} onClick={() => setConfier((v) => !v)}>
               {libre ? 'À attribuer' : aMoi ? 'Vous' : prenomDe(a.responsable)}
             </button>
           )
           : <span className={libre ? 'est-libre' : ''}>{libre ? 'À attribuer' : aMoi ? 'Vous' : a.responsable ? prenomDe(a.responsable) : a.maitre ?? ''}</span>}
-        {confier && <Confier a={a} moi={moi} fermer={() => setConfier(false)} />}
+        {confier && <Confier a={a} moi={moi} direction={direction} fermer={() => setConfier(false)} />}
       </span>
       <span className="tra-auj__geste">
-        {libre && moi
-          ? <button type="button" className="tra-auj__btn tra-auj__btn--plein" onClick={() => prendsLAction(a, moi)}>Je m’en occupe</button>
-          : <button type="button" className="tra-auj__btn tra-auj__btn--plein" onClick={() => fais(a)}>{a.geste.libelle}</button>}
+        <button type="button" className="tra-auj__btn tra-auj__btn--plein" onClick={() => fais(a)}>{a.geste.libelle}</button>
+        {(seRange(a) || (a.sorte === 'demande' && !!a.dossierId)) && (
+          <button type="button" className="tra-auj__btn" data-auj="c-est-fait" onClick={() => range(a)}>C’est fait</button>
+        )}
       </span>
     </li>
   );
 }
 
-/** CONFIER (la direction) : à elle-même, à quelqu'un de l'équipe, ou rendre la ligne à « À attribuer ». */
-function Confier({ a, moi, fermer }: { a: Action; moi?: string; fermer: () => void }) {
+/** CONFIER : « Je m'en occupe » pour toute l'équipe ; la direction confie aussi
+    à quelqu'un d'autre, ou rend la ligne à « À attribuer ». */
+function Confier({ a, moi, direction, fermer }: { a: Action; moi?: string; direction: boolean; fermer: () => void }) {
   const { branch } = useBranch();
   const [equipe] = useLEquipe();
   const noms = useMemo(() => [...new Set(equipe
@@ -213,11 +264,11 @@ function Confier({ a, moi, fermer }: { a: Action; moi?: string; fermer: () => vo
     .map((m) => m.name.trim()))].sort((x, y) => x.localeCompare(y, 'fr')), [equipe, branch.id]);
   return (
     <div className="tra-auj__confier" role="menu" aria-label="Confier à">
-      {moi && <button type="button" role="menuitem" onClick={() => { prendsLAction(a, moi); fermer(); }}>Je m’en occupe</button>}
-      {noms.filter((n) => !estAMoi(n, moi)).map((n) => (
+      {moi && !estAMoi(a.responsable, moi) && <button type="button" role="menuitem" onClick={() => { prendsLAction(a, moi); fermer(); }}>Je m’en occupe</button>}
+      {direction && noms.filter((n) => !estAMoi(n, moi)).map((n) => (
         <button key={n} type="button" role="menuitem" onClick={() => { prendsLAction(a, n, moi); fermer(); }}>{n}</button>
       ))}
-      {a.responsable && <button type="button" role="menuitem" className="est-rendre" onClick={() => { rendsLAction(a); fermer(); }}>À attribuer</button>}
+      {a.responsable && (direction || estAMoi(a.responsable, moi)) && <button type="button" role="menuitem" className="est-rendre" onClick={() => { rendsLAction(a); fermer(); }}>À attribuer</button>}
     </div>
   );
 }

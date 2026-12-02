@@ -108,7 +108,7 @@ export type Dossier = {
 
 export type GesteDuJournal =
   | 'ouverte' | 'prise' | 'confiee' | 'rendue' | 'suite' | 'note' | 'relue'
-  | 'relance' | 'visio-proposee' | 'close' | 'rouverte' | 'rattachee' | 'fiche';
+  | 'relance' | 'visio-proposee' | 'close' | 'rouverte' | 'rattachee' | 'fiche' | 'supprimee';
 /** Une ligne du journal : quand, qui, quoi. `geste` : ce que l'équipe a fait (absent : ce que disent les objets). */
 export type EntreeDuJournal = { le: string; par?: string; quoi: string; geste?: GesteDuJournal };
 
@@ -952,6 +952,9 @@ export function dossiersDe(s: SourcesDesDossiers): Dossier[] {
   };
 
   for (const d of s.demandes) {
+    /* Supprimée (2 décembre 2026) : aucun dossier, et sa consultation ni sa
+       visio n'en refont un (sa ligne compte plus haut, dans les trois listes). */
+    if (d.supprimeeLe) continue;
     const c = d.consultationId ? consultations.get(d.consultationId) : undefined;
     construis(d.id, d, c, visioDe(c, d.visioId));
   }
@@ -1190,6 +1193,21 @@ export function patchDeCloture(d: Pick<DemandeLue, 'statut' | 'journal' | 'neeAu
     close: { le, raison, ...(par ? { par } : {}), ...(mot?.trim() ? { mot: mot.trim() } : {}), ...(d.statut ? { statutAvant: d.statut } : {}) },
     ...(statut ? { statut } : {}),
     journal: avecLeJournal(d, { le, ...(par ? { par } : {}), quoi: `Close : ${dit}${mot?.trim() ? ` · ${mot.trim()}` : ''}`, geste: 'close' }),
+  };
+}
+
+/** SUPPRIMER UNE DEMANDE (2 décembre 2026) : sa ligne s'efface, sauf quand une
+    consultation ou une visio la ferait renaître (un dossier virtuel, une ligne
+    qui en porte une) : alors elle se marque (`patchDeSuppression`). */
+export const seSupprimeEnMarquant = (id: string, ligne: Pick<DemandeLue, 'consultationId' | 'visioId'> | undefined): boolean =>
+  !ligne || !!ligne.consultationId || !!ligne.visioId || /^dem-(cons|visio)-/.test(id);
+
+/** La marque : supprimée, rangée pour les lecteurs d'avant, et dite au journal. */
+export function patchDeSuppression(d: Pick<DemandeLue, 'journal' | 'archiveeLe'>, le: string, par?: string): Partial<Demande> {
+  return {
+    supprimeeLe: le,
+    ...(d.archiveeLe ? {} : { archiveeLe: le }),
+    journal: avecLeJournal(d, { le, ...(par ? { par } : {}), quoi: 'Supprimée', geste: 'supprimee' }),
   };
 }
 

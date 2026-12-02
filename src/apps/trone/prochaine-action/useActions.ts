@@ -3,8 +3,9 @@
    l'attend » dans la liste des clientes (lot 2) et la fiche lisent la même
    liste. Il lit les magasins, appelle `actionsDuJour` (aujourdhui-pur) et
    `actionsDesDossiers` (dossiers-pur, lot 3), applique les prises (« Je m'en
-   occupe »), ne garde que ce que la personne connectée peut voir et ouvrir,
-   et trie.
+   occupe »), retire ce que l'équipe a dit fait (« C'est fait », 2 décembre
+   2026, actions-faites-pur), ne garde que ce que la personne connectée peut
+   voir et ouvrir, et trie.
 
    LÉGER ET MÉMOÏSÉ : il sert sur plusieurs écrans et dans la barre (la
    pastille d'Aujourd'hui). Les boîtes des Conversations se calculent une fois
@@ -30,6 +31,8 @@ import { seancesSansBilan, useBilans } from '../../../shared/bilans';
 import { usePrises } from '../../../shared/qui-tient';
 import { usePrisesDesActions } from '../../../shared/prises';
 import { appliqueLesPrises } from '../../../shared/prises-pur';
+import { useActionsFaites } from '../../../shared/actions-faites';
+import { sansLesFaites } from '../../../shared/actions-faites-pur';
 import { resumeDeLaSalle } from '../../../shared/salle-des-envois';
 import { actionsDuJour, motDeLaSalle, selonLesAcces, jourDeCotonou, type RdvDuJour } from '../../../shared/aujourdhui-pur';
 import { trieLesActions, type Action, type Offre } from '../../../shared/prochaine-action-pur';
@@ -77,6 +80,7 @@ export function useActions(): Action[] {
   const recus = useMemo(() => new Set(recusDesBoites(boites, lues).map((r) => r.cle)), [boites, lues]);
   const [prisesDesBoites] = usePrises();
   const [prises] = usePrisesDesActions();
+  const [faites] = useActionsFaites();
   const [envois] = useEnvois();
   const appts = useBranchAppointments();
   const clients = useBranchClients();
@@ -136,9 +140,9 @@ export function useActions(): Action[] {
       devis: pieces.filter((p) => p.kind === 'devis'),
       devisDesDossiers: new Set(dossiers.map((d) => d.liens.devisId).filter((x): x is string => !!x)),
     });
-    const toutes = appliqueLesPrises([...duJour, ...actionsDesDossiers(dossiers, maintenant)], prises, prisesDesBoites);
+    const toutes = sansLesFaites(appliqueLesPrises([...duJour, ...actionsDesDossiers(dossiers, maintenant)], prises, prisesDesBoites), faites, maintenant);
     const visibles = selonLesAcces(toutes, { voitLesPrix: prix, peut: (chemin) => peutVoir(role, chemin, mesDomaines) });
     return trieLesActions(visibles, maintenant);
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [maintenant, clients, dossiers, envois, branch.id, appts, boites, recus, prisesDesBoites, prises, byId, argent, currency, attentes, brouillons, bilans, pieces, prix, role, accesTous, clefDuTarif]);
+  }, [maintenant, clients, dossiers, envois, branch.id, appts, boites, recus, prisesDesBoites, prises, faites, byId, argent, currency, attentes, brouillons, bilans, pieces, prix, role, accesTous, clefDuTarif]);
 }

@@ -29,7 +29,7 @@ import {
 } from '../../../../shared/dossiers-pur';
 import { ecrisLaVisio, type Visio } from '../../../../shared/visios';
 import { useDossiers, useVisiosDesDossiers, relisLesVisiosDesDossiers } from '../../prochaine-action/useDossiers';
-import { cEstElle, choisisLaSuite, closLeDossier, noteAuJournal, nouvelleFiche, prendsLeDossier, rouvreLeDossier } from '../../prochaine-action/gestes-du-dossier';
+import { cEstElle, choisisLaSuite, closLeDossier, noteAuJournal, nouvelleFiche, prendsLeDossier, rouvreLeDossier, supprimeLeDossier } from '../../prochaine-action/gestes-du-dossier';
 import { useDeclareLeContexte } from '../../prochaine-action/contexte-de-l-ecran';
 import { useEstDirection } from '../_vie';
 import { staffAccessStore, useStaff } from '../equipe/data';
@@ -56,7 +56,13 @@ import './demandes.css';
    faire une cliente » (`convertir`, que les Conversations appellent), le
    message de rappel signé, la voix du site et son effacement à 90 jours, la
    suppression d'une demande. Le numéro se masque toujours : écran de comptoir.
-   L'onglet « Les consultations » reste à côté, tel quel. */
+   L'onglet « Les consultations » reste à côté, tel quel.
+
+   2 DÉCEMBRE 2026, « finir ou supprimer une demande » (Yéman) : chaque ligne
+   de la liste porte « C’est fait » (close, « Tout est fait », d'un toucher)
+   et « Supprimer » (après un oui). Supprimer vaut pour toute demande : celle
+   qui tient à une consultation ou à une visio se marque au lieu de s'effacer
+   (`supprimeLeDossier`), sinon elle renaîtrait. */
 
 /* EN FAIRE UNE CLIENTE. Si une fiche porte déjà ce numéro, on s'y rattache
    au lieu d'en ouvrir une seconde : deux fiches pour une tête, c'est deux
@@ -160,7 +166,29 @@ function useLesGestes() {
     prendsLeDossier(d, nom, ctx);
     toast(nom === moi ? `Vous vous occupez de la demande de ${prenomDe(d)}.` : `${nom} s’occupe de la demande de ${prenomDe(d)}.`);
   };
-  return { navigate, ctx, moi, me, fais, prends, proposeLaVisio, relance, lignes };
+  /** « C’est fait » : close, raison « Tout est fait ». Elle reste sous « Close », où « Rouvrir » la rend. */
+  const fini = (d: Dossier) => {
+    closLeDossier(d, 'fait', ctx);
+    toast(`La demande de ${prenomDe(d)} est close : tout est fait.`);
+  };
+  /** « Supprimer », après un oui. Rend vrai si elle est partie. */
+  const supprime = async (d: Dossier): Promise<boolean> => {
+    const ligne = lignes.find((x) => x.id === d.id) as (Demande & { codeParrain?: string; marraineId?: string }) | undefined;
+    const suite = [
+      ligne?.apptId || d.liens.rdvIds.length ? 'Ses rendez-vous restent au calendrier.' : '',
+      d.liens.consultationId || d.liens.visioId ? 'Sa consultation reste sous « Les consultations ».' : '',
+      ligne?.codeParrain || ligne?.marraineId ? 'Elle est venue par une marraine : la supprimer la retire de ses filleules. « C’est fait » la range sans rien effacer.' : '',
+    ].filter(Boolean).join(' ');
+    if (!await demande({
+      quoi: 'Demande', titre: `Supprimer la demande de ${prenomDe(d)} ?`, dit: 'Elle quitte les demandes pour de bon.',
+      suite: suite || undefined, accepter: 'Supprimer la demande', refuser: 'La garder', dur: true,
+    })) return false;
+    const voix = ligne?.voix;
+    if (supprimeLeDossier(d, ctx) === 'effacee' && voix?.chemin && !voix.effaceeLe && supabase) void supabase.storage.from(COFFRE_DES_VOIX).remove([voix.chemin]);
+    toast(`La demande de ${prenomDe(d)} est supprimée.`);
+    return true;
+  };
+  return { navigate, ctx, moi, me, fais, prends, proposeLaVisio, relance, lignes, fini, supprime };
 }
 
 export default function Demandes() {
@@ -175,7 +203,7 @@ export default function Demandes() {
 
 function LesDemandes() {
   const dossiers = useDossiers();
-  const { navigate, moi, fais, prends, lignes } = useLesGestes();
+  const { navigate, moi, fais, prends, lignes, fini, supprime } = useLesGestes();
   const [offre, setOffre] = useState<Offre | 'toutes'>('toutes');
   const [groupe, setGroupe] = useState<GroupeDEtape | 'ouvertes'>('ouvertes');
   const [resp, setResp] = useState<string>('tous');
@@ -270,6 +298,10 @@ function LesDemandes() {
                   : agir
                     ? <Button size="sm" variant="copper" onClick={() => fais(d)}>{d.geste!.libelle}</Button>
                     : <Button size="sm" variant="ghost" onClick={() => navigate(VERS.demande(d.id))}>Ouvrir</Button>}
+                <span className="tdm-geste__petits">
+                  {d.etape !== 'close' && <button type="button" className="tdm-lien" data-tdm="c-est-fait" onClick={() => fini(d)}>C’est fait</button>}
+                  <button type="button" className="tdm-lien tdm-lien--doux" data-tdm="supprimer" onClick={() => void supprime(d)}>Supprimer</button>
+                </span>
               </div>
             </div>
           );
@@ -284,7 +316,7 @@ function LesDemandes() {
 function UneDemande({ id }: { id: string }) {
   const dossiers = useDossiers();
   const d = trouveLeDossier(dossiers, id);
-  const { navigate, ctx, moi, me, fais, prends, proposeLaVisio, lignes } = useLesGestes();
+  const { navigate, ctx, moi, me, fais, prends, proposeLaVisio, lignes, supprime } = useLesGestes();
   const { branch, currency } = useBranch();
   const estDirection = useEstDirection();
   const [queue] = useStore(consultationsQueueStore);
@@ -370,22 +402,6 @@ function UneDemande({ id }: { id: string }) {
     if (!t) return;
     noteAuJournal(d, { quoi: `Note : ${t}`, geste: 'note' }, ctx);
     setNote('');
-  };
-  const supprime = async () => {
-    if (!ligne) return;
-    const p = ligne as Demande & { codeParrain?: string; marraineId?: string };
-    const suite = [
-      ligne.apptId ? 'Le rendez-vous qu’elle a posé reste au calendrier.' : '',
-      p.codeParrain || p.marraineId ? 'Elle est venue par une marraine : la supprimer la retire de ses filleules. Clore la range sans rien effacer.' : '',
-    ].filter(Boolean).join(' ');
-    if (!await demande({
-      quoi: 'Demande', titre: `Supprimer la demande de ${prenomDe(d)} ?`, dit: 'Elle quitte les demandes pour de bon.',
-      suite: suite || undefined, accepter: 'Supprimer la demande', refuser: 'La garder', dur: true,
-    })) return;
-    demandesStore.set((prev) => prev.filter((x) => x.id !== ligne.id));
-    if (ligne.voix?.chemin && !ligne.voix.effaceeLe && supabase) void supabase.storage.from(COFFRE_DES_VOIX).remove([ligne.voix.chemin]);
-    toast(`La demande de ${prenomDe(d)} est supprimée.`);
-    navigate('/demandes');
   };
 
   /* Le bouton principal de « Maintenant » : le geste, sauf quand il ne ferait que rouvrir cette page. */
@@ -584,7 +600,7 @@ function UneDemande({ id }: { id: string }) {
               <textarea rows={2} value={note} onChange={(ev) => setNote(ev.target.value)} placeholder="Une note pour la Maison" maxLength={600} />
               <div className="tdm-gestes">
                 <Button size="sm" variant="ghost" onClick={posLaNote} disabled={!note.trim()}>Ajouter la note</Button>
-                {ligne && !ligne.neeAuTrone && <button type="button" className="tdm-lien tdm-lien--doux" onClick={() => void supprime()}>Supprimer la demande</button>}
+                <button type="button" className="tdm-lien tdm-lien--doux" onClick={() => void supprime(d).then((parti) => { if (parti) navigate('/demandes'); })}>Supprimer la demande</button>
               </div>
             </div>
           </section>

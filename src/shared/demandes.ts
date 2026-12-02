@@ -129,6 +129,12 @@ export type Demande = {
   /** Née au Trône (d'une consultation, d'une visio, ou à la main) : pas une
       demande du site. Les Conversations et les comptes du site l'ignorent. */
   neeAuTrone?: NeeAuTrone;
+  /** SUPPRIMÉE — 2 décembre 2026 (« finir ou supprimer une demande », Yéman).
+      Une demande qui tient à une consultation ou à une visio ne s'efface pas :
+      sa consultation la ferait renaître en dossier virtuel. Sa ligne reste,
+      marquée (et rangée, `archiveeLe`, pour les lecteurs d'avant) : le dossier
+      quitte toutes les listes, la consultation reste. */
+  supprimeeLe?: string;
 };
 
 export const BESOINS: readonly BesoinDeLaDemande[] = ['creation', 'reparation', 'entretien', 'enfant', 'formation', 'inconnu'];

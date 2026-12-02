@@ -12,7 +12,7 @@ import { appointmentsStore } from '../../../shared/agenda';
 import { clientsStore, ensureInitiePersona, type Client } from '../../../shared/clients';
 import { numeroWa } from '../../../shared/numero-wa-pur';
 import {
-  avecLeJournal, ligneDuDossierVirtuel, patchDeCloture, patchDePrise, patchDeRattachement, patchDeReouverture, patchDeSuite,
+  avecLeJournal, ligneDuDossierVirtuel, patchDeCloture, patchDeSuppression, seSupprimeEnMarquant, patchDePrise, patchDeRattachement, patchDeReouverture, patchDeSuite,
   type ConsultationLue, type Dossier, type EntreeDuJournal, type RaisonDeCloture, type SuiteChoisie, type VisioLue,
 } from '../../../shared/dossiers-pur';
 
@@ -58,6 +58,18 @@ export function noteAuJournal(d: Dossier, e: Omit<EntreeDuJournal, 'le' | 'par'>
 
 export const closLeDossier = (d: Dossier, raison: RaisonDeCloture, c: Contexte, mot?: string): void =>
   ecrisLeDossier(d, ctx(c), (l) => patchDeCloture(l, raison, maintenant(), c.moi, mot));
+
+/** SUPPRIMER (2 décembre 2026) : la ligne s'efface, ou se marque quand sa
+    consultation ou sa visio la ferait renaître. Rend ce qui a été fait. */
+export function supprimeLeDossier(d: Dossier, c: Contexte): 'effacee' | 'marquee' {
+  const ligne = demandesStore.get().find((x) => x.id === d.id);
+  if (seSupprimeEnMarquant(d.id, ligne)) {
+    ecrisLeDossier(d, ctx(c), (l) => patchDeSuppression(l, maintenant(), c.moi));
+    return 'marquee';
+  }
+  demandesStore.set((prev) => prev.filter((x) => x.id !== d.id));
+  return 'effacee';
+}
 
 export const rouvreLeDossier = (d: Dossier, c: Contexte): void =>
   ecrisLeDossier(d, ctx(c), (l) => patchDeReouverture(l, maintenant(), c.moi));

@@ -189,8 +189,15 @@ dit('... et ne se lit que sous « Archivées »', true, dansLeFiltre(vue('conver
 dit('une demande non archivee n est pas sous « Archivées »', false, dansLeFiltre(vue('traitee'), 'archivees'));
 const ecran = readFileSync('src/apps/trone/routes/clients/Demandes.tsx', 'utf8');
 dit('supprimer demande confirmation, et efface la demande seule', true,
-  /* 1er décembre 2026 (lot 3) : la suppression vit dans « Une demande », sur sa ligne (`ligne`), au magasin même. */
-  /await demande\(\{[\s\S]{0,400}dur: true/.test(ecran) && /(setDemandes|demandesStore\.set)\(\(prev\) => prev\.filter\(\(x\) => x\.id !== (d|ligne)\.id\)\)/.test(ecran) && !/appointmentsStore\.set\(\(prev\) => prev\.filter/.test(ecran));
+  /* 1er décembre 2026 (lot 3) : la suppression vit dans « Une demande », sur sa ligne (`ligne`), au magasin même.
+     2 décembre 2026 : le oui reste à l'écran, l'effacement passe à `supprimeLeDossier` (gestes-du-dossier),
+     qui marque au lieu d'effacer ce qu'une consultation ferait renaître (verifie-c-est-fait). */
+  (() => {
+    const gestes = readFileSync('src/apps/trone/prochaine-action/gestes-du-dossier.ts', 'utf8');
+    return /await demande\(\{[\s\S]{0,400}dur: true/.test(ecran) && ecran.includes('supprimeLeDossier(d, ctx)')
+      && /demandesStore\.set\(\(prev\) => prev\.filter\(\(x\) => x\.id !== d\.id\)\)/.test(gestes)
+      && !/appointmentsStore\.set\(\(prev\) => prev\.filter/.test(ecran + gestes);
+  })());
 
 /* LE VERDICT EN DERNIER (4 octobre 2026) : il tombait avant le genre, et un
    échec dans ce qui suivait sortait quand même en succès. */
