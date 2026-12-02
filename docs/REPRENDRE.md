@@ -354,6 +354,18 @@ Choix C10 et C11 de la maquette 1WmmpHvEWDaaiXe9G1e5mm, et sa correction : « +R
 
 « Construis B1, B2, B3 et B6 », puis « Construis aussi A1, A3 et A7 » (Yéman). Chaque point a sa section ci-dessous. A1 (sauvegarde hors de Supabase, 0254 réservée), A3 (écritures qui ne changent rien, 0255 réservée) et la saison « Retour au pays » de B6 sont encore en construction à l'heure de ces lignes.
 
+## MESURER OPALE (AUDIT B10) — construit le 2 décembre 2026 ; le Trône seul (aucun SQL, aucune fonction, aucun secret, aucun modèle Meta)
+
+« Mesurer Opale : demandes, rendez-vous, coût » (audit B10, « construis »).
+
+- **Où** : Pilotage › Les assistants, sous le livre des crédits (`routes/pilotage/MesurerOpale.tsx`, deux lignes dans `Assistants.tsx`), la direction seule ; aucune rubrique de plus à la barre. Lecture seule des magasins du Trône (messages, fils de l'automate, rendez-vous de la branche sans les essais, `mnd_opale_compte`) : rien ne part, Claude n'est pas appelé, aucun nom ni numéro à l'écran.
+- **La règle** (`shared/mesurer-opale-pur.ts`) : Opale = celle du WhatsApp de la Maison (`parQui: 'Opale'` ; rendez-vous `source: 'whatsapp'` + `poseePar: 'Opale'`). L'Opale de l'ordinateur (`source: 'assistant'`) et l'automate en réserve (`auto: 'automate'`) sont comptés à part. Une demande = un numéro qui a écrit sur la période et auquel Opale a répondu (hors équipe et numéros d'essai, hors demandes du site, branche filtrée).
+- **Les définitions** : conclue = un tour d'Opale à l'étape `confirme` (posé ou déplacé) ; taux = rendez-vous posés / demandes ; délai de réponse = médiane du premier message resté sans réponse à la réponse d'Opale (un message parti tout seul ne répond pas) ; jusqu'au rendez-vous = du premier message de l'échange (sans silence de plus de 24 h) à la confirmation ; main passée = son tour à l'étape `main`, ou sans un mot (le fil seul la garde) ; reprise par l'équipe, par Opale (plus de 2 min après, pas le plan du même tour), sans personne en 24 h, ou en attente.
+- **Le motif** est celui de la dernière main de chaque demande (`fils_automate.motifMain`, si `mainPasseeLe` tombe dans la période et vient d'Opale) : le fil ne garde que celui-là, sinon « motif non gardé ». Lot 2 possible : écrire le motif sur la trace du message (une ligne dans `whatsapp-automate`).
+- **Le coût** se tient au mois, comme le compteur : dépense du mois / rendez-vous posés ce mois-là, et par demande, sur le plafond du livre. Novembre a été compté par la table d'Opale, aux MÊMES prix d'Opus 5.5 que la table unique (4 $ / 20 $, cache relu 0,20 $, cache écrit 5 $ : `TARIF_D_OPALE` d'avant A8, que A8 dit « déjà justes ») ; l'écran le dit et le compare.
+- **Par défaut** : les 30 derniers jours (le jour au salon, `momentDuSalon`), puis chaque mois depuis novembre 2026. Chiffres du 2 décembre (3 nov. → 2 déc.) : 72 conversations, 35 demandes, 3 conclues, 1 rendez-vous posé (3 %), réponse en 22 s (médiane), 14 demandes passées à la main (9 « une question à lire »), l'équipe reprend en 1 h 23 (médiane), 7 mains sans personne en 24 h ; novembre 7,92 $ pour 0 rendez-vous, décembre 0,84 $ pour 1.
+- **Banc** : `node scripts/verifie-mesurer-opale.mjs` 38 épreuves, `--prouve` 26/26 ; voisins verts et inchangés (assistants 171, consignes 72, prix de l'IA 73, barre réunie 55, livre des crédits 58).
+
 ## LA MARGE RÉELLE DE CHAQUE PRESTATION (AUDIT B9) — construite le 2 décembre 2026 ; le Trône seul (aucun SQL, aucune fonction, aucun secret, aucun modèle Meta)
 
 « La marge par prestation dans le Juste Prix et dans la Synthèse, avec les frais réels de chaque moyen de paiement. À faire compte les recettes qui manquent encore » (audit B9, « construis »).

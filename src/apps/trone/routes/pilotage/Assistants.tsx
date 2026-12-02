@@ -23,6 +23,7 @@ import {
 import type { Geste } from '../../../../shared/journal';
 import ConseilDuMatin from './ConseilDuMatin';
 import ConsigneAuxAssistants from './ConsigneAuxAssistants';
+import MesurerOpale from './MesurerOpale';
 import './assistants.css';
 
 /* ═══════════════════════════════════════════════════════════════════
@@ -50,6 +51,8 @@ import './assistants.css';
         les jetons d'Opale et d'Onyx se donnent et se retirent ici ;
      ⑤ LE LIVRE DES CRÉDITS : les compteurs des fonctions rendus à chaque
         professionnel, sur les 200 $ du mois ; les plafonds se règlent ici ;
+        puis MESURER OPALE (2 décembre 2026, audit B10, `MesurerOpale`) :
+        ses demandes, ses rendez-vous, ses délais, ses mains, son coût ;
      ⑥ LES RELAIS, ⑦ LE JOURNAL DU JOUR, ⑧ LES RÉGLAGES de la veille ;
      ⑨ LES TROIS NIVEAUX : seul, en carte, jamais.
 
@@ -500,6 +503,9 @@ export default function Assistants() {
 
       {/* ══ ⑤ LE LIVRE DES CRÉDITS ══ */}
       <LivreDesCredits livre={livre} reglages={reglages} setReglages={setReglages} estSouverain={estSouverain} />
+
+      {/* ══ ⑤ bis MESURER OPALE (audit B10) : la direction seule, en lecture ══ */}
+      {(!monProfil || estSouverain) && <MesurerOpale maintenant={maintenant} />}
 
       {/* ══ ⑥ LES RELAIS ══ */}
       <section className="ast-carte" aria-label="Relais">
