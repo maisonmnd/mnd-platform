@@ -756,8 +756,16 @@ const heureDuMessageDeFin = (hhmm: unknown): string => {
 
 /** LES MOTS DE LA MAISON, sur WhatsApp. `appel` : la civilité de la fiche et
     le prénom quand la fiche la dit, le prénom seul sinon, rien si la Maison
-    ne la connaît pas. Jamais de numéro de pièce, jamais de tiret long. */
-export function motDeLaMaisonALaFin(o: { appel?: string; code?: string | null } & ReponseALaFin): string {
+    ne la connaît pas. Jamais de numéro de pièce, jamais de tiret long.
+
+    « VOICI VOTRE LIEN DE PAIEMENT » — 2 décembre 2026 (Yéman : « il faut lui
+    annoncer que voici le lien de paiement à la fin du RDV » ; maquette « Le
+    chemin du règlement », validée). La réponse à « J'ai terminé » s'ouvre sur
+    ces mots. `sansAdresse` : le lien part sur le bouton « Régler » du message
+    (`BOUTON_DU_LIEN_DE_PAIEMENT`), le texte ne le recopie pas ; sans bouton,
+    l'adresse suit, et c'est le lien qu'elle touche. */
+export const BOUTON_DU_LIEN_DE_PAIEMENT = 'Régler';
+export function motDeLaMaisonALaFin(o: { appel?: string; code?: string | null; sansAdresse?: boolean } & ReponseALaFin): string {
   const appel = String(o.appel ?? '').trim();
   const merci = appel ? `Merci ${appel}, c'est noté.` : `Merci, c'est noté.`;
   const aElle = appel ? `${appel}, ` : '';
@@ -765,9 +773,11 @@ export function motDeLaMaisonALaFin(o: { appel?: string; code?: string | null } 
   if (o.etat === 'a-regler') {
     const rituel = String(o.rituel ?? '').trim();
     const montant = o.resteXof !== null && o.resteXof > 0
-      ? `Votre rituel d'aujourd'hui${rituel ? ` : ${rituel}` : ''}, ${francsDuMessageDeFin(o.resteXof)}.`
-      : `Votre montant se prépare à la Maison : il vous attend sur la page.`;
-    return `${merci} ${montant} Réglez depuis votre téléphone, en un toucher :\n${o.adresse}\nL'équipe est prévenue.`;
+      ? ` : ${francsDuMessageDeFin(o.resteXof)} pour votre rituel d'aujourd'hui${rituel ? ` (${rituel})` : ''}.`
+      : `. Votre montant s'affiche sur la page.`;
+    const geste = o.sansAdresse ? `Touchez « ${BOUTON_DU_LIEN_DE_PAIEMENT} »` : 'Touchez le lien';
+    const corps = `Voici votre lien de paiement${appel ? `, ${appel}` : ''}${montant} ${geste}, puis choisissez MTN, Moov, Celtiis ou la carte.`;
+    return o.sansAdresse ? corps : `${corps}\n${o.adresse}`;
   }
   if (o.etat === 'deja-regle') return debut(`votre rituel d'aujourd'hui est déjà réglé. Merci, et à très bientôt à la Maison MND.`);
   if (o.etat === 'rien-a-regler') return debut(`il n'y a rien à régler pour votre rituel d'aujourd'hui. Merci, et à très bientôt à la Maison MND.`);
@@ -775,7 +785,7 @@ export function motDeLaMaisonALaFin(o: { appel?: string; code?: string | null } 
   if (o.etat === 'comptoir') return `${merci} Pour votre règlement, l'équipe vous attend au comptoir.`;
   if (o.etat === 'avant-l-heure') {
     const heure = heureDuMessageDeFin(o.heure);
-    return debut(`votre rituel est prévu aujourd'hui${heure ? ` à ${heure}` : ''}. Quand l'équipe aura fini, écrivez-nous « J'ai terminé » : votre lien de règlement arrivera aussitôt.`);
+    return debut(`votre rituel est prévu aujourd'hui${heure ? ` à ${heure}` : ''}. Quand l'équipe aura fini, écrivez-nous « J'ai terminé » : votre lien de paiement arrivera aussitôt.`);
   }
   const lien = o.code ? `${PAGE_POUR_RETROUVER_SON_RDV}?code=${o.code}` : PAGE_POUR_RETROUVER_SON_RDV;
   return `Merci de votre message. Nous ne trouvons pas de rendez-vous d'aujourd'hui à ce numéro. Avec votre code de confirmation (MND suivi de quatre signes, dans le message de la Maison) et les 4 derniers chiffres du numéro auquel la Maison vous a confirmé, retrouvez votre rendez-vous ici :\n${lien}\nL'équipe est prévenue et vous répond aussi.`;

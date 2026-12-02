@@ -2,7 +2,32 @@
 
 État au 15 août 2026. À lire en premier dans une nouvelle session.
 
-## LA FACTURE DÉPLIÉE DANS LE CALENDRIER — 2 décembre 2026, construite (Trône seul : ni fonction, ni SQL)
+## LE CHEMIN DU RÈGLEMENT, LOT 1 : « VOICI VOTRE LIEN DE PAIEMENT » — 2 décembre 2026, construit (whatsapp-automate 2026-12-02-a ; ni SQL, ni Trône)
+
+Maquette « Le chemin du règlement » (https://claude.ai/artifact/U5kekiAppBHnANAeuZA7ov, collection `decisions`).
+- Ce que Yéman a demandé : « il faut lui annoncer que voici le lien de paiement à la fin du RDV », puis « C'est le client qui fait tout, clôture l'opération. Tout doit être autonome : on n'assume pas que le RDV est terminé ».
+- Ce qu'elle a validé : dix points touchés sur la page, puis « construis » en conversation, qui vaut pour le onzième (la note et les suites au serveur). Le point des espèces (« elle l'annonce sur sa page, l'accueil touche Reçu ») attend encore son avis.
+
+- **La réponse à « J'ai terminé »** (`motDeLaMaisonALaFin`, bloc ⟨j-ai-termine⟩ de `terminer-et-regler-pur.ts`, recopié par `terminer-copie-serveur.mjs`) s'ouvre sur « Voici votre lien de paiement, {appel} : {montant} pour votre rituel d'aujourd'hui ({rituel}). Touchez « Régler », puis choisissez MTN, Moov, Celtiis ou la carte. » Sans montant encore connu : « Votre montant s'affiche sur la page. »
+- **Le lien part sur un bouton « Régler »** : message interactif `cta_url`, pied = la devise. C'est la forme `lien` de `MessageSortant`, dans le bloc ⟨automate-wa⟩ de `src/shared/automate-wa.ts`, recopié à la main dans whatsapp-automate. `respecteMeta` contrôle le bouton : titre de 20 signes au plus, adresse https. Si Meta n'en voulait pas d'avance, le même mot part avec l'adresse en clair (`sansAdresse` faux).
+- **Le bouton « J'ai terminé » du futur modèle de fin de rituel** arrive comme le texte « J'ai terminé » (whatsapp-webhook, `lectureDuMessage`, type `button`) : la porte qui existe le reconnaît sans changement.
+- **Bancs** :
+  · `verifie-terminer-et-regler` 285 (les mots de la Maison recalés, plus la variante sur le bouton et la variante sans appel) ;
+  · `verifie-opale` 197 (`liensEnvoyes`, `toutCeQuiPart` : un lien sur un bouton compte comme un lien envoyé) ;
+  · `verifie-l-automate-wa` (R13, la copie) vert ;
+  · typecheck 0.
+- **Rouges d'avant, inchangés et non liés à ce lot** :
+  · `verifie-les-douze-lunes` R8 (repères ⟨en-clair⟩, ⟨kkiapay-solde⟩, ⟨tpe-de-poche⟩ inconnus du harnais) et R12 (la page /m/ non générée) ;
+  · `verifie-le-prenom-d-usage` (1 contrôle sur whatsapp-automate).
+  Vérifié sur le tronc 8e5ba90aa, sans ce lot.
+- **Lots suivants**, chacun en ligne dès qu'il est prêt :
+  2. le modèle de fin de rituel à l'heure de fin prévue, son rappel unique une heure après, et la notification de Ma Couronne ;
+  3. le soir, les rendez-vous ni déclarés ni réglés à l'équipe (avec 8f), et les frais offerts d'avance par la direction (avec e3, D7) ;
+  4. la note et les suites au serveur, pour ne plus dépendre d'un poste du Trône ouvert (`useLaFinDuRituel`) ;
+  5. les affiches : fabrique et page des QR, en cours.
+  Coordination : e3 tient `regler-la-seance`, `terminer-et-regler`, `relances-factures` et `collecte-mtn` (P4, P5). Le premier qui y entre écrit à l'autre.
+
+## LA FACTURE DÉPLIÉE DANS LE CALENDRIER — 2 décembre 2026, EN LIGNE (Trône build 20261202144519 @ 8e5ba90aa, publié par la mise en ligne de mnd-platform-61 avec son lot, gh-pages trone 3e2aa70e8, 596/596 ; Trône seul : ni fonction, ni SQL)
 
 « La vue calendrier, j'aimerais pouvoir déplier pour voir toute la facture » (Yéman).
 

@@ -321,6 +321,16 @@ async function tour(numero: string, waIds: string[], tiroir = 'clientes', extra:
 }
 const fil = (numero: string): any => table('fils_automate').find((l) => l.id === `fil-${numero}`)?.data ?? null;
 const textesEnvoyes = (): string[] => META.filter((m) => m.type === 'text').map((m) => String(m.text?.body ?? ''));
+/* « VOICI VOTRE LIEN DE PAIEMENT » (2 décembre 2026) : le lien part sur un
+   bouton (message interactif cta_url). Son texte, son bouton, son adresse et
+   son pied ; et tout ce qui part, textes et adresses des boutons confondus. */
+const liensEnvoyes = (): { corps: string; titre: string; url: string; pied: string }[] => META
+  .filter((m) => m.type === 'interactive' && m.interactive?.type === 'cta_url')
+  .map((m) => ({
+    corps: String(m.interactive?.body?.text ?? ''), titre: String(m.interactive?.action?.parameters?.display_text ?? ''),
+    url: String(m.interactive?.action?.parameters?.url ?? ''), pied: String(m.interactive?.footer?.text ?? ''),
+  }));
+const toutCeQuiPart = (): string => [...textesEnvoyes(), ...liensEnvoyes().flatMap((l) => [l.corps, l.url])].join(' ');
 const traces = (): any[] => table('messages_wa').map((l) => l.data).filter((d) => d.sens === 'sortant');
 
 const NUM = '22990000001';
@@ -762,8 +772,9 @@ await import('../supabase/functions/whatsapp-automate/index.ts');
   dit('« j ai termine » : la Maison repond elle-meme, Claude n est pas appele', [true, 0], [r.pris, DEMANDES.length]);
   dit('la fonction recoit le rituel du jour de ce numero, lui seul, par la porte WhatsApp et la cle de service',
     [{ action: 'terminer', porte: 'whatsapp', rdvIds: ['rdv-du-jour'] }, 'Bearer la-cle-de-la-maison'], [FINS[0]?.corps, FINS[0]?.cle]);
-  dit('un seul message : merci, le montant, le lien de reglement, l equipe prevenue',
-    [`Merci Mme Akouele, c'est noté. Votre rituel d'aujourd'hui, 12 000 F. Réglez depuis votre téléphone, en un toucher :\n${ADRESSE}\nL'équipe est prévenue.`], textesEnvoyes());
+  dit('un seul message : « Voici votre lien de paiement », le montant, le lien sur le bouton « Regler », signe de la devise',
+    [[], [{ corps: `Voici votre lien de paiement, Mme Akouele : 12 000 F pour votre rituel d'aujourd'hui. Touchez « Régler », puis choisissez MTN, Moov, Celtiis ou la carte.`, titre: 'Régler', url: ADRESSE, pied: 'mi nyɔ́ ɖɛkpɛ, votre beauté est déjà là' }]],
+    [textesEnvoyes(), liensEnvoyes()]);
   dit('la trace est signee Opale, le fil reste tenu, son message traite', [OPALE, 'besoin', true], [traces()[0]?.parQui, fil(NUM)?.etape, (fil(NUM)?.traites ?? []).includes(w)]);
 
   decor(); FINS.length = 0;
@@ -772,7 +783,7 @@ await import('../supabase/functions/whatsapp-automate/index.ts');
   const w2 = elleEcrit(NUM, 'J’ai fini MND-7K3Q');
   const r2 = await tour(NUM, [w2]);
   dit('sans rendez-vous du jour a ce numero (demain, ou annule) : la fonction n est pas appelee, AUCUN lien de reglement ne part',
-    [0, 1, false], [FINS.length, textesEnvoyes().length, /payer\.html|tg=r-/.test(textesEnvoyes().join(' '))]);
+    [0, 1, false], [FINS.length, textesEnvoyes().length + liensEnvoyes().length, /payer\.html|tg=r-/.test(toutCeQuiPart())]);
   dit('... la Maison demande le code et ses quatre chiffres, sur la page du site, le code deja pose',
     [true, true, true], [textesEnvoyes()[0]?.includes('code de confirmation'), textesEnvoyes()[0]?.includes('4 derniers chiffres'), textesEnvoyes()[0]?.includes('https://maisonmnd.com/mon-rendez-vous/?code=MND-7K3Q')]);
   dit('... et la main passe a l equipe, prevenue (Claude n a pas ete appele)', ['main', true, 0], [fil(NUM)?.etape, !!r2.alerte, DEMANDES.length]);
@@ -788,7 +799,8 @@ await import('../supabase/functions/whatsapp-automate/index.ts');
   REPONSE_DE_LA_FIN = { ok: true, etat: 'a-regler', adresse: ADRESSE, resteXof: null };
   await tour(NUM, [elleEcrit(NUM, 'Terminé')]);
   dit('un montant que la fonction ne connait pas ne s invente pas : il l attend sur la page',
-    [`Merci Mme Akouele, c'est noté. Votre montant se prépare à la Maison : il vous attend sur la page. Réglez depuis votre téléphone, en un toucher :\n${ADRESSE}\nL'équipe est prévenue.`], textesEnvoyes());
+    [[`Voici votre lien de paiement, Mme Akouele. Votre montant s'affiche sur la page. Touchez « Régler », puis choisissez MTN, Moov, Celtiis ou la carte.`], [ADRESSE]],
+    [liensEnvoyes().map((l) => l.corps), liensEnvoyes().map((l) => l.url)]);
 
   decor(); FINS.length = 0;
   rdv('rdv-du-jour', 'cl-banc-a', AUJOURDHUI);
@@ -796,7 +808,7 @@ await import('../supabase/functions/whatsapp-automate/index.ts');
   FILE = [{ texte: 'Merci Mme Akouele. Une personne de la Maison vous répond ici dans un instant.' }];
   await tour(NUM, [elleEcrit(NUM, 'J’ai terminé mon RDV')]);
   dit('la fonction ne repond pas : rien d invente, la conversation suit son cours ordinaire (Claude repond)', [1, 1, false, false],
-    [FINS.length, DEMANDES.length, /payer\.html/.test(textesEnvoyes().join(' ')), /code de confirmation/.test(textesEnvoyes().join(' '))]);
+    [FINS.length, DEMANDES.length, /payer\.html/.test(toutCeQuiPart()), /code de confirmation/.test(textesEnvoyes().join(' '))]);
 
   /* SANS RENDEZ-VOUS DU JOUR À CE NUMÉRO (seconde relecture du 6 novembre
      2026) : « c'est fini », « fini », « j'ai fini », « je veux régler » tout
@@ -809,7 +821,7 @@ await import('../supabase/functions/whatsapp-automate/index.ts');
     FILE = [{ texte: 'Bien noté, Mme Akouele. Que puis-je pour vous ?' }];
     await tour(NUM, [elleEcrit(NUM, phrase)]);
     dit(`sans rendez-vous du jour, « ${phrase.replace(/[^\x20-\x7e]/g, ' ')} » ne nomme rien : ni code demande, ni main passee, Opale repond`,
-      [0, 1, false, false], [FINS.length, DEMANDES.length, /code de confirmation|payer\.html/.test(textesEnvoyes().join(' ')), fil(NUM)?.etape === 'main']);
+      [0, 1, false, false], [FINS.length, DEMANDES.length, /code de confirmation|payer\.html/.test(toutCeQuiPart()), fil(NUM)?.etape === 'main']);
   }
   decor(); FINS.length = 0;
   rdv('rdv-de-demain', 'cl-banc-a', J1);
@@ -826,7 +838,7 @@ await import('../supabase/functions/whatsapp-automate/index.ts');
   FILE = [{ texte: 'Bien noté, Mme Akouele. Bon rituel à la Maison MND.' }];
   await tour(NUM, [elleEcrit(NUM, 'J’ai terminé mon RDV')]);
   dit('le rituel commence a peine (vingt premieres minutes) : la fonction est interrogee, aucune reponse toute faite ne part, Opale repond',
-    [1, 1, false], [FINS.length, DEMANDES.length, /payer\.html|code de confirmation|c'est noté/.test(textesEnvoyes().join(' '))]);
+    [1, 1, false], [FINS.length, DEMANDES.length, /payer\.html|code de confirmation|c'est noté|lien de paiement/.test(toutCeQuiPart())]);
 
   /* LES FORMES NUES « je paie / je vais payer / je peux payer » ne sont plus une déclaration. */
   for (const phrase of ['Je vais payer', 'Je paie', 'Je peux payer']) {
@@ -835,7 +847,7 @@ await import('../supabase/functions/whatsapp-automate/index.ts');
     REPONSE_DE_LA_FIN = { ok: true, etat: 'a-regler', adresse: ADRESSE, resteXof: 12000 };
     FILE = [{ texte: 'Bien noté, Mme Akouele.' }];
     await tour(NUM, [elleEcrit(NUM, phrase)]);
-    dit(`« ${phrase} » tout nu n est pas une declaration : la fonction n est pas appelee, Opale repond`, [0, 1, false], [FINS.length, DEMANDES.length, /payer\.html/.test(textesEnvoyes().join(' '))]);
+    dit(`« ${phrase} » tout nu n est pas une declaration : la fonction n est pas appelee, Opale repond`, [0, 1, false], [FINS.length, DEMANDES.length, /payer\.html/.test(toutCeQuiPart())]);
   }
   /* Reconnues aussi, toujours le message entier. */
   for (const phrase of ['Voilà, j’ai terminé', 'Bonjour Maison MND, je viens de terminer', 'Oui c’est bon, j’ai fini mes soins', 'J’ai terminé mon rendez-vous d’aujourd’hui']) {
@@ -843,7 +855,7 @@ await import('../supabase/functions/whatsapp-automate/index.ts');
     rdv('rdv-du-jour', 'cl-banc-a', AUJOURDHUI);
     REPONSE_DE_LA_FIN = { ok: true, etat: 'a-regler', adresse: ADRESSE, resteXof: 12000 };
     await tour(NUM, [elleEcrit(NUM, phrase)]);
-    dit(`« ${phrase.replace(/[^\x20-\x7e]/g, ' ')} » est une declaration : la Maison repond elle-meme, avec le lien`, [1, 0, true], [FINS.length, DEMANDES.length, /payer\.html/.test(textesEnvoyes().join(' '))]);
+    dit(`« ${phrase.replace(/[^\x20-\x7e]/g, ' ')} » est une declaration : la Maison repond elle-meme, avec le lien`, [1, 0, true], [FINS.length, DEMANDES.length, /payer\.html/.test(toutCeQuiPart())]);
   }
 
   /* Le rituel d'un enfant, sur le numéro de sa mère : le salut va à la mère. */
@@ -853,7 +865,7 @@ await import('../supabase/functions/whatsapp-automate/index.ts');
   REPONSE_DE_LA_FIN = { ok: true, etat: 'a-regler', adresse: ADRESSE, resteXof: 5000 };
   await tour(NUM, [elleEcrit(NUM, 'c’est terminé')]);
   dit('le rituel d un enfant sur le numero de sa mere : son rendez-vous est retrouve, le salut va a la mere, jamais a l enfant',
-    [['rdv-de-l-enfant'], true, false], [FINS[0]?.corps?.rdvIds, textesEnvoyes()[0]?.startsWith('Merci Mme Akouele, c\'est noté.'), /Sena/.test(textesEnvoyes().join(' '))]);
+    [['rdv-de-l-enfant'], true, false], [FINS[0]?.corps?.rdvIds, liensEnvoyes()[0]?.corps.startsWith('Voici votre lien de paiement, Mme Akouele'), /Sena/.test(toutCeQuiPart())]);
 
   decor(); FINS.length = 0;
   rdv('rdv-du-jour', 'cl-banc-a', AUJOURDHUI);
@@ -873,7 +885,7 @@ await import('../supabase/functions/whatsapp-automate/index.ts');
     FILE = [{ texte: 'Bien noté, Mme Akouele. Nous vous attendons à la Maison MND.' }];
     await tour(NUM, [elleEcrit(NUM, phrase)]);
     dit(`une cliente qui dit autre chose (« ${phrase.replace(/[^\x20-\x7e]/g, ' ')} ») ne recoit aucun lien de reglement : la fonction n est pas appelee, Opale repond`,
-      [0, 1, false], [FINS.length, DEMANDES.length, /payer\.html/.test(textesEnvoyes().join(' '))]);
+      [0, 1, false], [FINS.length, DEMANDES.length, /payer\.html/.test(toutCeQuiPart())]);
   }
 }
 

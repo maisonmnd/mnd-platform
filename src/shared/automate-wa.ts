@@ -785,7 +785,7 @@ const PIED = 'Réponse automatique · Parler à la Maison à tout moment';
     shared/identite) : elle signe la confirmation, et elle seule. */
 const DEVISE = 'mi nyɔ́ ɖɛkpɛ, votre beauté est déjà là';
 
-type FormeDuMessage = 'texte' | 'boutons' | 'liste' | 'image';
+type FormeDuMessage = 'texte' | 'boutons' | 'liste' | 'image' | 'lien';
 
 type MessageSortant = {
   forme: FormeDuMessage;
@@ -810,6 +810,9 @@ type MessageSortant = {
   /** UNE IMAGE (29 octobre 2026, le plan pour venir) : son adresse publique,
       que Meta va chercher ; `corps` en est alors la légende, vide permis. */
   image?: string;
+  /** UN LIEN SUR UN BOUTON (2 décembre 2026, « Voici votre lien de paiement ») :
+      Meta l'envoie en message interactif « cta_url », le bouton ouvre `url`. */
+  lien?: { titre: string; url: string };
   /** UN MESSAGE QUI ACCOMPAGNE : refusé par Meta, il ne fait pas passer la
       main, la confirmation est déjà partie (le plan, le lien pour venir). */
   accessoire?: boolean;
@@ -834,6 +837,7 @@ const prenomDeLaFicheWa = (f: { nom?: string; prenomUsage?: string } | undefined
 function choixDuMessage(m: MessageSortant): string[] {
   if (m.forme === 'boutons') return (m.boutons ?? []).map((b) => b.titre);
   if (m.forme === 'liste') return (m.lignes ?? []).map((l) => l.titre);
+  if (m.forme === 'lien') return m.lien ? [m.lien.titre] : [];
   return [];
 }
 
@@ -847,6 +851,16 @@ function chargeGraph(m: MessageSortant, numero: string): Record<string, unknown>
     return { ...base, type: 'image', image: { link: m.image ?? '', ...(m.corps.trim() ? { caption: m.corps } : {}) } };
   }
   const pied = m.pied ? { footer: { text: m.pied } } : {};
+  if (m.forme === 'lien') {
+    return {
+      ...base,
+      type: 'interactive',
+      interactive: {
+        type: 'cta_url', body: { text: m.corps }, ...pied,
+        action: { name: 'cta_url', parameters: { display_text: m.lien?.titre ?? '', url: m.lien?.url ?? '' } },
+      },
+    };
+  }
   if (m.forme === 'boutons') {
     return {
       ...base,
@@ -883,7 +897,11 @@ function chargeGraph(m: MessageSortant, numero: string): Record<string, unknown>
 /** CE QUE META REFUSERAIT, avant de l'envoyer : une liste vide = conforme. */
 function respecteMeta(m: MessageSortant): string[] {
   const fautes: string[] = [];
-  const corpsMax = m.forme === 'boutons' || m.forme === 'image' ? 1024 : 4096;
+  const corpsMax = m.forme === 'boutons' || m.forme === 'image' || m.forme === 'lien' ? 1024 : 4096;
+  if (m.forme === 'lien') {
+    if (!m.lien?.titre || m.lien.titre.length > 20) fautes.push('bouton du lien : titre de 1 à 20 signes');
+    if (!/^https:\/\/\S+$/.test(m.lien?.url ?? '')) fautes.push('bouton du lien sans adresse https');
+  }
   if (m.forme === 'image') {
     if (!/^https:\/\/\S+$/.test(m.image ?? '')) fautes.push('image sans adresse publique');
   } else if (!m.corps.trim()) fautes.push('corps vide');

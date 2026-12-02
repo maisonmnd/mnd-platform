@@ -124,7 +124,7 @@ const enClairDuLibelle = (libelle: string, services: readonly { name?: unknown; 
 
 /** LA VERSION DE CE FICHIER, dite par le contrôle de santé. Sans elle on ne
     sait pas quel code tourne vraiment. À incrémenter à chaque déploiement. */
-const VERSION = '2026-12-01-b · le prix de l IA : Opale comptee a la table unique de la Maison (ia-budget-pur recopiee, cache relu et cache ecrit a leur prix, mnd_opale_compte au livre des credits) ; son plafond du mois (livre des credits, 25 $ par defaut) : atteint, l automate en reserve prend chaque tour jusqu au 1er, la direction prevenue une fois (mnd_opale_plafond, push-notify direction), ni relance ni reprise par Claude ; son frein par numero (12 messages par heure, mnd_opale.parHeure) : l automate en reserve prend le tour ; le catalogue en second bloc de la consigne et le tour en cache automatique ; SDK epingle a 1.14.0 ; 2026-12-01-a · le plan après la réservation : une réservation qu’Opale pose pour qui ne connaît pas encore la Maison emporte le plan pour venir, par le code, et son mot le dit ; 2026-11-29-a · la saison des fêtes : les lundis de décembre posés « Ouvert » s ouvrent, et Opale les dit ; 2026-11-25-a · les prestations en clair dans « C’est réservé » de Perle ; 2026-11-20-c · un petit service partage UNE place avec un seul voisin (placesPrises, places_prises 0242) ; 2026-11-20-b · le petit service partage l heure (une heure ou moins, chez Team, a cote de n importe quelle tete, une seule place en ligne pour les deux, 0240) ; un retard n est pas un empechement : noter_un_retard garde sa place ou la decale a son heure d arrivee, jamais liberee avant ; mettre_a_reprogrammer refuse un retard du jour ; jamais un non avant que l outil ait juge l heure ; 2026-11-20-a · la derniere relance d un rendez-vous a reprogrammer : le matin du 7e jour, le modele rdv_a_reprogrammer en deux temps (Voir des dates, Plus tard), une fois, jamais apres un stop, ni si elle a ecrit dans les 24 heures ; Voir des dates : trois dates en boutons ; Plus tard : plus aucune relance ; l equipe 48 heures apres ; 2026-11-19-b · a reprogrammer : une cliente empechee libere sa place sans annuler (mettre_a_reprogrammer, et Changer l heure tout de suite) ; trois dates en boutons, le toucher vaut son oui (reprend_si_libre, 0239) ; elle ecrit sa date : son heure, sinon la plus proche dans l heure en boutons, sinon au-dela des fauteuils, jamais deux tetes lourdes chez Team, l equipe prevenue (accommoder) ; la relance intelligente du lendemain, vers la 23e heure, trois nouvelles dates pres de ses habitudes ; 2026-11-19-a · le plan part avec le chemin : a qui demande l adresse, la localisation ou le chemin (un vocal compris), et chaque fois que le mot d Opale donne l adresse ou un lien pour venir, le plan part en image, pose par le code et non plus laisse au modele ; le lien pour venir n est pas redit ; 2026-11-18-h · deux tetes chez Team : Opale lit les places de chaque jour (places_en_ligne_du) et la tete de la cliente (ses locks dits ou ceux de sa fiche) ; Team recoit une seconde cliente a la meme heure quand l une des deux a moins de 150 locks, jamais deux lourdes, deux au plus, un maitre seul d abord ; les locks dits s ecrivent sur le rendez-vous (locksAnnonces) ; 2026-11-18-g · Opale lit l agenda sur toute la fenetre ou elle propose, et relit la journee avant chaque proposition : plus jamais « libre » puis « vient d etre prise » (le 28 au dixieme jour paraissait vide) ; 2026-11-18-f · Opale range le demarchage : quelqu un qui vend a la Maison, elle ne lui ecrit rien et le tri relit ses derniers mots (relire) pour le bloquer ou le ranger dans les propositions ; 2026-11-18-e · Opale lit les vocaux : la transcription que la réception a écrite (Whisper chez Groq) entre dans son fil et ses nouveaux messages, elle y répond comme à un message écrit ; un vocal que la Maison n a pas compris fait passer la main sans un mot, avec l alerte ; 2026-11-18-d · la confirmation du Oui de Perle se lit dans le fil d Opale comme un message automatique ; 2026-11-18-c · le Oui de Perle reserve d un toucher (perle: { ligneId }) : la place de sa proposition, sur Team, confirmee, jamais le jour meme, la cle du numero, un second Oui ne pose pas deux fois ; 2026-11-18-b · plus d avis sur photo sans rendez-vous : Opale ne passe la main pour une photo qu a une cliente qui a un rendez-vous pris ou une seance faite (rendez-vous-pris) ; aux autres, une ligne et le lien de la consultation, pose par le code  ; la decoloration se reserve comme la coloration (son atelier, La Transformation) ; une place prise en ligne ne compte comme rendez-vous pris qu une fois ferme (son oui, et son acompte s il y en a un) ; Opale ne perd aucun rendez-vous : elle voit les photos, dit le prix tout de suite (la grille), reprend une main que personne n a prise en dix minutes, reserve le jour meme une heure plus tard, garde une place a une nouvelle sans son nom, relance une fois apres trois heures ; 2026-11-17-a · le juge du serveur refuse lui aussi avant 08:30 (laPlaceTient, le rendez-vous deplace) ; la cle refusee va au journal, plus dans la reponse (cle-du-cron) ; 2026-11-16-a · plus aucun rendez-vous avant 08:30 : la place du serveur et les places proposees commencent a 08:30 (PREMIER_RENDEZ_VOUS_MIN) ; 2026-11-15-a · le rendez-vous suggere : une proposition de la Maison ne se dit pas votre rendez-vous, et l assistant le sait (fiches_du_numero 0211, prochainRdv.suggere) ; 2026-11-12-a · la place du serveur connait le jour meme du site, rien ne change pour WhatsApp (jamais le jour meme) ; 2026-11-07-a · « j ai termine » est repondu meme quand la main est passee (la pause d une personne tient) ; 2026-11-06-d · la place jugee jusqu au dernier jour du troisieme mois qui suit (place-du-serveur), Opale cherche jusqu a la meme borne ; « j ai termine mon RDV » (le message entier, formes fermees, jamais une question ni un trajet) : le rituel du jour retrouve par le numero, le montant et le lien de reglement ; sans rendez-vous du jour, le code n est demande que si le message nomme le rendez-vous, sinon Opale repond ; jamais dans les vingt premieres minutes du rituel (terminer-et-regler) ; Opale repond sur le WhatsApp de la Maison (mnd_opale), l automate en reserve ; une fiche sans date de naissance sous un payeur ne parle pas sur son numero : le payeur parle ; une fiche d enfant n est jamais la voix du numero (Opale parle au parent, la trace porte l adulte ou le payeur) ; places jusqu au jour demande, la Maison MND, confirme et jamais deplace, reprise apres un relais ; aucune offre ni remise annoncee';
+const VERSION = '2026-12-02-a · « Voici votre lien de paiement » : la reponse a « J ai termine » s ouvre sur ces mots, le lien part sur un bouton « Regler » (message interactif cta_url, signe de la devise) ; si Meta refusait le bouton, le meme mot avec l adresse en clair ; 2026-12-01-b · le prix de l IA : Opale comptee a la table unique de la Maison (ia-budget-pur recopiee, cache relu et cache ecrit a leur prix, mnd_opale_compte au livre des credits) ; son plafond du mois (livre des credits, 25 $ par defaut) : atteint, l automate en reserve prend chaque tour jusqu au 1er, la direction prevenue une fois (mnd_opale_plafond, push-notify direction), ni relance ni reprise par Claude ; son frein par numero (12 messages par heure, mnd_opale.parHeure) : l automate en reserve prend le tour ; le catalogue en second bloc de la consigne et le tour en cache automatique ; SDK epingle a 1.14.0 ; 2026-12-01-a · le plan après la réservation : une réservation qu’Opale pose pour qui ne connaît pas encore la Maison emporte le plan pour venir, par le code, et son mot le dit ; 2026-11-29-a · la saison des fêtes : les lundis de décembre posés « Ouvert » s ouvrent, et Opale les dit ; 2026-11-25-a · les prestations en clair dans « C’est réservé » de Perle ; 2026-11-20-c · un petit service partage UNE place avec un seul voisin (placesPrises, places_prises 0242) ; 2026-11-20-b · le petit service partage l heure (une heure ou moins, chez Team, a cote de n importe quelle tete, une seule place en ligne pour les deux, 0240) ; un retard n est pas un empechement : noter_un_retard garde sa place ou la decale a son heure d arrivee, jamais liberee avant ; mettre_a_reprogrammer refuse un retard du jour ; jamais un non avant que l outil ait juge l heure ; 2026-11-20-a · la derniere relance d un rendez-vous a reprogrammer : le matin du 7e jour, le modele rdv_a_reprogrammer en deux temps (Voir des dates, Plus tard), une fois, jamais apres un stop, ni si elle a ecrit dans les 24 heures ; Voir des dates : trois dates en boutons ; Plus tard : plus aucune relance ; l equipe 48 heures apres ; 2026-11-19-b · a reprogrammer : une cliente empechee libere sa place sans annuler (mettre_a_reprogrammer, et Changer l heure tout de suite) ; trois dates en boutons, le toucher vaut son oui (reprend_si_libre, 0239) ; elle ecrit sa date : son heure, sinon la plus proche dans l heure en boutons, sinon au-dela des fauteuils, jamais deux tetes lourdes chez Team, l equipe prevenue (accommoder) ; la relance intelligente du lendemain, vers la 23e heure, trois nouvelles dates pres de ses habitudes ; 2026-11-19-a · le plan part avec le chemin : a qui demande l adresse, la localisation ou le chemin (un vocal compris), et chaque fois que le mot d Opale donne l adresse ou un lien pour venir, le plan part en image, pose par le code et non plus laisse au modele ; le lien pour venir n est pas redit ; 2026-11-18-h · deux tetes chez Team : Opale lit les places de chaque jour (places_en_ligne_du) et la tete de la cliente (ses locks dits ou ceux de sa fiche) ; Team recoit une seconde cliente a la meme heure quand l une des deux a moins de 150 locks, jamais deux lourdes, deux au plus, un maitre seul d abord ; les locks dits s ecrivent sur le rendez-vous (locksAnnonces) ; 2026-11-18-g · Opale lit l agenda sur toute la fenetre ou elle propose, et relit la journee avant chaque proposition : plus jamais « libre » puis « vient d etre prise » (le 28 au dixieme jour paraissait vide) ; 2026-11-18-f · Opale range le demarchage : quelqu un qui vend a la Maison, elle ne lui ecrit rien et le tri relit ses derniers mots (relire) pour le bloquer ou le ranger dans les propositions ; 2026-11-18-e · Opale lit les vocaux : la transcription que la réception a écrite (Whisper chez Groq) entre dans son fil et ses nouveaux messages, elle y répond comme à un message écrit ; un vocal que la Maison n a pas compris fait passer la main sans un mot, avec l alerte ; 2026-11-18-d · la confirmation du Oui de Perle se lit dans le fil d Opale comme un message automatique ; 2026-11-18-c · le Oui de Perle reserve d un toucher (perle: { ligneId }) : la place de sa proposition, sur Team, confirmee, jamais le jour meme, la cle du numero, un second Oui ne pose pas deux fois ; 2026-11-18-b · plus d avis sur photo sans rendez-vous : Opale ne passe la main pour une photo qu a une cliente qui a un rendez-vous pris ou une seance faite (rendez-vous-pris) ; aux autres, une ligne et le lien de la consultation, pose par le code  ; la decoloration se reserve comme la coloration (son atelier, La Transformation) ; une place prise en ligne ne compte comme rendez-vous pris qu une fois ferme (son oui, et son acompte s il y en a un) ; Opale ne perd aucun rendez-vous : elle voit les photos, dit le prix tout de suite (la grille), reprend une main que personne n a prise en dix minutes, reserve le jour meme une heure plus tard, garde une place a une nouvelle sans son nom, relance une fois apres trois heures ; 2026-11-17-a · le juge du serveur refuse lui aussi avant 08:30 (laPlaceTient, le rendez-vous deplace) ; la cle refusee va au journal, plus dans la reponse (cle-du-cron) ; 2026-11-16-a · plus aucun rendez-vous avant 08:30 : la place du serveur et les places proposees commencent a 08:30 (PREMIER_RENDEZ_VOUS_MIN) ; 2026-11-15-a · le rendez-vous suggere : une proposition de la Maison ne se dit pas votre rendez-vous, et l assistant le sait (fiches_du_numero 0211, prochainRdv.suggere) ; 2026-11-12-a · la place du serveur connait le jour meme du site, rien ne change pour WhatsApp (jamais le jour meme) ; 2026-11-07-a · « j ai termine » est repondu meme quand la main est passee (la pause d une personne tient) ; 2026-11-06-d · la place jugee jusqu au dernier jour du troisieme mois qui suit (place-du-serveur), Opale cherche jusqu a la meme borne ; « j ai termine mon RDV » (le message entier, formes fermees, jamais une question ni un trajet) : le rituel du jour retrouve par le numero, le montant et le lien de reglement ; sans rendez-vous du jour, le code n est demande que si le message nomme le rendez-vous, sinon Opale repond ; jamais dans les vingt premieres minutes du rituel (terminer-et-regler) ; Opale repond sur le WhatsApp de la Maison (mnd_opale), l automate en reserve ; une fiche sans date de naissance sous un payeur ne parle pas sur son numero : le payeur parle ; une fiche d enfant n est jamais la voix du numero (Opale parle au parent, la trace porte l adulte ou le payeur) ; places jusqu au jour demande, la Maison MND, confirme et jamais deplace, reprise apres un relais ; aucune offre ni remise annoncee';
 
 /** « En train d'écrire », puis on attend : deux messages envoyés coup sur
     coup font un seul tour, celui du dernier. */
@@ -2574,7 +2574,7 @@ const PIED = 'Réponse automatique · Parler à la Maison à tout moment';
     shared/identite) : elle signe la confirmation, et elle seule. */
 const DEVISE = 'mi nyɔ́ ɖɛkpɛ, votre beauté est déjà là';
 
-type FormeDuMessage = 'texte' | 'boutons' | 'liste' | 'image';
+type FormeDuMessage = 'texte' | 'boutons' | 'liste' | 'image' | 'lien';
 
 type MessageSortant = {
   forme: FormeDuMessage;
@@ -2599,6 +2599,9 @@ type MessageSortant = {
   /** UNE IMAGE (29 octobre 2026, le plan pour venir) : son adresse publique,
       que Meta va chercher ; `corps` en est alors la légende, vide permis. */
   image?: string;
+  /** UN LIEN SUR UN BOUTON (2 décembre 2026, « Voici votre lien de paiement ») :
+      Meta l'envoie en message interactif « cta_url », le bouton ouvre `url`. */
+  lien?: { titre: string; url: string };
   /** UN MESSAGE QUI ACCOMPAGNE : refusé par Meta, il ne fait pas passer la
       main, la confirmation est déjà partie (le plan, le lien pour venir). */
   accessoire?: boolean;
@@ -2623,6 +2626,7 @@ const prenomDeLaFicheWa = (f: { nom?: string; prenomUsage?: string } | undefined
 function choixDuMessage(m: MessageSortant): string[] {
   if (m.forme === 'boutons') return (m.boutons ?? []).map((b) => b.titre);
   if (m.forme === 'liste') return (m.lignes ?? []).map((l) => l.titre);
+  if (m.forme === 'lien') return m.lien ? [m.lien.titre] : [];
   return [];
 }
 
@@ -2636,6 +2640,16 @@ function chargeGraph(m: MessageSortant, numero: string): Record<string, unknown>
     return { ...base, type: 'image', image: { link: m.image ?? '', ...(m.corps.trim() ? { caption: m.corps } : {}) } };
   }
   const pied = m.pied ? { footer: { text: m.pied } } : {};
+  if (m.forme === 'lien') {
+    return {
+      ...base,
+      type: 'interactive',
+      interactive: {
+        type: 'cta_url', body: { text: m.corps }, ...pied,
+        action: { name: 'cta_url', parameters: { display_text: m.lien?.titre ?? '', url: m.lien?.url ?? '' } },
+      },
+    };
+  }
   if (m.forme === 'boutons') {
     return {
       ...base,
@@ -2672,7 +2686,11 @@ function chargeGraph(m: MessageSortant, numero: string): Record<string, unknown>
 /** CE QUE META REFUSERAIT, avant de l'envoyer : une liste vide = conforme. */
 function respecteMeta(m: MessageSortant): string[] {
   const fautes: string[] = [];
-  const corpsMax = m.forme === 'boutons' || m.forme === 'image' ? 1024 : 4096;
+  const corpsMax = m.forme === 'boutons' || m.forme === 'image' || m.forme === 'lien' ? 1024 : 4096;
+  if (m.forme === 'lien') {
+    if (!m.lien?.titre || m.lien.titre.length > 20) fautes.push('bouton du lien : titre de 1 à 20 signes');
+    if (!/^https:\/\/\S+$/.test(m.lien?.url ?? '')) fautes.push('bouton du lien sans adresse https');
+  }
   if (m.forme === 'image') {
     if (!/^https:\/\/\S+$/.test(m.image ?? '')) fautes.push('image sans adresse publique');
   } else if (!m.corps.trim()) fautes.push('corps vide');
@@ -8527,7 +8545,7 @@ async function laDirectionLeSaitUneFois(sb: Sb, docs: Map<string, any>, mois: st
   }
 }
 
-type IssueDOpale = { texte: string; silence: boolean; issue: IssueDuTourDOpale; plan: boolean; alerte?: AlerteDeLAutomate; posee?: string; deplace?: DeplacementAPoser; boutons?: { id: string; titre: string }[]; offre?: OffreDeBoutons | null };
+type IssueDOpale = { texte: string; silence: boolean; issue: IssueDuTourDOpale; plan: boolean; alerte?: AlerteDeLAutomate; posee?: string; deplace?: DeplacementAPoser; boutons?: { id: string; titre: string }[]; offre?: OffreDeBoutons | null; lien?: { titre: string; url: string; sansBouton: string } };
 
 /* ══ « J'AI TERMINÉ MON RDV » — 6 novembre 2026 (Terminer et régler, la
    porte du WhatsApp de la Maison). « Quand le client finit son rendez-vous,
@@ -8660,8 +8678,16 @@ const heureDuMessageDeFin = (hhmm: unknown): string => {
 
 /** LES MOTS DE LA MAISON, sur WhatsApp. `appel` : la civilité de la fiche et
     le prénom quand la fiche la dit, le prénom seul sinon, rien si la Maison
-    ne la connaît pas. Jamais de numéro de pièce, jamais de tiret long. */
-export function motDeLaMaisonALaFin(o: { appel?: string; code?: string | null } & ReponseALaFin): string {
+    ne la connaît pas. Jamais de numéro de pièce, jamais de tiret long.
+
+    « VOICI VOTRE LIEN DE PAIEMENT » — 2 décembre 2026 (Yéman : « il faut lui
+    annoncer que voici le lien de paiement à la fin du RDV » ; maquette « Le
+    chemin du règlement », validée). La réponse à « J'ai terminé » s'ouvre sur
+    ces mots. `sansAdresse` : le lien part sur le bouton « Régler » du message
+    (`BOUTON_DU_LIEN_DE_PAIEMENT`), le texte ne le recopie pas ; sans bouton,
+    l'adresse suit, et c'est le lien qu'elle touche. */
+export const BOUTON_DU_LIEN_DE_PAIEMENT = 'Régler';
+export function motDeLaMaisonALaFin(o: { appel?: string; code?: string | null; sansAdresse?: boolean } & ReponseALaFin): string {
   const appel = String(o.appel ?? '').trim();
   const merci = appel ? `Merci ${appel}, c'est noté.` : `Merci, c'est noté.`;
   const aElle = appel ? `${appel}, ` : '';
@@ -8669,9 +8695,11 @@ export function motDeLaMaisonALaFin(o: { appel?: string; code?: string | null } 
   if (o.etat === 'a-regler') {
     const rituel = String(o.rituel ?? '').trim();
     const montant = o.resteXof !== null && o.resteXof > 0
-      ? `Votre rituel d'aujourd'hui${rituel ? ` : ${rituel}` : ''}, ${francsDuMessageDeFin(o.resteXof)}.`
-      : `Votre montant se prépare à la Maison : il vous attend sur la page.`;
-    return `${merci} ${montant} Réglez depuis votre téléphone, en un toucher :\n${o.adresse}\nL'équipe est prévenue.`;
+      ? ` : ${francsDuMessageDeFin(o.resteXof)} pour votre rituel d'aujourd'hui${rituel ? ` (${rituel})` : ''}.`
+      : `. Votre montant s'affiche sur la page.`;
+    const geste = o.sansAdresse ? `Touchez « ${BOUTON_DU_LIEN_DE_PAIEMENT} »` : 'Touchez le lien';
+    const corps = `Voici votre lien de paiement${appel ? `, ${appel}` : ''}${montant} ${geste}, puis choisissez MTN, Moov, Celtiis ou la carte.`;
+    return o.sansAdresse ? corps : `${corps}\n${o.adresse}`;
   }
   if (o.etat === 'deja-regle') return debut(`votre rituel d'aujourd'hui est déjà réglé. Merci, et à très bientôt à la Maison MND.`);
   if (o.etat === 'rien-a-regler') return debut(`il n'y a rien à régler pour votre rituel d'aujourd'hui. Merci, et à très bientôt à la Maison MND.`);
@@ -8679,7 +8707,7 @@ export function motDeLaMaisonALaFin(o: { appel?: string; code?: string | null } 
   if (o.etat === 'comptoir') return `${merci} Pour votre règlement, l'équipe vous attend au comptoir.`;
   if (o.etat === 'avant-l-heure') {
     const heure = heureDuMessageDeFin(o.heure);
-    return debut(`votre rituel est prévu aujourd'hui${heure ? ` à ${heure}` : ''}. Quand l'équipe aura fini, écrivez-nous « J'ai terminé » : votre lien de règlement arrivera aussitôt.`);
+    return debut(`votre rituel est prévu aujourd'hui${heure ? ` à ${heure}` : ''}. Quand l'équipe aura fini, écrivez-nous « J'ai terminé » : votre lien de paiement arrivera aussitôt.`);
   }
   const lien = o.code ? `${PAGE_POUR_RETROUVER_SON_RDV}?code=${o.code}` : PAGE_POUR_RETROUVER_SON_RDV;
   return `Merci de votre message. Nous ne trouvons pas de rendez-vous d'aujourd'hui à ce numéro. Avec votre code de confirmation (MND suivi de quatre signes, dans le message de la Maison) et les 4 derniers chiffres du numéro auquel la Maison vous a confirmé, retrouvez votre rendez-vous ici :\n${lien}\nL'équipe est prévenue et vous répond aussi.`;
@@ -8692,7 +8720,7 @@ export function motDeLaMaisonALaFin(o: { appel?: string; code?: string | null } 
     jamais un enfant. */
 async function reponseALaFinDuRituel(
   sb: Sb, x: { texte: string; fiches: readonly FicheDuNumero[]; aujourdhui: string; appel: string },
-): Promise<{ texte: string; sansRdv: boolean } | null> {
+): Promise<{ texte: string; sansRdv: boolean; lien?: { titre: string; url: string; sansBouton: string } } | null> {
   if (!ditQuElleATermine(x.texte)) return null;
   /* SANS RENDEZ-VOUS DU JOUR À CE NUMÉRO : la Maison ne demande le code que
      si le message NOMME le rendez-vous (la séance, le rituel, le lien de
@@ -8725,7 +8753,14 @@ async function reponseALaFinDuRituel(
     const etat = String(r.etat ?? '');
     if (etat === 'a-regler' && typeof r.adresse === 'string' && r.adresse.startsWith('https://')) {
       const reste = Number(r.resteXof);
-      return { texte: motDeLaMaisonALaFin({ appel: x.appel, etat: 'a-regler', resteXof: r.resteXof !== null && Number.isFinite(reste) && reste > 0 ? reste : null, adresse: r.adresse }), sansRdv: false };
+      /* « VOICI VOTRE LIEN DE PAIEMENT » (2 décembre 2026) : le lien part sur le
+         bouton « Régler » ; `sansBouton` est le même mot avec l'adresse, si Meta
+         refusait le bouton. */
+      const fin = { appel: x.appel, etat: 'a-regler' as const, resteXof: r.resteXof !== null && Number.isFinite(reste) && reste > 0 ? reste : null, adresse: r.adresse };
+      return {
+        texte: motDeLaMaisonALaFin({ ...fin, sansAdresse: true }), sansRdv: false,
+        lien: { titre: BOUTON_DU_LIEN_DE_PAIEMENT, url: r.adresse, sansBouton: motDeLaMaisonALaFin(fin) },
+      };
     }
     if (etat === 'avant-l-heure') return { texte: motDeLaMaisonALaFin({ appel: x.appel, etat: 'avant-l-heure', ...(typeof r.heure === 'string' ? { heure: r.heure } : {}) }), sansRdv: false };
     if (etat === 'deja-regle' || etat === 'rien-a-regler' || etat === 'clos' || etat === 'comptoir') return { texte: motDeLaMaisonALaFin({ appel: x.appel, etat }), sansRdv: false };
@@ -9616,6 +9651,7 @@ async function unTourDOpale(
   if (laMainEstPassee && !finDuRituel && !repriseDeLaMain) { dis('opale · la main est passee, « j ai termine » sans rendez-vous nomme'); return { pris: false }; }
   if (finDuRituel) {
     issue.texte = finDuRituel.texte;
+    if (finDuRituel.lien) issue.lien = finDuRituel.lien;
     if (finDuRituel.sansRdv) {
       issue.issue = { genre: 'main', motif: motifDuFilDOpale('question') };
       issue.alerte = alerteDeLAutomate({ genre: 'main', prenom: prenomPourAlerte, numero: o.numero, motif: motifDuFilDOpale('question') });
@@ -9764,6 +9800,12 @@ async function unTourDOpale(
     const etape: EtapeDuFil = issue.issue.genre === 'main' && !repondEnReprise ? 'main' : issue.issue.genre === 'parle' || repondEnReprise ? 'besoin' : 'confirme';
     /* LES PLACES EN BOUTONS (19 novembre 2026) : trois au plus, sous son mot ; son toucher vaut son oui. */
     if (issue.boutons?.length) sortants.push({ forme: 'boutons', etape, corps: issue.texte.trim() || 'Touchez la place qui vous convient, elle est aussitôt réservée.', boutons: issue.boutons.slice(0, 3) });
+    else if (issue.lien) {
+      /* Le lien de paiement sur son bouton, signé de la devise ; si Meta n'en
+         voulait pas d'avance, le même mot, l'adresse en clair. */
+      const surLeBouton: MessageSortant = { forme: 'lien', etape, corps: issue.texte.trim(), pied: DEVISE, lien: { titre: issue.lien.titre, url: issue.lien.url } };
+      sortants.push(respecteMeta(surLeBouton).length === 0 ? surLeBouton : { forme: 'texte', etape, corps: issue.lien.sansBouton.trim() });
+    }
     else sortants.push({ forme: 'texte', etape, corps: issue.texte.trim() });
   }
   if (!issue.silence && issue.plan) {

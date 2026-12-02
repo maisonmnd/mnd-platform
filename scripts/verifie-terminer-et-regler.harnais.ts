@@ -337,14 +337,22 @@ dit('un code de confirmation se lit dans un message ; un mot apres « MND » n e
 
 /* ── 12. Les mots de la Maison sur WhatsApp ────────────────────────────── */
 const ADRESSE = adresseDuReglementDeLaFin(J1);
-dit('avec le montant : merci, le rituel, le montant, le lien, l equipe prevenue',
-  `Merci Mme Awa, c'est noté. Votre rituel d'aujourd'hui : La Reprise, 12 000 F. Réglez depuis votre téléphone, en un toucher :\n${ADRESSE}\nL'équipe est prévenue.`,
+/* « Voici votre lien de paiement » (2 décembre 2026, maquette « Le chemin du
+   règlement ») : la réponse s'ouvre sur ces mots ; sur le bouton « Régler »,
+   le texte ne recopie pas l'adresse. */
+dit('avec le montant : voici votre lien de paiement, le montant, le rituel, le lien',
+  `Voici votre lien de paiement, Mme Awa : 12 000 F pour votre rituel d'aujourd'hui (La Reprise). Touchez le lien, puis choisissez MTN, Moov, Celtiis ou la carte.\n${ADRESSE}`,
   motDeLaMaisonALaFin({ appel: 'Mme Awa', etat: 'a-regler', resteXof: 12000, adresse: ADRESSE, rituel: 'La Reprise' }));
 dit('sans montant connu : il l attend sur la page, jamais un chiffre invente',
-  `Merci Awa, c'est noté. Votre montant se prépare à la Maison : il vous attend sur la page. Réglez depuis votre téléphone, en un toucher :\n${ADRESSE}\nL'équipe est prévenue.`,
+  `Voici votre lien de paiement, Awa. Votre montant s'affiche sur la page. Touchez le lien, puis choisissez MTN, Moov, Celtiis ou la carte.\n${ADRESSE}`,
   motDeLaMaisonALaFin({ appel: 'Awa', etat: 'a-regler', resteXof: null, adresse: ADRESSE }));
+dit('sur le bouton « Régler » : le même mot, sans l adresse, et le geste dit le bouton',
+  `Voici votre lien de paiement, Mme Awa : 12 000 F pour votre rituel d'aujourd'hui (La Reprise). Touchez « Régler », puis choisissez MTN, Moov, Celtiis ou la carte.`,
+  motDeLaMaisonALaFin({ appel: 'Mme Awa', etat: 'a-regler', resteXof: 12000, adresse: ADRESSE, rituel: 'La Reprise', sansAdresse: true }));
+dit('sans appel connu : la phrase se tient', `Voici votre lien de paiement. Votre montant s'affiche sur la page. Touchez « Régler », puis choisissez MTN, Moov, Celtiis ou la carte.`,
+  motDeLaMaisonALaFin({ etat: 'a-regler', resteXof: null, adresse: ADRESSE, sansAdresse: true }));
 dit('deja regle : la Maison le dit, sans lien', `Awa, votre rituel d'aujourd'hui est déjà réglé. Merci, et à très bientôt à la Maison MND.`, motDeLaMaisonALaFin({ appel: 'Awa', etat: 'deja-regle' }));
-dit('trop tot : l heure du rituel, sans lien', `Awa, votre rituel est prévu aujourd'hui à 14 h 30. Quand l'équipe aura fini, écrivez-nous « J'ai terminé » : votre lien de règlement arrivera aussitôt.`,
+dit('trop tot : l heure du rituel, sans lien', `Awa, votre rituel est prévu aujourd'hui à 14 h 30. Quand l'équipe aura fini, écrivez-nous « J'ai terminé » : votre lien de paiement arrivera aussitôt.`,
   motDeLaMaisonALaFin({ appel: 'Awa', etat: 'avant-l-heure', heure: '14:30' }));
 dit('passe au comptoir : le comptoir, sans lien', `Merci, c'est noté. Pour votre règlement, l'équipe vous attend au comptoir.`, motDeLaMaisonALaFin({ etat: 'comptoir' }));
 const sansRdv = motDeLaMaisonALaFin({ etat: 'sans-rdv' });
