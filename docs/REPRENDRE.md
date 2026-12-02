@@ -2,6 +2,17 @@
 
 État au 15 août 2026. À lire en premier dans une nouvelle session.
 
+## L'AUDIT DU TRÔNE, LA JOURNÉE DU 2 DÉCEMBRE — A2, A4, A5, A8, A9, A10, B4, B5, B8 EN LIGNE (0263 et 0264 PASSÉES, NE PAS RELANCER ; Trône, Ma Couronne, site public et portail build 20261202144519 @ 8e5ba90aa, servis à 14:48–14:57Z)
+
+Publié de jour, sur-le-champ (Yéman, 2 décembre : « tu publies immédiatement »). Chaque section d'audit ci-dessous porte son détail ; ici, ce qui est servi.
+
+- **Le matin (08:31–08:41Z, @ 0e188e08e)** : 0263 (`--destructif`), puis le réglage `reglage_la_place_du_journal_20261201.sql` (CLUSTER seul) : base 266 → 164 Mo ; `conseil-du-matin` v42 (2026-12-01-a) ; A9 : envois-partent v60, rappels-j1 v97, avis-google v73, whatsapp-envoi v67 (2026-12-01-a), confirmation-rdv v87 (2026-12-01-b), essai STOP au numéro fictif réussi puis retiré ; `assistant-maison` v54 (2026-12-01-a) ; Trône 20261202082417, gh-pages trone ad5e65a6f, 586/586 (A5, et les écrans d'A2 et d'A4).
+- **0264 (A4), 09:20Z, @ 1c3747044**, sans `--destructif` : la garde de l'outil ne voit plus de mot qui efface (la table des règles d'avant est `on commit drop`). 16 lignes rendues, le banc intérieur muet ; relu : 16 règles `effacement_par_la_direction` RESTRICTIVE DELETE, 298 → 314 règles (rien d'autre n'a bougé), les deux juges posés, aucune table temporaire restée. L'essai à blanc `supabase/essai_0264_a_blanc.sql` n'est PAS joué en production : il porte de vrais `delete from` (annulés à la fin) et exigerait `--destructif`, que le contrôle des permissions a refusé le matin. Sa preuve : le banc PGlite (`verifie-l-effacement-de-la-direction` 73, dont P12 « ESSAI 0264 : TIENT (16 tables essayées sur 16) » ; `--prouve` 38/38) et la relecture de `pg_policies`.
+- **Fonctions, 09:20–09:22Z, @ 1c3747044, verify_jwt gardés** : A8 whatsapp-automate v95 → v96 (2026-12-01-b), ia-maison v44 → v45, centre-de-commande v43 → v44, diagnostic-locks v38 → v39, reception-wa v48 → v49, tri-des-messages v35 → v36, variantes-wa v33 → v34, dictee-au-propre v34 → v35 (2026-12-01-a), assistants-maison v42 → v43 (version inchangée, le registre des compteurs) ; A10 conseil-du-matin v42 → v43 (2026-12-01-c) ; B4 visio-salle v21 → v22 (2026-12-01-a). Chacune ne différait du servi que par son lot (A8 2df1d026e, A10 f11074d4b, B4 7f80e248f). Le serveur dit sa version (contrôle de santé, ou GET 405 sans effet) pour toutes ; `etat` ne montre plus aucune fonction en retard. L'interrupteur de l'automate reste sur « essai ».
+- **Essais, sans message réel** : `conseil-du-matin` `{"source":"essai"}` → 200, 2026-12-01-c, `notifies: 0`, `lacunes` vide. Au Trône servi, dans un Chrome sans tête à part : 12 chaînes sur 12 (A4, A8, A9 `motifEnClair`, A10, B4, B5, B8, P2, Factures, la facture dépliée).
+- **Sites @ 8e5ba90aa** (le sommet : 1c3747044 et la facture dépliée de mnd-platform-02, qui n'a pas publié son cherry-pick) : Trône par-dessus ad5e65a6f, gh-pages 3e2aa70e8, 596/596 (avec P2 « Encaisser ouvre sa vente » et « Factures et devis simplifiés ») ; Ma Couronne 93d5989fc 318/318 et site public 57ca4dd69 397/397 (la marque de source des QR de B5 est servie : les affiches peuvent se réimprimer) ; portail 73f1c5744 323/323 (il embarquait encore le `sync.ts` d'avant A3 et A4). LOKAA et l'Académie non republiés.
+- **Pas fait** : aucun SQL d'essai à blanc pour 0264 en production (voir plus haut) ; le chemin du règlement (whatsapp-automate 2026-12-02-a, arrivé après 1c3747044) n'est pas déployé : il part par-dessus la 2026-12-01-b.
+
 ## LE CHEMIN DU RÈGLEMENT, LOT 1 : « VOICI VOTRE LIEN DE PAIEMENT » — 2 décembre 2026, construit (whatsapp-automate 2026-12-02-a ; ni SQL, ni Trône)
 
 Maquette « Le chemin du règlement » (https://claude.ai/artifact/U5kekiAppBHnANAeuZA7ov, collection `decisions`).
@@ -343,7 +354,7 @@ Choix C10 et C11 de la maquette 1WmmpHvEWDaaiXe9G1e5mm, et sa correction : « +R
 
 « Construis B1, B2, B3 et B6 », puis « Construis aussi A1, A3 et A7 » (Yéman). Chaque point a sa section ci-dessous. A1 (sauvegarde hors de Supabase, 0254 réservée), A3 (écritures qui ne changent rien, 0255 réservée) et la saison « Retour au pays » de B6 sont encore en construction à l'heure de ces lignes.
 
-## POURQUOI ON ANNULE, ET LES ABSENCES (AUDIT B4) — construit le 1er décembre 2026 ; mise en ligne le 2 décembre 2026, de jour avec A10 et B5 : le Trône, puis `visio-salle` 2026-12-01-a (--jwt non, à relire dans `etat`) ; aucun SQL, aucun secret, aucun modèle Meta
+## POURQUOI ON ANNULE, ET LES ABSENCES (AUDIT B4) — construit le 1er décembre 2026 ; EN LIGNE le 2 décembre 2026 (`visio-salle` v22, 2026-12-01-a, jwt non, 09:22Z ; Trône build 20261202144519 @ 8e5ba90aa, servi à 14:48Z) ; aucun SQL, aucun secret, aucun modèle Meta
 
 « Savoir pourquoi on annule, et compter les absences » (audit du Trône, B4, « construis »). Relevé le 1er décembre : novembre, 23 rendez-vous annulés (contre 1 en septembre, 2 en octobre) : 3 reportés, 2 « elle », 1 « Maison », 17 sans motif (tous au Trône : 7 avant le jour, 3 le jour même, 3 après le jour depuis confirmé, 4 après le jour depuis honoré) ; aucune absence jamais marquée en base ; 4 annulations faites par une fonction serveur sans auteur (probablement `assistants-maison` `rdvAnnuler`).
 - **Aucun champ neuf** (`shared/annulations-pur.ts`) : le motif se lit sur `annuleePar` (cliente → « Elle a annulé », maison → « La Maison a annulé ») avec `annuleeLe`, `absente {le, par}` (« Absente »), `aReprogrammerDepuis` (« Reportée »), `placeLibereeLe` sans auteur (« Pris en ligne, jamais confirmé »), sinon « Sans motif dit ». La garde 0174 protégeait déjà ces clés d'une écriture de la cliente ; Ma Couronne écrit « cliente » par la base, le site aussi pour « un autre moment ».
@@ -355,7 +366,7 @@ Choix C10 et C11 de la maquette 1WmmpHvEWDaaiXe9G1e5mm, et sa correction : « +R
 - **À valider par Yéman** : le taux ; 12 mois et 2 absences ; le motif demandé aussi pour une séance de formule (la séance revient toujours à la formule) ; « Pris en ligne, jamais confirmé » dans le taux ; les francs au catalogue sans déduire l'acompte gardé ; qualifier les 17 de novembre au Carnet.
 - **Lot 2** : l'acompte après absences en ligne (demande-submit et Ma Couronne) ; `assistants-maison` annule sans motif ; Perle, le Conseil du matin et la fiche cliente ne disent pas encore les absences ; `tauxDHonneur` compte encore les reports.
 
-## LA TRÉSORERIE DES 30 PROCHAINS JOURS (AUDIT B8, LOT 1) — construite le 1er décembre 2026 (branche audit-b8-tresorerie : d62c0b7d + 1e1dfd04 la carte en vrai indigo) ; le Trône seul ; aucun SQL, aucune fonction, aucun secret
+## LA TRÉSORERIE DES 30 PROCHAINS JOURS (AUDIT B8, LOT 1) — construite le 1er décembre 2026 (branche audit-b8-tresorerie : d62c0b7d + 1e1dfd04 la carte en vrai indigo) ; EN LIGNE le 2 décembre 2026 (Trône build 20261202144519 @ 8e5ba90aa, gh-pages 3e2aa70e8, servi à 14:48Z) ; le Trône seul ; aucun SQL, aucune fonction, aucun secret
 
 « Une courbe jour par jour qui annonce le point bas : le 5, il manque X sur MTN pour la paie ; une position de la Maison qui nomme l'écran de chaque ligne ; le rapprochement du solde MTN et de son tiroir » (audit B8, validé par Yéman).
 
@@ -369,7 +380,7 @@ Choix C10 et C11 de la maquette 1WmmpHvEWDaaiXe9G1e5mm, et sa correction : « +R
 - **À valider par Yéman** : les dépenses à valider pèsent dès aujourd'hui ; les avances à rendre aujourd'hui ; le solde lu chez MTN plutôt que le livre ; entrées limitées à ce qui est posé ; la répartition par poche sur 90 jours ; MoMoPay et MoMo Privé hors de la poche MTN ; la page en onglet.
 - **Lot 2** : le mot du Conseil du matin ; les entreprises payées à leur date ; KkiaPay lu ; le rapprochement FedaPay et KkiaPay ; le détail d'un jour au toucher.
 
-## D'OÙ ELLES VIENNENT (AUDIT B5, LOT 1) — construit le 1er décembre 2026 ; mise en ligne le 2 décembre 2026, de jour avec A10 et B4 : le Trône, le site public (AVANT de réimprimer des affiches), Ma Couronne ; aucun SQL, aucune fonction, aucun secret, aucun modèle Meta
+## D'OÙ ELLES VIENNENT (AUDIT B5, LOT 1) — construit le 1er décembre 2026 ; EN LIGNE le 2 décembre 2026 (build 20261202144519 @ 8e5ba90aa : Trône gh-pages 3e2aa70e8, site public 57ca4dd69, Ma Couronne 93d5989fc, servis à 14:48–14:57Z ; la marque des QR est servie, les affiches peuvent se réimprimer) ; aucun SQL, aucune fonction, aucun secret, aucun modèle Meta
 
 « Savoir d'où viennent les nouvelles clientes » (audit du Trône, B5, « construis »).
 - **Clientes › D'où elles viennent** (`clients/DOuEllesViennent.tsx`, direction seule ; règles `shared/d-ou-elles-viennent-pur.ts`) : par réponse à « Comment nous avez-vous connus ? », les fiches nées (`nouvellesParCanal`, enfin lu ; fiches d'essai exclues, le code d'une marraine vaut réponse), les premières venues (premier rituel honoré), leurs rituels et l'encaissé dans les 90 jours qui suivent la première venue (registre des encaissements, activité seule ; l'acompte jusqu'à 60 jours avant, jamais avant la naissance de la fiche) ; « Non renseigné » par porte de naissance, et la question à poser d'un toucher ; six mois ; les liens et les QR marqués ; le rendement des offres et des codes quelle que soit la porte ; pourquoi l'offre du jour ne s'est pas posée ; les remises sans code.
@@ -382,7 +393,7 @@ Choix C10 et C11 de la maquette 1WmmpHvEWDaaiXe9G1e5mm, et sa correction : « +R
 - **À valider par Yéman** : PLACES15 ; les offres par WhatsApp/Opale ; une réponse fermée « Autre » ; la fenêtre de 90 jours ; la page à la direction seule.
 - **Lot 2** : la question à Ma Couronne, au site et sur WhatsApp ; la marque sur le RDV d'une habituée ; l'encaissé par le module d'A10 ; les tickets sans RDV.
 
-## UN SEUL CHIFFRE PAR QUESTION (AUDIT A10, LOT 1) — construit le 1er décembre 2026 ; mise en ligne le 2 décembre 2026, de jour après A8 (le Trône ; `conseil-du-matin` à la lettre suivant celle d'A8, Verify JWT non ; aucun SQL, aucun secret, aucun modèle Meta)
+## UN SEUL CHIFFRE PAR QUESTION (AUDIT A10, LOT 1) — construit le 1er décembre 2026 ; EN LIGNE le 2 décembre 2026 (`conseil-du-matin` v43, 2026-12-01-c, Verify JWT non, 09:22Z, essai 200 et `notifies: 0` ; Trône build 20261202144519 @ 8e5ba90aa, servi à 14:48Z ; aucun SQL, aucun secret, aucun modèle Meta)
 
 « Un module chiffres du mois que chaque écran lit : Tableau de bord, Synthèse, Bilan, Analytics, Perle. Un banc vérifie qu'ils disent la même chose » (audit validé par Yéman). Le même mois donnait trois paniers moyens, deux clientes actives, quatre prévisions ; un rituel honoré et pas payé comptait dans « Encaissé » et dans « Impayés » ; le détail et l'export de la Synthèse oubliaient les charges récurrentes ; le remplissage d'Analytics divisait par 15 jours × 10 h.
 
@@ -395,7 +406,7 @@ Choix C10 et C11 de la maquette 1WmmpHvEWDaaiXe9G1e5mm, et sa correction : « +R
 - **À valider par Yéman** : chaque définition ci-dessus ; les actives sans les passantes (le « départ » de Saphir, 103, mesuré avec elles ; 89 au 2 novembre selon la nouvelle règle : le remesurer ?).
 - **Lot 2** : `remplissageDuJour` depuis 08:30 ; la prévision dans Perle ; les autres `todayISO` du Tableau de bord ; le Chiffre des prestations.
 
-## LE PRIX DE L'IA, ET TOUTE LA DÉPENSE (AUDIT A8) — construit le 1er décembre 2026 ; mise en ligne ce soir après A9 (neuf fonctions, le Trône ; aucun SQL, aucun secret, aucun modèle Meta)
+## LE PRIX DE L'IA, ET TOUTE LA DÉPENSE (AUDIT A8) — construit le 1er décembre 2026 ; EN LIGNE le 2 décembre 2026 (neuf fonctions à 09:20–09:22Z @ 1c3747044 : whatsapp-automate v96 2026-12-01-b, ia-maison v45, centre-de-commande v44, diagnostic-locks v39, reception-wa v49, tri-des-messages v36, variantes-wa v34, dictee-au-propre v35 en 2026-12-01-a, assistants-maison v43 ; Trône build 20261202144519 @ 8e5ba90aa, servi à 14:48Z ; interrupteur de l'automate laissé sur « essai » ; aucun SQL, aucun secret, aucun modèle Meta)
 
 « Corriger le prix de l'IA, et voir toute la dépense » (audit du Trône, validé par Yéman). La table comptait Haiku 5.5 dix fois trop cher, Opus 5.5 près de quatre fois, Sonnet 5.5 une fois et demie ; Opale (Opus 5.5) n'était pas au livre et n'avait ni plafond ni frein. Lu en base : en novembre, Opale a coûté 7,92 $ pour 252 appels (du 4 au 30) ; au plus 8 messages d'Opale à un même numéro dans une heure sur 30 jours.
 
@@ -409,7 +420,7 @@ Choix C10 et C11 de la maquette 1WmmpHvEWDaaiXe9G1e5mm, et sa correction : « +R
 - **À valider par Yéman** : 25 $ et 12 par heure ; l'interrupteur de l'automate en réserve au plafond (sur « essai », les clientes n'auraient pas de réponse automatique) ; la réserve à 30 $. Les compteurs déjà écrits gardent leurs anciens montants.
 - **Lot 2** : discussion, bilan-redige et suggest-client sans compteur ; recalculer novembre au vrai prix ; un cache d'une heure pour Opale ; une alerte « proche du plafond ».
 
-## UN STOP QUI TIENT SA PROMESSE (AUDIT A9) — construit le 1er décembre 2026 ; mise en ligne ce soir APRÈS les passages de 18 h et 19 h (envois-partent, rappels-j1, avis-google, whatsapp-envoi 2026-12-01-a ; confirmation-rdv 2026-12-01-b par-dessus la -a de mnd-platform-99 ; le Trône ; aucun SQL, aucun secret, aucun modèle Meta)
+## UN STOP QUI TIENT SA PROMESSE (AUDIT A9) — construit le 1er décembre 2026 ; EN LIGNE le 2 décembre 2026 (fonctions à 08:34Z @ 4d0018353 : envois-partent v60, rappels-j1 v97, avis-google v73, whatsapp-envoi v67 en 2026-12-01-a, confirmation-rdv v87 en 2026-12-01-b ; essai STOP au numéro fictif réussi puis retiré ; l'écran `motifEnClair` avec le Trône build 20261202144519 @ 8e5ba90aa, servi à 14:48Z ; `fete-de-couronne` non déployée ; aucun SQL, aucun secret, aucun modèle Meta)
 
 « Un STOP qui tient sa promesse » (audit du Trône, A9, validé par Yéman). Après « STOP », elle lit « la Maison ne vous enverra plus ses nouvelles. Les rappels de vos rendez-vous continuent » ; la fête de couronne, le merci à la marraine, les étoiles et la proposition du prochain rituel ne lisaient pas le STOP, et le rappel de la veille envoyé par rappels-j1 facteur muet n'avait pas la garde des doubles (le double du 2 novembre). Lu en base le 1er décembre : 0 fiche en STOP, 0 « STOP » reçu ; 60 jours : 35 étoiles, 11 propositions, 10 points d'après, 44 rappels tous par la salle, un seul doublon (le 2 novembre).
 
@@ -422,7 +433,7 @@ Choix C10 et C11 de la maquette 1WmmpHvEWDaaiXe9G1e5mm, et sa correction : « +R
 - **Bancs** : `verifie-le-stop-qui-tient` 56, `--prouve` 22/22 (les vraies fonctions ; la scène du 2 novembre donne 1 envoi, 2 sans la clé) ; ancres recalées (ce-qui-va-partir, envois-programmes, heures-des-rappels, étoiles, avis-reliés) ; faux Supabase de message-du-foyer conforme à PostgREST.
 - **Lot 2** : la carte de la marraine de demande-submit (secret non posé) ; « À venir » ; lever un STOP sur tout le numéro ; fete-de-couronne à ouvrir un jour.
 
-## UNE SEULE RÈGLE DE POSE AU COMPTOIR (AUDIT A5) — construite le 1er décembre 2026 ; mise en ligne ce soir (21 h 13 à Cotonou) avec A2 et A4 : le Trône, puis `assistant-maison` 2026-12-01-a (même comportement, verify_jwt faux) ; aucun SQL, aucun secret, aucun modèle Meta
+## UNE SEULE RÈGLE DE POSE AU COMPTOIR (AUDIT A5) — construite le 1er décembre 2026 ; EN LIGNE le 2 décembre 2026 (Trône build 20261202082417 @ 0e188e08e, gh-pages ad5e65a6f, 586/586, servi à 08:36Z ; `assistant-maison` v54, 2026-12-01-a, verify_jwt faux, 08:38Z) ; aucun SQL, aucun secret, aucun modèle Meta
 
 « Plus de double réservation depuis le comptoir » (audit du Trône, A5, validé par Yéman).
 - **Le trou** : la fenêtre proposait une heure (`placesDuJour`, un petit service et son voisin pour une place) puis la disait pleine (`raisonDeLHeure`, chaque rendez-vous pour une place) ; les deux têtes chez Team n'existaient pas au comptoir ; le glisser du Calendrier ne regardait que le même maître (ni fauteuils, ni ouverture, ni 08:30, ni jours fermés ; la vue semaine gardait l'heure d'un mardi sur un samedi) ; le foyer avait ses heures (08:30–21:30 tous les jours), refusait deux têtes chez Team, comptait une heure pour un rendez-vous sans durée.
@@ -435,7 +446,7 @@ Choix C10 et C11 de la maquette 1WmmpHvEWDaaiXe9G1e5mm, et sa correction : « +R
 - **À valider par Yéman** : tout motif arrête la pose jusqu'à « Poser quand même » (avant, jour fermé, hors heures, mur et maître pris se posaient seuls) ; avant 08:30 plus de passe-droit ; « Poser quand même » à toute l'équipe (ou à la direction) ; un rituel honoré ne se glisse plus ; « Défaire » 15 s ; la base attendue 5 s.
 - **Lot 2** : un verrou serveur du comptoir ; les autres portes qui posent encore sans la règle complète (« Son prochain rituel » à la Caisse, Perle, la reprise à la clôture, la cadence d'une formule, les venues 2 et 3 du Moment) ; la date d'un rituel honoré dans la fenêtre ; le badge « maintenant » du Calendrier à l'heure du poste ; un dépôt dans le passé.
 
-## L'EFFACEMENT RÉSERVÉ À LA DIRECTION (AUDIT A4) — construit le 1er décembre 2026 (SQL 0264) ; mise en ligne ce soir avec A2 : le Trône d'abord, 0264 ensuite, puis l'essai à blanc
+## L'EFFACEMENT RÉSERVÉ À LA DIRECTION (AUDIT A4) — construit le 1er décembre 2026 ; EN LIGNE le 2 décembre 2026 (le Trône d'abord : build 20261202082417 @ 0e188e08e, servi à 08:36Z ; puis 0264 PASSÉE à 09:20Z @ 1c3747044, NE PAS RELANCER : 16 règles restrictives relues ; l'essai à blanc NON joué en production, il contient de vrais `delete from` et exigerait `--destructif` : sa preuve est le banc PGlite, `--prouve` 38/38)
 
 « Réserver l'effacement à la direction, dans la base » (audit du Trône, A4, « construis »).
 - **Le trou** : par la base, tout compte de l'équipe effaçait clientes, rendez-vous, dépenses, paiements (`staff_all`, `cli_del`, `own_del` = `is_staff()`), et « Réinitialiser toute la Maison » s'ouvrait au mot EFFACER sans demander qui. Relevé avant de construire : aucune suppression d'un maître dans `traces` depuis le 13 septembre, une seule dans le journal (une dépense, 31 août). Équipe : 4 souverains, 10 maîtres, aucun gérant.
@@ -448,7 +459,7 @@ Choix C10 et C11 de la maquette 1WmmpHvEWDaaiXe9G1e5mm, et sa correction : « +R
 - **À valider par Yéman** : les 30 minutes ; la pièce sans argent effaçable par l'équipe ; la fusion de fiches à la direction ; le gérant efface comme la direction mais « Ce qui efface » reste au souverain ; le choix des 16 tables.
 - **Lot 2** : 49 tables encore effaçables par l'équipe (d'abord `branches`, `catalog_*`, `documents`, `team`) ; la modification reste ouverte ; la réinitialisation sans fonction serveur ; les écrans des Finances sans garde avant le geste.
 
-## LA PLACE DE LA BASE (AUDIT A2) — construite le 1er décembre 2026 ; mise en ligne ce soir, à une heure calme, dans l'ordre ci-dessous
+## LA PLACE DE LA BASE (AUDIT A2) — construite le 1er décembre 2026 ; EN LIGNE le 2 décembre 2026 (archive vérifiée « entière » ; 0263 PASSÉE à 08:31–08:32Z, `--destructif`, NE PAS RELANCER : 174 959 lignes du journal effacées, 14 replis détruits ; réglage `reglage_la_place_du_journal_20261201.sql` PASSÉ à 08:33Z, CLUSTER : base 266 → 164 Mo ; `conseil-du-matin` v42 2026-12-01-a, puis v43 2026-12-01-c avec A10 ; Trône build 20261202082417 @ 0e188e08e, gh-pages ad5e65a6f, 586/586)
 
 « Libérer la base avant son plafond de 500 Mo » (audit du Trône, validé par Yéman). Au-delà de 500 Mo, le plan gratuit passe la base en lecture seule : plus aucun rendez-vous ni paiement. Lu le 1er décembre : 329 Mo, puis 259 après 0261 ; `journal_gestes` 128 Mo (182 108 « modifie » sans aucun champ, dont 164 890 de l'orage du 28 septembre au 1er octobre ; 174 681 ont plus de 30 jours) ; 53 `repli_` (9,5 Mo) et 3 `menage_`.
 
