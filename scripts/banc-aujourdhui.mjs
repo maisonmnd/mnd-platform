@@ -149,7 +149,8 @@ try {
   dit('le Tableau de bord a son adresse', await jusqua(`!!document.querySelector('[data-tdb="bandeau"]')`, 15000));
   await ouvre('#/carnet');
   const onglets = await evalue(`[...document.querySelectorAll('.trc-tabs .trc-tab')].map((b) => b.textContent)`);
-  dit('Rendez-vous : « Le calendrier » et « La liste », l entree allumee sur la liste', JSON.stringify(onglets) === JSON.stringify(['Le calendrier', 'La liste'])
+  /* 2 décembre 2026 : « renomme la liste en Carnet » (Yéman). */
+  dit('Rendez-vous : « Le calendrier » et « Carnet », l entree allumee sur le Carnet', JSON.stringify(onglets) === JSON.stringify(['Le calendrier', 'Carnet'])
     && (await evalue(`document.querySelector('.tr-nav__haut .tr-nav__item.active span')?.textContent`)) === 'Rendez-vous', JSON.stringify(onglets));
   await ouvre('#/une-adresse-inconnue');
   dit('une adresse inconnue ramene a Aujourd hui', (await evalue('location.hash')) === '#/' && await jusqua(`!!document.querySelector('[data-auj="ecran"]')`, 8000), await evalue('location.hash'));

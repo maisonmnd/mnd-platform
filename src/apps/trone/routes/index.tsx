@@ -396,7 +396,7 @@ export const REUNIONS: readonly Reunion[] = [
   /* RENDEZ-VOUS — 1er décembre 2026 (choix C02) : le Calendrier et le Carnet
      sous une seule entrée, deux onglets, les mêmes écrans sans rien leur
      retirer. Chacun garde son adresse et sa clef. */
-  { hote: '/calendrier', titre: 'Rendez-vous', onglets: [{ path: '/calendrier', label: 'Le calendrier' }, { path: '/carnet', label: 'La liste' }] },
+  { hote: '/calendrier', titre: 'Rendez-vous', onglets: [{ path: '/calendrier', label: 'Le calendrier' }, { path: '/carnet', label: 'Carnet' }] },
   { hote: '/home-rituals', titre: 'Stock & Achats', onglets: [{ path: '/home-rituals', label: 'Stock & achats' }, { path: '/fournisseurs', label: 'Les fournisseurs' }] },
   { hote: '/comptes', titre: 'Avoirs & cartes cadeaux', onglets: [{ path: '/comptes', label: 'Comptes & avoirs' }, { path: '/cartes-cadeaux', label: 'Les cartes cadeaux' }] },
   { hote: '/caisses', titre: 'Caisses & coffre', onglets: [{ path: '/caisses', label: 'Les caisses' }, { path: '/coffre', label: 'Le coffre' }] },

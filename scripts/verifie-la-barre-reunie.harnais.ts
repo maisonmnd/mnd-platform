@@ -71,7 +71,7 @@ const dansLaBarre = items.filter((it) => !it.horsMenu);
    (ROUTES_DIRECTION) : un maître ne le voit pas.
    LE 1er DÉCEMBRE 2026 (« La prochaine action », C01 et C02) : Aujourd'hui
    entre à `/` (Clientèle), le Tableau de bord passe à `/tableau-de-bord`,
-   Demandes revient dans la barre, le Carnet devient l'onglet « La liste » de
+   Demandes revient dans la barre, le Carnet devient l'onglet « Carnet » (« La liste » jusqu'au 2 décembre) de
    Rendez-vous (l'hôte est le Calendrier) : 36 rubriques, la Clientèle à 5,
    qui forment les cinq entrées du haut (`laBarre`). */
 dit('la barre montre 36 rubriques', 36, dansLaBarre.length);
