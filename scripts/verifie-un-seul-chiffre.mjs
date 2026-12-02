@@ -402,9 +402,9 @@ const ECRANS = [
     casse: (s) => ({ ...s, analytics: remplace(s.analytics, 'const prevDuMois = usePrevisionDuMois();', 'const prevDuMois = { prevision: { centraleXof: 0, basXof: 0, hautXof: 0 } };') }),
   },
   {
-    dit: 'conseil-du-matin : le chiffre du lundi est `clientesActives` (fiches lues pour la passante et les locks), version 2026-12-01-c, fichier regroupe',
+    dit: 'conseil-du-matin : le chiffre du lundi est `clientesActives` (fiches lues pour la passante et les locks), version 2026-12-01-c ou suivante (A11 : -d), fichier regroupe',
     ok: (s) => s.serveur.includes('return clientesActives(rdvs, jour, TETES_ACTIVES_JOURS, fiches);')
-      && s.serveur.includes("const VERSION = '2026-12-01-c';") && s.fonction.includes('var VERSION = "2026-12-01-c";')
+      && s.serveur.includes("const VERSION = '2026-12-01-d';") && s.fonction.includes('var VERSION = "2026-12-01-d";')
       && /return clientesActives\(rdvs\d*, jour\d*, TETES_ACTIVES_JOURS, fiches\d*\);/.test(s.fonction),
     casse: (s) => ({ ...s, serveur: remplace(s.serveur, 'return clientesActives(rdvs, jour, TETES_ACTIVES_JOURS, fiches);', 'return new Set(rdvs.map((r) => r.clientId)).size;') }),
   },
