@@ -2,7 +2,7 @@
 
 État au 15 août 2026. À lire en premier dans une nouvelle session.
 
-## LE NOUVEAU RENDEZ-VOUS DU JOUR À L'ÉQUIPE — 2 décembre 2026, À METTRE EN LIGNE (fonction `equipe-du-matin` 2026-12-02-a, puis `supabase/migrations/0270_le_nouveau_rendez_vous_du_jour.sql` ; aucun écran du Trône, aucun secret, aucun modèle Meta neuf)
+## LE NOUVEAU RENDEZ-VOUS DU JOUR À L'ÉQUIPE — 2 décembre 2026, EN LIGNE (fonction `equipe-du-matin` v12, 2026-12-02-a @ 6e2aa7519, 05:35Z ; puis `0270_le_nouveau_rendez_vous_du_jour.sql` PASSÉE, NE PAS RELANCER ; essai : la porte « nouveau » rend « introuvable » pour un rendez-vous inventé, aucun envoi ; aucun écran du Trône, aucun secret, aucun modèle Meta neuf. REPLI : supprimer le déclencheur AVANT de remettre l'ancienne fonction, sinon chaque nouveau rendez-vous relancerait un passage du matin)
 
 « J'ai posé un RDV pour une cliente aujourd'hui à 8 h 30, il faut envoyer au staff le message. Ensuite, quand un nouveau RDV se pose dans le Trône pour la journée, il faut immédiatement informer le staff des nouveaux RDV à venir » (Yéman). Le rendez-vous avait été posé à 6 h 08, après la journée de 6 h (partie sans rendez-vous : seule la question « 9 h ou 10 h » était allée à la direction).
 
