@@ -191,7 +191,9 @@ const ouvre = async (hash) => { await evalue(`location.hash = ${JSON.stringify(h
 const tape = (sel, valeur) => evalue(`(() => { const i = document.querySelector(${JSON.stringify(sel)}); if (!i) return false; Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value').set.call(i, ${JSON.stringify(String(valeur))}); i.dispatchEvent(new Event('input', { bubbles: true })); return true; })()`);
 const clique = async (libelle, sel = 'button') => { const ok = await evalue(`(() => { const b = [...document.querySelectorAll(${JSON.stringify(sel)})].find((x) => x.textContent.replace(/\\s+/g, ' ').trim() === ${JSON.stringify(libelle)} && !x.disabled); if (b) b.click(); return !!b; })()`); await attend(500); return ok; };
 /** Le bouton d'une ligne de la journée ou des restes, trouvée par le nom de la cliente. */
-const cliqueSurLaLigne = async (nom, libelle) => { const ok = await evalue(`(() => { const l = [...document.querySelectorAll('.trv-jour-ligne')].find((x) => x.querySelector('.trv-stk-nom')?.textContent === ${JSON.stringify(nom)}); const b = l && [...l.querySelectorAll('button')].find((x) => x.textContent.trim() === ${JSON.stringify(libelle)}); if (b) b.click(); return !!b; })()`); await attend(900); return ok; };
+/* « Encaisser » porte son montant depuis le 2 décembre 2026 (Portes du paiement, P2) :
+   « Encaisser » trouve « Encaisser 25 000 F », espaces insécables comprises. */
+const cliqueSurLaLigne = async (nom, libelle) => { const ok = await evalue(`(() => { const l = [...document.querySelectorAll('.trv-jour-ligne')].find((x) => x.querySelector('.trv-stk-nom')?.textContent === ${JSON.stringify(nom)}); const dit = (x) => x.textContent.replace(/[\\u00a0\\u202f]/g, ' ').replace(/\\s+/g, ' ').trim(); const b = l && [...l.querySelectorAll('button')].find((x) => dit(x) === ${JSON.stringify(libelle)} || dit(x).startsWith(${JSON.stringify(libelle + ' ')})); if (b) b.click(); return !!b; })()`); await attend(900); return ok; };
 const lu = (cle) => evalue(`JSON.parse(localStorage.getItem(${JSON.stringify(`trone::${cle}`)}) || 'null')`);
 /** Attend qu'une condition de la page tienne (au plus `ms`) : au premier lancement d'une
     construction fraîche, la page met plus longtemps à dessiner la vente (vu le 1er déc. 2026). */
@@ -217,8 +219,8 @@ dit('trois chiffres : a encaisser 33 000, encaisse aujourd hui 8 000, restes dus
   && /Restes dus16 000 F2 clientes doivent encore/.test(tuiles[2]), JSON.stringify(tuiles));
 dit('une ligne par cliente, rangee par son etat', JSON.stringify([await sous('Au comptoir'), await sous('Plus tard aujourd’hui'), await sous('Réglés')])
   === JSON.stringify([['Awa du banc', 'Bintou du banc'], ['Chantal du banc'], ['Dona du banc']]), JSON.stringify([await sous('Au comptoir'), await sous('Plus tard aujourd’hui'), await sous('Réglés')]));
-dit('l heure, le rituel, l etat en mots et un bouton', /^8 h 30Awa du bancReprise du banc · Expert25 000 FÀ encaisser · 25 000 FEncaisser$/.test(await ligneDe('Awa du banc'))
-  && /Au fauteuilEncaisser$/.test(await ligneDe('Bintou du banc')) && /Pas encore arrivéeOuvrir$/.test(await ligneDe('Chantal du banc')) && /F-2026-03018 000 FRégléVoir$/.test(await ligneDe('Dona du banc')),
+dit('l heure, le rituel, l etat en mots et un bouton', /^8 h 30Awa du bancReprise du banc · Expert25 000 FÀ encaisser · 25 000 FEncaisser 25 000 F$/.test(await ligneDe('Awa du banc'))
+  && /Au fauteuilEncaisser 8 000 F$/.test(await ligneDe('Bintou du banc')) && /Pas encore arrivéeOuvrir$/.test(await ligneDe('Chantal du banc')) && /F-2026-03018 000 FRégléVoir$/.test(await ligneDe('Dona du banc')),
   `${await ligneDe('Awa du banc')} | ${await ligneDe('Bintou du banc')} | ${await ligneDe('Chantal du banc')} | ${await ligneDe('Dona du banc')}`);
 await photo('caisse-journee');
 
@@ -280,7 +282,7 @@ await attend(600);
 await clique('Voir');
 await attend(700);
 dit('les restes dus, le plus ancien d abord : un rituel jamais encaisse, le reste d une facture', JSON.stringify(await textes('.trv-jour-ligne--reste .trv-stk-nom')) === JSON.stringify(['Estelle du banc', 'Chantal du banc'])
-  && /Jamais encaissé · 8 000 FEncaisserLe point$/.test(await ligneDe('Estelle du banc')) && /F-2026-0280.*20 000 FReste 8 000 FOuvrir la factureLe point$/.test(await ligneDe('Chantal du banc')),
+  && /Jamais encaissé · 8 000 FEncaisser 8 000 FLe point$/.test(await ligneDe('Estelle du banc')) && /F-2026-0280.*20 000 FReste 8 000 FOuvrir la factureLe point$/.test(await ligneDe('Chantal du banc')),
   `${await ligneDe('Estelle du banc')} | ${await ligneDe('Chantal du banc')}`);
 await photo('caisse-restes');
 dit('« Encaisser » un rituel ancien ouvre sa vente', await cliqueSurLaLigne('Estelle du banc', 'Encaisser') && (await textes('.trv-stk-fichetete__nom'))[0] === 'Estelle du banc'

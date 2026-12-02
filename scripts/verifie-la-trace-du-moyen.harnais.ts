@@ -102,7 +102,8 @@ dit('la photo vit sous le compte qui l a prise ; la direction la voit, qui l a p
   dit('la Caisse : ni part ni reste sans trace, et la trace s écrit', [true, true, true, true, true],
     [/const partPossible = [^;]*&& traceDuMoyenOk;/.test(caisse),
       /if \(!mndPay && resteApresParts > 0 && !traceDuMoyenOk\) return;/.test(caisse),
-      /\|\| \(resteApresParts > 0 && !traceDuMoyenOk\)\}/.test(caisse),
+      /* « Qui encaisse ? » peut suivre la garde (Portes du paiement, P2). */
+      /\|\| \(resteApresParts > 0 && !traceDuMoyenOk\)( \|\| quiManque)?\}/.test(caisse),
       /\.\.\.\(!mndPay && famPay \? \{ trace: traceAEcrire\(famPay, traceCaisse\) \} : \{\}\),/.test(caisse),
       /<ChampsDeLaTrace famille=\{famPay\} valeur=\{traceCaisse\}/.test(caisse)]);
   const fac = sansCommentaires(lis('src/apps/trone/routes/vente/Factures.tsx'));
