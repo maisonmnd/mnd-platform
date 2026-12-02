@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useNavigate, useSearchParams } from 'react-router-dom';
 import { PageHead } from '../_ui';
 import { useDeclareLeContexte } from '../../prochaine-action/contexte-de-l-ecran';
@@ -18,6 +18,7 @@ import {
 } from './_shared';
 import { PayAppointmentModal } from './actions';
 import { EnDirect } from './EnDirect';
+import { FactureDepliee } from './FactureDepliee';
 import { deplaceAvecLeFoyer, quiSuit } from './foyer-gestes';
 import { useStaff as useMyStaff } from '../../../../shared/auth';
 import { useSettings } from '../../../../shared/settings';
@@ -161,6 +162,12 @@ export default function Calendrier() {
   const [createInit, setCreateInit] = useState<RdvInitial | null>(null);
   const [editAppt, setEditAppt] = useState<Appointment | null>(null);
   const [payAppt, setPayAppt] = useState<Appointment | null>(null);
+  /* LA FACTURE DÉPLIÉE (2 décembre 2026, « déplier pour voir toute la
+     facture ») : le rendez-vous de la vue jour dont la facture est ouverte
+     sous sa carte. Un seul à la fois ; changer de jour ou de vue la replie. */
+  const [factureOuverte, setFactureOuverte] = useState<string | null>(null);
+  const replieLaFacture = useCallback(() => setFactureOuverte(null), []);
+  useEffect(() => { setFactureOuverte(null); }, [anchor, view]);
   /* EN DIRECT (25 novembre 2026) : le Calendrier est le seul écran où un
      rendez-vous d'essai se voit ; sa fiche y ouvre son devis et son règlement. */
   const [directAppt, setDirectAppt] = useState<Appointment | null>(null);
@@ -753,7 +760,7 @@ export default function Calendrier() {
                 </div>
               ))}
             </div>
-            {dayCols.map((m) => {
+            {dayCols.map((m, colonne) => {
               /* CÔTE À CÔTE (18 novembre 2026) : deux rendez-vous qui se
                  chevauchent chez le même maître partagent la largeur au lieu de
                  se cacher l'un sous l'autre (`voiesDuJour`). La fin compte la
@@ -801,9 +808,29 @@ export default function Calendrier() {
                   const courte = v.voies > 1 && h < CARTE_DEUX_LIGNES_PX;
                   /* « Encaisser » au bas de la carte : la carte partagée lui garde sa place. */
                   const encaisseEnBas = aEncaisser(a) && h >= CARTE_ENCAISSER_PX;
+                  /* LA FLÈCHE DE LA FACTURE (2 décembre 2026) : au bout de la ligne
+                     de la prestation ; sur une carte partagée et courte, dont cette
+                     ligne passe hors de la carte, au bout du nom. Seulement pour qui
+                     voit les prix. */
+                  const ouverte = factureOuverte === a.id;
+                  const deplier = estMaitre ? null : (
+                    <button
+                      type="button"
+                      className={`trc-cal__deplier ${ouverte ? 'is-ouvert' : ''}`}
+                      data-deplier={a.id}
+                      draggable={false}
+                      onDragStart={(e) => { e.preventDefault(); e.stopPropagation(); }}
+                      onClick={(e) => { e.stopPropagation(); setFactureOuverte(ouverte ? null : a.id); }}
+                      aria-expanded={ouverte}
+                      aria-label={`${ouverte ? 'Replier' : 'Déplier'} la facture de ${nomDuRdv(a)}`}
+                      title={ouverte ? 'Replier la facture' : 'Déplier la facture'}
+                    >
+                      <svg viewBox="0 0 12 12" width="12" height="12" aria-hidden="true"><path d="M3 4.5 6 7.5 9 4.5" fill="none" stroke="currentColor" strokeWidth="1.4" strokeLinecap="round" strokeLinejoin="round" /></svg>
+                    </button>
+                  );
                   return (
                     <div
-                      className={`trc-cal__appt trc-cal__appt--drag ${cls} ${classeDuSuggere(a)} ${dragId === a.id ? 'is-dragging' : ''} ${v.voies > 1 ? 'trc-cal__appt--partage' : ''} ${courte ? 'trc-cal__appt--courte' : ''} ${encaisseEnBas ? 'trc-cal__appt--encaisse' : ''}`}
+                      className={`trc-cal__appt trc-cal__appt--drag ${cls} ${classeDuSuggere(a)} ${dragId === a.id ? 'is-dragging' : ''} ${v.voies > 1 ? 'trc-cal__appt--partage' : ''} ${courte ? 'trc-cal__appt--courte' : ''} ${encaisseEnBas ? 'trc-cal__appt--encaisse' : ''} ${ouverte ? 'is-facture-ouverte' : ''}`}
                       key={a.id}
                       data-rdv={a.id}
                       style={{ top, height: h, ...largeur }}
@@ -847,6 +874,7 @@ export default function Calendrier() {
                             fallait le savoir pour la comprendre (question de
                             Yéman, 11 août). */}
                         {live && <span style={{ opacity: .75, fontWeight: 400 }}> · en cours</span>}
+                        {courte && deplier}
                       </div>
                       <div className="trc-cal__appt-sub" style={{ display: 'flex', alignItems: 'center', gap: 6, minWidth: 0 }}>
                         <span style={{ overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{apptLabelDit(a, byId)}</span>
@@ -869,6 +897,7 @@ export default function Calendrier() {
                         ) : (
                           <span className="trc-cal__regle" style={{ pointerEvents: 'none', flex: 'none' }}><PayStatusPill a={a} byId={byId} /></span>
                         )}
+                        {!courte && deplier}
                       </div>
                       {/* Réglé = plus rien à encaisser — même juge qu'ailleurs. */}
                       {aEncaisser(a) && h >= CARTE_ENCAISSER_PX && (
@@ -884,6 +913,36 @@ export default function Calendrier() {
                     </div>
                   );
                 })}
+                {/* LA FACTURE DÉPLIÉE, sous sa carte (au-dessus quand la journée
+                    finit et que la place manque) ; dans la dernière colonne, elle
+                    s'aligne à droite pour rester dans le calendrier. */}
+                {(() => {
+                  const a = factureOuverte ? m.appts.find((x) => x.id === factureOuverte) : undefined;
+                  if (!a || estMaitre) return null;
+                  const startMin = timeToMin(a.time);
+                  const top = ((startMin - OPEN_HOUR * 60) / 60) * HOUR_PX;
+                  const h = Math.max(30, (apptDurationMin(a, byId) / 60) * HOUR_PX - 6);
+                  const hauteur = hours.length * HOUR_PX;
+                  const dessous = hauteur - (top + h + 4);
+                  const dessus = top - 4;
+                  const enBas = dessous >= 320 || dessous >= dessus;
+                  const derniere = dayCols.length > 1 && colonne === dayCols.length - 1;
+                  return (
+                    <FactureDepliee
+                      key={a.id}
+                      a={a}
+                      byId={byId}
+                      currency={currency}
+                      nom={nomDuRdv(a)}
+                      onFermer={replieLaFacture}
+                      onEncaisser={aEncaisser(a) ? () => { setFactureOuverte(null); setPayAppt(a); } : undefined}
+                      placement={{
+                        ...(enBas ? { top: top + h + 4, maxHeight: Math.max(160, dessous - 6) } : { bottom: hauteur - top + 4, maxHeight: Math.max(160, dessus - 6) }),
+                        ...(derniere ? { right: 6 } : { left: 6 }),
+                      }}
+                    />
+                  );
+                })()}
               </div>
               );
             })}

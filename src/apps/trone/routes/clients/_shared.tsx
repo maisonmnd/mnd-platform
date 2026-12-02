@@ -870,6 +870,27 @@ export function tarifDeLaTeteXof(a: Appointment, byId: Map<string, Service>): nu
   return brut;
 }
 
+/** LES LIGNES DE SA NOTE, UNE PAR PRESTATION — 2 décembre 2026 (« la vue
+    calendrier, j'aimerais pouvoir déplier pour voir toute la facture »,
+    Yéman). Le même calcul que `tarifDeLaTeteXof`, ligne par ligne, pour un
+    rendez-vous pas encore facturé ; ailleurs, le prix de chaque prestation
+    pour ce rendez-vous, remise de ligne déduite. Quand leur somme ne tombe
+    pas sur `apptTotalXof` (un prix figé, un arrondi), l'écran dit les noms
+    sans leurs prix, et le prix du rituel seul : jamais deux chiffres qui se
+    contredisent. */
+export function lignesDeLaNote(a: Appointment, byId: Map<string, Service>): { i: number; sv: Service; net: number }[] {
+  const c = contexteDeLaTete(a, byId);
+  if (c) {
+    return lignesAuTarif(a, byId, tarifsDuRituel(a, {
+      client: c.fiche, bands: c.ctx.bands, sets: c.ctx.sets, cats: c.ctx.cats, byId, tousServices: c.ctx.services, produits: c.ctx.produits,
+    })).map((l) => ({ i: l.i, sv: l.sv, net: l.net }));
+  }
+  return a.serviceIds.flatMap((id, i) => {
+    const sv = byId.get(id);
+    return sv ? [{ i, sv, net: svcNetForAppt(a, sv, i) }] : [];
+  });
+}
+
 /** CE QUI SE FIGE AU PREMIER GESTE D'ARGENT — 9 octobre 2026. Rend
     `{ priceXof }` quand le rendez-vous n'a pas de prix et qu'on peut le lire,
     `{}` sinon. À appeler sur la ligne du magasin AVANT que le statut ne passe

@@ -2,6 +2,27 @@
 
 État au 15 août 2026. À lire en premier dans une nouvelle session.
 
+## LA FACTURE DÉPLIÉE DANS LE CALENDRIER — 2 décembre 2026, construite (Trône seul : ni fonction, ni SQL)
+
+« La vue calendrier, j'aimerais pouvoir déplier pour voir toute la facture » (Yéman).
+
+- **La flèche** : dans la vue jour, chaque carte porte une flèche « Déplier la facture ». Elle se trouve au bout de la ligne de la prestation ; sur une carte partagée et courte, dont cette ligne sort de la carte, elle se trouve au bout du nom. Seul qui voit les prix la voit (`estMaitre` : ni flèche, ni panneau).
+- **Le panneau** (`clients/FactureDepliee.tsx`) s'ouvre sous la carte, dans sa colonne, par-dessus les cartes voisines. Il s'ouvre au-dessus quand la journée finit et que la place manque. Dans la dernière colonne, il s'aligne à droite.
+  - Un seul panneau ouvert à la fois.
+  - On le replie par « Replier », par Échap, ou en changeant de jour ou de vue.
+  - Toucher le panneau ne prend pas de rendez-vous.
+- **Deux lectures, jamais mêlées** :
+  - **Le rendez-vous a sa facture** (pièce `facture` qui porte son `apptId` ; un devis n'est jamais lu) : la pièce fait foi. On lit ses lignes, en clair et avec leur remise, la remise nommée de la pièce, le total (`invoiceTotal`), les règlements (`invoiceReglements` : date avec l'année, heure, moyen, qui a encaissé) et le reste (`invoiceResteXof`).
+  - **Pas encore facturé** : sa note, au calcul de la fenêtre (`lignesDeLaNote`, ajoutée à `_shared.tsx` à côté de `tarifDeLaTeteXof`). On lit aussi la Gamme, la remise du rendez-vous, l'acompte VÉRIFIÉ, ce qui est déjà encaissé et le reste.
+  - Les prix ligne à ligne ne s'affichent que s'ils tombent sur le total. Sinon (forfait, prix figé, arrondi), on lit les noms seuls et le prix du rituel.
+- **« Encaisser » dans le panneau** quand il reste à encaisser (le même juge que la carte, `aEncaisser`). Une carte trop courte pour son bouton s'encaisse donc aussi depuis le calendrier.
+- **Bancs** :
+  - `verifie-la-facture-depliee` 17/17, `--prouve` 17/17 ;
+  - `banc-de-la-facture-depliee` (Chrome, 1920 px) 22/22 ; `--prouve` sur le Trône d'avant : 17 échecs ;
+  - `banc-des-rendez-vous-cote-a-cote` vert : chaque nom se lit toujours en entier à côté de la flèche ;
+  - `verifie-les-rendez-vous-cote-a-cote` recalé sur `dayCols.map((m, colonne) => …)`, 11/11 ;
+  - les 33 bancs qui lisent `Calendrier.tsx`, `_shared.tsx` ou `clients.css` : verts.
+
 ## FACTURES ET DEVIS SIMPLIFIÉS — 2 décembre 2026, construit et poussé @ bd0de366d (Trône seul ; aucun SQL, aucune fonction, aucun secret) ; mise en ligne confiée à la chaîne de mnd-platform-61
 
 « Construis » (Yéman, 2 déc.), sur la maquette https://claude.ai/artifact/FtT3eSDPXyrktVotoKf4ck (le plan de la Caisse simplifiée, suite de son choix « suite »). Elle n'a coché aucun des treize choix : construit tel que proposé (elle délègue, puis valide à l'écran).

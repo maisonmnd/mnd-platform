@@ -75,7 +75,7 @@ function eprouve(m, textes) {
   const sansCommentaires = (t) => t.replace(/\/\*[\s\S]*?\*\//g, '').replace(/\/\/[^\n]*/g, '').replace(/\s+/g, ' ');
   const ecran = sansCommentaires(textes.ecran);
   vrai('la vue jour range ses cartes par voiesDuJour, colonne par colonne',
-    /dayCols\.map\(\(m\) => \{ const voies = voiesDuJour\(m\.appts\.map\(\(a\) => \{ const debutMin = timeToMin\(a\.time\); return \{ id: a\.id, debutMin, finMin: debutMin \+ Math\.max\(apptDurationMin\(a, byId\), CARTE_MIN_MIN\) \}; \}\)\);/.test(ecran));
+    /dayCols\.map\(\(m(?:, \w+)?\) => \{ const voies = voiesDuJour\(m\.appts\.map\(\(a\) => \{ const debutMin = timeToMin\(a\.time\); return \{ id: a\.id, debutMin, finMin: debutMin \+ Math\.max\(apptDurationMin\(a, byId\), CARTE_MIN_MIN\) \}; \}\)\);/.test(ecran));
   vrai('la fin compte la hauteur minimale d’une carte (30 px et 6 px d’écart)', /const CARTE_MIN_MIN = Math\.ceil\(\(\(30 \+ 6\) \/ HOUR_PX\) \* 60\);/.test(ecran));
   vrai('la largeur partagée est posée sur la carte',
     /const largeur = v\.voies > 1 \? \{ left: `calc\(6px \+ \(100% - 12px\) \* \$\{v\.voie\} \/ \$\{v\.voies\}\)`, right: 'auto', width: `calc\(\(100% - 12px\) \/ \$\{v\.voies\} - 4px\)` \} : \{\};/.test(ecran)
