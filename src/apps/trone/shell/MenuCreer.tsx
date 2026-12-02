@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState, type CSSProperties } from 'react';
 import { createPortal } from 'react-dom';
-import { useNavigate } from 'react-router-dom';
+import { useLocation, useNavigate } from 'react-router-dom';
 import { BookOpen, CalendarClock, CalendarPlus, ClipboardList, FileText, Gift, Inbox, Link2, NotebookPen, Plus, ReceiptText, Repeat, Sparkles, UserRound, Wallet, type LucideIcon } from 'lucide-react';
 import { peutVoir } from '../routes/index';
 import { staffAccessStore } from '../routes/equipe/data';
@@ -19,9 +19,10 @@ import './menu-creer.css';
    la barre du haut.
 
    LES ACCÈS SONT RESPECTÉS, ligne par ligne : chaque entrée qui ouvre un écran
-   passe par `peutVoir` — le même juge que la barre latérale. Rendez-vous,
-   WhatsApp programmé et encaisser restent toujours proposés, comme l'étaient les anciens
-   boutons (la garde d'écran et la RLS les protègent ensuite).
+   passe par `peutVoir` — le même juge que la barre latérale. Rendez-vous et
+   WhatsApp programmé restent toujours proposés, comme l'étaient les anciens
+   boutons (la garde d'écran et la RLS les protègent ensuite). « Encaisser »
+   suit l'accès de la Caisse depuis le 2 décembre 2026 (Portes du paiement, P2).
 
    LE LIEN DE RÉSERVATION (12 novembre 2026) : en tête de Clientèle, pour
    toute l'équipe (un lien du site public n'a rien de privé). Il ouvre la
@@ -76,6 +77,9 @@ export default function MenuCreer({ onRendezVous, onProgrammer, onLiens, onEnUne
   const lance = (act: () => void) => { setOuvert(false); act(); };
   const ctx = useContexteDeLEcran();
   const prenom = (ctx.prenom ?? '').trim() || 'elle';
+  /* L'écran d'où l'on part : la vente y ramène par « Retour ». */
+  const lieu = useLocation();
+  const ici = `${lieu.pathname}${lieu.search}`;
 
   /* CE QUE L'ÉCRAN MONTRE D'ABORD : la demande ouverte, sinon la cliente. */
   const pourLEcran: { nom: string; entrees: Entree[] } | null = ctx.dossierId
@@ -93,6 +97,9 @@ export default function MenuCreer({ onRendezVous, onProgrammer, onLiens, onEnUne
           { id: 'rdv-fiche', label: `Un rendez-vous pour ${prenom}`, sub: 'sa fiche déjà remplie', Icon: CalendarPlus, act: () => onRendezVous({ clientId: ctx.clientId }) },
           { id: 'demande-fiche', label: `Une demande pour ${prenom}`, sub: 'ouvrir son projet', Icon: Inbox, act: () => navigate(VERS.nouvelleDemande(ctx.clientId)), ou: '/demandes' },
           { id: 'note-fiche', label: 'Une note sur sa fiche', sub: 'ce que l’équipe doit savoir', Icon: NotebookPen, act: () => navigate(`${VERS.fiche(ctx.clientId as string)}&note=1`), ou: '/customers' },
+          /* LES PORTES DU PAIEMENT, P2 (2 décembre 2026) : sa vente, déjà
+             ouverte à son nom ; « Retour » ramène à sa fiche. */
+          { id: 'encaisser-fiche', label: `Encaisser pour ${prenom}`, sub: 'sa vente, à la Caisse', Icon: Wallet, act: () => navigate(VERS.encaisserPour(ctx.clientId as string), { state: { retour: ici } }), ou: '/caisse' },
         ],
       }
       : null;
@@ -117,7 +124,9 @@ export default function MenuCreer({ onRendezVous, onProgrammer, onLiens, onEnUne
       entrees: [
         { id: 'facture', label: 'Facture', sub: 'émettre une facture', Icon: FileText, act: () => navigate('/factures?nouveau=facture'), ou: '/factures' },
         { id: 'devis', label: 'Devis', sub: 'émettre un devis', Icon: ClipboardList, act: () => navigate('/factures?nouveau=devis'), ou: '/factures' },
-        { id: 'encaisser', label: 'Encaisser', sub: 'à la Caisse POS', Icon: Wallet, act: () => navigate('/caisse') },
+        /* Le même accès que la Caisse (les Portes du paiement, P2) : qui ne
+           voit pas la Caisse ne se voit plus proposer d'y encaisser. */
+        { id: 'encaisser', label: 'Encaisser', sub: 'une vente, à la Caisse', Icon: Wallet, act: () => navigate('/caisse', { state: { retour: ici } }), ou: '/caisse' },
         { id: 'depense', label: 'Dépense', sub: 'inscrire une dépense', Icon: ReceiptText, act: () => navigate('/depenses?nouvelle=1'), ou: '/depenses' },
       ],
     },

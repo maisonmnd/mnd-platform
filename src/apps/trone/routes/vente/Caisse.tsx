@@ -1,7 +1,7 @@
 import { usePiecesDeLaMaison } from '../../../../shared/essai';
 import { prixApresRemisePct, figeLaLigne } from '../../../../shared/arrondi-des-remises-pur';
 import { useEffect, useMemo, useRef, useState, type CSSProperties } from 'react';
-import { useNavigate } from 'react-router-dom';
+import { useLocation, useNavigate, useSearchParams } from 'react-router-dom';
 import { PageHead } from '../_ui';
 import { Button } from '../../../../ds/components';
 import { useBranch } from '../../../../shared/branches';
@@ -21,9 +21,9 @@ import {
 } from '../../../../shared/pricing';
 import { ClientPicker, RdvModal, useBranchAppointments, apptLabel, apptLabelDit, apptDueXof, apptNetXof, apptTotalXof, useServicesById, partsDuRituelXof, prixAFigerAuTicket, frShortAn, type RdvInitial } from '../clients/_shared';
 import { SonProchainRituel } from './SonProchainRituel';
-import { honoreALEncaissement } from '../clients/actions';
-import { appointmentsStore, useAppointments, venuesHonorees } from '../../../../shared/agenda';
-import { useInvoices, useCashboxes, cashboxesStore, caissesPourLaDate, usePaymentMethods, invoiceTotal, invoiceReglements, cashboxCurrency, nouvelleFacture, ligneFacture, useCredits, creditMovementsStore, creditBalanceOf, type Invoice, type InvoicePayment, type PaymentMethod, type CreditHolder, caisseParDefaut } from '../../../../shared/finance';
+import { honoreALEncaissement, PayAppointmentModal } from '../clients/actions';
+import { appointmentsStore, useAppointments, venuesHonorees, type Appointment } from '../../../../shared/agenda';
+import { useInvoices, useCashboxes, cashboxesStore, caissesPourLaDate, usePaymentMethods, invoiceTotal, invoiceReglements, cashboxCurrency, nouvelleFacture, ligneFacture, useCredits, creditMovementsStore, creditBalanceOf, quiEncaisse, type Invoice, type InvoicePayment, type PaymentMethod, type CreditHolder, caisseParDefaut } from '../../../../shared/finance';
 import { holderOf, payerClientIdOf } from '../../../../shared/accounts';
 import { invoicePdf, type InvoicePdfData } from '../../../../shared/pdf';
 import {
@@ -67,6 +67,9 @@ import { noteLaPiecePartie } from '../../../../shared/une-piece-un-message';
 import { PanneauMndPay } from './MndPay';
 import { DepenseEnUnePhrase } from '../finances/DepenseEnUnePhrase';
 import LaJournee, { LesRestesDus } from './caisse/LaJournee';
+import { lisLAdresse, retourDe, retourDit, type DecisionDeLAdresse } from './caisse/adresse-de-la-caisse-pur';
+import { pieceDuRendezVous } from './journee-de-caisse-pur';
+import { invoiceResteXof } from '../../../../shared/finance-pur';
 
 /** La tuile MND PAY dans la grille des moyens : un moyen à part, qui ne
     s'encaisse pas d'un bouton mais par la confirmation du prestataire. */
@@ -132,7 +135,7 @@ const fmtDateFr = (iso: string) => {
 
 export default function Caisse() {
   const navigate = useNavigate();
-  const { branch, currency } = useBranch();
+  const { branch, branches, currency } = useBranch();
   const [categories] = useCategories();
   const [services] = useServices();
   const [products] = useProducts();
@@ -332,6 +335,14 @@ export default function Caisse() {
   const [envoyerRecu, setEnvoyerRecu] = useState(true);
   const [recuHint, setRecuHint] = useState<string | null>(null);
   const [team] = useStaff();
+  /* QUI ENCAISSE (Portes du paiement, P2) : le nom que le poste connaît ;
+     sinon celui qu'on touche dans la vente. Sans fiche d'équipe dans la
+     maison, personne à demander : la vente s'écrit sans nom, comme avant. */
+  const quiDuPoste = quiEncaisse();
+  const [quiChoisi, setQuiChoisi] = useState('');
+  const equipeDeLaMaison = team.filter((m) => m.branchId === branch.id && !!m.name?.trim());
+  const quiManque = !quiDuPoste && !quiChoisi && equipeDeLaMaison.length > 0;
+  const quiEcrit = quiDuPoste ?? (quiChoisi || undefined);
   const branchCashboxes = cashboxes.filter((c) => c.branchId === branch.id);
   const [cashbox, setCashbox] = useState<string>('');
   const [waHint, setWaHint] = useState<string | null>(null);
@@ -861,6 +872,72 @@ export default function Caisse() {
     }
     setClientId(id);
   };
+
+  /* ══ LA CAISSE S'OUVRE SUR UNE VENTE — les Portes du paiement, P2 ══════
+     2 décembre 2026 (page 5Pxy947f…, « construis »). « Encaisser », d'où
+     qu'il vienne, ouvre la vente de la cliente, déjà remplie :
+     `/caisse?rdv=`, `/caisse?client=`, `/caisse?facture=` (P7). La règle
+     vit dans `caisse/adresse-de-la-caisse-pur` ; ici, on l'applique.
+     L'écran de départ passe `{ retour }` : « Retour » y ramène, après
+     « Encaissé » comme après avoir quitté la vente. Un refus se dit en
+     tête de la journée ; une donnée encore en route (`attendre`) garde
+     l'adresse, et la vente s'ouvre seule quand elle arrive. */
+  const lieu = useLocation();
+  const [adresse, setAdresse] = useSearchParams();
+  const [retour, setRetour] = useState<string | null>(() => retourDe(lieu.state));
+  useEffect(() => {
+    const r = retourDe(lieu.state);
+    if (r) setRetour(r);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [lieu.key]);
+  const [refusDeLAdresse, setRefusDeLAdresse] = useState<Extract<DecisionDeLAdresse, { geste: 'refus' }> | null>(null);
+  /* Le rituel qui a déjà sa pièce, réglée en partie : sa fenêtre s'ouvre
+     ici, jusqu'à ce que la vente sache reprendre une pièce (P9). */
+  const [resteAOuvrir, setResteAOuvrir] = useState<Appointment | null>(null);
+  const rdvDemande = adresse.get('rdv');
+  const clienteDemandee = adresse.get('client');
+  const pieceDemandee = adresse.get('facture');
+  /* Le retour est déjà tenu ici : l'adresse s'efface sans lui, pour qu'un
+     « Revenir à la caisse » choisi ne le voie pas renaître. */
+  const oublieLAdresse = () => setAdresse(new URLSearchParams(), { replace: true });
+  useEffect(() => {
+    /* Sans adresse : rien à faire (un refus déjà dit reste à l'écran jusqu'à
+       ce qu'on le ferme). */
+    if (!rdvDemande && !clienteDemandee && !pieceDemandee) return;
+    const d = lisLAdresse({ rdv: rdvDemande, client: clienteDemandee, facture: pieceDemandee }, {
+      brancheId: branch.id,
+      nomDeLaMaison: (b) => branches.find((x) => x.id === b)?.name,
+      rdv: (id) => allAppts.find((a) => a.id === id),
+      cliente: (id) => clients.find((c) => c.id === id),
+      piece: (id) => invoices.find((i) => i.id === id),
+      pieceDuRdv: (a) => pieceDuRendezVous(a as Appointment, invoices),
+      resteDeLaPiece: (p) => invoiceResteXof(p as Invoice),
+      duDuRdv: (a) => apptDueXof(a as Appointment, svcById),
+    });
+    if (d.geste === 'refus') {
+      setRefusDeLAdresse(d);
+      setVue('jour');
+      /* Une donnée encore en route : l'adresse reste, la vente s'ouvrira
+         quand elle arrivera. Un vrai refus : l'adresse s'efface. */
+      if (!d.attendre) oublieLAdresse();
+      return;
+    }
+    setRefusDeLAdresse(null);
+    oublieLAdresse();
+    if (d.geste === 'vente-du-rdv') ouvreLeRendezVous(d.rdvId, d.clientId);
+    else if (d.geste === 'vente-pour') { quitteLaVente(); changeDeCliente(d.clientId); setVue('vente'); }
+    else if (d.geste === 'reste-du-rdv') setResteAOuvrir(allAppts.find((a) => a.id === d.rdvId) ?? null);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [rdvDemande, clienteDemandee, pieceDemandee, allAppts, clients, invoices, branch.id]);
+  /** UNE LIGNE DE LA JOURNÉE OU DES RESTES passe par la même règle que
+      l'adresse : la vente du rituel, ou la fenêtre de sa pièce. */
+  const encaisseLeRdv = (rdvId: string) => setAdresse(new URLSearchParams({ rdv: rdvId }), { replace: true });
+  /** Revenir à l'écran de départ, une fois : le retour se consomme. */
+  const rentre = () => {
+    const r = retour;
+    setRetour(null);
+    if (r) navigate(r);
+  };
   const posAccount: CreditHolder | null = posClient ? holderOf(posClient, families) : null;
   const posAvoirBal = posAccount ? creditBalanceOf(credits, posAccount) : 0;
   const posAvoir = Math.max(0, Math.min(Math.min(posAvoirBal, aPayerXof), Math.round(Number(avoirStr) || 0)));
@@ -930,6 +1007,9 @@ export default function Caisse() {
     if (!mndPay && resteApresParts > 0 && !traceDuMoyenOk) return;
     /* Rien de choisi, ou des espèces qui ne couvrent pas le dû : on n'encaisse pas. */
     if (!mndPay && resteApresParts > 0 && (!pay || especesCourtes)) return;
+    /* « Qui encaisse ? » d'abord, quand le poste ne le sait pas (P2). La
+       confirmation de FedaPay, elle, n'attend pas : l'argent est déjà là. */
+    if (!mndPay && quiManque) return;
     if (submitting.current) return;
     /* La caisse du paiement naît au premier argent qui y entre (21 octobre
        2026 ; le chèque le faisait depuis le 18). */
@@ -977,6 +1057,8 @@ export default function Caisse() {
     }),
     /* L'identifiant réservé du ticket : la demande MND PAY le nomme déjà. */
     id: ticketId,
+    /* Le nom touché à « Qui encaisse ? » quand le poste ne le savait pas (P2). */
+    ...(quiEcrit ? { encaissePar: quiEcrit } : {}),
     ...(avecPourboire ? { tipXof: pourboireRecu } : {}) };
     /* UN VERSEMENT PAR NATURE D'ARGENT — 10 octobre 2026, revue. Sans eux, la
        pièce s'en fabriquait un seul, du net entier, au moyen du comptant :
@@ -1345,15 +1427,27 @@ export default function Caisse() {
           ligne. Les morceaux d'écran ont seulement changé de place. Ce qui
           était validé le 24 octobre reste : le moyen habituel, la monnaie à
           rendre, l'offre proposée, la barre du bas, l'écran « Encaissé ». */}
+      {/* L'ADRESSE REFUSÉE (Portes du paiement, P2) : la phrase, la pièce s'il
+          y en a une, et le chemin du retour. */}
+      {refusDeLAdresse && (
+        <div className="trv-adresse-refus" role="status" data-caisse="refus-de-l-adresse">
+          <p>{refusDeLAdresse.dit}</p>
+          <div className="trv-adresse-refus__gestes">
+            {refusDeLAdresse.pieceId && <Button size="sm" variant="ghost" onClick={() => navigate(`/factures?id=${refusDeLAdresse.pieceId}`)}>Voir la pièce</Button>}
+            {retour && <Button size="sm" variant="ghost" onClick={() => { setRefusDeLAdresse(null); rentre(); }}>{retourDit(retour)}</Button>}
+            <button type="button" className="trv-ach-lien" onClick={() => { const r = refusDeLAdresse; setRefusDeLAdresse(null); if (r.attendre) oublieLAdresse(); }}>Fermer</button>
+          </div>
+        </div>
+      )}
       {vue === 'jour' && (
         <LaJournee
-          onEncaisser={ouvreLeRendezVous}
+          onEncaisser={(rdvId) => encaisseLeRdv(rdvId)}
           onNouvelle={() => { quitteLaVente(); setVue('vente'); }}
           onRestes={() => setVue('restes')}
           onPlus={() => setVue('plus')}
         />
       )}
-      {vue === 'restes' && <LesRestesDus onRetour={() => setVue('jour')} onEncaisser={ouvreLeRendezVous} />}
+      {vue === 'restes' && <LesRestesDus onRetour={() => setVue('jour')} onEncaisser={(rdvId) => encaisseLeRdv(rdvId)} />}
       {vue === 'plus' && (
         <div className="trv-ach">
           <div className="trv-ach-tete">
@@ -1380,7 +1474,15 @@ export default function Caisse() {
       {vue === 'vente' && (
         <div className="trv-vente">
           <div className="trv-ach-tete">
-            <button type="button" className="trv-ach-lien" onClick={quitteLaVente}>Revenir à la caisse</button>
+            {/* « Retour » vers l'écran de départ (Portes du paiement, P2) ; la
+                journée de la caisse reste à un toucher. */}
+            <span className="trv-adresse-retour">
+              {retour && !reussite && (
+                <button type="button" className="trv-ach-lien" data-caisse="retour" onClick={() => { quitteLaVente(); rentre(); }}>{retourDit(retour)}</button>
+              )}
+              {/* Rester à la Caisse, c'est renoncer au retour. */}
+              <button type="button" className="trv-ach-lien" onClick={() => { quitteLaVente(); setRetour(null); }}>Revenir à la caisse</button>
+            </span>
             {!reussite && <span className="trv-stk-sous">{apptToSettle ? 'Un rendez-vous' : 'Vente sans rendez-vous'}</span>}
           </div>
           {reussite ? (
@@ -1404,12 +1506,12 @@ export default function Caisse() {
                     longueur={reussite.longueur}
                     rituelId={reussite.rituelId}
                     onALaMain={(initial) => setRdvPour(initial)}
-                    onFerme={ticketSuivant}
+                    onFerme={retour ? () => { ticketSuivant(); rentre(); } : ticketSuivant}
                   >
                     {({ carte, pied, terminer, plein }) => (
                       <>
                         <div className="trv-reussite__boutons">
-                          <Button variant={plein ? 'copper' : 'ghost'} onClick={terminer}>Revenir à la caisse</Button>
+                          <Button variant={plein ? 'copper' : 'ghost'} onClick={terminer}>{retour ? retourDit(retour) : 'Revenir à la caisse'}</Button>
                           <Button variant="ghost" onClick={() => navigate(`/factures?id=${reussite.invoiceId}`)}>Voir la pièce</Button>
                         </div>
                         {pied && <div className="trv-prochain__pied">{pied}</div>}
@@ -1419,7 +1521,7 @@ export default function Caisse() {
                   </SonProchainRituel>
                 ) : (
                   <div className="trv-reussite__boutons">
-                    <Button variant="copper" onClick={ticketSuivant}>Revenir à la caisse</Button>
+                    <Button variant="copper" onClick={retour ? () => { ticketSuivant(); rentre(); } : ticketSuivant}>{retour ? retourDit(retour) : 'Revenir à la caisse'}</Button>
                     <Button variant="ghost" onClick={() => navigate(`/factures?id=${reussite.invoiceId}`)}>Voir la pièce</Button>
                   </div>
                 )}
@@ -1865,6 +1967,22 @@ export default function Caisse() {
             </TempsDeLaCaisse>
             <TempsDeLaCaisse titre="Le paiement" resume={pay ? `${pay}${pay !== MND && activeCashbox ? ` · caisse ${activeCashbox}` : ''}${posAvoir > 0 ? ` + avoir ${fmtMoney(posAvoir, currency)}` : ''}${partsXof > 0 ? ` · ${parts.length} part${parts.length > 1 ? 's' : ''} déjà posée${parts.length > 1 ? 's' : ''}` : ''}${pourboire > 0 ? ` · pourboire ${fmtMoney(pourboire, currency)}` : ''}` : (lines.length && resteApresParts === 0 ? 'Rien à encaisser en plus' : 'Le moyen, la caisse, le pourboire')}
               etat={lines.length && (pay || resteApresParts === 0) ? 'fait' : 'à remplir'} fait={lines.length > 0 && (!!pay || resteApresParts === 0)} ouvert={tempsOuvert === 'paie'} onBascule={() => bascule('paie')}>
+              {/* « QUI ENCAISSE ? » (Portes du paiement, P2) : seulement quand
+                  le poste ne sait pas qui est là ; un toucher, avant d'écrire.
+                  Le nom va sur la pièce et sur chaque versement. */}
+              {!quiDuPoste && (
+                <div className="trv-qui-encaisse" data-caisse="qui-encaisse">
+                  <span className="trv-poshead__lb">Qui encaisse ?</span>
+                  <div className="trv-qui-encaisse__noms">
+                    {equipeDeLaMaison.map((m) => (
+                      <button key={m.id} type="button" className={`trv-palier-chip ${quiChoisi === m.name ? 'is-active' : ''}`} aria-pressed={quiChoisi === m.name} onClick={() => setQuiChoisi(m.name)}>
+                        {m.name.split(' ')[0]}
+                      </button>
+                    ))}
+                    {equipeDeLaMaison.length === 0 && <span className="trv-stk-sous">Aucune fiche d’équipe dans cette maison : la vente s’écrit sans nom.</span>}
+                  </div>
+                </div>
+              )}
               {posAvoirBal > 0 && aPayerXof > 0 && (
                 <div style={{ marginTop: 12, border: '1px solid var(--copper-300)', borderLeft: '3px solid var(--color-copper)', borderRadius: 'var(--radius-md)', background: 'var(--copper-50)', padding: '10px 12px' }}>
                   <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 8 }}>
@@ -2201,8 +2319,8 @@ export default function Caisse() {
                    caisse UNIQUEMENT en devise étrangère : verser des euros au tiroir
                    en francs fausserait les deux soldes. Et JAMAIS un sur-devis sans
                    montant : une œuvre vendue 0 F par inattention. */
-                disabled={(resteApresParts > 0 && (!pay || especesCourtes)) || lines.length === 0 || devisMissing.length > 0 || (fxOnEff && resteApresParts > 0 && (!hasCashbox || fxAmount <= 0)) || (resteApresParts > 0 && !traceDuMoyenOk)}
-                title={resteApresParts > 0 && !pay ? 'Choisissez le moyen de paiement' : especesCourtes ? 'Elle donne moins que le dû : posez sa part en espèces' : resteApresParts > 0 && !traceDuMoyenOk && famPay ? ditCeQuiManque(famPay) : undefined}
+                disabled={(resteApresParts > 0 && (!pay || especesCourtes)) || lines.length === 0 || devisMissing.length > 0 || (fxOnEff && resteApresParts > 0 && (!hasCashbox || fxAmount <= 0)) || (resteApresParts > 0 && !traceDuMoyenOk) || quiManque}
+                title={quiManque ? 'Dites qui encaisse, dans « Le paiement »' : resteApresParts > 0 && !pay ? 'Choisissez le moyen de paiement' : especesCourtes ? 'Elle donne moins que le dû : posez sa part en espèces' : resteApresParts > 0 && !traceDuMoyenOk && famPay ? ditCeQuiManque(famPay) : undefined}
                 onClick={() => void checkout()}
               >
                 {posCashDue === 0 && posAvoir > 0
@@ -2234,7 +2352,7 @@ export default function Caisse() {
                   ce bouton : il mène au panneau. */}
               <button
                 className="trv-totalbar__go"
-                disabled={lines.length === 0 || devisMissing.length > 0 || (pay !== MND && fxOnEff && resteApresParts > 0 && (!hasCashbox || fxAmount <= 0)) || (pay !== MND && resteApresParts > 0 && (!pay || especesCourtes)) || (pay !== MND && resteApresParts > 0 && !traceDuMoyenOk)}
+                disabled={lines.length === 0 || devisMissing.length > 0 || (pay !== MND && fxOnEff && resteApresParts > 0 && (!hasCashbox || fxAmount <= 0)) || (pay !== MND && resteApresParts > 0 && (!pay || especesCourtes)) || (pay !== MND && resteApresParts > 0 && !traceDuMoyenOk) || (pay !== MND && quiManque)}
                 onClick={() => {
                   if (pay === MND) { document.querySelector('[data-mnd-pay="panneau"]')?.scrollIntoView({ behavior: 'smooth', block: 'center' }); return; }
                   void checkout();
@@ -2251,6 +2369,14 @@ export default function Caisse() {
           depuis le 2 novembre 2026, posé sur la place touchée quand le rituel
           demande sa fiche (formule, remise famille, prix à convenir…). */}
       {rdvPour && <RdvModal title="Son prochain rendez-vous" initial={rdvPour} onClose={() => setRdvPour(null)} />}
+      {/* LE RESTE D'UN RITUEL QUI A DÉJÀ SA PIÈCE (Portes du paiement, P2) :
+          sa fenêtre, ici même, jusqu'à P9. Refermée, elle ramène au départ. */}
+      {resteAOuvrir && (
+        <PayAppointmentModal
+          appt={resteAOuvrir}
+          onClose={() => { setResteAOuvrir(null); if (retour) rentre(); }}
+        />
+      )}
     </div>
   );
 }

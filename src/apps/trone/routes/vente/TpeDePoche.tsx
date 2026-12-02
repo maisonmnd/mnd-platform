@@ -263,7 +263,7 @@ export default function TpeDePoche() {
                 <span style={{ display: 'grid', justifyItems: 'end', gap: 6 }}>
                   <b style={{ fontFamily: 'var(--font-serif)', fontWeight: 400, fontSize: 19 }}>{fmtMoney(Number(e.montant_xof) || 0, currency)}</b>
                   <span style={{ display: 'flex', gap: 6, flexWrap: 'wrap', justifyContent: 'flex-end' }}>
-                    <Button variant="copper" size="sm" disabled={enCours !== null} onClick={() => recois(e)}>Reçu · encaisser</Button>
+                    <Button variant="copper" size="sm" disabled={enCours !== null} onClick={() => recois(e)}>Encaisser {fmtMoney(Number(e.montant_xof) || 0, currency)}</Button>
                     {refus === e.id
                       ? <Button variant="ghost" size="sm" disabled={enCours !== null} onClick={() => { void refuse(e); }}>Confirmer : pas reçu</Button>
                       : <Button variant="ghost" size="sm" disabled={enCours !== null} onClick={() => setRefus(e.id)}>Pas reçu</Button>}
@@ -278,7 +278,7 @@ export default function TpeDePoche() {
                 <span>{fmtMoney(Number(e.montant_xof) || 0, currency)} · {e.statut === 'recue' ? 'reçues' : 'pas remises'}</span>
               </div>
             ))}
-            <p style={{ margin: 0, fontSize: 12.5, color: 'var(--ink-soft)' }}>L’employée déclare les billets reçus sur son TPE ; rien ne s’inscrit sur la facture avant que vous les receviez ici. « Reçu · encaisser » ouvre l’encaissement de la séance, en espèces, dans la caisse que vous choisissez.</p>
+            <p style={{ margin: 0, fontSize: 12.5, color: 'var(--ink-soft)' }}>L’employée déclare les billets reçus sur son TPE ; rien ne s’inscrit sur la facture avant que vous les receviez ici. « Encaisser » ouvre l’encaissement de la séance, déjà en espèces au montant déclaré : vérifiez les billets, puis encaissez.</p>
           </div>
         </Card>
       )}
@@ -345,6 +345,13 @@ export default function TpeDePoche() {
       {encaisse && (
         <PayAppointmentModal
           appt={encaisse.rdv}
+          /* LES PORTES DU PAIEMENT, P2 (2 décembre 2026) : la vente arrive en
+             espèces, au montant déclaré, et dit de quel téléphone vient
+             l'argent ; la note reste sur le versement. */
+          especesRemises={{
+            montantXof: Math.max(0, Math.round(Number(encaisse.ligne.montant_xof) || 0)),
+            note: `Espèces remises par ${encaisse.ligne.nom}, reçues sur son TPE${(() => { const t = ligneDe(encaisse.ligne.membre_id)?.appareil_nom; return t ? ` (${t})` : ''; })()}`,
+          }}
           onEncaisse={() => { void marqueRecue(encaisse.ligne); }}
           onClose={() => { setEncaisse(null); especes.relis(); }}
         />

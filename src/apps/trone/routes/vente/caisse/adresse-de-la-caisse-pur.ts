@@ -1,0 +1,129 @@
+/* ══ LA CAISSE S'OUVRE SUR UNE VENTE — les Portes du paiement, P2 ══════════
+   2 décembre 2026. « Il y a combien d'endroits où on peut effectuer un
+   paiement ? Comment simplifier le tout » (Yéman), puis « construis » sur la
+   page https://claude.ai/artifact/5Pxy947fL9UqqgmFdM8pDn (chantier P2).
+
+   La Caisse ne savait pas recevoir une cliente par son adresse : aucun écran
+   ne pouvait ouvrir SA vente, il fallait repasser par la journée. Elle lit
+   désormais trois adresses :
+   - `/caisse?rdv=<id>` : la vente de ce rendez-vous, déjà remplie ;
+   - `/caisse?client=<id>` : une vente à son nom ;
+   - `/caisse?facture=<id>` : le reste d'une pièce (P7 ; d'ici là, la pièce
+     se règle sur la pièce, et l'adresse le dit).
+   L'écran de départ passe `{ retour }` dans l'état de la navigation.
+
+   CE FICHIER DÉCIDE, SANS MAGASIN NI ÉCRAN : `scripts/verifie-l-adresse-de-la-caisse`
+   l'éprouve. Aucune règle d'argent ne bouge : la vente ouverte est celle du
+   24 octobre et du 1er décembre. */
+
+export type DecisionDeLAdresse =
+  /** Rien dans l'adresse. */
+  | { geste: 'rien' }
+  /** La vente de ce rendez-vous, déjà remplie (`ouvreLeRendezVous`). */
+  | { geste: 'vente-du-rdv'; rdvId: string; clientId: string }
+  /** Le rituel a déjà sa pièce, réglée en partie : son reste s'encaisse dans
+      sa fenêtre, ouverte ici même, jusqu'à ce que la vente sache reprendre
+      une pièce (P9). */
+  | { geste: 'reste-du-rdv'; rdvId: string }
+  /** Une vente à son nom. */
+  | { geste: 'vente-pour'; clientId: string }
+  /** Refusé, avec sa phrase. `pieceId` : la pièce à montrer. `attendre` : la
+      donnée peut encore arriver par la synchronisation ; l'adresse reste. */
+  | { geste: 'refus'; dit: string; pieceId?: string; attendre?: boolean };
+
+type RdvLu = { id: string; clientId?: string; branchId?: string; status?: string };
+type ClienteLue = { id: string; branchId?: string; archived?: boolean };
+type PieceLue = { id: string; clientId?: string; branchId?: string; kind?: string; number?: string };
+
+export type LecteursDeLAdresse = {
+  brancheId: string;
+  /** Le nom d'une autre maison, pour le dire. */
+  nomDeLaMaison: (brancheId: string) => string | undefined;
+  rdv: (id: string) => RdvLu | undefined;
+  cliente: (id: string) => ClienteLue | undefined;
+  piece: (id: string) => PieceLue | undefined;
+  /** La pièce qui porte déjà ce rendez-vous (`pieceDuRendezVous`). */
+  pieceDuRdv: (a: RdvLu) => PieceLue | undefined;
+  /** Ce qui reste sur une pièce (`invoiceResteXof`). */
+  resteDeLaPiece: (p: PieceLue) => number;
+  /** Ce qui est dû sur un rendez-vous sans pièce (`apptDueXof`). */
+  duDuRdv: (a: RdvLu) => number;
+};
+
+const autreMaison = (l: LecteursDeLAdresse, b: string | undefined, quoi: string): string => {
+  const nom = b ? l.nomDeLaMaison(b) : undefined;
+  return `${quoi} ${nom ? `est à ${nom}` : 'est à une autre maison'} : passez sur cette maison pour l’encaisser.`;
+};
+
+/** CE QUE L'ADRESSE DEMANDE. Le rendez-vous d'abord, puis la pièce, puis la
+    cliente : une adresse qui en porte plusieurs suit la plus précise. */
+export function lisLAdresse(
+  a: { rdv?: string | null; client?: string | null; facture?: string | null },
+  l: LecteursDeLAdresse,
+): DecisionDeLAdresse {
+  const rdvId = (a.rdv ?? '').trim();
+  const pieceId = (a.facture ?? '').trim();
+  const clientId = (a.client ?? '').trim();
+
+  if (rdvId) {
+    const r = l.rdv(rdvId);
+    if (!r) return { geste: 'refus', dit: 'Ce rendez-vous n’est pas encore sur ce poste. Il arrive peut-être : la vente s’ouvrira seule dès qu’il sera là.', attendre: true };
+    if (r.branchId && r.branchId !== l.brancheId) return { geste: 'refus', dit: autreMaison(l, r.branchId, 'Ce rendez-vous') };
+    if (r.status === 'annulé') return { geste: 'refus', dit: 'Ce rendez-vous est annulé : il n’y a rien à encaisser.' };
+    if (!r.clientId) return { geste: 'refus', dit: 'Ce rendez-vous n’a pas de fiche cliente : ouvrez-le au Calendrier pour la lui donner, puis encaissez.' };
+    const p = l.pieceDuRdv(r);
+    if (p) {
+      return Math.round(l.resteDeLaPiece(p)) > 0
+        ? { geste: 'reste-du-rdv', rdvId: r.id }
+        : { geste: 'refus', dit: 'Ce rituel est déjà réglé.', pieceId: p.id };
+    }
+    if (Math.round(l.duDuRdv(r)) <= 0) return { geste: 'refus', dit: 'Ce rituel ne doit rien : il est offert, couvert, ou déjà réglé d’avance.' };
+    return { geste: 'vente-du-rdv', rdvId: r.id, clientId: r.clientId };
+  }
+
+  if (pieceId) {
+    const p = l.piece(pieceId);
+    if (!p) return { geste: 'refus', dit: 'Cette pièce n’est pas encore sur ce poste. Elle arrive peut-être : rouvrez-la dans un instant.', attendre: true };
+    if (p.branchId && p.branchId !== l.brancheId) return { geste: 'refus', dit: autreMaison(l, p.branchId, 'Cette pièce') };
+    if (p.kind !== 'facture') return { geste: 'refus', dit: 'Un devis ne s’encaisse pas : il devient une facture d’abord.', pieceId: p.id };
+    if (Math.round(l.resteDeLaPiece(p)) <= 0) return { geste: 'refus', dit: 'Cette facture est déjà réglée.', pieceId: p.id };
+    /* P7 n'est pas encore là : la vente ne sait pas reprendre une pièce. */
+    return { geste: 'refus', dit: `Le reste de ${p.number ? `la facture ${p.number}` : 'cette facture'} se règle encore sur la facture.`, pieceId: p.id };
+  }
+
+  if (clientId) {
+    const c = l.cliente(clientId);
+    if (!c) return { geste: 'refus', dit: 'Cette cliente n’est pas encore sur ce poste. Sa fiche arrive peut-être : la vente s’ouvrira seule dès qu’elle sera là.', attendre: true };
+    if (c.branchId && c.branchId !== l.brancheId) return { geste: 'refus', dit: autreMaison(l, c.branchId, 'Sa fiche') };
+    if (c.archived) return { geste: 'refus', dit: 'Sa fiche est archivée : rouvrez-la d’abord.' };
+    return { geste: 'vente-pour', clientId: c.id };
+  }
+
+  return { geste: 'rien' };
+}
+
+/** LE RETOUR, lu dans l'état de la navigation : une adresse du Trône, jamais
+    la Caisse elle-même, jamais une adresse d'ailleurs. */
+export function retourDe(etat: unknown): string | null {
+  const r = (etat as { retour?: unknown } | null | undefined)?.retour;
+  if (typeof r !== 'string') return null;
+  const t = r.trim();
+  if (!t.startsWith('/') || t.startsWith('//') || t.includes('\\')) return null;
+  if (/^\/caisse(?:[/?#]|$)/.test(t)) return null;
+  return t;
+}
+
+/** « Retour » dit où il ramène, en un mot, quand on le sait. */
+export function retourDit(chemin: string): string {
+  const p = chemin.split(/[?#]/)[0];
+  const OU: Record<string, string> = {
+    '/': 'Aujourd’hui', '/aujourdhui': 'Aujourd’hui', '/calendrier': 'au Calendrier', '/carnet': 'au Carnet',
+    '/customers': 'à sa fiche', '/factures': 'à la facture', '/tpe-de-poche': 'au TPE de poche',
+    '/demandes': 'à la demande', '/conversations': 'à la conversation', '/tableau-de-bord': 'au Tableau de bord',
+    '/la-journee': 'à La journée', '/point': 'au point',
+  };
+  const ou = OU[p];
+  if (!ou) return 'Retour';
+  if (p === '/customers' && !/[?&]id=/.test(chemin)) return 'Retour aux clientes';
+  return ou === 'Aujourd’hui' ? 'Retour à Aujourd’hui' : `Retour ${ou}`;
+}

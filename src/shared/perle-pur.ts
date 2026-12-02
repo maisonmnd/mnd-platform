@@ -734,7 +734,9 @@ export type FaitsEnDirect = {
   /** L'argent entré aujourd'hui, pourboires à part. */
   encaisseXof: number;
   pourboiresXof: number;
-  aEncaisser: { n: number; xof: number };
+  /** `seul` : le rendez-vous, quand il n'y en a qu'un (les Portes du paiement,
+      P2) : « Encaisser » ouvre alors SA vente, déjà remplie. */
+  aEncaisser: { n: number; xof: number; seul?: string };
   rdvs: readonly RdvDuJour[];
   /** Les conversations qui attendent, et depuis combien de minutes pour la plus ancienne. */
   sansReponse: { n: number; plusAncienneMin: number | null };
@@ -780,7 +782,7 @@ export function lignesEnDirect(f: FaitsEnDirect): LigneEnDirect[] {
     lignes.push({
       cle: 'a-encaisser', titre: `À encaisser : ${francsDits(f.aEncaisser.xof)}`,
       detail: `${f.aEncaisser.n} rituel${f.aEncaisser.n > 1 ? 's' : ''} commencé${f.aEncaisser.n > 1 ? 's' : ''} ou terminé${f.aEncaisser.n > 1 ? 's' : ''}, sans règlement`,
-      ecran: '/caisse', geste: 'Encaisser',
+      ecran: f.aEncaisser.n === 1 && f.aEncaisser.seul ? `/caisse?rdv=${encodeURIComponent(f.aEncaisser.seul)}` : '/caisse', geste: 'Encaisser',
     });
   }
   const fauteuil = auFauteuil(f.rdvs, f.minutes);

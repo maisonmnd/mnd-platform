@@ -1793,6 +1793,15 @@
 .trv-ach-plus { display: flex; flex-wrap: wrap; gap: 4px 14px; align-items: baseline; }
 .trv-ach-lien { appearance: none; background: none; border: 0; padding: 4px 0; font: inherit; font-size: 13px; color: var(--color-indigo); cursor: pointer;
   text-decoration: underline; text-underline-offset: 3px; text-decoration-color: var(--color-copper); }
+/* LA CAISSE S'OUVRE SUR UNE VENTE (Portes du paiement, P2, 2 décembre 2026) :
+   le refus d'une adresse, « Retour », « Qui encaisse ? ». */
+.trv-adresse-refus { display: flex; flex-wrap: wrap; gap: 8px 16px; align-items: center; justify-content: space-between;
+  margin: 0 0 14px; padding: 10px 12px; border: 1px solid var(--hairline); border-left: 2px solid var(--color-copper); border-radius: 3px; background: var(--surface-card); }
+.trv-adresse-refus p { margin: 0; font-size: 14px; color: var(--ink); flex: 1 1 260px; min-width: 0; }
+.trv-adresse-refus__gestes { display: flex; flex-wrap: wrap; gap: 6px 12px; align-items: center; }
+.trv-adresse-retour { display: inline-flex; flex-wrap: wrap; gap: 4px 16px; align-items: baseline; }
+.trv-qui-encaisse { display: grid; gap: 6px; margin: 4px 0 10px; }
+.trv-qui-encaisse__noms { display: flex; flex-wrap: wrap; gap: 6px; }
 .trv-ach-question { display: grid; gap: 12px; }
 .trv-ach-question h3 { display: flex; gap: 12px; align-items: baseline; margin: 0; font-family: var(--font-serif); font-weight: 300; font-size: 24px; color: var(--color-indigo); }
 .trv-ach-question h3 span { font-size: 28px; color: var(--color-copper); min-width: 20px; }

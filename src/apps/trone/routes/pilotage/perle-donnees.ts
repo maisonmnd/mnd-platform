@@ -229,7 +229,7 @@ export function usePerle(): Perle {
       jour, minutes,
       encaisseXof: somme(entrees.filter((r) => EST_ACTIVITE[r.kind]).map((r) => r.amountXof)),
       pourboiresXof: somme(entrees.filter((r) => r.kind === 'pourboire').map((r) => r.amountXof)),
-      aEncaisser: { n: aEnc.length, xof: somme(aEnc.map((a) => apptDueXof(a, byId))) },
+      aEncaisser: { n: aEnc.length, xof: somme(aEnc.map((a) => apptDueXof(a, byId))), ...(aEnc.length === 1 ? { seul: aEnc[0].id } : {}) },
       rdvs: duJour,
       sansReponse: { n: enAttente.length, plusAncienneMin: depuis.length ? Math.max(0, Math.round((tick - Math.min(...depuis)) / 60_000)) : null },
       ferme: ouverture.closed,

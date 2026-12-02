@@ -6,7 +6,9 @@
 
    CET ÉCRAN NE CALCULE RIEN ET N'ÉCRIT RIEN : les lignes, l'état et les
    chiffres viennent de `journee-de-caisse-pur`. « Encaisser » ouvre la vente
-   de la Caisse, déjà remplie (`prendsLeRendezVous`, la règle du 24 octobre). */
+   de la Caisse, déjà remplie (`prendsLeRendezVous`, la règle du 24 octobre),
+   ou, pour un rituel qui a déjà sa pièce, sa fenêtre (Portes du paiement, P2,
+   jusqu'à P9). */
 import { useMemo, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { Button, Input } from '../../../../../ds/components';
@@ -84,11 +86,16 @@ export default function LaJournee({ onEncaisser, onNouvelle, onRestes, onPlus }:
         <div className="trv-ach-ligne__total">{f(l.piece ? invoiceTotal(l.piece) : apptNetXof(a, svcById))}</div>
         <span className={`trv-stk-etat trv-stk-etat--${HABIT[l.etat]}`}>{mot}</span>
         <div className="trv-stk-actions">
+          {/* UN SEUL VERBE, « Encaisser », suivi du montant (Portes du paiement,
+              P2) : le reste d'un rituel qui a déjà sa pièce s'encaisse aussi d'ici. */}
+          {l.piece && l.etat === 'reste' && (
+            <Button size="sm" variant="copper" onClick={() => onEncaisser(a.id, a.clientId!)}>Encaisser {f(l.duXof)}</Button>
+          )}
           {l.piece
-            ? <Button size="sm" variant="ghost" onClick={() => voirLaPiece(l.piece!.id)}>{l.etat === 'reste' ? 'Ouvrir la facture' : 'Voir'}</Button>
+            ? <Button size="sm" variant="ghost" onClick={() => voirLaPiece(l.piece!.id)}>{l.etat === 'reste' ? 'La facture' : 'Voir'}</Button>
             : l.etat !== 'reglee' && (
               <Button size="sm" variant={l.etat === 'a_encaisser' ? 'copper' : l.etat === 'attendue' ? 'ghost' : undefined} onClick={() => onEncaisser(a.id, a.clientId!)}>
-                {l.etat === 'attendue' ? 'Ouvrir' : 'Encaisser'}
+                {l.etat === 'attendue' ? 'Ouvrir' : `Encaisser ${f(l.duXof)}`}
               </Button>
             )}
         </div>
@@ -204,7 +211,7 @@ export function LesRestesDus({ onRetour, onEncaisser }: { onRetour: () => void; 
             <div className="trv-stk-actions">
               {r.genre === 'piece'
                 ? <Button size="sm" onClick={() => navigate(`/factures?id=${r.piece.id}`)}>Ouvrir la facture</Button>
-                : <Button size="sm" variant="copper" disabled={!r.clientId} onClick={() => onEncaisser(r.rdv.id, r.clientId)}>Encaisser</Button>}
+                : <Button size="sm" variant="copper" disabled={!r.clientId} onClick={() => onEncaisser(r.rdv.id, r.clientId)}>Encaisser {f(r.resteXof)}</Button>}
               {r.clientId && <Button size="sm" variant="ghost" onClick={() => navigate(`/point?id=${r.clientId}`)}>Le point</Button>}
             </div>
           </div>

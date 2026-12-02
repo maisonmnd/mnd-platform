@@ -1,0 +1,191 @@
+import { build } from 'esbuild';
+import { spawnSync } from 'node:child_process';
+import { mkdtempSync, readFileSync, rmSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import path from 'node:path';
+
+/* LA CAISSE S'OUVRE SUR UNE VENTE, ÉPROUVÉE — les Portes du paiement, P2.
+   2 décembre 2026. « Il y a combien d'endroits où on peut effectuer un
+   paiement ? Comment simplifier le tout » (Yéman), puis « construis » sur la
+   page https://claude.ai/artifact/5Pxy947fL9UqqgmFdM8pDn.
+   Ce banc vérifie :
+   · LA RÈGLE (`caisse/adresse-de-la-caisse-pur`, par son harnais) : ce que
+     demandent `?rdv=`, `?client=`, `?facture=` ; les refus et leurs phrases ;
+     ce qui attend la synchronisation ; le retour, jamais vers la Caisse ni
+     ailleurs ; ce que dit « Retour » ;
+   · LES BRANCHEMENTS : la Caisse lit l'adresse et applique la règle ; une
+     ligne de la journée passe par elle ; « Retour » après « Encaissé » et en
+     quittant la vente ; la fenêtre du reste d'un rituel qui a sa pièce ;
+     « Qui encaisse ? » avant d'écrire, et son nom sur la pièce ; Créer ›
+     Encaisser suit l'accès de la Caisse et ouvre la vente de la fiche ; Perle
+     ouvre la vente du seul rituel à encaisser ; le TPE de poche arrive en
+     espèces, au montant, avec le téléphone ; « Encaisser {montant} ».
+   `--prouve` plante des pannes À LA CONSTRUCTION (rien n'est écrit dans le
+   dépôt) et exige que chacune fasse crier le banc.
+   Lance : node scripts/verifie-l-adresse-de-la-caisse.mjs [--prouve] */
+
+const racine = path.resolve(import.meta.dirname, '..');
+const prouve = process.argv.includes('--prouve');
+const sansCommentaires = (s) => s.replace(/\/\*[\s\S]*?\*\//g, '').replace(/^\s*\/\/.*$/gm, '');
+const lis = (rel, panne) => {
+  const t = readFileSync(path.join(racine, rel), 'utf8').replace(/\r\n/g, '\n');
+  return panne && panne.fichier === rel ? t.split(panne.cherche).join(panne.remplace) : t;
+};
+
+const PUR = 'src/apps/trone/routes/vente/caisse/adresse-de-la-caisse-pur.ts';
+const CAISSE = 'src/apps/trone/routes/vente/Caisse.tsx';
+const JOURNEE = 'src/apps/trone/routes/vente/caisse/LaJournee.tsx';
+const MENU = 'src/apps/trone/shell/MenuCreer.tsx';
+const PERLE = 'src/shared/perle-pur.ts';
+const PERLE_DONNEES = 'src/apps/trone/routes/pilotage/perle-donnees.ts';
+const TPE = 'src/apps/trone/routes/vente/TpeDePoche.tsx';
+const FENETRE = 'src/apps/trone/routes/clients/actions.tsx';
+const VERS = 'src/shared/prochaine-action-pur.ts';
+
+const BRANCHEMENTS = [
+  ['la Caisse lit ?rdv=, ?client=, ?facture= et applique la règle', (l) => {
+    const c = sansCommentaires(l(CAISSE));
+    return /const \[adresse, setAdresse\] = useSearchParams\(\);/.test(c)
+      && /const d = lisLAdresse\(\{ rdv: rdvDemande, client: clienteDemandee, facture: pieceDemandee \}, \{/.test(c)
+      && /if \(d\.geste === 'vente-du-rdv'\) ouvreLeRendezVous\(d\.rdvId, d\.clientId\);/.test(c)
+      && /else if \(d\.geste === 'vente-pour'\) \{ quitteLaVente\(\); changeDeCliente\(d\.clientId\); setVue\('vente'\); \}/.test(c)
+      && /else if \(d\.geste === 'reste-du-rdv'\) setResteAOuvrir\(/.test(c);
+  }],
+  ['un refus se dit, et l adresse ne reste que pour ce qui peut encore arriver', (l) => {
+    const c = sansCommentaires(l(CAISSE));
+    return /if \(d\.geste === 'refus'\) \{\n\s*setRefusDeLAdresse\(d\);\n\s*setVue\('jour'\);\n\s*if \(!d\.attendre\) oublieLAdresse\(\);\n\s*return;\n\s*\}/.test(c)
+      && /\{refusDeLAdresse && \(\n\s*<div className="trv-adresse-refus" role="status"/.test(c)
+      && /pieceDuRdv: \(a\) => pieceDuRendezVous\(a as Appointment, invoices\)/.test(c);
+  }],
+  ['une ligne de la journee et des restes passe par la meme regle', (l) => {
+    const c = sansCommentaires(l(CAISSE));
+    return (c.match(/onEncaisser=\{\(rdvId\) => encaisseLeRdv\(rdvId\)\}/g) ?? []).length === 2
+      && /const encaisseLeRdv = \(rdvId: string\) => setAdresse\(new URLSearchParams\(\{ rdv: rdvId \}\), \{ replace: true \}\);/.test(c);
+  }],
+  ['« Retour » ramene a l ecran de depart, apres « Encaisse » comme en quittant', (l) => {
+    const c = sansCommentaires(l(CAISSE));
+    return /const \[retour, setRetour\] = useState<string \| null>\(\(\) => retourDe\(lieu\.state\)\);/.test(c)
+      && /onClick=\{\(\) => \{ quitteLaVente\(\); rentre\(\); \}\}>\{retourDit\(retour\)\}<\/button>/.test(c)
+      && /onFerme=\{retour \? \(\) => \{ ticketSuivant\(\); rentre\(\); \} : ticketSuivant\}/.test(c)
+      && /const rentre = \(\) => \{\n\s*const r = retour;\n\s*setRetour\(null\);\n\s*if \(r\) navigate\(r\);\n\s*\};/.test(c)
+      /* Rester à la Caisse renonce au retour, et l'adresse effacée ne le fait pas renaître. */
+      && /onClick=\{\(\) => \{ quitteLaVente\(\); setRetour\(null\); \}\}>Revenir à la caisse<\/button>/.test(c)
+      && /const oublieLAdresse = \(\) => setAdresse\(new URLSearchParams\(\), \{ replace: true \}\);/.test(c);
+  }],
+  ['le reste d un rituel qui a sa piece s ouvre dans sa fenetre, ici', (l) => {
+    const c = sansCommentaires(l(CAISSE));
+    return /\{resteAOuvrir && \(\n\s*<PayAppointmentModal\n\s*appt=\{resteAOuvrir\}/.test(c);
+  }],
+  ['« Qui encaisse ? » avant d ecrire, et son nom sur la piece', (l) => {
+    const c = sansCommentaires(l(CAISSE));
+    return /const quiDuPoste = quiEncaisse\(\);/.test(c)
+      && /const quiManque = !quiDuPoste && !quiChoisi && equipeDeLaMaison\.length > 0;/.test(c)
+      && /if \(!mndPay && quiManque\) return;/.test(c)
+      && /\.\.\.\(quiEcrit \? \{ encaissePar: quiEcrit \} : \{\}\),/.test(c)
+      && /\{!quiDuPoste && \(\n\s*<div className="trv-qui-encaisse"/.test(c)
+      && /\|\| \(resteApresParts > 0 && !traceDuMoyenOk\) \|\| quiManque\}/.test(c);
+  }],
+  ['la journee dit « Encaisser {montant} », et le reste d un rituel s y encaisse', (l) => {
+    const j = sansCommentaires(l(JOURNEE));
+    return /\{l\.etat === 'attendue' \? 'Ouvrir' : `Encaisser \$\{f\(l\.duXof\)\}`\}/.test(j)
+      && /\{l\.piece && l\.etat === 'reste' && \(\n\s*<Button size="sm" variant="copper" onClick=\{\(\) => onEncaisser\(a\.id, a\.clientId!\)\}>Encaisser \{f\(l\.duXof\)\}<\/Button>/.test(j)
+      && /onClick=\{\(\) => onEncaisser\(r\.rdv\.id, r\.clientId\)\}>Encaisser \{f\(r\.resteXof\)\}<\/Button>/.test(j);
+  }],
+  ['Creer › Encaisser suit l acces de la Caisse et ouvre la vente de la fiche', (l) => {
+    const m = sansCommentaires(l(MENU));
+    return /\{ id: 'encaisser', label: 'Encaisser', sub: 'une vente, à la Caisse', Icon: Wallet, act: \(\) => navigate\('\/caisse', \{ state: \{ retour: ici \} \}\), ou: '\/caisse' \}/.test(m)
+      && /\{ id: 'encaisser-fiche', label: `Encaisser pour \$\{prenom\}`[^\n]*act: \(\) => navigate\(VERS\.encaisserPour\(ctx\.clientId as string\), \{ state: \{ retour: ici \} \}\), ou: '\/caisse' \}/.test(m)
+      && /encaisserPour: \(clientId: string\) => `\/caisse\$\{q\(\{ client: clientId \}\)\}`/.test(l(VERS));
+  }],
+  ['Perle ouvre la vente du seul rituel a encaisser', (l) => {
+    return /ecran: f\.aEncaisser\.n === 1 && f\.aEncaisser\.seul \? `\/caisse\?rdv=\$\{encodeURIComponent\(f\.aEncaisser\.seul\)\}` : '\/caisse'/.test(l(PERLE))
+      && /\.\.\.\(aEnc\.length === 1 \? \{ seul: aEnc\[0\]\.id \} : \{\}\)/.test(l(PERLE_DONNEES));
+  }],
+  ['le TPE de poche arrive en especes, au montant, avec le telephone', (l) => {
+    const t = sansCommentaires(l(TPE));
+    const f = sansCommentaires(l(FENETRE));
+    return /especesRemises=\{\{\n\s*montantXof: Math\.max\(0, Math\.round\(Number\(encaisse\.ligne\.montant_xof\) \|\| 0\)\),\n\s*note: `Espèces remises par \$\{encaisse\.ligne\.nom\}, reçues sur son TPE/.test(t)
+      && />Encaisser \{fmtMoney\(Number\(e\.montant_xof\) \|\| 0, currency\)\}<\/Button>/.test(t)
+      && /especesRemises \? \{ \.\.\.partNeuve\('especes', especesRemises\.montantXof\), note: especesRemises\.note \}/.test(f)
+      && /\{especesRemises && \(\n\s*<p data-enc="especes-remises"/.test(f);
+  }],
+];
+
+const PANNES = [
+  ['un rendez-vous d une autre maison s ouvre ici', PUR, "if (r.branchId && r.branchId !== l.brancheId) return { geste: 'refus', dit: autreMaison(l, r.branchId, 'Ce rendez-vous') };", ''],
+  ['un rendez-vous annule s encaisse', PUR, "    if (r.status === 'annulé') return { geste: 'refus', dit: 'Ce rendez-vous est annulé : il n’y a rien à encaisser.' };\n", ''],
+  ['un rituel deja regle rouvre une vente', PUR, ": { geste: 'refus', dit: 'Ce rituel est déjà réglé.', pieceId: p.id };", ": { geste: 'vente-du-rdv', rdvId: r.id, clientId: r.clientId };"],
+  ['le reste d une piece ouvre une vente neuve', PUR, "? { geste: 'reste-du-rdv', rdvId: r.id }", "? { geste: 'vente-du-rdv', rdvId: r.id, clientId: r.clientId }"],
+  ['un rituel qui ne doit rien s ouvre', PUR, "    if (Math.round(l.duDuRdv(r)) <= 0) return { geste: 'refus', dit: 'Ce rituel ne doit rien : il est offert, couvert, ou déjà réglé d’avance.' };\n", ''],
+  ['un rendez-vous pas encore arrive est perdu', PUR, "Il arrive peut-être : la vente s’ouvrira seule dès qu’il sera là.', attendre: true };", "Il arrive peut-être : la vente s’ouvrira seule dès qu’il sera là.' };"],
+  ['un devis s encaisse', PUR, "    if (p.kind !== 'facture') return { geste: 'refus', dit: 'Un devis ne s’encaisse pas : il devient une facture d’abord.', pieceId: p.id };\n", ''],
+  ['une fiche d une autre maison s ouvre ici', PUR, "if (c.branchId && c.branchId !== l.brancheId) return { geste: 'refus', dit: autreMaison(l, c.branchId, 'Sa fiche') };", ''],
+  ['la cliente passe avant le rendez-vous', PUR, '  if (rdvId) {', '  if (rdvId && !clientId) {'],
+  ['le retour mene a la Caisse elle-meme', PUR, '  if (/^\\/caisse(?:[/?#]|$)/.test(t)) return null;\n', ''],
+  ['le retour mene ailleurs que le Trone', PUR, "if (!t.startsWith('/') || t.startsWith('//') || t.includes('\\\\')) return null;", "if (!t) return null;"],
+  ['la Caisse n applique plus la vente du rendez-vous', CAISSE, "if (d.geste === 'vente-du-rdv') ouvreLeRendezVous(d.rdvId, d.clientId);", "if (d.geste === 'vente-du-rdv') setVue('jour');"],
+  ['un refus efface l adresse de ce qui va arriver', CAISSE, '      if (!d.attendre) oublieLAdresse();\n', '      oublieLAdresse();\n'],
+  ['rester a la Caisse garde le retour', CAISSE, 'onClick={() => { quitteLaVente(); setRetour(null); }}>Revenir à la caisse', 'onClick={quitteLaVente}>Revenir à la caisse'],
+  ['« Encaisse » ne ramene plus au depart', CAISSE, 'onFerme={retour ? () => { ticketSuivant(); rentre(); } : ticketSuivant}', 'onFerme={ticketSuivant}'],
+  ['une ligne de la journee contourne la regle', CAISSE, 'onEncaisser={(rdvId) => encaisseLeRdv(rdvId)}', 'onEncaisser={ouvreLeRendezVous}'],
+  ['on encaisse sans savoir qui', CAISSE, '    if (!mndPay && quiManque) return;\n', ''],
+  ['le nom touche ne va pas sur la piece', CAISSE, '    ...(quiEcrit ? { encaissePar: quiEcrit } : {}),\n', ''],
+  ['Creer › Encaisser s offre a qui ne voit pas la Caisse', MENU, "act: () => navigate('/caisse', { state: { retour: ici } }), ou: '/caisse' },", "act: () => navigate('/caisse', { state: { retour: ici } }) },"],
+  ['Perle renvoie a la journee pour un seul rituel', PERLE, "ecran: f.aEncaisser.n === 1 && f.aEncaisser.seul ? `/caisse?rdv=${encodeURIComponent(f.aEncaisser.seul)}` : '/caisse'", "ecran: '/caisse'"],
+  ['le TPE arrive sans les especes', FENETRE, "especesRemises ? { ...partNeuve('especes', especesRemises.montantXof), note: especesRemises.note }\n      : ", ''],
+  ['la journee perd son montant', JOURNEE, "{l.etat === 'attendue' ? 'Ouvrir' : `Encaisser ${f(l.duXof)}`}", "{l.etat === 'attendue' ? 'Ouvrir' : 'Encaisser'}"],
+].map(([nom, fichier, cherche, remplace]) => ({ nom, fichier, cherche, remplace }));
+
+const dossier = mkdtempSync(path.join(tmpdir(), 'adresse-de-la-caisse-'));
+
+async function passe(panne, muet) {
+  const sortie = path.join(dossier, `harnais-${Math.random().toString(36).slice(2)}.mjs`);
+  await build({
+    entryPoints: [path.join(racine, 'scripts/verifie-l-adresse-de-la-caisse.harnais.ts')],
+    bundle: true, format: 'esm', platform: 'node', outfile: sortie, logLevel: 'error',
+    plugins: panne ? [{
+      name: 'la-panne',
+      setup(b) {
+        b.onLoad({ filter: /\.tsx?$/ }, (args) => {
+          const rel = path.relative(racine, args.path).split(path.sep).join('/');
+          if (rel !== panne.fichier) return null;
+          return { contents: lis(rel, panne), loader: args.path.endsWith('x') ? 'tsx' : 'ts' };
+        });
+      },
+    }] : [],
+  });
+  const r = spawnSync(process.execPath, [sortie], { encoding: 'utf8' });
+  if (!muet) process.stdout.write(r.stdout ?? '');
+  if (!muet && r.stderr) process.stderr.write(r.stderr);
+  let ok = r.status === 0;
+  for (const [nom, juge] of BRANCHEMENTS) {
+    let tient = false;
+    try { tient = !!juge((rel) => lis(rel, panne)); } catch { tient = false; }
+    if (!muet) console.log(`${tient ? 'OK   ' : 'ECHEC'} ${nom}`);
+    if (!tient) ok = false;
+  }
+  return ok;
+}
+
+let code = 0;
+try {
+  if (!prouve) {
+    const ok = await passe(null, false);
+    console.log(ok ? '\nTOUT EST VERT.' : '\nDES ECHECS.');
+    if (!ok) code = 1;
+  } else if (!await passe(null, true)) {
+    console.log('Le banc est rouge sans panne : rien a prouver.'); code = 1;
+  } else {
+    let vues = 0;
+    for (const p of PANNES) {
+      if (!lis(p.fichier).includes(p.cherche)) { console.log(`INTROUVABLE ${p.nom} (${p.fichier})`); code = 1; continue; }
+      const tient = await passe(p, true);
+      console.log(`${tient ? 'MUETTE ' : 'VUE    '} ${p.nom}`);
+      if (tient) code = 1; else vues += 1;
+    }
+    console.log(`\n${vues} panne(s) vue(s) sur ${PANNES.length}.${code ? ' DES PANNES MUETTES OU INTROUVABLES.' : ' TOUT EST VERT (preuve).'}`);
+  }
+} finally {
+  rmSync(dossier, { recursive: true, force: true });
+}
+process.exit(code);

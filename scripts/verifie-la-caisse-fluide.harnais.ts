@@ -105,7 +105,8 @@ const caisse = source('src/apps/trone/routes/vente/Caisse.tsx');
     /const habituel = moyenHabituel\(invoices, clientId, moyensDeLaCaisse\);/.test(caisse) && /if \(!payTouche\.current\) setPay\(habituel \?\? ''\);/.test(caisse),
     /const \[pay, setPay\] = useState<PaymentMethod>\(''\);/.test(caisse),
     /const monnaie = renduDeMonnaie\(duEnEspeces, donne\);/.test(caisse) && /billetsRonds\(duEnEspeces\)\.map/.test(caisse),
-    /setReussite\(\{/.test(caisse) && /onClick=\{ticketSuivant\}/.test(caisse) && /<RdvModal title="Son prochain rendez-vous"/.test(caisse),
+    /* « Retour » vers l'écran de départ (Portes du paiement, P2) : la réussite garde ticketSuivant. */
+    /setReussite\(\{/.test(caisse) && /onClick=\{retour \? \(\) => \{ ticketSuivant\(\); rentre\(\); \} : ticketSuivant\}/.test(caisse) && /<RdvModal title="Son prochain rendez-vous"/.test(caisse),
     fin > 0 && caisse.indexOf('{pay === MND && (\n                <PanneauMndPay', fin) > fin,
   ]);
   dit(5, 'on n encaisse pas sans moyen, ni des especes qui ne couvrent pas le du', [true, true], [
@@ -116,7 +117,7 @@ const caisse = source('src/apps/trone/routes/vente/Caisse.tsx');
 
 /* ══ #6 — LES TROIS DEFAUTS DE L'INVENTAIRE ══ */
 dit(6, 'la barre du pouce garde la trace ; le stock se date de la vente ; l alerte de devise lit le bon reglage', [true, true, true], [
-  /\|\| \(pay !== MND && resteApresParts > 0 && !traceDuMoyenOk\)\}/.test(caisse),
+  /\|\| \(pay !== MND && resteApresParts > 0 && !traceDuMoyenOk\)( \|\| \(pay !== MND && quiManque\))?\}/.test(caisse),
   /venteGamme\(l\.key\.slice\(2\), l\.qty, inv\.number, dateVente, branch\.id\)/.test(caisse),
   /\{fxOnEff\n\s*\? `Aucune caisse en \$\{payCurrency\}/.test(caisse),
 ]);

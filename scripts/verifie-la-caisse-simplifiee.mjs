@@ -46,20 +46,27 @@ const BRANCHEMENTS = [
   }],
   ['une ligne de la journee ou des restes ouvre SA vente, deja remplie', (l) => {
     const c = sansCommentaires(l(CAISSE));
-    return (c.match(/onEncaisser=\{ouvreLeRendezVous\}/g) ?? []).length === 2
+    /* Depuis le 2 décembre 2026 (Portes du paiement, P2), une ligne passe par
+       la règle de l'adresse (`encaisseLeRdv` pose `?rdv=`), qui ouvre la
+       même vente par `ouvreLeRendezVous`, ou la fenêtre de sa pièce. */
+    return (c.match(/onEncaisser=\{\(rdvId\) => encaisseLeRdv\(rdvId\)\}/g) ?? []).length === 2
+      && /const encaisseLeRdv = \(rdvId: string\) => setAdresse\(new URLSearchParams\(\{ rdv: rdvId \}\)/.test(c)
+      && /if \(d\.geste === 'vente-du-rdv'\) ouvreLeRendezVous\(d\.rdvId, d\.clientId\);/.test(c)
       && /const ouvreLeRendezVous = \(rdvId: string, cliente: string\) => \{\n\s*quitteLaVente\(\);\n\s*prendsLeRendezVous\(rdvId, cliente\);\n\s*setVue\('vente'\);\n\s*\};/.test(c);
   }],
   ['quitter une vente vide le ticket : ni ligne, ni remise, ni pourboire ne passent a la suivante', (l) => {
     const c = sansCommentaires(l(CAISSE));
     const corps = /const quitteLaVente = \(\) => \{([\s\S]*?)\n  \};/.exec(c)?.[1] ?? '';
     return ['ticketSuivant();', 'setCart({});', 'setGlobalDisc(0);', 'setGlobalDiscXof(0);', 'setRemiseGamme(0);', "setCodeTape('');", "setAvoirStr('0');", "setPourboireStr('0');", 'setParts([]);', 'setDateVente(todayIso());', "setApptToSettle('');"]
-      .every((x) => corps.includes(x)) && c.includes('onClick={quitteLaVente}>Revenir à la caisse</button>');
+      /* « Revenir à la caisse » renonce aussi au retour vers l'écran de départ (P2). */
+      .every((x) => corps.includes(x)) && c.includes('onClick={() => { quitteLaVente(); setRetour(null); }}>Revenir à la caisse</button>');
   }],
   ['apres « Encaisse », retour a la journee', (l) => {
     const c = sansCommentaires(l(CAISSE));
     const corps = /const ticketSuivant = \(\) => \{([\s\S]*?)\n  \};/.exec(c)?.[1] ?? '';
     return corps.includes("setVue('jour');") && corps.includes('setReussite(null);')
-      && (c.match(/>Revenir à la caisse<\/Button>/g) ?? []).length === 2 && !c.includes('>Ticket suivant<');
+      /* Venue d'un autre écran, la vente y ramène (« Retour », P2) ; sinon, la journée. */
+      && (c.match(/>\{retour \? retourDit\(retour\) : 'Revenir à la caisse'\}<\/Button>/g) ?? []).length === 2 && !c.includes('>Ticket suivant<');
   }],
   ['une vente en quatre blocs toujours ouverts, la barre du bas garde son seul bouton', (l) => {
     const c = sansCommentaires(l(CAISSE));
@@ -135,11 +142,11 @@ const PANNES = [
   ['apres « Encaisse », on reste sur le ticket', CAISSE, "    setTempsOuvert('ticket');\n    /* Après « Encaissé », on revient à la journée : la ligne passe à\n       « Réglé », les trois chiffres bougent (1er décembre 2026). */\n    setVue('jour');\n", "    setTempsOuvert('ticket');\n"],
   ['quitter une vente garde ses lignes pour la suivante', CAISSE, '    ticketSuivant();\n    setCart({});\n', '    ticketSuivant();\n'],
   ['quitter une vente garde sa remise pour la suivante', CAISSE, "    setRemiseGamme(0);\n    setCodeTape('');\n", '    setRemiseGamme(0);\n'],
-  ['une ligne de la journee n ouvre plus sa vente', CAISSE, 'onEncaisser={ouvreLeRendezVous}', 'onEncaisser={() => undefined}'],
+  ['une ligne de la journee n ouvre plus sa vente', CAISSE, 'onEncaisser={(rdvId) => encaisseLeRdv(rdvId)}', 'onEncaisser={() => undefined}'],
   ['une ligne ouvre une vente qui garde le ticket d avant', CAISSE, '    quitteLaVente();\n    prendsLeRendezVous(rdvId, cliente);', '    prendsLeRendezVous(rdvId, cliente);'],
   ['le catalogue entier revient a l ouverture', CAISSE, 'const [catalogueOuvert, setCatalogueOuvert] = useState(false);', 'const [catalogueOuvert, setCatalogueOuvert] = useState(true);'],
   ['un bloc se replie de nouveau', CAISSE, '<div className="trv-vente__corps">{children}</div>', '{ouvert && <div className="trv-vente__corps">{children}</div>}'],
-  ['« Ticket suivant » revient', CAISSE, '<Button variant="copper" onClick={ticketSuivant}>Revenir à la caisse</Button>', '<Button variant="copper" onClick={ticketSuivant}>Ticket suivant</Button>'],
+  ['« Ticket suivant » revient', CAISSE, "<Button variant=\"copper\" onClick={retour ? () => { ticketSuivant(); rentre(); } : ticketSuivant}>{retour ? retourDit(retour) : 'Revenir à la caisse'}</Button>", '<Button variant="copper" onClick={ticketSuivant}>Ticket suivant</Button>'],
   ['« Caisse active » s offre a qui ne peut pas la changer', CAISSE, '{(!hasCashbox || peutChangerPos) && (', '{(!hasCashbox || true) && ('],
   ['on encaisse sans moyen', CAISSE, '    if (!mndPay && resteApresParts > 0 && (!pay || especesCourtes)) return;\n', ''],
   ['« Encaisser » de la journee ne mene nulle part', JOURNEE, 'onClick={() => onEncaisser(a.id, a.clientId!)}', 'onClick={() => undefined}'],

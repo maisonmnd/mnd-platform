@@ -254,5 +254,10 @@ export const VERS = {
   devis: (devisId: string) => `/factures${q({ id: devisId })}`,
   /** Existant : la conversation d'un numéro. */
   conversation: (numero: string) => `/conversations${q({ n: numero })}`,
+  /** La Caisse s'ouvre sur une vente (les Portes du paiement, P2) : le
+      rendez-vous, la cliente, ou le reste d'une pièce (P7). Le retour vers
+      l'écran de départ passe par l'état de la navigation : `{ retour }`. */
   encaisser: (rdvId?: string) => `/caisse${q({ rdv: rdvId })}`,
+  encaisserPour: (clientId: string) => `/caisse${q({ client: clientId })}`,
+  encaisserLaPiece: (pieceId: string) => `/caisse${q({ facture: pieceId })}`,
 } as const;

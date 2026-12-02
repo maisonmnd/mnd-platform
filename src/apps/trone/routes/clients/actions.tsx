@@ -1349,12 +1349,16 @@ function EcranCEstRegle({ regle, appt, nom, sousTitre, longueur, onClose }: {
   );
 }
 
-export function PayAppointmentModal({ appt: apptEntrant, onClose, onRetour, initial, onEncaisse }: {
+export function PayAppointmentModal({ appt: apptEntrant, onClose, onRetour, initial, especesRemises, onEncaisse }: {
   appt: Appointment;
   onClose: () => void;
   /** Les cases préremplies par une capture lue (19 octobre 2026) ; l'écran
       les montre, la main les vérifie, et lui seul écrit. */
   initial?: PreremplissageEnc;
+  /** LES ESPÈCES REMISES PAR UN TPE DE POCHE (les Portes du paiement, P2,
+      2 décembre 2026) : la part arrive en espèces, au montant déclaré, et sa
+      note dit de quel téléphone vient l'argent. La main vérifie, et écrit. */
+  especesRemises?: { montantXof: number; note: string };
   /** Appelé une fois le versement écrit : la capture se marque « inscrite ». */
   onEncaisse?: () => void;
   /** RETOUR AU RITUEL — 17 août 2026, demande de Yéman : « quand j'arrive à la
@@ -1595,7 +1599,10 @@ export function PayAppointmentModal({ appt: apptEntrant, onClose, onRetour, init
      2026) : l'acompte à vérifier s'y lit sans rien ouvrir ; à gauche, on
      commence par « Comment elle paie ». */
   const [etape, setEtape] = useState<EtapeEncId | null>(() => 'paie');
-  const [parts, setParts] = useState<PartEnc[]>(() => [initial ? partDeLaLecture(initial, methods) : partNeuve('especes', due)]);
+  const [parts, setParts] = useState<PartEnc[]>(() => [
+    especesRemises ? { ...partNeuve('especes', especesRemises.montantXof), note: especesRemises.note }
+      : initial ? partDeLaLecture(initial, methods) : partNeuve('especes', due),
+  ]);
   const montantDe = (pt: PartEnc): number => Math.max(0, Math.round(Number(pt.montantStr) || 0));
   const majPart = (id: string, patch: Partial<PartEnc>) =>
     setParts((prev) => prev.map((pt) => (pt.id === id ? { ...pt, ...patch } : pt)));
@@ -3168,6 +3175,11 @@ export function PayAppointmentModal({ appt: apptEntrant, onClose, onRetour, init
         {/* ② COMMENT ELLE PAIE — les parts, chacune sa tuile, son montant, et
             la caisse que sa décision nomme. Le pourboire vient avec l'argent. */}
         <EtapeEnc n={2} titre="Comment elle paie" resume={resumePaie} ouvert={etape === 'paie'} onBascule={() => bascule('paie')}>
+          {especesRemises && (
+            <p data-enc="especes-remises" style={{ margin: 0, fontSize: 12.5, color: 'var(--ink-soft)' }}>
+              {especesRemises.note} : {fmtMoney(especesRemises.montantXof, currency)}, en espèces.
+            </p>
+          )}
           {parts.map((p, i) => {
             const c = lesCaisses[i];
             const x = montantDe(p);
