@@ -252,10 +252,11 @@ function litLaMigration(sql, fenetre) {
     [/public\.piece_a_de_l_argent\(d\)\s+or \(case when \(d ->> 'paidXof'\) ~ '\^-\?\[0-9\]\+\(\\\.\[0-9\]\+\)\?\$' then/.test(sql), sql.includes('language sql immutable set search_path = public')]);
   dit('0264 : sous lock_timeout, en tête', true, sans.trim().startsWith("set local lock_timeout = '5s';"));
   dit('0264 : un banc intérieur compare toutes les règles avant et après, et lève une erreur', [true, true, true],
-    [sql.includes('create temp table politiques_avant_0264 as'), /except\s+select tablename::text, policyname::text, permissive, cmd, roles::text, qual, with_check\s+from pg_policies/.test(sql),
+    [sql.includes('create temp table politiques_avant_0264 on commit drop as'), /except\s+select tablename::text, policyname::text, permissive, cmd, roles::text, qual, with_check\s+from pg_policies/.test(sql),
       /do \$banc\$[\s\S]*raise exception 'BANC 0264 : une autre règle que celle de l''effacement a changé'[\s\S]*end \$banc\$;/.test(sql)]);
   dit('0264 : une relecture de contrôle à la fin, une ligne par table gardée', true, /-- ── 4\. CONTRÔLE[\s\S]*select p\.tablename,[\s\S]*group by p\.tablename\s+order by p\.tablename;\s*$/.test(sql));
-  dit('0264 : aucun COMMIT', false, /\bcommit\b/i.test(sans));
+  /* « on commit drop » n'est pas un COMMIT : la table temporaire part à la fin de la transaction. */
+  dit('0264 : aucun COMMIT', false, /\bcommit\b/i.test(sans.replace(/\bon\s+commit\s+drop\b/gi, '')));
 }
 
 /* ══ ④ LA MIGRATION, JOUÉE DANS PGLITE ════════════════════════════════ */

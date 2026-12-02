@@ -65,8 +65,9 @@ set local lock_timeout = '5s';
 
 
 -- ── 0. LES RÈGLES D'AVANT, GARDÉES POUR LE BANC ────────────────────────
-drop table if exists pg_temp.politiques_avant_0264;
-create temp table politiques_avant_0264 as
+-- Le fichier passe en une seule transaction : la table part d'elle-même au
+-- commit (on commit drop), et un fichier refusé n'en laisse aucune.
+create temp table politiques_avant_0264 on commit drop as
   select tablename::text as tablename, policyname::text as policyname, permissive, cmd,
          roles::text as roles, qual, with_check
     from pg_policies
@@ -249,7 +250,6 @@ begin
   end if;
 end $banc$;
 
-drop table if exists pg_temp.politiques_avant_0264;
 
 
 -- ── 4. CONTRÔLE ────────────────────────────────────────────────────────
