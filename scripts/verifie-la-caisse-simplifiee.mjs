@@ -151,7 +151,8 @@ const PANNES = [
   ['le catalogue entier revient a l ouverture', CAISSE, 'const [catalogueOuvert, setCatalogueOuvert] = useState(false);', 'const [catalogueOuvert, setCatalogueOuvert] = useState(true);'],
   ['un bloc se replie de nouveau', CAISSE, '<div className="trv-vente__corps">{children}</div>', '{ouvert && <div className="trv-vente__corps">{children}</div>}'],
   ['« Ticket suivant » revient', CAISSE, "<Button variant=\"copper\" onClick={retour ? () => { ticketSuivant(); rentre(); } : ticketSuivant}>{retour ? retourDit(retour) : 'Revenir à la caisse'}</Button>", '<Button variant="copper" onClick={ticketSuivant}>Ticket suivant</Button>'],
-  ['« Caisse active » s offre a qui ne peut pas la changer', CAISSE, '{(!hasCashbox || peutChangerPos) && (', '{(!hasCashbox || true) && ('],
+  /* Depuis P6 (3 décembre 2026), la liste des caisses est le `choix` du bloc « Le paiement ». */
+  ['« Caisse active » s offre a qui ne peut pas la changer', CAISSE, '...(hasCashbox && peutChangerPos ? {', '...(hasCashbox ? {'],
   ['on encaisse sans moyen', CAISSE, '    if (!mndPay && resteApresParts > 0 && (!pay || especesCourtes)) return;\n', ''],
   ['« Encaisser » de la journee ne mene nulle part', JOURNEE, 'onClick={() => onEncaisser(a.id, a.clientId!)}', 'onClick={() => undefined}'],
   ['les restes dus ne lisent plus la regle', JOURNEE, 'restesDus(invoices, carnet, { branchId: branch.id, aujourdhui, duXof: (a) => apptDueXof(a, svcById) })', '[] as ReturnType<typeof restesDus>'],

@@ -238,7 +238,36 @@ await evalue(`document.querySelector('.trv-catall')?.click()`);
 await attend(300);
 dit('sans moyen, on n encaisse pas', await evalue(`[...document.querySelectorAll('.trv-ticket__pied button')].every((b) => b.disabled)`));
 await attendQue(`document.querySelectorAll('.trv-pay .n').length > 1`);
-dit('Espèces se choisit, la caisse se dit (les especes vont au tiroir « Espèces »)', await evalue(`(() => { const b = [...document.querySelectorAll('.trv-pay')].find((x) => x.querySelector('.n')?.textContent === 'Espèces'); if (b) b.click(); return !!b; })()`) && (await attend(500), true) && /Caisse : Espèces\. Les espèces vont dans la caisse « Espèces » du comptoir/.test((await textes('.trv-caisse-dite'))[0] ?? ''), JSON.stringify([await textes('.trv-pay'), await textes('.trv-caisse-dite')]));
+/* ── 2 bis. LE PAIEMENT (Portes du paiement, P6, 3 décembre 2026) : six
+   tuiles (sans avoir : cinq), la ligne du choix, « Autres », les frais. ── */
+const touche = async (nom) => { const ok = await evalue(`(() => { const b = [...document.querySelectorAll('.trv-paiement__tuiles .trv-pay')].find((x) => x.querySelector('.n')?.textContent === ${JSON.stringify(nom)}); if (b) b.click(); return !!b; })()`); await attend(400); return ok; };
+const option = async (id) => { const ok = await evalue(`(() => { const b = document.querySelector('.trv-paiement__option[data-option=${JSON.stringify(id)}]'); if (b && !b.disabled) b.click(); return !!b && !b.disabled; })()`); await attend(400); return ok; };
+dit('le paiement : les tuiles de la regle, en trois colonnes ; ni FedaPay en tete ni Lien WhatsApp', JSON.stringify(await textes('.trv-paiement__tuiles .trv-pay .n')) === JSON.stringify(['Espèces', 'Mobile money', 'Carte', 'Chèque', 'Autres'])
+  && (await evalue(`getComputedStyle(document.querySelector('.trv-paiement__tuiles')).gridTemplateColumns.split(' ').length`)) === 3 && !(await evalue(`document.body.innerText.includes('Lien WhatsApp')`)),
+  JSON.stringify(await textes('.trv-paiement__tuiles .trv-pay .n')));
+dit('Mobile money : rien d office ; Elle l a deja envoye puis KkiaPay deja recu', await touche('Mobile money')
+  && JSON.stringify(await evalue(`[...document.querySelectorAll('.trv-paiement__option')].map((b) => b.dataset.option)`)) === JSON.stringify(['momopay', 'kkiapayRecu'])
+  && (await evalue(`document.querySelectorAll('.trv-paiement__option.is-active').length`)) === 0 && (await evalue(`[...document.querySelectorAll('.trv-ticket__pied button')].every((b) => b.disabled)`)),
+  JSON.stringify(await textes('.trv-paiement__choix')));
+dit('Elle l a deja envoye : les deux comptes, la reference ou un mot ; le compte perso va dans MoMo Prive', await option('momopay')
+  && JSON.stringify(await textes('[data-trace="momo"] [data-compte-mtn]')) === JSON.stringify(['MoMoPay Maison', 'Compte MTN perso'])
+  && (await evalue(`!!document.querySelector('[data-trace="momo"] input[aria-label^="Référence MTN"]') && !!document.querySelector('[data-trace="momo"] input[aria-label^="Un mot"]')`))
+  && (await evalue(`(() => { const b = document.querySelector('[data-compte-mtn="perso"]'); if (b) b.click(); return !!b; })()`)) && (await attend(500), true)
+  && (await evalue(`document.querySelector('[data-caisse="caisse-dite"] select')?.value`)) === 'MoMo Privé',
+  JSON.stringify([await textes('[data-trace="momo"]'), await evalue(`document.querySelector('[data-caisse="caisse-dite"] select')?.value`)]));
+dit('Autres : Wave, virement, les devises, Un autre moyen, et la Reprise pour la direction', await touche('Autres')
+  && JSON.stringify((await textes('.trv-paiement__option .trv-paiement__nom')).map((t) => t.replace(' · direction', ''))) === JSON.stringify(['Wave', 'Virement bancaire', 'Zelle', 'Interac', 'Revolut', 'PayPal', 'Un autre moyen', 'Reprise d’une année passée']),
+  JSON.stringify(await textes('.trv-paiement__option .trv-paiement__nom')));
+dit('Carte : le TPE KkiaPay propose ; le terminal dit ses frais en francs, et le bouton les compte', await touche('Carte')
+  && (await evalue(`document.querySelector('.trv-paiement__option.is-active')?.dataset.option`)) === 'tpeKkiapay' && await option('terminal')
+  && /\+ 575 F\. À passer au terminal : 25 575 F\./.test(plat((await textes('.trv-paiement__frais'))[0] ?? ''))
+  && (await evalue(`[...document.querySelectorAll('.trv-ticket__pied button')].some((b) => /^Encaisser 25.575/.test(b.textContent.replace(/[\\u00a0\\u202f]/g, ' ').trim()))`)),
+  JSON.stringify([await textes('.trv-paiement__frais'), await textes('.trv-ticket__pied button')]));
+dit('la date dite en clair, la direction la change', (await evalue(`!!document.querySelector('[data-caisse="date-dite"] input, [data-caisse="date-dite"] button')`)) && /Date/.test((await textes('[data-caisse="date-dite"]'))[0] ?? ''), JSON.stringify(await textes('[data-caisse="date-dite"]')));
+dit('Espèces se choisit, la caisse se dit (les especes vont au tiroir « Espèces »)', await touche('Espèces')
+  && (await evalue(`document.querySelector('[data-caisse="caisse-dite"] select')?.value`)) === 'Espèces' && /Les espèces vont dans la caisse « Espèces » du comptoir/.test((await textes('[data-caisse="caisse-dite"]'))[0] ?? '')
+  && /Espèces : aucun frais\./.test((await textes('.trv-paiement__frais'))[0] ?? ''),
+  JSON.stringify([await textes('.trv-pay'), await textes('[data-caisse="caisse-dite"]'), await textes('.trv-paiement__frais')]));
 await tape('#caisse-donne', '30000');
 await attend(300);
 dit('elle donne 30 000 F : rendre 5 000 F', /Rendre 5 000 F/.test((await textes('.trv-rendu__rendre'))[0] ?? ''), (await textes('.trv-rendu__rendre'))[0]);
