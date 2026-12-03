@@ -83,7 +83,8 @@ const BRANCHEMENTS = [
       && /if \(!mndPay && quiManque\) return;/.test(c)
       && /\.\.\.\(quiEcrit \? \{ encaissePar: quiEcrit \} : \{\}\),/.test(c)
       && /\{!quiDuPoste && \(\n\s*<div className="trv-qui-encaisse"/.test(c)
-      && /\|\| \(resteApresParts > 0 && !traceDuMoyenOk\) \|\| quiManque\}/.test(c);
+      /* La garde de la vente (P5, L15) ferme aussi ce bouton, après « Qui encaisse ? ». */
+      && /\|\| \(resteApresParts > 0 && !traceDuMoyenOk\) \|\| quiManque \|\| venteFermee\}/.test(c);
   }],
   ['la journee dit « Encaisser {montant} », et le reste d un rituel s y encaisse', (l) => {
     const j = sansCommentaires(l(JOURNEE));

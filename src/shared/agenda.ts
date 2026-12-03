@@ -17,6 +17,9 @@ export type ApptPayment = {
   id: string;
   amountXof: number;
   date: string; // ISO AAAA-MM-JJ — le jour où l'argent est ENTRÉ, jamais celui du rituel
+  /** L'heure (HH:MM) où l'argent est entré — 2 décembre 2026 (P5, L15) : la
+      garde d'un autre poste dit « Réglée à HH:MM pendant que vous encaissiez ». */
+  time?: string;
   method?: string; // espèces · Mobile Money · carte…
   cashbox?: string; // caisse créditée
   note?: string;

@@ -94,6 +94,14 @@ export function PanneauMndPay(p: {
   onOccupe?: (occupe: boolean) => void;
   onPanne?: () => void;
   onReussite?: () => void;
+  /* LA GARDE DE LA VENTE (P5, L15, 3 décembre 2026). `ferme` : la vente que
+     ce panneau règle a reçu un règlement pendant qu'on encaissait ; il dit
+     pourquoi, et le panneau ne demande plus rien (il reste là : D3).
+     `avantDeDemander` : la relecture au serveur juste avant de créer la
+     demande ; `false`, rien ne part. La confirmation d'une demande déjà
+     faite, elle, n'attend pas : l'argent est pris. */
+  ferme?: string;
+  avantDeDemander?: () => Promise<boolean>;
 }) {
   const demandes = useDemandesMndPay(p.branchId, true);
   /* La tuile attend un serveur qui sait Tap & Go (recollé le jour venu). */
@@ -149,10 +157,11 @@ export function PanneauMndPay(p: {
   const m = (x: number) => fmtMoney(x, p.currency);
 
   const demander = async () => {
-    if (occupe || compte.montantXof <= 0) return;
+    if (occupe || compte.montantXof <= 0 || p.ferme) return;
     if (auTel && !numeroLu) { setErreur('Ce numéro n’est pas lisible : dix chiffres, comme 01 97 00 00 00.'); return; }
     setOccupe(true);
     setErreur(null);
+    if (p.avantDeDemander && !(await p.avantDeDemander())) { setOccupe(false); return; }
     const r = await demandeLePaiement({
       branchId: p.branchId, genre: 'comptoir', moyen, montantXof: p.montantXof, pourboireXof: p.pourboireXof,
       pieceId: p.pieceId, pieceNumero: p.pieceNumero, clientId: p.clientId,
@@ -232,7 +241,8 @@ export function PanneauMndPay(p: {
               <span>Offrir les frais <span style={{ color: 'var(--ink-soft)' }}>(la cliente refuse : la Maison prend {m(dus)}, la direction le voit)</span></span>
             </label>
           )}
-          <button type="button" className="mnd-btn mnd-btn--copper" disabled={occupe || compte.montantXof <= 0 || (auTel && !numeroLu)} onClick={() => void demander()}>
+          {p.ferme && <span role="status" data-garde="mnd-pay-ferme" style={{ ...petit, color: 'var(--color-brique, #96412E)' }}>{p.ferme} Aucune demande ne part d’ici.</span>}
+          <button type="button" className="mnd-btn mnd-btn--copper" disabled={occupe || compte.montantXof <= 0 || (auTel && !numeroLu) || !!p.ferme} title={p.ferme} onClick={() => void demander()}>
             {occupe ? 'Envoi…' : auTel ? `Demander ${m(compte.totalXof)}` : moyen === 'tapgo' ? `Afficher le code · ${m(compte.totalXof)}` : `Afficher le QR · ${m(compte.totalXof)}`}
           </button>
         </>
@@ -280,6 +290,7 @@ export function PanneauMndPay(p: {
               </div>
             </div>
           )}
+          {p.ferme && <span role="alert" data-garde="mnd-pay-ferme" style={{ ...petit, color: 'var(--color-brique, #96412E)' }}>{p.ferme} Annulez cette demande si elle n’a pas encore payé.</span>}
           <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
             <button type="button" className="mnd-btn mnd-btn--ghost mnd-btn--sm" onClick={() => void relisLaDemande(demande.id, demande.moyen === 'tapgo')}>Relire</button>
             <button type="button" className="mnd-btn mnd-btn--ghost mnd-btn--sm" onClick={() => void annuleLaDemande(demande.id)}>Annuler la demande</button>

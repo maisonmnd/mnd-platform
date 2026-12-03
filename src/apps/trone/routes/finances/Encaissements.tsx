@@ -14,6 +14,8 @@ import { useServicesById } from '../clients/_shared';
 import { useClients } from '../../../../shared/clients';
 import { useStaff as useMonProfil } from '../../../../shared/auth';
 import { autoriserLaPurge } from '../../../../shared/sync';
+import { estUneCleDuServeur, retireLeVersement } from '../../../../shared/retire-le-versement';
+import { estDeLaDirection } from '../../../../shared/effacement-de-la-direction-pur';
 import { tipsStore, addTipPartage, PART_POURBOIRE_DEFAUT } from '../../../../shared/tips';
 import {
   useInvoices, useDepensesComptees, invoiceReglements, sourcesDe,
@@ -188,18 +190,47 @@ export default function Encaissements() {
      SI L'ORIGINE EST INCONNUE, ON N'EFFACE RIEN. Mieux vaut une ligne de trop
      qu'une suppression au hasard dans les comptes de la Maison. */
   const [aEffacer, setAEffacer] = useState<Receipt | null>(null);
+  /* ══ UN VERSEMENT PAYÉ EN LIGNE SE RETIRE PAR UNE VOIE NOMMÉE — 2 décembre
+     2026, les Portes du paiement, P5 (lot L15) : « la direction seule, avec
+     un motif ». Un versement du serveur (`kkia-…`, `mtn-…`, ou une clé que la
+     trace en ligne de la pièce connaît) ne se retire plus en réécrivant la
+     facture : `retire_le_versement` (0282) le fait, et note le motif sur la
+     pièce. Les versements du comptoir gardent leur chemin, plus bas. */
+  const [motifDuRetrait, setMotifDuRetrait] = useState('');
+  const [retraitEnCours, setRetraitEnCours] = useState(false);
+  const versementDuServeur = (r: Receipt): { invoiceId: string; paymentId: string; piece: unknown } | null => {
+    const c = cibleDeLEncaissement(r);
+    if (!c || c.source !== 'facture') return null;
+    const piece = invoicesStore.get().find((i) => i.id === c.invoiceId);
+    return estUneCleDuServeur(piece, c.paymentId) ? { invoiceId: c.invoiceId, paymentId: c.paymentId, piece } : null;
+  };
+  const fermeLeRetrait = () => { setAEffacer(null); setMotifDuRetrait(''); };
+  const retireEnLigne = async (r: Receipt, v: { invoiceId: string; paymentId: string; piece: unknown }) => {
+    if (retraitEnCours) return;
+    setRetraitEnCours(true);
+    const fait = await retireLeVersement(v.invoiceId, v.paymentId, motifDuRetrait, v.piece);
+    setRetraitEnCours(false);
+    if (!fait.ok) { toast(fait.dit); return; }
+    fermeLeRetrait();
+    toast(fait.deja
+      ? 'Ce versement n’était déjà plus sur la facture : rien n’a changé.'
+      : `Versement payé en ligne de ${fmtMoney(r.amountXof, currency)} retiré. Le motif est noté sur la facture.`);
+  };
 
   const effacer = (r: Receipt) => {
     const cible = cibleDeLEncaissement(r);
     if (!cible) { toast('Origine de cette ligne introuvable, rien n’a été touché.'); return; }
     switch (cible.source) {
-      case 'facture':
+      case 'facture': {
+        const enLigne = versementDuServeur(r);
+        if (enLigne) { void retireEnLigne(r, enLigne); return; }
         /* LE VERSEMENT S'EN VA, LA PIÈCE RESTE. Effacer la facture avec lui
            effacerait aussi ce qui est encore dû, et la créance disparaîtrait. */
         invoicesStore.set((prev) => prev.map((i) => (i.id === cible.invoiceId
           ? { ...i, payments: (i.payments ?? []).filter((x) => x.id !== cible.paymentId) }
           : i)));
         break;
+      }
       case 'pourboire':
         /* Le pourboire ET ses parts d'équipe : les laisser derrière ferait
            réapparaître la somme au partage sans jamais l'avoir reçue. */
@@ -1022,8 +1053,11 @@ export default function Encaissements() {
         <PayAppointmentModal appt={rdvOuvert} onClose={() => setRdvAOuvrir(null)} />
       )}
 
-      {aEffacer && (
-        <Modal title="Supprimer cet encaissement ?" onClose={() => setAEffacer(null)} width={440}>
+      {aEffacer && (() => {
+        const enLigne = versementDuServeur(aEffacer);
+        const direction = estDeLaDirection(monProfil?.role);
+        return (
+        <Modal title="Supprimer cet encaissement ?" onClose={fermeLeRetrait} width={440}>
           <div style={{ display: 'flex', flexDirection: 'column', gap: 14 }}>
             <div className="mnd-muted" style={{ fontSize: 13, lineHeight: 1.7 }}>
               <b style={{ color: 'var(--color-indigo)' }}>{fmtMoney(aEffacer.amountXof, currency)}</b>
@@ -1045,13 +1079,36 @@ export default function Encaissements() {
               <b style={{ color: 'var(--ink)' }}> Ce geste ne se défait pas.</b>
             </div>
 
+            {/* PAYÉ EN LIGNE (P5, L15) : la direction seule, un motif. */}
+            {enLigne && (
+              <div data-retrait="en-ligne" style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
+                <div className="mnd-muted" style={{ fontSize: 12.5, lineHeight: 1.7 }}>
+                  Ce versement a été payé en ligne. Seule la direction le retire, avec un motif, qui reste noté sur la facture.
+                </div>
+                {direction ? (
+                  <Field label="Pourquoi ce versement est retiré">
+                    <Input value={motifDuRetrait} autoFocus maxLength={500} onChange={(e) => setMotifDuRetrait(e.target.value)} />
+                  </Field>
+                ) : (
+                  <div className="mnd-muted" style={{ fontSize: 12.5, lineHeight: 1.7 }}>Demandez à la direction de le retirer.</div>
+                )}
+              </div>
+            )}
+
             <div style={{ display: 'flex', gap: 10 }}>
-              <Button variant="ghost" style={{ flex: 1 }} onClick={() => setAEffacer(null)}>Le garder</Button>
-              <Button variant="copper" onClick={() => effacer(aEffacer)}>Supprimer</Button>
+              <Button variant="ghost" style={{ flex: 1 }} onClick={fermeLeRetrait}>Le garder</Button>
+              <Button
+                variant="copper"
+                disabled={!!enLigne && (!direction || !motifDuRetrait.trim() || retraitEnCours)}
+                onClick={() => effacer(aEffacer)}
+              >
+                {enLigne ? 'Retirer ce versement' : 'Supprimer'}
+              </Button>
             </div>
           </div>
         </Modal>
-      )}
+        );
+      })()}
 
       <p className="mnd-muted" style={{ fontSize: 11.5, marginTop: 14, lineHeight: 1.6 }}>
         Un acompte figure au jour où il est reçu ; la facture qui le solde n’encaisse alors que le reste.

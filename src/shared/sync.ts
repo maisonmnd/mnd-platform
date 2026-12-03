@@ -7,7 +7,7 @@ import { litToutesLesPages } from './lecture-entiere';
 import { noteUneEcritureRecue } from './poids-de-la-memoire';
 import { contenuCanonique, memeContenu, memeTexte } from './meme-contenu';
 import { arbitre, declareLecteurDeLigne, ecrisLaFile, gestesEntre, leGesteLocalTient, lisLaFile, noteLesConflits, oublieLeConflit, recus, type Conflit, type Entree } from './file-d-attente';
-import { avecNosChamps, fusionneLesChamps } from './fusion-des-champs';
+import { fusionneLesChamps } from './fusion-des-champs';
 import { ongletEnPause } from './onglet-actif';
 import { phraseDuRefusDEffacement } from './effacement-de-la-direction-pur';
 import {
@@ -1105,7 +1105,7 @@ export function bindCollection<T extends WithId>(
     const debut = new Date().toISOString();
     const instantane = new Map(attente);
     const quand = await litLesHeures([...instantane.keys()]);
-    const a = arbitre(serverItems, quand, instantane, contenuCanonique);
+    const a = arbitre(serverItems, quand, instantane, contenuCanonique, table);
     if (a.conflits.length) {
       const vuLe = new Date().toISOString();
       noteLesConflits(a.conflits.map((c) => ({ ...c, table, vuLe, magasin: store.key })));
@@ -1327,7 +1327,9 @@ export function bindCollection<T extends WithId>(
               if (!dejaAuServeur(u, leur)) envois.push(u);
               continue;
             }
-            const f = fusionneLesChamps(JSON.parse(base) as unknown, u.data, leur.data);
+            /* La table nommée : les versements d'une facture se réunissent
+               par identifiant (2 décembre 2026, `fusion-des-champs`). */
+            const f = fusionneLesChamps(JSON.parse(base) as unknown, u.data, leur.data, false, table);
             const telleQuelle = memeContenu(f.ligne, u.data);
             /* La fusion apporte les champs de l'autre poste : l'écran les
                absorbe, que la ligne parte ou non. */
@@ -1637,7 +1639,7 @@ export function bindCollection<T extends WithId>(
             const f = fusions.get(it.id);
             if (!f) return it;
             const auDepart = next.get(it.id);
-            const r = fusionneLesChamps(auDepart === undefined ? it : (JSON.parse(auDepart) as unknown), it, f).ligne;
+            const r = fusionneLesChamps(auDepart === undefined ? it : (JSON.parse(auDepart) as unknown), it, f, false, table).ligne;
             if (memeContenu(r, it)) return it;
             bouge = true;
             /* Un geste posé pendant l'envoi porte maintenant la ligne absorbée,
@@ -2137,11 +2139,11 @@ export function bindCollection<T extends WithId>(
           if (baseDuGeste !== undefined && distant) {
             const i = at(idTouche);
             const local = i >= 0 ? items[i] : (JSON.parse(enAttente.j!) as T);
-            const f = fusionneLesChamps(JSON.parse(baseDuGeste) as unknown, local, distant, !leGesteLocalTient(enAttente, distantAt));
+            const f = fusionneLesChamps(JSON.parse(baseDuGeste) as unknown, local, distant, !leGesteLocalTient(enAttente, distantAt), table);
             const maintenant = new Date().toISOString();
             if (f.perdus.length) {
               noteLesConflits([{
-                table, id: idTouche, notre: JSON.stringify(avecNosChamps(f.ligne, local, f.perdus)), notreAt: enAttente.at,
+                table, id: idTouche, notre: JSON.stringify(f.gardee), notreAt: enAttente.at,
                 leur: JSON.stringify(f.ligne), leurAt: distantAt ?? maintenant, vuLe: maintenant, magasin: store.key,
               }]);
             }

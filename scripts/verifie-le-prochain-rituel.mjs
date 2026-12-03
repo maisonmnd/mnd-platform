@@ -129,7 +129,7 @@ const PANNES = [
   /* ── le câblage : la Caisse et la fenêtre ── */
   { nom: 'la Caisse ne monte pas le bloc', fichier: CAISSE,
     avant: '                    jour={reussite.jour}\n', apres: '' },
-  { nom: 'le jour de la vente perdu', fichier: CAISSE, avant: '      jour: dateVente,\n      longueur,\n    });', apres: '      jour: todayIso(),\n      longueur,\n    });' },
+  { nom: 'le jour de la vente perdu', fichier: CAISSE, avant: '      jour: dateVente,\n      longueur,\n', apres: '      jour: todayIso(),\n      longueur,\n' },
   /* Le texte de la fenêtre depuis le parcours du foyer (4 novembre 2026). */
   { nom: 'la fenêtre écrit à part', fichier: FENETRE,
     avant: '      poseUnRendezVous(created, {\n        suites: [...suites, ...desCompagnes],',

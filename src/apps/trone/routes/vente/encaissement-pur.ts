@@ -276,6 +276,8 @@ export function versementsDuTicket(v: {
     out.push({
       id: v.nouvelId(), date: v.date, amountXof: f(v.avoirXof), method: 'Avoir',
       note: 'Réglé par avoir, crédit du compte',
+      /* Son heure aussi (P5, L15, 2 décembre 2026). */
+      ...(v.time ? { time: v.time } : {}),
     });
   }
   return out;

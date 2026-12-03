@@ -1907,6 +1907,8 @@ export function PayAppointmentModal({ appt: apptEntrant, onClose, onRetour, init
           paidXof: (a.paidXof ?? 0) + somme,
           payments: [...(a.payments ?? []), ...aInscrire.map((p) => ({
             id: p.id, amountXof: p.amountXof, date: p.date, method: p.method,
+            /* Son heure suit la copie (P5, L15, 2 décembre 2026). */
+            ...(p.time ? { time: p.time } : {}),
             ...(p.cashbox ? { cashbox: p.cashbox } : {}), invoiceId: piece.id,
           }))],
         }
@@ -2122,6 +2124,7 @@ export function PayAppointmentModal({ appt: apptEntrant, onClose, onRetour, init
         versements.push({
           id: `ip-${uid()}`, date: payDate, amountXof: avoirApplied,
           method: 'Avoir', note: 'Réglé par avoir, crédit du compte',
+          time: new Date().toTimeString().slice(0, 5),
         });
       }
       /* LA GAMME SUR SON PROPRE VERSEMENT. Fondue dans le comptant du rituel,
@@ -2279,15 +2282,18 @@ export function PayAppointmentModal({ appt: apptEntrant, onClose, onRetour, init
       const lignesDuCarnet = (invoiceId: string): ApptPayment[] => {
         const payees = parts.map((pt, i) => ({ pt, c: lesCaisses[i], x: montantDe(pt) }))
           .filter((l) => l.pt.tuile !== 'avoir' && l.x > 0);
+        /* Chaque versement porte son heure (P5, L15, 2 décembre 2026) : la
+           garde d'un autre poste dit « Réglée à HH:MM ». */
+        const heure = new Date().toTimeString().slice(0, 5);
         if (payees.length <= 1) {
           return [{
-            id: `pay-${uid()}`, amountXof: settleTotal, date: payDate,
+            id: `pay-${uid()}`, amountXof: settleTotal, date: payDate, time: heure,
             method: amount > 0 ? pay : 'Avoir', cashbox: amount > 0 ? activeBox || undefined : undefined, invoiceId,
             ...(avoirApplied > 0 ? { note: `dont ${avoirApplied} F par avoir` } : {}),
           }];
         }
         return payees.map((l, k) => ({
-          id: `pay-${uid()}`, amountXof: l.x + (k === 0 ? avoirApplied : 0), date: payDate,
+          id: `pay-${uid()}`, amountXof: l.x + (k === 0 ? avoirApplied : 0), date: payDate, time: heure,
           method: l.c.methode, cashbox: l.c.caisse || undefined, invoiceId,
           ...(k === 0 && avoirApplied > 0 ? { note: `dont ${avoirApplied} F par avoir` } : {}),
         }));

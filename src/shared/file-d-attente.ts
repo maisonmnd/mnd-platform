@@ -22,7 +22,7 @@
    `verifie-la-file-d-attente` l'éprouve. La lecture et l'écriture de la file
    sur l'appareil sont à part, en bas. */
 
-import { avecNosChamps, fusionneLesChamps } from './fusion-des-champs';
+import { fusionneLesChamps } from './fusion-des-champs';
 import { ongletEnPause } from './onglet-actif';
 
 export type Entree = {
@@ -79,12 +79,15 @@ export type Arbitrage<T> = {
  * `quand` : l'heure de la dernière écriture du serveur par ligne ; `null` quand
  * on n'a pas pu la lire — le téléphone fait foi alors, sans arbitrage.
  * `canon` : la forme comparable d'une ligne (champs rangés).
+ * `table` : la table de la file (obligatoire) ; les versements d'une facture
+ * se réunissent par identifiant (2 décembre 2026, `fusion-des-champs`).
  */
 export function arbitre<T extends { id: string }>(
   serveur: readonly T[],
   quand: ReadonlyMap<string, string> | null,
   attente: ReadonlyMap<string, Entree>,
   canon: (x: unknown) => string,
+  table: string | undefined,
 ): Arbitrage<T> {
   const parId = new Map<string, T>(serveur.map((it) => [it.id, it]));
   const aPousser: string[] = [];
@@ -108,9 +111,11 @@ export function arbitre<T extends { id: string }>(
       if (s && e.b) {
         let base: unknown;
         try { base = JSON.parse(e.b); } catch { base = undefined; }
-        const f = fusionneLesChamps(base, notre, s, plusRecentAilleurs);
+        const f = fusionneLesChamps(base, notre, s, plusRecentAilleurs, table);
         if (f.perdus.length) {
-          conflits.push({ id, notre: JSON.stringify(avecNosChamps(f.ligne, notre, f.perdus)), notreAt: e.at, leur: JSON.stringify(f.ligne), leurAt: sAt ?? e.at });
+          /* Notre version gardée : nos champs perdus, et les versements
+             d'une facture RÉUNIS (`gardee`, 3 décembre 2026). */
+          conflits.push({ id, notre: JSON.stringify(f.gardee), notreAt: e.at, leur: JSON.stringify(f.ligne), leurAt: sAt ?? e.at });
         }
         if (canon(f.ligne) === canon(s)) { finis.push(id); continue; }
         parId.set(id, f.ligne);

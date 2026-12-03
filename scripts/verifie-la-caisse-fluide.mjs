@@ -40,7 +40,7 @@ const FAUTES = [
   { n: 5, fichier: C, avant: '    if (!mndPay && resteApresParts > 0 && (!pay || especesCourtes)) return;\n', apres: '' },
   { n: 5, fichier: C, avant: "if (!payTouche.current) setPay(habituel ?? '');", apres: "setPay(habituel ?? '');" },
   /* #6 : les trois defauts reviennent. */
-  { n: 6, fichier: C, avant: ' || (pay !== MND && resteApresParts > 0 && !traceDuMoyenOk)}', apres: '}' },
+  { n: 6, fichier: C, avant: ' || (pay !== MND && resteApresParts > 0 && !traceDuMoyenOk) || (pay !== MND && quiManque)', apres: ' || (pay !== MND && quiManque)' },
   { n: 6, fichier: C, avant: 'venteGamme(l.key.slice(2), l.qty, inv.number, dateVente, branch.id, { pieceId: inv.id })', apres: 'venteGamme(l.key.slice(2), l.qty, inv.number, todayIso(), branch.id, { pieceId: inv.id })' },
   { n: 6, fichier: C, avant: '{fxOnEff\n                  ? `Aucune caisse en', apres: '{fxOn\n                  ? `Aucune caisse en' },
 ];

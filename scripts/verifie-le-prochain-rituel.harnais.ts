@@ -268,7 +268,8 @@ dit('la carte pose SANS confirmation tant qu elle est ouverte (une seule, à la 
 dit('aucun tiret long ni émoji dans ce que l écran dit', [false, false], [bloc.includes('—'), /\p{Extended_Pictographic}/u.test(bloc)]);
 dit('la Caisse monte le bloc avec le jour de la vente et la longueur du ticket', [true, true, true], [
   /<SonProchainRituel\n\s*key=\{reussite\.invoiceId\}\n\s*clientId=\{reussite\.clientId\}\n\s*serviceIds=\{reussite\.serviceIds\}\n\s*jour=\{reussite\.jour\}\n\s*longueur=\{reussite\.longueur\}/.test(caisse),
-  caisse.includes('jour: dateVente,\n      longueur,\n    });'),
+  /* L'avis de la garde de la vente peut suivre (P5, L15). */
+  /jour: dateVente,\n {6}longueur,\n( {6}\.\.\.\(avisDeLaGarde \? \{ avisDeLaGarde \} : \{\}\),\n)? {4}\}\);/.test(caisse),
   caisse.includes('<RdvModal title="Son prochain rendez-vous" initial={rdvPour}'),
 ]);
 dit('la fenêtre du rendez-vous pose par le même geste, la confirmation décochée gardée', [true, true, false], [

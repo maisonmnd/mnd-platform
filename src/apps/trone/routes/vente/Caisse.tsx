@@ -73,6 +73,12 @@ import LaJournee, { LesRestesDus } from './caisse/LaJournee';
 import { lisLAdresse, retourDe, retourDit, type DecisionDeLAdresse } from './caisse/adresse-de-la-caisse-pur';
 import { pieceDuRendezVous } from './journee-de-caisse-pur';
 import { invoiceResteXof } from '../../../../shared/finance-pur';
+import { ceQueVoitLaGarde, ditLaVente, ditLeDoubleReglement, jugeLaVente, laVenteEstFermee, lesVersementsVus, LIBRE, type VerdictDeLaVente } from '../../../../shared/deja-reglee-pur';
+import { relisLaVente } from '../../../../shared/deja-reglee';
+
+/** L'heure du comptoir (HH:MM) : chaque versement écrit ici la porte, pour
+    que la garde d'un autre poste puisse dire « Réglée à HH:MM » (P5, L15). */
+const heureDuComptoir = (): string => new Date().toTimeString().slice(0, 5);
 
 /** La tuile MND PAY dans la grille des moyens : un moyen à part, qui ne
     s'encaisse pas d'un bouton mais par la confirmation du prestataire. */
@@ -379,7 +385,7 @@ export default function Caisse() {
   /* `jour` et `longueur` (2 novembre 2026) : le jour de la vente et la
      longueur travaillée, que « Son prochain rituel » lit pour mesurer son
      rythme et tarifer le suivant comme celui-ci. */
-  const [reussite, setReussite] = useState<{ montant: string; detail: string; invoiceId: string; clientId: string; serviceIds: string[]; rituelId?: string; jour: string; longueur: LongueurId } | null>(null);
+  const [reussite, setReussite] = useState<{ montant: string; detail: string; invoiceId: string; clientId: string; serviceIds: string[]; rituelId?: string; jour: string; longueur: LongueurId; avisDeLaGarde?: string } | null>(null);
   const [rdvPour, setRdvPour] = useState<RdvInitial | null>(null);
   /* LE SOIN OFFERT DE LA MARRAINE — 28 septembre 2026. Celui qu'on offre sur
      ce ticket, et la ligne qu'il a passée à 100 %. Il ne se consomme qu'à
@@ -750,6 +756,61 @@ export default function Caisse() {
   const { cumul, promoXof, netXof } = ticket;
   /* Ce qui reste à régler au comptoir : le net, moins l'acompte déjà reçu. */
   const aPayerXof = ticket.aPayerXof;
+  /* ══ « RÉGLÉE À HH:MM PENDANT QUE VOUS ENCAISSIEZ » — 2 décembre 2026 ══
+     Les Portes du paiement, P5 (lot L15). La vente d'un rendez-vous retient,
+     à son ouverture, les versements que portent le rendez-vous et sa pièce
+     (`shared/deja-reglee-pur`). Un versement nouveau pendant la vente (la
+     page « Régler », MTN, un autre poste) ferme le bouton et le dit ; juste
+     avant d'écrire, `checkout` relit le rendez-vous et sa pièce au serveur.
+     La confirmation de FedaPay n'attend pas : l'argent est déjà là. La
+     pièce que la vente réserve (`ticketId`) n'est jamais « arrivée
+     pendant la vente » : elle est la sienne. */
+  const resteDuRdvVu = (a: Appointment, pieces: readonly Invoice[]): number => {
+    const p = pieceDuRendezVous(a, pieces);
+    return p ? invoiceResteXof(p) : apptDueXof(a, svcById);
+  };
+  const [veille, setVeille] = useState<{ rdvId: string; connus: ReadonlySet<string>; resteAvantXof: number } | null>(null);
+  const [verdictRelu, setVerdictRelu] = useState<VerdictDeLaVente | null>(null);
+  useEffect(() => {
+    setVerdictRelu(null);
+    const a = apptToSettle ? carnet.find((x) => x.id === apptToSettle) : undefined;
+    const vu = a ? ceQueVoitLaGarde(a, invoices, ticketId) : null;
+    setVeille(a && vu ? { rdvId: a.id, connus: new Set(lesVersementsVus(vu.rdv, vu.pieces)), resteAvantXof: resteDuRdvVu(a, invoices) } : null);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [apptToSettle]);
+  const vuDeLaVente = veille && rituelChoisi && veille.rdvId === rituelChoisi.id && !submitting.current
+    ? ceQueVoitLaGarde(rituelChoisi, invoices, ticketId) : null;
+  const verdictVu: VerdictDeLaVente = veille && rituelChoisi && vuDeLaVente
+    ? jugeLaVente({ connus: veille.connus, resteAvantXof: veille.resteAvantXof, rdv: vuDeLaVente.rdv, pieces: vuDeLaVente.pieces, resteXof: resteDuRdvVu(rituelChoisi, invoices), lu: true })
+    : LIBRE;
+  const verdictDeLaVente = verdictRelu ?? verdictVu;
+  const venteFermee = laVenteEstFermee(verdictDeLaVente);
+  /** Relit au serveur le rendez-vous veillé et ses pièces, et juge la vente
+      (cinq secondes au plus ; sans réponse, « inconnu »). `null` : la vente
+      ne solde pas un rendez-vous veillé, rien à garder. */
+  const relisEtJugeLaVente = async (): Promise<VerdictDeLaVente | null> => {
+    if (!apptToSettle || !veille || veille.rdvId !== apptToSettle) return null;
+    const relue = await relisLaVente<Appointment, Invoice>(apptToSettle);
+    const vu = relue.lu && relue.rdv ? ceQueVoitLaGarde(relue.rdv, relue.pieces, ticketId) : null;
+    return !relue.lu
+      ? jugeLaVente({ connus: veille.connus, rdv: null, pieces: [], resteXof: null, lu: false })
+      : jugeLaVente({
+        connus: veille.connus, resteAvantXof: veille.resteAvantXof, rdv: vu?.rdv ?? null,
+        pieces: vu?.pieces ?? relue.pieces.filter((p) => p.id !== ticketId),
+        resteXof: relue.rdv ? resteDuRdvVu(relue.rdv, relue.pieces) : null, lu: true,
+      });
+  };
+  /* MND PAY AUSSI (3 décembre 2026, revue du lot) : la vente fermée ne
+     lance plus de demande à FedaPay (le panneau reste, son bouton se ferme),
+     et juste avant de créer la demande, le serveur est relu comme pour les
+     autres moyens. Sans réponse, la demande part : FedaPay, lui, ne part
+     pas sans réseau. */
+  const gardeAvantMndPay = async (): Promise<boolean> => {
+    if (venteFermee) return false;
+    const verdict = await relisEtJugeLaVente();
+    if (verdict && laVenteEstFermee(verdict)) { setVerdictRelu(verdict); return false; }
+    return true;
+  };
   /* Ce que les remises retirent au ticket, toutes confondues (lignes + globale
      + manuelle) — la barre ancrée le dit en clair à côté du net. */
   const remisesXof = Math.max(0, Math.round(lines.reduce((s, l) => s + l.unit * l.qty, 0)) - netXof);
@@ -1068,11 +1129,27 @@ export default function Caisse() {
        confirmation de FedaPay, elle, n'attend pas : l'argent est déjà là. */
     if (!mndPay && quiManque) return;
     if (submitting.current) return;
+    submitting.current = true;
+    try {
+    /* LA GARDE DE LA VENTE (P5, L15) : un rendez-vous réglé pendant la vente
+       ne s'encaisse pas une seconde fois. Juste avant d'écrire, le serveur
+       est relu (cinq secondes au plus) ; sans réponse, on écrit comme avant,
+       et on le dit. Un refus n'écrit RIEN, pas même la caisse à naître. */
+    let avisDeLaGarde: string | undefined;
+    if (!mndPay && apptToSettle && veille?.rdvId === apptToSettle) {
+      if (venteFermee) return;
+      const verdict = await relisEtJugeLaVente();
+      if (verdict && laVenteEstFermee(verdict)) { setVerdictRelu(verdict); return; }
+      if (verdict?.k === 'inconnu') avisDeLaGarde = ditLaVente(verdict, (n) => fmtMoney(n, currency)) ?? undefined;
+    }
+    /* FedaPay confirme une demande partie avant que la vente se ferme :
+       l'argent est pris, la vente s'écrit, et « Encaissé » le dit. */
+    if (mndPay && venteFermee) avisDeLaGarde = ditLeDoubleReglement(verdictDeLaVente) ?? undefined;
+    /* Ce que la vente écrit maintenant est à elle : la veille s'arrête. */
+    setVeille(null);
     /* La caisse du paiement naît au premier argent qui y entre (21 octobre
        2026 ; le chèque le faisait depuis le 18). */
     if (caisseANaitre && !mndPay && pay) cashboxesStore.set((prev) => poseLaCaisse(prev, caisseANaitre));
-    submitting.current = true;
-    try {
     const client = branchClients.find((c) => c.id === clientId);
     const grossXof = lines.reduce((s, l) => s + l.unit * l.qty, 0);
     const montantFinal = mndPay ? mndPay.montantXof : resteApresParts;
@@ -1266,13 +1343,13 @@ export default function Caisse() {
                  caisse, jusqu'à ce que le rituel ait reçu le sien. */
               ...(() => {
                 let reste = recu.comptantXof;
-                const out: { id: string; amountXof: number; date: string; method: PaymentMethod; cashbox?: string; invoiceId: string }[] = [];
+                const out: { id: string; amountXof: number; date: string; time?: string; method: PaymentMethod; cashbox?: string; invoiceId: string }[] = [];
                 for (const v of versements) {
                   if (reste <= 0) break;
                   if (v.method === 'Acompte' || v.method === 'Avoir') continue;
                   const m = Math.min(reste, v.amountXof);
                   if (m <= 0) continue;
-                  out.push({ id: `pay-${uid()}`, amountXof: m, date: dateVente, method: v.method, cashbox: v.cashbox || undefined, invoiceId: inv.id });
+                  out.push({ id: `pay-${uid()}`, amountXof: m, date: dateVente, time: inv.time ?? heureDuComptoir(), method: v.method, cashbox: v.cashbox || undefined, invoiceId: inv.id });
                   reste -= m;
                 }
                 return out;
@@ -1282,6 +1359,7 @@ export default function Caisse() {
                 amountXof: recu.avoirXof,
                 date: dateVente,
                 method: 'Avoir' as PaymentMethod,
+                time: inv.time ?? heureDuComptoir(),
                 invoiceId: inv.id,
               }] : []),
             ],
@@ -1432,6 +1510,7 @@ export default function Caisse() {
       rituelId: apptToSettle || undefined,
       jour: dateVente,
       longueur,
+      ...(avisDeLaGarde ? { avisDeLaGarde } : {}),
     });
     setDonneStr('');
     setCart({});
@@ -1549,6 +1628,7 @@ export default function Caisse() {
                 <span className="trv-reussite__coche">Encaissé</span>
                 <span className="trv-reussite__montant">{reussite.montant}</span>
                 <p>{reussite.detail}</p>
+                {reussite.avisDeLaGarde && <p data-garde="inconnu">{reussite.avisDeLaGarde}</p>}
                 {recuHint && <p>{recuHint}</p>}
                 {waHint && <p>{waHint}</p>}
                 {/* SON PROCHAIN RITUEL, LA MÊME CARTE QUE « C'EST RÉGLÉ » (4 novembre
@@ -2418,8 +2498,21 @@ export default function Caisse() {
                   currency={currency}
                   reglages={reglagesMnd}
                   onPayee={(d) => void checkout(d)}
+                  ferme={venteFermee ? 'Un règlement est arrivé pendant la vente.' : undefined}
+                  avantDeDemander={gardeAvantMndPay}
                 />
               )}
+            {/* « RÉGLÉE À HH:MM PENDANT QUE VOUS ENCAISSIEZ » (P5, L15) : un
+                versement arrivé pendant la vente ferme le bouton ; la vente se
+                rouvre par la même règle que l'adresse. */}
+            {venteFermee && (
+              <div className="trv-adresse-refus" role="status" data-garde="vente-fermee">
+                <p>{ditLaVente(verdictDeLaVente, (n) => fmtMoney(n, currency))}</p>
+                <div className="trv-adresse-refus__gestes">
+                  <button type="button" className="trv-ach-lien" onClick={() => { const id = apptToSettle; quitteLaVente(); if (id) encaisseLeRdv(id); }}>Rouvrir la vente</button>
+                </div>
+              </div>
+            )}
             {/* LA BARRE COLLANTE DU TICKET (bureau) : le net, le moyen, la caisse,
                 et le seul bouton. Au téléphone, la barre du pouce fait le même geste. */}
             <div className="trv-ticket__pied">
@@ -2440,8 +2533,8 @@ export default function Caisse() {
                    caisse UNIQUEMENT en devise étrangère : verser des euros au tiroir
                    en francs fausserait les deux soldes. Et JAMAIS un sur-devis sans
                    montant : une œuvre vendue 0 F par inattention. */
-                disabled={(resteApresParts > 0 && (!pay || especesCourtes)) || lines.length === 0 || devisMissing.length > 0 || (fxOnEff && resteApresParts > 0 && (!hasCashbox || fxAmount <= 0)) || (resteApresParts > 0 && !traceDuMoyenOk) || quiManque}
-                title={quiManque ? 'Dites qui encaisse, dans « Le paiement »' : resteApresParts > 0 && !pay ? 'Choisissez le moyen de paiement' : especesCourtes ? 'Elle donne moins que le dû : posez sa part en espèces' : resteApresParts > 0 && !traceDuMoyenOk && famPay ? ditCeQuiManque(famPay) : undefined}
+                disabled={(resteApresParts > 0 && (!pay || especesCourtes)) || lines.length === 0 || devisMissing.length > 0 || (fxOnEff && resteApresParts > 0 && (!hasCashbox || fxAmount <= 0)) || (resteApresParts > 0 && !traceDuMoyenOk) || quiManque || venteFermee}
+                title={venteFermee ? 'Un règlement est arrivé pendant la vente' : quiManque ? 'Dites qui encaisse, dans « Le paiement »' : resteApresParts > 0 && !pay ? 'Choisissez le moyen de paiement' : especesCourtes ? 'Elle donne moins que le dû : posez sa part en espèces' : resteApresParts > 0 && !traceDuMoyenOk && famPay ? ditCeQuiManque(famPay) : undefined}
                 onClick={() => void checkout()}
               >
                 {posCashDue === 0 && posAvoir > 0
@@ -2473,7 +2566,7 @@ export default function Caisse() {
                   ce bouton : il mène au panneau. */}
               <button
                 className="trv-totalbar__go"
-                disabled={lines.length === 0 || devisMissing.length > 0 || (pay !== MND && fxOnEff && resteApresParts > 0 && (!hasCashbox || fxAmount <= 0)) || (pay !== MND && resteApresParts > 0 && (!pay || especesCourtes)) || (pay !== MND && resteApresParts > 0 && !traceDuMoyenOk) || (pay !== MND && quiManque)}
+                disabled={lines.length === 0 || devisMissing.length > 0 || (pay !== MND && fxOnEff && resteApresParts > 0 && (!hasCashbox || fxAmount <= 0)) || (pay !== MND && resteApresParts > 0 && (!pay || especesCourtes)) || (pay !== MND && resteApresParts > 0 && !traceDuMoyenOk) || (pay !== MND && quiManque) || (pay !== MND && venteFermee)}
                 onClick={() => {
                   if (pay === MND) { document.querySelector('[data-mnd-pay="panneau"]')?.scrollIntoView({ behavior: 'smooth', block: 'center' }); return; }
                   void checkout();
