@@ -65,7 +65,8 @@ const FAUTES = [
   /* #9 : le cablage des ecrans. */
   { n: 9, fichier: SH, avant: 'arrondi: !(appt && (appt.discountPct ?? 0) === discountPct),', apres: 'arrondi: false,' },
   { n: 9, fichier: SH, avant: 'arrondi: !(appt && (appt.discountPct ?? 0) === discountPct),', apres: 'arrondi: true,' },
-  { n: 9, fichier: CA, avant: 'lines: lines.map((l) => figeLaLigne(ligneFacture(l.n, l.unit, l.qty, l.discEff), null)),', apres: 'lines: lines.map((l) => ligneFacture(l.n, l.unit, l.qty, l.discEff)),' },
+  /* Les lignes du ticket se figent avant la ligne des frais de carte (P6, 3 décembre 2026). */
+  { n: 9, fichier: CA, avant: 'const lignesDuTicket = lines.map((l) => figeLaLigne(ligneFacture(l.n, l.unit, l.qty, l.discEff), null));', apres: 'const lignesDuTicket = lines.map((l) => ligneFacture(l.n, l.unit, l.qty, l.discEff));' },
   { n: 9, fichier: CA, avant: 'const netXof = prixApresRemisePct(unit * v.qty, discEff);', apres: 'const netXof = unit * v.qty * (1 - discEff / 100);' },
   { n: 9, fichier: FA, avant: 'const d = figeLesRemisesDeLaPiece(dBrut,', apres: 'const d = (<T,>(x: T, _a?: unknown) => x)(dBrut,' },
   { n: 9, fichier: FA, avant: 'const apercu = editing\n    ? figeLesRemisesDeLaPiece(editing.draft,', apres: 'const apercu = editing\n    ? ((x: Invoice, _a?: unknown) => x)(editing.draft,' },
