@@ -141,8 +141,10 @@ const WE = 'supabase/functions/whatsapp-envoi/index.ts';
   const ecarts = ecartsDesCopies(racine).filter((e: string) => /peut-on-lui-ecrire/.test(e));
   dit('II1 la copie du bloc est identique dans les six fonctions qui ecrivent seules', [], ecarts);
   const version = (rel: string) => /const VERSION = '([^']+)'/.exec(lis(rel))?.[1] ?? '';
-  dit('II2 chaque fonction touchee dit sa nouvelle version (2026-12-01, le STOP en tete)', [EP, RJ, CR, AG, FC, WE].map(() => true),
-    [EP, RJ, CR, AG, FC, WE].map((f) => /^2026-12-01-[a-z] · un STOP qui tient sa promesse/.test(version(f))));
+  /* Une version plus récente garde le STOP dans son texte (confirmation-rdv 2026-12-02-a, Suggérer un rendez-vous). */
+  dit('II2 chaque fonction touchee dit sa nouvelle version (2026-12-01 ou apres, le STOP dit)', [EP, RJ, CR, AG, FC, WE].map(() => true),
+    [EP, RJ, CR, AG, FC, WE].map((f) => /^2026-12-01-[a-z] · un STOP qui tient sa promesse/.test(version(f))
+      || (/^2026-12-(0[2-9]|[12]\d|3[01])-[a-z] · /.test(version(f)) && /2026-12-01-[a-z] · un STOP qui tient sa promesse/.test(version(f)))));
   const ep = lis(EP);
   const avant = (src: string, a: string, b: string) => src.indexOf(a) >= 0 && src.indexOf(b) > src.indexOf(a);
   dit('II3 le facteur relit le STOP apres l arret d avance et avant la porte d Opale, et ecarte en gardant le colis',

@@ -77,7 +77,7 @@ const PANNES = [
   ['Ma Couronne dit confirmee une proposition', 'src/shared/abonnee-pur.ts', "  if (estSuggere(a) && !a.attenduJusquAu) return 'proposee';\n", ''],
   ['le webhook compare le numero a l identique', 'supabase/functions/whatsapp-webhook/index.ts', "if (!fiche || !fiche.numeros.some((n) => cleWa(n) === cleWa(e.numero))) { dis('reprise · numéro étranger au rendez-vous'); continue; }", "if (!fiche || !fiche.numeros.includes(e.numero)) { dis('reprise · numéro étranger au rendez-vous'); continue; }"],
   ['la proposition perd sa question finale', PUR, ' : ${o.gestes}. Cette date vous convient-elle ?`;', ' : ${o.gestes}.`;'],
-  ['« Suggéré par la Maison » n est plus le defaut', 'src/apps/trone/routes/vente/SonProchainRituel.tsx', "useState<QuiAChoisi>(souhait ? 'choisi' : 'suggere')", "useState<QuiAChoisi>('choisi')"],
+  ['« Suggéré par la Maison » n est plus le defaut', 'src/apps/trone/routes/vente/SonProchainRituel.tsx', "useState<QuiAChoisi>(souhait && !froid ? 'choisi' : 'suggere')", "useState<QuiAChoisi>('choisi')"],
 ];
 
 const md5 = (f) => createHash('md5').update(readFileSync(path.join(racine, f))).digest('hex');

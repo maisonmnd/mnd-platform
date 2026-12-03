@@ -202,10 +202,11 @@ const lit = (f: string) => readFileSync(f, 'utf8').replace(/\r\n/g, '\n');
       'onClick={() => { setJourChoisi(iso); choisitLeJour(iso, { resteOuvert: true }); }}',
       "value={dateLibre && carte.place && !carte.retire && carte.place.iso === dateLibre ? dateLibre : ''}",
       "const r = laPlaceDuJourChoisi({ iso, aujourdhui, heureHabituelle: sonHeure, placesDe: lesPlacesDuMoment });",
-      "`${qui === 'suggere' ? 'Poser la suggestion' : 'Poser le rendez-vous'} · ${placeCourte(carte.place)}`",
+      /* Suggérer un rendez-vous (2 décembre 2026) : à froid, le geste dit « Suggérer · … ». */
+      "`${froid ? 'Suggérer' : qui === 'suggere' ? 'Poser la suggestion' : 'Poser le rendez-vous'} · ${placeCourte(carte.place)}`",
     ].map((m) => carte.includes(m)));
-  /* L'agent des rendez-vous (18 novembre 2026) pose ce qu'on lui demande au comptoir : « choisi » pour lui seul. */
-  dit('« Suggéré par la Maison » est le choix par defaut', true, carte.includes("useState<QuiAChoisi>(souhait ? 'choisi' : 'suggere')"));
+  /* L'agent des rendez-vous (18 novembre 2026) pose ce qu'on lui demande au comptoir : « choisi » pour lui seul ; à froid (2 décembre 2026), toujours suggéré. */
+  dit('« Suggéré par la Maison » est le choix par defaut', true, carte.includes("useState<QuiAChoisi>(souhait && !froid ? 'choisi' : 'suggere')"));
   const conf = lit('supabase/functions/confirmation-rdv/index.ts');
   dit('confirmation-rdv : la confirmation ne part pas a une suggestion, la proposition oui', [true, true, true],
     [conf.includes('for (const a of aEnvoyer.filter((x) => !estSuggere(x))) {'), conf.includes("Deno.env.get('WA_TEMPLATE_PROPOSITION')"), conf.includes('composantsDeLaProposition({ appel, quand, gestes, apptId: a.id })')]);

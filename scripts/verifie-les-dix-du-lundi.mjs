@@ -472,9 +472,10 @@ const controles = [
   },
   {
     dit: 'la carte « Son prochain rituel » dit la premiere visite en tete, et le dit a son hote',
-    ok: (s) => s.carte.includes('const premiereVisite = useMemo(() => estSaPremiereVisite({ rdvs: siens, jour, rituelId }), [siens, jour, rituelId]);')
+    /* À froid (Suggérer un rendez-vous, 2 décembre 2026), il n'y a pas de séance : jamais « première visite ». */
+    ok: (s) => s.carte.includes('const premiereVisite = useMemo(() => !froid && estSaPremiereVisite({ rdvs: siens, jour, rituelId }), [froid, siens, jour, rituelId]);')
       && /\{premiereVisite && !carte\.dejaLa && \(\s*<p className="trv-prochain__premiere" role="note"><b>\{PREMIERE_VISITE_TITRE\}<\/b><span>\{PREMIERE_VISITE_DIT\}<\/span><\/p>\s*\)\}\s*\{corps\}/.test(s.carte)
-      && s.carte.includes('valider, aPoser, premiereVisite })}</>;'),
+      && s.carte.includes('valider, aPoser, premiereVisite, validee })}</>;'),
     casse: (s) => ({ ...s, carte: remplace(s.carte, '{premiereVisite && !carte.dejaLa && (', '{false && (') }),
   },
   {
