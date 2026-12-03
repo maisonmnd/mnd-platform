@@ -2,7 +2,25 @@
 
 État au 15 août 2026. À lire en premier dans une nouvelle session.
 
-## LES DEMANDES DE L'ÉQUIPE À OPALE, LOT 1 : DÉPLACER — 3 décembre 2026, construit (whatsapp-automate 2026-12-03-a ; ni SQL, ni Trône, ni modèle Meta)
+## LES DEMANDES DE L'ÉQUIPE À OPALE — 3 décembre 2026. LOT 1 (DÉPLACER) EN LIGNE : whatsapp-automate v97, 2026-12-03-a @ 05ea266d1. LOT 2 (POSER LE PROCHAIN RENDEZ-VOUS) : 2026-12-03-b, voir plus bas. Ni SQL, ni Trône, ni modèle Meta
+
+- **Servi le 3 décembre 2026 (lot 1)** : whatsapp-automate v96 → v97, le serveur dit 2026-12-03-a. La v96 était la 2026-12-01-b : la 2026-12-02-a de mnd-platform-02 (« Voici votre lien de paiement » sur un bouton Régler) est partie avec elle.
+- **Essai réel** : WhatsApp Web n'était PAS relié dans le Chrome de Yéman (page du QR, rien touché). Essai par le serveur, avec des commits locaux jamais poussés : un rendez-vous d'essai sur la fiche d'essai de la direction (`rdv-essai-demandes-equipe-1`, sans confirmation) ; la demande posée comme le webhook la range (`wa-essai-dem-1`, marquée `essai`), confiée à whatsapp-automate par `appelle_fonction_edge`. Résultat :
+  - la lecture, la fiche et la place sont justes, et le récapitulatif est bon (« jeu. 10 déc. 14 h → ven. 11 déc. 15 h ») ;
+  - le toucher Confirmer simulé (`wa-essai-dem-2`) a déplacé le rendez-vous : `deplacePar` equipe, avec qui, au journal des gestes ;
+  - Meta a refusé de remettre les deux réponses (« Re-engagement message »), parce que le numéro n'avait pas écrit depuis 24 h. Avec une vraie demande, la fenêtre est ouverte ;
+  - le rendez-vous d'essai est annulé.
+- **Reste** : un essai de bout en bout depuis un vrai WhatsApp de l'équipe.
+
+**LOT 2, POSER (2026-12-03-b)** : « Awa prochain RDV 7 janvier 14h » (ou la même phrase dans un message d'encaissement : seule la partie du prochain rendez-vous est lue).
+- **La fiche** se retrouve par son nom, sur toutes les fiches non archivées (`lesFichesNommeesDem`, la meilleure note) ; trois au plus se choisissent par boutons (`MND:EQ|F|…`).
+- **Le rituel** est celui que le message nomme (`leRituelNommeDem`, au catalogue avec ses mots en clair ; deux à égalité : on ne devine pas) ; sinon son rituel habituel (`leRituelHabituelDem` : son rendez-vous du jour, sinon son dernier rendez-vous passé, jamais un annulé).
+- **Le jour et l'heure** sont ceux qui sont dits. Un jour sans heure : ses heures libres chez Team (trois en boutons, dix en liste). Aujourd'hui se pose au Trône, parce que `pose_si_libre` ne pose le jour même que pour le site, Ma Couronne et Opale. Place prise : les trois plus proches.
+- **Confirmer** (`MND:EQ|P|<fiche>|<jour>|<heure>|<prestations>`) relit la fiche, rejuge la place, puis passe `pose_si_libre` : sur Team, confirmé, `p_envoi` nul (aucune ligne `conf-` : c'est confirmation-rdv qui confirme), source `trone` (la Maison pose comme au Trône : la salle, l'heure de pose, le plan d'une nouvelle). Signé `poseePar`, `poseeParStaffId`, `poseeVia: 'whatsapp-equipe'`. L'identifiant tiré de la demande (`idDuRendezVousPoseDem`) fait qu'un double toucher ne pose rien de plus.
+- **La direction** reçoit une alerte.
+- **Bancs** : verifie-les-demandes-de-l-equipe 189 épreuves, `--prouve` 47 sur 47.
+
+Ce qui suit décrit le lot 1 tel que construit :
 
 « Je veux avoir la possibilité de faire des demandes à Opale depuis nos numéros WhatsApp, du style : change le RDV de X du vendredi 4 décembre au samedi 5 décembre à 16 h » (Yéman).
 

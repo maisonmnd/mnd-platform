@@ -1376,7 +1376,10 @@ const regles: Regle[] = [
       vrai('... ni celui de l equipe', /const apres = \{\s*\.\.\.reste, date: b\.date, time: b\.time, deplaceLe: maintenant, deplacePar: 'equipe',/.test(fonction));
       const compte = (s: string, x: string): number => s.split(x).length - 1;
       const blocDuReport = sansCommentaires(entre(lf(lit(F_AUTO)), 'a-reprogrammer') ?? '');
-      const annulesHors = compte(fonction, "'annulé'") - compte(blocDuReport, "'annulé'") - compte(fonction, ".eq('data->>status', 'annulé')");
+      /* Une comparaison (`!== 'annulé'`) lit, elle n'écrit pas : le rituel habituel
+         des demandes de l'équipe (3 décembre 2026) écarte un rendez-vous annulé. */
+      const comparaisons = compte(fonction, "!== 'annulé'") - compte(blocDuReport, "!== 'annulé'");
+      const annulesHors = compte(fonction, "'annulé'") - compte(blocDuReport, "'annulé'") - compte(fonction, ".eq('data->>status', 'annulé')") - comparaisons;
       vrai('... et n ecrit jamais « annule » hors du report (qui porte sa marque)', blocDuReport.length > 1000 && annulesHors === 0 && !fonction.includes('"annulé"')
         && /const apres = \{ \.\.\.r\.data, \.\.\.marquesDuReport\(Date\.now\(\), par\) \};/.test(fonction), annulesHors);
       const bloc = entre(lf(lit(AUTO)), 'automate-wa') ?? '';

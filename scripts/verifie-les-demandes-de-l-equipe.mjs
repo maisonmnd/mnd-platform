@@ -52,6 +52,18 @@ const PANNES = [
   { nom: 'la copie derive', fichier: FN, r: [["export const PREFIXE_DE_LA_DEMANDE = 'MND:EQ|';\n\n/** Le modèle", "export const PREFIXE_DE_LA_DEMANDE = 'MND:EQ|';\n\n/** Le  modèle"]] },
   { nom: 'une conversation fermee recoit un message', fichier: FN, r: [['  const depuis = new Date(c.ms - 23.5 * 3_600_000).toISOString();', '  const depuis = new Date(c.ms - 72 * 3_600_000).toISOString();']] },
   { nom: 'la direction n est pas alertee', fichier: FN, r: [['    return { pris: true, alerte: alerteDuDeplacementDem(', '    return { pris: true, sansAlerte: alerteDuDeplacementDem(']] },
+  /* Lot 2 : poser le prochain rendez-vous. */
+  { nom: 'toutes les fiches gardees', fichier: PUR, r: [['  return notes.filter((x) => x.n === meilleure).map((x) => x.f).slice(0, 4);', '  return notes.map((x) => x.f).slice(0, 4);']] },
+  { nom: 'une prestation archivee se pose', fichier: PUR, r: [['  const actives = services.filter((s) => s.enabled !== false && !s.archived);', '  const actives = services;']] },
+  { nom: 'deux rituels : on devine', fichier: PUR, r: [['  if (tetes.length === 1) return { ok: true, id: tetes[0].s.id };', '  if (tetes.length >= 1) return { ok: true, id: tetes[0].s.id };']] },
+  { nom: 'un rendez-vous annule donne le rituel', fichier: PUR, r: [["  const vivants = rdvs.filter((r) => r.status !== 'annulé' && DATE_DEM.test(r.date) && r.serviceIds.length > 0);", '  const vivants = rdvs.filter((r) => DATE_DEM.test(r.date) && r.serviceIds.length > 0);']] },
+  { nom: 'aujourd hui se pose par WhatsApp', fichier: PUR, r: [["  if (lue.versDate === aujourdhui) return { ok: false, pourquoi: 'aujourdhui', date: lue.versDate };\n", '']] },
+  { nom: 'une pose sans rituel se lit', fichier: PUR, r: [['    if (!date || !time || p[3] !== time || services.length === 0) return null;', '    if (!date || !time || p[3] !== time) return null;']] },
+  { nom: 'l ordre des prestations change le rendez-vous', fichier: PUR, r: [["  const s = `${o.clientId}|${o.date}|${o.time}|${[...o.serviceIds].sort().join(',')}`;", "  const s = `${o.clientId}|${o.date}|${o.time}|${o.serviceIds.join(',')}`;"]] },
+  { nom: 'la pose verrouille confirmation-rdv', fichier: FN, r: [['p_maitres: [MAITRE_QUI_PARTAGE], p_demande: null, p_envoi: null });', "p_maitres: [MAITRE_QUI_PARTAGE], p_demande: null, p_envoi: { statut: 'en cours' } });"]] },
+  { nom: 'la pose signee whatsapp', fichier: FN, r: [["    status: 'confirmé', source: 'trone', creeLe: maintenant,", "    status: 'confirmé', source: 'whatsapp', creeLe: maintenant,"]] },
+  { nom: 'un bouton de pose lu comme un deplacement', fichier: FN, r: [['    if (pose) return await joueLeBoutonDeLaPoseWa(c, pose);\n', '']] },
+  { nom: 'la place d une pose n est pas rejugee', fichier: FN, r: [['  if (!place.ok) return await proposeLesPlacesDeLaPoseWa(c, f, lu, serviceIds, dureeMin, { date: b.date, time: b.time }, place.erreur);\n  const maintenant', '  const maintenant']] },
 ];
 
 const lisLF = (rel) => readFileSync(path.join(racine, rel), 'utf8').replace(/\r\n/g, '\n');

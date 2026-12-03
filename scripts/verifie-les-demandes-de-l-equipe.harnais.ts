@@ -27,6 +27,9 @@ import {
   raisonDeLaPlaceDem, ressembleAUneDemande, texteALaClienteDem, texteCestFaitDem, texteDesPlacesProchesDem, texteDesRendezVousTrouvesDem,
   texteDuRecapitulatifDem, texteIntrouvableDem, texteSansCibleDem, titreDePlaceDem, titreDuRendezVousDem,
   type DemandeLue, type RdvDeLaDemande,
+  alerteDeLaPoseDem, cibleDeLaPoseDem, idDuBoutonDeLaPose, idDuRendezVousPoseDem, lesFichesNommeesDem, leRituelHabituelDem, leRituelNommeDem,
+  lisLeBoutonDeLaPose, texteCestPoseDem, texteDeLaPoseImpossibleDem, texteDesFichesTrouveesDem, texteDesHeuresDuJourDem, texteDuRecapitulatifDeLaPoseDem,
+  texteDuRituelIntrouvableDem, titreDeLaFicheDem,
 } from '../src/shared/demandes-de-l-equipe-pur';
 
 const ascii = (s: string): string => s.replace(/[«»]/g, '"').replace(/[’]/g, "'").replace(/→/g, '->').normalize('NFD').replace(/[̀-ͯ]/g, '').replace(/[^\x20-\x7e]/g, '?');
@@ -295,6 +298,100 @@ dit('G8 un jour passe', { ok: false, pourquoi: 'passee' }, cibleDuDeplacement(RD
   const WEB = lit('supabase/functions/whatsapp-webhook/index.ts');
   dit('J25 le webhook ne filtre pas MND:EQ|', false, /MND:EQ/.test(WEB));
   dit('J26 le tour d Opale n avale pas ces boutons avant la demande', true, FN.indexOf('const demande = await laDemandeDeLEquipe(sb, o, docs);') < FN.indexOf('const r = await unTourDOpale(sb, o, docs, reglage, maisonDOpale, essai);'));
+}
+
+/* ══ K. LOT 2 : POSER LE PROCHAIN RENDEZ-VOUS ═══════════════════════════ */
+{
+  const FICHES = [
+    { id: 'c1', nom: 'Awa Kossou' }, { id: 'c2', nom: 'Awa Kossoua' }, { id: 'c3', nom: 'Fifi Adjo' }, { id: 'c4', nom: 'Awa Dah' },
+  ];
+  dit('K1 la fiche au nom exact', ['c1'], lesFichesNommeesDem('Awa Kossou', FICHES).map((f) => f.id));
+  dit('K2 un prenom seul : on choisit', ['c1', 'c2', 'c4'], lesFichesNommeesDem('Awa', FICHES).map((f) => f.id));
+  dit('K3 personne', [], lesFichesNommeesDem('Zoe', FICHES));
+  dit('K3b sans nom, personne', [], lesFichesNommeesDem('Mme', FICHES));
+  const SERVICES = [
+    { id: 's-rep', name: 'SÍNSIN™ Essentiel · La Reprise', enClair: 'resserrage des racines' },
+    { id: 's-lav', name: 'KLƆKLƆ™ Essentiel · Le Lavage', enClair: 'lavage doux' },
+    { id: 's-arch', name: 'Reprise ancienne', archived: true },
+    { id: 's-off', name: 'Reprise du soir', enabled: false },
+  ];
+  dit('K4 la reprise, sans l archivee ni l eteinte', { ok: true, id: 's-rep' }, leRituelNommeDem('reprise', SERVICES));
+  dit('K5 le lavage, ecrit en fon ou non', { ok: true, id: 's-lav' }, leRituelNommeDem('kloklo', SERVICES));
+  dit('K6 le resserrage, par ses mots en clair', { ok: true, id: 's-rep' }, leRituelNommeDem('resserrage', SERVICES));
+  dit('K7 un rituel inconnu', { ok: false, pourquoi: 'inconnu', noms: [] }, leRituelNommeDem('coloration', SERVICES));
+  dit('K8 deux reprises : on ne devine pas', false, leRituelNommeDem('reprise', [...SERVICES, { id: 's-rep2', name: 'SÍNSIN™ Prestige · La Reprise' }]).ok);
+  const SIENS = [
+    { date: '2026-11-20', time: '10:00', status: 'honoré', serviceIds: ['s-old'] },
+    { date: '2026-11-28', time: '10:00', status: 'honoré', serviceIds: ['s-last'] },
+    { date: '2026-12-01', time: '10:00', status: 'annulé', serviceIds: ['s-ann'] },
+    { date: '2027-01-15', time: '10:00', status: 'confirmé', serviceIds: ['s-futur'] },
+  ];
+  dit('K9 son dernier rendez-vous passe, pas l annule ni le futur', ['s-last'], leRituelHabituelDem(SIENS, AUJ));
+  dit('K10 son rendez-vous du jour d abord', ['s-jour'], leRituelHabituelDem([...SIENS, { date: AUJ, time: '09:00', status: 'honoré', serviceIds: ['s-jour'] }], AUJ));
+  dit('K11 rien de connu', [], leRituelHabituelDem([{ date: '2026-12-01', time: '10:00', status: 'annulé', serviceIds: ['s-ann'] }], AUJ));
+  const P = (o: Partial<DemandeLue>) => cibleDeLaPoseDem({ geste: 'poser', cliente: 'Awa', ...o }, AUJ);
+  dit('K12 sans jour', { ok: false, pourquoi: 'sans-jour' }, P({ versHeure: '14:00' }));
+  dit('K13 un jour passe', { ok: false, pourquoi: 'passee', date: '2026-12-01' }, P({ versDate: '2026-12-01', versHeure: '14:00' }));
+  dit('K14 aujourd hui se pose au Trone', { ok: false, pourquoi: 'aujourdhui', date: AUJ }, P({ versDate: AUJ, versHeure: '16:00' }));
+  dit('K15 un jour sans heure', { ok: false, pourquoi: 'sans-heure', date: '2027-01-07' }, P({ versDate: '2027-01-07' }));
+  dit('K16 le jour et l heure', { ok: true, date: '2027-01-07', time: '14:00' }, P({ versDate: '2027-01-07', versHeure: '14:00' }));
+  const pose = { geste: 'poser' as const, clientId: '00000000-1111-4222-8333-444444444444', date: '2027-01-07', time: '14:00', serviceIds: ['sv-fictif-a', 'x1fictif2b'] };
+  dit('K17 le bouton Confirmer d une pose se relit', pose, lisLeBoutonDeLaPose(idDuBoutonDeLaPose(pose)));
+  dit('K18 il tient en 256 signes', true, idDuBoutonDeLaPose(pose).length <= 256);
+  dit('K19 la fiche choisie, la cible en chemin', { geste: 'fiche', clientId: 'c1', date: '2027-01-07', serviceIds: ['s-rep'] },
+    lisLeBoutonDeLaPose(idDuBoutonDeLaPose({ geste: 'fiche', clientId: 'c1', date: '2027-01-07', serviceIds: ['s-rep'] })));
+  dit('K20 une pose sans rituel ne se lit pas', null, lisLeBoutonDeLaPose('MND:EQ|P|c1|2027-01-07|14:00|-'));
+  dit('K21 une prestation au nom etrange ne se lit pas', null, lisLeBoutonDeLaPose('MND:EQ|P|c1|2027-01-07|14:00|s rep'));
+  dit('K22 cinq prestations, c est trop', null, lisLeBoutonDeLaPose('MND:EQ|P|c1|2027-01-07|14:00|a,b,c,d,e'));
+  dit('K23 un bouton de deplacement n est pas une pose', null, lisLeBoutonDeLaPose('MND:EQ|D|ap-x1|2026-12-05|16:00|1764583200000'));
+  dit('K24 une pose n est pas un deplacement', null, lisLeBoutonDeLaDemande(idDuBoutonDeLaPose(pose)));
+  const idA = idDuRendezVousPoseDem({ clientId: 'c1', date: '2027-01-07', time: '14:00', serviceIds: ['a', 'b'] });
+  dit('K25 l identifiant d une pose : le meme pour la meme demande', idA, idDuRendezVousPoseDem({ clientId: 'c1', date: '2027-01-07', time: '14:00', serviceIds: ['b', 'a'] }));
+  dit('K26 une autre heure, un autre rendez-vous', false, idA === idDuRendezVousPoseDem({ clientId: 'c1', date: '2027-01-07', time: '15:00', serviceIds: ['a', 'b'] }));
+  dit('K27 le verrou veut rdv-', true, idA.startsWith('rdv-wa-eq-'));
+  const recap = texteDuRecapitulatifDeLaPoseDem({ qui: 'Awa K.', rituel: 'SÍNSIN™ Essentiel', vers: { date: '2027-01-07', time: '14:00' }, aujourdhui: AUJ, habituel: true });
+  dit('K28 le recapitulatif dit le rituel habituel, la place, l equipe et Confirmer', true,
+    recap.includes('(son rituel habituel)') && recap.includes('jeu. 7 janv. 2027 14 h, avec l’équipe.') && recap.includes('« Confirmer »'));
+  dit('K29 c est pose', 'C’est fait : rendez-vous posé pour Awa K. le jeudi 7 janvier 2027 à 14 h, avec l’équipe. Elle reçoit sa confirmation sur WhatsApp.',
+    texteCestPoseDem({ qui: 'Awa K.', vers: { date: '2027-01-07', time: '14:00' } }));
+  dit('K30 les heures du jour', true, texteDesHeuresDuJourDem({ qui: 'Awa K.', date: '2027-01-07', heures: 4 }).includes('à quelle heure ?'));
+  dit('K31 un jour plein', true, texteDesHeuresDuJourDem({ qui: 'Awa K.', date: '2027-01-07', heures: 0 }).includes('plus d’heure libre'));
+  dit('K32 aujourd hui se dit', true, texteDeLaPoseImpossibleDem({ qui: 'Awa K.', pourquoi: 'aujourdhui' }).includes('au Trône'));
+  dit('K33 sans rituel, on demande', true, texteDeLaPoseImpossibleDem({ qui: 'Awa K.', pourquoi: 'sans-rituel' }).includes('prochain RDV 7 janvier 14h, reprise'));
+  dit('K34 deux rituels nommes', true, texteDuRituelIntrouvableDem({ nomme: 'reprise', noms: ['SÍNSIN™ Essentiel', 'SÍNSIN™ Prestige'] }).includes('plusieurs rituels'));
+  dit('K35 les fiches a choisir', true, texteDesFichesTrouveesDem({ cherche: 'Awa', fiches: FICHES.slice(0, 2) }).includes('\n1. Awa Kossou\n2. Awa Kossoua'));
+  dit('K36 le titre d une fiche', '1 · Awa K.', titreDeLaFicheDem(FICHES[0], 1));
+  dit('K37 l alerte d une pose', { titre: 'Rendez-vous posé par Nassim', corps: 'Awa, jeudi 7 janvier 2027 à 14 h', url: '/trone/#/calendrier' },
+    alerteDeLaPoseDem({ parQui: 'Nassim', prenom: 'Awa', vers: { date: '2027-01-07', time: '14:00' } }));
+  dit('K38 la consigne : un encaissement et un prochain rendez-vous, c est poser', true, CONSIGNE_DE_LA_DEMANDE.includes('« 20000F Momo ») et un prochain rendez-vous est « poser »'));
+
+  const FN = lit('supabase/functions/whatsapp-automate/index.ts');
+  const corpsDe = (nom: string): string => {
+    const i = FN.indexOf(`async function ${nom}(`);
+    if (i < 0) return '';
+    return FN.slice(i, FN.indexOf('\n}\n', i));
+  };
+  const laDemande = corpsDe('laDemandeDeLEquipe');
+  dit('J27 un bouton de pose se joue avant un bouton de deplacement', true,
+    laDemande.includes('if (pose) return await joueLeBoutonDeLaPoseWa(c, pose);') && laDemande.indexOf('lisLeBoutonDeLaPose(id)') < laDemande.indexOf('lisLeBoutonDeLaDemande(id)'));
+  dit('J28 poser va a la pose', true, laDemande.includes("if (lue.geste === 'poser') return await proposeLaPoseWa(c, lue);"));
+  const poser = corpsDe('poseParLEquipeWa');
+  dit('J29 le verrou, sur Team, sans ligne de confirmation (confirmation-rdv confirme)', true,
+    poser.includes("c.sb.rpc('pose_si_libre', { p_rdv: rdv, p_maitres: [MAITRE_QUI_PARTAGE], p_demande: null, p_envoi: null });"));
+  dit('J30 confirme, source trone, signe de qui', true,
+    poser.includes("status: 'confirmé', source: 'trone', creeLe: maintenant,") && poser.includes('poseePar: c.qui.prenom, poseeParStaffId: c.qui.staffId,'));
+  dit('J31 la place rejugee avant le verrou', true,
+    poser.includes('if (!place.ok) return await proposeLesPlacesDeLaPoseWa(c, f, lu, serviceIds, dureeMin, { date: b.date, time: b.time }, place.erreur);')
+    && poser.indexOf('laPlaceTientPourLeMaitreWa(') < poser.indexOf("rpc('pose_si_libre'"));
+  dit('J32 l identifiant de la demande', true, poser.includes('const id = idDuRendezVousPoseDem({ clientId: f.id, date: b.date, time: b.time, serviceIds });'));
+  dit('J33 la direction alertee d une vraie pose seulement', true, poser.includes("if (v.ok === true && v.verdict === 'pose') {") && (poser.match(/alerteDeLaPoseDem\(/g) ?? []).length === 1);
+  dit('J34 plus de trois heures : une liste', true, corpsDe('recapituleLaPoseWa').includes("forme: 'liste', etape: 'recap', corps, bouton: 'Choisir l’heure',"));
+  /* confirmation-rdv voit une pose de l'equipe : confirmee, une fiche, a venir, posee a l'instant (la trace de la base). */
+  const CONF = lit('supabase/functions/confirmation-rdv/index.ts');
+  dit('J35 confirmation-rdv confirme un rendez-vous confirme, a une fiche, a venir', true,
+    CONF.includes("): boolean => a.status === 'confirmé' && !!a.clientId && momentDuRdv(a) > maintenantMs;"));
+  dit('J36 confirmation-rdv lit l heure de pose pour la source trone', true,
+    CONF.includes("if (a.source === 'site' || a.source === 'whatsapp') return true;\n  const pose = Date.parse(poseLe ?? a.creeLe ?? '');"));
 }
 
 console.log(`\n${vus - ko} / ${vus} epreuves tiennent.`);

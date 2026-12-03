@@ -209,7 +209,7 @@ export function calendrierDeLaDemande(ms: number, jours = JOURS_DU_CALENDRIER_DE
 export const CONSIGNE_DE_LA_DEMANDE = [
   'Tu lis le message qu’une personne de l’équipe de la Maison MND (soin de locks, Cotonou) envoie à l’assistant de la Maison. Tu ne réponds rien : tu appelles l’outil `lire_la_demande`, une seule fois.',
   'geste « deplacer » : elle demande de changer le jour ou l’heure (ou les deux) d’un rendez-vous existant d’une cliente.',
-  'geste « poser » : elle demande de poser un NOUVEAU rendez-vous pour une cliente (le prochain rendez-vous, un rendez-vous à réserver).',
+  'geste « poser » : elle demande de poser un NOUVEAU rendez-vous pour une cliente (le prochain rendez-vous, un rendez-vous à réserver). Un message qui dit aussi un paiement (« 20000F Momo ») et un prochain rendez-vous est « poser » : lis seulement la partie du prochain rendez-vous.',
   'geste « aucune » : tout le reste. Une conversation, une question, un message sans demande. Un rendez-vous de la personne elle-même (« mon rendez-vous », « je voudrais venir ») est « aucune ».',
   'cliente : le nom de la cliente tel qu’il est écrit (prénom, nom, ou les deux), sans civilité (ni Mme, ni M.). Vide si le message ne nomme personne.',
   'depuisDate et depuisHeure : le jour et l’heure ACTUELS du rendez-vous à déplacer, seulement si le message les dit (« le RDV de vendredi 10 h »).',
@@ -523,6 +523,192 @@ export const estUneSuggestionDem = (d: { status?: unknown; suggereLe?: unknown; 
     cliente, la nouvelle place. Jamais le texte du message. */
 export const alerteDuDeplacementDem = (o: { parQui: string; prenom: string; vers: { date: string; time: string } }): { titre: string; corps: string; url: string } => ({
   titre: `Rendez-vous déplacé par ${o.parQui || 'l’équipe'}`,
+  corps: `${o.prenom || 'Une cliente'}, ${placeLongueDem(o.vers)}`,
+  url: '/trone/#/calendrier',
+});
+
+/* ── LOT 2 : POSER LE PROCHAIN RENDEZ-VOUS (3 décembre 2026) ─────────────
+   « Awa prochain RDV 7 janvier 14h » : la fiche se retrouve par son nom, le
+   rituel est celui de son rendez-vous du jour, sinon de son dernier rendez-
+   vous, sauf si le message en nomme un autre ; le jour et l'heure sont ceux
+   qu'il donne. Un jour sans heure : les heures libres de ce jour. Posé sous
+   `pose_si_libre`, sur Team, confirmé, signé de qui l'a demandé ; la cliente
+   reçoit la confirmation habituelle de confirmation-rdv (source « trone » :
+   c'est la Maison qui pose, comme au Trône). */
+
+/** Une fiche telle que la demande la voit. */
+export type FicheDeLaDemande = { id: string; nom: string; prenomUsage?: string };
+
+/** LES FICHES NOMMÉES : la meilleure note seulement, trois au plus. */
+export function lesFichesNommeesDem(cherche: string, fiches: readonly FicheDeLaDemande[]): FicheDeLaDemande[] {
+  if (motsDuNomDem(cherche).length === 0) return [];
+  const notes = fiches.map((f) => ({ f, n: accordDuNomDem(cherche, f.nom, f.prenomUsage) })).filter((x) => x.n > 0);
+  const meilleure = Math.max(0, ...notes.map((x) => x.n));
+  return notes.filter((x) => x.n === meilleure).map((x) => x.f).slice(0, 4);
+}
+
+/** Une prestation du catalogue, telle que la demande la cherche. */
+export type PrestationDeLaDemande = { id: string; name?: string; enClair?: string; enabled?: boolean; archived?: boolean };
+
+/** LE RITUEL NOMMÉ, au catalogue : chaque mot nommé trouve un mot de son
+    nom ou de ses mots en clair ; la meilleure note, une seule prestation.
+    Deux à égalité : on ne devine pas. */
+export function leRituelNommeDem(
+  nomme: string, services: readonly PrestationDeLaDemande[],
+): { ok: true; id: string } | { ok: false; pourquoi: 'inconnu' | 'plusieurs'; noms: string[] } {
+  const actives = services.filter((s) => s.enabled !== false && !s.archived);
+  const notes = actives.map((s) => ({ s, n: accordDuNomDem(nomme, s.name ?? '', s.enClair ?? '') })).filter((x) => x.n > 0);
+  if (notes.length === 0) return { ok: false, pourquoi: 'inconnu', noms: [] };
+  const meilleure = Math.max(...notes.map((x) => x.n));
+  const tetes = notes.filter((x) => x.n === meilleure);
+  if (tetes.length === 1) return { ok: true, id: tetes[0].s.id };
+  return { ok: false, pourquoi: 'plusieurs', noms: tetes.slice(0, 4).map((x) => String(x.s.name ?? '').split(' · ')[0] || x.s.id) };
+}
+
+/** SON RITUEL HABITUEL : celui de son rendez-vous d'aujourd'hui (pas annulé),
+    sinon celui de son dernier rendez-vous passé (pas annulé). Rien : on ne
+    devine pas. */
+export function leRituelHabituelDem(
+  rdvs: readonly { date: string; time?: string; status: string; serviceIds: readonly string[] }[], aujourdhui: string,
+): string[] {
+  const vivants = rdvs.filter((r) => r.status !== 'annulé' && DATE_DEM.test(r.date) && r.serviceIds.length > 0);
+  const duJour = vivants.filter((r) => r.date === aujourdhui).sort((a, b) => minutesDem(b.time) - minutesDem(a.time))[0];
+  if (duJour) return [...duJour.serviceIds];
+  const passes = vivants.filter((r) => r.date < aujourdhui).sort((a, b) => (a.date < b.date ? 1 : a.date > b.date ? -1 : minutesDem(b.time) - minutesDem(a.time)));
+  return passes[0] ? [...passes[0].serviceIds] : [];
+}
+
+export type CibleDeLaPose =
+  | { ok: true; date: string; time: string }
+  | { ok: false; pourquoi: 'sans-jour' | 'sans-heure' | 'passee' | 'aujourdhui'; date?: string };
+
+/** OÙ LE POSER : le jour et l'heure dits. Un jour sans heure : on propose les
+    heures libres de ce jour. Aujourd'hui se pose au Trône (le verrou ne pose
+    le jour même que pour le site, Ma Couronne et Opale). */
+export function cibleDeLaPoseDem(lue: DemandeLue, aujourdhui: string): CibleDeLaPose {
+  if (!lue.versDate) return { ok: false, pourquoi: 'sans-jour' };
+  if (lue.versDate < aujourdhui) return { ok: false, pourquoi: 'passee', date: lue.versDate };
+  if (lue.versDate === aujourdhui) return { ok: false, pourquoi: 'aujourdhui', date: lue.versDate };
+  if (!lue.versHeure) return { ok: false, pourquoi: 'sans-heure', date: lue.versDate };
+  return { ok: true, date: lue.versDate, time: lue.versHeure };
+}
+
+const ID_DE_PRESTATION_DEM = /^[A-Za-z0-9_.:-]{1,80}$/;
+
+export type BoutonDeLaPose =
+  | { geste: 'poser'; clientId: string; date: string; time: string; serviceIds: string[] }
+  | { geste: 'fiche'; clientId: string; date?: string; time?: string; serviceIds?: string[] };
+
+/** « MND:EQ|P|<fiche>|<jour>|<heure>|<s1,s2> » (poser) ;
+    « MND:EQ|F|<fiche>|<jour ou ->|<heure ou ->|<s1,s2 ou -> » (la fiche choisie). */
+export function idDuBoutonDeLaPose(b: BoutonDeLaPose): string {
+  if (b.geste === 'poser') return `${PREFIXE_DE_LA_DEMANDE}P|${b.clientId}|${b.date}|${b.time}|${b.serviceIds.join(',')}`;
+  return `${PREFIXE_DE_LA_DEMANDE}F|${b.clientId}|${b.date ?? '-'}|${b.time ?? '-'}|${b.serviceIds?.length ? b.serviceIds.join(',') : '-'}`;
+}
+
+/** Un bouton de pose, relu ; `null` pour tout autre identifiant ou un
+    identifiant abîmé. */
+export function lisLeBoutonDeLaPose(id: unknown): BoutonDeLaPose | null {
+  const s = String(id ?? '');
+  if (!s.startsWith(PREFIXE_DE_LA_DEMANDE) || s.length > 256) return null;
+  const p = s.slice(PREFIXE_DE_LA_DEMANDE.length).split('|');
+  if ((p[0] !== 'P' && p[0] !== 'F') || p.length !== 5 || !ID_DU_RDV_DEM.test(p[1])) return null;
+  const services = p[4] === '-' ? [] : p[4].split(',');
+  if (services.some((x) => !ID_DE_PRESTATION_DEM.test(x)) || services.length > 4) return null;
+  if (p[0] === 'P') {
+    const date = dateValideDem(p[2]);
+    const time = heureValideDem(p[3]);
+    if (!date || !time || p[3] !== time || services.length === 0) return null;
+    return { geste: 'poser', clientId: p[1], date, time, serviceIds: services };
+  }
+  const date = p[2] === '-' ? undefined : dateValideDem(p[2]);
+  const time = p[3] === '-' ? undefined : heureValideDem(p[3]);
+  if ((p[2] !== '-' && !date) || (p[3] !== '-' && (!time || p[3] !== time))) return null;
+  return { geste: 'fiche', clientId: p[1], ...(date ? { date } : {}), ...(time ? { time } : {}), ...(services.length ? { serviceIds: services } : {}) };
+}
+
+/** L'identifiant du rendez-vous posé : le même pour la même demande (une
+    seconde livraison, un double toucher ne posent rien de plus). */
+export function idDuRendezVousPoseDem(o: { clientId: string; date: string; time: string; serviceIds: readonly string[] }): string {
+  const s = `${o.clientId}|${o.date}|${o.time}|${[...o.serviceIds].sort().join(',')}`;
+  let a = 0x811c9dc5;
+  let b = 0x050c5d1f;
+  for (let i = 0; i < s.length; i += 1) {
+    const c = s.charCodeAt(i);
+    a = Math.imul(a ^ c, 0x01000193) >>> 0;
+    b = Math.imul(b ^ c, 0x01000193) >>> 0;
+  }
+  return `rdv-wa-eq-${a.toString(36)}${b.toString(36)}`;
+}
+
+/** Le récapitulatif d'une pose. */
+export function texteDuRecapitulatifDeLaPoseDem(o: { qui: string; rituel: string; vers: { date: string; time: string }; aujourdhui: string; habituel: boolean }): string {
+  return [
+    `Poser un rendez-vous pour ${o.qui} : ${o.rituel || 'son rituel'}${o.habituel ? ' (son rituel habituel)' : ''},`,
+    `${placeCourteDem(o.vers, o.aujourdhui)}, avec l’équipe.`,
+    'La place est libre. Touchez « Confirmer » pour le poser : elle recevra sa confirmation sur WhatsApp.',
+  ].join('\n');
+}
+
+/** La place voulue ne tient pas, pour une pose. */
+export function texteDesPlacesProchesDeLaPoseDem(o: { qui: string; voulue: { date: string; time: string }; raison: string; places: number }): string {
+  const tete = `Le ${placeLongueDem(o.voulue)} n’est pas possible pour ${o.qui} : ${raisonDeLaPlaceDem(o.raison)}.`;
+  return o.places > 0
+    ? `${tete}\nVoici les places libres les plus proches : touchez-en une pour la poser.`
+    : `${tete}\nAucune place libre tout près : écrivez un autre jour ou une autre heure.`;
+}
+
+/** Un jour sans heure : ses heures libres, à choisir. */
+export function texteDesHeuresDuJourDem(o: { qui: string; date: string; heures: number }): string {
+  return o.heures > 0
+    ? `Pour ${o.qui}, le ${jourLongDeLaDemande(o.date)} : à quelle heure ? Voici les heures libres.`
+    : `Le ${jourLongDeLaDemande(o.date)} n’a plus d’heure libre pour ${o.qui}. Écrivez un autre jour.`;
+}
+
+/** Ce qui manque pour poser. */
+export function texteDeLaPoseImpossibleDem(o: { qui: string; pourquoi: 'sans-jour' | 'passee' | 'aujourdhui' | 'sans-rituel' }): string {
+  if (o.pourquoi === 'sans-jour') return `Pour ${o.qui}, quel jour et à quelle heure poser le prochain rendez-vous ?`;
+  if (o.pourquoi === 'passee') return `Ce jour est déjà passé. Pour ${o.qui}, quel jour et à quelle heure ?`;
+  if (o.pourquoi === 'aujourdhui') return `Un rendez-vous pour aujourd’hui se pose au Trône. Pour un autre jour, écrivez-le-moi.`;
+  return `Je ne connais pas encore le rituel de ${o.qui}. Écrivez-le avec la demande, par exemple « prochain RDV 7 janvier 14h, reprise ».`;
+}
+
+/** Le rituel nommé ne se retrouve pas au catalogue. */
+export function texteDuRituelIntrouvableDem(o: { nomme: string; noms: readonly string[] }): string {
+  return o.noms.length > 1
+    ? `« ${o.nomme} » répond à plusieurs rituels (${o.noms.join(', ')}). Écrivez lequel.`
+    : `Je ne trouve pas « ${o.nomme} » au catalogue. Écrivez le rituel comme au Catalogue, ou rien pour garder son rituel habituel.`;
+}
+
+/** Plusieurs fiches répondent. */
+export function texteDesFichesTrouveesDem(o: { cherche: string; fiches: readonly FicheDeLaDemande[] }): string {
+  const lignes = o.fiches.map((f, i) => `${i + 1}. ${f.nom || f.prenomUsage || 'Sans nom'}`);
+  return [`Plusieurs fiches répondent à « ${o.cherche} ». Laquelle ?`, ...lignes].join('\n');
+}
+
+/** La fiche d'un bouton n'existe plus. */
+export const TEXTE_FICHE_DISPARUE_DEM = 'Cette fiche n’existe plus : rien n’est posé.';
+
+/** Aucune fiche ne répond. */
+export const texteFicheIntrouvableDem = (cherche: string): string =>
+  `Je ne trouve aucune fiche « ${cherche} ». Écrivez son prénom et son nom comme sur sa fiche.`;
+
+/** Le titre du bouton d'une fiche à choisir : « 1 · Awa Kossou ». */
+export const titreDeLaFicheDem = (f: FicheDeLaDemande, rang: number): string =>
+  `${rang} · ${nomCourtDem(f.nom, f.prenomUsage)}`.slice(0, 20);
+
+/** C'est posé. */
+export function texteCestPoseDem(o: { qui: string; vers: { date: string; time: string } }): string {
+  return `C’est fait : rendez-vous posé pour ${o.qui} le ${placeLongueDem(o.vers)}, avec l’équipe. Elle reçoit sa confirmation sur WhatsApp.`;
+}
+
+/** Déjà posé (un double toucher, ou la même place déjà prise par elle). */
+export const texteDejaPoseDem = (o: { qui: string; vers: { date: string; time: string } }): string =>
+  `${o.qui} a déjà un rendez-vous le ${placeLongueDem(o.vers)} : rien de plus n’est posé.`;
+
+/** L'alerte à la direction pour une pose. */
+export const alerteDeLaPoseDem = (o: { parQui: string; prenom: string; vers: { date: string; time: string } }): { titre: string; corps: string; url: string } => ({
+  titre: `Rendez-vous posé par ${o.parQui || 'l’équipe'}`,
   corps: `${o.prenom || 'Une cliente'}, ${placeLongueDem(o.vers)}`,
   url: '/trone/#/calendrier',
 });
