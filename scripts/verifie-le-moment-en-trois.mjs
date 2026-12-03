@@ -29,6 +29,7 @@ const PUR = 'src/shared/le-moment-en-trois-pur.ts';
 const CHOIX = 'src/apps/trone/routes/clients/MomentEnTroisChoix.tsx';
 const FICHE = 'src/apps/trone/routes/clients/MomentEnTroisFiche.tsx';
 const CAISSE = 'src/apps/trone/routes/clients/actions.tsx';
+const LIGNES_DU_RITUEL = 'src/apps/trone/routes/vente/caisse/lignes-du-rituel-pur.ts';
 const RDV = 'src/apps/trone/routes/clients/_shared.tsx';
 const COURONNE = 'src/apps/couronne/MomentEnTrois.tsx';
 const TER = 'supabase/functions/terminer-et-regler/index.ts';
@@ -99,7 +100,9 @@ const PANNES = [
   ['le choix 3 venues s offre a tout rendez-vous', RDV, '  const leMomentSeul = !appt && serviceIds.length === 1 && contientLeMoment(serviceIds) && !effCovered;', '  const leMomentSeul = !appt;'],
   ['l ecran pose n encaisse pas le premier tiers', RDV, '          {poseLe.momentEnTrois && onEncaisser && (', '          {false && (',],
   ['le bouton de la caisse dit le total', CAISSE, '                      ? phraseEncaisserLeTiers(appelDe(payerClient ?? client, appt.clientName), settleTotal, appt.momentEnTrois.tiers.length)', '                      ? `Encaisser ${fmtMoney(grossActuel, currency)}`'],
-  ['la piece du tiers ventile sur les prix pleins', CAISSE, '        if (appt.momentEnTrois) return [ligneFacture(nomForfait || apptLabel(appt, byId), net)];\n', ''],
+  /* Les lignes du rituel vivent dans vente/caisse/lignes-du-rituel-pur depuis le 3 decembre 2026 (Portes, V3). */
+  ['la piece du tiers ventile sur les prix pleins', LIGNES_DU_RITUEL, '  if (o.moment) return [ligneFacture(nomForfait || libelle, net)];\n', ''],
+  ['la fenetre ne dit plus le Moment aux lignes du rituel', CAISSE, 'remiseDe: (i) => remiseDeLigne(appt, i), moment: !!appt.momentEnTrois,', 'remiseDe: (i) => remiseDeLigne(appt, i), moment: false,'],
   ['la note « au lieu de » revient sur la piece du tiers', CAISSE, '        ? (appt.momentEnTrois ? nomForfait : `${nomForfait}', '        ? (false ? nomForfait : `${nomForfait}'],
   /* ── La fiche ── */
   ['la fiche ne propose pas le tiers du jour', FICHE, '            {aEncaisser > 0 && rdvDuJour && (', '            {false && ('],

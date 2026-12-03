@@ -49,6 +49,21 @@ import { FUSEAU_DU_SALON, heureDuMessage } from './salle-des-envois';
 /** LA clé d'unicité serveur de tout envoi automatique du papier d'une pièce. */
 export const CLE_DE_LA_PIECE = (pieceId: string): string => `piece-${pieceId}`;
 
+/* ══ UN REÇU PAR VERSEMENT SUR UNE PIÈCE REPRISE — 3 décembre 2026 (Portes, V3) ══
+   La vente de la Caisse reprend la pièce d'un rituel réglé en partie : le
+   second versement s'inscrit sur la MÊME pièce. Sous la clé de la pièce, son
+   reçu se heurterait au premier (« déjà parti ») et l'argent du jour ne serait
+   jamais dit. Comme le reçu d'un règlement en ligne (la réponse à SON geste),
+   le reçu d'un versement nouveau prend la clé de CE versement : un double
+   toucher n'envoie qu'une fois, un second versement reçoit le sien. Une pièce
+   neuve garde la clé de la pièce. */
+export const CLE_DU_VERSEMENT = (pieceId: string, versementId: string): string => `piece-${pieceId}-versement-${versementId}`;
+
+/** La clé du reçu que la vente envoie : celle du versement sur une pièce
+    reprise, celle de la pièce sinon. */
+export const cleDuRecu = (o: { pieceId: string; reprise: boolean; versementId?: string }): string =>
+  (o.reprise && o.versementId ? CLE_DU_VERSEMENT(o.pieceId, o.versementId) : CLE_DE_LA_PIECE(o.pieceId));
+
 /** Le bouton exprès « Renvoyer » : une clé à la minute, pour qu'un double
     toucher n'envoie qu'une fois, mais qu'un renvoi voulu passe. */
 export const CLE_DE_RENVOI = (pieceId: string, instantIso: string): string =>

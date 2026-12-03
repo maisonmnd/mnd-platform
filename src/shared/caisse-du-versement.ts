@@ -106,3 +106,27 @@ export function versementsAInscrireAuCarnet(appt: Appointment, piece: Invoice): 
   }
   return out;
 }
+
+/** « INSCRIRE AU CARNET », PUR (3 décembre 2026, Portes, V3) : le geste de la
+    fenêtre, sorti pour que la vente de la Caisse fasse le même. Le rendez-vous
+    reçoit, sous LEUR identifiant, les versements de la pièce qu'il ignorait,
+    leur somme dans `paidXof`, et nomme la pièce. `null` : rien à inscrire. */
+export function inscritAuCarnet(appt: Appointment, piece: Invoice): { rdv: Appointment; sommeXof: number } | null {
+  const aInscrire = versementsAInscrireAuCarnet(appt, piece);
+  if (aInscrire.length === 0) return null;
+  const somme = aInscrire.reduce((s, p) => s + p.amountXof, 0);
+  return {
+    sommeXof: somme,
+    rdv: {
+      ...appt,
+      invoiceId: appt.invoiceId ?? piece.id,
+      paidXof: (appt.paidXof ?? 0) + somme,
+      payments: [...(appt.payments ?? []), ...aInscrire.map((p) => ({
+        id: p.id, amountXof: p.amountXof, date: p.date, method: p.method,
+        /* Son heure suit la copie (P5, L15, 2 décembre 2026). */
+        ...(p.time ? { time: p.time } : {}),
+        ...(p.cashbox ? { cashbox: p.cashbox } : {}), invoiceId: piece.id,
+      }))],
+    },
+  };
+}

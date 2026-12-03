@@ -229,7 +229,9 @@ dit('le reste connu de la fin pour une venue est son tiers : 45 000 F, jamais 13
   dit('a l encaissement : le bouton dit « Encaisser le tiers de <appel> : X F » (le montant de la modale, jamais le total)', true,
     /appt\.momentEnTrois && totalGamme <= 0 && totalFrais <= 0 && fullyPaid\s*\n?\s*\? phraseEncaisserLeTiers\(appelDe\(payerClient \?\? client, appt\.clientName\), settleTotal, appt\.momentEnTrois\.tiers\.length\)/.test(caisse));
   dit('la piece du tiers : une ligne au montant du tiers, aucune note « au lieu de » (aucune remise ne se lit)', [true, true],
-    [/if \(appt\.momentEnTrois\) return \[ligneFacture\(nomForfait \|\| apptLabel\(appt, byId\), net\)\];/.test(caisse), /\(appt\.momentEnTrois \? nomForfait : `\$\{nomForfait\}/.test(caisse)]);
+    /* La règle des lignes vit dans vente/caisse/lignes-du-rituel-pur depuis le 3 décembre 2026 (Portes, V3) : la fenêtre lui dit le Moment. */
+    [/if \(o\.moment\) return \[ligneFacture\(nomForfait \|\| libelle, net\)\];/.test(lis('src/apps/trone/routes/vente/caisse/lignes-du-rituel-pur.ts'))
+      && /moment: !!appt\.momentEnTrois,/.test(caisse), /\(appt\.momentEnTrois \? nomForfait : `\$\{nomForfait\}/.test(caisse)]);
   dit('Ma Couronne : le toucher ne porte que l identifiant du rendez-vous (le montant est relu au SERVEUR par la page « Regler »), le bouton attend la base et porte son montant',
     [true, true, true, false], [/toucher\.regle\(rdv\.id\)/.test(couronne), /resteDAvanceConfirme\(rdv\.id,/.test(couronne), /cible && rdv && duBase !== null/.test(couronne), /regle\([^)]*,[^)]*\)/.test(couronne.replace(/useLeToucher\([^)]*\)/g, ''))]);
   dit('Ma Couronne : « Terminer et regler » le jour de la venue ne passe pas par ce bouton (la carte du rituel en cours regle le tiers du jour)', true, /quand !== 'jour-meme'/.test(couronne));

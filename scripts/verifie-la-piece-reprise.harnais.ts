@@ -1,0 +1,342 @@
+/* LA PIÈCE REPRISE, ÉPROUVÉE — `node scripts/verifie-la-piece-reprise.mjs [--prouve]`.
+
+   3 décembre 2026, les Portes du paiement, V3 (P9, écran F de la maquette
+   RL9nsdpE…) : un rituel qui a déjà sa pièce s'encaisse dans la vente de la
+   Caisse, et le versement s'inscrit sur CETTE pièce.
+
+   I.   LE DÉPLACEMENT. `lignesDuRituel` vivait en fermeture dans la fenêtre
+        « Encaisser le rituel » (clients/actions.tsx, 7f06df049). Ce banc
+        garde ICI la fermeture d'avant, recopiée mot pour mot, et compare les
+        deux sorties (sans les identifiants de ligne, tirés au hasard) sur des
+        centaines de cas : prestations disparues du catalogue, remises de
+        ligne en % et en francs, forfaits avec leur contenu, Moment, net
+        au-dessus et au-dessous des prix pleins, rituel sans prestation.
+   II.  LA RÈGLE DE LA REPRISE, JOUÉE sur des données : aucune pièce jumelle ;
+        le journal (l'ancien, matérialisé, plus le nouveau) ; le statut qui
+        suit l'argent, au franc ; l'acompte une seule fois ; les lignes de
+        Gamme gardées ; le Moment en une ligne sans remise ; une séance 2+
+        d'une série sans lignes à zéro ; la date au jour du rituel ; des
+        identifiants de versement uniques ; une clé de reçu par versement ;
+        horsCarnet qui bloque, et « Inscrire au carnet » qui le lève ; la
+        Gamme sur son propre versement ; « Marquer payée » inchangé.
+   III. LE CÂBLAGE, lu dans les fichiers (l'adresse, la vente, la fenêtre).
+
+   Montants et noms inventés. Sortie ASCII : la console de Windows. */
+import { readFileSync } from 'node:fs';
+import {
+  acompteDejaSurLaPiece, lignesDuRituel, remiseDuRituelSurLaPiece,
+} from '../src/apps/trone/routes/vente/caisse/lignes-du-rituel-pur';
+import {
+  NOTE_DE_LA_GAMME, lAcompteAMonter, repriseDeLaPiece, separeLaGamme, soldeDeLaPiece, verseSurLaPiece, versementsDuTicket,
+} from '../src/apps/trone/routes/vente/encaissement-pur';
+import { argentHorsDuCarnet, inscritAuCarnet } from '../src/shared/caisse-du-versement';
+import { CLE_DE_LA_PIECE, CLE_DU_VERSEMENT, cleDuRecu } from '../src/shared/une-piece-un-message-pur';
+import {
+  ligneFacture, ligneProduit, invoiceTotal, invoiceResteXof, invoiceRegleXof, ligneNetXof,
+  type Invoice, type InvoiceLine, type InvoicePayment,
+} from '../src/shared/finance';
+import { ligneDesFraisDeCarte, NOTE_FRAIS_DE_CARTE } from '../src/shared/frais-de-carte-pur';
+import { forfaitDuTiers, momentEnTroisDuRang, ditLaPart } from '../src/shared/le-moment-en-trois-pur';
+import type { Appointment } from '../src/shared/agenda';
+
+/* eslint-disable-next-line @typescript-eslint/no-explicit-any */
+type Any = any;
+
+let ko = 0;
+let n = 0;
+const ascii = (v: unknown): string =>
+  (JSON.stringify(v) ?? 'undefined').replace(/[^\x20-\x7e]/g, (c) => `\\u${c.charCodeAt(0).toString(16).padStart(4, '0')}`);
+const dit = (nom: string, attendu: unknown, obtenu: unknown) => {
+  n++;
+  const ok = JSON.stringify(attendu) === JSON.stringify(obtenu);
+  if (!ok) { ko++; process.exitCode = 1; }
+  console.log(`${ok ? 'OK   ' : 'ECHEC'} ${ascii(nom).slice(1, -1)}${ok ? '' : ` -> ${ascii(obtenu)}`}`);
+  if (!ok) console.log(`       attendu ${ascii(attendu)}`);
+};
+const lis = (f: string): string => readFileSync(f, 'utf8').replace(/\r\n/g, '\n');
+const sansCommentaires = (s: string): string => s.replace(/\/\*[\s\S]*?\*\//g, '').replace(/^\s*\/\/.*$/gm, '');
+
+/* Un hasard rejouable. */
+let graine = 20261203;
+const hasard = (): number => { graine = (graine * 1103515245 + 12345) % 2147483648; return graine / 2147483648; };
+const entre = (a: number, b: number): number => a + Math.floor(hasard() * (b - a + 1));
+const unDe = <T,>(t: readonly T[]): T => t[Math.floor(hasard() * t.length)];
+
+/* ══════════ I. LE DÉPLACEMENT ══════════ */
+console.log('I. Le deplacement de lignesDuRituel');
+
+type Sv = { id: string; name: string; includes?: { serviceId: string }[] };
+type Cas = {
+  services: Sv[]; serviceIds: string[]; svcWeights: number[]; remisesLignes: ({ pct?: number; xof?: number } | null)[];
+  momentEnTrois: boolean; nomForfait: string; libelle: string; net: number;
+};
+const detailDe = (sv: Sv, unit: number): string[] => (sv.includes ?? []).map((i) => `${i.serviceId} · ${unit} F`);
+
+/* LA FERMETURE D'AVANT, recopiée de clients/actions.tsx (7f06df049), seuls
+   `detailDuForfait` (le détail du forfait) et `apptLabel` (le libellé) sont
+   passés par le cas. */
+function lignesDAvant(c: Cas): { lignes: InvoiceLine[]; remise: number } {
+  const { services, svcWeights, nomForfait, net } = c;
+  const appt = { serviceIds: c.serviceIds, momentEnTrois: c.momentEnTrois, remisesLignes: c.remisesLignes };
+  const remiseDeLigne = (a: { remisesLignes?: ({ pct?: number; xof?: number } | null)[] }, i: number): { pct: number; xof: number } => {
+    const r = a.remisesLignes?.[i];
+    return { pct: Math.max(0, Math.min(100, r?.pct ?? 0)), xof: Math.max(0, r?.xof ?? 0) };
+  };
+  const grossSum = svcWeights.reduce((s, w) => s + w, 0);
+  const lignesDuRituelDAvant = (): InvoiceLine[] => {
+    if (services.length === 0) return [ligneFacture(nomForfait || c.libelle, net)];
+    if (appt.momentEnTrois) return [ligneFacture(nomForfait || c.libelle, net)];
+    const posRituel = services.map((sv) => appt.serviceIds.indexOf(sv.id));
+    const l = services.map((sv, idx) => {
+      const ligne = ligneFacture(sv.name, svcWeights[idx]);
+      const r = remiseDeLigne(appt, posRituel[idx] >= 0 ? posRituel[idx] : idx);
+      if (r.pct > 0) ligne.discountPct = r.pct;
+      if (r.xof > 0) ligne.discountXof = r.xof;
+      const dedans = (sv.includes?.length ?? 0) > 0
+        ? detailDe(sv, ligne.unitXof)
+        : [];
+      if (dedans.length > 0) ligne.detail = dedans;
+      return ligne;
+    });
+    if (net > grossSum) l.push(ligneFacture('Ajustement · prix consenti ce jour-là', net - grossSum));
+    return l;
+  };
+  const lines = lignesDuRituelDAvant();
+  const netDesLignes = lines.reduce((s, l) => s + ligneNetXof(l), 0);
+  const detailRemise = services.length > 0 && netDesLignes > net ? netDesLignes - net : 0;
+  return { lignes: lines, remise: detailRemise };
+}
+
+const sansId = (l: readonly InvoiceLine[]) => l.map(({ id: _id, ...r }) => r);
+const CATALOGUE: Sv[] = [
+  { id: 'sv-a', name: 'Resserrage' }, { id: 'sv-b', name: 'Soin profond' }, { id: 'sv-c', name: 'Shampoing' },
+  { id: 'sv-d', name: 'Forfait Signature', includes: [{ serviceId: 'sv-a' }, { serviceId: 'sv-b' }] },
+  { id: 'sv-e', name: 'Coloration' },
+];
+let pareils = 0;
+const CAS = 600;
+for (let k = 0; k < CAS; k++) {
+  const nb = entre(0, 4);
+  const serviceIds = Array.from({ length: nb }, () => unDe([...CATALOGUE.map((s) => s.id), 'sv-disparue']));
+  const services = serviceIds.map((id) => CATALOGUE.find((s) => s.id === id)).filter((s): s is Sv => !!s);
+  const svcWeights = services.map(() => entre(0, 12) * 2500);
+  const remisesLignes = serviceIds.map(() => unDe([null, { pct: 10 }, { pct: 20 }, { xof: 2000 }, { pct: 15, xof: 1000 }, { pct: 120 }, { xof: -50 }]));
+  const brut = svcWeights.reduce((s, w) => s + w, 0);
+  const c: Cas = {
+    services, serviceIds, svcWeights, remisesLignes,
+    momentEnTrois: hasard() < 0.15,
+    nomForfait: unDe(['', '', 'Forfait du jour', 'Le Moment en trois venues · venue 2 sur 3']),
+    libelle: services.map((s) => s.name).join(' + ') || unDe(['retwist', '—']),
+    net: Math.max(0, Math.round(brut * unDe([0, 0.5, 0.8, 1, 1.2]) + unDe([0, 500, -500]))),
+  };
+  const avant = lignesDAvant(c);
+  const apres = lignesDuRituel({
+    services: c.services, serviceIds: c.serviceIds, pleinsXof: c.svcWeights,
+    remiseDe: (i) => { const r = c.remisesLignes[i]; return { pct: Math.max(0, Math.min(100, r?.pct ?? 0)), xof: Math.max(0, r?.xof ?? 0) }; },
+    moment: c.momentEnTrois, nomForfait: c.nomForfait, libelle: c.libelle, netXof: c.net, detailDe,
+  });
+  const remiseApres = remiseDuRituelSurLaPiece(apres, c.services.length > 0, c.net);
+  if (JSON.stringify(sansId(avant.lignes)) === JSON.stringify(sansId(apres)) && avant.remise === remiseApres) pareils++;
+  else if (CAS - pareils <= 3) console.log(`       cas ${k} : ${ascii({ avant: sansId(avant.lignes), apres: sansId(apres), r: [avant.remise, remiseApres] })}`);
+}
+dit(`la meme sortie que la fermeture d avant, sur ${CAS} cas (lignes, prix, remises de ligne, detail du forfait, Moment, ajustement, remise globale)`, CAS, pareils);
+
+dit('la remise globale ne se lit que sur des prestations reconnues', [0, 5000],
+  [remiseDuRituelSurLaPiece([ligneFacture('retwist', 10000)], false, 5000), remiseDuRituelSurLaPiece([ligneFacture('retwist', 10000)], true, 5000)]);
+
+/* ══════════ II. LA RÈGLE DE LA REPRISE ══════════ */
+console.log('\nII. La reprise de la piece, jouee');
+
+let compteur = 0;
+const nouvelId = () => `ip-t${++compteur}`;
+const versement = (id: string, montant: number, date: string, method = 'Espèces', autres: Partial<InvoicePayment> = {}): InvoicePayment =>
+  ({ id, date, amountXof: montant, method, ...autres });
+
+/* Une pièce de rituel réglée en partie : Rituel Signature 30 000 + Soin profond
+   10 000, 15 000 F reçus le 2 décembre par MTN, numéro et date du rituel. */
+const ligneSig = ligneFacture('Rituel Signature', 30000);
+const ligneSoin = ligneFacture('Soin profond', 10000);
+const pieceEnPartie: Invoice = {
+  id: 'inv-partie', branchId: 'b', kind: 'facture', number: 'F-2026-1210', clientId: 'c1', date: '2026-12-02',
+  lines: [ligneSig, ligneSoin], globalDiscountPct: 0, theme: 'Rose', status: 'envoyée', apptId: 'rdv-1',
+  payments: [versement('ip-mtn-1', 15000, '2026-12-02', 'MTN Collection', { cashbox: 'MTN Collection', time: '09:12' })],
+  payment: 'MTN Collection', cashbox: 'MTN Collection',
+} as Invoice;
+const recales = lignesDuRituel({
+  services: [{ id: 'sv-sig', name: 'Rituel Signature' }, { id: 'sv-soin', name: 'Soin profond' }], serviceIds: ['sv-sig', 'sv-soin'],
+  pleinsXof: [30000, 10000], remiseDe: () => ({ pct: 0, xof: 0 }), moment: false, nomForfait: '', libelle: 'Rituel Signature + Soin profond', netXof: 40000, detailDe: () => [],
+});
+const second = versement('ip-esp-2', 25000, '2026-12-03', 'Espèces', { cashbox: 'Caisse de Houefa', time: '15:02' });
+const reprise1 = repriseDeLaPiece(pieceEnPartie, {
+  lignesDuRituel: recales, remiseDuRituelXof: remiseDuRituelSurLaPiece(recales, true, 40000), versements: [second], apptId: 'rdv-1',
+});
+const autres: Invoice[] = [{ ...pieceEnPartie, id: 'inv-autre', number: 'MND-0007', apptId: 'rdv-9', payments: [] } as Invoice];
+const magasin = verseSurLaPiece([...autres, pieceEnPartie], reprise1);
+dit('aucune piece jumelle : la piece reprise remplace la sienne, au meme rang, les autres ne bougent pas',
+  [2, 1, 'inv-autre', 'inv-partie', 40000],
+  [magasin.length, magasin.filter((p) => p.id === 'inv-partie').length, magasin[0].id, magasin[1].id, invoiceRegleXof(magasin[1])]);
+const relue = verseSurLaPiece(magasin, repriseDeLaPiece(magasin[1], { lignesDuRituel: recales, versements: [versement('ip-x', 0, '2026-12-03')] }));
+dit('... une seconde reprise de la meme piece : toujours une seule piece sous son identifiant', 1, relue.filter((p) => p.id === 'inv-partie').length);
+dit('... une piece effacee entre la lecture et l ecriture s ecrit une fois, l argent n est pas perdu', [1, 'inv-partie'],
+  [verseSurLaPiece(autres, reprise1).filter((p) => p.id === 'inv-partie').length, verseSurLaPiece(autres, reprise1)[0].id]);
+dit('le journal : l ancien, puis le nouveau, dans l ordre ; le moyen et la caisse du PREMIER versement',
+  [['ip-mtn-1', 'ip-esp-2'], 'MTN Collection', 'MTN Collection'],
+  [reprise1.payments?.map((p) => p.id), reprise1.payment, reprise1.cashbox]);
+const payeeSansJournal: Invoice = { ...pieceEnPartie, id: 'inv-vieille', status: 'payée', payments: undefined, payment: 'Espèces', cashbox: 'Caisse principale', lines: [ligneFacture('Rituel Signature', 30000)] } as Invoice;
+const agrandie = repriseDeLaPiece(payeeSansJournal, { lignesDuRituel: recales, versements: [versement('ip-n', 10000, '2026-12-03')] });
+dit('... une piece d avant le journal : son versement se materialise (ip-<id>), date et caisse d avant, puis le nouveau',
+  [['ip-inv-vieille', 'ip-n'], [30000, 10000], ['2026-12-02', '2026-12-03'], 'Caisse principale', 'payée'],
+  [agrandie.payments?.map((p) => p.id), agrandie.payments?.map((p) => p.amountXof), agrandie.payments?.map((p) => p.date), agrandie.payments?.[0].cashbox, agrandie.status]);
+const unFrancCourt = repriseDeLaPiece(pieceEnPartie, { lignesDuRituel: recales, versements: [versement('ip-c', 24999, '2026-12-03')] });
+const partiel = repriseDeLaPiece(pieceEnPartie, { lignesDuRituel: recales, versements: [versement('ip-p', 10000, '2026-12-03')] });
+dit('le statut suit l argent, au franc : 40 000 F recus payee ; 39 999 F envoyee (plus de tolerance de 1 F) ; 10 000 F de plus envoyee, reste 15 000 F',
+  ['payée', 'envoyée', 1, 'envoyée', 15000],
+  [reprise1.status, unFrancCourt.status, invoiceResteXof(unFrancCourt), partiel.status, invoiceResteXof(partiel)]);
+dit('la date reste celle du rituel, le numero et la serie ne changent pas, meme quand l argent entre un autre jour',
+  ['2026-12-02', 'F-2026-1210', '2026-12-03'], [reprise1.date, reprise1.number, reprise1.payments?.[1].date]);
+
+/* L'acompte. */
+const acompteSurLaPiece: Invoice = { ...pieceEnPartie, id: 'inv-ac', payments: [versement('ip-ac', 10000, '2026-11-28', 'Acompte', { note: 'Acompte reçu avant le comptoir' })] } as Invoice;
+const rdvAcompte = { depositXof: 10000, depositConfirmed: true } as Pick<Appointment, 'depositXof' | 'depositConfirmed'>;
+dit('l acompte une seule fois : deja sur la piece, rien a monter ; absent, il monte ; non verifie, rien ; aucune piece, il monte',
+  [true, 0, 10000, 0, 10000],
+  [acompteDejaSurLaPiece(acompteSurLaPiece), lAcompteAMonter(rdvAcompte, acompteSurLaPiece), lAcompteAMonter(rdvAcompte, pieceEnPartie),
+    lAcompteAMonter({ depositXof: 10000, depositConfirmed: false }, pieceEnPartie), lAcompteAMonter(rdvAcompte, undefined)]);
+const dejaRecu = [{ date: '2026-11-28', amountXof: 10000, note: 'Acompte reçu avant le comptoir' }, { date: '2026-12-02', amountXof: 15000, note: 'Reçu au Carnet avant le comptoir' }];
+/* Sur la reprise, le carnet a reçu 15 000 F le 20 novembre, déjà sur la pièce : il ne remonte pas. */
+const dejaRecuDuCarnet = [{ date: '2026-11-20', amountXof: 15000, note: 'Reçu au Carnet avant le comptoir' }, { date: '2026-11-28', amountXof: 10000, note: 'Acompte reçu avant le comptoir' }];
+const surReprise = versementsDuTicket({
+  nouvelId, date: '2026-12-03', comptantXof: 25000, moyen: 'Espèces', avoirXof: 0, acompteXof: 10000, acompteDate: '2026-11-28', dejaRecu: dejaRecuDuCarnet, reprise: true,
+});
+const surPieceNeuve = versementsDuTicket({ nouvelId, date: '2026-12-03', comptantXof: 25000, moyen: 'Espèces', avoirXof: 0, acompteXof: 25000, dejaRecu });
+dit('versementsDuTicket sur une reprise : l argent deja recu ne se reecrit pas en Acompte ; l acompte verifie, une fois, date de sa reconnaissance',
+  [[['Acompte', 10000, '2026-11-28', 'Acompte reçu avant le comptoir'], ['Espèces', 25000, '2026-12-03', undefined]]],
+  [surReprise.map((v) => [v.method, v.amountXof, v.date, v.note])]);
+dit('... sur une piece neuve, comme avant : chaque argent deja recu a son jour, en Acompte',
+  [['Acompte', 10000, '2026-11-28'], ['Acompte', 15000, '2026-12-02'], ['Espèces', 25000, '2026-12-03']],
+  surPieceNeuve.map((v) => [v.method, v.amountXof, v.date]));
+const avecAcompte = repriseDeLaPiece(pieceEnPartie, {
+  lignesDuRituel: recales, versements: surReprise, acompteXof: 10000, avoirXof: 0, pourboireXof: 2000,
+});
+dit('... la piece reprise cumule acompte, avoir et pourboire', [10000, 2000, undefined],
+  [avecAcompte.depositCreditXof, avecAcompte.tipXof, avecAcompte.avoirXof]);
+const deuxFois = repriseDeLaPiece({ ...avecAcompte, depositCreditXof: 10000, avoirXof: 3000, tipXof: 2000 } as Invoice, {
+  lignesDuRituel: recales, versements: [], acompteXof: 0, avoirXof: 2000, pourboireXof: 1000,
+});
+dit('... sur une piece qui en portait deja : ils s ajoutent', [10000, 5000, 3000], [deuxFois.depositCreditXof, deuxFois.avoirXof, deuxFois.tipXof]);
+
+/* La Gamme et les frais d'avant. */
+const flacon = ligneProduit('pr-huile', 'Huile DODO', 9000, 1);
+const fraisDAvant = ligneDesFraisDeCarte(400, 'il-frais-avant', 4);
+const pieceAvecGamme: Invoice = {
+  ...pieceEnPartie, id: 'inv-g', lines: [ligneSig, ligneSoin, flacon, fraisDAvant],
+  payments: [versement('ip-1', 15000, '2026-12-02', 'Carte'), versement('ip-g', 9000, '2026-12-02', 'Carte', { note: NOTE_DE_LA_GAMME }), versement('ip-f', 400, '2026-12-02', 'Carte', { note: NOTE_FRAIS_DE_CARTE })],
+} as Invoice;
+const nouveauFlacon = ligneProduit('pr-baume', 'Baume', 6000, 1);
+const repriseGamme = repriseDeLaPiece(pieceAvecGamme, {
+  lignesDuRituel: recales, versements: [versement('ip-3', 31200, '2026-12-03')], lignesEnPlus: [nouveauFlacon],
+  fraisEnPlus: [ligneDesFraisDeCarte(200, 'il-frais-neuf', 4)],
+});
+dit('les lignes de Gamme deja reglees restent, la Gamme du jour s ajoute, les frais d avant restent puis ceux du jour',
+  [['Rituel Signature', 'Soin profond', 'Huile DODO', 'Baume', 'il-frais-avant', 'il-frais-neuf'], 'payée', 0],
+  [repriseGamme.lines.map((l) => (l.frais ? l.id : l.label)), repriseGamme.status, invoiceResteXof(repriseGamme)]);
+const nomsDeLaGamme = new Set(['Huile DODO']);
+const pieceDeLaVente: Invoice = { ...pieceAvecGamme, id: 'inv-v', lines: [ligneSig, ligneSoin, ligneFacture('Huile DODO', 9000), fraisDAvant] } as Invoice;
+dit('... une ligne de Gamme ecrite par la vente sans son produit se reconnait a son nom (estDeLaGamme)', ['Rituel Signature', 'Soin profond', 'Huile DODO'],
+  repriseDeLaPiece(pieceDeLaVente, { lignesDuRituel: recales, versements: [], estDeLaGamme: (l) => !!l.produitId || nomsDesProduitsOu(nomsDeLaGamme, l) })
+    .lines.filter((l) => !l.frais).map((l) => l.label));
+function nomsDesProduitsOu(noms: Set<string>, l: InvoiceLine): boolean { return noms.has(l.label); }
+
+/* Le Moment. */
+const plan = momentEnTroisDuRang('plan-1', 2, 75000, undefined, 3)!;
+const forfait = forfaitDuTiers(plan, '2026-11-04');
+const lignesDuTiers = lignesDuRituel({
+  services: [{ id: 'sv-venue-gbeji-sig', name: 'Entretien GBEJI Signature' }, { id: 'sv-cuir', name: 'Soin du cuir chevelu' }], serviceIds: ['sv-venue-gbeji-sig', 'sv-cuir'],
+  pleinsXof: [30000, 12000], remiseDe: () => ({ pct: 0, xof: 0 }), moment: true, nomForfait: forfait.nom, libelle: 'Entretien GBEJI Signature + Soin du cuir chevelu', netXof: forfait.totalXof, detailDe: () => [],
+});
+const pieceDuTiers: Invoice = {
+  ...pieceEnPartie, id: 'inv-tiers', number: 'MND-0042', date: '2026-12-03', status: 'envoyée', payments: [],
+  /* Émise par « Terminer la séance » : les prix pleins, et le tiers lu en remise. */
+  lines: [ligneFacture('Entretien GBEJI Signature', 30000), ligneFacture('Soin du cuir chevelu', 12000)], globalDiscountXof: 17000,
+} as Invoice;
+const repriseDuTiers = repriseDeLaPiece(pieceDuTiers, {
+  lignesDuRituel: lignesDuTiers, remiseDuRituelXof: remiseDuRituelSurLaPiece(lignesDuTiers, true, forfait.totalXof), versements: [versement('ip-t', 25000, '2026-12-03')],
+});
+dit('le Moment en une ligne, a sa part, sans remise : la piece du tiers relue en remise se recale',
+  [1, `Le Moment en trois venues · venue 2 sur 3`, 25000, undefined, 25000, 'payée', 'le tiers', 'le quart'],
+  [repriseDuTiers.lines.length, repriseDuTiers.lines[0].label, repriseDuTiers.lines[0].unitXof, repriseDuTiers.globalDiscountXof,
+    invoiceTotal(repriseDuTiers), repriseDuTiers.status, ditLaPart(plan.tiers.length), ditLaPart(4)]);
+
+/* Une séance 2+ d'une série. */
+const pieceDeSerie: Invoice = {
+  ...pieceEnPartie, id: 'inv-serie', lines: [ligneFacture('Rituel Signature', 30000)], globalDiscountPct: 10, globalDiscountXof: 1000,
+  payments: [versement('ip-s1', 10000, '2026-12-01')],
+} as Invoice;
+const repriseDeSerie = repriseDeLaPiece(pieceDeSerie, { lignesDuRituel: null, versements: [versement('ip-s2', 22000, '2026-12-03')], lignesEnPlus: [nouveauFlacon] });
+dit('une seance 2+ d une serie : aucune ligne a zero ; la piece garde les siennes, son pourcentage dit en francs ne mord pas la Gamme du jour',
+  [false, ['Rituel Signature', 'Baume'], 0, 4000, 32000, 'payée'],
+  [repriseDeSerie.lines.some((l) => l.unitXof === 0), repriseDeSerie.lines.map((l) => l.label), repriseDeSerie.globalDiscountPct,
+    repriseDeSerie.globalDiscountXof, invoiceTotal(repriseDeSerie), repriseDeSerie.status]);
+dit('... son total d avant ne bouge pas (30 000 F, -10 %, -1 000 F)', invoiceTotal(pieceDeSerie),
+  invoiceTotal(repriseDeLaPiece(pieceDeSerie, { lignesDuRituel: null, versements: [] })));
+
+/* Les identifiants et la clé du reçu. */
+const tous = [...(reprise1.payments ?? []), ...(repriseGamme.payments ?? []), ...surReprise, ...surPieceNeuve].map((p) => p.id);
+const coupes = separeLaGamme([versement('ip-a', 20000, '2026-12-03', 'Espèces'), versement('ip-b', 15000, '2026-12-03', 'Carte', { trace: { carte: { autorisation: '123' } } as Any })], 21000, nouvelId);
+dit('des identifiants de versement uniques, d une reprise a l autre, et la part de Gamme taillee en prend un neuf',
+  [true, true], [new Set(tous).size === tous.length, new Set(coupes.map((v) => v.id)).size === coupes.length]);
+dit('cle de recu : un versement sur une piece reprise a la sienne, deux versements deux cles ; une piece neuve garde la cle de la piece',
+  ['piece-inv-partie-versement-ip-esp-2', true, 'piece-inv-neuve', 'piece-inv-neuve'],
+  [cleDuRecu({ pieceId: 'inv-partie', reprise: true, versementId: 'ip-esp-2' }),
+    cleDuRecu({ pieceId: 'inv-partie', reprise: true, versementId: 'ip-1' }) !== cleDuRecu({ pieceId: 'inv-partie', reprise: true, versementId: 'ip-2' })
+      && cleDuRecu({ pieceId: 'inv-partie', reprise: true, versementId: 'ip-1' }) !== CLE_DE_LA_PIECE('inv-partie'),
+    cleDuRecu({ pieceId: 'inv-neuve', reprise: false, versementId: 'ip-9' }), CLE_DE_LA_PIECE('inv-neuve')]);
+dit('... et la cle du versement nomme la piece', CLE_DU_VERSEMENT('p', 'v'), 'piece-p-versement-v');
+
+/* La Gamme sur son propre versement. */
+dit('la Gamme se taille dans les DERNIERS versements d argent : le rituel garde les premiers, la trace reste sur le sien',
+  [[['ip-a', 'Espèces', 14000, undefined, false], ['ip-a*', 'Espèces', 6000, NOTE_DE_LA_GAMME, false], ['ip-b', 'Carte', 15000, `${NOTE_DE_LA_GAMME}`, true]]],
+  [coupes.map((v) => [v.id === 'ip-a' || v.id === 'ip-b' ? v.id : 'ip-a*', v.method, v.amountXof, v.note, !!v.trace])]);
+dit('... ni l acompte, ni l avoir, ni les frais de carte ne se taillent', [['Acompte', undefined], ['Avoir', undefined], ['Espèces', NOTE_FRAIS_DE_CARTE], ['Espèces', NOTE_DE_LA_GAMME]],
+  separeLaGamme([versement('a', 5000, 'd', 'Acompte'), versement('b', 5000, 'd', 'Avoir'), versement('c', 5000, 'd', 'Espèces', { note: NOTE_FRAIS_DE_CARTE }), versement('e', 5000, 'd', 'Espèces')], 10000, nouvelId)
+    .map((v) => [v.method, v.note]));
+
+/* horsCarnet qui bloque, et le carnet qui le lève. */
+const rdvBase = { id: 'rdv-1', date: '2026-12-02', clientId: 'c1', serviceIds: ['sv-sig'], status: 'honoré', paidXof: 0, payments: [] } as unknown as Appointment;
+dit('horsCarnet : la piece porte 15 000 F que le carnet ignore, la vente ne les encaisse pas une seconde fois', 15000, argentHorsDuCarnet(rdvBase, pieceEnPartie));
+const inscrit = inscritAuCarnet(rdvBase, pieceEnPartie)!;
+dit('... Inscrire au carnet les recopie sous leur identifiant, chacun nomme la piece, et horsCarnet tombe a zero',
+  [15000, ['ip-mtn-1'], ['inv-partie'], 'inv-partie', 15000, 0, null],
+  [inscrit.sommeXof, inscrit.rdv.payments?.map((p) => p.id), inscrit.rdv.payments?.map((p) => p.invoiceId), inscrit.rdv.invoiceId, inscrit.rdv.paidXof, argentHorsDuCarnet(inscrit.rdv, pieceEnPartie), inscritAuCarnet(inscrit.rdv, pieceEnPartie)]);
+/* La vente reprend la pièce, rituel réglé en partie, et une Huile achetée : le carnet ne reçoit que le rituel. */
+const rdvSuivi = { ...inscrit.rdv } as Appointment;
+const versementsDuJour = separeLaGamme([versement('ip-j', 19000, '2026-12-03', 'Espèces')], 9000, nouvelId);
+const repriseAvecFlacon = repriseDeLaPiece(pieceEnPartie, { lignesDuRituel: recales, versements: versementsDuJour, lignesEnPlus: [flacon] });
+const carnetApres = { ...rdvSuivi, paidXof: 25000, payments: [...(rdvSuivi.payments ?? []), { id: 'pay-1', amountXof: 10000, date: '2026-12-03', method: 'Espèces', invoiceId: 'inv-partie' }] } as Appointment;
+dit('... apres une reprise avec de la Gamme, le rituel doit encore 15 000 F et la piece ne porte rien que le carnet ignore', [15000, 0],
+  [invoiceResteXof(repriseAvecFlacon), argentHorsDuCarnet(carnetApres, repriseAvecFlacon)]);
+
+/* « Marquer payée » : l'enveloppe rend ce que rendait la fonction d'avant. */
+const solde = soldeDeLaPiece(pieceEnPartie, { id: 'ip-solde', jour: '2026-12-04', moyen: 'Chèque', caisse: 'Chèque', time: '10:00' });
+const soldeVieille = soldeDeLaPiece(payeeSansJournal, { id: 'ip-rien', jour: '2026-12-04', moyen: 'Espèces' });
+dit('soldeDeLaPiece garde sa signature : le reste du jour par un versement, payee, au moyen choisi ; une piece soldee ne recoit rien',
+  ['payée', 'Chèque', [['ip-mtn-1', 15000], ['ip-solde', 25000]], 'payée', [['ip-inv-vieille', 30000]]],
+  [solde.status, solde.payment, solde.payments?.map((p) => [p.id, p.amountXof]), soldeVieille.status, soldeVieille.payments?.map((p) => [p.id, p.amountXof])]);
+
+/* ══════════ III. LE CÂBLAGE ══════════ */
+console.log('\nIII. Le cablage');
+const actions = sansCommentaires(lis('src/apps/trone/routes/clients/actions.tsx'));
+dit('la fenetre ecrit les lignes du rituel par la regle partagee, et la garde de l acompte',
+  [true, true, true, false],
+  [/const lines = lignesDuRituel\(\{\s*services, serviceIds: appt\.serviceIds, pleinsXof: svcWeights,/.test(actions),
+    /const detailRemise = remiseDuRituelSurLaPiece\(lines, services\.length > 0, net\);/.test(actions),
+    /!acompteDejaSurLaPiece\(pieceDuRituelOuverte\)/.test(actions),
+    /const lignesDuRituel = \(\): InvoiceLine\[\] =>/.test(actions)]);
+dit('la fenetre inscrit au carnet par le geste pur', true,
+  /appointmentsStore\.set\(\(prev\) => prev\.map\(\(a\) => \(a\.id === appt\.id \? \(inscritAuCarnet\(a, piece\)\?\.rdv \?\? a\) : a\)\)\);/.test(actions));
+
+const cablage = (globalThis as Any).__cablageDeLaReprise as undefined | ((d: typeof dit) => void);
+if (cablage) cablage(dit);
+
+console.log(`\n${n - ko}/${n} controles verts.`);
+if (ko) console.log(`${ko} controle(s) en echec.`);

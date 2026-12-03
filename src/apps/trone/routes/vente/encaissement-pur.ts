@@ -23,11 +23,13 @@
 import { prixApresRemisePct, remiseEnFrancsArrondie } from '../../../../shared/arrondi-des-remises-pur';
 import { laMeilleureEnFrancs, type CumulEnFrancs } from '../../../../shared/promos';
 import {
-  invoiceReglements, invoiceResteXof,
-  type Invoice, type InvoicePayment, type PaymentMethod,
+  invoiceReglements, invoiceResteXof, invoiceSoldee, ligneNetXof,
+  type Invoice, type InvoiceLine, type InvoicePayment, type PaymentMethod,
 } from '../../../../shared/finance';
 import type { Appointment } from '../../../../shared/agenda';
 import type { TraceDuMoyen } from '../../../../shared/trace-du-moyen-pur';
+import { estLigneDeFraisDeCarte, estVersementDeFraisDeCarte } from '../../../../shared/frais-de-carte-pur';
+import { acompteDejaSurLaPiece } from './caisse/lignes-du-rituel-pur';
 
 const f = (x: number): number => Math.max(0, Math.round(Number.isFinite(x) ? x : 0));
 
@@ -243,6 +245,11 @@ export function versementsDuTicket(v: {
   acompteDate?: string;
   /** L'argent déjà reçu, versement par versement (`lArgentDejaRecu`). */
   dejaRecu?: readonly DejaRecu[];
+  /** LA PIÈCE D'UN RITUEL REPRISE (3 décembre 2026, Portes, V3) : l'argent
+      déjà reçu y est déjà, en versements. Il ne se réécrit pas en
+      « Acompte » : seul l'acompte vérifié que la pièce ne porte pas encore
+      (`acompteXof`, daté `acompteDate`) s'y ajoute, une fois. */
+  reprise?: boolean;
 }): InvoicePayment[] {
   const out: InvoicePayment[] = [];
   /* L'ARGENT DÉJÀ REÇU GARDE SES DATES — 10 octobre 2026, reprise de la
@@ -251,9 +258,10 @@ export function versementsDuTicket(v: {
      d'affaires (`invoiceRegleAu` range chaque versement à SA date). Chacun
      s'inscrit donc à son jour, dans l'ordre où il est entré, jusqu'à ce que
      le ticket impute ; aucun ne porte de caisse : il est entré un autre
-     jour, le tiroir d'aujourd'hui ne le reçoit pas. */
+     jour, le tiroir d'aujourd'hui ne le reçoit pas. Sur une pièce reprise,
+     il y est déjà : rien ne se réécrit (V3). */
   let reste = f(v.acompteXof);
-  for (const d of v.dejaRecu ?? []) {
+  for (const d of v.reprise ? [] : v.dejaRecu ?? []) {
     if (reste <= 0) break;
     const m = Math.min(reste, f(d.amountXof));
     if (m <= 0) continue;
@@ -263,7 +271,7 @@ export function versementsDuTicket(v: {
   if (reste > 0) {
     out.push({
       id: v.nouvelId(), date: v.acompteDate || v.date, amountXof: reste,
-      method: 'Acompte', note: 'Reçu avant le comptoir',
+      method: 'Acompte', note: v.reprise ? 'Acompte reçu avant le comptoir' : 'Reçu avant le comptoir',
     });
   }
   if (f(v.comptantXof) > 0) {
@@ -296,19 +304,177 @@ export function ceQueLeRendezVousRecoit(e: { partNetteXof: number; acompteXof: n
   return { comptantXof: duJour - avoir, avoirXof: avoir };
 }
 
+/* ══ LA VENTE REPREND LA PIÈCE D'UN RITUEL — 3 décembre 2026 (Portes, V3) ══
+   Écran F de la maquette RL9nsdpE… (P9, « construis » du 2 décembre). Un
+   rituel qui a déjà sa pièce (réglé en partie, le tiers ou le quart d'un
+   Moment, l'acompte monté par « Terminer et régler ») s'encaisse dans la
+   vente de la Caisse, et le versement s'inscrit sur CETTE pièce : jamais de
+   pièce jumelle (revue des Portes, 2.5 : c'est cet écrivain, remplacement
+   par identifiant, que la vente d'un lien Régler réutilisera, V2).
+
+   LA RÈGLE DE LA FENÊTRE « Encaisser le rituel » (actions.tsx, 17 août 2026),
+   dite ici une fois pour les deux chemins :
+   · le journal de la pièce, matérialisé (`invoiceReglements` : la pièce
+     d'avant le journal reçoit son `ip-<id>`), PLUS les versements de ce
+     passage ;
+   · les lignes se recalent sur le rituel (`lignesDuRituel`) ; la Gamme déjà
+     réglée et les frais de carte d'avant RESTENT (leur argent est sur la
+     pièce — la fenêtre perdait la Gamme d'avant) ; la Gamme et les frais de
+     ce passage s'ajoutent ;
+   · le statut suit l'argent (`invoiceSoldee`), au franc : plus de tolérance ;
+   · le moyen et la caisse que lisent les écrans à un seul moyen sont ceux du
+     PREMIER versement ;
+   · l'avoir, l'acompte et le pourboire se cumulent ;
+   · la date reste celle de la pièce (le jour du rituel) et son numéro, sa
+     série, ne changent pas.
+   UNE SÉANCE 2+ D'UNE SÉRIE (`seriesIndex > 1`) ne vaut rien par la règle des
+   séries : ses lignes ne se recalent pas, la pièce garde les siennes (jamais
+   des lignes à zéro écrites par-dessus ce qui a été facturé). */
+export type RepriseDeLaPiece = {
+  /** Les lignes du rituel recalées (`lignesDuRituel`), ou `null` : la pièce
+      garde les siennes (une séance 2+ d'une série, une pièce sans rituel). */
+  lignesDuRituel: readonly InvoiceLine[] | null;
+  /** La remise globale du rituel (`remiseDuRituelSurLaPiece`) et son libellé. */
+  remiseDuRituelXof?: number;
+  libelleDeLaRemise?: string;
+  /** Une ligne d'avant qui est de la Gamme déjà réglée (elle reste). Par
+      défaut, celle qui porte son produit. */
+  estDeLaGamme?: (l: InvoiceLine) => boolean;
+  /** La Gamme de ce passage (lignes de produit), puis ses frais de carte. */
+  lignesEnPlus?: readonly InvoiceLine[];
+  fraisEnPlus?: readonly InvoiceLine[];
+  /** Les versements de ce passage, dans l'ordre où l'argent est entré. */
+  versements: readonly InvoicePayment[];
+  /** Ce que ce passage ajoute en avoir, en acompte (vérifié, pas encore sur
+      la pièce) et en pourboire. */
+  avoirXof?: number;
+  acompteXof?: number;
+  pourboireXof?: number;
+  /** Le rendez-vous que la pièce nomme. */
+  apptId?: string;
+  /** Une note neuve (sinon la pièce garde la sienne) ; le reçu en devise du jour. */
+  note?: string;
+  fx?: Invoice['fx'];
+};
+
+/** LA PIÈCE REPRISE : la même pièce, qui grandit. */
+export function repriseDeLaPiece(piece: Invoice, r: RepriseDeLaPiece): Invoice {
+  const journal = [...invoiceReglements(piece), ...r.versements];
+  const premier = journal[0];
+  const gamme = r.estDeLaGamme ?? ((l: InvoiceLine) => !!l.produitId);
+  const fraisDAvant = piece.lines.filter((l) => estLigneDeFraisDeCarte(l));
+  const enPlus = [...(r.lignesEnPlus ?? [])];
+  const fraisEnPlus = [...(r.fraisEnPlus ?? [])];
+  let lignes: Pick<Invoice, 'lines' | 'globalDiscountPct' | 'globalDiscountXof' | 'discountLabel'>;
+  if (r.lignesDuRituel) {
+    const remise = f(r.remiseDuRituelXof ?? 0);
+    lignes = {
+      lines: [
+        ...r.lignesDuRituel,
+        /* LA GAMME DÉJÀ RÉGLÉE RESTE : son versement est sur la pièce. */
+        ...piece.lines.filter((l) => !estLigneDeFraisDeCarte(l) && gamme(l)),
+        ...enPlus,
+        ...fraisDAvant,
+        ...fraisEnPlus,
+      ],
+      globalDiscountPct: 0,
+      globalDiscountXof: remise > 0 ? remise : undefined,
+      discountLabel: remise > 0 ? r.libelleDeLaRemise : undefined,
+    };
+  } else {
+    /* La pièce garde ses lignes. Son pourcentage se dit en francs sur CE
+       qu'elle portait : il ne mord ni sur la Gamme ni sur les frais de ce
+       passage, et son total d'avant ne bouge pas. */
+    const sansFrais = piece.lines.filter((l) => !estLigneDeFraisDeCarte(l));
+    const sous = piece.lines.reduce((s, l) => s + ligneNetXof(l), 0);
+    const pct = Math.max(0, Math.min(100, piece.globalDiscountPct || 0));
+    const pctEnFrancs = pct > 0 ? sous - Math.round(sous * (1 - pct / 100)) : 0;
+    const xof = pctEnFrancs + (piece.globalDiscountXof ?? 0);
+    lignes = {
+      lines: [...sansFrais, ...enPlus, ...fraisDAvant, ...fraisEnPlus],
+      globalDiscountPct: 0,
+      globalDiscountXof: xof > 0 ? xof : undefined,
+      discountLabel: xof > 0 ? piece.discountLabel : undefined,
+    };
+  }
+  const neuve: Invoice = {
+    ...piece,
+    ...lignes,
+    payments: journal,
+    /* Reflet du PREMIER versement : les écrans qui ne lisent qu'un moyen de
+       paiement continuent de dire vrai. */
+    payment: premier?.method ?? piece.payment,
+    cashbox: premier?.cashbox ?? piece.cashbox,
+    avoirXof: ((piece.avoirXof ?? 0) + f(r.avoirXof ?? 0)) || undefined,
+    depositCreditXof: ((piece.depositCreditXof ?? 0) + f(r.acompteXof ?? 0)) || undefined,
+    tipXof: ((piece.tipXof ?? 0) + f(r.pourboireXof ?? 0)) || undefined,
+    fx: r.fx ?? piece.fx,
+    ...(r.note !== undefined ? { note: r.note || undefined } : {}),
+    ...(r.apptId ? { apptId: r.apptId } : {}),
+  };
+  /* LE STATUT SUIT L'ARGENT, IL NE LE DÉCIDE PAS — au franc. */
+  return { ...neuve, status: invoiceSoldee(neuve) ? 'payée' : 'envoyée' };
+}
+
+/** L'ACOMPTE À MONTER SUR LA PIÈCE : vérifié, et pas encore sur elle. Une
+    fois, jamais deux (`acompteDejaSurLaPiece`, la garde de « Terminer et
+    régler »). Sans pièce, il monte sur la neuve. */
+export const lAcompteAMonter = (
+  a: Pick<Appointment, 'depositXof' | 'depositConfirmed'>,
+  piece: Invoice | null | undefined,
+): number => (a.depositConfirmed && f(Number(a.depositXof) || 0) > 0 && !acompteDejaSurLaPiece(piece) ? f(Number(a.depositXof) || 0) : 0);
+
+/** ÉCRIRE LA PIÈCE REPRISE : elle REMPLACE celle qui porte son identifiant,
+    jamais une seconde à côté. Absente (effacée entre la lecture et
+    l'écriture), elle s'écrit une fois : l'argent n'est jamais perdu. */
+export function verseSurLaPiece<P extends { id: string }>(prev: readonly P[], piece: P): P[] {
+  return prev.some((x) => x.id === piece.id) ? prev.map((x) => (x.id === piece.id ? piece : x)) : [piece, ...prev];
+}
+
+/** LA NOTE D'UN VERSEMENT DE LA GAMME : c'est elle que lisent le carnet
+    (`argentHorsDuCarnet`) et les commissions produit. */
+export const NOTE_DE_LA_GAMME = 'Gamme, produits emportés';
+
+/** LA GAMME SUR SON PROPRE VERSEMENT, SUR UNE PIÈCE REPRISE (3 décembre 2026,
+    V3) : comme dans la fenêtre, l'argent des produits ne se lit pas comme
+    celui du rituel. Sinon, tant que le rituel doit encore, la pièce porte
+    plus que le carnet, et « Inscrire au carnet » compterait les flacons
+    comme un règlement du rituel. Le rituel se paie d'abord (le carnet prend
+    les premiers versements) : la Gamme se taille dans les DERNIERS versements
+    d'argent, ni acompte, ni avoir, ni frais de carte. Un versement taillé
+    garde sa trace ; sa part de Gamme, un identifiant neuf et la note. */
+export function separeLaGamme(versements: readonly InvoicePayment[], gammeXof: number, nouvelId: () => string): InvoicePayment[] {
+  let reste = f(gammeXof);
+  const out: InvoicePayment[][] = versements.map((v) => [v]);
+  for (let i = versements.length - 1; i >= 0 && reste > 0; i--) {
+    const v = versements[i];
+    if (v.method === 'Acompte' || v.method === 'Avoir' || estVersementDeFraisDeCarte(v) || /^Gamme\b/.test(v.note ?? '')) continue;
+    const m = Math.min(reste, f(v.amountXof));
+    if (m <= 0) continue;
+    reste -= m;
+    if (m === f(v.amountXof)) {
+      out[i] = [{ ...v, note: v.note ? `${NOTE_DE_LA_GAMME} · ${v.note}` : NOTE_DE_LA_GAMME }];
+      continue;
+    }
+    const { trace: _trace, note: _note, id: _id, ...sansTrace } = v;
+    out[i] = [{ ...v, amountXof: f(v.amountXof) - m }, { ...sansTrace, id: nouvelId(), amountXof: m, note: NOTE_DE_LA_GAMME }];
+  }
+  return out.flat();
+}
+
 /** « MARQUER PAYÉE » : la pièce passe payée PAR UN VERSEMENT, daté du jour où
     l'argent entre, à la caisse choisie, du reste dû et de lui seul. Les
-    versements déjà reçus restent tels quels. */
+    versements déjà reçus restent tels quels. Depuis le 3 décembre 2026 (V3),
+    une enveloppe de la reprise : la même règle écrit le journal. */
 export function soldeDeLaPiece(
   inv: Invoice,
   v: { id: string; jour: string; moyen: PaymentMethod; caisse?: string; time?: string; encaissePar?: string; trace?: TraceDuMoyen;
     /** Reçu en devise (Zelle, Interac, Revolut, PayPal, 21 octobre 2026). */
     fx?: { code: string; rate: number; amount: number } },
 ): Pick<Invoice, 'status' | 'payment' | 'payments'> {
-  const deja = invoiceReglements(inv);
   const reste = invoiceResteXof(inv);
-  const payments = reste > 0
-    ? [...deja, {
+  const versements: InvoicePayment[] = reste > 0
+    ? [{
       id: v.id, date: v.jour, amountXof: reste, method: v.moyen,
       ...(v.caisse ? { cashbox: v.caisse } : {}),
       ...(v.time ? { time: v.time } : {}),
@@ -316,8 +482,10 @@ export function soldeDeLaPiece(
       ...(v.trace ? { trace: v.trace } : {}),
       ...(v.fx ? { fx: v.fx } : {}),
     }]
-    : deja;
-  return { status: 'payée', payment: v.moyen, payments };
+    : [];
+  const reprise = repriseDeLaPiece(inv, { lignesDuRituel: null, versements });
+  /* Le reste versé, la pièce est soldée : « payée », au moyen choisi. */
+  return { status: reprise.status, payment: v.moyen, payments: reprise.payments };
 }
 
 /** Le bouton attend sa caisse quand la branche en a. */

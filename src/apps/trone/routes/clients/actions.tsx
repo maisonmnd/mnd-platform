@@ -71,7 +71,8 @@ import { mndPayOuvert, useSaitTapGo } from '../../../../shared/mnd-pay';
 import { useEnvoiDeLaPiece } from '../vente/envoi-de-la-piece';
 import { ditLaPiecePartie, pieceDejaPartie } from '../../../../shared/une-piece-un-message-pur';
 import { rdvsDuFoyerLeJour } from '../../../../shared/facture-du-foyer-pur';
-import { argentHorsDuCarnet, versementsAInscrireAuCarnet } from '../../../../shared/caisse-du-versement';
+import { argentHorsDuCarnet, inscritAuCarnet } from '../../../../shared/caisse-du-versement';
+import { acompteDejaSurLaPiece, lignesDuRituel, remiseDuRituelSurLaPiece } from '../vente/caisse/lignes-du-rituel-pur';
 import { ditCeQuiManque, familleDeTrace, traceAEcrire, traceSuffit, type TraceDuMoyen } from '../../../../shared/trace-du-moyen-pur';
 import { ChampsDeLaTrace } from '../vente/TraceDuMoyen';
 import { NOTE_FRAIS_DE_CARTE, estLigneDeFraisDeCarte, fraisDeCarteXof, ligneDesFraisDeCarte, tauxDit } from '../../../../shared/frais-de-carte-pur';
@@ -1759,26 +1760,15 @@ export function PayAppointmentModal({ appt: apptEntrant, onClose, onRetour, init
      le rituel d'Annick A.) : on ne l'encaisse pas une seconde fois, on
      l'inscrit au carnet d'un geste. */
   const horsCarnet = due > 0 ? argentHorsDuCarnet(appt, pieceDuRituelOuverte) : 0;
+  /* Le geste vit dans shared/caisse-du-versement (`inscritAuCarnet`) depuis
+     le 3 décembre 2026 (Portes, V3) : la vente de la Caisse fait le même. */
   const inscrisAuCarnet = () => {
     if (!pieceDuRituelOuverte) return;
     const piece = pieceDuRituelOuverte;
-    const aInscrire = versementsAInscrireAuCarnet(appt, piece);
-    if (aInscrire.length === 0) return;
-    const somme = aInscrire.reduce((s, p) => s + p.amountXof, 0);
-    appointmentsStore.set((prev) => prev.map((a) => (a.id === appt.id
-      ? {
-          ...a,
-          invoiceId: a.invoiceId ?? piece.id,
-          paidXof: (a.paidXof ?? 0) + somme,
-          payments: [...(a.payments ?? []), ...aInscrire.map((p) => ({
-            id: p.id, amountXof: p.amountXof, date: p.date, method: p.method,
-            /* Son heure suit la copie (P5, L15, 2 décembre 2026). */
-            ...(p.time ? { time: p.time } : {}),
-            ...(p.cashbox ? { cashbox: p.cashbox } : {}), invoiceId: piece.id,
-          }))],
-        }
-      : a)));
-    toast(`${fmtMoney(somme, currency)} inscrits au carnet : la facture ${piece.number} et le rendez-vous disent maintenant la même chose.`);
+    const inscrit = inscritAuCarnet(appt, piece);
+    if (!inscrit) return;
+    appointmentsStore.set((prev) => prev.map((a) => (a.id === appt.id ? (inscritAuCarnet(a, piece)?.rdv ?? a) : a)));
+    toast(`${fmtMoney(inscrit.sommeXof, currency)} inscrits au carnet : la facture ${piece.number} et le rendez-vous disent maintenant la même chose.`);
   };
 
   /* Corriger QUAND et COMMENT — jamais COMBIEN. La correction va sur la pièce
@@ -1830,7 +1820,6 @@ export function PayAppointmentModal({ appt: apptEntrant, onClose, onRetour, init
          VISIBLE (globalDiscountXof) — lisible à tout moment, plutôt que de raboter
          chaque ligne. Cas inverse rare (net > prix pleins) : on répartit pour coller. */
       const svcWeights = services.map((sv) => personalPriceXof(sv, pricing));
-      const grossSum = svcWeights.reduce((s, w) => s + w, 0);
       /* L'ACOMPTE N'EST CONSOMME QU'UNE FOIS — a la PREMIERE facture du rituel.
          Il etait jusqu'ici reporte sur chaque reglement partiel suivant, ce qui
          faisait disparaitre le second versement du registre de caisse. */
@@ -1838,8 +1827,7 @@ export function PayAppointmentModal({ appt: apptEntrant, onClose, onRetour, init
          quand elle a déclaré avoir terminé, le Trône a déjà monté son acompte
          sur la pièce (`useLaFinDuRituel`). Encaissée ensuite au comptoir, la
          pièce ne le reçoit pas une seconde fois. */
-      const acompteDejaSurLaPiece = !!pieceDuRituelOuverte && invoiceReglements(pieceDuRituelOuverte).some((v) => v.method === 'Acompte');
-      const depositCredit = depositReceived && alreadyPaid === 0 && !acompteDejaSurLaPiece ? deposit : 0;
+      const depositCredit = depositReceived && alreadyPaid === 0 && !acompteDejaSurLaPiece(pieceDuRituelOuverte) ? deposit : 0;
 
       /* CE QUE LA FACTURE PORTE. `settleTotal` est le seul RESTE encaisse ce
          coup-ci ; la facture doit valoir en plus l'acompte qu'elle consomme,
@@ -1866,54 +1854,19 @@ export function PayAppointmentModal({ appt: apptEntrant, onClose, onRetour, init
 
          Les prestations se détaillent donc TOUJOURS, à leur prix plein, et
          l'écart avec le net du rituel se lit en remise globale — jamais en
-         rabotant les lignes. */
-      const lignesDuRituel = (): InvoiceLine[] => {
-        if (services.length === 0) return [ligneFacture(nomForfait || apptLabel(appt, byId), net)];
-        /* LE TIERS DU MOMENT SE FACTURE EN UNE LIGNE (7 novembre 2026) : « Le
-           Moment se paie en 3 fois ». Ventilé sur les prix pleins des gestes,
-           il se lirait comme un Moment remisé des deux tiers : or le tiers est
-           une part d'un prix entier, jamais une remise. Sa pièce porte donc
-           une ligne, au montant du tiers, et aucune remise globale. */
-        if (appt.momentEnTrois) return [ligneFacture(nomForfait || apptLabel(appt, byId), net)];
-        /* LA REMISE DE LIGNE RESTE SUR SA LIGNE — 18 août 2026 : « je dois
-           voir la remise de 20 000 F sur la ligne de la prestation, avec les
-           60 000 F barrés ». Elle était fondue dans la remise globale de la
-           pièce : le total tombait juste, mais la ligne mentait par omission —
-           on ne savait plus QUELLE prestation portait le geste. La ligne porte
-           donc son prix plein ET sa remise ; seule la part restante (forfait,
-           geste global) va à la remise globale. */
-        /* L'index vient de `serviceIds`, pas de `services` — même garde que
-           dans `alignerFacturesDuRituel` : les deux divergent dès qu'une fiche
-           a quitté le catalogue, et la remise irait au geste voisin. */
-        const posRituel = services.map((sv) => appt.serviceIds.indexOf(sv.id));
-        const l = services.map((sv, idx) => {
-          const ligne = ligneFacture(sv.name, svcWeights[idx]);
-          const r = remiseDeLigne(appt, posRituel[idx] >= 0 ? posRituel[idx] : idx);
-          if (r.pct > 0) ligne.discountPct = r.pct;
-          if (r.xof > 0) ligne.discountXof = r.xof;
-          /* CE QUE LE FORFAIT CONTIENT, GRAVÉ SUR LA PIÈCE — 4 septembre 2026.
-             « Il faut traduire et sur le RDV et sur la facture » (Yéman). Le
-             contenu est ÉCRIT, jamais relu au catalogue : c'est la même règle
-             que les prix d'époque. Changer le forfait dans six mois ne doit
-             pas réécrire ce qu'une cliente a acheté aujourd'hui. */
-          const dedans = (sv.includes?.length ?? 0) > 0
-            ? detailDuForfait(sv, byId, (x) => fmtMoney(x, currency), ligne.unitXof, pricing.lockCount)
-            : [];
-          if (dedans.length > 0) ligne.detail = dedans;
-          return ligne;
-        });
-        /* Cas rare : le net dépasse la somme des prix pleins (montant convenu
-           au-dessus du barème). On l'ajoute en clair plutôt que de gonfler les
-           lignes — même geste que `alignerFacturesDuRituel`. */
-        if (net > grossSum) l.push(ligneFacture('Ajustement · prix consenti ce jour-là', net - grossSum));
-        return l;
-      };
-      const lines = lignesDuRituel();
+         rabotant les lignes. La règle vit dans `vente/caisse/lignes-du-rituel-pur`
+         depuis le 3 décembre 2026 (Portes, V3) : la vente de la Caisse écrit
+         la même pièce par elle quand elle reprend un rituel. */
+      const lines = lignesDuRituel({
+        services, serviceIds: appt.serviceIds, pleinsXof: svcWeights,
+        remiseDe: (i) => remiseDeLigne(appt, i), moment: !!appt.momentEnTrois,
+        nomForfait, libelle: apptLabel(appt, byId), netXof: net,
+        detailDe: (sv, unitXof) => detailDuForfait(sv, byId, (x) => fmtMoney(x, currency), unitXof, pricing.lockCount),
+      });
       /* La remise GLOBALE se mesure contre le net des LIGNES — les remises de
          ligne étant déjà écrites sur elles, ne la mesurer que contre les prix
          pleins les compterait deux fois. */
-      const netDesLignes = lines.reduce((s, l) => s + ligneNetXof(l), 0);
-      const detailRemise = services.length > 0 && netDesLignes > net ? netDesLignes - net : 0;
+      const detailRemise = remiseDuRituelSurLaPiece(lines, services.length > 0, net);
 
       /* ── LA GAMME REJOINT LA PIÈCE ────────────────────────────────
          APRÈS le calcul de la remise globale, et c'est tout le piège : cette
