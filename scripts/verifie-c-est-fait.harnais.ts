@@ -117,7 +117,12 @@ vrai('C3 Aujourd’hui : chaque ligne montre son geste (« Répondre »…), plu
   ligne.includes('onClick={() => fais(a)}>{a.geste.libelle}</button>') && !/<span className="tra-auj__geste">[\s\S]*Je m’en occupe/.test(ligne));
 vrai('C4 … et « C’est fait », pour ce qui se range et pour une demande', ligne.includes("(seRange(a) || (a.sorte === 'demande' && !!a.dossierId))") && ligne.includes('data-auj="c-est-fait" onClick={() => range(a)}'));
 vrai('C5 … une demande se clôt « Tout est fait », le reste se range', auj.includes("closLeDossier(d, 'fait', ctx);") && auj.includes('cestFait(a, ctx.moi);'));
-vrai('C6 … « Annuler » rouvre la demande ou rend la ligne', auj.includes('if (d) rouvreLeDossier(d, ctx);') && auj.includes('} else pasEncoreFait(rangee.cle);'));
+/* 3 décembre 2026 : « Annuler » vaut aussi pour « Tout ranger » (A07), d'où les listes. */
+vrai('C6 … « Annuler » rouvre la demande ou rend la ligne (et toutes celles de « Tout ranger »)',
+  auj.includes('if (d) rouvreLeDossier(d, ctx);') && auj.includes('for (const cle of rangee.cles) pasEncoreFait(cle);'));
+vrai('C6 bis « Tout ranger » passe par un oui, range ce qui se range, clôt les demandes anciennes',
+  auj.includes('data-auj="tout-ranger-oui" onClick={rangeTout}') && auj.includes('for (const a of vue.anciennes) {') && auj.includes('const r = rangeUne(a);')
+  && /function rangeUne|const rangeUne = \(a: Action\)[\s\S]*closLeDossier\(d, 'fait', ctx\);[\s\S]*cestFait\(a, ctx\.moi\);/.test(auj));
 vrai('C7 … « Je m’en occupe » reste à toute l’équipe, sous « À attribuer »',
   auj.includes('{sePrend(a) && (direction || libre || aMoi) && (direction || moi)') && auj.includes('{direction && noms.filter'));
 const dem = lis('src/apps/trone/routes/clients/Demandes.tsx');

@@ -26,7 +26,7 @@ import { marquerAppelFait } from '../../../shared/appels';
 import { RdvModal, type RdvInitial } from '../routes/clients/_shared';
 import { useActions } from '../prochaine-action/useActions';
 import { useDossiers } from '../prochaine-action/useDossiers';
-import { aTraiterPourMoi } from '../../../shared/aujourdhui-pur';
+import { aTraiterPourTous } from '../../../shared/aujourdhui-pur';
 import { pastilleDesDemandes } from '../../../shared/dossiers-pur';
 import { gardeLeDossier, rdvsDeLaCliente } from '../prochaine-action/rendez-vous-du-dossier';
 import { RdvFoyerHote } from '../routes/clients/RdvFoyer';
@@ -649,7 +649,8 @@ export default function Shell() {
      C02) : Aujourd'hui compte ce qui est à traiter POUR MOI (les miennes et ce
      que personne n'a pris) ; Demandes, les dossiers où la Maison doit agir. */
   const actionsDuShell = useActions();
-  const nAujourdhui = aTraiterPourMoi(actionsDuShell, staff?.name ?? undefined, Date.now());
+  /* 3 décembre 2026 (A06, « tout le monde voit tout ») : la pastille compte pour tous. */
+  const nAujourdhui = aTraiterPourTous(actionsDuShell, Date.now());
   const dossiersDuShell = useDossiers();
   /* Une seule règle : celle de la rubrique Demandes (lot 3). */
   const nDemandes = pastilleDesDemandes(dossiersDuShell);

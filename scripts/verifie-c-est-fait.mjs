@@ -53,10 +53,10 @@ const PANNES = [
   ['un dossier ne avant sa consultation s efface et renait', DOSSIERS, ' || /^dem-(cons|visio)-/.test(id);', ';'],
   ['les lecteurs d avant voient la supprimee', DOSSIERS, '    ...(d.archiveeLe ? {} : { archiveeLe: le }),\n', ''],
   ['la liste commune garde les faites', 'src/apps/trone/prochaine-action/useActions.ts', ', prisesDesBoites), faites, maintenant);', ', prisesDesBoites), {}, maintenant);'],
+  /* 3 décembre 2026 (deux colonnes) : le bouton de la ligne est discret ; le plein est celui de la priorité. */
   ['Aujourd hui remet Je m en occupe a la place du geste', AUJ,
-    '<button type="button" className="tra-auj__btn tra-auj__btn--plein" onClick={() => fais(a)}>{a.geste.libelle}</button>',
-    '{libre && moi ? <button type="button" onClick={() => prendsLAction(a, moi)}>Je m’en occupe</button> : <button type="button" className="tra-auj__btn tra-auj__btn--plein" onClick={() => fais(a)}>{a.geste.libelle}</button>}'],
-  ['une demande close autrement que tout est fait', AUJ, "closLeDossier(d, 'fait', ctx);", "closLeDossier(d, 'autre', ctx);"],
+    '<button type="button" className="tra-auj__btn" onClick={() => fais(a)}>{a.geste.libelle}</button>',
+    '{libre && moi ? <button type="button" onClick={() => prendsLAction(a, moi)}>Je m’en occupe</button> : <button type="button" className="tra-auj__btn" onClick={() => fais(a)}>{a.geste.libelle}</button>}'],  ['une demande close autrement que tout est fait', AUJ, "closLeDossier(d, 'fait', ctx);", "closLeDossier(d, 'autre', ctx);"],
   ['Demandes perd Supprimer sur la ligne', 'src/apps/trone/routes/clients/Demandes.tsx', ' data-tdm="supprimer" onClick={() => void supprime(d)}', ' onClick={() => navigate(VERS.demande(d.id))}'],
   ['supprimer efface tout, meme ce qui renaitrait', 'src/apps/trone/prochaine-action/gestes-du-dossier.ts', 'if (seSupprimeEnMarquant(d.id, ligne)) {', 'if (false) {'],
 ];

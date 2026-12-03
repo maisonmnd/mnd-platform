@@ -1,64 +1,109 @@
-/* ══ AUJOURD'HUI · 1er décembre 2026 (« La prochaine action », lot 1) ══════
-   Cormorant 300 pour les titres et les grands chiffres, Jost pour le reste ;
-   rayons 2 à 4 px ; le cuivre en accent (boutons, filets) ; « À attribuer »
-   en brique ; au téléphone, les mêmes lignes empilées, le bouton sous le
-   pouce, sans défilement de côté. */
+/* ══ AUJOURD'HUI · 1er décembre 2026 (« La prochaine action », lot 1), EN DEUX
+   COLONNES depuis le 3 décembre 2026 (maquette 1qepoLwBW4RuxayfYp3Je4) ══════
+   Cormorant 300 pour les titres, les comptes et les heures, Jost pour le
+   reste ; rayons 2 à 4 px ; le cuivre en accent : UN seul bouton plein, celui
+   de la priorité ; la brique ne se dit qu'au retard ; au téléphone, la
+   journée se replie au-dessus de la liste, le bouton reste sous le pouce. */
 
-.tra-auj { display: flex; flex-direction: column; gap: 26px; min-width: 0; }
+.tra-auj { display: flex; flex-direction: column; gap: 22px; min-width: 0; }
 
 .tra-auj__tete { display: flex; align-items: flex-end; justify-content: space-between; gap: 16px; flex-wrap: wrap; }
 .tra-auj__date { margin: 0; font-size: 11.5px; font-weight: 500; letter-spacing: .2em; text-transform: uppercase; color: var(--copper-700); }
 .tra-auj__titre { margin: 4px 0 0; font-family: var(--font-serif); font-weight: 300; font-size: 44px; line-height: 1; color: var(--color-indigo); }
 .tra-auj__outils { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
 
-.tra-auj__bascule { display: inline-flex; border: 1px solid var(--hairline); border-radius: 3px; overflow: hidden; }
-.tra-auj__bascule button {
-  font: inherit; font-size: 13px; padding: 8px 14px; min-height: 38px; border: 0; background: transparent;
-  color: var(--ink-soft); cursor: pointer; transition: background .2s ease, color .2s ease;
+/* LES DEUX COLONNES : à gauche ce qu'il y a à traiter, à droite la journée puis la Maison. */
+.tra-auj__deux {
+  display: grid; grid-template-columns: minmax(0, 1.45fr) minmax(0, 1fr); gap: 12px 20px; align-items: start; min-width: 0;
+  grid-template-areas: "tg tj" "prio journee" "chips journee" "liste journee" "ancien tm" ". maison";
 }
-.tra-auj__bascule button + button { border-left: 1px solid var(--hairline); }
-.tra-auj__bascule button.est-choisi { background: var(--color-indigo); color: var(--color-ivoire); }
-
-.tra-auj__chiffres { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px; }
-.tra-auj__chiffres > div {
-  display: flex; align-items: baseline; gap: 10px; padding: 14px 16px; border: 1px solid var(--hairline);
-  border-radius: 3px; background: var(--surface-card); min-width: 0;
-}
-.tra-auj__chiffres b { font-family: var(--font-serif); font-weight: 300; font-size: 40px; line-height: 1; color: var(--color-indigo); }
-.tra-auj__chiffres span { font-size: 13.5px; color: var(--ink-soft); }
-.tra-auj__chiffres > div.est-retard { border-color: var(--color-brique); }
-.tra-auj__chiffres > div.est-retard b { color: var(--color-brique); }
-
-.tra-auj__bloc { display: flex; flex-direction: column; gap: 10px; min-width: 0; }
-.tra-auj__sur { margin: 0; font-family: var(--font-sans); font-size: 11.5px; font-weight: 500; letter-spacing: .2em; text-transform: uppercase; color: var(--copper-700); }
+.tra-auj__deux.sans-maison { grid-template-areas: "tg tj" "prio journee" "chips journee" "liste journee" "ancien journee"; }
+.tra-auj__col-t { display: flex; align-items: baseline; gap: 10px; min-width: 0; min-height: 32px; }
+.tra-auj__col-t.est-gauche { grid-area: tg; }
+.tra-auj__col-t.est-droite { grid-area: tj; }
+.tra-auj__col-t.est-maison { grid-area: tm; margin-top: 8px; }
+.tra-auj__h { margin: 0; font-family: var(--font-serif); font-weight: 300; font-size: 26px; line-height: 1.1; color: var(--color-indigo); }
+.tra-auj__h--bouton { font: inherit; font-family: var(--font-serif); font-weight: 300; font-size: 26px; padding: 0; border: 0; background: none; cursor: pointer; text-align: left; }
+.tra-auj__h--bouton::after { content: ' ›'; font-size: 20px; color: var(--copper-700); }
+.tra-auj__h--bouton[aria-expanded="true"]::after { content: ' ⌄'; }
+.tra-auj__cpt { font-family: var(--font-serif); font-weight: 300; font-size: 26px; line-height: 1; color: var(--copper-700); font-variant-numeric: tabular-nums; }
+.tra-auj__mot { margin-left: auto; font-size: 12.5px; color: var(--ink-soft); text-align: right; }
+.tra-auj__mot.est-retard { color: var(--color-brique); }
+.tra-auj__zone { display: flex; flex-direction: column; gap: 10px; min-width: 0; }
+.tra-auj__zone[data-auj="a-traiter"] { grid-area: liste; }
+.tra-auj__anciennes-zone { grid-area: ancien; }
+.tra-auj__journee { grid-area: journee; }
+.tra-auj__maison-zone { grid-area: maison; }
 .tra-auj__rien { margin: 0; font-size: 13.5px; color: var(--ink-soft); }
 
-.tra-auj__liste { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; border-top: 1px solid var(--hairline); }
-.tra-auj__ligne {
-  display: grid; grid-template-columns: 132px minmax(0, 1.1fr) minmax(0, 1.6fr) 112px auto;
-  align-items: center; gap: 14px; padding: 12px 4px; border-bottom: 1px solid var(--hairline); min-width: 0;
+/* LA PRIORITÉ : une ligne indigo, pas un bandeau ; le seul bouton plein. */
+.tra-auj__prio {
+  grid-area: prio; display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 6px 14px; align-items: center;
+  background: var(--color-indigo); color: var(--color-ivoire); border-radius: 3px; padding: 12px 16px; min-width: 0;
 }
-.tra-auj__quand { font-size: 12.5px; color: var(--ink-soft); }
-.tra-auj__ligne.est-retard .tra-auj__quand { color: var(--color-brique); font-weight: 500; }
-.tra-auj__heure { font-family: var(--font-serif); font-weight: 300; font-size: 22px; color: var(--color-indigo); }
-.tra-auj__qui { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+.tra-auj__prio--rien { display: block; margin: 0; font-size: 13.5px; }
+.tra-auj__prio-txt { min-width: 0; display: flex; flex-direction: column; gap: 2px; }
+.tra-auj__prio-sur { margin: 0; font-size: 11px; font-weight: 500; letter-spacing: .18em; text-transform: uppercase; color: var(--indigo-200, #A7ACC9); }
+.tra-auj__prio-qui { margin: 0; font-size: 16px; font-weight: 500; display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 8px; }
+.tra-auj__prio-qui small { font-weight: 400; font-size: 12.5px; color: var(--indigo-200, #A7ACC9); }
+.tra-auj__prio-nom { font: inherit; font-weight: 500; color: inherit; padding: 0; border: 0; background: none; cursor: pointer; text-align: left; }
+button.tra-auj__prio-nom:hover { text-decoration: underline; text-decoration-color: var(--color-copper); text-underline-offset: 3px; }
+.tra-auj__prio-raison { margin: 0; font-size: 13.5px; color: rgba(246, 241, 231, .86); overflow-wrap: anywhere; }
+.tra-auj__prio-raison b { font-weight: 500; color: var(--color-ivoire); }
+.tra-auj__prio-gestes { display: flex; flex-direction: column; gap: 6px; align-items: stretch; }
+
+/* LES CHIPS : « Toutes » d'abord, chacune avec son compte ; la brique au compte quand il y a du retard. */
+.tra-auj__chips { grid-area: chips; display: flex; flex-wrap: wrap; gap: 6px; }
+.tra-auj__chips button {
+  font: inherit; font-size: 12.5px; padding: 4px 12px; min-height: 30px; border: 1px solid var(--hairline); border-radius: 15px;
+  background: transparent; color: var(--ink-soft); cursor: pointer; display: inline-flex; align-items: baseline; gap: 6px;
+  transition: background .2s ease, color .2s ease;
+}
+.tra-auj__chips button b { font-weight: 500; color: var(--ink-soft); font-variant-numeric: tabular-nums; }
+.tra-auj__chips button.a-du-retard b { color: var(--color-brique); }
+.tra-auj__chips button[aria-pressed="true"] { background: var(--color-indigo); border-color: var(--color-indigo); color: var(--color-ivoire); }
+.tra-auj__chips button[aria-pressed="true"] b { color: var(--indigo-200, #A7ACC9); }
+
+/* LA LISTE : chaque ligne a la même structure. */
+.tra-auj__liste-cadre { border: 1px solid var(--hairline); border-radius: 3px; background: var(--surface-card); display: flex; flex-direction: column; min-width: 0; }
+.tra-auj__liste { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; min-width: 0; }
+.tra-auj__ligne {
+  display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.3fr) auto;
+  align-items: center; gap: 4px 14px; padding: 10px 14px; border-top: 1px solid var(--hairline); min-width: 0; min-height: 60px;
+}
+.tra-auj__ligne:first-child { border-top: 0; }
+.tra-auj__qui { display: flex; flex-direction: column; gap: 1px; min-width: 0; }
 .tra-auj__nom {
   font: inherit; font-size: 14.5px; font-weight: 500; color: var(--color-indigo); text-align: left; padding: 0;
   border: 0; background: none; cursor: pointer; overflow-wrap: anywhere;
 }
 button.tra-auj__nom:hover { text-decoration: underline; text-decoration-color: var(--color-copper); text-underline-offset: 3px; }
-.tra-auj__offre { font-size: 12px; color: var(--ink-soft); }
-.tra-auj__quoi { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
-.tra-auj__quoi b { font-weight: 500; font-size: 14px; color: var(--ink); }
-.tra-auj__quoi span { font-size: 12.5px; color: var(--ink-soft); overflow-wrap: anywhere; }
-.tra-auj__resp { position: relative; font-size: 13px; color: var(--ink); min-width: 0; }
-.tra-auj__resp .est-libre, .tra-auj__qui-le-tient.est-libre { color: var(--color-brique); font-weight: 500; }
-.tra-auj__qui-le-tient {
-  font: inherit; font-size: 13px; padding: 4px 8px; border: 1px dashed var(--hairline); border-radius: 2px;
-  background: transparent; color: var(--ink); cursor: pointer;
+.tra-auj__offre { font-size: 11px; letter-spacing: .1em; text-transform: uppercase; color: var(--ink-soft); }
+.tra-auj__sit { display: flex; flex-direction: column; gap: 1px; min-width: 0; }
+.tra-auj__quoi { font-size: 13px; color: var(--ink); overflow-wrap: anywhere; }
+.tra-auj__quoi b { font-weight: 500; }
+.tra-auj__quoi > span { color: var(--ink-soft); }
+.tra-auj__quand { font-size: 12px; color: var(--ink-soft); }
+.tra-auj__quand.est-retard { color: var(--color-brique); font-weight: 600; }
+.tra-auj__quand .tra-auj__tient, .tra-auj__quand .tra-auj__libre { color: var(--ink-soft); font-weight: 400; }
+.tra-auj__geste { position: relative; display: flex; justify-content: flex-end; align-items: center; gap: 6px; }
+.tra-auj__pil { display: inline-block; font-size: 11.5px; border-radius: 2px; padding: 1px 7px; background: var(--indigo-50); color: var(--color-indigo); white-space: nowrap; vertical-align: middle; }
+.tra-auj__pil.est-ok { background: #E2EEE5; color: #2E6B4E; }
+.tra-auj__pil.est-faire { background: var(--copper-100, #F1DDC9); color: var(--copper-700); }
+.tra-auj__pil.est-gris { background: transparent; color: var(--ink-soft); border: 1px solid var(--hairline); }
+
+/* « VOIR LES N AUTRES » : le pied de la liste. */
+.tra-auj__plus {
+  font: inherit; font-size: 12px; font-weight: 500; letter-spacing: .08em; text-transform: uppercase; text-align: left;
+  padding: 10px 14px; border: 0; border-top: 1px solid var(--hairline); background: transparent; color: var(--copper-700); cursor: pointer; border-radius: 0 0 3px 3px;
 }
+.tra-auj__plus:hover { background: var(--indigo-50); }
+.tra-auj__plus::after { content: ' ›'; }
+.tra-auj__plus[aria-expanded="true"]::after { content: ' ⌄'; }
+
+/* LE MENU « ··· » : « C'est fait », « Je m'en occupe », « Confier à », « À attribuer ». */
 .tra-auj__confier {
-  position: absolute; z-index: 30; top: calc(100% + 4px); left: 0; min-width: 180px; max-width: 70vw;
+  position: absolute; z-index: 30; top: calc(100% + 4px); right: 0; min-width: 190px; max-width: 70vw;
   display: flex; flex-direction: column; padding: 4px; background: var(--surface-card);
   border: 1px solid var(--hairline); border-radius: 3px; box-shadow: var(--shadow-md);
   animation: tra-auj-fondu .18s ease-out;
@@ -66,60 +111,79 @@ button.tra-auj__nom:hover { text-decoration: underline; text-decoration-color: v
 .tra-auj__confier button { font: inherit; font-size: 13px; text-align: left; padding: 8px 10px; border: 0; background: none; cursor: pointer; border-radius: 2px; color: var(--ink); }
 .tra-auj__confier button:hover { background: var(--indigo-50); }
 .tra-auj__confier button.est-rendre { color: var(--color-brique); }
-.tra-auj__geste { display: flex; justify-content: flex-end; gap: 8px; }
+
 /* « C'EST FAIT » (2 décembre 2026) : la ligne rangée se dit un instant, avec « Annuler ». */
 .tra-auj__rangee {
-  display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 8px 12px;
+  display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 8px 12px; margin: 0;
   border: 1px solid var(--hairline); border-radius: 3px; background: var(--indigo-50); font-size: 13px; color: var(--ink);
   animation: tra-auj-fondu .18s ease-out;
 }
 .tra-auj__rangee button { font: inherit; font-size: 13px; font-weight: 500; color: var(--color-indigo); background: none; border: 0; padding: 4px 2px; cursor: pointer; text-decoration: underline; text-decoration-color: var(--color-copper); text-underline-offset: 3px; }
 
+/* LES BOUTONS : discrets dans les listes ; plein pour la priorité seule. */
 .tra-auj__btn {
-  font: inherit; font-size: 13px; font-weight: 500; padding: 8px 14px; min-height: 38px; white-space: nowrap;
+  font: inherit; font-size: 12.5px; font-weight: 500; padding: 6px 12px; min-height: 34px; white-space: nowrap;
   border: 1px solid var(--hairline); border-radius: 3px; background: transparent; color: var(--color-indigo);
   cursor: pointer; transition: background .2s ease, border-color .2s ease;
 }
 .tra-auj__btn:hover { background: var(--indigo-50); }
-.tra-auj__btn:focus-visible, .tra-auj__nom:focus-visible, .tra-auj__bascule button:focus-visible { outline: 2px solid var(--color-copper); outline-offset: 2px; }
-.tra-auj__btn--plein { background: var(--copper-600); border-color: var(--copper-600); color: #FFF8EF; }
+.tra-auj__btn:focus-visible, .tra-auj__nom:focus-visible, .tra-auj__chips button:focus-visible, .tra-auj__plus:focus-visible, .tra-auj__h--bouton:focus-visible { outline: 2px solid var(--color-copper); outline-offset: 2px; }
+.tra-auj__btn--plein { background: var(--copper-600); border-color: var(--copper-600); color: #FFF8EF; font-size: 13.5px; padding: 9px 18px; min-height: 38px; }
 .tra-auj__btn--plein:hover { background: var(--copper-700); }
+.tra-auj__btn--nuit { border-color: rgba(246, 241, 231, .4); color: var(--color-ivoire); }
+.tra-auj__btn--nuit:hover { background: rgba(246, 241, 231, .1); }
+.tra-auj__btn--doux { color: var(--ink-soft); }
+.tra-auj__btn--pts { padding: 6px 8px; letter-spacing: .1em; color: var(--ink-soft); }
 
-.tra-auj__deplier {
-  align-self: flex-start; font: inherit; font-size: 11.5px; font-weight: 500; letter-spacing: .2em; text-transform: uppercase;
-  color: var(--copper-700); background: none; border: 0; padding: 4px 0; cursor: pointer;
+/* « PLUS ANCIEN » : replié, avec « Tout ranger » (A07) et son oui. */
+.tra-auj__anciennes {
+  display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; padding: 10px 14px;
+  border: 1px dashed var(--hairline); border-radius: 3px; color: var(--ink-soft); font-size: 13px;
 }
-.tra-auj__deplier::after { content: ' ›'; }
-.tra-auj__deplier[aria-expanded="true"]::after { content: ' ⌄'; }
+.tra-auj__anciennes > b { font-family: var(--font-serif); font-weight: 300; font-size: 22px; color: var(--color-indigo); line-height: 1; }
+.tra-auj__anciennes > .tra-auj__btn:last-child, .tra-auj__confirme { margin-left: auto; }
+.tra-auj__confirme { display: inline-flex; flex-wrap: wrap; align-items: center; gap: 8px; color: var(--ink); }
 
-.tra-auj__maison { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; border-top: 1px solid var(--hairline); }
-.tra-auj__maison li { display: grid; grid-template-columns: 52px minmax(0, 1fr) auto; align-items: center; gap: 12px; padding: 8px 4px; border-bottom: 1px solid var(--hairline); }
-.tra-auj__maison b { font-family: var(--font-serif); font-weight: 300; font-size: 26px; color: var(--color-indigo); }
-.tra-auj__maison span { font-size: 13.5px; color: var(--ink); }
+/* LA JOURNÉE : l'heure en Cormorant, la cliente, l'état en pastille, le maître ; une séance réglée s'éteint. */
+.tra-auj__ligne--rdv { grid-template-columns: 56px minmax(0, 1fr) auto; }
+.tra-auj__heure { font-family: var(--font-serif); font-weight: 300; font-size: 22px; line-height: 1; color: var(--color-indigo); font-variant-numeric: tabular-nums; }
+.tra-auj__ligne--rdv .tra-auj__qui { flex-direction: row; align-items: baseline; gap: 8px; flex-wrap: wrap; }
+.tra-auj__ligne--rdv.est-fini .tra-auj__nom, .tra-auj__ligne--rdv.est-fini .tra-auj__heure, .tra-auj__ligne--rdv.est-fini .tra-auj__quoi { color: var(--ink-soft); }
+.tra-auj__ligne--rdv.est-a-encaisser { box-shadow: inset 3px 0 0 var(--copper-600); }
+
+/* LA MAISON (la direction) : le chiffre devant. */
+.tra-auj__maison { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; }
+.tra-auj__maison li { display: grid; grid-template-columns: 44px minmax(0, 1fr) auto; align-items: center; gap: 12px; padding: 8px 14px; border-top: 1px solid var(--hairline); min-height: 52px; }
+.tra-auj__maison li:first-child { border-top: 0; }
+.tra-auj__maison b { font-family: var(--font-serif); font-weight: 300; font-size: 24px; color: var(--color-indigo); line-height: 1; }
+.tra-auj__maison span { font-size: 13px; color: var(--ink); }
 .tra-auj__maison li.est-ko b, .tra-auj__maison li.est-ko span { color: var(--color-brique); }
 
 @keyframes tra-auj-fondu { from { opacity: 0; } to { opacity: 1; } }
 
-/* AU TÉLÉPHONE (≤ 900 px) : les mêmes lignes, empilées ; le bouton reste sous le pouce. */
+/* AU TÉLÉPHONE (≤ 900 px) : une colonne ; la priorité, la journée repliée, les chips qui glissent, la liste. */
 @media (max-width: 900px) {
-  .tra-auj { gap: 20px; }
+  .tra-auj { gap: 18px; }
   .tra-auj__titre { font-size: 34px; }
-  .tra-auj__chiffres { gap: 8px; }
-  .tra-auj__chiffres > div { flex-direction: column; align-items: flex-start; gap: 2px; padding: 10px 12px; }
-  .tra-auj__chiffres b { font-size: 30px; }
-  .tra-auj__chiffres span { font-size: 12px; }
-  .tra-auj__ligne {
-    grid-template-columns: minmax(0, 1fr) auto;
-    grid-template-areas: "quand resp" "qui qui" "quoi quoi" "geste geste";
-    gap: 6px 10px; padding: 12px 2px;
+  .tra-auj__deux, .tra-auj__deux.sans-maison {
+    grid-template-columns: minmax(0, 1fr); gap: 10px;
+    grid-template-areas: "tg" "prio" "tj" "journee" "chips" "liste" "ancien" "tm" "maison";
   }
-  .tra-auj__quand { grid-area: quand; }
-  .tra-auj__qui { grid-area: qui; }
-  .tra-auj__quoi { grid-area: quoi; }
-  .tra-auj__resp { grid-area: resp; text-align: right; }
-  .tra-auj__confier { left: auto; right: 0; }
-  .tra-auj__geste { grid-area: geste; justify-content: stretch; }
+  .tra-auj__col-t.est-droite { margin-top: 4px; }
+  .tra-auj__prio { grid-template-columns: minmax(0, 1fr); }
+  .tra-auj__prio-gestes { flex-direction: row; }
+  .tra-auj__prio-gestes .tra-auj__btn { flex: 1 1 0; min-height: 44px; }
+  .tra-auj__chips { flex-wrap: nowrap; overflow-x: auto; scrollbar-width: none; padding-bottom: 2px; }
+  .tra-auj__chips::-webkit-scrollbar { display: none; }
+  .tra-auj__chips button { flex: none; }
+  .tra-auj__ligne { grid-template-columns: minmax(0, 1fr) auto; gap: 6px 10px; padding: 12px; }
+  .tra-auj__sit { grid-column: 1 / -1; }
+  .tra-auj__geste { grid-column: 1 / -1; justify-content: stretch; }
   .tra-auj__geste .tra-auj__btn { flex: 1 1 0; min-height: 44px; }
+  .tra-auj__geste .tra-auj__btn--pts { flex: 0 0 auto; }
+  .tra-auj__ligne--rdv { grid-template-columns: 48px minmax(0, 1fr); }
+  .tra-auj__ligne--rdv .tra-auj__sit { grid-column: 2; }
+  .tra-auj__ligne--rdv .tra-auj__geste { grid-column: 1 / -1; }
   .tra-auj__maison li { grid-template-columns: 40px minmax(0, 1fr); }
   .tra-auj__maison li .tra-auj__btn { grid-column: 1 / -1; width: 100%; }
 }

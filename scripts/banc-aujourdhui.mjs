@@ -114,9 +114,14 @@ try {
   await evalue('location.hash = "#/"; location.reload(); true');
   const vu = await jusqua(`!!document.querySelector('[data-auj="ecran"]')`, 40000);
 
-  /* 1. L'entrée. */
-  dit('l entree #/ est Aujourd hui, ses trois chiffres', vu && (await evalue(`document.querySelectorAll('[data-auj="chiffres"] > div').length`)) === 3);
-  dit('« Mes actions » et « Équipe »', (await evalue(`[...document.querySelectorAll('.tra-auj__bascule button')].map((b) => b.textContent).join('|')`)) === 'Mes actions|Équipe');
+  /* 1. L'entrée. 3 décembre 2026, en deux colonnes (maquette 1qepoLwBW4…, A01 à A09) :
+     la priorité (ou « rien à traiter ») et les cinq chips à gauche, la journée à droite ;
+     plus de trois chiffres ni de bascule « Mes actions / Équipe ». */
+  const chips = await evalue(`[...document.querySelectorAll('[data-auj="filtres"] button span')].map((s) => s.textContent)`);
+  dit('l entree #/ est Aujourd hui : la priorite et les cinq chips', vu && !!(await evalue(`!!document.querySelector('[data-auj="priorite"]')`))
+    && JSON.stringify(chips) === JSON.stringify(['Toutes', 'Messages', 'Demandes et devis', 'Paiements', 'Relances']), JSON.stringify(chips));
+  dit('... plus de bascule ni de trois chiffres ; la journee a droite', !(await evalue(`!!document.querySelector('.tra-auj__bascule') || !!document.querySelector('[data-auj="chiffres"]')`))
+    && await evalue(`(() => { const j = document.querySelector('[data-auj="rendez-vous"]'); const l = document.querySelector('[data-auj="a-traiter"]'); return !!j && !!l && !j.hidden && j.getBoundingClientRect().left > l.getBoundingClientRect().left; })()`));
   await photo('1-aujourdhui');
 
   /* 2. La barre. */
@@ -166,6 +171,9 @@ try {
   const bas = await evalue(`(() => { const b = document.querySelector('.tr-barre'); if (!b) return null; const r = b.getBoundingClientRect(); return { cases: b.querySelectorAll('.tr-barre__it').length, visible: getComputedStyle(b).display !== 'none' && r.bottom <= innerHeight + 1, mots: [...b.querySelectorAll('.tr-barre__mot')].map((m) => m.textContent) }; })()`);
   dit('au telephone : la barre du bas, cinq cases', !!bas && bas.cases === 5 && bas.visible, JSON.stringify(bas));
   dit('... rien ne deborde sur Aujourd hui', await pasDeDebord(), String(await evalue('document.documentElement.scrollWidth')));
+  const repliee = await evalue(`(() => { const b = document.querySelector('.tra-auj__h--bouton'); const j = document.querySelector('[data-auj="rendez-vous"]'); if (!b || !j || !j.hidden) return false; b.click(); return true; })()`);
+  await attend(400);
+  dit('... la journee se replie au-dessus de la liste, et s ouvre d un toucher', repliee && await evalue(`(() => { const j = document.querySelector('[data-auj="rendez-vous"]'); return !!j && !j.hidden && j.getBoundingClientRect().top < document.querySelector('[data-auj="filtres"]').getBoundingClientRect().top; })()`));
   await photo('3-telephone');
   for (const h of ['#/calendrier', '#/carnet', '#/tableau-de-bord']) {
     await ouvre(h);

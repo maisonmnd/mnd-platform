@@ -76,6 +76,12 @@ const PANNES = [
   ['Aujourd hui imposee, plus fermable', INDEX, "export const ROUTES_MAITRE_FERMABLES = ['/', '/mon-mois',", "export const ROUTES_MAITRE_FERMABLES = ['/mon-mois',"],
   ['pilotage perd le Tableau de bord', INDEX, "pilotage: ['/tableau-de-bord',", "pilotage: ['/',"],
   ['une entree du haut repetee dans son departement', INDEX, '.filter((it) => !it.horsMenu && !enHaut.has(it.path) && cheminOuvert(role, it.path, acces) !== null),', '.filter((it) => !it.horsMenu && cheminOuvert(role, it.path, acces) !== null),'],
+  /* 3 décembre 2026, en deux colonnes (A01 à A09). */
+  ['une seance a encaisser hors de la liste a traiter', PUR, "vue.rendezVous.filter((a) => a.geste.libelle === 'Encaisser')", 'vue.rendezVous.filter(() => false)'],
+  ['la seance a encaisser apres les echeances au lieu d apres les retards', PUR, 'return [...retards, ...aEncaisser, ...reste];', 'return [...retards, ...reste, ...aEncaisser];'],
+  ['un reste du range sous Relances', PUR, "case 'point': case 'rendez-vous': return 'paiements';", "case 'rendez-vous': return 'paiements';"],
+  ['les retards des chips oublies', PUR, 'out[f].n++; out[f].tard += tard;', 'out[f].n++;'],
+  ['la bascule revient : chacun ne voit que les siennes', 'src/apps/trone/routes/aujourdhui/Aujourdhui.tsx', 'equipe: true }), [actions, maintenant, moi?.name]', 'equipe: false }), [actions, maintenant, moi?.name]'],
 ];
 
 const md5 = (f) => createHash('md5').update(readFileSync(path.join(racine, f))).digest('hex');

@@ -9,6 +9,7 @@ import {
   actionsDuJour, actionsDesMessages, actionDeLaSalle, actionsAReprogrammer, actionsAClore, rendezVousDuJour, actionsDesRestes,
   actionsDeLAttente, actionsDEnsuite, devisHorsDemande, selonLesAcces, vueDuJour, aTraiterPourMoi, quandDit, motDeLaSalle,
   etatDuRendezVous, cheminDe, type BoiteDuJour, type RdvDuJour, type SourcesDuJour,
+  filtreDe, sousLeFiltre, listeATraiter, comptesDesFiltres, quandDeLaLigne, raisonDuClassement, aTraiterPourTous, FILTRES_DU_JOUR,
 } from '../src/shared/aujourdhui-pur';
 import {
   offreDeLaDemande, finDeJournee, retardDit, estAMoi, plusAnciennes, mesActions, trieLesActions, enRetard, ceQuiAttend, DELAIS, type Action,
@@ -181,6 +182,40 @@ const rdv = (o: Partial<RdvDuJour> & { id: string }): RdvDuJour => ({ clientId: 
     quandDit({ echeance: iso(MAINTENANT + 10 * 24 * H) }, MAINTENANT), quandDit({ echeance: iso(MAINTENANT + 90 * 60_000) }, MAINTENANT)]);
   dit('« Avant midi » le matin, « Aujourd’hui » l après-midi', ['Avant midi', 'Aujourd’hui'], [
     quandDit({ echeance: '2026-12-01T10:30:00.000Z' }, Date.parse('2026-12-01T06:00:00.000Z')), quandDit({ echeance: '2026-12-01T17:00:00.000Z' }, Date.parse('2026-12-01T06:00:00.000Z'))]);
+}
+
+/* ── ⑧ bis EN DEUX COLONNES (3 décembre 2026, maquette 1qepoLwBW4…, A01 à A09) ── */
+{
+  const a = (cle: string, o: Partial<Action> = {}): Action => ({ cle, sorte: 'autre', nom: cle, quoi: 'x', geste: { libelle: 'g', vers: '/' }, ...o });
+  dit('les cinq chips, « Toutes » d abord', ['toutes', 'messages', 'demandes', 'paiements', 'relances'], FILTRES_DU_JOUR.map((f) => f.k));
+  dit('la chip de chaque sorte : message, dossier, relance de devis, brouillon de devis, reste dû, séance, et le reste sous Relances',
+    ['messages', 'demandes', 'demandes', 'demandes', 'paiements', 'paiements', 'relances', 'relances', 'relances', 'relances'], [
+      filtreDe(a('message:1', { sorte: 'message' })), filtreDe(a('dossier:1', { sorte: 'demande' })), filtreDe(a('devis:1', { sorte: 'relance' })), filtreDe(a('devis:2', { sorte: 'autre' })),
+      filtreDe(a('point:1', { sorte: 'point' })), filtreDe(a('rdv:1', { sorte: 'rendez-vous' })), filtreDe(a('reprogrammer:1', { sorte: 'reprogrammer' })),
+      filtreDe(a('attente:1', { sorte: 'attente' })), filtreDe(a('envoi:salle', { sorte: 'envoi' })), filtreDe(a('suggerer:1', { sorte: 'autre' }))]);
+  const vue = {
+    aTraiter: trieLesActions([a('demain', { echeance: iso(MAINTENANT + 24 * H) }), a('retard', { echeance: iso(MAINTENANT - H) }), a('sans')], MAINTENANT),
+    rendezVous: [
+      a('rdv:ok', { sorte: 'rendez-vous', etat: 'Rendez-vous confirmé', geste: { libelle: 'Voir le rendez-vous', vers: '/calendrier?rdv=1' } }),
+      a('rdv:enc', { sorte: 'rendez-vous', etat: 'À encaisser', quoi: 'À encaisser', geste: { libelle: 'Encaisser', vers: '/caisse?rdv=2' } }),
+    ],
+  };
+  const liste = listeATraiter(vue, MAINTENANT);
+  dit('la liste à traiter : les retards, puis la séance finie à encaisser, puis le reste dans l ordre', ['retard', 'rdv:enc', 'demain', 'sans'], liste.map((x) => x.cle));
+  dit('... la séance à encaisser dit son verbe et « Maintenant » ; elle garde son geste', ['Encaisser la séance', 'Maintenant', 'Encaisser'], [liste[1].quoi, quandDeLaLigne(liste[1], MAINTENANT), liste[1].geste.libelle]);
+  dit('les comptes des chips, et leurs retards', { toutes: { n: 4, tard: 1 }, messages: { n: 0, tard: 0 }, demandes: { n: 0, tard: 0 }, paiements: { n: 1, tard: 0 }, relances: { n: 3, tard: 1 } }, comptesDesFiltres(liste, MAINTENANT));
+  dit('sous un filtre, l ordre tient', [['retard', 'demain', 'sans'], ['rdv:enc'], 4], [sousLeFiltre(liste, 'relances').map((x) => x.cle), sousLeFiltre(liste, 'paiements').map((x) => x.cle), sousLeFiltre(liste, 'toutes').length]);
+  dit('la raison du classement, en une phrase (A02)', ['En retard de 1 h : le plus ancien retard', 'Sa séance est finie, elle est encore là', 'Demain : la première échéance', 'Sans délai : rien de plus pressant'],
+    liste.map((x) => raisonDuClassement(x, MAINTENANT)));
+  dit('la pastille de la barre compte pour tous (A06) : la ligne de Teckle aussi, jamais un rendez-vous', 2,
+    aTraiterPourTous([a('x'), a('pris', { responsable: 'Teckle' }), a('rdv', { sorte: 'rendez-vous' })], MAINTENANT));
+  const auj = readFileSync('src/apps/trone/routes/aujourdhui/Aujourdhui.tsx', 'utf8');
+  dit('l écran : tout le monde voit tout (A06), plus de bascule ni de trois chiffres (A04), la priorité, les chips, dix lignes (A09), la journée à droite, « Tout ranger » (A07)',
+    [true, false, false, true, true, true, true, true], [
+      auj.includes('equipe: true }), [actions, maintenant, moi?.name]'), auj.includes('tra-auj__bascule'), auj.includes('data-auj="chiffres"'),
+      auj.includes('data-auj="priorite"'), auj.includes('data-auj="filtres"'), auj.includes('const LIGNES_VISIBLES = 10;'), auj.includes('data-auj="rendez-vous"'), auj.includes('data-auj="tout-ranger"')]);
+  const shell = readFileSync('src/apps/trone/shell/Shell.tsx', 'utf8');
+  vrai('la pastille d Aujourd hui dans la barre compte pour tous (A06)', shell.includes('const nAujourdhui = aTraiterPourTous(actionsDuShell, Date.now());'));
 }
 
 /* ── ⑨ LE SOCLE ────────────────────────────────────────────────────────── */

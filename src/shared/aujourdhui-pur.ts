@@ -593,7 +593,84 @@ export function vueDuJour(toutes: readonly Action[], o: { maintenant: number; mo
   };
 }
 
-/** LA PASTILLE D'AUJOURD'HUI DANS LA BARRE : ce qui est à traiter pour moi
-    (les miennes et ce que personne n'a pris), sans le ménage. */
+/** LA PASTILLE D'AUJOURD'HUI DANS LA BARRE, telle que C04 la voulait : ce qui
+    est à traiter pour moi (les miennes et ce que personne n'a pris), sans le
+    ménage. Depuis le 3 décembre (A06), la barre compte pour tout le monde
+    (`aTraiterPourTous`) ; cette règle reste pour qui en aurait besoin. */
 export const aTraiterPourMoi = (toutes: readonly Action[], moi: string | undefined, maintenant: number): number =>
   vueDuJour(toutes, { maintenant, moi, equipe: false }).chiffres.aTraiter;
+
+/* ── EN DEUX COLONNES — 3 décembre 2026 ─────────────────────────────────────
+   « Refaire la maquette de Aujourd'hui. C'est assez précaire. Je ne me
+   retrouve pas facilement » (Yéman). Maquette 1qepoLwBW4RuxayfYp3Je4, ses
+   choix A01 à A09 : à gauche UNE liste « À traiter » dans l'ordre où il faut
+   traiter, la priorité en tête avec sa raison, des chips pour filtrer ; à
+   droite la journée, puis la Maison. Plus de bascule « Mes actions / Équipe »
+   (A06, « Changer ») : tout le monde voit tout, avec les prénoms. */
+
+export type FiltreDuJour = 'toutes' | 'messages' | 'demandes' | 'paiements' | 'relances';
+export const FILTRES_DU_JOUR: readonly { k: FiltreDuJour; nom: string }[] = [
+  { k: 'toutes', nom: 'Toutes' },
+  { k: 'messages', nom: 'Messages' },
+  { k: 'demandes', nom: 'Demandes et devis' },
+  { k: 'paiements', nom: 'Paiements' },
+  { k: 'relances', nom: 'Relances' },
+];
+
+/** LA CHIP D'UNE LIGNE, par sa sorte : un message ou un appel → Messages ; un
+    dossier, « Relancer le devis », « Finir le devis » → Demandes et devis ; un
+    reste dû et une séance à encaisser → Paiements ; le reste (reprogrammer, la
+    salle, la liste d'attente, clore, suggérer, avis, bilans) → Relances. */
+export function filtreDe(a: Pick<Action, 'sorte' | 'cle'>): Exclude<FiltreDuJour, 'toutes'> {
+  switch (a.sorte) {
+    case 'message': return 'messages';
+    case 'demande': case 'relance': return 'demandes';
+    case 'point': case 'rendez-vous': return 'paiements';
+    default: return a.cle.startsWith('devis:') ? 'demandes' : 'relances';
+  }
+}
+export const sousLeFiltre = <A extends Action>(liste: readonly A[], f: FiltreDuJour): A[] =>
+  f === 'toutes' ? [...liste] : liste.filter((a) => filtreDe(a) === f);
+
+/** LA LISTE À TRAITER, dans l'ordre où il faut traiter : les actions déjà
+    triées (le plus ancien retard en tête, puis l'échéance), et parmi elles les
+    séances du jour finies et à encaisser, posées juste après les retards : la
+    cliente est encore là. Une séance à encaisser vit donc à droite (la journée)
+    et à gauche (Paiements) ; encaissée, elle quitte les deux. */
+export function listeATraiter(vue: Pick<VueDuJour, 'aTraiter' | 'rendezVous'>, maintenant: number): Action[] {
+  const aEncaisser = vue.rendezVous.filter((a) => a.geste.libelle === 'Encaisser').map((a) => ({ ...a, quoi: 'Encaisser la séance' }));
+  const retards = vue.aTraiter.filter((a) => enRetard(a, maintenant));
+  const reste = vue.aTraiter.filter((a) => !enRetard(a, maintenant));
+  return [...retards, ...aEncaisser, ...reste];
+}
+
+/** Le compte de chaque chip, et ce qu'elle a en retard. */
+export function comptesDesFiltres(liste: readonly Action[], maintenant: number): Record<FiltreDuJour, { n: number; tard: number }> {
+  const out = Object.fromEntries(FILTRES_DU_JOUR.map((f) => [f.k, { n: 0, tard: 0 }])) as Record<FiltreDuJour, { n: number; tard: number }>;
+  for (const a of liste) {
+    const tard = enRetard(a, maintenant) ? 1 : 0;
+    out.toutes.n++; out.toutes.tard += tard;
+    const f = filtreDe(a);
+    out[f].n++; out[f].tard += tard;
+  }
+  return out;
+}
+
+/** Pour quand, sur la ligne : « Maintenant » pour une séance finie à
+    encaisser (elle n'a pas d'échéance), sinon `quandDit`. */
+export const quandDeLaLigne = (a: Pick<Action, 'sorte' | 'echeance'>, maintenant: number): string =>
+  a.sorte === 'rendez-vous' ? 'Maintenant' : quandDit(a, maintenant);
+
+/** LA RAISON DU CLASSEMENT, en une phrase, pour la ligne de priorité (A02) :
+    pourquoi cette ligne est en tête. */
+export function raisonDuClassement(a: Pick<Action, 'sorte' | 'echeance'>, maintenant: number): string {
+  if (a.sorte === 'rendez-vous') return 'Sa séance est finie, elle est encore là';
+  if (enRetard(a, maintenant)) return `En retard de ${retardDit(a, maintenant)} : le plus ancien retard`;
+  if (a.echeance) return `${quandDit(a, maintenant)} : la première échéance`;
+  return 'Sans délai : rien de plus pressant';
+}
+
+/** LA PASTILLE DE LA BARRE depuis le 3 décembre (A06) : tout ce qui est à
+    traiter, pour tout le monde, sans le ménage. */
+export const aTraiterPourTous = (toutes: readonly Action[], maintenant: number): number =>
+  vueDuJour(toutes, { maintenant, equipe: true }).chiffres.aTraiter;
