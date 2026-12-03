@@ -7,6 +7,11 @@ import {
   type FamilleDeTrace, type TraceDuMoyen,
 } from '../../../../shared/trace-du-moyen-pur';
 import { ditLeVerdict, heureDuRecu, laReferenceSeGarde, recusAProposer, refsDejaPrises } from '../../../../shared/tpe-kkiapay-pur';
+import type { MomoDeLaTrace } from '../../../../shared/trace-du-moyen-pur';
+import {
+  NOM_DU_MTN_NOTE, ditCeQuiManqueAuMtnNote, ditLeRefus, lueDe, momoSuffit, motValide, normaliseLaReference, referenceDejaPrise, referencePlausible, type PieceVue,
+} from '../../../../shared/reference-mtn-pur';
+import { COMPTES_MTN, brouillonDuMtnNote, nomDeLaPieceQuiPorte, type CompteMtn } from '../../../../shared/le-paiement-pur';
 import { useRecusDuTpe, verifieLaReference } from '../../../../shared/tpe-kkiapay';
 import { adresseDeLaPhoto, deposeLaPhoto, monCompte } from '../../../../shared/traces-coffre';
 import { cuivreSi, type ChequeLu } from '../../../../shared/ia-recu-pur';
@@ -19,7 +24,7 @@ import { LireLaPhotoDuCheque } from './LireLaPhotoDuCheque';
    photo du chèque ; sous la tuile Carte, le n° d'autorisation du ticket (et
    les 4 derniers chiffres, facultatifs), ou une photo du ticket. Un seul
    composant pour l'encaissement du rituel, la Caisse et « Marquer payée ». */
-export function ChampsDeLaTrace({ famille, valeur, onChange, branchId, etiquette, montantXof }: {
+export function ChampsDeLaTrace({ famille, valeur, onChange, branchId, etiquette, montantXof, titreKkiapay }: {
   famille: FamilleDeTrace;
   valeur: TraceDuMoyen | undefined;
   onChange: (t: TraceDuMoyen) => void;
@@ -28,6 +33,8 @@ export function ChampsDeLaTrace({ famille, valeur, onChange, branchId, etiquette
   etiquette?: string;
   /** Le montant de la part : le TPE KkiaPay le compare à ce que KkiaPay a reçu. */
   montantXof?: number;
+  /** Le titre de la trace KkiaPay quand ce n'est pas le TPE (« KkiaPay, déjà reçu »). */
+  titreKkiapay?: string;
 }) {
   const t = valeur ?? {};
   const pose = (patch: Partial<TraceDuMoyen>) => onChange({ ...t, ...patch });
@@ -47,7 +54,12 @@ export function ChampsDeLaTrace({ famille, valeur, onChange, branchId, etiquette
     setLus(new Set<'banque' | 'numero'>([...(lu.banque ? ['banque' as const] : []), ...(lu.numero ? ['numero' as const] : [])]));
   };
   const suffit = traceSuffit(famille, t, montantXof);
-  const titre = famille === 'cheque' ? 'La trace du chèque' : famille === 'kkiapay' ? 'Son paiement au TPE KkiaPay' : 'La trace de la carte';
+  /* « ELLE L'A DÉJÀ ENVOYÉ » (P6, 3 décembre 2026) : sa référence MTN ou un
+     mot, son propre champ ; la vente lui passe aussi le compte et la capture. */
+  if (famille === 'momo') {
+    return <ChampsDuMtnNote valeur={t.momo} onChange={(m) => onChange({ ...t, momo: m })} branchId={branchId} etiquette={etiquette} />;
+  }
+  const titre = famille === 'cheque' ? 'La trace du chèque' : famille === 'kkiapay' ? (titreKkiapay ?? 'Son paiement au TPE KkiaPay') : 'La trace de la carte';
   const id = (k: string) => `trace-${etiquette ? etiquette.replace(/\W+/g, '-') : 'x'}-${k}`;
 
   const photo = async (f: File | undefined) => {
@@ -149,7 +161,13 @@ function ChampsDuTpe({ t, pose, branchId, montantXof, id }: {
   const verifie = async () => {
     const ref = refKkiapayPropre(saisie);
     if (!refKkiapayPlausible(ref)) { setMessage(ditLeVerdict({ ok: false, raison: 'mal-formee' })); return; }
-    if (pris.has(ref)) { pose({ kkiapay: undefined }); setMessage('Cette référence règle déjà une autre pièce.'); return; }
+    /* LE REFUS NOMME LA PIÈCE (P6, M07, 3 décembre 2026), comme celui de MTN. */
+    if (pris.has(ref)) {
+      const porte = pieces.find((p) => (p.payments ?? []).some((v) => refKkiapayPropre(v.trace?.kkiapay?.ref) === ref));
+      pose({ kkiapay: undefined });
+      setMessage(`Cette référence KkiaPay règle déjà ${porte?.number ? `la facture ${porte.number}` : 'une autre pièce'} : un même paiement ne s’encaisse pas deux fois.`);
+      return;
+    }
     setEnCours(true); setMessage('');
     const v = await verifieLaReference(ref, branchId);
     setEnCours(false);
@@ -246,5 +264,103 @@ export function VoirLaPhoto({ chemin }: { chemin: string }) {
     >
       Voir la photo
     </button>
+  );
+}
+
+/* ══ « ELLE L'A DÉJÀ ENVOYÉ » — 3 décembre 2026 (Portes du paiement, P6) ══
+   Maquette RL9nsdpE…, écran B, ses choix M02 et M07, et la décision du
+   3 décembre : l'argent est arrivé sur l'un des DEUX comptes MTN de la
+   Maison, MoMoPay Maison (code 909099) ou le compte MTN perso ; l'équipe
+   dit lequel (deux pastilles), chacun garde sa caisse. La référence MTN se
+   lit sur la capture ou se tape ; une référence déjà prise est refusée tout
+   de suite, en nommant la pièce, sans passe-droit ; sans référence, un mot
+   (le nom de l'expéditrice) : la ligne attend le pointage du soir. Hors
+   ligne, le mot seul. La règle est dans `reference-mtn-pur` et
+   `le-paiement-pur` ; le champ ne fait que l'appliquer. La réservation au
+   serveur se fait à l'encaissement (la vente), jamais ici. */
+export function ChampsDuMtnNote({ valeur, onChange, branchId, etiquette, compte, onCompte, refDeLaCapture, autres, refusServeur }: {
+  valeur: MomoDeLaTrace | undefined;
+  onChange: (m: MomoDeLaTrace) => void;
+  branchId: string;
+  etiquette?: string;
+  /** Le compte touché, et le geste qui en change (la vente). */
+  compte?: CompteMtn;
+  onCompte?: (c: CompteMtn) => void;
+  /** La référence lue sur la capture déposée (elle préremplit le champ). */
+  refDeLaCapture?: string;
+  /** Les autres parts de ce paiement, vues comme une pièce (deux parts ne portent pas un même envoi). */
+  autres?: PieceVue;
+  /** Le refus du serveur, pour CETTE référence : la pièce nommée. */
+  refusServeur?: { ref: string; raison: 'prise' | 'collecte'; message: string };
+}) {
+  const [pieces] = useInvoices();
+  const [ref, setRef] = useState(valeur?.ref ?? refDeLaCapture ?? '');
+  const [mot, setMot] = useState(valeur?.mot ?? '');
+  /* Une capture lue après coup remplit la case (on la corrige à la main). */
+  useEffect(() => { if (refDeLaCapture) setRef(refDeLaCapture); }, [refDeLaCapture]);
+  const horsLigne = typeof navigator !== 'undefined' && navigator.onLine === false;
+  const refNette = normaliseLaReference(ref);
+  const prise = useMemo(
+    () => (referencePlausible(ref) ? referenceDejaPrise(ref, [...(autres ? [autres] : []), ...pieces]) : null),
+    [ref, autres, pieces],
+  );
+  const refus = refusServeur && refusServeur.ref === refNette ? refusServeur : undefined;
+  const brouillon = brouillonDuMtnNote({ ref, mot, refDeLaCapture, prise, refusee: refus?.raison ?? null, horsLigne });
+  const cle = JSON.stringify(brouillon);
+  useEffect(() => {
+    if (JSON.stringify(valeur ?? null) !== cle) onChange(brouillon);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [cle]);
+  const suffit = momoSuffit(brouillon);
+  const id = (k: string) => `momo-${etiquette ? etiquette.replace(/\W+/g, '-') : 'x'}-${k}`;
+  const nom = prise ? nomDeLaPieceQuiPorte(prise, autres?.id ?? '') : undefined;
+  const dit = refus
+    ? { alerte: true, texte: refus.message }
+    : prise
+      ? { alerte: true, texte: ditLeRefus(prise.ou === 'collecte' ? 'collecte' : 'prise', nom) }
+      : horsLigne
+        ? { alerte: false, texte: ditLeRefus('hors-ligne') }
+        : refNette && !referencePlausible(ref)
+          ? { alerte: true, texte: ditLeRefus('illisible') }
+          : referencePlausible(ref)
+            ? { alerte: false, texte: `${lueDe(ref, refDeLaCapture) === 'capture' ? 'Lue sur sa capture. ' : ''}Référence nouvelle : elle se réserve à l’encaissement.` }
+            : null;
+  return (
+    <div data-trace="momo" data-trace-ok={suffit ? '1' : '0'} data-momo-a-pointer={brouillon.aPointer ? '1' : '0'}
+      style={{ display: 'grid', gap: 8, background: '#FFFFFF', border: `1px solid ${suffit ? 'var(--hairline)' : 'var(--copper-300)'}`, borderRadius: 4, padding: 10 }}>
+      <span style={{ fontFamily: 'var(--font-sans)', fontSize: 9.5, letterSpacing: '.16em', textTransform: 'uppercase', color: 'var(--copper-700)' }}>{NOM_DU_MTN_NOTE}</span>
+      {onCompte && (
+        <div role="radiogroup" aria-label="Le compte MTN qui a reçu l’argent" style={{ display: 'flex', gap: 6, flexWrap: 'wrap' }}>
+          {COMPTES_MTN.map((c) => (
+            <button key={c.id} type="button" role="radio" aria-checked={compte === c.id} data-compte-mtn={c.id}
+              className={`trv-palier-chip ${compte === c.id ? 'is-active' : ''}`} onClick={() => onCompte(c.id)}>
+              {c.nom}
+            </button>
+          ))}
+        </div>
+      )}
+      <div style={{ display: 'grid', gridTemplateColumns: 'minmax(0, 1fr) minmax(0, 1fr)', gap: 6 }}>
+        <Input id={id('ref')} autoComplete="off" placeholder="Référence MTN" aria-label={`Référence MTN${etiquette ? ` · ${etiquette}` : ''}`}
+          value={ref} style={cuivreSi(!!refDeLaCapture && normaliseLaReference(refDeLaCapture) === refNette && !!refNette)}
+          onChange={(e) => setRef(e.target.value)} />
+        <Input id={id('mot')} autoComplete="off" placeholder="Un mot : le nom de l’expéditrice" aria-label={`Un mot, sans référence${etiquette ? ` · ${etiquette}` : ''}`}
+          value={mot} onChange={(e) => setMot(e.target.value)} />
+      </div>
+      {dit && (
+        <span role={dit.alerte ? 'alert' : 'status'} data-momo-dit={dit.alerte ? 'refus' : 'info'} style={{ fontSize: 12, lineHeight: 1.5, color: dit.alerte ? 'var(--color-brique, #96412E)' : 'var(--ink-soft)' }}>
+          {dit.texte}
+          {(prise || refus) && (
+            /* La référence refusée reste écrite à côté, marquée, pour le
+               pointage (L12) : seul le mot manque. */
+            <> <button type="button" className="tre-link-btn" onClick={() => document.getElementById(id('mot'))?.focus()}>Encaisser sans référence</button></>
+          )}
+        </span>
+      )}
+      {brouillon.aPointer && (
+        <span style={{ fontSize: 12, lineHeight: 1.5, color: motValide(mot) ? 'var(--ink-soft)' : 'var(--color-brique, #96412E)' }}>
+          {motValide(mot) ? 'À pointer ce soir : la ligne attend le pointage du soir, sur le relevé MTN.' : ditCeQuiManqueAuMtnNote(horsLigne)}
+        </span>
+      )}
+    </div>
   );
 }

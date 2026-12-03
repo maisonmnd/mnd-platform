@@ -21,6 +21,10 @@ const ACTIONS = 'src/apps/trone/routes/clients/actions.tsx';
 const CHOIX = 'src/shared/choix-du-moyen-pur.ts';
 const FEDA = 'src/apps/trone/routes/vente/MndPay.tsx';
 const LIEN = 'src/apps/trone/routes/vente/LienMndPay.tsx';
+const TRACE_PUR = 'src/shared/trace-du-moyen-pur.ts';
+const TRACE_UI = 'src/apps/trone/routes/vente/TraceDuMoyen.tsx';
+const ENC = 'src/apps/trone/routes/vente/encaissement-pur.ts';
+const CAISSE = 'src/apps/trone/routes/vente/Caisse.tsx';
 const PANNES = [
   /* I. Le déplacement */
   ['la caisse FedaPay d une part payee oubliee', PUR, "      methode: pt.mnd?.methode ?? 'FedaPay', caisse: pt.mnd ? CAISSE_MND_PAY : '',", "      methode: pt.mnd?.methode ?? 'FedaPay', caisse: '',"],
@@ -56,6 +60,22 @@ const PANNES = [
   ['FedaPay offre les frais a toute l equipe', FEDA, "const peutOffrir = useSaitLesFraisOfferts(true) && peutOffrirLesFrais(estDirection, 'fedapay');", 'const peutOffrir = useSaitLesFraisOfferts(true);'],
   ['le lien FedaPay offre les frais a toute l equipe', LIEN, "&& peutOffrirLesFrais(estDirection, 'fedapay');", ';'],
   ['la fenetre offre les frais a toute l equipe', ACTIONS, "{peutOffrirLesFrais(estDirection, 'terminal') && (", '{true && ('],
+  /* III. Elle l'a déjà envoyé */
+  ['la famille momo ne demande rien', TRACE_PUR, "  if (famille === 'momo') return momoSuffit(t?.momo);\n", ''],
+  ['traceAEcrire efface la trace momo', TRACE_PUR, '  if (t.momo) o.momo = t.momo;\n', ''],
+  ['hors ligne, une reference se croit prouvee', PUR, '  if (ref && !marque && !o.horsLigne) return', '  if (ref && !marque) return'],
+  ['plus de pre-controle avant de reserver', PUR, '    const prise = referenceDejaPrise(b.ref, o.pieces, { sauf: o.sauf, branchId: o.branchId });', '    const prise = null as DejaPrise | null;'],
+  ['le refus du serveur ne nomme plus la piece', PUR, "  if (v.raison === 'prise' || v.raison === 'collecte') {", '  if (false) {'],
+  ['une autre part du paiement anonyme', PUR, "  if (p.pieceId === ticketId) return 'une autre part de ce paiement';\n", ''],
+  ['les parts du paiement oubliees au pre-controle', PUR, 'trace: p.trace?.momo ? { momo: { ref: p.trace.momo.ref } } : null', 'trace: null'],
+  ['le reste prend un identifiant neuf a l ecriture', ENC, '      id: v.idDuComptant || v.nouvelId(),', '      id: v.nouvelId(),'],
+  ['la Caisse tire la famille momo du texte', CAISSE, 'familleDeTraceDuGeste({ methode: pay, tuileDeLaCaisse: pay, methods })', 'familleDeTraceDuGeste({ methode: pay })'],
+  ['la Caisse oublie les autres parts', CAISSE, 'pieces: [pieceDuPaiement, ...invoices],', 'pieces: [...invoices],'],
+  ['une part tire un identifiant a chaque tentative', CAISSE, 'const idPart = idDeLaPart.current || (idDeLaPart.current = `ip-${uid()}`);', 'const idPart = `ip-${uid()}`;'],
+  ['la vente abandonnee garde ses references', CAISSE, '    for (const id of reservees.current) void libereLaReference(id);\n', ''],
+  ['les references ecrites se liberent encore', CAISSE, '    reservees.current.clear();\n    /* LE POURBOIRE', '    /* LE POURBOIRE'],
+  ['le champ oublie les autres parts', TRACE_UI, 'referenceDejaPrise(ref, [...(autres ? [autres] : []), ...pieces])', 'referenceDejaPrise(ref, pieces)'],
+  ['le refus KkiaPay ne nomme plus la piece', TRACE_UI, "règle déjà ${porte?.number ? `la facture ${porte.number}` : 'une autre pièce'}", 'règle déjà une autre pièce'],
 ];
 
 const md5 = (f) => createHash('md5').update(readFileSync(path.join(racine, f))).digest('hex');
@@ -100,9 +120,23 @@ try {
     outfile: sortie,
     logLevel: 'error',
     loader: { '.css': 'empty' },
+    /* La vente (encaissement-pur) tire le magasin : un localStorage de banc, sans réseau. */
+    define: { 'import.meta.env': JSON.stringify({ VITE_SUPABASE_URL: '', VITE_SUPABASE_ANON_KEY: '', BASE_URL: '/' }) },
+    banner: {
+      js: `const __m = new Map();
+globalThis.localStorage = { getItem: (k) => (__m.has(k) ? __m.get(k) : null), setItem: (k, v) => __m.set(k, String(v)), removeItem: (k) => __m.delete(k) };
+globalThis.window = globalThis.window ?? { addEventListener() {}, removeEventListener() {}, dispatchEvent() {}, location: { href: '' } };
+globalThis.CustomEvent = globalThis.CustomEvent ?? class { constructor(t, o) { this.type = t; Object.assign(this, o); } };
+globalThis.document = globalThis.document ?? {
+  body: { dataset: {}, appendChild() {} }, addEventListener() {}, removeEventListener() {}, visibilityState: 'visible',
+  createElement: () => ({ setAttribute() {}, style: {}, classList: { add() {} }, remove() {} }), querySelectorAll: () => [],
+};`,
+    },
   });
   process.chdir(racine);
   await import(pathToFileURL(sortie).href);
 } finally {
   rmSync(dossier, { recursive: true, force: true });
 }
+/* Le verdict du harnais, relu ici : PGlite remet `process.exitCode` à zéro en s'arrêtant. */
+process.exit(globalThis.__echecsDuPaiement ? 1 : 0);

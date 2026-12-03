@@ -28,6 +28,19 @@ import {
   partNeuve, peutOffrirLesFrais, tuileDuMoyenEcrit, tuilesOffertes, type MoyenDesFrais, type PartDuPaiement, type TuileEnc,
 } from '../src/shared/le-paiement-pur';
 import { readFileSync } from 'node:fs';
+import path from 'node:path';
+import { pathToFileURL } from 'node:url';
+import {
+  ditCeQuiManque, familleDeTrace, traceAEcrire, traceSuffit,
+} from '../src/shared/trace-du-moyen-pur';
+import { familleDeTraceDuGeste, referenceDejaPrise, verdictDuServeur, type DejaPrise, type PieceVue } from '../src/shared/reference-mtn-pur';
+import { versementsDuTicket } from '../src/apps/trone/routes/vente/encaissement-pur';
+import {
+  apresLaReservation, avantDeReserver, brouillonDuMtnNote, nomDeLaPieceQuiPorte, pieceDesParts,
+} from '../src/shared/le-paiement-pur';
+
+/* eslint-disable-next-line @typescript-eslint/no-explicit-any */
+type Any = any;
 
 let ko = 0;
 let n = 0;
@@ -268,4 +281,214 @@ dit('II.26 la case Offrir les frais de FedaPay (panneau et lien) passe a la dire
 dit('II.27 la case sansFrais de la fenetre : la direction seule', true,
   /\{peutOffrirLesFrais\(estDirection, 'terminal'\) && \( <input type="checkbox" checked=\{!p\.sansFrais\}/.test(ACTIONS));
 
+/* ══ III. « ELLE L'A DÉJÀ ENVOYÉ » : LES DEUX COMPTES, LA RÉFÉRENCE OU UN MOT ══ */
+
+const momoProuve = { ref: '84712203', lue: 'capture' as const, aPointer: false };
+const momoAuMot = { lue: 'tapee' as const, mot: 'Ama sa soeur', aPointer: true };
+dit('III.1 la famille momo existe, ne se tire jamais du texte du moyen, et la regle de L12 dit ce qui suffit', [null, null, true, true, false, false],
+  [familleDeTrace('MTN MoMo'), familleDeTrace('MoMo Privé'), traceSuffit('momo', { momo: momoProuve }), traceSuffit('momo', { momo: momoAuMot }),
+    traceSuffit('momo', { momo: { lue: 'tapee', aPointer: true } }), traceSuffit('momo', { photo: { chemin: 'b/c/p.jpg', le: '2026-12-03' } })]);
+dit('III.2 traceAEcrire n efface plus la trace momo (1.7), quelle que soit la famille', [momoProuve, momoAuMot, true],
+  [traceAEcrire('momo', { momo: momoProuve })?.momo, traceAEcrire('carte', { autorisation: 'ab12', momo: momoAuMot })?.momo, ditCeQuiManque('momo').includes('référence MTN')]);
+dit('III.3 la famille momo se tire du geste : les deux comptes de la Maison, jamais MTN Collection', ['momo', 'momo', null, null],
+  [familleDeTraceDuGeste({ methode: 'MTN MoMo', tuileDeLaCaisse: 'MTN MoMo', methods: LISTE }), familleDeTraceDuGeste({ methode: 'MoMo Privé', tuileDeLaCaisse: 'MoMo Privé', methods: LISTE }),
+    familleDeTraceDuGeste({ methode: 'MTN Collection', tuileDeLaCaisse: 'MTN Collection', methods: LISTE }), familleDeTraceDuGeste({ methode: 'Wave', tuileDeLaCaisse: 'Wave', methods: LISTE })]);
+dit('III.4 chaque compte garde sa caisse : MoMoPay Maison -> MTN MoMoPay, le compte perso -> MoMo Prive (cb-momo-prive)', ['MTN MoMoPay', 'MoMo Privé', 'cb-momo-prive-br-essai'],
+  [caisseProposee({ methode: moyenDeLOption('momopay', { methods: LISTE, compte: 'maison' }).methode, aujourdhui: '2026-12-03', boxes: [], branchId: BR }).caisse,
+    caisseProposee({ methode: moyenDeLOption('momopay', { methods: LISTE, compte: 'perso' }).methode, aujourdhui: '2026-12-03', boxes: [], branchId: BR }).caisse,
+    caisseProposee({ methode: moyenDeLOption('momopay', { methods: LISTE, compte: 'perso' }).methode, aujourdhui: '2026-12-03', boxes: [], branchId: BR }).aCreer?.id]);
+
+/* Le brouillon. */
+dit('III.5 le brouillon : une reference lue, libre et en ligne se tient a reserver ; tapee autrement, elle reste lue sur la capture', [
+  { ref: '84712203', lue: 'capture', aPointer: false }, { ref: '84712203', lue: 'capture', mot: 'Ama', aPointer: false },
+], [brouillonDuMtnNote({ ref: '8 471 220 3', mot: '', refDeLaCapture: '84712203' }), brouillonDuMtnNote({ ref: '84-71-22-03', mot: ' Ama ', refDeLaCapture: '8471 2203' })]);
+dit('III.6 hors ligne, une reference ne prouve rien : le mot seul, la reference gardee a cote', { ref: '84712203', lue: 'tapee', mot: 'Ama', aPointer: true },
+  brouillonDuMtnNote({ ref: '84712203', mot: 'Ama', horsLigne: true }));
+const PIECES: PieceVue[] = [
+  { id: 'inv-a', number: 'F-2026-1187', payments: [{ id: 'ip-1', trace: { momo: { ref: '84709130' } } }] },
+  { id: 'inv-b', number: 'F-2026-1190', status: 'annulée', payments: [{ id: 'ip-2', note: 'Capture lue · réf. 55 66 77 88' }] },
+  { id: 'inv-c', number: 'MND-2026-0042', reglementsEnLigne: [{ id: 'mtn-x', transactionId: 'TX-777-888', moyen: 'mtn' }] },
+];
+const prise = referenceDejaPrise('8470 9130', PIECES);
+dit('III.7 une reference prise : le brouillon la marque, la ligne attend un mot', { ref: '84709130', lue: 'tapee', aPointer: true, refusee: 'prise' },
+  brouillonDuMtnNote({ ref: '8470 9130', mot: '', prise }));
+
+/* Avant de réserver : le pré-contrôle (les pièces du poste ET les autres parts). */
+const TICKET = 'inv-ticket';
+const nomDe = (p: DejaPrise) => nomDeLaPieceQuiPorte(p, TICKET) ?? '';
+const parts = pieceDesParts(TICKET, [{ id: 'ip-p1', trace: { momo: { ref: '99887766', lue: 'tapee', aPointer: false } } }, { id: 'ip-p2' }]);
+const avant = (b: Parameters<typeof avantDeReserver>[0], o: Partial<Parameters<typeof avantDeReserver>[1]> = {}) =>
+  avantDeReserver(b, { pieces: [parts, ...PIECES], sauf: 'ip-reste', horsLigne: false, nomDe, ...o });
+dit('III.8 une reference libre se reserve, pour son versement', { k: 'reserver', ref: '12345678', lue: 'tapee' }, avant(brouillonDuMtnNote({ ref: '1234 5678', mot: '' })));
+dit('III.9 deja sur une piece : refusee tout de suite, la piece nommee (M07), sans passe-droit', [
+  'refus', true, 'prise', 'refus', true, 'collecte',
+], [
+  avant({ ref: '84709130', lue: 'tapee', aPointer: false }).k, /déjà encaissée \(la facture F-2026-1187\)/.test((avant({ ref: '84709130', lue: 'tapee', aPointer: false }) as { message: string }).message),
+  (avant({ ref: '84709130', lue: 'tapee', aPointer: false }) as { refusee?: string }).refusee,
+  avant({ ref: 'TX777888', lue: 'tapee', aPointer: false }).k, /règlement par MTN déjà posé \(la facture MND-2026-0042\)/.test((avant({ ref: 'TX777888', lue: 'tapee', aPointer: false }) as { message: string }).message),
+  (avant({ ref: 'TX777888', lue: 'tapee', aPointer: false }) as { refusee?: string }).refusee,
+]);
+dit('III.10 ... une capture deja encaissee sur une piece annulee aussi, nommee annulee', true,
+  /\(la facture F-2026-1190, annulée\)/.test((avant({ ref: '55667788', lue: 'capture', aPointer: false }) as { message: string }).message));
+dit('III.11 ... et une autre part du meme paiement : deux parts ne portent pas un meme envoi', true,
+  /\(une autre part de ce paiement\)/.test((avant({ ref: '99887766', lue: 'tapee', aPointer: false }) as { message: string }).message));
+dit('III.12 ... sauf le versement qu on ecrit lui-meme (une relecture ne se refuse pas)', 'reserver',
+  avant({ ref: '99887766', lue: 'tapee', aPointer: false }, { sauf: 'ip-p1' }).k);
+dit('III.13 le mot seul : la ligne a pointer ce soir ; sans mot ni reference, refus', [
+  { k: 'ecrire', trace: { lue: 'tapee', mot: 'Ama sa soeur', aPointer: true } }, 'refus',
+], [avant(momoAuMot), avant({ lue: 'tapee', aPointer: true }).k]);
+dit('III.14 la reference refusee puis un mot : elle reste ecrite, marquee, pour le pointage', { k: 'ecrire', trace: { ref: '84709130', lue: 'tapee', mot: 'Ama', aPointer: true, refusee: 'prise' } },
+  avant(brouillonDuMtnNote({ ref: '84709130', mot: 'Ama', prise })));
+dit('III.15 hors ligne : le mot seul ; sans mot, on le dit', [
+  { k: 'ecrire', trace: { ref: '12345678', lue: 'tapee', mot: 'Ama', aPointer: true } }, 'refus',
+], [avant({ ref: '12345678', lue: 'tapee', mot: 'Ama', aPointer: false }, { horsLigne: true }), avant({ ref: '12345678', lue: 'tapee', aPointer: false }, { horsLigne: true }).k]);
+
+/* Après la réservation. */
+const b8 = { ref: '12345678', lue: 'tapee' as const, aPointer: false };
+const nomId = (id?: string) => (id ? nomDeLaPieceQuiPorte({ pieceId: id, numero: PIECES.find((p) => p.id === id)?.number }, TICKET) : undefined);
+dit('III.16 reservee : la trace est prouvee ; prise par une piece : le refus la nomme ; en cours : il le dit', [
+  { k: 'ecrire', trace: { ref: '12345678', lue: 'tapee', aPointer: false } }, true, 'prise', true,
+], [
+  apresLaReservation(b8, { ok: true, deja: false, ref: '12345678' }, nomId),
+  /déjà encaissée \(la facture F-2026-1187\)/.test((apresLaReservation(b8, { ok: false, raison: 'prise', pieceId: 'inv-a' }, nomId) as { message: string }).message),
+  (apresLaReservation(b8, { ok: false, raison: 'prise', pieceId: 'inv-a' }, nomId) as { refusee?: string }).refusee,
+  /pas encore écrit \(une autre part de ce paiement\)/.test((apresLaReservation(b8, { ok: false, raison: 'prise', pieceId: TICKET, enCours: true }, nomId) as { message: string }).message),
+]);
+dit('III.17 hors ligne, la base d avant 0281, une erreur : le mot seul, la reference gardee ; sans mot, refus', [
+  { k: 'ecrire', trace: { ref: '12345678', lue: 'tapee', mot: 'Ama', aPointer: true } }, 'refus', 'refus',
+], [
+  apresLaReservation({ ...b8, mot: 'Ama' }, { ok: false, raison: 'hors-ligne' }, nomId), apresLaReservation(b8, { ok: false, raison: 'absente' }, nomId).k,
+  apresLaReservation(b8, { ok: false, raison: 'equipe' }, nomId).k,
+]);
+dit('III.18 le versement qui ferme le ticket prend l identifiant tire d avance', ['ip-reste', 'Acompte'],
+  ((v) => [v.find((x) => x.method === 'MTN MoMo')?.id, v[0]?.method])(versementsDuTicket({
+    nouvelId: () => 'ip-autre', date: '2026-12-03', comptantXof: 25_000, moyen: 'MTN MoMo', idDuComptant: 'ip-reste', avoirXof: 0, acompteXof: 5_000,
+  })));
+
+/* La vente de la Caisse applique la règle (texte). */
+const CAISSE = sansCommentaires('src/apps/trone/routes/vente/Caisse.tsx');
+const TRACE = sansCommentaires('src/apps/trone/routes/vente/TraceDuMoyen.tsx');
+const iGarde = CAISSE.indexOf('const verdict = await relisEtJugeLaVente();', CAISSE.indexOf('const checkout = async'));
+const iProuve = CAISSE.indexOf('const m = await prouveLeMtnNote(traceCaisse.momo, idDuReste);');
+const iVeille = CAISSE.indexOf('setVeille(null);', iProuve);
+const iEcrit = CAISSE.indexOf('setInvoices((prev) => [inv, ...prev]);', iProuve);
+dit('III.19 la Caisse : la famille momo vient du geste ; le reste se prouve APRES la garde de la vente et AVANT d ecrire, pour l identifiant tire d avance', [true, true, true, true],
+  [/const famPay = pay === MND \? null : familleDeTraceDuGeste\(\{ methode: pay, tuileDeLaCaisse: pay, methods \}\);/.test(CAISSE), iGarde > 0 && iProuve > iGarde && iVeille > iProuve && iEcrit > iVeille,
+    /idDuComptant: idDuReste, \.\.\.\(traceDuReste \? \{ trace: traceDuReste \} : \{\}\),/.test(CAISSE), /const \[idDuReste, setIdDuReste\] = useState\(\(\) => `ip-\$\{uid\(\)\}`\);/.test(CAISSE)]);
+dit('III.20 ... la reservation : le pre-controle sur les pieces ET les autres parts, puis le serveur, pour CETTE piece', [true, true, true],
+  [/avantDeReserver\(b, \{ pieces: \[pieceDuPaiement, \.\.\.invoices\], sauf: versementId,/.test(CAISSE), /reserveLaReference\(\{ ref: issue\.ref, versementId, pieceId: ticketId, lue: issue\.lue, branchId: branch\.id \}\)/.test(CAISSE),
+    /const pieceDuPaiement = useMemo\(\(\) => pieceDesParts\(ticketId, parts\), \[ticketId, parts\]\);/.test(CAISSE)]);
+dit('III.21 ... une part tire son identifiant une fois, et le garde pour une nouvelle tentative', [true, true],
+  [/const idPart = idDeLaPart\.current \|\| \(idDeLaPart\.current = `ip-\$\{uid\(\)\}`\);/.test(CAISSE), /const m = await prouveLeMtnNote\(traceCaisse\.momo, idPart\);/.test(CAISSE)]);
+dit('III.22 ... abandonnee, la vente libere ses references ; une part retiree aussi ; ecrites, plus rien a liberer', [true, true, true],
+  [/const quitteLaVente = \(\) => \{ for \(const id of reservees\.current\) void libereLaReference\(id\); reservees\.current\.clear\(\);/.test(CAISSE),
+    /if \(reservees\.current\.has\(id\)\) \{ reservees\.current\.delete\(id\); void libereLaReference\(id\); \}/.test(CAISSE),
+    /setInvoices\(\(prev\) => \[inv, \.\.\.prev\]\); reservees\.current\.clear\(\);/.test(CAISSE)]);
+dit('III.23 ... les deux pastilles : MoMoPay Maison -> MTN MoMo, le compte perso -> MoMo Prive ; la capture remplit la reference', [true, true, true],
+  [/onCompte=\{\(c\) => \{ payTouche\.current = true; setPay\(methodeDeLaTuile\(c === 'perso' \? 'momoPrive' : 'momo', methods\)\); \}\}/.test(CAISSE),
+    /if \(l\.moyen === 'mtn'\) \{ setRefDeLaCapture\(l\.reference \?\? ''\); setRefusMtn\(null\); \}/.test(CAISSE), /refusServeur=\{refusMtn \?\? undefined\}/.test(CAISSE)]);
+dit('III.24 le champ : la reference ou un mot, le pre-controle sur les pieces et les autres parts, le refus qui nomme, les deux comptes', [true, true, true, true],
+  [/referenceDejaPrise\(ref, \[\.\.\.\(autres \? \[autres\] : \[\]\), \.\.\.pieces\]\)/.test(TRACE), /brouillonDuMtnNote\(\{ ref, mot, refDeLaCapture, prise, refusee: refus\?\.raison \?\? null, horsLigne \}\)/.test(TRACE),
+    /ditLeRefus\(prise\.ou === 'collecte' \? 'collecte' : 'prise', nom\)/.test(TRACE), /COMPTES_MTN\.map\(\(c\) =>/.test(TRACE)]);
+dit('III.25 le refus KkiaPay nomme la piece, lui aussi', true, /Cette référence KkiaPay règle déjà \$\{porte\?\.number \? `la facture \$\{porte\.number\}` : 'une autre pièce'\}/.test(TRACE));
+
+/* ══ III bis. LA RÉSERVATION, JOUÉE DANS LA BASE (PGlite, 0281) ══════════════
+   La vente telle qu'elle réserve : l'identifiant du versement tiré d'avance,
+   la pièce réservée du ticket (pas encore en base), le refus lu et nommé.
+   Sans BANC_PGLITE, cette partie SAUTE, et le banc le dit. */
+async function laBase(): Promise<Any> {
+  const dossier = process.env.BANC_PGLITE;
+  if (!dossier) return null;
+  try {
+    const m = await import(pathToFileURL(path.join(dossier, 'node_modules/@electric-sql/pglite/dist/index.js')).href);
+    return m?.PGlite ?? null;
+  } catch { return null; }
+}
+/* PGlite se croit dans un navigateur quand `window` existe (la cale du
+   banc) : on la lui cache le temps qu'elle démarre. */
+const laFenetre = (globalThis as Any).window;
+delete (globalThis as Any).window;
+const PGlite = await laBase();
+if (!PGlite) {
+  (globalThis as Any).window = laFenetre;
+  console.log('SAUTE la reservation jouee dans PGlite : PGlite absent (BANC_PGLITE=<dossier qui porte node_modules/@electric-sql/pglite>)');
+} else {
+  /* La maison minimale de verifie-elle-l-a-deja-envoye (auth, l'équipe, les pièces), puis 0281. */
+  const base = new PGlite();
+  await base.exec('select 1');
+  (globalThis as Any).window = laFenetre;
+  await base.exec(`
+    create role anon nologin; create role authenticated nologin; create role service_role nologin;
+    alter default privileges in schema public grant all on tables to anon, authenticated, service_role;
+    alter default privileges in schema public grant execute on functions to anon, authenticated, service_role;
+    create schema auth;
+    create function auth.uid() returns uuid language sql stable as $$
+      select nullif(coalesce(nullif(current_setting('request.jwt.claim.sub', true), ''),
+                             (nullif(current_setting('request.jwt.claims', true), '')::jsonb ->> 'sub')), '')::uuid $$;
+    grant usage on schema auth to anon, authenticated, service_role;
+    grant usage on schema public to anon, authenticated, service_role;
+    create table public.staff (user_id uuid primary key, role text not null default 'maitre');
+    create or replace function public.is_staff() returns boolean language sql stable security definer set search_path = public as $$
+      select exists (select 1 from public.staff where user_id = auth.uid()); $$;
+    create or replace function public.est_direction() returns boolean language sql stable security definer set search_path = public as $$
+      select exists (select 1 from public.staff where user_id = auth.uid() and role in ('souverain', 'gerant')); $$;
+    create or replace function public.porte_du_serveur() returns boolean language plpgsql stable security invoker set search_path = public, pg_temp as $$
+    declare v_claims jsonb;
+    begin
+      begin v_claims := nullif(current_setting('request.jwt.claims', true), '')::jsonb;
+      exception when others then return false; end;
+      return v_claims is null or coalesce(v_claims ->> 'role', '') = 'service_role';
+    end $$;
+    revoke all on function public.porte_du_serveur() from public, anon, authenticated;
+    create table public.branches (id text primary key, data jsonb);
+    create table public.invoices (id text primary key, branch_id text, data jsonb not null default '{}'::jsonb, updated_at timestamptz not null default now());
+    create table public.collectes_mtn (
+      reference uuid primary key, genre text not null, origine text not null, rdv_id text, piece_id text, branch_id text,
+      msisdn text not null, montant_xof integer not null, reste_xof integer not null default 0, pourboire_xof integer not null default 0,
+      frais_ajoutes_xof integer not null default 0, etat text not null default 'demande', demande_par text not null,
+      demande_le timestamptz not null default now(), transaction_mtn text);
+    insert into public.branches values ('b1', '{}');
+    insert into public.staff values ('00000000-0000-0000-0000-0000000000b2', 'maitre'), ('00000000-0000-0000-0000-0000000000c3', 'maitre');
+  `);
+  let erreur: string | null = null;
+  try { await base.exec(readFileSync('supabase/migrations/0281_les_references_mtn.sql', 'utf8')); } catch (e) { erreur = String((e as Error)?.message ?? e); }
+  dit('P0 la migration 0281 passe', null, erreur);
+  if (!erreur) {
+    const q = async (sql: string, p: unknown[] = []) => (await base.query(sql, p)).rows as Any[];
+    const comme = async (sub: string) => {
+      await q('reset role');
+      await q("select set_config('request.jwt.claims', $1, false)", [JSON.stringify({ role: 'authenticated', sub })]);
+      await q("select set_config('request.jwt.claim.sub', $1, false)", [sub]);
+      await q('set role authenticated');
+    };
+    const CAISSIERE_1 = '00000000-0000-0000-0000-0000000000b2';
+    const CAISSIERE_2 = '00000000-0000-0000-0000-0000000000c3';
+    /* Ce que fait la vente : avantDeReserver, puis la base, puis apresLaReservation. */
+    const encaisse = async (brouillon: Any, versementId: string, ticketId: string) => {
+      const issue = avantDeReserver(brouillon, { pieces: [], sauf: versementId, horsLigne: false, nomDe: (p) => nomDeLaPieceQuiPorte(p, ticketId) ?? '' });
+      if (issue.k !== 'reserver') return issue;
+      const r = (await q('select public.reserve_la_reference_mtn($1, $2, $3, $4, $5) as r', [issue.ref, versementId, ticketId, issue.lue, 'b1']))[0].r;
+      return apresLaReservation(brouillon, verdictDuServeur(r), (id) => nomDeLaPieceQuiPorte({ pieceId: id }, ticketId));
+    };
+    const capture = brouillonDuMtnNote({ ref: '84 712 203', mot: '', refDeLaCapture: '84712203' });
+    await comme(CAISSIERE_1);
+    const p1 = await encaisse(capture, 'ip-reste-1', 'inv-ticket-1');
+    dit('P1 une vente de la premiere caissiere : la reference se reserve pour l identifiant tire d avance, la trace est prouvee', { k: 'ecrire', trace: { ref: '84712203', lue: 'capture', aPointer: false } }, p1);
+    dit('P2 ... rejouee (le reseau a coupe) pour le meme versement : la meme reponse, jamais un refus', p1, await encaisse(capture, 'ip-reste-1', 'inv-ticket-1'));
+    await comme(CAISSIERE_2);
+    const p3 = await encaisse(brouillonDuMtnNote({ ref: '847-122-03', mot: '' }), 'ip-reste-2', 'inv-ticket-2');
+    dit('P3 la meme capture a une autre vente : refusee, en cours (pas encore ecrite), et le refus ne passe qu avec un mot', ['refus', 'prise', true],
+      [p3.k, (p3 as Any).refusee, /réservée pour un encaissement pas encore écrit/.test((p3 as Any).message)]);
+    await comme(CAISSIERE_1);
+    const lib = (await q('select public.libere_la_reference_mtn($1) as r', ['ip-reste-1']))[0].r;
+    dit('P4 la vente de la premiere caissiere abandonnee : sa reference se libere', true, verdictDuServeur(lib).ok);
+    await comme(CAISSIERE_2);
+    dit('P5 ... et l autre vente la reserve alors', 'ecrire', (await encaisse(brouillonDuMtnNote({ ref: '84712203', mot: '' }), 'ip-reste-2', 'inv-ticket-2')).k);
+    await q('reset role');
+  }
+  await base.close();
+}
+
 console.log(`\n${ko ? `${ko} ECHEC(S) sur ${n}` : `${n}/${n} epreuves : le paiement.`}`);
+/* PGlite remet le code de sortie à zéro en s'arrêtant : le lanceur relit celui-ci. */
+(globalThis as Any).__echecsDuPaiement = ko;

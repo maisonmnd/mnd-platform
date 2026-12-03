@@ -14,7 +14,16 @@
      · la facture de la cliente dit « Chèque », sans banque ni numéro.
 
    La trace vit sur le VERSEMENT de la pièce (`InvoicePayment.trace`) : c'est
-   lui la vérité de l'argent. */
+   lui la vérité de l'argent.
+
+   LA FAMILLE « momo » — 3 décembre 2026 (les Portes du paiement, P6, lot V1 ;
+   revue du lot, 1.7) : « Elle l'a déjà envoyé », sa référence MTN réservée
+   au serveur, ou un mot. Elle ne se tire JAMAIS du texte du moyen
+   (`familleDeTrace` ne la rend pas) : seulement du geste qui la porte
+   (`familleDeTraceDuGeste`, reference-mtn-pur.ts). La règle de ce qui
+   suffit et de ce qui s'écrit est celle de L12 (`momoSuffit`,
+   `traceMomoAEcrire`) : on l'appelle, on ne la recopie pas. */
+import { ditCeQuiManqueAuMtnNote, momoSuffit } from './reference-mtn-pur';
 
 export type TraceDuMoyen = {
   /** Chèque : sa banque, son numéro, et le nom porté s'il n'est pas celui de la cliente. */
@@ -74,7 +83,7 @@ export type MomoDeLaTrace = {
   pointePar?: string;
 };
 
-export type FamilleDeTrace = 'cheque' | 'carte' | 'kkiapay';
+export type FamilleDeTrace = 'cheque' | 'carte' | 'kkiapay' | 'momo';
 
 /** Le moyen qui demande une trace, ou null. Le TPE KkiaPay (« Carte · KkiaPay »)
     a la sienne : ni ticket, ni n° d'autorisation, ni 4 derniers chiffres ;
@@ -115,6 +124,8 @@ const propre = (s: string | undefined): string => (s ?? '').replace(/\s+/g, ' ')
     celle qu'il dit inconnue ou échouée. */
 export function traceSuffit(famille: FamilleDeTrace | null, t: TraceDuMoyen | undefined, montantXof?: number): boolean {
   if (!famille) return true;
+  /* Le MTN noté : sa référence, ou un mot ; une photo de la capture ne le prouve pas. */
+  if (famille === 'momo') return momoSuffit(t?.momo);
   if (t?.photo?.chemin) return true;
   if (famille === 'kkiapay') {
     const k = t?.kkiapay;
@@ -131,7 +142,9 @@ export function traceSuffit(famille: FamilleDeTrace | null, t: TraceDuMoyen | un
 }
 
 /** Ce que l'écran dit quand la trace manque. */
-export const ditCeQuiManque = (famille: FamilleDeTrace): string => (famille === 'cheque'
+export const ditCeQuiManque = (famille: FamilleDeTrace): string => (famille === 'momo'
+  ? ditCeQuiManqueAuMtnNote(false)
+  : famille === 'cheque'
   ? 'Renseignez la banque et le numéro du chèque, ou prenez-le en photo.'
   : famille === 'kkiapay'
     ? 'Choisissez son paiement reçu de KkiaPay, ou vérifiez la référence KkiaPay du reçu, ou prenez l’écran du TPE en photo.'
@@ -159,11 +172,16 @@ export function traceAEcrire(famille: FamilleDeTrace, t: TraceDuMoyen | undefine
         ...(k.choisi ? { choisi: true } : {}),
       };
     }
+  } else if (famille === 'momo') {
+    /* Rien d'autre que sa trace momo, posée plus bas. */
   } else {
     if (propre(t.autorisation)) o.autorisation = propre(t.autorisation).toUpperCase();
     if ((t.quatre ?? '').replace(/\D/g, '').length === 4) o.quatre = (t.quatre ?? '').replace(/\D/g, '');
   }
   if (t.photo?.chemin) o.photo = t.photo;
+  /* LA TRACE MOMO NE S'EFFACE JAMAIS (3 décembre 2026, revue du lot, 1.7) :
+     elle s'écrit telle que `traceMomoAEcrire` l'a faite, après la réservation. */
+  if (t.momo) o.momo = t.momo;
   return Object.keys(o).length ? o : undefined;
 }
 

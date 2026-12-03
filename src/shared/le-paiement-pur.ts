@@ -38,11 +38,14 @@ import { CAISSE_MTN_COLLECTION, fraisAjoutesMtn } from './collecte-mtn-pur';
 import { methodeDuMoyenLu, noteDeLaCapture, type MoyenLu } from './ia-capture-pur';
 import { CAISSE_MND_PAY, fraisPour, type MoyenMndPay, type ReglagesMndPay } from './mnd-pay-pur';
 import { CAISSE_EN_LIGNE as CAISSE_KKIAPAY_EN_LIGNE } from './regler-la-seance-pur';
-import type { TraceDuMoyen } from './trace-du-moyen-pur';
+import type { MomoDeLaTrace, TraceDuMoyen } from './trace-du-moyen-pur';
 import type { Cashbox } from './finance';
 import { fraisDeCarteXof, tauxDit } from './frais-de-carte-pur';
 import { tauxDe, tauxFedapayMobile, tauxTapGo, type FraisDesMoyens } from './frais-des-moyens-pur';
-import { NOM_DU_MTN_NOTE } from './reference-mtn-pur';
+import {
+  NOM_DU_MTN_NOTE, ditCeQuiManqueAuMtnNote, ditLeRefus, lueDe, motPropre, motValide, normaliseLaReference, referenceDejaPrise, referencePlausible, traceMomoAEcrire,
+  type DejaPrise, type PieceVue, type VerdictDuServeur,
+} from './reference-mtn-pur';
 import { fmtMoney } from './currency';
 
 /** Un identifiant court, comme `uid` du magasin (shared/store), sans lui :
@@ -473,3 +476,94 @@ export function moyenDeLOption(option: OptionDuChoix, o: { methods: readonly str
   }
 }
 
+/* ══ « ELLE L'A DÉJÀ ENVOYÉ » DANS LA VENTE — 3 décembre 2026 ════════════
+   La règle de L12 (reference-mtn-pur.ts) appliquée au bloc « Le paiement » :
+     · l'écran tient un BROUILLON (`brouillonDuMtnNote`) : la référence lue
+       sur la capture ou tapée, le mot ; le pré-contrôle sur les pièces du
+       poste ET les autres parts du même paiement le refuse tout de suite ;
+     · au moment d'encaisser, `avantDeReserver` dit s'il faut réserver la
+       référence au serveur (l'identifiant du versement est tiré UNE fois
+       par part, avant : revue du lot, 1.6), écrire la trace telle quelle
+       (le mot), ou refuser en nommant la pièce ;
+     · `apresLaReservation` lit la réponse du serveur : réservée, la trace
+       est prouvée ; prise par une autre pièce, le refus la nomme, sans
+       passe-droit (la ligne n'encaisse qu'avec un mot, la référence gardée
+       à côté, marquée refusée) ; hors ligne, le mot seul. */
+
+/** LE BROUILLON : une référence plausible, libre et vérifiable se tient
+    « à réserver » (`aPointer` faux) ; sinon la ligne attend le pointage
+    (`aPointer` vrai) et ne passe qu'avec un mot. Une référence prise ou
+    refusée reste écrite à côté, marquée. Le brouillon ne s'écrit JAMAIS
+    tel quel : `apresLaReservation` en tire la trace. */
+export function brouillonDuMtnNote(o: {
+  ref: string; mot: string; refDeLaCapture?: string;
+  prise?: DejaPrise | null; refusee?: 'prise' | 'collecte' | null; horsLigne?: boolean;
+}): MomoDeLaTrace {
+  const lue = lueDe(o.ref, o.refDeLaCapture);
+  const ref = referencePlausible(o.ref) ? normaliseLaReference(o.ref) : '';
+  const mot = motPropre(o.mot);
+  const marque: 'prise' | 'collecte' | null = o.refusee ?? (o.prise ? (o.prise.ou === 'collecte' ? 'collecte' : 'prise') : null);
+  if (ref && !marque && !o.horsLigne) return { ref, lue, ...(mot ? { mot } : {}), aPointer: false };
+  return { ...(ref ? { ref } : {}), lue, ...(mot ? { mot } : {}), aPointer: true, ...(ref && marque ? { refusee: marque } : {}) };
+}
+
+/** LES PARTS DÉJÀ POSÉES DE CE PAIEMENT, vues comme une pièce : deux parts
+    ne portent pas un même envoi. */
+export function pieceDesParts(ticketId: string, parts: readonly { id: string; trace?: TraceDuMoyen }[]): PieceVue {
+  return { id: ticketId, payments: parts.map((p) => ({ id: p.id, trace: p.trace?.momo ? { momo: { ref: p.trace.momo.ref } } : null })) };
+}
+
+/** Ce qu'il reste à faire d'une part « Elle l'a déjà envoyé » au moment
+    d'encaisser. */
+export type IssueDuMtnNote =
+  | { k: 'reserver'; ref: string; lue: 'capture' | 'tapee' }
+  | { k: 'ecrire'; trace: MomoDeLaTrace }
+  | { k: 'refus'; message: string; refusee?: 'prise' | 'collecte' };
+
+/** AVANT DE RÉSERVER : le pré-contrôle (les pièces du poste, les autres
+    parts), puis réserver la référence, ou écrire le mot. `nomDe` nomme la
+    pièce qui porte déjà la référence. */
+export function avantDeReserver(b: MomoDeLaTrace | undefined, o: {
+  pieces: readonly PieceVue[]; sauf: string; branchId?: string; horsLigne: boolean; nomDe: (p: DejaPrise) => string;
+}): IssueDuMtnNote {
+  if (!b) return { k: 'refus', message: ditCeQuiManqueAuMtnNote(o.horsLigne) };
+  if (!b.aPointer && b.ref) {
+    const prise = referenceDejaPrise(b.ref, o.pieces, { sauf: o.sauf, branchId: o.branchId });
+    if (prise) {
+      const raison = prise.ou === 'collecte' ? 'collecte' : 'prise';
+      return { k: 'refus', message: ditLeRefus(raison, o.nomDe(prise)), refusee: raison };
+    }
+    if (o.horsLigne) return motValide(b.mot)
+      ? { k: 'ecrire', trace: traceMomoAEcrire({ ref: b.ref, reservee: false, lue: b.lue, mot: b.mot })! }
+      : { k: 'refus', message: ditLeRefus('hors-ligne') };
+    return { k: 'reserver', ref: b.ref, lue: b.lue };
+  }
+  const trace = traceMomoAEcrire({ ref: b.ref, reservee: false, refusee: b.refusee ?? null, lue: b.lue, mot: b.mot });
+  return trace ? { k: 'ecrire', trace } : { k: 'refus', message: ditCeQuiManqueAuMtnNote(o.horsLigne) };
+}
+
+/** APRÈS LA RÉSERVATION : la réponse du serveur, lue. `nomDe` nomme une
+    pièce par son identifiant (le serveur ne rend que lui). */
+export function apresLaReservation(b: MomoDeLaTrace, v: VerdictDuServeur | { ok: false; raison: 'hors-ligne' | 'absente' | 'serveur'; erreur?: string }, nomDe: (pieceId?: string) => string | undefined): IssueDuMtnNote {
+  if (v.ok) return { k: 'ecrire', trace: traceMomoAEcrire({ ref: b.ref, reservee: true, lue: b.lue, mot: b.mot })! };
+  if (v.raison === 'prise' || v.raison === 'collecte') {
+    const pieceId = 'pieceId' in v ? v.pieceId : undefined;
+    const enCours = 'enCours' in v ? !!v.enCours : false;
+    return { k: 'refus', message: ditLeRefus(v.raison, nomDe(pieceId), { enCours }), refusee: v.raison };
+  }
+  /* Le serveur ne peut rien trancher : le mot seul, la référence gardée pour le pointage. */
+  if (v.raison === 'hors-ligne' || v.raison === 'absente' || v.raison === 'serveur') {
+    if (motValide(b.mot)) return { k: 'ecrire', trace: traceMomoAEcrire({ ref: b.ref, reservee: false, lue: b.lue, mot: b.mot })! };
+    return { k: 'refus', message: ditLeRefus(v.raison) };
+  }
+  return { k: 'refus', message: ditLeRefus(v.raison) };
+}
+
+/** LA PIÈCE QUI PORTE DÉJÀ LA RÉFÉRENCE, nommée pour le refus (M07) :
+    son numéro, ou « une autre part de ce paiement ». */
+export function nomDeLaPieceQuiPorte(p: { pieceId?: string; numero?: string; annulee?: boolean } | null | undefined, ticketId: string): string | undefined {
+  if (!p?.pieceId) return undefined;
+  if (p.pieceId === ticketId) return 'une autre part de ce paiement';
+  const n = p.numero ? `la facture ${p.numero}` : 'une autre pièce';
+  return p.annulee ? `${n}, annulée` : n;
+}

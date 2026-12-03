@@ -234,6 +234,10 @@ export function versementsDuTicket(v: {
   fx?: { code: string; rate: number; amount: number };
   /** La trace du chèque ou de la carte qui ferme le ticket (18 octobre 2026). */
   trace?: TraceDuMoyen;
+  /** L'IDENTIFIANT DU VERSEMENT QUI FERME LE TICKET, tiré une fois avant
+      (3 décembre 2026, P6) : la référence MTN de « Elle l'a déjà envoyé »
+      se réserve pour lui au serveur, avant qu'il s'écrive (revue, 1.6). */
+  idDuComptant?: string;
   avoirXof: number;
   acompteXof: number;
   acompteDate?: string;
@@ -264,7 +268,7 @@ export function versementsDuTicket(v: {
   }
   if (f(v.comptantXof) > 0) {
     out.push({
-      id: v.nouvelId(), date: v.date, amountXof: f(v.comptantXof), method: v.moyen,
+      id: v.idDuComptant || v.nouvelId(), date: v.date, amountXof: f(v.comptantXof), method: v.moyen,
       ...(v.caisse ? { cashbox: v.caisse } : {}),
       ...(v.time ? { time: v.time } : {}),
       ...(v.encaissePar ? { encaissePar: v.encaissePar } : {}),

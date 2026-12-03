@@ -50,11 +50,14 @@ import { normName } from '../../../../shared/text';
 import { leTicket, versementsDuTicket, ceQueLeRendezVousRecoit, lArgentDejaRecu, aDejaSaPiece, remiseDeLaLigneDuTicket, remiseDeLaLigneTenue, PALIER_DU_CODE_XOF, libelleDuCode } from './encaissement-pur';
 import { remisesDuPapier } from './pdf-de-la-piece';
 import { billetsRonds, moyenHabituel, offreAProposer, renduDeMonnaie } from './caisse-fluide-pur';
-import { ditCeQuiManque, familleDeTrace, traceAEcrire, traceSuffit, type TraceDuMoyen } from '../../../../shared/trace-du-moyen-pur';
-import { ChampsDeLaTrace } from './TraceDuMoyen';
+import { ditCeQuiManque, traceAEcrire, traceSuffit, type MomoDeLaTrace, type TraceDuMoyen } from '../../../../shared/trace-du-moyen-pur';
+import { ChampsDeLaTrace, ChampsDuMtnNote } from './TraceDuMoyen';
+import { familleDeTraceDuGeste } from '../../../../shared/reference-mtn-pur';
+import { libereLaReference, reserveLaReference } from '../../../../shared/reference-mtn';
+import { apresLaReservation, avantDeReserver, methodeDeLaTuile, nomDeLaPieceQuiPorte, pieceDesParts } from '../../../../shared/le-paiement-pur';
 import { useStaff, adresseDe, useSubscribers, usePlans, contratPourLaDate } from '../equipe/data';
 import { ditLaPlaceDuRdv, ditLeGesteSansRemise, famPctDeLaTete, lOffreDuJourAuTrone } from '../clients/places-au-trone-pur';
-import { avecLesMoyensDeLaMaison, caisseProposee, caissesAuChoix, deviseDuMoyen, peutChangerLaCaisse, poseLaCaisse } from '../../../../shared/caisses-des-caissiers-pur';
+import { avecLesMoyensDeLaMaison, caisseProposee, caissesAuChoix, deviseDuMoyen, familleDuMoyen, peutChangerLaCaisse, poseLaCaisse } from '../../../../shared/caisses-des-caissiers-pur';
 import { identiteCourante } from '../../../../shared/journal';
 import { DeposerUneCapture } from './DeposerUneCapture';
 import { methodeDuMoyenLu } from '../../../../shared/ia-capture-pur';
@@ -344,6 +347,20 @@ export default function Caisse() {
   const [partStr, setPartStr] = useState('');
   /* La trace du chèque ou de la carte en cours (18 octobre 2026). */
   const [traceCaisse, setTraceCaisse] = useState<TraceDuMoyen>({});
+  /* ══ « ELLE L'A DÉJÀ ENVOYÉ » — 3 décembre 2026 (Portes du paiement, P6) ══
+     La référence MTN lue sur la capture ; le refus du serveur pour une
+     référence (la pièce nommée) ; ce qu'il a répondu d'autre. Chaque
+     versement porte un identifiant tiré UNE fois, AVANT la réservation
+     (revue du lot, 1.6) : celui du reste pour tout le ticket, celui d'une
+     part tant qu'elle n'est pas posée. Les références réservées et pas
+     encore écrites se libèrent si la vente est abandonnée. */
+  const [refDeLaCapture, setRefDeLaCapture] = useState('');
+  const [refusMtn, setRefusMtn] = useState<{ ref: string; raison: 'prise' | 'collecte'; message: string } | null>(null);
+  const [messageMtn, setMessageMtn] = useState<string | null>(null);
+  const [idDuReste, setIdDuReste] = useState(() => `ip-${uid()}`);
+  const idDeLaPart = useRef('');
+  const reservees = useRef<Set<string>>(new Set());
+  const [prouveEnCours, setProuveEnCours] = useState(false);
   const [envoyerRecu, setEnvoyerRecu] = useState(true);
   const [recuHint, setRecuHint] = useState<string | null>(null);
   const [team] = useStaff();
@@ -960,6 +977,14 @@ export default function Caisse() {
       un encaissement, pour que la vente suivante ne porte rien de celle-ci
       (ni une ligne posée à la main, ni une remise, ni un pourboire). */
   const quitteLaVente = () => {
+    /* Une référence MTN réservée pour un versement jamais écrit redevient libre. */
+    for (const id of reservees.current) void libereLaReference(id);
+    reservees.current.clear();
+    idDeLaPart.current = '';
+    setIdDuReste(`ip-${uid()}`);
+    setRefDeLaCapture('');
+    setRefusMtn(null);
+    setMessageMtn(null);
     ticketSuivant();
     setCart({});
     setTraceCaisse({});
@@ -1086,8 +1111,33 @@ export default function Caisse() {
   const partSaisie = Math.max(0, Math.round(Number(partStr) || 0));
   /* LA TRACE (maquette « Chèque et carte ») : un chèque ou une carte ne
      s'encaisse pas sans elle, ni en part ni pour le reste. */
-  const famPay = pay === MND ? null : familleDeTrace(pay);
+  /* « Elle l'a déjà envoyé » (P6) : la famille « momo » se tire du GESTE (la
+     tuile d'un compte MTN de la Maison), jamais du texte du moyen. */
+  const famPay = pay === MND ? null : familleDeTraceDuGeste({ methode: pay, tuileDeLaCaisse: pay, methods });
   const traceDuMoyenOk = !famPay || traceSuffit(famPay, traceCaisse);
+  const pieceDuPaiement = useMemo(() => pieceDesParts(ticketId, parts), [ticketId, parts]);
+  /** PROUVER « ELLE L'A DÉJÀ ENVOYÉ » pour ce versement : le pré-contrôle
+      (les pièces du poste et les autres parts), puis la référence réservée
+      au serveur, ou le mot. Rend la trace à écrire, ou null quand le refus
+      est dit (la pièce nommée). */
+  const prouveLeMtnNote = async (b: MomoDeLaTrace | undefined, versementId: string): Promise<MomoDeLaTrace | null> => {
+    setMessageMtn(null);
+    const horsLigne = typeof navigator !== 'undefined' && navigator.onLine === false;
+    let issue = avantDeReserver(b, {
+      pieces: [pieceDuPaiement, ...invoices], sauf: versementId, horsLigne, nomDe: (p) => nomDeLaPieceQuiPorte(p, ticketId) ?? '',
+    });
+    if (issue.k === 'reserver' && b) {
+      const v = await reserveLaReference({ ref: issue.ref, versementId, pieceId: ticketId, lue: issue.lue, branchId: branch.id });
+      if (v.ok) reservees.current.add(versementId);
+      issue = apresLaReservation(b, v, (id) => (id ? nomDeLaPieceQuiPorte({ pieceId: id, numero: invoices.find((i) => i.id === id)?.number }, ticketId) : undefined));
+    }
+    if (issue.k === 'ecrire') return issue.trace;
+    if (issue.k === 'refus') {
+      if (issue.refusee && b?.ref) setRefusMtn({ ref: b.ref, raison: issue.refusee, message: issue.message });
+      else setMessageMtn(issue.message);
+    }
+    return null;
+  };
   const partPossible = partSaisie > 0 && partSaisie < resteApresParts && pay !== MND && pay !== 'Lien WhatsApp' && !fxOnEff && traceDuMoyenOk;
   /* Elle donne moins que le dû : ses billets deviennent une part en espèces,
      et le reste attend un autre moyen, à choisir. */
@@ -1100,18 +1150,35 @@ export default function Caisse() {
     payTouche.current = false;
     setPay('');
   };
-  const ajouteLaPart = () => {
-    if (!partPossible) return;
-    const trace = famPay ? traceAEcrire(famPay, traceCaisse) : undefined;
+  const ajouteLaPart = async () => {
+    if (!partPossible || prouveEnCours) return;
+    /* L'identifiant de la part, tiré une fois : une nouvelle tentative le reprend. */
+    const idPart = idDeLaPart.current || (idDeLaPart.current = `ip-${uid()}`);
+    let trace = famPay && famPay !== 'momo' ? traceAEcrire(famPay, traceCaisse) : undefined;
+    if (famPay === 'momo') {
+      setProuveEnCours(true);
+      const m = await prouveLeMtnNote(traceCaisse.momo, idPart);
+      setProuveEnCours(false);
+      if (!m) return;
+      trace = { momo: m };
+    }
     /* La caisse de cette part naît tout de suite si elle manquait. */
     if (caisseANaitre) cashboxesStore.set((prev) => poseLaCaisse(prev, caisseANaitre));
     setParts((prev) => [...prev, {
-      id: `ip-${uid()}`, methode: pay, montantXof: partSaisie,
+      id: idPart, methode: pay, montantXof: partSaisie,
       ...(activeCashbox ? { caisse: activeCashbox } : {}),
       ...(trace ? { trace } : {}),
     }]);
+    idDeLaPart.current = '';
     setPartStr('');
     setTraceCaisse({});
+    setRefDeLaCapture('');
+    setRefusMtn(null);
+  };
+  /** Retirer une part : sa référence MTN réservée redevient libre. */
+  const retireLaPart = (id: string) => {
+    setParts((prev) => prev.filter((y) => y.id !== id));
+    if (reservees.current.has(id)) { reservees.current.delete(id); void libereLaReference(id); }
   };
 
   /* — encaissement — */
@@ -1145,6 +1212,16 @@ export default function Caisse() {
     /* FedaPay confirme une demande partie avant que la vente se ferme :
        l'argent est pris, la vente s'écrit, et « Encaissé » le dit. */
     if (mndPay && venteFermee) avisDeLaGarde = ditLeDoubleReglement(verdictDeLaVente) ?? undefined;
+    /* « ELLE L'A DÉJÀ ENVOYÉ » (P6) : la référence MTN du reste se réserve
+       au serveur APRÈS la garde de la vente et AVANT d'écrire, pour
+       l'identifiant tiré d'avance (`idDuReste`). Un refus n'écrit rien et
+       nomme la pièce ; sans référence, le mot seul. */
+    let traceDuReste = !mndPay && famPay && famPay !== 'momo' ? traceAEcrire(famPay, traceCaisse) : undefined;
+    if (!mndPay && resteApresParts > 0 && famPay === 'momo') {
+      const m = await prouveLeMtnNote(traceCaisse.momo, idDuReste);
+      if (!m) return;
+      traceDuReste = { momo: m };
+    }
     /* Ce que la vente écrit maintenant est à elle : la veille s'arrête. */
     setVeille(null);
     /* La caisse du paiement naît au premier argent qui y entre (21 octobre
@@ -1206,7 +1283,8 @@ export default function Caisse() {
       comptantXof: mndPay ? 0 : montantFinal,
       moyen: pay,
       caisse: activeCashbox || undefined,
-      ...(!mndPay && famPay ? { trace: traceAEcrire(famPay, traceCaisse) } : {}),
+      idDuComptant: idDuReste,
+      ...(traceDuReste ? { trace: traceDuReste } : {}),
       fx: piece.fx,
       avoirXof: posAvoir,
       acompteXof: ticket.acompteXof,
@@ -1229,6 +1307,8 @@ export default function Caisse() {
     const pieceReglee = recuXof + 1 >= ticket.netXof;
     const inv: Invoice = { ...piece, ...(versements.length > 0 ? { payments: versements } : {}), ...(pieceReglee ? {} : { status: 'envoyée' as const }) };
     setInvoices((prev) => [inv, ...prev]);
+    /* Les références MTN réservées sont écrites : plus rien à libérer. */
+    reservees.current.clear();
     /* LE POURBOIRE SE PARTAGE ENTRE TOUTE L'ÉQUIPE, comme à l'encaissement
        d'un rituel : une ligne par bénéficiaire, la cliente en note. */
     if (avecPourboire) addTipPartage(beneficiaires, pourboireRecu, dateVente, client?.name ?? undefined, inv.id);
@@ -1526,6 +1606,11 @@ export default function Caisse() {
     setAvoirStr('0');
     /* Un ticket neuf : nouvel identifiant réservé, ni pourboire ni parts. */
     setTicketId(`inv-${uid()}`);
+    setIdDuReste(`ip-${uid()}`);
+    idDeLaPart.current = '';
+    setRefDeLaCapture('');
+    setRefusMtn(null);
+    setMessageMtn(null);
     setPourboireStr('0');
     setParts([]);
     setPartStr('');
@@ -2229,7 +2314,15 @@ export default function Caisse() {
               )}
               {/* La capture du transfert remplit le moyen, la date de la vente et la part (19 octobre 2026) ; la référence se dit, le ticket garde ses règles. */}
               <DeposerUneCapture clientId={posClient?.id}
-                onLecture={(l) => { const m = methodeDuMoyenLu(l.moyen, methods); if (m) setPay(m); setDateVente(l.jour); setPartStr(String(l.montantXof)); }} />
+                onLecture={(l) => {
+                  const m = methodeDuMoyenLu(l.moyen, methods);
+                  if (m && m !== pay) setTraceCaisse({});
+                  if (m) setPay(m);
+                  setDateVente(l.jour);
+                  setPartStr(String(l.montantXof));
+                  /* Un MTN lu : sa référence remplit « Elle l'a déjà envoyé » (P6). */
+                  if (l.moyen === 'mtn') { setRefDeLaCapture(l.reference ?? ''); setRefusMtn(null); }
+                }} />
               {/* MND PAY EN TÊTE quand il est ouvert : la demande au téléphone
                   ou le QR de la carte, confirmés par FedaPay. */}
               {mndOn && (
@@ -2398,7 +2491,23 @@ export default function Caisse() {
               {/* LA TRACE DU CHÈQUE OU DE LA CARTE (18 octobre 2026). */}
               {famPay && lines.length > 0 && resteApresParts > 0 && (
                 <div style={{ marginTop: 12 }}>
-                  <ChampsDeLaTrace famille={famPay} valeur={traceCaisse} onChange={setTraceCaisse} branchId={branch.id} />
+                  {/* « ELLE L'A DÉJÀ ENVOYÉ » (P6) : le compte touché, sa
+                      référence ou un mot ; le refus nomme la pièce. */}
+                  {famPay === 'momo' ? (
+                    <ChampsDuMtnNote
+                      valeur={traceCaisse.momo}
+                      onChange={(m) => setTraceCaisse((t) => ({ ...t, momo: m }))}
+                      branchId={branch.id}
+                      compte={familleDuMoyen(pay) === 'momoPrive' ? 'perso' : 'maison'}
+                      onCompte={(c) => { payTouche.current = true; setPay(methodeDeLaTuile(c === 'perso' ? 'momoPrive' : 'momo', methods)); }}
+                      refDeLaCapture={refDeLaCapture || undefined}
+                      autres={pieceDuPaiement}
+                      refusServeur={refusMtn ?? undefined}
+                    />
+                  ) : (
+                    <ChampsDeLaTrace famille={famPay} valeur={traceCaisse} onChange={setTraceCaisse} branchId={branch.id} />
+                  )}
+                  {messageMtn && <span role="alert" className="trv-stk-sous" style={{ display: 'block', marginTop: 6, color: 'var(--color-brique, #96412E)' }}>{messageMtn}</span>}
                 </div>
               )}
               {/* PLUSIEURS MOYENS SUR UN TICKET (MND PAY, sa décision) : une
@@ -2410,7 +2519,7 @@ export default function Caisse() {
                       <span>{x.methode}{x.caisse ? ` · ${x.caisse}` : ''}</span>
                       <span style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
                         {fmtMoney(x.montantXof, currency)}
-                        <button type="button" className="trv-minibtn" aria-label={`Retirer la part ${x.methode}`} onClick={() => setParts((prev) => prev.filter((y) => y.id !== x.id))}>×</button>
+                        <button type="button" className="trv-minibtn" aria-label={`Retirer la part ${x.methode}`} onClick={() => retireLaPart(x.id)}>×</button>
                       </span>
                     </div>
                   ))}
@@ -2419,7 +2528,7 @@ export default function Caisse() {
                       <span style={{ fontFamily: 'var(--font-sans)', fontSize: 11.5, color: 'var(--ink-soft)' }}>En plusieurs fois :</span>
                       <input className="mnd-input" type="number" min={0} inputMode="numeric" value={partStr} onChange={(e) => setPartStr(e.target.value)}
                         placeholder="une part" style={{ width: 120, textAlign: 'right' }} aria-label={`Montant d’une part en ${pay}`} />
-                      <button type="button" className="mnd-btn mnd-btn--ghost mnd-btn--sm" disabled={!partPossible} onClick={ajouteLaPart}>
+                      <button type="button" className="mnd-btn mnd-btn--ghost mnd-btn--sm" disabled={!partPossible || prouveEnCours} onClick={() => void ajouteLaPart()}>
                         Ajouter en {pay}
                       </button>
                     </div>
