@@ -104,7 +104,9 @@ const AU_TRONE = [
   ['la Caisse : la journée', `${V}caisse/LaJournee.tsx`, /apptLabelDit\(a, svcById\)/],
   ['la Caisse : le ticket', `${V}Caisse.tsx`, /\{clairDe\(l\.key\) && <small/],
   ['la Caisse : on trouve par les mots en clair', `${V}Caisse.tsx`, /plat\(`\$\{it\.n\} \$\{clairDe\(k\)\}`\)\.includes\(q\)/],
-  ['la Caisse : son reçu', `${V}Caisse.tsx`, /label: libelleDit\(l\.label, services\),/],
+  ['la Caisse : son reçu', `${V}Caisse.tsx`, /label: libelleDit\(l\.label, services\),\r?\n/],
+  /* La pièce reprise (Portes, V3, 3 décembre 2026) a son reçu aussi. */
+  ['la Caisse : le reçu d’une pièce reprise', `${V}Caisse.tsx`, /label: libelleDit\(l\.label, services\), qty: l\.qty,/],
   ['le Catalogue : la carte', `${V}Catalogue.tsx`, /\{svc\.enClair \? <small className="trv-svc__clair">\{svc\.enClair\}<\/small> : null\}/],
   ['le Catalogue : la ligne par palier', `${V}Catalogue.tsx`, /const sous = \[\s*\/\*[^*]*\*\/\s*enClairDe\(premiere\),/],
   ['les Factures : la ligne de l’éditeur', `${V}Factures.tsx`, /color: 'var\(--color-indigo\)' \}\}>\s*\{ligneDite\(l\)\}/],
@@ -298,7 +300,8 @@ const PANNES = [
   ['les menus disent la marque seule', 'src/apps/trone/routes/_ui.tsx', ': nomDuSoinDit(s)}', ': s.name}'],
   ['la recherche du rendez-vous ne lit que le nom', `${C}_shared.tsx`, 'list: g.list.filter((sv) => prestationRepond(nomEtMotsEnClair(sv), chercheSv))', 'list: g.list.filter((sv) => prestationRepond(sv.name, chercheSv))'],
   ['la Caisse écrit les mots dans la ligne de facture', `${V}Caisse.tsx`, '      n: s.name,', '      n: nomDuSoinDit(s),'],
-  ['le reçu de la Caisse dit la marque seule', `${V}Caisse.tsx`, 'label: libelleDit(l.label, services),', 'label: l.label,'],
+  ['le reçu de la Caisse dit la marque seule', `${V}Caisse.tsx`, 'label: libelleDit(l.label, services),\n', 'label: l.label,\n'],
+  ['le reçu d une pièce reprise dit la marque seule', `${V}Caisse.tsx`, 'label: libelleDit(l.label, services), qty: l.qty,', 'label: l.label, qty: l.qty,'],
   ['le Catalogue cache les mots sous le nom', `${V}Catalogue.tsx`, '{svc.enClair ? <small className="trv-svc__clair">{svc.enClair}</small> : null}', ''],
   ['le Point écrit les mots dans la pièce du reste', `${C}LePoint.tsx`, 'label: LIBELLE_DU_RESTE(l.quoi)', 'label: LIBELLE_DU_RESTE(l.quoiDit)'],
 ];

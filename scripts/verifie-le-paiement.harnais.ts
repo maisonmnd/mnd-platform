@@ -515,7 +515,8 @@ dit('V.2 les frais du terminal : une ligne sur la piece et un versement a part, 
     /* Deux sur la pièce neuve, deux sur la pièce reprise (V3). */ (CAISSE.match(/note: NOTE_FRAIS_DE_CARTE,/g) ?? []).length === 4]);
 dit('V.3 le statut sur le total de la piece ; le carnet saute les frais ; le recu dit le total de la piece (1.4)', [true, true, true],
   [/const pieceReglee = recuXof \+ 1 >= invoiceTotal\(piece\);/.test(CAISSE), /if \(v\.method === 'Acompte' \|\| v\.method === 'Avoir' \|\| estVersementDeFraisDeCarte\(v\)\) continue;/.test(CAISSE),
-    /total: fmtMoney\(invoiceTotal\(inv\), currency\),/.test(CAISSE)]);
+    /* La pièce neuve et la pièce reprise (V3) disent toutes deux le total de la pièce. */
+    (CAISSE.match(/total: fmtMoney\(invoiceTotal\(inv\), currency\),/g) ?? []).length === 2]);
 {
   /* La remise en % ne mord pas sur les frais : 25 000 F, -10 %, 575 F de frais. */
   const L = [{ id: 'l1', label: 'Rituel', qty: 1, unitXof: 20_000, discountPct: 0 }, { id: 'l2', label: 'Soin', qty: 1, unitXof: 5_000, discountPct: 0 }];

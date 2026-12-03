@@ -1664,6 +1664,14 @@ export default function Caisse() {
         return;
       }
       if (pieceAChange && mndPay) avisDeLaGarde = [avisDeLaGarde, 'La pièce de ce rituel a changé pendant la vente : le paiement FedaPay s’y inscrit tel qu’il est arrivé, regardez son reste.'].filter(Boolean).join(' ');
+      /* L'ARGENT À MONTER SE LIT SUR LA PIÈCE ÉCRITE : celle tenue depuis
+         l'ouverture, ou, quand FedaPay inscrit sur une pièce qui a changé, la
+         pièce telle qu'elle est maintenant (jamais deux fois ce qu'elle porte). */
+      const surUneAutre = !!mndPay && pieceAChange && !!pieceRelue;
+      const dejaRecuDuGeste = surUneAutre && pieceRelue
+        ? lArgentAMonterSurLaPiece(acompteAVerifier && acompteVerifie ? { ...rdvRelu, depositConfirmed: true, depositConfirmedAt: dateVente } : rdvRelu, pieceRelue, dateVente)
+        : rituelFige.dejaRecu;
+      const aMonterXof = surUneAutre ? dejaRecuDuGeste.reduce((n, d) => n + d.amountXof, 0) : rituelFige.acompteXof;
       const heure = heureDuComptoir();
       const fxDuJour = !mndPay && fxOnEff && fxAmount > 0 ? { code: fxCodeEff, rate: fxRateNum, amount: fxAmount } : undefined;
       /* L'acompte vérifié se date du jour où il a été reconnu (vérifié ici : le jour de la vente). */
@@ -1672,12 +1680,12 @@ export default function Caisse() {
         nouvelId: () => `ip-${uid()}`, date: dateVente, time: heure, encaissePar: quiEcrit,
         comptantXof: mndPay ? 0 : resteDuGeste, moyen: pay, caisse: activeCashbox || undefined, idDuComptant: idDuReste,
         ...(traceDuReste ? { trace: traceDuReste } : {}),
-        fx: fxDuJour, avoirXof: posAvoir, acompteXof: rituelFige.acompteXof, acompteDate,
+        fx: fxDuJour, avoirXof: posAvoir, acompteXof: aMonterXof, acompteDate,
         /* Sur la pièce reprise, l'argent déjà reçu y est : il ne se réécrit pas.
            `dejaRecu` n'y porte que ce qu'elle n'a pas encore (l'acompte
            vérifié, le carnet d'avant elle : `lArgentAMonterSurLaPiece`), qui
            monte chacun à son jour ; un Moment sans pièce, tout son argent. */
-        dejaRecu: rituelFige.dejaRecu,
+        dejaRecu: dejaRecuDuGeste,
       });
       const versementsR: InvoicePayment[] = [
         ...parNatureR.filter((v) => v.method === 'Acompte'),
@@ -1712,7 +1720,7 @@ export default function Caisse() {
         lignesDuRituel: rituelFige.lignes, remiseDuRituelXof: rituelFige.remise,
         libelleDeLaRemise: rituelFige.remise > 0 && rituelChoisi.remiseFamille ? 'Remise famille' : undefined,
         estDeLaGamme, lignesEnPlus, fraisEnPlus: lignesDesFrais, versements: versementsDuPassage,
-        avoirXof: posAvoir, acompteXof: rituelFige.acompteXof, pourboireXof: avecPourboire ? pourboireRecu : 0,
+        avoirXof: posAvoir, acompteXof: aMonterXof, pourboireXof: avecPourboire ? pourboireRecu : 0,
         apptId: rituelChoisi.id, ...(fxDuJour ? { fx: fxDuJour } : {}),
       });
       setInvoices((prev) => verseSurLaPiece(prev, inv));

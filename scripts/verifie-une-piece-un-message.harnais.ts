@@ -196,9 +196,14 @@ const SECONDE: PiecePartie = { partieLe: SOIR, modele: 'recu_de_paiement', parQu
 {
   const caisse = source('src/apps/trone/routes/vente/Caisse.tsx');
   const enLigne = source('src/apps/trone/shell/useReglementsEnLigne.ts');
-  dit(6, 'Caisse : le recu du comptoir part sur la cle de la piece, puis la piece est marquee (jamais sur un deja sans waId)', [true, true, true, true], [
+  /* LA PIÈCE REPRISE (Portes, V3, 3 décembre 2026) : la vente écrit une pièce
+     neuve OU reprend celle du rituel ; chacune envoie son reçu. Sur la reprise,
+     la clé est celle du versement (`cleDuRecu`) ; les deux marquent la pièce
+     par la même garde. */
+  dit(6, 'Caisse : le recu du comptoir part sur la cle de la piece (celle du versement sur une reprise), puis la piece est marquee (jamais sur un deja sans waId)', [true, true, true, true, true], [
     /envoieLeRecu\(\{[\s\S]{0,400}?cleUnique: CLE_DE_LA_PIECE\(inv\.id\),/.test(caisse),
-    /if \(r\.ok && !r\.enAttente && !enRouteAilleurs\(r\)\) noteLaPiecePartie\(inv\.id, \{ partieLe: r\.quand \?\? new Date\(\)\.toISOString\(\), modele: MODELE_RECU/.test(caisse),
+    /envoieLeRecu\(\{[\s\S]{0,400}?cleUnique: cleDuRecu\(\{ pieceId: inv\.id, reprise: !!pieceRelue, versementId: argentEntreR\[0\]\?\.id \}\),/.test(caisse),
+    (caisse.match(/if \(r\.ok && !r\.enAttente && !enRouteAilleurs\(r\)\) noteLaPiecePartie\(inv\.id, \{ partieLe: r\.quand \?\? new Date\(\)\.toISOString\(\), modele: MODELE_RECU/g) ?? []).length === 2,
     caisse.includes('Reçu déjà parti sur son WhatsApp depuis un autre poste.'),
     caisse.includes('Un autre poste envoie ce reçu en ce moment : rien de plus n’est envoyé.'),
   ]);
@@ -307,8 +312,8 @@ const SECONDE: PiecePartie = { partieLe: SOIR, modele: 'recu_de_paiement', parQu
   ]);
   dit(11, 'la Caisse suit la fiche ; la fiche porte sa case', [true, true, true], [
     /useEffect\(\(\) => \{ setEnvoyerRecu\(!sansPapierPos\); \}, \[clientId, sansPapierPos\]\);/.test(c),
-    /* « Lien WhatsApp » est retiré de la Caisse (P6, 3 décembre 2026). */
-    /client\.sansPapiersWa !== true && recuPermis/.test(c),
+    /* « Lien WhatsApp » est retiré de la Caisse (P6, 3 décembre 2026) ; la pièce reprise suit la fiche aussi (V3). */
+    /client\.sansPapiersWa !== true && recuPermis\) \{/.test(c) && /client\.sansPapiersWa !== true && recuPermisR && argentEntreR\.length > 0\) \{/.test(c),
     /patch\(\{ sansPapiersWa: e\.target\.checked \? undefined : true \}\)/.test(f),
   ]);
 }

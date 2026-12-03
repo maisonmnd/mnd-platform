@@ -62,7 +62,10 @@ const FAUTES = [
   /* #6 : la Caisse n'envoie plus la cle, ou marque sur un deja sans waId ; le reglement en ligne ne marque plus
      la piece, ou la marque sur un deja sans waId. */
   { n: 6, fichier: C, avant: 'parQui: session?.user?.email ?? undefined, cleUnique: CLE_DE_LA_PIECE(inv.id),', apres: 'parQui: session?.user?.email ?? undefined,' },
-  { n: 6, fichier: C, avant: 'if (r.ok && !r.enAttente && !enRouteAilleurs(r)) noteLaPiecePartie(inv.id,', apres: 'if (r.ok && !r.enAttente) noteLaPiecePartie(inv.id,' },
+  { n: 6, fichier: C, avant: '\n        if (r.ok && !r.enAttente && !enRouteAilleurs(r)) noteLaPiecePartie(inv.id,', apres: '\n        if (r.ok && !r.enAttente) noteLaPiecePartie(inv.id,' },
+  /* La pièce reprise (Portes, V3) : sa clé de reçu et sa marque. */
+  { n: 6, fichier: C, avant: '\n          if (r.ok && !r.enAttente && !enRouteAilleurs(r)) noteLaPiecePartie(inv.id,', apres: '\n          if (r.ok && !r.enAttente) noteLaPiecePartie(inv.id,' },
+  { n: 6, fichier: C, avant: 'cleUnique: cleDuRecu({ pieceId: inv.id, reprise: !!pieceRelue, versementId: argentEntreR[0]?.id }),', apres: 'cleUnique: CLE_DE_LA_PIECE(inv.id),' },
   { n: 6, fichier: L, avant: 'return partie ? marqueLaPiecePartie(q, partie) : q;', apres: 'return q;' },
   { n: 6, fichier: L, avant: 'const partie = r.enAttente || enRouteAilleurs(r) ? null : {', apres: 'const partie = r.enAttente ? null : {' },
   /* #7 : la cle reprend un suffixe d'etape (le recu, la facture a regler, le foyer). */
@@ -91,7 +94,8 @@ const FAUTES = [
   { n: 11, fichier: E, avant: 'if (!o?.renvoi && destinataire.sansPapiersWa === true)', apres: 'if (false)' },
   { n: 11, fichier: A, avant: 'settleTotal + totalGamme > 0 && papierPart) {', apres: 'settleTotal + totalGamme > 0) {' },
   { n: 11, fichier: A, avant: 'onClick={() => termine(papierPart)}', apres: 'onClick={() => termine(true)}' },
-  { n: 11, fichier: C, avant: 'client.sansPapiersWa !== true && ', apres: '' },
+  { n: 11, fichier: C, avant: 'client.sansPapiersWa !== true && recuPermis) {', apres: 'recuPermis) {' },
+  { n: 11, fichier: C, avant: 'client.sansPapiersWa !== true && recuPermisR && ', apres: 'recuPermisR && ' },
 ];
 
 const md5 = (rel) => createHash('md5').update(readFileSync(path.join(racine, rel))).digest('hex');

@@ -135,7 +135,8 @@ const PANNES = [
   ['les frais du terminal ne s ecrivent pas', CAISSE, 'const totalFrais = parts.reduce((n, x) => n + (x.fraisCarteXof ?? 0), 0) + fraisDuReste;', 'const totalFrais = 0;'],
   ['le statut sur le net sans les frais', CAISSE, 'const pieceReglee = recuXof + 1 >= invoiceTotal(piece);', 'const pieceReglee = recuXof + 1 >= ticket.netXof;'],
   ['le carnet compte les frais de carte', CAISSE, "|| v.method === 'Avoir' || estVersementDeFraisDeCarte(v)) continue;", "|| v.method === 'Avoir') continue;"],
-  ['le recu dit le net sans les frais', CAISSE, 'total: fmtMoney(invoiceTotal(inv), currency),', 'total: fmtMoney(netXof, currency),'],
+  ['le recu dit le net sans les frais', CAISSE, '\n        total: fmtMoney(invoiceTotal(inv), currency),', '\n        total: fmtMoney(netXof, currency),'],
+  ['le recu d une piece reprise dit le net sans les frais', CAISSE, '\n          total: fmtMoney(invoiceTotal(inv), currency),', '\n          total: fmtMoney(invoiceTotal(inv) - totalFrais, currency),'],
   ['la remise en % mord sur les frais', CAISSE, 'globalDiscountPct: remisePctEnFrancs > 0 ? 0 : ticket.remisePct,', 'globalDiscountPct: ticket.remisePct,'],
   /* VII. Les quatre mineurs de la relecture (3 décembre 2026) */
   ['la tuile Especes reste allumee apres sa part (mineur 6)', CAISSE, "    setTuileVue(null);\n  };\n  const ajouteLaPart = async", "  };\n  const ajouteLaPart = async"],

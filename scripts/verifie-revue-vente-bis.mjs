@@ -80,7 +80,7 @@ const FAUTES = [
   { n: 53, fichier: C, avant: 'acompteXof: acompteImpute, avoirXof: posAvoir });', apres: 'acompteXof: acompteImpute, avoirXof: 0 });' },
   /* L'avoir plafonné au net (P6, 3 décembre 2026 : la règle vit dans le-paiement-pur). */
   { n: 53, fichier: 'src/shared/le-paiement-pur.ts', avant: '  const maxXof = Math.min(solde, Math.max(0, aPayer - parts));', apres: '  const maxXof = solde;' },
-  { n: 53, fichier: C, avant: "kind: 'usage', amountXof: posAvoir,", apres: "kind: 'usage', amountXof: aPayerXof," },
+  { n: 53, fichier: C, avant: "\n        kind: 'usage', amountXof: posAvoir,", apres: "\n        kind: 'usage', amountXof: aPayerXof," },
   /* #51 : l'argent deja recu change de jour, ou vient d'une autre piece. */
   { n: 51, fichier: P, avant: "date: (p.date || jourDeLaVente).slice(0, 10), amountXof: m,", apres: 'date: jourDeLaVente, amountXof: m,' },
   { n: 51, fichier: P, avant: "out.push({ id: v.nouvelId(), date: d.date || v.date, amountXof: m, method: 'Acompte', note: d.note });", apres: "out.push({ id: v.nouvelId(), date: v.acompteDate || v.date, amountXof: m, method: 'Acompte', note: d.note });" },

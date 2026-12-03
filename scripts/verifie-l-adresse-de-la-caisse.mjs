@@ -87,7 +87,9 @@ const BRANCHEMENTS = [
     return /const quiDuPoste = quiEncaisse\(\);/.test(c)
       && /const quiManque = !quiDuPoste && !quiChoisi && equipeDeLaMaison\.length > 0;/.test(c)
       && /if \(!mndPay && quiManque\) return;/.test(c)
-      && /\.\.\.\(quiEcrit \? \{ encaissePar: quiEcrit \} : \{\}\),/.test(c)
+      /* La pièce neuve, puis la pièce d'un Moment née dans la reprise (V3). */
+      && /id: ticketId,\n\s*\.\.\.\(quiEcrit \? \{ encaissePar: quiEcrit \} : \{\}\),\n\s*\.\.\.\(avecPourboire/.test(c)
+      && /\}\), id: ticketId, \.\.\.\(quiEcrit \? \{ encaissePar: quiEcrit \} : \{\}\) \};/.test(c)
       && /\{!quiDuPoste && \(\n\s*<div className="trv-qui-encaisse"/.test(c)
       /* La garde de la vente (P5, L15) ferme aussi ce bouton, après « Qui encaisse ? ». */
       && /\|\| \(resteApresParts > 0 && !traceDuMoyenOk\) \|\| quiManque \|\| venteFermee\}/.test(c);
@@ -141,6 +143,7 @@ const PANNES = [
   ['une ligne de la journee contourne la regle', CAISSE, 'onEncaisser={(rdvId) => encaisseLeRdv(rdvId)}', 'onEncaisser={ouvreLeRendezVous}'],
   ['on encaisse sans savoir qui', CAISSE, '    if (!mndPay && quiManque) return;\n', ''],
   ['le nom touche ne va pas sur la piece', CAISSE, '    ...(quiEcrit ? { encaissePar: quiEcrit } : {}),\n', ''],
+  ['le nom touche ne va pas sur la piece neuve d un Moment', CAISSE, '}), id: ticketId, ...(quiEcrit ? { encaissePar: quiEcrit } : {}) };', '}), id: ticketId };'],
   ['Creer › Encaisser s offre a qui ne voit pas la Caisse', MENU, "act: () => navigate('/caisse', { state: { retour: ici } }), ou: '/caisse' },", "act: () => navigate('/caisse', { state: { retour: ici } }) },"],
   ['Perle renvoie a la journee pour un seul rituel', PERLE, "ecran: f.aEncaisser.n === 1 && f.aEncaisser.seul ? `/caisse?rdv=${encodeURIComponent(f.aEncaisser.seul)}` : '/caisse'", "ecran: '/caisse'"],
   ['le TPE arrive sans les especes', FENETRE, "especesRemises ? { ...partNeuve('especes', especesRemises.montantXof), note: especesRemises.note }\n      : ", ''],

@@ -218,7 +218,8 @@ const byId = new Map<string, Service>();
       && lAvoirDeLaVente({ soldeXof: 60_000, aPayerXof: 50_000, partsXof: 0, saisieStr: '60000' }).prisXof === 50_000,
     /\n\s*avoirXof: posAvoir > 0 \? posAvoir : undefined,\n/.test(caisse),
     /const recu = ceQueLeRendezVousRecoit\(\{ partNetteXof: partNette, acompteXof: acompteImpute, avoirXof: posAvoir \}\);/.test(caisse),
-    /kind: 'usage', amountXof: posAvoir,/.test(caisse),
+    /* Deux écritures d'usage : la pièce neuve, la pièce reprise (Portes, V3). */
+    (caisse.match(/kind: 'usage', amountXof: posAvoir,/g) ?? []).length === 2,
     /payment: posCashDue > 0 \? methodeFinale : \(posAvoir > 0 \? 'Avoir' : methodeFinale\),/.test(caisse)
       /* Les parts et l'avoir règlent tout : le moyen de la première part (P6). */
       && /const methodeFinale: PaymentMethod = mndPay \? moyenDeLaPiece\(mndPay\) : partsReglentTout \? parts\[0\]\.methode : pay;/.test(caisse),
