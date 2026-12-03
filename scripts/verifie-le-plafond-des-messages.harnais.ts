@@ -182,7 +182,7 @@ const recu = (o: Partial<EnvoiDejaParti> & { quand: string }): EnvoiDejaParti =>
     ecartsDesCopies(racine).filter((e: string) => /peut-on-lui-ecrire|etoiles/.test(e)));
   const version = (rel: string) => /const VERSION = '([^']+)'/.exec(lis(rel))?.[1] ?? '';
   dit('II2 chaque fonction touchee dit sa nouvelle version, le plafond en tete (lettre suivante de son fichier)', [true, true, true, true, true, true],
-    [[EP, '2026-12-01-b'], [RJ, '2026-12-01-b'], [AG, '2026-12-01-b'], [FC, '2026-12-01-b'], [WE, '2026-12-01-b'], [CR, '2026-12-02-b']]
+    [[EP, '2026-12-01-b'], [RJ, '2026-12-01-b'], [AG, '2026-12-01-b'], [FC, '2026-12-01-b'], [WE, '2026-12-01-b'], [CR, '2026-12-03-b']]
       .map(([f, v]) => version(f).startsWith(`${v} · un plafond de messages par cliente (audit B11)`)));
   const ep = lis(EP);
   const avant = (src: string, a: string, b: string) => src.indexOf(a) >= 0 && src.indexOf(b) > src.indexOf(a);

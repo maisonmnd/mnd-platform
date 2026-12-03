@@ -465,7 +465,7 @@ Choix C10 et C11 de la maquette 1WmmpHvEWDaaiXe9G1e5mm, et sa correction : « +R
 - **Banc** : `node scripts/verifie-le-dossier-comptable.mjs` (79 épreuves ; `--prouve` 40/40) ; voisins sans rouge neuf (rouges d'avant : creneaux, le-secretariat, les-messages-de-la-seance, mnd-pay, signer-un-pdf, l-audit-du-4-novembre).
 - **À valider par Yéman** : 552 pour MTN (et non 52x), 585 pour KkiaPay et FedaPay, 471 pour « Divers », les caisses hors bilan et « Autres », 462 pour l'associé, les cotisations éteintes, les liens de 7 jours.
 
-## UN PLAFOND DE MESSAGES PAR CLIENTE (AUDIT B11) — construit le 3 décembre 2026 ; part en ligne : envois-partent, avis-google, rappels-j1 et whatsapp-envoi en 2026-12-01-b, confirmation-rdv en 2026-12-02-b (par-dessus Suggérer un rendez-vous), puis le Trône ; fete-de-couronne recopiée mais NON déployée ; aucun SQL, aucun secret, aucun modèle Meta
+## UN PLAFOND DE MESSAGES PAR CLIENTE (AUDIT B11) — construit le 3 décembre 2026 ; part en ligne : envois-partent, avis-google, rappels-j1 et whatsapp-envoi en 2026-12-01-b, confirmation-rdv en 2026-12-03-b (après la 2026-12-03-a de la fourche des demandes de l équipe) (par-dessus Suggérer un rendez-vous), puis le Trône ; fete-de-couronne recopiée mais NON déployée ; aucun SQL, aucun secret, aucun modèle Meta
 
 « Un plafond de messages par cliente » (audit du Trône, B11, « construis » de Yéman) : pour un premier rendez-vous, neuf à onze messages en dix jours, dont trois le jour même ; rien ne les bornait que le « jamais deux fois » d'un même événement.
 
