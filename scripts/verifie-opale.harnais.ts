@@ -1092,24 +1092,24 @@ await import('../supabase/functions/whatsapp-automate/index.ts');
     META.length, fil(NUM)?.etape, fil(NUM)?.motifMain, fil(NUM)?.mainPasseeLe, rc.alerte?.titre,
   ]);
 
-  /* ── d. LE JOUR MÊME, UNE HEURE PLUS TARD (un mardi, 9 h à Cotonou) ── */
+  /* ── d. LE JOUR MÊME, UNE DEMI-HEURE PLUS TARD (un mardi, 9 h à Cotonou ; une heure avant le 3 décembre 2026) ── */
   aHeure(mardiA(9));
   decor();
   const auj = new Date(Date.now() + 3_600_000).toISOString().slice(0, 10);
   const wj = elleEcrit(NUM, 'Avez-vous de la place aujourd hui pour un shampoing ?');
   FILE = [
     { outils: [{ name: 'chercher_des_places', input: { gestes: ['sv-plt-05-ess-c'], jour: auj } }] },
-    { outils: [{ name: 'proposer_le_rendez_vous', input: { pour: 'cl-banc-a', gestes: ['sv-plt-05-ess-c'], date: auj, heure: '09:30' } }] },
+    { outils: [{ name: 'proposer_le_rendez_vous', input: { pour: 'cl-banc-a', gestes: ['sv-plt-05-ess-c'], date: auj, heure: '09:15' } }] },
     { outils: [{ name: 'proposer_le_rendez_vous', input: { pour: 'cl-banc-a', gestes: ['sv-plt-05-ess-c'], date: auj, heure: '10:00' } }] },
     { texte: 'Avec plaisir, Mme Akouele : aujourd’hui à 10 h pour votre lavage. Je vous la garde ?' },
   ];
   await tour(NUM, [wj]);
   const placesDuJour = resultatsDe(1)[0] ?? '';
-  dit('le jour meme : les places d aujourd hui, une heure plus tard au plus tot', [true, false], [
-    placesDuJour.includes(`${auj} 10:00`), placesDuJour.includes(`${auj} 09:00`) || placesDuJour.includes(`${auj} 09:30`),
+  dit('le jour meme : les places d aujourd hui, une demi-heure plus tard au plus tot, a la demi-heure', [true, true, false], [
+    placesDuJour.includes(`${auj} 10:00`), placesDuJour.includes(`${auj} 09:30`), placesDuJour.includes(`${auj} 09:00`),
   ]);
-  dit('une place du jour a moins d une heure est refusee ; a une heure, tenue', [true, true, auj], [
-    (resultatsDe(2)[0] ?? '').includes('une heure plus tard'), (resultatsDe(3)[0] ?? '').startsWith('Place tenue'), fil(NUM)?.opale?.enAttente?.date,
+  dit('une place du jour a moins d une demi-heure est refusee ; a une heure, tenue', [true, true, auj], [
+    (resultatsDe(2)[0] ?? '').includes('une demi-heure plus tard'), (resultatsDe(3)[0] ?? '').startsWith('Place tenue'), fil(NUM)?.opale?.enAttente?.date,
   ]);
   const wj2 = elleEcrit(NUM, 'Oui parfait');
   FILE = [{ outils: [{ name: 'confirmer', input: {} }] }, { texte: 'C’est confirmé, Mme Akouele : nous vous attendons aujourd’hui à 10 h.' }];
@@ -1212,7 +1212,7 @@ await import('../supabase/functions/whatsapp-automate/index.ts');
     quiInscrire({}, { prenom: 'Afiwa' }).ok, quiInscrire({}, { prenom: 'Afiwa', civilite: 'madame' }).ok, inscrite.ok ? inscrite.prenom : '',
   ]);
   const relu = (heure: string, date = '2026-11-04') => propositionLue({ pour: 'f', gestes: ['a'], date, heure }, { fiches: ['f'], connus: new Set(['a']), aujourdhui: '2026-11-04', minutesDuJour: 8 * 60 + 30 }).ok;
-  dit('le jour meme, relu : une heure plus tard au plus tot, jamais hier', [false, true, false], [relu('09:00'), relu('09:30'), relu('10:00', '2026-11-03')]);
+  dit('le jour meme, relu : une demi-heure plus tard au plus tot (3 decembre 2026), jamais hier', [false, true, true, false], [relu('08:45'), relu('09:00'), relu('09:30'), relu('10:00', '2026-11-03')]);
   dit('une nouvelle sans nom : la proposition tient', true, propositionLue({ pour: 'nouvelle', gestes: ['a'], date: '2026-11-10', heure: '10:00' }, { fiches: [], connus: new Set(['a']), aujourdhui: '2026-11-04' }).ok);
   const consigne = consigneDOpale();
   dit('la consigne : le prix tout de suite, les photos vues, conclure, le jour meme, jamais « dans un instant »', [true, true, true, true, true], [
@@ -1284,11 +1284,12 @@ await import('../supabase/functions/whatsapp-automate/index.ts');
   OCCUPES.push({ jour: J1, maitre: 'm-banc', debut: '15:00', duree: 60 });
   FILE = [{ outils: [{ name: 'accommoder', input: { gestes: ['sv-plt-05-ess-c'], date: J1, heure: '15:00', pour: 'cl-banc-a' } }] }, { texte: 'Quinze heures est pris ; la plus proche est à seize heures.' }];
   await tour(NUM, [elleEcrit(NUM, `Un shampoing le ${J1} à 15 h`)]);
-  dit('son heure prise, 16 h libre : la plus proche dans l heure en premier bouton, rien de pose', [0, true, true], [
-    POSES.length, (boutonsEnvoyes()[0]?.id ?? '').endsWith(`|${J1}|16:00`), (resultatsDe(1)[0] ?? '').startsWith('Son heure est prise')]);
+  dit('son heure prise, 16 h libre : la plus proche dans l heure en premier bouton (14 h a egale distance passe apres), rien de pose, la raison dite', [0, true, true], [
+    POSES.length, (boutonsEnvoyes()[0]?.id ?? '').endsWith(`|${J1}|16:00`), (resultatsDe(1)[0] ?? '').startsWith('Son heure ne tient pas : la Maison reçoit déjà à cette heure')]);
 
   decor();
-  OCCUPES.push({ jour: J1, maitre: 'm-banc', debut: '15:00', duree: 120 });
+  /* Rien de libre une heure avant non plus (les voisines se cherchent avant et apres depuis le 3 decembre 2026). */
+  OCCUPES.push({ jour: J1, maitre: 'm-banc', debut: '13:00', duree: 120 }, { jour: J1, maitre: 'm-banc', debut: '15:00', duree: 120 });
   FILE = [{ outils: [{ name: 'accommoder', input: { gestes: ['sv-plt-05-ess-c'], date: J1, heure: '15:00', pour: 'cl-banc-a' } }] }, { texte: 'C’est confirmé.' }];
   const rPleine = await tour(NUM, [elleEcrit(NUM, `Un shampoing le ${J1} à 15 h`)]);
   dit('rien de libre dans l heure : posee quand meme a son heure, au-dela des fauteuils, la note et l equipe', [1, true, '15:00', true, true, 'Posé au-delà des fauteuils'], [
@@ -1458,7 +1459,7 @@ await import('../supabase/functions/whatsapp-automate/index.ts');
   const consigneT = consigneDOpale();
   dit('la consigne : le retard n est pas un report, la boussole, le petit service', [true, true, true, true], [
     consigneT.includes('Appelle `noter_un_retard`'), consigneT.includes('jamais un simple retard'),
-    consigneT.includes('Ta boussole : la Maison veut des rendez-vous'), consigneT.includes('ou vient pour un petit service (une heure au plus)')]);
+    consigneT.includes('Ta boussole : la Maison veut des rendez-vous'), consigneT.includes('sauf deux têtes de plus de 300 locks')]);
   aHeure(null);
 }
 

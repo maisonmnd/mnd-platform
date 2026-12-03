@@ -124,7 +124,7 @@ const enClairDuLibelle = (libelle: string, services: readonly { name?: unknown; 
 
 /** LA VERSION DE CE FICHIER, dite par le contrôle de santé. Sans elle on ne
     sait pas quel code tourne vraiment. À incrémenter à chaque déploiement. */
-const VERSION = '2026-12-03-g · les demandes de l equipe a Opale, lot 3d : une remise hors regle (au-dela de 50 %, ou une seconde) se demande a la direction, une fois (aAccorder sur la declaration, rien d inscrit avant) ; la direction par WhatsApp avec Accepter / Refuser (MND:EQ|A| et R|) si sa fenetre de 24 h est ouverte, sinon le modele remise_a_accorder une fois approuve (WA_TEMPLATE_REMISE), toujours l alerte et la carte du Trone (remiseAccord, est_direction) ; accordee, le recapitulatif repart a l equipe et la remise suit le chemin des autres ; refusee, rien n est inscrit ; 2026-12-03-f · les demandes de l equipe a Opale, lot 3b et 3e : un MTN recu sur un compte de la Maison (MoMoPay Maison MND ou MoMo Prive, chacun sa caisse) se declare ; le compte non dit se demande par deux boutons (une liste de comptes proposes) ; la reference MTN se demande dans les deux cas, reservee au serveur au nom de qui a declare (reserve_la_reference_mtn, p_par), refusee si prise ou celle d un paiement MTN, sinon un mot (la ligne se pointera le soir) ; Confirmer relit le reste, pose par la porte (verse_sur_la_piece, sans registre, la note et le pourboire, jamais l erreur), recopie le versement sur le rendez-vous et l honore, journal, alerte ; Corriger libere la reference ; un pourboire avec un reste du ne passe pas ; le rendez-vous garde combien, comment, l erreur, la remise, le reste du et la reference (encaissePar), pour la fiche et En direct ; 2026-12-03-e · les demandes de l equipe a Opale, lot 3c : l ecart avec la note, sur le reste lu par le poste ; un surplus non dit propose Pourboire / Erreur (l erreur reste hors de la piece, dite a la direction) ; un manque non dit propose Reste du / Remise (la remise seulement sous 50 % et sans autre remise : code, famille, main, geste, abonnee, prix convenus, geste de la Maison) ; une remise dite sous la regle se recapitule ; Confirmer d une remise la fait poser au Trone (a-poser-le-geste), puis la base rappelle et l encaissement s inscrit (le reste relu doit etre celui attendu), l alerte part a la direction ; une remise hors regle n inscrit rien (3d) ; 2026-12-03-d · les demandes de l equipe a Opale, lot 3a : « Awa 22000F especes dont 2000 pourboire, fini a 11h15 » (geste encaisser, la meme lecture que les lots 1 et 2) : le rendez-vous du jour retrouve dans le code, sa piece et son reste ; sans piece, la declaration attend un poste du Trone (encaissements_de_l_equipe, 0271) et la base rappelle (geste encaissement-equipe) ; recapitulatif Confirmer / Corriger, une fois ; Confirmer pose la ligne a remettre (tpe_especes, source whatsapp, especes ou MoMo sur son numero) puis honore le rendez-vous sous condition (finReelle, encaissePar, honoreAuReglement), la direction alertee ; deja regle, le lien (il s inscrit seul), le MoMo de la Maison (3b) et les ecarts (3c) n inscrivent rien ; 2026-12-03-c · les demandes de l equipe a Opale, lot 1b : la cliente d un rendez-vous deplace par l equipe recoit sa confirmation a la nouvelle place par confirmation-rdv (modele approuve, cle neuve), une proposition sa proposition, en attente rien ; whatsapp-automate ne lui ecrit plus lui-meme, le C est fait dit ce qu elle recoit ; 2026-12-03-b · les demandes de l equipe a Opale, lot 2 : « Awa prochain RDV 7 janvier 14h » (ou la meme phrase dans un message d encaissement) pose le prochain rendez-vous : la fiche retrouvee par son nom (trois au plus a choisir), le rituel nomme au catalogue ou son rituel habituel (son rendez-vous du jour, sinon le dernier), un jour sans heure propose ses heures libres, la place prise les trois plus proches ; Confirmer pose sous pose_si_libre, sur Team, confirme, source trone (la confirmation habituelle part par confirmation-rdv), signe de qui (poseePar, poseeParStaffId), un double toucher ne pose rien de plus ; aujourd hui se pose au Trone ; la direction alertee ; 2026-12-03-a · les demandes de l equipe a Opale, lot 1 : un numero de l equipe (ni entretien ni stage) ecrit « change le RDV de X du vendredi au samedi 16h » ; Opale lit la demande (Haiku, un outil, le calendrier, jamais la liste des clientes), retrouve le rendez-vous dans le code, juge la place pour son maitre, recapitule avec Confirmer et Annuler (boutons MND:EQ| sans etat), deplace sous condition (signe equipe, journal des gestes), previent la cliente si sa conversation est ouverte, alerte la direction ; le reste suit son chemin d avant ; 2026-12-02-a ·« Voici votre lien de paiement » : la reponse a « J ai termine » s ouvre sur ces mots, le lien part sur un bouton « Regler » (message interactif cta_url, signe de la devise) ; si Meta refusait le bouton, le meme mot avec l adresse en clair ; 2026-12-01-b · le prix de l IA : Opale comptee a la table unique de la Maison (ia-budget-pur recopiee, cache relu et cache ecrit a leur prix, mnd_opale_compte au livre des credits) ; son plafond du mois (livre des credits, 25 $ par defaut) : atteint, l automate en reserve prend chaque tour jusqu au 1er, la direction prevenue une fois (mnd_opale_plafond, push-notify direction), ni relance ni reprise par Claude ; son frein par numero (12 messages par heure, mnd_opale.parHeure) : l automate en reserve prend le tour ; le catalogue en second bloc de la consigne et le tour en cache automatique ; SDK epingle a 1.14.0 ; 2026-12-01-a · le plan après la réservation : une réservation qu’Opale pose pour qui ne connaît pas encore la Maison emporte le plan pour venir, par le code, et son mot le dit ; 2026-11-29-a · la saison des fêtes : les lundis de décembre posés « Ouvert » s ouvrent, et Opale les dit ; 2026-11-25-a · les prestations en clair dans « C’est réservé » de Perle ; 2026-11-20-c · un petit service partage UNE place avec un seul voisin (placesPrises, places_prises 0242) ; 2026-11-20-b · le petit service partage l heure (une heure ou moins, chez Team, a cote de n importe quelle tete, une seule place en ligne pour les deux, 0240) ; un retard n est pas un empechement : noter_un_retard garde sa place ou la decale a son heure d arrivee, jamais liberee avant ; mettre_a_reprogrammer refuse un retard du jour ; jamais un non avant que l outil ait juge l heure ; 2026-11-20-a · la derniere relance d un rendez-vous a reprogrammer : le matin du 7e jour, le modele rdv_a_reprogrammer en deux temps (Voir des dates, Plus tard), une fois, jamais apres un stop, ni si elle a ecrit dans les 24 heures ; Voir des dates : trois dates en boutons ; Plus tard : plus aucune relance ; l equipe 48 heures apres ; 2026-11-19-b · a reprogrammer : une cliente empechee libere sa place sans annuler (mettre_a_reprogrammer, et Changer l heure tout de suite) ; trois dates en boutons, le toucher vaut son oui (reprend_si_libre, 0239) ; elle ecrit sa date : son heure, sinon la plus proche dans l heure en boutons, sinon au-dela des fauteuils, jamais deux tetes lourdes chez Team, l equipe prevenue (accommoder) ; la relance intelligente du lendemain, vers la 23e heure, trois nouvelles dates pres de ses habitudes ; 2026-11-19-a · le plan part avec le chemin : a qui demande l adresse, la localisation ou le chemin (un vocal compris), et chaque fois que le mot d Opale donne l adresse ou un lien pour venir, le plan part en image, pose par le code et non plus laisse au modele ; le lien pour venir n est pas redit ; 2026-11-18-h · deux tetes chez Team : Opale lit les places de chaque jour (places_en_ligne_du) et la tete de la cliente (ses locks dits ou ceux de sa fiche) ; Team recoit une seconde cliente a la meme heure quand l une des deux a moins de 150 locks, jamais deux lourdes, deux au plus, un maitre seul d abord ; les locks dits s ecrivent sur le rendez-vous (locksAnnonces) ; 2026-11-18-g · Opale lit l agenda sur toute la fenetre ou elle propose, et relit la journee avant chaque proposition : plus jamais « libre » puis « vient d etre prise » (le 28 au dixieme jour paraissait vide) ; 2026-11-18-f · Opale range le demarchage : quelqu un qui vend a la Maison, elle ne lui ecrit rien et le tri relit ses derniers mots (relire) pour le bloquer ou le ranger dans les propositions ; 2026-11-18-e · Opale lit les vocaux : la transcription que la réception a écrite (Whisper chez Groq) entre dans son fil et ses nouveaux messages, elle y répond comme à un message écrit ; un vocal que la Maison n a pas compris fait passer la main sans un mot, avec l alerte ; 2026-11-18-d · la confirmation du Oui de Perle se lit dans le fil d Opale comme un message automatique ; 2026-11-18-c · le Oui de Perle reserve d un toucher (perle: { ligneId }) : la place de sa proposition, sur Team, confirmee, jamais le jour meme, la cle du numero, un second Oui ne pose pas deux fois ; 2026-11-18-b · plus d avis sur photo sans rendez-vous : Opale ne passe la main pour une photo qu a une cliente qui a un rendez-vous pris ou une seance faite (rendez-vous-pris) ; aux autres, une ligne et le lien de la consultation, pose par le code  ; la decoloration se reserve comme la coloration (son atelier, La Transformation) ; une place prise en ligne ne compte comme rendez-vous pris qu une fois ferme (son oui, et son acompte s il y en a un) ; Opale ne perd aucun rendez-vous : elle voit les photos, dit le prix tout de suite (la grille), reprend une main que personne n a prise en dix minutes, reserve le jour meme une heure plus tard, garde une place a une nouvelle sans son nom, relance une fois apres trois heures ; 2026-11-17-a · le juge du serveur refuse lui aussi avant 08:30 (laPlaceTient, le rendez-vous deplace) ; la cle refusee va au journal, plus dans la reponse (cle-du-cron) ; 2026-11-16-a · plus aucun rendez-vous avant 08:30 : la place du serveur et les places proposees commencent a 08:30 (PREMIER_RENDEZ_VOUS_MIN) ; 2026-11-15-a · le rendez-vous suggere : une proposition de la Maison ne se dit pas votre rendez-vous, et l assistant le sait (fiches_du_numero 0211, prochainRdv.suggere) ; 2026-11-12-a · la place du serveur connait le jour meme du site, rien ne change pour WhatsApp (jamais le jour meme) ; 2026-11-07-a · « j ai termine » est repondu meme quand la main est passee (la pause d une personne tient) ; 2026-11-06-d · la place jugee jusqu au dernier jour du troisieme mois qui suit (place-du-serveur), Opale cherche jusqu a la meme borne ; « j ai termine mon RDV » (le message entier, formes fermees, jamais une question ni un trajet) : le rituel du jour retrouve par le numero, le montant et le lien de reglement ; sans rendez-vous du jour, le code n est demande que si le message nomme le rendez-vous, sinon Opale repond ; jamais dans les vingt premieres minutes du rituel (terminer-et-regler) ; Opale repond sur le WhatsApp de la Maison (mnd_opale), l automate en reserve ; une fiche sans date de naissance sous un payeur ne parle pas sur son numero : le payeur parle ; une fiche d enfant n est jamais la voix du numero (Opale parle au parent, la trace porte l adulte ou le payeur) ; places jusqu au jour demande, la Maison MND, confirme et jamais deplace, reprise apres un relais ; aucune offre ni remise annoncee';
+const VERSION = '2026-12-03-h · la derniere minute (un numero d essai de l equipe : un 18 h confirme perdu en demandant 18 h 30, 17 h 45, 17 h 55) : changer d heure ne libere plus la place (accommoder et le toucher d une place jugent d abord sur l agenda ou sa place est rendue libre pour elle, liberent puis reprennent sous verrou, et la lui rendent si la place est prise entre-temps) ; les voisines au quart d heure, avant et apres (suiteDeSaDemande), et « venez des » : une place libre jusqu a 30 min plus tard se pose, elle vient a son heure (arriveeAnnoncee) ; la raison du refus dite a Opale (raisonDuRefusDite : la fermeture, la duree, la derniere heure possible) ; le jour meme des 30 min (JOUR_MEME_DELAI_MIN, confirme a 15, le verrou 0283), les places du jour a la demi-heure ; finir jusqu a 1 h apres la fermeture le jour meme et en decembre (depassementDeLaFermeture) ; deux tetes lourdes a plus de 300 locks (0283 : locks_lourds, places_en_ligne a 2 des deux fauteuils) ; une demande du jour meme ne passe jamais la main (motif question), l alerte Derniere minute quand rien ne tient aujourd hui ; la main passee le jour meme se reprend apres 5 min, par le cron, sans qu elle reecrive (repriseDeLaMain, derniereMinuteLe, repriseLe ; cron toutes les 5 min) ; 2026-12-03-g · les demandes de l equipe a Opale, lot 3d : une remise hors regle (au-dela de 50 %, ou une seconde) se demande a la direction, une fois (aAccorder sur la declaration, rien d inscrit avant) ; la direction par WhatsApp avec Accepter / Refuser (MND:EQ|A| et R|) si sa fenetre de 24 h est ouverte, sinon le modele remise_a_accorder une fois approuve (WA_TEMPLATE_REMISE), toujours l alerte et la carte du Trone (remiseAccord, est_direction) ; accordee, le recapitulatif repart a l equipe et la remise suit le chemin des autres ; refusee, rien n est inscrit ; 2026-12-03-f · les demandes de l equipe a Opale, lot 3b et 3e : un MTN recu sur un compte de la Maison (MoMoPay Maison MND ou MoMo Prive, chacun sa caisse) se declare ; le compte non dit se demande par deux boutons (une liste de comptes proposes) ; la reference MTN se demande dans les deux cas, reservee au serveur au nom de qui a declare (reserve_la_reference_mtn, p_par), refusee si prise ou celle d un paiement MTN, sinon un mot (la ligne se pointera le soir) ; Confirmer relit le reste, pose par la porte (verse_sur_la_piece, sans registre, la note et le pourboire, jamais l erreur), recopie le versement sur le rendez-vous et l honore, journal, alerte ; Corriger libere la reference ; un pourboire avec un reste du ne passe pas ; le rendez-vous garde combien, comment, l erreur, la remise, le reste du et la reference (encaissePar), pour la fiche et En direct ; 2026-12-03-e · les demandes de l equipe a Opale, lot 3c : l ecart avec la note, sur le reste lu par le poste ; un surplus non dit propose Pourboire / Erreur (l erreur reste hors de la piece, dite a la direction) ; un manque non dit propose Reste du / Remise (la remise seulement sous 50 % et sans autre remise : code, famille, main, geste, abonnee, prix convenus, geste de la Maison) ; une remise dite sous la regle se recapitule ; Confirmer d une remise la fait poser au Trone (a-poser-le-geste), puis la base rappelle et l encaissement s inscrit (le reste relu doit etre celui attendu), l alerte part a la direction ; une remise hors regle n inscrit rien (3d) ; 2026-12-03-d · les demandes de l equipe a Opale, lot 3a : « Awa 22000F especes dont 2000 pourboire, fini a 11h15 » (geste encaisser, la meme lecture que les lots 1 et 2) : le rendez-vous du jour retrouve dans le code, sa piece et son reste ; sans piece, la declaration attend un poste du Trone (encaissements_de_l_equipe, 0271) et la base rappelle (geste encaissement-equipe) ; recapitulatif Confirmer / Corriger, une fois ; Confirmer pose la ligne a remettre (tpe_especes, source whatsapp, especes ou MoMo sur son numero) puis honore le rendez-vous sous condition (finReelle, encaissePar, honoreAuReglement), la direction alertee ; deja regle, le lien (il s inscrit seul), le MoMo de la Maison (3b) et les ecarts (3c) n inscrivent rien ; 2026-12-03-c · les demandes de l equipe a Opale, lot 1b : la cliente d un rendez-vous deplace par l equipe recoit sa confirmation a la nouvelle place par confirmation-rdv (modele approuve, cle neuve), une proposition sa proposition, en attente rien ; whatsapp-automate ne lui ecrit plus lui-meme, le C est fait dit ce qu elle recoit ; 2026-12-03-b · les demandes de l equipe a Opale, lot 2 : « Awa prochain RDV 7 janvier 14h » (ou la meme phrase dans un message d encaissement) pose le prochain rendez-vous : la fiche retrouvee par son nom (trois au plus a choisir), le rituel nomme au catalogue ou son rituel habituel (son rendez-vous du jour, sinon le dernier), un jour sans heure propose ses heures libres, la place prise les trois plus proches ; Confirmer pose sous pose_si_libre, sur Team, confirme, source trone (la confirmation habituelle part par confirmation-rdv), signe de qui (poseePar, poseeParStaffId), un double toucher ne pose rien de plus ; aujourd hui se pose au Trone ; la direction alertee ; 2026-12-03-a · les demandes de l equipe a Opale, lot 1 : un numero de l equipe (ni entretien ni stage) ecrit « change le RDV de X du vendredi au samedi 16h » ; Opale lit la demande (Haiku, un outil, le calendrier, jamais la liste des clientes), retrouve le rendez-vous dans le code, juge la place pour son maitre, recapitule avec Confirmer et Annuler (boutons MND:EQ| sans etat), deplace sous condition (signe equipe, journal des gestes), previent la cliente si sa conversation est ouverte, alerte la direction ; le reste suit son chemin d avant ; 2026-12-02-a ·« Voici votre lien de paiement » : la reponse a « J ai termine » s ouvre sur ces mots, le lien part sur un bouton « Regler » (message interactif cta_url, signe de la devise) ; si Meta refusait le bouton, le meme mot avec l adresse en clair ; 2026-12-01-b · le prix de l IA : Opale comptee a la table unique de la Maison (ia-budget-pur recopiee, cache relu et cache ecrit a leur prix, mnd_opale_compte au livre des credits) ; son plafond du mois (livre des credits, 25 $ par defaut) : atteint, l automate en reserve prend chaque tour jusqu au 1er, la direction prevenue une fois (mnd_opale_plafond, push-notify direction), ni relance ni reprise par Claude ; son frein par numero (12 messages par heure, mnd_opale.parHeure) : l automate en reserve prend le tour ; le catalogue en second bloc de la consigne et le tour en cache automatique ; SDK epingle a 1.14.0 ; 2026-12-01-a · le plan après la réservation : une réservation qu’Opale pose pour qui ne connaît pas encore la Maison emporte le plan pour venir, par le code, et son mot le dit ; 2026-11-29-a · la saison des fêtes : les lundis de décembre posés « Ouvert » s ouvrent, et Opale les dit ; 2026-11-25-a · les prestations en clair dans « C’est réservé » de Perle ; 2026-11-20-c · un petit service partage UNE place avec un seul voisin (placesPrises, places_prises 0242) ; 2026-11-20-b · le petit service partage l heure (une heure ou moins, chez Team, a cote de n importe quelle tete, une seule place en ligne pour les deux, 0240) ; un retard n est pas un empechement : noter_un_retard garde sa place ou la decale a son heure d arrivee, jamais liberee avant ; mettre_a_reprogrammer refuse un retard du jour ; jamais un non avant que l outil ait juge l heure ; 2026-11-20-a · la derniere relance d un rendez-vous a reprogrammer : le matin du 7e jour, le modele rdv_a_reprogrammer en deux temps (Voir des dates, Plus tard), une fois, jamais apres un stop, ni si elle a ecrit dans les 24 heures ; Voir des dates : trois dates en boutons ; Plus tard : plus aucune relance ; l equipe 48 heures apres ; 2026-11-19-b · a reprogrammer : une cliente empechee libere sa place sans annuler (mettre_a_reprogrammer, et Changer l heure tout de suite) ; trois dates en boutons, le toucher vaut son oui (reprend_si_libre, 0239) ; elle ecrit sa date : son heure, sinon la plus proche dans l heure en boutons, sinon au-dela des fauteuils, jamais deux tetes lourdes chez Team, l equipe prevenue (accommoder) ; la relance intelligente du lendemain, vers la 23e heure, trois nouvelles dates pres de ses habitudes ; 2026-11-19-a · le plan part avec le chemin : a qui demande l adresse, la localisation ou le chemin (un vocal compris), et chaque fois que le mot d Opale donne l adresse ou un lien pour venir, le plan part en image, pose par le code et non plus laisse au modele ; le lien pour venir n est pas redit ; 2026-11-18-h · deux tetes chez Team : Opale lit les places de chaque jour (places_en_ligne_du) et la tete de la cliente (ses locks dits ou ceux de sa fiche) ; Team recoit une seconde cliente a la meme heure quand l une des deux a moins de 150 locks, jamais deux lourdes, deux au plus, un maitre seul d abord ; les locks dits s ecrivent sur le rendez-vous (locksAnnonces) ; 2026-11-18-g · Opale lit l agenda sur toute la fenetre ou elle propose, et relit la journee avant chaque proposition : plus jamais « libre » puis « vient d etre prise » (le 28 au dixieme jour paraissait vide) ; 2026-11-18-f · Opale range le demarchage : quelqu un qui vend a la Maison, elle ne lui ecrit rien et le tri relit ses derniers mots (relire) pour le bloquer ou le ranger dans les propositions ; 2026-11-18-e · Opale lit les vocaux : la transcription que la réception a écrite (Whisper chez Groq) entre dans son fil et ses nouveaux messages, elle y répond comme à un message écrit ; un vocal que la Maison n a pas compris fait passer la main sans un mot, avec l alerte ; 2026-11-18-d · la confirmation du Oui de Perle se lit dans le fil d Opale comme un message automatique ; 2026-11-18-c · le Oui de Perle reserve d un toucher (perle: { ligneId }) : la place de sa proposition, sur Team, confirmee, jamais le jour meme, la cle du numero, un second Oui ne pose pas deux fois ; 2026-11-18-b · plus d avis sur photo sans rendez-vous : Opale ne passe la main pour une photo qu a une cliente qui a un rendez-vous pris ou une seance faite (rendez-vous-pris) ; aux autres, une ligne et le lien de la consultation, pose par le code  ; la decoloration se reserve comme la coloration (son atelier, La Transformation) ; une place prise en ligne ne compte comme rendez-vous pris qu une fois ferme (son oui, et son acompte s il y en a un) ; Opale ne perd aucun rendez-vous : elle voit les photos, dit le prix tout de suite (la grille), reprend une main que personne n a prise en dix minutes, reserve le jour meme une heure plus tard, garde une place a une nouvelle sans son nom, relance une fois apres trois heures ; 2026-11-17-a · le juge du serveur refuse lui aussi avant 08:30 (laPlaceTient, le rendez-vous deplace) ; la cle refusee va au journal, plus dans la reponse (cle-du-cron) ; 2026-11-16-a · plus aucun rendez-vous avant 08:30 : la place du serveur et les places proposees commencent a 08:30 (PREMIER_RENDEZ_VOUS_MIN) ; 2026-11-15-a · le rendez-vous suggere : une proposition de la Maison ne se dit pas votre rendez-vous, et l assistant le sait (fiches_du_numero 0211, prochainRdv.suggere) ; 2026-11-12-a · la place du serveur connait le jour meme du site, rien ne change pour WhatsApp (jamais le jour meme) ; 2026-11-07-a · « j ai termine » est repondu meme quand la main est passee (la pause d une personne tient) ; 2026-11-06-d · la place jugee jusqu au dernier jour du troisieme mois qui suit (place-du-serveur), Opale cherche jusqu a la meme borne ; « j ai termine mon RDV » (le message entier, formes fermees, jamais une question ni un trajet) : le rituel du jour retrouve par le numero, le montant et le lien de reglement ; sans rendez-vous du jour, le code n est demande que si le message nomme le rendez-vous, sinon Opale repond ; jamais dans les vingt premieres minutes du rituel (terminer-et-regler) ; Opale repond sur le WhatsApp de la Maison (mnd_opale), l automate en reserve ; une fiche sans date de naissance sous un payeur ne parle pas sur son numero : le payeur parle ; une fiche d enfant n est jamais la voix du numero (Opale parle au parent, la trace porte l adulte ou le payeur) ; places jusqu au jour demande, la Maison MND, confirme et jamais deplace, reprise apres un relais ; aucune offre ni remise annoncee';
 
 /** « En train d'écrire », puis on attend : deux messages envoyés coup sur
     coup font un seul tour, celui du dernier. */
@@ -319,18 +319,39 @@ export type CreneauOccupe = { jour: string; maitre: string; debut: string; duree
     fois. La base (`creneaux_occupes`) ne dit d'un créneau pris que « lourde »
     (150 locks ou plus), jamais le nombre ; le verrou (`pose_si_libre`,
     `deplace_si_libre`) et le garde (`une_place_en_ligne`) tiennent la même
-    règle. */
+    règle.
+
+    LE SEUIL MONTE À 300 — 3 décembre 2026. « Accepter 2 RDV simultanément
+    tant que ce n'est pas 2 modèles de plus de 300 locks simultanément »
+    (Yéman, après un client perdu à la dernière minute). Une tête lourde a
+    désormais PLUS DE 300 locks ; la base dit la même chose (`locks_lourds`,
+    0283). */
 export const MAITRE_QUI_PARTAGE = 'Team';
-export const SEUIL_TETE_LOURDE = 150;
+export const SEUIL_TETE_LOURDE = 300;
 export const DEUX_TETES_AU_PLUS = 2;
-/** Une tête lourde : 150 locks ou plus. Un nombre inconnu n'en fait pas une.
-    Le texte se lit comme la base (`locks_lourds`, 0238) : des chiffres, un
-    point décimal au plus, rien d'autre. */
+/** Une tête lourde : plus de 300 locks. Un nombre inconnu n'en fait pas une.
+    Le texte se lit comme la base (`locks_lourds`, 0238 puis 0283) : des
+    chiffres, un point décimal au plus, rien d'autre. */
 export const teteLourde = (locks: unknown): boolean => {
   const n = typeof locks === 'number' ? locks
     : typeof locks === 'string' && /^\d+(\.\d+)?$/.test(locks.trim()) ? Number(locks.trim()) : Number.NaN;
-  return Number.isFinite(n) && n >= SEUIL_TETE_LOURDE;
+  return Number.isFinite(n) && n > SEUIL_TETE_LOURDE;
 };
+
+/** FINIR APRÈS LA FERMETURE — 3 décembre 2026. Au choix de Yéman (page « La
+    dernière minute ») : un rituel pris LE JOUR MÊME peut finir jusqu'à une
+    heure après la fermeture, et en DÉCEMBRE, tout rituel peut le faire
+    (« pendant le mois de décembre, accepter que les services de 18 h
+    finissent un peu après les horaires de fermeture, jusqu'à 1 h après
+    l'heure normale »). Il commence toujours avant la fermeture. Les portes
+    qui proposent des heures le passent à `creneauxLibres` ; le juge du
+    serveur (`laPlaceTient`) l'applique de lui-même. `aujourdhui` : le jour
+    de Cotonou, AAAA-MM-JJ. */
+export const DEPASSEMENT_FERMETURE_MIN = 60;
+export function depassementDeLaFermeture(iso: string, aujourdhui: string): number {
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(String(iso ?? ''))) return 0;
+  return iso === aujourdhui || iso.slice(5, 7) === '12' ? DEPASSEMENT_FERMETURE_MIN : 0;
+}
 /** LE PETIT SERVICE PARTAGE L'HEURE — 20 novembre 2026. « Si valider deux
     rendez-vous à la même heure est possible il faut le faire, tant que c'est
     un petit service » (Yéman). Opale venait de refuser 16 h à une cliente en
@@ -381,8 +402,8 @@ export function creneauxLibres(o: {
   durationMin: number;
   /** Tout ce qui occupe la journée, tous maîtres confondus. */
   occupes: readonly { maitre: string; debutMin: number; dureeMin: number; lourde?: boolean }[];
-  /** La tête de la nouvelle venue : 150 locks ou plus (deux têtes chez Team,
-      18 novembre 2026). Absent : une petite tête. */
+  /** La tête de la nouvelle venue : plus de 300 locks (deux têtes chez Team,
+      18 novembre 2026 ; le seuil du 3 décembre 2026). Absent : une petite tête. */
   lourde?: boolean;
   /** Murs posés à la main (pause, absence), déjà résolus en minutes. */
   bloques?: readonly (readonly [number, number])[];
@@ -407,6 +428,9 @@ export function creneauxLibres(o: {
   maintenantMin?: number | null;
   /** Le pas de la grille. Une heure, comme au comptoir. */
   pasMin?: number;
+  /** Les minutes qu'un rituel peut finir après la fermeture
+      (`depassementDeLaFermeture`, 3 décembre 2026). Absent : 0. */
+  depassementMin?: number;
 }): string[] {
   if (o.opening.closed) return [];
 
@@ -433,9 +457,10 @@ export function creneauxLibres(o: {
   const out: string[] = [];
   /* Un point de la grille avant 08:30 se pose à 08:30, une seule fois. */
   let dernier = -1;
+  const finAuPlus = o.opening.closeMin + Math.max(0, Math.round(Number(o.depassementMin) || 0));
   for (let g = o.opening.openMin; g < o.opening.closeMin; g += pas) {
     const m = Math.max(g, PREMIER_RENDEZ_VOUS_MIN);
-    if (m + o.durationMin > o.opening.closeMin) break;
+    if (m + o.durationMin > finAuPlus) break;
     if (m <= dernier) continue;
     dernier = m;
     if (o.maintenantMin != null && m <= o.maintenantMin) continue;
@@ -880,7 +905,7 @@ function agendaDepuisLesLignes(l: LignesDeLAgenda): AgendaDuServeur | null {
     .filter((c) => chaine(c.jour) !== '' && /^\d{1,2}:\d{2}/.test(chaine(c.debut)))
     .map((c) => {
       const d = Number(c.duree);
-      /* « lourde » : 150 locks ou plus (creneaux_occupes, deux têtes chez Team). */
+      /* « lourde » : plus de 300 locks (creneaux_occupes, deux têtes chez Team, 0283). */
       return { jour: chaine(c.jour), maitre: chaine(c.maitre), debut: chaine(c.debut), duree: Number.isFinite(d) && d >= 1 ? d : 60, ...(c.lourde === true ? { lourde: true } : {}) };
     });
   /* LES PLACES DE CHAQUE JOUR (18 novembre 2026) : un jour ISO et un entier
@@ -1001,7 +1026,7 @@ function siegesDe(agenda: AgendaDuServeur, iso: string): number {
   return typeof lu === 'number' && Number.isInteger(lu) && lu >= 0 ? lu : agenda.sieges;
 }
 
-/** `lourde` : la tête de la nouvelle venue, 150 locks ou plus (deux têtes chez Team, 18 novembre 2026). Absent : une petite tête. */
+/** `lourde` : la tête de la nouvelle venue, plus de 300 locks (deux têtes chez Team, 18 novembre 2026 ; 300 depuis le 3 décembre 2026). Absent : une petite tête. */
 type DemandeDePlace = { date: string; time: string; serviceIds: readonly string[]; derniereVenue?: string | null; lourde?: boolean };
 
 /** La place tient : sa durée, et les maîtres LIBRES à cette heure, dans
@@ -1088,8 +1113,12 @@ function laPlaceTient(agenda: AgendaDuServeur, p: DemandeDePlace, ms: number, jo
      (`creneauxLibres`) commençait déjà à 08:30, mais ce juge, lui, acceptait
      encore 08:00 un jour ouvert à 08:00. Une page du site restée en cache,
      Ma Couronne installée ou un envoi direct passait donc. La règle se juge
-     ICI, là où le rendez-vous est accepté. */
-  if (debut < Math.max(fenetre.openMin, PREMIER_RENDEZ_VOUS_MIN) || fin > fenetre.closeMin) return { ok: false, erreur: 'creneau_hors_ouverture' };
+     ICI, là où le rendez-vous est accepté.
+     FINIR APRÈS LA FERMETURE (3 décembre 2026) : le jour même, et en
+     décembre, un rituel qui commence avant la fermeture peut finir jusqu'à
+     une heure après (`depassementDeLaFermeture`). */
+  const finAuPlus = fenetre.closeMin + depassementDeLaFermeture(p.date, jourDeCotonou(ms));
+  if (debut < Math.max(fenetre.openMin, PREMIER_RENDEZ_VOUS_MIN) || debut >= fenetre.closeMin || fin > finAuPlus) return { ok: false, erreur: 'creneau_hors_ouverture' };
 
   const duJour = occupesDuJour(agenda.occupes, p.date);
   /* Le plafond de la Maison : ses rendez-vous du jour, tous maîtres confondus. */
@@ -1137,7 +1166,7 @@ function placesLibres(
   /* La dernière venue de la cliente (7 novembre 2026) : un geste à fenêtre ne
      propose que les jours qui tombent dedans. */
   derniereVenue?: string | null,
-  /* Sa tête : 150 locks ou plus (deux têtes chez Team, 18 novembre 2026). */
+  /* Sa tête : plus de 300 locks (deux têtes chez Team, 18 novembre 2026 ; 300 depuis le 3 décembre). */
   lourde?: boolean,
 ): PlaceDuServeur[] {
   const sansFenetre = lesGestesSeReservent(agenda, serviceIds, { derniereVenue, date: 'avant' });
@@ -1166,6 +1195,7 @@ function placesLibres(
         capMaitre: agenda.capMaitre,
         capSimultane: siegesDe(agenda, iso),
         maintenantMin: null,
+        depassementMin: depassementDeLaFermeture(iso, aujourdhui),
         ...(lourde ? { lourde: true } : {}),
       });
       for (const h of libres) heures.add(h);
@@ -1494,24 +1524,38 @@ export function troisPlacesDuReport(candidats: readonly PlaceDuReport[], o: {
 
 /* ── ELLE NE REPART JAMAIS SANS RENDEZ-VOUS ────────────────────────────── */
 
-/** Ce que sa demande donne : son heure ; des places dans l'heure qui suit ;
-    une place dans l'heure, au-delà des fauteuils, chez une personne qui peut
-    la recevoir ; ou rien (un jour fermé, hors des heures, ou aucune personne
-    possible), et alors les places les plus proches. */
+/** Ce que sa demande donne : son heure ; une place libre un peu plus tard,
+    où elle vient à SON heure (« venez dès 17 h 45 ») ; des places dans
+    l'heure, avant ou après la sienne ; une place dans l'heure, au-delà des
+    fauteuils, chez une personne qui peut la recevoir ; ou rien (un jour
+    fermé, hors des heures, ou aucune personne possible), et alors les places
+    les plus proches. */
 export type SuiteDeSaDemande =
   | { genre: 'son-heure'; heure: string; maitres: string[] }
+  | { genre: 'des-que-libre'; heure: string; arrivee: string; maitres: string[] }
   | { genre: 'dans-l-heure'; heures: string[] }
   | { genre: 'au-dela'; heure: string; maitre: string }
   | { genre: 'aucune' };
 
-/** L'heure qui suit, au plus une heure plus tard, de demi-heure en demi-heure. */
+/** Les heures voisines, au plus une heure avant ou après la sienne. */
 export const DANS_L_HEURE_MIN = 60;
+/** LA DERNIÈRE MINUTE (3 décembre 2026) : les voisines se cherchent de quart
+    d'heure en quart d'heure, AVANT comme après (avant, 30 et 60 minutes
+    après seulement : 18 h n'était jamais essayé pour 17 h 45). */
+export const PAS_DES_VOISINES_MIN = 15;
+/** ELLE ARRIVE UN PEU AVANT UNE PLACE LIBRE (3 décembre 2026, Yéman : « jusqu'à
+    30 min avant », « et lui dire qu'on commencera son service dès que le
+    salon est disponible ») : le rendez-vous se pose à la place libre, elle
+    vient à l'heure qu'elle a dite. */
+export const ARRIVEE_AVANT_MIN = 30;
 const hhmmDuReport = (m: number): string => `${String(Math.floor(m / 60)).padStart(2, '0')}:${String(m % 60).padStart(2, '0')}`;
 
 /** LA SUITE DE SA DEMANDE. Les juges sont donnés : `libre(heure)` rend les
     maîtres qui la tiennent selon les règles (fauteuils, deux têtes chez
     Team) ; `auDela(heure)` le maître qui peut la tenir au-delà des fauteuils
-    (jamais deux têtes lourdes chez Team), ou `null`. */
+    (jamais deux têtes lourdes chez Team), ou `null`. Les voisines rendues
+    vont de la plus proche à la plus lointaine ; à égale distance, la plus
+    tardive d'abord (une heure dite est souvent la plus tôt qu'elle puisse). */
 export function suiteDeSaDemande(heure: string, juges: {
   libre: (heure: string) => readonly string[];
   auDela: (heure: string) => string | null;
@@ -1520,19 +1564,64 @@ export function suiteDeSaDemande(heure: string, juges: {
   if (!Number.isFinite(m0)) return { genre: 'aucune' };
   const ici = juges.libre(heure);
   if (ici.length > 0) return { genre: 'son-heure', heure, maitres: [...ici] };
+  const dans = (m: number): boolean => m >= 0 && m < 24 * 60;
+  /* Les quarts d'heure ronds, après et avant la sienne (17 h 55 trouve 18 h). */
+  const apres: number[] = [];
+  for (let m = Math.floor(m0 / PAS_DES_VOISINES_MIN) * PAS_DES_VOISINES_MIN + PAS_DES_VOISINES_MIN; m - m0 <= DANS_L_HEURE_MIN; m += PAS_DES_VOISINES_MIN) if (dans(m)) apres.push(m);
+  const avant: number[] = [];
+  for (let m = Math.ceil(m0 / PAS_DES_VOISINES_MIN) * PAS_DES_VOISINES_MIN - PAS_DES_VOISINES_MIN; m0 - m <= DANS_L_HEURE_MIN; m -= PAS_DES_VOISINES_MIN) if (dans(m)) avant.push(m);
+  for (const m of apres) {
+    if (m - m0 > ARRIVEE_AVANT_MIN) break;
+    const h = hhmmDuReport(m);
+    const maitres = juges.libre(h);
+    if (maitres.length > 0) return { genre: 'des-que-libre', heure: h, arrivee: heure, maitres: [...maitres] };
+  }
+  const voisines = [...apres.filter((m) => m - m0 > ARRIVEE_AVANT_MIN), ...avant]
+    .sort((a, b) => Math.abs(a - m0) - Math.abs(b - m0) || b - a);
   const heures: string[] = [];
-  for (let d = 30; d <= DANS_L_HEURE_MIN; d += 30) {
-    const h = hhmmDuReport(m0 + d);
-    if (m0 + d < 24 * 60 && juges.libre(h).length > 0) heures.push(h);
+  for (const m of voisines) {
+    if (heures.length >= 3) break;
+    const h = hhmmDuReport(m);
+    if (juges.libre(h).length > 0) heures.push(h);
   }
   if (heures.length > 0) return { genre: 'dans-l-heure', heures };
-  for (let d = 0; d <= DANS_L_HEURE_MIN; d += 30) {
-    if (m0 + d >= 24 * 60) break;
-    const h = hhmmDuReport(m0 + d);
+  for (const m of [m0, ...apres]) {
+    const h = hhmmDuReport(m);
     const maitre = juges.auDela(h);
     if (maitre !== null) return { genre: 'au-dela', heure: h, maitre };
   }
   return { genre: 'aucune' };
+}
+
+/** POURQUOI SON HEURE NE TIENT PAS, EN MOTS — 3 décembre 2026, carte D-4 :
+    jamais « ne peut pas » sans la raison ni la plus proche (« la Maison ferme
+    à 20 h 30 et le rituel dure 2 h 20 : la dernière heure possible est 18 h »).
+    Les codes sont ceux du juge du serveur ; `fermeture` et `ouverture` en
+    HH:MM, `dureeMin` la durée du rituel, `depassementMin` ce qu'il peut finir
+    après la fermeture, `delaiMin` l'avance du jour même. */
+export function raisonDuRefusDite(erreur: string, o: {
+  fermeture?: string; ouverture?: string; dureeMin?: number; depassementMin?: number; jourMeme?: boolean; delaiMin?: number;
+} = {}): string {
+  const dureeDite = (m: number): string => {
+    const h = Math.floor(m / 60), r = m % 60;
+    return h === 0 ? `${r} min` : r === 0 ? `${h} h` : `${h} h ${String(r).padStart(2, '0')}`;
+  };
+  switch (erreur) {
+    case 'creneau_hors_ouverture': {
+      const fin = o.fermeture && HEURE_DU_REPORT.test(o.fermeture) ? minutesDuReport(o.fermeture) : Number.NaN;
+      if (Number.isFinite(fin) && o.dureeMin && o.dureeMin > 0) {
+        const derniere = Math.floor((fin + Math.max(0, o.depassementMin ?? 0) - o.dureeMin) / PAS_DES_VOISINES_MIN) * PAS_DES_VOISINES_MIN;
+        const dite = derniere >= 0 && derniere < 24 * 60 ? heureDuReportDite(hhmmDuReport(derniere)) : '';
+        return `la Maison ferme à ${heureDuReportDite(o.fermeture!)} et le rituel dure ${dureeDite(o.dureeMin)}${dite ? ` : la dernière heure possible ce jour-là est ${dite}` : ''}`;
+      }
+      return o.ouverture && HEURE_DU_REPORT.test(o.ouverture) ? `la Maison ouvre à ${heureDuReportDite(o.ouverture)} et reçoit à partir de 8 h 30` : 'cette heure est hors des heures de la Maison';
+    }
+    case 'creneau_hors_fenetre': return o.jourMeme ? `il faut ${dureeDite(o.delaiMin ?? 30)} à la Maison pour préparer la venue` : 'ce jour ne se réserve pas ici';
+    case 'creneau_ferme': return 'la Maison est fermée ce jour-là';
+    case 'creneau_plafond': return 'la Maison est complète ce jour-là';
+    case 'creneau_pris': return 'la Maison reçoit déjà à cette heure';
+    default: return 'cette heure ne se réserve pas';
+  }
 }
 
 /** La ligne de la Maison quand elle est pleine : la cliente est prévenue, le
@@ -5746,10 +5835,17 @@ export const PLACES_D_OPALE = 6;
 /** La main passée que personne ne prend : passé dix minutes sans un mot de
     l'équipe, Opale reprend la conversation au message suivant. */
 export const MAIN_NON_PRISE_MS = 10 * 60_000;
-/** Le jour même se propose à partir d'une heure plus tard (sélecteur du 18
-    novembre 2026), et se confirme tant qu'il reste une demi-heure. */
-export const JOUR_MEME_DELAI_MIN = 60;
-export const JOUR_MEME_CONFIRME_MIN = 30;
+/** LA DERNIÈRE MINUTE (3 décembre 2026, carte D-6 validée) : quand la
+    conversation porte sur un rendez-vous du jour même, une main passée que
+    personne ne prend se reprend après cinq minutes, et le cron la reprend
+    sans attendre qu'elle réécrive. */
+export const MAIN_NON_PRISE_JOUR_MEME_MS = 5 * 60_000;
+/** Le jour même se propose à partir d'une demi-heure plus tard (« donner des
+    créneaux à partir de 30 min », Yéman, 3 décembre 2026 ; une heure depuis
+    le sélecteur du 18 novembre), et se confirme tant qu'il reste un quart
+    d'heure (le verrou accepte quinze minutes, 0283). */
+export const JOUR_MEME_DELAI_MIN = 30;
+export const JOUR_MEME_CONFIRME_MIN = 15;
 /** Les photos qu'elle voit : les trois plus récentes du fil, une à une sous
     ce poids (WhatsApp les compresse bien en dessous). */
 export const PHOTOS_D_OPALE_AU_PLUS = 3;
@@ -5880,9 +5976,9 @@ export const MOTIFS_QUI_RESTENT_A_L_EQUIPE: readonly string[] = ['annulation', '
 /** LA MAIN QUE PERSONNE NE PREND : passée depuis dix minutes au moins, et
     aucune personne de l'équipe n'a écrit depuis dans le fil. Une personne qui
     a PRIS la main au Trône (la pause) se juge ailleurs et tient toujours. */
-export function laMainNEstPasPrise(o: { mainPasseeLe?: string; fil: readonly { sens: string; qui?: string; quand: string }[]; maintenantMs: number }): boolean {
+export function laMainNEstPasPrise(o: { mainPasseeLe?: string; fil: readonly { sens: string; qui?: string; quand: string }[]; maintenantMs: number; jourMeme?: boolean }): boolean {
   const le = Date.parse(String(o.mainPasseeLe ?? ''));
-  if (!Number.isFinite(le) || o.maintenantMs - le < MAIN_NON_PRISE_MS) return false;
+  if (!Number.isFinite(le) || o.maintenantMs - le < (o.jourMeme ? MAIN_NON_PRISE_JOUR_MEME_MS : MAIN_NON_PRISE_MS)) return false;
   return !o.fil.some((m) => m.sens === 'sortant' && m.qui === 'equipe' && Date.parse(m.quand) >= le);
 }
 
@@ -5953,9 +6049,11 @@ export function consigneDOpale(): string {
     'LES RENDEZ-VOUS',
     'Elle veut un rendez-vous : comprends ce qu’elle veut (les gestes du catalogue, le jour, l’heure) dans ses propres mots. « La même chose », « comme d’habitude » : les gestes de sa dernière venue.',
     'Le catalogue du contexte donne l’identifiant de chaque geste. Un lavage ou un shampoing, c’est KLƆKLƆ™ ; des racines ou un resserrage, c’est SÍNSIN™. Si tu hésites entre deux gestes, pose une seule question courte.',
-    'Les places : appelle `chercher_des_places` avec les gestes, et son jour ou son heure s’ils sont dits ; avec `pour` et `locks` dès que tu les connais, car deux personnes ne se reçoivent à la même heure que si l’une a moins de 150 locks ou vient pour un petit service (une heure au plus), et les places rendues en dépendent. Puis appelle `proposer_les_places` avec TROIS de ces places, les plus proches de son souhait : elles partent en boutons sous ton message, et son toucher vaut son oui. Ton message ne recopie pas les dates : une ou deux phrases qui l’invitent à toucher la place qui lui convient, et à écrire une autre date au besoin. Jamais une place, un jour ni une heure que l’outil n’a pas rendus.',
-    'Le jour même se réserve ici, pour une place qui commence au moins une heure plus tard : `chercher_des_places` avec son jour (aujourd’hui) les rend quand il en reste. S’il n’en reste pas, dis-le avec égards et propose les premières places des jours suivants.',
+    'Les places : appelle `chercher_des_places` avec les gestes, et son jour ou son heure s’ils sont dits ; avec `pour` et `locks` dès que tu les connais, car deux personnes se reçoivent à la même heure, sauf deux têtes de plus de 300 locks, et les places rendues en dépendent. Puis appelle `proposer_les_places` avec TROIS de ces places, les plus proches de son souhait : elles partent en boutons sous ton message, et son toucher vaut son oui. Ton message ne recopie pas les dates : une ou deux phrases qui l’invitent à toucher la place qui lui convient, et à écrire une autre date au besoin. Jamais une place, un jour ni une heure que l’outil n’a pas rendus.',
+    'Le jour même se réserve ici, pour une place qui commence au moins une demi-heure plus tard : `chercher_des_places` avec son jour (aujourd’hui) les rend quand il en reste. LA DERNIÈRE MINUTE : elle veut venir aujourd’hui, c’est aujourd’hui que tu cherches, et la place la plus proche de ce jour passe avant tout autre jour. S’il n’en reste vraiment aucune, l’outil te le dit : propose alors les premières places des jours suivants, sans jamais la décourager.',
     'Elle écrit un jour et une heure (une place que tu lui as proposée, ou la sienne) : appelle `accommoder`. Elle ne repart jamais sans rendez-vous : l’outil pose sa place, ou propose les plus proches dans l’heure en boutons, ou la pose au-delà des fauteuils, et te dit quoi lui écrire. Ne dis « c’est confirmé » que si l’outil l’a posée. Pour une nouvelle sans fiche, l’outil te dit s’il faut d’abord son prénom et « Madame ou Monsieur ? ».',
+    'Elle veut une autre heure ou un autre jour pour un rendez-vous qu’elle a déjà (« plutôt 18 h 30 », « et à 17 h 55 ? », « je préfère samedi ») : appelle `accommoder` avec ce rendez-vous (champ « rdv ») et son heure. Sa place actuelle reste à elle tant que la nouvelle n’est pas posée : l’outil ne la libère que s’il pose la nouvelle. Si son heure ne tient pas, l’outil te dit pourquoi et ce qui est possible ; dis-lui que sa place d’avant l’attend toujours, seulement si l’outil te le dit.',
+    'Quand son heure ne tient pas, dis-lui pourquoi en quelques mots, avec les mots de l’outil (« la Maison ferme à 20 h 30 et votre rituel dure 2 h 20 »), puis la place la plus proche, en premier. Jamais « ne peut pas » seul : ne la décourage jamais.',
     'Elle confirme (« oui », « je confirme », « parfait », « c’est bon ») un récapitulatif que tu as envoyé : appelle `confirmer`. Puis dis que c’est confirmé, avec le jour, l’année et l’heure, en une ou deux phrases. Si l’outil dit que la place vient d’être prise, propose les places qu’il rend.',
     'Le numéro a plusieurs fiches (une mère et ses enfants) : demande pour qui seulement si ce n’est pas clair ; une personne qui écrit pour elle-même ne se le fait jamais demander. Elle n’a pas de fiche : propose quand même la place qu’elle choisit (`proposer_le_rendez_vous`, pour « nouvelle »), et demande dans le même message, en une seule phrase, le prénom à inscrire et « Madame ou Monsieur ? ». Sa réponse qui les donne vaut son oui à cette place : appelle `confirmer` avec son prénom et sa civilité. Jamais une civilité supposée.',
     '',
@@ -5963,7 +6061,7 @@ export function consigneDOpale(): string {
     'Chaque message la mène vers un rendez-vous posé. Après un prix, une réponse, une hésitation, termine par une proposition précise : trois places en boutons (`proposer_les_places`), qu’elle touche pour réserver.',
     'Ta boussole : la Maison veut des rendez-vous, et chaque rendez-vous la fait vivre. Ne dis jamais « ce n’est plus possible », « il n’y a plus de place » ni « non » avant que l’outil (`accommoder`, `noter_un_retard`, `chercher_des_places`) ait jugé son heure : lui seul sait quand deux clientes se reçoivent ensemble. Quand son heure ne tient pas, dis ce qui est possible, jamais seulement ce qui ne l’est pas.',
     'Elle hésite ou son agenda n’est pas sûr (« je suis de passage », « je ne sais pas encore », « je vous redis ») : propose de lui garder dès maintenant la place la plus proche de son souhait, en lui disant qu’un simple message suffira pour la déplacer. Ne la laisse jamais repartir avec un lien seulement : le lien du catalogue peut s’ajouter, il ne remplace jamais la place proposée.',
-    'Elle ne pourra pas venir à un rendez-vous qu’elle a (une contrainte, un empêchement, elle veut le reprogrammer, en changer le jour ou l’heure ; jamais un simple retard, voir plus bas) : appelle `mettre_a_reprogrammer` avec ce rendez-vous. Sa place est libérée tout de suite, il n’est pas annulé, et trois places partent en boutons sous ton message. Remercie-la de prévenir en une phrase, et invite-la à toucher la place qui lui convient ou à écrire une autre date. Ne recopie pas les dates. Quand elle écrit une date, `accommoder` avec ce rendez-vous (champ « rdv »). Une fois sa nouvelle date posée, dis seulement que son rendez-vous est confirmé pour le nouveau jour et la nouvelle heure : ne dis jamais qu’il a été déplacé.',
+    'Elle ne pourra pas venir à un rendez-vous qu’elle a, sans dire encore quand elle viendra (une contrainte, un empêchement ; jamais un simple retard, voir plus bas ; jamais quand elle donne déjà une autre heure ou un autre jour : `accommoder` avec ce rendez-vous) : appelle `mettre_a_reprogrammer` avec ce rendez-vous. Sa place est libérée tout de suite, il n’est pas annulé, et trois places partent en boutons sous ton message. Remercie-la de prévenir en une phrase, et invite-la à toucher la place qui lui convient ou à écrire une autre date. Ne recopie pas les dates. Quand elle écrit une date, `accommoder` avec ce rendez-vous (champ « rdv »). Une fois sa nouvelle date posée, dis seulement que son rendez-vous est confirmé pour le nouveau jour et la nouvelle heure : ne dis jamais qu’il a été déplacé.',
     'Elle annule : remercie-la de prévenir, dis que la Maison s’en occupe, et appelle `passer_la_main` (motif « annulation »). Tu n’annules rien toi-même.',
     'Elle demande si un rendez-vous tient (« c’est confirmé pour 15 h ? ») : réponds d’après ses rendez-vous du contexte, avec le jour, l’année et l’heure. S’il n’y figure pas, dis-le simplement et propose de le poser.',
     'Elle sera en retard aujourd’hui à son rendez-vous (« j’aurai 1 h de retard », « je serai là vers 16 h », même si elle dit « un empêchement ») : ce n’est pas un report, sa place ne se libère jamais. Appelle `noter_un_retard` avec ce rendez-vous et son heure d’arrivée (l’heure du rendez-vous plus son retard) : l’outil garde sa place ou la décale, et te dit quoi lui écrire. Ne dis jamais qu’elle a perdu sa place ni que son heure est impossible.',
@@ -5986,7 +6084,7 @@ export function consigneDOpale(): string {
     '',
     'CE QUI REVIENT À UNE PERSONNE',
     'Appelle `passer_la_main`, puis écris un message bref et chaleureux qui dit qu’une personne de la Maison lui répond ici dès que possible (quand la Maison est fermée : à sa réouverture, que le contexte dit), jamais « dans un instant » : une annulation ; le cuir chevelu, une gêne, une douleur, une chute (aucun diagnostic, aucun produit à distance) ; une plainte, un remboursement, un règlement, une question d’argent ; elle demande une personne ; une demande qui ne concerne pas la Maison ; ou ce que tu ne sais vraiment pas. Dans le même message, réponds à tout ce que tu sais déjà (un prix, des places).',
-    'Jamais pour un bonjour, un rendez-vous, un déplacement, un prix, une photo de ses locks, un vocal, le jour même, les heures ou l’adresse : à ceux-là, tu réponds toi-même. Ne promets jamais qu’une personne rappellera ou confirmera quoi que ce soit sans avoir passé la main.',
+    'Jamais pour un bonjour, un rendez-vous, un déplacement, un prix, une photo de ses locks, un vocal, le jour même, les heures ou l’adresse : à ceux-là, tu réponds toi-même. Une demande pour le jour même ne passe JAMAIS la main : même quand rien ne tient ce jour-là, tu proposes les places les plus proches, et l’outil prévient l’équipe. Ne promets jamais qu’une personne rappellera ou confirmera quoi que ce soit sans avoir passé la main.',
     '',
     'CELUI QUI VEND À LA MAISON',
     'Quelqu’un ne vient pas pour ses cheveux mais VEND ou PROPOSE quelque chose à la Maison : publicité, marketing, réseaux sociaux, abonnés, affiches, vidéos, sites web, applications, référencement, prêts, placements, un produit, du matériel, une formation, un partenariat, ou une coiffeuse qui cherche du travail. Même poli, même après un bonjour, même s’il relance ou envoie une photo : n’écris RIEN, ne le remercie pas, ne passe pas la main ; appelle seulement `ranger_un_demarchage`. Une cliente qui parle de son propre métier en prenant rendez-vous n’est pas concernée.',
@@ -6016,7 +6114,7 @@ const GESTES = { type: 'array', items: { type: 'string' }, minItems: 1, maxItems
 export const OUTILS_D_OPALE = [
   {
     name: 'chercher_des_places',
-    description: 'Les vraies places libres de la Maison pour ces gestes, à partir d’aujourd’hui (le jour même, une heure plus tard au plus tôt). Donne son jour, son moment ou son heure quand elle les a dits : les places rendues les entourent.',
+    description: 'Les vraies places libres de la Maison pour ces gestes, à partir d’aujourd’hui (le jour même, une demi-heure plus tard au plus tôt). Donne son jour, son moment ou son heure quand elle les a dits : les places rendues les entourent.',
     input_schema: {
       type: 'object',
       properties: {
@@ -6094,14 +6192,14 @@ export const OUTILS_D_OPALE = [
   },
   {
     name: 'accommoder',
-    description: 'Elle a écrit un jour et une heure : la Maison lui trouve toujours de la place (son heure, sinon les plus proches dans l’heure en boutons, sinon au-delà des fauteuils). L’outil pose, ou propose, et te dit quoi lui écrire.',
+    description: 'Elle a écrit un jour et une heure, pour un nouveau rendez-vous ou pour changer celui qu’elle a (`rdv`) : la Maison lui trouve toujours de la place (son heure ; une place libre jusqu’à une demi-heure plus tard, où elle vient à son heure ; sinon les plus proches dans l’heure, avant ou après, en boutons ; sinon au-delà des fauteuils). Un rendez-vous qu’elle a ne se libère que si la nouvelle place est posée. L’outil pose, ou propose, et te dit pourquoi et quoi lui écrire.',
     input_schema: {
       type: 'object',
       properties: {
         gestes: GESTES,
         date: DATE_ISO,
         heure: HEURE,
-        rdv: { type: 'string', description: 'Le rendez-vous à reprogrammer, s’il s’agit de lui.' },
+        rdv: { type: 'string', description: 'Le rendez-vous qu’elle a déjà et dont elle change l’heure ou le jour (ou celui à reprogrammer), s’il s’agit de lui.' },
         pour: { type: 'string', description: 'L’identifiant de la fiche pour qui l’on réserve, ou « nouvelle ».' },
         prenom: { type: 'string', description: 'Pour une nouvelle : le prénom qu’elle a donné.' },
         civilite: { type: 'string', enum: ['madame', 'mademoiselle', 'monsieur'], description: 'Pour une nouvelle : la civilité qu’elle a dite.' },
@@ -6326,7 +6424,7 @@ export type PropositionLue =
 /** La proposition relue : la fiche parmi celles du numéro, ou une nouvelle
     (son prénom et sa civilité s'ils sont dits : sinon `confirmer` les
     prendra, 18 novembre 2026) ; des gestes connus ; une date à venir, ou
-    aujourd'hui à une heure qui commence au moins une heure plus tard
+    aujourd'hui à une heure qui commence au moins une demi-heure plus tard
     (`minutesDuJour` : l'heure de Cotonou ; sans elle, jamais le jour même). */
 export function propositionLue(e: EntreeDeLaProposition, o: { fiches: readonly string[]; connus: ReadonlySet<string>; aujourdhui: string; minutesDuJour?: number }): PropositionLue {
   const pour = String(e.pour ?? '').trim();
@@ -6339,7 +6437,7 @@ export function propositionLue(e: EntreeDeLaProposition, o: { fiches: readonly s
   if (!estIso(e.date) || !estHeure(e.heure)) return { ok: false, pourquoi: 'La date (AAAA-MM-JJ) ou l’heure (HH:MM) est illisible.' };
   if (e.date < o.aujourdhui) return { ok: false, pourquoi: 'Cette date est passée : propose les prochaines places.' };
   if (e.date === o.aujourdhui && (o.minutesDuJour === undefined || minutesDe(e.heure) < o.minutesDuJour + JOUR_MEME_DELAI_MIN)) {
-    return { ok: false, pourquoi: 'Le jour même, une place commence au moins une heure plus tard : propose une heure plus tardive (chercher_des_places), ou les jours suivants.' };
+    return { ok: false, pourquoi: 'Le jour même, une place commence au moins une demi-heure plus tard : propose l’heure libre la plus proche (chercher_des_places), et seulement s’il n’en reste aucune ce jour-là, les jours suivants.' };
   }
   return { ok: true, pour: nouvelle ? 'nouvelle' : pour, ...(nouvelle && prenom ? { prenom } : {}), ...(nouvelle && civilite ? { civilite } : {}), gestes: g.ids, date: e.date, heure: e.heure };
 }
@@ -6372,7 +6470,10 @@ export type OffreDeBoutons = { gestes: string[]; pour: string; prenom?: string; 
 /** Une offre se tient quarante-huit heures. */
 export const OFFRE_TENUE_MS = 48 * 3_600_000;
 
-export type EtatDOpale = { enAttente?: EnAttenteDOpale; dernierTourLe?: string; relanceLe?: string; offre?: OffreDeBoutons };
+/** `derniereMinuteLe` : le jour (AAAA-MM-JJ, Cotonou) qu'une demande du jour
+    même a touché (3 décembre 2026) ; `repriseLe` : quand Opale a repris une
+    main que personne n'avait prise, sans attendre qu'elle réécrive. */
+export type EtatDOpale = { enAttente?: EnAttenteDOpale; dernierTourLe?: string; relanceLe?: string; offre?: OffreDeBoutons; derniereMinuteLe?: string; repriseLe?: string };
 
 /** `confirmer` est-il permis ? Une proposition tenue, partie avant le
     premier message du tour, de moins de deux heures. */
@@ -6622,7 +6723,7 @@ export type IssueDuTourDOpale =
     pas avant un nouveau message d'elle. Une main déjà passée pour le même
     motif garde son heure : la reprise par Opale ne la remet pas à zéro. */
 export function etatApresOpale(
-  avant: EtatDuFil, o: { issue: IssueDuTourDOpale; waIds: readonly string[]; dernierEntrantQuand?: string; envois: number; planEnvoye: boolean; maintenantMs: number; relance?: boolean; offre?: OffreDeBoutons | null },
+  avant: EtatDuFil, o: { issue: IssueDuTourDOpale; waIds: readonly string[]; dernierEntrantQuand?: string; envois: number; planEnvoye: boolean; maintenantMs: number; relance?: boolean; offre?: OffreDeBoutons | null; derniereMinute?: string; reprise?: boolean },
 ): EtatDuFil & { opale: EtatDOpale } {
   const maintenant = new Date(o.maintenantMs).toISOString();
   const traites = [...(avant.traites ?? []), ...o.waIds.filter((w) => !(avant.traites ?? []).includes(w))].slice(-20);
@@ -6634,7 +6735,14 @@ export function etatApresOpale(
   const relanceLe = o.relance ? maintenant : ancienne.relanceLe;
   const offreGardee = o.offre === null ? undefined : o.offre ?? ancienne.offre;
   const offre = offreGardee && o.maintenantMs - Date.parse(offreGardee.proposeLe) < OFFRE_TENUE_MS ? offreGardee : undefined;
-  const opale: EtatDOpale = { ...(garde ? { enAttente: garde } : {}), dernierTourLe: maintenant, ...(relanceLe ? { relanceLe } : {}), ...(offre ? { offre } : {}) };
+  /* LA DERNIÈRE MINUTE (3 décembre 2026) : le jour touché se garde (les
+     lecteurs le comparent à aujourd'hui) ; la reprise d'une main se note. */
+  const derniereMinuteLe = o.derniereMinute ?? ancienne.derniereMinuteLe;
+  const repriseLe = o.reprise ? maintenant : ancienne.repriseLe;
+  const opale: EtatDOpale = {
+    ...(garde ? { enAttente: garde } : {}), dernierTourLe: maintenant, ...(relanceLe ? { relanceLe } : {}), ...(offre ? { offre } : {}),
+    ...(derniereMinuteLe ? { derniereMinuteLe } : {}), ...(repriseLe ? { repriseLe } : {}),
+  };
   const base = {
     ...avant,
     traites,
@@ -7884,6 +7992,7 @@ function placesDuMaitreWa(
       capMaitre: sans.capMaitre,
       capSimultane: siegesDe(sans, iso),
       maintenantMin: null,
+      depassementMin: depassementDeLaFermeture(iso, aujourdhui),
       ...(lourde ? { lourde: true } : {}),
     });
     for (const heure of [...libres].sort()) out.push({ iso, heure });
@@ -7906,8 +8015,9 @@ function laPlaceTientPourLeMaitreWa(
   if (fenetre.closed) return { ok: false, erreur: 'creneau_ferme' };
   const debut = minutesDeHhmm(p.time);
   const fin = debut + Math.max(1, Math.round(Number(p.dureeMin) || 60));
-  /* Jamais avant 08:30, même pour un rendez-vous déplacé (17 novembre 2026). */
-  if (debut < Math.max(fenetre.openMin, PREMIER_RENDEZ_VOUS_MIN) || fin > fenetre.closeMin) return { ok: false, erreur: 'creneau_hors_ouverture' };
+  /* Jamais avant 08:30, même pour un rendez-vous déplacé (17 novembre 2026) ;
+     finir après la fermeture, le jour même et en décembre (3 décembre 2026). */
+  if (debut < Math.max(fenetre.openMin, PREMIER_RENDEZ_VOUS_MIN) || debut >= fenetre.closeMin || fin > fenetre.closeMin + depassementDeLaFermeture(p.date, jourDeCotonou(ms))) return { ok: false, erreur: 'creneau_hors_ouverture' };
   const lourde = lourdeDuRdvWa(agenda, maitre, sauf);
   const sans = agendaSansLeRdvWa(agenda, maitre, sauf);
   const duJour = occupesDuJour(sans.occupes, p.date);
@@ -8131,7 +8241,10 @@ async function demandeALaReception(
 /* ══ UN NUMÉRO, UN TOUR ════════════════════════════════════════════════ */
 /** `deplacer` (2 novembre 2026) : le rendez-vous que le bouton « Changer
     l'heure » d'un message de Perle désigne (le webhook le confie). */
-type Appel = { numero: string; tiroir: TiroirDuNumero; waIds: string[]; jeton: string; phoneId: string; deplacer?: string; reprise?: boolean; relance?: boolean };
+type Appel = { numero: string; tiroir: TiroirDuNumero; waIds: string[]; jeton: string; phoneId: string; deplacer?: string; reprise?: boolean; relance?: boolean;
+  /** LA DERNIÈRE MINUTE (3 décembre 2026) : le cron reprend une main passée
+      le jour même que personne n'a prise en cinq minutes, sans message neuf. */
+  repriseDeLaMain?: boolean };
 type Reponse = { pris: boolean; alerte?: AlerteDeLAutomate };
 
 /** LA CLÉ DU TRI : la même règle que `cleDuTri` (shared/tri-des-messages-pur). */
@@ -8278,9 +8391,13 @@ async function lesPhotosDOpale(sb: Sb, numero: string, ms: number): Promise<Phot
 }
 
 /** LE JOUR MÊME D'OPALE (18 novembre 2026, au sélecteur : « une heure à
-    l'avance ») : les heures d'aujourd'hui à Cotonou qui commencent au moins
-    une heure plus tard, comptées comme celles de demain (`placesLibres`, le
-    même `creneauxLibres`, maître par maître, fauteuils, plafonds et murs). */
+    l'avance » ; 3 décembre 2026 : « des créneaux à partir de 30 min ») : les
+    heures d'aujourd'hui à Cotonou qui commencent au moins une demi-heure plus
+    tard (`JOUR_MEME_DELAI_MIN`), à la demi-heure (la dernière minute se compte
+    serré), comptées comme celles de demain (`placesLibres`, le même
+    `creneauxLibres`, maître par maître, fauteuils, plafonds et murs), et qui
+    peuvent finir jusqu'à une heure après la fermeture (`depassementDeLaFermeture`). */
+const PAS_DU_JOUR_MEME_MIN = 30;
 function placesDuJourMemeWa(agenda: AgendaDuServeur, serviceIds: readonly string[], ms: number, lourde = false): PlaceDuServeur[] {
   const iso = jourDeCotonou(ms);
   if (lesGestesSeReservent(agenda, serviceIds, { date: iso })) return [];
@@ -8295,6 +8412,7 @@ function placesDuJourMemeWa(agenda: AgendaDuServeur, serviceIds: readonly string
       bloques: plagesBloquees(agenda.murs, agenda.branchId, iso, master),
       master, capMaison: agenda.capMaison, capMaitre: agenda.capMaitre, capSimultane: siegesDe(agenda, iso),
       maintenantMin: minutesACotonou(ms) + JOUR_MEME_DELAI_MIN - 1,
+      pasMin: PAS_DU_JOUR_MEME_MIN, depassementMin: depassementDeLaFermeture(iso, iso),
       ...(lourde ? { lourde: true } : {}),
     });
     for (const h of libres) heures.add(h);
@@ -8375,7 +8493,7 @@ function maitreAuDelaWa(agenda: AgendaDuServeur, p: { date: string; time: string
   if (fenetre.closed) return null;
   const debut = minutesDeHhmm(p.time);
   const fin = debut + dureeDesPrestations(p.serviceIds, agenda.services);
-  if (debut < Math.max(fenetre.openMin, PREMIER_RENDEZ_VOUS_MIN) || fin > fenetre.closeMin) return null;
+  if (debut < Math.max(fenetre.openMin, PREMIER_RENDEZ_VOUS_MIN) || debut >= fenetre.closeMin || fin > fenetre.closeMin + depassementDeLaFermeture(p.date, jourDeCotonou(ms))) return null;
   const duJour = occupesDuJour(agenda.occupes, p.date);
   const rangs: { m: string; rang: number }[] = [];
   for (const m of maitresDuRituel(agenda, p.serviceIds)) {
@@ -8394,6 +8512,13 @@ const alerteDeLaMaisonPleine = (prenom: string, date: string, time: string): Ale
   titre: 'Posé au-delà des fauteuils',
   corps: `${prenom || 'Une cliente'}, ${jourDitAvecAnnee(date)} à ${heureDite(time)} : la Maison est pleine à cette heure, à organiser`,
   url: '/trone/#/calendrier',
+});
+
+/** L'alerte de l'équipe : une demande pour aujourd'hui que rien ne tient (3 décembre 2026). */
+const alerteDeLaDerniereMinute = (prenom: string, heure: string, pourquoi: string): AlerteDeLAutomate => ({
+  titre: 'Dernière minute',
+  corps: `${prenom || 'Une cliente'} veut venir aujourd’hui à ${heureDite(heure)} : ${pourquoi || 'rien ne tient'}. Opale lui propose les places les plus proches ; une place qui se libère ce soir est pour elle.`,
+  url: '/trone/#/conversations',
 });
 
 /** SES RENDEZ-VOUS À VENIR, confirmés ou en attente, pour les fiches du numéro. */
@@ -8806,13 +8931,14 @@ async function unTourDOpale(
      qui a pris le fil (`pauseActive`, plus haut) tient toujours. */
   const laMainEstPassee = !!fil && etapeCourante(fil, main, ms, reglage.pauseHeures) === 'main' && !o.reprise;
   if (o.relance && laMainEstPassee) return { pris: false };
+  if (o.repriseDeLaMain && !laMainEstPassee) return { pris: false };
 
   /* ② LE TOUR : une rafale, un seul tour ; le bouton « Changer l'heure » de
      Perle fait le sien ; une reprise prend ce qui attend depuis le dernier mot de la Maison ;
      une relance n'a aucun message neuf (18 novembre 2026). */
   let tour: TourDeLaCliente;
   let entrants: MessageEntrantDuTour[] = [];
-  if (o.relance) {
+  if (o.relance || o.repriseDeLaMain) {
     tour = { waIds: [], quand: String(fil?.dernierEntrantQuand ?? new Date(ms).toISOString()), texte: '', media: false };
   } else if (o.reprise) {
     entrants = (await litLesEntrants(sb, o.numero, ms - JOUR_WA + TOUR_PERIME_MS)) ?? [];
@@ -8839,7 +8965,9 @@ async function unTourDOpale(
   if (laMainEstPassee && !ditQuElleATermine(tour.texte)) {
     const filAvant = await leFilDOpale(sb, o.numero, ms);
     const passeeLe = String(fil?.mainPasseeLe ?? fil?.majLe ?? '');
-    if (!filAvant || !laMainNEstPasPrise({ mainPasseeLe: passeeLe, fil: filAvant, maintenantMs: ms })) {
+    /* LA DERNIÈRE MINUTE (3 décembre 2026) : une demande du jour même se reprend après cinq minutes. */
+    const jourMeme = String((fil as { opale?: EtatDOpale } | null)?.opale?.derniereMinuteLe ?? '') === jourDeCotonou(ms) || !!o.repriseDeLaMain;
+    if (!filAvant || !laMainNEstPasPrise({ mainPasseeLe: passeeLe, fil: filAvant, maintenantMs: ms, jourMeme })) {
       dis('opale · la main est passee, pas encore rendue');
       return { pris: false };
     }
@@ -8967,6 +9095,10 @@ async function unTourDOpale(
      écriture qu'elle n'a pas demandée. */
   const issue: IssueDOpale = { texte: '', silence: false, issue: { genre: 'parle' }, plan: false };
   let enAttente: EnAttenteDOpale | null | undefined = undefined;
+  /* LA DERNIÈRE MINUTE (3 décembre 2026) : une demande qui touche aujourd'hui,
+     dans ce tour ou les précédents. Elle ne passe jamais la main pour « ce que
+     tu ne sais pas », et une main passée se reprend après cinq minutes. */
+  let derniereMinute = String((fil as { opale?: EtatDOpale } | null)?.opale?.derniereMinuteLe ?? '') === aujourdhui;
   const premierDuTour = nouveaux[0]?.quand ?? tour.quand;
   const fichesIds = fiches.map((f) => f.id);
   /* LA FENÊTRE DES PLACES (4 novembre 2026) : « je serai là le samedi 28
@@ -9083,17 +9215,32 @@ async function unTourDOpale(
   const boutonsDe = (cible: { rdv: string } | { pour: string }, places: readonly PlaceDuReport[]) =>
     places.slice(0, 3).map((p) => ({ id: idDuBoutonDePlace(cible, p), titre: titreDuBoutonDePlace(p) }));
   const titresDe = (places: readonly PlaceDuReport[]): string => places.map(titreDuBoutonDePlace).join(' ; ');
-  /** La place tient-elle selon les règles, et chez qui ? */
-  const libreDOpale = (date: string, heure: string, gestes: readonly string[], lourde: boolean): string[] => {
-    if (!agenda) return [];
+  /** La place tient-elle selon les règles, et chez qui ? Sur une vue donnée de
+      l'agenda (3 décembre 2026 : celle où sa propre place est rendue libre). */
+  const libreDOpaleSur = (vueAgenda: AgendaDuServeur, date: string, heure: string, gestes: readonly string[], lourde: boolean): string[] => {
     if (date === aujourdhui && minutesDeHhmm(heure) < minutesACotonou(Date.now()) + JOUR_MEME_DELAI_MIN) return [];
-    const v = laPlaceTient(agenda.agenda, { date, time: heure, serviceIds: gestes, ...(lourde ? { lourde: true } : {}) }, ms, date === aujourdhui);
+    const v = laPlaceTient(vueAgenda, { date, time: heure, serviceIds: gestes, ...(lourde ? { lourde: true } : {}) }, ms, date === aujourdhui);
     return v.ok ? v.maitres : [];
   };
-  const auDelaDOpale = (date: string, heure: string, gestes: readonly string[], lourde: boolean): string | null => {
-    if (!agenda) return null;
+  const auDelaDOpaleSur = (vueAgenda: AgendaDuServeur, date: string, heure: string, gestes: readonly string[], lourde: boolean): string | null => {
     if (date === aujourdhui && minutesDeHhmm(heure) < minutesACotonou(Date.now()) + JOUR_MEME_DELAI_MIN) return null;
-    return maitreAuDelaWa(agenda.agenda, { date, time: heure, serviceIds: gestes, lourde }, ms, date === aujourdhui);
+    return maitreAuDelaWa(vueAgenda, { date, time: heure, serviceIds: gestes, lourde }, ms, date === aujourdhui);
+  };
+  const libreDOpale = (date: string, heure: string, gestes: readonly string[], lourde: boolean): string[] => (agenda ? libreDOpaleSur(agenda.agenda, date, heure, gestes, lourde) : []);
+  const auDelaDOpale = (date: string, heure: string, gestes: readonly string[], lourde: boolean): string | null => (agenda ? auDelaDOpaleSur(agenda.agenda, date, heure, gestes, lourde) : null);
+  /** POURQUOI SON HEURE NE TIENT PAS, en mots pour Opale (3 décembre 2026, carte D-4). Vide : elle tient. */
+  const pourquoiDOpale = (date: string, heure: string, gestes: readonly string[], lourde: boolean, vueAgenda?: AgendaDuServeur): string => {
+    const a = vueAgenda ?? agenda?.agenda;
+    if (!a) return 'cette heure ne se réserve pas';
+    const jourMeme = date === aujourdhui;
+    if (jourMeme && minutesDeHhmm(heure) < minutesACotonou(Date.now()) + JOUR_MEME_DELAI_MIN) return raisonDuRefusDite('creneau_hors_fenetre', { jourMeme: true, delaiMin: JOUR_MEME_DELAI_MIN });
+    const v = laPlaceTient(a, { date, time: heure, serviceIds: gestes, ...(lourde ? { lourde: true } : {}) }, ms, jourMeme);
+    if (v.ok) return '';
+    const fenetre = ouvertureDuJour(date, a.semaine, a.exceptions);
+    return raisonDuRefusDite(v.erreur, {
+      ...(fenetre.closed ? {} : { fermeture: hhmmDeMinutes(fenetre.closeMin), ouverture: hhmmDeMinutes(fenetre.openMin) }),
+      dureeMin: dureeDesPrestations(gestes, a.services), depassementMin: depassementDeLaFermeture(date, aujourdhui), jourMeme, delaiMin: JOUR_MEME_DELAI_MIN,
+    });
   };
   /** TROIS PLACES POUR UN REPORT : jamais déjà proposées, près de ses
       habitudes, puis de la date perdue, ou autour du jour qu'elle a dit. */
@@ -9133,7 +9280,7 @@ async function unTourDOpale(
   /** POSER UNE PREMIÈRE RÉSERVATION (son toucher, ou sa date) : la règle de
       `confirmer`, sans attendre un second oui. Sans fiche, son prénom et sa
       civilité d'abord. */
-  const poseDOpale = async (a: { pour: string; prenom?: string; civilite?: CiviliteDuFil; gestes: string[]; date: string; heure: string; locks?: number; auDela?: string | null }): Promise<{ ok: true; id: string } | { ok: false; raison: string }> => {
+  const poseDOpale = async (a: { pour: string; prenom?: string; civilite?: CiviliteDuFil; gestes: string[]; date: string; heure: string; locks?: number; auDela?: string | null; arrivee?: string }): Promise<{ ok: true; id: string } | { ok: false; raison: string }> => {
     if (!agenda || !vue) return { ok: false, raison: 'agenda_illisible' };
     const f = a.pour === 'nouvelle' ? undefined : ficheDe(a.pour);
     if (!f && !(a.prenom && a.civilite)) return { ok: false, raison: 'sans-nom' };
@@ -9151,6 +9298,8 @@ async function unTourDOpale(
         confirmeeParLaClienteLe: maintenant,
         ...(a.locks !== undefined && a.locks > 0 ? { locksAnnonces: a.locks } : {}),
         ...(a.auDela ? { auDelaDesPlaces: true, master: a.auDela } : {}),
+        /* VENEZ DÈS (3 décembre 2026) : elle arrive un peu avant sa place, le rituel commence dès que la Maison est libre. */
+        ...(a.arrivee ? { arriveeAnnoncee: a.arrivee } : {}),
       } as RdvAPoser,
       ...(f ? {} : {
         demande: {
@@ -9177,41 +9326,89 @@ async function unTourDOpale(
     return { ok: true, id: verdict.id };
   };
   /** ELLE NE REPART JAMAIS SANS RENDEZ-VOUS : sa date et son heure, pour un
-      report ou une première réservation. Rend ce qu'Opale doit lui écrire. */
+      report, un changement d'heure ou une première réservation. Rend ce
+      qu'Opale doit lui écrire.
+
+      LA DERNIÈRE MINUTE (3 décembre 2026, M. Brice : son 18 h confirmé, perdu
+      en demandant 18 h 30, puis 17 h 45, puis 17 h 55) :
+      ① un rendez-vous tenu ne se libère JAMAIS avant que la nouvelle place
+        soit trouvée : le juge regarde l'agenda où sa place est rendue libre
+        pour elle, et seulement si une heure tient, le rendez-vous est mis à
+        reprogrammer puis repris sous verrou ; si la place est prise entre les
+        deux, sa place d'avant lui est rendue aussitôt ;
+      ② les voisines se cherchent avant et après, au quart d'heure, et une
+        place libre jusqu'à trente minutes plus tard se pose avec « venez dès »
+        (`suiteDeSaDemande`) ;
+      ③ la raison du refus est dite (`raisonDuRefusDite`), la plus proche
+        d'abord ; le jour même, jamais la main : l'équipe reçoit l'alerte. */
   const accommodeDOpale = async (e: any): Promise<string> => {
     const date = String(e?.date ?? '');
     const heure = String(e?.heure ?? '');
     if (!/^\d{4}-\d{2}-\d{2}$/.test(date) || !/^\d{2}:\d{2}$/.test(heure)) return 'La date ou l’heure est illisible : AAAA-MM-JJ et HH:MM.';
     if (!agenda || !vue) return 'L’agenda de la Maison ne répond pas en ce moment : passe la main (motif « question »).';
     if (!await rafraichisLeJour(sb, agenda, date, vue.oublie)) return 'L’agenda de la Maison ne répond pas en ce moment : passe la main (motif « question »).';
+    if (date === aujourdhui) derniereMinute = true;
     const p0 = { iso: date, heure };
+    const sansDoublon = (places: readonly PlaceDuReport[]): PlaceDuReport[] => {
+      const vues = new Set<string>();
+      return places.filter((x) => { const k = cleDeLaPlaceDuReport(x); if (vues.has(k)) return false; vues.add(k); return true; });
+    };
+    const venezDes = (arrivee: string, debut: string): string =>
+      ` Elle vient dès ${heureDite(arrivee)} : dis-lui « Venez dès ${heureDite(arrivee)} : votre rituel commence à ${heureDite(debut)}, dès que la Maison est disponible. »`;
     if (typeof e?.rdv === 'string' && e.rdv) {
       const r = await leRdvDuNumeroWa(sb, e.rdv, fiches);
       if (!r) return 'Ce rendez-vous n’est pas à ce numéro : passe la main (motif « question »).';
-      if (!estAReprogrammer(r.data)) {
-        const fait = await metsAReprogrammerWa(sb, r, 'opale', aujourdhui);
-        if (fait === 'non') return 'Ce rendez-vous ne peut pas être reprogrammé ici (passé, clos ou modifié à l’instant) : passe la main (motif « question »).';
-        await rafraichisLeJour(sb, agenda, date, vue.oublie);
-      }
       const gestes = gestesDuRdvWa(r);
       const lourde = lourdeDuRdvLuWa(r, fiches);
-      const suite = suiteDeSaDemande(heure, { libre: (h) => libreDOpale(date, h, gestes, lourde), auDela: (h) => auDelaDOpale(date, h, gestes, lourde) });
-      if (suite.genre === 'son-heure' || suite.genre === 'au-dela') {
+      const dAvant = { iso: String(r.data.date ?? ''), heure: String(r.data.time ?? '') };
+      const tenu = !estAReprogrammer(r.data);
+      if (tenu && !['confirmé', 'en attente'].includes(String(r.data.status ?? ''))) return 'Ce rendez-vous n’est plus en place (passé ou clos) : réponds d’après ses rendez-vous du contexte, ou propose une nouvelle place (chercher_des_places).';
+      if (tenu && dAvant.iso === date && dAvant.heure === heure) return `C’est déjà sa place : ${placeDite(dAvant)}. Dis-lui en une phrase que son rendez-vous l’attend.`;
+      if (dAvant.iso === aujourdhui) derniereMinute = true;
+      /* ① JUGER AVANT DE LIBÉRER : sa place actuelle, rendue libre pour elle seule. */
+      const vue0 = tenu ? agendaSansLeRdvWa(agenda.agenda, String(r.data.master ?? ''), { date: dAvant.iso, time: dAvant.heure }) : agenda.agenda;
+      const suite = suiteDeSaDemande(heure, { libre: (h) => libreDOpaleSur(vue0, date, h, gestes, lourde), auDela: (h) => auDelaDOpaleSur(vue0, date, h, gestes, lourde) });
+      if (suite.genre === 'son-heure' || suite.genre === 'des-que-libre' || suite.genre === 'au-dela') {
         const p = { iso: date, heure: suite.heure };
         const auDela = suite.genre === 'au-dela' ? suite.maitre : null;
+        if (tenu) {
+          const fait = await metsAReprogrammerWa(sb, r, 'opale', aujourdhui);
+          if (fait === 'non') return 'Ce rendez-vous vient de changer : réponds d’après ses rendez-vous du contexte, et passe la main (motif « question »).';
+          await rafraichisLeJour(sb, agenda, date, vue.oublie);
+        }
         const v = await reprendsDOpale(r, p, auDela);
         if (v.ok) {
           noteLaReprise(r, p, !!auDela);
-          return `C’est posé : ${placeDite(p)}. Dis-lui que son rendez-vous est confirmé, avec le jour, l’année et l’heure, en une ou deux phrases${auDela ? `, et ajoute : « ${MOT_DE_LA_MAISON_PLEINE} »` : ''}. Ne dis pas qu’il a été déplacé.`;
+          if (suite.genre === 'des-que-libre') await noteLesPlacesProposeesWa(sb, r, [], false, { arriveeAnnoncee: suite.arrivee });
+          dis('derniere minute · heure changee', { genre: suite.genre, tenuAvant: tenu });
+          return `C’est posé : ${placeDite(p)}.${suite.genre === 'des-que-libre' ? venezDes(suite.arrivee, p.heure) : ''} Dis-lui que son rendez-vous est confirmé, avec le jour, l’année et l’heure, en une ou deux phrases${auDela ? `, et ajoute : « ${MOT_DE_LA_MAISON_PLEINE} »` : ''}. Ne dis pas qu’il a été déplacé.`;
+        }
+        /* LA PLACE PRISE ENTRE LE JUGEMENT ET LE VERROU : sa place d'avant lui revient. */
+        if (tenu) {
+          const retour = await reprendsDOpale(r, dAvant, null);
+          dis('derniere minute · place prise entre-temps', { rendue: retour.ok });
+          await rafraichisLeJour(sb, agenda, date, vue.oublie);
+          if (retour.ok) return `Cette place vient d’être prise à l’instant ; sa place de ${placeDite(dAvant)} lui reste réservée. Dis-le-lui en une phrase, et invite-la à écrire une autre heure si elle le souhaite.`;
         }
       }
-      const proches = suite.genre === 'dans-l-heure'
-        ? [{ iso: date, heure: suite.heures[0] }, ...(await placesDuReportDOpale(r, p0)).filter((x) => cleDeLaPlaceDuReport(x) !== `${date} ${suite.heures[0]}`)].slice(0, 3)
-        : await placesDuReportDOpale(r, p0);
-      if (proches.length === 0) return 'Aucune place ne se trouve pour l’instant : dis-lui avec égards que la Maison revient vers elle très vite, et passe la main (motif « question »).';
+      /* ② ET ③ : les voisines d'abord, sa place d'avant si elle est libre, puis les plus proches ; la raison. */
+      const pourquoi = pourquoiDOpale(date, heure, gestes, lourde, vue0);
+      const voisines: PlaceDuReport[] = suite.genre === 'dans-l-heure' ? suite.heures.map((h) => ({ iso: date, heure: h })) : [];
+      const saPlace: PlaceDuReport[] = !tenu && dAvant.iso >= aujourdhui && libreDOpale(dAvant.iso, dAvant.heure, gestes, lourde).length > 0 ? [dAvant] : [];
+      const proches = sansDoublon([...voisines, ...saPlace, ...(await placesDuReportDOpale(r, p0))]).slice(0, 3);
+      const gardeSaPlace = tenu ? ` Sa place de ${placeDite(dAvant)} RESTE À ELLE, rien n’est libéré : dis-le-lui.` : '';
+      if (proches.length === 0) {
+        if (date === aujourdhui) {
+          issue.alerte = alerteDeLaDerniereMinute(prenomPourAlerte, heure, pourquoi);
+          return `Rien ne tient aujourd’hui : ${pourquoi}.${gardeSaPlace} Ne passe pas la main : cherche les premières places des jours suivants (\`chercher_des_places\`) et propose-les en boutons (\`proposer_les_places\`), en disant que la Maison la prévient si une place se libère aujourd’hui. L’équipe est prévenue.`;
+        }
+        return `Aucune place ne se trouve pour l’instant : ${pourquoi}.${gardeSaPlace} Dis-le-lui avec égards${tenu ? '' : ', dis que la Maison revient vers elle très vite, et passe la main (motif « question »)'}.`;
+      }
+      if (date === aujourdhui && !proches.some((x) => x.iso === aujourdhui)) issue.alerte = alerteDeLaDerniereMinute(prenomPourAlerte, heure, pourquoi);
       issue.boutons = boutonsDe({ rdv: r.id }, proches);
       await noteLesPlacesProposeesWa(sb, r, proches);
-      return `${suite.genre === 'dans-l-heure' ? `Son heure est prise ; la plus proche est à ${heureDite(suite.heures[0])}.` : 'Ce moment ne se réserve pas (jour fermé, heure hors de l’ouverture, ou plus aucune personne pour la recevoir).'} Ces places partent en boutons sous ton message : ${titresDe(proches)}. Écris-le-lui en une ou deux phrases, invite-la à toucher celle qui lui convient ; ne recopie pas les dates.`;
+      dis('derniere minute · heure refusee, places proposees', { tenu, voisines: voisines.length, places: proches.length });
+      return `Son heure ne tient pas : ${pourquoi}.${gardeSaPlace} Ces places partent en boutons sous ton message : ${titresDe(proches)}${tenu ? ' ; la toucher y déplace son rendez-vous aussitôt' : ''}. Écris-le-lui en une ou deux phrases : la raison d’abord, en ses mots, puis invite-la à toucher celle qui lui convient${tenu ? ' ou à garder sa place' : ' ou à écrire une autre date'} ; ne recopie pas les dates, ne la décourage pas.`;
     }
     const g = gestesLus(e?.gestes, connus);
     if (g.ids.length === 0) return 'Aucun de ces gestes ne se réserve ici. Reprends les identifiants du catalogue.';
@@ -9222,23 +9419,32 @@ async function unTourDOpale(
     const civ = e?.civilite === 'madame' || e?.civilite === 'mademoiselle' || e?.civilite === 'monsieur' ? e.civilite as CiviliteDuFil : undefined;
     const prenom = typeof e?.prenom === 'string' && e.prenom.trim() ? e.prenom.trim().slice(0, 40) : undefined;
     const suite = suiteDeSaDemande(heure, { libre: (h) => libreDOpale(date, h, g.ids, lourde), auDela: (h) => auDelaDOpale(date, h, g.ids, lourde) });
-    if (suite.genre === 'son-heure' || suite.genre === 'au-dela') {
+    if (suite.genre === 'son-heure' || suite.genre === 'des-que-libre' || suite.genre === 'au-dela') {
       const auDela = suite.genre === 'au-dela' ? suite.maitre : null;
+      const arrivee = suite.genre === 'des-que-libre' ? suite.arrivee : undefined;
+      const desQue = arrivee ? venezDes(arrivee, suite.heure) : '';
       if (pour === 'nouvelle' && !(prenom && civ)) {
         enAttente = { genre: 'pose', pour: 'nouvelle', gestes: g.ids, date, heure: suite.heure, dureeMin: dureeDesPrestations(g.ids, agenda.agenda.services), proposeLe: new Date().toISOString(), ...(locksDits ? { locks: locksDits } : {}) };
-        return `La place de ${placeDite({ iso: date, heure: suite.heure })} est tenue pour elle. Demande-lui dans ce message, en une phrase, le prénom à inscrire et « Madame ou Monsieur ? » ; sa réponse vaudra son oui (puis \`confirmer\`).`;
+        return `La place de ${placeDite({ iso: date, heure: suite.heure })} est tenue pour elle.${desQue} Demande-lui dans ce message, en une phrase, le prénom à inscrire et « Madame ou Monsieur ? » ; sa réponse vaudra son oui (puis \`confirmer\`).`;
       }
-      const v = await poseDOpale({ pour, prenom, civilite: civ, gestes: g.ids, date, heure: suite.heure, locks: locksDits, auDela });
-      if (v.ok) return `C’est posé : ${placeDite({ iso: date, heure: suite.heure })}. Dis-lui que c’est confirmé, avec le jour, l’année et l’heure, en une ou deux phrases${auDela ? `, et ajoute : « ${MOT_DE_LA_MAISON_PLEINE} »` : ''}. Aucun autre message de confirmation ne partira.${connaitLeLieu ? '' : ` ${CONSIGNE_DU_PLAN_QUI_SUIT}`}`;
+      const v = await poseDOpale({ pour, prenom, civilite: civ, gestes: g.ids, date, heure: suite.heure, locks: locksDits, auDela, ...(arrivee ? { arrivee } : {}) });
+      if (v.ok) return `C’est posé : ${placeDite({ iso: date, heure: suite.heure })}.${desQue} Dis-lui que c’est confirmé, avec le jour, l’année et l’heure, en une ou deux phrases${auDela ? `, et ajoute : « ${MOT_DE_LA_MAISON_PLEINE} »` : ''}. Aucun autre message de confirmation ne partira.${connaitLeLieu ? '' : ` ${CONSIGNE_DU_PLAN_QUI_SUIT}`}`;
     }
+    const pourquoi = pourquoiDOpale(date, heure, g.ids, lourde);
+    const voisines: PlaceDuReport[] = suite.genre === 'dans-l-heure' ? suite.heures.map((h) => ({ iso: date, heure: h })) : [];
     const autour = troisPlacesDuReport(candidatsDOpale(g.ids, lourde, date), { perdue: p0, souhait: { jour: date } });
-    const proches = suite.genre === 'dans-l-heure'
-      ? [{ iso: date, heure: suite.heures[0] }, ...autour.filter((x) => cleDeLaPlaceDuReport(x) !== `${date} ${suite.heures[0]}`)].slice(0, 3)
-      : autour;
-    if (proches.length === 0) return 'Aucune place ne se trouve pour l’instant : dis-le avec égards et passe la main (motif « question »).';
+    const proches = sansDoublon([...voisines, ...autour]).slice(0, 3);
+    if (proches.length === 0) {
+      if (date === aujourdhui) {
+        issue.alerte = alerteDeLaDerniereMinute(prenomPourAlerte, heure, pourquoi);
+        return `Rien ne tient aujourd’hui : ${pourquoi}. Ne passe pas la main : cherche les premières places des jours suivants (\`chercher_des_places\`) et propose-les en boutons (\`proposer_les_places\`), en disant que la Maison la prévient si une place se libère aujourd’hui. L’équipe est prévenue.`;
+      }
+      return `Aucune place ne se trouve pour l’instant : ${pourquoi}. Dis-le avec égards et passe la main (motif « question »).`;
+    }
+    if (date === aujourdhui && !proches.some((x) => x.iso === aujourdhui)) issue.alerte = alerteDeLaDerniereMinute(prenomPourAlerte, heure, pourquoi);
     issue.boutons = boutonsDe({ pour }, proches);
     issue.offre = { gestes: g.ids, pour, ...(prenom ? { prenom } : {}), ...(civ ? { civilite: civ } : {}), ...(locksDits ? { locks: locksDits } : {}), places: proches.map(cleDeLaPlaceDuReport), proposeLe: new Date().toISOString() };
-    return `${suite.genre === 'dans-l-heure' ? `Son heure est prise ; la plus proche est à ${heureDite(suite.heures[0])}.` : 'Ce moment ne se réserve pas (jour fermé, heure hors de l’ouverture, ou plus personne pour la recevoir).'} Ces places partent en boutons sous ton message : ${titresDe(proches)}. Écris-le-lui en une ou deux phrases, invite-la à toucher celle qui lui convient ; ne recopie pas les dates.`;
+    return `Son heure ne tient pas : ${pourquoi}. Ces places partent en boutons sous ton message : ${titresDe(proches)}. Écris-le-lui en une ou deux phrases : la raison d’abord, en ses mots, puis invite-la à toucher celle qui lui convient ; ne recopie pas les dates, ne la décourage pas.`;
   };
   /** UN RETARD N'EST PAS UN EMPÊCHEMENT (20 novembre 2026) : sa place se
       garde, ou se décale à son heure d'arrivée ; elle n'est jamais libérée
@@ -9343,19 +9549,41 @@ async function unTourDOpale(
       const r = await leRdvDuNumeroWa(sb, touche.rdv, fiches);
       if (!r) return false;
       const appel = appelDeLaFiche(ficheDe(String(r.data.clientId ?? '')));
+      const dAvant = { iso: String(r.data.date ?? ''), heure: String(r.data.time ?? '') };
+      let tenu = false;
       if (!estAReprogrammer(r.data)) {
-        if (String(r.data.date ?? '') === p.iso && String(r.data.time ?? '') === p.heure && ['confirmé', 'en attente'].includes(String(r.data.status ?? ''))) {
+        if (!['confirmé', 'en attente'].includes(String(r.data.status ?? ''))) return false;
+        if (dAvant.iso === p.iso && dAvant.heure === p.heure) {
           issue.texte = `C’est déjà réservé${virgule(appel)} : ${placeDite(p)}. La Maison vous attend.`;
           return true;
         }
-        return false;
+        /* LE TOUCHER D'UNE AUTRE HEURE POUR UN RENDEZ-VOUS TENU (3 décembre
+           2026) : jugé d'abord, sa place rendue libre pour elle ; libéré
+           seulement si la nouvelle tient. */
+        const vue0 = agendaSansLeRdvWa(agenda.agenda, String(r.data.master ?? ''), { date: dAvant.iso, time: dAvant.heure });
+        if (libreDOpaleSur(vue0, p.iso, p.heure, gestesDuRdvWa(r), lourdeDuRdvLuWa(r, fiches)).length === 0) {
+          issue.texte = `Cette place vient d’être prise${virgule(appel)} ; votre rendez-vous de ${placeDite(dAvant)} vous reste réservé. Écrivez-nous une autre heure si vous le souhaitez.`;
+          return true;
+        }
+        if (await metsAReprogrammerWa(sb, r, 'opale', aujourdhui) === 'non') return false;
+        await rafraichisLeJour(sb, agenda, p.iso, vue.oublie);
+        tenu = true;
+        if (p.iso === aujourdhui || dAvant.iso === aujourdhui) derniereMinute = true;
       }
       const v = await reprendsDOpale(r, p, null);
       if (v.ok) {
         noteLaReprise(r, p, false);
         issue.texte = `C’est confirmé${virgule(appel)} : ${placeDite(p)}. La Maison vous attend.`;
-        dis('report · repris d un toucher', { deja: v.deja });
+        dis('report · repris d un toucher', { deja: v.deja, tenuAvant: tenu });
         return true;
+      }
+      if (tenu) {
+        const retour = await reprendsDOpale(r, dAvant, null);
+        dis('derniere minute · toucher, place prise entre-temps', { rendue: retour.ok });
+        if (retour.ok) {
+          issue.texte = `Cette place vient d’être prise${virgule(appel)} ; votre rendez-vous de ${placeDite(dAvant)} vous reste réservé. Écrivez-nous une autre heure si vous le souhaitez.`;
+          return true;
+        }
       }
       const autres = await placesDuReportDOpale(r, p);
       if (autres.length === 0) return false;
@@ -9441,7 +9669,7 @@ async function unTourDOpale(
       return `Sa place est libérée : le rendez-vous est à reprogrammer, il n’est pas annulé. Ces places partent en boutons sous ton message : ${titresDe(places)}. Remercie-la de prévenir en une phrase, et invite-la à toucher la place qui lui convient ou à écrire une autre date ; ne recopie pas les dates.`;
     }
     if (nom === 'accommoder') return accommodeDOpale(e);
-    if (nom === 'noter_un_retard') return noteLeRetardDOpale(e);
+    if (nom === 'noter_un_retard') { derniereMinute = true; return noteLeRetardDOpale(e); }
     if (nom === 'chercher_des_places') {
       const g = gestesLus(e?.gestes, connus);
       if (g.ids.length === 0) return 'Aucun de ces gestes ne se réserve ici. Reprends les identifiants du catalogue.';
@@ -9451,7 +9679,8 @@ async function unTourDOpale(
         if (!r) return 'Ce rendez-vous ne se déplace pas ici (il n’est pas à ce numéro, ou il est passé ou clos) : passe la main (motif « question »).';
         places = placesDuMaitreWa(agenda!.agenda, r.maitre, { date: r.date, time: r.time, dureeMin: r.dureeMin }, ms, horizonPour(souhaitLu(e ?? {}).jour));
       } else {
-        /* Le jour même d'abord, une heure plus tard au plus tôt (18 novembre 2026). */
+        /* Le jour même d'abord, une demi-heure plus tard au plus tôt (18 novembre 2026 ; 30 min depuis le 3 décembre). */
+        if (souhaitLu(e ?? {}).jour === aujourdhui) derniereMinute = true;
         const lourde = teteLourde(locksDOpale(e?.pour, e?.locks));
         places = [...placesDuJourMemeWa(agenda!.agenda, g.ids, Date.now(), lourde), ...placesLibres(agenda!.agenda, g.ids, ms, horizonPour(souhaitLu(e ?? {}).jour), undefined, lourde)];
       }
@@ -9471,6 +9700,7 @@ async function unTourDOpale(
     if (nom === 'proposer_le_rendez_vous') {
       const p = propositionLue(e ?? {}, { fiches: fichesIds, connus, aujourdhui, minutesDuJour: minutesACotonou(Date.now()) });
       if (!p.ok) return p.pourquoi;
+      if (p.date === aujourdhui) derniereMinute = true;
       if (!await rafraichisLeJour(sb, agenda!, p.date, vue!.oublie)) return 'L’agenda de la Maison ne répond pas en ce moment : passe la main (motif « question »).';
       const lourdeVenue = teteLourde(locksDOpale(p.pour, e?.locks));
       const libre = laPlaceTient(agenda!.agenda, { date: p.date, time: p.heure, serviceIds: p.gestes, ...(lourdeVenue ? { lourde: true } : {}) }, ms, p.date === aujourdhui).ok;
@@ -9600,6 +9830,11 @@ async function unTourDOpale(
     }
     if (nom === 'passer_la_main') {
       const motif = motifDOpale(e?.motif) ?? 'question';
+      /* LA DERNIÈRE MINUTE (3 décembre 2026, carte D-6) : le jour même, Opale garde la main pour « ce que tu ne sais pas ». */
+      if (derniereMinute && motif === 'question') {
+        dis('derniere minute · la main ne passe pas');
+        return 'Une demande pour le jour même ne passe pas la main : réponds toi-même. Son heure : `accommoder` (elle te dit pourquoi et ce qui tient) ; sinon `chercher_des_places` avec aujourd’hui, puis `proposer_les_places`. Dis la raison en ses mots, puis la place la plus proche. Quand rien ne tient aujourd’hui, l’outil prévient l’équipe lui-même.';
+      }
       /* Une photo sans rendez-vous : la main ne passe pas pour elle. Avec
          des mots, les autres motifs (la santé, l'argent, une personne) passent. */
       if (photoRefusee && (motif === 'media' || tourSansUnMot(nouveaux))) { dis('opale · photo sans rendez-vous : la main ne passe pas'); return refusDeLAvisSurPhoto(lienConsultation); }
@@ -9662,7 +9897,7 @@ async function unTourDOpale(
      fon, le bruit, un vocal vide, un moteur muet. Choix de Yéman : la main
      passe SANS RIEN DIRE, avec l'alerte ; une personne l'écoute et répond.
      Claude n'est pas appelé : il n'a rien à lire. */
-  const vocalIncompris = !finDuRituel && !o.relance && vocalIncomprisDansLeTour(nouveaux);
+  const vocalIncompris = !finDuRituel && !o.relance && !o.repriseDeLaMain && vocalIncomprisDansLeTour(nouveaux);
   if (vocalIncompris) {
     issue.silence = true;
     issue.issue = { genre: 'main', motif: motifDuFilDOpale('media') };
@@ -9671,7 +9906,7 @@ async function unTourDOpale(
   }
   /* ⑥ quater À REPROGRAMMER (19 novembre 2026) : un toucher de place, et
      « Changer l'heure », se servent par le code ; Claude n'est pas appelé. */
-  const parLeCode = !finDuRituel && !vocalIncompris && !o.relance && !laMainEstPassee ? await servisParLeCode() : false;
+  const parLeCode = !finDuRituel && !vocalIncompris && !o.relance && !o.repriseDeLaMain && !laMainEstPassee ? await servisParLeCode() : false;
   let secours = !claude && !finDuRituel && !vocalIncompris && !parLeCode;
   if (claude && !finDuRituel && !vocalIncompris && !parLeCode) {
     // deno-lint-ignore no-explicit-any
@@ -9819,6 +10054,8 @@ async function unTourDOpale(
     issue: issue.issue, waIds: tour.waIds, dernierEntrantQuand: tour.quand, envois: sortants.length, planEnvoye: issue.plan, maintenantMs: Date.now(),
     ...(o.relance ? { relance: true } : {}),
     ...(issue.offre !== undefined ? { offre: issue.offre } : {}),
+    ...(derniereMinute ? { derniereMinute: aujourdhui } : {}),
+    ...(o.repriseDeLaMain ? { reprise: true } : {}),
   });
   const branchId = agenda?.agenda.branchId ?? titulaire?.branchId ?? null;
   const { data: version, error: errAvance } = await sb.rpc('avance_le_fil', {
@@ -9915,9 +10152,33 @@ async function lesRelancesDOpale(sb: Sb, o: { jeton: string; phoneId: string }):
     dis('relance', { pris: r !== 'rejoue' && r.pris });
     if (r !== 'rejoue' && r.pris) relancees += 1;
   }
+  /* LA DERNIÈRE MINUTE (3 décembre 2026, carte D-6) : une main passée pour une
+     demande du jour même, que personne n'a prise en cinq minutes, se reprend
+     sans attendre qu'elle réécrive. Une fois par main passée (`repriseLe`). */
+  let reprises = 0;
+  const { data: mains, error: errMains } = await sb.from('fils_automate').select('id, data').eq('data->>etape', 'main')
+    .gte('data->>majLe', new Date(ms - FENETRE_WA_MS).toISOString()).limit(60);
+  if (errMains) dis('derniere minute · mains illisibles', { motif: errMains.message.slice(0, 120) });
+  const jour = instantACotonou(ms).iso;
+  for (const l of (mains ?? []) as Ligne[]) {
+    if (auPlafond || reprises >= RELANCES_PAR_PASSAGE) break;
+    const d = l.data ?? {};
+    const numero = numeroWa(String(d.numero ?? ''));
+    if (numero.length < 8 || !String(l.id).startsWith('fil-')) continue;
+    const op = (d.opale ?? {}) as EtatDOpale;
+    if (op.derniereMinuteLe !== jour) continue;
+    const passeeLe = String(d.mainPasseeLe ?? d.majLe ?? '');
+    if (op.repriseLe && Date.parse(op.repriseLe) >= Date.parse(passeeLe)) continue;
+    vues += 1;
+    const filLu = await leFilDOpale(sb, numero, ms);
+    if (!filLu || !laMainNEstPasPrise({ mainPasseeLe: passeeLe, fil: filLu, maintenantMs: ms, jourMeme: true })) continue;
+    const r = await unTourDOpale(sb, { numero, tiroir: 'clientes', waIds: [], jeton: o.jeton, phoneId: o.phoneId, repriseDeLaMain: true }, docs, reglage, maison, 1);
+    dis('derniere minute · reprise de la main', { pris: r !== 'rejoue' && r.pris });
+    if (r !== 'rejoue' && r.pris) reprises += 1;
+  }
   /* LES RENDEZ-VOUS À REPROGRAMMER (19 novembre 2026) : leur relance du lendemain. */
   const reports = await lesRelancesDuReport(sb, o, docs, reglage);
-  return { relancees: relancees + reports, vues };
+  return { relancees: relancees + reports + reprises, vues };
 }
 
 /** LA RELANCE DU LENDEMAIN D'UN RENDEZ-VOUS À REPROGRAMMER — 19 novembre

@@ -27,7 +27,7 @@ const PANNES = [
   { nom: 'l aiguillage oublie le reglage', fichier: AU, avant: "if (reglageDOpale(docs.get(CLE_D_OPALE)).qui === 'opale') {", apres: 'if (true) {' },
   { nom: 'Opale parle quand l equipe a la main', fichier: AU, avant: "if (pauseActive(main, ms)) { dis('opale · l equipe a la main'); return { pris: false }; }", apres: '' },
   { nom: 'Opale parle apres avoir passe la main', fichier: AU, avant: "  const laMainEstPassee = !!fil && etapeCourante(fil, main, ms, reglage.pauseHeures) === 'main' && !o.reprise;", apres: '  const laMainEstPassee = false;' },
-  { nom: 'Opale parle apres avoir passe la main', fichier: AU, avant: 'if (!filAvant || !laMainNEstPasPrise({ mainPasseeLe: passeeLe, fil: filAvant, maintenantMs: ms })) {', apres: 'if (false) {' },
+  { nom: 'Opale parle apres avoir passe la main', fichier: AU, avant: 'if (!filAvant || !laMainNEstPasPrise({ mainPasseeLe: passeeLe, fil: filAvant, maintenantMs: ms, jourMeme })) {', apres: 'if (false) {' },
   /* L'AGENDA DE TOUTE LA FENÊTRE, 18 novembre 2026 (« libre » puis « vient d'être prise »). */
   { nom: 'l agenda ne lit que l horizon de l automate', fichier: AU, avant: 'aujourdhui, Math.max(reglage.horizonJours, joursDeLaFenetre(ms)));', apres: 'aujourdhui, reglage.horizonJours);' },
   { nom: 'la proposition ne relit pas sa journee', fichier: AU, avant: 'if (!await rafraichisLeJour(sb, agenda!, p.date, vue!.oublie)) return', apres: 'if (false) return' },
@@ -40,7 +40,7 @@ const PANNES = [
   { nom: 'une main qui reste a l equipe se perd a la reprise', fichier: AU, avant: "const repondEnReprise = !!repriseDeLaMain?.resteALEquipe && issue.issue.genre === 'parle';", apres: 'const repondEnReprise = false;' },
   { nom: 'la reprise remet l heure de la main a zero', fichier: OP, avant: "mainPasseeLe: memeMain ? avant.mainPasseeLe : maintenant,", apres: 'mainPasseeLe: maintenant,' },
   /* À reprogrammer, et jamais sans rendez-vous (19 novembre 2026). */
-  { nom: 'le toucher et Changer l heure laisses a Claude', fichier: AU, avant: '  const parLeCode = !finDuRituel && !vocalIncompris && !o.relance && !laMainEstPassee ? await servisParLeCode() : false;', apres: '  const parLeCode = false;' },
+  { nom: 'le toucher et Changer l heure laisses a Claude', fichier: AU, avant: '  const parLeCode = !finDuRituel && !vocalIncompris && !o.relance && !o.repriseDeLaMain && !laMainEstPassee ? await servisParLeCode() : false;', apres: '  const parLeCode = false;' },
   { nom: 'la reprise passe toujours au-dela des fauteuils', fichier: AU, avant: 'p_au_dela: !!auDela, p_par', apres: 'p_au_dela: true, p_par' },
   { nom: 'le report ne marque rien', fichier: AU, avant: '  const apres = { ...r.data, ...marquesDuReport(Date.now(), par) };', apres: "  const apres = { ...r.data, status: 'annulé' };" },
   { nom: 'jamais au-dela des fauteuils', fichier: AU, avant: '    const suite = suiteDeSaDemande(heure, { libre: (h) => libreDOpale(date, h, g.ids, lourde), auDela: (h) => auDelaDOpale(date, h, g.ids, lourde) });', apres: '    const suite = suiteDeSaDemande(heure, { libre: (h) => libreDOpale(date, h, g.ids, lourde), auDela: () => null });' },

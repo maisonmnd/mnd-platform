@@ -1,5 +1,5 @@
 import {
-  bloqueLaVenue, creneauxLibres, DEUX_TETES_AU_PLUS, dureeDesPrestations, estUnSinsin, MAITRE_DES_SINSIN, minutesDeHhmm, occupesDuJour, ouvertureDuJour, plagesBloquees, PLACES_EN_LIGNE,
+  bloqueLaVenue, creneauxLibres, depassementDeLaFermeture, DEUX_TETES_AU_PLUS, dureeDesPrestations, estUnSinsin, MAITRE_DES_SINSIN, minutesDeHhmm, occupesDuJour, ouvertureDuJour, plagesBloquees, PLACES_EN_LIGNE,
   placesPrises, PREMIER_RENDEZ_VOUS_MIN,
   type CreneauOccupe, type ExceptionDHoraire, type HeureDeLaSemaine, type MurPose,
 } from './agenda-pur';
@@ -203,7 +203,7 @@ function agendaDepuisLesLignes(l: LignesDeLAgenda): AgendaDuServeur | null {
     .filter((c) => chaine(c.jour) !== '' && /^\d{1,2}:\d{2}/.test(chaine(c.debut)))
     .map((c) => {
       const d = Number(c.duree);
-      /* « lourde » : 150 locks ou plus (creneaux_occupes, deux têtes chez Team). */
+      /* « lourde » : plus de 300 locks (creneaux_occupes, deux têtes chez Team, 0283). */
       return { jour: chaine(c.jour), maitre: chaine(c.maitre), debut: chaine(c.debut), duree: Number.isFinite(d) && d >= 1 ? d : 60, ...(c.lourde === true ? { lourde: true } : {}) };
     });
   /* LES PLACES DE CHAQUE JOUR (18 novembre 2026) : un jour ISO et un entier
@@ -324,7 +324,7 @@ function siegesDe(agenda: AgendaDuServeur, iso: string): number {
   return typeof lu === 'number' && Number.isInteger(lu) && lu >= 0 ? lu : agenda.sieges;
 }
 
-/** `lourde` : la tête de la nouvelle venue, 150 locks ou plus (deux têtes chez Team, 18 novembre 2026). Absent : une petite tête. */
+/** `lourde` : la tête de la nouvelle venue, plus de 300 locks (deux têtes chez Team, 18 novembre 2026 ; 300 depuis le 3 décembre 2026). Absent : une petite tête. */
 type DemandeDePlace = { date: string; time: string; serviceIds: readonly string[]; derniereVenue?: string | null; lourde?: boolean };
 
 /** La place tient : sa durée, et les maîtres LIBRES à cette heure, dans
@@ -411,8 +411,12 @@ function laPlaceTient(agenda: AgendaDuServeur, p: DemandeDePlace, ms: number, jo
      (`creneauxLibres`) commençait déjà à 08:30, mais ce juge, lui, acceptait
      encore 08:00 un jour ouvert à 08:00. Une page du site restée en cache,
      Ma Couronne installée ou un envoi direct passait donc. La règle se juge
-     ICI, là où le rendez-vous est accepté. */
-  if (debut < Math.max(fenetre.openMin, PREMIER_RENDEZ_VOUS_MIN) || fin > fenetre.closeMin) return { ok: false, erreur: 'creneau_hors_ouverture' };
+     ICI, là où le rendez-vous est accepté.
+     FINIR APRÈS LA FERMETURE (3 décembre 2026) : le jour même, et en
+     décembre, un rituel qui commence avant la fermeture peut finir jusqu'à
+     une heure après (`depassementDeLaFermeture`). */
+  const finAuPlus = fenetre.closeMin + depassementDeLaFermeture(p.date, jourDeCotonou(ms));
+  if (debut < Math.max(fenetre.openMin, PREMIER_RENDEZ_VOUS_MIN) || debut >= fenetre.closeMin || fin > finAuPlus) return { ok: false, erreur: 'creneau_hors_ouverture' };
 
   const duJour = occupesDuJour(agenda.occupes, p.date);
   /* Le plafond de la Maison : ses rendez-vous du jour, tous maîtres confondus. */
@@ -460,7 +464,7 @@ function placesLibres(
   /* La dernière venue de la cliente (7 novembre 2026) : un geste à fenêtre ne
      propose que les jours qui tombent dedans. */
   derniereVenue?: string | null,
-  /* Sa tête : 150 locks ou plus (deux têtes chez Team, 18 novembre 2026). */
+  /* Sa tête : plus de 300 locks (deux têtes chez Team, 18 novembre 2026 ; 300 depuis le 3 décembre). */
   lourde?: boolean,
 ): PlaceDuServeur[] {
   const sansFenetre = lesGestesSeReservent(agenda, serviceIds, { derniereVenue, date: 'avant' });
@@ -489,6 +493,7 @@ function placesLibres(
         capMaitre: agenda.capMaitre,
         capSimultane: siegesDe(agenda, iso),
         maintenantMin: null,
+        depassementMin: depassementDeLaFermeture(iso, aujourdhui),
         ...(lourde ? { lourde: true } : {}),
       });
       for (const h of libres) heures.add(h);

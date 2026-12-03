@@ -483,7 +483,7 @@ const originaux = ORIGINAUX.map(([nom, f]) => entre(lf(readFileSync(f, 'utf8')),
     [['supabase/functions/demande-submit/index.ts', 'laPlaceTientPourDeplacer'], ['supabase/functions/whatsapp-automate/index.ts', 'laPlaceTientPourLeMaitreWa']].map(([f, nom]) => {
       const s = lf(readFileSync(f, 'utf8'));
       const i = s.indexOf(`function ${nom}(`);
-      return i >= 0 && s.slice(i, i + 1400).includes('if (debut < Math.max(fenetre.openMin, PREMIER_RENDEZ_VOUS_MIN) || fin > fenetre.closeMin)');
+      return i >= 0 && s.slice(i, i + 1600).includes('if (debut < Math.max(fenetre.openMin, PREMIER_RENDEZ_VOUS_MIN) || debut >= fenetre.closeMin || fin > fenetre.closeMin + depassementDeLaFermeture(p.date, jourDeCotonou(ms)))');
     }),
     ['supabase/functions/demande-submit/index.ts', 'supabase/functions/whatsapp-automate/index.ts'].map((f) => lf(readFileSync(f, 'utf8')).split('debut < fenetre.openMin').length - 1),
   ]);

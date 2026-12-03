@@ -351,24 +351,38 @@ export function troisPlacesDuReport(candidats: readonly PlaceDuReport[], o: {
 
 /* ── ELLE NE REPART JAMAIS SANS RENDEZ-VOUS ────────────────────────────── */
 
-/** Ce que sa demande donne : son heure ; des places dans l'heure qui suit ;
-    une place dans l'heure, au-delà des fauteuils, chez une personne qui peut
-    la recevoir ; ou rien (un jour fermé, hors des heures, ou aucune personne
-    possible), et alors les places les plus proches. */
+/** Ce que sa demande donne : son heure ; une place libre un peu plus tard,
+    où elle vient à SON heure (« venez dès 17 h 45 ») ; des places dans
+    l'heure, avant ou après la sienne ; une place dans l'heure, au-delà des
+    fauteuils, chez une personne qui peut la recevoir ; ou rien (un jour
+    fermé, hors des heures, ou aucune personne possible), et alors les places
+    les plus proches. */
 export type SuiteDeSaDemande =
   | { genre: 'son-heure'; heure: string; maitres: string[] }
+  | { genre: 'des-que-libre'; heure: string; arrivee: string; maitres: string[] }
   | { genre: 'dans-l-heure'; heures: string[] }
   | { genre: 'au-dela'; heure: string; maitre: string }
   | { genre: 'aucune' };
 
-/** L'heure qui suit, au plus une heure plus tard, de demi-heure en demi-heure. */
+/** Les heures voisines, au plus une heure avant ou après la sienne. */
 export const DANS_L_HEURE_MIN = 60;
+/** LA DERNIÈRE MINUTE (3 décembre 2026) : les voisines se cherchent de quart
+    d'heure en quart d'heure, AVANT comme après (avant, 30 et 60 minutes
+    après seulement : 18 h n'était jamais essayé pour 17 h 45). */
+export const PAS_DES_VOISINES_MIN = 15;
+/** ELLE ARRIVE UN PEU AVANT UNE PLACE LIBRE (3 décembre 2026, Yéman : « jusqu'à
+    30 min avant », « et lui dire qu'on commencera son service dès que le
+    salon est disponible ») : le rendez-vous se pose à la place libre, elle
+    vient à l'heure qu'elle a dite. */
+export const ARRIVEE_AVANT_MIN = 30;
 const hhmmDuReport = (m: number): string => `${String(Math.floor(m / 60)).padStart(2, '0')}:${String(m % 60).padStart(2, '0')}`;
 
 /** LA SUITE DE SA DEMANDE. Les juges sont donnés : `libre(heure)` rend les
     maîtres qui la tiennent selon les règles (fauteuils, deux têtes chez
     Team) ; `auDela(heure)` le maître qui peut la tenir au-delà des fauteuils
-    (jamais deux têtes lourdes chez Team), ou `null`. */
+    (jamais deux têtes lourdes chez Team), ou `null`. Les voisines rendues
+    vont de la plus proche à la plus lointaine ; à égale distance, la plus
+    tardive d'abord (une heure dite est souvent la plus tôt qu'elle puisse). */
 export function suiteDeSaDemande(heure: string, juges: {
   libre: (heure: string) => readonly string[];
   auDela: (heure: string) => string | null;
@@ -377,19 +391,64 @@ export function suiteDeSaDemande(heure: string, juges: {
   if (!Number.isFinite(m0)) return { genre: 'aucune' };
   const ici = juges.libre(heure);
   if (ici.length > 0) return { genre: 'son-heure', heure, maitres: [...ici] };
+  const dans = (m: number): boolean => m >= 0 && m < 24 * 60;
+  /* Les quarts d'heure ronds, après et avant la sienne (17 h 55 trouve 18 h). */
+  const apres: number[] = [];
+  for (let m = Math.floor(m0 / PAS_DES_VOISINES_MIN) * PAS_DES_VOISINES_MIN + PAS_DES_VOISINES_MIN; m - m0 <= DANS_L_HEURE_MIN; m += PAS_DES_VOISINES_MIN) if (dans(m)) apres.push(m);
+  const avant: number[] = [];
+  for (let m = Math.ceil(m0 / PAS_DES_VOISINES_MIN) * PAS_DES_VOISINES_MIN - PAS_DES_VOISINES_MIN; m0 - m <= DANS_L_HEURE_MIN; m -= PAS_DES_VOISINES_MIN) if (dans(m)) avant.push(m);
+  for (const m of apres) {
+    if (m - m0 > ARRIVEE_AVANT_MIN) break;
+    const h = hhmmDuReport(m);
+    const maitres = juges.libre(h);
+    if (maitres.length > 0) return { genre: 'des-que-libre', heure: h, arrivee: heure, maitres: [...maitres] };
+  }
+  const voisines = [...apres.filter((m) => m - m0 > ARRIVEE_AVANT_MIN), ...avant]
+    .sort((a, b) => Math.abs(a - m0) - Math.abs(b - m0) || b - a);
   const heures: string[] = [];
-  for (let d = 30; d <= DANS_L_HEURE_MIN; d += 30) {
-    const h = hhmmDuReport(m0 + d);
-    if (m0 + d < 24 * 60 && juges.libre(h).length > 0) heures.push(h);
+  for (const m of voisines) {
+    if (heures.length >= 3) break;
+    const h = hhmmDuReport(m);
+    if (juges.libre(h).length > 0) heures.push(h);
   }
   if (heures.length > 0) return { genre: 'dans-l-heure', heures };
-  for (let d = 0; d <= DANS_L_HEURE_MIN; d += 30) {
-    if (m0 + d >= 24 * 60) break;
-    const h = hhmmDuReport(m0 + d);
+  for (const m of [m0, ...apres]) {
+    const h = hhmmDuReport(m);
     const maitre = juges.auDela(h);
     if (maitre !== null) return { genre: 'au-dela', heure: h, maitre };
   }
   return { genre: 'aucune' };
+}
+
+/** POURQUOI SON HEURE NE TIENT PAS, EN MOTS — 3 décembre 2026, carte D-4 :
+    jamais « ne peut pas » sans la raison ni la plus proche (« la Maison ferme
+    à 20 h 30 et le rituel dure 2 h 20 : la dernière heure possible est 18 h »).
+    Les codes sont ceux du juge du serveur ; `fermeture` et `ouverture` en
+    HH:MM, `dureeMin` la durée du rituel, `depassementMin` ce qu'il peut finir
+    après la fermeture, `delaiMin` l'avance du jour même. */
+export function raisonDuRefusDite(erreur: string, o: {
+  fermeture?: string; ouverture?: string; dureeMin?: number; depassementMin?: number; jourMeme?: boolean; delaiMin?: number;
+} = {}): string {
+  const dureeDite = (m: number): string => {
+    const h = Math.floor(m / 60), r = m % 60;
+    return h === 0 ? `${r} min` : r === 0 ? `${h} h` : `${h} h ${String(r).padStart(2, '0')}`;
+  };
+  switch (erreur) {
+    case 'creneau_hors_ouverture': {
+      const fin = o.fermeture && HEURE_DU_REPORT.test(o.fermeture) ? minutesDuReport(o.fermeture) : Number.NaN;
+      if (Number.isFinite(fin) && o.dureeMin && o.dureeMin > 0) {
+        const derniere = Math.floor((fin + Math.max(0, o.depassementMin ?? 0) - o.dureeMin) / PAS_DES_VOISINES_MIN) * PAS_DES_VOISINES_MIN;
+        const dite = derniere >= 0 && derniere < 24 * 60 ? heureDuReportDite(hhmmDuReport(derniere)) : '';
+        return `la Maison ferme à ${heureDuReportDite(o.fermeture!)} et le rituel dure ${dureeDite(o.dureeMin)}${dite ? ` : la dernière heure possible ce jour-là est ${dite}` : ''}`;
+      }
+      return o.ouverture && HEURE_DU_REPORT.test(o.ouverture) ? `la Maison ouvre à ${heureDuReportDite(o.ouverture)} et reçoit à partir de 8 h 30` : 'cette heure est hors des heures de la Maison';
+    }
+    case 'creneau_hors_fenetre': return o.jourMeme ? `il faut ${dureeDite(o.delaiMin ?? 30)} à la Maison pour préparer la venue` : 'ce jour ne se réserve pas ici';
+    case 'creneau_ferme': return 'la Maison est fermée ce jour-là';
+    case 'creneau_plafond': return 'la Maison est complète ce jour-là';
+    case 'creneau_pris': return 'la Maison reçoit déjà à cette heure';
+    default: return 'cette heure ne se réserve pas';
+  }
 }
 
 /** La ligne de la Maison quand elle est pleine : la cliente est prévenue, le

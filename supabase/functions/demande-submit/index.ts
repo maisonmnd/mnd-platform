@@ -261,7 +261,7 @@ const admin = createClient(SUPABASE_URL, SERVICE_KEY, { auth: { persistSession: 
 /** La version de ce fichier : ouvrir l'adresse de la fonction la dit (405),
     pour ne jamais chercher une panne dans un fichier qui n'est pas celui
     qu'on croit déployé. */
-const VERSION = '2026-12-01-s · l offre transmise au Trône (la prochaine action, C06 et C07) : toute demande porte l une des six offres (offre, envoyée par la page, sinon tirée du besoin et de la famille), la famille ouverte, la page d origine (pageDOrigine) ; un rituel réservé depuis la consultation garde ses réponses (sesReponses), le rendez-vous recommandé (rendezVousRecommande) et sa consultation (consultationId) ; le fil dit l offre par son nom ; 2026-11-29-b · le retour au pays : une place prise par la page /retour-au-pays/ (parcours) pour un jour de la saison porte l acompte de la saison quand la direction l a pose (mnd_settings.saisonDuRetour, retour-au-pays-pur), sinon la regle de la Maison ; la demande et la note du rendez-vous disent « Le retour au pays » ; 2026-11-29-a · la saison des fêtes : une journée de la Maison posée « Ouvert » ouvre un jour que la semaine ferme (les lundis de décembre) ; 2026-11-26-a · la liste d attente d un jour plein ({ prevenir: place }, du site et de Ma Couronne, table liste_d_attente 0252, bloc ⟨liste-d-attente⟩) ; 2026-11-25-a · les prestations en clair dans rdv_a_confirmer (« Rituel Sówà™ (traitement anti-poux) ») ; 2026-11-20-b · un petit service partage UNE place avec un seul voisin (placesPrises, places_prises 0242) : plus jamais trois clientes dans deux fauteuils ; 2026-11-20-a · le petit service partage l heure : un rendez-vous d une heure ou moins se pose chez Team a cote de n importe quelle tete, et un petit service et son voisin ne prennent qu une place en ligne (petitService, partagentLaPlace, 0240) ; 2026-11-18-d · deux têtes chez Team : le juge du site, de Ma Couronne et du déplacement lit la tête (le calibre annoncé, la fiche) ; Team reçoit une seconde cliente à la même heure quand l’une des deux a moins de 150 locks, jamais deux lourdes ; le compte annoncé s’écrit sur le rendez-vous (locksAnnonces) ; 2026-11-18-c · une note de « Ses modèles chez Meta » n’éteint plus l’attente : la bascule lit la liste relue chez Meta et les notes de la direction ensemble (⟨modeles-meta⟩) ; 2026-11-18-b · Ma Couronne reconnaît la fiche que la Maison a inscrite avant son compte (la règle d’est_ma_tete : la fiche qui porte son compte, le payeur désigné par sa fiche) ; « Je confirme » écrit confirme toutes les places de ce numéro qui attendent son oui, et la réponse les dit ; un message de l’attente qui ne part pas (échec, plafond) ou que Meta dit non remis confirme la place sans attente, comme un refus du modèle ; 2026-11-18-a · la décoloration se réserve en ligne comme la coloration (son atelier, La Transformation) ; la clé du serveur comparée à temps constant (⟨cle-du-cron⟩) ; l’heure d’un rendez-vous déplacé tenue sur la grille ; le rituel GBÀTÀ™ (le défaisage) se réserve en ligne ; le rendez-vous en attente (la place tenue deux heures, « Je confirme » sur WhatsApp, l’acompte quand un geste en porte un ; tant que le modèle n’est pas approuvé, la place naît confirmée comme avant) ; un plafond par numéro et par adresse ; l’heure tenue sur la grille ; la durée au calibre annoncé ; les codes comptés par la clé du numéro ; déplacer deux fois au plus, sous le verrou des places ; Ma Couronne passe par le serveur ; 2026-11-17-a · le juge du serveur refuse lui aussi avant 08:30 (laPlaceTient, le rendez-vous déplacé) : une page en cache ou un envoi direct ne passe plus ; 2026-11-16-a · plus aucun rendez-vous avant 08:30 (PREMIER_RENDEZ_VOUS_MIN, la place du serveur le sait) ; 2026-11-12-a · le jour même sur le site (ses heures pas encore commencées à Cotonou, place-du-serveur et pose_si_libre 0203) ; 2026-11-07-a · déplacer son rendez-vous depuis le site (les places de la personne qui la reçoit, aussitôt déplacé, 24 h avant au plus tard) ; la réservation jusqu’au dernier jour du troisième mois qui suit (place-du-serveur) ; dans le doute, pas de remise ; les places limitées (jour vide, places décomptées, une seule remise) ; le second fauteuil en semaine ; la référence, la confirmation à liens, la page du rendez-vous, la cliente qui revient';
+const VERSION = '2026-12-03-a · la derniere minute : le juge du serveur laisse un rituel finir jusqu a 1 h apres la fermeture le jour meme et en decembre (depassementDeLaFermeture, agenda-pur), une tete lourde a plus de 300 locks (teteLourde, 0283) ; 2026-12-01-s · l offre transmise au Trône (la prochaine action, C06 et C07) : toute demande porte l une des six offres (offre, envoyée par la page, sinon tirée du besoin et de la famille), la famille ouverte, la page d origine (pageDOrigine) ; un rituel réservé depuis la consultation garde ses réponses (sesReponses), le rendez-vous recommandé (rendezVousRecommande) et sa consultation (consultationId) ; le fil dit l offre par son nom ; 2026-11-29-b · le retour au pays : une place prise par la page /retour-au-pays/ (parcours) pour un jour de la saison porte l acompte de la saison quand la direction l a pose (mnd_settings.saisonDuRetour, retour-au-pays-pur), sinon la regle de la Maison ; la demande et la note du rendez-vous disent « Le retour au pays » ; 2026-11-29-a · la saison des fêtes : une journée de la Maison posée « Ouvert » ouvre un jour que la semaine ferme (les lundis de décembre) ; 2026-11-26-a · la liste d attente d un jour plein ({ prevenir: place }, du site et de Ma Couronne, table liste_d_attente 0252, bloc ⟨liste-d-attente⟩) ; 2026-11-25-a · les prestations en clair dans rdv_a_confirmer (« Rituel Sówà™ (traitement anti-poux) ») ; 2026-11-20-b · un petit service partage UNE place avec un seul voisin (placesPrises, places_prises 0242) : plus jamais trois clientes dans deux fauteuils ; 2026-11-20-a · le petit service partage l heure : un rendez-vous d une heure ou moins se pose chez Team a cote de n importe quelle tete, et un petit service et son voisin ne prennent qu une place en ligne (petitService, partagentLaPlace, 0240) ; 2026-11-18-d · deux têtes chez Team : le juge du site, de Ma Couronne et du déplacement lit la tête (le calibre annoncé, la fiche) ; Team reçoit une seconde cliente à la même heure quand l’une des deux a moins de 150 locks, jamais deux lourdes ; le compte annoncé s’écrit sur le rendez-vous (locksAnnonces) ; 2026-11-18-c · une note de « Ses modèles chez Meta » n’éteint plus l’attente : la bascule lit la liste relue chez Meta et les notes de la direction ensemble (⟨modeles-meta⟩) ; 2026-11-18-b · Ma Couronne reconnaît la fiche que la Maison a inscrite avant son compte (la règle d’est_ma_tete : la fiche qui porte son compte, le payeur désigné par sa fiche) ; « Je confirme » écrit confirme toutes les places de ce numéro qui attendent son oui, et la réponse les dit ; un message de l’attente qui ne part pas (échec, plafond) ou que Meta dit non remis confirme la place sans attente, comme un refus du modèle ; 2026-11-18-a · la décoloration se réserve en ligne comme la coloration (son atelier, La Transformation) ; la clé du serveur comparée à temps constant (⟨cle-du-cron⟩) ; l’heure d’un rendez-vous déplacé tenue sur la grille ; le rituel GBÀTÀ™ (le défaisage) se réserve en ligne ; le rendez-vous en attente (la place tenue deux heures, « Je confirme » sur WhatsApp, l’acompte quand un geste en porte un ; tant que le modèle n’est pas approuvé, la place naît confirmée comme avant) ; un plafond par numéro et par adresse ; l’heure tenue sur la grille ; la durée au calibre annoncé ; les codes comptés par la clé du numéro ; déplacer deux fois au plus, sous le verrou des places ; Ma Couronne passe par le serveur ; 2026-11-17-a · le juge du serveur refuse lui aussi avant 08:30 (laPlaceTient, le rendez-vous déplacé) : une page en cache ou un envoi direct ne passe plus ; 2026-11-16-a · plus aucun rendez-vous avant 08:30 (PREMIER_RENDEZ_VOUS_MIN, la place du serveur le sait) ; 2026-11-12-a · le jour même sur le site (ses heures pas encore commencées à Cotonou, place-du-serveur et pose_si_libre 0203) ; 2026-11-07-a · déplacer son rendez-vous depuis le site (les places de la personne qui la reçoit, aussitôt déplacé, 24 h avant au plus tard) ; la réservation jusqu’au dernier jour du troisième mois qui suit (place-du-serveur) ; dans le doute, pas de remise ; les places limitées (jour vide, places décomptées, une seule remise) ; le second fauteuil en semaine ; la référence, la confirmation à liens, la page du rendez-vous, la cliente qui revient';
 
 /** LE SECOND FAUTEUIL, PAS DAVANTAGE (2 novembre 2026, 0152) : la copie de
     `PLACES_EN_LIGNE_AU_PLUS` (src/shared/agenda-pur.ts), hors des repères. */
@@ -1184,18 +1184,39 @@ export type CreneauOccupe = { jour: string; maitre: string; debut: string; duree
     fois. La base (`creneaux_occupes`) ne dit d'un créneau pris que « lourde »
     (150 locks ou plus), jamais le nombre ; le verrou (`pose_si_libre`,
     `deplace_si_libre`) et le garde (`une_place_en_ligne`) tiennent la même
-    règle. */
+    règle.
+
+    LE SEUIL MONTE À 300 — 3 décembre 2026. « Accepter 2 RDV simultanément
+    tant que ce n'est pas 2 modèles de plus de 300 locks simultanément »
+    (Yéman, après un client perdu à la dernière minute). Une tête lourde a
+    désormais PLUS DE 300 locks ; la base dit la même chose (`locks_lourds`,
+    0283). */
 export const MAITRE_QUI_PARTAGE = 'Team';
-export const SEUIL_TETE_LOURDE = 150;
+export const SEUIL_TETE_LOURDE = 300;
 export const DEUX_TETES_AU_PLUS = 2;
-/** Une tête lourde : 150 locks ou plus. Un nombre inconnu n'en fait pas une.
-    Le texte se lit comme la base (`locks_lourds`, 0238) : des chiffres, un
-    point décimal au plus, rien d'autre. */
+/** Une tête lourde : plus de 300 locks. Un nombre inconnu n'en fait pas une.
+    Le texte se lit comme la base (`locks_lourds`, 0238 puis 0283) : des
+    chiffres, un point décimal au plus, rien d'autre. */
 export const teteLourde = (locks: unknown): boolean => {
   const n = typeof locks === 'number' ? locks
     : typeof locks === 'string' && /^\d+(\.\d+)?$/.test(locks.trim()) ? Number(locks.trim()) : Number.NaN;
-  return Number.isFinite(n) && n >= SEUIL_TETE_LOURDE;
+  return Number.isFinite(n) && n > SEUIL_TETE_LOURDE;
 };
+
+/** FINIR APRÈS LA FERMETURE — 3 décembre 2026. Au choix de Yéman (page « La
+    dernière minute ») : un rituel pris LE JOUR MÊME peut finir jusqu'à une
+    heure après la fermeture, et en DÉCEMBRE, tout rituel peut le faire
+    (« pendant le mois de décembre, accepter que les services de 18 h
+    finissent un peu après les horaires de fermeture, jusqu'à 1 h après
+    l'heure normale »). Il commence toujours avant la fermeture. Les portes
+    qui proposent des heures le passent à `creneauxLibres` ; le juge du
+    serveur (`laPlaceTient`) l'applique de lui-même. `aujourdhui` : le jour
+    de Cotonou, AAAA-MM-JJ. */
+export const DEPASSEMENT_FERMETURE_MIN = 60;
+export function depassementDeLaFermeture(iso: string, aujourdhui: string): number {
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(String(iso ?? ''))) return 0;
+  return iso === aujourdhui || iso.slice(5, 7) === '12' ? DEPASSEMENT_FERMETURE_MIN : 0;
+}
 /** LE PETIT SERVICE PARTAGE L'HEURE — 20 novembre 2026. « Si valider deux
     rendez-vous à la même heure est possible il faut le faire, tant que c'est
     un petit service » (Yéman). Opale venait de refuser 16 h à une cliente en
@@ -1246,8 +1267,8 @@ export function creneauxLibres(o: {
   durationMin: number;
   /** Tout ce qui occupe la journée, tous maîtres confondus. */
   occupes: readonly { maitre: string; debutMin: number; dureeMin: number; lourde?: boolean }[];
-  /** La tête de la nouvelle venue : 150 locks ou plus (deux têtes chez Team,
-      18 novembre 2026). Absent : une petite tête. */
+  /** La tête de la nouvelle venue : plus de 300 locks (deux têtes chez Team,
+      18 novembre 2026 ; le seuil du 3 décembre 2026). Absent : une petite tête. */
   lourde?: boolean;
   /** Murs posés à la main (pause, absence), déjà résolus en minutes. */
   bloques?: readonly (readonly [number, number])[];
@@ -1272,6 +1293,9 @@ export function creneauxLibres(o: {
   maintenantMin?: number | null;
   /** Le pas de la grille. Une heure, comme au comptoir. */
   pasMin?: number;
+  /** Les minutes qu'un rituel peut finir après la fermeture
+      (`depassementDeLaFermeture`, 3 décembre 2026). Absent : 0. */
+  depassementMin?: number;
 }): string[] {
   if (o.opening.closed) return [];
 
@@ -1298,9 +1322,10 @@ export function creneauxLibres(o: {
   const out: string[] = [];
   /* Un point de la grille avant 08:30 se pose à 08:30, une seule fois. */
   let dernier = -1;
+  const finAuPlus = o.opening.closeMin + Math.max(0, Math.round(Number(o.depassementMin) || 0));
   for (let g = o.opening.openMin; g < o.opening.closeMin; g += pas) {
     const m = Math.max(g, PREMIER_RENDEZ_VOUS_MIN);
-    if (m + o.durationMin > o.opening.closeMin) break;
+    if (m + o.durationMin > finAuPlus) break;
     if (m <= dernier) continue;
     dernier = m;
     if (o.maintenantMin != null && m <= o.maintenantMin) continue;
@@ -1745,7 +1770,7 @@ function agendaDepuisLesLignes(l: LignesDeLAgenda): AgendaDuServeur | null {
     .filter((c) => chaine(c.jour) !== '' && /^\d{1,2}:\d{2}/.test(chaine(c.debut)))
     .map((c) => {
       const d = Number(c.duree);
-      /* « lourde » : 150 locks ou plus (creneaux_occupes, deux têtes chez Team). */
+      /* « lourde » : plus de 300 locks (creneaux_occupes, deux têtes chez Team, 0283). */
       return { jour: chaine(c.jour), maitre: chaine(c.maitre), debut: chaine(c.debut), duree: Number.isFinite(d) && d >= 1 ? d : 60, ...(c.lourde === true ? { lourde: true } : {}) };
     });
   /* LES PLACES DE CHAQUE JOUR (18 novembre 2026) : un jour ISO et un entier
@@ -1866,7 +1891,7 @@ function siegesDe(agenda: AgendaDuServeur, iso: string): number {
   return typeof lu === 'number' && Number.isInteger(lu) && lu >= 0 ? lu : agenda.sieges;
 }
 
-/** `lourde` : la tête de la nouvelle venue, 150 locks ou plus (deux têtes chez Team, 18 novembre 2026). Absent : une petite tête. */
+/** `lourde` : la tête de la nouvelle venue, plus de 300 locks (deux têtes chez Team, 18 novembre 2026 ; 300 depuis le 3 décembre 2026). Absent : une petite tête. */
 type DemandeDePlace = { date: string; time: string; serviceIds: readonly string[]; derniereVenue?: string | null; lourde?: boolean };
 
 /** La place tient : sa durée, et les maîtres LIBRES à cette heure, dans
@@ -1953,8 +1978,12 @@ function laPlaceTient(agenda: AgendaDuServeur, p: DemandeDePlace, ms: number, jo
      (`creneauxLibres`) commençait déjà à 08:30, mais ce juge, lui, acceptait
      encore 08:00 un jour ouvert à 08:00. Une page du site restée en cache,
      Ma Couronne installée ou un envoi direct passait donc. La règle se juge
-     ICI, là où le rendez-vous est accepté. */
-  if (debut < Math.max(fenetre.openMin, PREMIER_RENDEZ_VOUS_MIN) || fin > fenetre.closeMin) return { ok: false, erreur: 'creneau_hors_ouverture' };
+     ICI, là où le rendez-vous est accepté.
+     FINIR APRÈS LA FERMETURE (3 décembre 2026) : le jour même, et en
+     décembre, un rituel qui commence avant la fermeture peut finir jusqu'à
+     une heure après (`depassementDeLaFermeture`). */
+  const finAuPlus = fenetre.closeMin + depassementDeLaFermeture(p.date, jourDeCotonou(ms));
+  if (debut < Math.max(fenetre.openMin, PREMIER_RENDEZ_VOUS_MIN) || debut >= fenetre.closeMin || fin > finAuPlus) return { ok: false, erreur: 'creneau_hors_ouverture' };
 
   const duJour = occupesDuJour(agenda.occupes, p.date);
   /* Le plafond de la Maison : ses rendez-vous du jour, tous maîtres confondus. */
@@ -2002,7 +2031,7 @@ function placesLibres(
   /* La dernière venue de la cliente (7 novembre 2026) : un geste à fenêtre ne
      propose que les jours qui tombent dedans. */
   derniereVenue?: string | null,
-  /* Sa tête : 150 locks ou plus (deux têtes chez Team, 18 novembre 2026). */
+  /* Sa tête : plus de 300 locks (deux têtes chez Team, 18 novembre 2026 ; 300 depuis le 3 décembre). */
   lourde?: boolean,
 ): PlaceDuServeur[] {
   const sansFenetre = lesGestesSeReservent(agenda, serviceIds, { derniereVenue, date: 'avant' });
@@ -2031,6 +2060,7 @@ function placesLibres(
         capMaitre: agenda.capMaitre,
         capSimultane: siegesDe(agenda, iso),
         maintenantMin: null,
+        depassementMin: depassementDeLaFermeture(iso, aujourdhui),
         ...(lourde ? { lourde: true } : {}),
       });
       for (const h of libres) heures.add(h);
@@ -3527,7 +3557,8 @@ function laPlaceTientPourDeplacer(
   const debut = minutesDeHhmm(p.time);
   const fin = debut + Math.max(1, Math.round(Number(p.dureeMin) || 60));
   /* Jamais avant 08:30, même pour un rendez-vous déplacé (17 novembre 2026). */
-  if (debut < Math.max(fenetre.openMin, PREMIER_RENDEZ_VOUS_MIN) || fin > fenetre.closeMin) return { ok: false, erreur: 'creneau_hors_ouverture' };
+  /* Finir apres la fermeture, le jour meme et en decembre (3 decembre 2026) : la regle du juge. */
+  if (debut < Math.max(fenetre.openMin, PREMIER_RENDEZ_VOUS_MIN) || debut >= fenetre.closeMin || fin > fenetre.closeMin + depassementDeLaFermeture(p.date, jourDeCotonou(ms))) return { ok: false, erreur: 'creneau_hors_ouverture' };
   const lourde = lourdeDuRdvDuSite(agenda, maitre, sauf);
   const sans = agendaSansLeRdvDuSite(agenda, maitre, sauf);
   const duJour = occupesDuJour(sans.occupes, p.date);

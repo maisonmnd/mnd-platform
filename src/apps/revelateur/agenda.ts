@@ -1,6 +1,6 @@
 import type { FormuleRapide } from '../../shared/reservation-express';
 import {
-  carteDesPlaces, creneauxLibres, dureeDesPrestations, estUnSinsin, MAITRE_DES_SINSIN, minutesDeHhmm, occupesDuJour, ouvertureDuJour, placesDuJour, plagesBloquees,
+  carteDesPlaces, creneauxLibres, depassementDeLaFermeture, dureeDesPrestations, estUnSinsin, MAITRE_DES_SINSIN, minutesDeHhmm, occupesDuJour, ouvertureDuJour, placesDuJour, plagesBloquees,
   type CarteDesPlaces, type CreneauOccupe, type ExceptionDHoraire, type HeureDeLaSemaine, type MurPose,
 } from '../../shared/agenda-pur';
 import { estUneConsultation, type MasquesDuSite } from '../../shared/catalogue-pur';
@@ -410,6 +410,8 @@ export function heuresLibres(o: {
       capMaitre: agenda.capMaitre,
       capSimultane: places,
       maintenantMin,
+      /* Finir apres la fermeture, le jour meme et en decembre (3 decembre 2026) : la meme regle que le juge du serveur. */
+      depassementMin: depassementDeLaFermeture(dateIso, jourDeCotonou(maintenant.getTime())),
       ...(o.lourde ? { lourde: true } : {}),
     });
     /* Un maître seul à cette heure passe avant Team qui partage (deux têtes

@@ -44,10 +44,11 @@ const lis = (rel: string): string => {
 };
 
 /* ══ A. LA REGLE PURE ════════════════════════════════════════════════ */
-dit('le seuil, le maitre qui partage, deux au plus', [150, 'Team', 2], [SEUIL_TETE_LOURDE, MAITRE_QUI_PARTAGE, DEUX_TETES_AU_PLUS]);
-dit('une tete lourde : 150 locks ou plus, ecrits en nombre ; un compte inconnu n en fait pas une',
-  [false, true, true, true, true, false, false, false, false, false, false, false],
-  [149, 150, 400, '400', ' 200 ', '', null, undefined, 'abc', '-200', '1e3', Number.NaN].map((v) => teteLourde(v)));
+/* Le seuil est passe de 150 a plus de 300 le 3 decembre 2026 (la derniere minute, 0283). */
+dit('le seuil, le maitre qui partage, deux au plus', [300, 'Team', 2], [SEUIL_TETE_LOURDE, MAITRE_QUI_PARTAGE, DEUX_TETES_AU_PLUS]);
+dit('une tete lourde : plus de 300 locks, ecrits en nombre ; un compte inconnu n en fait pas une',
+  [false, false, true, true, false, false, false, false, false, false, false, false],
+  [149, 300, 400, '400', ' 200 ', '', null, undefined, 'abc', '-200', '1e3', Number.NaN].map((v) => teteLourde(v)));
 dit('Expert : un rendez-vous deja pris bloque toujours, petites tetes ou non', [true, true, true, true],
   [bloqueLaVenue('Expert', false, {}), bloqueLaVenue('Expert', true, {}), bloqueLaVenue('Expert', false, { lourde: true }), bloqueLaVenue('Expert', true, { lourde: true })]);
 dit('Team : bloque seulement entre deux lourdes', [false, false, false, true],
@@ -150,7 +151,7 @@ dit('Opale : sa tete, dite ou sur sa fiche, juge ses places, sa proposition et s
 dit('... les locks dits se gardent avec la place tenue', true, WA.includes('proposeLe: new Date().toISOString(), ...(locksDits ? { locks: locksDits } : {}) };'));
 dit('... son outil demande `pour` et `locks`, et la consigne dit pourquoi', [true, true], [
   /name: 'chercher_des_places',[\s\S]{0,900}pour: \{ type: 'string'[\s\S]{0,300}locks: \{ type: 'integer'/.test(OP),
-  OP.includes('car deux personnes ne se reçoivent à la même heure que si l’une a moins de 150 locks')]);
+  OP.includes('car deux personnes se reçoivent à la même heure, sauf deux têtes de plus de 300 locks')]);
 dit('Perle : la tete de sa fiche', [true, true],
   [WA.includes('const lourde = teteLourde(f.tete?.locks);'), WA.includes('await poseSousVerrou(sb, lu, ecriture, vue.oublie, false, lourde);')]);
 dit('le deplacement (WhatsApp, le site) : la tete du rendez-vous, lue sur son creneau', [true, true],
@@ -176,14 +177,20 @@ const corps = (debut: string): string => {
   const k = [fin, fin2].filter((x) => x > i).sort((x, y) => x - y)[0] ?? -1;
   return k < 0 ? '' : SQL.slice(i, k);
 };
-const LOURDS = corps('create or replace function public.locks_lourds(p text)');
+/* Le seuil vit desormais dans 0283 (plus de 300 locks, 3 decembre 2026) : c'est elle qu'on lit pour locks_lourds. */
+const SQL283 = lis('supabase/migrations/0283_la_derniere_minute.sql');
+const LOURDS = ((): string => {
+  const i = SQL283.indexOf('CREATE OR REPLACE FUNCTION public.locks_lourds(p text)');
+  const k = i < 0 ? -1 : SQL283.indexOf('$function$;', i);
+  return i < 0 || k < 0 ? '' : SQL283.slice(i, k);
+})();
 const TETE = corps('create or replace function public.tete_lourde(p_data jsonb)');
 const OCC = corps('create function public.creneaux_occupes(p_branch text, p_du text, p_au text)');
 const POSE = corps('create or replace function public.pose_si_libre(');
 const DEPL = corps('create or replace function public.deplace_si_libre(');
 const GARDE = corps('create or replace function public.une_place_en_ligne(');
-dit('le seuil de la base est celui de l agenda (150), lu en chiffres', [true, true],
-  [LOURDS.includes(`then btrim(p)::numeric >= ${SEUIL_TETE_LOURDE} else false end`), LOURDS.includes("~ '^\\d+(\\.\\d+)?$'")]);
+dit('le seuil de la base est celui de l agenda (plus de 300), lu en chiffres', [true, true],
+  [LOURDS.includes(`then btrim(p)::numeric > ${SEUIL_TETE_LOURDE} else false end`), LOURDS.includes("~ '^\\d+(\\.\\d+)?$'")]);
 dit('la tete : annoncee sur le rendez-vous, ou sur sa fiche', [true, true],
   [TETE.includes("public.locks_lourds(p_data->>'locksAnnonces')"), TETE.includes("public.locks_lourds(c.data->>'lockCount')")]);
 dit('creneaux_occupes dit « lourde », jamais le nombre ni la fiche', [true, true, false],

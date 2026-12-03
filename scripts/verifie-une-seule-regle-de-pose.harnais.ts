@@ -153,7 +153,7 @@ dit(2, 'la fenetre : Team recoit deja deux clientes de 10:00 a 12:30 : ni propos
     bloque: true, texte: 'Expert reçoit déjà A. K. de 09:00 à 11:00 : une cliente à la fois chez Expert. Team est libre à cette heure. Première place libre ce jour-là : 14:00.',
   }, r({ maitre: 'Expert', occupes: [occ('Expert', '09:00', 120, false, 'A. K.')], autresMaitres: ['Team', 'Expert'] }));
   dit(3, 'jamais deux tetes lourdes chez Team', {
-    bloque: true, texte: 'Team reçoit déjà M. B. de 10:00 à 12:00, une tête de 150 locks ou plus : jamais deux têtes lourdes ensemble chez Team. Première place libre ce jour-là : 14:00.',
+    bloque: true, texte: 'Team reçoit déjà M. B. de 10:00 à 12:00, une tête de plus de 300 locks : jamais deux têtes lourdes ensemble chez Team. Première place libre ce jour-là : 14:00.',
   }, r({ lourde: true, occupes: [occ('Team', '10:00', 120, true, 'M. B.')], sieges: 3 }));
   dit(3, 'deux au plus chez Team', {
     bloque: true, texte: 'Team reçoit déjà deux clientes à cette heure : deux au plus chez Team. Plus aucune place ce jour-là.',

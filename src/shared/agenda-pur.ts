@@ -125,18 +125,39 @@ export type CreneauOccupe = { jour: string; maitre: string; debut: string; duree
     fois. La base (`creneaux_occupes`) ne dit d'un créneau pris que « lourde »
     (150 locks ou plus), jamais le nombre ; le verrou (`pose_si_libre`,
     `deplace_si_libre`) et le garde (`une_place_en_ligne`) tiennent la même
-    règle. */
+    règle.
+
+    LE SEUIL MONTE À 300 — 3 décembre 2026. « Accepter 2 RDV simultanément
+    tant que ce n'est pas 2 modèles de plus de 300 locks simultanément »
+    (Yéman, après un client perdu à la dernière minute). Une tête lourde a
+    désormais PLUS DE 300 locks ; la base dit la même chose (`locks_lourds`,
+    0283). */
 export const MAITRE_QUI_PARTAGE = 'Team';
-export const SEUIL_TETE_LOURDE = 150;
+export const SEUIL_TETE_LOURDE = 300;
 export const DEUX_TETES_AU_PLUS = 2;
-/** Une tête lourde : 150 locks ou plus. Un nombre inconnu n'en fait pas une.
-    Le texte se lit comme la base (`locks_lourds`, 0238) : des chiffres, un
-    point décimal au plus, rien d'autre. */
+/** Une tête lourde : plus de 300 locks. Un nombre inconnu n'en fait pas une.
+    Le texte se lit comme la base (`locks_lourds`, 0238 puis 0283) : des
+    chiffres, un point décimal au plus, rien d'autre. */
 export const teteLourde = (locks: unknown): boolean => {
   const n = typeof locks === 'number' ? locks
     : typeof locks === 'string' && /^\d+(\.\d+)?$/.test(locks.trim()) ? Number(locks.trim()) : Number.NaN;
-  return Number.isFinite(n) && n >= SEUIL_TETE_LOURDE;
+  return Number.isFinite(n) && n > SEUIL_TETE_LOURDE;
 };
+
+/** FINIR APRÈS LA FERMETURE — 3 décembre 2026. Au choix de Yéman (page « La
+    dernière minute ») : un rituel pris LE JOUR MÊME peut finir jusqu'à une
+    heure après la fermeture, et en DÉCEMBRE, tout rituel peut le faire
+    (« pendant le mois de décembre, accepter que les services de 18 h
+    finissent un peu après les horaires de fermeture, jusqu'à 1 h après
+    l'heure normale »). Il commence toujours avant la fermeture. Les portes
+    qui proposent des heures le passent à `creneauxLibres` ; le juge du
+    serveur (`laPlaceTient`) l'applique de lui-même. `aujourdhui` : le jour
+    de Cotonou, AAAA-MM-JJ. */
+export const DEPASSEMENT_FERMETURE_MIN = 60;
+export function depassementDeLaFermeture(iso: string, aujourdhui: string): number {
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(String(iso ?? ''))) return 0;
+  return iso === aujourdhui || iso.slice(5, 7) === '12' ? DEPASSEMENT_FERMETURE_MIN : 0;
+}
 /** LE PETIT SERVICE PARTAGE L'HEURE — 20 novembre 2026. « Si valider deux
     rendez-vous à la même heure est possible il faut le faire, tant que c'est
     un petit service » (Yéman). Opale venait de refuser 16 h à une cliente en
@@ -187,8 +208,8 @@ export function creneauxLibres(o: {
   durationMin: number;
   /** Tout ce qui occupe la journée, tous maîtres confondus. */
   occupes: readonly { maitre: string; debutMin: number; dureeMin: number; lourde?: boolean }[];
-  /** La tête de la nouvelle venue : 150 locks ou plus (deux têtes chez Team,
-      18 novembre 2026). Absent : une petite tête. */
+  /** La tête de la nouvelle venue : plus de 300 locks (deux têtes chez Team,
+      18 novembre 2026 ; le seuil du 3 décembre 2026). Absent : une petite tête. */
   lourde?: boolean;
   /** Murs posés à la main (pause, absence), déjà résolus en minutes. */
   bloques?: readonly (readonly [number, number])[];
@@ -213,6 +234,9 @@ export function creneauxLibres(o: {
   maintenantMin?: number | null;
   /** Le pas de la grille. Une heure, comme au comptoir. */
   pasMin?: number;
+  /** Les minutes qu'un rituel peut finir après la fermeture
+      (`depassementDeLaFermeture`, 3 décembre 2026). Absent : 0. */
+  depassementMin?: number;
 }): string[] {
   if (o.opening.closed) return [];
 
@@ -239,9 +263,10 @@ export function creneauxLibres(o: {
   const out: string[] = [];
   /* Un point de la grille avant 08:30 se pose à 08:30, une seule fois. */
   let dernier = -1;
+  const finAuPlus = o.opening.closeMin + Math.max(0, Math.round(Number(o.depassementMin) || 0));
   for (let g = o.opening.openMin; g < o.opening.closeMin; g += pas) {
     const m = Math.max(g, PREMIER_RENDEZ_VOUS_MIN);
-    if (m + o.durationMin > o.opening.closeMin) break;
+    if (m + o.durationMin > finAuPlus) break;
     if (m <= dernier) continue;
     dernier = m;
     if (o.maintenantMin != null && m <= o.maintenantMin) continue;

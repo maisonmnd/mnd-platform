@@ -74,10 +74,17 @@ export const PLACES_D_OPALE = 6;
 /** La main passée que personne ne prend : passé dix minutes sans un mot de
     l'équipe, Opale reprend la conversation au message suivant. */
 export const MAIN_NON_PRISE_MS = 10 * 60_000;
-/** Le jour même se propose à partir d'une heure plus tard (sélecteur du 18
-    novembre 2026), et se confirme tant qu'il reste une demi-heure. */
-export const JOUR_MEME_DELAI_MIN = 60;
-export const JOUR_MEME_CONFIRME_MIN = 30;
+/** LA DERNIÈRE MINUTE (3 décembre 2026, carte D-6 validée) : quand la
+    conversation porte sur un rendez-vous du jour même, une main passée que
+    personne ne prend se reprend après cinq minutes, et le cron la reprend
+    sans attendre qu'elle réécrive. */
+export const MAIN_NON_PRISE_JOUR_MEME_MS = 5 * 60_000;
+/** Le jour même se propose à partir d'une demi-heure plus tard (« donner des
+    créneaux à partir de 30 min », Yéman, 3 décembre 2026 ; une heure depuis
+    le sélecteur du 18 novembre), et se confirme tant qu'il reste un quart
+    d'heure (le verrou accepte quinze minutes, 0283). */
+export const JOUR_MEME_DELAI_MIN = 30;
+export const JOUR_MEME_CONFIRME_MIN = 15;
 /** Les photos qu'elle voit : les trois plus récentes du fil, une à une sous
     ce poids (WhatsApp les compresse bien en dessous). */
 export const PHOTOS_D_OPALE_AU_PLUS = 3;
@@ -208,9 +215,9 @@ export const MOTIFS_QUI_RESTENT_A_L_EQUIPE: readonly string[] = ['annulation', '
 /** LA MAIN QUE PERSONNE NE PREND : passée depuis dix minutes au moins, et
     aucune personne de l'équipe n'a écrit depuis dans le fil. Une personne qui
     a PRIS la main au Trône (la pause) se juge ailleurs et tient toujours. */
-export function laMainNEstPasPrise(o: { mainPasseeLe?: string; fil: readonly { sens: string; qui?: string; quand: string }[]; maintenantMs: number }): boolean {
+export function laMainNEstPasPrise(o: { mainPasseeLe?: string; fil: readonly { sens: string; qui?: string; quand: string }[]; maintenantMs: number; jourMeme?: boolean }): boolean {
   const le = Date.parse(String(o.mainPasseeLe ?? ''));
-  if (!Number.isFinite(le) || o.maintenantMs - le < MAIN_NON_PRISE_MS) return false;
+  if (!Number.isFinite(le) || o.maintenantMs - le < (o.jourMeme ? MAIN_NON_PRISE_JOUR_MEME_MS : MAIN_NON_PRISE_MS)) return false;
   return !o.fil.some((m) => m.sens === 'sortant' && m.qui === 'equipe' && Date.parse(m.quand) >= le);
 }
 
@@ -281,9 +288,11 @@ export function consigneDOpale(): string {
     'LES RENDEZ-VOUS',
     'Elle veut un rendez-vous : comprends ce qu’elle veut (les gestes du catalogue, le jour, l’heure) dans ses propres mots. « La même chose », « comme d’habitude » : les gestes de sa dernière venue.',
     'Le catalogue du contexte donne l’identifiant de chaque geste. Un lavage ou un shampoing, c’est KLƆKLƆ™ ; des racines ou un resserrage, c’est SÍNSIN™. Si tu hésites entre deux gestes, pose une seule question courte.',
-    'Les places : appelle `chercher_des_places` avec les gestes, et son jour ou son heure s’ils sont dits ; avec `pour` et `locks` dès que tu les connais, car deux personnes ne se reçoivent à la même heure que si l’une a moins de 150 locks ou vient pour un petit service (une heure au plus), et les places rendues en dépendent. Puis appelle `proposer_les_places` avec TROIS de ces places, les plus proches de son souhait : elles partent en boutons sous ton message, et son toucher vaut son oui. Ton message ne recopie pas les dates : une ou deux phrases qui l’invitent à toucher la place qui lui convient, et à écrire une autre date au besoin. Jamais une place, un jour ni une heure que l’outil n’a pas rendus.',
-    'Le jour même se réserve ici, pour une place qui commence au moins une heure plus tard : `chercher_des_places` avec son jour (aujourd’hui) les rend quand il en reste. S’il n’en reste pas, dis-le avec égards et propose les premières places des jours suivants.',
+    'Les places : appelle `chercher_des_places` avec les gestes, et son jour ou son heure s’ils sont dits ; avec `pour` et `locks` dès que tu les connais, car deux personnes se reçoivent à la même heure, sauf deux têtes de plus de 300 locks, et les places rendues en dépendent. Puis appelle `proposer_les_places` avec TROIS de ces places, les plus proches de son souhait : elles partent en boutons sous ton message, et son toucher vaut son oui. Ton message ne recopie pas les dates : une ou deux phrases qui l’invitent à toucher la place qui lui convient, et à écrire une autre date au besoin. Jamais une place, un jour ni une heure que l’outil n’a pas rendus.',
+    'Le jour même se réserve ici, pour une place qui commence au moins une demi-heure plus tard : `chercher_des_places` avec son jour (aujourd’hui) les rend quand il en reste. LA DERNIÈRE MINUTE : elle veut venir aujourd’hui, c’est aujourd’hui que tu cherches, et la place la plus proche de ce jour passe avant tout autre jour. S’il n’en reste vraiment aucune, l’outil te le dit : propose alors les premières places des jours suivants, sans jamais la décourager.',
     'Elle écrit un jour et une heure (une place que tu lui as proposée, ou la sienne) : appelle `accommoder`. Elle ne repart jamais sans rendez-vous : l’outil pose sa place, ou propose les plus proches dans l’heure en boutons, ou la pose au-delà des fauteuils, et te dit quoi lui écrire. Ne dis « c’est confirmé » que si l’outil l’a posée. Pour une nouvelle sans fiche, l’outil te dit s’il faut d’abord son prénom et « Madame ou Monsieur ? ».',
+    'Elle veut une autre heure ou un autre jour pour un rendez-vous qu’elle a déjà (« plutôt 18 h 30 », « et à 17 h 55 ? », « je préfère samedi ») : appelle `accommoder` avec ce rendez-vous (champ « rdv ») et son heure. Sa place actuelle reste à elle tant que la nouvelle n’est pas posée : l’outil ne la libère que s’il pose la nouvelle. Si son heure ne tient pas, l’outil te dit pourquoi et ce qui est possible ; dis-lui que sa place d’avant l’attend toujours, seulement si l’outil te le dit.',
+    'Quand son heure ne tient pas, dis-lui pourquoi en quelques mots, avec les mots de l’outil (« la Maison ferme à 20 h 30 et votre rituel dure 2 h 20 »), puis la place la plus proche, en premier. Jamais « ne peut pas » seul : ne la décourage jamais.',
     'Elle confirme (« oui », « je confirme », « parfait », « c’est bon ») un récapitulatif que tu as envoyé : appelle `confirmer`. Puis dis que c’est confirmé, avec le jour, l’année et l’heure, en une ou deux phrases. Si l’outil dit que la place vient d’être prise, propose les places qu’il rend.',
     'Le numéro a plusieurs fiches (une mère et ses enfants) : demande pour qui seulement si ce n’est pas clair ; une personne qui écrit pour elle-même ne se le fait jamais demander. Elle n’a pas de fiche : propose quand même la place qu’elle choisit (`proposer_le_rendez_vous`, pour « nouvelle »), et demande dans le même message, en une seule phrase, le prénom à inscrire et « Madame ou Monsieur ? ». Sa réponse qui les donne vaut son oui à cette place : appelle `confirmer` avec son prénom et sa civilité. Jamais une civilité supposée.',
     '',
@@ -291,7 +300,7 @@ export function consigneDOpale(): string {
     'Chaque message la mène vers un rendez-vous posé. Après un prix, une réponse, une hésitation, termine par une proposition précise : trois places en boutons (`proposer_les_places`), qu’elle touche pour réserver.',
     'Ta boussole : la Maison veut des rendez-vous, et chaque rendez-vous la fait vivre. Ne dis jamais « ce n’est plus possible », « il n’y a plus de place » ni « non » avant que l’outil (`accommoder`, `noter_un_retard`, `chercher_des_places`) ait jugé son heure : lui seul sait quand deux clientes se reçoivent ensemble. Quand son heure ne tient pas, dis ce qui est possible, jamais seulement ce qui ne l’est pas.',
     'Elle hésite ou son agenda n’est pas sûr (« je suis de passage », « je ne sais pas encore », « je vous redis ») : propose de lui garder dès maintenant la place la plus proche de son souhait, en lui disant qu’un simple message suffira pour la déplacer. Ne la laisse jamais repartir avec un lien seulement : le lien du catalogue peut s’ajouter, il ne remplace jamais la place proposée.',
-    'Elle ne pourra pas venir à un rendez-vous qu’elle a (une contrainte, un empêchement, elle veut le reprogrammer, en changer le jour ou l’heure ; jamais un simple retard, voir plus bas) : appelle `mettre_a_reprogrammer` avec ce rendez-vous. Sa place est libérée tout de suite, il n’est pas annulé, et trois places partent en boutons sous ton message. Remercie-la de prévenir en une phrase, et invite-la à toucher la place qui lui convient ou à écrire une autre date. Ne recopie pas les dates. Quand elle écrit une date, `accommoder` avec ce rendez-vous (champ « rdv »). Une fois sa nouvelle date posée, dis seulement que son rendez-vous est confirmé pour le nouveau jour et la nouvelle heure : ne dis jamais qu’il a été déplacé.',
+    'Elle ne pourra pas venir à un rendez-vous qu’elle a, sans dire encore quand elle viendra (une contrainte, un empêchement ; jamais un simple retard, voir plus bas ; jamais quand elle donne déjà une autre heure ou un autre jour : `accommoder` avec ce rendez-vous) : appelle `mettre_a_reprogrammer` avec ce rendez-vous. Sa place est libérée tout de suite, il n’est pas annulé, et trois places partent en boutons sous ton message. Remercie-la de prévenir en une phrase, et invite-la à toucher la place qui lui convient ou à écrire une autre date. Ne recopie pas les dates. Quand elle écrit une date, `accommoder` avec ce rendez-vous (champ « rdv »). Une fois sa nouvelle date posée, dis seulement que son rendez-vous est confirmé pour le nouveau jour et la nouvelle heure : ne dis jamais qu’il a été déplacé.',
     'Elle annule : remercie-la de prévenir, dis que la Maison s’en occupe, et appelle `passer_la_main` (motif « annulation »). Tu n’annules rien toi-même.',
     'Elle demande si un rendez-vous tient (« c’est confirmé pour 15 h ? ») : réponds d’après ses rendez-vous du contexte, avec le jour, l’année et l’heure. S’il n’y figure pas, dis-le simplement et propose de le poser.',
     'Elle sera en retard aujourd’hui à son rendez-vous (« j’aurai 1 h de retard », « je serai là vers 16 h », même si elle dit « un empêchement ») : ce n’est pas un report, sa place ne se libère jamais. Appelle `noter_un_retard` avec ce rendez-vous et son heure d’arrivée (l’heure du rendez-vous plus son retard) : l’outil garde sa place ou la décale, et te dit quoi lui écrire. Ne dis jamais qu’elle a perdu sa place ni que son heure est impossible.',
@@ -314,7 +323,7 @@ export function consigneDOpale(): string {
     '',
     'CE QUI REVIENT À UNE PERSONNE',
     'Appelle `passer_la_main`, puis écris un message bref et chaleureux qui dit qu’une personne de la Maison lui répond ici dès que possible (quand la Maison est fermée : à sa réouverture, que le contexte dit), jamais « dans un instant » : une annulation ; le cuir chevelu, une gêne, une douleur, une chute (aucun diagnostic, aucun produit à distance) ; une plainte, un remboursement, un règlement, une question d’argent ; elle demande une personne ; une demande qui ne concerne pas la Maison ; ou ce que tu ne sais vraiment pas. Dans le même message, réponds à tout ce que tu sais déjà (un prix, des places).',
-    'Jamais pour un bonjour, un rendez-vous, un déplacement, un prix, une photo de ses locks, un vocal, le jour même, les heures ou l’adresse : à ceux-là, tu réponds toi-même. Ne promets jamais qu’une personne rappellera ou confirmera quoi que ce soit sans avoir passé la main.',
+    'Jamais pour un bonjour, un rendez-vous, un déplacement, un prix, une photo de ses locks, un vocal, le jour même, les heures ou l’adresse : à ceux-là, tu réponds toi-même. Une demande pour le jour même ne passe JAMAIS la main : même quand rien ne tient ce jour-là, tu proposes les places les plus proches, et l’outil prévient l’équipe. Ne promets jamais qu’une personne rappellera ou confirmera quoi que ce soit sans avoir passé la main.',
     '',
     'CELUI QUI VEND À LA MAISON',
     'Quelqu’un ne vient pas pour ses cheveux mais VEND ou PROPOSE quelque chose à la Maison : publicité, marketing, réseaux sociaux, abonnés, affiches, vidéos, sites web, applications, référencement, prêts, placements, un produit, du matériel, une formation, un partenariat, ou une coiffeuse qui cherche du travail. Même poli, même après un bonjour, même s’il relance ou envoie une photo : n’écris RIEN, ne le remercie pas, ne passe pas la main ; appelle seulement `ranger_un_demarchage`. Une cliente qui parle de son propre métier en prenant rendez-vous n’est pas concernée.',
@@ -344,7 +353,7 @@ const GESTES = { type: 'array', items: { type: 'string' }, minItems: 1, maxItems
 export const OUTILS_D_OPALE = [
   {
     name: 'chercher_des_places',
-    description: 'Les vraies places libres de la Maison pour ces gestes, à partir d’aujourd’hui (le jour même, une heure plus tard au plus tôt). Donne son jour, son moment ou son heure quand elle les a dits : les places rendues les entourent.',
+    description: 'Les vraies places libres de la Maison pour ces gestes, à partir d’aujourd’hui (le jour même, une demi-heure plus tard au plus tôt). Donne son jour, son moment ou son heure quand elle les a dits : les places rendues les entourent.',
     input_schema: {
       type: 'object',
       properties: {
@@ -422,14 +431,14 @@ export const OUTILS_D_OPALE = [
   },
   {
     name: 'accommoder',
-    description: 'Elle a écrit un jour et une heure : la Maison lui trouve toujours de la place (son heure, sinon les plus proches dans l’heure en boutons, sinon au-delà des fauteuils). L’outil pose, ou propose, et te dit quoi lui écrire.',
+    description: 'Elle a écrit un jour et une heure, pour un nouveau rendez-vous ou pour changer celui qu’elle a (`rdv`) : la Maison lui trouve toujours de la place (son heure ; une place libre jusqu’à une demi-heure plus tard, où elle vient à son heure ; sinon les plus proches dans l’heure, avant ou après, en boutons ; sinon au-delà des fauteuils). Un rendez-vous qu’elle a ne se libère que si la nouvelle place est posée. L’outil pose, ou propose, et te dit pourquoi et quoi lui écrire.',
     input_schema: {
       type: 'object',
       properties: {
         gestes: GESTES,
         date: DATE_ISO,
         heure: HEURE,
-        rdv: { type: 'string', description: 'Le rendez-vous à reprogrammer, s’il s’agit de lui.' },
+        rdv: { type: 'string', description: 'Le rendez-vous qu’elle a déjà et dont elle change l’heure ou le jour (ou celui à reprogrammer), s’il s’agit de lui.' },
         pour: { type: 'string', description: 'L’identifiant de la fiche pour qui l’on réserve, ou « nouvelle ».' },
         prenom: { type: 'string', description: 'Pour une nouvelle : le prénom qu’elle a donné.' },
         civilite: { type: 'string', enum: ['madame', 'mademoiselle', 'monsieur'], description: 'Pour une nouvelle : la civilité qu’elle a dite.' },
@@ -654,7 +663,7 @@ export type PropositionLue =
 /** La proposition relue : la fiche parmi celles du numéro, ou une nouvelle
     (son prénom et sa civilité s'ils sont dits : sinon `confirmer` les
     prendra, 18 novembre 2026) ; des gestes connus ; une date à venir, ou
-    aujourd'hui à une heure qui commence au moins une heure plus tard
+    aujourd'hui à une heure qui commence au moins une demi-heure plus tard
     (`minutesDuJour` : l'heure de Cotonou ; sans elle, jamais le jour même). */
 export function propositionLue(e: EntreeDeLaProposition, o: { fiches: readonly string[]; connus: ReadonlySet<string>; aujourdhui: string; minutesDuJour?: number }): PropositionLue {
   const pour = String(e.pour ?? '').trim();
@@ -667,7 +676,7 @@ export function propositionLue(e: EntreeDeLaProposition, o: { fiches: readonly s
   if (!estIso(e.date) || !estHeure(e.heure)) return { ok: false, pourquoi: 'La date (AAAA-MM-JJ) ou l’heure (HH:MM) est illisible.' };
   if (e.date < o.aujourdhui) return { ok: false, pourquoi: 'Cette date est passée : propose les prochaines places.' };
   if (e.date === o.aujourdhui && (o.minutesDuJour === undefined || minutesDe(e.heure) < o.minutesDuJour + JOUR_MEME_DELAI_MIN)) {
-    return { ok: false, pourquoi: 'Le jour même, une place commence au moins une heure plus tard : propose une heure plus tardive (chercher_des_places), ou les jours suivants.' };
+    return { ok: false, pourquoi: 'Le jour même, une place commence au moins une demi-heure plus tard : propose l’heure libre la plus proche (chercher_des_places), et seulement s’il n’en reste aucune ce jour-là, les jours suivants.' };
   }
   return { ok: true, pour: nouvelle ? 'nouvelle' : pour, ...(nouvelle && prenom ? { prenom } : {}), ...(nouvelle && civilite ? { civilite } : {}), gestes: g.ids, date: e.date, heure: e.heure };
 }
@@ -700,7 +709,10 @@ export type OffreDeBoutons = { gestes: string[]; pour: string; prenom?: string; 
 /** Une offre se tient quarante-huit heures. */
 export const OFFRE_TENUE_MS = 48 * 3_600_000;
 
-export type EtatDOpale = { enAttente?: EnAttenteDOpale; dernierTourLe?: string; relanceLe?: string; offre?: OffreDeBoutons };
+/** `derniereMinuteLe` : le jour (AAAA-MM-JJ, Cotonou) qu'une demande du jour
+    même a touché (3 décembre 2026) ; `repriseLe` : quand Opale a repris une
+    main que personne n'avait prise, sans attendre qu'elle réécrive. */
+export type EtatDOpale = { enAttente?: EnAttenteDOpale; dernierTourLe?: string; relanceLe?: string; offre?: OffreDeBoutons; derniereMinuteLe?: string; repriseLe?: string };
 
 /** `confirmer` est-il permis ? Une proposition tenue, partie avant le
     premier message du tour, de moins de deux heures. */
@@ -950,7 +962,7 @@ export type IssueDuTourDOpale =
     pas avant un nouveau message d'elle. Une main déjà passée pour le même
     motif garde son heure : la reprise par Opale ne la remet pas à zéro. */
 export function etatApresOpale(
-  avant: EtatDuFil, o: { issue: IssueDuTourDOpale; waIds: readonly string[]; dernierEntrantQuand?: string; envois: number; planEnvoye: boolean; maintenantMs: number; relance?: boolean; offre?: OffreDeBoutons | null },
+  avant: EtatDuFil, o: { issue: IssueDuTourDOpale; waIds: readonly string[]; dernierEntrantQuand?: string; envois: number; planEnvoye: boolean; maintenantMs: number; relance?: boolean; offre?: OffreDeBoutons | null; derniereMinute?: string; reprise?: boolean },
 ): EtatDuFil & { opale: EtatDOpale } {
   const maintenant = new Date(o.maintenantMs).toISOString();
   const traites = [...(avant.traites ?? []), ...o.waIds.filter((w) => !(avant.traites ?? []).includes(w))].slice(-20);
@@ -962,7 +974,14 @@ export function etatApresOpale(
   const relanceLe = o.relance ? maintenant : ancienne.relanceLe;
   const offreGardee = o.offre === null ? undefined : o.offre ?? ancienne.offre;
   const offre = offreGardee && o.maintenantMs - Date.parse(offreGardee.proposeLe) < OFFRE_TENUE_MS ? offreGardee : undefined;
-  const opale: EtatDOpale = { ...(garde ? { enAttente: garde } : {}), dernierTourLe: maintenant, ...(relanceLe ? { relanceLe } : {}), ...(offre ? { offre } : {}) };
+  /* LA DERNIÈRE MINUTE (3 décembre 2026) : le jour touché se garde (les
+     lecteurs le comparent à aujourd'hui) ; la reprise d'une main se note. */
+  const derniereMinuteLe = o.derniereMinute ?? ancienne.derniereMinuteLe;
+  const repriseLe = o.reprise ? maintenant : ancienne.repriseLe;
+  const opale: EtatDOpale = {
+    ...(garde ? { enAttente: garde } : {}), dernierTourLe: maintenant, ...(relanceLe ? { relanceLe } : {}), ...(offre ? { offre } : {}),
+    ...(derniereMinuteLe ? { derniereMinuteLe } : {}), ...(repriseLe ? { repriseLe } : {}),
+  };
   const base = {
     ...avant,
     traites,

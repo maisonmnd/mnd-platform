@@ -237,7 +237,7 @@ export function ditLaPlace(v: VerdictDeLaPlace, o: {
     if (chezLui.pourquoi === 'deux-au-plus') {
       dits.push(`${chezLui.maitre} reçoit déjà deux clientes à cette heure : deux au plus chez ${chezLui.maitre}.`);
     } else if (chezLui.pourquoi === 'deux-lourdes') {
-      dits.push(`${chezLui.maitre} reçoit déjà ${qui} ${de}, une tête de ${SEUIL_TETE_LOURDE} locks ou plus : jamais deux têtes lourdes ensemble chez ${chezLui.maitre}.`);
+      dits.push(`${chezLui.maitre} reçoit déjà ${qui} ${de}, une tête de plus de ${SEUIL_TETE_LOURDE} locks : jamais deux têtes lourdes ensemble chez ${chezLui.maitre}.`);
     } else {
       dits.push(`${chezLui.maitre} reçoit déjà ${qui} ${de}${chezLui.autres > 0 ? `, et ${chezLui.autres} autre${chezLui.autres > 1 ? 's' : ''}` : ''} : une cliente à la fois chez ${chezLui.maitre}.`);
     }
