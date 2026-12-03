@@ -536,9 +536,9 @@ dit('V.3 le statut sur le total de la piece ; le carnet saute les frais ; le rec
 {
   const RMTN = sansCommentaires('src/shared/reference-mtn.ts');
   const tard = new Promise<string>((ok) => setTimeout(() => ok('tard'), 200));
-  const vite = Promise.resolve('vite');
-  dit('VI.1 la reservation attend cinq secondes au plus : passe le delai, le mot seul (rien ne se pose plus tard)', ['sinon', 'vite', 5000, true],
-    [await auPlus(tard, 20, 'sinon'), await auPlus(vite, 1000, 'sinon'), DELAI_DE_LA_RESERVATION_MS,
+  const prompte = Promise.resolve('prompte');
+  dit('VI.1 la reservation attend cinq secondes au plus : passe le delai, le mot seul (rien ne se pose plus tard)', ['sinon', 'prompte', 5000, true],
+    [await auPlus(tard, 20, 'sinon'), await auPlus(prompte, 1000, 'sinon'), DELAI_DE_LA_RESERVATION_MS,
       /return auPlus\(appelle\('reserve_la_reference_mtn', \{[^}]*\}\), delaiMs, \{ ok: false, raison: 'serveur', erreur: 'le serveur n’a pas répondu à temps', delai: true \}\);/.test(RMTN)]);
   dit('VI.2 ... sans reponse a temps, le serveur a pu la reserver : elle se rendra si la vente est abandonnee ; hors ligne, non', [true, true, false, false],
     [peutEtreReservee({ ok: false, raison: 'serveur', erreur: 'x', delai: true }), peutEtreReservee({ ok: true, deja: false, ref: '12345678' } as Any),
