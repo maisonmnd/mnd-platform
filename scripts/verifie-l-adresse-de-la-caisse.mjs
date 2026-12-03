@@ -49,7 +49,8 @@ const BRANCHEMENTS = [
       && /const d = lisLAdresse\(\{ rdv: rdvDemande, client: clienteDemandee, facture: pieceDemandee \}, \{/.test(c)
       && /if \(d\.geste === 'vente-du-rdv'\) ouvreLeRendezVous\(d\.rdvId, d\.clientId\);/.test(c)
       && /else if \(d\.geste === 'vente-pour'\) \{ quitteLaVente\(\); changeDeCliente\(d\.clientId\); setVue\('vente'\); \}/.test(c)
-      && /else if \(d\.geste === 'reste-du-rdv'\) setResteAOuvrir\(/.test(c);
+      /* Le rituel qui a sa pièce garde sa fenêtre jusqu'à l'étape 3 de V3 (la vente la reprend). */
+      && /if \(d\.geste === 'vente-du-rdv' && d\.pieceId\) setResteAOuvrir\(/.test(c);
   }],
   ['un refus se dit, et l adresse ne reste que pour ce qui peut encore arriver', (l) => {
     const c = sansCommentaires(l(CAISSE));
@@ -118,7 +119,7 @@ const PANNES = [
   ['un rendez-vous d une autre maison s ouvre ici', PUR, "if (r.branchId && r.branchId !== l.brancheId) return { geste: 'refus', dit: autreMaison(l, r.branchId, 'Ce rendez-vous') };", ''],
   ['un rendez-vous annule s encaisse', PUR, "    if (r.status === 'annulé') return { geste: 'refus', dit: 'Ce rendez-vous est annulé : il n’y a rien à encaisser.' };\n", ''],
   ['un rituel deja regle rouvre une vente', PUR, ": { geste: 'refus', dit: 'Ce rituel est déjà réglé.', pieceId: p.id };", ": { geste: 'vente-du-rdv', rdvId: r.id, clientId: r.clientId };"],
-  ['le reste d une piece ouvre une vente neuve', PUR, "? { geste: 'reste-du-rdv', rdvId: r.id }", "? { geste: 'vente-du-rdv', rdvId: r.id, clientId: r.clientId }"],
+  ['le reste d une piece ouvre une vente neuve', PUR, "? { geste: 'vente-du-rdv', rdvId: r.id, clientId: r.clientId, pieceId: p.id }", "? { geste: 'vente-du-rdv', rdvId: r.id, clientId: r.clientId }"],
   ['un rituel qui ne doit rien s ouvre', PUR, "    if (Math.round(l.duDuRdv(r)) <= 0) return { geste: 'refus', dit: 'Ce rituel ne doit rien : il est offert, couvert, ou déjà réglé d’avance.' };\n", ''],
   ['un rendez-vous pas encore arrive est perdu', PUR, "Il arrive peut-être : la vente s’ouvrira seule dès qu’il sera là.', attendre: true };", "Il arrive peut-être : la vente s’ouvrira seule dès qu’il sera là.' };"],
   ['un devis s encaisse', PUR, "    if (p.kind !== 'facture') return { geste: 'refus', dit: 'Un devis ne s’encaisse pas : il devient une facture d’abord.', pieceId: p.id };\n", ''],

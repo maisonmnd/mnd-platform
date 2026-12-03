@@ -52,7 +52,8 @@ dit('un rendez-vous pas encore sur le poste attend, l adresse reste', ['refus', 
 dit('un rendez-vous d une autre maison est refusé, la maison nommée', ['refus', 'Ce rendez-vous est à MND Calavi : passez sur cette maison pour l’encaisser.', null, false], g({ rdv: 'r-ailleurs' }));
 dit('un rendez-vous annulé : rien à encaisser', ['refus', 'Ce rendez-vous est annulé : il n’y a rien à encaisser.', null, false], g({ rdv: 'r-annule' }));
 dit('un rendez-vous sans fiche : la phrase dit quoi faire', 'refus', (g({ rdv: 'r-sans-fiche' }) as unknown[])[0]);
-dit('un rituel qui a déjà sa pièce, réglée en partie : sa fenêtre', { geste: 'reste-du-rdv', rdvId: 'r-piece-reste' }, g({ rdv: 'r-piece-reste' }));
+/* La vente reprend la pièce (Portes, V3, 3 décembre 2026) : elle s'ouvrait dans sa fenêtre. */
+dit('un rituel qui a déjà sa pièce, réglée en partie : SA vente, avec sa pièce', { geste: 'vente-du-rdv', rdvId: 'r-piece-reste', clientId: 'c1', pieceId: 'p-reste' }, g({ rdv: 'r-piece-reste' }));
 dit('un rituel déjà réglé : refusé, sa pièce montrée', ['refus', 'Ce rituel est déjà réglé.', 'p-reglee', false], g({ rdv: 'r-piece-reglee' }));
 dit('un rituel qui ne doit rien : refusé', 'refus', (g({ rdv: 'r-offert' }) as unknown[])[0]);
 

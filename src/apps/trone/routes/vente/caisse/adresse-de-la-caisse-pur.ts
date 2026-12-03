@@ -19,12 +19,12 @@
 export type DecisionDeLAdresse =
   /** Rien dans l'adresse. */
   | { geste: 'rien' }
-  /** La vente de ce rendez-vous, déjà remplie (`ouvreLeRendezVous`). */
-  | { geste: 'vente-du-rdv'; rdvId: string; clientId: string }
-  /** Le rituel a déjà sa pièce, réglée en partie : son reste s'encaisse dans
-      sa fenêtre, ouverte ici même, jusqu'à ce que la vente sache reprendre
-      une pièce (P9). */
-  | { geste: 'reste-du-rdv'; rdvId: string }
+  /** La vente de ce rendez-vous, déjà remplie (`ouvreLeRendezVous`).
+      `pieceId` : LE RITUEL A DÉJÀ SA PIÈCE, réglée en partie (le tiers d'un
+      Moment, l'acompte monté, un premier versement) : la vente la reprend et
+      inscrit le versement sur elle (Portes, V3, 3 décembre 2026). Elle
+      s'ouvrait avant dans sa fenêtre « Encaisser le rituel ». */
+  | { geste: 'vente-du-rdv'; rdvId: string; clientId: string; pieceId?: string }
   /** Une vente à son nom. */
   | { geste: 'vente-pour'; clientId: string }
   /** Refusé, avec sa phrase. `pieceId` : la pièce à montrer. `attendre` : la
@@ -33,7 +33,9 @@ export type DecisionDeLAdresse =
 
 type RdvLu = { id: string; clientId?: string; branchId?: string; status?: string };
 type ClienteLue = { id: string; branchId?: string; archived?: boolean };
-type PieceLue = { id: string; clientId?: string; branchId?: string; kind?: string; number?: string };
+/** `apptId` : le rendez-vous que la pièce nomme ; `forClientId` : la cliente
+    soignée quand la pièce est au nom du parent payeur (V3). */
+type PieceLue = { id: string; clientId?: string; branchId?: string; kind?: string; number?: string; apptId?: string; forClientId?: string };
 
 export type LecteursDeLAdresse = {
   brancheId: string;
@@ -73,8 +75,10 @@ export function lisLAdresse(
     if (!r.clientId) return { geste: 'refus', dit: 'Ce rendez-vous n’a pas de fiche cliente : ouvrez-le au Calendrier pour la lui donner, puis encaissez.' };
     const p = l.pieceDuRdv(r);
     if (p) {
+      /* RESTE À ZÉRO : le refus d'aujourd'hui, inchangé (un pourboire ou un
+         produit sur la même pièce n'est pas dans ce lot). */
       return Math.round(l.resteDeLaPiece(p)) > 0
-        ? { geste: 'reste-du-rdv', rdvId: r.id }
+        ? { geste: 'vente-du-rdv', rdvId: r.id, clientId: r.clientId, pieceId: p.id }
         : { geste: 'refus', dit: 'Ce rituel est déjà réglé.', pieceId: p.id };
     }
     if (Math.round(l.duDuRdv(r)) <= 0) return { geste: 'refus', dit: 'Ce rituel ne doit rien : il est offert, couvert, ou déjà réglé d’avance.' };

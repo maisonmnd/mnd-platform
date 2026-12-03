@@ -1113,9 +1113,10 @@ export default function Caisse() {
     }
     setRefusDeLAdresse(null);
     oublieLAdresse();
-    if (d.geste === 'vente-du-rdv') ouvreLeRendezVous(d.rdvId, d.clientId);
+    /* Le rituel qui a déjà sa pièce (V3) : sa fenêtre, jusqu'à ce que la vente la reprenne (étape 3). */
+    if (d.geste === 'vente-du-rdv' && d.pieceId) setResteAOuvrir(allAppts.find((a) => a.id === d.rdvId) ?? null);
+    else if (d.geste === 'vente-du-rdv') ouvreLeRendezVous(d.rdvId, d.clientId);
     else if (d.geste === 'vente-pour') { quitteLaVente(); changeDeCliente(d.clientId); setVue('vente'); }
-    else if (d.geste === 'reste-du-rdv') setResteAOuvrir(allAppts.find((a) => a.id === d.rdvId) ?? null);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [rdvDemande, clienteDemandee, pieceDemandee, allAppts, clients, invoices, branch.id]);
   /** UNE LIGNE DE LA JOURNÉE OU DES RESTES passe par la même règle que
