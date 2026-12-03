@@ -38,7 +38,7 @@ import { versementsDuTicket } from '../src/apps/trone/routes/vente/encaissement-
 import { invoiceTotal } from '../src/shared/finance-pur';
 import { ligneDesFraisDeCarte } from '../src/shared/frais-de-carte-pur';
 import {
-  apresLaReservation, avantDeReserver, brouillonDuMtnNote, lAvoirDeLaVente, nomDeLaPieceQuiPorte, pieceDesParts,
+  apresLaReservation, avantDeReserver, brouillonDuMtnNote, familleDeLaVente, lAvoirDeLaVente, nomDeLaPieceQuiPorte, optionDuMoyenDeLaVente, pieceDesParts,
 } from '../src/shared/le-paiement-pur';
 import { versementsDesParts } from '../src/shared/mnd-pay-pur';
 
@@ -197,6 +197,8 @@ dit('II.2 sans avoir, pas de tuile Avoir ; en devise, pas de Mobile money', [['e
   [tuilesOffertes({ avoirXof: 0, enDevise: false }).map((t) => t.id), tuilesOffertes({ avoirXof: 1, enDevise: true }).map((t) => t.id)]);
 
 const LISTE = ['MTN MoMo', 'Moov', 'Celtis', 'Wave', 'Espèces', 'Carte', 'Virement bancaire', 'PayPal', 'Chèque', 'Lien WhatsApp', 'Western Union', 'MoMo Privé', 'KkiaPay'];
+/* Une liste des Paramètres sans aucun moyen MTN (contre-relecture du 3 décembre 2026). */
+const SANS_MTN = ['Espèces', 'Carte', 'Chèque', 'Virement bancaire'];
 const autresEquipe = autresDuComptoir(LISTE, { estDirection: false, mndOn: true, tapGoOuvert: true });
 dit('II.3 Autres, dans l ordre de M03 : Wave, Virement, Zelle, Interac, Revolut, PayPal, les siens, Un autre moyen, FedaPay et Tap & Go',
   ['Wave', 'Virement bancaire', 'Zelle', 'Interac', 'Revolut', 'PayPal', 'Western Union', UN_AUTRE_MOYEN, 'FedaPay', 'Tap & Go'], autresEquipe.map((a) => a.nom));
@@ -376,7 +378,7 @@ const iProuve = CAISSE.indexOf('const m = await prouveLeMtnNote(traceCaisse.momo
 const iVeille = CAISSE.indexOf('setVeille(null);', iProuve);
 const iEcrit = CAISSE.indexOf('setInvoices((prev) => [inv, ...prev]);', iProuve);
 dit('III.19 la Caisse : la famille momo vient du geste ; le reste se prouve APRES la garde de la vente et AVANT d ecrire, pour l identifiant tire d avance', [true, true, true, true],
-  [/: familleDeTraceDuGeste\(\{ methode: pay, tuileDeLaCaisse: pay, methods \}\);/.test(CAISSE), iGarde > 0 && iProuve > iGarde && iVeille > iProuve && iEcrit > iVeille,
+  [/const optionDuPay: OptionDuChoix \| null = optionDuMoyenDeLaVente\(pay, \{ tapGo: tapGoChoisi \}\); const famPay = familleDeLaVente\(pay, optionDuPay, methods\);/.test(CAISSE), iGarde > 0 && iProuve > iGarde && iVeille > iProuve && iEcrit > iVeille,
     /idDuComptant: idDuReste, \.\.\.\(traceDuReste \? \{ trace: traceDuReste \} : \{\}\),/.test(CAISSE), /const \[idDuReste, setIdDuReste\] = useState\(\(\) => `ip-\$\{uid\(\)\}`\);/.test(CAISSE)]);
 dit('III.20 ... la reservation : le pre-controle sur les pieces ET les autres parts, puis le serveur, pour CETTE piece', [true, true, true],
   [/avantDeReserver\(b, \{ pieces: \[pieceDuPaiement, \.\.\.invoices\], sauf: versementId,/.test(CAISSE), /reserveLaReference\(\{ ref: issue\.ref, versementId, pieceId: ticketId, lue: issue\.lue, branchId: branch\.id \}\)/.test(CAISSE),
@@ -393,6 +395,26 @@ dit('III.23 ... les deux pastilles : MoMoPay Maison -> MTN MoMo, le compte perso
 dit('III.24 le champ : la reference ou un mot, le pre-controle sur les pieces et les autres parts, le refus qui nomme, les deux comptes', [true, true, true, true],
   [/referenceDejaPrise\(ref, \[\.\.\.\(autres \? \[autres\] : \[\]\), \.\.\.pieces\]\)/.test(TRACE), /brouillonDuMtnNote\(\{ ref, mot, refDeLaCapture, prise, refusee: refus\?\.raison \?\? null, horsLigne \}\)/.test(TRACE),
     /ditLeRefus\(prise\.ou === 'collecte' \? 'collecte' : 'prise', nom\)/.test(TRACE), /COMPTES_MTN\.map\(\(c\) =>/.test(TRACE)]);
+/* CONTRE-RELECTURE DU 3 DÉCEMBRE 2026 : une liste des Paramètres sans aucun
+   moyen MTN ne fait plus tomber la trace de « Elle l'a déjà envoyé ». */
+{
+  const famille = (methods: readonly string[], compte: 'maison' | 'perso') => {
+    const methode = moyenDeLOption('momopay', { methods, compte }).methode;
+    return familleDeLaVente(methode, optionDuMoyenDeLaVente(methode), methods);
+  };
+  dit('III.26 Elle l a deja envoye demande sa reference ou un mot sur les deux comptes, avec ou sans MTN dans SA liste', [['momo', 'momo'], ['momo', 'momo'], ['MTN MoMo', 'MoMo Privé']],
+    [[famille(LISTE, 'maison'), famille(LISTE, 'perso')], [famille(SANS_MTN, 'maison'), famille(SANS_MTN, 'perso')],
+      [moyenDeLOption('momopay', { methods: SANS_MTN, compte: 'maison' }).methode, moyenDeLOption('momopay', { methods: SANS_MTN, compte: 'perso' }).methode]]);
+  dit('III.27 ... jamais le texte seul : MTN Collection, FedaPay, Tap & Go, Wave, rien ; le cheque et la carte gardent la leur', [null, null, null, null, null, 'cheque', 'carte'],
+    [familleDeLaVente('MTN Collection', 'autre', LISTE), familleDeLaVente('MTN MoMo', 'autre', SANS_MTN), familleDeLaVente('FedaPay', optionDuMoyenDeLaVente('FedaPay'), LISTE),
+      familleDeLaVente('FedaPay', optionDuMoyenDeLaVente('FedaPay', { tapGo: true }), LISTE), familleDeLaVente('Wave', optionDuMoyenDeLaVente('Wave'), SANS_MTN),
+      familleDeLaVente('Chèque', optionDuMoyenDeLaVente('Chèque'), SANS_MTN), familleDeLaVente('Carte', optionDuMoyenDeLaVente('Carte'), SANS_MTN)]);
+  dit('III.28 ... l option qu un moyen allume : MTN et MoMo Prive -> Elle l a deja envoye, le TPE, le terminal, FedaPay ou Tap & Go, rien sans moyen', ['momopay', 'momopay', 'tpeKkiapay', 'terminal', 'fedapay', 'tapgo', 'autre', null],
+    [optionDuMoyenDeLaVente('MTN MoMo'), optionDuMoyenDeLaVente('MoMo Privé'), optionDuMoyenDeLaVente(MOYEN_CARTE_KKIAPAY), optionDuMoyenDeLaVente('Carte'),
+      optionDuMoyenDeLaVente('FedaPay'), optionDuMoyenDeLaVente('FedaPay', { tapGo: true }), optionDuMoyenDeLaVente('Wave'), optionDuMoyenDeLaVente('')]);
+  dit('III.29 la Caisse : une capture MTN ouvre Elle l a deja envoye (MoMoPay Maison) meme sans MTN dans SA liste', true,
+    /const m = l\.moyen === 'mtn' \? moyenDeLOption\('momopay', \{ methods, compte: 'maison' \}\)\.methode : methodeDuMoyenLu\(l\.moyen, methods\);/.test(CAISSE));
+}
 dit('III.25 le refus KkiaPay nomme la piece, lui aussi', true, /Cette référence KkiaPay règle déjà \$\{porte\?\.number \? `la facture \$\{porte\.number\}` : 'une autre pièce'\}/.test(TRACE));
 
 /* ══ IV. LE BLOC DANS LA VENTE (étape 4) ═════════════════════════════════════ */
@@ -413,7 +435,9 @@ dit('IV.4 la vente : ni ce que le serveur pose (V2), ni FedaPay sous Mobile mone
 dit('IV.5 son habitude parmi ce que la vente offre ; un MTN habituel ouvre Mobile money, rien d office (1.2)', [true, true],
   [/\.\.\.autresDeLaVente\.filter\(\(a\) => !a\.panneau\)\.map\(\(a\) => a\.methode\),/.test(CAISSE),
     /if \(!habituel \|\| tuileHabituelle === 'mobile'\) \{ setPay\(''\); setTuileVue\(tuileHabituelle === 'mobile' \? 'mobile' : null\); return; \}/.test(CAISSE)]);
-dit('IV.6 KkiaPay deja recu garde sa trace KkiaPay (1.3)', true, /: pay === methodeDeLaTuile\('kkiapay', methods\) \? 'kkiapay'/.test(CAISSE));
+dit('IV.6 KkiaPay deja recu garde sa trace KkiaPay (1.3)', ['kkiapayRecu', 'kkiapay', 'kkiapay'], [
+  optionDuMoyenDeLaVente(methodeDeLaTuile('kkiapay', LISTE)), familleDeLaVente(methodeDeLaTuile('kkiapay', LISTE), 'kkiapayRecu', LISTE),
+  familleDeLaVente(methodeDeLaTuile('kkiapay', SANS_MTN), optionDuMoyenDeLaVente(methodeDeLaTuile('kkiapay', SANS_MTN)), SANS_MTN)]);
 dit('IV.7 l avoir, une tuile (M12) : posAvoir une seule fois, plafonne au solde ET au reste apres les parts, jamais une part ; le mouvement usage porte la piece (1.5)', [true, true, false, true],
   [/const avoirDeLaVente = lAvoirDeLaVente\(\{ soldeXof: posAvoirBal, aPayerXof, partsXof, saisieStr: avoirStr \}\); const posAvoir = avoirDeLaVente\.prisXof;/.test(CAISSE),
     /if \(t === 'avoir'\) \{ if \(avoirOuvert \|\| posAvoir > 0\) \{ setAvoirOuvert\(false\); setAvoirStr\('0'\); \} else \{ setAvoirOuvert\(true\); setAvoirStr\(String\(avoirMaxXof\)\); \} return; \}/.test(CAISSE),

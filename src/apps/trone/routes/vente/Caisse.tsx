@@ -50,14 +50,14 @@ import { remisesDuPapier } from './pdf-de-la-piece';
 import { moyenHabituel, offreAProposer, renduDeMonnaie } from './caisse-fluide-pur';
 import { ditCeQuiManque, traceAEcrire, traceSuffit, type MomoDeLaTrace, type TraceDuMoyen } from '../../../../shared/trace-du-moyen-pur';
 import { ChampsDeLaTrace, ChampsDuMtnNote } from './TraceDuMoyen';
-import { familleDeTraceDuGeste } from '../../../../shared/reference-mtn-pur';
 import { libereLaReference, reserveLaReference } from '../../../../shared/reference-mtn';
 import {
-  KKIAPAY_RECU, PARTS_QUI_DEBORDENT, apresLaReservation, autresDuComptoir, avantDeReserver, fraisDuMoyen, lAvoirDeLaVente, methodeDeLaTuile, moyenDeLOption, nomDeLaPieceQuiPorte, optionsDeLaVoie,
+  KKIAPAY_RECU, PARTS_QUI_DEBORDENT, apresLaReservation, autresDuComptoir, avantDeReserver, familleDeLaVente, fraisDuMoyen, lAvoirDeLaVente, methodeDeLaTuile, moyenDeLOption, nomDeLaPieceQuiPorte,
+  optionDuMoyenDeLaVente, optionsDeLaVoie,
   peutOffrirLesFrais, pieceDesParts, tuileDuMoyenEcrit, tuilesOffertes, type CompteMtn, type MoyenDesFrais, type OptionDuChoix, type TuileVue,
 } from '../../../../shared/le-paiement-pur';
 import { LePaiement, type OptionDuPaiement } from './LePaiement';
-import { MOYEN_CARTE_KKIAPAY, RAILS, leChoixDuMoyen, type Rail, type Voie } from '../../../../shared/choix-du-moyen-pur';
+import { RAILS, leChoixDuMoyen, type Rail, type Voie } from '../../../../shared/choix-du-moyen-pur';
 import { tauxDe, tauxDuChoix } from '../../../../shared/frais-des-moyens-pur';
 import { NOTE_FRAIS_DE_CARTE, estVersementDeFraisDeCarte, ligneDesFraisDeCarte, tauxDit } from '../../../../shared/frais-de-carte-pur';
 import type { MoyenLu } from '../../../../shared/ia-capture-pur';
@@ -1136,13 +1136,14 @@ export default function Caisse() {
   const partSaisie = Math.max(0, Math.round(Number(partStr) || 0));
   /* LA TRACE (maquette « Chèque et carte ») : un chèque ou une carte ne
      s'encaisse pas sans elle, ni en part ni pour le reste. */
-  /* « Elle l'a déjà envoyé » (P6) : la famille « momo » se tire du GESTE (la
-     tuile d'un compte MTN de la Maison), jamais du texte du moyen. */
-  /* « KkiaPay, déjà reçu » (le QR Chap Chap du comptoir) garde SA trace
-     KkiaPay : son paiement reçu, ou sa référence (revue du lot, 1.3). */
-  const famPay = pay === MND ? null
-    : pay === methodeDeLaTuile('kkiapay', methods) ? 'kkiapay'
-      : familleDeTraceDuGeste({ methode: pay, tuileDeLaCaisse: pay, methods });
+  /** L'option que le moyen écrit porte (le compte MTN se lit sur le moyen). */
+  const optionDuPay: OptionDuChoix | null = optionDuMoyenDeLaVente(pay, { tapGo: tapGoChoisi });
+  /* « Elle l'a déjà envoyé » (P6) : la famille « momo » se tire de l'OPTION
+     touchée (l'un ou l'autre compte MTN de la Maison), jamais du texte du
+     moyen, et quelle que soit SA liste des Paramètres (contre-relecture du
+     3 décembre 2026). « KkiaPay, déjà reçu » (le QR Chap Chap du comptoir)
+     garde SA trace KkiaPay : son paiement reçu, ou sa référence (1.3). */
+  const famPay = familleDeLaVente(pay, optionDuPay, methods);
   const traceDuMoyenOk = !famPay || traceSuffit(famPay, traceCaisse);
   const pieceDuPaiement = useMemo(() => pieceDesParts(ticketId, parts), [ticketId, parts]);
   /** PROUVER « ELLE L'A DÉJÀ ENVOYÉ » pour ce versement : le pré-contrôle
@@ -1234,15 +1235,6 @@ export default function Caisse() {
     voie, telephone: posClient?.phone, montantXof: resteApresParts, sante: { mtn: { ouvert: true, repond: true }, fedapay: { ouvert: true, repond: true } },
     tapGoOuvert: false, plusieursParts: parts.length > 0, enDevise: fxOnEff, aLaMain, taux: tauxDesPhrases, railsDuServeur: false, sansFedaPay: true,
   });
-  /** L'option que le moyen écrit porte (le compte MTN se lit sur le moyen). */
-  const optionDuPay: OptionDuChoix | null = !pay ? null
-    : pay === MND ? (tapGoChoisi ? 'tapgo' : 'fedapay')
-      : pay === MOYEN_CARTE_KKIAPAY ? 'tpeKkiapay'
-        : familleDuMoyen(pay) === 'momo' || familleDuMoyen(pay) === 'momoPrive' ? 'momopay'
-          : familleDuMoyen(pay) === 'kkiapay' ? 'kkiapayRecu'
-            : familleDuMoyen(pay) === 'carte' ? 'terminal'
-              : familleDuMoyen(pay) === 'especes' ? 'especes'
-                : familleDuMoyen(pay) === 'cheque' ? 'cheque' : 'autre';
   const tuileDuMoyen: TuileVue | null = tuileVue ?? (pay ? (pay === MND ? 'autre' : tuileDuMoyenEcrit(pay)) : null);
   const avoirMaxXof = avoirDeLaVente.maxXof;
   /** TOUCHER UNE TUILE (M01). Espèces et Chèque prennent leur moyen ; la
@@ -1319,7 +1311,8 @@ export default function Caisse() {
       pour la direction ; pour l'équipe, la vente reste du jour, et une
       phrase le dit. */
   const lisLaCapture = (l: { montantXof: number; moyen: MoyenLu; jour: string; reference?: string }) => {
-    const m = methodeDuMoyenLu(l.moyen, methods);
+    /* Un MTN lu : « Elle l'a déjà envoyé », MoMoPay Maison, même quand SA liste ne porte aucun moyen MTN. */
+    const m = l.moyen === 'mtn' ? moyenDeLOption('momopay', { methods, compte: 'maison' }).methode : methodeDuMoyenLu(l.moyen, methods);
     if (m) prendsLeMoyen(m, l.moyen === 'mtn' ? 'mobile' : tuileDuMoyenEcrit(m) ?? 'autre');
     if (estDirection) setDateVente(l.jour);
     else setAvisDeLaDate(l.jour && l.jour !== todayIso() ? `La capture date le transfert du ${fmtDateFr(l.jour)} : la vente reste datée d’aujourd’hui, seule la direction change la date.` : null);

@@ -38,12 +38,12 @@ import { CAISSE_MTN_COLLECTION, fraisAjoutesMtn } from './collecte-mtn-pur';
 import { methodeDuMoyenLu, noteDeLaCapture, type MoyenLu } from './ia-capture-pur';
 import { CAISSE_MND_PAY, fraisPour, type MoyenMndPay, type ReglagesMndPay } from './mnd-pay-pur';
 import { CAISSE_EN_LIGNE as CAISSE_KKIAPAY_EN_LIGNE } from './regler-la-seance-pur';
-import type { MomoDeLaTrace, TraceDuMoyen } from './trace-du-moyen-pur';
+import type { FamilleDeTrace, MomoDeLaTrace, TraceDuMoyen } from './trace-du-moyen-pur';
 import type { Cashbox } from './finance';
 import { fraisDeCarteXof, tauxDit } from './frais-de-carte-pur';
 import { tauxDe, tauxFedapayMobile, tauxTapGo, type FraisDesMoyens } from './frais-des-moyens-pur';
 import {
-  NOM_DU_MTN_NOTE, ditCeQuiManqueAuMtnNote, ditLeRefus, lueDe, motPropre, motValide, normaliseLaReference, referenceDejaPrise, referencePlausible, traceMomoAEcrire,
+  NOM_DU_MTN_NOTE, ditCeQuiManqueAuMtnNote, ditLeRefus, estUnCompteMtnDeLaMaison, familleDeTraceDuGeste, lueDe, motPropre, motValide, normaliseLaReference, referenceDejaPrise, referencePlausible, traceMomoAEcrire,
   type DejaPrise, type PieceVue, type VerdictDuServeur,
 } from './reference-mtn-pur';
 import { fmtMoney } from './currency';
@@ -506,6 +506,41 @@ export function moyenDeLOption(option: OptionDuChoix, o: { methods: readonly str
     case 'fedapay': case 'tapgo': return de('mndpay');
     default: return de(tuileDuRail(option));
   }
+}
+
+/** L'OPTION QU'UN MOYEN ÉCRIT ALLUME DANS LA VENTE : la ligne du choix la
+    montre allumée, les frais la lisent. Le moyen n'y est jamais écrit que
+    par un geste (une option touchée, une capture lue, une pastille de
+    compte). `tapGo` : FedaPay ouvert sur Tap & Go sous « Autres ». */
+export function optionDuMoyenDeLaVente(methode: string, o: { tapGo?: boolean } = {}): OptionDuChoix | null {
+  const m = String(methode ?? '');
+  if (!m) return null;
+  if (m === 'FedaPay') return o.tapGo ? 'tapgo' : 'fedapay';
+  if (m === MOYEN_CARTE_KKIAPAY) return 'tpeKkiapay';
+  switch (familleDuMoyen(m)) {
+    case 'momo': case 'momoPrive': return 'momopay';
+    case 'kkiapay': return 'kkiapayRecu';
+    case 'carte': return 'terminal';
+    case 'especes': return 'especes';
+    case 'cheque': return 'cheque';
+    default: return 'autre';
+  }
+}
+
+/** LA TRACE QUE LA VENTE DEMANDE pour le moyen choisi (contre-relecture du
+    3 décembre 2026). « Elle l'a déjà envoyé » demande la référence MTN ou
+    un mot dès que l'OPTION est touchée, sur l'un ou l'autre compte de la
+    Maison, que SA liste des Paramètres porte un moyen MTN ou non : la
+    famille se tirait de la tuile de sa liste, et une liste sans MTN
+    écrivait « MTN MoMo » sans aucune trace (la même capture encaissable
+    deux fois). Le texte « MTN Collection » (Payer par MTN, le serveur) ne
+    demande jamais rien. « KkiaPay, déjà reçu » garde SA trace KkiaPay
+    (revue du lot, 1.3) ; FedaPay et Tap & Go se confirment seuls. */
+export function familleDeLaVente(methode: string, option: OptionDuChoix | null, methods: readonly string[]): FamilleDeTrace | null {
+  if (!methode || option === 'fedapay' || option === 'tapgo') return null;
+  if (methode === methodeDeLaTuile('kkiapay', methods)) return 'kkiapay';
+  const geste = option === 'momopay' && estUnCompteMtnDeLaMaison(methode);
+  return familleDeTraceDuGeste({ methode, aLaMain: geste ? 'momopay' : null, tuileDeLaCaisse: methode, methods });
 }
 
 /* ══ « ELLE L'A DÉJÀ ENVOYÉ » DANS LA VENTE — 3 décembre 2026 ════════════
