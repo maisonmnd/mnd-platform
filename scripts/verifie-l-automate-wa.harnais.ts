@@ -1368,10 +1368,16 @@ const regles: Regle[] = [
       /* DEPUIS LE 3 DÉCEMBRE 2026 (les demandes de l'équipe à Opale) : une
          quatrième, le déplacement que l'équipe demande et confirme, lui aussi
          sous condition `updated_at`, jamais un statut. */
+      /* DEPUIS LE 3 DÉCEMBRE 2026 (lot 3 des demandes de l'équipe) : une
+         cinquième, l'honneur d'un rendez-vous que l'équipe a encaissé et
+         confirmé (`honoreLeRdvEncWa`), sous condition `updated_at` ; son seul
+         statut écrit est « honoré », jamais « annulé ». */
       const ecrituresDesRdv = fonction.match(/\.from\(\s*'appointments'\s*\)\s*\.(?:update|insert|upsert|delete)\(/g) ?? [];
-      const sousCondition = fonction.match(/\.from\('appointments'\)\.update\(\{ data: apres \}\)\s*\.eq\('id', (?:d\.rdvId|r\.id|r\.rdv\.id)\)\.eq\('updated_at', (?:String\(ligne\.updated_at\)|r\.updatedAt|String\(l\.updated_at\)|r\.rdv\.updatedAt)\)/g) ?? [];
-      vrai('whatsapp-automate n ecrit un rendez-vous que pour le deplacer, le reporter ou noter ses places, toujours sous condition updated_at',
-        ecrituresDesRdv.length === 4 && sousCondition.length === 4, [ecrituresDesRdv.length, sousCondition.length]);
+      const sousCondition = fonction.match(/\.from\('appointments'\)\.update\(\{ data: apres \}\)\s*\.eq\('id', (?:d\.rdvId|r\.id|r\.rdv\.id|l\.rdv_id)\)\.eq\('updated_at', (?:String\(ligne\.updated_at\)|r\.updatedAt|String\(l\.updated_at\)|r\.rdv\.updatedAt|row\.updated_at)\)/g) ?? [];
+      vrai('whatsapp-automate n ecrit un rendez-vous que pour le deplacer, le reporter, noter ses places ou l honorer a l encaissement de l equipe, toujours sous condition updated_at',
+        ecrituresDesRdv.length === 5 && sousCondition.length === 5, [ecrituresDesRdv.length, sousCondition.length]);
+      vrai('... et l honneur de l encaissement ne pose que « honore », sur un rendez-vous confirme', /if \(d\.status !== 'confirmé' && d\.status !== 'honoré'\) return false;/.test(fonction)
+        && /\.\.\.\(d\.status !== 'honoré' \? \{ status: 'honoré', honoreAuReglement: \{ le \} \} : \{\}\),/.test(fonction));
       vrai('... et le deplacement ne change jamais le statut', /const apres = \{ \.\.\.reste, date: d\.date, time: d\.time, deplaceLe: maintenant, deplacePar: 'whatsapp'/.test(fonction));
       vrai('... ni celui de l equipe', /const apres = \{\s*\.\.\.reste, date: b\.date, time: b\.time, deplaceLe: maintenant, deplacePar: 'equipe',/.test(fonction));
       const compte = (s: string, x: string): number => s.split(x).length - 1;

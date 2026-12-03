@@ -92,6 +92,7 @@ import { useMndPayRattache } from './useMndPayRattache';
 import { useReglementsEnLigne } from './useReglementsEnLigne';
 import { useLaMainDeGrenat } from './useLaMainDeGrenat';
 import { useLaFinDuRituel } from './useLaFinDuRituel';
+import { useLesEncaissementsDeLEquipe } from './useLesEncaissementsDeLEquipe';
 import { useLectureDesCaptures } from './useLectureDesCaptures';
 import { useLaReleveArrive } from './useLaReleveArrive';
 import { useParrainageVivant } from './useParrainageVivant';
@@ -605,6 +606,8 @@ export default function Shell() {
   useLaMainDeGrenat();
   /* Terminer et régler : elle a terminé elle-même, sa pièce s'écrit ici au tarif de sa tête (sans honorer) ; réglée, les suites de l'honneur se font ici (6 novembre 2026). */
   useLaFinDuRituel();
+  /* L'encaissement par l'équipe (3 décembre 2026, lot 3) : une déclaration faite à Opale sur WhatsApp attend sa pièce, écrite ici au tarif de sa tête (sans honorer). */
+  useLesEncaissementsDeLEquipe();
   /* Les envois programmés (13 novembre 2026) : les appels convertis, les pièces tirées à l'envoi. */
   useLaMainDesEnvoisProgrammes();
   /* Les captures de transfert reçues sur WhatsApp d'une cliente qui doit se lisent seules, par Claude (19 octobre 2026). */

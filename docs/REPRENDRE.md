@@ -2,6 +2,19 @@
 
 État au 15 août 2026. À lire en premier dans une nouvelle session.
 
+## L'ENCAISSEMENT PAR L'ÉQUIPE (LOT 3 DES DEMANDES À OPALE) — 3 décembre 2026. LOT 3a CONSTRUIT : espèces, et MoMo reçu sur le numéro personnel de l'employé. Migration 0271, whatsapp-automate 2026-12-03-d, Trône (useLesEncaissementsDeLEquipe, TPE de poche).
+
+« Awa 22000F espèces dont 2000 pourboire, fini à 11h15 », écrit au numéro de la Maison depuis un numéro de l'équipe.
+- **La lecture** : le même appel à Claude que les lots 1 et 2, geste `encaisser` (montant pourboire compris, moyen, compte, pourboire, remise, référence, fin). L'argent est relu par le code (`encaissementLu`). Le tri d'avant Claude laisse passer un montant et un mot d'argent (`ressembleAUnEncaissement`).
+- **Les moyens** (précision de Yéman et de e3, 3 décembre) : `especes` et `mtn-employe` (le numéro personnel de qui écrit, s'il le dit) sont « à remettre » ; `mtn-momopay` et `mtn-prive` sont l'argent de la Maison (3b, pas encore) ; l'intégration s'inscrit seule (« Je ne vois pas encore ce paiement… »). Le nom « mtn-perso » n'est plus employé : chez e3 il voulait dire MoMo Privé.
+- **Le rendez-vous** : un rendez-vous d'aujourd'hui, confirmé (ou honoré qui doit encore), par le nom et l'heure dite (`leRendezVousDuJourEnc`). Plusieurs : la liste, à réécrire. Déjà réglé : rien.
+- **La pièce** : sans pièce, la déclaration (`encaissements_de_l_equipe`, 0271) attend `a-preparer` ; un poste du Trône ouvert l'écrit au tarif de sa tête (`useLesEncaissementsDeLEquipe`, le ① de useLaFinDuRituel : réserver, `prixAFiger`, `factureAEnvoyer`, `versementsDejaRecus`, puis `prepare_l_encaissement`). La base rappelle whatsapp-automate (`{ geste: 'encaissement-equipe', id }`). Opale attend vingt secondes dans son tour ; sinon « Aucun Trône n'est ouvert… ».
+- **Le récapitulatif** part une fois (`prepare` → `a-confirmer` sous condition), sur le reste lu par le poste (`partageDeLaDeclaration`) : `juste` seulement en 3a ; un écart ou une remise n'inscrit rien et le dit (3c).
+- **Confirmer** (`MND:EQ|E|<déclaration>`, qui a déclaré seulement) : la déclaration passe `a-remettre`, la ligne `tpe_especes` se pose (source `whatsapp`, moyen, `montant_xof` = la note, `pourboire_xof` à part), puis le rendez-vous passe honoré SOUS CONDITION (`finReelle`, `encaissePar`, `honoreAuReglement` pour les suites au Trône). Journal des gestes, alerte à la direction (`/trone/#/tpe-de-poche`). Corriger (`MND:EQ|K|…`) : rien d'inscrit.
+- **La direction** encaisse la ligne au TPE de poche (« Encaisser », « Pas reçu »), comme les espèces d'un TPE ; la ligne dit « remises par X, déclarées sur WhatsApp » et le pourboire à porter à l'étape Pourboire.
+- **Bancs** : verifie-l-encaissement-de-l-equipe (avec `BANC_PGLITE`, la 0271 se joue) ; verifie-les-demandes-de-l-equipe recalé (le geste `encaisser`, le tri).
+- **Reste** : 3c (Pourboire / Erreur, Reste dû / Remise), 3e (ce que voit la direction), 3d (remise hors règle), 3b (MoMo de la Maison, après 0281 de e3). Une déclaration restée `a-preparer` n'expire pas encore à 23 h 59.
+
 ## LES DEMANDES DE L'ÉQUIPE À OPALE — 3 décembre 2026. LOT 1 (DÉPLACER) EN LIGNE : whatsapp-automate v97, 2026-12-03-a @ 05ea266d1. LOT 2 (POSER LE PROCHAIN RENDEZ-VOUS) EN LIGNE : v99, 2026-12-03-b @ 5925d8587. LOT 1b (LA CONFIRMATION À LA NOUVELLE PLACE) EN LIGNE : confirmation-rdv v90 (2026-12-03-a) et whatsapp-automate v100 (2026-12-03-c) @ cfec1006f. Essais par le serveur sur la fiche d essai de la direction, rendez-vous d essai annulés ensuite : la pose du lot 2 (rdv-wa-eq-…, 17 déc. 16 h) a reçu sa confirmation en salle au balayage de 11:10Z ; le déplacement du lot 1b a reçu conf-<rdv>-202612111600 (push et WhatsApp) au balayage de 11:20Z. Ni SQL, ni Trône, ni modèle Meta
 
 **LOT 1b (whatsapp-automate 2026-12-03-c, confirmation-rdv 2026-12-03-a par-dessus la 2026-12-02-a de d6)** :

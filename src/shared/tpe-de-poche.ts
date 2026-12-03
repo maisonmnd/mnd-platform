@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useState } from 'react';
 import { supabase } from './supabase';
-import { jourDuTpe, type LigneDeLAutreMontant, type LigneDesEspeces, type LigneDuTpe } from './tpe-de-poche-pur';
+import { jourDuTpe, type LigneDeLAutreMontant, type LigneDesEspecesVue, type LigneDuTpe } from './tpe-de-poche-pur';
 
 /* ══ LE TPE DE POCHE, CÔTÉ TRÔNE — 25 novembre 2026 ══════════════════════
    La direction lit la table `tpe_de_poche` (RLS `est_direction`, 0246) et
@@ -53,15 +53,15 @@ export function useLesTpe(branchId: string): { lignes: LigneDuTpe[]; lu: boolean
 /** LES ESPÈCES DES TPE (lot 2, 26 novembre 2026) : celles encore à remettre,
     et celles du jour déjà traitées. La table se lit (RLS `est_direction`,
     0247) ; elle ne s'écrit que par la fonction. */
-export function useLesEspeces(branchId: string): { lignes: LigneDesEspeces[]; lu: boolean; erreur: boolean; relis: () => void } {
-  const [etat, setEtat] = useState<{ lignes: LigneDesEspeces[]; lu: boolean; erreur: boolean }>({ lignes: [], lu: false, erreur: false });
+export function useLesEspeces(branchId: string): { lignes: LigneDesEspecesVue[]; lu: boolean; erreur: boolean; relis: () => void } {
+  const [etat, setEtat] = useState<{ lignes: LigneDesEspecesVue[]; lu: boolean; erreur: boolean }>({ lignes: [], lu: false, erreur: false });
   const relis = useCallback(() => {
     if (!supabase || !branchId) return;
     const debut = `${jourDuTpe(Date.now())}T00:00:00+01:00`;
     void supabase.from('tpe_especes').select('*').eq('branch_id', branchId).or(`statut.eq.a-remettre,declare_le.gte.${debut}`)
       .order('declare_le', { ascending: false }).limit(200).then(({ data, error }) => {
         if (error) { setEtat((e) => ({ ...e, lu: true, erreur: true })); return; }
-        setEtat({ lignes: (data ?? []) as LigneDesEspeces[], lu: true, erreur: false });
+        setEtat({ lignes: (data ?? []) as LigneDesEspecesVue[], lu: true, erreur: false });
       });
   }, [branchId]);
   useEffect(() => {

@@ -460,8 +460,10 @@ const controles = [
   {
     dit: 'lot 2 : l ecran de la direction encaisse les especes par l ecran habituel, puis les marque reçues',
     /* Depuis le 2 décembre 2026 (Portes du paiement, P2), l'écran arrive en
-       espèces, au montant déclaré, avec le téléphone dans la note. */
-    ok: (s) => /<PayAppointmentModal\s+appt=\{encaisse\.rdv\}[\s\S]{0,400}?especesRemises=\{\{\s*montantXof: Math\.max\(0, Math\.round\(Number\(encaisse\.ligne\.montant_xof\) \|\| 0\)\),\s*note: `Espèces remises par \$\{encaisse\.ligne\.nom\}, reçues sur son TPE[\s\S]{0,200}?\}\}\s*onEncaisse=\{\(\) => \{ void marqueRecue\(encaisse\.ligne\); \}\}/.test(s.trone)
+       espèces, au montant déclaré, avec le téléphone dans la note. Depuis le
+       3 décembre (lot 3 des demandes de l'équipe), une déclaration faite sur
+       WhatsApp a sa propre note, avant celle du TPE. */
+    ok: (s) => /<PayAppointmentModal\s+appt=\{encaisse\.rdv\}[\s\S]{0,400}?especesRemises=\{\{\s*montantXof: Math\.max\(0, Math\.round\(Number\(encaisse\.ligne\.montant_xof\) \|\| 0\)\),\s*note: encaisse\.ligne\.source === 'whatsapp'[\s\S]{0,600}?: `Espèces remises par \$\{encaisse\.ligne\.nom\}, reçues sur son TPE[\s\S]{0,200}?\}\}\s*onEncaisse=\{\(\) => \{ void marqueRecue\(encaisse\.ligne\); \}\}/.test(s.trone)
       && /gesteDuTpe\('especes-traitees', \{ id: l\.id, statut: 'recue' \}\)/.test(s.trone)
       && /gesteDuTpe\('especes-permises', \{ branchId: branch\.id, membreId: m\.id, oui \}\)/.test(s.trone)
       && !/from\('tpe_especes'\)\.(update|insert|upsert|delete)/.test(s.trone + s.magasin),

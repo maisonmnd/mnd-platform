@@ -99,7 +99,7 @@ export function ressembleAUneDemande(texte: unknown): boolean {
   return (rdv && (verbe || heure || jour)) || (verbe && heure && jour);
 }
 
-export type GesteDeLaDemande = 'deplacer' | 'poser' | 'aucune';
+export type GesteDeLaDemande = 'deplacer' | 'poser' | 'encaisser' | 'aucune';
 export type DemandeLue = {
   geste: GesteDeLaDemande;
   /** Le nom tel qu'écrit, sans civilité ; vide quand le message ne le dit pas. */
@@ -140,7 +140,7 @@ export function heureValideDem(s: unknown): string | undefined {
 export function demandeLue(brut: unknown): DemandeLue | null {
   if (!brut || typeof brut !== 'object' || Array.isArray(brut)) return null;
   const b = brut as Record<string, unknown>;
-  const geste: GesteDeLaDemande = b.geste === 'deplacer' || b.geste === 'poser' ? b.geste : 'aucune';
+  const geste: GesteDeLaDemande = b.geste === 'deplacer' || b.geste === 'poser' || b.geste === 'encaisser' ? b.geste : 'aucune';
   const cliente = String(b.cliente ?? '').replace(/\s+/g, ' ').trim().slice(0, 60);
   const out: DemandeLue = { geste, cliente };
   const dd = dateValideDem(b.depuisDate);
@@ -239,6 +239,9 @@ export const CONSIGNE_DE_LA_DEMANDE = [
   'Tu lis le message qu’une personne de l’équipe de la Maison MND (soin de locks, Cotonou) envoie à l’assistant de la Maison. Tu ne réponds rien : tu appelles l’outil `lire_la_demande`, une seule fois.',
   'geste « deplacer » : elle demande de changer le jour ou l’heure (ou les deux) d’un rendez-vous existant d’une cliente.',
   'geste « poser » : elle demande de poser un NOUVEAU rendez-vous pour une cliente (le prochain rendez-vous, un rendez-vous à réserver). Un message qui dit aussi un paiement (« 20000F Momo ») et un prochain rendez-vous est « poser » : lis seulement la partie du prochain rendez-vous.',
+  'geste « encaisser » : elle dit qu’une cliente a réglé son rendez-vous d’aujourd’hui (un montant, et souvent un moyen : espèces, MoMo, le lien). S’il dit aussi un prochain rendez-vous, c’est « poser ».',
+  'Pour « encaisser » : montantXof, tout l’argent reçu, pourboire compris, en francs (« 22000F », « 22 000 », « 22k » → 22000) ; pourboireXof, le pourboire dit ; remiseXof (en francs) ou remisePct (en pourcentage), la remise dite ; finHeure, l’heure de fin dite (« fini à 11h15 » → 11:15) ; depuisHeure, l’heure du rendez-vous si elle est dite (« le RDV de 8h30 ») ; reference, la référence de la transaction MTN ou le nom de l’expéditrice, s’ils sont dits.',
+  'moyen : « especes » (espèces, cash, liquide) ; « momo » (MoMo, MTN, mobile money, sur le MoMoPay ou le compte de la Maison) ; « momo-employe » (envoyé sur le numéro personnel de qui écrit : « sur mon numéro », « sur mon MoMo ») ; « lien » (payé par le lien de règlement ou la demande de paiement de la Maison) ; « inconnu » si rien n’est dit. compte : « momopay » (MoMoPay, le code marchand) ou « momo-prive » (MoMo Privé), vide sinon.',
   'geste « aucune » : tout le reste. Une conversation, une question, un message sans demande. Un rendez-vous de la personne elle-même (« mon rendez-vous », « je voudrais venir ») est « aucune ».',
   'cliente : le nom de la cliente tel qu’il est écrit (prénom, nom, ou les deux), sans civilité (ni Mme, ni M.). Vide si le message ne nomme personne.',
   'depuisDate et depuisHeure : le jour et l’heure ACTUELS du rendez-vous à déplacer, seulement si le message les dit (« le RDV de vendredi 10 h »).',
@@ -255,13 +258,21 @@ export const OUTIL_DE_LA_DEMANDE = {
   input_schema: {
     type: 'object',
     properties: {
-      geste: { type: 'string', enum: ['deplacer', 'poser', 'aucune'] },
+      geste: { type: 'string', enum: ['deplacer', 'poser', 'encaisser', 'aucune'] },
       cliente: { type: 'string', description: 'Le nom de la cliente tel qu’écrit, sans civilité ; vide si personne n’est nommé.' },
       depuisDate: { type: 'string', description: 'AAAA-MM-JJ : le jour actuel du rendez-vous, s’il est dit.' },
       depuisHeure: { type: 'string', description: 'HH:MM : l’heure actuelle du rendez-vous, si elle est dite.' },
       versDate: { type: 'string', description: 'AAAA-MM-JJ : le nouveau jour.' },
       versHeure: { type: 'string', description: 'HH:MM : la nouvelle heure.' },
       rituel: { type: 'string', description: 'La prestation nommée pour un nouveau rendez-vous, telle qu’écrite.' },
+      montantXof: { type: 'number', description: 'Encaisser : tout l’argent reçu, pourboire compris, en francs.' },
+      moyen: { type: 'string', enum: ['especes', 'momo', 'momo-employe', 'lien', 'inconnu'] },
+      compte: { type: 'string', enum: ['momopay', 'momo-prive', ''] },
+      pourboireXof: { type: 'number', description: 'Encaisser : le pourboire dit, compris dans le montant.' },
+      remiseXof: { type: 'number', description: 'Encaisser : la remise dite en francs.' },
+      remisePct: { type: 'number', description: 'Encaisser : la remise dite en pourcentage.' },
+      reference: { type: 'string', description: 'Encaisser : la référence MTN, ou le nom de l’expéditrice.' },
+      finHeure: { type: 'string', description: 'Encaisser : HH:MM, l’heure de fin dite.' },
     },
     required: ['geste', 'cliente'],
   },

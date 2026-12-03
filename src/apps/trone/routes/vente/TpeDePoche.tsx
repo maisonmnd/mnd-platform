@@ -6,7 +6,7 @@ import { fmtMoney } from '../../../../shared/currency';
 import { useBranch } from '../../../../shared/branches';
 import { useAppointments, type Appointment } from '../../../../shared/agenda';
 import { prenomDUsage } from '../../../../shared/civilite';
-import { CHEMIN_DU_TERMINAL, adresseDActivation, codeDuTpeDit, etatDeLAutreMontant, etatDuTpe, jourDuTpe, motifDit, type EtatDeLAutreMontant, type EtatDuTpe, type LigneDesEspeces, type LigneDuTpe, type MarqueDuTpe } from '../../../../shared/tpe-de-poche-pur';
+import { CHEMIN_DU_TERMINAL, adresseDActivation, codeDuTpeDit, etatDeLAutreMontant, etatDuTpe, jourDuTpe, motifDit, provenanceDesEspeces, type EtatDeLAutreMontant, type EtatDuTpe, type LigneDesEspeces, type LigneDesEspecesVue, type LigneDuTpe, type MarqueDuTpe } from '../../../../shared/tpe-de-poche-pur';
 import { gesteDuTpe, useLesAutres, useLesEspeces, useLesTpe } from '../../../../shared/tpe-de-poche';
 import { useInvoices } from '../../../../shared/finance';
 import { refsDejaPrises } from '../../../../shared/tpe-kkiapay-pur';
@@ -76,7 +76,7 @@ export default function TpeDePoche() {
   const autres = useLesAutres(branch.id);
   const [pieces] = useInvoices();
   const refsPrises = useMemo(() => refsDejaPrises(pieces), [pieces]);
-  const [encaisse, setEncaisse] = useState<{ ligne: LigneDesEspeces; rdv: Appointment } | null>(null);
+  const [encaisse, setEncaisse] = useState<{ ligne: LigneDesEspecesVue; rdv: Appointment } | null>(null);
   const [refus, setRefus] = useState<string | null>(null);
   const [code, setCode] = useState<CodeAffiche | null>(null);
   const [enCours, setEnCours] = useState<string | null>(null);
@@ -258,7 +258,7 @@ export default function TpeDePoche() {
                 <span style={{ fontSize: 12.5, color: 'var(--ink-soft)' }}>{jourEtHeureDe(e.declare_le)}</span>
                 <span style={{ minWidth: 0, display: 'grid' }}>
                   <b style={{ fontWeight: 500 }}>{e.prenom || 'Cliente'}</b>
-                  <span style={{ fontSize: 12, color: 'var(--ink-soft)' }}>{e.prestations ? `${e.prestations} · ` : ''}reçues par {e.nom}, sur son TPE</span>
+                  <span style={{ fontSize: 12, color: 'var(--ink-soft)' }}>{e.prestations ? `${e.prestations} · ` : ''}{provenanceDesEspeces(e)}{(Number(e.pourboire_xof) || 0) > 0 ? ` · pourboire de ${fmtMoney(Number(e.pourboire_xof) || 0, currency)} en plus` : ''}</span>
                 </span>
                 <span style={{ display: 'grid', justifyItems: 'end', gap: 6 }}>
                   <b style={{ fontFamily: 'var(--font-serif)', fontWeight: 400, fontSize: 19 }}>{fmtMoney(Number(e.montant_xof) || 0, currency)}</b>
@@ -350,7 +350,9 @@ export default function TpeDePoche() {
              l'argent ; la note reste sur le versement. */
           especesRemises={{
             montantXof: Math.max(0, Math.round(Number(encaisse.ligne.montant_xof) || 0)),
-            note: `Espèces remises par ${encaisse.ligne.nom}, reçues sur son TPE${(() => { const t = ligneDe(encaisse.ligne.membre_id)?.appareil_nom; return t ? ` (${t})` : ''; })()}`,
+            note: encaisse.ligne.source === 'whatsapp'
+              ? `${encaisse.ligne.moyen === 'mtn-employe' ? `MoMo reçu sur le numéro de ${encaisse.ligne.nom}` : `Espèces remises par ${encaisse.ligne.nom}`}, déclaré sur WhatsApp${(Number(encaisse.ligne.pourboire_xof) || 0) > 0 ? ` ; pourboire de ${fmtMoney(Number(encaisse.ligne.pourboire_xof) || 0, currency)} remis aussi, à porter à l’étape Pourboire` : ''}`
+              : `Espèces remises par ${encaisse.ligne.nom}, reçues sur son TPE${(() => { const t = ligneDe(encaisse.ligne.membre_id)?.appareil_nom; return t ? ` (${t})` : ''; })()}`,
           }}
           onEncaisse={() => { void marqueRecue(encaisse.ligne); }}
           onClose={() => { setEncaisse(null); especes.relis(); }}

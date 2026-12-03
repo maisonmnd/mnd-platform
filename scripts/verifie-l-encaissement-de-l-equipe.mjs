@@ -1,0 +1,128 @@
+import { build } from 'esbuild';
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import path from 'node:path';
+import { spawnSync } from 'node:child_process';
+
+/* L'ENCAISSEMENT PAR L'EQUIPE, EPROUVE (3 decembre 2026, lot 3 des demandes
+   de l'equipe a Opale). `node scripts/verifie-l-encaissement-de-l-equipe.mjs`
+   lance le harnais ; `--prouve` le relance sur chaque panne ci-dessous, et
+   chaque panne doit le faire crier. Les pannes vivent dans la memoire du
+   bundle (un greffon d'esbuild remplace le texte lu) ou dans une copie hors
+   du depot pour les fichiers que le harnais LIT : rien de l'arbre partage ne
+   bouge. Avec BANC_PGLITE, la 0271 se joue (et ses pannes crient). */
+
+const racine = path.resolve(import.meta.dirname, '..');
+const PUR = 'src/shared/encaissement-de-l-equipe-pur.ts';
+const FN = 'supabase/functions/whatsapp-automate/index.ts';
+const POSTE = 'src/apps/trone/shell/useLesEncaissementsDeLEquipe.ts';
+const SQL = 'supabase/migrations/0271_l_encaissement_de_l_equipe.sql';
+
+const PANNES = [
+  { nom: 'un moyen inconnu se lit', fichier: PUR, r: [["  const moyen: MoyenDitEnc = moyens.includes(b.moyen as MoyenDitEnc) ? (b.moyen as MoyenDitEnc) : 'inconnu';", '  const moyen = String(b.moyen) as MoyenDitEnc;']] },
+  { nom: 'un montant negatif se lit', fichier: PUR, r: [['  return Number.isFinite(n) && n > 0 ? Math.round(n) : 0;', '  return Number.isFinite(n) ? Math.round(n) : 0;']] },
+  { nom: 'bonjour coute un appel', fichier: PUR, r: [['  return (montant || francs) && (argent || francs);', '  return true;']] },
+  { nom: 'un annule s encaisse', fichier: PUR, r: [["  let vus = o.rdvs.filter((r) => r.status === 'confirmé' || r.status === 'honoré');", '  let vus = [...o.rdvs];']] },
+  { nom: 'un honore passe devant un confirme', fichier: PUR, r: [["  if (vus.some((r) => r.status === 'confirmé')) vus = vus.filter((r) => r.status === 'confirmé');\n", '']] },
+  { nom: 'toutes les notes gardees', fichier: PUR, r: [['    vus = notes.filter((x) => x.n === meilleure).map((x) => x.r);', '    vus = notes.map((x) => x.r);']] },
+  { nom: 'sans nom ni heure, tout le jour', fichier: PUR, r: [["  } else {\n    return { genre: 'introuvable' };\n  }", '  } else {\n  }']] },
+  { nom: 'une piece annulee compte', fichier: PUR, r: [["(p.kind ?? 'facture') === 'facture' && p.status !== 'annulée');", "(p.kind ?? 'facture') === 'facture');"]] },
+  { nom: 'le reste oublie la remise globale en francs', fichier: PUR, r: [['(1 - nombreEnc(p.globalDiscountPct) / 100)) - nombreEnc(p.globalDiscountXof));', '(1 - nombreEnc(p.globalDiscountPct) / 100)));']] },
+  { nom: 'deja regle passe', fichier: PUR, r: [["  if (reste <= 0) return { cas: 'deja-regle' };\n", '']] },
+  { nom: 'le plafond en francs oublie', fichier: PUR, r: [['    if (o.remisePct > plafondPct || remiseXof > plafondXof) return', '    if (o.remisePct > plafondPct) return']] },
+  { nom: 'une seconde remise passe', fichier: PUR, r: [["    if (o.remiseDejaLa) return { cas: 'remise-a-la-direction', remiseXof, plafondXof, pourquoi: 'deja-une-remise' };\n", '']] },
+  { nom: 'le pourboire compte dans la note', fichier: PUR, r: [['  const noteXof = Math.max(0, Math.round(o.montantXof) - pourboireXof);', '  const noteXof = Math.max(0, Math.round(o.montantXof));']] },
+  { nom: 'une remise possible au-dela de la moitie', fichier: PUR, r: [['remisePossible: remiseXof === 0 && !o.remiseDejaLa && ecartXof <= plafondXof };', 'remisePossible: remiseXof === 0 && !o.remiseDejaLa };']] },
+  { nom: 'le MoMo de la Maison a remettre', fichier: PUR, r: [["(m === 'especes' ? 'especes' : m === 'momo-employe' ? 'mtn-employe' : null);", "(m === 'especes' ? 'especes' : m === 'momo-employe' || m === 'momo' ? 'mtn-employe' : null);"]] },
+  { nom: 'un bouton sans prefixe enc', fichier: PUR, r: [['const ID_DE_L_ENC = /^enc-[A-Za-z0-9_.:-]{1,160}$/;', 'const ID_DE_L_ENC = /^.{1,160}$/;']] },
+  { nom: 'une reservation fraiche se reprend', fichier: PUR, r: [['  return !Number.isFinite(t) || maintenantMs - t >= ATTENTE_DU_POSTE_MS;', '  return true;']] },
+  { nom: 'le recapitulatif oublie le pourboire', fichier: PUR, r: [['    ...(o.pourboireXof > 0 ? [`· pourboire : ${francsEnc(o.pourboireXof)} ;`] : []),\n', '']] },
+  { nom: 'le tri ne laisse pas passer l encaissement', fichier: FN, r: [['if (boutons.length === 0 && !ressembleAUneDemande(texte) && !ressembleAUnEncaissement(texte)) return null;', 'if (boutons.length === 0 && !ressembleAUneDemande(texte)) return null;']] },
+  { nom: 'le recapitulatif sans condition', fichier: FN, r: [["  if (!(await avanceLEncWa(sb, id, l.etat, 'a-confirmer'))) return { pris: true };\n", "  await avanceLEncWa(sb, id, l.etat, 'a-confirmer');\n"]] },
+  { nom: 'avancer sans condition', fichier: FN, r: [[".eq('id', id).eq('etat', de).select('id');", ".eq('id', id).select('id');"]] },
+  { nom: 'Confirmer ecrit sans prendre la declaration', fichier: FN, r: [["  if (!(await avanceLEncWa(c.sb, l.id, 'a-confirmer', 'a-remettre'))) return await dit(TEXTE_PLUS_A_CONFIRMER_ENC);\n", '']] },
+  { nom: 'la ligne passe pour une ligne du TPE', fichier: FN, r: [["statut: 'a-remettre', source: 'whatsapp', moyen,", "statut: 'a-remettre', moyen,"]] },
+  { nom: 'le pourboire monte sur la piece', fichier: FN, r: [['montant_xof: noteXof, pourboire_xof: pourboireXof,', 'montant_xof: montantXof, pourboire_xof: pourboireXof,']] },
+  { nom: 'l honneur sans condition', fichier: FN, r: [[".eq('id', l.rdv_id).eq('updated_at', row.updated_at).select('id');", ".eq('id', l.rdv_id).select('id');"]] },
+  { nom: 'un annule s honore', fichier: FN, r: [["if (d.status !== 'confirmé' && d.status !== 'honoré') return false;", 'if (false) return false;']] },
+  { nom: 'un autre numero confirme', fichier: FN, r: [['cleWa(l.numero) !== cleWa(c.o.numero) || l.staff_id !== c.qui.staffId', 'false']] },
+  { nom: 'le lien s inscrit a la main', fichier: FN, r: [["  if (enc.moyen === 'lien') return await dit(TEXTE_LIEN_PAS_VU_ENC);\n", '']] },
+  { nom: 'la declaration honore deja', fichier: FN, r: [["  dis('encaissement · declare', { avecPiece: !!piece, moyen });", "  dis('encaissement · declare', { avecPiece: !!piece, moyen }); void honoreLeRdvEncWa;"]] },
+  { nom: 'la copie derive', fichier: FN, r: [['export const PLAFOND_DE_LA_REMISE_PCT = 50;', 'export const PLAFOND_DE_LA_REMISE_PCT = 60;']] },
+  { nom: 'la direction n est pas alertee', fichier: FN, r: [['  return { pris: true, alerte: alerteDeLEncaissementEnc(', '  return { pris: true, sansAlerte: alerteDeLEncaissementEnc(']] },
+  { nom: 'le rappel de la base se perd', fichier: FN, r: [["  if (corps.geste === 'encaissement-equipe') {", "  if (corps.geste === 'encaissement-equipe' && numero.length < 0) {"]] },
+  { nom: 'le poste ecrit sans reserver', fichier: POSTE, r: [["sb.rpc('reserve_l_encaissement', { p_id: l.id })", 'Promise.resolve({ data: true, error: null })']] },
+  { nom: 'le poste honore', fichier: POSTE, r: [['(x.id === a.id ? { ...x, ...prixAFiger(x, byId) } : x)', "(x.id === a.id ? { ...x, ...prixAFiger(x, byId), status: 'honoré' as const } : x)"]] },
+  { nom: 'deux declarations ouvertes', fichier: SQL, r: [['create unique index if not exists encaissements_de_l_equipe_un_ouvert', 'create index if not exists encaissements_de_l_equipe_un_ouvert']] },
+  { nom: 'la reprise sans attendre', fichier: SQL, r: [["     and (reserve_le is null or reserve_le < now() - interval '90 seconds');", '     and true;']] },
+  { nom: 'preparer sans reserver', fichier: SQL, r: [["   where id = p_id and etat = 'a-preparer' and reserve_le is not null;", "   where id = p_id and etat = 'a-preparer';"]] },
+  { nom: 'le rappel oublie la piece', fichier: SQL, r: [["new.etat in ('prepare', 'geste-pose') then", "new.etat in ('geste-pose') then"]] },
+  { nom: 'l equipe ecrit la table', fichier: SQL, r: [['revoke insert, update, delete on public.encaissements_de_l_equipe from anon, authenticated;\n', '']] },
+  { nom: 'anon reserve', fichier: SQL, r: [['revoke execute on function public.reserve_l_encaissement(text) from public, anon;\n', '']] },
+  { nom: 'hors du personnel, on reserve', fichier: SQL, r: [['  if not coalesce(public.is_staff(), false) then', '  if false then']] },
+];
+
+const lisLF = (rel) => readFileSync(path.join(racine, rel), 'utf8').replace(/\r\n/g, '\n');
+const applique = (panne) => {
+  let t = lisLF(panne.fichier);
+  for (const [avant, apres] of panne.r) {
+    if (!t.includes(avant)) throw new Error(`panne introuvable : ${panne.nom} (${avant.slice(0, 60)})`);
+    t = t.replace(avant, () => apres);
+  }
+  return t;
+};
+
+const lance = async (panne) => {
+  const dossier = mkdtempSync(path.join(tmpdir(), 'verifie-encaissement-equipe-'));
+  const sortie = path.join(dossier, 'harnais.mjs');
+  try {
+    const texte = panne ? applique(panne) : null;
+    const cible = panne ? path.normalize(path.join(racine, panne.fichier)) : null;
+    const greffon = {
+      name: 'panne',
+      setup(b) {
+        if (!panne) return;
+        b.onLoad({ filter: /\.(ts|tsx)$/ }, (args) => {
+          if (path.normalize(args.path) !== cible) return undefined;
+          return { contents: texte, loader: args.path.endsWith('.tsx') ? 'tsx' : 'ts' };
+        });
+      },
+    };
+    await build({
+      entryPoints: [path.join(racine, 'scripts/verifie-l-encaissement-de-l-equipe.harnais.ts')],
+      bundle: true, format: 'esm', platform: 'node', outfile: sortie, logLevel: 'error', plugins: [greffon],
+    });
+    const env = { ...process.env };
+    delete env.ENC_PANNE_FICHIER;
+    delete env.ENC_PANNE_COPIE;
+    if (panne) {
+      const copie = path.join(dossier, 'copie', panne.fichier);
+      mkdirSync(path.dirname(copie), { recursive: true });
+      writeFileSync(copie, texte);
+      env.ENC_PANNE_FICHIER = panne.fichier;
+      env.ENC_PANNE_COPIE = copie;
+    }
+    return spawnSync(process.execPath, [sortie], { cwd: racine, env, encoding: 'utf8' });
+  } finally {
+    setTimeout(() => rmSync(dossier, { recursive: true, force: true }), 0);
+  }
+};
+
+const prouve = process.argv.includes('--prouve');
+const net = await lance(null);
+process.stdout.write(net.stdout);
+if (net.status !== 0) { process.stderr.write(net.stderr); process.exit(1); }
+if (prouve) {
+  let muettes = 0;
+  for (const p of PANNES) {
+    let r;
+    try { r = await lance(p); } catch (e) { console.log(`INTROUVABLE ${p.nom} : ${String(e?.message ?? e).slice(0, 120)}`); muettes++; continue; }
+    const epreuve = (r.stdout ?? '').split('\n').find((l) => l.startsWith('ECHEC'));
+    const crie = r.status !== 0 && !!epreuve;
+    if (!crie) muettes++;
+    const chute = String(r.stderr ?? '').split(/\r?\n/).find((l) => /Error/.test(l))?.trim().slice(0, 140) ?? '';
+    console.log(`${crie ? 'CRIE ' : 'MUETTE'} ${p.nom}${epreuve ? `  (${epreuve.slice(6).split(' -> ')[0].trim()})` : r.status !== 0 ? `  (le harnais tombe : ${chute})` : ''}`);
+  }
+  if (muettes) { console.log(`\n${muettes} panne(s) muette(s) : le banc ne voit pas tout.`); process.exit(1); }
+  console.log(`\nLes ${PANNES.length} pannes crient.`);
+}

@@ -125,6 +125,8 @@ export const COPIES = [
   { bloc: 'demandes-de-l-equipe', source: 'src/shared/demandes-de-l-equipe-pur.ts', cibles: ['supabase/functions/whatsapp-automate/index.ts'] },
   /* Lot 1b : le rendez-vous déplacé par l'équipe se confirme à sa nouvelle place, dans confirmation-rdv. */
   { bloc: 'confirmation-du-deplacement', source: 'src/shared/demandes-de-l-equipe-pur.ts', cibles: ['supabase/functions/confirmation-rdv/index.ts'] },
+  /* Lot 3 : l'encaissement par l'équipe (la lecture de l'argent, le rendez-vous du jour, le partage sur le reste de la pièce, les boutons, les mots), dans whatsapp-automate. */
+  { bloc: 'encaissement-de-l-equipe', source: 'src/shared/encaissement-de-l-equipe-pur.ts', cibles: ['supabase/functions/whatsapp-automate/index.ts'] },
 ];
 
 const lf = (s) => s.replace(/\r\n/g, '\n');

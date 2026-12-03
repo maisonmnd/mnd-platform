@@ -331,3 +331,23 @@ export function etatDeLAutreMontant(
   if (l.statut === 'abandonnee') return { etat: 'abandonnee' };
   return { etat: 'en-cours' };
 }
+
+/* ── LES ESPÈCES DÉCLARÉES SUR WHATSAPP (3 décembre 2026, lot 3 des demandes
+   de l'équipe à Opale, 0271) : hors du bloc recopié dans la fonction
+   `tpe-de-poche`, qui ne les lit pas. */
+export type LigneDesEspecesVue = LigneDesEspeces & {
+  /** D'où vient la déclaration : le TPE, ou WhatsApp. */
+  source?: 'tpe' | 'whatsapp' | null;
+  /** Espèces, ou un MoMo reçu sur le numéro personnel de l'employé. */
+  moyen?: 'especes' | 'mtn-employe' | null;
+  /** Le pourboire remis avec, en plus du montant de la pièce. */
+  pourboire_xof?: number | null;
+};
+
+/** QUI A REMIS, ET COMMENT : « reçues par Awa, sur son TPE », « remises par
+    Awa, déclarées sur WhatsApp », « MoMo reçu sur le numéro d'Awa, déclaré
+    sur WhatsApp ». */
+export function provenanceDesEspeces(e: Pick<LigneDesEspecesVue, 'nom' | 'source' | 'moyen'>): string {
+  if (e.source !== 'whatsapp') return `reçues par ${e.nom}, sur son TPE`;
+  return e.moyen === 'mtn-employe' ? `MoMo reçu sur le numéro de ${e.nom}, déclaré sur WhatsApp` : `remises par ${e.nom}, déclarées sur WhatsApp`;
+}

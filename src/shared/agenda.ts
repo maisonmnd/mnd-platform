@@ -511,6 +511,12 @@ export type Appointment = {
       terminé est soldée. Les suites (points, stock, mission) se font au
       Trône, par un seul poste, qui réserve `suitesLe`, comme pour Grenat. */
   honoreAuReglement?: MarqueDeLHonneur;
+  /** LA FIN RÉELLE DU RITUEL (3 décembre 2026, lot 3 des demandes de
+      l'équipe) : l'heure dite par l'équipe sur WhatsApp (« fini à 11h15 »),
+      sinon celle de son message. */
+  finReelle?: { le: string; dite?: string };
+  /** QUI L'A ENCAISSÉ PAR WHATSAPP : le membre, sa déclaration, l'instant. */
+  encaissePar?: { staffId: string; prenom: string; demande: string; le: string };
   /** Une trace d'avant le 6 novembre 2026 (« la séance rendue ») : plus rien
       ne la lit, il n'y a plus de séance manquée à rendre. */
   rendue?: { le: string; motif: string; par?: string };

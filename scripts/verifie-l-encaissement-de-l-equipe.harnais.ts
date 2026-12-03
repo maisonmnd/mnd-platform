@@ -1,0 +1,360 @@
+/* L'ENCAISSEMENT PAR L'EQUIPE, EPROUVE — 3 decembre 2026 (lot 3 des
+   demandes de l'equipe a Opale).
+   `node scripts/verifie-l-encaissement-de-l-equipe.mjs` ; `--prouve` remet
+   chaque panne et chacune doit faire crier une epreuve. Avec BANC_PGLITE
+   (un dossier qui porte node_modules/@electric-sql/pglite), la 0271 se joue.
+
+     A. LA LECTURE de l'argent, relue ;
+     B. LE TRI d'avant Claude ;
+     C. LE RENDEZ-VOUS du jour ;
+     D. LA PIECE et son reste (jumeau de resteDeLaPieceDeLaFin) ;
+     E. LE PARTAGE : juste, surplus, manque, remise a 50 %, une seule, deja regle ;
+     F. LES BOUTONS sans etat ;
+     G. LES MOTS ;
+     H. LE POSTE qui prepare ;
+     I. LA LETTRE : la copie, la fonction, le poste, le TPE de poche ;
+     J. LA 0271 dans PGlite.
+
+   Noms FICTIFS seulement (depot public). Sortie en ASCII. */
+import { readFileSync } from 'node:fs';
+import path from 'node:path';
+import { pathToFileURL } from 'node:url';
+import {
+  ATTENTE_DU_POSTE_MS, ETATS_OUVERTS_ENC, MONTANT_MAX_ENC, TEXTE_AUCUN_TRONE_ENC, TEXTE_LIEN_PAS_VU_ENC,
+  alerteDeLEncaissementEnc, encaissementAPreparer, encaissementLu, estUnIdDEncaissement, francsEnc, heureDeCotonouEnc,
+  idDeLEncaissement, idDuBoutonDeLEncaissement, laPieceDuRdvEnc, leRendezVousDuJourEnc, lisLeBoutonDeLEncaissement,
+  moyenARemettreEnc, partageDeLaDeclaration, plafondDeLaRemiseEnc, ressembleAUnEncaissement, resteDeLaPieceEnc,
+  texteCestInscritEnc, texteDuRecapitulatifEnc, texteDesRendezVousDuJourEnc, texteIntrouvableEnc,
+  type PieceEnc, type RdvDuJourEnc,
+} from '../src/shared/encaissement-de-l-equipe-pur';
+import { CONSIGNE_DE_LA_DEMANDE, OUTIL_DE_LA_DEMANDE, demandeLue, lisLeBoutonDeLaDemande, lisLeBoutonDeLaPose, ressembleAUneDemande } from '../src/shared/demandes-de-l-equipe-pur';
+import { pieceDuRdvDeLaFin, resteDeLaPieceDeLaFin } from '../src/shared/terminer-et-regler-pur';
+import { provenanceDesEspeces } from '../src/shared/tpe-de-poche-pur';
+
+type Any = any; // eslint-disable-line @typescript-eslint/no-explicit-any
+const ascii = (s: string): string => s.replace(/[«»]/g, '"').replace(/[’]/g, "'").replace(/→/g, '->').replace(/ /g, ' ')
+  .normalize('NFD').replace(/[̀-ͯ]/g, '').replace(/[^\x20-\x7e]/g, '?');
+let ko = 0;
+let vus = 0;
+const dit = (nom: string, attendu: unknown, obtenu: unknown): void => {
+  const ok = JSON.stringify(attendu) === JSON.stringify(obtenu);
+  vus += 1;
+  if (!ok) ko += 1;
+  console.log(`${ok ? 'OK   ' : 'ECHEC'} ${ascii(nom)}${ok ? '' : ` -> ${ascii(String(JSON.stringify(obtenu)))}`}`);
+  if (!ok) console.log(`       attendu ${ascii(String(JSON.stringify(attendu)))}`);
+};
+const lit = (rel: string): string => {
+  const chemin = process.env.ENC_PANNE_FICHIER === rel && process.env.ENC_PANNE_COPIE ? process.env.ENC_PANNE_COPIE : rel;
+  return readFileSync(chemin, 'utf8').replace(/\r\n/g, '\n');
+};
+const NB = (s: string): string => s.replace(/ /g, ' ');
+
+/* ══ A. LA LECTURE ══════════════════════════════════════════════════════ */
+dit('A1 une lecture entiere', { montantXof: 22000, moyen: 'especes', compte: '', pourboireXof: 2000, remiseXof: 0, remisePct: 0, reference: '', finDite: '11:15' },
+  encaissementLu({ montantXof: 22000, moyen: 'especes', pourboireXof: 2000, finHeure: '11h15' }));
+dit('A2 un montant ecrit avec des espaces', 22000, encaissementLu({ montantXof: '22 000', moyen: 'especes' })?.montantXof);
+dit('A3 un moyen inconnu vaut inconnu', 'inconnu', encaissementLu({ montantXof: 1000, moyen: 'cheque' })?.moyen);
+dit('A4 un montant negatif ne se lit pas', 0, encaissementLu({ montantXof: -5000, moyen: 'especes' })?.montantXof);
+dit('A5 la remise en francs passe devant le pourcentage', [1000, 0], ((l) => [l?.remiseXof, l?.remisePct])(encaissementLu({ montantXof: 1, remiseXof: 1000, remisePct: 10 })));
+dit('A6 un pourcentage au-dela de 100 est borne', 100, encaissementLu({ montantXof: 1, remisePct: 250 })?.remisePct);
+dit('A7 une fin hors du jour tombe', undefined, encaissementLu({ montantXof: 1, finHeure: '25:10' })?.finDite);
+dit('A8 le MoMo sur le numero de l employe', 'momo-employe', encaissementLu({ montantXof: 1, moyen: 'momo-employe' })?.moyen);
+dit('A9 le compte de la Maison', 'momo-prive', encaissementLu({ montantXof: 1, moyen: 'momo', compte: 'momo-prive' })?.compte);
+dit('A10 rien de lisible', null, encaissementLu('22000'));
+dit('A11 le geste encaisser survit a la relecture des lots 1 et 2', 'encaisser', demandeLue({ geste: 'encaisser', cliente: 'Awa' })?.geste);
+dit('A12 l outil connait encaisser et ses champs', true, (OUTIL_DE_LA_DEMANDE.input_schema.properties.geste.enum as readonly string[]).includes('encaisser')
+  && ['montantXof', 'moyen', 'compte', 'pourboireXof', 'remiseXof', 'remisePct', 'reference', 'finHeure'].every((k) => k in OUTIL_DE_LA_DEMANDE.input_schema.properties));
+dit('A13 la consigne dit le MoMo de l employe', true, CONSIGNE_DE_LA_DEMANDE.includes('« momo-employe » (envoyé sur le numéro personnel de qui écrit'));
+dit('A14 la consigne : pourboire compris', true, CONSIGNE_DE_LA_DEMANDE.includes('tout l’argent reçu, pourboire compris'));
+dit('A15 le nom mtn-perso n est plus nulle part', false, /mtn-perso|momo-perso/.test(lit('src/shared/encaissement-de-l-equipe-pur.ts') + lit('supabase/migrations/0271_l_encaissement_de_l_equipe.sql') + lit('supabase/functions/whatsapp-automate/index.ts')));
+
+/* ══ B. LE TRI ══════════════════════════════════════════════════════════ */
+dit('B1 l exemple de Yeman', true, ressembleAUnEncaissement('Awa 22000F espèces dont 2000 pourboire, remise 1000, fini à 11h15'));
+dit('B2 20000F Momo pour le RDV de 8h30', true, ressembleAUnEncaissement('20000F Momo pour le RDV aujourd’hui à 8h30'));
+dit('B3 des milliers espaces', true, ressembleAUnEncaissement('Fifi a payé 15 000 en cash'));
+dit('B4 22k momo', true, ressembleAUnEncaissement('Fifi 22k momo'));
+dit('B5 bonjour ne coute rien', false, ressembleAUnEncaissement('Bonjour'));
+dit('B6 un deplacement n est pas un encaissement', false, ressembleAUnEncaissement('change le RDV de Awa du vendredi 4 décembre au samedi 5 décembre à 16h'));
+dit('B7 un chiffre sans argent ne coute rien', false, ressembleAUnEncaissement('je suis au 2e etage, salle 12'));
+dit('B8 le tri des lots 1 et 2 ne change pas', [true, false], [ressembleAUneDemande('Fifi prochain RDV 7 janvier 14h'), ressembleAUneDemande('Merci beaucoup')]);
+
+/* ══ C. LE RENDEZ-VOUS DU JOUR ══════════════════════════════════════════ */
+const R = (o: Partial<RdvDuJourEnc> & { id: string }): RdvDuJourEnc => ({
+  time: '10:00', status: 'confirmé', clientId: `c-${o.id}`, nom: 'Awa Kossou', serviceIds: ['s1'], updatedAt: '2026-12-03T08:00:00.000Z', ...o,
+});
+const DU_JOUR: RdvDuJourEnc[] = [
+  R({ id: 'a1', time: '08:30' }),
+  R({ id: 'f1', time: '10:00', nom: 'Fifi Adjo' }),
+  R({ id: 'f2', time: '14:00', nom: 'Fifi Mensah' }),
+  R({ id: 'h1', time: '09:00', nom: 'Rose Dah', status: 'honoré' }),
+  R({ id: 'x1', time: '11:00', nom: 'Zelie Hounsa', status: 'annulé' }),
+  R({ id: 'e1', time: '12:00', nom: 'Edwige Hounsa', status: 'en attente' }),
+];
+const ids = (p: ReturnType<typeof leRendezVousDuJourEnc>): string[] => p.genre === 'un' ? [p.rdv.id] : p.genre === 'plusieurs' ? p.rdvs.map((r) => r.id) : [];
+dit('C1 son rendez-vous du jour', ['a1'], ids(leRendezVousDuJourEnc({ cliente: 'Awa', rdvs: DU_JOUR })));
+dit('C2 deux Fifi : on departage', ['f1', 'f2'], ids(leRendezVousDuJourEnc({ cliente: 'Fifi', rdvs: DU_JOUR })));
+dit('C3 l heure tranche', ['f2'], ids(leRendezVousDuJourEnc({ cliente: 'Fifi', heure: '14:00', rdvs: DU_JOUR })));
+dit('C4 sans nom, l heure', ['f1'], ids(leRendezVousDuJourEnc({ cliente: '', heure: '10:00', rdvs: DU_JOUR })));
+dit('C5 sans nom ni heure : introuvable', 'introuvable', leRendezVousDuJourEnc({ cliente: '', rdvs: DU_JOUR }).genre);
+dit('C6 un annule ne s encaisse pas', 'introuvable', leRendezVousDuJourEnc({ cliente: 'Zelie', rdvs: DU_JOUR }).genre);
+dit('C7 un en attente ne s encaisse pas', 'introuvable', leRendezVousDuJourEnc({ cliente: 'Edwige', rdvs: DU_JOUR }).genre);
+dit('C8 un honore qui doit encore se retrouve', ['h1'], ids(leRendezVousDuJourEnc({ cliente: 'Rose', rdvs: DU_JOUR })));
+dit('C9 un confirme passe devant un honore', ['r2'], ids(leRendezVousDuJourEnc({ cliente: 'Rose', rdvs: [...DU_JOUR, R({ id: 'r2', time: '16:00', nom: 'Rose Dah' })] })));
+dit('C10 une heure qui ne repond pas ne perd pas la cliente', ['a1'], ids(leRendezVousDuJourEnc({ cliente: 'Awa', heure: '17:00', rdvs: DU_JOUR })));
+dit('C12 la meilleure note seulement', ['k1'], ids(leRendezVousDuJourEnc({ cliente: 'Awa Kossou', rdvs: [R({ id: 'k1' }), R({ id: 'k2', nom: 'Awa Kossoua', time: '15:00' })] })));
+dit('C11 trois au plus', 3, ((p) => p.genre === 'plusieurs' ? p.rdvs.length : 0)(leRendezVousDuJourEnc({ cliente: 'Lou', rdvs: Array.from({ length: 5 }, (_, i) => R({ id: `l${i}`, nom: `Lou N${i}`, time: `1${i}:00` })) })));
+
+/* ══ D. LA PIECE ════════════════════════════════════════════════════════ */
+{
+  let graine = 7;
+  const hasard = (n: number): number => { graine = (graine * 48271) % 2147483647; return graine % n; };
+  let ecarts = 0;
+  for (let i = 0; i < 400; i += 1) {
+    const p: PieceEnc = {
+      id: `p${i}`, apptId: 'r1', kind: 'facture', status: hasard(5) === 0 ? 'payée' : 'envoyée', date: `2026-12-0${1 + hasard(3)}`,
+      lines: Array.from({ length: 1 + hasard(3) }, () => ({ qty: 1 + hasard(2), unitXof: 1000 * hasard(40), discountPct: hasard(4) === 0 ? 10 * hasard(5) : 0, discountXof: hasard(5) === 0 ? 500 : 0 })),
+      globalDiscountPct: hasard(6) === 0 ? 5 : 0, globalDiscountXof: hasard(6) === 0 ? 1000 : 0,
+      payments: hasard(3) === 0 ? [] : [{ amountXof: 1000 * hasard(20) }],
+    };
+    if (resteDeLaPieceEnc(p) !== resteDeLaPieceDeLaFin(p)) ecarts += 1;
+  }
+  dit('D1 le reste du serveur est celui de la fin du rituel, sur 400 pieces', 0, ecarts);
+  const pieces: PieceEnc[] = [
+    { id: 'old', apptId: 'r1', kind: 'facture', status: 'payée', date: '2026-12-03', lines: [{ qty: 1, unitXof: 20000 }], payments: [{ amountXof: 20000 }] },
+    { id: 'due', apptId: 'r1', kind: 'facture', status: 'envoyée', date: '2026-12-02', lines: [{ qty: 1, unitXof: 20000 }] },
+    { id: 'ann', apptId: 'r1', kind: 'facture', status: 'annulée', date: '2026-12-04', lines: [{ qty: 1, unitXof: 9000 }] },
+    { id: 'dev', apptId: 'r1', kind: 'devis', date: '2026-12-04', lines: [{ qty: 1, unitXof: 9000 }] },
+  ];
+  dit('D2 celle qui doit encore d abord, ni annulee ni devis', 'due', laPieceDuRdvEnc(pieces, 'r1')?.id);
+  dit('D3 meme choix que la fin du rituel', pieceDuRdvDeLaFin(pieces, 'r1')?.id, laPieceDuRdvEnc(pieces, 'r1')?.id);
+  dit('D4 une remise globale en francs compte', 18000, resteDeLaPieceEnc({ id: 'g', lines: [{ qty: 1, unitXof: 20000 }], globalDiscountXof: 2000 }));
+}
+
+/* ══ E. LE PARTAGE ══════════════════════════════════════════════════════ */
+const P = (o: Partial<Parameters<typeof partageDeLaDeclaration>[0]>) => partageDeLaDeclaration({ resteXof: 20000, montantXof: 20000, pourboireXof: 0, remiseXof: 0, remisePct: 0, remiseDejaLa: false, ...o });
+dit('E1 juste', { cas: 'juste', noteXof: 20000, pourboireXof: 0, remiseXof: 0 }, P({}));
+dit('E2 juste, avec son pourboire dit', { cas: 'juste', noteXof: 20000, pourboireXof: 2000, remiseXof: 0 }, P({ montantXof: 22000, pourboireXof: 2000 }));
+dit('E3 un surplus non dit', { cas: 'surplus', noteXof: 20000, ecartXof: 2000, pourboireXof: 0, remiseXof: 0 }, P({ montantXof: 22000 }));
+dit('E4 un manque non dit', { cas: 'manque', noteXof: 15000, ecartXof: 5000, pourboireXof: 0, remiseXof: 0, remisePossible: true }, P({ montantXof: 15000 }));
+dit('E5 un manque au-dela de la moitie : pas de remise possible', false, ((p) => p.cas === 'manque' && p.remisePossible)(P({ montantXof: 9000 })));
+dit('E6 deja regle', { cas: 'deja-regle' }, P({ resteXof: 0 }));
+dit('E7 la remise dite en francs, sous le plafond', { cas: 'juste', noteXof: 19000, pourboireXof: 0, remiseXof: 1000 }, P({ montantXof: 19000, remiseXof: 1000 }));
+dit('E8 la remise en pourcentage', { cas: 'juste', noteXof: 18000, pourboireXof: 0, remiseXof: 2000 }, P({ montantXof: 18000, remisePct: 10 }));
+dit('E9 50 % en francs passe', 'juste', P({ montantXof: 10000, remiseXof: 10000 }).cas);
+dit('E10 plus de 50 % en francs : la direction', { cas: 'remise-a-la-direction', remiseXof: 10001, plafondXof: 10000, pourquoi: 'plafond' }, P({ montantXof: 9999, remiseXof: 10001 }));
+dit('E11 plus de 50 % en pourcentage : la direction', 'remise-a-la-direction', P({ montantXof: 8000, remisePct: 60 }).cas);
+dit('E12 une seconde remise : la direction', { cas: 'remise-a-la-direction', remiseXof: 1000, plafondXof: 10000, pourquoi: 'deja-une-remise' }, P({ montantXof: 19000, remiseXof: 1000, remiseDejaLa: true }));
+dit('E13 l ecart se calcule sur le reste, pas sur le prix', 'juste', P({ resteXof: 15000, montantXof: 15000 }).cas);
+dit('E14 le plafond en francs', 7500, plafondDeLaRemiseEnc(15000));
+dit('E15 deja une remise et un manque : pas de remise possible', false, ((p) => p.cas === 'manque' && p.remisePossible)(P({ montantXof: 19000, remiseDejaLa: true })));
+
+/* ══ F. LES BOUTONS ═════════════════════════════════════════════════════ */
+{
+  const id = idDeLEncaissement('rdv-fdb0a4d5-d1fc-4bfc-bd99-5ed84e3ca5c7', Date.parse('2026-12-03T10:15:00Z'));
+  dit('F1 l identifiant d une declaration', true, id.startsWith('enc-rdv-fdb0a4d5') && estUnIdDEncaissement(id));
+  for (const g of ['confirmer', 'corriger', 'pourboire', 'erreur', 'reste-du', 'remise'] as const) {
+    dit(`F2 ${g} se relit`, { geste: g, id }, lisLeBoutonDeLEncaissement(idDuBoutonDeLEncaissement(g, id)));
+  }
+  const conf = idDuBoutonDeLEncaissement('confirmer', id);
+  dit('F3 256 signes au plus', true, conf.length <= 256);
+  dit('F4 ni un deplacement ni une pose', [null, null], [lisLeBoutonDeLaDemande(conf), lisLeBoutonDeLaPose(conf)]);
+  dit('F5 un bouton de deplacement n est pas un encaissement', null, lisLeBoutonDeLEncaissement('MND:EQ|D|ap-x1|2026-12-05|16:00|1764583200000'));
+  dit('F6 une declaration au nom etrange ne se lit pas', null, lisLeBoutonDeLEncaissement('MND:EQ|E|enc-ap x1'));
+  dit('F7 une lettre inconnue ne se lit pas', null, lisLeBoutonDeLEncaissement(`MND:EQ|Q|${id}`));
+  dit('F8 sans le prefixe enc-, rien', null, lisLeBoutonDeLEncaissement('MND:EQ|E|rdv-1'));
+}
+
+/* ══ G. LES MOTS ════════════════════════════════════════════════════════ */
+{
+  const recap = NB(texteDuRecapitulatifEnc({ qui: 'Awa K.', heureRdv: '08:30', rituel: 'SÍNSIN™ Essentiel', noteXof: 20000, pourboireXof: 2000, moyen: 'especes', parQui: 'Gérard', finDite: '11:15' }));
+  dit('G1 le recapitulatif dit la note, le moyen, le pourboire, la fin, a remettre et Confirmer', true,
+    recap.includes('· sa note : 20 000 F, réglée en espèces ;') && recap.includes('· pourboire : 2 000 F ;') && recap.includes('· fin du rituel : 11 h 15.')
+    && recap.includes('À remettre par Gérard à la direction : 22 000 F.') && recap.includes('« Confirmer »'));
+  dit('G2 le MoMo sur son numero se dit', true, NB(texteDuRecapitulatifEnc({ qui: 'Awa K.', heureRdv: '08:30', rituel: '', noteXof: 20000, pourboireXof: 0, moyen: 'mtn-employe', parQui: 'Nassim', finDite: '11:00' })).includes('réglée par MoMo, sur le numéro de Nassim ;'));
+  dit('G3 sans pourboire, pas de ligne', false, texteDuRecapitulatifEnc({ qui: 'Awa K.', heureRdv: '08:30', rituel: '', noteXof: 20000, pourboireXof: 0, moyen: 'especes', parQui: 'Gérard', finDite: '11:00' }).includes('pourboire'));
+  dit('G4 c est inscrit, honore', true, NB(texteCestInscritEnc({ qui: 'Awa K.', noteXof: 20000, pourboireXof: 2000, moyen: 'especes', parQui: 'Gérard', finDite: '11:15', honore: true })).includes('22 000 F en espèces (dont 2 000 F de pourboire), à remettre par vous') );
+  dit('G5 l honneur rate se dit', true, texteCestInscritEnc({ qui: 'Awa K.', noteXof: 20000, pourboireXof: 0, moyen: 'especes', parQui: 'Gérard', finDite: '11:15', honore: false }).includes('faites-le au Trône'));
+  dit('G6 l alerte : qui, le prenom, le montant, a remettre', { titre: 'Encaissé par Gérard', corps: 'Awa, 22 000 F en espèces, à remettre', url: '/trone/#/tpe-de-poche' },
+    ((a) => ({ ...a, corps: NB(a.corps) }))(alerteDeLEncaissementEnc({ parQui: 'Gérard', prenom: 'Awa', totalXof: 22000, moyen: 'especes' })));
+  dit('G7 les francs', '1 250 000 F', NB(francsEnc(1250000)));
+  dit('G8 le lien s inscrit seul', 'Je ne vois pas encore ce paiement : il s’inscrit seul dès que MTN le confirme.', TEXTE_LIEN_PAS_VU_ENC);
+  dit('G9 aucun Trone ouvert', true, TEXTE_AUCUN_TRONE_ENC.startsWith('Aucun Trône n’est ouvert à la Maison'));
+  dit('G10 plusieurs du jour, numerotes', true, texteDesRendezVousDuJourEnc({ cherche: 'Fifi', rdvs: [DU_JOUR[1], DU_JOUR[2]] }).includes('\n1. Fifi A., 10 h\n2. Fifi M., 14 h\n'));
+  dit('G11 introuvable nomme la recherche', true, texteIntrouvableEnc('Zoe').includes('pour « Zoe »'));
+  dit('G12 a remettre : especes et MoMo de l employe seulement', ['especes', 'mtn-employe', null, null, null], (['especes', 'momo-employe', 'momo', 'lien', 'inconnu'] as const).map(moyenARemettreEnc));
+  dit('G13 la fin a Cotonou', '11:15', heureDeCotonouEnc(Date.parse('2026-12-03T10:15:00Z')));
+  dit('G14 le TPE de poche dit d ou viennent les especes', ['reçues par Gérard, sur son TPE', 'remises par Gérard, déclarées sur WhatsApp', 'MoMo reçu sur le numéro de Gérard, déclaré sur WhatsApp'],
+    [provenanceDesEspeces({ nom: 'Gérard' }), provenanceDesEspeces({ nom: 'Gérard', source: 'whatsapp', moyen: 'especes' }), provenanceDesEspeces({ nom: 'Gérard', source: 'whatsapp', moyen: 'mtn-employe' })]);
+  dit('G15 le montant maximal', 2000000, MONTANT_MAX_ENC);
+}
+
+/* ══ H. LE POSTE ════════════════════════════════════════════════════════ */
+{
+  const M = Date.parse('2026-12-03T10:00:00Z');
+  dit('H1 jamais reservee : on prepare', true, encaissementAPreparer({ etat: 'a-preparer', reserve_le: null }, M));
+  dit('H2 reservee il y a 30 s : on attend', false, encaissementAPreparer({ etat: 'a-preparer', reserve_le: new Date(M - 30_000).toISOString() }, M));
+  dit('H3 reservee il y a 90 s : on reprend', true, encaissementAPreparer({ etat: 'a-preparer', reserve_le: new Date(M - ATTENTE_DU_POSTE_MS).toISOString() }, M));
+  dit('H4 deja preparee : rien', false, encaissementAPreparer({ etat: 'prepare', reserve_le: null }, M));
+  dit('H5 un geste a poser : on prepare', true, encaissementAPreparer({ etat: 'a-poser-le-geste', reserve_le: null }, M));
+  dit('H6 les etats ouverts', ['a-preparer', 'prepare', 'a-confirmer', 'a-poser-le-geste', 'geste-pose'], [...ETATS_OUVERTS_ENC]);
+}
+
+/* ══ I. LA LETTRE ═══════════════════════════════════════════════════════ */
+const FN = lit('supabase/functions/whatsapp-automate/index.ts');
+const PUR = lit('src/shared/encaissement-de-l-equipe-pur.ts');
+const SQL = lit('supabase/migrations/0271_l_encaissement_de_l_equipe.sql');
+{
+  const entre = (src: string, nom: string): string | null => {
+    const ouvre = `/* ⟨${nom}⟩ */\n`;
+    const i = src.indexOf(ouvre);
+    const k = src.indexOf(`\n/* ⟨/${nom}⟩ */`, i);
+    return i < 0 || k < 0 ? null : src.slice(i + ouvre.length, k);
+  };
+  const corpsDe = (nom: string): string => {
+    const i = FN.indexOf(`async function ${nom}(`);
+    if (i < 0) return '';
+    return FN.slice(i, FN.indexOf('\n}\n', i));
+  };
+  dit('I1 la copie de la fonction est l original', true, entre(PUR, 'encaissement-de-l-equipe') !== null && entre(FN, 'encaissement-de-l-equipe') === entre(PUR, 'encaissement-de-l-equipe'));
+  dit('I2 le script de copie la connait', true, lit('scripts/terminer-copie-serveur.mjs').includes("{ bloc: 'encaissement-de-l-equipe', source: 'src/shared/encaissement-de-l-equipe-pur.ts', cibles: ['supabase/functions/whatsapp-automate/index.ts'] }"));
+  dit('I3 les douze lunes la gardent', true, lit('scripts/verifie-les-douze-lunes.harnais.ts').includes("'encaissement-de-l-equipe': { fichier: 'src/shared/encaissement-de-l-equipe-pur.ts', extrait: (s) => entre(s, 'encaissement-de-l-equipe') },"));
+  const laDemande = corpsDe('laDemandeDeLEquipe');
+  dit('I4 le tri laisse passer un encaissement', true, laDemande.includes('if (boutons.length === 0 && !ressembleAUneDemande(texte) && !ressembleAUnEncaissement(texte)) return null;'));
+  dit('I5 un bouton d encaissement se joue avant les autres', true, laDemande.includes('if (enc) return await joueLeBoutonDeLEncaissementWa(c, enc);')
+    && laDemande.indexOf('lisLeBoutonDeLEncaissement(id)') < laDemande.indexOf('lisLeBoutonDeLaPose(id)'));
+  dit('I6 encaisser va a l encaissement', true, laDemande.includes("if (lue.geste === 'encaisser') {"));
+  dit('I7 l argent se lit du meme appel', true, corpsDe('litLaDemandeWa').includes("return lue && lue.geste === 'encaisser' ? { ...lue, encaissement: encaissementLu(appel.input) } : lue;"));
+  const propose = corpsDe('proposeLEncaissementWa');
+  dit('I8 la declaration n ecrit jamais le rendez-vous', false, /from\('appointments'\)\.update|honoreLeRdvEncWa/.test(propose));
+  dit('I9 le MoMo de la Maison n inscrit rien (3b)', true, propose.includes('if (!moyen) return await dit(TEXTE_MOMO_MAISON_ENC);'));
+  dit('I10 le lien ne s inscrit jamais a la main', true, propose.includes("if (enc.moyen === 'lien') return await dit(TEXTE_LIEN_PAS_VU_ENC);"));
+  dit('I11 deja regle avant tout', true, propose.indexOf('texteDejaRegleEnc(qui)') > 0 && propose.indexOf('texteDejaRegleEnc(qui)') < propose.indexOf(".from('encaissements_de_l_equipe').insert("));
+  dit('I12 sans piece, on attend un poste puis on le dit', true, propose.includes("etat: piece ? 'prepare' : 'a-preparer'") && propose.includes('return await dit(TEXTE_AUCUN_TRONE_ENC);'));
+  dit('I13 une ancienne declaration ouverte est remplacee', true, propose.includes(".eq('rdv_id', r.rdv.id).in('etat', [...ETATS_OUVERTS_ENC]);"));
+  const recap = corpsDe('recapituleLEncaissementWa');
+  dit('I14 le recapitulatif part une fois (etat sous condition)', true, recap.includes("if (!(await avanceLEncWa(sb, id, l.etat, 'a-confirmer'))) return { pris: true };")
+    && recap.indexOf("avanceLEncWa(sb, id, l.etat, 'a-confirmer')") < recap.indexOf('texteDuRecapitulatifEnc('));
+  dit('I15 avancer sous condition', true, corpsDe('avanceLEncWa').includes(".eq('id', id).eq('etat', de).select('id');"));
+  dit('I16 le partage sur le reste lu par le poste', true, recap.includes('const reste = Math.max(0, Number(l.reste_vu_xof) || 0);') && recap.includes('partageDeLaDeclaration({ resteXof: reste,'));
+  const inscris = corpsDe('inscrisLEncaissementWa');
+  dit('I17 Confirmer prend la declaration sous condition avant d ecrire', true, inscris.indexOf("avanceLEncWa(c.sb, l.id, 'a-confirmer', 'a-remettre')") > 0
+    && inscris.indexOf("avanceLEncWa(c.sb, l.id, 'a-confirmer', 'a-remettre')") < inscris.indexOf(".from('tpe_especes').insert("));
+  dit('I18 la ligne a remettre, de WhatsApp, au membre', true, inscris.includes("statut: 'a-remettre', source: 'whatsapp', moyen,") && inscris.includes('membre_id: l.staff_id'));
+  dit('I19 le montant de la piece, le pourboire a part', true, inscris.includes('montant_xof: noteXof, pourboire_xof: pourboireXof,'));
+  dit('I20 l honneur apres la ligne', true, inscris.indexOf('honoreLeRdvEncWa(') > inscris.indexOf(".from('tpe_especes').insert("));
+  dit('I21 la direction alertee', true, inscris.includes('return { pris: true, alerte: alerteDeLEncaissementEnc('));
+  const honore = corpsDe('honoreLeRdvEncWa');
+  dit('I22 l honneur sous condition, quatre essais', true, honore.includes(".eq('id', l.rdv_id).eq('updated_at', row.updated_at).select('id');") && honore.includes('for (let essai = 0; essai < 4; essai += 1)'));
+  dit('I23 l honneur pose les suites, la fin et qui', true, honore.includes("{ status: 'honoré', honoreAuReglement: { le } }") && honore.includes('finReelle: {') && honore.includes('encaissePar: { staffId: l.staff_id,'));
+  dit('I24 seul un confirme (ou deja honore) s honore', true, honore.includes("if (d.status !== 'confirmé' && d.status !== 'honoré') return false;"));
+  const bouton = corpsDe('joueLeBoutonDeLEncaissementWa');
+  dit('I25 seul qui a declare confirme', true, bouton.includes('cleWa(l.numero) !== cleWa(c.o.numero) || l.staff_id !== c.qui.staffId'));
+  dit('I26 Corriger n inscrit rien', true, bouton.includes("const ok = await avanceLEncWa(c.sb, l.id, 'a-confirmer', 'annule');"));
+  const serve = FN.slice(FN.indexOf('Deno.serve('));
+  dit('I27 la base rappelle par la cle de service, avant le tour', true, serve.indexOf("if (corps.geste === 'encaissement-equipe') {") > serve.indexOf('if (!service || !memeCle(recue, service)) {')
+    && serve.indexOf("if (corps.geste === 'encaissement-equipe') {") < serve.indexOf('if (numero.length < 8 || waIds.length === 0) return json({ pris: false });'));
+  dit('I28 la version du lot 3a', true, /const VERSION = '2026-12-03-[d-z] · [^']*lot 3a/.test(FN));
+  /* Le poste. */
+  const POSTE = lit('src/apps/trone/shell/useLesEncaissementsDeLEquipe.ts');
+  dit('I29 le poste reserve avant d ecrire la piece', true, POSTE.indexOf("sb.rpc('reserve_l_encaissement'") > 0 && POSTE.indexOf("sb.rpc('reserve_l_encaissement'") < POSTE.indexOf('factureAEnvoyer(frais'));
+  dit('I30 le poste dit la piece apres l avoir ecrite', true, POSTE.lastIndexOf("sb.rpc('prepare_l_encaissement'") > POSTE.indexOf('factureAEnvoyer(frais'));
+  dit('I31 le poste n honore jamais', false, /honorAppointment|honoreSansEncaisser|status: 'honoré'/.test(POSTE));
+  dit('I32 une piece liee autrement : aucune autre', true, POSTE.includes('if (aDejaSaPiece(a, invoicesStore.get())) { sansSuite.add(l.id); return; }'));
+  dit('I33 le Trone monte le poste', true, lit('src/apps/trone/shell/Shell.tsx').includes('  useLesEncaissementsDeLEquipe();'));
+  dit('I34 le bloc du TPE de poche n est pas touche', false, (() => { const t = lit('src/shared/tpe-de-poche-pur.ts'); return t.slice(0, t.indexOf('/* ⟨/tpe-de-poche⟩ */')).includes('whatsapp'); })());
+}
+
+/* ══ J. LA 0271 DANS PGLITE ═════════════════════════════════════════════ */
+const MAISON = `
+  create role anon nologin; create role authenticated nologin; create role service_role nologin;
+  alter default privileges in schema public grant execute on functions to anon, authenticated, service_role;
+  -- Comme Supabase : toute table neuve est donnée d'office aux trois rôles ; la 0271 doit reprendre l'écriture.
+  alter default privileges in schema public grant all on tables to anon, authenticated, service_role;
+  create table public.reglage_du_banc (staff boolean not null);
+  insert into public.reglage_du_banc values (true);
+  create function public.is_staff() returns boolean language sql stable as $$ select staff from public.reglage_du_banc limit 1 $$;
+  create table public.appels_du_banc (nom text, corps jsonb);
+  create function public.appelle_fonction_edge(nom text, corps jsonb) returns bigint language plpgsql as $$
+  begin insert into public.appels_du_banc values (nom, corps); return 1; end $$;
+  create table public.tpe_especes (
+    id text primary key, branch_id text not null, membre_id text not null, nom text not null, rdv_id text not null, piece_id text not null,
+    montant_xof integer not null check (montant_xof > 0), prenom text, prestations text, declare_le timestamptz not null default now(),
+    statut text not null default 'a-remettre' check (statut in ('a-remettre', 'recue', 'refusee')), traite_le timestamptz, traite_par text, encaissement_id text);
+  create unique index tpe_especes_une_par_seance on public.tpe_especes (rdv_id) where statut = 'a-remettre';
+`;
+async function laBase(): Promise<Any> {
+  const dossier = process.env.BANC_PGLITE;
+  if (!dossier) return null;
+  try {
+    const m = await import(pathToFileURL(path.join(dossier, 'node_modules/@electric-sql/pglite/dist/index.js')).href);
+    return m?.PGlite ?? null;
+  } catch { return null; }
+}
+const PGlite = await laBase();
+if (!PGlite) {
+  console.log('SAUTE la 0271 dans PGlite : PGlite absent (BANC_PGLITE=<dossier qui porte node_modules/@electric-sql/pglite>)');
+} else {
+  const base = new PGlite();
+  await base.exec(MAISON);
+  let erreur: string | null = null;
+  try { await base.exec(SQL); } catch (e) { erreur = String((e as Error)?.message ?? e); }
+  dit('J0 la 0271 passe', null, erreur);
+  let erreur2: string | null = null;
+  try { await base.exec(SQL); } catch (e) { erreur2 = String((e as Error)?.message ?? e); }
+  dit('J0b la 0271 se rejoue', null, erreur2);
+  if (!erreur) {
+    const un = async (q: string, p: unknown[] = []): Promise<Any> => (await base.query(q, p)).rows[0];
+    const essaie = async (q: string, p: unknown[] = []): Promise<string | null> => { try { await base.query(q, p); return null; } catch (e) { return String((e as Error)?.message ?? e); } };
+    const pose = (id: string, rdv: string, etat = 'a-preparer') => base.query(
+      'insert into public.encaissements_de_l_equipe (id, branch_id, rdv_id, staff_id, numero, data, etat) values ($1, $2, $3, $4, $5, $6, $7)',
+      [id, 'b1', rdv, 'st1', '22900000001', JSON.stringify({ montantXof: 20000 }), etat]);
+    await pose('enc-r1-a', 'r1');
+    dit('J1 une seule declaration ouverte par rendez-vous', true, !!(await essaie("insert into public.encaissements_de_l_equipe (id, rdv_id, staff_id, numero) values ('enc-r1-b', 'r1', 'st1', 'n')")));
+    dit('J2 un etat inconnu est refuse', true, !!(await essaie("insert into public.encaissements_de_l_equipe (id, rdv_id, staff_id, numero, etat) values ('enc-r9-a', 'r9', 'st1', 'n', 'paye')")));
+    dit('J3 un premier poste reserve', true, (await un("select public.reserve_l_encaissement('enc-r1-a') as ok")).ok);
+    dit('J4 un second poste ne reserve pas', false, (await un("select public.reserve_l_encaissement('enc-r1-a') as ok")).ok);
+    await pose('enc-r2-a', 'r2');
+    dit('J5 preparer sans reservation : rien', false, (await un("select public.prepare_l_encaissement('enc-r2-a', 'inv1', 20000) as ok")).ok);
+    await base.query("update public.encaissements_de_l_equipe set reserve_le = now() - interval '91 seconds' where id = 'enc-r1-a'");
+    dit('J6 apres 90 secondes, un autre reprend', true, (await un("select public.reserve_l_encaissement('enc-r1-a') as ok")).ok);
+    dit('J7 un reste avec une piece vide est refuse', true, !!(await essaie("select public.prepare_l_encaissement('enc-r1-a', '', 20000)")));
+    dit('J8 aucun appel avant la piece', 0, Number((await un('select count(*)::int as n from public.appels_du_banc')).n));
+    dit('J9 la piece dite', true, (await un("select public.prepare_l_encaissement('enc-r1-a', 'inv1', 20000) as ok")).ok);
+    const l = await un("select etat, piece_id, reste_vu_xof, reserve_le from public.encaissements_de_l_equipe where id = 'enc-r1-a'");
+    dit('J10 prepare, sa piece, son reste, la reservation levee', ['prepare', 'inv1', 20000, null], [l.etat, l.piece_id, l.reste_vu_xof, l.reserve_le]);
+    const appel = await un('select nom, corps from public.appels_du_banc');
+    dit('J11 la base rappelle whatsapp-automate', ['whatsapp-automate', 'encaissement-equipe', 'enc-r1-a'], [appel?.nom, appel?.corps?.geste, appel?.corps?.id]);
+    dit('J12 preparer deux fois : rien', false, (await un("select public.prepare_l_encaissement('enc-r1-a', 'inv1', 20000) as ok")).ok);
+    await base.query("update public.encaissements_de_l_equipe set etat = 'a-confirmer' where id = 'enc-r1-a'");
+    await base.query("update public.encaissements_de_l_equipe set etat = 'a-remettre' where id = 'enc-r1-a'");
+    dit('J13 confirmer et inscrire n appellent rien', 1, Number((await un('select count(*)::int as n from public.appels_du_banc')).n));
+    await pose('enc-r1-c', 'r1');
+    dit('J14 inscrite, une nouvelle declaration peut s ouvrir', 'a-preparer', (await un("select etat from public.encaissements_de_l_equipe where id = 'enc-r1-c'")).etat);
+    await pose('enc-r3-a', 'r3', 'a-poser-le-geste');
+    await un("select public.reserve_l_encaissement('enc-r3-a') as ok");
+    dit('J15 le geste pose (3c)', true, (await un("select public.geste_pose_sur_l_encaissement('enc-r3-a', 18000) as ok")).ok);
+    dit('J16 le geste pose rappelle aussi', 2, Number((await un('select count(*)::int as n from public.appels_du_banc')).n));
+    await pose('enc-r4-a', 'r4');
+    await un("select public.reserve_l_encaissement('enc-r4-a') as ok");
+    dit('J17 rien a regler : pas de piece, reste nul', true, (await un("select public.prepare_l_encaissement('enc-r4-a', '', 0) as ok")).ok);
+    await base.query('update public.reglage_du_banc set staff = false');
+    dit('J18 hors du personnel, refuse', true, /personnel/.test(String(await essaie("select public.reserve_l_encaissement('enc-r1-c')"))));
+    await base.query('update public.reglage_du_banc set staff = true');
+    const commeUnRole = async (q: string): Promise<string | null> => {
+      try { await base.exec(q); return null; } catch (e) { return String((e as Error)?.message ?? e); } finally { await base.exec('reset role'); }
+    };
+    dit('J19 anon ne reserve pas', true, /permission/.test(String(await commeUnRole("set role anon; select public.reserve_l_encaissement('enc-r1-c');"))));
+    dit('J20 l equipe n ecrit pas la table', true, /permission/.test(String(await commeUnRole("set role authenticated; update public.encaissements_de_l_equipe set etat = 'inscrit';"))));
+    dit('J20b l equipe reserve (is_staff juge)', null, await commeUnRole("set role authenticated; select public.reserve_l_encaissement('enc-r1-c');"));
+    const cols = (await base.query("select column_name, column_default from information_schema.columns where table_name = 'tpe_especes' and column_name in ('source', 'moyen', 'pourboire_xof') order by column_name")).rows as Any[];
+    dit('J21 tpe_especes gagne source, moyen, pourboire', ['moyen', 'pourboire_xof', 'source'], cols.map((c) => c.column_name));
+    dit('J22 une ligne d avant reste du TPE', true, !(await essaie("insert into public.tpe_especes (id, branch_id, membre_id, nom, rdv_id, piece_id, montant_xof) values ('esp-1', 'b1', 'm1', 'Gerard', 'r7', 'inv7', 1000)"))
+      && (await un("select source, pourboire_xof from public.tpe_especes where id = 'esp-1'")).source === 'tpe');
+    dit('J23 un moyen inconnu est refuse', true, !!(await essaie("insert into public.tpe_especes (id, branch_id, membre_id, nom, rdv_id, piece_id, montant_xof, source, moyen) values ('esp-2', 'b1', 'm1', 'Gerard', 'r8', 'inv8', 1000, 'whatsapp', 'mtn-perso')")));
+    dit('J24 une ligne de WhatsApp, MoMo de l employe', null, await essaie("insert into public.tpe_especes (id, branch_id, membre_id, nom, rdv_id, piece_id, montant_xof, source, moyen, pourboire_xof) values ('esp-3', 'b1', 'm1', 'Gerard', 'r9', 'inv9', 1000, 'whatsapp', 'mtn-employe', 500)"));
+    dit('J25 une source inconnue est refusee', true, !!(await essaie("insert into public.tpe_especes (id, branch_id, membre_id, nom, rdv_id, piece_id, montant_xof, source) values ('esp-4', 'b1', 'm1', 'Gerard', 'r10', 'inv10', 1000, 'site')")));
+  }
+}
+
+console.log(`\n${vus - ko} / ${vus} epreuves tiennent.`);
+if (ko > 0) process.exit(1);

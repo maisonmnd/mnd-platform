@@ -19,7 +19,7 @@ const PANNES = [
   { nom: 'un role inconnu demande', fichier: PUR, r: [['  return /praticien|maitre|gerant|direct|fondat|souverain|accueil/.test(r);', '  return true;']] },
   { nom: 'tout message part chez Claude', fichier: PUR, r: [['  return (rdv && (verbe || heure || jour)) || (verbe && heure && jour);', '  return true;']] },
   { nom: 'la maison passe pour le mois de mai', fichier: PUR, r: [['avr(il)?|mai|juin', 'avr(il)?|mai.*|juin']] },
-  { nom: 'un geste inconnu passe', fichier: PUR, r: [["  const geste: GesteDeLaDemande = b.geste === 'deplacer' || b.geste === 'poser' ? b.geste : 'aucune';", '  const geste = String(b.geste) as GesteDeLaDemande;']] },
+  { nom: 'un geste inconnu passe', fichier: PUR, r: [["  const geste: GesteDeLaDemande = b.geste === 'deplacer' || b.geste === 'poser' || b.geste === 'encaisser' ? b.geste : 'aucune';", '  const geste = String(b.geste) as GesteDeLaDemande;']] },
   { nom: 'une date impossible passe', fichier: PUR, r: [['  return Number.isFinite(d.getTime()) && d.toISOString().slice(0, 10) === t ? t : undefined;', '  return Number.isFinite(d.getTime()) ? t : undefined;']] },
   { nom: 'une heure hors du jour passe', fichier: PUR, r: [['  if (h > 23 || mi > 59) return undefined;\n', '']] },
   { nom: 'le jour de Londres', fichier: PUR, r: [['export const jourDeCotonouDem = (ms: number): string => new Date(ms + 3_600_000).toISOString().slice(0, 10);', 'export const jourDeCotonouDem = (ms: number): string => new Date(ms).toISOString().slice(0, 10);']] },
