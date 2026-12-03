@@ -273,7 +273,9 @@ dit('G8 un jour passe', { ok: false, pourquoi: 'passee' }, cibleDuDeplacement(RD
   dit('J3 la demande passe avant Opale et l interrupteur', true, iDemande > 0 && iDemande < servir.indexOf('opaleSert(') && iDemande < servir.indexOf('numeroServi('));
   dit('J4 seulement pour le tiroir equipe', true, servir.includes("if (o.tiroir === 'equipe') {\n    const demande = await laDemandeDeLEquipe(sb, o, docs);\n    if (demande) return demande;\n  }"));
   const laDemande = corpsDe('laDemandeDeLEquipe');
-  dit('J5 hors demande, le chemin d avant', true, laDemande.includes("if (boutons.length === 0 && !ressembleAUneDemande(texte) && !ressembleAUnEncaissement(texte)) return null;") && laDemande.includes("if (!lue || lue.geste === 'aucune') return null;"));
+  /* Lot 3b : la réponse à « quelle référence ? » passe aussi le tri (une déclaration qui l'attend). */
+  dit('J5 hors demande, le chemin d avant', true, laDemande.includes('const demandeOuArgent = ressembleAUneDemande(texte) || ressembleAUnEncaissement(texte);')
+    && laDemande.includes('if (boutons.length === 0 && !attend && !demandeOuArgent) return null;') && laDemande.includes("if (!lue || lue.geste === 'aucune') return null;"));
   dit('J6 un numero sans droit ne demande rien', true, laDemande.includes('if (!qui || !peutDemanderAOpale(qui.role)) {'));
   dit('J7 les messages pris sous condition', true, corpsDe('prendsLesMessagesWa').includes(".eq('id', id).is('data->>demandeDeLEquipe', null).select('id');"));
   dit('J8 deux appels : un seul repond', true, laDemande.includes("if (pris.length === 0) { dis('demande · deja prise par un autre appel'); return { pris: true }; }"));

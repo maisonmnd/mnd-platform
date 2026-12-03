@@ -27,7 +27,7 @@ import { useEngagements } from '../../../../shared/engagements';
 import { pourClaude, sansCoordonnees, type Personne } from '../../../../shared/ia-anonymise-pur';
 import { dateDite, heureDite, personnesDe, prenomDeLaFiche } from '../../../../shared/ia-fiche-du-jour-pur';
 import {
-  ETAT_DE_L_AVIS_DIT, avisDeLaDemande, clientesDeLaQuestion, clientesDuMessage, clientesDuNom, dernierJourDuMois, dureeEnClair, enDirectEnTexte, etoilesDites, fenetreDesDepenses, fenetreDesRendezVous, filDeLaDemande, francsPourPerle, lignesEnDirect, moisDAvant, sansLesClientes, verdictDeLaPlace,
+  ETAT_DE_L_AVIS_DIT, avisDeLaDemande, clientesDeLaQuestion, clientesDuMessage, clientesDuNom, dernierJourDuMois, dureeEnClair, enDirectEnTexte, etoilesDites, fenetreDesDepenses, fenetreDesRendezVous, filDeLaDemande, francsPourPerle, gestesDeLEquipeDuJour, lignesEnDirect, moisDAvant, sansLesClientes, verdictDeLaPlace,
   type AvisDeLaDemande, type AvisDemande, type EtatDUnAvis, type FaitLu, type FilDeLaDemande, type LectureDemandee, type LigneEnDirect, type MessageDemande, type RdvDuJour, type VerdictDeLaPlace,
 } from '../../../../shared/perle-pur';
 import { avisDeLaRubrique, estRecent, etatDeLAvis, noteDesDixDerniers, reponsesARelire } from '../../../../shared/avis-rubrique-pur';
@@ -251,8 +251,10 @@ export function usePerle(): Perle {
         recentsSansReponse: lesAvis.filter((a) => estRecent(a, tick) && ['nouveau', 'prepare', 'prete'].includes(etatDeLAvis(a, brouillonsDAvis[a.cle], tick))).length,
         aRelire: lesAvis.length ? lesAvis.filter((a) => etatDeLAvis(a, brouillonsDAvis[a.cle], tick) === 'prete').length : reponsesARelire(brouillonsDAvis),
       },
+      /* LOT 3e des demandes à Opale : ce que l'équipe a fait aujourd'hui par WhatsApp, l'erreur comprise. */
+      parLEquipe: gestesDeLEquipeDuJour(rdvs, jour, (a) => etiquette(a.clientId, a.clientName)),
     });
-  }, [rdvs, recettes, pieces, byId, blocages, enAttente, jour, minutes, tick, branch.id, sieges, lesAvis, brouillonsDAvis]);
+  }, [rdvs, recettes, pieces, byId, blocages, enAttente, jour, minutes, tick, branch.id, sieges, lesAvis, brouillonsDAvis, ficheParId]);
 
   /* ── LES LECTURES ── */
   const lis = (l: LectureDemandee, question: string): FaitLu[] => {

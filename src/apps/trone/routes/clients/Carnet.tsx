@@ -69,6 +69,7 @@ import { marquesDeLaRepriseAuTrone, metsAReprogrammer } from './a-reprogrammer';
 import { estDeLaDirection, refusAvantDEffacer } from '../../../../shared/effacement-de-la-direction-pur';
 import { GESTE_DIT, NOM_DU_MOTIF, estUneAbsence, marquesDuRetablissement, motifDeLAnnulation, reglageDesAbsences } from '../../../../shared/annulations-pur';
 import { defaisLeMotif, demandeLeMotif, ditLeMotifApresCoup, ecrisLeMotif, motifsAuComptoir } from './pourquoi-annuler';
+import { encaisseParLEquipeAvantDEffacer } from '../../../../shared/encaissement-de-l-equipe-pur';
 
 /* Le Carnet — le registre des rendez-vous : multi-services, duplication, statuts. */
 
@@ -658,7 +659,10 @@ export default function Carnet() {
       quoi: 'Suppression définitive',
       titre: 'Supprimer ce rendez-vous ?',
       dit: 'Il quitte le carnet et le calendrier, avec ce qui y était noté.',
-      suite: aEteEncaisse(a) ? 'Son encaissement est annulé avec lui : ses factures partent, et l’avoir utilisé revient sur le compte.' : undefined,
+      /* ENCAISSÉ PAR L'ÉQUIPE SUR WHATSAPP (3 décembre 2026) : sa ligne ne porte
+         ni versement ni pièce, l'argent attend la direction ; on le dit. */
+      suite: [encaisseParLEquipeAvantDEffacer(a), aEteEncaisse(a) ? 'Son encaissement est annulé avec lui : ses factures partent, et l’avoir utilisé revient sur le compte.' : '']
+        .filter(Boolean).join(' ') || undefined,
       scelle: 'Rien ne pourra le rétablir, sauf une sauvegarde antérieure à aujourd’hui.',
       accepter: 'Supprimer le rendez-vous',
       refuser: 'Garder le rendez-vous',

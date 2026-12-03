@@ -76,6 +76,8 @@ import { SeanceDeLaFormule } from './SeanceDeLaFormule';
 import { PiecesDuRendezVous } from './PiecesDuRendezVous';
 import type { PieceEnvoyee } from '../../../../shared/avant-le-fauteuil-pur';
 import { SignalDuClub } from './CarteDuClub';
+import { ceQueLEquipeAFaitSurLaFiche } from '../../../../shared/perle-pur';
+import { encaisseParLEquipeAvantDEffacer } from '../../../../shared/encaissement-de-l-equipe-pur';
 import './clients.css';
 import { cheminDeLaConversation, lienDuFil, lienWaMe } from '../../../../shared/conversations';
 import { appelDe } from '../../../../shared/civilite';
@@ -4113,7 +4115,10 @@ function RdvModalCorps({
       quoi: 'Suppression définitive',
       titre: 'Supprimer ce rendez-vous ?',
       dit: 'Il quitte le carnet et le calendrier. Ce qu’il avait consommé revient au stock.',
-      suite: encaisse ? 'Son encaissement est annulé avec lui : ses factures partent, et l’avoir utilisé revient sur le compte.' : undefined,
+      /* ENCAISSÉ PAR L'ÉQUIPE SUR WHATSAPP (3 décembre 2026) : sa ligne ne porte
+         ni versement ni pièce, l'argent attend la direction ; on le dit. */
+      suite: [encaisseParLEquipeAvantDEffacer(appt), encaisse ? 'Son encaissement est annulé avec lui : ses factures partent, et l’avoir utilisé revient sur le compte.' : '']
+        .filter(Boolean).join(' ') || undefined,
       scelle: 'Rien ne pourra le rétablir, sauf une sauvegarde antérieure à aujourd’hui.',
       accepter: 'Supprimer le rendez-vous',
       refuser: 'Garder le rendez-vous',
@@ -4360,6 +4365,17 @@ function RdvModalCorps({
         {/* LE CLUB DES PETITES COURONNES — 21 octobre 2026 : le cauris de cette
             venue, et le cadeau qu'un palier fait tomber. */}
         {appt && <SignalDuClub appt={appt} />}
+        {/* CE QUE L'ÉQUIPE A FAIT PAR WHATSAPP — 3 décembre 2026 (lot 3e des
+            demandes à Opale) : la fin réelle, l'encaissement et ce qui sort de
+            l'ordinaire (l'erreur reçue en trop), le déplacement, la pose. */}
+        {appt && (() => {
+          const lignes = ceQueLEquipeAFaitSurLaFiche(appt);
+          return lignes.length > 0 && (
+            <div style={{ border: '1px solid var(--hairline)', borderLeft: '3px solid var(--color-indigo)', borderRadius: 'var(--radius-md)', padding: '9px 12px', fontSize: 13, display: 'grid', gap: 3 }}>
+              {lignes.map((t) => <span key={t}>{t}</span>)}
+            </div>
+          );
+        })()}
         {/* SON ENVIE POUR CETTE SÉANCE — 17 octobre 2026 : dite sur WhatsApp sept
             jours avant (Entre deux séances). La Maison prépare sa venue. */}
         {appt?.envieAvantSeance && (

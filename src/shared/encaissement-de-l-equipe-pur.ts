@@ -197,9 +197,14 @@ export const francsEnc = (xof: number): string => `${String(Math.round(xof)).rep
 export type MoyenARemettreEnc = 'especes' | 'mtn-employe';
 export const moyenARemettreEnc = (m: MoyenDitEnc): MoyenARemettreEnc | null =>
   (m === 'especes' ? 'especes' : m === 'momo-employe' ? 'mtn-employe' : null);
-/** « en espèces », « par MoMo, sur le numéro de Gérard ». */
-export const moyenDitEnc = (m: MoyenARemettreEnc, parQui: string): string =>
-  (m === 'especes' ? 'en espèces' : `par MoMo, sur le numéro de ${parQui || 'qui l’a reçu'}`);
+/** Un MoMo reçu sur un compte de la Maison (lot 3b) : il se pose sur la pièce. */
+export type MoyenMaisonEnc = 'mtn-momopay' | 'mtn-prive';
+/** Le moyen d'un encaissement qui s'inscrit : à remettre, ou sur un compte de la Maison. */
+export type MoyenEnc = MoyenARemettreEnc | MoyenMaisonEnc;
+/** « en espèces », « par MoMo, sur le numéro de Gérard », « par MoMo, sur MoMoPay Maison MND ». */
+export const moyenDitEnc = (m: MoyenEnc, parQui: string): string =>
+  (m === 'especes' ? 'en espèces' : m === 'mtn-employe' ? `par MoMo, sur le numéro de ${parQui || 'qui l’a reçu'}`
+    : `par MoMo, sur ${compteDuMoyenEnc(m)?.dit ?? 'un compte de la Maison'}`);
 
 /** L'heure à Cotonou (UTC+1) d'un instant, HH:MM : la fin d'un rituel
     quand le message ne la dit pas. */
@@ -284,20 +289,26 @@ export function arreteDeLaDeclaration(p: PartageEnc, choix?: unknown): ArreteEnc
 /** LE RÉCAPITULATIF, avant « Confirmer ». */
 export function texteDuRecapitulatifEnc(o: {
   qui: string; heureRdv: string; rituel: string; noteXof: number; pourboireXof: number;
-  moyen: MoyenARemettreEnc; parQui: string; finDite: string;
-  remiseXof?: number; erreurXof?: number; resteDuXof?: number;
+  moyen: MoyenEnc; parQui: string; finDite: string;
+  remiseXof?: number; erreurXof?: number; resteDuXof?: number; momo?: MomoEnc | null;
 }): string {
   const total = o.noteXof + o.pourboireXof + (o.erreurXof ?? 0);
   const remise = o.remiseXof ?? 0;
+  const maison = estUnMoyenDeLaMaisonEnc(o.moyen);
   return [
     `Encaisser le rendez-vous de ${o.qui} (${heureDeLaDemande(o.heureRdv)}${o.rituel ? `, ${o.rituel}` : ''}) :`,
     ...(remise > 0 ? [`· remise de la Maison : ${francsEnc(remise)} ;`] : []),
     `· sa note${remise > 0 ? ', remise faite' : ''} : ${francsEnc(o.noteXof)}, réglée ${moyenDitEnc(o.moyen, o.parQui)} ;`,
     ...((o.resteDuXof ?? 0) > 0 ? [`· il restera dû : ${francsEnc(o.resteDuXof ?? 0)}, sur sa pièce ;`] : []),
     ...(o.pourboireXof > 0 ? [`· pourboire : ${francsEnc(o.pourboireXof)} ;`] : []),
-    ...((o.erreurXof ?? 0) > 0 ? [`· reçu en trop : ${francsEnc(o.erreurXof ?? 0)}, à rendre à la direction ;`] : []),
+    ...((o.erreurXof ?? 0) > 0 ? [maison
+      ? `· reçu en trop : ${francsEnc(o.erreurXof ?? 0)}, sur le compte de la Maison : la direction le rendra ;`
+      : `· reçu en trop : ${francsEnc(o.erreurXof ?? 0)}, à rendre à la direction ;`] : []),
+    ...(maison && o.momo ? [`· ${referenceDiteEnc(o.momo)} ;`] : []),
     `· fin du rituel : ${heureDeLaDemande(o.finDite)}.`,
-    `À remettre par ${o.parQui} à la direction : ${francsEnc(total)}.`,
+    maison
+      ? `Inscrit sur sa pièce : ${francsEnc(o.noteXof + o.pourboireXof)}.`
+      : `À remettre par ${o.parQui} à la direction : ${francsEnc(total)}.`,
     remise > 0
       ? 'Touchez « Confirmer » : la remise se pose au Trône, puis l’encaissement s’inscrit et le rendez-vous passe honoré.'
       : 'Touchez « Confirmer » pour l’inscrire : le rendez-vous passe honoré.',
@@ -328,16 +339,21 @@ export const TEXTE_REMISE_AU_TRONE_ENC = 'C’est confirmé : la remise se pose 
 
 /** C'est inscrit. */
 export function texteCestInscritEnc(o: {
-  qui: string; noteXof: number; pourboireXof: number; moyen: MoyenARemettreEnc; parQui: string; finDite: string; honore: boolean;
-  erreurXof?: number; remiseXof?: number; resteDuXof?: number;
+  qui: string; noteXof: number; pourboireXof: number; moyen: MoyenEnc; parQui: string; finDite: string; honore: boolean;
+  erreurXof?: number; remiseXof?: number; resteDuXof?: number; momo?: MomoEnc | null;
 }): string {
   const total = o.noteXof + o.pourboireXof + (o.erreurXof ?? 0);
   const dont = [
     ...(o.pourboireXof > 0 ? [`${francsEnc(o.pourboireXof)} de pourboire`] : []),
     ...((o.erreurXof ?? 0) > 0 ? [`${francsEnc(o.erreurXof ?? 0)} reçus en trop`] : []),
   ];
+  const maison = estUnMoyenDeLaMaisonEnc(o.moyen);
   return [
-    `C’est inscrit : ${o.qui}, ${francsEnc(total)} ${moyenDitEnc(o.moyen, o.parQui)}${dont.length ? ` (dont ${dont.join(' et ')})` : ''}, à remettre par vous à la direction.`,
+    maison
+      ? `C’est inscrit : ${o.qui}, ${francsEnc(o.noteXof + o.pourboireXof)} ${moyenDitEnc(o.moyen, o.parQui)}${o.pourboireXof > 0 ? ` (dont ${francsEnc(o.pourboireXof)} de pourboire)` : ''}, sur sa pièce.`
+      : `C’est inscrit : ${o.qui}, ${francsEnc(total)} ${moyenDitEnc(o.moyen, o.parQui)}${dont.length ? ` (dont ${dont.join(' et ')})` : ''}, à remettre par vous à la direction.`,
+    ...(maison && o.momo ? [o.momo.aPointer ? 'Sans référence MTN : la ligne se pointera ce soir.' : `Référence MTN ${o.momo.ref}.`] : []),
+    ...(maison && (o.erreurXof ?? 0) > 0 ? [`Les ${francsEnc(o.erreurXof ?? 0)} reçus en trop restent sur le compte de la Maison : la direction le sait et les rendra.`] : []),
     ...((o.remiseXof ?? 0) > 0 ? [`La remise de ${francsEnc(o.remiseXof ?? 0)} est posée sur sa pièce.`] : []),
     ...((o.resteDuXof ?? 0) > 0 ? [`Il reste ${francsEnc(o.resteDuXof ?? 0)} dû sur sa pièce.`] : []),
     o.honore
@@ -348,17 +364,22 @@ export function texteCestInscritEnc(o: {
 
 /** L'alerte à la direction : qui, la cliente (son prénom), le montant, à remettre, et ce qui sort de l'ordinaire. */
 export const alerteDeLEncaissementEnc = (o: {
-  parQui: string; prenom: string; totalXof: number; moyen: MoyenARemettreEnc; erreurXof?: number; remiseXof?: number; resteDuXof?: number;
-}): { titre: string; corps: string; url: string } => ({
-  titre: `Encaissé par ${o.parQui || 'l’équipe'}`,
-  corps: [
-    `${o.prenom || 'Une cliente'}, ${francsEnc(o.totalXof)} ${o.moyen === 'especes' ? 'en espèces' : 'par MoMo sur son numéro'}, à remettre`,
-    ...((o.erreurXof ?? 0) > 0 ? [`dont ${francsEnc(o.erreurXof ?? 0)} reçus en trop`] : []),
-    ...((o.remiseXof ?? 0) > 0 ? [`remise ${francsEnc(o.remiseXof ?? 0)}`] : []),
-    ...((o.resteDuXof ?? 0) > 0 ? [`reste dû ${francsEnc(o.resteDuXof ?? 0)}`] : []),
-  ].join(', '),
-  url: '/trone/#/tpe-de-poche',
-});
+  parQui: string; prenom: string; totalXof: number; moyen: MoyenEnc; erreurXof?: number; remiseXof?: number; resteDuXof?: number; momo?: MomoEnc | null;
+}): { titre: string; corps: string; url: string } => {
+  const maison = estUnMoyenDeLaMaisonEnc(o.moyen);
+  return {
+    titre: `Encaissé par ${o.parQui || 'l’équipe'}`,
+    corps: [
+      maison
+        ? `${o.prenom || 'Une cliente'}, ${francsEnc(o.totalXof)} par MoMo sur ${compteDuMoyenEnc(o.moyen)?.dit ?? 'un compte de la Maison'}, ${o.momo && !o.momo.aPointer ? `réf. ${o.momo.ref}` : 'sans référence, à pointer ce soir'}`
+        : `${o.prenom || 'Une cliente'}, ${francsEnc(o.totalXof)} ${o.moyen === 'especes' ? 'en espèces' : 'par MoMo sur son numéro'}, à remettre`,
+      ...((o.erreurXof ?? 0) > 0 ? [maison ? `dont ${francsEnc(o.erreurXof ?? 0)} reçus en trop, à rendre` : `dont ${francsEnc(o.erreurXof ?? 0)} reçus en trop`] : []),
+      ...((o.remiseXof ?? 0) > 0 ? [`remise ${francsEnc(o.remiseXof ?? 0)}`] : []),
+      ...((o.resteDuXof ?? 0) > 0 ? [`reste dû ${francsEnc(o.resteDuXof ?? 0)}`] : []),
+    ].join(', '),
+    url: maison ? '/trone/#/caisse' : '/trone/#/tpe-de-poche',
+  };
+};
 
 /** Le rendez-vous du jour n'est pas trouvé. */
 export const texteIntrouvableEnc = (cherche: string): string =>
@@ -382,4 +403,209 @@ export const TEXTE_AUCUN_TRONE_ENC = 'Aucun Trône n’est ouvert à la Maison :
 export const TEXTE_CORRIGE_ENC = 'Rien n’est inscrit. Réécrivez l’encaissement corrigé, en un message.';
 export const TEXTE_PLUS_A_CONFIRMER_ENC = 'Cet encaissement n’attend plus de réponse (déjà inscrit, corrigé ou remplacé) : rien de plus n’est inscrit.';
 export const TEXTE_EN_PANNE_ENC = 'Je n’arrive pas à lire le Trône pour l’instant : rien n’est inscrit. Réessayez dans un moment, ou encaissez au Trône.';
+
+/* ── LOT 3b : MTN SUR UN COMPTE DE LA MAISON (3 décembre 2026) ─────────── *
+   Un MTN déjà envoyé arrive sur MoMoPay Maison MND OU sur MoMo Privé (le
+   compte perso MTN MoMo de la Maison) ; l'équipe dit lequel, sinon Opale le
+   demande par deux boutons. Chaque compte garde sa caisse. La référence MTN
+   est demandée dans les deux cas (réservée au serveur, 0281), sinon un mot
+   (le nom de l'expéditrice) : la ligne se pointera le soir. Le versement se
+   pose par la porte unique (`verse_sur_la_piece`, 0266), jamais l'erreur. */
+
+/** UN COMPTE MTN DE LA MAISON : son bouton, sa caisse et le moyen que le
+    comptoir écrit (« MTN MoMo » dans « MoMoPay Maison MND », « MoMo Privé »
+    dans « MoMo Privé », lus en base le 3 décembre 2026). */
+export type CompteMtnEnc = {
+  compte: Exclude<CompteDitEnc, ''>; moyen: MoyenMaisonEnc; lettre: string; titre: string; dit: string; method: string; cashbox: string;
+};
+/** LES COMPTES PROPOSÉS quand l'équipe ne dit pas lequel. Retirer MoMo
+    Privé : retirer sa ligne ; un seul compte, et plus aucune question. */
+export const COMPTES_MTN_DE_LA_MAISON_ENC: readonly CompteMtnEnc[] = [
+  { compte: 'momopay', moyen: 'mtn-momopay', lettre: 'M', titre: 'MoMoPay', dit: 'MoMoPay Maison MND', method: 'MTN MoMo', cashbox: 'MoMoPay Maison MND' },
+  { compte: 'momo-prive', moyen: 'mtn-prive', lettre: 'V', titre: 'MoMo Privé', dit: 'MoMo Privé, le compte de la Maison', method: 'MoMo Privé', cashbox: 'MoMo Privé' },
+];
+export const estUnMoyenDeLaMaisonEnc = (m: unknown): m is MoyenMaisonEnc => m === 'mtn-momopay' || m === 'mtn-prive';
+export const compteDuMoyenEnc = (m: unknown, comptes: readonly CompteMtnEnc[] = COMPTES_MTN_DE_LA_MAISON_ENC): CompteMtnEnc | null =>
+  comptes.find((c) => c.moyen === m) ?? null;
+
+/** Le moyen d'une déclaration : à remettre, un compte de la Maison, ou
+    `mtn-maison` (MoMo de la Maison, le compte reste à demander). */
+export type MoyenDeLaDeclarationEnc = MoyenEnc | 'mtn-maison';
+/** LE MOYEN DÉCLARÉ : espèces ou son numéro (à remettre) ; un MoMo de la
+    Maison sur le compte dit, ou le seul proposé, sinon à demander. `null` :
+    le lien (il s'inscrit seul), rien de dit, ou aucun compte proposé. */
+export function moyenDeLaDeclarationEnc(e: { moyen: MoyenDitEnc; compte: CompteDitEnc }, comptes: readonly CompteMtnEnc[] = COMPTES_MTN_DE_LA_MAISON_ENC): MoyenDeLaDeclarationEnc | null {
+  const aRemettre = moyenARemettreEnc(e.moyen);
+  if (aRemettre) return aRemettre;
+  if (e.moyen !== 'momo' || comptes.length === 0) return null;
+  const dit = comptes.find((c) => c.compte === e.compte);
+  if (dit) return dit.moyen;
+  return comptes.length === 1 ? comptes[0].moyen : 'mtn-maison';
+}
+/** Le moyen écrit sur une déclaration, relu (une ligne d'avant 3b : espèces ou son numéro). */
+export const moyenLuEnc = (m: unknown): MoyenDeLaDeclarationEnc =>
+  (m === 'mtn-employe' || m === 'mtn-maison' || estUnMoyenDeLaMaisonEnc(m) ? (m as MoyenDeLaDeclarationEnc) : 'especes');
+
+/* La référence, jumelle de reference-mtn-pur.ts (le banc les compare cas par cas). */
+const normaliseRefEnc = (s: unknown): string => String(s ?? '').replace(/[^A-Za-z0-9]/g, '').toUpperCase();
+const refPlausibleEnc = (s: unknown): boolean => { const r = normaliseRefEnc(s); return r.length >= 6 && r.length <= 40 && /[0-9]/.test(r); };
+const motPropreEnc = (s: unknown): string => String(s ?? '').replace(/\s+/g, ' ').trim().slice(0, 80);
+const motValideEnc = (s: unknown): boolean => (motPropreEnc(s).match(/\p{L}/gu) ?? []).length >= 3;
+/** Un numéro de téléphone du Bénin n'est pas une référence. */
+const estUnNumeroEnc = (r: string): boolean => /^(229)?01[0-9]{8}$/.test(r);
+
+/** LA RÉFÉRENCE OU LE MOT dans ce que l'équipe écrit (le champ que Claude a
+    lu, ou sa réponse à « quelle référence ? ») : un jeton de 6 à 40 lettres
+    et chiffres, dont un chiffre (« réf. », « ID » écartés, des chiffres
+    espacés rejoints, un numéro de téléphone jamais) ; sinon un mot d'au moins
+    trois lettres, le nom de l'expéditrice. `reponse` : un montant en francs
+    n'est pas une réponse, c'est un nouvel encaissement. */
+export function referenceOuMotEnc(texte: unknown, o: { reponse?: boolean } = {}): { ref?: string; mot?: string } | null {
+  const t = String(texte ?? '').replace(/\s+/g, ' ').trim();
+  if (!t || t.length > 200) return null;
+  const plat = t.normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase();
+  if (o.reponse && /\d\s?(f|fcfa|cfa|francs?|xof)\b/.test(plat)) return null;
+  const sansMots = plat.replace(/\b(la |le |sa )?(ref|reference|id|transaction|txn|numero|no)\b\.?\s*:?/g, ' ').replace(/\s+/g, ' ').trim();
+  if (/^[0-9 .-]+$/.test(sansMots) && refPlausibleEnc(sansMots) && !estUnNumeroEnc(normaliseRefEnc(sansMots))) return { ref: normaliseRefEnc(sansMots) };
+  const jetons = sansMots.split(' ').map(normaliseRefEnc).filter((r) => refPlausibleEnc(r) && !estUnNumeroEnc(r)).sort((a, b) => b.length - a.length);
+  if (jetons.length > 0) return { ref: jetons[0] };
+  return motValideEnc(t) ? { mot: motPropreEnc(t) } : null;
+}
+
+/** LA TRACE `momo` DU VERSEMENT, jumelle de `traceMomoAEcrire` (lue « tapée ») :
+    une référence réservée prouve ; refusée ou non réservée, seul un mot
+    suffit, la référence gardée à côté pour le pointage. */
+export type MomoEnc = { ref?: string; lue: 'tapee'; mot?: string; aPointer: boolean; refusee?: 'prise' | 'collecte' };
+export function traceMomoEnc(o: { ref?: unknown; reservee?: boolean; refusee?: 'prise' | 'collecte' | null; mot?: unknown }): MomoEnc | null {
+  const ref = refPlausibleEnc(o.ref) ? normaliseRefEnc(o.ref) : '';
+  const mot = motValideEnc(o.mot) ? motPropreEnc(o.mot) : '';
+  if (ref && o.reservee && !o.refusee) return { ref, lue: 'tapee', ...(mot ? { mot } : {}), aPointer: false };
+  if (!mot) return null;
+  return { ...(ref ? { ref } : {}), lue: 'tapee', mot, aPointer: true, ...(ref && o.refusee ? { refusee: o.refusee } : {}) };
+}
+/** La trace suffit-elle ? Jumelle de `momoSuffit`. */
+export function momoSuffitEnc(t: MomoEnc | null | undefined): boolean {
+  if (!t) return false;
+  if (!t.aPointer) return !t.refusee && refPlausibleEnc(t.ref);
+  return motValideEnc(t.mot);
+}
+/** « référence MTN : 1234567890 », ou le mot. */
+export const referenceDiteEnc = (m: MomoEnc): string => (m.aPointer
+  ? `sans référence : au mot « ${m.mot ?? ''} », la ligne se pointera ce soir`
+  : `référence MTN : ${m.ref ?? ''}`);
+
+/** LA RÉPONSE DE `reserve_la_reference_mtn`, lue sans confiance (jumelle de `verdictDuServeur`). */
+export type RaisonMtnEnc = 'prise' | 'collecte' | 'illisible' | 'sans_versement' | 'sans_piece' | 'equipe' | 'versement_ecrit' | 'pas_a_vous' | 'sans_qui';
+export type VerdictMtnEnc = { ok: true; deja: boolean; ref: string } | { ok: false; raison: RaisonMtnEnc; enCours?: boolean };
+const RAISONS_MTN_ENC: readonly RaisonMtnEnc[] = ['prise', 'collecte', 'illisible', 'sans_versement', 'sans_piece', 'equipe', 'versement_ecrit', 'pas_a_vous', 'sans_qui'];
+export function verdictMtnEnc(data: unknown): VerdictMtnEnc {
+  const d = (data && typeof data === 'object' ? data : {}) as Record<string, unknown>;
+  if (d.ok === true) return { ok: true, deja: d.deja === true, ref: String(d.ref ?? '') };
+  const raison = RAISONS_MTN_ENC.includes(d.raison as RaisonMtnEnc) ? (d.raison as RaisonMtnEnc) : 'illisible';
+  return { ok: false, raison, ...(raison === 'prise' && d.enCours === true ? { enCours: true } : {}) };
+}
+
+/** Qui a déclaré, pour le serveur (`p_par`, 120 signes) : le même à chaque appel. */
+export const parDeLaDeclarationEnc = (staffId: string, prenom: string): string => `${staffId} · ${prenom || 'équipe'} (WhatsApp)`.slice(0, 120);
+/** L'identifiant du versement : une fois par déclaration (la réservation est idempotente par versement). */
+export const idDuVersementEnc = (declarationId: string): string => `equipe-${declarationId}`;
+
+/** LE VERSEMENT POUR LA PORTE (`verse_sur_la_piece`, 0266) : la note et le
+    pourboire (jamais l'erreur), la caisse du compte, la trace (le reçu, les
+    parts du pourboire, la référence ou le mot) sur la ligne ET sur le
+    règlement. Sans registre : rien ne se range « à rapprocher ». */
+export function versementDeLEquipeEnc(o: {
+  declarationId: string; arrete: ArreteEnc; compte: CompteMtnEnc; momo: MomoEnc; staffId: string; prenom: string; ms: number;
+}) {
+  const quand = new Date(o.ms).toISOString();
+  const local = new Date(o.ms + 3_600_000).toISOString();
+  return {
+    id: idDuVersementEnc(o.declarationId),
+    montantXof: o.arrete.noteXof + o.arrete.pourboireXof,
+    pourboireChoisiXof: o.arrete.pourboireXof,
+    quand,
+    ligne: {
+      date: local.slice(0, 10), time: local.slice(11, 16), method: o.compte.method, cashbox: o.compte.cashbox,
+      note: `Déclaré par ${o.prenom || 'l’équipe'} sur WhatsApp`, encaissePar: o.prenom || 'l’équipe', trace: { momo: o.momo },
+    },
+    trace: { payeLe: quand, moyen: 'MTN', parLEquipe: { staffId: o.staffId, prenom: o.prenom, demande: o.declarationId }, momo: o.momo },
+    defauts: { payment: o.compte.method, cashbox: o.compte.cashbox },
+  };
+}
+
+/** LE VERSEMENT RECOPIÉ SUR LE RENDEZ-VOUS, une fois, avec sa pièce (jumelle
+    de `rdvRegle`, regler-la-seance-pur, que le banc rejoue). */
+export function rdvAvecLeVersementEnc<D extends Record<string, unknown>>(d: D, v: { id: string; amountXof: number; date: string; method: string; cashbox: string }, pieceId: string): D {
+  const payes = Array.isArray(d.payments) ? (d.payments as { id?: unknown; amountXof?: unknown }[]) : [];
+  if (payes.some((x) => x && x.id === v.id)) return d;
+  const deja = payes.length ? payes.reduce((s, x) => s + (Number(x?.amountXof) || 0), 0) : (Number(d.paidXof) || 0);
+  return {
+    ...d, paidXof: deja + (Number(v.amountXof) || 0),
+    payments: [...payes, { id: v.id, amountXof: v.amountXof, date: v.date, method: v.method, cashbox: v.cashbox, invoiceId: pieceId }],
+  };
+}
+
+/** Un pourboire avec un reste dû ne passe pas la porte (le pourboire n'y
+    existe qu'au-delà du reste) : rien ne s'inscrit sur un compte de la Maison. */
+export const pourboireEtResteDuEnc = (a: ArreteEnc): boolean => a.resteDuXof > 0 && a.pourboireXof > 0;
+
+/** Les boutons des comptes : « MND:EQ|M|<déclaration> ». */
+export const idDuBoutonDuCompteEnc = (c: CompteMtnEnc, id: string): string => `${PREFIXE_DE_LA_DEMANDE}${c.lettre}|${id}`;
+/** Un bouton de compte, relu ; `null` pour tout autre. */
+export function lisLeBoutonDuCompteEnc(brut: unknown, comptes: readonly CompteMtnEnc[] = COMPTES_MTN_DE_LA_MAISON_ENC): { compte: CompteMtnEnc; id: string } | null {
+  const s = String(brut ?? '');
+  if (!s.startsWith(PREFIXE_DE_LA_DEMANDE) || s.length > 256) return null;
+  const p = s.slice(PREFIXE_DE_LA_DEMANDE.length).split('|');
+  if (p.length !== 2 || !ID_DE_L_ENC.test(p[1])) return null;
+  const compte = comptes.find((c) => c.lettre === p[0]);
+  return compte ? { compte, id: p[1] } : null;
+}
+
+/** Sur quel compte ? */
+export const texteDuCompteEnc = (o: { qui: string; recuXof: number }): string =>
+  `Pour ${o.qui}, ${francsEnc(o.recuXof)} par MoMo : sur quel compte de la Maison sont-ils arrivés ?`;
+/** Ce que l'équipe lit d'une référence refusée. */
+export function texteDuRefusMtnEnc(raison: RaisonMtnEnc | 'serveur', enCours?: boolean): string {
+  if (raison === 'prise') return enCours
+    ? 'Cette référence MTN est déjà réservée pour un autre encaissement en cours.'
+    : 'Cette référence MTN est déjà encaissée : un même envoi ne s’encaisse pas deux fois.';
+  if (raison === 'collecte') return 'Cette référence est celle d’un paiement par MTN déjà inscrit seul : il ne se note pas une seconde fois.';
+  if (raison === 'illisible') return 'Ce n’est pas une référence MTN (six lettres ou chiffres au moins, dont un chiffre).';
+  return 'Le Trône n’a pas pu vérifier cette référence.';
+}
+/** La référence, demandée (après un refus, il le dit d'abord). */
+export const texteDeLaReferenceEnc = (o: { qui: string; compte: CompteMtnEnc; refus?: string }): string =>
+  `${o.refus ? `${o.refus}\n` : ''}Pour ${o.qui}, sur ${o.compte.dit} : quelle est la référence MTN de l’envoi (sur le SMS de MTN) ? Sans elle, écrivez le nom de l’expéditrice : la ligne se pointera ce soir.`;
+export const TEXTE_POURBOIRE_ET_RESTE_DU_ENC = 'Un pourboire avec un reste dû ne s’inscrit pas sur un compte MoMo de la Maison : rien n’est inscrit. Réécrivez sans le pourboire, ou encaissez au Trône.';
+export const TEXTE_MOMO_PAS_POSE_ENC = 'Le MoMo n’a pas pu se poser sur sa pièce : rien n’est inscrit. Encaissez-le au Trône.';
+export const TEXTE_NOTE_BOUGEE_ENC = 'La note a changé au Trône depuis le récapitulatif : rien n’est inscrit. Réécrivez l’encaissement.';
+
+/* ── LOT 3e : CE QUE VOIT LA DIRECTION (3 décembre 2026) ───────────────── */
+/** CE QUE LE RENDEZ-VOUS GARDE DE L'ENCAISSEMENT, à côté de qui et quand
+    (`encaissePar`) : combien, comment, et ce qui sort de l'ordinaire
+    (l'erreur, la remise, le reste dû, la référence ou le mot). La fiche du
+    rendez-vous et « En direct » le lisent. */
+export type EncaisseDuRdvEnc = {
+  totalXof: number; moyen: MoyenEnc; erreurXof?: number; remiseXof?: number; resteDuXof?: number; ref?: string; aPointer?: boolean;
+};
+export const encaisseDuRdvEnc = (a: ArreteEnc, moyen: MoyenEnc, momo?: MomoEnc | null): EncaisseDuRdvEnc => ({
+  totalXof: a.totalXof, moyen,
+  ...(a.erreurXof > 0 ? { erreurXof: a.erreurXof } : {}),
+  ...(a.remiseXof > 0 ? { remiseXof: a.remiseXof } : {}),
+  ...(a.resteDuXof > 0 ? { resteDuXof: a.resteDuXof } : {}),
+  ...(momo?.ref && !momo.aPointer ? { ref: momo.ref } : {}),
+  ...(momo?.aPointer ? { aPointer: true } : {}),
+});
 /* ⟨/encaissement-de-l-equipe⟩ */
+
+/** AVANT D'EFFACER UN RENDEZ-VOUS ENCAISSÉ PAR L'ÉQUIPE SUR WHATSAPP (Trône
+    seul, 3 décembre 2026) : en espèces ou sur son numéro, sa ligne ne porte
+    ni versement ni pièce, l'argent attend la direction au TPE de poche ; la
+    fenêtre « Supprimer ce rendez-vous » le dit (Carnet et fiche). */
+export function encaisseParLEquipeAvantDEffacer(a: { encaissePar?: { prenom?: string; moyen?: string } | null } | null | undefined): string {
+  const e = a?.encaissePar;
+  if (!e?.prenom) return '';
+  return estUnMoyenDeLaMaisonEnc(e.moyen)
+    ? `Encaissé par ${e.prenom} sur WhatsApp, par MoMo sur ${compteDuMoyenEnc(e.moyen)?.dit ?? 'un compte de la Maison'} : sa pièce et son versement restent.`
+    : `Encaissé par ${e.prenom} sur WhatsApp : sa pièce et l’argent à remettre restent, à recevoir au TPE de poche.`;
+}

@@ -32,6 +32,14 @@ import { pieceDuRdvDeLaFin, resteDeLaPieceDeLaFin } from '../src/shared/terminer
 import { provenanceDesEspeces } from '../src/shared/tpe-de-poche-pur';
 import { remisesDuRdv } from '../src/shared/cloture-du-jour-pur';
 import { arreteDeLaDeclaration, estUnChoixEnc, remiseDejaLaEnc, texteDeLaRemiseHorsRegleEnc, texteDuManqueEnc, texteDuSurplusEnc } from '../src/shared/encaissement-de-l-equipe-pur';
+import {
+  COMPTES_MTN_DE_LA_MAISON_ENC, compteDuMoyenEnc, encaisseDuRdvEnc, idDuBoutonDuCompteEnc, lisLeBoutonDuCompteEnc, momoSuffitEnc, moyenDeLaDeclarationEnc,
+  pourboireEtResteDuEnc, rdvAvecLeVersementEnc, referenceOuMotEnc, traceMomoEnc, verdictMtnEnc, versementDeLEquipeEnc, encaisseParLEquipeAvantDEffacer,
+} from '../src/shared/encaissement-de-l-equipe-pur';
+import { estUnCompteMtnDeLaMaison, etatDuMtnNote, momoSuffit, traceMomoAEcrire, verdictDuServeur } from '../src/shared/reference-mtn-pur';
+import { partageALaPiece } from '../src/shared/une-seule-porte-pur';
+import { rdvRegle } from '../src/shared/regler-la-seance-pur';
+import { ceQueLEquipeAFaitSurLaFiche, gestesDeLEquipeDuJour, ligneDuGesteDeLEquipe, lignesEnDirect } from '../src/shared/perle-pur';
 
 type Any = any; // eslint-disable-line @typescript-eslint/no-explicit-any
 const ascii = (s: string): string => s.replace(/[«»]/g, '"').replace(/[’]/g, "'").replace(/→/g, '->').replace(/ /g, ' ')
@@ -267,14 +275,15 @@ const SQL = lit('supabase/migrations/0271_l_encaissement_de_l_equipe.sql');
   dit('I2 le script de copie la connait', true, lit('scripts/terminer-copie-serveur.mjs').includes("{ bloc: 'encaissement-de-l-equipe', source: 'src/shared/encaissement-de-l-equipe-pur.ts', cibles: ['supabase/functions/whatsapp-automate/index.ts'] }"));
   dit('I3 les douze lunes la gardent', true, lit('scripts/verifie-les-douze-lunes.harnais.ts').includes("'encaissement-de-l-equipe': { fichier: 'src/shared/encaissement-de-l-equipe-pur.ts', extrait: (s) => entre(s, 'encaissement-de-l-equipe') },"));
   const laDemande = corpsDe('laDemandeDeLEquipe');
-  dit('I4 le tri laisse passer un encaissement', true, laDemande.includes('if (boutons.length === 0 && !ressembleAUneDemande(texte) && !ressembleAUnEncaissement(texte)) return null;'));
+  dit('I4 le tri laisse passer un encaissement', true, laDemande.includes('const demandeOuArgent = ressembleAUneDemande(texte) || ressembleAUnEncaissement(texte);')
+    && laDemande.includes('if (boutons.length === 0 && !attend && !demandeOuArgent) return null;'));
   dit('I5 un bouton d encaissement se joue avant les autres', true, laDemande.includes('if (enc) return await joueLeBoutonDeLEncaissementWa(c, enc);')
     && laDemande.indexOf('lisLeBoutonDeLEncaissement(id)') < laDemande.indexOf('lisLeBoutonDeLaPose(id)'));
   dit('I6 encaisser va a l encaissement', true, laDemande.includes("if (lue.geste === 'encaisser') {"));
   dit('I7 l argent se lit du meme appel', true, corpsDe('litLaDemandeWa').includes("return lue && lue.geste === 'encaisser' ? { ...lue, encaissement: encaissementLu(appel.input) } : lue;"));
   const propose = corpsDe('proposeLEncaissementWa');
   dit('I8 la declaration n ecrit jamais le rendez-vous', false, /from\('appointments'\)\.update|honoreLeRdvEncWa/.test(propose));
-  dit('I9 le MoMo de la Maison n inscrit rien (3b)', true, propose.includes('if (!moyen) return await dit(TEXTE_MOMO_MAISON_ENC);'));
+  dit('I9 le MoMo de la Maison se declare (3b), sans compte propose rien', true, propose.includes('const moyen = moyenDeLaDeclarationEnc(enc);') && propose.includes('if (!moyen) return await dit(TEXTE_MOMO_MAISON_ENC);'));
   dit('I10 le lien ne s inscrit jamais a la main', true, propose.includes("if (enc.moyen === 'lien') return await dit(TEXTE_LIEN_PAS_VU_ENC);"));
   dit('I11 deja regle avant tout', true, propose.indexOf('texteDejaRegleEnc(qui)') > 0 && propose.indexOf('texteDejaRegleEnc(qui)') < propose.indexOf(".from('encaissements_de_l_equipe').insert("));
   dit('I12 sans piece, on attend un poste puis on le dit', true, propose.includes("etat: piece ? 'prepare' : 'a-preparer'") && propose.includes('return await dit(TEXTE_AUCUN_TRONE_ENC);'));
@@ -327,6 +336,131 @@ const SQL = lit('supabase/migrations/0271_l_encaissement_de_l_equipe.sql');
     && POSTE.includes('globalDiscountXof: (Number(fraiche.globalDiscountXof) || 0) + x,') && POSTE.indexOf("sb.rpc('geste_pose_sur_l_encaissement'") > POSTE.indexOf('globalDiscountXof: (Number(fraiche'));
   dit('I33 le Trone monte le poste', true, lit('src/apps/trone/shell/Shell.tsx').includes('  useLesEncaissementsDeLEquipe();'));
   dit('I34 le bloc du TPE de poche n est pas touche', false, (() => { const t = lit('src/shared/tpe-de-poche-pur.ts'); return t.slice(0, t.indexOf('/* ⟨/tpe-de-poche⟩ */')).includes('whatsapp'); })());
+}
+
+/* ══ L. LOT 3b : MTN SUR UN COMPTE DE LA MAISON ═════════════════════════ */
+{
+  const md = (moyen: string, compte: string, comptes?: Any) => moyenDeLaDeclarationEnc({ moyen: moyen as Any, compte: compte as Any }, comptes);
+  dit('L1 le moyen declare : le compte dit, sinon a demander ; a remettre ; le lien et rien : rien',
+    ['mtn-momopay', 'mtn-prive', 'mtn-maison', 'especes', 'mtn-employe', null, null, 'mtn-momopay', null],
+    [md('momo', 'momopay'), md('momo', 'momo-prive'), md('momo', ''), md('especes', ''), md('momo-employe', ''), md('lien', ''), md('inconnu', ''),
+      md('momo', '', [COMPTES_MTN_DE_LA_MAISON_ENC[0]]), md('momo', '', [])]);
+  dit('L2 chaque compte garde sa caisse, celle du comptoir ; le serveur les tient pour la Maison', [
+    ['mtn-momopay', 'MTN MoMo', 'MoMoPay Maison MND', true], ['mtn-prive', 'MoMo Privé', 'MoMo Privé', true],
+  ], COMPTES_MTN_DE_LA_MAISON_ENC.map((c) => [c.moyen, c.method, c.cashbox, estUnCompteMtnDeLaMaison(c.method) && c.titre.length <= 20]));
+  const rom = (t: string, reponse = false) => referenceOuMotEnc(t, { reponse });
+  dit('L3 la reference ou le mot', [
+    { ref: '1234567890' }, { ref: '1234567890' }, { ref: 'MP2312031234A12345' }, { mot: 'Afi' }, null, { mot: 'c’est Afi K. qui a envoyé' }, null, { ref: '7845123690' }, null,
+  ], [rom('1234567890'), rom('Réf : 12 34 56 78 90'), rom('ID MP231203.1234.A12345'), rom('Afi'), rom('0100000000'), rom('c’est Afi K. qui a envoyé'),
+    rom('20000F espèces', true), rom('la réf est 7845123690 merci', true), rom('ab')]);
+  const cas = [
+    { ref: '12345678', reservee: true }, { ref: '12345678', reservee: false, mot: 'Afi' }, { ref: '12345678', refusee: 'prise' as const, mot: 'Afi' },
+    { ref: '12345678', refusee: 'collecte' as const }, { mot: 'Af' }, { mot: 'Afi K.' }, { ref: 'ABCDEF', mot: 'Afi' }, { ref: '12-34-56-78', reservee: true },
+    { ref: '1234567890', reservee: true, mot: 'Ama' },
+  ];
+  dit('L4 la trace et sa suffisance, jumelles de reference-mtn-pur', cas.map((o) => { const t = traceMomoAEcrire({ ...o, lue: 'tapee' }); return [t, momoSuffit(t)]; }),
+    cas.map((o) => { const t = traceMomoEnc(o); return [t, momoSuffitEnc(t)]; }));
+  const reps = [{ ok: true, deja: false, ref: 'X1' }, { ok: false, raison: 'prise', enCours: true }, { ok: false, raison: 'sans_qui' }, { ok: false, raison: 'zzz' }, null, { ok: false, raison: 'collecte', enCours: true }];
+  dit('L5 la reponse du serveur, jumelle de verdictDuServeur', reps.map((r) => { const v = verdictDuServeur(r) as Any; return [v.ok, v.ok ? v.deja : v.raison, v.enCours ?? null]; }),
+    reps.map((r) => { const v = verdictMtnEnc(r) as Any; return [v.ok, v.ok ? v.deja : v.raison, v.enCours ?? null]; }));
+  const arrete = { noteXof: 20000, pourboireXof: 2000, erreurXof: 3000, remiseXof: 0, resteDuXof: 0, totalXof: 25000 };
+  const momo = traceMomoEnc({ ref: '1234567890', reservee: true })!;
+  const compte = COMPTES_MTN_DE_LA_MAISON_ENC[0];
+  const v = versementDeLEquipeEnc({ declarationId: 'enc-r1-x', arrete, compte, momo, staffId: 'st1', prenom: 'Gérard', ms: Date.parse('2026-12-03T23:30:00Z') });
+  dit('L6 le versement : la note et le pourboire, jamais l erreur ; sans registre ; la trace sur la ligne et sur le reglement ; le jour de Cotonou', [
+    'equipe-enc-r1-x', 22000, 2000, false, 'MTN MoMo', 'MoMoPay Maison MND', momo, momo, 'MTN', '2026-12-04', '00:30', 'Déclaré par Gérard sur WhatsApp',
+  ], [v.id, v.montantXof, v.pourboireChoisiXof, 'registre' in v, v.ligne.method, v.ligne.cashbox, v.ligne.trace.momo, v.trace.momo, v.trace.moyen, v.ligne.date, v.ligne.time, v.ligne.note]);
+  dit('L7 la porte pose la note puis le merci, rien a rapprocher ; un reste du : la note seule', [
+    { versementXof: 20000, pourboireXof: 2000, aRapprocherXof: 0, raison: 'solde' }, { versementXof: 15000, pourboireXof: 0, aRapprocherXof: 0, raison: 'partiel' }, [true, false],
+  ], [partageALaPiece({ montantXof: v.montantXof, resteXof: 20000, pourboireChoisiXof: v.pourboireChoisiXof }), partageALaPiece({ montantXof: 15000, resteXof: 20000, pourboireChoisiXof: 0 }),
+    [pourboireEtResteDuEnc({ ...arrete, resteDuXof: 5000 }), pourboireEtResteDuEnc({ ...arrete, pourboireXof: 0, resteDuXof: 5000 })]]);
+  const ligneV = { id: v.id, amountXof: 20000, date: '2026-12-03', method: compte.method, cashbox: compte.cashbox };
+  const avant = { id: 'r1', payments: [{ id: 'p0', amountXof: 5000 }], paidXof: 5000 };
+  dit('L8 le versement recopie sur le rendez-vous, jumelle de rdvRegle, une fois', [
+    ((x: Any) => [x.paidXof, x.payments])(rdvRegle(avant as Any, ligneV as Any, 'inv1')), true,
+  ], [((x: Any) => [x.paidXof, x.payments])(rdvAvecLeVersementEnc(avant, ligneV, 'inv1')), rdvAvecLeVersementEnc(rdvAvecLeVersementEnc(avant, ligneV, 'inv1'), ligneV, 'inv1').payments.length === 2]);
+  const ligneSurLaPiece = { id: v.id, method: v.ligne.method, trace: v.ligne.trace };
+  const auMot = { ...ligneSurLaPiece, trace: { momo: traceMomoEnc({ mot: 'Afi K.' })! } };
+  dit('L9 le pointage du soir (L14) : prouvee si la reference est tenue, au mot sinon, meme passe par la porte', ['prouvee', 'au-mot'], [
+    etatDuMtnNote(ligneSurLaPiece as Any, { reservees: new Map([[v.id, '1234567890']]), duServeur: new Set([v.id]) }),
+    etatDuMtnNote(auMot as Any, { reservees: new Map(), duServeur: new Set([v.id]) })]);
+  const idM = idDuBoutonDuCompteEnc(compte, 'enc-r1-x');
+  dit('L10 le bouton du compte : relu, jamais pris pour un autre', [true, null, null, null], [
+    lisLeBoutonDuCompteEnc(idM)?.compte.moyen === 'mtn-momopay' && lisLeBoutonDuCompteEnc(idM)?.id === 'enc-r1-x',
+    lisLeBoutonDeLEncaissement(idM), lisLeBoutonDuCompteEnc(idDuBoutonDeLEncaissement('confirmer', 'enc-r1-x')), lisLeBoutonDeLaPose(idM)]);
+  const recap = NB(texteDuRecapitulatifEnc({ qui: 'Awa K.', heureRdv: '11:30', rituel: '', noteXof: 20000, pourboireXof: 2000, moyen: 'mtn-momopay', parQui: 'Gérard', finDite: '12:15', erreurXof: 3000, momo }));
+  dit('L11 le recapitulatif du MoMo de la Maison', [true, true, true, false], [recap.includes('réglée par MoMo, sur MoMoPay Maison MND'), recap.includes('· référence MTN : 1234567890 ;'),
+    recap.includes('Inscrit sur sa pièce : 22 000 F.') && recap.includes('sur le compte de la Maison : la direction le rendra'), recap.includes('À remettre')]);
+  const inscrit = NB(texteCestInscritEnc({ qui: 'Awa K.', noteXof: 20000, pourboireXof: 0, moyen: 'mtn-prive', parQui: 'Gérard', finDite: '12:15', honore: true, momo: traceMomoEnc({ mot: 'Afi' }) }));
+  const alerte = alerteDeLEncaissementEnc({ parQui: 'Gérard', prenom: 'Awa', totalXof: 25000, moyen: 'mtn-momopay', erreurXof: 3000, momo });
+  dit('L12 c est inscrit et l alerte', [true, true, '/trone/#/caisse', 'Awa, 25 000 F par MoMo sur MoMoPay Maison MND, réf. 1234567890, dont 3 000 F reçus en trop, à rendre'], [
+    inscrit.includes('sur MoMo Privé, le compte de la Maison, sur sa pièce.'), inscrit.includes('Sans référence MTN : la ligne se pointera ce soir.'), alerte.url, NB(alerte.corps)]);
+  /* La lettre de la fonction. */
+  const corps = (nom: string): string => { const i = FN.indexOf(`async function ${nom}(`); return i < 0 ? '' : FN.slice(i, FN.indexOf('\n}\n', i)); };
+  const montre = corps('montreLaDeclarationEncWa');
+  dit('L13 le compte, puis la reference, puis le recapitulatif', true, montre.indexOf("if (moyen === 'mtn-maison') {") > 0
+    && montre.indexOf("if (moyen === 'mtn-maison') {") < montre.indexOf('if (!momoSuffitEnc(d.momo)) return await prendsLaReferenceEncWa(')
+    && montre.indexOf('prendsLaReferenceEncWa(') < montre.indexOf('texteDuRecapitulatifEnc({'));
+  const inscris = corps('inscrisLEncaissementWa');
+  dit('L14 le MoMo de la Maison ne passe jamais par la ligne a remettre', true, inscris.indexOf('return await inscrisLeMtnDeLaMaisonWa(k, l, arrete);') >= 0
+    && inscris.indexOf('return await inscrisLeMtnDeLaMaisonWa(k, l, arrete);') < inscris.indexOf(".from('tpe_especes').insert("));
+  const mtn = corps('inscrisLeMtnDeLaMaisonWa');
+  dit('L15 le reste relu, la reference tenue, la porte, puis l honneur et inscrit', true,
+    mtn.indexOf('!== arrete.noteXof + arrete.resteDuXof) return await rate(TEXTE_NOTE_BOUGEE_ENC);') > 0
+    && mtn.indexOf('reserveLaReferenceEncWa(k.sb, l, momo.ref)') > mtn.indexOf('TEXTE_NOTE_BOUGEE_ENC')
+    && mtn.indexOf("k.sb.rpc('verse_sur_la_piece'") > mtn.indexOf('reserveLaReferenceEncWa(k.sb, l, momo.ref)')
+    && mtn.indexOf('honoreLeRdvEncWa(') > mtn.indexOf("k.sb.rpc('verse_sur_la_piece'") && mtn.includes("'a-remettre', 'inscrit'") && mtn.includes('if (!v?.ok) return await rate('));
+  dit('L16 le serveur reserve au nom de qui a declare', true, corps('reserveLaReferenceEncWa').includes("p_par: parDeLaDeclarationEnc(l.staff_id, String(l.data?.parQui ?? ''))")
+    && corps('libereLaReferenceEncWa').includes("p_par: parDeLaDeclarationEnc(l.staff_id, String(l.data?.parQui ?? ''))"));
+  const bouton = corps('joueLeBoutonDeLEncaissementWa');
+  dit('L17 Corriger libere la reference', true, bouton.includes('if (ok) await libereLaReferenceEncWa(c.sb, l);'));
+  const laDemande = corps('laDemandeDeLEquipe');
+  dit('L18 la reponse a la reference : celle de qui a declare, avant tout le reste', true, laDemande.includes('if (attend && reponse && attend.staff_id === qui.staffId) {')
+    && laDemande.indexOf('if (attend && reponse && attend.staff_id === qui.staffId) {') < laDemande.indexOf('if (boutons.length > 0) {'));
+  dit('L19 un bouton de compte se joue avant les autres, par qui a declare', true, laDemande.indexOf('lisLeBoutonDuCompteEnc(id)') < laDemande.indexOf('lisLeBoutonDeLEncaissement(id)')
+    && corps('joueLeBoutonDuCompteEncWa').includes("l.staff_id !== c.qui.staffId || l.etat !== 'a-confirmer'"));
+  dit('L20 Confirmer exige le compte et la reference', true, corps('confirmeLEncaissementWa').includes("(estUnMoyenDeLaMaisonEnc(moyenDit) && (!momoSuffitEnc(d.momo) || pourboireEtResteDuEnc(arrete)))) return"));
+  dit('L21 la version du lot 3b', true, /const VERSION = '2026-12-03-[f-z] · [^']*lot 3b/.test(FN));
+  dit('L22 l honneur recopie le versement', true, corps('honoreLeRdvEncWa').includes('const d = en.versement && l.piece_id ? rdvAvecLeVersementEnc(row.data, en.versement, l.piece_id) : row.data;'));
+}
+
+/* ══ M. LOT 3e : CE QUE VOIT LA DIRECTION ═══════════════════════════════ */
+{
+  const arrete = { noteXof: 20000, pourboireXof: 0, erreurXof: 3000, remiseXof: 0, resteDuXof: 0, totalXof: 23000 };
+  dit('M1 le rendez-vous garde combien, comment, l erreur', { totalXof: 23000, moyen: 'especes', erreurXof: 3000 }, encaisseDuRdvEnc(arrete, 'especes'));
+  const rdvs = [
+    { id: 'r1', date: '2026-12-03', time: '11:30', clientName: 'Awa K.', finReelle: { le: '2026-12-03T11:15:00Z', dite: '12:15' },
+      encaissePar: { staffId: 'st1', prenom: 'Gérard', demande: 'enc-r1', le: '2026-12-03T11:20:00Z', ...encaisseDuRdvEnc(arrete, 'especes') } },
+    { id: 'r2', date: '2026-12-05', time: '16:00', clientName: 'Ama B.', deplacePar: 'equipe', deplaceLe: '2026-12-03T09:00:00Z', deplaceParNom: 'Nassim', deplaceDe: { date: '2026-12-04', time: '14:00' } },
+    { id: 'r3', date: '2026-12-17', time: '16:00', clientName: 'Afi C.', poseeVia: 'whatsapp-equipe', poseePar: 'Aimé', creeLe: '2026-12-03T10:00:00Z' },
+    { id: 'r4', date: '2026-12-02', time: '10:00', clientName: 'Hier', encaissePar: { staffId: 'st1', prenom: 'Gérard', demande: 'enc-r4', le: '2026-12-02T10:00:00Z' } },
+  ];
+  const gestes = gestesDeLEquipeDuJour(rdvs, '2026-12-03', (r) => String(r.clientName ?? ''));
+  dit('M2 les gestes du jour, le plus recent d abord, jamais ceux d hier', ['encaisse', 'pose', 'deplace'], gestes.map((g) => g.genre));
+  const l = ligneDuGesteDeLEquipe(gestes[0]);
+  dit('M3 la ligne de l encaissement dit l erreur', ['Encaissé par Gérard sur WhatsApp : 23 000 F', true, true], [NB(l.titre), NB(l.detail).includes('dont 3 000 F reçus en trop, à rendre'), NB(l.detail).includes('fini à 12 h 15')]);
+  const fil = lignesEnDirect({ jour: '2026-12-03', minutes: 700, encaisseXof: 0, pourboiresXof: 0, aEncaisser: { n: 0, xof: 0 }, rdvs: [], sansReponse: { n: 0, plusAncienneMin: null }, ferme: false, placesLibres: [], aConfirmer: 0, parLEquipe: gestes });
+  dit('M4 En direct porte une ligne par geste de l equipe', ['equipe-enc-r1', 'equipe-pose-r3', 'equipe-dep-r2'], fil.filter((x) => x.cle.startsWith('equipe-')).map((x) => x.cle));
+  const fiche = ceQueLEquipeAFaitSurLaFiche(rdvs[0]).map(NB);
+  dit('M5 la fiche du rendez-vous : la fin reelle, l encaissement et l erreur', [true, true], [fiche[0] === 'Fini à 12 h 15, dit par Gérard sur WhatsApp', !!fiche[1]?.includes('dont 3 000 F reçus en trop, à rendre')]);
+  dit('M6 la fiche les montre, En direct les recoit', true, lit('src/apps/trone/routes/clients/_shared.tsx').includes('const lignes = ceQueLEquipeAFaitSurLaFiche(appt);')
+    && lit('src/apps/trone/routes/clients/_shared.tsx').includes('{lignes.map((t) => <span key={t}>{t}</span>)}')
+    && lit('src/apps/trone/routes/pilotage/perle-donnees.ts').includes('parLEquipe: gestesDeLEquipeDuJour(rdvs, jour,'));
+  const FN2 = lit('supabase/functions/whatsapp-automate/index.ts');
+  dit('M7 l honneur garde l encaissement ; les especes aussi', true, FN2.includes('demande: l.id, le, ...(en.encaisse ?? {}) },')
+    && FN2.includes('const honore = await honoreLeRdvEncWa(k.sb, l, ms, { encaisse: encaisseDuRdvEnc(arrete, moyen) });'));
+  void compteDuMoyenEnc;
+  /* Effacer un rendez-vous encaissé par l'équipe : la fenêtre le dit (enquête du 3 décembre). */
+  dit('M8 avant d effacer : encaisse sur WhatsApp, l argent a remettre reste ; le MoMo de la Maison aussi ; sinon rien', [
+    'Encaissé par Gérard sur WhatsApp : sa pièce et l’argent à remettre restent, à recevoir au TPE de poche.',
+    'Encaissé par Gérard sur WhatsApp, par MoMo sur MoMoPay Maison MND : sa pièce et son versement restent.', '',
+  ], [encaisseParLEquipeAvantDEffacer({ encaissePar: { prenom: 'Gérard', moyen: 'especes' } }), encaisseParLEquipeAvantDEffacer({ encaissePar: { prenom: 'Gérard', moyen: 'mtn-momopay' } }),
+    encaisseParLEquipeAvantDEffacer({})]);
+  const CARNET = lit('src/apps/trone/routes/clients/Carnet.tsx');
+  const SHARED = lit('src/apps/trone/routes/clients/_shared.tsx');
+  dit('M9 les deux fenetres « Supprimer ce rendez-vous » le disent', true,
+    CARNET.includes("suite: [encaisseParLEquipeAvantDEffacer(a), aEteEncaisse(a) ? 'Son encaissement est annulé avec lui")
+    && SHARED.includes("suite: [encaisseParLEquipeAvantDEffacer(appt), encaisse ? 'Son encaissement est annulé avec lui"));
 }
 
 /* ══ J. LA 0271 DANS PGLITE ═════════════════════════════════════════════ */

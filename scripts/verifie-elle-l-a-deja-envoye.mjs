@@ -72,8 +72,10 @@ const PANNES = [
   ['le pointage prend tout moyen', PUR, "  if (!estUnCompteMtnDeLaMaison(String(v.method ?? ''))) return null;\n", ''],
   ['le pointage prend MTN Collection', PUR, "String(v.method ?? '').trim() === MOYEN_DU_SERVEUR || String(v.cashbox ?? '').trim() === MOYEN_DU_SERVEUR\n", 'false\n'],
   ['le pointage prend la caisse MTN Collection', PUR, " || String(v.cashbox ?? '').trim() === MOYEN_DU_SERVEUR\n", '\n'],
-  ['le pointage prend les versements mtn-', PUR, "  || /^mtn-/.test(String(v.id ?? '')) || (!!v.id && duServeur.has(v.id));", '  || (!!v.id && duServeur.has(v.id));'],
-  ['le pointage prend les reglements en ligne', PUR, " || (!!v.id && duServeur.has(v.id));", ';'],
+  ['le pointage prend les versements mtn-', PUR, "  || /^mtn-/.test(String(v.id ?? '')) || (!!v.id && duServeur.has(v.id) && !v.trace?.momo);", '  || (!!v.id && duServeur.has(v.id) && !v.trace?.momo);'],
+  ['le pointage prend les reglements en ligne', PUR, " || (!!v.id && duServeur.has(v.id) && !v.trace?.momo);", ';'],
+  /* Lot 3b des demandes de l'équipe : un MTN de l'équipe passé par la porte, au mot, se pointe. */
+  ['le MTN de l equipe passe par la porte echappe au pointage', PUR, ' && duServeur.has(v.id) && !v.trace?.momo);', ' && duServeur.has(v.id));'],
   ['attendLePointage revient au drapeau', PUR, "  return e !== null && e !== 'pointee' && e !== 'prouvee';", '  return !!v.trace?.momo?.aPointer;'],
   ['le pointage oublie le jour', PUR, '      if (o.du && jour < o.du) continue;\n', ''],
   ['le pointage oublie la maison', PUR, '    if (o.branchId && p.branchId && p.branchId !== o.branchId) continue;\n    const duServeur', '    const duServeur'],

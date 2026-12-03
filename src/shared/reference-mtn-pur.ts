@@ -275,10 +275,13 @@ export type PiecePointable = {
     n'ont pas pu être lues). */
 export type EtatDuMtnNote = 'pointee' | 'prouvee' | 'sans-trace' | 'au-mot' | 'refusee' | 'non-reservee' | 'a-verifier';
 
-/** Un règlement que le serveur a posé (Payer par MTN) : il se pointe seul. */
+/** Un règlement que le serveur a posé (Payer par MTN) : il se pointe seul.
+    Un versement qui porte `trace.momo` est noté à la main, même passé par la
+    porte (l'équipe qui déclare par WhatsApp, lot 3b du 3 décembre 2026 :
+    `verse_sur_la_piece` met sa trace dans `reglementsEnLigne`). */
 const estMtnDuServeur = (v: VersementPointable, duServeur: ReadonlySet<string>): boolean =>
   String(v.method ?? '').trim() === MOYEN_DU_SERVEUR || String(v.cashbox ?? '').trim() === MOYEN_DU_SERVEUR
-  || /^mtn-/.test(String(v.id ?? '')) || (!!v.id && duServeur.has(v.id));
+  || /^mtn-/.test(String(v.id ?? '')) || (!!v.id && duServeur.has(v.id) && !v.trace?.momo);
 
 /** L'état d'un versement au pointage, ou null s'il n'est pas un MTN noté à
     la main (un autre moyen, un règlement du serveur). Les DEUX comptes MTN

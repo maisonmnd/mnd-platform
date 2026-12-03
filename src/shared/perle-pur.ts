@@ -749,7 +749,102 @@ export type FaitsEnDirect = {
   /** Les avis Google (second lot) : ceux des trente derniers jours qui attendent
       une réponse, et les réponses préparées qui attendent d'être relues. */
   avis?: { recentsSansReponse: number; aRelire: number };
+  /** Ce que l'équipe a fait aujourd'hui par WhatsApp (les demandes à Opale) :
+      une ligne par encaissement, déplacement ou pose, la plus récente d'abord. */
+  parLEquipe?: readonly GesteDeLEquipeWa[];
 };
+
+/* ── CE QUE L'ÉQUIPE A FAIT PAR WHATSAPP (lot 3e des demandes à Opale, 3 décembre 2026) ── */
+export type GesteDeLEquipeWa = {
+  cle: string; genre: 'encaisse' | 'deplace' | 'pose'; quand: string; parQui: string; qui: string;
+  heure?: string; jour?: string; vers?: { date: string; time: string };
+  totalXof?: number; moyen?: string; erreurXof?: number; remiseXof?: number; resteDuXof?: number; ref?: string; aPointer?: boolean; finDite?: string;
+};
+type RdvDeLEquipe = {
+  id: string; date: string; time?: string; clientId?: string; clientName?: string; creeLe?: string; poseeVia?: string; poseePar?: string;
+  deplacePar?: string; deplaceLe?: string; deplaceParNom?: string; deplaceDe?: { date: string; time: string };
+  encaissePar?: { prenom: string; le: string; totalXof?: number; moyen?: string; erreurXof?: number; remiseXof?: number; resteDuXof?: number; ref?: string; aPointer?: boolean };
+  finReelle?: { le: string; dite?: string };
+};
+/** Le jour à Cotonou (UTC+1) d'un instant ISO. */
+const jourACotonouPerle = (iso: string | undefined): string => {
+  const t = Date.parse(iso ?? '');
+  return Number.isFinite(t) ? new Date(t + 3_600_000).toISOString().slice(0, 10) : '';
+};
+/** LES GESTES DE L'ÉQUIPE DU JOUR, lus sur les rendez-vous : `encaissePar`
+    (lot 3), `deplacePar: 'equipe'` (lot 1), `poseeVia: 'whatsapp-equipe'`
+    (lot 2). `nomDe` rend le prénom de la fiche (jamais un nom complet). */
+export function gestesDeLEquipeDuJour(rdvs: readonly RdvDeLEquipe[], jour: string, nomDe: (r: RdvDeLEquipe) => string): GesteDeLEquipeWa[] {
+  const out: GesteDeLEquipeWa[] = [];
+  for (const r of rdvs) {
+    const e = r.encaissePar;
+    if (e?.le && jourACotonouPerle(e.le) === jour) {
+      out.push({
+        cle: `enc-${r.id}`, genre: 'encaisse', quand: e.le, parQui: e.prenom || 'l’équipe', qui: nomDe(r), heure: r.time,
+        ...(Number(e.totalXof) > 0 ? { totalXof: Number(e.totalXof) } : {}), ...(e.moyen ? { moyen: e.moyen } : {}),
+        ...(Number(e.erreurXof) > 0 ? { erreurXof: Number(e.erreurXof) } : {}), ...(Number(e.remiseXof) > 0 ? { remiseXof: Number(e.remiseXof) } : {}),
+        ...(Number(e.resteDuXof) > 0 ? { resteDuXof: Number(e.resteDuXof) } : {}), ...(e.ref ? { ref: e.ref } : {}), ...(e.aPointer ? { aPointer: true } : {}),
+        ...(r.finReelle?.dite ? { finDite: r.finReelle.dite } : {}),
+      });
+    }
+    if (r.deplacePar === 'equipe' && r.deplaceLe && jourACotonouPerle(r.deplaceLe) === jour) {
+      out.push({ cle: `dep-${r.id}`, genre: 'deplace', quand: r.deplaceLe, parQui: r.deplaceParNom || 'l’équipe', qui: nomDe(r), ...(r.deplaceDe ? { jour: r.deplaceDe.date, heure: r.deplaceDe.time } : {}), vers: { date: r.date, time: r.time ?? '' } });
+    }
+    if (r.poseeVia === 'whatsapp-equipe' && r.creeLe && jourACotonouPerle(r.creeLe) === jour) {
+      out.push({ cle: `pose-${r.id}`, genre: 'pose', quand: r.creeLe, parQui: r.poseePar || 'l’équipe', qui: nomDe(r), vers: { date: r.date, time: r.time ?? '' } });
+    }
+  }
+  return out.sort((a, b) => (a.quand < b.quand ? 1 : a.quand > b.quand ? -1 : 0));
+}
+const MOYENS_DITS_PERLE: Record<string, string> = {
+  especes: 'en espèces, à remettre', 'mtn-employe': 'par MoMo sur son numéro, à remettre',
+  'mtn-momopay': 'par MoMo sur MoMoPay Maison MND', 'mtn-prive': 'par MoMo sur MoMo Privé',
+};
+const jourCourtPerle = (iso: string): string => {
+  const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(iso);
+  return m ? `${Number(m[3])}/${m[2]}` : iso;
+};
+/** UNE LIGNE PAR GESTE DE L'ÉQUIPE ; l'erreur (reçu en trop) se dit toujours. */
+export function ligneDuGesteDeLEquipe(g: GesteDeLEquipeWa): LigneEnDirect {
+  if (g.genre === 'encaisse') {
+    const detail = [
+      `${g.qui}${g.heure ? `, ${heureCourte(g.heure)}` : ''}`,
+      ...(g.moyen && MOYENS_DITS_PERLE[g.moyen] ? [MOYENS_DITS_PERLE[g.moyen]] : []),
+      ...(g.ref ? [`réf. ${g.ref}`] : g.aPointer ? ['sans référence, à pointer ce soir'] : []),
+      ...(g.erreurXof ? [`dont ${francsDits(g.erreurXof)} reçus en trop, à rendre`] : []),
+      ...(g.remiseXof ? [`remise ${francsDits(g.remiseXof)}`] : []),
+      ...(g.resteDuXof ? [`reste dû ${francsDits(g.resteDuXof)}`] : []),
+      ...(g.finDite ? [`fini à ${heureCourte(g.finDite)}`] : []),
+    ].join(' · ');
+    return {
+      cle: `equipe-${g.cle}`, titre: `Encaissé par ${g.parQui} sur WhatsApp${g.totalXof ? ` : ${francsDits(g.totalXof)}` : ''}`, detail,
+      ecran: g.moyen === 'especes' || g.moyen === 'mtn-employe' ? '/tpe-de-poche' : '/carnet', geste: g.erreurXof ? 'Voir l’erreur' : 'Voir',
+    };
+  }
+  const vers = g.vers ? `${jourCourtPerle(g.vers.date)} à ${heureCourte(g.vers.time)}` : '';
+  if (g.genre === 'deplace') {
+    return { cle: `equipe-${g.cle}`, titre: `Déplacé par ${g.parQui} sur WhatsApp`, detail: `${g.qui}${g.jour ? ` : du ${jourCourtPerle(g.jour)} à ${heureCourte(g.heure ?? '')}` : ''}${vers ? ` au ${vers}` : ''}`, ecran: '/carnet', geste: 'Voir au Carnet' };
+  }
+  return { cle: `equipe-${g.cle}`, titre: `Posé par ${g.parQui} sur WhatsApp`, detail: `${g.qui}${vers ? `, le ${vers}` : ''}`, ecran: '/carnet', geste: 'Voir au Carnet' };
+}
+
+/** SUR LA FICHE DU RENDEZ-VOUS : la fin réelle, qui l'a encaissé par
+    WhatsApp et comment (l'erreur dite), qui l'a déplacé ou posé. */
+export function ceQueLEquipeAFaitSurLaFiche(r: RdvDeLEquipe): string[] {
+  const out: string[] = [];
+  if (r.finReelle?.dite || r.finReelle?.le) {
+    const h = r.finReelle.dite || (Number.isFinite(Date.parse(r.finReelle.le)) ? new Date(Date.parse(r.finReelle.le) + 3_600_000).toISOString().slice(11, 16) : '');
+    if (h) out.push(`Fini à ${heureCourte(h)}${r.encaissePar?.prenom ? `, dit par ${r.encaissePar.prenom} sur WhatsApp` : ''}`);
+  }
+  if (r.encaissePar?.prenom) {
+    const g = gestesDeLEquipeDuJour([r], jourACotonouPerle(r.encaissePar.le), () => '').find((x) => x.genre === 'encaisse');
+    const l = g ? ligneDuGesteDeLEquipe(g) : null;
+    if (l) out.push(`${l.titre}${l.detail.replace(/^[^·]*·?\s*/, '') ? ` · ${l.detail.replace(/^[^·]*·?\s*/, '')}` : ''}`);
+  }
+  if (r.deplacePar === 'equipe' && r.deplaceParNom) out.push(`Déplacé par ${r.deplaceParNom} sur WhatsApp${r.deplaceDe ? `, depuis le ${jourCourtPerle(r.deplaceDe.date)} à ${heureCourte(r.deplaceDe.time)}` : ''}`);
+  if (r.poseeVia === 'whatsapp-equipe' && r.poseePar) out.push(`Posé par ${r.poseePar} sur WhatsApp`);
+  return out;
+}
 
 export type LigneEnDirect = { cle: string; titre: string; detail: string; ecran?: string; geste?: string };
 
@@ -841,6 +936,8 @@ export function lignesEnDirect(f: FaitsEnDirect): LigneEnDirect[] {
       ecran: '/avis-google', geste: 'Voir les avis',
     });
   }
+  /* CE QUE L'ÉQUIPE A FAIT PAR WHATSAPP, une ligne par geste (lot 3e). */
+  for (const g of f.parLEquipe ?? []) lignes.push(ligneDuGesteDeLEquipe(g));
   return lignes;
 }
 

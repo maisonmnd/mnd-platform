@@ -524,8 +524,21 @@ export type Appointment = {
       l'équipe) : l'heure dite par l'équipe sur WhatsApp (« fini à 11h15 »),
       sinon celle de son message. */
   finReelle?: { le: string; dite?: string };
-  /** QUI L'A ENCAISSÉ PAR WHATSAPP : le membre, sa déclaration, l'instant. */
-  encaissePar?: { staffId: string; prenom: string; demande: string; le: string };
+  /** QUI L'A ENCAISSÉ PAR WHATSAPP : le membre, sa déclaration, l'instant ;
+      depuis le lot 3e (3 décembre 2026), combien, comment, et ce qui sort de
+      l'ordinaire (l'erreur reçue en trop, la remise, le reste dû, la
+      référence MTN ou « à pointer »). */
+  encaissePar?: {
+    staffId: string; prenom: string; demande: string; le: string;
+    totalXof?: number; moyen?: string; erreurXof?: number; remiseXof?: number; resteDuXof?: number; ref?: string; aPointer?: boolean;
+  };
+  /** DÉPLACÉ PAR L'ÉQUIPE SUR WHATSAPP (lot 1 des demandes à Opale). */
+  deplacePar?: string;
+  deplaceLe?: string;
+  deplaceParNom?: string;
+  deplaceDe?: { date: string; time: string };
+  /** POSÉ PAR L'ÉQUIPE SUR WHATSAPP (lot 2) : `whatsapp-equipe`. */
+  poseeVia?: string;
   /** Une trace d'avant le 6 novembre 2026 (« la séance rendue ») : plus rien
       ne la lit, il n'y a plus de séance manquée à rendre. */
   rendue?: { le: string; motif: string; par?: string };

@@ -167,6 +167,12 @@ dit('attendLePointage suit l état, pas le drapeau', [true, false, true, false],
     attendLePointage({ id: 'v-prouve', method: 'MTN MoMo', trace: { momo: { ref: '55667788', lue: 'capture', aPointer: false } } }, { reservees: RESERVEES }),
     attendLePointage({ id: 'v4', method: 'MTN MoMo', trace: { momo: { ref: '33334444', lue: 'tapee', aPointer: false } } }, { reservees: RESERVEES }),
     attendLePointage({ id: 'e1', method: 'Espèces' }, { reservees: RESERVEES })]);
+/* Lot 3b des demandes de l'équipe (3 décembre 2026) : le MTN que l'équipe
+   déclare par WhatsApp passe par la porte (sa trace est dans
+   reglementsEnLigne) mais reste noté à la main : au mot, il se pointe. */
+dit('un versement de l équipe passé par la porte, au mot : à pointer', ['au-mot', true],
+  [etat({ id: 'equipe-enc-r1-x', method: 'MTN MoMo', trace: { momo: { mot: 'Ama', lue: 'tapee', aPointer: true } } }, RESERVEES, new Set(['equipe-enc-r1-x'])),
+    attendLePointage({ id: 'equipe-enc-r1-x', method: 'MTN MoMo', trace: { momo: { mot: 'Ama', lue: 'tapee', aPointer: true } } }, { reservees: RESERVEES, duServeur: new Set(['equipe-enc-r1-x']) })]);
 const PIECES_DU_SOIR = [
   { id: 'f1', number: 'MND-0201', branchId: 'b1', reglementsEnLigne: [{ id: 'srv-9' }], payments: [
     { id: 'pay-a', date: '2026-12-02', amountXof: 15000, method: 'MTN MoMo' },
