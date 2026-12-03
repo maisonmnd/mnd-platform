@@ -38,6 +38,7 @@ const VERSEMENT = 'src/shared/caisse-du-versement.ts';
 const MESSAGE = 'src/shared/une-piece-un-message-pur.ts';
 const ACTIONS = 'src/apps/trone/routes/clients/actions.tsx';
 const CAISSE = 'src/apps/trone/routes/vente/Caisse.tsx';
+const RECU = 'src/shared/recu-whatsapp.ts';
 const PANNES = [
   /* I. Le déplacement */
   ['le Moment ventile sur les prix pleins', LIGNES, '  if (o.moment) return [ligneFacture(nomForfait || libelle, net)];\n', ''],
@@ -53,7 +54,16 @@ const PANNES = [
   ['la piece reprise toujours payee', ENC, "  return { ...neuve, status: invoiceSoldee(neuve) ? 'payée' : 'envoyée' };", "  return { ...neuve, status: 'payée' };"],
   ['la Gamme d avant perdue', ENC, '        ...piece.lines.filter((l) => !estLigneDeFraisDeCarte(l) && gamme(l)),\n', ''],
   ['les frais d avant perdus', ENC, '        ...fraisDAvant,\n        ...fraisEnPlus,\n      ],', '        ...fraisEnPlus,\n      ],'],
-  ['le moyen du dernier versement', ENC, '  const premier = journal[0];', '  const premier = journal[journal.length - 1];'],
+  ['le moyen du dernier versement', ENC, "  const premier = journal.find((v) => v.method !== 'Acompte' && v.method !== 'Avoir')\n    ?? journal.find((v) => v.method === 'Avoir') ?? journal[0];", '  const premier = journal[journal.length - 1];'],
+  ['le reflet dit Acompte', ENC, "  const premier = journal.find((v) => v.method !== 'Acompte' && v.method !== 'Avoir')\n    ?? journal.find((v) => v.method === 'Avoir') ?? journal[0];", '  const premier = journal[0];'],
+  ['le pourcentage d une serie en francs a centimes', ENC, '    const pctEnFrancs = pct > 0 ? Math.round(sous) - Math.round(sous * (1 - pct / 100)) : 0;', '    const pctEnFrancs = pct > 0 ? sous - Math.round(sous * (1 - pct / 100)) : 0;'],
+  ['une piece nee pendant la vente ne se voit pas', ENC, '  (tenue ? !relue || relue.id !== tenue.id || invoiceRegleXof(relue) !== invoiceRegleXof(tenue) : !!relue);', '  (tenue ? !relue || relue.id !== tenue.id || invoiceRegleXof(relue) !== invoiceRegleXof(tenue) : false);'],
+  ['la piece qui a recu de l argent ne change pas', ENC, '  (tenue ? !relue || relue.id !== tenue.id || invoiceRegleXof(relue) !== invoiceRegleXof(tenue) : !!relue);', '  (tenue ? !relue || relue.id !== tenue.id : !!relue);'],
+  ['une prestation passe pour de la Gamme sur une reprise', ENC, "  lignes.filter((l) => l.kind !== 'product');", "  lignes.filter((l) => l.kind === 'formation');"],
+  ['l argent du carnet monte passe pour l acompte', LIGNES, "  v.method === 'Acompte' && !(v.note ?? '').startsWith(NOTE_DU_CARNET_MONTE);", "  v.method === 'Acompte';"],
+  ['l acompte retire du compte l argent du carnet monte', ENC, '    const k = pool.findIndex((p) => estLAcompteVrai(p) && f(p.amountXof) === depot);', "    const k = pool.findIndex((p) => p.method === 'Acompte' && f(p.amountXof) === depot);"],
+  ['la ligne qui nomme la piece ne prend plus son jumeau', ENC, "      const k = jumeau(v, (p) => p.method !== 'Acompte');\n      if (k >= 0) pris.add(k);\n", ''],
+  ['le recu d un rituel passe dit encore rattrapage', RECU, "  return `Reçu non envoyé : le rituel date du ${dateDe(o.jourDuRituel ?? o.jourDuPaiement)}, et le règlement d’un rituel passé ne prévient pas la cliente (règle du 18 octobre).`;", "  return 'Reçu non envoyé : un rattrapage d’un jour passé ne prévient pas la cliente.';"],
   ['l acompte ne se cumule plus', ENC, "    depositCreditXof: ((piece.depositCreditXof ?? 0) + f(r.acompteXof ?? 0)) || undefined,", "    depositCreditXof: f(r.acompteXof ?? 0) || undefined,"],
   ['le pourboire ne se cumule plus', ENC, "    tipXof: ((piece.tipXof ?? 0) + f(r.pourboireXof ?? 0)) || undefined,", "    tipXof: f(r.pourboireXof ?? 0) || undefined,"],
   ['la reprise prend une piece jumelle', ENC, '  return prev.some((x) => x.id === piece.id) ? prev.map((x) => (x.id === piece.id ? piece : x)) : [piece, ...prev];', '  return [piece, ...prev];'],
@@ -88,8 +98,20 @@ const PANNES = [
   /* III. La vente */
   ['la vente ecarte encore le rituel qui a sa piece', CAISSE, '      return p ? Math.round(invoiceResteXof(p)) > 0 : !a.invoiceId;', '      return !p && !a.invoiceId;'],
   ['la vente ajoute une piece jumelle', CAISSE, '      setInvoices((prev) => verseSurLaPiece(prev, inv));', '      setInvoices((prev) => [inv, ...prev]);'],
-  ['la vente ne relit plus la piece avant d ecrire', CAISSE, '      const pieceRelue = pieceDuRendezVous(rdvRelu, invoicesStore.get().filter((p) => p.id !== ticketId));', '      const pieceRelue = rituelFige.piece;'],
-  ['la vente ecrit sur une piece qui a change', CAISSE, '      if (pieceAChange && !mndPay) {', '      if (false) {'],
+  ['la vente ne relit plus la piece avant d ecrire', CAISSE, '    return { rdvRelu, pieceRelue, aChange: !!rdvRelu && laPieceAChange(rituelFige?.piece, pieceRelue) };', '    return { rdvRelu, pieceRelue: rituelFige?.piece, aChange: false };'],
+  ['la vente ecrit sur une piece qui a change', CAISSE, '    if (lue.aChange && !mndPay) { setAvisDeLaReprise(', '    if (false) { setAvisDeLaReprise('],
+  ['la piece se relit apres la reference MTN seulement', CAISSE, '    let lue = relisLaPiece();\n    if (lue.aChange && !mndPay)', '    let lue = { ...relisLaPiece(), aChange: false };\n    if (lue.aChange && !mndPay)'],
+  ['la reference reservee ne se rend pas quand la piece change', CAISSE, '        if (reservees.current.has(idDuReste)) { reservees.current.delete(idDuReste); void libereLaReference(idDuReste); }\n', ''],
+  ['FedaPay demande pour une piece qui a change', CAISSE, '    if (lue.aChange) { setAvisDeLaReprise(ditLaPieceChangee(rituelFige?.piece, lue.pieceRelue)); return false; }', '    void lue;'],
+  ['le bouton s ouvre apres le refus', CAISSE, ' || horsGamme.length > 0 || !!avisDeLaReprise || (resteApresParts > 0 && !traceDuMoyenOk)', ' || (resteApresParts > 0 && !traceDuMoyenOk)'],
+  ['les prestations restent au ticket quand sa piece nait', CAISSE, '    if (aRetirer.size === 0) return;\n', '    if (aRetirer.size >= 0) return;\n'],
+  ['une prestation s encaisse sur une piece reprise', CAISSE, '    if (!mndPay && (horsGamme.length > 0 || !!avisDeLaReprise)) return;', '    if (!mndPay && !!avisDeLaReprise) return;'],
+  ['le catalogue ajoute une prestation sur une piece reprise', CAISSE, "    if (rituelFige && !key.startsWith('p:')) return;\n", ''],
+  ['la Gamme compte les prestations', CAISSE, "  const gammeDuTicketXof = rituelFige ? Math.round(lines.filter((l) => l.kind === 'product').reduce((n, l) => n + l.netXof, 0)) : 0;", '  const gammeDuTicketXof = rituelFige ? ticket.netXof : 0;'],
+  ['le paiement en partie tait le pourboire', CAISSE, "{pourboire > 0 && beneficiaires.length ? ` + pourboire ${fmtMoney(pourboire, currency)}` : ''} · il restera", ' · il restera'],
+  ['le code tape passe a la vente suivante', CAISSE, "    setCodeTape('');\n    payTouche.current = false;\n    if (pay === MND) setPay('');", "    payTouche.current = false;\n    if (pay === MND) setPay('');"],
+  ['le recu de la vente dit encore rattrapage', CAISSE, 'setRecuHint(raisonSansRecu({ jourDuPaiement: dateVente, jourDuRituel: rituelChoisi.date, aujourdhui: todayIso() }, fmtDateFr));', "setRecuHint('Reçu non envoyé : un rattrapage d’un jour passé ne prévient pas la cliente.');"],
+  ['la fenetre perd la Gamme d avant', ACTIONS, '            ...pieceDuRituel.lines.filter((l) => !estLigneDeFraisDeCarte(l) && (!!l.produitId || nomsDesProduits.has(l.label))),\n', ''],
   ['la Gamme d une reprise sort du stock sous la meme cle', CAISSE, '{ pieceId: inv.id, enPlus: !!pieceRelue }', '{ pieceId: inv.id }'],
   ['FedaPay nomme le ticket au lieu de la piece', CAISSE, 'pieceId={pieceReprise?.id ?? ticketId}', 'pieceId={ticketId}'],
   ['la reference MTN se reserve pour le ticket', CAISSE, 'pieceId: pieceReprise?.id ?? ticketId, lue: issue.lue', 'pieceId: ticketId, lue: issue.lue'],

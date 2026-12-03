@@ -117,8 +117,10 @@ dit('la case est cochee d office et se decoche, le montant au terminal dit', [tr
   [/checked=\{!p\.sansFrais\}/.test(enc), /onChange=\{\(e\) => majPart\(p\.id, \{ sansFrais: !e\.target\.checked \}\)\}/.test(enc), /au terminal : <b[^>]*>\{fmtMoney\(x \+ fraisDeCarteXof\(x, tauxCarte\), currency\)\}/.test(enc)]);
 dit('le versement des frais : sa note, la caisse et le moyen de la carte', true,
   /if \(frais > 0\) \{\s*\n\s*versements\.push\(\{\s*\n\s*id: `ip-\$\{uid\(\)\}`, date: payDate, amountXof: frais,\s*\n\s*method: c\.methode, cashbox: c\.caisse \|\| undefined,[\s\S]{0,80}note: NOTE_FRAIS_DE_CARTE,/.test(enc));
+/* La pièce qui grandit garde aussi la Gamme d'avant (V3, relecture du 3 décembre 2026) : le rituel, la Gamme d'avant, celle du jour, les frais d'avant, ceux du jour. */
 dit('la piece neuve porte la ligne ; la piece qui grandit garde les frais d avant', [true, true],
-  [/lines: \[\.\.\.lignesPiece, \.\.\.lignesFrais\],/.test(enc), /lines: \[\.\.\.lignesPiece, \.\.\.pieceDuRituel\.lines\.filter\(estLigneDeFraisDeCarte\), \.\.\.lignesFrais\],/.test(enc)]);
+  [/lines: \[\.\.\.lignesPiece, \.\.\.lignesFrais\],/.test(enc),
+    /lines: \[\s*\.\.\.lines,\s*\.\.\.pieceDuRituel\.lines\.filter\(\(l\) => !estLigneDeFraisDeCarte\(l\) && [^\n]+\),\s*\.\.\.lignesGamme,\s*\.\.\.pieceDuRituel\.lines\.filter\(estLigneDeFraisDeCarte\),\s*\.\.\.lignesFrais,\s*\],/.test(enc)]);
 const carnet = enc.slice(enc.indexOf('const lignesDuCarnet = (invoiceId: string): ApptPayment[] => {'), enc.indexOf('const freeze = prixFigeAuReglement('));
 dit('le carnet et paidXof ne comptent que le rituel', [true, false, true],
   [/amountXof: settleTotal, date: payDate,/.test(carnet), /Frais|frais/.test(carnet), /paidXof: alreadyPaid \+ settleTotal,/.test(enc)]);

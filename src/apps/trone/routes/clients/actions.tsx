@@ -1444,6 +1444,9 @@ export function PayAppointmentModal({ appt: apptEntrant, onClose, onRetour, init
     return produitsBranche.find((pr) => pr.id === id)?.priceXof ?? 0;
   };
   const nomProduit = (id: string) => produitsBranche.find((pr) => pr.id === id)?.name ?? 'Produit';
+  /* Une ligne de Gamme d'avant : son produit, ou son nom (la vente de la
+     Caisse d'avant écrivait les produits sans lui) — la règle de la reprise. */
+  const nomsDesProduits = useMemo(() => new Set(produitsCatalogue.map((p) => p.name)), [produitsCatalogue]);
   const totalGamme = useMemo(
     () => Object.entries(panier).reduce((n, [id, q]) => n + prixProduit(id) * Math.max(0, q), 0),
     [panier, produitsBranche],
@@ -2028,8 +2031,21 @@ export function PayAppointmentModal({ appt: apptEntrant, onClose, onRetour, init
           ...pieceDuRituel,
           /* Les lignes se reconforment au rituel d'aujourd'hui — c'est la même
              pièce qui grandit, pas une pièce neuve. Les frais de carte d'un
-             règlement d'avant restent : leur argent est sur la pièce. */
-          lines: [...lignesPiece, ...pieceDuRituel.lines.filter(estLigneDeFraisDeCarte), ...lignesFrais],
+             règlement d'avant restent : leur argent est sur la pièce. LA GAMME
+             DÉJÀ RÉGLÉE AUSSI (relecture du 3 décembre 2026, V3) : la vente de
+             la Caisse écrit désormais des pièces qui portent de la Gamme ET un
+             reste (le paiement en partie) ; reprise ici, la pièce perdait ses
+             produits, gardait leur versement, passait « payée » surpayée, et
+             le chiffre de la Gamme quittait la pièce. Même ordre que
+             `repriseDeLaPiece` : le rituel, la Gamme d'avant, celle du jour,
+             les frais d'avant, ceux du jour. */
+          lines: [
+            ...lines,
+            ...pieceDuRituel.lines.filter((l) => !estLigneDeFraisDeCarte(l) && (!!l.produitId || nomsDesProduits.has(l.label))),
+            ...lignesGamme,
+            ...pieceDuRituel.lines.filter(estLigneDeFraisDeCarte),
+            ...lignesFrais,
+          ],
           globalDiscountPct: 0,
           globalDiscountXof: detailRemise > 0 ? detailRemise : undefined,
           discountLabel: detailRemise > 0 && appt.remiseFamille ? 'Remise famille' : undefined,

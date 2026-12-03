@@ -168,7 +168,7 @@ const DONNEES = {
   'trone::mnd_branches': [{ id: M, name: 'Maison du banc', city: 'Cotonou', country: 'Bénin', dial: '+229', currency: 'XOF', address: '', seats: 2, masters: ['Expert', 'Team'], masterParDefaut: 'Expert', status: 'active', flagship: true }],
   'trone::mnd_current_branch': M,
   'trone::mnd_staff': [{ id: 'st-a', branchId: M, name: 'Expert', role: 'Maître', partPourboire: 1, auFauteuil: true }],
-  'trone::mnd_clients': [CL('cl-p', 'Pauline du banc'), CL('cl-m', 'Mireille du banc'), CL('cl-h', 'Honorine du banc'), CL('cl-t', 'Thea du banc'), CL('cl-q', 'Quiterie du banc')],
+  'trone::mnd_clients': [CL('cl-p', 'Pauline du banc'), CL('cl-m', 'Mireille du banc'), CL('cl-h', 'Honorine du banc'), CL('cl-t', 'Thea du banc'), CL('cl-q', 'Quiterie du banc'), CL('cl-n', 'Nadia du banc')],
   'trone::mnd_catalog_services': [SV('sv-sig', 'Rituel Signature du banc', 30000, 90), SV('sv-soin', 'Soin profond du banc', 10000, 30), SV('sv-solo', 'Rituel seul du banc', 35000, 90)],
   'trone::mnd_catalog_products': [{ id: 'pr-brume', categoryId: 'home-rituals', name: 'Brume du banc', priceXof: 6000, stock: 5, order: 1 }],
   'trone::mnd_payment_methods': ['Espèces', 'MTN MoMo'],
@@ -186,6 +186,8 @@ const DONNEES = {
     RDV('rh', 'cl-h', '10:30', 'honoré', ['sv-solo'], 35000, { depositXof: 10000 }),
     /* 3 bis. L'acompte vérifié, et la pièce de « Terminer la séance » qui ne le porte pas. */
     RDV('rt', 'cl-t', '08:30', 'honoré', ['sv-solo'], 35000, { depositXof: 10000, depositConfirmed: true, depositConfirmedAt: '2026-11-28T09:00:00.000Z', invoiceId: 'inv-t' }),
+    /* 3 ter. Sans pièce : sa pièce naîtra ailleurs pendant la vente. */
+    RDV('rn', 'cl-n', '11:30', 'honoré', ['sv-sig'], 30000),
     /* 4. Au téléphone : réglé en partie, 20 000 F restent. */
     RDV('rq', 'cl-q', '11:00', 'honoré', ['sv-sig'], 30000, { invoiceId: 'inv-q', paidXof: 10000,
       payments: [{ id: 'ip-q1', amountXof: 10000, method: 'Espèces', date: '2026-12-01', cashbox: 'Caisse du banc', invoiceId: 'inv-q' }] }),
@@ -256,6 +258,15 @@ dit('a payer : 25 000 F ; aucune prestation reposee au ticket', /25 000 F/.test(
 dit('les remises sur tout, manuelle et a son nom ne s offrent pas sur un rituel fige (elles seraient sans effet)', (await evalue(`!!document.querySelector('[data-caisse="remises-du-rituel-fige"]')`))
   && !(await evalue(`document.body.innerText.includes('Remise globale facture') || document.body.innerText.includes('Remise manuelle')`)));
 await photo('reprise-bureau');
+/* Sur un rituel figé, la Gamme seule (relecture du contradicteur) : le catalogue grise les prestations, laisse les produits. */
+await evalue(`document.querySelector('.trv-catall')?.click(); true`);
+await attend(400);
+await evalue(`[...document.querySelectorAll('.trv-catgroup__head')].forEach((h) => { if (!h.parentElement.querySelector('.trv-pick')) h.click(); }); true`);
+await attend(500);
+const picks = await evalue(`[...document.querySelectorAll('.trv-pick')].map((b) => [b.querySelector('.n')?.firstChild?.textContent ?? '', b.disabled])`) ?? [];
+const pick = (n) => picks.find((p) => p[0] === n);
+dit('sur la piece reprise, le catalogue grise les prestations et laisse la Gamme ; la raison se lit', pick('Rituel Signature du banc')?.[1] === true && pick('Soin profond du banc')?.[1] === true
+  && pick('Brume du banc')?.[1] === false && (await evalue(`!!document.querySelector('[data-caisse="gamme-seule"]')`)), JSON.stringify(picks));
 await touche('Espèces');
 dit('le bouton : Encaisser 25 000 F', /^Encaisser 25 000 F$/.test(await boutonDuPied()), await boutonDuPied());
 const nbAvant = ((await lu('mnd_invoices')) ?? []).length;
@@ -319,6 +330,37 @@ const piecesT = await piecesDe('rt');
 dit('... la meme piece, payee : l acompte a sa date (28 nov.), puis les especes', piecesT.length === 1 && piecesT[0].id === 'inv-t' && piecesT[0].status === 'payée'
   && JSON.stringify(piecesT[0].payments?.map((p) => [p.method, p.amountXof, p.date])) === JSON.stringify([['Acompte', 10000, '2026-11-28'], ['Espèces', 25000, AUJ]]),
   JSON.stringify(piecesT.map((p) => [p.id, p.status, p.payments])));
+await sortDeEncaisse();
+
+/* ── 3 ter. UNE PIÈCE QUI NAÎT PENDANT LA VENTE (relecture du contradicteur) ──
+   Le rituel n'a pas de pièce : ses prestations entrent au ticket. Un autre
+   poste écrit sa pièce (« Terminer la séance ») : l'onglet l'apprend par le
+   stockage, les prestations quittent le ticket, la vente reprend la pièce,
+   et rien n'est payé deux fois. */
+await ouvre('#/caisse?rdv=rn');
+await attendQue(`document.querySelectorAll('.trv-line').length > 0`);
+dit('un rituel sans piece : ses prestations au ticket, 30 000 F', (await textes('.trv-line')).length === 1 && /30 000 F/.test((await textes('.trv-stk-fichetete__n'))[0] ?? ''),
+  JSON.stringify([await textes('.trv-line'), await textes('.trv-stk-fichetete__n')]));
+const pieceNee = { id: 'inv-n', branchId: M, kind: 'facture', number: 'MND-0400', status: 'envoyée', date: AUJ, clientId: 'cl-n', apptId: 'rn',
+  lines: [LIGNE('l1', 'Rituel Signature du banc', 30000)], payments: [], globalDiscountPct: 0 };
+await evalue(`(() => {
+  const v = JSON.stringify([${JSON.stringify(pieceNee)}, ...JSON.parse(localStorage.getItem('trone::mnd_invoices') || '[]')]);
+  localStorage.setItem('trone::mnd_invoices', v);
+  window.dispatchEvent(new StorageEvent('storage', { key: 'trone::mnd_invoices', newValue: v }));
+  return true;
+})()`);
+await attendQue(`!!document.querySelector('[data-caisse="piece-nee"]')`);
+const nee = plat((await textes('[data-caisse="piece-reprise"]'))[0]);
+dit('sa piece nait ailleurs : les prestations quittent le ticket, la vente reprend la piece et le dit ; 30 000 F, pas 60 000 F',
+  (await textes('.trv-line')).length === 0 && /La pièce MND-0400 de ce rituel vient de naître/.test(nee) && /Figées sur sa pièce MND-0400/.test(nee)
+  && /30 000 F/.test((await textes('.trv-stk-fichetete__n'))[0] ?? '') && !/60 000 F/.test((await textes('.trv-stk-fichetete__n'))[0] ?? ''),
+  JSON.stringify([nee, await textes('.trv-line'), await textes('.trv-stk-fichetete__n')]));
+await touche('Espèces');
+dit('on encaisse', await encaisse('/^Encaisser 30/'));
+const piecesN = await piecesDe('rn');
+dit('... une seule piece, celle qui est nee, payee de 30 000 F ; le rendez-vous la nomme', piecesN.length === 1 && piecesN[0].id === 'inv-n' && piecesN[0].status === 'payée'
+  && (piecesN[0].payments ?? []).reduce((n, p) => n + p.amountXof, 0) === 30000 && (await rdvDe('rn'))?.invoiceId === 'inv-n' && (await rdvDe('rn'))?.paidXof === 30000,
+  JSON.stringify([piecesN.map((p) => [p.id, p.status, p.payments?.map((v) => v.amountXof)]), (await rdvDe('rn'))?.paidXof]));
 await sortDeEncaisse();
 
 /* ── 4. AU TÉLÉPHONE : LE PAIEMENT EN PARTIE ── */

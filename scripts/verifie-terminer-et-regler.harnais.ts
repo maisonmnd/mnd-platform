@@ -1026,7 +1026,9 @@ dit('... le Trone les monte sur la piece NEUVE seulement, avec ce que le rendez-
 const encaissement = sansCommentaires(lis('src/apps/trone/routes/clients/actions.tsx'));
 dit('au comptoir, l acompte deja monte sur la piece ouverte n est pas credite une seconde fois', [true, true],
   /* La garde vit dans vente/caisse/lignes-du-rituel-pur depuis le 3 decembre 2026 (Portes, V3) : la vente de la Caisse la partage. */
-  [/export const acompteDejaSurLaPiece = \(piece: Invoice \| null \| undefined\): boolean =>\s*!!piece && invoiceReglements\(piece\)\.some\(\(v\) => v\.method === 'Acompte'\);/.test(sansCommentaires(lis('src/apps/trone/routes/vente/caisse/lignes-du-rituel-pur.ts'))),
+  /* L'acompte VRAI (relecture du 3 decembre 2026) : l'argent du carnet monte, sous la meme methode, n'est pas lui. */
+  [/export const acompteDejaSurLaPiece = \(piece: Invoice \| null \| undefined\): boolean =>\s*!!piece && invoiceReglements\(piece\)\.some\(estLAcompteVrai\);/.test(sansCommentaires(lis('src/apps/trone/routes/vente/caisse/lignes-du-rituel-pur.ts')))
+    && /export const estLAcompteVrai = \(v: Pick<InvoicePayment, 'method' \| 'note'>\): boolean =>\s*v\.method === 'Acompte' && !\(v\.note \?\? ''\)\.startsWith\(NOTE_DU_CARNET_MONTE\);/.test(sansCommentaires(lis('src/apps/trone/routes/vente/caisse/lignes-du-rituel-pur.ts'))),
     /const depositCredit = depositReceived && alreadyPaid === 0 && !acompteDejaSurLaPiece\(pieceDuRituelOuverte\) \? deposit : 0;/.test(encaissement)]);
 /* Le journal de la piece, rejoue a la main avec la regle du comptoir : l'existant, puis l'acompte credite (s'il l'est), puis le comptant. */
 const journalDuComptoir = (dejaSurLaPiece: { method: string; amountXof: number }[], acompte: number, comptant: number): number => {

@@ -92,12 +92,15 @@ const BRANCHEMENTS = [
     /* LA PIÈCE REPRISE (Portes, V3, 3 décembre 2026) : la même garde avant
        elle ; la pièce relue, remplacée par son identifiant, puis le rendez-vous. */
     const iReprise = k.indexOf('if (rituelFige && rituelChoisi) {');
-    const iRelue = k.indexOf('const pieceRelue = pieceDuRendezVous(rdvRelu, invoicesStore.get()');
+    /* Relue par `relisLaPiece` AVANT la caisse à naître (relecture du contradicteur, 3 décembre 2026). */
+    const iLue = k.indexOf('let lue = relisLaPiece();');
+    const iRelue = k.indexOf('const pieceRelue = lue.pieceRelue;');
     const iVerse = k.indexOf('setInvoices((prev) => verseSurLaPiece(prev, inv));');
     const iRdvReprise = k.indexOf('appointmentsStore.set(', iVerse);
     /* La relecture elle-même : le serveur, puis la vente jugée sans sa pièce. */
     const r = c.slice(c.indexOf('const relisEtJugeLaVente = async'), c.indexOf('const gardeAvantMndPay = async'));
     return iGarde > 0 && iGarde < iRelit && iRelit < iFerme && iFerme < iCaisse && iCaisse < iPiece && iPiece < iRdv
+      && iRelit < iLue && iLue < iCaisse
       && iCaisse < iReprise && iReprise < iRelue && iRelue < iVerse && iVerse < iRdvReprise && iRdvReprise < iPiece
       && /if \(!mndPay && apptToSettle && veille\?\.rdvId === apptToSettle\) \{/.test(k)
       && /if \(!apptToSettle \|\| !veille \|\| veille\.rdvId !== apptToSettle\) return null;\n\s*const relue = await relisLaVente<Appointment, Invoice>\(apptToSettle\);\n\s*const vu = relue\.lu && relue\.rdv \? ceQueVoitLaGarde\(relue\.rdv, relue\.pieces, ticketId\) : null;/.test(r)
@@ -122,9 +125,10 @@ const BRANCHEMENTS = [
   }],
   ['W12 MND PAY : la vente fermée ferme le panneau (sans le retirer), et la demande attend la relecture du serveur', (l) => {
     const c = sansCommentaires(l(CAISSE));
-    const g = c.slice(c.indexOf('const gardeAvantMndPay = async'), c.indexOf('const gardeAvantMndPay = async') + 400);
+    const g = c.slice(c.indexOf('const gardeAvantMndPay = async'), c.indexOf('const gardeAvantMndPay = async') + 900);
+    /* La pièce reprise (V3, relecture du 3 décembre 2026) ajoute ses gardes entre la vente fermée et la relecture, puis relit la pièce : l'ordre reste. */
     return /onPayee=\{\(d\) => void checkout\(d\)\}\n\s*ferme=\{venteFermee \? 'Un règlement est arrivé pendant la vente\.' : undefined\}\n\s*avantDeDemander=\{gardeAvantMndPay\}\n\s*\/>/.test(c)
-      && /const gardeAvantMndPay = async \(\): Promise<boolean> => \{\n\s*if \(venteFermee\) return false;\n\s*const verdict = await relisEtJugeLaVente\(\);\n\s*if \(verdict && laVenteEstFermee\(verdict\)\) \{ setVerdictRelu\(verdict\); return false; \}\n\s*return true;\n\s*\};/.test(g);
+      && /const gardeAvantMndPay = async \(\): Promise<boolean> => \{\n\s*if \(venteFermee\) return false;\n[\s\S]{0,200}?\n\s*const verdict = await relisEtJugeLaVente\(\);\n\s*if \(verdict && laVenteEstFermee\(verdict\)\) \{ setVerdictRelu\(verdict\); return false; \}\n[\s\S]{0,300}?\n\s*return true;\n\s*\};/.test(g);
   }],
   ['W14 … FedaPay confirme une demande partie avant la fermeture : la vente s écrit (l argent est pris), et « Encaissé » dit le double règlement', (l) => {
     const k = checkoutDe(sansCommentaires(l(CAISSE)));

@@ -274,7 +274,6 @@ export default function Caisse() {
   const posesParRituel = useRef<string[]>([]);
 
   const choisirRituel = (id: string) => {
-    setAvisDeLaPieceNee(null);
     /* On retire d'abord ce que le rituel précédent avait posé. */
     if (posesParRituel.current.length > 0) {
       const aRetirer = new Set(posesParRituel.current);
@@ -283,6 +282,8 @@ export default function Caisse() {
     }
     setApptToSettle(id);
     if (!id) return;
+    /* L'avis d'une pièce née pendant la vente valait pour le rituel d'avant. */
+    setAvisDeLaPieceNee(null);
     const a = carnet.find((x) => x.id === id);
     if (!a) return;
     /* CE QUE LA VENTE NE SAIT PAS ENCORE FAIRE (V3) : un rituel offert, un
@@ -992,7 +993,9 @@ export default function Caisse() {
     ? `La pièce ${relue.number} de ce rituel vient de naître pendant la vente : rien n’a été encaissé. Rouvrez la vente, elle reprendra sa pièce.`
     : 'La pièce de ce rituel a changé pendant la vente : rien n’a été encaissé. Rouvrez la vente pour voir ce qui reste.');
   const gardeAvantMndPay = async (): Promise<boolean> => {
-    if (venteFermee || avisDeLaReprise || horsGamme.length > 0) return false;
+    if (venteFermee) return false;
+    /* La pièce reprise (relecture du 3 décembre 2026) : un refus déjà dit, une prestation à retirer. */
+    if (avisDeLaReprise || horsGamme.length > 0) return false;
     const verdict = await relisEtJugeLaVente();
     if (verdict && laVenteEstFermee(verdict)) { setVerdictRelu(verdict); return false; }
     /* Une demande FedaPay ne part pas pour une pièce qui a changé, ou qui vient de naître. */

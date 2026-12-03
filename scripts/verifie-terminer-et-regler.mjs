@@ -124,7 +124,9 @@ const PANNES = [
   ['l acompte monte sans dire qu il est entre un autre jour', MAIN, ', depositCreditXof: (i.depositCreditXof ?? 0) + dejaXof } : i)));', ' } : i)));'],
   ['au comptoir, l acompte s ecrit une seconde fois sur la piece', ENCAISSEMENT, "      const depositCredit = depositReceived && alreadyPaid === 0 && !acompteDejaSurLaPiece(pieceDuRituelOuverte) ? deposit : 0;", "      const depositCredit = depositReceived && alreadyPaid === 0 ? deposit : 0;"],
   /* La garde vit dans vente/caisse/lignes-du-rituel-pur depuis le 3 decembre 2026 (Portes, V3) : la vente de la Caisse la partage. */
-  ['le comptoir ne regarde pas les « Acompte » de la piece ouverte', LIGNES_DU_RITUEL, "invoiceReglements(piece).some((v) => v.method === 'Acompte');", "invoiceReglements(piece).some((v) => v.method === 'Avoir');"],
+  ['le comptoir ne regarde pas les « Acompte » de la piece ouverte', LIGNES_DU_RITUEL, "invoiceReglements(piece).some(estLAcompteVrai);", "invoiceReglements(piece).some((v) => v.method === 'Avoir');"],
+  /* L'acompte VRAI (relecture du 3 decembre 2026). */
+  ['le comptoir ne reconnait plus l acompte vrai', LIGNES_DU_RITUEL, "  v.method === 'Acompte' && !(v.note ?? '').startsWith(NOTE_DU_CARNET_MONTE);", "  v.method === 'Avoir';"],
   ['le Carnet tait la marque', CARNET, 'const marque = a.termineParElle ? marqueDeLaFinAuCarnet(a, saPiece(a.id)) : null;', 'const marque = null as ReturnType<typeof marqueDeLaFinAuCarnet>;'],
   /* La piece fait foi, jamais les seules marques (relecture du 6 novembre 2026). */
   ['marque : les marques seules disent « Reglee en ligne · Depart sans caisse »', PUR, "  if (soldeeEnLigne(piece)) {\n    return { etat: 'reglee-en-ligne'", "  if (soldeeEnLigne(piece) || (r as { honoreAuReglement?: { le?: string } }).honoreAuReglement?.le) {\n    return { etat: 'reglee-en-ligne'"],

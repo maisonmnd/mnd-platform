@@ -486,16 +486,14 @@ export function lArgentAMonterSurLaPiece(
       const k = jumeau(v, (p) => p.method !== 'Acompte');
       if (k >= 0) pris.add(k);
     }
-    /* 2. Une ligne sans pièce : sur la pièce si un jumeau libre l'y attend
-       (l'argent monté d'abord) ; sinon, elle monte. Une ligne qui nomme une
-       autre pièce est sur l'autre. */
+    /* 2. Une ligne sans pièce : sur la pièce si un jumeau libre l'y attend ;
+       sinon, elle monte. Une ligne qui nomme une autre pièce est sur l'autre. */
     for (const v of a.payments) {
       if (v.invoiceId) continue;
       const m = f(Number(v.amountXof) || 0);
       if (m <= 0) continue;
       const jour = (v.date || jourDeLaVente).slice(0, 10);
-      const dejaMonte = jumeau(v, (p) => p.method === 'Acompte');
-      const k = dejaMonte >= 0 ? dejaMonte : jumeau(v, () => true);
+      const k = jumeau(v, () => true);
       if (k >= 0) { pris.add(k); continue; }
       out.push({ date: jour, amountXof: m, note: 'Reçu au Carnet avant le comptoir' });
     }
