@@ -32,6 +32,7 @@ import {
 import { jourDit } from '../../../../shared/gerard-pur';
 import { useEstDirection } from '../_vie';
 import { useFichesDEssai } from './ce-qui-va-partir-donnees';
+import { MesureDesModeles } from './MesureDesModeles';
 
 type ModeleChezMeta = { id: string; nom: string; etat: string; categorie?: string; qualite?: string; motifDuRefus?: string };
 type LectureMeta = { lusLe?: string; modeles: ModeleChezMeta[]; erreur?: string };
@@ -193,6 +194,8 @@ export function ModelesMeta() {
           Meta ne permet pas à une entreprise de mettre elle-même un modèle en pause : seul Meta le fait, quand la qualité baisse ; « Reprendre chez Meta » le relance.
         </p>
       </div>
+      {/* Lus, répondus, STOP, et le plafond (3 décembre 2026, audit B11) : la direction seule. */}
+      {direction && <MesureDesModeles />}
     </div>
   );
 }

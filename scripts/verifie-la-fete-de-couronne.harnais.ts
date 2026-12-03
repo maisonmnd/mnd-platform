@@ -104,6 +104,8 @@ function base(tables: Record<string, Ligne[]>) {
           select() { return q; },
           eq(c: string, v: unknown) { filtres.push((l) => val(l, c) === String(v)); return q; },
           in(c: string, vs: unknown[]) { const s = new Set(vs.map(String)); filtres.push((l) => s.has(String(val(l, c)))); return q; },
+          /* Le plafond (audit B11) relit le journal de la semaine : `data->>quand` >= le premier jour. */
+          gte(c: string, v: unknown) { filtres.push((l) => String(val(l, c) ?? '') >= String(v)); return q; },
           contains(c: string, v: unknown) { filtres.push((l) => c === 'data' && contient(l.data, v)); return q; },
           range(x: number, y: number) { de = x; a = y; return q; },
           then(ok: (v: unknown) => unknown, ko2?: (e: unknown) => unknown) {

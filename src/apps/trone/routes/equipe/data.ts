@@ -565,8 +565,9 @@ export type AutoConfig = {
   avisAuto?: boolean;
   /** VOS ÉTOILES (22 novembre 2026) : quand part la demande d'avis (le soir même
       à `heure`, ou aussitôt réglé) et son unique rappel. La fonction avis-google
-      le lit ici ; la règle est dans shared/etoiles-pur.ts. */
-  etoiles?: { moment?: 'soir' | 'aussitot'; heure?: number; rappel?: boolean };
+      le lit ici ; la règle est dans shared/etoiles-pur.ts. Depuis le 3 décembre
+      2026 (audit B11), le lendemain à `heure` par défaut. */
+  etoiles?: { moment?: 'lendemain' | 'soir' | 'aussitot'; heure?: number; rappel?: boolean };
   wifi2Ssid?: string;
   wifi2Pass?: string;
   /** LA MAISON RÉPOND SUR WHATSAPP · 9 octobre 2026 : éteint, essai ou
@@ -707,6 +708,10 @@ export type Envoi = {
   /** La confirmation a repris la nouvelle date de son rendez-vous pendant
       l'attente (23 octobre 2026, `recolleLeColis`). */
   recolleLe?: string;
+  /** Repoussé par le plafond de messages (3 décembre 2026, audit B11) : quand, et
+      son premier départ prévu ; `detail` dit le nouveau jour et pourquoi. */
+  repousseLe?: string;
+  partAOrigine?: string;
   /** L'IDENTIFIANT META DU MESSAGE — le fil qui relie l'envoi à son accusé.
       Sans lui, l'accusé que Meta rapporte minutes plus tard ne se rapproche
       de rien, et « envoyé » reste le dernier mot pour toujours. */

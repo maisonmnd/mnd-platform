@@ -141,10 +141,11 @@ const WE = 'supabase/functions/whatsapp-envoi/index.ts';
   const ecarts = ecartsDesCopies(racine).filter((e: string) => /peut-on-lui-ecrire/.test(e));
   dit('II1 la copie du bloc est identique dans les six fonctions qui ecrivent seules', [], ecarts);
   const version = (rel: string) => /const VERSION = '([^']+)'/.exec(lis(rel))?.[1] ?? '';
-  /* Une version plus récente garde le STOP dans son texte (confirmation-rdv 2026-12-02-a, Suggérer un rendez-vous). */
+  /* Une version plus récente garde le STOP dans son texte (confirmation-rdv 2026-12-02-a, Suggérer un rendez-vous ;
+     le 3 décembre 2026, le plafond de messages de l'audit B11 passe devant le STOP, en 2026-12-01-b et 2026-12-02-b). */
   dit('II2 chaque fonction touchee dit sa nouvelle version (2026-12-01 ou apres, le STOP dit)', [EP, RJ, CR, AG, FC, WE].map(() => true),
     [EP, RJ, CR, AG, FC, WE].map((f) => /^2026-12-01-[a-z] · un STOP qui tient sa promesse/.test(version(f))
-      || (/^2026-12-(0[2-9]|[12]\d|3[01])-[a-z] · /.test(version(f)) && /2026-12-01-[a-z] · un STOP qui tient sa promesse/.test(version(f)))));
+      || (/^2026-12-(0[1-9]|[12]\d|3[01])-[a-z] · /.test(version(f)) && /2026-12-01-[a-z] · un STOP qui tient sa promesse/.test(version(f)))));
   const ep = lis(EP);
   const avant = (src: string, a: string, b: string) => src.indexOf(a) >= 0 && src.indexOf(b) > src.indexOf(a);
   dit('II3 le facteur relit le STOP apres l arret d avance et avant la porte d Opale, et ecarte en gardant le colis',
@@ -430,7 +431,12 @@ function mondeDesDepots(vivant: boolean) {
   await fete();
   dit('IIIC1 facteur muet : rien au numero qui a dit STOP (etoiles, proposition, fete), tout est consigne « ecarte »',
     [0, true, true, true], [auNumero(T_STOP), tueParLeStop(ligne('env-inv-awa-wa-avis')), tueParLeStop(ligne('conf-ap-sug-awa-whatsapp')), tueParLeStop(ligne('fc-k-une-2026-whatsapp'))]);
-  dit('IIIC2 ... et Faith recoit ses trois messages (etoiles, proposition, fete), une fois chacun', 3, auNumero(T_FAITH));
+  /* Recalé le 3 décembre 2026 (audit B11) : ses étoiles attendent le lendemain en salle (leur heure n'est pas venue),
+     et la fête de son enfant, deuxième sollicitation du jour à son numéro, s'écarte au plafond du jour. */
+  dit('IIIC2 ... et Faith n est pas tue par le STOP d une autre : sa proposition part ; ses etoiles attendent le lendemain ; la fete, deuxieme du jour, s ecarte au plafond',
+    [1, 'proposition_rituel', 'en-attente', 'écarté', true],
+    [auNumero(T_FAITH), META.find((m) => m.to === T_FAITH)?.modele, ligne('env-inv-faith-wa-avis')?.statut,
+      ligne('fc-k-deux-2026-whatsapp')?.statut, /plafond du jour/.test(String(ligne('fc-k-deux-2026-whatsapp')?.detail ?? ''))]);
 }
 
 /* ── Scène D : le rappel de la veille, une fois par rendez-vous (le double du 2 novembre 2026) ── */

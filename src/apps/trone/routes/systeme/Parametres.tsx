@@ -2207,9 +2207,11 @@ export default function Parametres() {
                 <label className="mnd-field">
                   <span className="mnd-field__label">Vos étoiles · quand part la demande</span>
                   <Select
-                    value={etoilesCfg.moment === 'aussitot' ? 'aussitot' : String(etoilesCfg.heure)}
-                    onChange={(e) => setAutoCfgRaw({ ...autoCfg, etoiles: e.target.value === 'aussitot' ? { ...etoilesCfg, moment: 'aussitot' } : { ...etoilesCfg, moment: 'soir', heure: Number(e.target.value) } })}
+                    value={etoilesCfg.moment === 'aussitot' ? 'aussitot' : etoilesCfg.moment === 'lendemain' ? `l${etoilesCfg.heure}` : String(etoilesCfg.heure)}
+                    onChange={(e) => setAutoCfgRaw({ ...autoCfg, etoiles: e.target.value === 'aussitot' ? { ...etoilesCfg, moment: 'aussitot' } : e.target.value.startsWith('l') ? { ...etoilesCfg, moment: 'lendemain', heure: Number(e.target.value.slice(1)) } : { ...etoilesCfg, moment: 'soir', heure: Number(e.target.value) } })}
                   >
+                    {/* LE LENDEMAIN, PAR DÉFAUT (3 décembre 2026, audit B11) : la fin de séance ne porte plus trois messages. */}
+                    {HEURES_DES_ETOILES.map((h) => <option key={`l${h}`} value={`l${h}`}>Le lendemain à {heureDite(h)}</option>)}
                     {HEURES_DES_ETOILES.map((h) => <option key={h} value={String(h)}>Le soir même à {heureDite(h)}</option>)}
                     <option value="aussitot">Dès que sa facture est réglée</option>
                   </Select>

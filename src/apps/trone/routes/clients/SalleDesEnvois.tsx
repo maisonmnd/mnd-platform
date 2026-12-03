@@ -405,6 +405,8 @@ export function SalleDesEnvois() {
                   Rendez-vous déplacé : le message dit maintenant la nouvelle date.
                 </span>
               )}
+              {/* Le plafond de messages (audit B11) : repoussé à son jour libre, la raison dite. */}
+              {e.repousseLe && e.detail && <span className="tsa-deplace">{e.detail.charAt(0).toUpperCase()}{e.detail.slice(1)}.</span>}
             </div>
             <div className="tsa-gestes">
               {occupe ? (

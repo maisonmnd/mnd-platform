@@ -17,6 +17,10 @@
    · AU BON MOMENT. Par défaut, le soir même à 19 h, au calme ; au choix dans
      Paramètres, aussitôt réglé. Réglé trop tard pour partir avant les heures
      calmes : le lendemain à 12 h 30, jamais à 8 h.
+   · LE LENDEMAIN, PAR DÉFAUT (3 décembre 2026, audit B11, « les étoiles
+     arrivent le lendemain ») : la fin de séance porte déjà « Régler » et le
+     prochain rituel ; les étoiles partent le lendemain à l'heure des étoiles
+     (19 h). Le soir même et aussitôt restent au choix dans Paramètres.
    · LE TOUCHER SE SAIT. Le bouton porte un jeton : la page de la Maison le
      dit à la fonction `avis-google`, qui note « touché » et rend le lien de
      Google. Aucune adresse n'est écrite ici : la base du bouton vit dans le
@@ -37,9 +41,9 @@
    rejoue la règle. */
 
 /* ⟨etoiles⟩ */
-/** Quand part la demande : le soir même à `heure` (à Cotonou), ou aussitôt réglé. */
-type ReglagesDesEtoiles = { moment: 'soir' | 'aussitot'; heure: number; rappel: boolean };
-const ETOILES_PAR_DEFAUT: ReglagesDesEtoiles = { moment: 'soir', heure: 19, rappel: true };
+/** Quand part la demande : le lendemain à `heure` (à Cotonou), le soir même à `heure`, ou aussitôt réglé. */
+type ReglagesDesEtoiles = { moment: 'lendemain' | 'soir' | 'aussitot'; heure: number; rappel: boolean };
+const ETOILES_PAR_DEFAUT: ReglagesDesEtoiles = { moment: 'lendemain', heure: 19, rappel: true };
 /** Ce qui ne peut plus partir avant les heures calmes part le lendemain à 12 h 30. */
 const HEURE_DU_LENDEMAIN_DES_ETOILES = 12.5;
 /** Le rappel ne part que vingt heures (et dix minutes) après la demande : la
@@ -58,13 +62,15 @@ const PREFIXE_DES_ETOILES = 'e-';
 const MODELE_DES_ETOILES = 'vos_etoiles';
 const MODELE_DU_RAPPEL_DES_ETOILES = 'vos_etoiles_rappel';
 
-/** Les réglages de la Maison (`mnd_auto_config.etoiles`), ou ceux d'avant. */
+/** Les réglages de la Maison (`mnd_auto_config.etoiles`), sinon ceux par défaut :
+    le lendemain (3 décembre 2026, audit B11). Le soir même et aussitôt se
+    choisissent ; un moment inconnu ou absent vaut le lendemain. */
 function reglagesDesEtoiles(cfg: unknown): ReglagesDesEtoiles {
   const e = (cfg && typeof cfg === 'object' ? (cfg as { etoiles?: unknown }).etoiles : null) as
     { moment?: unknown; heure?: unknown; rappel?: unknown } | null | undefined;
   const h = Number(e?.heure);
   return {
-    moment: e?.moment === 'aussitot' ? 'aussitot' : 'soir',
+    moment: e?.moment === 'aussitot' ? 'aussitot' : e?.moment === 'soir' ? 'soir' : ETOILES_PAR_DEFAUT.moment,
     heure: e?.heure !== undefined && e?.heure !== null && Number.isFinite(h) && h >= 9 && h <= 19.5 ? Math.round(h * 2) / 2 : ETOILES_PAR_DEFAUT.heure,
     rappel: e?.rappel !== false,
   };
@@ -86,11 +92,16 @@ function calmeDesEtoiles(ms: number, salle: { calmeDe: number; calmeA: number })
   const h = d.getUTCHours() + d.getUTCMinutes() / 60 + d.getUTCSeconds() / 3600;
   return salle.calmeDe < salle.calmeA ? (h >= salle.calmeDe && h < salle.calmeA) : (h >= salle.calmeDe || h < salle.calmeA);
 }
-/** QUAND PART LA DEMANDE. Le soir : à son heure si elle n'est pas passée,
-    sinon après la salle d'attente. Aussitôt : après la salle. Ce qui tomberait
-    dans les heures calmes part le lendemain à 12 h 30. */
+/** QUAND PART LA DEMANDE. Le lendemain : le jour suivant du salon, à son
+    heure. Le soir : à son heure si elle n'est pas passée, sinon après la
+    salle d'attente. Aussitôt : après la salle. Ce qui tomberait dans les
+    heures calmes part le lendemain à 12 h 30. */
 function departDesEtoiles(maintenantMs: number, r: ReglagesDesEtoiles, salle: { salleMin: number; calmeDe: number; calmeA: number }): number {
   const apresLaSalle = maintenantMs + salle.salleMin * 60_000;
+  if (r.moment === 'lendemain') {
+    const demain = Math.max(ceJourALHeureDeCotonou(r.heure, maintenantMs + 86_400_000), apresLaSalle);
+    return calmeDesEtoiles(demain, salle) ? prochaineHeureDeCotonou(HEURE_DU_LENDEMAIN_DES_ETOILES, demain) : demain;
+  }
   const ceSoir = ceJourALHeureDeCotonou(r.heure, maintenantMs);
   const depart = r.moment === 'soir' && apresLaSalle <= ceSoir ? ceSoir : apresLaSalle;
   return calmeDesEtoiles(depart, salle) ? prochaineHeureDeCotonou(HEURE_DU_LENDEMAIN_DES_ETOILES, depart) : depart;
@@ -144,14 +155,16 @@ export {
 
 /* ── Ce que le Trône en dit (hors du bloc recopié) ───────────────────── */
 
-/** Les heures proposées dans Paramètres pour « le soir même ». */
+/** Les heures proposées dans Paramètres pour « le lendemain » et « le soir même ». */
 export const HEURES_DES_ETOILES: readonly number[] = [17, 18, 19, 19.5];
 /** « 19 h », « 12 h 30 ». */
 export const heureDite = (h: number): string => `${Math.floor(h)} h${h % 1 ? ' 30' : ''}`;
 /** La phrase des Paramètres et de la rubrique des avis. */
 export function ditLeMomentDesEtoiles(r: ReglagesDesEtoiles): string {
-  const quand = r.moment === 'aussitot' ? 'dès que sa facture est réglée' : `le soir même à ${heureDite(r.heure)}`;
-  return `La demande part ${quand}. ${r.rappel ? 'Un seul rappel le lendemain, si elle n’a pas touché son bouton.' : 'Aucun rappel.'}`;
+  const quand = r.moment === 'aussitot' ? 'dès que sa facture est réglée'
+    : r.moment === 'soir' ? `le soir même à ${heureDite(r.heure)}` : `le lendemain de sa venue à ${heureDite(r.heure)}`;
+  const rappel = r.moment === 'lendemain' ? 'Un seul rappel le jour suivant, si elle n’a pas touché son bouton.' : 'Un seul rappel le lendemain, si elle n’a pas touché son bouton.';
+  return `La demande part ${quand}. ${r.rappel ? rappel : 'Aucun rappel.'}`;
 }
 /** Une demande au journal, telle que le Trône la lit. */
 export type DemandeDEtoilesLue = { type?: string; statut?: string; quand?: string; etat?: string; jeton?: string; toucheLe?: string; rappelDe?: string };

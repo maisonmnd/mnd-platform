@@ -276,7 +276,7 @@ const numeroIntl = (brut: string | undefined): string | null => {
    (WA_TEMPLATE_ETOILES_RAPPEL) pour celle qui n'a pas touché ; jamais touché,
    la Maison redemande à sa prochaine venue, un mois plus tard au plus tôt.
    La règle est dans src/shared/etoiles-pur.ts (bloc ⟨etoiles⟩). */
-const VERSION = '2026-12-01-a · un STOP qui tient sa promesse (audit A9) : la demande d’étoiles et son rappel ne partent plus à qui a dit STOP (sa fiche ou son numéro), ni à une fiche archivée : écrites telles qu’elles partiraient, mais « écarté », la raison dite (peutOnLuiEcrire), au dépôt comme quand le facteur se tait ; 2026-11-22-a · vos étoiles : à leur heure, un bouton, un seul rappel si elle ne l’a pas touché';
+const VERSION = '2026-12-01-b · un plafond de messages par cliente (audit B11) : les étoiles le lendemain à 19 h par défaut (le soir même et aussitôt restent au choix) ; une demande dont l’heure n’est pas venue se dépose même le facteur muet ; aussitôt et le facteur muet, elle relit ce qui est parti à ce numéro ces sept jours : au-delà d’un message par jour ou de trois par semaine, déposée pour le premier jour libre tant qu’elle garde son sens, sinon écartée ; 2026-12-01-a · un STOP qui tient sa promesse (audit A9) : la demande d’étoiles et son rappel ne partent plus à qui a dit STOP (sa fiche ou son numéro), ni à une fiche archivée : écrites telles qu’elles partiraient, mais « écarté », la raison dite (peutOnLuiEcrire), au dépôt comme quand le facteur se tait ; 2026-11-22-a · vos étoiles : à leur heure, un bouton, un seul rappel si elle ne l’a pas touché';
 /* ══ ARRÊTÉ D'AVANCE, MODÈLE EN PAUSE — 5 novembre 2026 (ce qui va partir) ══
    « Ne pas envoyer » (la direction, depuis l'onglet « À venir ») et
    l'interrupteur « En service / En pause » d'un modèle. Recopié À
@@ -470,7 +470,7 @@ async function litLesArretsEtLesPauses(sb: BaseDAvance): Promise<{ arrets: Arret
 /** Ce qu'est un message pour celle qui le reçoit. */
 type NatureDuMessage = 'service' | 'sollicitation' | 'nouvelle' | 'equipe';
 /** Pourquoi la Maison ne lui écrit pas. */
-type RaisonDeSeTaire = 'stop' | 'archivee' | 'sans-fiche' | 'sans-accord' | 'plafond';
+type RaisonDeSeTaire = 'stop' | 'archivee' | 'sans-fiche' | 'sans-accord' | 'plafond' | 'plafond-du-jour' | 'plafond-de-la-semaine';
 
 /** LA NATURE DE CHAQUE GENRE D'ENVOI (le `type` d'une ligne d'envoi). Les
     services sont les sortes « rdv » et « argent » de ce-qui-va-partir ; les
@@ -514,6 +514,8 @@ const MOTIF_DU_SILENCE: Readonly<Record<RaisonDeSeTaire, string>> = {
   'sans-fiche': 'sa fiche n’existe plus',
   'sans-accord': 'pas d’accord pour les nouvelles de la Maison',
   plafond: 'deux nouvelles lui sont déjà parties ces trente jours',
+  'plafond-du-jour': 'plafond du jour, un message de la Maison lui est déjà parti aujourd’hui',
+  'plafond-de-la-semaine': 'plafond de la semaine, trois messages de la Maison lui sont déjà partis ces sept jours',
 };
 /** Le mot qui ouvre le détail d'une ligne tue : le Trône le lit. */
 const MARQUE_DU_SILENCE = 'la Maison ne lui écrit pas';
@@ -566,6 +568,204 @@ function numerosEnStopDe(fiches: readonly (FicheAEcrire | null | undefined)[]): 
   return out;
 }
 
+/* ── LE PLAFOND DE MESSAGES PAR CLIENTE (3 décembre 2026, audit B11) ── */
+/** Au plus une sollicitation par jour du salon, à un même numéro. */
+const SOLLICITATIONS_PAR_JOUR = 1;
+/** Au plus trois en sept jours du salon, aujourd'hui compris. */
+const SOLLICITATIONS_PAR_SEMAINE = 3;
+const JOURS_D_UNE_SEMAINE = 7;
+/** Ce qui compte comme reçu : parti chez Meta (ou en notification, en SMS),
+    parti à la main, ou en route à cet instant (pris par un autre réveil). */
+const STATUTS_QUI_COMPTENT: readonly string[] = ['envoyé', 'à-la-main', 'en-envoi'];
+/** COMBIEN DE JOURS UNE SOLLICITATION REPOUSSÉE GARDE SON SENS, comptés
+    depuis son premier départ prévu. Zéro : elle ne se repousse pas, elle
+    s'écarte (la fête du jour, une campagne datée, une place qui se libère).
+    Choix par défaut, à valider par Yéman ; le banc exige que chaque
+    sollicitation et chaque nouvelle ait le sien. */
+const JOURS_DE_REPORT: Readonly<Record<string, number>> = {
+  'avis-google': 2,
+  proposition: 2,
+  'reprise-j3': 1,
+  'point-apres': 3,
+  'fete-de-couronne': 0,
+  'merci-marraine': 3,
+  parrainage: 3,
+  'fin-de-paquet': 3,
+  'apres-seance': 2,
+  gerard: 2,
+  campagne: 0,
+  'retour-au-pays': 0,
+};
+/** Perle, genre par genre : l'anniversaire est du jour, une place qui se
+    libère ne se garde pas, les fêtes passent vite ; une endormie attend. */
+const JOURS_DE_REPORT_DE_PERLE: Readonly<Record<string, number>> = {
+  anniversaire: 0, retard: 0, 'une-venue': 0, noel: 1, endormie: 3,
+};
+/** Le mot qui ouvre le détail d'une ligne repoussée : le Trône le lit. */
+const MARQUE_DU_REPORT = 'repoussé par la Maison';
+const DECALAGE_DU_SALON_MS = 3_600_000;
+const JOURS_DITS_DU_PLAFOND = ['dimanche', 'lundi', 'mardi', 'mercredi', 'jeudi', 'vendredi', 'samedi'];
+const MOIS_DITS_DU_PLAFOND = ['janvier', 'février', 'mars', 'avril', 'mai', 'juin', 'juillet', 'août', 'septembre', 'octobre', 'novembre', 'décembre'];
+
+/** Le jour du salon (Cotonou, UTC+1) d'un instant : « 2026-12-03 ». */
+function jourDuSalonDe(ms: number): string {
+  return new Date(ms + DECALAGE_DU_SALON_MS).toISOString().slice(0, 10);
+}
+/** Le jour `n` jours après (ou avant) `jour`. */
+function jourPlusN(jour: string, n: number): string {
+  return new Date(Date.parse(`${jour}T00:00:00Z`) + n * 86_400_000).toISOString().slice(0, 10);
+}
+/** « jeudi 4 décembre à 19 h », « vendredi 5 décembre à 12 h 30 ». */
+function momentDitDuPlafond(ms: number): string {
+  const d = new Date(ms + DECALAGE_DU_SALON_MS);
+  const m = d.getUTCMinutes();
+  return `${JOURS_DITS_DU_PLAFOND[d.getUTCDay()]} ${d.getUTCDate()} ${MOIS_DITS_DU_PLAFOND[d.getUTCMonth()]} à ${d.getUTCHours()} h${m ? ` ${String(m).padStart(2, '0')}` : ''}`;
+}
+
+/** Combien de jours ce genre d'envoi peut attendre (0 : il s'écarte). */
+function joursDeReport(type: unknown, genre?: unknown): number {
+  const t = String(type ?? '').trim();
+  if (t === 'gerard') {
+    const g = String(genre ?? '').trim();
+    return JOURS_DE_REPORT_DE_PERLE[g] ?? JOURS_DE_REPORT.gerard;
+  }
+  return JOURS_DE_REPORT[t] ?? 0;
+}
+
+/** Une ligne du journal des envois, telle qu'on la relit pour le plafond. */
+type EnvoiDejaParti = {
+  id?: unknown; type?: unknown; genre?: unknown; canal?: unknown; statut?: unknown; quand?: unknown; prisLe?: unknown;
+  numeroCle?: unknown; numero?: unknown; clientId?: unknown; pourId?: unknown; teteId?: unknown;
+  apptId?: unknown; invoiceId?: unknown; seanceId?: unknown; campagneId?: unknown; subId?: unknown;
+  [k: string]: unknown;
+};
+/** Une sollicitation reçue : son jour au salon, son événement, son canal. */
+type SollicitationRecue = { jour: string; cle: string; canal: string };
+
+/** L'ÉVÉNEMENT d'un envoi : son genre et ce dont il parle (le rendez-vous, la
+    pièce, la séance, la campagne, l'enfant, la formule), sinon la ligne
+    elle-même sans son canal. La proposition partie sur WhatsApp et en
+    notification est un seul événement. */
+function cleDeLaSollicitation(e: EnvoiDejaParti): string {
+  const sujet = [e.apptId, e.invoiceId, e.seanceId, e.campagneId, e.teteId, e.subId]
+    .map((x) => String(x ?? '').trim()).find((x) => x !== '')
+    ?? String(e.id ?? '').trim().replace(/-(?:whatsapp|push|wa-main|sms)$/, '');
+  return `${String(e.type ?? '').trim()}|${String(e.genre ?? '').trim()}|${sujet}`;
+}
+
+/** L'envoi est-il parti à ce numéro ? Sa clé de numéro quand la ligne la
+    porte (le facteur l'écrit depuis le 3 décembre 2026), sinon la fiche qui
+    l'a reçu (celle de `pourId`, sinon `clientId`) parmi les fiches dont parle
+    la demande. */
+function recuParCeNumero(e: EnvoiDejaParti, numero: string, fiches: ReadonlySet<string>): boolean {
+  const k = cleDuNumeroAEcrire(e.numeroCle) || cleDuNumeroAEcrire(e.numero);
+  if (k && numero) return k === numero;
+  const qui = String(e.pourId ?? '').trim() || String(e.clientId ?? '').trim();
+  return qui !== '' && fiches.has(qui);
+}
+
+/** LES SOLLICITATIONS DÉJÀ REÇUES À CE NUMÉRO, relues au journal : ni un
+    service, ni un message de l'équipe, ni ce qui n'est pas parti (écarté,
+    périmé, raté, sans abonnement, en salle). `sauf` : la ligne qu'on juge. */
+function sollicitationsRecues(envois: readonly (EnvoiDejaParti | null | undefined)[], o: {
+  numero?: unknown; fiches?: readonly unknown[]; sauf?: unknown;
+}): SollicitationRecue[] {
+  const numero = cleDuNumeroAEcrire(o.numero);
+  const fiches = new Set((o.fiches ?? []).map((x) => String(x ?? '').trim()).filter((x) => x !== ''));
+  const sauf = String(o.sauf ?? '').trim();
+  const out: SollicitationRecue[] = [];
+  for (const e of envois) {
+    if (!e || (sauf !== '' && String(e.id ?? '').trim() === sauf)) continue;
+    const nature = natureDuMessage(e.type, e.genre);
+    if (nature !== 'sollicitation' && nature !== 'nouvelle') continue;
+    if (!STATUTS_QUI_COMPTENT.includes(String(e.statut ?? ''))) continue;
+    if (!recuParCeNumero(e, numero, fiches)) continue;
+    const t = Date.parse(String((e.statut === 'en-envoi' && e.prisLe ? e.prisLe : e.quand) ?? ''));
+    if (!Number.isFinite(t)) continue;
+    out.push({ jour: jourDuSalonDe(t), cle: cleDeLaSollicitation(e), canal: String(e.canal ?? '') });
+  }
+  return out;
+}
+
+/** Les événements reçus, jour par jour (un événement compte une fois par jour). */
+function evenementsParJour(recues: readonly SollicitationRecue[], jusquA: string): Map<string, Set<string>> {
+  const m = new Map<string, Set<string>>();
+  for (const r of recues) {
+    if (!r || r.jour > jusquA) continue;
+    const s = m.get(r.jour);
+    if (s) s.add(r.cle); else m.set(r.jour, new Set([r.cle]));
+  }
+  return m;
+}
+/** Combien d'événements dans les sept jours qui finissent à `jour`. */
+function dansLaSemaineQuiFinit(parJour: ReadonlyMap<string, ReadonlySet<string>>, jour: string): number {
+  let n = 0;
+  for (let i = 0; i < JOURS_D_UNE_SEMAINE; i++) n += parJour.get(jourPlusN(jour, -i))?.size ?? 0;
+  return n;
+}
+
+/** LE PLAFOND EST-IL ATTEINT ? Un même événement déjà reçu aujourd'hui (un
+    autre canal) passe sans compter ; sinon une sollicitation déjà reçue
+    aujourd'hui, ou trois ces sept jours, et celle-ci attend. */
+function plafondAtteint(recues: readonly SollicitationRecue[], cle: string, maintenantMs: number): 'plafond-du-jour' | 'plafond-de-la-semaine' | null {
+  const aujourdhui = jourDuSalonDe(maintenantMs);
+  const parJour = evenementsParJour(recues, aujourdhui);
+  const ceJour = parJour.get(aujourdhui);
+  if (cle !== '' && ceJour?.has(cle)) return null;
+  if ((ceJour?.size ?? 0) >= SOLLICITATIONS_PAR_JOUR) return 'plafond-du-jour';
+  if (dansLaSemaineQuiFinit(parJour, aujourdhui) >= SOLLICITATIONS_PAR_SEMAINE) return 'plafond-de-la-semaine';
+  return null;
+}
+
+/** LE PREMIER JOUR LIBRE après aujourd'hui, au plus tard `auPlusTard` : un
+    jour où rien n'est encore parti, et dont la semaine a de la place. */
+function prochainJourLibre(recues: readonly SollicitationRecue[], maintenantMs: number, auPlusTard: string): string | null {
+  const aujourdhui = jourDuSalonDe(maintenantMs);
+  const parJour = evenementsParJour(recues, aujourdhui);
+  for (let d = 1; d <= JOURS_D_UNE_SEMAINE + 1; d++) {
+    const jour = jourPlusN(aujourdhui, d);
+    if (jour > auPlusTard) return null;
+    if ((parJour.get(jour)?.size ?? 0) < SOLLICITATIONS_PAR_JOUR && dansLaSemaineQuiFinit(parJour, jour) < SOLLICITATIONS_PAR_SEMAINE) return jour;
+  }
+  return null;
+}
+
+/** Ce qu'on sait de la ligne au plafond pour la repousser. */
+type LigneAuPlafond = { type?: unknown; genre?: unknown; partA?: unknown; partAOrigine?: unknown; dateRdv?: unknown };
+
+/** CE QUE LA LIGNE DEVIENT AU PLAFOND : repoussée au premier jour libre, à
+    la même heure du salon que son premier départ prévu, tant qu'elle garde
+    son sens (`joursDeReport`, et jamais au jour de son rendez-vous ni après) ;
+    sinon écartée, la raison dite. Une autre raison de se taire : écartée,
+    comme avant. Le colis reste à qui écrit la ligne. */
+function ligneAuPlafond(v: VerdictDEcrire, l: LigneAuPlafond, recues: readonly SollicitationRecue[], maintenantMs: number): Record<string, unknown> {
+  if (v.oui) return {};
+  const maintenantIso = new Date(maintenantMs).toISOString();
+  if (v.raison !== 'plafond-du-jour' && v.raison !== 'plafond-de-la-semaine') return ligneEcarteeParLeSilence(v, maintenantIso);
+  const lu = Date.parse(String(l.partAOrigine ?? l.partA ?? ''));
+  const origineMs = Number.isFinite(lu) ? lu : maintenantMs;
+  let auPlusTard = jourPlusN(jourDuSalonDe(origineMs), joursDeReport(l.type, l.genre));
+  const rdv = String(l.dateRdv ?? '').trim();
+  if (/^\d{4}-\d{2}-\d{2}$/.test(rdv) && rdv > jourDuSalonDe(maintenantMs)) {
+    const veille = jourPlusN(rdv, -1);
+    if (veille < auPlusTard) auPlusTard = veille;
+  }
+  const jour = prochainJourLibre(recues, maintenantMs, auPlusTard);
+  if (!jour) return ligneEcarteeParLeSilence(v, maintenantIso);
+  const heureMs = ((origineMs + DECALAGE_DU_SALON_MS) % 86_400_000 + 86_400_000) % 86_400_000;
+  const partA = Date.parse(`${jour}T00:00:00Z`) - DECALAGE_DU_SALON_MS + heureMs;
+  return {
+    statut: 'en-attente', partA: new Date(partA).toISOString(), partAOrigine: new Date(origineMs).toISOString(),
+    annonceLe: undefined, repousseLe: maintenantIso, repoussePar: 'la Maison',
+    detail: `${MARQUE_DU_REPORT} au ${momentDitDuPlafond(partA)} : ${v.motif}`,
+    plafond: { raison: v.raison, nature: v.nature, jour },
+  };
+}
+/** Le verdict dit-il le plafond du jour ou de la semaine ? */
+function estAuPlafond(v: VerdictDEcrire): boolean {
+  return !v.oui && (v.raison === 'plafond-du-jour' || v.raison === 'plafond-de-la-semaine');
+}
+
 /** Ce qu'on demande avant d'écrire. */
 type DemandeDEcrire = {
   /** Le genre de l'envoi : le `type` de sa ligne (« avis-google », « fete-de-couronne »…). */
@@ -584,6 +784,13 @@ type DemandeDEcrire = {
   numerosEnStop?: ReadonlySet<string> | null;
   /** Ses nouvelles parties ces trente jours, quand on les a comptées. */
   nouvellesCeMois?: number;
+  /** Les sollicitations déjà reçues à ce numéro ces sept jours (`sollicitationsRecues`) :
+      le plafond du jour et de la semaine ne se juge qu'avec elles. */
+  recues?: readonly SollicitationRecue[];
+  /** L'événement de cet envoi (`cleDeLaSollicitation`) : reçu aujourd'hui par un autre canal, il ne compte pas deux fois. */
+  cle?: string;
+  /** L'instant du jugement : le jour du salon en dépend. */
+  maintenantMs?: number;
 };
 type VerdictDEcrire =
   | { oui: true; nature: NatureDuMessage }
@@ -592,7 +799,9 @@ type VerdictDEcrire =
 /** PEUT-ON LUI ÉCRIRE ? Un service et un message de l'équipe : toujours.
     Une sollicitation : ni après un STOP (le sien, celui de qui reçoit, celui
     du numéro), ni à une fiche archivée ou disparue. Une nouvelle : en plus,
-    son accord sur WhatsApp, et pas au-delà de deux en trente jours. */
+    son accord sur WhatsApp, et pas au-delà de deux en trente jours. L'une
+    et l'autre, quand on a relu ce qu'elle a reçu (`recues`) : pas au-delà
+    d'une par jour et de trois par semaine (audit B11). */
 function peutOnLuiEcrire(d: DemandeDEcrire): VerdictDEcrire {
   const nature = natureDuMessage(d.type, d.genre);
   if (nature === 'service' || nature === 'equipe') return { oui: true, nature };
@@ -606,6 +815,10 @@ function peutOnLuiEcrire(d: DemandeDEcrire): VerdictDEcrire {
     const qui = d.destinataire ?? d.fiche;
     if ((canal === 'whatsapp' || canal === 'sms' || canal === 'wa-main') && qui?.nouvelles?.oui !== true) return non('sans-accord');
     if (typeof d.nouvellesCeMois === 'number' && d.nouvellesCeMois >= NOUVELLES_AU_PLUS_PAR_MOIS) return non('plafond');
+  }
+  if (d.recues) {
+    const plafond = plafondAtteint(d.recues, String(d.cle ?? ''), typeof d.maintenantMs === 'number' ? d.maintenantMs : Date.now());
+    if (plafond) return non(plafond);
   }
   return { oui: true, nature };
 }
@@ -632,6 +845,23 @@ async function litLesNumerosEnStop(sb: BaseDuSilence): Promise<Set<string> | nul
     const { data, error } = await sb.from('clients').select('id, data').eq('data->nouvelles->>par', 'stop').range(0, 4999);
     if (error) return null;
     return numerosEnStopDe(((data ?? []) as { data?: FicheAEcrire | null }[]).map((r) => r?.data ?? null));
+  } catch {
+    return null;
+  }
+}
+
+/** CE QUI EST PARTI CES SEPT JOURS DU SALON (le plafond, audit B11), lu une
+    fois par passage : les lignes du journal parties, à la main ou en route.
+    `null` : la lecture a échoué, et rien de ce qui n'est pas un service ne
+    part sans elle. */
+async function litLesEnvoisDeLaSemaine(sb: BaseDuSilence, maintenantMs: number): Promise<EnvoiDejaParti[] | null> {
+  const premierJour = jourPlusN(jourDuSalonDe(maintenantMs), -(JOURS_D_UNE_SEMAINE - 1));
+  const depuis = new Date(Date.parse(`${premierJour}T00:00:00Z`) - DECALAGE_DU_SALON_MS).toISOString();
+  try {
+    const { data, error } = await sb.from('envois').select('id, data')
+      .in('data->>statut', [...STATUTS_QUI_COMPTENT]).gte('data->>quand', depuis).range(0, 4999);
+    if (error) return null;
+    return ((data ?? []) as { id?: unknown; data?: Record<string, unknown> | null }[]).map((r) => ({ ...(r?.data ?? {}), id: r?.id }));
   } catch {
     return null;
   }
@@ -696,9 +926,9 @@ async function reserveLeRappelDeLaVeille(sb: BaseDuSilence, o: {
 
 
 /* ⟨etoiles⟩ */
-/** Quand part la demande : le soir même à `heure` (à Cotonou), ou aussitôt réglé. */
-type ReglagesDesEtoiles = { moment: 'soir' | 'aussitot'; heure: number; rappel: boolean };
-const ETOILES_PAR_DEFAUT: ReglagesDesEtoiles = { moment: 'soir', heure: 19, rappel: true };
+/** Quand part la demande : le lendemain à `heure` (à Cotonou), le soir même à `heure`, ou aussitôt réglé. */
+type ReglagesDesEtoiles = { moment: 'lendemain' | 'soir' | 'aussitot'; heure: number; rappel: boolean };
+const ETOILES_PAR_DEFAUT: ReglagesDesEtoiles = { moment: 'lendemain', heure: 19, rappel: true };
 /** Ce qui ne peut plus partir avant les heures calmes part le lendemain à 12 h 30. */
 const HEURE_DU_LENDEMAIN_DES_ETOILES = 12.5;
 /** Le rappel ne part que vingt heures (et dix minutes) après la demande : la
@@ -717,13 +947,15 @@ const PREFIXE_DES_ETOILES = 'e-';
 const MODELE_DES_ETOILES = 'vos_etoiles';
 const MODELE_DU_RAPPEL_DES_ETOILES = 'vos_etoiles_rappel';
 
-/** Les réglages de la Maison (`mnd_auto_config.etoiles`), ou ceux d'avant. */
+/** Les réglages de la Maison (`mnd_auto_config.etoiles`), sinon ceux par défaut :
+    le lendemain (3 décembre 2026, audit B11). Le soir même et aussitôt se
+    choisissent ; un moment inconnu ou absent vaut le lendemain. */
 function reglagesDesEtoiles(cfg: unknown): ReglagesDesEtoiles {
   const e = (cfg && typeof cfg === 'object' ? (cfg as { etoiles?: unknown }).etoiles : null) as
     { moment?: unknown; heure?: unknown; rappel?: unknown } | null | undefined;
   const h = Number(e?.heure);
   return {
-    moment: e?.moment === 'aussitot' ? 'aussitot' : 'soir',
+    moment: e?.moment === 'aussitot' ? 'aussitot' : e?.moment === 'soir' ? 'soir' : ETOILES_PAR_DEFAUT.moment,
     heure: e?.heure !== undefined && e?.heure !== null && Number.isFinite(h) && h >= 9 && h <= 19.5 ? Math.round(h * 2) / 2 : ETOILES_PAR_DEFAUT.heure,
     rappel: e?.rappel !== false,
   };
@@ -745,11 +977,16 @@ function calmeDesEtoiles(ms: number, salle: { calmeDe: number; calmeA: number })
   const h = d.getUTCHours() + d.getUTCMinutes() / 60 + d.getUTCSeconds() / 3600;
   return salle.calmeDe < salle.calmeA ? (h >= salle.calmeDe && h < salle.calmeA) : (h >= salle.calmeDe || h < salle.calmeA);
 }
-/** QUAND PART LA DEMANDE. Le soir : à son heure si elle n'est pas passée,
-    sinon après la salle d'attente. Aussitôt : après la salle. Ce qui tomberait
-    dans les heures calmes part le lendemain à 12 h 30. */
+/** QUAND PART LA DEMANDE. Le lendemain : le jour suivant du salon, à son
+    heure. Le soir : à son heure si elle n'est pas passée, sinon après la
+    salle d'attente. Aussitôt : après la salle. Ce qui tomberait dans les
+    heures calmes part le lendemain à 12 h 30. */
 function departDesEtoiles(maintenantMs: number, r: ReglagesDesEtoiles, salle: { salleMin: number; calmeDe: number; calmeA: number }): number {
   const apresLaSalle = maintenantMs + salle.salleMin * 60_000;
+  if (r.moment === 'lendemain') {
+    const demain = Math.max(ceJourALHeureDeCotonou(r.heure, maintenantMs + 86_400_000), apresLaSalle);
+    return calmeDesEtoiles(demain, salle) ? prochaineHeureDeCotonou(HEURE_DU_LENDEMAIN_DES_ETOILES, demain) : demain;
+  }
   const ceSoir = ceJourALHeureDeCotonou(r.heure, maintenantMs);
   const depart = r.moment === 'soir' && apresLaSalle <= ceSoir ? ceSoir : apresLaSalle;
   return calmeDesEtoiles(depart, salle) ? prochaineHeureDeCotonou(HEURE_DU_LENDEMAIN_DES_ETOILES, depart) : depart;
@@ -892,10 +1129,15 @@ async function leToucherDesEtoiles(req: Request, recu: unknown): Promise<Respons
   for (const l of lignes) {
     const d = (l.data ?? {}) as Record<string, unknown>;
     if (d.toucheLe) continue;
-    /* Un rappel encore en salle n'a plus lieu d'être. */
+    /* Un rappel encore en salle n'a plus lieu d'être. La demande elle-même
+       encore en salle (le lendemain, 3 décembre 2026, audit B11 : elle a
+       touché ses étoiles sur la page « Régler » avant que la demande parte)
+       ne part pas non plus : son toucher reste noté. */
     const suite = d.statut === 'en-attente' && d.rappelDe
       ? { ...d, statut: 'écarté', ecartePar: 'la Maison, automatiquement', ecarteLe: le, detail: 'elle a touché son bouton avant le rappel' }
-      : { ...d, toucheLe: le };
+      : d.statut === 'en-attente'
+        ? { ...d, toucheLe: le, statut: 'écarté', ecartePar: 'la Maison, automatiquement', ecarteLe: le, detail: 'elle a touché ses étoiles avant que la demande parte' }
+        : { ...d, toucheLe: le };
     await sb.from('envois').update({ data: suite }).eq('id', l.id);
   }
   console.log('[avis-google] étoiles touchées', { lignes: lignes.length });
@@ -981,6 +1223,9 @@ Deno.serve(async (req) => {
     return new Response(JSON.stringify({ actif: true, version: VERSION, stop: 'illisible' }), { status: 200 });
   }
   let nTuesParLeStop = 0;
+  /* Le plafond, le facteur muet (3 décembre 2026, audit B11) : lu au premier besoin. */
+  let envoisDeLaSemaine: EnvoiDejaParti[] | null | undefined;
+  let nAuPlafond = 0;
 
   /* ── VOS ÉTOILES : l'heure, le modèle neuf, et LE RAPPEL ───────────
      Un seul rappel, le lendemain à l'heure des étoiles, pour la demande
@@ -1222,10 +1467,32 @@ Deno.serve(async (req) => {
       consigne(p, String(retenue.statut), String(retenue.detail ?? ''), { ...depot(Date.now(), regles, colisDeLAvis, prenom, partDesEtoiles), ...plusDesEtoiles, ...retenue });
       continue;
     }
-    /* EN SALLE : le facteur portera, à son heure, sauf si une main le retient. */
-    if (salleOuverte) {
+    /* EN SALLE : le facteur portera, à son heure, sauf si une main le retient.
+       LE LENDEMAIN (3 décembre 2026, audit B11) : une demande dont l'heure
+       n'est pas venue attend le facteur, même muet ; partir tout de suite
+       trahirait son heure. */
+    const sonHeureNEstPasVenue = partDesEtoiles > Date.now() + (regles.salleMin + 1) * 60_000;
+    if (salleOuverte || sonHeureNEstPasVenue) {
       consigne(p, 'en-attente', undefined, { ...depot(Date.now(), regles, colisDeLAvis, prenom, partDesEtoiles), ...plusDesEtoiles });
       nDeposes++;
+      continue;
+    }
+    /* LE PLAFOND, LE FACTEUR MUET (3 décembre 2026, audit B11) : ce qui est
+       parti à ce numéro ces sept jours, relu une fois ; au-delà d'un message
+       par jour ou de trois par semaine, la demande se dépose pour le premier
+       jour libre (le facteur la portera), ou s'écarte, la raison dite. Sans
+       la lecture, rien n'est écrit : le prochain réveil reprend. */
+    if (envoisDeLaSemaine === undefined) envoisDeLaSemaine = await litLesEnvoisDeLaSemaine(sb, Date.now());
+    if (!envoisDeLaSemaine) continue;
+    const recues = sollicitationsRecues(envoisDeLaSemaine, { numero: tel, fiches: [p.clientId], sauf: `env-${p.id}-wa-avis` });
+    const auPlafond = peutOnLuiEcrire({
+      type: 'avis-google', canal: 'whatsapp', fiche: fiche ?? null, numero: tel, numerosEnStop,
+      recues, cle: cleDeLaSollicitation({ type: 'avis-google', invoiceId: p.id }), maintenantMs: Date.now(),
+    });
+    if (!auPlafond.oui) {
+      const suite = ligneAuPlafond(auPlafond, { type: 'avis-google', partA: new Date(partDesEtoiles).toISOString() }, recues, Date.now());
+      consigne(p, String(suite.statut), String(suite.detail ?? ''), { ...depot(Date.now(), regles, colisDeLAvis, prenom, partDesEtoiles), ...plusDesEtoiles, ...suite });
+      nAuPlafond++;
       continue;
     }
     try {
@@ -1241,6 +1508,8 @@ Deno.serve(async (req) => {
       });
       if (r.ok) { consigne(p, 'envoyé', undefined, plusDesEtoiles); nWa++; }
       else consigne(p, 'échec', await r.text());
+      /* Partie à ce réveil : elle compte aussitôt pour la suivante du même numéro. */
+      if (r.ok) envoisDeLaSemaine.push({ type: 'avis-google', canal: 'whatsapp', statut: 'envoyé', quand: new Date().toISOString(), invoiceId: p.id, clientId: p.clientId, numeroCle: cleDuNumeroAEcrire(tel), id: `env-${p.id}-wa-avis` });
     } catch (e) {
       consigne(p, 'échec', String(e));
     }
@@ -1253,7 +1522,7 @@ Deno.serve(async (req) => {
   }
 
   return new Response(
-    JSON.stringify({ actif: true, version: VERSION, maison: nomMaison, jour: aujourdhui, premieres: aFaire.length, ecartes: nEcartes, tropTot: nTropTot, salle: salleOuverte, deposes: nDeposes, envoyes: nWa, rappels: nRappels, tusParLeStop: nTuesParLeStop, etoiles: { moment: etoiles.moment, heure: etoiles.heure, modele: !!WA_TEMPLATE_ETOILES } }),
+    JSON.stringify({ actif: true, version: VERSION, maison: nomMaison, jour: aujourdhui, premieres: aFaire.length, ecartes: nEcartes, tropTot: nTropTot, salle: salleOuverte, deposes: nDeposes, envoyes: nWa, rappels: nRappels, tusParLeStop: nTuesParLeStop, auPlafond: nAuPlafond, etoiles: { moment: etoiles.moment, heure: etoiles.heure, modele: !!WA_TEMPLATE_ETOILES } }),
     { status: 200, headers: { 'content-type': 'application/json' } },
   );
 });
