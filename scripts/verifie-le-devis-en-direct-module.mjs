@@ -100,6 +100,73 @@ const PANNES = [
   ['plus de WhatsApp par Conversations', 'devis', (t) => t.replace('onClick={() => navigate(versSonFil)}', 'onClick={() => undefined}')],
 ];
 
+/* ── SA PROPRE DATE ET SUPPRIMER UN DEVIS (3 décembre 2026) ─────────────
+   « donner la possibilité au client de choisir sa propre date », puis
+   « créer le bouton supprimer un devis » (Yéman). */
+SOURCES.page = 'src/apps/devis/App.tsx';
+SOURCES.date = 'src/apps/devis/SaPropreDate.tsx';
+SOURCES.fonction = 'supabase/functions/devis-en-direct/index.ts';
+CONTROLES.push(
+  ['sa propre date : la page garde les places proposees, et « Choisir mon jour » ouvre le calendrier du site', (s) =>
+    s.page.includes('data-devis="choisir-mon-jour"') && s.page.includes('<SaPropreDate branchId={page.branchId} serviceIds={sesPrestations(page)}')
+    && s.date.includes('agendaDeLaMaison, creneauxOccupes, heuresLibres, horizonDuSite, placesEnLigne,') && s.date.includes("} from '../revelateur/agenda';")],
+  ['sa propre date : les heures libres, pour SES prestations et sa tete', (s) => s.date.includes('heuresLibres({ agenda: lu.agenda, dateIso: iso, serviceIds: [...serviceIds], occupes: lu.occupes, places: lu.places, lourde })')],
+  ['sa propre date : la fonction juge une date hors de l offre, et refuse celle qui ne tient pas', (s) => s.fonction.includes('const refus = await saPropreDateSeTient(jour, heure, dureeDeLOffre(d.devisDuFauteuil, d.choixDeLaCliente));')
+    && s.fonction.includes('if (refus) return json({ error: refus }, 400);')],
+  ['supprimer : un devis envoye, par la direction seule, sans acompte regle, avec sa confirmation', (s) =>
+    s.devis.includes('{estDirection && !acompteRegle && (') && s.devis.includes('setPieces((prev) => prev.filter((i) => i.id !== parti.id));')
+    && s.devis.includes("accepter: 'Supprimer le devis',")],
+  ['supprimer : un devis pas encore parti (compose ou a relire) s ote par toute l equipe, sans piece', (s) => {
+    const e = entre(s.devis, 'const supprimeLeBrouillon = async () => {', '};');
+    return e.includes('if (aRelire) retireLaMarque();') && !e.includes('setPieces');
+  }],
+);
+PANNES.push(
+  ['plus de « Choisir mon jour »', 'page', (t) => t.replace('data-devis="choisir-mon-jour"', 'data-devis="x"')],
+  ['la date choisie par elle passe sans jugement', 'fonction', (t) => t.replace('if (refus) return json({ error: refus }, 400);', '')],
+  ['toute l equipe supprime un devis envoye', 'devis', (t) => t.replace('{estDirection && !acompteRegle && (', '{!acompteRegle && (')],
+  ['le brouillon supprime une piece', 'devis', (t) => t.replace('if (aRelire) retireLaMarque();', 'if (aRelire) retireLaMarque(); setPieces((p) => p);')],
+);
+
+/* LE JUGE DE SA DATE, EXÉCUTÉ : son code est pris tel quel dans la fonction
+   (sans ses imports Deno), débarrassé de ses types par esbuild, et éprouvé. */
+async function eprouveLeJugeDeSaDate() {
+  const { transform } = await import('esbuild');
+  const fn = lis(SOURCES.fonction);
+  const bloc = entre(fn, 'const PREMIER_RENDEZ_VOUS_MIN_DU_DEVIS', 'async function saPropreDateSeTient(');
+  const heures = ['const jourDeCotonou = (d', 'const heureDeCotonou = (d'].map((d) => fn.slice(fn.indexOf(d), fn.indexOf('\n', fn.indexOf(d)))).join('\n');
+  const { code } = await transform(`${heures}\n${bloc}`, { loader: 'ts', format: 'esm' });
+  const m = await import(`data:text/javascript;base64,${Buffer.from(code).toString('base64')}`);
+  const semaine = [
+    { key: 'lun', open: '08:00', close: '20:00', closed: true },
+    { key: 'mar', open: '08:00', close: '20:00', closed: false },
+    { key: 'sam', open: '08:00', close: '19:00', closed: false },
+    { key: 'dim', open: '08:00', close: '19:00', closed: true },
+  ];
+  const exceptions = [{ date: '2026-12-15', closed: true }, { date: '2026-12-14', closed: false, open: '09:00', close: '18:00' }];
+  const maintenant = Date.parse('2026-12-03T10:00:00Z'); // 11:00 à Cotonou
+  const j = (jour, heure, dureeMin = 195) => m.jugeSaPropreDate({ jour, heure, dureeMin, maintenant, semaine, exceptions });
+  const cas = [
+    ['un mardi ouvert, 10:00, 3 h 15', j('2026-12-08', '10:00'), null],
+    ['avant 08:30', j('2026-12-08', '08:00'), 'heure_hors_ouverture'],
+    ['la seance finit apres la fermeture', j('2026-12-08', '17:00'), 'heure_hors_ouverture'],
+    ['un lundi ferme', j('2026-12-07', '10:00'), 'jour_ferme'],
+    ['un mardi ferme par exception', j('2026-12-15', '10:00'), 'jour_ferme'],
+    ['un lundi rouvert par exception, a ses heures', j('2026-12-14', '09:00', 60), null],
+    ['hier', j('2026-12-02', '10:00'), 'place_passee'],
+    ['aujourd hui, une heure passee a Cotonou', j('2026-12-03', '10:30'), 'place_passee'],
+    ['au-dela de quatre mois', j('2027-06-01', '10:00'), 'place_trop_loin'],
+    ['une forme fausse', j('8 dec.', '10 h'), 'place'],
+  ];
+  let k = 0;
+  for (const [nom, obtenu, attendu] of cas) {
+    const ok = obtenu === attendu;
+    if (!ok) k++;
+    console.log(`${ok ? 'OK   ' : 'ECHEC'} le juge de sa date · ${nom}${ok ? '' : ` -> ${obtenu} (attendu ${attendu})`}`);
+  }
+  return k;
+}
+
 const textes = Object.fromEntries(Object.entries(SOURCES).map(([k, p]) => [k, lis(p)]));
 const juge = (t) => CONTROLES.map(([nom, ok]) => ({ nom, ok: !!ok(t) }));
 
@@ -108,6 +175,8 @@ const h = await lanceLeHarnais();
 process.stdout.write(h.stdout || '');
 if (h.stderr) process.stderr.write(h.stderr);
 if (h.status !== 0) ko++;
+console.log('\nLe juge de sa date :');
+ko += await eprouveLeJugeDeSaDate();
 
 console.log('\nLes branchements :');
 const r = juge(textes);

@@ -173,3 +173,17 @@ body {
 button:focus-visible, a:focus-visible { outline: 2px solid var(--dv-cuivre-clair); outline-offset: 2px; }
 /* « Changer de moyen » (23 novembre 2026) : un lien, sous le sceau, pendant le paiement. */
 .dv-lien { font: inherit; font-size: 14px; border: 0; padding: 8px 6px; background: none; color: var(--dv-cuivre); text-decoration: underline; text-underline-offset: 3px; cursor: pointer; }
+
+/* SA PROPRE DATE — 3 décembre 2026 : le calendrier du mois, lundi d'abord ;
+   un jour libre se touche, un jour complet ou fermé se grise. */
+.dv-mois { gap: 12px; }
+.dv-mois-tete { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+.dv-mois-nom { font-family: 'Cormorant Garamond', Garamond, serif; font-weight: 300; font-size: 22px; text-transform: capitalize; }
+.dv-fleche { font: inherit; font-size: 20px; width: 40px; height: 40px; border: 1px solid var(--dv-filet); border-radius: 2px; background: transparent; color: var(--dv-indigo); cursor: pointer; }
+.dv-fleche:disabled { opacity: .35; cursor: default; }
+.dv-grille { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: 4px; }
+.dv-grille-l { text-align: center; font-size: 11px; letter-spacing: .12em; color: var(--dv-doux); padding-bottom: 2px; }
+.dv-case { width: 100%; padding: 0; text-align: center; font: inherit; font-size: 14px; min-height: 40px; border: 1px solid var(--dv-filet); border-radius: 2px; background: transparent; color: var(--dv-indigo); cursor: pointer; font-variant-numeric: tabular-nums; }
+.dv-case:disabled { border-color: transparent; color: #B8B0A6; cursor: default; }
+.dv-case.pris { background: var(--dv-indigo); border-color: var(--dv-indigo); color: var(--dv-ivoire); }
+.dv-case:focus-visible, .dv-fleche:focus-visible { outline: 2px solid var(--dv-cuivre-clair); outline-offset: 2px; }

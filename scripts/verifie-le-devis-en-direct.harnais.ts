@@ -194,7 +194,11 @@ dit('la page dit le maître tel quel', 'Team', pageDevis.maitre);
 /* ── LA FONCTION ───────────────────────────────────────────────────────── */
 const fn = lis('supabase/functions/devis-en-direct/index.ts');
 vrai('la fonction a ses quatre gestes', ["if (b.action === 'lire')", "if (b.action === 'valider')", "if (b.action === 'accepter')", "if (b.action === 'confirmer')"].every((x) => fn.includes(x)));
-vrai('la fonction refuse une place qui n est pas proposee', fn.includes("if (!proposees.some((x) => x.jour === jour && x.heure === heure)) return json({ error: 'place' }, 400);"));
+/* SA PROPRE DATE (3 décembre 2026, Yéman : « donner la possibilité au client de choisir sa propre date ») :
+   une place hors de l'offre n'est plus refusée d'office, elle se JUGE (forme, horizon, ouverture, 08:30). */
+vrai('la fonction juge une place qui n est pas proposee, et la refuse si elle ne tient pas', fn.includes('if (!proposees.some((x) => x.jour === jour && x.heure === heure)) {')
+  && fn.includes('const refus = await saPropreDateSeTient(jour, heure, dureeDeLOffre(d.devisDuFauteuil, d.choixDeLaCliente));')
+  && fn.includes('if (refus) return json({ error: refus }, 400);'));
 vrai('la fonction ne laisse pas remodeler un devis accepte', fn.includes("if (d.lienDuDevis.accepteLe) return json({ error: 'deja_accepte' }, 409);"));
 vrai('la fonction exige l acceptation avant la place', fn.includes("if (!d.lienDuDevis.accepteLe) return json({ error: 'pas_accepte' }, 409);"));
 vrai('la fonction garde la premiere place', fn.includes('if (d.lienDuDevis.place) return json({ ok: true, deja: true, page: page(d) });'));

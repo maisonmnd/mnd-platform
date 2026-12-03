@@ -1,6 +1,7 @@
 ﻿import { useEffect, useMemo, useRef, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { Button, toast } from '../../../../ds/components';
+import { Button, demande, toast } from '../../../../ds/components';
+import { useEstDirection } from '../_vie';
 import { QrSvg } from '../../../../ds/qr';
 import { useInvoices, type Invoice } from '../../../../shared/finance';
 import { uid } from '../../../../shared/store';
@@ -106,6 +107,29 @@ export function DevisEnDirect({ appt, services, prixDuService, ouvertDAbord, san
   const [jour, setJour] = useState(appt.date ?? aujourdhui());
   const [heure, setHeure] = useState('10 h');
   const [qrVu, setQrVu] = useState(false);
+  /* SUPPRIMER UN DEVIS (3 décembre 2026, « créer le bouton supprimer un
+     devis », Yéman). Un devis envoyé est une pièce : la base n'en laisse
+     l'effacement qu'à la direction (0264), le bouton aussi. Un devis encore
+     à relire n'est qu'une marque sur le rendez-vous : toute l'équipe l'ôte. */
+  const estDirection = useEstDirection();
+  const retireLaMarque = () => appointmentsStore.set((prev) => prev.map((a) => {
+    if (a.id !== appt.id) return a;
+    const { devisARelire: _retire, ...reste } = a;
+    void _retire;
+    return reste;
+  }));
+  const supprimeLeBrouillon = async () => {
+    if (!await demande({
+      quoi: 'Devis en direct',
+      titre: 'Supprimer ce devis ?',
+      dit: 'Il quitte la file : ni l’accueil ni elle ne le verront.',
+      accepter: 'Supprimer le devis',
+      refuser: 'Garder le devis',
+    })) return;
+    if (aRelire) retireLaMarque();
+    setModeles([]); setOptions([]); setConseille(''); setMot(''); setDeduction(''); setPlaces([]);
+    toast('Devis supprimé.');
+  };
   /** Un montant à l'écran, sauf pour qui ne voit pas les prix. */
   const prixDit = (x: number): string => (sansPrix ? '' : francs(x));
 
@@ -234,6 +258,22 @@ export function DevisEnDirect({ appt, services, prixDuService, ouvertDAbord, san
   if (parti?.lienDuDevis) {
     const lien = parti.lienDuDevis;
     const adresse = adresseDuDevis(lien.jeton);
+    /* Un acompte réglé en ligne : de l'argent est entré. La pièce s'efface
+       alors dans Factures & devis, avec son motif (la règle des pièces payées). */
+    const acompteRegle = lien.paiement?.moyen === 'en-ligne' || (parti.payments ?? []).length > 0;
+    const supprimeLeDevis = async () => {
+      if (!await demande({
+        quoi: 'Devis en direct',
+        titre: `Supprimer le devis ${parti.number} ?`,
+        dit: 'Il quitte la file et les Factures & devis. Son lien ne s’ouvre plus chez elle : sa page dira que ce devis n’est plus là.',
+        scelle: 'Rien ne pourra le rétablir, sauf une sauvegarde antérieure à aujourd’hui.',
+        accepter: 'Supprimer le devis',
+        refuser: 'Garder le devis',
+        dur: true,
+      })) return;
+      setPieces((prev) => prev.filter((i) => i.id !== parti.id));
+      toast('Devis supprimé : son lien ne s’ouvre plus.');
+    };
     const versSonFil = cheminDeLaConversation(cliente?.phone,
       `Bonjour${prenomDElle ? ` ${prenomDElle}` : ''}, voici votre devis de la Maison MND : ${adresse} Choisissez votre modèle et vos options, puis validez.`);
     const etat = parti.status === 'confirmé' ? 'Place choisie' : parti.status === 'acceptée' ? 'Devis accepté' : lien.valideLe ? 'Choix validés' : lien.ouvertLe ? 'Devis ouvert' : 'Devis envoyé';
@@ -265,6 +305,16 @@ export function DevisEnDirect({ appt, services, prixDuService, ouvertDAbord, san
             <QrSvg valeur={adresse} style={{ width: 220, height: 220, display: 'block' }} dit={`Le QR du devis de ${prenomDElle || 'la cliente'}`} />
             <span className="mnd-muted" style={{ fontSize: 12 }}>Elle le scanne avec l’appareil photo : son devis s’ouvre.</span>
           </div>
+        )}
+        {estDirection && !acompteRegle && (
+          <button type="button" className="tre-link-btn tre-link-btn--danger" data-devis="supprimer" style={{ justifySelf: 'start' }}
+            onClick={() => { void supprimeLeDevis(); }}>Supprimer ce devis</button>
+        )}
+        {estDirection && acompteRegle && (
+          <span className="mnd-muted" style={{ fontSize: 12 }}>Un acompte est réglé : ce devis s’efface dans Factures & devis, avec son motif.</span>
+        )}
+        {!estDirection && (
+          <span className="mnd-muted" style={{ fontSize: 12 }}>Un devis envoyé ne se supprime que par la direction.</span>
         )}
       </section>
     );
@@ -366,6 +416,11 @@ export function DevisEnDirect({ appt, services, prixDuService, ouvertDAbord, san
           <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap' }}>
             <Button size="sm" variant="indigo" disabled={!modeles.length} onClick={envoyer}>{sansPrix ? 'Prêt pour l’accueil' : 'Envoyer le devis'}</Button>
             <Button size="sm" variant="ghost" onClick={() => setOuvert(false)}>Fermer</Button>
+            {/* Le devis pas encore parti : composé ici, ou à relire. Rien n'est une pièce. */}
+            {(aRelire || modeles.length > 0 || options.length > 0) && (
+              <button type="button" className="tre-link-btn tre-link-btn--danger" data-devis="supprimer-le-brouillon"
+                onClick={() => { void supprimeLeBrouillon(); }}>Supprimer ce devis</button>
+            )}
           </div>
         </div>
       )}

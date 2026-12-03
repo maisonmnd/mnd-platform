@@ -48,6 +48,11 @@ export const DIT_DU_DEVIS: Record<string, string> = {
   pas_valide: 'Validez d’abord vos choix : le devis se lit avant de s’accepter.',
   deja_accepte: 'Ce devis est déjà accepté : écrivez à la Maison pour le changer.',
   place: 'Cette place n’est plus proposée. Choisissez-en une autre.',
+  /* SA PROPRE DATE (3 décembre 2026) : ce que le serveur refuse d'un jour choisi par elle. */
+  place_passee: 'Cette heure est déjà passée. Choisissez-en une autre.',
+  place_trop_loin: 'La Maison ne réserve pas encore si loin. Choisissez une date plus proche.',
+  jour_ferme: 'La Maison est fermée ce jour-là. Choisissez-en un autre.',
+  heure_hors_ouverture: 'Le rituel ne tient pas dans les heures d’ouverture ce jour-là. Choisissez une autre heure.',
   pas_accepte: 'Acceptez d’abord le devis : la place vient après.',
   pas_place: 'Choisissez d’abord votre place : l’acompte la confirme.',
   montant: 'Le montant reçu ne couvre pas l’acompte. La Maison vous écrira, ou vous pouvez régler à l’accueil.',

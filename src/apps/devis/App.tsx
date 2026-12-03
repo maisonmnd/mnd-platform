@@ -7,6 +7,7 @@ import { abandonneLePaiementKkiapay, estUneFenetreFermee, payWithKkiapay } from 
 import {
   accepteLeDevis, confirmeLaPlace, ditLeRefus, lisLeDevis, paieLAcompte, regleraALAccueil, valideLeDevis, type PageDuDevis,
 } from '../../shared/devis-en-direct-serveur';
+import { SaPropreDate, heureDite } from './SaPropreDate';
 
 /* ══ LE DEVIS EN DIRECT — la page de la cliente · 22 novembre 2026 ══════
    Maquette FCTFNSr748gq1ecEHxhDMj, lot 1. Ouverte depuis le bouton de son
@@ -53,6 +54,8 @@ export default function App() {
   const [options, setOptions] = useState<string[]>([]);
   const [jour, setJour] = useState('');
   const [heure, setHeure] = useState('');
+  /* Elle choisit sa propre date, hors des places proposées (3 décembre 2026). */
+  const [libre, setLibre] = useState(false);
   /* L'ACOMPTE (23 novembre 2026) : le moyen choisi et l'attente de KkiaPay. */
   const [moyen, setMoyen] = useState<MoyenDuSceau>('mtn');
   /* Une fenêtre KkiaPay est ouverte : la page offre « Changer de moyen » (23 novembre 2026). */
@@ -253,26 +256,45 @@ export default function App() {
         <section className="dv-bloc" aria-label="Votre place">
           <p className="dv-sur">Votre place</p>
           <h1 className="dv-titre">Quand venez-vous ?</h1>
-          <p className="dv-doux">Les jours et les heures que la Maison vous propose pour ce rituel{dureeReelle(page) ? ` (${minutesDites(dureeReelle(page))})` : ''}.</p>
-          <div className="dv-cal">
-            <div className="dv-jours">
-              {jours.map((j) => (
-                <button key={j.jour} type="button" className={jour === j.jour ? 'dv-jour pris' : 'dv-jour'}
-                  aria-pressed={jour === j.jour} onClick={() => { setJour(j.jour); setHeure(''); }}>
-                  {courtDit(j.jour)}
-                </button>
-              ))}
-            </div>
-            {jour && (
-              <div className="dv-heures">
-                {(jours.find((j) => j.jour === jour)?.heures ?? []).map((h) => (
-                  <button key={h} type="button" className={heure === h ? 'dv-heure pris' : 'dv-heure'}
-                    aria-pressed={heure === h} onClick={() => setHeure(h)}>{h}</button>
-                ))}
+          {/* SA PROPRE DATE (3 décembre 2026) : les places que la Maison propose
+              d'abord, s'il y en a ; puis « Choisir mon jour », le calendrier
+              des places libres pour son rituel, comme sur le site. */}
+          {jours.length > 0 && (
+            <>
+              <p className="dv-doux">Les jours et les heures que la Maison vous propose pour ce rituel{dureeReelle(page) ? ` (${minutesDites(dureeReelle(page))})` : ''}.</p>
+              <div className="dv-cal">
+                <div className="dv-jours">
+                  {jours.map((j) => (
+                    <button key={j.jour} type="button" className={!libre && jour === j.jour ? 'dv-jour pris' : 'dv-jour'}
+                      aria-pressed={!libre && jour === j.jour} onClick={() => { setLibre(false); setJour(j.jour); setHeure(''); }}>
+                      {courtDit(j.jour)}
+                    </button>
+                  ))}
+                </div>
+                {!libre && jour && (
+                  <div className="dv-heures">
+                    {(jours.find((j) => j.jour === jour)?.heures ?? []).map((h) => (
+                      <button key={h} type="button" className={heure === h ? 'dv-heure pris' : 'dv-heure'}
+                        aria-pressed={heure === h} onClick={() => setHeure(h)}>{h}</button>
+                    ))}
+                  </div>
+                )}
               </div>
-            )}
-            {jour && <p className="dv-doux dv-petit">{jourDit(jour)}{heure ? `, ${heure}` : ''}</p>}
-          </div>
+            </>
+          )}
+          {jours.length === 0 && (
+            <p className="dv-doux">Choisissez votre jour et votre heure pour ce rituel{dureeReelle(page) ? ` (${minutesDites(dureeReelle(page))})` : ''}.</p>
+          )}
+          {jours.length > 0 && !libre && (
+            <button type="button" className="dv-autre" data-devis="choisir-mon-jour" onClick={() => { setLibre(true); setJour(''); setHeure(''); }}>
+              Choisir mon jour
+            </button>
+          )}
+          {(libre || jours.length === 0) && (
+            <SaPropreDate branchId={page.branchId} serviceIds={sesPrestations(page)} lourde={(page.locks ?? 0) >= 150}
+              jour={jour} heure={heure} onChoisit={(j, h) => { setLibre(true); setJour(j); setHeure(h); }} />
+          )}
+          {jour && <p className="dv-doux dv-petit">{jourDit(jour)}{heure ? `, ${heureDite(heure)}` : ''}</p>}
           <button type="button" className="dv-oui" disabled={occupe || !jour || !heure}
             onClick={() => { void geste(() => confirmeLaPlace(jeton, jour, heure)); }}>
             Oui, je confirme ma place
@@ -283,7 +305,7 @@ export default function App() {
       {page && page.etat === 'a-payer' && (
         <section className="dv-bloc" aria-label="Votre acompte">
           <p className="dv-sur">Votre acompte</p>
-          <h1 className="dv-titre">{page.place ? `${jourDit(page.place.jour)}, ${page.place.heure}.` : 'Votre place.'}</h1>
+          <h1 className="dv-titre">{page.place ? `${jourDit(page.place.jour)}, ${heureDite(page.place.heure)}.` : 'Votre place.'}</h1>
           <p className="dv-doux">Votre place est tenue{page.placeTientJusqua ? ` jusqu’à ${page.placeTientJusqua}` : ''}. L’acompte la confirme.</p>
 
           {page.acompteXof > 0 ? (
@@ -340,7 +362,7 @@ export default function App() {
           <h2 className="dv-merci">Merci.</h2>
           <p className="dv-signe">Maison MND</p>
           {page.place && (
-            <p className="dv-doux"><b>{jourDit(page.place.jour)}, {page.place.heure}</b><br />
+            <p className="dv-doux"><b>{jourDit(page.place.jour)}, {heureDite(page.place.heure)}</b><br />
               {page.modeles.find((m) => m.id === (page.choisi ?? page.modele))?.nom ?? ''}
               {page.totalXof > 0 ? ` · ${francs(page.totalXof)}` : ''}
             </p>
@@ -352,6 +374,16 @@ export default function App() {
       <p className="dv-devise"><TexteFon texte={DEVISE} penche /></p>
     </main>
   );
+}
+
+/** LES PRESTATIONS DE SON DEVIS, pour lire ses places libres : le modèle
+    retenu, les options qu'elle a prises et celles comprises. Ce sont des
+    prestations du catalogue : le calendrier du site en lit la durée. */
+function sesPrestations(p: PageDuDevis): string[] {
+  if (!('modeles' in p)) return [];
+  const modele = p.choisi ?? p.modele ?? p.modeles[0]?.id;
+  const options = p.options.filter((o) => o.etat === 'incluse' || (p.prises ?? []).includes(o.id)).map((o) => o.id);
+  return [...new Set([modele, ...options].filter((x): x is string => !!x))];
 }
 
 /** La durée d'un devis déjà accepté (elle est dans la page, en minutes). */

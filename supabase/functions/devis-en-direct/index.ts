@@ -37,7 +37,7 @@
  * lien les protège — la fonction ne rend jamais rien d'autre que sa page.
  */
 
-const VERSION = '2026-11-22-a';
+const VERSION = '2026-12-03-a · sa propre date (une date hors des places proposées, jugée : forme, horizon, ouverture, 08:30)';
 
 const SUPABASE_URL = Deno.env.get('SUPABASE_URL')!;
 const SERVICE_KEY = Deno.env.get('SERVICE_KEY') ?? Deno.env.get('SUPABASE_SERVICE_ROLE_KEY')!;
@@ -662,7 +662,72 @@ async function accepter(req: Request, b: Record<string, unknown>) {
   return json({ ok: true, page: page({ ...(neuve as unknown as DevisLuEnDirect), id: piece.id }) });
 }
 
-/** CONFIRMER — « Oui, je confirme ma place », parmi celles proposées. */
+/* ══ SA PROPRE DATE, JUGÉE AU SERVEUR — 3 décembre 2026 ══════════════════
+   Les mêmes règles que la porte du site pour un jour et une heure (la
+   fenêtre d'ouverture de `ouvertureDuJour`, exceptions comprises ; jamais
+   avant 08:30 ; la borne de la réservation), lues dans `mnd_settings.hours`
+   et `mnd_horaires_exceptions`. */
+const PREMIER_RENDEZ_VOUS_MIN_DU_DEVIS = 8 * 60 + 30;
+/** La réservation ne s'ouvre pas au-delà de quatre mois (la borne du site). */
+const HORIZON_DU_DEVIS_JOURS = 130;
+const JOURS_DE_LA_SEMAINE = ['dim', 'lun', 'mar', 'mer', 'jeu', 'ven', 'sam'];
+const minutesDe = (h: unknown): number => {
+  const m = /^(\d{1,2})[:h](\d{2})?/.exec(String(h ?? '').trim());
+  return m ? Number(m[1]) * 60 + Number(m[2] ?? 0) : Number.NaN;
+};
+export type RefusDeSaDate = 'place' | 'place_passee' | 'place_trop_loin' | 'jour_ferme' | 'heure_hors_ouverture';
+
+/** La fenêtre du jour, exceptions de la Maison comprises (pas celles d'un membre). */
+export function fenetreDuJourDuDevis(
+  iso: string,
+  semaine: readonly { key?: unknown; open?: unknown; close?: unknown; closed?: unknown }[],
+  exceptions: readonly { date?: unknown; staffId?: unknown; open?: unknown; close?: unknown; closed?: unknown }[],
+): { ouvert: false } | { ouvert: true; de: number; a: number } {
+  const jour = semaine.find((h) => String(h.key ?? '') === JOURS_DE_LA_SEMAINE[new Date(`${iso}T12:00:00Z`).getUTCDay()]);
+  const ex = exceptions.find((e) => String(e.date ?? '') === iso && !e.staffId);
+  if (!jour) return { ouvert: false };
+  if (ex && ex.closed) return { ouvert: false };
+  if (jour.closed && !(ex && ex.closed === false)) return { ouvert: false };
+  const de = minutesDe(ex?.open && String(ex.open).trim() ? ex.open : jour.open);
+  const a = minutesDe(ex?.close && String(ex.close).trim() ? ex.close : jour.close);
+  return Number.isFinite(de) && Number.isFinite(a) && a > de ? { ouvert: true, de, a } : { ouvert: false };
+}
+
+/** Sa date tient-elle ? `null` si oui ; sinon le refus, que sa page dit. */
+export function jugeSaPropreDate(o: {
+  jour: string; heure: string; dureeMin: number; maintenant: number;
+  semaine: Parameters<typeof fenetreDuJourDuDevis>[1]; exceptions: Parameters<typeof fenetreDuJourDuDevis>[2];
+}): RefusDeSaDate | null {
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(o.jour) || !/^\d{2}:\d{2}$/.test(o.heure)) return 'place';
+  const aujourdhui = jourDeCotonou(new Date(o.maintenant));
+  if (o.jour < aujourdhui) return 'place_passee';
+  const borne = new Date(`${aujourdhui}T12:00:00Z`);
+  borne.setUTCDate(borne.getUTCDate() + HORIZON_DU_DEVIS_JOURS);
+  if (o.jour > borne.toISOString().slice(0, 10)) return 'place_trop_loin';
+  const debut = minutesDe(o.heure);
+  if (o.jour === aujourdhui && debut <= minutesDe(heureDeCotonou(new Date(o.maintenant)))) return 'place_passee';
+  const f = fenetreDuJourDuDevis(o.jour, o.semaine, o.exceptions);
+  if (!f.ouvert) return 'jour_ferme';
+  const duree = Math.max(1, Math.round(Number(o.dureeMin) || 60));
+  if (debut < Math.max(f.de, PREMIER_RENDEZ_VOUS_MIN_DU_DEVIS) || debut + duree > f.a) return 'heure_hors_ouverture';
+  return null;
+}
+
+async function saPropreDateSeTient(jour: string, heure: string, dureeMin: number): Promise<RefusDeSaDate | null> {
+  const { data, error } = await admin.from('documents').select('key,data').in('key', ['mnd_settings', 'mnd_horaires_exceptions']);
+  if (error) throw new Error(error.message);
+  const doc = (k: string): unknown => (data ?? []).find((x: { key: string }) => x.key === k)?.data;
+  const reglages = (doc('mnd_settings') ?? {}) as { hours?: unknown };
+  const brut = doc('mnd_horaires_exceptions') as unknown;
+  const exceptions = Array.isArray(brut) ? brut : Array.isArray((brut as { items?: unknown })?.items) ? (brut as { items: unknown[] }).items : [];
+  return jugeSaPropreDate({
+    jour, heure, dureeMin, maintenant: Date.now(),
+    semaine: Array.isArray(reglages.hours) ? reglages.hours as never : [],
+    exceptions: exceptions as never,
+  });
+}
+
+/** CONFIRMER — « Oui, je confirme ma place », parmi celles proposées, ou à sa propre date. */
 async function confirmer(req: Request, b: Record<string, unknown>) {
   if (!(await permis(ipOf(req), 'devis-confirmer', 30))) return json({ error: 'trop' }, 429);
   const jeton = String(b.jeton ?? '').trim();
@@ -673,11 +738,19 @@ async function confirmer(req: Request, b: Record<string, unknown>) {
   if (!d.lienDuDevis) return json({ error: 'lien_introuvable' }, 404);
   const jour = String(b.jour ?? '').trim();
   const heure = String(b.heure ?? '').trim();
-  /* LA PLACE SE PREND PARMI CELLES QUE LA MAISON A PROPOSÉES. Le téléphone
-     ne fabrique ni un jour ni une heure : une place qui n'est pas dans
-     l'offre est refusée, même si elle est libre par ailleurs. */
+  /* LA PLACE : CELLES QUE LA MAISON PROPOSE, OU SA PROPRE DATE (3 décembre
+     2026, « donner la possibilité au client de choisir sa propre date »,
+     Yéman). Sa page lit les heures libres comme le site (le même calendrier,
+     par la clé publique) ; ici, une date hors de l'offre se juge à son tour :
+     sa forme, l'horizon de la réservation, et l'ouverture de la Maison ce
+     jour-là, 08:30 au plus tôt, la séance finie avant la fermeture. L'agenda
+     lui-même (fauteuils, maîtres) se rejuge quand l'équipe pose la séance au
+     Trône (« Planifier la séance »). */
   const proposees = d.devisDuFauteuil?.places ?? [];
-  if (!proposees.some((x) => x.jour === jour && x.heure === heure)) return json({ error: 'place' }, 400);
+  if (!proposees.some((x) => x.jour === jour && x.heure === heure)) {
+    const refus = await saPropreDateSeTient(jour, heure, dureeDeLOffre(d.devisDuFauteuil, d.choixDeLaCliente));
+    if (refus) return json({ error: refus }, 400);
+  }
   if (d.lienDuDevis.place) return json({ ok: true, deja: true, page: page(d) });
   if (!d.lienDuDevis.accepteLe) return json({ error: 'pas_accepte' }, 409);
   const quand = new Date().toISOString();
