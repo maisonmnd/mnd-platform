@@ -23,7 +23,7 @@ import { ClientPicker, RdvModal, useBranchAppointments, apptLabel, apptLabelDit,
 import { SonProchainRituel } from './SonProchainRituel';
 import { honoreALEncaissement, PayAppointmentModal } from '../clients/actions';
 import { appointmentsStore, useAppointments, venuesHonorees, type Appointment } from '../../../../shared/agenda';
-import { useInvoices, useCashboxes, cashboxesStore, caissesPourLaDate, usePaymentMethods, invoiceTotal, invoiceReglements, cashboxCurrency, nouvelleFacture, ligneFacture, useCredits, creditMovementsStore, creditBalanceOf, quiEncaisse, type Invoice, type InvoicePayment, type PaymentMethod, type CreditHolder, caisseParDefaut } from '../../../../shared/finance';
+import { useInvoices, useCashboxes, cashboxesStore, caissesPourLaDate, usePaymentMethods, invoiceTotal, invoiceReglements, ligneNetXof, cashboxCurrency, nouvelleFacture, ligneFacture, useCredits, creditMovementsStore, creditBalanceOf, quiEncaisse, type Invoice, type InvoicePayment, type PaymentMethod, type CreditHolder, caisseParDefaut } from '../../../../shared/finance';
 import { holderOf, payerClientIdOf } from '../../../../shared/accounts';
 import type { InvoicePdfData } from '../../../../shared/pdf';
 import {
@@ -59,7 +59,7 @@ import {
 import { LePaiement, type OptionDuPaiement } from './LePaiement';
 import { MOYEN_CARTE_KKIAPAY, RAILS, leChoixDuMoyen, type Rail, type Voie } from '../../../../shared/choix-du-moyen-pur';
 import { tauxDe, tauxDuChoix } from '../../../../shared/frais-des-moyens-pur';
-import { tauxDit } from '../../../../shared/frais-de-carte-pur';
+import { NOTE_FRAIS_DE_CARTE, estVersementDeFraisDeCarte, ligneDesFraisDeCarte, tauxDit } from '../../../../shared/frais-de-carte-pur';
 import type { MoyenLu } from '../../../../shared/ia-capture-pur';
 import { useStaff, adresseDe, useSubscribers, usePlans, contratPourLaDate } from '../equipe/data';
 import { ditLaPlaceDuRdv, ditLeGesteSansRemise, famPctDeLaTete, lOffreDuJourAuTrone } from '../clients/places-au-trone-pur';
@@ -331,7 +331,9 @@ export default function Caisse() {
      sur un ticket, et le reçu part seul sur son WhatsApp. */
   const [ticketId, setTicketId] = useState(() => `inv-${uid()}`);
   const [pourboireStr, setPourboireStr] = useState('0');
-  const [parts, setParts] = useState<ReglementDuTicket[]>([]);
+  /* Une part au terminal de la banque porte ses frais (P6) : ils s'écrivent à
+     part, une ligne sur la pièce et un versement, comme dans la fenêtre. */
+  const [parts, setParts] = useState<(ReglementDuTicket & { fraisCarteXof?: number })[]>([]);
   const [partStr, setPartStr] = useState('');
   /* La trace du chèque ou de la carte en cours (18 octobre 2026). */
   const [traceCaisse, setTraceCaisse] = useState<TraceDuMoyen>({});
@@ -447,7 +449,9 @@ export default function Caisse() {
   const monMail = (identiteCourante().mail ?? '').trim().toLowerCase();
   const maFiche = monMail ? team.find((m) => adresseDe(m) === monMail) : undefined;
   const proposeePos = caisseProposee({
-    methode: pay, aujourdhui: dateVente, boxes: eligibleBoxes, toutes: branchCashboxes, branchId: branch.id, staffId: maFiche?.id, enDevise: fxOnEff,
+    /* Le jour du rituel compte (une année antérieure : les années passées),
+       comme dans la fenêtre (revue du lot, 1.1). */
+    methode: pay, dateDuRdv: apptToSettle ? carnet.find((a) => a.id === apptToSettle)?.date : undefined, aujourdhui: dateVente, boxes: eligibleBoxes, toutes: branchCashboxes, branchId: branch.id, staffId: maFiche?.id, enDevise: fxOnEff,
   });
   const [caisseTouchee, setCaisseTouchee] = useState(false);
   useEffect(() => { setCaisseTouchee(false); }, [pay]);
@@ -1183,10 +1187,15 @@ export default function Caisse() {
     }
     /* La caisse de cette part naît tout de suite si elle manquait. */
     if (caisseANaitre) cashboxesStore.set((prev) => poseLaCaisse(prev, caisseANaitre));
+    /* Au terminal de la banque, la part porte ses frais (M06), sauf offerts par la direction. */
+    const fraisDeLaPart = optionDuPay === 'terminal' && !fxOnEff
+      ? fraisDuMoyen('terminal', { montantXof: partSaisie, reglages: reglagesDesFrais, offerts: peutOffrirIci && sansFraisTerminal, devise: currency })
+      : null;
     setParts((prev) => [...prev, {
       id: idPart, methode: pay, montantXof: partSaisie,
       ...(activeCashbox ? { caisse: activeCashbox } : {}),
       ...(trace ? { trace } : {}),
+      ...(fraisDeLaPart?.qui === 'maison' ? { fraisCarteXof: fraisDeLaPart.fraisXof } : {}),
     }]);
     idDeLaPart.current = '';
     setPartStr('');
@@ -1364,6 +1373,19 @@ export default function Caisse() {
     if (caisseANaitre && !mndPay && pay) cashboxesStore.set((prev) => poseLaCaisse(prev, caisseANaitre));
     const client = branchClients.find((c) => c.id === clientId);
     const grossXof = lines.reduce((s, l) => s + l.unit * l.qty, 0);
+    /* LES FRAIS DE CARTE DU TERMINAL (P6, revue du lot, 1.4) : ceux des parts,
+       puis ceux du reste quand c'est la Maison qui les ajoute. FedaPay les
+       compte dans sa demande ; l'argent en devise n'en porte pas. */
+    const fraisDuReste = !mndPay && fraisDuPaiement?.qui === 'maison' && optionDuPay === 'terminal' ? fraisDuPaiement.fraisXof : 0;
+    const totalFrais = parts.reduce((n, x) => n + (x.fraisCarteXof ?? 0), 0) + fraisDuReste;
+    const lignesDesFrais = totalFrais > 0 ? [ligneDesFraisDeCarte(totalFrais, `il-frais-${uid()}`, fraisDuPaiement?.tauxPct ?? tauxDe(settings.frais, 'carteTerminalPct'))] : [];
+    const lignesDuTicket = lines.map((l) => figeLaLigne(ligneFacture(l.n, l.unit, l.qty, l.discEff), null));
+    /* La remise en % de la pièce porte sur toutes ses lignes : avec des frais
+       de carte, elle s'écrit en francs, pour ne jamais mordre sur eux (le total
+       de la pièce reste le net du ticket, plus les frais). */
+    const remisePctEnFrancs = totalFrais > 0 && ticket.remisePct > 0
+      ? ((sous: number) => sous - Math.round(sous * (1 - ticket.remisePct / 100)))(lignesDuTicket.reduce((s, l) => s + ligneNetXof(l), 0))
+      : 0;
     const montantFinal = mndPay ? mndPay.montantXof : resteApresParts;
     const methodeFinale: PaymentMethod = mndPay ? moyenDeLaPiece(mndPay) : pay;
     const caisseFinale = mndPay ? CAISSE_MND_PAY : activeCashbox;
@@ -1379,17 +1401,23 @@ export default function Caisse() {
       clientId: posPayerId || client?.id || '',
       clientName: client ? undefined : 'Walk-in',
       forClientId: posPayerId && posPayerId !== clientId ? clientId : undefined,
-      date: dateVente,
+      /* LA PIÈCE D'UN RITUEL PREND LE JOUR DU RITUEL (revue du lot, 1.1), comme
+         la fenêtre et `factureAEnvoyer` : encaissé plus tard, il ne change ni
+         de mois ni d'année au chiffre d'affaires. Les versements, eux, gardent
+         le jour de la vente : l'argent est entré ce jour-là. */
+      date: rituelChoisi?.date ?? dateVente,
       /* La remise de ligne en % s'écrit en francs, arrondie (7 novembre 2026). */
-      lines: lines.map((l) => figeLaLigne(ligneFacture(l.n, l.unit, l.qty, l.discEff), null)),
+      /* LES FRAIS DU TERMINAL (P6, 1.4) : une ligne de plus, comme la fenêtre ; jamais dans le prix du rituel. */
+      lines: [...lignesDuTicket, ...lignesDesFrais],
       /* LES REMISES QUI S'APPLIQUENT, ET ELLES SEULES (10 octobre 2026) : le
          code qui gagne a écarté la remise posée, la pièce ne la porte plus. */
-      globalDiscountPct: ticket.remisePct,
+      globalDiscountPct: remisePctEnFrancs > 0 ? 0 : ticket.remisePct,
       /* LA PROMOTION S'ÉCRIT SUR LA PIÈCE, en francs exacts, avec la remise
          manuelle et celle du rendez-vous soldé : c'est `invoiceTotal` qui fait
          foi partout, et le net du ticket doit être celui du papier, au franc
          près. */
-      globalDiscountXof: (ticket.remiseXof + ticket.remiseDuRendezVousXof + promoXof) || undefined,
+      globalDiscountXof: (remisePctEnFrancs + ticket.remiseXof + ticket.remiseDuRendezVousXof + promoXof) || undefined,
+      ...(remisePctEnFrancs > 0 && promoXof === 0 ? { discountLabel: `Remise ${ticket.remisePct} %` } : {}),
       /* « ROSE15 · 15 % hors gamme, arrondi au millier » : la cliente lit sur
          quoi porte le code (23 octobre 2026). */
       ...(promoXof === 0 && globalDisc > 0 && ticket.remisePct === 0 ? { discountLabel: `Remise ${globalDisc} %` } : {}),
@@ -1434,12 +1462,27 @@ export default function Caisse() {
       ...parNature.filter((v) => v.method === 'Acompte'),
       ...versementsDesParts(parts, { date: dateVente, time: piece.time, encaissePar: piece.encaissePar, demandes: [] }),
       ...(mndPay ? [versementDeLaDemande(mndPay, piece.encaissePar)] : parNature.filter((v) => v.method !== 'Acompte' && v.method !== 'Avoir')),
+      /* Les frais de la carte : leur propre versement, même moyen, même caisse,
+         même trace que la carte. Fondus dans la part, ils feraient croire à
+         un rituel surpayé (comme la fenêtre, 21 novembre 2026). */
+      ...parts.filter((x) => (x.fraisCarteXof ?? 0) > 0).map((x): InvoicePayment => ({
+        id: `ip-${uid()}`, date: dateVente, amountXof: x.fraisCarteXof!, method: x.methode,
+        ...(x.caisse ? { cashbox: x.caisse } : {}), ...(x.trace ? { trace: x.trace } : {}),
+        note: NOTE_FRAIS_DE_CARTE, ...(piece.time ? { time: piece.time } : {}), ...(piece.encaissePar ? { encaissePar: piece.encaissePar } : {}),
+      })),
+      ...(fraisDuReste > 0 ? [{
+        id: `ip-${uid()}`, date: dateVente, amountXof: fraisDuReste, method: pay,
+        ...(activeCashbox ? { cashbox: activeCashbox } : {}), ...(traceDuReste ? { trace: traceDuReste } : {}),
+        note: NOTE_FRAIS_DE_CARTE, ...(piece.time ? { time: piece.time } : {}), ...(piece.encaissePar ? { encaissePar: piece.encaissePar } : {}),
+      } as InvoicePayment] : []),
       ...parNature.filter((v) => v.method === 'Avoir'),
     ];
     /* La pièce n'est « payée » que si l'argent la couvre : une demande MND
        PAY faite pour un ticket qu'on a modifié ensuite peut ne pas suffire. */
     const recuXof = versements.reduce((n, v) => n + v.amountXof, 0);
-    const pieceReglee = recuXof + 1 >= ticket.netXof;
+    /* Sur le TOTAL DE LA PIÈCE, frais de carte compris (revue du lot, 1.4) :
+       une part trop courte ne passe plus pour « payée ». */
+    const pieceReglee = recuXof + 1 >= invoiceTotal(piece);
     const inv: Invoice = { ...piece, ...(versements.length > 0 ? { payments: versements } : {}), ...(pieceReglee ? {} : { status: 'envoyée' as const }) };
     setInvoices((prev) => [inv, ...prev]);
     /* Les références MTN réservées sont écrites : plus rien à libérer. */
@@ -1561,7 +1604,8 @@ export default function Caisse() {
                 const out: { id: string; amountXof: number; date: string; time?: string; method: PaymentMethod; cashbox?: string; invoiceId: string }[] = [];
                 for (const v of versements) {
                   if (reste <= 0) break;
-                  if (v.method === 'Acompte' || v.method === 'Avoir') continue;
+                  /* Les frais de carte ne sont pas l'argent du rituel (1.4). */
+                  if (v.method === 'Acompte' || v.method === 'Avoir' || estVersementDeFraisDeCarte(v)) continue;
                   const m = Math.min(reste, v.amountXof);
                   if (m <= 0) continue;
                   out.push({ id: `pay-${uid()}`, amountXof: m, date: dateVente, time: inv.time ?? heureDuComptoir(), method: v.method, cashbox: v.cashbox || undefined, invoiceId: inv.id });
@@ -1622,7 +1666,8 @@ export default function Caisse() {
     /* LE REÇU, construit une fois : le PDF du « Lien WhatsApp » d'avant et
        celui qui part seul sur son WhatsApp (MND PAY) sont le même papier.
        Plusieurs moyens se disent tous, chacun avec sa somme. */
-    const argentDuJour = versements.filter((v) => v.method !== 'Acompte' && v.method !== 'Avoir');
+    const argentEntre = versements.filter((v) => v.method !== 'Acompte' && v.method !== 'Avoir');
+    const argentDuJour = argentEntre.filter((v) => !estVersementDeFraisDeCarte(v));
     const moyensDits = argentDuJour.length > 1
       ? argentDuJour.map((v) => `${v.method} ${fmtMoney(v.amountXof, currency)}`).join(' · ')
       : inv.payment;
@@ -1644,10 +1689,11 @@ export default function Caisse() {
           unit: fmtMoney(l.unitXof, currency),
           total: fmtMoney(Math.round(l.qty * l.unitXof * (1 - l.discountPct / 100)), currency),
         })),
-        subtotal: fmtMoney(Math.round(grossXof), currency),
+        subtotal: fmtMoney(Math.round(grossXof + totalFrais), currency),
         discount: grossXof - netXof > 0 ? `− ${fmtMoney(Math.round(grossXof - netXof), currency)}` : undefined,
         remises: remisesDuPapier(inv, (n) => fmtMoney(n, currency)),
-        total: fmtMoney(netXof, currency),
+        /* Le total de la pièce, frais de carte compris (1.4). */
+        total: fmtMoney(invoiceTotal(inv), currency),
         deposit: ticket.acompteXof > 0 ? `− ${fmtMoney(ticket.acompteXof, currency)}` : undefined,
         tip: (inv.tipXof ?? 0) > 0 ? fmtMoney(inv.tipXof!, currency) : undefined,
         /* Le reçu doit dire ce que la cliente a réellement tendu, sinon elle lit
@@ -1673,7 +1719,7 @@ export default function Caisse() {
       setRecuHint('Reçu non envoyé : un rattrapage d’un jour passé ne prévient pas la cliente.');
     }
     if (envoyerRecu && client?.phone && client.sansPapiersWa !== true && recuPermis) {
-      const montantDit = fmtMoney(argentDuJour.reduce((n, v) => n + v.amountXof, 0) || netXof, currency);
+      const montantDit = fmtMoney(argentEntre.reduce((n, v) => n + v.amountXof, 0) || invoiceTotal(inv), currency);
       /* UNE PIÈCE, UN SEUL WHATSAPP (1er novembre 2026) : la clé de la pièce au
          serveur, et la marque sur la pièce dès que le reçu a répondu, pour
          qu'aucun autre geste ne renvoie ce papier (une-piece-un-message-pur.ts).
@@ -1692,7 +1738,7 @@ export default function Caisse() {
     }
     /* L'ÉCRAN DE RÉUSSITE (arbitrage 4) : ce qui est entré, par quel moyen,
        dans quelle caisse ; puis le ticket suivant ou son prochain rendez-vous. */
-    const entreXof = argentDuJour.reduce((n, v) => n + v.amountXof, 0);
+    const entreXof = argentEntre.reduce((n, v) => n + v.amountXof, 0);
     setReussite({
       montant: fmtMoney(entreXof, currency),
       detail: [
@@ -1701,6 +1747,7 @@ export default function Caisse() {
         inv.cashbox && argentDuJour.length === 1 ? `caisse ${inv.cashbox}` : '',
         posAvoir > 0 && argentDuJour.length ? `avoir ${fmtMoney(posAvoir, currency)}` : '',
         ticket.acompteXof > 0 ? `acompte déjà reçu ${fmtMoney(ticket.acompteXof, currency)}` : '',
+        totalFrais > 0 ? `frais de carte ${fmtMoney(totalFrais, currency)}` : '',
         avecPourboire ? `pourboire ${fmtMoney(pourboireRecu, currency)} pour l’équipe` : '',
         enEspeces && monnaie.renduXof > 0 ? `monnaie rendue ${fmtMoney(monnaie.renduXof, currency)}` : '',
       ].filter(Boolean).join(' · '),
