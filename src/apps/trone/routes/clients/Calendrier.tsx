@@ -29,7 +29,8 @@ import { BarreDeSaut } from './AllerA';
 import { distanceDeLaSemaine, distanceDite, distanceDuMois, lundiDe } from './aller-a-pur';
 import { voiesDuJour } from '../../../../shared/voies-pur';
 import { etatDuReport } from '../../../../shared/a-reprogrammer-pur';
-import { etatDuReportDit, rdvsAReprogrammer } from './a-reprogrammer';
+import { etatDuReportDit, rdvsAReprogrammer, remetsASonHeure } from './a-reprogrammer';
+import { ditLaPlacePrise, ditLaRemise, HEURE_PASSEE, laPlaceDOrigine, peutRevenirASonHeure } from './le-filet-pur';
 import { ListeDAttente } from './ListeDAttente';
 import { openingForIso } from '../../../../shared/settings';
 import { plagesBloquees, useBlocages } from '../../../../shared/blocages';
@@ -38,7 +39,7 @@ import { deplacementDuFoyer } from '../../../../shared/foyer-pur';
 import { litLesPlacesALaBase, JUGE_SUR_CE_POSTE } from '../../../../shared/la-place-a-la-base';
 import {
   avantLeDeplacement, defaisLeDeplacement, ditLaBase, ditLaPlace, DUREE_DU_DEFAIRE_MS, heureDeLaDepose, jugeLesPoses, laBaseVoitLesPoses,
-  occupantsDuJour, peutGlisser, RAISON_DU_RITUEL_HONORE, type AvantLeDeplacement, type PoseAJuger,
+  laPlaceALaBase, occupantsDuJour, peutGlisser, RAISON_DU_RITUEL_HONORE, type AvantLeDeplacement, type PoseAJuger,
 } from '../../../../shared/la-regle-de-pose-pur';
 import { jourEnLettres } from '../../../../shared/calendrier';
 
@@ -344,6 +345,49 @@ export default function Calendrier() {
     if (defaireTimer.current) clearTimeout(defaireTimer.current);
     setADefaire({ avant, texte: `Rituel déplacé à ${frShort(next.date)} · ${next.time}.${foyer}${note ? ` ${note}` : ''}` });
     defaireTimer.current = setTimeout(() => setADefaire(null), DUREE_DU_DEFAIRE_MS);
+  };
+
+  /* LE FILET (3 décembre 2026, carte D-7) : « Le remettre à son heure ».
+     Un rendez-vous à reprogrammer d'aujourd'hui ou de demain revient à SA
+     place d'origine (sa date, son heure, son maître), jugée par la règle
+     du comptoir puis relue à la base, comme un dépôt. Une place qui ne
+     tient plus se dit ; « Remettre quand même » reste au comptoir, sauf
+     avant l'ouverture ou 08:30. */
+  const [aRemettre, setARemettre] = useState<{ a: Appointment; texte: string } | null>(null);
+  const remetsLe = async (a: Appointment, quandMeme = false) => {
+    if (!peutRevenirASonHeure(a, Date.now())) { setARemettre(null); flashHint(HEURE_PASSEE); return; }
+    const duree = apptDurationMin(a, byId);
+    let note = '';
+    if (!quandMeme) {
+      const { verdict } = laPlaceDOrigine(a, {
+        durationMin: duree,
+        ouverture: openingForIso(a.date),
+        occupes: occupantsDuJour(tousLesRdv, a.date, { sauf: [a.id], dureeDe: (x) => apptDurationMin(x, byId), locksDe: (id) => clientOf(id)?.lockCount, quiDe: nomDuRdv }),
+        bloques: plagesBloquees(blocages, branch.id, a.date, a.master ?? ''),
+        sieges,
+        lourde: lourdeDuRdv(a),
+      });
+      if (!verdict.libre) {
+        const r = ditLaPlace(verdict, { heure: a.time, maitre: a.master, jourDit: jourDitCal(a.date), sansIssue: true });
+        if (!r || verdict.sansPasseDroit) { flashHint(`${r?.texte ?? 'Son heure ne tient plus.'} Il reste à reprogrammer.`); return; }
+        setARemettre({ a, texte: ditLaPlacePrise(r.texte) });
+        return;
+      }
+      setHint('La place se vérifie à la base…');
+      const lu = await litLesPlacesALaBase(branch.id, a.date);
+      if (lu.lu) {
+        const vb = laPlaceALaBase({ creneaux: lu.creneaux, iso: a.date, heure: a.time, durationMin: duree, sieges, maitre: a.master, lourde: lourdeDuRdv(a) });
+        if (!vb.libre) {
+          setHint(null);
+          setARemettre({ a, texte: ditLaPlacePrise(ditLaBase(vb, { heure: a.time, maitre: a.master, jourDit: jourDitCal(a.date) }) ?? 'La base voit cette place prise.') });
+          return;
+        }
+      } else if (lu.pourquoi === 'hors-ligne') note = ` ${JUGE_SUR_CE_POSTE}`;
+    }
+    setARemettre(null);
+    setHint(null);
+    if (!remetsASonHeure(a.id)) { flashHint('Il vient d’être repris ailleurs : rouvrez-le pour voir sa place.'); return; }
+    flashHint(`${ditLaRemise(frShort(a.date), a.time)}${note}`);
   };
 
   /** « DÉFAIRE » : chacun retrouve sa date, son heure, son maître et son
@@ -1140,7 +1184,10 @@ export default function Calendrier() {
                 <span><s>{frShort(a.date)} · {a.time}</s>{a.master ? ` · ${a.master}` : ''}</span>
                 <span className="trc-report__etat">{etatDuReportDit(a, Date.now())}</span>
                 <div className="trc-report__gestes">
-                  <button type="button" className="trc-report__btn trc-report__btn--plein" onClick={() => setEditAppt(a)}>Reposer une date</button>
+                  {peutRevenirASonHeure(a, Date.now()) && (
+                    <button type="button" className="trc-report__btn trc-report__btn--plein" onClick={() => void remetsLe(a)}>Le remettre à son heure</button>
+                  )}
+                  <button type="button" className={`trc-report__btn${peutRevenirASonHeure(a, Date.now()) ? '' : ' trc-report__btn--plein'}`} onClick={() => setEditAppt(a)}>Reposer une date</button>
                   {a.clientId && <button type="button" className="trc-report__btn" onClick={() => ouvrirFiche(a.clientId)}>Sa fiche</button>}
                 </div>
               </div>
@@ -1150,8 +1197,17 @@ export default function Calendrier() {
       )}
       </div>
 
-      {/* LE DÉPÔT À TRANCHER, PUIS « DÉFAIRE » (1er décembre 2026, audit A5). */}
-      {aTrancher ? (
+      {/* LE DÉPÔT À TRANCHER, PUIS « DÉFAIRE » (1er décembre 2026, audit A5) ;
+          LA REMISE À SON HEURE QUI NE TIENT PLUS (3 décembre 2026, D-7). */}
+      {aRemettre ? (
+        <div className="trc-cal__toast trc-cal__toast--choix" role="alert">
+          <span>{aRemettre.texte}</span>
+          <span className="trc-cal__toast-gestes">
+            <button type="button" onClick={() => setARemettre(null)}>Le laisser à reprogrammer</button>
+            <button type="button" className="est-plein" onClick={() => void remetsLe(aRemettre.a, true)}>Remettre quand même</button>
+          </span>
+        </div>
+      ) : aTrancher ? (
         <div className="trc-cal__toast trc-cal__toast--choix" role="alert">
           <span>{aTrancher.texte}</span>
           <span className="trc-cal__toast-gestes">

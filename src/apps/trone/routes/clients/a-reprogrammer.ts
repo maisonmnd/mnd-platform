@@ -7,6 +7,7 @@
    (`RdvModal`), qui efface les marques du report à l'enregistrement. */
 import { appointmentsStore, type Appointment } from '../../../../shared/agenda';
 import { estAReprogrammer, etatDuReport, marquesDuReport, sansLeReport } from '../../../../shared/a-reprogrammer-pur';
+import { remiseASonHeure } from './le-filet-pur';
 
 /** Elle a prévenu au téléphone : sa place se rend tout de suite, il n'est
     pas annulé. Seul un rendez-vous confirmé ou en attente peut l'être. */
@@ -27,6 +28,21 @@ export function annuleLeReport(id: string, par?: 'cliente' | 'maison'): void {
     const sans = sansLeReport(a);
     return { ...sans, status: 'annulé', annuleeLe: le, annuleePar: par ?? (a.aReprogrammerPar === 'trone' ? 'maison' : 'cliente') };
   }));
+}
+
+/** LE FILET (3 décembre 2026, D-7) : « Le remettre à son heure ». Le
+    rendez-vous redevient confirmé à sa date, son heure et son maître
+    d'origine (`remiseASonHeure`). La place se juge avant, au Calendrier.
+    `false` : il n'était plus à reprogrammer (repris ailleurs entre-temps). */
+export function remetsASonHeure(id: string): boolean {
+  let fait = false;
+  const le = new Date().toISOString();
+  appointmentsStore.set((prev) => prev.map((a) => {
+    if (a.id !== id || !estAReprogrammer(a)) return a;
+    fait = true;
+    return remiseASonHeure(a, le);
+  }));
+  return fait;
 }
 
 /** Les marques que « Reposer une date » efface, à mettre dans l'écriture. */

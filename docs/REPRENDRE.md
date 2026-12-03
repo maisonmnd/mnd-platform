@@ -2,6 +2,14 @@
 
 État au 15 août 2026. À lire en premier dans une nouvelle session.
 
+## LE FILET DES RENDEZ-VOUS (D-7 DE « LA DERNIÈRE MINUTE ») — 3 décembre 2026, CONSTRUIT, PAS EN LIGNE (0284 À PASSER ; Trône à publier ; mise en ligne confiée à la session de la dernière minute, avec son lot)
+
+Carte D-7 validée par Yéman sur la page QhELymhi… : un rendez-vous d'aujourd'hui ou de demain qui reste plus de 10 minutes sans place prévient la direction.
+
+- **0284 `le_filet_des_rendez_vous`** : `rendez_vous_en_danger(p_maintenant)` trouve les rendez-vous à reprogrammer (`annulé` + `aReprogrammerDepuis`) d'aujourd'hui ou de demain à Cotonou, heure pas commencée, reportés depuis 10 min à 2 jours. `guette_les_rendez_vous_en_danger()` les marque dans la table **`filet_des_rendez_vous`** (une ligne par report, clé `<rdv>|<aReprogrammerDepuis>` ; RLS : la direction lit), puis prévient **la direction seule** par le chemin de 0262 : `appelle_fonction_edge('push-notify', mode 'direction')`, titre « Un rendez-vous en danger », le prénom lu à l'envoi, les prestations en clair, le jour et l'heure, lien `/trone/#/calendrier`. Une alerte refusée se note (`issue`) et ne se rejoue pas. Réveil pg_cron `filet-des-rendez-vous` `*/5 7-20 * * *` (UTC). **La marque n'est pas écrite sur le rendez-vous** : son `updated_at` bougerait et le verrou de la reprise (`p_vu`) refuserait un geste préparé juste avant. Aucun mot d'effacement : passe sans `--destructif`.
+- **Au Trône, Calendrier › À reprogrammer** : « Le remettre à son heure » sur un rendez-vous d'aujourd'hui ou de demain dont l'heure n'a pas commencé (`le-filet-pur.ts`, `remetsASonHeure` dans `a-reprogrammer.ts`). Il juge SA place d'origine (date, heure, maître) par la règle du comptoir (A5, `jugeLaPlace`), relit la base (`creneaux_occupes`), puis écrit confirmé, marques du report tombées (`reprogrammePar: 'trone'`, `remisASonHeureLe`). Une place qui ne tient plus se dit ; « Remettre quand même » ou « Le laisser à reprogrammer ». **`reprend_si_libre` n'est pas appelé** : il n'est ouvert qu'au service (0239), et rien n'a été accordé.
+- Banc `scripts/verifie-le-filet-des-rendez-vous.mjs` (36/36 avec PGlite, `--prouve` 22/22).
+
 ## LES PORTES DU PAIEMENT, VAGUE 1 : L01, L07, L12, L15 — 3 décembre 2026, EN LIGNE (0281 PASSÉE 12:37Z, 0282 PASSÉE 12:37Z, 0280 PASSÉE 12:55Z, NE PAS RELANCER ; Trône et portail build 20261203124715 @ d4647a8e2 ; collecte-mtn v29 et regler-la-seance v54 en 2026-12-02-a)
 
 Suite des Portes du paiement (page 5Pxy947f… ; plan des lots dans le scratchpad de la session e3, `plan-p345.md` et sa critique). Bâti sur la porte unique (A6, 0266, EN LIGNE le 2 déc. au soir). Quatre lots, chacun construit, relu par un contradicteur, corrigé ; assemblés sur origin/main par leur diff net.
