@@ -27,6 +27,7 @@ import { estPrestataire } from './facture';
 import './equipe.css';
 import MonEspace from './rh/MonEspace';
 import { MesPourboiresEnDirect, ficheDEssai } from './MesPourboires';
+import { LObjectifDeLEquipe, MaProgressionVersLaPrime, MesTachesEnTete, Replie } from './LEquipeVoitSonMois';
 
 /* MON MOIS — l'écran que chacun ouvre pour soi.
 
@@ -352,22 +353,32 @@ export default function MonMois() {
       <PageHead
         eyebrow="Équipe & Croissance"
         title="Mon mois."
-        sub="Pointage · points · prime · mon espace."
+        sub="Mes tâches · ma prime · l’objectif de l’équipe · mon espace."
       />
 
-      {/* MES POURBOIRES, EN TÊTE ET EN DIRECT — 5 novembre 2026 (maquette
+      {/* LES TROIS BLOCS EN TÊTE — 3 décembre 2026, audit du Trône B15 (« Que
+          l'équipe voie ses tâches et sa progression », « construis » de
+          Yéman) : ses tâches avec leur geste et « C'est fait », sa
+          progression vers la prime (le calcul de Personnel & paie), l'objectif
+          de l'équipe sur l'encaissé. Voir LEquipeVoitSonMois.tsx. */}
+      <MesTachesEnTete />
+      {moi && <MaProgressionVersLaPrime moi={moi} equipe={equipe} points={monBilan?.total ?? 0} bareme={bareme} />}
+      <LObjectifDeLEquipe direction={gerant} />
+
+      {/* MES POURBOIRES, EN DIRECT — 5 novembre 2026 (maquette
           2e4ZNFxyREv6mxG4vakuh5, écran 4) : « ils ont besoin de savoir
           combien ils gagnent au fur et à mesure » (Yéman). Il remplace la
           liste « Mes pourboires » du bas de la page, qui disait le nom entier
-          de la cliente : l'équipe la lit par son prénom. */}
+          de la cliente : l'équipe la lit par son prénom. Il vient désormais
+          juste sous les trois blocs de B15, toujours déplié. */}
       <MesPourboiresEnDirect moi={moi} />
 
       {!moi && (
-        <Card style={{ padding: '18px 20px' }}>
+        <Card style={{ padding: '18px 20px', marginTop: 14 }}>
           <div className="tre-rates__title">Ce compte n’est rattaché à aucune fiche du personnel</div>
           <div className="mnd-muted" style={{ fontSize: 12.5, marginTop: 8, lineHeight: 1.6, maxWidth: '62ch' }}>
-            Le pointage et ton espace se rattachent à une fiche de l’équipe par l’adresse e-mail de
-            ton compte. Demande à la direction d’inscrire cette adresse sur ta fiche (Ressources
+            Le pointage et votre espace se rattachent à une fiche de l’équipe par l’adresse e-mail de
+            votre compte. Demandez à la direction d’inscrire cette adresse sur votre fiche (Ressources
             humaines, Le personnel, Modifier).
           </div>
         </Card>
@@ -415,7 +426,7 @@ export default function MonMois() {
                   )}
                   {!verif && !demande && preuve.exigerPreuve && preuve.lat !== undefined && (
                     <span className="mnd-muted" style={{ fontSize: 11.5 }}>
-                      · le pointage vérifie que tu es au salon
+                      · le pointage vérifie que vous êtes au salon
                     </span>
                   )}
 
@@ -427,7 +438,7 @@ export default function MonMois() {
                         <div className="tre-code-jour__label">Code du jour</div>
                         <div className="tre-code-jour__valeur">{codeDuJourVisible}</div>
                         <div className="mnd-muted" style={{ fontSize: 11, lineHeight: 1.5, maxWidth: 220 }}>
-                          Visible de toi seule. Montre le carré à qui n’arrive pas à pointer,
+                          Visible de vous seule. Montrez le carré à qui n’arrive pas à pointer,
                           il se renouvelle chaque nuit.
                         </div>
                       </div>
@@ -440,7 +451,7 @@ export default function MonMois() {
                   {demande && (
                     <div className="tre-code-ask">
                       <div className="tre-code-ask__motif">
-                        {demande.motif}, scanne le carré affiché au comptoir, ou saisis ses quatre chiffres.
+                        {demande.motif}, scannez le carré affiché au comptoir, ou saisissez ses quatre chiffres.
                       </div>
                       <div className="tre-code-ask__ligne">
                         <Input
@@ -478,6 +489,11 @@ export default function MonMois() {
             />
           )}
 
+          {/* ── LE DÉTAIL DE MES POINTS, REPLIÉ (3 décembre 2026, B15) ──
+              Mon compte du mois et Mon journal ne disparaissent pas : ils se
+              déplient d'un toucher. La progression vers la prime, en tête,
+              dit déjà où en sont les points. */}
+          <Replie titre="Le détail de mes points" compte={`${monBilan.total} point${monBilan.total > 1 ? 's' : ''}`}>
           {/* ── MON COMPTE DU MOIS ──────────────────────────────────── */}
           <div className="tr-grid tr-grid--4" style={{ marginTop: 14 }}>
             <Card filet="copper" style={{ padding: 18 }}>
@@ -541,6 +557,7 @@ export default function MonMois() {
               </table>
             </div>
           </Card>
+          </Replie>
         </>
       )}
 
@@ -626,7 +643,7 @@ export default function MonMois() {
           )}
 
           <div className="mnd-muted" style={{ fontSize: 11.5, marginTop: 10, lineHeight: 1.55 }}>
-            Un geste fait à deux compte une demi-part de chaque côté. Ne coche que ce que tu as
+            Un geste fait à deux compte une demi-part de chaque côté. Ne cochez que ce que vous avez
             réellement fait, le gérant relit ces attributions. Un rituel renseigné quitte la
             liste : il en reste {aCompleter.length}.
           </div>
@@ -635,7 +652,9 @@ export default function MonMois() {
 
       {/* ── LE CLASSEMENT ─────────────────────────────────────────────
           Visible de tous, parce qu'un classement caché ne motive personne.
-          Mais la prime se gagne au SEUIL : voir le premier ne prive de rien. */}
+          Mais la prime se gagne au SEUIL : voir le premier ne prive de rien.
+          REPLIÉ depuis le 3 décembre 2026 (B15) : il se déplie d'un toucher. */}
+      <Replie titre={gerant ? 'Le mois de l’équipe' : 'Mon mois en chiffres'}>
       <Card style={{ marginTop: 14, padding: '16px 18px' }}>
         <div className="tre-rates__head">
           {/* LE TITRE SUIT CE QU'ON MONTRE. Un maître n'y lit plus que sa
@@ -691,11 +710,14 @@ export default function MonMois() {
           </div>
         )}
       </Card>
+      </Replie>
 
       {/* ── LA CORRECTION, réservée au gérant ─────────────────────────
           Un oubli ou une heure fantaisiste se rectifie — jamais en silence :
-          la trace garde qui a corrigé, quand, et ce qui était inscrit avant. */}
+          la trace garde qui a corrigé, quand, et ce qui était inscrit avant.
+          REPLIÉE depuis le 3 décembre 2026 (B15). */}
       {gerant && (
+        <Replie titre="Corriger un pointage">
         <Card style={{ marginTop: 14, padding: '16px 18px' }}>
           <div className="tre-rates__head">
             <span className="tre-rates__title">Corriger un pointage</span>
@@ -761,6 +783,7 @@ export default function MonMois() {
             Le retrait est fait pour les essais, une ligne qui n'aurait jamais dû exister.
           </div>
         </Card>
+        </Replie>
       )}
     </>
   );

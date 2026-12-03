@@ -8,8 +8,9 @@ import { useBranch } from '../../../../shared/branches';
 import { useAuth, useStaff as useMonProfil } from '../../../../shared/auth';
 import { useInvoices } from '../../../../shared/finance';
 import {
-  filStore, useFil, demandeOuverte, estAPrendre, faiteRecemment, messageVisible, type FilMessage,
+  filStore, useFil, demandeOuverte, faiteRecemment, messageVisible, type FilMessage,
 } from '../../../../shared/fil';
+import { lesTachesDe, marqueFaite, marqueRouverte } from '../../../../shared/l-equipe-voit-son-mois-pur';
 import { useProjets } from '../../../../shared/projets';
 import { SECTIONS_DE_MES_TACHES, dateCourte, memeMain, sectionDeMaTache } from '../../../../shared/projets-pur';
 import { useBranchAppointments } from '../clients/_shared';
@@ -62,14 +63,15 @@ export default function MesTaches() {
   const aujourdhui = useMemo(aujourdhuiLocal, []);
   const nomDuProjet = (id?: string) => (id ? projets.find((p) => p.id === id)?.nom : undefined);
 
-  const demandes = useMemo(
-    () => tous.filter((m) => m.branchId === branch.id && !!m.demandePour && messageVisible(m, monMail, sansPrix)),
-    [tous, branch.id, monMail, sansPrix],
-  );
-  const miennes = demandes.filter((m) => (m.demandePour ?? '').toLowerCase() === monMail);
-  const ouvertes = miennes.filter((m) => demandeOuverte(m, invoices));
+  /* LA MÊME LISTE QU'EN TÊTE DE MON MOIS (3 décembre 2026, audit B15) :
+     `lesTachesDe` (shared/l-equipe-voit-son-mois-pur), avec les règles du Fil. */
+  const { miennes, ouvertes, aPrendre } = useMemo(() => lesTachesDe(tous, {
+    branchId: branch.id,
+    monMail,
+    visible: (m) => messageVisible(m, monMail, sansPrix),
+    ouverte: (m) => demandeOuverte(m, invoices),
+  }), [tous, branch.id, monMail, sansPrix, invoices]);
   const faites = miennes.filter((m) => !demandeOuverte(m, invoices) && !!m.faitAt && faiteRecemment(m, aujourdhui));
-  const aPrendre = demandes.filter((m) => estAPrendre(m) && demandeOuverte(m, invoices));
 
   const seancesDuJour = maFiche
     ? rdvs.filter((r) => r.date === aujourdhui && r.status !== 'annulé' && memeMain(r.master ?? '', maFiche.name)).length
@@ -78,7 +80,7 @@ export default function MesTaches() {
   const basculer = (m: FilMessage) => {
     const faite = !!m.faitAt;
     filStore.set((prev) => prev.map((x) => (x.id === m.id
-      ? (faite ? { ...x, faitAt: undefined, faitPar: undefined } : { ...x, faitAt: maintenant(), faitPar: monNom })
+      ? (faite ? marqueRouverte(x) : marqueFaite(x, maintenant(), monNom))
       : x)));
     toast(faite ? 'Rouverte, elle revient dans votre liste.' : `Bravo. ${m.auteurNom || 'La Maison'} le verra au Fil et au Tableau.`);
   };

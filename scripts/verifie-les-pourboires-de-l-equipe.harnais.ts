@@ -397,8 +397,11 @@ dit('... la cliente par son prenom, jamais la note', [true, false], [bloc.includ
 dit('... ce qui arrive se voit apres la premiere lecture de la table seulement', true, bloc.includes("if (!tablePrete('tips')) return;"));
 dit('... la direction ou le Trone d essai sans serveur', true, bloc.includes('return direction || !supabase;'));
 const monMois = sansCommentaires(lis('src/apps/trone/routes/equipe/MonMois.tsx'));
-dit('Mon mois porte le bloc en tete, et plus la liste au nom entier', [true, false],
-  [/mon espace\."\s*\/>\s*<MesPourboiresEnDirect moi=\{moi\} \/>/.test(monMois),
+/* 3 DECEMBRE 2026 (audit B15, « construis ») : les taches, la progression vers
+   la prime et l'objectif de l'equipe ouvrent Mon mois ; les pourboires viennent
+   juste dessous, toujours deplies, avant tout le reste. */
+dit('Mon mois porte le bloc juste sous les trois blocs de B15, et plus la liste au nom entier', [true, false],
+  [/<LObjectifDeLEquipe direction=\{gerant\} \/>\s*(\{\}\s*)?<MesPourboiresEnDirect moi=\{moi\} \/>/.test(monMois),
     monMois.includes('t.note?.trim()')]);
 const dash = sansCommentaires(lis('src/apps/trone/routes/pilotage/Dashboard.tsx'));
 /* 5 NOVEMBRE 2026, tableau de bord en quatre bandes (maquette validée) : le

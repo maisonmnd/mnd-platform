@@ -19,7 +19,6 @@ import { texteReglementInterieur } from '../../../../shared/reglement-interieur'
 import { enVigueur, motDeLEtat, ouEnEst, useReglement } from '../../../../shared/textes';
 import { apptNetXof, svcPriceForAppt, commissionDetaillee } from '../clients/_shared';
 import { splitByWeights } from '../../../../shared/pricing';
-import { sameName } from '../../../../shared/text';
 import { lienWaMe } from '../../../../shared/conversations';
 import {
   JOURS_DE_VALIDITE, adresseDArrivee, etatDeLArrivee, messageDeLInvitation,
@@ -42,8 +41,7 @@ import LettresAuDossier from '../finances/LettresAuDossier';
 import { effaceLIdentiteDuPersonnel, effaceLesLettresDuPret } from '../../../../shared/engagements-coffre';
 import { useFacturesPrestataires, estPrestataire, factureDe, totalAccepte } from './facture';
 import TempsAbsences from './TempsAbsences';
-import { createStore, uid, useStore } from '../../../../shared/store';
-import { bindDocument } from '../../../../shared/sync';
+import { uid } from '../../../../shared/store';
 import { periodeDesPourboires, periodeDite, payesLeDit } from '../../../../shared/periode-des-pourboires-pur';
 import { useTips, importLegacyTips, type Tip } from '../../../../shared/tips';
 import {
@@ -62,6 +60,10 @@ import RhEntretiens from './rh/Entretiens';
 import RhDiscipline from './rh/Discipline';
 import RhObligations from './rh/Obligations';
 import { DossierModal } from './rh/Dossier';
+import {
+  compteDeLaRegle, compteDit, primeDeSeuil, productionDuMois, type CibleSeuil, type ReglePrime,
+} from '../../../../shared/primes-de-seuil-pur';
+import { useSeuils } from './seuils';
 
 /* LA DIRECTION DES RESSOURCES HUMAINES — 14 octobre 2026 : dix onglets ; la
    paie garde ses quatre volets (runs, variables du mois, production et primes
@@ -90,37 +92,12 @@ type SousPaie = 'runs' | 'variables' | 'production' | 'parametres';
 
 /* ── LE BARÈME DE SEUILS ────────────────────────────────────────────────
    Une prime qui récompense le VOLUME, là où la commission récompense le
-   montant. Vingt-cinq shampoings dans le mois valent 5 000 F, quarante en
-   valent 7 000 : le seuil se franchit, il ne se proratise pas.
-
-   Une règle vise ce qu'elle compte — un geste précis, une famille entière,
-   toutes les prestations, ou les TÊTES, c'est-à-dire les rituels. Ses paliers
-   sont cumulatifs par le haut : on retient le plus élevé qui soit atteint,
-   jamais leur somme, sinon franchir 40 paierait aussi les 25.
-
-   UN GESTE PARTAGÉ VAUT UNE PART, PARTAGÉE. Deux mains sur un shampoing font
-   avancer chacune d'une demi-unité — décision du 6 août. C'est ce qui rend le
-   seuil comparable à la valeur produite : sans cela, travailler à deux
-   doublerait le compte de la Maison sans doubler son travail. */
-export type CibleSeuil =
-  | { kind: 'service'; id: string }
-  | { kind: 'categorie'; id: string }
-  | { kind: 'tout' }
-  | { kind: 'tetes' };
-export type ReglePrime = {
-  id: string;
-  libelle: string;
-  cible: CibleSeuil;
-  /** Paliers triés ou non — le calcul retient le plus haut atteint. */
-  paliers: { seuil: number; montantXof: number }[];
-};
-const seuilsStore = createStore<ReglePrime[]>('mnd_seuils_primes', []);
-bindDocument(seuilsStore, 'mnd_seuils_primes');
-const useSeuils = () => useStore(seuilsStore);
-
-/** La prime due pour un compte donné : le palier le plus haut qui soit atteint. */
-export const primeDeSeuil = (regle: ReglePrime, compte: number): { seuil: number; montantXof: number } | undefined =>
-  [...regle.paliers].sort((a, b) => b.seuil - a.seuil).find((p) => p.seuil > 0 && compte >= p.seuil);
+   montant. LA RÈGLE (cibles, paliers, production du mois, compte d'une
+   règle) vit dans `shared/primes-de-seuil-pur.ts` depuis le 3 décembre 2026
+   (audit B15) : Mon mois la lit aussi, pour que chacun voie sa progression.
+   Le magasin du barème vit dans `./seuils`. Un seul calcul, deux écrans. */
+export { primeDeSeuil };
+export type { CibleSeuil, ReglePrime };
 
 /* Pourboires — staffId → liste, datés (rattachés au mois). Ajoutés au net à verser.
    Le magasin est partagé (`shared/tips.ts`) afin d'être alimenté aussi à
@@ -397,71 +374,25 @@ export default function Personnel() {
      Deux mains sur une reprise d'une heure à 30 000 F, c'est une demi-unité,
      une demi-heure et 15 000 F pour chacune. Additionner sans partager
      inventerait des heures de fauteuil que personne n'a passées. */
-  const production = useMemo(() => {
-    type Fiche = {
-      gestes: number; minutes: number; valeur: number; tetes: number;
-      parService: Map<string, number>; parCategorie: Map<string, number>;
-    };
-    const par = new Map<string, Fiche>();
-    const at = (id: string): Fiche => {
-      let v = par.get(id);
-      if (!v) {
-        v = { gestes: 0, minutes: 0, valeur: 0, tetes: 0, parService: new Map(), parCategorie: new Map() };
-        par.set(id, v);
-      }
-      return v;
-    };
-    const ajoute = (m: Map<string, number>, k: string, n: number) => m.set(k, (m.get(k) ?? 0) + n);
+  /* LE CALCUL VIT DANS `productionDuMois` (shared/primes-de-seuil-pur, 3
+     décembre 2026, audit B15) : Mon mois lit le même pour la progression de
+     chacun. Ici seulement, la valeur : le net du rendez-vous (une suite de
+     série ne rapporte rien) partagé au poids des prix du catalogue. */
+  const production = useMemo(() => productionDuMois(appts, {
+    branchId: branch.id, mois: M, prestations: byId, equipe: team,
+    partsDe: (a) => splitByWeights(
+      a.seriesIndex && a.seriesIndex > 1 ? 0 : apptNetXof(a, byId),
+      a.serviceIds.map((id) => { const sv = byId.get(id); return sv ? svcPriceForAppt(a, sv) : 0; }),
+    ),
+  }), [appts, branch.id, M, byId, team]);
 
-    for (const a of appts) {
-      if (a.branchId !== branch.id || a.status !== 'honoré') continue;
-      if (a.date.slice(0, 7) !== M) continue;
-      const net = a.seriesIndex && a.seriesIndex > 1 ? 0 : apptNetXof(a, byId);
-      const poids = a.serviceIds.map((id) => { const sv = byId.get(id); return sv ? svcPriceForAppt(a, sv) : 0; });
-      const parts = splitByWeights(net, poids);
-      /* LA TÊTE — le rituel lui-même, compté une fois et partagé entre toutes
-         les mains qui y ont touché, quel que soit le nombre de gestes. */
-      const surLaTete = new Set<string>();
-      a.serviceIds.forEach((id, i) => {
-        const sv = byId.get(id);
-        if (!sv) return;
-        const mains = a.mains?.[i]?.length
-          ? a.mains[i]
-          : team.filter((x) => sameName(x.name, a.master)).map((x) => x.id);
-        if (!mains.length) return;
-        const duree = (a.longueur ? sv.dureeParLongueur?.[a.longueur] : undefined) ?? sv.durationMin;
-        for (const staffId of mains) {
-          const v = at(staffId);
-          v.gestes += 1 / mains.length;
-          v.minutes += duree / mains.length;
-          v.valeur += parts[i] / mains.length;
-          ajoute(v.parService, sv.id, 1 / mains.length);
-          ajoute(v.parCategorie, sv.categoryId, 1 / mains.length);
-          surLaTete.add(staffId);
-        }
-      });
-      for (const staffId of surLaTete) at(staffId).tetes += 1 / surLaTete.size;
-    }
-    return par;
-  }, [appts, branch.id, M, byId, team]);
-
-  /* CE QUE COMPTE UNE RÈGLE, pour une personne. Une famille compte aussi ce
-     qui est rangé SOUS elle : viser GBÈJÍ™ doit prendre les SÍNSIN™, sinon la
-     mise en familles du 5 août aurait vidé les seuils en silence. */
-  const compteRegle = (regle: ReglePrime, staffId: string): number => {
-    const f = production.get(staffId);
-    if (!f) return 0;
-    if (regle.cible.kind === 'tetes') return f.tetes;
-    if (regle.cible.kind === 'tout') return f.gestes;
-    if (regle.cible.kind === 'service') return f.parService.get(regle.cible.id) ?? 0;
-    const sousArbre = sousArbreOf(categories, regle.cible.id);
-    let n = 0;
-    for (const [catId, v] of f.parCategorie) if (sousArbre.has(catId)) n += v;
-    return n;
-  };
-  /* Un compte se dit « 12,5 » quand un geste a été partagé — l'arrondi
-     masquerait qu'il manque une demi-unité pour franchir le seuil. */
-  const fmtCompte = (n: number) => (Math.round(n * 10) / 10).toLocaleString('fr-FR');
+  /* CE QUE COMPTE UNE RÈGLE, pour une personne (`compteDeLaRegle`). Une
+     famille compte aussi ce qui est rangé SOUS elle (`sousArbreOf`). */
+  const compteRegle = (regle: ReglePrime, staffId: string): number =>
+    compteDeLaRegle(regle, production.get(staffId),
+      regle.cible.kind === 'categorie' ? sousArbreOf(categories, regle.cible.id) : undefined);
+  /* Un compte se dit « 12,5 » quand un geste a été partagé (`compteDit`). */
+  const fmtCompte = compteDit;
 
   /* LA COMMISSION DÉTAILLÉE — désormais dans `commissionDetaillee`
      (clients/_shared), la MÊME porte que le run de Paie. */

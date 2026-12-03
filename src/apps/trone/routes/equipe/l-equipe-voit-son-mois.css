@@ -1,0 +1,94 @@
+/* QUE L'ÉQUIPE VOIE SES TÂCHES ET SA PROGRESSION — 3 décembre 2026 (audit B15).
+   Les trois blocs qui ouvrent Mon mois, et le repli des blocs d'avant. Les
+   jetons de la Maison seulement (ils changent d'eux-mêmes en sombre), rayons
+   de 2 à 4 px, le cuivre en accent : boutons, jauges, filets. Pensé pour le
+   pouce : des gestes de 44 px au téléphone. */
+
+.tmm-bloc { font-family: var(--font-sans); color: var(--ink); }
+.tmm-tete { display: flex; align-items: baseline; justify-content: space-between; gap: 12px; flex-wrap: wrap; }
+.tmm-sous { font-size: 12px; }
+.tmm-rien { margin: 12px 0 0; font-size: 13px; color: var(--ink-soft); line-height: 1.55; }
+.tmm-note { margin: 12px 0 0; font-size: 11.5px; color: var(--ink-soft); line-height: 1.55; max-width: 70ch; }
+
+/* ── Les tâches ── */
+.tmm-taches { list-style: none; margin: 12px 0 0; padding: 0; display: flex; flex-direction: column; border-top: 1px solid var(--hairline); }
+.tmm-tache { display: flex; align-items: center; gap: 12px; padding: 10px 2px; border-bottom: 1px solid var(--hairline); animation: tmm-fondu .18s ease-out; }
+.tmm-tache.est-retard { box-shadow: inset 2px 0 0 var(--alarme, #A3402B); padding-left: 10px; }
+.tmm-tache__corps { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 3px; }
+.tmm-tache__titre { font-weight: 500; font-size: 14.5px; line-height: 1.35; overflow-wrap: anywhere; }
+.tmm-tache__dit { font-size: 12px; color: var(--ink-soft); }
+.tmm-tache.est-retard .tmm-tache__dit { color: var(--alarme, #A3402B); }
+.tmm-tache__gestes { display: flex; gap: 8px; flex: none; }
+
+.tmm-btn {
+  font: inherit; font-size: 13px; font-weight: 500; padding: 8px 14px; min-height: 38px; white-space: nowrap;
+  border: 1px solid var(--hairline); border-radius: 3px; background: transparent; color: var(--color-indigo);
+  cursor: pointer; transition: background .2s ease, border-color .2s ease;
+}
+.tmm-btn:hover { background: var(--indigo-50); }
+.tmm-btn:focus-visible, .tmm-lien:focus-visible, .tmm-replie__bouton:focus-visible, .tmm-rangee button:focus-visible { outline: 2px solid var(--color-copper); outline-offset: 2px; }
+.tmm-btn--plein { background: var(--copper-600); border-color: var(--copper-600); color: #FFF8EF; }
+.tmm-btn--plein:hover { background: var(--copper-700); }
+.tmm-btn:disabled { opacity: .45; cursor: default; }
+
+.tmm-rangee {
+  display: flex; align-items: center; justify-content: space-between; gap: 12px; margin: 12px 0 0; padding: 8px 12px;
+  border: 1px solid var(--hairline); border-radius: 3px; background: var(--indigo-50); font-size: 13px; color: var(--ink);
+  animation: tmm-fondu .18s ease-out;
+}
+.tmm-rangee button { font: inherit; font-size: 13px; font-weight: 500; color: var(--color-indigo); background: none; border: 0; padding: 4px 2px; cursor: pointer; text-decoration: underline; text-decoration-color: var(--color-copper); text-underline-offset: 3px; }
+
+.tmm-pied { display: flex; gap: 18px; flex-wrap: wrap; margin-top: 10px; }
+.tmm-lien {
+  background: none; border: 0; padding: 6px 0; font: 500 12.5px var(--font-sans); color: var(--color-indigo); cursor: pointer; text-align: left;
+  text-decoration: underline; text-decoration-color: var(--color-copper); text-underline-offset: 3px;
+}
+
+/* ── Les jauges (SVG fait main) ── */
+.tmm-primes { list-style: none; margin: 12px 0 0; padding: 0; display: flex; flex-direction: column; gap: 16px; }
+.tmm-prime { display: flex; flex-direction: column; gap: 6px; }
+.tmm-prime__tete { display: flex; justify-content: space-between; align-items: baseline; gap: 10px; }
+.tmm-prime__nom { font-family: var(--font-serif); font-weight: 300; font-size: 18px; }
+.tmm-prime__compte { font-size: 13px; font-variant-numeric: tabular-nums; }
+.tmm-prime__dit { font-size: 13px; line-height: 1.5; }
+.tmm-prime__compte-quoi { font-size: 11.5px; color: var(--ink-soft); }
+
+.tmm-jauge { position: relative; padding-bottom: 14px; }
+.tmm-jauge--equipe { padding-bottom: 0; margin-top: 8px; }
+.tmm-jauge svg { display: block; overflow: visible; }
+.tmm-jauge__fond { fill: var(--hairline); }
+.tmm-jauge__plein { fill: var(--color-copper); transition: width .4s ease; }
+.tmm-jauge__palier { stroke: var(--ink); stroke-width: 1; }
+.tmm-jauge__mois { stroke: var(--ink); stroke-width: 1.5; }
+.tmm-jauge__paliers { position: absolute; left: 0; right: 0; bottom: 0; height: 14px; }
+.tmm-jauge__paliers span { position: absolute; top: 0; transform: translateX(-50%); font-size: 10.5px; color: var(--ink-soft); font-variant-numeric: tabular-nums; }
+.tmm-jauge__paliers span:last-child { transform: translateX(-100%); }
+
+.tmm-objectif__titre { margin-top: 12px; font-family: var(--font-serif); font-weight: 300; font-size: 26px; line-height: 1.2; }
+.tmm-objectif__jours { margin-top: 8px; font-size: 13px; }
+.tmm-objectif__francs { margin-top: 4px; font-size: 12.5px; color: var(--ink-soft); font-variant-numeric: tabular-nums; }
+
+.tmm-reglage { margin-top: 14px; padding-top: 12px; border-top: 1px solid var(--hairline); display: flex; flex-direction: column; gap: 8px; }
+.tmm-reglage__dit { font-size: 12.5px; color: var(--ink-soft); line-height: 1.5; }
+.tmm-reglage__ligne { display: flex; gap: 10px; align-items: center; flex-wrap: wrap; }
+
+/* ── Le repli des blocs d'avant ── */
+.tmm-replie { margin-top: 14px; }
+.tmm-replie__bouton {
+  font: inherit; font-size: 11.5px; font-weight: 500; letter-spacing: .2em; text-transform: uppercase;
+  color: var(--color-indigo); background: none; border: 0; padding: 6px 0; cursor: pointer;
+}
+.tmm-replie__bouton::after { content: ' ›'; color: var(--color-copper); }
+.tmm-replie__bouton[aria-expanded="true"]::after { content: ' ⌄'; }
+.tmm-replie__corps { animation: tmm-fondu .18s ease-out; }
+
+@keyframes tmm-fondu { from { opacity: 0; } to { opacity: 1; } }
+
+@media (max-width: 640px) {
+  .tmm-tache { flex-direction: column; align-items: stretch; }
+  .tmm-tache__gestes .tmm-btn { flex: 1 1 0; min-height: 44px; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .tmm-tache, .tmm-rangee, .tmm-replie__corps { animation: none; }
+  .tmm-jauge__plein { transition: none; }
+}
