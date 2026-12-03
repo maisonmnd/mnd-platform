@@ -2,6 +2,17 @@
 
 État au 15 août 2026. À lire en premier dans une nouvelle session.
 
+## A6, B7, B2 · 1, B9, B10 EN LIGNE ; A11 À MOITIÉ — 2 et 3 décembre 2026 (0266 PASSÉE, NE PAS RELANCER ; regler-la-seance v52, kkiapay-tpe v7, kkiapay-webhook v80 @ 859e2ea4a ; portail build 20261202213329 @ 859e2ea4a ; Trône build 20261203084908 @ abc166a5a). **0269 + conseil-du-matin -d : à passer le 3 décembre, une fois les postes du salon rechargés**
+
+Publié sur-le-champ (Yéman, 2 décembre : « tu publies immédiatement »). Le poste s'est endormi pendant la publication du 2 au soir : les sites sont partis le 3 au matin.
+
+- **0266 (A6), 2 décembre 21:28Z, @ 859e2ea4a**, sans `--destructif` (aucun mot qui efface ; `verse_sur_la_piece` absente avant) : banc intérieur muet ; contrôle : `range_au_registre` et `verse_sur_la_piece`, definer vrai, `lock_timeout=5s`, anon et équipe faux, service vrai. **Essai** `supabase/essai_0266_a_blanc.sql` (sans `--destructif`) : « ESSAI 0266 : TIENT. Tout est annule. » ; relu après : 0 pièce et 0 ligne de registre `essai-0266…`.
+- **Fonctions, 21:34Z, @ 859e2ea4a, verify_jwt gardés** (chacune ne différait du servi que par A6, A11 et B7) : `regler-la-seance` v51 → v52 (2026-12-01-d, jwt non ; le GET dit « 2026-12-01-d ») ; `kkiapay-tpe` v6 → v7 (2026-12-01-b, jwt oui ; le serveur dit sa version, `etat` À JOUR) ; `kkiapay-webhook` v79 → v80 (2026-12-01-a, jwt non ; pas de contrôle de santé, son GET répond « ok »).
+- **Sites** : publication lancée le 2 décembre à 21:43Z, le poste s'est endormi pendant le clone. Au réveil, le portail (`mnd-platform`, la page « Régler » et le TPE) est parti : build 20261202213329 @ 859e2ea4a, gh-pages 8cb080bc0 poussé le 3 à 08:45Z, 323/323 identiques au servi. Le Trône, lui, a échoué au clone (réseau coupé, rien poussé) ; construit à nouveau depuis abc166a5a (B9 et B10 en plus) : build 20261203084908, gh-pages trone 4422dc35b, 601/601 (201 fichiers de la génération d'avant gardés), servi le 3 à 08:56Z. Ma Couronne NON republiée : son code est identique au servi (seule l'empreinte du build cascade dans quatre noms de morceaux). Site public non republié (hors du lot) : son code est identique, mais la photo du catalogue prise à la construction de /reserver/ et /retour-au-pays/ date d'avant le réglage de La Retouche (14:49Z) ; la prochaine publication du site la rafraîchira.
+- **Essais, sans paiement ni message réels**, dans un Chrome sans tête à part (profil jetable, port 0) : 11 chaînes sur 11 lues dans les fichiers servis — A6 « À rapprocher » (Encaissements) et « Votre paiement est peut-être en attente sur votre téléphone » (page « Régler » du Trône et du portail) ; B7 « Pour elle, aujourd’hui », « La Gamme au bon moment » et « Pour vous, aujourd’hui » (les deux pages « Régler ») ; B2 · 1 « Sans accord » et sa phrase longue ; B9 « avant produits » ; B10 « Comment ces chiffres se comptent ».
+- **PAS PASSÉ : 0269 + `supabase/essai_0269_a_blanc.sql` + `conseil-du-matin` 2026-12-01-d.** A11 exige le Trône servi ET les postes du salon rechargés avant 0269 (sinon un poste ancien sortirait deux fois une Gamme passée par « Encaisser »). Rien en base ne dit quel build lit un poste (`version.ts` ne remonte rien ; les `traces` disent l'appareil, pas le build) ; au moment de servir, aucun appareil n'avait encore écrit depuis la publication. À passer le 3 décembre, une fois les postes rechargés (un poste se recharge seul à l'ouverture ou au retour sur l'application ; sinon il annonce « une nouvelle version est prête ») : 0269 sans `--destructif` (aucun mot qui efface), l'essai (« TIENT »), puis `conseil-du-matin` -d, son essai `{"source":"essai"}` (200, -d, `notifies: 0`) et son contrôle de santé. Jusque-là, la page « Régler » retire déjà la Gamme au seuil (-c/-d servie) ; la sortie du stock à la pièce payée attend 0269.
+- **Bancs** (copie propre détachée, BANC_PGLITE) : typecheck 0 à 859e2ea4a et à abc166a5a ; à 859e2ea4a, 26 verts dont une-seule-porte 171, la-gamme-sort-du-stock 56, la-gamme-au-bon-moment 55, les-dix-du-lundi, regler-la-seance 84, regler-par-fedapay 82, collecte-mtn 132, le-tpe-kkiapay 40, opale 197, l-automate-wa, le-stop-qui-tient 56 ; à abc166a5a, 18 verts dont la-marge-reelle 82, mesurer-opale 38, le-prix-de-l-ia. `--prouve` non relancés (verts à la construction).
+
 ## L'AUDIT DU TRÔNE, LA JOURNÉE DU 2 DÉCEMBRE — A2, A4, A5, A8, A9, A10, B4, B5, B8 EN LIGNE (0263 et 0264 PASSÉES, NE PAS RELANCER ; Trône, Ma Couronne, site public et portail build 20261202144519 @ 8e5ba90aa, servis à 14:48–14:57Z)
 
 Publié de jour, sur-le-champ (Yéman, 2 décembre : « tu publies immédiatement »). Chaque section d'audit ci-dessous porte son détail ; ici, ce qui est servi.
@@ -354,7 +365,7 @@ Choix C10 et C11 de la maquette 1WmmpHvEWDaaiXe9G1e5mm, et sa correction : « +R
 
 « Construis B1, B2, B3 et B6 », puis « Construis aussi A1, A3 et A7 » (Yéman). Chaque point a sa section ci-dessous. A1 (sauvegarde hors de Supabase, 0254 réservée), A3 (écritures qui ne changent rien, 0255 réservée) et la saison « Retour au pays » de B6 sont encore en construction à l'heure de ces lignes.
 
-## MESURER OPALE (AUDIT B10) — construit le 2 décembre 2026 ; le Trône seul (aucun SQL, aucune fonction, aucun secret, aucun modèle Meta)
+## MESURER OPALE (AUDIT B10) — construit le 2 décembre 2026 ; EN LIGNE le 3 décembre 2026 (Trône build 20261203084908 @ abc166a5a, gh-pages trone 4422dc35b, 601/601, servi à 08:56Z) ; le Trône seul (aucun SQL, aucune fonction, aucun secret, aucun modèle Meta)
 
 « Mesurer Opale : demandes, rendez-vous, coût » (audit B10, « construis »).
 
@@ -366,7 +377,7 @@ Choix C10 et C11 de la maquette 1WmmpHvEWDaaiXe9G1e5mm, et sa correction : « +R
 - **Par défaut** : les 30 derniers jours (le jour au salon, `momentDuSalon`), puis chaque mois depuis novembre 2026. Chiffres du 2 décembre (3 nov. → 2 déc.) : 72 conversations, 35 demandes, 3 conclues, 1 rendez-vous posé (3 %), réponse en 22 s (médiane), 14 demandes passées à la main (9 « une question à lire »), l'équipe reprend en 1 h 23 (médiane), 7 mains sans personne en 24 h ; novembre 7,92 $ pour 0 rendez-vous, décembre 0,84 $ pour 1.
 - **Banc** : `node scripts/verifie-mesurer-opale.mjs` 38 épreuves, `--prouve` 26/26 ; voisins verts et inchangés (assistants 171, consignes 72, prix de l'IA 73, barre réunie 55, livre des crédits 58).
 
-## LA MARGE RÉELLE DE CHAQUE PRESTATION (AUDIT B9) — construite le 2 décembre 2026 ; le Trône seul (aucun SQL, aucune fonction, aucun secret, aucun modèle Meta)
+## LA MARGE RÉELLE DE CHAQUE PRESTATION (AUDIT B9) — construite le 2 décembre 2026 ; EN LIGNE le 3 décembre 2026 (Trône build 20261203084908 @ abc166a5a, gh-pages trone 4422dc35b, 601/601, servi à 08:56Z) ; le Trône seul (aucun SQL, aucune fonction, aucun secret, aucun modèle Meta)
 
 « La marge par prestation dans le Juste Prix et dans la Synthèse, avec les frais réels de chaque moyen de paiement. À faire compte les recettes qui manquent encore » (audit B9, « construis »).
 
@@ -378,7 +389,7 @@ Choix C10 et C11 de la maquette 1WmmpHvEWDaaiXe9G1e5mm, et sa correction : « +R
 - **Banc** : `node scripts/verifie-la-marge-reelle.mjs` (82 contrôles ; `--prouve` 33/33).
 - **À valider par Yéman** : la Synthèse réservée à la direction ; les six taux à 0 (ce que la banque retient sur la carte, un transfert sur un numéro) ; « faites sans recette » sur 90 jours et non sur les 106 ; la marge au prix du catalogue au Juste Prix.
 
-## LES ENDORMIES SANS ACCORD, À LA MAIN (AUDIT B2 · 1, choix du 1er décembre 2026) — construit le 2 décembre 2026 ; le Trône seul
+## LES ENDORMIES SANS ACCORD, À LA MAIN (AUDIT B2 · 1, choix du 1er décembre 2026) — construit le 2 décembre 2026 ; EN LIGNE le 3 décembre 2026 (Trône build 20261203084908 @ abc166a5a, gh-pages trone 4422dc35b, 601/601, servi à 08:56Z) ; le Trône seul
 
 « Leur écrire à la main » (Yéman, carte B2 · 1 de sa page de réglages). Remplace le choix du 27 octobre 2026, qui laissait dehors l'endormie (150 jours et plus) sans Ma Couronne ni accord des nouvelles.
 
@@ -388,7 +399,7 @@ Choix C10 et C11 de la maquette 1WmmpHvEWDaaiXe9G1e5mm, et sa correction : « +R
 - **Quand** : la liste de la semaine en cours reste figée ; les endormies sans accord entrent à la prochaine liste (lundi 7 décembre 2026). Le compte « rien ne peut lui parvenir » d'une liste figée avant garde les anciennes endormies sous ce libellé.
 - **Banc** : `verifie-les-dix-du-lundi` 67, `--prouve` 55 (dix pannes neuves : la règle ouverte, la règle du 27 octobre, le « Non merci », le numéro et le second numéro en STOP, le registre, sans numéro, en STOP, la marque, le mot ; deux contrôles neufs : le registre entier, le mot à l'écran) ; `verifie-le-stop-qui-tient` 56/56 ; typecheck 0.
 
-## LA GAMME AU BON MOMENT (AUDIT B7) — construite le 1er décembre 2026, posée sur A6 et A11 ; mise en ligne avec eux : `regler-la-seance` 2026-12-01-d (Verify JWT non), puis le Trône et le portail ; aucun SQL, aucun secret, aucun modèle Meta
+## LA GAMME AU BON MOMENT (AUDIT B7) — construite le 1er décembre 2026, posée sur A6 et A11 ; EN LIGNE : `regler-la-seance` v52 2026-12-01-d (Verify JWT non, 2 décembre 21:34Z @ 859e2ea4a), portail build 20261202213329 (gh-pages 8cb080bc0, 323/323, 3 décembre 08:45Z), Trône build 20261203084908 @ abc166a5a (gh-pages 4422dc35b, 601/601, 3 décembre 08:56Z) ; aucun SQL, aucun secret, aucun modèle Meta
 
 « Proposer le produit de la recette du soin du jour, ou celui qu'elle a acheté il y a quelques semaines et qui doit être fini. Au fauteuil comme sur la page « Régler ». Proposer aussi l'hydratation aux habituées du shampoing » (audit B7, « construis »).
 
@@ -402,7 +413,7 @@ Choix C10 et C11 de la maquette 1WmmpHvEWDaaiXe9G1e5mm, et sa correction : « +R
 - **À valider par Yéman** : 60 jours par défaut ; le compagnon Souffle → hydratation ; jamais attentions ni mèches ; la carte au-dessus d'« Avant de partir » ; réglage à la direction ; racheter les brumes et le Spray Bottle ; poser les recettes du Souffle et de l'hydratation dans « Les soins ».
 - **Lot 2** : la Caisse (vente depuis la journée) ; le soin compagnon posé dans « Son prochain rituel » ; la durée d'usage sur la fiche du produit ; plusieurs compagnons dans l'écran du réglage.
 
-## LA GAMME SORT DU STOCK (AUDIT A11) — construite le 1er décembre 2026, posée sur A6 ; mise en ligne en deux temps : le Trône et `regler-la-seance` 2026-12-01-c avec A6, puis SQL 0269 + son essai et `conseil-du-matin` une fois les postes du salon rechargés
+## LA GAMME SORT DU STOCK (AUDIT A11) — construite le 1er décembre 2026, posée sur A6 ; PREMIER TEMPS EN LIGNE (`regler-la-seance` v52 en -d, qui porte la -c, 2 décembre 21:34Z ; Trône build 20261203084908 @ abc166a5a, servi le 3 décembre à 08:56Z) ; SECOND TEMPS NON PASSÉ : 0269 + son essai et `conseil-du-matin` 2026-12-01-d, à passer le 3 décembre une fois les postes du salon rechargés
 
 « La Gamme vendue par téléphone ne sort pas du stock » (audit, validé par Yéman) : un produit pris sur la page « Régler » et payé en ligne restait en rayon ; la rupture ne se disait que dans Stock & Achats.
 
@@ -416,7 +427,7 @@ Choix C10 et C11 de la maquette 1WmmpHvEWDaaiXe9G1e5mm, et sa correction : « +R
 - **À valider par Yéman** : le seuil (« Me prévenir à ») qui retire un produit de la page ; la Boutique qui sort à « Remise faite » et non au paiement ; le point du matin chaque jour tant qu'il y a une rupture ; les 4 unités à recompter.
 - **Lot 2** : le repli de « Encaisser » sans fiche ; une pièce reprise par « Encaisser » perd la Gamme prise sur la page ; aucune réservation entre l'ajout et le paiement ; Ma Couronne filtre toujours sur stock > 0.
 
-## UNE SEULE PORTE POUR POSER L'ARGENT SUR UNE PIÈCE (AUDIT A6, LOT 1) — 1er décembre 2026, trois relectures, bancs verts ; ordre de mise en ligne : 0266 (et son essai à blanc) AVANT `regler-la-seance` 2026-12-01-b ; `kkiapay-tpe` 2026-12-01-b ; `kkiapay-webhook` 2026-12-01-a ; puis le Trône et la page « Régler »
+## UNE SEULE PORTE POUR POSER L'ARGENT SUR UNE PIÈCE (AUDIT A6, LOT 1) — 1er décembre 2026, trois relectures, bancs verts ; EN LIGNE : 0266 PASSÉE le 2 décembre à 21:28Z (NE PAS RELANCER ; essai à blanc « TIENT »), puis `regler-la-seance` v52 (2026-12-01-d, qui porte la -b), `kkiapay-tpe` v7 (2026-12-01-b), `kkiapay-webhook` v80 (2026-12-01-a) à 21:34Z @ 859e2ea4a ; page « Régler » du portail le 3 décembre à 08:45Z (build 20261202213329 @ 859e2ea4a) ; le Trône et sa page « Régler » le 3 décembre à 08:56Z (build 20261203084908 @ abc166a5a)
 
 « Une seule porte pour poser l'argent sur une facture » (audit du Trône, A6, validé par Yéman). Sept chemins écrivaient un versement ; le plus servi (lien « Régler », Le Sceau, TPE de poche, fenêtre KkiaPay du Trône : `regler-la-seance`) relisait la pièce puis la RÉÉCRIVAIT ENTIÈRE sans condition — un versement posé au comptoir entre les deux disparaissait — et ce qui dépassait le reste devenait un pourboire sans le dire.
 
