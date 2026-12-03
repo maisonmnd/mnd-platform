@@ -27,6 +27,7 @@ const ENC = 'src/apps/trone/routes/vente/encaissement-pur.ts';
 const CAISSE = 'src/apps/trone/routes/vente/Caisse.tsx';
 const BLOC = 'src/apps/trone/routes/vente/LePaiement.tsx';
 const CSS_V = 'src/apps/trone/routes/vente/vente.css';
+const RMTN = 'src/shared/reference-mtn.ts';
 const PANNES = [
   /* I. Le déplacement */
   ['la caisse FedaPay d une part payee oubliee', PUR, "      methode: pt.mnd?.methode ?? 'FedaPay', caisse: pt.mnd ? CAISSE_MND_PAY : '',", "      methode: pt.mnd?.methode ?? 'FedaPay', caisse: '',"],
@@ -101,7 +102,29 @@ const PANNES = [
   ['la Caisse plafonne l avoir sans voir les parts', CAISSE, 'lAvoirDeLaVente({ soldeXof: posAvoirBal, aPayerXof, partsXof, saisieStr: avoirStr });', 'lAvoirDeLaVente({ soldeXof: posAvoirBal, aPayerXof, partsXof: 0, saisieStr: avoirStr });'],
   ['la vente encaisse des parts qui debordent', CAISSE, '    if (!mndPay && partsDebordent) return;\n', ''],
   ['la piece dit un moyen qui n a rien recu', CAISSE, ': partsReglentTout ? parts[0].methode : pay;', ': pay;'],
-  ['le bouton s ouvre sur des parts qui debordent', CAISSE, '|| lines.length === 0 || partsDebordent || devisMissing.length > 0', '|| lines.length === 0 || devisMissing.length > 0'],
+  ['le bouton s ouvre sur des parts qui debordent', CAISSE, '|| lines.length === 0 || partsDebordent || occupe || devisMissing.length > 0', '|| lines.length === 0 || occupe || devisMissing.length > 0'],
+  /* VI. La vente qui attend le serveur (contre-relecture du 3 décembre 2026) */
+  ['la reservation attend sans fin', RMTN, '  }), delaiMs, { ok: false, raison: \'serveur\', erreur: \'le serveur n’a pas répondu à temps\', delai: true });', '  }), 3_600_000, { ok: false, raison: \'serveur\', erreur: \'le serveur n’a pas répondu à temps\', delai: true });'],
+  ['le delai de la reservation au-dela de cinq secondes', RMTN, 'export const DELAI_DE_LA_RESERVATION_MS = 5000;', 'export const DELAI_DE_LA_RESERVATION_MS = 60000;'],
+  ['auPlus laisse passer la reponse tardive', RMTN, '    const t = setTimeout(() => resolve(sinon), ms);', '    const t = setTimeout(() => undefined, ms);'],
+  ['une reservation sans reponse ne se rend jamais', RMTN, "export const peutEtreReservee = (v: IssueDeLaReservation): boolean => v.ok || (v.raison === 'serveur' && 'delai' in v && v.delai === true);", 'export const peutEtreReservee = (v: IssueDeLaReservation): boolean => v.ok;'],
+  ['une reponse tardive pose sa part dans la vente suivante', CAISSE, '      if (generation.current !== gen) {\n        if (peutEtreReservee(v)) void libereLaReference(versementId);\n        return null;\n      }\n', ''],
+  ['la reponse tardive garde sa reservation', CAISSE, '        if (peutEtreReservee(v)) void libereLaReference(versementId);\n', ''],
+  ['une reservation sans reponse oubliee a l abandon', CAISSE, '      if (peutEtreReservee(v)) reservees.current.add(versementId);', '      if (v.ok) reservees.current.add(versementId);'],
+  ['la part se pose dans une autre vente', CAISSE, '      if (!m || generation.current !== gen) return;\n      trace = { momo: m };', '      if (!m) return;\n      trace = { momo: m };'],
+  ['checkout ecrit la vente quittee pendant la garde', CAISSE, '      if (generation.current !== gen) return;\n      if (verdict && laVenteEstFermee', '      if (verdict && laVenteEstFermee'],
+  ['checkout ecrit la vente quittee pendant la reservation', CAISSE, '      if (!m || generation.current !== gen) return;\n      traceDuReste = { momo: m };', '      if (!m) return;\n      traceDuReste = { momo: m };'],
+  ['le ticket suivant garde la generation', CAISSE, '    generation.current += 1;\n    setReussite(null);', '    setReussite(null);'],
+  ['Retour pendant la verification', CAISSE, 'disabled={occupe} onClick={() => { quitteLaVente(); rentre(); }}', 'onClick={() => { quitteLaVente(); rentre(); }}'],
+  ['Revenir a la caisse pendant la verification', CAISSE, 'disabled={occupe} onClick={() => { quitteLaVente(); setRetour(null); }}', 'onClick={() => { quitteLaVente(); setRetour(null); }}'],
+  ['Encaisser pendant l ajout d une part', CAISSE, '    if (!mndPay && prouveEnCours) return;\n', ''],
+  ['une part pendant l encaissement', CAISSE, '    if (!partPossible || occupe || submitting.current) return;', '    if (!partPossible || prouveEnCours) return;'],
+  ['la barre du pouce pendant la verification', CAISSE, '|| (pay !== MND && partsDebordent) || occupe ||', '|| (pay !== MND && partsDebordent) ||'],
+  ['les tuiles se touchent pendant la verification', BLOC, 'disabled={p.occupe} onClick={() => p.onTuile(t.id)}', 'onClick={() => p.onTuile(t.id)}'],
+  ['Ajouter pendant l encaissement', BLOC, 'disabled={!p.plusieursFois.peut || p.plusieursFois.enCours || p.occupe}', 'disabled={!p.plusieursFois.peut || p.plusieursFois.enCours}'],
+  ['la page quittee garde ses references', CAISSE, '      generation.current += 1;\n      rendsLesReferences();\n', '      generation.current += 1;\n'],
+  ['une reponse arrive apres la page quittee', CAISSE, '      generation.current += 1;\n      rendsLesReferences();\n', '      rendsLesReferences();\n'],
+  ['l onglet ferme garde ses references', CAISSE, "    window.addEventListener('pagehide', quandLaPageSeFerme);\n", ''],
   /* V. Les corrections de checkout */
   ['la piece d un rituel datee du jour de la vente', CAISSE, '      date: rituelChoisi?.date ?? dateVente,\n', '      date: dateVente,\n'],
   ['la caisse ignore le jour du rituel', CAISSE, 'methode: pay, dateDuRdv: apptToSettle ? carnet.find((a) => a.id === apptToSettle)?.date : undefined, aujourdhui: dateVente,', 'methode: pay, aujourdhui: dateVente,'],

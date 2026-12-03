@@ -68,6 +68,9 @@ export function LePaiement(p: {
   partsAlerte?: string;
   caisse?: { nom: string; pourquoi?: string; choix?: ReactNode } | null;
   date: { valeur: string; dite: string; aujourdhui: boolean; peutChanger: boolean; onChange: (iso: string) => void; avis?: string };
+  /** LA VENTE ATTEND LE SERVEUR (une référence MTN, la garde) : rien ne se
+      touche, ni moyen, ni part, ni avoir (contre-relecture du 3 décembre 2026). */
+  occupe?: boolean;
 }) {
   const m = (x: number) => fmtMoney(x, p.currency);
   return (
@@ -79,7 +82,7 @@ export function LePaiement(p: {
             : p.habituelle === t.id ? 'son habituel' : t.sous;
           return (
             <button key={t.id} type="button" role="radio" aria-checked={allumee} data-tuile={t.id}
-              className={`trv-pay ${allumee ? 'is-active' : ''}`} onClick={() => p.onTuile(t.id)}>
+              className={`trv-pay ${allumee ? 'is-active' : ''}`} disabled={p.occupe} onClick={() => p.onTuile(t.id)}>
               <div className="n">{t.nom}</div>
               <div className="s">{sous}</div>
             </button>
@@ -96,7 +99,7 @@ export function LePaiement(p: {
           <div className="trv-paiement__ligne">
             <input id="caisse-avoir" className="mnd-input" type="number" min={0} max={p.avoir.maxXof} inputMode="numeric" value={p.avoir.montantStr}
               onChange={(e) => p.avoir!.onMontant(e.target.value)} style={{ width: 150, textAlign: 'right' }} aria-label="Montant pris sur l’avoir" />
-            <button type="button" className="trv-minibtn" onClick={() => p.avoir!.onMontant(String(p.avoir!.maxXof))}>Le maximum</button>
+            <button type="button" className="trv-minibtn" disabled={p.occupe} onClick={() => p.avoir!.onMontant(String(p.avoir!.maxXof))}>Le maximum</button>
           </div>
           {p.avoir.prisXof > 0 && (
             <span className="trv-stk-sous">Avoir −{m(p.avoir.prisXof)}{p.avoir.resteXof > 0 ? ` · reste ${m(p.avoir.resteXof)}, à régler par un autre moyen` : ' · tout est réglé par l’avoir'}</span>
@@ -110,7 +113,7 @@ export function LePaiement(p: {
           {p.ligne.pourquoi && <p className="trv-paiement__pourquoi">{p.ligne.pourquoi}</p>}
           <div className="trv-paiement__options">
             {p.ligne.options.map((o) => (
-              <button key={o.id} type="button" data-option={o.id} aria-pressed={o.allumee} disabled={!!o.grise || !o.onChoisir}
+              <button key={o.id} type="button" data-option={o.id} aria-pressed={o.allumee} disabled={!!o.grise || !o.onChoisir || p.occupe}
                 className={`trv-paiement__option ${o.allumee ? 'is-active' : ''} ${o.grise ? 'is-grise' : ''}`} onClick={() => o.onChoisir?.()}>
                 <span className="trv-paiement__nom">{o.nom}{o.direction && <span className="trv-paiement__verrou"> · direction</span>}</span>
                 <span className="trv-paiement__sous">
@@ -152,7 +155,7 @@ export function LePaiement(p: {
             <div className="trv-rendu__manque">
               Il manque {m(p.monnaie.manqueXof)}.
               {p.monnaie.partEspeces && (
-                <button type="button" className="mnd-btn mnd-btn--ghost mnd-btn--sm" onClick={p.monnaie.partEspeces}>
+                <button type="button" className="mnd-btn mnd-btn--ghost mnd-btn--sm" disabled={p.occupe} onClick={p.monnaie.partEspeces}>
                   Encaisser ses {m(p.monnaie.donneXof)} en espèces, le reste par un autre moyen
                 </button>
               )}
@@ -170,7 +173,7 @@ export function LePaiement(p: {
               <span>{x.dit}</span>
               <span className="trv-paiement__ligne">
                 {m(x.montantXof)}
-                <button type="button" className="trv-minibtn" aria-label={`Retirer la part ${x.dit}`} onClick={x.onRetirer}>×</button>
+                <button type="button" className="trv-minibtn" aria-label={`Retirer la part ${x.dit}`} disabled={p.occupe} onClick={x.onRetirer}>×</button>
               </span>
             </div>
           ))}
@@ -179,7 +182,7 @@ export function LePaiement(p: {
               <span className="trv-stk-sous">En plusieurs fois :</span>
               <input className="mnd-input" type="number" min={0} inputMode="numeric" value={p.plusieursFois.partStr} onChange={(e) => p.plusieursFois!.onPart(e.target.value)}
                 placeholder="une part" style={{ width: 120, textAlign: 'right' }} aria-label={`Montant d’une part en ${p.plusieursFois.moyen}`} />
-              <button type="button" className="mnd-btn mnd-btn--ghost mnd-btn--sm" disabled={!p.plusieursFois.peut || p.plusieursFois.enCours} onClick={p.plusieursFois.onAjouter}>
+              <button type="button" className="mnd-btn mnd-btn--ghost mnd-btn--sm" disabled={!p.plusieursFois.peut || p.plusieursFois.enCours || p.occupe} onClick={p.plusieursFois.onAjouter}>
                 {p.plusieursFois.enCours ? 'Vérification…' : `Ajouter en ${p.plusieursFois.moyen}`}
               </button>
             </div>

@@ -41,6 +41,7 @@ import {
   apresLaReservation, avantDeReserver, brouillonDuMtnNote, familleDeLaVente, lAvoirDeLaVente, nomDeLaPieceQuiPorte, optionDuMoyenDeLaVente, pieceDesParts,
 } from '../src/shared/le-paiement-pur';
 import { versementsDesParts } from '../src/shared/mnd-pay-pur';
+import { DELAI_DE_LA_RESERVATION_MS, auPlus, peutEtreReservee } from '../src/shared/reference-mtn';
 
 /* eslint-disable-next-line @typescript-eslint/no-explicit-any */
 type Any = any;
@@ -374,7 +375,7 @@ dit('III.18 le versement qui ferme le ticket prend l identifiant tire d avance',
 const CAISSE = sansCommentaires('src/apps/trone/routes/vente/Caisse.tsx');
 const TRACE = sansCommentaires('src/apps/trone/routes/vente/TraceDuMoyen.tsx');
 const iGarde = CAISSE.indexOf('const verdict = await relisEtJugeLaVente();', CAISSE.indexOf('const checkout = async'));
-const iProuve = CAISSE.indexOf('const m = await prouveLeMtnNote(traceCaisse.momo, idDuReste);');
+const iProuve = CAISSE.indexOf('const m = await prouveLeMtnNote(traceCaisse.momo, idDuReste, gen);');
 const iVeille = CAISSE.indexOf('setVeille(null);', iProuve);
 const iEcrit = CAISSE.indexOf('setInvoices((prev) => [inv, ...prev]);', iProuve);
 dit('III.19 la Caisse : la famille momo vient du geste ; le reste se prouve APRES la garde de la vente et AVANT d ecrire, pour l identifiant tire d avance', [true, true, true, true],
@@ -384,7 +385,7 @@ dit('III.20 ... la reservation : le pre-controle sur les pieces ET les autres pa
   [/avantDeReserver\(b, \{ pieces: \[pieceDuPaiement, \.\.\.invoices\], sauf: versementId,/.test(CAISSE), /reserveLaReference\(\{ ref: issue\.ref, versementId, pieceId: ticketId, lue: issue\.lue, branchId: branch\.id \}\)/.test(CAISSE),
     /const pieceDuPaiement = useMemo\(\(\) => pieceDesParts\(ticketId, parts\), \[ticketId, parts\]\);/.test(CAISSE)]);
 dit('III.21 ... une part tire son identifiant une fois, et le garde pour une nouvelle tentative', [true, true],
-  [/const idPart = idDeLaPart\.current \|\| \(idDeLaPart\.current = `ip-\$\{uid\(\)\}`\);/.test(CAISSE), /const m = await prouveLeMtnNote\(traceCaisse\.momo, idPart\);/.test(CAISSE)]);
+  [/const idPart = idDeLaPart\.current \|\| \(idDeLaPart\.current = `ip-\$\{uid\(\)\}`\);/.test(CAISSE), /try \{ m = await prouveLeMtnNote\(traceCaisse\.momo, idPart, gen\); \} finally \{ setProuveEnCours\(false\); \}/.test(CAISSE)]);
 dit('III.22 ... abandonnee, la vente libere ses references ; une part retiree aussi ; ecrites, plus rien a liberer', [true, true, true],
   [/const quitteLaVente = \(\) => \{ for \(const id of reservees\.current\) void libereLaReference\(id\); reservees\.current\.clear\(\);/.test(CAISSE),
     /if \(reservees\.current\.has\(id\)\) \{ reservees\.current\.delete\(id\); void libereLaReference\(id\); \}/.test(CAISSE),
@@ -480,7 +481,7 @@ dit('IV.11 une part MTN posee : le champ de la reference repart vide (sa referen
   const baisse = lAvoirDeLaVente({ soldeXof: 30_000, aPayerXof: 8_000, partsXof: 10_000, saisieStr: '8000' });
   dit('IV.15 le net baisse sous les parts posees : l avoir ne prend rien, la vente le dit et n encaisse pas tant qu une part deborde', [0, 2_000, true, true, true, true],
     [baisse.prisXof, baisse.debordeXof, /const partsDebordent = avoirDeLaVente\.debordeXof > 0;/.test(CAISSE), /if \(!mndPay && partsDebordent\) return;/.test(CAISSE),
-      /\|\| lines\.length === 0 \|\| partsDebordent \|\| devisMissing\.length > 0/.test(CAISSE) && /disabled=\{lines\.length === 0 \|\| \(pay !== MND && partsDebordent\)/.test(CAISSE),
+      /\|\| lines\.length === 0 \|\| partsDebordent \|\| occupe \|\| devisMissing\.length > 0/.test(CAISSE) && /disabled=\{lines\.length === 0 \|\| \(pay !== MND && partsDebordent\)/.test(CAISSE),
       /partsAlerte: PARTS_QUI_DEBORDENT/.test(CAISSE)]);
   dit('IV.16 les parts et l avoir reglent tout : la piece dit le moyen et la caisse de sa premiere part, et le bouton leur somme', [true, true, true],
     [/const partsReglentTout = !mndPay && resteApresParts === 0 && parts\.length > 0;/.test(CAISSE), /: partsReglentTout \? parts\[0\]\.methode : pay;/.test(CAISSE),
@@ -507,6 +508,41 @@ dit('V.3 le statut sur le total de la piece ; le carnet saute les frais ; le rec
   const mord = invoiceTotal({ lines: [...L, frais], globalDiscountPct: 10 } as Any);
   dit('V.4 une remise en % s ecrit en francs quand des frais sont la : le total est le net plus les frais', [23_075, true, true],
     [ok, mord !== 23_075, /globalDiscountPct: remisePctEnFrancs > 0 \? 0 : ticket\.remisePct,/.test(CAISSE)]);
+}
+
+/* ══ VI. LA VENTE QUI ATTEND LE SERVEUR (contre-relecture du 3 décembre 2026) ══
+   La réservation MTN n'avait pas de délai, et rien n'empêchait de quitter la
+   vente ou d'encaisser pendant « Vérification… » : une réponse tardive
+   posait sa part dans la vente suivante, ou checkout écrivait la vente
+   quittée. Une vente quittée par la navigation gardait ses références. */
+{
+  const RMTN = sansCommentaires('src/shared/reference-mtn.ts');
+  const tard = new Promise<string>((ok) => setTimeout(() => ok('tard'), 200));
+  const vite = Promise.resolve('vite');
+  dit('VI.1 la reservation attend cinq secondes au plus : passe le delai, le mot seul (rien ne se pose plus tard)', ['sinon', 'vite', 5000, true],
+    [await auPlus(tard, 20, 'sinon'), await auPlus(vite, 1000, 'sinon'), DELAI_DE_LA_RESERVATION_MS,
+      /return auPlus\(appelle\('reserve_la_reference_mtn', \{[^}]*\}\), delaiMs, \{ ok: false, raison: 'serveur', erreur: 'le serveur n’a pas répondu à temps', delai: true \}\);/.test(RMTN)]);
+  dit('VI.2 ... sans reponse a temps, le serveur a pu la reserver : elle se rendra si la vente est abandonnee ; hors ligne, non', [true, true, false, false],
+    [peutEtreReservee({ ok: false, raison: 'serveur', erreur: 'x', delai: true }), peutEtreReservee({ ok: true, deja: false, ref: '12345678' } as Any),
+      peutEtreReservee({ ok: false, raison: 'hors-ligne' }), peutEtreReservee({ ok: false, raison: 'serveur', erreur: 'x' })]);
+  dit('VI.3 la Caisse : une reponse arrivee apres que la vente a change ne pose rien et rend sa reference', [true, true, true, true],
+    [/const v = await reserveLaReference\(\{[^}]*\}\); if \(generation\.current !== gen\) \{ if \(peutEtreReservee\(v\)\) void libereLaReference\(versementId\); return null; \} if \(peutEtreReservee\(v\)\) reservees\.current\.add\(versementId\);/.test(CAISSE),
+      /if \(!m \|\| generation\.current !== gen\) return; trace = \{ momo: m \};/.test(CAISSE),
+      /const gen = generation\.current; if \(!mndPay\) setEncaisseEnCours\(true\);/.test(CAISSE) && /const verdict = await relisEtJugeLaVente\(\); if \(generation\.current !== gen\) return;/.test(CAISSE),
+      /if \(!m \|\| generation\.current !== gen\) return; traceDuReste = \{ momo: m \};/.test(CAISSE)]);
+  dit('VI.4 ... quitter la vente ou passer au ticket suivant change la generation', true,
+    /const ticketSuivant = \(\) => \{ generation\.current \+= 1;/.test(CAISSE) && /const quitteLaVente = \(\) => \{[^]*?ticketSuivant\(\);/.test(CAISSE));
+  dit('VI.5 ... pendant Verification, ni Retour, ni Revenir a la caisse, ni Encaisser, ni les tuiles, ni Ajouter', [true, true, true, true, true, true],
+    [/disabled=\{occupe\} onClick=\{\(\) => \{ quitteLaVente\(\); rentre\(\); \}\}/.test(CAISSE) && /disabled=\{occupe\} onClick=\{\(\) => \{ quitteLaVente\(\); setRetour\(null\); \}\}/.test(CAISSE),
+      /\|\| partsDebordent \|\| occupe \|\|/.test(CAISSE) && /\|\| \(pay !== MND && partsDebordent\) \|\| occupe \|\|/.test(CAISSE),
+      /if \(!mndPay && prouveEnCours\) return;/.test(CAISSE) && /if \(!partPossible \|\| occupe \|\| submitting\.current\) return;/.test(CAISSE),
+      /const occupe = prouveEnCours \|\| encaisseEnCours;/.test(CAISSE) && /occupe=\{occupe\}/.test(CAISSE),
+      /disabled=\{p\.occupe\} onClick=\{\(\) => p\.onTuile\(t\.id\)\}/.test(BLOC) && /disabled=\{!!o\.grise \|\| !o\.onChoisir \|\| p\.occupe\}/.test(BLOC),
+      /disabled=\{!p\.plusieursFois\.peut \|\| p\.plusieursFois\.enCours \|\| p\.occupe\}/.test(BLOC)]);
+  dit('VI.6 la vente quittee par la navigation ou l onglet ferme rend ses references, et plus rien ne s ecrit apres', [true, true],
+    [/window\.addEventListener\('pagehide', quandLaPageSeFerme\); return \(\) => \{ window\.removeEventListener\('pagehide', quandLaPageSeFerme\); generation\.current \+= 1; rendsLesReferences\(\); \};/.test(CAISSE),
+      /const quandLaPageSeFerme = \(e: PageTransitionEvent\) => \{ if \(!e\.persisted\) rendsLesReferences\(\); \};/.test(CAISSE)
+        && /const rendsLesReferences = \(\) => \{ for \(const id of reservees\.current\) void libereLaReference\(id\); reservees\.current\.clear\(\); \};/.test(CAISSE)]);
 }
 
 /* ══ III bis. LA RÉSERVATION, JOUÉE DANS LA BASE (PGlite, 0281) ══════════════

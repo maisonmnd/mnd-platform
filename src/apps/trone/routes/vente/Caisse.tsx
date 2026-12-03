@@ -50,7 +50,7 @@ import { remisesDuPapier } from './pdf-de-la-piece';
 import { moyenHabituel, offreAProposer, renduDeMonnaie } from './caisse-fluide-pur';
 import { ditCeQuiManque, traceAEcrire, traceSuffit, type MomoDeLaTrace, type TraceDuMoyen } from '../../../../shared/trace-du-moyen-pur';
 import { ChampsDeLaTrace, ChampsDuMtnNote } from './TraceDuMoyen';
-import { libereLaReference, reserveLaReference } from '../../../../shared/reference-mtn';
+import { libereLaReference, peutEtreReservee, reserveLaReference } from '../../../../shared/reference-mtn';
 import {
   KKIAPAY_RECU, PARTS_QUI_DEBORDENT, apresLaReservation, autresDuComptoir, avantDeReserver, familleDeLaVente, fraisDuMoyen, lAvoirDeLaVente, methodeDeLaTuile, moyenDeLOption, nomDeLaPieceQuiPorte,
   optionDuMoyenDeLaVente, optionsDeLaVoie,
@@ -351,6 +351,31 @@ export default function Caisse() {
   const idDeLaPart = useRef('');
   const reservees = useRef<Set<string>>(new Set());
   const [prouveEnCours, setProuveEnCours] = useState(false);
+  /* LA GÉNÉRATION DE LA VENTE (contre-relecture du 3 décembre 2026) : quitter
+     la vente, passer au ticket suivant ou fermer l'écran la change. Une
+     réponse du serveur arrivée après (la réservation MTN, la garde de la
+     vente) ne pose rien, n'écrit rien, et rend ce qu'elle a réservé. */
+  const generation = useRef(0);
+  /* Encaisser attend le serveur : la vente ne se quitte ni ne se touche. */
+  const [encaisseEnCours, setEncaisseEnCours] = useState(false);
+  const occupe = prouveEnCours || encaisseEnCours;
+  /* LA VENTE QUITTÉE SANS « RETOUR » : un changement de page, un onglet
+     fermé rendent aussi ses références MTN réservées et jamais écrites (le
+     serveur ne les rendrait qu'à la même personne, sur la même pièce, après
+     quinze minutes : la même capture serait refusée « en cours » ailleurs). */
+  useEffect(() => {
+    const rendsLesReferences = () => {
+      for (const id of reservees.current) void libereLaReference(id);
+      reservees.current.clear();
+    };
+    const quandLaPageSeFerme = (e: PageTransitionEvent) => { if (!e.persisted) rendsLesReferences(); };
+    window.addEventListener('pagehide', quandLaPageSeFerme);
+    return () => {
+      window.removeEventListener('pagehide', quandLaPageSeFerme);
+      generation.current += 1;
+      rendsLesReferences();
+    };
+  }, []);
   const [envoyerRecu, setEnvoyerRecu] = useState(true);
   const [recuHint, setRecuHint] = useState<string | null>(null);
   const [team] = useStaff();
@@ -974,6 +999,8 @@ export default function Caisse() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [rituelAPrendre, clientId, flat]);
   const ticketSuivant = () => {
+    /* Une réponse encore en route ne vaut plus pour cette vente. */
+    generation.current += 1;
     setReussite(null);
     changeDeCliente('');
     setChangeCliente(false);
@@ -1149,8 +1176,10 @@ export default function Caisse() {
   /** PROUVER « ELLE L'A DÉJÀ ENVOYÉ » pour ce versement : le pré-contrôle
       (les pièces du poste et les autres parts), puis la référence réservée
       au serveur, ou le mot. Rend la trace à écrire, ou null quand le refus
-      est dit (la pièce nommée). */
-  const prouveLeMtnNote = async (b: MomoDeLaTrace | undefined, versementId: string): Promise<MomoDeLaTrace | null> => {
+      est dit (la pièce nommée). `gen` : la génération de la vente quand on a
+      touché ; si elle a changé pendant l'attente, rien ne se pose et la
+      référence se rend (contre-relecture du 3 décembre 2026). */
+  const prouveLeMtnNote = async (b: MomoDeLaTrace | undefined, versementId: string, gen: number): Promise<MomoDeLaTrace | null> => {
     setMessageMtn(null);
     const horsLigne = typeof navigator !== 'undefined' && navigator.onLine === false;
     let issue = avantDeReserver(b, {
@@ -1158,7 +1187,12 @@ export default function Caisse() {
     });
     if (issue.k === 'reserver' && b) {
       const v = await reserveLaReference({ ref: issue.ref, versementId, pieceId: ticketId, lue: issue.lue, branchId: branch.id });
-      if (v.ok) reservees.current.add(versementId);
+      if (generation.current !== gen) {
+        if (peutEtreReservee(v)) void libereLaReference(versementId);
+        return null;
+      }
+      /* Réservée, ou sans réponse à temps (le serveur a pu la réserver) : elle se rendra si la vente est abandonnée. */
+      if (peutEtreReservee(v)) reservees.current.add(versementId);
       issue = apresLaReservation(b, v, (id) => (id ? nomDeLaPieceQuiPorte({ pieceId: id, numero: invoices.find((i) => i.id === id)?.number }, ticketId) : undefined));
     }
     if (issue.k === 'ecrire') return issue.trace;
@@ -1181,15 +1215,17 @@ export default function Caisse() {
     setPay('');
   };
   const ajouteLaPart = async () => {
-    if (!partPossible || prouveEnCours) return;
+    if (!partPossible || occupe || submitting.current) return;
     /* L'identifiant de la part, tiré une fois : une nouvelle tentative le reprend. */
     const idPart = idDeLaPart.current || (idDeLaPart.current = `ip-${uid()}`);
     let trace = famPay && famPay !== 'momo' ? traceAEcrire(famPay, traceCaisse) : undefined;
     if (famPay === 'momo') {
+      const gen = generation.current;
       setProuveEnCours(true);
-      const m = await prouveLeMtnNote(traceCaisse.momo, idPart);
-      setProuveEnCours(false);
-      if (!m) return;
+      let m: MomoDeLaTrace | null = null;
+      try { m = await prouveLeMtnNote(traceCaisse.momo, idPart, gen); } finally { setProuveEnCours(false); }
+      /* La vente a changé pendant la vérification : la part n'est plus à elle. */
+      if (!m || generation.current !== gen) return;
       trace = { momo: m };
     }
     /* La caisse de cette part naît tout de suite si elle manquait. */
@@ -1340,8 +1376,13 @@ export default function Caisse() {
     /* « Qui encaisse ? » d'abord, quand le poste ne le sait pas (P2). La
        confirmation de FedaPay, elle, n'attend pas : l'argent est déjà là. */
     if (!mndPay && quiManque) return;
+    /* Une part se vérifie encore (sa référence MTN) : elle se pose d'abord. */
+    if (!mndPay && prouveEnCours) return;
     if (submitting.current) return;
     submitting.current = true;
+    /* La génération de la vente au toucher : quittée pendant l'attente, elle ne s'écrit pas. */
+    const gen = generation.current;
+    if (!mndPay) setEncaisseEnCours(true);
     try {
     /* LA GARDE DE LA VENTE (P5, L15) : un rendez-vous réglé pendant la vente
        ne s'encaisse pas une seconde fois. Juste avant d'écrire, le serveur
@@ -1351,6 +1392,7 @@ export default function Caisse() {
     if (!mndPay && apptToSettle && veille?.rdvId === apptToSettle) {
       if (venteFermee) return;
       const verdict = await relisEtJugeLaVente();
+      if (generation.current !== gen) return;
       if (verdict && laVenteEstFermee(verdict)) { setVerdictRelu(verdict); return; }
       if (verdict?.k === 'inconnu') avisDeLaGarde = ditLaVente(verdict, (n) => fmtMoney(n, currency)) ?? undefined;
     }
@@ -1363,8 +1405,8 @@ export default function Caisse() {
        nomme la pièce ; sans référence, le mot seul. */
     let traceDuReste = !mndPay && famPay && famPay !== 'momo' ? traceAEcrire(famPay, traceCaisse) : undefined;
     if (!mndPay && resteApresParts > 0 && famPay === 'momo') {
-      const m = await prouveLeMtnNote(traceCaisse.momo, idDuReste);
-      if (!m) return;
+      const m = await prouveLeMtnNote(traceCaisse.momo, idDuReste, gen);
+      if (!m || generation.current !== gen) return;
       traceDuReste = { momo: m };
     }
     /* Ce que la vente écrit maintenant est à elle : la veille s'arrête. */
@@ -1791,6 +1833,7 @@ export default function Caisse() {
     if (pay === MND) setPay('');
     } finally {
       submitting.current = false;
+      setEncaisseEnCours(false);
     }
   };
 
@@ -1874,10 +1917,11 @@ export default function Caisse() {
                 journée de la caisse reste à un toucher. */}
             <span className="trv-adresse-retour">
               {retour && !reussite && (
-                <button type="button" className="trv-ach-lien" data-caisse="retour" onClick={() => { quitteLaVente(); rentre(); }}>{retourDit(retour)}</button>
+                <button type="button" className="trv-ach-lien" data-caisse="retour" disabled={occupe} onClick={() => { quitteLaVente(); rentre(); }}>{retourDit(retour)}</button>
               )}
-              {/* Rester à la Caisse, c'est renoncer au retour. */}
-              <button type="button" className="trv-ach-lien" onClick={() => { quitteLaVente(); setRetour(null); }}>Revenir à la caisse</button>
+              {/* Rester à la Caisse, c'est renoncer au retour. On ne quitte pas
+                  une vente qui attend le serveur (contre-relecture du 3 décembre). */}
+              <button type="button" className="trv-ach-lien" disabled={occupe} onClick={() => { quitteLaVente(); setRetour(null); }}>Revenir à la caisse</button>
             </span>
             {!reussite && <span className="trv-stk-sous">{apptToSettle ? 'Un rendez-vous' : 'Vente sans rendez-vous'}</span>}
           </div>
@@ -2497,6 +2541,7 @@ export default function Caisse() {
                 resteXof={resteApresParts}
                 partsXof={partsXof}
                 {...(partsDebordent ? { partsAlerte: PARTS_QUI_DEBORDENT } : {})}
+                occupe={occupe}
                 caisse={pay && pay !== MND && lines.length > 0 && resteApresParts > 0 ? {
                   nom: hasCashbox ? activeCashbox : '',
                   ...(hasCashbox ? { pourquoi: proposeePos.pourquoi } : {}),
@@ -2681,7 +2726,7 @@ export default function Caisse() {
               <div className="trv-adresse-refus" role="status" data-garde="vente-fermee">
                 <p>{ditLaVente(verdictDeLaVente, (n) => fmtMoney(n, currency))}</p>
                 <div className="trv-adresse-refus__gestes">
-                  <button type="button" className="trv-ach-lien" onClick={() => { const id = apptToSettle; quitteLaVente(); if (id) encaisseLeRdv(id); }}>Rouvrir la vente</button>
+                  <button type="button" className="trv-ach-lien" disabled={occupe} onClick={() => { const id = apptToSettle; quitteLaVente(); if (id) encaisseLeRdv(id); }}>Rouvrir la vente</button>
                 </div>
               </div>
             )}
@@ -2705,8 +2750,8 @@ export default function Caisse() {
                    caisse UNIQUEMENT en devise étrangère : verser des euros au tiroir
                    en francs fausserait les deux soldes. Et JAMAIS un sur-devis sans
                    montant : une œuvre vendue 0 F par inattention. */
-                disabled={(resteApresParts > 0 && (!pay || especesCourtes)) || lines.length === 0 || partsDebordent || devisMissing.length > 0 || (fxOnEff && resteApresParts > 0 && (!hasCashbox || fxAmount <= 0)) || (resteApresParts > 0 && !traceDuMoyenOk) || quiManque || venteFermee}
-                title={venteFermee ? 'Un règlement est arrivé pendant la vente' : partsDebordent ? PARTS_QUI_DEBORDENT : quiManque ? 'Dites qui encaisse, dans « Le paiement »' : resteApresParts > 0 && !pay ? 'Choisissez le moyen de paiement' : especesCourtes ? 'Elle donne moins que le dû : posez sa part en espèces' : resteApresParts > 0 && !traceDuMoyenOk && famPay ? ditCeQuiManque(famPay) : undefined}
+                disabled={(resteApresParts > 0 && (!pay || especesCourtes)) || lines.length === 0 || partsDebordent || occupe || devisMissing.length > 0 || (fxOnEff && resteApresParts > 0 && (!hasCashbox || fxAmount <= 0)) || (resteApresParts > 0 && !traceDuMoyenOk) || quiManque || venteFermee}
+                title={venteFermee ? 'Un règlement est arrivé pendant la vente' : occupe ? 'Vérification en cours…' : partsDebordent ? PARTS_QUI_DEBORDENT : quiManque ? 'Dites qui encaisse, dans « Le paiement »' : resteApresParts > 0 && !pay ? 'Choisissez le moyen de paiement' : especesCourtes ? 'Elle donne moins que le dû : posez sa part en espèces' : resteApresParts > 0 && !traceDuMoyenOk && famPay ? ditCeQuiManque(famPay) : undefined}
                 onClick={() => void checkout()}
               >
                 {posCashDue === 0 && posAvoir > 0
@@ -2740,7 +2785,7 @@ export default function Caisse() {
                   ce bouton : il mène au panneau. */}
               <button
                 className="trv-totalbar__go"
-                disabled={lines.length === 0 || (pay !== MND && partsDebordent) || devisMissing.length > 0 || (pay !== MND && fxOnEff && resteApresParts > 0 && (!hasCashbox || fxAmount <= 0)) || (pay !== MND && resteApresParts > 0 && (!pay || especesCourtes)) || (pay !== MND && resteApresParts > 0 && !traceDuMoyenOk) || (pay !== MND && quiManque) || (pay !== MND && venteFermee)}
+                disabled={lines.length === 0 || (pay !== MND && partsDebordent) || occupe || devisMissing.length > 0 || (pay !== MND && fxOnEff && resteApresParts > 0 && (!hasCashbox || fxAmount <= 0)) || (pay !== MND && resteApresParts > 0 && (!pay || especesCourtes)) || (pay !== MND && resteApresParts > 0 && !traceDuMoyenOk) || (pay !== MND && quiManque) || (pay !== MND && venteFermee)}
                 onClick={() => {
                   if (pay === MND) { document.querySelector('[data-mnd-pay="panneau"]')?.scrollIntoView({ behavior: 'smooth', block: 'center' }); return; }
                   void checkout();

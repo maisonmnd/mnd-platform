@@ -23,8 +23,28 @@ export type IssueDeLaReservation =
   | { ok: false; raison: 'hors-ligne' }
   /** La migration 0281 n'est pas encore passée : comme hors ligne, le mot seul. */
   | { ok: false; raison: 'absente' }
-  /** Le serveur a répondu une erreur : elle se dit telle quelle. */
-  | { ok: false; raison: 'serveur'; erreur: string };
+  /** Le serveur a répondu une erreur : elle se dit telle quelle. `delai` :
+      il n'a pas répondu à temps (il a pu réserver quand même). */
+  | { ok: false; raison: 'serveur'; erreur: string; delai?: true };
+
+/** LA RÉSERVATION ATTEND LE SERVEUR CINQ SECONDES AU PLUS (contre-relecture
+    du 3 décembre 2026), comme la garde de la vente (L15) : au-delà, le mot
+    seul, comme hors ligne. Sans borne, une réponse tardive (le réseau de
+    Cotonou) posait une part dans la vente suivante. */
+export const DELAI_DE_LA_RESERVATION_MS = 5000;
+
+/** Une promesse, ou `sinon` passé `ms` millisecondes. */
+export function auPlus<T>(p: Promise<T>, ms: number, sinon: T): Promise<T> {
+  return new Promise<T>((resolve) => {
+    const t = setTimeout(() => resolve(sinon), ms);
+    p.then((v) => { clearTimeout(t); resolve(v); }, () => { clearTimeout(t); resolve(sinon); });
+  });
+}
+
+/** Le serveur a peut-être réservé la référence pour ce versement : réservée,
+    ou sa réponse n'est pas venue à temps. Elle se libère si la vente est
+    abandonnée. */
+export const peutEtreReservee = (v: IssueDeLaReservation): boolean => v.ok || (v.raison === 'serveur' && 'delai' in v && v.delai === true);
 
 const absente = (m: string): boolean => /could not find the function|PGRST202|does not exist/i.test(m);
 
@@ -47,14 +67,14 @@ async function appelle(nom: string, params: Record<string, unknown>): Promise<Is
 
 /** RÉSERVER LA RÉFÉRENCE pour ce versement, sur cette pièce. Idempotent par
     versement : rejoué, il rend `deja`. Une référence qui ne ressemble à rien
-    ne part pas au serveur. */
+    ne part pas au serveur. Cinq secondes au plus (`DELAI_DE_LA_RESERVATION_MS`). */
 export async function reserveLaReference(o: {
   ref: string; versementId: string; pieceId: string; lue: 'capture' | 'tapee'; branchId?: string;
-}): Promise<IssueDeLaReservation> {
+}, delaiMs: number = DELAI_DE_LA_RESERVATION_MS): Promise<IssueDeLaReservation> {
   if (!referencePlausible(o.ref)) return { ok: false, raison: 'illisible' };
-  return appelle('reserve_la_reference_mtn', {
+  return auPlus(appelle('reserve_la_reference_mtn', {
     p_ref: normaliseLaReference(o.ref), p_versement_id: o.versementId, p_piece_id: o.pieceId, p_lue: o.lue, p_branch_id: o.branchId ?? null,
-  });
+  }), delaiMs, { ok: false, raison: 'serveur', erreur: 'le serveur n’a pas répondu à temps', delai: true });
 }
 
 /** LIBÉRER LA RÉFÉRENCE d'un versement qui ne s'est pas écrit. */
