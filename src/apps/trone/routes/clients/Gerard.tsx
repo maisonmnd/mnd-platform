@@ -29,6 +29,7 @@ import {
 } from '../../../../shared/gerard-pur';
 import { changeLePlafond, estActif, jamaisPourElle, metEnPause, reglagesLus, useReglagesDeGerard, type ReglagesDeGerard } from '../../../../shared/gerard';
 import { FICHES_DES_MODELES_DE_L_ABONNEE } from '../../../../shared/messages-de-l-abonnee-pur';
+import { TEMOIN_DIT, eligiblesDuJour } from '../../../../shared/groupe-temoin-pur';
 import {
   GENRE_D_ATTENTE_DIT, attendUnHumain, detailDuParti, fourchetteDite, francsEnJeu, fusionnePlanEtSalle, partiAujourdhui, porteeParCanal, tuilesDuJour,
   type EnvoiDuJour, type FrancsEnJeu, type LigneDuJour,
@@ -219,6 +220,8 @@ export default function Gerard() {
   const { fiches, ctx, nomDe } = cerveau;
   const plan = useMemo(() => planDuJour(fiches, ctx), [fiches, ctx]);
   useLePassageDeGerard(cerveau, plan);
+  /* Le groupe témoin (audit B12) : ses relances du jour, retenues exprès. */
+  const temoinsDuJour = useMemo(() => eligiblesDuJour(fiches.filter((f) => f.temoin), ctx, reglages).length, [fiches, ctx, reglages]);
   const [envois] = useEnvois();
   const [params, setParams] = useSearchParams();
   const vue = vueLue(params.get('vue'));
@@ -877,6 +880,8 @@ export default function Gerard() {
                   {toutVoir ? 'Réduire la liste' : fusion.lignes.length - LIGNES_VUES === 1 ? 'Voir la dernière' : `Voir les ${fusion.lignes.length - LIGNES_VUES} autres`}
                 </button>
               )}
+              {/* LE GROUPE TÉMOIN (audit B12) : celles qui auraient été relancées, dites d'un mot, sans nom. */}
+              {temoinsDuJour > 0 && <p className="trc-ger__doux">{`${TEMOIN_DIT} : ${temoinsDuJour} relance${temoinsDuJour > 1 ? 's' : ''} retenue${temoinsDuJour > 1 ? 's' : ''} aujourd’hui, exprès, pour mesurer ce que les relances font vraiment revenir (Résultats).`}</p>}
             </section>
 
             {/* CE QUI EST PARTI AUJOURD'HUI, tous types, à l'heure de Cotonou. Replié : son compte se lit fermé. */}

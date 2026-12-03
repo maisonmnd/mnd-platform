@@ -131,9 +131,10 @@ dit('... pour « garder » : tenus ÷ gardés, dit en tenus', '37 tenus sur 41',
 
 /* ── 4. La phrase du verdict ── */
 dit('les francs : l’espace insécable entre les milliers', [`761${NBSP}000 F`, '900 F', `1${NBSP}234${NBSP}567 F`], [francsDits(761000), francsDits(900), francsDits(1234567)]);
-dit('la phrase de verdict, de forme fixe', `30 messages, 4 venues gagnées, 110${NBSP}000 F encaissés pour 7${NBSP}500 F de remise : rendement 14,7, coût d’une venue 2${NBSP}463 F.`, phraseDuVerdict(compte.total));
-dit('... sans barème Meta, elle le dit à la même place', `30 messages, 4 venues gagnées, 110${NBSP}000 F encaissés pour 7${NBSP}500 F de remise : rendement 14,7, coût d’une venue non renseigné (barème Meta vide).`, phraseDuVerdict(sansTarif.total));
-dit('... sous 20 messages, « à mesurer », jamais un chiffre inventé', '5 messages, 1 venue gagnée, 20 000 F encaissés pour 0 F de remise : rendement à mesurer (5 sur 20), coût d’une venue à mesurer.'.replace(/20 000/, `20${NBSP}000`),
+/* « Venues après un message » (3 décembre 2026, audit B12) : sans groupe témoin, plus « gagnées ». */
+dit('la phrase de verdict, de forme fixe', `30 messages, 4 venues après un message, 110${NBSP}000 F encaissés pour 7${NBSP}500 F de remise : rendement 14,7, coût d’une venue 2${NBSP}463 F.`, phraseDuVerdict(compte.total));
+dit('... sans barème Meta, elle le dit à la même place', `30 messages, 4 venues après un message, 110${NBSP}000 F encaissés pour 7${NBSP}500 F de remise : rendement 14,7, coût d’une venue non renseigné (barème Meta vide).`, phraseDuVerdict(sansTarif.total));
+dit('... sous 20 messages, « à mesurer », jamais un chiffre inventé', '5 messages, 1 venue après un message, 20 000 F encaissés pour 0 F de remise : rendement à mesurer (5 sur 20), coût d’une venue à mesurer.'.replace(/20 000/, `20${NBSP}000`),
   phraseDuVerdict({ envoyes: 5, venuesGagnees: 1, encaisseXof: 20000, remiseXof: 0, rendement: null, coutDUneVenue: null, coutMetaXof: 0 }));
 dit('... à zéro venue : « aucune venue à chiffrer »', true, /aucune venue à chiffrer\.$/.test(phraseDuVerdict({ envoyes: 25, venuesGagnees: 0, encaisseXof: 0, remiseXof: 0, rendement: null, coutDUneVenue: null, coutMetaXof: 0 })));
 dit('pas de tiret cadratin dans ce que le compte dit', false, /\u2014/.test([phraseDuVerdict(compte.total), ...compte.lignes.map((l) => `${l.dit} ${l.verdict.dit}`)].join(' ')));

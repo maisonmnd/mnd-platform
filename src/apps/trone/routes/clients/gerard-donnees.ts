@@ -17,6 +17,7 @@ import { codeDeLaSituation, lisLAssistant, type CerveauDeGerard, type EntreesDeL
 import { CLE_DU_SERVEUR, lignesDuPassage, lignesNeuves, remisesAFabriquer, serveurVivant, type EtatDuServeur } from '../../../../shared/assistant-passage-pur';
 import { reglagesDeGerardStore, reglagesLus, useReglagesDeGerard } from '../../../../shared/gerard';
 import { envoisStore, useEnvois } from '../equipe/data';
+import { noteLesDuesDuJour } from '../../../../shared/groupe-temoin';
 import { useAbonnesAuxNotifications } from '../equipe/useAudiences';
 import { todayISO, useBranchAppointmentsAvecEssais, useBranchClients, useServicesById } from './_shared';
 
@@ -142,6 +143,8 @@ export function useLePassageDeGerard(cerveau: CerveauDeGerard | null, plan: read
       const lignes = lignesDuPassage({ cerveau, plan, reglagesGerard: brut, maintenantMs: maintenant, branchId: branch.id, regles: REGLES_PAR_DEFAUT });
       envoisStore.set((prev) => [...prev, ...(lignesNeuves(lignes, new Set(prev.map((e) => e.id))) as unknown as typeof prev)]);
       reglagesDeGerardStore.set((prev) => ({ ...reglagesLus(prev), dernierPassage: aujourdhui }));
+      /* Le groupe témoin (audit B12) : les clientes dues du jour, comme le serveur. */
+      void noteLesDuesDuJour(cerveau, branch.id, brut);
     });
   }, [cerveau, plan, direction, brut, branch.id]);
 }

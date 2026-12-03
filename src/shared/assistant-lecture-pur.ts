@@ -34,6 +34,7 @@ import { heureHabituelle, placesDuJour } from '../apps/trone/routes/clients/rdv-
 import { CATEGORIE_VEKPE } from './catalogue-pur';
 import { telDuRdv } from './numero-a-prevenir-pur';
 import { attendUneReponse, derniersMessagesHorsService, dernieresRelancesDeFacture } from './dernier-message-pur';
+import { estDuTemoin } from './groupe-temoin-pur';
 import {
   GENRE_DIT, familleDuNom, joursCreux, plafondDeLaSemaine, reglagesLus, tracesDesEnvois,
   type ContexteDeGerard, type FamilleDeSoin, type FicheDeGerard, type Place, type RdvDeGerard, type Situation,
@@ -204,6 +205,8 @@ export function lisLAssistant(e: EntreesDeLAssistant): CerveauDeGerard {
       carteVivante: carteSurSaFiche.has(c.id),
       codesVivants: codesVivantsDe(codes, c.id, maintenantIso).length,
       jamais: rg.jamais[c.id] ?? [],
+      /* Le groupe témoin (3 décembre 2026, audit B12) : tiré par son identifiant, jamais posé. */
+      ...(estDuTemoin(c.id) ? { temoin: true } : {}),
       rdvs,
       traces: traces.get(c.id) ?? [],
       /* La date ATTENDUE : pour une cliente en retard, la Cadence reporte

@@ -45,6 +45,7 @@ import {
 import { useAutoConfig, useEnvois } from '../equipe/data';
 import { useBranchAppointments, useBranchClients } from './_shared';
 import { EnvoisAutomatiques } from './EnvoisAutomatiques';
+import { LeVraiEffet } from './LeVraiEffet';
 import type { PropsDUneVue } from './Gerard';
 
 /* ══ CE QUE ÇA RAPPORTE, VUE DE L'ASSISTANT MAISON · 27 octobre 2026, lot 3 ══
@@ -336,7 +337,7 @@ export default function CeQueCaRapporte({ cerveau, reglages, moi }: PropsDUneVue
 
       {/* LES QUATRE TUILES : encaissé, remise, Meta, le coût d'une venue. */}
       <div className="trc-am__tuiles">
-        <div className="trc-am__tuile trc-am__tuile--vert"><b>{francsDits(t.encaisseXof)}</b><span>encaissés après un message · {t.venuesGagnees} venue{t.venuesGagnees > 1 ? 's' : ''} gagnée{t.venuesGagnees > 1 ? 's' : ''}</span></div>
+        <div className="trc-am__tuile trc-am__tuile--vert"><b>{francsDits(t.encaisseXof)}</b><span>encaissés · {t.venuesGagnees} venue{t.venuesGagnees > 1 ? 's' : ''} après un message</span></div>
         <div className="trc-am__tuile trc-am__tuile--cuivre"><b>{francsDits(t.remiseXof)}</b><span>de remise accordée · {t.envoyes} message{t.envoyes > 1 ? 's' : ''} parti{t.envoyes > 1 ? 's' : ''}</span></div>
         <div className="trc-am__tuile trc-am__tuile--cuivre">
           <b>{t.coutMetaXof === null ? '·' : francsDits(t.coutMetaXof)}</b>
@@ -344,7 +345,7 @@ export default function CeQueCaRapporte({ cerveau, reglages, moi }: PropsDUneVue
         </div>
         <div className="trc-am__tuile">
           <b>{t.coutDUneVenue === null ? '·' : francsDits(t.coutDUneVenue)}</b>
-          <span>{t.coutDUneVenue === null ? (t.envoyes < ENVOIS_POUR_MESURER ? `le coût d’une venue · à mesurer, ${t.envoyes} sur ${ENVOIS_POUR_MESURER}` : 'le coût d’une venue · barème Meta non renseigné') : 'le coût d’une venue gagnée'}</span>
+          <span>{t.coutDUneVenue === null ? (t.envoyes < ENVOIS_POUR_MESURER ? `le coût d’une venue · à mesurer, ${t.envoyes} sur ${ENVOIS_POUR_MESURER}` : 'le coût d’une venue · barème Meta non renseigné') : 'le coût d’une venue après un message'}</span>
         </div>
       </div>
 
@@ -396,10 +397,13 @@ export default function CeQueCaRapporte({ cerveau, reglages, moi }: PropsDUneVue
           </div>
         )}
         <p className="trc-ger__doux">
-          Venue gagnée : un RDV pris dans les {JOURS_DE_REPONSE} jours après le message, honoré, encaissé ; une fois par cliente et par fenêtre. Sous {ENVOIS_POUR_MESURER} envois : « à mesurer », jamais un taux inventé.
+          Venue après un message : un RDV pris dans les {JOURS_DE_REPONSE} jours après le message, honoré, encaissé ; une fois par cliente et par fenêtre. Sans groupe témoin, elle compte aussi celles qui seraient venues de toute façon{direction ? ' : le vrai effet est juste en dessous' : ''}. Sous {ENVOIS_POUR_MESURER} envois : « à mesurer », jamais un taux inventé.
           {!compte.metaRenseigne ? ' Coût Meta : le barème par catégorie (mnd_tarifs_meta) n’est pas renseigné, rien n’est inventé ; il arrive au lot 4.' : ''}
         </p>
       </section>
+
+      {/* LE VRAI EFFET DES RELANCES (audit B12, 3 décembre 2026) : le groupe témoin, la direction seule. */}
+      {direction && <LeVraiEffet appts={appts} clients={clients} envois={envoisIci} aujourdhui={aujourdhui} />}
 
       <div className="trc-ger__deux trc-am__deux">
         {/* À QUI IL PEUT ÉCRIRE : la portée, et le premier chiffre à faire monter. */}
@@ -540,7 +544,7 @@ export default function CeQueCaRapporte({ cerveau, reglages, moi }: PropsDUneVue
                 <tr><td>Remises par semaine, tout compris</td><td className="d"><b>{reglages.remisesParSemaine}</b> · <b>{francsDits(reglages.plafondFrancs)}</b></td><td>jamais deux à la fois ; réglées dans Aujourd’hui</td></tr>
                 <tr><td>Saison des fêtes · Noël</td><td className="d"><b>{FETES_DU.replace('-', '/')}</b> au <b>{FETES_AU.replace('-', '/')}</b></td><td>le message de Noël du {NOEL_DU.replace('-', '/')} au {NOEL_AU.replace('-', '/')}, sans remise</td></tr>
                 <tr><td>Salle d’attente</td><td className="d"><b>{regles.salleMin}</b> min</td><td>heures calmes de {regles.calmeDe} h à {regles.calmeA} h (mnd_auto_config)</td></tr>
-                <tr><td>Verdict</td><td className="d"><b>{ENVOIS_POUR_MESURER}</b> envois</td><td>venue gagnée sous {JOURS_DE_REPONSE} jours ; utile si taux ≥ 10 % et rendement ≥ 3 ; à éteindre si 0 venue ou rendement sous 1</td></tr>
+                <tr><td>Verdict</td><td className="d"><b>{ENVOIS_POUR_MESURER}</b> envois</td><td>venue après un message sous {JOURS_DE_REPONSE} jours (sans témoin) ; utile si taux ≥ 10 % et rendement ≥ 3 ; à éteindre si 0 venue ou rendement sous 1</td></tr>
                 <tr><td>Situations éteintes</td><td className="d"><b>{reglages.eteintes.length}</b></td><td>{reglages.eteintes.length ? reglages.eteintes.map((g) => GENRE_DIT[g]).join(', ') : 'aucune'}</td></tr>
                 <tr><td>Signature</td><td className="d"><b>{SIGNATURE}</b></td><td>jamais de prix, jamais de civilité supposée ; à « c’est un robot ? », il ne nie pas</td></tr>
               </tbody>

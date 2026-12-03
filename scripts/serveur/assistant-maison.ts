@@ -28,6 +28,7 @@ import { CLE_DU_SERVEUR, lignesDuPassage, lignesNeuves, remisesAFabriquer, type 
 import { HEURE_DU_PASSAGE_A, HEURE_DU_PASSAGE_DE, planDuJour, reglagesLus } from '../../src/shared/gerard-pur';
 import { laPorteDAvance, ligneRetenueDAvance, litLesArretsEtLesPauses } from '../../src/shared/arret-d-avance-pur';
 import { memeCle, noteLeRefus } from '../../src/shared/cle-du-cron-pur';
+import { CLE_DU_TEMOIN, ajouteLesEligibles, documentDuTemoinLu, eligiblesDuJour, type EligibleDuTemoin } from '../../src/shared/groupe-temoin-pur';
 
 declare const Deno: {
   env: { get(nom: string): string | undefined };
@@ -44,7 +45,8 @@ declare const Deno: {
 /* 2026-11-18-b : refaite depuis ses sources après « deux têtes chez Team » (agenda-pur, 60603719) ; rien ne change pour elle : ses places se comptent sans maître (placesDuJour de rdv-fluide). */
 /* 2026-11-20-a : refaite depuis ses sources après « le petit service partage l'heure » (0240, bf81eb9b) et « une place par paire » (0242, 6a6920bb) : un rendez-vous d'une heure ou moins partage l'heure et UNE place avec un voisin. */
 /* 2026-12-01-a : refaite depuis ses sources après « une seule règle de pose au comptoir » (audit A5) : placesDuJour (rdv-fluide) passe par le juge de la fenêtre (la-regle-de-pose-pur) ; sans maître donné, ce sont les mêmes places qu'avant (les fauteuils seuls, prouvé contre creneauxLibres par verifie-une-seule-regle-de-pose). */
-const VERSION = '2026-12-01-a';
+/* 2026-12-01-b : le groupe témoin (audit B12, 3 décembre 2026) : une cliente sur dix, tirée par l'empreinte de son identifiant (groupe-temoin-pur), ne reçoit plus aucune relance (en retard, une seule venue, endormie, jour creux) ; au passage du matin, les clientes dues des deux groupes sont notées dans mnd_groupe_temoin (des identifiants seulement), pour mesurer le vrai effet des relances. */
+const VERSION = '2026-12-01-b';
 
 type Ligne = { id: string; branch_id?: string | null; data: Record<string, unknown> };
 // deno-lint-ignore no-explicit-any
@@ -154,6 +156,9 @@ async function passage(sb: Base, maintenantMs: number, reglagesGerard: unknown):
   };
   let deposees = 0; let plan = 0;
   const erreurs: string[] = [];
+  /* LE GROUPE TÉMOIN (audit B12) : les clientes dues aujourd'hui, par branche, des deux groupes. */
+  const dues = new Map<string, EligibleDuTemoin[]>();
+  const rg = reglagesLus(reglagesGerard as Parameters<typeof reglagesLus>[0]);
   for (const b of d<{ id: string; seats?: number }>(branches)) {
     const cerveau = lisLAssistant({
       aujourdhui, maintenantMs, branche: { id: b.id, seats: b.seats },
@@ -165,6 +170,7 @@ async function passage(sb: Base, maintenantMs: number, reglagesGerard: unknown):
     });
     const leurPlan = planDuJour(cerveau.fiches, cerveau.ctx);
     plan += leurPlan.length;
+    dues.set(b.id, eligiblesDuJour(cerveau.fiches, cerveau.ctx, rg));
     const neuves = lignesNeuves(lignesDuPassage({ cerveau, plan: leurPlan, reglagesGerard, maintenantMs, branchId: b.id, regles }), existantes)
       .map((l) => retenueSiArretee(l as unknown as Record<string, unknown>) as unknown as typeof l);
     if (neuves.length === 0) continue;
@@ -173,7 +179,24 @@ async function passage(sb: Base, maintenantMs: number, reglagesGerard: unknown):
     if (error) erreurs.push(`envois : ${error.message}`);
     else { deposees += neuves.length; for (const l of neuves) existantes.add(l.id); }
   }
+  /* LES CLIENTES DUES, NOTÉES UNE FOIS (audit B12). Une panne ici ne refait
+     pas le passage : la journée manque aux deux groupes à la fois, l'écran
+     compte les jours notés. */
+  const temoin = await noteLesDues(sb, aujourdhui, dues);
+  if (temoin) console.error('assistant-maison: groupe témoin', temoin);
   return { deposees, plan, erreurs };
+}
+
+/** LE GROUPE TÉMOIN : les clientes dues du jour ajoutées au document, relu juste avant (un seul passage par jour). */
+async function noteLesDues(sb: Base, aujourdhui: string, dues: ReadonlyMap<string, EligibleDuTemoin[]>): Promise<string | null> {
+  try {
+    let doc = documentDuTemoinLu(await document<unknown>(sb, CLE_DU_TEMOIN));
+    for (const [branchId, liste] of dues) doc = ajouteLesEligibles(doc, branchId, aujourdhui, liste);
+    const { error } = await sb.from('documents').upsert({ key: CLE_DU_TEMOIN, data: doc });
+    return error ? error.message : null;
+  } catch (e) {
+    return String((e as Error)?.message ?? e).slice(0, 200);
+  }
 }
 
 Deno.serve(async (req) => {

@@ -24,6 +24,7 @@ import {
   type EtatDuLundi, type GesteDuLundi, type LigneDuLundi, type ListeDuLundi, type RaisonHors, type RdvDuRetour, type Retour,
 } from '../../../../shared/les-dix-du-lundi-pur';
 import { lesDixDuLundiStore, useLesDixDuLundi } from '../../../../shared/les-dix-du-lundi';
+import { TEMOIN_DIT } from '../../../../shared/groupe-temoin-pur';
 import type { Appointment } from '../../../../shared/agenda';
 import { envoisStore, useAutoConfig } from '../equipe/data';
 import { useEntreesDeLAssistant } from './gerard-donnees';
@@ -133,6 +134,8 @@ export default function LesDixDuLundi({ reglages, moi }: PropsDUneVue) {
     const choix = choisisLesDix(candidates, { aujourdhui: jour, eteintes: cerveau.ctx.eteintes, ecartees: ecarteesParLesListes(doc, branch.id, jour), reserveDe });
     lesDixDuLundiStore.set((prev) => figeLaListe(documentDuLundiLu(prev), {
       branchId: branch.id, semaine, lundi, figeeLe: new Date().toISOString(), lignes: choix.lignes, vivier: choix.vivier, hors: choix.hors,
+      /* Le groupe témoin (audit B12) : celles qui auraient été des dix, pour la mesure du vrai effet. */
+      avecTemoin: true, temoins: choix.temoins,
     }));
   }, [pret, abonnementsLus, liste, entrees.clients, ficheDe, rdvsDe, encaisse, jour, cerveau.ctx.eteintes, doc, branch.id, semaine, lundi, reserveDe]);
 
@@ -332,7 +335,7 @@ function etatCourt(e: EtatDuLundi, retour: Retour | null, currency: string, acti
   if (e.etat === 'injoignable') return 'Pas joignable';
   if (e.etat === 'plus-tard') return e.geste.quoi === 'plus-tard' ? `Plus tard · ${dateCourte(e.geste.jusquau)}` : 'Plus tard';
   if (e.etat === 'a-repris') return e.suggere ? `Suggestion posée · ${dateCourte(e.date)}` : `Revenue seule · ${dateCourte(e.date)}`;
-  if (e.etat === 'tue') return 'En attente';
+  if (e.etat === 'tue') return e.raison === 'temoin' ? TEMOIN_DIT : 'En attente';
   return '';
 }
 

@@ -353,6 +353,9 @@ export type FicheDeGerard = {
   codesVivants?: number;
   /** « Jamais pour elle » : les situations qu'il ne lui écrit plus (`mnd_gerard.jamais`). */
   jamais?: readonly GenreDeMessage[];
+  /** LE GROUPE TÉMOIN (3 décembre 2026, audit B12, `groupe-temoin-pur`) : une
+      cliente sur dix, tirée par son identifiant, ne reçoit aucune relance. */
+  temoin?: boolean;
   rdvs: RdvDeGerard[];
   traces: TraceDeGerard[];
   /** SON RITUEL HABITUEL (18 novembre 2026, l'agent des rendez-vous, lot 3) :
@@ -558,7 +561,8 @@ const derniereTrace = (f: FicheDeGerard, genres: readonly GenreDeMessage[]): str
   return t.length ? t[t.length - 1].quand.slice(0, 10) : undefined;
 };
 const TOUS_SAUF_GARDER: GenreDeMessage[] = ['anniversaire', 'combiner', 'envie', 'creux', 'noel', 'retard', 'une-venue', 'endormie'];
-const RELANCES: GenreDeMessage[] = ['retard', 'une-venue', 'endormie', 'creux'];
+/** LES RELANCES : celles qu'une cliente du groupe témoin ne reçoit jamais (audit B12). */
+export const RELANCES: readonly GenreDeMessage[] = ['retard', 'une-venue', 'endormie', 'creux'];
 
 /** PAR OÙ LUI ÉCRIRE : Ma Couronne d'abord (gratuite, et elle part seule
     dès aujourd'hui), sinon WhatsApp ; une sollicitation sur WhatsApp
@@ -699,6 +703,9 @@ export function situationDuJour(f: FicheDeGerard, ctx: ContexteDeGerard): Situat
   const fait =(genre: GenreDeMessage, modele: CleDeModele, variables: string[], pourquoi: [string, string][], extra: Partial<Situation> = {}): Situation | null => {
     /* Éteinte par la direction, ou « jamais pour elle » : il se tait. */
     if (ctx.eteintes?.includes(genre) || f.jamais?.includes(genre)) return null;
+    /* LE GROUPE TÉMOIN (3 décembre 2026, audit B12) : aucune relance ; un
+       jour creux du fil retombe sur l'envie, tout le reste part comme avant. */
+    if (f.temoin && RELANCES.includes(genre)) return null;
     const canal = canalDe(f, genre);
     if (!canal) return null;
     const main = canal === 'whatsapp' && aLaMainSeulement(f, genre);

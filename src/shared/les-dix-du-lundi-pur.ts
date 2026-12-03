@@ -138,11 +138,15 @@ export type LigneDuLundi = {
   /** Ce qu'elle avait réglé à la Maison, toutes venues, le jour où la liste s'est figée. */
   apporteXof: number;
   geste?: GesteDuLundi;
+  /** ENTRÉE À LA PLACE D'UNE CLIENTE DU GROUPE TÉMOIN (3 décembre 2026, audit
+      B12) : sans le témoin, elle n'aurait pas été des dix ; la mesure du vrai
+      effet la laisse de côté (même rang des deux côtés). */
+  remplacante?: boolean;
 };
 export type RaisonHors =
   | 'essai' | 'archivee' | 'diaspora' | 'passage-pose' | 'locks' | 'enfant' | 'a-reprogrammer' | 'stop' | 'jamais' | 'eteinte'
   | 'silence' | 'recemment' | 'plafond' | 'plus-tard' | 'injoignable' | 'pas-en-retard' | 'endormie-assez' | 'refus' | 'numero-en-stop'
-  | 'sans-canal' | 'hors-des-dix';
+  | 'sans-canal' | 'hors-des-dix' | 'temoin';
 export const RAISON_HORS_DITE: Record<RaisonHors, string> = {
   essai: 'fiche d’essai', archivee: 'archivée', diaspora: 'de la diaspora (la saison de la diaspora)', 'passage-pose': '« de passage » posé à la main',
   locks: 'locks défaits', enfant: 'enfant d’un foyer (le parent payeur reçoit)', 'a-reprogrammer': 'un rendez-vous à reprogrammer l’attend déjà',
@@ -154,6 +158,7 @@ export const RAISON_HORS_DITE: Record<RaisonHors, string> = {
   'numero-en-stop': 'endormie sans accord dont le numéro a dit STOP sur une autre fiche',
   'sans-canal': 'rien ne peut lui parvenir (ni Ma Couronne ni numéro)',
   'hors-des-dix': 'au-delà des dix',
+  temoin: 'groupe témoin : aucune relance, pour mesurer ce que les relances font vraiment revenir',
 };
 /** LE MOT DE LA LIGNE, à côté du motif (1er décembre 2026) : elle n'a pas
     donné son accord des nouvelles, le message part à la main seulement. */
@@ -169,6 +174,11 @@ export type ListeDuLundi = {
   vivier: number;
   /** Les glissées restées dehors, par raison. */
   hors: Partial<Record<RaisonHors, number>>;
+  /** LE GROUPE TÉMOIN (3 décembre 2026, audit B12) : la liste a été figée sous
+      le tirage ; `temoins`, celles du témoin qui, sans lui, auraient été des
+      dix (leur ligne telle qu'elle aurait été, sans geste possible). */
+  avecTemoin?: boolean;
+  temoins?: LigneDuLundi[];
 };
 export type DocumentDuLundi = { listes: Record<string, ListeDuLundi> };
 export const DOCUMENT_DU_LUNDI_VIDE: DocumentDuLundi = { listes: {} };
@@ -186,6 +196,22 @@ function gesteLu(g: unknown): GesteDuLundi | undefined {
   if (x.quoi === 'plus-tard') return { quoi: 'plus-tard', le: x.le, par, jusquau: estUnJour(x.jusquau) ? x.jusquau.slice(0, 10) : plusJours(x.le.slice(0, 10), PLUS_TARD_JOURS) };
   return undefined;
 }
+/** Les lignes d'une liste, lues sans confiance ; une ligne du témoin n'a jamais de geste. */
+function lignesLues(brutes: readonly unknown[], avecGeste: boolean): LigneDuLundi[] {
+  const lignes: LigneDuLundi[] = [];
+  for (const brute of brutes) {
+    const y = brute as Partial<LigneDuLundi> | null;
+    if (!y || typeof y.clientId !== 'string' || !MOTIFS.has(String(y.motif)) || lignes.some((z) => z.clientId === y.clientId)) continue;
+    const geste = avecGeste ? gesteLu(y.geste) : undefined;
+    lignes.push({
+      clientId: y.clientId, motif: y.motif as MotifDuLundi, derniereVenue: estUnJour(y.derniereVenue) ? y.derniereVenue.slice(0, 10) : '',
+      venues: Number(y.venues) || 0, apporteXof: Math.max(0, Math.round(Number(y.apporteXof) || 0)), ...(geste ? { geste } : {}),
+      ...(avecGeste && y.remplacante === true ? { remplacante: true } : {}),
+    });
+  }
+  return lignes;
+}
+
 /** Le document tel qu'il descend, lu sans confiance : une liste abîmée ne casse rien. */
 export function documentDuLundiLu(brut: unknown): DocumentDuLundi {
   const listes = (brut as { listes?: unknown } | null | undefined)?.listes;
@@ -194,19 +220,12 @@ export function documentDuLundiLu(brut: unknown): DocumentDuLundi {
   for (const [cle, l] of Object.entries(listes as Record<string, unknown>)) {
     const x = l as Partial<ListeDuLundi> | null;
     if (!x || typeof x.branchId !== 'string' || typeof x.semaine !== 'string' || !Array.isArray(x.lignes)) continue;
-    const lignes: LigneDuLundi[] = [];
-    for (const brute of x.lignes as unknown[]) {
-      const y = brute as Partial<LigneDuLundi> | null;
-      if (!y || typeof y.clientId !== 'string' || !MOTIFS.has(String(y.motif)) || lignes.some((z) => z.clientId === y.clientId)) continue;
-      const geste = gesteLu(y.geste);
-      lignes.push({
-        clientId: y.clientId, motif: y.motif as MotifDuLundi, derniereVenue: estUnJour(y.derniereVenue) ? y.derniereVenue.slice(0, 10) : '',
-        venues: Number(y.venues) || 0, apporteXof: Math.max(0, Math.round(Number(y.apporteXof) || 0)), ...(geste ? { geste } : {}),
-      });
-    }
+    const lignes = lignesLues(x.lignes as unknown[], true);
+    const temoins = x.avecTemoin === true && Array.isArray(x.temoins) ? lignesLues(x.temoins as unknown[], false) : [];
     out[cle] = {
       branchId: x.branchId, semaine: x.semaine, lundi: estUnJour(x.lundi) ? x.lundi.slice(0, 10) : '', figeeLe: estUnJour(x.figeeLe) && Number.isFinite(Date.parse(x.figeeLe)) ? x.figeeLe : '',
       lignes: lignes.slice(0, DIX), vivier: Number(x.vivier) || 0, hors: x.hors && typeof x.hors === 'object' ? x.hors : {},
+      ...(x.avecTemoin === true ? { avecTemoin: true, temoins: temoins.slice(0, DIX) } : {}),
     };
   }
   return { listes: out };
@@ -217,7 +236,7 @@ export function documentDuLundiLu(brut: unknown): DocumentDuLundi {
 export function figeLaListe(doc: DocumentDuLundi, liste: ListeDuLundi): DocumentDuLundi {
   const cle = cleDeLaListe(liste.branchId, liste.semaine);
   if (doc.listes[cle]) return doc;
-  return { listes: { ...doc.listes, [cle]: { ...liste, lignes: liste.lignes.slice(0, DIX) } } };
+  return { listes: { ...doc.listes, [cle]: { ...liste, lignes: liste.lignes.slice(0, DIX), ...(liste.temoins ? { temoins: liste.temoins.slice(0, DIX) } : {}) } } };
 }
 
 /** UN GESTE SUR UNE LIGNE. « Envoyé » est définitif : le message est parti,
@@ -291,7 +310,7 @@ export type MarquesDeLaFiche = {
   aReprogrammer?: boolean;
 };
 export type CandidateDuLundi = { fiche: FicheDeGerard; marques: MarquesDeLaFiche; apporteXof: number };
-export type Retenue = { clientId: string; motif: MotifDuLundi; derniereVenue: string; sansVenir: number; venues: number; apporteXof: number; score: number };
+export type Retenue = { clientId: string; motif: MotifDuLundi; derniereVenue: string; sansVenir: number; venues: number; apporteXof: number; score: number; temoin?: boolean };
 export type JugementDuLundi = { dans: true; retenue: Retenue } | { dans: false; raison: RaisonHors };
 export type OptionsDuLundi = {
   aujourdhui: string;
@@ -423,16 +442,34 @@ export function jugeLaCandidate(c: CandidateDuLundi, o: OptionsDuLundi): Jugemen
   const tait = cequiLaTait(f, motif, o);
   if (tait) return non(tait);
   const venues = venuesDe(f);
-  return { dans: true, retenue: { clientId: f.id, motif, derniereVenue: g.derniere, sansVenir: g.sansVenir, venues, apporteXof: Math.max(0, Math.round(c.apporteXof)), score: scoreDuLundi(c.apporteXof, g.sansVenir) } };
+  return { dans: true, retenue: { clientId: f.id, motif, derniereVenue: g.derniere, sansVenir: g.sansVenir, venues, apporteXof: Math.max(0, Math.round(c.apporteXof)), score: scoreDuLundi(c.apporteXof, g.sansVenir), ...(f.temoin ? { temoin: true } : {}) } };
 }
 
 const avant = (a: Retenue, b: Retenue): number =>
   b.score - a.score || b.venues - a.venues || a.sansVenir - b.sansVenir || a.clientId.localeCompare(b.clientId);
 
-/** LES DIX : le rang, et QUATRE places au plus gardées aux clientes d'une
-    seule venue ; une place qu'elles ne prennent pas revient aux autres, et
-    inversement. Rendues dans l'ordre du rang. */
-export function choisisLesDix(candidates: readonly CandidateDuLundi[], o: OptionsDuLundi): { lignes: LigneDuLundi[]; vivier: number; hors: Partial<Record<RaisonHors, number>> } {
+/** LA COUPE À DIX : le rang, et QUATRE places au plus gardées aux clientes
+    d'une seule venue ; une place qu'elles ne prennent pas revient aux autres,
+    et inversement. Rendues dans l'ordre du rang. */
+function coupeADix(dans: readonly Retenue[]): Retenue[] {
+  const une = dans.filter((r) => r.venues === 1);
+  const autres = dans.filter((r) => r.venues !== 1);
+  const gardees = une.slice(0, PLACES_DES_UNE_VENUE);
+  const choisies = [...gardees, ...autres.slice(0, DIX - gardees.length)];
+  for (const r of [...une.slice(gardees.length), ...autres]) {
+    if (choisies.length >= DIX) break;
+    if (!choisies.includes(r)) choisies.push(r);
+  }
+  return choisies.sort(avant);
+}
+const ligneDeLaRetenue = (r: Retenue): LigneDuLundi => ({ clientId: r.clientId, motif: r.motif, derniereVenue: r.derniereVenue, venues: r.venues, apporteXof: r.apporteXof });
+
+/** LES DIX. LE GROUPE TÉMOIN (3 décembre 2026, audit B12) n'y entre jamais :
+    la coupe se fait d'abord avec lui (`temoins` : celles du témoin qui
+    auraient été des dix), puis sans lui ; une cliente entrée à la place
+    d'une témoin porte `remplacante`. Le témoin compte dans `hors`, raison
+    `temoin`, et sort du vivier. */
+export function choisisLesDix(candidates: readonly CandidateDuLundi[], o: OptionsDuLundi): { lignes: LigneDuLundi[]; vivier: number; hors: Partial<Record<RaisonHors, number>>; temoins: LigneDuLundi[] } {
   const hors: Partial<Record<RaisonHors, number>> = {};
   const dans: Retenue[] = [];
   for (const c of candidates) {
@@ -442,21 +479,18 @@ export function choisisLesDix(candidates: readonly CandidateDuLundi[], o: Option
     else hors[j.raison] = (hors[j.raison] ?? 0) + 1;
   }
   dans.sort(avant);
-  const une = dans.filter((r) => r.venues === 1);
-  const autres = dans.filter((r) => r.venues !== 1);
-  const gardees = une.slice(0, PLACES_DES_UNE_VENUE);
-  const choisies = [...gardees, ...autres.slice(0, DIX - gardees.length)];
-  for (const r of [...une.slice(gardees.length), ...autres]) {
-    if (choisies.length >= DIX) break;
-    if (!choisies.includes(r)) choisies.push(r);
-  }
-  choisies.sort(avant);
-  const restees = dans.length - choisies.length;
+  const brutes = coupeADix(dans);
+  const sansLeTemoin = dans.filter((r) => !r.temoin);
+  const choisies = coupeADix(sansLeTemoin);
+  const auTemoin = dans.length - sansLeTemoin.length;
+  if (auTemoin > 0) hors.temoin = auTemoin;
+  const restees = sansLeTemoin.length - choisies.length;
   if (restees > 0) hors['hors-des-dix'] = restees;
   return {
-    lignes: choisies.map((r) => ({ clientId: r.clientId, motif: r.motif, derniereVenue: r.derniereVenue, venues: r.venues, apporteXof: r.apporteXof })),
-    vivier: dans.length,
+    lignes: choisies.map((r) => ({ ...ligneDeLaRetenue(r), ...(brutes.includes(r) ? {} : { remplacante: true }) })),
+    vivier: sansLeTemoin.length,
     hors,
+    temoins: brutes.filter((r) => r.temoin).map(ligneDeLaRetenue),
   };
 }
 
@@ -471,7 +505,8 @@ export function situationDuLundi(f: FicheDeGerard, motif: MotifDuLundi, ctx: { a
   const A = ctx.aujourdhui;
   const s0 = derniereVenue(f, A);
   const canal = canalDuLundi(f, motif, ctx.reserveDe);
-  if (!s0 || !canal) return null;
+  /* Le groupe témoin (audit B12) : jamais une relance, pas même figée avant le tirage. */
+  if (!s0 || !canal || f.temoin) return null;
   const modele = MODELE_DU_MOTIF[motif];
   let variables: string[];
   let extra: Partial<Situation> = {};
@@ -545,6 +580,8 @@ export function etatDeLaLigne(l: LigneDuLundi, f: FicheDeGerard | undefined, o: 
      Aujourd'hui tait aussi la ligne ; elle se dit « suggestion », pas « revenue seule ». */
   if (r?.suggere) return { etat: 'a-repris', date: r.date, suggere: true };
   if (r) return { etat: 'a-repris', date: r.date };
+  /* LE GROUPE TÉMOIN (3 décembre 2026, audit B12) : une ligne figée avant le tirage se tait, sans y voir une panne. */
+  if (f.temoin) return { etat: 'tue', raison: 'temoin', dit: `${RAISON_HORS_DITE.temoin[0].toUpperCase()}${RAISON_HORS_DITE.temoin.slice(1)}.` };
   const tait = cequiLaTait(f, l.motif, o);
   if (tait) {
     const derniere = [derniereDe(f, null), f.dernierMessageHorsService?.slice(0, 10)].filter((x): x is string => !!x).sort().pop();

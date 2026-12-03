@@ -1078,6 +1078,7 @@ function situationDuJour(f, ctx) {
   const sollicitable = !f.ecartee && !f.enfantDuFoyer;
   const fait = (genre, modele, variables, pourquoi, extra = {}) => {
     if (ctx.eteintes?.includes(genre) || f.jamais?.includes(genre)) return null;
+    if (f.temoin && RELANCES.includes(genre)) return null;
     const canal = canalDe(f, genre);
     if (!canal) return null;
     const main = canal === "whatsapp" && aLaMainSeulement(f, genre);
@@ -1329,6 +1330,130 @@ function tracesDesEnvois(envois) {
   return m;
 }
 
+// src/shared/groupe-temoin-pur.ts
+var PART_DU_TEMOIN = 10;
+var SEL_DU_TEMOIN = "mnd-temoin-des-relances";
+var DECALAGES_DU_MD5 = [7, 12, 17, 22, 5, 9, 14, 20, 4, 11, 16, 23, 6, 10, 15, 21];
+var CONSTANTES_DU_MD5 = Array.from({ length: 64 }, (_, i) => Math.floor(Math.abs(Math.sin(i + 1)) * 4294967296) >>> 0);
+function md5Hex(texte) {
+  const octets = new TextEncoder().encode(texte);
+  const n = octets.length;
+  const mots = new Uint32Array(((n + 8 >>> 6) + 1) * 16);
+  for (let i = 0; i < n; i++) mots[i >>> 2] |= octets[i] << i % 4 * 8;
+  mots[n >>> 2] |= 128 << n % 4 * 8;
+  mots[mots.length - 2] = n * 8 >>> 0;
+  mots[mots.length - 1] = Math.floor(n / 536870912) >>> 0;
+  let a2 = 1732584193;
+  let b = 4023233417;
+  let c = 2562383102;
+  let d = 271733878;
+  for (let bloc = 0; bloc < mots.length; bloc += 16) {
+    let aa = a2;
+    let bb = b;
+    let cc = c;
+    let dd = d;
+    for (let j = 0; j < 64; j++) {
+      let f;
+      let g;
+      if (j < 16) {
+        f = bb & cc | ~bb & dd;
+        g = j;
+      } else if (j < 32) {
+        f = dd & bb | ~dd & cc;
+        g = (5 * j + 1) % 16;
+      } else if (j < 48) {
+        f = bb ^ cc ^ dd;
+        g = (3 * j + 5) % 16;
+      } else {
+        f = cc ^ (bb | ~dd);
+        g = 7 * j % 16;
+      }
+      const s = DECALAGES_DU_MD5[(j >>> 4) * 4 + j % 4];
+      const x = aa + f + CONSTANTES_DU_MD5[j] + mots[bloc + g] | 0;
+      aa = dd;
+      dd = cc;
+      cc = bb;
+      bb = bb + (x << s | x >>> 32 - s) | 0;
+    }
+    a2 = a2 + aa | 0;
+    b = b + bb | 0;
+    c = c + cc | 0;
+    d = d + dd | 0;
+  }
+  let hex = "";
+  for (const v of [a2, b, c, d]) for (let k = 0; k < 4; k++) hex += (v >>> k * 8 & 255).toString(16).padStart(2, "0");
+  return hex;
+}
+function rangDuTemoin(clientId) {
+  return parseInt(md5Hex(`${SEL_DU_TEMOIN}:${clientId}`).slice(0, 8), 16) % PART_DU_TEMOIN;
+}
+function estDuTemoin(clientId) {
+  const id = typeof clientId === "string" ? clientId : "";
+  return id !== "" && rangDuTemoin(id) === 0;
+}
+var CLE_DU_TEMOIN = "mnd_groupe_temoin";
+var JOUR = /^\d{4}-\d{2}-\d{2}$/;
+var MOTIFS = /* @__PURE__ */ new Set(["retard", "une-venue", "endormie"]);
+var VOIES = /* @__PURE__ */ new Set(["couronne", "meta", "main"]);
+function documentDuTemoinLu(brut) {
+  const x = brut;
+  const branches = {};
+  if (x && x.branches && typeof x.branches === "object") {
+    for (const [id, b] of Object.entries(x.branches)) {
+      const y = b;
+      if (!y || typeof y !== "object") continue;
+      const jours = Array.isArray(y.jours) ? [...new Set(y.jours.filter((j) => typeof j === "string" && JOUR.test(j)))].sort() : [];
+      const eligibles = [];
+      for (const e of Array.isArray(y.eligibles) ? y.eligibles : []) {
+        const z = e;
+        if (!z || typeof z.c !== "string" || !z.c || typeof z.le !== "string" || !JOUR.test(z.le) || !MOTIFS.has(String(z.m))) continue;
+        if (!RELANCES.includes(String(z.g))) continue;
+        eligibles.push({ c: z.c, t: z.t === true, m: z.m, g: z.g, le: z.le, v: VOIES.has(String(z.v)) ? z.v : "main" });
+      }
+      branches[id] = { jours, eligibles };
+    }
+  }
+  return { ...x && typeof x.depuis === "string" && JOUR.test(x.depuis) ? { depuis: x.depuis } : {}, branches };
+}
+function motifDeLaRelance(f, aujourdhui, genre) {
+  if (genre === "retard" || genre === "une-venue" || genre === "endormie") return genre;
+  if (genre !== "creux") return null;
+  const s0 = derniereVenue(f, aujourdhui);
+  const c = dateDeCadence(f, aujourdhui);
+  const venues = f.rdvs.filter((r) => r.venu).length;
+  const dansLeFil = !!s0 && !!c && aujourdhui > s0 && aujourdhui <= c.iso && (c.posee || venues >= 2);
+  return dansLeFil ? null : "retard";
+}
+function eligiblesDuJour(fiches, ctx, reglages) {
+  const out = [];
+  for (const f of fiches) {
+    const s = situationDuJour(f.temoin ? { ...f, temoin: false } : f, ctx);
+    if (!s || !RELANCES.includes(s.genre)) continue;
+    const m = motifDeLaRelance(f, ctx.aujourdhui, s.genre);
+    if (!m) continue;
+    out.push({ c: f.id, t: f.temoin === true, m, g: s.genre, le: ctx.aujourdhui, v: s.canal === "couronne" ? "couronne" : partSeule(s, reglages) ? "meta" : "main" });
+  }
+  return out;
+}
+function ajouteLesEligibles(doc, branchId, jour, eligibles) {
+  const avant = doc.branches[branchId] ?? { jours: [], eligibles: [] };
+  const liste = [...avant.eligibles];
+  for (const e of eligibles) {
+    if (e.le !== jour) continue;
+    const siennes = liste.filter((x) => x.c === e.c);
+    const derniere = siennes.reduce((d, x) => x.le > d ? x.le : d, "");
+    if (derniere && (derniere >= jour || ecartJours(derniere, jour) < intervalleDesRelances(jour))) continue;
+    if (e.m === "endormie") {
+      const endormies = siennes.filter((x) => x.m === "endormie").map((x) => x.le).sort();
+      if (endormies.length >= ENDORMIE_FOIS_MAX) continue;
+      if (endormies.length && ecartJours(endormies[endormies.length - 1], jour) < ENDORMIE_ECART) continue;
+    }
+    liste.push(e);
+  }
+  const jours = avant.jours.includes(jour) ? avant.jours : [...avant.jours, jour].sort();
+  return { depuis: doc.depuis && doc.depuis <= jour ? doc.depuis : jour, branches: { ...doc.branches, [branchId]: { jours, eligibles: liste } } };
+}
+
 // src/shared/assistant-lecture-pur.ts
 var NOM_DE_LA_FAMILLE = {
   resserrage: "resserrage des racines",
@@ -1450,6 +1575,8 @@ function lisLAssistant(e) {
       carteVivante: carteSurSaFiche.has(c.id),
       codesVivants: codesVivantsDe(codes, c.id, maintenantIso).length,
       jamais: rg.jamais[c.id] ?? [],
+      /* Le groupe témoin (3 décembre 2026, audit B12) : tiré par son identifiant, jamais posé. */
+      ...estDuTemoin(c.id) ? { temoin: true } : {},
       rdvs,
       traces: traces.get(c.id) ?? [],
       /* La date ATTENDUE : pour une cliente en retard, la Cadence reporte
@@ -1713,7 +1840,7 @@ var noteLeRefus = (porte, attendue, recue) => {
 };
 
 // scripts/serveur/assistant-maison.ts
-var VERSION = "2026-12-01-a";
+var VERSION = "2026-12-01-b";
 var json = (corps, status = 200) => new Response(JSON.stringify(corps), { status, headers: { "content-type": "application/json" } });
 var jourDuSalon = (ms) => new Date(ms + 36e5).toISOString().slice(0, 10);
 var heureDuSalon2 = (ms) => {
@@ -1819,6 +1946,8 @@ async function passage(sb, maintenantMs, reglagesGerard) {
   let deposees = 0;
   let plan = 0;
   const erreurs = [];
+  const dues = /* @__PURE__ */ new Map();
+  const rg = reglagesLus(reglagesGerard);
   for (const b of d(branches)) {
     const cerveau = lisLAssistant({
       aujourdhui,
@@ -1841,6 +1970,7 @@ async function passage(sb, maintenantMs, reglagesGerard) {
     });
     const leurPlan = planDuJour(cerveau.fiches, cerveau.ctx);
     plan += leurPlan.length;
+    dues.set(b.id, eligiblesDuJour(cerveau.fiches, cerveau.ctx, rg));
     const neuves = lignesNeuves(lignesDuPassage({ cerveau, plan: leurPlan, reglagesGerard, maintenantMs, branchId: b.id, regles }), existantes).map((l) => retenueSiArretee(l));
     if (neuves.length === 0) continue;
     const { error } = await sb.from("envois").upsert(neuves.map((l) => ({ id: l.id, branch_id: l.branchId, data: l })), { onConflict: "id", ignoreDuplicates: true });
@@ -1850,7 +1980,19 @@ async function passage(sb, maintenantMs, reglagesGerard) {
       for (const l of neuves) existantes.add(l.id);
     }
   }
+  const temoin = await noteLesDues(sb, aujourdhui, dues);
+  if (temoin) console.error("assistant-maison: groupe témoin", temoin);
   return { deposees, plan, erreurs };
+}
+async function noteLesDues(sb, aujourdhui, dues) {
+  try {
+    let doc = documentDuTemoinLu(await document(sb, CLE_DU_TEMOIN));
+    for (const [branchId, liste] of dues) doc = ajouteLesEligibles(doc, branchId, aujourdhui, liste);
+    const { error } = await sb.from("documents").upsert({ key: CLE_DU_TEMOIN, data: doc });
+    return error ? error.message : null;
+  } catch (e) {
+    return String(e?.message ?? e).slice(0, 200);
+  }
 }
 Deno.serve(async (req) => {
   if (req.method === "GET") return json({ fonction: "assistant-maison", version: VERSION });

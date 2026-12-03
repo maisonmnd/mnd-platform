@@ -8,7 +8,10 @@
      · VENUE GAGNÉE = un rendez-vous PRIS (`creeLe`) dans les 14 jours après
        le départ du message, honoré, encaissé ; une venue n'est gagnée qu'une
        fois, au premier message de la fenêtre (même règle que
-       `resultatDeLaCampagne` et `mesureDesEnvois`) ;
+       `resultatDeLaCampagne` et `mesureDesEnvois`). Elle se dit, depuis le
+       3 décembre 2026 (audit B12), « venue après un message » : sans groupe
+       témoin, elle compte aussi celles qui seraient venues de toute façon ;
+       le vrai effet des relances est dans `le-vrai-effet-pur` ;
      · VERDICT à partir de 20 envois seulement : utile si taux ≥ 10 % et
        rendement ≥ 3 ; à éteindre si 0 venue ou rendement < 1 ; à regarder
        sinon ; sous 20, « à mesurer : n sur 20 », jamais un taux inventé ;
@@ -334,12 +337,16 @@ export const francsDits = (n: number): string => `${String(Math.round(Math.abs(n
 const virgule = (x: number): string => x.toFixed(1).replace('.', ',');
 
 /** LA PHRASE DE VERDICT, de forme fixe, jamais un chiffre à la main :
-    « 148 messages, 23 venues gagnées, 774 000 F encaissés pour 117 000 F de
+    « 148 messages, 23 venues après un message, 774 000 F encaissés pour 117 000 F de
     remise : rendement 6,6, coût d'une venue 6 300 F ». Ce qui ne se mesure
     pas encore le dit, à la même place. */
 export function phraseDuVerdict(t: Pick<LigneDuCompte, 'envoyes' | 'venuesGagnees' | 'encaisseXof' | 'remiseXof' | 'rendement' | 'coutDUneVenue' | 'coutMetaXof'>): string {
   const messages = `${t.envoyes} message${t.envoyes > 1 ? 's' : ''}`;
-  const venues = `${t.venuesGagnees} venue${t.venuesGagnees > 1 ? 's' : ''} gagnée${t.venuesGagnees > 1 ? 's' : ''}`;
+  /* « VENUES APRÈS UN MESSAGE » (3 décembre 2026, audit B12) : sans groupe
+     témoin, ce chiffre compte aussi celles qui seraient venues de toute
+     façon ; il garde sa place, sous son vrai nom. Le vrai effet des
+     relances se lit à côté (`le-vrai-effet-pur`). */
+  const venues = `${t.venuesGagnees} venue${t.venuesGagnees > 1 ? 's' : ''} après un message`;
   const rendement = t.rendement === null
     ? (t.envoyes < ENVOIS_POUR_MESURER ? `rendement à mesurer (${t.envoyes} sur ${ENVOIS_POUR_MESURER})` : 'rendement sans remise')
     : `rendement ${virgule(t.rendement)}`;
