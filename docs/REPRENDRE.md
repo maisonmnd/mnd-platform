@@ -2,9 +2,6 @@
 
 État au 15 août 2026. À lire en premier dans une nouvelle session.
 
-<<<<<<< HEAD
-## LA DERNIÈRE MINUTE — 3 décembre 2026 (page QhELymhiXndPdyveA4rrkQ, cartes D-1 à D-8 validées) : EN LIGNE le 3 décembre 2026 (0283 PASSÉE 17:13Z, NE PAS RELANCER ; whatsapp-automate v106 dit 2026-12-03-h, demande-submit v91 dit 2026-12-03-a, déployées 17:14Z @ 11a3ada63 ; Trône, portail, Ma Couronne et site public build 20261203172508 @ a64fdffcd, servis 17:30Z)
-=======
 ## LA FACTURATION — 3 décembre 2026, CONSTRUIT (Trône seul ; aucun SQL, aucune fonction, aucun secret ; pas encore en ligne ni vu à l’écran avec Yéman)
 
 « Refonds le module Factures & devis du Trône » (Yéman, un cahier en quatre parties), maquette https://claude.ai/artifact/K2Joa1e51Pjj1Mvdwt6niC, treize « oui » (F01 à F13, collection `decisions`), puis « construis ». « Factures & devis » devient **Facturation** (même chemin `/factures`, mêmes adresses `?id=`, `?onglet=`, `?nouveau=devis&client=&dossier=`, `?filtre=`).
@@ -18,8 +15,7 @@
 - **Pas fait** : le projet du devis n’est pas encore sur le PDF (`InvoicePdfData` n’a pas de bloc pour lui ; il est sur le papier à l’écran) ; le prérempli du projet depuis la demande (les trois champs ont leurs gabarits) ; la page /rdv/ et Ma Couronne ne signalent pas encore un paiement (le signalé se note au Trône).
 - **Bancs** : `verifie-la-facturation` (39 épreuves, 15 branchements, `--prouve` 16/16) ; `verifie-les-factures-simplifiees` recalé sur la nouvelle tête (26/26) ; `banc-les-factures-simplifiees` (le vrai Trône dans Chrome, horloge figée au 2 déc.) recalé sur la Facturation, 44 contrôles verts : À traiter, les trois chiffres, le panneau, un signalé confirmé au jour de l’argent puis un autre refusé, une partie du reste puis le solde, Paiements par période et par moyen, le projet du devis, Plus, `?id=`, le téléphone ; voisins verts : revue-vente-bis, trace-du-moyen, devis-lisible, aujourdhui, c-est-fait, en-clair, devis-remis, point-du-compte, suggerer, caisses-des-caissiers, arrondi, avoir-rendu, civilite, geste-en-francs, recus, regler-la-seance, regler-par-fedapay, essai, histoire, envoyer-maintenant, assistant-aujourdhui. Rouges AVANT ce lot, à l’identique sur le tronc : la-bascule, la-consultation-ouverte, la-visio, les-agents, les-besoins, les-relances, mnd-pay. Typecheck 0.
 
-## LA DERNIÈRE MINUTE — 3 décembre 2026 (page QhELymhiXndPdyveA4rrkQ, cartes D-1 à D-8 validées) : CONSTRUIT, 0283 À PASSER
->>>>>>> 8d5e40896 (La Facturation : Factures & devis devient un espace qui ouvre sur ce qui attend (Yeman : « construis », 13 oui sur la maquette K2Joa1e5))
+## LA DERNIÈRE MINUTE — 3 décembre 2026 (page QhELymhiXndPdyveA4rrkQ, cartes D-1 à D-8 validées) : EN LIGNE le 3 décembre 2026 (0283 PASSÉE 17:13Z, NE PAS RELANCER ; whatsapp-automate v106 dit 2026-12-03-h, demande-submit v91 dit 2026-12-03-a, déployées 17:14Z @ 11a3ada63 ; Trône, portail, Ma Couronne et site public build 20261203172508 @ a64fdffcd, servis 17:30Z)
 
 Un numéro d'essai de l'équipe joue un client pressé, à 16 h 43 pour le soir même : Opale pose 18 h (Team, 2 h 20), puis le perd en demandant 18 h 30, 17 h 45, 17 h 55 (rendez-vous « à reprogrammer », main passée, personne ne répond). Trois défauts : « changer d'heure » passait par `mettre_a_reprogrammer` et `accommodeDOpale` libérait la place AVANT de juger la nouvelle ; `suiteDeSaDemande` ne cherchait qu'après l'heure (+30, +60) ; les places déjà proposées étaient retirées des boutons. Les refus eux-mêmes étaient justes (fermeture 20 h 30, cliente de 15 h chez Team jusqu'à 18 h, moins d'une heure). Ses choix : D-1 à changer (« décembre, finir jusqu'à 1 h après ; deux RDV simultanés sauf deux têtes de plus de 300 locks ; des créneaux à partir de 30 min »), D-3 « jusqu'à 30 min avant, et lui dire qu'on commence dès que le salon est disponible », D-5 « jusqu'à 1 h après », le reste validé.
 
