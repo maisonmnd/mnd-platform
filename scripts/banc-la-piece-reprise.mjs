@@ -253,6 +253,8 @@ dit('ses lignes figees sur sa piece, Deja recu en clair, le reste', /Rituel Sign
   && /aucune pièce jumelle/.test(reprise), reprise);
 dit('a payer : 25 000 F ; aucune prestation reposee au ticket', /25 000 F/.test((await textes('.trv-stk-fichetete__n'))[0] ?? '') && (await textes('.trv-line')).length === 0,
   JSON.stringify([await textes('.trv-stk-fichetete__n'), await textes('.trv-line')]));
+dit('les remises sur tout, manuelle et a son nom ne s offrent pas sur un rituel fige (elles seraient sans effet)', (await evalue(`!!document.querySelector('[data-caisse="remises-du-rituel-fige"]')`))
+  && !(await evalue(`document.body.innerText.includes('Remise globale facture') || document.body.innerText.includes('Remise manuelle')`)));
 await photo('reprise-bureau');
 await touche('Espèces');
 dit('le bouton : Encaisser 25 000 F', /^Encaisser 25 000 F$/.test(await boutonDuPied()), await boutonDuPied());
@@ -320,12 +322,14 @@ dit('... la meme piece, payee : l acompte a sa date (28 nov.), puis les especes'
 await sortDeEncaisse();
 
 /* ── 4. AU TÉLÉPHONE : LE PAIEMENT EN PARTIE ── */
-const deborde = async () => evalue(`(() => { const z = document.querySelector('.trv-ach, .trv-vente'); return z ? [...z.querySelectorAll('*')].filter((e) => e.getBoundingClientRect().right > window.innerWidth + 1).length : -1; })()`);
+const deborde = async () => evalue(`(() => { const z = document.querySelector('.trv-ach, .trv-vente'); return z ? [...z.querySelectorAll('*')].filter((e) => e.getBoundingClientRect().right > Math.min(window.innerWidth, document.documentElement.clientWidth, 390) + 1).length : -1; })()`);
+/** Ce qui déborde, dit : la balise, sa classe, son texte. */
+const quiDeborde = async () => JSON.stringify(await evalue(`(() => { const z = document.querySelector('.trv-ach, .trv-vente'); return z ? [...z.querySelectorAll('*')].filter((e) => e.getBoundingClientRect().right > Math.min(window.innerWidth, document.documentElement.clientWidth, 390) + 1).slice(0, 6).map((e) => e.tagName + '.' + String(e.className).slice(0, 40) + ':' + Math.round(e.getBoundingClientRect().right) + ':' + (e.textContent || '').slice(0, 30)) : []; })()`));
 await cdp('Emulation.setDeviceMetricsOverride', { width: 390, height: 844, deviceScaleFactor: 2, mobile: true });
 await attend(800);
 await ouvre('#/caisse?rdv=rq');
 await attendQue(`!!document.querySelector('[data-caisse="piece-reprise"]')`);
-dit('au telephone, la piece reprise se lit, rien ne deborde', (await deborde()) === 0 && /Reste20 000 F/.test(plat((await textes('[data-caisse="piece-reprise"]'))[0])), String(await deborde()));
+dit('au telephone, la piece reprise se lit, rien ne deborde', (await deborde()) === 0 && /Reste20 000 F/.test(plat((await textes('[data-caisse="piece-reprise"]'))[0])), await quiDeborde());
 await touche('Espèces');
 await tape('#caisse-donne', '10000');
 await attend(400);

@@ -2434,11 +2434,13 @@ export default function Caisse() {
               {rituelsDuJour.length > 0 && (
                 <div style={{ display: 'flex', alignItems: 'center', gap: 14, padding: '14px 0 0', borderTop: '1px solid var(--hairline)' }}>
                   <span style={{ fontFamily: 'var(--font-sans)', fontSize: 10, letterSpacing: '.16em', textTransform: 'uppercase', color: 'var(--ink-soft)', flex: 'none' }}>Rituel</span>
-                  <div style={{ flex: 1 }}>
+                  <div style={{ flex: 1, minWidth: 0 }}>
+                    {/* Le reste d'une pièce allonge l'option (V3) : la case tient dans l'écran du téléphone. */}
                     <select
                       className="mnd-select"
                       value={apptToSettle}
                       onChange={(e) => choisirRituel(e.target.value)}
+                      style={{ width: '100%', maxWidth: '100%' }}
                     >
                       <option value="">Vente libre, ne solde aucun rendez-vous</option>
                       {rituelsDuJour.map((a) => {
@@ -2479,7 +2481,7 @@ export default function Caisse() {
                   sur CETTE pièce : aucune pièce jumelle. */}
               {rituelFige && rituelChoisi && (
                 <div className="trv-reprise" data-caisse="piece-reprise" data-reprise={rituelFige.piece ? 'piece' : 'moment'}>
-                  <span className="trv-reprise__sourcil">{rituelFige.moment ? rituelFige.nomForfait : 'Ce qu’elle a pris'}</span>
+                  <span className="trv-reprise__sourcil">{rituelFige.moment ? 'Sa part de ce jour' : 'Ce qu’elle a pris'}</span>
                   {rituelFige.vue.lines.filter((l) => !estLigneDeFraisDeCarte(l)).map((l) => (
                     <div key={l.id} className="trv-reprise__ligne">
                       <span>{libelleDit(l.label, services)}{l.qty > 1 ? ` × ${l.qty}` : ''}</span>
@@ -2502,7 +2504,7 @@ export default function Caisse() {
                     {rituelFige.piece
                       ? `Figées sur sa pièce ${rituelFige.piece.number} : elles ne se retouchent pas ici.`
                       : rituelFige.moment
-                        ? `Le Moment : ${fmtMoney(rituelFige.moment.total, currency)}. Seule ${ditLaPart(rituelFige.moment.tiers.length)} de cette venue s’encaisse, sans remise.`
+                        ? `Le Moment : ${fmtMoney(rituelFige.moment.total, currency)}. Cette venue en règle ${ditLaPart(rituelFige.moment.tiers.length)}, sans remise : ce n’est pas un prix consenti.`
                         : ''}
                   </span>
                   {planDuMoment && (
@@ -2766,16 +2768,20 @@ export default function Caisse() {
                   Moment n'en prend aucune. Ici, seule la Gamme de ce passage. */}
               {rituelFige && (
                 <p className="trv-stk-sous" data-caisse="remises-du-rituel-fige" style={{ margin: '0 0 8px' }}>
-                  {rituelFige.moment ? 'Pas de remise sur une part de Moment.' : `Les remises du rituel sont sur sa pièce ${rituelFige.piece?.number ?? ''}.`} Ici, seules la remise de la Gamme et celle d’une ligne de produit s’appliquent ; un code ou une remise sur tout ne compte pas.
+                  {rituelFige.moment ? 'Pas de remise sur une part de Moment.' : `Les remises du rituel sont sur sa pièce ${rituelFige.piece?.number ?? ''}.`} Ici, seules la remise de la Gamme et celle d’une ligne de produit s’appliquent.
                 </p>
               )}
-              {/* L'OFFRE QUI COURT SE PROPOSE (24 octobre 2026) : un geste, jamais en silence. */}
-              {offreProposee && (
+              {/* L'OFFRE QUI COURT SE PROPOSE (24 octobre 2026) : un geste, jamais en
+                  silence. Ni elle, ni la remise sur tout, ni la remise manuelle, ni
+                  un code ne se posent sur un rituel figé (V3) : elles ne s'y
+                  affichent donc pas, un geste sans effet mentirait. */}
+              {offreProposee && !rituelFige && (
                 <div className="trv-propose">
                   <span>L’offre <b>{offreProposee.offre.title}</b> court : <b>{offreProposee.offre.code}</b> retirerait {fmtMoney(offreProposee.retireXof, currency)} sur les prestations, hors gamme.</span>
                   <button type="button" className="mnd-btn mnd-btn--copper mnd-btn--sm" onClick={() => setCodeTape(offreProposee.offre.code ?? '')}>Appliquer</button>
                 </div>
               )}
+              {!rituelFige && (
               <div style={{ display: 'flex', alignItems: 'center', gap: 8, padding: '16px 0', borderBottom: '1px solid var(--hairline)', flexWrap: 'wrap' }}>
                 <span style={{ fontFamily: 'var(--font-sans)', fontSize: 9.5, letterSpacing: '.12em', textTransform: 'uppercase', color: 'var(--ink-soft)', maxWidth: 84, lineHeight: 1.3 }}>
                   Remise globale facture
@@ -2799,6 +2805,7 @@ export default function Caisse() {
                   </span>
                 )}
               </div>
+              )}
 
               {/* ── LA REMISE GAMME — 23 octobre 2026 ─────────────────────
                   « La gamme doit avoir sa remise à part » (Yéman). Les produits
@@ -2818,6 +2825,7 @@ export default function Caisse() {
               )}
 
               {/* Remise manuelle en CFA — geste de comptoir, retranchée après le %. */}
+              {!rituelFige && (<>
               <div style={{ display: 'flex', alignItems: 'center', gap: 8, padding: '16px 0', borderBottom: '1px solid var(--hairline)', flexWrap: 'wrap' }}>
                 <span style={{ fontFamily: 'var(--font-sans)', fontSize: 9.5, letterSpacing: '.12em', textTransform: 'uppercase', color: 'var(--ink-soft)', maxWidth: 84, lineHeight: 1.3 }}>
                   Remise manuelle
@@ -2907,6 +2915,7 @@ export default function Caisse() {
                   </span>
                 )}
               </div>
+              </>)}
 
               {soinsDispo.length > 0 && (
                 <div style={{ marginTop: 12, border: '1px solid var(--copper-300)', borderRadius: 'var(--radius-md)', background: 'var(--copper-50)', padding: '10px 12px', display: 'grid', gap: 8 }}>
