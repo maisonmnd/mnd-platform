@@ -2089,3 +2089,20 @@
   .trv-facn__panneau { position: static; max-height: none; }
   .trv-facn-trio { grid-template-columns: minmax(0, 1fr); }
 }
+/* LA VENTE REPREND LA PIÈCE D'UN RITUEL (Portes du paiement, V3, 3 décembre
+   2026, écran F) : ce qu'elle a pris, figé sur sa pièce, en lecture seule ;
+   « Déjà reçu » ; l'acompte à vérifier ; le reste ; le paiement en partie. */
+.trv-reprise { display: grid; gap: 6px; padding: 2px 0 12px; margin-bottom: 8px; border-bottom: 1px solid var(--hairline); font-family: var(--font-sans); }
+.trv-reprise__sourcil { font-size: 9.5px; letter-spacing: .14em; text-transform: uppercase; color: var(--ink-soft); padding-top: 6px; }
+.trv-reprise__ligne { display: flex; justify-content: space-between; align-items: baseline; gap: 12px; font-size: 13.5px; color: var(--ink); }
+.trv-reprise__ligne > span:first-child { min-width: 0; overflow-wrap: anywhere; }
+.trv-reprise__ligne > span:last-child { white-space: nowrap; }
+.trv-reprise__ligne.is-doux { font-size: 12.5px; color: var(--ink-soft); }
+.trv-reprise__ligne.is-ici { font-size: 12.5px; color: var(--color-indigo); font-weight: 600; }
+.trv-reprise__ligne.is-fort { padding-top: 6px; border-top: 1px solid var(--hairline); font-size: 14px; color: var(--color-indigo); font-weight: 600; }
+.trv-reprise__plan { display: grid; gap: 4px; padding: 6px 10px; border-left: 2px solid var(--copper-300); background: var(--surface-card); border-radius: 0 3px 3px 0; }
+.trv-reprise__case { display: flex; gap: 8px; align-items: center; font-size: 12.5px; color: var(--color-indigo); cursor: pointer; }
+.trv-reprise__case input { accent-color: var(--color-copper); }
+.trv-reprise__credit { margin: 8px 0 0; padding: 10px 12px; border: 1px solid var(--copper-300); border-radius: 3px; background: var(--copper-50); font-family: var(--font-sans); font-size: 12.5px; line-height: 1.6; color: var(--ink); }
+.trv-reprise__credit b { font-weight: 600; }
+.trv-reprise__partiel { display: flex; flex-wrap: wrap; gap: 6px 12px; align-items: center; margin-top: 8px; }

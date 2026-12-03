@@ -43,7 +43,8 @@ import { CAISSE_EN_LIGNE as CAISSE_KKIAPAY_EN_LIGNE } from '../../../../shared/r
 import { CAISSE_MTN_COLLECTION, estUnNumeroMtn, msisdnDe } from '../../../../shared/collecte-mtn-pur';
 import { signaleMtnFerme, signaleUnePanne, signaleUneReussite, useLaSanteDesMoyens } from './sante-des-moyens';
 import { ReglementEnDirect } from './ReglementEnDirect';
-import { AccordAuComptoir } from './AccordDesNouvelles';
+/* L'accord, la suite et l'avis de la première venue : la même fin que « Encaissé » de la vente (Portes, V3). */
+import { AccordAuComptoir, cheminDeLAvisDeLaPremiereVenue, laSuiteDite } from '../vente/apres-l-encaissement';
 import { DevisEnDirect } from './DevisEnDirect';
 import { ConfirmeParMtn } from './ConfirmeParMtn';
 import { PayerParMtnAuTrone } from './PayerParMtnAuTrone';
@@ -91,7 +92,6 @@ import {
 export type { PreremplissageEnc } from '../../../../shared/le-paiement-pur';
 import { DeposerUneCapture } from '../vente/DeposerUneCapture';
 import { SonProchainRituel } from '../vente/SonProchainRituel';
-import { PREMIERE_VISITE_DIT, PREMIERE_VISITE_TITRE } from '../../../../shared/la-deuxieme-visite-pur';
 import { jourEnLettres } from '../../../../shared/calendrier';
 import { heureDuMessage } from '../../../../shared/salle-des-envois';
 import { proposeLaProchaineSeanceApresLHonneur } from '../../../../shared/messages-de-l-abonnee';
@@ -1213,9 +1213,9 @@ function EcranCEstRegle({ regle, appt, nom, sousTitre, longueur, onClose }: {
                     </>
                   ) : (
                     <>
-                      {/* LA DEUXIÈME VISITE (26 novembre 2026, l'audit, point B2) : sa première visite se dit ici, avant « Fermer ». */}
-                      <b>{premiereVisite ? PREMIERE_VISITE_TITRE : 'Ensuite : son prochain rendez-vous'}</b>
-                      <span>{premiereVisite ? PREMIERE_VISITE_DIT : 'Une nouvelle étape, à part de ce règlement. Rien n’est posé tant que vous ne le décidez pas.'}</span>
+                      {/* LA DEUXIÈME VISITE (26 novembre 2026, l'audit, point B2) : sa première visite se dit ici, avant « Fermer » (vente/apres-l-encaissement). */}
+                      <b>{laSuiteDite(premiereVisite).titre}</b>
+                      <span>{laSuiteDite(premiereVisite).dit}</span>
                     </>
                   )}
                 </div>
@@ -2234,38 +2234,16 @@ export function PayAppointmentModal({ appt: apptEntrant, onClose, onRetour, init
        habituée relancée à chaque passage finirait par ne plus rien laisser.
 
        L'envoi VRAIMENT automatique attend l'API WhatsApp Business (dossier
-       Meta) — ceci est la voie qui marche aujourd'hui, sans clé ni coût. */
-    if (settleTotal > 0 && fullyPaid && (automationsActiveStore.get()['avis-premiere-venue'] !== false)) {
-      const tete = clients.find((c) => c.id === appt.clientId);
-      const tel = (tete?.phone ?? '').replace(/\D/g, '');
-      const lien = (autoConfigStore.get().reviewLink || REVIEW_LINK_DEFAUT).trim();
-      /* Les pièces d'AVANT : celles des autres rituels de cette tête. La pièce
-         de CE rituel s'exclut par son lien au rendez-vous, pas par une
-         variable de bloc. */
-      const dejaReglees = invoicesStore.get().filter((i) =>
-        i.kind === 'facture' && i.clientId === appt.clientId
-        && i.apptId !== appt.id && i.id !== appt.invoiceId
-        && invoiceRegleXof(i) > 0).length;
-      /* L'AVIS SANS MAIN A LA PRIORITÉ — 19 août 2026 : quand l'interrupteur
-         des Paramètres est allumé, c'est la fonction planifiée `avis-google`
-         qui écrit à la cliente (API Meta). Ouvrir WhatsApp ici en plus, ce
-         serait la relancer deux fois pour le même passage. */
-      /* Pas de demande d'avis pour un rituel d'avant-hier ou plus vieux : un
-         « merci pour votre passage » arrivé des jours après ferait voir le
-         retard (18 octobre 2026). */
-      if (tel && lien && dejaReglees === 0 && autoConfigStore.get().avisAuto !== true && appt.date >= addDaysISO(todayISO(), -1)) {
-        /* Tout le prénom composé (7 novembre 2026). */
-        const prenom = prenomDUsage(tete);
-        const mot = `Merci pour votre passage à la Maison MND${prenom ? `, ${prenom}` : ''}. `
-          + `Si le cœur vous en dit, un avis nous aiderait beaucoup : ${lien}`;
-        /* ON NE SORT PAS DU TRÔNE (14 septembre) : la demande d'avis
-           ouvrait `wa.me`. Elle ouvre la conversation, le mot déjà écrit —
-           et la Maison saura qu'elle l'a demandé, ce que `wa.me` ne disait
-           à personne. Après « C'est réglé », à sa fermeture (4 novembre
-           2026) : partir tout de suite aurait fermé la carte du prochain
-           rituel avant qu'on la lise. */
-        cheminDeLAvis = `#${cheminDeLaConversation(tel, mot) ?? '/conversations'}`;
-      }
+       Meta) — ceci est la voie qui marche aujourd'hui, sans clé ni coût.
+       La règle vit dans vente/apres-l-encaissement depuis le 3 décembre 2026
+       (Portes, V3) : « Encaissé » de la vente la dit aussi. ON NE SORT PAS DU
+       TRÔNE (14 septembre) : la conversation s'ouvre, le mot déjà écrit,
+       après « C'est réglé », à sa fermeture (4 novembre 2026). */
+    {
+      const chemin = cheminDeLAvisDeLaPremiereVenue({
+        soldeIci: settleTotal > 0 && fullyPaid, rituel: appt, tete: clients.find((c) => c.id === appt.clientId),
+      });
+      if (chemin) cheminDeLAvis = `#${chemin}`;
     }
     if (cheminDeLAvis && !montreLeRegle) window.location.hash = cheminDeLAvis;
 
