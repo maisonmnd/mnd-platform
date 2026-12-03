@@ -54,7 +54,7 @@ import { libereLaReference, peutEtreReservee, reserveLaReference } from '../../.
 import {
   KKIAPAY_RECU, PARTS_QUI_DEBORDENT, apresLaReservation, autresDuComptoir, avantDeReserver, familleDeLaVente, fraisDuMoyen, lAvoirDeLaVente, methodeDeLaTuile, moyenDeLOption, nomDeLaPieceQuiPorte,
   optionDuMoyenDeLaVente, optionsDeLaVoie,
-  peutOffrirLesFrais, pieceDesParts, tuileDuMoyenEcrit, tuilesOffertes, type CompteMtn, type MoyenDesFrais, type OptionDuChoix, type TuileVue,
+  peutOffrirLesFrais, pieceDesParts, refsKkiapayDesParts, tuileDuMoyenEcrit, tuilesOffertes, type CompteMtn, type MoyenDesFrais, type OptionDuChoix, type TuileVue,
 } from '../../../../shared/le-paiement-pur';
 import { LePaiement, type OptionDuPaiement } from './LePaiement';
 import { ficheDuRail, leChoixDuMoyen, type Rail, type Voie } from '../../../../shared/choix-du-moyen-pur';
@@ -1173,6 +1173,7 @@ export default function Caisse() {
   const famPay = familleDeLaVente(pay, optionDuPay, methods);
   const traceDuMoyenOk = !famPay || traceSuffit(famPay, traceCaisse);
   const pieceDuPaiement = useMemo(() => pieceDesParts(ticketId, parts), [ticketId, parts]);
+  const refsKkiapayDuPaiement = useMemo(() => refsKkiapayDesParts(parts), [parts]);
   /** PROUVER « ELLE L'A DÉJÀ ENVOYÉ » pour ce versement : le pré-contrôle
       (les pièces du poste et les autres parts), puis la référence réservée
       au serveur, ou le mot. Rend la trace à écrire, ou null quand le refus
@@ -1213,6 +1214,8 @@ export default function Caisse() {
     setDonneStr('');
     payTouche.current = false;
     setPay('');
+    /* Aucun moyen n'est choisi : aucune tuile ne reste allumée (mineur 6). */
+    setTuileVue(null);
   };
   const ajouteLaPart = async () => {
     if (!partPossible || occupe || submitting.current) return;
@@ -1421,7 +1424,7 @@ export default function Caisse() {
        compte dans sa demande ; l'argent en devise n'en porte pas. */
     const fraisDuReste = !mndPay && fraisDuPaiement?.qui === 'maison' && optionDuPay === 'terminal' ? fraisDuPaiement.fraisXof : 0;
     const totalFrais = parts.reduce((n, x) => n + (x.fraisCarteXof ?? 0), 0) + fraisDuReste;
-    const lignesDesFrais = totalFrais > 0 ? [ligneDesFraisDeCarte(totalFrais, `il-frais-${uid()}`, fraisDuPaiement?.tauxPct ?? tauxDe(settings.frais, 'carteTerminalPct'))] : [];
+    const lignesDesFrais = totalFrais > 0 ? [ligneDesFraisDeCarte(totalFrais, `il-frais-${uid()}`, tauxDe(settings.frais, 'carteTerminalPct'))] : [];
     const lignesDuTicket = lines.map((l) => figeLaLigne(ligneFacture(l.n, l.unit, l.qty, l.discEff), null));
     /* La remise en % de la pièce porte sur toutes ses lignes : avec des frais
        de carte, elle s'écrit en francs, pour ne jamais mordre sur eux (le total
@@ -2672,6 +2675,7 @@ export default function Caisse() {
                     />
                   ) : (
                     <ChampsDeLaTrace famille={famPay} valeur={traceCaisse} onChange={setTraceCaisse} branchId={branch.id} montantXof={resteApresParts}
+                      dejaDansLePaiement={refsKkiapayDuPaiement}
                       {...(optionDuPay === 'kkiapayRecu' ? { titreKkiapay: 'Son paiement KkiaPay, déjà reçu' } : {})} />
                   )}
                   {messageMtn && <span role="alert" className="trv-stk-sous" style={{ display: 'block', marginTop: 6, color: 'var(--color-brique, #96412E)' }}>{messageMtn}</span>}
@@ -2712,8 +2716,10 @@ export default function Caisse() {
                   libelle={`${maisonNom()} · ${posClient ? posClient.name.split(' ')[0] : 'ticket du comptoir'}`}
                   currency={currency}
                   reglages={reglagesMnd}
-                  /* Tap & Go touché sous « Autres » (D3) : le panneau s'ouvre sur lui. */
-                  {...(tapGoChoisi ? { moyenDeDepart: 'tapgo' as const } : {})}
+                  /* Tap & Go touché sous « Autres » (D3) : le panneau s'ouvre sur lui ;
+                     FedaPay touché ensuite le ramène à MTN (mineur 9 de la relecture : l'écran
+                     disait FedaPay, le panneau demandait par Tap & Go). */
+                  moyenDeDepart={tapGoChoisi ? 'tapgo' : 'mtn'}
                   onPayee={(d) => void checkout(d)}
                   ferme={venteFermee ? 'Un règlement est arrivé pendant la vente.' : undefined}
                   avantDeDemander={gardeAvantMndPay}

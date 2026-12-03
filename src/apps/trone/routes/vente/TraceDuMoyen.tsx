@@ -24,7 +24,7 @@ import { LireLaPhotoDuCheque } from './LireLaPhotoDuCheque';
    photo du chèque ; sous la tuile Carte, le n° d'autorisation du ticket (et
    les 4 derniers chiffres, facultatifs), ou une photo du ticket. Un seul
    composant pour l'encaissement du rituel, la Caisse et « Marquer payée ». */
-export function ChampsDeLaTrace({ famille, valeur, onChange, branchId, etiquette, montantXof, titreKkiapay }: {
+export function ChampsDeLaTrace({ famille, valeur, onChange, branchId, etiquette, montantXof, titreKkiapay, dejaDansLePaiement }: {
   famille: FamilleDeTrace;
   valeur: TraceDuMoyen | undefined;
   onChange: (t: TraceDuMoyen) => void;
@@ -35,6 +35,9 @@ export function ChampsDeLaTrace({ famille, valeur, onChange, branchId, etiquette
   montantXof?: number;
   /** Le titre de la trace KkiaPay quand ce n'est pas le TPE (« KkiaPay, déjà reçu »). */
   titreKkiapay?: string;
+  /** Les paiements KkiaPay que les autres parts de ce paiement portent déjà
+      (refsKkiapayDesParts) : une part et le reste n'en portent pas un même. */
+  dejaDansLePaiement?: ReadonlySet<string>;
 }) {
   const t = valeur ?? {};
   const pose = (patch: Partial<TraceDuMoyen>) => onChange({ ...t, ...patch });
@@ -109,7 +112,7 @@ export function ChampsDeLaTrace({ famille, valeur, onChange, branchId, etiquette
           <Input id={id('aunom')} autoComplete="off" placeholder="Au nom de (si ce n’est pas la cliente), facultatif" aria-label="Au nom de" value={t.auNomDe ?? ''} onChange={(e) => pose({ auNomDe: e.target.value })} />
         </>
       ) : famille === 'kkiapay' ? (
-        <ChampsDuTpe t={t} pose={pose} branchId={branchId} montantXof={montantXof} id={id} />
+        <ChampsDuTpe t={t} pose={pose} branchId={branchId} montantXof={montantXof} id={id} dejaDansLePaiement={dejaDansLePaiement} />
       ) : (
         <div style={{ display: 'grid', gridTemplateColumns: 'minmax(0, 1.3fr) minmax(0, 1fr)', gap: 6 }}>
           <Input id={id('auto')} autoComplete="off" placeholder="N° d’autorisation du ticket" aria-label={`Numéro d’autorisation${etiquette ? ` · ${etiquette}` : ''}`} value={t.autorisation ?? ''} onChange={(e) => pose({ autorisation: e.target.value })} />
@@ -141,16 +144,19 @@ export function ChampsDeLaTrace({ famille, valeur, onChange, branchId, etiquette
    Voie 1 : les paiements que KkiaPay a signalés ces trois dernières heures,
    le bon montant en tête : « C'est son paiement ». Voie 2 : la référence du
    reçu, demandée à KkiaPay. Ni ticket, ni n° d'autorisation, ni 4 chiffres. */
-function ChampsDuTpe({ t, pose, branchId, montantXof, id }: {
+function ChampsDuTpe({ t, pose, branchId, montantXof, id, dejaDansLePaiement }: {
   t: TraceDuMoyen;
   pose: (patch: Partial<TraceDuMoyen>) => void;
   branchId: string;
   montantXof?: number;
   id: (k: string) => string;
+  dejaDansLePaiement?: ReadonlySet<string>;
 }) {
   const { recus, lu } = useRecusDuTpe(true);
   const [pieces] = useInvoices();
-  const pris = useMemo(() => refsDejaPrises(pieces), [pieces]);
+  /* Les pièces du poste, PLUS les autres parts de ce paiement (relecture de
+     V1, mineur 8) : un même paiement KkiaPay ne règle pas deux parts. */
+  const pris = useMemo(() => new Set([...refsDejaPrises(pieces), ...(dejaDansLePaiement ?? [])]), [pieces, dejaDansLePaiement]);
   const k = t.kkiapay;
   const propositions = recusAProposer(recus, { maintenantMs: Date.now(), dejaPris: pris, montantXof, branchId }).slice(0, 4);
   const [saisie, setSaisie] = useState(k && !k.choisi ? k.ref : '');
@@ -164,8 +170,9 @@ function ChampsDuTpe({ t, pose, branchId, montantXof, id }: {
     /* LE REFUS NOMME LA PIÈCE (P6, M07, 3 décembre 2026), comme celui de MTN. */
     if (pris.has(ref)) {
       const porte = pieces.find((p) => (p.payments ?? []).some((v) => refKkiapayPropre(v.trace?.kkiapay?.ref) === ref));
+      const ou = porte?.number ? `la facture ${porte.number}` : dejaDansLePaiement?.has(ref) ? 'une autre part de ce paiement' : 'une autre pièce';
       pose({ kkiapay: undefined });
-      setMessage(`Cette référence KkiaPay règle déjà ${porte?.number ? `la facture ${porte.number}` : 'une autre pièce'} : un même paiement ne s’encaisse pas deux fois.`);
+      setMessage(`Cette référence KkiaPay règle déjà ${ou} : un même paiement ne s’encaisse pas deux fois.`);
       return;
     }
     setEnCours(true); setMessage('');

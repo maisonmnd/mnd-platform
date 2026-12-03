@@ -87,7 +87,7 @@ const PANNES = [
   ['la vente abandonnee garde ses references', CAISSE, '    for (const id of reservees.current) void libereLaReference(id);\n', ''],
   ['les references ecrites se liberent encore', CAISSE, '    reservees.current.clear();\n    /* LE POURBOIRE', '    /* LE POURBOIRE'],
   ['le champ oublie les autres parts', TRACE_UI, 'referenceDejaPrise(ref, [...(autres ? [autres] : []), ...pieces])', 'referenceDejaPrise(ref, pieces)'],
-  ['le refus KkiaPay ne nomme plus la piece', TRACE_UI, "règle déjà ${porte?.number ? `la facture ${porte.number}` : 'une autre pièce'}", 'règle déjà une autre pièce'],
+  ['le refus KkiaPay ne nomme plus la piece', TRACE_UI, 'règle déjà ${ou} :', 'règle déjà une autre pièce :'],
   /* IV. Le bloc dans la vente */
   ['la date de la vente a toute l equipe', CAISSE, 'peutChanger: estDirection, onChange: (iso) => setDateVente(iso || todayIso()),', 'peutChanger: true, onChange: (iso) => setDateVente(iso || todayIso()),'],
   ['la capture date la vente pour toute l equipe', CAISSE, '    if (estDirection) setDateVente(l.jour);\n', '    setDateVente(l.jour);\n'],
@@ -137,6 +137,13 @@ const PANNES = [
   ['le carnet compte les frais de carte', CAISSE, "|| v.method === 'Avoir' || estVersementDeFraisDeCarte(v)) continue;", "|| v.method === 'Avoir') continue;"],
   ['le recu dit le net sans les frais', CAISSE, 'total: fmtMoney(invoiceTotal(inv), currency),', 'total: fmtMoney(netXof, currency),'],
   ['la remise en % mord sur les frais', CAISSE, 'globalDiscountPct: remisePctEnFrancs > 0 ? 0 : ticket.remisePct,', 'globalDiscountPct: ticket.remisePct,'],
+  /* VII. Les quatre mineurs de la relecture (3 décembre 2026) */
+  ['la tuile Especes reste allumee apres sa part (mineur 6)', CAISSE, "    setTuileVue(null);\n  };\n  const ajouteLaPart = async", "  };\n  const ajouteLaPart = async"],
+  ['la ligne des frais prend le taux du reste (mineur 7)', CAISSE, "`il-frais-${uid()}`, tauxDe(settings.frais, 'carteTerminalPct'))", "`il-frais-${uid()}`, fraisDuPaiement?.tauxPct ?? tauxDe(settings.frais, 'carteTerminalPct'))"],
+  ['FedaPay apres Tap & Go laisse le panneau sur Tap & Go (mineur 9)', CAISSE, "moyenDeDepart={tapGoChoisi ? 'tapgo' : 'mtn'}", "{...(tapGoChoisi ? { moyenDeDepart: 'tapgo' as const } : {})}"],
+  ['les parts ne disent plus leurs paiements KkiaPay (mineur 8)', PUR, '    if (r) out.add(r);', '    if (r && !r) out.add(r);'],
+  ['la vente ne passe plus les parts au pre-controle KkiaPay (mineur 8)', CAISSE, '                      dejaDansLePaiement={refsKkiapayDuPaiement}\n', ''],
+  ['le pre-controle KkiaPay oublie les parts (mineur 8)', TRACE_UI, '...refsDejaPrises(pieces), ...(dejaDansLePaiement ?? [])]', '...refsDejaPrises(pieces)]'],
 ];
 
 const md5 = (f) => createHash('md5').update(readFileSync(path.join(racine, f))).digest('hex');

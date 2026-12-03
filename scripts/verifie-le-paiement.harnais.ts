@@ -26,7 +26,7 @@ import { fmtMoney } from '../src/shared/currency';
 import type { Cashbox } from '../src/shared/finance';
 import {
   COMPTES_MTN, EN_ATTENTE_D3, TUILES_VUES, UN_AUTRE_MOYEN, autresDuComptoir, caisseDeLaPart, fraisDuMoyen, methodeDeLaTuile, moyenDeLOption, optionsDeLaVoie,
-  partNeuve, peutOffrirLesFrais, tuileDuMoyenEcrit, tuilesOffertes, type MoyenDesFrais, type PartDuPaiement, type TuileEnc,
+  partNeuve, peutOffrirLesFrais, refsKkiapayDesParts, tuileDuMoyenEcrit, tuilesOffertes, type MoyenDesFrais, type PartDuPaiement, type TuileEnc,
 } from '../src/shared/le-paiement-pur';
 import { readFileSync } from 'node:fs';
 import path from 'node:path';
@@ -429,7 +429,9 @@ dit('III.24 le champ : la reference ou un mot, le pre-controle sur les pieces et
   dit('III.29 la Caisse : une capture MTN ouvre Elle l a deja envoye (MoMoPay Maison) meme sans MTN dans SA liste', true,
     /const m = l\.moyen === 'mtn' \? moyenDeLOption\('momopay', \{ methods, compte: 'maison' \}\)\.methode : methodeDuMoyenLu\(l\.moyen, methods\);/.test(CAISSE));
 }
-dit('III.25 le refus KkiaPay nomme la piece, lui aussi', true, /Cette référence KkiaPay règle déjà \$\{porte\?\.number \? `la facture \$\{porte\.number\}` : 'une autre pièce'\}/.test(TRACE));
+dit('III.25 le refus KkiaPay nomme la piece, lui aussi (ou l autre part de ce paiement)', [true, true],
+  [/const ou = porte\?\.number \? `la facture \$\{porte\.number\}` : dejaDansLePaiement\?\.has\(ref\) \? 'une autre part de ce paiement' : 'une autre pièce';/.test(TRACE),
+    /Cette référence KkiaPay règle déjà \$\{ou\} : un même paiement ne s’encaisse pas deux fois\./.test(TRACE)]);
 
 /* ══ IV. LE BLOC DANS LA VENTE (étape 4) ═════════════════════════════════════ */
 const BLOC = sansCommentaires('src/apps/trone/routes/vente/LePaiement.tsx');
@@ -445,7 +447,7 @@ dit('IV.3 six tuiles par la regle, en trois colonnes sur deux rangees', [true, t
   [/tuiles=\{tuilesOffertes\(\{ avoirXof: aPayerXof > 0 \? posAvoirBal : 0, enDevise: fxOnEff \}\)\}/.test(CAISSE), /\.trv-paiement__tuiles \{ display: grid; grid-template-columns: repeat\(3, minmax\(0, 1fr\)\);/.test(CSS)]);
 dit('IV.4 la vente : ni ce que le serveur pose (V2), ni FedaPay sous Mobile money ; FedaPay et Tap & Go sous Autres, leur panneau et checkout(mndPay) gardes', [true, true, true, true],
   [/railsDuServeur: false, sansFedaPay: true,/.test(CAISSE), /const autresDeLaVente = autresDuComptoir\(methods, \{ estDirection, mndOn, tapGoOuvert: mndOn && tapGoOuvert\(reglagesMnd\) \}\);/.test(CAISSE),
-    /onPayee=\{\(d\) => void checkout\(d\)\}/.test(CAISSE), /\.\.\.\(tapGoChoisi \? \{ moyenDeDepart: 'tapgo' as const \} : \{\}\)/.test(CAISSE)]);
+    /onPayee=\{\(d\) => void checkout\(d\)\}/.test(CAISSE), /moyenDeDepart=\{tapGoChoisi \? 'tapgo' : 'mtn'\}/.test(CAISSE)]);
 dit('IV.4 bis la vente lit la regle du bloc (M02, 1.2) et nomme MoMoPay par son geste ; la fenetre garde la sienne', [true, true, false],
   [/railsDuServeur: false, sansFedaPay: true, bloc: true,/.test(CAISSE), /const fiche = option === 'kkiapayRecu' \? KKIAPAY_RECU : ficheDuRail\(option as Rail, \{ bloc: true \}\);/.test(CAISSE),
     /bloc: true/.test(sansCommentaires('src/apps/trone/routes/clients/actions.tsx'))]);
@@ -559,6 +561,24 @@ dit('V.3 le statut sur le total de la piece ; le carnet saute les frais ; le rec
     [/window\.addEventListener\('pagehide', quandLaPageSeFerme\); return \(\) => \{ window\.removeEventListener\('pagehide', quandLaPageSeFerme\); generation\.current \+= 1; rendsLesReferences\(\); \};/.test(CAISSE),
       /const quandLaPageSeFerme = \(e: PageTransitionEvent\) => \{ if \(!e\.persisted\) rendsLesReferences\(\); \};/.test(CAISSE)
         && /const rendsLesReferences = \(\) => \{ for \(const id of reservees\.current\) void libereLaReference\(id\); reservees\.current\.clear\(\); \};/.test(CAISSE)]);
+}
+
+/* ══ VII. LES QUATRE MINEURS DE LA RELECTURE ═════════════════════════════════ */
+{
+  const iEsp = CAISSE.indexOf('const ajouteLaPartEnEspeces = () => {');
+  const corpsEsp = CAISSE.slice(iEsp, CAISSE.indexOf('const ajouteLaPart = async', iEsp));
+  dit('VII.1 apres sa part en especes, aucune tuile ne reste allumee (mineur 6)', [true, true], [/setPay\(''\);/.test(corpsEsp), /setTuileVue\(null\);/.test(corpsEsp)]);
+  dit('VII.2 la ligne des frais de carte porte le taux du terminal, jamais celui du reste (mineur 7)', [true, false],
+    [/ligneDesFraisDeCarte\(totalFrais, `il-frais-\$\{uid\(\)\}`, tauxDe\(settings\.frais, 'carteTerminalPct'\)\)/.test(CAISSE), /fraisDuPaiement\?\.tauxPct \?\? tauxDe/.test(CAISSE)]);
+  dit('VII.3 FedaPay touche apres Tap & Go ramene le panneau a MTN (mineur 9)', true, /moyenDeDepart=\{tapGoChoisi \? 'tapgo' : 'mtn'\}/.test(CAISSE));
+  /* Mineur 8, joué : les références KkiaPay des parts, nettoyées, sans les vides. */
+  const r = refsKkiapayDesParts([
+    { trace: { kkiapay: { ref: ' AB12 CD34 ' } } }, { trace: { momo: { ref: '84712203', lue: 'tapee', aPointer: false } } }, {}, { trace: { kkiapay: { ref: '' } } },
+  ] as Any);
+  dit('VII.4 les paiements KkiaPay deja portes par les parts (mineur 8), nettoyes, sans MTN ni vide', ['AB12CD34'], [...r]);
+  dit('VII.5 ... la vente les passe au pre-controle KkiaPay, qui refuse en nommant une autre part de ce paiement', [true, true, true],
+    [/dejaDansLePaiement=\{refsKkiapayDuPaiement\}/.test(CAISSE), /new Set\(\[\.\.\.refsDejaPrises\(pieces\), \.\.\.\(dejaDansLePaiement \?\? \[\]\)\]\)/.test(TRACE),
+      /'une autre part de ce paiement'/.test(TRACE)]);
 }
 
 /* ══ III bis. LA RÉSERVATION, JOUÉE DANS LA BASE (PGlite, 0281) ══════════════

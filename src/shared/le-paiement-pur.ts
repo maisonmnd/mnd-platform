@@ -38,7 +38,7 @@ import { CAISSE_MTN_COLLECTION, fraisAjoutesMtn } from './collecte-mtn-pur';
 import { methodeDuMoyenLu, noteDeLaCapture, type MoyenLu } from './ia-capture-pur';
 import { CAISSE_MND_PAY, fraisPour, type MoyenMndPay, type ReglagesMndPay } from './mnd-pay-pur';
 import { CAISSE_EN_LIGNE as CAISSE_KKIAPAY_EN_LIGNE } from './regler-la-seance-pur';
-import type { FamilleDeTrace, MomoDeLaTrace, TraceDuMoyen } from './trace-du-moyen-pur';
+import { refKkiapayPropre, type FamilleDeTrace, type MomoDeLaTrace, type TraceDuMoyen } from './trace-du-moyen-pur';
 import type { Cashbox } from './finance';
 import { fraisDeCarteXof, tauxDit } from './frais-de-carte-pur';
 import { tauxDe, tauxFedapayMobile, tauxTapGo, type FraisDesMoyens } from './frais-des-moyens-pur';
@@ -578,6 +578,18 @@ export function brouillonDuMtnNote(o: {
     ne portent pas un même envoi. */
 export function pieceDesParts(ticketId: string, parts: readonly { id: string; trace?: TraceDuMoyen }[]): PieceVue {
   return { id: ticketId, payments: parts.map((p) => ({ id: p.id, trace: p.trace?.momo ? { momo: { ref: p.trace.momo.ref } } : null })) };
+}
+
+/** Les paiements KkiaPay que les autres parts de ce paiement portent déjà
+    (relecture de V1, mineur 8) : une part et le reste ne portent pas un même
+    paiement reçu, comme pour MTN. */
+export function refsKkiapayDesParts(parts: readonly { trace?: TraceDuMoyen }[]): Set<string> {
+  const out = new Set<string>();
+  for (const p of parts) {
+    const r = refKkiapayPropre(p.trace?.kkiapay?.ref);
+    if (r) out.add(r);
+  }
+  return out;
 }
 
 /** Ce qu'il reste à faire d'une part « Elle l'a déjà envoyé » au moment
