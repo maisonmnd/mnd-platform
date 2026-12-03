@@ -25,7 +25,7 @@ import { honoreALEncaissement, PayAppointmentModal } from '../clients/actions';
 import { appointmentsStore, useAppointments, venuesHonorees, type Appointment } from '../../../../shared/agenda';
 import { useInvoices, useCashboxes, cashboxesStore, caissesPourLaDate, usePaymentMethods, invoiceTotal, invoiceReglements, cashboxCurrency, nouvelleFacture, ligneFacture, useCredits, creditMovementsStore, creditBalanceOf, quiEncaisse, type Invoice, type InvoicePayment, type PaymentMethod, type CreditHolder, caisseParDefaut } from '../../../../shared/finance';
 import { holderOf, payerClientIdOf } from '../../../../shared/accounts';
-import { invoicePdf, type InvoicePdfData } from '../../../../shared/pdf';
+import type { InvoicePdfData } from '../../../../shared/pdf';
 import {
   useCodesPromo, codesPromoStore, codeDit, pourquoiLeCodeNeVautPas, remiseDuCode,
   honoreLeCode, normaliseLeCode,
@@ -33,37 +33,43 @@ import {
 import { useOffers } from '../../../../shared/offers';
 import { codeNormalise, estAPlaces, gesteSansRemise, offreDuCode, offreDuCodePassee, remiseDeLOffreSurLeTicket, pourquoiLOffreNeCourtPas, remiseDuComptoirAuRendezVous, remiseDuComptoirEcrite } from '../../../../shared/offres-pur';
 import { useAuth } from '../../../../shared/auth';
-import { ChampDeDate } from '../../../../ds/dates';
 import { useEstDirection } from '../_vie';
 import { useVoitLesPourboiresDeLEquipe } from '../equipe/MesPourboires';
-import { maisonNom, maisonRaisonDuPdfAu, signeLeMessage } from '../../../../shared/identite';
+import { maisonNom, maisonRaisonDuPdfAu } from '../../../../shared/identite';
 import { uid } from '../../../../shared/store';
 import { graveLesLignesReglees, ligneNetteXof } from '../../../../shared/gamme';
 import { plafondDeRemiseXof, tauxPermis } from '../../../../shared/pricing';
 import '../equipe/equipe.css'; // styles du Toggle partagé (tre-toggle)
 import './vente.css';
-import { cheminDeLaConversation } from '../../../../shared/conversations';
 import { RattacherUneCarte } from './RattacherUneCarte';
 import { AuBonMoment, useLaGammeAuBonMoment } from '../clients/LaGammeAuBonMoment';
 import { AvantDePartir } from '../clients/AvantDePartir';
 import { normName } from '../../../../shared/text';
 import { leTicket, versementsDuTicket, ceQueLeRendezVousRecoit, lArgentDejaRecu, aDejaSaPiece, remiseDeLaLigneDuTicket, remiseDeLaLigneTenue, PALIER_DU_CODE_XOF, libelleDuCode } from './encaissement-pur';
 import { remisesDuPapier } from './pdf-de-la-piece';
-import { billetsRonds, moyenHabituel, offreAProposer, renduDeMonnaie } from './caisse-fluide-pur';
+import { moyenHabituel, offreAProposer, renduDeMonnaie } from './caisse-fluide-pur';
 import { ditCeQuiManque, traceAEcrire, traceSuffit, type MomoDeLaTrace, type TraceDuMoyen } from '../../../../shared/trace-du-moyen-pur';
 import { ChampsDeLaTrace, ChampsDuMtnNote } from './TraceDuMoyen';
 import { familleDeTraceDuGeste } from '../../../../shared/reference-mtn-pur';
 import { libereLaReference, reserveLaReference } from '../../../../shared/reference-mtn';
-import { apresLaReservation, avantDeReserver, methodeDeLaTuile, nomDeLaPieceQuiPorte, pieceDesParts } from '../../../../shared/le-paiement-pur';
+import {
+  KKIAPAY_RECU, apresLaReservation, autresDuComptoir, avantDeReserver, fraisDuMoyen, methodeDeLaTuile, moyenDeLOption, nomDeLaPieceQuiPorte, optionsDeLaVoie,
+  peutOffrirLesFrais, pieceDesParts, tuileDuMoyenEcrit, tuilesOffertes, type CompteMtn, type MoyenDesFrais, type OptionDuChoix, type TuileVue,
+} from '../../../../shared/le-paiement-pur';
+import { LePaiement, type OptionDuPaiement } from './LePaiement';
+import { MOYEN_CARTE_KKIAPAY, RAILS, leChoixDuMoyen, type Rail, type Voie } from '../../../../shared/choix-du-moyen-pur';
+import { tauxDe, tauxDuChoix } from '../../../../shared/frais-des-moyens-pur';
+import { tauxDit } from '../../../../shared/frais-de-carte-pur';
+import type { MoyenLu } from '../../../../shared/ia-capture-pur';
 import { useStaff, adresseDe, useSubscribers, usePlans, contratPourLaDate } from '../equipe/data';
 import { ditLaPlaceDuRdv, ditLeGesteSansRemise, famPctDeLaTete, lOffreDuJourAuTrone } from '../clients/places-au-trone-pur';
-import { avecLesMoyensDeLaMaison, caisseProposee, caissesAuChoix, deviseDuMoyen, familleDuMoyen, peutChangerLaCaisse, poseLaCaisse } from '../../../../shared/caisses-des-caissiers-pur';
+import { caisseProposee, caissesAuChoix, deviseDuMoyen, familleDuMoyen, peutChangerLaCaisse, poseLaCaisse } from '../../../../shared/caisses-des-caissiers-pur';
 import { identiteCourante } from '../../../../shared/journal';
 import { DeposerUneCapture } from './DeposerUneCapture';
 import { methodeDuMoyenLu } from '../../../../shared/ia-capture-pur';
 import { addTipPartage, PART_POURBOIRE_DEFAUT } from '../../../../shared/tips';
 import {
-  CAISSE_MND_PAY, MOYEN_ZELLE, estLaCaisseFedaPay, moyenDeLaPiece, resteDuTicket, versementDeLaDemande, versementsDesParts,
+  CAISSE_MND_PAY, MOYEN_ZELLE, estLaCaisseFedaPay, moyenDeLaPiece, resteDuTicket, tapGoOuvert, versementDeLaDemande, versementsDesParts,
   type DemandeMndPay, type ReglementDuTicket,
 } from '../../../../shared/mnd-pay-pur';
 import { assureLesCaissesMndPay, mndPayOuvert } from '../../../../shared/mnd-pay';
@@ -95,24 +101,6 @@ const MND = 'FedaPay';
    l'erreur qu'une caisse doit rendre impossible. */
 type CartLine = { qty: number; disc: number; unitXof?: number };
 
-/* Sous-titres indicatifs des moyens connus ; la liste réelle est gérable
-   (usePaymentMethods) — un moyen personnalisé retombe sur « Paiement ». */
-const PAY_SUB: Record<string, string> = {
-  'MTN MoMo': 'Mobile Money',
-  'Moov': 'Mobile Money',
-  'Celtis': 'Mobile Money',
-  'Wave': 'Mobile Money',
-  'Espèces': 'Caisse',
-  'Carte': 'TPE bancaire',
-  'Virement bancaire': 'Banque',
-  'PayPal': 'Diaspora · en dollars',
-  'Interac': 'Canada · en dollars canadiens',
-  'Revolut': 'Europe · en euros',
-  'Chèque': 'Bancaire',
-  'Lien WhatsApp': 'Paiement à distance',
-  'Celtiis': 'Mobile Money',
-  'Zelle': 'États-Unis · en dollars',
-};
 
 const todayIso = () => {
   const d = new Date();
@@ -922,11 +910,33 @@ export default function Caisse() {
      L'AVOIR TAPÉ AUSSI (reprise de la relecture) : la somme tapée pour A
      se posait aussitôt sur le compte de B, et l'avoir de B partait à
      l'encaissement sans que personne l'ait demandé. */
-  /* SON MOYEN HABITUEL (arbitrage 2), parmi ceux que la Caisse propose. */
-  const moyensDeLaCaisse = [...avecLesMoyensDeLaMaison(methods, pay), ...(mndOn ? [MND] : [])];
+  /* ══ LE PAIEMENT, SIX TUILES — 3 décembre 2026 (Portes du paiement, P6) ══
+     La tuile du moyen choisi (jamais « Avoir » : l'avoir se prend à part,
+     comme une part, M12), le cadre de l'avoir, Tap & Go sous Autres, et
+     « Offrir les frais » du terminal (la direction seule, M10). Le moyen
+     écrit reste `pay` : les règles d'argent de `checkout` lisent lui. */
+  const [tuileVue, setTuileVue] = useState<TuileVue | null>(null);
+  const [avoirOuvert, setAvoirOuvert] = useState(false);
+  const [tapGoChoisi, setTapGoChoisi] = useState(false);
+  const [sansFraisTerminal, setSansFraisTerminal] = useState(false);
+  /* La capture d'un autre jour, pour qui n'est pas la direction (D8). */
+  const [avisDeLaDate, setAvisDeLaDate] = useState<string | null>(null);
+  const autresDeLaVente = autresDuComptoir(methods, { estDirection, mndOn, tapGoOuvert: mndOn && tapGoOuvert(reglagesMnd) });
+  /* SON MOYEN HABITUEL (arbitrage 2), parmi ceux que la vente OFFRE : jamais
+     « Lien WhatsApp » ni un moyen retiré (P6). */
+  const moyensDeLaCaisse = [
+    ...(['especes', 'cheque', 'momo', 'momoPrive', 'kkiapay', 'carte', 'carteKkiapay'] as const).map((t) => methodeDeLaTuile(t, methods)),
+    ...autresDeLaVente.filter((a) => !a.panneau).map((a) => a.methode),
+  ];
   const habituel = moyenHabituel(invoices, clientId, moyensDeLaCaisse);
+  const tuileHabituelle = habituel ? tuileDuMoyenEcrit(habituel) : null;
   useEffect(() => {
-    if (!payTouche.current) setPay(habituel ?? '');
+    if (payTouche.current) return;
+    /* « Elle l'a déjà envoyé » n'est jamais choisi d'office (1.2) : son
+       habitude ouvre « Mobile money », la caissière touche le moyen. */
+    if (!habituel || tuileHabituelle === 'mobile') { setPay(''); setTuileVue(tuileHabituelle === 'mobile' ? 'mobile' : null); return; }
+    setPay(habituel);
+    setTuileVue(tuileHabituelle);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [clientId, habituel]);
   useEffect(() => { setDonneStr(''); }, [pay]);
@@ -965,6 +975,11 @@ export default function Caisse() {
     setChangeCliente(false);
     payTouche.current = false;
     setPay('');
+    setTuileVue(null);
+    setAvoirOuvert(false);
+    setTapGoChoisi(false);
+    setSansFraisTerminal(false);
+    setAvisDeLaDate(null);
     setDonneStr('');
     setRecuHint(null);
     setWaHint(null);
@@ -1113,7 +1128,11 @@ export default function Caisse() {
      s'encaisse pas sans elle, ni en part ni pour le reste. */
   /* « Elle l'a déjà envoyé » (P6) : la famille « momo » se tire du GESTE (la
      tuile d'un compte MTN de la Maison), jamais du texte du moyen. */
-  const famPay = pay === MND ? null : familleDeTraceDuGeste({ methode: pay, tuileDeLaCaisse: pay, methods });
+  /* « KkiaPay, déjà reçu » (le QR Chap Chap du comptoir) garde SA trace
+     KkiaPay : son paiement reçu, ou sa référence (revue du lot, 1.3). */
+  const famPay = pay === MND ? null
+    : pay === methodeDeLaTuile('kkiapay', methods) ? 'kkiapay'
+      : familleDeTraceDuGeste({ methode: pay, tuileDeLaCaisse: pay, methods });
   const traceDuMoyenOk = !famPay || traceSuffit(famPay, traceCaisse);
   const pieceDuPaiement = useMemo(() => pieceDesParts(ticketId, parts), [ticketId, parts]);
   /** PROUVER « ELLE L'A DÉJÀ ENVOYÉ » pour ce versement : le pré-contrôle
@@ -1138,7 +1157,7 @@ export default function Caisse() {
     }
     return null;
   };
-  const partPossible = partSaisie > 0 && partSaisie < resteApresParts && pay !== MND && pay !== 'Lien WhatsApp' && !fxOnEff && traceDuMoyenOk;
+  const partPossible = partSaisie > 0 && partSaisie < resteApresParts && !!pay && pay !== MND && !fxOnEff && traceDuMoyenOk;
   /* Elle donne moins que le dû : ses billets deviennent une part en espèces,
      et le reste attend un autre moyen, à choisir. */
   const partEspecesPossible = enEspeces && donne > 0 && donne < resteApresParts;
@@ -1180,6 +1199,122 @@ export default function Caisse() {
     setParts((prev) => prev.filter((y) => y.id !== id));
     if (reservees.current.has(id)) { reservees.current.delete(id); void libereLaReference(id); }
   };
+
+  /* ══ LES TUILES, LA LIGNE DU CHOIX, LES FRAIS — P6, 3 décembre 2026 ══════ */
+  /** Le moyen pris d'un toucher : son moyen écrit, sa tuile. */
+  const prendsLeMoyen = (m: PaymentMethod, t: TuileVue) => {
+    payTouche.current = true;
+    if (m !== pay) setTraceCaisse({});
+    setPay(m);
+    setTuileVue(t);
+    setTapGoChoisi(false);
+    const d = deviseDuMoyen(m);
+    if (d) setFxRate(String(rateToXof(d) || ''));
+  };
+  const reglagesDesFrais = { frais: settings.frais, mndPay: reglagesMnd };
+  const tauxDesPhrases = tauxDuChoix(settings.frais);
+  /** Le choix de la règle pour une voie, dans la vente : ni Payer par MTN, ni
+      KkiaPay au Trône, ni le QR (lot V2), FedaPay sous Autres (D3). */
+  const choixDeLaVente = (voie: Voie, aLaMain?: Rail) => leChoixDuMoyen({
+    voie, telephone: posClient?.phone, montantXof: resteApresParts, sante: { mtn: { ouvert: true, repond: true }, fedapay: { ouvert: true, repond: true } },
+    tapGoOuvert: false, plusieursParts: parts.length > 0, enDevise: fxOnEff, aLaMain, taux: tauxDesPhrases, railsDuServeur: false, sansFedaPay: true,
+  });
+  /** L'option que le moyen écrit porte (le compte MTN se lit sur le moyen). */
+  const optionDuPay: OptionDuChoix | null = !pay ? null
+    : pay === MND ? (tapGoChoisi ? 'tapgo' : 'fedapay')
+      : pay === MOYEN_CARTE_KKIAPAY ? 'tpeKkiapay'
+        : familleDuMoyen(pay) === 'momo' || familleDuMoyen(pay) === 'momoPrive' ? 'momopay'
+          : familleDuMoyen(pay) === 'kkiapay' ? 'kkiapayRecu'
+            : familleDuMoyen(pay) === 'carte' ? 'terminal'
+              : familleDuMoyen(pay) === 'especes' ? 'especes'
+                : familleDuMoyen(pay) === 'cheque' ? 'cheque' : 'autre';
+  const tuileDuMoyen: TuileVue | null = tuileVue ?? (pay ? (pay === MND ? 'autre' : tuileDuMoyenEcrit(pay)) : null);
+  const avoirMaxXof = Math.min(posAvoirBal, aPayerXof);
+  /** TOUCHER UNE TUILE (M01). Espèces et Chèque prennent leur moyen ; la
+      Carte, celui que la règle propose (le TPE KkiaPay) ; Mobile money et
+      Autres s'ouvrent sans rien choisir d'office ; l'Avoir se prend ou se
+      rend, comme une part (M12). */
+  const toucheLaTuile = (t: TuileVue) => {
+    if (t === 'avoir') {
+      if (avoirOuvert || posAvoir > 0) { setAvoirOuvert(false); setAvoirStr('0'); }
+      else { setAvoirOuvert(true); setAvoirStr(String(avoirMaxXof)); }
+      return;
+    }
+    if (t === 'especes' || t === 'cheque') { prendsLeMoyen(moyenDeLOption(t, { methods }).methode, t); return; }
+    if (t === 'carte') {
+      const ch = choixDeLaVente('carte');
+      if (ch.rail) { prendsLeMoyen(moyenDeLOption(ch.rail, { methods }).methode, 'carte'); return; }
+    }
+    payTouche.current = true;
+    if (pay) setTraceCaisse({});
+    setPay('');
+    setTapGoChoisi(false);
+    setTuileVue(t);
+  };
+  /** LA LIGNE DU CHOIX de la tuile touchée (M02, M03). */
+  const ligneDuChoix = ((): { pourquoi?: string; options: OptionDuPaiement[] } | null => {
+    if (!lines.length || resteApresParts <= 0) return null;
+    if (tuileDuMoyen === 'mobile' || tuileDuMoyen === 'carte') {
+      const voie = tuileDuMoyen;
+      const aLaMain: Rail | undefined = optionDuPay === 'momopay' || optionDuPay === 'tpeKkiapay' || optionDuPay === 'terminal' ? optionDuPay : undefined;
+      const ch = choixDeLaVente(voie, aLaMain);
+      const compte: CompteMtn = familleDuMoyen(pay) === 'momoPrive' ? 'perso' : 'maison';
+      const options = optionsDeLaVoie(voie, ch.ordre).map(({ option, hors, grise }): OptionDuPaiement => {
+        const fiche = option === 'kkiapayRecu' ? KKIAPAY_RECU : RAILS[option as Rail];
+        const note = option === 'momopay' || option === 'kkiapayRecu' ? 'aucun frais'
+          : option === 'terminal' ? `+ frais ${tauxDit(tauxDe(settings.frais, 'carteTerminalPct'))} %`
+            : option === 'tpeKkiapay' ? 'KkiaPay ajoute ses frais' : undefined;
+        return {
+          id: option, nom: fiche.nom, sous: fiche.sous, note, allumee: optionDuPay === option,
+          ...(hors ? { grise: hors } : {}),
+          /* Un moyen grisé (M02) ou hors du cas dit sa raison, et ne se touche pas. */
+          onChoisir: hors || grise ? undefined : () => prendsLeMoyen(moyenDeLOption(option, { methods, compte }).methode, voie),
+        };
+      });
+      const pourquoi = optionDuPay === 'kkiapayRecu' ? 'KkiaPay, déjà reçu : choisissez son paiement reçu de KkiaPay, ou vérifiez la référence de son reçu.' : ch.pourquoi;
+      return { pourquoi, options };
+    }
+    if (tuileDuMoyen === 'autre') {
+      const options = autresDeLaVente.map((a): OptionDuPaiement => ({
+        id: a.panneau ?? a.methode, nom: a.nom, sous: a.sous, enAttente: a.enAttente, direction: a.direction,
+        allumee: a.panneau ? pay === MND && (a.panneau === 'tapgo') === tapGoChoisi : pay === a.methode,
+        onChoisir: a.panneau ? () => { prendsLeMoyen(MND, 'autre'); setTapGoChoisi(a.panneau === 'tapgo'); } : () => prendsLeMoyen(a.methode, 'autre'),
+      }));
+      /* Un moyen déjà écrit (une capture lue « Moov ») reste à l'écran, sans se réécrire. */
+      if (pay && pay !== MND && !autresDeLaVente.some((a) => a.methode === pay)) options.push({ id: pay, nom: pay, allumee: true, onChoisir: () => undefined });
+      return { options };
+    }
+    return null;
+  })();
+  /** LES FRAIS DU MOYEN CHOISI, EN FRANCS (M06) ; FedaPay et Tap & Go les
+      disent dans leur panneau. Le terminal de la banque : la direction seule
+      les offre (M10). */
+  const moyenDesFrais: MoyenDesFrais | null = optionDuPay && optionDuPay !== 'fedapay' && optionDuPay !== 'tapgo' ? optionDuPay : null;
+  const peutOffrirIci = optionDuPay === 'terminal' && !fxOnEff && peutOffrirLesFrais(estDirection, 'terminal');
+  const fraisDuPaiement = moyenDesFrais && lines.length > 0 && resteApresParts > 0
+    ? fraisDuMoyen(fxOnEff && moyenDesFrais === 'terminal' ? 'autre' : moyenDesFrais, {
+      montantXof: resteApresParts, pourboireXof: pourboire > 0 && beneficiaires.length ? pourboire : 0, reglages: reglagesDesFrais,
+      offerts: peutOffrirIci && sansFraisTerminal, devise: currency,
+    })
+    : null;
+  /** Ce que la Maison demande au bouton : frais compris quand c'est elle qui les ajoute (M06). */
+  const boutonXof = fraisDuPaiement ? fraisDuPaiement.boutonXof : resteApresParts;
+  /** LA CAPTURE LUE (D8) : un MTN ouvre « Elle l'a déjà envoyé », sa
+      référence dans le champ ; la date du transfert ne date la vente que
+      pour la direction ; pour l'équipe, la vente reste du jour, et une
+      phrase le dit. */
+  const lisLaCapture = (l: { montantXof: number; moyen: MoyenLu; jour: string; reference?: string }) => {
+    const m = methodeDuMoyenLu(l.moyen, methods);
+    if (m) prendsLeMoyen(m, l.moyen === 'mtn' ? 'mobile' : tuileDuMoyenEcrit(m) ?? 'autre');
+    if (estDirection) setDateVente(l.jour);
+    else setAvisDeLaDate(l.jour && l.jour !== todayIso() ? `La capture date le transfert du ${fmtDateFr(l.jour)} : la vente reste datée d’aujourd’hui, seule la direction change la date.` : null);
+    setPartStr(String(l.montantXof));
+    /* Un MTN lu : sa référence remplit « Elle l'a déjà envoyé » (P6). */
+    if (l.moyen === 'mtn') { setRefDeLaCapture(l.reference ?? ''); setRefusMtn(null); }
+  };
+  const dateDite = dateVente === todayIso()
+    ? `Aujourd’hui, ${new Date(`${dateVente}T00:00:00`).toLocaleDateString('fr-FR', { day: 'numeric', month: 'long' })}`
+    : fmtDateFr(dateVente);
 
   /* — encaissement — */
 
@@ -1522,25 +1657,11 @@ export default function Caisse() {
           : moyensDits,
         status: inv.status === 'payée' ? 'payée' : 'envoyée',
       };
-    if (pay === 'Lien WhatsApp') {
-      /* Un lien wa.me ne peut PAS joindre de fichier : on télécharge d'abord le vrai
-         reçu PDF, puis on ouvre le chat pré-rempli en signalant la pièce jointe. */
-      await invoicePdf(receipt);
-      /* Le reçu disait « Réglez d'un geste » — sur une somme DÉJÀ encaissée.
-         La chute est tombée avec les autres ; la devise ferme seule. */
-      /* MÊME RÈGLE QUE LA FACTURE : le numéro ne coiffe plus le message, le
-         corps le dit déjà en nommant la pièce jointe. */
-      const msg = signeLeMessage(
-        `${maisonNom()} · reçu\n` +
-        `${client ? client.name : 'Chère tête couronnée'}, voici le règlement de votre passage : ${fmtMoney(netXof, currency)}.\n` +
-        `Votre reçu ${inv.number} est en pièce jointe.`,
-      );
-      const phone = client?.phone.replace(/\D/g, '') ?? '';
-      window.location.hash = `#${cheminDeLaConversation(phone, msg) ?? '/conversations'}`;
-      setWaHint('Reçu PDF téléchargé, joignez-le à votre message WhatsApp.');
-    } else {
-      setWaHint(null);
-    }
+    /* « LIEN WHATSAPP » EST RETIRÉ (3 décembre 2026, Portes du paiement, P6) :
+       il encaissait la vente sans que l'argent soit là (la pièce « payée »
+       par un versement du même nom). « Envoyer le lien Régler » le remplacera
+       (lot V2) ; d'ici là, rien ne le remplace dans la vente. */
+    setWaHint(null);
     /* LE REÇU PART SEUL SUR SON WHATSAPP (MND PAY, sa décision). Il ne retient
        pas la caisse : la vente est faite, l'envoi se dit quand il revient. */
     setRecuHint(null);
@@ -1548,10 +1669,10 @@ export default function Caisse() {
        d'un jour passé, ou le règlement d'un rituel passé, ne prévient pas la
        cliente. */
     const recuPermis = recuAEnvoyer({ jourDuPaiement: dateVente, jourDuRituel: rituelChoisi?.date, aujourdhui: todayIso() });
-    if (envoyerRecu && client?.phone && pay !== 'Lien WhatsApp' && !recuPermis) {
+    if (envoyerRecu && client?.phone && !recuPermis) {
       setRecuHint('Reçu non envoyé : un rattrapage d’un jour passé ne prévient pas la cliente.');
     }
-    if (envoyerRecu && client?.phone && client.sansPapiersWa !== true && pay !== 'Lien WhatsApp' && recuPermis) {
+    if (envoyerRecu && client?.phone && client.sansPapiersWa !== true && recuPermis) {
       const montantDit = fmtMoney(argentDuJour.reduce((n, v) => n + v.amountXof, 0) || netXof, currency);
       /* UNE PIÈCE, UN SEUL WHATSAPP (1er novembre 2026) : la clé de la pièce au
          serveur, et la marque sur la pièce dès que le reçu a répondu, pour
@@ -2286,138 +2407,83 @@ export default function Caisse() {
                   </div>
                 </div>
               )}
-              {posAvoirBal > 0 && aPayerXof > 0 && (
-                <div style={{ marginTop: 12, border: '1px solid var(--copper-300)', borderLeft: '3px solid var(--color-copper)', borderRadius: 'var(--radius-md)', background: 'var(--copper-50)', padding: '10px 12px' }}>
-                  <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 8 }}>
-                    <span style={{ fontFamily: 'var(--font-sans)', fontSize: 9.5, letterSpacing: '.1em', textTransform: 'uppercase', color: 'var(--copper-700)' }}>Régler par l’avoir</span>
-                    <span style={{ fontSize: 11.5, color: 'var(--copper-700)' }}>dispo {fmtMoney(posAvoirBal, currency)}</span>
-                  </div>
-                  <div style={{ display: 'flex', gap: 6, alignItems: 'center', marginTop: 8 }}>
-                    <input className="mnd-input" type="number" min={0} max={Math.min(posAvoirBal, aPayerXof)} value={avoirStr} onChange={(e) => setAvoirStr(e.target.value)} style={{ flex: 1, minWidth: 0, textAlign: 'right' }} aria-label="Montant réglé par avoir" />
-                    <button type="button" className="mnd-btn mnd-btn--ghost mnd-btn--sm" style={{ flex: 'none' }} onClick={() => setAvoirStr(String(Math.min(posAvoirBal, aPayerXof)))}>Max</button>
-                  </div>
-                  {posAvoir > 0 && (
-                    <div style={{ fontSize: 11, color: 'var(--copper-700)', marginTop: 7 }}>
-                      Avoir −{fmtMoney(posAvoir, currency)} · comptant {fmtMoney(posCashDue, currency)}
-                      {posPayerId && posPayerId !== clientId ? ` · compte ${posPayer?.name ?? 'famille'}` : ''}
-                    </div>
-                  )}
-                </div>
-              )}
-
-              {/* LA CARTE CADEAU (2 octobre 2026) : rattachée ici, elle
-                  devient l'avoir ci-dessus, et se dépense comme lui. */}
-              {posClient && (
-                <div style={{ marginTop: 12 }}>
-                  <RattacherUneCarte porteur={posAccount} clientId={posClient.id} nom={posClient.name.split(' ')[0]} compact />
-                </div>
-              )}
-              {/* La capture du transfert remplit le moyen, la date de la vente et la part (19 octobre 2026) ; la référence se dit, le ticket garde ses règles. */}
-              <DeposerUneCapture clientId={posClient?.id}
-                onLecture={(l) => {
-                  const m = methodeDuMoyenLu(l.moyen, methods);
-                  if (m && m !== pay) setTraceCaisse({});
-                  if (m) setPay(m);
-                  setDateVente(l.jour);
-                  setPartStr(String(l.montantXof));
-                  /* Un MTN lu : sa référence remplit « Elle l'a déjà envoyé » (P6). */
-                  if (l.moyen === 'mtn') { setRefDeLaCapture(l.reference ?? ''); setRefusMtn(null); }
-                }} />
-              {/* MND PAY EN TÊTE quand il est ouvert : la demande au téléphone
-                  ou le QR de la carte, confirmés par FedaPay. */}
-              {mndOn && (
-                <button type="button" className={`trv-pay ${pay === MND ? 'is-active' : ''}`} style={{ width: '100%', marginBottom: 10, borderColor: 'var(--copper-300)' }}
-                  onClick={() => { payTouche.current = true; setPay(MND); }} aria-pressed={pay === MND}>
-                  <div className="n">FedaPay</div>
-                  <div className="s">mobile money au téléphone · carte par QR · confirmé seul</div>
-                </button>
-              )}
-              <div className="tr-grid tr-grid--2" style={{ gap: 10 }}>
-                {avecLesMoyensDeLaMaison(methods, pay).map((m) => (
-                  <button key={m} className={`trv-pay ${pay === m ? 'is-active' : ''}`} onClick={() => {
-                    payTouche.current = true;
-                    if (m !== pay) setTraceCaisse({});
-                    setPay(m);
-                    const d = deviseDuMoyen(m);
-                    if (d) setFxRate(String(rateToXof(d) || ''));
-                  }}>
-                    <div className="n">{m}</div>
-                    <div className="s">{habituel === m ? 'son habituel' : PAY_SUB[m] ?? 'Paiement'}</div>
-                  </button>
-                ))}
-              </div>
-              {/* LA CAISSE SE DIT EN CLAIR, plus seulement au survol (24 octobre 2026). */}
-              {pay && pay !== MND && lines.length > 0 && resteApresParts > 0 && hasCashbox && (
-                <div className="trv-caisse-dite">Caisse : <b>{activeCashbox}</b>. {proposeePos.pourquoi}</div>
-              )}
-              {/* « CAISSE ACTIVE » A QUITTÉ LA TÊTE DE PAGE (1er décembre 2026) : la
-                  caisse suit le moyen et se dit ci-dessus ; la direction la change ici. */}
-              {(!hasCashbox || peutChangerPos) && (
-                <div className="trv-vente__caisse">
-          <label style={{ display: 'flex', alignItems: 'center', gap: 10, fontFamily: 'var(--font-sans)', fontSize: 10, letterSpacing: '.16em', textTransform: 'uppercase', color: 'var(--ink-soft)' }}>
-            Caisse active
-            {hasCashbox && !peutChangerPos ? (
-              <span title={proposeePos.pourquoi} style={{ fontFamily: 'var(--font-serif)', fontSize: 15, color: 'var(--color-indigo)', textTransform: 'none', letterSpacing: 0 }}>
-                {pay ? activeCashbox : 'selon le moyen'}
-              </span>
-            ) : hasCashbox ? (
-              <select
-                className="mnd-select"
-                value={activeCashbox}
-                onChange={(e) => { setCashbox(e.target.value); setCaisseTouchee(true); }}
-                style={{ fontFamily: 'var(--font-serif)', fontSize: 15, color: 'var(--color-indigo)' }}
+              {/* La capture du transfert remplit le moyen et la part (19 octobre 2026) ; un MTN lu remplit sa référence (P6) ; sa date ne date la vente que pour la direction (D8). */}
+              <DeposerUneCapture clientId={posClient?.id} onLecture={lisLaCapture} />
+              {/* ══ LE PAIEMENT (Portes du paiement, P6, 3 décembre 2026) : six
+                  tuiles au lieu de la grille des moyens et de FedaPay en tête ;
+                  FedaPay et Tap & Go vivent sous « Autres » (D3), « Lien
+                  WhatsApp » n'existe plus. La Gamme et le pourboire restent
+                  au-dessus (l'ordre de la sortie, 3 décembre). */}
+              <LePaiement
+                currency={currency}
+                tuiles={tuilesOffertes({ avoirXof: aPayerXof > 0 ? posAvoirBal : 0, enDevise: fxOnEff })}
+                tuileDuMoyen={tuileDuMoyen}
+                avoirAllume={avoirOuvert || posAvoir > 0}
+                habituelle={tuileHabituelle}
+                avoirDispoXof={posAvoirBal}
+                onTuile={toucheLaTuile}
+                ligne={ligneDuChoix}
+                frais={fraisDuPaiement}
+                offrir={peutOffrirIci && fraisDuPaiement && (fraisDuPaiement.fraisXof > 0) ? { offerts: sansFraisTerminal, onChange: setSansFraisTerminal } : null}
+                avoir={posAvoirBal > 0 && aPayerXof > 0 ? {
+                  ouvert: avoirOuvert || posAvoir > 0, montantStr: avoirStr, maxXof: avoirMaxXof, onMontant: setAvoirStr, prisXof: posAvoir, resteXof: posCashDue,
+                  ...(posPayerId && posPayerId !== clientId ? { compte: posPayer?.name ?? 'famille' } : {}),
+                  /* LA CARTE CADEAU (2 octobre 2026) se rattache sous la tuile Avoir (M12). */
+                  ...(posClient ? { carte: <RattacherUneCarte porteur={posAccount} clientId={posClient.id} nom={posClient.name.split(' ')[0]} compact /> } : {}),
+                } : null}
+                monnaie={enEspeces && lines.length > 0 && resteApresParts > 0 ? {
+                  duXof: duEnEspeces, donneStr, onDonne: setDonneStr, donneXof: donne, manqueXof: monnaie.manqueXof, renduXof: monnaie.renduXof,
+                  ...(partEspecesPossible ? { partEspeces: ajouteLaPartEnEspeces } : {}),
+                } : null}
+                parts={[
+                  ...(posAvoir > 0 ? [{ id: 'avoir', dit: `Avoir${posPayerId && posPayerId !== clientId ? ` · compte ${posPayer?.name ?? 'famille'}` : ''}`, montantXof: posAvoir, onRetirer: () => { setAvoirStr('0'); setAvoirOuvert(false); } }] : []),
+                  ...parts.map((x) => ({ id: x.id, dit: `${x.methode}${x.caisse ? ` · ${x.caisse}` : ''}`, montantXof: x.montantXof, onRetirer: () => retireLaPart(x.id) })),
+                ]}
+                plusieursFois={lines.length > 0 && resteApresParts > 0 && !!pay && pay !== MND && !fxOnEff
+                  ? { partStr, onPart: setPartStr, peut: partPossible, enCours: prouveEnCours, onAjouter: () => void ajouteLaPart(), moyen: pay }
+                  : null}
+                resteXof={resteApresParts}
+                partsXof={partsXof}
+                caisse={pay && pay !== MND && lines.length > 0 && resteApresParts > 0 ? {
+                  nom: hasCashbox ? activeCashbox : '',
+                  ...(hasCashbox ? { pourquoi: proposeePos.pourquoi } : {}),
+                  /* La caisse suit le moyen ; la direction la change (D8). Sans
+                     caisse, rien ne s'encaisse en devise : on le dit. */
+                  ...(hasCashbox && peutChangerPos ? {
+                    choix: (
+                      <select className="mnd-select" value={activeCashbox} aria-label="La caisse"
+                        onChange={(e) => { setCashbox(e.target.value); setCaisseTouchee(true); }}
+                        style={{ fontFamily: 'var(--font-serif)', fontSize: 15, color: 'var(--color-indigo)', maxWidth: '100%' }}>
+                        {/* Jamais la caisse d'un autre caissier à qui n'est pas la direction. */}
+                        {caissesAuChoix(eligibleBoxes, { staffId: maFiche?.id, estDirection, anneePassee: false, garder: activeCashbox }).map((c) => (
+                          <option key={c.id} value={c.name}>{c.name}</option>
+                        ))}
+                        {/* La caisse du paiement qui naîtra à l'encaissement. */}
+                        {caisseANaitre && !eligibleBoxes.some((c) => c.name === activeCashbox) && <option value={activeCashbox}>{activeCashbox}</option>}
+                      </select>
+                    ),
+                  } : !hasCashbox ? {
+                    choix: <span className="trv-stk-sous">{fxOnEff ? `Aucune caisse en ${payCurrency}, créez-en une dans Dépenses` : 'Aucune caisse, créez-en une dans Dépenses'}</span>,
+                  } : {}),
+                } : null}
+                date={{
+                  valeur: dateVente, dite: dateDite, aujourdhui: dateVente === todayIso(),
+                  /* LA DATE DE LA VENTE (15 septembre 2026) : la direction seule la change (D8, 3 décembre 2026). */
+                  peutChanger: estDirection, onChange: (iso) => setDateVente(iso || todayIso()),
+                  ...(avisDeLaDate ? { avis: avisDeLaDate } : {}),
+                }}
               >
-                {/* Jamais la caisse d'un autre caissier à qui n'est pas la direction. */}
-                {caissesAuChoix(eligibleBoxes, { staffId: maFiche?.id, estDirection, anneePassee: false, garder: activeCashbox }).map((c) => (
-                  <option key={c.id} value={c.name}>{c.name}</option>
-                ))}
-                {/* La caisse du paiement qui naîtra à l'encaissement. */}
-                {caisseANaitre && !eligibleBoxes.some((c) => c.name === activeCashbox) && <option value={activeCashbox}>{activeCashbox}</option>}
-              </select>
-            ) : (
-              <span style={{ fontFamily: 'var(--font-serif)', fontSize: 13, color: 'var(--ink-soft)', textTransform: 'none', letterSpacing: 0 }}>
-                {fxOnEff
-                  ? `Aucune caisse en ${payCurrency}, créez-en une dans Dépenses`
-                  : 'Aucune caisse, créez-en une dans Dépenses'}
-              </span>
-            )}
-          </label>
-                </div>
-              )}
-              {/* LA MONNAIE RENDUE (arbitrage 3) : pour les espèces seulement. */}
-              {enEspeces && lines.length > 0 && resteApresParts > 0 && (
-                <div className="trv-rendu">
-                  <label htmlFor="caisse-donne" className="trv-rendu__lb">Elle donne</label>
-                  <div className="trv-rendu__ligne">
-                    <input id="caisse-donne" className="mnd-input" type="number" min={0} inputMode="numeric" value={donneStr} onChange={(e) => setDonneStr(e.target.value)}
-                      placeholder={String(duEnEspeces)} style={{ width: 150, textAlign: 'right' }} aria-label={`Ce qu’elle donne en ${currency}`} />
-                    {billetsRonds(duEnEspeces).map((b) => (
-                      <button key={b} type="button" className={`trv-pill ${donne === b ? 'is-active' : ''}`} onClick={() => setDonneStr(String(b))}>
-                        {b === duEnEspeces ? 'Le compte exact' : fmtMoney(b, currency)}
-                      </button>
-                    ))}
-                  </div>
-                  {donne > 0 && (monnaie.manqueXof > 0 ? (
-                    <div className="trv-rendu__manque">
-                      Il manque {fmtMoney(monnaie.manqueXof, currency)}.
-                      {partEspecesPossible && (
-                        <button type="button" className="mnd-btn mnd-btn--ghost mnd-btn--sm" onClick={ajouteLaPartEnEspeces}>
-                          Encaisser ses {fmtMoney(donne, currency)} en espèces, le reste par un autre moyen
-                        </button>
-                      )}
-                    </div>
-                  ) : (
-                    <div className="trv-rendu__rendre">{monnaie.renduXof > 0 ? `Rendre ${fmtMoney(monnaie.renduXof, currency)}` : 'Le compte est exact'}</div>
-                  ))}
-                </div>
+              {/* LA CARTE CADEAU, sans avoir encore : rattachée ici, elle devient la tuile Avoir. */}
+              {posClient && !(posAvoirBal > 0 && aPayerXof > 0) && (
+                <RattacherUneCarte porteur={posAccount} clientId={posClient.id} nom={posClient.name.split(' ')[0]} compact />
               )}
               {/* ZELLE, NOTÉ À LA MAIN : rien ne le confirme seul. On donne
                   l'adresse à la cliente, et l'on encaisse quand le relevé
                   américain montre l'argent. */}
               {zelleChoisi && (
-                <div style={{ marginTop: 12, border: '1px solid var(--copper-300)', borderRadius: 'var(--radius-md)', background: 'var(--copper-50)', padding: '10px 12px', fontFamily: 'var(--font-sans)', fontSize: 12.5, color: 'var(--copper-700)', lineHeight: 1.55 }}>
+                <div style={{ border: '1px solid var(--copper-300)', borderRadius: 3, background: 'var(--surface-card)', padding: '10px 12px', fontFamily: 'var(--font-sans)', fontSize: 12.5, color: 'var(--color-indigo)', lineHeight: 1.55 }}>
                   {reglagesMnd?.zelle?.adresse
-                    ? <>À envoyer par Zelle à <b style={{ color: 'var(--color-indigo)' }}>{reglagesMnd.zelle.adresse}</b>{reglagesMnd.zelle.titulaire ? ` (${reglagesMnd.zelle.titulaire})` : ''}, en dollars.</>
+                    ? <>À envoyer par Zelle à <b>{reglagesMnd.zelle.adresse}</b>{reglagesMnd.zelle.titulaire ? ` (${reglagesMnd.zelle.titulaire})` : ''}, en dollars.</>
                     : <>L’adresse Zelle de la Maison n’est pas posée (Paramètres › FedaPay).</>}
                   {' '}Encaissez seulement quand le relevé du compte américain montre l’argent.
                 </div>
@@ -2426,16 +2492,16 @@ export default function Caisse() {
                   (Paramètres). La facture reste en {currency} : on ne consigne ici
                   que ce qui a été REÇU au comptoir, et à quel taux. */}
               {deviseDuPaiement && (
-                <div style={{ marginTop: 10, fontFamily: 'var(--font-sans)', fontSize: 12, color: 'var(--copper-700)' }}>
+                <div style={{ fontFamily: 'var(--font-sans)', fontSize: 12, color: 'var(--ink-soft)' }}>
                   1 {deviseDuPaiement} = {fxRateNum > 0 ? `${fxRateNum} ${currency}` : '…'} ·{' '}
                   <input className="mnd-input" type="number" min={0} step="any" value={fxRate} onChange={(e) => setFxRate(e.target.value)} style={{ width: 100, textAlign: 'right' }} aria-label={`Taux : 1 ${deviseDuPaiement} en ${currency}`} />
                   {' '}À recevoir : <b style={{ color: 'var(--color-indigo)' }}>{fxAmount > 0 ? `${fxAmount.toLocaleString('fr-FR', { maximumFractionDigits: 2 })} ${deviseDuPaiement}` : '…'}</b>
                 </div>
               )}
               {settings.fxEnabled && !deviseDuPaiement && (
-                <div style={{ marginTop: 14, border: '1px solid var(--copper-300)', borderRadius: 'var(--radius-md)', background: 'var(--copper-50)', padding: '11px 13px' }}>
+                <div style={{ border: '1px solid var(--copper-300)', borderRadius: 3, background: 'var(--surface-card)', padding: '11px 13px' }}>
                   <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 8 }}>
-                    <span style={{ fontFamily: 'var(--font-sans)', fontSize: 9.5, letterSpacing: '.12em', textTransform: 'uppercase', color: 'var(--copper-700)' }}>
+                    <span style={{ fontFamily: 'var(--font-sans)', fontSize: 9.5, letterSpacing: '.12em', textTransform: 'uppercase', color: 'var(--ink-soft)' }}>
                       Régler en devise étrangère
                     </span>
                     <Toggle on={fxOn} onToggle={() => setFxOn((v) => !v)} />
@@ -2466,11 +2532,11 @@ export default function Caisse() {
                           aria-label={`Taux : 1 ${fxCode} en ${currency}`}
                         />
                       </div>
-                      <div style={{ fontSize: 11, color: 'var(--copper-700)', marginTop: 8, lineHeight: 1.5 }}>
+                      <div style={{ fontSize: 11, color: 'var(--ink-soft)', marginTop: 8, lineHeight: 1.5 }}>
                         1 {fxCode} = {fxRateNum > 0 ? `${fxRateNum} ${currency}` : '…'} · taux du jour, à corriger si besoin
                       </div>
                       <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'baseline', marginTop: 8, paddingTop: 8, borderTop: '1px solid var(--copper-300)' }}>
-                        <span style={{ fontSize: 12, color: 'var(--copper-700)' }}>À encaisser</span>
+                        <span style={{ fontSize: 12, color: 'var(--ink-soft)' }}>À encaisser</span>
                         <span className="mnd-serif" style={{ fontSize: 20, color: 'var(--color-indigo)' }}>
                           {fxAmount > 0 ? `${fxAmount.toLocaleString('fr-FR', { maximumFractionDigits: 2 })} ${fxCode}` : '—'}
                         </span>
@@ -2481,18 +2547,18 @@ export default function Caisse() {
               )}
 
               {fxOnEff && !hasCashbox && (
-                <div className="trv-pdf-hint" style={{ marginTop: 10, color: 'var(--color-copper)' }}>
+                <div className="trv-pdf-hint" style={{ color: 'var(--color-indigo)' }}>
                   Aucune caisse ne tient des {fxCodeEff}, créez-la dans Dépenses (Devise détenue :
                   {' '}{fxCodeEff}) avant d’encaisser. Les billets étrangers ne peuvent pas rejoindre
                   le tiroir de la maison.
                 </div>
               )}
 
-              {/* LA TRACE DU CHÈQUE OU DE LA CARTE (18 octobre 2026). */}
+              {/* LA TRACE DU MOYEN (18 octobre 2026), une par part : le chèque,
+                  la carte, KkiaPay ; « Elle l'a déjà envoyé » (P6) : le compte
+                  touché, sa référence ou un mot, le refus qui nomme la pièce. */}
               {famPay && lines.length > 0 && resteApresParts > 0 && (
-                <div style={{ marginTop: 12 }}>
-                  {/* « ELLE L'A DÉJÀ ENVOYÉ » (P6) : le compte touché, sa
-                      référence ou un mot ; le refus nomme la pièce. */}
+                <div>
                   {famPay === 'momo' ? (
                     <ChampsDuMtnNote
                       valeur={traceCaisse.momo}
@@ -2505,75 +2571,15 @@ export default function Caisse() {
                       refusServeur={refusMtn ?? undefined}
                     />
                   ) : (
-                    <ChampsDeLaTrace famille={famPay} valeur={traceCaisse} onChange={setTraceCaisse} branchId={branch.id} />
+                    <ChampsDeLaTrace famille={famPay} valeur={traceCaisse} onChange={setTraceCaisse} branchId={branch.id} montantXof={resteApresParts}
+                      {...(optionDuPay === 'kkiapayRecu' ? { titreKkiapay: 'Son paiement KkiaPay, déjà reçu' } : {})} />
                   )}
                   {messageMtn && <span role="alert" className="trv-stk-sous" style={{ display: 'block', marginTop: 6, color: 'var(--color-brique, #96412E)' }}>{messageMtn}</span>}
                 </div>
               )}
-              {/* PLUSIEURS MOYENS SUR UN TICKET (MND PAY, sa décision) : une
-                  part dans le moyen choisi, puis le reste dans un autre. */}
-              {lines.length > 0 && resteApresParts > 0 && (
-                <div style={{ marginTop: 14, display: 'grid', gap: 8 }}>
-                  {parts.map((x) => (
-                    <div key={x.id} style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 8, fontFamily: 'var(--font-sans)', fontSize: 12.5, color: 'var(--color-indigo)' }}>
-                      <span>{x.methode}{x.caisse ? ` · ${x.caisse}` : ''}</span>
-                      <span style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
-                        {fmtMoney(x.montantXof, currency)}
-                        <button type="button" className="trv-minibtn" aria-label={`Retirer la part ${x.methode}`} onClick={() => retireLaPart(x.id)}>×</button>
-                      </span>
-                    </div>
-                  ))}
-                  {pay !== MND && pay !== 'Lien WhatsApp' && !fxOnEff && (
-                    <div style={{ display: 'flex', gap: 6, alignItems: 'center', flexWrap: 'wrap' }}>
-                      <span style={{ fontFamily: 'var(--font-sans)', fontSize: 11.5, color: 'var(--ink-soft)' }}>En plusieurs fois :</span>
-                      <input className="mnd-input" type="number" min={0} inputMode="numeric" value={partStr} onChange={(e) => setPartStr(e.target.value)}
-                        placeholder="une part" style={{ width: 120, textAlign: 'right' }} aria-label={`Montant d’une part en ${pay}`} />
-                      <button type="button" className="mnd-btn mnd-btn--ghost mnd-btn--sm" disabled={!partPossible || prouveEnCours} onClick={() => void ajouteLaPart()}>
-                        Ajouter en {pay}
-                      </button>
-                    </div>
-                  )}
-                  {partsXof > 0 && (
-                    <div style={{ fontFamily: 'var(--font-sans)', fontSize: 12, color: 'var(--copper-700)' }}>
-                      Déjà reçu {fmtMoney(partsXof, currency)} · reste {fmtMoney(resteApresParts, currency)}, à régler ci-dessous
-                    </div>
-                  )}
-                </div>
-              )}
+              </LePaiement>
 
-              {/* LE POURBOIRE a son bloc, juste au-dessus (3 décembre 2026). */}
-
-              {/* ── LA DATE DE LA VENTE — 15 septembre 2026 ────────────────
-                  « Permets-moi d'éditer les dates des ventes » (Yéman). Elle
-                  ne paraît EN CUIVRE que si l'on s'écarte d'aujourd'hui : un
-                  champ de date visible en permanence au-dessus du net à payer
-                  serait une invitation à se tromper cinquante fois par jour.
-                  Discrète quand elle dit « aujourd'hui », voyante dès qu'elle
-                  dit autre chose. */}
-              <div style={{ display: 'flex', alignItems: 'center', gap: 8, padding: '16px 0', borderBottom: '1px solid var(--hairline)', flexWrap: 'wrap' }}>
-                <span style={{ fontFamily: 'var(--font-sans)', fontSize: 9.5, letterSpacing: '.12em', textTransform: 'uppercase', color: 'var(--ink-soft)', maxWidth: 84, lineHeight: 1.3 }}>
-                  Date de la vente
-                </span>
-                <ChampDeDate
-                  compact
-                  sens="arriere"
-                  value={dateVente}
-                  onChange={(iso) => setDateVente(iso || todayIso())}
-                  style={{ padding: '7px 10px', fontSize: 12 }}
-                />
-                {dateVente !== todayIso() && (
-                  <>
-                    <span style={{ fontFamily: 'var(--font-sans)', fontSize: 12, color: 'var(--copper-700)', fontWeight: 600 }}>
-                      Cette vente ne comptera pas aujourd’hui.
-                    </span>
-                    <button type="button" className="trv-minibtn" onClick={() => setDateVente(todayIso())}>
-                      Revenir à aujourd’hui
-                    </button>
-                  </>
-                )}
-              </div>
-
-              {posClient?.phone && pay !== 'Lien WhatsApp' && lines.length > 0 && (
+              {posClient?.phone && lines.length > 0 && (
                 <label style={{ display: 'flex', gap: 8, alignItems: 'center', marginTop: 10, fontFamily: 'var(--font-sans)', fontSize: 12, color: 'var(--ink-soft)' }}>
                   <input type="checkbox" checked={envoyerRecu && !sansPapierPos} disabled={sansPapierPos} onChange={(e) => setEnvoyerRecu(e.target.checked)} />
                   {sansPapierPos ? 'Pas de reçu par WhatsApp : sa fiche le demande' : 'Envoyer le reçu sur son WhatsApp'}
@@ -2606,6 +2612,8 @@ export default function Caisse() {
                   libelle={`${maisonNom()} · ${posClient ? posClient.name.split(' ')[0] : 'ticket du comptoir'}`}
                   currency={currency}
                   reglages={reglagesMnd}
+                  /* Tap & Go touché sous « Autres » (D3) : le panneau s'ouvre sur lui. */
+                  {...(tapGoChoisi ? { moyenDeDepart: 'tapgo' as const } : {})}
                   onPayee={(d) => void checkout(d)}
                   ferme={venteFermee ? 'Un règlement est arrivé pendant la vente.' : undefined}
                   avantDeDemander={gardeAvantMndPay}
@@ -2650,7 +2658,7 @@ export default function Caisse() {
                   ? `Encaisser par avoir · ${fmtMoney(posAvoir, currency)}`
                   : <>Encaisser {fxOnEff && fxAmount > 0
                       ? `${fxAmount.toLocaleString('fr-FR', { maximumFractionDigits: 2 })} ${fxCodeEff}`
-                      : fmtMoney(resteApresParts, currency)}{pourboire > 0 && beneficiaires.length ? ` + pourboire ${fmtMoney(pourboire, currency)}` : ''}</>}
+                      : fmtMoney(boutonXof, currency)}{pourboire > 0 && beneficiaires.length ? ` + pourboire ${fmtMoney(pourboire, currency)}` : ''}</>}
               </Button>
               )}
             </div>
