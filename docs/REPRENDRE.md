@@ -2,7 +2,7 @@
 
 État au 15 août 2026. À lire en premier dans une nouvelle session.
 
-## LA FACTURATION — 3 décembre 2026, CONSTRUIT (Trône seul ; aucun SQL, aucune fonction, aucun secret ; pas encore en ligne ni vu à l’écran avec Yéman)
+## LA FACTURATION — 3 décembre 2026, EN LIGNE (Trône build 20261203201028 @ 414413860, gh-pages trone da23f1e39, 616/616 identiques au servi, publié 20:15Z par l’agent ; aucun SQL, aucune fonction, aucun secret ; pas encore vu à l’écran avec Yéman)
 
 « Refonds le module Factures & devis du Trône » (Yéman, un cahier en quatre parties), maquette https://claude.ai/artifact/K2Joa1e51Pjj1Mvdwt6niC, treize « oui » (F01 à F13, collection `decisions`), puis « construis ». « Factures & devis » devient **Facturation** (même chemin `/factures`, mêmes adresses `?id=`, `?onglet=`, `?nouveau=devis&client=&dossier=`, `?filtre=`).
 
