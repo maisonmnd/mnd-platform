@@ -707,6 +707,8 @@ const regles: Regle[] = [
         /* L'équipe du matin (21 novembre 2026) : la journée à l'équipe à 6 h, la question de 9 h ou 10 h, recopiées dans equipe-du-matin ; son bouton aussi dans whatsapp-webhook. */
         'equipe-du-matin': { fichier: 'src/shared/equipe-du-matin-pur.ts', extrait: (s) => entre(s, 'equipe-du-matin') },
         'bouton-de-l-equipe': { fichier: 'src/shared/equipe-du-matin-pur.ts', extrait: (s) => entre(s, 'bouton-de-l-equipe') },
+        /* Les demandes de l'équipe à Opale (3 décembre 2026) : qui demande, le tri, la lecture relue, le rendez-vous désigné, les boutons, les mots, recopiés dans whatsapp-automate. */
+        'demandes-de-l-equipe': { fichier: 'src/shared/demandes-de-l-equipe-pur.ts', extrait: (s) => entre(s, 'demandes-de-l-equipe') },
         /* L'accord des nouvelles, d'un bouton (26 novembre 2026, l'audit B1) : quand la question se pose et ce qui s'écrit, recopiés dans regler-la-seance. */
         'accord-des-nouvelles': { fichier: 'src/shared/accord-des-nouvelles-pur.ts', extrait: (s) => entre(s, 'accord-des-nouvelles') },
         /* La liste d'attente d'un jour plein (26 novembre 2026, audit B3) : la relecture de la demande, recopiée dans demande-submit. */

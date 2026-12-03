@@ -119,6 +119,10 @@ export const COPIES = [
      modèle `proposition_retour`, ses variables et ses boutons, et le choix du
      modèle (jamais `proposition_rituel` à froid), dans confirmation-rdv. */
   { bloc: 'suggestion-a-froid', source: 'src/shared/suggerer-un-rendez-vous-pur.ts', cibles: ['supabase/functions/confirmation-rdv/index.ts'] },
+  /* Les demandes de l'équipe à Opale (3 décembre 2026) : qui peut demander,
+     le tri d'avant Claude, la lecture relue, le rendez-vous désigné, la
+     cible, les boutons sans état, les mots, dans whatsapp-automate. */
+  { bloc: 'demandes-de-l-equipe', source: 'src/shared/demandes-de-l-equipe-pur.ts', cibles: ['supabase/functions/whatsapp-automate/index.ts'] },
 ];
 
 const lf = (s) => s.replace(/\r\n/g, '\n');

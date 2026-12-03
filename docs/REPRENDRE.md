@@ -2,6 +2,22 @@
 
 État au 15 août 2026. À lire en premier dans une nouvelle session.
 
+## LES DEMANDES DE L'ÉQUIPE À OPALE, LOT 1 : DÉPLACER — 3 décembre 2026, construit (whatsapp-automate 2026-12-03-a ; ni SQL, ni Trône, ni modèle Meta)
+
+« Je veux avoir la possibilité de faire des demandes à Opale depuis nos numéros WhatsApp, du style : change le RDV de X du vendredi 4 décembre au samedi 5 décembre à 16 h » (Yéman).
+
+- **L'entrée** : en tête de `servirLeNumero`, pour le seul tiroir `equipe`, `laDemandeDeLEquipe`. Ce qui n'est pas une demande rend `null` et suit son chemin d'avant : l'alerte au Trône, ou Opale pour les numéros d'essai (la direction teste Opale comme une cliente depuis ces numéros ; « mon rendez-vous » n'est pas une demande).
+- **Qui** : `tete_du_numero` puis le rôle dans `team` (`peutDemanderAOpale` : praticien, maître, gérant, direction, fondateur, accueil ; jamais l'entretien ni un stage, ni un rôle inconnu).
+- **La lecture** : un tri d'avant Claude (`ressembleAUneDemande`), puis Haiku 5.5 avec un seul outil forcé (`lire_la_demande`), la consigne et un calendrier de 120 jours ; le texte, ou le vocal compris, part seul : JAMAIS la liste des clientes. La lecture est relue par le code (`demandeLue`). La dépense entre au compte d'Opale.
+- **Le rendez-vous** se retrouve dans le code (`leRendezVousDeLaDemande`) : nom normalisé, lettres fon comprises, une faute tolérée à partir de quatre lettres ; la meilleure note seulement ; confirmé ou en attente, pas commencé ; au jour dit, sinon le prochain de la fiche. Plusieurs : trois boutons au plus.
+- **La place** : `laPlaceTientPourLeMaitreWa` (son maître, sa place rendue libre, le jour même permis à une heure pas encore commencée). Prise : les trois places libres les plus proches en boutons, le même jour d'abord (`placesLesPlusProchesDem`).
+- **Les boutons sont sans état** : `MND:EQ|D|<rdv>|<jour>|<heure>|<vuMs>`, `MND:EQ|C|…`, `MND:EQ|X`. Au toucher : le numéro revérifié, le rendez-vous relu (son `updated_at` doit être celui du récapitulatif, sinon la Maison redemande), la place rejugée sur un agenda frais, puis l'écriture SOUS CONDITION `updated_at` (le garde `une_place_en_ligne` recontrôle). Signé `deplacePar: 'equipe'`, `deplaceParStaffId`, `deplaceParNom`, `deplaceDe` ; au journal des gestes (« par WhatsApp »). Les messages pris sous condition (`demandeDeLEquipe` sur la ligne) : deux appels, une seule réponse.
+- **Pourquoi pas `deplace_si_libre`** : il signe « site », compte les deux déplacements de la cliente depuis le site et refuse le jour même. On suit le chemin d'Opale (`deplaceSousVerrou`).
+- **La cliente** n'est prévenue que si sa conversation est ouverte (un message d'elle depuis 23 h 30, rangé à sa fiche) et son rendez-vous confirmé ; jamais pour une proposition de la Maison (`estUneSuggestionDem`, la règle de mnd-platform-d6). Ligne `depl-<rdv>-<jour><heure>-whatsapp` au journal des envois. Sinon, le « C'est fait » dit à l'équipe de la prévenir. **Pas de renvoi du modèle de confirmation** : confirmation-rdv juge sur l'heure de pose et dédoublonne par rendez-vous ; le rouvrir pendant le déploiement de d6 était trop risqué.
+- **La direction** : une alerte sur le téléphone, le prénom de qui a demandé et celui de la cliente, jamais le texte. Le déclencheur 0270 prévient l'équipe si le rendez-vous arrive aujourd'hui.
+- **Lot 2 attendu** : le geste `poser` est déjà lu ; il répond pour l'instant « posez-le au Trône ».
+- **Bancs** : `node scripts/verifie-les-demandes-de-l-equipe.mjs` (140 épreuves, `--prouve` 36 pannes sur 36) ; verifie-l-automate-wa recalé (quatre écritures des rendez-vous, toutes sous condition) et vert ; verifie-opale 197 ; verifie-l-equipe-du-matin 100 ; douze lunes R8 et R12 rouges comme avant (repères ⟨en-clair⟩, ⟨kkiapay-solde⟩, ⟨tpe-de-poche⟩), le nouveau repère connu ; typecheck 0.
+
 ## SUGGÉRER UN RENDEZ-VOUS — 2 et 3 décembre 2026, construit @ bb19ec1e4 (confirmation-rdv 2026-12-02-a AVANT le Trône ; aucun SQL ; modèle Meta `proposition_retour` à déposer, secret `WA_TEMPLATE_RETOUR` après son approbation)
 
 « Comment suggérer un RDV à un client qui n'en a pas ? En précisant que la dernière date de son RDV date de tel nombre de semaines », « je veux que Opale lui propose un RDV », puis « oui construire » (Yéman, 2 déc.). Texte du message validé par elle.
