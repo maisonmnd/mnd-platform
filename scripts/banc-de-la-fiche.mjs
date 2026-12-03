@@ -205,7 +205,8 @@ try {
   await attend(1500);
   dit('un clic écrit ?id= dans l’adresse', /#\/customers\?id=cl-k$/.test(await evalue('location.hash')), await evalue('location.hash'));
   dit('la page : son nom, la carte indigo du prochain rendez-vous', (await texte('.trv-lafiche-ident__h')) === 'Kossiwa Nonvignon' && /Prochain rendez-vous/.test(await texte('.trv-lafiche-haut .trc-next')), await texte('.trv-lafiche-haut .trc-next'));
-  dit('les quatre gestes', JSON.stringify(await textes('.trv-lafiche-gestes button')) === JSON.stringify(['Prendre un rendez-vous', 'Créer une demande', 'Ajouter une note', 'Ouvrir la conversation']), (await textes('.trv-lafiche-gestes button')).join(' | '));
+  /* Le cinquième, « Suggérer un rendez-vous » (2 décembre 2026), suit « Prendre un rendez-vous ». */
+  dit('les cinq gestes', JSON.stringify(await textes('.trv-lafiche-gestes button')) === JSON.stringify(['Prendre un rendez-vous', 'Suggérer un rendez-vous', 'Créer une demande', 'Ajouter une note', 'Ouvrir la conversation']), (await textes('.trv-lafiche-gestes button')).join(' | '));
   dit('les demandes ouvertes, vides et propres', (await texte('.trv-dem .trv-sur')) === 'Demandes ouvertes · 0' && (await texte('.trv-dem__rien')) === 'Aucune demande ouverte.', await texte('.trv-dem'));
   const evs = await textes('#fiche-histoire .trv-ev__ouvre');
   dit('son histoire : le rendez-vous à venir d’abord, la note du fauteuil, les séances', evs.length >= 5 && /Rendez-vous/.test(evs[0]) && evs.some((e) => /Au fauteuil/.test(e) && /Sommet fragile/.test(e)), evs.slice(0, 3).join(' | '));
@@ -253,6 +254,40 @@ try {
   await va('#/customers?id=cl-h');
   dit('`?id=` ouvre la page (Trouver, Conversations, la cloche)', (await texte('.trv-lafiche-ident__h')) === 'Houéfa Dansou', await texte('.trv-lafiche-ident__h'));
   dit('« ‹ Clientes » ramène à la liste', (await clique('.trv-lafiche__retour button', '‹ Clientes')) && (await attend(1200), /#\/customers$/.test(await evalue('location.hash')) && (await compte('.trv-cl-liste')) === 1), await evalue('location.hash'));
+
+  /* ── 5 bis. SUGGÉRER UN RENDEZ-VOUS (2 décembre 2026) ── */
+  await va('#/customers?id=cl-k');
+  const grise = await jusqua(`(() => {
+    const p = document.querySelector('.trv-lafiche-gestes__pourquoi');
+    const b = [...document.querySelectorAll('.trv-lafiche-gestes button')].find((x) => x.textContent.trim() === 'Suggérer un rendez-vous');
+    return !!p && /^Déjà un rendez-vous le /.test(p.textContent) && !!b && b.disabled;
+  })()`, 75000);
+  /* Hors ligne, les tables se disent lues après les essais de supabase-js (une
+     trentaine de secondes) : la ligne attend qu'elles le soient, jamais elle
+     ne dit « jamais venue » sur un cache à moitié lu. */
+  dit('un rendez-vous à venir : « Suggérer » se grise et dit pourquoi', grise, await texte('.trv-lafiche-gestes__pourquoi'));
+  const LES_RDV = `JSON.parse(localStorage.getItem('trone::mnd_appointments') || '[]')`;
+  const avantLaPose = await evalue(`${LES_RDV}.length`);
+  await va('#/customers?id=cl-a&suggerer=1');
+  const FROID = '[data-suggestion="a-froid"]';
+  const ouverte = await jusqua(`!!document.querySelector(${JSON.stringify(FROID)})`, 75000);
+  dit('`&suggerer=1` ouvre la carte de la suggestion, et l’adresse l’oublie', ouverte && !/suggerer/.test(await evalue('location.hash')), await evalue('location.hash'));
+  dit('en tête, sa dernière venue', /Dernière venue : il y a 5 jours/.test(await texte(`${FROID} .trv-regle__qui`)), await texte(`${FROID} .trv-regle__qui`));
+  dit('les puces : dans 1, 2 et 3 semaines', JSON.stringify(await textes(`${FROID} .trv-prochain__puce > span`)) === JSON.stringify(['1 sem.', '2 sem.', '3 sem.']), (await textes(`${FROID} .trv-prochain__puce > span`)).join(' | '));
+  dit('ni « Qui a choisi cette date », ni « première visite »', (await compte(`${FROID} .trv-prochain__qui`)) === 0 && (await compte(`${FROID} .trv-prochain__premiere`)) === 0);
+  const leGeste = (await textes(`${FROID} .trv-regle__pied button`)).find((t) => t.startsWith('Suggérer · ')) ?? '';
+  dit('le geste plein dit « Suggérer » et sa date', !!leGeste, leGeste || (await textes(`${FROID} .trv-regle__pied button`)).join(' | '));
+  await photo('5b-la-suggestion');
+  await clique(`${FROID} .trv-regle__pied button`, 'Suggérer · ');
+  const posee = await jusqua(`${LES_RDV}.length > ${avantLaPose}`, 8000);
+  const neufs = await evalue(`${LES_RDV}.filter((a) => a.clientId === 'cl-a' && a.status === 'confirmé').map((a) => ({ date: a.date, time: a.time, froid: a.suggereAFroid === true, suggere: !!a.suggereLe, tu: !!a.sansConfirmation, source: a.source, soins: a.serviceIds, maitre: a.master }))`);
+  const n = neufs?.[0] ?? {};
+  dit('« Suggérer » pose la suggestion à froid : confirmée et suggérée, marquée, au Trône, ses soins et son maître, après aujourd’hui, à 08:30 ou après, la proposition libérée',
+    posee && neufs.length === 1 && n.froid && n.suggere && !n.tu && n.source === 'trone' && JSON.stringify(n.soins) === JSON.stringify([SV]) && n.maitre === 'Team' && n.date > jour(0) && n.time >= '08:30', JSON.stringify(neufs));
+  const apresLaPose = await jusqua(`!document.querySelector(${JSON.stringify(FROID)}) && /^Déjà une suggestion le /.test(document.querySelector('.trv-lafiche-gestes__pourquoi')?.textContent || '')`, 8000);
+  dit('la fenêtre se ferme, et le geste se grise : « Déjà une suggestion le … »', apresLaPose, await texte('.trv-lafiche-gestes__pourquoi'));
+  /* La suite (le téléphone) part de la liste, comme avant ce chapitre. */
+  await va('#/customers');
 
   /* ── 6. AU TÉLÉPHONE ── */
   await taille(390, 844, true);

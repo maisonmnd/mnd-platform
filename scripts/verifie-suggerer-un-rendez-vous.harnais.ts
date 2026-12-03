@@ -432,7 +432,8 @@ const corps = (m: { composants: any[] } | undefined) => (m?.composants ?? []).fi
   dit('IV2 confirmation-rdv dit sa version du 2 decembre et lit le secret du retour', [true, true, true],
     [/const VERSION = '2026-12-0[2-9]-[a-z] · /.test(cr), cr.includes('const MODELE_RETOUR = (Deno.env.get(SECRET_DU_RETOUR) ?? \'\').trim();'), cr.includes("const silence = peutOnLuiEcrire({ type: 'proposition'")]);
   const spr = lf(texteSPR);
-  dit('IV3 la carte a froid : le modele du retour, la marque posee, jamais le jour meme, les puces depuis aujourd hui, pas de « qui a choisi »', [true, true, true, true, true, true], [
+  dit('IV3 la carte a froid : le modele du retour, la marque posee, jamais le jour meme, les puces depuis aujourd hui, pas de « qui a choisi », son maitre garde', [true, true, true, true, true, true, true], [
+    spr.includes("const maitre = maitreDuRituel || (froid && rituel ? rituel.maitre : '');"),
     spr.includes("useModeleApprouve(froid ? MODELE_DU_RETOUR : 'proposition_rituel')"),
     spr.includes('return froid ? { ...rdv, suggereAFroid: true } : rdv;'),
     spr.includes('if (froid && !estUnJourPermisAFroid(p.iso, aujourdhui)) {'),
@@ -451,8 +452,9 @@ const corps = (m: { composants: any[] } | undefined) => (m?.composants ?? []).fi
     cus.includes("const voitLeCalendrier = peutVoir(monProfilDeLaFiche?.role, '/calendrier',"),
   ]);
   const ua = lf(texteUA);
-  dit('IV6 Aujourd hui lit la source, une fois tout descendu', [true, true, true],
-    [ua.includes('      aSuggerer,\n    });'), ua.includes('return lesClientesASuggerer({'), ua.includes('if (!suggestionPrete) return [];')]);
+  dit('IV6 Aujourd hui lit la source, une fois tout descendu (hors ligne : la copie de l appareil apres quatre secondes)', [true, true, true, true],
+    [ua.includes('      aSuggerer,\n    });'), ua.includes('return lesClientesASuggerer({'), ua.includes('if (!suggestionPrete) return [];'),
+      ua.includes('void serveurInjoignable().then((hors) => { if (vivant && hors) setPret(true); });')]);
   dit('IV7 les dix du lundi disent « Suggestion posee »', true, lf(texteLDL).includes('e.suggere ? `Suggestion posée · ${dateCourte(e.date)}`'));
   const wh = lf(texteWH);
   dit('IV8 le webhook reconnait les boutons par leur charge (la meme pour les deux modeles) : rien a y changer', [true, true],

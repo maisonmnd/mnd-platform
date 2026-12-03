@@ -324,13 +324,16 @@ export function SonProchainRituel({ clientId, serviceIds, jour, longueur, rituel
   /* TOUJOURS TEAM POUR L'AGENT (18 novembre 2026) : le calendrier commun de
      la branche, jamais une personne choisie par lui. */
   const maitreDeTeam = branch.masters.find((m) => sameName(m, 'Team')) ?? maitreParDefaut(branch);
-  const maitre = imposee
+  const maitreDuRituel = imposee
     ? (imposee.suite.master || maitreParDefaut(branch))
     : souhait && tarif
       ? maitreDeTeam
       : rituel && tarif
         ? leMaitreDuRituel({ habituel: rituel.maitre, noms: tarif.chosen.map((sv) => sv.name), maitres: branch.masters, parDefaut: maitreParDefaut(branch) })
         : '';
+  /* À FROID, SON MAÎTRE (2 décembre 2026) : une branche qui ne nomme aucun
+     maître ne lui en retire pas ; celui de sa dernière venue reste. */
+  const maitre = maitreDuRituel || (froid && rituel ? rituel.maitre : '');
   /* La date visée : celle du souhait quand il en dit une, sinon celle de son rythme. */
   const duSouhait = souhait?.du ? (souhait.du < aujourdhui ? aujourdhui : souhait.du) : '';
   /* À FROID : son rythme depuis sa dernière venue s'il n'est pas passé, sinon dans une semaine. */

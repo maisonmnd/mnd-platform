@@ -55,6 +55,7 @@ import { numerosEnStopDe } from '../../../shared/peut-on-lui-ecrire-pur';
 import { useLesDixDuLundi } from '../../../shared/les-dix-du-lundi';
 import { CLE_DES_DIX_DU_LUNDI, documentDuLundiLu } from '../../../shared/les-dix-du-lundi-pur';
 import { documentDescendu, quandDocumentDescendu, quandTablePrete, tablePrete } from '../../../shared/sync';
+import { serveurInjoignable } from '../../../shared/hors-ligne';
 import { lesClientesASuggerer, voixDesDixDuLundi, type ASuggerer } from '../../../shared/suggerer-un-rendez-vous-pur';
 import type { Appointment } from '../../../shared/agenda';
 
@@ -83,7 +84,14 @@ export function useTablesDeLaSuggestion(): boolean {
     const relis = () => { if (vivant && lu()) setPret(true); };
     for (const t of TABLES_DE_LA_SUGGESTION) quandTablePrete(t, relis);
     void quandDocumentDescendu(CLE_DES_DIX_DU_LUNDI).then(relis);
-    return () => { vivant = false; };
+    /* SANS RÉSEAU, LA COPIE DE L'APPAREIL FAIT FOI (la règle des documents,
+       sync.ts) : au bout de quatre secondes, si le serveur est vraiment
+       injoignable, le cache est tout ce qu'on a ; une session expirée hors
+       ligne ne résout jamais ses tables. */
+    const minuteur = window.setTimeout(() => {
+      void serveurInjoignable().then((hors) => { if (vivant && hors) setPret(true); });
+    }, 4000);
+    return () => { vivant = false; window.clearTimeout(minuteur); };
   }, [pret]);
   return pret;
 }

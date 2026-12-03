@@ -78,6 +78,7 @@ const PANNES = [
   p('la carte oublie la marque a froid', [SPR], 'return froid ? { ...rdv, suggereAFroid: true } : rdv;', 'return rdv;'),
   p('la carte lit l approbation de proposition_rituel', [SPR], "useModeleApprouve(froid ? MODELE_DU_RETOUR : 'proposition_rituel')", "useModeleApprouve('proposition_rituel')"),
   p('la carte pose pour aujourd hui', [SPR], 'if (froid && !estUnJourPermisAFroid(p.iso, aujourdhui)) {', 'if (false) {'),
+  p('la carte a froid perd son maitre', [SPR], "const maitre = maitreDuRituel || (froid && rituel ? rituel.maitre : '');", 'const maitre = maitreDuRituel;'),
   p('la fiche n ouvre pas la carte par l adresse', [CUS], "if (paramsDeLaFiche.get('suggerer') !== '1' || !suggestionPrete) return;", 'if (true) return;'),
   p('Aujourd hui sans la source', [UA], '      aSuggerer,\n    });', '    });'),
   p('Aujourd hui propose avant que tout soit descendu', [UA], 'if (!suggestionPrete) return [];', 'if (false) return [];'),
