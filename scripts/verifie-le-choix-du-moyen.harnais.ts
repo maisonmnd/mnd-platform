@@ -10,6 +10,7 @@ import {
 } from '../src/shared/choix-du-moyen-pur';
 import { familleDuMoyen } from '../src/shared/caisses-des-caissiers-pur';
 import { familleDeTrace } from '../src/shared/trace-du-moyen-pur';
+import { familleDeTraceDuGeste } from '../src/shared/reference-mtn-pur';
 import { readFileSync } from 'node:fs';
 
 let ko = 0;
@@ -84,6 +85,17 @@ dit('... a 2 000 000 F pile, si', 'mtn', ch({ montantXof: PLAFOND_MTN_XOF }).rai
 dit('plusieurs parts : MTN regle tout le reste en une fois, il passe la main', ['fedapay', 'MTN règle tout le reste en une seule fois'],
   [ch({ plusieursParts: true }).rail, ch({ plusieursParts: true }).ordre[0].hors]);
 dit('FedaPay deja pris par une autre part : ni FedaPay ni Tap & Go, MoMoPay', 'momopay', ch({ plusieursParts: true, fedapayPris: true }).rail);
+/* « ELLE L'A DÉJÀ ENVOYÉ » (2 décembre 2026, les Portes du paiement, L12) :
+   le rail MoMoPay, proposé en secours ou touché à la main, demande la
+   référence MTN ou un mot ; Payer par MTN (il se confirme seul) et le texte
+   « MTN Collection » ne demandent rien. Le rail garde son code et son QR (D3). */
+dit('le rail MoMoPay demande la reference MTN ou un mot, propose ou a la main ; Payer par MTN et le texte d un moyen, rien',
+  ['momo', 'momo', 'momo', null, null, null, null],
+  [familleDeTraceDuGeste({ rail: deux.rail }), familleDeTraceDuGeste({ rail: horsLigne.rail }), familleDeTraceDuGeste({ aLaMain: 'momopay', rail: 'momopay' }),
+    familleDeTraceDuGeste({ rail: 'mtn', methode: 'MTN Collection' }), familleDeTraceDuGeste({ aLaMain: 'tapgo', rail: 'momopay' }),
+    familleDeTraceDuGeste({ methode: 'MTN MoMo' }), familleDeTraceDuGeste({ rail: ch({}).rail })]);
+dit('... le rail MoMoPay garde son nom, son code 909099 et reste a portee de main (D3 en attente)', ['MTN MoMoPay', 'code 909099', true],
+  [RAILS.momopay.nom, RAILS.momopay.sous, autresMoyens(ch({})).includes('momopay')]);
 dit('en devise : aucun moyen mobile (tous en francs)', [null, 5], [ch({ enDevise: true }).rail, ch({ enDevise: true }).ordre.filter((l) => l.hors).length]);
 const main = ch({ aLaMain: 'tapgo' });
 dit('la caissiere touche Tap & Go : il est pris, et on dit ce que le Trone proposait', ['tapgo', true, 'Choisi à la main. Le Trône proposait Payer par MTN.'],

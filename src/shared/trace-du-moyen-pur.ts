@@ -29,6 +29,13 @@ export type TraceDuMoyen = {
       tapée, ou par le paiement choisi parmi ceux reçus). `injoignable` :
       KkiaPay n'a pas répondu, la référence est gardée et se pointe le soir. */
   kkiapay?: KkiapayDeLaTrace;
+  /** « ELLE L'A DÉJÀ ENVOYÉ » (2 décembre 2026, les Portes du paiement, L12) :
+      le MTN reçu sur le téléphone de la Maison, noté au comptoir. Sa
+      référence MTN (réservée au serveur, `references_mtn`), ou un mot ; la
+      règle est dans `reference-mtn-pur.ts`. Cette famille ne se tire JAMAIS
+      du texte du moyen (`familleDeTrace` ne la connaît pas) : seulement du
+      geste qui la porte. */
+  momo?: MomoDeLaTrace;
   /** La photo, dans le compartiment privé `traces-privees`. */
   photo?: { chemin: string; le: string; par?: string };
   /** Un chèque porté à la banque. */
@@ -47,6 +54,24 @@ export type KkiapayDeLaTrace = {
   injoignable?: boolean;
   /** Choisi parmi les paiements reçus (voie 1), plutôt que tapé (voie 2). */
   choisi?: boolean;
+};
+
+/** LE MTN NOTÉ (L12). `ref` : la référence MTN, normalisée (majuscules, sans
+    espaces ni ponctuation) ; `lue` : venue de la capture, ou tapée ; `mot` :
+    le mot qui la remplace (le nom de l'expéditrice) ; `aPointer` : rien ne
+    la prouve encore au serveur, la ligne attend le pointage du soir.
+    `refusee` : le serveur a refusé la référence (déjà prise, ou celle d'un
+    règlement par MTN) ; elle reste écrite à côté du mot, pour que le
+    pointage la retrouve au relevé et voie le doublon, mais ne prouve rien. */
+export type MomoDeLaTrace = {
+  ref?: string;
+  lue: 'capture' | 'tapee';
+  mot?: string;
+  aPointer: boolean;
+  refusee?: 'prise' | 'collecte';
+  /** Le pointage du soir (lot L14) : qui l'a pointée, et quand. */
+  pointeLe?: string;
+  pointePar?: string;
 };
 
 export type FamilleDeTrace = 'cheque' | 'carte' | 'kkiapay';
@@ -152,6 +177,11 @@ export function traceDite(t: TraceDuMoyen | undefined): string {
   if (t.autorisation) morceaux.push(`autorisation ${t.autorisation}`);
   if (t.quatre) morceaux.push(`•••• ${t.quatre}`);
   if (t.kkiapay?.ref) morceaux.push(`KkiaPay ${t.kkiapay.ref}${t.kkiapay.verifieeLe ? ' · vérifiée' : t.kkiapay.injoignable ? ' · à pointer' : ''}`);
+  if (t.momo) {
+    const m = t.momo;
+    const qui = [m.ref ? `MTN réf. ${m.ref}${m.refusee ? ' refusée' : ''}` : '', m.mot ? `« ${m.mot} »` : ''].filter(Boolean).join(' · ') || 'MTN';
+    morceaux.push(`${qui}${m.pointeLe ? ' · pointée' : m.aPointer ? ' · à pointer' : ''}`);
+  }
   if (t.photo?.chemin) morceaux.push('photo jointe');
   return morceaux.join(' · ');
 }

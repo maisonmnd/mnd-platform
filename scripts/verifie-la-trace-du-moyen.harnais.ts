@@ -41,6 +41,16 @@ dit('la trace se nettoie avant de s écrire (espaces, majuscules, rien de vide)'
   [traceAEcrire('cheque', { banque: ' BOA  Bénin ', numero: '123 4567', auNomDe: ' ' }), traceAEcrire('carte', { autorisation: '4f7a21', quatre: '1234' }), traceAEcrire('cheque', {})]);
 dit('la trace se dit au Trône', ['BOA Bénin · n° 1234567 · au nom de K. Agossou', 'autorisation 4F7A21 · •••• 1234 · photo jointe'],
   [traceDite({ banque: 'BOA Bénin', numero: '1234567', auNomDe: 'K. Agossou' }), traceDite({ autorisation: '4F7A21', quatre: '1234', photo })]);
+/* « ELLE L'A DÉJÀ ENVOYÉ » (2 décembre 2026, les Portes du paiement, L12) :
+   le MTN noté porte sa trace `momo`, mais la famille ne se tire JAMAIS du
+   texte du moyen (« MTN Collection », posé par le serveur, ne demande rien). */
+dit('le texte d un moyen MTN ne demande jamais de trace (la famille « momo » vient du geste)', [null, null, null, null, true],
+  [...['MTN MoMo', 'MTN MoMoPay', 'MTN Collection', 'MoMo Privé'].map(familleDeTrace), traceSuffit(familleDeTrace('MTN Collection'), undefined)]);
+dit('le MTN noté se dit au Trône : prouvé par sa référence, ou à pointer avec son mot, puis pointé',
+  ['MTN réf. 1234567890', '« Envoi de sa soeur » · à pointer', 'MTN réf. 99887766 · « Envoi » · à pointer', 'MTN réf. 99887766 · « Envoi » · pointée'],
+  [traceDite({ momo: { ref: '1234567890', lue: 'capture', aPointer: false } }), traceDite({ momo: { mot: 'Envoi de sa soeur', lue: 'tapee', aPointer: true } }),
+    traceDite({ momo: { ref: '99887766', mot: 'Envoi', lue: 'tapee', aPointer: true } }),
+    traceDite({ momo: { ref: '99887766', mot: 'Envoi', lue: 'tapee', aPointer: true, pointeLe: '2026-12-02T19:00:00Z' } })]);
 dit('la photo vit sous le compte qui l a prise ; la direction la voit, qui l a prise aussi, personne d autre', ['maison/u1/j1.jpg', true, true, false],
   [cheminDeLaPhoto('maison', 'u1', 'j1'), peutVoirLaPhoto('maison/u1/j1.jpg', { estDirection: true }), peutVoirLaPhoto('maison/u1/j1.jpg', { estDirection: false, compte: 'u1' }),
     peutVoirLaPhoto('maison/u1/j1.jpg', { estDirection: false, compte: 'u2' })]);

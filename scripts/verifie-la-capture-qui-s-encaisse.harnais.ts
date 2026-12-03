@@ -32,6 +32,7 @@ import {
 import {
   capturesStore, corrigeLaCapture, ecarteLaCapture, litLesCaptures, lisUneCaptureDeposee, marqueInscrite, oublieLaCapture, reprendsLaCapture,
 } from '../src/shared/ia-capture';
+import { referenceDejaPrise, referencesDeLaNote } from '../src/shared/reference-mtn-pur';
 
 let ko = 0;
 /* Comparer sans dépendre de l'ordre des clés d'un objet. */
@@ -301,6 +302,19 @@ dit('la caisse : MTN va au MoMoPay de la Maison ; Moov, Celtiis, un virement : �
       dejaInscriteParSaReference(undefined, ['Capture lue']),
       dejaInscriteParSaReference('MP123', []),
     ]);
+  /* « ELLE L'A DÉJÀ ENVOYÉ » (2 décembre 2026, L12) : la référence lue sur la
+     capture, écrite dans la note, est reconnue par le pré-contrôle du MTN
+     noté, normalisée (espaces, tirets, casse), jamais une autre qui la prolonge. */
+  {
+    const piece = (note: string) => [{ id: 'i1', number: 'MND-0001', payments: [{ id: 'v1', note }] }];
+    dit('la référence d une capture encaissée se reconnaît au MTN noté, normalisée ; jamais une autre qui la prolonge',
+      [['MP123456'], 'i1', 'i1', null, null],
+      [referencesDeLaNote(noteDeLaCapture('MP123456')),
+        referenceDejaPrise('mp-123 456', piece(noteDeLaCapture('MP123456')))?.pieceId ?? null,
+        referenceDejaPrise('MP123456', piece(`${noteDeLaCapture('MP123456')} · reprise`))?.pieceId ?? null,
+        referenceDejaPrise('MP123456', piece(noteDeLaCapture('MP1234567')))?.pieceId ?? null,
+        referenceDejaPrise('MP123456', piece('MND PAY · réf. MP123456'))?.pieceId ?? null]);
+  }
   dit('un refus de la fonction : le réseau et le budget oublient l\'image, un refus d\'image l\'écarte',
     ['oublier', 'oublier', 'oublier-et-se-taire', 'oublier-et-se-taire', 'oublier-et-se-taire', 'ecarter', 'ecarter', 'ecarter'],
     (['reseau', 'hors-ligne', 'budget', 'version', 'equipe', 'format', 'trop-gros', 'claude'] as const).map(suiteDuRefus));
