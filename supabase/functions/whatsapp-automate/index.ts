@@ -124,7 +124,7 @@ const enClairDuLibelle = (libelle: string, services: readonly { name?: unknown; 
 
 /** LA VERSION DE CE FICHIER, dite par le contrôle de santé. Sans elle on ne
     sait pas quel code tourne vraiment. À incrémenter à chaque déploiement. */
-const VERSION = '2026-12-03-d · les demandes de l equipe a Opale, lot 3a : « Awa 22000F especes dont 2000 pourboire, fini a 11h15 » (geste encaisser, la meme lecture que les lots 1 et 2) : le rendez-vous du jour retrouve dans le code, sa piece et son reste ; sans piece, la declaration attend un poste du Trone (encaissements_de_l_equipe, 0271) et la base rappelle (geste encaissement-equipe) ; recapitulatif Confirmer / Corriger, une fois ; Confirmer pose la ligne a remettre (tpe_especes, source whatsapp, especes ou MoMo sur son numero) puis honore le rendez-vous sous condition (finReelle, encaissePar, honoreAuReglement), la direction alertee ; deja regle, le lien (il s inscrit seul), le MoMo de la Maison (3b) et les ecarts (3c) n inscrivent rien ; 2026-12-03-c · les demandes de l equipe a Opale, lot 1b : la cliente d un rendez-vous deplace par l equipe recoit sa confirmation a la nouvelle place par confirmation-rdv (modele approuve, cle neuve), une proposition sa proposition, en attente rien ; whatsapp-automate ne lui ecrit plus lui-meme, le C est fait dit ce qu elle recoit ; 2026-12-03-b · les demandes de l equipe a Opale, lot 2 : « Awa prochain RDV 7 janvier 14h » (ou la meme phrase dans un message d encaissement) pose le prochain rendez-vous : la fiche retrouvee par son nom (trois au plus a choisir), le rituel nomme au catalogue ou son rituel habituel (son rendez-vous du jour, sinon le dernier), un jour sans heure propose ses heures libres, la place prise les trois plus proches ; Confirmer pose sous pose_si_libre, sur Team, confirme, source trone (la confirmation habituelle part par confirmation-rdv), signe de qui (poseePar, poseeParStaffId), un double toucher ne pose rien de plus ; aujourd hui se pose au Trone ; la direction alertee ; 2026-12-03-a · les demandes de l equipe a Opale, lot 1 : un numero de l equipe (ni entretien ni stage) ecrit « change le RDV de X du vendredi au samedi 16h » ; Opale lit la demande (Haiku, un outil, le calendrier, jamais la liste des clientes), retrouve le rendez-vous dans le code, juge la place pour son maitre, recapitule avec Confirmer et Annuler (boutons MND:EQ| sans etat), deplace sous condition (signe equipe, journal des gestes), previent la cliente si sa conversation est ouverte, alerte la direction ; le reste suit son chemin d avant ; 2026-12-02-a ·« Voici votre lien de paiement » : la reponse a « J ai termine » s ouvre sur ces mots, le lien part sur un bouton « Regler » (message interactif cta_url, signe de la devise) ; si Meta refusait le bouton, le meme mot avec l adresse en clair ; 2026-12-01-b · le prix de l IA : Opale comptee a la table unique de la Maison (ia-budget-pur recopiee, cache relu et cache ecrit a leur prix, mnd_opale_compte au livre des credits) ; son plafond du mois (livre des credits, 25 $ par defaut) : atteint, l automate en reserve prend chaque tour jusqu au 1er, la direction prevenue une fois (mnd_opale_plafond, push-notify direction), ni relance ni reprise par Claude ; son frein par numero (12 messages par heure, mnd_opale.parHeure) : l automate en reserve prend le tour ; le catalogue en second bloc de la consigne et le tour en cache automatique ; SDK epingle a 1.14.0 ; 2026-12-01-a · le plan après la réservation : une réservation qu’Opale pose pour qui ne connaît pas encore la Maison emporte le plan pour venir, par le code, et son mot le dit ; 2026-11-29-a · la saison des fêtes : les lundis de décembre posés « Ouvert » s ouvrent, et Opale les dit ; 2026-11-25-a · les prestations en clair dans « C’est réservé » de Perle ; 2026-11-20-c · un petit service partage UNE place avec un seul voisin (placesPrises, places_prises 0242) ; 2026-11-20-b · le petit service partage l heure (une heure ou moins, chez Team, a cote de n importe quelle tete, une seule place en ligne pour les deux, 0240) ; un retard n est pas un empechement : noter_un_retard garde sa place ou la decale a son heure d arrivee, jamais liberee avant ; mettre_a_reprogrammer refuse un retard du jour ; jamais un non avant que l outil ait juge l heure ; 2026-11-20-a · la derniere relance d un rendez-vous a reprogrammer : le matin du 7e jour, le modele rdv_a_reprogrammer en deux temps (Voir des dates, Plus tard), une fois, jamais apres un stop, ni si elle a ecrit dans les 24 heures ; Voir des dates : trois dates en boutons ; Plus tard : plus aucune relance ; l equipe 48 heures apres ; 2026-11-19-b · a reprogrammer : une cliente empechee libere sa place sans annuler (mettre_a_reprogrammer, et Changer l heure tout de suite) ; trois dates en boutons, le toucher vaut son oui (reprend_si_libre, 0239) ; elle ecrit sa date : son heure, sinon la plus proche dans l heure en boutons, sinon au-dela des fauteuils, jamais deux tetes lourdes chez Team, l equipe prevenue (accommoder) ; la relance intelligente du lendemain, vers la 23e heure, trois nouvelles dates pres de ses habitudes ; 2026-11-19-a · le plan part avec le chemin : a qui demande l adresse, la localisation ou le chemin (un vocal compris), et chaque fois que le mot d Opale donne l adresse ou un lien pour venir, le plan part en image, pose par le code et non plus laisse au modele ; le lien pour venir n est pas redit ; 2026-11-18-h · deux tetes chez Team : Opale lit les places de chaque jour (places_en_ligne_du) et la tete de la cliente (ses locks dits ou ceux de sa fiche) ; Team recoit une seconde cliente a la meme heure quand l une des deux a moins de 150 locks, jamais deux lourdes, deux au plus, un maitre seul d abord ; les locks dits s ecrivent sur le rendez-vous (locksAnnonces) ; 2026-11-18-g · Opale lit l agenda sur toute la fenetre ou elle propose, et relit la journee avant chaque proposition : plus jamais « libre » puis « vient d etre prise » (le 28 au dixieme jour paraissait vide) ; 2026-11-18-f · Opale range le demarchage : quelqu un qui vend a la Maison, elle ne lui ecrit rien et le tri relit ses derniers mots (relire) pour le bloquer ou le ranger dans les propositions ; 2026-11-18-e · Opale lit les vocaux : la transcription que la réception a écrite (Whisper chez Groq) entre dans son fil et ses nouveaux messages, elle y répond comme à un message écrit ; un vocal que la Maison n a pas compris fait passer la main sans un mot, avec l alerte ; 2026-11-18-d · la confirmation du Oui de Perle se lit dans le fil d Opale comme un message automatique ; 2026-11-18-c · le Oui de Perle reserve d un toucher (perle: { ligneId }) : la place de sa proposition, sur Team, confirmee, jamais le jour meme, la cle du numero, un second Oui ne pose pas deux fois ; 2026-11-18-b · plus d avis sur photo sans rendez-vous : Opale ne passe la main pour une photo qu a une cliente qui a un rendez-vous pris ou une seance faite (rendez-vous-pris) ; aux autres, une ligne et le lien de la consultation, pose par le code  ; la decoloration se reserve comme la coloration (son atelier, La Transformation) ; une place prise en ligne ne compte comme rendez-vous pris qu une fois ferme (son oui, et son acompte s il y en a un) ; Opale ne perd aucun rendez-vous : elle voit les photos, dit le prix tout de suite (la grille), reprend une main que personne n a prise en dix minutes, reserve le jour meme une heure plus tard, garde une place a une nouvelle sans son nom, relance une fois apres trois heures ; 2026-11-17-a · le juge du serveur refuse lui aussi avant 08:30 (laPlaceTient, le rendez-vous deplace) ; la cle refusee va au journal, plus dans la reponse (cle-du-cron) ; 2026-11-16-a · plus aucun rendez-vous avant 08:30 : la place du serveur et les places proposees commencent a 08:30 (PREMIER_RENDEZ_VOUS_MIN) ; 2026-11-15-a · le rendez-vous suggere : une proposition de la Maison ne se dit pas votre rendez-vous, et l assistant le sait (fiches_du_numero 0211, prochainRdv.suggere) ; 2026-11-12-a · la place du serveur connait le jour meme du site, rien ne change pour WhatsApp (jamais le jour meme) ; 2026-11-07-a · « j ai termine » est repondu meme quand la main est passee (la pause d une personne tient) ; 2026-11-06-d · la place jugee jusqu au dernier jour du troisieme mois qui suit (place-du-serveur), Opale cherche jusqu a la meme borne ; « j ai termine mon RDV » (le message entier, formes fermees, jamais une question ni un trajet) : le rituel du jour retrouve par le numero, le montant et le lien de reglement ; sans rendez-vous du jour, le code n est demande que si le message nomme le rendez-vous, sinon Opale repond ; jamais dans les vingt premieres minutes du rituel (terminer-et-regler) ; Opale repond sur le WhatsApp de la Maison (mnd_opale), l automate en reserve ; une fiche sans date de naissance sous un payeur ne parle pas sur son numero : le payeur parle ; une fiche d enfant n est jamais la voix du numero (Opale parle au parent, la trace porte l adulte ou le payeur) ; places jusqu au jour demande, la Maison MND, confirme et jamais deplace, reprise apres un relais ; aucune offre ni remise annoncee';
+const VERSION = '2026-12-03-e · les demandes de l equipe a Opale, lot 3c : l ecart avec la note, sur le reste lu par le poste ; un surplus non dit propose Pourboire / Erreur (l erreur reste hors de la piece, dite a la direction) ; un manque non dit propose Reste du / Remise (la remise seulement sous 50 % et sans autre remise : code, famille, main, geste, abonnee, prix convenus, geste de la Maison) ; une remise dite sous la regle se recapitule ; Confirmer d une remise la fait poser au Trone (a-poser-le-geste), puis la base rappelle et l encaissement s inscrit (le reste relu doit etre celui attendu), l alerte part a la direction ; une remise hors regle n inscrit rien (3d) ; 2026-12-03-d · les demandes de l equipe a Opale, lot 3a : « Awa 22000F especes dont 2000 pourboire, fini a 11h15 » (geste encaisser, la meme lecture que les lots 1 et 2) : le rendez-vous du jour retrouve dans le code, sa piece et son reste ; sans piece, la declaration attend un poste du Trone (encaissements_de_l_equipe, 0271) et la base rappelle (geste encaissement-equipe) ; recapitulatif Confirmer / Corriger, une fois ; Confirmer pose la ligne a remettre (tpe_especes, source whatsapp, especes ou MoMo sur son numero) puis honore le rendez-vous sous condition (finReelle, encaissePar, honoreAuReglement), la direction alertee ; deja regle, le lien (il s inscrit seul), le MoMo de la Maison (3b) et les ecarts (3c) n inscrivent rien ; 2026-12-03-c · les demandes de l equipe a Opale, lot 1b : la cliente d un rendez-vous deplace par l equipe recoit sa confirmation a la nouvelle place par confirmation-rdv (modele approuve, cle neuve), une proposition sa proposition, en attente rien ; whatsapp-automate ne lui ecrit plus lui-meme, le C est fait dit ce qu elle recoit ; 2026-12-03-b · les demandes de l equipe a Opale, lot 2 : « Awa prochain RDV 7 janvier 14h » (ou la meme phrase dans un message d encaissement) pose le prochain rendez-vous : la fiche retrouvee par son nom (trois au plus a choisir), le rituel nomme au catalogue ou son rituel habituel (son rendez-vous du jour, sinon le dernier), un jour sans heure propose ses heures libres, la place prise les trois plus proches ; Confirmer pose sous pose_si_libre, sur Team, confirme, source trone (la confirmation habituelle part par confirmation-rdv), signe de qui (poseePar, poseeParStaffId), un double toucher ne pose rien de plus ; aujourd hui se pose au Trone ; la direction alertee ; 2026-12-03-a · les demandes de l equipe a Opale, lot 1 : un numero de l equipe (ni entretien ni stage) ecrit « change le RDV de X du vendredi au samedi 16h » ; Opale lit la demande (Haiku, un outil, le calendrier, jamais la liste des clientes), retrouve le rendez-vous dans le code, juge la place pour son maitre, recapitule avec Confirmer et Annuler (boutons MND:EQ| sans etat), deplace sous condition (signe equipe, journal des gestes), previent la cliente si sa conversation est ouverte, alerte la direction ; le reste suit son chemin d avant ; 2026-12-02-a ·« Voici votre lien de paiement » : la reponse a « J ai termine » s ouvre sur ces mots, le lien part sur un bouton « Regler » (message interactif cta_url, signe de la devise) ; si Meta refusait le bouton, le meme mot avec l adresse en clair ; 2026-12-01-b · le prix de l IA : Opale comptee a la table unique de la Maison (ia-budget-pur recopiee, cache relu et cache ecrit a leur prix, mnd_opale_compte au livre des credits) ; son plafond du mois (livre des credits, 25 $ par defaut) : atteint, l automate en reserve prend chaque tour jusqu au 1er, la direction prevenue une fois (mnd_opale_plafond, push-notify direction), ni relance ni reprise par Claude ; son frein par numero (12 messages par heure, mnd_opale.parHeure) : l automate en reserve prend le tour ; le catalogue en second bloc de la consigne et le tour en cache automatique ; SDK epingle a 1.14.0 ; 2026-12-01-a · le plan après la réservation : une réservation qu’Opale pose pour qui ne connaît pas encore la Maison emporte le plan pour venir, par le code, et son mot le dit ; 2026-11-29-a · la saison des fêtes : les lundis de décembre posés « Ouvert » s ouvrent, et Opale les dit ; 2026-11-25-a · les prestations en clair dans « C’est réservé » de Perle ; 2026-11-20-c · un petit service partage UNE place avec un seul voisin (placesPrises, places_prises 0242) ; 2026-11-20-b · le petit service partage l heure (une heure ou moins, chez Team, a cote de n importe quelle tete, une seule place en ligne pour les deux, 0240) ; un retard n est pas un empechement : noter_un_retard garde sa place ou la decale a son heure d arrivee, jamais liberee avant ; mettre_a_reprogrammer refuse un retard du jour ; jamais un non avant que l outil ait juge l heure ; 2026-11-20-a · la derniere relance d un rendez-vous a reprogrammer : le matin du 7e jour, le modele rdv_a_reprogrammer en deux temps (Voir des dates, Plus tard), une fois, jamais apres un stop, ni si elle a ecrit dans les 24 heures ; Voir des dates : trois dates en boutons ; Plus tard : plus aucune relance ; l equipe 48 heures apres ; 2026-11-19-b · a reprogrammer : une cliente empechee libere sa place sans annuler (mettre_a_reprogrammer, et Changer l heure tout de suite) ; trois dates en boutons, le toucher vaut son oui (reprend_si_libre, 0239) ; elle ecrit sa date : son heure, sinon la plus proche dans l heure en boutons, sinon au-dela des fauteuils, jamais deux tetes lourdes chez Team, l equipe prevenue (accommoder) ; la relance intelligente du lendemain, vers la 23e heure, trois nouvelles dates pres de ses habitudes ; 2026-11-19-a · le plan part avec le chemin : a qui demande l adresse, la localisation ou le chemin (un vocal compris), et chaque fois que le mot d Opale donne l adresse ou un lien pour venir, le plan part en image, pose par le code et non plus laisse au modele ; le lien pour venir n est pas redit ; 2026-11-18-h · deux tetes chez Team : Opale lit les places de chaque jour (places_en_ligne_du) et la tete de la cliente (ses locks dits ou ceux de sa fiche) ; Team recoit une seconde cliente a la meme heure quand l une des deux a moins de 150 locks, jamais deux lourdes, deux au plus, un maitre seul d abord ; les locks dits s ecrivent sur le rendez-vous (locksAnnonces) ; 2026-11-18-g · Opale lit l agenda sur toute la fenetre ou elle propose, et relit la journee avant chaque proposition : plus jamais « libre » puis « vient d etre prise » (le 28 au dixieme jour paraissait vide) ; 2026-11-18-f · Opale range le demarchage : quelqu un qui vend a la Maison, elle ne lui ecrit rien et le tri relit ses derniers mots (relire) pour le bloquer ou le ranger dans les propositions ; 2026-11-18-e · Opale lit les vocaux : la transcription que la réception a écrite (Whisper chez Groq) entre dans son fil et ses nouveaux messages, elle y répond comme à un message écrit ; un vocal que la Maison n a pas compris fait passer la main sans un mot, avec l alerte ; 2026-11-18-d · la confirmation du Oui de Perle se lit dans le fil d Opale comme un message automatique ; 2026-11-18-c · le Oui de Perle reserve d un toucher (perle: { ligneId }) : la place de sa proposition, sur Team, confirmee, jamais le jour meme, la cle du numero, un second Oui ne pose pas deux fois ; 2026-11-18-b · plus d avis sur photo sans rendez-vous : Opale ne passe la main pour une photo qu a une cliente qui a un rendez-vous pris ou une seance faite (rendez-vous-pris) ; aux autres, une ligne et le lien de la consultation, pose par le code  ; la decoloration se reserve comme la coloration (son atelier, La Transformation) ; une place prise en ligne ne compte comme rendez-vous pris qu une fois ferme (son oui, et son acompte s il y en a un) ; Opale ne perd aucun rendez-vous : elle voit les photos, dit le prix tout de suite (la grille), reprend une main que personne n a prise en dix minutes, reserve le jour meme une heure plus tard, garde une place a une nouvelle sans son nom, relance une fois apres trois heures ; 2026-11-17-a · le juge du serveur refuse lui aussi avant 08:30 (laPlaceTient, le rendez-vous deplace) ; la cle refusee va au journal, plus dans la reponse (cle-du-cron) ; 2026-11-16-a · plus aucun rendez-vous avant 08:30 : la place du serveur et les places proposees commencent a 08:30 (PREMIER_RENDEZ_VOUS_MIN) ; 2026-11-15-a · le rendez-vous suggere : une proposition de la Maison ne se dit pas votre rendez-vous, et l assistant le sait (fiches_du_numero 0211, prochainRdv.suggere) ; 2026-11-12-a · la place du serveur connait le jour meme du site, rien ne change pour WhatsApp (jamais le jour meme) ; 2026-11-07-a · « j ai termine » est repondu meme quand la main est passee (la pause d une personne tient) ; 2026-11-06-d · la place jugee jusqu au dernier jour du troisieme mois qui suit (place-du-serveur), Opale cherche jusqu a la meme borne ; « j ai termine mon RDV » (le message entier, formes fermees, jamais une question ni un trajet) : le rituel du jour retrouve par le numero, le montant et le lien de reglement ; sans rendez-vous du jour, le code n est demande que si le message nomme le rendez-vous, sinon Opale repond ; jamais dans les vingt premieres minutes du rituel (terminer-et-regler) ; Opale repond sur le WhatsApp de la Maison (mnd_opale), l automate en reserve ; une fiche sans date de naissance sous un payeur ne parle pas sur son numero : le payeur parle ; une fiche d enfant n est jamais la voix du numero (Opale parle au parent, la trace porte l adulte ou le payeur) ; places jusqu au jour demande, la Maison MND, confirme et jamais deplace, reprise apres un relais ; aucune offre ni remise annoncee';
 
 /** « En train d'écrire », puis on attend : deux messages envoyés coup sur
     coup font un seul tour, celui du dernier. */
@@ -11008,45 +11008,128 @@ export function encaissementAPreparer(l: { etat?: unknown; reserve_le?: unknown 
   return !Number.isFinite(t) || maintenantMs - t >= ATTENTE_DU_POSTE_MS;
 }
 
+/* ── LOT 3c : L'ÉCART ET LA REMISE (3 décembre 2026) ───────────────────── */
+/** Le choix de l'équipe devant un écart : un surplus est un pourboire ou une
+    erreur ; un manque reste dû ou devient une remise. */
+export type ChoixEnc = 'pourboire' | 'erreur' | 'reste-du' | 'remise';
+export const estUnChoixEnc = (x: unknown): x is ChoixEnc => x === 'pourboire' || x === 'erreur' || x === 'reste-du' || x === 'remise';
+
+/** UNE REMISE PORTE DÉJÀ CE RENDEZ-VOUS (la règle « une seule remise », comme
+    remisesDuRdv de cloture-du-jour-pur, que le banc rejoue) : un code, la
+    famille, une remise à la main, un geste, une abonnée, des prix convenus ;
+    et sur sa pièce, un geste de la Maison ou une remise. */
+export function remiseDejaLaEnc(a: Record<string, unknown> | null | undefined, piece?: (PieceEnc & { gesteDeLaMaison?: unknown }) | null, prixConvenus?: unknown): boolean {
+  const r = a ?? {};
+  const n = (x: unknown): number => Math.max(0, Number(x) || 0);
+  const famille = n(r.remiseFamilleXof);
+  const comptoir = n(r.remiseDuComptoirXof);
+  const code = !!(r.codeOffre || r.offreId) || comptoir > 0;
+  const lignes = !(r.codeOffre || r.offreId) && Array.isArray(r.remisesLignes)
+    && (r.remisesLignes as unknown[]).some((x) => !!x && typeof x === 'object' && (n((x as { pct?: unknown }).pct) > 0 || n((x as { xof?: unknown }).xof) > 0));
+  const main = (!r.remiseFamille && n(r.discountPct) > 0) || n(r.discountXof) - famille - comptoir > 0 || lignes || !!r.forfait;
+  const surLeRdv = code || !!r.remiseFamille || famille > 0 || main || !!r.sinsinOffert || !!(r.subId || r.coverKind) || !!prixConvenus;
+  const surLaPiece = !!piece && (!!piece.gesteDeLaMaison || n(piece.globalDiscountXof) > 0 || n(piece.globalDiscountPct) > 0
+    || (piece.lines ?? []).some((l) => n(l.discountPct) > 0 || n(l.discountXof) > 0));
+  return surLeRdv || surLaPiece;
+}
+
+/** CE QUI S'INSCRIT, une fois l'écart tranché : la note posée sur la pièce, le
+    pourboire, l'erreur (rendue à la direction, jamais sur la pièce), la
+    remise (posée au Trône), le reste dû. `null` : un écart attend son choix. */
+export type ArreteEnc = { noteXof: number; pourboireXof: number; erreurXof: number; remiseXof: number; resteDuXof: number; totalXof: number };
+export function arreteDeLaDeclaration(p: PartageEnc, choix?: unknown): ArreteEnc | null {
+  const fait = (noteXof: number, pourboireXof: number, erreurXof: number, remiseXof: number, resteDuXof: number): ArreteEnc =>
+    ({ noteXof, pourboireXof, erreurXof, remiseXof, resteDuXof, totalXof: noteXof + pourboireXof + erreurXof });
+  if (p.cas === 'juste') return fait(p.noteXof, p.pourboireXof, 0, p.remiseXof, 0);
+  if (p.cas === 'surplus') {
+    if (choix === 'pourboire') return fait(p.noteXof, p.pourboireXof + p.ecartXof, 0, p.remiseXof, 0);
+    if (choix === 'erreur') return fait(p.noteXof, p.pourboireXof, p.ecartXof, p.remiseXof, 0);
+    return null;
+  }
+  if (p.cas === 'manque') {
+    if (choix === 'reste-du') return fait(p.noteXof, p.pourboireXof, 0, p.remiseXof, p.ecartXof);
+    if (choix === 'remise' && p.remisePossible) return fait(p.noteXof, p.pourboireXof, 0, p.ecartXof, 0);
+    return null;
+  }
+  return null;
+}
+
 /** LE RÉCAPITULATIF, avant « Confirmer ». */
 export function texteDuRecapitulatifEnc(o: {
   qui: string; heureRdv: string; rituel: string; noteXof: number; pourboireXof: number;
   moyen: MoyenARemettreEnc; parQui: string; finDite: string;
+  remiseXof?: number; erreurXof?: number; resteDuXof?: number;
 }): string {
-  const total = o.noteXof + o.pourboireXof;
+  const total = o.noteXof + o.pourboireXof + (o.erreurXof ?? 0);
+  const remise = o.remiseXof ?? 0;
   return [
     `Encaisser le rendez-vous de ${o.qui} (${heureDeLaDemande(o.heureRdv)}${o.rituel ? `, ${o.rituel}` : ''}) :`,
-    `· sa note : ${francsEnc(o.noteXof)}, réglée ${moyenDitEnc(o.moyen, o.parQui)} ;`,
+    ...(remise > 0 ? [`· remise de la Maison : ${francsEnc(remise)} ;`] : []),
+    `· sa note${remise > 0 ? ', remise faite' : ''} : ${francsEnc(o.noteXof)}, réglée ${moyenDitEnc(o.moyen, o.parQui)} ;`,
+    ...((o.resteDuXof ?? 0) > 0 ? [`· il restera dû : ${francsEnc(o.resteDuXof ?? 0)}, sur sa pièce ;`] : []),
     ...(o.pourboireXof > 0 ? [`· pourboire : ${francsEnc(o.pourboireXof)} ;`] : []),
+    ...((o.erreurXof ?? 0) > 0 ? [`· reçu en trop : ${francsEnc(o.erreurXof ?? 0)}, à rendre à la direction ;`] : []),
     `· fin du rituel : ${heureDeLaDemande(o.finDite)}.`,
     `À remettre par ${o.parQui} à la direction : ${francsEnc(total)}.`,
-    'Touchez « Confirmer » pour l’inscrire : le rendez-vous passe honoré.',
+    remise > 0
+      ? 'Touchez « Confirmer » : la remise se pose au Trône, puis l’encaissement s’inscrit et le rendez-vous passe honoré.'
+      : 'Touchez « Confirmer » pour l’inscrire : le rendez-vous passe honoré.',
   ].join('\n');
 }
 
+/** Un surplus non dit : pourboire, ou erreur ? */
+export const texteDuSurplusEnc = (o: { qui: string; recuXof: number; noteXof: number; ecartXof: number }): string =>
+  `Pour ${o.qui}, ${francsEnc(o.recuXof)} reçus pour une note de ${francsEnc(o.noteXof)} : les ${francsEnc(o.ecartXof)} de plus sont-ils un pourboire, ou une erreur à rendre ?`;
+
+/** Un manque non dit : reste dû, ou remise ? */
+export const texteDuManqueEnc = (o: { qui: string; recuXof: number; noteXof: number; ecartXof: number; remisePossible: boolean }): string =>
+  `Pour ${o.qui}, ${francsEnc(o.recuXof)} reçus pour une note de ${francsEnc(o.noteXof)} : il manque ${francsEnc(o.ecartXof)}. ${o.remisePossible
+    ? 'Restent-ils dus, ou est-ce une remise de la Maison ?'
+    : 'Ils restent dus : une remise au-delà de la moitié, ou une seconde remise, se demande à la direction.'}`;
+
+/** Une remise hors règle (au-delà de 50 %, ou une seconde). */
+export const texteDeLaRemiseHorsRegleEnc = (o: { qui: string; remiseXof: number; plafondXof: number; pourquoi: 'plafond' | 'deja-une-remise' }): string =>
+  `${o.pourquoi === 'plafond'
+    ? `Une remise de ${francsEnc(o.remiseXof)} pour ${o.qui} dépasse la moitié de sa note (${francsEnc(o.plafondXof)} au plus).`
+    : `Le rendez-vous de ${o.qui} porte déjà une remise : une seconde ne s’accorde pas ici.`} Elle se demande à la direction : rien n’est inscrit.`;
+
+/** Le reste relu après la remise n'est pas celui attendu (la pièce a changé au Trône). */
+export const TEXTE_NOTE_CHANGEE_ENC = 'La note a changé au Trône pendant que la remise se posait : rien n’est inscrit. Réécrivez l’encaissement.';
+
+/** La remise attend un poste du Trône. */
+export const TEXTE_REMISE_AU_TRONE_ENC = 'C’est confirmé : la remise se pose au Trône, puis l’encaissement s’inscrit. Je vous écris dès que c’est fait.';
+
 /** C'est inscrit. */
-export function texteCestInscritEnc(o: { qui: string; noteXof: number; pourboireXof: number; moyen: MoyenARemettreEnc; parQui: string; finDite: string; honore: boolean }): string {
-  const total = o.noteXof + o.pourboireXof;
+export function texteCestInscritEnc(o: {
+  qui: string; noteXof: number; pourboireXof: number; moyen: MoyenARemettreEnc; parQui: string; finDite: string; honore: boolean;
+  erreurXof?: number; remiseXof?: number; resteDuXof?: number;
+}): string {
+  const total = o.noteXof + o.pourboireXof + (o.erreurXof ?? 0);
+  const dont = [
+    ...(o.pourboireXof > 0 ? [`${francsEnc(o.pourboireXof)} de pourboire`] : []),
+    ...((o.erreurXof ?? 0) > 0 ? [`${francsEnc(o.erreurXof ?? 0)} reçus en trop`] : []),
+  ];
   return [
-    `C’est inscrit : ${o.qui}, ${francsEnc(total)} ${moyenDitEnc(o.moyen, o.parQui)}${o.pourboireXof > 0 ? ` (dont ${francsEnc(o.pourboireXof)} de pourboire)` : ''}, à remettre par vous à la direction.`,
+    `C’est inscrit : ${o.qui}, ${francsEnc(total)} ${moyenDitEnc(o.moyen, o.parQui)}${dont.length ? ` (dont ${dont.join(' et ')})` : ''}, à remettre par vous à la direction.`,
+    ...((o.remiseXof ?? 0) > 0 ? [`La remise de ${francsEnc(o.remiseXof ?? 0)} est posée sur sa pièce.`] : []),
+    ...((o.resteDuXof ?? 0) > 0 ? [`Il reste ${francsEnc(o.resteDuXof ?? 0)} dû sur sa pièce.`] : []),
     o.honore
       ? `Le rendez-vous est honoré, fini à ${heureDeLaDemande(o.finDite)}.`
       : 'Le rendez-vous n’a pas pu passer honoré : faites-le au Trône.',
   ].join('\n');
 }
 
-/** Le montant ne fait pas la note : ce qui attend encore (lot 3c). */
-export function texteDeLEcartEnc(o: { qui: string; resteXof: number; noteXof: number; cas: 'surplus' | 'manque' | 'remise' }): string {
-  const tete = o.cas === 'remise'
-    ? `Une remise pour ${o.qui} s’accorde encore au Trône pour l’instant.`
-    : `Pour ${o.qui}, ${francsEnc(o.noteXof)} ne fait pas la note : il reste ${francsEnc(o.resteXof)} à régler.`;
-  return `${tete}\nRien n’est inscrit. Réécrivez le montant juste, ou encaissez au Trône.`;
-}
-
-/** L'alerte à la direction : qui, la cliente (son prénom), le montant, à remettre. */
-export const alerteDeLEncaissementEnc = (o: { parQui: string; prenom: string; totalXof: number; moyen: MoyenARemettreEnc }): { titre: string; corps: string; url: string } => ({
+/** L'alerte à la direction : qui, la cliente (son prénom), le montant, à remettre, et ce qui sort de l'ordinaire. */
+export const alerteDeLEncaissementEnc = (o: {
+  parQui: string; prenom: string; totalXof: number; moyen: MoyenARemettreEnc; erreurXof?: number; remiseXof?: number; resteDuXof?: number;
+}): { titre: string; corps: string; url: string } => ({
   titre: `Encaissé par ${o.parQui || 'l’équipe'}`,
-  corps: `${o.prenom || 'Une cliente'}, ${francsEnc(o.totalXof)} ${o.moyen === 'especes' ? 'en espèces' : 'par MoMo sur son numéro'}, à remettre`,
+  corps: [
+    `${o.prenom || 'Une cliente'}, ${francsEnc(o.totalXof)} ${o.moyen === 'especes' ? 'en espèces' : 'par MoMo sur son numéro'}, à remettre`,
+    ...((o.erreurXof ?? 0) > 0 ? [`dont ${francsEnc(o.erreurXof ?? 0)} reçus en trop`] : []),
+    ...((o.remiseXof ?? 0) > 0 ? [`remise ${francsEnc(o.remiseXof ?? 0)}`] : []),
+    ...((o.resteDuXof ?? 0) > 0 ? [`reste dû ${francsEnc(o.resteDuXof ?? 0)}`] : []),
+  ].join(', '),
   url: '/trone/#/tpe-de-poche',
 });
 
@@ -11672,11 +11755,12 @@ async function laDeclarationEncWa(sb: Sb, id: string): Promise<LigneEnc | null |
 }
 
 /** L'ÉTAT AVANCE SOUS CONDITION : seul l'appel qui le fait passer agit. */
-async function avanceLEncWa(sb: Sb, id: string, de: string, vers: string): Promise<boolean> {
-  const { data, error } = await sb.from('encaissements_de_l_equipe').update({ etat: vers, updated_at: new Date().toISOString() })
+// deno-lint-ignore no-explicit-any
+async function avanceLEncWa(sb: Sb, id: string, de: string, vers: string, data?: Record<string, any>): Promise<boolean> {
+  const { data: ecrit, error } = await sb.from('encaissements_de_l_equipe').update({ etat: vers, updated_at: new Date().toISOString(), ...(data ? { data } : {}) })
     .eq('id', id).eq('etat', de).select('id');
   if (error) { dis('encaissement · etat non avance', { motif: error.message.slice(0, 120) }); return false; }
-  return Array.isArray(data) && data.length > 0;
+  return Array.isArray(ecrit) && ecrit.length > 0;
 }
 
 /** Un message au numéro de qui a déclaré (le rappel de la base n'a pas d'appel). */
@@ -11754,7 +11838,6 @@ async function proposeLEncaissementWa(c: ContexteDeLaDemande, lue: DemandeLue, e
   if (enc.moyen === 'lien') return await dit(TEXTE_LIEN_PAS_VU_ENC);
   const moyen = moyenARemettreEnc(enc.moyen);
   if (!moyen) return await dit(TEXTE_MOMO_MAISON_ENC);
-  if (enc.remiseXof > 0 || enc.remisePct > 0) return await dit(texteDeLEcartEnc({ qui, resteXof: reste, noteXof: 0, cas: 'remise' }));
   const { data: dejaEsp, error: errEsp } = await c.sb.from('tpe_especes').select('id').eq('rdv_id', r.rdv.id).eq('statut', 'a-remettre').limit(1);
   if (errEsp) { dis('encaissement · especes illisibles', { motif: errEsp.message.slice(0, 120) }); return await dit(TEXTE_EN_PANNE_ENC); }
   if ((dejaEsp ?? []).length > 0) return await dit(texteDejaRemisEnc(qui));
@@ -11786,41 +11869,105 @@ async function proposeLEncaissementWa(c: ContexteDeLaDemande, lue: DemandeLue, e
   return await dit(TEXTE_AUCUN_TRONE_ENC);
 }
 
+/** Le canal d'une déclaration : la base et Meta (le rappel de la base n'a pas d'appel). */
+type CanalEnc = { sb: Sb; jeton: string; phoneId: string };
+
+/** UNE REMISE PORTE DÉJÀ CE RENDEZ-VOUS ? Le rendez-vous, sa pièce, la fiche
+    (des prix convenus). `null` : la base ne répond pas. */
+async function remiseDejaLaEncWa(sb: Sb, l: LigneEnc): Promise<boolean | null> {
+  const [rdv, piece] = await Promise.all([
+    sb.from('appointments').select('id, data').eq('id', l.rdv_id).limit(1),
+    l.piece_id ? sb.from('invoices').select('id, data').eq('id', l.piece_id).limit(1) : Promise.resolve({ data: [], error: null }),
+  ]);
+  if (rdv.error || piece.error) { dis('encaissement · remise illisible'); return null; }
+  const d = ((rdv.data ?? []) as Ligne[])[0]?.data ?? {};
+  const p = ((piece.data ?? []) as { id: string; data?: Record<string, unknown> | null }[])[0];
+  let convenus: unknown = null;
+  if (typeof d.clientId === 'string' && d.clientId) {
+    const { data: f, error } = await sb.from('clients').select('id, data').eq('id', d.clientId).limit(1);
+    if (error) { dis('encaissement · fiche illisible', { motif: error.message.slice(0, 120) }); return null; }
+    convenus = ((f ?? []) as Ligne[])[0]?.data?.prixConvenus ?? null;
+  }
+  return remiseDejaLaEnc(d, p ? ({ ...(p.data ?? {}), id: p.id } as PieceEnc) : null, convenus);
+}
+
+/** LE PARTAGE DE CETTE DÉCLARATION, sur le reste lu par le poste. */
+function partageDeLaLigneEnc(l: LigneEnc): PartageEnc {
+  const d = l.data ?? {};
+  const reste = Math.max(0, Number(l.reste_vu_xof) || 0);
+  return partageDeLaDeclaration({
+    resteXof: reste, montantXof: Number(d.montantXof) || 0, pourboireXof: Number(d.pourboireXof) || 0,
+    remiseXof: Number(d.remiseXof) || 0, remisePct: Number(d.remisePct) || 0, remiseDejaLa: d.remiseDejaLa === true,
+  });
+}
+
+const moyenDeLaLigneEnc = (l: LigneEnc): MoyenARemettreEnc => (l.data?.moyen === 'mtn-employe' ? 'mtn-employe' : 'especes');
+
+/** CE QUE L'ÉQUIPE VOIT, la déclaration déjà `a-confirmer` : déjà réglé, une
+    remise hors règle (3d : la direction), le choix d'un écart (Pourboire /
+    Erreur, Reste dû / Remise), ou le récapitulatif à confirmer. */
+async function montreLaDeclarationEncWa(k: CanalEnc, l: LigneEnc, p: PartageEnc): Promise<Reponse> {
+  const d = l.data ?? {};
+  const qui = String(d.qui ?? 'la cliente');
+  const dit = (m: MessageSortant) => ditAuNumeroEncWa(k.sb, k.jeton, k.phoneId, l.numero, l.branch_id, m);
+  if (p.cas === 'deja-regle') {
+    await avanceLEncWa(k.sb, l.id, 'a-confirmer', 'annule');
+    await dit(texteALEquipe(l.piece_id ? texteDejaRegleEnc(qui) : texteRienARegleEnc(qui)));
+    return { pris: true };
+  }
+  if (p.cas === 'remise-a-la-direction') {
+    await avanceLEncWa(k.sb, l.id, 'a-confirmer', 'annule');
+    await dit(texteALEquipe(texteDeLaRemiseHorsRegleEnc({ qui, remiseXof: p.remiseXof, plafondXof: p.plafondXof, pourquoi: p.pourquoi })));
+    return { pris: true };
+  }
+  const recuXof = Math.max(0, (Number(d.montantXof) || 0) - (Number(d.pourboireXof) || 0));
+  const corriger = { id: idDuBoutonDeLEncaissement('corriger', l.id), titre: 'Corriger' };
+  const arrete = arreteDeLaDeclaration(p, d.choix);
+  if (!arrete && p.cas === 'surplus') {
+    await dit(boutonsALEquipe(texteDuSurplusEnc({ qui, recuXof, noteXof: p.noteXof, ecartXof: p.ecartXof }), [
+      { id: idDuBoutonDeLEncaissement('pourboire', l.id), titre: 'Pourboire' },
+      { id: idDuBoutonDeLEncaissement('erreur', l.id), titre: 'Erreur' },
+      corriger,
+    ]));
+    return { pris: true };
+  }
+  if (!arrete && p.cas === 'manque') {
+    await dit(boutonsALEquipe(texteDuManqueEnc({ qui, recuXof, noteXof: recuXof + p.ecartXof, ecartXof: p.ecartXof, remisePossible: p.remisePossible }), [
+      { id: idDuBoutonDeLEncaissement('reste-du', l.id), titre: 'Reste dû' },
+      ...(p.remisePossible ? [{ id: idDuBoutonDeLEncaissement('remise', l.id), titre: 'Remise' }] : []),
+      corriger,
+    ]));
+    return { pris: true };
+  }
+  if (!arrete) { await dit(texteALEquipe(TEXTE_PLUS_A_CONFIRMER_ENC)); return { pris: true }; }
+  await dit(boutonsALEquipe(
+    texteDuRecapitulatifEnc({
+      qui, heureRdv: String(d.heureRdv ?? ''), rituel: String(d.rituel ?? ''), noteXof: arrete.noteXof, pourboireXof: arrete.pourboireXof,
+      moyen: moyenDeLaLigneEnc(l), parQui: String(d.parQui ?? 'l’équipe'), finDite: String(d.finDite ?? ''),
+      remiseXof: arrete.remiseXof, erreurXof: arrete.erreurXof, resteDuXof: arrete.resteDuXof,
+    }),
+    [{ id: idDuBoutonDeLEncaissement('confirmer', l.id), titre: 'Confirmer' }, corriger],
+  ));
+  return { pris: true };
+}
+
 /** LE RÉCAPITULATIF, UNE FOIS : la déclaration passe de `prepare` à
-    `a-confirmer` sous condition, puis le partage sur le reste lu par le poste. */
+    `a-confirmer` sous condition, avec ce qu'on sait de ses remises ; puis le
+    partage sur le reste lu par le poste. Le geste posé (`geste-pose`, 3c) :
+    l'encaissement déjà confirmé s'inscrit. */
 async function recapituleLEncaissementWa(sb: Sb, id: string, jeton: string, phoneId: string): Promise<Reponse> {
   if (!jeton || !phoneId) { dis('encaissement · cles Meta absentes'); return { pris: false }; }
   const l = await laDeclarationEncWa(sb, id);
   if (!l || l === 'erreur') return { pris: false };
-  if (l.etat !== 'prepare' && l.etat !== 'geste-pose') return { pris: true };
-  if (!(await avanceLEncWa(sb, id, l.etat, 'a-confirmer'))) return { pris: true };
-  const d = l.data ?? {};
-  const qui = String(d.qui ?? 'la cliente');
-  const parQui = String(d.parQui ?? 'l’équipe');
-  const moyen: MoyenARemettreEnc = d.moyen === 'mtn-employe' ? 'mtn-employe' : 'especes';
-  const dit = (m: MessageSortant) => ditAuNumeroEncWa(sb, jeton, phoneId, l.numero, l.branch_id, m);
-  const reste = Math.max(0, Number(l.reste_vu_xof) || 0);
-  const montantXof = Number(d.montantXof) || 0;
-  const pourboireXof = Number(d.pourboireXof) || 0;
-  const p = partageDeLaDeclaration({ resteXof: reste, montantXof, pourboireXof, remiseXof: 0, remisePct: 0, remiseDejaLa: false });
-  if (p.cas === 'deja-regle') {
-    await avanceLEncWa(sb, id, 'a-confirmer', 'annule');
-    await dit(texteALEquipe(l.piece_id ? texteDejaRegleEnc(qui) : texteRienARegleEnc(qui)));
-    return { pris: true };
-  }
-  if (p.cas !== 'juste') {
-    await avanceLEncWa(sb, id, 'a-confirmer', 'annule');
-    await dit(texteALEquipe(texteDeLEcartEnc({ qui, resteXof: reste, noteXof: Math.max(0, montantXof - pourboireXof), cas: p.cas === 'surplus' ? 'surplus' : 'manque' })));
-    return { pris: true };
-  }
-  await dit(boutonsALEquipe(
-    texteDuRecapitulatifEnc({ qui, heureRdv: String(d.heureRdv ?? ''), rituel: String(d.rituel ?? ''), noteXof: p.noteXof, pourboireXof: p.pourboireXof, moyen, parQui, finDite: String(d.finDite ?? '') }),
-    [
-      { id: idDuBoutonDeLEncaissement('confirmer', id), titre: 'Confirmer' },
-      { id: idDuBoutonDeLEncaissement('corriger', id), titre: 'Corriger' },
-    ],
-  ));
-  return { pris: true };
+  const k: CanalEnc = { sb, jeton, phoneId };
+  if (l.etat === 'geste-pose') return await inscrisApresLeGesteEncWa(k, l);
+  if (l.etat !== 'prepare') return { pris: true };
+  const remiseDejaLa = await remiseDejaLaEncWa(sb, l);
+  if (remiseDejaLa === null) return { pris: false };
+  const data = { ...(l.data ?? {}), remiseDejaLa };
+  if (!(await avanceLEncWa(sb, id, l.etat, 'a-confirmer', data))) return { pris: true };
+  const vue: LigneEnc = { ...l, etat: 'a-confirmer', data };
+  return await montreLaDeclarationEncWa(k, vue, partageDeLaLigneEnc(vue));
 }
 
 /** LE RENDEZ-VOUS HONORÉ, SOUS CONDITION (`updated_at`, quatre essais) : sa
@@ -11850,51 +11997,111 @@ async function honoreLeRdvEncWa(sb: Sb, l: LigneEnc, ms: number): Promise<boolea
   return false;
 }
 
-/** « CONFIRMER » : la ligne « à remettre », puis le rendez-vous honoré. */
-async function inscrisLEncaissementWa(c: ContexteDeLaDemande, l: LigneEnc): Promise<Reponse> {
-  const dit = async (t: string): Promise<Reponse> => { await ditALEquipeWa(c, texteALEquipe(t)); return { pris: true }; };
-  if (l.etat !== 'a-confirmer') return await dit(TEXTE_PLUS_A_CONFIRMER_ENC);
+/** L'ALERTE À LA DIRECTION, quand la base nous rappelle (aucun webhook pour la porter). */
+async function alerteALaDirectionEncWa(a: { titre: string; corps: string; url: string }): Promise<void> {
+  try {
+    const base = (Deno.env.get('SUPABASE_URL') ?? '').replace(/\/$/, '');
+    const cle = (Deno.env.get('CLE_SERVICE') ?? Deno.env.get('SUPABASE_SERVICE_ROLE_KEY') ?? '').trim();
+    if (!base || !cle) return;
+    const res = await fetch(`${base}/functions/v1/push-notify`, {
+      method: 'POST', signal: AbortSignal.timeout(8_000),
+      headers: { 'content-type': 'application/json', authorization: `Bearer ${cle}` },
+      body: JSON.stringify({ mode: 'direction', title: a.titre, body: a.corps, url: a.url }),
+    });
+    dis('encaissement · direction alertee', { statut: res.status });
+  } catch (e) {
+    dis('encaissement · direction non alertee', { motif: String(e).slice(0, 120) });
+  }
+}
+
+/** L'INSCRIPTION, la déclaration déjà prise (`a-remettre`) : la ligne « à
+    remettre » (la note, le pourboire à part), puis le rendez-vous honoré. */
+async function inscrisLEncaissementWa(k: CanalEnc, l: LigneEnc, arrete: ArreteEnc, branchRepli: string | null): Promise<Reponse> {
+  const dit = async (t: string): Promise<Reponse> => { await ditAuNumeroEncWa(k.sb, k.jeton, k.phoneId, l.numero, l.branch_id, texteALEquipe(t)); return { pris: true }; };
   const d = l.data ?? {};
   const qui = String(d.qui ?? 'la cliente');
-  const parQui = String(d.parQui ?? c.qui.prenom);
-  const moyen: MoyenARemettreEnc = d.moyen === 'mtn-employe' ? 'mtn-employe' : 'especes';
-  const montantXof = Math.round(Number(d.montantXof) || 0);
-  const pourboireXof = Math.round(Number(d.pourboireXof) || 0);
-  const noteXof = montantXof - pourboireXof;
-  if (!(noteXof > 0) || !l.piece_id) return await dit(TEXTE_PLUS_A_CONFIRMER_ENC);
-  const { data: dejaEsp, error: errEsp } = await c.sb.from('tpe_especes').select('id').eq('rdv_id', l.rdv_id).eq('statut', 'a-remettre').limit(1);
-  if (errEsp) return await dit(TEXTE_EN_PANNE_ENC);
-  if ((dejaEsp ?? []).length > 0) { await avanceLEncWa(c.sb, l.id, 'a-confirmer', 'annule'); return await dit(texteDejaRemisEnc(qui)); }
-  if (!(await avanceLEncWa(c.sb, l.id, 'a-confirmer', 'a-remettre'))) return await dit(TEXTE_PLUS_A_CONFIRMER_ENC);
+  const parQui = String(d.parQui ?? 'l’équipe');
+  const moyen = moyenDeLaLigneEnc(l);
   const ms = Date.now();
-  const { error } = await c.sb.from('tpe_especes').insert({
-    id: `esp-${l.rdv_id}-${ms.toString(36)}`, branch_id: l.branch_id ?? c.qui.branchId ?? '', membre_id: l.staff_id, nom: parQui,
-    rdv_id: l.rdv_id, piece_id: l.piece_id, montant_xof: noteXof, pourboire_xof: pourboireXof,
+  const { error } = await k.sb.from('tpe_especes').insert({
+    id: `esp-${l.rdv_id}-${ms.toString(36)}`, branch_id: l.branch_id ?? branchRepli ?? '', membre_id: l.staff_id, nom: parQui,
+    rdv_id: l.rdv_id, piece_id: l.piece_id, montant_xof: arrete.noteXof, pourboire_xof: arrete.pourboireXof,
     prenom: String(d.prenomCliente ?? '') || 'Cliente', prestations: String(d.rituel ?? '') || null,
     declare_le: new Date(ms).toISOString(), statut: 'a-remettre', source: 'whatsapp', moyen,
   });
   if (error) {
     dis('encaissement · especes refusees', { motif: error.message.slice(0, 160) });
     /* Un TPE a déclaré au même instant : sa déclaration tient. Sinon, on peut reconfirmer. */
-    if (error.code === '23505') { await avanceLEncWa(c.sb, l.id, 'a-remettre', 'annule'); return await dit(texteDejaRemisEnc(qui)); }
-    await avanceLEncWa(c.sb, l.id, 'a-remettre', 'a-confirmer');
+    if (error.code === '23505') { await avanceLEncWa(k.sb, l.id, 'a-remettre', 'annule'); return await dit(texteDejaRemisEnc(qui)); }
+    await avanceLEncWa(k.sb, l.id, 'a-remettre', 'a-confirmer');
     return await dit(TEXTE_EN_PANNE_ENC);
   }
-  const honore = await honoreLeRdvEncWa(c.sb, l, ms);
+  const honore = await honoreLeRdvEncWa(k.sb, l, ms);
   const gesteId = `geste-wa-enc-${l.id}`;
-  const { error: errJ } = await c.sb.from('journal_gestes').upsert({
+  const { error: errJ } = await k.sb.from('journal_gestes').upsert({
     id: gesteId, branch_id: l.branch_id,
     data: {
       id: gesteId, ...(l.branch_id ? { branchId: l.branch_id } : {}), quand: new Date(ms).toISOString(), parNom: `${parQui} par WhatsApp`, porte: 'assistant',
       verbe: 'modifie', table: 'appointments', ecran: 'WhatsApp de la Maison', pieceId: l.rdv_id,
-      piece: `Encaissé par ${parQui} sur WhatsApp : ${francsEnc(montantXof)} ${moyenDitEnc(moyen, parQui)}, à remettre${honore ? ', rendez-vous honoré' : ''}`,
+      piece: `Encaissé par ${parQui} sur WhatsApp : ${francsEnc(arrete.totalXof)} ${moyenDitEnc(moyen, parQui)}, à remettre${arrete.remiseXof > 0 ? `, remise ${francsEnc(arrete.remiseXof)}` : ''}${arrete.resteDuXof > 0 ? `, reste dû ${francsEnc(arrete.resteDuXof)}` : ''}${honore ? ', rendez-vous honoré' : ''}`,
       champs: honore ? [{ champ: 'Statut', avant: 'confirmé', apres: 'honoré' }] : [],
     },
   }, { onConflict: 'id', ignoreDuplicates: true });
   if (errJ) dis('encaissement · journal refuse', { motif: errJ.message.slice(0, 120) });
-  dis('encaissement · inscrit', { moyen, honore });
-  await dit(texteCestInscritEnc({ qui, noteXof, pourboireXof, moyen, parQui, finDite: String(d.finDite ?? ''), honore }));
-  return { pris: true, alerte: alerteDeLEncaissementEnc({ parQui, prenom: String(d.prenomCliente ?? ''), totalXof: montantXof, moyen }) };
+  dis('encaissement · inscrit', { moyen, honore, remise: arrete.remiseXof > 0, resteDu: arrete.resteDuXof > 0, erreur: arrete.erreurXof > 0 });
+  await dit(texteCestInscritEnc({ qui, noteXof: arrete.noteXof, pourboireXof: arrete.pourboireXof, moyen, parQui, finDite: String(d.finDite ?? ''), honore, erreurXof: arrete.erreurXof, remiseXof: arrete.remiseXof, resteDuXof: arrete.resteDuXof }));
+  return { pris: true, alerte: alerteDeLEncaissementEnc({ parQui, prenom: String(d.prenomCliente ?? ''), totalXof: arrete.totalXof, moyen, erreurXof: arrete.erreurXof, remiseXof: arrete.remiseXof, resteDuXof: arrete.resteDuXof }) };
+}
+
+/** « CONFIRMER » : ce qui s'inscrit, arrêté ; une remise attend d'abord le
+    Trône (`a-poser-le-geste`) ; sinon la déclaration se prend
+    (`a-remettre`, sous condition) et s'inscrit. */
+async function confirmeLEncaissementWa(k: CanalEnc, l: LigneEnc, branchRepli: string | null): Promise<Reponse> {
+  const dit = async (t: string): Promise<Reponse> => { await ditAuNumeroEncWa(k.sb, k.jeton, k.phoneId, l.numero, l.branch_id, texteALEquipe(t)); return { pris: true }; };
+  if (l.etat !== 'a-confirmer') return await dit(TEXTE_PLUS_A_CONFIRMER_ENC);
+  const d = l.data ?? {};
+  const arrete = d.gestePose === true && d.arrete ? (d.arrete as ArreteEnc) : arreteDeLaDeclaration(partageDeLaLigneEnc(l), d.choix);
+  if (!arrete || !(arrete.noteXof > 0) || !l.piece_id) return await dit(TEXTE_PLUS_A_CONFIRMER_ENC);
+  const { data: dejaEsp, error: errEsp } = await k.sb.from('tpe_especes').select('id').eq('rdv_id', l.rdv_id).eq('statut', 'a-remettre').limit(1);
+  if (errEsp) return await dit(TEXTE_EN_PANNE_ENC);
+  if ((dejaEsp ?? []).length > 0) { await avanceLEncWa(k.sb, l.id, 'a-confirmer', 'annule'); return await dit(texteDejaRemisEnc(String(d.qui ?? 'la cliente'))); }
+  if (arrete.remiseXof > 0 && d.gestePose !== true) {
+    /* La remise se pose au Trône (le tarif et la pièce y vivent) ; la base nous rappelle une fois posée. */
+    if (!(await avanceLEncWa(k.sb, l.id, 'a-confirmer', 'a-poser-le-geste', { ...d, arrete }))) return await dit(TEXTE_PLUS_A_CONFIRMER_ENC);
+    return await dit(TEXTE_REMISE_AU_TRONE_ENC);
+  }
+  if (!(await avanceLEncWa(k.sb, l.id, 'a-confirmer', 'a-remettre', { ...d, arrete }))) return await dit(TEXTE_PLUS_A_CONFIRMER_ENC);
+  return await inscrisLEncaissementWa(k, l, arrete, branchRepli);
+}
+
+/** LE GESTE POSÉ AU TRÔNE : le reste lu doit être celui attendu (la note et ce
+    qui reste dû), sinon rien ne s'inscrit ; l'alerte part d'ici. */
+async function inscrisApresLeGesteEncWa(k: CanalEnc, l: LigneEnc): Promise<Reponse> {
+  const arrete = l.data?.arrete as ArreteEnc | undefined;
+  if (!arrete) return { pris: true };
+  const data = { ...(l.data ?? {}), gestePose: true };
+  if (Math.round(Number(l.reste_vu_xof) || 0) !== arrete.noteXof + arrete.resteDuXof) {
+    if (await avanceLEncWa(k.sb, l.id, 'geste-pose', 'annule', data)) {
+      await ditAuNumeroEncWa(k.sb, k.jeton, k.phoneId, l.numero, l.branch_id, texteALEquipe(TEXTE_NOTE_CHANGEE_ENC));
+    }
+    return { pris: true };
+  }
+  if (!(await avanceLEncWa(k.sb, l.id, 'geste-pose', 'a-remettre', data))) return { pris: true };
+  const r = await inscrisLEncaissementWa(k, { ...l, data }, arrete, null);
+  if (r.alerte) await alerteALaDirectionEncWa(r.alerte);
+  return { pris: r.pris };
+}
+
+/** UN ÉCART TRANCHÉ : Pourboire, Erreur, Reste dû ou Remise ; puis le
+    récapitulatif à confirmer. */
+async function choisisLEcartEncWa(k: CanalEnc, l: LigneEnc, choix: ChoixEnc): Promise<Reponse> {
+  const dit = async (t: string): Promise<Reponse> => { await ditAuNumeroEncWa(k.sb, k.jeton, k.phoneId, l.numero, l.branch_id, texteALEquipe(t)); return { pris: true }; };
+  if (l.etat !== 'a-confirmer') return await dit(TEXTE_PLUS_A_CONFIRMER_ENC);
+  const p = partageDeLaLigneEnc(l);
+  if (!arreteDeLaDeclaration(p, choix)) return await dit(TEXTE_PLUS_A_CONFIRMER_ENC);
+  const data = { ...(l.data ?? {}), choix };
+  if (!(await avanceLEncWa(k.sb, l.id, 'a-confirmer', 'a-confirmer', data))) return await dit(TEXTE_PLUS_A_CONFIRMER_ENC);
+  return await montreLaDeclarationEncWa(k, { ...l, data }, p);
 }
 
 /** UN BOUTON DE L'ENCAISSEMENT, touché par qui a déclaré. */
@@ -11905,14 +12112,14 @@ async function joueLeBoutonDeLEncaissementWa(c: ContexteDeLaDemande, b: { geste:
     await ditALEquipeWa(c, texteALEquipe(TEXTE_PLUS_A_CONFIRMER_ENC));
     return { pris: true };
   }
+  const k: CanalEnc = { sb: c.sb, jeton: c.o.jeton, phoneId: c.o.phoneId };
   if (b.geste === 'corriger') {
     const ok = await avanceLEncWa(c.sb, l.id, 'a-confirmer', 'annule');
     await ditALEquipeWa(c, texteALEquipe(ok ? TEXTE_CORRIGE_ENC : TEXTE_PLUS_A_CONFIRMER_ENC));
     return { pris: true };
   }
-  if (b.geste === 'confirmer') return await inscrisLEncaissementWa(c, l);
-  await ditALEquipeWa(c, texteALEquipe(TEXTE_PLUS_A_CONFIRMER_ENC));
-  return { pris: true };
+  if (estUnChoixEnc(b.geste)) return await choisisLEcartEncWa(k, l, b.geste);
+  return await confirmeLEncaissementWa(k, l, c.qui.branchId);
 }
 
 /** LA DEMANDE DE L'ÉQUIPE. `null` : ce n'est pas une demande (ou rien ne

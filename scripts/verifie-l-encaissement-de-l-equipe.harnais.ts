@@ -30,6 +30,8 @@ import {
 import { CONSIGNE_DE_LA_DEMANDE, OUTIL_DE_LA_DEMANDE, demandeLue, lisLeBoutonDeLaDemande, lisLeBoutonDeLaPose, ressembleAUneDemande } from '../src/shared/demandes-de-l-equipe-pur';
 import { pieceDuRdvDeLaFin, resteDeLaPieceDeLaFin } from '../src/shared/terminer-et-regler-pur';
 import { provenanceDesEspeces } from '../src/shared/tpe-de-poche-pur';
+import { remisesDuRdv } from '../src/shared/cloture-du-jour-pur';
+import { arreteDeLaDeclaration, estUnChoixEnc, remiseDejaLaEnc, texteDeLaRemiseHorsRegleEnc, texteDuManqueEnc, texteDuSurplusEnc } from '../src/shared/encaissement-de-l-equipe-pur';
 
 type Any = any; // eslint-disable-line @typescript-eslint/no-explicit-any
 const ascii = (s: string): string => s.replace(/[«»]/g, '"').replace(/[’]/g, "'").replace(/→/g, '->').replace(/ /g, ' ')
@@ -199,6 +201,52 @@ dit('E15 deja une remise et un manque : pas de remise possible', false, ((p) => 
   dit('H6 les etats ouverts', ['a-preparer', 'prepare', 'a-confirmer', 'a-poser-le-geste', 'geste-pose'], [...ETATS_OUVERTS_ENC]);
 }
 
+/* ══ K. LOT 3c : L'ECART ET LA REMISE ═══════════════════════════════════ */
+{
+  const A = (p: ReturnType<typeof P>, choix?: string) => arreteDeLaDeclaration(p, choix);
+  dit('K1 juste : la note, le pourboire, la remise dite', { noteXof: 19000, pourboireXof: 1000, erreurXof: 0, remiseXof: 1000, resteDuXof: 0, totalXof: 20000 }, A(P({ montantXof: 20000, pourboireXof: 1000, remiseXof: 1000 })));
+  dit('K2 un surplus sans choix attend', null, A(P({ montantXof: 22000 })));
+  dit('K3 surplus : Pourboire', { noteXof: 20000, pourboireXof: 2000, erreurXof: 0, remiseXof: 0, resteDuXof: 0, totalXof: 22000 }, A(P({ montantXof: 22000 }), 'pourboire'));
+  dit('K4 surplus : Erreur, hors de la piece', { noteXof: 20000, pourboireXof: 0, erreurXof: 2000, remiseXof: 0, resteDuXof: 0, totalXof: 22000 }, A(P({ montantXof: 22000 }), 'erreur'));
+  dit('K5 un manque sans choix attend', null, A(P({ montantXof: 15000 })));
+  dit('K6 manque : Reste du', { noteXof: 15000, pourboireXof: 0, erreurXof: 0, remiseXof: 0, resteDuXof: 5000, totalXof: 15000 }, A(P({ montantXof: 15000 }), 'reste-du'));
+  dit('K7 manque : Remise', { noteXof: 15000, pourboireXof: 0, erreurXof: 0, remiseXof: 5000, resteDuXof: 0, totalXof: 15000 }, A(P({ montantXof: 15000 }), 'remise'));
+  dit('K8 manque au-dela de la moitie : pas de Remise', null, A(P({ montantXof: 9000 }), 'remise'));
+  dit('K9 deja une remise : pas de Remise', null, A(P({ montantXof: 15000, remiseDejaLa: true }), 'remise'));
+  dit('K10 un choix d un autre ecart ne vaut rien', null, A(P({ montantXof: 22000 }), 'reste-du'));
+  dit('K11 les choix', [true, true, true, true, false], ['pourboire', 'erreur', 'reste-du', 'remise', 'confirmer'].map(estUnChoixEnc));
+  /* La regle « une seule remise », jumelle de remisesDuRdv (cloture-du-jour-pur). */
+  const CAS: Record<string, unknown>[] = [
+    {}, { codeOffre: 'NOEL' }, { offreId: 'o1' }, { remiseFamille: true, discountPct: 10 }, { discountPct: 10 }, { discountXof: 500 },
+    { discountXof: 500, remiseFamilleXof: 500 }, { discountXof: 500, remiseDuComptoirXof: 500 }, { remisesLignes: [null, { pct: 10 }] },
+    { remisesLignes: [{ pct: 0, xof: 0 }] }, { sinsinOffert: true }, { subId: 's1' }, { coverKind: 'formule' }, { forfait: { totalXof: 1 } },
+  ];
+  let ecarts = 0;
+  for (const c of CAS) if (remiseDejaLaEnc(c, null, null) !== (remisesDuRdv({ id: 'r', date: '2026-12-03', ...c } as Any).length > 0)) ecarts += 1;
+  dit('K12 une remise deja la : la meme regle que la cloture du jour, sur 14 cas', 0, ecarts);
+  dit('K13 des prix convenus comptent', true, remiseDejaLaEnc({}, null, [{ serviceId: 's', prixXof: 1 }]));
+  const nette: Any = { id: 'p', lines: [{ qty: 1, unitXof: 20000 }] };
+  dit('K14 sur la piece : rien', false, remiseDejaLaEnc({}, nette));
+  dit('K15 sur la piece : un geste de la Maison', true, remiseDejaLaEnc({}, { ...nette, gesteDeLaMaison: { xof: 1000 } }));
+  dit('K16 sur la piece : une remise globale', true, remiseDejaLaEnc({}, { ...nette, globalDiscountXof: 1000 }));
+  dit('K17 sur la piece : une ligne remisee', true, remiseDejaLaEnc({}, { id: 'p', lines: [{ qty: 1, unitXof: 20000, discountPct: 10 }] }));
+  dit('K18 la famille compte', true, remiseDejaLaEnc({ remiseFamille: true }));
+  const recap = NB(texteDuRecapitulatifEnc({ qui: 'Awa K.', heureRdv: '08:30', rituel: '', noteXof: 15000, pourboireXof: 0, moyen: 'especes', parQui: 'Gérard', finDite: '11:15', remiseXof: 5000 }));
+  dit('K19 le recapitulatif d une remise', true, recap.includes('· remise de la Maison : 5 000 F ;') && recap.includes('· sa note, remise faite : 15 000 F,') && recap.includes('la remise se pose au Trône'));
+  const recapE = NB(texteDuRecapitulatifEnc({ qui: 'Awa K.', heureRdv: '08:30', rituel: '', noteXof: 20000, pourboireXof: 0, moyen: 'especes', parQui: 'Gérard', finDite: '11:15', erreurXof: 2000 }));
+  dit('K20 le recapitulatif d une erreur : a rendre, dans le total', true, recapE.includes('· reçu en trop : 2 000 F, à rendre à la direction ;') && recapE.includes('à la direction : 22 000 F.'));
+  dit('K21 le recapitulatif d un reste du', true, NB(texteDuRecapitulatifEnc({ qui: 'Awa K.', heureRdv: '08:30', rituel: '', noteXof: 15000, pourboireXof: 0, moyen: 'especes', parQui: 'Gérard', finDite: '11:15', resteDuXof: 5000 })).includes('· il restera dû : 5 000 F, sur sa pièce ;'));
+  dit('K22 le surplus demande', true, NB(texteDuSurplusEnc({ qui: 'Awa K.', recuXof: 22000, noteXof: 20000, ecartXof: 2000 })).includes('les 2 000 F de plus sont-ils un pourboire, ou une erreur à rendre ?'));
+  dit('K23 le manque demande, ou dit la direction', [true, true], [
+    NB(texteDuManqueEnc({ qui: 'Awa K.', recuXof: 15000, noteXof: 20000, ecartXof: 5000, remisePossible: true })).includes('Restent-ils dus, ou est-ce une remise de la Maison ?'),
+    NB(texteDuManqueEnc({ qui: 'Awa K.', recuXof: 9000, noteXof: 20000, ecartXof: 11000, remisePossible: false })).includes('se demande à la direction'),
+  ]);
+  dit('K24 une remise hors regle n inscrit rien', true, texteDeLaRemiseHorsRegleEnc({ qui: 'Awa K.', remiseXof: 12000, plafondXof: 10000, pourquoi: 'plafond' }).endsWith('rien n’est inscrit.'));
+  dit('K25 c est inscrit : l erreur et le reste du se disent', true, ((t) => t.includes('(dont 2 000 F reçus en trop)') && t.includes('Il reste 5 000 F dû sur sa pièce.'))(NB(texteCestInscritEnc({ qui: 'Awa K.', noteXof: 15000, pourboireXof: 0, moyen: 'especes', parQui: 'Gérard', finDite: '11:15', honore: true, erreurXof: 2000, resteDuXof: 5000 }))));
+  dit('K26 l alerte dit ce qui sort de l ordinaire', 'Awa, 22 000 F en espèces, à remettre, dont 2 000 F reçus en trop',
+    NB(alerteDeLEncaissementEnc({ parQui: 'Gérard', prenom: 'Awa', totalXof: 22000, moyen: 'especes', erreurXof: 2000 }).corps));
+}
+
 /* ══ I. LA LETTRE ═══════════════════════════════════════════════════════ */
 const FN = lit('supabase/functions/whatsapp-automate/index.ts');
 const PUR = lit('src/shared/encaissement-de-l-equipe-pur.ts');
@@ -232,15 +280,30 @@ const SQL = lit('supabase/migrations/0271_l_encaissement_de_l_equipe.sql');
   dit('I12 sans piece, on attend un poste puis on le dit', true, propose.includes("etat: piece ? 'prepare' : 'a-preparer'") && propose.includes('return await dit(TEXTE_AUCUN_TRONE_ENC);'));
   dit('I13 une ancienne declaration ouverte est remplacee', true, propose.includes(".eq('rdv_id', r.rdv.id).in('etat', [...ETATS_OUVERTS_ENC]);"));
   const recap = corpsDe('recapituleLEncaissementWa');
-  dit('I14 le recapitulatif part une fois (etat sous condition)', true, recap.includes("if (!(await avanceLEncWa(sb, id, l.etat, 'a-confirmer'))) return { pris: true };")
-    && recap.indexOf("avanceLEncWa(sb, id, l.etat, 'a-confirmer')") < recap.indexOf('texteDuRecapitulatifEnc('));
+  dit('I14 le recapitulatif part une fois (etat sous condition)', true, recap.includes("if (!(await avanceLEncWa(sb, id, l.etat, 'a-confirmer', data))) return { pris: true };")
+    && recap.indexOf("avanceLEncWa(sb, id, l.etat, 'a-confirmer', data)") < recap.indexOf('montreLaDeclarationEncWa('));
   dit('I15 avancer sous condition', true, corpsDe('avanceLEncWa').includes(".eq('id', id).eq('etat', de).select('id');"));
-  dit('I16 le partage sur le reste lu par le poste', true, recap.includes('const reste = Math.max(0, Number(l.reste_vu_xof) || 0);') && recap.includes('partageDeLaDeclaration({ resteXof: reste,'));
+  dit('I16 le partage sur le reste lu par le poste', true, ((s) => s.includes('const reste = Math.max(0, Number(l.reste_vu_xof) || 0);') && s.includes('partageDeLaDeclaration({'))(FN.slice(FN.indexOf('function partageDeLaLigneEnc('), FN.indexOf('function partageDeLaLigneEnc(') + 700)));
   const inscris = corpsDe('inscrisLEncaissementWa');
-  dit('I17 Confirmer prend la declaration sous condition avant d ecrire', true, inscris.indexOf("avanceLEncWa(c.sb, l.id, 'a-confirmer', 'a-remettre')") > 0
-    && inscris.indexOf("avanceLEncWa(c.sb, l.id, 'a-confirmer', 'a-remettre')") < inscris.indexOf(".from('tpe_especes').insert("));
+  const confirme = corpsDe('confirmeLEncaissementWa');
+  dit('I17 Confirmer prend la declaration sous condition avant d ecrire', true, confirme.indexOf("avanceLEncWa(k.sb, l.id, 'a-confirmer', 'a-remettre'") > 0
+    && confirme.indexOf("avanceLEncWa(k.sb, l.id, 'a-confirmer', 'a-remettre'") < confirme.indexOf('inscrisLEncaissementWa(') && !inscris.includes("'a-confirmer', 'a-remettre'"));
   dit('I18 la ligne a remettre, de WhatsApp, au membre', true, inscris.includes("statut: 'a-remettre', source: 'whatsapp', moyen,") && inscris.includes('membre_id: l.staff_id'));
-  dit('I19 le montant de la piece, le pourboire a part', true, inscris.includes('montant_xof: noteXof, pourboire_xof: pourboireXof,'));
+  dit('I19 le montant de la piece, le pourboire a part', true, inscris.includes('montant_xof: arrete.noteXof, pourboire_xof: arrete.pourboireXof,'));
+  /* Lot 3c. */
+  dit('I35 une remise attend le Trone avant de s inscrire', true, confirme.includes('if (arrete.remiseXof > 0 && d.gestePose !== true) {')
+    && confirme.indexOf("'a-poser-le-geste', { ...d, arrete }") > 0 && confirme.indexOf("'a-poser-le-geste'") < confirme.indexOf('inscrisLEncaissementWa('));
+  const apres = corpsDe('inscrisApresLeGesteEncWa');
+  dit('I36 apres le geste, le reste relu doit etre l attendu', true, apres.includes('if (Math.round(Number(l.reste_vu_xof) || 0) !== arrete.noteXof + arrete.resteDuXof) {')
+    && apres.indexOf('!== arrete.noteXof + arrete.resteDuXof') < apres.indexOf("'geste-pose', 'a-remettre'"));
+  dit('I37 apres le geste, la direction alertee d ici', true, apres.includes('if (r.alerte) await alerteALaDirectionEncWa(r.alerte);'));
+  const choisis = corpsDe('choisisLEcartEncWa');
+  dit('I38 un choix d ecart, permis et sous condition', true, choisis.includes('if (!arreteDeLaDeclaration(p, choix)) return') && choisis.includes("avanceLEncWa(k.sb, l.id, 'a-confirmer', 'a-confirmer', data)"));
+  const montre = corpsDe('montreLaDeclarationEncWa');
+  dit('I39 le bouton Remise seulement quand elle est permise', true, montre.includes("...(p.remisePossible ? [{ id: idDuBoutonDeLEncaissement('remise', l.id), titre: 'Remise' }] : []),"));
+  dit('I40 une remise hors regle n inscrit rien (3d a venir)', true, montre.includes("if (p.cas === 'remise-a-la-direction') {") && montre.includes('texteDeLaRemiseHorsRegleEnc('));
+  dit('I41 le recapitulatif sait les remises deja la', true, recap.includes('const remiseDejaLa = await remiseDejaLaEncWa(sb, l);') && recap.includes('if (remiseDejaLa === null) return { pris: false };'));
+  dit('I42 la version du lot 3c', true, /const VERSION = '2026-12-03-[e-z] · [^']*lot 3c/.test(FN));
   dit('I20 l honneur apres la ligne', true, inscris.indexOf('honoreLeRdvEncWa(') > inscris.indexOf(".from('tpe_especes').insert("));
   dit('I21 la direction alertee', true, inscris.includes('return { pris: true, alerte: alerteDeLEncaissementEnc('));
   const honore = corpsDe('honoreLeRdvEncWa');
@@ -260,6 +323,8 @@ const SQL = lit('supabase/migrations/0271_l_encaissement_de_l_equipe.sql');
   dit('I30 le poste dit la piece apres l avoir ecrite', true, POSTE.lastIndexOf("sb.rpc('prepare_l_encaissement'") > POSTE.indexOf('factureAEnvoyer(frais'));
   dit('I31 le poste n honore jamais', false, /honorAppointment|honoreSansEncaisser|status: 'honoré'/.test(POSTE));
   dit('I32 une piece liee autrement : aucune autre', true, POSTE.includes('if (aDejaSaPiece(a, invoicesStore.get())) { sansSuite.add(l.id); return; }'));
+  dit('I43 le poste pose la remise comme Offrir un geste, une fois, puis dit le reste', true, POSTE.includes('if (!fraiche.gesteDeLaMaison) {')
+    && POSTE.includes('globalDiscountXof: (Number(fraiche.globalDiscountXof) || 0) + x,') && POSTE.indexOf("sb.rpc('geste_pose_sur_l_encaissement'") > POSTE.indexOf('globalDiscountXof: (Number(fraiche'));
   dit('I33 le Trone monte le poste', true, lit('src/apps/trone/shell/Shell.tsx').includes('  useLesEncaissementsDeLEquipe();'));
   dit('I34 le bloc du TPE de poche n est pas touche', false, (() => { const t = lit('src/shared/tpe-de-poche-pur.ts'); return t.slice(0, t.indexOf('/* ⟨/tpe-de-poche⟩ */')).includes('whatsapp'); })());
 }

@@ -235,45 +235,128 @@ export function encaissementAPreparer(l: { etat?: unknown; reserve_le?: unknown 
   return !Number.isFinite(t) || maintenantMs - t >= ATTENTE_DU_POSTE_MS;
 }
 
+/* ── LOT 3c : L'ÉCART ET LA REMISE (3 décembre 2026) ───────────────────── */
+/** Le choix de l'équipe devant un écart : un surplus est un pourboire ou une
+    erreur ; un manque reste dû ou devient une remise. */
+export type ChoixEnc = 'pourboire' | 'erreur' | 'reste-du' | 'remise';
+export const estUnChoixEnc = (x: unknown): x is ChoixEnc => x === 'pourboire' || x === 'erreur' || x === 'reste-du' || x === 'remise';
+
+/** UNE REMISE PORTE DÉJÀ CE RENDEZ-VOUS (la règle « une seule remise », comme
+    remisesDuRdv de cloture-du-jour-pur, que le banc rejoue) : un code, la
+    famille, une remise à la main, un geste, une abonnée, des prix convenus ;
+    et sur sa pièce, un geste de la Maison ou une remise. */
+export function remiseDejaLaEnc(a: Record<string, unknown> | null | undefined, piece?: (PieceEnc & { gesteDeLaMaison?: unknown }) | null, prixConvenus?: unknown): boolean {
+  const r = a ?? {};
+  const n = (x: unknown): number => Math.max(0, Number(x) || 0);
+  const famille = n(r.remiseFamilleXof);
+  const comptoir = n(r.remiseDuComptoirXof);
+  const code = !!(r.codeOffre || r.offreId) || comptoir > 0;
+  const lignes = !(r.codeOffre || r.offreId) && Array.isArray(r.remisesLignes)
+    && (r.remisesLignes as unknown[]).some((x) => !!x && typeof x === 'object' && (n((x as { pct?: unknown }).pct) > 0 || n((x as { xof?: unknown }).xof) > 0));
+  const main = (!r.remiseFamille && n(r.discountPct) > 0) || n(r.discountXof) - famille - comptoir > 0 || lignes || !!r.forfait;
+  const surLeRdv = code || !!r.remiseFamille || famille > 0 || main || !!r.sinsinOffert || !!(r.subId || r.coverKind) || !!prixConvenus;
+  const surLaPiece = !!piece && (!!piece.gesteDeLaMaison || n(piece.globalDiscountXof) > 0 || n(piece.globalDiscountPct) > 0
+    || (piece.lines ?? []).some((l) => n(l.discountPct) > 0 || n(l.discountXof) > 0));
+  return surLeRdv || surLaPiece;
+}
+
+/** CE QUI S'INSCRIT, une fois l'écart tranché : la note posée sur la pièce, le
+    pourboire, l'erreur (rendue à la direction, jamais sur la pièce), la
+    remise (posée au Trône), le reste dû. `null` : un écart attend son choix. */
+export type ArreteEnc = { noteXof: number; pourboireXof: number; erreurXof: number; remiseXof: number; resteDuXof: number; totalXof: number };
+export function arreteDeLaDeclaration(p: PartageEnc, choix?: unknown): ArreteEnc | null {
+  const fait = (noteXof: number, pourboireXof: number, erreurXof: number, remiseXof: number, resteDuXof: number): ArreteEnc =>
+    ({ noteXof, pourboireXof, erreurXof, remiseXof, resteDuXof, totalXof: noteXof + pourboireXof + erreurXof });
+  if (p.cas === 'juste') return fait(p.noteXof, p.pourboireXof, 0, p.remiseXof, 0);
+  if (p.cas === 'surplus') {
+    if (choix === 'pourboire') return fait(p.noteXof, p.pourboireXof + p.ecartXof, 0, p.remiseXof, 0);
+    if (choix === 'erreur') return fait(p.noteXof, p.pourboireXof, p.ecartXof, p.remiseXof, 0);
+    return null;
+  }
+  if (p.cas === 'manque') {
+    if (choix === 'reste-du') return fait(p.noteXof, p.pourboireXof, 0, p.remiseXof, p.ecartXof);
+    if (choix === 'remise' && p.remisePossible) return fait(p.noteXof, p.pourboireXof, 0, p.ecartXof, 0);
+    return null;
+  }
+  return null;
+}
+
 /** LE RÉCAPITULATIF, avant « Confirmer ». */
 export function texteDuRecapitulatifEnc(o: {
   qui: string; heureRdv: string; rituel: string; noteXof: number; pourboireXof: number;
   moyen: MoyenARemettreEnc; parQui: string; finDite: string;
+  remiseXof?: number; erreurXof?: number; resteDuXof?: number;
 }): string {
-  const total = o.noteXof + o.pourboireXof;
+  const total = o.noteXof + o.pourboireXof + (o.erreurXof ?? 0);
+  const remise = o.remiseXof ?? 0;
   return [
     `Encaisser le rendez-vous de ${o.qui} (${heureDeLaDemande(o.heureRdv)}${o.rituel ? `, ${o.rituel}` : ''}) :`,
-    `· sa note : ${francsEnc(o.noteXof)}, réglée ${moyenDitEnc(o.moyen, o.parQui)} ;`,
+    ...(remise > 0 ? [`· remise de la Maison : ${francsEnc(remise)} ;`] : []),
+    `· sa note${remise > 0 ? ', remise faite' : ''} : ${francsEnc(o.noteXof)}, réglée ${moyenDitEnc(o.moyen, o.parQui)} ;`,
+    ...((o.resteDuXof ?? 0) > 0 ? [`· il restera dû : ${francsEnc(o.resteDuXof ?? 0)}, sur sa pièce ;`] : []),
     ...(o.pourboireXof > 0 ? [`· pourboire : ${francsEnc(o.pourboireXof)} ;`] : []),
+    ...((o.erreurXof ?? 0) > 0 ? [`· reçu en trop : ${francsEnc(o.erreurXof ?? 0)}, à rendre à la direction ;`] : []),
     `· fin du rituel : ${heureDeLaDemande(o.finDite)}.`,
     `À remettre par ${o.parQui} à la direction : ${francsEnc(total)}.`,
-    'Touchez « Confirmer » pour l’inscrire : le rendez-vous passe honoré.',
+    remise > 0
+      ? 'Touchez « Confirmer » : la remise se pose au Trône, puis l’encaissement s’inscrit et le rendez-vous passe honoré.'
+      : 'Touchez « Confirmer » pour l’inscrire : le rendez-vous passe honoré.',
   ].join('\n');
 }
 
+/** Un surplus non dit : pourboire, ou erreur ? */
+export const texteDuSurplusEnc = (o: { qui: string; recuXof: number; noteXof: number; ecartXof: number }): string =>
+  `Pour ${o.qui}, ${francsEnc(o.recuXof)} reçus pour une note de ${francsEnc(o.noteXof)} : les ${francsEnc(o.ecartXof)} de plus sont-ils un pourboire, ou une erreur à rendre ?`;
+
+/** Un manque non dit : reste dû, ou remise ? */
+export const texteDuManqueEnc = (o: { qui: string; recuXof: number; noteXof: number; ecartXof: number; remisePossible: boolean }): string =>
+  `Pour ${o.qui}, ${francsEnc(o.recuXof)} reçus pour une note de ${francsEnc(o.noteXof)} : il manque ${francsEnc(o.ecartXof)}. ${o.remisePossible
+    ? 'Restent-ils dus, ou est-ce une remise de la Maison ?'
+    : 'Ils restent dus : une remise au-delà de la moitié, ou une seconde remise, se demande à la direction.'}`;
+
+/** Une remise hors règle (au-delà de 50 %, ou une seconde). */
+export const texteDeLaRemiseHorsRegleEnc = (o: { qui: string; remiseXof: number; plafondXof: number; pourquoi: 'plafond' | 'deja-une-remise' }): string =>
+  `${o.pourquoi === 'plafond'
+    ? `Une remise de ${francsEnc(o.remiseXof)} pour ${o.qui} dépasse la moitié de sa note (${francsEnc(o.plafondXof)} au plus).`
+    : `Le rendez-vous de ${o.qui} porte déjà une remise : une seconde ne s’accorde pas ici.`} Elle se demande à la direction : rien n’est inscrit.`;
+
+/** Le reste relu après la remise n'est pas celui attendu (la pièce a changé au Trône). */
+export const TEXTE_NOTE_CHANGEE_ENC = 'La note a changé au Trône pendant que la remise se posait : rien n’est inscrit. Réécrivez l’encaissement.';
+
+/** La remise attend un poste du Trône. */
+export const TEXTE_REMISE_AU_TRONE_ENC = 'C’est confirmé : la remise se pose au Trône, puis l’encaissement s’inscrit. Je vous écris dès que c’est fait.';
+
 /** C'est inscrit. */
-export function texteCestInscritEnc(o: { qui: string; noteXof: number; pourboireXof: number; moyen: MoyenARemettreEnc; parQui: string; finDite: string; honore: boolean }): string {
-  const total = o.noteXof + o.pourboireXof;
+export function texteCestInscritEnc(o: {
+  qui: string; noteXof: number; pourboireXof: number; moyen: MoyenARemettreEnc; parQui: string; finDite: string; honore: boolean;
+  erreurXof?: number; remiseXof?: number; resteDuXof?: number;
+}): string {
+  const total = o.noteXof + o.pourboireXof + (o.erreurXof ?? 0);
+  const dont = [
+    ...(o.pourboireXof > 0 ? [`${francsEnc(o.pourboireXof)} de pourboire`] : []),
+    ...((o.erreurXof ?? 0) > 0 ? [`${francsEnc(o.erreurXof ?? 0)} reçus en trop`] : []),
+  ];
   return [
-    `C’est inscrit : ${o.qui}, ${francsEnc(total)} ${moyenDitEnc(o.moyen, o.parQui)}${o.pourboireXof > 0 ? ` (dont ${francsEnc(o.pourboireXof)} de pourboire)` : ''}, à remettre par vous à la direction.`,
+    `C’est inscrit : ${o.qui}, ${francsEnc(total)} ${moyenDitEnc(o.moyen, o.parQui)}${dont.length ? ` (dont ${dont.join(' et ')})` : ''}, à remettre par vous à la direction.`,
+    ...((o.remiseXof ?? 0) > 0 ? [`La remise de ${francsEnc(o.remiseXof ?? 0)} est posée sur sa pièce.`] : []),
+    ...((o.resteDuXof ?? 0) > 0 ? [`Il reste ${francsEnc(o.resteDuXof ?? 0)} dû sur sa pièce.`] : []),
     o.honore
       ? `Le rendez-vous est honoré, fini à ${heureDeLaDemande(o.finDite)}.`
       : 'Le rendez-vous n’a pas pu passer honoré : faites-le au Trône.',
   ].join('\n');
 }
 
-/** Le montant ne fait pas la note : ce qui attend encore (lot 3c). */
-export function texteDeLEcartEnc(o: { qui: string; resteXof: number; noteXof: number; cas: 'surplus' | 'manque' | 'remise' }): string {
-  const tete = o.cas === 'remise'
-    ? `Une remise pour ${o.qui} s’accorde encore au Trône pour l’instant.`
-    : `Pour ${o.qui}, ${francsEnc(o.noteXof)} ne fait pas la note : il reste ${francsEnc(o.resteXof)} à régler.`;
-  return `${tete}\nRien n’est inscrit. Réécrivez le montant juste, ou encaissez au Trône.`;
-}
-
-/** L'alerte à la direction : qui, la cliente (son prénom), le montant, à remettre. */
-export const alerteDeLEncaissementEnc = (o: { parQui: string; prenom: string; totalXof: number; moyen: MoyenARemettreEnc }): { titre: string; corps: string; url: string } => ({
+/** L'alerte à la direction : qui, la cliente (son prénom), le montant, à remettre, et ce qui sort de l'ordinaire. */
+export const alerteDeLEncaissementEnc = (o: {
+  parQui: string; prenom: string; totalXof: number; moyen: MoyenARemettreEnc; erreurXof?: number; remiseXof?: number; resteDuXof?: number;
+}): { titre: string; corps: string; url: string } => ({
   titre: `Encaissé par ${o.parQui || 'l’équipe'}`,
-  corps: `${o.prenom || 'Une cliente'}, ${francsEnc(o.totalXof)} ${o.moyen === 'especes' ? 'en espèces' : 'par MoMo sur son numéro'}, à remettre`,
+  corps: [
+    `${o.prenom || 'Une cliente'}, ${francsEnc(o.totalXof)} ${o.moyen === 'especes' ? 'en espèces' : 'par MoMo sur son numéro'}, à remettre`,
+    ...((o.erreurXof ?? 0) > 0 ? [`dont ${francsEnc(o.erreurXof ?? 0)} reçus en trop`] : []),
+    ...((o.remiseXof ?? 0) > 0 ? [`remise ${francsEnc(o.remiseXof ?? 0)}`] : []),
+    ...((o.resteDuXof ?? 0) > 0 ? [`reste dû ${francsEnc(o.resteDuXof ?? 0)}`] : []),
+  ].join(', '),
   url: '/trone/#/tpe-de-poche',
 });
 

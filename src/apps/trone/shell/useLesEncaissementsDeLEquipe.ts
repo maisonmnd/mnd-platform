@@ -32,7 +32,17 @@ import { factureAEnvoyer } from '../routes/clients/actions';
    l'honneur et la fin réelle viennent avec « Confirmer », au serveur.
    Ni useLaFinDuRituel ni `termineParElle` ne changent. */
 
-type DeclarationAPreparer = { id: string; branch_id: string | null; rdv_id: string; etat: string; reserve_le: string | null };
+type DeclarationAPreparer = {
+  id: string; branch_id: string | null; rdv_id: string; etat: string; reserve_le: string | null;
+  piece_id: string | null; staff_id: string; data: { arrete?: { remiseXof?: number }; remisePct?: number } | null;
+};
+
+/* LOT 3c (3 décembre 2026) : UNE REMISE CONFIRMÉE SUR WHATSAPP se pose ici,
+   sur la pièce que ce poste a écrite, comme « Offrir un geste » de
+   ReglementEnDirect : `globalDiscountXof += x` et `gesteDeLaMaison` (de quoi la
+   retirer sans toucher au reste), signée de qui l'a confirmée ; puis le reste
+   qui en sort (`geste_pose_sur_l_encaissement`) : la base rappelle
+   whatsapp-automate, qui inscrit. */
 
 const PAS_MS = 8_000;
 const enCours = new Set<string>();
@@ -58,8 +68,8 @@ export function useLesEncaissementsDeLEquipe(): void {
     if (!session || !sb) return;
     let vivant = true;
     const lis = async () => {
-      const { data, error } = await sb.from('encaissements_de_l_equipe').select('id, branch_id, rdv_id, etat, reserve_le')
-        .eq('etat', 'a-preparer').limit(50);
+      const { data, error } = await sb.from('encaissements_de_l_equipe').select('id, branch_id, rdv_id, etat, reserve_le, piece_id, staff_id, data')
+        .in('etat', ['a-preparer', 'a-poser-le-geste']).limit(50);
       if (!vivant || error) return;
       setDeclarations((data ?? []) as DeclarationAPreparer[]);
     };
@@ -76,6 +86,40 @@ export function useLesEncaissementsDeLEquipe(): void {
       if (enCours.has(l.id) || sansSuite.has(l.id)) continue;
       if (l.branch_id && l.branch_id !== branch.id) continue;
       if (!encaissementAPreparer(l, maintenant)) continue;
+      if (l.etat === 'a-poser-le-geste') {
+        /* La pièce doit être sur ce poste : sinon un autre poste la prendra. */
+        const piece = invoicesStore.get().find((i) => i.id === l.piece_id);
+        const x = Math.round(Number(l.data?.arrete?.remiseXof) || 0);
+        if (!piece || !(x > 0)) continue;
+        enCours.add(l.id);
+        void (async () => {
+          try {
+            const { data: prise, error: refus } = await sb.rpc('reserve_l_encaissement', { p_id: l.id });
+            if (refus) throw new Error(refus.message);
+            if (prise !== true) return;
+            const fraiche = invoicesStore.get().find((i) => i.id === piece.id) ?? piece;
+            let neuve = fraiche;
+            /* Déjà posé (une reprise après une coupure) : on ne le pose pas deux fois. */
+            if (!fraiche.gesteDeLaMaison) {
+              const pct = Math.round(Number(l.data?.remisePct) || 0);
+              neuve = {
+                ...fraiche,
+                globalDiscountXof: (Number(fraiche.globalDiscountXof) || 0) + x,
+                gesteDeLaMaison: { xof: x, mode: pct > 0 ? 'pct' : 'xof', dit: pct > 0 ? pct : x, quand: new Date().toISOString(), par: l.staff_id },
+              };
+              invoicesStore.set((prev) => prev.map((i) => (i.id === neuve.id ? neuve : i)));
+            }
+            const reste = Math.max(0, Math.round(invoiceResteXof(neuve)));
+            const { error } = await sb.rpc('geste_pose_sur_l_encaissement', { p_id: l.id, p_reste_xof: reste });
+            if (error) throw new Error(error.message);
+          } catch (err) {
+            console.warn('[l’encaissement de l’équipe] geste :', err);
+          } finally {
+            enCours.delete(l.id);
+          }
+        })();
+        continue;
+      }
       /* Le rendez-vous doit être sur ce poste : sinon un autre poste le prendra. */
       const a = appointmentsStore.get().find((x) => x.id === l.rdv_id);
       if (!a) continue;
