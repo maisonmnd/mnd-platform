@@ -2,7 +2,7 @@
 
 État au 15 août 2026. À lire en premier dans une nouvelle session.
 
-## LES DEMANDES DE L'ÉQUIPE À OPALE — 3 décembre 2026. LOT 1 (DÉPLACER) EN LIGNE : whatsapp-automate v97, 2026-12-03-a @ 05ea266d1. LOT 2 (POSER LE PROCHAIN RENDEZ-VOUS) EN LIGNE : v99, 2026-12-03-b @ 5925d8587. LOT 1b (LA CONFIRMATION À LA NOUVELLE PLACE) : whatsapp-automate 2026-12-03-c et confirmation-rdv 2026-12-03-a, voir plus bas. Ni SQL, ni Trône, ni modèle Meta
+## LES DEMANDES DE L'ÉQUIPE À OPALE — 3 décembre 2026. LOT 1 (DÉPLACER) EN LIGNE : whatsapp-automate v97, 2026-12-03-a @ 05ea266d1. LOT 2 (POSER LE PROCHAIN RENDEZ-VOUS) EN LIGNE : v99, 2026-12-03-b @ 5925d8587. LOT 1b (LA CONFIRMATION À LA NOUVELLE PLACE) EN LIGNE : confirmation-rdv v90 (2026-12-03-a) et whatsapp-automate v100 (2026-12-03-c) @ cfec1006f. Essais par le serveur sur la fiche d essai de la direction, rendez-vous d essai annulés ensuite : la pose du lot 2 (rdv-wa-eq-…, 17 déc. 16 h) a reçu sa confirmation en salle au balayage de 11:10Z ; le déplacement du lot 1b a reçu conf-<rdv>-202612111600 (push et WhatsApp) au balayage de 11:20Z. Ni SQL, ni Trône, ni modèle Meta
 
 **LOT 1b (whatsapp-automate 2026-12-03-c, confirmation-rdv 2026-12-03-a par-dessus la 2026-12-02-a de d6)** :
 - La cliente d'un rendez-vous que l'équipe déplace reçoit sa confirmation à la nouvelle place, par confirmation-rdv et le modèle déjà approuvé.
