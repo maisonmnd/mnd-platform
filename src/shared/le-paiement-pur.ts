@@ -15,19 +15,35 @@
        rendez-vous, la direction) ; elle les reçoit désormais.
    Rien n'a changé de comportement dans ce premier temps.
 
+   SECOND TEMPS : LA RÈGLE NEUVE (ses choix M01 à M12, les propositions de
+   la maquette, la page n'ayant pas gardé ses réponses) :
+     · `tuilesOffertes` : six tuiles, dans l'ordre (M01) ; « Avoir » ne
+       paraît que si son compte en porte ; « Mobile money » se cache en
+       devise ;
+     · `autresDuComptoir` : la liste typée de « Autres » (M03) ;
+     · `tuileDuMoyenEcrit` : un versement écrit relu dans sa tuile ;
+     · `fraisDuMoyen` : les frais d'un moyen en francs, la phrase qui les
+       dit, et le montant du bouton (M06), sans réécrire aucun des quatre
+       calculs d'avant ni leurs arrondis ;
+     · `peutOffrirLesFrais` : la direction seule (M10, D7).
+
    Pur : aucun magasin, aucun React. `node scripts/verifie-le-paiement.mjs`
    le rejoue. */
 import {
-  CAISSE_ANNEES_PASSEES, MOYEN_KKIAPAY, MOYEN_MOMO_PRIVE, avecLesMoyensDeLaMaison, caisseProposee, deviseDuMoyen,
+  CAISSE_ANNEES_PASSEES, MOYEN_AUTRES, MOYEN_KKIAPAY, MOYEN_MOMO_PRIVE, MOYEN_REPRISE, MOYENS_EN_DEVISE, avecLesMoyensDeLaMaison, caisseProposee, deviseDuMoyen,
   estAnneeAnterieure, familleDuMoyen, peutChangerLaCaisse, type CaisseProposee,
 } from './caisses-des-caissiers-pur';
-import { MOYEN_CARTE_KKIAPAY, type Rail, type Voie } from './choix-du-moyen-pur';
-import { CAISSE_MTN_COLLECTION } from './collecte-mtn-pur';
+import { MOYEN_CARTE_KKIAPAY, fraisKkiapayXof, type Rail, type Voie } from './choix-du-moyen-pur';
+import { CAISSE_MTN_COLLECTION, fraisAjoutesMtn } from './collecte-mtn-pur';
 import { methodeDuMoyenLu, noteDeLaCapture, type MoyenLu } from './ia-capture-pur';
-import { CAISSE_MND_PAY, type MoyenMndPay } from './mnd-pay-pur';
+import { CAISSE_MND_PAY, fraisPour, type MoyenMndPay, type ReglagesMndPay } from './mnd-pay-pur';
 import { CAISSE_EN_LIGNE as CAISSE_KKIAPAY_EN_LIGNE } from './regler-la-seance-pur';
 import type { TraceDuMoyen } from './trace-du-moyen-pur';
 import type { Cashbox } from './finance';
+import { fraisDeCarteXof, tauxDit } from './frais-de-carte-pur';
+import { tauxDe, tauxFedapayMobile, tauxTapGo, type FraisDesMoyens } from './frais-des-moyens-pur';
+import { NOM_DU_MTN_NOTE } from './reference-mtn-pur';
+import { fmtMoney } from './currency';
 
 /** Un identifiant court, comme `uid` du magasin (shared/store), sans lui :
     ce module reste pur. */
@@ -205,3 +221,255 @@ export function caisseDeLaPart(pt: PartDuPaiement, c: ContexteDeLaCaisse): Caiss
   const choisie = peut && valide(pt.caisseChoisie) ? pt.caisseChoisie! : '';
   return { methode, caisse: choisie || proposee.caisse || '', proposee, peutChanger: peut };
 }
+
+/* ══ LA RÈGLE NEUVE — 3 décembre 2026 (P6, lot V1) ═══════════════════════ */
+
+/** LES TUILES OFFERTES (M01) : Espèces, Mobile money, Carte, Chèque, Avoir,
+    Autres, dans cet ordre. « Avoir » ne paraît que si son compte en porte ;
+    « Mobile money » se cache quand l'argent arrive en devise (tout y est en
+    francs). */
+export function tuilesOffertes(o: { avoirXof: number; enDevise: boolean }): { id: TuileVue; nom: string; sous: string }[] {
+  return TUILES_VUES.filter((t) => (t.id !== 'mobile' || !o.enDevise) && (t.id !== 'avoir' || Math.round(Number(o.avoirXof) || 0) > 0));
+}
+
+const platDe = (s: string): string => String(s ?? '').normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase().replace(/\s+/g, ' ').trim();
+
+/** Ce que FedaPay et Tap & Go portent sous « Autres » tant que sa décision
+    D3 attend (garder FedaPay, ou le retirer du comptoir). */
+export const EN_ATTENTE_D3 = 'en attente de votre décision D3';
+/** Le libellé du moyen sans nom (« Autres », sa caisse « Autres »). */
+export const UN_AUTRE_MOYEN = 'Un autre moyen';
+
+/** UN MOYEN SOUS « AUTRES ». `methode` : ce qui s'écrit sur le versement ;
+    `panneau` : FedaPay ou Tap & Go, qui s'encaissent par la confirmation du
+    prestataire (le panneau FedaPay), jamais d'un bouton ; `direction` : la
+    direction seule le voit. */
+export type AutreDuComptoir = {
+  methode: string;
+  nom: string;
+  sous?: string;
+  devise?: string;
+  panneau?: 'fedapay' | 'tapgo';
+  enAttente?: string;
+  direction?: true;
+};
+
+const DEVISE_DITE: Record<string, string> = { USD: 'en dollars', CAD: 'en dollars canadiens', EUR: 'en euros' };
+
+/** « AUTRES », DANS L'ORDRE DE M03 : Wave, Virement bancaire, Zelle, Interac,
+    Revolut, PayPal (chacun avec sa devise), les autres moyens de SA liste,
+    « Un autre moyen » ; puis FedaPay et Tap & Go, quand ils sont ouverts,
+    marqués « en attente de votre décision D3 » ; puis la Reprise d'une
+    année passée, pour la direction seule. Jamais : « Lien WhatsApp » (il
+    écrivait une pièce payée sans argent), Moov ni Celtiis (21 octobre 2026),
+    MoMo Privé (le second compte de « Elle l'a déjà envoyé »), ni ce qu'une
+    tuile porte déjà (espèces, MTN, KkiaPay, carte, chèque, avoir). Les
+    pièces d'avant gardent ces moyens : ils restent lisibles
+    (`familleDuMoyen`), on ne les offre plus. */
+export function autresDuComptoir(methods: readonly string[], o: { estDirection: boolean; mndOn?: boolean; tapGoOuvert?: boolean }): AutreDuComptoir[] {
+  const out: AutreDuComptoir[] = [];
+  const pris = new Set<string>();
+  const pose = (a: AutreDuComptoir) => { if (!pris.has(platDe(a.methode))) { pris.add(platDe(a.methode)); out.push(a); } };
+  const saListe = (re: RegExp, defaut: string) => methods.find((m) => re.test(platDe(m))) ?? defaut;
+  pose({ methode: saListe(/\bwave\b/, 'Wave'), nom: 'Wave' });
+  pose({ methode: saListe(/virement/, 'Virement bancaire'), nom: 'Virement bancaire' });
+  for (const f of ['zelle', 'interac', 'revolut', 'paypal'] as const) {
+    const c = MOYENS_EN_DEVISE[f];
+    const methode = methods.find((m) => familleDuMoyen(m) === f) ?? c.nom;
+    pose({ methode, nom: c.nom, sous: `${DEVISE_DITE[c.devise] ?? 'en devise'} (${c.devise})`, devise: c.devise });
+  }
+  /* Le reste de SA liste (Paramètres) : ce qu'aucune tuile ne porte. */
+  for (const m of methods) {
+    const p = platDe(m);
+    if (!p || /lien ?whatsapp/.test(p) || /moov|celti/.test(p)) continue;
+    if (p === platDe(MOYEN_AUTRES) || familleDuMoyen(m) !== 'autre') continue;
+    pose({ methode: m, nom: m });
+  }
+  pose({ methode: MOYEN_AUTRES, nom: UN_AUTRE_MOYEN, sous: 'le moyen reste écrit sur le versement' });
+  if (o.mndOn) {
+    out.push({ methode: 'FedaPay', nom: 'FedaPay', sous: 'la demande part sur son téléphone', panneau: 'fedapay', enAttente: EN_ATTENTE_D3 });
+    if (o.tapGoOuvert) out.push({ methode: 'FedaPay', nom: 'Tap & Go', sous: 'elle compose le code, tous réseaux', panneau: 'tapgo', enAttente: EN_ATTENTE_D3 });
+  }
+  if (o.estDirection) out.push({ methode: MOYEN_REPRISE, nom: MOYEN_REPRISE, sous: 'son argent va aux années passées', direction: true });
+  return out;
+}
+
+/** LA TUILE D'UN VERSEMENT ÉCRIT (une pièce d'avant, le moyen habituel) :
+    MTN MoMo, MTN Collection, MoMo Privé et KkiaPay → Mobile money ;
+    « Carte · KkiaPay » → Carte ; FedaPay, un moyen en devise, la Reprise et
+    tout ce qui n'a pas de tuile → Autres. L'acompte n'en a aucune. */
+export function tuileDuMoyenEcrit(methode: string | null | undefined): TuileVue | null {
+  const m = String(methode ?? '').trim();
+  if (!m || m === 'Acompte') return null;
+  /* « Carte · KkiaPay » se range chez KkiaPay pour sa caisse : sa tuile reste la carte. */
+  if (platDe(m) === platDe(MOYEN_CARTE_KKIAPAY)) return 'carte';
+  switch (familleDuMoyen(m)) {
+    case 'especes': return 'especes';
+    case 'momo': case 'momoPrive': case 'kkiapay': return 'mobile';
+    case 'carte': return 'carte';
+    case 'cheque': return 'cheque';
+    case 'avoir': return 'avoir';
+    default: return 'autre';
+  }
+}
+
+/** LES MOYENS DONT ON DIT LES FRAIS : ceux de la règle, plus les espèces,
+    le chèque, l'avoir, un autre moyen, et « KkiaPay, déjà reçu » (le QR
+    Chap Chap du comptoir, saisi à la main : critique 1.3). */
+export type MoyenDesFrais = Rail | 'especes' | 'cheque' | 'avoir' | 'autre' | 'kkiapayRecu';
+
+/** LES FRAIS D'UN MOYEN, EN FRANCS (M06). `qui` : la Maison les ajoute
+    (le terminal, Payer par MTN, FedaPay, Tap & Go), KkiaPay les ajoute
+    lui-même, la direction les offre, ou aucun. `boutonXof` : ce que la
+    Maison demande pour la part, frais compris quand c'est elle qui les
+    ajoute (MTN 25 400 F, terminal 25 575 F), SANS eux pour KkiaPay
+    (25 000 F) ; `elleTendXof` : ce qu'elle paie en tout, pourboire et
+    frais de KkiaPay compris ; `phrase` : ce que l'écran dit. */
+export type FraisDuMoyen = {
+  fraisXof: number;
+  qui: 'maison' | 'kkiapay' | 'offerts' | 'aucun';
+  boutonXof: number;
+  elleTendXof: number;
+  phrase: string;
+  tauxPct?: number;
+};
+
+/** LES FRAIS D'UN MOYEN : chacun des quatre calculs d'avant, appelé tel
+    quel (leurs arrondis diffèrent, et le serveur `collecte-mtn` garde sa
+    copie de celui de MTN) :
+      · le terminal de la banque : `fraisDeCarteXof`, au taux des Paramètres,
+        sur la part seule ;
+      · Payer par MTN : `fraisAjoutesMtn`, sur la part et le pourboire ;
+      · KkiaPay (son numéro, le TPE) : `fraisKkiapayXof`, qu'il ajoute
+        lui-même ;
+      · FedaPay et Tap & Go : `fraisPour`, sur la part et le pourboire.
+    `offerts` : la direction les offre (`peutOffrirLesFrais` le dit) ; la
+    Maison ne les demande pas, la phrase le dit. `devise` : la devise de la
+    maison, pour dire les montants (`fmtMoney`). */
+export function fraisDuMoyen(moyen: MoyenDesFrais, o: {
+  montantXof: number; pourboireXof?: number;
+  reglages?: { frais?: FraisDesMoyens; mndPay?: ReglagesMndPay };
+  offerts?: boolean; devise?: string; moyenFeda?: MoyenMndPay;
+}): FraisDuMoyen {
+  const montant = Math.max(0, Math.round(Number(o.montantXof) || 0));
+  const tip = Math.max(0, Math.round(Number(o.pourboireXof) || 0));
+  const F = (x: number) => fmtMoney(x, o.devise ?? 'XOF');
+  const frais = o.reglages?.frais;
+  const aucun = (phrase: string): FraisDuMoyen => ({ fraisXof: 0, qui: 'aucun', boutonXof: montant, elleTendXof: montant + tip, phrase });
+  /* La Maison les ajoute : le bouton les compte ; offerts, ni le bouton ni elle. */
+  const parLaMaison = (fraisXof: number, pct: number, dit: { ajoutes: (total: number) => string; offerts: (total: number) => string }): FraisDuMoyen => {
+    if (fraisXof <= 0) return { fraisXof: 0, qui: 'aucun', boutonXof: montant, elleTendXof: montant + tip, phrase: dit.ajoutes(montant + tip), tauxPct: pct };
+    if (o.offerts) return { fraisXof, qui: 'offerts', boutonXof: montant, elleTendXof: montant + tip, phrase: dit.offerts(montant + tip), tauxPct: pct };
+    return { fraisXof, qui: 'maison', boutonXof: montant + fraisXof, elleTendXof: montant + tip + fraisXof, phrase: dit.ajoutes(montant + tip + fraisXof), tauxPct: pct };
+  };
+  /* KkiaPay les ajoute lui-même : le bouton reste sans eux. */
+  const parKkiapay = (fraisXof: number, pct: number, phrase: string): FraisDuMoyen =>
+    ({ fraisXof, qui: fraisXof > 0 ? 'kkiapay' : 'aucun', boutonXof: montant, elleTendXof: montant + tip + fraisXof, phrase, tauxPct: pct });
+  const avecTip = tip > 0 ? ', pourboire compris' : '';
+  switch (moyen) {
+    case 'especes': return aucun('Espèces : aucun frais.');
+    case 'cheque': return aucun('Chèque : aucun frais.');
+    case 'avoir': return aucun('L’avoir : aucun frais, il ne passe par aucune caisse.');
+    case 'autre': return aucun('La Maison n’ajoute aucun frais.');
+    case 'momopay': return aucun(`${NOM_DU_MTN_NOTE} : aucun frais. La référence MTN prouve l’argent.`);
+    case 'kkiapayRecu': return aucun('KkiaPay, déjà reçu : ses frais étaient à sa charge, la Maison n’ajoute rien.');
+    case 'terminal': {
+      const pct = tauxDe(frais, 'carteTerminalPct');
+      const f = fraisDeCarteXof(montant, pct);
+      return parLaMaison(f, pct, {
+        ajoutes: (total) => (f > 0
+          ? `Frais de carte ${tauxDit(pct)} %, le taux des Paramètres : + ${F(f)}. À passer au terminal : ${F(total)}${avecTip}.`
+          : `Le terminal de la banque : aucun frais. À passer au terminal : ${F(total)}${avecTip}.`),
+        offerts: (total) => `Frais de carte offerts par la direction (${F(f)}) : à passer au terminal ${F(total)}${avecTip}.`,
+      });
+    }
+    case 'mtn': {
+      const pct = tauxDe(frais, 'mtnAjoutePct');
+      const f = fraisAjoutesMtn(montant + tip, pct);
+      return parLaMaison(f, pct, {
+        ajoutes: (total) => `Frais MTN ${tauxDit(pct)} % : + ${F(f)}. La demande part à ${F(total)} sur son téléphone ; elle valide avec son code secret, et MTN confirme seul.`,
+        offerts: (total) => `Frais MTN offerts par la direction (${F(f)}) : la demande part à ${F(total)} sur son téléphone.`,
+      });
+    }
+    case 'fedapay': case 'tapgo': {
+      const m: MoyenMndPay = moyen === 'tapgo' ? 'tapgo' : (o.moyenFeda ?? 'mtn');
+      const pct = m === 'tapgo' ? tauxTapGo(o.reglages?.mndPay) : tauxFedapayMobile(o.reglages?.mndPay);
+      const f = fraisPour(montant + tip, m, o.reglages?.mndPay);
+      const nom = moyen === 'tapgo' ? 'Tap & Go' : 'FedaPay';
+      return parLaMaison(f, pct, {
+        ajoutes: (total) => `${nom} : frais ${tauxDit(pct)} % pour elle, + ${F(f)}. Elle paie ${F(total)}.`,
+        offerts: (total) => `${nom} : frais offerts par la direction (${F(f)}). Elle paie ${F(total)}.`,
+      });
+    }
+    case 'kkiapay': {
+      const pct = tauxDe(frais, 'kkiapayMobilePct');
+      const f = fraisKkiapayXof(montant + tip, pct);
+      return parKkiapay(f, pct, `KkiaPay ajoute lui-même ses ${tauxDit(pct)} % : + ${F(f)}, elle paie ${F(montant + tip + f)}. La Maison n’ajoute rien.`);
+    }
+    case 'tpeKkiapay': {
+      const pct = tauxDe(frais, 'kkiapayCartePct');
+      const f = fraisKkiapayXof(montant + tip, pct);
+      return parKkiapay(f, pct, `Passez ${F(montant + tip)} au TPE KkiaPay. KkiaPay ajoute ses ${tauxDit(pct)} % : + ${F(f)}, elle paie ${F(montant + tip + f)}. La Maison n’ajoute rien.`);
+    }
+    case 'qrKkiapay':
+      return parKkiapay(0, tauxDe(frais, 'kkiapayMobilePct'), 'Elle paie sur son téléphone : KkiaPay ajoute ses frais pour elle, selon ce qu’elle choisit. La Maison n’ajoute rien.');
+  }
+}
+
+/** QUI PEUT OFFRIR LES FRAIS (M10, D7) : la direction seule, au comptoir.
+    Dans ce lot, le terminal de la banque, et la case de FedaPay et de
+    Tap & Go (ouverte à toute l'équipe depuis le 18 octobre 2026). Payer par
+    MTN suivra (lot à part : le serveur ne connaît pas encore les frais
+    offerts). Rien pour KkiaPay : il les ajoute lui-même. */
+export function peutOffrirLesFrais(estDirection: boolean, moyen: MoyenDesFrais | null | undefined): boolean {
+  return estDirection && (moyen === 'terminal' || moyen === 'fedapay' || moyen === 'tapgo');
+}
+
+/* ══ LA LIGNE DU CHOIX, DANS LA VENTE (M02) ══════════════════════════════
+   Sous « Mobile money » : les moyens de la règle (`leChoixDuMoyen`, sans
+   ceux que le serveur pose tant que V2 n'est pas là), puis « KkiaPay, déjà
+   reçu » : la tuile KkiaPay saisie à la main de la Caisse (le QR Chap Chap
+   du 24 octobre), qui reste, avec SA trace KkiaPay (critique 1.3 : la
+   cacher aurait reculé). Sous « Carte » : le TPE KkiaPay, puis le terminal
+   de la banque. */
+
+/** Une option touchable sous une tuile. */
+export type OptionDuChoix = MoyenDesFrais;
+
+/** « KkiaPay, déjà reçu » : le QR Chap Chap du comptoir, l'argent sur le compte KkiaPay. */
+export const KKIAPAY_RECU = { nom: 'KkiaPay, déjà reçu', sous: 'le QR Chap Chap du comptoir : son paiement reçu, ou sa référence' } as const;
+
+/** Les options d'une voie dans la vente, dans l'ordre : celles de la règle
+    (proposées, à portée de main ou grisées avec leur raison), puis
+    « KkiaPay, déjà reçu » pour le mobile. */
+export function optionsDeLaVoie(voie: Voie, ordre: readonly { rail: Rail; hors?: string; grise?: boolean }[]): { option: OptionDuChoix; hors?: string; grise?: boolean }[] {
+  const out: { option: OptionDuChoix; hors?: string; grise?: boolean }[] = ordre.map((l) => ({ option: l.rail, ...(l.hors ? { hors: l.hors } : {}), ...(l.grise ? { grise: true } : {}) }));
+  if (voie === 'mobile') out.push({ option: 'kkiapayRecu' });
+  return out;
+}
+
+/** LES DEUX COMPTES MTN DE LA MAISON (décision du 3 décembre 2026) : où
+    l'argent de « Elle l'a déjà envoyé » est arrivé. */
+export type CompteMtn = 'maison' | 'perso';
+export const COMPTES_MTN: readonly { id: CompteMtn; nom: string }[] = [
+  { id: 'maison', nom: 'MoMoPay Maison' },
+  { id: 'perso', nom: 'Compte MTN perso' },
+];
+
+/** LA TUILE D'AVANT ET LE MOYEN ÉCRIT d'une option de la vente. « Elle l'a
+    déjà envoyé » suit le compte touché : MoMoPay Maison → « MTN MoMo » (sa
+    caisse MTN MoMoPay), le compte perso → « MoMo Privé » (sa caisse). */
+export function moyenDeLOption(option: OptionDuChoix, o: { methods: readonly string[]; compte?: CompteMtn; autre?: string }): { tuile: TuileEnc; methode: string } {
+  const de = (tuile: TuileEnc) => ({ tuile, methode: methodeDeLaTuile(tuile, o.methods, o.autre) });
+  switch (option) {
+    case 'especes': return de('especes');
+    case 'cheque': return de('cheque');
+    case 'avoir': return de('avoir');
+    case 'autre': return de('autre');
+    case 'momopay': return de(o.compte === 'perso' ? 'momoPrive' : 'momo');
+    case 'kkiapayRecu': return de('kkiapay');
+    case 'fedapay': case 'tapgo': return de('mndpay');
+    default: return de(tuileDuRail(option));
+  }
+}
+

@@ -15,11 +15,24 @@
    · à distance, rien à rebrancher ; l'argent des comptes : la paie du 5
      d'abord, le surplus à la banque le lundi (lots suivants).
 
-   L'ORDRE, AU COMPTOIR. Les frais de MTN restent à la Maison (sa décision
-   du 12 novembre) : « Payer par MTN » est le moins cher pour elle, et MTN
-   confirme seul. Ensuite FedaPay (Moov, Celtiis, et MTN quand l'API MTN est
-   fermée), puis Tap & Go (FedaPay, sans internet), puis MoMoPay, à pointer
-   le soir. La carte : le TPE de KkiaPay, puis le terminal de la banque.
+   L'ORDRE, AU COMPTOIR. « Payer par MTN » d'abord : MTN confirme seul, et
+   depuis le 20 novembre 2026 la cliente paie ses frais (1,6 %, réglés dans
+   Paramètres › Paiements ; le 12 novembre, la Maison les gardait). Ensuite
+   FedaPay (Moov, Celtiis, et MTN quand l'API MTN est fermée), puis Tap & Go
+   (FedaPay, sans internet). La carte : le TPE de KkiaPay, puis le terminal
+   de la banque.
+
+   « ELLE L'A DÉJÀ ENVOYÉ » — 3 décembre 2026, les Portes du paiement (P6,
+   choix M02 de la maquette RL9nsdpE…). L'ancien « MTN MoMoPay » prend le
+   nom du geste (L12) : l'argent est déjà arrivé, sur MoMoPay Maison ou sur
+   le compte MTN perso. Il vient JUSTE APRÈS « Payer par MTN », mais il
+   n'est JAMAIS proposé d'office, même quand tout le reste se tait : c'est
+   l'équipe qui dit que l'argent est là, jamais la règle. Un numéro Moov ou
+   Celtiis : KkiaPay en tête, et « Payer par MTN » se GRISE, avec sa raison.
+   Dans la vente de la Caisse (`railsDuServeur` faux), les moyens que le
+   serveur pose sur la pièce d'un rendez-vous (Payer par MTN, KkiaPay au
+   Trône, le QR) n'y sont pas encore (lot V2), et FedaPay et Tap & Go vivent
+   sous « Autres », en attente de sa décision D3 (`sansFedaPay`).
 
    LA CARTE PAR LE TPE KKIAPAY — 21 novembre 2026, au soir. « Quand on
    choisit carte, on va sur FedaPay, qui ne prend pas les cartes ; il n'y a
@@ -48,6 +61,7 @@
    le rejoue. L'écran (`clients/actions.tsx`) et la lecture de la santé
    (`clients/sante-des-moyens.ts`) ne font qu'appliquer. */
 import { TAUX_AJOUTE_MTN_PCT, estUnNumeroMtn, msisdnDe } from './collecte-mtn-pur';
+import { NOM_DU_MTN_NOTE } from './reference-mtn-pur';
 
 /** La tuile que la caissière touche. */
 export type Voie = 'mobile' | 'carte';
@@ -74,7 +88,7 @@ export const RAILS: Record<Rail, FicheDuRail> = {
   kkiapay: { nom: 'KkiaPay', sous: 'la demande part sur son téléphone', voie: 'mobile', seConfirmeSeul: true, frais: 'KkiaPay ajoute ses frais pour elle' },
   fedapay: { nom: 'FedaPay', sous: 'la demande part sur son téléphone', voie: 'mobile', seConfirmeSeul: true, prestataire: 'fedapay', frais: 'frais FedaPay ajoutés pour elle' },
   tapgo: { nom: 'Tap & Go', sous: 'elle compose le code, tous réseaux, sans internet', voie: 'mobile', seConfirmeSeul: true, prestataire: 'fedapay', frais: 'frais Tap & Go ajoutés pour elle' },
-  momopay: { nom: 'MTN MoMoPay', sous: 'code 909099', voie: 'mobile', seConfirmeSeul: false, frais: 'frais dans le code MoMo', secours: true },
+  momopay: { nom: NOM_DU_MTN_NOTE, sous: 'l’argent est arrivé par MTN', voie: 'mobile', seConfirmeSeul: false, frais: 'aucun frais' },
   tpeKkiapay: { nom: 'Carte, par KkiaPay', sous: 'elle tape sa carte sur le TPE', voie: 'carte', seConfirmeSeul: false, frais: 'KkiaPay ajoute ses frais pour elle' },
   qrKkiapay: { nom: 'QR, par KkiaPay', sous: 'elle paie sur son téléphone, carte ou mobile money', voie: 'carte', seConfirmeSeul: true, frais: 'KkiaPay ajoute ses frais pour elle' },
   terminal: { nom: 'Terminal de la banque', sous: 'la carte tendue au terminal', voie: 'carte', seConfirmeSeul: false, frais: 'commission de la banque', secours: true },
@@ -113,14 +127,25 @@ const dit = (pct: number): string => String(pct).replace('.', ',');
 /** Au-delà, la demande MTN ne se propose pas (le plafond que `collecte-mtn` refuse). */
 export const PLAFOND_MTN_XOF = 2_000_000;
 
-/** L'ordre de la règle, voie par voie. Un numéro qui n'est pas chez MTN
-    (Moov, Celtiis) passe d'abord par FedaPay. */
-export function ordreDuComptoir(voie: Voie, telephone?: string | null): Rail[] {
+/** L'ordre de la règle, voie par voie (M02, 3 décembre 2026). Un numéro
+    MTN : Payer par MTN, « Elle l'a déjà envoyé », KkiaPay, puis FedaPay et
+    Tap & Go. Un numéro Moov ou Celtiis : KkiaPay d'abord, « Elle l'a déjà
+    envoyé », FedaPay, Tap & Go, et Payer par MTN en dernier, grisé
+    (`horsDuRail`). `sansFedaPay` : la vente de la Caisse, où FedaPay et
+    Tap & Go vivent sous « Autres » (D3). */
+export function ordreDuComptoir(voie: Voie, telephone?: string | null, o: { sansFedaPay?: boolean } = {}): Rail[] {
   if (voie === 'carte') return ['tpeKkiapay', 'qrKkiapay', 'terminal'];
+  const feda: Rail[] = o.sansFedaPay ? [] : ['fedapay', 'tapgo'];
   const m = msisdnDe(telephone ?? '');
-  if (m && !estUnNumeroMtn(m)) return ['kkiapay', 'fedapay', 'tapgo', 'momopay'];
-  return ['mtn', 'kkiapay', 'fedapay', 'tapgo', 'momopay'];
+  if (m && !estUnNumeroMtn(m)) return ['kkiapay', 'momopay', ...feda, 'mtn'];
+  return ['mtn', 'momopay', 'kkiapay', ...feda];
 }
+
+/** Les moyens que le serveur pose lui-même sur la pièce d'un rendez-vous :
+    ils n'entrent pas encore dans la vente de la Caisse (lot V2). */
+export const RAILS_DU_SERVEUR: readonly Rail[] = ['mtn', 'kkiapay', 'qrKkiapay'];
+/** Pourquoi Payer par MTN se grise pour un numéro Moov ou Celtiis (M02). */
+export const PAS_CHEZ_MTN = 'son numéro n’est pas chez MTN';
 
 /** CE QUE LE TRÔNE SAIT D'UN PRESTATAIRE.
     `ouvert` : branché et allumé (un moyen fermé n'est pas en panne, il
@@ -212,9 +237,19 @@ export type ContexteDuChoix = {
   /** LES TAUX QUE LES PHRASES DISENT (22 novembre 2026, Paramètres ›
       Paiements › Les frais des moyens de paiement). Absents : ceux d'avant. */
   taux?: { mtnAjoutePct?: number; kkiapayCartePct?: number; kkiapayMobilePct?: number };
+  /** LES MOYENS QUE LE SERVEUR POSE (3 décembre 2026) : Payer par MTN, KkiaPay
+      au Trône et le QR de son rendez-vous. Faux dans la vente de la Caisse,
+      qui ne les porte pas encore (lot V2) : ils n'y paraissent pas. Absent :
+      oui (la fenêtre « Encaisser le rituel »). */
+  railsDuServeur?: boolean;
+  /** FedaPay et Tap & Go hors de la voie mobile (la vente de la Caisse, D3). */
+  sansFedaPay?: boolean;
 };
 
-export type LigneDuChoix = { rail: Rail; hors?: string };
+/** Un moyen de la voie. `hors` : pourquoi il n'est pas proposé ; `grise` : il
+    se montre grisé, sa raison à côté, sans jamais compter pour une panne
+    (Payer par MTN pour un numéro Moov ou Celtiis, M02). */
+export type LigneDuChoix = { rail: Rail; hors?: string; grise?: boolean };
 export type LeChoix = {
   /** Le moyen proposé (ou celui qu'elle a choisi) ; `null` : aucun ne répond. */
   rail: Rail | null;
@@ -230,6 +265,8 @@ export type LeChoix = {
 export function horsDuRail(r: Rail, c: ContexteDuChoix): string {
   const fiche = RAILS[r];
   if (r === 'mtn') {
+    const m = msisdnDe(c.telephone ?? '');
+    if (m && !estUnNumeroMtn(m)) return PAS_CHEZ_MTN;
     if (c.enDevise) return 'MTN ne prend que des francs';
     if (c.plusieursParts) return 'MTN règle tout le reste en une seule fois';
     if (c.montantXof > PLAFOND_MTN_XOF) return 'au-delà de 2 000 000 F';
@@ -260,7 +297,7 @@ const RAISON_DU_PREMIER: Record<Rail, (c: ContexteDuChoix) => string> = {
   kkiapay: (c) => `Son numéro n’est pas chez MTN : KkiaPay s’ouvre ici, tapez son numéro ; elle confirme sur son téléphone, et KkiaPay confirme seul. Ses frais (${dit(c.taux?.kkiapayMobilePct ?? FRAIS_KKIAPAY_MOBILE_PCT)} %) s’ajoutent pour elle.`,
   fedapay: () => 'Son numéro n’est pas chez MTN : FedaPay lui envoie la demande (Moov ou Celtiis) et confirme seul.',
   tapgo: () => 'Elle compose le code sur son téléphone, n’importe quel réseau ; le Trône reconnaît son paiement au montant.',
-  momopay: () => 'MoMoPay, à pointer le soir sur le relevé.',
+  momopay: () => 'L’argent est déjà arrivé par MTN : sa référence, ou un mot ; la ligne se pointe le soir.',
   tpeKkiapay: (c) => `Passez au TPE KkiaPay le montant du rituel : KkiaPay ajoute lui-même ses ${dit(c.taux?.kkiapayCartePct ?? FRAIS_KKIAPAY_CARTE_PCT)} % pour elle. Elle pose sa carte (tap to pay) ; notez la référence du reçu.`,
   qrKkiapay: () => 'Elle scanne le QR : la page « Régler » de son rendez-vous s’ouvre sur son téléphone, elle paie par KkiaPay, et KkiaPay confirme seul.',
   terminal: () => 'Le terminal de la banque, à pointer sur le relevé.',
@@ -269,23 +306,29 @@ const RAISON_DU_PREMIER: Record<Rail, (c: ContexteDuChoix) => string> = {
 /** LE CHOIX : l'ordre de la voie, chaque moyen jugé, le premier qui
     répond proposé, sauf si la caissière en a touché un autre qui répond. */
 export function leChoixDuMoyen(c: ContexteDuChoix): LeChoix {
-  const ordre: LigneDuChoix[] = ordreDuComptoir(c.voie, c.telephone).map((rail) => {
-    const hors = horsDuRail(rail, c);
-    return hors ? { rail, hors } : { rail };
-  });
+  const sansServeur = c.railsDuServeur === false;
+  const ordre: LigneDuChoix[] = ordreDuComptoir(c.voie, c.telephone, { sansFedaPay: c.sansFedaPay })
+    /* La vente de la Caisse ne porte pas encore ce que le serveur pose (V2). */
+    .filter((rail) => !(sansServeur && RAILS_DU_SERVEUR.includes(rail)))
+    .map((rail) => {
+      const hors = horsDuRail(rail, c);
+      return !hors ? { rail } : hors === PAS_CHEZ_MTN ? { rail, hors, grise: true } : { rail, hors };
+    });
   const libres = ordre.filter((l) => !l.hors);
-  /* MoMoPay ne prend que MTN : il reste à portée de main (elle peut payer
-     depuis un autre téléphone), mais ne se propose pas pour un numéro Moov
-     ou Celtiis. */
   const m = msisdnDe(c.telephone ?? '');
   const horsMtn = !!m && !estUnNumeroMtn(m);
-  const premier = libres.find((l) => !(l.rail === 'momopay' && horsMtn))?.rail ?? null;
+  /* « ELLE L'A DÉJÀ ENVOYÉ » N'EST JAMAIS PROPOSÉ D'OFFICE (3 décembre 2026,
+     revue du lot, 1.2) : même quand MTN, KkiaPay et FedaPay se taisent, ou
+     dans la vente qui ne les porte pas encore. Il reste à portée de main :
+     c'est l'équipe qui dit que l'argent est arrivé. */
+  const premier = libres.find((l) => l.rail !== 'momopay')?.rail ?? null;
   const pris = c.aLaMain && libres.some((l) => l.rail === c.aLaMain) ? c.aLaMain : null;
   const rail = pris ?? premier;
 
   /* La panne se dit seulement pour un prestataire de cette voie qui ne
-     répond pas (un moyen fermé n'est pas une panne). */
-  const prestataires = [...new Set(ordre.map((l) => RAILS[l.rail].prestataire).filter((p): p is Prestataire => !!p))];
+     répond pas (un moyen fermé n'est pas une panne ; un moyen grisé, comme
+     MTN pour un numéro Moov, n'en dit pas non plus). */
+  const prestataires = [...new Set(ordre.filter((l) => !l.grise).map((l) => RAILS[l.rail].prestataire).filter((p): p is Prestataire => !!p))];
   const enPanne = prestataires.filter((p) => c.sante[p].ouvert && !c.sante[p].repond);
   const raisons = [...new Set(enPanne.map((p) => c.sante[p].pourquoi ?? `${NOM_DU_PRESTATAIRE[p]} ne répond pas`))];
   const panne = !raisons.length
@@ -297,12 +340,20 @@ export function leChoixDuMoyen(c: ContexteDuChoix): LeChoix {
         : 'Le Trône le relit chaque minute et le reprend dès qu’il répond.'}`;
 
   let pourquoi: string;
+  const noteLibre = libres.some((l) => l.rail === 'momopay');
   if (!rail) {
     pourquoi = c.voie === 'carte'
       ? 'Aucun moyen de carte ne répond : encaissez autrement.'
-      : horsMtn && libres.some((l) => l.rail === 'momopay')
-        ? 'FedaPay ne répond pas, et son numéro n’est pas chez MTN : encaissez autrement (MoMoPay seulement si elle paie depuis un numéro MTN).'
-        : 'Aucun moyen ne répond pour ce cas : encaissez en espèces, ou par un autre moyen.';
+      : sansServeur && noteLibre
+        ? `Le Trône ne choisit rien d’office ici : touchez « ${NOM_DU_MTN_NOTE} » quand l’argent est arrivé par MTN, sa référence ou un mot à l’appui.`
+        : horsMtn && noteLibre
+          ? `Aucun moyen ne se confirme seul pour l’instant, et son numéro n’est pas chez MTN : « ${NOM_DU_MTN_NOTE} » seulement si elle a payé depuis un numéro MTN ; sinon, encaissez autrement.`
+          : noteLibre
+            ? `Aucun moyen ne se confirme seul pour l’instant : si l’argent est déjà arrivé par MTN, touchez « ${NOM_DU_MTN_NOTE} » ; sinon, les espèces ou un autre moyen.`
+            : 'Aucun moyen ne répond pour ce cas : encaissez en espèces, ou par un autre moyen.';
+  } else if (pris === 'momopay' && sansServeur) {
+    /* Dans la vente, le geste de l'équipe ne se compare à aucune proposition. */
+    pourquoi = RAISON_DU_PREMIER.momopay(c);
   } else if (pris && pris !== premier) {
     pourquoi = `Choisi à la main. Le Trône proposait ${premier ? RAILS[premier].nom : 'un autre moyen'}.`;
   } else if (ordre[0] && rail === ordre[0].rail) {

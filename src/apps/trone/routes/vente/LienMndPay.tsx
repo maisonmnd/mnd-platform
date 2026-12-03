@@ -6,6 +6,8 @@ import { useSettings } from '../../../../shared/settings';
 import { compteDeLaDemande } from '../../../../shared/mnd-pay-pur';
 import { demandeLePaiement, mndPayOuvert, useSaitLesFraisOfferts } from '../../../../shared/mnd-pay';
 import { quiEncaisse } from '../../../../shared/finance';
+import { peutOffrirLesFrais } from '../../../../shared/le-paiement-pur';
+import { useEstDirection } from '../_vie';
 import { appointmentsStore } from '../../../../shared/agenda';
 import { adresseDuLien, poseLeLienDeReglement } from '../../../../shared/regler-la-seance';
 import { motDuLienRegler } from '../../../../shared/regler-par-fedapay-pur';
@@ -46,7 +48,9 @@ export function LienMndPay({ branchId, pieceId, pieceNumero, clientId, telephone
   const [erreur, setErreur] = useState<string | null>(null);
   /* La cliente refuse les frais : la caissière les offre (18 octobre 2026). */
   const [offerts, setOfferts] = useState(false);
-  const peutOffrir = useSaitLesFraisOfferts(mndPayOuvert(settings.mndPay));
+  /* LA DIRECTION SEULE LES OFFRE (3 décembre 2026, Portes du paiement, P6, D7). */
+  const estDirection = useEstDirection();
+  const peutOffrir = useSaitLesFraisOfferts(mndPayOuvert(settings.mndPay)) && peutOffrirLesFrais(estDirection, 'fedapay');
   const sante = useLaSanteDesMoyens(mndPayOuvert(settings.mndPay) && resteXof > 0 && !!telephone, mndPayOuvert(settings.mndPay));
   if (!mndPayOuvert(settings.mndPay) || resteXof <= 0 || !telephone) return null;
 

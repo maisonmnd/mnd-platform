@@ -8,6 +8,8 @@ import {
 import { annuleLaDemande, demandeLePaiement, relisLaDemande, useDemandesMndPay, useRelecture, useSaitLesFraisOfferts, useSaitTapGo } from '../../../../shared/mnd-pay';
 import { envoieLeNumeroTapGo } from '../../../../shared/tapgo-whatsapp';
 import { quiEncaisse } from '../../../../shared/finance';
+import { peutOffrirLesFrais } from '../../../../shared/le-paiement-pur';
+import { useEstDirection } from '../_vie';
 
 /* ══ LE PANNEAU MND PAY — 16 octobre 2026 ═══════════════════════════════
    Maquette UigU1Rr5… : la caissière choisit le moyen, demande, et attend
@@ -117,7 +119,10 @@ export function PanneauMndPay(p: {
   /* LA CLIENTE REFUSE LES FRAIS (18 octobre 2026, sa décision : la caissière
      les offre, la direction voit qui et combien, une dépense les inscrit). */
   const [offerts, setOfferts] = useState(false);
-  const peutOffrir = useSaitLesFraisOfferts(true);
+  /* LA DIRECTION SEULE LES OFFRE (3 décembre 2026, Portes du paiement, P6,
+     décision D7 et choix M10) : la caissière ne voit plus la case. */
+  const estDirection = useEstDirection();
+  const peutOffrir = useSaitLesFraisOfferts(true) && peutOffrirLesFrais(estDirection, 'fedapay');
   const signale = useRef<string | null>(null);
 
   /* Une autre cliente au comptoir : on repart de son numéro. */

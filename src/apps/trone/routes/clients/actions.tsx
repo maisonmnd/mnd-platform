@@ -84,7 +84,7 @@ import {
 import { identiteCourante } from '../../../../shared/journal';
 import { useEstDirection } from '../_vie';
 import {
-  DIT_LA_TUILE, TUILES_VUES, autresMethodes, caisseDeLaPart as laCaisseDeLaPart, methodeDeLaTuile, partDeLaLecture, partNeuve, premierAutre,
+  DIT_LA_TUILE, TUILES_VUES, autresMethodes, caisseDeLaPart as laCaisseDeLaPart, methodeDeLaTuile, partDeLaLecture, partNeuve, peutOffrirLesFrais, premierAutre,
   tuileDuRail, vueDeLaPart, type CaisseDeLaPart, type PartDuPaiement, type PreremplissageEnc, type TuileEnc, type TuileVue,
 } from '../../../../shared/le-paiement-pur';
 export type { PreremplissageEnc } from '../../../../shared/le-paiement-pur';
@@ -3291,8 +3291,11 @@ export function PayAppointmentModal({ appt: apptEntrant, onClose, onRetour, init
                 </div>
                 {/* LES FRAIS DE LA CARTE (21 novembre 2026) : cochés d'office,
                     avec le montant à passer au terminal ; une case les retire. */}
+                {/* OFFRIR LES FRAIS : la direction seule (3 décembre 2026,
+                    Portes du paiement, P6, D7 et M10) ; l'équipe lit les frais. */}
                 {p.tuile === 'carte' && x > 0 && !fxOn && (
                   <label data-frais-de-carte={fraisDeLaPart(p)} style={{ display: 'flex', gap: 8, alignItems: 'flex-start', fontSize: 12, lineHeight: 1.5, color: 'var(--ink-soft)', cursor: 'pointer' }}>
+                    {peutOffrirLesFrais(estDirection, 'terminal') && (
                     <input
                       type="checkbox"
                       checked={!p.sansFrais}
@@ -3300,6 +3303,7 @@ export function PayAppointmentModal({ appt: apptEntrant, onClose, onRetour, init
                       style={{ accentColor: 'var(--color-copper)', marginTop: 3 }}
                       aria-label={`Frais de carte ${tauxDit(tauxCarte)} % sur la part ${i + 1}`}
                     />
+                    )}
                     <span>
                       Frais de carte {tauxDit(tauxCarte)}&nbsp;% :<b style={{ color: 'var(--color-indigo)', fontWeight: 600 }}>+ {fmtMoney(fraisDeCarteXof(x, tauxCarte), currency)}</b>
                       {p.sansFrais

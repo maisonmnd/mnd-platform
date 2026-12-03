@@ -18,6 +18,9 @@ const prouve = process.argv.includes('--prouve');
 
 const PUR = 'src/shared/le-paiement-pur.ts';
 const ACTIONS = 'src/apps/trone/routes/clients/actions.tsx';
+const CHOIX = 'src/shared/choix-du-moyen-pur.ts';
+const FEDA = 'src/apps/trone/routes/vente/MndPay.tsx';
+const LIEN = 'src/apps/trone/routes/vente/LienMndPay.tsx';
 const PANNES = [
   /* I. Le déplacement */
   ['la caisse FedaPay d une part payee oubliee', PUR, "      methode: pt.mnd?.methode ?? 'FedaPay', caisse: pt.mnd ? CAISSE_MND_PAY : '',", "      methode: pt.mnd?.methode ?? 'FedaPay', caisse: '',"],
@@ -31,6 +34,28 @@ const PANNES = [
   ['le moyen de la carte au TPE ecrit Carte', PUR, "    case 'carteKkiapay': return MOYEN_CARTE_KKIAPAY;", "    case 'carteKkiapay': return 'Carte';"],
   ['Autres prend une devise d office', PUR, 'autres.find((m) => !deviseDuMoyen(m)) ?? autres[0];', 'autres[0];'],
   ['la fenetre garde sa propre caisse', ACTIONS, 'const caisseDeLaPart = (pt: PartDuPaiement): CaisseDeLaPart => laCaisseDeLaPart(pt, {', 'const caisseDeLaPart = (pt: PartDuPaiement): CaisseDeLaPart => laCaisseDeLaPart({ ...pt, caisseChoisie: undefined }, {'],
+  /* II. La règle neuve */
+  ['la tuile Avoir sans avoir', PUR, '(t.id !== \'avoir\' || Math.round(Number(o.avoirXof) || 0) > 0)', 'true'],
+  ['Mobile money en devise', PUR, "(t.id !== 'mobile' || !o.enDevise)", 'true'],
+  ['Lien WhatsApp offert sous Autres', PUR, "    if (!p || /lien ?whatsapp/.test(p) || /moov|celti/.test(p)) continue;", '    if (!p || /moov|celti/.test(p)) continue;'],
+  ['la Reprise offerte a toute l equipe', PUR, '  if (o.estDirection) out.push({ methode: MOYEN_REPRISE,', '  if (true) out.push({ methode: MOYEN_REPRISE,'],
+  ['FedaPay sous Autres sans sa decision D3', PUR, "panneau: 'fedapay', enAttente: EN_ATTENTE_D3 }", "panneau: 'fedapay' }"],
+  ['la carte au TPE relue en Mobile money', PUR, "  if (platDe(m) === platDe(MOYEN_CARTE_KKIAPAY)) return 'carte';\n", ''],
+  ['le bouton KkiaPay compte ses frais', PUR, '({ fraisXof, qui: fraisXof > 0 ? \'kkiapay\' : \'aucun\', boutonXof: montant,', '({ fraisXof, qui: fraisXof > 0 ? \'kkiapay\' : \'aucun\', boutonXof: montant + fraisXof,'],
+  ['les frais offerts ignores', PUR, '    if (o.offerts) return { fraisXof, qui: \'offerts\'', '    if (false) return { fraisXof, qui: \'offerts\''],
+  ['les frais MTN sans le pourboire', PUR, '      const f = fraisAjoutesMtn(montant + tip, pct);', '      const f = fraisAjoutesMtn(montant, pct);'],
+  ['le terminal au taux d avant', PUR, "      const pct = tauxDe(frais, 'carteTerminalPct');", '      const pct = 2.3;'],
+  ['toute l equipe offre les frais', PUR, "  return estDirection && (moyen === 'terminal'", "  return (moyen === 'terminal'"],
+  ['KkiaPay deja recu retire', PUR, "  if (voie === 'mobile') out.push({ option: 'kkiapayRecu' });\n", ''],
+  ['le compte perso tombe dans MoMoPay', PUR, "    case 'momopay': return de(o.compte === 'perso' ? 'momoPrive' : 'momo');", "    case 'momopay': return de('momo');"],
+  ['la vente propose Elle l a deja envoye', CHOIX, "  const premier = libres.find((l) => l.rail !== 'momopay')?.rail ?? null;", '  const premier = libres[0]?.rail ?? null;'],
+  ['la vente porte ce que le serveur pose', CHOIX, '    .filter((rail) => !(sansServeur && RAILS_DU_SERVEUR.includes(rail)))', '    .filter(() => true)'],
+  ['FedaPay reste sous Mobile money dans la vente', CHOIX, "  const feda: Rail[] = o.sansFedaPay ? [] : ['fedapay', 'tapgo'];", "  const feda: Rail[] = ['fedapay', 'tapgo'];"],
+  ['MTN pas grise pour un numero Moov', CHOIX, '    if (m && !estUnNumeroMtn(m)) return PAS_CHEZ_MTN;\n', ''],
+  ['MTN grise compte pour une panne', CHOIX, '[...new Set(ordre.filter((l) => !l.grise).map(', '[...new Set(ordre.filter(() => true).map('],
+  ['FedaPay offre les frais a toute l equipe', FEDA, "const peutOffrir = useSaitLesFraisOfferts(true) && peutOffrirLesFrais(estDirection, 'fedapay');", 'const peutOffrir = useSaitLesFraisOfferts(true);'],
+  ['le lien FedaPay offre les frais a toute l equipe', LIEN, "&& peutOffrirLesFrais(estDirection, 'fedapay');", ';'],
+  ['la fenetre offre les frais a toute l equipe', ACTIONS, "{peutOffrirLesFrais(estDirection, 'terminal') && (", '{true && ('],
 ];
 
 const md5 = (f) => createHash('md5').update(readFileSync(path.join(racine, f))).digest('hex');

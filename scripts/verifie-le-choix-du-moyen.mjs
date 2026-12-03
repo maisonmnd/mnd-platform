@@ -26,13 +26,14 @@ const MTN = 'src/apps/trone/routes/clients/PayerParMtnAuTrone.tsx';
 const SANTE = 'src/apps/trone/routes/clients/sante-des-moyens.ts';
 const PANNES = [
   /* La règle */
-  ['MoMoPay avant FedaPay', PUR, "  return ['mtn', 'kkiapay', 'fedapay', 'tapgo', 'momopay'];", "  return ['mtn', 'kkiapay', 'momopay', 'fedapay', 'tapgo'];"],
-  ['KkiaPay avant Payer par MTN', PUR, "  return ['mtn', 'kkiapay', 'fedapay', 'tapgo', 'momopay'];", "  return ['kkiapay', 'mtn', 'fedapay', 'tapgo', 'momopay'];"],
-  ['KkiaPay apres FedaPay pour Moov', PUR, "  if (m && !estUnNumeroMtn(m)) return ['kkiapay', 'fedapay', 'tapgo', 'momopay'];", "  if (m && !estUnNumeroMtn(m)) return ['fedapay', 'kkiapay', 'tapgo', 'momopay'];"],
+  /* M02 (3 décembre 2026) : « Elle l'a déjà envoyé » juste après Payer par MTN. */
+  ['Elle l a deja envoye apres KkiaPay', PUR, "  return ['mtn', 'momopay', 'kkiapay', ...feda];", "  return ['mtn', 'kkiapay', 'momopay', ...feda];"],
+  ['KkiaPay avant Payer par MTN', PUR, "  return ['mtn', 'momopay', 'kkiapay', ...feda];", "  return ['kkiapay', 'mtn', 'momopay', ...feda];"],
+  ['KkiaPay apres FedaPay pour Moov', PUR, "  if (m && !estUnNumeroMtn(m)) return ['kkiapay', 'momopay', ...feda, 'mtn'];", "  if (m && !estUnNumeroMtn(m)) return [...feda, 'kkiapay', 'momopay', 'mtn'];"],
   ['KkiaPay pris par plusieurs parts', PUR, "    if (c.plusieursParts) return 'KkiaPay règle tout le reste en une seule fois';\n", ''],
   ['KkiaPay ferme reste propose', PUR, "    if (c.kkiapay && !c.kkiapay.ouvert) return c.kkiapay.pourquoi ?? 'KkiaPay ne répond pas';\n", ''],
   ['la part KkiaPay s encaisse au Trone', ACTIONS, "const partMtn = parts.some((pt) => pt.tuile === 'mtn' || pt.tuile === 'kkiapayTrone' || pt.tuile === 'kkiapayQr');", "const partMtn = parts.some((pt) => pt.tuile === 'mtn');"],
-  ['un numero Moov commence par MTN', PUR, "  if (m && !estUnNumeroMtn(m)) return ['kkiapay', 'fedapay', 'tapgo', 'momopay'];", ''],
+  ['un numero Moov commence par MTN', PUR, "  if (m && !estUnNumeroMtn(m)) return ['kkiapay', 'momopay', ...feda, 'mtn'];", ''],
   ['la carte commence par le terminal', PUR, "  if (voie === 'carte') return ['tpeKkiapay', 'qrKkiapay', 'terminal'];", "  if (voie === 'carte') return ['terminal', 'tpeKkiapay', 'qrKkiapay'];"],
   ['le TPE KkiaPay en devise', PUR, "  if (r === 'tpeKkiapay' && c.enDevise) return 'le TPE KkiaPay ne prend que des francs';\n", ''],
   ['les frais KkiaPay au franc inferieur', PUR, '  return Math.ceil(Math.round(m * p * 100) / 10000);', '  return Math.floor(Math.round(m * p * 100) / 10000);'],
@@ -45,7 +46,8 @@ const PANNES = [
   ['un prestataire en panne reste propose', PUR, '    if (!s.ouvert || !s.repond) return', '    if (!s.ouvert) return'],
   ['un moyen ferme se dit en panne', PUR, '  const enPanne = prestataires.filter((p) => c.sante[p].ouvert && !c.sante[p].repond);', '  const enPanne = prestataires.filter((p) => !c.sante[p].ouvert || !c.sante[p].repond);'],
   ['le moyen touche a la main gagne meme en panne', PUR, '  const pris = c.aLaMain && libres.some((l) => l.rail === c.aLaMain) ? c.aLaMain : null;', '  const pris = c.aLaMain ?? null;'],
-  ['MoMoPay propose a un numero Moov', PUR, "  const premier = libres.find((l) => !(l.rail === 'momopay' && horsMtn))?.rail ?? null;", '  const premier = libres[0]?.rail ?? null;'],
+  /* 1.2 (3 décembre 2026) : « Elle l'a déjà envoyé » n'est jamais proposé d'office. */
+  ['Elle l a deja envoye propose d office', PUR, "  const premier = libres.find((l) => l.rail !== 'momopay')?.rail ?? null;", '  const premier = libres[0]?.rail ?? null;'],
   ['la panne oubliee aussitot', PUR, 'export const PANNE_RETENUE_MS = 10 * 60_000;', 'export const PANNE_RETENUE_MS = 0;'],
   ['la sante relue toutes les dix minutes', PUR, 'export const RELECTURE_DE_LA_SANTE_MS = 60_000;', 'export const RELECTURE_DE_LA_SANTE_MS = 600_000;'],
   ['la fonction muette vaut une reponse', PUR, "  if (o.lecture === null) return { ouvert: true, repond: false, pourquoi: `${nom} ne répond pas` };", ''],
