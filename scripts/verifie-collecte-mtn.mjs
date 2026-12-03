@@ -47,6 +47,7 @@ const CONFIRME = 'src/apps/trone/routes/clients/ConfirmeParMtn.tsx';
 const ACTIONS = 'src/apps/trone/routes/clients/actions.tsx';
 const QR = 'scripts/fabrique-le-qr-du-comptoir.mjs';
 const CAISSES = 'src/shared/caisses-des-caissiers-pur.ts';
+const TRONE_MTN = 'src/apps/trone/routes/clients/PayerParMtnAuTrone.tsx';
 const PANNES = [
   /* Le serveur, lot A */
   ['n importe qui lit le solde', FONCTION, "  if (!moi || !DIRECTION.has(String(moi.role))) return null;", '  if (!moi) return null;'],
@@ -69,13 +70,53 @@ const PANNES = [
   ['MTN appele quand le registre refuse la reference', FONCTION, "  if (!ins.ok) return json({ erreur: 'registre' }, 503);", ''],
   ['le montant pris de la page', FONCTION, "    msisdn, resteXof: reste, pourboireXof: pourboireLu(corps.pourboireXof, !((Number(piece.tipXof) || 0) > 0)),", "    msisdn, resteXof: Number(corps.montantXof ?? reste), pourboireXof: pourboireLu(corps.pourboireXof, !((Number(piece.tipXof) || 0) > 0)),"],
   ['le merci permis sur une piece qui en a deja un', FONCTION, "pourboireLu(corps.pourboireXof, !((Number(piece.tipXof) || 0) > 0))", 'pourboireLu(corps.pourboireXof, true)'],
-  ['deux demandes a la fois', FONCTION, "  if (demandeEnCours((Array.isArray(vivantes.corps) ? vivantes.corps : []) as CollecteMtn[], rdv.id, Date.now())) return json({ erreur: 'en_cours' }, 409);", ''],
-  ['la piece ecrite sans condition', FONCTION, "    const w = await base(`invoices?id=eq.${enc(piece.id)}${ligne.updated_at ? `&updated_at=eq.${enc(ligne.updated_at)}` : ''}`, {", '    const w = await base(`invoices?id=eq.${enc(piece.id)}`, {'],
-  ['le rendez-vous ne suit plus sa piece', FONCTION, '    const s = await suisLeRdv(c.rdv_id, v, piece.id, resteDeLaPiece(neuve), quand.getTime());', "    const s = { honore: false, nom: '' };"],
-  ['les frais gardes oublies', FONCTION, "      await base('entrees_hors_activite', { method: 'POST', headers: { Prefer: 'resolution=ignore-duplicates,return=minimal' }, body: JSON.stringify({ id: h.id, branch_id: branche, data: h }) });", ''],
+  ['deux demandes a la fois', FONCTION, '  if (retenue) return json({ erreur: retenue }, 409);', ''],
+  ['deux demandes a la fois (la regle)', PUR, "  if (demandeEnCours(siennes, rdvId, maintenantMs) || siennes.some(recuAPoser)) return 'en_cours';", "  if (siennes.some(recuAPoser)) return 'en_cours';"],
+  /* L07 · MTN PAR LA PORTE (2 décembre 2026) : la pièce ne se réécrit plus, la porte juge, chaque issue a sa suite. */
+  ['la piece reecrite entiere avant la porte (le chemin d avant)', FONCTION, '  const issue = issueDeLaPorte(await laPorte(', "  await base(`invoices?id=eq.${enc(c.piece_id)}`, { method: 'PATCH', headers: { Prefer: 'return=minimal' }, body: JSON.stringify({}) });\n  const issue = issueDeLaPorte(await laPorte("],
+  ['le brut MTN passe a la porte (chaque reglement part a rapprocher)', PUR, '    montantXof: montantPourLaPiece(c),', '    montantXof: Math.round(Number(c.montant_xof) || 0),'],
+  ['le merci choisi oublie a la porte', PUR, '    pourboireChoisiXof: Math.max(0, Math.round(Number(c.pourboire_xof) || 0)),', '    pourboireChoisiXof: 0,'],
+  ['le reste vu oublie a la porte', PUR, '    resteVuXof: Math.max(0, Math.round(Number(c.reste_xof) || 0)),\n', ''],
+  ['la caisse MTN par defaut oubliee a la porte', PUR, '    defauts: { payment: CAISSE_MTN_COLLECTION, cashbox: CAISSE_MTN_COLLECTION },', '    defauts: {},'],
+  ['la cle du versement n est plus mtn-<reference> (un rejeu ne se reconnait plus)', PUR, '    id: idDuVersementMtn(c.reference),\n    montantXof: montantPourLaPiece(c),', "    id: `mtn-${Math.random()}`,\n    montantXof: montantPourLaPiece(c),"],
+  ['une porte muette marque a rapprocher', PUR, "  if (!reponse || typeof reponse !== 'object' || Array.isArray(reponse)) return { k: 'retente' };", "  if (!reponse || typeof reponse !== 'object' || Array.isArray(reponse)) return { k: 'a-rapprocher', raison: 'porte' };"],
+  ['un refus de la porte reste sans marque (la base boucle)', PUR, "  return { k: 'a-rapprocher', raison: raison || 'rien_pose' };", "  return { k: 'retente' };"],
+  ['la cle refusee part a rapprocher', PUR, "  if (REFUS_SANS_JUGEMENT.includes(raison)) return { k: 'retente' };\n", ''],
+  ['le rejeu ne finit jamais (pose_le jamais ecrit)', PUR, "  if (r.ok === true && r.dejaVerse === true) return { k: 'rejeu',", "  if (r.ok === true && r.dejaVerse === true) return { k: 'retente' };\n  if (false) return { k: 'rejeu',"],
+  ['a rapprocher sans sa raison ecrite', FONCTION, '    await ecrisLaCollecte(c.reference, { a_rapprocher: issue.raison });\n', ''],
+  ['les frais ecrits sur un MTN a rapprocher', FONCTION, '    await ecrisLaCollecte(c.reference, { a_rapprocher: issue.raison });\n',
+    "    await base('entrees_hors_activite', { method: 'POST', headers: { Prefer: 'resolution=ignore-duplicates,return=minimal' }, body: JSON.stringify({ id: `hors-mtn-${c.reference}`, branch_id: c.branch_id, data: {} }) });\n    await ecrisLaCollecte(c.reference, { a_rapprocher: issue.raison });\n"],
+  ['le rendez-vous suit au montant demande, pas au montant pose', FONCTION, '  const posee = { ...v, amountXof: issue.versementXof };', '  const posee = v;'],
+  ['la page dit recu sur un argent que la piece ne porte pas', PUR, "c.a_rapprocher ? 'a-rapprocher' : c.pose_le", "c.a_rapprocher ? 'recu' : c.pose_le"],
+  /* 3 décembre 2026 (le contradicteur de L07) : la porte muette, la clé refusée, pose_le perdu. */
+  ['un recu que rien ne porte se dit recu (le Trone dit soldee)', PUR, " : c.pose_le ? 'recu' : 'a-poser';", " : 'recu';"],
+  ['le statut ne lit plus que l etat (l avant-L07)', PUR, "  const etat: EtatPourLaPage = c.etat === 'recu' ? recu : c.etat === 'refuse' ? 'refuse' : 'attente';", "  const etat: EtatPourLaPage = c.etat === 'recu' ? (c.a_rapprocher ? 'a-rapprocher' : 'recu') : c.etat === 'refuse' ? 'refuse' : 'attente';"],
+  ['l essai attend une pose qui ne vient jamais', PUR, "c.genre === 'essai' ? 'recu' : c.a_rapprocher", 'c.a_rapprocher'],
+  ['un recu sans pose ne retient pas le rendez-vous (double debit)', PUR, " || siennes.some(recuAPoser)) return 'en_cours';", ") return 'en_cours';"],
+  ['un MTN a rapprocher ne retient pas le rendez-vous (l ecran d avant renvoie)', PUR, "  return aRapprocher ? 'a_rapprocher' : null;", '  return null;'],
+  ['un MTN a rapprocher d hier retient encore', PUR, ' && jourDeLaCollecte(c) === jour);', ');'],
+  ['un essai compte pour un recu sans pose', PUR, "  c.genre === 'reglement' && c.etat === 'recu' && !c.pose_le && !c.a_rapprocher;", "  c.etat === 'recu' && !c.pose_le && !c.a_rapprocher;"],
+  ['pas encore pose des la premiere seconde', PUR, ' >= RETARD_DE_POSE_MS;', ' >= 0;'],
+  ['le registre illisible laisse partir la demande', FONCTION, "  if (!vivantes.ok || !sansPose.ok) return json({ erreur: 'registre' }, 503);\n", ''],
+  ['les recus sans pose ne sont pas lus a la demande', FONCTION, '&etat=eq.recu&genre=eq.reglement&pose_le=is.null&limit=20`', '&etat=eq.aucun&limit=20`'],
+  ['le Trone lache la relecture sur un recu a poser', TRONE_MTN, "      if (s.etat === 'a-poser') { aPoserXof = s.montantXof ?? total; setEtat({ k: 'a-poser', reference, montantXof: aPoserXof, longtemps: false }); }\n", ''],
+  ['le Trone propose de renvoyer apres un recu a poser', TRONE_MTN, "    setEtat(aPoserXof !== null ? { k: 'a-poser', reference, montantXof: aPoserXof, longtemps: true } : { k: 'delai', reference });", "    setEtat({ k: 'delai', reference });"],
+  ['la fenetre du Trone se libere pendant la pose', TRONE_MTN, " || etat.k === 'a-poser' || etat.k === 'delai'", " || etat.k === 'delai'"],
+  ['la page Regler lache la relecture sur un recu a poser', MTN_PAGE, "      if (s.etat === 'a-poser') { aPoserXof = s.montantXof ?? montantXof; setD({ k: 'a-poser', montantXof: aPoserXof, longtemps: false }); }\n", ''],
+  ['la page Regler propose de recommencer apres un recu a poser', MTN_PAGE, "    setD(aPoserXof !== null ? { k: 'a-poser', montantXof: aPoserXof, longtemps: true } : { k: 'delai', montantXof });", "    setD({ k: 'delai', montantXof });"],
+  ['la page Regler laisse payer pendant la pose', MTN_PAGE, " || d.k === 'a-poser' || d.k === 'a-rapprocher';", " || d.k === 'a-rapprocher';"],
+  ['le bandeau dit confirme sur un recu pas pose', BANDEAU, "            : poseEnRetard(c, maintenant) ? 'Reçu par MTN, pas encore posé sur la pièce (la base réessaie toutes les deux minutes)'\n", ''],
+  ['le Trone dit soldee sur un MTN a rapprocher', TRONE_MTN, "      if (s.etat === 'a-rapprocher') { setEtat({ k: 'a-rapprocher', montantXof: s.montantXof ?? total }); return; }\n", ''],
+  ['le Trone laisse encaisser par-dessus un MTN a rapprocher', TRONE_MTN, " || etat.k === 'recu' || etat.k === 'a-rapprocher';", " || etat.k === 'recu';"],
+  ['la page Regler dit regle sur un MTN a rapprocher', MTN_PAGE, "      if (s.etat === 'a-rapprocher') { setD({ k: 'a-rapprocher', montantXof: s.montantXof ?? montantXof }); return; }\n", ''],
+  ['la page Regler laisse payer une seconde fois', MTN_PAGE, "  const occupe = d.k === 'envoi' || d.k === 'attente' || d.k === 'a-poser' || d.k === 'a-rapprocher';", "  const occupe = d.k === 'envoi' || d.k === 'attente' || d.k === 'a-poser';"],
+  ['la direction ne lit pas une piece annulee', BANDEAU, "  piece_annulee: 'la pièce a été annulée',\n", ''],
+  ['la version de collecte-mtn ne bouge pas', FONCTION, "const VERSION = '2026-12-02-a';", "const VERSION = '2026-11-26-a';"],
+  ['le rendez-vous ne suit plus sa piece', FONCTION, '  const s = await suisLeRdv(c.rdv_id, posee, c.piece_id, issue.resteXof, quand.getTime());', "  const s = { honore: false, nom: '' };"],
+  ['les frais gardes oublies', FONCTION, "    await base('entrees_hors_activite', { method: 'POST', headers: { Prefer: 'resolution=ignore-duplicates,return=minimal' }, body: JSON.stringify({ id: h.id, branch_id: branche, data: h }) });", ''],
   ['les frais gardes comptent tout', PUR, '  Math.max(0, Math.max(0, Math.round(Number(fraisAjoutesXof) || 0)) - Math.max(0, Math.round(Number(fraisMtnXof) || 0)));', '  Math.max(0, Math.round(Number(fraisAjoutesXof) || 0));'],
   ['les frais gardes au mauvais tiroir', PUR, '    cashbox: CAISSE_MTN_COLLECTION,\n    note: `Les ${dit(', "    cashbox: 'Espèces',\n    note: `Les ${dit("],
-  ['les frais de la cliente ignores a la confirmation', FONCTION, '    const aSaCharge = fraisALaChargeDeLaMaison(frais, fraisAjoutes);', '    const aSaCharge = frais;'],
+  ['les frais de la cliente ignores a la confirmation', FONCTION, '  const aSaCharge = fraisALaChargeDeLaMaison(frais, fraisAjoutes);', '  const aSaCharge = frais;'],
   ['pas de frais ajoutes', PUR, '  const fraisAjoutes = fraisAjoutesMtn(reste + pourboire, o.tauxAjoutePct);', '  const fraisAjoutes = 0;'],
   ['les frais sans le merci', PUR, '  const fraisAjoutes = fraisAjoutesMtn(reste + pourboire, o.tauxAjoutePct);', '  const fraisAjoutes = fraisAjoutesMtn(reste, o.tauxAjoutePct);'],
   ['les frais arrondis vers le bas', PUR, '  return b > 0 && p > 0 ? Math.ceil((b * p) / 100 - 1e-9) : 0;', '  return b > 0 && p > 0 ? Math.floor((b * p) / 100) : 0;'],
@@ -83,7 +124,7 @@ const PANNES = [
   ['la page ne compte pas les frais', MTN_PAGE, '  const total = avantFrais + frais;', '  const total = avantFrais;'],
   ['la base refuse les frais ajoutes', SQL2, '    and reste_xof >= 1 and montant_xof = reste_xof + pourboire_xof + frais_ajoutes_xof)', '    and reste_xof >= 1 and montant_xof = reste_xof + pourboire_xof)'],
   ['l essai porte des frais', SQL2, '    and reste_xof = 0 and pourboire_xof = 0 and frais_ajoutes_xof = 0)', '    and reste_xof = 0 and pourboire_xof = 0)'],
-  ['la caisse MTN ne nait pas', FONCTION, '    await laCaisse(branche);\n', ''],
+  ['la caisse MTN ne nait pas', FONCTION, '  await laCaisse(branche);\n', ''],
   ['le recu gagne sans ecriture conditionnelle', FONCTION, "    }, c.etat);\n    if (recue && recue.genre === 'reglement') await poser(recue);", "    });\n    if (recue && recue.genre === 'reglement') await poser(recue);"],
   ['un recu reste sans pose apres une panne', FONCTION, "  for (const c of (Array.isArray(aPoser.corps) ? aPoser.corps : []) as CollecteMtn[]) {", '  for (const c of [] as CollecteMtn[]) {'],
   ['l adresse de rappel oubliee', FONCTION, "      ...(rappel ? { 'X-Callback-Url': `${PROJET()}/functions/v1/mtn-momo-rappel/collection` } : {}),", ''],
@@ -109,11 +150,9 @@ const PANNES = [
   ['les renvois sans fin', PUR, '    if (tentatives < MAX_TENTATIVES_MTN) return { etat: etatAvant, renvoie: true };', '    return { etat: etatAvant, renvoie: true };'],
   ['un silence de MTN vaut refus', PUR, "  if (http === 0 || http >= 500) return { etat: 'sans-reponse' };", "  if (http === 0 || http >= 500) return { etat: 'refuse', raison: 'SILENCE' };"],
   ['MTN relu sans frein', PUR, '  return !Number.isFinite(lue) || maintenantMs - lue >= RELECTURE_MIN_MS;', '  return true;'],
-  ['un reste qui baisse invente un merci', PUR, "  if (demandeXof <= 0 || actuel < demandeXof) return { ok: false, raison: 'reste_change' };", ''],
   ['les frais a 1,9 %', PUR, 'const TAUX_DES_FRAIS_MTN = 0.012;', 'const TAUX_DES_FRAIS_MTN = 0.019;'],
   ['la caisse KkiaPay au lieu de MTN', PUR, "const CAISSE_MTN_COLLECTION = 'MTN Collection';", "const CAISSE_MTN_COLLECTION = 'KkiaPay';"],
   ['le numero entier sur la piece', PUR, "    note: `Réglé par MTN depuis le ${numeroMasque(o.msisdn)}", "    note: `Réglé par MTN depuis le ${numeroDitMtn(o.msisdn)}"],
-  ['le merci perdu sur la piece', PUR, "    ...(pourboireXof > 0 ? { tipXof: (Number(p.tipXof) || 0) + Math.round(pourboireXof) } : {}),", ''],
   ['le comptoir dit le nom entier', PUR, "  return [prenom, initiale ? `${initiale}.` : ''].filter(Boolean).join(' ');", '  return nom;'],
   ['le comptoir rend l identifiant du rendez-vous', PUR, '  trouves.map((t, n) => ({ n, prenom: t.prenom,', '  trouves.map((t, n) => ({ n, rdvId: t.rdvId, prenom: t.prenom,'],
   ['le comptoir trouve un annule', PUR, " && x.rdv.status !== 'annulé')", ')'],
@@ -130,6 +169,7 @@ const PANNES = [
   ['le bandeau quitte sa page MTN MoMo', PAGE_MTN, '<CompteDeCollecteMtn onOuvreLeRdv={setRdvAOuvrir} />', ''],
   ['« Confirme par MTN » quitte le rendez-vous', ACTIONS, '          <ConfirmeParMtn appt={appt} />\n', ''],
   ['MTN propose sur le foyer et l avance', PAGE, '            {!p.sansPiece && !p.tetes && (', '            {('],
+  ['le bloc PayerParMtn ouvert au foyer et a l avance', PAGE, '            {!p.sansPiece && !p.tetes && (\n              <PayerParMtn', '            {(\n              <PayerParMtn'],
   /* 23 novembre 2026 : le sceau attend aussi le numéro de Moov ou de Celtiis ; la retenue pendant l'attente MTN reste la même. */
   ['KkiaPay ouvert pendant l attente MTN', PAGE, "disabled={ecran.k === 'paiement' || mtnOccupe || railsFermes || (parMobile", "disabled={ecran.k === 'paiement' || railsFermes || (parMobile"],
   ['la page envoie un montant', SERVEUR_PAGE, "appel({ action: 'demander', jeton, msisdn, pourboireXof })", "appel({ action: 'demander', jeton, msisdn, pourboireXof, montantXof: 1 })"],
@@ -196,6 +236,15 @@ let R;
   const sortie = path.join(dossier, 'pur.mjs');
   await build({ entryPoints: [path.join(racine, PUR)], bundle: true, format: 'esm', platform: 'node', outfile: sortie, logLevel: 'error' });
   R = await import(pathToFileURL(sortie).href);
+}
+/* LA PORTE DE LA BASE (`verse_sur_la_piece`, 0266), pour le serveur simulé :
+   le modèle en mémoire que verifie-une-seule-porte confronte, réponse pour
+   réponse et ligne pour ligne, au vrai SQL joué dans PGlite (L07). */
+let PORTE;
+{
+  const sortie = path.join(dossier, 'porte.mjs');
+  await build({ entryPoints: [path.join(racine, 'scripts/une-seule-porte.modele.ts')], bundle: true, format: 'esm', platform: 'node', outfile: sortie, logLevel: 'error' });
+  PORTE = await import(pathToFileURL(sortie).href);
 }
 
 /* ── Lot A ── */
@@ -274,10 +323,69 @@ dit('ce que MTN dit d une demande relue : seul SUCCESSFUL vaut recu ; FAILED ref
     R.demandeEnCours([{ etat: 'refuse', demande_le: new Date(t0).toISOString(), rdv_id: 'r1' }], 'r1', t0 + 60_000),
     R.demandeEnCours([{ etat: 'attente', demande_le: new Date(t0).toISOString(), rdv_id: 'r2' }], 'r1', t0 + 60_000)], [true, false, false, false]), '');
 }
-dit('le partage a la confirmation : le reste demande et le merci choisi ; reglee entre-temps ou reste baisse : a rapprocher, jamais un merci invente',
-  egal([R.partageConfirme({ resteXof: 30000, pourboireXof: 2000 }, 30000), R.partageConfirme({ resteXof: 30000, pourboireXof: 0 }, 35000),
-    R.partageConfirme({ resteXof: 30000, pourboireXof: 2000 }, 20000), R.partageConfirme({ resteXof: 30000, pourboireXof: 0 }, 0)],
-  [{ ok: true, versementXof: 30000, pourboireXof: 2000 }, { ok: true, versementXof: 30000, pourboireXof: 0 }, { ok: false, raison: 'reste_change' }, { ok: false, raison: 'deja_reglee' }]), '');
+/* MTN PAR LA PORTE (Portes du paiement, L07, 2 décembre 2026) : le partage
+   n'est plus ici, il est celui de la porte (`verse_sur_la_piece`, 0266). La
+   fonction ne lui passe que la pièce SANS les 1,6 %, et lit sa réponse. */
+dit('L07 ce que la piece recoit : le montant MTN moins les frais ajoutes (32 512 F : 32 000 F) ; une demande d avant les frais passe entiere ; jamais negatif',
+  egal([R.montantPourLaPiece({ montant_xof: 32512, frais_ajoutes_xof: 512 }), R.montantPourLaPiece({ montant_xof: 30000, frais_ajoutes_xof: 0 }), R.montantPourLaPiece({ montant_xof: 30000 }),
+    R.montantPourLaPiece({ montant_xof: 30000, frais_ajoutes_xof: null }), R.montantPourLaPiece({ montant_xof: 100, frais_ajoutes_xof: 500 })], [32000, 30000, 30000, 30000, 0]), '');
+{
+  const quand = new Date('2026-11-11T10:02:00Z');
+  const c = { reference: REF(7).toUpperCase(), montant_xof: 32512, frais_ajoutes_xof: 512, pourboire_xof: 2000, reste_xof: 30000 };
+  const ligne = { ...R.versementMtn({ reference: c.reference, montantXof: 32000, quand, msisdn: '2290197000001', transaction: '9007' }), encaissePar: 'A. K. · TPE de poche' };
+  const trace = R.traceMtn({ v: ligne, reference: c.reference, transaction: '9007', quand, pourboireXof: 2000, fraisXof: 390, msisdn: '2290197000001', fraisAjoutesXof: 512 });
+  const p = R.versementPourLaPorte(c, { ligne, trace, quand });
+  dit('L07 ce que la porte recoit : mtn-<reference>, 32 000 F (sans les 1,6 %), le merci choisi, le reste vu, l instant de MTN, la ligne sans identifiant ni montant, la trace, la caisse MTN par defaut, AUCUN registre',
+    egal([p.id, p.montantXof, p.pourboireChoisiXof, p.resteVuXof, p.quand, 'id' in p.ligne, 'amountXof' in p.ligne, p.ligne.cashbox, p.ligne.encaissePar, p.trace.referenceMtn, p.defauts, 'registre' in p, 'rendsLeMerci' in p],
+      [`mtn-${REF(7)}`, 32000, 2000, 30000, '2026-11-11T10:02:00.000Z', false, false, 'MTN Collection', 'A. K. · TPE de poche', REF(7), { payment: 'MTN Collection', cashbox: 'MTN Collection' }, false, false]),
+    JSON.stringify(p));
+}
+dit('L07 la reponse de la porte : pose, rejeu (deja verse), a rapprocher avec sa raison ; muette, illisible ou cle refusee : retente (rien n est marque)',
+  egal([R.issueDeLaPorte({ ok: true, dejaVerse: false, versementXof: 30000, pourboireXof: 2000, resteXof: 0, raison: 'solde' }),
+    R.issueDeLaPorte({ ok: true, dejaVerse: true, versementXof: 30000, resteXof: 0 }),
+    R.issueDeLaPorte({ ok: false, raison: 'registre_requis' }), R.issueDeLaPorte({ ok: false, raison: 'piece_annulee' }), R.issueDeLaPorte({ ok: false, raison: 'piece_introuvable' }),
+    R.issueDeLaPorte({ ok: false }), R.issueDeLaPorte({ ok: true, dejaVerse: false, versementXof: 0, raison: 'deja_reglee' }),
+    R.issueDeLaPorte(null), R.issueDeLaPorte('panne'), R.issueDeLaPorte([]), R.issueDeLaPorte({ message: 'lock timeout' }), R.issueDeLaPorte({ ok: false, raison: 'reserve_au_serveur' })],
+  [{ k: 'pose', versementXof: 30000, pourboireXof: 2000, resteXof: 0 }, { k: 'rejeu', versementXof: 30000, resteXof: 0 },
+    { k: 'a-rapprocher', raison: 'registre_requis' }, { k: 'a-rapprocher', raison: 'piece_annulee' }, { k: 'a-rapprocher', raison: 'piece_introuvable' },
+    { k: 'a-rapprocher', raison: 'rien_pose' }, { k: 'a-rapprocher', raison: 'deja_reglee' },
+    { k: 'retente' }, { k: 'retente' }, { k: 'retente' }, { k: 'retente' }, { k: 'retente' }]), '');
+/* 3 décembre 2026 (le contradicteur de L07) : un reçu que rien ne porte encore
+   disait « recu » ; le Trône affichait « soldée » sur un argent posé nulle part. */
+const POSE = '2026-11-11T10:03:00Z';
+dit('L07 ce que la page voit : un reglement n est « recu » que pose (pose_le) ; « a rapprocher » quand la porte n a rien pose ; « a poser » quand rien ne le porte encore ; l essai, « recu » des MTN',
+  egal([R.statutPourLaPage({ genre: 'reglement', etat: 'recu', montant_xof: 32512, pose_le: POSE }),
+    R.statutPourLaPage({ genre: 'reglement', etat: 'recu', montant_xof: 32512, a_rapprocher: 'registre_requis' }),
+    R.statutPourLaPage({ genre: 'reglement', etat: 'recu', montant_xof: 32512, pose_le: null, a_rapprocher: null }),
+    R.statutPourLaPage({ etat: 'recu', montant_xof: 32512 }),
+    R.statutPourLaPage({ genre: 'essai', etat: 'recu', montant_xof: 100 }),
+    R.statutPourLaPage({ genre: 'reglement', etat: 'attente', montant_xof: 32512, a_rapprocher: null }),
+    R.statutPourLaPage({ genre: 'reglement', etat: 'refuse', montant_xof: 100, raison: 'APPROVAL_REJECTED' })],
+  [{ etat: 'recu', montantXof: 32512 }, { etat: 'a-rapprocher', montantXof: 32512 }, { etat: 'a-poser', montantXof: 32512 }, { etat: 'a-poser', montantXof: 32512 },
+    { etat: 'recu', montantXof: 100 }, { etat: 'attente', montantXof: 32512 },
+    { etat: 'refuse', montantXof: 100, raison: 'la demande a été refusée sur le téléphone' }]),
+  JSON.stringify(R.statutPourLaPage({ genre: 'reglement', etat: 'recu', montant_xof: 32512, pose_le: null, a_rapprocher: null })));
+{
+  const t0 = Date.parse('2026-11-11T10:00:00Z');
+  const iso = (ms) => new Date(ms).toISOString();
+  const recu = (extra = {}) => ({ genre: 'reglement', etat: 'recu', rdv_id: 'r1', demande_le: iso(t0 - 60_000), repondu_le: iso(t0), pose_le: null, a_rapprocher: null, ...extra });
+  dit('L07 un recu que rien ne porte : reglement recu sans pose_le ni a_rapprocher ; ni pose, ni a rapprocher, ni essai, ni demande vivante',
+    egal([R.recuAPoser(recu()), R.recuAPoser(recu({ pose_le: POSE })), R.recuAPoser(recu({ a_rapprocher: 'registre_requis' })), R.recuAPoser(recu({ genre: 'essai' })), R.recuAPoser(recu({ etat: 'attente' }))],
+      [true, false, false, false, false]), '');
+  dit('L07 ... « pas encore pose » pour la direction apres cinq minutes (deux passages de la base manques), jamais avant ; un pose n est jamais en retard',
+    egal([R.RETARD_DE_POSE_MS, R.poseEnRetard(recu(), t0 + 4 * 60_000), R.poseEnRetard(recu(), t0 + 5 * 60_000), R.poseEnRetard(recu({ pose_le: POSE }), t0 + 60 * 60_000), R.poseEnRetard(recu({ repondu_le: null }), t0 + 5 * 60_000)],
+      [300_000, false, true, false, true]), '');
+  dit('L07 ce qui retient le rendez-vous : une demande vivante recente ou un recu sans pose (quel que soit son age) : en_cours ; un MTN a rapprocher de ce jour : a_rapprocher ; celui d hier, un refus, un pose, un autre rendez-vous : rien',
+    egal([R.retenueDuRdv([{ etat: 'attente', demande_le: iso(t0 - 60_000), rdv_id: 'r1' }], 'r1', t0),
+      R.retenueDuRdv([recu({ repondu_le: iso(t0 - 6 * 3_600_000), demande_le: iso(t0 - 6 * 3_600_000) })], 'r1', t0),
+      R.retenueDuRdv([recu({ a_rapprocher: 'registre_requis' })], 'r1', t0 + 3_600_000),
+      R.retenueDuRdv([recu({ a_rapprocher: 'piece_annulee', repondu_le: '2026-11-10T22:30:00Z' })], 'r1', t0),
+      R.retenueDuRdv([{ etat: 'refuse', demande_le: iso(t0 - 60_000), rdv_id: 'r1', genre: 'reglement' }], 'r1', t0),
+      R.retenueDuRdv([recu({ pose_le: POSE })], 'r1', t0),
+      R.retenueDuRdv([recu(), recu({ a_rapprocher: 'registre_requis' })], 'r2', t0),
+      R.retenueDuRdv([recu({ a_rapprocher: 'registre_requis' }), recu()], 'r1', t0)],
+    ['en_cours', 'en_cours', 'a_rapprocher', null, null, null, null, 'en_cours']), '');
+}
 {
   const quand = new Date('2026-11-11T10:02:00Z');
   const v = R.versementMtn({ reference: REF(3), montantXof: 30000, quand, msisdn: '2290197000001', transaction: '9003' });
@@ -289,12 +397,9 @@ dit('le partage a la confirmation : le reste demande et le merci choisi ; reglee
   dit('la trace dit les frais payes par elle, a part (une demande d avant n en porte pas)', egal([traceF.fraisAjoutesXof, traceF.fraisXof, 'fraisAjoutesXof' in trace], [512, 390, false]), JSON.stringify(traceF));
   dit('la trace : la forme d un reglement en ligne (le Trone partage le merci et envoie le recu), « MTN », la reference et le numero masque',
     trace.id === v.id && trace.montantXof === 30000 && trace.pourboireXof === 2000 && trace.fraisXof === 384 && trace.moyen === 'MTN' && trace.referenceMtn === REF(3) && trace.numeroMasque === '01 97 •• •• 01' && trace.transactionId === '9003' && R.estUneTraceMtn(trace) && !R.estUneTraceMtn({ id: 'kkia-1' }), JSON.stringify(trace));
-  const piece = { id: 'p1', lines: [{ label: 'SÍNSIN Essentiel', qty: 1, unitXof: 30000 }], payments: [], status: 'émise' };
-  const neuve = R.pieceRegleeParMtn(piece, v, 2000, trace);
-  dit('la piece reglee : soldee « payee », le versement, le merci a part (tipXof), la trace, la caisse MTN',
-    neuve.status === 'payée' && neuve.payments.length === 1 && neuve.tipXof === 2000 && neuve.reglementsEnLigne.length === 1 && neuve.cashbox === 'MTN Collection', JSON.stringify(neuve));
-  const partielle = R.pieceRegleeParMtn({ ...piece, lines: [{ qty: 1, unitXof: 50000 }] }, v, 0, trace);
-  dit('... une piece pas soldee garde son statut, sans merci', partielle.status === 'émise' && partielle.tipXof === undefined, JSON.stringify(partielle));
+  /* La pièce réglée (statut, merci à part, trace, caisse) : c'est la porte
+     qui l'écrit désormais ; le serveur simulé plus bas la joue (le modèle de
+     la porte, que verifie-une-seule-porte confronte au vrai SQL). */
   const jour = '2026-11-11';
   const rdv = { id: 'r1', date: jour, time: '08:30', status: 'confirmé', termineParElle: { le: '2026-11-11T09:00:00Z', par: 'couronne' }, payments: [] };
   const honore = R.rdvApresMtn(rdv, v, 'p1', 0, Date.parse('2026-11-11T11:00:00Z'));
@@ -383,10 +488,14 @@ let liberes = new Set();     // demandes « figées » que MTN finit par dire r�
 let T = {};                  // les tables
 let horloge = 0;
 let registreRefuse = false;
-let aCourse = null;          // une pièce écrite par le comptoir entre la lecture et l'écriture du serveur
+let aCourse = null;          // une pièce écrite par le comptoir juste avant que la porte prenne le verrou
+let porteMuette = false;     // la porte lève une exception (le verrou de 5 s) : PostgREST répond 500
+let porteRefuseLaCle = false; // la porte répond « reserve_au_serveur » (la clé n'est pas celle du service)
+let poseLeRefuse = 0;        // tant que > 0, l'écriture de `pose_le` au registre échoue (une panne après la pose)
+let registreIllisible = false; // la lecture du registre MTN échoue (PostgREST répond 500)
 const remiseAZero = () => {
   journal = []; soldeMtn = 412_500; jetonRefuse = false; relaisMuet = false; rtp = new Map(); perduUneFois = new Set(); liberes = new Set();
-  registreRefuse = false; aCourse = null;
+  registreRefuse = false; aCourse = null; porteMuette = false; porteRefuseLaCle = false; poseLeRefuse = 0; registreIllisible = false;
   T = { staff: [], collectes_mtn: [], collecte_mtn_reglage: [{ id: 1, ouverte: false, rappel: true }], appointments: [], invoices: [], clients: [], cashboxes: [], expenses: [], entrees_hors_activite: [], edge_rate_limits: [] };
 };
 remiseAZero();
@@ -423,21 +532,28 @@ function base(url, methode, h, corps) {
     const uid = url.searchParams.get('user_id')?.replace(/^eq\./, '');
     return rep(200, STAFF[uid] ? [STAFF[uid]] : []);
   }
+  /* LA PORTE (L07) : `POST rpc/verse_sur_la_piece`, sa réponse en jsonb. */
+  if (table === 'rpc/verse_sur_la_piece') {
+    if (methode !== 'POST') return rep(405, { message: 'POST attendu' });
+    if (aCourse) {
+      /* Le comptoir écrit la pièce juste avant que la porte prenne le verrou. */
+      const vraie = T.invoices.find((x) => x.id === aCourse.id);
+      if (vraie) { vraie.data = { ...vraie.data, payments: [...(vraie.data.payments ?? []), aCourse.versement] }; vraie.updated_at = estampe(); }
+      aCourse = null;
+    }
+    if (porteMuette) return rep(500, { code: '55P03', message: 'canceling statement due to lock timeout' });
+    if (porteRefuseLaCle) return rep(200, { ok: false, raison: 'reserve_au_serveur' });
+    return rep(200, PORTE.verseSurLaPiece(T, corps?.p_piece_id, corps?.p_versement, new Date().toISOString()));
+  }
   const lignes = T[table];
   if (!lignes) return rep(404, { message: `table inconnue ${table}` });
   const garde = filtreDe(url);
   const cle = table === 'collectes_mtn' ? 'reference' : table === 'edge_rate_limits' ? null : 'id';
   if (methode === 'GET') {
+    if (table === 'collectes_mtn' && registreIllisible) return rep(500, { message: 'registre illisible' });
     let l = lignes.filter(garde).map((r) => structuredClone(r));
     const lim = Number(url.searchParams.get('limit') ?? 0);
     if (lim) l = l.slice(0, lim);
-    if (table === 'invoices' && aCourse && l.some((x) => x.id === aCourse.id)) {
-      /* Le comptoir écrit la pièce juste après la lecture du serveur. */
-      const vraie = lignes.find((x) => x.id === aCourse.id);
-      vraie.data = { ...vraie.data, payments: [...(vraie.data.payments ?? []), aCourse.versement] };
-      vraie.updated_at = estampe();
-      aCourse = null;
-    }
     return rep(200, l);
   }
   if (methode === 'POST') {
@@ -454,6 +570,7 @@ function base(url, methode, h, corps) {
     return rep(201);
   }
   if (methode === 'PATCH') {
+    if (table === 'collectes_mtn' && corps?.pose_le && poseLeRefuse > 0) { poseLeRefuse--; return rep(503, { message: 'registre en panne' }); }
     const touches = lignes.filter(garde);
     for (const t of touches) { Object.assign(t, corps); if (table !== 'collectes_mtn') t.updated_at = estampe(); }
     return rep(200, touches.map((t) => structuredClone(t)));
@@ -559,6 +676,9 @@ const sansSecret = (t) => !SECRETS.some((s) => t.includes(s));
 const versMtn = () => journal.filter((j) => j.origine === RELAIS);
 const demandesMtn = (ref) => journal.filter((j) => j.origine === RELAIS && j.methode === 'POST' && j.chemin === '/collection/v1_0/requesttopay' && (!ref || j.h['x-reference-id'] === ref));
 const collecte = (ref) => T.collectes_mtn.find((c) => c.reference === ref);
+/* L07 : ce que la fonction demande à la porte, et toute réécriture de pièce (il n'y en a plus). */
+const appelsDeLaPorte = () => journal.filter((j) => j.origine === PROJET && j.chemin === '/rest/v1/rpc/verse_sur_la_piece');
+const piecesReecrites = () => journal.filter((j) => j.origine === PROJET && j.chemin === '/rest/v1/invoices' && j.methode !== 'GET');
 const vieillis = (ref, ms = 120_000) => { const c = collecte(ref); if (c) { c.demande_le = new Date(Date.now() - ms).toISOString(); c.relu_le = c.relu_le ? new Date(Date.now() - ms).toISOString() : c.relu_le; } };
 const pieceDe = (id) => T.invoices.find((x) => x.id === id)?.data;
 const rdvDe = (id) => T.appointments.find((x) => x.id === id)?.data;
@@ -721,6 +841,16 @@ let refLien;
   dit('MTN dit SUCCESSFUL : la piece est reglee (30 000 F, caisse « MTN Collection », mtn-<reference>), le merci a part, la trace « MTN »',
     s3.o?.etat === 'recu' && s3.o?.montantXof === 32512 && p.status === 'payée' && p.payments.length === 1 && v.id === `mtn-${refLien}` && v.amountXof === 30000 && v.cashbox === 'MTN Collection' && v.method === 'MTN Collection'
     && p.tipXof === 2000 && trace?.moyen === 'MTN' && trace?.pourboireXof === 2000 && trace?.fraisXof === 390 && trace?.fraisAjoutesXof === 512 && trace?.referenceMtn === refLien && trace?.numeroMasque === '01 97 •• •• 01', JSON.stringify(p));
+  const porte = appelsDeLaPorte();
+  const pv = porte[0]?.corps?.p_versement ?? {};
+  dit('L07 la piece passe par la porte, une fois, par la cle de service : mtn-<reference>, 32 000 F (sans les 512 F de frais), le merci et le reste de sa demande, sans registre',
+    porte.length === 1 && porte[0].h.authorization === `Bearer ${SERVICE}` && porte[0].h.apikey === SERVICE && porte[0].corps.p_piece_id === 'p1'
+    && pv.id === `mtn-${refLien}` && pv.montantXof === 32000 && pv.pourboireChoisiXof === 2000 && pv.resteVuXof === 30000 && !('registre' in pv)
+    && pv.ligne?.cashbox === 'MTN Collection' && !('id' in (pv.ligne ?? {})) && !('amountXof' in (pv.ligne ?? {})) && egal(pv.defauts, { payment: 'MTN Collection', cashbox: 'MTN Collection' }),
+    JSON.stringify(porte.map((j) => j.corps)));
+  dit('L07 ... et la piece n est plus jamais reecrite par la fonction (aucun PATCH ni POST sur invoices)', piecesReecrites().length === 0, JSON.stringify(piecesReecrites().map((j) => j.url)));
+  dit('L07 ... la porte a pose la caisse et le moyen MTN sur la piece, et la trace garde le reste vu',
+    p.cashbox === 'MTN Collection' && p.payment === 'MTN Collection' && trace?.resteVuXof === 30000 && trace?.montantXof === 30000 && !('aRapprocherXof' in (trace ?? {})), JSON.stringify(p));
   const rdv = rdvDe('r1');
   dit('... le rendez-vous suit sa piece (le meme versement, sa piece nommee) et son lien dit quand il a paye',
     rdv.payments?.length === 1 && rdv.payments[0].id === v.id && rdv.payments[0].invoiceId === 'p1' && rdv.paidXof === 30000 && !!rdv.lienDeReglement?.payeLe && rdv.status === 'confirmé', JSON.stringify(rdv));
@@ -832,12 +962,30 @@ let refLien;
   pieceDe('p1').payments = [{ id: 'esp-1', amountXof: 10000, method: 'Espèces', cashbox: 'Espèces' }];
   const reglee = await page({ action: 'demander', jeton: JETON2, msisdn: '01 97 00 00 11' });
   pieceDe('p2').payments = [{ id: 'esp-2', amountXof: 30000, method: 'Espèces', cashbox: 'Espèces' }];
-  await page({ action: 'statut', reference: baisse.o.reference });
-  await page({ action: 'statut', reference: reglee.o.reference });
-  dit('le reste a baisse au comptoir avant la reponse : l argent reste au registre, « a rapprocher », aucun merci invente',
-    collecte(baisse.o.reference).etat === 'recu' && collecte(baisse.o.reference).a_rapprocher === 'reste_change' && !collecte(baisse.o.reference).pose_le
+  const sb = await page({ action: 'statut', reference: baisse.o.reference });
+  const sr = await page({ action: 'statut', reference: reglee.o.reference });
+  /* L07 : la porte juge ; plus que le reste et le merci, sans registre MTN
+     (voie C) : `registre_requis`, rien n'est posé. */
+  dit('le reste a baisse au comptoir avant la reponse : l argent reste au registre, « a rapprocher » (registre_requis), aucun merci invente',
+    collecte(baisse.o.reference).etat === 'recu' && collecte(baisse.o.reference).a_rapprocher === 'registre_requis' && !collecte(baisse.o.reference).pose_le
     && pieceDe('p1').payments.length === 1 && !pieceDe('p1').tipXof && T.expenses.length === 0, JSON.stringify(collecte(baisse.o.reference)));
-  dit('reglee au comptoir avant la reponse : « a rapprocher », la piece intacte', collecte(reglee.o.reference).a_rapprocher === 'deja_reglee' && pieceDe('p2').payments.length === 1, JSON.stringify(collecte(reglee.o.reference)));
+  dit('reglee au comptoir avant la reponse : « a rapprocher », la piece intacte', collecte(reglee.o.reference).a_rapprocher === 'registre_requis' && pieceDe('p2').payments.length === 1, JSON.stringify(collecte(reglee.o.reference)));
+  dit('L07 ... la page et le Trone lisent « a rapprocher », jamais « recu » ; aucun frais ecrit (ni depense, ni frais gardes) : ils viendront au rangement',
+    sb.o?.etat === 'a-rapprocher' && sr.o?.etat === 'a-rapprocher' && sb.o?.montantXof === 31_496 && T.expenses.length === 0 && T.entrees_hors_activite.length === 0 && T.cashboxes.length === 0,
+    JSON.stringify({ sb: sb.o, sr: sr.o, h: T.entrees_hors_activite.length }));
+  /* Un écran d'avant L07, resté ouvert, ne connaît pas « à rapprocher » : il
+     propose « Renvoyer la demande ». La pièce doit encore 20 000 F ; le
+     serveur refuse, sinon elle serait débitée deux fois. */
+  const demandesAvant = demandesMtn().length;
+  const encore = await page({ action: 'demander', jeton: JETON, msisdn: '01 97 00 00 11', pourboireXof: 0 });
+  const deja = await page({ action: 'demander', jeton: JETON2, msisdn: '01 97 00 00 11' });
+  dit('L07 ... une seconde demande pour la seance dont le MTN est a rapprocher (reste 20 000 F) : refusee (a_rapprocher), rien ne part chez MTN ; la seance reglee : deja_reglee',
+    encore.status === 409 && encore.o?.erreur === 'a_rapprocher' && deja.status === 409 && deja.o?.erreur === 'deja_reglee' && demandesMtn().length === demandesAvant
+    && T.collectes_mtn.length === 2, `${encore.t} ${deja.t}`);
+  const avant = appelsDeLaPorte().length;
+  for (const x of [baisse, reglee]) collecte(x.o.reference).repondu_le = new Date(Date.now() - 120_000).toISOString();
+  await cron(); await cron();
+  dit('L07 ... un MTN « a rapprocher » ne repasse plus a la porte (la base ne boucle pas)', appelsDeLaPorte().length === avant && !collecte(baisse.o.reference).pose_le, `${appelsDeLaPorte().length - avant}`);
 }
 
 /* ── Lot B : une écriture du comptoir entre la lecture et l'écriture ── */
@@ -847,9 +995,141 @@ let refLien;
   const r = await page({ action: 'demander', jeton: JETON, msisdn: '01 97 00 00 11' });
   aCourse = { id: 'p1', versement: { id: 'esp-course', amountXof: 5000, method: 'Espèces', cashbox: 'Espèces' } };
   await page({ action: 'statut', reference: r.o.reference });
-  dit('le comptoir ecrit la piece pendant la pose : rien n est ecrase ; le reste a baisse, l argent attend « a rapprocher »',
-    pieceDe('p1').payments.some((x) => x.id === 'esp-course') && !pieceDe('p1').payments.some((x) => x.id.startsWith('mtn-')) && collecte(r.o.reference).a_rapprocher === 'reste_change',
+  dit('le comptoir ecrit la piece juste avant que la porte prenne le verrou : rien n est ecrase ; le reste a baisse, l argent attend « a rapprocher »',
+    pieceDe('p1').payments.some((x) => x.id === 'esp-course') && !pieceDe('p1').payments.some((x) => x.id.startsWith('mtn-')) && collecte(r.o.reference).a_rapprocher === 'registre_requis'
+    && piecesReecrites().length === 0,
     JSON.stringify({ p: pieceDe('p1').payments, c: collecte(r.o.reference) }));
+}
+
+/* ══ L07 · MTN PAR LA PORTE (Portes du paiement, 2 décembre 2026) ══════════
+   La fonction pose par `verse_sur_la_piece` (le modèle de la porte, ici) ;
+   chaque issue de la porte a sa suite, et aucune ne laisse un reçu sans
+   `pose_le` ni `a_rapprocher` (la base rappellerait toutes les 2 minutes). */
+const recuSansPose = (ref) => { const c = collecte(ref); return c.etat === 'recu' && !c.pose_le && !c.a_rapprocher; };
+const reponduIlYa = (ref, ms = 120_000) => { collecte(ref).repondu_le = new Date(Date.now() - ms).toISOString(); };
+{
+  remiseAZero();
+  const g = await appelle({ method: 'GET' });
+  dit('L07 la fonction dit sa version : 2026-12-02-a', g.o?.version === '2026-12-02-a', g.t);
+}
+{
+  /* Le merci fondu : le reste a monté de 1 000 F (moins que son merci de 2 000 F). */
+  remiseAZero(); ip = 40; ouvre();
+  seance();
+  const r = await page({ action: 'demander', jeton: JETON, msisdn: '01 97 00 00 11', pourboireXof: 2000 });
+  pieceDe('p1').lines.push({ label: 'Soin ajouté', qty: 1, unitXof: 1000 });
+  const s = await page({ action: 'statut', reference: r.o.reference });
+  const p = pieceDe('p1');
+  dit('L07 le reste a monte de 1 000 F pendant qu elle validait : la porte pose le reste d abord (31 000 F), le merci s y fond (1 000 F), la piece est soldee',
+    s.o?.etat === 'recu' && p.status === 'payée' && p.payments.length === 1 && p.payments[0].amountXof === 31000 && p.tipXof === 1000 && p.reglementsEnLigne[0].pourboireXof === 1000
+    && rdvDe('r1').paidXof === 31000 && rdvDe('r1').payments[0].amountXof === 31000 && !!collecte(r.o.reference).pose_le && !collecte(r.o.reference).a_rapprocher
+    && T.entrees_hors_activite.length === 1, JSON.stringify({ p, rdv: rdvDe('r1') }));
+}
+{
+  /* Le reste a monté plus que son merci : tout son argent se pose, en partie. */
+  remiseAZero(); ip = 41; ouvre();
+  seance();
+  const r = await page({ action: 'demander', jeton: JETON, msisdn: '01 97 00 00 11', pourboireXof: 2000 });
+  pieceDe('p1').lines.push({ label: 'Soin ajouté', qty: 1, unitXof: 5000 });
+  const s = await page({ action: 'statut', reference: r.o.reference });
+  const p = pieceDe('p1');
+  dit('L07 le reste a monte de 5 000 F : ses 32 000 F se posent entiers sur la piece, sans merci ; la piece garde 3 000 F a regler ; le rendez-vous suit au montant pose',
+    s.o?.etat === 'recu' && p.status === 'émise' && p.payments.length === 1 && p.payments[0].amountXof === 32000 && !p.tipXof && rdvDe('r1').paidXof === 32000
+    && !!collecte(r.o.reference).pose_le && !collecte(r.o.reference).a_rapprocher, JSON.stringify({ p, rdv: rdvDe('r1') }));
+}
+{
+  /* La pièce annulée, la pièce introuvable : rien n'est posé, la raison est écrite, aucun frais. */
+  remiseAZero(); ip = 42; ouvre();
+  seance({ id: 'r1', pid: 'p1', jeton: JETON });
+  seance({ id: 'r2', pid: 'p2', jeton: JETON2, cid: 'c2', nom: 'Sena AGBO', phone: '0197000099' });
+  const a = await page({ action: 'demander', jeton: JETON, msisdn: '01 97 00 00 11', pourboireXof: 1000 });
+  const b = await page({ action: 'demander', jeton: JETON2, msisdn: '01 97 00 00 11' });
+  pieceDe('p1').status = 'annulée';
+  T.invoices = T.invoices.filter((x) => x.id !== 'p2');
+  const sa = await page({ action: 'statut', reference: a.o.reference });
+  const sb = await page({ action: 'statut', reference: b.o.reference });
+  dit('L07 une piece annulee, une piece introuvable : « a rapprocher » (piece_annulee, piece_introuvable), rien de pose, ni le rendez-vous',
+    collecte(a.o.reference).a_rapprocher === 'piece_annulee' && collecte(b.o.reference).a_rapprocher === 'piece_introuvable' && !collecte(a.o.reference).pose_le && !collecte(b.o.reference).pose_le
+    && pieceDe('p1').payments.length === 0 && rdvDe('r1').payments.length === 0 && rdvDe('r2').payments.length === 0, JSON.stringify([collecte(a.o.reference), collecte(b.o.reference)]));
+  dit('L07 ... la page dit « a rapprocher », et AUCUN frais ne s ecrit (ni la depense exp-mtn-, ni les frais gardes hors-mtn-, ni la caisse) : ils s ecriront au rangement (L13)',
+    sa.o?.etat === 'a-rapprocher' && sb.o?.etat === 'a-rapprocher' && T.expenses.length === 0 && T.entrees_hors_activite.length === 0 && T.cashboxes.length === 0,
+    JSON.stringify({ sa: sa.o, sb: sb.o, e: T.expenses, h: T.entrees_hors_activite }));
+}
+{
+  /* La porte muette (une exception : le verrou de 5 s), puis la clé refusée : rien n'est marqué, la base retente. */
+  remiseAZero(); ip = 43; ouvre();
+  seance();
+  const r = await page({ action: 'demander', jeton: JETON, msisdn: '01 97 00 00 11', pourboireXof: 1000 });
+  porteMuette = true;
+  const sm = await page({ action: 'statut', reference: r.o.reference });
+  dit('L07 la porte leve une exception (le verrou de 5 s) : rien n est marque (ni pose_le, ni a_rapprocher), la piece intacte',
+    recuSansPose(r.o.reference) && pieceDe('p1').payments.length === 0 && T.entrees_hors_activite.length === 0 && appelsDeLaPorte().length === 1, JSON.stringify(collecte(r.o.reference)));
+  /* 3 décembre 2026 (le contradicteur) : le statut disait « recu », le Trône « soldée ». */
+  const sm2 = await page({ action: 'statut', reference: r.o.reference });
+  dit('L07 porte muette : la page et le Trone lisent « a poser » (son montant), JAMAIS « recu » ; et sans honneur', sm.status === 200 && sm.o?.etat === 'a-poser' && sm.o?.montantXof === 31496
+    && sm2.o?.etat === 'a-poser' && !('honore' in (sm.o ?? {})), `${sm.t} ${sm2.t}`);
+  /* Le Trône d'avant (ou la page, au délai) renvoie la demande : la pièce doit encore tout. */
+  vieillis(r.o.reference, 600_000);
+  const demandesAvant = demandesMtn().length;
+  const encore = await page({ action: 'demander', jeton: JETON, msisdn: '01 97 00 00 11', pourboireXof: 1000 });
+  const auTrone = await poste(JWT_EQUIPE, { action: 'demander-trone', rdvId: 'r1', numero: '01 97 00 00 11', pourboireXof: 0 });
+  dit('L07 ... reçu sans pose, meme dix minutes apres la demande : une seconde demande (lien ou Trone) est refusee (en_cours), rien ne part chez MTN, rien au registre',
+    encore.status === 409 && encore.o?.erreur === 'en_cours' && auTrone.status === 409 && auTrone.o?.erreur === 'en_cours' && demandesMtn().length === demandesAvant && T.collectes_mtn.length === 1,
+    `${encore.t} ${auTrone.t}`);
+  porteMuette = false; porteRefuseLaCle = true;
+  reponduIlYa(r.o.reference);
+  await cron();
+  dit('L07 la porte refuse la cle (reserve_au_serveur) : ce n est pas un jugement, rien n est marque, la base retente', recuSansPose(r.o.reference) && pieceDe('p1').payments.length === 0 && appelsDeLaPorte().length === 2,
+    JSON.stringify(collecte(r.o.reference)));
+  const sc = await page({ action: 'statut', reference: r.o.reference });
+  dit('L07 ... la cle refusee : toujours « a poser », jamais « recu »', sc.o?.etat === 'a-poser', sc.t);
+  porteRefuseLaCle = false;
+  reponduIlYa(r.o.reference);
+  await cron(); await cron();
+  dit('L07 ... la porte revenue, le passage pose une seule fois : le versement, le merci, la pose',
+    !!collecte(r.o.reference).pose_le && !collecte(r.o.reference).a_rapprocher && pieceDe('p1').payments.length === 1 && pieceDe('p1').tipXof === 1000 && rdvDe('r1').payments.length === 1
+    && T.entrees_hors_activite.length === 1 && appelsDeLaPorte().length === 3, JSON.stringify(collecte(r.o.reference)));
+  const sp = await page({ action: 'statut', reference: r.o.reference });
+  const apres = await page({ action: 'demander', jeton: JETON, msisdn: '01 97 00 00 11' });
+  dit('L07 ... posee : la page lit enfin « recu » ; la seance soldee refuse une autre demande (deja_reglee)', sp.o?.etat === 'recu' && apres.status === 409 && apres.o?.erreur === 'deja_reglee', `${sp.t} ${apres.t}`);
+}
+{
+  /* Le registre illisible au moment de la demande : on ne sait pas ce qui retient le rendez-vous, rien ne part. */
+  remiseAZero(); ip = 46; ouvre();
+  seance();
+  registreIllisible = true;
+  const r = await page({ action: 'demander', jeton: JETON, msisdn: '01 97 00 00 11' });
+  dit('L07 le registre MTN illisible a la demande : refusee (registre), rien ne part chez MTN, rien au registre',
+    r.status === 503 && r.o?.erreur === 'registre' && demandesMtn().length === 0 && T.collectes_mtn.length === 0, r.t);
+}
+{
+  /* Le rejeu : la porte a posé, mais `pose_le` n'a pas pu s'écrire. */
+  remiseAZero(); ip = 44; ouvre();
+  seance();
+  const r = await page({ action: 'demander', jeton: JETON, msisdn: '01 97 00 00 11', pourboireXof: 1000 });
+  poseLeRefuse = 1;
+  const s1 = await page({ action: 'statut', reference: r.o.reference });
+  dit('L07 la porte a pose mais pose_le ne s est pas ecrit : le versement est sur la piece et le rendez-vous, une fois', recuSansPose(r.o.reference) && pieceDe('p1').payments.length === 1 && rdvDe('r1').payments.length === 1,
+    JSON.stringify(collecte(r.o.reference)));
+  dit('L07 ... tant que pose_le manque, la page lit « a poser » (prudente), jamais « recu »', s1.o?.etat === 'a-poser', s1.t);
+  reponduIlYa(r.o.reference);
+  await cron(); await cron();
+  dit('L07 ... le passage rejoue : la porte dit « deja verse », pose_le s ecrit ; rien ne double (versement, rendez-vous, merci, frais gardes)',
+    !!collecte(r.o.reference).pose_le && !collecte(r.o.reference).a_rapprocher && pieceDe('p1').payments.length === 1 && rdvDe('r1').payments.length === 1 && rdvDe('r1').paidXof === 30000
+    && pieceDe('p1').tipXof === 1000 && T.entrees_hors_activite.length === 1 && appelsDeLaPorte().length === 2, JSON.stringify({ c: collecte(r.o.reference), n: appelsDeLaPorte().length }));
+  const s2 = await page({ action: 'statut', reference: r.o.reference });
+  dit('L07 ... pose_le ecrit : la page lit « recu »', s2.o?.etat === 'recu', s2.t);
+}
+{
+  /* Une demande d'avant les frais ajoutés (frais_ajoutes_xof 0) : sa pièce reçoit tout. */
+  remiseAZero(); ip = 45; ouvre();
+  seance();
+  const r = await page({ action: 'demander', jeton: JETON, msisdn: '01 97 00 00 11', pourboireXof: 0 });
+  Object.assign(collecte(r.o.reference), { montant_xof: 30000, frais_ajoutes_xof: 0 });
+  await page({ action: 'statut', reference: r.o.reference });
+  dit('L07 une demande d avant les 1,6 % : la porte recoit ses 30 000 F entiers, la piece est soldee, la Maison paie les frais de MTN',
+    appelsDeLaPorte()[0]?.corps?.p_versement?.montantXof === 30000 && pieceDe('p1').status === 'payée' && T.expenses.length === 1 && T.expenses[0].data.amountXof === 360,
+    JSON.stringify({ v: appelsDeLaPorte()[0]?.corps?.p_versement?.montantXof, e: T.expenses }));
 }
 
 /* ── Lot B : une panne entre « reçu » et la pose ── */
@@ -953,7 +1233,9 @@ let refLien;
     /genre = 'reglement' and origine in \('lien', 'comptoir'\) and rdv_id is not null and piece_id is not null/.test(sql) && /montant_xof = reste_xof \+ pourboire_xof/.test(sql) && /montant_xof <= 500/.test(sql), '');
   const app = sansCommentaires(lis(PAGE));
   dit('la page « Regler » : MTN seulement pour une seance avec sa piece (ni foyer, ni avance), KkiaPay retenu pendant l attente, la page ne decide d aucun montant',
-    /\{!p\.sansPiece && !p\.tetes && \(/.test(app) && /disabled=\{ecran\.k === 'paiement' \|\| mtnOccupe \|\| railsFermes \|\| \(parMobile && !p\.sansPiece && !p\.tetes && !numeroLu\)\}/.test(app) && !/resteXof\s*=/.test(app) && /pourboireXof=\{p\.pourboire \? pourboire : 0\}/.test(app), '');
+    /* Deux gardes depuis Le Sceau : le choix « Comment régler » et le bloc PayerParMtn ; les deux comptent
+       (avec une seule recherche, la faute « MTN propose sur le foyer » restait muette, déjà sur base-a6). */
+    (app.match(/\{!p\.sansPiece && !p\.tetes && \(/g) ?? []).length === 2 && /disabled=\{ecran\.k === 'paiement' \|\| mtnOccupe \|\| railsFermes \|\| \(parMobile && !p\.sansPiece && !p\.tetes && !numeroLu\)\}/.test(app) && !/resteXof\s*=/.test(app) && /pourboireXof=\{p\.pourboire \? pourboire : 0\}/.test(app), '');
   const serveur = lis(SERVEUR_PAGE);
   dit('les pages n envoient que le numero et le merci, jamais un montant', /appel\(\{ action: 'demander', jeton, msisdn, pourboireXof \}\)/.test(serveur) && /appel\(\{ action: 'demander', comptoir: \{ numero, n \}, pourboireXof \}\)/.test(serveur) && !/montantXof:/.test(serveur.replace(/montantXof\?: number;/, '')), '');
   const mtnPage = lis(MTN_PAGE);
@@ -984,6 +1266,41 @@ let refLien;
     dit('la caisse « MTN Collection » ne se compte pas au tiroir le soir (l argent est chez MTN) ; le MoMoPay de la Maison, si',
       C.HORS_CLOTURE.includes('MTN Collection') && !C.HORS_CLOTURE.includes('MTN MoMoPay') && !C.HORS_CLOTURE.includes(C.CAISSE_MTN), JSON.stringify(C.HORS_CLOTURE));
   }
+  /* L07 : « à rapprocher » au lieu de « reçu, soldée », au Trône et sur la page Régler. */
+  const auTrone = sansCommentaires(lis(TRONE_MTN));
+  dit('L07 le Trone : « a rapprocher » lu au statut, jamais « La piece est soldee » ; il dit de ne pas encaisser une seconde fois, et la fenetre reste retenue',
+    /if \(s\.etat === 'a-rapprocher'\) \{ setEtat\(\{ k: 'a-rapprocher', montantXof: s\.montantXof \?\? total \}\); return; \}/.test(auTrone)
+    && /if \(etat\.k === 'a-rapprocher'\) \{\s*return \(\s*<div style=\{BLOC\} role="alert">\s*<span>Reçu par MTN · \{fmtMoney\(etat\.montantXof, currency\)\}, mais rien n’est posé sur la pièce/.test(auTrone)
+    && /N’encaissez pas une seconde fois sans avoir vérifié\./.test(auTrone) && /\|\| etat\.k === 'recu' \|\| etat\.k === 'a-rapprocher';/.test(auTrone), '');
+  const pageMtn = sansCommentaires(mtnPage);
+  dit('L07 la page Regler : « a rapprocher » lu au statut (lien et comptoir), jamais « c est regle » ; les autres moyens restent retenus',
+    /if \(s\.etat === 'a-rapprocher'\) \{ setD\(\{ k: 'a-rapprocher', montantXof: s\.montantXof \?\? montantXof \}\); return; \}/.test(pageMtn)
+    && /const occupe = d\.k === 'envoi' \|\| d\.k === 'attente' \|\| d\.k === 'a-poser' \|\| d\.k === 'a-rapprocher';/.test(pageMtn)
+    && /if \(d\.k === 'a-rapprocher'\) return <ARapprocher montantXof=\{d\.montantXof\} \/>;\s*if \(!ouverte \|\| masque\) return null;/.test(pageMtn)
+    && /\{ouverte && d\.k === 'a-rapprocher' && \(/.test(pageMtn) && (pageMtn.match(/d\.k !== 'recu' && d\.k !== 'a-rapprocher' && d\.k !== 'a-poser'/g) ?? []).length === 2
+    && /Ne réglez pas une seconde fois/.test(pageMtn), '');
+  /* 3 décembre 2026 (le contradicteur) : reçu par MTN, la porte n'a pas encore répondu. */
+  dit('L07 la page Regler : « a poser » relu sans fin de relecture vers « recommencez » ; apres la derniere relecture, elle dit encore « reçu, la Maison le pose » (jamais le bouton Recommencer)',
+    /if \(s\.etat === 'a-poser'\) \{ aPoserXof = s\.montantXof \?\? montantXof; setD\(\{ k: 'a-poser', montantXof: aPoserXof, longtemps: false \}\); \}/.test(pageMtn)
+    && /setD\(aPoserXof !== null \? \{ k: 'a-poser', montantXof: aPoserXof, longtemps: true \} : \{ k: 'delai', montantXof \}\);/.test(pageMtn)
+    && /setD\(r\.etat === 'a-poser' \? \{ k: 'a-poser', montantXof: r\.montantXof \?\? 0, longtemps: false \} : \{ k: 'attente', reference: r\.reference, montantXof: r\.montantXof \?\? 0 \}\);\s*void suis\(r\.reference, r\.montantXof \?\? 0\);/.test(pageMtn)
+    && /if \(d\.k === 'a-poser'\) return <APoser montantXof=\{d\.montantXof\} longtemps=\{d\.longtemps\} \/>;\s*if \(d\.k === 'a-rapprocher'\)/.test(pageMtn)
+    && /\{ouverte && d\.k === 'a-poser' && \(/.test(pageMtn) && /MTN a bien reçu \{francs\(montantXof\)\}\./.test(pageMtn)
+    && /a_rapprocher: 'MTN a déjà reçu un paiement pour cette séance/.test(pageMtn), '');
+  dit('L07 le Trone : « a poser » relu, la fenetre retenue, jamais « Renvoyer la demande » ; apres la derniere relecture, « pas encore pose », Relire ou Fermer ; le refus a_rapprocher dit en clair',
+    /if \(s\.etat === 'a-poser'\) \{ aPoserXof = s\.montantXof \?\? total; setEtat\(\{ k: 'a-poser', reference, montantXof: aPoserXof, longtemps: false \}\); \}/.test(auTrone)
+    && /setEtat\(aPoserXof !== null \? \{ k: 'a-poser', reference, montantXof: aPoserXof, longtemps: true \} : \{ k: 'delai', reference \}\);/.test(auTrone)
+    && /const occupeLa = [^;]*etat\.k === 'a-poser'[^;]*;/.test(auTrone)
+    && /if \(etat\.k === 'a-poser'\) \{/.test(auTrone) && /pas encore posé sur la pièce\. N’encaissez rien d’autre et ne renvoyez pas de demande/.test(auTrone)
+    && /\(etat\.k === 'pret' \|\| etat\.k === 'erreur' \|\| etat\.k === 'refuse' \|\| etat\.k === 'delai'\) && \(/.test(auTrone)
+    && /a_rapprocher: 'Un paiement MTN reçu aujourd’hui pour ce rendez-vous attend d’être rapproché/.test(auTrone), '');
+  const bandeauSans = sansCommentaires(bandeau);
+  dit('L07 la direction : un recu que rien ne porte se dit « la Maison le pose », puis « pas encore pose » apres cinq minutes, compte a part dans le bandeau',
+    /const pasPoses = duJour\.lignes\.filter\(\(c\) => poseEnRetard\(c, maintenant\)\)\.length;/.test(bandeauSans)
+    && /pasPoses > 0 && <span/.test(bandeauSans) && /: poseEnRetard\(c, maintenant\) \? 'Reçu par MTN, pas encore posé sur la pièce/.test(bandeauSans)
+    && /: recuAPoser\(c\) \? 'Reçu par MTN, la Maison le pose'/.test(bandeauSans), '');
+  dit('L07 la direction lit la raison en clair : plus que le reste (registre_requis), piece annulee, piece introuvable',
+    /registre_requis: 'plus que le reste de la séance/.test(bandeau) && /piece_annulee: 'la pièce a été annulée'/.test(bandeau) && /piece_introuvable: 'la pièce n’existe plus'/.test(bandeau), '');
   dit('« Confirme par MTN » sur l encaissement du rendez-vous', /<ConfirmeParMtn appt=\{appt\} \/>/.test(lis(ACTIONS)) && /Confirmé par MTN à \{heureDite\(t\.payeLe\)\} · numéro \{t\.numeroMasque\} · caisse « \{t\.caisse\} »/.test(lis(CONFIRME)), '');
   /* Le dépôt est public : aucun numéro mobile (01 et huit chiffres, espacés
      ou non) ni identifiant de compte MTN (« ….sp ») dans ce qui part en
@@ -993,7 +1310,7 @@ let refLien;
   const fichiers = [FONCTION, RAPPEL, PUR, BANDEAU, CLIENT, SQL, PAGE, MTN_PAGE, SERVEUR_PAGE, CONFIRME, QR, 'scripts/collecte-copie-serveur.mjs'];
   const fautifs = fichiers.filter((f) => UN_NUMERO.test(lis(f)) || UN_COMPTE_MTN.test(lis(f)));
   dit('aucun numero ni compte MTN dans le depot public (fonctions, regles, base, pages, Trone, QR)', fautifs.length === 0, fautifs.join(', '));
-  const textes = [bandeau, client, mtnPage, lis(CONFIRME), lis(SERVEUR_PAGE)];
+  const textes = [bandeau, client, mtnPage, lis(CONFIRME), lis(SERVEUR_PAGE), lis(TRONE_MTN)];
   dit('les textes du Trone et des pages sans tiret long', !textes.some((t) => sansCommentaires(t).includes('—')), '');
 }
 

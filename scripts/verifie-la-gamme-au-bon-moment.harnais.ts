@@ -351,7 +351,7 @@ remplis({ enfant: true });
     [(r.corps.proposes ?? []).map((p: Any) => p.id), (r.corps.proposes ?? [])[0]?.raison]);
 }
 remplis();
-dit('F10 la fonction dit sa version', '2026-12-01-d', (await appelle()).corps.version);
+dit('F10 la fonction dit sa version', '2026-12-02-a', (await appelle()).corps.version);
 {
   const fn = lis('supabase/functions/regler-la-seance/index.ts');
   const bloc = (t: string) => { const a = t.indexOf('/* ⟨la-gamme-au-bon-moment⟩ */'); const b = t.indexOf('/* ⟨/la-gamme-au-bon-moment⟩ */'); return a >= 0 && b > a ? t.slice(a, b) : null; };

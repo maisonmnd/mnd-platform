@@ -60,7 +60,7 @@ const PANNES = [
   { nom: 'une lecture qui jette fait tomber la page', fichier: REG, avant: '  } catch {\n    return [];\n  }\n}\n\n/** CE QUI A ÉTÉ PROPOSÉ SUR LA PAGE', apres: '  } catch (e) {\n    throw e;\n  }\n}\n\n/** CE QUI A ÉTÉ PROPOSÉ SUR LA PAGE' },
   { nom: 'la page oublie le parent qui regle', fichier: REG, avant: "      if (typeof fam?.data?.payerClientId === 'string' && fam.data.payerClientId) payeur = fam.data.payerClientId;", apres: '' },
   { nom: 'la note de la page ecrase sans condition', fichier: REG, avant: "      if (r.updated_at) q = q.eq('updated_at', r.updated_at);\n      const { data: ecrites, error: e2 } = await q.select('id');\n      if (e2 || (ecrites ?? []).length) return;", apres: "      const { data: ecrites, error: e2 } = await q.select('id');\n      if (e2 || (ecrites ?? []).length) return;" },
-  { nom: 'la version de regler-la-seance ne bouge pas', fichier: REG, avant: "const VERSION = '2026-12-01-d';", apres: "const VERSION = '2026-12-01-c';" },
+  { nom: 'la version de regler-la-seance ne bouge pas', fichier: REG, avant: "const VERSION = '2026-12-02-a';", apres: "const VERSION = '2026-12-01-c';" },
   { nom: 'le bloc recopie a derive', fichier: REG, avant: 'export const FINI_DEPUIS_AU_PLUS_JOURS = 365;', apres: 'export const FINI_DEPUIS_AU_PLUS_JOURS = 366;' },
   { nom: 'le fauteuil ne montre pas la carte', fichier: ACTIONS, avant: '            <AuBonMoment propositions={auBonMoment} panier={panier} auPanier={auPanier} currency={currency} />\n', apres: '' },
   { nom: 'l encaissement ne note pas la proposition', fichier: ACTIONS, avant: "            ...(auBonMoment.length > 0 ? { gammeAuBonMoment: noteLaProposition(a.gammeAuBonMoment, 'fauteuil', auBonMoment.map((x) => x.id), payDate) } : {}),\n", apres: '' },

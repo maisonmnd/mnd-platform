@@ -428,3 +428,195 @@ export function pageDuFoyer(o: {
     ...(enPreparation ? { enPreparation: true } : {}),
   };
 }
+
+/* ══ LA RELÈVE DU REGISTRE — 2 décembre 2026 (les Portes du paiement, P5) ══
+   « La pièce se soldera seule » (le panneau KkiaPay du Trône) devient vrai
+   même quand personne ne rouvre rien : sa page Régler s'est fermée entre le
+   succès KkiaPay et `regler`, le filet de KkiaPay a écrit le registre
+   `payments`, et ni le lien ni le panneau du Trône ne se rouvrent. Toutes
+   les cinq minutes, la base appelle `regler-la-seance` (action
+   `poser-le-registre`, migration 0280) ; la fonction pose chaque ligne que
+   cette règle retient, par la porte de la base (`verse_sur_la_piece`),
+   SANS le merci choisi : le surplus va « à rapprocher », et son règlement
+   le lui rend si sa page revient (`rendsLeMerci`). */
+
+/** LA CHANCE DE SA PAGE (troisième relecture A6) : la veille du Trône ne
+    pose qu'après elle ; avant, sa page pose elle-même, avec son merci. */
+export const LA_CHANCE_DE_SA_PAGE_MS = 90_000;
+
+/** L'ATTENTE DE LA RELÈVE, SA SEULE MESURE : deux minutes au moins, et
+    jamais moins que la chance de sa page. */
+export const LA_RELEVE_ATTEND_MS = Math.max(2 * 60_000, LA_CHANCE_DE_SA_PAGE_MS);
+
+/** UN JOUR : un paiement arrivé et pas posé se dit « en vérification » (sa
+    page ne rouvre pas KkiaPay) ; au-delà, la relève ne le pose plus, la
+    direction le rapproche (la liste du soir). */
+export const PAIEMENT_EN_VERIFICATION_MS = 24 * 60 * 60_000;
+
+/** Au plus vingt lignes par passage : la base n'attend la réponse que quinze secondes. */
+export const PLAFOND_DE_LA_RELEVE = 20;
+
+/** CE QUE DIT UNE RÉFÉRENCE DU REGISTRE, préfixe par préfixe, DANS CET ORDRE :
+    `reg-foyer-<jeton>` (le foyer), `reg-lien-<jeton>` (le lien d'une pièce,
+    à venir : classé, jamais lu comme le rendez-vous « lien-… »), puis
+    `reg-<rendez-vous>`. Tout autre préfixe n'est pas une page Régler. */
+export type GenreDeLaReference = 'foyer' | 'lien' | 'rdv';
+export const PREFIXES_DE_LA_RELEVE: readonly (readonly [GenreDeLaReference, string])[] = [
+  ['foyer', `${PREFIXE_DE_LA_REFERENCE}foyer-`],
+  ['lien', `${PREFIXE_DE_LA_REFERENCE}lien-`],
+  ['rdv', PREFIXE_DE_LA_REFERENCE],
+];
+
+/** Le genre et la clé d'une référence (le jeton du foyer, l'identifiant du
+    rendez-vous), ou null. Le premier préfixe qui va décide : un foyer au
+    jeton illisible n'est pas un rendez-vous « foyer-… ». */
+export function genreDeLaReference(reference: unknown): { genre: GenreDeLaReference; cle: string } | null {
+  const r = String(reference ?? '').trim();
+  for (const [genre, prefixe] of PREFIXES_DE_LA_RELEVE) {
+    if (!r.startsWith(prefixe)) continue;
+    const cle = r.slice(prefixe.length);
+    if (genre === 'foyer') return estUnJeton(cle) ? { genre, cle } : null;
+    return cle ? { genre, cle } : null;
+  }
+  return null;
+}
+
+/** UNE LIGNE DU REGISTRE `payments`, telle que la relève la lit. `porteXof` :
+    ce que les pièces et les rendez-vous portent déjà de cette transaction
+    (`porteDeLaTransaction`), quand la fonction l'a lu. */
+export type LigneDuRegistre = {
+  id: string;
+  data?: {
+    provider?: unknown; status?: unknown; partnerId?: unknown; amountXof?: unknown; at?: unknown;
+    origine?: unknown; poseLe?: unknown; aRapprocherXof?: unknown;
+  } | null;
+  porteXof?: number;
+};
+
+/** Une ligne que la relève pose : sa transaction, son genre, sa clé, son montant, l'instant où elle est arrivée. */
+export type LigneAPoser = { id: string; genre: 'foyer' | 'rdv'; cle: string; montantXof: number; recuLe: number };
+
+/** Une ligne que la relève MARQUE sans rien poser : l'argent la couvre déjà
+    (sa page, le Trône ou la relève l'ont posée ; la porte l'a rangée « à
+    rapprocher »). `rangee` : rien sur une pièce, tout « à rapprocher ». */
+export type LigneAMarquer = LigneAPoser & { rangee: boolean };
+
+type VersementDuRegistre = { id?: unknown; amountXof?: unknown };
+type TraceDuRegistre = { id?: unknown; pourboireXof?: unknown };
+
+/** CE QUE LES PIÈCES ET LES RENDEZ-VOUS PORTENT DÉJÀ D'UNE TRANSACTION : ses
+    versements (`kkia-<id>`, `kkia-<id>-<pièce>` pour le foyer), une fois par
+    identifiant (le rendez-vous recopie celui de sa pièce), et le merci que
+    ses traces de règlement disent gardé sur la pièce. */
+export function porteDeLaTransaction(
+  transactionId: string,
+  pieces: readonly ({ payments?: readonly VersementDuRegistre[] | null; reglementsEnLigne?: readonly TraceDuRegistre[] | null } | null | undefined)[],
+  rdvs: readonly ({ payments?: readonly VersementDuRegistre[] | null } | null | undefined)[],
+): number {
+  const tx = String(transactionId ?? '').trim();
+  if (!tx) return 0;
+  const cle = `${PREFIXE_DU_VERSEMENT}${tx}`;
+  const sienne = (id: unknown): boolean => { const s = String(id ?? ''); return s === cle || s.startsWith(`${cle}-`); };
+  const versements = new Map<string, number>();
+  let merci = 0;
+  const lis = (liste: readonly VersementDuRegistre[] | null | undefined) => {
+    for (const v of Array.isArray(liste) ? liste : []) {
+      if (sienne(v?.id) && !versements.has(String(v.id))) versements.set(String(v.id), Math.max(0, Math.round(n(v.amountXof))));
+    }
+  };
+  for (const p of pieces) {
+    lis(p?.payments);
+    for (const t of Array.isArray(p?.reglementsEnLigne) ? p!.reglementsEnLigne! : []) if (sienne(t?.id)) merci += Math.max(0, Math.round(n(t.pourboireXof)));
+  }
+  for (const r of rdvs) lis(r?.payments);
+  return [...versements.values()].reduce((s, x) => s + x, 0) + merci;
+}
+
+/** UNE LIGNE QUE LA RELÈVE REGARDE : KkiaPay réussie, d'une page Régler (le
+    foyer, le rendez-vous ; le lien d'une pièce attend son lot), arrivée
+    depuis LA_RELEVE_ATTEND_MS au moins et depuis moins d'un jour, jamais du
+    TPE, jamais sans référence (un paiement court garde sa cible à part),
+    jamais marquée `poseLe`. Sans heure, rien : on ne sait pas si sa page a
+    eu sa chance. Rend la ligne, ce que ses pièces en portent et ce qui est
+    déjà « à rapprocher » ; sinon null. */
+function laLigneDeLaReleve(l: LigneDuRegistre, t: number): { ligne: LigneAPoser; porteXof: number; aRapprocherXof: number } | null {
+  const d = l?.data ?? {};
+  const id = String(l?.id ?? '').trim();
+  if (!id) return null;
+  if (String(d.status ?? '') !== 'success' || String(d.provider ?? 'kkiapay') !== 'kkiapay') return null;
+  if (String(d.origine ?? '') === 'tpe') return null;
+  if (String(d.poseLe ?? '').trim()) return null;
+  const g = genreDeLaReference(d.partnerId);
+  /* Le lien d'une pièce n'existe pas encore : classé, il attend son lot. */
+  if (!g || g.genre === 'lien') return null;
+  const recuLe = Date.parse(String(d.at ?? ''));
+  if (!Number.isFinite(recuLe)) return null;
+  if (t - recuLe < LA_RELEVE_ATTEND_MS || t - recuLe >= PAIEMENT_EN_VERIFICATION_MS) return null;
+  const montantXof = Math.round(n(d.amountXof));
+  if (!(montantXof > 0)) return null;
+  return {
+    ligne: { id, genre: g.genre === 'foyer' ? 'foyer' : 'rdv', cle: g.cle, montantXof, recuLe },
+    porteXof: Math.max(0, Math.round(n(l.porteXof))),
+    aRapprocherXof: Math.max(0, Math.round(n(d.aRapprocherXof))),
+  };
+}
+
+/** Les plus récentes d'abord, `plafond` au plus. */
+function lesPlusRecentes<T extends LigneAPoser>(gardees: T[], plafond: number): T[] {
+  const combien = plafond === Infinity ? gardees.length : Math.max(0, Math.floor(n(plafond)));
+  return gardees.sort((a, b) => b.recuLe - a.recuLe || (a.id < b.id ? -1 : a.id > b.id ? 1 : 0)).slice(0, combien);
+}
+
+/** LES LIGNES QUE LA RELÈVE POSE : celles qu'elle regarde
+    (`laLigneDeLaReleve`) et que l'argent ne couvre pas encore : ce que les
+    pièces portent plus ce qui est déjà « à rapprocher » reste sous le
+    montant (une transaction rangée en partie se reprend). Les plus récentes
+    d'abord, `plafond` au plus.
+    LA MARQUE EST LA SEULE MÉMOIRE DE LA RELÈVE. Elle ne voit que les pièces
+    du rendez-vous (ou du foyer) que nomme la référence : une ligne dont
+    l'argent est parti ailleurs (rangé sur la pièce d'un autre rendez-vous,
+    son entrée « à rapprocher » remise à zéro) lui paraît neuve, et elle la
+    reposerait sur sa pièce d'origine. TOUT CHEMIN QUI DÉPLACE L'ARGENT D'UNE
+    LIGNE DU REGISTRE LA MARQUE donc (`poseLe`, `posePar`) dans la même
+    écriture, sans quoi lignesAPoser la reprend (« À ranger ce soir »
+    compris). La relève marque elle-même toute ligne qu'elle trouve couverte
+    (`lignesAMarquer`). */
+export function lignesAPoser(lignes: readonly LigneDuRegistre[], maintenant: Date | number, plafond: number = PLAFOND_DE_LA_RELEVE): LigneAPoser[] {
+  const t = typeof maintenant === 'number' ? maintenant : maintenant.getTime();
+  const gardees: LigneAPoser[] = [];
+  for (const l of lignes) {
+    const x = laLigneDeLaReleve(l, t);
+    if (x && x.porteXof + x.aRapprocherXof < x.ligne.montantXof) gardees.push(x.ligne);
+  }
+  return lesPlusRecentes(gardees, plafond);
+}
+
+/** LES LIGNES QUE LA RELÈVE MARQUE SANS RIEN POSER : celles qu'elle regarde
+    et que l'argent couvre déjà, quel que soit qui l'a posé (sa page, le
+    Trône, un passage d'avant) ou rangé « à rapprocher » (pièce réglée au
+    comptoir, annulée) : il n'y a plus rien à y poser. Marquée, une ligne
+    ne repasse plus, même si son entrée « à rapprocher » est remise à zéro
+    plus tard. Une ligne couverte EN PARTIE n'en est pas : elle se reprend.
+    `rangee` : rien sur une pièce. Les plus récentes d'abord, `plafond` au plus. */
+export function lignesAMarquer(lignes: readonly LigneDuRegistre[], maintenant: Date | number, plafond: number = PLAFOND_DE_LA_RELEVE): LigneAMarquer[] {
+  const t = typeof maintenant === 'number' ? maintenant : maintenant.getTime();
+  const gardees: LigneAMarquer[] = [];
+  for (const l of lignes) {
+    const x = laLigneDeLaReleve(l, t);
+    if (x && x.porteXof + x.aRapprocherXof >= x.ligne.montantXof) gardees.push({ ...x.ligne, rangee: x.porteXof <= 0 });
+  }
+  return lesPlusRecentes(gardees, plafond);
+}
+
+/** LE FOYER ENTIER : les rendez-vous trouvés sous ce jeton sont exactement
+    ceux que leur lien nomme. Un jeton remplacé (la liste du foyer a changé
+    au Trône) n'en retrouve qu'une partie : répartir sur elle enverrait le
+    reste en « trop-perçu ». Alors rien ne se pose, la ligne attend. */
+export function leFoyerEstEntier(rdvs: readonly { id: string; data?: { lienDuFoyer?: { apptIds?: unknown } | null } | null }[]): boolean {
+  if (rdvs.length === 0) return false;
+  const trouves = new Set(rdvs.map((r) => String(r.id)));
+  return rdvs.every((r) => {
+    const noms = r.data?.lienDuFoyer?.apptIds;
+    return Array.isArray(noms) && noms.length === trouves.size && noms.every((x) => trouves.has(String(x)));
+  });
+}

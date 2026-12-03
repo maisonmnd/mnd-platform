@@ -6,8 +6,8 @@ import { fmtMoney } from '../../../../shared/currency';
 import { useAppointments } from '../../../../shared/agenda';
 import { jourDeCotonou, heureDeCotonou } from '../../../../shared/regler-la-seance-pur';
 import {
-  ETAT_DE_LA_COLLECTE_DIT, MONTANT_ESSAI_MTN, fraisDeMtn, ilYaDit, numeroMasque, peutOuvrirLaCollecte, raisonDiteALaCliente,
-  reglementsMtnDuJour, type CollecteMtn,
+  ETAT_DE_LA_COLLECTE_DIT, MONTANT_ESSAI_MTN, fraisDeMtn, ilYaDit, numeroMasque, peutOuvrirLaCollecte, poseEnRetard, raisonDiteALaCliente,
+  recuAPoser, reglementsMtnDuJour, type CollecteMtn,
 } from '../../../../shared/collecte-mtn-pur';
 import {
   basculeLaCollecte, demandeLEssai, essaieLeCompteDeCollecte, relisLesCollectes, statutDeLaCollecte, useCollectesMtn, useCompteDeCollecte,
@@ -42,10 +42,18 @@ const heureDite = (iso?: string | null): string => {
   const [h, m] = heureDeCotonou(new Date(ms)).split(':');
   return `${Number(h)} h ${m}`;
 };
+/* Les raisons d'un MTN reçu que rien ne porte. Depuis collecte-mtn
+   2026-12-02-a (la porte de la base, L07), une séance réglée ou un reste
+   baissé entre la demande et la réponse se disent `registre_requis` (plus
+   que son reste et son merci), une pièce annulée `piece_annulee`. Les deux
+   premiers mots restent : ce sont ceux des règlements d'avant. */
 const RAPPROCHER: Record<string, string> = {
   deja_reglee: 'la séance était déjà réglée',
   reste_change: 'le reste avait baissé',
+  registre_requis: 'plus que le reste de la séance (réglée ou baissée entre-temps)',
   piece_introuvable: 'la pièce n’existe plus',
+  piece_annulee: 'la pièce a été annulée',
+  montant_invalide: 'un montant que la pièce ne peut pas recevoir',
 };
 
 export function CompteDeCollecteMtn({ onOuvreLeRdv }: { onOuvreLeRdv?: (rdvId: string) => void }) {
@@ -83,6 +91,9 @@ export function CompteDeCollecteMtn({ onOuvreLeRdv }: { onOuvreLeRdv?: (rdvId: s
   const essaiRecu = peutOuvrirLaCollecte(collectes);
   const jour = jourDeCotonou(new Date(maintenant));
   const duJour = reglementsMtnDuJour(collectes, jour);
+  /* Reçus par MTN que rien ne porte depuis plus de cinq minutes (L07, 3 décembre 2026) :
+     confirmés chez MTN, mais pas sur la pièce ; le bandeau le dit. */
+  const pasPoses = duJour.lignes.filter((c) => poseEnRetard(c, maintenant)).length;
   const nomDuRdv = (c: CollecteMtn): string => rdvs.find((a) => a.id === c.rdv_id)?.clientName ?? 'Une cliente';
 
   const essaie = async () => {
@@ -237,6 +248,7 @@ export function CompteDeCollecteMtn({ onOuvreLeRdv }: { onOuvreLeRdv?: (rdvId: s
           <span className="trf-obsidian__eyebrow">Les règlements MTN du jour</span>
           <span style={PETIT}>
             {duJour.recus} confirmé{duJour.recus > 1 ? 's' : ''} · {fmtMoney(duJour.recuXof, currency)} · frais {fmtMoney(duJour.fraisXof, currency)}
+            {pasPoses > 0 && <span style={{ color: 'var(--copper-200)' }}>{` · dont ${pasPoses} reçu${pasPoses > 1 ? 's' : ''}, pas encore posé${pasPoses > 1 ? 's' : ''}`}</span>}
             {' · '}<button type="button" onClick={() => { void relireTout(); }} style={{ font: 'inherit', color: 'var(--copper-200)', background: 'none', border: 0, padding: 0, cursor: 'pointer', textDecoration: 'underline' }}>relire chez MTN</button>
           </span>
         </div>
@@ -245,7 +257,9 @@ export function CompteDeCollecteMtn({ onOuvreLeRdv }: { onOuvreLeRdv?: (rdvId: s
         {duJour.lignes.map((c) => {
           const etat = c.etat === 'recu' && c.a_rapprocher
             ? `À rapprocher : ${RAPPROCHER[c.a_rapprocher] ?? c.a_rapprocher}`
-            : c.etat === 'refuse' ? `${ETAT_DE_LA_COLLECTE_DIT.refuse} · ${raisonDiteALaCliente(c.raison)}` : ETAT_DE_LA_COLLECTE_DIT[c.etat];
+            : poseEnRetard(c, maintenant) ? 'Reçu par MTN, pas encore posé sur la pièce (la base réessaie toutes les deux minutes)'
+              : recuAPoser(c) ? 'Reçu par MTN, la Maison le pose'
+                : c.etat === 'refuse' ? `${ETAT_DE_LA_COLLECTE_DIT.refuse} · ${raisonDiteALaCliente(c.raison)}` : ETAT_DE_LA_COLLECTE_DIT[c.etat];
           return (
             <button
               key={c.reference}

@@ -31,6 +31,7 @@ import { recuDuRegistre } from '../src/shared/tpe-kkiapay-pur';
 import { revenuPartageDuMois } from '../src/shared/foyer';
 import { estKkiaPayDuServeur } from '../src/shared/caisse-du-soir-pur';
 import { verseSurLaPiece as verseEnMemoire, rangeAuRegistre as rangeEnMemoire, rpcDeLaPorte, type BaseSimulee } from './une-seule-porte.modele';
+import { versementPourLaPorte, versementMtn, traceMtn, issueDeLaPorte } from '../src/shared/collecte-mtn-pur';
 
 type Any = any; // eslint-disable-line @typescript-eslint/no-explicit-any
 const TEXTES: Record<string, string> = JSON.parse(readFileSync(process.env.PORTE_TEXTES as string, 'utf8'));
@@ -502,6 +503,49 @@ if (!PGlite) {
       [s19e.ok, s19e.raison, (await un("select jsonb_array_length(data->'payments') as k from public.invoices where id = 'f1'"))?.k ?? 1, s19f.ok, s19f.raison,
         (await un("select data->'aRapprocherXof' as x from public.payments where id = 'tx2'"))?.x ?? null,
         s19h.dejaVerse, s19h.pourboireXof, (await un("select data->'tipXof' as t from public.invoices where id = 'f3'")).t, (await un("select data->'aRapprocherXof' as x from public.payments where id = 'tx3'")).x]);
+
+    /* S20 · MTN DEMANDÉ PAR LA PORTE (Portes du paiement, L07, 2 décembre
+       2026) : la vraie règle de collecte-mtn (`versementPourLaPorte`, et la
+       lecture de la réponse `issueDeLaPorte`) contre le vrai SQL et le
+       modèle. Sans registre (voie C) ; la pièce reçoit le montant SANS les
+       1,6 % ajoutés pour la cliente. */
+    const QUAND_MTN = new Date('2026-12-02T10:00:00.000Z');
+    const demandeMtn = (ref: string, o: { reste: number; merci: number; frais: number }): Any => {
+      const c = { reference: ref, montant_xof: o.reste + o.merci + o.frais, frais_ajoutes_xof: o.frais, pourboire_xof: o.merci, reste_xof: o.reste };
+      const ligne = versementMtn({ reference: ref, montantXof: o.reste + o.merci, quand: QUAND_MTN, msisdn: '2290197000001', transaction: '9020' });
+      const trace = traceMtn({ v: ligne, reference: ref, transaction: '9020', quand: QUAND_MTN, pourboireXof: o.merci, fraisXof: 390, msisdn: '2290197000001', fraisAjoutesXof: o.frais });
+      return versementPourLaPorte(c, { ligne, trace, quand: QUAND_MTN });
+    };
+    const REF_MTN = (i: number) => `0000000${i}-0000-4000-8000-00000000002${i}`;
+    await vide();
+    await pose('invoices', 'f1', facture(30000));
+    const s20a = await lesDeux('S20a', 'f1', demandeMtn(REF_MTN(1), { reste: 30000, merci: 2000, frais: 512 }));
+    const f20 = (await un("select data from public.invoices where id = 'f1'")).data;
+    dit('S20a MTN par la porte : 32 000 F (sans les 512 F), la piece soldee, le merci choisi a part, la caisse MTN, la trace garde le reste vu ; collecte-mtn lit « pose »',
+      [true, 30000, 2000, 0, 'payée', 2000, 'MTN Collection', 'MTN Collection', [`mtn-${REF_MTN(1)}`], 30000, { k: 'pose', versementXof: 30000, pourboireXof: 2000, resteXof: 0 }],
+      [s20a.ok, s20a.versementXof, s20a.pourboireXof, s20a.aRapprocherXof, f20.status, f20.tipXof ?? null, f20.payment ?? null, f20.cashbox ?? null, (f20.payments ?? []).map((p: Any) => p.id),
+        f20.reglementsEnLigne?.[0]?.resteVuXof ?? null, issueDeLaPorte(s20a)]);
+    const s20b = await lesDeux('S20b', 'f1', demandeMtn(REF_MTN(1), { reste: 30000, merci: 2000, frais: 512 }));
+    dit('S20b le meme reglement MTN rejoue : deja verse, rien ne double ; collecte-mtn lit « rejeu »', [{ k: 'rejeu', versementXof: 30000, resteXof: 0 }, 1, 2000],
+      [issueDeLaPorte(s20b), (await un("select jsonb_array_length(data->'payments') as k from public.invoices where id = 'f1'")).k, (await un("select data->'tipXof' as t from public.invoices where id = 'f1'")).t]);
+    /* Le brut (frais compris) : la porte en ferait un surplus, sans registre pour le ranger. */
+    await vide();
+    await pose('invoices', 'f2', facture(30000));
+    const s20c = await lesDeux('S20c', 'f2', { ...demandeMtn(REF_MTN(2), { reste: 30000, merci: 2000, frais: 512 }), montantXof: 32512 });
+    dit('S20c le brut MTN (frais compris) a la porte : registre_requis, rien de pose ; d ou la regle de L07, le montant moins les frais ajoutes', [false, 'registre_requis', []],
+      [s20c.ok, s20c.raison, (await un("select data from public.invoices where id = 'f2'")).data.payments]);
+    /* Le reste a monté de 1 000 F : le merci s'y fond ; il a baissé : à rapprocher ; la pièce annulée : à rapprocher. */
+    await vide();
+    await pose('invoices', 'f3', facture(31000));
+    await pose('invoices', 'f4', facture(30000, [{ id: 'esp-4', amountXof: 10000, method: 'Espèces', date: JOUR }]));
+    await pose('invoices', 'f5', facture(30000, [], { status: 'annulée' }));
+    const s20d = await lesDeux('S20d', 'f3', demandeMtn(REF_MTN(3), { reste: 30000, merci: 2000, frais: 512 }));
+    const s20e = await lesDeux('S20e', 'f4', demandeMtn(REF_MTN(4), { reste: 30000, merci: 1000, frais: 496 }));
+    const s20f = await lesDeux('S20f', 'f5', demandeMtn(REF_MTN(5), { reste: 30000, merci: 0, frais: 480 }));
+    dit('S20 le reste monte de 1 000 F : le merci s y fond (31 000 + 1 000) ; le reste a baisse : registre_requis ; la piece annulee : piece_annulee ; collecte-mtn lit « a rapprocher » et sa raison',
+      [[31000, 1000, 'solde'], { k: 'a-rapprocher', raison: 'registre_requis' }, { k: 'a-rapprocher', raison: 'piece_annulee' }, 1, []],
+      [[s20d.versementXof, s20d.pourboireXof, s20d.raison], issueDeLaPorte(s20e), issueDeLaPorte(s20f),
+        (await un("select jsonb_array_length(data->'payments') as k from public.invoices where id = 'f4'")).k, (await un("select data from public.invoices where id = 'f5'")).data.payments]);
   }
   await base.close();
 }
@@ -903,8 +947,10 @@ dit('C9 Encaissements : le segment « A rapprocher », et le paiement sans maiso
     /recoitLesSansMaison = \(branches\.find\(\(b\) => b\.flagship\) \?\? branches\[0\]\)\?\.id === branch\.id;/.test(lis('src/apps/trone/routes/finances/_shared.tsx'))]);
 const mtn = sansCommentaires(lis('supabase/functions/collecte-mtn/index.ts'));
 const fp = sansCommentaires(lis('supabase/functions/mnd-pay/index.ts'));
-dit('C10 MTN et FedaPay restent sur leur chemin, deja sous condition (lot 2 : la meme porte)', [true, true, false, false],
-  [/invoices\?id=eq\.\$\{enc\(piece\.id\)\}\$\{ligne\.updated_at \? `&updated_at=eq\./.test(mtn), /updated_at/.test(fp), /verse_sur_la_piece/.test(mtn), /verse_sur_la_piece/.test(fp)]);
+/* L07 (Portes du paiement, 2 décembre 2026) : MTN demandé passe par la porte ; FedaPay reste sur son chemin. */
+dit('C10 MTN passe par la porte (collecte-mtn 2026-12-02-a) et ne reecrit plus aucune piece ; FedaPay reste sur son chemin, sous condition', [true, false, true, true, false],
+  [/base\('rpc\/verse_sur_la_piece', \{ method: 'POST', body: JSON\.stringify\(\{ p_piece_id: pieceId, p_versement: versement \}\) \}\)/.test(mtn),
+    /base\(`invoices[^`]*`, \{\s*method: 'PATCH'/.test(mtn), /const VERSION = '2026-12-02-a';/.test(mtn), /updated_at/.test(fp), /verse_sur_la_piece/.test(fp)]);
 
 console.log(`RESULTAT ${JSON.stringify({ ko, n })}`);
 console.log(ko ? `\n${ko} echec(s) sur ${n}.` : `\nUne seule porte : tout tient (${n} controles).`);

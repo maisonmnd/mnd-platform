@@ -29,6 +29,8 @@
      selon les parts, le reçu WhatsApp, comme pour KkiaPay) ; les frais de
      MTN (1,2 %) vont en dépense de la Maison. La pièce réglée entre-temps,
      ou un reste qui a baissé : l'argent reste au registre, « à rapprocher ».
+     Depuis 2026-12-02-a, la pose passe par la porte de la base
+     (`verse_sur_la_piece`, 0266) : voir `poser`.
 
    PAR LE RELAIS, SEULEMENT, comme `paie-mtn` (dont rien n'est touché) :
    chaque appel va à MOMO_RELAIS_URL avec l'en-tête X-Relais-Cle, et le
@@ -102,7 +104,21 @@
    que la demande. Les frais d'une demande partie restent les siens
    (`frais_ajoutes_xof`, écrits avant l'appel). */
 /* 2026-11-26-a : le nom de l'employée sur le versement d'une séance encaissée par son TPE de poche (leTpeDuReglement). */
-const VERSION = '2026-11-26-a';
+/* 2026-12-02-a · MTN PASSE PAR LA PORTE (Portes du paiement, lot L07) : la
+   pièce ne se réécrit plus ici (PATCH du `data` entier) ; le versement se
+   pose par `verse_sur_la_piece` (0266), au montant de la pièce sans les
+   1,6 %, sans registre (voie C). Plus que son reste, une pièce annulée ou
+   introuvable : « à rapprocher » (sa raison), sans frais écrits ; la page et
+   le Trône le disent (`a-rapprocher`), au lieu de « réglé, soldée ». La porte
+   muette : rien n'est marqué, la base retente ; la page et le Trône lisent
+   « à poser » (jamais « reçu » tant que `pose_le` n'est pas écrit), et le
+   rendez-vous refuse une seconde demande (`en_cours`, ou `a_rapprocher` le
+   jour d'un MTN à rapprocher).
+   ORDRE DE MISE EN LIGNE : 0266 passée ; PUIS les sites qui portent le Trône
+   et la page Régler (trone, mnd-platform) ; ENSUITE seulement cette fonction.
+   Un écran d'avant ne connaît ni `a-rapprocher` ni `a-poser` : il relirait
+   jusqu'au délai, puis proposerait de renvoyer la demande. */
+const VERSION = '2026-12-02-a';
 
 const CORS: Record<string, string> = {
   'Access-Control-Allow-Origin': '*',
@@ -603,19 +619,49 @@ function aRelire(c: Pick<CollecteMtn, 'etat' | 'demande_le' | 'relu_le'>, mainte
 const demandeEnCours = (collectes: readonly Pick<CollecteMtn, 'etat' | 'demande_le' | 'rdv_id'>[], rdvId: string, maintenantMs: number): boolean =>
   collectes.some((c) => c.rdv_id === rdvId && estVivante(c.etat) && maintenantMs - (Date.parse(String(c.demande_le ?? '')) || 0) < DEMANDE_EN_COURS_MS);
 
-/** LE PARTAGE À LA CONFIRMATION : la pièce relue doit encore AU MOINS le
-    reste demandé ; alors le versement est ce reste, et le merci est celui
-    qu'elle a choisi. Réglée entre-temps, ou un reste qui a baissé :
-    l'argent reste au registre, « à rapprocher » par la direction. On ne
-    devine jamais un pourboire. */
-function partageConfirme(demande: { resteXof: number; pourboireXof: number }, resteActuelXof: number):
-  { ok: true; versementXof: number; pourboireXof: number } | { ok: false; raison: 'deja_reglee' | 'reste_change' } {
-  const actuel = Math.round(Number(resteActuelXof) || 0);
-  const demandeXof = Math.round(Number(demande.resteXof) || 0);
-  if (actuel <= 0) return { ok: false, raison: 'deja_reglee' };
-  if (demandeXof <= 0 || actuel < demandeXof) return { ok: false, raison: 'reste_change' };
-  return { ok: true, versementXof: demandeXof, pourboireXof: Math.max(0, Math.round(Number(demande.pourboireXof) || 0)) };
+/** UN RÈGLEMENT REÇU PAR MTN QUE RIEN NE PORTE ENCORE (Portes du paiement,
+    L07, 3 décembre 2026) : ni `pose_le`, ni `a_rapprocher`. La porte n'a pas
+    répondu (le verrou de 5 s, le réseau, la migration 0266 absente) ou n'a
+    rien jugé (la clé) ; le passage de la base retente toutes les deux
+    minutes. Son argent est chez MTN, mais rien n'est posé sur la pièce :
+    jamais « reçu, soldée ». */
+const recuAPoser = (c: Pick<CollecteMtn, 'genre' | 'etat' | 'pose_le' | 'a_rapprocher'>): boolean =>
+  c.genre === 'reglement' && c.etat === 'recu' && !c.pose_le && !c.a_rapprocher;
+/** Au-delà, un reçu que rien ne porte n'est plus une pose en route : la
+    direction le lit « pas encore posé » (deux passages de la base manqués). */
+const RETARD_DE_POSE_MS = 5 * 60_000;
+const poseEnRetard = (c: Pick<CollecteMtn, 'genre' | 'etat' | 'pose_le' | 'a_rapprocher' | 'repondu_le' | 'demande_le'>, maintenantMs: number): boolean =>
+  recuAPoser(c) && maintenantMs - (Date.parse(String(c.repondu_le ?? c.demande_le ?? '')) || 0) >= RETARD_DE_POSE_MS;
+
+/** CE QUI RETIENT UN RENDEZ-VOUS D'UNE NOUVELLE DEMANDE MTN (L07, 3 décembre
+    2026). Une seconde demande débiterait la cliente deux fois :
+    · `en_cours` : une demande vivante de moins de trois minutes, ou un
+      règlement reçu que rien ne porte encore (`recuAPoser`), quel que soit
+      son âge ;
+    · `a_rapprocher` : un règlement reçu CE JOUR (de Cotonou) que la porte n'a
+      pas posé (« à rapprocher ») : son argent est chez MTN, la direction le
+      range d'abord (lot L13). Un écran d'avant L07, resté ouvert, ne connaît
+      pas cet état et proposerait « Renvoyer la demande » : le serveur refuse.
+    · null : rien ne la retient. */
+function retenueDuRdv(
+  collectes: readonly Pick<CollecteMtn, 'etat' | 'demande_le' | 'rdv_id' | 'genre' | 'pose_le' | 'a_rapprocher' | 'repondu_le'>[],
+  rdvId: string, maintenantMs: number,
+): 'en_cours' | 'a_rapprocher' | null {
+  const siennes = collectes.filter((c) => c.rdv_id === rdvId);
+  if (demandeEnCours(siennes, rdvId, maintenantMs) || siennes.some(recuAPoser)) return 'en_cours';
+  const jour = jourDeCotonou(new Date(maintenantMs));
+  const aRapprocher = siennes.some((c) => c.genre === 'reglement' && c.etat === 'recu' && !c.pose_le && !!c.a_rapprocher && jourDeLaCollecte(c) === jour);
+  return aRapprocher ? 'a_rapprocher' : null;
 }
+
+/** CE QUE LA PIÈCE REÇOIT D'UN RÈGLEMENT MTN (Portes du paiement, lot L07,
+    2 décembre 2026) : ce que MTN a encaissé MOINS les frais ajoutés pour
+    elle (1,6 %), soit son reste et son merci. JAMAIS LE BRUT : la porte
+    (`verse_sur_la_piece`, 0266) ferait de ces frais un trop-perçu, et chaque
+    règlement MTN partirait « à rapprocher ». Une demande d'avant le
+    20 novembre (sans frais ajoutés) passe entière. */
+const montantPourLaPiece = (c: Pick<CollecteMtn, 'montant_xof' | 'frais_ajoutes_xof'>): number =>
+  Math.max(0, Math.round(Number(c.montant_xof) || 0) - Math.max(0, Math.round(Number(c.frais_ajoutes_xof) || 0)));
 
 const idDuVersementMtn = (reference: string): string => `${PREFIXE_DU_VERSEMENT_MTN}${String(reference).toLowerCase()}`;
 
@@ -647,22 +693,70 @@ function traceMtn(o: { v: VersementLu; reference: string; transaction?: string |
   };
 }
 
-/** LA PIÈCE APRÈS LE RÈGLEMENT PAR MTN : le versement, le statut qui suit
-    l'argent, le merci à part (tipXof), la trace. La forme de `pieceReglee`
-    (regler-la-seance-pur.ts), la caisse « MTN Collection » en plus. */
-function pieceRegleeParMtn(p: PieceLue, v: VersementLu, pourboireXof: number, trace: TraceMtn): PieceLue {
-  const payments = [...(p.payments ?? []), v];
-  const suivante: PieceLue = { ...p, payments };
-  const solde = resteDeLaPiece(suivante) <= 0;
+/* ══ MTN PASSE PAR LA PORTE — Portes du paiement, lot L07, 2 décembre 2026 ══
+   La fonction ne réécrit plus la pièce entière (elle la relisait, calculait
+   la pièce réglée, puis la renvoyait toute) : elle pose le versement par
+   `verse_sur_la_piece` (0266), la porte de la base, sous verrou, comme
+   KkiaPay. La porte partage l'argent par SA règle : le reste d'abord, le
+   merci qu'elle avait choisi ensuite, ce qui dépasse « à rapprocher ». Quand
+   le reste a monté entre la demande et la réponse de MTN, le merci se fond
+   donc dans le reste, comme pour KkiaPay (choix de la session des Portes du
+   paiement : la règle de la porte, pas le merci annoncé garanti). */
+
+/** CE QUE LA PORTE REÇOIT pour un règlement MTN reçu (`p_versement`) : la
+    clé `mtn-<référence>`, ce que la pièce reçoit (SANS les 1,6 %), le merci
+    qu'elle avait choisi, le reste que sa demande disait, l'instant de la
+    réponse de MTN, la ligne du versement sans identifiant ni montant (la
+    porte les pose), la trace, la caisse « MTN Collection » quand la pièce
+    n'en dit pas. SANS REGISTRE (voie C) : ce qui dépasse le reste et le
+    merci ne se pose pas (`registre_requis`), le registre MTN le garde « à
+    rapprocher ». Une ligne MTN au registre `payments` viendra au lot L11. */
+function versementPourLaPorte(
+  c: Pick<CollecteMtn, 'reference' | 'montant_xof' | 'frais_ajoutes_xof' | 'pourboire_xof' | 'reste_xof'>,
+  o: { ligne: { [k: string]: unknown }; trace: TraceMtn; quand: Date },
+) {
   return {
-    ...suivante,
-    status: solde ? 'payée' : p.status,
-    payment: p.payment ?? CAISSE_MTN_COLLECTION,
-    cashbox: p.cashbox ?? CAISSE_MTN_COLLECTION,
-    time: p.time ?? v.time,
-    ...(pourboireXof > 0 ? { tipXof: (Number(p.tipXof) || 0) + Math.round(pourboireXof) } : {}),
-    reglementsEnLigne: [...(p.reglementsEnLigne ?? []).filter((r) => r.id !== trace.id), trace],
+    id: idDuVersementMtn(c.reference),
+    montantXof: montantPourLaPiece(c),
+    pourboireChoisiXof: Math.max(0, Math.round(Number(c.pourboire_xof) || 0)),
+    resteVuXof: Math.max(0, Math.round(Number(c.reste_xof) || 0)),
+    quand: o.quand.toISOString(),
+    ligne: Object.fromEntries(Object.entries(o.ligne).filter(([k]) => k !== 'id' && k !== 'amountXof')),
+    trace: o.trace,
+    defauts: { payment: CAISSE_MTN_COLLECTION, cashbox: CAISSE_MTN_COLLECTION },
   };
+}
+
+/** CE QUE LA FONCTION FAIT DE LA RÉPONSE DE LA PORTE :
+    · `pose` : le versement est sur la pièce ; les suites (le rendez-vous au
+      montant posé, la caisse, les frais, `pose_le`) ;
+    · `rejeu` : il y était déjà (`dejaVerse`) ; le chemin du rejeu ;
+    · `a-rapprocher` : rien n'est posé (`registre_requis`, `piece_introuvable`,
+      `piece_annulee`, ou tout autre refus dit par la porte) ; la raison va
+      à `collectes_mtn.a_rapprocher` ;
+    · `retente` : la porte n'a pas répondu (une exception : le verrou de 5 s,
+      le réseau, la migration absente), ou elle n'a rien jugé (la clé de
+      l'appel n'est pas celle du service : `reserve_au_serveur`) ; rien n'est
+      marqué, le passage de la base retente.
+    AUCUNE AUTRE ISSUE : un reçu sans `pose_le` ni `a_rapprocher` ferait
+    appeler la fonction par la base toutes les deux minutes (0200). */
+type IssueDeLaPorte =
+  | { k: 'pose'; versementXof: number; pourboireXof: number; resteXof: number }
+  | { k: 'rejeu'; versementXof: number; resteXof: number }
+  | { k: 'a-rapprocher'; raison: string }
+  | { k: 'retente' };
+/** Les refus où la porte n'a rien jugé : ils se retentent, jamais « à rapprocher ». */
+const REFUS_SANS_JUGEMENT: readonly string[] = ['reserve_au_serveur'];
+function issueDeLaPorte(reponse: unknown): IssueDeLaPorte {
+  if (!reponse || typeof reponse !== 'object' || Array.isArray(reponse)) return { k: 'retente' };
+  const r = reponse as { ok?: unknown; dejaVerse?: unknown; versementXof?: unknown; pourboireXof?: unknown; resteXof?: unknown; raison?: unknown };
+  const xof = (x: unknown): number => Math.max(0, Math.round(Number(x) || 0));
+  if (r.ok !== true && r.ok !== false) return { k: 'retente' };
+  if (r.ok === true && r.dejaVerse === true) return { k: 'rejeu', versementXof: xof(r.versementXof), resteXof: xof(r.resteXof) };
+  if (r.ok === true && xof(r.versementXof) > 0) return { k: 'pose', versementXof: xof(r.versementXof), pourboireXof: xof(r.pourboireXof), resteXof: xof(r.resteXof) };
+  const raison = String(r.raison ?? '').trim().slice(0, 60);
+  if (REFUS_SANS_JUGEMENT.includes(raison)) return { k: 'retente' };
+  return { k: 'a-rapprocher', raison: raison || 'rien_pose' };
 }
 
 /** LE RENDEZ-VOUS SUIT SA PIÈCE : le même versement (`rdvRegle`), puis
@@ -727,9 +821,17 @@ const caisseMtnNeuve = (branchId: string) => ({
   id: `cb-mtn-collection-${branchId}`, branchId, name: CAISSE_MTN_COLLECTION, sub: 'Règlements par MTN, compte de collecte', glyph: '◈', openingXof: 0,
 });
 
-/** CE QUE LA PAGE VOIT D'UNE DEMANDE : son état et son montant, rien d'autre. */
-function statutPourLaPage(c: Pick<CollecteMtn, 'etat' | 'montant_xof' | 'raison'>): { etat: 'attente' | 'recu' | 'refuse'; montantXof: number; raison?: string } {
-  const etat = c.etat === 'recu' ? 'recu' : c.etat === 'refuse' ? 'refuse' : 'attente';
+/** CE QUE LA PAGE VOIT D'UNE DEMANDE : son état et son montant, rien d'autre.
+    UN RÈGLEMENT n'est « reçu » que POSÉ sur sa pièce (`pose_le`) ; reçu par
+    MTN mais rien de posé (`a_rapprocher`) : « à rapprocher » ; reçu par MTN,
+    ni posé ni marqué (la porte n'a pas encore répondu, la base retente) :
+    « à poser », que la page et le Trône relisent sans jamais dire « réglé »
+    ni « soldée », ni proposer de renvoyer la demande (L07, 2 et 3 décembre
+    2026). L'essai de 100 F ne se pose sur rien : « reçu » dès que MTN le dit. */
+type EtatPourLaPage = 'attente' | 'recu' | 'refuse' | 'a-rapprocher' | 'a-poser';
+function statutPourLaPage(c: Pick<CollecteMtn, 'genre' | 'etat' | 'montant_xof' | 'raison' | 'pose_le' | 'a_rapprocher'>): { etat: EtatPourLaPage; montantXof: number; raison?: string } {
+  const recu: EtatPourLaPage = c.genre === 'essai' ? 'recu' : c.a_rapprocher ? 'a-rapprocher' : c.pose_le ? 'recu' : 'a-poser';
+  const etat: EtatPourLaPage = c.etat === 'recu' ? recu : c.etat === 'refuse' ? 'refuse' : 'attente';
   return { etat, montantXof: Math.round(Number(c.montant_xof) || 0), ...(etat === 'refuse' ? { raison: raisonDiteALaCliente(c.raison) } : {}) };
 }
 
@@ -1094,72 +1196,82 @@ function leTpeDuReglement(lien: unknown, quandMs: number): { encaissePar: string
   return { encaissePar: `${nom} · TPE de poche`, tpe: { membreId, nom } };
 }
 
+/** LA PORTE DE LA BASE (`verse_sur_la_piece`, 0266), par la clé de service
+    (rôle service_role : `porte_du_serveur`). Sa réponse, ou null quand elle
+    n'a pas répondu (verrou de 5 s, réseau, migration absente). */
+async function laPorte(pieceId: string, versement: unknown): Promise<unknown> {
+  const r = await base('rpc/verse_sur_la_piece', { method: 'POST', body: JSON.stringify({ p_piece_id: pieceId, p_versement: versement }) });
+  return r.ok ? r.corps : null;
+}
+
 /** POSER UN RÈGLEMENT REÇU. Seul celui qui a écrit « reçu » au registre
     (écriture conditionnelle) l'appelle, ou le passage pour un règlement reçu
     resté sans pose (une panne entre les deux). Un rejeu ne double rien : le
-    versement porte la référence. */
+    versement porte la référence, et la porte le reconnaît.
+    PAR LA PORTE (Portes du paiement, L07, 2026-12-02-a) : la pièce ne se
+    réécrit plus ici ; la porte pose le versement sous verrou, au montant de
+    la pièce SANS les 1,6 % (`montantPourLaPiece` : jamais le brut, sinon
+    chaque règlement partirait « à rapprocher »). */
 async function poser(c: CollecteMtn): Promise<{ pose: boolean; honore: boolean; raison?: string }> {
   if (c.genre !== 'reglement' || !c.piece_id || !c.rdv_id || c.etat !== 'recu') return { pose: false, honore: false };
   const quand = new Date(Date.parse(String(c.repondu_le ?? '')) || Date.now());
-  const idV = idDuVersementMtn(c.reference);
   /* Le TPE de poche qui a ouvert la séance (lot 2b) : lu une fois, sur le rendez-vous. */
   const lien = premiere(await base(`appointments?id=eq.${enc(c.rdv_id)}&select=data&limit=1`))?.data?.lienDeReglement;
   const parLeTpe = leTpeDuReglement(lien, quand.getTime());
-  for (let essai = 0; essai < 3; essai++) {
-    const lu = await base(`invoices?id=eq.${enc(c.piece_id)}&select=id,branch_id,data,updated_at&limit=1`);
-    if (!lu.ok) return { pose: false, honore: false, raison: 'lecture' };
-    const ligne = premiere(lu);
-    if (!ligne || ligne.data?.status === 'annulée') {
-      await ecrisLaCollecte(c.reference, { a_rapprocher: 'piece_introuvable' });
-      return { pose: false, honore: false, raison: 'piece_introuvable' };
-    }
-    const piece = { ...(ligne.data ?? {}), id: ligne.id } as PieceLue;
-    const deja = (piece.payments ?? []).find((x) => x.id === idV);
-    if (deja) {
-      /* UN REJEU : l'argent est sur la pièce ; le rendez-vous le suit s'il ne l'a pas encore. */
-      const s = await suisLeRdv(c.rdv_id, deja, piece.id, resteDeLaPiece(piece), quand.getTime());
-      await ecrisLaCollecte(c.reference, { pose_le: new Date().toISOString() });
-      return { pose: true, honore: s.honore };
-    }
-    const partage = partageConfirme({ resteXof: c.reste_xof, pourboireXof: c.pourboire_xof }, resteDeLaPiece(piece));
-    if (!partage.ok) {
-      await ecrisLaCollecte(c.reference, { a_rapprocher: partage.raison });
-      return { pose: false, honore: false, raison: partage.raison };
-    }
-    const taux = await lesTaux();
-    const frais = fraisDeMtn(c.montant_xof, taux.retenuPct);
-    /* LES 1,6 % PAYÉS PAR LA CLIENTE (20 novembre 2026) : la Maison ne garde à
-       sa charge que ce qu'ils ne couvrent pas. */
-    const fraisAjoutes = Math.max(0, Math.round(Number(c.frais_ajoutes_xof) || 0));
-    const aSaCharge = fraisALaChargeDeLaMaison(frais, fraisAjoutes);
-    const v = { ...versementMtn({ reference: c.reference, montantXof: partage.versementXof, quand, msisdn: c.msisdn, transaction: c.transaction_mtn }), ...(parLeTpe ?? {}) };
-    const trace = traceMtn({ v, reference: c.reference, transaction: c.transaction_mtn, quand, pourboireXof: partage.pourboireXof, fraisXof: frais, msisdn: c.msisdn, fraisAjoutesXof: fraisAjoutes });
-    const neuve = pieceRegleeParMtn(piece, v, partage.pourboireXof, trace);
-    const w = await base(`invoices?id=eq.${enc(piece.id)}${ligne.updated_at ? `&updated_at=eq.${enc(ligne.updated_at)}` : ''}`, {
-      method: 'PATCH', headers: { Prefer: 'return=representation' }, body: JSON.stringify({ data: neuve }),
-    });
-    if (!w.ok) return { pose: false, honore: false, raison: 'ecriture' };
-    /* La pièce a bougé entre la lecture et l'écriture : on relit, on rejuge. */
-    if (!Array.isArray(w.corps) || w.corps.length !== 1) continue;
-    const s = await suisLeRdv(c.rdv_id, v, piece.id, resteDeLaPiece(neuve), quand.getTime());
-    const branche = String(ligne.branch_id ?? c.branch_id ?? '');
-    await laCaisse(branche);
-    if (aSaCharge > 0 && branche) {
-      const d = depenseDesFraisMtn({ reference: c.reference, branchId: branche, fraisXof: aSaCharge, jour: jourDeCotonou(quand), qui: prenomEtInitiale(null, s.nom) });
-      await base('expenses', { method: 'POST', headers: { Prefer: 'resolution=ignore-duplicates,return=minimal' }, body: JSON.stringify({ id: d.id, branch_id: branche, data: d }) });
-    }
-    /* LES FRAIS MTN GARDÉS (21 novembre 2026) : ce que ses 1,6 % laissent
-       après les frais de MTN entre au tiroir, en rubrique à part. */
-    const gardes = fraisMtnGardes(frais, fraisAjoutes);
-    if (gardes > 0 && branche) {
-      const h = entreeDesFraisGardes({ reference: c.reference, branchId: branche, gardesXof: gardes, jour: jourDeCotonou(quand), qui: prenomEtInitiale(null, s.nom), ajoutePct: taux.ajoutePct, retenuPct: taux.retenuPct });
-      await base('entrees_hors_activite', { method: 'POST', headers: { Prefer: 'resolution=ignore-duplicates,return=minimal' }, body: JSON.stringify({ id: h.id, branch_id: branche, data: h }) });
-    }
-    await ecrisLaCollecte(c.reference, { pose_le: new Date().toISOString(), frais_xof: frais });
-    console.log('[collecte-mtn] posé', { reference: c.reference.slice(0, 8), versementXof: partage.versementXof, pourboireXof: partage.pourboireXof });
-    return { pose: true, honore: s.honore };
+  const taux = await lesTaux();
+  const frais = fraisDeMtn(c.montant_xof, taux.retenuPct);
+  /* LES 1,6 % PAYÉS PAR LA CLIENTE (20 novembre 2026) : la Maison ne garde à
+     sa charge que ce qu'ils ne couvrent pas. */
+  const fraisAjoutes = Math.max(0, Math.round(Number(c.frais_ajoutes_xof) || 0));
+  /* LA LIGNE DU VERSEMENT, au montant de la pièce sans les 1,6 % ; la porte
+     y pose elle-même l'identifiant et le montant qu'elle retient. */
+  const v = { ...versementMtn({ reference: c.reference, montantXof: montantPourLaPiece(c), quand, msisdn: c.msisdn, transaction: c.transaction_mtn }), ...(parLeTpe ?? {}) };
+  const trace = traceMtn({ v, reference: c.reference, transaction: c.transaction_mtn, quand, pourboireXof: c.pourboire_xof, fraisXof: frais, msisdn: c.msisdn, fraisAjoutesXof: fraisAjoutes });
+  const issue = issueDeLaPorte(await laPorte(c.piece_id, versementPourLaPorte(c, { ligne: v, trace, quand })));
+
+  /* LA PORTE N'A PAS RÉPONDU (une exception : le verrou de 5 s, le réseau),
+     ou n'a rien jugé (la clé n'est pas celle du service) : rien n'est
+     marqué, le passage de la base retente dans deux minutes. */
+  if (issue.k === 'retente') {
+    console.error('[collecte-mtn] la porte n a pas pose, nouvel essai au prochain passage', { reference: c.reference.slice(0, 8) });
+    return { pose: false, honore: false, raison: 'porte' };
   }
-  return { pose: false, honore: false, raison: 'ecriture' };
+  /* RIEN N'EST POSÉ (plus que son reste et son merci : `registre_requis` ;
+     une pièce annulée ou introuvable) : l'argent reste au registre MTN, « à
+     rapprocher », sa raison écrite. SES FRAIS NE S'ÉCRIVENT PAS ICI (ni la
+     dépense exp-mtn-, ni l'entrée hors-mtn-) : ils s'écriront au rangement,
+     quand la direction posera cet argent (« À ranger », lot L13 des Portes du
+     paiement). */
+  if (issue.k === 'a-rapprocher') {
+    await ecrisLaCollecte(c.reference, { a_rapprocher: issue.raison });
+    console.log('[collecte-mtn] a rapprocher', { reference: c.reference.slice(0, 8), raison: issue.raison });
+    return { pose: false, honore: false, raison: issue.raison };
+  }
+
+  /* POSÉ, OU DÉJÀ POSÉ (un rejeu : `pose_le` n'avait pas pu s'écrire) : le
+     rendez-vous suit sa pièce au montant que la porte a posé (le merci à
+     part), puis la caisse, les frais (leurs identifiants tiennent à la
+     référence : un rejeu ne les double pas, il complète ce qu'une panne
+     aurait laissé), puis `pose_le`. */
+  const posee = { ...v, amountXof: issue.versementXof };
+  const s = await suisLeRdv(c.rdv_id, posee, c.piece_id, issue.resteXof, quand.getTime());
+  const branche = String(premiere(await base(`invoices?id=eq.${enc(c.piece_id)}&select=branch_id&limit=1`))?.branch_id ?? c.branch_id ?? '');
+  await laCaisse(branche);
+  const aSaCharge = fraisALaChargeDeLaMaison(frais, fraisAjoutes);
+  if (aSaCharge > 0 && branche) {
+    const d = depenseDesFraisMtn({ reference: c.reference, branchId: branche, fraisXof: aSaCharge, jour: jourDeCotonou(quand), qui: prenomEtInitiale(null, s.nom) });
+    await base('expenses', { method: 'POST', headers: { Prefer: 'resolution=ignore-duplicates,return=minimal' }, body: JSON.stringify({ id: d.id, branch_id: branche, data: d }) });
+  }
+  /* LES FRAIS MTN GARDÉS (21 novembre 2026) : ce que ses 1,6 % laissent
+     après les frais de MTN entre au tiroir, en rubrique à part. */
+  const gardes = fraisMtnGardes(frais, fraisAjoutes);
+  if (gardes > 0 && branche) {
+    const h = entreeDesFraisGardes({ reference: c.reference, branchId: branche, gardesXof: gardes, jour: jourDeCotonou(quand), qui: prenomEtInitiale(null, s.nom), ajoutePct: taux.ajoutePct, retenuPct: taux.retenuPct });
+    await base('entrees_hors_activite', { method: 'POST', headers: { Prefer: 'resolution=ignore-duplicates,return=minimal' }, body: JSON.stringify({ id: h.id, branch_id: branche, data: h }) });
+  }
+  await ecrisLaCollecte(c.reference, { pose_le: new Date().toISOString(), frais_xof: frais });
+  console.log('[collecte-mtn] posé', { reference: c.reference.slice(0, 8), rejeu: issue.k === 'rejeu', versementXof: issue.versementXof, pourboireXof: issue.k === 'pose' ? issue.pourboireXof : 0 });
+  return { pose: true, honore: s.honore };
 }
 
 /** RELIRE UNE DEMANDE CHEZ MTN. Seul « SUCCESSFUL » vaut reçu, et seul celui
@@ -1284,8 +1396,16 @@ async function demandePourLeRdv(rdv: Ligne, msisdn: unknown, origine: 'lien' | '
   if (!piece) return json({ erreur: 'sans_piece' }, 409);
   const reste = resteDeLaPiece(piece);
   if (reste <= 0) return json({ erreur: 'deja_reglee' }, 409);
-  const vivantes = await base(`collectes_mtn?select=etat,demande_le,rdv_id&rdv_id=eq.${enc(rdv.id)}&etat=in.(demande,attente,sans-reponse)&limit=20`);
-  if (demandeEnCours((Array.isArray(vivantes.corps) ? vivantes.corps : []) as CollecteMtn[], rdv.id, Date.now())) return json({ erreur: 'en_cours' }, 409);
+  /* CE QUI RETIENT LE RENDEZ-VOUS (L07, 3 décembre 2026) : une demande
+     vivante, un règlement reçu que rien ne porte encore (la porte n'a pas
+     répondu), ou reçu ce jour et « à rapprocher » ; une seconde demande la
+     débiterait deux fois. Le registre illisible : rien ne part. */
+  const LUES = 'select=etat,genre,demande_le,repondu_le,rdv_id,pose_le,a_rapprocher';
+  const vivantes = await base(`collectes_mtn?${LUES}&rdv_id=eq.${enc(rdv.id)}&etat=in.(demande,attente,sans-reponse)&limit=20`);
+  const sansPose = await base(`collectes_mtn?${LUES}&rdv_id=eq.${enc(rdv.id)}&etat=eq.recu&genre=eq.reglement&pose_le=is.null&limit=20`);
+  if (!vivantes.ok || !sansPose.ok) return json({ erreur: 'registre' }, 503);
+  const retenue = retenueDuRdv([vivantes.corps, sansPose.corps].flatMap((x) => (Array.isArray(x) ? x : [])) as CollecteMtn[], rdv.id, Date.now());
+  if (retenue) return json({ erreur: retenue }, 409);
   const c = demandeDeReglement({
     reference: crypto.randomUUID(), origine, rdvId: rdv.id, pieceId: piece.id, branchId: rdv.branch_id ?? null,
     msisdn, resteXof: reste, pourboireXof: pourboireLu(corps.pourboireXof, !((Number(piece.tipXof) || 0) > 0)),

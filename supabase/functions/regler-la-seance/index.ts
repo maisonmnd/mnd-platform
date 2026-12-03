@@ -55,6 +55,9 @@ const enClairDuLibelle = (libelle: string, services: readonly { name?: unknown; 
  *                choisi (tipXof), ce qui dépasse encore est « à rapprocher »
  *                au registre. Rejouable : un rejeu ne double rien.
  *   rattraper  — comme lire, sans noter d'ouverture (le Trône s'en sert).
+ *   poser-le-registre — la tâche de la base, toutes les cinq minutes (0280),
+ *                à la seule clé de service : pose ce que le registre a reçu
+ *                d'une page Régler fermée trop tôt (2 décembre 2026).
  *
  * LE FOYER (28 octobre 2026, « le bouton lien de paiement doit mener au
  * bouton Régler pour passer par KkiaPay ») : un jeton posé sur plusieurs
@@ -97,7 +100,12 @@ const enClairDuLibelle = (libelle: string, services: readonly { name?: unknown; 
    de la maison, bloc ⟨la-gamme-en-rayon⟩) ; elle retire ce qu'elle a pris même s'il ne se propose plus. La sortie se fait dans la base. */
 /* 2026-12-01-d : la Gamme au bon moment (audit B7). La lecture de la Gamme rend jusqu'à trois propositions et leur raison
    (bloc ⟨la-gamme-au-bon-moment⟩), notées une fois sur le rendez-vous ; le catalogue commun (sans maison) entre enfin sur l'étagère. */
-const VERSION = '2026-12-01-d';
+/* 2026-12-02-a : la relève du registre (les Portes du paiement, P5). L'action `poser-le-registre`, à la seule clé de service (bloc
+   ⟨cle-du-cron⟩), pose toutes les cinq minutes (0280) un paiement KkiaPay d'une page Régler fermée trop tôt, par les chemins du
+   filet, sans le merci ; toute ligne que l'argent couvre (posée, ou rangée « à rapprocher » : `rangee`) est marquée au
+   registre (`poseLe`) et ne repasse plus. La chance de sa page et le jour de la vérification vivent dans la copie de
+   regler-la-seance-pur.ts. */
+const VERSION = '2026-12-02-a';
 
 const SUPABASE_URL = Deno.env.get('SUPABASE_URL')!;
 const SERVICE_KEY = Deno.env.get('SERVICE_KEY') ?? Deno.env.get('SUPABASE_SERVICE_ROLE_KEY')!;
@@ -454,6 +462,130 @@ export function pageDuFoyer(o: {
     tetes,
     ...(enPreparation ? { enPreparation: true } : {}),
   };
+}
+
+export const LA_CHANCE_DE_SA_PAGE_MS = 90_000;
+
+export const LA_RELEVE_ATTEND_MS = Math.max(2 * 60_000, LA_CHANCE_DE_SA_PAGE_MS);
+
+export const PAIEMENT_EN_VERIFICATION_MS = 24 * 60 * 60_000;
+
+export const PLAFOND_DE_LA_RELEVE = 20;
+
+export type GenreDeLaReference = 'foyer' | 'lien' | 'rdv';
+
+export const PREFIXES_DE_LA_RELEVE: readonly (readonly [GenreDeLaReference, string])[] = [
+  ['foyer', `${PREFIXE_DE_LA_REFERENCE}foyer-`],
+  ['lien', `${PREFIXE_DE_LA_REFERENCE}lien-`],
+  ['rdv', PREFIXE_DE_LA_REFERENCE],
+];
+
+export function genreDeLaReference(reference: unknown): { genre: GenreDeLaReference; cle: string } | null {
+  const r = String(reference ?? '').trim();
+  for (const [genre, prefixe] of PREFIXES_DE_LA_RELEVE) {
+    if (!r.startsWith(prefixe)) continue;
+    const cle = r.slice(prefixe.length);
+    if (genre === 'foyer') return estUnJeton(cle) ? { genre, cle } : null;
+    return cle ? { genre, cle } : null;
+  }
+  return null;
+}
+
+export type LigneDuRegistre = {
+  id: string;
+  data?: {
+    provider?: unknown; status?: unknown; partnerId?: unknown; amountXof?: unknown; at?: unknown;
+    origine?: unknown; poseLe?: unknown; aRapprocherXof?: unknown;
+  } | null;
+  porteXof?: number;
+};
+
+export type LigneAPoser = { id: string; genre: 'foyer' | 'rdv'; cle: string; montantXof: number; recuLe: number };
+
+export type LigneAMarquer = LigneAPoser & { rangee: boolean };
+
+type VersementDuRegistre = { id?: unknown; amountXof?: unknown };
+
+type TraceDuRegistre = { id?: unknown; pourboireXof?: unknown };
+
+export function porteDeLaTransaction(
+  transactionId: string,
+  pieces: readonly ({ payments?: readonly VersementDuRegistre[] | null; reglementsEnLigne?: readonly TraceDuRegistre[] | null } | null | undefined)[],
+  rdvs: readonly ({ payments?: readonly VersementDuRegistre[] | null } | null | undefined)[],
+): number {
+  const tx = String(transactionId ?? '').trim();
+  if (!tx) return 0;
+  const cle = `${PREFIXE_DU_VERSEMENT}${tx}`;
+  const sienne = (id: unknown): boolean => { const s = String(id ?? ''); return s === cle || s.startsWith(`${cle}-`); };
+  const versements = new Map<string, number>();
+  let merci = 0;
+  const lis = (liste: readonly VersementDuRegistre[] | null | undefined) => {
+    for (const v of Array.isArray(liste) ? liste : []) {
+      if (sienne(v?.id) && !versements.has(String(v.id))) versements.set(String(v.id), Math.max(0, Math.round(n(v.amountXof))));
+    }
+  };
+  for (const p of pieces) {
+    lis(p?.payments);
+    for (const t of Array.isArray(p?.reglementsEnLigne) ? p!.reglementsEnLigne! : []) if (sienne(t?.id)) merci += Math.max(0, Math.round(n(t.pourboireXof)));
+  }
+  for (const r of rdvs) lis(r?.payments);
+  return [...versements.values()].reduce((s, x) => s + x, 0) + merci;
+}
+
+function laLigneDeLaReleve(l: LigneDuRegistre, t: number): { ligne: LigneAPoser; porteXof: number; aRapprocherXof: number } | null {
+  const d = l?.data ?? {};
+  const id = String(l?.id ?? '').trim();
+  if (!id) return null;
+  if (String(d.status ?? '') !== 'success' || String(d.provider ?? 'kkiapay') !== 'kkiapay') return null;
+  if (String(d.origine ?? '') === 'tpe') return null;
+  if (String(d.poseLe ?? '').trim()) return null;
+  const g = genreDeLaReference(d.partnerId);
+  /* Le lien d'une pièce n'existe pas encore : classé, il attend son lot. */
+  if (!g || g.genre === 'lien') return null;
+  const recuLe = Date.parse(String(d.at ?? ''));
+  if (!Number.isFinite(recuLe)) return null;
+  if (t - recuLe < LA_RELEVE_ATTEND_MS || t - recuLe >= PAIEMENT_EN_VERIFICATION_MS) return null;
+  const montantXof = Math.round(n(d.amountXof));
+  if (!(montantXof > 0)) return null;
+  return {
+    ligne: { id, genre: g.genre === 'foyer' ? 'foyer' : 'rdv', cle: g.cle, montantXof, recuLe },
+    porteXof: Math.max(0, Math.round(n(l.porteXof))),
+    aRapprocherXof: Math.max(0, Math.round(n(d.aRapprocherXof))),
+  };
+}
+
+function lesPlusRecentes<T extends LigneAPoser>(gardees: T[], plafond: number): T[] {
+  const combien = plafond === Infinity ? gardees.length : Math.max(0, Math.floor(n(plafond)));
+  return gardees.sort((a, b) => b.recuLe - a.recuLe || (a.id < b.id ? -1 : a.id > b.id ? 1 : 0)).slice(0, combien);
+}
+
+export function lignesAPoser(lignes: readonly LigneDuRegistre[], maintenant: Date | number, plafond: number = PLAFOND_DE_LA_RELEVE): LigneAPoser[] {
+  const t = typeof maintenant === 'number' ? maintenant : maintenant.getTime();
+  const gardees: LigneAPoser[] = [];
+  for (const l of lignes) {
+    const x = laLigneDeLaReleve(l, t);
+    if (x && x.porteXof + x.aRapprocherXof < x.ligne.montantXof) gardees.push(x.ligne);
+  }
+  return lesPlusRecentes(gardees, plafond);
+}
+
+export function lignesAMarquer(lignes: readonly LigneDuRegistre[], maintenant: Date | number, plafond: number = PLAFOND_DE_LA_RELEVE): LigneAMarquer[] {
+  const t = typeof maintenant === 'number' ? maintenant : maintenant.getTime();
+  const gardees: LigneAMarquer[] = [];
+  for (const l of lignes) {
+    const x = laLigneDeLaReleve(l, t);
+    if (x && x.porteXof + x.aRapprocherXof >= x.ligne.montantXof) gardees.push({ ...x.ligne, rangee: x.porteXof <= 0 });
+  }
+  return lesPlusRecentes(gardees, plafond);
+}
+
+export function leFoyerEstEntier(rdvs: readonly { id: string; data?: { lienDuFoyer?: { apptIds?: unknown } | null } | null }[]): boolean {
+  if (rdvs.length === 0) return false;
+  const trouves = new Set(rdvs.map((r) => String(r.id)));
+  return rdvs.every((r) => {
+    const noms = r.data?.lienDuFoyer?.apptIds;
+    return Array.isArray(noms) && noms.length === trouves.size && noms.every((x) => trouves.has(String(x)));
+  });
 }
 // ── FIN copie de shared/regler-la-seance-pur.ts
 
@@ -1259,8 +1391,9 @@ function versementPose(p: { payments?: unknown } | null | undefined, id: string)
    lecteur ne posait — le panneau du Trône attendait sans fin, et le
    comptoir pouvait encaisser une seconde fois. La veille pose donc une
    transaction réussie depuis plus de quatre-vingt-dix secondes (sa page a
-   eu sa chance), sans merci : le surplus va « à rapprocher », comme avant. */
-const LA_CHANCE_DE_SA_PAGE_MS = 90_000;
+   eu sa chance), sans merci : le surplus va « à rapprocher », comme avant.
+   `LA_CHANCE_DE_SA_PAGE_MS` vit dans la copie de regler-la-seance-pur.ts
+   depuis le 2 décembre 2026 : la relève du registre attend plus qu'elle. */
 /** Une ligne du registre assez vieille pour être posée par la veille (sans heure : oui). */
 function assezVieux(d: { at?: unknown }, plusVieuxQueMs: number): boolean {
   if (!(plusVieuxQueMs > 0)) return true;
@@ -1269,21 +1402,26 @@ function assezVieux(d: { at?: unknown }, plusVieuxQueMs: number): boolean {
 }
 
 /** LE FILET : les transactions du registre pour ce rendez-vous (posées par
-    kkiapay-webhook quand la page s'est fermée trop tôt), pas encore sur la pièce. */
-async function rattrapeLeRegistre(rdv: Ligne, choix: ChoixDeLaPage = SANS_CHOIX, plusVieuxQueMs = 0): Promise<number> {
+    kkiapay-webhook quand la page s'est fermée trop tôt), pas encore sur la pièce.
+    `releve` (la relève du registre, 2 décembre 2026) : une seule transaction,
+    et la panne qui l'a arrêtée (une pièce verrouillée) se dit. */
+async function rattrapeLeRegistre(rdv: Ligne, choix: ChoixDeLaPage = SANS_CHOIX, plusVieuxQueMs = 0, releve?: LaReleve): Promise<number> {
   const { data } = await admin.from('payments').select('id,data').eq('data->>partnerId', referenceDuRdv(rdv.id)).limit(20);
   let poses = 0;
   for (const row of data ?? []) {
     const d = row.data ?? {};
     if (String(d.status ?? '') !== 'success' || String(d.provider ?? 'kkiapay') !== 'kkiapay') continue;
+    if (releve && String(row.id) !== releve.transactionId) continue;
     if (!assezVieux(d, plusVieuxQueMs)) continue;
     /* Une porte en panne n'empêche pas la page de se lire : la transaction
        reste au registre, et `lire` la dit « en vérification » (relecture A6). */
     try {
+      if (releve) releve.essayee = true;
       const r = await appliquer(rdv, { id: String(row.id), amountXof: Math.round(Number(d.amountXof) || 0), feesXof: Math.round(Number(d.feesXof) || 0), source: d.method }, choix);
       if (r.ok && !r.deja) poses += 1;
     } catch (e) {
       console.error('regler-la-seance : le filet n a pas pose', String(row.id).slice(0, 8), e instanceof Error ? e.message.slice(0, 160) : String(e));
+      if (releve) releve.panne = e instanceof Error ? e.message.slice(0, 160) : String(e);
     }
   }
   return poses;
@@ -1296,8 +1434,8 @@ async function rattrapeLeRegistre(rdv: Ligne, choix: ChoixDeLaPage = SANS_CHOIX,
    (`enVerification`), et la page ne rouvre pas KkiaPay — la Maison vérifie,
    elle ne paie pas deux fois. Après un jour, la page se rouvre : la
    direction a eu le temps de le rapprocher. Une ligne sans heure compte
-   comme fraîche. */
-const PAIEMENT_EN_VERIFICATION_MS = 24 * 60 * 60_000;
+   comme fraîche. `PAIEMENT_EN_VERIFICATION_MS` vit dans la copie de
+   regler-la-seance-pur.ts (2 décembre 2026) : la relève s'arrête au même jour. */
 async function paiementEnVerification(reference: string, portes: (id: string) => boolean): Promise<{ montantXof: number } | null> {
   const { data } = await admin.from('payments').select('id,data').eq('data->>partnerId', reference).limit(20);
   let montant = 0;
@@ -1446,19 +1584,23 @@ async function appliquerAuFoyer(jeton: string, rdvs: Ligne[], t: { id: string; a
   return { ok: true, versementXof: verse, pourboireXof: pourboire, aRapprocherXof: aRapprocher, resteXof: resteDuFoyer, honore: tousHonores };
 }
 
-/** LE FILET DU FOYER : les transactions du registre à sa référence, pas encore posées. */
-async function rattrapeLeFoyer(jeton: string, rdvs: Ligne[], choix: ChoixDeLaPage = SANS_CHOIX, plusVieuxQueMs = 0): Promise<number> {
+/** LE FILET DU FOYER : les transactions du registre à sa référence, pas encore posées.
+    `releve` : comme pour le rendez-vous, une seule transaction, et sa panne dite. */
+async function rattrapeLeFoyer(jeton: string, rdvs: Ligne[], choix: ChoixDeLaPage = SANS_CHOIX, plusVieuxQueMs = 0, releve?: LaReleve): Promise<number> {
   const { data } = await admin.from('payments').select('id,data').eq('data->>partnerId', referenceDuFoyer(jeton)).limit(20);
   let poses = 0;
   for (const row of data ?? []) {
     const d = row.data ?? {};
     if (String(d.status ?? '') !== 'success' || String(d.provider ?? 'kkiapay') !== 'kkiapay') continue;
+    if (releve && String(row.id) !== releve.transactionId) continue;
     if (!assezVieux(d, plusVieuxQueMs)) continue;
     try {
+      if (releve) releve.essayee = true;
       const r = await appliquerAuFoyer(jeton, rdvs, { id: String(row.id), amountXof: Math.round(Number(d.amountXof) || 0), feesXof: Math.round(Number(d.feesXof) || 0), source: d.method }, choix);
       if (r.ok && !r.deja) poses += 1;
     } catch (e) {
       console.error('regler-la-seance : le filet du foyer n a pas pose', String(row.id).slice(0, 8), e instanceof Error ? e.message.slice(0, 160) : String(e));
+      if (releve) releve.panne = e instanceof Error ? e.message.slice(0, 160) : String(e);
     }
   }
   return poses;
@@ -2429,6 +2571,215 @@ async function nouvelles(req: Request, b: any) {
   return json({ error: 'ecriture' }, 409);
 }
 
+/* ══ LA RELÈVE DU REGISTRE — 2 décembre 2026 (les Portes du paiement, P5) ══
+   « La pièce se soldera seule », promettait le panneau KkiaPay du Trône :
+   c'était vrai tant que quelqu'un rouvrait le lien ou le panneau. Sa page
+   Régler fermée trop tôt, personne derrière : le filet de KkiaPay écrivait
+   le registre, et l'argent attendait. Toutes les cinq minutes, la base
+   (0280, pg_cron) appelle `poser-le-registre` avec la clé de service ; la
+   relève choisit ses lignes (`lignesAPoser`, la règle de
+   regler-la-seance-pur.ts) et les pose par les chemins du filet, rien
+   d'autre : `rattrapeLeRegistre` pour un rendez-vous, `rattrapeLeFoyer`
+   pour un foyer entier (un jeton remplacé ne pose rien), toujours sans le
+   merci choisi. La porte de la base (`verse_sur_la_piece`) range le
+   surplus « à rapprocher » ; son règlement le lui rend si sa page revient.
+   TOUTE LIGNE QUE L'ARGENT COUVRE est marquée au registre (`poseLe`,
+   `posePar: 'releve'`, et `rangee: true` quand rien n'est sur une pièce) et
+   ne repasse plus : posée ici, déjà posée par sa page ou le Trône, rangée
+   « à rapprocher » par la porte (ici ou par sa page). La relève ne voit que
+   les pièces que nomme la référence : sans la marque, une ligne dont
+   l'argent est parti ensuite sur la pièce d'un autre rendez-vous (son
+   entrée « à rapprocher » remise à zéro, « À ranger ce soir ») lui
+   paraîtrait neuve. Une ligne couverte en partie, une pièce verrouillée,
+   une porte en panne : rien n'est marqué, la ligne repasse au passage
+   suivant. `aBlanc: true` dit ce qu'elle poserait, sans rien poser. */
+
+/* LA CLÉ COMPARÉE SANS RIEN LAISSER FUIR : copie du bloc de
+   src/shared/cle-du-cron-pur.ts, réécrite par scripts/terminer-copie-serveur.mjs ;
+   scripts/verifie-la-cle-du-cron.mjs la compare. */
+/* ⟨cle-du-cron⟩ */
+/** Deux clés sont-elles la même ? À TEMPS CONSTANT : `===` s'arrête au
+    premier caractère qui diffère, et ce temps-là se mesure de l'extérieur,
+    caractère après caractère. Une clé vide ne vaut jamais : un secret qui
+    n'est pas posé n'ouvre rien. */
+const memeCle = (a: string, b: string): boolean => {
+  const x = new TextEncoder().encode(a);
+  const y = new TextEncoder().encode(b);
+  let diff = x.length ^ y.length;
+  const n = Math.max(x.length, y.length);
+  for (let i = 0; i < n; i += 1) diff |= (x[i] ?? 0) ^ (y[i] ?? 0);
+  return diff === 0 && x.length > 0;
+};
+
+/** Une clé refusée se dit AU JOURNAL de la fonction, en longueurs seules
+    (sb_secret ≈ 40 à 50 signes · legacy eyJ… ≈ 200 et plus · 0 = rien de
+    posé de ce côté-là) : elles suffisent à situer la panne. Jamais dans la
+    réponse : celui qui frappe sans la clé n'a pas à les lire. */
+const noteLeRefus = (porte: string, attendue: string, recue: string): void => {
+  console.error(`${porte} : clé refusée`, { attendueLg: attendue.length, recueLg: recue.length });
+};
+/* ⟨/cle-du-cron⟩ */
+
+const jetonDeLaRequete = (req: Request): string => (req.headers.get('Authorization') ?? '').replace(/^Bearer\s+/i, '').trim();
+/** Les clés de service posées, dans l'ordre où la porte les essaie. */
+const clesDuService = (): string[] => [Deno.env.get('CLE_SERVICE'), Deno.env.get('SERVICE_KEY'), Deno.env.get('SUPABASE_SERVICE_ROLE_KEY')]
+  .map((cle) => (cle ?? '').trim()).filter(Boolean);
+/** La clé de service (la tâche de la base), comparée à temps constant ; jamais une valeur écrite. */
+const parLeService = (req: Request): boolean => {
+  const recu = jetonDeLaRequete(req);
+  if (!recu) return false;
+  return clesDuService().some((cle) => memeCle(recu, cle));
+};
+
+/** CE QUI EST ARRIVÉ À UNE TRANSACTION DE LA RELÈVE dans le filet : relue, et la panne qui l'a arrêtée. */
+type LaReleve = { transactionId: string; essayee?: boolean; panne?: string };
+
+/** Les lignes d'une table dont la colonne vaut une de ces valeurs, cinquante par lecture. */
+async function lesLignesOu<T>(table: string, colonne: string, valeurs: readonly string[], champs: string): Promise<T[]> {
+  const uniques = [...new Set(valeurs.map(String))].filter(Boolean);
+  const lues: T[] = [];
+  for (let i = 0; i < uniques.length; i += 50) {
+    const { data, error } = await admin.from(table).select(champs).in(colonne, uniques.slice(i, i + 50));
+    if (error) throw new Error(error.message);
+    lues.push(...((data ?? []) as T[]));
+  }
+  return lues;
+}
+
+/** CE QUE PORTENT DÉJÀ LES PIÈCES ET LES RENDEZ-VOUS de ces lignes, par
+    transaction (`porteDeLaTransaction`) : trois lectures, quel que soit leur nombre. */
+async function ceQuiEstPorte(lignes: readonly LigneAPoser[]): Promise<Map<string, number>> {
+  const parId = await lesLignesOu<Ligne>('appointments', 'id', lignes.filter((l) => l.genre === 'rdv').map((l) => l.cle), 'id,branch_id,data');
+  const duFoyer = await lesLignesOu<Ligne>('appointments', 'data->lienDuFoyer->>jeton', lignes.filter((l) => l.genre === 'foyer').map((l) => l.cle), 'id,branch_id,data');
+  const pieces = await lesLignesOu<{ id: string; data: any }>('invoices', 'data->>apptId',
+    [...lignes.filter((l) => l.genre === 'rdv').map((l) => l.cle), ...duFoyer.map((r) => r.id)], 'id,data');
+  const porte = new Map<string, number>();
+  for (const l of lignes) {
+    const rdvs = l.genre === 'rdv' ? parId.filter((r) => r.id === l.cle) : duFoyer.filter((r) => String(r.data?.lienDuFoyer?.jeton ?? '') === l.cle);
+    const ids = new Set(l.genre === 'rdv' ? [l.cle] : rdvs.map((r) => r.id));
+    const siennes = pieces.filter((p) => ids.has(String(p.data?.apptId ?? '')));
+    porte.set(l.id, porteDeLaTransaction(l.id, siennes.map((p) => p.data), rdvs.map((r) => r.data)));
+  }
+  return porte;
+}
+
+/** LA MARQUE AU REGISTRE : `poseLe` et `posePar`, et `rangee` quand rien
+    n'est sur une pièce ; sous condition (la ligne relue, rien d'autre de
+    `data` ne bouge) ; une ligne qui bouge se relit. Une marque déjà là
+    (un autre chemin l'a posée) reste telle quelle. Rend vrai quand la
+    ligne porte la marque. */
+async function marqueLaLigne(transactionId: string, le: string, rangee: boolean): Promise<boolean> {
+  for (let essai = 0; essai < 3; essai++) {
+    const { data: ligne, error } = await admin.from('payments').select('id,data,updated_at').eq('id', transactionId).maybeSingle();
+    if (error) throw new Error(error.message);
+    if (!ligne) return false;
+    if (String(ligne.data?.poseLe ?? '').trim()) return true;
+    let q = admin.from('payments').update({ data: { ...(ligne.data ?? {}), poseLe: le, posePar: 'releve', ...(rangee ? { rangee: true } : {}) } }).eq('id', transactionId);
+    if (ligne.updated_at) q = q.eq('updated_at', ligne.updated_at);
+    const { data: ecrites, error: refus } = await q.select('id');
+    if (refus) throw new Error(refus.message);
+    if ((ecrites ?? []).length) return true;
+  }
+  return false;
+}
+
+/** La marque, sans faire tomber le passage : une marque qui ne prend pas
+    se dit au journal, et la ligne repassera. */
+async function marqueSansTomber(transactionId: string, le: string, rangee: boolean): Promise<boolean> {
+  try {
+    return await marqueLaLigne(transactionId, le, rangee);
+  } catch (e) {
+    console.error('regler-la-seance : la marque de la releve n a pas pris', transactionId.slice(0, 8), e instanceof Error ? e.message.slice(0, 160) : String(e));
+    return false;
+  }
+}
+
+async function poserLeRegistre(req: Request, b: any) {
+  if (!parLeService(req)) {
+    noteLeRefus('regler-la-seance', clesDuService()[0] ?? '', jetonDeLaRequete(req));
+    return json({ ok: false, error: 'reserve' }, 401);
+  }
+  const maintenant = Date.now();
+  /* Le registre d'un jour (et une heure de marge : `updated_at` suit la dernière écriture, jamais avant l'arrivée). */
+  const depuis = new Date(maintenant - PAIEMENT_EN_VERIFICATION_MS - 60 * 60_000).toISOString();
+  const { data: lues, error } = await admin.from('payments').select('id,data')
+    .like('data->>partnerId', `${PREFIXE_DE_LA_REFERENCE}%`).gte('updated_at', depuis).order('updated_at', { ascending: false }).limit(500);
+  if (error) throw new Error(error.message);
+  const lignes = (lues ?? []) as LigneDuRegistre[];
+  /* Ce que les pièces portent déjà, lu pour TOUTES les lignes en lice (à
+     poser et déjà couvertes, autant qu'on le sait sans lui), AVANT le
+     plafond : une transaction posée par sa page ne prend jamais la place
+     d'une neuve, et une ligne couverte se marque avec ce qui la couvre. */
+  const enLice = [...lignesAPoser(lignes, maintenant, Infinity), ...lignesAMarquer(lignes, maintenant, Infinity)];
+  const porte = enLice.length ? await ceQuiEstPorte(enLice) : new Map<string, number>();
+  const avecCeQuiEstPorte = lignes.map((l) => ({ ...l, porteXof: porte.get(String(l.id)) ?? 0 }));
+  const aPoser = lignesAPoser(avecCeQuiEstPorte, maintenant);
+  const aMarquer = lignesAMarquer(avecCeQuiEstPorte, maintenant);
+  if (b?.aBlanc === true) {
+    return json({
+      ok: true, aBlanc: true, vues: aPoser.length, posees: 0, rangees: 0, marquees: 0, ignorees: 0, erreurs: 0, aMarquer: aMarquer.length,
+      lignes: aPoser.map((l) => ({ transaction: l.id.slice(0, 8), genre: l.genre, montantXof: l.montantXof, depuisMin: Math.round((maintenant - l.recuLe) / 60_000) })),
+    });
+  }
+
+  let ignorees = 0;
+  let erreurs = 0;
+  const relues: LigneAPoser[] = [];
+  for (const l of aPoser) {
+    const releve: LaReleve = { transactionId: l.id };
+    try {
+      if (l.genre === 'foyer') {
+        const rdvs = await lesRdvsDuFoyer(l.cle);
+        /* Un jeton remplacé (la liste du foyer a changé) : rien ne se pose, la ligne attend la liste du soir. */
+        if (!leFoyerEstEntier(rdvs)) { ignorees += 1; continue; }
+        await rattrapeLeFoyer(l.cle, rdvs, SANS_CHOIX, LA_RELEVE_ATTEND_MS, releve);
+      } else {
+        const { data: rdv, error: lecture } = await admin.from('appointments').select('id,branch_id,data').eq('id', l.cle).maybeSingle();
+        if (lecture) throw new Error(lecture.message);
+        if (!rdv) { ignorees += 1; continue; }
+        await rattrapeLeRegistre(rdv as Ligne, SANS_CHOIX, LA_RELEVE_ATTEND_MS, releve);
+      }
+    } catch (e) {
+      releve.panne = e instanceof Error ? e.message.slice(0, 160) : String(e);
+      console.error('regler-la-seance : la releve n a pas pose', l.id.slice(0, 8), releve.panne);
+    }
+    if (releve.panne) { erreurs += 1; continue; }
+    if (!releve.essayee) { ignorees += 1; continue; }
+    relues.push(l);
+  }
+
+  /* LA MARQUE SUIT CE QUI COUVRE LA LIGNE, relu après le passage : posée
+     ici, rejouée (déjà posée par un autre), rangée en partie et posée pour
+     le reste — ou tout « à rapprocher », rien sur une pièce (`rangee`) :
+     marquée aussi, sinon une entrée remise à zéro plus tard la ferait
+     reposer ici. Rien de couvert, ou en partie : elle repassera. */
+  let posees = 0;
+  let rangees = 0;
+  const le = new Date().toISOString();
+  if (relues.length) {
+    const apres = await ceQuiEstPorte(relues);
+    const registre = await lesLignesOu<{ id: string; data: any }>('payments', 'id', relues.map((l) => l.id), 'id,data');
+    for (const l of relues) {
+      const porteXof = apres.get(l.id) ?? 0;
+      const aRapprocherXof = Math.max(0, Math.round(Number(registre.find((r) => r.id === l.id)?.data?.aRapprocherXof) || 0));
+      if (porteXof + aRapprocherXof < l.montantXof) { ignorees += 1; continue; }
+      const rangee = porteXof <= 0;
+      if (!(await marqueSansTomber(l.id, le, rangee))) erreurs += 1;
+      else if (rangee) rangees += 1;
+      else posees += 1;
+    }
+  }
+
+  /* LES LIGNES DÉJÀ COUVERTES AVANT LE PASSAGE, marquées sans rien poser :
+     posées par leur page ou le Trône, rangées « à rapprocher » par la porte. */
+  let marquees = 0;
+  for (const l of aMarquer) {
+    if (await marqueSansTomber(l.id, le, l.rangee)) marquees += 1;
+    else erreurs += 1;
+  }
+  return json({ ok: true, vues: aPoser.length, posees, rangees, marquees, ignorees, erreurs });
+}
+
 Deno.serve(async (req) => {
   if (req.method === 'OPTIONS') return new Response('ok', { headers: CORS });
   if (req.method === 'GET') {
@@ -2451,6 +2802,7 @@ Deno.serve(async (req) => {
     if (b.action === 'prochain') return await prochain(req, b);
     if (b.action === 'gamme') return await gamme(req, b);
     if (b.action === 'nouvelles') return await nouvelles(req, b);
+    if (b.action === 'poser-le-registre') return await poserLeRegistre(req, b);
     return json({ error: 'action' }, 400);
   } catch (e) {
     return json({ error: e instanceof Error ? e.message : String(e) }, 500);

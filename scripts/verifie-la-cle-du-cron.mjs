@@ -89,6 +89,8 @@ const DIRECTES = {
   'demande-submit': 'refuse',
   /* L'équipe du matin (21 novembre 2026) : le cron et le webhook par la clé service ; sans clé ni session, le refus noté. */
   'equipe-du-matin': 'refuse',
+  /* La relève du registre (2 décembre 2026) : la tâche de la base pose ce qu'une page Régler fermée trop tôt n'a pas posé ; sans la clé service, le refus noté. */
+  'regler-la-seance': 'refuse',
   'cloture-du-jour': 'reconnait',
   'modeles-meta': 'reconnait',
   'push-notify': 'reconnait',

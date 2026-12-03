@@ -212,7 +212,8 @@ dit('FedaPay : une erreur 5xx ou une fonction injoignable est une panne, un refu
 const mtn = sansCommentaires('src/apps/trone/routes/clients/PayerParMtnAuTrone.tsx');
 dit('MTN : indisponible ou muet est une panne, ferme se dit ferme ; une demande partie retient la part', [true, true, true, true],
   [mtn.includes("const PANNES_MTN = new Set(['indisponible', SANS_SERVEUR]);"), mtn.includes('if (PANNES_MTN.has(code)) onPanne?.();'), mtn.includes("if (code === 'fermee') onFerme?.();"),
-    mtn.includes("const occupeLa = etat.k === 'piece' || etat.k === 'envoi' || etat.k === 'attente' || etat.k === 'delai' || etat.k === 'recu';")]);
+    /* L07 (2 et 3 décembre 2026) : un MTN « à rapprocher », ou reçu et pas encore posé (« à poser »), retient aussi la part. */
+    mtn.includes("const occupeLa = etat.k === 'piece' || etat.k === 'envoi' || etat.k === 'attente' || etat.k === 'a-poser' || etat.k === 'delai' || etat.k === 'recu' || etat.k === 'a-rapprocher';")]);
 const sante = sansCommentaires('src/apps/trone/routes/clients/sante-des-moyens.ts');
 dit('la sante : les deux fonctions relues sans argent (GET), chaque minute, ecran visible, une lecture a la fois', [true, true, true, true],
   [sante.includes("supabase.functions.invoke(nom, { method: 'GET' })"), sante.includes("if (document.visibilityState === 'visible') void relisLaSante(); }, RELECTURE_DE_LA_SANTE_MS);"),

@@ -24,6 +24,10 @@ export const NOMS = [
   'n', 'netDeLaLigne', 'totalDeLaPiece', 'regleDeLaPiece', 'resteDeLaPiece', 'laPieceDuRdv', 'EtatDuLien', 'etatDuLien',
   'partageDuPaiement', 'moyenDit', 'versementEnLigne', 'dejaInscrit', 'pieceReglee', 'rdvRegle', 'prenomDe', 'maitreDit',
   'lignesDites', 'pageDuLien', 'repartitionDuFoyer', 'idDuVersementDuFoyer', 'jourCourtDit', 'TeteDuFoyer', 'pageDuFoyer',
+  /* La relève du registre (2 décembre 2026, les Portes du paiement, P5). */
+  'LA_CHANCE_DE_SA_PAGE_MS', 'LA_RELEVE_ATTEND_MS', 'PAIEMENT_EN_VERIFICATION_MS', 'PLAFOND_DE_LA_RELEVE', 'GenreDeLaReference',
+  'PREFIXES_DE_LA_RELEVE', 'genreDeLaReference', 'LigneDuRegistre', 'LigneAPoser', 'LigneAMarquer', 'VersementDuRegistre', 'TraceDuRegistre',
+  'porteDeLaTransaction', 'laLigneDeLaReleve', 'lesPlusRecentes', 'lignesAPoser', 'lignesAMarquer', 'leFoyerEstEntier',
 ];
 
 const TETE = /^(?:export )?(?:type|const|function|async function) ([A-Za-z_][\w]*)/;

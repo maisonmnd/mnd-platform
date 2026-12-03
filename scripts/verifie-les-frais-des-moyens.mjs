@@ -45,7 +45,7 @@ const PANNES = [
   ['la demande ignore le taux lu', MTNPUR, '  const fraisAjoutes = fraisAjoutesMtn(reste + pourboire, o.tauxAjoutePct);', '  const fraisAjoutes = fraisAjoutesMtn(reste + pourboire);'],
   ['la fonction ne passe pas le taux a la demande', SRV, '    tauxAjoutePct: (await lesTaux()).ajoutePct,\n', ''],
   ['le GET ne dit pas le taux', SRV, ", fraisAjoutesPct: (await lesTaux()).ajoutePct }); // la santé", ' }); // la santé'],
-  ['la pose garde 1,2 %', SRV, '    const frais = fraisDeMtn(c.montant_xof, taux.retenuPct);', '    const frais = fraisDeMtn(c.montant_xof);'],
+  ['la pose garde 1,2 %', SRV, '  const frais = fraisDeMtn(c.montant_xof, taux.retenuPct);', '  const frais = fraisDeMtn(c.montant_xof);'],
   /* Les ecrans */
   ['la carte au terminal garde 2,3 %', ACTIONS, 'fraisDeCarteXof(montantDe(pt), tauxCarte)', 'fraisDeCarteXof(montantDe(pt))'],
   ['une phrase du choix sans les taux', ACTIONS, 'enDevise: fxOn, aLaMain: p.aLaMain, kkiapay: etatKkiapay, taux: tauxDesPhrases,', 'enDevise: fxOn, aLaMain: p.aLaMain, kkiapay: etatKkiapay,'],

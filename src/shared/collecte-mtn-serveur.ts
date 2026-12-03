@@ -18,7 +18,11 @@ export type ReponseCollecte = {
   version?: string;
   rdvs?: RdvAuComptoir[];
   reference?: string;
-  etat?: 'attente' | 'recu' | 'refuse';
+  /** `a-rapprocher` (collecte-mtn 2026-12-02-a) : MTN a reçu l'argent, mais rien
+      n'est posé sur sa séance (réglée, baissée ou annulée entre-temps).
+      `a-poser` : MTN a reçu l'argent, la Maison le pose encore (la porte n'a
+      pas encore répondu) ; « recu » seulement une fois posé. */
+  etat?: 'attente' | 'recu' | 'refuse' | 'a-rapprocher' | 'a-poser';
   montantXof?: number;
   raison?: string;
   honore?: boolean;

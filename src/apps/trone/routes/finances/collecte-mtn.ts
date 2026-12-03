@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { supabase } from '../../../../shared/supabase';
-import { estVivante, type CollecteMtn } from '../../../../shared/collecte-mtn-pur';
+import { estVivante, type CollecteMtn, type EtatPourLaPage } from '../../../../shared/collecte-mtn-pur';
 
 /* ══ LE COMPTE DE COLLECTE MTN, CE QUE LE TRÔNE DEMANDE AU SERVEUR ══════
    11 novembre 2026, maquette « Régler par MTN, QR » (AdAaYXGStQetsXHFkZzUW5).
@@ -54,7 +54,8 @@ export const essaieLeCompteDeCollecte = (numero: string) => appelleLaCollecte<Es
 
 /* ══ LOT B : L'ESSAI DE 100 F, L'INTERRUPTEUR, LES RÈGLEMENTS DU JOUR ══ */
 
-export type ReponseDeLaDemande = { reference?: string; etat?: 'attente' | 'recu' | 'refuse'; montantXof?: number; raison?: string; erreur?: string };
+/** `a-rapprocher` (collecte-mtn 2026-12-02-a) : reçu par MTN, mais la porte n'a rien posé sur la pièce. */
+export type ReponseDeLaDemande = { reference?: string; etat?: EtatPourLaPage; montantXof?: number; raison?: string; erreur?: string };
 
 /** L'ESSAI DE 100 F depuis le numéro de la direction (500 F au plus) : une
     vraie demande MTN, qu'elle valide elle-même sur son téléphone. */

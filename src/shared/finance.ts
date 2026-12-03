@@ -2165,6 +2165,16 @@ export type Payment = {
   cibleVisee?: string;
   /** Le TPE KkiaPay (`kkiapay-tpe`, 22 novembre 2026). */
   origine?: string;
+  /** LA RELÈVE DU REGISTRE (2 décembre 2026, 0280) : l'instant où la tâche
+      de la base a trouvé cette transaction couverte (posée par elle ou déjà
+      posée sur ses pièces, ou rangée « à rapprocher »), et qui l'a marquée
+      (`releve`). Écrit par le serveur seul ; une ligne marquée ne repasse
+      plus. Tout chemin qui déplace l'argent d'une ligne du registre la
+      marque aussi, sans quoi la relève la reposerait sur sa pièce d'origine. */
+  poseLe?: string;
+  posePar?: string;
+  /** Marquée sans rien sur une pièce : tout était « à rapprocher ». */
+  rangee?: boolean;
 };
 export const paymentsStore = createStore<Payment[]>('mnd_payments', []);
 export const usePayments = () => useStore(paymentsStore);

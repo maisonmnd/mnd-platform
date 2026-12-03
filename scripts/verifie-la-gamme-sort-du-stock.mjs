@@ -73,7 +73,7 @@ const PANNES = [
   { nom: 'elle ne peut plus retirer ce qui ne se propose plus', fichier: REG, avant: "(geste === 'retirer' && voulu ? { id: voulu, nom: '', xof: 0 } : undefined);", apres: "undefined;" },
   { nom: 'un journal illisible fait tomber la page', fichier: REG, avant: '  } catch {\n    return { fiches: [], mouvements: [] };\n  }', apres: '  } catch (e) {\n    throw e;\n  }' },
   { nom: 'le bloc recopie a derive', fichier: REG, avant: "export const SEUIL_DE_LA_GAMME_SANS_FICHE = 3;", apres: "export const SEUIL_DE_LA_GAMME_SANS_FICHE = 2;" },
-  { nom: 'la version de regler-la-seance ne bouge pas', fichier: REG, avant: "const VERSION = '2026-12-01-d';", apres: "const VERSION = '2026-12-01-b';" },
+  { nom: 'la version de regler-la-seance ne bouge pas', fichier: REG, avant: "const VERSION = '2026-12-02-a';", apres: "const VERSION = '2026-12-01-b';" },
   { nom: 'le Conseil du matin ne lit plus la Gamme', fichier: SERVEUR, avant: '    gammeEnRayon,\n    lacunes:', apres: '    lacunes:' },
   { nom: 'la page du matin oublie la Gamme', fichier: CONSEIL, avant: '  if (gamme) points.push({ rang: 5, ton: gamme.ton, texte: gamme.texte });', apres: '' },
 ];

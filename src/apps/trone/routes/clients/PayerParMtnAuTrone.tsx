@@ -13,7 +13,14 @@ import { tauxDe, tauxDit } from '../../../../shared/frais-des-moyens-pur';
    serveur, la cliente valide avec son code secret, et l'argent se pose sur
    la pièce à la réponse de MTN, caisse « MTN Collection ». Le Trône
    n'écrit rien lui-même : il émet la pièce si elle manque, attend qu'elle
-   soit au serveur, puis relit MTN jusqu'à la réponse. */
+   soit au serveur, puis relit MTN jusqu'à la réponse.
+   L'ARGENT REÇU QUE LA PORTE N'A PAS POSÉ (Portes du paiement, L07,
+   2 décembre 2026) : la pièce avait été réglée ou baissée au comptoir
+   entre-temps, ou annulée. Le Trône ne dit plus « soldée » : « à
+   rapprocher », et la direction le range (Finances › MTN MoMo).
+   REÇU, PAS ENCORE POSÉ (3 décembre 2026) : la porte n'a pas encore répondu
+   (la base retente toutes les deux minutes). Le Trône relit, dit « reçu par
+   MTN, la Maison le pose », et ne propose jamais de renvoyer la demande. */
 
 type Etat =
   | { k: 'pret' }
@@ -21,6 +28,9 @@ type Etat =
   | { k: 'envoi' }
   | { k: 'attente'; reference: string; montantXof: number }
   | { k: 'recu'; montantXof: number }
+  | { k: 'a-rapprocher'; montantXof: number }
+  /* Reçu par MTN, rien de posé encore : `longtemps` après la dernière relecture. */
+  | { k: 'a-poser'; reference: string; montantXof: number; longtemps: boolean }
   | { k: 'refuse'; dit: string }
   | { k: 'delai'; reference: string }
   | { k: 'erreur'; dit: string };
@@ -31,7 +41,8 @@ const ERREURS: Record<string, string> = {
   numero: 'Ce numéro ne se lit pas : dix chiffres, commençant par 01.',
   annule: 'Ce rendez-vous est annulé.',
   deja_reglee: 'Cette séance est déjà réglée.',
-  en_cours: 'Une demande MTN attend déjà sa validation pour ce rendez-vous.',
+  en_cours: 'Une demande MTN est déjà en cours pour ce rendez-vous : en attente de sa validation, ou reçue par MTN et en train de se poser.',
+  a_rapprocher: 'Un paiement MTN reçu aujourd’hui pour ce rendez-vous attend d’être rapproché (Finances › MTN MoMo) : pas de seconde demande MTN.',
   personnel: 'Votre session ne permet pas d’envoyer la demande. Reconnectez-vous au Trône.',
   introuvable: 'Le rendez-vous n’est pas encore au serveur. Réessayez dans un instant.',
   trop: 'Trop de demandes d’un coup. Patientez une minute.',
@@ -75,7 +86,7 @@ export function PayerParMtnAuTrone({ rdvId, telephone, resteXof, pourboireXof, c
   const [etat, setEtat] = useState<Etat>({ k: 'pret' });
   const vivant = useRef(true);
   useEffect(() => () => { vivant.current = false; }, []);
-  const occupeLa = etat.k === 'piece' || etat.k === 'envoi' || etat.k === 'attente' || etat.k === 'delai' || etat.k === 'recu';
+  const occupeLa = etat.k === 'piece' || etat.k === 'envoi' || etat.k === 'attente' || etat.k === 'a-poser' || etat.k === 'delai' || etat.k === 'recu' || etat.k === 'a-rapprocher';
   useEffect(() => { onOccupe?.(occupeLa); /* eslint-disable-next-line react-hooks/exhaustive-deps */ }, [occupeLa]);
 
   const lu = msisdnDe(numero);
@@ -89,14 +100,19 @@ export function PayerParMtnAuTrone({ rdvId, telephone, resteXof, pourboireXof, c
   const total = resteXof + Math.max(0, pourboireXof) + frais;
 
   const relis = async (reference: string) => {
+    let aPoserXof: number | null = null;
     for (let i = 0; i < RELECTURES && vivant.current; i++) {
       await new Promise((ok) => window.setTimeout(ok, RELECTURE_MS));
       const s = await statutDeLaCollecte(reference);
       if (!vivant.current) return;
       if (s.etat === 'recu') { setEtat({ k: 'recu', montantXof: s.montantXof ?? total }); return; }
+      if (s.etat === 'a-rapprocher') { setEtat({ k: 'a-rapprocher', montantXof: s.montantXof ?? total }); return; }
       if (s.etat === 'refuse') { setEtat({ k: 'refuse', dit: raisonDiteALaCliente(s.raison) }); return; }
+      /* Reçu par MTN, pas encore posé : on relit encore, sans rien proposer de renvoyer. */
+      if (s.etat === 'a-poser') { aPoserXof = s.montantXof ?? total; setEtat({ k: 'a-poser', reference, montantXof: aPoserXof, longtemps: false }); }
     }
-    if (vivant.current) setEtat({ k: 'delai', reference });
+    if (!vivant.current) return;
+    setEtat(aPoserXof !== null ? { k: 'a-poser', reference, montantXof: aPoserXof, longtemps: true } : { k: 'delai', reference });
   };
 
   const envoie = async () => {
@@ -136,6 +152,30 @@ export function PayerParMtnAuTrone({ rdvId, telephone, resteXof, pourboireXof, c
       <div style={BLOC} role="status">
         <span>Réglé par MTN · {fmtMoney(etat.montantXof, currency)} → caisse « MTN Collection ». La pièce est soldée, rien d’autre à encaisser.</span>
         <Button variant="copper" onClick={onRegle}>Fermer</Button>
+      </div>
+    );
+  }
+  if (etat.k === 'a-rapprocher') {
+    return (
+      <div style={BLOC} role="alert">
+        <span>Reçu par MTN · {fmtMoney(etat.montantXof, currency)}, mais rien n’est posé sur la pièce : elle avait été réglée, baissée ou annulée entre-temps. L’argent est à rapprocher (Finances › MTN MoMo). N’encaissez pas une seconde fois sans avoir vérifié.</span>
+        <Button variant="copper" onClick={onRegle}>Fermer</Button>
+      </div>
+    );
+  }
+  if (etat.k === 'a-poser') {
+    const { reference, montantXof } = etat;
+    return (
+      <div style={BLOC} role={etat.longtemps ? 'alert' : 'status'} aria-live="polite">
+        {etat.longtemps
+          ? <span>Reçu par MTN · {fmtMoney(montantXof, currency)}, pas encore posé sur la pièce. N’encaissez rien d’autre et ne renvoyez pas de demande : la base réessaie toutes les deux minutes, et la direction le voit dans Finances › MTN MoMo.</span>
+          : <span>Reçu par MTN · {fmtMoney(montantXof, currency)}. La Maison le pose sur la pièce, un instant… N’encaissez rien d’autre.</span>}
+        {etat.longtemps && (
+          <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
+            <Button variant="copper" onClick={() => { setEtat({ k: 'a-poser', reference, montantXof, longtemps: false }); void relis(reference); }}>Relire</Button>
+            <Button variant="ghost-invert" onClick={onRegle}>Fermer</Button>
+          </div>
+        )}
       </div>
     );
   }

@@ -32,6 +32,7 @@ const DIT: Record<string, string> = {
   indisponible: 'MTN ne répond pas pour l’instant. Réessayez dans un moment, ou réglez à l’accueil.',
   numero: 'Ce numéro ne se lit pas : dix chiffres, commençant par 01.',
   en_cours: 'Une demande MTN est déjà partie pour cette séance : validez-la sur votre téléphone (composez *880# si rien ne s’affiche), ou réessayez dans trois minutes.',
+  a_rapprocher: 'MTN a déjà reçu un paiement pour cette séance aujourd’hui : la Maison le rattache. Ne réglez pas une seconde fois ; l’accueil vous le confirme.',
   deja_reglee: 'Cette séance est déjà réglée. Merci.',
   sans_piece: 'Votre montant n’est pas encore prêt : l’équipe le prépare. Réessayez dans un instant.',
   introuvable: 'Ce rendez-vous n’est plus là. Retapez votre numéro, ou demandez à l’accueil.',
@@ -47,9 +48,40 @@ type Demande =
   | { k: 'envoi' }
   | { k: 'attente'; reference: string; montantXof: number }
   | { k: 'recu'; montantXof: number; honore: boolean }
+  /* MTN a reçu son argent, mais rien n'est posé sur sa séance (Portes du
+     paiement, L07, 2 décembre 2026) : la page ne dit pas « réglé », et ne
+     la laisse pas payer une seconde fois. */
+  | { k: 'a-rapprocher'; montantXof: number }
+  /* MTN a reçu son argent, la Maison le pose encore sur sa séance (la porte
+     n'a pas encore répondu ; 3 décembre 2026) : la page relit, sans dire
+     « réglé » ni proposer de recommencer. `longtemps` : après la dernière
+     relecture. */
+  | { k: 'a-poser'; montantXof: number; longtemps: boolean }
   | { k: 'refuse'; raison: string }
   | { k: 'delai'; montantXof: number }
   | { k: 'erreur'; dit: string };
+
+/** Reçu par MTN, pas encore posé sur sa séance : ce qu'elle lit. */
+function APoser({ montantXof, longtemps }: { montantXof: number; longtemps: boolean }) {
+  return (
+    <div className="rg-mtn-ok" role="status" aria-live="polite">
+      <strong>MTN a bien reçu {francs(montantXof)}.</strong>
+      <span>{longtemps
+        ? 'La Maison le pose sur votre séance. Ne réglez pas une seconde fois ; l’accueil vous le confirme.'
+        : 'La Maison le pose sur votre séance, un instant…'}</span>
+    </div>
+  );
+}
+
+/** Reçu par MTN, rien de posé : ce qu'elle lit, sur le lien comme au comptoir. */
+function ARapprocher({ montantXof }: { montantXof: number }) {
+  return (
+    <div className="rg-mtn-ok" role="status">
+      <strong>MTN a bien reçu {francs(montantXof)}.</strong>
+      <span>Votre séance avait changé entre-temps : la Maison rattache cet argent à votre rendez-vous. Ne réglez pas une seconde fois ; l’accueil vous le confirme.</span>
+    </div>
+  );
+}
 
 /** LA DEMANDE ET SON ATTENTE : la page relit MTN (par la fonction) toutes
     les quatre secondes, trois minutes au plus. */
@@ -58,14 +90,19 @@ function useDemandeMtn(): { d: Demande; lance: (envoi: () => Promise<ReponseColl
   const vivant = useRef(true);
   useEffect(() => () => { vivant.current = false; }, []);
   const suis = useCallback(async (reference: string, montantXof: number) => {
+    let aPoserXof: number | null = null;
     for (let i = 0; i < ATTENTE_MTN_LECTURES && vivant.current; i++) {
       await new Promise((r) => window.setTimeout(r, ATTENTE_MTN_MS));
       const s = await statutDeLaDemande(reference);
       if (!vivant.current) return;
       if (s.etat === 'recu') { setD({ k: 'recu', montantXof: s.montantXof ?? montantXof, honore: s.honore === true }); return; }
+      if (s.etat === 'a-rapprocher') { setD({ k: 'a-rapprocher', montantXof: s.montantXof ?? montantXof }); return; }
       if (s.etat === 'refuse') { setD({ k: 'refuse', raison: s.raison ?? 'MTN n’a pas dit pourquoi' }); return; }
+      /* Reçu par MTN, pas encore posé : on relit encore. */
+      if (s.etat === 'a-poser') { aPoserXof = s.montantXof ?? montantXof; setD({ k: 'a-poser', montantXof: aPoserXof, longtemps: false }); }
     }
-    if (vivant.current) setD({ k: 'delai', montantXof });
+    if (!vivant.current) return;
+    setD(aPoserXof !== null ? { k: 'a-poser', montantXof: aPoserXof, longtemps: true } : { k: 'delai', montantXof });
   }, []);
   const lance = useCallback(async (envoi: () => Promise<ReponseCollecte>) => {
     setD({ k: 'envoi' });
@@ -74,7 +111,8 @@ function useDemandeMtn(): { d: Demande; lance: (envoi: () => Promise<ReponseColl
     if (!r.ok || !r.reference) { setD({ k: 'erreur', dit: ditLErreur(r.erreur) }); return; }
     if (r.etat === 'refuse') { setD({ k: 'refuse', raison: r.raison ?? 'MTN n’a pas dit pourquoi' }); return; }
     if (r.etat === 'recu') { setD({ k: 'recu', montantXof: r.montantXof ?? 0, honore: r.honore === true }); return; }
-    setD({ k: 'attente', reference: r.reference, montantXof: r.montantXof ?? 0 });
+    if (r.etat === 'a-rapprocher') { setD({ k: 'a-rapprocher', montantXof: r.montantXof ?? 0 }); return; }
+    setD(r.etat === 'a-poser' ? { k: 'a-poser', montantXof: r.montantXof ?? 0, longtemps: false } : { k: 'attente', reference: r.reference, montantXof: r.montantXof ?? 0 });
     void suis(r.reference, r.montantXof ?? 0);
   }, [suis]);
   return { d, lance, remet: () => setD({ k: 'repos' }) };
@@ -134,7 +172,8 @@ export function PayerParMtn({ jeton, totalXof, pourboireXof, onOccupe, onRegle, 
   /* LE TAUX DU SERVEUR (22 novembre 2026) : celui que la demande portera. */
   const [tauxMtn, setTauxMtn] = useState(TAUX_AJOUTE_MTN_PCT);
   useEffect(() => { let v = true; void laCollecteEtSesFrais().then((o) => { if (!v) return; setOuverte(o.ouverte); if (o.fraisAjoutesPct !== undefined) setTauxMtn(o.fraisAjoutesPct); }); return () => { v = false; }; }, []);
-  const occupe = d.k === 'envoi' || d.k === 'attente';
+  /* « À poser » et « à rapprocher » retiennent aussi les autres moyens : son argent est chez MTN. */
+  const occupe = d.k === 'envoi' || d.k === 'attente' || d.k === 'a-poser' || d.k === 'a-rapprocher';
   useEffect(() => { onOccupe(occupe); }, [occupe, onOccupe]);
   useEffect(() => { onOuverte?.(ouverte); }, [ouverte, onOuverte]);
   const dit = useRef(false);
@@ -143,6 +182,8 @@ export function PayerParMtn({ jeton, totalXof, pourboireXof, onOccupe, onRegle, 
     dit.current = true;
     onRegle(d.montantXof, d.honore);
   }, [d, onRegle]);
+  if (d.k === 'a-poser') return <APoser montantXof={d.montantXof} longtemps={d.longtemps} />;
+  if (d.k === 'a-rapprocher') return <ARapprocher montantXof={d.montantXof} />;
   if (!ouverte || masque) return null;
   const lu = msisdnDe(numero);
 
@@ -239,7 +280,21 @@ export function Comptoir() {
         </section>
       )}
 
-      {ouverte && d.k !== 'attente' && d.k !== 'recu' && !choisi && (
+      {ouverte && d.k === 'a-rapprocher' && (
+        <section className="rg-bloc" aria-label="Paiement reçu par MTN">
+          <p className="rg-sur">Régler mon rituel</p>
+          <ARapprocher montantXof={d.montantXof} />
+        </section>
+      )}
+
+      {ouverte && d.k === 'a-poser' && (
+        <section className="rg-bloc" aria-label="Paiement reçu par MTN">
+          <p className="rg-sur">Régler mon rituel</p>
+          <APoser montantXof={d.montantXof} longtemps={d.longtemps} />
+        </section>
+      )}
+
+      {ouverte && d.k !== 'attente' && d.k !== 'recu' && d.k !== 'a-rapprocher' && d.k !== 'a-poser' && !choisi && (
         <section className="rg-bloc" aria-label="Retrouver mon rendez-vous">
           <p className="rg-sur">Régler mon rituel</p>
           <h1 className="rg-titre">Tapez votre numéro MTN : la Maison retrouve votre rendez-vous du jour.</h1>
@@ -261,7 +316,7 @@ export function Comptoir() {
         </section>
       )}
 
-      {ouverte && d.k !== 'attente' && d.k !== 'recu' && choisi && (
+      {ouverte && d.k !== 'attente' && d.k !== 'recu' && d.k !== 'a-rapprocher' && d.k !== 'a-poser' && choisi && (
         <section className="rg-bloc" aria-label="Votre séance">
           <p className="rg-sur">Régler mon rituel</p>
           <h1 className="rg-titre">Bonjour {choisi.prenom}.</h1>
