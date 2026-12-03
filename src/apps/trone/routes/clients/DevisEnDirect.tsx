@@ -1,12 +1,32 @@
-﻿import { useMemo, useState } from 'react';
+﻿import { useEffect, useMemo, useRef, useState } from 'react';
+import { useNavigate } from 'react-router-dom';
 import { Button, toast } from '../../../../ds/components';
+import { QrSvg } from '../../../../ds/qr';
 import { useInvoices, type Invoice } from '../../../../shared/finance';
 import { uid } from '../../../../shared/store';
-import type { Appointment } from '../../../../shared/agenda';
+import { appointmentsStore, type Appointment } from '../../../../shared/agenda';
 import type { Service } from '../../../../shared/catalog';
+import { useClients } from '../../../../shared/clients';
+import { useStaff } from '../../../../shared/auth';
+import { cheminDeLaConversation } from '../../../../shared/conversations';
 import { nomDuSoinDit } from '../../../../shared/en-clair-pur';
-import { jetonDuDevis, type ModeleDuDevis, type OptionDuDevis } from '../../../../shared/devis-en-direct';
+import { jetonDuDevis, type ModeleDuDevis, type OffreDuDevis, type OptionDuDevis } from '../../../../shared/devis-en-direct';
 import { settingsStore } from '../../../../shared/settings';
+
+/** CE QUE LE COMPOSEUR TIENT EN MAIN, pour l'aperçu du module (3 décembre 2026). */
+export type OffreEnCours = {
+  modeles: ModeleDuDevis[];
+  options: OptionDuDevis[];
+  conseille: string;
+  deductionXof: number;
+  places: { jour: string; heure: string }[];
+  mot: string;
+};
+
+/** LES PROPOSITIONS DE L'ASSISTANT (le module, choix D4) : des identifiants
+    du catalogue ; les prix restent ceux du Trône pour SA tête. `cle` change à
+    chaque lecture, pour qu'une même proposition puisse revenir. */
+export type SuggestionDuDevis = { cle: number; modeles: readonly string[]; options: readonly string[] };
 
 /* ══ LE DEVIS EN DIRECT, AU TRÔNE — 22 novembre 2026 ════════════════════
    « Le même système de connexion automatique entre le Trône et les portables
@@ -39,6 +59,11 @@ const jourDit = (iso: string): string => {
   return `${JOURS[d.getDay()]} ${Number(m[3]) === 1 ? '1er' : Number(m[3])} ${MOIS[Number(m[2]) - 1]} ${m[1]}`;
 };
 const aujourdhui = (): string => new Date().toISOString().slice(0, 10);
+/** « 14 h 05 » : l'heure d'un instant, à l'horloge du poste. */
+const heureDite = (iso: string): string => {
+  const d = new Date(iso);
+  return Number.isNaN(d.getTime()) ? '' : `${String(d.getHours()).padStart(2, '0')} h ${String(d.getMinutes()).padStart(2, '0')}`;
+};
 
 /** L'adresse que porte le bouton de son message (payer.html?tg=d-<jeton>). */
 export const adresseDuDevis = (jeton: string): string => {
@@ -46,25 +71,43 @@ export const adresseDuDevis = (jeton: string): string => {
   return `${u.origin}${u.pathname.replace(/[^/]*$/, '')}payer.html?tg=d-${jeton}`;
 };
 
-export function DevisEnDirect({ appt, services, prixDuService, ouvertDAbord }: {
+export function DevisEnDirect({ appt, services, prixDuService, ouvertDAbord, sansPrix, suggestion, onOffre }: {
   appt: Appointment;
   services: readonly Service[];
   prixDuService: (sv: Service) => number;
   /* La fenêtre « En direct » (23 novembre 2026) l'ouvre déjà : on y vient pour
      composer, un toucher de moins. Dans « Encaisser », il reste replié. */
   ouvertDAbord?: boolean;
+  /** LE MAÎTRE QUI NE VOIT PAS LES PRIX (le module, choix D3, 3 décembre
+      2026) : il compose sans un montant à l'écran ; « Prêt pour l'accueil »
+      pose le devis sur le rendez-vous (`devisARelire`), et l'accueil le relit
+      puis l'envoie. Rien ne part vers elle avant. */
+  sansPrix?: boolean;
+  /** Ce que l'assistant propose : posé comme si on l'avait touché. */
+  suggestion?: SuggestionDuDevis;
+  /** L'aperçu du module lit ce qui est composé, à chaque changement. */
+  onOffre?: (o: OffreEnCours) => void;
 }) {
   const [pieces, setPieces] = useInvoices();
+  const [clients] = useClients();
+  const moi = useStaff();
+  const navigate = useNavigate();
+  const aRelire = appt.devisARelire;
   const [ouvert, setOuvert] = useState(!!ouvertDAbord);
+  /* Un devis à relire s'ouvre de lui-même : on vient pour lui. */
+  useEffect(() => { if (aRelire) setOuvert(true); }, [aRelire?.le]);
   const [cherche, setCherche] = useState('');
-  const [modeles, setModeles] = useState<ModeleDuDevis[]>([]);
-  const [options, setOptions] = useState<OptionDuDevis[]>([]);
-  const [conseille, setConseille] = useState('');
-  const [mot, setMot] = useState('');
-  const [deduction, setDeduction] = useState('');
-  const [places, setPlaces] = useState<{ jour: string; heure: string }[]>([]);
+  const [modeles, setModeles] = useState<ModeleDuDevis[]>(() => aRelire?.offre.modeles ?? []);
+  const [options, setOptions] = useState<OptionDuDevis[]>(() => aRelire?.offre.options ?? []);
+  const [conseille, setConseille] = useState(() => aRelire?.offre.modeleConseille ?? '');
+  const [mot, setMot] = useState(() => aRelire?.offre.mot ?? '');
+  const [deduction, setDeduction] = useState(() => (aRelire?.offre.deductionXof ? String(aRelire.offre.deductionXof) : ''));
+  const [places, setPlaces] = useState<{ jour: string; heure: string }[]>(() => aRelire?.offre.places ?? []);
   const [jour, setJour] = useState(appt.date ?? aujourdhui());
   const [heure, setHeure] = useState('10 h');
+  const [qrVu, setQrVu] = useState(false);
+  /** Un montant à l'écran, sauf pour qui ne voit pas les prix. */
+  const prixDit = (x: number): string => (sansPrix ? '' : francs(x));
 
   /* Le devis déjà parti pour ce rendez-vous : on ne le recompose pas. */
   const parti = useMemo(
@@ -107,11 +150,40 @@ export function DevisEnDirect({ appt, services, prixDuService, ouvertDAbord }: {
   };
   const retourneLOption = (id: string) => setOptions((v) => v.map((o) => (o.id === id ? { ...o, etat: o.etat === 'incluse' ? 'proposee' : 'incluse' } : o)));
 
+  /* L'ASSISTANT A PROPOSÉ (choix D4) : ses modèles et ses options remplacent
+     ce qui était composé, chacun à SON prix pour cette tête. On relit avant
+     d'envoyer. */
+  const derniereSuggestion = useRef(0);
+  useEffect(() => {
+    if (!suggestion || suggestion.cle === derniereSuggestion.current) return;
+    derniereSuggestion.current = suggestion.cle;
+    const nomDe = (id: string) => services.find((s) => s.id === id)?.name ?? id;
+    const mods: ModeleDuDevis[] = [];
+    for (const id of suggestion.modeles) {
+      const p = prixs.get(id);
+      if (p && !mods.some((m) => m.id === id) && mods.length < 3) mods.push({ id, nom: nomDe(id), xof: p.xof, dureeMin: p.dureeMin });
+    }
+    const opts: OptionDuDevis[] = [];
+    for (const id of suggestion.options) {
+      const p = prixs.get(id);
+      if (p && !mods.some((m) => m.id === id) && !opts.some((o) => o.id === id)) opts.push({ id, nom: nomDe(id), xof: p.xof, dureeMin: p.dureeMin, etat: 'proposee' });
+    }
+    setModeles(mods);
+    setOptions(opts);
+    setConseille(mods[0]?.id ?? '');
+    setOuvert(true);
+  }, [suggestion, prixs, services]);
+
+  /* L'aperçu du module suit chaque geste. */
+  useEffect(() => {
+    onOffre?.({ modeles, options, conseille, deductionXof: Number(deduction.replace(/\D/g, '') || 0), places, mot: mot.trim() });
+  }, [modeles, options, conseille, deduction, places, mot, onOffre]);
+
   const envoyer = () => {
     if (!modeles.length) { toast('Proposez au moins un modèle : c’est ce qu’elle choisira.'); return; }
     const jeton = jetonDuDevis(crypto.getRandomValues(new Uint8Array(14)));
     const quand = new Date().toISOString();
-    const offre = {
+    const offre: OffreDuDevis = {
       modeleConseille: conseille || modeles[0].id,
       modeles,
       options,
@@ -123,6 +195,24 @@ export function DevisEnDirect({ appt, services, prixDuService, ouvertDAbord }: {
       acomptePct: Math.max(0, Math.min(100, Number(settingsStore.get().onlineDepositPct) || 0)),
       ...(Number(deduction.replace(/\D/g, '') || 0) > 0 ? { deductionXof: Number(deduction.replace(/\D/g, '')) } : {}),
     };
+    /* LE MAÎTRE SANS LES PRIX (choix D3) : le devis attend l'accueil, sur
+       son rendez-vous. Aucune pièce, aucun lien : rien ne part vers elle. */
+    if (sansPrix) {
+      appointmentsStore.set((prev) => prev.map((a) => (a.id === appt.id
+        ? { ...a, devisARelire: { offre, ...(moi?.name ? { par: moi.name } : {}), le: quand } }
+        : a)));
+      toast('Prêt pour l’accueil : il relit le devis, puis l’envoie.');
+      return;
+    }
+    /* L'accueil envoie ce qu'un maître a composé : la marque s'efface. */
+    if (aRelire) {
+      appointmentsStore.set((prev) => prev.map((a) => {
+        if (a.id !== appt.id) return a;
+        const { devisARelire: _relu, ...reste } = a;
+        void _relu;
+        return reste;
+      }));
+    }
     const inv: Invoice = {
       id: uid(), branchId: appt.branchId, kind: 'devis',
       number: `D-${aujourdhui().replace(/-/g, '')}-${jeton.slice(0, 4).toUpperCase()}`,
@@ -138,9 +228,14 @@ export function DevisEnDirect({ appt, services, prixDuService, ouvertDAbord }: {
     toast(`Devis prêt · ${francs(modeles.reduce((s, m) => Math.min(s, m.xof), Number.MAX_SAFE_INTEGER))} et plus. Son lien est prêt à copier.`);
   };
 
+  const cliente = clients.find((c) => c.id === appt.clientId);
+  const prenomDElle = (cliente?.name ?? appt.clientName ?? '').trim().split(/\s+/)[0] ?? '';
+
   if (parti?.lienDuDevis) {
     const lien = parti.lienDuDevis;
     const adresse = adresseDuDevis(lien.jeton);
+    const versSonFil = cheminDeLaConversation(cliente?.phone,
+      `Bonjour${prenomDElle ? ` ${prenomDElle}` : ''}, voici votre devis de la Maison MND : ${adresse} Choisissez votre modèle et vos options, puis validez.`);
     const etat = parti.status === 'confirmé' ? 'Place choisie' : parti.status === 'acceptée' ? 'Devis accepté' : lien.valideLe ? 'Choix validés' : lien.ouvertLe ? 'Devis ouvert' : 'Devis envoyé';
     return (
       <section aria-label="Le devis en direct" style={{ border: '1px solid var(--line, #E5D8C6)', borderRadius: 8, padding: '12px 14px', display: 'grid', gap: 8, background: 'var(--paper, #FFFDF9)' }}>
@@ -149,15 +244,28 @@ export function DevisEnDirect({ appt, services, prixDuService, ouvertDAbord }: {
           <span style={{ fontSize: 13 }}>{etat}</span>
         </div>
         <p style={{ margin: 0, fontSize: 13 }} className="mnd-muted">
-          {lien.place ? `Place choisie : ${jourDit(lien.place.jour)}, ${lien.place.heure}.` : lien.accepteLe ? 'Le devis est accepté : elle choisit sa place sur son téléphone.' : lien.valideLe ? 'Ses choix sont arrêtés : elle lit son devis une dernière fois.' : 'Le lien est sur son WhatsApp.'}
+          {lien.place ? `Place choisie : ${jourDit(lien.place.jour)}, ${lien.place.heure}.` : lien.accepteLe ? 'Le devis est accepté : elle choisit sa place sur son téléphone.' : lien.valideLe ? 'Ses choix sont arrêtés : elle lit son devis une dernière fois.' : lien.ouvertLe ? 'Elle a ouvert son devis : elle choisit son modèle.' : 'Son lien est prêt : sur son WhatsApp, ou par son QR au fauteuil.'}
         </p>
         {parti.choixDeLaCliente?.modele && (
           <p style={{ margin: 0, fontSize: 13 }}>Elle a retenu <b>{parti.devisDuFauteuil?.modeles.find((m) => m.id === parti.choixDeLaCliente?.modele)?.nom ?? 'un modèle'}</b>.</p>
         )}
         <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
+          {/* SUR SON WHATSAPP, OU AU FAUTEUIL (le module, 3 décembre 2026) :
+              Conversations s'ouvre sur son fil, le message posé ; il part du
+              numéro de la Maison quand on l'envoie. Ou son QR, qu'elle scanne. */}
+          {versSonFil && !lien.ouvertLe && (
+            <Button size="sm" variant="indigo" onClick={() => navigate(versSonFil)}>Envoyer sur son WhatsApp</Button>
+          )}
+          <Button size="sm" variant="ghost" aria-pressed={qrVu} onClick={() => setQrVu((v) => !v)}>{qrVu ? 'Cacher le QR' : 'Son QR, au fauteuil'}</Button>
           <Button size="sm" variant="ghost" onClick={() => { void navigator.clipboard.writeText(adresse).then(() => toast('Lien du devis copié : collez-le dans sa conversation.')).catch(() => toast(adresse, 9000)); }}>Copier son lien</Button>
           <a className="mnd-btn mnd-btn--ghost mnd-btn--sm" href={adresse} target="_blank" rel="noreferrer">Ouvrir comme elle</a>
         </div>
+        {qrVu && (
+          <div style={{ display: 'grid', justifyItems: 'center', gap: 6, paddingTop: 4 }}>
+            <QrSvg valeur={adresse} style={{ width: 220, height: 220, display: 'block' }} dit={`Le QR du devis de ${prenomDElle || 'la cliente'}`} />
+            <span className="mnd-muted" style={{ fontSize: 12 }}>Elle le scanne avec l’appareil photo : son devis s’ouvre.</span>
+          </div>
+        )}
       </section>
     );
   }
@@ -168,6 +276,16 @@ export function DevisEnDirect({ appt, services, prixDuService, ouvertDAbord }: {
         <span style={{ font: '500 11px Jost, system-ui, sans-serif', letterSpacing: '.18em', textTransform: 'uppercase', color: 'var(--copper, #9A6036)' }}>Le devis en direct</span>
         <span style={{ fontSize: 13 }} className="mnd-muted">elle le reçoit sur son téléphone</span>
       </div>
+      {/* À RELIRE (choix D3) : composé par un maître sans les prix. L'accueil
+          le relit ici, prix compris, puis l'envoie ; le maître peut encore le
+          changer tant qu'il n'est pas parti. */}
+      {aRelire && (
+        <p data-devis="a-relire" style={{ margin: 0, fontSize: 13, padding: '8px 10px', borderRadius: 4, background: 'var(--copper-50, #F7EEE4)', border: '1px solid var(--copper-300, #E9D3BC)' }}>
+          {sansPrix
+            ? `Prêt pour l’accueil depuis ${heureDite(aRelire.le)} : il relit le devis, puis l’envoie. Vous pouvez encore le changer.`
+            : `Composé par ${aRelire.par ?? 'un maître'} à ${heureDite(aRelire.le)} : relisez les prix, puis envoyez.`}
+        </p>
+      )}
       {!ouvert ? (
         <Button size="sm" variant="indigo" onClick={() => setOuvert(true)}>Composer son devis</Button>
       ) : (
@@ -180,7 +298,7 @@ export function DevisEnDirect({ appt, services, prixDuService, ouvertDAbord }: {
           <div style={{ display: 'grid', gap: 0, maxHeight: 220, overflowY: 'auto' }}>
             {trouvees.map((sv) => (
               <div key={sv.id} style={{ display: 'flex', justifyContent: 'space-between', gap: 8, alignItems: 'center', borderBottom: '1px solid var(--line, #EDE4D6)', padding: '5px 0', fontSize: 12.5 }}>
-                <span>{sv.dit} <span className="mnd-muted">{francs(sv.xof)}</span></span>
+                <span>{sv.dit} <span className="mnd-muted">{prixDit(sv.xof)}</span></span>
                 <span style={{ display: 'flex', gap: 4 }}>
                   <Button size="sm" variant="ghost" disabled={modeles.some((m) => m.id === sv.id) || modeles.length >= 3} onClick={() => enModele(sv.id, sv.nom)}>Un modèle</Button>
                   <Button size="sm" variant="ghost" disabled={options.some((o) => o.id === sv.id)} onClick={() => enOption(sv.id, sv.nom)}>Une option</Button>
@@ -195,7 +313,7 @@ export function DevisEnDirect({ appt, services, prixDuService, ouvertDAbord }: {
             {modeles.map((m) => (
               <div key={m.id} style={{ display: 'flex', gap: 6, alignItems: 'center', fontSize: 12.5 }}>
                 <button type="button" className="mnd-link" onClick={() => { setModeles((v) => v.filter((x) => x.id !== m.id)); if (conseille === m.id) setConseille(modeles.find((x) => x.id !== m.id)?.id ?? ''); }}>Retirer</button>
-                <span>{m.nom} · {francs(m.xof)}</span>
+                <span>{m.nom}{sansPrix ? '' : ` · ${francs(m.xof)}`}</span>
                 <Button size="sm" variant={conseille === m.id ? 'indigo' : 'ghost'} onClick={() => setConseille(m.id)}>{conseille === m.id ? 'Conseillé' : 'Conseiller'}</Button>
               </div>
             ))}
@@ -207,7 +325,7 @@ export function DevisEnDirect({ appt, services, prixDuService, ouvertDAbord }: {
             {options.map((o) => (
               <div key={o.id} style={{ display: 'flex', gap: 6, alignItems: 'center', fontSize: 12.5, flexWrap: 'wrap' }}>
                 <button type="button" className="mnd-link" onClick={() => setOptions((v) => v.filter((x) => x.id !== o.id))}>Retirer</button>
-                <span>{o.nom} · {francs(o.xof)}</span>
+                <span>{o.nom}{sansPrix ? '' : ` · ${francs(o.xof)}`}</span>
                 <Button size="sm" variant={o.etat === 'incluse' ? 'indigo' : 'ghost'} onClick={() => retourneLOption(o.id)}>{o.etat === 'incluse' ? 'Comprise' : 'Proposer'}</Button>
               </div>
             ))}
@@ -219,11 +337,14 @@ export function DevisEnDirect({ appt, services, prixDuService, ouvertDAbord }: {
               style={{ border: '1px solid var(--line, #E5D8C6)', borderRadius: 4, padding: '6px 9px', font: 'inherit', fontSize: 14 }} />
           </label>
 
+          {/* Un montant : l'accueil le pose à la relecture, pas le maître sans les prix. */}
+          {!sansPrix && (
           <label style={{ display: 'grid', gap: 4, fontSize: 12 }}>
             <span className="mnd-muted">Sa consultation déjà réglée, en francs (facultatif)</span>
             <input inputMode="numeric" value={deduction} onChange={(e) => setDeduction(e.target.value.replace(/\D/g, '').slice(0, 6))} placeholder="15 000"
               style={{ border: '1px solid var(--line, #E5D8C6)', borderRadius: 4, padding: '6px 9px', font: 'inherit', fontSize: 14, width: 140 }} />
           </label>
+          )}
 
           <div style={{ display: 'grid', gap: 6 }}>
             <span className="mnd-muted" style={{ fontSize: 11 }}>Les places qu'elle pourra prendre</span>
@@ -243,7 +364,7 @@ export function DevisEnDirect({ appt, services, prixDuService, ouvertDAbord }: {
           </div>
 
           <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap' }}>
-            <Button size="sm" variant="indigo" disabled={!modeles.length} onClick={envoyer}>Envoyer le devis</Button>
+            <Button size="sm" variant="indigo" disabled={!modeles.length} onClick={envoyer}>{sansPrix ? 'Prêt pour l’accueil' : 'Envoyer le devis'}</Button>
             <Button size="sm" variant="ghost" onClick={() => setOuvert(false)}>Fermer</Button>
           </div>
         </div>

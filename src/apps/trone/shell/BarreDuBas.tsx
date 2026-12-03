@@ -19,8 +19,13 @@ const ICONES: Record<string, LucideIcon> = {
 /** Au téléphone, « Conversations » se dit « Messages » (la maquette). */
 const MOT_COURT: Record<string, string> = { '/gerard': 'Messages' };
 
-export default function BarreDuBas({ haut, pastilles }: { haut: LaBarre['haut']; pastilles: Record<string, number> }) {
+export default function BarreDuBas({ haut: tout, pastilles }: { haut: LaBarre['haut']; pastilles: Record<string, number> }) {
   const { pathname } = useLocation();
+  /* CINQ CASES, TOUJOURS (3 décembre 2026) : « Devis en direct » vit dans la
+     barre latérale, à côté des Rendez-vous ; au téléphone, il s'ouvre par le
+     menu (« Ouvrir le menu »), et la barre garde ses cinq entrées sans
+     défilement. */
+  const haut = tout.filter((e) => !e.pasAuTelephone);
   if (haut.length === 0) return null;
   return (
     <nav className="tr-barre" aria-label="Les cinq entrées">

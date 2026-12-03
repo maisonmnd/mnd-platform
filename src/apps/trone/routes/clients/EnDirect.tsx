@@ -27,6 +27,26 @@ import { ReglementEnDirect } from './ReglementEnDirect';
 
    CETTE FENÊTRE N'ENCAISSE RIEN et ne termine rien : « Terminer » et
    « Encaisser » gardent leur place, sur la ligne. */
+/** LES PRIX DU DEVIS POUR SA TÊTE — sortis le 3 décembre 2026 pour que le
+    module « Devis en direct » chiffre exactement comme cette fenêtre : un seul
+    calcul (`tarifsDuRituel`), puis une lecture par prestation. */
+export function usePrixPourSaTete(appt: Appointment): { services: Service[]; prixDuService: (sv: Service) => number } {
+  const byId = useServicesById();
+  const [clients] = useClients();
+  const [bands] = useModelBands();
+  const [sets] = useBandSets();
+  const [categories] = useCategories();
+  const [produits] = useProducts();
+  const client = clients.find((c) => c.id === appt.clientId);
+  const services = useMemo(() => [...byId.values()], [byId]);
+  const tarifs = useMemo(
+    () => tarifsDuRituel(appt, { client, bands, sets, cats: categories, byId, tousServices: services, produits }),
+    [appt, client, bands, sets, categories, byId, services, produits],
+  );
+  const prixDuService = useCallback((sv: Service) => tarifs.prixPlein(sv), [tarifs]);
+  return { services, prixDuService };
+}
+
 export function EnDirect({ appt: entrant, onClose }: { appt: Appointment; onClose: () => void }) {
   /* Le rendez-vous se relit au magasin : la copie qu'on tient en main vieillit
      dès que la séance se termine ou que le lien se pose. */
@@ -35,20 +55,11 @@ export function EnDirect({ appt: entrant, onClose }: { appt: Appointment; onClos
 
   const byId = useServicesById();
   const [clients] = useClients();
-  const [bands] = useModelBands();
-  const [sets] = useBandSets();
-  const [categories] = useCategories();
-  const [produits] = useProducts();
   const client = clients.find((c) => c.id === appt.clientId);
 
   /* Les prix du devis sont ceux du Trône pour SA tête : un seul calcul, puis
      une lecture par prestation. */
-  const services = useMemo(() => [...byId.values()], [byId]);
-  const tarifs = useMemo(
-    () => tarifsDuRituel(appt, { client, bands, sets, cats: categories, byId, tousServices: services, produits }),
-    [appt, client, bands, sets, categories, byId, services, produits],
-  );
-  const prixDuService = useCallback((sv: Service) => tarifs.prixPlein(sv), [tarifs]);
+  const { services, prixDuService } = usePrixPourSaTete(appt);
 
   const nom = client?.name ?? appt.clientName ?? 'Cliente de passage';
   const saNoteExiste = !!appt.lienDeReglement;

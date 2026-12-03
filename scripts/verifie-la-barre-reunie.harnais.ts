@@ -74,9 +74,10 @@ const dansLaBarre = items.filter((it) => !it.horsMenu);
    Demandes revient dans la barre, le Carnet devient l'onglet « Carnet » (« La liste » jusqu'au 2 décembre) de
    Rendez-vous (l'hôte est le Calendrier) : 36 rubriques, la Clientèle à 5,
    qui forment les cinq entrées du haut (`laBarre`). */
-dit('la barre montre 36 rubriques', 36, dansLaBarre.length);
-dit('... par département : Direction 4, Clientèle 5, Atelier 2, Vente & Caisse 6, Finances 6, Marketing & Fidélité 2, Équipe 6, Système 5',
-  { Direction: 4, 'Clientèle': 5, Atelier: 2, 'Vente & Caisse': 6, Finances: 6, 'Marketing & Fidélité': 2, 'Équipe': 6, 'Système': 5 },
+/* 3 décembre 2026 : le Devis en direct entre dans la Clientèle (entrée du haut, à côté des Rendez-vous). */
+dit('la barre montre 37 rubriques', 37, dansLaBarre.length);
+dit('... par département : Direction 4, Clientèle 6, Atelier 2, Vente & Caisse 6, Finances 6, Marketing & Fidélité 2, Équipe 6, Système 5',
+  { Direction: 4, 'Clientèle': 6, Atelier: 2, 'Vente & Caisse': 6, Finances: 6, 'Marketing & Fidélité': 2, 'Équipe': 6, 'Système': 5 },
   Object.fromEntries(NAV.map((g) => [g.group, g.items.filter((it) => !it.horsMenu).length])));
 /* L'ACADÉMIE N'EST PLUS UN DÉPARTEMENT DE LA BARRE — 23 novembre 2026 : une
    rubrique seule fait un titre pour rien. Elle se range chez l'Équipe et garde
@@ -227,9 +228,10 @@ dit('l ecran reuni ne montre que les onglets que la personne peut ouvrir', true,
    de Synthèse). Qui n'a qu'un écran retiré n'a plus de premier écran : la
    barre ne le montre pas, l'adresse reste. Depuis le 1er décembre 2026,
    Aujourd'hui (`/`) s'ouvre aussi d'office : on le ferme ici comme les autres. */
-const seulementLeMois = { '/bilan-mensuel': true, '/': false, '/mon-mois': false, '/calendrier': false, '/fil': false, '/tableau': false, '/mes-taches': false };
+/* Le Devis en direct (3 décembre 2026) s'ouvre d'office lui aussi : on le ferme ici comme les autres. */
+const seulementLeMois = { '/bilan-mensuel': true, '/': false, '/mon-mois': false, '/calendrier': false, '/fil': false, '/tableau': false, '/mes-taches': false, '/devis-en-direct': false };
 dit('le premier ecran ouvert d un maitre tient compte des reunions (un onglet absorbe)', '/bilan-mensuel', premierEcranVisible('maitre', seulementLeMois));
-const seulementConsultations = { '/consultations': true, '/': false, '/mon-mois': false, '/calendrier': false, '/fil': false, '/tableau': false, '/mes-taches': false };
+const seulementConsultations = { '/consultations': true, '/': false, '/mon-mois': false, '/calendrier': false, '/fil': false, '/tableau': false, '/mes-taches': false, '/devis-en-direct': false };
 /* Depuis le 1er décembre 2026, Demandes est revenue dans la barre : qui n'ouvre que les consultations y entre par son onglet. */
 dit('... et qui ne voit que les consultations entre par Demandes, revenue dans la barre, a son onglet', '/consultations', premierEcranVisible('maitre', seulementConsultations));
 

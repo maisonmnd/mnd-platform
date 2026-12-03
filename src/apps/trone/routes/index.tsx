@@ -106,6 +106,9 @@ const NAV_DES_ECRANS: TroneGroup[] = [
       { path: '/', label: 'Aujourd’hui', icon: Sun, Component: lazy(() => import('./aujourdhui/Aujourdhui')) },
       /* Ordre voulu par la maison : le jour d'abord, la lignée ensuite. */
       { path: '/calendrier', label: 'Calendrier', icon: CalendarDays, Component: lazy(() => import('./clients/Calendrier')) },
+      /* LE DEVIS EN DIRECT, SON MODULE (3 décembre 2026, maquette 943RhFtE…) : la file
+         du jour, le composeur, ce qu'elle voit. Entrée du haut, à côté des Rendez-vous. */
+      { path: '/devis-en-direct', label: 'Devis en direct', icon: FileSignature, Component: lazy(() => import('./clients/LeDevisEnDirect')) },
       { path: '/customers', label: 'Clientes', icon: Users, Component: lazy(() => import('./clients/Customers')) },
       /* L'AUDIENCE (27 octobre 2026, lot 3 de l'Assistant Maison) : à qui la
          Maison peut écrire, segments et audiences calculées. C'était un onglet
@@ -513,7 +516,9 @@ export const ROUTES_MAITRE: string[] = [];
 /* AUJOURD'HUI (`/`) S'Y AJOUTE le 1er décembre 2026 : « tout le monde entre
    par Aujourd'hui » (C01), et rien n'est imposé (31 août) ; un refus posé à
    la main le referme, et la personne entre alors par son premier écran. */
-export const ROUTES_MAITRE_FERMABLES = ['/', '/mon-mois', '/calendrier', '/fil', '/tableau', '/mes-taches', '/dictee'];
+/* LE DEVIS EN DIRECT (3 décembre 2026, choix D3) : le maître y compose, même
+   sans les prix ; l'accueil relit et envoie. */
+export const ROUTES_MAITRE_FERMABLES = ['/', '/mon-mois', '/calendrier', '/fil', '/tableau', '/mes-taches', '/dictee', '/devis-en-direct'];
 
 /* ── DEUX CASQUETTES, UN SEUL COMPTE ────────────────────────────────────
    Gerard tient le secrétariat et le fauteuil. Lui donner deux comptes
@@ -588,7 +593,7 @@ export const ANCIENS_DOMAINES: Record<string, string[]> = {
    un : la table ci-dessus ne se met pas à jour. Il s'ouvre par son
    département seul. On les NOMME ici, pour que la barre et la photographie
    restent vérifiables : un écran absent des deux listes est un oubli. */
-export const ECRANS_NES_APRES_LES_DEPARTEMENTS: readonly string[] = ['/d-ou-elles-viennent', '/tpe-de-poche', '/compte-courant','/point', '/parrainages', '/cartes-cadeaux', '/secretariat', '/centre-de-commande', '/atelier-des-contenus', '/chiffre-des-prestations', '/prets-personnel', '/entre-deux', '/discussions', '/projets', '/mes-taches', '/agents', '/avis-google', '/previsions', '/gerard', '/audience', '/dictee', '/assistants', '/la-journee', '/paiements', '/pourboires', '/mtn', '/besoins', '/classement', '/demander', '/occupation', '/', '/tresorerie'];
+export const ECRANS_NES_APRES_LES_DEPARTEMENTS: readonly string[] = ['/d-ou-elles-viennent', '/tpe-de-poche', '/compte-courant','/point', '/parrainages', '/cartes-cadeaux', '/secretariat', '/centre-de-commande', '/atelier-des-contenus', '/chiffre-des-prestations', '/prets-personnel', '/entre-deux', '/discussions', '/projets', '/mes-taches', '/agents', '/avis-google', '/previsions', '/gerard', '/audience', '/dictee', '/assistants', '/la-journee', '/paiements', '/pourboires', '/mtn', '/besoins', '/classement', '/demander', '/occupation', '/', '/tresorerie', '/devis-en-direct'];
 
 /** L'ancien domaine d'un écran, celui d'avant les départements. */
 export const ancienDomaineDe = (path: string): string | undefined =>
@@ -691,12 +696,22 @@ export const accueilDe = (_role?: string | undefined): string => '/';
    rangement ne change AUCUNE clef. Les entrées du haut restent des écrans de
    la Clientèle, les départements gardent leur libellé (la matrice les lit par
    lui) ; seuls leur ordre et leur titre DANS LA BARRE changent ici. */
-export type EntreeDuHaut = { path: string; label: string };
+export type EntreeDuHaut = {
+  path: string;
+  label: string;
+  /** Absente de la barre du bas au téléphone, qui garde ses cinq cases (3 décembre 2026). */
+  pasAuTelephone?: boolean;
+};
 export const ENTREES_DU_HAUT: readonly EntreeDuHaut[] = [
   { path: '/', label: 'Aujourd’hui' },
   { path: '/customers', label: 'Clientes' },
   { path: '/demandes', label: 'Demandes' },
   { path: '/calendrier', label: 'Rendez-vous' },
+  /* LE DEVIS EN DIRECT, SON MODULE — 3 décembre 2026 : « Une entrée « Devis
+     en direct » sous Clientes, à côté des Rendez-vous » (Yéman, maquette
+     943RhFtE…, choix D1). Une sixième ligne dans la barre latérale ; la barre
+     du bas au téléphone garde ses cinq cases (C02). */
+  { path: '/devis-en-direct', label: 'Devis en direct', pasAuTelephone: true },
   { path: '/gerard', label: 'Conversations' },
 ];
 /** L'ordre des départements repliés, et leur titre court dans la barre. */

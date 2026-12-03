@@ -6,6 +6,7 @@ import type { PieceEnvoyee } from './avant-le-fauteuil-pur';
 import type { MarqueDeLaFin, MarqueDeLHonneur } from './terminer-et-regler-pur';
 import type { MarqueDuCaissier } from './le-caissier-pur';
 import type { PropositionsNotees } from './la-gamme-au-bon-moment-pur';
+import type { OffreDuDevis } from './devis-en-direct';
 
 /* Le Carnet — rendez-vous multi-services, 08:00–18:00.
    Les semences sont générées autour d'aujourd'hui : le carnet vit toujours. */
@@ -43,6 +44,11 @@ export type Appointment = {
       l'enregistrer de nouveau aurait ouvert un second rendez-vous. Avec les
       deux sens, la création vérifie l'un ou l'autre avant d'agir. */
   devisId?: string;
+  /** LE DEVIS EN DIRECT À RELIRE — 3 décembre 2026 (le module, choix D3) :
+      un maître qui ne voit pas les prix compose le devis de sa consultation ;
+      il attend ici que l'accueil le relise et l'envoie. L'envoi crée la pièce
+      (`lienDuDevis`) et efface cette marque. Rien ne part vers elle avant. */
+  devisARelire?: { offre: OffreDuDevis; par?: string; le: string };
   /** LA DEMANDE QUI L'A FAIT NAÎTRE — 1er décembre 2026 (« La prochaine
       action ») : l'identifiant du dossier (`Dossier.id`, une ligne
       `demandes`) quand le rendez-vous est pris depuis sa demande

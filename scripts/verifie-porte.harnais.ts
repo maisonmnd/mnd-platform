@@ -192,8 +192,9 @@ dit('… et cet ailleurs lui est bien ouvert', true, (() => {
 
 /* TOUT FERMÉ = AUCUNE DESTINATION. Le Shell le dit alors en toutes lettres au
    lieu d'ouvrir une application vide. */
+/* Le Devis en direct (3 décembre 2026) s'ouvre d'office lui aussi : fermé ici comme les autres. */
 dit('tout fermé, aucune destination', null,
-  premierEcranVisible('maitre', { '/': false, '/mon-mois': false, '/calendrier': false, '/fil': false, '/tableau': false, '/mes-taches': false }));
+  premierEcranVisible('maitre', { '/': false, '/mon-mois': false, '/calendrier': false, '/fil': false, '/tableau': false, '/mes-taches': false, '/devis-en-direct': false }));
 /* MES TÂCHES (24 octobre 2026) s'ouvre d'office comme le Tableau, et se
    referme de même : c'est la liste de qui travaille, vue 7 de la maquette. */
 dit('Mes tâches s ouvre d office a un maitre, et se referme un par un', [true, false],

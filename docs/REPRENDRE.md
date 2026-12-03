@@ -25,6 +25,39 @@ Suite des Portes du paiement (page 5Pxy947f… ; plan des lots dans le scratchpa
 - **La direction** encaisse la ligne au TPE de poche (« Encaisser », « Pas reçu »), comme les espèces d'un TPE ; la ligne dit « remises par X, déclarées sur WhatsApp » et le pourboire à porter à l'étape Pourboire.
 - **Bancs** : verifie-l-encaissement-de-l-equipe (avec `BANC_PGLITE`, la 0271 se joue) ; verifie-les-demandes-de-l-equipe recalé (le geste `encaisser`, le tri).
 - **Reste** : 3c (Pourboire / Erreur, Reste dû / Remise), 3e (ce que voit la direction), 3d (remise hors règle), 3b (MoMo de la Maison, après 0281 de e3). Une déclaration restée `a-preparer` n'expire pas encore à 23 h 59.
+## LE DEVIS EN DIRECT, SON MODULE — 3 décembre 2026, construit (Trône seul ; aucun SQL, aucune fonction, aucun secret, aucun modèle Meta)
+
+Yéman : « Le devis en direct, composer son devis peut avoir son propre module ? », puis « construis » sur la maquette https://claude.ai/artifact/943RhFtE2XbvYYrcHq2rvN. Ses cinq choix, lus dans la collection `decisions` de la page, sont mes cinq propositions :
+- D1 : une entrée sous Clientes, à côté des Rendez-vous ;
+- D2 : sans rendez-vous, la consultation se pose à l'instant ;
+- D3 : le maître sans les prix compose, l'accueil relit et envoie ;
+- D4 : l'assistant ;
+- D5 : un devis sans réponse se relance à la main.
+
+- **L'entrée** : `/devis-en-direct` (clients/LeDevisEnDirect.tsx). C'est une sixième entrée du haut de la barre latérale (`ENTREES_DU_HAUT`, après Rendez-vous), ouverte d'office aux maîtres et fermable (`ROUTES_MAITRE_FERMABLES`). La barre du bas au téléphone garde les cinq cases de C02 (`pasAuTelephone`, filtré dans BarreDuBas) ; au téléphone, on y vient par le menu.
+- **La file du jour** (`shared/le-devis-en-direct-pur.ts`, `laFileDuJour`) : chaque devis parti (`lienDuDevis`) à son étape, de « Composé » à « Acompte ». S'y ajoutent ceux qui attendent l'accueil (`Appointment.devisARelire`). Les devis « à relire » et ceux « sans réponse depuis une heure · à relancer » passent en tête. Un devis fini ou vieux de plus de quatorze jours quitte la file.
+- **Le composeur est `DevisEnDirect`**, le même que dans la fenêtre « En direct » du rendez-vous, aux mêmes prix (`usePrixPourSaTete`, sorti d'EnDirect.tsx). Ce qu'on y ajoute sert aussi à la fenêtre :
+  - `sansPrix` : aucun montant ; « Prêt pour l'accueil » pose le devis sur son rendez-vous, sans pièce ni lien ;
+  - la relecture : un devis à relire s'ouvre avec sa composition, l'accueil voit les prix et envoie, et la marque s'efface ;
+  - `suggestion` : l'assistant pose sa proposition, chaque prestation à SON prix pour cette tête ;
+  - `onOffre`, pour l'aperçu ;
+  - une fois le devis parti : « Envoyer sur son WhatsApp » (Conversations s'ouvre sur son fil, le message posé, il part du numéro de la Maison) et « Son QR, au fauteuil ».
+- **Un nouveau devis** : on choisit sa fiche, puis sa consultation du jour. Sans rendez-vous aujourd'hui, « Poser maintenant : <consultation> » la pose à l'instant (`poseUnRendezVous`, heure aux cinq minutes d'avant, `sansConfirmation`).
+- **L'assistant** (D4) suit le chantier `CHANTIER_DU_DEVIS`, pour qui peut le demander ; Claude ne rend que des identifiants. La prestation la plus chère pour sa tête devient le modèle conseillé, les autres des options proposées. On relit avant d'envoyer.
+- **Ce qu'elle voit** : son devis tel que sa page le montrera ; les cases s'y jouent pour voir le total. La page de la cliente (devis.html) et la fonction devis-en-direct ne changent pas.
+
+**Bancs.**
+- `verifie-le-devis-en-direct-module` : 17 épreuves de la file et 16 branchements, `--prouve` 10/10 en mémoire.
+- `banc-le-devis-en-direct-module` (Chrome) : l'entrée, la file, la relecture et l'envoi, WhatsApp et le QR, la consultation posée à l'instant, le modèle et l'aperçu. Lancement : `node scripts/banc-le-devis-en-direct-module.mjs <Trône construit> [captures]`.
+- Recalés :
+  - `verifie-aujourdhui` (six entrées en haut, cinq au téléphone ; le maître voit le Devis en direct) ;
+  - `verifie-la-barre-reunie` (37 rubriques, Clientèle 6, le module fermé dans les accès de test) ;
+  - `verifie-porte` (le module fermé dans « tout fermé » ; il est nommé parmi `ECRANS_NES_APRES_LES_DEPARTEMENTS`) ;
+  - `banc-aujourdhui` (six entrées, vert).
+- Les deux bancs Chrome sont verts.
+- Sur 44 bancs voisins, les rouges restants l'étaient déjà sur le tronc d'avant : `verifie-porte` (neuf groupes contre huit), `verifie-les-besoins`, `verifie-le-secretariat`, `verifie-entre-deux-seances`, `verifie-gerard`, `verifie-le-parrainage` et `verifie-les-agents`.
+
+Le mode maître sans les prix n'a pas été vu à l'écran : le banc tourne hors ligne, sans rôle. Il est éprouvé dans le code.
 
 ## LES DEMANDES DE L'ÉQUIPE À OPALE — 3 décembre 2026. LOT 1 (DÉPLACER) EN LIGNE : whatsapp-automate v97, 2026-12-03-a @ 05ea266d1. LOT 2 (POSER LE PROCHAIN RENDEZ-VOUS) EN LIGNE : v99, 2026-12-03-b @ 5925d8587. LOT 1b (LA CONFIRMATION À LA NOUVELLE PLACE) EN LIGNE : confirmation-rdv v90 (2026-12-03-a) et whatsapp-automate v100 (2026-12-03-c) @ cfec1006f. Essais par le serveur sur la fiche d essai de la direction, rendez-vous d essai annulés ensuite : la pose du lot 2 (rdv-wa-eq-…, 17 déc. 16 h) a reçu sa confirmation en salle au balayage de 11:10Z ; le déplacement du lot 1b a reçu conf-<rdv>-202612111600 (push et WhatsApp) au balayage de 11:20Z. Ni SQL, ni Trône, ni modèle Meta
 

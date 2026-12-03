@@ -223,14 +223,17 @@ const rdv = (o: Partial<RdvDuJour> & { id: string }): RdvDuJour => ({ clientId: 
   dit('le premier écran d un maître : Aujourd hui', '/', premierEcranVisible('maitre', {}));
   dit('le Tableau de bord à sa propre adresse, sous Direction ; « pilotage » l ouvre encore', [true, false, true, true],
     [peutVoir('maitre', '/tableau-de-bord', { 'dept-direction': true }), peutVoir('maitre', '/tableau-de-bord', {}), peutVoir('maitre', '/tableau-de-bord', { pilotage: true }), ANCIENS_DOMAINES.pilotage.includes('/tableau-de-bord')]);
-  dit('les cinq entrées du haut, dans l ordre (C02)', ['Aujourd’hui', 'Clientes', 'Demandes', 'Rendez-vous', 'Conversations'], ENTREES_DU_HAUT.map((e) => e.label));
+  /* LE DEVIS EN DIRECT (3 décembre 2026, maquette 943RhFtE…, choix D1) : une sixième entrée,
+     à côté des Rendez-vous ; la barre du bas au téléphone garde les cinq de C02. */
+  dit('les entrées du haut, dans l ordre (C02, puis le Devis en direct à côté des Rendez-vous)', ['Aujourd’hui', 'Clientes', 'Demandes', 'Rendez-vous', 'Devis en direct', 'Conversations'], ENTREES_DU_HAUT.map((e) => e.label));
+  dit('... au téléphone, les cinq de C02 seulement', ['Aujourd’hui', 'Clientes', 'Demandes', 'Rendez-vous', 'Conversations'], ENTREES_DU_HAUT.filter((e) => !e.pasAuTelephone).map((e) => e.label));
   const souv = laBarre('souverain', {});
-  dit('... la direction les voit toutes ; Rendez-vous mène au calendrier, Demandes aux demandes', [5, '/calendrier', '/demandes'], [souv.haut.length, souv.haut[3].vers, souv.haut[2].vers]);
+  dit('... la direction les voit toutes ; Rendez-vous mène au calendrier, Demandes aux demandes', [6, '/calendrier', '/demandes'], [souv.haut.length, souv.haut[3].vers, souv.haut[2].vers]);
   dit('... puis les départements repliés, titrés pour la barre, sans la Clientèle (tout est en haut)', ['Atelier', 'Caisse', 'Finances', 'Équipe', 'Direction', 'Marketing', 'Système'], souv.groupes.map((g) => g.titre));
   vrai('... aucune entrée du haut ne se répète dans un département', !souv.groupes.some((g) => g.items.some((it) => ENTREES_DU_HAUT.some((e) => e.path === it.path))));
   dit('... la Direction commence par le Tableau de bord', '/tableau-de-bord', souv.groupes.find((g) => g.group === 'Direction')?.items[0]?.path);
   const maitre = laBarre('maitre', {});
-  dit('un maître ordinaire : Aujourd hui et Rendez-vous seulement, rien d autre ouvert par défaut en haut', ['/', '/calendrier'], maitre.haut.map((e) => e.path));
+  dit('un maître ordinaire : Aujourd hui, Rendez-vous et le Devis en direct (il y compose, D3), rien d autre ouvert par défaut en haut', ['/', '/calendrier', '/devis-en-direct'], maitre.haut.map((e) => e.path));
   dit('Rendez-vous s allume sur le calendrier et sur la liste ; Conversations sur ses deux portes', [true, true, true, true, false],
     [entreeAllumee('/calendrier', '/calendrier'), entreeAllumee('/calendrier', '/carnet'), entreeAllumee('/gerard', '/gerard'), entreeAllumee('/gerard', '/discussions'), entreeAllumee('/', '/customers')]);
   const shell = readFileSync('src/apps/trone/shell/Shell.tsx', 'utf8');

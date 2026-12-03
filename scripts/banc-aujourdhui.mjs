@@ -121,7 +121,8 @@ try {
 
   /* 2. La barre. */
   const haut = await evalue(`[...document.querySelectorAll('.tr-nav__haut .tr-nav__item')].map((a) => a.querySelector('span')?.textContent ?? '')`);
-  dit('la barre : cinq entrees en tete, dans l ordre', JSON.stringify(haut) === JSON.stringify(['Aujourd’hui', 'Clientes', 'Demandes', 'Rendez-vous', 'Conversations']), JSON.stringify(haut));
+  /* 3 décembre 2026 : le Devis en direct à côté des Rendez-vous (maquette 943RhFtE…, D1) ; la barre du bas garde ses cinq. */
+  dit('la barre : six entrees en tete, dans l ordre', JSON.stringify(haut) === JSON.stringify(['Aujourd’hui', 'Clientes', 'Demandes', 'Rendez-vous', 'Devis en direct', 'Conversations']), JSON.stringify(haut));
   dit('... Aujourd hui allumee', (await evalue(`document.querySelector('.tr-nav__haut .tr-nav__item.active span')?.textContent`)) === 'Aujourd’hui');
   const groupes = await evalue(`[...document.querySelectorAll('.tr-nav__fold > span, .tr-nav__group')].map((e) => e.textContent.trim())`);
   dit('... puis les departements replies, titres pour la barre', ['Atelier', 'Caisse', 'Finances', 'Équipe', 'Direction', 'Marketing', 'Système'].every((g) => (groupes ?? []).includes(g)) && !(groupes ?? []).includes('Clientèle'), JSON.stringify(groupes));
