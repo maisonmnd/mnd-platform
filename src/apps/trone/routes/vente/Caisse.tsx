@@ -57,7 +57,7 @@ import {
   peutOffrirLesFrais, pieceDesParts, tuileDuMoyenEcrit, tuilesOffertes, type CompteMtn, type MoyenDesFrais, type OptionDuChoix, type TuileVue,
 } from '../../../../shared/le-paiement-pur';
 import { LePaiement, type OptionDuPaiement } from './LePaiement';
-import { RAILS, leChoixDuMoyen, type Rail, type Voie } from '../../../../shared/choix-du-moyen-pur';
+import { ficheDuRail, leChoixDuMoyen, type Rail, type Voie } from '../../../../shared/choix-du-moyen-pur';
 import { tauxDe, tauxDuChoix } from '../../../../shared/frais-des-moyens-pur';
 import { NOTE_FRAIS_DE_CARTE, estVersementDeFraisDeCarte, ligneDesFraisDeCarte, tauxDit } from '../../../../shared/frais-de-carte-pur';
 import type { MoyenLu } from '../../../../shared/ia-capture-pur';
@@ -1269,7 +1269,7 @@ export default function Caisse() {
       KkiaPay au Trône, ni le QR (lot V2), FedaPay sous Autres (D3). */
   const choixDeLaVente = (voie: Voie, aLaMain?: Rail) => leChoixDuMoyen({
     voie, telephone: posClient?.phone, montantXof: resteApresParts, sante: { mtn: { ouvert: true, repond: true }, fedapay: { ouvert: true, repond: true } },
-    tapGoOuvert: false, plusieursParts: parts.length > 0, enDevise: fxOnEff, aLaMain, taux: tauxDesPhrases, railsDuServeur: false, sansFedaPay: true,
+    tapGoOuvert: false, plusieursParts: parts.length > 0, enDevise: fxOnEff, aLaMain, taux: tauxDesPhrases, railsDuServeur: false, sansFedaPay: true, bloc: true,
   });
   const tuileDuMoyen: TuileVue | null = tuileVue ?? (pay ? (pay === MND ? 'autre' : tuileDuMoyenEcrit(pay)) : null);
   const avoirMaxXof = avoirDeLaVente.maxXof;
@@ -1303,7 +1303,7 @@ export default function Caisse() {
       const ch = choixDeLaVente(voie, aLaMain);
       const compte: CompteMtn = familleDuMoyen(pay) === 'momoPrive' ? 'perso' : 'maison';
       const options = optionsDeLaVoie(voie, ch.ordre).map(({ option, hors, grise }): OptionDuPaiement => {
-        const fiche = option === 'kkiapayRecu' ? KKIAPAY_RECU : RAILS[option as Rail];
+        const fiche = option === 'kkiapayRecu' ? KKIAPAY_RECU : ficheDuRail(option as Rail, { bloc: true });
         const note = option === 'momopay' || option === 'kkiapayRecu' ? 'aucun frais'
           : option === 'terminal' ? `+ frais ${tauxDit(tauxDe(settings.frais, 'carteTerminalPct'))} %`
             : option === 'tpeKkiapay' ? 'KkiaPay ajoute ses frais' : undefined;

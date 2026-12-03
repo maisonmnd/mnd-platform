@@ -15,7 +15,8 @@ import {
   CAISSE_ANNEES_PASSEES, MOYEN_KKIAPAY, MOYEN_MOMO_PRIVE, avecLesMoyensDeLaMaison, caisseProposee, deviseDuMoyen,
   estAnneeAnterieure, familleDuMoyen, peutChangerLaCaisse, type CaisseProposee,
 } from '../src/shared/caisses-des-caissiers-pur';
-import { MOYEN_CARTE_KKIAPAY, PAS_CHEZ_MTN, autresMoyens, fraisKkiapayXof, leChoixDuMoyen, type ContexteDuChoix } from '../src/shared/choix-du-moyen-pur';
+import { MOYEN_CARTE_KKIAPAY, PAS_CHEZ_MTN, autresMoyens, ficheDuRail, fraisKkiapayXof, leChoixDuMoyen, type ContexteDuChoix } from '../src/shared/choix-du-moyen-pur';
+import { NOM_DU_MTN_NOTE } from '../src/shared/reference-mtn-pur';
 import { CAISSE_MTN_COLLECTION, fraisAjoutesMtn } from '../src/shared/collecte-mtn-pur';
 import { CAISSE_MND_PAY, fraisPour } from '../src/shared/mnd-pay-pur';
 import { CAISSE_EN_LIGNE as CAISSE_KKIAPAY_EN_LIGNE } from '../src/shared/regler-la-seance-pur';
@@ -223,8 +224,12 @@ const OKS = { ouvert: true, repond: true };
 const SANTE = { mtn: OKS, fedapay: OKS };
 const MTN_TEL = '01 97 00 00 12';
 const MOOV_TEL = '01 95 00 00 40';
-const vente = (o: Partial<ContexteDuChoix> = {}) => leChoixDuMoyen({ voie: 'mobile', telephone: MTN_TEL, montantXof: 25_000, sante: SANTE, tapGoOuvert: true, railsDuServeur: false, sansFedaPay: true, ...o });
-const fenetre = (o: Partial<ContexteDuChoix> = {}) => leChoixDuMoyen({ voie: 'mobile', telephone: MTN_TEL, montantXof: 25_000, sante: SANTE, tapGoOuvert: true, kkiapay: { ouvert: true }, ...o });
+const vente = (o: Partial<ContexteDuChoix> = {}) => leChoixDuMoyen({ voie: 'mobile', telephone: MTN_TEL, montantXof: 25_000, sante: SANTE, tapGoOuvert: true, railsDuServeur: false, sansFedaPay: true, bloc: true, ...o });
+/* Le bloc tel que V2 le portera (les moyens du serveur et FedaPay compris) :
+   la règle de M02 et de 1.2 y vaut déjà. La fenêtre « Encaisser le rituel »
+   garde la sienne (contre-relecture du 3 décembre 2026). */
+const fenetre = (o: Partial<ContexteDuChoix> = {}) => leChoixDuMoyen({ voie: 'mobile', telephone: MTN_TEL, montantXof: 25_000, sante: SANTE, tapGoOuvert: true, kkiapay: { ouvert: true }, bloc: true, ...o });
+const laVraieFenetre = (o: Partial<ContexteDuChoix> = {}) => leChoixDuMoyen({ voie: 'mobile', telephone: MTN_TEL, montantXof: 25_000, sante: SANTE, tapGoOuvert: true, kkiapay: { ouvert: true }, ...o });
 dit('II.11 la vente : ni Payer par MTN, ni KkiaPay au Trone, ni FedaPay ; Elle l a deja envoye a un toucher, jamais propose (1.2)', [['momopay'], null, true, ['momopay']],
   [vente().ordre.map((l) => l.rail), vente().rail, /Le Trône ne choisit rien d’office ici : touchez « Elle l’a déjà envoyé »/.test(vente().pourquoi), autresMoyens(vente())]);
 dit('II.12 la vente, la carte : le TPE KkiaPay propose, le terminal ensuite, pas de QR', [['tpeKkiapay', 'terminal'], 'tpeKkiapay'],
@@ -239,6 +244,14 @@ dit('II.14 un numero Moov (M02) : KkiaPay en tete, Elle l a deja envoye, puis MT
 dit('II.15 un MTN grise ne se dit jamais en panne pour un numero Moov', [undefined, false],
   [fenetre({ telephone: MOOV_TEL, sante: { mtn: { ouvert: true, repond: false, pourquoi: 'MTN ne répond pas' }, fedapay: OKS } }).panne,
     autresMoyens(moovF).includes('mtn')]);
+{
+  const muets = { sante: { mtn: { ouvert: true, repond: false }, fedapay: { ouvert: true, repond: false } }, kkiapay: { ouvert: false } };
+  dit('II.15 bis la fenetre Encaisser le rituel garde sa regle : son ordre, MoMoPay en secours, son nom, sa phrase (contre-relecture du 3 decembre)', [
+    ['mtn', 'kkiapay', 'fedapay', 'tapgo', 'momopay'], ['kkiapay', 'fedapay', 'tapgo', 'momopay'], 'momopay', 'MTN MoMoPay', true,
+  ], [laVraieFenetre().ordre.map((l) => l.rail), laVraieFenetre({ telephone: MOOV_TEL }).ordre.map((l) => l.rail), laVraieFenetre(muets).rail,
+    ficheDuRail('momopay').nom, /MTN MoMoPay prend sa place\.$/.test(laVraieFenetre(muets).pourquoi)]);
+  dit('II.15 ter ... et la vente nomme son geste : Elle l a deja envoye', NOM_DU_MTN_NOTE, ficheDuRail('momopay', { bloc: true }).nom);
+}
 dit('II.16 la ligne du choix de la vente : Elle l a deja envoye puis KkiaPay deja recu ; la carte : le TPE puis le terminal', [['momopay', 'kkiapayRecu'], ['tpeKkiapay', 'terminal']],
   [optionsDeLaVoie('mobile', vente().ordre).map((o) => o.option), optionsDeLaVoie('carte', vente({ voie: 'carte' }).ordre).map((o) => o.option)]);
 dit('II.17 le moyen ecrit de chaque option, et les deux comptes MTN chacun le sien', [
@@ -433,6 +446,9 @@ dit('IV.3 six tuiles par la regle, en trois colonnes sur deux rangees', [true, t
 dit('IV.4 la vente : ni ce que le serveur pose (V2), ni FedaPay sous Mobile money ; FedaPay et Tap & Go sous Autres, leur panneau et checkout(mndPay) gardes', [true, true, true, true],
   [/railsDuServeur: false, sansFedaPay: true,/.test(CAISSE), /const autresDeLaVente = autresDuComptoir\(methods, \{ estDirection, mndOn, tapGoOuvert: mndOn && tapGoOuvert\(reglagesMnd\) \}\);/.test(CAISSE),
     /onPayee=\{\(d\) => void checkout\(d\)\}/.test(CAISSE), /\.\.\.\(tapGoChoisi \? \{ moyenDeDepart: 'tapgo' as const \} : \{\}\)/.test(CAISSE)]);
+dit('IV.4 bis la vente lit la regle du bloc (M02, 1.2) et nomme MoMoPay par son geste ; la fenetre garde la sienne', [true, true, false],
+  [/railsDuServeur: false, sansFedaPay: true, bloc: true,/.test(CAISSE), /const fiche = option === 'kkiapayRecu' \? KKIAPAY_RECU : ficheDuRail\(option as Rail, \{ bloc: true \}\);/.test(CAISSE),
+    /bloc: true/.test(sansCommentaires('src/apps/trone/routes/clients/actions.tsx'))]);
 dit('IV.5 son habitude parmi ce que la vente offre ; un MTN habituel ouvre Mobile money, rien d office (1.2)', [true, true],
   [/\.\.\.autresDeLaVente\.filter\(\(a\) => !a\.panneau\)\.map\(\(a\) => a\.methode\),/.test(CAISSE),
     /if \(!habituel \|\| tuileHabituelle === 'mobile'\) \{ setPay\(''\); setTuileVue\(tuileHabituelle === 'mobile' \? 'mobile' : null\); return; \}/.test(CAISSE)]);
