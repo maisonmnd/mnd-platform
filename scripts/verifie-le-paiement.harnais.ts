@@ -424,6 +424,7 @@ dit('IV.8 la caisse et la date dites en clair, changees par la direction seule (
 dit('IV.9 le bouton dit ce que la Maison demande (M06) ; la garde de la vente (L15) reste', [true, true, true],
   [/: fmtMoney\(boutonXof, currency\)\}/.test(CAISSE), /\|\| quiManque \|\| venteFermee\}/.test(CAISSE), /const verdict = await relisEtJugeLaVente\(\);/.test(CAISSE)]);
 dit('IV.10 Offrir les frais du terminal : la direction seule (M10)', true, /const peutOffrirIci = optionDuPay === 'terminal' && !fxOnEff && peutOffrirLesFrais\(estDirection, 'terminal'\);/.test(CAISSE));
+dit('IV.11 une part MTN posee : le champ de la reference repart vide (sa reference est deja prise par elle)', true, /<ChampsDuMtnNote\s+key=\{`momo-\$\{parts\.length\}`\}/.test(CAISSE));
 
 /* ══ V. LES CORRECTIONS DE CHECKOUT (étape 5 : 1.1, 1.4) ═════════════════════ */
 dit('V.1 la piece d un rituel prend le jour du rituel ; les versements gardent le jour de la vente ; la caisse lit le jour du rituel (1.1)', [true, true, true],

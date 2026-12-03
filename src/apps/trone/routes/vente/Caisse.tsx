@@ -2608,6 +2608,8 @@ export default function Caisse() {
                 <div>
                   {famPay === 'momo' ? (
                     <ChampsDuMtnNote
+                      /* Une part posée repart d'un champ vide : sa référence est déjà prise par elle. */
+                      key={`momo-${parts.length}`}
                       valeur={traceCaisse.momo}
                       onChange={(m) => setTraceCaisse((t) => ({ ...t, momo: m }))}
                       branchId={branch.id}
