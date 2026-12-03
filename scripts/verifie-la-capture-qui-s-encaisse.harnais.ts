@@ -482,11 +482,12 @@ dit('le reçu : jamais pour un rituel passé, même payé aujourd\'hui ; jamais 
   dit('le fil monte la carte sous une image reçue, et rien d\'autre', true,
     /m\.sens === 'entrant' && m\.piece\?\.type\?\.startsWith\('image\/'\) && <CaptureLue message=\{m\} clientId=\{fil\.clientId\} \/>/.test(fil));
 
-  const enc = source(ENCAISSER);
+  /* Les parts de la fenêtre vivent dans la règle commune depuis le 3 décembre 2026 (P6). */
+  const enc = source(ENCAISSER) + source('src/shared/le-paiement-pur.ts');
   const confirme = enc.slice(enc.indexOf('const confirm = (garderOuvert = false)'));
   dit('l\'écran d\'encaissement : la lecture préremplit sa part et son jour, rien de plus', [true, true],
     /* Les espèces remises par un TPE de poche passent avant (Portes du paiement, P2). */
-    [/useState<PartEnc\[\]>\(\(\) => \[\s*especesRemises \? \{ \.\.\.partNeuve\('especes', especesRemises\.montantXof\), note: especesRemises\.note \}\s*: initial \? partDeLaLecture\(initial, methods\) : partNeuve\('especes', due\),\s*\]\)/.test(enc),
+    [/useState<PartDuPaiement\[\]>\(\(\) => \[\s*especesRemises \? \{ \.\.\.partNeuve\('especes', especesRemises\.montantXof\), note: especesRemises\.note \}\s*: initial \? partDeLaLecture\(initial, methods\) : partNeuve\('especes', due\),\s*\]\)/.test(enc),
       /note: noteDeLaCapture\(l\.reference\)/.test(enc)]);
   dit('... le jour du transfert date l\'argent, sauf pour un rituel d\'une année antérieure (sa règle du 17 octobre passe d\'abord), à l\'ouverture comme au dépôt', [true, true],
     [/useState\(\(\) => \(estAnneeAnterieure\(appt\.date, todayISO\(\)\) && appt\.date \? appt\.date : initial\?\.jourDuPaiement \|\| todayISO\(\)\)\)/.test(enc),

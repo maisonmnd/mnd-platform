@@ -207,7 +207,8 @@ const oublis = tiroirsSansCloture({
 dit('la veille ne réclame ni les années passées, ni MND PAY, ni la carte', ['Terrasse · Tiroir espèces'], oublis);
 
 /* ── 6. LES RÈGLES DANS LE CODE ──────────────────────────────────────── */
-const actions = sansCommentaires(lis2('src/apps/trone/routes/clients/actions.tsx'));
+/* Les tuiles et la caisse d'une part vivent dans la règle commune depuis le 3 décembre 2026 (P6). */
+const actions = sansCommentaires(lis2('src/apps/trone/routes/clients/actions.tsx') + lis2('src/shared/le-paiement-pur.ts'));
 const caisse = sansCommentaires(lis2('src/apps/trone/routes/vente/Caisse.tsx'));
 const factures = sansCommentaires(lis2('src/apps/trone/routes/vente/Factures.tsx'));
 const personnel = sansCommentaires(lis2('src/apps/trone/routes/equipe/Personnel.tsx'));

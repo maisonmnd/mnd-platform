@@ -146,7 +146,8 @@ dit('l itineraire part par WhatsApp sur SON numero, sans date dans le message', 
   [page.includes('lienWaMe(fiche?.phone, message)'), /pour votre rendez-vous d’aujourd’hui à \$\{heureDite\(a\.time\)\}/.test(page), /const message = [^;]*a\.date/.test(page)]);
 
 /* ── Encaisser ────────────────────────────────────────────────────────── */
-const enc = sansCommentaires('src/apps/trone/routes/clients/actions.tsx');
+/* Les tuiles de la fenêtre vivent dans la règle commune depuis le 3 décembre 2026 (P6). */
+const enc = sansCommentaires('src/apps/trone/routes/clients/actions.tsx') + sansCommentaires('src/shared/le-paiement-pur.ts');
 dit('plus de tuile KkiaPay a l encaissement (12 novembre 2026) ; une ecriture d avant garde son moyen KkiaPay', [false, true],
   [/nom: 'KkiaPay'/.test(enc), enc.includes("case 'kkiapay': return methods.find((m) => familleDuMoyen(m) === 'kkiapay') ?? MOYEN_KKIAPAY;")]);
 dit('le QR montre a la cliente : MoMoPay seulement, quand MoMoPay est le moyen de la part', [true, false, true],

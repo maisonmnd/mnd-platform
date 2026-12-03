@@ -1,0 +1,83 @@
+import { build } from 'esbuild';
+import { createHash } from 'node:crypto';
+import { mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import path from 'node:path';
+import { pathToFileURL } from 'node:url';
+import { spawnSync } from 'node:child_process';
+
+/* LE PAIEMENT, ÉPROUVÉ · 3 décembre 2026 (les Portes du paiement, P6, V1).
+   La règle vit dans src/shared/le-paiement-pur.ts ; elle est pure. Le banc
+   lit aussi la fenêtre « Encaisser le rituel » et la vente de la Caisse
+   (texte).
+   `--prouve` : chaque faute est remise une à une dans le vrai fichier (copie
+   gardée, restauration dans un finally, empreintes comparées), et le banc
+   doit crier à chacune. */
+
+const racine = path.resolve(import.meta.dirname, '..');
+const prouve = process.argv.includes('--prouve');
+
+const PUR = 'src/shared/le-paiement-pur.ts';
+const ACTIONS = 'src/apps/trone/routes/clients/actions.tsx';
+const PANNES = [
+  /* I. Le déplacement */
+  ['la caisse FedaPay d une part payee oubliee', PUR, "      methode: pt.mnd?.methode ?? 'FedaPay', caisse: pt.mnd ? CAISSE_MND_PAY : '',", "      methode: pt.mnd?.methode ?? 'FedaPay', caisse: '',"],
+  ['la direction ne choisit plus la caisse', PUR, '  const choisie = peut && valide(pt.caisseChoisie) ? pt.caisseChoisie! : \'\';', "  const choisie = '';"],
+  ['une caisse choisie hors de la liste acceptee', PUR, '  const choisie = peut && valide(pt.caisseChoisie) ? pt.caisseChoisie! : \'\';', "  const choisie = peut && pt.caisseChoisie ? pt.caisseChoisie : '';"],
+  ['les annees passees jamais valides', PUR, "(nom === CAISSE_ANNEES_PASSEES && anneePassee)", '(false)'],
+  ['la devise oubliee par la caisse', PUR, 'staffId: c.staffId, enDevise: c.fxOn,', 'staffId: c.staffId, enDevise: false,'],
+  ['la date du rendez-vous oubliee', PUR, '    methode, dateDuRdv: c.dateDuRdv, aujourdhui: c.aujourdhui,', '    methode, dateDuRdv: c.aujourdhui, aujourdhui: c.aujourdhui,'],
+  ['Payer par MTN dans MoMoPay', PUR, "      methode: 'MTN Collection', caisse: CAISSE_MTN_COLLECTION,", "      methode: 'MTN Collection', caisse: 'MTN MoMoPay',"],
+  ['le QR KkiaPay change de caisse a la main', PUR, "      proposee: { caisse: CAISSE_KKIAPAY_EN_LIGNE, pourquoi: 'KkiaPay pose l’argent lui-même, à sa réponse.' }, peutChanger: false,", "      proposee: { caisse: CAISSE_KKIAPAY_EN_LIGNE, pourquoi: 'KkiaPay pose l’argent lui-même, à sa réponse.' }, peutChanger: true,"],
+  ['le moyen de la carte au TPE ecrit Carte', PUR, "    case 'carteKkiapay': return MOYEN_CARTE_KKIAPAY;", "    case 'carteKkiapay': return 'Carte';"],
+  ['Autres prend une devise d office', PUR, 'autres.find((m) => !deviseDuMoyen(m)) ?? autres[0];', 'autres[0];'],
+  ['la fenetre garde sa propre caisse', ACTIONS, 'const caisseDeLaPart = (pt: PartDuPaiement): CaisseDeLaPart => laCaisseDeLaPart(pt, {', 'const caisseDeLaPart = (pt: PartDuPaiement): CaisseDeLaPart => laCaisseDeLaPart({ ...pt, caisseChoisie: undefined }, {'],
+];
+
+const md5 = (f) => createHash('md5').update(readFileSync(path.join(racine, f))).digest('hex');
+
+if (prouve) {
+  const propre = spawnSync(process.execPath, [import.meta.filename], { encoding: 'utf8' });
+  if (propre.status !== 0) { console.log('Le banc ne passe pas sur le code propre :'); console.log(propre.stdout, propre.stderr); process.exit(1); }
+  const fichiers = [...new Set(PANNES.map((x) => x[1]))];
+  const gardes = new Map(fichiers.map((f) => [f, readFileSync(path.join(racine, f))]));
+  const avant = new Map(fichiers.map((f) => [f, md5(f)]));
+  let muettes = 0;
+  let absentes = 0;
+  try {
+    for (const [nom, f, a, b] of PANNES) {
+      const brut = gardes.get(f).toString('utf8');
+      const crlf = brut.includes('\r\n');
+      const texte = brut.replace(/\r\n/g, '\n');
+      if (!texte.includes(a)) { console.log(`ABSENTE  ${nom} (le texte a remettre n est plus dans ${f})`); absentes++; continue; }
+      const neuf = texte.replace(a, b);
+      writeFileSync(path.join(racine, f), crlf ? neuf.replace(/\n/g, '\r\n') : neuf);
+      const r = spawnSync(process.execPath, [import.meta.filename], { encoding: 'utf8' });
+      writeFileSync(path.join(racine, f), gardes.get(f));
+      if (r.status === 0) { console.log(`MUETTE   ${nom}`); muettes++; } else console.log(`CRIEE    ${nom}`);
+    }
+  } finally {
+    for (const [f, b] of gardes) writeFileSync(path.join(racine, f), b);
+  }
+  const intacts = fichiers.every((f) => md5(f) === avant.get(f));
+  console.log(`\n${PANNES.length - muettes - absentes}/${PANNES.length} fautes criees${intacts ? ', fichiers rendus intacts' : ', FICHIERS ALTERES'}.`);
+  process.exit(muettes || absentes || !intacts ? 1 : 0);
+}
+
+const dossier = path.join(racine, 'node_modules/.cache', `verifie-le-paiement-${process.pid}`);
+const sortie = path.join(dossier, 'harnais.mjs');
+mkdirSync(dossier, { recursive: true });
+try {
+  await build({
+    entryPoints: [path.join(racine, 'scripts/verifie-le-paiement.harnais.ts')],
+    bundle: true,
+    format: 'esm',
+    platform: 'node',
+    outfile: sortie,
+    logLevel: 'error',
+    loader: { '.css': 'empty' },
+  });
+  process.chdir(racine);
+  await import(pathToFileURL(sortie).href);
+} finally {
+  rmSync(dossier, { recursive: true, force: true });
+}

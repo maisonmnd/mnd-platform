@@ -97,7 +97,8 @@ dit('le geste : deux temps, un virement par compte, jamais deux fois', [true, tr
 dit('la carte est posee dans Les caisses', true, sansCommentaires('src/apps/trone/routes/finances/Caisses.tsx').includes('<ArgentDesComptes />'));
 
 /* ── Le correctif d'Encaisser ─────────────────────────────────────────── */
-const enc = sansCommentaires('src/apps/trone/routes/clients/actions.tsx');
+/* La caisse d'une part vit dans la règle commune depuis le 3 décembre 2026 (P6). */
+const enc = sansCommentaires('src/apps/trone/routes/clients/actions.tsx') + sansCommentaires('src/shared/le-paiement-pur.ts');
 dit('Payer par MTN : la barre dit MTN Collection, la caisse que le serveur remplit', true,
   enc.includes("if (pt.tuile === 'mtn') { return { methode: 'MTN Collection', caisse: CAISSE_MTN_COLLECTION,"));
 

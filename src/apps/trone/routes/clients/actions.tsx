@@ -83,7 +83,11 @@ import {
 } from '../../../../shared/caisses-des-caissiers-pur';
 import { identiteCourante } from '../../../../shared/journal';
 import { useEstDirection } from '../_vie';
-import { methodeDuMoyenLu, noteDeLaCapture, type MoyenLu } from '../../../../shared/ia-capture-pur';
+import {
+  DIT_LA_TUILE, TUILES_VUES, autresMethodes, caisseDeLaPart as laCaisseDeLaPart, methodeDeLaTuile, partDeLaLecture, partNeuve, premierAutre,
+  tuileDuRail, vueDeLaPart, type CaisseDeLaPart, type PartDuPaiement, type PreremplissageEnc, type TuileEnc, type TuileVue,
+} from '../../../../shared/le-paiement-pur';
+export type { PreremplissageEnc } from '../../../../shared/le-paiement-pur';
 import { DeposerUneCapture } from '../vente/DeposerUneCapture';
 import { SonProchainRituel } from '../vente/SonProchainRituel';
 import { PREMIERE_VISITE_DIT, PREMIERE_VISITE_TITRE } from '../../../../shared/la-deuxieme-visite-pur';
@@ -915,43 +919,9 @@ function EtapeEnc({ n, titre, resume, alerte, ouvert, onBascule, children }: {
   );
 }
 
-/** LES TUILES DE L'ENCAISSEMENT. « Écrire juste MTN MoMoPay, enlève Moov
-    MoMoPay », « rajouter chèque » (17 octobre 2026), « Il faut également
-    rajouter Momo Privé » (21 octobre 2026). Le reste de la liste des moyens
-    (Paramètres, la sienne, plus « Reprise d'une année passée ») passe par
-    « Autres ». Chaque tuile a sa caisse, à son nom, choisie d'office.
-    « Payer par MTN » (`mtn`, 11 novembre 2026) se pose seul sur la pièce à
-    la réponse de MTN, caisse « MTN Collection ». Le QR KkiaPay du comptoir
-    (`kkiapay`, 24 octobre 2026) est retiré le 12 novembre ; la tuile reste
-    connue pour les écritures d'avant. Depuis le 12 novembre, ces tuiles ne
-    se voient plus : elles vivent derrière « Mobile money » et « Carte ». */
-/* `carteKkiapay` (21 novembre 2026, au soir) : la carte passée au TPE KkiaPay,
-   moyen « Carte · KkiaPay », caisse KkiaPay ; `carte` reste le terminal de la banque. */
-/* `kkiapayTrone` et `kkiapayQr` (22 novembre 2026) : KkiaPay ouvert sur le Trône
-   (Mobile money), et le QR de son rendez-vous (Carte). Le serveur pose
-   l'argent lui-même sur la pièce, caisse KkiaPay, comme « Payer par MTN ». */
-type TuileEnc = 'especes' | 'mtn' | 'momo' | 'momoPrive' | 'kkiapay' | 'carte' | 'carteKkiapay' | 'kkiapayTrone' | 'kkiapayQr' | 'cheque' | 'mndpay' | 'avoir' | 'autre';
-/* ══ LES TUILES QU'ON VOIT · LE CHOIX DU MOYEN, 12 novembre 2026 ═══════
-   Maquette « Le choix du moyen » (DnRyTv95…), « construis » : six tuiles au
-   lieu de neuf. « Mobile money » remplace Payer par MTN, MTN MoMoPay, KkiaPay
-   (le QR Chap Chap, retiré) et FedaPay : le Trône propose le moyen
-   (`leChoixDuMoyen`), la caissière peut changer d'un toucher. « Carte »
-   propose le TPE de KkiaPay (21 novembre 2026 : FedaPay ne prend pas les
-   cartes), puis le terminal de la banque. Derrière, chaque
-   part garde sa tuile d'avant (`TuileEnc`) : caisses, traces et versements
-   ne changent pas. */
-type TuileVue = 'especes' | 'mobile' | 'carte' | 'cheque' | 'avoir' | 'autre';
-const TUILES_VUES: { id: TuileVue; nom: string; sous: string }[] = [
-  { id: 'especes', nom: 'Espèces', sous: 'au comptoir' },
-  { id: 'mobile', nom: 'Mobile money', sous: 'le Trône choisit' },
-  { id: 'carte', nom: 'Carte', sous: 'TPE KkiaPay' },
-  { id: 'cheque', nom: 'Chèque', sous: 'à déposer' },
-  { id: 'avoir', nom: 'Avoir', sous: 'crédit du compte' },
-  { id: 'autre', nom: 'Autres', sous: 'les autres moyens' },
-];
-/** La tuile d'avant que porte un moyen de la règle. */
-const tuileDuRail = (r: Rail): TuileEnc => (r === 'mtn' ? 'mtn' : r === 'momopay' ? 'momo' : r === 'terminal' ? 'carte' : r === 'tpeKkiapay' ? 'carteKkiapay'
-  : r === 'kkiapay' ? 'kkiapayTrone' : r === 'qrKkiapay' ? 'kkiapayQr' : 'mndpay');
+/* LES TUILES, LES PARTS ET LA CAISSE D'UNE PART vivent dans
+   `shared/le-paiement-pur` depuis le 3 décembre 2026 (Portes du paiement,
+   P6) : la vente de la Caisse lit la même règle que cette fenêtre. */
 /** Le moyen que le panneau FedaPay ouvre : Tap & Go, ou le
     réseau de son numéro (MTN quand l'API MTN est fermée, Moov sinon :
     Celtiis se touche dans le panneau). */
@@ -962,83 +932,6 @@ const moyenFedaPayDuRail = (r: Rail, telephone?: string | null): MoyenMndPay | u
   return !m || estUnNumeroMtn(m) ? 'mtn' : 'moov';
 };
 const MOYENS_FEDAPAY_MOBILE: readonly MoyenMndPay[] = ['mtn', 'moov', 'celtiis', 'tapgo'];
-/** La tuile qu'on voit allumée pour une part. */
-const vueDeLaPart = (p: PartEnc): TuileVue => {
-  if (p.voie) return p.voie;
-  if (p.tuile === 'carteKkiapay' || p.tuile === 'kkiapayQr') return 'carte';
-  if (p.tuile === 'kkiapayTrone') return 'mobile';
-  if (p.tuile === 'mtn' || p.tuile === 'momo' || p.tuile === 'momoPrive' || p.tuile === 'kkiapay' || p.tuile === 'mndpay') return 'mobile';
-  return p.tuile;
-};
-
-const estCarte = (m: string) => familleDuMoyen(m) === 'carte';
-const estCheque = (m: string) => familleDuMoyen(m) === 'cheque';
-/** Les moyens de sa liste qu'aucune tuile ne porte, plus « Reprise d'une
-    année passée » (21 octobre 2026). */
-const autresMethodes = (methods: readonly string[]): string[] => avecLesMoyensDeLaMaison(methods).filter((m) => {
-  const f = familleDuMoyen(m);
-  return f !== 'especes' && f !== 'momo' && f !== 'momoPrive' && f !== 'kkiapay' && f !== 'avoir' && f !== 'mndpay' && f !== 'carte' && f !== 'cheque';
-});
-/** Le moyen que « Autres » prend d'office : le premier qui reste en francs
-    (Zelle, Interac, Revolut, PayPal ouvrent une devise : on les choisit). */
-const premierAutre = (autres: readonly string[]): string | undefined => autres.find((m) => !deviseDuMoyen(m)) ?? autres[0];
-/** Le nom du moyen écrit sur la pièce : celui de SA liste quand il y est. */
-function methodeDeLaTuile(t: TuileEnc, methods: readonly string[], autre?: string): string {
-  switch (t) {
-    case 'especes': return methods.find((m) => familleDuMoyen(m) === 'especes') ?? 'Espèces';
-    case 'momo': return methods.find((m) => familleDuMoyen(m) === 'momo') ?? 'MTN MoMo';
-    case 'momoPrive': return methods.find((m) => familleDuMoyen(m) === 'momoPrive') ?? MOYEN_MOMO_PRIVE;
-    case 'kkiapay': return methods.find((m) => familleDuMoyen(m) === 'kkiapay') ?? MOYEN_KKIAPAY;
-    case 'carte': return methods.find(estCarte) ?? 'Carte';
-    case 'carteKkiapay': return MOYEN_CARTE_KKIAPAY;
-    case 'kkiapayTrone': case 'kkiapayQr': return MOYEN_KKIAPAY;
-    case 'cheque': return methods.find(estCheque) ?? 'Chèque';
-    case 'avoir': return 'Avoir';
-    case 'mndpay': return 'FedaPay';
-    case 'mtn': return 'MTN Collection';
-    default: return autre || premierAutre(autresMethodes(methods)) || 'Virement bancaire';
-  }
-}
-const DIT_LA_TUILE: Record<TuileEnc, string> = {
-  especes: 'en espèces', mtn: 'par MTN', momo: 'en MTN MoMoPay', momoPrive: 'en MoMo Privé', kkiapay: 'par KkiaPay', carte: 'par carte', carteKkiapay: 'par carte, au TPE KkiaPay', kkiapayTrone: 'par KkiaPay', kkiapayQr: 'par KkiaPay, sur son téléphone', cheque: 'par chèque', mndpay: 'par FedaPay', avoir: 'sur l’avoir', autre: '',
-};
-/** UNE PART DU RÈGLEMENT : sa tuile, son montant, et la caisse qu'une main
-    de la direction a choisie à la place de celle qui se propose. `mnd` : la
-    part MND PAY payée (le vert de FedaPay est venu). */
-type PartEnc = {
-  id: string; tuile: TuileEnc; montantStr: string; autre?: string; caisseChoisie?: string; choixOuvert?: boolean; mnd?: { id: string; methode: string }; trace?: TraceDuMoyen; note?: string;
-  /** LE CHOIX DU MOYEN (12 novembre 2026) : la tuile touchée (« Mobile
-      money » ou « Carte ») ; la règle en tire la tuile d'avant. */
-  voie?: Voie;
-  /** Le moyen que la caissière a touché sous la proposition. */
-  aLaMain?: Rail;
-  /** Une demande est partie (MTN ou FedaPay) : la part ne bascule plus. */
-  engage?: boolean;
-  /** Le moyen que le panneau FedaPay ouvre. */
-  moyenFeda?: MoyenMndPay;
-  /** LES FRAIS DE LA CARTE DÉCOCHÉS (21 novembre 2026) : la part au terminal
-      ne porte pas ses frais cette fois. Absent = les frais s'ajoutent. */
-  sansFrais?: boolean;
-};
-const partNeuve = (tuile: TuileEnc, montant: number | ''): PartEnc =>
-  ({ id: `pt-${uid()}`, tuile, montantStr: montant === '' ? '' : String(Math.max(0, Math.round(montant))) });
-/** LA CAPTURE LUE PRÉREMPLIT L'ÉCRAN (19 octobre 2026, chantier `capture`) :
-    le montant lu, le moyen lu (MTN → la tuile MoMoPay, dont la caisse de la
-    Maison se propose ; Moov, Celtiis, virement → « Autres », le moyen de sa
-    liste qui lui ressemble, et on choisit la caisse), le jour du transfert
-    comme jour du versement, la référence en note du versement (c'est elle
-    qui reconnaît ensuite une capture déjà inscrite). L'écran garde ses
-    règles : rien n'est écrit d'avance. */
-export type PreremplissageEnc = { montantXof: number; moyen: MoyenLu; jourDuPaiement: string; reference?: string };
-const partDeLaLecture = (l: PreremplissageEnc, methods: readonly string[]): PartEnc => {
-  const autre = l.moyen === 'mtn' ? undefined : methodeDuMoyenLu(l.moyen, methods);
-  /* L'argent est déjà arrivé par MTN : « Mobile money », MoMoPay touché à la main. */
-  const mtn = l.moyen === 'mtn' ? { voie: 'mobile' as const, aLaMain: 'momopay' as const } : {};
-  return { ...partNeuve(l.moyen === 'mtn' ? 'momo' : 'autre', l.montantXof), ...mtn, ...(autre ? { autre } : {}), note: noteDeLaCapture(l.reference) };
-};
-/** Où va l'argent d'une part : son moyen écrit, sa caisse, ce que la règle
-    proposait, et si la main présente peut la changer. */
-type CaisseDeLaPart = { methode: string; caisse: string; proposee: CaisseProposee; peutChanger: boolean };
 
 /** ÉMETTRE LA FACTURE D'UN RITUEL NON ENCAISSÉ (15 août) — « comment je gère
     une facture impayée ? Je dois l'envoyer au client, j'ai besoin de
@@ -1619,12 +1512,12 @@ export function PayAppointmentModal({ appt: apptEntrant, onClose, onRetour, init
      fois la pièce connue : la Gamme d'abord (3 décembre 2026), sauf quand
      l'argent arrive déjà dit (une capture lue, les espèces d'un TPE de poche). */
   const [etapeChoisie, setEtape] = useState<EtapeEncId | null | 'defaut'>('defaut');
-  const [parts, setParts] = useState<PartEnc[]>(() => [
+  const [parts, setParts] = useState<PartDuPaiement[]>(() => [
     especesRemises ? { ...partNeuve('especes', especesRemises.montantXof), note: especesRemises.note }
       : initial ? partDeLaLecture(initial, methods) : partNeuve('especes', due),
   ]);
-  const montantDe = (pt: PartEnc): number => Math.max(0, Math.round(Number(pt.montantStr) || 0));
-  const majPart = (id: string, patch: Partial<PartEnc>) =>
+  const montantDe = (pt: PartDuPaiement): number => Math.max(0, Math.round(Number(pt.montantStr) || 0));
+  const majPart = (id: string, patch: Partial<PartDuPaiement>) =>
     setParts((prev) => prev.map((pt) => (pt.id === id ? { ...pt, ...patch } : pt)));
   const avoirDemande = parts.filter((pt) => pt.tuile === 'avoir').reduce((n, pt) => n + montantDe(pt), 0);
   const avoirApplied = Math.max(0, Math.min(avoirBal, due, avoirDemande));
@@ -1740,7 +1633,7 @@ export function PayAppointmentModal({ appt: apptEntrant, onClose, onRetour, init
      rituel : ils s'ajoutent à la pièce en une ligne, et se versent à part,
      dans la caisse de la carte (`shared/frais-de-carte-pur`). FedaPay dit
      ses propres frais ; l'argent en devise n'en porte pas. */
-  const fraisDeLaPart = (pt: PartEnc): number =>
+  const fraisDeLaPart = (pt: PartDuPaiement): number =>
     (pt.tuile === 'carte' && !pt.sansFrais && !fxOn ? fraisDeCarteXof(montantDe(pt), tauxCarte) : 0);
   const totalFrais = parts.reduce((n, pt) => n + fraisDeLaPart(pt), 0);
   const fxAmount = fxOn && fxRateNum > 0 ? Math.round((tenderXof / fxRateNum) * 100) / 100 : 0;
@@ -1767,39 +1660,11 @@ export function PayAppointmentModal({ appt: apptEntrant, onClose, onRetour, init
   const proposeePour = (methode: string, boxes: typeof eligibleBoxes, enDevise: boolean): CaisseProposee => caisseProposee({
     methode, dateDuRdv: appt.date, aujourdhui: todayISO(), boxes, toutes: branchBoxes, branchId: branch.id, staffId: maFiche?.id, enDevise,
   });
-  const caisseDeLaPart = (pt: PartEnc): CaisseDeLaPart => {
-    if (pt.tuile === 'avoir') return { methode: 'Avoir', caisse: '', proposee: { pourquoi: 'L’avoir ne passe par aucune caisse.' }, peutChanger: false };
-    if (pt.tuile === 'mndpay') {
-      return {
-        methode: pt.mnd?.methode ?? 'FedaPay', caisse: pt.mnd ? CAISSE_MND_PAY : '',
-        proposee: { caisse: CAISSE_MND_PAY, pourquoi: 'L’argent est chez FedaPay jusqu’au reversement.' }, peutChanger: false,
-      };
-    }
-    /* « PAYER PAR MTN » : le serveur pose lui-même l'argent dans « MTN
-       Collection » à la réponse de MTN. La barre le disait « → MoMoPay
-       Maison MND » (la caisse que le nom du moyen évoquait) : vu à l'essai
-       réel du 12 novembre 2026, quand Mobile money a proposé MTN d'office. */
-    /* KKIAPAY SUR LE TRÔNE OU PAR LE QR (22 novembre 2026) : le serveur pose l'argent
-       lui-même sur la pièce, caisse KkiaPay, à la réponse de KkiaPay. */
-    if (pt.tuile === 'kkiapayTrone' || pt.tuile === 'kkiapayQr') {
-      return {
-        methode: MOYEN_KKIAPAY, caisse: CAISSE_KKIAPAY_EN_LIGNE,
-        proposee: { caisse: CAISSE_KKIAPAY_EN_LIGNE, pourquoi: 'KkiaPay pose l’argent lui-même, à sa réponse.' }, peutChanger: false,
-      };
-    }
-    if (pt.tuile === 'mtn') {
-      return {
-        methode: 'MTN Collection', caisse: CAISSE_MTN_COLLECTION,
-        proposee: { caisse: CAISSE_MTN_COLLECTION, pourquoi: 'MTN pose l’argent lui-même, à sa réponse.' }, peutChanger: false,
-      };
-    }
-    const methode = methodeDeLaTuile(pt.tuile, methods, pt.autre);
-    const proposee = proposeePour(methode, eligibleBoxes, fxOn);
-    const peut = peutChangerLaCaisse(estDirection, proposee);
-    const valide = (nom?: string) => !!nom && (eligibleBoxes.some((c) => c.name === nom) || (nom === CAISSE_ANNEES_PASSEES && anneePassee));
-    const choisie = peut && valide(pt.caisseChoisie) ? pt.caisseChoisie! : '';
-    return { methode, caisse: choisie || proposee.caisse || '', proposee, peutChanger: peut };
-  };
+  /* LA CAISSE D'UNE PART (shared/le-paiement-pur, 3 décembre 2026) : la même
+     règle que la vente de la Caisse, l'état de la fenêtre passé en paramètres. */
+  const caisseDeLaPart = (pt: PartDuPaiement): CaisseDeLaPart => laCaisseDeLaPart(pt, {
+    methods, eligibleBoxes, branchBoxes, branchId: branch.id, fxOn, dateDuRdv: appt.date, aujourdhui: todayISO(), staffId: maFiche?.id, estDirection,
+  });
   const lesCaisses = parts.map(caisseDeLaPart);
   /* Sans caisse dans la devise, on refuse ; sauf la caisse du moyen en devise
      qui naît à ce premier encaissement (21 octobre 2026). */
@@ -2638,7 +2503,7 @@ export function PayAppointmentModal({ appt: apptEntrant, onClose, onRetour, init
     aReporter ? 'une remise à reporter' : '',
   ].filter(Boolean).join(' · ');
   const lignesPayees = parts.map((p, i) => ({ p, c: lesCaisses[i], x: montantDe(p) })).filter((l) => l.x > 0);
-  const ditLaPart = (l: { p: PartEnc; c: CaisseDeLaPart; x: number }) =>
+  const ditLaPart = (l: { p: PartDuPaiement; c: CaisseDeLaPart; x: number }) =>
     `${fmtMoney(l.x, currency)} ${DIT_LA_TUILE[l.p.tuile] || `en ${l.c.methode}`}${l.c.caisse ? ` → ${l.c.caisse}` : ''}`;
   const resumePaie = lignesPayees.length > 0 ? lignesPayees.map(ditLaPart).join(' · ') : 'rien encore';
   const resumeSuite = [
@@ -2698,14 +2563,14 @@ export function PayAppointmentModal({ appt: apptEntrant, onClose, onRetour, init
     && (t.id !== 'autre' || lesAutres.length > 0));
   /* UN AUTRE MOYEN EN DEVISE (Zelle, Interac, Revolut, PayPal) : une seule
      part, tout le reste, et le taux du jour de sa devise. */
-  const poseLAutre = (p: PartEnc, m: string) => {
+  const poseLAutre = (p: PartDuPaiement, m: string) => {
     const d = deviseDuMoyen(m);
     if (!d) { majPart(p.id, { tuile: 'autre', autre: m, caisseChoisie: undefined, choixOuvert: false }); return; }
     setFxCode(d);
     setFxRate(String(rateToXof(d) || ''));
     setParts([{ ...p, tuile: 'autre', autre: m, montantStr: String(Math.max(0, Math.min(due, amount))), caisseChoisie: undefined, choixOuvert: false }]);
   };
-  const choisirTuile = (p: PartEnc, t: TuileVue) => {
+  const choisirTuile = (p: PartDuPaiement, t: TuileVue) => {
     if (p.mnd || p.engage) return;
     if (t === 'autre') { poseLAutre({ ...p, voie: undefined, aLaMain: undefined }, p.autre || premierAutre(lesAutres) || ''); return; }
     if (t === 'mobile' || t === 'carte') {
@@ -2725,7 +2590,7 @@ export function PayAppointmentModal({ appt: apptEntrant, onClose, onRetour, init
     });
   };
   /* Toucher un autre moyen sous la proposition, ou revenir à elle. */
-  const prendLeMoyen = (p: PartEnc, r: Rail | undefined) => {
+  const prendLeMoyen = (p: PartDuPaiement, r: Rail | undefined) => {
     if (p.mnd || p.engage) return;
     const rail = r ?? null;
     majPart(p.id, {

@@ -103,7 +103,7 @@ dit('Encaisser : la carte, sa ligne, le TPE KkiaPay et les phrases prennent les 
   /FRAIS_DE_CARTE_DIT|FRAIS_KKIAPAY_CARTE_PCT/.test(enc),
 ]);
 dit('... KkiaPay n ajoute toujours rien a la piece : seuls les frais du terminal y entrent', true,
-  /const fraisDeLaPart = \(pt: PartEnc\): number =>\s*\n\s*\(pt\.tuile === 'carte' && /.test(enc));
+  /const fraisDeLaPart = \(pt: PartDuPaiement\): number =>\s*\n\s*\(pt\.tuile === 'carte' && /.test(enc));
 const mtnTrone = sansCommentaires('src/apps/trone/routes/clients/PayerParMtnAuTrone.tsx');
 dit('Payer par MTN au Trone : le taux regle, dit et compte', [true, true], [mtnTrone.includes('fraisAjoutesMtn(resteXof + Math.max(0, pourboireXof), tauxMtn)'), mtnTrone.includes('frais MTN de {tauxDit(tauxMtn)} % compris')]);
 const page = sansCommentaires('src/apps/regler/Mtn.tsx');

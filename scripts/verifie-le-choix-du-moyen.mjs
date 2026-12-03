@@ -18,6 +18,8 @@ const prouve = process.argv.includes('--prouve');
 
 const PUR = 'src/shared/choix-du-moyen-pur.ts';
 const ACTIONS = 'src/apps/trone/routes/clients/actions.tsx';
+/* Les tuiles et les parts de la fenêtre, depuis le 3 décembre 2026 (P6). */
+const PAIEMENT = 'src/shared/le-paiement-pur.ts';
 const FEDA = 'src/apps/trone/routes/vente/MndPay.tsx';
 const CLIENT = 'src/shared/mnd-pay.ts';
 const MTN = 'src/apps/trone/routes/clients/PayerParMtnAuTrone.tsx';
@@ -64,7 +66,7 @@ const PANNES = [
   ['la panne FedaPay n est plus signalee', ACTIONS, "onPanne={() => signaleUnePanne('fedapay')}", 'onPanne={() => undefined}'],
   ['Mobile money offert en devise', ACTIONS, "TUILES_VUES.filter((t) => (t.id !== 'mobile' || !fxOn)", 'TUILES_VUES.filter((t) => (true'],
   ['le panneau FedaPay montre la carte sous Mobile money', ACTIONS, "p.voie === 'mobile' ? MOYENS_FEDAPAY_MOBILE : undefined}", "p.voie === 'mobile' ? undefined : undefined}"],
-  ['la capture lue repart de la regle', ACTIONS, "aLaMain: 'momopay' as const } : {};", '} : {};'],
+  ['la capture lue repart de la regle', PAIEMENT, "aLaMain: 'momopay' as const } : {};", '} : {};'],
   ['la sante n est plus relue', ACTIONS, '  const sante = useLaSanteDesMoyens(true, mndOn);', '  const sante = useLaSanteDesMoyens(false, mndOn);'],
   /* Les panneaux et la santé */
   ['FedaPay en panne se tait', FEDA, '      if (r.panne) p.onPanne?.();\n', ''],

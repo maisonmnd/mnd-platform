@@ -160,7 +160,8 @@ dit('une panne : 5xx ou injoignable ; pas un refus (4xx), pas une coupure du pos
   estUnePanne({ status: 400 }), estUnePanne({ status: 409 }), estUnePanne({ status: 503, horsLigne: true })]);
 
 /* ── La fenêtre Encaisser ─────────────────────────────────────────────── */
-const enc = sansCommentaires('src/apps/trone/routes/clients/actions.tsx');
+/* Les tuiles et les parts de la fenêtre vivent dans la règle commune depuis le 3 décembre 2026 (P6). */
+const enc = sansCommentaires('src/apps/trone/routes/clients/actions.tsx') + sansCommentaires('src/shared/le-paiement-pur.ts');
 dit('six tuiles : Especes, Mobile money, Carte, Cheque, Avoir, Autres ; plus de Payer par MTN, MoMoPay, KkiaPay ni FedaPay en tuile', [true, false, false, false, false],
   [enc.includes("const TUILES_VUES: { id: TuileVue; nom: string; sous: string }[] = [ { id: 'especes', nom: 'Espèces', sous: 'au comptoir' }, { id: 'mobile', nom: 'Mobile money', sous: 'le Trône choisit' }, { id: 'carte', nom: 'Carte', sous: 'TPE KkiaPay' }, { id: 'cheque', nom: 'Chèque', sous: 'à déposer' }, { id: 'avoir', nom: 'Avoir', sous: 'crédit du compte' }, { id: 'autre', nom: 'Autres', sous: 'les autres moyens' }, ];"),
     /nom: 'Payer par MTN'/.test(enc), /nom: 'MTN MoMoPay'/.test(enc), /nom: 'KkiaPay'/.test(enc), /nom: 'FedaPay'/.test(enc)]);

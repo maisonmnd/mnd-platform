@@ -20,6 +20,7 @@ const PUR = 'src/shared/argent-des-comptes-pur.ts';
 const CARTE = 'src/apps/trone/routes/finances/ArgentDesComptes.tsx';
 const CAISSES = 'src/apps/trone/routes/finances/Caisses.tsx';
 const ACTIONS = 'src/apps/trone/routes/clients/actions.tsx';
+const PAIEMENT = 'src/shared/le-paiement-pur.ts';
 const PANNES = [
   ['un bulletin paye se garde encore', PUR, '    if (b.paye || net <= 0) continue;', '    if (net <= 0) continue;'],
   ['un bulletin sans numero ne se garde pas', PUR, '  const paieMtn = paie ? paie.mtnXof + paie.sansVoieXof : 0;', '  const paieMtn = paie ? paie.mtnXof : 0;'],
@@ -39,7 +40,8 @@ const PANNES = [
   ['un virement inscrit deux fois', CARTE, '...v.filter((x) => !prev.some((t) => t.id === x.id))', '...v'],
   ['le virement vers une caisse de prestataire', CARTE, '    ...Object.values(lesCaisses).map((c) => c?.id),\n', ''],
   ['la carte quitte Les caisses', CAISSES, '      <ArgentDesComptes />', ''],
-  ['Payer par MTN dit MoMoPay', ACTIONS, "    if (pt.tuile === 'mtn') {", '    if (false) {'],
+  /* La caisse d'une part vit dans la règle commune depuis le 3 décembre 2026 (P6). */
+  ['Payer par MTN dit MoMoPay', PAIEMENT, "  if (pt.tuile === 'mtn') {", '  if (false) {'],
 ];
 
 const md5 = (f) => createHash('md5').update(readFileSync(path.join(racine, f))).digest('hex');
