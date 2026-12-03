@@ -134,7 +134,7 @@ export function useActions(): Action[] {
      leur rythme, une fois par jour du salon et à chaque changement du carnet,
      des envois ou des dix du lundi (pas à chaque minute). La Cadence de
      chacune n'est lue qu'une fois les gardes passées. */
-  const jourDuSalon = jourDeCotonou(maintenant);
+  const jourDeLaSuggestion = jourDeCotonou(maintenant);
   const aSuggerer = useMemo((): ASuggerer[] => {
     if (!suggestionPrete) return [];
     const parCliente = new Map<string, Appointment[]>();
@@ -149,16 +149,16 @@ export function useActions(): Action[] {
     return lesClientesASuggerer({
       fiches: clients,
       rdvs: appts,
-      aujourdhui: jourDuSalon,
+      aujourdhui: jourDeLaSuggestion,
       retardDe: (id) => {
-        const c = predictNextVisitSelon(parCliente.get(id) ?? [], fiches.get(id), id, jourDuSalon, ferme);
+        const c = predictNextVisitSelon(parCliente.get(id) ?? [], fiches.get(id), id, jourDeLaSuggestion, ferme);
         return c.predicted ? c.overdueDays : null;
       },
       numerosEnStop: numerosEnStopDe(tousLesClients),
       derniersMessages: derniersMessagesHorsService(envois as never, sortants),
-      voixDuLundi: voixDesDixDuLundi(documentDuLundiLu(dixBrut), branch.id, jourDuSalon),
+      voixDuLundi: voixDesDixDuLundi(documentDuLundiLu(dixBrut), branch.id, jourDeLaSuggestion),
     });
-  }, [suggestionPrete, jourDuSalon, appts, clients, tousLesClients, envois, messagesWa, dixBrut, branch.id]);
+  }, [suggestionPrete, jourDeLaSuggestion, appts, clients, tousLesClients, envois, messagesWa, dixBrut, branch.id]);
 
   /* LES RESTES ET LES RELANCES : de l'argent, pour qui voit les prix seulement. */
   const argent = useMemo(() => {

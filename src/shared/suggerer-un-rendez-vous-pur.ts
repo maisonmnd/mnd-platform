@@ -177,6 +177,9 @@ export function jourCourtDit(iso: string, aujourdhui: string): string {
   return `${n === 1 ? '1er' : n} ${MOIS_COURTS[Number(m[2]) - 1] ?? ''}${m[1] !== aujourdhui.slice(0, 4) ? ` ${m[1]}` : ''}`;
 }
 
+/** Le point final d'une phrase, jamais deux (« le 9 déc. » finit déjà par un point). */
+const phrase = (s: string): string => (s.endsWith('.') ? s : `${s}.`);
+
 /** EN TÊTE DE LA CARTE : « Dernière venue : il y a 8 semaines (6 octobre) ». */
 export function derniereVenueEnTete(derniereIso: string, aujourdhui: string): string {
   const depuis = derniereVenueDite(derniereIso, aujourdhui);
@@ -254,17 +257,17 @@ export function peutRecevoirUneSuggestion(o: {
   if (aVenir) {
     const quoi = aVenir.status === 'en attente' ? 'Déjà un rendez-vous en attente'
       : typeof aVenir.suggereLe === 'string' && aVenir.suggereLe && !aVenir.confirmeeParLaClienteLe ? 'Déjà une suggestion' : 'Déjà un rendez-vous';
-    return non('deja-un-rdv', `${quoi} le ${jourCourtDit(aVenir.date, A)}.`);
+    return non('deja-un-rdv', phrase(`${quoi} le ${jourCourtDit(aVenir.date, A)}`));
   }
   if (siens.some((a) => estAReprogrammer(a))) return non('a-reprogrammer', 'Un rendez-vous à reprogrammer l’attend : Opale la suit.');
   const derniere = laDerniereVenue(siens, f.id, A);
   if (!derniere) return non('jamais-venue', 'Jamais venue : aucune séance honorée.');
   if (derniere.date >= A) return non('venue-aujourdhui', 'Venue aujourd’hui : sa prochaine date se pose depuis sa séance.');
   const voix = o.voixDuLundi ?? null;
-  if (voix?.raison === 'plus-tard') return non('plus-tard', `Elle a dit « plus tard » aux dix du lundi${voix.jusquau ? `, jusqu’au ${jourCourtDit(voix.jusquau, A)}` : ''}.`);
+  if (voix?.raison === 'plus-tard') return non('plus-tard', phrase(`Elle a dit « plus tard » aux dix du lundi${voix.jusquau ? `, jusqu’au ${jourCourtDit(voix.jusquau, A)}` : ''}`));
   const dm = o.dernierMessage && /^\d{4}-\d{2}-\d{2}/.test(o.dernierMessage) ? o.dernierMessage.slice(0, 10) : '';
   if (dm && joursEntreLesDates(dm, A) < SILENCE_AVANT_SUGGESTION_JOURS) {
-    return non('recemment', `La Maison lui a écrit le ${jourCourtDit(dm, A)} : une seule voix en quatorze jours, une suggestion à partir du ${jourCourtDit(plusJoursIso(dm, SILENCE_AVANT_SUGGESTION_JOURS), A)}.`);
+    return non('recemment', phrase(`La Maison lui a écrit le ${jourCourtDit(dm, A)} : une seule voix en quatorze jours, une suggestion à partir du ${jourCourtDit(plusJoursIso(dm, SILENCE_AVANT_SUGGESTION_JOURS), A)}`));
   }
   if (o.depuis === 'aujourdhui' && voix) return non('dix-du-lundi', 'Les dix du lundi s’occupent d’elle.');
   return { oui: true, derniere };
