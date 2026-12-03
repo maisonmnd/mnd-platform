@@ -2109,3 +2109,8 @@
 /* Le bouton du paiement en partie dit deux montants : au téléphone il passe à la ligne plutôt que d'élargir la vente. */
 .trv-reprise__partiel { min-width: 0; }
 .trv-reprise__partiel .mnd-btn { white-space: normal; max-width: 100%; text-align: center; }
+/* SUR UN RITUEL FIGÉ, LA GAMME SEULE (relecture du 3 décembre 2026) : les
+   prestations se grisent, sans disparaître ; leur raison se lit au survol et
+   sous la case de recherche. */
+.trv-pick:disabled, .trv-choix:disabled { opacity: .45; cursor: not-allowed; }
+.trv-pick:disabled:hover, .trv-choix:disabled:hover { border-color: var(--hairline); background: var(--surface-card); }

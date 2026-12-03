@@ -19,6 +19,21 @@ import { BOUTONS_DE_L_ACCORD, QUESTION_DE_L_ACCORD, doitDemanderLAccord } from '
 export const recuAEnvoyer = (o: { jourDuPaiement: string; jourDuRituel?: string; aujourdhui: string }): boolean =>
   o.jourDuPaiement === o.aujourdhui && (!o.jourDuRituel || o.jourDuRituel >= o.aujourdhui);
 
+/** POURQUOI LE REÇU NE PART PAS, DIT VRAI (relecture du 3 décembre 2026,
+    les Portes du paiement, V3). La vente disait « un rattrapage d'un jour
+    passé » aussi pour l'argent reçu AUJOURD'HUI sur le rituel d'un autre jour
+    (la cliente revenue payer le reste) : c'est la règle du 18 octobre qui le
+    tient, la date du rituel juge, et l'écran le dit tel quel. `null` : le
+    reçu peut partir. `dateDe` : la date dite à l'écran. */
+export const raisonSansRecu = (
+  o: { jourDuPaiement: string; jourDuRituel?: string; aujourdhui: string },
+  dateDe: (iso: string) => string,
+): string | null => {
+  if (recuAEnvoyer(o)) return null;
+  if (o.jourDuPaiement !== o.aujourdhui) return 'Reçu non envoyé : la vente est datée d’un autre jour, et un rattrapage ne prévient pas la cliente.';
+  return `Reçu non envoyé : le rituel date du ${dateDe(o.jourDuRituel ?? o.jourDuPaiement)}, et le règlement d’un rituel passé ne prévient pas la cliente (règle du 18 octobre).`;
+};
+
 /* ══ LE REÇU PART SEUL SUR SON WHATSAPP — 16 octobre 2026 ═══════════════
    MND PAY, sa décision : « envoyé seul sur son WhatsApp, dès que c'est
    payé ». Même chemin que le bilan de séance (`envoieLeBilan`) : dans la

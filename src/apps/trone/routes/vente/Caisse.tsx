@@ -45,7 +45,7 @@ import { RattacherUneCarte } from './RattacherUneCarte';
 import { AuBonMoment, useLaGammeAuBonMoment } from '../clients/LaGammeAuBonMoment';
 import { AvantDePartir } from '../clients/AvantDePartir';
 import { normName } from '../../../../shared/text';
-import { leTicket, versementsDuTicket, ceQueLeRendezVousRecoit, lArgentDejaRecu, remiseDeLaLigneDuTicket, remiseDeLaLigneTenue, PALIER_DU_CODE_XOF, libelleDuCode, repriseDeLaPiece, verseSurLaPiece, separeLaGamme, lArgentAMonterSurLaPiece, leCarnetDeLaReprise, laGammeEnArgent, ceQueDemandeLaReprise } from './encaissement-pur';
+import { leTicket, versementsDuTicket, ceQueLeRendezVousRecoit, lArgentDejaRecu, remiseDeLaLigneDuTicket, remiseDeLaLigneTenue, PALIER_DU_CODE_XOF, libelleDuCode, repriseDeLaPiece, verseSurLaPiece, separeLaGamme, lArgentAMonterSurLaPiece, leCarnetDeLaReprise, laGammeEnArgent, ceQueDemandeLaReprise, laPieceAChange, horsGammeSurLaReprise, RAISON_DE_LA_GAMME_SEULE } from './encaissement-pur';
 import { acompteDejaSurLaPiece, lignesDuRituel, remiseDuRituelSurLaPiece } from './caisse/lignes-du-rituel-pur';
 import { AccordAuComptoir, cheminDeLAvisDeLaPremiereVenue } from './apres-l-encaissement';
 import { argentHorsDuCarnet, inscritAuCarnet } from '../../../../shared/caisse-du-versement';
@@ -80,7 +80,7 @@ import {
   type DemandeMndPay, type ReglementDuTicket,
 } from '../../../../shared/mnd-pay-pur';
 import { assureLesCaissesMndPay, mndPayOuvert } from '../../../../shared/mnd-pay';
-import { envoieLeRecu, MODELE_RECU, recuAEnvoyer } from '../../../../shared/recu-whatsapp';
+import { envoieLeRecu, MODELE_RECU, recuAEnvoyer, raisonSansRecu } from '../../../../shared/recu-whatsapp';
 import { CLE_DE_LA_PIECE, cleDuRecu, enRouteAilleurs } from '../../../../shared/une-piece-un-message-pur';
 import { noteLaPiecePartie } from '../../../../shared/une-piece-un-message';
 import { PanneauMndPay } from './MndPay';
@@ -274,6 +274,7 @@ export default function Caisse() {
   const posesParRituel = useRef<string[]>([]);
 
   const choisirRituel = (id: string) => {
+    setAvisDeLaPieceNee(null);
     /* On retire d'abord ce que le rituel précédent avait posé. */
     if (posesParRituel.current.length > 0) {
       const aRetirer = new Set(posesParRituel.current);
@@ -447,6 +448,9 @@ export default function Caisse() {
   const [reussite, setReussite] = useState<{ montant: string; detail: string; invoiceId: string; clientId: string; serviceIds: string[]; rituelId?: string; jour: string; longueur: LongueurId; avisDeLaGarde?: string; avisGoogle?: string } | null>(null);
   /* LA PIÈCE REPRISE A CHANGÉ PENDANT LA VENTE (V3) : rien n'est écrit, on le dit. */
   const [avisDeLaReprise, setAvisDeLaReprise] = useState<string | null>(null);
+  /* LA PIÈCE NÉE PENDANT LA VENTE (relecture du 3 décembre 2026) : les
+     prestations du rituel quittent le ticket, la vente reprend sa pièce ; on le dit. */
+  const [avisDeLaPieceNee, setAvisDeLaPieceNee] = useState<string | null>(null);
   const [rdvPour, setRdvPour] = useState<RdvInitial | null>(null);
   /* LE SOIN OFFERT DE LA MARRAINE — 28 septembre 2026. Celui qu'on offre sur
      ce ticket, et la ligne qu'il a passée à 100 %. Il ne se consomme qu'à
@@ -636,10 +640,15 @@ export default function Caisse() {
   const toggleGroup = (key: string) =>
     setCollapsed((prev) => { const n = new Set(prev); if (n.has(key)) n.delete(key); else n.add(key); return n; });
 
-  const add = (key: string) =>
+  const add = (key: string) => {
+    /* SUR UN RITUEL FIGÉ, LA GAMME SEULE (relecture du 3 décembre 2026, V3) :
+       ses prestations sont sur sa pièce ; une prestation de plus se vend à
+       part (`horsGammeSurLaReprise`). L'écran grise ces gestes et le dit. */
+    if (rituelFige && !key.startsWith('p:')) return;
     /* On GARDE la ligne existante : recomposer {qty, disc} à nu effaçait le
        montant convenu d'une prestation sur devis au premier « + ». */
     setCart((c) => ({ ...c, [key]: { ...c[key], qty: (c[key]?.qty ?? 0) + 1, disc: c[key]?.disc ?? 0 } }));
+  };
   const dec = (key: string) =>
     setCart((c) => {
       const cur = c[key];
@@ -875,6 +884,24 @@ export default function Caisse() {
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [rituelLu, pieceReprise, clients, bands, sets, categories, svcById, currency, dateVente, ticketId, branch.id, nomsDeLaGamme]);
+  /* ══ UNE PIÈCE QUI NAÎT PENDANT LA VENTE — relecture du 3 décembre 2026 ══
+     La caissière choisit un rituel encore sans pièce : ses prestations
+     entrent au ticket. Pendant la vente, sa pièce naît ailleurs (« Terminer
+     la séance », « J'ai terminé » de la cliente, un autre poste), sans
+     argent : la garde de la vente (L15) ne se ferme pas, le rituel devient
+     figé, et le ticket aurait fait payer ses prestations DEUX fois (le reste
+     de la pièce, plus les mêmes lignes). Elles quittent le ticket, la Gamme
+     reste, et l'écran le dit. */
+  const pieceFigeeId = rituelFige?.piece?.id ?? '';
+  useEffect(() => {
+    if (!pieceFigeeId || !rituelFige?.piece) return;
+    const aRetirer = new Set(posesParRituel.current.filter((k) => !k.startsWith('p:')));
+    if (aRetirer.size === 0) return;
+    setCart((c) => Object.fromEntries(Object.entries(c).filter(([k]) => !aRetirer.has(k))));
+    posesParRituel.current = posesParRituel.current.filter((k) => !aRetirer.has(k));
+    setAvisDeLaPieceNee(`La pièce ${rituelFige.piece.number} de ce rituel vient de naître : ses prestations quittent le ticket, la vente reprend sa pièce.`);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [pieceFigeeId]);
   /* LE PLAN D'UN MOMENT, en lecture seule : ses venues, réglées ou à venir (écran F). */
   const planDuMoment = useMemo(
     () => (rituelFige?.moment ? lisLePlan(rdvsDuPlan(allAppts, rituelFige.moment.planId), todayIso()) : null),
@@ -899,6 +926,9 @@ export default function Caisse() {
   const aPayerXof = rituelFige ? rituelFige.resteXof + ticket.aPayerXof : ticket.aPayerXof;
   /* Le ticket ne porte rien, mais le rituel figé doit encore : la vente a de quoi encaisser. */
   const ticketVide = lines.length === 0 && !(rituelFige && (rituelFige.resteXof > 0 || rituelFige.acompteXof > 0));
+  /* LA GAMME SEULE SUR UN RITUEL FIGÉ (relecture du 3 décembre 2026) : une
+     prestation encore au ticket se retire avant d'encaisser (`horsGammeSurLaReprise`). */
+  const horsGamme = rituelFige ? horsGammeSurLaReprise(lines) : [];
   /* ══ « RÉGLÉE À HH:MM PENDANT QUE VOUS ENCAISSIEZ » — 2 décembre 2026 ══
      Les Portes du paiement, P5 (lot L15). La vente d'un rendez-vous retient,
      à son ouverture, les versements que portent le rendez-vous et sa pièce
@@ -948,10 +978,26 @@ export default function Caisse() {
      et juste avant de créer la demande, le serveur est relu comme pour les
      autres moyens. Sans réponse, la demande part : FedaPay, lui, ne part
      pas sans réseau. */
+  /** LA PIÈCE DU RITUEL, RELUE DANS LE REGISTRE ENTIER (relecture du
+      3 décembre 2026, V3) : avant une demande FedaPay, avant la référence
+      MTN, avant toute écriture. `aChange` : une autre pièce, la même qui a
+      reçu de l'argent, ou une pièce née pendant la vente (`laPieceAChange`).
+      La pièce que la vente réserve (`ticketId`) n'en est jamais une. */
+  const relisLaPiece = () => {
+    const rdvRelu = rituelChoisi ? appointmentsStore.get().find((a) => a.id === rituelChoisi.id) ?? rituelChoisi : undefined;
+    const pieceRelue = rdvRelu ? pieceDuRendezVous(rdvRelu, invoicesStore.get().filter((p) => p.id !== ticketId)) : undefined;
+    return { rdvRelu, pieceRelue, aChange: !!rdvRelu && laPieceAChange(rituelFige?.piece, pieceRelue) };
+  };
+  const ditLaPieceChangee = (tenue: Invoice | undefined, relue: Invoice | undefined): string => (!tenue && relue
+    ? `La pièce ${relue.number} de ce rituel vient de naître pendant la vente : rien n’a été encaissé. Rouvrez la vente, elle reprendra sa pièce.`
+    : 'La pièce de ce rituel a changé pendant la vente : rien n’a été encaissé. Rouvrez la vente pour voir ce qui reste.');
   const gardeAvantMndPay = async (): Promise<boolean> => {
-    if (venteFermee) return false;
+    if (venteFermee || avisDeLaReprise || horsGamme.length > 0) return false;
     const verdict = await relisEtJugeLaVente();
     if (verdict && laVenteEstFermee(verdict)) { setVerdictRelu(verdict); return false; }
+    /* Une demande FedaPay ne part pas pour une pièce qui a changé, ou qui vient de naître. */
+    const lue = relisLaPiece();
+    if (lue.aChange) { setAvisDeLaReprise(ditLaPieceChangee(rituelFige?.piece, lue.pieceRelue)); return false; }
     return true;
   };
   /* Ce que les remises retirent au ticket, toutes confondues (lignes + globale
@@ -1121,6 +1167,7 @@ export default function Caisse() {
     setSansFraisTerminal(false);
     setAvisDeLaDate(null);
     setAvisDeLaReprise(null);
+    setAvisDeLaPieceNee(null);
     setDonneStr('');
     setRecuHint(null);
     setWaHint(null);
@@ -1352,7 +1399,11 @@ export default function Caisse() {
      que le reste, et le reste attend ; la pièce reste « envoyée ». Sur le
      rituel figé seulement. La Gamme, elle, se règle comptant : les parts la
      couvrent d'abord (« on n'emporte pas un flacon à crédit »). */
-  const gammeDuTicketXof = rituelFige ? ticket.netXof : 0;
+  /* Les seuls produits (relecture du 3 décembre 2026) : une prestation n'est
+     jamais de la Gamme, même restée au ticket (`horsGamme` bloque, sauf
+     l'argent de FedaPay déjà pris). Sur un rituel figé, le ticket n'a pas de
+     remise globale : c'est le net de ses lignes de produit. */
+  const gammeDuTicketXof = rituelFige ? Math.round(lines.filter((l) => l.kind === 'product').reduce((n, l) => n + l.netXof, 0)) : 0;
   const partielPossible = !!rituelFige && (parts.length > 0 || posAvoir > 0) && resteApresParts > 0 && partsXof + posAvoir >= gammeDuTicketXof && !partsDebordent;
   /* LE PLAFOND DE CRÉDIT, AU MOMENT OÙ IL DÉCIDE (26 août) : le dû des AUTRES
      rituels du foyer, plus ce qu'elle laisserait aujourd'hui. La Maison
@@ -1554,6 +1605,11 @@ export default function Caisse() {
     setParts([]);
     setPartStr('');
     setAvisDeLaReprise(null);
+    setAvisDeLaPieceNee(null);
+    /* LE CODE TAPÉ NE PASSE PAS À LA VENTE SUIVANTE (relecture du 3 décembre
+       2026) : tapé avant de choisir un rituel figé, masqué et sans effet, il
+       restait, et remisait la cliente d'après. */
+    setCodeTape('');
     payTouche.current = false;
     if (pay === MND) setPay('');
   };
@@ -1573,6 +1629,9 @@ export default function Caisse() {
     if (!mndPay && resteDuGeste > 0 && (!pay || especesCourtes)) return;
     /* L'argent que la pièce porte et que le carnet ignore s'inscrit d'abord (V3). */
     if (!mndPay && horsCarnet > 0) return;
+    /* Sur un rituel figé, la Gamme seule : une prestation se retire d'abord ;
+       une pièce qui a changé se rouvre d'abord (relecture du 3 décembre 2026). */
+    if (!mndPay && (horsGamme.length > 0 || !!avisDeLaReprise)) return;
     /* Des parts qui dépassent le net (il a baissé après elles) : on en retire une d'abord. */
     if (!mndPay && partsDebordent) return;
     /* « Qui encaisse ? » d'abord, quand le poste ne le sait pas (P2). La
@@ -1601,6 +1660,15 @@ export default function Caisse() {
     /* FedaPay confirme une demande partie avant que la vente se ferme :
        l'argent est pris, la vente s'écrit, et « Encaissé » le dit. */
     if (mndPay && venteFermee) avisDeLaGarde = ditLeDoubleReglement(verdictDeLaVente) ?? undefined;
+    /* LA PIÈCE SE RELIT AVANT TOUTE ÉCRITURE (relecture du 3 décembre 2026,
+       V3) : APRÈS la garde de la vente, AVANT la référence MTN, la veille et
+       la caisse à naître. Une pièce qui a changé, ou qui est NÉE pendant la
+       vente (le ticket portait encore les prestations du rituel, ou la vente
+       d'avant écrivait une pièce jumelle) : rien ne s'écrit, la veille reste,
+       et on le dit. FedaPay, lui, a déjà pris l'argent : il s'inscrit sur la
+       pièce telle qu'elle est, et « Encaissé » le dit. */
+    let lue = relisLaPiece();
+    if (lue.aChange && !mndPay) { setAvisDeLaReprise(ditLaPieceChangee(rituelFige?.piece, lue.pieceRelue)); return; }
     /* « ELLE L'A DÉJÀ ENVOYÉ » (P6) : la référence MTN du reste se réserve
        au serveur APRÈS la garde de la vente et AVANT d'écrire, pour
        l'identifiant tiré d'avance (`idDuReste`). Un refus n'écrit rien et
@@ -1610,6 +1678,14 @@ export default function Caisse() {
       const m = await prouveLeMtnNote(traceCaisse.momo, idDuReste, gen);
       if (!m || generation.current !== gen) return;
       traceDuReste = { momo: m };
+      /* La pièce a pu changer pendant la réservation : relue encore. Changée,
+         la référence réservée pour elle se rend, et rien ne s'écrit. */
+      lue = relisLaPiece();
+      if (lue.aChange) {
+        if (reservees.current.has(idDuReste)) { reservees.current.delete(idDuReste); void libereLaReference(idDuReste); }
+        setAvisDeLaReprise(ditLaPieceChangee(rituelFige?.piece, lue.pieceRelue));
+        return;
+      }
     }
     /* Ce que la vente écrit maintenant est à elle : la veille s'arrête. */
     setVeille(null);
@@ -1647,22 +1723,15 @@ export default function Caisse() {
        remplacée par son identifiant : `verseSurLaPiece`), jamais sur une
        jumelle ; un Moment sans pièce en reçoit une neuve, à sa part. */
     if (rituelFige && rituelChoisi) {
-      /* LA PIÈCE SE RELIT AU MOMENT D'ÉCRIRE, dans le registre entier, APRÈS la
-         garde de la vente : celle qu'on tient depuis l'ouverture a pu vieillir. */
-      const rdvRelu = appointmentsStore.get().find((a) => a.id === rituelChoisi.id) ?? rituelChoisi;
-      /* Toujours relue, même pour un Moment qui n'en avait pas : une pièce née
-         ailleurs pendant la vente (« Terminer la séance », un autre poste) ne
-         reçoit jamais une jumelle. Une autre pièce, ou la même qui a reçu de
-         l'argent entre-temps : rien ne s'écrit, on le dit. */
-      const pieceRelue = pieceDuRendezVous(rdvRelu, invoicesStore.get().filter((p) => p.id !== ticketId));
-      const pieceAChange = rituelFige.piece
-        ? !pieceRelue || pieceRelue.id !== rituelFige.piece.id || invoiceRegleXof(pieceRelue) !== invoiceRegleXof(rituelFige.piece)
-        : !!pieceRelue;
+      /* LA PIÈCE RELUE AU MOMENT D'ÉCRIRE (`relisLaPiece`, plus haut), dans le
+         registre entier, APRÈS la garde de la vente : celle qu'on tient depuis
+         l'ouverture a pu vieillir. Toujours relue, même pour un Moment qui
+         n'en avait pas : une pièce née ailleurs pendant la vente ne reçoit
+         jamais une jumelle. Changée, rien ne s'est écrit, sauf FedaPay. */
+      const rdvRelu = lue.rdvRelu ?? rituelChoisi;
+      const pieceRelue = lue.pieceRelue;
+      const pieceAChange = lue.aChange;
       /* FedaPay a déjà pris l'argent : il s'inscrit sur la pièce telle qu'elle est maintenant, et « Encaissé » le dit. */
-      if (pieceAChange && !mndPay) {
-        setAvisDeLaReprise('La pièce de ce rituel a changé pendant la vente : rien n’a été encaissé. Rouvrez la vente pour voir ce qui reste.');
-        return;
-      }
       if (pieceAChange && mndPay) avisDeLaGarde = [avisDeLaGarde, 'La pièce de ce rituel a changé pendant la vente : le paiement FedaPay s’y inscrit tel qu’il est arrivé, regardez son reste.'].filter(Boolean).join(' ');
       /* L'ARGENT À MONTER SE LIT SUR LA PIÈCE ÉCRITE : celle tenue depuis
          l'ouverture, ou, quand FedaPay inscrit sur une pièce qui a changé, la
@@ -1788,7 +1857,9 @@ export default function Caisse() {
       setWaHint(null);
       setRecuHint(null);
       const recuPermisR = recuAEnvoyer({ jourDuPaiement: dateVente, jourDuRituel: rituelChoisi.date, aujourdhui: todayIso() });
-      if (envoyerRecu && client?.phone && !recuPermisR) setRecuHint('Reçu non envoyé : un rattrapage d’un jour passé ne prévient pas la cliente.');
+      /* La vraie raison (relecture du 3 décembre 2026) : le reste d'un rituel
+         passé, payé aujourd'hui, ne prévient pas la cliente (règle du 18 octobre). */
+      if (envoyerRecu && client?.phone && !recuPermisR) setRecuHint(raisonSansRecu({ jourDuPaiement: dateVente, jourDuRituel: rituelChoisi.date, aujourdhui: todayIso() }, fmtDateFr));
       if (envoyerRecu && client?.phone && client.sansPapiersWa !== true && recuPermisR && argentEntreR.length > 0) {
         const receiptR: InvoicePdfData = {
           kind: 'facture', number: inv.number, houseName: branch.name,
@@ -1852,6 +1923,13 @@ export default function Caisse() {
       });
       remetsLaVenteANeuf();
       return;
+    }
+    /* UNE PIÈCE NÉE PENDANT LA VENTE, QUAND FEDAPAY CONFIRME (relecture du
+       3 décembre 2026) : sans FedaPay, la vente s'est arrêtée plus haut. Ici
+       l'argent est pris : il s'écrit, et « Encaissé » dit la pièce à
+       rapprocher. */
+    if (mndPay && lue.aChange && lue.pieceRelue) {
+      avisDeLaGarde = [avisDeLaGarde, `La pièce ${lue.pieceRelue.number} de ce rituel est née pendant la vente : ce paiement FedaPay a sa propre pièce, à rapprocher dans Factures.`].filter(Boolean).join(' ');
     }
     const piece: Invoice = { ...nouvelleFacture({
       branchId: branch.id,
@@ -2181,7 +2259,7 @@ export default function Caisse() {
        cliente. */
     const recuPermis = recuAEnvoyer({ jourDuPaiement: dateVente, jourDuRituel: rituelChoisi?.date, aujourdhui: todayIso() });
     if (envoyerRecu && client?.phone && !recuPermis) {
-      setRecuHint('Reçu non envoyé : un rattrapage d’un jour passé ne prévient pas la cliente.');
+      setRecuHint(raisonSansRecu({ jourDuPaiement: dateVente, jourDuRituel: rituelChoisi?.date, aujourdhui: todayIso() }, fmtDateFr));
     }
     if (envoyerRecu && client?.phone && client.sansPapiersWa !== true && recuPermis) {
       const montantDit = fmtMoney(argentEntre.reduce((n, v) => n + v.amountXof, 0) || invoiceTotal(inv), currency);
@@ -2489,6 +2567,7 @@ export default function Caisse() {
                   sur CETTE pièce : aucune pièce jumelle. */}
               {rituelFige && rituelChoisi && (
                 <div className="trv-reprise" data-caisse="piece-reprise" data-reprise={rituelFige.piece ? 'piece' : 'moment'}>
+                  {avisDeLaPieceNee && <p className="trv-stk-sous" role="status" data-caisse="piece-nee">{avisDeLaPieceNee}</p>}
                   <span className="trv-reprise__sourcil">{rituelFige.moment ? 'Sa part de ce jour' : 'Ce qu’elle a pris'}</span>
                   {rituelFige.vue.lines.filter((l) => !estLigneDeFraisDeCarte(l)).map((l) => (
                     <div key={l.id} className="trv-reprise__ligne">
@@ -2568,6 +2647,13 @@ export default function Caisse() {
                           Inscrire au carnet les {fmtMoney(horsCarnet, currency)} déjà sur la facture
                         </button>
                       </div>
+                    </div>
+                  )}
+                  {/* LA GAMME SEULE (relecture du 3 décembre 2026) : une prestation
+                      restée au ticket se retire, ou se vend à part. */}
+                  {horsGamme.length > 0 && (
+                    <div className="trv-adresse-refus" role="alert" data-caisse="hors-gamme">
+                      <p>Sur la pièce reprise, seule la Gamme s’ajoute : retirez {horsGamme.map((l) => l.n).join(', ')} du ticket. Une prestation de plus se vend à part, en vente libre.</p>
                     </div>
                   )}
                   {lines.length > 0 && <span className="trv-reprise__sourcil">Et la Gamme de ce passage</span>}
@@ -2660,7 +2746,8 @@ export default function Caisse() {
                     </button>
                   ))}
                   {trouves.articles.map(([cle, it]) => (
-                    <button key={`a-${cle}`} type="button" className="trv-choix" onClick={() => { add(cle); setRecherche(''); setTempsOuvert('ticket'); }}>
+                    <button key={`a-${cle}`} type="button" className="trv-choix" disabled={!!rituelFige && it.kind !== 'product'} title={rituelFige && it.kind !== 'product' ? RAISON_DE_LA_GAMME_SEULE : undefined}
+                      onClick={() => { add(cle); setRecherche(''); setTempsOuvert('ticket'); }}>
                       <span><span className="trv-choix__genre">{it.kind === 'product' ? 'Produit' : it.kind === 'formation' ? 'Formation' : 'Prestation'}</span>{nomEtEnClair(it.n, clairDe(cle))}</span>
                       <span className="trv-choix__montant">{it.mode === 'devis' ? 'sur devis' : it.mode === 'variable' ? `dès ${fmtMoney(it.priceXof, currency)}` : fmtMoney(it.priceXof, currency)}</span>
                     </button>
@@ -2668,8 +2755,11 @@ export default function Caisse() {
                 </div>
               )}
             </div>
+            {/* Sur un rituel figé, la Gamme seule (relecture du 3 décembre 2026) :
+                les gestes (des prestations) se retirent, et l'écran dit pourquoi. */}
+            {rituelFige && <p className="trv-stk-sous" data-caisse="gamme-seule">{RAISON_DE_LA_GAMME_SEULE}</p>}
             {/* Les gestes de la maison — le quotidien à un tap, le catalogue dessous. */}
-            {gestes.length >= 3 && (
+            {gestes.length >= 3 && !rituelFige && (
               <div style={{ marginBottom: 20 }}>
                 <div className="trv-sec-label trv-sec-label--copper" style={{ margin: '0 0 10px' }}>Les gestes de la maison</div>
                 <div className="tr-grid tr-grid--2">
@@ -2720,7 +2810,7 @@ export default function Caisse() {
                   {open && (
                     <div className="tr-grid tr-grid--2">
                       {g.items.map((it) => (
-                        <button key={it.key} className="trv-pick" onClick={() => add(it.key)}>
+                        <button key={it.key} className="trv-pick" disabled={!!rituelFige && it.kind !== 'product'} title={rituelFige && it.kind !== 'product' ? RAISON_DE_LA_GAMME_SEULE : undefined} onClick={() => add(it.key)}>
                           <div className="n">{it.n}{clairDe(it.key) && <small className="trv-pick__clair">{clairDe(it.key)}</small>}</div>
                           <div className="p">
                             {it.mode === 'devis'
@@ -2931,7 +3021,8 @@ export default function Caisse() {
                   {soinsDispo.map((s) => {
                     const pose = soinPose?.id === s.id;
                     const g = genreEffectif(s, posClient?.choixRecompenses);
-                    const soinPossible = !!cleDuSoin(s);
+                    /* Un soin offert est une prestation : sur un rituel figé, il attend une autre vente (relecture du 3 décembre 2026). */
+                    const soinPossible = !rituelFige && !!cleDuSoin(s);
                     const remisePossible = !!cleDeLaRemise(s);
                     return (
                       <div key={s.id} style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 8, flexWrap: 'wrap' }}>
@@ -3309,13 +3400,14 @@ export default function Caisse() {
             {/* LE PAIEMENT EN PARTIE (V3, la fenêtre du 17 août 2026) : des parts
                 plus petites que le reste ; le reste attend sur la pièce, qui reste
                 « envoyée ». La Maison avertit du plafond de crédit, elle ne bloque
-                pas (26 août). */}
+                pas (26 août). Le pourboire posé s'écrit avec ces parts et se
+                partage à l'équipe : le bouton le dit (relecture du 3 décembre). */}
             {partielPossible && pay !== MND && (
               <div className="trv-reprise__partiel" data-caisse="paiement-en-partie">
                 <Button variant="ghost" data-caisse="encaisser-en-partie"
-                  disabled={occupe || quiManque || venteFermee || horsCarnet > 0 || partsDebordent || devisMissing.length > 0}
+                  disabled={occupe || quiManque || venteFermee || horsCarnet > 0 || horsGamme.length > 0 || !!avisDeLaReprise || partsDebordent || devisMissing.length > 0}
                   onClick={() => void checkout(undefined, true)}>
-                  Encaisser {fmtMoney(partsXof + posAvoir, currency)} · il restera {fmtMoney(resteApresParts, currency)}
+                  Encaisser {fmtMoney(partsXof + posAvoir, currency)}{pourboire > 0 && beneficiaires.length ? ` + pourboire ${fmtMoney(pourboire, currency)}` : ''} · il restera {fmtMoney(resteApresParts, currency)}
                 </Button>
                 <span className="trv-stk-sous">Le reste attend sur sa pièce, qui reste « envoyée ».</span>
               </div>
@@ -3359,8 +3451,8 @@ export default function Caisse() {
                    caisse UNIQUEMENT en devise étrangère : verser des euros au tiroir
                    en francs fausserait les deux soldes. Et JAMAIS un sur-devis sans
                    montant : une œuvre vendue 0 F par inattention. */
-                disabled={(resteApresParts > 0 && (!pay || especesCourtes)) || ticketVide || partsDebordent || occupe || devisMissing.length > 0 || horsCarnet > 0 || (fxOnEff && resteApresParts > 0 && (!hasCashbox || fxAmount <= 0)) || (resteApresParts > 0 && !traceDuMoyenOk) || quiManque || venteFermee}
-                title={venteFermee ? 'Un règlement est arrivé pendant la vente' : occupe ? 'Vérification en cours…' : horsCarnet > 0 ? 'Inscrivez d’abord au carnet l’argent déjà sur sa pièce' : partsDebordent ? PARTS_QUI_DEBORDENT : quiManque ? 'Dites qui encaisse, dans « Le paiement »' : resteApresParts > 0 && !pay ? 'Choisissez le moyen de paiement' : especesCourtes ? 'Elle donne moins que le dû : posez sa part en espèces' : resteApresParts > 0 && !traceDuMoyenOk && famPay ? ditCeQuiManque(famPay) : undefined}
+                disabled={(resteApresParts > 0 && (!pay || especesCourtes)) || ticketVide || partsDebordent || occupe || devisMissing.length > 0 || horsCarnet > 0 || (fxOnEff && resteApresParts > 0 && (!hasCashbox || fxAmount <= 0)) || horsGamme.length > 0 || !!avisDeLaReprise || (resteApresParts > 0 && !traceDuMoyenOk) || quiManque || venteFermee}
+                title={venteFermee ? 'Un règlement est arrivé pendant la vente' : avisDeLaReprise ? 'La pièce de ce rituel a changé : rouvrez la vente' : occupe ? 'Vérification en cours…' : horsCarnet > 0 ? 'Inscrivez d’abord au carnet l’argent déjà sur sa pièce' : horsGamme.length > 0 ? 'Sur la pièce reprise, seule la Gamme s’ajoute : retirez la prestation du ticket' : partsDebordent ? PARTS_QUI_DEBORDENT : quiManque ? 'Dites qui encaisse, dans « Le paiement »' : resteApresParts > 0 && !pay ? 'Choisissez le moyen de paiement' : especesCourtes ? 'Elle donne moins que le dû : posez sa part en espèces' : resteApresParts > 0 && !traceDuMoyenOk && famPay ? ditCeQuiManque(famPay) : undefined}
                 onClick={() => void checkout()}
               >
                 {posCashDue === 0 && posAvoir > 0
@@ -3394,7 +3486,7 @@ export default function Caisse() {
                   ce bouton : il mène au panneau. */}
               <button
                 className="trv-totalbar__go"
-                disabled={ticketVide || (pay !== MND && partsDebordent) || occupe || devisMissing.length > 0 || (pay !== MND && fxOnEff && resteApresParts > 0 && (!hasCashbox || fxAmount <= 0)) || (pay !== MND && resteApresParts > 0 && (!pay || especesCourtes)) || (pay !== MND && horsCarnet > 0) || (pay !== MND && resteApresParts > 0 && !traceDuMoyenOk) || (pay !== MND && quiManque) || (pay !== MND && venteFermee)}
+                disabled={ticketVide || (pay !== MND && partsDebordent) || occupe || devisMissing.length > 0 || (pay !== MND && fxOnEff && resteApresParts > 0 && (!hasCashbox || fxAmount <= 0)) || (pay !== MND && resteApresParts > 0 && (!pay || especesCourtes)) || (pay !== MND && horsCarnet > 0) || (pay !== MND && (horsGamme.length > 0 || !!avisDeLaReprise)) || (pay !== MND && resteApresParts > 0 && !traceDuMoyenOk) || (pay !== MND && quiManque) || (pay !== MND && venteFermee)}
                 onClick={() => {
                   if (pay === MND) { document.querySelector('[data-mnd-pay="panneau"]')?.scrollIntoView({ behavior: 'smooth', block: 'center' }); return; }
                   void checkout();

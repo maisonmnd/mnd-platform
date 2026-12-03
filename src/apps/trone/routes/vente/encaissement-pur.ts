@@ -23,13 +23,13 @@
 import { prixApresRemisePct, remiseEnFrancsArrondie } from '../../../../shared/arrondi-des-remises-pur';
 import { laMeilleureEnFrancs, type CumulEnFrancs } from '../../../../shared/promos';
 import {
-  invoiceReglements, invoiceResteXof, invoiceSoldee, ligneNetXof,
+  invoiceReglements, invoiceRegleXof, invoiceResteXof, invoiceSoldee, ligneNetXof,
   type Invoice, type InvoiceLine, type InvoicePayment, type PaymentMethod,
 } from '../../../../shared/finance';
 import type { Appointment } from '../../../../shared/agenda';
 import type { TraceDuMoyen } from '../../../../shared/trace-du-moyen-pur';
 import { estLigneDeFraisDeCarte, estVersementDeFraisDeCarte } from '../../../../shared/frais-de-carte-pur';
-import { acompteDejaSurLaPiece } from './caisse/lignes-du-rituel-pur';
+import { acompteDejaSurLaPiece, estLAcompteVrai } from './caisse/lignes-du-rituel-pur';
 
 const f = (x: number): number => Math.max(0, Math.round(Number.isFinite(x) ? x : 0));
 
@@ -323,7 +323,7 @@ export function ceQueLeRendezVousRecoit(e: { partNetteXof: number; acompteXof: n
      ce passage s'ajoutent ;
    · le statut suit l'argent (`invoiceSoldee`), au franc : plus de tolérance ;
    · le moyen et la caisse que lisent les écrans à un seul moyen sont ceux du
-     PREMIER versement ;
+     PREMIER versement d'argent, ni acompte ni avoir (à défaut, l'avoir) ;
    · l'avoir, l'acompte et le pourboire se cumulent ;
    · la date reste celle de la pièce (le jour du rituel) et son numéro, sa
      série, ne changent pas.
@@ -360,7 +360,11 @@ export type RepriseDeLaPiece = {
 /** LA PIÈCE REPRISE : la même pièce, qui grandit. */
 export function repriseDeLaPiece(piece: Invoice, r: RepriseDeLaPiece): Invoice {
   const journal = [...invoiceReglements(piece), ...r.versements];
-  const premier = journal[0];
+  /* LE REFLET : le premier ARGENT de la pièce, ni acompte ni avoir (relecture
+     du 3 décembre 2026). La pièce neuve d'un Moment dont l'acompte monte
+     d'abord disait « Acompte », sans caisse, aux écrans à un seul moyen. */
+  const premier = journal.find((v) => v.method !== 'Acompte' && v.method !== 'Avoir')
+    ?? journal.find((v) => v.method === 'Avoir') ?? journal[0];
   const gamme = r.estDeLaGamme ?? ((l: InvoiceLine) => !!l.produitId);
   const fraisDAvant = piece.lines.filter((l) => estLigneDeFraisDeCarte(l));
   const enPlus = [...(r.lignesEnPlus ?? [])];
@@ -388,7 +392,11 @@ export function repriseDeLaPiece(piece: Invoice, r: RepriseDeLaPiece): Invoice {
     const sansFrais = piece.lines.filter((l) => !estLigneDeFraisDeCarte(l));
     const sous = piece.lines.reduce((s, l) => s + ligneNetXof(l), 0);
     const pct = Math.max(0, Math.min(100, piece.globalDiscountPct || 0));
-    const pctEnFrancs = pct > 0 ? sous - Math.round(sous * (1 - pct / 100)) : 0;
+    /* EN FRANCS RONDS (relecture du 3 décembre 2026) : le sous-total arrondi
+       comme `invoiceTotal` l'arrondit. Sur un sous-total à centimes (12 347 F
+       à −15 %), l'écart non arrondi laissait 5 centimes de reste : « Encaisser
+       le reste » versait le reste exact, et la pièce restait « envoyée ». */
+    const pctEnFrancs = pct > 0 ? Math.round(sous) - Math.round(sous * (1 - pct / 100)) : 0;
     const xof = pctEnFrancs + (piece.globalDiscountXof ?? 0);
     lignes = {
       lines: [...sansFrais, ...enPlus, ...fraisDAvant, ...fraisEnPlus],
@@ -401,7 +409,7 @@ export function repriseDeLaPiece(piece: Invoice, r: RepriseDeLaPiece): Invoice {
     ...piece,
     ...lignes,
     payments: journal,
-    /* Reflet du PREMIER versement : les écrans qui ne lisent qu'un moyen de
+    /* Reflet du PREMIER argent : les écrans qui ne lisent qu'un moyen de
        paiement continuent de dire vrai. */
     payment: premier?.method ?? piece.payment,
     cashbox: premier?.cashbox ?? piece.cashbox,
@@ -434,9 +442,9 @@ export const lAcompteAMonter = (
     · l'acompte vérifié qu'elle ne porte pas (`lAcompteAMonter`, une fois) ;
     · un versement du carnet qui ne nomme AUCUNE pièce et qu'elle ne porte pas
       (même identifiant, ou même montant le même jour). Un versement qui nomme
-      cette pièce y est déjà (les deux s'écrivent ensemble, ventilés : leurs
-      montants ne se comparent pas) ; un versement qui en nomme une autre est
-      sur l'autre ;
+      cette pièce y est déjà : il ne monte jamais, et il retire d'abord son
+      jumeau du compte (relecture du 3 décembre 2026) ; un versement qui en
+      nomme une autre est sur l'autre ;
     · un carnet d'avant le journal (le seul `paidXof`) : ce qu'il dit de plus
       que la pièce, au jour de la vente.
     Rien de ce qui est déjà sur la pièce ne se réécrit. */
@@ -453,17 +461,41 @@ export function lArgentAMonterSurLaPiece(
   const pool = invoiceReglements(piece).filter((p) => !/^Gamme\b/.test(p.note ?? '') && !estVersementDeFraisDeCarte(p));
   const depot = f(Number(a.depositXof) || 0);
   if (a.depositConfirmed && depot > 0) {
-    const k = pool.findIndex((p) => p.method === 'Acompte' && f(p.amountXof) === depot);
+    /* L'acompte VRAI seulement : l'argent du carnet monté n'est pas lui. */
+    const k = pool.findIndex((p) => estLAcompteVrai(p) && f(p.amountXof) === depot);
     if (k >= 0) pool.splice(k, 1);
   }
   if (a.payments?.length) {
     const pris = new Set<number>();
+    /** Le jumeau libre d'une ligne du carnet sur la pièce : même identifiant,
+        sinon même montant le même jour parmi ceux que `accepte` retient. */
+    const jumeau = (v: { id: string; amountXof: number; date?: string }, accepte: (p: InvoicePayment) => boolean): number => {
+      const m = f(Number(v.amountXof) || 0);
+      const jour = (v.date || jourDeLaVente).slice(0, 10);
+      const k = pool.findIndex((p, i) => !pris.has(i) && p.id === v.id);
+      return k >= 0 ? k : pool.findIndex((p, i) => !pris.has(i) && accepte(p) && f(p.amountXof) === m && p.date.slice(0, 10) === jour);
+    };
+    /* 1. LES LIGNES QUI NOMMENT CETTE PIÈCE Y SONT (relecture du 3 décembre
+       2026) : chacune retire d'abord du pool son jumeau, un argent du
+       comptoir (jamais un argent monté), pour qu'une ligne sans pièce du même
+       montant, du même jour, ne s'apparie pas à sa place et ne reste pas
+       à jamais hors de la pièce. Ventilée (la Gamme sortie), elle peut n'en
+       avoir aucun : rien n'est retiré. */
+    for (const v of a.payments) {
+      if (v.invoiceId !== piece.id) continue;
+      const k = jumeau(v, (p) => p.method !== 'Acompte');
+      if (k >= 0) pris.add(k);
+    }
+    /* 2. Une ligne sans pièce : sur la pièce si un jumeau libre l'y attend
+       (l'argent monté d'abord) ; sinon, elle monte. Une ligne qui nomme une
+       autre pièce est sur l'autre. */
     for (const v of a.payments) {
       if (v.invoiceId) continue;
       const m = f(Number(v.amountXof) || 0);
       if (m <= 0) continue;
       const jour = (v.date || jourDeLaVente).slice(0, 10);
-      const k = pool.findIndex((p, i) => !pris.has(i) && (p.id === v.id || (f(p.amountXof) === m && p.date.slice(0, 10) === jour)));
+      const dejaMonte = jumeau(v, (p) => p.method === 'Acompte');
+      const k = dejaMonte >= 0 ? dejaMonte : jumeau(v, () => true);
       if (k >= 0) { pris.add(k); continue; }
       out.push({ date: jour, amountXof: m, note: 'Reçu au Carnet avant le comptoir' });
     }
@@ -528,6 +560,28 @@ export const ceQueDemandeLaReprise = (resteDeLaPieceXof: number, plafondXof?: nu
 export function verseSurLaPiece<P extends { id: string }>(prev: readonly P[], piece: P): P[] {
   return prev.some((x) => x.id === piece.id) ? prev.map((x) => (x.id === piece.id ? piece : x)) : [piece, ...prev];
 }
+
+/** LA PIÈCE RELUE AU MOMENT D'ÉCRIRE A-T-ELLE CHANGÉ ? (relecture du
+    3 décembre 2026, V3). `tenue` : celle que la vente tient depuis son
+    ouverture, absente quand le rituel n'en avait pas (la vente d'un rituel
+    encore au ticket, un Moment sans pièce). Une autre pièce, la même qui a
+    reçu de l'argent, ou une pièce NÉE pendant la vente (« Terminer la
+    séance », « J'ai terminé » de la cliente, un autre poste) : elle a changé,
+    et la vente n'écrit rien, ni jumelle, ni deux fois le même rituel. */
+export const laPieceAChange = (tenue: Invoice | null | undefined, relue: Invoice | null | undefined): boolean =>
+  (tenue ? !relue || relue.id !== tenue.id || invoiceRegleXof(relue) !== invoiceRegleXof(tenue) : !!relue);
+
+/** SUR UN RITUEL FIGÉ, LE TICKET NE PORTE QUE LA GAMME (relecture du
+    3 décembre 2026, V3). Ses prestations sont sur sa pièce ; une prestation
+    au ticket y entrerait comme de la Gamme (son argent noté « Gamme, produits
+    emportés », lu par les commissions produit, hors du carnet), ou une
+    seconde fois quand c'est la sienne. Les lignes qui ne sont pas des
+    produits, à retirer avant d'encaisser : une prestation de plus se vend à
+    part, en vente libre. */
+export const horsGammeSurLaReprise = <L extends { kind: string }>(lignes: readonly L[]): L[] =>
+  lignes.filter((l) => l.kind !== 'product');
+/** Ce que l'écran dit des prestations grisées sur un rituel figé. */
+export const RAISON_DE_LA_GAMME_SEULE = 'Sur la pièce reprise, seule la Gamme s’ajoute : une prestation de plus se vend à part, en vente libre.';
 
 /** LA NOTE D'UN VERSEMENT DE LA GAMME : c'est elle que lisent le carnet
     (`argentHorsDuCarnet`) et les commissions produit. */

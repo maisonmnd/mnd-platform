@@ -20,7 +20,7 @@
 
    Sans magasin ni React : seule `ligneFacture` tire l'identifiant d'une
    ligne. */
-import { ligneFacture, type Invoice, type InvoiceLine } from '../../../../../shared/finance';
+import { ligneFacture, type Invoice, type InvoiceLine, type InvoicePayment } from '../../../../../shared/finance';
 import { invoiceReglements, ligneNetXof } from '../../../../../shared/finance-pur';
 
 /** Ce qu'il faut savoir du rituel pour écrire ses lignes. */
@@ -92,9 +92,24 @@ export function remiseDuRituelSurLaPiece(lignes: readonly InvoiceLine[], avecPre
   return avecPrestations && netDesLignes > netXof ? netDesLignes - netXof : 0;
 }
 
+/** LA NOTE DE L'ARGENT DU CARNET MONTÉ SUR UNE PIÈCE. « Terminer la séance »
+    (`versementsDejaRecus`), la pièce neuve de la vente et la pièce reprise
+    (`lArgentAMonterSurLaPiece`) y montent, sous la méthode « Acompte », ce que
+    le carnet avait reçu avant elle, avec cette note (`lArgentDejaRecu`). */
+export const NOTE_DU_CARNET_MONTE = 'Reçu au Carnet avant le comptoir';
+
+/** L'ACOMPTE VRAI : un versement « Acompte » qui n'est pas l'argent du carnet
+    monté (relecture du 3 décembre 2026, V3). Lu comme l'acompte, cet argent
+    cachait la case « Acompte reçu et vérifié », et l'acompte vrai ne montait
+    plus jamais sur la pièce : la vente le redemandait, ou la pièce restait
+    « envoyée » d'un reste que le rendez-vous ne devait plus. */
+export const estLAcompteVrai = (v: Pick<InvoicePayment, 'method' | 'note'>): boolean =>
+  v.method === 'Acompte' && !(v.note ?? '').startsWith(NOTE_DU_CARNET_MONTE);
+
 /** L'ACOMPTE N'EST CONSOMMÉ QU'UNE FOIS SUR UNE PIÈCE — 6 novembre 2026
     (Terminer et régler) : quand elle a déclaré avoir terminé, le Trône a déjà
     monté son acompte sur la pièce (`useLaFinDuRituel`). Encaissée ensuite au
-    comptoir, la pièce ne le reçoit pas une seconde fois. */
+    comptoir, la pièce ne le reçoit pas une seconde fois. L'argent du carnet
+    monté sous la même méthode n'est pas lui (`estLAcompteVrai`). */
 export const acompteDejaSurLaPiece = (piece: Invoice | null | undefined): boolean =>
-  !!piece && invoiceReglements(piece).some((v) => v.method === 'Acompte');
+  !!piece && invoiceReglements(piece).some(estLAcompteVrai);
