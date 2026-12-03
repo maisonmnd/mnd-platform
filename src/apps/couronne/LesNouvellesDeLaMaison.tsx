@@ -19,11 +19,12 @@ import { useClient } from './lib';
    quitte l'accueil.
 
    3 DÉCEMBRE 2026 : « quand je tape sur Oui et que je recharge, ça me demande
-   toujours » (Yéman). Ce chemin envoie un `upsert`, et la règle d'INSERT de
-   la base (`cli_ins`, 0027) n'admettait que la fiche qu'une cliente se crée
+   toujours » (Yéman). Ce chemin envoie un `upsert`, et les règles d'écriture
+   de la base (`cli_ins`, `cli_upd`, restées celles de 0006 : la 0027 n'a
+   jamais été exécutée) n'admettaient que la fiche qu'une cliente se crée
    elle-même : sur une fiche née au comptoir et rattachée à son compte, le
    geste était refusé en silence et la question revenait. La migration 0285
-   ouvre l'INSERT à `mon_dossier()` ; rien ne change ici. */
+   aligne l'écriture sur la lecture (`est_ma_tete(id)`) ; rien ne change ici. */
 export function LesNouvellesDeLaMaison() {
   const client = useClient();
   const [repondu, setRepondu] = useState<boolean | null>(null);
