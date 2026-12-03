@@ -190,10 +190,13 @@ const lit = (f: string) => readFileSync(f, 'utf8').replace(/\r\n/g, '\n');
 
 /* ── 8. Les écrans et le serveur, lus dans leur source ── */
 {
-  const regle = lit('src/apps/trone/routes/clients/actions.tsx');
+  /* La suite dite (« Ensuite : son prochain rendez-vous ») vit dans
+     vente/apres-l-encaissement depuis le 3 décembre 2026 (Portes, V3) : « C'est
+     réglé » et « Encaissé » la disent par la même fonction. */
+  const regle = `${lit('src/apps/trone/routes/clients/actions.tsx')}\n${lit('src/apps/trone/routes/vente/apres-l-encaissement.ts')}`;
   const carte = lit('src/apps/trone/routes/vente/SonProchainRituel.tsx');
-  dit('« C est regle » : deux etapes nommees, la seance fermee en une ligne, « Nouveau rendez-vous »', [true, true, true, true, true],
-    ['Ensuite : son prochain rendez-vous', 'Fermer sans prochain rendez-vous', 'Nouveau rendez-vous', 'const [etape, setEtape] = useState<1 | 2>(1);', 'Pas de prochain rendez-vous'].map((m) => regle.includes(m)));
+  dit('« C est regle » : deux etapes nommees, la seance fermee en une ligne, « Nouveau rendez-vous »', [true, true, true, true, true, true],
+    ['Ensuite : son prochain rendez-vous', 'Fermer sans prochain rendez-vous', 'Nouveau rendez-vous', 'const [etape, setEtape] = useState<1 | 2>(1);', 'Pas de prochain rendez-vous', '<b>{laSuiteDite(premiereVisite).titre}</b>'].map((m) => regle.includes(m)));
   dit('la carte : les puces, la date libre, qui a choisi, la pose marquee', [true, true, true, true, true],
     ['Dans combien de temps', 'Ou choisir une date', 'Suggéré par la Maison', 'Elle l’a choisi avec nous', '...marqueDeLaPose(quiRef.current, new Date().toISOString()),'].map((m) => carte.includes(m)));
   dit('la carte : un jour choisi a la main passe par laPlaceDuJourChoisi, la bande aussi, le champ ne ment pas, le geste dit sa date', [true, true, true, true, true],

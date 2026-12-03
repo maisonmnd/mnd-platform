@@ -442,6 +442,10 @@ dit('F6 la fonction dit sa version', '2026-12-02-a', (await appelle()).corps.ver
   dit('C1 la Caisse vend sous l identifiant de sa piece', true, caisse.includes('venteGamme(l.key.slice(2), l.qty, inv.number, dateVente, branch.id, { pieceId: inv.id })'));
   dit('C2 « Encaisser » aussi, et une piece reprise prend la ligne suivante', true,
     actions.includes('venteGamme(l.produitId, l.qty, inv.number, invDate, branch.id, { pieceId: inv.id, enPlus: !!pieceDuRituel })'));
+  /* La vente de la Caisse reprend la pièce d'un rituel (Portes, V3, 3 décembre
+     2026) : sa Gamme sort sous la même pièce, sur la ligne suivante. */
+  dit('C2 bis la Caisse, sur une piece reprise, prend la ligne suivante', true,
+    caisse.includes('venteGamme(l.key.slice(2), l.qty, inv.number, dateVente, branch.id, { pieceId: inv.id, enPlus: !!pieceRelue })'));
   dit('C3 la remise d une commande de la Boutique sort une fois par produit, sous sa piece', [true, false],
     [vitrine.includes('const sansFiche = venteDeLaPiece(p, sorties, todayISO(), branchId);'), /venteGamme\(/.test(vitrine)]);
   dit('C4 la sortie porte son identifiant jusque dans la file d un poste froid, et le journal ne l ecrit qu une fois', [true, true, true],

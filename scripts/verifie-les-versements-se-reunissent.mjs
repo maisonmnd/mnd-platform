@@ -53,6 +53,7 @@ const MIG = 'supabase/migrations/0282_retire_le_versement.sql';
 const ESSAI = 'supabase/essai_0282_a_blanc.sql';
 const CAISSE = 'src/apps/trone/routes/vente/Caisse.tsx';
 const FENETRE = 'src/apps/trone/routes/clients/actions.tsx';
+const VERSEMENT = 'src/shared/caisse-du-versement.ts';
 const TICKET = 'src/apps/trone/routes/vente/encaissement-pur.ts';
 const ENC = 'src/apps/trone/routes/finances/Encaissements.tsx';
 const AGENDA = 'src/shared/agenda.ts';
@@ -87,10 +88,17 @@ const BRANCHEMENTS = [
     const iFerme = k.indexOf('if (verdict && laVenteEstFermee(verdict)) { setVerdictRelu(verdict); return; }');
     const iCaisse = k.indexOf('poseLaCaisse(prev, caisseANaitre)');
     const iPiece = k.indexOf('setInvoices((prev) => [inv, ...prev]);');
-    const iRdv = k.indexOf('appointmentsStore.set(');
+    const iRdv = k.indexOf('appointmentsStore.set(', iPiece);
+    /* LA PIÈCE REPRISE (Portes, V3, 3 décembre 2026) : la même garde avant
+       elle ; la pièce relue, remplacée par son identifiant, puis le rendez-vous. */
+    const iReprise = k.indexOf('if (rituelFige && rituelChoisi) {');
+    const iRelue = k.indexOf('const pieceRelue = pieceDuRendezVous(rdvRelu, invoicesStore.get()');
+    const iVerse = k.indexOf('setInvoices((prev) => verseSurLaPiece(prev, inv));');
+    const iRdvReprise = k.indexOf('appointmentsStore.set(', iVerse);
     /* La relecture elle-même : le serveur, puis la vente jugée sans sa pièce. */
     const r = c.slice(c.indexOf('const relisEtJugeLaVente = async'), c.indexOf('const gardeAvantMndPay = async'));
     return iGarde > 0 && iGarde < iRelit && iRelit < iFerme && iFerme < iCaisse && iCaisse < iPiece && iPiece < iRdv
+      && iCaisse < iReprise && iReprise < iRelue && iRelue < iVerse && iVerse < iRdvReprise && iRdvReprise < iPiece
       && /if \(!mndPay && apptToSettle && veille\?\.rdvId === apptToSettle\) \{/.test(k)
       && /if \(!apptToSettle \|\| !veille \|\| veille\.rdvId !== apptToSettle\) return null;\n\s*const relue = await relisLaVente<Appointment, Invoice>\(apptToSettle\);\n\s*const vu = relue\.lu && relue\.rdv \? ceQueVoitLaGarde\(relue\.rdv, relue\.pieces, ticketId\) : null;/.test(r)
       && /\? jugeLaVente\(\{ connus: veille\.connus, rdv: null, pieces: \[\], resteXof: null, lu: false \}\)/.test(r);
@@ -151,7 +159,10 @@ const BRANCHEMENTS = [
       && /id: `pay-\$\{uid\(\)\}`, amountXof: settleTotal, date: payDate, time: heure,/.test(c)
       && /id: `pay-\$\{uid\(\)\}`, amountXof: l\.x \+ \(k === 0 \? avoirApplied : 0\), date: payDate, time: heure,/.test(c)
       && /method: 'Avoir', note: 'Réglé par avoir, crédit du compte',\n\s*time: new Date\(\)\.toTimeString\(\)\.slice\(0, 5\),/.test(c)
-      && /\.\.\.\(p\.time \? \{ time: p\.time \} : \{\}\),\n\s*\.\.\.\(p\.cashbox \? \{ cashbox: p\.cashbox \} : \{\}\), invoiceId: piece\.id,/.test(c)
+      /* « Inscrire au carnet » est devenu pur (Portes, V3, 3 décembre 2026) :
+         la copie au carnet garde son heure dans shared/caisse-du-versement. */
+      && /\.\.\.\(p\.time \? \{ time: p\.time \} : \{\}\),\n\s*\.\.\.\(p\.cashbox \? \{ cashbox: p\.cashbox \} : \{\}\), invoiceId: piece\.id,/.test(sansCommentaires(l(VERSEMENT)))
+      && /appointmentsStore\.set\(\(prev\) => prev\.map\(\(a\) => \(a\.id === appt\.id \? \(inscritAuCarnet\(a, piece\)\?\.rdv \?\? a\) : a\)\)\);/.test(c)
       && /time\?: string;/.test(sansCommentaires(l(AGENDA)));
   }],
   ['W11 l avoir du ticket porte son heure', (l) => {
@@ -268,7 +279,7 @@ const PANNES = [
   ['la veille ne retient rien a l ouverture', CAISSE, 'connus: new Set(lesVersementsVus(vu.rdv, vu.pieces))', 'connus: new Set<string>()', ['b']],
   ['le versement du rendez-vous a la Caisse sans heure', CAISSE, 'amountXof: m, date: dateVente, time: inv.time ?? heureDuComptoir(),', 'amountXof: m, date: dateVente,', ['b']],
   ['un versement du comptoir sans heure', FENETRE, 'amountXof: settleTotal, date: payDate, time: heure,', 'amountXof: settleTotal, date: payDate,', ['b']],
-  ['la copie au carnet perd son heure', FENETRE, '            ...(p.time ? { time: p.time } : {}),\n', '', ['b']],
+  ['la copie au carnet perd son heure', VERSEMENT, '        ...(p.time ? { time: p.time } : {}),\n', '', ['b']],
   ['l avoir du ticket sans heure', TICKET, "      note: 'Réglé par avoir, crédit du compte',\n      /* Son heure aussi (P5, L15, 2 décembre 2026). */\n      ...(v.time ? { time: v.time } : {}),\n", "      note: 'Réglé par avoir, crédit du compte',\n", ['b']],
   ['un versement en ligne se retire en reecrivant la facture', ENC, '        if (enLigne) { void retireEnLigne(r, enLigne); return; }\n', '', ['b']],
   ['le retrait part sans motif ni direction', ENC, 'disabled={!!enLigne && (!direction || !motifDuRetrait.trim() || retraitEnCours)}', 'disabled={false}', ['b']],

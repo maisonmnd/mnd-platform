@@ -112,9 +112,14 @@ const caisse = source('src/apps/trone/routes/vente/Caisse.tsx');
     /setReussite\(\{/.test(caisse) && /onClick=\{retour \? \(\) => \{ ticketSuivant\(\); rentre\(\); \} : ticketSuivant\}/.test(caisse) && /<RdvModal title="Son prochain rendez-vous"/.test(caisse),
     fin > 0 && caisse.indexOf('{pay === MND && (\n                <PanneauMndPay', fin) > fin,
   ]);
-  dit(5, 'on n encaisse pas sans moyen, ni des especes qui ne couvrent pas le du', [true, true], [
-    /if \(!mndPay && resteApresParts > 0 && \(!pay \|\| especesCourtes\)\) return;/.test(caisse),
-    /disabled=\{\(resteApresParts > 0 && \(!pay \|\| especesCourtes\)\) \|\| lines\.length === 0/.test(caisse),
+  /* Le paiement en partie d'une pièce reprise (Portes, V3, 3 décembre 2026) :
+     le reste du GESTE (rien quand les parts s'écrivent seules, le reste
+     attendant sur la pièce) ; un ticket vide est celui qui n'a ni ligne ni
+     rituel figé à régler (`ticketVide`). */
+  dit(5, 'on n encaisse pas sans moyen, ni des especes qui ne couvrent pas le du', [true, true, true], [
+    /if \(!mndPay && resteDuGeste > 0 && \(!pay \|\| especesCourtes\)\) return;/.test(caisse),
+    /const resteDuGeste = partiel \? 0 : resteApresParts;/.test(caisse),
+    /disabled=\{\(resteApresParts > 0 && \(!pay \|\| especesCourtes\)\) \|\| ticketVide/.test(caisse),
   ]);
 }
 

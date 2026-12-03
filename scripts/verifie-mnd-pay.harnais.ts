@@ -518,7 +518,10 @@ dit('l envoi transporte le paramètre du bouton jusqu à la fonction', true, /\.
     [/const recuPermis = recuAEnvoyer\(\{ jourDuPaiement: dateVente, jourDuRituel: rituelChoisi\?\.date, aujourdhui: todayIso\(\) \}\);/.test(caisse),
       /* « Lien WhatsApp » est retiré de la Caisse (P6, 3 décembre 2026). */
       /if \(envoyerRecu && client\?\.phone && client\.sansPapiersWa !== true && recuPermis\) \{/.test(caisse),
-      /autoConfigStore\.get\(\)\.avisAuto !== true && appt\.date >= addDaysISO\(todayISO\(\), -1\)\) \{/.test(act),
+      /* L'avis de la première venue vit dans vente/apres-l-encaissement depuis le
+         3 décembre 2026 (Portes, V3) : la fenêtre et « Encaissé » s'en servent. */
+      /autoConfigStore\.get\(\)\.avisAuto === true \|\| o\.rituel\.date < addDaysISO\(todayISO\(\), -1\)\) return undefined;/.test(lis('src/apps/trone/routes/vente/apres-l-encaissement.ts'))
+        && /const chemin = cheminDeLAvisDeLaPremiereVenue\(\{/.test(act),
       /\(j === aujourdhui \|\| j === hier\) && \(p\.date === aujourdhui \|\| p\.date === hier\)/.test(avis)]);
   dit('honorer sans encaisser envoie la facture à régler, partout (rituel, Carnet, tableau de bord)', [true, true, true],
     ['src/apps/trone/routes/clients/actions.tsx', 'src/apps/trone/routes/clients/Carnet.tsx', 'src/apps/trone/routes/pilotage/Dashboard.tsx']

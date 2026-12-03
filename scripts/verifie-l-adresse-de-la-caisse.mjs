@@ -49,8 +49,10 @@ const BRANCHEMENTS = [
       && /const d = lisLAdresse\(\{ rdv: rdvDemande, client: clienteDemandee, facture: pieceDemandee \}, \{/.test(c)
       && /if \(d\.geste === 'vente-du-rdv'\) ouvreLeRendezVous\(d\.rdvId, d\.clientId\);/.test(c)
       && /else if \(d\.geste === 'vente-pour'\) \{ quitteLaVente\(\); changeDeCliente\(d\.clientId\); setVue\('vente'\); \}/.test(c)
-      /* Le rituel qui a sa pièce garde sa fenêtre jusqu'à l'étape 3 de V3 (la vente la reprend). */
-      && /if \(d\.geste === 'vente-du-rdv' && d\.pieceId\) setResteAOuvrir\(/.test(c);
+      /* Le rituel qui a sa pièce : la vente la reprend (V3, 3 décembre 2026) ;
+         seuls l'offert et le forfait qui a bougé gardent leur fenêtre. */
+      && /const fenetre = d\.geste === 'vente-du-rdv' \? laFenetrePour\(d\.rdvId\) : null;\n\s*if \(fenetre\) \{ quitteLaVente\(\); setVue\('jour'\); setFenetreEncore\(fenetre\); \}\n\s*else if \(d\.geste === 'vente-du-rdv'\) ouvreLeRendezVous/.test(c)
+      && !/setResteAOuvrir|resteAOuvrir/.test(c);
   }],
   ['un refus se dit, et l adresse ne reste que pour ce qui peut encore arriver', (l) => {
     const c = sansCommentaires(l(CAISSE));
@@ -73,9 +75,12 @@ const BRANCHEMENTS = [
       && /onClick=\{\(\) => \{ quitteLaVente\(\); setRetour\(null\); \}\}>Revenir à la caisse<\/button>/.test(c)
       && /const oublieLAdresse = \(\) => setAdresse\(new URLSearchParams\(\), \{ replace: true \}\);/.test(c);
   }],
-  ['le reste d un rituel qui a sa piece s ouvre dans sa fenetre, ici', (l) => {
+  ['la fenetre ne s ouvre plus ici que pour ce que la vente ne sait pas encore faire (V3)', (l) => {
     const c = sansCommentaires(l(CAISSE));
-    return /\{resteAOuvrir && \(\n\s*<PayAppointmentModal\n\s*appt=\{resteAOuvrir\}/.test(c);
+    return /\{fenetreEncore && \(\n\s*<PayAppointmentModal\n\s*appt=\{fenetreEncore\}/.test(c)
+      && /return a && laFenetreEncore\(a, apptTotalXof\(a, svcById\)\) \? a : null;/.test(c)
+      /* L'adresse, le choix du rituel, « La Gamme réglée par », la fermeture. */
+      && (c.match(/setFenetreEncore\(/g) ?? []).length === 4;
   }],
   ['« Qui encaisse ? » avant d ecrire, et son nom sur la piece', (l) => {
     const c = sansCommentaires(l(CAISSE));
@@ -128,6 +133,8 @@ const PANNES = [
   ['le retour mene a la Caisse elle-meme', PUR, '  if (/^\\/caisse(?:[/?#]|$)/.test(t)) return null;\n', ''],
   ['le retour mene ailleurs que le Trone', PUR, "if (!t.startsWith('/') || t.startsWith('//') || t.includes('\\\\')) return null;", "if (!t) return null;"],
   ['la Caisse n applique plus la vente du rendez-vous', CAISSE, "if (d.geste === 'vente-du-rdv') ouvreLeRendezVous(d.rdvId, d.clientId);", "if (d.geste === 'vente-du-rdv') setVue('jour');"],
+  ['le reste d une piece rouvre la fenetre', CAISSE, "    const fenetre = d.geste === 'vente-du-rdv' ? laFenetrePour(d.rdvId) : null;", "    const fenetre = d.geste === 'vente-du-rdv' && d.pieceId ? allAppts.find((x) => x.id === d.rdvId) ?? null : null;"],
+  ['un rituel offert passe dans la vente', CAISSE, "    return a && laFenetreEncore(a, apptTotalXof(a, svcById)) ? a : null;", '    return a ? null : null;'],
   ['un refus efface l adresse de ce qui va arriver', CAISSE, '      if (!d.attendre) oublieLAdresse();\n', '      oublieLAdresse();\n'],
   ['rester a la Caisse garde le retour', CAISSE, 'onClick={() => { quitteLaVente(); setRetour(null); }}>Revenir à la caisse', 'onClick={quitteLaVente}>Revenir à la caisse'],
   ['« Encaisse » ne ramene plus au depart', CAISSE, 'onFerme={retour ? () => { ticketSuivant(); rentre(); } : ticketSuivant}', 'onFerme={ticketSuivant}'],

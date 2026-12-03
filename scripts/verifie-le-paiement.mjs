@@ -106,7 +106,7 @@ const PANNES = [
   ['la Caisse plafonne l avoir sans voir les parts', CAISSE, 'lAvoirDeLaVente({ soldeXof: posAvoirBal, aPayerXof, partsXof, saisieStr: avoirStr });', 'lAvoirDeLaVente({ soldeXof: posAvoirBal, aPayerXof, partsXof: 0, saisieStr: avoirStr });'],
   ['la vente encaisse des parts qui debordent', CAISSE, '    if (!mndPay && partsDebordent) return;\n', ''],
   ['la piece dit un moyen qui n a rien recu', CAISSE, ': partsReglentTout ? parts[0].methode : pay;', ': pay;'],
-  ['le bouton s ouvre sur des parts qui debordent', CAISSE, '|| lines.length === 0 || partsDebordent || occupe || devisMissing.length > 0', '|| lines.length === 0 || occupe || devisMissing.length > 0'],
+  ['le bouton s ouvre sur des parts qui debordent', CAISSE, '|| ticketVide || partsDebordent || occupe || devisMissing.length > 0', '|| ticketVide || occupe || devisMissing.length > 0'],
   /* VI. La vente qui attend le serveur (contre-relecture du 3 décembre 2026) */
   ['la reservation attend sans fin', RMTN, '  }), delaiMs, { ok: false, raison: \'serveur\', erreur: \'le serveur n’a pas répondu à temps\', delai: true });', '  }), 3_600_000, { ok: false, raison: \'serveur\', erreur: \'le serveur n’a pas répondu à temps\', delai: true });'],
   ['le delai de la reservation au-dela de cinq secondes', RMTN, 'export const DELAI_DE_LA_RESERVATION_MS = 5000;', 'export const DELAI_DE_LA_RESERVATION_MS = 60000;'],

@@ -395,7 +395,7 @@ dit('III.19 la Caisse : la famille momo vient du geste ; le reste se prouve APRE
   [/const optionDuPay: OptionDuChoix \| null = optionDuMoyenDeLaVente\(pay, \{ tapGo: tapGoChoisi \}\); const famPay = familleDeLaVente\(pay, optionDuPay, methods\);/.test(CAISSE), iGarde > 0 && iProuve > iGarde && iVeille > iProuve && iEcrit > iVeille,
     /idDuComptant: idDuReste, \.\.\.\(traceDuReste \? \{ trace: traceDuReste \} : \{\}\),/.test(CAISSE), /const \[idDuReste, setIdDuReste\] = useState\(\(\) => `ip-\$\{uid\(\)\}`\);/.test(CAISSE)]);
 dit('III.20 ... la reservation : le pre-controle sur les pieces ET les autres parts, puis le serveur, pour CETTE piece', [true, true, true],
-  [/avantDeReserver\(b, \{ pieces: \[pieceDuPaiement, \.\.\.invoices\], sauf: versementId,/.test(CAISSE), /reserveLaReference\(\{ ref: issue\.ref, versementId, pieceId: ticketId, lue: issue\.lue, branchId: branch\.id \}\)/.test(CAISSE),
+  [/avantDeReserver\(b, \{ pieces: \[pieceDuPaiement, \.\.\.invoices\], sauf: versementId,/.test(CAISSE), /* La pièce reprise (V3) : la référence se réserve pour elle. */ /reserveLaReference\(\{ ref: issue\.ref, versementId, pieceId: pieceReprise\?\.id \?\? ticketId, lue: issue\.lue, branchId: branch\.id \}\)/.test(CAISSE),
     /const pieceDuPaiement = useMemo\(\(\) => pieceDesParts\(ticketId, parts\), \[ticketId, parts\]\);/.test(CAISSE)]);
 dit('III.21 ... une part tire son identifiant une fois, et le garde pour une nouvelle tentative', [true, true],
   [/const idPart = idDeLaPart\.current \|\| \(idDeLaPart\.current = `ip-\$\{uid\(\)\}`\);/.test(CAISSE), /try \{ m = await prouveLeMtnNote\(traceCaisse\.momo, idPart, gen\); \} finally \{ setProuveEnCours\(false\); \}/.test(CAISSE)]);
@@ -499,7 +499,7 @@ dit('IV.11 une part MTN posee : le champ de la reference repart vide (sa referen
   const baisse = lAvoirDeLaVente({ soldeXof: 30_000, aPayerXof: 8_000, partsXof: 10_000, saisieStr: '8000' });
   dit('IV.15 le net baisse sous les parts posees : l avoir ne prend rien, la vente le dit et n encaisse pas tant qu une part deborde', [0, 2_000, true, true, true, true],
     [baisse.prisXof, baisse.debordeXof, /const partsDebordent = avoirDeLaVente\.debordeXof > 0;/.test(CAISSE), /if \(!mndPay && partsDebordent\) return;/.test(CAISSE),
-      /\|\| lines\.length === 0 \|\| partsDebordent \|\| occupe \|\| devisMissing\.length > 0/.test(CAISSE) && /disabled=\{lines\.length === 0 \|\| \(pay !== MND && partsDebordent\)/.test(CAISSE),
+      /* « ticketVide » (V3) : ni ligne, ni rituel figé à régler. */ /\|\| ticketVide \|\| partsDebordent \|\| occupe \|\| devisMissing\.length > 0/.test(CAISSE) && /disabled=\{ticketVide \|\| \(pay !== MND && partsDebordent\)/.test(CAISSE),
       /partsAlerte: PARTS_QUI_DEBORDENT/.test(CAISSE)]);
   dit('IV.16 les parts et l avoir reglent tout : la piece dit le moyen et la caisse de sa premiere part, et le bouton leur somme', [true, true, true],
     [/const partsReglentTout = !mndPay && resteApresParts === 0 && parts\.length > 0;/.test(CAISSE), /: partsReglentTout \? parts\[0\]\.methode : pay;/.test(CAISSE),
@@ -512,7 +512,7 @@ dit('V.1 la piece d un rituel prend le jour du rituel ; les versements gardent l
     /methode: pay, dateDuRdv: apptToSettle \? carnet\.find\(\(a\) => a\.id === apptToSettle\)\?\.date : undefined, aujourdhui: dateVente,/.test(CAISSE)]);
 dit('V.2 les frais du terminal : une ligne sur la piece et un versement a part, note Frais de carte (1.4)', [true, true, true],
   [/lines: \[\.\.\.lignesDuTicket, \.\.\.lignesDesFrais\],/.test(CAISSE), /const totalFrais = parts\.reduce\(\(n, x\) => n \+ \(x\.fraisCarteXof \?\? 0\), 0\) \+ fraisDuReste;/.test(CAISSE),
-    (CAISSE.match(/note: NOTE_FRAIS_DE_CARTE,/g) ?? []).length === 2]);
+    /* Deux sur la pièce neuve, deux sur la pièce reprise (V3). */ (CAISSE.match(/note: NOTE_FRAIS_DE_CARTE,/g) ?? []).length === 4]);
 dit('V.3 le statut sur le total de la piece ; le carnet saute les frais ; le recu dit le total de la piece (1.4)', [true, true, true],
   [/const pieceReglee = recuXof \+ 1 >= invoiceTotal\(piece\);/.test(CAISSE), /if \(v\.method === 'Acompte' \|\| v\.method === 'Avoir' \|\| estVersementDeFraisDeCarte\(v\)\) continue;/.test(CAISSE),
     /total: fmtMoney\(invoiceTotal\(inv\), currency\),/.test(CAISSE)]);

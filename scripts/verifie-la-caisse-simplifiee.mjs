@@ -95,8 +95,13 @@ const BRANCHEMENTS = [
   }],
   ['les regles d argent de la Caisse sont a leur place', (l) => {
     const c = sansCommentaires(l(CAISSE));
-    return c.includes('const checkout = async (mndPay?: DemandeMndPay) => {') && c.includes('if (!mndPay && resteApresParts > 0 && (!pay || especesCourtes)) return;')
-      && c.includes('venteGamme(l.key.slice(2), l.qty, inv.number, dateVente, branch.id, { pieceId: inv.id })') && c.includes('const monnaie = renduDeMonnaie(duEnEspeces, donne);')
+    /* La pièce reprise (Portes, V3, 3 décembre 2026) : checkout peut écrire
+       les seules parts (`partiel`, le reste attend sur la pièce), et la Gamme
+       d'une pièce reprise sort du stock sur la ligne suivante (`enPlus`). */
+    return c.includes('const checkout = async (mndPay?: DemandeMndPay, partiel = false) => {') && c.includes('if (!mndPay && resteDuGeste > 0 && (!pay || especesCourtes)) return;')
+      && c.includes('venteGamme(l.key.slice(2), l.qty, inv.number, dateVente, branch.id, { pieceId: inv.id })')
+      && c.includes('venteGamme(l.key.slice(2), l.qty, inv.number, dateVente, branch.id, { pieceId: inv.id, enPlus: !!pieceRelue })')
+      && c.includes('const monnaie = renduDeMonnaie(duEnEspeces, donne);')
       && c.includes("const habituel = moyenHabituel(invoices, clientId, moyensDeLaCaisse);") && c.includes('const offreProposee = offreAProposer(offresDeLaBranche, lignesRemisables, { codeTape });');
   }],
   ['la journee lit le juge pur ; « Encaisser » ouvre la vente, le reste d une piece ouvre sa facture', (l) => {

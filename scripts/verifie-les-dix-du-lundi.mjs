@@ -389,6 +389,8 @@ const sources = {
   visite: lis(VISITE),
   carte: lis('src/apps/trone/routes/vente/SonProchainRituel.tsx'),
   regle: lis('src/apps/trone/routes/clients/actions.tsx'),
+  /* « C'est réglé » et « Encaissé » disent la même suite (Portes, V3, 3 décembre 2026). */
+  apres: lis('src/apps/trone/routes/vente/apres-l-encaissement.ts'),
   css: lis('src/apps/trone/routes/clients/les-dix-du-lundi.css'),
 };
 const remplace = (t, avant, apres) => { if (!t.includes(avant)) throw new Error(`casse introuvable : ${avant.slice(0, 70)}`); return t.replace(avant, () => apres); };
@@ -480,9 +482,11 @@ const controles = [
   },
   {
     dit: '« C est regle » : a la premiere visite, l annonce le dit avant « Fermer sans prochain rendez-vous »',
+    /* La suite dite vit dans vente/apres-l-encaissement depuis le 3 décembre 2026 (V3). */
     ok: (s) => s.regle.includes('libelleDuGeste, dejaLa, dejaLaDit, premiereVisite }) => (')
-      && s.regle.includes("<b>{premiereVisite ? PREMIERE_VISITE_TITRE : 'Ensuite : son prochain rendez-vous'}</b>"),
-    casse: (s) => ({ ...s, regle: remplace(s.regle, "<b>{premiereVisite ? PREMIERE_VISITE_TITRE : 'Ensuite : son prochain rendez-vous'}</b>", "<b>{'Ensuite : son prochain rendez-vous'}</b>") }),
+      && s.regle.includes('<b>{laSuiteDite(premiereVisite).titre}</b>')
+      && s.apres.includes('? { titre: PREMIERE_VISITE_TITRE, dit: PREMIERE_VISITE_DIT }'),
+    casse: (s) => ({ ...s, regle: remplace(s.regle, '<b>{laSuiteDite(premiereVisite).titre}</b>', '<b>{laSuiteDite(false).titre}</b>') }),
   },
   {
     dit: 'la marque : rayons de 2 a 4 px, aucune obsidienne, aucun point d exclamation a l ecran',

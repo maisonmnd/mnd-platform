@@ -118,10 +118,13 @@ const byId = new Map<string, Service>();
   dit(51, '... le rendez-vous recoit 6 000 F de remise en plus et ne doit plus rien', [6_000, 0], [remiseC, apptDueXof(apresC, byId)]);
   const forfait = a({ id: 'r2', clientId: 'c', serviceIds: ['sv'], status: 'confirmé', date: '2026-10-10', priceXof: 40_000, forfait: { totalXof: 30_000, baseXof: 40_000 } });
   dit(51, 'un forfait de 30 000 F sur 40 000 F : 30 000 F au comptoir, ce qu il doit', [30_000, 30_000], [leTicket(entree(forfait)).aPayerXof, apptDueXof(forfait, byId)]);
+  /* Depuis le 3 décembre 2026 (Portes, V3) : un rituel figé sur sa pièce (ou
+     un Moment) porte ses remises sur elle, et l'acompte vérifié dans la vente
+     (`rituelLu`) compte au reste d'avant. */
   dit(51, 'Caisse : la remise et l acompte se lisent sur le rendez-vous, l acompte compte au reste d avant', [true, true, true], [
-    /remiseDuRendezVousXof: rituelChoisi \? Math\.max\(0, apptTotalXof\(rituelChoisi, svcById\) - apptNetXof\(rituelChoisi, svcById\)\) : 0,/.test(caisse),
-    /dejaRecuXof: rituelChoisi \? Math\.max\(0, apptNetXof\(rituelChoisi, svcById\) - apptDueXof\(rituelChoisi, svcById\)\) : 0,/.test(caisse),
-    /resteAvantXof: apptDueXof\(\{ \.\.\.a, \.\.\.fige \}, svcById\) \+ acompteImpute,/.test(caisse),
+    /remiseDuRendezVousXof: rituelChoisi && !rituelFige \? Math\.max\(0, apptTotalXof\(rituelChoisi, svcById\) - apptNetXof\(rituelChoisi, svcById\)\) : 0,/.test(caisse),
+    /dejaRecuXof: rituelLu && !rituelFige \? Math\.max\(0, apptNetXof\(rituelLu, svcById\) - apptDueXof\(rituelLu, svcById\)\) : 0,/.test(caisse),
+    /resteAvantXof: apptDueXof\(\{ \.\.\.a, \.\.\.fige, \.\.\.acompteReconnu \}, svcById\) \+ acompteImpute,/.test(caisse),
   ]);
 }
 
@@ -169,9 +172,16 @@ const byId = new Map<string, Service>();
     aDejaSaPiece(a({ id: 'r9' }), [{ id: 'd1', kind: 'devis', apptId: 'r9' }]),
     aDejaSaPiece(a({ id: 'r9' }), [{ id: 'f4', kind: 'facture' }, { id: 'f5', kind: 'facture', apptId: 'r10' }]),
   ]);
-  dit(51, 'Caisse : le choix des rituels ecarte celui qui a sa piece, la piece porte l argent a ses dates', [true, true], [
-    /carnet\.filter\(\(a\) => [^\n]*!a\.invoiceId[^\n]*&& !aDejaSaPiece\(a, invoices\)\),\s*\[carnet, clientId, invoices\],/.test(caisse),
-    /dejaRecu: rituelChoisi \? lArgentDejaRecu\(rituelChoisi, dateVente\) : undefined,/.test(caisse),
+  /* LA VENTE REPREND LA PIÈCE (Portes, V3, 3 décembre 2026) : le rituel qui a
+     sa pièce n'est plus écarté, il n'entre plus au ticket en prestations ; il
+     est « figé » sur sa pièce, qui reçoit le versement (jamais une jumelle,
+     jamais l'argent d'une autre pièce réécrit en Acompte). Un rituel lié à
+     une pièce absente reste dehors. */
+  dit(51, 'Caisse : le rituel qui a sa piece est fige sur elle (jamais repris au ticket), la piece porte l argent a ses dates', [true, true, true, true], [
+    /carnet\.filter\(\(a\) => \{[^}]*const p = pieceDuRendezVous\(a, invoices\);\s*return p \? Math\.round\(invoiceResteXof\(p\)\) > 0 : !a\.invoiceId;\s*\}\),\s*\[carnet, clientId, invoices\],/.test(caisse),
+    /const fige = !!pieceDuRendezVous\(a, invoices\) \|\| !!a\.momentEnTrois;/.test(caisse),
+    /if \(!rituelLu \|\| !\(pieceReprise \|\| rituelLu\.momentEnTrois\)\) return null;/.test(caisse),
+    /dejaRecu: rituelLu \? lArgentDejaRecu\(rituelLu, dateVente\) : undefined,/.test(caisse),
   ]);
 }
 

@@ -111,7 +111,8 @@ dit('la photo vit sous le compte qui l a prise ; la direction la voit, qui l a p
   const caisse = sansCommentaires(lis('src/apps/trone/routes/vente/Caisse.tsx'));
   dit('la Caisse : ni part ni reste sans trace, et la trace s écrit', [true, true, true, true, true],
     [/const partPossible = [^;]*&& traceDuMoyenOk;/.test(caisse),
-      /if \(!mndPay && resteApresParts > 0 && !traceDuMoyenOk\) return;/.test(caisse),
+      /* Le reste du GESTE (Portes, V3) : rien quand seules les parts s'écrivent. */
+      /if \(!mndPay && resteDuGeste > 0 && !traceDuMoyenOk\) return;/.test(caisse) && /const resteDuGeste = partiel \? 0 : resteApresParts;/.test(caisse),
       /* « Qui encaisse ? » peut suivre la garde (Portes du paiement, P2), puis
          la vente fermée par un règlement arrivé pendant elle (P5, L15). */
       /\|\| \(resteApresParts > 0 && !traceDuMoyenOk\)( \|\| quiManque)?( \|\| venteFermee)?\}/.test(caisse),

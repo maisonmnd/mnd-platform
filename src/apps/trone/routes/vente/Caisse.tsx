@@ -1701,7 +1701,10 @@ export default function Caisse() {
         l.kind === 'product' ? ligneProduit(l.key.slice(2), l.n, l.unit, l.qty, l.discEff) : ligneFacture(l.n, l.unit, l.qty, l.discEff), null,
       ));
       const coquille: Invoice = { ...nouvelleFacture({
-        branchId: branch.id, serie: 'MND', status: 'payée',
+        /* « envoyée » jusqu'à ce que l'argent la couvre (`repriseDeLaPiece` juge) :
+           une coquille « payée » sans versement en recevrait un fantôme à 0 F
+           (`invoiceReglements`), qui dirait le moyen de la pièce. */
+        branchId: branch.id, serie: 'MND', status: 'envoyée',
         clientId: posPayerId || client?.id || '', forClientId: posPayerId && posPayerId !== clientId ? clientId : undefined,
         date: rituelChoisi.date, lines: [],
       }), id: ticketId, ...(quiEcrit ? { encaissePar: quiEcrit } : {}) };
@@ -3250,7 +3253,9 @@ export default function Caisse() {
                   clientId={posClient?.id}
                   telephone={posClient?.phone}
                   cliente={posClient}
-                  montantXof={resteApresParts}
+                  /* L'argent que la pièce porte et que le carnet ignore s'inscrit
+                     d'abord (V3) : à 0 F, le panneau ne demande rien. */
+                  montantXof={horsCarnet > 0 ? 0 : resteApresParts}
                   pourboireXof={pourboire}
                   libelle={`${maisonNom()} · ${posClient ? posClient.name.split(' ')[0] : 'ticket du comptoir'}`}
                   currency={currency}
@@ -3260,7 +3265,7 @@ export default function Caisse() {
                      disait FedaPay, le panneau demandait par Tap & Go). */
                   moyenDeDepart={tapGoChoisi ? 'tapgo' : 'mtn'}
                   onPayee={(d) => void checkout(d)}
-                  ferme={venteFermee ? 'Un règlement est arrivé pendant la vente.' : horsCarnet > 0 ? 'Inscrivez d’abord au carnet l’argent déjà sur sa pièce.' : undefined}
+                  ferme={venteFermee ? 'Un règlement est arrivé pendant la vente.' : undefined}
                   avantDeDemander={gardeAvantMndPay}
                 />
               )}
@@ -3337,7 +3342,7 @@ export default function Caisse() {
                    caisse UNIQUEMENT en devise étrangère : verser des euros au tiroir
                    en francs fausserait les deux soldes. Et JAMAIS un sur-devis sans
                    montant : une œuvre vendue 0 F par inattention. */
-                disabled={(resteApresParts > 0 && (!pay || especesCourtes)) || ticketVide || partsDebordent || occupe || devisMissing.length > 0 || (fxOnEff && resteApresParts > 0 && (!hasCashbox || fxAmount <= 0)) || (resteApresParts > 0 && !traceDuMoyenOk) || quiManque || venteFermee || horsCarnet > 0}
+                disabled={(resteApresParts > 0 && (!pay || especesCourtes)) || ticketVide || partsDebordent || occupe || devisMissing.length > 0 || horsCarnet > 0 || (fxOnEff && resteApresParts > 0 && (!hasCashbox || fxAmount <= 0)) || (resteApresParts > 0 && !traceDuMoyenOk) || quiManque || venteFermee}
                 title={venteFermee ? 'Un règlement est arrivé pendant la vente' : occupe ? 'Vérification en cours…' : horsCarnet > 0 ? 'Inscrivez d’abord au carnet l’argent déjà sur sa pièce' : partsDebordent ? PARTS_QUI_DEBORDENT : quiManque ? 'Dites qui encaisse, dans « Le paiement »' : resteApresParts > 0 && !pay ? 'Choisissez le moyen de paiement' : especesCourtes ? 'Elle donne moins que le dû : posez sa part en espèces' : resteApresParts > 0 && !traceDuMoyenOk && famPay ? ditCeQuiManque(famPay) : undefined}
                 onClick={() => void checkout()}
               >
@@ -3372,7 +3377,7 @@ export default function Caisse() {
                   ce bouton : il mène au panneau. */}
               <button
                 className="trv-totalbar__go"
-                disabled={ticketVide || (pay !== MND && partsDebordent) || occupe || devisMissing.length > 0 || (pay !== MND && fxOnEff && resteApresParts > 0 && (!hasCashbox || fxAmount <= 0)) || (pay !== MND && resteApresParts > 0 && (!pay || especesCourtes)) || (pay !== MND && resteApresParts > 0 && !traceDuMoyenOk) || (pay !== MND && quiManque) || (pay !== MND && venteFermee) || (pay !== MND && horsCarnet > 0)}
+                disabled={ticketVide || (pay !== MND && partsDebordent) || occupe || devisMissing.length > 0 || (pay !== MND && fxOnEff && resteApresParts > 0 && (!hasCashbox || fxAmount <= 0)) || (pay !== MND && resteApresParts > 0 && (!pay || especesCourtes)) || (pay !== MND && horsCarnet > 0) || (pay !== MND && resteApresParts > 0 && !traceDuMoyenOk) || (pay !== MND && quiManque) || (pay !== MND && venteFermee)}
                 onClick={() => {
                   if (pay === MND) { document.querySelector('[data-mnd-pay="panneau"]')?.scrollIntoView({ behavior: 'smooth', block: 'center' }); return; }
                   void checkout();

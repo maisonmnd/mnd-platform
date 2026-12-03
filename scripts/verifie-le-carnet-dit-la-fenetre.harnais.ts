@@ -361,7 +361,8 @@ else {
   dit('Caisse : le prix fige est celui du ticket, la remise se mesure contre lui', [true, false, true], [
     new RegExp(String.raw`prixAFigerAuTicket\(a, svcById, auTicket\)`).test(caisse),
     new RegExp(String.raw`prixAFiger\(a, svcById\)`).test(caisse),
-    new RegExp(String.raw`resteAvantXof: apptDueXof\(\{ \.\.\.a, \.\.\.fige \}, svcById\)`).test(caisse),
+    /* L'acompte vérifié dans la vente (Portes, V3) compte au reste d'avant. */
+    new RegExp(String.raw`resteAvantXof: apptDueXof\(\{ \.\.\.a, \.\.\.fige(, \.\.\.acompteReconnu)? \}, svcById\)`).test(caisse),
   ]);
   const dash = sansCom('src/apps/trone/routes/pilotage/Dashboard.tsx');
   const creances = sansCom('src/apps/trone/routes/finances/Creances.tsx');

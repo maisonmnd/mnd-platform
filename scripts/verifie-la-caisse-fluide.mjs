@@ -37,7 +37,7 @@ const FAUTES = [
   { n: 4, fichier: P, avant: 'if (e.codeTape.trim() || !lignes.length) return null;', apres: 'if (!lignes.length) return null;' },
   /* #5 : un moyen d'avance pour toutes, l'encaissement sans moyen, l'habitude qui ecrase la main. */
   { n: 5, fichier: C, avant: "const [pay, setPay] = useState<PaymentMethod>('');", apres: "const [pay, setPay] = useState<PaymentMethod>(methods[0] ?? 'Espèces');" },
-  { n: 5, fichier: C, avant: '    if (!mndPay && resteApresParts > 0 && (!pay || especesCourtes)) return;\n', apres: '' },
+  { n: 5, fichier: C, avant: '    if (!mndPay && resteDuGeste > 0 && (!pay || especesCourtes)) return;\n', apres: '' },
   /* P6 (3 décembre 2026) : l'habitude se pose seulement quand la main n'a rien touché. */
   { n: 5, fichier: C, avant: '    if (payTouche.current) return;\n', apres: '' },
   /* #6 : les trois defauts reviennent. */

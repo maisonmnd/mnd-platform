@@ -119,7 +119,8 @@ const RESTE_NU = [
   ['les lignes que la conformité écrit', `${C}_shared.tsx`, /label: s\.name, qty: 1, unitXof: pleins\[i\]/],
   ['la règle des maîtres (un SÍNSIN chez Team)', `${C}_shared.tsx`, /const avecUnSinsin = chosen\.some\(\(sv\) => estUnSinsin\(sv\.name\)\);/],
   ['la facture d’un rendez-vous', `${C}actions.tsx`, /libelleNu: apptLabel\(appt, byId\),/],
-  ['la facture d’un rendez-vous, ligne à ligne', `${C}actions.tsx`, /ligneFacture\(sv\.name, svcWeights\[idx\]\)/],
+  /* Sortie de la fenêtre le 3 décembre 2026 (Portes, V3) : la fenêtre et la vente l'écrivent par la même règle. */
+  ['la facture d’un rendez-vous, ligne à ligne', `${V}caisse/lignes-du-rituel-pur.ts`, /ligneFacture\(sv\.name, o\.pleinsXof\[idx\]\)/],
   ['la pièce du reste, au Point', `${C}LePoint.tsx`, /label: LIBELLE_DU_RESTE\(l\.quoi\)/],
   ['le rituel du Point, en donnée', `${C}le-point-donnees.ts`, /quoi: apptLabel\(a, byId\),/],
   ['le menu trie sur le nom nu', 'src/apps/trone/routes/_ui.tsx', /\.sort\(\(a, b\) => a\.name\.localeCompare\(b\.name, 'fr'\)\)/],

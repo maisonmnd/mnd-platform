@@ -42,8 +42,8 @@ const FAUTES = [
   /* #51 : le rituel repris sans sa remise ni son acompte. */
   { n: 51, fichier: P, avant: 'const acompteXof = Math.min(f(e.dejaRecuXof), partNetteXof, netXof);', apres: 'const acompteXof = 0;' },
   { n: 51, fichier: P, avant: 'const rdv = Math.min(f(e.remiseDuRendezVousXof), Math.round(prest));', apres: 'const rdv = 0;' },
-  { n: 51, fichier: C, avant: 'remiseDuRendezVousXof: rituelChoisi ? Math.max(0, apptTotalXof(rituelChoisi, svcById) - apptNetXof(rituelChoisi, svcById)) : 0,', apres: 'remiseDuRendezVousXof: 0,' },
-  { n: 51, fichier: C, avant: 'apptDueXof({ ...a, ...fige }, svcById) + acompteImpute,', apres: 'apptDueXof({ ...a, ...fige }, svcById),' },
+  { n: 51, fichier: C, avant: 'remiseDuRendezVousXof: rituelChoisi && !rituelFige ? Math.max(0, apptTotalXof(rituelChoisi, svcById) - apptNetXof(rituelChoisi, svcById)) : 0,', apres: 'remiseDuRendezVousXof: 0,' },
+  { n: 51, fichier: C, avant: 'apptDueXof({ ...a, ...fige, ...acompteReconnu }, svcById) + acompteImpute,', apres: 'apptDueXof({ ...a, ...fige, ...acompteReconnu }, svcById),' },
   /* #52 : changer de cliente garde le rituel et le soin de la precedente. */
   { n: 52, fichier: C, avant: 'onChange={(v) => { changeDeCliente(v);', apres: 'onChange={(v) => { setClientId(v);' },
   { n: 52, fichier: C, avant: "      choisirRituel('');\n      retireLeSoin();\n", apres: '' },
@@ -86,8 +86,11 @@ const FAUTES = [
   { n: 51, fichier: P, avant: "out.push({ id: v.nouvelId(), date: d.date || v.date, amountXof: m, method: 'Acompte', note: d.note });", apres: "out.push({ id: v.nouvelId(), date: v.acompteDate || v.date, amountXof: m, method: 'Acompte', note: d.note });" },
   { n: 51, fichier: P, avant: '|| (a.payments ?? []).some((p) => p.invoiceId === i.id)', apres: '' },
   { n: 51, fichier: P, avant: "return pieces.some((i) => i.kind === 'facture'", apres: 'return pieces.some((i) => true' },
-  { n: 51, fichier: C, avant: ' && !aDejaSaPiece(a, invoices)', apres: '' },
-  { n: 51, fichier: C, avant: 'dejaRecu: rituelChoisi ? lArgentDejaRecu(rituelChoisi, dateVente) : undefined,', apres: '' },
+  /* #51 (Portes, V3) : le rituel qui a sa piece n est plus fige sur elle, il revient au ticket et la vente en ecrit une jumelle. */
+  { n: 51, fichier: C, avant: 'if (!rituelLu || !(pieceReprise || rituelLu.momentEnTrois)) return null;', apres: 'if (!rituelLu || !rituelLu.momentEnTrois) return null;' },
+  { n: 51, fichier: C, avant: 'const fige = !!pieceDuRendezVous(a, invoices) || !!a.momentEnTrois;', apres: 'const fige = !!a.momentEnTrois;' },
+  { n: 51, fichier: C, avant: 'return p ? Math.round(invoiceResteXof(p)) > 0 : !a.invoiceId;', apres: 'return !a.invoiceId;' },
+  { n: 51, fichier: C, avant: 'dejaRecu: rituelLu ? lArgentDejaRecu(rituelLu, dateVente) : undefined,', apres: '' },
   /* #52 : l'avoir tape pour A se pose sur le compte de B. */
   { n: 52, fichier: C, avant: "      retireLeSoin();\n      setAvoirStr('0');\n", apres: '      retireLeSoin();\n' },
   /* #52 : ce que changeDeCliente appelle, vide (la septieme panne de la relecture). */
