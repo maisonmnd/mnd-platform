@@ -173,6 +173,22 @@ function PourVous({ x, pris, onPrends }: {
   );
 }
 
+/* ══ LA GAMME, LE MERCI, PUIS LE RÈGLEMENT — 3 décembre 2026 ══════════════
+   « Je veux voir la Gamme, ensuite le pourboire et ensuite le paiement.
+   Remets la Gamme dans un espace visible, et que le checkout soit smooth »
+   (Yéman). La Gamme vivait sous le sceau, après l'argent ; le merci, juste
+   au-dessus des moyens. Sa note se lit désormais en trois écrans, une
+   demande chacun (sa règle pour tout écran client) : la Gamme, le merci,
+   le règlement. Un écran qui ne la concerne pas se saute (le TPE de poche,
+   le foyer, l'invitée, le règlement d'avance n'ont ni Gamme ni, parfois,
+   merci) ; un écran passé se rouvre d'un toucher. Le montant vient toujours
+   de la fonction ; le merci reste `pourboire`, porté au sceau. */
+type Pas = 'gamme' | 'merci' | 'regler';
+const ORDRE_DES_PAS: readonly Pas[] = ['gamme', 'merci', 'regler'];
+const NOM_DU_PAS: Record<Pas, string> = { gamme: 'La Gamme', merci: 'Le merci', regler: 'Régler' };
+/** Combien de produits l'étagère montre avant « La Gamme · prendre un soin ». */
+const GAMME_EN_VUE = 6;
+
 /** L'instant de la dernière fenêtre KkiaPay, par lien : le stockage de la
     page, et un repli en mémoire pour l'onglet quand le stockage est fermé
     (troisième relecture A6). */
@@ -515,7 +531,10 @@ export default function App() {
      sans proposition, l'étagère reste celle d'avant. */
   const [proposes, setProposes] = useState<{ genre: 'produit' | 'soin'; id: string; nom: string; xof: number; raison: string }[]>([]);
   const gammeLue = useRef(false);
+  const [gammeRecue, setGammeRecue] = useState(false);
   const [sortieOccupe, setSortieOccupe] = useState(false);
+  /* L'écran de sa note où elle est (3 décembre 2026) : la Gamme d'abord. */
+  const [pas, setPas] = useState<Pas>('gamme');
 
   const inviter = async () => {
     const nom = invitee.replace(/\s+/g, ' ').trim().slice(0, 18);
@@ -572,7 +591,7 @@ export default function App() {
     void laGamme(jeton).then((r) => {
       if (Array.isArray(r.produits)) setProduits(r.produits as { id: string; nom: string; xof: number }[]);
       if (Array.isArray(r.proposes)) setProposes(propositionsLues(r.proposes));
-    });
+    }).finally(() => setGammeRecue(true));
   }, [surSaNote, jeton]);
   const prendsALaGamme = async (produitId: string) => {
     const r = await ajouteALaGamme(jeton, produitId);
@@ -621,6 +640,16 @@ export default function App() {
       {(ecran.k === 'page' || ecran.k === 'paiement') && (() => {
         const p = ecran.page;
         const total = p.resteXof + (p.pourboire ? pourboire : 0);
+        /* SES TROIS ÉCRANS (3 décembre 2026) : ceux qui la concernent, dans
+           l'ordre. Un paiement en vol, en vérification, ou le retour de
+           FedaPay la gardent sur « Régler », où ils se disent. */
+        const merciIci = !!p.pourboire && !auTpe();
+        const pasDispo = ORDRE_DES_PAS.filter((x) => (x === 'gamme' ? surSaNote : x === 'merci' ? merciIci : true));
+        const surLeReglement = ecran.k === 'paiement' || mtnOccupe || railsFermes || retourFp !== null;
+        const pasVu: Pas = surLeReglement ? 'regler' : ORDRE_DES_PAS.slice(ORDRE_DES_PAS.indexOf(pas)).find((x) => pasDispo.includes(x)) ?? 'regler';
+        const apres = (de: Pas): Pas => ORDRE_DES_PAS.slice(ORDRE_DES_PAS.indexOf(de) + 1).find((x) => pasDispo.includes(x)) ?? 'regler';
+        const vaAuPas = (x: Pas) => { setPas(x); window.scrollTo({ top: 0 }); };
+        const autresProduits = produits.filter((x) => !proposes.some((q) => q.id === x.id));
         /* L'ÉTAGÈRE, UNE PAGE À ELLE (maquette : « Visez l'étiquette. ») —
            23 novembre 2026. Les produits et leurs prix viennent du catalogue,
            au serveur ; elle n'en invente aucun. */
@@ -653,6 +682,23 @@ export default function App() {
         }
         return (
           <section className="rg-bloc" aria-label={p.sansPiece ? SUR_LA_PAGE[p.sansPiece] : p.tetes ? 'Régler les séances' : 'Régler la séance'}>
+            {/* OÙ ELLE EN EST : un écran passé se rouvre d'un toucher ; rien
+                ne se rouvre pendant qu'un paiement est en route. */}
+            {pasDispo.length > 1 && (
+              <ol className="rg-pas" aria-label="Les étapes de votre note">
+                {pasDispo.map((x, i) => {
+                  const ici = x === pasVu;
+                  const passe = pasDispo.indexOf(pasVu) > i;
+                  return (
+                    <li key={x} className={ici ? 'rg-pas__ici' : passe ? 'rg-pas__passe' : undefined} aria-current={ici ? 'step' : undefined}>
+                      {passe && !surLeReglement
+                        ? <button type="button" className="rg-pas__retour" onClick={() => vaAuPas(x)}>{i + 1}. {NOM_DU_PAS[x]}</button>
+                        : <span>{i + 1}. {NOM_DU_PAS[x]}</span>}
+                    </li>
+                  );
+                })}
+              </ol>
+            )}
             <p className="rg-sur">{p.sansPiece ? SUR_LA_PAGE[p.sansPiece] : p.tetes ? 'Régler les séances' : 'Régler la séance'}</p>
             {p.tetes
               ? <h1 className="rg-titre">Les séances {desTetes(p.tetes.map((x) => x.prenom))}{p.jour ? `, ${jourDit(p.jour)}` : ''}.</h1>
@@ -688,7 +734,41 @@ export default function App() {
             <p className="rg-direct"><i aria-hidden="true" />En direct avec la Maison</p>
             {p.sansPiece === 'avance' && <p className="rg-doux rg-petit">Le rendez-vous reste confirmé. Si l’équipe ajoute un soin pendant la séance, il se règle en plus le jour même.</p>}
 
-            {p.pourboire && !auTpe() && (
+            {/* ① LA GAMME (3 décembre 2026) : ce que la Maison lui propose
+                aujourd'hui, avec sa raison, puis l'étagère, à découvert. Un
+                toucher met le produit sur sa note ; « Retirer », sur la ligne. */}
+            {pasVu === 'gamme' && (
+              <div className="rg-merci" aria-label="La Gamme">
+                <span className="rg-doux">Avant de régler, la Gamme : ce que la Maison peut vous remettre. Ce que vous prenez s’ajoute à votre note, et l’équipe le voit.</span>
+                {surSaNote && proposes.length > 0 && (
+                  <div className="rg-merci" aria-label="Pour vous, aujourd’hui">
+                    <span className="rg-doux">Pour vous, aujourd’hui</span>
+                    {proposes.map((x) => <PourVous key={x.id} x={x} pris={p.lignes.some((l) => l.produitId === x.id)} onPrends={() => { void prendsALaGamme(x.id); }} />)}
+                  </div>
+                )}
+                {autresProduits.slice(0, GAMME_EN_VUE).map((x) => {
+                  const pris = p.lignes.some((l) => l.produitId === x.id);
+                  return (
+                    <button key={x.id} type="button" className="rg-autre" disabled={pris}
+                      onClick={() => { void prendsALaGamme(x.id); }}
+                      style={{ display: 'flex', justifyContent: 'space-between', gap: 10 }}>
+                      <span>{x.nom}</span>
+                      <span style={{ whiteSpace: 'nowrap' }}>{pris ? 'dans votre note' : francs(x.xof)}</span>
+                    </button>
+                  );
+                })}
+                {autresProduits.length > GAMME_EN_VUE && (
+                  <button type="button" className="rg-lien" style={{ justifySelf: 'start', padding: '6px 0' }} onClick={() => { void ouvreLaGamme(); }}>La Gamme · prendre un soin</button>
+                )}
+                {!gammeRecue && <p className="rg-doux rg-petit">La Gamme se prépare…</p>}
+                {gammeRecue && produits.length === 0 && proposes.length === 0 && <p className="rg-doux rg-petit">Rien n’est proposé pour l’instant.</p>}
+                {souci && <p className="rg-souci" role="alert">{souci}</p>}
+                <button type="button" className="rg-regler" onClick={() => vaAuPas(apres('gamme'))}>Continuer</button>
+              </div>
+            )}
+
+            {/* ② LE MERCI (3 décembre 2026) : son écran à lui, avant les moyens. */}
+            {pasVu === 'merci' && (
               <div className="rg-merci">
                 <span className="rg-doux">Un merci pour l’équipe ?</span>
                 <div className="rg-puces">
@@ -721,9 +801,26 @@ export default function App() {
                     </span>
                   </label>
                 )}
+                <button type="button" className="rg-regler" onClick={() => vaAuPas(apres('merci'))}>
+                  {pourboire > 0 ? `Continuer, avec ${francs(pourboire)} de merci` : 'Continuer'}
+                </button>
+                {pourboire === 0 && (
+                  <button type="button" className="rg-lien" style={{ justifySelf: 'center', padding: '6px 0' }}
+                    onClick={() => { setAutre(false); setSaisie(''); setPourboire(0); vaAuPas(apres('merci')); }}>Pas cette fois</button>
+                )}
               </div>
             )}
 
+            {/* ③ RÉGLER (3 décembre 2026) : les moyens et le sceau, après la
+                Gamme et le merci. Ce qu'elle a choisi avant se relit ici, et se
+                change d'un toucher. */}
+            {pasVu === 'regler' && (<>
+            {merciIci && (
+              <p className="rg-doux rg-petit">
+                {pourboire > 0 ? `Votre merci pour l’équipe : ${francs(pourboire)}, compris dans le montant. ` : 'Sans merci pour l’équipe. '}
+                {!surLeReglement && <button type="button" className="rg-lien" onClick={() => vaAuPas('merci')}>Modifier</button>}
+              </p>
+            )}
             {/* COMMENT RÉGLER (22 novembre 2026, Le Sceau) : MTN, Moov, Celtiis,
                 carte — son choix, jamais celui de la page. Les puces se
                 figent pendant qu'une demande MTN attend sa validation : deux
@@ -757,14 +854,18 @@ export default function App() {
                 soit le moyen choisi. */}
             {attenteJusqua !== null && ecran.k !== 'paiement' && <p className="rg-souci" role="status">{ATTENTE_APRES_KKIAPAY_DITE}</p>}
             {enVerif && attenteJusqua === null && !souci && <p className="rg-souci" role="status">{paiementEnVerificationDit(0)}</p>}
+            </>)}
+            {/* MTN RESTE MONTÉ sur les trois écrans, caché hors de « Régler » :
+                une demande en vol ne s'oublie jamais en route (`masque`). */}
             {!p.sansPiece && !p.tetes && (
               <PayerParMtn jeton={jeton} totalXof={total} pourboireXof={p.pourboire ? pourboire : 0} onOccupe={setMtnOccupe}
-                masque={moyen !== 'mtn'} onOuverte={setMtnOuvert} bloque={railsFermes}
+                masque={moyen !== 'mtn' || pasVu !== 'regler'} onOuverte={setMtnOuvert} bloque={railsFermes}
                 onGeste={() => { void poseLeSceau(jeton, 'mtn'); }}
                 geste={(o) => <Sceau montantXof={o.montantXof} disabled={o.disabled} onTenue={o.onTenue}
                   dit={railsFermes ? railsFermesDit : o.disabled ? 'Votre numéro MTN d’abord' : 'Maintenez le sceau une seconde'} />}
                 onRegle={(paye, honore) => setEcran({ k: 'reglee', page: { ...p, resteXof: 0 }, paye, honore })} />
             )}
+            {pasVu === 'regler' && (<>
             {/* LE RETOUR DE FEDAPAY (12 novembre 2026, lot C) : tant que sa
                 demande se relit, aucun autre bouton ne fait payer une seconde fois. */}
             {retourFp === 'lecture' && <p className="rg-doux rg-centre" aria-live="polite">FedaPay confirme votre paiement. Un instant…</p>}
@@ -828,16 +929,14 @@ export default function App() {
                 elle est déjà celle qui règle. */}
             {/* LA GAMME AU FAUTEUIL — 23 novembre 2026 : deux tuiles, comme
                 la maquette — prendre un soin, ou régler à deux. */}
-            {/* LA GAMME AU BON MOMENT (1er décembre 2026, audit B7) : ce que
-                la Maison lui propose aujourd'hui, avec sa raison, au-dessus
-                de l'étagère. Sans proposition, rien ne paraît ici. */}
-            {surSaNote && proposes.length > 0 && (
-              <div className="rg-merci" aria-label="Pour vous, aujourd’hui">
-                <span className="rg-doux">Pour vous, aujourd’hui</span>
-                {proposes.map((x) => <PourVous key={x.id} x={x} pris={p.lignes.some((l) => l.produitId === x.id)} onPrends={() => { void prendsALaGamme(x.id); }} />)}
-              </div>
+            {/* LA GAMME AU BON MOMENT (1er décembre 2026, audit B7) vit
+                désormais sur son écran, avant le merci (3 décembre 2026) ; ici,
+                un toucher y ramène. Sans cet écran (le foyer, l'invitée, le
+                règlement d'avance), l'étagère reste à un toucher, comme avant. */}
+            {surSaNote && !surLeReglement && (
+              <p className="rg-centre"><button type="button" className="rg-lien" style={{ padding: '6px' }} onClick={() => vaAuPas('gamme')}>Revenir à la Gamme</button></p>
             )}
-            {!auTpe() && (
+            {!surSaNote && !auTpe() && (
             <div className="rg-puces">
               <button type="button" className="rg-autre" style={{ flex: 1 }} onClick={() => { void ouvreLaGamme(); }}>La Gamme · prendre un soin</button>
             </div>
@@ -885,6 +984,7 @@ export default function App() {
                 {partage && <p className="rg-doux rg-petit rg-centre">{partage}</p>}
               </>
             )}
+            </>)}
           </section>
         );
       })()}

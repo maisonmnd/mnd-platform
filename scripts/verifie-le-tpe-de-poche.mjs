@@ -302,9 +302,12 @@ const controles = [
   },
   {
     dit: 'en mode TPE, la page Regler retire le merci, la Gamme, regler a deux et partager',
-    ok: (s) => /\{p\.pourboire && !auTpe\(\) && \(/.test(s.regler) && /\{!auTpe\(\) && \(\s*<div className="rg-puces">/.test(s.regler)
+    /* Depuis l'ordre de la sortie (3 décembre 2026), le merci et la Gamme
+       sont deux écrans de sa note : au TPE, ni l'un ni l'autre ne s'ouvre. */
+    ok: (s) => /const merciIci = !!p\.pourboire && !auTpe\(\);/.test(s.regler) && /\{!surSaNote && !auTpe\(\) && \(\s*<div className="rg-puces">/.test(s.regler)
+      && /const surSaNote = [^;]*&& !auTpe\(\);/.test(s.regler)
       && /\{!p\.parInvitee && !auTpe\(\) && \(/.test(s.regler) && /\{auTpe\(\) \? \(\s*<a className="rg-autre" href="tpe\.html">Revenir au TPE<\/a>/.test(s.regler),
-    casse: (s) => ({ ...s, regler: remplace(s.regler, '{p.pourboire && !auTpe() && (', '{p.pourboire && (') }),
+    casse: (s) => ({ ...s, regler: remplace(s.regler, 'const merciIci = !!p.pourboire && !auTpe();', 'const merciIci = !!p.pourboire;') }),
   },
   {
     dit: 'en mode TPE, la sortie va droit a « Merci. », et ramene au TPE',

@@ -305,3 +305,11 @@ button:focus-visible, a:focus-visible { outline: 2px solid var(--rg-cuivre-clair
 @media (prefers-reduced-motion: reduce) {
   .rg-direct i { animation: none; }
 }
+
+/* ══ SES TROIS ÉCRANS — 3 décembre 2026 ═══════════════════════════════════
+   La Gamme, le merci, puis Régler. L'écran où elle est se dit en indigo ;
+   un écran passé se rouvre d'un toucher. Le cuivre ne porte aucun texte. */
+.rg-pas { list-style: none; margin: 0; padding: 0; display: flex; flex-wrap: wrap; gap: 4px 16px; font-size: 11px; letter-spacing: .16em; text-transform: uppercase; color: var(--rg-doux); }
+.rg-pas li { display: inline-flex; }
+.rg-pas__ici { color: var(--rg-indigo); font-weight: 600; }
+.rg-pas__retour { font: inherit; letter-spacing: inherit; text-transform: inherit; border: 0; padding: 0; background: none; color: var(--rg-doux); text-decoration: underline; text-underline-offset: 3px; cursor: pointer; }

@@ -868,7 +868,18 @@ export function resetAllPaidInvoices(branchId: string): { invoices: number; appt
    moyens sur le même écran, le pourboire avec l'argent reçu. Les gestes rares
    (lien de paiement, devise, dates, reprogrammer, honorer sans encaisser)
    vivent dans « Et ensuite ». */
-type EtapeEncId = 'du' | 'paie' | 'suite';
+/* ══ LA GAMME, LE POURBOIRE, PUIS LE PAIEMENT — 3 décembre 2026 ═══════════
+   « Je veux à présent revoir l'ordre du RDV quand on finit d'enregistrer :
+   je veux voir la Gamme, ensuite le pourboire et ensuite le paiement. Remets
+   la Gamme dans un espace visible » (Yéman). La Gamme vivait repliée sous
+   « Ce qu'elle doit », dans le ticket ; le pourboire, au fond de « Comment
+   elle paie », après les moyens. Ils deviennent les deux premiers temps, et
+   la fenêtre s'ouvre sur la Gamme. Rien ne change dans le calcul : le
+   panier, le pourboire et les parts restent les mêmes états. */
+type EtapeEncId = 'gamme' | 'merci' | 'paie' | 'suite';
+/** Le pourboire d'un toucher : les montants du merci de la page « Régler »
+    (sa liste du 25 octobre 2026). */
+const POURBOIRES_DU_COMPTOIR = [500, 1000, 2000, 5000, 10000] as const;
 
 /* Un bouton au long libellé passe à la ligne au lieu de déborder de la
    fenêtre (27 octobre 2026 : « Terminer les séances de… » la faisait défiler
@@ -1501,7 +1512,6 @@ export function PayAppointmentModal({ appt: apptEntrant, onClose, onRetour, init
      le panier une seconde fois à la réouverture de cet écran : le même flacon
      se serait facturé deux fois. */
   const gammeEncore = lignesARegler(gammePromise);
-  const [gammeOuverte, setGammeOuverte] = useState(gammeEncore.length > 0);
   const [chercheProduit, setChercheProduit] = useState('');
   const [panier, setPanier] = useState<Record<string, number>>(
     () => Object.fromEntries(gammeEncore.map((l) => [l.id, Math.max(0, Math.round(l.qty || 0))])
@@ -1602,7 +1612,10 @@ export function PayAppointmentModal({ appt: apptEntrant, onClose, onRetour, init
   /* « Ce qu'elle doit » est le ticket, toujours ouvert à droite (4 novembre
      2026) : l'acompte à vérifier s'y lit sans rien ouvrir ; à gauche, on
      commence par « Comment elle paie ». */
-  const [etape, setEtape] = useState<EtapeEncId | null>(() => 'paie');
+  /* Le temps ouvert à l'arrivée se décide plus bas (`etapeParDefaut`), une
+     fois la pièce connue : la Gamme d'abord (3 décembre 2026), sauf quand
+     l'argent arrive déjà dit (une capture lue, les espèces d'un TPE de poche). */
+  const [etapeChoisie, setEtape] = useState<EtapeEncId | null | 'defaut'>('defaut');
   const [parts, setParts] = useState<PartEnc[]>(() => [
     especesRemises ? { ...partNeuve('especes', especesRemises.montantXof), note: especesRemises.note }
       : initial ? partDeLaLecture(initial, methods) : partNeuve('especes', due),
@@ -2624,7 +2637,21 @@ export function PayAppointmentModal({ appt: apptEntrant, onClose, onRetour, init
     `argent ${frShort(payDate)}`,
     fxOn ? `en ${fxCode}` : '',
   ].filter(Boolean).join(' · ');
-  const bascule = (k: EtapeEncId) => setEtape((e) => (e === k ? null : k));
+  /* LA GAMME SE PROPOSE ICI tant que le rituel n'a pas de pièce ouverte (une
+     pièce réglée en partie ne reçoit plus de flacon : elle se règle). */
+  const gammeIci = produitsBranche.length > 0 && !pieceDuRituelOuverte;
+  const etapeParDefaut: EtapeEncId = initial || especesRemises ? 'paie' : gammeIci ? 'gamme' : pourboireDeja ? 'paie' : 'merci';
+  const etape = etapeChoisie === 'defaut' ? etapeParDefaut : etapeChoisie;
+  const bascule = (k: EtapeEncId) => setEtape(etape === k ? null : k);
+  const nbProduits = Object.values(panier).reduce((n, q) => n + q, 0);
+  const resumeGamme = totalGamme > 0 ? `${nbProduits} produit${nbProduits > 1 ? 's' : ''} · ${fmtMoney(totalGamme, currency)}` : 'rien à emporter';
+  const resumeMerci = pourboireDeja ? `déjà reçu · ${fmtMoney(pourboireDeja.montantXof, currency)}` : tip > 0 ? `${fmtMoney(tip, currency)} pour l’équipe` : 'aucun';
+  /* LES TEMPS SE NUMÉROTENT DANS L'ORDRE OÙ ILS PARAISSENT : sans la Gamme
+     (une pièce déjà ouverte), le pourboire est le premier. */
+  const nGamme = 1;
+  const nMerci = gammeIci ? 2 : 1;
+  const nPaie = nMerci + 1;
+  const nSuite = nPaie + 1;
 
   /* ── CE QUI BLOQUE, DIT DANS LA BARRE ───────────────────────────────
      Un bouton grisé sans un mot ressemble à une panne (18 août) : la barre
@@ -2993,127 +3020,6 @@ export function PayAppointmentModal({ appt: apptEntrant, onClose, onRetour, init
               ))}
             </div>
           )}
-          {/* ══ LA GAMME AU BON MOMENT · 1er décembre 2026 (audit B7) : jusqu'à
-              trois propositions, chacune avec sa raison ; le panier de la
-              Gamme fait le reste. */}
-          {!pieceDuRituelOuverte && (
-            <AuBonMoment propositions={auBonMoment} panier={panier} auPanier={auPanier} currency={currency} />
-          )}
-          {/* ══ AVANT DE PARTIR · 6 novembre 2026 : jusqu'à trois articles à la
-              carte, choisis dans la boutique des attentions. Un toucher les
-              met au panier de la Gamme, qui fait le reste. */}
-          {!pieceDuRituelOuverte && (
-            <AvantDePartir branchId={branch.id} produits={produitsBranche} panier={panier} auPanier={auPanier} currency={currency} />
-          )}
-          {/* ══ LA GAMME AU COMPTOIR — 31 août 2026 : ce qu'elle emporte
-              s'ajoute à ce qu'elle doit. Replié tant qu'on n'y touche pas ;
-              ce qui est déjà facturé ne se retouche plus. */}
-          {produitsBranche.length > 0 && !pieceDuRituelOuverte && (
-            <div>
-              <button
-                type="button"
-                onClick={() => setGammeOuverte((v) => !v)}
-                style={{
-                  display: 'flex', alignItems: 'center', justifyContent: 'space-between', width: '100%',
-                  cursor: 'pointer', background: 'none', border: 'none', padding: '6px 0', font: 'inherit',
-                }}
-              >
-                <span style={{ fontFamily: 'var(--font-sans)', fontSize: 11, fontWeight: 600, letterSpacing: '.16em', textTransform: 'uppercase', color: 'var(--copper-700)' }}>
-                  La Gamme · ce qu’elle emporte
-                </span>
-                <span style={{ fontFamily: 'var(--font-sans)', fontSize: 12, color: 'var(--ink-soft)' }}>
-                  {totalGamme > 0 ? fmtMoney(totalGamme, currency) : (gammeOuverte ? 'Fermer' : 'Ajouter')}
-                </span>
-              </button>
-              {gammeOuverte && (
-                <div style={{ border: '1px solid var(--copper-300)', background: 'var(--copper-50)', borderRadius: 4, padding: 12, marginTop: 4 }}>
-                  <Input
-                    value={chercheProduit}
-                    placeholder="Chercher un produit…"
-                    onChange={(e) => setChercheProduit(e.target.value)}
-                  />
-                  <div style={{ display: 'flex', flexDirection: 'column', gap: 6, marginTop: 8, maxHeight: 210, overflowY: 'auto' }}>
-                    {produitsBranche
-                      .filter((pr) => (panier[pr.id] ?? 0) > 0
-                        || normName(pr.name).includes(normName(chercheProduit)))
-                      .slice(0, 40)
-                      .map((pr) => {
-                        const q = panier[pr.id] ?? 0;
-                        const reste = resteEnReserve(pr.id);
-                        const bas = reste !== null && reste <= 3;
-                        return (
-                          <div key={pr.id} style={{
-                            display: 'flex', alignItems: 'center', gap: 8, background: 'var(--surface-card)',
-                            border: '1px solid var(--hairline)', borderRadius: 3, padding: '8px 10px',
-                          }}>
-                            <span style={{ flex: 1, minWidth: 0 }}>
-                              <span style={{ display: 'block', fontSize: 13, color: 'var(--color-indigo)', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
-                                {pr.name}
-                              </span>
-                              <span style={{ display: 'block', fontSize: 11, marginTop: 1, color: bas ? 'var(--color-brique, #96412E)' : 'var(--ink-soft)' }}>
-                                {reste === null
-                                  ? 'Pas encore à l’inventaire'
-                                  : bas
-                                    ? `${reste} en réserve, pensez à recommander`
-                                    : `${reste} en réserve`}
-                              </span>
-                            </span>
-                            <span style={{ display: 'inline-flex', alignItems: 'center', border: '1px solid var(--hairline)', borderRadius: 3, overflow: 'hidden', flex: 'none' }}>
-                              <button type="button" onClick={() => auPanier(pr.id, -1)} style={{ cursor: 'pointer', border: 'none', background: 'var(--copper-50)', padding: '3px 9px', font: 'inherit', color: 'var(--ink-soft)' }}>−</button>
-                              <b style={{ fontWeight: 400, padding: '3px 11px', fontVariantNumeric: 'tabular-nums', background: 'var(--surface-card)' }}>{q}</b>
-                              <button type="button" onClick={() => auPanier(pr.id, 1)} style={{ cursor: 'pointer', border: 'none', background: 'var(--copper-50)', padding: '3px 9px', font: 'inherit', color: 'var(--ink-soft)' }}>+</button>
-                            </span>
-                            <span style={{
-                              fontFamily: 'var(--font-serif)', fontSize: 16, flex: 'none', minWidth: 78, textAlign: 'right',
-                              fontVariantNumeric: 'tabular-nums', color: q > 0 ? 'var(--color-indigo)' : 'var(--ink-soft)',
-                            }}>
-                              {fmtMoney(pr.priceXof * Math.max(1, q), currency)}
-                            </span>
-                          </div>
-                        );
-                      })}
-                  </div>
-                </div>
-              )}
-              {/* CHAQUE PAIEMENT À SA PLACE : les flacons peuvent partir en
-                  espèces quand le rituel part en MoMo. Leur caisse se déduit
-                  comme celle du rituel ; la direction seule la change. */}
-              {totalGamme > 0 && (
-                <div style={{ marginTop: 10, paddingTop: 10, borderTop: '1px solid var(--hairline)', fontFamily: 'var(--font-sans)', fontSize: 13 }}>
-                  <div style={{ display: 'flex', justifyContent: 'space-between', gap: 10, padding: '3px 0' }}>
-                    <span className="mnd-muted">Rituel</span>
-                    <b style={{ fontWeight: 500, fontVariantNumeric: 'tabular-nums' }}>{fmtMoney(due, currency)}</b>
-                  </div>
-                  <div style={{ display: 'flex', justifyContent: 'space-between', gap: 10, padding: '3px 0' }}>
-                    <span className="mnd-muted">
-                      Gamme · {Object.values(panier).reduce((n, q) => n + q, 0)} produit
-                      {Object.values(panier).reduce((n, q) => n + q, 0) > 1 ? 's' : ''}
-                    </span>
-                    <b style={{ fontWeight: 500, fontVariantNumeric: 'tabular-nums' }}>{fmtMoney(totalGamme, currency)}</b>
-                  </div>
-                  <div className="tr-grid tr-grid--2" style={{ gap: 10, marginTop: 8 }}>
-                    <Field label="La Gamme réglée par">
-                      <Select value={payGammeChoisi} onChange={(e) => { setPayGammeChoisi(e.target.value as '' | PaymentMethod); setGammeBoxChoisie(''); }}>
-                        <option value="">Comme le rituel · {payHorsMnd}</option>
-                        {avecLesMoyensDeLaMaison(methods, payGammeChoisi || undefined).filter((m) => !deviseDuMoyen(m)).map((m) => <option key={m} value={m}>{m}</option>)}
-                      </Select>
-                    </Field>
-                    <Field label="Sa caisse">
-                      {peutChangerGamme && gammeBoxes.length > 0 ? (
-                        <Select value={gammeBox} onChange={(e) => setGammeBoxChoisie(e.target.value)}>
-                          <option value="" disabled>Choisir la caisse</option>
-                          {caissesAuChoix(gammeBoxes, { staffId: maFiche?.id, estDirection, anneePassee, garder: gammeBox }).map((c) => <option key={c.id} value={c.name}>{c.name}</option>)}
-                          {gammeBox === CAISSE_ANNEES_PASSEES && !gammeBoxes.some((c) => c.name === CAISSE_ANNEES_PASSEES) && <option value={CAISSE_ANNEES_PASSEES}>{CAISSE_ANNEES_PASSEES}</option>}
-                        </Select>
-                      ) : (
-                        <div style={{ fontSize: 12.5, color: 'var(--color-indigo)', paddingTop: 8 }}>{gammeBox || 'à choisir'}</div>
-                      )}
-                    </Field>
-                  </div>
-                </div>
-              )}
-            </div>
-          )}
         </section>
         {/* ═══ LA BARRE COLLANTE — ce qui est réglé, où va l'argent, et le
             bouton. Elle ne quitte jamais l'écran : la caissière lit sa phrase
@@ -3188,9 +3094,188 @@ export function PayAppointmentModal({ appt: apptEntrant, onClose, onRetour, init
               avecValeurs={false}
             />
           )}
-        {/* ② COMMENT ELLE PAIE — les parts, chacune sa tuile, son montant, et
-            la caisse que sa décision nomme. Le pourboire vient avec l'argent. */}
-        <EtapeEnc n={2} titre="Comment elle paie" resume={resumePaie} ouvert={etape === 'paie'} onBascule={() => bascule('paie')}>
+        {/* ① LA GAMME — 3 décembre 2026 : sortie du ticket, où elle vivait
+            repliée, elle est le premier temps et la fenêtre s'ouvre sur elle.
+            « Pour elle, aujourd'hui », « Avant de partir », puis l'étagère, à
+            découvert. Le panier est le même : le ticket et la barre le comptent. */}
+        {gammeIci && (
+        <EtapeEnc n={nGamme} titre="La Gamme" resume={resumeGamme} ouvert={etape === 'gamme'} onBascule={() => bascule('gamme')}>
+          {/* ══ LA GAMME AU BON MOMENT · 1er décembre 2026 (audit B7) : jusqu'à
+              trois propositions, chacune avec sa raison ; le panier de la
+              Gamme fait le reste. */}
+          {!pieceDuRituelOuverte && (
+            <AuBonMoment propositions={auBonMoment} panier={panier} auPanier={auPanier} currency={currency} />
+          )}
+          {/* ══ AVANT DE PARTIR · 6 novembre 2026 : jusqu'à trois articles à la
+              carte, choisis dans la boutique des attentions. Un toucher les
+              met au panier de la Gamme, qui fait le reste. */}
+          {!pieceDuRituelOuverte && (
+            <AvantDePartir branchId={branch.id} produits={produitsBranche} panier={panier} auPanier={auPanier} currency={currency} />
+          )}
+          {/* ══ LA GAMME AU COMPTOIR — 31 août 2026 : ce qu'elle emporte
+              s'ajoute à ce qu'elle doit ; ce qui est déjà facturé ne se
+              retouche plus. À DÉCOUVERT depuis le 3 décembre 2026 : « Remets
+              la Gamme dans un espace visible » (Yéman) ; elle se repliait
+              derrière « Ajouter ». */}
+          {produitsBranche.length > 0 && !pieceDuRituelOuverte && (
+            <div data-enc="etagere">
+              <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', padding: '6px 0' }}>
+                <span style={{ fontFamily: 'var(--font-sans)', fontSize: 11, fontWeight: 600, letterSpacing: '.16em', textTransform: 'uppercase', color: 'var(--copper-700)' }}>
+                  La Gamme · ce qu’elle emporte
+                </span>
+                <span style={{ fontFamily: 'var(--font-sans)', fontSize: 12, color: 'var(--ink-soft)' }}>
+                  {totalGamme > 0 ? fmtMoney(totalGamme, currency) : 'rien pour l’instant'}
+                </span>
+              </div>
+                <div style={{ border: '1px solid var(--copper-300)', background: 'var(--copper-50)', borderRadius: 4, padding: 12, marginTop: 4 }}>
+                  <Input
+                    value={chercheProduit}
+                    placeholder="Chercher un produit…"
+                    onChange={(e) => setChercheProduit(e.target.value)}
+                  />
+                  <div style={{ display: 'flex', flexDirection: 'column', gap: 6, marginTop: 8, maxHeight: 320, overflowY: 'auto' }}>
+                    {produitsBranche
+                      .filter((pr) => (panier[pr.id] ?? 0) > 0
+                        || normName(pr.name).includes(normName(chercheProduit)))
+                      .slice(0, 40)
+                      .map((pr) => {
+                        const q = panier[pr.id] ?? 0;
+                        const reste = resteEnReserve(pr.id);
+                        const bas = reste !== null && reste <= 3;
+                        return (
+                          <div key={pr.id} style={{
+                            display: 'flex', alignItems: 'center', gap: 8, background: 'var(--surface-card)',
+                            border: '1px solid var(--hairline)', borderRadius: 3, padding: '8px 10px',
+                          }}>
+                            <span style={{ flex: 1, minWidth: 0 }}>
+                              <span style={{ display: 'block', fontSize: 13, color: 'var(--color-indigo)', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
+                                {pr.name}
+                              </span>
+                              <span style={{ display: 'block', fontSize: 11, marginTop: 1, color: bas ? 'var(--color-brique, #96412E)' : 'var(--ink-soft)' }}>
+                                {reste === null
+                                  ? 'Pas encore à l’inventaire'
+                                  : bas
+                                    ? `${reste} en réserve, pensez à recommander`
+                                    : `${reste} en réserve`}
+                              </span>
+                            </span>
+                            <span style={{ display: 'inline-flex', alignItems: 'center', border: '1px solid var(--hairline)', borderRadius: 3, overflow: 'hidden', flex: 'none' }}>
+                              <button type="button" onClick={() => auPanier(pr.id, -1)} style={{ cursor: 'pointer', border: 'none', background: 'var(--copper-50)', padding: '3px 9px', font: 'inherit', color: 'var(--ink-soft)' }}>−</button>
+                              <b style={{ fontWeight: 400, padding: '3px 11px', fontVariantNumeric: 'tabular-nums', background: 'var(--surface-card)' }}>{q}</b>
+                              <button type="button" onClick={() => auPanier(pr.id, 1)} style={{ cursor: 'pointer', border: 'none', background: 'var(--copper-50)', padding: '3px 9px', font: 'inherit', color: 'var(--ink-soft)' }}>+</button>
+                            </span>
+                            <span style={{
+                              fontFamily: 'var(--font-serif)', fontSize: 16, flex: 'none', minWidth: 78, textAlign: 'right',
+                              fontVariantNumeric: 'tabular-nums', color: q > 0 ? 'var(--color-indigo)' : 'var(--ink-soft)',
+                            }}>
+                              {fmtMoney(pr.priceXof * Math.max(1, q), currency)}
+                            </span>
+                          </div>
+                        );
+                      })}
+                  </div>
+                </div>
+              {/* CHAQUE PAIEMENT À SA PLACE : les flacons peuvent partir en
+                  espèces quand le rituel part en MoMo. Leur caisse se déduit
+                  comme celle du rituel ; la direction seule la change. */}
+              {totalGamme > 0 && (
+                <div style={{ marginTop: 10, paddingTop: 10, borderTop: '1px solid var(--hairline)', fontFamily: 'var(--font-sans)', fontSize: 13 }}>
+                  <div style={{ display: 'flex', justifyContent: 'space-between', gap: 10, padding: '3px 0' }}>
+                    <span className="mnd-muted">Rituel</span>
+                    <b style={{ fontWeight: 500, fontVariantNumeric: 'tabular-nums' }}>{fmtMoney(due, currency)}</b>
+                  </div>
+                  <div style={{ display: 'flex', justifyContent: 'space-between', gap: 10, padding: '3px 0' }}>
+                    <span className="mnd-muted">
+                      Gamme · {Object.values(panier).reduce((n, q) => n + q, 0)} produit
+                      {Object.values(panier).reduce((n, q) => n + q, 0) > 1 ? 's' : ''}
+                    </span>
+                    <b style={{ fontWeight: 500, fontVariantNumeric: 'tabular-nums' }}>{fmtMoney(totalGamme, currency)}</b>
+                  </div>
+                  <div className="tr-grid tr-grid--2" style={{ gap: 10, marginTop: 8 }}>
+                    <Field label="La Gamme réglée par">
+                      <Select value={payGammeChoisi} onChange={(e) => { setPayGammeChoisi(e.target.value as '' | PaymentMethod); setGammeBoxChoisie(''); }}>
+                        <option value="">Comme le rituel · {payHorsMnd}</option>
+                        {avecLesMoyensDeLaMaison(methods, payGammeChoisi || undefined).filter((m) => !deviseDuMoyen(m)).map((m) => <option key={m} value={m}>{m}</option>)}
+                      </Select>
+                    </Field>
+                    <Field label="Sa caisse">
+                      {peutChangerGamme && gammeBoxes.length > 0 ? (
+                        <Select value={gammeBox} onChange={(e) => setGammeBoxChoisie(e.target.value)}>
+                          <option value="" disabled>Choisir la caisse</option>
+                          {caissesAuChoix(gammeBoxes, { staffId: maFiche?.id, estDirection, anneePassee, garder: gammeBox }).map((c) => <option key={c.id} value={c.name}>{c.name}</option>)}
+                          {gammeBox === CAISSE_ANNEES_PASSEES && !gammeBoxes.some((c) => c.name === CAISSE_ANNEES_PASSEES) && <option value={CAISSE_ANNEES_PASSEES}>{CAISSE_ANNEES_PASSEES}</option>}
+                        </Select>
+                      ) : (
+                        <div style={{ fontSize: 12.5, color: 'var(--color-indigo)', paddingTop: 8 }}>{gammeBox || 'à choisir'}</div>
+                      )}
+                    </Field>
+                  </div>
+                </div>
+              )}
+            </div>
+          )}
+          <Button variant="ghost" data-enc="vers-le-pourboire" onClick={() => setEtape('merci')}>Suivant : le pourboire</Button>
+        </EtapeEnc>
+        )}
+
+        {/* ② LE POURBOIRE — 3 décembre 2026 : avant les moyens, son temps à lui.
+            Il se partage entre toute l'équipe ; le partage se montre avant
+            d'être écrit, et il entre avec l'argent reçu, dans la même caisse. */}
+        <EtapeEnc n={nMerci} titre="Le pourboire" resume={resumeMerci} ouvert={etape === 'merci'} onBascule={() => bascule('merci')}>
+          {/* LE POURBOIRE, AVEC L'ARGENT REÇU (sa décision) : la cliente tend
+              les deux d'un bloc. Il se partage entre toute l'équipe, et le
+              partage se montre avant d'être écrit. */}
+          {pourboireDeja ? (
+            <div style={{ padding: '9px 12px', background: 'var(--color-sable)', borderRadius: 4, fontSize: 12.5, lineHeight: 1.55 }}>
+              <b style={{ fontWeight: 600 }}>Pourboire déjà reçu sur ce rituel : {fmtMoney(pourboireDeja.montantXof, currency)}</b>
+              {pourboireDeja.date ? `, le ${frShortAn(pourboireDeja.date)}` : ''}.
+              <span style={{ display: 'block', color: 'var(--ink-soft)' }}>
+                Un rituel ne reçoit qu’un pourboire. Pour en corriger le montant, ouvrez la pièce{pourboireDeja.numero ? ` ${pourboireDeja.numero}` : ''} dans Factures.
+              </span>
+            </div>
+          ) : (
+            <>
+              {/* D'UN TOUCHER (3 décembre 2026) : les montants du merci de la
+                  page « Régler » ; un second toucher le retire. */}
+              <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap' }} data-enc="pourboires-d-un-toucher">
+                {POURBOIRES_DU_COMPTOIR.map((v) => (
+                  <button key={v} type="button" className={`trc-enc2__pill ${tip === v ? 'is-on' : ''}`} aria-pressed={tip === v}
+                    onClick={() => setTipStr(tip === v ? '0' : String(v))}>
+                    {fmtMoney(v, currency)}
+                  </button>
+                ))}
+              </div>
+              <Field label="Pourboire reçu avec, partagé entre l’équipe">
+                <Input type="number" min={0} value={tipStr} onChange={(e) => setTipStr(e.target.value)} style={{ textAlign: 'right' }} aria-label="Pourboire" />
+              </Field>
+            </>
+          )}
+          {tip > 0 && partMnd && !partMnd.mnd && (
+            <div className="mnd-muted" style={{ fontSize: 11.5, marginTop: -6 }}>Il part avec la demande FedaPay.</div>
+          )}
+          {tip > 0 && partage.length > 0 && (
+            <div style={{ marginTop: -4, padding: '9px 12px', background: 'var(--color-sable)', borderRadius: 4 }}>
+              {partage.map((pt) => (
+                <div key={pt.staffId} style={{ display: 'flex', justifyContent: 'space-between', gap: 10, fontFamily: 'var(--font-sans)', fontSize: 12.5, marginBottom: 2 }}>
+                  <span>{nomDe(pt.staffId)}</span>
+                  <span style={{ fontVariantNumeric: 'tabular-nums' }}>{fmtMoney(pt.amountXof, currency)}</span>
+                </div>
+              ))}
+            </div>
+          )}
+          {tip > 0 && partage.length === 0 && (
+            <div style={{ fontSize: 12, color: 'var(--trf-error, #8f3b30)', marginTop: -6 }}>
+              Aucun membre du personnel dans cette branche, le pourboire ne pourra pas être partagé.
+            </div>
+          )}
+
+          <Button variant="ghost" data-enc="vers-le-paiement" onClick={() => setEtape('paie')}>Suivant : le paiement</Button>
+        </EtapeEnc>
+
+        {/* ③ COMMENT ELLE PAIE — les parts, chacune sa tuile, son montant, et
+            la caisse que sa décision nomme. Le pourboire, dit au temps d'avant,
+            vient avec l'argent. */}
+        <EtapeEnc n={nPaie} titre="Comment elle paie" resume={resumePaie} ouvert={etape === 'paie'} onBascule={() => bascule('paie')}>
           {especesRemises && (
             <p data-enc="especes-remises" style={{ margin: 0, fontSize: 12.5, color: 'var(--ink-soft)' }}>
               {especesRemises.note} : {fmtMoney(especesRemises.montantXof, currency)}, en espèces.
@@ -3478,41 +3563,6 @@ export function PayAppointmentModal({ appt: apptEntrant, onClose, onRetour, init
               l'avoir, et se dépense par la tuile « Avoir ». */}
           <RattacherUneCarte porteur={account} clientId={appt.clientId} nom={(client?.name ?? appt.clientName ?? '').split(' ')[0] || 'elle'} compact />
 
-          {/* LE POURBOIRE, AVEC L'ARGENT REÇU (sa décision) : la cliente tend
-              les deux d'un bloc. Il se partage entre toute l'équipe, et le
-              partage se montre avant d'être écrit. */}
-          {pourboireDeja ? (
-            <div style={{ padding: '9px 12px', background: 'var(--color-sable)', borderRadius: 4, fontSize: 12.5, lineHeight: 1.55 }}>
-              <b style={{ fontWeight: 600 }}>Pourboire déjà reçu sur ce rituel : {fmtMoney(pourboireDeja.montantXof, currency)}</b>
-              {pourboireDeja.date ? `, le ${frShortAn(pourboireDeja.date)}` : ''}.
-              <span style={{ display: 'block', color: 'var(--ink-soft)' }}>
-                Un rituel ne reçoit qu’un pourboire. Pour en corriger le montant, ouvrez la pièce{pourboireDeja.numero ? ` ${pourboireDeja.numero}` : ''} dans Factures.
-              </span>
-            </div>
-          ) : (
-            <Field label="Pourboire reçu avec, partagé entre l’équipe">
-              <Input type="number" min={0} value={tipStr} onChange={(e) => setTipStr(e.target.value)} style={{ textAlign: 'right' }} aria-label="Pourboire" />
-            </Field>
-          )}
-          {tip > 0 && partMnd && !partMnd.mnd && (
-            <div className="mnd-muted" style={{ fontSize: 11.5, marginTop: -6 }}>Il part avec la demande FedaPay.</div>
-          )}
-          {tip > 0 && partage.length > 0 && (
-            <div style={{ marginTop: -4, padding: '9px 12px', background: 'var(--color-sable)', borderRadius: 4 }}>
-              {partage.map((pt) => (
-                <div key={pt.staffId} style={{ display: 'flex', justifyContent: 'space-between', gap: 10, fontFamily: 'var(--font-sans)', fontSize: 12.5, marginBottom: 2 }}>
-                  <span>{nomDe(pt.staffId)}</span>
-                  <span style={{ fontVariantNumeric: 'tabular-nums' }}>{fmtMoney(pt.amountXof, currency)}</span>
-                </div>
-              ))}
-            </div>
-          )}
-          {tip > 0 && partage.length === 0 && (
-            <div style={{ fontSize: 12, color: 'var(--trf-error, #8f3b30)', marginTop: -6 }}>
-              Aucun membre du personnel dans cette branche, le pourboire ne pourra pas être partagé.
-            </div>
-          )}
-
           {alerteCredit && (
             <div style={{
               borderRadius: 3, padding: '10px 13px', fontSize: 12.5, lineHeight: 1.6,
@@ -3543,7 +3593,7 @@ export function PayAppointmentModal({ appt: apptEntrant, onClose, onRetour, init
         </EtapeEnc>
 
         {/* ③ ET ENSUITE — ce qui suit le paiement et n'entre pas dans son calcul. */}
-        <EtapeEnc n={3} titre="Et ensuite" resume={resumeSuite} ouvert={etape === 'suite'} onBascule={() => bascule('suite')}>
+        <EtapeEnc n={nSuite} titre="Et ensuite" resume={resumeSuite} ouvert={etape === 'suite'} onBascule={() => bascule('suite')}>
           {/* LES DEUX DATES : justes par défaut (facture = jour du rituel,
               paiement = aujourd'hui, ou le jour du rituel pour une année
               antérieure), elles ne s'ouvrent que si on les change. C'est la

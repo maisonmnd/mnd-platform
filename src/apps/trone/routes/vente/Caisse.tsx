@@ -44,6 +44,9 @@ import '../equipe/equipe.css'; // styles du Toggle partagé (tre-toggle)
 import './vente.css';
 import { cheminDeLaConversation } from '../../../../shared/conversations';
 import { RattacherUneCarte } from './RattacherUneCarte';
+import { AuBonMoment, useLaGammeAuBonMoment } from '../clients/LaGammeAuBonMoment';
+import { AvantDePartir } from '../clients/AvantDePartir';
+import { normName } from '../../../../shared/text';
 import { leTicket, versementsDuTicket, ceQueLeRendezVousRecoit, lArgentDejaRecu, aDejaSaPiece, remiseDeLaLigneDuTicket, remiseDeLaLigneTenue, PALIER_DU_CODE_XOF, libelleDuCode } from './encaissement-pur';
 import { remisesDuPapier } from './pdf-de-la-piece';
 import { billetsRonds, moyenHabituel, offreAProposer, renduDeMonnaie } from './caisse-fluide-pur';
@@ -113,11 +116,14 @@ const todayIso = () => {
     désormais visibles ENSEMBLE : presque un ticket sur deux porte une remise,
     elle se voit sans rien déplier. Le bloc garde son titre et son état ; son
     résumé et sa bascule ne servent plus (les appelants les passent encore). */
-function TempsDeLaCaisse({ titre, etat, fait, children }: {
-  titre: string; resume: string; etat: string; fait: boolean; ouvert: boolean; onBascule: () => void; children: React.ReactNode;
+function TempsDeLaCaisse({ titre, etat, fait, ancre, children }: {
+  titre: string; resume: string; etat: string; fait: boolean; ouvert: boolean; onBascule: () => void;
+  /** Le bloc où « Suivant » mène (3 décembre 2026). */
+  ancre?: string;
+  children: React.ReactNode;
 }) {
   return (
-    <section className="trv-stk-bloc trv-vente__bloc">
+    <section className="trv-stk-bloc trv-vente__bloc" id={ancre}>
       <div className="trv-vente__titre">
         <span className="trv-stk-bloc__t">{titre}</span>
         <span className={`trv-etape__etat ${fait ? 'is-ok' : ''}`}>{etat}</span>
@@ -755,6 +761,55 @@ export default function Caisse() {
      case du reçu suit la fiche ; une fiche qui le refuse la décoche et la grise. */
   const sansPapierPos = posClient?.sansPapiersWa === true;
   useEffect(() => { setEnvoyerRecu(!sansPapierPos); }, [clientId, sansPapierPos]);
+
+  /* ══ LA GAMME, LE POURBOIRE, PUIS LE PAIEMENT — 3 décembre 2026 ════════
+     « Je veux à présent revoir l'ordre du RDV quand on finit d'enregistrer :
+     je veux voir la Gamme, ensuite le pourboire et ensuite le paiement.
+     Remets la Gamme dans un espace visible » (Yéman). Depuis P2, « Encaisser »
+     ouvre cette vente, où la Gamme ne se trouvait plus que par la recherche.
+     Deux blocs, visibles avec les autres (la Caisse simplifiée ne replie
+     rien) : « La Gamme » — ce que la Maison lui propose aujourd'hui, « Avant
+     de partir », l'étagère — puis « Le pourboire ». RIEN DE NEUF DANS
+     L'ARGENT : un produit est une ligne `p:` du ticket (add, dec), le
+     pourboire reste `pourboireStr`. */
+  const rdvDeLaVente = apptToSettle ? allAppts.find((a) => a.id === apptToSettle) : undefined;
+  const serviceIdsDuTicket = lines.filter((l) => l.key.startsWith('s:')).map((l) => l.key.slice(2)).join(',');
+  const pourLaGamme = useMemo(() => ({
+    id: rdvDeLaVente?.id ?? '',
+    date: rdvDeLaVente?.date ?? dateVente,
+    clientId: rdvDeLaVente?.clientId ?? posClient?.id ?? '',
+    serviceIds: rdvDeLaVente?.serviceIds ?? (serviceIdsDuTicket ? serviceIdsDuTicket.split(',') : []),
+    offertPar: rdvDeLaVente?.offertPar,
+    invoiceId: rdvDeLaVente?.invoiceId,
+  }), [rdvDeLaVente, dateVente, posClient?.id, serviceIdsDuTicket]);
+  const auBonMoment = useLaGammeAuBonMoment(pourLaGamme, branch.id);
+  const panierGamme = useMemo(() => Object.fromEntries(Object.entries(cart)
+    .filter(([k, v]) => k.startsWith('p:') && (v?.qty ?? 0) > 0)
+    .map(([k, v]) => [k.slice(2), v.qty])) as Record<string, number>, [cart]);
+  const auPanierGamme = (id: string, delta: number) => {
+    for (let i = 0; i < Math.abs(delta); i++) {
+      if (delta > 0) add(`p:${id}`); else dec(`p:${id}`);
+    }
+  };
+  const produitsDeLaGamme = groups.find((g) => g.key === 'produits')?.items ?? [];
+  const [chercheGamme, setChercheGamme] = useState('');
+  const lignesGamme = lines.filter((l) => l.kind === 'product');
+  const nbGamme = lignesGamme.reduce((n, l) => n + l.qty, 0);
+  const totalGammeXof = Math.round(lignesGamme.reduce((n, l) => n + l.netXof, 0));
+  /* « Suivant » fait défiler jusqu'au bloc d'après, sans rien replier. */
+  const vaAuBloc = (ancre: string) => {
+    const sansMouvement = typeof window !== 'undefined' && window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
+    document.getElementById(ancre)?.scrollIntoView({ behavior: sansMouvement ? 'auto' : 'smooth', block: 'start' });
+  };
+  /* UNE VENTE OUVERTE DEPUIS SON RENDEZ-VOUS (?rdv=, ou le rituel choisi) :
+     ses prestations sont au ticket, la Gamme vient ensuite. Une fois. */
+  const gammeMontreePour = useRef('');
+  useEffect(() => {
+    if (!apptToSettle || gammeMontreePour.current === apptToSettle) return;
+    gammeMontreePour.current = apptToSettle;
+    const t = window.setTimeout(() => vaAuBloc('caisse-la-gamme'), 160);
+    return () => window.clearTimeout(t);
+  }, [apptToSettle]);
   const soinsDispo: SoinOffert[] = soinsEnAttente(posClient?.soinsOfferts);
   /** OFFRIR LE SOIN : sa prestation (ou, s'il n'en nomme pas, la première
       prestation du ticket) passe à 100 %. Absente du ticket, elle s'y ajoute. */
@@ -1967,7 +2022,76 @@ export default function Caisse() {
               )}
 
             </TempsDeLaCaisse>
-            <TempsDeLaCaisse titre="Le paiement" resume={pay ? `${pay}${pay !== MND && activeCashbox ? ` · caisse ${activeCashbox}` : ''}${posAvoir > 0 ? ` + avoir ${fmtMoney(posAvoir, currency)}` : ''}${partsXof > 0 ? ` · ${parts.length} part${parts.length > 1 ? 's' : ''} déjà posée${parts.length > 1 ? 's' : ''}` : ''}${pourboire > 0 ? ` · pourboire ${fmtMoney(pourboire, currency)}` : ''}` : (lines.length && resteApresParts === 0 ? 'Rien à encaisser en plus' : 'Le moyen, la caisse, le pourboire')}
+            {/* ══ LA GAMME (3 décembre 2026) : après ce qu'elle prend et ses
+                remises, avant le pourboire et le paiement. Un toucher met un
+                produit au ticket, « − » l'en retire ; le ticket, le net et la
+                barre suivent. */}
+            <TempsDeLaCaisse titre="La Gamme" ancre="caisse-la-gamme" resume={nbGamme ? `${nbGamme} produit${nbGamme > 1 ? 's' : ''} · ${fmtMoney(totalGammeXof, currency)}` : 'Rien à emporter'}
+              etat={nbGamme ? `${nbGamme} produit${nbGamme > 1 ? 's' : ''} · ${fmtMoney(totalGammeXof, currency)}` : 'facultatif'} fait={nbGamme > 0} ouvert onBascule={() => undefined}>
+              <AuBonMoment propositions={auBonMoment} panier={panierGamme} auPanier={auPanierGamme} currency={currency} />
+              <AvantDePartir branchId={branch.id} produits={products} panier={panierGamme} auPanier={auPanierGamme} currency={currency} />
+              {produitsDeLaGamme.length === 0 ? (
+                <span className="trv-stk-sous">Aucun produit au catalogue pour l’instant.</span>
+              ) : (
+                <div className="trv-gamme" data-caisse="etagere">
+                  {produitsDeLaGamme.length > 8 && (
+                    <input className="mnd-input" type="search" value={chercheGamme} onChange={(e) => setChercheGamme(e.target.value)}
+                      placeholder="Chercher un produit…" aria-label="Chercher un produit de la Gamme" />
+                  )}
+                  <div className="trv-gamme__liste">
+                    {produitsDeLaGamme
+                      .filter((it) => (panierGamme[it.key.slice(2)] ?? 0) > 0 || normName(it.n).includes(normName(chercheGamme)))
+                      .map((it) => {
+                        const q = panierGamme[it.key.slice(2)] ?? 0;
+                        return (
+                          <div key={it.key} className={`trv-gamme__produit ${q > 0 ? 'is-on' : ''}`}>
+                            <span className="trv-gamme__nom">{it.n}</span>
+                            <span className="trv-gamme__prix">{fmtMoney(it.priceXof, currency)}</span>
+                            {q > 0 ? (
+                              <span className="trv-qty">
+                                <button type="button" aria-label={`Retirer ${it.n}`} onClick={() => dec(it.key)}>−</button>
+                                <span className="q">{q}</span>
+                                <button type="button" className="plus" aria-label={`Ajouter ${it.n}`} onClick={() => add(it.key)}>+</button>
+                              </span>
+                            ) : (
+                              <button type="button" className="trv-minibtn" onClick={() => add(it.key)}>Ajouter</button>
+                            )}
+                          </div>
+                        );
+                      })}
+                  </div>
+                </div>
+              )}
+              <button type="button" className="trv-suivant" data-caisse="vers-le-pourboire" onClick={() => vaAuBloc('caisse-le-pourboire')}>Suivant : le pourboire</button>
+            </TempsDeLaCaisse>
+            {/* ══ LE POURBOIRE, EN MONTANT LIBRE (MND PAY, sa décision) — son
+                bloc depuis le 3 décembre 2026, avant le paiement. Il n'entre
+                ni dans la pièce ni dans le chiffre : il se partage entre toute
+                l'équipe, comme à l'encaissement d'un rituel. */}
+            <TempsDeLaCaisse titre="Le pourboire" ancre="caisse-le-pourboire" resume={pourboire > 0 ? fmtMoney(pourboire, currency) : 'Aucun'}
+              etat={pourboire > 0 ? fmtMoney(pourboire, currency) : 'facultatif'} fait={pourboire > 0} ouvert onBascule={() => undefined}>
+              {lines.length > 0 ? (
+                <div style={{ display: 'flex', alignItems: 'center', gap: 8, padding: '2px 0 4px', flexWrap: 'wrap' }}>
+                  {/* Les montants du merci de la page « Régler » (sa liste du 25 octobre 2026). */}
+                  {[500, 1000, 2000, 5000, 10000].map((v) => (
+                    <button key={v} type="button" className={`trv-pill ${pourboire === v ? 'is-active' : ''}`} aria-pressed={pourboire === v}
+                      onClick={() => setPourboireStr(pourboire === v ? '0' : String(v))}>{fmtMoney(v, currency)}</button>
+                  ))}
+                  <label htmlFor="caisse-pourboire" style={{ fontFamily: 'var(--font-sans)', fontSize: 9.5, letterSpacing: '.12em', textTransform: 'uppercase', color: 'var(--ink-soft)', maxWidth: 84, lineHeight: 1.3 }}>
+                    Autre montant
+                  </label>
+                  <input id="caisse-pourboire" className="mnd-input" type="number" min={0} inputMode="numeric" value={pourboireStr}
+                    onChange={(e) => setPourboireStr(e.target.value)} style={{ width: 130, textAlign: 'right' }} aria-label={`Pourboire libre en ${currency}`} />
+                  <span style={{ flexBasis: '100%', fontFamily: 'var(--font-sans)', fontSize: 11, color: 'var(--ink-soft)' }}>
+                    {pourboire > 0 ? (beneficiaires.length ? `pour l’équipe, en plus de ${fmtMoney(aPayerXof, currency)}` : 'aucune équipe sur cette branche : il ne sera pas noté') : 'facultatif, pour l’équipe'}
+                  </span>
+                </div>
+              ) : (
+                <span className="trv-stk-sous">Le ticket d’abord : ce qu’elle prend, puis son pourboire.</span>
+              )}
+              <button type="button" className="trv-suivant" data-caisse="vers-le-paiement" onClick={() => vaAuBloc('caisse-le-paiement')}>Suivant : le paiement</button>
+            </TempsDeLaCaisse>
+            <TempsDeLaCaisse titre="Le paiement" ancre="caisse-le-paiement" resume={pay ? `${pay}${pay !== MND && activeCashbox ? ` · caisse ${activeCashbox}` : ''}${posAvoir > 0 ? ` + avoir ${fmtMoney(posAvoir, currency)}` : ''}${partsXof > 0 ? ` · ${parts.length} part${parts.length > 1 ? 's' : ''} déjà posée${parts.length > 1 ? 's' : ''}` : ''}${pourboire > 0 ? ` · pourboire ${fmtMoney(pourboire, currency)}` : ''}` : (lines.length && resteApresParts === 0 ? 'Rien à encaisser en plus' : 'Le moyen, la caisse, le pourboire')}
               etat={lines.length && (pay || resteApresParts === 0) ? 'fait' : 'à remplir'} fait={lines.length > 0 && (!!pay || resteApresParts === 0)} ouvert={tempsOuvert === 'paie'} onBascule={() => bascule('paie')}>
               {/* « QUI ENCAISSE ? » (Portes du paiement, P2) : seulement quand
                   le poste ne sait pas qui est là ; un toucher, avant d'écrire.
@@ -2216,24 +2340,7 @@ export default function Caisse() {
                 </div>
               )}
 
-              {/* LE POURBOIRE, EN MONTANT LIBRE (MND PAY, sa décision). Il
-                  n'entre ni dans la pièce ni dans le chiffre : il se partage
-                  entre toute l'équipe, comme à l'encaissement d'un rituel. */}
-              {lines.length > 0 && (
-                <div style={{ display: 'flex', alignItems: 'center', gap: 8, padding: '8px 0 4px', flexWrap: 'wrap' }}>
-                  <label htmlFor="caisse-pourboire" style={{ fontFamily: 'var(--font-sans)', fontSize: 9.5, letterSpacing: '.12em', textTransform: 'uppercase', color: 'var(--ink-soft)', maxWidth: 84, lineHeight: 1.3 }}>
-                    Pourboire
-                  </label>
-                  <input id="caisse-pourboire" className="mnd-input" type="number" min={0} inputMode="numeric" value={pourboireStr}
-                    onChange={(e) => setPourboireStr(e.target.value)} style={{ width: 130, textAlign: 'right' }} aria-label={`Pourboire libre en ${currency}`} />
-                  {[1000, 2000, 5000].map((v) => (
-                    <button key={v} type="button" className={`trv-pill ${pourboire === v ? 'is-active' : ''}`} onClick={() => setPourboireStr(String(v))}>{fmtMoney(v, currency)}</button>
-                  ))}
-                  <span style={{ fontFamily: 'var(--font-sans)', fontSize: 11, color: 'var(--ink-soft)' }}>
-                    {pourboire > 0 ? (beneficiaires.length ? `pour l’équipe, en plus de ${fmtMoney(aPayerXof, currency)}` : 'aucune équipe sur cette branche : il ne sera pas noté') : 'facultatif, pour l’équipe'}
-                  </span>
-                </div>
-              )}
+              {/* LE POURBOIRE a son bloc, juste au-dessus (3 décembre 2026). */}
 
               {/* ── LA DATE DE LA VENTE — 15 septembre 2026 ────────────────
                   « Permets-moi d'éditer les dates des ventes » (Yéman). Elle

@@ -3956,6 +3956,12 @@
 .trc-enc2__du { display: flex; flex-direction: column; gap: 10px; border: 1px solid var(--hairline); border-radius: 4px; background: var(--surface-card); padding: 12px 13px 14px; font-size: 13px; }
 .trc-enc2__titre { font-family: var(--font-serif); font-size: 16.5px; color: var(--color-indigo); }
 .trc-enc2__ticket > .trc-enc2__barre { position: static !important; margin: 0 !important; box-shadow: none !important; padding: 12px 0 0 !important; }
+/* Le pourboire d'un toucher (3 décembre 2026) : l'indigo pour le montant
+   retenu, le cuivre en filet au survol, jamais en texte. */
+.trc-enc2__pill { appearance: none; cursor: pointer; font: inherit; font-size: 12.5px; padding: 6px 12px; border: 1px solid var(--hairline); border-radius: 3px; background: var(--surface-card); color: var(--ink); font-variant-numeric: tabular-nums; transition: background-color .2s ease, border-color .2s ease, color .2s ease; }
+.trc-enc2__pill:hover { border-color: var(--copper-300); }
+.trc-enc2__pill.is-on { background: var(--color-indigo); border-color: var(--color-indigo); color: var(--color-ivoire); }
+@media (prefers-reduced-motion: reduce) { .trc-enc2__pill { transition: none; } }
 @media (max-width: 860px) {
   .trc-enc2 { grid-template-columns: minmax(0, 1fr); grid-template-areas: none; }
   .trc-enc2__retour, .trc-enc2__gauche { grid-area: auto; }

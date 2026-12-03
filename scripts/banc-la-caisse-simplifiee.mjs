@@ -226,10 +226,11 @@ await photo('caisse-journee');
 
 /* ── 2. UNE LIGNE OUVRE SA VENTE, EN QUATRE BLOCS ── */
 dit('« Encaisser » sur la ligne d Awa', await cliqueSurLaLigne('Awa du banc', 'Encaisser'));
-await attendQue(`document.querySelectorAll('.trv-vente__bloc').length === 4 && document.querySelectorAll('.trv-line').length > 0`);
+await attendQue(`document.querySelectorAll('.trv-vente__bloc').length === 6 && document.querySelectorAll('.trv-line').length > 0`);
 dit('la vente d Awa, deja remplie : son rituel, son net', (await textes('.trv-stk-fichetete__nom'))[0] === 'Awa du banc'
   && /25 000 F/.test((await textes('.trv-stk-fichetete__n'))[0] ?? '') && (await textes('.trv-line')).some((t) => t.startsWith('Reprise du banc')), JSON.stringify([await textes('.trv-stk-fichetete__nom'), await textes('.trv-stk-fichetete__n'), await textes('.trv-line')]));
-dit('quatre blocs visibles ensemble', JSON.stringify(await textes('.trv-vente__blocs .trv-stk-bloc__t')) === JSON.stringify(['Elle', 'Ce qu’elle prend', 'Les remises', 'Le paiement'])
+/* La Gamme et le pourboire ont leur bloc, avant le paiement (3 decembre 2026, l ordre de la sortie). */
+dit('six blocs visibles ensemble, la Gamme et le pourboire avant le paiement', JSON.stringify(await textes('.trv-vente__blocs .trv-stk-bloc__t')) === JSON.stringify(['Elle', 'Ce qu’elle prend', 'Les remises', 'La Gamme', 'Le pourboire', 'Le paiement'])
   && (await evalue(`[...document.querySelectorAll('.trv-vente__bloc')].every((b) => b.getBoundingClientRect().height > 60)`)), JSON.stringify(await textes('.trv-vente__blocs .trv-stk-bloc__t')));
 dit('le catalogue complet est ferme, a un toucher', (await evalue(`document.querySelectorAll('.trv-catgroup').length`)) === 0 && await clique('Tout le catalogue, 3 prestations & produitsOuvrir ▾', '.trv-catall')
   && (await evalue(`document.querySelectorAll('.trv-catgroup').length`)) > 0, String(await evalue(`document.querySelector('.trv-catall')?.textContent`)));
@@ -308,7 +309,7 @@ dit('au telephone, rien ne deborde dans la journee', (await deborde()) === 0, St
 await cliqueSurLaLigne('Bintou du banc', 'Encaisser');
 await attend(600);
 dit('au telephone, les blocs s empilent, la barre du pouce garde le bouton', (await deborde()) === 0
-  && (await evalue(`(() => { const b = [...document.querySelectorAll('.trv-vente__bloc')].map((x) => Math.round(x.getBoundingClientRect().left)); return b.length === 4 && b.every((x) => x === b[0]); })()`))
+  && (await evalue(`(() => { const b = [...document.querySelectorAll('.trv-vente__bloc')].map((x) => Math.round(x.getBoundingClientRect().left)); return b.length === 6 && b.every((x) => x === b[0]); })()`))
   && (await evalue(`(() => { const t = document.querySelector('.trv-totalbar'); return !!t && getComputedStyle(t).position === 'fixed'; })()`)), String(await deborde()));
 await cdp('Emulation.setDeviceMetricsOverride', { width: 1360, height: 900, deviceScaleFactor: 1, mobile: false });
 await photo('caisse-telephone', 390, 844, true);

@@ -31,8 +31,13 @@ import './la-gamme-au-bon-moment.css';
    ce qui est en rayon, la règle d'A11 (`laGammeEnRayon`). Ce qui a été
    proposé se note sur le rendez-vous à l'encaissement (actions.tsx). */
 
-/** LES PROPOSITIONS DE CE RENDEZ-VOUS, lues sur les magasins du Trône. */
-export function useLaGammeAuBonMoment(appt: Appointment, branchId: string): PropositionDuBonMoment[] {
+/** LES PROPOSITIONS DE CE RENDEZ-VOUS, lues sur les magasins du Trône. La
+    vente de la Caisse (3 décembre 2026) passe son rendez-vous, ou, pour une
+    vente libre, sa cliente, son jour et les prestations du ticket. */
+export function useLaGammeAuBonMoment(
+  appt: Pick<Appointment, 'id' | 'date' | 'clientId' | 'serviceIds' | 'offertPar' | 'invoiceId'>,
+  branchId: string,
+): PropositionDuBonMoment[] {
   const [produits] = useProducts();
   const [services] = useServices();
   const [pieces] = useInvoices();

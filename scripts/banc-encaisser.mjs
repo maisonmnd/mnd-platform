@@ -140,6 +140,11 @@ const SEMENCE = {
 };
 await cdp('Page.addScriptToEvaluateOnNewDocument', { source: `try { if (!sessionStorage.getItem('banc_seme')) { sessionStorage.setItem('banc_seme', '1'); localStorage.setItem('mnd_reset_v5', '1'); for (const [k, v] of Object.entries(${JSON.stringify(SEMENCE)})) localStorage.setItem(k, JSON.stringify(v)); } } catch (e) {}` });
 
+/* L'ORDRE DE LA SORTIE (3 decembre 2026) : la fenetre s'ouvre sur la Gamme,
+   puis le pourboire ; « Suivant » mene au paiement, comme une main. */
+let premiersTemps = [];
+const tempsVus = () => evalue(`[...${modale}.querySelectorAll('section > button[aria-expanded]')].map((b) => [b.querySelectorAll('span')[1]?.textContent.trim(), b.getAttribute('aria-expanded')])`);
+const ouvreLeTemps = (titre) => evalue(`(() => { const b = [...${modale}.querySelectorAll('section > button[aria-expanded]')].find((x) => x.querySelectorAll('span')[1]?.textContent.trim() === ${JSON.stringify(titre)}); if (b && b.getAttribute('aria-expanded') !== 'true') b.click(); return !!b; })()`);
 const ouvreLEncaissement = async (q) => {
   /* La recherche du Carnet se lit à son ouverture : on recharge la page,
      sinon la recherche d'avant resterait. */
@@ -153,6 +158,11 @@ const ouvreLEncaissement = async (q) => {
   await attend(400);
   const enc = await clique('.trc-menu button', 'Encaisser');
   await attend(900);
+  premiersTemps = await tempsVus();
+  await clique('.mnd-modal button', 'Suivant : le pourboire');
+  await attend(300);
+  await clique('.mnd-modal button', 'Suivant : le paiement');
+  await attend(400);
   return points && enc && !!(await evalue(`!!${modale}`));
 };
 
@@ -165,7 +175,11 @@ const tuiles = await evalue(`[...${modale}.querySelectorAll('.trv-pay .n')].map(
    porte MTN, FedaPay, Tap & Go et MoMoPay, et la règle choisit. */
 dit('les tuiles : Espèces, Mobile money, Carte, Chèque, Autres ; ni Moov, ni MTN MoMoPay, KkiaPay, FedaPay ou Payer par MTN en tuile',
   ['Espèces', 'Mobile money', 'Carte', 'Chèque', 'Autres'].every((x) => tuiles.includes(x)) && !tuiles.some((x) => /moov|^MTN MoMoPay$|^KkiaPay$|^FedaPay$|^Payer par MTN$/i.test(x)), JSON.stringify(tuiles));
-dit('« Ce qu elle doit » est le ticket, toujours ouvert ; à gauche, « Comment elle paie » ouvert', /Total\s*30/.test(t) && (await evalue(`[...${modale}.querySelectorAll('section > button[aria-expanded]')].map((b) => b.getAttribute('aria-expanded')).join(',')`)) === 'true,false');
+dit('la fenetre s ouvre sur la Gamme, puis le pourboire, comment elle paie, et ensuite (3 decembre 2026)',
+  [JSON.stringify([['La Gamme', 'true'], ['Le pourboire', 'false'], ['Comment elle paie', 'false'], ['Et ensuite', 'false']]),
+    JSON.stringify([['Le pourboire', 'true'], ['Comment elle paie', 'false'], ['Et ensuite', 'false']])].includes(JSON.stringify(premiersTemps)), JSON.stringify(premiersTemps));
+dit('« Ce qu elle doit » est le ticket, toujours ouvert ; « Suivant » mene a « Comment elle paie », seul ouvert', /Total\s*30/.test(t)
+  && (await evalue(`[...${modale}.querySelectorAll('section > button[aria-expanded="true"]')].map((b) => b.querySelectorAll('span')[1]?.textContent.trim()).join(',')`)) === 'Comment elle paie');
 dit('la barre dit où vont les 30 000 F', /30\s?000\s?F en espèces → Terrasse · Tiroir espèces/u.test(t), t.match(/[^.]*en espèces[^.]*/u)?.[0]);
 await capture('encaisser-bureau', 1280, 900, false);
 await capture('encaisser-telephone', 390, 844, true);
@@ -246,6 +260,10 @@ await tape('input[aria-label="Montant de la part 1"]', '20000');
 await attend(300);
 dit('« + Un autre moyen » propose les 10 000 F qui restent', await clique('button', '+ Un autre moyen pour les 10'));
 await attend(400);
+dit('le pourboire se rouvre d un toucher, avec ses montants d un toucher', await ouvreLeTemps('Le pourboire')
+  && JSON.stringify(await evalue(`[...document.querySelectorAll('.mnd-modal [data-enc="pourboires-d-un-toucher"] button')].map((b) => b.textContent.replace(/\\s+/g, ' ').trim())`)) === JSON.stringify(['500 F', '1 000 F', '2 000 F', '5 000 F', '10 000 F']),
+  JSON.stringify(await evalue(`[...document.querySelectorAll('.mnd-modal [data-enc="pourboires-d-un-toucher"] button')].map((b) => b.textContent)`)));
+await attend(300);
 await tape('input[aria-label="Pourboire"]', '2000');
 await attend(300);
 t = await texteModale();
