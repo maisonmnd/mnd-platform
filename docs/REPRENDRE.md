@@ -36,7 +36,7 @@ Suite des Portes du paiement (page 5Pxy947f… ; plan des lots dans le scratchpa
 - **Bancs** : verifie-l-encaissement-de-l-equipe (avec `BANC_PGLITE`, la 0271 se joue) ; verifie-les-demandes-de-l-equipe recalé (le geste `encaisser`, le tri).
 - **Reste** : 3e (ce que voit la direction : En direct, la fin réelle dans la fiche), 3d (remise hors règle à la direction, Accepter / Refuser, modèle `remise_a_accorder`), 3b (MoMo de la Maison, `mtn-momopay` et `mtn-prive`, après 0281 de e3 et sa signature de `reserve_la_reference_mtn`). Une déclaration restée `a-preparer` n'expire pas encore à 23 h 59. L'Erreur (reçu en trop) n'a pas de colonne dans `tpe_especes` : la direction la lit dans l'alerte et le journal des gestes.
 
-## LE DEVIS EN DIRECT, SON MODULE — 3 décembre 2026, construit (Trône seul ; aucun SQL, aucune fonction, aucun secret, aucun modèle Meta)
+## LE DEVIS EN DIRECT, SON MODULE — 3 décembre 2026, EN LIGNE (Trône build 20261203124715 @ d4647a8e2, publié vers 12:52Z par la mise en ligne de mnd-platform-ae avec sa vague 1 ; au servi : `LeDevisEnDirect-*.js` porte « Les devis du jour. », « La file du jour », « Poser maintenant », « À relire par l’accueil », et le menu porte l'entrée `pasAuTelephone` ; Trône seul : aucun SQL, aucune fonction, aucun secret, aucun modèle Meta ; regard à l'écran avec Yéman et vrai devis : pas faits)
 
 Yéman : « Le devis en direct, composer son devis peut avoir son propre module ? », puis « construis » sur la maquette https://claude.ai/artifact/943RhFtE2XbvYYrcHq2rvN. Ses cinq choix, lus dans la collection `decisions` de la page, sont mes cinq propositions :
 - D1 : une entrée sous Clientes, à côté des Rendez-vous ;
