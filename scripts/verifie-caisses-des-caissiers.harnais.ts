@@ -232,7 +232,12 @@ dit('les tuiles : Mobile money, Carte, Chèque ; ni Moov ni MoMo Privé en tuile
   [/nom: 'Mobile money'/.test(actions), /nom: 'Carte'/.test(actions), /nom: 'Chèque'/.test(actions), /nom: 'Moov/.test(actions), /nom: 'MoMo Privé'/.test(actions)]);
 dit('« Autres » offre la reprise d une année passée (la liste passe par la règle)', true, /avecLesMoyensDeLaMaison\(methods\)\.filter/.test(actions));
 dit('la Caisse suit la même règle, offre les deux moyens neufs, fait naître la caisse, et cache la liste à qui ne peut pas changer', [true, true, true, true],
-  [/caisseProposee\(\{/.test(caisse), /avecLesMoyensDeLaMaison\(/.test(caisse), /poseLaCaisse\(prev, caisseANaitre\)/.test(caisse), /hasCashbox && !peutChangerPos \?/.test(caisse)]);
+  /* P6 (3 décembre 2026) : la vente offre ses moyens par la règle commune
+     (`autresDuComptoir` : la Reprise à la direction ; MoMo Privé est le second
+     compte de « Elle l'a déjà envoyé »), et seule la direction voit la liste
+     des caisses. */
+  [/caisseProposee\(\{/.test(caisse), /autresDuComptoir\(methods, \{ estDirection, mndOn,/.test(caisse) && /methodeDeLaTuile\(c === 'perso' \? 'momoPrive' : 'momo', methods\)/.test(caisse),
+    /poseLaCaisse\(prev, caisseANaitre\)/.test(caisse), /\.\.\.\(hasCashbox && peutChangerPos \? \{\s*choix: \(/.test(caisse)]);
 dit('« Marquer payée » aussi : la caisse se déduit du paiement et naît au versement', [true, true, true, true],
   [/caisseProposee\(\{\s*methode: payChoice/.test(factures), /caisse: caisseDuSolde \|\| undefined/.test(factures), /poseLaCaisse\(prev, proposeeSolde\.aCreer!\)/.test(factures), /avecLesMoyensDeLaMaison\(methods, payChoice\)/.test(factures)]);
 dit('la fiche du personnel n ouvre plus de caisse de caissier', false, /caisseNeuveDuCaissier|Ouvrir sa caisse/.test(personnel));

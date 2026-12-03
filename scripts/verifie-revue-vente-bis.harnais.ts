@@ -80,8 +80,10 @@ const byId = new Map<string, Service>();
   dit(50, 'un code plus petit (5 000 F) que la remise posee (8 000 F) : 72 000 F, code garde', [72_000, 0, false], [petit.netXof, petit.promoXof, petit.cumul.codeConsomme]);
   dit(50, 'Caisse : le net et la piece viennent de leTicket', [true, true, true, false, false], [
     /const ticket = leTicket\(\{/.test(caisse),
-    /globalDiscountPct: ticket\.remisePct,/.test(caisse),
-    /globalDiscountXof: \(ticket\.remiseXof \+ ticket\.remiseDuRendezVousXof \+ promoXof\) \|\| undefined,/.test(caisse),
+    /* P6 (3 décembre 2026) : avec des frais de carte, la remise en % s'écrit
+       en francs (`remisePctEnFrancs`), pour ne jamais mordre sur eux. */
+    /globalDiscountPct: remisePctEnFrancs > 0 \? 0 : ticket\.remisePct,/.test(caisse),
+    /globalDiscountXof: \(remisePctEnFrancs \+ ticket\.remiseXof \+ ticket\.remiseDuRendezVousXof \+ promoXof\) \|\| undefined,/.test(caisse),
     /\(1 - globalDisc \/ 100\)\) - globalDiscXof - promoXof/.test(caisse),
     /globalDiscountPct: globalDisc,/.test(caisse),
   ]);
@@ -249,7 +251,8 @@ const byId = new Map<string, Service>();
     /const inv: Invoice = \{ \.\.\.piece, \.\.\.\(versements\.length > 0 \? \{ payments: versements \} : \{\}\), \.\.\.\(pieceReglee \? \{\} : \{ status: 'envoyée' as const \}\) \};/.test(caisse),
     /* Le comptant du rituel se ventile sur l'argent du jour (les parts, puis
        ce qui ferme), jamais sur l'acompte ni l'avoir (16 octobre 2026). */
-    /let reste = recu\.comptantXof;[\s\S]{0,400}?if \(v\.method === 'Acompte' \|\| v\.method === 'Avoir'\) continue;/.test(caisse),
+    /* ... ni sur les frais de carte (P6, revue du lot, 1.4). */
+    /let reste = recu\.comptantXof;[\s\S]{0,400}?if \(v\.method === 'Acompte' \|\| v\.method === 'Avoir' \|\| estVersementDeFraisDeCarte\(v\)\) continue;/.test(caisse),
     /amountXof: recu\.avoirXof,\s*date: dateVente,\s*method: 'Avoir' as PaymentMethod,/.test(caisse),
     /method: posCashDue > 0 \? pay : \(posAvoir > 0 \? 'Avoir' : pay\),\s*cashbox: activeCashbox/.test(caisse),
   ]);

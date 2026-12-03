@@ -83,7 +83,9 @@ const BRANCHEMENTS = [
   ['« Caisse active » a quitte la tete de page pour le bloc du paiement', (l) => {
     const c = sansCommentaires(l(CAISSE));
     const tete = /<PageHead\n([\s\S]*?)\/>/.exec(c)?.[1] ?? 'actions=';
-    return !tete.includes('actions=') && /\{\(!hasCashbox \|\| peutChangerPos\) && \(\n\s*<div className="trv-vente__caisse">/.test(c)
+    /* Depuis P6 (3 décembre 2026), la caisse se dit en clair dans le bloc
+       « Le paiement », et seule la direction la change (D8). */
+    return !tete.includes('actions=') && /\.\.\.\(hasCashbox && peutChangerPos \? \{\s*choix: \(/.test(c)
       && c.includes('caissesAuChoix(eligibleBoxes, { staffId: maFiche?.id, estDirection, anneePassee: false, garder: activeCashbox })');
   }],
   ['« Plus » range les factures, la journee, les pourboires et la depense en une phrase', (l) => {

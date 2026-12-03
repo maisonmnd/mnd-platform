@@ -25,6 +25,8 @@ const TRACE_PUR = 'src/shared/trace-du-moyen-pur.ts';
 const TRACE_UI = 'src/apps/trone/routes/vente/TraceDuMoyen.tsx';
 const ENC = 'src/apps/trone/routes/vente/encaissement-pur.ts';
 const CAISSE = 'src/apps/trone/routes/vente/Caisse.tsx';
+const BLOC = 'src/apps/trone/routes/vente/LePaiement.tsx';
+const CSS_V = 'src/apps/trone/routes/vente/vente.css';
 const PANNES = [
   /* I. Le déplacement */
   ['la caisse FedaPay d une part payee oubliee', PUR, "      methode: pt.mnd?.methode ?? 'FedaPay', caisse: pt.mnd ? CAISSE_MND_PAY : '',", "      methode: pt.mnd?.methode ?? 'FedaPay', caisse: '',"],
@@ -76,6 +78,26 @@ const PANNES = [
   ['les references ecrites se liberent encore', CAISSE, '    reservees.current.clear();\n    /* LE POURBOIRE', '    /* LE POURBOIRE'],
   ['le champ oublie les autres parts', TRACE_UI, 'referenceDejaPrise(ref, [...(autres ? [autres] : []), ...pieces])', 'referenceDejaPrise(ref, pieces)'],
   ['le refus KkiaPay ne nomme plus la piece', TRACE_UI, "règle déjà ${porte?.number ? `la facture ${porte.number}` : 'une autre pièce'}", 'règle déjà une autre pièce'],
+  /* IV. Le bloc dans la vente */
+  ['la date de la vente a toute l equipe', CAISSE, 'peutChanger: estDirection, onChange: (iso) => setDateVente(iso || todayIso()),', 'peutChanger: true, onChange: (iso) => setDateVente(iso || todayIso()),'],
+  ['la capture date la vente pour toute l equipe', CAISSE, '    if (estDirection) setDateVente(l.jour);\n', '    setDateVente(l.jour);\n'],
+  ['la caisse se change par toute l equipe', CAISSE, '...(hasCashbox && peutChangerPos ? {', '...(hasCashbox ? {'],
+  ['un MTN habituel choisi d office', CAISSE, "    if (!habituel || tuileHabituelle === 'mobile') { setPay('');", "    if (!habituel) { setPay('');"],
+  ['KkiaPay deja recu sans sa trace', CAISSE, "    : pay === methodeDeLaTuile('kkiapay', methods) ? 'kkiapay'\n", ''],
+  ['la vente porte Payer par MTN', CAISSE, 'railsDuServeur: false, sansFedaPay: true,', 'sansFedaPay: true,'],
+  ['le bouton sans les frais du terminal', CAISSE, ': fmtMoney(boutonXof, currency)}', ': fmtMoney(resteApresParts, currency)}'],
+  ['l equipe offre les frais du terminal', CAISSE, "&& peutOffrirLesFrais(estDirection, 'terminal');", '&& true;'],
+  ['le paiement passe avant la Gamme', CAISSE, '<TempsDeLaCaisse titre="La Gamme"', '<TempsDeLaCaisse titre="La Gamme bis"'],
+  ['les tuiles en deux colonnes', CSS_V, '.trv-paiement__tuiles { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr));', '.trv-paiement__tuiles { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr));'],
+  ['la date se change dans le bloc pour tous', BLOC, '{p.date.peutChanger ? (', '{true ? ('],
+  /* V. Les corrections de checkout */
+  ['la piece d un rituel datee du jour de la vente', CAISSE, '      date: rituelChoisi?.date ?? dateVente,\n', '      date: dateVente,\n'],
+  ['la caisse ignore le jour du rituel', CAISSE, 'methode: pay, dateDuRdv: apptToSettle ? carnet.find((a) => a.id === apptToSettle)?.date : undefined, aujourdhui: dateVente,', 'methode: pay, aujourdhui: dateVente,'],
+  ['les frais du terminal ne s ecrivent pas', CAISSE, 'const totalFrais = parts.reduce((n, x) => n + (x.fraisCarteXof ?? 0), 0) + fraisDuReste;', 'const totalFrais = 0;'],
+  ['le statut sur le net sans les frais', CAISSE, 'const pieceReglee = recuXof + 1 >= invoiceTotal(piece);', 'const pieceReglee = recuXof + 1 >= ticket.netXof;'],
+  ['le carnet compte les frais de carte', CAISSE, "|| v.method === 'Avoir' || estVersementDeFraisDeCarte(v)) continue;", "|| v.method === 'Avoir') continue;"],
+  ['le recu dit le net sans les frais', CAISSE, 'total: fmtMoney(invoiceTotal(inv), currency),', 'total: fmtMoney(netXof, currency),'],
+  ['la remise en % mord sur les frais', CAISSE, 'globalDiscountPct: remisePctEnFrancs > 0 ? 0 : ticket.remisePct,', 'globalDiscountPct: ticket.remisePct,'],
 ];
 
 const md5 = (f) => createHash('md5').update(readFileSync(path.join(racine, f))).digest('hex');

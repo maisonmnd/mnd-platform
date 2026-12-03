@@ -38,7 +38,7 @@ const FAUTES = [
   /* #50 : le code s'empile sur la remise deja posee. */
   { n: 50, fichier: P, avant: 'const pctEff = cumul.codeConsomme ? 0 : pct;', apres: 'const pctEff = pct;' },
   { n: 50, fichier: P, avant: 'const xofEff = cumul.codeConsomme ? 0 : xof;', apres: 'const xofEff = xof;' },
-  { n: 50, fichier: C, avant: 'globalDiscountPct: ticket.remisePct,', apres: 'globalDiscountPct: globalDisc,' },
+  { n: 50, fichier: C, avant: 'globalDiscountPct: remisePctEnFrancs > 0 ? 0 : ticket.remisePct,', apres: 'globalDiscountPct: globalDisc,' },
   /* #51 : le rituel repris sans sa remise ni son acompte. */
   { n: 51, fichier: P, avant: 'const acompteXof = Math.min(f(e.dejaRecuXof), partNetteXof, netXof);', apres: 'const acompteXof = 0;' },
   { n: 51, fichier: P, avant: 'const rdv = Math.min(f(e.remiseDuRendezVousXof), Math.round(prest));', apres: 'const rdv = 0;' },

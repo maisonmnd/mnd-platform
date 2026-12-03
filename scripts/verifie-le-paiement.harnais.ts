@@ -35,6 +35,8 @@ import {
 } from '../src/shared/trace-du-moyen-pur';
 import { familleDeTraceDuGeste, referenceDejaPrise, verdictDuServeur, type DejaPrise, type PieceVue } from '../src/shared/reference-mtn-pur';
 import { versementsDuTicket } from '../src/apps/trone/routes/vente/encaissement-pur';
+import { invoiceTotal } from '../src/shared/finance-pur';
+import { ligneDesFraisDeCarte } from '../src/shared/frais-de-carte-pur';
 import {
   apresLaReservation, avantDeReserver, brouillonDuMtnNote, nomDeLaPieceQuiPorte, pieceDesParts,
 } from '../src/shared/le-paiement-pur';
@@ -373,7 +375,7 @@ const iProuve = CAISSE.indexOf('const m = await prouveLeMtnNote(traceCaisse.momo
 const iVeille = CAISSE.indexOf('setVeille(null);', iProuve);
 const iEcrit = CAISSE.indexOf('setInvoices((prev) => [inv, ...prev]);', iProuve);
 dit('III.19 la Caisse : la famille momo vient du geste ; le reste se prouve APRES la garde de la vente et AVANT d ecrire, pour l identifiant tire d avance', [true, true, true, true],
-  [/const famPay = pay === MND \? null : familleDeTraceDuGeste\(\{ methode: pay, tuileDeLaCaisse: pay, methods \}\);/.test(CAISSE), iGarde > 0 && iProuve > iGarde && iVeille > iProuve && iEcrit > iVeille,
+  [/: familleDeTraceDuGeste\(\{ methode: pay, tuileDeLaCaisse: pay, methods \}\);/.test(CAISSE), iGarde > 0 && iProuve > iGarde && iVeille > iProuve && iEcrit > iVeille,
     /idDuComptant: idDuReste, \.\.\.\(traceDuReste \? \{ trace: traceDuReste \} : \{\}\),/.test(CAISSE), /const \[idDuReste, setIdDuReste\] = useState\(\(\) => `ip-\$\{uid\(\)\}`\);/.test(CAISSE)]);
 dit('III.20 ... la reservation : le pre-controle sur les pieces ET les autres parts, puis le serveur, pour CETTE piece', [true, true, true],
   [/avantDeReserver\(b, \{ pieces: \[pieceDuPaiement, \.\.\.invoices\], sauf: versementId,/.test(CAISSE), /reserveLaReference\(\{ ref: issue\.ref, versementId, pieceId: ticketId, lue: issue\.lue, branchId: branch\.id \}\)/.test(CAISSE),
@@ -391,6 +393,59 @@ dit('III.24 le champ : la reference ou un mot, le pre-controle sur les pieces et
   [/referenceDejaPrise\(ref, \[\.\.\.\(autres \? \[autres\] : \[\]\), \.\.\.pieces\]\)/.test(TRACE), /brouillonDuMtnNote\(\{ ref, mot, refDeLaCapture, prise, refusee: refus\?\.raison \?\? null, horsLigne \}\)/.test(TRACE),
     /ditLeRefus\(prise\.ou === 'collecte' \? 'collecte' : 'prise', nom\)/.test(TRACE), /COMPTES_MTN\.map\(\(c\) =>/.test(TRACE)]);
 dit('III.25 le refus KkiaPay nomme la piece, lui aussi', true, /Cette référence KkiaPay règle déjà \$\{porte\?\.number \? `la facture \$\{porte\.number\}` : 'une autre pièce'\}/.test(TRACE));
+
+/* ══ IV. LE BLOC DANS LA VENTE (étape 4) ═════════════════════════════════════ */
+const BLOC = sansCommentaires('src/apps/trone/routes/vente/LePaiement.tsx');
+const CSS = readFileSync('src/apps/trone/routes/vente/vente.css', 'utf8');
+const iGamme = CAISSE.indexOf('<TempsDeLaCaisse titre="La Gamme"');
+const iPourboire = CAISSE.indexOf('<TempsDeLaCaisse titre="Le pourboire"');
+const iPaiement = CAISSE.indexOf('<TempsDeLaCaisse titre="Le paiement"');
+const iBloc = CAISSE.indexOf('<LePaiement');
+dit('IV.1 l ordre de la sortie garde : la Gamme, le pourboire, PUIS le paiement et son bloc', true, iGamme > 0 && iPourboire > iGamme && iPaiement > iPourboire && iBloc > iPaiement);
+dit('IV.2 le bloc remplace la grille d avant : plus de avecLesMoyensDeLaMaison, plus de FedaPay en tete, plus de Lien WhatsApp', [false, false, false, true],
+  [/avecLesMoyensDeLaMaison\(/.test(CAISSE), /onClick=\{\(\) => \{ payTouche\.current = true; setPay\(MND\); \}\}/.test(CAISSE), /Lien WhatsApp/.test(CAISSE), /import \{ LePaiement, type OptionDuPaiement \} from '\.\/LePaiement';/.test(CAISSE)]);
+dit('IV.3 six tuiles par la regle, en trois colonnes sur deux rangees', [true, true],
+  [/tuiles=\{tuilesOffertes\(\{ avoirXof: aPayerXof > 0 \? posAvoirBal : 0, enDevise: fxOnEff \}\)\}/.test(CAISSE), /\.trv-paiement__tuiles \{ display: grid; grid-template-columns: repeat\(3, minmax\(0, 1fr\)\);/.test(CSS)]);
+dit('IV.4 la vente : ni ce que le serveur pose (V2), ni FedaPay sous Mobile money ; FedaPay et Tap & Go sous Autres, leur panneau et checkout(mndPay) gardes', [true, true, true, true],
+  [/railsDuServeur: false, sansFedaPay: true,/.test(CAISSE), /const autresDeLaVente = autresDuComptoir\(methods, \{ estDirection, mndOn, tapGoOuvert: mndOn && tapGoOuvert\(reglagesMnd\) \}\);/.test(CAISSE),
+    /onPayee=\{\(d\) => void checkout\(d\)\}/.test(CAISSE), /\.\.\.\(tapGoChoisi \? \{ moyenDeDepart: 'tapgo' as const \} : \{\}\)/.test(CAISSE)]);
+dit('IV.5 son habitude parmi ce que la vente offre ; un MTN habituel ouvre Mobile money, rien d office (1.2)', [true, true],
+  [/\.\.\.autresDeLaVente\.filter\(\(a\) => !a\.panneau\)\.map\(\(a\) => a\.methode\),/.test(CAISSE),
+    /if \(!habituel \|\| tuileHabituelle === 'mobile'\) \{ setPay\(''\); setTuileVue\(tuileHabituelle === 'mobile' \? 'mobile' : null\); return; \}/.test(CAISSE)]);
+dit('IV.6 KkiaPay deja recu garde sa trace KkiaPay (1.3)', true, /: pay === methodeDeLaTuile\('kkiapay', methods\) \? 'kkiapay'/.test(CAISSE));
+dit('IV.7 l avoir, une tuile (M12) : posAvoir une seule fois, plafonne au solde, jamais une part ; le mouvement usage porte la piece (1.5)', [true, true, false, true],
+  [/const posAvoir = Math\.max\(0, Math\.min\(Math\.min\(posAvoirBal, aPayerXof\), Math\.round\(Number\(avoirStr\) \|\| 0\)\)\);/.test(CAISSE),
+    /if \(t === 'avoir'\) \{ if \(avoirOuvert \|\| posAvoir > 0\) \{ setAvoirOuvert\(false\); setAvoirStr\('0'\); \} else \{ setAvoirOuvert\(true\); setAvoirStr\(String\(avoirMaxXof\)\); \} return; \}/.test(CAISSE),
+    /setParts\(\(prev\) => \[\.\.\.prev, \{[^}]*methode: 'Avoir'/.test(CAISSE),
+    /kind: 'usage', amountXof: posAvoir, date: dateVente, forClientId: clientId \|\| undefined, invoiceId: inv\.id,/.test(CAISSE)]);
+dit('IV.8 la caisse et la date dites en clair, changees par la direction seule (D8) ; la capture ne date la vente que pour elle', [true, true, true, true],
+  [/\.\.\.\(hasCashbox && peutChangerPos \? \{\s*choix: \(/.test(CAISSE), /peutChanger: estDirection, onChange: \(iso\) => setDateVente\(iso \|\| todayIso\(\)\),/.test(CAISSE),
+    /if \(estDirection\) setDateVente\(l\.jour\);/.test(CAISSE), /\{p\.date\.peutChanger \? \(/.test(BLOC)]);
+dit('IV.9 le bouton dit ce que la Maison demande (M06) ; la garde de la vente (L15) reste', [true, true, true],
+  [/: fmtMoney\(boutonXof, currency\)\}/.test(CAISSE), /\|\| quiManque \|\| venteFermee\}/.test(CAISSE), /const verdict = await relisEtJugeLaVente\(\);/.test(CAISSE)]);
+dit('IV.10 Offrir les frais du terminal : la direction seule (M10)', true, /const peutOffrirIci = optionDuPay === 'terminal' && !fxOnEff && peutOffrirLesFrais\(estDirection, 'terminal'\);/.test(CAISSE));
+
+/* ══ V. LES CORRECTIONS DE CHECKOUT (étape 5 : 1.1, 1.4) ═════════════════════ */
+dit('V.1 la piece d un rituel prend le jour du rituel ; les versements gardent le jour de la vente ; la caisse lit le jour du rituel (1.1)', [true, true, true],
+  [/date: rituelChoisi\?\.date \?\? dateVente,/.test(CAISSE), /nouvelId: \(\) => `ip-\$\{uid\(\)\}`,\s*date: dateVente,/.test(CAISSE),
+    /methode: pay, dateDuRdv: apptToSettle \? carnet\.find\(\(a\) => a\.id === apptToSettle\)\?\.date : undefined, aujourdhui: dateVente,/.test(CAISSE)]);
+dit('V.2 les frais du terminal : une ligne sur la piece et un versement a part, note Frais de carte (1.4)', [true, true, true],
+  [/lines: \[\.\.\.lignesDuTicket, \.\.\.lignesDesFrais\],/.test(CAISSE), /const totalFrais = parts\.reduce\(\(n, x\) => n \+ \(x\.fraisCarteXof \?\? 0\), 0\) \+ fraisDuReste;/.test(CAISSE),
+    (CAISSE.match(/note: NOTE_FRAIS_DE_CARTE,/g) ?? []).length === 2]);
+dit('V.3 le statut sur le total de la piece ; le carnet saute les frais ; le recu dit le total de la piece (1.4)', [true, true, true],
+  [/const pieceReglee = recuXof \+ 1 >= invoiceTotal\(piece\);/.test(CAISSE), /if \(v\.method === 'Acompte' \|\| v\.method === 'Avoir' \|\| estVersementDeFraisDeCarte\(v\)\) continue;/.test(CAISSE),
+    /total: fmtMoney\(invoiceTotal\(inv\), currency\),/.test(CAISSE)]);
+{
+  /* La remise en % ne mord pas sur les frais : 25 000 F, -10 %, 575 F de frais. */
+  const L = [{ id: 'l1', label: 'Rituel', qty: 1, unitXof: 20_000, discountPct: 0 }, { id: 'l2', label: 'Soin', qty: 1, unitXof: 5_000, discountPct: 0 }];
+  const frais = ligneDesFraisDeCarte(575, 'il-frais');
+  const sous = 25_000;
+  const enFrancs = sous - Math.round(sous * 0.9);
+  const ok = invoiceTotal({ lines: [...L, frais], globalDiscountPct: 0, globalDiscountXof: enFrancs } as Any);
+  const mord = invoiceTotal({ lines: [...L, frais], globalDiscountPct: 10 } as Any);
+  dit('V.4 une remise en % s ecrit en francs quand des frais sont la : le total est le net plus les frais', [23_075, true, true],
+    [ok, mord !== 23_075, /globalDiscountPct: remisePctEnFrancs > 0 \? 0 : ticket\.remisePct,/.test(CAISSE)]);
+}
 
 /* ══ III bis. LA RÉSERVATION, JOUÉE DANS LA BASE (PGlite, 0281) ══════════════
    La vente telle qu'elle réserve : l'identifiant du versement tiré d'avance,

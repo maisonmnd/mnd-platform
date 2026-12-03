@@ -320,7 +320,8 @@ contient('la Caisse : le Rituel Sowa sans remise de ligne, ni code, ni soin offe
   "    .filter((l) => l.kind === 'service')\n    .filter((l) => !l.sansRemise)\n    .map((l) => ({ serviceId: l.key.slice(2), montantXof: Math.round(l.netXof) }));",
   'sansRemiseXof: lines.filter((l) => l.sansRemise).reduce((n, l) => n + l.netXof, 0),',
   ": lines.find((l) => l.kind === 'service' && !l.sansRemise)?.key);",
-  'globalDiscountPct: ticket.remisePct,');
+  /* P6 (3 décembre 2026) : en francs quand des frais de carte sont sur la pièce. */
+  'globalDiscountPct: remisePctEnFrancs > 0 ? 0 : ticket.remisePct,');
 contient('la Caisse le dit d une phrase, sur la ligne et sous la remise sur tout', C,
   '{l.sansRemise ? (', '{ditLeGesteSansRemise(l.n)}', '{ticket.sansRemiseXof > 0 && (',
   '{ditLeGesteSansRemise(lines.find((l) => l.sansRemise)?.n)} La remise porte sur le reste du ticket.');

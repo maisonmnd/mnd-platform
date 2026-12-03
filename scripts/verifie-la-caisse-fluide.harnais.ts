@@ -102,9 +102,12 @@ const caisse = source('src/apps/trone/routes/vente/Caisse.tsx');
     /<TempsDeLaCaisse titre="Ce qu’elle prend"/.test(caisse) && /<TempsDeLaCaisse titre="Les remises"/.test(caisse) && /<TempsDeLaCaisse titre="Le paiement"/.test(caisse),
     /lignesDeLaJournee\(carnet, \{ aujourdhui, maintenantMin, pieces: invoices, duXof: \(a\) => apptDueXof\(a, svcById\) \}\)/.test(journee) && /\{vue === 'jour' && \(\n\s*<LaJournee/.test(caisse),
     /const offreProposee = offreAProposer\(offresDeLaBranche, lignesRemisables, \{ codeTape \}\);/.test(caisse) && /onClick=\{\(\) => setCodeTape\(offreProposee\.offre\.code \?\? ''\)\}/.test(caisse),
-    /const habituel = moyenHabituel\(invoices, clientId, moyensDeLaCaisse\);/.test(caisse) && /if \(!payTouche\.current\) setPay\(habituel \?\? ''\);/.test(caisse),
+    /* P6 (3 décembre 2026) : l'habitude se lit parmi ce que la vente offre ;
+       un MTN habituel ouvre Mobile money sans rien choisir d'office ; la main
+       passe toujours devant. La monnaie se dit dans le bloc « Le paiement ». */
+    /const habituel = moyenHabituel\(invoices, clientId, moyensDeLaCaisse\);/.test(caisse) && /if \(payTouche\.current\) return;/.test(caisse) && /setPay\(habituel\);/.test(caisse),
     /const \[pay, setPay\] = useState<PaymentMethod>\(''\);/.test(caisse),
-    /const monnaie = renduDeMonnaie\(duEnEspeces, donne\);/.test(caisse) && /billetsRonds\(duEnEspeces\)\.map/.test(caisse),
+    /const monnaie = renduDeMonnaie\(duEnEspeces, donne\);/.test(caisse) && /duXof: duEnEspeces, donneStr,/.test(caisse) && /billetsRonds\(p\.monnaie\.duXof\)\.map/.test(source('src/apps/trone/routes/vente/LePaiement.tsx')),
     /* « Retour » vers l'écran de départ (Portes du paiement, P2) : la réussite garde ticketSuivant. */
     /setReussite\(\{/.test(caisse) && /onClick=\{retour \? \(\) => \{ ticketSuivant\(\); rentre\(\); \} : ticketSuivant\}/.test(caisse) && /<RdvModal title="Son prochain rendez-vous"/.test(caisse),
     fin > 0 && caisse.indexOf('{pay === MND && (\n                <PanneauMndPay', fin) > fin,
@@ -120,7 +123,8 @@ dit(6, 'la barre du pouce garde la trace ; le stock se date de la vente ; l aler
   /* « Qui encaisse ? » (P2) puis la garde de la vente (P5, L15) suivent la trace. */
   /\|\| \(pay !== MND && resteApresParts > 0 && !traceDuMoyenOk\)( \|\| \(pay !== MND && quiManque\))?( \|\| \(pay !== MND && venteFermee\))?\}/.test(caisse),
   /venteGamme\(l\.key\.slice\(2\), l\.qty, inv\.number, dateVente, branch\.id, \{ pieceId: inv\.id \}\)/.test(caisse),
-  /\{fxOnEff\n\s*\? `Aucune caisse en \$\{payCurrency\}/.test(caisse),
+  /* Le bloc « Le paiement » le dit en une ligne (P6, 3 décembre 2026). */
+  /\{fxOnEff \? `Aucune caisse en \$\{payCurrency\}/.test(caisse),
 ]);
 
 console.log(ko === 0 ? 'Tout tient.' : `${ko} constat(s) en echec.`);

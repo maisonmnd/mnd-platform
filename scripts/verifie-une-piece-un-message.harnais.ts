@@ -307,7 +307,8 @@ const SECONDE: PiecePartie = { partieLe: SOIR, modele: 'recu_de_paiement', parQu
   ]);
   dit(11, 'la Caisse suit la fiche ; la fiche porte sa case', [true, true, true], [
     /useEffect\(\(\) => \{ setEnvoyerRecu\(!sansPapierPos\); \}, \[clientId, sansPapierPos\]\);/.test(c),
-    /client\.sansPapiersWa !== true && pay !== 'Lien WhatsApp' && recuPermis/.test(c),
+    /* « Lien WhatsApp » est retiré de la Caisse (P6, 3 décembre 2026). */
+    /client\.sansPapiersWa !== true && recuPermis/.test(c),
     /patch\(\{ sansPapiersWa: e\.target\.checked \? undefined : true \}\)/.test(f),
   ]);
 }
