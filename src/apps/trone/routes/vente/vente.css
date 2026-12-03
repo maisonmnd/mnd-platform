@@ -2106,3 +2106,6 @@
 .trv-reprise__credit { margin: 8px 0 0; padding: 10px 12px; border: 1px solid var(--copper-300); border-radius: 3px; background: var(--copper-50); font-family: var(--font-sans); font-size: 12.5px; line-height: 1.6; color: var(--ink); }
 .trv-reprise__credit b { font-weight: 600; }
 .trv-reprise__partiel { display: flex; flex-wrap: wrap; gap: 6px 12px; align-items: center; margin-top: 8px; }
+/* Le bouton du paiement en partie dit deux montants : au téléphone il passe à la ligne plutôt que d'élargir la vente. */
+.trv-reprise__partiel { min-width: 0; }
+.trv-reprise__partiel .mnd-btn { white-space: normal; max-width: 100%; text-align: center; }

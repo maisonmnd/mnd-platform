@@ -337,6 +337,9 @@ dit('elle ne donne que 10 000 F : sa part en especes', await clique('Encaisser s
 await attend(400);
 const partiel = plat((await textes('[data-caisse="paiement-en-partie"] button'))[0]);
 dit('le paiement en partie : « Encaisser 10 000 F · il restera 10 000 F »', /^Encaisser 10 000 F · il restera 10 000 F$/.test(partiel), partiel);
+/* Le bouton en partie dit deux montants : il passe à la ligne, il n'élargit pas la vente. */
+dit('... au telephone, sa part posee et ce bouton ne debordent pas', (await deborde()) === 0
+  && (await evalue('document.documentElement.scrollWidth')) <= 391, `${await quiDeborde()} · ${await evalue('document.documentElement.scrollWidth')}`);
 await photo('partiel-telephone', 390, 844, true);
 await cdp('Emulation.setDeviceMetricsOverride', { width: 390, height: 844, deviceScaleFactor: 2, mobile: true });
 await evalue(`document.querySelector('[data-caisse="paiement-en-partie"] button')?.click()`);
