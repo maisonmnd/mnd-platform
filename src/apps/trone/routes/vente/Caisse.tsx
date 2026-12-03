@@ -45,7 +45,7 @@ import { RattacherUneCarte } from './RattacherUneCarte';
 import { AuBonMoment, useLaGammeAuBonMoment } from '../clients/LaGammeAuBonMoment';
 import { AvantDePartir } from '../clients/AvantDePartir';
 import { normName } from '../../../../shared/text';
-import { leTicket, versementsDuTicket, ceQueLeRendezVousRecoit, lArgentDejaRecu, remiseDeLaLigneDuTicket, remiseDeLaLigneTenue, PALIER_DU_CODE_XOF, libelleDuCode, repriseDeLaPiece, verseSurLaPiece, separeLaGamme, lAcompteAMonter } from './encaissement-pur';
+import { leTicket, versementsDuTicket, ceQueLeRendezVousRecoit, lArgentDejaRecu, remiseDeLaLigneDuTicket, remiseDeLaLigneTenue, PALIER_DU_CODE_XOF, libelleDuCode, repriseDeLaPiece, verseSurLaPiece, separeLaGamme, lArgentAMonterSurLaPiece, leCarnetDeLaReprise, laGammeEnArgent, ceQueDemandeLaReprise } from './encaissement-pur';
 import { acompteDejaSurLaPiece, lignesDuRituel, remiseDuRituelSurLaPiece } from './caisse/lignes-du-rituel-pur';
 import { AccordAuComptoir, cheminDeLAvisDeLaPremiereVenue } from './apres-l-encaissement';
 import { argentHorsDuCarnet, inscritAuCarnet } from '../../../../shared/caisse-du-versement';
@@ -848,9 +848,12 @@ export default function Caisse() {
       detailDe: (sv, unitXof) => detailDuForfait(sv, svcById, (x) => fmtMoney(x, currency), unitXof, pricingDuRituel.lockCount),
     });
     const remise = lignes ? remiseDuRituelSurLaPiece(lignes, services.length > 0, net) : 0;
-    /* L'argent déjà reçu : sur la pièce reprise, il y est ; un Moment sans pièce le monte sur la neuve. */
-    const dejaRecu = pieceReprise ? [] : lArgentDejaRecu(a, dateVente);
-    const acompteXof = pieceReprise ? lAcompteAMonter(a, pieceReprise) : Math.min(net, dejaRecu.reduce((n, d) => n + d.amountXof, 0));
+    /* L'argent déjà reçu : sur la pièce reprise, il y est, sauf ce qu'elle ne
+       porte pas encore (l'acompte vérifié, le carnet d'avant elle :
+       `lArgentAMonterSurLaPiece`) ; un Moment sans pièce le monte sur la neuve. */
+    const dejaRecu = pieceReprise ? lArgentAMonterSurLaPiece(a, pieceReprise, dateVente) : lArgentDejaRecu(a, dateVente);
+    const sommeDejaRecu = dejaRecu.reduce((n, d) => n + d.amountXof, 0);
+    const acompteXof = pieceReprise ? sommeDejaRecu : Math.min(net, sommeDejaRecu);
     const coquille = pieceReprise ?? ({
       id: ticketId, branchId: branch.id, kind: 'facture', number: '', clientId: '', date: a.date, lines: [], globalDiscountPct: 0, theme: 'Aube', status: 'envoyée',
     } as Invoice);
@@ -859,9 +862,15 @@ export default function Caisse() {
       lignesDuRituel: lignes, remiseDuRituelXof: remise, libelleDeLaRemise: remise > 0 && a.remiseFamille ? 'Remise famille' : undefined,
       estDeLaGamme, versements: acompteXof > 0 ? [{ id: 'apercu-acompte', date: dateVente, amountXof: acompteXof, method: 'Acompte' }] : [], acompteXof,
     });
+    /* JAMAIS PLUS QUE CE QUE LE RENDEZ-VOUS DOIT (10 octobre 2026) : une pièce
+       qui ignore un argent du carnet qu'on ne sait pas lui rattacher garde son
+       reste, la vente ne le redemande pas. Une séance 2+ d'une série : sa pièce. */
+    const resteDeLaPieceXof = invoiceResteXof(vue);
+    const plafond = pieceReprise && (a.seriesIndex ?? 1) <= 1 ? apptDueXof(a, svcById) : undefined;
     return {
       piece: pieceReprise, moment: m, nomForfait, lignes, remise, dejaRecu, acompteXof, vue, services, net,
-      resteXof: invoiceResteXof(vue), dejaRecuXof: pieceReprise ? invoiceRegleXof(pieceReprise) : 0,
+      resteXof: ceQueDemandeLaReprise(resteDeLaPieceXof, plafond), resteDeLaPieceXof,
+      dejaRecuXof: pieceReprise ? invoiceRegleXof(pieceReprise) : 0,
       versementsVus: pieceReprise ? invoiceReglements(pieceReprise) : [],
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -889,7 +898,7 @@ export default function Caisse() {
      Le rituel figé (V3) : le reste de SA pièce, puis la Gamme du ticket. */
   const aPayerXof = rituelFige ? rituelFige.resteXof + ticket.aPayerXof : ticket.aPayerXof;
   /* Le ticket ne porte rien, mais le rituel figé doit encore : la vente a de quoi encaisser. */
-  const ticketVide = lines.length === 0 && !rituelFige;
+  const ticketVide = lines.length === 0 && !(rituelFige && (rituelFige.resteXof > 0 || rituelFige.acompteXof > 0));
   /* ══ « RÉGLÉE À HH:MM PENDANT QUE VOUS ENCAISSIEZ » — 2 décembre 2026 ══
      Les Portes du paiement, P5 (lot L15). La vente d'un rendez-vous retient,
      à son ouverture, les versements que portent le rendez-vous et sa pièce
@@ -1641,11 +1650,20 @@ export default function Caisse() {
       /* LA PIÈCE SE RELIT AU MOMENT D'ÉCRIRE, dans le registre entier, APRÈS la
          garde de la vente : celle qu'on tient depuis l'ouverture a pu vieillir. */
       const rdvRelu = appointmentsStore.get().find((a) => a.id === rituelChoisi.id) ?? rituelChoisi;
-      const pieceRelue = rituelFige.piece ? pieceDuRendezVous(rdvRelu, invoicesStore.get()) : undefined;
-      if (rituelFige.piece && pieceRelue?.id !== rituelFige.piece.id) {
+      /* Toujours relue, même pour un Moment qui n'en avait pas : une pièce née
+         ailleurs pendant la vente (« Terminer la séance », un autre poste) ne
+         reçoit jamais une jumelle. Une autre pièce, ou la même qui a reçu de
+         l'argent entre-temps : rien ne s'écrit, on le dit. */
+      const pieceRelue = pieceDuRendezVous(rdvRelu, invoicesStore.get().filter((p) => p.id !== ticketId));
+      const pieceAChange = rituelFige.piece
+        ? !pieceRelue || pieceRelue.id !== rituelFige.piece.id || invoiceRegleXof(pieceRelue) !== invoiceRegleXof(rituelFige.piece)
+        : !!pieceRelue;
+      /* FedaPay a déjà pris l'argent : il s'inscrit sur la pièce telle qu'elle est maintenant, et « Encaissé » le dit. */
+      if (pieceAChange && !mndPay) {
         setAvisDeLaReprise('La pièce de ce rituel a changé pendant la vente : rien n’a été encaissé. Rouvrez la vente pour voir ce qui reste.');
         return;
       }
+      if (pieceAChange && mndPay) avisDeLaGarde = [avisDeLaGarde, 'La pièce de ce rituel a changé pendant la vente : le paiement FedaPay s’y inscrit tel qu’il est arrivé, regardez son reste.'].filter(Boolean).join(' ');
       const heure = heureDuComptoir();
       const fxDuJour = !mndPay && fxOnEff && fxAmount > 0 ? { code: fxCodeEff, rate: fxRateNum, amount: fxAmount } : undefined;
       /* L'acompte vérifié se date du jour où il a été reconnu (vérifié ici : le jour de la vente). */
@@ -1655,8 +1673,11 @@ export default function Caisse() {
         comptantXof: mndPay ? 0 : resteDuGeste, moyen: pay, caisse: activeCashbox || undefined, idDuComptant: idDuReste,
         ...(traceDuReste ? { trace: traceDuReste } : {}),
         fx: fxDuJour, avoirXof: posAvoir, acompteXof: rituelFige.acompteXof, acompteDate,
-        /* Sur la pièce reprise, l'argent déjà reçu y est : il ne se réécrit pas. */
-        dejaRecu: rituelFige.dejaRecu, reprise: !!pieceRelue,
+        /* Sur la pièce reprise, l'argent déjà reçu y est : il ne se réécrit pas.
+           `dejaRecu` n'y porte que ce qu'elle n'a pas encore (l'acompte
+           vérifié, le carnet d'avant elle : `lArgentAMonterSurLaPiece`), qui
+           monte chacun à son jour ; un Moment sans pièce, tout son argent. */
+        dejaRecu: rituelFige.dejaRecu,
       });
       const versementsR: InvoicePayment[] = [
         ...parNatureR.filter((v) => v.method === 'Acompte'),
@@ -1675,9 +1696,7 @@ export default function Caisse() {
         ...parNatureR.filter((v) => v.method === 'Avoir'),
       ];
       /* L'avoir règle le rituel d'abord ; la Gamme a son propre versement. */
-      const avoirSurRituel = Math.min(posAvoir, rituelFige.resteXof);
-      const gammeArgent = Math.max(0, gammeDuTicketXof - (posAvoir - avoirSurRituel));
-      const versementsDuPassage = separeLaGamme(versementsR, gammeArgent, () => `ip-${uid()}`);
+      const versementsDuPassage = separeLaGamme(versementsR, laGammeEnArgent(gammeDuTicketXof, posAvoir, rituelFige.resteXof), () => `ip-${uid()}`);
       const lignesEnPlus = lines.map((l) => figeLaLigne(
         l.kind === 'product' ? ligneProduit(l.key.slice(2), l.n, l.unit, l.qty, l.discEff) : ligneFacture(l.n, l.unit, l.qty, l.discEff), null,
       ));
@@ -1708,36 +1727,20 @@ export default function Caisse() {
       /* LE RENDEZ-VOUS SUIT : il nomme sa pièce, reçoit ce qui va au rituel (le
          carnet ventile comme la pièce, `pay-…` nommant la pièce), l'acompte
          vérifié et sa date, la Gamme gravée, le prix figé par l'argent. */
-      const argentDuRituel = versementsDuPassage
-        .filter((v) => v.method !== 'Acompte' && v.method !== 'Avoir' && !estVersementDeFraisDeCarte(v) && !/^Gamme\b/.test(v.note ?? ''))
-        .reduce((n, v) => n + v.amountXof, 0);
-      const comptantSurRituel = Math.max(0, Math.min(rituelFige.resteXof - avoirSurRituel, argentDuRituel));
-      const recuDuRituel = comptantSurRituel + avoirSurRituel;
+      const carnetR = leCarnetDeLaReprise({
+        versements: versementsDuPassage, resteDuRituelXof: rituelFige.resteXof, avoirXof: posAvoir, pieceId: inv.id,
+        date: dateVente, time: heure, nouvelId: () => `pay-${uid()}`,
+      });
+      const recuDuRituel = carnetR.recuXof;
       const panierDuTicket: Record<string, number> = {};
       for (const l of lines) if (l.kind === 'product') panierDuTicket[l.key.slice(2)] = (panierDuTicket[l.key.slice(2)] ?? 0) + l.qty;
       appointmentsStore.set((prev) => prev.map((a) => {
         if (a.id !== rituelChoisi.id) return a;
-        let reste = comptantSurRituel;
-        const auCarnet: { id: string; amountXof: number; date: string; time?: string; method: PaymentMethod; cashbox?: string; invoiceId: string }[] = [];
-        for (const v of versementsDuPassage) {
-          if (reste <= 0) break;
-          if (v.method === 'Acompte' || v.method === 'Avoir' || estVersementDeFraisDeCarte(v) || /^Gamme\b/.test(v.note ?? '')) continue;
-          const m = Math.min(reste, v.amountXof);
-          if (m <= 0) continue;
-          auCarnet.push({ id: `pay-${uid()}`, amountXof: m, date: dateVente, time: heure, method: v.method, cashbox: v.cashbox || undefined, invoiceId: inv.id });
-          reste -= m;
-        }
         return {
           ...a,
           invoiceId: inv.id,
           paidXof: (a.paidXof ?? 0) + recuDuRituel,
-          ...(recuDuRituel > 0 ? {
-            payments: [
-              ...(a.payments ?? []),
-              ...auCarnet,
-              ...(avoirSurRituel > 0 ? [{ id: `pay-${uid()}`, amountXof: avoirSurRituel, date: dateVente, method: 'Avoir' as PaymentMethod, time: heure, invoiceId: inv.id }] : []),
-            ],
-          } : {}),
+          ...(recuDuRituel > 0 ? { payments: [...(a.payments ?? []), ...carnetR.lignes] } : {}),
           ...(acompteAVerifier && acompteVerifie ? { depositConfirmed: true, depositConfirmedAt: a.depositConfirmedAt ?? dateVente } : {}),
           ...((a.gamme?.length ?? 0) > 0 && Object.keys(panierDuTicket).length > 0 ? { gamme: graveLesLignesReglees(a.gamme, panierDuTicket, dateVente) } : {}),
           ...prixFigeAuReglement(a, svcById, { settleTotal: recuDuRituel, totalGamme: gammeDuTicketXof }),
@@ -1815,7 +1818,7 @@ export default function Caisse() {
           argentDuJourR.length === 1 && argentDuJourR[0].cashbox ? `caisse ${argentDuJourR[0].cashbox}` : '',
           pieceRelue ? `sur la pièce ${inv.number}` : '',
           posAvoir > 0 && argentDuJourR.length ? `avoir ${fmtMoney(posAvoir, currency)}` : '',
-          rituelFige.acompteXof > 0 ? `acompte ${fmtMoney(rituelFige.acompteXof, currency)} déduit` : '',
+          rituelFige.acompteXof > 0 ? `déjà reçu ${fmtMoney(rituelFige.acompteXof, currency)} déduit` : '',
           totalFrais > 0 ? `frais de carte ${fmtMoney(totalFrais, currency)}` : '',
           avecPourboire ? `pourboire ${fmtMoney(pourboireRecu, currency)} pour l’équipe` : '',
           enEspeces && !partiel && monnaie.renduXof > 0 ? `monnaie rendue ${fmtMoney(monnaie.renduXof, currency)}` : '',
@@ -2460,7 +2463,7 @@ export default function Caisse() {
               {/* La cliente et la longueur vivent désormais EN TÊTE d'écran
                   (trv-poshead) — le ticket commence au rituel du jour. */}
 
-              {ticketVide && (
+              {ticketVide && !rituelFige && (
                 <div style={{ textAlign: 'center', padding: '34px 16px', fontFamily: 'var(--font-sans)', fontSize: 13, color: 'var(--ink-soft)' }}>
                   Touchez une prestation pour l’ajouter au ticket.
                 </div>
@@ -2518,14 +2521,14 @@ export default function Caisse() {
                           <span>{fmtMoney(v.amountXof, currency)}</span>
                         </div>
                       ))}
-                      {rituelFige.acompteXof > 0 && (
-                        <div className="trv-reprise__ligne" data-caisse="acompte-deduit">
-                          <span>{rituelFige.piece || (rituelLu?.depositConfirmed && (rituelLu.depositXof ?? 0) > 0 && rituelFige.acompteXof <= Math.round(rituelLu.depositXof ?? 0))
-                            ? `Acompte vérifié${rituelLu?.depositConfirmedAt ? `, le ${frShortAn(rituelLu.depositConfirmedAt.slice(0, 10))}` : ''}`
-                            : 'Reçu pour ce rendez-vous avant le comptoir'}</span>
-                          <span>−{fmtMoney(rituelFige.acompteXof, currency)}</span>
+                      {/* Ce que la pièce ne porte pas encore (l'acompte vérifié, le
+                          carnet d'avant elle) : il y monte, chacun à son jour. */}
+                      {rituelFige.acompteXof > 0 && (rituelFige.piece ? rituelFige.dejaRecu : [{ date: '', amountXof: rituelFige.acompteXof, note: 'Reçu pour ce rendez-vous avant le comptoir' }]).map((d, i) => (
+                        <div key={`monte-${i}`} className="trv-reprise__ligne" data-caisse="acompte-deduit">
+                          <span>{d.date ? `${frShortAn(d.date)} · ` : ''}{/^Acompte/.test(d.note) ? 'Acompte vérifié' : d.note}{rituelFige.piece ? ', inscrit sur la pièce' : ''}</span>
+                          <span>{fmtMoney(d.amountXof, currency)}</span>
                         </div>
-                      )}
+                      ))}
                     </>
                   )}
                   {acompteAVerifier && (
@@ -2539,6 +2542,11 @@ export default function Caisse() {
                     <span>{fmtMoney(rituelFige.resteXof, currency)}</span>
                   </div>
                   {rituelFige.piece && <span className="trv-stk-sous">Ce versement s’inscrit sur la pièce {rituelFige.piece.number} : aucune pièce jumelle.</span>}
+                  {rituelFige.resteDeLaPieceXof > rituelFige.resteXof && (
+                    <span className="trv-stk-sous" data-caisse="reste-plafonne">
+                      Sa pièce dit encore {fmtMoney(rituelFige.resteDeLaPieceXof, currency)} ; le rendez-vous ne doit que {fmtMoney(rituelFige.resteXof, currency)}. La vente ne demande que ce qu’il doit : l’écart se regarde dans Factures.
+                    </span>
+                  )}
                   {horsCarnet > 0 && (
                     <div className="trv-adresse-refus" role="alert" data-caisse="hors-carnet">
                       <p>La pièce {rituelFige.piece?.number} porte {fmtMoney(horsCarnet, currency)} que le rendez-vous ignore. Inscrivez-les au carnet avant d’encaisser : sinon cet argent serait compté deux fois.</p>

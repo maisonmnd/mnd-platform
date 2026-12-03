@@ -424,6 +424,104 @@ export const lAcompteAMonter = (
   piece: Invoice | null | undefined,
 ): number => (a.depositConfirmed && f(Number(a.depositXof) || 0) > 0 && !acompteDejaSurLaPiece(piece) ? f(Number(a.depositXof) || 0) : 0);
 
+/** L'ARGENT QUE LA PIÈCE REPRISE NE PORTE PAS ENCORE — 3 décembre 2026 (V3).
+    Une pièce émise par « Terminer la séance » (`factureAEnvoyer`) ne porte ni
+    l'acompte vérifié ni ce que le carnet a reçu avant elle : reprise telle
+    quelle, la vente ferait payer une seconde fois ce que le rituel a déjà
+    reçu. Cet argent monte donc sur la pièce, chacun à son jour, sans caisse
+    (il est entré un autre jour : la règle d'une pièce neuve, 10 octobre
+    2026) :
+    · l'acompte vérifié qu'elle ne porte pas (`lAcompteAMonter`, une fois) ;
+    · un versement du carnet qui ne nomme AUCUNE pièce et qu'elle ne porte pas
+      (même identifiant, ou même montant le même jour). Un versement qui nomme
+      cette pièce y est déjà (les deux s'écrivent ensemble, ventilés : leurs
+      montants ne se comparent pas) ; un versement qui en nomme une autre est
+      sur l'autre ;
+    · un carnet d'avant le journal (le seul `paidXof`) : ce qu'il dit de plus
+      que la pièce, au jour de la vente.
+    Rien de ce qui est déjà sur la pièce ne se réécrit. */
+export function lArgentAMonterSurLaPiece(
+  a: Pick<Appointment, 'date' | 'depositConfirmed' | 'depositXof' | 'depositConfirmedAt' | 'payments' | 'paidXof'>,
+  piece: Invoice,
+  jourDeLaVente: string,
+): DejaRecu[] {
+  const out: DejaRecu[] = [];
+  const acompte = lAcompteAMonter(a, piece);
+  if (acompte > 0) out.push({ date: (a.depositConfirmedAt ?? a.date ?? jourDeLaVente).slice(0, 10), amountXof: acompte, note: 'Acompte reçu avant le comptoir' });
+  /* Ce que le carnet peut retrouver sur la pièce : ni la Gamme, ni les frais de
+     carte, ni l'acompte vérifié (le rendez-vous le tient à part). */
+  const pool = invoiceReglements(piece).filter((p) => !/^Gamme\b/.test(p.note ?? '') && !estVersementDeFraisDeCarte(p));
+  const depot = f(Number(a.depositXof) || 0);
+  if (a.depositConfirmed && depot > 0) {
+    const k = pool.findIndex((p) => p.method === 'Acompte' && f(p.amountXof) === depot);
+    if (k >= 0) pool.splice(k, 1);
+  }
+  if (a.payments?.length) {
+    const pris = new Set<number>();
+    for (const v of a.payments) {
+      if (v.invoiceId) continue;
+      const m = f(Number(v.amountXof) || 0);
+      if (m <= 0) continue;
+      const jour = (v.date || jourDeLaVente).slice(0, 10);
+      const k = pool.findIndex((p, i) => !pris.has(i) && (p.id === v.id || (f(p.amountXof) === m && p.date.slice(0, 10) === jour)));
+      if (k >= 0) { pris.add(k); continue; }
+      out.push({ date: jour, amountXof: m, note: 'Reçu au Carnet avant le comptoir' });
+    }
+  } else {
+    const paye = f(Number(a.paidXof) || 0);
+    const surLaPiece = pool.reduce((s, p) => s + f(p.amountXof), 0);
+    if (paye > surLaPiece) out.push({ date: jourDeLaVente, amountXof: paye - surLaPiece, note: 'Reçu au Carnet avant le comptoir' });
+  }
+  return out.map((d, i) => ({ d, i })).sort((x, y) => (x.d.date < y.d.date ? -1 : x.d.date > y.d.date ? 1 : x.i - y.i)).map((x) => x.d);
+}
+
+/** CE QUE LE RENDEZ-VOUS REÇOIT D'UNE REPRISE (3 décembre 2026, V3) : le
+    carnet ventile comme la pièce. L'avoir règle le rituel d'abord ; puis
+    l'argent du passage qui n'est ni acompte, ni avoir, ni frais de carte, ni
+    Gamme, jusqu'au reste du rituel : une ligne `pay-…` par versement touché,
+    à sa caisse, qui NOMME la pièce. Ni l'acompte (le rendez-vous le tient à
+    part), ni la Gamme, ni les frais n'entrent au carnet. */
+export function leCarnetDeLaReprise(o: {
+  versements: readonly InvoicePayment[];
+  resteDuRituelXof: number;
+  avoirXof: number;
+  pieceId: string;
+  date: string;
+  time?: string;
+  nouvelId: () => string;
+}): { recuXof: number; avoirSurRituelXof: number; lignes: { id: string; amountXof: number; date: string; time?: string; method: PaymentMethod; cashbox?: string; invoiceId: string }[] } {
+  const avoirSurRituel = Math.min(f(o.avoirXof), f(o.resteDuRituelXof));
+  let reste = Math.max(0, f(o.resteDuRituelXof) - avoirSurRituel);
+  const lignes: { id: string; amountXof: number; date: string; time?: string; method: PaymentMethod; cashbox?: string; invoiceId: string }[] = [];
+  let comptant = 0;
+  for (const v of o.versements) {
+    if (reste <= 0) break;
+    if (v.method === 'Acompte' || v.method === 'Avoir' || estVersementDeFraisDeCarte(v) || /^Gamme\b/.test(v.note ?? '')) continue;
+    const m = Math.min(reste, f(v.amountXof));
+    if (m <= 0) continue;
+    lignes.push({ id: o.nouvelId(), amountXof: m, date: o.date, ...(o.time ? { time: o.time } : {}), method: v.method, ...(v.cashbox ? { cashbox: v.cashbox } : {}), invoiceId: o.pieceId });
+    reste -= m;
+    comptant += m;
+  }
+  if (avoirSurRituel > 0) lignes.push({ id: o.nouvelId(), amountXof: avoirSurRituel, date: o.date, ...(o.time ? { time: o.time } : {}), method: 'Avoir', invoiceId: o.pieceId });
+  return { recuXof: comptant + avoirSurRituel, avoirSurRituelXof: avoirSurRituel, lignes };
+}
+
+/** LA GAMME DU PASSAGE, EN ARGENT : ce que la Gamme du ticket prend aux
+    versements, une fois l'avoir posé sur le rituel d'abord (V3). */
+export const laGammeEnArgent = (gammeXof: number, avoirXof: number, resteDuRituelXof: number): number =>
+  Math.max(0, f(gammeXof) - (f(avoirXof) - Math.min(f(avoirXof), f(resteDuRituelXof))));
+
+/** CE QUE LA VENTE DEMANDE POUR LE RITUEL REPRIS (V3) : le reste de sa pièce,
+    jamais plus que ce que le rendez-vous doit encore (`apptDueXof`, « ce que
+    le comptoir fait payer est ce que le rendez-vous doit », 10 octobre 2026).
+    Une pièce qui ignore de l'argent reçu au carnet qu'on ne sait pas lui
+    rattacher garde son reste ; la vente ne le redemande pas. Une séance 2+
+    d'une série ne doit rien par la règle des séries : sa pièce garde le
+    sien, sans plafond (`plafondXof` absent). */
+export const ceQueDemandeLaReprise = (resteDeLaPieceXof: number, plafondXof?: number): number =>
+  plafondXof === undefined ? f(resteDeLaPieceXof) : Math.min(f(resteDeLaPieceXof), f(plafondXof));
+
 /** ÉCRIRE LA PIÈCE REPRISE : elle REMPLACE celle qui porte son identifiant,
     jamais une seconde à côté. Absente (effacée entre la lecture et
     l'écriture), elle s'écrit une fois : l'argent n'est jamais perdu. */
