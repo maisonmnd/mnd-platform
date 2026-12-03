@@ -94,8 +94,12 @@ import {
 import { estEnAttente, etatDeLAttente } from '../../../../shared/rendez-vous-en-attente-pur';
 import { laPlaceDuSouhait, leRituelVoulu, phraseDuSouhait, type Souhait } from '../../../../shared/agent-des-rendez-vous-pur';
 import { supabase } from '../../../../shared/supabase';
-import { nomEtEnClair } from '../../../../shared/en-clair-pur';
+import { nomCourtDuSoinDit, nomDuSoinDit, nomEtEnClair } from '../../../../shared/en-clair-pur';
 import { estSaPremiereVisite, PREMIERE_VISITE_DIT, PREMIERE_VISITE_TITRE } from '../../../../shared/la-deuxieme-visite-pur';
+import {
+  MODELE_DU_RETOUR, derniereVenueDite, derniereVenueEnTete, estUnJourPermisAFroid, laDerniereVenue, laPlaceAFroid, leJourProposeAFroid, lesPucesAFroid,
+  raisonAFroid, texteDuRetour,
+} from '../../../../shared/suggerer-un-rendez-vous-pur';
 import './son-prochain-rituel.css';
 
 const NOMS_DES_JOURS = ['dimanche', 'lundi', 'mardi', 'mercredi', 'jeudi', 'vendredi', 'samedi'];
@@ -142,6 +146,8 @@ export type VueDeLaCarte = {
   aPoser: boolean;
   /** LA DEUXIÈME VISITE (26 novembre 2026, l'audit, point B2) : ce rituel est sa première visite. */
   premiereVisite: boolean;
+  /** SUGGÉRER UN RENDEZ-VOUS (2 décembre 2026) : la carte a posé son rendez-vous (validé, ni déjà là, ni retiré). */
+  validee: boolean;
 };
 
 /** LE MODÈLE DE LA PROPOSITION EST-IL APPROUVÉ CHEZ META ? (15 novembre 2026)
@@ -169,7 +175,7 @@ function useModeleApprouve(nom: string): boolean | null {
   return etat;
 }
 
-export function SonProchainRituel({ clientId, serviceIds, jour, longueur, rituelId, onALaMain, onFerme, souhait, children }: {
+export function SonProchainRituel({ clientId, serviceIds, jour, longueur, rituelId, onALaMain, onFerme, souhait, aFroid, children }: {
   clientId: string;
   /** Les prestations qu'elle vient de régler, ou du rituel honoré. */
   serviceIds: readonly string[];
@@ -193,8 +199,18 @@ export function SonProchainRituel({ clientId, serviceIds, jour, longueur, rituel
       (prix, acompte, offre du jour, un seul prochain, la confirmation à
       « Terminer ») ne change pas. */
   souhait?: Souhait & { gestes: readonly string[] };
+  /** SUGGÉRER UN RENDEZ-VOUS, DEPUIS AUJOURD'HUI (2 décembre 2026,
+      `suggerer-un-rendez-vous-pur`) : sans séance. `jour` et `serviceIds`
+      sont ceux de sa DERNIÈRE VENUE (ses soins, son maître) ; les puces
+      disent 1, 2 et 3 semaines depuis aujourd'hui ; le jour d'office est
+      celui de son rythme s'il n'est pas passé, sinon dans une semaine,
+      jamais aujourd'hui ni avant 08:30 ; c'est toujours « Suggéré par la
+      Maison », marqué `suggereAFroid` (le modèle `proposition_retour`). */
+  aFroid?: boolean;
   children?: (v: VueDeLaCarte) => ReactNode;
 }) {
+  /* Une carte d'après une séance (son rituel, ou ce que l'agent a demandé) n'est jamais à froid. */
+  const froid = !!aFroid && !rituelId && !souhait;
   const { branch, currency } = useBranch();
   const [clients] = useClients();
   const [families] = useFamilies();
@@ -227,7 +243,7 @@ export function SonProchainRituel({ clientId, serviceIds, jour, longueur, rituel
      dans la fenêtre du rendez-vous (`sesVenues`). */
   const sesVenues = useMemo(() => siens.filter((a) => a.status === 'honoré'), [siens]);
   /* LA DEUXIÈME VISITE SE JOUE AU FAUTEUIL (26 novembre 2026, l'audit, point B2) : sa première visite se dit en tête. */
-  const premiereVisite = useMemo(() => estSaPremiereVisite({ rdvs: siens, jour, rituelId }), [siens, jour, rituelId]);
+  const premiereVisite = useMemo(() => !froid && estSaPremiereVisite({ rdvs: siens, jour, rituelId }), [froid, siens, jour, rituelId]);
   /* SA CADENCE GÉNÉRALE, CELLE QUE LIT PERLE (assistant-lecture-pur.ts :
      `rythmeJours`) : l'intervalle de `predictNextVisit` sur ses venues
      honorées (un rendez-vous déjà pris ne l'efface pas), sinon le rythme de
@@ -255,9 +271,12 @@ export function SonProchainRituel({ clientId, serviceIds, jour, longueur, rituel
   const voulus = souhait?.gestes ?? [];
   const iVoulu = !imposee && voulus.length > 0 ? leRituelVoulu(rituels, voulus, (id) => byId.get(id)?.categoryId) : -1;
   const horsDeSesRituels = !imposee && voulus.length > 0 && iVoulu < 0;
+  /* À FROID : les soins de sa dernière venue (le rituel qu'elle a reçu ce jour-là). */
+  const iDeLaDerniere = froid ? rituels.findIndex((r) => r.derniere === jour) : -1;
   const iChoisi = choisi !== null && choisi < rituels.length ? choisi
     : iVoulu >= 0 ? iVoulu
     : horsDeSesRituels ? -1
+    : iDeLaDerniere >= 0 ? iDeLaDerniere
     : leRituelDOffice(rituels);
   const rituel = iChoisi >= 0 ? rituels[iChoisi] : undefined;
   const ids = imposee ? imposee.suite.serviceIds : rituel?.ids ?? (horsDeSesRituels ? [...voulus] : []);
@@ -314,7 +333,10 @@ export function SonProchainRituel({ clientId, serviceIds, jour, longueur, rituel
         : '';
   /* La date visée : celle du souhait quand il en dit une, sinon celle de son rythme. */
   const duSouhait = souhait?.du ? (souhait.du < aujourdhui ? aujourdhui : souhait.du) : '';
-  const vers = imposee ? (imposee.date < demain ? demain : imposee.date) : duSouhait || rituel?.vers || (horsDeSesRituels ? demain : undefined);
+  /* À FROID : son rythme depuis sa dernière venue s'il n'est pas passé, sinon dans une semaine. */
+  const rythmeAFroid = rituel && rituel.source !== 'defaut' ? rituel.rythmeJours : cadenceJours ?? null;
+  const jourAFroid = froid && rituel ? leJourProposeAFroid({ derniere: jour, rythmeJours: rythmeAFroid, aujourdhui }) : null;
+  const vers = imposee ? (imposee.date < demain ? demain : imposee.date) : jourAFroid?.vise || duSouhait || rituel?.vers || (horsDeSesRituels ? demain : undefined);
 
   /* LA CARTE : `null` tant qu'on n'y a pas touché, et elle se relit alors à
      chaque rendu (la place d'office, le rendez-vous déjà là). Au premier
@@ -372,7 +394,7 @@ export function SonProchainRituel({ clientId, serviceIds, jour, longueur, rituel
   }, [rituelId, clientId, jour, tous, branch.id, aujourdhui]);
 
   /* PAS DE DATE EN GRAND quand son rythme ne se lit pas : trois places. */
-  const sansDate = !imposee && !!rituel && sansDateDOffice({
+  const sansDate = !imposee && !froid && !!rituel && sansDateDOffice({
     source: rituel.source, dePassage: !!fiche && estDePassage(fiche), diaspora: !!fiche && estDiaspora(fiche), rythmeSurLaFiche: !!fiche?.rythmeSemaines,
   });
   /* LA PLACE DU SOUHAIT : la première de la fenêtre demandée, au moment et à
@@ -383,7 +405,16 @@ export function SonProchainRituel({ clientId, serviceIds, jour, longueur, rituel
     return laPlaceDuSouhait({ souhait, aujourdhui, heureHabituelle: sonHeure, placesDe: (iso) => { const p = duJour(iso); return { ferme: p.ferme, heures: p.heures }; } });
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [souhait?.du, souhait?.au, souhait?.heure, souhait?.moment, tarif?.dureeMin, maitre, tous, blocages, sonHeure, aujourdhui, sieges, branch.id, byId, carteTouchee?.rdvId]);
-  const departDOffice = souhait?.du || sansDate ? null : laPlaceDOffice(places, jourHabituel);
+  /* À FROID : la place du jour d'office, à son heure chez son maître (`laPlaceAFroid`). */
+  const placeAFroid = useMemo(() => {
+    if (!froid || !vers || !tarif) return null;
+    const duJour = placesDe(tous, blocages, tarif.dureeMin, maitre);
+    const p = laPlaceAFroid({ vise: vers, aujourdhui, heureHabituelle: sonHeure, placesDe: (iso) => { const x = duJour(iso); return { ferme: x.ferme, heures: x.heures }; } });
+    return p ? { iso: p.iso, heure: p.heure } : null;
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [froid, vers, tarif?.dureeMin, maitre, tous, blocages, sonHeure, aujourdhui, sieges, branch.id, byId, carteTouchee?.rdvId]);
+  const departDuRythme = froid || souhait?.du || sansDate ? null : laPlaceDOffice(places, jourHabituel);
+  const departDOffice: PlaceDeLaCarte | null = froid ? placeAFroid : departDuRythme;
   const departProp: PlaceDeLaCarte | null = souhait?.du
     ? (placeDuSouhait ? { iso: placeDuSouhait.iso, heure: placeDuSouhait.heure } : null)
     : departDOffice;
@@ -407,7 +438,8 @@ export function SonProchainRituel({ clientId, serviceIds, jour, longueur, rituel
      séance) et « Ou choisir une date » changent la place montrée ; rien ne
      se pose avant « Poser la suggestion ». Maquette PeiD4o4yfCY4GajdGJ52Ez. */
   /* L'agent pose ce qu'on lui a demandé au comptoir : elle l'a choisi avec nous. */
-  const [qui, setQui] = useState<QuiAChoisi>(souhait ? 'choisi' : 'suggere');
+  /* À froid, c'est toujours une suggestion : le choix ne se montre pas. */
+  const [qui, setQui] = useState<QuiAChoisi>(souhait && !froid ? 'choisi' : 'suggere');
   const quiRef = useRef(qui);
   quiRef.current = qui;
   const [puce, setPuce] = useState<number | null>(null);
@@ -416,7 +448,8 @@ export function SonProchainRituel({ clientId, serviceIds, jour, longueur, rituel
   /* Le jour choisi à la main qui n'a pas de place (20 novembre 2026) : la
      carte ne bouge pas, l'écran le dit, le jour suivant se prend d'un toucher. */
   const [jourSansPlace, setJourSansPlace] = useState<(JourSansPlace & { suivante: PlaceDeLaPuce | null }) | null>(null);
-  const modeleApprouve = useModeleApprouve('proposition_rituel');
+  /* À froid, le modèle du retour : jamais « merci pour votre visite ». */
+  const modeleApprouve = useModeleApprouve(froid ? MODELE_DU_RETOUR : 'proposition_rituel');
   /* La proposition ne part que son modèle approuvé ; sans lecture, on n'en dit rien. */
   const sansModele = qui === 'suggere' && modeleApprouve === false;
 
@@ -537,7 +570,8 @@ export function SonProchainRituel({ clientId, serviceIds, jour, longueur, rituel
       ...marqueDeLaPose(quiRef.current, new Date().toISOString()),
       remiseFamilleXof: mercredi ? 0 : familleXof(p.iso),
     });
-    return rdv;
+    /* À FROID (2 décembre 2026) : la marque qui fait choisir `proposition_retour` à confirmation-rdv. */
+    return froid ? { ...rdv, suggereAFroid: true } : rdv;
   };
 
   /* LA FENÊTRE DU RENDEZ-VOUS, sur une place (ce qui demande sa fiche,
@@ -591,6 +625,12 @@ export function SonProchainRituel({ clientId, serviceIds, jour, longueur, rituel
       if (f.genre !== 'poser' && f.genre !== 'deplacer') continue;
       const p = f.place;
       if (!tarif) return;
+      /* À FROID, JAMAIS LE JOUR MÊME (2 décembre 2026) : un rendez-vous du jour
+         qui devient « confirmé » réveille l'équipe du matin (0270). */
+      if (froid && !estUnJourPermisAFroid(p.iso, aujourdhui)) {
+        setAlerte('Une suggestion ne se pose jamais pour aujourd’hui : demain au plus tôt.');
+        return;
+      }
       if (casAPart(p.iso)) {
         const lu = f.genre === 'deplacer' ? appointmentsStore.get().find((a) => a.id === f.rdvId) : undefined;
         setAlerte(`${casAPart(p.iso)}. La fenêtre du rendez-vous s’ouvre, posée sur cette place.`);
@@ -611,6 +651,15 @@ export function SonProchainRituel({ clientId, serviceIds, jour, longueur, rituel
   };
   const terminer = () => fais({ genre: 'terminer' });
   const plein = carte.valide || !carte.place || carte.retire;
+  /* À FROID, « CHANGER LES GESTES » POSE D'ABORD LA SUGGESTION (sans rien
+     envoyer : la proposition part en fermant), puis ouvre sa fenêtre : la
+     fenêtre seule poserait un rendez-vous ordinaire, et sa confirmation. */
+  const poseEtOuvre = () => {
+    const id = uid();
+    fais({ genre: 'valider', id });
+    const lu = appointmentsStore.get().find((a) => a.id === id);
+    if (lu) ouvreLaFenetre({ appt: lu });
+  };
 
   /* ── LES SEMAINES DE LA SUITE (15 novembre 2026) ──────────────────────
      Chaque puce vise le jour de cette séance + n semaines, à son heure chez
@@ -618,14 +667,17 @@ export function SonProchainRituel({ clientId, serviceIds, jour, longueur, rituel
      fermé ou plein passe au suivant, et la carte le dit. La puce de son
      rythme est marquée. Rien ne se pose : la place montrée change. */
   const rythmeEnJours = imposee ? imposee.semaines * 7 : rituel && rituel.source !== 'defaut' ? rituel.rythmeJours : null;
-  const sonRythme = semaineDuRythme(rythmeEnJours);
+  /* À froid, les puces comptent depuis aujourd'hui : pas de puce « son rythme ». */
+  const sonRythme = froid ? null : semaineDuRythme(rythmeEnJours);
   const placesDesPuces = useMemo(() => {
     if (!tarif || carte.dejaLa) return [];
     const duJour = placesDe(tous, blocages, tarif.dureeMin, maitre);
     const lit = (iso: string) => { const p = duJour(iso); return { ferme: p.ferme, heures: p.heures }; };
+    /* À FROID (2 décembre 2026) : 1, 2 et 3 semaines depuis aujourd'hui. */
+    if (froid) return lesPucesAFroid({ aujourdhui, placesDe: lit, heureHabituelle: sonHeure });
     return SEMAINES_DE_LA_SUITE.map((n) => ({ n, vise: dansNSemaines(jour, n), place: laPlaceDeLaPuce({ vise: dansNSemaines(jour, n), aujourdhui, placesDe: lit, heureHabituelle: sonHeure }) }));
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [tarif?.dureeMin, maitre, tous, blocages, sonHeure, jour, aujourdhui, carte.dejaLa, sieges, branch.id, carteTouchee?.rdvId]);
+  }, [froid, tarif?.dureeMin, maitre, tous, blocages, sonHeure, jour, aujourdhui, carte.dejaLa, sieges, branch.id, carteTouchee?.rdvId]);
   const puceMontree = (() => {
     const montre = (n: number) => { const x = placesDesPuces.find((y) => y.n === n)?.place; return !!x && !!carte.place && memePlace(x, carte.place); };
     if (puce !== null && montre(puce)) return puce;
@@ -677,7 +729,9 @@ export function SonProchainRituel({ clientId, serviceIds, jour, longueur, rituel
   };
 
   /* ── CE QUE LA CARTE MONTRE ───────────────────────────────────────────── */
-  const nomDe = (l: readonly string[]) => l.map((id) => byId.get(id)?.name.split(' · ')[0]).filter(Boolean).join(' + ');
+  /* LES NOMS À L'ÉCRAN, EN CLAIR (2 décembre 2026) : le nom court et ses mots
+     en clair (`nomCourtDuSoinDit`) ; le nom nu reste à ce qui s'écrit. */
+  const nomDe = (l: readonly string[]) => l.map((id) => { const sv = byId.get(id); return sv ? nomCourtDuSoinDit(sv) : ''; }).filter(Boolean).join(' + ');
   const longueurDite = LONGUEURS.find((l) => l.id === longueur)?.label ?? longueur;
   const mercrediIci = carte.place && !posee ? leMercrediDeLaPlace(carte.place.iso) : null;
   const familleIci = carte.place && !posee && !mercrediIci ? familleXof(carte.place.iso) : 0;
@@ -689,7 +743,7 @@ export function SonProchainRituel({ clientId, serviceIds, jour, longueur, rituel
     const sv = byId.get(id);
     const prixDuGeste = sv && tarifDesGestes ? Math.round(tarifDesGestes.t.prixPlein(sv) * (1 - tarifDesGestes.t.gesteDe(sv) / 100)) : 0;
     const offert = (remisesMontrees?.[k]?.pct ?? 0) >= 100;
-    return { id: `${id}-${k}`, nom: sv?.name ?? 'Prestation', prix: offert ? 'offert' : fmtMoney(prixDuGeste, currency) };
+    return { id: `${id}-${k}`, nom: sv ? nomDuSoinDit(sv) : 'Prestation', prix: offert ? 'offert' : fmtMoney(prixDuGeste, currency) };
   });
   const netMontre = rdvMontre
     ? apptNetXof(rdvMontre, byId)
@@ -709,9 +763,11 @@ export function SonProchainRituel({ clientId, serviceIds, jour, longueur, rituel
     }
     /* Ce que l'agent a lu, et l'écart s'il y en a un (« 10 h est prise ce jour-là »). */
     if (souhait?.du) return phraseDuSouhait({ souhait, place: placeDuSouhait, jourDit, heureDite: heureDuMessage });
-    if (!rituel || !departDOffice) return '';
+    /* À froid : son rythme qui la ramène, ou une semaine. */
+    if (froid) return jourAFroid && departDOffice ? raisonAFroid({ selon: jourAFroid.selon, rythmeJours: rythmeAFroid, vise: jourAFroid.vise, jourDit, iso: departDOffice.iso }) : '';
+    if (!rituel || !departDuRythme) return '';
     return laRaisonDeLaDate({
-      rituel, place: departDOffice, jourDit, sonJour: jourHabituel !== null ? NOMS_DES_JOURS[jourHabituel] : null,
+      rituel, place: departDuRythme, jourDit, sonJour: jourHabituel !== null ? NOMS_DES_JOURS[jourHabituel] : null,
     });
   })();
   const verifie = (() => {
@@ -882,7 +938,7 @@ export function SonProchainRituel({ clientId, serviceIds, jour, longueur, rituel
   ) : null;
 
   /* « Qui a choisi cette date » : la Maison la suggère, ou elle l'a choisie avec nous. */
-  const quiDecide = !carte.dejaLa && carte.place && !carte.retire ? (
+  const quiDecide = !froid && !carte.dejaLa && carte.place && !carte.retire ? (
     <div className="trv-prochain__qui" role="radiogroup" aria-label="Qui a choisi cette date">
       <label className={`trv-prochain__choix${qui === 'suggere' ? ' is-on' : ''}`}>
         <input type="radio" name={`qui-${clientId}`} value="suggere" checked={qui === 'suggere'} onChange={() => changeQui('suggere')} />
@@ -910,7 +966,9 @@ export function SonProchainRituel({ clientId, serviceIds, jour, longueur, rituel
       {qui === 'suggere' && !carte.dejaLa && carte.place && !carte.retire && message.genre !== 'sans-numero' && message.genre !== 'sans-modele' && (
         <div className="trv-prochain__wa">
           <div className="trv-prochain__bulle">
-            <span>{texteDeLaProposition({ appel: appelDe(fiche), quand: momentDuMessage(carte.place.iso, carte.place.heure), gestes: gestesDits })}</span>
+            <span>{froid
+              ? texteDuRetour({ appel: appelDe(fiche), depuis: derniereVenueDite(jour, aujourdhui) ?? '', quand: momentDuMessage(carte.place.iso, carte.place.heure), gestes: gestesDits })
+              : texteDeLaProposition({ appel: appelDe(fiche), quand: momentDuMessage(carte.place.iso, carte.place.heure), gestes: gestesDits })}</span>
             <span className="trv-prochain__pied-wa"><TexteFon texte={DEVISE_COMPLETE} penche /></span>
             <span className="trv-prochain__boutons-wa"><span>Je confirme</span><span>Un autre moment</span></span>
           </div>
@@ -1013,7 +1071,7 @@ export function SonProchainRituel({ clientId, serviceIds, jour, longueur, rituel
           <button
             type="button"
             className="trv-prochain__lien"
-            onClick={() => (carte.dejaLa && dejaPose ? ouvreLaFenetre({ appt: dejaPose }) : posee ? ouvreLaFenetre({ appt: posee }) : ouvreLaFenetre({ place: carte.place }))}
+            onClick={() => (carte.dejaLa && dejaPose ? ouvreLaFenetre({ appt: dejaPose }) : posee ? ouvreLaFenetre({ appt: posee }) : froid ? poseEtOuvre() : ouvreLaFenetre({ place: carte.place }))}
           >
             Changer les gestes
           </button>
@@ -1107,14 +1165,15 @@ export function SonProchainRituel({ clientId, serviceIds, jour, longueur, rituel
      bouton même, au moment de toucher. */
   const libelleDuGeste = carte.dejaLa || carte.retire || !carte.place
     ? (carte.valide && !carte.dejaLa && !carte.retire ? 'Terminer' : 'Fermer')
-    : carte.valide ? 'Terminer' : `${qui === 'suggere' ? 'Poser la suggestion' : 'Poser le rendez-vous'} · ${placeCourte(carte.place)}`;
+    : carte.valide ? 'Terminer' : `${froid ? 'Suggérer' : qui === 'suggere' ? 'Poser la suggestion' : 'Poser le rendez-vous'} · ${placeCourte(carte.place)}`;
   const dejaLaDit = carte.dejaLa && carte.place ? momentDuMessage(carte.place.iso, carte.place.heure) : null;
   /* L'AGENT VALIDE SEUL, SANS FERMER : la carte reste ouverte, « Annuler »
      (pas de prochain rendez-vous) ne fait rien partir, « Terminer » confirme. */
   const valider = () => { if (carte.place && !carte.valide && !carte.dejaLa && !carte.retire) fais({ genre: 'valider', id: uid() }); };
   const aPoser = !!carte.place && !carte.valide && !carte.dejaLa && !carte.retire && !casAPart(carte.place.iso);
 
-  if (children) return <>{children({ carte: vue, pied, terminer, plein, poser, sansSuite, question, libelleDuGeste, dejaLa: carte.dejaLa, dejaLaDit, valider, aPoser, premiereVisite })}</>;
+  const validee = carte.valide && !carte.dejaLa && !carte.retire;
+  if (children) return <>{children({ carte: vue, pied, terminer, plein, poser, sansSuite, question, libelleDuGeste, dejaLa: carte.dejaLa, dejaLaDit, valider, aPoser, premiereVisite, validee })}</>;
   return (
     <section className="trv-prochain" aria-label="Son prochain rituel, à la Caisse">
       {vue}
@@ -1147,6 +1206,47 @@ function LesRituels({ rituels, iChoisi, nomDe, dit, onChoisir }: {
         </button>
       ))}
     </div>
+  );
+}
+
+/* ══ SUGGÉRER UN RENDEZ-VOUS · 2 décembre 2026 ══════════════════════════
+   La même carte, depuis aujourd'hui, dans sa fenêtre : ouverte par le
+   cinquième geste de la fiche (et `?suggerer=1`, le geste d'Aujourd'hui).
+   En tête, sa dernière venue (« il y a 8 semaines »), ses soins et son
+   maître déjà remplis ; « Suggérer » pose la suggestion et ferme : la
+   proposition part alors, une fois (`proposition_retour`). Fermer sans
+   suggérer ne pose rien. */
+export function FenetreDeLaSuggestion({ clientId, onClose }: { clientId: string; onClose: () => void }) {
+  const [tous] = useAppointments();
+  const [clients] = useClients();
+  const fiche = clients.find((c) => c.id === clientId);
+  const aujourdhui = momentDuSalon().jour;
+  /* Sa dernière venue, lue une fois à l'ouverture : la carte ne change pas de soins sous la main. */
+  const [derniere] = useState(() => laDerniereVenue(appointmentsStore.get().filter((a) => a.clientId === clientId), clientId, aujourdhui));
+  if (!fiche || !derniere || derniere.date >= aujourdhui || tous.length === 0) return null;
+  return (
+    <SonProchainRituel
+      clientId={clientId}
+      serviceIds={derniere.serviceIds}
+      jour={derniere.date}
+      longueur={derniere.longueur ?? fiche.longueur ?? 'mi-long'}
+      aFroid
+      onFerme={onClose}
+    >
+      {({ carte, pied, poser, libelleDuGeste, validee, question }) => (
+        <Modal title="Suggérer un rendez-vous" onClose={onClose} width={760}>
+          <div className="trv-regle trv-regle--seule" data-suggestion="a-froid">
+            <p className="trv-regle__qui">{`${fiche.name} · ${derniereVenueEnTete(derniere.date, aujourdhui)}${derniere.master ? ` · avec ${derniere.master}` : ''}`}</p>
+            {carte}
+            <div className="trv-regle__pied">
+              <div className="trv-regle__pied-gauche">{pied}</div>
+              {!question && !validee && <Button variant="ghost" className="trv-regle__terminer" onClick={onClose}>Annuler</Button>}
+              {!question && <Button variant="copper" className="trv-regle__terminer" onClick={poser}>{libelleDuGeste}</Button>}
+            </div>
+          </div>
+        </Modal>
+      )}
+    </SonProchainRituel>
   );
 }
 

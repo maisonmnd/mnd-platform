@@ -46,6 +46,17 @@ import { useConversationsLues } from '../../../shared/conversations-lues';
 import { recusDesBoites } from '../../../shared/recus-pur';
 import { envoisEnSalle } from '../shell/PastilleDeLaSalle';
 import { useDossiers } from './useDossiers';
+import { useClients } from '../../../shared/clients';
+import { useMessagesWa } from '../../../shared/conversations';
+import { openingForIso } from '../../../shared/settings';
+import { predictNextVisitSelon } from '../../../shared/cadence-pur';
+import { derniersMessagesHorsService } from '../../../shared/dernier-message-pur';
+import { numerosEnStopDe } from '../../../shared/peut-on-lui-ecrire-pur';
+import { useLesDixDuLundi } from '../../../shared/les-dix-du-lundi';
+import { CLE_DES_DIX_DU_LUNDI, documentDuLundiLu } from '../../../shared/les-dix-du-lundi-pur';
+import { documentDescendu, quandDocumentDescendu, quandTablePrete, tablePrete } from '../../../shared/sync';
+import { lesClientesASuggerer, voixDesDixDuLundi, type ASuggerer } from '../../../shared/suggerer-un-rendez-vous-pur';
+import type { Appointment } from '../../../shared/agenda';
 
 /** L'horloge d'Aujourd'hui : « En retard · 1 h 20 » avance à la minute. */
 export function useMinuteDuJour(): number {
@@ -55,6 +66,26 @@ export function useMinuteDuJour(): number {
     return () => window.clearInterval(i);
   }, []);
   return t;
+}
+
+/** CE QUE LA SUGGESTION LIT EST-IL DESCENDU ? Le carnet, les fiches, le
+    journal des envois, le fil WhatsApp et les dix du lundi : sans eux, une
+    cliente paraîtrait « jamais venue » ou « sans message » le temps du
+    chargement. Aujourd'hui ne propose rien, et la fiche n'ouvre la carte
+    par son adresse, qu'une fois tout lu. */
+const TABLES_DE_LA_SUGGESTION = ['clients', 'appointments', 'envois', 'messages_wa'] as const;
+export function useTablesDeLaSuggestion(): boolean {
+  const lu = () => TABLES_DE_LA_SUGGESTION.every((t) => tablePrete(t)) && documentDescendu(CLE_DES_DIX_DU_LUNDI);
+  const [pret, setPret] = useState(lu);
+  useEffect(() => {
+    if (pret) return undefined;
+    let vivant = true;
+    const relis = () => { if (vivant && lu()) setPret(true); };
+    for (const t of TABLES_DE_LA_SUGGESTION) quandTablePrete(t, relis);
+    void quandDocumentDescendu(CLE_DES_DIX_DU_LUNDI).then(relis);
+    return () => { vivant = false; };
+  }, [pret]);
+  return pret;
 }
 
 /** UNE LISTE QUI NE CHANGE PAS GARDE SON IDENTITÉ : la même liste rendue
@@ -94,6 +125,40 @@ export function useActions(): Action[] {
   const [brouillons] = useBrouillonsDAvis();
   const [bilans] = useBilans();
   const dossiers = useMemeListe(useDossiers());
+  const [tousLesClients] = useClients();
+  const [messagesWa] = useMessagesWa();
+  const [dixBrut] = useLesDixDuLundi();
+  const suggestionPrete = useTablesDeLaSuggestion();
+
+  /* SUGGÉRER UN RENDEZ-VOUS (2 décembre 2026) : les clientes qui ont dépassé
+     leur rythme, une fois par jour du salon et à chaque changement du carnet,
+     des envois ou des dix du lundi (pas à chaque minute). La Cadence de
+     chacune n'est lue qu'une fois les gardes passées. */
+  const jourDuSalon = jourDeCotonou(maintenant);
+  const aSuggerer = useMemo((): ASuggerer[] => {
+    if (!suggestionPrete) return [];
+    const parCliente = new Map<string, Appointment[]>();
+    for (const a of appts) {
+      if (!a.clientId) continue;
+      const l = parCliente.get(a.clientId);
+      if (l) l.push(a); else parCliente.set(a.clientId, [a]);
+    }
+    const fiches = new Map(clients.map((c) => [c.id, c]));
+    const ferme = (iso: string) => openingForIso(iso).closed;
+    const sortants = messagesWa.filter((m) => m.sens === 'sortant' && !!m.clientId).map((m) => ({ sens: m.sens, clientId: m.clientId, quand: m.quand }));
+    return lesClientesASuggerer({
+      fiches: clients,
+      rdvs: appts,
+      aujourdhui: jourDuSalon,
+      retardDe: (id) => {
+        const c = predictNextVisitSelon(parCliente.get(id) ?? [], fiches.get(id), id, jourDuSalon, ferme);
+        return c.predicted ? c.overdueDays : null;
+      },
+      numerosEnStop: numerosEnStopDe(tousLesClients),
+      derniersMessages: derniersMessagesHorsService(envois as never, sortants),
+      voixDuLundi: voixDesDixDuLundi(documentDuLundiLu(dixBrut), branch.id, jourDuSalon),
+    });
+  }, [suggestionPrete, jourDuSalon, appts, clients, tousLesClients, envois, messagesWa, dixBrut, branch.id]);
 
   /* LES RESTES ET LES RELANCES : de l'argent, pour qui voit les prix seulement. */
   const argent = useMemo(() => {
@@ -139,10 +204,11 @@ export function useActions(): Action[] {
       bilansARemettre: seancesSansBilan(appts, bilans, aujourdhui).length,
       devis: pieces.filter((p) => p.kind === 'devis'),
       devisDesDossiers: new Set(dossiers.map((d) => d.liens.devisId).filter((x): x is string => !!x)),
+      aSuggerer,
     });
     const toutes = sansLesFaites(appliqueLesPrises([...duJour, ...actionsDesDossiers(dossiers, maintenant)], prises, prisesDesBoites), faites, maintenant);
     const visibles = selonLesAcces(toutes, { voitLesPrix: prix, peut: (chemin) => peutVoir(role, chemin, mesDomaines) });
     return trieLesActions(visibles, maintenant);
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [maintenant, clients, dossiers, envois, branch.id, appts, boites, recus, prisesDesBoites, prises, faites, byId, argent, currency, attentes, brouillons, bilans, pieces, prix, role, accesTous, clefDuTarif]);
+  }, [maintenant, clients, dossiers, envois, branch.id, appts, boites, recus, prisesDesBoites, prises, faites, byId, argent, currency, attentes, brouillons, bilans, pieces, prix, role, accesTous, clefDuTarif, aSuggerer]);
 }

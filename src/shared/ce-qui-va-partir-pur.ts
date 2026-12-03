@@ -116,6 +116,8 @@ export const MODELES_CONNUS: Record<string, { dit: string; sert: string; sorte: 
   reprise_proposee: { dit: 'Relance de la proposition', sert: 'Relancer, trois jours avant, un rendez-vous suggéré resté sans réponse', sorte: 'rdv' },
   /* Le rendez-vous suggéré (15 novembre 2026). */
   proposition_rituel: { dit: 'Proposition du prochain rituel', sert: 'Proposer, en fermant « C’est réglé », le rendez-vous suggéré par la Maison', sorte: 'rdv' },
+  /* Suggérer un rendez-vous (2 décembre 2026) : la suggestion à froid. */
+  proposition_retour: { dit: 'Proposition de retour', sert: 'Proposer un rendez-vous suggéré depuis la fiche ou Aujourd’hui, en disant depuis quand elle n’est pas venue', sorte: 'rdv' },
   /* Le plan après la réservation (1er décembre 2026) : fenêtre fermée seulement. */
   plan_pour_venir: { dit: 'Le plan pour venir', sert: 'Le plan pour venir, à une nouvelle cliente, juste après sa confirmation', sorte: 'rdv' },
   point_avant_seance: { dit: 'Point d’avant séance', sert: 'Une semaine avant la séance suivante', sorte: 'rdv' },

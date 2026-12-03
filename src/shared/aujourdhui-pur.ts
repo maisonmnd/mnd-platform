@@ -21,7 +21,9 @@
      Aujourd'hui assemble (`reponsesARelire`, `seancesSansBilan`) ;
    · les devis hors demande : la relance de `relanceDuDevisDue`
      (devis-lisible-pur, lot 4a : envoyé ou à valider par elle, trois jours
-     sans réponse, la dernière relance comprise), et un brouillon oublié.
+     sans réponse, la dernière relance comprise), et un brouillon oublié ;
+   · suggérer un rendez-vous (2 décembre 2026) : `lesClientesASuggerer`
+     (suggerer-un-rendez-vous-pur), dix au plus, les plus en retard d'abord.
 
    CE QUI N'EN FABRIQUE PAS : les consultations, les visios, les demandes du
    site (elles viennent des dossiers, `actionsDesDossiers`, lot 3), et un devis
@@ -41,6 +43,7 @@ import {
 import { etatDeLAttente, heureDeCotonouDite, type MarquesDeLAttente } from './rendez-vous-en-attente-pur';
 import { estSuggere, type MarquesDeLaSuggestion } from './rendez-vous-suggere-pur';
 import { relanceDuDevisDue } from './devis-lisible-pur';
+import { SUGGESTIONS_PAR_JOUR, derniereVenueDite, type ASuggerer } from './suggerer-un-rendez-vous-pur';
 
 const HEURE_MS = 3_600_000;
 const JOUR_MS = 86_400_000;
@@ -102,6 +105,8 @@ export type SourcesDuJour = {
   devis?: readonly DevisLu[];
   /** Les devis qu'un dossier porte (`liens.devisId`) : ils ne font pas d'action ici. */
   devisDesDossiers?: ReadonlySet<string>;
+  /** Les clientes à qui suggérer un rendez-vous (`lesClientesASuggerer`). */
+  aSuggerer?: readonly ASuggerer[];
 };
 
 /* ── LES PETITS MOTS ────────────────────────────────────────────────────── */
@@ -477,6 +482,34 @@ export function devisHorsDemande(s: Pick<SourcesDuJour, 'devis' | 'devisDesDossi
   return out;
 }
 
+/* ── 9. SUGGÉRER UN RENDEZ-VOUS (2 décembre 2026) ──────────────────────── */
+
+/** LES CLIENTES QUI ONT DÉPASSÉ LEUR RYTHME, une ligne chacune : « Dernière
+    venue il y a 9 semaines », à attribuer, sans échéance ; le geste ouvre sa
+    fiche, la carte de la suggestion ouverte. Dix au plus, une par cliente,
+    dans l'ordre reçu (les plus en retard d'abord). */
+export function actionsASuggerer(s: Pick<SourcesDuJour, 'aSuggerer' | 'aujourdhui' | 'nomDe' | 'offreDe'>): Action[] {
+  const out: Action[] = [];
+  const vues = new Set<string>();
+  for (const x of s.aSuggerer ?? []) {
+    if (!x.clientId || vues.has(x.clientId) || out.length >= SUGGESTIONS_PAR_JOUR) continue;
+    vues.add(x.clientId);
+    const depuis = derniereVenueDite(x.derniere, s.aujourdhui);
+    const offre = s.offreDe?.(x.clientId);
+    out.push({
+      cle: `suggerer:${x.clientId}`,
+      sorte: 'autre',
+      clientId: x.clientId,
+      nom: s.nomDe(x.clientId) || 'Cliente',
+      ...(offre ? { offre } : {}),
+      quoi: 'Suggérer un rendez-vous',
+      ...(depuis ? { detail: `Dernière venue il y a ${depuis}` } : {}),
+      geste: { libelle: 'Suggérer un rendez-vous', vers: VERS.suggerer(x.clientId) },
+    });
+  }
+  return out;
+}
+
 /* ── L'ASSEMBLAGE ───────────────────────────────────────────────────────── */
 
 /** TOUTES LES ACTIONS DU JOUR (hors dossiers), rendez-vous du jour compris. */
@@ -490,6 +523,7 @@ export function actionsDuJour(s: SourcesDuJour): Action[] {
     ...actionsDeLAttente(s),
     ...actionsDEnsuite(s),
     ...devisHorsDemande(s),
+    ...actionsASuggerer(s),
     ...rendezVousDuJour(s),
   ];
 }
@@ -518,6 +552,8 @@ export function selonLesAcces(liste: readonly Action[], o: { voitLesPrix: boolea
       x = { ...a, geste: { libelle: 'Voir le rendez-vous', vers: VERS.rendezVous(id) } };
     }
     if (!o.peut(cheminDe(x.geste.vers))) continue;
+    /* Suggérer pose un rendez-vous : le geste suit aussi l'accès au Calendrier. */
+    if (x.cle.startsWith('suggerer:') && !o.peut('/calendrier')) continue;
     out.push(x);
   }
   return out;

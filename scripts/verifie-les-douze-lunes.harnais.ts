@@ -643,6 +643,8 @@ const regles: Regle[] = [
         'rappel-se-tait': { fichier: 'src/shared/heures-des-rappels-pur.ts', extrait: (s) => entre(s, 'rappel-se-tait') },
         /* Le rendez-vous suggéré (15 novembre 2026) : la marque, la proposition et la relance, recopiées dans confirmation-rdv et rappels-j1. */
         'rendez-vous-suggere': { fichier: 'src/shared/rendez-vous-suggere-pur.ts', extrait: (s) => entre(s, 'rendez-vous-suggere') },
+        /* Suggérer un rendez-vous (2 décembre 2026) : la suggestion à froid, son modèle proposition_retour et le choix du modèle, recopiés dans confirmation-rdv. */
+        'suggestion-a-froid': { fichier: 'src/shared/suggerer-un-rendez-vous-pur.ts', extrait: (s) => entre(s, 'suggestion-a-froid') },
         /* Le plan après la réservation (1er décembre 2026) : la règle du plan qui suit la confirmation d'une nouvelle cliente, recopiée dans confirmation-rdv. */
         'plan-apres-la-reservation': { fichier: 'src/shared/plan-apres-la-reservation-pur.ts', extrait: (s) => entre(s, 'plan-apres-la-reservation') },
         /* Un rendez-vous pris ou une séance faite (17 novembre 2026) : la règle des autres portes, recopiée dans whatsapp-automate (l'avis sur photo) et diagnostic-locks (le diagnostic photo de Ma Couronne). */

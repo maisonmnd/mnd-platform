@@ -331,7 +331,7 @@ function etatCourt(e: EtatDuLundi, retour: Retour | null, currency: string, acti
   }
   if (e.etat === 'injoignable') return 'Pas joignable';
   if (e.etat === 'plus-tard') return e.geste.quoi === 'plus-tard' ? `Plus tard · ${dateCourte(e.geste.jusquau)}` : 'Plus tard';
-  if (e.etat === 'a-repris') return `Revenue seule · ${dateCourte(e.date)}`;
+  if (e.etat === 'a-repris') return e.suggere ? `Suggestion posée · ${dateCourte(e.date)}` : `Revenue seule · ${dateCourte(e.date)}`;
   if (e.etat === 'tue') return 'En attente';
   return '';
 }
@@ -348,7 +348,11 @@ function etatLong(e: EtatDuLundi, retour: Retour | null, currency: string): stri
   }
   if (e.etat === 'injoignable') return `Pas joignable, noté le ${dateCourte(momentDuSalon(Date.parse(e.geste.le)).jour)}${e.geste.par ? ` par ${e.geste.par}` : ''}. Elle peut revenir dans une liste dans quatre semaines.`;
   if (e.etat === 'plus-tard') return `Plus tard : hors des listes jusqu’au ${e.geste.quoi === 'plus-tard' ? dateCourte(e.geste.jusquau) : ''}.`;
-  if (e.etat === 'a-repris') return `Elle a repris rendez-vous d’elle-même, pour le ${dateCourte(e.date)} : rien à envoyer.`;
+  if (e.etat === 'a-repris') {
+    return e.suggere
+      ? `La Maison lui a suggéré un rendez-vous, le ${dateCourte(e.date)} : rien à envoyer d’ici.`
+      : `Elle a repris rendez-vous d’elle-même, pour le ${dateCourte(e.date)} : rien à envoyer.`;
+  }
   if (e.etat === 'tue') return `${e.dit} Rien ne part pour l’instant.`;
   return '';
 }

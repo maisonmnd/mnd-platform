@@ -249,6 +249,8 @@ export const VERS = {
   rendezVous: (rdvId: string) => `/calendrier${q({ rdv: rdvId })}`,
   nouveauRendezVous: (clientId?: string, serviceIds?: string[], dossierId?: string) =>
     `/calendrier${q({ nouveau: '1', client: clientId, services: serviceIds?.join(','), dossier: dossierId })}`,
+  /** Suggérer un rendez-vous (2 décembre 2026) : sa fiche, la carte ouverte. */
+  suggerer: (clientId: string) => `/customers${q({ id: clientId, suggerer: '1' })}`,
   /** Lot 4 : un devis à préparer pour une demande, un devis à ouvrir. */
   nouveauDevis: (clientId?: string, dossierId?: string) => `/factures${q({ nouveau: 'devis', client: clientId, dossier: dossierId })}`,
   devis: (devisId: string) => `/factures${q({ id: devisId })}`,

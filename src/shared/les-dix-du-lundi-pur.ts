@@ -530,7 +530,8 @@ export function pourquoiElle(f: FicheDeGerard | undefined, l: Pick<LigneDuLundi,
 export type EtatDuLundi =
   | { etat: 'a-faire'; situation: Situation }
   | { etat: 'envoye' | 'injoignable' | 'plus-tard'; geste: GesteDuLundi }
-  | { etat: 'a-repris'; date: string }
+  /** `suggere` (2 décembre 2026) : ce rendez-vous est une suggestion de la Maison, pas une reprise d'elle-même. */
+  | { etat: 'a-repris'; date: string; suggere?: true }
   | { etat: 'tue'; raison: RaisonHors | 'repondre' | 'facture' | 'sans-fiche'; dit: string };
 
 /** CE QUE LA LIGNE MONTRE : son geste, sinon son rendez-vous repris seule,
@@ -540,6 +541,9 @@ export function etatDeLaLigne(l: LigneDuLundi, f: FicheDeGerard | undefined, o: 
   if (l.geste) return { etat: l.geste.quoi, geste: l.geste };
   if (!f || f.archivee) return { etat: 'tue', raison: 'sans-fiche', dit: 'Sa fiche n’est plus là.' };
   const r = prochainRdv(f, o.aujourdhui);
+  /* UNE SEULE VOIX (2 décembre 2026) : une suggestion posée depuis sa fiche ou
+     Aujourd'hui tait aussi la ligne ; elle se dit « suggestion », pas « revenue seule ». */
+  if (r?.suggere) return { etat: 'a-repris', date: r.date, suggere: true };
   if (r) return { etat: 'a-repris', date: r.date };
   const tait = cequiLaTait(f, l.motif, o);
   if (tait) {

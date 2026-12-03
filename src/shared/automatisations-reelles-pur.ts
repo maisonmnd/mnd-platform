@@ -52,7 +52,8 @@ export const AUTOMATISATIONS_REELLES: readonly AutomatisationReelle[] = [
   { id: 'confirmation', groupe: 'avant', quand: 'Un rendez-vous passe « confirmé »', quoi: 'Confirmation WhatsApp, et notification avec l’itinéraire', modeles: ['confirmation_rdv'], types: ['confirmation'], allumage: 'toujours' },
   { id: 'rappel-j1', groupe: 'avant', quand: 'La veille du rendez-vous, 18 h et 19 h', quoi: 'Rappel WhatsApp, et SMS quand il est posé', modeles: ['rappel_rdv'], types: ['rappel-j1'], allumage: 'toujours' },
   /* LE RENDEZ-VOUS SUGGÉRÉ (15 novembre 2026) : la proposition en fermant « C'est réglé », puis sa relance. */
-  { id: 'proposition', groupe: 'avant', quand: 'En fermant « C’est réglé » sur une date suggérée', quoi: 'Le prochain rituel proposé, deux boutons', modeles: ['proposition_rituel'], types: ['proposition'], allumage: 'avec-son-modele' },
+  /* Suggérer un rendez-vous (2 décembre 2026) : la même ligne `proposition`, à froid, par son modèle à elle. */
+  { id: 'proposition', groupe: 'avant', quand: 'En fermant « C’est réglé » sur une date suggérée, ou « Suggérer un rendez-vous » (fiche, Aujourd’hui)', quoi: 'Le prochain rituel proposé, deux boutons', modeles: ['proposition_rituel', 'proposition_retour'], types: ['proposition'], allumage: 'avec-son-modele' },
   { id: 'reprise-j3', groupe: 'avant', quand: '3 jours avant une suggestion sans réponse', quoi: 'La proposition relancée, deux boutons', modeles: ['reprise_proposee'], types: ['reprise-j3'], allumage: 'avec-son-modele' },
   /* L'ÉQUIPE DU MATIN (21 novembre 2026, `equipe-du-matin`) : la journée à l'équipe à 6 h ; rien avant
      11 h un jour qui ouvre à 8 h, « À 9 h » ou « À 10 h » à la direction, et l'heure d'arrivée à l'équipe. */

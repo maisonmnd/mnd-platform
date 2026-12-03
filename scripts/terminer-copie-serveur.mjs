@@ -115,6 +115,10 @@ export const COPIES = [
     'supabase/functions/whatsapp-webhook/index.ts',
   ] },
   { bloc: 'equipe-du-matin', source: 'src/shared/equipe-du-matin-pur.ts', cibles: ['supabase/functions/equipe-du-matin/index.ts'] },
+  /* Suggérer un rendez-vous (2 décembre 2026) : la suggestion à froid, son
+     modèle `proposition_retour`, ses variables et ses boutons, et le choix du
+     modèle (jamais `proposition_rituel` à froid), dans confirmation-rdv. */
+  { bloc: 'suggestion-a-froid', source: 'src/shared/suggerer-un-rendez-vous-pur.ts', cibles: ['supabase/functions/confirmation-rdv/index.ts'] },
 ];
 
 const lf = (s) => s.replace(/\r\n/g, '\n');

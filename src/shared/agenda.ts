@@ -373,6 +373,11 @@ export type Appointment = {
       confirme » ou par le comptoir (« Elle a dit oui »). Le statut reste
       « confirmé » : la place est tenue. Absent : tout ce qui précède. */
   suggereLe?: string;
+  /** SUGGÉRÉ À FROID — 2 décembre 2026 (`shared/suggerer-un-rendez-vous-pur.ts`) :
+      posé depuis la fiche ou Aujourd'hui, sans séance. confirmation-rdv lui
+      envoie `proposition_retour` (« votre dernier rituel date de … »), JAMAIS
+      `proposition_rituel` (« merci pour votre visite »). */
+  suggereAFroid?: boolean;
   /** LE RENDEZ-VOUS EN ATTENTE (17 novembre 2026, rendez-vous-en-attente-pur) :
       né d'une porte en ligne, la place est tenue jusqu'à cette échéance sans
       son oui (ni son acompte) ; passée, la base la libère (`placeLibereeLe`,

@@ -108,6 +108,16 @@ import { laClienteRepond, numeroVoile, rechercheEnCours } from '../../../../shar
 import { useActions } from '../../prochaine-action/useActions';
 import { useDossiers } from '../../prochaine-action/useDossiers';
 import { useDeclareLeContexte } from '../../prochaine-action/contexte-de-l-ecran';
+import { useTablesDeLaSuggestion } from '../../prochaine-action/useActions';
+import { FenetreDeLaSuggestion } from '../vente/SonProchainRituel';
+import { peutRecevoirUneSuggestion, voixDesDixDuLundi } from '../../../../shared/suggerer-un-rendez-vous-pur';
+import { numerosEnStopDe } from '../../../../shared/peut-on-lui-ecrire-pur';
+import { derniersMessagesHorsService, type EnvoiCompte } from '../../../../shared/dernier-message-pur';
+import { useLesDixDuLundi } from '../../../../shared/les-dix-du-lundi';
+import { documentDuLundiLu } from '../../../../shared/les-dix-du-lundi-pur';
+import { useEnvois } from '../equipe/data';
+import { useClients as useLeRegistre } from '../../../../shared/clients';
+import { peutVoir } from '../index';
 import { Section, useSectionsOuvertes, type CleDeSection } from './fiche/Section';
 import { SonHistoire } from './fiche/SonHistoire';
 import { DemandesOuvertes } from './fiche/DemandesOuvertes';
@@ -2483,6 +2493,39 @@ function Customer360({
     suite.delete('note');
     setParamsDeLaFiche(suite, { replace: true });
   }, [paramsDeLaFiche, setParamsDeLaFiche]);
+  /* ══ SUGGÉRER UN RENDEZ-VOUS — 2 décembre 2026 ══════════════════════════
+     Le cinquième geste : la carte « Son prochain rituel » depuis aujourd'hui
+     (`FenetreDeLaSuggestion`). Il suit l'accès au Calendrier (il pose un
+     rendez-vous) ; grisé, une ligne dit pourquoi (`peutRecevoirUneSuggestion`).
+     `&suggerer=1` (le geste d'Aujourd'hui) l'ouvre, une fois tout descendu. */
+  const monProfilDeLaFiche = useMonProfil();
+  const [accesDeLaFiche] = useStore(staffAccessStore);
+  const voitLeCalendrier = peutVoir(monProfilDeLaFiche?.role, '/calendrier', accesDeLaFiche[monProfilDeLaFiche?.user_id ?? ''] ?? {});
+  const [leRegistre] = useLeRegistre();
+  const [envoisDeLaFiche] = useEnvois();
+  const [dixDuLundiBrut] = useLesDixDuLundi();
+  const suggestionPrete = useTablesDeLaSuggestion();
+  const [suggerer, setSuggerer] = useState(false);
+  const jourDuSalonDeLaFiche = momentDuSalon().jour;
+  const verdictDeLaSuggestion = useMemo(() => peutRecevoirUneSuggestion({
+    fiche: client,
+    rdvs: appts.filter((a) => a.clientId === client.id),
+    aujourdhui: jourDuSalonDeLaFiche,
+    numerosEnStop: numerosEnStopDe(leRegistre),
+    dernierMessage: derniersMessagesHorsService((envoisDeLaFiche as unknown as EnvoiCompte[]).filter((e) => e.clientId === client.id)).get(client.id) ?? null,
+    voixDuLundi: voixDesDixDuLundi(documentDuLundiLu(dixDuLundiBrut), branch.id, jourDuSalonDeLaFiche).get(client.id) ?? null,
+    depuis: 'fiche',
+  }), [client, appts, jourDuSalonDeLaFiche, leRegistre, envoisDeLaFiche, dixDuLundiBrut, branch.id]);
+  const peutSuggerer = suggestionPrete && voitLeCalendrier && verdictDeLaSuggestion.oui;
+  useEffect(() => {
+    if (paramsDeLaFiche.get('suggerer') !== '1' || !suggestionPrete) return;
+    const suite = new URLSearchParams(paramsDeLaFiche);
+    suite.delete('suggerer');
+    setParamsDeLaFiche(suite, { replace: true });
+    if (!voitLeCalendrier) return;
+    if (verdictDeLaSuggestion.oui) setSuggerer(true);
+    else toast(verdictDeLaSuggestion.dit);
+  }, [paramsDeLaFiche, setParamsDeLaFiche, suggestionPrete, voitLeCalendrier, verdictDeLaSuggestion]);
   const reprendsLaNote = (id: string) => {
     const n = notesTete.find((x) => x.id === id);
     if (!n || n.auteurMail.trim().toLowerCase() !== monMailFiche) return;
@@ -3406,11 +3449,16 @@ function Customer360({
               )}
             </div>
           )}
-          {/* LES QUATRE GESTES (maquette) : le rendez-vous s'ouvre prérempli
-              comme le « + RDV » d'hier, la demande naît avec sa cliente, la
-              note s'écrit ici, la conversation s'ouvre dans le Trône. */}
+          {/* LES CINQ GESTES (maquette ; le cinquième, « Suggérer un
+              rendez-vous », le 2 décembre 2026) : le rendez-vous s'ouvre
+              prérempli comme le « + RDV » d'hier, la suggestion part de sa
+              dernière venue, la demande naît avec sa cliente, la note s'écrit
+              ici, la conversation s'ouvre dans le Trône. */}
           <div className="trv-lafiche-gestes">
             <Button variant="copper" size="sm" onClick={() => setBookOpen(true)}>Prendre un rendez-vous</Button>
+            {voitLeCalendrier && (
+              <Button variant="ghost" size="sm" disabled={!peutSuggerer} title={suggestionPrete && !verdictDeLaSuggestion.oui ? verdictDeLaSuggestion.dit : undefined} onClick={() => setSuggerer(true)}>Suggérer un rendez-vous</Button>
+            )}
             <Button variant="ghost" size="sm" onClick={() => navigate(VERS.nouvelleDemande(client.id))}>Créer une demande</Button>
             <Button variant="ghost" size="sm" aria-expanded={composeur} onClick={() => { setNoteEditee(null); setComposeur((v) => !v); }}>Ajouter une note</Button>
             {client.phone && phoneDigits ? (
@@ -3419,6 +3467,10 @@ function Customer360({
               <Button variant="ghost" size="sm" title="Ajoutez un numéro dans son profil" onClick={() => { ouvrePanneau('joindre'); ouvreEtVa('profil', 'c360-phone'); }}>Ouvrir la conversation</Button>
             )}
           </div>
+          {/* Le geste grisé dit pourquoi, en une ligne : « Déjà un rendez-vous le 9 déc. », « Jamais venue… ». */}
+          {voitLeCalendrier && suggestionPrete && !verdictDeLaSuggestion.oui && (
+            <p className="trv-lafiche-gestes__pourquoi" data-suggestion={verdictDeLaSuggestion.raison}>{verdictDeLaSuggestion.dit}</p>
+          )}
           {/* LA NOTE S'ÉCRIT AU MÊME ENDROIT, et se reprend d'ici : la règle du
               Fil (on ne touche qu'à ce qu'on a écrit soi-même) ne bouge pas. */}
           {composeur && (
@@ -6109,6 +6161,7 @@ function Customer360({
           />
         )}
       {bookOpen && <RdvModal onClose={() => setBookOpen(false)} initial={{ clientId: client.id }} title={`Rendez-vous · ${client.name.split(' ')[0]}.`} />}
+      {suggerer && <FenetreDeLaSuggestion clientId={client.id} onClose={() => setSuggerer(false)} />}
       {liensOuverts && (
         <LiensAEnvoyer
           appel={appelDuLien === 'Madame, Monsieur' ? '' : appelDuLien}

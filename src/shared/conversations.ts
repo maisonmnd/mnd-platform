@@ -882,6 +882,10 @@ export const CATEGORIE_DES_MODELES: Readonly<Record<string, 'utilitaire' | 'mark
      la fenêtre, elle, est approuvée Utilitaire (ID 1137098799075487). */
   reprise_proposee: 'marketing',
   proposition_rituel: 'utilitaire',
+  /* SUGGÉRER UN RENDEZ-VOUS (2 décembre 2026) : la proposition à froid, à
+     déposer en MARKETING (elle sollicite une cliente qui n'a rien demandé,
+     comme `reprise_proposee`, refusée en Utilitaire). */
+  proposition_retour: 'marketing',
   avis_google: 'marketing',
   vos_etoiles: 'marketing',
   vos_etoiles_rappel: 'marketing',

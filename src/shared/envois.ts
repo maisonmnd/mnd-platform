@@ -327,6 +327,7 @@ const MODELE_DIT: Record<string, string> = {
   confirmation_rdv: 'confirmation',
   reprise_proposee: 'relance de la proposition',
   proposition_rituel: 'proposition du prochain rituel',
+  proposition_retour: 'proposition de retour',
   demande_recue: 'accusé de demande',
   avis_google: 'demande d’avis',
   vos_etoiles: 'demande d’étoiles',

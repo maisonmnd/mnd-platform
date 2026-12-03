@@ -4172,6 +4172,8 @@ label.trc-foyer--lier { justify-content: flex-start; cursor: pointer; }
 .trv-lafiche-ident__sous { font-size: 13px; color: var(--ink-soft); font-variant-numeric: tabular-nums; }
 .trv-lafiche-marques { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; }
 .trv-lafiche-gestes { display: flex; flex-wrap: wrap; gap: 8px; }
+/* Suggérer un rendez-vous (2 décembre 2026) : pourquoi le geste est grisé, en une ligne. */
+.trv-lafiche-gestes__pourquoi { margin: -2px 0 0; font-size: 12.5px; color: var(--ink-soft); }
 .trv-lafiche-note { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; animation: mnd-rise var(--dur-base) var(--ease-soft); }
 .trv-lafiche-note .mnd-input { flex: 1 1 220px; min-width: 0; padding: 8px 11px; font-size: 14px; }
 .trv-lafiche-liens .trc-cover-acts { margin-top: 0; gap: 6px; }

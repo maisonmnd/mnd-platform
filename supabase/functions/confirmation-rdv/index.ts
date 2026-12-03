@@ -94,6 +94,8 @@ type Rdv = {
   /** LE RENDEZ-VOUS SUGGÉRÉ (15 novembre 2026) : posé par la Maison, en attente de son oui. */
   suggereLe?: string;
   confirmeeParLaClienteLe?: string;
+  /** SUGGÉRÉ À FROID (2 décembre 2026) : posé depuis la fiche ou Aujourd'hui, sans séance ; le modèle `proposition_retour`. */
+  suggereAFroid?: boolean;
   serviceIds?: string[];
   /** LE RENDEZ-VOUS EN ATTENTE (17 novembre 2026) : né d'une porte en ligne, son échéance, son acompte. */
   attenduJusquAu?: string;
@@ -496,6 +498,100 @@ export function composantsDeLaProposition(o: { appel: string; quand: string; ges
 }
 /* ⟨/rendez-vous-suggere⟩ */
 
+/* SUGGÉRER UN RENDEZ-VOUS — 2 décembre 2026. Bloc RECOPIÉ tel quel de
+   `src/shared/suggerer-un-rendez-vous-pur.ts` (ses choix y sont écrits) par
+   `node scripts/terminer-copie-serveur.mjs` ; `verifie-les-douze-lunes`
+   confronte la copie. NE RIEN RETOUCHER ENTRE LES REPÈRES. */
+/* ⟨suggestion-a-froid⟩ */
+/** Le modèle Meta de la suggestion à froid, et le secret qui le nomme. */
+export const MODELE_DU_RETOUR = 'proposition_retour';
+export const SECRET_DU_RETOUR = 'WA_TEMPLATE_RETOUR';
+
+/** Les jours entre deux dates (AAAA-MM-JJ), à midi : jamais coupés par l'heure. */
+const joursEntreLesDates = (depuis: string, jusqua: string): number => {
+  const a = Date.parse(`${String(depuis).slice(0, 10)}T12:00:00Z`);
+  const b = Date.parse(`${String(jusqua).slice(0, 10)}T12:00:00Z`);
+  return Number.isFinite(a) && Number.isFinite(b) ? Math.round((b - a) / 86_400_000) : NaN;
+};
+
+/** {{2}} : DEPUIS QUAND, AVEC SON UNITÉ. « 3 jours », « 1 semaine »,
+    « 8 semaines » (semaines pleines, jusqu'à douze), « 3 mois » au-delà de
+    douze semaines (au mois le plus proche, jamais moins de trois), « 1 an ».
+    `null` : pas de dernière venue lisible, ou venue aujourd'hui (rien de
+    « froid » à dire). */
+export function derniereVenueDite(derniereIso: string | null | undefined, aujourdhui: string): string | null {
+  if (!derniereIso || !/^\d{4}-\d{2}-\d{2}/.test(derniereIso)) return null;
+  const j = joursEntreLesDates(derniereIso, aujourdhui);
+  if (!Number.isFinite(j) || j < 1) return null;
+  if (j < 7) return j === 1 ? '1 jour' : `${j} jours`;
+  if (j <= 84) {
+    const s = Math.floor(j / 7);
+    return s === 1 ? '1 semaine' : `${s} semaines`;
+  }
+  if (j < 365) return `${Math.max(3, Math.round(j / 30.4375))} mois`;
+  const ans = Math.floor(j / 365);
+  return ans === 1 ? '1 an' : `${ans} ans`;
+}
+
+/** La proposition à froid, mot pour mot le corps déposé chez Meta. */
+export function texteDuRetour(o: { appel: string; depuis: string; quand: string; gestes: string }): string {
+  return `Bonjour ${o.appel}, votre dernier rituel à la Maison MND date de ${o.depuis}. Pour garder le rythme de vos locks, nous vous proposons le ${o.quand} : ${o.gestes}. Cette date vous convient-elle ?`;
+}
+
+/** Les quatre variables et les deux boutons, dans cet ordre : « Je confirme »
+    et « Un autre moment » rapportent au webhook les MÊMES charges que la
+    proposition d'après la séance (REPRISE_OK / REPRISE_AUTRE) : il les lit
+    déjà, rien n'y change. */
+export function composantsDuRetour(o: { appel: string; depuis: string; quand: string; gestes: string; apptId: string }): unknown[] {
+  return [
+    { type: 'body', parameters: [{ type: 'text', text: o.appel }, { type: 'text', text: o.depuis }, { type: 'text', text: o.quand }, { type: 'text', text: o.gestes }] },
+    { type: 'button', sub_type: 'quick_reply', index: '0', parameters: [{ type: 'payload', payload: `REPRISE_OK:${o.apptId}` }] },
+    { type: 'button', sub_type: 'quick_reply', index: '1', parameters: [{ type: 'payload', payload: `REPRISE_AUTRE:${o.apptId}` }] },
+  ];
+}
+
+/** Une suggestion à froid : posée depuis la fiche ou Aujourd'hui, sans séance. */
+export const estUneSuggestionAFroid = (a: { suggereAFroid?: unknown } | null | undefined): boolean => !!a && a.suggereAFroid === true;
+
+/** SA DERNIÈRE VENUE HONORÉE, aujourd'hui compris, par fiche (AAAA-MM-JJ). */
+export function dernieresVenuesDe(rdvs: readonly ({ clientId?: unknown; date?: unknown; status?: unknown } | null | undefined)[], aujourdhui: string): Map<string, string> {
+  const out = new Map<string, string>();
+  for (const a of rdvs) {
+    if (!a || a.status !== 'honoré' || typeof a.clientId !== 'string' || !a.clientId) continue;
+    const d = typeof a.date === 'string' ? a.date.slice(0, 10) : '';
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(d) || d > aujourdhui) continue;
+    const avant = out.get(a.clientId);
+    if (!avant || d > avant) out.set(a.clientId, d);
+  }
+  return out;
+}
+
+/** QUEL MODÈLE POUR LA PROPOSITION D'UNE SUGGESTION. À froid : le retour
+    seul, son secret posé et sa dernière venue lisible, JAMAIS le modèle
+    d'après la séance. Sinon : celui d'après la séance, comme le 15 novembre. */
+export type ModeleDeLaProposition =
+  | { part: true; modele: string; aFroid: boolean; depuis?: string }
+  | { part: false; aFroid: boolean; pourquoi: 'sans-modele' | 'sans-derniere-venue' };
+export function leModeleDeLaProposition(
+  a: { suggereAFroid?: unknown } | null | undefined,
+  o: { rituel: string; retour: string; derniereVenue?: string | null; aujourdhui: string },
+): ModeleDeLaProposition {
+  if (!estUneSuggestionAFroid(a)) return o.rituel ? { part: true, modele: o.rituel, aFroid: false } : { part: false, aFroid: false, pourquoi: 'sans-modele' };
+  const depuis = derniereVenueDite(o.derniereVenue, o.aujourdhui);
+  if (!depuis) return { part: false, aFroid: true, pourquoi: 'sans-derniere-venue' };
+  if (!o.retour) return { part: false, aFroid: true, pourquoi: 'sans-modele' };
+  return { part: true, modele: o.retour, aFroid: true, depuis };
+}
+
+/** Le détail de la ligne « écarté » d'une suggestion à froid restée sans
+    WhatsApp : la Maison voit pourquoi, la ligne ne se retente pas. */
+export function detailDuRetourTu(pourquoi: 'sans-modele' | 'sans-derniere-venue'): string {
+  return pourquoi === 'sans-modele'
+    ? 'suggestion à froid : le modèle proposition_retour n’est pas encore approuvé chez Meta (secret WA_TEMPLATE_RETOUR absent), rien ne part sur WhatsApp'
+    : 'suggestion à froid : sa dernière venue ne se dit pas (aucune venue honorée, ou venue aujourd’hui), rien ne part sur WhatsApp';
+}
+/* ⟨/suggestion-a-froid⟩ */
+
 /* ══ UN RENDEZ-VOUS POSÉ APRÈS SON HEURE NE SE DIT À PERSONNE — 13 sept. 2026 ══
    « Chaque fois que je pose un rendez-vous dans le passé, n'envoie aucun
    WhatsApp, aucun rappel, rien à la cliente par l'API » (Yéman).
@@ -567,7 +663,7 @@ const confirmationEstNeuve = (
 /** La version de ce fichier, rendue dans chaque réponse : dire ce qui tourne
     vraiment évite de chercher une panne dans un fichier qui n'est pas celui
     qu'on croit déployé. */
-const VERSION = '2026-12-01-b · un STOP qui tient sa promesse (audit A9) : la proposition du prochain rituel (WhatsApp et notification) ne part plus à qui a dit STOP (sa fiche ou son numéro), ni à une fiche archivée : écrite telle qu’elle partirait, mais « écarté », la raison dite (peutOnLuiEcrire), en salle comme quand le facteur se tait ; la confirmation, un service, part comme avant ; 2026-12-01-a · le plan après la confirmation : une nouvelle cliente (aucune venue) reçoit le plan pour venir juste après sa confirmation, une fois par numéro (plan-<numéro>), fenêtre ouverte par l’image et le lien, sinon par le modèle plan_pour_venir (WA_TEMPLATE_PLAN) ; 2026-11-25-a · les prestations en clair dans proposition_rituel ;2026-11-18-b · la règle de l’attente recopiée du dépôt (une place dont l’heure est venue, ou dont le comptoir a noté le oui, ne se libère pas ; « Je confirme » écrit pour toutes ses places) ; le balayage ne change pas · 2026-11-18-a · le rendez-vous en attente : une place tenue depuis le site, tant qu’elle attend son oui ou son acompte, ne reçoit ni proposition ni confirmation ; elle les reçoit ferme · 2026-11-15-b · la proposition finit par « Cette date vous convient-elle ? », comme le modèle approuvé chez Meta · 2026-11-15-a · le rendez-vous suggéré : un rendez-vous posé « Suggéré par la Maison » reçoit la proposition (modèle proposition_rituel, WA_TEMPLATE_PROPOSITION, « Je confirme » et « Un autre moment ») à la place de la confirmation, une seule fois ; sans le modèle, rien ne part sur WhatsApp · 2026-11-11-a · ce qui va partir : une confirmation arrêtée d’avance, ou d’un modèle en pause, ne part pas ; le modèle à liens en pause, l’ancien part à sa place ; un message par foyer, qui nomme chaque tête ; un périmé retenu par Opale ne se redépose pas';
+const VERSION = '2026-12-02-a · suggérer un rendez-vous : une suggestion à froid (suggereAFroid, posée depuis la fiche ou Aujourd’hui) reçoit le modèle proposition_retour (secret WA_TEMPLATE_RETOUR ; l’appel, depuis sa dernière venue honorée, le moment, les gestes ; les mêmes boutons REPRISE_OK et REPRISE_AUTRE), jamais proposition_rituel ; sans le secret, rien sur WhatsApp et la ligne conf-<rdv>-whatsapp le dit (« écarté ») ; 2026-12-01-b · un STOP qui tient sa promesse (audit A9) : la proposition du prochain rituel (WhatsApp et notification) ne part plus à qui a dit STOP (sa fiche ou son numéro), ni à une fiche archivée : écrite telle qu’elle partirait, mais « écarté », la raison dite (peutOnLuiEcrire), en salle comme quand le facteur se tait ; la confirmation, un service, part comme avant ; 2026-12-01-a · le plan après la confirmation : une nouvelle cliente (aucune venue) reçoit le plan pour venir juste après sa confirmation, une fois par numéro (plan-<numéro>), fenêtre ouverte par l’image et le lien, sinon par le modèle plan_pour_venir (WA_TEMPLATE_PLAN) ; 2026-11-25-a · les prestations en clair dans proposition_rituel ;2026-11-18-b · la règle de l’attente recopiée du dépôt (une place dont l’heure est venue, ou dont le comptoir a noté le oui, ne se libère pas ; « Je confirme » écrit pour toutes ses places) ; le balayage ne change pas · 2026-11-18-a · le rendez-vous en attente : une place tenue depuis le site, tant qu’elle attend son oui ou son acompte, ne reçoit ni proposition ni confirmation ; elle les reçoit ferme · 2026-11-15-b · la proposition finit par « Cette date vous convient-elle ? », comme le modèle approuvé chez Meta · 2026-11-15-a · le rendez-vous suggéré : un rendez-vous posé « Suggéré par la Maison » reçoit la proposition (modèle proposition_rituel, WA_TEMPLATE_PROPOSITION, « Je confirme » et « Un autre moment ») à la place de la confirmation, une seule fois ; sans le modèle, rien ne part sur WhatsApp · 2026-11-11-a · ce qui va partir : une confirmation arrêtée d’avance, ou d’un modèle en pause, ne part pas ; le modèle à liens en pause, l’ancien part à sa place ; un message par foyer, qui nomme chaque tête ; un périmé retenu par Opale ne se redépose pas';
 
 /* LE LIEN DU RENDEZ-VOUS — 3 novembre 2026. Bloc RECOPIÉ tel quel de
    `src/shared/lien-du-rdv-pur.ts` (ses choix y sont écrits) ;
@@ -2071,8 +2167,10 @@ Deno.serve(async (req) => {
   /* Une suggestion n'attend son WhatsApp que son modèle posé (15 novembre
      2026) : sans lui, elle ne compte pas dans la rafale à chaque passage. */
   const propositionPossible = !!(Deno.env.get('WA_TEMPLATE_PROPOSITION') ?? '').trim();
+  /* Une suggestion À FROID (2 décembre 2026) attend toujours sa ligne : le
+     retour qui part, ou « écarté » qui dit pourquoi rien ne part. */
   const aEnvoyer = rdvs.filter((a) => !deja.has(`conf-${a.id}-push`)
-    || (!!WA_TOKEN && !!WA_PHONE_ID && (!estSuggere(a) || propositionPossible) && !deja.has(`conf-${a.id}-whatsapp`)));
+    || (!!WA_TOKEN && !!WA_PHONE_ID && (!estSuggere(a) || propositionPossible || estUneSuggestionAFroid(a)) && !deja.has(`conf-${a.id}-whatsapp`)));
   if (aEnvoyer.length === 0) {
     return new Response(JSON.stringify({ version: VERSION, vus: rdvs.length, dejaDits: rdvs.length, push: 0, whatsapp: 0, ...(await lesPlans()) }), {
       headers: { 'content-type': 'application/json' },
@@ -2351,16 +2449,38 @@ Deno.serve(async (req) => {
         .map((r) => [r.id, nomEtEnClair(String(r.data?.name ?? '').split(' · ')[0], r.data?.enClair)]));
     }
   }
+  /* ══ SUGGÉRER UN RENDEZ-VOUS — 2 décembre 2026 ═══════════════════════════
+     Une suggestion À FROID (`suggereAFroid`, posée depuis la fiche ou
+     Aujourd'hui, sans séance) reçoit le modèle du retour (secret
+     WA_TEMPLATE_RETOUR) : {{2}} dit depuis quand, compté sur sa DERNIÈRE VENUE
+     HONORÉE, lue ici une fois pour toutes celles du passage. JAMAIS le modèle
+     d'après la séance (« merci pour votre visite »). Sans le secret (ou sans
+     dernière venue lisible), rien sur WhatsApp : la ligne le dit, « écarté ».
+     La lecture des venues échoue : ces suggestions attendent le passage
+     suivant, rien n'est écrit pour elles. */
+  const MODELE_RETOUR = (Deno.env.get(SECRET_DU_RETOUR) ?? '').trim();
+  const aFroidDuPassage = aProposer.filter((x) => estUneSuggestionAFroid(x));
+  let dernieresVenues: Map<string, string> | null = new Map();
+  if (aFroidDuPassage.length > 0) {
+    const { data: venues, error: errVenues } = await sb.from('appointments').select('data')
+      .in('data->>clientId', [...new Set(aFroidDuPassage.map((x) => x.clientId))]).eq('data->>status', 'honoré').limit(5000);
+    dernieresVenues = errVenues ? null : dernieresVenuesDe(((venues ?? []) as { data: Record<string, unknown> | null }[]).map((r) => r.data), aujourdhui);
+  }
   for (const a of aProposer) {
+    if (estUneSuggestionAFroid(a) && !dernieresVenues) continue;
+    const choix = leModeleDeLaProposition(a, { rituel: MODELE_PROPOSITION, retour: MODELE_RETOUR, derniereVenue: dernieresVenues?.get(a.clientId) ?? null, aujourdhui });
+    /* Le modèle qui part, ou '' : rien sur WhatsApp. */
+    const modele = choix.part ? choix.modele : '';
     const fiche = fiches.get(a.clientId);
     const appel = appelDe(fiche, a.clientName);
     const quand = `${jourEnClair(a.date)} à ${heureLisible(a.time)}`;
     const noms = (a.serviceIds ?? []).map((id) => nomsDesGestes.get(id) ?? '').filter(Boolean);
     const gestes = noms.length > 1 ? `${noms.slice(0, -1).join(', ')} et ${noms[noms.length - 1]}` : noms[0] || 'votre rituel';
-    const texte = texteDeLaProposition({ appel, quand, gestes });
-    const composants = composantsDeLaProposition({ appel, quand, gestes, apptId: a.id });
+    const depuis = choix.part && choix.aFroid ? choix.depuis ?? '' : '';
+    const texte = choix.aFroid ? texteDuRetour({ appel, depuis, quand, gestes }) : texteDeLaProposition({ appel, quand, gestes });
+    const composants = choix.aFroid ? composantsDuRetour({ appel, depuis, quand, gestes, apptId: a.id }) : composantsDeLaProposition({ appel, quand, gestes, apptId: a.id });
     const enSalle = salleOuverte;
-    const plus = { type: 'proposition', modele: MODELE_PROPOSITION || 'proposition_rituel' };
+    const plus = { type: 'proposition', modele: modele || (choix.aFroid ? MODELE_DU_RETOUR : 'proposition_rituel'), ...(choix.aFroid ? { aFroid: true } : {}) };
 
     /* ⓪ ELLE A DIT STOP (1er décembre 2026, audit A9) : ni notification ni
        WhatsApp ; chaque canal encore ouvert s'écrit « écarté », la raison dite. */
@@ -2368,7 +2488,12 @@ Deno.serve(async (req) => {
     if (!silence.oui) {
       const tue = ligneEcarteeParLeSilence(silence, new Date().toISOString());
       if (!deja.has(`conf-${a.id}-push`)) consigne('push', a, String(tue.statut), String(tue.detail ?? ''), undefined, undefined, { ...tue, type: 'proposition' });
-      if (MODELE_PROPOSITION && WA_TOKEN && WA_PHONE_ID && !deja.has(`conf-${a.id}-whatsapp`)) consigne('whatsapp', a, String(tue.statut), String(tue.detail ?? ''), undefined, undefined, { ...plus, ...tue });
+      if ((modele || choix.aFroid) && WA_TOKEN && WA_PHONE_ID && !deja.has(`conf-${a.id}-whatsapp`)) consigne('whatsapp', a, String(tue.statut), String(tue.detail ?? ''), undefined, undefined, { ...plus, ...tue });
+    }
+    /* ⓪ bis À FROID SANS SON MODÈLE (2 décembre 2026) : rien sur WhatsApp, la
+       ligne le dit (« écarté », jamais retentée) ; la notification part. */
+    if (silence.oui && choix.aFroid && !choix.part && WA_TOKEN && WA_PHONE_ID && !deja.has(`conf-${a.id}-whatsapp`)) {
+      consigne('whatsapp', a, 'écarté', detailDuRetourTu(choix.pourquoi), undefined, undefined, { ...plus, ecartePar: 'la Maison', ecarteLe: new Date().toISOString() });
     }
 
     /* ① PUSH — à celle qui a l'appli : la proposition, jamais « c'est confirmé ». */
@@ -2396,20 +2521,20 @@ Deno.serve(async (req) => {
     /* ② WHATSAPP — seulement son modèle approuvé et les clés Meta posées. */
     const telDeLaProposition = numeroIntl(telDuRdv(a, fiche));
     const tel = telDeLaProposition;
-    if (silence.oui && MODELE_PROPOSITION && WA_TOKEN && WA_PHONE_ID && !deja.has(`conf-${a.id}-whatsapp`)) {
+    if (silence.oui && modele && WA_TOKEN && WA_PHONE_ID && !deja.has(`conf-${a.id}-whatsapp`)) {
       if (!tel) {
         consigne('whatsapp', a, 'sans-numero', undefined, undefined, undefined, plus);
       } else {
         const dAvance = laPorteDAvance({
           id: `conf-${a.id}-whatsapp`, type: 'proposition', apptId: a.id,
-          colis: { genre: 'whatsapp', modele: MODELE_PROPOSITION, repli: null },
+          colis: { genre: 'whatsapp', modele: modele, repli: null },
         }, avanceDuDepot);
         if (dAvance && dAvance.verdict !== 'repli') {
           const retenue = ligneRetenueDAvance(dAvance, new Date().toISOString()) ?? {};
           consigne('whatsapp', a, String(retenue.statut), String(retenue.detail ?? ''), undefined, undefined, { ...plus, ...retenue });
         } else if (enSalle) {
           consigne('whatsapp', a, 'en-attente', undefined, undefined, undefined, {
-            ...depot(Date.now(), regles, { genre: 'whatsapp', numero: tel, modele: MODELE_PROPOSITION, parQui: 'Le Trône', texteAuFil: texte, composants }, appel),
+            ...depot(Date.now(), regles, { genre: 'whatsapp', numero: tel, modele: modele, parQui: 'Le Trône', texteAuFil: texte, composants }, appel),
             ...plus,
           });
           nDeposes++;
@@ -2422,14 +2547,14 @@ Deno.serve(async (req) => {
               headers: { 'content-type': 'application/json', authorization: `Bearer ${WA_TOKEN}` },
               body: JSON.stringify({
                 messaging_product: 'whatsapp', to: tel, type: 'template',
-                template: { name: MODELE_PROPOSITION, language: { code: 'fr' }, components: composants },
+                template: { name: modele, language: { code: 'fr' }, components: composants },
               }),
             });
             const rep = await r.json().catch(() => ({})) as { messages?: { id?: string }[]; error?: { code?: number; message?: string } };
             const waId = String(rep?.messages?.[0]?.id ?? '');
             if (r.ok) {
               consigne('whatsapp', a, 'envoyé', waId ? undefined : 'accepté sans identifiant Meta', waId || undefined, undefined, plus);
-              if (waId) consigneAuFil(a, tel, waId, texte, MODELE_PROPOSITION);
+              if (waId) consigneAuFil(a, tel, waId, texte, modele);
               nWa++;
               nPropositions++;
             } else {
@@ -2463,7 +2588,7 @@ Deno.serve(async (req) => {
      quand le journal vient de refuser une écriture. */
   const plansDuPassage = journalRefuse ? {} : await lesPlans();
   return new Response(
-    JSON.stringify({ version: VERSION, ...plansDuPassage, vus: rdvs.length, ecartes: candidats.length - rdvs.length, salle: salleOuverte, deposes: nDeposes, push: nPush, whatsapp: nWa, journal: nJournal, propositions: nPropositions, ...(MODELE_PROPOSITION ? { modeleProposition: MODELE_PROPOSITION } : {}), ...(journalRefuse ? { journalRefuse } : {}), modele: WA_TEMPLATE, ...(WA_TEMPLATE_LIENS ? { modeleLiens: WA_TEMPLATE_LIENS } : {}) }),
+    JSON.stringify({ version: VERSION, ...plansDuPassage, vus: rdvs.length, ecartes: candidats.length - rdvs.length, salle: salleOuverte, deposes: nDeposes, push: nPush, whatsapp: nWa, journal: nJournal, propositions: nPropositions, ...(MODELE_PROPOSITION ? { modeleProposition: MODELE_PROPOSITION } : {}), ...(MODELE_RETOUR ? { modeleRetour: MODELE_RETOUR } : {}), ...(journalRefuse ? { journalRefuse } : {}), modele: WA_TEMPLATE, ...(WA_TEMPLATE_LIENS ? { modeleLiens: WA_TEMPLATE_LIENS } : {}) }),
     { status: journalRefuse ? 500 : 200, headers: { 'content-type': 'application/json' } },
   );
 });
