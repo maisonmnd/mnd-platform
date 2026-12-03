@@ -16,7 +16,14 @@ import { useClient } from './lib';
    choix de récompenses) : le magasin des fiches, synchronisé, sous la RLS de
    sa propre ligne — aucune porte nouvelle. Source `couronne`, au jour du
    salon. Après le toucher, le merci de la Maison reste jusqu'à ce qu'elle
-   quitte l'accueil. */
+   quitte l'accueil.
+
+   3 DÉCEMBRE 2026 : « quand je tape sur Oui et que je recharge, ça me demande
+   toujours » (Yéman). Ce chemin envoie un `upsert`, et la règle d'INSERT de
+   la base (`cli_ins`, 0027) n'admettait que la fiche qu'une cliente se crée
+   elle-même : sur une fiche née au comptoir et rattachée à son compte, le
+   geste était refusé en silence et la question revenait. La migration 0285
+   ouvre l'INSERT à `mon_dossier()` ; rien ne change ici. */
 export function LesNouvellesDeLaMaison() {
   const client = useClient();
   const [repondu, setRepondu] = useState<boolean | null>(null);
