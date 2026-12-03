@@ -216,7 +216,7 @@ export type Invoice = {
       `invoiceTotal` connaît) ; ce champ garde de quoi le RETIRER sans toucher
       aux autres remises que la pièce porterait (famille, code, remise de la
       main). Absent = aucun geste. */
-  gesteDeLaMaison?: { xof?: number; mode?: 'xof' | 'pct'; dit?: number; quand?: string; par?: string };
+  gesteDeLaMaison?: { xof?: number; mode?: 'xof' | 'pct'; dit?: number; quand?: string; par?: string; demande?: string };
   /** Encaissé en devise étrangère. Trace de ce qui a été REÇU au comptoir ; le
       total de la facture reste en XOF, seule base de la maison.
       `rate` = 1 unité de `code` en XOF, au taux du jour saisi par le maître. */

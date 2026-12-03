@@ -34,7 +34,7 @@ import { factureAEnvoyer } from '../routes/clients/actions';
 
 type DeclarationAPreparer = {
   id: string; branch_id: string | null; rdv_id: string; etat: string; reserve_le: string | null;
-  piece_id: string | null; staff_id: string; data: { arrete?: { remiseXof?: number }; remisePct?: number } | null;
+  piece_id: string | null; staff_id: string; data: { arrete?: { remiseXof?: number }; remisePct?: number; accord?: { oui?: boolean } } | null;
 };
 
 /* LOT 3c (3 décembre 2026) : UNE REMISE CONFIRMÉE SUR WHATSAPP se pose ici,
@@ -99,13 +99,21 @@ export function useLesEncaissementsDeLEquipe(): void {
             if (prise !== true) return;
             const fraiche = invoicesStore.get().find((i) => i.id === piece.id) ?? piece;
             let neuve = fraiche;
-            /* Déjà posé (une reprise après une coupure) : on ne le pose pas deux fois. */
-            if (!fraiche.gesteDeLaMaison) {
+            /* Déjà posé (une reprise après une coupure) : on ne le pose pas deux fois.
+               LOT 3d : une seconde remise ACCORDÉE par la direction s'ajoute au geste
+               d'avant ; sa déclaration la marque (`demande`), pour ne la poser qu'une fois. */
+            const accordee = l.data?.accord?.oui === true;
+            const dejaPose = accordee ? fraiche.gesteDeLaMaison?.demande === l.id : !!fraiche.gesteDeLaMaison;
+            if (!dejaPose) {
               const pct = Math.round(Number(l.data?.remisePct) || 0);
+              const avant = accordee ? Math.max(0, Number(fraiche.gesteDeLaMaison?.xof) || 0) : 0;
               neuve = {
                 ...fraiche,
                 globalDiscountXof: (Number(fraiche.globalDiscountXof) || 0) + x,
-                gesteDeLaMaison: { xof: x, mode: pct > 0 ? 'pct' : 'xof', dit: pct > 0 ? pct : x, quand: new Date().toISOString(), par: l.staff_id },
+                gesteDeLaMaison: {
+                  xof: avant + x, mode: pct > 0 && avant === 0 ? 'pct' : 'xof', dit: pct > 0 && avant === 0 ? pct : avant + x,
+                  quand: new Date().toISOString(), par: l.staff_id, ...(accordee ? { demande: l.id } : {}),
+                },
               };
               invoicesStore.set((prev) => prev.map((i) => (i.id === neuve.id ? neuve : i)));
             }

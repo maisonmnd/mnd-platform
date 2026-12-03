@@ -20,6 +20,7 @@ import { momentDuSalon } from '../../../../shared/calendrier';
 import { heureEnClair } from '../../../../shared/cloture-du-jour-pur';
 import { dateDite } from '../../../../shared/ia-fiche-du-jour-pur';
 import { usePerle } from './perle-donnees';
+import { RemisesAAccorder } from './RemisesAAccorder';
 import './demander-a-perle.css';
 
 /* ══ DEMANDER À PERLE — 21 novembre 2026 ═════════════════════════════════
@@ -504,6 +505,8 @@ export default function DemanderAPerle() {
 
         <aside className="trp-perle__direct" aria-label="En direct">
           <h3>En direct</h3>
+          {/* LOT 3d : les remises hors règle que l'équipe demande sur WhatsApp, Accepter ou Refuser. */}
+          <RemisesAAccorder />
           {perle.lignes.map((l) => (
             <div key={l.cle} className="trp-perle__ligne">
               <b>{l.titre}</b>

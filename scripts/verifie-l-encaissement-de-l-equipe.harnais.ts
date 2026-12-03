@@ -35,6 +35,7 @@ import { arreteDeLaDeclaration, estUnChoixEnc, remiseDejaLaEnc, texteDeLaRemiseH
 import {
   COMPTES_MTN_DE_LA_MAISON_ENC, compteDuMoyenEnc, encaisseDuRdvEnc, idDuBoutonDuCompteEnc, lisLeBoutonDuCompteEnc, momoSuffitEnc, moyenDeLaDeclarationEnc,
   pourboireEtResteDuEnc, rdvAvecLeVersementEnc, referenceOuMotEnc, traceMomoEnc, verdictMtnEnc, versementDeLEquipeEnc, encaisseParLEquipeAvantDEffacer,
+  carteDeLaRemiseAAccorder, idDuBoutonDeLAccordEnc, lisLeBoutonDeLAccordEnc, partageAvecLAccordEnc,
 } from '../src/shared/encaissement-de-l-equipe-pur';
 import { estUnCompteMtnDeLaMaison, etatDuMtnNote, momoSuffit, traceMomoAEcrire, verdictDuServeur } from '../src/shared/reference-mtn-pur';
 import { partageALaPiece } from '../src/shared/une-seule-porte-pur';
@@ -292,7 +293,7 @@ const SQL = lit('supabase/migrations/0271_l_encaissement_de_l_equipe.sql');
   dit('I14 le recapitulatif part une fois (etat sous condition)', true, recap.includes("if (!(await avanceLEncWa(sb, id, l.etat, 'a-confirmer', data))) return { pris: true };")
     && recap.indexOf("avanceLEncWa(sb, id, l.etat, 'a-confirmer', data)") < recap.indexOf('montreLaDeclarationEncWa('));
   dit('I15 avancer sous condition', true, corpsDe('avanceLEncWa').includes(".eq('id', id).eq('etat', de).select('id');"));
-  dit('I16 le partage sur le reste lu par le poste', true, ((s) => s.includes('const reste = Math.max(0, Number(l.reste_vu_xof) || 0);') && s.includes('partageDeLaDeclaration({'))(FN.slice(FN.indexOf('function partageDeLaLigneEnc('), FN.indexOf('function partageDeLaLigneEnc(') + 700)));
+  dit('I16 le partage sur le reste lu par le poste', true, ((s) => s.includes('const reste = Math.max(0, Number(l.reste_vu_xof) || 0);') && s.includes('partageAvecLAccordEnc({'))(FN.slice(FN.indexOf('function partageDeLaLigneEnc('), FN.indexOf('function partageDeLaLigneEnc(') + 700)));
   const inscris = corpsDe('inscrisLEncaissementWa');
   const confirme = corpsDe('confirmeLEncaissementWa');
   dit('I17 Confirmer prend la declaration sous condition avant d ecrire', true, confirme.indexOf("avanceLEncWa(k.sb, l.id, 'a-confirmer', 'a-remettre'") > 0
@@ -310,7 +311,8 @@ const SQL = lit('supabase/migrations/0271_l_encaissement_de_l_equipe.sql');
   dit('I38 un choix d ecart, permis et sous condition', true, choisis.includes('if (!arreteDeLaDeclaration(p, choix)) return') && choisis.includes("avanceLEncWa(k.sb, l.id, 'a-confirmer', 'a-confirmer', data)"));
   const montre = corpsDe('montreLaDeclarationEncWa');
   dit('I39 le bouton Remise seulement quand elle est permise', true, montre.includes("...(p.remisePossible ? [{ id: idDuBoutonDeLEncaissement('remise', l.id), titre: 'Remise' }] : []),"));
-  dit('I40 une remise hors regle n inscrit rien (3d a venir)', true, montre.includes("if (p.cas === 'remise-a-la-direction') {") && montre.includes('texteDeLaRemiseHorsRegleEnc('));
+  dit('I40 une remise hors regle n inscrit rien : elle part a la direction (3d)', true, montre.includes("if (p.cas === 'remise-a-la-direction') {") && montre.includes('return await demandeLaRemiseALaDirectionWa(k, l, p);')
+    && !montre.slice(montre.indexOf("if (p.cas === 'remise-a-la-direction') {"), montre.indexOf('return await demandeLaRemiseALaDirectionWa(k, l, p);')).includes("'annule'"));
   dit('I41 le recapitulatif sait les remises deja la', true, recap.includes('const remiseDejaLa = await remiseDejaLaEncWa(sb, l);') && recap.includes('if (remiseDejaLa === null) return { pris: false };'));
   dit('I42 la version du lot 3c', true, /const VERSION = '2026-12-03-[e-z] · [^']*lot 3c/.test(FN));
   dit('I20 l honneur apres la ligne', true, inscris.indexOf('honoreLeRdvEncWa(') > inscris.indexOf(".from('tpe_especes').insert("));
@@ -332,7 +334,8 @@ const SQL = lit('supabase/migrations/0271_l_encaissement_de_l_equipe.sql');
   dit('I30 le poste dit la piece apres l avoir ecrite', true, POSTE.lastIndexOf("sb.rpc('prepare_l_encaissement'") > POSTE.indexOf('factureAEnvoyer(frais'));
   dit('I31 le poste n honore jamais', false, /honorAppointment|honoreSansEncaisser|status: 'honoré'/.test(POSTE));
   dit('I32 une piece liee autrement : aucune autre', true, POSTE.includes('if (aDejaSaPiece(a, invoicesStore.get())) { sansSuite.add(l.id); return; }'));
-  dit('I43 le poste pose la remise comme Offrir un geste, une fois, puis dit le reste', true, POSTE.includes('if (!fraiche.gesteDeLaMaison) {')
+  dit('I43 le poste pose la remise comme Offrir un geste, une fois, puis dit le reste', true, POSTE.includes('const dejaPose = accordee ? fraiche.gesteDeLaMaison?.demande === l.id : !!fraiche.gesteDeLaMaison;')
+    && POSTE.includes('if (!dejaPose) {')
     && POSTE.includes('globalDiscountXof: (Number(fraiche.globalDiscountXof) || 0) + x,') && POSTE.indexOf("sb.rpc('geste_pose_sur_l_encaissement'") > POSTE.indexOf('globalDiscountXof: (Number(fraiche'));
   dit('I33 le Trone monte le poste', true, lit('src/apps/trone/shell/Shell.tsx').includes('  useLesEncaissementsDeLEquipe();'));
   dit('I34 le bloc du TPE de poche n est pas touche', false, (() => { const t = lit('src/shared/tpe-de-poche-pur.ts'); return t.slice(0, t.indexOf('/* ⟨/tpe-de-poche⟩ */')).includes('whatsapp'); })());
@@ -461,6 +464,45 @@ const SQL = lit('supabase/migrations/0271_l_encaissement_de_l_equipe.sql');
   dit('M9 les deux fenetres « Supprimer ce rendez-vous » le disent', true,
     CARNET.includes("suite: [encaisseParLEquipeAvantDEffacer(a), aEteEncaisse(a) ? 'Son encaissement est annulé avec lui")
     && SHARED.includes("suite: [encaisseParLEquipeAvantDEffacer(appt), encaisse ? 'Son encaissement est annulé avec lui"));
+}
+
+/* ══ N. LOT 3d : UNE REMISE HORS REGLE PART A LA DIRECTION ═══════════════ */
+{
+  const idA = idDuBoutonDeLAccordEnc(true, 'enc-r1-x');
+  const idR = idDuBoutonDeLAccordEnc(false, 'enc-r1-x');
+  dit('N1 Accepter et Refuser, relus, jamais pris pour un autre bouton', [{ oui: true, id: 'enc-r1-x' }, { oui: false, id: 'enc-r1-x' }, null, null, null, null], [
+    lisLeBoutonDeLAccordEnc(idA), lisLeBoutonDeLAccordEnc(idR), lisLeBoutonDeLEncaissement(idA), lisLeBoutonDuCompteEnc(idR), lisLeBoutonDeLaPose(idA),
+    lisLeBoutonDeLAccordEnc(idDuBoutonDeLEncaissement('confirmer', 'enc-r1-x'))]);
+  const base = { resteXof: 20000, montantXof: 8000, pourboireXof: 0, remiseXof: 12000, remisePct: 0, remiseDejaLa: false };
+  dit('N2 accordee, la remise suit le chemin des autres ; refusee ou absente, la direction', ['remise-a-la-direction', 'juste', 'remise-a-la-direction', 'juste'], [
+    partageAvecLAccordEnc(base).cas, partageAvecLAccordEnc(base, { oui: true }).cas, partageAvecLAccordEnc(base, { oui: false }).cas,
+    partageAvecLAccordEnc({ ...base, remiseXof: 2000, montantXof: 18000, remiseDejaLa: true }, { oui: true }).cas]);
+  const carte = carteDeLaRemiseAAccorder({ id: 'enc-r1-x', reste_vu_xof: 20000, data: { parQui: 'Gérard', qui: 'Awa K.', heureRdv: '11:30', aAccorder: { remiseXof: 12000, plafondXof: 10000, pourquoi: 'plafond', demandeLe: '' } } });
+  dit('N3 la carte et la demande disent qui, combien, pourquoi', true, NB(carte.texte).includes('Gérard demande une remise de 12 000 F pour le rendez-vous de Awa K.') && NB(carte.texte).endsWith('plus de la moitié. L’accordez-vous ?'));
+  const corps = (nom: string): string => { const i = FN.indexOf(`async function ${nom}(`); return i < 0 ? '' : FN.slice(i, FN.indexOf('\n}\n', i)); };
+  const demande = corps('demandeLaRemiseALaDirectionWa');
+  dit('N4 la demande : une fois, sous condition, puis l equipe, la direction par WhatsApp fenetre ouverte ou par le modele, et l alerte', true,
+    demande.indexOf("avanceLEncWa(k.sb, l.id, 'a-confirmer', 'a-confirmer', { ...d, aAccorder })") > 0
+    && demande.indexOf("avanceLEncWa(k.sb, l.id, 'a-confirmer', 'a-confirmer', { ...d, aAccorder })") < demande.indexOf('texteRemiseDemandeeEnc(')
+    && demande.includes('if (await fenetreOuverteWa(k.sb, dir.numero, ms)) {') && demande.includes('} else if (modele) {')
+    && demande.includes("const modele = (Deno.env.get('WA_TEMPLATE_REMISE') ?? '').trim();")
+    && demande.includes("await alerteALaDirectionEncWa({ titre: 'Une remise à accorder', corps, url: '/trone/#/demander-a-perle' });"));
+  const accorde = corps('accordeLaRemiseWa');
+  dit('N5 la reponse : une fois, sous condition ; refusee, annulee ; accordee, le recapitulatif repart', true,
+    accorde.includes("if (!l || l === 'erreur' || l.etat !== 'a-confirmer' || !l.data?.aAccorder || l.data?.accord) return")
+    && accorde.includes("avanceLEncWa(sb, l.id, 'a-confirmer', oui ? 'a-confirmer' : 'annule', data)") && accorde.includes('await montreLaDeclarationEncWa(k, vue, partageDeLaLigneEnc(vue));'));
+  dit('N6 seule la direction repond : son numero (WhatsApp) ou est_direction (le Trone)', true,
+    corps('joueLeBoutonDeLAccordWa').includes('if (!direction.some((x) => x.teamId === c.qui.staffId)) {')
+    && FN.includes("const { data: estDir, error: errDir } = await commeAppelant.rpc('est_direction');")
+    && FN.includes("if (errDir || estDir !== true) return jsonCors({ ok: false, erreur: 'réservé à la direction' }, 403);")
+    && corps('laDemandeDeLEquipe').indexOf('lisLeBoutonDeLAccordEnc(id)') < corps('laDemandeDeLEquipe').indexOf('lisLeBoutonDuCompteEnc(id)'));
+  dit('N7 le partage de la ligne lit l accord', true, FN.includes('return partageAvecLAccordEnc({') && FN.includes('}, d.accord);'));
+  const CARTE = lit('src/apps/trone/routes/pilotage/RemisesAAccorder.tsx');
+  dit('N8 la carte du Trone : dans En direct, Accepter et Refuser par la porte de la direction', true,
+    lit('src/apps/trone/routes/pilotage/DemanderAPerle.tsx').includes('<RemisesAAccorder />')
+    && CARTE.includes("supabase.functions.invoke('whatsapp-automate', { body: { remiseAccord: { id, oui } } })")
+    && CARTE.includes(".eq('etat', 'a-confirmer').not('data->aAccorder', 'is', null).is('data->accord', null)"));
+  dit('N9 la version du lot 3d', true, /const VERSION = '2026-12-03-[g-z] · [^']*lot 3d/.test(FN));
 }
 
 /* ══ J. LA 0271 DANS PGLITE ═════════════════════════════════════════════ */

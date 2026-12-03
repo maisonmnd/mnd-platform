@@ -596,7 +596,61 @@ export const encaisseDuRdvEnc = (a: ArreteEnc, moyen: MoyenEnc, momo?: MomoEnc |
   ...(momo?.ref && !momo.aPointer ? { ref: momo.ref } : {}),
   ...(momo?.aPointer ? { aPointer: true } : {}),
 });
+
+/* ── LOT 3d : UNE REMISE HORS RÈGLE PART À LA DIRECTION (3 décembre 2026) ── *
+   Au-delà de 50 %, ou une seconde remise : la déclaration attend (`aAccorder`
+   sur la déclaration, toujours `a-confirmer`) ; la direction répond Accepter
+   ou Refuser, par WhatsApp si sa fenêtre de 24 h est ouverte (ou le modèle
+   `remise_a_accorder` une fois approuvé), sinon par la carte du Trône. Accordée,
+   la remise suit le chemin des autres : le récapitulatif à l'équipe, Confirmer,
+   le geste posé au Trône, puis l'inscription. */
+export type AccordEnc = { oui: boolean; par: string; le: string; canal: 'whatsapp' | 'trone' };
+export type AAccorderEnc = { remiseXof: number; plafondXof: number; pourquoi: 'plafond' | 'deja-une-remise'; demandeLe: string };
+/** « MND:EQ|A|<déclaration> » (Accepter), « MND:EQ|R|<déclaration> » (Refuser). */
+export const idDuBoutonDeLAccordEnc = (oui: boolean, id: string): string => `${PREFIXE_DE_LA_DEMANDE}${oui ? 'A' : 'R'}|${id}`;
+export function lisLeBoutonDeLAccordEnc(brut: unknown): { oui: boolean; id: string } | null {
+  const s = String(brut ?? '');
+  if (!s.startsWith(PREFIXE_DE_LA_DEMANDE) || s.length > 256) return null;
+  const p = s.slice(PREFIXE_DE_LA_DEMANDE.length).split('|');
+  if (p.length !== 2 || (p[0] !== 'A' && p[0] !== 'R') || !ID_DE_L_ENC.test(p[1])) return null;
+  return { oui: p[0] === 'A', id: p[1] };
+}
+/** LE PARTAGE, une remise accordée par la direction : ni le plafond de 50 %, ni « une seule remise ». */
+export function partageAvecLAccordEnc(o: Parameters<typeof partageDeLaDeclaration>[0], accord?: unknown): PartageEnc {
+  const oui = !!accord && typeof accord === 'object' && (accord as { oui?: unknown }).oui === true;
+  return partageDeLaDeclaration(oui ? { ...o, remiseDejaLa: false, plafondPct: 100 } : o);
+}
+/** À l'équipe : la remise est demandée à la direction. */
+export const texteRemiseDemandeeEnc = (o: { qui: string; remiseXof: number; plafondXof: number; pourquoi: 'plafond' | 'deja-une-remise' }): string =>
+  `${o.pourquoi === 'plafond'
+    ? `Une remise de ${francsEnc(o.remiseXof)} pour ${o.qui} dépasse la moitié de sa note (${francsEnc(o.plafondXof)} au plus).`
+    : `Le rendez-vous de ${o.qui} porte déjà une remise.`} Je la demande à la direction : rien n’est inscrit avant sa réponse, je vous écris dès qu’elle a répondu.`;
+/** À la direction : la demande, à accepter ou refuser. */
+export const texteDeLaDemandeDeRemiseEnc = (o: { parQui: string; qui: string; heureRdv: string; remiseXof: number; resteXof: number; pourquoi: 'plafond' | 'deja-une-remise' }): string =>
+  `${o.parQui} demande une remise de ${francsEnc(o.remiseXof)} pour le rendez-vous de ${o.qui} (${heureDeLaDemande(o.heureRdv)}), sur une note de ${francsEnc(o.resteXof)} : ${o.pourquoi === 'plafond' ? 'plus de la moitié' : 'une seconde remise'}. L’accordez-vous ?`;
+export const texteRemiseAccordeeEnc = (qui: string, remiseXof: number): string => `La direction accorde la remise de ${francsEnc(remiseXof)} pour ${qui}.`;
+export const texteRemiseRefuseeEnc = (qui: string): string => `La direction n’accorde pas la remise pour ${qui} : rien n’est inscrit. Réécrivez l’encaissement (avec un reste dû), ou encaissez au Trône.`;
+export const texteAccordNoteEnc = (oui: boolean, qui: string): string => (oui
+  ? `C’est noté : la remise pour ${qui} est accordée. L’équipe confirme l’encaissement.`
+  : `C’est noté : la remise pour ${qui} est refusée. L’équipe le sait.`);
+export const TEXTE_ACCORD_DEJA_ENC = 'Cette remise n’attend plus de réponse (déjà accordée, refusée, ou l’encaissement a été corrigé).';
 /* ⟨/encaissement-de-l-equipe⟩ */
+
+/** LA CARTE « REMISES À ACCORDER » du Trône (lot 3d) : une déclaration qui
+    attend la direction, dite comme la demande WhatsApp. */
+export type DemandeDeRemiseLue = { id: string; etat?: string; reste_vu_xof?: number | null; data?: Record<string, unknown> | null };
+export function carteDeLaRemiseAAccorder(l: DemandeDeRemiseLue): { texte: string; remiseXof: number } {
+  const d = (l.data ?? {}) as Record<string, unknown>;
+  const a = (d.aAccorder ?? {}) as Partial<AAccorderEnc>;
+  const remiseXof = Math.max(0, Math.round(Number(a.remiseXof) || 0));
+  return {
+    remiseXof,
+    texte: texteDeLaDemandeDeRemiseEnc({
+      parQui: String(d.parQui ?? 'l’équipe'), qui: String(d.qui ?? 'la cliente'), heureRdv: String(d.heureRdv ?? ''),
+      remiseXof, resteXof: Math.round(Number(l.reste_vu_xof) || 0), pourquoi: a.pourquoi === 'deja-une-remise' ? 'deja-une-remise' : 'plafond',
+    }),
+  };
+}
 
 /** AVANT D'EFFACER UN RENDEZ-VOUS ENCAISSÉ PAR L'ÉQUIPE SUR WHATSAPP (Trône
     seul, 3 décembre 2026) : en espèces ou sur son numéro, sa ligne ne porte
