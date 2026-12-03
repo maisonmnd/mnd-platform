@@ -26,6 +26,7 @@ import { todayISO, monthKey, monthTitle, monthShort, shiftMonth, lastMonths, Mon
 import { TuileDuMois, ColonnesDuResultat, ColonnesEmpilees, BarreDesParts, Anneau, Classement, FenetreDuDetail, type LigneDuDetail } from './SyntheseGraphes';
 import { TEINTES, rangsStables, partsDeLAnneau, ecartAuMois, borneDuMois, aJourEgal, type PartDeLAnneau } from './synthese-graphes-pur';
 import { LaMargeDuMois } from './LaMargeReelle';
+import { LeDossierDuMois } from './DossierComptable';
 import './finances.css';
 
 /* Synthèse & résultat — le compte de résultat de la branche, mois par mois.
@@ -756,6 +757,8 @@ export default function Synthese() {
 
       {/* LA MARGE DES PRESTATIONS DU MOIS (audit B9) : la direction seule. */}
       <LaMargeDuMois month={month} monthName={monthName} />
+      {/* LE DOSSIER COMPTABLE DU MOIS (audit B14) : la direction seule. */}
+      <LeDossierDuMois month={month} monthName={monthName} />
 
       {(couvertes.abonnement > 0 || couvertes.forfait > 0) && (
         <div className="trf-panel" style={{ marginTop: 18 }}>

@@ -3,6 +3,7 @@ import type { Plan } from './bascule-des-caisses-pur';
 import type { ReglagesMndPay } from './mnd-pay-pur';
 import type { FraisDesMoyens } from './frais-des-moyens-pur';
 import type { FraisALaChargeDeLaMaison } from './marge-reelle-pur';
+import type { ReglagesDuDossierComptable } from './dossier-comptable-pur';
 import type { ReglagesRelances } from './relances-pur';
 import type { ReglagesDictee } from './dictee-pur';
 import type { ReglagesAssistants } from './assistants-pur';
@@ -146,6 +147,10 @@ export type Settings = {
       chaque moyen que la Maison paie elle-même, en pour cent, posée par la
       direction au Juste Prix. Absente : 0 (voir marge-reelle-pur.ts). */
   fraisALaChargeDeLaMaison?: FraisALaChargeDeLaMaison;
+  /** LE DOSSIER COMPTABLE — 3 décembre 2026 (audit B14) : les cotisations
+      inscrites chaque mois (absent : éteint) et les comptes que la direction
+      a corrigés (voir dossier-comptable-pur.ts). */
+  dossierComptable?: ReglagesDuDossierComptable;
   /** LES RELANCES DES FACTURES — 18 octobre 2026 (maquette 4Hn8FWmp…) :
       allumées par la direction, le jour du lancement, et le rattrapage des
       trente jours d'avant validé une fois. La tournée du serveur les lit. */

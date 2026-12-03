@@ -1590,6 +1590,10 @@ export async function summaryPdf(o: {
   };
   footer?: string;
   filename: string;
+  /** LE MÊME PAPIER, EN OCTETS — 3 décembre 2026 (le dossier comptable,
+      audit B14) : au lieu de télécharger, le résumé est rendu à qui le range
+      dans un paquet. */
+  recoit?: (octets: Uint8Array) => void;
 }): Promise<string> {
   const { jsPDF } = await import('jspdf');
   const doc = new jsPDF({ unit: 'mm', format: 'a4' });
@@ -1743,6 +1747,7 @@ export async function summaryPdf(o: {
   } else {
     await pieDeLaMaison(doc, W, 286);
   }
+  if (o.recoit) { o.recoit(new Uint8Array(doc.output('arraybuffer'))); return o.filename; }
   doc.save(o.filename);
   return o.filename;
 }

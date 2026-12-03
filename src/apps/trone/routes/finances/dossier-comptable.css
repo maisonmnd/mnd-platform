@@ -1,0 +1,38 @@
+/* ══ LE DOSSIER COMPTABLE — 3 décembre 2026 (audit B14) ══════════════════
+   La Synthèse, la direction seule. Préfixe tdc-. Les couleurs viennent des
+   jetons : le cuivre ne sert qu'aux filets et à la bascule, jamais au texte. */
+.tdc-tete { display: flex; justify-content: space-between; align-items: baseline; gap: 10px; flex-wrap: wrap; }
+.tdc-sous { font-family: var(--font-sans); font-size: 11.5px; color: var(--ink-soft); line-height: 1.5; }
+.tdc-note { margin-top: 8px; }
+.tdc-garde { margin-top: 12px; font-family: var(--font-sans); font-size: 12.5px; color: var(--ink); line-height: 1.55; border-left: 3px solid var(--copper-300); padding: 6px 12px; }
+.tdc-tuiles { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px; margin: 14px 0 12px; }
+@media (max-width: 760px) { .tdc-tuiles { grid-template-columns: minmax(0, 1fr); } }
+.tdc-tuile { border: 1px solid var(--hairline); border-radius: 4px; background: var(--surface-card); padding: 12px 14px; display: grid; gap: 4px; min-width: 0; }
+.tdc-tuile__l { font-family: var(--font-sans); font-size: 10px; letter-spacing: .16em; text-transform: uppercase; color: var(--ink-soft); }
+.tdc-tuile__v { font-family: var(--font-serif); font-weight: 300; font-size: 26px; line-height: 1.1; color: var(--color-indigo); font-variant-numeric: tabular-nums; }
+.tdc-tuile__v small { font-family: var(--font-sans); font-size: 12px; color: var(--ink-soft); margin-left: 4px; }
+.tdc-tuile__d { font-family: var(--font-sans); font-size: 11.5px; color: var(--ink-soft); line-height: 1.45; }
+.tdc-tuile--creux { border-left: 3px solid var(--copper-300); }
+.tdc-controles { list-style: none; margin: 0 0 12px; padding: 0; font-family: var(--font-sans); font-size: 12.5px; }
+.tdc-controles li { display: flex; justify-content: space-between; gap: 12px; padding: 6px 0; border-bottom: 1px solid var(--hairline); }
+.tdc-controles__t { color: var(--ink); }
+.tdc-controles__d { color: var(--ink-soft); text-align: right; }
+.tdc-controles li.is-ecart .tdc-controles__d { color: var(--trf-error, #8C3B2E); }
+.tdc-attente { display: grid; gap: 2px; margin-bottom: 12px; font-family: var(--font-sans); font-size: 12px; color: var(--ink-soft); }
+.tdc-attente__l { display: flex; justify-content: space-between; gap: 12px; }
+.tdc-num { font-variant-numeric: tabular-nums; color: var(--ink); }
+.tdc-cotisations { display: grid; gap: 6px; padding: 10px 0; border-top: 1px solid var(--hairline); }
+.tdc-bascule { display: inline-flex; align-items: center; gap: 10px; background: none; border: 0; padding: 0; cursor: pointer; font-family: var(--font-sans); font-size: 13px; color: var(--ink); text-align: left; }
+.tdc-bascule__rail { width: 30px; height: 16px; border-radius: 4px; background: var(--hairline); position: relative; flex: none; transition: background .2s ease; }
+.tdc-bascule__bille { position: absolute; top: 2px; left: 2px; width: 12px; height: 12px; border-radius: 2px; background: var(--surface-card); transition: transform .2s ease; }
+.tdc-bascule.is-on .tdc-bascule__rail { background: var(--copper-400); }
+.tdc-bascule.is-on .tdc-bascule__bille { transform: translateX(14px); }
+.tdc-actes { display: flex; gap: 14px; align-items: center; flex-wrap: wrap; margin-top: 6px; }
+.tdc-table { margin-top: 14px; display: grid; gap: 14px; }
+.tdc-table__titre { font-family: var(--font-sans); font-size: 10px; letter-spacing: .16em; text-transform: uppercase; color: var(--ink-soft); padding-bottom: 4px; border-bottom: 1px solid var(--hairline); }
+.tdc-table__l { display: grid; grid-template-columns: minmax(0, 1.2fr) 96px minmax(0, 1.6fr); gap: 10px; align-items: center; padding: 5px 0; font-family: var(--font-sans); font-size: 12.5px; }
+@media (max-width: 640px) { .tdc-table__l { grid-template-columns: minmax(0, 1fr) 88px; } .tdc-table__intitule { grid-column: 1 / -1; } }
+.tdc-table__dit { color: var(--ink); overflow: hidden; text-overflow: ellipsis; }
+.tdc-table__compte { width: 100%; font-variant-numeric: tabular-nums; }
+.tdc-table__intitule { color: var(--ink-soft); font-size: 11.5px; line-height: 1.4; }
+.tdc-table__intitule em { font-style: normal; color: var(--ink); }
