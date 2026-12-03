@@ -174,7 +174,7 @@ const recales = lignesDuRituel({
   services: [{ id: 'sv-sig', name: 'Rituel Signature' }, { id: 'sv-soin', name: 'Soin profond' }], serviceIds: ['sv-sig', 'sv-soin'],
   pleinsXof: [30000, 10000], remiseDe: () => ({ pct: 0, xof: 0 }), moment: false, nomForfait: '', libelle: 'Rituel Signature + Soin profond', netXof: 40000, detailDe: () => [],
 });
-const second = versement('ip-esp-2', 25000, '2026-12-03', 'Espèces', { cashbox: 'Caisse de Houefa', time: '15:02' });
+const second = versement('ip-esp-2', 25000, '2026-12-03', 'Espèces', { cashbox: 'Caisse du comptoir', time: '15:02' });
 const reprise1 = repriseDeLaPiece(pieceEnPartie, {
   lignesDuRituel: recales, remiseDuRituelXof: remiseDuRituelSurLaPiece(recales, true, 40000), versements: [second], apptId: 'rdv-1',
 });
@@ -346,7 +346,7 @@ dit('la piece de la fin ne porte rien : l acompte verifie et le carnet d avant e
   [['2026-11-28', 10000, 'Acompte reçu avant le comptoir'], ['2026-11-30', 5000, 'Reçu au Carnet avant le comptoir']],
   aMonter.map((d) => [d.date, d.amountXof, d.note]));
 const versementsFin = versementsDuTicket({
-  nouvelId, date: '2026-12-03', comptantXof: 25000, moyen: 'Espèces', caisse: 'Caisse de Houefa', avoirXof: 0,
+  nouvelId, date: '2026-12-03', comptantXof: 25000, moyen: 'Espèces', caisse: 'Caisse du comptoir', avoirXof: 0,
   acompteXof: aMonter.reduce((n, d) => n + d.amountXof, 0), dejaRecu: aMonter,
 });
 const finReprise = repriseDeLaPiece(pieceDeLaFin, { lignesDuRituel: recales, versements: versementsFin, acompteXof: 15000, apptId: 'rdv-fin' });
@@ -373,12 +373,12 @@ dit('ce que la vente demande : le reste de la piece, jamais plus que ce que le r
 /* Le carnet du rendez-vous. */
 let pay = 0;
 const carnet = leCarnetDeLaReprise({
-  versements: [versement('a', 10000, 'd', 'Acompte'), versement('b', 20000, '2026-12-03', 'Espèces', { cashbox: 'Caisse de Houefa' }), versement('c', 9000, '2026-12-03', 'Espèces', { note: NOTE_DE_LA_GAMME }),
+  versements: [versement('a', 10000, 'd', 'Acompte'), versement('b', 20000, '2026-12-03', 'Espèces', { cashbox: 'Caisse du comptoir' }), versement('c', 9000, '2026-12-03', 'Espèces', { note: NOTE_DE_LA_GAMME }),
     versement('d', 400, '2026-12-03', 'Carte', { note: NOTE_FRAIS_DE_CARTE }), versement('e', 5000, '2026-12-03', 'Avoir')],
   resteDuRituelXof: 25000, avoirXof: 5000, pieceId: 'inv-partie', date: '2026-12-03', time: '15:02', nouvelId: () => `pay-t${++pay}`,
 });
 dit('le carnet ventile comme la piece : l avoir d abord, puis l argent du rituel ; ni acompte, ni Gamme, ni frais ; chaque ligne nomme la piece',
-  [25000, 5000, [['Espèces', 20000, 'Caisse de Houefa', 'inv-partie'], ['Avoir', 5000, undefined, 'inv-partie']]],
+  [25000, 5000, [['Espèces', 20000, 'Caisse du comptoir', 'inv-partie'], ['Avoir', 5000, undefined, 'inv-partie']]],
   [carnet.recuXof, carnet.avoirSurRituelXof, carnet.lignes.map((l) => [l.method, l.amountXof, l.cashbox, l.invoiceId])]);
 dit('... en partie : 10 000 F de 25 000 F, le carnet recoit 10 000 F ; un avoir plus grand que le reste ne s y pose qu a hauteur du reste',
   [10000, 25000, 25000],
@@ -399,7 +399,7 @@ const rdvPartie = { ...rdvBase, paidXof: 15000, payments: [{ id: 'ip-mtn-1', amo
 const vuePartie = repriseDeLaPiece(pieceEnPartie, { lignesDuRituel: recales, versements: [] });
 const demande = ceQueDemandeLaReprise(invoiceResteXof(vuePartie), 40000 - 15000);
 const aMonterPartie = lArgentAMonterSurLaPiece(rdvPartie, pieceEnPartie, '2026-12-03');
-const duPassage = versementsDuTicket({ nouvelId, date: '2026-12-03', time: '15:02', comptantXof: demande, moyen: 'Espèces', caisse: 'Caisse de Houefa', avoirXof: 0, acompteXof: 0, dejaRecu: aMonterPartie });
+const duPassage = versementsDuTicket({ nouvelId, date: '2026-12-03', time: '15:02', comptantXof: demande, moyen: 'Espèces', caisse: 'Caisse du comptoir', avoirXof: 0, acompteXof: 0, dejaRecu: aMonterPartie });
 const pieceApres = repriseDeLaPiece(pieceEnPartie, { lignesDuRituel: recales, versements: duPassage, apptId: 'rdv-1' });
 const registre = verseSurLaPiece([...autres, pieceEnPartie], pieceApres);
 const carnetPartie = leCarnetDeLaReprise({ versements: duPassage, resteDuRituelXof: demande, avoirXof: 0, pieceId: pieceApres.id, date: '2026-12-03', time: '15:02', nouvelId: () => `pay-p${++pay}` });
