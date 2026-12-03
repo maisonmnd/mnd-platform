@@ -105,7 +105,9 @@ const BRANCHEMENTS = [
   ['le TPE de poche arrive en especes, au montant, avec le telephone', (l) => {
     const t = sansCommentaires(l(TPE));
     const f = sansCommentaires(l(FENETRE));
-    return /especesRemises=\{\{\n\s*montantXof: Math\.max\(0, Math\.round\(Number\(encaisse\.ligne\.montant_xof\) \|\| 0\)\),\n\s*note: `Espèces remises par \$\{encaisse\.ligne\.nom\}, reçues sur son TPE/.test(t)
+    /* Depuis le lot 3a des demandes de l'équipe (3 décembre 2026), la note a
+       deux branches : déclarée sur WhatsApp, ou reçue sur le TPE ; celle du TPE reste. */
+    return /especesRemises=\{\{\n\s*montantXof: Math\.max\(0, Math\.round\(Number\(encaisse\.ligne\.montant_xof\) \|\| 0\)\),\n\s*note: [\s\S]{0,600}?`Espèces remises par \$\{encaisse\.ligne\.nom\}, reçues sur son TPE/.test(t)
       && />Encaisser \{fmtMoney\(Number\(e\.montant_xof\) \|\| 0, currency\)\}<\/Button>/.test(t)
       && /especesRemises \? \{ \.\.\.partNeuve\('especes', especesRemises\.montantXof\), note: especesRemises\.note \}/.test(f)
       && /\{especesRemises && \(\n\s*<p data-enc="especes-remises"/.test(f);
