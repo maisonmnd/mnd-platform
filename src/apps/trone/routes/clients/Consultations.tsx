@@ -31,6 +31,7 @@ import { ChampDeDate } from '../../../../ds/dates';
 import { cheminDeLaConversation } from '../../../../shared/conversations';
 import { appelDe } from '../../../../shared/civilite';
 import { DiagnosticsARelire } from './DiagnosticsARelire';
+import { AlbumDeLaTete } from './AlbumDeLaTete';
 import { OuvrirLaDemande } from '../../prochaine-action/SaDemande';
 
 /* Consultations — trois temps : les dossiers clients (avec archivage), les cinq
@@ -457,6 +458,9 @@ function DossierPanel({
           <div style={{ fontSize: 12, color: 'var(--indigo-100)', marginTop: 4 }}>Proposez le fauteuil à {client.name.split(' ')[0]}.</div>
           <Button variant="copper" size="sm" style={{ marginTop: 12 }} onClick={() => setBookOpen(true)}>+ Prendre rendez-vous</Button>
         </div>
+
+        {/* L'album de la tête (3 décembre 2026, audit B13) : pour l'équipe, même sans droit à l'image. */}
+        <AlbumDeLaTete client={client} />
 
         {/* Consultation en ligne rapprochée */}
         {online && (

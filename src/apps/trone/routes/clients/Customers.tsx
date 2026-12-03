@@ -84,6 +84,7 @@ import { splitNotes, serializeNotes, ConsultCards, EditConsultModal, type Consul
 import { CarteModal } from './CarteModal';
 import { DroitImageModal } from './DroitImageModal';
 import { AccordSurLaFiche } from './AccordDesNouvelles';
+import { AlbumDeLaTete } from './AlbumDeLaTete';
 import { momentDuSalon } from '../../../../shared/calendrier';
 import { ditLAccord, estMineure, exemplaireDe } from '../../../../shared/droit-image';
 import { contratPdf } from '../../../../shared/pdf';
@@ -5581,6 +5582,8 @@ function Customer360({
               jour et d'où elle vient, et ne se corrige qu'ici, au jour du
               salon ; un STOP ne se lève qu'en second toucher (AccordDesNouvelles.tsx). */}
           <AccordSurLaFiche client={client} />
+          {/* L'ALBUM DE LA TÊTE (3 décembre 2026, audit B13) : avant, après, et ce que son droit à l'image permet. */}
+          <AlbumDeLaTete client={client} />
               </div>
             </div>
           </Section>

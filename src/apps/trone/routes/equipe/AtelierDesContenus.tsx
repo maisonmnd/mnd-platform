@@ -22,6 +22,7 @@ import {
   importeLesPlansPrepares, metAuCalendrier, noteLesResultats, nouveauContenu, passeLeContenu, prepareLaSeance, proposeLeCalendrier, redigeLArticle,
   refuseLeContenu, retireLArticle, retireLaSeance, retireLeContenu, retireLeScript, useArticles, useContenus, useScripts, useSeances, valideLaPiece, valideLePlan,
 } from '../../../../shared/ia-atelier';
+import { AlbumDeLAtelier } from '../clients/AlbumDeLaTete';
 import './atelier.css';
 
 /* ══ L'ATELIER DES CONTENUS — 11 octobre 2026 (phase 2) ══════════════════
@@ -38,7 +39,7 @@ import './atelier.css';
    entre « à relire ». Meta n'est pas relié : « programmé » arrête la date,
    « publié » se coche après l'avoir fait. Rien ne part tout seul. */
 
-type Onglet = 'calendrier' | 'seances' | 'videos' | 'journal' | 'usine' | 'piliers';
+type Onglet = 'calendrier' | 'seances' | 'album' | 'videos' | 'journal' | 'usine' | 'piliers';
 
 const dateDite = (iso?: string): string => (iso ? jourEnClair(iso.slice(0, 10)) : '');
 const dateCourte = (iso?: string): string => dateDite(iso).replace(/^\S+ /, '');
@@ -120,6 +121,7 @@ export default function AtelierDesContenus() {
         options={[
           { value: 'calendrier', label: aRelire ? `Calendrier (${aRelire} à relire)` : 'Calendrier' },
           { value: 'seances', label: 'Séances photo' },
+          { value: 'album', label: 'Avant / après' },
           { value: 'videos', label: 'Vidéos' },
           { value: 'journal', label: 'Journal' },
           { value: 'usine', label: 'Usine' },
@@ -128,6 +130,8 @@ export default function AtelierDesContenus() {
       />
       {onglet === 'calendrier' && <LeCalendrier contenus={contenus} qui={qui} today={today} pose={pose} personnes={personnes} />}
       {onglet === 'seances' && <LesSeances seances={seances} qui={qui} today={today} pose={pose} personnes={personnes} decline={(id) => { setSource(`seance:${id}`); setOnglet('usine'); }} />}
+      {/* L'ALBUM DE LA TÊTE (3 décembre 2026, audit B13) : seulement l'avant / après dont le droit « réseaux » vaut. */}
+      {onglet === 'album' && <AlbumDeLAtelier />}
       {onglet === 'videos' && <LesVideos scripts={scripts} qui={qui} pose={pose} personnes={personnes} decline={(id) => { setSource(`video:${id}`); setOnglet('usine'); }} />}
       {onglet === 'journal' && <LeJournal articles={articles} qui={qui} today={today} pose={pose} personnes={personnes} decline={(id) => { setSource(`article:${id}`); setOnglet('usine'); }} />}
       {onglet === 'usine' && <LUsine source={source} setSource={setSource} seances={seances} scripts={scripts} articles={articles} contenus={contenus} qui={qui} today={today} pose={pose} personnes={personnes} />}

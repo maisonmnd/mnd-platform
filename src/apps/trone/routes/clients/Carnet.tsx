@@ -63,6 +63,7 @@ import { rituelDeLaRepriseEffacee } from '../../../../shared/reprise-nue';
 import { cheminDeLaConversation } from '../../../../shared/conversations';
 import { PassageAvantLeFauteuil } from './PassageAvantLeFauteuil';
 import { AvantLeFauteuil } from './AvantLeFauteuil';
+import { PhotosDeLaSeance } from './PhotosDeLaSeance';
 import { estAReprogrammer } from '../../../../shared/a-reprogrammer-pur';
 import { marquesDeLaRepriseAuTrone, metsAReprogrammer } from './a-reprogrammer';
 import { estDeLaDirection, refusAvantDEffacer } from '../../../../shared/effacement-de-la-direction-pur';
@@ -1259,6 +1260,8 @@ export default function Carnet() {
               </button>
             </span>
           )}
+          {/* L'ALBUM DE LA TÊTE (3 décembre 2026, audit B13) : la séance du jour terminée, avant et après en deux touchers. */}
+          <PhotosDeLaSeance rdv={a} />
         </span>
       </div>
       {/* Replié par défaut ; ouvert d'office le jour même quand il y a quelque

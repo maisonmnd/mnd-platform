@@ -939,10 +939,20 @@ function sectionParrainage(accueil) {
 /* L'AVANT / APRÈS : ne sort que si la Maison a donné ses paires. La poignée
    est un curseur natif (clavier compris) ; sans script, les deux photos se
    voient côte à côte. */
+/* L'ALBUM DE LA TÊTE, EN DIRECT — 3 décembre 2026 (audit B13). Sans paire
+   inscrite au registre, la section s'écrit CACHÉE ET VIDE, sans ancre : la
+   page (revelateur/album-du-site.ts) demande à la base, à chaque visite, les
+   paires que la direction a choisies et dont le droit « vitrine » vaut à cet
+   instant, et ne se montre que s'il y en a. Aucune photo de cliente n'entre
+   dans ce fichier, ni dans l'historique du dépôt publié. */
+const TETE_AVANT_APRES = '<div class="tete"><p class="sur">Avant / après</p><h2>Ce que la Maison répare.</h2><p class="ligne">Glissez la poignée : la même couronne, avant et après son passage à la Maison.</p></div>';
 function sectionAvantApres() {
-  if (!AVANT_APRES?.length) return '';
-  return `<section class="aa" id="avant-apres"><div class="conteneur">
-        <div class="tete"><p class="sur">Avant / après</p><h2>Ce que la Maison répare.</h2><p class="ligne">Glissez la poignée : la même couronne, avant et après son passage à la Maison.</p></div>
+  if (!AVANT_APRES?.length) return `<section class="aa" data-album-du-site hidden><div class="conteneur">
+        ${TETE_AVANT_APRES}
+        <div class="paires"></div>
+      </div></section>`;
+  return `<section class="aa" id="avant-apres" data-album-du-site><div class="conteneur">
+        ${TETE_AVANT_APRES}
         <div class="paires">${AVANT_APRES.map((a) => `<figure>
           <div class="comparer" data-comparer>
             <div class="comparer__avant">${image(a.avant, `Avant : ${a.geste}`)}</div>

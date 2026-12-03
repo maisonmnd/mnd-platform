@@ -1,0 +1,43 @@
+/* L'ALBUM DE LA TÊTE — 3 décembre 2026 (audit B13). Jost pour tout ce qui se
+   lit, rayons de 2 à 4 px, le cuivre en filet seulement ; aucune couleur de
+   texte cuivre sur fond clair hors du micro-titre déjà en place. */
+
+/* La prise, sur la ligne du rendez-vous au Carnet. */
+.trc-album-prises { align-items: center; }
+.trc-album-prise {
+  display: inline-flex; align-items: center; gap: 6px;
+  font: 500 12.5px var(--font-sans); color: var(--color-indigo);
+  border: 1px solid var(--hairline); border-radius: 4px; padding: 4px 10px;
+  background: var(--surface-card); cursor: pointer; white-space: nowrap;
+  transition: border-color 160ms ease, background-color 160ms ease;
+}
+.trc-album-prise:hover { border-color: var(--color-copper); }
+.trc-album-prise.est-prise { border-color: var(--copper-300, #E3C9AE); }
+.trc-album-prise input { position: absolute; width: 1px; height: 1px; opacity: 0; pointer-events: none; }
+.trc-album-prise:focus-within { outline: 2px solid var(--color-copper); outline-offset: 1px; }
+.trc-album-prise img { width: 22px; height: 22px; object-fit: cover; border-radius: 2px; }
+
+/* L'album, sur la fiche et dans la consultation. */
+.trc-album { display: grid; gap: 10px; margin-top: 14px; }
+.trc-album-paire {
+  display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 12px; align-items: start;
+  padding-top: 10px; border-top: 1px solid var(--hairline);
+}
+.trc-album-paire__photos { display: flex; gap: 4px; }
+.trc-album-vignette {
+  display: grid; place-items: center; width: 64px; height: 80px; border-radius: 2px; overflow: hidden;
+  border: 1px solid var(--hairline); background: var(--hover-veil, transparent);
+  font: 400 10px var(--font-sans); letter-spacing: .12em; text-transform: uppercase; color: var(--ink-soft);
+}
+.trc-album-vignette img { width: 100%; height: 100%; object-fit: cover; }
+.trc-album-paire__dit { display: grid; gap: 3px; min-width: 0; font: 400 12px/1.45 var(--font-sans); color: var(--ink-soft); }
+.trc-album-paire__dit b { font: 300 16px var(--font-serif); color: var(--color-indigo); }
+.trc-album-paire__gestes { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 4px; }
+
+/* L'Atelier : les paires permises, en grille. */
+.trc-album-atelier { display: grid; grid-template-columns: repeat(auto-fill, minmax(280px, 1fr)); gap: 16px; }
+
+@media (max-width: 560px) {
+  .trc-album-paire { grid-template-columns: 1fr; }
+  .trc-album-vignette { width: 72px; height: 90px; }
+}

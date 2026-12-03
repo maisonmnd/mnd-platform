@@ -63,6 +63,15 @@ if (liensQuiAttendent.length) {
   };
   if ('requestIdleCallback' in window) requestIdleCallback(revele, { timeout: 3000 }); else setTimeout(revele, 1500);
 }
+/* L'AVANT / APRÈS DE L'ALBUM, EN DIRECT — 3 décembre 2026 (audit B13). La
+   section est écrite cachée ; la base dit, à cet instant, quelles paires ont
+   le droit de paraître. Lu quand le navigateur souffle, jamais avant le
+   premier écran ; sans paire, rien ne se montre. */
+const albumDuSite = document.querySelector<HTMLElement>('[data-album-du-site]');
+if (albumDuSite) {
+  const lis = () => { void import('./album-du-site').then((m) => m.montreLAlbum(albumDuSite)).catch(() => undefined); };
+  if ('requestIdleCallback' in window) requestIdleCallback(lis, { timeout: 4000 }); else setTimeout(lis, 2000);
+}
 /* REACT PART D'ABORD, ET LA PAGE DE RÉSERVATION LE SAIT — 11 octobre 2026
    (vitesse) : sur cette page, la bibliothèque Supabase (210 Ko) et l'agenda
    attendent que React soit là, pour que le calendrier paraisse avant. */
