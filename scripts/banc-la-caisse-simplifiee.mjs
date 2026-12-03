@@ -276,7 +276,11 @@ await photo('caisse-vente');
 /* ── 3. ENCAISSÉ, PUIS RETOUR À LA JOURNÉE ── */
 const avant = ((await lu('mnd_invoices')) ?? []).length;
 dit('le seul bouton de la barre encaisse', await evalue(`(() => { const b = [...document.querySelectorAll('.trv-ticket__pied button')].find((x) => /^Encaisser 25/.test(x.textContent.trim()) && !x.disabled); if (b) b.click(); return !!b; })()`));
-await attend(1500);
+/* La garde de la vente (P5, L15) relit le serveur avant d'écrire, cinq
+   secondes au plus : serveur injoignable, l'écran « Encaissé » vient après.
+   Les 1,5 s d'avant ne suffisaient plus (rouge sur origin/main, 3 décembre 2026). */
+await attendQue(`document.querySelectorAll('.trv-reussite__montant').length > 0`, 9000);
+await attend(500);
 const pieces = (await lu('mnd_invoices')) ?? [];
 const neuve = pieces.find((i) => i.apptId === 'ra' || (i.clientId === 'cl-a' && i.date === AUJ));
 dit('l ecran « Encaissé » dit le montant ; la piece est ecrite, en especes, dans sa caisse', /25 000 F/.test((await textes('.trv-reussite__montant'))[0] ?? '') && pieces.length === avant + 1
