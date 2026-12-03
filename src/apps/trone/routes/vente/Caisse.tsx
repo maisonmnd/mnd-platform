@@ -86,7 +86,7 @@ import { noteLaPiecePartie } from '../../../../shared/une-piece-un-message';
 import { PanneauMndPay } from './MndPay';
 import { DepenseEnUnePhrase } from '../finances/DepenseEnUnePhrase';
 import LaJournee, { LesRestesDus } from './caisse/LaJournee';
-import { lisLAdresse, retourDe, retourDit, type DecisionDeLAdresse } from './caisse/adresse-de-la-caisse-pur';
+import { laFenetreEncore, lisLAdresse, retourDe, retourDit, type DecisionDeLAdresse } from './caisse/adresse-de-la-caisse-pur';
 import { pieceDuRendezVous } from './journee-de-caisse-pur';
 import { invoiceResteXof } from '../../../../shared/finance-pur';
 import { ceQueVoitLaGarde, ditLaVente, ditLeDoubleReglement, jugeLaVente, laVenteEstFermee, lesVersementsVus, LIBRE, type VerdictDeLaVente } from '../../../../shared/deja-reglee-pur';
@@ -284,6 +284,9 @@ export default function Caisse() {
     if (!id) return;
     const a = carnet.find((x) => x.id === id);
     if (!a) return;
+    /* CE QUE LA VENTE NE SAIT PAS ENCORE FAIRE (V3) : un rituel offert, un
+       forfait qui a bougé ne s'encaissent pas au ticket ; leur fenêtre s'ouvre. */
+    if (laFenetreEncore(a, apptTotalXof(a, svcById))) { setApptToSettle(''); setFenetreEncore(a); return; }
     const poses: string[] = [];
     /* LE RITUEL FIGÉ (V3) : un rituel qui a déjà sa pièce, ou un Moment payé
        en plusieurs venues, n'entre pas au ticket en prestations : ses lignes
@@ -1178,9 +1181,21 @@ export default function Caisse() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [lieu.key]);
   const [refusDeLAdresse, setRefusDeLAdresse] = useState<Extract<DecisionDeLAdresse, { geste: 'refus' }> | null>(null);
-  /* Le rituel qui a déjà sa pièce, réglée en partie : sa fenêtre s'ouvre
-     ici, jusqu'à ce que la vente sache reprendre une pièce (P9). */
-  const [resteAOuvrir, setResteAOuvrir] = useState<Appointment | null>(null);
+  /* ══ LA FENÊTRE NE S'OUVRE PLUS DEPUIS LA CAISSE — 3 décembre 2026 (V3) ══
+     La vente reprend la pièce d'un rituel : le rituel réglé en partie, le
+     tiers d'un Moment, l'acompte s'encaissent ici. SAUF ce que la vente ne
+     sait pas encore faire (la revue des Portes, point 3, À REPRENDRE AVANT
+     V7) : un rituel offert, un forfait qui a bougé (`laFenetreEncore`), « La
+     Gamme réglée par » un autre moyen (le lien sous la Gamme). Pour eux, la
+     Caisse ouvre ENCORE la fenêtre « Encaisser le rituel », ici même ;
+     refermée, elle ramène au départ. Elle s'ouvre aussi encore depuis les
+     autres écrans, jusqu'à V6. */
+  const [fenetreEncore, setFenetreEncore] = useState<Appointment | null>(null);
+  /** Le rituel dont la fenêtre garde encore l'encaissement, ou rien. */
+  const laFenetrePour = (id: string): Appointment | null => {
+    const a = allAppts.find((x) => x.id === id);
+    return a && laFenetreEncore(a, apptTotalXof(a, svcById)) ? a : null;
+  };
   const rdvDemande = adresse.get('rdv');
   const clienteDemandee = adresse.get('client');
   const pieceDemandee = adresse.get('facture');
@@ -1211,8 +1226,11 @@ export default function Caisse() {
     }
     setRefusDeLAdresse(null);
     oublieLAdresse();
-    /* Le rituel qui a déjà sa pièce (V3) : la vente la reprend (`pieceReprise`). */
-    if (d.geste === 'vente-du-rdv') ouvreLeRendezVous(d.rdvId, d.clientId);
+    /* Le rituel qui a déjà sa pièce (V3) : la vente la reprend (`pieceReprise`).
+       Ce qu'elle ne sait pas encore faire (offert, forfait qui a bougé) : la fenêtre. */
+    const fenetre = d.geste === 'vente-du-rdv' ? laFenetrePour(d.rdvId) : null;
+    if (fenetre) { quitteLaVente(); setVue('jour'); setFenetreEncore(fenetre); }
+    else if (d.geste === 'vente-du-rdv') ouvreLeRendezVous(d.rdvId, d.clientId);
     else if (d.geste === 'vente-pour') { quitteLaVente(); changeDeCliente(d.clientId); setVue('vente'); }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [rdvDemande, clienteDemandee, pieceDemandee, allAppts, clients, invoices, branch.id]);
@@ -2914,6 +2932,17 @@ export default function Caisse() {
               etat={nbGamme ? `${nbGamme} produit${nbGamme > 1 ? 's' : ''} · ${fmtMoney(totalGammeXof, currency)}` : 'facultatif'} fait={nbGamme > 0} ouvert onBascule={() => undefined}>
               <AuBonMoment propositions={auBonMoment} panier={panierGamme} auPanier={auPanierGamme} currency={currency} />
               <AvantDePartir branchId={branch.id} produits={products} panier={panierGamme} auPanier={auPanierGamme} currency={currency} />
+              {/* « LA GAMME RÉGLÉE PAR » UN AUTRE MOYEN, avec sa caisse : la vente
+                  ne le sait pas encore (V3, à reprendre avant V7) ; la fenêtre du
+                  rituel, ici même. */}
+              {rituelChoisi && nbGamme > 0 && (
+                <p className="trv-stk-sous" data-caisse="gamme-reglee-par" style={{ margin: 0 }}>
+                  La Gamme réglée par un autre moyen que le rituel, avec sa propre caisse :{' '}
+                  <button type="button" className="trv-ach-lien" disabled={occupe} onClick={() => { const a = rituelChoisi; quitteLaVente(); setFenetreEncore(a); }}>
+                    ouvrir la fenêtre du rituel
+                  </button>
+                </p>
+              )}
               {produitsDeLaGamme.length === 0 ? (
                 <span className="trv-stk-sous">Aucun produit au catalogue pour l’instant.</span>
               ) : (
@@ -3352,12 +3381,13 @@ export default function Caisse() {
           depuis le 2 novembre 2026, posé sur la place touchée quand le rituel
           demande sa fiche (formule, remise famille, prix à convenir…). */}
       {rdvPour && <RdvModal title="Son prochain rendez-vous" initial={rdvPour} onClose={() => setRdvPour(null)} />}
-      {/* LE RESTE D'UN RITUEL QUI A DÉJÀ SA PIÈCE (Portes du paiement, P2) :
-          sa fenêtre, ici même, jusqu'à P9. Refermée, elle ramène au départ. */}
-      {resteAOuvrir && (
+      {/* CE QUE LA VENTE NE SAIT PAS ENCORE FAIRE (V3, à reprendre avant V7) :
+          un rituel offert, un forfait qui a bougé, « La Gamme réglée par » un
+          autre moyen. Leur fenêtre, ici même ; refermée, elle ramène au départ. */}
+      {fenetreEncore && (
         <PayAppointmentModal
-          appt={resteAOuvrir}
-          onClose={() => { setResteAOuvrir(null); if (retour) rentre(); }}
+          appt={fenetreEncore}
+          onClose={() => { setFenetreEncore(null); if (retour) rentre(); }}
         />
       )}
     </div>

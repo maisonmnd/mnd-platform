@@ -106,6 +106,29 @@ export function lisLAdresse(
   return { geste: 'rien' };
 }
 
+/* ══ CE QUE LA VENTE NE SAIT PAS ENCORE FAIRE — 3 décembre 2026 (Portes, V3) ══
+   Depuis V3, la Caisse n'ouvre plus la fenêtre « Encaisser le rituel » : la
+   vente reprend la pièce d'un rituel. Trois capacités de la fenêtre n'y sont
+   pas encore (la revue des Portes, point 3, à reprendre avant V7) ; pour
+   celles-là, la Caisse ouvre ENCORE la fenêtre :
+   · un rituel OFFERT (`offertPar`) : sa pièce va à celle qui l'offre ;
+   · un forfait qui a bougé depuis sa pose (« Reporter le même taux ») ;
+   · « La Gamme réglée par » un autre moyen : un geste de la vente, pas une
+     règle de l'adresse (le lien vit sous la Gamme).
+   Le forfait que porte la part d'un Moment n'a pas « bougé » : il vaut sa
+   part par construction (`forfaitDuTiers`), et la vente la prend. */
+export type CeQueLaFenetreGarde = 'offert' | 'forfait-bouge';
+
+export function laFenetreEncore(
+  a: { offertPar?: string; forfait?: { baseXof: number } | null; momentEnTrois?: unknown },
+  /** Ce que valent ses prestations aujourd'hui (`apptTotalXof`), contre quoi le forfait se mesure. */
+  brutDuRituelXof: number,
+): CeQueLaFenetreGarde | null {
+  if (a.offertPar) return 'offert';
+  if (a.forfait && !a.momentEnTrois && Math.round(Number(a.forfait.baseXof) || 0) !== Math.round(Number(brutDuRituelXof) || 0)) return 'forfait-bouge';
+  return null;
+}
+
 /** LE RETOUR, lu dans l'état de la navigation : une adresse du Trône, jamais
     la Caisse elle-même, jamais une adresse d'ailleurs. */
 export function retourDe(etat: unknown): string | null {
