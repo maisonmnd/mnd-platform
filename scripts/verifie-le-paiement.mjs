@@ -90,6 +90,13 @@ const PANNES = [
   ['le paiement passe avant la Gamme', CAISSE, '<TempsDeLaCaisse titre="La Gamme"', '<TempsDeLaCaisse titre="La Gamme bis"'],
   ['les tuiles en deux colonnes', CSS_V, '.trv-paiement__tuiles { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr));', '.trv-paiement__tuiles { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr));'],
   ['la date se change dans le bloc pour tous', BLOC, '{p.date.peutChanger ? (', '{true ? ('],
+  /* IV bis. L'avoir après une part (contre-relecture du 3 décembre 2026) */
+  ['l avoir deborde sur les parts deja posees', PUR, '  const maxXof = Math.min(solde, Math.max(0, aPayer - parts));', '  const maxXof = Math.min(solde, aPayer);'],
+  ['l avoir tape au-dela du reste', PUR, '  const prisXof = Math.min(maxXof, positif(Number(o.saisieStr)));', '  const prisXof = Math.min(solde, positif(Number(o.saisieStr)));'],
+  ['la Caisse plafonne l avoir sans voir les parts', CAISSE, 'lAvoirDeLaVente({ soldeXof: posAvoirBal, aPayerXof, partsXof, saisieStr: avoirStr });', 'lAvoirDeLaVente({ soldeXof: posAvoirBal, aPayerXof, partsXof: 0, saisieStr: avoirStr });'],
+  ['la vente encaisse des parts qui debordent', CAISSE, '    if (!mndPay && partsDebordent) return;\n', ''],
+  ['la piece dit un moyen qui n a rien recu', CAISSE, ': partsReglentTout ? parts[0].methode : pay;', ': pay;'],
+  ['le bouton s ouvre sur des parts qui debordent', CAISSE, '|| lines.length === 0 || partsDebordent || devisMissing.length > 0', '|| lines.length === 0 || devisMissing.length > 0'],
   /* V. Les corrections de checkout */
   ['la piece d un rituel datee du jour de la vente', CAISSE, '      date: rituelChoisi?.date ?? dateVente,\n', '      date: dateVente,\n'],
   ['la caisse ignore le jour du rituel', CAISSE, 'methode: pay, dateDuRdv: apptToSettle ? carnet.find((a) => a.id === apptToSettle)?.date : undefined, aujourdhui: dateVente,', 'methode: pay, aujourdhui: dateVente,'],

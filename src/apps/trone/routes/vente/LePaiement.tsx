@@ -64,6 +64,8 @@ export function LePaiement(p: {
   plusieursFois?: { partStr: string; onPart: (s: string) => void; peut: boolean; enCours?: boolean; onAjouter: () => void; moyen: string } | null;
   resteXof: number;
   partsXof: number;
+  /** Les parts posées dépassent le net (il a baissé après elles). */
+  partsAlerte?: string;
   caisse?: { nom: string; pourquoi?: string; choix?: ReactNode } | null;
   date: { valeur: string; dite: string; aujourdhui: boolean; peutChanger: boolean; onChange: (iso: string) => void; avis?: string };
 }) {
@@ -183,8 +185,9 @@ export function LePaiement(p: {
             </div>
           )}
           {p.partsXof > 0 && (
-            <span className="trv-stk-sous">Déjà reçu {m(p.partsXof)} · reste {m(p.resteXof)}, à régler ci-dessus</span>
+            <span className="trv-stk-sous">Déjà reçu {m(p.partsXof)} · reste {m(p.resteXof)}{p.resteXof > 0 ? ', à régler ci-dessus' : ''}</span>
           )}
+          {p.partsAlerte && <span role="alert" className="trv-paiement__alerte" data-caisse="parts-qui-debordent">{p.partsAlerte}</span>}
         </div>
       )}
 

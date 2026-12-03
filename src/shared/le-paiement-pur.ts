@@ -428,6 +428,38 @@ export function peutOffrirLesFrais(estDirection: boolean, moyen: MoyenDesFrais |
   return estDirection && (moyen === 'terminal' || moyen === 'fedapay' || moyen === 'tapgo');
 }
 
+/* ══ L'AVOIR DE LA VENTE (M12, revue du lot 1.5) ══════════════════════════
+   La tuile « Avoir » se prend comme une part, mais n'en est pas une : elle
+   alimente l'avoir de la vente, une seule fois, et c'est lui qui écrit la
+   pièce, le versement « Avoir », le mouvement « usage » du compte et ce que
+   le rendez-vous reçoit. CONTRE-RELECTURE DU 3 DÉCEMBRE 2026 : l'avoir se
+   plafonnait au net à payer sans voir les parts déjà posées. Un rituel à
+   25 000 F, 10 000 F en espèces posés, puis la tuile Avoir : 25 000 F pris
+   sur le compte, une pièce de 25 000 F qui en recevait 35 000. Il se
+   plafonne donc au solde ET au reste après les parts. */
+
+/** CE QUE L'AVOIR PREND DANS LA VENTE. `maxXof` : le solde du compte, au
+    plus le reste après les parts ; `prisXof` : la somme tapée, ramenée dans
+    ces bornes ; `comptantXof` : ce que la vente encaisse autrement (parts
+    comprises) ; `resteXof` : ce qu'il reste à régler après les parts ;
+    `debordeXof` : ce que les parts posées dépassent (le net a baissé après
+    elles) : la vente ne s'encaisse pas tant qu'il en reste. */
+/** Ce que la vente dit quand ses parts dépassent le net. */
+export const PARTS_QUI_DEBORDENT = 'Les parts déjà posées dépassent le net à payer : retirez-en une avant d’encaisser.';
+
+export function lAvoirDeLaVente(o: { soldeXof: number; aPayerXof: number; partsXof: number; saisieStr: string }): {
+  maxXof: number; prisXof: number; comptantXof: number; resteXof: number; debordeXof: number;
+} {
+  const positif = (x: number) => Math.max(0, Math.round(Number(x) || 0));
+  const solde = positif(o.soldeXof);
+  const aPayer = positif(o.aPayerXof);
+  const parts = positif(o.partsXof);
+  const maxXof = Math.min(solde, Math.max(0, aPayer - parts));
+  const prisXof = Math.min(maxXof, positif(Number(o.saisieStr)));
+  const comptantXof = aPayer - prisXof;
+  return { maxXof, prisXof, comptantXof, resteXof: Math.max(0, comptantXof - parts), debordeXof: Math.max(0, parts - comptantXof) };
+}
+
 /* ══ LA LIGNE DU CHOIX, DANS LA VENTE (M02) ══════════════════════════════
    Sous « Mobile money » : les moyens de la règle (`leChoixDuMoyen`, sans
    ceux que le serveur pose tant que V2 n'est pas là), puis « KkiaPay, déjà

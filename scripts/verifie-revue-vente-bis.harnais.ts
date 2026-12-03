@@ -27,6 +27,7 @@ import {
 import { peutSignerALEcran, signatureQuiSurvit } from '../src/apps/trone/routes/finances/lettres-du-pret';
 import { apptTotalXof, apptNetXof, apptDueXof, frShortAn, frDay } from '../src/apps/trone/routes/clients/_shared';
 import { remiseDuComptoirAuRendezVous } from '../src/shared/offres-pur';
+import { lAvoirDeLaVente } from '../src/shared/le-paiement-pur';
 import { invoiceTotal, invoiceReglements, invoiceSoldee, invoiceResteXof, invoiceRegleAu, invoiceCaisseAu, ligneFacture, type Invoice } from '../src/shared/finance';
 import { sansTiroir } from '../src/shared/caisse-du-versement';
 import type { Appointment } from '../src/shared/agenda';
@@ -201,12 +202,16 @@ const byId = new Map<string, Service>();
       && /const resteApresParts = resteDuTicket\(posCashDue, parts\);/.test(caisse),
     /\n\s*avoirXof: posAvoir,\n/.test(appel),
     /\n\s*moyen: pay,\n/.test(appel) && /\n\s*caisse: activeCashbox \|\| undefined,\n/.test(appel) && /\n\s*date: dateVente,\n/.test(appel),
-    /const posAvoir = Math\.max\(0, Math\.min\(Math\.min\(posAvoirBal, aPayerXof\), Math\.round\(Number\(avoirStr\) \|\| 0\)\)\);/.test(caisse),
+    /* L'avoir se plafonne au solde ET au reste après les parts (P6,
+       contre-relecture du 3 décembre 2026) : la règle `lAvoirDeLaVente`. */
+    /const avoirDeLaVente = lAvoirDeLaVente\(\{ soldeXof: posAvoirBal, aPayerXof, partsXof, saisieStr: avoirStr \}\);\s*const posAvoir = avoirDeLaVente\.prisXof;/.test(caisse)
+      && lAvoirDeLaVente({ soldeXof: 60_000, aPayerXof: 50_000, partsXof: 0, saisieStr: '60000' }).prisXof === 50_000,
     /\n\s*avoirXof: posAvoir > 0 \? posAvoir : undefined,\n/.test(caisse),
     /const recu = ceQueLeRendezVousRecoit\(\{ partNetteXof: partNette, acompteXof: acompteImpute, avoirXof: posAvoir \}\);/.test(caisse),
     /kind: 'usage', amountXof: posAvoir,/.test(caisse),
     /payment: posCashDue > 0 \? methodeFinale : \(posAvoir > 0 \? 'Avoir' : methodeFinale\),/.test(caisse)
-      && /const methodeFinale: PaymentMethod = mndPay \? moyenDeLaPiece\(mndPay\) : pay;/.test(caisse),
+      /* Les parts et l'avoir règlent tout : le moyen de la première part (P6). */
+      && /const methodeFinale: PaymentMethod = mndPay \? moyenDeLaPiece\(mndPay\) : partsReglentTout \? parts\[0\]\.methode : pay;/.test(caisse),
   ]);
 }
 

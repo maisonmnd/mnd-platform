@@ -38,8 +38,9 @@ import { versementsDuTicket } from '../src/apps/trone/routes/vente/encaissement-
 import { invoiceTotal } from '../src/shared/finance-pur';
 import { ligneDesFraisDeCarte } from '../src/shared/frais-de-carte-pur';
 import {
-  apresLaReservation, avantDeReserver, brouillonDuMtnNote, nomDeLaPieceQuiPorte, pieceDesParts,
+  apresLaReservation, avantDeReserver, brouillonDuMtnNote, lAvoirDeLaVente, nomDeLaPieceQuiPorte, pieceDesParts,
 } from '../src/shared/le-paiement-pur';
+import { versementsDesParts } from '../src/shared/mnd-pay-pur';
 
 /* eslint-disable-next-line @typescript-eslint/no-explicit-any */
 type Any = any;
@@ -413,8 +414,8 @@ dit('IV.5 son habitude parmi ce que la vente offre ; un MTN habituel ouvre Mobil
   [/\.\.\.autresDeLaVente\.filter\(\(a\) => !a\.panneau\)\.map\(\(a\) => a\.methode\),/.test(CAISSE),
     /if \(!habituel \|\| tuileHabituelle === 'mobile'\) \{ setPay\(''\); setTuileVue\(tuileHabituelle === 'mobile' \? 'mobile' : null\); return; \}/.test(CAISSE)]);
 dit('IV.6 KkiaPay deja recu garde sa trace KkiaPay (1.3)', true, /: pay === methodeDeLaTuile\('kkiapay', methods\) \? 'kkiapay'/.test(CAISSE));
-dit('IV.7 l avoir, une tuile (M12) : posAvoir une seule fois, plafonne au solde, jamais une part ; le mouvement usage porte la piece (1.5)', [true, true, false, true],
-  [/const posAvoir = Math\.max\(0, Math\.min\(Math\.min\(posAvoirBal, aPayerXof\), Math\.round\(Number\(avoirStr\) \|\| 0\)\)\);/.test(CAISSE),
+dit('IV.7 l avoir, une tuile (M12) : posAvoir une seule fois, plafonne au solde ET au reste apres les parts, jamais une part ; le mouvement usage porte la piece (1.5)', [true, true, false, true],
+  [/const avoirDeLaVente = lAvoirDeLaVente\(\{ soldeXof: posAvoirBal, aPayerXof, partsXof, saisieStr: avoirStr \}\); const posAvoir = avoirDeLaVente\.prisXof;/.test(CAISSE),
     /if \(t === 'avoir'\) \{ if \(avoirOuvert \|\| posAvoir > 0\) \{ setAvoirOuvert\(false\); setAvoirStr\('0'\); \} else \{ setAvoirOuvert\(true\); setAvoirStr\(String\(avoirMaxXof\)\); \} return; \}/.test(CAISSE),
     /setParts\(\(prev\) => \[\.\.\.prev, \{[^}]*methode: 'Avoir'/.test(CAISSE),
     /kind: 'usage', amountXof: posAvoir, date: dateVente, forClientId: clientId \|\| undefined, invoiceId: inv\.id,/.test(CAISSE)]);
@@ -425,6 +426,42 @@ dit('IV.9 le bouton dit ce que la Maison demande (M06) ; la garde de la vente (L
   [/: fmtMoney\(boutonXof, currency\)\}/.test(CAISSE), /\|\| quiManque \|\| venteFermee\}/.test(CAISSE), /const verdict = await relisEtJugeLaVente\(\);/.test(CAISSE)]);
 dit('IV.10 Offrir les frais du terminal : la direction seule (M10)', true, /const peutOffrirIci = optionDuPay === 'terminal' && !fxOnEff && peutOffrirLesFrais\(estDirection, 'terminal'\);/.test(CAISSE));
 dit('IV.11 une part MTN posee : le champ de la reference repart vide (sa reference est deja prise par elle)', true, /<ChampsDuMtnNote\s+key=\{`momo-\$\{parts\.length\}`\}/.test(CAISSE));
+{
+  /* CONTRE-RELECTURE DU 3 DÉCEMBRE 2026 : l'avoir pris APRÈS une part.
+     Un rituel à 25 000 F, 30 000 F d'avoir ; elle donne 10 000 F en
+     espèces (une part), puis la tuile Avoir (elle pose le maximum). Joué
+     comme la vente l'écrit : les parts, le comptant du reste, l'avoir. */
+  const LIGNES = [{ id: 'l1', label: 'Rituel', qty: 1, unitXof: 25_000, discountPct: 0 }];
+  const especes = [{ id: 'ip-e', methode: 'Espèces', montantXof: 10_000 }];
+  const joue = (partsDuTicket: { id: string; methode: string; montantXof: number }[], saisie: (max: number) => string) => {
+    const partsXof = partsDuTicket.reduce((n, x) => n + x.montantXof, 0);
+    const max = lAvoirDeLaVente({ soldeXof: 30_000, aPayerXof: 25_000, partsXof, saisieStr: '0' }).maxXof;
+    const a = lAvoirDeLaVente({ soldeXof: 30_000, aPayerXof: 25_000, partsXof, saisieStr: saisie(max) });
+    let k = 0;
+    const versements = [
+      ...versementsDesParts(partsDuTicket, { date: '2026-12-03', demandes: [] }),
+      ...versementsDuTicket({ nouvelId: () => `ip-${++k}`, date: '2026-12-03', comptantXof: a.resteXof, moyen: 'MTN MoMo', avoirXof: a.prisXof, acompteXof: 0 }),
+    ];
+    return { a, recu: versements.reduce((n, v) => n + v.amountXof, 0), total: invoiceTotal({ lines: LIGNES, globalDiscountPct: 0 } as Any), usage: a.prisXof };
+  };
+  const apres = joue(especes, (max) => String(max));
+  dit('IV.12 une part en especes PUIS l avoir : l avoir prend le reste (15 000 F), la piece recoit son total, le mouvement usage vaut le reste', [15_000, 0, 25_000, 25_000, 15_000],
+    [apres.a.maxXof, apres.a.resteXof, apres.recu, apres.total, apres.usage]);
+  const tape = joue(especes, () => '25000');
+  dit('IV.13 ... la somme d avant tapee a la main (25 000 F) se ramene au reste : ni piece surpayee, ni avoir perdu', [15_000, 25_000],
+    [tape.a.prisXof, tape.recu]);
+  const avant = joue([{ id: 'ip-p', methode: 'Wave', montantXof: 5_000 }], () => '15000');
+  dit('IV.14 l avoir d abord (15 000 F), une part ensuite (5 000 F), puis le maximum : 20 000 F, jamais plus que le reste', [20_000, 15_000, 5_000, 25_000],
+    [avant.a.maxXof, avant.a.prisXof, avant.a.resteXof, joue([{ id: 'ip-p', methode: 'Wave', montantXof: 5_000 }], (max) => String(max)).recu]);
+  const baisse = lAvoirDeLaVente({ soldeXof: 30_000, aPayerXof: 8_000, partsXof: 10_000, saisieStr: '8000' });
+  dit('IV.15 le net baisse sous les parts posees : l avoir ne prend rien, la vente le dit et n encaisse pas tant qu une part deborde', [0, 2_000, true, true, true, true],
+    [baisse.prisXof, baisse.debordeXof, /const partsDebordent = avoirDeLaVente\.debordeXof > 0;/.test(CAISSE), /if \(!mndPay && partsDebordent\) return;/.test(CAISSE),
+      /\|\| lines\.length === 0 \|\| partsDebordent \|\| devisMissing\.length > 0/.test(CAISSE) && /disabled=\{lines\.length === 0 \|\| \(pay !== MND && partsDebordent\)/.test(CAISSE),
+      /partsAlerte: PARTS_QUI_DEBORDENT/.test(CAISSE)]);
+  dit('IV.16 les parts et l avoir reglent tout : la piece dit le moyen et la caisse de sa premiere part, et le bouton leur somme', [true, true, true],
+    [/const partsReglentTout = !mndPay && resteApresParts === 0 && parts\.length > 0;/.test(CAISSE), /: partsReglentTout \? parts\[0\]\.methode : pay;/.test(CAISSE),
+      /Encaisser \$\{fmtMoney\(partsXof, currency\)\}\$\{posAvoir > 0 \? ` \+ avoir \$\{fmtMoney\(posAvoir, currency\)\}` : ''\}/.test(CAISSE)]);
+}
 
 /* ══ V. LES CORRECTIONS DE CHECKOUT (étape 5 : 1.1, 1.4) ═════════════════════ */
 dit('V.1 la piece d un rituel prend le jour du rituel ; les versements gardent le jour de la vente ; la caisse lit le jour du rituel (1.1)', [true, true, true],

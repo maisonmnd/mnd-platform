@@ -53,7 +53,7 @@ import { ChampsDeLaTrace, ChampsDuMtnNote } from './TraceDuMoyen';
 import { familleDeTraceDuGeste } from '../../../../shared/reference-mtn-pur';
 import { libereLaReference, reserveLaReference } from '../../../../shared/reference-mtn';
 import {
-  KKIAPAY_RECU, apresLaReservation, autresDuComptoir, avantDeReserver, fraisDuMoyen, methodeDeLaTuile, moyenDeLOption, nomDeLaPieceQuiPorte, optionsDeLaVoie,
+  KKIAPAY_RECU, PARTS_QUI_DEBORDENT, apresLaReservation, autresDuComptoir, avantDeReserver, fraisDuMoyen, lAvoirDeLaVente, methodeDeLaTuile, moyenDeLOption, nomDeLaPieceQuiPorte, optionsDeLaVoie,
   peutOffrirLesFrais, pieceDesParts, tuileDuMoyenEcrit, tuilesOffertes, type CompteMtn, type MoyenDesFrais, type OptionDuChoix, type TuileVue,
 } from '../../../../shared/le-paiement-pur';
 import { LePaiement, type OptionDuPaiement } from './LePaiement';
@@ -1102,16 +1102,22 @@ export default function Caisse() {
   };
   const posAccount: CreditHolder | null = posClient ? holderOf(posClient, families) : null;
   const posAvoirBal = posAccount ? creditBalanceOf(credits, posAccount) : 0;
-  const posAvoir = Math.max(0, Math.min(Math.min(posAvoirBal, aPayerXof), Math.round(Number(avoirStr) || 0)));
+  /* LES PARTS DÉJÀ REÇUES (plusieurs moyens sur un ticket) : le moyen choisi
+     ne règle plus que le reste. */
+  const partsXof = parts.reduce((n, x) => n + x.montantXof, 0);
+  /* L'AVOIR, AU PLUS LE RESTE APRÈS LES PARTS (contre-relecture du
+     3 décembre 2026) : pris après une part, il ne surpaie plus la pièce et
+     ne retire plus du compte ce que la part a déjà réglé. */
+  const avoirDeLaVente = lAvoirDeLaVente({ soldeXof: posAvoirBal, aPayerXof, partsXof, saisieStr: avoirStr });
+  const posAvoir = avoirDeLaVente.prisXof;
+  /* Le net a baissé après des parts posées : elles le dépassent, on n'encaisse pas. */
+  const partsDebordent = avoirDeLaVente.debordeXof > 0;
   const posPayerId = posClient ? payerClientIdOf(posClient, families) : '';
   const posPayer = branchClients.find((c) => c.id === posPayerId);
   const posCashDue = Math.max(0, aPayerXof - posAvoir);
   /* Le montant en devise se DÉDUIT du COMPTANT dû (net − avoir) : c'est le XOF
      qui fait foi, jamais l'inverse — et la part réglée par avoir ne traverse
      pas le comptoir, elle n'a pas à être convertie en billets. */
-  /* LES PARTS DÉJÀ REÇUES (plusieurs moyens sur un ticket) : le moyen choisi
-     ne règle plus que le reste. */
-  const partsXof = parts.reduce((n, x) => n + x.montantXof, 0);
   const resteApresParts = resteDuTicket(posCashDue, parts);
   const pourboire = Math.max(0, Math.round(Number(pourboireStr) || 0));
   /* LA MONNAIE (arbitrage 3) : pour les espèces, ce qu'elle donne contre le
@@ -1238,7 +1244,7 @@ export default function Caisse() {
               : familleDuMoyen(pay) === 'especes' ? 'especes'
                 : familleDuMoyen(pay) === 'cheque' ? 'cheque' : 'autre';
   const tuileDuMoyen: TuileVue | null = tuileVue ?? (pay ? (pay === MND ? 'autre' : tuileDuMoyenEcrit(pay)) : null);
-  const avoirMaxXof = Math.min(posAvoirBal, aPayerXof);
+  const avoirMaxXof = avoirDeLaVente.maxXof;
   /** TOUCHER UNE TUILE (M01). Espèces et Chèque prennent leur moyen ; la
       Carte, celui que la règle propose (le TPE KkiaPay) ; Mobile money et
       Autres s'ouvrent sans rien choisir d'office ; l'Avoir se prend ou se
@@ -1336,6 +1342,8 @@ export default function Caisse() {
     if (!mndPay && resteApresParts > 0 && !traceDuMoyenOk) return;
     /* Rien de choisi, ou des espèces qui ne couvrent pas le dû : on n'encaisse pas. */
     if (!mndPay && resteApresParts > 0 && (!pay || especesCourtes)) return;
+    /* Des parts qui dépassent le net (il a baissé après elles) : on en retire une d'abord. */
+    if (!mndPay && partsDebordent) return;
     /* « Qui encaisse ? » d'abord, quand le poste ne le sait pas (P2). La
        confirmation de FedaPay, elle, n'attend pas : l'argent est déjà là. */
     if (!mndPay && quiManque) return;
@@ -1387,8 +1395,12 @@ export default function Caisse() {
       ? ((sous: number) => sous - Math.round(sous * (1 - ticket.remisePct / 100)))(lignesDuTicket.reduce((s, l) => s + ligneNetXof(l), 0))
       : 0;
     const montantFinal = mndPay ? mndPay.montantXof : resteApresParts;
-    const methodeFinale: PaymentMethod = mndPay ? moyenDeLaPiece(mndPay) : pay;
-    const caisseFinale = mndPay ? CAISSE_MND_PAY : activeCashbox;
+    /* Les parts et l'avoir règlent tout (contre-relecture du 3 décembre
+       2026) : la pièce dit le moyen et la caisse de sa première part, pas un
+       moyen qui n'a rien reçu. */
+    const partsReglentTout = !mndPay && resteApresParts === 0 && parts.length > 0;
+    const methodeFinale: PaymentMethod = mndPay ? moyenDeLaPiece(mndPay) : partsReglentTout ? parts[0].methode : pay;
+    const caisseFinale = mndPay ? CAISSE_MND_PAY : partsReglentTout ? (parts[0].caisse ?? '') : activeCashbox;
     /* Le pourboire que FedaPay a fait payer, quand c'est lui qui ferme : la
        case a pu changer entre la demande et le vert. */
     const pourboireRecu = mndPay ? Math.max(0, Math.round(mndPay.pourboireXof ?? 0)) : pourboire;
@@ -2473,7 +2485,7 @@ export default function Caisse() {
                 frais={fraisDuPaiement}
                 offrir={peutOffrirIci && fraisDuPaiement && (fraisDuPaiement.fraisXof > 0) ? { offerts: sansFraisTerminal, onChange: setSansFraisTerminal } : null}
                 avoir={posAvoirBal > 0 && aPayerXof > 0 ? {
-                  ouvert: avoirOuvert || posAvoir > 0, montantStr: avoirStr, maxXof: avoirMaxXof, onMontant: setAvoirStr, prisXof: posAvoir, resteXof: posCashDue,
+                  ouvert: avoirOuvert || posAvoir > 0, montantStr: avoirStr, maxXof: avoirMaxXof, onMontant: setAvoirStr, prisXof: posAvoir, resteXof: resteApresParts,
                   ...(posPayerId && posPayerId !== clientId ? { compte: posPayer?.name ?? 'famille' } : {}),
                   /* LA CARTE CADEAU (2 octobre 2026) se rattache sous la tuile Avoir (M12). */
                   ...(posClient ? { carte: <RattacherUneCarte porteur={posAccount} clientId={posClient.id} nom={posClient.name.split(' ')[0]} compact /> } : {}),
@@ -2491,6 +2503,7 @@ export default function Caisse() {
                   : null}
                 resteXof={resteApresParts}
                 partsXof={partsXof}
+                {...(partsDebordent ? { partsAlerte: PARTS_QUI_DEBORDENT } : {})}
                 caisse={pay && pay !== MND && lines.length > 0 && resteApresParts > 0 ? {
                   nom: hasCashbox ? activeCashbox : '',
                   ...(hasCashbox ? { pourquoi: proposeePos.pourquoi } : {}),
@@ -2699,12 +2712,14 @@ export default function Caisse() {
                    caisse UNIQUEMENT en devise étrangère : verser des euros au tiroir
                    en francs fausserait les deux soldes. Et JAMAIS un sur-devis sans
                    montant : une œuvre vendue 0 F par inattention. */
-                disabled={(resteApresParts > 0 && (!pay || especesCourtes)) || lines.length === 0 || devisMissing.length > 0 || (fxOnEff && resteApresParts > 0 && (!hasCashbox || fxAmount <= 0)) || (resteApresParts > 0 && !traceDuMoyenOk) || quiManque || venteFermee}
-                title={venteFermee ? 'Un règlement est arrivé pendant la vente' : quiManque ? 'Dites qui encaisse, dans « Le paiement »' : resteApresParts > 0 && !pay ? 'Choisissez le moyen de paiement' : especesCourtes ? 'Elle donne moins que le dû : posez sa part en espèces' : resteApresParts > 0 && !traceDuMoyenOk && famPay ? ditCeQuiManque(famPay) : undefined}
+                disabled={(resteApresParts > 0 && (!pay || especesCourtes)) || lines.length === 0 || partsDebordent || devisMissing.length > 0 || (fxOnEff && resteApresParts > 0 && (!hasCashbox || fxAmount <= 0)) || (resteApresParts > 0 && !traceDuMoyenOk) || quiManque || venteFermee}
+                title={venteFermee ? 'Un règlement est arrivé pendant la vente' : partsDebordent ? PARTS_QUI_DEBORDENT : quiManque ? 'Dites qui encaisse, dans « Le paiement »' : resteApresParts > 0 && !pay ? 'Choisissez le moyen de paiement' : especesCourtes ? 'Elle donne moins que le dû : posez sa part en espèces' : resteApresParts > 0 && !traceDuMoyenOk && famPay ? ditCeQuiManque(famPay) : undefined}
                 onClick={() => void checkout()}
               >
                 {posCashDue === 0 && posAvoir > 0
                   ? `Encaisser par avoir · ${fmtMoney(posAvoir, currency)}`
+                  : resteApresParts === 0 && partsXof > 0
+                    ? `Encaisser ${fmtMoney(partsXof, currency)}${posAvoir > 0 ? ` + avoir ${fmtMoney(posAvoir, currency)}` : ''}`
                   : <>Encaisser {fxOnEff && fxAmount > 0
                       ? `${fxAmount.toLocaleString('fr-FR', { maximumFractionDigits: 2 })} ${fxCodeEff}`
                       : fmtMoney(boutonXof, currency)}{pourboire > 0 && beneficiaires.length ? ` + pourboire ${fmtMoney(pourboire, currency)}` : ''}</>}
@@ -2724,7 +2739,7 @@ export default function Caisse() {
                 <span className="lb">Net à payer</span>
                 <span className="v">{fmtMoney(aPayerXof, currency)}</span>
                 <span className="m">
-                  {posCashDue === 0 && posAvoir > 0 ? 'par avoir' : pay || 'choisissez le moyen'}
+                  {posCashDue === 0 && posAvoir > 0 ? 'par avoir' : resteApresParts === 0 && partsXof > 0 ? (posAvoir > 0 ? 'parts et avoir' : 'parts') : pay || 'choisissez le moyen'}
                   {remisesXof > 0 ? ` · remises −${fmtMoney(remisesXof, currency)}` : ''}
                 </span>
               </div>
@@ -2732,7 +2747,7 @@ export default function Caisse() {
                   ce bouton : il mène au panneau. */}
               <button
                 className="trv-totalbar__go"
-                disabled={lines.length === 0 || devisMissing.length > 0 || (pay !== MND && fxOnEff && resteApresParts > 0 && (!hasCashbox || fxAmount <= 0)) || (pay !== MND && resteApresParts > 0 && (!pay || especesCourtes)) || (pay !== MND && resteApresParts > 0 && !traceDuMoyenOk) || (pay !== MND && quiManque) || (pay !== MND && venteFermee)}
+                disabled={lines.length === 0 || (pay !== MND && partsDebordent) || devisMissing.length > 0 || (pay !== MND && fxOnEff && resteApresParts > 0 && (!hasCashbox || fxAmount <= 0)) || (pay !== MND && resteApresParts > 0 && (!pay || especesCourtes)) || (pay !== MND && resteApresParts > 0 && !traceDuMoyenOk) || (pay !== MND && quiManque) || (pay !== MND && venteFermee)}
                 onClick={() => {
                   if (pay === MND) { document.querySelector('[data-mnd-pay="panneau"]')?.scrollIntoView({ behavior: 'smooth', block: 'center' }); return; }
                   void checkout();
