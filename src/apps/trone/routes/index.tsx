@@ -170,7 +170,7 @@ const NAV_DES_ECRANS: TroneGroup[] = [
     group: 'Vente & Caisse',
     items: [
       { path: '/caisse', label: 'Caisse POS', icon: Wallet, Component: lazy(() => import('./vente/Caisse')) },
-      { path: '/factures', label: 'Factures & devis', icon: FileText, Component: lazy(() => import('./vente/Factures')) },
+      { path: '/factures', label: 'Facturation', icon: FileText, Component: lazy(() => import('./vente/Factures')) },
       /* Les cartes cadeaux, réglées en ligne ou à la Maison (2 octobre 2026). */
       { path: '/cartes-cadeaux', label: 'Cartes cadeaux', icon: Gift, Component: lazy(() => import('./vente/CartesCadeaux')) },
       { path: '/encaissements', label: 'Encaissements', icon: BadgeCheck, Component: lazy(() => import('./finances/Encaissements')) },

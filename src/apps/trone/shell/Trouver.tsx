@@ -149,7 +149,7 @@ export default function Trouver() {
           extra: fmtMoney(invoiceTotal(i), currency),
           go: () => navigate(`/factures?id=${i.id}`),
         }));
-      if (pieces.length) gs.push({ nom: 'Factures & devis', items: pieces });
+      if (pieces.length) gs.push({ nom: 'Facturation', items: pieces });
     }
 
     if (peutVoir(role, '/catalogue', mesDomaines) && needle.length >= 2) {

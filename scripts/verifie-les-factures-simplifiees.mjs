@@ -40,10 +40,12 @@ const CSS = 'src/apps/trone/routes/vente/vente.css';
 const corps = (c, debut, fin) => { const i = c.indexOf(debut); const j = c.indexOf(fin, i + debut.length); return i >= 0 && j > i ? c.slice(i, j) : ''; };
 
 const BRANCHEMENTS = [
-  ['l accueil porte les trois chiffres, lus par le juge pur', (l) => {
+  /* LA FACTURATION (3 décembre 2026) : les trois chiffres sont ceux de la
+     période (facturation-pur), au-dessus des quatre onglets. */
+  ['l accueil porte les trois chiffres de la periode, lus par le juge pur', (l) => {
     const c = sansCommentaires(l(FACTURES));
-    return c.includes('const chiffres = useMemo(() => chiffresDesFactures(facturesDeLaBranche, aujourdhui), [facturesDeLaBranche, aujourdhui]);')
-      && ['>Pas soldées<', '>Les 30 derniers jours<', '>Devis à suivre<'].every((t) => c.includes(t));
+    return c.includes('chiffresDeLaPeriode(facturesDeLaBranche, periode, aujourdhui)')
+      && ['>Facturé sur la période<', '>Encaissé sur la période<', '>Reste dû en fin de période<'].every((t) => c.includes(t));
   }],
   ['une ligne par piece, un seul bouton, qui ouvre la piece', (l) => {
     const c = sansCommentaires(l(FACTURES));
@@ -54,7 +56,7 @@ const BRANCHEMENTS = [
   }],
   ['l accueil range a regler, a finir, reglees ; la recherche ouvre tout', (l) => {
     const c = sansCommentaires(l(FACTURES));
-    return c.includes("groupesDesFactures(facturesDeLaBranche.filter(trouve), aujourdhui, { tout: !!q.trim() })")
+    return c.includes("const tout = !!q.trim() || tri !== 'tous' || moyenFiltre !== 'tous';") && c.includes('groupesDesFactures(base, aujourdhui, { tout })')
       && c.includes("groupe('À régler, la plus ancienne d’abord', aRegler,") && c.includes("groupe('À finir', groupes.aFinir,");
   }],
   ['une facture s ouvre en quatre blocs, dans l ordre', (l) => {
@@ -67,7 +69,7 @@ const BRANCHEMENTS = [
     const c = sansCommentaires(l(FACTURES));
     return !c.includes('Marquer payée') && c.includes("const ETATS_DE_LA_FACTURE_A_LA_MAIN: Invoice['status'][] = ['brouillon', 'envoyée'];")
       && c.includes("const l = kind === 'devis' ? ETATS_DU_DEVIS : ETATS_DE_LA_FACTURE_A_LA_MAIN;")
-      && /patchSelected\(soldeDeLaPiece\(selected, \{/.test(corps(c, 'const encaisseLeReste = ', 'const encartDEncaissement = '))
+      && /patchSelected\(soldeDeLaPiece\(selected, \{/.test(corps(c, 'const encaisseLeReste = ', 'const confirmeUnSignale = '))
       && c.includes('onClick={() => encaisseLeReste(d)}');
   }],
   ['un seul lien pour regler ; plus de lien a montant libre ; FedaPay sous « Plus »', (l) => {
@@ -139,7 +141,7 @@ const PANNES = [
   ['le coffre compte un retrait comme un depot', PUR, " && m.kind === 'depot' && !m.flechage", ' && !m.flechage'],
   ['le coffre compte une autre facture', PUR, " && (m.note ?? '').trim() === note)", " && (m.note ?? '').includes(note))"],
   ['« Payee » revient dans le menu de l editeur', FACTURES, "const l = kind === 'devis' ? ETATS_DU_DEVIS : ETATS_DE_LA_FACTURE_A_LA_MAIN;", "const l = kind === 'devis' ? ETATS_DU_DEVIS : ETATS_DE_LA_FACTURE;"],
-  ['Encaisser le reste n ecrit plus de versement', FACTURES, '    patchSelected(soldeDeLaPiece(selected, {', '    patchSelected({ status: \'payée\' }); void (soldeDeLaPiece(selected, {'],
+  ['Encaisser le reste n ecrit plus de versement', FACTURES, '      patchSelected(soldeDeLaPiece(selected, {', '      patchSelected({ status: \'payée\' }); void (soldeDeLaPiece(selected, {'],
   ['le message de la piece d avant la suit', FACTURES, '  const ouvreLaPiece = (d: Invoice, encaisser = false) => {\n    setWaHint(null);\n', '  const ouvreLaPiece = (d: Invoice, encaisser = false) => {\n'],
   ['le coffre reprend deux fois', FACTURES, '    if (!auCoffre || depotEnCours.current) return;', '    if (!auCoffre) return;'],
   ['MTN MoMo redevient le moyen propose', FACTURES, "const [payChoice, setPayChoice] = useState<PaymentMethod>('Espèces');", "const [payChoice, setPayChoice] = useState<PaymentMethod>('MTN MoMo');"],

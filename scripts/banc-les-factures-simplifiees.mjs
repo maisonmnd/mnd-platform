@@ -1,4 +1,4 @@
-/* LE BANC DE FACTURES ET DEVIS SIMPLIFIÉS — `node scripts/banc-les-factures-simplifiees.mjs [dossier des captures]`.
+/* LE BANC DE LA FACTURATION (3 décembre 2026, recalé ; né « Factures et devis simplifiés ») — `node scripts/banc-les-factures-simplifiees.mjs [dossier des captures]`.
 
    2 décembre 2026, maquette FtT3eSDPXyrktVotoKf4ck, « construis ».
    `verifie-les-factures-simplifiees` éprouve les règles ; ce banc construit le
@@ -176,8 +176,10 @@ const DONNEES = {
   'trone::mnd_coffre': [],
   'trone::mnd_invoices': [
     FAC('inv-a', 'F-2026-0301', '2026-08-14', 'cl-a', 'Awa du banc', [LIGNE('Reprise du banc', 20000)]),
+    /* Un paiement signalé (F05) : elle dit avoir envoyé 5 000 F par MTN le 30 novembre. */
     FAC('inv-b', 'F-2026-0310', '2026-11-28', 'cl-b', 'Bintou du banc', [LIGNE('Reprise du banc', 20000), LIGNE('Souffle du banc', 8000, { discountXof: 3000 })],
-      { payments: [VERS('pb1', 10000, 'Espèces', '2026-11-28', 'Caisse du banc')] }),
+      { payments: [VERS('pb1', 10000, 'Espèces', '2026-11-28', 'Caisse du banc')],
+        signales: [{ id: 'sg1', date: '2026-11-30', amountXof: 5000, method: 'MTN MoMo', reference: 'MP261130.1', signaleLe: '2026-11-30T09:00:00.000Z', signalePar: 'elle' }] }),
     FAC('inv-c', 'MND-2026-0188', '2026-11-30', 'cl-c', 'Chantal du banc', [LIGNE('Souffle du banc', 8000)], { status: 'brouillon' }),
     FAC('inv-d', 'F-2026-0320', '2026-12-01', 'cl-d', 'Dona du banc', [LIGNE('Souffle du banc', 12000)],
       { status: 'payée', payments: [VERS('pd1', 12000, 'Espèces', '2026-12-01', 'Caisse du banc')] }),
@@ -209,154 +211,203 @@ const sous = async (titre) => (await evalue(`(() => { const h = [...document.que
 const titresDesGroupes = () => textes('.trv-stk-groupe__t h4');
 const titresDesBlocs = () => textes('.trv-fac-blocs .trv-stk-bloc__t');
 
-/* ── 1. L'ACCUEIL : TROIS CHIFFRES, UNE LIGNE PAR PIÈCE ── */
+/* ── LES AIDES DE LA FACTURATION (3 décembre 2026) ── */
+const cliqueOnglet = async (nom) => { const ok = await evalue(`(() => { const b = [...document.querySelectorAll('.trv-tab')].find((x) => x.textContent.replace(/\\s+/g, ' ').trim().startsWith(${JSON.stringify(nom)})); if (b) b.click(); return !!b; })()`); await attend(700); return ok; };
+/** La première ligne dont le texte contient ce morceau. */
+const ligneQui = async (morceau) => plat(await evalue(`([...document.querySelectorAll('.trv-fac-ligne')].find((x) => x.textContent.includes(${JSON.stringify(morceau)}))?.textContent) || ''`));
+const cliqueSurLaLigneQui = async (morceau, libelle) => { const ok = await evalue(`(() => { const l = [...document.querySelectorAll('.trv-fac-ligne')].find((x) => x.textContent.includes(${JSON.stringify(morceau)})); const b = l && [...l.querySelectorAll('button')].find((x) => x.textContent.trim() === ${JSON.stringify(libelle)}); if (b) b.click(); return !!b; })()`); await attend(900); return ok; };
+const choisit = (sel, valeur) => evalue(`(() => { const s = document.querySelector(${JSON.stringify(sel)}); if (!s) return false; s.value = ${JSON.stringify(valeur)}; s.dispatchEvent(new Event('change', { bubbles: true })); return true; })()`);
+const panneauOuvert = () => evalue(`!!document.querySelector('.trv-facn--ouvert .trv-facn__panneau')`);
+const listeVisible = () => evalue(`(() => { const l = document.querySelector('.trv-facn__liste'); return !!l && getComputedStyle(l).display !== 'none'; })()`);
+const ongletActif = async () => plat(await evalue(`document.querySelector('.trv-tab.is-active')?.textContent || ''`));
+const trio = () => textes('.trv-facn-indic');
+const nomDuPanneau = async () => (await textes('.trv-facn__panneau .trv-stk-fichetete__nom'))[0] ?? '';
+const etatDuPanneau = async () => (await textes('.trv-facn__panneau .trv-stk-fichetete .trv-stk-etat'))[0] ?? '';
+
+/* ── 1. À TRAITER : TROIS CHIFFRES, QUATRE ONGLETS, UNE LIGNE PAR CHOSE ── */
 await cdp('Page.navigate', { url: `${origine}/` });
 await attend(2500);
 await seme();
 await evalue('location.reload()');
 await attend(9000);
 await ouvre('#/factures');
-await attendQue(`document.querySelectorAll('.trv-ach-tuile').length === 3`);
-dit('la page ouvre sur ses factures', (await textes('.trv-ach-bonjour'))[0] === 'Voici vos factures.', (await textes('.trv-ach-bonjour'))[0]);
-const tuiles = await textes('.trv-ach-tuile');
-dit('trois chiffres : pas soldees 35 000, encaisse en trente jours 52 000 dont 22 000 en especes, deux devis a suivre', tuiles.length === 3
-  && tuiles[0] === 'Pas soldées35 000 F2 factures chez 2 clientes' && tuiles[1] === 'Les 30 derniers jours52 000 Fencaissés sur 3 factures, dont 22 000 F en espèces'
-  && tuiles[2] === 'Devis à suivre21 sans réponse, 1 à faire par la MaisonVoir', JSON.stringify(tuiles));
-dit('les groupes : a regler (la plus ancienne d abord), a finir, reglees ces derniers jours', JSON.stringify(await titresDesGroupes()) === JSON.stringify(['À régler, la plus ancienne d’abord', 'À finir', 'Réglées ces derniers jours'])
-  && JSON.stringify([await sous('À régler, la plus ancienne d’abord'), await sous('À finir'), await sous('Réglées ces derniers jours')]) === JSON.stringify([['Awa du banc', 'Bintou du banc'], ['Chantal du banc'], ['Dona du banc']]),
-  JSON.stringify([await titresDesGroupes(), await sous('À régler, la plus ancienne d’abord'), await sous('À finir'), await sous('Réglées ces derniers jours')]));
-dit('une ligne : la date avec son annee, la cliente, ce qu elle a pris, le montant, l etat en mots, un bouton',
-  (await ligneDe('Awa du banc')) === '14 août 2026Awa du bancReprise du banc · F-2026-030120 000 FRien reçu · 20 000 FFaire régler'
-  && (await ligneDe('Bintou du banc')).endsWith('25 000 FReste 15 000 FFaire régler') && (await ligneDe('Chantal du banc')).endsWith('Brouillon · pas envoyéeFinir')
-  && (await ligneDe('Dona du banc')).endsWith('Réglée · EspècesVoir')
+await attendQue(`document.querySelectorAll('.trv-facn-indic').length === 3`);
+dit('la page s appelle Facturation et ouvre sur A traiter, quatre onglets', (await textes('.tr-page-head h2'))[0] === 'Facturation.' && (await ongletActif()) === 'À traiter 4'
+  && JSON.stringify(await textes('.trv-tab')) === JSON.stringify(['À traiter 4', 'Devis', 'Factures', 'Paiements 1']), JSON.stringify([await textes('.tr-page-head h2'), await textes('.trv-tab')]));
+const t1 = await trio();
+dit('trois chiffres de decembre : facture 12 000 a l emission, encaisse 12 000, reste 35 000 dont 20 000 en retard', t1.length === 3
+  && t1[0] === 'Facturé sur la période12 000 F1 facture émise, à la date d’émission' && t1[1] === 'Encaissé sur la période12 000 F1 versement, au jour de chacun'
+  && t1[2] === 'Reste dû en fin de période35 000 Fdont 20 000 F en retard', JSON.stringify(t1));
+dit('a traiter : en retard puis aujourd hui, classes par echeance', JSON.stringify(await titresDesGroupes()) === JSON.stringify(['En retard', 'Aujourd’hui'])
+  && JSON.stringify([await sous('En retard'), await sous('Aujourd’hui')]) === JSON.stringify([['Awa du banc', 'Bintou du banc', 'Chantal du banc'], ['Bintou du banc']]),
+  JSON.stringify([await titresDesGroupes(), await sous('En retard'), await sous('Aujourd’hui')]));
+dit('une ligne a traiter : l echeance en mots, la cliente, ce qui attend, le montant, l etat, un verbe',
+  /^en retard de 96 jAwa du bancFacture échue · F-2026-0301 du 14 août 2026 · reste 20 000 F20 000 FRien reçu · 20 000 FOuvrir la facture$/.test(await ligneDe('Awa du banc'))
+  && (await ligneQui('Relance due')).endsWith('Relancer') && (await ligneQui('Devis à finir')).endsWith('Finir le devis')
+  && (await ligneQui('Paiement à vérifier')) === 'aujourd’huiBintou du bancPaiement à vérifier · 5 000 F par MTN MoMo, réf. MP261130.1 · F-2026-031025 000 FÀ vérifier · 5 000 FVérifier le versement'
   && (await evalue(`[...document.querySelectorAll('.trv-fac-ligne')].every((l) => l.querySelectorAll('button').length === 1)`)),
-  `${await ligneDe('Awa du banc')} | ${await ligneDe('Bintou du banc')} | ${await ligneDe('Chantal du banc')} | ${await ligneDe('Dona du banc')}`);
-dit('les reglees plus anciennes se comptent, sans s afficher', (await evalue(`document.body.innerText.includes('Et 1 autre facture réglée en trente jours')`)) === true);
-await photo('factures-accueil');
+  `${await ligneDe('Awa du banc')} | ${await ligneQui('Paiement à vérifier')}`);
+dit('« Créer » propose un devis et une facture hors caisse', await clique('+ Créer') && JSON.stringify(await textes('.trv-facn-creer__liste button')) === JSON.stringify(['Nouveau devis', 'Facture hors caisse']), JSON.stringify(await textes('.trv-facn-creer__liste button')));
+await clique('+ Créer');
+await photo('facturation-a-traiter');
 
-/* ── 2. LA RECHERCHE ── */
-await tape('.trv-ach input[type="search"]', 'bintou');
+/* ── 2. LE PANNEAU : UN PAIEMENT A VERIFIER, CONFIRME ── */
+dit('« Vérifier le versement » ouvre la facture dans son panneau, la liste reste, l onglet aussi', await cliqueSurLaLigneQui('Paiement à vérifier', 'Vérifier le versement')
+  && await attendQue(`!!document.querySelector('.trv-facn--ouvert .trv-facn__panneau')`) && (await nomDuPanneau()) === 'Bintou du banc' && (await listeVisible()) === true && (await ongletActif()) === 'À traiter 4',
+  JSON.stringify([await panneauOuvert(), await nomDuPanneau(), await listeVisible(), await ongletActif()]));
+const recap = plat((await textes('.trv-facn__panneau .trv-fac-recap'))[0] ?? '');
+dit('le recapitulatif : total, acompte confirme, signale, reste a regler, l echeance', recap.startsWith('Total facturé25 000 FAcompte confirmé par Espèces · le 28 nov. 202610 000 FSignalé par MTN MoMo, à vérifier5 000 FReste à régler15 000 FÉchéanceà régler avant le 12 déc. 2026 · quatorze jours après l’émission'), recap);
+dit('le signale se lit dans Le reglement, avec ses deux gestes', (await textes('.trv-facn__panneau .trv-fac-signale'))[0]?.startsWith('5 000 F par MTN MoMo, signalé le 30 nov. 2026 par elleRéférence MP261130.1 · compté au 30 nov. 2026 s’il est confirméÀ vérifierConfirmer le versementRien reçu') === true,
+  (await textes('.trv-facn__panneau .trv-fac-signale'))[0]);
+await photo('facturation-panneau-a-verifier');
+dit('« Confirmer le versement »', await clique('Confirmer le versement', '.trv-facn__panneau button'));
+await attend(800);
+let b = ((await lu('mnd_invoices')) ?? []).find((i) => i.id === 'inv-b');
+dit('le versement est ecrit AU JOUR DE L ARGENT, sa reference en note ; le signale porte sa confirmation ; la piece garde son reste',
+  b?.payments?.length === 2 && b.payments[1].amountXof === 5000 && b.payments[1].date === '2026-11-30' && b.payments[1].method === 'MTN MoMo' && b.payments[1].note === 'Référence MP261130.1'
+  && !!b.signales?.[0]?.confirme?.versementId && b.status === 'envoyée', JSON.stringify([b?.payments, b?.signales, b?.status]));
+dit('la fiche le dit : reste 10 000, le message de la confirmation', (await etatDuPanneau()) === 'Reste 10 000 F' && /^Confirmé : 5 000 F par MTN MoMo, compté au 30 nov\. 2026/.test((await textes('.trv-facn__panneau .trv-pdf-hint'))[0] ?? ''),
+  JSON.stringify([await etatDuPanneau(), await textes('.trv-facn__panneau .trv-pdf-hint')]));
+dit('la ligne a verifier a quitte A traiter, l onglet compte trois', (await ligneQui('Paiement à vérifier')) === '' && (await ongletActif()) === 'À traiter 3', await ongletActif());
+
+/* ── 3. ENCAISSER UNE PARTIE, PUIS LE RESTE ── */
+dit('« Encaisser le reste » ouvre l encart : son moyen, le montant propose au reste', await clique('Encaisser le reste', '.trv-facn__panneau button')
+  && (await evalue(`document.querySelector('.trv-fac-encart select')?.value`)) === 'Espèces' && (await evalue(`document.querySelector('.trv-fac-encart input[aria-label="Montant reçu"]')?.placeholder`)) === '10000'
+  && (await textes('.trv-fac-encart button')).includes('Encaisser 10 000 F'), JSON.stringify(await textes('.trv-fac-encart button')));
+await tape('.trv-fac-encart input[aria-label="Montant reçu"]', '4000');
+await attend(300);
+dit('un montant tape : le bouton le dit, et ce qui restera', await attendQue(`[...document.querySelectorAll('.trv-fac-encart button')].some((b) => b.textContent.replace(/[\\u00a0\\u202f]/g, ' ').trim() === 'Encaisser 4 000 F')`, 3000)
+  && (await evalue(`document.querySelector('.trv-fac-encart')?.textContent.replace(/[\\u00a0\\u202f]/g, ' ').includes('restera 6 000 F')`)) === true, JSON.stringify(await textes('.trv-fac-encart button')));
+await photo('facturation-encaisser-une-partie');
+dit('« Encaisser 4 000 F »', await clique('Encaisser 4 000 F', '.trv-fac-encart button'));
+await attend(800);
+b = ((await lu('mnd_invoices')) ?? []).find((i) => i.id === 'inv-b');
+dit('une partie : un versement de 4 000 du jour, en especes, dans une caisse ; la piece garde son reste', b?.payments?.length === 3 && b.payments[2].amountXof === 4000 && b.payments[2].method === 'Espèces' && b.payments[2].date === AUJ && !!b.payments[2].cashbox && b.status === 'envoyée',
+  JSON.stringify([b?.payments?.[2], b?.status]));
+dit('la fiche : reste 6 000, le message', (await etatDuPanneau()) === 'Reste 6 000 F' && (await textes('.trv-facn__panneau .trv-pdf-hint'))[0] === 'Encaissé : 4 000 F en Espèces. Reste 6 000 F.', JSON.stringify([await etatDuPanneau(), await textes('.trv-facn__panneau .trv-pdf-hint')]));
+await clique('Encaisser le reste', '.trv-facn__panneau button');
+dit('« Encaisser 6 000 F », tout le reste : la piece est payee', await clique('Encaisser 6 000 F', '.trv-fac-encart button') && await attendQue(`document.querySelector('.trv-facn__panneau .trv-stk-fichetete .trv-stk-etat')?.textContent.includes('Réglée')`)
+  && ((await lu('mnd_invoices')) ?? []).find((i) => i.id === 'inv-b')?.status === 'payée' && (await textes('.trv-facn__panneau .trv-pdf-hint'))[0] === 'Encaissé : 6 000 F en Espèces. La facture est soldée.',
+  JSON.stringify([await etatDuPanneau(), await textes('.trv-facn__panneau .trv-pdf-hint')]));
+dit('l historique dit tout, du plus ancien au plus recent', JSON.stringify(await textes('.trv-facn__panneau .trv-fac-histo > div')).includes('5 000 F par MTN MoMo signalé par elle, référence MP261130.1 : à vérifier.')
+  && (await evalue(`[...document.querySelectorAll('.trv-facn__panneau .trv-fac-histo > div')].map((d) => d.textContent).join('|').includes('confirmé')`)) === true, JSON.stringify(await textes('.trv-facn__panneau .trv-fac-histo > div')));
+
+/* ── 4. FERMER : LA LISTE EST RESTEE, LES CHIFFRES ONT SUIVI ── */
+dit('« Fermer » rend la liste telle quelle, sans panneau, meme onglet', await clique('Fermer', '.trv-facn__panneau .trv-ach-lien') && (await panneauOuvert()) === false && (await ongletActif()) === 'À traiter 3', await ongletActif());
+const t2 = await trio();
+dit('les chiffres bougent : encaisse 22 000 sur 3 versements, reste 20 000 dont 20 000 en retard', t2[1] === 'Encaissé sur la période22 000 F3 versements, au jour de chacun' && t2[2] === 'Reste dû en fin de période20 000 Fdont 20 000 F en retard', JSON.stringify(t2));
+await cliqueSurLaLigne('Awa du banc', 'Ouvrir la facture');
 await attend(500);
-dit('la recherche trouve une cliente, sans casse', JSON.stringify(await sous('À régler, la plus ancienne d’abord')) === JSON.stringify(['Bintou du banc']), JSON.stringify(await sous('À régler, la plus ancienne d’abord')));
-await tape('.trv-ach input[type="search"]', '');
+dit('la facture suivante n herite pas du message de la precedente ; un seul lien pour regler', (await textes('.trv-facn__panneau .trv-pdf-hint')).length === 0
+  && (await evalue(`[...document.querySelectorAll('button')].filter((b) => b.textContent.trim() === 'Envoyer un lien pour régler').length`)) === 1, JSON.stringify(await textes('.trv-facn__panneau .trv-pdf-hint')));
+dit('« Elle dit avoir payé » note un signale, a verifier ; le reste ne bouge pas', await clique('Elle dit avoir payé', '.trv-facn__panneau .trv-ach-lien') && await tape('.trv-facn__panneau input[aria-label="Montant signalé"]', '20000')
+  && await clique('Noter, à vérifier', '.trv-facn__panneau button') && (await etatDuPanneau()) === 'À vérifier · 20 000 F'
+  && ((await lu('mnd_invoices')) ?? []).find((i) => i.id === 'inv-a')?.signales?.length === 1 && ((await lu('mnd_invoices')) ?? []).find((i) => i.id === 'inv-a')?.payments?.length === 0,
+  JSON.stringify([await etatDuPanneau(), ((await lu('mnd_invoices')) ?? []).find((i) => i.id === 'inv-a')?.signales]));
+dit('« Rien reçu » refuse le signale ; la facture garde son reste', await evalue(`(() => { const b = [...document.querySelectorAll('.trv-facn__panneau button')].find((x) => x.textContent.trim() === 'Rien reçu'); if (b) b.click(); return !!b; })()`)
+  && await attendQue(`!!document.querySelector('.mnd-dem[role="alertdialog"]')`, 3000) && await evalue(`(() => { const b = [...document.querySelectorAll('.mnd-dem button')].find((x) => x.textContent.trim() === 'Rien reçu'); if (b) b.click(); return !!b; })()`)
+  && await attendQue(`(document.querySelector('.trv-facn__panneau .trv-stk-fichetete .trv-stk-etat')?.textContent || '').startsWith('Rien reçu')`, 4000)
+  && !!((await lu('mnd_invoices')) ?? []).find((i) => i.id === 'inv-a')?.signales?.[0]?.refuse, JSON.stringify([await etatDuPanneau(), ((await lu('mnd_invoices')) ?? []).find((i) => i.id === 'inv-a')?.signales]));
+await clique('Fermer', '.trv-facn__panneau .trv-ach-lien');
 await attend(400);
 
-/* ── 3. UNE FACTURE EN QUATRE BLOCS, ET « ENCAISSER LE RESTE » ── */
-dit('« Faire régler » sur la ligne de Bintou', await cliqueSurLaLigne('Bintou du banc', 'Faire régler'));
-await attendQue(`document.querySelectorAll('.trv-fac-blocs .trv-stk-bloc').length === 4`);
-dit('sa facture s ouvre : son nom, son etat, quatre blocs dans l ordre', (await textes('.trv-stk-fichetete__nom'))[0] === 'Bintou du banc'
-  && /Reste 15 000 F/.test((await textes('.trv-stk-fichetete .trv-stk-etat'))[0] ?? '')
-  && JSON.stringify(await titresDesBlocs()) === JSON.stringify(['Ce qu’elle a pris', 'Le règlement', 'Elle la reçoit', 'Son compte']), JSON.stringify([await textes('.trv-stk-fichetete__nom'), await titresDesBlocs()]));
-dit('ce qu elle a pris : chaque ligne, sa remise en francs, le total', (await textes('.trv-fac-blocs .trv-stk-bloc'))[0].startsWith('Ce qu’elle a prisReprise du banc20 000 FSouffle du bancremise −3 000 F5 000 FTotal25 000 F'),
-  (await textes('.trv-fac-blocs .trv-stk-bloc'))[0]);
-dit('le papier ne se montre que d un toucher', (await evalue(`document.querySelectorAll('.trv-doc').length`)) === 0 && await clique('Voir le papier', '.trv-ach-lien')
-  && (await evalue(`document.querySelectorAll('.trv-doc').length`)) === 1, String(await evalue(`document.querySelectorAll('.trv-doc').length`)));
-await clique('Cacher le papier', '.trv-ach-lien');
-dit('« Faire régler » ouvre l encaissement : son moyen habituel, la caisse du moyen, le montant du reste',
-  (await evalue(`document.querySelector('.trv-fac-encart select')?.value`)) === 'Espèces' && (await textes('.trv-fac-encart button')).includes('Encaisser 15 000 F'),
-  JSON.stringify([await evalue(`document.querySelector('.trv-fac-encart select')?.value`), await textes('.trv-fac-encart button')]));
-dit('« Marquer payée » a disparu ; un seul « Encaisser le reste »', (await evalue(`document.body.innerText.includes('Marquer payée')`)) === false
-  && (await evalue(`[...document.querySelectorAll('button')].filter((b) => b.textContent.trim() === 'Encaisser le reste').length`)) === 1);
-await photo('factures-une-facture');
-dit('« Encaisser 15 000 F »', await clique('Encaisser 15 000 F', '.trv-fac-encart button'));
-await attend(900);
-const b = ((await lu('mnd_invoices')) ?? []).find((i) => i.id === 'inv-b');
-dit('le versement est ecrit : le reste, en especes, du jour, dans une caisse ; la piece est payee', b?.status === 'payée' && b?.payments?.length === 2
-  && b.payments[1].amountXof === 15000 && b.payments[1].method === 'Espèces' && b.payments[1].date === AUJ && !!b.payments[1].cashbox, JSON.stringify(b?.payments));
-dit('la fiche le dit : reglee en deux versements, le message de l encaissement', /Réglée · 2 versements/.test((await textes('.trv-stk-fichetete .trv-stk-etat'))[0] ?? '')
-  && (await textes('.trv-pdf-hint'))[0] === 'Encaissé : 15 000 F en Espèces. La facture est soldée.', JSON.stringify([await textes('.trv-stk-fichetete .trv-stk-etat'), await textes('.trv-pdf-hint')]));
+/* ── 5. FACTURES : LES GROUPES, LES FILTRES, UN CHIFFRE TOUCHE ── */
+await cliqueOnglet('Factures');
+dit('Factures : a regler, a finir, reglees ces derniers jours', JSON.stringify(await titresDesGroupes()) === JSON.stringify(['À régler, la plus ancienne d’abord', 'À finir', 'Réglées ces derniers jours'])
+  && JSON.stringify([await sous('À régler, la plus ancienne d’abord'), await sous('À finir'), await sous('Réglées ces derniers jours')]) === JSON.stringify([['Awa du banc'], ['Chantal du banc'], ['Bintou du banc', 'Dona du banc']]),
+  JSON.stringify([await titresDesGroupes(), await sous('À régler, la plus ancienne d’abord'), await sous('Réglées ces derniers jours')]));
+await choisit('select[aria-label="Le statut"]', 'reglees');
+await attend(500);
+dit('le filtre du statut : reglees seules', JSON.stringify(await titresDesGroupes()) === JSON.stringify(['À régler, la plus ancienne d’abord', 'Réglées']) && JSON.stringify(await sous('Réglées')) === JSON.stringify(['Bintou du banc', 'Dona du banc', 'Dona du banc']), JSON.stringify([await titresDesGroupes(), await sous('Réglées')]));
+await choisit('select[aria-label="Le statut"]', 'tous');
+await attend(400);
+await tape('.trv-facn-filtres input[type="search"]', 'awa');
+await attend(500);
+dit('la recherche trouve une cliente, sans casse', JSON.stringify(await sous('À régler, la plus ancienne d’abord')) === JSON.stringify(['Awa du banc']) && (await ongletActif()) === 'Factures', JSON.stringify(await sous('À régler, la plus ancienne d’abord')));
+await tape('.trv-facn-filtres input[type="search"]', '');
+await attend(400);
+dit('« Facturé sur la période » touche : les factures emises en decembre', await evalue(`(() => { const b = [...document.querySelectorAll('.trv-facn-indic')][0]; b.click(); return true; })()`) && await attendQue(`[...document.querySelectorAll('.trv-stk-groupe__t h4')].some((h) => h.textContent.includes('Émises sur la période'))`)
+  && JSON.stringify(await sous('Émises sur la période, la plus récente d’abord')) === JSON.stringify(['Dona du banc']) && (await evalue(`document.querySelector('.trv-facn-indic[aria-pressed="true"]')?.textContent.startsWith('Facturé')`)) === true,
+  JSON.stringify([await titresDesGroupes(), await sous('Émises sur la période, la plus récente d’abord')]));
+await evalue(`[...document.querySelectorAll('.trv-facn-indic')][0].click(); true`);
+await attend(500);
+dit('touche de nouveau, le chiffre rend la liste', (await evalue(`!document.querySelector('.trv-facn-indic[aria-pressed="true"]')`)) === true && (await titresDesGroupes())[0] === 'À régler, la plus ancienne d’abord');
+await photo('facturation-factures');
 
-/* ── 4. RETOUR : LES CHIFFRES ONT SUIVI, LE MESSAGE NE SUIT PAS ── */
-dit('« Revenir aux factures »', await clique('Revenir aux factures', '.trv-ach-lien'));
-await attend(500);
-const t2 = await textes('.trv-ach-tuile');
-dit('les chiffres bougent : 20 000 pas soldes, 67 000 encaisses dont 37 000 en especes', t2[0] === 'Pas soldées20 000 F1 facture chez 1 cliente' && t2[1] === 'Les 30 derniers jours67 000 Fencaissés sur 3 factures, dont 37 000 F en espèces', JSON.stringify(t2));
-await cliqueSurLaLigne('Awa du banc', 'Faire régler');
-await attend(500);
-dit('la facture suivante n herite pas du message de la precedente', (await textes('.trv-pdf-hint')).length === 0, JSON.stringify(await textes('.trv-pdf-hint')));
-dit('un seul bouton de lien pour regler (elle a un numero)', (await evalue(`[...document.querySelectorAll('button')].filter((b) => b.textContent.trim() === 'Envoyer un lien pour régler').length`)) === 1
-  && (await evalue(`document.body.innerText.includes('Un lien de paiement')`)) === false);
-dit('son nom ouvre sa fiche', (await evalue(`!!document.querySelector('.trv-stk-fichetete__nom .trv-fac-nom')`)) === true);
-
-/* ── 5. L'ÉDITEUR : NI « PAYÉE » À LA MAIN, ET LA REMISE EN FRANCS ── */
-dit('« Corriger » ouvre l editeur', await clique('Corriger', '.trv-ach-lien'));
-await attend(700);
-const etats = await evalue(`[...document.querySelectorAll('select')].map((s) => [...s.options].map((o) => o.textContent)).find((o) => o.includes('Envoyée'))`);
-dit('le menu de l etat : brouillon ou envoyee, plus jamais « Payée »', JSON.stringify(etats) === JSON.stringify(['Brouillon', 'Envoyée']), JSON.stringify(etats));
-dit('chaque ligne montre sa remise en francs', (await evalue(`document.querySelectorAll('input[aria-label="Remise en francs sur cette ligne"]').length`)) === 1);
-await clique('Annuler');
-await attend(500);
-await clique('Revenir aux factures', '.trv-ach-lien');
-await attend(500);
-
-/* ── 6. LE COFFRE NE PREND PAS DEUX FOIS ── */
-await cliqueSurLaLigne('Dona du banc', 'Voir');
-await attend(500);
-await evalue(`document.querySelector('.trv-fac-plus')?.setAttribute('open', '')`);
-await attend(300);
-dit('« Mettre au coffre, 12 000 F » sous Plus', await clique('Mettre au coffre, 12 000 F', '.trv-fac-plus .trv-ach-lien'));
-await attend(500);
-await evalue(`(() => { const b = [...document.querySelectorAll('button')].find((x) => x.textContent.trim() === 'Verser au coffre'); if (b) { b.click(); b.click(); } return !!b; })()`);
-await attend(800);
-const coffre = (await lu('mnd_coffre')) ?? [];
-dit('un double toucher ne depose qu une fois', coffre.length === 1 && coffre[0].amountXof === 12000 && coffre[0].note === 'Facture F-2026-0320', JSON.stringify(coffre));
-await evalue(`document.querySelector('.trv-fac-plus')?.setAttribute('open', '')`);
-await attend(300);
-dit('ensuite, plus rien a mettre au coffre pour cette facture', (await evalue(`[...document.querySelectorAll('.trv-fac-plus .trv-ach-lien')].some((b) => b.textContent.startsWith('Mettre au coffre'))`)) === false
-  && (await evalue(`document.body.innerText.includes('L’argent de cette facture est au coffre')`)) === true);
-await clique('Revenir aux factures', '.trv-ach-lien');
-await attend(500);
-
-/* ── 7. PLUS ── */
-await clique('Plus', '.trv-ach-tete .trv-ach-lien');
+/* ── 6. PAIEMENTS : CHAQUE VERSEMENT, LA PERIODE, LE MOYEN ── */
+await cliqueOnglet('Paiements');
+dit('Paiements de decembre : trois versements confirmes, 22 000 F, et le signale refuse du jour', (await textes('.trv-ach > .trv-stk-sous'))[0] === 'Décembre 2026 : 3 versements confirmés, 22 000 F, comptés au jour où l’argent est entré.'
+  && (await evalue(`document.querySelectorAll('.trv-fac-ligne').length`)) === 4 && (await ligneQui('Refusé')).endsWith('20 000 FRefuséVoir la pièce'), JSON.stringify([await textes('.trv-ach > .trv-stk-sous'), await ligneQui('Refusé')]));
+await choisit('select[aria-label="La période"]', '2026-11');
 await attend(600);
-dit('« Plus » : les mois d avant, une facture a la main, les outils de la direction', (await textes('.trv-ach-bonjour'))[0] === 'Ce qui sert moins souvent.'
-  && (await evalue(`document.body.innerText.includes('Une facture à la main') && document.body.innerText.includes('Conformité au rituel') && document.body.innerText.includes('Rassembler les pièces d’un rituel')`)) === true,
-  (await textes('.trv-ach-bonjour'))[0]);
-const mois = await evalue(`[...(document.querySelector('select[aria-label="Le mois"]')?.options ?? [])].map((o) => o.textContent)`);
-dit('les mois d avant, du plus recent au plus ancien', JSON.stringify(mois) === JSON.stringify(['Décembre 2026 · 1 facture', 'Novembre 2026 · 2 factures', 'Octobre 2026 · 1 facture', 'Août 2026 · 1 facture']), JSON.stringify(mois));
-await photo('factures-plus');
-await clique('Revenir aux factures', '.trv-ach-lien');
+dit('novembre : le versement confirme ce matin compte au 30 novembre, avec sa reference', (await textes('.trv-ach > .trv-stk-sous'))[0] === 'Novembre 2026 : 3 versements confirmés, 45 000 F, comptés au jour où l’argent est entré.'
+  && (await ligneQui('réf. MP261130.1')).startsWith('30 nov. 2026Bintou du bancMTN MoMo · réf. MP261130.1 · MTN MoMoPay · facture F-2026-0310') && (await ligneQui('réf. MP261130.1')).endsWith('5 000 FConfirméVoir la pièce'),
+  JSON.stringify([await textes('.trv-ach > .trv-stk-sous'), await ligneQui('réf. MP261130.1')]));
+await choisit('select[aria-label="Le moyen de paiement"]', 'MTN MoMo');
 await attend(500);
+dit('le filtre du moyen : MTN seul, deux lignes', (await evalue(`document.querySelectorAll('.trv-fac-ligne').length`)) === 2, String(await evalue(`document.querySelectorAll('.trv-fac-ligne').length`)));
+const t3 = await trio();
+dit('les trois chiffres suivent la periode : novembre, facture 25 000, encaisse 45 000, reste au 30', t3[0] === 'Facturé sur la période25 000 F1 facture émise, à la date d’émission' && t3[1] === 'Encaissé sur la période45 000 F3 versements, au jour de chacun'
+  && t3[2].startsWith('Reste dû en fin de période30 000 F'), JSON.stringify(t3));
+await choisit('select[aria-label="Le moyen de paiement"]', 'tous');
+await choisit('select[aria-label="La période"]', '2026-12');
+await attend(500);
+await photo('facturation-paiements');
 
-/* ── 8. LES DEVIS ── */
-await clique('Devis', '.trv-tab');
-await attend(700);
-const td = await textes('.trv-ach-tuile');
-dit('les devis : trois chiffres, a finir, sans reponse, a planifier', (await textes('.trv-ach-bonjour'))[0] === 'Voici vos devis.'
-  && td[0] === 'À finir11 devis à relire et envoyer' && td[1] === 'Sans réponse1la relance se propose après trois jours' && td[2] === 'À planifier0Rien à poser.', JSON.stringify(td));
-dit('les groupes des devis : a faire par la Maison, on attend sa reponse', JSON.stringify([await sous('À faire par la Maison'), await sous('On attend sa réponse')]) === JSON.stringify([['Chantal du banc'], ['Bintou du banc']])
+/* ── 7. LES DEVIS : LE PROJET, LA FICHE DANS SON PANNEAU ── */
+await cliqueOnglet('Devis');
+dit('les devis : trois chiffres, leurs groupes', JSON.stringify([await sous('À faire par la Maison'), await sous('On attend sa réponse')]) === JSON.stringify([['Chantal du banc'], ['Bintou du banc']])
   && (await ligneDe('Bintou du banc')).includes('Envoyé · sans réponse depuis le 20 nov. 2026') && (await ligneDe('Bintou du banc')).endsWith('Relancer'), `${await ligneDe('Bintou du banc')}`);
-await photo('factures-devis');
 await cliqueSurLaLigne('Chantal du banc', 'Finir');
 await attend(700);
-dit('un devis s ouvre avec son papier, ou il en est, la suite', (await evalue(`document.querySelectorAll('.trv-doc').length`)) === 1
-  && JSON.stringify(await titresDesBlocs()) === JSON.stringify(['Où il en est', 'La suite']) && (await textes('.trv-fac-blocs button')).includes('Envoyer à Chantal'),
+dit('un devis s ouvre dans son panneau : ou il en est, la suite, l historique, son papier', (await panneauOuvert()) === true && JSON.stringify(await titresDesBlocs()) === JSON.stringify(['Où il en est', 'La suite', 'Historique'])
+  && (await textes('.trv-fac-blocs button')).includes('Envoyer à Chantal') && (await evalue(`document.querySelectorAll('.trv-facn__panneau .trv-doc').length`)) === 1 && (await evalue(`document.body.innerText.includes('Convertir en facture')`)) === false,
   JSON.stringify([await titresDesBlocs(), await textes('.trv-fac-blocs button')]));
-await clique('Revenir aux devis', '.trv-ach-lien');
-await attend(500);
+await evalue(`document.querySelector('.trv-facn__panneau .trv-fac-plus')?.setAttribute('open', '')`);
+await attend(300);
+dit('« Modifier le devis » ouvre l editeur, avec le projet en trois phrases', await clique('Modifier le devis', '.trv-fac-plus .trv-ach-lien') && await attendQue(`document.querySelectorAll('textarea').length >= 4`)
+  && (await evalue(`[...document.querySelectorAll('textarea')].filter((t) => /tempes|collées|volume/.test(t.placeholder)).length`)) === 3, String(await evalue(`document.querySelectorAll('textarea').length`)));
+await evalue(`(() => { const t = [...document.querySelectorAll('textarea')].find((x) => x.placeholder.startsWith('Les tempes')); Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, 'value').set.call(t, 'Les tempes du banc.'); t.dispatchEvent(new Event('input', { bubbles: true })); return true; })()`);
+await attend(300);
+dit('le projet s ecrit sur le papier a mesure', (await evalue(`document.querySelector('.trv-doc__projet')?.textContent`)) === 'Votre projetLa zone concernée : Les tempes du banc.', String(await evalue(`document.querySelector('.trv-doc__projet')?.textContent`)));
+await clique('Enregistrer les modifications');
+await attend(800);
+dit('enregistre : le projet se lit sur la fiche du devis, et la piece le porte', (await textes('.trv-facn__panneau .trv-fac-projet'))[0] === 'Le projetLa zone concernée : Les tempes du banc.'
+  && ((await lu('mnd_invoices')) ?? []).find((i) => i.id === 'dv-1')?.projet?.zone === 'Les tempes du banc.', JSON.stringify([await textes('.trv-facn__panneau .trv-fac-projet'), ((await lu('mnd_invoices')) ?? []).find((i) => i.id === 'dv-1')?.projet]));
+await photo('facturation-devis');
+await clique('Fermer', '.trv-facn__panneau .trv-ach-lien');
+await attend(400);
 
-/* ── 9. UNE ADRESSE OUVRE SA PIÈCE ── */
+/* ── 8. PLUS, ET UNE ADRESSE QUI OUVRE SA PIECE ── */
+await clique('Plus', '.trv-ach-tete .trv-ach-lien');
+await attend(600);
+dit('« Plus » : les mois d avant, la facture hors caisse, les outils de la direction', (await textes('.trv-ach-bonjour'))[0] === 'Ce qui sert moins souvent.'
+  && (await evalue(`document.body.innerText.includes('Facture hors caisse') && document.body.innerText.includes('Conformité au rituel') && document.body.innerText.includes('Rassembler les pièces d’un rituel') && !document.body.innerText.includes('Une facture à la main')`)) === true,
+  (await textes('.trv-ach-bonjour'))[0]);
+await clique('Revenir à la Facturation', '.trv-ach-lien');
+await attend(500);
 await ouvre('#/factures?id=inv-d');
 await attend(600);
-dit('/factures?id= ouvre la piece', (await textes('.trv-stk-fichetete__nom'))[0] === 'Dona du banc' && /Réglée · Espèces/.test((await textes('.trv-stk-fichetete .trv-stk-etat'))[0] ?? ''),
-  JSON.stringify([await textes('.trv-stk-fichetete__nom'), await textes('.trv-stk-fichetete .trv-stk-etat')]));
-await clique('Revenir aux factures', '.trv-ach-lien');
+dit('/factures?id= ouvre la piece dans son panneau ; venue des devis, elle amene son onglet Factures', (await nomDuPanneau()) === 'Dona du banc' && /Réglée · Espèces/.test(await etatDuPanneau()) && (await ongletActif()) === 'Factures',
+  JSON.stringify([await nomDuPanneau(), await etatDuPanneau(), await ongletActif()]));
+await clique('Fermer', '.trv-facn__panneau .trv-ach-lien');
 await attend(500);
+await cliqueOnglet('À traiter');
+await attendQue(`!document.querySelector('.trv-facn--ouvert')`, 3000);
 
-/* ── 10. AU TÉLÉPHONE ── */
-const deborde = async () => evalue(`(() => { const z = document.querySelector('.trv-ach'); return z ? [...z.querySelectorAll('*')].filter((e) => e.getBoundingClientRect().right > window.innerWidth + 1).length : -1; })()`);
+/* ── 9. AU TÉLÉPHONE ── */
+const deborde = async () => evalue(`(() => { const z = document.querySelector('.trv-facn'); return z ? [...z.querySelectorAll('*')].filter((e) => e.getBoundingClientRect().right > window.innerWidth + 1).length : -1; })()`);
 await cdp('Emulation.setDeviceMetricsOverride', { width: 390, height: 844, deviceScaleFactor: 2, mobile: true });
 await attend(800);
-dit('au telephone, rien ne deborde dans l accueil', (await deborde()) === 0, String(await deborde()));
-await cliqueSurLaLigne('Awa du banc', 'Faire régler');
+dit('au telephone, rien ne deborde dans A traiter', (await deborde()) === 0, String(await deborde()));
+await cliqueSurLaLigne('Awa du banc', 'Ouvrir la facture');
 await attend(700);
-dit('au telephone, le reglement vient en premier quand elle doit encore, et rien ne deborde', (await deborde()) === 0
-  && (await evalue(`(() => { const r = document.querySelector('.trv-fac-reglement'); const p = [...document.querySelectorAll('.trv-fac-blocs .trv-stk-bloc')][0]; return !!r && r.getBoundingClientRect().top < p.getBoundingClientRect().top; })()`)) === true, String(await deborde()));
-await photo('factures-telephone', 390, 844, true);
+dit('au telephone, la piece prend l ecran : la liste se cache, rien ne deborde', (await panneauOuvert()) === true && (await listeVisible()) === false && (await deborde()) === 0, JSON.stringify([await listeVisible(), await deborde()]));
+await photo('facturation-telephone', 390, 844, true);
+dit('« Fermer » au telephone rend la liste', await clique('Fermer', '.trv-facn__panneau .trv-ach-lien') && (await listeVisible()) === true && (await panneauOuvert()) === false);
 await cdp('Emulation.setDeviceMetricsOverride', { width: 1360, height: 900, deviceScaleFactor: 1, mobile: false });
 dit('aucune erreur dans la page', erreurs.length === 0, erreurs.length ? erreurs.slice(0, 3).join(' | ') : 'aucune');
-console.log(ko === 0 ? '\nFactures et devis tiennent : trois chiffres, une ligne par piece, quatre blocs, un seul encaissement, Plus, les devis.' : `\n${ko} controle(s) en echec.`);
+console.log(ko === 0 ? '\nLa Facturation tient : A traiter, trois chiffres, le panneau, le paiement a verifier, une partie du reste, Paiements, le projet du devis, le telephone.' : `\n${ko} controle(s) en echec.`);
 
 ws.close();
 chrome.kill();

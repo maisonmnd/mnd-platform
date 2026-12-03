@@ -98,6 +98,13 @@ export function etatDeLaFacture(f: Invoice, argent: (xof: number) => string): Et
     const mot = vers.length > 1 ? `Réglée · ${vers.length} versements` : `Réglée · ${vers[0]?.method ?? f.payment ?? 'payée'}`;
     return { rang: 'reglee', mot, bouton: 'Voir', ton: 'assez', plein: false, resteXof: 0 };
   }
+  /* UN PAIEMENT SIGNALÉ ATTEND (3 décembre 2026, Facturation F05) : la ligne
+     le dit avant tout, c'est lui qu'il faut traiter. Le reste, lui, ne compte
+     que les versements confirmés. */
+  const signale = (f.signales ?? []).filter((s) => !s.confirme && !s.refuse && s.amountXof > 0).reduce((s, x) => s + x.amountXof, 0);
+  if (signale > 0) {
+    return { rang: 'a-regler', mot: `À vérifier · ${argent(signale)}`, bouton: 'Vérifier le versement', ton: 'bientot', plein: true, resteXof: reste };
+  }
   if (invoiceRegleXof(f) <= 0) {
     return { rang: 'a-regler', mot: `Rien reçu · ${argent(reste)}`, bouton: 'Faire régler', ton: 'rupture', plein: true, resteXof: reste };
   }

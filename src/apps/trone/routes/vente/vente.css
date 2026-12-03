@@ -2046,3 +2046,46 @@
   .trv-paiement__note { grid-column: 1; grid-row: auto; white-space: normal; }
 }
 @media (prefers-reduced-motion: reduce) { .trv-paiement__option { transition: none; } }
+
+/* ══ LA FACTURATION — 3 décembre 2026 (maquette K2Joa1e5…) ══════════════════
+   La liste à gauche, la pièce ouverte dans un panneau à droite (F06) ; les
+   trois chiffres de la période se touchent (F02) ; une ligne « à traiter »
+   dit son échéance (F01). Au téléphone, la pièce prend l'écran. */
+.trv-facn { display: grid; grid-template-columns: minmax(0, 1fr); gap: 22px; align-items: start; }
+.trv-facn--ouvert { grid-template-columns: minmax(0, 1fr) minmax(360px, 44%); }
+.trv-facn__liste { min-width: 0; display: grid; gap: 18px; }
+.trv-facn__panneau { min-width: 0; position: sticky; top: 12px; max-height: calc(100vh - 24px); overflow: auto; border: 1px solid var(--hairline); border-radius: 4px; padding: 16px 18px; background: var(--surface-card); }
+.trv-facn__panneau .trv-fac { gap: 16px; }
+.trv-facn__panneau .trv-stk-blocs { grid-template-columns: minmax(0, 1fr); }
+.trv-facn--ouvert .trv-fac-ligne { grid-template-columns: 96px minmax(0, 1fr) auto; }
+.trv-facn--ouvert .trv-fac-ligne .trv-stk-etat { grid-column: 2; }
+.trv-facn--ouvert .trv-fac-ligne .trv-stk-actions { grid-column: 2 / -1; justify-content: flex-start; }
+.trv-facn-tete { display: grid; gap: 14px; }
+.trv-facn-creer { position: relative; }
+.trv-facn-creer__liste { position: absolute; right: 0; top: calc(100% + 6px); min-width: 210px; display: grid; background: var(--surface-card); border: 1px solid var(--hairline); border-radius: 3px; box-shadow: 0 8px 24px rgba(20, 20, 27, .12); z-index: 5; }
+.trv-facn-creer__liste button { appearance: none; border: 0; background: transparent; text-align: left; padding: 10px 14px; font: inherit; font-size: 14px; color: var(--ink); cursor: pointer; }
+.trv-facn-creer__liste button:hover { background: var(--hover-veil); }
+.trv-facn-trio { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px; }
+.trv-facn-indic { appearance: none; text-align: left; cursor: pointer; border: 1px solid var(--hairline); border-radius: 4px; padding: 14px 16px 12px; background: var(--surface-card); display: grid; gap: 4px; align-content: start; min-width: 0; font: inherit; color: inherit; transition: border-color .2s, background .2s; }
+.trv-facn-indic:hover { border-color: var(--color-copper); }
+.trv-facn-indic[aria-pressed="true"] { border-color: var(--color-copper); background: var(--copper-50); }
+.trv-facn-indic .trv-ach-tuile__chiffre { font-size: 30px; }
+.trv-facn-retard { color: #8F3B30; }
+.trv-facn-filtres .mnd-input, .trv-facn-filtres input[type="search"] { flex: 1 1 220px; }
+.trv-fac-recap { border: 1px solid var(--hairline); border-left: 3px solid var(--color-copper); border-radius: 3px; padding: 10px 14px; display: grid; background: var(--surface-page, transparent); }
+.trv-fac-recap .trv-fac-cle:first-child { border-top: 0; }
+.trv-fac-projet { gap: 6px; }
+.trv-fac-echeance > span:last-child { white-space: normal; }
+.trv-fac-signale { border: 1px solid #E9C27A; border-radius: 3px; padding: 10px 12px; background: #FAF0DC; display: grid; gap: 8px; }
+.trv-fac-signale .trv-fac-cle { border-top: 0; padding: 0; }
+.trv-fac-histo { display: grid; gap: 5px; font-size: 13px; color: var(--ink-soft); }
+.trv-fac-histo > div { display: grid; grid-template-columns: 84px minmax(0, 1fr); gap: 10px; }
+.trv-doc__projet { margin-top: 10px; display: grid; gap: 3px; font-family: var(--font-sans); font-size: 12px; line-height: 1.45; color: var(--ink); }
+.trv-doc__projet-t { font-size: 10px; letter-spacing: .14em; text-transform: uppercase; color: var(--ink-soft); margin-bottom: 2px; }
+.trv-doc__projet-l b { font-weight: 500; color: var(--color-indigo); }
+@media (max-width: 900px) {
+  .trv-facn--ouvert { grid-template-columns: minmax(0, 1fr); }
+  .trv-facn--ouvert .trv-facn__liste { display: none; }
+  .trv-facn__panneau { position: static; max-height: none; }
+  .trv-facn-trio { grid-template-columns: minmax(0, 1fr); }
+}

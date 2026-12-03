@@ -107,7 +107,17 @@ export type SourcesDuJour = {
   devisDesDossiers?: ReadonlySet<string>;
   /** Les clientes à qui suggérer un rendez-vous (`lesClientesASuggerer`). */
   aSuggerer?: readonly ASuggerer[];
+  /** LA FACTURATION (3 décembre 2026, F05 et F03) : les paiements signalés à
+      vérifier (`signalesEnAttente`) et les factures échues (`estEchue`). De
+      l'argent : pour qui voit les prix seulement. */
+  signales?: readonly SignaleLu[];
+  echues?: readonly EchueLue[];
 };
+
+/** Un paiement signalé qui attend, les champs lus. */
+export type SignaleLu = { pieceId: string; signaleId: string; numero: string; clientId: string; amountXof: number; method: string; reference?: string; signaleLe: string };
+/** Une facture échue, les champs lus. */
+export type EchueLue = { pieceId: string; numero: string; clientId: string; resteXof: number; echeance: string };
 
 /* ── LES PETITS MOTS ────────────────────────────────────────────────────── */
 
@@ -510,6 +520,46 @@ export function actionsASuggerer(s: Pick<SourcesDuJour, 'aSuggerer' | 'aujourdhu
   return out;
 }
 
+/* ── 10. LA FACTURATION (3 décembre 2026) ───────────────────────────────── */
+
+/** UN PAIEMENT SIGNALÉ À VÉRIFIER (F05), une ligne, à faire ce soir ; UNE
+    FACTURE ÉCHUE (F03), une ligne, en retard depuis son échéance. Les deux
+    sont de l'argent (sorte « point », la chip Paiements) : elles ne
+    paraissent qu'à qui voit les prix. Les clés sont celles d'« À traiter »
+    de la Facturation (`verifier:<pièce>:<signalé>`, `echue:<pièce>`) : une
+    même chose, une même clé, partout. Le geste ouvre la pièce. */
+export function actionsDeLaFacturation(s: Pick<SourcesDuJour, 'signales' | 'echues' | 'maintenant' | 'nomDe' | 'francs' | 'offreDe'>): Action[] {
+  const francs = s.francs ?? ((x: number) => `${Math.round(x).toLocaleString('fr-FR')} F`);
+  const out: Action[] = [];
+  for (const x of s.signales ?? []) {
+    const offre = x.clientId ? s.offreDe?.(x.clientId) : undefined;
+    out.push({
+      cle: `verifier:${x.pieceId}:${x.signaleId}`, sorte: 'point',
+      ...(x.clientId ? { clientId: x.clientId } : {}),
+      nom: (x.clientId ? s.nomDe(x.clientId) : '') || 'Cliente',
+      ...(offre ? { offre } : {}),
+      quoi: 'Vérifier le versement', etat: 'À vérifier',
+      detail: `${francs(x.amountXof)} par ${x.method}${x.reference ? ` · réf. ${x.reference}` : ' · sans référence'} · facture ${x.numero}`,
+      echeance: finDeJournee(new Date(s.maintenant).toISOString()), depuis: x.signaleLe,
+      geste: { libelle: 'Vérifier', vers: VERS.devis(x.pieceId) },
+    });
+  }
+  for (const x of s.echues ?? []) {
+    const offre = x.clientId ? s.offreDe?.(x.clientId) : undefined;
+    out.push({
+      cle: `echue:${x.pieceId}`, sorte: 'point',
+      ...(x.clientId ? { clientId: x.clientId } : {}),
+      nom: (x.clientId ? s.nomDe(x.clientId) : '') || 'Cliente',
+      ...(offre ? { offre } : {}),
+      quoi: 'Facture échue', etat: 'Échue',
+      detail: `${francs(x.resteXof)} à régler avant le ${jourCourt(x.echeance)} · facture ${x.numero}`,
+      echeance: finDeJournee(midiDe(x.echeance)), depuis: midiDe(x.echeance),
+      geste: { libelle: 'Ouvrir la facture', vers: VERS.devis(x.pieceId) },
+    });
+  }
+  return out;
+}
+
 /* ── L'ASSEMBLAGE ───────────────────────────────────────────────────────── */
 
 /** TOUTES LES ACTIONS DU JOUR (hors dossiers), rendez-vous du jour compris. */
@@ -524,6 +574,7 @@ export function actionsDuJour(s: SourcesDuJour): Action[] {
     ...actionsDEnsuite(s),
     ...devisHorsDemande(s),
     ...actionsASuggerer(s),
+    ...actionsDeLaFacturation(s),
     ...rendezVousDuJour(s),
   ];
 }

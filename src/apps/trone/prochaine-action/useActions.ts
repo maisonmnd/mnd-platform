@@ -34,7 +34,8 @@ import { appliqueLesPrises } from '../../../shared/prises-pur';
 import { useActionsFaites } from '../../../shared/actions-faites';
 import { sansLesFaites } from '../../../shared/actions-faites-pur';
 import { resumeDeLaSalle } from '../../../shared/salle-des-envois';
-import { actionsDuJour, motDeLaSalle, selonLesAcces, jourDeCotonou, type RdvDuJour } from '../../../shared/aujourdhui-pur';
+import { actionsDuJour, motDeLaSalle, selonLesAcces, jourDeCotonou, type EchueLue, type RdvDuJour, type SignaleLu } from '../../../shared/aujourdhui-pur';
+import { echeanceDeLaFacture, estEchue, signalesEnAttente } from '../../../shared/facturation-pur';
 import { trieLesActions, type Action, type Offre } from '../../../shared/prochaine-action-pur';
 import { actionsDesDossiers } from '../../../shared/dossiers-pur';
 import { restesDus } from '../routes/vente/journee-de-caisse-pur';
@@ -170,8 +171,16 @@ export function useActions(): Action[] {
 
   /* LES RESTES ET LES RELANCES : de l'argent, pour qui voit les prix seulement. */
   const argent = useMemo(() => {
-    if (!prix) return { restes: [], aAppeler: [] };
+    if (!prix) return { restes: [], aAppeler: [], signales: [], echues: [] };
     const aujourdhui = jourDeCotonou(Date.now());
+    /* LA FACTURATION (3 décembre 2026) : les paiements signalés et les factures échues. */
+    const signales: SignaleLu[] = [];
+    const echues: EchueLue[] = [];
+    for (const f of pieces) {
+      if (f.branchId !== branch.id || f.kind !== 'facture') continue;
+      for (const s of signalesEnAttente(f)) signales.push({ pieceId: f.id, signaleId: s.id, numero: f.number, clientId: f.clientId, amountXof: s.amountXof, method: s.method, ...(s.reference ? { reference: s.reference } : {}), signaleLe: s.signaleLe });
+      if (estEchue(f, aujourdhui)) echues.push({ pieceId: f.id, numero: f.number, clientId: f.clientId, resteXof: invoiceResteXof(f), echeance: echeanceDeLaFacture(f) });
+    }
     const restes = restesDus(pieces, appts, { branchId: branch.id, aujourdhui, duXof: (a) => apptDueXof(a, byId) })
       .map((r) => ({ cle: r.cle, clientId: r.clientId, resteXof: r.resteXof, date: r.date }));
     const piecesDesContrats = new Set(contrats.map((c) => c.invoiceId).filter((x): x is string => !!x));
@@ -180,7 +189,7 @@ export function useActions(): Action[] {
       aujourdhui, jourDe: jourDuSalon, resteDe: invoiceResteXof,
       estFormule: (f) => piecesDesContrats.has(f.id) || f.note?.startsWith('Abonnement') === true,
     }).map((x) => ({ clientId: x.f.clientId, resteXof: x.resteXof }));
-    return { restes, aAppeler };
+    return { restes, aAppeler, signales, echues };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [prix, pieces, appts, byId, branch.id, contrats, clients, familles, reglages.relances, envois, clefDuTarif]);
 
@@ -206,6 +215,8 @@ export function useActions(): Action[] {
       libelleDe: (x) => { const a = parId.get(x.id); return a ? apptLabelDit(a, byId) : ''; },
       restes: argent.restes,
       aAppeler: argent.aAppeler,
+      signales: argent.signales,
+      echues: argent.echues,
       francs: (xof) => fmtMoney(xof, currency),
       attentes: joursQuiAttendent(attentes, aujourdhui, branch.id),
       avisARelire: reponsesARelire(brouillons),

@@ -76,6 +76,11 @@ import {
   groupesDesFactures, jourDuReglement, moisDesFactures, nomDePassage, quoiDeLaPiece, resteAMettreAuCoffre, type EtatDeLaPiece, type RangDuDevis,
 } from '../../../../shared/factures-de-la-maison-pur';
 import {
+  aTraiter, chiffresDeLaPeriode, confirmeLeSignale, dansLaPeriode, echeanceDeLaFacture, echeanceDite, encaisseUnePartie, groupesATraiter,
+  historiqueDeLaPiece, periodeDeLaCle, periodesOffertes, projetDit, recapDeLaFacture, refuseLeSignale, resteAuJour, signaleUnPaiement, signalesEnAttente,
+  versementsDeLaPeriode, type LigneATraiter,
+} from '../../../../shared/facturation-pur';
+import {
   changeDepuisLEnvoi, devisApresLaSeance, dupliqueEnBrouillon, evaluationDite, figeLEnvoi, laSuiteDuDevis, ligneDeLaPrivee, ligneDeLaVisio,
   ligneDuCatalogue, marqueLaRelance, motDeLaRelance, papierDuDevis, pieceTelleQuEnvoyee, prixConvenuDit, refuseLeDevis, refusDit,
   relanceDuDevisDue, remisesDuDevis, seanceAPlanifier, seanceDuDevis, seanceDuDevisAPoser, seFacture,
@@ -214,11 +219,21 @@ export default function Factures() {
      onglets, chacun son registre, ses statuts et ses boutons : « Tout est
      mélangé » (Yéman). L'onglet se lit dans l'adresse (`?onglet=devis`) pour
      qu'un lien ou un rechargement retombe sur le bon registre. */
-  type Onglet = 'factures' | 'devis';
+  /* ══ LA FACTURATION — 3 décembre 2026 (maquette K2Joa1e5…, treize oui) ═══
+     Quatre onglets : « À traiter » (F01), Devis, Factures, Paiements (F04).
+     L'adresse dit l'onglet (`?onglet=`) ; sans lui, « À traiter », sauf
+     quand elle porte un filtre du Tableau de bord (`?filtre=`), qui est une
+     liste de factures. */
+  type Onglet = 'a-traiter' | 'factures' | 'devis' | 'paiements';
   const [params, setParams] = useSearchParams();
-  const ongletDeLAdresse: Onglet = params.get('onglet') === 'devis' ? 'devis' : 'factures';
+  const ongletParDefaut = (p: URLSearchParams): Onglet => (p.has('filtre') ? 'factures' : 'a-traiter');
+  const ongletDit = (p: URLSearchParams): Onglet => {
+    const o = p.get('onglet');
+    return o === 'devis' || o === 'factures' || o === 'paiements' || o === 'a-traiter' ? o : ongletParDefaut(p);
+  };
+  const ongletDeLAdresse: Onglet = ongletDit(params);
   const [onglet, setOnglet] = useState<Onglet>(ongletDeLAdresse);
-  const changeOnglet = (o: Onglet) => { setOnglet(o); setStatusFilter('tous'); setVue('liste'); };
+  const changeOnglet = (o: Onglet) => { setOnglet(o); setStatusFilter('tous'); setIndicateur(null); setVue('liste'); };
   /* L'ONGLET ET L'ADRESSE SE SUIVENT — 17 novembre 2026. L'onglet n'était lu
      qu'à l'arrivée et jamais écrit : recharger depuis Devis retombait sur
      Factures, et un lien `?onglet=devis` suivi depuis l'écran lui-même ne
@@ -247,20 +262,22 @@ export default function Factures() {
   const accord = useRef<Onglet>(ongletDeLAdresse);
   useEffect(() => {
     const vivante = adresseVivante();
-    const dit: Onglet = vivante.get('onglet') === 'devis' ? 'devis' : 'factures';
+    const dit: Onglet = ongletDit(vivante);
     let voulu: Onglet;
     if (onglet !== accord.current) {
       voulu = onglet;
     } else if (dit !== accord.current) {
+      /* Une pièce nommée par l'adresse sans onglet : celui de son registre,
+         sauf « À traiter », qui ouvre toute pièce dans son panneau. */
       const piece = vivante.has('onglet') ? undefined : branchDocs.find((d) => d.id === vivante.get('id'));
-      voulu = piece ? (piece.kind === 'devis' ? 'devis' : 'factures') : dit;
+      voulu = piece && accord.current !== 'a-traiter' ? (piece.kind === 'devis' ? 'devis' : 'factures') : dit;
     } else {
       return;
     }
     accord.current = voulu;
     if (voulu !== onglet) setOnglet(voulu);
     if (voulu !== dit) {
-      if (voulu === 'devis') vivante.set('onglet', 'devis'); else vivante.delete('onglet');
+      if (voulu === ongletParDefaut(vivante)) vivante.delete('onglet'); else vivante.set('onglet', voulu);
       setParams(vivante, { replace: true });
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -423,6 +440,18 @@ export default function Factures() {
   const [encaisserOuvert, setEncaisserOuvert] = useState(false);
   const [assistantOuvert, setAssistantOuvert] = useState(false);
   const [moisVu, setMoisVu] = useState('');
+  /* LA PÉRIODE ET LES TROIS CHIFFRES (F02) : ce mois d'abord ; un chiffre
+     touché ouvre sa liste (`indicateur`). Les filtres de l'onglet Factures
+     (`tri`, `moyenFiltre`) et de Paiements (`moyenFiltre`). « Créer » replié. */
+  const [periodeCle, setPeriodeCle] = useState<string>(() => periodesOffertes(todayISO())[0].cle);
+  const [indicateur, setIndicateur] = useState<'facture' | 'encaisse' | 'reste' | null>(null);
+  const [tri, setTri] = useState<'tous' | 'a-regler' | 'a-verifier' | 'reglees' | 'brouillons'>('tous');
+  const [moyenFiltre, setMoyenFiltre] = useState('tous');
+  const [creerOuvert, setCreerOuvert] = useState(false);
+  /* ENCAISSER UNE PARTIE (F11) : le montant reçu, proposé au reste. */
+  const [montantEncaisse, setMontantEncaisse] = useState('');
+  /* SIGNALER UN PAIEMENT (F05) : « elle dit avoir envoyé … ». */
+  const [signalement, setSignalement] = useState<{ montant: string; moyen: PaymentMethod; reference: string; jour: string } | null>(null);
   useEffect(() => {
     setVoirLePapier(false);
     setTraceSolde({}); setTauxSolde('');
@@ -432,10 +461,14 @@ export default function Factures() {
   }, [selectedId]);
   /* Une pièce ouverte (`?id=`, la recherche globale, un devis converti en
      facture) amène son onglet avec elle : on ne la cherche pas dans l'autre registre. */
+  /* Depuis « À traiter » ou « Paiements », la pièce s'ouvre dans son panneau
+     sans changer d'onglet (F06) : fermer rend la liste telle quelle. */
   useEffect(() => {
     if (!selected) return;
-    const voulu: Onglet = selected.kind === 'devis' ? 'devis' : 'factures';
-    setOnglet((o) => (o === voulu ? o : voulu));
+    setOnglet((o) => {
+      if (selected.kind === 'devis') return o === 'factures' || o === 'paiements' ? 'devis' : o;
+      return o === 'devis' ? 'factures' : o;
+    });
   }, [selected?.id, selected?.kind]); // eslint-disable-line react-hooks/exhaustive-deps
 
   /* LA VERSION PARTIE, À RELIRE (1er décembre 2026, C12) : un devis modifié
@@ -1555,6 +1588,13 @@ export default function Factures() {
               <div className="trv-doc__pour">Pour {prenomOf(active)},</div>
               <div className="trv-doc__verse">{theme.verse}</div>
               <div className="trv-doc__sep">·, ✦, ·</div>
+              {/* LE PROJET (F10), en tête du devis : la zone, le travail, le résultat. */}
+              {active.kind === 'devis' && projetDit(active).length > 0 && (
+                <div className="trv-doc__projet">
+                  <div className="trv-doc__projet-t">Votre projet</div>
+                  {projetDit(active).map((p) => <div key={p.titre} className="trv-doc__projet-l"><b>{p.titre} :</b> {p.texte}</div>)}
+                </div>
+              )}
 
               <div className="trv-doc__passage">
                 Votre passage · {fmtDateFr(jourDuPassage(active))}{active.master ? ` · avec ${active.master}` : ''}
@@ -1728,6 +1768,8 @@ export default function Factures() {
                     {invoiceResteXof(active) > 0 && (
                       <div style={{ fontFamily: 'var(--font-sans)', fontSize: 11.5, color: 'var(--copper-700)', marginTop: 6 }}>
                         Reste dû · {fmtMoney(invoiceResteXof(active), currency)}
+                        {/* L'ÉCHÉANCE SUR LE PAPIER (F10) : une facture qui doit dit avant quand. */}
+                        {active.kind === 'facture' && active.status !== 'brouillon' && ` · à régler avant le ${fmtDateFr(echeanceDeLaFacture(active))}`}
                       </div>
                     )}
                   </div>
@@ -1813,7 +1855,12 @@ export default function Factures() {
      vente de la Caisse saura recevoir une facture (« Les portes du
      paiement », P7, `/caisse?facture=`), c'est ici, et ici seulement, que le
      bouton l'ouvrira. */
-  const ouvreLEncaissement = () => setEncaisserOuvert((o) => !o);
+  const ouvreLEncaissement = () => { setMontantEncaisse(''); setEncaisserOuvert((o) => !o); };
+  /** Le montant que l'encart encaisse : celui tapé, borné au reste ; le reste entier sinon (F11). */
+  const montantAEncaisser = (reste: number): number => {
+    const n = Math.round(Number(montantEncaisse.replace(/[^\d]/g, '')) || 0);
+    return n > 0 ? Math.min(n, reste) : reste;
+  };
   /* `selected` : la pièce ouverte, la seule qu'on encaisse d'ici. */
   const encaisseLeReste = (selected: Invoice) => {
     const reste = invoiceResteXof(selected);
@@ -1822,7 +1869,8 @@ export default function Factures() {
     /* La caisse du paiement naît au premier argent qui y entre. */
     if (proposeeSolde.aCreer && caisseDuSolde === proposeeSolde.caisse) setCaisses((prev) => poseLaCaisse(prev, proposeeSolde.aCreer!));
     const qui = quiEncaisse();
-    patchSelected(soldeDeLaPiece(selected, {
+    const montant = montantAEncaisser(reste);
+    const versement = {
       id: `ip-${uid()}`,
       jour: jourLocalIso(),
       moyen: payChoice,
@@ -1831,13 +1879,80 @@ export default function Factures() {
       ...(qui ? { encaissePar: qui } : {}),
       ...(trace ? { trace } : {}),
       ...(fxSolde ? { fx: fxSolde } : {}),
-    }));
+    };
+    if (montant >= reste) {
+      /* TOUT LE RESTE : le geste d'avant, tel quel (`soldeDeLaPiece`). */
+      patchSelected(soldeDeLaPiece(selected, {
+        id: `ip-${uid()}`,
+        jour: jourLocalIso(),
+        moyen: payChoice,
+        caisse: caisseDuSolde || undefined,
+        time: versement.time,
+        ...(qui ? { encaissePar: qui } : {}),
+        ...(trace ? { trace } : {}),
+        ...(fxSolde ? { fx: fxSolde } : {}),
+      }));
+    } else {
+      /* UNE PARTIE (F11) : un versement du montant reçu, la pièce garde son reste. */
+      const patch = encaisseUnePartie(selected, { ...versement, amountXof: montant });
+      if (!patch) return;
+      patchSelected(patch);
+    }
     setTraceSolde({});
     setEncaisserOuvert(false);
-    setWaHint(`Encaissé : ${argent(reste)} en ${payChoice}${caisseDuSolde && caisseDuSolde !== payChoice ? `, caisse ${caisseDuSolde}` : ''}. La facture est soldée.`);
+    setMontantEncaisse('');
+    const resteApres = reste - montant;
+    setWaHint(resteApres > 0
+      ? `Encaissé : ${argent(montant)} en ${payChoice}${caisseDuSolde && caisseDuSolde !== payChoice ? `, caisse ${caisseDuSolde}` : ''}. Reste ${argent(resteApres)}.`
+      : `Encaissé : ${argent(reste)} en ${payChoice}${caisseDuSolde && caisseDuSolde !== payChoice ? `, caisse ${caisseDuSolde}` : ''}. La facture est soldée.`);
     /* Le reçu suit la règle de la Caisse : l'argent d'aujourd'hui, pour un
        rituel d'aujourd'hui, jamais une facture déjà partie. */
-    void envoiDeLaPiece.apresReglement(selected.id, reste, jourLocalIso(), jourDuPassage(selected));
+    if (resteApres <= 0) void envoiDeLaPiece.apresReglement(selected.id, reste, jourLocalIso(), jourDuPassage(selected));
+  };
+
+  /* ══ LES PAIEMENTS SIGNALÉS (F05) ═════════════════════════════════════════
+     Signalé : « elle dit avoir envoyé », par la Maison ici, ou par elle
+     depuis sa page. Confirmé : le versement s'écrit au jour où l'argent est
+     entré, dans la caisse de son moyen ; refusé : rien ne bouge, le motif
+     reste. Le solde, le statut et « Aujourd'hui » suivent la confirmation. */
+  const confirmeUnSignale = (d: Invoice, signaleId: string) => {
+    const s = signalesEnAttente(d).find((x) => x.id === signaleId);
+    if (!s) return;
+    const proposee = caisseProposee({ methode: s.method, aujourdhui: jourLocalIso(), boxes: caissesPourLaDate(boxesBranche, jourLocalIso()), toutes: boxesBranche, branchId: branch.id });
+    if (proposee.aCreer) setCaisses((prev) => poseLaCaisse(prev, proposee.aCreer!));
+    const patch = confirmeLeSignale(d, signaleId, { versementId: `ip-${uid()}`, le: new Date().toISOString(), par: quiEncaisse() || monNomFil, caisse: proposee.caisse || undefined, time: new Date().toTimeString().slice(0, 5) });
+    if (!patch) { toast('Ce paiement ne s’attend plus, ou la facture n’a plus de reste.'); return; }
+    patchSelected(patch);
+    const resteApres = Math.max(0, invoiceResteXof(d) - Math.min(s.amountXof, invoiceResteXof(d)));
+    setWaHint(`Confirmé : ${argent(s.amountXof)} par ${s.method}, compté au ${frJourAn(s.date)}${proposee.caisse ? `, caisse ${proposee.caisse}` : ''}.${resteApres > 0 ? ` Reste ${argent(resteApres)}.` : ' La facture est soldée.'}`);
+    if (resteApres <= 0) void envoiDeLaPiece.apresReglement(d.id, s.amountXof, jourLocalIso(), jourDuPassage(d));
+  };
+  const refuseUnSignale = async (d: Invoice, signaleId: string) => {
+    const raison = await demandeUnTexte({
+      quoi: 'Paiement signalé',
+      titre: 'Rien reçu ?',
+      dit: 'Le paiement signalé est refusé : la facture garde son reste, et la cliente est prévenue par son lien pour régler.',
+      etiquette: 'Le motif, si vous voulez le noter (facultatif)',
+      gabarit: 'Aucune entrée MTN à cette référence',
+      accepter: 'Rien reçu',
+      refuser: 'Garder le paiement à vérifier',
+      facultatif: true,
+    });
+    if (raison === null) return;
+    const patch = refuseLeSignale(d, signaleId, { le: new Date().toISOString(), par: monNomFil, raison });
+    if (!patch) return;
+    patchSelected(patch);
+    setWaHint('Refusé : la facture garde son reste. Le lien pour régler la prévient.');
+  };
+  const signaleUnPaiementIci = (d: Invoice) => {
+    if (!signalement) return;
+    const montant = Math.round(Number(signalement.montant.replace(/[^\d]/g, '')) || 0);
+    if (!(montant > 0)) { toast('Le montant signalé manque.'); return; }
+    const patch = signaleUnPaiement(d, { id: `sg-${uid()}`, date: signalement.jour || jourLocalIso(), amountXof: montant, method: signalement.moyen, reference: signalement.reference, signaleLe: new Date().toISOString(), signalePar: monNomFil });
+    if (!patch) return;
+    patchSelected(patch);
+    setSignalement(null);
+    setWaHint(`Signalé : ${argent(Math.min(montant, invoiceResteXof(d)))} par ${signalement.moyen}, à vérifier. Le reste ne bouge qu’à la confirmation.`);
   };
   const encartDEncaissement = (d: Invoice, reste: number) => (
     <div className="trv-ach-encart trv-fac-encart">
@@ -1874,13 +1989,27 @@ export default function Factures() {
           {' '}Reçu : <b style={{ color: 'var(--color-indigo)' }}>{fxSolde ? `${fxSolde.amount.toLocaleString('fr-FR', { maximumFractionDigits: 2 })} ${deviseSolde}` : '…'}</b>
         </div>
       )}
+      {/* UNE PARTIE OU TOUT (F11) : le montant reçu, proposé au reste. */}
+      <label className="trv-ach-rang" style={{ gap: 8 }}>
+        <span className="trv-stk-sous">Montant reçu</span>
+        <input
+          className="mnd-input"
+          inputMode="numeric"
+          aria-label="Montant reçu"
+          placeholder={String(reste)}
+          value={montantEncaisse}
+          onChange={(e) => setMontantEncaisse(e.target.value.replace(/[^\d]/g, ''))}
+          style={{ width: 120, textAlign: 'right', padding: '6px 10px', fontSize: 13 }}
+        />
+        <span className="trv-stk-sous">sur {argent(reste)}{montantAEncaisser(reste) < reste ? ` · restera ${argent(reste - montantAEncaisser(reste))}` : ''}</span>
+      </label>
       <Button
         variant="copper"
         disabled={caisseManquante(caisseDuSolde, boxesBranche.length) || (!!famSolde && !traceSuffit(famSolde, traceSolde)) || (!!deviseSolde && !fxSolde)}
         title={caisseManquante(caisseDuSolde, boxesBranche.length) ? 'Choisissez la caisse qui reçoit l’argent' : undefined}
         onClick={() => encaisseLeReste(d)}
       >
-        Encaisser {argent(reste)}
+        Encaisser {argent(montantAEncaisser(reste))}
       </Button>
     </div>
   );
@@ -2032,36 +2161,206 @@ export default function Factures() {
     />
   );
 
-  /* ══ L'ACCUEIL DES FACTURES ══════════════════════════════════════════════ */
-  const accueilDesFactures = () => {
-    const groupes = groupesDesFactures(facturesDeLaBranche.filter(trouve), aujourdhui, { tout: !!q.trim() });
-    const aRegler = idsARegler ? groupes.aRegler.filter((d) => idsARegler.has(d.id)) : groupes.aRegler;
-    const aSuivre = chiffresDevis.aFinir + chiffresDevis.sansReponse + chiffresDevis.aPlanifier;
-    return (
-      <div className="trv-ach">
-        <div className="trv-ach-tete">
-          <p className="trv-ach-bonjour">Voici vos factures.</p>
+  /* ══ LA PÉRIODE, SES TROIS CHIFFRES, LES QUATRE ONGLETS (F01, F02, F04) ══ */
+  const periode = periodeDeLaCle(periodeCle, aujourdhui);
+  const chiffresPeriode = useMemo(() => chiffresDeLaPeriode(facturesDeLaBranche, periode, aujourdhui), [facturesDeLaBranche, periode, aujourdhui]);
+  /** Les juges des devis, ceux de `devis-lisible-pur`, lus tels quels par « À traiter ». */
+  const jugesDesDevis = {
+    relanceDue: (d: Invoice) => { const due = relanceDuDevisDue(d, Date.now()); return due ? { depuis: jourDeLInstant(due.depuis) } : null; },
+    seanceAPoser: (d: Invoice) => seanceAPlanifier(d, appointments),
+    jourDeLaVisio: (d: Invoice) => d.lines.find((l) => l.evaluation?.sorte === 'visio')?.evaluation?.jour,
+  };
+  const lignesATraiter = useMemo(
+    () => aTraiter(branchDocs, aujourdhui, jugesDesDevis, argent, frJourAn),
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [branchDocs, aujourdhui, appointments],
+  );
+  const nbAVerifier = facturesDeLaBranche.reduce((s, d) => s + signalesEnAttente(d).length, 0);
+  /** Un chiffre touché ouvre sa liste ; touché de nouveau, il la referme. */
+  const toucheLeChiffre = (i: 'facture' | 'encaisse' | 'reste') => {
+    if (indicateur === i) { setIndicateur(null); return; }
+    setIndicateur(i);
+    setOnglet(i === 'encaisse' ? 'paiements' : 'factures');
+    setTri('tous');
+    setVue('liste');
+  };
+  const laTeteDeLaFacturation = () => (
+    <div className="trv-facn-tete">
+      <div className="trv-ach-tete">
+        <div className="trv-ach-rang">
+          <Select aria-label="La période" value={periode.cle} onChange={(e) => { setPeriodeCle(e.target.value); }} style={{ fontSize: 13 }}>
+            {[...periodesOffertes(aujourdhui), ...(periodesOffertes(aujourdhui).some((p) => p.cle === periode.cle) ? [] : [periode])].map((p) => (
+              <option key={p.cle} value={p.cle}>{p.nom}</option>
+            ))}
+          </Select>
+        </div>
+        <div className="trv-ach-rang">
+          {/* « CRÉER » (F13) : un devis, ou une facture hors caisse. */}
+          <div className="trv-facn-creer">
+            <Button variant="copper" size="sm" aria-expanded={creerOuvert} onClick={() => setCreerOuvert((o) => !o)}>+ Créer</Button>
+            {creerOuvert && (
+              <div className="trv-facn-creer__liste" role="menu">
+                <button type="button" role="menuitem" onClick={() => { setCreerOuvert(false); openNew('devis'); }}>Nouveau devis</button>
+                <button type="button" role="menuitem" onClick={() => { setCreerOuvert(false); openNew('facture'); }}>Facture hors caisse</button>
+              </div>
+            )}
+          </div>
           <button type="button" className="trv-ach-lien" onClick={() => setVue('plus')}>Plus</button>
         </div>
-        <div className="trv-ach-tuiles">
-          <div className={`trv-ach-tuile${chiffres.pasSoldees ? ' trv-stk-tuile--alerte' : ''}`}>
-            <span className="trv-ach-tuile__nom">Pas soldées</span>
-            <span className="trv-ach-tuile__chiffre">{argent(chiffres.pasSoldeesXof)}</span>
-            <span className="trv-ach-tuile__dit">{chiffres.pasSoldees ? `${pluriel(chiffres.pasSoldees, 'facture')} chez ${pluriel(chiffres.clientes, 'cliente')}` : 'Tout est réglé.'}</span>
-          </div>
-          <div className="trv-ach-tuile">
-            <span className="trv-ach-tuile__nom">Les 30 derniers jours</span>
-            <span className="trv-ach-tuile__chiffre">{argent(chiffres.encaisseXof)}</span>
-            <span className="trv-ach-tuile__dit">{chiffres.pieces ? `encaissés sur ${pluriel(chiffres.pieces, 'facture')}, dont ${argent(chiffres.especesXof)} en espèces` : 'Rien d’encaissé en trente jours.'}</span>
-          </div>
-          <div className={`trv-ach-tuile${chiffresDevis.aFinir + chiffresDevis.aPlanifier ? ' trv-stk-tuile--alerte' : ''}`}>
-            <span className="trv-ach-tuile__nom">Devis à suivre</span>
-            <span className="trv-ach-tuile__chiffre">{aSuivre}</span>
-            <span className="trv-ach-tuile__dit">{aSuivre ? `${chiffresDevis.sansReponse} sans réponse, ${chiffresDevis.aFinir + chiffresDevis.aPlanifier} à faire par la Maison` : 'Aucun devis en attente.'}</span>
-            <Button size="sm" variant="ghost" onClick={() => changeOnglet('devis')}>Voir</Button>
-          </div>
-        </div>
+      </div>
+      <div className="trv-facn-trio">
+        <button type="button" className="trv-facn-indic" aria-pressed={indicateur === 'facture'} onClick={() => toucheLeChiffre('facture')}>
+          <span className="trv-ach-tuile__nom">Facturé sur la période</span>
+          <span className="trv-ach-tuile__chiffre">{argent(chiffresPeriode.factureXof)}</span>
+          <span className="trv-ach-tuile__dit">{chiffresPeriode.pieces ? `${pluriel(chiffresPeriode.pieces, 'facture émise', 'factures émises')}, à la date d’émission` : 'Aucune facture émise.'}</span>
+        </button>
+        <button type="button" className="trv-facn-indic" aria-pressed={indicateur === 'encaisse'} onClick={() => toucheLeChiffre('encaisse')}>
+          <span className="trv-ach-tuile__nom">Encaissé sur la période</span>
+          <span className="trv-ach-tuile__chiffre">{argent(chiffresPeriode.encaisseXof)}</span>
+          <span className="trv-ach-tuile__dit">{chiffresPeriode.versements ? `${pluriel(chiffresPeriode.versements, 'versement')}, au jour de chacun` : 'Rien d’encaissé.'}</span>
+        </button>
+        <button type="button" className={`trv-facn-indic${chiffresPeriode.retardXof ? ' trv-stk-tuile--alerte' : ''}`} aria-pressed={indicateur === 'reste'} onClick={() => toucheLeChiffre('reste')}>
+          <span className="trv-ach-tuile__nom">Reste dû en fin de période</span>
+          <span className="trv-ach-tuile__chiffre">{argent(chiffresPeriode.resteXof)}</span>
+          <span className={`trv-ach-tuile__dit${chiffresPeriode.retardXof ? ' trv-facn-retard' : ''}`}>{chiffresPeriode.retardXof ? `dont ${argent(chiffresPeriode.retardXof)} en retard` : chiffresPeriode.ouvertes ? 'rien en retard' : 'Tout est réglé.'}</span>
+        </button>
+      </div>
+      <div className="trv-tabs" role="tablist" aria-label="Facturation">
+        {([['a-traiter', 'À traiter', lignesATraiter.length], ['devis', 'Devis', 0], ['factures', 'Factures', 0], ['paiements', 'Paiements', nbAVerifier]] as const).map(([k, nom, n]) => (
+          <button key={k} role="tab" aria-selected={onglet === k} className={`trv-tab ${onglet === k ? 'is-active' : ''}`} onClick={() => changeOnglet(k)}>
+            {nom}{n > 0 && <span className="trv-tab__n"> {n}</span>}
+          </button>
+        ))}
+      </div>
+      <div className="trv-ach-rang trv-facn-filtres">
         {laRecherche}
+        {onglet === 'factures' && (
+          <Select aria-label="Le statut" value={tri} onChange={(e) => setTri(e.target.value as typeof tri)} style={{ fontSize: 13 }}>
+            <option value="tous">Tous les statuts</option>
+            <option value="a-regler">À régler</option>
+            <option value="a-verifier">À vérifier</option>
+            <option value="reglees">Réglées</option>
+            <option value="brouillons">Brouillons</option>
+          </Select>
+        )}
+        {(onglet === 'factures' || onglet === 'paiements') && (
+          <Select aria-label="Le moyen de paiement" value={moyenFiltre} onChange={(e) => setMoyenFiltre(e.target.value)} style={{ fontSize: 13 }}>
+            <option value="tous">Tous les moyens</option>
+            {avecLesMoyensDeLaMaison(methods).map((m) => <option key={m} value={m}>{m}</option>)}
+          </Select>
+        )}
+      </div>
+    </div>
+  );
+
+  /* ══ À TRAITER (F01) : une ligne, un verbe, une échéance ═════════════════ */
+  const ligneATraiter = (l: LigneATraiter) => {
+    const d = l.piece;
+    const e = d.kind === 'devis' ? etatDeD(d) : etatDeF(d);
+    const ech = echeanceDite(l.echeance, aujourdhui, frJourAn);
+    return (
+      <div key={l.cle} className="trv-stk-ligne trv-fac-ligne">
+        <span className={`trv-fac-jour${ech.retard ? ' trv-facn-retard' : ''}`}>{ech.mot}</span>
+        <div style={{ minWidth: 0 }}>
+          <div className="trv-stk-nom">{nomDe(d)}</div>
+          <div className="trv-stk-sous">{l.quoi}</div>
+        </div>
+        <div className="trv-ach-ligne__total">{argent(invoiceTotal(d))}</div>
+        <span className={`trv-stk-etat trv-stk-etat--${e.ton}`}>{e.mot}</span>
+        <div className="trv-stk-actions">
+          <Button size="sm" variant="copper" onClick={() => ouvreLaPiece(d, l.sorte === 'echue')}>{l.verbe}</Button>
+        </div>
+      </div>
+    );
+  };
+  const accueilATraiter = () => {
+    const lignes = lignesATraiter.filter((l) => trouve(l.piece));
+    const g = groupesATraiter(lignes, aujourdhui);
+    return (
+      <div className="trv-ach">
+        <p className="trv-stk-sous">Classé par échéance, toutes périodes confondues. {lignes.length ? `${pluriel(lignes.length, 'chose')} à traiter.` : 'Rien à traiter.'}</p>
+        {g.retard.length > 0 && groupe('En retard', g.retard, '', ligneATraiter)}
+        {g.jour.length > 0 && groupe('Aujourd’hui', g.jour, '', ligneATraiter)}
+        {g.ensuite.length > 0 && groupe('Ensuite', g.ensuite, '', ligneATraiter)}
+        {lignes.length === 0 && <p className="trv-ach-vide">{q.trim() ? 'Rien à traiter à ce nom, ce numéro ou ce téléphone.' : 'Rien n’attend. Les devis et les factures sont dans leurs onglets.'}</p>}
+      </div>
+    );
+  };
+
+  /* ══ PAIEMENTS (F04) : chaque versement, un par ligne ════════════════════ */
+  const accueilDesPaiements = () => {
+    const vs = versementsDeLaPeriode(facturesDeLaBranche.filter(trouve), periode).filter((v) => moyenFiltre === 'tous' || v.method === moyenFiltre);
+    const confirmes = vs.filter((v) => v.etat === 'confirme');
+    const somme = confirmes.reduce((s, v) => s + v.amountXof, 0);
+    return (
+      <div className="trv-ach">
+        <p className="trv-stk-sous">{periode.nom} : {pluriel(confirmes.length, 'versement confirmé', 'versements confirmés')}, {argent(somme)}, comptés au jour où l’argent est entré.</p>
+        <div className="trv-ach-liste" style={{ borderTop: 0 }}>
+          {vs.length === 0 && <p className="trv-ach-vide">Aucun versement ici.</p>}
+          {vs.map((v) => {
+            const d = facturesDeLaBranche.find((x) => x.id === v.pieceId);
+            if (!d) return null;
+            const ton = v.etat === 'confirme' ? 'assez' : v.etat === 'refuse' ? 'rupture' : 'bientot';
+            return (
+              <div key={v.cle} className="trv-stk-ligne trv-fac-ligne">
+                <span className="trv-fac-jour">{frJourAn(v.date)}</span>
+                <div style={{ minWidth: 0 }}>
+                  <div className="trv-stk-nom">{nomDe(d)}</div>
+                  <div className="trv-stk-sous">{[v.method, v.reference ? `réf. ${v.reference}` : 'sans référence', v.caisse, `facture ${v.numero}`, v.par ? `par ${v.par}` : ''].filter(Boolean).join(' · ')}</div>
+                </div>
+                <div className="trv-ach-ligne__total">{argent(v.amountXof)}</div>
+                <span className={`trv-stk-etat trv-stk-etat--${ton}`}>{v.etat === 'confirme' ? 'Confirmé' : v.etat === 'refuse' ? 'Refusé' : 'À vérifier'}</span>
+                <div className="trv-stk-actions">
+                  <Button size="sm" variant={v.etat === 'a-verifier' ? 'copper' : 'ghost'} onClick={() => ouvreLaPiece(d)}>{v.etat === 'a-verifier' ? 'Vérifier le versement' : 'Voir la pièce'}</Button>
+                </div>
+              </div>
+            );
+          })}
+        </div>
+      </div>
+    );
+  };
+
+  /* ══ L'ACCUEIL DES FACTURES ══════════════════════════════════════════════
+     Les chiffres sont au-dessus (la tête commune) ; ici les listes. Un
+     chiffre touché montre SA liste : les factures émises sur la période, ou
+     celles qui gardaient un reste à sa fin. */
+  const accueilDesFactures = () => {
+    const base = facturesDeLaBranche.filter(trouve)
+      .filter((d) => moyenFiltre === 'tous' || invoiceReglements(d).some((v) => v.method === moyenFiltre))
+      .filter((d) => {
+        const e = etatDeF(d);
+        switch (tri) {
+          case 'a-regler': return e.rang === 'a-regler';
+          case 'a-verifier': return signalesEnAttente(d).length > 0;
+          case 'reglees': return e.rang === 'reglee';
+          case 'brouillons': return e.rang === 'a-finir';
+          default: return true;
+        }
+      });
+    if (indicateur === 'facture') {
+      const l = base.filter((d) => d.status !== 'brouillon' && invoiceTotal(d) > 0 && dansLaPeriode(d.date, periode)).sort((a, b) => b.date.localeCompare(a.date));
+      return (
+        <div className="trv-ach">
+          <p className="trv-stk-sous">Facturé sur {periode.nom} : {pluriel(l.length, 'facture émise', 'factures émises')}, {argent(l.reduce((s, d) => s + invoiceTotal(d), 0))}.</p>
+          {groupe('Émises sur la période, la plus récente d’abord', l, 'Aucune facture émise sur cette période.', ligneDeFacture)}
+        </div>
+      );
+    }
+    if (indicateur === 'reste') {
+      const l = base.filter((d) => d.status !== 'brouillon' && d.date.slice(0, 10) <= periode.a && resteAuJour(d, periode.a) > 0).sort((a, b) => a.date.localeCompare(b.date));
+      return (
+        <div className="trv-ach">
+          <p className="trv-stk-sous">Reste dû à la fin de {periode.nom} : {pluriel(l.length, 'facture')}, {argent(l.reduce((s, d) => s + resteAuJour(d, periode.a), 0))}, telles qu’elles étaient ce jour-là.</p>
+          {groupe('Avec un reste à la fin de la période, la plus ancienne d’abord', l, 'Rien ne restait dû à la fin de cette période.', ligneDeFacture)}
+        </div>
+      );
+    }
+    const tout = !!q.trim() || tri !== 'tous' || moyenFiltre !== 'tous';
+    const groupes = groupesDesFactures(base, aujourdhui, { tout });
+    const aRegler = idsARegler ? groupes.aRegler.filter((d) => idsARegler.has(d.id)) : groupes.aRegler;
+    return (
+      <div className="trv-ach">
         {idsARegler && (
           <div className="trv-stk-rayons">
             <span className="trv-stk-sous">{filtre === 'reste' ? 'Seulement les factures qui gardent un reste.' : 'Seulement les factures à régler du tableau de bord.'}</span>
@@ -2070,9 +2369,9 @@ export default function Factures() {
         )}
         {groupe('À régler, la plus ancienne d’abord', aRegler, 'Aucune facture n’attend de règlement.', ligneDeFacture)}
         {!idsARegler && groupes.aFinir.length > 0 && groupe('À finir', groupes.aFinir, '', ligneDeFacture)}
-        {!idsARegler && groupe(q.trim() ? 'Réglées' : 'Réglées ces derniers jours', groupes.reglees,
-          q.trim() ? '' : 'Rien de réglé ces sept derniers jours.', ligneDeFacture, q.trim() ? 60 : 40)}
-        {!idsARegler && !q.trim() && groupes.autresReglees > 0 && (
+        {!idsARegler && groupe(tout ? 'Réglées' : 'Réglées ces derniers jours', groupes.reglees,
+          tout ? '' : 'Rien de réglé ces sept derniers jours.', ligneDeFacture, tout ? 60 : 40)}
+        {!idsARegler && !tout && groupes.autresReglees > 0 && (
           <p className="trv-ach-vide">
             Et {pluriel(groupes.autresReglees, 'autre facture réglée', 'autres factures réglées')} en trente jours : la recherche les retrouve, « Plus » ouvre les mois d’avant.
           </p>
@@ -2092,12 +2391,8 @@ export default function Factures() {
     const commandes = par('boutique').sort(plusRecent);
     return (
       <div className="trv-ach">
-        <div className="trv-ach-tete">
-          <p className="trv-ach-bonjour">Voici vos devis.</p>
-          <div className="trv-ach-rang">
-            <Button variant="ghost" aria-expanded={assistantOuvert} onClick={() => setAssistantOuvert((o) => !o)}>Décrire la situation</Button>
-            <Button variant="copper" onClick={() => openNew('devis')}>Nouveau devis</Button>
-          </div>
+        <div className="trv-ach-rang">
+          <Button variant="ghost" size="sm" aria-expanded={assistantOuvert} onClick={() => setAssistantOuvert((o) => !o)}>Décrire la situation</Button>
         </div>
         {/* Une branche, un assistant : changer de branche repart d'une page blanche. */}
         {assistantOuvert && <AssistantDuDevis key={branch.id} onOuvrir={ouvrirLeBrouillonDuDevis} />}
@@ -2118,7 +2413,6 @@ export default function Factures() {
             <span className="trv-ach-tuile__dit">{chiffresDevis.aPlanifier ? 'acceptés, la séance reste à poser' : 'Rien à poser.'}</span>
           </div>
         </div>
-        {laRecherche}
         {groupe('À faire par la Maison', par('maison').sort(plusAncien), 'Rien à faire.', ligneDeDevis)}
         {groupe('On attend sa réponse', par('elle').sort(plusAncien), 'Personne à attendre.', ligneDeDevis)}
         {groupe('Faits', par('faits').sort(plusRecent), 'Rien encore.', ligneDeDevis, 30)}
@@ -2140,12 +2434,12 @@ export default function Factures() {
       <div className="trv-ach">
         <div className="trv-ach-tete">
           <p className="trv-ach-bonjour">Ce qui sert moins souvent.</p>
-          <button type="button" className="trv-ach-lien" onClick={() => setVue('liste')}>Revenir aux factures</button>
+          <button type="button" className="trv-ach-lien" onClick={() => setVue('liste')}>Revenir à la Facturation</button>
         </div>
         <section className="trv-stk-bloc">
           <span className="trv-stk-bloc__t">Pour toute l’équipe</span>
           <div className="trv-ach-plus">
-            <button type="button" className="trv-ach-lien" onClick={() => openNew('facture')}>Une facture à la main</button>
+            <button type="button" className="trv-ach-lien" onClick={() => openNew('facture')}>Facture hors caisse</button>
           </div>
           <p className="trv-stk-sous">Pour une vente qui ne passe pas par la Caisse.</p>
         </section>
@@ -2200,7 +2494,7 @@ export default function Factures() {
     return (
       <div className="trv-ach trv-fac" ref={detailRef}>
         <div className="trv-ach-tete">
-          <button type="button" className="trv-ach-lien" onClick={revenir}>{vue === 'plus' ? 'Revenir aux mois d’avant' : 'Revenir aux factures'}</button>
+          <button type="button" className="trv-ach-lien" onClick={revenir}>Fermer</button>
         </div>
         <div className="trv-stk-fichetete">
           <div style={{ minWidth: 0 }}>
@@ -2219,6 +2513,28 @@ export default function Factures() {
             <p className="trv-stk-sous trv-fac-droite">{reste > 0 ? `reste ${argent(reste)}` : 'tout est réglé'}</p>
           </div>
         </div>
+
+        {/* LE RÉCAPITULATIF (F10) : « Total facturé · Acompte confirmé par … ·
+            Reste à régler », et l'échéance (F03), qui se corrige ici. */}
+        {d.status !== 'brouillon' && (
+          <div className="trv-fac-recap">
+            {recapDeLaFacture(d, frJourAn).map((r, i) => (
+              <div key={i} className={`trv-fac-cle${r.sorte === 'total' ? ' trv-fac-cle--fort' : r.sorte === 'reste' ? ' trv-fac-cle--reste' : ''}`} style={r.sorte === 'signale' ? { color: '#7E5512' } : undefined}>
+                <span>{r.label}</span><span>{r.sorte === 'soldee' ? '' : argent(r.xof)}</span>
+              </div>
+            ))}
+            {reste > 0 && (() => {
+              const ech = echeanceDeLaFacture(d);
+              const dite = echeanceDite(ech, aujourdhui, frJourAn);
+              return (
+                <div className="trv-fac-cle trv-fac-echeance">
+                  <span>Échéance<small className={dite.retard ? 'trv-facn-retard' : ''}>{dite.retard ? capital(dite.mot) : `à régler avant ${dite.mot === 'aujourd’hui' || dite.mot === 'demain' ? dite.mot : dite.mot}`}{!d.echeance ? ' · quatorze jours après l’émission' : ''}</small></span>
+                  <span><ChampDeDate compact value={ech} onChange={(iso) => { if (iso) patchSelected({ echeance: iso }); }} style={{ padding: '4px 8px', fontSize: 12 }} aria-label="L’échéance de la facture" /></span>
+                </div>
+              );
+            })()}
+          </div>
+        )}
 
         <div className="trv-stk-blocs trv-fac-blocs">
           <section className="trv-stk-bloc">
@@ -2283,10 +2599,49 @@ export default function Factures() {
             {reste > 0
               ? <div className="trv-fac-cle trv-fac-cle--reste"><span>Reste dû</span><span>{argent(reste)}</span></div>
               : <span className="trv-stk-etat trv-stk-etat--assez">{total <= 0 ? 'Soldée · rien à encaisser' : 'Soldée'}</span>}
+            {/* LES PAIEMENTS SIGNALÉS (F05) : à confirmer ou à refuser, avant tout. */}
+            {signalesEnAttente(d).map((s) => (
+              <div key={s.id} className="trv-fac-signale">
+                <div className="trv-fac-cle">
+                  <span>
+                    {argent(s.amountXof)} par {s.method}, signalé le {frJourAn(jourDeLInstant(s.signaleLe))}{s.signalePar ? ` par ${s.signalePar}` : ''}
+                    <small>{s.reference ? `Référence ${s.reference}` : 'Sans référence : à pointer ce soir'} · compté au {frJourAn(s.date)} s’il est confirmé</small>
+                  </span>
+                  <span className="trv-stk-etat trv-stk-etat--bientot">À vérifier</span>
+                </div>
+                <div className="trv-ach-rang">
+                  <Button variant="copper" size="sm" onClick={() => confirmeUnSignale(d, s.id)}>Confirmer le versement</Button>
+                  <Button variant="ghost" size="sm" onClick={() => void refuseUnSignale(d, s.id)}>Rien reçu</Button>
+                </div>
+              </div>
+            ))}
+            {(d.signales ?? []).filter((s) => s.refuse).map((s) => (
+              <p key={s.id} className="trv-stk-sous">{argent(s.amountXof)} par {s.method} signalé le {frJourAn(jourDeLInstant(s.signaleLe))} : rien reçu{s.refuse?.raison ? ` (${s.refuse.raison})` : ''}.</p>
+            ))}
             {reste > 0 && (
               <div className="trv-ach-rang">
                 <Button variant={encaisserOuvert ? 'ghost' : 'copper'} size="sm" aria-expanded={encaisserOuvert} onClick={ouvreLEncaissement}>Encaisser le reste</Button>
                 {lien && <Button variant="ghost" size="sm" onClick={lien}>Envoyer un lien pour régler</Button>}
+                <button type="button" className="trv-ach-lien" aria-expanded={!!signalement} onClick={() => setSignalement((s) => (s ? null : { montant: String(reste), moyen: 'MTN MoMo', reference: '', jour: jourLocalIso() }))}>Elle dit avoir payé</button>
+              </div>
+            )}
+            {/* SIGNALER UN PAIEMENT (F05) : il reste « à vérifier » jusqu'à la confirmation. */}
+            {signalement && reste > 0 && (
+              <div className="trv-ach-encart trv-fac-encart">
+                <span className="trv-ach-etiquette">Elle dit avoir payé</span>
+                <div className="trv-ach-rang">
+                  <input className="mnd-input" inputMode="numeric" aria-label="Montant signalé" value={signalement.montant} onChange={(e) => setSignalement({ ...signalement, montant: e.target.value.replace(/[^\d]/g, '') })} style={{ width: 110, textAlign: 'right', padding: '6px 10px', fontSize: 13 }} />
+                  <Select aria-label="Le moyen" value={signalement.moyen} onChange={(e) => setSignalement({ ...signalement, moyen: e.target.value })} style={{ flex: '1 1 150px', fontSize: 13 }}>
+                    {avecLesMoyensDeLaMaison(methods, signalement.moyen).map((p) => <option key={p} value={p}>{p}</option>)}
+                  </Select>
+                  <ChampDeDate compact sens="arriere" value={signalement.jour} onChange={(iso) => setSignalement({ ...signalement, jour: iso || signalement.jour })} style={{ padding: '6px 10px', fontSize: 12 }} aria-label="Le jour où l’argent serait entré" />
+                </div>
+                <input className="mnd-input" aria-label="Sa référence, ou un mot" placeholder="Sa référence MTN, son numéro de virement, ou un mot" value={signalement.reference} onChange={(e) => setSignalement({ ...signalement, reference: e.target.value })} style={{ padding: '6px 10px', fontSize: 13 }} />
+                <p className="trv-stk-sous">Le reste ne bouge pas tant que la Maison n’a pas confirmé. Sans référence, la ligne se pointe ce soir.</p>
+                <div className="trv-ach-rang">
+                  <Button variant="copper" size="sm" onClick={() => signaleUnPaiementIci(d)}>Noter, à vérifier</Button>
+                  <Button variant="ghost" size="sm" onClick={() => setSignalement(null)}>Annuler</Button>
+                </div>
               </div>
             )}
             {/* UNE PIÈCE À ZÉRO NE SE PAIE PAS, ELLE SE SOLDE (4 septembre 2026). */}
@@ -2330,6 +2685,15 @@ export default function Factures() {
               {geoDest && (
                 <a className="trv-ach-lien" href={`https://www.google.com/maps/dir/?api=1&destination=${geoDest}`} target="_blank" rel="noopener noreferrer">Itinéraire vers elle</a>
               )}
+            </div>
+          </section>
+          {/* L'HISTORIQUE (F12) : ce qui est arrivé à la pièce, lu sur ses marques. */}
+          <section className="trv-stk-bloc">
+            <span className="trv-stk-bloc__t">Historique</span>
+            <div className="trv-fac-histo">
+              {historiqueDeLaPiece(d, argent).map((h, i) => (
+                <div key={i}><span className="trv-fac-jour">{frJourAn(jourDeLInstant(h.le))}</span><span>{h.texte}</span></div>
+              ))}
             </div>
           </section>
         </div>
@@ -2381,12 +2745,15 @@ export default function Factures() {
     const tete = clients.find((c) => c.id === (d.forClientId ?? d.clientId)) ?? clientOf(d);
     const due = relanceDuDevisDue(d, Date.now());
     const seance = seanceDuDevis(d, appointments);
+    /* LA FACTURE QUE LA CAISSE A DÉJÀ ÉCRITE POUR SA SÉANCE (F09) : on la
+       rattache au dossier en l'ouvrant d'ici, jamais une seconde pièce. */
+    const factureDeLaSeance = seance ? facturesDeLaBranche.find((x) => x.apptId === seance.id || seance.invoiceId === x.id) : undefined;
     const attendSaReponse = d.status === 'envoyée' || (d.status === 'à valider' && d.aValiderPar === 'cliente');
     const versLApp = lienWaMe(clientOf(d)?.phone, messageDeLaPiece(d));
     return (
       <div className="trv-ach trv-fac" ref={detailRef}>
         <div className="trv-ach-tete">
-          <button type="button" className="trv-ach-lien" onClick={revenir}>Revenir aux devis</button>
+          <button type="button" className="trv-ach-lien" onClick={revenir}>Fermer</button>
         </div>
         <div className="trv-stk-fichetete">
           <div style={{ minWidth: 0 }}>
@@ -2400,6 +2767,14 @@ export default function Factures() {
           </div>
           <div><p className="trv-stk-fichetete__n">{argent(total)}</p></div>
         </div>
+
+        {/* LE PROJET, EN MOTS SIMPLES (F07, F10) : ce qu'elle lit en tête de son devis. */}
+        {projetDit(d).length > 0 && (
+          <div className="trv-fac-recap trv-fac-projet">
+            <span className="trv-stk-bloc__t">Le projet</span>
+            {projetDit(d).map((p) => <p key={p.titre} className="trv-fac-dit"><b>{p.titre} :</b> {p.texte}</p>)}
+          </div>
+        )}
 
         <div className="trv-stk-blocs trv-fac-blocs">
           <section className="trv-stk-bloc">
@@ -2474,7 +2849,10 @@ export default function Factures() {
                   Proposer autre chose
                 </Button>
               )}
-              {selected.kind === 'devis' ? (seFacture(selected) &&
+              {/* « CRÉER LA FACTURE » (F09) : les prestations et les prix acceptés,
+                  tels quels. Si la Caisse l'a déjà écrite pour sa séance, on
+                  l'ouvre au lieu d'en créer une seconde. */}
+              {selected.kind === 'devis' ? (seFacture(selected) && !factureDeLaSeance &&
                 <Button
                   size="sm"
                   variant="ghost"
@@ -2483,11 +2861,25 @@ export default function Factures() {
                   /* UNE COMMANDE DÉJÀ RÉGLÉE EN LIGNE RESTE RÉGLÉE (22 octobre 2026) : le statut suit l'argent. */
                   onClick={() => patchSelected({ kind: 'facture', number: nextNumber('facture'), status: invoiceTotal(selected) > 0 && invoiceSoldee(selected) ? 'payée' : 'envoyée' })}
                 >
-                  Convertir en facture
+                  Créer la facture
                 </Button>
               ) : null}
+              {factureDeLaSeance && (
+                <Button size="sm" variant="ghost" onClick={() => ouvreLaPiece(factureDeLaSeance)}>Ouvrir la facture {factureDeLaSeance.number}</Button>
+              )}
             </div>
+            {factureDeLaSeance && (
+              <p className="trv-fac-dit">La Caisse a écrit la facture <b>{factureDeLaSeance.number}</b> pour la séance du {frShortAn(factureDeLaSeance.date)} ({argent(invoiceTotal(factureDeLaSeance))}, {etatDeF(factureDeLaSeance).mot.toLowerCase()}) : elle tient lieu de facture de ce devis.</p>
+            )}
             <LienDeLAcompte d={selected} rdvs={appointments} appel={appelOf(selected)} telephone={clientOf(selected)?.phone} />
+          </section>
+          <section className="trv-stk-bloc">
+            <span className="trv-stk-bloc__t">Historique</span>
+            <div className="trv-fac-histo">
+              {historiqueDeLaPiece(d, argent).map((h, i) => (
+                <div key={i}><span className="trv-fac-jour">{frJourAn(jourDeLInstant(h.le))}</span><span>{h.texte}</span></div>
+              ))}
+            </div>
           </section>
         </div>
 
@@ -2519,25 +2911,31 @@ export default function Factures() {
 
   return (
     <div className="mnd-rise trv-factures">
-      <PageHead eyebrow="Vente · documents de marque" title="Factures & devis." />
+      <PageHead eyebrow="Vente · documents de marque" title="Facturation." />
 
-      {/* ===== Deux registres, deux onglets : à l'accueil seulement ===== */}
-      {!draft && !selected && vue === 'liste' && (
-        <div className="trv-tabs" role="tablist" aria-label="Factures et devis">
-          <button role="tab" aria-selected={onglet === 'factures'} className={`trv-tab ${onglet === 'factures' ? 'is-active' : ''}`} onClick={() => changeOnglet('factures')}>
-            Factures
-          </button>
-          <button role="tab" aria-selected={onglet === 'devis'} className={`trv-tab ${onglet === 'devis' ? 'is-active' : ''}`} onClick={() => changeOnglet('devis')}>
-            Devis
-          </button>
+      {/* ===== LA FACTURATION (3 décembre 2026) : la liste à gauche, la pièce
+          ouverte dans son panneau à droite (F06) ; au téléphone, la pièce
+          prend l'écran et « Fermer » rend la liste telle quelle. ===== */}
+      {!draft && (
+        <div className={`trv-facn${selected ? ' trv-facn--ouvert' : ''}`}>
+          <div className="trv-facn__liste">
+            {vue === 'plus' ? laPagePlus() : (
+              <>
+                {laTeteDeLaFacturation()}
+                {onglet === 'a-traiter' ? accueilATraiter()
+                  : onglet === 'devis' ? accueilDesDevis()
+                    : onglet === 'paiements' ? accueilDesPaiements()
+                      : accueilDesFactures()}
+              </>
+            )}
+          </div>
+          {selected && (
+            <aside className="trv-facn__panneau" aria-label={selected.kind === 'devis' ? 'Le devis ouvert' : 'La facture ouverte'}>
+              {selected.kind === 'devis' ? ficheDuDevis(selected) : ficheDeLaFacture(selected)}
+            </aside>
+          )}
         </div>
       )}
-
-      {/* ===== Une pièce ouverte, la page Plus, ou l'accueil ===== */}
-      {!draft && (selected
-        ? (selected.kind === 'devis' ? ficheDuDevis(selected) : ficheDeLaFacture(selected))
-        : vue === 'plus' ? laPagePlus()
-          : onglet === 'devis' ? accueilDesDevis() : accueilDesFactures())}
 
       {/* ===== L'éditeur (création et modification, même formulaire), le papier à côté ===== */}
       {draft && (
@@ -2574,6 +2972,29 @@ export default function Factures() {
                   </Select>
                 </div>
               </div>
+
+              {/* LE PROJET, EN MOTS SIMPLES (F07) : la zone, le travail, le
+                  résultat. La cliente le lit en tête de son devis. */}
+              {draft.kind === 'devis' && (
+                <div>
+                  <div className="trv-sec-label">Le projet, en mots simples</div>
+                  <div style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
+                    {([['zone', 'La zone concernée', 'Les tempes et la nuque : douze locks fragilisées, quatre collées à la racine.'], ['travail', 'Le travail prévu', 'Défaire les locks collées, resserrer les fragilisées, un soin protéiné deux semaines après.'], ['resultat', 'Le résultat recherché', 'Retrouver du volume aux tempes et des racines qui tiennent.']] as const).map(([cle, titre, gabarit]) => (
+                      <label key={cle} style={{ display: 'flex', flexDirection: 'column', gap: 3 }}>
+                        <span style={{ fontFamily: 'var(--font-sans)', fontSize: 10, letterSpacing: '.08em', textTransform: 'uppercase', color: 'var(--ink-soft)' }}>{titre}</span>
+                        <textarea
+                          className="mnd-textarea"
+                          rows={2}
+                          style={{ width: '100%', fontSize: 13, lineHeight: 1.45, resize: 'vertical' }}
+                          placeholder={gabarit}
+                          value={draft.projet?.[cle] ?? ''}
+                          onChange={(e) => patchDraft({ projet: { ...(draft.projet ?? {}), [cle]: e.target.value } })}
+                        />
+                      </label>
+                    ))}
+                  </div>
+                </div>
+              )}
 
               <div>
                 <div className="trv-sec-label">Prestations & remises</div>

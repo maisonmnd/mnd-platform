@@ -331,6 +331,50 @@ export type Invoice = {
   /** Cliente réellement SOIGNÉE quand le payeur (clientId) est le parent d'un
       compte famille — mentionnée sur la facture. */
   forClientId?: string;
+  /* ── LA FACTURATION — 3 décembre 2026 (maquette K2Joa1e5…, F03, F05, F07) ──
+     Trois champs, tous absents sur les pièces d'avant : rien ne change pour
+     elles. La règle : shared/facturation-pur.ts. */
+  /** L'ÉCHÉANCE D'UNE FACTURE (F03) : le jour avant lequel elle se règle.
+      Absente, elle vaut quatorze jours après l'émission
+      (`echeanceDeLaFacture`). Passée, la facture est « échue » et remonte
+      dans « À traiter ». Les relances automatiques gardent leur rythme. */
+  echeance?: string;
+  /** LE PROJET D'UN DEVIS, EN MOTS SIMPLES (F07, F10) : la zone concernée, le
+      travail prévu, le résultat recherché. La cliente le lit en tête de son
+      devis ; l'équipe le remplit depuis la demande et la visio. */
+  projet?: ProjetDuDevis;
+  /** LES PAIEMENTS SIGNALÉS, PAS ENCORE CONFIRMÉS (F05) : « elle dit avoir
+      envoyé 20 000 F par MTN ». Ils vivent À CÔTÉ du journal des versements,
+      jamais dedans : le reste dû, l'encaissé et les caisses ne les comptent
+      pas tant qu'une main de la Maison ne les a pas confirmés
+      (`confirmeLeSignale`, qui écrit alors le vrai versement, au jour où
+      l'argent est entré). Refusé, le signalé reste ici avec son motif. Les
+      versements notés par le serveur (MTN collecte, TPE KkiaPay) ne passent
+      jamais par là : ils se confirment seuls. */
+  signales?: VersementSignale[];
+};
+
+/** Le projet d'un devis (F07) : trois phrases, chacune facultative. */
+export type ProjetDuDevis = { zone?: string; travail?: string; resultat?: string };
+
+/** UN PAIEMENT SIGNALÉ (F05). `date` : le jour où l'argent serait entré ; c'est
+    ce jour que garde le versement une fois confirmé, pas celui de la
+    confirmation. `reference` : la référence MTN, le numéro de virement, ou le
+    mot d'au moins trois lettres de la règle du soir. */
+export type VersementSignale = {
+  id: string;
+  /** Le jour où l'argent serait entré. */
+  date: string;
+  amountXof: number;
+  method: PaymentMethod;
+  reference?: string;
+  /** L'instant où il a été signalé, et par qui (la cliente sur sa page, un prénom de l'équipe). */
+  signaleLe: string;
+  signalePar?: string;
+  /** Refusé (« rien reçu ») : quand, par qui, et le motif s'il est dit. */
+  refuse?: { le: string; par?: string; raison?: string };
+  /** Confirmé : l'identifiant du versement écrit au journal, quand, par qui. */
+  confirme?: { le: string; par?: string; versementId: string };
 };
 
 /** Ligne d'une dépense — plusieurs articles peuvent être imputés à un même achat. */
