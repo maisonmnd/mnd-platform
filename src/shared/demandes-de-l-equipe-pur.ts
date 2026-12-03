@@ -29,6 +29,35 @@
    `node scripts/terminer-copie-serveur.mjs` ; le banc
    verifie-les-demandes-de-l-equipe et les douze lunes (R8) les comparent. */
 
+/* LOT 1b (3 décembre 2026) : LA CLIENTE D'UN RENDEZ-VOUS DÉPLACÉ PAR L'ÉQUIPE
+   reçoit sa confirmation à la nouvelle place, par confirmation-rdv et son
+   modèle déjà approuvé ; une proposition de la Maison (le rendez-vous
+   suggéré) reçoit sa proposition (`proposition_retour` à froid) ; un
+   rendez-vous en attente, rien (confirmation-rdv ne confirme qu'un rendez-vous
+   confirmé). La clé de l'envoi porte le jour et l'heure : la confirmation
+   d'avant ne la tait pas, et la même place ne se redit jamais. Ce bloc est
+   recopié dans confirmation-rdv. */
+/* ⟨confirmation-du-deplacement⟩ */
+/** UN DÉPLACEMENT DE L'ÉQUIPE, RÉCENT : signé « equipe », il y a moins de
+    `fenetreMs` (une horloge en avance de cinq minutes au plus). */
+export function deplaceParLEquipeRecemment(
+  a: { deplacePar?: unknown; deplaceLe?: unknown } | null | undefined, maintenantMs: number, fenetreMs: number,
+): boolean {
+  if (a?.deplacePar !== 'equipe' || typeof a.deplaceLe !== 'string') return false;
+  const t = Date.parse(a.deplaceLe);
+  return Number.isFinite(t) && maintenantMs - t <= fenetreMs && t - maintenantMs <= 5 * 60_000;
+}
+
+/** LA CLÉ DE SA CONFIRMATION : le rendez-vous ; un rendez-vous que l'équipe a
+    déplacé, le rendez-vous, son jour et son heure (« <rdv>-202612111500 »). */
+export function cleDeLaConfirmation(a: { id: string; date?: unknown; time?: unknown; deplacePar?: unknown }): string {
+  if (a.deplacePar !== 'equipe') return a.id;
+  const jour = String(a.date ?? '').replace(/-/g, '');
+  const heure = String(a.time ?? '').replace(':', '');
+  return /^\d{8}$/.test(jour) && /^\d{4}$/.test(heure) ? `${a.id}-${jour}${heure}` : a.id;
+}
+/* ⟨/confirmation-du-deplacement⟩ */
+
 /* ⟨demandes-de-l-equipe⟩ */
 /** Le préfixe des boutons des demandes de l'équipe : « MND:EQ|… ». */
 export const PREFIXE_DE_LA_DEMANDE = 'MND:EQ|';
@@ -489,12 +518,24 @@ export function texteSansCibleDem(o: { qui: string; de: { date: string; time: st
   return `À quel jour et à quelle heure déplacer ${ici} ?`;
 }
 
-/** C'est fait. La cliente prévenue sur WhatsApp, ou pas (et pourquoi). */
-export function texteCestFaitDem(o: { qui: string; vers: { date: string; time: string }; cliente: 'prevenue' | 'pas-prevenue' | 'proposition' }): string {
+/** CE QUE REÇOIT LA CLIENTE d'un rendez-vous déplacé par l'équipe (lot 1b) :
+    sa confirmation à la nouvelle place (confirmé), la proposition à la
+    nouvelle place (une proposition de la Maison), rien (en attente de son
+    oui, ou la Maison la prévient elle-même). */
+export type CeQueRecoitLaClienteDem = 'confirmation' | 'proposition' | 'en-attente' | 'sans-confirmation';
+export function ceQueRecoitLaClienteDem(d: { status?: unknown; suggereLe?: unknown; confirmeeParLaClienteLe?: unknown; sansConfirmation?: unknown }): CeQueRecoitLaClienteDem {
+  if (d.status !== 'confirmé') return 'en-attente';
+  if (d.sansConfirmation === true) return 'sans-confirmation';
+  return estUneSuggestionDem(d) ? 'proposition' : 'confirmation';
+}
+
+/** C'est fait, et ce que la cliente reçoit. */
+export function texteCestFaitDem(o: { qui: string; vers: { date: string; time: string }; cliente: CeQueRecoitLaClienteDem }): string {
   const fait = `C’est fait : le rendez-vous de ${o.qui} est déplacé au ${placeLongueDem(o.vers)}.`;
-  if (o.cliente === 'prevenue') return `${fait}\nJe l’ai dit à la cliente sur WhatsApp.`;
-  if (o.cliente === 'proposition') return `${fait}\nC’était une proposition de la Maison : la cliente n’a reçu aucun message.`;
-  return `${fait}\nLa cliente n’a reçu aucun message de la Maison : prévenez-la si ce n’est pas déjà fait. Son rappel de la veille portera la nouvelle date.`;
+  if (o.cliente === 'confirmation') return `${fait}\nLa Maison lui envoie sa confirmation à la nouvelle date sur WhatsApp.`;
+  if (o.cliente === 'proposition') return `${fait}\nC’était une proposition de la Maison : elle reçoit la proposition à la nouvelle date.`;
+  if (o.cliente === 'en-attente') return `${fait}\nIl attend encore son oui : rien ne lui est envoyé. Prévenez-la si ce n’est pas déjà fait.`;
+  return `${fait}\nSa fiche dit que la Maison la prévient elle-même : rien ne lui est envoyé. Prévenez-la si ce n’est pas déjà fait.`;
 }
 
 /** Le rendez-vous a bougé entre le récapitulatif et le toucher. */
@@ -505,12 +546,6 @@ export const TEXTE_ANNULE_DEM = 'Rien n’a changé.';
 export const TEXTE_PLUS_A_DEPLACER_DEM = 'Ce rendez-vous n’est plus à venir (annulé, tenu ou passé) : rien n’est déplacé.';
 /** La Maison n'a pas pu lire ou écrire. */
 export const TEXTE_EN_PANNE_DEM = 'Je n’arrive pas à lire le Carnet pour l’instant : rien n’est déplacé. Réessayez dans un moment, ou faites-le au Trône.';
-
-/** Le mot à la cliente, quand elle a écrit à la Maison dans les dernières
-    24 heures (la conversation est ouverte) et que le rendez-vous était
-    confirmé. */
-export const texteALaClienteDem = (o: { prenom: string; vers: { date: string; time: string } }): string =>
-  `Bonjour${o.prenom ? ` ${o.prenom}` : ''}, votre rendez-vous à la Maison est déplacé au ${placeLongueDem(o.vers)}. La Maison vous attend.`;
 
 /** UNE PROPOSITION DE LA MAISON (le rendez-vous suggéré, mnd-platform-d6) :
     confirmé et suggéré, sans le oui de la cliente. On la déplace ; on ne lui

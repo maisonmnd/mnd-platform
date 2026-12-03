@@ -96,6 +96,9 @@ type Rdv = {
   confirmeeParLaClienteLe?: string;
   /** SUGGÉRÉ À FROID (2 décembre 2026) : posé depuis la fiche ou Aujourd'hui, sans séance ; le modèle `proposition_retour`. */
   suggereAFroid?: boolean;
+  /** DÉPLACÉ PAR L'ÉQUIPE (3 décembre 2026, les demandes de l'équipe à Opale) : sa confirmation repart à la nouvelle place. */
+  deplacePar?: string;
+  deplaceLe?: string;
   serviceIds?: string[];
   /** LE RENDEZ-VOUS EN ATTENTE (17 novembre 2026) : né d'une porte en ligne, son échéance, son acompte. */
   attenduJusquAu?: string;
@@ -592,6 +595,31 @@ export function detailDuRetourTu(pourquoi: 'sans-modele' | 'sans-derniere-venue'
 }
 /* ⟨/suggestion-a-froid⟩ */
 
+/* LE RENDEZ-VOUS DÉPLACÉ PAR L'ÉQUIPE (3 décembre 2026) : un déplacement
+   signé « equipe » (whatsapp-automate, les demandes de l'équipe à Opale) se
+   confirme de nouveau, à la nouvelle place, sous une clé neuve. Recopié de
+   src/shared/demandes-de-l-equipe-pur.ts par terminer-copie-serveur.mjs. */
+/* ⟨confirmation-du-deplacement⟩ */
+/** UN DÉPLACEMENT DE L'ÉQUIPE, RÉCENT : signé « equipe », il y a moins de
+    `fenetreMs` (une horloge en avance de cinq minutes au plus). */
+export function deplaceParLEquipeRecemment(
+  a: { deplacePar?: unknown; deplaceLe?: unknown } | null | undefined, maintenantMs: number, fenetreMs: number,
+): boolean {
+  if (a?.deplacePar !== 'equipe' || typeof a.deplaceLe !== 'string') return false;
+  const t = Date.parse(a.deplaceLe);
+  return Number.isFinite(t) && maintenantMs - t <= fenetreMs && t - maintenantMs <= 5 * 60_000;
+}
+
+/** LA CLÉ DE SA CONFIRMATION : le rendez-vous ; un rendez-vous que l'équipe a
+    déplacé, le rendez-vous, son jour et son heure (« <rdv>-202612111500 »). */
+export function cleDeLaConfirmation(a: { id: string; date?: unknown; time?: unknown; deplacePar?: unknown }): string {
+  if (a.deplacePar !== 'equipe') return a.id;
+  const jour = String(a.date ?? '').replace(/-/g, '');
+  const heure = String(a.time ?? '').replace(':', '');
+  return /^\d{8}$/.test(jour) && /^\d{4}$/.test(heure) ? `${a.id}-${jour}${heure}` : a.id;
+}
+/* ⟨/confirmation-du-deplacement⟩ */
+
 /* ══ UN RENDEZ-VOUS POSÉ APRÈS SON HEURE NE SE DIT À PERSONNE — 13 sept. 2026 ══
    « Chaque fois que je pose un rendez-vous dans le passé, n'envoie aucun
    WhatsApp, aucun rappel, rien à la cliente par l'API » (Yéman).
@@ -663,7 +691,7 @@ const confirmationEstNeuve = (
 /** La version de ce fichier, rendue dans chaque réponse : dire ce qui tourne
     vraiment évite de chercher une panne dans un fichier qui n'est pas celui
     qu'on croit déployé. */
-const VERSION = '2026-12-02-a · suggérer un rendez-vous : une suggestion à froid (suggereAFroid, posée depuis la fiche ou Aujourd’hui) reçoit le modèle proposition_retour (secret WA_TEMPLATE_RETOUR ; l’appel, depuis sa dernière venue honorée, le moment, les gestes ; les mêmes boutons REPRISE_OK et REPRISE_AUTRE), jamais proposition_rituel ; sans le secret, rien sur WhatsApp et la ligne conf-<rdv>-whatsapp le dit (« écarté ») ; 2026-12-01-b · un STOP qui tient sa promesse (audit A9) : la proposition du prochain rituel (WhatsApp et notification) ne part plus à qui a dit STOP (sa fiche ou son numéro), ni à une fiche archivée : écrite telle qu’elle partirait, mais « écarté », la raison dite (peutOnLuiEcrire), en salle comme quand le facteur se tait ; la confirmation, un service, part comme avant ; 2026-12-01-a · le plan après la confirmation : une nouvelle cliente (aucune venue) reçoit le plan pour venir juste après sa confirmation, une fois par numéro (plan-<numéro>), fenêtre ouverte par l’image et le lien, sinon par le modèle plan_pour_venir (WA_TEMPLATE_PLAN) ; 2026-11-25-a · les prestations en clair dans proposition_rituel ;2026-11-18-b · la règle de l’attente recopiée du dépôt (une place dont l’heure est venue, ou dont le comptoir a noté le oui, ne se libère pas ; « Je confirme » écrit pour toutes ses places) ; le balayage ne change pas · 2026-11-18-a · le rendez-vous en attente : une place tenue depuis le site, tant qu’elle attend son oui ou son acompte, ne reçoit ni proposition ni confirmation ; elle les reçoit ferme · 2026-11-15-b · la proposition finit par « Cette date vous convient-elle ? », comme le modèle approuvé chez Meta · 2026-11-15-a · le rendez-vous suggéré : un rendez-vous posé « Suggéré par la Maison » reçoit la proposition (modèle proposition_rituel, WA_TEMPLATE_PROPOSITION, « Je confirme » et « Un autre moment ») à la place de la confirmation, une seule fois ; sans le modèle, rien ne part sur WhatsApp · 2026-11-11-a · ce qui va partir : une confirmation arrêtée d’avance, ou d’un modèle en pause, ne part pas ; le modèle à liens en pause, l’ancien part à sa place ; un message par foyer, qui nomme chaque tête ; un périmé retenu par Opale ne se redépose pas';
+const VERSION = '2026-12-03-a · un rendez-vous que l equipe deplace par WhatsApp (deplacePar equipe, demandes de l equipe a Opale) se confirme de nouveau a sa nouvelle place, par le modele approuve, sous une cle neuve conf-<rdv>-<jour><heure> (cleDeLaConfirmation) ; une proposition de la Maison recoit sa proposition (proposition_retour a froid) ; en attente, rien ; 2026-12-02-a · suggérer un rendez-vous : une suggestion à froid (suggereAFroid, posée depuis la fiche ou Aujourd’hui) reçoit le modèle proposition_retour (secret WA_TEMPLATE_RETOUR ; l’appel, depuis sa dernière venue honorée, le moment, les gestes ; les mêmes boutons REPRISE_OK et REPRISE_AUTRE), jamais proposition_rituel ; sans le secret, rien sur WhatsApp et la ligne conf-<rdv>-whatsapp le dit (« écarté ») ; 2026-12-01-b · un STOP qui tient sa promesse (audit A9) : la proposition du prochain rituel (WhatsApp et notification) ne part plus à qui a dit STOP (sa fiche ou son numéro), ni à une fiche archivée : écrite telle qu’elle partirait, mais « écarté », la raison dite (peutOnLuiEcrire), en salle comme quand le facteur se tait ; la confirmation, un service, part comme avant ; 2026-12-01-a · le plan après la confirmation : une nouvelle cliente (aucune venue) reçoit le plan pour venir juste après sa confirmation, une fois par numéro (plan-<numéro>), fenêtre ouverte par l’image et le lien, sinon par le modèle plan_pour_venir (WA_TEMPLATE_PLAN) ; 2026-11-25-a · les prestations en clair dans proposition_rituel ;2026-11-18-b · la règle de l’attente recopiée du dépôt (une place dont l’heure est venue, ou dont le comptoir a noté le oui, ne se libère pas ; « Je confirme » écrit pour toutes ses places) ; le balayage ne change pas · 2026-11-18-a · le rendez-vous en attente : une place tenue depuis le site, tant qu’elle attend son oui ou son acompte, ne reçoit ni proposition ni confirmation ; elle les reçoit ferme · 2026-11-15-b · la proposition finit par « Cette date vous convient-elle ? », comme le modèle approuvé chez Meta · 2026-11-15-a · le rendez-vous suggéré : un rendez-vous posé « Suggéré par la Maison » reçoit la proposition (modèle proposition_rituel, WA_TEMPLATE_PROPOSITION, « Je confirme » et « Un autre moment ») à la place de la confirmation, une seule fois ; sans le modèle, rien ne part sur WhatsApp · 2026-11-11-a · ce qui va partir : une confirmation arrêtée d’avance, ou d’un modèle en pause, ne part pas ; le modèle à liens en pause, l’ancien part à sa place ; un message par foyer, qui nomme chaque tête ; un périmé retenu par Opale ne se redépose pas';
 
 /* LE LIEN DU RENDEZ-VOUS — 3 novembre 2026. Bloc RECOPIÉ tel quel de
    `src/shared/lien-du-rdv-pur.ts` (ses choix y sont écrits) ;
@@ -2098,7 +2126,7 @@ Deno.serve(async (req) => {
      peut dire « la Maison la prévient elle-même ». Rien ne part ; le rappel
      de la veille suit comme pour toutes. */
   const rdvs = candidats.filter((a) => !a.sansConfirmation && !poseApresSonHeure(a, poses.get(a.id))
-    && confirmationEstNeuve(a, poses.get(a.id), maintenant, FENETRE_MS));
+    && (confirmationEstNeuve(a, poses.get(a.id), maintenant, FENETRE_MS) || deplaceParLEquipeRecemment(a, maintenant, FENETRE_MS)));
 
   if (rdvs.length === 0) {
     return new Response(JSON.stringify({ version: VERSION, vus: 0, ecartes: candidats.length, push: 0, whatsapp: 0, ...(await lesPlans()) }), {
@@ -2109,7 +2137,7 @@ Deno.serve(async (req) => {
   /* ── CE QUI EST DÉJÀ PARTI — l'idempotence ───────────────────────
      On demande les identifiants exacts qu'on s'apprête à écrire : le cron
      peut se réveiller cent fois, une cliente ne reçoit qu'une confirmation. */
-  const attendus = rdvs.flatMap((a) => [`conf-${a.id}-push`, `conf-${a.id}-whatsapp`]);
+  const attendus = rdvs.flatMap((a) => [`conf-${cleDeLaConfirmation(a)}-push`, `conf-${cleDeLaConfirmation(a)}-whatsapp`]);
   /* ══ UN RATÉ SE RETENTE, UN ENVOI RÉUSSI JAMAIS — 11 septembre 2026 ══
      Le journal servait de verrou SANS REGARDER LE VERDICT : une tentative
      échouée bloquait le rappel pour toujours, exactement comme un envoi
@@ -2169,8 +2197,8 @@ Deno.serve(async (req) => {
   const propositionPossible = !!(Deno.env.get('WA_TEMPLATE_PROPOSITION') ?? '').trim();
   /* Une suggestion À FROID (2 décembre 2026) attend toujours sa ligne : le
      retour qui part, ou « écarté » qui dit pourquoi rien ne part. */
-  const aEnvoyer = rdvs.filter((a) => !deja.has(`conf-${a.id}-push`)
-    || (!!WA_TOKEN && !!WA_PHONE_ID && (!estSuggere(a) || propositionPossible || estUneSuggestionAFroid(a)) && !deja.has(`conf-${a.id}-whatsapp`)));
+  const aEnvoyer = rdvs.filter((a) => !deja.has(`conf-${cleDeLaConfirmation(a)}-push`)
+    || (!!WA_TOKEN && !!WA_PHONE_ID && (!estSuggere(a) || propositionPossible || estUneSuggestionAFroid(a)) && !deja.has(`conf-${cleDeLaConfirmation(a)}-whatsapp`)));
   if (aEnvoyer.length === 0) {
     return new Response(JSON.stringify({ version: VERSION, vus: rdvs.length, dejaDits: rdvs.length, push: 0, whatsapp: 0, ...(await lesPlans()) }), {
       headers: { 'content-type': 'application/json' },
@@ -2206,13 +2234,13 @@ Deno.serve(async (req) => {
   const foyersWa = foyersAPrevenir(aEnvoyer
     /* Une suggestion n'entre dans aucun foyer : elle reçoit sa proposition à elle. */
     .filter((a) => !estSuggere(a))
-    .filter((a) => !!WA_TOKEN && !!WA_PHONE_ID && !deja.has(`conf-${a.id}-whatsapp`))
+    .filter((a) => !!WA_TOKEN && !!WA_PHONE_ID && !deja.has(`conf-${cleDeLaConfirmation(a)}-whatsapp`))
     .map((a) => ({ ...a, numero: numeroIntl(telDuRdv(a, fiches.get(a.clientId))) }))
     .filter((a) => !!a.numero));
   const foyerDuPorteur = new Map(foyersWa.filter((f) => f.tetes.length > 1).map((f) => [f.porteur.id, f]));
   /* Les autres têtes d'un foyer sont dites par le WhatsApp de la première :
      le leur compte comme posé, aucun ne part. */
-  for (const f of foyersWa) for (const t of f.tetes.slice(1)) deja.add(`conf-${t.id}-whatsapp`);
+  for (const f of foyersWa) for (const t of f.tetes.slice(1)) deja.add(`conf-${cleDeLaConfirmation(t)}-whatsapp`);
   const prenomDuFoyer = (t: Rdv): string => prenomDeLaTete(fiches.get(t.clientId)?.name ?? t.clientName, fiches.get(t.clientId)?.prenomUsage);
 
   const aInserer: { id: string; branch_id: string | null; data: Record<string, unknown> }[] = [];
@@ -2225,10 +2253,10 @@ Deno.serve(async (req) => {
      le Trône traduit en motif lisible (`motifEnClair`, shared/envois). */
   const consigne = (canal: string, a: Rdv, statut: string, detail?: string, waMessageId?: string, codeMeta?: number, plus?: Record<string, unknown>) => {
     aInserer.push({
-      id: `conf-${a.id}-${canal}`,
+      id: `conf-${cleDeLaConfirmation(a)}-${canal}`,
       branch_id: a.branchId ?? null,
       data: {
-        id: `conf-${a.id}-${canal}`, branchId: a.branchId, type: 'confirmation', canal,
+        id: `conf-${cleDeLaConfirmation(a)}-${canal}`, branchId: a.branchId, type: 'confirmation', canal,
         apptId: a.id, clientId: a.clientId, dateRdv: a.date, heure: a.time,
         statut, ...(detail ? { detail: detail.slice(0, 300) } : {}),
         ...(waMessageId ? { waMessageId } : {}),
@@ -2285,13 +2313,13 @@ Deno.serve(async (req) => {
     const sansLiens = composantsDeLaConfirmation({ avecLiens: false, prenom, quand, reference, jeton });
 
     /* ① PUSH — gratuit, et il part DÈS AUJOURD'HUI, sans aucune clé Meta. */
-    if (enSalle && !deja.has(`conf-${a.id}-push`)) {
+    if (enSalle && !deja.has(`conf-${cleDeLaConfirmation(a)}-push`)) {
       consigne('push', a, 'en-attente', undefined, undefined, undefined, depot(Date.now(), regles, {
         genre: 'push', clientId: a.clientId, titre: `${nomMaison} · c'est confirmé`,
         corps: `${appelDeLaTete}, votre rendez-vous est retenu ${quand}. ${cfg.itineraire?.trim() ?? ''}`.trim(), url: '/couronne/',
       }, appelDeLaTete));
       nDeposes++;
-    } else if (!deja.has(`conf-${a.id}-push`)) {
+    } else if (!deja.has(`conf-${cleDeLaConfirmation(a)}-push`)) {
       try {
         const r = await fetch(`${urlBase}/functions/v1/push-notify`, {
           method: 'POST',
@@ -2320,23 +2348,23 @@ Deno.serve(async (req) => {
     /* SANS NUMÉRO, ON LE DIT AU JOURNAL (18 septembre) : la Maison voit qu'une
        confirmation n'a pas pu partir, et peut appeler. « sans-numero »
        verrouille comme « sans-abonnement » : réessayer ne l'inventera pas. */
-    if (WA_TOKEN && WA_PHONE_ID && !tel && !deja.has(`conf-${a.id}-whatsapp`)) {
+    if (WA_TOKEN && WA_PHONE_ID && !tel && !deja.has(`conf-${cleDeLaConfirmation(a)}-whatsapp`)) {
       consigne('whatsapp', a, 'sans-numero');
     }
     /* ARRÊTÉE D'AVANCE, OU SON MODÈLE EN PAUSE (5 novembre 2026, ce qui va
        partir) : consignée « écarté » (par qui l'a arrêtée) ou « périmé »
        (retenue par Opale). Le modèle à liens en pause : l'ancien part à sa
        place, au direct comme en salle (le facteur y prend le repli). */
-    const dAvanceConf = WA_TOKEN && WA_PHONE_ID && tel && !deja.has(`conf-${a.id}-whatsapp`)
+    const dAvanceConf = WA_TOKEN && WA_PHONE_ID && tel && !deja.has(`conf-${cleDeLaConfirmation(a)}-whatsapp`)
       ? laPorteDAvance({
-        id: `conf-${a.id}-whatsapp`, type: 'confirmation', apptId: a.id,
+        id: `conf-${cleDeLaConfirmation(a)}-whatsapp`, type: 'confirmation', apptId: a.id,
         colis: { genre: 'whatsapp', modele: jeton ? WA_TEMPLATE_LIENS : WA_TEMPLATE, repli: jeton ? { modele: WA_TEMPLATE } : null },
       }, avanceDuDepot) : null;
     const liensEnPause = dAvanceConf?.verdict === 'repli';
     if (dAvanceConf && dAvanceConf.verdict !== 'repli') {
       const retenue = ligneRetenueDAvance(dAvanceConf, new Date().toISOString()) ?? {};
       consigne('whatsapp', a, String(retenue.statut), String(retenue.detail ?? ''), undefined, undefined, retenue);
-    } else if (enSalle && WA_TOKEN && WA_PHONE_ID && tel && !deja.has(`conf-${a.id}-whatsapp`)) {
+    } else if (enSalle && WA_TOKEN && WA_PHONE_ID && tel && !deja.has(`conf-${cleDeLaConfirmation(a)}-whatsapp`)) {
       /* En salle, le colis emporte son repli : le facteur l'envoie si Meta
          refuse le modèle neuf. */
       consigne('whatsapp', a, 'en-attente', undefined, undefined, undefined, depot(Date.now(), regles, jeton ? {
@@ -2349,7 +2377,7 @@ Deno.serve(async (req) => {
         composants: sansLiens,
       }, prenom));
       nDeposes++;
-    } else if (WA_TOKEN && WA_PHONE_ID && tel && !deja.has(`conf-${a.id}-whatsapp`)) {
+    } else if (WA_TOKEN && WA_PHONE_ID && tel && !deja.has(`conf-${cleDeLaConfirmation(a)}-whatsapp`)) {
       try {
         /* Le modèle à liens d'abord quand il est posé ; un refus DU MODÈLE
            (#132xxx) fait partir l'ancien aussitôt, tout autre refus non. */
@@ -2487,22 +2515,22 @@ Deno.serve(async (req) => {
     const silence = peutOnLuiEcrire({ type: 'proposition', canal: 'whatsapp', fiche: fiche ?? null, numero: telDuRdv(a, fiche), numerosEnStop: numerosEnStop ?? undefined });
     if (!silence.oui) {
       const tue = ligneEcarteeParLeSilence(silence, new Date().toISOString());
-      if (!deja.has(`conf-${a.id}-push`)) consigne('push', a, String(tue.statut), String(tue.detail ?? ''), undefined, undefined, { ...tue, type: 'proposition' });
-      if ((modele || choix.aFroid) && WA_TOKEN && WA_PHONE_ID && !deja.has(`conf-${a.id}-whatsapp`)) consigne('whatsapp', a, String(tue.statut), String(tue.detail ?? ''), undefined, undefined, { ...plus, ...tue });
+      if (!deja.has(`conf-${cleDeLaConfirmation(a)}-push`)) consigne('push', a, String(tue.statut), String(tue.detail ?? ''), undefined, undefined, { ...tue, type: 'proposition' });
+      if ((modele || choix.aFroid) && WA_TOKEN && WA_PHONE_ID && !deja.has(`conf-${cleDeLaConfirmation(a)}-whatsapp`)) consigne('whatsapp', a, String(tue.statut), String(tue.detail ?? ''), undefined, undefined, { ...plus, ...tue });
     }
     /* ⓪ bis À FROID SANS SON MODÈLE (2 décembre 2026) : rien sur WhatsApp, la
        ligne le dit (« écarté », jamais retentée) ; la notification part. */
-    if (silence.oui && choix.aFroid && !choix.part && WA_TOKEN && WA_PHONE_ID && !deja.has(`conf-${a.id}-whatsapp`)) {
+    if (silence.oui && choix.aFroid && !choix.part && WA_TOKEN && WA_PHONE_ID && !deja.has(`conf-${cleDeLaConfirmation(a)}-whatsapp`)) {
       consigne('whatsapp', a, 'écarté', detailDuRetourTu(choix.pourquoi), undefined, undefined, { ...plus, ecartePar: 'la Maison', ecarteLe: new Date().toISOString() });
     }
 
     /* ① PUSH — à celle qui a l'appli : la proposition, jamais « c'est confirmé ». */
     const titrePush = `${nomMaison} · votre prochain rituel`;
     const corpsPush = `${appel}, nous vous proposons votre prochain rituel le ${quand}. Confirmez-le dans Ma Couronne.`;
-    if (silence.oui && enSalle && !deja.has(`conf-${a.id}-push`)) {
+    if (silence.oui && enSalle && !deja.has(`conf-${cleDeLaConfirmation(a)}-push`)) {
       consigne('push', a, 'en-attente', undefined, undefined, undefined, { ...depot(Date.now(), regles, { genre: 'push', clientId: a.clientId, titre: titrePush, corps: corpsPush, url: '/couronne/' }, appel), type: 'proposition' });
       nDeposes++;
-    } else if (silence.oui && !deja.has(`conf-${a.id}-push`)) {
+    } else if (silence.oui && !deja.has(`conf-${cleDeLaConfirmation(a)}-push`)) {
       try {
         const r = await fetch(`${urlBase}/functions/v1/push-notify`, {
           method: 'POST',
@@ -2521,12 +2549,12 @@ Deno.serve(async (req) => {
     /* ② WHATSAPP — seulement son modèle approuvé et les clés Meta posées. */
     const telDeLaProposition = numeroIntl(telDuRdv(a, fiche));
     const tel = telDeLaProposition;
-    if (silence.oui && modele && WA_TOKEN && WA_PHONE_ID && !deja.has(`conf-${a.id}-whatsapp`)) {
+    if (silence.oui && modele && WA_TOKEN && WA_PHONE_ID && !deja.has(`conf-${cleDeLaConfirmation(a)}-whatsapp`)) {
       if (!tel) {
         consigne('whatsapp', a, 'sans-numero', undefined, undefined, undefined, plus);
       } else {
         const dAvance = laPorteDAvance({
-          id: `conf-${a.id}-whatsapp`, type: 'proposition', apptId: a.id,
+          id: `conf-${cleDeLaConfirmation(a)}-whatsapp`, type: 'proposition', apptId: a.id,
           colis: { genre: 'whatsapp', modele: modele, repli: null },
         }, avanceDuDepot);
         if (dAvance && dAvance.verdict !== 'repli') {

@@ -2,7 +2,19 @@
 
 État au 15 août 2026. À lire en premier dans une nouvelle session.
 
-## LES DEMANDES DE L'ÉQUIPE À OPALE — 3 décembre 2026. LOT 1 (DÉPLACER) EN LIGNE : whatsapp-automate v97, 2026-12-03-a @ 05ea266d1. LOT 2 (POSER LE PROCHAIN RENDEZ-VOUS) : 2026-12-03-b, voir plus bas. Ni SQL, ni Trône, ni modèle Meta
+## LES DEMANDES DE L'ÉQUIPE À OPALE — 3 décembre 2026. LOT 1 (DÉPLACER) EN LIGNE : whatsapp-automate v97, 2026-12-03-a @ 05ea266d1. LOT 2 (POSER LE PROCHAIN RENDEZ-VOUS) EN LIGNE : v99, 2026-12-03-b @ 5925d8587. LOT 1b (LA CONFIRMATION À LA NOUVELLE PLACE) : whatsapp-automate 2026-12-03-c et confirmation-rdv 2026-12-03-a, voir plus bas. Ni SQL, ni Trône, ni modèle Meta
+
+**LOT 1b (whatsapp-automate 2026-12-03-c, confirmation-rdv 2026-12-03-a par-dessus la 2026-12-02-a de d6)** :
+- La cliente d'un rendez-vous que l'équipe déplace reçoit sa confirmation à la nouvelle place, par confirmation-rdv et le modèle déjà approuvé.
+- Le balayage reprend un rendez-vous signé `deplacePar: 'equipe'` dont `deplaceLe` a moins de deux heures (`deplaceParLEquipeRecemment`, bloc ⟨confirmation-du-deplacement⟩ recopié depuis demandes-de-l-equipe-pur).
+- Chaque clé d'envoi de confirmation-rdv passe par `cleDeLaConfirmation` (21 endroits). Pour un rendez-vous déplacé par l'équipe, elle vaut `<rdv>-<jour><heure>` : la confirmation d'avant ne tait pas la nouvelle, et la même place ne se redit jamais. Les autres rendez-vous gardent `conf-<rdv>-…`.
+- Le plan après la réservation et la « seule voix » lisent les lignes par `data.type` et `data.apptId`, jamais par la forme de l'identifiant (vérifié).
+- Ce que reçoit la cliente :
+  - une proposition de la Maison (suggérée) : sa proposition, avec `proposition_retour` à froid (le chemin de d6) ;
+  - un rendez-vous en attente : rien (confirmation-rdv ne confirme qu'un rendez-vous confirmé) ;
+  - une fiche « la Maison la prévient elle-même » (`sansConfirmation`) : rien.
+- whatsapp-automate n'écrit plus lui-même à la cliente. Son « C'est fait » dit à l'équipe ce qu'elle reçoit (`ceQueRecoitLaClienteDem`).
+- Deux bancs qui citaient `conf-${a.id}-…` sont recalés : verifie-le-stop-qui-tient (ses pannes) et verifie-reservation-express.
 
 - **Servi le 3 décembre 2026 (lot 1)** : whatsapp-automate v96 → v97, le serveur dit 2026-12-03-a. La v96 était la 2026-12-01-b : la 2026-12-02-a de mnd-platform-02 (« Voici votre lien de paiement » sur un bouton Régler) est partie avec elle.
 - **Essai réel** : WhatsApp Web n'était PAS relié dans le Chrome de Yéman (page du QR, rien touché). Essai par le serveur, avec des commits locaux jamais poussés : un rendez-vous d'essai sur la fiche d'essai de la direction (`rdv-essai-demandes-equipe-1`, sans confirmation) ; la demande posée comme le webhook la range (`wa-essai-dem-1`, marquée `essai`), confiée à whatsapp-automate par `appelle_fonction_edge`. Résultat :

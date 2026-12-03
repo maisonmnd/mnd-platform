@@ -24,7 +24,7 @@ import {
   accordDuNomDem, alerteDuDeplacementDem, calendrierDeLaDemande, cibleDuDeplacement, demandeLue, encoreAVenirDem, estUnBoutonDeLaDemande,
   estUneSuggestionDem, heureDeLaDemande, heureValideDem, idDuBoutonDeLaDemande, jourCourtDeLaDemande, jourDeCotonouDem, jourLongDeLaDemande,
   leRendezVousDeLaDemande, lisLeBoutonDeLaDemande, minutesDeCotonouDem, nomCourtDem, peutDemanderAOpale, placesLesPlusProchesDem,
-  raisonDeLaPlaceDem, ressembleAUneDemande, texteALaClienteDem, texteCestFaitDem, texteDesPlacesProchesDem, texteDesRendezVousTrouvesDem,
+  raisonDeLaPlaceDem, ressembleAUneDemande, ceQueRecoitLaClienteDem, cleDeLaConfirmation, deplaceParLEquipeRecemment, texteCestFaitDem, texteDesPlacesProchesDem, texteDesRendezVousTrouvesDem,
   texteDuRecapitulatifDem, texteIntrouvableDem, texteSansCibleDem, titreDePlaceDem, titreDuRendezVousDem,
   type DemandeLue, type RdvDeLaDemande,
   alerteDeLaPoseDem, cibleDeLaPoseDem, idDuBoutonDeLaPose, idDuRendezVousPoseDem, lesFichesNommeesDem, leRituelHabituelDem, leRituelNommeDem,
@@ -225,12 +225,16 @@ dit('G8 un jour passe', { ok: false, pourquoi: 'passee' }, cibleDuDeplacement(RD
   dit('I2 le recapitulatif dit Confirmer', true, recap.includes('« Confirmer »'));
   dit('I3 en attente se dit', true, texteDuRecapitulatifDem({ qui: 'Awa K.', rituel: '', de: RDV, vers: { date: '2026-12-05', time: '16:00' }, aujourdhui: AUJ, enAttente: true }).includes('en attente de son oui'));
   dit('I4 une proposition se dit', true, texteDuRecapitulatifDem({ qui: 'Awa K.', rituel: '', de: RDV, vers: { date: '2026-12-05', time: '16:00' }, aujourdhui: AUJ, suggere: true }).includes('proposition de la Maison'));
-  dit('I5 c est fait, cliente prevenue', 'C’est fait : le rendez-vous de Awa K. est déplacé au samedi 5 décembre 2026 à 16 h.\nJe l’ai dit à la cliente sur WhatsApp.',
-    texteCestFaitDem({ qui: 'Awa K.', vers: { date: '2026-12-05', time: '16:00' }, cliente: 'prevenue' }));
-  dit('I6 c est fait, cliente pas prevenue : l equipe le sait', true,
-    texteCestFaitDem({ qui: 'Awa K.', vers: { date: '2026-12-05', time: '16:00' }, cliente: 'pas-prevenue' }).includes('prévenez-la'));
-  dit('I7 le mot a la cliente', 'Bonjour Awa, votre rendez-vous à la Maison est déplacé au samedi 5 décembre 2026 à 16 h. La Maison vous attend.',
-    texteALaClienteDem({ prenom: 'Awa', vers: { date: '2026-12-05', time: '16:00' } }));
+  dit('I5 c est fait : sa confirmation part a la nouvelle date', 'C’est fait : le rendez-vous de Awa K. est déplacé au samedi 5 décembre 2026 à 16 h.\nLa Maison lui envoie sa confirmation à la nouvelle date sur WhatsApp.',
+    texteCestFaitDem({ qui: 'Awa K.', vers: { date: '2026-12-05', time: '16:00' }, cliente: 'confirmation' }));
+  dit('I6 en attente : rien ne part, l equipe le sait', true,
+    texteCestFaitDem({ qui: 'Awa K.', vers: { date: '2026-12-05', time: '16:00' }, cliente: 'en-attente' }).includes('rien ne lui est envoyé. Prévenez-la'));
+  dit('I7 une proposition : sa proposition a la nouvelle date', true,
+    texteCestFaitDem({ qui: 'Awa K.', vers: { date: '2026-12-05', time: '16:00' }, cliente: 'proposition' }).includes('elle reçoit la proposition à la nouvelle date'));
+  dit('I7b ce qu elle recoit : confirme', 'confirmation', ceQueRecoitLaClienteDem({ status: 'confirmé' }));
+  dit('I7c ce qu elle recoit : en attente', 'en-attente', ceQueRecoitLaClienteDem({ status: 'en attente' }));
+  dit('I7d ce qu elle recoit : une proposition', 'proposition', ceQueRecoitLaClienteDem({ status: 'confirmé', suggereLe: '2026-12-01T10:00:00Z' }));
+  dit('I7e ce qu elle recoit : la Maison la previent elle-meme', 'sans-confirmation', ceQueRecoitLaClienteDem({ status: 'confirmé', sansConfirmation: true }));
   dit('I8 les places proches disent pourquoi', true, texteDesPlacesProchesDem({ qui: 'Awa K.', voulue: { date: '2026-12-05', time: '16:00' }, raison: 'creneau_pris', places: 2 }).includes('la place est prise'));
   dit('I9 sans place proche, on demande un autre jour', true, texteDesPlacesProchesDem({ qui: 'Awa K.', voulue: { date: '2026-12-05', time: '16:00' }, raison: 'creneau_ferme', places: 0 }).includes('autre jour'));
   dit('I10 introuvable nomme la recherche et le jour', 'Je ne trouve aucun rendez-vous à venir de « Zoe » le vendredi 4 décembre 2026. Écrivez son prénom et son nom comme sur sa fiche, et le jour de son rendez-vous.',
@@ -286,10 +290,18 @@ dit('G8 un jour passe', { ok: false, pourquoi: 'passee' }, cibleDuDeplacement(RD
   dit('J16 l ecriture sous condition', true, deplace.includes(".eq('id', r.rdv.id).eq('updated_at', r.rdv.updatedAt).select('id');"));
   dit('J17 signe equipe, avec qui', true, deplace.includes("deplacePar: 'equipe',") && deplace.includes('deplaceParStaffId: c.qui.staffId'));
   dit('J18 au journal des gestes', true, deplace.includes(".from('journal_gestes').upsert("));
-  const cliente = corpsDe('laClienteDuDeplacementWa');
-  dit('J19 jamais un message pour une proposition', true, cliente.includes("if (r.rdv.suggere) return 'proposition';"));
-  dit('J20 seulement un rendez-vous confirme', true, cliente.includes("if (r.rdv.status !== 'confirmé' || !r.rdv.clientId) return 'pas-prevenue';"));
-  dit('J21 seulement une conversation ouverte', true, cliente.includes('const depuis = new Date(c.ms - 23.5 * 3_600_000).toISOString();'));
+  /* Lot 1b : l'automate n'écrit plus à la cliente ; confirmation-rdv la confirme à la nouvelle place. */
+  dit('J19 l automate n ecrit plus a la cliente', true, !FN.includes('laClienteDuDeplacementWa') && !FN.includes('texteALaClienteDem'));
+  dit('J20 le C est fait dit ce qu elle recoit', true, corpsDe('joueLeBoutonDeLaDemandeWa').includes('const cliente = ceQueRecoitLaClienteDem(v.r.data);'));
+  const CONFR = lit('supabase/functions/confirmation-rdv/index.ts');
+  dit('J21 confirmation-rdv voit le deplacement de l equipe', true,
+    CONFR.includes('    && (confirmationEstNeuve(a, poses.get(a.id), maintenant, FENETRE_MS) || deplaceParLEquipeRecemment(a, maintenant, FENETRE_MS)));'));
+  dit('J21b chaque cle de confirmation passe par cleDeLaConfirmation', true,
+    !/conf-\$\{a\.id\}-/.test(CONFR) && !/conf-\$\{t\.id\}-/.test(CONFR) && (CONFR.match(/conf-\$\{cleDeLaConfirmation\(a\)\}-/g) ?? []).length === 21);
+  dit('J21c la copie dans confirmation-rdv est l original', true,
+    entre(PUR, 'confirmation-du-deplacement') !== null && entre(CONFR, 'confirmation-du-deplacement') === entre(PUR, 'confirmation-du-deplacement'));
+  dit('J21d le script de copie la connait', true, lit('scripts/terminer-copie-serveur.mjs').includes("{ bloc: 'confirmation-du-deplacement', source: 'src/shared/demandes-de-l-equipe-pur.ts', cibles: ['supabase/functions/confirmation-rdv/index.ts'] }"));
+  dit('J21e la version de confirmation-rdv passe par-dessus celle de d6', true, /const VERSION = '2026-12-03-[a-z] · [^']*2026-12-02-a · suggérer un rendez-vous/.test(CONFR));
   const bouton = corpsDe('joueLeBoutonDeLaDemandeWa');
   dit('J22 la direction alertee apres un deplacement', true, bouton.includes('return { pris: true, alerte: alerteDuDeplacementDem('));
   dit('J23 le jour meme permis a une heure a venir', true, corpsDe('recapituleLeDeplacementWa').includes('{ date: r.rdv.date, time: r.rdv.time }, c.ms, true);'));
@@ -392,6 +404,22 @@ dit('G8 un jour passe', { ok: false, pourquoi: 'passee' }, cibleDuDeplacement(RD
     CONF.includes("): boolean => a.status === 'confirmé' && !!a.clientId && momentDuRdv(a) > maintenantMs;"));
   dit('J36 confirmation-rdv lit l heure de pose pour la source trone', true,
     CONF.includes("if (a.source === 'site' || a.source === 'whatsapp') return true;\n  const pose = Date.parse(poseLe ?? a.creeLe ?? '');"));
+}
+
+/* ══ L. LOT 1b : LA CONFIRMATION A LA NOUVELLE PLACE ════════════════════ */
+{
+  const MAINT = Date.parse('2026-12-03T11:00:00Z');
+  const DEUX_H = 2 * 60 * 60 * 1000;
+  dit('L1 un deplacement de l equipe il y a dix minutes', true, deplaceParLEquipeRecemment({ deplacePar: 'equipe', deplaceLe: '2026-12-03T10:50:00.000Z' }, MAINT, DEUX_H));
+  dit('L2 un deplacement de l equipe d hier', false, deplaceParLEquipeRecemment({ deplacePar: 'equipe', deplaceLe: '2026-12-02T10:50:00.000Z' }, MAINT, DEUX_H));
+  dit('L3 un deplacement du site', false, deplaceParLEquipeRecemment({ deplacePar: 'site', deplaceLe: '2026-12-03T10:50:00.000Z' }, MAINT, DEUX_H));
+  dit('L4 un deplacement d Opale', false, deplaceParLEquipeRecemment({ deplacePar: 'whatsapp', deplaceLe: '2026-12-03T10:50:00.000Z' }, MAINT, DEUX_H));
+  dit('L5 une horloge d une heure en avance', false, deplaceParLEquipeRecemment({ deplacePar: 'equipe', deplaceLe: '2026-12-03T12:00:00.000Z' }, MAINT, DEUX_H));
+  dit('L6 la cle d un rendez-vous ordinaire', 'ap-x1', cleDeLaConfirmation({ id: 'ap-x1', date: '2026-12-11', time: '15:00' }));
+  dit('L7 la cle d un rendez-vous deplace par l equipe', 'ap-x1-202612111500', cleDeLaConfirmation({ id: 'ap-x1', date: '2026-12-11', time: '15:00', deplacePar: 'equipe' }));
+  dit('L8 une autre place, une autre cle', false,
+    cleDeLaConfirmation({ id: 'ap-x1', date: '2026-12-11', time: '15:00', deplacePar: 'equipe' }) === cleDeLaConfirmation({ id: 'ap-x1', date: '2026-12-12', time: '15:00', deplacePar: 'equipe' }));
+  dit('L9 un jour illisible garde la cle d avant', 'ap-x1', cleDeLaConfirmation({ id: 'ap-x1', date: '11/12', time: '15:00', deplacePar: 'equipe' }));
 }
 
 console.log(`\n${vus - ko} / ${vus} epreuves tiennent.`);

@@ -165,7 +165,7 @@ dit('le site pose le rendez-vous confirme', [true, false], [
   /status: 'confirmé',\s*source: 'site'/.test(submit), /status: 'en attente',\s*source: 'site'/.test(submit)]);
 dit('... et envoie LA confirmation sous l identifiant du balayage', [true, true, true], [
   submit.includes('`conf-${o.apptId}-whatsapp`'),
-  conf.includes('id: `conf-${a.id}-${canal}`'),
+  conf.includes('id: `conf-${cleDeLaConfirmation(a)}-${canal}`'),
   /* Depuis le 15 octobre 2026, le site choisit son modele par
      `modeleDeLAccuse` (accuse-du-site, recopie dans demande-submit) : la
      promesse est la meme, le modele de la confirmation-rdv. */

@@ -123,6 +123,8 @@ export const COPIES = [
      le tri d'avant Claude, la lecture relue, le rendez-vous désigné, la
      cible, les boutons sans état, les mots, dans whatsapp-automate. */
   { bloc: 'demandes-de-l-equipe', source: 'src/shared/demandes-de-l-equipe-pur.ts', cibles: ['supabase/functions/whatsapp-automate/index.ts'] },
+  /* Lot 1b : le rendez-vous déplacé par l'équipe se confirme à sa nouvelle place, dans confirmation-rdv. */
+  { bloc: 'confirmation-du-deplacement', source: 'src/shared/demandes-de-l-equipe-pur.ts', cibles: ['supabase/functions/confirmation-rdv/index.ts'] },
 ];
 
 const lf = (s) => s.replace(/\r\n/g, '\n');
