@@ -793,6 +793,8 @@ export default function Caisse() {
   };
   const produitsDeLaGamme = groups.find((g) => g.key === 'produits')?.items ?? [];
   const [chercheGamme, setChercheGamme] = useState('');
+  /* L'étagère se déplie d'un toucher (3 décembre 2026, « pas tous les produits visibles »). */
+  const [etagereCaisse, setEtagereCaisse] = useState(false);
   const lignesGamme = lines.filter((l) => l.kind === 'product');
   const nbGamme = lignesGamme.reduce((n, l) => n + l.qty, 0);
   const totalGammeXof = Math.round(lignesGamme.reduce((n, l) => n + l.netXof, 0));
@@ -2034,10 +2036,19 @@ export default function Caisse() {
                 <span className="trv-stk-sous">Aucun produit au catalogue pour l’instant.</span>
               ) : (
                 <div className="trv-gamme" data-caisse="etagere">
-                  {produitsDeLaGamme.length > 8 && (
+                  {/* À DÉPLIER (3 décembre 2026, l'après-midi) : « pas tous les
+                      produits visibles » (Yéman). Ce que la Maison propose
+                      reste au-dessus ; l'étagère s'ouvre d'un toucher. */}
+                  <button type="button" className="trv-catall" aria-expanded={etagereCaisse} data-caisse="deplier-la-gamme"
+                    onClick={() => setEtagereCaisse((v) => !v)}>
+                    <span>Toute la Gamme, {produitsDeLaGamme.length} produit{produitsDeLaGamme.length > 1 ? 's' : ''}</span>
+                    <span className="trv-catall__go">{etagereCaisse ? 'Replier ▴' : 'Déplier ▾'}</span>
+                  </button>
+                  {etagereCaisse && produitsDeLaGamme.length > 8 && (
                     <input className="mnd-input" type="search" value={chercheGamme} onChange={(e) => setChercheGamme(e.target.value)}
                       placeholder="Chercher un produit…" aria-label="Chercher un produit de la Gamme" />
                   )}
+                  {etagereCaisse && (
                   <div className="trv-gamme__liste">
                     {produitsDeLaGamme
                       .filter((it) => (panierGamme[it.key.slice(2)] ?? 0) > 0 || normName(it.n).includes(normName(chercheGamme)))
@@ -2060,6 +2071,7 @@ export default function Caisse() {
                         );
                       })}
                   </div>
+                  )}
                 </div>
               )}
               <button type="button" className="trv-suivant" data-caisse="vers-le-pourboire" onClick={() => vaAuBloc('caisse-le-pourboire')}>Suivant : le pourboire</button>

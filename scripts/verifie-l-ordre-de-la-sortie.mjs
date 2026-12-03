@@ -54,7 +54,12 @@ const CONTROLES = [
     return ticket.length > 0 && !ticket.includes('<AuBonMoment') && !ticket.includes('<AvantDePartir') && !ticket.includes('La Gamme · ce qu’elle emporte')
       && temps.includes('<AuBonMoment') && temps.includes('<AvantDePartir') && temps.includes('La Gamme · ce qu’elle emporte');
   }],
-  ['fenetre', 'l etagere a decouvert : plus de repli derriere « Ajouter »', (s) => !s.includes('setGammeOuverte') && !/gammeOuverte \? 'Fermer' : 'Ajouter'/.test(s)],
+  /* « La Gamme doit être à déplier, pas tous les produits visibles » (Yéman, 3 décembre 2026, l'après-midi). */
+  ['fenetre', 'l etagere se deplie d un toucher (d emblee seulement si le rendez-vous porte de la Gamme a regler)', (s) => {
+    const temps = entre(s, 'titre="La Gamme" resume={resumeGamme}', '</EtapeEnc>');
+    return s.includes('const [etagereOuverte, setEtagereOuverte] = useState(gammeEncore.length > 0);')
+      && temps.includes('data-enc="deplier-la-gamme"') && temps.includes('{etagereOuverte && (');
+  }],
   ['fenetre', 'le pourboire est dans son temps, avant les moyens, et plus dans « Comment elle paie »', (s) => {
     const merci = entre(s, 'titre="Le pourboire" resume={resumeMerci}', '</EtapeEnc>');
     const paie = entre(s, 'titre="Comment elle paie"', '</EtapeEnc>');
@@ -75,6 +80,10 @@ const CONTROLES = [
     const g = entre(s, '<TempsDeLaCaisse titre="La Gamme"', '</TempsDeLaCaisse>');
     return g.includes('<AuBonMoment') && g.includes('<AvantDePartir') && g.includes('data-caisse="etagere"') && g.includes('onClick={() => add(it.key)}');
   }],
+  ['caisse', 'l etagere de la Caisse se deplie d un toucher, repliee d abord', (s) => {
+    const g = entre(s, '<TempsDeLaCaisse titre="La Gamme"', '</TempsDeLaCaisse>');
+    return s.includes('const [etagereCaisse, setEtagereCaisse] = useState(false);') && g.includes('data-caisse="deplier-la-gamme"') && g.includes('{etagereCaisse && (');
+  }],
   ['caisse', 'le pourboire a son bloc, et plus dans « Le paiement »', (s) => {
     const m = entre(s, '<TempsDeLaCaisse titre="Le pourboire"', '</TempsDeLaCaisse>');
     const p = entre(s, '<TempsDeLaCaisse titre="Le paiement"', '</TempsDeLaCaisse>');
@@ -94,7 +103,12 @@ const CONTROLES = [
   }],
   ['page', 'la Gamme a son ecran : « Pour vous, aujourd hui » et l etagere avant le merci', (s) => {
     const g = entre(s, "{pasVu === 'gamme' && (", "{pasVu === 'merci' && (");
-    return g.includes('Pour vous, aujourd’hui') && g.includes('autresProduits.slice(0, GAMME_EN_VUE)') && g.includes("onClick={() => vaAuPas(apres('gamme'))}");
+    return g.includes('Pour vous, aujourd’hui') && g.includes("onClick={() => vaAuPas(apres('gamme'))}");
+  }],
+  ['page', 'le reste de la Gamme se deplie d un toucher : ce que la Maison propose reste en vue', (s) => {
+    const g = entre(s, "{pasVu === 'gamme' && (", "{pasVu === 'merci' && (");
+    return s.includes('const [gammeDepliee, setGammeDepliee] = useState(false);') && g.includes('{gammeDepliee && autresProduits.map((x) => {')
+      && g.indexOf('{surSaNote && proposes.length > 0 && (') >= 0 && g.indexOf('{surSaNote && proposes.length > 0 && (') < g.indexOf('{gammeDepliee && autresProduits.map');
   }],
   ['page', 'un paiement en route la garde sur « Regler »', (s) =>
     s.includes("const surLeReglement = ecran.k === 'paiement' || mtnOccupe || railsFermes || retourFp !== null;")
@@ -107,7 +121,9 @@ const PANNES = [
   ['le pourboire repasse avant la Gamme (fenetre)', 'fenetre', (s) => s.replace('titre="La Gamme" resume={resumeGamme}', 'titre="La Gamme" resume={resumeX}').replace('titre="Le pourboire" resume={resumeMerci}', 'titre="La Gamme" resume={resumeGamme}').replace('titre="La Gamme" resume={resumeX}', 'titre="Le pourboire" resume={resumeMerci}')],
   ['la fenetre s ouvre de nouveau sur le paiement', 'fenetre', (s) => s.replace("gammeIci ? 'gamme' : pourboireDeja", "gammeIci ? 'paie' : pourboireDeja")],
   ['la Gamme retourne au ticket', 'fenetre', (s) => s.replace('<section className="trc-enc2__du" aria-label="Ce qu’elle doit">', '<section className="trc-enc2__du" aria-label="Ce qu’elle doit"><AuBonMoment />')],
-  ['l etagere se replie de nouveau', 'fenetre', (s) => s.replace('const [chercheProduit', 'const [gammeOuverte, setGammeOuverte] = useState(false);\n  const [chercheProduit')],
+  ['l etagere de la fenetre se montre de nouveau en entier', 'fenetre', (s) => s.replace('{etagereOuverte && (', '{true && (')],
+  ['l etagere de la Caisse se montre de nouveau en entier', 'caisse', (s) => s.replace('{etagereCaisse && (\n', '{true && (\n').replace('{etagereCaisse && (\r\n', '{true && (\r\n')],
+  ['la page montre de nouveau toute la Gamme', 'page', (s) => s.replace('{gammeDepliee && autresProduits.map((x) => {', '{autresProduits.map((x) => {')],
   ['le pourboire retourne dans « Comment elle paie »', 'fenetre', (s) => s.replace('titre="Comment elle paie" resume={resumePaie} ouvert={etape === \'paie\'} onBascule={() => bascule(\'paie\')}>', 'titre="Comment elle paie" resume={resumePaie} ouvert={etape === \'paie\'} onBascule={() => bascule(\'paie\')}><Field label="Pourboire reçu avec, partagé entre l’équipe" />')],
   ['la Caisse remet la Gamme apres le paiement', 'caisse', (s) => {
     const g = entre(s, '            {/* ══ LA GAMME (3 décembre 2026)', '            {/* ══ LE POURBOIRE, EN MONTANT LIBRE');

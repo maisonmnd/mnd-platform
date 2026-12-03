@@ -186,8 +186,6 @@ function PourVous({ x, pris, onPrends }: {
 type Pas = 'gamme' | 'merci' | 'regler';
 const ORDRE_DES_PAS: readonly Pas[] = ['gamme', 'merci', 'regler'];
 const NOM_DU_PAS: Record<Pas, string> = { gamme: 'La Gamme', merci: 'Le merci', regler: 'Régler' };
-/** Combien de produits l'étagère montre avant « La Gamme · prendre un soin ». */
-const GAMME_EN_VUE = 6;
 
 /** L'instant de la dernière fenêtre KkiaPay, par lien : le stockage de la
     page, et un repli en mémoire pour l'onglet quand le stockage est fermé
@@ -535,6 +533,8 @@ export default function App() {
   const [sortieOccupe, setSortieOccupe] = useState(false);
   /* L'écran de sa note où elle est (3 décembre 2026) : la Gamme d'abord. */
   const [pas, setPas] = useState<Pas>('gamme');
+  /* Le reste de la Gamme, déplié d'un toucher (3 décembre 2026, l'après-midi). */
+  const [gammeDepliee, setGammeDepliee] = useState(false);
 
   const inviter = async () => {
     const nom = invitee.replace(/\s+/g, ' ').trim().slice(0, 18);
@@ -746,7 +746,15 @@ export default function App() {
                     {proposes.map((x) => <PourVous key={x.id} x={x} pris={p.lignes.some((l) => l.produitId === x.id)} onPrends={() => { void prendsALaGamme(x.id); }} />)}
                   </div>
                 )}
-                {autresProduits.slice(0, GAMME_EN_VUE).map((x) => {
+                {/* À DÉPLIER (3 décembre 2026, l'après-midi) : « pas tous les
+                    produits visibles » (Yéman). Ce que la Maison lui propose
+                    reste en vue ; le reste de la Gamme se déplie d'un toucher. */}
+                {autresProduits.length > 0 && (
+                  <button type="button" className="rg-autre" aria-expanded={gammeDepliee} onClick={() => setGammeDepliee((v) => !v)}>
+                    {gammeDepliee ? 'Replier la Gamme' : `Déplier toute la Gamme (${autresProduits.length})`}
+                  </button>
+                )}
+                {gammeDepliee && autresProduits.map((x) => {
                   const pris = p.lignes.some((l) => l.produitId === x.id);
                   return (
                     <button key={x.id} type="button" className="rg-autre" disabled={pris}
@@ -757,9 +765,6 @@ export default function App() {
                     </button>
                   );
                 })}
-                {autresProduits.length > GAMME_EN_VUE && (
-                  <button type="button" className="rg-lien" style={{ justifySelf: 'start', padding: '6px 0' }} onClick={() => { void ouvreLaGamme(); }}>La Gamme · prendre un soin</button>
-                )}
                 {!gammeRecue && <p className="rg-doux rg-petit">La Gamme se prépare…</p>}
                 {gammeRecue && produits.length === 0 && proposes.length === 0 && <p className="rg-doux rg-petit">Rien n’est proposé pour l’instant.</p>}
                 {souci && <p className="rg-souci" role="alert">{souci}</p>}

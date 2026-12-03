@@ -143,8 +143,13 @@ await attend(500);
 dit('le Carnet ouvre « Encaisser » d Awa', await clique('.trc-menu button', 'Encaisser') && (await attend(1200), !!(await evalue(`!!${modale}`))));
 dit('la fenetre s ouvre sur la Gamme, puis le pourboire, comment elle paie, et ensuite',
   JSON.stringify(await tempsVus()) === JSON.stringify([['La Gamme', 'true'], ['Le pourboire', 'false'], ['Comment elle paie', 'false'], ['Et ensuite', 'false']]), JSON.stringify(await tempsVus()));
-const etagere = await evalue(`[...(${modale}?.querySelectorAll('[data-enc="etagere"] span') ?? [])].map((s) => s.textContent.trim())`);
-dit('la Gamme a decouvert : les deux produits se lisent sans rien deplier', ['Huile du banc', 'Brume du banc'].every((x) => (etagere ?? []).includes(x)) && !(await texte('.mnd-modal')).includes('Ajouter La Gamme'), JSON.stringify(etagere));
+/* « La Gamme doit être à déplier, pas tous les produits visibles » (3 décembre 2026, l'après-midi). */
+const etagere = async () => evalue(`[...(${modale}?.querySelectorAll('[data-enc="etagere"] span') ?? [])].map((s) => s.textContent.trim())`);
+dit('l etagere est repliee : aucun produit en vue, « Deplier les 2 produits »', !(await etagere()).includes('Huile du banc') && /Déplier les 2 produits/.test(await texte('.mnd-modal')), JSON.stringify(await etagere()));
+const deplie = await clique('.mnd-modal [data-enc="deplier-la-gamme"]', 'La Gamme');
+await attend(300);
+const vus = (await etagere()) ?? [];
+dit('elle se deplie d un toucher : les deux produits se lisent', deplie && ['Huile du banc', 'Brume du banc'].every((x) => vus.includes(x)), JSON.stringify(vus));
 dit('le reste a encaisser dit 30 000 F', /30 000 F/.test(await resteAEncaisser()), await resteAEncaisser());
 await capture('fenetre-la-gamme-bureau');
 await telephone(); await capture('fenetre-la-gamme-telephone'); await bureau();
@@ -174,7 +179,8 @@ const blocs = await evalue(`[...document.querySelectorAll('.trv-vente__blocs .tr
 dit('la vente de Chloe : six blocs, la Gamme et le pourboire avant le paiement', JSON.stringify(blocs) === JSON.stringify(['Elle', 'Ce qu’elle prend', 'Les remises', 'La Gamme', 'Le pourboire', 'Le paiement']), JSON.stringify(blocs));
 const enVue = (ancre) => evalue(`(() => { const b = document.getElementById(${JSON.stringify(ancre)}); if (!b) return null; const r = b.getBoundingClientRect(); return r.top >= -2 && r.top < innerHeight * 0.6; })()`);
 dit('ouverte depuis son rendez-vous, la vente amene la Gamme a l ecran', await enVue('caisse-la-gamme'), String(await enVue('caisse-la-gamme')));
-dit('l etagere de la Caisse montre les deux produits', /Huile du banc.*Brume du banc/.test(await texte('#caisse-la-gamme')), (await texte('#caisse-la-gamme')).slice(0, 160));
+dit('l etagere de la Caisse est repliee : « Toute la Gamme, 2 produits »', !/Brume du banc/.test(await texte('#caisse-la-gamme')) && /Toute la Gamme, 2 produits/i.test(await texte('#caisse-la-gamme')), (await texte('#caisse-la-gamme')).slice(0, 160));
+dit('elle se deplie d un toucher : les deux produits', await clique('#caisse-la-gamme [data-caisse="deplier-la-gamme"]', 'Toute la Gamme') && (await attend(400), /Huile du banc.*Brume du banc/.test(await texte('#caisse-la-gamme'))), (await texte('#caisse-la-gamme')).slice(0, 160));
 await capture('caisse-la-gamme-bureau');
 const ajoute = await evalue(`(() => { const r = [...document.querySelectorAll('#caisse-la-gamme .trv-gamme__produit')].find((x) => x.querySelector('.trv-gamme__nom')?.textContent === 'Brume du banc'); const b = r && [...r.querySelectorAll('button')].find((x) => x.textContent.trim() === 'Ajouter'); if (b) b.click(); return !!b; })()`);
 await attend(600);
@@ -216,9 +222,11 @@ await attend(5000);
 const pas = () => evalue(`[...document.querySelectorAll('.rg-pas li')].map((l) => [l.textContent.trim(), l.getAttribute('aria-current') === 'step'])`);
 dit('la page s ouvre sur la Gamme : trois ecrans, la Gamme, le merci, Regler', JSON.stringify(await pas()) === JSON.stringify([['1. La Gamme', true], ['2. Le merci', false], ['3. Régler', false]]), JSON.stringify(await pas()));
 let t = await texte('main');
-dit('la Gamme se lit d abord : « Pour vous, aujourd hui », l huile et sa raison, la brume ; ni merci ni moyens', t.includes('Pour vous, aujourd’hui') && t.includes('Le produit de votre soin du jour.') && t.includes('Brume du banc')
-  && !t.includes('Un merci pour l’équipe ?') && !t.includes('Comment régler'), t.slice(0, 200));
+dit('la Gamme se lit d abord : « Pour vous, aujourd hui », l huile et sa raison ; le reste replie ; ni merci ni moyens', t.includes('Pour vous, aujourd’hui') && t.includes('Le produit de votre soin du jour.') && !t.includes('Brume du banc')
+  && t.includes('Déplier toute la Gamme (1)') && !t.includes('Un merci pour l’équipe ?') && !t.includes('Comment régler'), t.slice(0, 200));
 await capture('regler-1-la-gamme');
+dit('le reste de la Gamme se deplie d un toucher : la brume', await clique('main button', 'Déplier toute la Gamme') && (await attend(300), (await texte('main')).includes('Brume du banc')));
+await capture('regler-1b-la-gamme-depliee');
 dit('un toucher met l huile sur sa note : 39 000 F', await clique('main button', 'Huile du banc') && (await attend(900), /Reste à régler 39 000 F/.test(await texte('main'))), (await texte('.rg-lignes')).slice(0, 160));
 dit('« Continuer » mene au merci, seul', await clique('main button', 'Continuer') && (await attend(500), (t = await texte('main')), t.includes('Un merci pour l’équipe ?') && !t.includes('Comment régler') && !t.includes('Pour vous, aujourd’hui')), t.slice(0, 160));
 await capture('regler-2-le-merci');

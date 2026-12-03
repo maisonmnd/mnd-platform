@@ -1512,6 +1512,9 @@ export function PayAppointmentModal({ appt: apptEntrant, onClose, onRetour, init
      le panier une seconde fois à la réouverture de cet écran : le même flacon
      se serait facturé deux fois. */
   const gammeEncore = lignesARegler(gammePromise);
+  /* L'étagère se déplie d'un toucher (3 décembre 2026) ; d'emblée quand le
+     rendez-vous porte déjà de la Gamme à régler. */
+  const [etagereOuverte, setEtagereOuverte] = useState(gammeEncore.length > 0);
   const [chercheProduit, setChercheProduit] = useState('');
   const [panier, setPanier] = useState<Record<string, number>>(
     () => Object.fromEntries(gammeEncore.map((l) => [l.id, Math.max(0, Math.round(l.qty || 0))])
@@ -3114,19 +3117,35 @@ export function PayAppointmentModal({ appt: apptEntrant, onClose, onRetour, init
           )}
           {/* ══ LA GAMME AU COMPTOIR — 31 août 2026 : ce qu'elle emporte
               s'ajoute à ce qu'elle doit ; ce qui est déjà facturé ne se
-              retouche plus. À DÉCOUVERT depuis le 3 décembre 2026 : « Remets
-              la Gamme dans un espace visible » (Yéman) ; elle se repliait
-              derrière « Ajouter ». */}
+              retouche plus. Depuis le 3 décembre 2026, elle vit dans le premier
+              temps de la fenêtre (« Remets la Gamme dans un espace visible »),
+              et son étagère se déplie d'un toucher (« pas tous les produits
+              visibles »). */}
           {produitsBranche.length > 0 && !pieceDuRituelOuverte && (
             <div data-enc="etagere">
-              <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', padding: '6px 0' }}>
+              {/* À DÉPLIER (3 décembre 2026, l'après-midi) : « La Gamme doit
+                  être à déplier, pas tous les produits visibles » (Yéman). Le
+                  temps de la Gamme s'ouvre le premier ; l'étagère, elle, se
+                  déplie d'un toucher (d'emblée seulement quand le rendez-vous
+                  porte déjà de la Gamme à régler). */}
+              <button
+                type="button"
+                aria-expanded={etagereOuverte}
+                data-enc="deplier-la-gamme"
+                onClick={() => setEtagereOuverte((v) => !v)}
+                style={{
+                  display: 'flex', alignItems: 'center', justifyContent: 'space-between', width: '100%',
+                  cursor: 'pointer', background: 'none', border: 'none', padding: '6px 0', font: 'inherit',
+                }}
+              >
                 <span style={{ fontFamily: 'var(--font-sans)', fontSize: 11, fontWeight: 600, letterSpacing: '.16em', textTransform: 'uppercase', color: 'var(--copper-700)' }}>
                   La Gamme · ce qu’elle emporte
                 </span>
                 <span style={{ fontFamily: 'var(--font-sans)', fontSize: 12, color: 'var(--ink-soft)' }}>
-                  {totalGamme > 0 ? fmtMoney(totalGamme, currency) : 'rien pour l’instant'}
+                  {totalGamme > 0 ? `${fmtMoney(totalGamme, currency)} · ` : ''}{etagereOuverte ? 'Replier' : `Déplier les ${produitsBranche.length} produits`}
                 </span>
-              </div>
+              </button>
+              {etagereOuverte && (
                 <div style={{ border: '1px solid var(--copper-300)', background: 'var(--copper-50)', borderRadius: 4, padding: 12, marginTop: 4 }}>
                   <Input
                     value={chercheProduit}
@@ -3175,6 +3194,7 @@ export function PayAppointmentModal({ appt: apptEntrant, onClose, onRetour, init
                       })}
                   </div>
                 </div>
+              )}
               {/* CHAQUE PAIEMENT À SA PLACE : les flacons peuvent partir en
                   espèces quand le rituel part en MoMo. Leur caisse se déduit
                   comme celle du rituel ; la direction seule la change. */}
