@@ -587,7 +587,7 @@ console.log('\nIII. Le cablage');
     [true, true, true],
     [iGarde > 0 && iLue > iGarde && iMtn > iLue && iVeille > iMtn && iCaisse > iVeille && iV1 > iCaisse,
       /let lue = relisLaPiece\(\);\s*if \(lue\.aChange && !mndPay\) \{ setAvisDeLaReprise\(ditLaPieceChangee\(rituelFige\?\.piece, lue\.pieceRelue\)\); return; \}/.test(k),
-      /const pieceRelue = rdvRelu \? pieceDuRendezVous\(rdvRelu, invoicesStore\.get\(\)\.filter\(\(p\) => p\.id !== ticketId\)\) : undefined;\s*return \{ rdvRelu, pieceRelue, aChange: !!rdvRelu && laPieceAChange\(rituelFige\?\.piece, pieceRelue\) \};/.test(c)]);
+      /const pieceRelue = rdvRelu \? pieceDuRendezVous\(rdvRelu, piecesDeLaMaison\(\)\.filter\(\(p\) => p\.id !== ticketId\)\) : undefined;\s*return \{ rdvRelu, pieceRelue, aChange: !!rdvRelu && laPieceAChange\(rituelFige\?\.piece, pieceRelue\) \};/.test(c)]);
   dit('... relue encore apres la reservation MTN : changee, la reference se rend et rien ne s ecrit ; la reprise ecrit sur la piece relue', [true, true],
     [/traceDuReste = \{ momo: m \};\s*lue = relisLaPiece\(\);\s*if \(lue\.aChange\) \{\s*if \(reservees\.current\.has\(idDuReste\)\) \{ reservees\.current\.delete\(idDuReste\); void libereLaReference\(idDuReste\); \}\s*setAvisDeLaReprise\(/.test(k),
       /const pieceRelue = lue\.pieceRelue;\s*const pieceAChange = lue\.aChange;/.test(branche)]);

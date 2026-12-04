@@ -1,4 +1,4 @@
-import { usePiecesDeLaMaison } from '../../../../shared/essai';
+import { piecesDeLaMaison, usePiecesDeLaMaison } from '../../../../shared/essai';
 import { prixApresRemisePct, figeLaLigne } from '../../../../shared/arrondi-des-remises-pur';
 import { useEffect, useMemo, useRef, useState, type CSSProperties } from 'react';
 import { useLocation, useNavigate, useSearchParams } from 'react-router-dom';
@@ -23,7 +23,7 @@ import { ClientPicker, RdvModal, useBranchAppointments, apptLabel, apptLabelDit,
 import { SonProchainRituel } from './SonProchainRituel';
 import { honoreALEncaissement, PayAppointmentModal, prixFigeAuReglement } from '../clients/actions';
 import { appointmentsStore, useAppointments, venuesHonorees, type Appointment } from '../../../../shared/agenda';
-import { useInvoices, useCashboxes, cashboxesStore, caissesPourLaDate, usePaymentMethods, invoiceTotal, invoiceReglements, ligneNetXof, cashboxCurrency, nouvelleFacture, ligneFacture, ligneProduit, invoicesStore, invoiceRegleXof, useCredits, creditMovementsStore, creditBalanceOf, quiEncaisse, type Invoice, type InvoiceLine, type InvoicePayment, type PaymentMethod, type CreditHolder, caisseParDefaut } from '../../../../shared/finance';
+import { useInvoices, useCashboxes, cashboxesStore, caissesPourLaDate, usePaymentMethods, invoiceTotal, invoiceReglements, ligneNetXof, cashboxCurrency, nouvelleFacture, ligneFacture, ligneProduit, invoiceRegleXof, useCredits, creditMovementsStore, creditBalanceOf, quiEncaisse, type Invoice, type InvoiceLine, type InvoicePayment, type PaymentMethod, type CreditHolder, caisseParDefaut } from '../../../../shared/finance';
 import { holderOf, payerClientIdOf } from '../../../../shared/accounts';
 import type { InvoicePdfData } from '../../../../shared/pdf';
 import {
@@ -983,10 +983,13 @@ export default function Caisse() {
       3 décembre 2026, V3) : avant une demande FedaPay, avant la référence
       MTN, avant toute écriture. `aChange` : une autre pièce, la même qui a
       reçu de l'argent, ou une pièce née pendant la vente (`laPieceAChange`).
-      La pièce que la vente réserve (`ticketId`) n'en est jamais une. */
+      La pièce que la vente réserve (`ticketId`) n'en est jamais une. Le
+      registre est lu comme la vente le lit (`piecesDeLaMaison`, sans les
+      fiches d'essai) : la pièce d'un essai, que la vente ne voit pas, ne
+      passerait sinon pour « née pendant la vente » à chaque encaissement. */
   const relisLaPiece = () => {
     const rdvRelu = rituelChoisi ? appointmentsStore.get().find((a) => a.id === rituelChoisi.id) ?? rituelChoisi : undefined;
-    const pieceRelue = rdvRelu ? pieceDuRendezVous(rdvRelu, invoicesStore.get().filter((p) => p.id !== ticketId)) : undefined;
+    const pieceRelue = rdvRelu ? pieceDuRendezVous(rdvRelu, piecesDeLaMaison().filter((p) => p.id !== ticketId)) : undefined;
     return { rdvRelu, pieceRelue, aChange: !!rdvRelu && laPieceAChange(rituelFige?.piece, pieceRelue) };
   };
   const ditLaPieceChangee = (tenue: Invoice | undefined, relue: Invoice | undefined): string => (!tenue && relue
