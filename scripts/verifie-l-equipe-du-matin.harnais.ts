@@ -20,9 +20,9 @@ import {
   HEURES_PLUS_TARD, LIMITE_PAR_DEFAUT, LISTE_AU_PLUS, MOTIF_DU_MUR, TYPE_DE_L_EQUIPE_DU_MATIN,
   aVenirAvecLeNouveau, avecLaProposition, chargeDuBoutonDeLEquipe, composantsDeLAccord, confirmationDuChoix, estLHeureDuPassage, estOuverte,
   etatDuMatin, idDuMur, idDuNouveau, instantDeCotonou, jourDeCotonou, jourDitDuMatin, jugeLaReponse, jugeLeNouveau, laPropositionDe, ligneDuRendezVous,
-  lisLeBoutonDeLEquipe, listeDuJour, marqueLeNouveau, motDeLaPrestation, murDeLArrivee, nomCourtDuMatin, nomsDits, nouvelleProposition, numeroDuMatin, ouvertCeJour, ouvertureDuMatin,
-  planDuMatin, premierAvant, questionFermeeParUnRendezVous, reglagesDuMatin, rendezVousDuJour, rienAvant, texteDeLAccord, texteDeLArrivee, texteDuPlanning,
-  variableDuModele, variablesDeLAccord, variablesDeLArrivee, variablesDuNouveau, variablesDuPlanning,
+  lignesDuModele, lisLeBoutonDeLEquipe, listeDuJour, marqueLeNouveau, motDeLaPrestation, nomDuModeleParLignes, murDeLArrivee, nomCourtDuMatin, nomsDits, nouvelleProposition, numeroDuMatin, ouvertCeJour, ouvertureDuMatin,
+  planDuMatin, premierAvant, questionFermeeParUnRendezVous, reglagesDuMatin, rendezVousDuJour, rienAvant, texteDeLAccord, texteDeLArrivee, texteDuPlanning, texteDuPlanningParLignes,
+  variableDuModele, variablesDeLAccord, variablesDeLArrivee, variablesDuNouveau, variablesDuPlanning, variablesDuPlanningParLignes,
   type MembreDuMatin, type PropositionDuMatin, type RdvDuMatin,
 } from '../src/shared/equipe-du-matin-pur';
 import { traverseLesHeuresCalmes } from '../src/shared/salle-des-envois';
@@ -97,6 +97,22 @@ dit('C1 les variables du planning, sans saut de ligne ni grands blancs', ['Géra
 dit('C2 le texte du planning, signe de la devise',
   `Bonjour Gérard, votre planning à la Maison : 3 rendez-vous aujourd’hui, lundi 23 novembre 2026. Horaires : a b c d. Belle journée à vous.\n${DEVISE_COMPLETE}`,
   texteDuPlanning(vP, DEVISE_COMPLETE));
+/* Une ligne par cliente (5 decembre 2026) : les modeles a N lignes. */
+dit('C2b les lignes du modele : toutes jusqu a huit, sinon sept et « et N autres au Trône »', [['a', 'b'], 8, 'et 3 autres au Trône', 'et 2 autres au Trône'],
+  [lignesDuModele(['a', ' b ', '']), lignesDuModele(Array.from({ length: 10 }, (_, i) => `l${i}`)).length, lignesDuModele(Array.from({ length: 10 }, (_, i) => `l${i}`))[7], lignesDuModele(Array.from({ length: 9 }, (_, i) => `l${i}`))[7]]);
+dit('C2c le nom du modele porte le nombre de lignes', 'planning_du_jour_lignes_3', nomDuModeleParLignes('planning_du_jour_lignes', 3));
+const vL = variablesDuPlanningParLignes({ appel: 'Gérard', nombre: '2 rendez-vous', jour: J, lignes: ['10 h · Awa B. : Lavage doux', '11 h · Fifi K. : Reprise'] });
+dit('C2d les variables par lignes : l appel, le nombre, le jour, puis une variable par ligne', ['Gérard', '2 rendez-vous', 'lundi 23 novembre 2026', '10 h · Awa B. : Lavage doux', '11 h · Fifi K. : Reprise'], vL);
+dit('C2e le texte par lignes, une ligne vide avant et apres la liste, signe de la devise',
+  `Bonjour Gérard, votre planning à la Maison : 2 rendez-vous aujourd’hui, lundi 23 novembre 2026.\n\n10 h · Awa B. : Lavage doux\n11 h · Fifi K. : Reprise\n\nBelle journée à vous.\n${DEVISE_COMPLETE}`,
+  texteDuPlanningParLignes(vL, DEVISE_COMPLETE));
+const FNL = lis('supabase/functions/equipe-du-matin/index.ts');
+dit('C2f la fonction choisit le modele du bon nombre, et retombe sur la ligne unique sans le secret', [true, true, true, true], [
+  FNL.includes("planningParLignes: (Deno.env.get('WA_TEMPLATE_PLANNING_PAR_LIGNES') ?? '').trim(),"),
+  /modele: parLignes\.length > 0 \? nomDuModeleParLignes\(o\.modeles\.planningParLignes, parLignes\.length\) : o\.modeles\.planning,/.test(FNL),
+  (FNL.match(/const parLignes = o\.modeles\.planningParLignes \? lignesDuModele\((lignes|lignesAVenir)\) : \[\];/g) ?? []).length === 2,
+  FNL.includes("nombre: 'un nouveau rendez-vous', jour, lignes: parLignes"),
+]);
 const vA = variablesDeLAccord({ appel: 'Yéman', jour: J, noms: ['Gérard', 'Nassim', 'Aimé'] });
 dit('C3 la question a la direction', `Bonjour Yéman, aucun rendez-vous avant 11 h aujourd’hui, lundi 23 novembre 2026. Pour Gérard, Nassim et Aimé, l’arrivée peut passer à 9 h ou à 10 h au lieu de 8 h. Que choisissez-vous ?\n${DEVISE_COMPLETE}`,
   texteDeLAccord(vA, DEVISE_COMPLETE));
@@ -268,7 +284,7 @@ dit('G14 rien a fermer : apres 11 h, deja choisie, pas de question', [null, null
 dit('G15 la fonction : la porte « nouveau », sous la cle service seulement', [true, true],
   [FN.includes("if (service && memeCle(cleRecue, service)) {\n      if (corps.geste === 'nouveau') {"), FN.includes('return json(await previensDuNouveau(sb, { maintenantMs, apptId, modeles, meta }));')]);
 dit('G16 la fonction : un depot par personne, par le modele de la journee, et la question fermee sur l etat du moment', [true, true, true],
-  [FN.includes("id: idDuNouveau(jour, rdv!.id, q.staffId), branchId, jour, genre: 'nouveau'"), FN.includes('modele: o.modeles.planning, composants: composantsDuCorps(vN)'),
+  [FN.includes("id: idDuNouveau(jour, rdv!.id, q.staffId), branchId, jour, genre: 'nouveau'"), FN.includes('modele: parLignes.length > 0 ? nomDuModeleParLignes(o.modeles.planningParLignes, parLignes.length) : o.modeles.planning,\n      composants: composantsDuCorps(vN)'),
     FN.includes('const f = questionFermeeParUnRendezVous(laPropositionDe(e, jour, branchId), duJour);')]);
 dit('G17 la journee lit ses prestations dans catalog_services (la table services n existe pas)', [true, false],
   [FN.includes("sb.from('catalog_services').select('id, data').in('id', idsPrestations"), FN.includes("sb.from('services')")]);

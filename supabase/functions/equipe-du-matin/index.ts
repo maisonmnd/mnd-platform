@@ -48,7 +48,7 @@
 
 import { createClient } from 'npm:@supabase/supabase-js@2';
 
-const VERSION = '2026-12-05-a · la journée se lit : les mots en clair de chaque soin (« Lavage doux »), un tiret entre l’heure et la cliente, un « + » entre les soins, une barre entre les rendez-vous (« le staff ne comprend rien, tout est mélangé ») ; 2026-12-02-a · un rendez-vous qui devient un rendez-vous du jour après 6 h part aussitôt à l’équipe, en tête des rendez-vous encore à venir (geste « nouveau », déclencheur 0270), et ferme la question de 9 h ou 10 h s’il est avant 11 h ; la journée dit enfin ses prestations (catalog_services) ; 2026-11-29-a · un lundi de décembre posé « Ouvert » reçoit sa journée ; 2026-11-21-a · la journée à l’équipe à 6 h, et « À 9 h » ou « À 10 h » à la direction quand rien n’est avant 11 h';
+const VERSION = '2026-12-05-b · une ligne par cliente avec ses soins, par les modèles à N lignes (WA_TEMPLATE_PLANNING_PAR_LIGNES, <base>_1 à <base>_8), sinon la ligne unique ; 2026-12-05-a · la journée se lit : les mots en clair de chaque soin (« Lavage doux »), un tiret entre l’heure et la cliente, un « + » entre les soins, une barre entre les rendez-vous (« le staff ne comprend rien, tout est mélangé ») ; 2026-12-02-a · un rendez-vous qui devient un rendez-vous du jour après 6 h part aussitôt à l’équipe, en tête des rendez-vous encore à venir (geste « nouveau », déclencheur 0270), et ferme la question de 9 h ou 10 h s’il est avant 11 h ; la journée dit enfin ses prestations (catalog_services) ; 2026-11-29-a · un lundi de décembre posé « Ouvert » reçoit sa journée ; 2026-11-21-a · la journée à l’équipe à 6 h, et « À 9 h » ou « À 10 h » à la direction quand rien n’est avant 11 h';
 /** La devise de la Maison (DEVISE_COMPLETE, shared/identite) ; le banc la compare. */
 const DEVISE = 'mi nyɔ́ ɖɛkpɛ, votre beauté est déjà là';
 const CLE_DE_L_ETAT = 'mnd_equipe_du_matin';
@@ -282,6 +282,35 @@ export const variablesDeLArrivee = (o: { appel: string; jour: string; heure: num
   [o.appel, jourDitDuMatin(o.jour), `${o.heure} h`].map(variableDuModele);
 export const texteDeLArrivee = (v: readonly string[], pied: string): string =>
   `Bonjour ${v[0]}, aucun rendez-vous avant 11 h aujourd’hui, ${v[1]}. Vous pouvez venir à ${v[2]} au lieu de 8 h. Belle journée à vous.\n${pied}`;
+
+/* ── UNE LIGNE PAR CLIENTE (5 décembre 2026) ──────────────────────────────
+   « Je peux avoir l'annonce de chaque nouveau nom à la ligne avec ses
+   services ? » (Yéman). Une variable Meta ne porte aucun saut de ligne : la
+   ligne par rendez-vous vient du MODÈLE lui-même, qui en a autant que de
+   rendez-vous. Huit modèles, `<base>_1` à `<base>_8` (le secret
+   WA_TEMPLATE_PLANNING_PAR_LIGNES porte la base) :
+   « Bonjour {{1}}, votre planning à la Maison : {{2}} aujourd'hui, {{3}}.
+     (une ligne vide)
+     {{4}} … {{3+N}}
+     (une ligne vide)
+     Belle journée à vous. »
+   Au-delà de huit rendez-vous, la huitième ligne dit « et N autres au Trône ».
+   Sans le secret, ou sans le modèle du bon nombre, la journée part comme
+   avant, sur une ligne. */
+export const LIGNES_AU_PLUS = 8;
+/** Les lignes du modèle : toutes, ou les premières et « et N autres au Trône ». */
+export function lignesDuModele(lignes: readonly string[], auPlus: number = LIGNES_AU_PLUS): string[] {
+  const propres = lignes.map(variableDuModele).filter(Boolean);
+  if (propres.length <= auPlus) return propres;
+  const n = propres.length - (auPlus - 1);
+  return [...propres.slice(0, auPlus - 1), `et ${n} autre${n > 1 ? 's' : ''} au Trône`];
+}
+/** « planning_du_jour_lignes_3 » : le modèle qui a autant de lignes que de rendez-vous. */
+export const nomDuModeleParLignes = (base: string, n: number): string => `${base}_${n}`;
+export const variablesDuPlanningParLignes = (o: { appel: string; nombre: string; jour: string; lignes: readonly string[] }): string[] =>
+  [o.appel, o.nombre, jourDitDuMatin(o.jour), ...o.lignes].map(variableDuModele);
+export const texteDuPlanningParLignes = (v: readonly string[], pied: string): string =>
+  `Bonjour ${v[0]}, votre planning à la Maison : ${v[1]} aujourd’hui, ${v[2]}.\n\n${v.slice(3).join('\n')}\n\nBelle journée à vous.\n${pied}`;
 
 export const composantsDuCorps = (v: readonly string[]): unknown[] =>
   [{ type: 'body', parameters: v.map((text) => ({ type: 'text', text })) }];
@@ -740,7 +769,8 @@ const facteurVivant = (vuLe: unknown, maintenantMs: number): boolean => {
 
 // deno-lint-ignore no-explicit-any
 type Sb = any;
-type Modeles = { planning: string; accord: string; arrivee: string };
+/** `planningParLignes` : la base des modèles à N lignes (5 décembre 2026), vide tant qu'ils ne sont pas approuvés. */
+type Modeles = { planning: string; accord: string; arrivee: string; planningParLignes: string };
 type Meta = { token: string; phoneId: string };
 
 const objet = (v: unknown): Record<string, unknown> => (v && typeof v === 'object' && !Array.isArray(v) ? v as Record<string, unknown> : {});
@@ -916,12 +946,19 @@ async function passage(sb: Sb, o: { maintenantMs: number; force: boolean; modele
       if (!o.modeles.planning) note('planning-sans-modele');
       else {
         const duJour = rendezVousDuJour(rdvs, jour, plan.branchId);
-        const liste = listeDuJour(await lignesDeLaJournee(sb, duJour));
+        const lignes = await lignesDeLaJournee(sb, duJour);
+        const liste = listeDuJour(lignes);
         for (const q of plan.planning) {
-          const v = variablesDuPlanning({ appel: q.appel, nombre: plan.rdvs, jour, liste });
+          /* UNE LIGNE PAR CLIENTE (5 décembre 2026) quand les modèles à N lignes
+             sont là ; sinon la journée sur une ligne, comme avant. */
+          const parLignes = o.modeles.planningParLignes ? lignesDuModele(lignes) : [];
+          const v = parLignes.length > 0
+            ? variablesDuPlanningParLignes({ appel: q.appel, nombre: `${plan.rdvs} rendez-vous`, jour, lignes: parLignes })
+            : variablesDuPlanning({ appel: q.appel, nombre: plan.rdvs, jour, liste });
           note(`planning-${await depose(sb, {
             id: idDuPlanning(jour, q.staffId), branchId: plan.branchId, jour, genre: 'planning', staffId: q.staffId, numero: q.numero,
-            modele: o.modeles.planning, composants: composantsDuCorps(v), texteAuFil: texteDuPlanning(v, DEVISE),
+            modele: parLignes.length > 0 ? nomDuModeleParLignes(o.modeles.planningParLignes, parLignes.length) : o.modeles.planning,
+            composants: composantsDuCorps(v), texteAuFil: parLignes.length > 0 ? texteDuPlanningParLignes(v, DEVISE) : texteDuPlanning(v, DEVISE),
           }, { avance, salleOuverte, meta: o.meta })}`);
         }
       }
@@ -985,15 +1022,21 @@ async function previensDuNouveau(sb: Sb, o: { maintenantMs: number; apptId: stri
     });
   }
   if (plan.planning.length === 0) return dire('personne', { questionFermee, sautes: plan.sautes });
-  const liste = listeDuJour(marqueLeNouveau(await lignesDeLaJournee(sb, aVenirAvecLeNouveau(duJour, rdv!.id, o.maintenantMs))));
+  const lignesAVenir = marqueLeNouveau(await lignesDeLaJournee(sb, aVenirAvecLeNouveau(duJour, rdv!.id, o.maintenantMs)));
+  const liste = listeDuJour(lignesAVenir);
   const salleOuverte = facteurVivant(objet(docs.get('mnd_facteur')).vuLe, o.maintenantMs);
   const avance = await litLesArretsEtLesPauses(sb);
   const compte: Record<string, number> = {};
   for (const q of plan.planning) {
-    const vN = variablesDuNouveau({ appel: q.appel, jour, liste });
+    /* Une ligne par cliente aussi pour le nouveau (5 décembre 2026), le nouveau en tête. */
+    const parLignes = o.modeles.planningParLignes ? lignesDuModele(lignesAVenir) : [];
+    const vN = parLignes.length > 0
+      ? variablesDuPlanningParLignes({ appel: q.appel, nombre: 'un nouveau rendez-vous', jour, lignes: parLignes })
+      : variablesDuNouveau({ appel: q.appel, jour, liste });
     const issue = await depose(sb, {
       id: idDuNouveau(jour, rdv!.id, q.staffId), branchId, jour, genre: 'nouveau', staffId: q.staffId, numero: q.numero,
-      modele: o.modeles.planning, composants: composantsDuCorps(vN), texteAuFil: texteDuPlanning(vN, DEVISE),
+      modele: parLignes.length > 0 ? nomDuModeleParLignes(o.modeles.planningParLignes, parLignes.length) : o.modeles.planning,
+      composants: composantsDuCorps(vN), texteAuFil: parLignes.length > 0 ? texteDuPlanningParLignes(vN, DEVISE) : texteDuPlanning(vN, DEVISE),
     }, { avance, salleOuverte, meta: o.meta });
     compte[issue] = (compte[issue] ?? 0) + 1;
   }
@@ -1114,6 +1157,7 @@ Deno.serve(async (req) => {
     planning: (Deno.env.get('WA_TEMPLATE_PLANNING_DU_JOUR') ?? '').trim(),
     accord: (Deno.env.get('WA_TEMPLATE_EQUIPE_PLUS_TARD') ?? '').trim(),
     arrivee: (Deno.env.get('WA_TEMPLATE_VENIR_PLUS_TARD') ?? '').trim(),
+    planningParLignes: (Deno.env.get('WA_TEMPLATE_PLANNING_PAR_LIGNES') ?? '').trim(),
   };
   const meta: Meta = { token: Deno.env.get('WA_TOKEN') ?? '', phoneId: Deno.env.get('WA_PHONE_ID') ?? '' };
 
@@ -1122,7 +1166,7 @@ Deno.serve(async (req) => {
     return json({
       fonction: 'equipe-du-matin', version: VERSION,
       secrets: {
-        WA_TEMPLATE_PLANNING_DU_JOUR: modeles.planning.length, WA_TEMPLATE_EQUIPE_PLUS_TARD: modeles.accord.length,
+        WA_TEMPLATE_PLANNING_DU_JOUR: modeles.planning.length, WA_TEMPLATE_PLANNING_PAR_LIGNES: modeles.planningParLignes.length, WA_TEMPLATE_EQUIPE_PLUS_TARD: modeles.accord.length,
         WA_TEMPLATE_VENIR_PLUS_TARD: modeles.arrivee.length, CLE_SERVICE: service.length, WA_TOKEN: meta.token.length, WA_PHONE_ID: meta.phoneId.length,
       },
     });

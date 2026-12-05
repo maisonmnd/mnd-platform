@@ -474,7 +474,7 @@ export const VOIX_DE_LA_MAISON: readonly Voix[] = [
   { id: 'site', nom: 'Le site : accusé, marraine', automatisations: ['accuse', 'parrainage', 'merci-marraine'], types: [], fonctions: ['demande-submit'], secrets: [], modeles: [], interrupteur: 'avec-son-modele' },
   { id: 'chat', nom: 'Chat du site', automatisations: [], types: [], fonctions: ['discussion'], secrets: [], modeles: [], interrupteur: 'chat', compteDit: 'ses réponses vivent dans les conversations' },
   /* L'équipe du matin (21 novembre 2026) : à l'équipe, pas aux clientes ; ses trois modèles nommés par leurs secrets. */
-  { id: 'equipe-du-matin', nom: 'L’équipe du matin', automatisations: ['equipe-du-matin'], types: [], fonctions: ['equipe-du-matin'], secrets: ['WA_TEMPLATE_PLANNING_DU_JOUR', 'WA_TEMPLATE_EQUIPE_PLUS_TARD', 'WA_TEMPLATE_VENIR_PLUS_TARD'], modeles: [], interrupteur: 'equipe-du-matin' },
+  { id: 'equipe-du-matin', nom: 'L’équipe du matin', automatisations: ['equipe-du-matin'], types: [], fonctions: ['equipe-du-matin'], secrets: ['WA_TEMPLATE_PLANNING_DU_JOUR', 'WA_TEMPLATE_PLANNING_PAR_LIGNES', 'WA_TEMPLATE_EQUIPE_PLUS_TARD', 'WA_TEMPLATE_VENIR_PLUS_TARD'], modeles: [], interrupteur: 'equipe-du-matin' },
   { id: 'centre', nom: 'Centre de commande', automatisations: [], types: [], fonctions: ['centre-de-commande'], secrets: [], modeles: [], interrupteur: 'centre', compteDit: 'ne parle pas aux clientes' },
 ];
 

@@ -249,6 +249,35 @@ export const variablesDeLArrivee = (o: { appel: string; jour: string; heure: num
 export const texteDeLArrivee = (v: readonly string[], pied: string): string =>
   `Bonjour ${v[0]}, aucun rendez-vous avant 11 h aujourd’hui, ${v[1]}. Vous pouvez venir à ${v[2]} au lieu de 8 h. Belle journée à vous.\n${pied}`;
 
+/* ── UNE LIGNE PAR CLIENTE (5 décembre 2026) ──────────────────────────────
+   « Je peux avoir l'annonce de chaque nouveau nom à la ligne avec ses
+   services ? » (Yéman). Une variable Meta ne porte aucun saut de ligne : la
+   ligne par rendez-vous vient du MODÈLE lui-même, qui en a autant que de
+   rendez-vous. Huit modèles, `<base>_1` à `<base>_8` (le secret
+   WA_TEMPLATE_PLANNING_PAR_LIGNES porte la base) :
+   « Bonjour {{1}}, votre planning à la Maison : {{2}} aujourd'hui, {{3}}.
+     (une ligne vide)
+     {{4}} … {{3+N}}
+     (une ligne vide)
+     Belle journée à vous. »
+   Au-delà de huit rendez-vous, la huitième ligne dit « et N autres au Trône ».
+   Sans le secret, ou sans le modèle du bon nombre, la journée part comme
+   avant, sur une ligne. */
+export const LIGNES_AU_PLUS = 8;
+/** Les lignes du modèle : toutes, ou les premières et « et N autres au Trône ». */
+export function lignesDuModele(lignes: readonly string[], auPlus: number = LIGNES_AU_PLUS): string[] {
+  const propres = lignes.map(variableDuModele).filter(Boolean);
+  if (propres.length <= auPlus) return propres;
+  const n = propres.length - (auPlus - 1);
+  return [...propres.slice(0, auPlus - 1), `et ${n} autre${n > 1 ? 's' : ''} au Trône`];
+}
+/** « planning_du_jour_lignes_3 » : le modèle qui a autant de lignes que de rendez-vous. */
+export const nomDuModeleParLignes = (base: string, n: number): string => `${base}_${n}`;
+export const variablesDuPlanningParLignes = (o: { appel: string; nombre: string; jour: string; lignes: readonly string[] }): string[] =>
+  [o.appel, o.nombre, jourDitDuMatin(o.jour), ...o.lignes].map(variableDuModele);
+export const texteDuPlanningParLignes = (v: readonly string[], pied: string): string =>
+  `Bonjour ${v[0]}, votre planning à la Maison : ${v[1]} aujourd’hui, ${v[2]}.\n\n${v.slice(3).join('\n')}\n\nBelle journée à vous.\n${pied}`;
+
 export const composantsDuCorps = (v: readonly string[]): unknown[] =>
   [{ type: 'body', parameters: v.map((text) => ({ type: 'text', text })) }];
 export const composantsDeLAccord = (v: readonly string[], jour: string): unknown[] => [
