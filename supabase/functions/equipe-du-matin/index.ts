@@ -48,7 +48,7 @@
 
 import { createClient } from 'npm:@supabase/supabase-js@2';
 
-const VERSION = '2026-12-02-a · un rendez-vous qui devient un rendez-vous du jour après 6 h part aussitôt à l’équipe, en tête des rendez-vous encore à venir (geste « nouveau », déclencheur 0270), et ferme la question de 9 h ou 10 h s’il est avant 11 h ; la journée dit enfin ses prestations (catalog_services) ; 2026-11-29-a · un lundi de décembre posé « Ouvert » reçoit sa journée ; 2026-11-21-a · la journée à l’équipe à 6 h, et « À 9 h » ou « À 10 h » à la direction quand rien n’est avant 11 h';
+const VERSION = '2026-12-05-a · la journée se lit : les mots en clair de chaque soin (« Lavage doux »), un tiret entre l’heure et la cliente, un « + » entre les soins, une barre entre les rendez-vous (« le staff ne comprend rien, tout est mélangé ») ; 2026-12-02-a · un rendez-vous qui devient un rendez-vous du jour après 6 h part aussitôt à l’équipe, en tête des rendez-vous encore à venir (geste « nouveau », déclencheur 0270), et ferme la question de 9 h ou 10 h s’il est avant 11 h ; la journée dit enfin ses prestations (catalog_services) ; 2026-11-29-a · un lundi de décembre posé « Ouvert » reçoit sa journée ; 2026-11-21-a · la journée à l’équipe à 6 h, et « À 9 h » ou « À 10 h » à la direction quand rien n’est avant 11 h';
 /** La devise de la Maison (DEVISE_COMPLETE, shared/identite) ; le banc la compare. */
 const DEVISE = 'mi nyɔ́ ɖɛkpɛ, votre beauté est déjà là';
 const CLE_DE_L_ETAT = 'mnd_equipe_du_matin';
@@ -205,26 +205,46 @@ export function nomCourtDuMatin(nom: unknown, prenom?: unknown): string {
 }
 
 export type LigneDuMatin = { minute: number | null; qui: string; prestations: readonly string[]; maitre?: string };
-/** « 8 h 30 Awa B., Reprise et Coiffure », puis la main quand ce n'est pas Team. */
+/* ── LE MOT DE CHAQUE SOIN, POUR L'ÉQUIPE (5 décembre 2026) ───────────────
+   « Le staff ne comprend rien, tout est mélangé, on ne voit ni l'ordre ni
+   les noms » (Yéman). La ligne disait les noms de marque du catalogue
+   (« KLƆKLƆ™ Essentiel · Le Souffle ») séparés d'un point médian, le même
+   signe qu'entre deux rendez-vous : rien ne se distinguait. Elle dit les
+   MOTS EN CLAIR de la prestation (« lavage doux », les mêmes que partout
+   depuis le 25 novembre, corrigeables au Catalogue), sinon la fin de son nom
+   (« Le Souffle »), la première lettre en majuscule. */
+export const motDeLaPrestation = (d: { name?: unknown; enClair?: unknown } | null | undefined): string => {
+  const clair = propreDuMatin(d?.enClair);
+  const nom = propreDuMatin(d?.name);
+  const court = nom.includes(' · ') ? nom.slice(nom.lastIndexOf(' · ') + 3).trim() : nom;
+  const mot = clair || court;
+  return mot ? mot.charAt(0).toLocaleUpperCase('fr') + mot.slice(1) : '';
+};
+/** « 8 h 30 · Awa B. : Reprise + Coiffure », puis la main quand ce n'est pas Team.
+    Le point médian sépare l'heure de la cliente, le « : » annonce les soins,
+    le « + » les sépare : l'ordre et les noms se lisent d'un coup d'œil. */
+export const ENTRE_LES_SOINS = ' + ';
 export function ligneDuRendezVous(l: LigneDuMatin): string {
   const heure = l.minute === null ? 'heure à revoir' : heureDuMatin(l.minute);
   const qui = propreDuMatin(l.qui) || 'une cliente';
   const quoi = l.prestations.map(propreDuMatin).filter(Boolean);
   const maitre = propreDuMatin(l.maitre);
-  const main = maitre && maitre !== MAITRE_QUI_NE_SE_DIT_PAS ? `, ${maitre}` : '';
-  return `${heure} ${qui}${quoi.length ? `, ${quoi.join(' et ')}` : ''}${main}`;
+  const main = maitre && maitre !== MAITRE_QUI_NE_SE_DIT_PAS ? ` (${maitre})` : '';
+  return `${heure} · ${qui}${quoi.length ? ` : ${quoi.join(ENTRE_LES_SOINS)}` : ''}${main}`;
 }
-/** Les lignes, séparées d'un point médian ; trop longues, « et N autres au Trône ». */
+/** Les lignes, séparées d'une barre ; trop longues, « et N autres au Trône ».
+    La barre, et non le point médian : lui sépare l'heure de la cliente. */
+export const ENTRE_LES_RENDEZ_VOUS = ' | ';
 export function listeDuJour(lignes: readonly string[], auPlus: number = LISTE_AU_PLUS): string {
-  const tout = lignes.join(' · ');
+  const tout = lignes.join(ENTRE_LES_RENDEZ_VOUS);
   if (tout.length <= auPlus) return tout;
   for (let k = lignes.length - 1; k >= 1; k -= 1) {
     const n = lignes.length - k;
-    const t = `${lignes.slice(0, k).join(' · ')} · et ${n} autre${n > 1 ? 's' : ''} au Trône`;
+    const t = `${lignes.slice(0, k).join(ENTRE_LES_RENDEZ_VOUS)}${ENTRE_LES_RENDEZ_VOUS}et ${n} autre${n > 1 ? 's' : ''} au Trône`;
     if (t.length <= auPlus) return t;
   }
   const n = lignes.length - 1;
-  const queue = n > 0 ? ` · et ${n} autre${n > 1 ? 's' : ''} au Trône` : '';
+  const queue = n > 0 ? `${ENTRE_LES_RENDEZ_VOUS}et ${n} autre${n > 1 ? 's' : ''} au Trône` : '';
   return `${lignes[0].slice(0, Math.max(0, auPlus - queue.length - 1))}…${queue}`;
 }
 
@@ -766,7 +786,8 @@ async function lignesDeLaJournee(sb: Sb, rdvs: readonly (RdvDuMatin & { id: stri
        prestation (l'heure et la cliente seules). */
     const { data, error } = await sb.from('catalog_services').select('id, data').in('id', idsPrestations.slice(i, i + 200));
     if (error) console.error('equipe-du-matin: prestations', error.message);
-    for (const l of (data ?? []) as { id: string; data: Record<string, unknown> }[]) prestations.set(l.id, String(l.data?.name ?? ''));
+    /* Les mots en clair du soin, pas son nom de marque (5 décembre 2026). */
+    for (const l of (data ?? []) as { id: string; data: Record<string, unknown> }[]) prestations.set(l.id, motDeLaPrestation(l.data));
   }
   return rdvs.map((r) => {
     const f = fiches.get(String(r.clientId ?? ''));

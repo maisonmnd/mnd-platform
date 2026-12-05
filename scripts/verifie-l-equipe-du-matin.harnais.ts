@@ -20,7 +20,7 @@ import {
   HEURES_PLUS_TARD, LIMITE_PAR_DEFAUT, LISTE_AU_PLUS, MOTIF_DU_MUR, TYPE_DE_L_EQUIPE_DU_MATIN,
   aVenirAvecLeNouveau, avecLaProposition, chargeDuBoutonDeLEquipe, composantsDeLAccord, confirmationDuChoix, estLHeureDuPassage, estOuverte,
   etatDuMatin, idDuMur, idDuNouveau, instantDeCotonou, jourDeCotonou, jourDitDuMatin, jugeLaReponse, jugeLeNouveau, laPropositionDe, ligneDuRendezVous,
-  lisLeBoutonDeLEquipe, listeDuJour, marqueLeNouveau, murDeLArrivee, nomCourtDuMatin, nomsDits, nouvelleProposition, numeroDuMatin, ouvertCeJour, ouvertureDuMatin,
+  lisLeBoutonDeLEquipe, listeDuJour, marqueLeNouveau, motDeLaPrestation, murDeLArrivee, nomCourtDuMatin, nomsDits, nouvelleProposition, numeroDuMatin, ouvertCeJour, ouvertureDuMatin,
   planDuMatin, premierAvant, questionFermeeParUnRendezVous, reglagesDuMatin, rendezVousDuJour, rienAvant, texteDeLAccord, texteDeLArrivee, texteDuPlanning,
   variableDuModele, variablesDeLAccord, variablesDeLArrivee, variablesDuNouveau, variablesDuPlanning,
   type MembreDuMatin, type PropositionDuMatin, type RdvDuMatin,
@@ -81,13 +81,15 @@ dit('B5 le premier avant 11 h', 'r1', premierAvant(duJour)?.id);
 dit('B6 une journee vide : rien avant 11 h', true, rienAvant([]));
 dit('B7 le nom court : prenom et initiale', ['Awa B.', 'Marie-Anne K.', 'Awa', 'Jo T.'],
   [nomCourtDuMatin('Awa Bossou'), nomCourtDuMatin('Marie-Anne Kpossou', 'Marie-Anne'), nomCourtDuMatin('Awa'), nomCourtDuMatin('Josiane Tossou', 'Jo')]);
-dit('B8 la ligne : l heure, la cliente, les prestations ; Team ne se dit pas',
-  '8 h 30 Awa B., Reprise et Coiffure', ligneDuRendezVous({ minute: 510, qui: 'Awa B.', prestations: ['Reprise', 'Coiffure'], maitre: 'Team' }));
-dit('B9 la ligne : une autre main se dit', '11 h Kossi A., Lavage, Expert', ligneDuRendezVous({ minute: 660, qui: 'Kossi A.', prestations: ['Lavage'], maitre: 'Expert' }));
-dit('B10 la liste courte, au point median', '9 h A. · 11 h B.', listeDuJour(['9 h A.', '11 h B.']));
+dit('B8 la ligne : l heure, la cliente, les soins au « + » ; Team ne se dit pas',
+  '8 h 30 · Awa B. : Reprise + Coiffure', ligneDuRendezVous({ minute: 510, qui: 'Awa B.', prestations: ['Reprise', 'Coiffure'], maitre: 'Team' }));
+dit('B8b le mot d un soin : ses mots en clair, sinon la fin de son nom, la majuscule posee', ['Lavage doux', 'Le Souffle', 'Rituel Sówà™', ''],
+  [motDeLaPrestation({ name: 'KLƆKLƆ™ Essentiel · Le Souffle', enClair: 'lavage doux' }), motDeLaPrestation({ name: 'KLƆKLƆ™ Essentiel · Le Souffle' }), motDeLaPrestation({ name: 'Rituel Sówà™', enClair: ' ' }), motDeLaPrestation(null)]);
+dit('B9 la ligne : une autre main se dit, entre parentheses', '11 h · Kossi A. : Lavage (Expert)', ligneDuRendezVous({ minute: 660, qui: 'Kossi A.', prestations: ['Lavage'], maitre: 'Expert' }));
+dit('B10 la liste courte, a la barre', '9 h A. | 11 h B.', listeDuJour(['9 h A.', '11 h B.']));
 const longues = Array.from({ length: 30 }, (_, i) => `${8 + (i % 10)} h Cliente numero ${i + 1}., Reprise et Coiffure longue`);
 const liste = listeDuJour(longues);
-dit('B11 la liste longue tient dans la variable, et dit le reste au Trone', [true, true], [liste.length <= LISTE_AU_PLUS, /· et \d+ autres au Trône$/.test(liste)]);
+dit('B11 la liste longue tient dans la variable, et dit le reste au Trone', [true, true], [liste.length <= LISTE_AU_PLUS, /\| et \d+ autres au Trône$/.test(liste)]);
 
 /* ── C. LES MODELES ─────────────────────────────────────────────────── */
 const vP = variablesDuPlanning({ appel: 'Gérard', nombre: 3, jour: J, liste: 'a\nb\tc     d' });
@@ -254,8 +256,8 @@ dit('G8 un nouveau absent de la journee : rien', [], aVenirAvecLeNouveau(journee
 dit('G9 la marque sur le seul nouveau', ['15 h Awa B. (nouveau)', '11 h Fifi K.'], marqueLeNouveau(['15 h Awa B.', '11 h Fifi K.']));
 const longueAvecNouveau = listeDuJour(marqueLeNouveau(longues));
 dit('G10 une journee trop longue garde le nouveau, en tete', [true, true], [longueAvecNouveau.startsWith(`${longues[0]} (nouveau)`), longueAvecNouveau.length <= LISTE_AU_PLUS]);
-const vN = variablesDuNouveau({ appel: 'Gérard', jour: J, liste: '15 h Awa B., Coiffure (nouveau) · 11 h Fifi K., Reprise' });
-dit('G11 le message, par le modele deja approuve', `Bonjour Gérard, votre planning à la Maison : un nouveau rendez-vous aujourd’hui, lundi 23 novembre 2026. Horaires : 15 h Awa B., Coiffure (nouveau) · 11 h Fifi K., Reprise. Belle journée à vous.\n${DEVISE_COMPLETE}`,
+const vN = variablesDuNouveau({ appel: 'Gérard', jour: J, liste: '15 h · Awa B. : Coiffure (nouveau) | 11 h · Fifi K. : Reprise' });
+dit('G11 le message, par le modele deja approuve', `Bonjour Gérard, votre planning à la Maison : un nouveau rendez-vous aujourd’hui, lundi 23 novembre 2026. Horaires : 15 h · Awa B. : Coiffure (nouveau) | 11 h · Fifi K. : Reprise. Belle journée à vous.\n${DEVISE_COMPLETE}`,
   texteDuPlanning(vN, DEVISE_COMPLETE));
 dit('G12 un depot par rendez-vous et par personne', 'equipe-nouveau-2026-11-23-nv-st-g', idDuNouveau(J, 'nv', 'st-g'));
 dit('G13 la question ouverte se ferme sur un rendez-vous avant 11 h, et le dit',

@@ -2,6 +2,15 @@
 
 État au 15 août 2026. À lire en premier dans une nouvelle session.
 
+## LA JOURNÉE DE L’ÉQUIPE SE LIT — 5 décembre 2026, CONSTRUIT (equipe-du-matin 2026-12-05-a ; aucun SQL, aucun secret, aucun nouveau modèle Meta)
+
+« Le staff vient de me dire qu’il ne comprend rien et que tout est mélangé. On ne voit pas l’ordre ni les noms » (Yéman, sur le planning WhatsApp de 6 h : « 10 h Awa B., KLƆKLƆ™ Essentiel · Le Souffle et SÍNSIN™ Signature · La Reprise Longue Durée · 11 h 30 … »). Deux causes : les noms de marque du catalogue, et le point médian qui séparait les rendez-vous ET vivait dans chaque nom.
+
+- **La ligne** (`equipe-du-matin-pur`, recopiée dans la fonction) : « 10 h · Awa B. : Lavage doux + Reprise des racines, longue tenue » — les MOTS EN CLAIR de chaque soin (`enClair`, les mêmes que partout, corrigeables au Catalogue, champ « En clair »), sinon la fin de son nom ; majuscule posée ; « : » avant les soins, « + » entre eux ; une autre main entre parenthèses. **Entre deux rendez-vous, une barre** « | » (`ENTRE_LES_RENDEZ_VOUS`), plus le point médian.
+- Le modèle Meta `planning_du_jour` ne change pas (une variable ne peut porter aucun saut de ligne : la journée reste sur une ligne). Le texte au fil du Trône suit.
+- **Pas fait, à proposer** : une vraie ligne par rendez-vous demande des modèles Meta à N lignes (un par nombre de rendez-vous, 1 à 8) à déposer et faire approuver ; non commencé.
+- Banc : `verifie-l-equipe-du-matin` 101/101, 40 pannes (--prouve). Typecheck 0.
+
 ## LA FACTURATION — 3 décembre 2026, EN LIGNE (Trône build 20261203201028 @ 414413860, gh-pages trone da23f1e39, 616/616 identiques au servi, publié 20:15Z par l’agent ; aucun SQL, aucune fonction, aucun secret ; pas encore vu à l’écran avec Yéman)
 
 « Refonds le module Factures & devis du Trône » (Yéman, un cahier en quatre parties), maquette https://claude.ai/artifact/K2Joa1e51Pjj1Mvdwt6niC, treize « oui » (F01 à F13, collection `decisions`), puis « construis ». « Factures & devis » devient **Facturation** (même chemin `/factures`, mêmes adresses `?id=`, `?onglet=`, `?nouveau=devis&client=&dossier=`, `?filtre=`).
