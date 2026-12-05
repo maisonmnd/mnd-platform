@@ -2,7 +2,7 @@
 
 État au 15 août 2026. À lire en premier dans une nouvelle session.
 
-## LA JOURNÉE DE L’ÉQUIPE SE LIT — 5 décembre 2026, CONSTRUIT (equipe-du-matin 2026-12-05-a ; aucun SQL, aucun secret, aucun nouveau modèle Meta)
+## LA JOURNÉE DE L’ÉQUIPE SE LIT — 5 décembre 2026, EN LIGNE (equipe-du-matin v15, 2026-12-05-a, servie 12:11Z @ a830e235c ; aucun SQL, aucun secret, aucun nouveau modèle Meta ; premier vrai passage à 6 h demain)
 
 « Le staff vient de me dire qu’il ne comprend rien et que tout est mélangé. On ne voit pas l’ordre ni les noms » (Yéman, sur le planning WhatsApp de 6 h : « 10 h Awa B., KLƆKLƆ™ Essentiel · Le Souffle et SÍNSIN™ Signature · La Reprise Longue Durée · 11 h 30 … »). Deux causes : les noms de marque du catalogue, et le point médian qui séparait les rendez-vous ET vivait dans chaque nom.
 
