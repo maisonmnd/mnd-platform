@@ -269,14 +269,19 @@ export function lignesDuModele(lignes: readonly string[], auPlus: number = LIGNE
   const propres = lignes.map(variableDuModele).filter(Boolean);
   if (propres.length <= auPlus) return propres;
   const n = propres.length - (auPlus - 1);
-  return [...propres.slice(0, auPlus - 1), `et ${n} autre${n > 1 ? 's' : ''} au Trône`];
+  /* La dernière ligne du modèle commence par « Rendez-vous 8 : » (le texte
+     fixe du modèle) : « Rendez-vous 8 : les 3 suivants, au Trône ». */
+  return [...propres.slice(0, auPlus - 1), `les ${n} suivant${n > 1 ? 's' : ''}, au Trône`];
 }
 /** « planning_du_jour_lignes_3 » : le modèle qui a autant de lignes que de rendez-vous. */
 export const nomDuModeleParLignes = (base: string, n: number): string => `${base}_${n}`;
 export const variablesDuPlanningParLignes = (o: { appel: string; nombre: string; jour: string; lignes: readonly string[] }): string[] =>
   [o.appel, o.nombre, jourDitDuMatin(o.jour), ...o.lignes].map(variableDuModele);
+/** Le corps approuvable chez Meta porte un texte fixe par ligne (« Rendez-vous
+    1 : {{4}} ») : sans lui, Meta refuse « trop de variables pour la longueur
+    du message ». Le texte au fil le recopie tel quel. */
 export const texteDuPlanningParLignes = (v: readonly string[], pied: string): string =>
-  `Bonjour ${v[0]}, votre planning à la Maison : ${v[1]} aujourd’hui, ${v[2]}.\n\n${v.slice(3).join('\n')}\n\nBelle journée à vous.\n${pied}`;
+  `Bonjour ${v[0]}, votre planning à la Maison : ${v[1]} aujourd’hui, ${v[2]}.\n\n${v.slice(3).map((l, i) => `Rendez-vous ${i + 1} : ${l}`).join('\n')}\n\nBelle journée à vous.\n${pied}`;
 
 export const composantsDuCorps = (v: readonly string[]): unknown[] =>
   [{ type: 'body', parameters: v.map((text) => ({ type: 'text', text })) }];

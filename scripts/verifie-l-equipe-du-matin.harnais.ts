@@ -98,13 +98,13 @@ dit('C2 le texte du planning, signe de la devise',
   `Bonjour Gérard, votre planning à la Maison : 3 rendez-vous aujourd’hui, lundi 23 novembre 2026. Horaires : a b c d. Belle journée à vous.\n${DEVISE_COMPLETE}`,
   texteDuPlanning(vP, DEVISE_COMPLETE));
 /* Une ligne par cliente (5 decembre 2026) : les modeles a N lignes. */
-dit('C2b les lignes du modele : toutes jusqu a huit, sinon sept et « et N autres au Trône »', [['a', 'b'], 8, 'et 3 autres au Trône', 'et 2 autres au Trône'],
+dit('C2b les lignes du modele : toutes jusqu a huit, sinon sept et « les N suivants, au Trône »', [['a', 'b'], 8, 'les 3 suivants, au Trône', 'les 2 suivants, au Trône'],
   [lignesDuModele(['a', ' b ', '']), lignesDuModele(Array.from({ length: 10 }, (_, i) => `l${i}`)).length, lignesDuModele(Array.from({ length: 10 }, (_, i) => `l${i}`))[7], lignesDuModele(Array.from({ length: 9 }, (_, i) => `l${i}`))[7]]);
 dit('C2c le nom du modele porte le nombre de lignes', 'planning_du_jour_lignes_3', nomDuModeleParLignes('planning_du_jour_lignes', 3));
 const vL = variablesDuPlanningParLignes({ appel: 'Gérard', nombre: '2 rendez-vous', jour: J, lignes: ['10 h · Awa B. : Lavage doux', '11 h · Fifi K. : Reprise'] });
 dit('C2d les variables par lignes : l appel, le nombre, le jour, puis une variable par ligne', ['Gérard', '2 rendez-vous', 'lundi 23 novembre 2026', '10 h · Awa B. : Lavage doux', '11 h · Fifi K. : Reprise'], vL);
-dit('C2e le texte par lignes, une ligne vide avant et apres la liste, signe de la devise',
-  `Bonjour Gérard, votre planning à la Maison : 2 rendez-vous aujourd’hui, lundi 23 novembre 2026.\n\n10 h · Awa B. : Lavage doux\n11 h · Fifi K. : Reprise\n\nBelle journée à vous.\n${DEVISE_COMPLETE}`,
+dit('C2e le texte par lignes : « Rendez-vous k : … » (le texte fixe du modele), une ligne vide avant et apres, signe de la devise',
+  `Bonjour Gérard, votre planning à la Maison : 2 rendez-vous aujourd’hui, lundi 23 novembre 2026.\n\nRendez-vous 1 : 10 h · Awa B. : Lavage doux\nRendez-vous 2 : 11 h · Fifi K. : Reprise\n\nBelle journée à vous.\n${DEVISE_COMPLETE}`,
   texteDuPlanningParLignes(vL, DEVISE_COMPLETE));
 const FNL = lis('supabase/functions/equipe-du-matin/index.ts');
 dit('C2f la fonction choisit le modele du bon nombre, et retombe sur la ligne unique sans le secret', [true, true, true, true], [
