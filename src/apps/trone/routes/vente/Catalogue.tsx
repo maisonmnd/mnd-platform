@@ -87,6 +87,8 @@ type SvcForm = {
   reserveFamilles: boolean;
   /** Réservée aux MND Kids (3 septembre 2026). */
   reserveEnfants: boolean;
+  /** Réservée aux têtes à locks (7 décembre 2026, le cheveu libre). */
+  reserveLocks: boolean;
   /** LE SEUIL DE VENUES (16 août) — « paraît dès la Nᵉ venue ». Vide = aucune
       condition. Il existait en données et commandait TOUS les écrans, sans
       jamais s'afficher ni se régler : une prestation disparue sans raison. */
@@ -122,7 +124,7 @@ type SvcForm = {
 const emptySvcForm = (categoryId: string, master: string, estForfait = false): SvcForm => ({
   id: null, categoryId, name: '', description: '', enClair: '', price: '', priceMode: 'fixe', palier: 'Fondation', durationMin: '60', sessions: 1, master,
   code: '', rate: '', tarifMode: '', includes: [], forfaitRemise: '', estForfait, floors: {}, durationMax: '', priceTo: '',
-  prixLong: {}, dureeLong: {}, tarifLong: {}, modele: 'fixe', bandIds: [], reserveFamilles: false, reserveEnfants: false, desVenue: '', gestes: [], privatise: false, maxTetes: '2',
+  prixLong: {}, dureeLong: {}, tarifLong: {}, modele: 'fixe', bandIds: [], reserveFamilles: false, reserveEnfants: false, reserveLocks: false, desVenue: '', gestes: [], privatise: false, maxTetes: '2',
   fiche: ficheVide(),
 });
 
@@ -699,6 +701,7 @@ export default function Catalogue() {
       bandIds: svc.bandIds ?? (svc.bandId ? [svc.bandId] : []),
       reserveFamilles: !!svc.reserveFamilles,
       reserveEnfants: !!svc.reserveEnfants,
+      reserveLocks: !!svc.reserveLocks,
       desVenue: svc.desVenue ? String(svc.desVenue) : '',
       privatise: !!svc.privatise,
       maxTetes: String(svc.privatise?.maxTetes ?? 2),
@@ -869,7 +872,8 @@ export default function Catalogue() {
         return svcForm.sessions > 1 ? `${h} · ${svcForm.sessions}×` : h;
       }
       case 'contient': return svcForm.includes.length ? String(svcForm.includes.length) : '—';
-      case 'tetes': return svcForm.reserveEnfants ? 'MND Kids'
+      case 'tetes': return svcForm.reserveEnfants ? (svcForm.reserveLocks ? 'MND Kids, locks' : 'MND Kids')
+        : svcForm.reserveLocks ? 'locks seulement'
         : svcForm.reserveFamilles ? 'familles'
         : svcForm.bandIds.length ? `${svcForm.bandIds.length} calibres` : 'toutes';
       case 'gestes': return svcForm.gestes.length ? String(svcForm.gestes.length) : '—';
@@ -984,6 +988,7 @@ export default function Catalogue() {
          modale RDV. */
       reserveFamilles: svcForm.reserveFamilles || undefined,
       reserveEnfants: svcForm.reserveEnfants || undefined,
+      reserveLocks: svcForm.reserveLocks || undefined,
       /* Le seuil de venues — vide ou 0 = aucune condition, et le champ
          DISPARAÎT de la fiche plutôt que d'y écrire un zéro trompeur. */
       desVenue: num(svcForm.desVenue) || undefined,
@@ -1658,6 +1663,7 @@ export default function Catalogue() {
                       {svc.desVenue ? `◈ Paraît dès la ${svc.desVenue}ᵉ venue, invisible avant, partout` : ''}
                       {svc.desVenue && (svc.reserveFamilles || svc.bandIds?.length) ? ' · ' : ''}
                       {svc.reserveEnfants ? '◈ MND Kids' : svc.reserveFamilles ? '◈ Réservée aux comptes famille' : ''}
+                      {svc.reserveLocks ? `${svc.reserveEnfants || svc.reserveFamilles ? ' · ' : ''}◈ Locks seulement` : ''}
                       {svc.reserveFamilles && svc.bandIds?.length ? ' · ' : ''}
                       {svc.bandIds?.length ? `◈ ${svc.bandIds.length} calibre${svc.bandIds.length > 1 ? 's' : ''} seulement` : ''}
                       {svc.fenetreApresVenue ? `${svc.desVenue || svc.reserveFamilles || svc.bandIds?.length ? ' · ' : ''}◈ Cliente : ${svc.fenetreApresVenue.deSemaines} à ${svc.fenetreApresVenue.aSemaines} semaines après la dernière venue` : ''}
@@ -2745,6 +2751,26 @@ export default function Catalogue() {
                 Une fiche <b>sans date de naissance</b> la voit quand même, signalée : c’est une
                 inconnue, pas une adulte, et lui refuser le tarif en silence coûterait plus cher
                 que la mention.
+              </div>
+            </Field>
+            {/* RÉSERVÉE AUX TÊTES À LOCKS (7 décembre 2026, le cheveu libre). La
+                catégorie décide d'abord : l'Atelier est pour les locks, le Studio
+                pour le cheveu libre, le plateau pour les deux. Ce drapeau sert au
+                plateau, dont certaines fiches ne parlent qu'aux locks. */}
+            <Field label="Réservée aux têtes à locks">
+              <button
+                type="button"
+                className="trv-minibtn"
+                style={svcForm.reserveLocks ? { background: 'var(--color-copper)', borderColor: 'var(--color-copper)', color: 'var(--color-ivoire)' } : undefined}
+                onClick={() => setSvcForm({ ...svcForm, reserveLocks: !svcForm.reserveLocks })}
+              >
+                {svcForm.reserveLocks ? 'Oui, locks seulement' : 'Non, sa catégorie décide'}
+              </button>
+              <div className="mnd-muted" style={{ fontSize: 11.5, marginTop: 6, lineHeight: 1.5 }}>
+                Une tête « cheveu libre » voit le Studio et le plateau, jamais l’Atelier. Posez
+                « locks seulement » sur une fiche du plateau qui ne parle qu’aux locks (essai de
+                calibre, Option Nuage, Post-Couleur) : elle lui sera retirée aussi. Une fiche qui
+                n’a rien dit de sa couronne voit tout.
               </div>
             </Field>
             {/* LES GESTES DE LA MAISON (15 août, décisions de Yéman) :

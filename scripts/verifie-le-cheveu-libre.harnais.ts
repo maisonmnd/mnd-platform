@@ -73,6 +73,13 @@ dit('B10 libre, mais rien que de l Atelier : tout plutot qu un ecran vide',
 dit('B11 combien de cote : trois pour le cheveu libre, zero sinon',
   [3, 0, 0], [masqueesParLeCheveu(SERVICES, CATS, 'libre'), masqueesParLeCheveu(SERVICES, CATS, 'locks'), masqueesParLeCheveu(SERVICES, CATS, 'inconnu')]);
 dit('B12 la liste rendue est une copie, jamais l originale', false, catalogueDuCheveu(SERVICES, CATS, 'locks') === SERVICES);
+/* « Resserre » (7 décembre, le soir) : une fiche du plateau peut se dire réservée aux locks. */
+const essaiDeCalibre = { id: 'essai', categoryId: 'plt-70', reserveLocks: true };
+dit('B13 une fiche du plateau reservee aux locks n est pas pour le cheveu libre', false, pourLeCheveuLibre(essaiDeCalibre, CATS));
+dit('B14 ... elle sort de la carte du cheveu libre et se compte de cote', [['manucure'], 1],
+  [ids(catalogueDuCheveu([sv('manucure', 'plt-70'), essaiDeCalibre], CATS, 'libre')), masqueesParLeCheveu([sv('manucure', 'plt-70'), essaiDeCalibre], CATS, 'libre')]);
+dit('B15 ... mais une tete a locks ou inconnue la voit', [2, 2],
+  [catalogueDuCheveu([sv('manucure', 'plt-70'), essaiDeCalibre], CATS, 'locks').length, catalogueDuCheveu([sv('manucure', 'plt-70'), essaiDeCalibre], CATS, 'inconnu').length]);
 
 /* ── C. LES BRANCHEMENTS : chaque écran qui liste passe par la règle ── */
 const racine = process.env.MND_RACINE ?? process.cwd();
@@ -83,6 +90,11 @@ const branche = (nom: string, rel: string, ...morceaux: string[]) => {
   dit(`C ${nom} (${rel})`, [], manque);
 };
 branche('la fiche cliente porte le champ', 'src/shared/clients.ts', "cheveu?: 'locks' | 'libre';");
+branche('la prestation porte le drapeau', 'src/shared/catalog.ts', "reserveLocks?: boolean;");
+branche('le Catalogue pose et lit le drapeau', 'src/apps/trone/routes/vente/Catalogue.tsx',
+  "reserveLocks: !!svc.reserveLocks,", "reserveLocks: svcForm.reserveLocks || undefined,", 'label="Réservée aux têtes à locks"', "'Oui, locks seulement'");
+branche('le reglage SQL deplace les tresses et pose le drapeau', 'supabase/reglage_cheveu_libre_tresses_dans_coiffer_20261207.sql',
+  "repli_catalog_services_20261207_cheveu_libre", "jsonb_build_object('categoryId', 'stu-a')", "where data->>'categoryId' = '4z5icbhka0'", "jsonb_build_object('reserveLocks', true)");
 branche('la fiche du Trone dit sa couronne', 'src/apps/trone/routes/clients/Customers.tsx',
   "import { CHEVEU_DIT, verdictCheveu } from '../../../../shared/cheveu-libre-pur';",
   "patch({ cheveu: client.cheveu === k ? undefined : k })", "{CHEVEU_DIT[k]}");

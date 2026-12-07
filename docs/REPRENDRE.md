@@ -2,7 +2,7 @@
 
 État au 15 août 2026. À lire en premier dans une nouvelle session.
 
-## LE CHEVEU LIBRE — 7 décembre 2026, EN LIGNE (Trône et Ma Couronne, build 20261207213449 @ 62009d615, gh-pages trone 4f4a9c2edbc3 616/616, couronne 871c15400d6e 318/318 ; aucun SQL, aucune fonction, aucun secret ; rien vu à l’écran avec Yéman)
+## LE CHEVEU LIBRE — 7 décembre 2026, EN LIGNE puis RESSERRÉ (resserrage : code et SQL confiés à la mise en ligne ; première version Trône et Ma Couronne build 20261207213449 @ 62009d615, gh-pages trone 4f4a9c2edbc3 616/616, couronne 871c15400d6e 318/318 ; aucun SQL, aucune fonction, aucun secret ; rien vu à l’écran avec Yéman)
 
 « Les clientes qui n’ont pas de locks, quand elles se connectent sur Ma Couronne, devraient juste voir des services du cheveu afro, pas de locks. Comment configurer ? » (Yéman). Rien n’existait : la régie de la Vitrine masque atelier par atelier, fiche par fiche (`vitrineMasques`), pas une règle.
 
@@ -10,7 +10,8 @@
 - **Où elle se dit** : fiche du Trône (bloc Couronne, deux puces « Porte des locks » / « Cheveu libre, sans locks », `patch`), Profil de Ma Couronne (« Votre couronne », segment), et le tunnel de réservation de Ma Couronne pose la question UNE fois quand la Maison ne sait pas (« Portez-vous des locks ? » / « … porte-t-elle des locks ? » pour une tête portée) : deux boutons, écrits sur la fiche.
 - **Où elle filtre** : la modale du rendez-vous du Trône (`_shared.tsx`, avec son encart et sa porte), le rendez-vous du foyer (tête par tête), le tunnel de Ma Couronne (encart + porte), les forfaits (`Compose`), la recommandation de l’accueil (`Tabs`). Les Kids et le cheveu se composent : cheveu d’abord, âge ensuite.
 - **Limite connue** : la section MND Kids est du plateau, donc une enfant sans locks voit aussi SÍNSIN™ Kids ou VÈKPÈ™ Kids (ce sont des soins de locks). Les masquer tiendrait à une catégorie « Kids locks » à part, ou à `vitrineMasques` sur sa fiche.
-- Banc `verifie-le-cheveu-libre` (A verdict, B règle, C onze branchements, D pas de tiret cadratin) ; anglais ajouté (`en-booking`, `en-tabs`).
+- **RESSERRÉ le soir même (« resserre, déplace les tresses dans COIFFER »)** : `Service.reserveLocks` (« Réservée aux têtes à locks », Catalogue › Qui peut la prendre) retire une fiche du plateau à une tête cheveu libre quelle que soit sa catégorie ; `pourLeCheveuLibre` le lit d’abord. Réglage `supabase/reglage_cheveu_libre_tresses_dans_coiffer_20261207.sql` (repli `repli_catalog_services_20261207_cheveu_libre`) : toutes les fiches de « Les tresses, par Hermine » (`4z5icbhka0`, masquée du site, laissée vide) passent dans COIFFER (`stu-a`, le Studio, visible) ; quinze fiches du plateau reçoivent `reserveLocks` (3 Post-Couleur, VÈKPÈ™ L’Essai, Option Nuage, Portes closes Création et Réparation, SÍNSIN™ Kids, Retouche Kids, VÈKPÈ™ Kids, Premières Venues, Kids Le Rituel, les 3 séances de L’INITIÉE). Le site public cuit le catalogue à la construction (`genere-revelateur`) : republier les sites après le SQL.
+- Banc `verifie-le-cheveu-libre` (A verdict, B règle dont le drapeau, C quatorze branchements dont le SQL, D pas de tiret cadratin) ; anglais ajouté (`en-booking`, `en-tabs`).
 
 ## LE FORFAIT DUO COURONNE COCON · KIDS — 7 décembre 2026, EN LIGNE (SQL passé 18:48Z par l’agent, 2 fiches rendues ; `supabase/catalogue_forfait_duo_couronne_cocon_kids_20261207.sql`, deux fiches, rejouable ; aucun code, aucune fonction, aucun secret)
 

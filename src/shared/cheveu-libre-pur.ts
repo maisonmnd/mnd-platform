@@ -56,8 +56,11 @@ export const verdictCheveu = (tete: TeteLue | undefined): VerdictCheveu => {
 type CatLue = Pick<CatalogCategory, 'id' | 'parentId' | 'maison'>;
 
 /** LA PRESTATION CONVIENT-ELLE AU CHEVEU LIBRE ? Tout ce qui n'est pas de
-    l'Atelier : le Studio, le plateau, l'Académie. Catégorie introuvable = oui. */
-export const pourLeCheveuLibre = (sv: { categoryId: string }, cats: readonly CatLue[]): boolean => {
+    l'Atelier : le Studio, le plateau, l'Académie. Catégorie introuvable = oui.
+    Sauf la fiche qui se dit elle-même réservée aux locks (`reserveLocks`, posé
+    au Catalogue) : le plateau en porte une quinzaine. */
+export const pourLeCheveuLibre = (sv: { categoryId: string; reserveLocks?: boolean }, cats: readonly CatLue[]): boolean => {
+  if (sv.reserveLocks) return false;
   const c = cats.find((x) => x.id === sv.categoryId);
   if (!c) return true;
   return mondeDeCat(c, cats) !== 'atelier';
@@ -66,7 +69,7 @@ export const pourLeCheveuLibre = (sv: { categoryId: string }, cats: readonly Cat
 /** LE CATALOGUE D'UNE TÊTE SANS LOCKS. Inconnue ou à locks : tout. Libre : le
     Studio et le plateau, sauf si la porte est ouverte (`tout`). Une liste qui
     se viderait rend tout : un écran vide a l'air cassé, pas incomplet. */
-export const catalogueDuCheveu = <T extends { categoryId: string }>(
+export const catalogueDuCheveu = <T extends { categoryId: string; reserveLocks?: boolean }>(
   services: readonly T[], cats: readonly CatLue[], verdict: VerdictCheveu, tout = false,
 ): T[] => {
   if (verdict !== 'libre' || tout) return [...services];
@@ -75,6 +78,6 @@ export const catalogueDuCheveu = <T extends { categoryId: string }>(
 };
 
 /** COMBIEN LA RÈGLE MET DE CÔTÉ, pour que l'écran puisse le dire. */
-export const masqueesParLeCheveu = <T extends { categoryId: string }>(
+export const masqueesParLeCheveu = <T extends { categoryId: string; reserveLocks?: boolean }>(
   services: readonly T[], cats: readonly CatLue[], verdict: VerdictCheveu,
 ): number => (verdict === 'libre' ? services.filter((s) => !pourLeCheveuLibre(s, cats)).length : 0);

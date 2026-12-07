@@ -292,6 +292,14 @@ export type Service = {
 
       Absent = ouverte à toutes. Le juge est `estProposable` (shared/pricing). */
   reserveEnfants?: boolean;
+  /** RÉSERVÉE AUX TÊTES À LOCKS — 7 décembre 2026 (le cheveu libre).
+      Le plateau technique se vend aux deux maisons, mais certaines de ses
+      fiches ne parlent qu'aux locks : l'essai de calibre, l'Option Nuage, les
+      Protocoles Post-Couleur, les Portes closes de la Création, les Kids de la
+      reprise et de la création, L'INITIÉE. Posé, le drapeau les retire à une
+      tête « cheveu libre » quelle que soit leur catégorie. Absent = la
+      catégorie seule décide (`pourLeCheveuLibre`, shared/cheveu-libre-pur). */
+  reserveLocks?: boolean;
   /** LE PRIX QU'ON BARRE — 4 septembre 2026.
 
       « J'aurais voulu que les parents voient qu'on les accompagne vraiment avec
