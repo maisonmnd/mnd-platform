@@ -2,6 +2,14 @@
 
 État au 15 août 2026. À lire en premier dans une nouvelle session.
 
+## LE FORFAIT DUO TRESSES · KIDS — 7 décembre 2026, SQL confié à la mise en ligne (`supabase/catalogue_forfait_duo_tresses_kids_20261207.sql`, deux fiches, rejouable ; aucun code, aucune fonction, aucun secret)
+
+« Crée-moi un forfait duo soin et tresses et shampoing et tresses, 2 visites dans le mois. Option : 1 séance shampoing tresse au besoin » (Yéman, pour deux enfants qui portent des Fulani Braids).
+
+- **Deux fiches** dans « Les tresses, par Hermine » (`4z5icbhka0`, catégorie masquée du site et de Ma Couronne, comme Fulani Braids · Kids ; le Trône, lui, montre les catégories masquées), `reserveEnfants` : la SÉANCE `sv-duo-shampoing-tresses-kids` (KLƆKLƆ™ Kids + Fulani Braids · Kids, le même jour : c’est l’option « au besoin ») et le FORFAIT `sv-forfait-duo-tresses-kids` (GBÌGBÌ™ Kids + Fulani Braids à l’ouverture, puis la séance à `afterWeeks: 2` : une SEULE ligne incluse pour la seconde visite, sinon le carnet aurait posé deux rendez-vous à la même heure, un par soin inclus).
+- **Prix à 0 = la composition aux prix de la cliente** (`forfaitPriceXof`, qui descend dans la séance incluse) : séance 15 000 F, forfait 30 000 F, les mèches à part. Prouvé contre le catalogue en ligne (essai jetable, pas de banc). Le soin, le délai et une remise se changent au Catalogue.
+- Le second rendez-vous se pose au carnet dès le premier (`_shared.tsx`, « Inclus au forfait · …, date à confirmer »), couvert, à 0 F.
+
 ## LA JOURNÉE DE L’ÉQUIPE SE LIT — 5 décembre 2026, EN LIGNE (equipe-du-matin v15, 2026-12-05-a, servie 12:11Z @ a830e235c ; aucun SQL, aucun secret, aucun nouveau modèle Meta ; premier vrai passage à 6 h demain)
 
 « Le staff vient de me dire qu’il ne comprend rien et que tout est mélangé. On ne voit pas l’ordre ni les noms » (Yéman, sur le planning WhatsApp de 6 h : « 10 h Awa B., KLƆKLƆ™ Essentiel · Le Souffle et SÍNSIN™ Signature · La Reprise Longue Durée · 11 h 30 … »). Deux causes : les noms de marque du catalogue, et le point médian qui séparait les rendez-vous ET vivait dans chaque nom.
