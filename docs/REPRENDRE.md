@@ -2,7 +2,7 @@
 
 État au 15 août 2026. À lire en premier dans une nouvelle session.
 
-## LE FORFAIT DUO COURONNE COCON · KIDS — 7 décembre 2026, SQL confié à la mise en ligne (`supabase/catalogue_forfait_duo_couronne_cocon_kids_20261207.sql`, deux fiches, rejouable ; aucun code, aucune fonction, aucun secret)
+## LE FORFAIT DUO COURONNE COCON · KIDS — 7 décembre 2026, EN LIGNE (SQL passé 18:48Z par l’agent, 2 fiches rendues ; `supabase/catalogue_forfait_duo_couronne_cocon_kids_20261207.sql`, deux fiches, rejouable ; aucun code, aucune fonction, aucun secret)
 
 « Crée-moi un forfait duo soin et tresses et shampoing et tresses, 2 visites dans le mois. Option : 1 séance shampoing tresse au besoin », puis « la coiffure Couronne Cocon » (Yéman, pour deux enfants). La tresse, c’est la coiffure protectrice des MND Kids (`sv-kids-couronne-cocon`), pas les Fulani Braids (première version, jamais passée).
 
