@@ -2,7 +2,7 @@
 
 État au 15 août 2026. À lire en premier dans une nouvelle session.
 
-## LE CHEVEU LIBRE — 7 décembre 2026, EN LIGNE puis RESSERRÉ (resserrage : code et SQL confiés à la mise en ligne ; première version Trône et Ma Couronne build 20261207213449 @ 62009d615, gh-pages trone 4f4a9c2edbc3 616/616, couronne 871c15400d6e 318/318 ; aucun SQL, aucune fonction, aucun secret ; rien vu à l’écran avec Yéman)
+## LE CHEVEU LIBRE — 7 décembre 2026, EN LIGNE, RESSERRÉ LE SOIR (SQL passé 21:58Z, repli 115 lignes ; cinq sites au build 20261207220024 @ 9d9ef9ce6 : Trône f0dd533973c5 616/616, Ma Couronne 767635228428 318/318, portail, Lokaa, site public 4776dea236d8 398/398 où les tresses portent stu-a ; COIFFER compte 7 fiches dont 2 actives, 4 archivées y étaient déjà ; première version 20261207213449 @ 62009d615, gh-pages trone 4f4a9c2edbc3 616/616, couronne 871c15400d6e 318/318 ; aucun SQL, aucune fonction, aucun secret ; rien vu à l’écran avec Yéman)
 
 « Les clientes qui n’ont pas de locks, quand elles se connectent sur Ma Couronne, devraient juste voir des services du cheveu afro, pas de locks. Comment configurer ? » (Yéman). Rien n’existait : la régie de la Vitrine masque atelier par atelier, fiche par fiche (`vitrineMasques`), pas une règle.
 

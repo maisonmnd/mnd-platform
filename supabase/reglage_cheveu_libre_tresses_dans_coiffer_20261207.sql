@@ -25,6 +25,8 @@
 -- ── Le repli ──────────────────────────────────────────────────────────
 create table if not exists public.repli_catalog_services_20261207_cheveu_libre as
   select * from public.catalog_services;
+-- La RLS, comme sur tout repli (oubliée au premier passage du 7 déc. 21:58Z, posée au second : le fichier est rejouable).
+alter table public.repli_catalog_services_20261207_cheveu_libre enable row level security;
 
 -- ── 1. Les tresses dans COIFFER ───────────────────────────────────────
 update public.catalog_services
