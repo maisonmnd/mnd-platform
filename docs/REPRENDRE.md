@@ -2,13 +2,13 @@
 
 État au 15 août 2026. À lire en premier dans une nouvelle session.
 
-## LE FORFAIT DUO TRESSES · KIDS — 7 décembre 2026, SQL confié à la mise en ligne (`supabase/catalogue_forfait_duo_tresses_kids_20261207.sql`, deux fiches, rejouable ; aucun code, aucune fonction, aucun secret)
+## LE FORFAIT DUO COURONNE COCON · KIDS — 7 décembre 2026, SQL confié à la mise en ligne (`supabase/catalogue_forfait_duo_couronne_cocon_kids_20261207.sql`, deux fiches, rejouable ; aucun code, aucune fonction, aucun secret)
 
-« Crée-moi un forfait duo soin et tresses et shampoing et tresses, 2 visites dans le mois. Option : 1 séance shampoing tresse au besoin » (Yéman, pour deux enfants qui portent des Fulani Braids).
+« Crée-moi un forfait duo soin et tresses et shampoing et tresses, 2 visites dans le mois. Option : 1 séance shampoing tresse au besoin », puis « la coiffure Couronne Cocon » (Yéman, pour deux enfants). La tresse, c’est la coiffure protectrice des MND Kids (`sv-kids-couronne-cocon`), pas les Fulani Braids (première version, jamais passée).
 
-- **Deux fiches** dans « Les tresses, par Hermine » (`4z5icbhka0`, catégorie masquée du site et de Ma Couronne, comme Fulani Braids · Kids ; le Trône, lui, montre les catégories masquées), `reserveEnfants` : la SÉANCE `sv-duo-shampoing-tresses-kids` (KLƆKLƆ™ Kids + Fulani Braids · Kids, le même jour : c’est l’option « au besoin ») et le FORFAIT `sv-forfait-duo-tresses-kids` (GBÌGBÌ™ Kids + Fulani Braids à l’ouverture, puis la séance à `afterWeeks: 2` : une SEULE ligne incluse pour la seconde visite, sinon le carnet aurait posé deux rendez-vous à la même heure, un par soin inclus).
-- **Prix à 0 = la composition aux prix de la cliente** (`forfaitPriceXof`, qui descend dans la séance incluse) : séance 15 000 F, forfait 30 000 F, les mèches à part. Prouvé contre le catalogue en ligne (essai jetable, pas de banc). Le soin, le délai et une remise se changent au Catalogue.
-- Le second rendez-vous se pose au carnet dès le premier (`_shared.tsx`, « Inclus au forfait · …, date à confirmer »), couvert, à 0 F.
+- **Deux fiches** dans MND Kids, `reserveEnfants` : la SÉANCE `sv-duo-shampoing-cocon-kids` (KLƆKLƆ™ Kids + Couronne Cocon, le même jour : c’est l’option « au besoin ») et le FORFAIT `sv-forfait-duo-cocon-kids` (GBÌGBÌ™ Kids + Couronne Cocon à l’ouverture, puis la séance à `afterWeeks: 2` : une SEULE ligne incluse pour la seconde visite, sinon le carnet aurait posé deux rendez-vous à la même heure, un par soin inclus).
+- **Prix à 0 = la composition aux prix de la cliente** (`forfaitPriceXof`, qui descend dans la séance incluse). La Couronne Cocon est à 0 F au catalogue (offerte avec le Rituel Sówà™) : tant qu’elle y reste, séance 5 000 F et forfait 10 000 F, les soins seuls ; prouvé contre le catalogue en ligne (essai jetable, pas de banc). Yéman pose le prix de la coiffure ou un prix ferme au Catalogue ; le soin et le délai s’y changent aussi.
+- Le second rendez-vous se pose au carnet dès le premier (`_shared.tsx`, « Inclus au forfait · …, date à confirmer »), couvert, à 0 F. La catégorie MND Kids est visible du site et de Ma Couronne : les deux fiches le sont donc aussi, pour les têtes d’enfant.
 
 ## LA JOURNÉE DE L’ÉQUIPE SE LIT — 5 décembre 2026, EN LIGNE (equipe-du-matin v15, 2026-12-05-a, servie 12:11Z @ a830e235c ; aucun SQL, aucun secret, aucun nouveau modèle Meta ; premier vrai passage à 6 h demain)
 
