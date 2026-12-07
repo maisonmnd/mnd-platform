@@ -35,6 +35,7 @@ import { serieDesComptages } from '../../shared/comptages';
 import { CourbeDesJauges, CourbeDeLaPousse } from '../../ds/courbes';
 import { derniereCouleur, ouvertureDuProgramme, suivreLeProtocole, useProtocoles, protocoleNatif, etapesPourLaTete, MOT_DE_L_ETAT } from '../../shared/protocoles';
 import { ageDe, tetesPortees, statutFidelite, type StatutFidelite } from '../../shared/accounts';
+import { catalogueDuCheveu, verdictCheveu, type Cheveu } from '../../shared/cheveu-libre-pur';
 import { corrigerNaissance, declarationsDe, rattacherEnfant, nomPropose, useEnfantsDeclares } from '../../shared/enfants';
 import { invoiceTotal, invoicesStore, useInvoices, type Invoice, type InvoiceLine } from '../../shared/finance';
 import { apresLeGeste, attendElle, boutonDuGeste, gesteDeLaCliente, motPourElle, visiblePourElle, type GesteDeLaCliente } from '../../shared/devis-de-la-cliente-pur';
@@ -557,7 +558,9 @@ export function HomeTab({
        entrait dans le tunnel APRÈS l'unique garde de l'étape 2. */
     const venuesTete = venuesHonorees(clientAppts, client.id);
     const derniereVenue = derniereVenueAvant(clientAppts, client.id, '9999-12-31');
-    const offre = servicesVisibles.filter((s) => estProposable(s, pricing, venuesTete, !!client?.familyId, 'inconnu',
+    /* ET SA COURONNE (7 décembre 2026) : l'accueil ne recommande pas un soin
+       de locks à une tête qui n'en porte pas. */
+    const offre = catalogueDuCheveu(servicesVisibles, cats, verdictCheveu(client)).filter((s) => estProposable(s, pricing, venuesTete, !!client?.familyId, 'inconnu',
       { derniereVenue, aujourdhui: todayIso() }));
     return recoPourEnvie(client, client.envie, {
       offre,
@@ -1889,6 +1892,9 @@ export function ProfilTab({ toast, entrees }: {
   const [phone, setPhone] = useState(client?.phone ?? '');
   const [city, setCity] = useState(client?.city ?? '');
   const [birthday, setBirthday] = useState(client?.birthday ?? '');
+  /* SA COURONNE (7 décembre 2026) : des locks, ou le cheveu libre. Elle le dit
+     ici ; sans mot, la Maison ne retire rien de la carte. */
+  const [cheveu, setCheveu] = useState<Cheveu | ''>(client?.cheveu ?? '');
 
   /* LA FICHE PEUT ARRIVER APRÈS L'ÉCRAN — synchronisation en cours, adoption,
      première visite. L'amorce `useState` ne se rejoue pas : le formulaire
@@ -1900,6 +1906,7 @@ export function ProfilTab({ toast, entrees }: {
     setPhone(client.phone ?? '');
     setCity(client.city ?? '');
     setBirthday(client.birthday ?? '');
+    setCheveu(client.cheveu ?? '');
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [client?.id]);
 
@@ -1942,7 +1949,7 @@ export function ProfilTab({ toast, entrees }: {
     clientsStore.set((prev) =>
       prev.map((c) =>
         c.id === clientId
-          ? { ...c, name: n, phone: phone.trim(), city: city.trim(), birthday: birthday || undefined }
+          ? { ...c, name: n, phone: phone.trim(), city: city.trim(), birthday: birthday || undefined, cheveu: cheveu || undefined }
           : c
       )
     );
@@ -2119,6 +2126,30 @@ export function ProfilTab({ toast, entrees }: {
           />
           {birthday && <span className="mc-profield__read">{birthdayLabel(birthday)}</span>}
         </label>
+        {/* SA COURONNE (7 décembre 2026) : sans locks, la carte ne montre que
+            le Studio et le plateau ; les soins des locks se taisent. */}
+        <div className="mc-profield">
+          <span>{t('Votre couronne')}</span>
+          <div className="mc-seg" role="radiogroup" aria-label={t('Votre couronne')}>
+            {(['locks', 'libre'] as const).map((k) => (
+              <button
+                key={k}
+                type="button"
+                role="radio"
+                aria-checked={cheveu === k}
+                className={`mc-seg__opt ${cheveu === k ? 'is-on' : ''}`}
+                onClick={() => setCheveu(cheveu === k ? '' : k)}
+              >
+                {k === 'locks' ? t('Des locks') : t('Cheveu libre')}
+              </button>
+            ))}
+          </div>
+          <span className="mc-profield__read">
+            {cheveu === 'libre'
+              ? t('La carte ne vous montre que les soins du cheveu libre. Elle s’ouvre en entier d’un mot, à la réservation.')
+              : cheveu === 'locks' ? t('Toute la carte de la Maison vous est ouverte.') : t('Rien dit : toute la carte vous est ouverte.')}
+          </span>
+        </div>
         <button className="mc-cta mc-cta--outline" style={{ marginTop: 18 }} onClick={save}>{t('Enregistrer')}</button>
       </div>
 

@@ -79,6 +79,13 @@ export const EN_BOOKING: Record<string, string> = {
   'Vous voyez la carte MND Kids.': 'You are viewing the MND Kids menu.',
   'Revenir à MND Kids': 'Back to MND Kids',
   'Voir toute la carte': 'See the full menu',
+  // Sa couronne : des locks, ou le cheveu libre (7 décembre 2026).
+  'Portez-vous des locks ?': 'Do you wear locs?',
+  '{prenom} porte-t-elle des locks ?': 'Does {prenom} wear locs?',
+  'Oui, des locks': 'Yes, locs',
+  'Non, cheveu libre': 'No, loose hair',
+  'Vous voyez la carte du cheveu libre, sans les soins des locks.': 'You are viewing the loose-hair menu, without the locs treatments.',
+  'Revenir au cheveu libre': 'Back to loose hair',
   'LE PLATEAU TECHNIQUE · commun aux deux maisons': 'THE TECHNICAL FLOOR · shared by both houses',
   'à la Maison': 'at the Maison',
   'Série · {n} séances · prix unique': 'Series · {n} sessions · one price',

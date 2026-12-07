@@ -372,6 +372,15 @@ export type Client = {
       DURÉE du créneau — jamais au prix : une cliente ne peut pas s'auto-tarifer.
       Le comptage de la Maison, quand il arrive, l'emporte sans discussion. */
   lockCountDeclare?: number;
+  /** SA COURONNE : DES LOCKS, OU LE CHEVEU LIBRE — 7 décembre 2026.
+      « Les clientes qui n'ont pas de locks, quand elles se connectent sur Ma
+      Couronne, devraient juste voir des services du cheveu afro, pas de
+      locks » (Yéman). Dit par la Maison sur la fiche, ou par la cliente
+      elle-même (Ma Couronne, Profil et tunnel de réservation). ABSENT = la
+      Maison ne sait pas, et un inconnu ne restreint rien ; les locks comptées
+      ou déclarées disent alors « locks » d'elles-mêmes. Le juge est
+      `verdictCheveu` (shared/cheveu-libre-pur). */
+  cheveu?: 'locks' | 'libre';
   /** ── LA MARGE DE CALIBRE — 1er septembre 2026 ──────────────────
       « Une marge de 10 locks que je peux appliquer ou non sur la fiche des
       clientes pour qu'elles ne paient pas le prix supérieur » (Yéman).

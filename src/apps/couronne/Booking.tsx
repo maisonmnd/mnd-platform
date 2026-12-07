@@ -27,6 +27,7 @@ import { uid, useStore } from '../../shared/store';
 import { vitrineConfigStore } from '../../shared/bridges';
 import { clientsStore, useClients, useFamilies, usePersonas, remiseFamillePct, remiseFamillePourTetes } from '../../shared/clients';
 import { ageDe, estKids, tetesPortees } from '../../shared/accounts';
+import { catalogueDuCheveu, masqueesParLeCheveu, verdictCheveu, type Cheveu } from '../../shared/cheveu-libre-pur';
 import { catalogueDeLaTete, masqueesParLAge } from '../../shared/kids';
 import { ENVIES, QUIZ_POOL, envieLabel, type ElanKey, type EnvieKey } from '../../shared/quiz';
 import { recoPourEnvie, type RecoContexte } from '../../shared/reco';
@@ -568,8 +569,19 @@ export default function Booking({ prefill, onClose, toast, onVoirRdv }: Props) {
   const derniereVenueTete = cible ? derniereVenueAvant(appts, cible.id, jourDeLaVenue ?? '9999-12-31') : null;
   const offrables = services.filter((s) => estProposable(s, pricing, venuesTete, !!familleDeLaTete, verdictKids,
     { derniereVenue: derniereVenueTete, dateRdv: jourDeLaVenue, aujourdhui: todayIso() }));
-  const offre = catalogueDeLaTete(offrables, verdictKids, toutLeCatalogue);
+  /* SA COURONNE — 7 décembre 2026. « Les clientes qui n'ont pas de locks
+     devraient juste voir des services du cheveu afro, pas de locks » (Yéman).
+     La tête servie dit si elle porte des locks ; sans locks, l'Atelier se
+     tait et il reste le Studio et le plateau. Rien dit = rien retiré, et la
+     question se pose ici même, une fois (`laQuestionDuCheveu`). */
+  const verdictCheveuServie = verdictCheveu(cible ?? undefined);
+  const offre = catalogueDeLaTete(catalogueDuCheveu(offrables, tousCats, verdictCheveuServie, toutLeCatalogue), verdictKids, toutLeCatalogue);
   const misesDeCote = masqueesParLAge(offrables, verdictKids);
+  const misesDeCoteCheveu = masqueesParLeCheveu(offrables, tousCats, verdictCheveuServie);
+  const ditSaCouronne = (k: Cheveu) => {
+    if (!cible) return;
+    clientsStore.set((prev) => prev.map((c) => (c.id === cible.id ? { ...c, cheveu: k } : c)));
+  };
   const ageServie = ageDe((beneficiaire ?? client ?? undefined)?.birthday, todayIso());
 
   /* Catégories réservables : au moins une prestation visible. */
@@ -1806,6 +1818,32 @@ export default function Booking({ prefill, onClose, toast, onVoirRdv }: Props) {
                   </span>
                   <button type="button" onClick={() => setToutLeCatalogue((v) => !v)}>
                     {toutLeCatalogue ? t('Revenir à MND Kids') : t('Voir toute la carte')}
+                  </button>
+                </div>
+              )}
+              {/* LA QUESTION DU CHEVEU, UNE FOIS (7 décembre 2026) : la Maison
+                  ne sait pas encore si cette tête porte des locks. Deux mots, et
+                  la carte se range d'elle-même. */}
+              {verdictCheveuServie === 'inconnu' && (
+                <div className="mc-kidsporte">
+                  <span>{beneficiaire ? t('{prenom} porte-t-elle des locks ?', { prenom: prenomDUsage(beneficiaire) }) : t('Portez-vous des locks ?')}</span>
+                  <span style={{ display: 'flex', gap: 6 }}>
+                    <button type="button" onClick={() => ditSaCouronne('locks')}>{t('Oui, des locks')}</button>
+                    <button type="button" onClick={() => ditSaCouronne('libre')}>{t('Non, cheveu libre')}</button>
+                  </span>
+                </div>
+              )}
+              {/* LE CHEVEU LIBRE SE NOMME, LUI AUSSI : l'Atelier des locks est de
+                  côté, et la carte entière s'ouvre d'un mot. */}
+              {verdictCheveuServie === 'libre' && misesDeCoteCheveu > 0 && (
+                <div className="mc-kidsporte">
+                  <span>
+                    {toutLeCatalogue
+                      ? t('Toute la carte de la Maison est ouverte.')
+                      : t('Vous voyez la carte du cheveu libre, sans les soins des locks.')}
+                  </span>
+                  <button type="button" onClick={() => setToutLeCatalogue((v) => !v)}>
+                    {toutLeCatalogue ? t('Revenir au cheveu libre') : t('Voir toute la carte')}
                   </button>
                 </div>
               )}

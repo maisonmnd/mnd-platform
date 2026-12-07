@@ -339,6 +339,12 @@ export const EN_TABS: Record<string, string> = {
   'Téléphone': 'Phone',
   'Ville': 'City',
   'Date de naissance': 'Date of birth',
+  // Sa couronne : des locks, ou le cheveu libre (7 décembre 2026).
+  'Des locks': 'Locs',
+  'Cheveu libre': 'Loose hair',
+  'La carte ne vous montre que les soins du cheveu libre. Elle s’ouvre en entier d’un mot, à la réservation.': 'The menu shows you only the loose-hair treatments. It opens in full with one tap, when booking.',
+  'Toute la carte de la Maison vous est ouverte.': 'The Maison’s full menu is open to you.',
+  'Rien dit : toute la carte vous est ouverte.': 'Nothing said: the full menu is open to you.',
   'Calibre': 'Calibre',
   'À compter à la Maison': 'To be counted at the Maison',
   'Fourchette du modèle': 'Model range',

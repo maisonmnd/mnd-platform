@@ -37,6 +37,7 @@ import { ageDe, estKids, AGE_MND_KIDS } from '../../../../shared/accounts';
 import { jourAn, jourCourtAn, jourEnLettres, momentDuSalon } from '../../../../shared/calendrier';
 import { ChampDeDate } from '../../../../ds/dates';
 import { catalogueDeLaTete, masqueesParLAge, compositionDuForfait, gainDuForfait, detailDuForfait, pourQui } from '../../../../shared/kids';
+import { catalogueDuCheveu, masqueesParLeCheveu, verdictCheveu } from '../../../../shared/cheveu-libre-pur';
 import { useSubscribers, usePlans, activeSubscriberOf, contratPourLaDate, coveredRemaining, inclusVendus, useStaff, ordonneEquipe, type StaffMember } from '../equipe/data';
 import { avertissementDeLaGrille, avertissementDuPlanning } from '../../../../shared/rh-pur';
 import { usePlanning } from '../../../../shared/rh';
@@ -2366,6 +2367,9 @@ function RdvModalCorps({
   const teteDuRdv = clients.find((c) => c.id === clientId);
   const verdictKids = estKids(teteDuRdv, todayISO());
   const ageDuRdv = ageDe(teteDuRdv?.birthday, todayISO());
+  /* SA COURONNE (7 décembre 2026) : une tête sans locks ne voit que le Studio
+     et le plateau ; l'Atelier se tait. La même porte que les Kids l'ouvre. */
+  const verdictCheveuDuRdv = verdictCheveu(teteDuRdv);
   /* LA PORTE DE LA SECTION ENFANTS — par rendez-vous, jamais retenue.
      Retenir le choix ferait qu'un jour on poserait un rituel d'adulte à un
      enfant sans même savoir que la garde avait été levée la semaine passée. */
@@ -2578,9 +2582,10 @@ function RdvModalCorps({
 
      La règle se lit désormais dans les deux sens : l'adulte ne voit pas les
      Kids, l'enfant ne voit qu'eux. Un âge inconnu ne restreint rien. */
-  const proposables = catalogueDeLaTete(ouvertes, verdictKids, toutLeCatalogue);
+  const proposables = catalogueDeLaTete(catalogueDuCheveu(ouvertes, cats, verdictCheveuDuRdv, toutLeCatalogue), verdictKids, toutLeCatalogue);
   /* CE QUE LA RÈGLE MET DE CÔTÉ — pour que l'écran le dise en clair. */
   const misesDeCote = masqueesParLAge(ouvertes, verdictKids);
+  const misesDeCoteCheveu = masqueesParLeCheveu(ouvertes, cats, verdictCheveuDuRdv);
   /* GROUPÉES PAR ATELIER. 148 prestations à la file, on ne retrouve rien : il
      faut lire toute la liste pour choisir un resserrage. Les regrouper sous le
      nom de leur atelier rend la recherche visuelle immédiate — c'est déjà comme
@@ -5155,6 +5160,35 @@ function RdvModalCorps({
                   onClick={() => setToutLeCatalogue((v) => !v)}
                 >
                   {toutLeCatalogue ? 'Revenir à MND Kids' : 'Voir tout le catalogue'}
+                </button>
+              </div>
+            )}
+            {/* LE CHEVEU LIBRE SE NOMME AUSSI (7 décembre 2026) : l'Atelier des
+                locks est de côté, et la porte s'ouvre d'un clic. */}
+            {verdictCheveuDuRdv === 'libre' && misesDeCoteCheveu > 0 && (
+              <div
+                style={{
+                  display: 'flex', alignItems: 'baseline', gap: 10, flexWrap: 'wrap',
+                  padding: '10px 12px', marginBottom: 8, borderRadius: 3,
+                  border: '1px solid var(--copper-300)', background: 'var(--copper-50)',
+                }}
+              >
+                <span style={{ fontSize: 12.5, color: 'var(--ink)', flex: 1, minWidth: 200 }}>
+                  {toutLeCatalogue ? (
+                    <>Toute la Maison est ouverte. {teteDuRdv?.name.split(' ')[0]} est lue cheveu libre, sans locks :
+                      vérifiez que le rituel choisi lui convient.</>
+                  ) : (
+                    <>Menu du cheveu libre : {teteDuRdv?.name.split(' ')[0]} ne porte pas de locks, l’Atelier se tait.
+                      {' '}{misesDeCoteCheveu} prestation{misesDeCoteCheveu > 1 ? 's' : ''} de locks de côté.
+                      {' '}Si c’est faux, dites-le sur sa fiche (Porte des locks).</>
+                  )}
+                </span>
+                <button
+                  type="button"
+                  className="trv-minibtn"
+                  onClick={() => setToutLeCatalogue((v) => !v)}
+                >
+                  {toutLeCatalogue ? 'Revenir au cheveu libre' : 'Voir tout le catalogue'}
                 </button>
               </div>
             )}

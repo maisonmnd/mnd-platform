@@ -19,6 +19,7 @@ import {
 import { pushNotifyStaff } from '../../shared/push';
 import { uid } from '../../shared/store';
 import { estKids } from '../../shared/accounts';
+import { catalogueDuCheveu, verdictCheveu } from '../../shared/cheveu-libre-pur';
 import { useAppointments, venuesHonorees } from '../../shared/agenda';
 import { derniereVenueAvant } from '../../shared/catalogue-pur';
 import { useFamilies } from '../../shared/clients';
@@ -163,11 +164,14 @@ export default function Compose({ onClose, toast, onReserver }: Props) {
      à une ADULTE, pour sa propre tête, à 150 000 F. La porte des Kids ne
      s'applique qu'à ce qui la porte, mais elle s'applique partout. */
   const verdictKids = estKids(client ?? undefined, new Date().toISOString().slice(0, 10));
+  /* ET SA COURONNE (7 décembre 2026) : les forfaits de l'Atelier ne se
+     proposent pas à une tête sans locks. */
+  const verdictCheveuDeLaTete = verdictCheveu(client ?? undefined);
   const forfaits = useMemo(
-    () => services.filter((s) => !!s.includes?.length && !s.hidePrice
+    () => catalogueDuCheveu(services, tousCats, verdictCheveuDeLaTete).filter((s) => !!s.includes?.length && !s.hidePrice
       && estProposable(s, pricing, venues, aFamille, verdictKids,
         { derniereVenue, aujourdhui: new Date().toISOString().slice(0, 10) })),
-    [services, pricing, venues, aFamille, verdictKids, derniereVenue],
+    [services, tousCats, verdictCheveuDeLaTete, pricing, venues, aFamille, verdictKids, derniereVenue],
   );
   /* Ce qu'un forfait contient, en clair. Une ligne « au choix dans l'atelier »
      se nomme par l'atelier ; un produit, par la Gamme. Une prestation que la

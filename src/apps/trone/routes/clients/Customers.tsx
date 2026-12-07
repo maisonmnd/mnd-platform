@@ -27,6 +27,7 @@ import {
   enAttente, nomPropose, refuserEnfant, useEnfantsDeclares, validerEnfant, type EnfantDeclare,
 } from '../../../../shared/enfants';
 import { ageDe, estMineur, tetesPortees } from '../../../../shared/accounts';
+import { CHEVEU_DIT, verdictCheveu } from '../../../../shared/cheveu-libre-pur';
 import { SIGNAL_NOMS, litObservation, type SignalCle } from '../../../../shared/persona';
 import { aiEnabled, suggestClient } from '../../../../shared/ai';
 import { filStore, useFil, nouveauMessage, canalCliente, notesDeLaCliente, dernierComptage, totalDuComptage, comptageEnClair } from '../../../../shared/fil';
@@ -3932,6 +3933,30 @@ function Customer360({
             ) : (
               <div className="trc-crown__meta">Locks à compter, sans eux, les prix s’annoncent « dès ».</div>
             )}
+            {/* SA COURONNE : DES LOCKS, OU LE CHEVEU LIBRE — 7 décembre 2026.
+                Une tête sans locks ne voit que le Studio et le plateau, sur Ma
+                Couronne comme au comptoir ; l'Atelier se tait. Rien dit = rien
+                retiré. Le choix se lit en clair pour que la fiche se relise. */}
+            <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap', alignItems: 'center', marginTop: 9 }}>
+              {(['locks', 'libre'] as const).map((k) => (
+                <button
+                  key={k}
+                  type="button"
+                  className={`tre-chip ${client.cheveu === k ? 'is-on' : ''}`}
+                  style={{ fontSize: 11.5 }}
+                  onClick={() => patch({ cheveu: client.cheveu === k ? undefined : k })}
+                >
+                  {CHEVEU_DIT[k]}
+                </button>
+              ))}
+            </div>
+            <div className="trc-crown__meta" style={{ marginTop: 6 }}>
+              {verdictCheveu(client) === 'libre'
+                ? 'Cheveu libre : Ma Couronne et le comptoir lui montrent le Studio et le plateau, pas les ateliers de locks. La carte entière s’ouvre d’un clic.'
+                : verdictCheveu(client) === 'locks'
+                  ? (client.cheveu ? 'Elle porte des locks : toute la Maison lui est ouverte.' : 'Lue à locks, par son comptage : toute la Maison lui est ouverte.')
+                  : 'Rien dit : la Maison ne retire rien. Dites « cheveu libre » pour une tête sans locks.'}
+            </div>
             {/* CE QU'ELLE EST VENUE CHERCHER, dit par elle au quiz de Ma Couronne.
                 En lecture seule : une envie se déclare, elle ne se corrige pas
                 depuis le comptoir. */}

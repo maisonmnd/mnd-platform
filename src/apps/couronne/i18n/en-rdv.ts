@@ -46,4 +46,7 @@ export const EN_RDV: Record<string, string> = {
   'Je confirme': 'I confirm',
   'C’est noté : la Maison vous attend le {jour} à {heure}.': 'Noted: the Maison expects you on {jour} at {heure}.',
   'Votre confirmation n’est pas arrivée à la maison. Réessayez dans un instant.': 'Your confirmation did not reach the Maison. Please try again in a moment.',
+  // À reprogrammer (19 novembre 2026) : les deux phrases manquaient à l'anglais.
+  'À reprogrammer': 'To reschedule',
+  'À reprogrammer : votre place est libérée. La Maison vous propose de nouvelles dates sur WhatsApp.': 'To reschedule: your slot has been released. The Maison is offering you new dates on WhatsApp.',
 };

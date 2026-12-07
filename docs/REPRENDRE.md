@@ -2,6 +2,16 @@
 
 État au 15 août 2026. À lire en premier dans une nouvelle session.
 
+## LE CHEVEU LIBRE — 7 décembre 2026, CONSTRUIT, mise en ligne en cours (Trône + Ma Couronne ; aucun SQL, aucune fonction, aucun secret)
+
+« Les clientes qui n’ont pas de locks, quand elles se connectent sur Ma Couronne, devraient juste voir des services du cheveu afro, pas de locks. Comment configurer ? » (Yéman). Rien n’existait : la régie de la Vitrine masque atelier par atelier, fiche par fiche (`vitrineMasques`), pas une règle.
+
+- **La règle** (`shared/cheveu-libre-pur.ts`) : `Client.cheveu` = `'locks' | 'libre'`, trois verdicts (`verdictCheveu`) comme l’âge : la fiche l’emporte (des locks défaites gardent leur comptage), sinon locks comptées ou déclarées ou `crownSince` disent « locks », sinon INCONNU, et un inconnu ne retire rien. `catalogueDuCheveu` : une tête LIBRE voit tout ce qui n’est pas de l’Atelier (`mondeDeCat` ≠ `atelier`, la catégorie remontée jusqu’à sa racine) : le Studio (COIFFER, RÉVÉLER, CÉLÉBRER), le plateau (Pendant le rituel, MND Kids, mèches, options), l’Académie, les tresses. Liste vide = tout. Même porte que les Kids, « Voir tout le catalogue » : une cliente sans locks peut vouloir en créer.
+- **Où elle se dit** : fiche du Trône (bloc Couronne, deux puces « Porte des locks » / « Cheveu libre, sans locks », `patch`), Profil de Ma Couronne (« Votre couronne », segment), et le tunnel de réservation de Ma Couronne pose la question UNE fois quand la Maison ne sait pas (« Portez-vous des locks ? » / « … porte-t-elle des locks ? » pour une tête portée) : deux boutons, écrits sur la fiche.
+- **Où elle filtre** : la modale du rendez-vous du Trône (`_shared.tsx`, avec son encart et sa porte), le rendez-vous du foyer (tête par tête), le tunnel de Ma Couronne (encart + porte), les forfaits (`Compose`), la recommandation de l’accueil (`Tabs`). Les Kids et le cheveu se composent : cheveu d’abord, âge ensuite.
+- **Limite connue** : la section MND Kids est du plateau, donc une enfant sans locks voit aussi SÍNSIN™ Kids ou VÈKPÈ™ Kids (ce sont des soins de locks). Les masquer tiendrait à une catégorie « Kids locks » à part, ou à `vitrineMasques` sur sa fiche.
+- Banc `verifie-le-cheveu-libre` (A verdict, B règle, C onze branchements, D pas de tiret cadratin) ; anglais ajouté (`en-booking`, `en-tabs`).
+
 ## LE FORFAIT DUO COURONNE COCON · KIDS — 7 décembre 2026, EN LIGNE (SQL passé 18:48Z par l’agent, 2 fiches rendues ; `supabase/catalogue_forfait_duo_couronne_cocon_kids_20261207.sql`, deux fiches, rejouable ; aucun code, aucune fonction, aucun secret)
 
 « Crée-moi un forfait duo soin et tresses et shampoing et tresses, 2 visites dans le mois. Option : 1 séance shampoing tresse au besoin », puis « la coiffure Couronne Cocon » (Yéman, pour deux enfants). La tresse, c’est la coiffure protectrice des MND Kids (`sv-kids-couronne-cocon`), pas les Fulani Braids (première version, jamais passée).

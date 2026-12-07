@@ -34,6 +34,7 @@ import { contratPourLaDate, usePlans, useSubscribers } from '../equipe/data';
 import { famPctDeLaTete } from './places-au-trone-pur';
 import { ageDe, estKids } from '../../../../shared/accounts';
 import { catalogueDeLaTete } from '../../../../shared/kids';
+import { catalogueDuCheveu, verdictCheveu } from '../../../../shared/cheveu-libre-pur';
 import { useServices, useProducts, type Service } from '../../../../shared/catalog';
 import {
   useModelBands, useBandSets, pricingOf, personalPriceXof, prixDeBase, isPersonalized,
@@ -346,7 +347,12 @@ export function RdvFoyerModal({ clientId, onClose }: { clientId: string; onClose
                               le même écran, sans que la main ait à trier. */}
                           <OptionsPrestations
                             services={catalogueDeLaTete(
-                              services.filter((sv) => !sv.reserveEnfants || estKids(t, todayISO()) !== 'non'),
+                              /* ET SA COURONNE (7 décembre 2026) : une tête sans
+                                 locks du foyer ne voit que le Studio et le plateau. */
+                              catalogueDuCheveu(
+                                services.filter((sv) => !sv.reserveEnfants || estKids(t, todayISO()) !== 'non'),
+                                cats, verdictCheveu(t), toutPour.has(t.id),
+                              ),
                               estKids(t, todayISO()),
                               toutPour.has(t.id),
                             )}
