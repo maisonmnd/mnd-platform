@@ -2,8 +2,6 @@
 
 État au 15 août 2026. À lire en premier dans une nouvelle session.
 
-## LE COMPTE MA COURONNE VA AU PARENT PAYEUR — 8 décembre 2026, EN LIGNE (Trône build 20261208015401 @ 98904c93e, gh-pages be1201b79d45, 616/616 ; aucun SQL, aucune fonction, aucun secret ; rien vu à l’écran avec Yéman, le geste réel reste à faire par elle)
-
 ## MAISON MND AT YOUR HOME — 8 décembre 2026, CONSTRUIT (branche at-your-home), rien en ligne : un SQL jamais passé, quatre fonctions, le Trône
 
 « Créer le service à domicile du style Maison MND at your home. Les frais de déplacement sont de 15 000 F. Construire les services à la carte at your home. » (Yéman.) La Maison vient chez la cliente, mêmes prestations à la carte, mêmes prix, plus 15 000 F de déplacement. Le site garde sa page « La Couronne à domicile » (non touchée) ; le nom de l’offre au Trône et dans les messages est celui de la directrice.
@@ -15,7 +13,7 @@
 - **Bancs** : `verifie-at-your-home` (41 épreuves, 23 pannes qui crient). Cinq bancs qui épinglaient la tête des VERSION ont été assouplis (plafond-des-messages II2, demandes-de-l-equipe J21e/J24, derniere-minute, encaissement-de-l-equipe I28/I42/L21/N9, heures-des-rappels) ; verifie-en-clair suit la nouvelle forme du jumeau.
 - **Mise en ligne, dans l’ordre** : le SQL d’abord (sans lui, l’interrupteur note « chez elle » sans les frais et le dit), puis le Trône, puis les trois fonctions (rappels-j1 facultatif). À essayer avec Yéman : un rendez-vous chez elle posé au Trône, sa confirmation, la journée de l’équipe du lendemain.
 
-## LE COMPTE MA COURONNE VA AU PARENT PAYEUR — 8 décembre 2026, CONSTRUIT, mise en ligne du Trône en cours (aucun SQL, aucune fonction, aucun secret)
+## LE COMPTE MA COURONNE VA AU PARENT PAYEUR — 8 décembre 2026, EN LIGNE (Trône build 20261208015401 @ 98904c93e, gh-pages be1201b79d45, 616/616 ; aucun SQL, aucune fonction, aucun secret ; rien vu à l’écran avec Yéman, le geste réel reste à faire par elle)
 
 « La maman est le parent payeur des deux enfants. Comment je fais le compte Ma Couronne au nom du parent payeur, les enfants y étant ajoutés ? Les enfants sont trop petits pour avoir un compte. Le compte doit dire bonjour à la maman, pas à l’enfant. Fix it. » (Yéman, pour une maman et ses deux filles).
 
