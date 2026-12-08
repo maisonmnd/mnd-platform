@@ -65,9 +65,14 @@ export const avecLeDeplacement = (serviceIds: readonly string[]): string[] =>
 export const sansLeDeplacement = (serviceIds: readonly string[]): string[] =>
   serviceIds.filter((id) => id !== SERVICE_DEPLACEMENT_ID);
 
+/** Une fiche cliente telle qu'on la reçoit : la fiche du Trône ne porte pas
+    (encore) d'adresse, une ligne de base peut en porter une (`address`, ou
+    `adresse`). On lit sans exiger. */
+export type FicheADomicile = Readonly<Record<string, unknown>> | null | undefined;
+
 /** L'ADRESSE OÙ LA MAISON VIENT : celle du rendez-vous, sinon celle de la
     fiche (`address`, ou `adresse`) quand elle en porte une. Vide sinon. */
-export function adresseDuDomicile(rdv: RdvADomicile, client?: { address?: unknown; adresse?: unknown } | null): string {
+export function adresseDuDomicile(rdv: RdvADomicile, client?: FicheADomicile): string {
   const d = rdv?.domicile as { adresse?: unknown } | null | undefined;
   const duRdv = d && typeof d === 'object' ? texteDuLieu(d.adresse) : '';
   if (duRdv) return duRdv;
@@ -76,7 +81,7 @@ export function adresseDuDomicile(rdv: RdvADomicile, client?: { address?: unknow
 
 /** « chez elle · <adresse> », ou « chez elle » sans adresse ; vide pour un
     rendez-vous à la Maison. C'est le mot des lignes du Trône et du matin. */
-export function ditLeLieu(rdv: RdvADomicile, client?: { address?: unknown; adresse?: unknown } | null): string {
+export function ditLeLieu(rdv: RdvADomicile, client?: FicheADomicile): string {
   if (!estADomicile(rdv)) return '';
   const adresse = adresseDuDomicile(rdv, client);
   return adresse ? `chez elle · ${adresse}` : 'chez elle';
@@ -111,11 +116,12 @@ export function prestationsALaCarteADomicile<S extends PrestationALaCarte>(servi
     if (s.archived === true || s.enabled === false) return false;
     if (s.id === SERVICE_DEPLACEMENT_ID || s.categoryId === CATEGORIE_AT_YOUR_HOME_ID) return false;
     if (Array.isArray(s.includes) && s.includes.length > 0) return false;
-    if (fondeLaCouronne(s)) return false;
     const racine = racineOf(cats, s.categoryId);
     if ((racine?.id ?? s.categoryId) === CATEGORIE_TRANSFORMATION) return false;
     if (racine?.produits || cats.find((c) => c.id === s.categoryId)?.produits) return false;
     if ((racine?.id ?? s.categoryId).startsWith('aca-')) return false;
+    /* Une création (VÈKPÈ™), une restauration (FÍNFÍN™), un prix sur devis, le
+       regard posé à la main : le juge de la qualification, le même que le site. */
     if (!estUneConsultation(s, cats) && exigeConsultation(s, [...cats])) return false;
     return true;
   });

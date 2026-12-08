@@ -12,6 +12,7 @@ import { Button, Segs } from '../../../../ds/components';
 import { useBranch, maitreParDefaut } from '../../../../shared/branches';
 import { fmtMoney } from '../../../../shared/currency';
 import { bornesDuSalon, appointmentsStore, type Appointment } from '../../../../shared/agenda';
+import { ditLeLieu } from '../../../../shared/at-your-home-pur';
 import {
   PayStatusPill, RdvModal, ReminderBell, addDaysISO, apptDueXof, apptDurationMin, apptLabelDit, apptPayState, frShort, fromISO, pad2, timeToMin, toISO, todayISO,
   useBranchAppointmentsAvecEssais, useBranchClients, useServicesById, useClefDuTarif, type RdvInitial,
@@ -757,7 +758,8 @@ export default function Calendrier() {
                       {honoreDu(a) && <span className="trc-cal__reste">{resteDit(a)}</span>}
                       {live && <span style={{ opacity: .75, fontWeight: 400 }}> · en cours</span>}
                     </span>
-                    <span className="trc-agenda__svc">{apptLabelDit(a, byId)} · {a.master}</span>
+                    {/* Chez elle (Maison MND at your home) : l'adresse au survol. */}
+                    <span className="trc-agenda__svc" title={ditLeLieu(a) || undefined}>{apptLabelDit(a, byId)} · {a.master}</span>
                   </span>
                   <span className="trc-agenda__side" onClick={(e) => e.stopPropagation()}>
                     <PayStatusPill a={a} byId={byId} />

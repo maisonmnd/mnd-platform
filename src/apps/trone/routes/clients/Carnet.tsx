@@ -16,6 +16,7 @@ import { fmtMoney } from '../../../../shared/currency';
 import { normName } from '../../../../shared/text';
 import { monthTitle } from '../finances/_shared';
 import { appointmentsStore, apptPaidXof, type Appointment } from '../../../../shared/agenda';
+import { ditLeLieu } from '../../../../shared/at-your-home-pur';
 import { useInvoices } from '../../../../shared/finance';
 import { laPieceDuRdv, resteDeLaPiece, type PieceLue } from '../../../../shared/regler-la-seance-pur';
 import { marqueDeLaFinAuCarnet, type PieceAuCarnet } from '../../../../shared/terminer-et-regler-pur';
@@ -884,7 +885,8 @@ export default function Carnet() {
           </span>
           )}
         <span className="trc-carnet__svc">
-          <span className="trc-rdv__rituel">{apptLabelDit(a, byId)}</span>
+          {/* Chez elle (Maison MND at your home) : l'adresse au survol. */}
+          <span className="trc-rdv__rituel" title={ditLeLieu(a) || undefined}>{apptLabelDit(a, byId)}</span>
           {/* AU PROGRAMME DE CE JOUR (7 novembre 2026, Y.) : le staff lit ce qu'il doit faire à CETTE venue d'un Moment en plusieurs venues. */}
           {venueDuPlan(a) && (() => {
             const lignes = detailDuService(byId.get(a.serviceIds[0]), byId, {}, venueDuPlan(a)!.rang).lignes;

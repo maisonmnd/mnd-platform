@@ -82,7 +82,8 @@ const AU_TRONE = [
   ['fiche cliente : le pas suivant', `${C}Customers.tsx`, /<b>\{nomDuSoinDit\(pasSuivantDeLaTete\)\}<\/b>/],
   ['fiche cliente : ses prix fermes', `${C}Customers.tsx`, /\{sv \? nomDuSoinDit\(sv\) : 'Prestation retirée du catalogue'\}/],
   ['fiche cliente : les étapes d’un protocole', `${C}Customers.tsx`, /nomEtEnClair\(e\.nom, enClairDe\(prestationDeLEtape\(e\.code\)\)\)/],
-  ['le jumeau d’affichage du rituel', `${C}_shared.tsx`, /export const apptLabelDit = [^\n]*\n\s*apptServices\(a, byId\)\.map\(nomDuSoinDit\)\.join\(' \+ '\)/],
+  /* Chez elle (8 décembre 2026) : le jumeau écarte le déplacement de la liste des soins, puis dit « · chez elle » ; ses mots en clair restent ceux de nomDuSoinDit. */
+  ['le jumeau d’affichage du rituel', `${C}_shared.tsx`, /export const apptLabelDit = [^\n]*\n\s*const soins = apptServices\(a, byId\)\.filter\([^\n]*\)\.map\(nomDuSoinDit\)\.join\(' \+ '\)/],
   ['le rendez-vous : chaque prestation choisie', `${C}_shared.tsx`, /fontSize: 13\.5, color: 'var\(--color-indigo\)' \}\}>\{nomDuSoinDit\(sv\)\}<\/span>/],
   ['le rendez-vous : le menu « Ajouter une prestation »', `${C}_shared.tsx`, /<span className="trc-clientpick__n">\{nomDuSoinDit\(sv\)\}<\/span>/],
   ['le rendez-vous : le panier', `${C}_shared.tsx`, /\{enClairDe\(l\.sv\) \? `\$\{enClairDe\(l\.sv\)\} · ` : ''\}/],
@@ -91,7 +92,7 @@ const AU_TRONE = [
   ['le rendez-vous : on trouve par les mots en clair', `${C}_shared.tsx`, /list: g\.list\.filter\(\(sv\) => prestationRepond\(nomEtMotsEnClair\(sv\), chercheSv\)\)/],
   ['le rendez-vous : la case unique', `${C}_shared.tsx`, /prestationRepond\(nomEtMotsEnClair\(sv\), t\), serviceIds\)[\s\S]{0,160}nom: nomDuSoinDit\(sv\),/],
   ['les menus de prestations (quatorze écrans)', 'src/apps/trone/routes/_ui.tsx', /\{prix \? `\$\{nomDuSoinDit\(s\)\} · \$\{fmtMoney\(s\.priceXof, devise \?\? 'XOF'\)\}` : nomDuSoinDit\(s\)\}/],
-  ['le Carnet', `${C}Carnet.tsx`, /<span className="trc-rdv__rituel">\{apptLabelDit\(a, byId\)\}<\/span>/],
+  ['le Carnet', `${C}Carnet.tsx`, /<span className="trc-rdv__rituel"[^>]*>\{apptLabelDit\(a, byId\)\}<\/span>/],
   ['le Calendrier', `${C}Calendrier.tsx`, /whiteSpace: 'nowrap' \}\}>\{apptLabelDit\(a, byId\)\}<\/span>/],
   ['le Tableau de bord : la journée', 'src/apps/trone/routes/pilotage/Dashboard.tsx', /<td className="tdb-txt">\{rituelDit\(apptLabelDit\(a, byId\)\)\}<\/td>/],
   ['le Tableau de bord : à traiter', 'src/apps/trone/routes/pilotage/Dashboard.tsx', /<div className="trp-act__meta">\{apptLabelDit\(a, byId\)\}<\/div>/],

@@ -117,6 +117,7 @@ import { enClairDe, nomEtEnClair, nomDuSoinDit, nomCourtDuSoinDit, libelleDit } 
 import { refusAvantDEffacer } from '../../../../shared/effacement-de-la-direction-pur';
 import { ConnueParDUnToucher, reponseDuComptoir } from './ConnueParDUnToucher';
 import type { ConnuePar } from '../../../../shared/connue-par-pur';
+import { NOM_DE_L_OFFRE, SERVICE_DEPLACEMENT_ID, adresseDuDomicile, avecLeDeplacement, estADomicile, raisonHorsDomicile, sansLeDeplacement } from '../../../../shared/at-your-home-pur';
 
 export { ChampDeDate };
 /* Les mots en clair à l'écran (1er décembre 2026), pour les écrans voisins. */
@@ -1351,8 +1352,16 @@ export const apptLabel = (a: Appointment, byId: Map<string, Service>) =>
     On trouve le Rituel Sówà™ en tapant « poux » (1er décembre 2026). */
 const nomEtMotsEnClair = (sv: Service): string => `${sv.name} ${enClairDe(sv)}`.trim();
 
-export const apptLabelDit = (a: Pick<Appointment, 'serviceIds' | 'forfait'>, byId: Map<string, Service>) =>
-  apptServices(a, byId).map(nomDuSoinDit).join(' + ') || a.forfait?.nom?.trim() || '—';
+/* CHEZ ELLE (8 décembre 2026, « Maison MND at your home ») : la prestation
+   de déplacement ne s'énumère pas avec les soins, elle se dit en un mot au
+   bout de la ligne, « · chez elle » ; c'est le seul endroit où toutes les
+   lignes du Trône (Calendrier, Carnet, Aujourd'hui, la fiche, la file du
+   jour) le lisent. L'adresse va au survol là où l'écran la pose (ditLeLieu). */
+export const apptLabelDit = (a: Pick<Appointment, 'serviceIds' | 'forfait'> & { domicile?: Appointment['domicile'] }, byId: Map<string, Service>) => {
+  const soins = apptServices(a, byId).filter((s) => s.id !== SERVICE_DEPLACEMENT_ID).map(nomDuSoinDit).join(' + ') || a.forfait?.nom?.trim() || '';
+  if (!estADomicile(a)) return soins || '—';
+  return soins ? `${soins} · chez elle` : 'chez elle';
+};
 
 /** LE RITUEL RÉSUMÉ EN UNE LIGNE COURTE — pour les pièces où la place est
     comptée (relevé, facture : la colonne PRESTATION tient sur deux lignes).
@@ -2104,6 +2113,35 @@ function RdvModalCorps({
     setMains([]);
     setRemisesL([]);
   };
+  /* ══ CHEZ ELLE — 8 décembre 2026, « Maison MND at your home » ═══════════
+     « La Maison vient chez la cliente, mêmes prestations à la carte, mêmes
+     prix, plus 15 000 F de déplacement » (Yéman). Un interrupteur dans le
+     volet du jour et du maître ; allumé, la prestation de déplacement (HOME·DEP,
+     son prix au catalogue) rejoint les prestations et `domicile` s'écrit avec
+     l'adresse ; éteint, elle s'en va et `domicile` disparaît. La durée et le
+     prix suivent le catalogue comme pour toute prestation. Le déplacement se
+     pose À LA FIN des prestations, pour ne décaler ni les mains ni les remises
+     de ligne (tableaux parallèles) ; le retirer retire sa rangée aux deux. */
+  const [chezElle, setChezElle] = useState<boolean>(() => estADomicile(appt));
+  const [adresseDomicile, setAdresseDomicile] = useState<string>(() => adresseDuDomicile(appt, clients.find((c) => c.id === (appt?.clientId ?? initial?.clientId ?? ''))));
+  const deplacementAuCatalogue = byId.has(SERVICE_DEPLACEMENT_ID);
+  const basculeChezElle = () => {
+    const allume = !chezElle;
+    setChezElle(allume);
+    if (allume) {
+      if (!adresseDomicile.trim()) setAdresseDomicile(adresseDuDomicile(undefined, clients.find((c) => c.id === clientId)));
+      if (deplacementAuCatalogue) setServiceIds((prev) => avecLeDeplacement(prev));
+      return;
+    }
+    const pos = serviceIds.indexOf(SERVICE_DEPLACEMENT_ID);
+    setServiceIds((prev) => sansLeDeplacement(prev));
+    if (pos >= 0) {
+      setMains((prev) => serviceIds.map((_, k) => prev[k] ?? []).filter((_, k) => k !== pos));
+      setRemisesL((prev) => serviceIds.map((_, k) => prev[k] ?? null).filter((_, k) => k !== pos));
+    }
+  };
+  /* Ce qui s'écrit sur le rendez-vous : l'adresse quand il y en a une, un objet vide sinon (le drapeau suffit). */
+  const domicileAEcrire = chezElle ? { ...(adresseDomicile.trim() ? { adresse: adresseDomicile.trim() } : {}) } : undefined;
   const [noteOuverte, setNoteOuverte] = useState(!!appt?.note?.trim());
   const [equipe] = useStaff();
   const mainsDe = (i: number) => mains[i] ?? [];
@@ -3662,6 +3700,8 @@ function RdvModalCorps({
         prev.map((x) =>
           x.id === appt.id
             ? { ...x, clientId, serviceIds, date, time, master, status: chosenStatus, note: note.trim() || undefined,
+                /* Chez elle (Maison MND at your home) : l'adresse où la Maison vient, ou rien. */
+                domicile: domicileAEcrire,
                 /* Ce qu'elle a envoyé : rien ne s'écrit plutôt qu'une liste vide. */
                 pieces: pieces.length > 0 ? pieces : undefined,
                 /* Le parent qui a pris le rendez-vous (fiche à deux numéros). */
@@ -3850,6 +3890,8 @@ function RdvModalCorps({
         serviceIds,
         /* Le parent qui a pris le rendez-vous (fiche à deux numéros). */
         numeroAPrevenir: numeroRetenu,
+        /* Chez elle (Maison MND at your home), comme sur la branche de modification. */
+        domicile: domicileAEcrire,
         longueur: longueurPertinente ? longueur : undefined,
         /* La durée figée, comme sur la branche de modification ci-dessus. */
         dureeMin: dureeRetenue,
@@ -5795,6 +5837,37 @@ function RdvModalCorps({
                 : null;
             })()}
           </div>
+          {/* CHEZ ELLE — 8 décembre 2026 (« Maison MND at your home »). Allumé :
+              la prestation de déplacement rejoint le rituel, et l'adresse se
+              demande (préremplie par la fiche quand elle en porte une). Le
+              maître et la place se choisissent comme d'habitude. */}
+          <div style={{ display: 'flex', alignItems: 'center', gap: 9, marginTop: 9, flexWrap: 'wrap' }}>
+            <ChipChoix actif={chezElle} onClick={basculeChezElle} petit title={`La Maison vient chez elle · ${NOM_DE_L_OFFRE}`}>
+              {`Chez elle · ${NOM_DE_L_OFFRE}`}
+            </ChipChoix>
+            {chezElle && (
+              <Input
+                value={adresseDomicile}
+                onChange={(e) => setAdresseDomicile(e.target.value)}
+                placeholder="Adresse"
+                aria-label="Adresse où la Maison vient"
+                style={{ flex: '1 1 220px', minWidth: 0 }}
+              />
+            )}
+          </div>
+          {chezElle && !deplacementAuCatalogue && (
+            <div style={{ marginTop: 8, padding: '9px 12px', borderRadius: 3, fontSize: 12.5, lineHeight: 1.5, border: '1px solid var(--copper-300)', borderLeft: '3px solid var(--color-copper)', background: 'var(--copper-50)', color: 'var(--ink)' }}>
+              La prestation de déplacement manque au catalogue : le rendez-vous se note chez elle, sans les frais de déplacement.
+            </div>
+          )}
+          {chezElle && (() => {
+            const horsDomicile = chosen.map((sv) => ({ sv, raison: raisonHorsDomicile(sv, cats) })).filter((x) => x.raison);
+            return horsDomicile.length > 0 ? (
+              <div style={{ marginTop: 8, padding: '9px 12px', borderRadius: 3, fontSize: 12.5, lineHeight: 1.5, border: '1px solid var(--copper-300)', borderLeft: '3px solid var(--color-copper)', background: 'var(--copper-50)', color: 'var(--ink)' }}>
+                {horsDomicile.map((x) => `${x.sv.name} : ${x.raison}`).join(' · ')}
+              </div>
+            ) : null;
+          })()}
           {avertHabilitation && (
             <div style={{ marginTop: 8, padding: '9px 12px', borderRadius: 3, fontSize: 12.5, lineHeight: 1.5, border: '1px solid var(--copper-300)', borderLeft: '3px solid var(--color-copper)', background: 'var(--copper-50)', color: 'var(--ink)' }}>
               {avertHabilitation.texte}
