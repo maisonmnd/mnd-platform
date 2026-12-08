@@ -56,7 +56,7 @@
 
 import { invoiceReglements, invoiceResteXof } from './finance-pur';
 import type { Invoice, InvoicePayment } from './finance';
-import { aDefaitSesLocks, estDePassage } from './clients-pur';
+import { aDefaitSesLocks, horsDesTetes } from './clients-pur';
 import { occupationDesFauteuils, plusJours, type FenetreDOuverture } from './occupation-pur';
 
 /* ── Ce que les chiffres lisent ── */
@@ -329,7 +329,7 @@ export type FicheDesChiffres = { id: string; dePassage?: boolean; locksDefaits?:
     (« qu'elles ne figurent plus dans la liste des clientes actives », 20
     novembre 2026), sauf si la Maison l'a gardée. */
 export const teteEcartee = (c: Omit<FicheDesChiffres, 'id'> | undefined): boolean =>
-  !!c && (estDePassage(c) || (aDefaitSesLocks(c) && !c.resteDeLaMaison));
+  !!c && (horsDesTetes(c) || (aDefaitSesLocks(c) && !c.resteDeLaMaison));
 
 /** LES CLIENTES ACTIVES : les têtes distinctes venues (un rituel honoré)
     pendant les `jours` derniers jours, aujourd'hui compris, sans les têtes

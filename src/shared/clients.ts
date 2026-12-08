@@ -813,7 +813,7 @@ export function mouvementsDePassage(
        seul, et personne ne comprenait pourquoi. */
     if (c.passagePose) continue;
     const venues = venuesDe(c.id);
-    if (estDePassage(c)) {
+    if (horsDesTetes(c)) {
       if (venues >= seuil) promues.add(c.id);
       else if (!c.futDePassage) aMemoriser.add(c.id);
     } else if (c.futDePassage && venues < seuil) {
@@ -827,8 +827,8 @@ export function mouvementsDePassage(
    Leurs prédicats vivent dans `clients-pur.ts` depuis le 27 octobre 2026 : la
    fonction serveur de l'Assistant Maison les lit sans la synchronisation. Ils
    restent exportés d'ici, aucun écran ne change d'import. */
-import { aDefaitSesLocks, dortDepuisLongtemps, estDePassage, estDiaspora, MOIS_AVANT_SORTIE, moisAvant } from './clients-pur';
-export { aDefaitSesLocks, dortDepuisLongtemps, estDePassage, estDiaspora, MOIS_AVANT_SORTIE, moisAvant };
+import { aDefaitSesLocks, dortDepuisLongtemps, estDePassage, estDiaspora, horsDesTetes, MOIS_AVANT_SORTIE, moisAvant } from './clients-pur';
+export { aDefaitSesLocks, dortDepuisLongtemps, estDePassage, estDiaspora, horsDesTetes, MOIS_AVANT_SORTIE, moisAvant };
 
 
 /* ── CE QU'ELLE AUTORISE — 6 septembre 2026 ───────────────────
@@ -920,7 +920,7 @@ export const aAccorde = (
 export type RaisonSortie = 'sans-locks' | 'dort';
 
 export const raisonDeLaSortie = (
-  c: Pick<Client, 'diaspora' | 'segments' | 'locksDefaits' | 'resteDeLaMaison' | 'dePassage'>,
+  c: Pick<Client, 'diaspora' | 'segments' | 'locksDefaits' | 'resteDeLaMaison' | 'dePassage' | 'payeuseSeulement'>,
   o: { derniereVenue?: string; aujourdhui: string; rdvAVenir?: boolean },
 ): RaisonSortie | null => {
   /* ① LA MAIN D'ABORD. « La ramener dans la Maison » bat tous les faits ;
@@ -930,7 +930,7 @@ export const raisonDeLaSortie = (
      rien ne peut la rendre inactive, elle ne l'a jamais été activement. Son
      registre la tient déjà, et deux registres pour une tête, c'est un nom qui
      s'affiche deux fois. */
-  if (estDePassage(c)) return null;
+  if (horsDesTetes(c)) return null;
   /* ③ SANS LOCKS — le champ porte la vérité, écrit par la main depuis
      « celles qui ont glissé » OU par la lecture du carnet
      (`mouvementsSansLocks`). Un seul champ, donc une seule vérité. */
@@ -993,7 +993,7 @@ export function sortiesDeLaMaison(
 
 /** Elle est sortie de la base des têtes actives. */
 export const estSortie = (
-  c: Pick<Client, 'diaspora' | 'segments' | 'locksDefaits' | 'resteDeLaMaison' | 'dePassage'>,
+  c: Pick<Client, 'diaspora' | 'segments' | 'locksDefaits' | 'resteDeLaMaison' | 'dePassage' | 'payeuseSeulement'>,
   o: { derniereVenue?: string; aujourdhui: string; rdvAVenir?: boolean },
 ): boolean => raisonDeLaSortie(c, o) !== null;
 
@@ -1116,8 +1116,8 @@ export function mouvementsSansLocks(
    passe en argument plutôt que d'importer l'agenda ici, pour ne pas nouer
    les deux couches. */
 
-export const estCouronnee = (c: Pick<Client, 'id' | 'dePassage'>, venues: ReadonlySet<string>): boolean =>
-  !estDePassage(c) && venues.has(c.id);
+export const estCouronnee = (c: Pick<Client, 'id' | 'dePassage' | 'payeuseSeulement'>, venues: ReadonlySet<string>): boolean =>
+  !horsDesTetes(c) && venues.has(c.id);
 
 /** JOURS AVANT LE PROCHAIN ANNIVERSAIRE — 0 le jour même, en dates LOCALES
     (jamais un slice d'UTC : à Cotonou la nuit comptable ne se coupe pas en
@@ -1137,15 +1137,15 @@ export const joursAvantAnniversaire = (birthdayIso: string): number => {
     un enfant déclaré et validé (Ezra, Togni, Tobi…) n'a encore aucune venue,
     mais il est une tête de la Maison par son foyer — le classer visiteur le
     faisait DISPARAÎTRE du registre La Maison avec les comptes anonymes. */
-export const estVisiteur = (c: Pick<Client, 'id' | 'dePassage' | 'familyId'>, venues: ReadonlySet<string>): boolean =>
-  !estDePassage(c) && !venues.has(c.id) && !c.familyId;
+export const estVisiteur = (c: Pick<Client, 'id' | 'dePassage' | 'familyId' | 'payeuseSeulement'>, venues: ReadonlySet<string>): boolean =>
+  !horsDesTetes(c) && !venues.has(c.id) && !c.familyId;
 
 /** Une tête du REGISTRE de la Maison : couronnée (venue au moins une fois),
     OU membre d'un compte famille pas encore assis — la relation existe par le
     foyer. Ne gonfle PAS le compteur des têtes couronnées, qui reste
     `estCouronnee` : ici on liste la relation, là-bas on compte les venues. */
-export const estDeLaMaison = (c: Pick<Client, 'id' | 'dePassage' | 'familyId'>, venues: ReadonlySet<string>): boolean =>
-  estCouronnee(c, venues) || (!!c.familyId && !estDePassage(c) && !venues.has(c.id));
+export const estDeLaMaison = (c: Pick<Client, 'id' | 'dePassage' | 'familyId' | 'payeuseSeulement'>, venues: ReadonlySet<string>): boolean =>
+  estCouronnee(c, venues) || (!!c.familyId && !horsDesTetes(c) && !venues.has(c.id));
 
 /** LES TÊTES DU MENU — 4 octobre 2026. « Que la liste des clientes me montre
     que les clientes régulières, actives de MND, avec la possibilité de créer

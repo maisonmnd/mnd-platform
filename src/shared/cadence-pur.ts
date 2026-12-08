@@ -6,7 +6,7 @@
    l'appelle avec les heures lues en base. Un seul juge, deux portes. */
 import type { Appointment } from './agenda';
 import type { Client } from './clients';
-import { aDefaitSesLocks, dortDepuisLongtemps, estDePassage, estDiaspora, MOIS_AVANT_SORTIE } from './clients-pur';
+import { aDefaitSesLocks, dortDepuisLongtemps, estDiaspora, horsDesTetes, MOIS_AVANT_SORTIE } from './clients-pur';
 
 /** Ce que le juge lit d'une fiche. */
 export type ClienteDeLaCadence = Pick<Client, 'dePassage' | 'diaspora' | 'segments' | 'locksDefaits' | 'jourPrefere'>;
@@ -194,7 +194,7 @@ export function predictNextVisitSelon(
      plus haut, avant ce garde. */
   /* NI CELLE QUI A DÉFAIT SES LOCKS (9 septembre) : prédire le retour d'une
      tête sans locks, c'est relancer pour un rituel qui n'a plus d'objet. */
-  if (cliente && (estDePassage(cliente) || estDiaspora(cliente) || aDefaitSesLocks(cliente))) return none;
+  if (cliente && (horsDesTetes(cliente) || estDiaspora(cliente) || aDefaitSesLocks(cliente))) return none;
 
   const honored = mine.filter((a) => a.status === 'honoré').sort((a, b) => a.date.localeCompare(b.date));
   if (honored.length === 0) return none;

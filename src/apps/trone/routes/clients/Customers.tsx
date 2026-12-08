@@ -11,7 +11,7 @@ import { CASE_DE_LA_FICHE, PHRASE_DE_LA_CASE, estUneFicheDEssai } from '../../..
 import { BadgeEssai } from './BadgeEssai';
 import { maisonNom, maisonRaison, maisonRaisonDuPdfAu, maisonVille } from '../../../../shared/identite';
 import { invoicePdf } from '../../../../shared/pdf';
-import { aAccorde, aDefaitSesLocks, marqueSansLocks, RELACHE_SANS_LOCKS, clientsStore, segmentsStore, useSegments, usePersonas, useFamilies, ensureInitiePersona, estDePassage, estDiaspora, estCouronnee, estVisiteur, estDeLaMaison, sortiesDeLaMaison, MOIS_AVANT_SORTIE, joursAvantAnniversaire, remiseFamillePct, aUnPrixConvenu, depuisQuandALaMaison, joursDeLaTete, type Client, type Family, poseUnComptage, retireUnComptage } from '../../../../shared/clients';
+import { aAccorde, aDefaitSesLocks, marqueSansLocks, RELACHE_SANS_LOCKS, clientsStore, segmentsStore, useSegments, usePersonas, useFamilies, ensureInitiePersona, estDePassage, horsDesTetes, estDiaspora, estCouronnee, estVisiteur, estDeLaMaison, sortiesDeLaMaison, MOIS_AVANT_SORTIE, joursAvantAnniversaire, remiseFamillePct, aUnPrixConvenu, depuisQuandALaMaison, joursDeLaTete, type Client, type Family, poseUnComptage, retireUnComptage } from '../../../../shared/clients';
 import { CANAUX_DE_CONNAISSANCE, CONNUE_PAR_DIT, QUESTION_DU_COMPTOIR, estConnuePar, type ConnuePar } from '../../../../shared/connue-par-pur';
 import { useCredits, creditBalanceOf } from '../../../../shared/finance';
 import { holderOf, payerClientIdOf, statutFidelite } from '../../../../shared/accounts';
@@ -850,7 +850,7 @@ export default function Customers() {
     if (!t) return [];
     const td = digitsOf(t);
     return clients
-      .filter((c) => !isDiaspora(c) && !estDePassage(c))
+      .filter((c) => !isDiaspora(c) && !horsDesTetes(c))
       .filter((c) => c.name.toLowerCase().includes(t) || (td !== '' && (digitsOf(c.phone).includes(td) || (c.phone2 ? digitsOf(c.phone2).includes(td) : false))))
       .slice(0, 8);
   }, [clients, diaQ]);
@@ -1224,7 +1224,7 @@ export default function Customers() {
     view === 'maison' && palierFiltre !== 'Tous' ? `Palier ${palierFiltre}` : '',
   ].filter(Boolean);
   const nFiltres = filtresActifs.length + (focus !== 'aucun' ? 1 : 0);
-  const registreDe = (c: Client): string => (sortiesParTete.has(c.id) || estDePassage(c) ? '' : isDiaspora(c) ? 'Diaspora' : estVisiteur(c, venues) ? 'Visiteur' : '');
+  const registreDe = (c: Client): string => (sortiesParTete.has(c.id) || horsDesTetes(c) ? '' : isDiaspora(c) ? 'Diaspora' : estVisiteur(c, venues) ? 'Visiteur' : '');
 
   /* AU RETOUR D'UNE FICHE, la liste reprend sa place ; une fiche s'ouvre en
      haut de page. */
@@ -2646,6 +2646,7 @@ function Customer360({
   const rythme = useMemo(() => rythmeDeReprise(client, appts), [client, appts]);
   const repriseActive = !client.sansRepriseAuto && !!rythme;
   const sansRepriseCar = client.sansRepriseAuto || rythme ? null
+    : client.payeuseSeulement ? { court: 'règle pour les siens', dit: 'elle règle pour les siens et ne se coiffe pas, pas de reprise' }
     : estDePassage(client) ? { court: 'tête de passage', dit: 'c’est une tête de passage, pas de reprise sans rythme posé' }
       : estDiaspora(client) ? { court: 'diaspora', dit: 'elle vit à l’étranger, pas de reprise sans rythme posé' }
         : aDefaitSesLocks(client) ? { court: 'locks défaits', dit: 'elle a défait ses locks' }
@@ -3432,14 +3433,15 @@ function Customer360({
           {/* LES MARQUES QUI CHANGENT LA DÉCISION : son palier, ses prix
               convenus, le Juste Prix, la marque « de passage ». Une fiche qui ne
               compte pas comme les autres doit le DIRE avant tout le reste. */}
-          {(lecturePalier.palier || estDePassage(client) || Object.keys(client.prixFixes ?? {}).length > 0 || ((client.priceCoef ?? 1) > 0 && (client.priceCoef ?? 1) !== 1)) && (
+          {(lecturePalier.palier || estDePassage(client) || client.payeuseSeulement || Object.keys(client.prixFixes ?? {}).length > 0 || ((client.priceCoef ?? 1) > 0 && (client.priceCoef ?? 1) !== 1)) && (
             <div className="trv-lafiche-marques">
               {lecturePalier.palier && (
                 <span className={`mnd-palier mnd-palier--${RANG_DU_PALIER[lecturePalier.palier]}`} title={PALIER_DIT[lecturePalier.palier].sous}>
                   {lecturePalier.palier}
                 </span>
               )}
-              {estDePassage(client) && <span className="trv-pil trv-pil--faire" title="Hors têtes actives et relances">De passage</span>}
+              {client.payeuseSeulement && <span className="trv-pil trv-pil--faire" title="Elle règle pour les siens et ne se coiffe pas : hors des effectifs, des têtes du foyer et des relances">Règle pour les siens · hors des effectifs</span>}
+              {estDePassage(client) && !client.payeuseSeulement && <span className="trv-pil trv-pil--faire" title="Hors têtes actives et relances">De passage</span>}
               {Object.keys(client.prixFixes ?? {}).length > 0 && (
                 <button type="button" className="trv-pil trv-pil--faire trv-pil--porte" title="Le détail se lit et se corrige dans Avantages, « Ses prix fermes »." onClick={() => ouvreEtVa('avantages', 'fiche-section-avantages')}>
                   {Object.keys(client.prixFixes ?? {}).length} prix convenu{Object.keys(client.prixFixes ?? {}).length > 1 ? 's' : ''}

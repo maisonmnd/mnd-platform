@@ -14,7 +14,7 @@
 
    TOUT EST PUR ICI, et jugé par `verifie-afaire`. */
 
-import { aDefaitSesLocks, estDePassage, estDiaspora } from './clients';
+import { aDefaitSesLocks, estDePassage, estDiaspora, horsDesTetes } from './clients';
 
 export type TeteLue = {
   id: string;
@@ -171,7 +171,7 @@ const AU_FAUTEUIL: readonly CleGeste[] = ['meche', 'cadence', 'longueur', 'locks
     L'écran s'en sert pour proposer le marquage, le compte pour l'appliquer :
     deux lectures différentes donneraient deux listes. */
 export const horsDuFauteuil = (c: TeteLue): boolean =>
-  estDiaspora(c) || aDefaitSesLocks(c) || estDePassage(c);
+  estDiaspora(c) || aDefaitSesLocks(c) || horsDesTetes(c);
 
 export function manquesDeLaTete(o: {
   tete: TeteLue;

@@ -18,7 +18,7 @@ import type { Service } from './catalog';
 import type { Signalement } from './entre-deux-pur';
 import { apptPaidXof, dureeDuRendezVous, plagesBloquees, type FenetreDuJour, type MurPose } from './agenda-pur';
 import { addDaysISO, predictNextVisitSelon, timeToMin } from './cadence-pur';
-import { aDefaitSesLocks, estDePassage, estDiaspora, estMineur } from './clients-pur';
+import { aDefaitSesLocks, estDiaspora, estMineur, horsDesTetes } from './clients-pur';
 import { appelDe } from './civilite';
 import { aAccepteLesNouvelles } from './audiences-pur';
 import { souciOuvertDe } from './gerard-entre-deux-pur';
@@ -192,7 +192,7 @@ export function lisLAssistant(e: EntreesDeLAssistant): CerveauDeGerard {
       stop: stopDe(c),
       couronne: abonnee(c),
       telephone: aUnNumero(c),
-      ecartee: estDePassage(c) || estDiaspora(c) || aDefaitSesLocks(c) || !!c.archived,
+      ecartee: horsDesTetes(c) || estDiaspora(c) || aDefaitSesLocks(c) || !!c.archived,
       archivee: !!c.archived,
       payeur,
       soucis: sesSignalements.filter((s) => (s.quand ?? '') >= ilYA60).flatMap((s) => s.soucis ?? []),

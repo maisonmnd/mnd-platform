@@ -2,7 +2,7 @@ import { useEffect, useMemo, useState } from 'react';
 import { useBranch } from '../../../../shared/branches';
 import { supabase } from '../../../../shared/supabase';
 import { predictNextVisit } from '../../../../shared/cadence';
-import { aDefaitSesLocks, estDePassage, estDiaspora } from '../../../../shared/clients';
+import { aDefaitSesLocks, estDiaspora, horsDesTetes } from '../../../../shared/clients';
 import { useMessagesWa } from '../../../../shared/conversations';
 import { openingForIso } from '../../../../shared/settings';
 import { useBlocages, plagesBloquees } from '../../../../shared/blocages';
@@ -92,7 +92,7 @@ export function useTetesDuProcessus(passages: readonly Passage[]): TeteDuProcess
         venues: siens.filter((a) => a.status === 'honoré').map((a) => a.date),
         retardJours: cad?.predicted ? cad.overdueDays : 0,
         anniversaire: /^\d{4}-\d{2}-\d{2}/.test(c.birthday ?? '') ? c.birthday!.slice(5, 10) : undefined,
-        ecartee: !!c.archived || estDePassage(c) || estDiaspora(c) || aDefaitSesLocks(c),
+        ecartee: !!c.archived || horsDesTetes(c) || estDiaspora(c) || aDefaitSesLocks(c),
         dernierContact: contacts.get(c.id),
       };
     });

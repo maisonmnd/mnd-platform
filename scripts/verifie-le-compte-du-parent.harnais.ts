@@ -8,8 +8,9 @@
 import { readFileSync } from 'node:fs';
 import path from 'node:path';
 import { demenageLeCompte, demenagementsProposes, refusDuDemenagement } from '../src/shared/compte-ma-couronne-pur';
-import { nombreDeTetesDuFoyer, remiseFamillePct, seCoiffe } from '../src/shared/clients';
+import { estCouronnee, estDeLaMaison, estDePassage, estVisiteur, horsDesTetes, nombreDeTetesDuFoyer, raisonDeLaSortie, remiseFamillePct, seCoiffe } from '../src/shared/clients';
 import { compagnesAPoser, tetesDuFoyer } from '../src/shared/foyer-pur';
+import { baseDesAudiences } from '../src/shared/audiences-pur';
 
 let ko = 0;
 const ascii = (v: unknown): string =>
@@ -98,6 +99,18 @@ const ensemble = compagnesAPoser({
 });
 dit('E8 « elles viennent toujours ensemble » ne pose que la soeur, jamais la maman', ['a2'],
   ensemble.aPoser.map((p) => p.clientId));
+
+/* « Ne pas la compter comme cliente dans nos effectifs » : hors des têtes,
+   comme une passante, sans être dite « de passage ». */
+const venues = new Set(['a1']);
+dit('E9 hors des tetes, pas de passage', [true, false], [horsDesTetes(mamanPayeuse), estDePassage(mamanPayeuse)]);
+dit('E10 ni couronnee, ni visiteuse, ni de la Maison, meme rattachee', [false, false, false],
+  [estCouronnee(mamanPayeuse, venues), estVisiteur(mamanPayeuse, venues), estDeLaMaison(mamanPayeuse, venues)]);
+dit('E11 sa fille rattachee reste de la Maison', true, estDeLaMaison(f2, venues));
+dit('E12 jamais une sortie (ni dormante)', null,
+  raisonDeLaSortie(mamanPayeuse as never, { aujourdhui: '2026-12-08', derniereVenue: '2025-01-01' }));
+dit('E13 hors des audiences', ['a1', 'a2'],
+  baseDesAudiences([{ ...mamanPayeuse, branchId: 'b' }, { ...f1, branchId: 'b' }, { ...f2, branchId: 'b' }] as never[], 'b', horsDesTetes as never).map((c: { id: string }) => c.id));
 
 /* ── F. Le branchement de la payeuse ───────────────────────────────── */
 const manqueF = [

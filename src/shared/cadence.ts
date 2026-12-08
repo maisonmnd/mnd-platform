@@ -1,5 +1,5 @@
 import type { Appointment } from './agenda';
-import { aDefaitSesLocks, estDePassage, estDiaspora, type Client } from './clients';
+import { aDefaitSesLocks, estDiaspora, horsDesTetes, type Client } from './clients';
 import { openingForIso } from './settings';
 import {
   addDaysISO, cadenceObservee, fromISO, medianInt, poseLaDateSelon, predictNextVisitSelon,
@@ -388,7 +388,7 @@ export function rythmeDeReprise(
   appts: readonly Appointment[],
 ): { semaines: number; observe: boolean } | null {
   if (cliente.rythmeSemaines) return { semaines: cliente.rythmeSemaines, observe: false };
-  if (estDePassage(cliente) || estDiaspora(cliente) || aDefaitSesLocks(cliente)) return null;
+  if (horsDesTetes(cliente) || estDiaspora(cliente) || aDefaitSesLocks(cliente)) return null;
   const obs = cadenceObservee(appts, cliente.id);
   return obs ? { semaines: obs.semaines, observe: true } : null;
 }

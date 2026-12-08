@@ -5,7 +5,7 @@ import { PageHead, WaLien } from '../_ui';
 import { Card, Input } from '../../../../ds/components';
 import { useBranch } from '../../../../shared/branches';
 import { fmtMoney } from '../../../../shared/currency';
-import { useClients, useFamilies, estDePassage, aUnPrixConvenu, comptePrixConvenus, type Client } from '../../../../shared/clients';
+import { useClients, useFamilies, horsDesTetes, aUnPrixConvenu, comptePrixConvenus, type Client } from '../../../../shared/clients';
 import { useAppointments, venuesDeLAnnee } from '../../../../shared/agenda';
 import { estDependant, depenseFoyerXof } from '../../../../shared/accounts';
 import { useServices } from '../../../../shared/catalog';
@@ -81,7 +81,7 @@ export default function Cercle() {
   );
   const auxPortes = useMemo(
     () => branchClients
-      .filter((c) => cercleOuvert && eligibleCercle(c) && !estDuCercle(venuesDe.get(c.id) ?? 0, seuil) && !estDePassage(c) && (venuesDe.get(c.id) ?? 0) > 0)
+      .filter((c) => cercleOuvert && eligibleCercle(c) && !estDuCercle(venuesDe.get(c.id) ?? 0, seuil) && !horsDesTetes(c) && (venuesDe.get(c.id) ?? 0) > 0)
       .sort((a, b) => (venuesDe.get(b.id) ?? 0) - (venuesDe.get(a.id) ?? 0)),
     // eslint-disable-next-line react-hooks/exhaustive-deps
     [branchClients, venuesDe, seuil, families, cercleOuvert],

@@ -11,6 +11,15 @@
 
 export const estDePassage = (c: { dePassage?: boolean }): boolean => c.dePassage === true;
 
+/** HORS DES TÊTES — 8 décembre 2026. « Ne pas la compter comme cliente dans
+    nos effectifs » (Yéman) : la payeuse qui règle pour les siens sans jamais
+    s'asseoir au fauteuil (`payeuseSeulement`) ne se compte pas plus qu'une
+    passante. C'est CE prédicat que lit tout écran qui compte des têtes, des
+    sorties ou des relances ; `estDePassage` reste la passante seule, pour
+    ce qui la nomme. */
+export const horsDesTetes = (c: { dePassage?: boolean; payeuseSeulement?: boolean }): boolean =>
+  estDePassage(c) || c.payeuseSeulement === true;
+
 /** ELLE N'A PLUS DE LOCKS — rien à compter, rien à mesurer. */
 export const aDefaitSesLocks = (c: { locksDefaits?: boolean }): boolean => c.locksDefaits === true;
 

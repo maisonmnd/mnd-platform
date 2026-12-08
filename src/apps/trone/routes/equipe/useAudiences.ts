@@ -8,7 +8,7 @@
 import { useClientsDeLaMaison, useRdvsDeLaMaison } from '../../../../shared/essai';
 import { useEffect, useMemo, useState } from 'react';
 import { useBranch } from '../../../../shared/branches';
-import { useClients, estDePassage, type Client } from '../../../../shared/clients';
+import { useClients, horsDesTetes, type Client } from '../../../../shared/clients';
 import { useAppointments } from '../../../../shared/agenda';
 import { useSubscribers, abonnementsVivantsDe } from '../../../../shared/abonnements';
 import { jourDeCotonou } from '../../../../shared/ia-faits-pur';
@@ -47,7 +47,7 @@ export function useAudiences(): { base: Client[]; ctx: ContexteDAudience } {
   const [subs] = useSubscribers();
   const aujourdhui = jourDeCotonou();
 
-  const base = useMemo(() => baseDesAudiences(clients, branch.id, estDePassage), [clients, branch.id]);
+  const base = useMemo(() => baseDesAudiences(clients, branch.id, horsDesTetes), [clients, branch.id]);
 
   const ctx = useMemo<ContexteDAudience>(() => {
     const venues = new Map<string, string[]>();

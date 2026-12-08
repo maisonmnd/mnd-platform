@@ -4,7 +4,7 @@ import { useNavigate, useSearchParams } from 'react-router-dom';
 import { useBranch } from '../../../../shared/branches';
 import { useSettings, openingForIso } from '../../../../shared/settings';
 import { predictNextVisit, tauxDeRealisation } from '../../../../shared/cadence';
-import { dortDepuisLongtemps, estDePassage, estDiaspora, aDefaitSesLocks, MOIS_AVANT_SORTIE } from '../../../../shared/clients';
+import { dortDepuisLongtemps, estDiaspora, horsDesTetes, aDefaitSesLocks, MOIS_AVANT_SORTIE } from '../../../../shared/clients';
 import { apptPaidXof } from '../../../../shared/agenda';
 import { useInvoices } from '../../../../shared/finance';
 import { NOMS_DES_JOURS, ajouteJours, chargeSurObjectif, jourDeSemaine, rdvParJour, reperesDe, reperesParJour } from '../../../../shared/objectifs-des-fauteuils-pur';
@@ -118,7 +118,7 @@ function usePrevisions(horizon: HorizonDesPrevisions, rdvs: RdvDesPrevisions[]):
       const cad = predictNextVisit(siens, [c], c.id, today);
       const aUnRdvAVenir = siens.some((a) => a.date >= today && a.status !== 'annulé' && a.status !== 'honoré');
       const derniere = siens.filter((a) => a.status === 'honoré').reduce<string | undefined>((d, a) => (!d || a.date > d ? a.date : d), undefined);
-      const ecartee = estDePassage(c) || estDiaspora(c) || aDefaitSesLocks(c);
+      const ecartee = horsDesTetes(c) || estDiaspora(c) || aDefaitSesLocks(c);
       const place = placeDeLaCliente({
         aUnRdvAVenir, predit: cad.predicted, iso: cad.iso, retardJours: cad.overdueDays, fin: bornes.fin,
         dort: !ecartee && dortDepuisLongtemps(c, derniere, today, MOIS_AVANT_SORTIE),

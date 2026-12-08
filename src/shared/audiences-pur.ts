@@ -84,13 +84,14 @@ const jourMoins = (jour: string, n: number): string => {
   return d.toISOString().slice(0, 10);
 };
 
-/** QUI PEUT ÊTRE D'UNE AUDIENCE : la branche, pas archivée, pas de passage.
+/** QUI PEUT ÊTRE D'UNE AUDIENCE : la branche, pas archivée, pas hors des
+    têtes (`horsDesTetes` : la passante, et la payeuse qui ne se coiffe pas).
     « Une audience est une liste de gens à qui l'on écrit » : la passante n'en
     est pas, lui écrire est du bruit. Même règle que la taille d'hier. */
 export function baseDesAudiences<T extends TeteDAudience>(
-  clients: readonly T[], branchId: string, estDePassage: (c: T) => boolean,
+  clients: readonly T[], branchId: string, horsDesTetes: (c: T) => boolean,
 ): T[] {
-  return clients.filter((c) => c && c.branchId === branchId && !c.archived && !estDePassage(c));
+  return clients.filter((c) => c && c.branchId === branchId && !c.archived && !horsDesTetes(c));
 }
 
 /** La tête est-elle de l'audience ? `base` a déjà été passée par `baseDesAudiences`. */
