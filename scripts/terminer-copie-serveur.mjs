@@ -129,6 +129,19 @@ export const COPIES = [
   { bloc: 'confirmation-du-deplacement', source: 'src/shared/demandes-de-l-equipe-pur.ts', cibles: ['supabase/functions/confirmation-rdv/index.ts'] },
   /* Lot 3 : l'encaissement par l'équipe (la lecture de l'argent, le rendez-vous du jour, le partage sur le reste de la pièce, les boutons, les mots), dans whatsapp-automate. */
   { bloc: 'encaissement-de-l-equipe', source: 'src/shared/encaissement-de-l-equipe-pur.ts', cibles: ['supabase/functions/whatsapp-automate/index.ts'] },
+  /* Maison MND at your home (8 décembre 2026) : chez elle ou à la Maison, le
+     déplacement, le lieu dit, dans les trois fonctions qui lisent un
+     rendez-vous pour lui écrire ou le dire à l'équipe. Le même jour, Opale
+     (sa consigne dit le lieu) et le plan après la réservation (écarté chez
+     elle) entrent ici : leurs copies étaient déjà identiques, le script les
+     tient désormais. */
+  { bloc: 'at-your-home', source: 'src/shared/at-your-home-pur.ts', cibles: [
+    'supabase/functions/confirmation-rdv/index.ts',
+    'supabase/functions/whatsapp-automate/index.ts',
+    'supabase/functions/equipe-du-matin/index.ts',
+  ] },
+  { bloc: 'opale', source: 'src/shared/opale-pur.ts', cibles: ['supabase/functions/whatsapp-automate/index.ts'] },
+  { bloc: 'plan-apres-la-reservation', source: 'src/shared/plan-apres-la-reservation-pur.ts', cibles: ['supabase/functions/confirmation-rdv/index.ts'] },
 ];
 
 const lf = (s) => s.replace(/\r\n/g, '\n');

@@ -157,7 +157,8 @@ const PANNES: [string, keyof Textes, string, string][] = [
   /* 2026-11-25-a : les prestations en clair dans reprise_proposee (« KLƆKLƆ™ Essentiel (lavage doux) »). */
   /* 2026-12-01-a : un STOP qui tient sa promesse, et la clé du rappel de la veille (audit A9). */
   /* 2026-12-01-b : un plafond de messages par cliente (audit B11). */
-  ['la version n a pas bouge', 'edge', "const VERSION = '2026-12-01-b", "const VERSION = '2026-11-02-b"],
+  /* 2026-12-08-a : Maison MND at your home (relu, rien ne change dans ses mots). */
+  ['la version n a pas bouge', 'edge', "const VERSION = '2026-12-08-a", "const VERSION = '2026-11-02-b"],
   ['le fil se compare au numero tel quel', 'edge', 'if (tel && (dejaRemis.has(`${cleDuNumero(tel)}|tete|', 'if (tel && (dejaRemis.has(`${tel}|tete|'],
   ['le fil ne se range plus par fiche', 'edge', '...(r.data?.clientId ? [`${cleDuNumero(r.data?.numero)}|tete|${r.data.clientId}`] : []),', ''],
   ['un rappel remis repart quand meme', 'edge', 'dejaRemisTus++; continue; }', 'dejaRemisTus++; }'],

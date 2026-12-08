@@ -303,11 +303,12 @@ dit('G8 un jour passe', { ok: false, pourquoi: 'passee' }, cibleDuDeplacement(RD
   dit('J21c la copie dans confirmation-rdv est l original', true,
     entre(PUR, 'confirmation-du-deplacement') !== null && entre(CONFR, 'confirmation-du-deplacement') === entre(PUR, 'confirmation-du-deplacement'));
   dit('J21d le script de copie la connait', true, lit('scripts/terminer-copie-serveur.mjs').includes("{ bloc: 'confirmation-du-deplacement', source: 'src/shared/demandes-de-l-equipe-pur.ts', cibles: ['supabase/functions/confirmation-rdv/index.ts'] }"));
-  dit('J21e la version de confirmation-rdv passe par-dessus celle de d6', true, /const VERSION = '2026-12-03-[a-z] · [^']*2026-12-02-a · suggérer un rendez-vous/.test(CONFR));
+  /* Un lot plus récent peut passer devant (Maison MND at your home, 8 décembre 2026) : la version du 3 décembre reste au-dessus de celle de d6. */
+  dit('J21e la version de confirmation-rdv passe par-dessus celle de d6', true, /const VERSION = '[^']*2026-12-03-[a-z] · [^']*2026-12-02-a · suggérer un rendez-vous/.test(CONFR));
   const bouton = corpsDe('joueLeBoutonDeLaDemandeWa');
   dit('J22 la direction alertee apres un deplacement', true, bouton.includes('return { pris: true, alerte: alerteDuDeplacementDem('));
   dit('J23 le jour meme permis a une heure a venir', true, corpsDe('recapituleLeDeplacementWa').includes('{ date: r.rdv.date, time: r.rdv.time }, c.ms, true);'));
-  dit('J24 la version du jour', true, /const VERSION = '2026-12-03-[a-z] · /.test(FN));
+  dit('J24 la version du jour', true, /const VERSION = '[^']*2026-12-03-[a-z] · les demandes de l equipe a Opale, lot 1 :/.test(FN));
   /* Le webhook confie les boutons des demandes a l automate : aucun de ses filtres ne les avale. */
   const WEB = lit('supabase/functions/whatsapp-webhook/index.ts');
   dit('J25 le webhook ne filtre pas MND:EQ|', false, /MND:EQ/.test(WEB));

@@ -314,7 +314,8 @@ const SQL = lit('supabase/migrations/0271_l_encaissement_de_l_equipe.sql');
   dit('I40 une remise hors regle n inscrit rien : elle part a la direction (3d)', true, montre.includes("if (p.cas === 'remise-a-la-direction') {") && montre.includes('return await demandeLaRemiseALaDirectionWa(k, l, p);')
     && !montre.slice(montre.indexOf("if (p.cas === 'remise-a-la-direction') {"), montre.indexOf('return await demandeLaRemiseALaDirectionWa(k, l, p);')).includes("'annule'"));
   dit('I41 le recapitulatif sait les remises deja la', true, recap.includes('const remiseDejaLa = await remiseDejaLaEncWa(sb, l);') && recap.includes('if (remiseDejaLa === null) return { pris: false };'));
-  dit('I42 la version du lot 3c', true, /const VERSION = '2026-12-03-[e-z] · [^']*lot 3c/.test(FN));
+  /* Un lot plus récent peut passer devant (Maison MND at your home, 8 décembre 2026) : la lettre du jour et le lot nommé suffisent. */
+  dit('I42 la version du lot 3c', true, /const VERSION = '[^']*2026-12-03-[e-z] · [^']*lot 3c/.test(FN));
   dit('I20 l honneur apres la ligne', true, inscris.indexOf('honoreLeRdvEncWa(') > inscris.indexOf(".from('tpe_especes').insert("));
   dit('I21 la direction alertee', true, inscris.includes('return { pris: true, alerte: alerteDeLEncaissementEnc('));
   const honore = corpsDe('honoreLeRdvEncWa');
@@ -327,7 +328,7 @@ const SQL = lit('supabase/migrations/0271_l_encaissement_de_l_equipe.sql');
   const serve = FN.slice(FN.indexOf('Deno.serve('));
   dit('I27 la base rappelle par la cle de service, avant le tour', true, serve.indexOf("if (corps.geste === 'encaissement-equipe') {") > serve.indexOf('if (!service || !memeCle(recue, service)) {')
     && serve.indexOf("if (corps.geste === 'encaissement-equipe') {") < serve.indexOf('if (numero.length < 8 || waIds.length === 0) return json({ pris: false });'));
-  dit('I28 la version du lot 3a', true, /const VERSION = '2026-12-03-[d-z] · [^']*lot 3a/.test(FN));
+  dit('I28 la version du lot 3a', true, /const VERSION = '[^']*2026-12-03-[d-z] · [^']*lot 3a/.test(FN));
   /* Le poste. */
   const POSTE = lit('src/apps/trone/shell/useLesEncaissementsDeLEquipe.ts');
   dit('I29 le poste reserve avant d ecrire la piece', true, POSTE.indexOf("sb.rpc('reserve_l_encaissement'") > 0 && POSTE.indexOf("sb.rpc('reserve_l_encaissement'") < POSTE.indexOf('factureAEnvoyer(frais'));
@@ -423,7 +424,7 @@ const SQL = lit('supabase/migrations/0271_l_encaissement_de_l_equipe.sql');
   dit('L19 un bouton de compte se joue avant les autres, par qui a declare', true, laDemande.indexOf('lisLeBoutonDuCompteEnc(id)') < laDemande.indexOf('lisLeBoutonDeLEncaissement(id)')
     && corps('joueLeBoutonDuCompteEncWa').includes("l.staff_id !== c.qui.staffId || l.etat !== 'a-confirmer'"));
   dit('L20 Confirmer exige le compte et la reference', true, corps('confirmeLEncaissementWa').includes("(estUnMoyenDeLaMaisonEnc(moyenDit) && (!momoSuffitEnc(d.momo) || pourboireEtResteDuEnc(arrete)))) return"));
-  dit('L21 la version du lot 3b', true, /const VERSION = '2026-12-03-[f-z] · [^']*lot 3b/.test(FN));
+  dit('L21 la version du lot 3b', true, /const VERSION = '[^']*2026-12-03-[f-z] · [^']*lot 3b/.test(FN));
   dit('L22 l honneur recopie le versement', true, corps('honoreLeRdvEncWa').includes('const d = en.versement && l.piece_id ? rdvAvecLeVersementEnc(row.data, en.versement, l.piece_id) : row.data;'));
 }
 
@@ -502,7 +503,7 @@ const SQL = lit('supabase/migrations/0271_l_encaissement_de_l_equipe.sql');
     lit('src/apps/trone/routes/pilotage/DemanderAPerle.tsx').includes('<RemisesAAccorder />')
     && CARTE.includes("supabase.functions.invoke('whatsapp-automate', { body: { remiseAccord: { id, oui } } })")
     && CARTE.includes(".eq('etat', 'a-confirmer').not('data->aAccorder', 'is', null).is('data->accord', null)"));
-  dit('N9 la version du lot 3d', true, /const VERSION = '2026-12-03-[g-z] · [^']*lot 3d/.test(FN));
+  dit('N9 la version du lot 3d', true, /const VERSION = '[^']*2026-12-03-[g-z] · [^']*lot 3d/.test(FN));
 }
 
 /* ══ J. LA 0271 DANS PGLITE ═════════════════════════════════════════════ */

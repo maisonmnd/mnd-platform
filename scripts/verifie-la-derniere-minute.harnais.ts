@@ -150,8 +150,10 @@ const bloc = (src: string, nom: string): string => {
   const i = src.indexOf(`/* ⟨${nom}⟩ */`), k = src.indexOf(`/* ⟨/${nom}⟩ */`);
   return i < 0 || k < i ? `absent:${nom}` : src.slice(i, k);
 };
-dit('les versions : whatsapp-automate 2026-12-03-h, demande-submit 2026-12-03-a', [true, true],
-  [/^const VERSION = '2026-12-03-h · /m.test(WA), /^const VERSION = '2026-12-03-a · /m.test(DS)]);
+/* La tête de whatsapp-automate peut avoir avancé depuis (Maison MND at your home, 8 décembre 2026) : au moins h, et le lot nommé. */
+const teteWA = /^const VERSION = '(\d{4}-\d{2}-\d{2}-[a-z]) · /m.exec(WA)?.[1] ?? '';
+dit('les versions : whatsapp-automate 2026-12-03-h au moins (et le lot nomme), demande-submit 2026-12-03-a', [true, true],
+  [teteWA >= '2026-12-03-h' && /2026-12-03-h · la derniere minute/.test(WA), /^const VERSION = '2026-12-03-a · /m.test(DS)]);
 dit('les copies identiques : agenda-pur et place-du-serveur dans les deux fonctions, a-reprogrammer et opale dans Opale', [true, true, true, true, true, true], [
   bloc(WA, 'agenda-pur') === bloc(lis('src/shared/agenda-pur.ts'), 'agenda-pur'), bloc(DS, 'agenda-pur') === bloc(lis('src/shared/agenda-pur.ts'), 'agenda-pur'),
   bloc(WA, 'place-du-serveur') === bloc(lis('src/shared/place-du-serveur.ts'), 'place-du-serveur'), bloc(DS, 'place-du-serveur') === bloc(lis('src/shared/place-du-serveur.ts'), 'place-du-serveur'),

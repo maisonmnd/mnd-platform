@@ -100,6 +100,8 @@ type Rdv = {
   deplacePar?: string;
   deplaceLe?: string;
   serviceIds?: string[];
+  /** CHEZ ELLE (8 décembre 2026, « Maison MND at your home ») : l'adresse où la Maison vient ; lu par ⟨at-your-home⟩. */
+  domicile?: unknown;
   /** LE RENDEZ-VOUS EN ATTENTE (17 novembre 2026) : né d'une porte en ligne, son échéance, son acompte. */
   attenduJusquAu?: string;
   depositXof?: number;
@@ -691,7 +693,7 @@ const confirmationEstNeuve = (
 /** La version de ce fichier, rendue dans chaque réponse : dire ce qui tourne
     vraiment évite de chercher une panne dans un fichier qui n'est pas celui
     qu'on croit déployé. */
-const VERSION = '2026-12-03-b · un plafond de messages par cliente (audit B11) : la copie de la porte (peutOnLuiEcrire) porte le plafond du jour et de la semaine ; la proposition en salle est jugée par le facteur ; rien d’autre ne change ici ; 2026-12-02-a · suggérer un rendez-vous : une suggestion à froid (suggereAFroid, posée depuis la fiche ou Aujourd’hui) reçoit le modèle proposition_retour (secret WA_TEMPLATE_RETOUR ; l’appel, depuis sa dernière venue honorée, le moment, les gestes ; les mêmes boutons REPRISE_OK et REPRISE_AUTRE), jamais proposition_rituel ; sans le secret, rien sur WhatsApp et la ligne conf-<rdv>-whatsapp le dit (« écarté ») ; 2026-12-01-b · un STOP qui tient sa promesse (audit A9) : la proposition du prochain rituel (WhatsApp et notification) ne part plus à qui a dit STOP (sa fiche ou son numéro), ni à une fiche archivée : écrite telle qu’elle partirait, mais « écarté », la raison dite (peutOnLuiEcrire), en salle comme quand le facteur se tait ; la confirmation, un service, part comme avant ; 2026-12-01-a · le plan après la confirmation : une nouvelle cliente (aucune venue) reçoit le plan pour venir juste après sa confirmation, une fois par numéro (plan-<numéro>), fenêtre ouverte par l’image et le lien, sinon par le modèle plan_pour_venir (WA_TEMPLATE_PLAN) ; 2026-11-25-a · les prestations en clair dans proposition_rituel ;2026-11-18-b · la règle de l’attente recopiée du dépôt (une place dont l’heure est venue, ou dont le comptoir a noté le oui, ne se libère pas ; « Je confirme » écrit pour toutes ses places) ; le balayage ne change pas · 2026-11-18-a · le rendez-vous en attente : une place tenue depuis le site, tant qu’elle attend son oui ou son acompte, ne reçoit ni proposition ni confirmation ; elle les reçoit ferme · 2026-11-15-b · la proposition finit par « Cette date vous convient-elle ? », comme le modèle approuvé chez Meta · 2026-11-15-a · le rendez-vous suggéré : un rendez-vous posé « Suggéré par la Maison » reçoit la proposition (modèle proposition_rituel, WA_TEMPLATE_PROPOSITION, « Je confirme » et « Un autre moment ») à la place de la confirmation, une seule fois ; sans le modèle, rien ne part sur WhatsApp · 2026-11-11-a · ce qui va partir : une confirmation arrêtée d’avance, ou d’un modèle en pause, ne part pas ; le modèle à liens en pause, l’ancien part à sa place ; un message par foyer, qui nomme chaque tête ; un périmé retenu par Opale ne se redépose pas';
+const VERSION = '2026-12-08-a · Maison MND at your home : un rendez-vous chez elle (drapeau domicile ou prestation de déplacement, bloc ⟨at-your-home⟩) ne reçoit pas le plan pour venir (écarté : à domicile, la raison dans plansRetenus, jamais une ligne plan-<numéro> qui le verrouillerait) ; son push dit « la Maison vient chez vous » et l’adresse ; le modèle WhatsApp de confirmation, au texte fixe, part tel quel ; 2026-12-03-b · un plafond de messages par cliente (audit B11) : la copie de la porte (peutOnLuiEcrire) porte le plafond du jour et de la semaine ; la proposition en salle est jugée par le facteur ; rien d’autre ne change ici ; 2026-12-02-a · suggérer un rendez-vous : une suggestion à froid (suggereAFroid, posée depuis la fiche ou Aujourd’hui) reçoit le modèle proposition_retour (secret WA_TEMPLATE_RETOUR ; l’appel, depuis sa dernière venue honorée, le moment, les gestes ; les mêmes boutons REPRISE_OK et REPRISE_AUTRE), jamais proposition_rituel ; sans le secret, rien sur WhatsApp et la ligne conf-<rdv>-whatsapp le dit (« écarté ») ; 2026-12-01-b · un STOP qui tient sa promesse (audit A9) : la proposition du prochain rituel (WhatsApp et notification) ne part plus à qui a dit STOP (sa fiche ou son numéro), ni à une fiche archivée : écrite telle qu’elle partirait, mais « écarté », la raison dite (peutOnLuiEcrire), en salle comme quand le facteur se tait ; la confirmation, un service, part comme avant ; 2026-12-01-a · le plan après la confirmation : une nouvelle cliente (aucune venue) reçoit le plan pour venir juste après sa confirmation, une fois par numéro (plan-<numéro>), fenêtre ouverte par l’image et le lien, sinon par le modèle plan_pour_venir (WA_TEMPLATE_PLAN) ; 2026-11-25-a · les prestations en clair dans proposition_rituel ;2026-11-18-b · la règle de l’attente recopiée du dépôt (une place dont l’heure est venue, ou dont le comptoir a noté le oui, ne se libère pas ; « Je confirme » écrit pour toutes ses places) ; le balayage ne change pas · 2026-11-18-a · le rendez-vous en attente : une place tenue depuis le site, tant qu’elle attend son oui ou son acompte, ne reçoit ni proposition ni confirmation ; elle les reçoit ferme · 2026-11-15-b · la proposition finit par « Cette date vous convient-elle ? », comme le modèle approuvé chez Meta · 2026-11-15-a · le rendez-vous suggéré : un rendez-vous posé « Suggéré par la Maison » reçoit la proposition (modèle proposition_rituel, WA_TEMPLATE_PROPOSITION, « Je confirme » et « Un autre moment ») à la place de la confirmation, une seule fois ; sans le modèle, rien ne part sur WhatsApp · 2026-11-11-a · ce qui va partir : une confirmation arrêtée d’avance, ou d’un modèle en pause, ne part pas ; le modèle à liens en pause, l’ancien part à sa place ; un message par foyer, qui nomme chaque tête ; un périmé retenu par Opale ne se redépose pas';
 
 /* LE LIEN DU RENDEZ-VOUS — 3 novembre 2026. Bloc RECOPIÉ tel quel de
    `src/shared/lien-du-rdv-pur.ts` (ses choix y sont écrits) ;
@@ -1751,7 +1753,13 @@ export type VerdictDuPlan =
     pris dans une conversation (Opale y donne son plan elle-même), et n'est
     pas passé ; elle n'est jamais venue ; son numéro n'a pas déjà le plan ;
     aux heures calmes, seulement juste après sa confirmation. Puis la voie :
-    la fenêtre ouverte, sinon le modèle, sinon rien. */
+    la fenêtre ouverte, sinon le modèle, sinon rien.
+    CHEZ ELLE (8 décembre 2026, « Maison MND at your home ») : la Maison vient
+    chez elle, le plan pour venir n'a pas de sens ; `aDomicile`, jugé par
+    l'appelant (⟨at-your-home⟩ : le drapeau ou la prestation de déplacement),
+    écarte le plan, la raison dite. Le journal `plan-<numéro>` ne s'écrit
+    pas : une ligne « écarté » y verrouillerait le plan pour toujours, et
+    elle peut venir à la Maison une autre fois. */
 export function lePlanSuitLaConfirmation(o: {
   confirmation: ConfirmationDuPlan | null | undefined;
   rdv: RendezVousDuPlan | null | undefined;
@@ -1761,6 +1769,8 @@ export function lePlanSuitLaConfirmation(o: {
   maintenantMs: number;
   calme: boolean;
   modele: string;
+  /** Le rendez-vous est chez elle : pas de plan pour venir. Absent : à la Maison. */
+  aDomicile?: boolean;
 }): VerdictDuPlan {
   const c = o.confirmation;
   if (!c || c.type !== 'confirmation' || c.canal !== 'whatsapp' || c.statut !== 'envoyé') return { part: false, pourquoi: 'la confirmation n’est pas partie' };
@@ -1770,6 +1780,7 @@ export function lePlanSuitLaConfirmation(o: {
   if (depuis > PLAN_APRES_CONFIRMATION_MS || depuis < -5 * 60_000) return { part: false, pourquoi: 'la confirmation n’est pas récente' };
   const r = o.rdv;
   if (!r || r.status !== 'confirmé') return { part: false, pourquoi: 'le rendez-vous ne tient plus' };
+  if (o.aDomicile === true) return { part: false, pourquoi: 'écarté : à domicile, la Maison vient chez elle' };
   if (r.source === 'whatsapp') return { part: false, pourquoi: 'pris dans la conversation : Opale y donne le plan' };
   const jour = typeof r.date === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(r.date) ? r.date : '';
   const heure = typeof r.time === 'string' && /^\d{2}:\d{2}$/.test(r.time) ? r.time : '';
@@ -1808,6 +1819,69 @@ export function texteDuModeleDuPlan(o: { appel: string; quand: string }): string
   return `Bonjour ${o.appel}, voici le plan pour venir à la Maison MND. Votre rendez-vous : ${o.quand}. Le bouton ci-dessous ouvre la Maison sur Google Maps.`;
 }
 /* ⟨/plan-apres-la-reservation⟩ */
+
+/* MAISON MND AT YOUR HOME — 8 décembre 2026 : chez elle ou à la Maison, par le
+   drapeau `domicile` ou la prestation de déplacement. Bloc RECOPIÉ tel quel
+   de `src/shared/at-your-home-pur.ts` (`node scripts/terminer-copie-serveur.mjs`
+   le réécrit ; verifie-les-douze-lunes R8 et verifie-at-your-home le
+   comparent). NE RIEN RETOUCHER ENTRE LES REPÈRES. */
+/* ⟨at-your-home⟩ */
+/** La prestation de déplacement, telle que le catalogue la porte (HOME·DEP). */
+export const SERVICE_DEPLACEMENT_ID = 'sv-at-your-home-deplacement';
+/** La catégorie de l'offre, une racine du plateau, masquée du site et de Ma Couronne. */
+export const CATEGORIE_AT_YOUR_HOME_ID = 'cat-at-your-home';
+/** Le nom que la directrice donne à l'offre : celui du Trône et des messages. */
+export const NOM_DE_L_OFFRE = 'Maison MND at your home';
+/** Le repli quand le catalogue n'est pas là. Le prix VIENT du catalogue. */
+export const FRAIS_DE_DEPLACEMENT_XOF = 15000;
+
+/** Ce que le rendez-vous porte quand la Maison vient chez elle. */
+export type DomicileDuRdv = { adresse?: string; note?: string };
+/** Un rendez-vous tel qu'une fonction le lit : des champs encore incertains. */
+export type RdvADomicile = { domicile?: unknown; serviceIds?: unknown } | null | undefined;
+
+const idsDuRdv = (ids: unknown): string[] =>
+  Array.isArray(ids) ? ids.map((x) => String(x ?? '')).filter(Boolean) : [];
+const texteDuLieu = (v: unknown): string => (typeof v === 'string' ? v.replace(/\s+/g, ' ').trim() : '');
+
+/** CHEZ ELLE ? Le drapeau `domicile` posé (un objet, même vide), ou la
+    prestation de déplacement parmi ses prestations. */
+export function estADomicile(rdv: RdvADomicile): boolean {
+  if (!rdv) return false;
+  if (rdv.domicile && typeof rdv.domicile === 'object') return true;
+  return idsDuRdv(rdv.serviceIds).includes(SERVICE_DEPLACEMENT_ID);
+}
+
+/** Les prestations avec le déplacement, une seule fois, à la fin. Idempotent. */
+export const avecLeDeplacement = (serviceIds: readonly string[]): string[] =>
+  serviceIds.includes(SERVICE_DEPLACEMENT_ID) ? [...serviceIds] : [...serviceIds, SERVICE_DEPLACEMENT_ID];
+
+/** Les prestations sans le déplacement. Idempotent. */
+export const sansLeDeplacement = (serviceIds: readonly string[]): string[] =>
+  serviceIds.filter((id) => id !== SERVICE_DEPLACEMENT_ID);
+
+/** Une fiche cliente telle qu'on la reçoit : la fiche du Trône ne porte pas
+    (encore) d'adresse, une ligne de base peut en porter une (`address`, ou
+    `adresse`). On lit sans exiger. */
+export type FicheADomicile = Readonly<Record<string, unknown>> | null | undefined;
+
+/** L'ADRESSE OÙ LA MAISON VIENT : celle du rendez-vous, sinon celle de la
+    fiche (`address`, ou `adresse`) quand elle en porte une. Vide sinon. */
+export function adresseDuDomicile(rdv: RdvADomicile, client?: FicheADomicile): string {
+  const d = rdv?.domicile as { adresse?: unknown } | null | undefined;
+  const duRdv = d && typeof d === 'object' ? texteDuLieu(d.adresse) : '';
+  if (duRdv) return duRdv;
+  return texteDuLieu(client?.address) || texteDuLieu(client?.adresse);
+}
+
+/** « chez elle · <adresse> », ou « chez elle » sans adresse ; vide pour un
+    rendez-vous à la Maison. C'est le mot des lignes du Trône et du matin. */
+export function ditLeLieu(rdv: RdvADomicile, client?: FicheADomicile): string {
+  if (!estADomicile(rdv)) return '';
+  const adresse = adresseDuDomicile(rdv, client);
+  return adresse ? `chez elle · ${adresse}` : 'chez elle';
+}
+/* ⟨/at-your-home⟩ */
 
 /* ══ LE PLAN APRÈS LA CONFIRMATION — 1er décembre 2026 ═════════════════
    À chaque passage, après les confirmations : celles parties depuis moins
@@ -1923,6 +1997,8 @@ async function lesPlansApresLesConfirmations(
       maintenantMs: o.maintenantMs,
       calme: o.calme,
       modele,
+      /* CHEZ ELLE (8 décembre 2026) : la Maison vient chez elle, le plan n'a pas de sens ; une tête du foyer suffit. */
+      aDomicile: estADomicile(c.porteur) || c.tetes.some((t) => estADomicile(t)),
     });
     if (!verdict.part) { retiens(verdict.pourquoi); continue; }
     /* Un modèle en pause, ou ce plan arrêté d'avance : rien ne part, rien ne s'écrit. */
@@ -2538,6 +2614,15 @@ Deno.serve(async (req) => {
        suite, elle l'attend. Tout ce que la Maison pose passe par la salle. */
     const enSalle = salleOuverte && a.source !== 'couronne' && a.source !== 'whatsapp';
     const texteDuFil = `Bonjour ${prenom}, c'est confirmé : votre rendez-vous est retenu ${quand}. Nous vous attendons. Merci de nous prévenir en cas d'empêchement.`;
+    /* CHEZ ELLE (8 décembre 2026, « Maison MND at your home ») : le push, au
+       texte libre, dit « la Maison vient chez vous » et l'adresse au lieu de
+       l'itinéraire. Le WhatsApp, lui, est un modèle approuvé chez Meta au
+       texte fixe (« Nous vous attendons ») : il part tel quel. */
+    const chezElle = estADomicile(a);
+    const adresseChezElle = adresseDuDomicile(a);
+    const corpsDuPush = chezElle
+      ? `${appelDeLaTete}, votre rendez-vous est retenu ${quand}. La Maison vient chez vous${adresseChezElle ? ` (${adresseChezElle})` : ''}.`
+      : `${appelDeLaTete}, votre rendez-vous est retenu ${quand}. ${cfg.itineraire?.trim() ?? ''}`.trim();
     const reference = referenceDuRendezVous(a.id);
     const jeton = WA_TEMPLATE_LIENS && SECRET_DES_LIENS ? await jetonDuRendezVous(SECRET_DES_LIENS, a.id).catch(() => '') : '';
     const sansLiens = composantsDeLaConfirmation({ avecLiens: false, prenom, quand, reference, jeton });
@@ -2546,7 +2631,7 @@ Deno.serve(async (req) => {
     if (enSalle && !deja.has(`conf-${cleDeLaConfirmation(a)}-push`)) {
       consigne('push', a, 'en-attente', undefined, undefined, undefined, depot(Date.now(), regles, {
         genre: 'push', clientId: a.clientId, titre: `${nomMaison} · c'est confirmé`,
-        corps: `${appelDeLaTete}, votre rendez-vous est retenu ${quand}. ${cfg.itineraire?.trim() ?? ''}`.trim(), url: '/couronne/',
+        corps: corpsDuPush, url: '/couronne/',
       }, appelDeLaTete));
       nDeposes++;
     } else if (!deja.has(`conf-${cleDeLaConfirmation(a)}-push`)) {
@@ -2559,7 +2644,7 @@ Deno.serve(async (req) => {
             mode: 'to-client',
             clientId: a.clientId,
             title: `${nomMaison} · c'est confirmé`,
-            body: `${appelDeLaTete}, votre rendez-vous est retenu ${quand}. ${cfg.itineraire?.trim() ?? ''}`.trim(),
+            body: corpsDuPush,
             url: '/couronne/',
           }),
         });

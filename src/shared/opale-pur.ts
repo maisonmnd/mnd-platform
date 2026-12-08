@@ -738,7 +738,9 @@ export type MessageDuFilDOpale = {
       Maison l'a compris (`ecoute-du-vocal-pur`, écrit par la réception). */
   transcription?: string;
 };
-export type RdvDOpale = { id: string; date: string; time?: string; gestes: string[]; statut: string; pour: string };
+/** `lieu` (8 décembre 2026, « Maison MND at your home ») : « chez elle · <adresse> »
+    quand la Maison vient chez elle (⟨at-your-home⟩, ditLeLieu) ; absent : à la Maison. */
+export type RdvDOpale = { id: string; date: string; time?: string; gestes: string[]; statut: string; pour: string; lieu?: string };
 export type FicheDOpale = {
   id: string;
   /** L'appel, déjà écrit par la civilité (« Mme Akouélé ») ; vide si inconnue. */
@@ -822,7 +824,7 @@ const ligneDuFil = (m: MessageDuFilDOpale): string => {
 };
 
 const rdvDit = (r: RdvDOpale, nomDe: (id: string) => string): string =>
-  `[${r.id}] ${jourDitAvecAnnee(r.date)}${r.time ? ` à ${heureDite(r.time)}` : ''}, ${r.gestes.map(nomDe).join(' et ') || 'gestes non dits'} (${r.statut})`;
+  `[${r.id}] ${jourDitAvecAnnee(r.date)}${r.time ? ` à ${heureDite(r.time)}` : ''}, ${r.gestes.map(nomDe).join(' et ') || 'gestes non dits'} (${r.statut})${r.lieu ? `, à domicile : ${r.lieu}` : ''}`;
 
 export function contexteDOpale(c: ContexteDOpale): string {
   const l: string[] = [];
@@ -855,6 +857,13 @@ export function contexteDOpale(c: ContexteDOpale): string {
     for (const r of c.rdvs) l.push(`- ${rdvDit(r, c.nomDe)}, pour la fiche [${r.pour}]`);
   } else l.push('Aucun rendez-vous à venir.');
   l.push(c.connaitLeLieu ? 'Le lieu : elle connaît déjà la Maison ; ne redonne ni l’adresse ni le plan, sauf si elle les demande.' : `Le lieu : elle n’est jamais venue. L’adresse : ${c.adresse}.`);
+  /* CHEZ ELLE (8 décembre 2026, « Maison MND at your home ») : pour ce
+     rendez-vous, c'est la Maison qui vient ; ni l'adresse de la Maison ni
+     le plan ne se donnent pour lui. */
+  const chezElle = c.rdvs.filter((r) => r.lieu);
+  if (chezElle.length > 0) {
+    l.push(`À domicile : la Maison vient chez elle ${chezElle.map((r) => `le ${jourDitAvecAnnee(r.date)}${r.time ? ` à ${heureDite(r.time)}` : ''} (${r.lieu})`).join(' et ')}. Pour ce rendez-vous, dis « la Maison vient chez vous », et ne donne ni l’adresse de la Maison ni le plan pour venir.`);
+  }
   l.push('');
   l.push(c.suivie
     ? 'L’avis sur photo : elle a un rendez-vous pris ou une séance faite à la Maison. Sa photo te sert au prix ; un avis sur l’état de ses locks revient à une personne (passer_la_main, motif « media »).'

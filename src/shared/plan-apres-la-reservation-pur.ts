@@ -105,7 +105,13 @@ export type VerdictDuPlan =
     pris dans une conversation (Opale y donne son plan elle-même), et n'est
     pas passé ; elle n'est jamais venue ; son numéro n'a pas déjà le plan ;
     aux heures calmes, seulement juste après sa confirmation. Puis la voie :
-    la fenêtre ouverte, sinon le modèle, sinon rien. */
+    la fenêtre ouverte, sinon le modèle, sinon rien.
+    CHEZ ELLE (8 décembre 2026, « Maison MND at your home ») : la Maison vient
+    chez elle, le plan pour venir n'a pas de sens ; `aDomicile`, jugé par
+    l'appelant (⟨at-your-home⟩ : le drapeau ou la prestation de déplacement),
+    écarte le plan, la raison dite. Le journal `plan-<numéro>` ne s'écrit
+    pas : une ligne « écarté » y verrouillerait le plan pour toujours, et
+    elle peut venir à la Maison une autre fois. */
 export function lePlanSuitLaConfirmation(o: {
   confirmation: ConfirmationDuPlan | null | undefined;
   rdv: RendezVousDuPlan | null | undefined;
@@ -115,6 +121,8 @@ export function lePlanSuitLaConfirmation(o: {
   maintenantMs: number;
   calme: boolean;
   modele: string;
+  /** Le rendez-vous est chez elle : pas de plan pour venir. Absent : à la Maison. */
+  aDomicile?: boolean;
 }): VerdictDuPlan {
   const c = o.confirmation;
   if (!c || c.type !== 'confirmation' || c.canal !== 'whatsapp' || c.statut !== 'envoyé') return { part: false, pourquoi: 'la confirmation n’est pas partie' };
@@ -124,6 +132,7 @@ export function lePlanSuitLaConfirmation(o: {
   if (depuis > PLAN_APRES_CONFIRMATION_MS || depuis < -5 * 60_000) return { part: false, pourquoi: 'la confirmation n’est pas récente' };
   const r = o.rdv;
   if (!r || r.status !== 'confirmé') return { part: false, pourquoi: 'le rendez-vous ne tient plus' };
+  if (o.aDomicile === true) return { part: false, pourquoi: 'écarté : à domicile, la Maison vient chez elle' };
   if (r.source === 'whatsapp') return { part: false, pourquoi: 'pris dans la conversation : Opale y donne le plan' };
   const jour = typeof r.date === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(r.date) ? r.date : '';
   const heure = typeof r.time === 'string' && /^\d{2}:\d{2}$/.test(r.time) ? r.time : '';

@@ -48,7 +48,7 @@
 
 import { createClient } from 'npm:@supabase/supabase-js@2';
 
-const VERSION = '2026-12-05-c · une ligne par cliente avec ses soins, par les modèles à N lignes (WA_TEMPLATE_PLANNING_PAR_LIGNES, <base>_1 à <base>_8, chaque ligne « Rendez-vous k : … », la huitième « les N suivants, au Trône »), sinon la ligne unique ; 2026-12-05-a · la journée se lit : les mots en clair de chaque soin (« Lavage doux »), un tiret entre l’heure et la cliente, un « + » entre les soins, une barre entre les rendez-vous (« le staff ne comprend rien, tout est mélangé ») ; 2026-12-02-a · un rendez-vous qui devient un rendez-vous du jour après 6 h part aussitôt à l’équipe, en tête des rendez-vous encore à venir (geste « nouveau », déclencheur 0270), et ferme la question de 9 h ou 10 h s’il est avant 11 h ; la journée dit enfin ses prestations (catalog_services) ; 2026-11-29-a · un lundi de décembre posé « Ouvert » reçoit sa journée ; 2026-11-21-a · la journée à l’équipe à 6 h, et « À 9 h » ou « À 10 h » à la direction quand rien n’est avant 11 h';
+const VERSION = '2026-12-08-a · Maison MND at your home : un rendez-vous chez elle (drapeau domicile ou prestation de déplacement, bloc ⟨at-your-home⟩) ferme sa ligne par « , chez elle · <adresse> », le déplacement ne se dit pas comme un soin ; 2026-12-05-c · une ligne par cliente avec ses soins, par les modèles à N lignes (WA_TEMPLATE_PLANNING_PAR_LIGNES, <base>_1 à <base>_8, chaque ligne « Rendez-vous k : … », la huitième « les N suivants, au Trône »), sinon la ligne unique ; 2026-12-05-a · la journée se lit : les mots en clair de chaque soin (« Lavage doux »), un tiret entre l’heure et la cliente, un « + » entre les soins, une barre entre les rendez-vous (« le staff ne comprend rien, tout est mélangé ») ; 2026-12-02-a · un rendez-vous qui devient un rendez-vous du jour après 6 h part aussitôt à l’équipe, en tête des rendez-vous encore à venir (geste « nouveau », déclencheur 0270), et ferme la question de 9 h ou 10 h s’il est avant 11 h ; la journée dit enfin ses prestations (catalog_services) ; 2026-11-29-a · un lundi de décembre posé « Ouvert » reçoit sa journée ; 2026-11-21-a · la journée à l’équipe à 6 h, et « À 9 h » ou « À 10 h » à la direction quand rien n’est avant 11 h';
 /** La devise de la Maison (DEVISE_COMPLETE, shared/identite) ; le banc la compare. */
 const DEVISE = 'mi nyɔ́ ɖɛkpɛ, votre beauté est déjà là';
 const CLE_DE_L_ETAT = 'mnd_equipe_du_matin';
@@ -176,6 +176,8 @@ export const heureDuMatin = (min: number): string => {
 export type RdvDuMatin = {
   id?: unknown; branchId?: unknown; date?: unknown; time?: unknown; status?: unknown;
   clientId?: unknown; clientName?: unknown; serviceIds?: unknown; master?: unknown;
+  /** Chez elle (8 décembre 2026, « Maison MND at your home ») : l'adresse où la Maison vient. */
+  domicile?: unknown;
 };
 export const minuteDuRdv = (time: unknown): number | null => {
   const m = /^(\d{1,2}):(\d{2})/.exec(String(time ?? ''));
@@ -204,7 +206,8 @@ export function nomCourtDuMatin(nom: unknown, prenom?: unknown): string {
   return propreDuMatin(`${p} ${initiale}`);
 }
 
-export type LigneDuMatin = { minute: number | null; qui: string; prestations: readonly string[]; maitre?: string };
+/** `lieu` (8 décembre 2026) : « chez elle · <adresse> » quand la Maison vient chez elle (⟨at-your-home⟩, ditLeLieu). */
+export type LigneDuMatin = { minute: number | null; qui: string; prestations: readonly string[]; maitre?: string; lieu?: string };
 /* ── LE MOT DE CHAQUE SOIN, POUR L'ÉQUIPE (5 décembre 2026) ───────────────
    « Le staff ne comprend rien, tout est mélangé, on ne voit ni l'ordre ni
    les noms » (Yéman). La ligne disait les noms de marque du catalogue
@@ -222,7 +225,9 @@ export const motDeLaPrestation = (d: { name?: unknown; enClair?: unknown } | nul
 };
 /** « 8 h 30 · Awa B. : Reprise + Coiffure », puis la main quand ce n'est pas Team.
     Le point médian sépare l'heure de la cliente, le « : » annonce les soins,
-    le « + » les sépare : l'ordre et les noms se lisent d'un coup d'œil. */
+    le « + » les sépare : l'ordre et les noms se lisent d'un coup d'œil.
+    Chez elle (8 décembre 2026) : le lieu ferme la ligne, après une virgule,
+    « …, chez elle · <adresse> » : l'équipe sait où aller avant de partir. */
 export const ENTRE_LES_SOINS = ' + ';
 export function ligneDuRendezVous(l: LigneDuMatin): string {
   const heure = l.minute === null ? 'heure à revoir' : heureDuMatin(l.minute);
@@ -230,7 +235,8 @@ export function ligneDuRendezVous(l: LigneDuMatin): string {
   const quoi = l.prestations.map(propreDuMatin).filter(Boolean);
   const maitre = propreDuMatin(l.maitre);
   const main = maitre && maitre !== MAITRE_QUI_NE_SE_DIT_PAS ? ` (${maitre})` : '';
-  return `${heure} · ${qui}${quoi.length ? ` : ${quoi.join(ENTRE_LES_SOINS)}` : ''}${main}`;
+  const lieu = propreDuMatin(l.lieu);
+  return `${heure} · ${qui}${quoi.length ? ` : ${quoi.join(ENTRE_LES_SOINS)}` : ''}${main}${lieu ? `, ${lieu}` : ''}`;
 }
 /** Les lignes, séparées d'une barre ; trop longues, « et N autres au Trône ».
     La barre, et non le point médian : lui sépare l'heure de la cliente. */
@@ -586,6 +592,66 @@ export function questionFermeeParUnRendezVous(p: PropositionDuMatin | null | und
 }
 /* ⟨/equipe-du-matin⟩ */
 
+/* MAISON MND AT YOUR HOME (8 décembre 2026) : src/shared/at-your-home-pur.ts, entre ses repères
+   (chez elle ou à la Maison, le déplacement, le lieu dit). NE RIEN RETOUCHER ENTRE LES REPÈRES. */
+/* ⟨at-your-home⟩ */
+/** La prestation de déplacement, telle que le catalogue la porte (HOME·DEP). */
+export const SERVICE_DEPLACEMENT_ID = 'sv-at-your-home-deplacement';
+/** La catégorie de l'offre, une racine du plateau, masquée du site et de Ma Couronne. */
+export const CATEGORIE_AT_YOUR_HOME_ID = 'cat-at-your-home';
+/** Le nom que la directrice donne à l'offre : celui du Trône et des messages. */
+export const NOM_DE_L_OFFRE = 'Maison MND at your home';
+/** Le repli quand le catalogue n'est pas là. Le prix VIENT du catalogue. */
+export const FRAIS_DE_DEPLACEMENT_XOF = 15000;
+
+/** Ce que le rendez-vous porte quand la Maison vient chez elle. */
+export type DomicileDuRdv = { adresse?: string; note?: string };
+/** Un rendez-vous tel qu'une fonction le lit : des champs encore incertains. */
+export type RdvADomicile = { domicile?: unknown; serviceIds?: unknown } | null | undefined;
+
+const idsDuRdv = (ids: unknown): string[] =>
+  Array.isArray(ids) ? ids.map((x) => String(x ?? '')).filter(Boolean) : [];
+const texteDuLieu = (v: unknown): string => (typeof v === 'string' ? v.replace(/\s+/g, ' ').trim() : '');
+
+/** CHEZ ELLE ? Le drapeau `domicile` posé (un objet, même vide), ou la
+    prestation de déplacement parmi ses prestations. */
+export function estADomicile(rdv: RdvADomicile): boolean {
+  if (!rdv) return false;
+  if (rdv.domicile && typeof rdv.domicile === 'object') return true;
+  return idsDuRdv(rdv.serviceIds).includes(SERVICE_DEPLACEMENT_ID);
+}
+
+/** Les prestations avec le déplacement, une seule fois, à la fin. Idempotent. */
+export const avecLeDeplacement = (serviceIds: readonly string[]): string[] =>
+  serviceIds.includes(SERVICE_DEPLACEMENT_ID) ? [...serviceIds] : [...serviceIds, SERVICE_DEPLACEMENT_ID];
+
+/** Les prestations sans le déplacement. Idempotent. */
+export const sansLeDeplacement = (serviceIds: readonly string[]): string[] =>
+  serviceIds.filter((id) => id !== SERVICE_DEPLACEMENT_ID);
+
+/** Une fiche cliente telle qu'on la reçoit : la fiche du Trône ne porte pas
+    (encore) d'adresse, une ligne de base peut en porter une (`address`, ou
+    `adresse`). On lit sans exiger. */
+export type FicheADomicile = Readonly<Record<string, unknown>> | null | undefined;
+
+/** L'ADRESSE OÙ LA MAISON VIENT : celle du rendez-vous, sinon celle de la
+    fiche (`address`, ou `adresse`) quand elle en porte une. Vide sinon. */
+export function adresseDuDomicile(rdv: RdvADomicile, client?: FicheADomicile): string {
+  const d = rdv?.domicile as { adresse?: unknown } | null | undefined;
+  const duRdv = d && typeof d === 'object' ? texteDuLieu(d.adresse) : '';
+  if (duRdv) return duRdv;
+  return texteDuLieu(client?.address) || texteDuLieu(client?.adresse);
+}
+
+/** « chez elle · <adresse> », ou « chez elle » sans adresse ; vide pour un
+    rendez-vous à la Maison. C'est le mot des lignes du Trône et du matin. */
+export function ditLeLieu(rdv: RdvADomicile, client?: FicheADomicile): string {
+  if (!estADomicile(rdv)) return '';
+  const adresse = adresseDuDomicile(rdv, client);
+  return adresse ? `chez elle · ${adresse}` : 'chez elle';
+}
+/* ⟨/at-your-home⟩ */
+
 /* ⟨arret-d-avance⟩ */
 /** Un message arrêté d'avance : sa clé, qui l'a arrêté et quand ; « Remettre » pose `remisLe`. */
 type ArretDAvance = { id?: string; cle?: string; arreteLe?: string; arretePar?: string; remisLe?: string; remisPar?: string; [k: string]: unknown };
@@ -829,8 +895,10 @@ async function lignesDeLaJournee(sb: Sb, rdvs: readonly (RdvDuMatin & { id: stri
     return ligneDuRendezVous({
       minute: minuteDuRdv(r.time),
       qui: nomCourtDuMatin(f?.name ?? r.clientName, f?.prenomUsage),
-      prestations: (Array.isArray(r.serviceIds) ? r.serviceIds.map(String) : []).map((id) => prestations.get(id) ?? '').filter(Boolean),
+      /* Chez elle (8 décembre 2026) : le déplacement ne se dit pas comme un soin, le lieu ferme la ligne. */
+      prestations: (Array.isArray(r.serviceIds) ? r.serviceIds.map(String) : []).filter((id) => id !== SERVICE_DEPLACEMENT_ID).map((id) => prestations.get(id) ?? '').filter(Boolean),
       maitre: String(r.master ?? ''),
+      ...(ditLeLieu(r, f) ? { lieu: ditLeLieu(r, f) } : {}),
     });
   });
 }

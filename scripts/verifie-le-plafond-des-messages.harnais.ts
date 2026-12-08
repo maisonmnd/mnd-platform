@@ -181,9 +181,11 @@ const recu = (o: Partial<EnvoiDejaParti> & { quand: string }): EnvoiDejaParti =>
   dit('II1 la copie de la porte est identique dans les six fonctions, celle des etoiles dans avis-google', [],
     ecartsDesCopies(racine).filter((e: string) => /peut-on-lui-ecrire|etoiles/.test(e)));
   const version = (rel: string) => /const VERSION = '([^']+)'/.exec(lis(rel))?.[1] ?? '';
-  dit('II2 chaque fonction touchee dit sa nouvelle version, le plafond en tete (lettre suivante de son fichier)', [true, true, true, true, true, true],
+  /* La version porte le plafond, à sa lettre (la suivante de son fichier ce jour-là) ; un lot
+     plus récent peut passer devant (Maison MND at your home, 8 décembre 2026, dans rappels-j1 et confirmation-rdv). */
+  dit('II2 chaque fonction touchee dit sa nouvelle version, le plafond a sa lettre (la suivante de son fichier)', [true, true, true, true, true, true],
     [[EP, '2026-12-01-b'], [RJ, '2026-12-01-b'], [AG, '2026-12-01-b'], [FC, '2026-12-01-b'], [WE, '2026-12-01-b'], [CR, '2026-12-03-b']]
-      .map(([f, v]) => version(f).startsWith(`${v} · un plafond de messages par cliente (audit B11)`)));
+      .map(([f, v]) => version(f).includes(`${v} · un plafond de messages par cliente (audit B11)`)));
   const ep = lis(EP);
   const avant = (src: string, a: string, b: string) => src.indexOf(a) >= 0 && src.indexOf(b) > src.indexOf(a);
   dit('II3 le facteur juge le plafond avec le STOP, avant la porte d Opale ; une main qui a dit « maintenant » n est pas bornee ; le colis reste',

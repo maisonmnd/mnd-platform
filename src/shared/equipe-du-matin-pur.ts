@@ -142,6 +142,8 @@ export const heureDuMatin = (min: number): string => {
 export type RdvDuMatin = {
   id?: unknown; branchId?: unknown; date?: unknown; time?: unknown; status?: unknown;
   clientId?: unknown; clientName?: unknown; serviceIds?: unknown; master?: unknown;
+  /** Chez elle (8 décembre 2026, « Maison MND at your home ») : l'adresse où la Maison vient. */
+  domicile?: unknown;
 };
 export const minuteDuRdv = (time: unknown): number | null => {
   const m = /^(\d{1,2}):(\d{2})/.exec(String(time ?? ''));
@@ -170,7 +172,8 @@ export function nomCourtDuMatin(nom: unknown, prenom?: unknown): string {
   return propreDuMatin(`${p} ${initiale}`);
 }
 
-export type LigneDuMatin = { minute: number | null; qui: string; prestations: readonly string[]; maitre?: string };
+/** `lieu` (8 décembre 2026) : « chez elle · <adresse> » quand la Maison vient chez elle (⟨at-your-home⟩, ditLeLieu). */
+export type LigneDuMatin = { minute: number | null; qui: string; prestations: readonly string[]; maitre?: string; lieu?: string };
 /* ── LE MOT DE CHAQUE SOIN, POUR L'ÉQUIPE (5 décembre 2026) ───────────────
    « Le staff ne comprend rien, tout est mélangé, on ne voit ni l'ordre ni
    les noms » (Yéman). La ligne disait les noms de marque du catalogue
@@ -188,7 +191,9 @@ export const motDeLaPrestation = (d: { name?: unknown; enClair?: unknown } | nul
 };
 /** « 8 h 30 · Awa B. : Reprise + Coiffure », puis la main quand ce n'est pas Team.
     Le point médian sépare l'heure de la cliente, le « : » annonce les soins,
-    le « + » les sépare : l'ordre et les noms se lisent d'un coup d'œil. */
+    le « + » les sépare : l'ordre et les noms se lisent d'un coup d'œil.
+    Chez elle (8 décembre 2026) : le lieu ferme la ligne, après une virgule,
+    « …, chez elle · <adresse> » : l'équipe sait où aller avant de partir. */
 export const ENTRE_LES_SOINS = ' + ';
 export function ligneDuRendezVous(l: LigneDuMatin): string {
   const heure = l.minute === null ? 'heure à revoir' : heureDuMatin(l.minute);
@@ -196,7 +201,8 @@ export function ligneDuRendezVous(l: LigneDuMatin): string {
   const quoi = l.prestations.map(propreDuMatin).filter(Boolean);
   const maitre = propreDuMatin(l.maitre);
   const main = maitre && maitre !== MAITRE_QUI_NE_SE_DIT_PAS ? ` (${maitre})` : '';
-  return `${heure} · ${qui}${quoi.length ? ` : ${quoi.join(ENTRE_LES_SOINS)}` : ''}${main}`;
+  const lieu = propreDuMatin(l.lieu);
+  return `${heure} · ${qui}${quoi.length ? ` : ${quoi.join(ENTRE_LES_SOINS)}` : ''}${main}${lieu ? `, ${lieu}` : ''}`;
 }
 /** Les lignes, séparées d'une barre ; trop longues, « et N autres au Trône ».
     La barre, et non le point médian : lui sépare l'heure de la cliente. */

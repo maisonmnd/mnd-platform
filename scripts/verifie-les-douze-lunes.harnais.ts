@@ -712,6 +712,8 @@ const regles: Regle[] = [
         'confirmation-du-deplacement': { fichier: 'src/shared/demandes-de-l-equipe-pur.ts', extrait: (s) => entre(s, 'confirmation-du-deplacement') },
         /* Lot 3 des demandes de l'équipe (3 décembre 2026) : l'encaissement par WhatsApp, la lecture de l'argent, le rendez-vous du jour, le partage sur le reste, recopiés dans whatsapp-automate. */
         'encaissement-de-l-equipe': { fichier: 'src/shared/encaissement-de-l-equipe-pur.ts', extrait: (s) => entre(s, 'encaissement-de-l-equipe') },
+        /* Maison MND at your home (8 décembre 2026) : chez elle ou à la Maison, le déplacement, le lieu dit, recopiés dans confirmation-rdv, whatsapp-automate et equipe-du-matin. */
+        'at-your-home': { fichier: 'src/shared/at-your-home-pur.ts', extrait: (s) => entre(s, 'at-your-home') },
         /* L'accord des nouvelles, d'un bouton (26 novembre 2026, l'audit B1) : quand la question se pose et ce qui s'écrit, recopiés dans regler-la-seance. */
         'accord-des-nouvelles': { fichier: 'src/shared/accord-des-nouvelles-pur.ts', extrait: (s) => entre(s, 'accord-des-nouvelles') },
         /* La liste d'attente d'un jour plein (26 novembre 2026, audit B3) : la relecture de la demande, recopiée dans demande-submit. */
