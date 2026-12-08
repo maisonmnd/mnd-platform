@@ -55,6 +55,14 @@ export type Appointment = {
       (`VERS.nouveauRendezVous`). Le Calendrier le pose ; Rendez-vous dit
       alors « Sa demande ». Absent : un rendez-vous pris sans demande. */
   dossierId?: string;
+  /** CHEZ ELLE — 8 décembre 2026 (« Maison MND at your home », Yéman : la
+      Maison vient chez la cliente, mêmes prestations à la carte, mêmes prix,
+      plus 15 000 F de déplacement). Posé par l'interrupteur « Chez elle » de
+      la fenêtre du rendez-vous, avec l'adresse où la Maison vient ; la
+      prestation de déplacement (HOME·DEP) rejoint alors `serviceIds`, et
+      s'en va avec lui. La règle : `shared/at-your-home-pur` (`estADomicile`
+      lit l'un OU l'autre). Absent : à la Maison. */
+  domicile?: { adresse?: string; note?: string };
   /** Nom de la cliente au moment du RDV — porté depuis Ma Couronne pour que Le Trône
       l'affiche même si la fiche n'est pas (encore) synchronisée, et pour l'auto-réparation. */
   clientName?: string;
