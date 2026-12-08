@@ -28,6 +28,7 @@ import {
 } from '../../../../shared/enfants';
 import { ageDe, estMineur, tetesPortees } from '../../../../shared/accounts';
 import { CHEVEU_DIT, verdictCheveu } from '../../../../shared/cheveu-libre-pur';
+import { demenageLeCompte, demenagementsProposes } from '../../../../shared/compte-ma-couronne-pur';
 import { SIGNAL_NOMS, litObservation, type SignalCle } from '../../../../shared/persona';
 import { aiEnabled, suggestClient } from '../../../../shared/ai';
 import { filStore, useFil, nouveauMessage, canalCliente, notesDeLaCliente, dernierComptage, totalDuComptage, comptageEnClair } from '../../../../shared/fil';
@@ -92,7 +93,7 @@ import { contratPdf } from '../../../../shared/pdf';
 import FichesDeSoin from './FichesDeSoin';
 import { ChampDeDate, DateEnClair } from '../../../../ds/dates';
 import { cheminDeLaConversation, lienWaMe } from '../../../../shared/conversations';
-import { appelDe } from '../../../../shared/civilite';
+import { appelDe, prenomDUsage } from '../../../../shared/civilite';
 import { muetteSousSonPayeur, parleSurCeNumero } from '../../../../shared/voix-du-numero-pur';
 import LiensAEnvoyer from '../../shell/LiensAEnvoyer';
 import LaRoutineDeSoins from './LaRoutineDeSoins';
@@ -5817,6 +5818,50 @@ function Customer360({
                   <span className="trv-lafiche-payeur__va">Ouvrir sa fiche →</span>
                 </button>
               )}
+              {/* LE COMPTE MA COURONNE DÉMÉNAGE VERS LE PARENT (8 décembre 2026).
+                  Le compte s'était rattaché à la fiche de l'enfant, qui portait
+                  l'adresse de la maman : Ma Couronne saluait l'enfant et la
+                  maman ne voyait pas ses filles (la base n'ouvre les mineures
+                  qu'au parent payeur). Ici, la direction passe le compte à la
+                  payeuse ; l'adresse suit si elle n'en a pas. Rien d'autre ne
+                  bouge. */}
+              {clientFamily && clientFamily.payerClientId && demenagementsProposes(
+                client, tetesBranche.find((c) => c.id === clientFamily.payerClientId), membresDuCompte,
+              ).map((d) => (
+                <div key={d.de.id} style={{ border: '1px solid var(--copper-300)', background: 'var(--copper-50)', borderRadius: 3, padding: '10px 13px', marginBottom: 10 }}>
+                  <div className="trc-sub" style={{ lineHeight: 1.5 }}>
+                    {d.de.id === client.id
+                      ? <>Cette fiche porte le <b style={{ fontWeight: 600 }}>compte Ma Couronne</b> : c’est elle que Ma Couronne salue, et c’est {nomTete(d.vers.id)} qui règle. Un enfant n’a pas de compte : le compte va au parent payeur, qui voit alors ses mineures et réserve pour elles.</>
+                      : <><b style={{ fontWeight: 600 }}>{d.de.name}</b> porte le compte Ma Couronne du foyer, et c’est cette fiche qui règle. Le compte lui revient : Ma Couronne la saluera, et elle verra ses mineures.</>}
+                    {d.refus ? <> <span style={{ color: 'var(--ink-soft)' }}>{d.refus}</span></> : null}
+                  </div>
+                  {!d.refus && estDirection && (
+                    <button
+                      type="button"
+                      className="trv-minibtn"
+                      style={{ marginTop: 8 }}
+                      onClick={async () => {
+                        const ok = await demande({
+                          quoi: 'Le compte Ma Couronne change de fiche',
+                          titre: `Donner le compte Ma Couronne de « ${d.de.name ?? 'cette fiche'} » à « ${d.vers.name ?? 'la payeuse'} » ?`,
+                          dit: `À sa prochaine connexion, Ma Couronne saluera ${prenomDUsage(d.vers) || d.vers.name || 'la payeuse'} et lui montrera les mineures de son foyer. Les rendez-vous de chaque fiche restent où ils sont.${(d.vers.email ?? '').trim() ? '' : ' Son adresse e-mail suit le compte.'}`,
+                          scelle: 'La fiche de départ ne porte plus de compte.',
+                          accepter: 'Donner le compte',
+                          refuser: 'Laisser ainsi',
+                        });
+                        if (!ok) return;
+                        clientsStore.set((prev) => demenageLeCompte(prev, d.de.id, d.vers.id));
+                        toast(`Le compte Ma Couronne est à ${d.vers.name ?? 'la payeuse'}.`);
+                      }}
+                    >
+                      Donner le compte à {nomTete(d.vers.id)}
+                    </button>
+                  )}
+                  {!d.refus && !estDirection && (
+                    <div className="trc-sub" style={{ marginTop: 6, color: 'var(--ink-soft)' }}>Geste réservé à la direction.</div>
+                  )}
+                </div>
+              ))}
             {/* LES TÊTES QU'ELLE PORTE. Elles n'apparaissent que si elle est le
                 PARENT PAYEUR du compte : un membre de la famille qui ne règle
                 pas ne porte personne. Et un enfant en sort le jour de ses

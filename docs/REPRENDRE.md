@@ -2,6 +2,15 @@
 
 État au 15 août 2026. À lire en premier dans une nouvelle session.
 
+## LE COMPTE MA COURONNE VA AU PARENT PAYEUR — 8 décembre 2026, CONSTRUIT, mise en ligne du Trône en cours (aucun SQL, aucune fonction, aucun secret)
+
+« La maman est le parent payeur des deux enfants. Comment je fais le compte Ma Couronne au nom du parent payeur, les enfants y étant ajoutés ? Les enfants sont trop petits pour avoir un compte. Le compte doit dire bonjour à la maman, pas à l’enfant. Fix it. » (Yéman, pour une maman et ses deux filles).
+
+- **La cause** : un compte Ma Couronne adopte la fiche qui porte son ADRESSE (`useClientId`, ① `authUserId`, ② l’e-mail) ; l’adresse de la maman vivait sur la fiche de l’enfant, inscrite d’abord. Ma Couronne saluait l’enfant, et la maman ne voyait pas ses filles (la base n’ouvre les mineures qu’au parent payeur, `est_ma_tete`). Aucun écran ne permettait de déplacer un compte.
+- **Le geste** (`shared/compte-ma-couronne-pur.ts` : `refusDuDemenagement`, `demenageLeCompte`, `demenagementsProposes`) : le compte (`authUserId`) passe de la fiche de l’enfant à celle du parent payeur du foyer, l’e-mail suit si la payeuse n’en a pas, rien d’autre ne bouge (les rendez-vous restent sur leur fiche). Trois refus en clair : même fiche, départ sans compte, arrivée qui porte déjà un compte (un compte, une fiche).
+- **Où** : fiche du Trône › Foyer. Sur la fiche de l’enfant qui porte le compte : encart + « Donner le compte à <payeuse> » ; sur la fiche de la payeuse sans compte : un encart par membre qui en porte un. Direction seule (`useEstDirection`), avec `demande` avant. Le compte famille (payeuse + membres) se fait toujours dans Finances › Comptes & Avoirs ; les filles doivent porter leur date de naissance pour être des mineures du foyer.
+- Banc `verifie-le-compte-du-parent` (A refus, B déménagement, C propositions, D branchement). Typecheck 0.
+
 ## LE CHEVEU LIBRE — 7 décembre 2026, EN LIGNE, RESSERRÉ LE SOIR (SQL passé 21:58Z puis rejoué 22:12Z pour la RLS du repli, 115 lignes, RLS activée ; rejouable mais ne pas relancer ; cinq sites au build 20261207220024 @ 9d9ef9ce6 : Trône f0dd533973c5 616/616, Ma Couronne 767635228428 318/318, portail, Lokaa, site public 4776dea236d8 398/398 où les tresses portent stu-a ; COIFFER compte 7 fiches dont 2 actives, 4 archivées y étaient déjà ; première version 20261207213449 @ 62009d615, gh-pages trone 4f4a9c2edbc3 616/616, couronne 871c15400d6e 318/318 ; aucun SQL, aucune fonction, aucun secret ; rien vu à l’écran avec Yéman)
 
 « Les clientes qui n’ont pas de locks, quand elles se connectent sur Ma Couronne, devraient juste voir des services du cheveu afro, pas de locks. Comment configurer ? » (Yéman). Rien n’existait : la régie de la Vitrine masque atelier par atelier, fiche par fiche (`vitrineMasques`), pas une règle.
