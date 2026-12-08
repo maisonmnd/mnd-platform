@@ -8,6 +8,8 @@
 import { readFileSync } from 'node:fs';
 import path from 'node:path';
 import { demenageLeCompte, demenagementsProposes, refusDuDemenagement } from '../src/shared/compte-ma-couronne-pur';
+import { nombreDeTetesDuFoyer, remiseFamillePct, seCoiffe } from '../src/shared/clients';
+import { compagnesAPoser, tetesDuFoyer } from '../src/shared/foyer-pur';
 
 let ko = 0;
 const ascii = (v: unknown): string =>
@@ -71,6 +73,43 @@ const manque = [
 ].filter((m) => !fiche.includes(m));
 dit('D1 la fiche du Trone porte le geste, a la direction, avec sa demande', [], manque);
 dit('D2 aucun tiret cadratin dans la regle pure', false, lis('src/shared/compte-ma-couronne-pur.ts').includes('—'));
+
+/* ── E. La payeuse qui ne se coiffe pas (8 décembre 2026) ─────────────
+   « La maman ne se coiffe pas au salon, juste la maman payeuse. » Elle
+   règle et porte le compte ; elle n'est pas une tête du foyer. */
+const foyer = { id: 'f', payerClientId: 'm', toujoursEnsemble: true };
+const mamanPayeuse = { id: 'm', name: 'Maman Test', familyId: 'f', payeuseSeulement: true };
+const f1 = { id: 'a1', name: 'Fille Une', familyId: 'f', birthday: '2016-06-20' };
+const f2 = { id: 'a2', name: 'Fille Deux', familyId: 'f', birthday: '2020-11-06' };
+const FOYER = [mamanPayeuse, f1, f2];
+dit('E1 elle ne se coiffe pas', false, seCoiffe(mamanPayeuse));
+dit('E2 deux tetes au foyer, pas trois', 2, nombreDeTetesDuFoyer(foyer, FOYER));
+dit('E3 ... donc -10 %, pas -15 %', 10, remiseFamillePct(foyer as never, FOYER, '2026-12-08'));
+dit('E4 remise au fauteuil, elle compte : trois tetes, -15 %', 15,
+  remiseFamillePct(foyer as never, [{ ...mamanPayeuse, payeuseSeulement: undefined }, f1, f2], '2026-12-08'));
+dit('E5 payeuse designee sans etre rattachee : pas comptee non plus', 2,
+  nombreDeTetesDuFoyer(foyer, [{ ...mamanPayeuse, familyId: undefined }, f1, f2]));
+dit('E6 un taux pose fait toujours foi', 18, remiseFamillePct({ ...foyer, remisePct: 18 } as never, FOYER, '2026-12-08'));
+dit('E7 les tetes du foyer au comptoir : les deux filles, sans la maman', ['a1', 'a2'],
+  tetesDuFoyer(f1, FOYER).map((c) => c.id));
+const ensemble = compagnesAPoser({
+  clientId: 'a1', fiches: FOYER, famille: foyer, rdvs: [], branchId: 'b', date: '2026-12-10', time: '10:00',
+  serviceIds: ['sv-kids-kloklo'], verdictDe: () => 'oui' as const,
+});
+dit('E8 « elles viennent toujours ensemble » ne pose que la soeur, jamais la maman', ['a2'],
+  ensemble.aPoser.map((p) => p.clientId));
+
+/* ── F. Le branchement de la payeuse ───────────────────────────────── */
+const manqueF = [
+  { ou: 'src/apps/trone/routes/clients/Customers.tsx', quoi: "patch({ payeuseSeulement: client.payeuseSeulement ? undefined : true })" },
+  { ou: 'src/apps/trone/routes/clients/Customers.tsx', quoi: 'Elle règle pour les siens, elle ne se coiffe pas à la Maison' },
+  { ou: 'src/apps/trone/routes/clients/Customers.tsx', quoi: "'Règle pour tous · ne se coiffe pas'" },
+  { ou: 'src/apps/trone/routes/finances/Comptes.tsx', quoi: '.filter(coiffees)' },
+  { ou: 'src/apps/trone/routes/finances/Comptes.tsx', quoi: "payeuse?.payeuseSeulement ? ' · ne se coiffe pas à la Maison'" },
+  { ou: 'supabase/migrations/0286_la_payeuse_qui_ne_se_coiffe_pas.sql', quoi: "coalesce((c.data->>'payeuseSeulement')::boolean, false) = false" },
+  { ou: 'supabase/migrations/0286_la_payeuse_qui_ne_se_coiffe_pas.sql', quoi: 'grant execute on function public.nombre_de_tetes_de_mon_foyer() to authenticated;' },
+].filter((m) => !lis(m.ou).includes(m.quoi)).map((m) => `${m.ou} : ${m.quoi}`);
+dit('F1 la fiche, les comptes et le serveur portent la payeuse qui ne se coiffe pas', [], manqueF);
 
 console.log(ko === 0 ? '\nTout passe.' : `\n${ko} ECHEC(S).`);
 process.exit(ko === 0 ? 0 : 1);

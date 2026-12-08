@@ -2,6 +2,18 @@
 
 État au 15 août 2026. À lire en premier dans une nouvelle session.
 
+## LA PAYEUSE QUI NE SE COIFFE PAS — 8 décembre 2026, CONSTRUIT (migration 0286, Trône) ; mise en ligne confiée à l’agent
+
+« La maman ne se coiffe pas au salon. Juste la maman payeuse » (Yéman), après le déménagement du compte Ma Couronne vers la payeuse (section suivante). La fiche de la payeuse, rattachée au foyer, comptait comme une tête : le barème famille passait de −10 % à −15 % (3 têtes, adultes comprises), « elles viennent toujours ensemble » l’aurait posée au fauteuil avec ses filles, et le serveur de Ma Couronne (`nombre_de_tetes_de_mon_foyer`, 0127) l’aurait comptée aussi.
+
+- **Le champ** : `Client.payeuseSeulement` (clients.ts). Absent = elle se coiffe, comme toute fiche. `seCoiffe(c)` = ni archivée, ni payeuse seulement.
+- **Où il retire** : `nombreDeTetesDuFoyer` (rattachée ou seulement désignée payeuse, elle ne compte pas ; un taux posé fait toujours foi), donc `remiseFamillePct` et la carte de Comptes & Avoirs ; l’aperçu du barème dans la modale du foyer (`coiffees`) ; `tetesDuFoyer` (foyer-pur), donc `compagnesAPoser` (toujours ensemble) et la fenêtre du foyer ; le serveur par la migration 0286 (`create or replace` de la fonction, mêmes droits).
+- **Où il se dit** : fiche du Trône › Foyer, sur la fiche de la payeuse seulement : puce « Elle règle pour les siens, elle ne se coiffe pas à la Maison » (`patch`), un clic la remet au fauteuil ; badge « Règle pour tous · ne se coiffe pas » sur la liste des membres et sur la carte du compte.
+- **Ce qui ne change pas** : elle porte le compte Ma Couronne, règle, voit ses mineures (`est_ma_tete`). Elle reste « de passage » (fiche née au Trône), donc hors des têtes actives et des relances.
+- **La marche pour un foyer** : la payeuse a sa propre fiche ; Comptes & Avoirs › Ouvrir le foyer : elle membre et ★, les enfants membres ; sa fiche › Foyer › la puce ; puis, si un enfant porte le compte, sa fiche › « Donner le compte à … ».
+- Banc `verifie-le-compte-du-parent` (E la payeuse : barème, têtes, ensemble ; F branchement dont le SQL). Les trois bancs du foyer passent. Typecheck 0.
+- **Mise en ligne** : SQL 0286 puis Trône. Après la publication, la session pose la puce sur la fiche de la payeuse concernée (donnée, pas code).
+
 ## MAISON MND AT YOUR HOME — 8 décembre 2026, EN LIGNE (SQL `catalogue_at_your_home_20261208.sql` passé 02:53Z @ 791231b8b, relu : `cat-at-your-home` enabled faux, `sv-at-your-home-deplacement` 15 000 F, sansRemise, 0 min ; Trône seul, build 20261208025344 @ 791231b8b, gh-pages trone e861fe5cd, 616/616 identiques au servi (31 au CRLF près), `trone-CC1iErvp.js` servi porte `HC="Maison MND at your home"`, le gabarit `Chez elle · ${HC}` et « chez elle » ×9 ; confirmation-rdv v94, whatsapp-automate v108, equipe-du-matin v19, rappels-j1 v102, toutes 2026-12-08-a, verify_jwt gardé à non ; aucun secret, aucun modèle Meta, aucun réglage en base, aucun essai réel ; ni Ma Couronne, ni site public, ni portail republiés ; rien vu à l’écran avec Yéman)
 
 « Créer le service à domicile du style Maison MND at your home. Les frais de déplacement sont de 15 000 F. Construire les services à la carte at your home. » (Yéman.) La Maison vient chez la cliente, mêmes prestations à la carte, mêmes prix, plus 15 000 F de déplacement. Le site garde sa page « La Couronne à domicile » (non touchée) ; le nom de l’offre au Trône et dans les messages est celui de la directrice.

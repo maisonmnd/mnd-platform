@@ -458,7 +458,7 @@ export default function Comptes() {
                     </div>
 
                     <div className="mnd-muted" style={{ fontSize: 12, marginTop: 4, display: 'flex', alignItems: 'center', gap: 10, flexWrap: 'wrap' }}>
-                      <span>★ <b style={{ color: 'var(--color-indigo)', fontWeight: 600 }}>{nameOf(f.payerClientId) || 'payeur à désigner'}</b> règle pour tous</span>
+                      <span>★ <b style={{ color: 'var(--color-indigo)', fontWeight: 600 }}>{nameOf(f.payerClientId) || 'payeur à désigner'}</b> règle pour tous{payeuse?.payeuseSeulement ? ' · ne se coiffe pas à la Maison' : ''}</span>
                       {payeuse?.phone && (
                         <WaLien phone={payeuse.phone} message={`Bonjour ${appelDe(payeuse)}, la Maison MND revient vers vous au sujet de votre compte famille « ${f.name} ».`} style={{ fontSize: 11.5, fontWeight: 600, color: 'var(--copper-700)' }} />
                       )}
@@ -925,7 +925,9 @@ function FamilyModal({
           {(() => {
             /* Le barème, lu sur les membres COCHÉS ICI — l'aperçu dit ce que
                le compte donnera une fois enregistré, pas l'état d'hier. */
-            const autoPct = baremeDuFoyer(new Set([...memberClients.map((m) => m.id), ...(payerId ? [payerId] : [])]).size);
+            /* La payeuse qui ne se coiffe pas n'est pas une tête (8 décembre 2026). */
+            const coiffees = (id: string) => clients.find((c) => c.id === id)?.payeuseSeulement !== true;
+            const autoPct = baremeDuFoyer(new Set([...memberClients.map((m) => m.id), ...(payerId ? [payerId] : [])].filter(coiffees)).size);
             return (
               <>
                 <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap', alignItems: 'center' }}>

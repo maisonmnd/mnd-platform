@@ -55,7 +55,9 @@ export type RdvDuFoyer = {
 };
 
 /** Ce qu'elles lisent d'une fiche. */
-export type TeteDuCompte = { id: string; name?: string; prenomUsage?: string; familyId?: string; archived?: boolean; phone?: string };
+export type TeteDuCompte = { id: string; name?: string; prenomUsage?: string; familyId?: string; archived?: boolean; phone?: string;
+  /** Elle règle pour les siens et ne se coiffe pas (8 décembre 2026) : pas une tête. */
+  payeuseSeulement?: boolean };
 
 /** Ce qu'elles lisent du compte famille. */
 export type CompteDuFoyer = { id: string; payerClientId?: string; toujoursEnsemble?: boolean };
@@ -109,8 +111,10 @@ export const prenomsDits = (prenoms: readonly string[]): string => {
 export function tetesDuFoyer<C extends TeteDuCompte>(client: C, clients: readonly C[], familyId?: string): C[] {
   const fid = familyId ?? client.familyId;
   if (!fid) return [];
+  /* LA PAYEUSE QUI NE SE COIFFE PAS N'EST PAS UNE TÊTE (8 décembre 2026) :
+     elle règle, elle n'est pas posée avec les siens. */
   return clients
-    .filter((c) => c.familyId === fid && !c.archived)
+    .filter((c) => c.familyId === fid && !c.archived && c.payeuseSeulement !== true)
     .sort((a, b) => (a.id === client.id ? -1 : b.id === client.id ? 1 : (a.name ?? '').localeCompare(b.name ?? '', 'fr')));
 }
 

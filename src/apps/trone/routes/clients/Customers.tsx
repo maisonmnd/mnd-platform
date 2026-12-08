@@ -5878,6 +5878,29 @@ function Customer360({
                 et proposaient un compte à des clientes qui n'ont pas de foyer à
                 tenir. Le rattachement se fait là où il se décide — Finances ›
                 Comptes & Avoirs — et se LIT ici quand il existe. */}
+            {/* ELLE RÈGLE POUR LES SIENS, ELLE NE SE COIFFE PAS (8 décembre 2026).
+                « La maman ne se coiffe pas au salon, juste la maman payeuse »
+                (Yéman). Dit ici, sur la fiche de la payeuse : elle sort du
+                barème famille (un parent et deux enfants font −10 %), des
+                rendez-vous « ensemble » et du compte des têtes de Ma Couronne.
+                Un clic la remet au fauteuil. */}
+            {clientFamily && estLePayeur && (
+              <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap', alignItems: 'center', marginTop: 10 }}>
+                <button
+                  type="button"
+                  className={`tre-chip ${client.payeuseSeulement ? 'is-on' : ''}`}
+                  style={{ fontSize: 11.5 }}
+                  onClick={() => patch({ payeuseSeulement: client.payeuseSeulement ? undefined : true })}
+                >
+                  Elle règle pour les siens, elle ne se coiffe pas à la Maison
+                </button>
+                <span className="trc-sub">
+                  {client.payeuseSeulement
+                    ? 'Elle ne compte pas comme une tête du foyer : ni au barème famille, ni aux rendez-vous « ensemble ».'
+                    : 'Dites-le si elle ne s’assoit jamais au fauteuil : le barème famille et les rendez-vous « ensemble » ne la compteront plus.'}
+                </span>
+              </div>
+            )}
             {clientFamily && (
             <div style={{ marginTop: 14 }}>
               <span className="trc-microlabel">
@@ -5951,7 +5974,7 @@ function Customer360({
                           </span>
                         </span>
                         <span className="trc-src" style={{ flex: 'none' }}>
-                          {m.id === clientFamily.payerClientId ? 'Règle pour tous' : mineur ? 'Mineur' : 'Membre'}
+                          {m.id === clientFamily.payerClientId ? (m.payeuseSeulement ? 'Règle pour tous · ne se coiffe pas' : 'Règle pour tous') : mineur ? 'Mineur' : 'Membre'}
                         </span>
                       </button>
                     );

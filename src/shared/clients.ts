@@ -205,6 +205,17 @@ export type Client = {
   /** Qui l'a dit, quand ce n'est pas la main du Trône (« Perle » : sa parole
       sur WhatsApp). */
   locksDefaitsPar?: string;
+  /** ELLE RÈGLE POUR LES SIENS, ELLE NE SE COIFFE PAS À LA MAISON — 8 décembre
+      2026. « La maman ne se coiffe pas au salon, juste la maman payeuse »
+      (Yéman). Une fiche de parent payeur qui ne s'assoit jamais au fauteuil :
+      elle porte le compte Ma Couronne et règle, c'est tout. Elle ne compte
+      pas comme une TÊTE du foyer (barème famille : un parent et deux enfants
+      font −10 %, pas −15 %), elle n'est pas posée avec les siens quand
+      « elles viennent toujours ensemble », et le serveur la retire du compte
+      des têtes de Ma Couronne (`nombre_de_tetes_de_mon_foyer`). Absent = elle
+      se coiffe, comme toute fiche. Se dit et se relâche d'un clic, fiche ›
+      Foyer, sur la fiche de la payeuse. */
+  payeuseSeulement?: boolean;
   /** LA CLIENTE DE PASSAGE — venue une fois, sans relation engagée.
 
       On ne peut pas ne pas l'enregistrer : l'argent doit être tracé et le geste
@@ -587,19 +598,28 @@ export const REMISE_FAMILLE_DEFAUT = 15;
    (un parent et un enfant gardent leurs 10 %, un parent et deux enfants leurs
    15 % : personne ne perd rien). */
 export const baremeDuFoyer = (tetes: number): number => (tetes >= 3 ? 15 : tetes === 2 ? 10 : 0);
-/** Les têtes d'un foyer : ses membres non archivés, et son payeur. */
+/** ELLE S'ASSOIT AU FAUTEUIL : ni archivée, ni « payeuse seulement ». */
+export const seCoiffe = (c: Pick<Client, 'archived' | 'payeuseSeulement'>): boolean =>
+  !c.archived && c.payeuseSeulement !== true;
+
+/** Les têtes d'un foyer : ses membres non archivés, et son payeur. UNE PAYEUSE
+    QUI NE SE COIFFE PAS N'EST PAS UNE TÊTE (8 décembre 2026) : rattachée ou
+    désignée, elle ne compte pas. */
 export const nombreDeTetesDuFoyer = (
   f: Pick<Family, 'id' | 'payerClientId'>,
-  clients: readonly Pick<Client, 'id' | 'familyId' | 'archived'>[],
+  clients: readonly Pick<Client, 'id' | 'familyId' | 'archived' | 'payeuseSeulement'>[],
 ): number => {
-  const tetes = new Set(clients.filter((c) => c.familyId === f.id && !c.archived).map((c) => c.id));
-  if (f.payerClientId) tetes.add(f.payerClientId);
+  const tetes = new Set(clients.filter((c) => c.familyId === f.id && seCoiffe(c)).map((c) => c.id));
+  if (f.payerClientId) {
+    const p = clients.find((c) => c.id === f.payerClientId);
+    if (!p || seCoiffe(p)) tetes.add(f.payerClientId);
+  }
   return tetes.size;
 };
 
 export const remiseFamillePct = (
   f: Family | null | undefined,
-  clients: readonly Pick<Client, 'id' | 'familyId' | 'birthday' | 'archived'>[],
+  clients: readonly Pick<Client, 'id' | 'familyId' | 'birthday' | 'archived' | 'payeuseSeulement'>[],
   aujourdhui: string,
   /* LA RÈGLE DU FOYER, OU CELLE D'HIER (10 octobre 2026). Ma Couronne ne voit
      que ce que le serveur lui montre : un payeur y voit ses enfants mineurs,
