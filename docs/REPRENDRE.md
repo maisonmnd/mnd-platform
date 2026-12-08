@@ -2,7 +2,7 @@
 
 État au 15 août 2026. À lire en premier dans une nouvelle session.
 
-## LE COMPTE MA COURONNE VA AU PARENT PAYEUR — 8 décembre 2026, CONSTRUIT, mise en ligne du Trône en cours (aucun SQL, aucune fonction, aucun secret)
+## LE COMPTE MA COURONNE VA AU PARENT PAYEUR — 8 décembre 2026, EN LIGNE (Trône build 20261208015401 @ 98904c93e, gh-pages be1201b79d45, 616/616 ; aucun SQL, aucune fonction, aucun secret ; rien vu à l’écran avec Yéman, le geste réel reste à faire par elle)
 
 « La maman est le parent payeur des deux enfants. Comment je fais le compte Ma Couronne au nom du parent payeur, les enfants y étant ajoutés ? Les enfants sont trop petits pour avoir un compte. Le compte doit dire bonjour à la maman, pas à l’enfant. Fix it. » (Yéman, pour une maman et ses deux filles).
 
