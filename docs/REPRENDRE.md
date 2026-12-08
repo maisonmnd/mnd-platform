@@ -2,7 +2,7 @@
 
 État au 15 août 2026. À lire en premier dans une nouvelle session.
 
-## LA PAYEUSE QUI NE SE COIFFE PAS — 8 décembre 2026, EN LIGNE (SQL 0286 passé 03:15:41Z, Trône 20261208031620 @ ae9441358, gh-pages 00e415e6b) ; puis HORS DES EFFECTIFS, lot 2
+## LA PAYEUSE QUI NE SE COIFFE PAS, HORS DES EFFECTIFS — 8 décembre 2026, EN LIGNE (SQL 0286 passé 03:15:41Z ; lot 1 Trône 20261208031620 @ ae9441358 ; lot 2 Trône 20261208032449 @ f63e49a33, gh-pages 99c18488f, 616/616 ; la puce est posée sur la fiche concernée, barème revenu à −10 %)
 
 « La maman ne se coiffe pas au salon. Juste la maman payeuse » (Yéman), après le déménagement du compte Ma Couronne vers la payeuse (section suivante). La fiche de la payeuse, rattachée au foyer, comptait comme une tête : le barème famille passait de −10 % à −15 % (3 têtes, adultes comprises), « elles viennent toujours ensemble » l’aurait posée au fauteuil avec ses filles, et le serveur de Ma Couronne (`nombre_de_tetes_de_mon_foyer`, 0127) l’aurait comptée aussi.
 
