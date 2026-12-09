@@ -187,11 +187,17 @@ const STYLE = `
      carte d'identité sur la lettre d'engagement » (Yéman) : la page ne les
      porte l'un sous l'autre qu'au prix d'un débordement. */
   .bas { display:flex; align-items:flex-start; gap:5mm; margin:0 0 2.6mm; }
-  .bas .ech { flex:1 1 auto; min-width:0; margin:0; }
+  /* LE TABLEAU NE SE RÉTRÉCIT JAMAIS SOUS SES CHIFFRES (9 décembre 2026) :
+     avec min-width:0, il se laissait comprimer, et les colonnes (cellules
+     insécables) se chevauchaient : « févr. 2027 » sous « 30 000 », « Bulletin »
+     sur « Retenue ». C'est la carte, à côté, qui se serre. */
+  .bas .ech { flex:1 0 auto; min-width:max-content; margin:0; }
+  .bas .ech table { width:auto; min-width:100%; }
   /* LA COLONNE DE DROITE SE MESURE SUR LA CARTE, PAS SUR SON LIBELLÉ
      (20 septembre 2026) : le titre tenait sur une ligne et élargissait le
      bloc, jusqu'à pousser la colonne « reste dû » hors de la feuille. */
-  .bas .identite { flex:0 0 auto; margin:0; max-width:70mm; }
+  .bas .identite { flex:0 1 auto; margin:0; max-width:70mm; min-width:0; }
+  .bas .identite .carte-photo { max-width:100%; }
   .bas .identite .etq { white-space:normal; line-height:1.35; }
   /* LA CARTE NE MANGE PAS L'ÉCHÉANCIER (20 septembre 2026) : à pleine
      largeur, elle repoussait la colonne « reste dû » du second groupe hors
@@ -201,7 +207,7 @@ const STYLE = `
   .ech .etq { display:block; margin-bottom:1.2mm; }
   .ech table { width:100%; border-collapse:collapse; }
   .ech td, .ech th { padding:.75mm .6mm; text-align:right; white-space:nowrap; }
-  .ech th { font-family:'Jost',sans-serif; font-size:7.6pt; font-weight:500; letter-spacing:.08em; text-transform:uppercase;
+  .ech th { font-family:'Jost',sans-serif; font-size:7.6pt; font-weight:500; letter-spacing:.05em; text-transform:uppercase;
             border-bottom:.4pt solid var(--filet); }
   .ech td:first-child, .ech th:first-child, .ech .sep + td, .ech .sep + th { text-align:left; }
   .ech .sep { width:5mm; }
