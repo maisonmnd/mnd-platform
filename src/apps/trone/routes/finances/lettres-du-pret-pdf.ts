@@ -248,7 +248,11 @@ function echeancier(doc: Doc, d: LettresDuPretPdf, y: number, largeur: number): 
   y += 3.4;
 
   const largeurGroupe = (largeur - 5) / 2;
-  const colonnes = (x0: number) => [x0 + 17, x0 + largeurGroupe * 0.62, x0 + largeurGroupe];
+  /* LA RETENUE SE CALE À DROITE, ASSEZ LOIN DU MOIS (9 décembre 2026) : à
+     17 mm du bord, « févr. 2027 » (15 mm) passait sous « 30 000 » et
+     « Bulletin » sous « Retenue ». Mesuré : mois 15 mm + espace + montant
+     jusqu'à 10 mm, soit au moins 28 mm ; le reste dû garde la fin du groupe. */
+  const colonnes = (x0: number) => [x0 + Math.min(Math.max(largeurGroupe * 0.55, 28), 32), x0 + largeurGroupe * 0.62, x0 + largeurGroupe];
   doc.setFontSize(6.4);
   groupes.forEach((g, i) => {
     if (g.length === 0) return;
