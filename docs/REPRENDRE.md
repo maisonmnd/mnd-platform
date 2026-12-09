@@ -97,9 +97,6 @@ Carte D-7 validée par Yéman sur la page QhELymhi… : un rendez-vous d'aujourd
 - **Au Trône, Calendrier › À reprogrammer** : « Le remettre à son heure » sur un rendez-vous d'aujourd'hui ou de demain dont l'heure n'a pas commencé (`le-filet-pur.ts`, `remetsASonHeure` dans `a-reprogrammer.ts`). Il juge SA place d'origine (date, heure, maître) par la règle du comptoir (A5, `jugeLaPlace`), relit la base (`creneaux_occupes`), puis écrit confirmé, marques du report tombées (`reprogrammePar: 'trone'`, `remisASonHeureLe`). Une place qui ne tient plus se dit ; « Remettre quand même » ou « Le laisser à reprogrammer ». **`reprend_si_libre` n'est pas appelé** : il n'est ouvert qu'au service (0239), et rien n'a été accordé.
 - Banc `scripts/verifie-le-filet-des-rendez-vous.mjs` (36/36 avec PGlite, `--prouve` 22/22).
 
-<<<<<<< HEAD
-## LES PORTES DU PAIEMENT, V1 (P6) : UN SEUL BLOC « LE PAIEMENT » DANS LA VENTE DE LA CAISSE — 3 décembre 2026, EN LIGNE (Trône build 20261203171625 @ 3b881efbb, c'est-à-dire V1 posé sur le servi 55a94f02c, sans le filet des rendez-vous ni la dernière minute ; gh-pages trone c050070c4, 616/616, servi vers 17:20Z ; au servi, `trone-*.js` porte « en attente de votre décision D3 », « Compte MTN perso », « MoMoPay Maison », « Un autre moyen » ; Trône seul ; aucun SQL, aucune fonction, aucun secret ; 0281 déjà en ligne ; aucun vrai paiement essayé, l'essai est CLOS à sa demande)
-=======
 ## LES PORTES DU PAIEMENT, V3 (P9) : LA VENTE REPREND LA PIÈCE D'UN RITUEL — 3 décembre 2026, construit (Trône seul ; aucun SQL, aucune fonction, aucun secret), PAS EN LIGNE
 
 Écran F de la maquette RL9nsdpE… (réglé en partie, le tiers d'un Moment, l'acompte). Plan V3 et sa critique (2.5, 3) : scratchpad de la session ae (`paiements/plan-p679.md`, `critique-p679.md`).
@@ -113,8 +110,7 @@ Carte D-7 validée par Yéman sur la page QhELymhi… : un rendez-vous d'aujourd
 - **Pas dans ce lot** : un rituel réglé (reste à zéro) qui reçoit un pourboire ou un produit sur la même pièce (« la proposition ») ; `/caisse?facture=` (V4) ; un rituel agrandi après un règlement complet reste refusé (défaut d'avant).
 - **Essais réels à faire avec la directrice** après la mise en ligne : le second paiement d'un rituel réglé en partie, le tiers d'un Moment.
 
-## LES PORTES DU PAIEMENT, V1 (P6) : UN SEUL BLOC « LE PAIEMENT » DANS LA VENTE DE LA CAISSE — 3 décembre 2026, construit (Trône seul ; aucun SQL, aucune fonction, aucun secret ; 0281 déjà en ligne)
->>>>>>> 3f6bbd722 (La piece reprise, V3 (P9) : le banc Chrome vert, l ecran de la reprise ajuste, REPRENDRE.)
+## LES PORTES DU PAIEMENT, V1 (P6) : UN SEUL BLOC « LE PAIEMENT » DANS LA VENTE DE LA CAISSE — 3 décembre 2026, EN LIGNE (Trône build 20261203171625 @ 3b881efbb, c'est-à-dire V1 posé sur le servi 55a94f02c, sans le filet des rendez-vous ni la dernière minute ; gh-pages trone c050070c4, 616/616, servi vers 17:20Z ; au servi, `trone-*.js` porte « en attente de votre décision D3 », « Compte MTN perso », « MoMoPay Maison », « Un autre moyen » ; Trône seul ; aucun SQL, aucune fonction, aucun secret ; 0281 déjà en ligne ; aucun vrai paiement essayé, l'essai est CLOS à sa demande)
 
 Maquette RL9nsdpE… (choix M01-M12 : ses réponses ne se sont pas enregistrées, la page n'avait pas `user` ; construit sur les propositions, à adapter si elle change un choix). Plan V1-V7 et VS, sa critique : scratchpad de la session ae (`paiements/plan-p679.md`, `critique-p679.md`, `choix-maquette-et-mises-a-jour.md`). Construit, relu par un contradicteur (1 grave, 4 moyens, 5 mineurs), corrigé, puis les mineurs 6 à 9 par la session.
 
