@@ -2,7 +2,7 @@
 
 État au 15 août 2026. À lire en premier dans une nouvelle session.
 
-## L’ÉQUIPE À PART DES CLIENTES DANS LES CONVERSATIONS, 9 décembre 2026 (construit, bancs verts ; mise en ligne par l’agent : Trône + Ma Couronne, fonction whatsapp-webhook ; aucun SQL, aucun secret, aucun modèle Meta)
+## L’ÉQUIPE À PART DES CLIENTES DANS LES CONVERSATIONS, 9 décembre 2026, EN LIGNE (build 20261209084653 @ 15a12f339, gh-pages trone 48a2e626d49d et couronne 836b77040df0, 618/618 et 319/319 identiques au servi, publié 08:50Z par l’agent ; fonction whatsapp-webhook v95 2026-12-09-a, le serveur la dit ; bancs verts : équipe 34/34, alarme, reçus 61 cas, tsc ; aucun SQL, aucun secret, aucun modèle Meta ; reste l’essai réel de Yéman depuis le numéro d’essai de l’équipe)
 
 « Dans Conversations, les communications avec l’équipe doivent être séparées de celles avec les clientes. Faire une distinction claire pour recevoir les notifications. » (Yéman, 9 déc.)
 
