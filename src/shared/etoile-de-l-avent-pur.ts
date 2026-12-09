@@ -253,9 +253,11 @@ export function etoileNeuve(o: {
   };
 }
 
-/** Les mots du modèle, variables posées : ce que le fil de la cliente montre. */
+/** Les mots du modèle approuvé chez Meta le 9 décembre 2026, variables posées :
+    ce que le fil de la cliente montre. « Bonjour » devant : Meta refuse un
+    corps qui commence par une variable. */
 export const texteDeLEtoile = (appel: string, cadeau: string): string =>
-  `${appel}, vous avez trouvé l’Étoile de la Maison MND.\n\nPour Noël, un cadeau à votre nom vous attend : ${cadeau}.\n\nC’est nous qui vous l’apportons, dans Cotonou, sans frais. Dites-nous où et quand.`;
+  `Bonjour ${appel}, vous avez trouvé l’Étoile de la Maison MND.\n\nPour Noël, un cadeau à votre nom vous attend : ${cadeau}.\n\nC’est nous qui vous l’apportons, dans Cotonou, sans frais. Dites-nous où et quand.`;
 
 /** LE COLIS : l'image de l'Étoile en tête (un lien, servi par le site), les
     deux variables du corps, le jeton du bouton. */
