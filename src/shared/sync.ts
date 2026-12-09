@@ -2464,6 +2464,15 @@ export function bindDocument<T>(store: Store<T>, key: string): void {
        attendre un document qu'elle ne lira jamais. */
     if (!session) { registre(key).tenir(); return; }
     amorce = true;
+    /* LE CHARGEMENT AUSSI ATTEND LA PORTE — 9 décembre 2026, « le Trône prend du
+       temps à s'ouvrir » (Yéman). Ce chemin-ci, le premier, lançait la lecture
+       de CHACUN des réglages dès la session connue, sans passer la porte : la
+       règle du 25 septembre ne tenait que pour l'autre chemin. Une soixantaine
+       de lectures partaient avec « qui es-tu ? » et la matrice des accès, les
+       deux seules que l'écran d'attente guette. SEULE LA MATRICE PART TOUT DE
+       SUITE : c'est elle, avec la porte, que l'écran attend ; les autres
+       réglages suivent dès que la porte a répondu (bornée à 2,5 s). */
+    if (key !== 'mnd_staff_access') await attendsLaPorte();
     await hydrate(true);
   })();
   /* Même faille qu'en collection : le canal se joignait en anonyme au
