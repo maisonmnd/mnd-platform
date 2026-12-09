@@ -408,7 +408,8 @@ dit('une table encore absente (0197 pas passee) laisse porter comme avant', true
 /* 2026-11-13-a : les envois programmés, qui gardent le texte d'avant. */
 /* 2026-11-18-a : la visio relue avant de partir, le texte d'avant gardé. */
 /* 2026-12-01-a : un STOP qui tient sa promesse (audit A9), le texte d'avant gardé. */
-dit('la version du facteur le dit', true, /const VERSION = '(?:2026-11-(?:1[138]|2[12])|2026-12-01)-[a-z] [^']*ce qui va partir : arrêté d’avance, modèle en pause/.test(ep));
+/* 2026-12-09-a : l'Étoile de l'Avent (la copie de la porte), le texte d'avant gardé. */
+dit('la version du facteur le dit', true, /const VERSION = '(?:2026-11-(?:1[138]|2[12])|2026-12-0[19])-[a-z] [^']*ce qui va partir : arrêté d’avance, modèle en pause/.test(ep));
 
 /* ══ 11. CHAQUE FONCTION QUI DEPOSE : la copie, la lecture, le geste avant la salle ══ */
 const BLOC = '/* ⟨arret-d-avance⟩ */';

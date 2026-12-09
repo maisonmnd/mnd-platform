@@ -144,7 +144,8 @@ dit('le rappel : son modele approuve, la salle ouverte, le meme jeton, une ligne
 dit('la regle « jamais touchee » arrive a la demande', [true, true], [
   f.includes("jamaisTouchee: jamaisToucheeDe.get(p.clientId!) === true,"), f.includes("const sansToucher = typeof e.jeton === 'string' && e.jeton !== '' && !e.toucheLe;")]);
 /* 2026-12-01-a (un STOP qui tient sa promesse, audit A9) se pose devant, le texte d'avant gardé. */
-dit('la version dit ce lot', true, /const VERSION = '(?:2026-12-01-[a-z] [^']*; )?2026-11-22-a · vos étoiles/.test(f));
+/* 2026-12-09-a (l'Étoile de l'Avent, la copie de la porte) se pose devant à son tour : des lots plus récents peuvent précéder. */
+dit('la version dit ce lot', true, /const VERSION = '(?:2026-12-(?:0[1-9]|[12]\d|3[01])-[a-z] [^']*; )*2026-11-22-a · vos étoiles/.test(f));
 
 /* ── La page du bouton ── */
 const payer = lis('public/payer.html');
