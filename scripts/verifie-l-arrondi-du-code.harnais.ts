@@ -105,7 +105,8 @@ const sans = { remisePct: 0, remiseXof: 0, remiseDuRendezVousXof: 0, dejaRecuXof
 dit(6, 'Caisse : la remise gamme passe par la ligne, la piece l ecrit, le ticket neuf la remet a zero', [true, true, true, true, true], [
   /const discEff = remiseDeLaLigneDuTicket\(it\.kind, v\.disc, remiseGamme\);/.test(caisse),
   /const netXof = prixApresRemisePct\(unit \* v\.qty, discEff\);/.test(caisse),
-  /ligneFacture\(l\.n, l\.unit, l\.qty, l\.discEff\)/.test(caisse),
+  /* Deux pièces l'écrivent depuis le 3 décembre 2026 (Portes, V3) : la pièce neuve du ticket, et la Gamme d'une pièce reprise. */
+  (caisse.match(/ligneFacture\(l\.n, l\.unit, l\.qty, l\.discEff\)/g) ?? []).length === 2,
   /setGlobalDiscXof\(0\);\n\s*setRemiseGamme\(0\);/.test(caisse),
   /onClick=\{\(\) => setRemiseGamme\(taux\)\}/.test(caisse),
 ]);
@@ -153,7 +154,8 @@ dit(6, 'Caisse : le code ne vise que les prestations (ROSE15 hors gamme)', true,
   dit(8, '... et leurs montants font le sous-total moins le total (84 000 - 73 000)', 11_000, lignes.reduce((n, r) => n + Number(r.value.replace(/[^0-9]/g, '')), 0));
   dit(8, 'cablage : la Caisse ecrit le libelle et passe les remises au recu ; les deux PDF les ecrivent', [true, true, true, true], [
     /discountLabel: libelleDuCode\(offreCodee\.code \?\? normaliseLeCode\(codeTape\), offreCodee\.discountPct \?\? 0, ticket\.arrondiXof\)/.test(caisse),
-    /remises: remisesDuPapier\(inv, \(n\) => fmtMoney\(n, currency\)\),/.test(caisse),
+    /* Les deux reçus de la vente (V3) : la pièce neuve, la pièce reprise. */
+    (caisse.match(/remises: remisesDuPapier\(inv, \(n\) => fmtMoney\(n, currency\)\),/g) ?? []).length === 2,
     /remises: remisesDuPapier\(d, \(n\) => fmtMoney\(n, currency\)\),/.test(pdfDeLaPiece),
     /if \(d\.remises\?\.length\) for \(const r of d\.remises\) row\(r\.label, r\.value, false, COPPER\);/.test(pdf),
   ]);

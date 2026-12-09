@@ -44,7 +44,9 @@ const FAUTES = [
   { n: 5, fichier: P, avant: "return genre === 'product' ? Math.max(ligne, Math.max(0, Math.min(100, remiseGammePct || 0))) : ligne;", apres: 'return Math.max(ligne, Math.max(0, Math.min(100, remiseGammePct || 0)));' },
   { n: 5, fichier: P, avant: "return genre === 'product' ? Math.max(ligne, Math.max(0, Math.min(100, remiseGammePct || 0))) : ligne;", apres: "return genre === 'product' ? Math.min(100, ligne + Math.max(0, remiseGammePct || 0)) : ligne;" },
   /* #6 : la Caisse ne cable pas la remise gamme, ou le code mord sur la gamme. */
-  { n: 6, fichier: C, avant: 'ligneFacture(l.n, l.unit, l.qty, l.discEff)', apres: 'ligneFacture(l.n, l.unit, l.qty, l.disc)' },
+  /* Deux écritures depuis V3 (3 décembre 2026) : chacune a sa faute. */
+  { n: 6, fichier: C, avant: 'const lignesDuTicket = lines.map((l) => figeLaLigne(ligneFacture(l.n, l.unit, l.qty, l.discEff), null));', apres: 'const lignesDuTicket = lines.map((l) => figeLaLigne(ligneFacture(l.n, l.unit, l.qty, l.disc), null));' },
+  { n: 6, fichier: C, avant: ': ligneFacture(l.n, l.unit, l.qty, l.discEff), null,', apres: ': ligneFacture(l.n, l.unit, l.qty, l.disc), null,' },
   { n: 6, fichier: C, avant: 'const netXof = prixApresRemisePct(unit * v.qty, discEff);', apres: 'const netXof = unit * v.qty * (1 - v.disc / 100);' },
   { n: 6, fichier: C, avant: '    setRemiseGamme(0);\n', apres: '' },
   { n: 6, fichier: C, avant: "  const lignesRemisables = lines\n    .filter((l) => l.kind === 'service')", apres: "  const lignesRemisables = lines\n    .filter((l) => l.kind !== 'formation')" },
@@ -56,7 +58,9 @@ const FAUTES = [
   /* #8 : le libelle ne dit plus « hors gamme », ou le papier melange les remises. */
   { n: 8, fichier: P, avant: "% hors gamme` : 'sur les prestations, hors gamme'}", apres: "%` : ''}" },
   { n: 8, fichier: D, avant: "if (lignes > 0) out.push({ label: 'Remises sur les lignes',", apres: "if (false) out.push({ label: 'Remises sur les lignes'," },
-  { n: 8, fichier: C, avant: '        remises: remisesDuPapier(inv, (n) => fmtMoney(n, currency)),\n', apres: '' },
+  /* Les deux reçus de la vente depuis V3 (3 décembre 2026) : chacun a sa faute. */
+  { n: 8, fichier: C, avant: '        remises: remisesDuPapier(inv, (n) => fmtMoney(n, currency)),\n        /* Le total', apres: '        /* Le total' },
+  { n: 8, fichier: C, avant: '          remises: remisesDuPapier(inv, (n) => fmtMoney(n, currency)),\n          total:', apres: '          total:' },
   { n: 8, fichier: F, avant: '  if (d.remises?.length) for (const r of d.remises) row(r.label, r.value, false, COPPER);\n  else if (d.discount)', apres: '  if (d.discount)' },
 ];
 
