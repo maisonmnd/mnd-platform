@@ -127,7 +127,7 @@ import webpush from 'npm:web-push@3.6.7';
 
 /** LA VERSION DE CE FICHIER, dite par le contrôle de santé. Sans elle on ne
     sait pas quel code tourne vraiment. À incrémenter à chaque déploiement. */
-const VERSION = '2026-11-18-e · le « Non merci » aux nouvelles ne promet plus « rien d autre » : la carte d anniversaire continue (choix de Yéman) ; 2026-11-18-d · les vocaux s écoutent (Whisper large-v3-turbo chez Groq, le moteur de VoxBubble, clé GROQ_API_KEY) avant que le message soit rangé, et leur transcription s écrit sur le message (transcription : compris, texte, langue, motif) pour Opale et le Trône ; 2026-11-18-c · le Oui d un message de Perle qui porte une proposition va a l automate (perle: { ligneId }), qui pose la place ; Ma Couronne en secours ; 2026-11-18-b · le message de la place tenue que Meta dit non remis (« failed » sur sa ligne att-…) est rendu à la porte du site, qui confirme la place sans attente ; « Je confirme » écrit confirme toutes les places du numéro (à la porte du site) ; 2026-11-18-a · la place tenue depuis le site : « Je confirme » et « Un autre moment » (le bouton, ou « Je confirme » écrit) sont rendus à la porte du site (demande-submit), qui confirme, dit l acompte ou rend la place ; le bouton de la paie (PAIE_RECU, PAIE_PASENCORE) reconnaît le numéro par sa clé ; 2026-11-15-a · le « Je confirme » et « Un autre moment » d une proposition (REPRISE_OK, REPRISE_AUTRE) reconnaissent le numero par sa cle : Meta livre 229 et huit chiffres, la fiche porte 229 01 ; 2026-11-11-a · les boutons de la paie (PAIE_RECU, PAIE_PASENCORE) s écrivent sur le registre des envois MTN, venus du seul numéro à qui le message est parti, sans automate ni sonnerie ; une fiche sans date de naissance sous un payeur ne parle pas sur son numero : le payeur parle ; une fiche d enfant n est jamais la voix du numero : le message et l appel portent l adulte, le payeur, ou personne ; les boutons de garder : changer l heure va a l automate, je ne peux plus passe la main ; Opale a 120 s pour son tour ; la prochaine séance de l abonnée (PROCHAINE_OK, PROCHAINE_AUTRE) : « Oui, je réserve » pose la séance couverte par sa formule sous le verrou du serveur (reserver_une_seance_incluse_par_la_maison, 0198) et la confirme en une phrase, la ligne conf-<rdv>-whatsapp taisant le modèle de confirmation-rdv sauf si la phrase ne part pas ; une suite déjà posée ne se pose pas deux fois ; « Une autre date » passe la main à la conversation sans rien poser ; venus du seul numéro à qui le message est parti';
+const VERSION = '2026-12-09-a · l équipe à part dans les notifications (demande de Y.) : l alerte du téléphone pour une personne de l équipe dit « Équipe · Prénom vous écrit » (son nom lu dans team), celle d un prestataire « Prestataire · … », toute alerte ouvre les Conversations de Perle (gerard?vue=conversations&n=…&ouvre=1), plusieurs personnes : « Dont N de l équipe » ; 2026-11-18-e · le « Non merci » aux nouvelles ne promet plus « rien d autre » : la carte d anniversaire continue (choix de Yéman) ; 2026-11-18-d · les vocaux s écoutent (Whisper large-v3-turbo chez Groq, le moteur de VoxBubble, clé GROQ_API_KEY) avant que le message soit rangé, et leur transcription s écrit sur le message (transcription : compris, texte, langue, motif) pour Opale et le Trône ; 2026-11-18-c · le Oui d un message de Perle qui porte une proposition va a l automate (perle: { ligneId }), qui pose la place ; Ma Couronne en secours ; 2026-11-18-b · le message de la place tenue que Meta dit non remis (« failed » sur sa ligne att-…) est rendu à la porte du site, qui confirme la place sans attente ; « Je confirme » écrit confirme toutes les places du numéro (à la porte du site) ; 2026-11-18-a · la place tenue depuis le site : « Je confirme » et « Un autre moment » (le bouton, ou « Je confirme » écrit) sont rendus à la porte du site (demande-submit), qui confirme, dit l acompte ou rend la place ; le bouton de la paie (PAIE_RECU, PAIE_PASENCORE) reconnaît le numéro par sa clé ; 2026-11-15-a · le « Je confirme » et « Un autre moment » d une proposition (REPRISE_OK, REPRISE_AUTRE) reconnaissent le numero par sa cle : Meta livre 229 et huit chiffres, la fiche porte 229 01 ; 2026-11-11-a · les boutons de la paie (PAIE_RECU, PAIE_PASENCORE) s écrivent sur le registre des envois MTN, venus du seul numéro à qui le message est parti, sans automate ni sonnerie ; une fiche sans date de naissance sous un payeur ne parle pas sur son numero : le payeur parle ; une fiche d enfant n est jamais la voix du numero : le message et l appel portent l adulte, le payeur, ou personne ; les boutons de garder : changer l heure va a l automate, je ne peux plus passe la main ; Opale a 120 s pour son tour ; la prochaine séance de l abonnée (PROCHAINE_OK, PROCHAINE_AUTRE) : « Oui, je réserve » pose la séance couverte par sa formule sous le verrou du serveur (reserver_une_seance_incluse_par_la_maison, 0198) et la confirme en une phrase, la ligne conf-<rdv>-whatsapp taisant le modèle de confirmation-rdv sauf si la phrase ne part pas ; une suite déjà posée ne se pose pas deux fois ; « Une autre date » passe la main à la conversation sans rien poser ; venus du seul numéro à qui le message est parti';
 
 /** LE POIDS QU'UNE PIÈCE REÇUE PEUT FAIRE : le plafond du compartiment
     `whatsapp` (0102). Au-delà, le fichier reste chez Meta et le fil le dit. */
@@ -920,14 +920,17 @@ function alerteDuTelephone(arrivees: readonly Arrivee[], pourLaDirection: boolea
   if (numeros.length === 0) return null;
   if (numeros.length === 1) {
     const a = visibles.find((x) => x.numero === numeros[0]) as Arrivee;
-    const url = `/trone/#/conversations?n=${a.numero}`;
+    /* Vers les Conversations de Perle (9 décembre 2026), ouverte de la main : elle se dit lue. */
+    const url = `/trone/#/gerard?vue=conversations&n=${a.numero}&ouvre=1`;
     return a.tiroir === 'clientes'
       ? { titre: `${prenomDe(a.nom)} vous écrit sur WhatsApp`, corps: 'Vous avez 24 h pour lui répondre librement.', url }
-      : { titre: 'Un message WhatsApp réservé à la direction', corps: 'Ouvrez le Trône pour le lire. Vous avez 24 h pour répondre librement.', url };
+      /* L'ÉQUIPE À PART (9 décembre 2026) : d'où l'on écrit, puis son prénom, pour la distinguer d'une cliente au premier regard. */
+      : { titre: `${a.tiroir === 'equipe' ? 'Équipe' : 'Prestataire'} · ${prenomDe(a.nom)} vous écrit`, corps: 'Un message à part des clientes, réservé à la direction. Vous avez 24 h pour répondre librement.', url };
   }
+  const deLEquipe = new Set(visibles.filter((a) => a.tiroir !== 'clientes').map((a) => a.numero)).size;
   return {
     titre: `${numeros.length} personnes vous écrivent sur WhatsApp`,
-    corps: 'Vous avez 24 h pour leur répondre librement.',
+    corps: `${deLEquipe > 0 ? `Dont ${deLEquipe} de l’équipe. ` : ''}Vous avez 24 h pour leur répondre librement.`,
     url: '/trone/#/',
   };
 }
@@ -2406,6 +2409,19 @@ Deno.serve(async (req) => {
     tetes.set(n, (data ?? { tiroir: 'clientes' }) as Tete);
   }
   const tiroirDe = (n: string) => tetes.get(n)?.tiroir ?? 'clientes';
+  /* LE NOM D'UNE PERSONNE DE L'ÉQUIPE (9 décembre 2026) : `tete_du_numero`
+     rend sa fiche, pas son nom ; on le lit une fois, pour que l'alerte du
+     téléphone dise « Équipe · Awa vous écrit ». Ne lève jamais. */
+  const nomsDeLEquipe = new Map<string, string>();
+  {
+    const ids = [...new Set([...tetes.values()].map((t) => t.staffId).filter((x): x is string => !!x))];
+    if (ids.length > 0) {
+      const { data, error } = await sb.from('team').select('id,data').in('id', ids);
+      if (error) dis('equipe · noms illisibles', { motif: error.message.slice(0, 120) });
+      const nomParFiche = new Map(((data ?? []) as { id: string; data?: { name?: string } }[]).map((r) => [r.id, String(r.data?.name ?? '').trim()]));
+      for (const [n, t] of tetes) { const nom = t.staffId ? nomParFiche.get(t.staffId) : ''; if (nom) nomsDeLEquipe.set(n, nom); }
+    }
+  }
 
   /* ── ④ ter LES PIÈCES, RANGÉES — 15 septembre 2026 ──────────────────
      Une pièce se dépose AVANT d'écrire la ligne : elle ne s'écrit qu'une
@@ -2556,7 +2572,8 @@ Deno.serve(async (req) => {
       });
       /* ── ⑤ quater LA NOTIFICATION SUR LE TELEPHONE — 18 septembre 2026 ── */
       neufs = new Set(((ecrits ?? []) as { id: string }[]).map((r) => r.id));
-      const nomDe = (e: Entrant): string => teteDuNumero(e.numero)?.nom ?? e.nomProfil ?? `+${e.numero}`;
+      /* L'ÉQUIPE PAR SON NOM (9 décembre 2026) : sa fiche d'équipe d'abord, avant la cliente qu'elle est peut-être aussi. */
+      const nomDe = (e: Entrant): string => nomsDeLEquipe.get(e.numero) ?? teteDuNumero(e.numero)?.nom ?? e.nomProfil ?? `+${e.numero}`;
 
       /* ── ⑤ quinquies LA MAISON RÉPOND ET RÉSERVE — 9 octobre 2026 ──────
          Les seuls messages NEUFS, regroupés par numéro, des tiroirs Clientes

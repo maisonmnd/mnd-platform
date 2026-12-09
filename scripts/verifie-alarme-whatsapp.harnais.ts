@@ -91,18 +91,24 @@ dit('⑫ rien d’ouvert en attente, l’alarme n’a rien à dire',
 
 /* ── La notification sur le téléphone ─────────────────────────── */
 const AUDREY = { numero: C, tiroir: 'clientes', nom: 'Audrey Ebhenga' };
-const MAITRE = { numero: G, tiroir: 'equipe', nom: 'Un maître' };
+const MAITRE = { numero: G, tiroir: 'equipe', nom: 'Mawuli Kodjo' };
 const ELIANE = { numero: A, tiroir: 'clientes', nom: 'Éliane Yomelan' };
 
 dit('⑬ une cliente : son prénom seul, et le clic ouvre son fil',
-  { titre: 'Audrey vous écrit sur WhatsApp', corps: 'Vous avez 24 h pour lui répondre librement.', url: `/trone/#/conversations?n=${C}` },
+  { titre: 'Audrey vous écrit sur WhatsApp', corps: 'Vous avez 24 h pour lui répondre librement.', url: `/trone/#/gerard?vue=conversations&n=${C}&ouvre=1` },
   alerteDuTelephone([AUDREY], false));
 dit('⑭ jamais le texte du message sur l’écran verrouillé',
   false, JSON.stringify(alerteDuTelephone([AUDREY], true)).includes('annuler'));
 dit('⑮ un message de l’équipe ne prévient PAS le personnel', null, alerteDuTelephone([MAITRE], false));
-dit('⑯ la direction en est prévenue, sans le nom',
-  ['Un message WhatsApp réservé à la direction', false],
-  [alerteDuTelephone([MAITRE], true)?.titre, JSON.stringify(alerteDuTelephone([MAITRE], true)).includes('maître')]);
+dit('⑯ la direction en est prévenue À PART des clientes (9 décembre 2026) : « Équipe · », son prénom seul, le corps dit la réserve',
+  ['Équipe · Mawuli vous écrit', true, false],
+  [alerteDuTelephone([MAITRE], true)?.titre, (alerteDuTelephone([MAITRE], true)?.corps ?? '').includes('réservé à la direction'), JSON.stringify(alerteDuTelephone([MAITRE], true)).includes('Kodjo')]);
+dit('⑯ bis un prestataire : « Prestataire · », et le clic ouvre les Conversations de Perle sur son fil',
+  ['Prestataire · Kofi vous écrit', `/trone/#/gerard?vue=conversations&n=${G}&ouvre=1`],
+  (({ titre, url }) => [titre, url])(alerteDuTelephone([{ numero: G, tiroir: 'prestataires', nom: 'Kofi Mensah' }], true)!));
+dit('⑯ ter plusieurs personnes dont l’équipe : la direction lit « Dont 1 de l’équipe » ; deux clientes, rien de tel',
+  [true, false],
+  [(alerteDuTelephone([ELIANE, MAITRE], true)?.corps ?? '').startsWith('Dont 1 de l’équipe. '), (alerteDuTelephone([AUDREY, ELIANE], true)?.corps ?? '').includes('Dont')]);
 dit('⑰ trois messages d’une même cliente font une seule personne',
   'Audrey vous écrit sur WhatsApp', alerteDuTelephone([AUDREY, AUDREY, AUDREY], false)?.titre);
 dit('⑱ plusieurs personnes : on les compte, et le clic mène au tableau de bord',

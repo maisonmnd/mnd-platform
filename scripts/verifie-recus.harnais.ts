@@ -201,7 +201,8 @@ dit('l ecran marque lu la boite ouverte DE LA MAIN, l onglet sous les yeux, a l 
 dit('... et la marque suit une bulle qui arrive pendant que la boite est ouverte (l instant est une dependance)', true,
   ecran.includes('}, [cleOuverte, sousLesYeux, isoRecue, ouverteALaMain]);'));
 /* LE PREMIER MATIN (7 novembre 2026) : la premiere de la liste s ouvre seule sur grand ecran ; elle ne se dit pas lue. */
-const ouvertureSeule = (ecran.match(/if \(etroit \|\| cleDemandee\) return;[\s\S]*?\}, \[etroit, cleDemandee, ouverte, boites, ordre\]\);/) ?? [''])[0];
+/* 9 décembre 2026 : l'équipe à part, ses boîtes comptent parmi celles qui gardent la conversation ouverte. */
+const ouvertureSeule = (ecran.match(/if \(etroit \|\| cleDemandee\) return;[\s\S]*?\}, \[etroit, cleDemandee, ouverte, boites, boitesEquipe, ordre\]\);/) ?? [''])[0];
 dit('la conversation qui s ouvre seule n est pas ouverte de la main ; le geste « ouvrir » l est', [true, false, true], [
   ouvertureSeule.includes('setOuverte(premiere.cle)'), ouvertureSeule.includes('setOuverteALaMain'),
   /setOuverte\(b\?\.cle \?\? null\);\s*setOuverteALaMain\(b\?\.cle \?\? null\);/.test(ecran),
@@ -235,11 +236,12 @@ dit('le Shell compte avec les memes boites et le meme pur, sans un juge de plus'
   [crochet.includes('boitesDeLaMaison({'), crochet.includes('recusDesBoites(boites, lues)'), crochet.includes("tiroirs: ['clientes']")]);
 dit('le compte sur l entree « Conversations » de la barre (/gerard), avec la pastille ronde du menu', [true, true], [
   /* 1er décembre 2026 : Conversations est une des cinq entrées du haut ; sa pastille compte les reçus (et les avis à relire). */
-  shell.includes("const n = e.path === '/' ? nAujourdhui : e.path === '/demandes' ? nDemandes : e.path === '/gerard' ? nbRecus + aRelire : 0;") && shell.includes('{n > 0 && <span className="tr-nav__pastille"'),
+  /* 9 décembre 2026 : les reçus de l'équipe s'ajoutent au compte de l'entrée, dans leur propre pastille. */
+  shell.includes("const n = e.path === '/' ? nAujourdhui : e.path === '/demandes' ? nDemandes : e.path === '/gerard' ? nbRecus + nbRecusEquipe + aRelire : 0;") && shell.includes('{n > 0 && <span className="tr-nav__pastille"'),
   shell.includes("import './shell.css';"),
 ]);
 dit('le titre de l onglet du navigateur suit le compte', [true, true],
-  [shell.includes('useEffect(() => { document.title = titreDeLOnglet(titreDuTrone, nbRecus); }, [titreDuTrone, nbRecus]);'), shell.includes('useState(() => titreDeBase(document.title))')]);
+  [shell.includes('useEffect(() => { document.title = titreDeLOnglet(titreDuTrone, nbRecus + nbRecusEquipe); }, [titreDuTrone, nbRecus, nbRecusEquipe]);'), shell.includes('useState(() => titreDeBase(document.title))')]);
 /* 1er décembre 2026 (« La prochaine action », C03) : la pastille quitte l'en-tête (quatre
    éléments) ; chaque conversation reçue devient une ligne d'Aujourd'hui, qui l'ouvre de la main
    (`ouvre=1`). Le composant reste, prêt, s'il fallait la remonter. */

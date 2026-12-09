@@ -307,8 +307,8 @@ try {
   /* 5. Chaque vue par son adresse ; la barre l'allume ; la vue vit (ses tuiles, sa liste ou son selecteur) ; au telephone rien ne deborde.
      `textContent`, pas `innerText` : les `h3 span` sont en petites capitales par CSS. */
   const VIVANTE = {
-    /* Comme WhatsApp, pleine page (18 novembre 2026) : « Discussions » et son menu, les cinq puces (Toutes, Non lues, A traiter,
-       Salle d attente, En attente), la liste a gauche et la conversation a droite ; K. T. (souci Sante ouvert) porte « Sante »
+    /* Comme WhatsApp, pleine page (18 novembre 2026) : « Discussions » et son menu, les six puces (Toutes, Non lues, A traiter,
+       Salle d attente, En attente, et Equipe pour la direction depuis le 9 decembre 2026), la liste a gauche et la conversation a droite ; K. T. (souci Sante ouvert) porte « Sante »
        sur sa ligne, et « Ce qu il faut faire » se lit dans la conversation ouverte. */
     conversations: String.raw`(() => {
       const v = document.querySelector('.trc-am__vue'); if (!v) return 'pas de vue';
@@ -317,7 +317,7 @@ try {
       const kt = [...v.querySelectorAll('.trc-bx__liste .trc-bx__ligne')].find((l) => l.querySelector('.trc-bx__haut b')?.textContent?.trim() === 'K. T.');
       const sante = !!kt?.querySelector('.trc-bx__tag--sante');
       const faire = !!v.querySelector('.trc-bx__conv .trc-bx__faire');
-      return entete && segments === 5 && !!kt && sante && faire ? true : JSON.stringify({ entete, segments, kt: !!kt, sante, faire });
+      return entete && segments === 6 && !!kt && sante && faire ? true : JSON.stringify({ entete, segments, kt: !!kt, sante, faire });
     })()`,
     /* Dans le cadre des Conversations (18 novembre 2026) : « Avis Google », cinq puces, la note et ses compteurs a droite ;
        la liste des avis Google (vide, Supabase injoignable : elle le dit). */

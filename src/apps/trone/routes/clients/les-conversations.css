@@ -122,6 +122,15 @@
 .trc-bx__tag { flex: none; padding: 0 5px; border: 1px solid currentColor; border-radius: 2px; font: 500 10.5px/16px var(--font-sans); letter-spacing: .08em; text-transform: uppercase; }
 .trc-bx__tag--sante { color: var(--bx-terre); }
 .trc-bx__tag--nouveau { color: var(--bx-cuivre-texte); }
+/* L'ÉQUIPE À PART (9 décembre 2026) : l'étiquette, l'avatar, ses reçus et sa
+   puce en INDIGO, jamais le cuivre des clientes : on sait d'un regard qui écrit. */
+.trc-bx__tag--equipe { color: var(--color-indigo); }
+.trc-bx__avatar.est-equipe { background: var(--color-indigo); color: #FFFFFF; }
+.trc-bx__recus--equipe { border-bottom-color: #D3D5E5; }
+.trc-bx__recus--equipe .trc-bx__groupe--recus, .trc-bx__recus--equipe .trc-bx__arrivee { color: var(--color-indigo); }
+.trc-bx__recus--equipe .trc-bx__recus-nombre { background: var(--color-indigo); }
+.trc-bx__segments button.trc-bx__puce--equipe { border-color: #B9BCD6; }
+.trc-bx__segments button.trc-bx__puce--equipe.est-vive em { color: var(--color-indigo); }
 .trc-bx__point { flex: none; width: 12px; height: 12px; border-radius: 50%; background: var(--color-copper); }
 .trc-bx__ligne.est-marquee .trc-bx__haut b { font-weight: 600; }
 .trc-bx__pastille {

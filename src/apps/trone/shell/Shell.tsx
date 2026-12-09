@@ -17,7 +17,8 @@ import ProgrammerUnWhatsApp from './ProgrammerUnWhatsApp';
 import { useLaMainDesEnvoisProgrammes } from '../routes/clients/envois-programmes-donnees';
 import { AppelQuiSonne } from './AppelQuiSonne';
 import { PastilleDeLaSalle } from './PastilleDeLaSalle';
-import { useRecus } from './useRecus';
+import { useRecus, useRecusDeLEquipe } from './useRecus';
+import { motDeLaPastilleDeLEquipe } from '../../../shared/conversations-de-l-equipe-pur';
 import { titreDeBase, titreDeLOnglet } from '../../../shared/recus-pur';
 import { useReprisesNuesVivant } from './useReprisesNuesVivant';
 /* La pastille ronde du menu (26 octobre 2026) : sa feuille n'était importée nulle part jusqu'au 6 novembre 2026. */
@@ -645,6 +646,11 @@ export default function Shell() {
      récente. Ni son ni mot de plus : la sonnerie des Conversations suffit. */
   const recus = useRecus();
   const nbRecus = recus.length;
+  /* L'ÉQUIPE À PART (9 décembre 2026, « une distinction claire pour recevoir
+     les notifications ») : ses messages reçus ont leur propre pastille sur
+     l'entrée « Conversations », jamais mêlés au compte des clientes. */
+  const recusDeLEquipe = useRecusDeLEquipe();
+  const nbRecusEquipe = recusDeLEquipe.length;
   /* LES PASTILLES DES CINQ ENTRÉES — 1er décembre 2026 (« La prochaine action »,
      C02) : Aujourd'hui compte ce qui est à traiter POUR MOI (les miennes et ce
      que personne n'a pris) ; Demandes, les dossiers où la Maison doit agir. */
@@ -655,7 +661,7 @@ export default function Shell() {
   /* Une seule règle : celle de la rubrique Demandes (lot 3). */
   const nDemandes = pastilleDesDemandes(dossiersDuShell);
   const [titreDuTrone] = useState(() => titreDeBase(document.title));
-  useEffect(() => { document.title = titreDeLOnglet(titreDuTrone, nbRecus); }, [titreDuTrone, nbRecus]);
+  useEffect(() => { document.title = titreDeLOnglet(titreDuTrone, nbRecus + nbRecusEquipe); }, [titreDuTrone, nbRecus, nbRecusEquipe]);
   const today = new Date();
   const [sideOpen, setSideOpen] = useState(false);
   /* PROGRAMMER UN WHATSAPP (13 novembre 2026) : il remplace « Appel reçu ». */
@@ -774,6 +780,10 @@ export default function Shell() {
       {/* 6 novembre 2026 : les conversations reçues, que personne n'a encore ouvertes. */}
       {it.path === '/gerard' && nbRecus > 0 && (
         <span className="tr-nav__pastille" title={`${nbRecus} conversation${nbRecus > 1 ? 's' : ''} reçue${nbRecus > 1 ? 's' : ''}`}>{nbRecus}</span>
+      )}
+      {/* 9 décembre 2026 : les messages de l'équipe, à part, dans leur propre pastille. */}
+      {it.path === '/gerard' && nbRecusEquipe > 0 && (
+        <span className="tr-nav__pastille tr-nav__pastille--equipe" title={motDeLaPastilleDeLEquipe(nbRecusEquipe)}>{nbRecusEquipe}</span>
       )}
       {/* 26 octobre 2026 : les réponses aux avis prêtes à relire ; sur l'Assistant Maison depuis le lot 3 (27 octobre). */}
       {it.path === '/gerard' && aRelire > 0 && (
@@ -947,7 +957,7 @@ export default function Shell() {
           {barre.haut.length > 0 && (
             <div className="tr-nav__haut">
               {barre.haut.map((e) => {
-                const n = e.path === '/' ? nAujourdhui : e.path === '/demandes' ? nDemandes : e.path === '/gerard' ? nbRecus + aRelire : 0;
+                const n = e.path === '/' ? nAujourdhui : e.path === '/demandes' ? nDemandes : e.path === '/gerard' ? nbRecus + nbRecusEquipe + aRelire : 0;
                 return (
                   <NavLink
                     key={e.path}
@@ -1144,7 +1154,7 @@ export default function Shell() {
           le 1er décembre 2026 (« La prochaine action », C02) : les cinq entrées
           du haut, avec leurs pastilles. Elle remplace la barre des gestes des
           maîtres ; « Pointer » vit en tête d'Aujourd'hui. */}
-      <BarreDuBas haut={barre.haut} pastilles={{ '/': nAujourdhui, '/demandes': nDemandes, '/gerard': nbRecus + aRelire }} />
+      <BarreDuBas haut={barre.haut} pastilles={{ '/': nAujourdhui, '/demandes': nDemandes, '/gerard': nbRecus + nbRecusEquipe + aRelire }} />
     </div>
   );
 }

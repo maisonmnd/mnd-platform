@@ -1,8 +1,10 @@
 import { useMemo } from 'react';
 import { useBranch } from '../../../shared/branches';
 import {
-  automatesDesFils, filsDeLaMaison, tetesDeLaMaison, useFilsArchives, useFilsAutomate, useFilsPrives, useMessagesWa,
+  automatesDesFils, estReserve, filsDeLaMaison, tetesDeLaMaison, useFilsArchives, useFilsAutomate, useFilsPrives, useMessagesWa,
 } from '../../../shared/conversations';
+import { useProviders } from '../../../shared/prestataires';
+import { recusDeLEquipe } from '../../../shared/conversations-de-l-equipe-pur';
 import { rangeLesBoites } from '../../../shared/rangement-des-boites-pur';
 import { useConversationsSupprimees } from '../../../shared/conversations-supprimees';
 import { reglageDeLAutomate } from '../../../shared/automate-wa';
@@ -17,7 +19,7 @@ import { useRiensARepondre } from '../../../shared/rien-a-repondre';
 import { useTriDesMessages } from '../../../shared/tri-des-messages';
 import { useConversationsLues } from '../../../shared/conversations-lues';
 import { recusDesBoites, type Recu } from '../../../shared/recus-pur';
-import { useAutoConfig, useEnvois } from '../routes/equipe/data';
+import { useAutoConfig, useEnvois, useStaff } from '../routes/equipe/data';
 import { useBranchClients } from '../routes/clients/_shared';
 
 /* ══ LES REÇUS, DEPUIS TOUS LES ÉCRANS · 6 novembre 2026 ═══════════════════
@@ -83,4 +85,49 @@ export function useRecus(): Recu[] {
   const boites = useLesBoites();
   const [lues] = useConversationsLues();
   return useMemo(() => recusDesBoites(boites, lues), [boites, lues]);
+}
+
+/* ══ L'ÉQUIPE À PART — 9 décembre 2026 ══════════════════════════════════════
+   « Une distinction claire pour recevoir les notifications » (Yéman). Les
+   boîtes de l'équipe et des prestataires (les tiroirs que la base réserve à
+   la direction : le personnel n'en reçoit aucune ligne, la liste reste vide
+   pour lui) s'assemblent À PART des clientes, et leurs reçus se comptent dans
+   leur propre pastille sur l'entrée « Conversations ». Même règle de lecture
+   (`mnd_conversations_lues`), rien d'avant le 9 décembre 2026. */
+let dernierCalculDeLEquipe: { entrees: readonly unknown[]; boites: Boite[] } | null = null;
+
+export function useLesBoitesDeLEquipe(): Boite[] {
+  const { branch } = useBranch();
+  const [messages] = useMessagesWa();
+  const [prives] = useFilsPrives();
+  const [archives] = useFilsArchives();
+  const [supprimees] = useConversationsSupprimees();
+  const [lignesDeLAutomate] = useFilsAutomate();
+  const [cfg] = useAutoConfig();
+  const [envois] = useEnvois();
+  const [equipe] = useStaff();
+  const [prestataires] = useProviders();
+  const [riens] = useRiensARepondre();
+  const { tri } = useTriDesMessages();
+
+  return useMemo(() => {
+    const entrees = [branch.id, messages, prives, archives, supprimees, lignesDeLAutomate, cfg.automateWa, envois, equipe, prestataires, riens, tri];
+    if (dernierCalculDeLEquipe && memesEntrees(dernierCalculDeLEquipe.entrees, entrees)) return dernierCalculDeLEquipe.boites;
+    const tetes = tetesDeLaMaison({ clientes: [], equipe, prestataires });
+    const automates = automatesDesFils(lignesDeLAutomate, reglageDeLAutomate(cfg.automateWa).pauseHeures);
+    const fils = filsDeLaMaison(messages, tetes, prives, Date.now(), branch.id, automates).filter((f) => estReserve(f.tiroir) && !f.prive);
+    const boitesBrutes = fils.length === 0 ? [] : boitesDeLaMaison({
+      fils, envois: envois as unknown as EnvoiDeLaBoite[], clientes: [], maintenant: Date.now(), branchId: branch.id,
+      tiroirs: ['equipe', 'prestataires'], riensARepondre: riens, tri,
+    });
+    const boites = rangeLesBoites(boitesBrutes, archives, supprimees).actives;
+    dernierCalculDeLEquipe = { entrees, boites };
+    return boites;
+  }, [branch.id, messages, prives, archives, supprimees, lignesDeLAutomate, cfg.automateWa, envois, equipe, prestataires, riens, tri]);
+}
+
+export function useRecusDeLEquipe(): Recu[] {
+  const boites = useLesBoitesDeLEquipe();
+  const [lues] = useConversationsLues();
+  return useMemo(() => recusDeLEquipe(boites, lues), [boites, lues]);
 }

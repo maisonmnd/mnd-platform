@@ -1210,7 +1210,9 @@ export const filsSansReponse = (
      répondre, et le fil dit le reste.
    · UN MESSAGE DE L'ÉQUIPE OU D'UN PRESTATAIRE : la base réserve ces tiroirs
      à la direction (0102). Le reste du personnel n'en est pas prévenu du
-     tout, et la direction l'est SANS nom.
+     tout. La direction l'est À PART des clientes (9 décembre 2026, « une
+     distinction claire pour recevoir les notifications ») : « Équipe · Awa
+     vous écrit », son prénom seul, jamais le texte.
    · PLUSIEURS PERSONNES D'UN COUP : on les compte, et le clic mène au tableau
      de bord, où l'alarme les range.
 
@@ -1233,14 +1235,17 @@ export function alerteDuTelephone(
   if (numeros.length === 0) return null;
   if (numeros.length === 1) {
     const a = visibles.find((x) => x.numero === numeros[0]) as ArriveeWa;
-    const url = `/trone/#/conversations?n=${a.numero}`;
+    /* Vers les Conversations de Perle (9 décembre 2026), ouverte de la main : elle se dit lue. */
+    const url = `/trone/#/gerard?vue=conversations&n=${a.numero}&ouvre=1`;
     return a.tiroir === 'clientes'
       ? { titre: `${prenomDe(a.nom)} vous écrit sur WhatsApp`, corps: 'Vous avez 24 h pour lui répondre librement.', url }
-      : { titre: 'Un message WhatsApp réservé à la direction', corps: 'Ouvrez le Trône pour le lire. Vous avez 24 h pour répondre librement.', url };
+      /* L'ÉQUIPE À PART (9 décembre 2026) : d'où l'on écrit, puis son prénom, pour la distinguer d'une cliente au premier regard. */
+      : { titre: `${a.tiroir === 'equipe' ? 'Équipe' : 'Prestataire'} · ${prenomDe(a.nom)} vous écrit`, corps: 'Un message à part des clientes, réservé à la direction. Vous avez 24 h pour répondre librement.', url };
   }
+  const deLEquipe = new Set(visibles.filter((a) => a.tiroir !== 'clientes').map((a) => a.numero)).size;
   return {
     titre: `${numeros.length} personnes vous écrivent sur WhatsApp`,
-    corps: 'Vous avez 24 h pour leur répondre librement.',
+    corps: `${deLEquipe > 0 ? `Dont ${deLEquipe} de l’équipe. ` : ''}Vous avez 24 h pour leur répondre librement.`,
     url: '/trone/#/',
   };
 }

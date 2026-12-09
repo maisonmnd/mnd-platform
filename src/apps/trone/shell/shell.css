@@ -23,3 +23,8 @@
    d'arriver ». Jamais de vert ni de rouge : la Maison est indigo et cuivre. */
 .tr-top__recus { font-weight: var(--weight-medium); }
 .tr-top__recus::before { box-shadow: 0 0 0 2px rgba(255, 255, 255, 0.35); }
+
+/* L'ÉQUIPE À PART (9 décembre 2026) : ses messages reçus dans leur propre
+   pastille, blanche à chiffre indigo, à côté du cuivre des clientes : deux
+   comptes qu'on ne confond pas d'un coup d'œil, sur fond clair comme sombre. */
+.tr-nav__pastille--equipe { margin-left: 4px; background: #FFFFFF; color: var(--color-indigo); box-shadow: inset 0 0 0 1px var(--color-indigo); }

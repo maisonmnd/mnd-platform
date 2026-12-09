@@ -63,6 +63,13 @@ import { reglesDepuis } from '../../../../shared/salle-des-envois';
 import type { EnvoiLu } from '../../../../shared/envois';
 import { useStaff } from '../equipe/data';
 import { useFamilies } from '../../../../shared/clients';
+import { useProviders } from '../../../../shared/prestataires';
+import { useFournisseurs } from '../../../../shared/stock';
+import { useEngagements } from '../../../../shared/engagements';
+import {
+  TITRE_DES_PRESTATAIRES, TITRE_DE_L_EQUIPE, etiquetteDuTiroir, filsVus, motDeLaSonnette, partageLesBoites, rangeLEquipe, recusDeLEquipe,
+  sousTitreDuTiroir, titreDesRecusDeLEquipe,
+} from '../../../../shared/conversations-de-l-equipe-pur';
 import { Archive, ArrowLeft, ArrowRight, CalendarPlus, Check, ChevronDown, EllipsisVertical, Phone, Search, UserRound, X } from 'lucide-react';
 
 /* ══ LES CONVERSATIONS, VUE DE L'ASSISTANT MAISON ══════════════════════════
@@ -106,6 +113,15 @@ import { Archive, ArrowLeft, ArrowRight, CalendarPlus, Check, ChevronDown, Ellip
      reprendre, le composeur en bas ; « Ses infos » en colonne ;
    · ARCHIVER (toute l'équipe) et SUPPRIMER (la direction seule : masquée,
      gardée en base) : la règle dans `rangement-des-boites-pur`.
+
+   9 DÉCEMBRE 2026, L'ÉQUIPE À PART : « les communications avec l'équipe
+   doivent être séparées de celles avec les clientes ; une distinction claire
+   pour recevoir les notifications » (Yéman). La direction a sa puce
+   « Équipe » (l'équipe et les prestataires, que la base lui réserve), leurs
+   reçus comptés à part sur la barre, la sonnette et l'alerte du téléphone
+   qui disent « Équipe · Awa vous écrit » ; aucune de ces boîtes ne paraît
+   dans Toutes, Non lues, À traiter ni la salle d'attente
+   (`conversations-de-l-equipe-pur`).
 
    UN SEUL JUGE « attend une réponse » (celui des fils, `Fil.attendUneReponse`,
    composé avec ceux des autres pièces par le pur), UNE SEULE SONNERIE (celle
@@ -173,12 +189,16 @@ type Outil = 'reponses' | 'envois' | 'mots' | 'scenarios';
    « Non lues » (les reçus et les discussions marquées à la main), « À
    traiter » (les reçus, la salle d'attente, ce que l'équipe tient, les
    mercis), « Salle d'attente » (elles attendent, personne ne les tient),
-   « En attente » (la Maison a écrit la dernière, elle doit répondre). Les
+   « En attente » (la Maison a écrit la dernière, elle doit répondre), et, pour
+   la direction, « Équipe » (l'équipe et les prestataires, à part des
+   clientes, 9 décembre 2026). Les
    « Règles » (ce qui part seul, en Quand → Alors) et les « Archivées »
    s'ouvrent à part, avec leur flèche de retour. */
-type Onglet = 'toutes' | 'nonlues' | 'traiter' | 'salle' | 'attente' | 'regles' | 'archives';
+type Onglet = 'toutes' | 'nonlues' | 'traiter' | 'salle' | 'attente' | 'equipe' | 'regles' | 'archives';
 const ONGLETS: readonly { k: Onglet; dit: string }[] = [
   { k: 'toutes', dit: 'Toutes' }, { k: 'nonlues', dit: 'Non lues' }, { k: 'traiter', dit: 'À traiter' }, { k: 'salle', dit: 'Salle d’attente' }, { k: 'attente', dit: 'En attente' },
+  /* L'ÉQUIPE À PART (9 décembre 2026) : la direction seule la voit ; ses messages ne se mêlent jamais aux clientes. */
+  { k: 'equipe', dit: TITRE_DE_L_EQUIPE },
 ];
 const A_PART: Record<'regles' | 'archives', string> = { regles: 'Règles', archives: 'Archivées' };
 /** La puce choisie se retient par poste, comme la barre repliée. */
@@ -257,6 +277,8 @@ export default function LesConversations({ cerveau, moi }: PropsDUneVue) {
   });
   /* La salle d'attente se replie d'un geste ; la prise s'écrit dans `mnd_qui_tient`. */
   const [salleRepliee, setSalleRepliee] = useState(false);
+  /* La puce « Équipe » retenue sur ce poste ne vaut que pour la direction. */
+  useEffect(() => { if (onglet === 'equipe' && !estDirection) setOnglet('toutes'); }, [onglet, estDirection]);
   const [menuTenue, setMenuTenue] = useState(false);
   /* LES MENUS (18 novembre 2026) : celui d'une ligne (sa clé), celui de la conversation, celui de la liste (⋮). */
   const [menuLigne, setMenuLigne] = useState<string | null>(null);
@@ -269,6 +291,10 @@ export default function LesConversations({ cerveau, moi }: PropsDUneVue) {
   const [regle, setRegle] = useState<string>(AUTOMATISATIONS_REELLES[0]?.id ?? '');
   const [prises] = usePrises();
   const [equipe] = useStaff();
+  /* L'ÉQUIPE À PART (9 décembre 2026) : les têtes de l'équipe, des prestataires et des fournisseurs, pour nommer leurs fils. */
+  const [prestataires] = useProviders();
+  const [fournisseurs] = useFournisseurs();
+  const [engagements] = useEngagements();
   const [cherche, setCherche] = useState('');
   /* UNE CONVERSATION OUVERTE À LA FOIS : la clé de la boîte. */
   const [ouverte, setOuverte] = useState<string | null>(null);
@@ -314,7 +340,10 @@ export default function LesConversations({ cerveau, moi }: PropsDUneVue) {
      `Fil.attendUneReponse` ; on le lit, on ne le refait pas. L'automate
      entre dans le juge (9 octobre 2026) par `automatesDesFils`. */
   const [familles] = useFamilies();
-  const tetes = useMemo(() => tetesDeLaMaison({ clientes: clients, familles }), [clients, familles]);
+  const tetes = useMemo(
+    () => tetesDeLaMaison({ clientes: clients, familles, equipe, prestataires, fournisseurs, engagements }),
+    [clients, familles, equipe, prestataires, fournisseurs, engagements],
+  );
   const automates = useMemo(() => automatesDesFils(lignesDeLAutomate, reglageDeLAutomate(cfg.automateWa).pauseHeures), [lignesDeLAutomate, cfg.automateWa]);
   const tous = useMemo(() => filsDeLaMaison(messages, tetes, prives, tick, branch.id, automates), [messages, tetes, prives, tick, branch.id, automates]);
   /* LE NUMÉRO PEUT VENIR D'AILLEURS (`?n=`, dix-neuf appelants) : une cliente
@@ -326,10 +355,11 @@ export default function LesConversations({ cerveau, moi }: PropsDUneVue) {
      « Archivées » les montre. */
   const nDemande = numeroWa(params.get('n') ?? '');
   const fils = useMemo(() => {
-    const vus = tous.filter((f) => (f.tiroir === 'clientes' || (estDirection && f.numero === nDemande)) && (!f.prive || f.numero === nDemande));
+    /* L'ÉQUIPE À PART (9 décembre 2026) : la direction voit aussi les tiroirs réservés, dans leur propre puce ; le personnel, les clientes seules. */
+    const vus = filsVus(tous, { direction: estDirection, nDemande });
     if (nDemande && !tous.some((f) => f.numero === nDemande)) {
       const neuf = filNeuf(nDemande, teteDuNumero(nDemande, tetes));
-      if (neuf && !estReserve(neuf.tiroir)) vus.push(neuf);
+      if (neuf && (estDirection || !estReserve(neuf.tiroir))) vus.push(neuf);
     }
     return vus;
   }, [tous, nDemande, tetes, estDirection]);
@@ -392,7 +422,12 @@ export default function LesConversations({ cerveau, moi }: PropsDUneVue) {
      montrent plus (ou neuves, si elle a réécrit) ; les archivées quittent
      la liste pour « Archivées ». Tout ce qui suit lit les ACTIVES. */
   const rangees = useMemo(() => rangeLesBoites(toutesLesBoites, archives, supprimees), [toutesLesBoites, archives, supprimees]);
-  const boites = rangees.actives;
+  /* L'ÉQUIPE À PART (9 décembre 2026) : les clientes d'un côté, l'équipe et
+     les prestataires de l'autre. Tout ce qui suit lit les CLIENTES ;
+     l'équipe a sa puce, ses reçus et son rangement. */
+  const partage = useMemo(() => partageLesBoites(rangees.actives), [rangees.actives]);
+  const boites = partage.clientes;
+  const boitesEquipe = partage.equipe;
   const archivees = useMemo(() => [...rangees.archivees].sort(parRecence), [rangees.archivees]);
   const clesArchivees = useMemo(() => new Set(archivees.map((b) => b.cle)), [archivees]);
   const comptes = useMemo(() => comptesDesFiltres(boites), [boites]);
@@ -419,6 +454,8 @@ export default function LesConversations({ cerveau, moi }: PropsDUneVue) {
        jamais mener à une liste qui la cache. Archivée, elle s'ouvre dans « Archivées ». */
     const b = boitesBrutes.find((x) => x.cle === cleDemandee);
     if (b && clesArchivees.has(b.cle)) { setOnglet('archives'); return; }
+    /* Une boîte de l'équipe (l'alerte du téléphone, un lien) s'ouvre dans sa puce. */
+    if (b && estReserve(b.tiroir)) { if (onglet !== 'equipe') { setFiltre('tout'); setOnglet('equipe'); } return; }
     if (b && (onglet === 'regles' || onglet === 'archives' || onglet === 'nonlues' || onglet === 'salle' || (onglet === 'attente' && !enAttenteDElle(b, tick)) || !b.filtres.includes(filtre))) { setFiltre('tout'); setOnglet('toutes'); }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [cleDemandee]);
@@ -431,7 +468,10 @@ export default function LesConversations({ cerveau, moi }: PropsDUneVue) {
      la plus récente en haut ; une boîte reçue ne paraît pas une seconde fois
      plus bas dans sa rangée. */
   const recus = useMemo(() => recusDesBoites(boites, lues), [boites, lues]);
-  const recuDeLaBoite = useMemo(() => new Map(recus.map((r) => [r.cle, r])), [recus]);
+  /* LES REÇUS DE L'ÉQUIPE (9 décembre 2026) : la même règle, rien d'avant ce jour, comptés à part ; sa liste rangée (reçus, équipe, prestataires). */
+  const recusEquipe = useMemo(() => recusDeLEquipe(boitesEquipe, lues), [boitesEquipe, lues]);
+  const rangDeLEquipe = useMemo(() => rangeLEquipe(boitesEquipe, recusEquipe), [boitesEquipe, recusEquipe]);
+  const recuDeLaBoite = useMemo(() => new Map([...recus, ...recusEquipe].map((r) => [r.cle, r])), [recus, recusEquipe]);
   const boitesRecues = useMemo(() => {
     const parCle = new Map(boites.map((b) => [b.cle, b]));
     return recus.map((r) => parCle.get(r.cle)).filter((b): b is Boite => !!b);
@@ -448,7 +488,7 @@ export default function LesConversations({ cerveau, moi }: PropsDUneVue) {
      Perle, la dernière main de l'équipe (`qui-tient-pur`). « À traiter » se
      lit en trois temps : la SALLE D'ATTENTE (personne ne la tient encore),
      ce que l'équipe tient, puis les mercis sans question. */
-  const tenues = useMemo(() => new Map([...boites, ...archivees].map((b) => [b.cle, quiTient(b, prises, tick)])), [boites, archivees, prises, tick]);
+  const tenues = useMemo(() => new Map([...boites, ...boitesEquipe, ...archivees].map((b) => [b.cle, quiTient(b, prises, tick)])), [boites, boitesEquipe, archivees, prises, tick]);
   const tenueDe = (b: Boite): Tenue => tenues.get(b.cle) ?? { qui: 'personne' };
   const aTraiter = useMemo(() => {
     const vivantes = sansLesRecues(groupes.filter((x) => x.g !== 'merci').flatMap((x) => x.boites));
@@ -468,11 +508,12 @@ export default function LesConversations({ cerveau, moi }: PropsDUneVue) {
   const ordre = useMemo(() => {
     if (recherche) {
       const chiffres = chiffresSeuls(recherche);
-      return [...boites, ...archivees].filter((b) => plat(`${b.nom} ${b.bulles.slice(-30).map((x) => x.texte).join(' ')}`).includes(recherche)
+      return [...boites, ...boitesEquipe, ...archivees].filter((b) => plat(`${b.nom} ${b.bulles.slice(-30).map((x) => x.texte).join(' ')}`).includes(recherche)
         || (chiffres.length >= 4 && chiffresSeuls(b.numero).includes(chiffres)));
     }
     if (onglet === 'regles') return [];
     if (onglet === 'archives') return archivees;
+    if (onglet === 'equipe') return [...rangDeLEquipe.recues, ...rangDeLEquipe.equipe, ...rangDeLEquipe.prestataires];
     if (onglet === 'attente') return enAttente;
     if (onglet === 'nonlues') return nonLues;
     if (onglet === 'salle') return salleEntiere;
@@ -480,8 +521,8 @@ export default function LesConversations({ cerveau, moi }: PropsDUneVue) {
     if (onglet === 'traiter' && filtre === 'attend') return [...tete, ...aTraiter.salle, ...aTraiter.tenues, ...aTraiter.mercis];
     return [...tete, ...sansLesRecues(visibles)];
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [recherche, boites, archivees, onglet, filtre, aTraiter, salleEntiere, enAttente, nonLues, visibles, montreLesRecus, boitesRecues]);
-  const boite = boites.find((b) => b.cle === ouverte) ?? archivees.find((b) => b.cle === ouverte) ?? null;
+  }, [recherche, boites, boitesEquipe, rangDeLEquipe, archivees, onglet, filtre, aTraiter, salleEntiere, enAttente, nonLues, visibles, montreLesRecus, boitesRecues]);
+  const boite = boites.find((b) => b.cle === ouverte) ?? boitesEquipe.find((b) => b.cle === ouverte) ?? archivees.find((b) => b.cle === ouverte) ?? null;
   const estArchiveeIci = !!boite && clesArchivees.has(boite.cle);
   /* « LU » : la boîte ouverte DE LA MAIN d'une personne (jamais celle qui
      s'ouvre seule), l'onglet sous les yeux, et elle est reçue : on écrit
@@ -506,10 +547,10 @@ export default function LesConversations({ cerveau, moi }: PropsDUneVue) {
      s'ouvre, elle n'est pas LUE (`ouverteALaMain` n'y est pas posée). */
   useEffect(() => {
     if (etroit || cleDemandee) return;
-    if (ouverte && (boites.some((b) => b.cle === ouverte) || archivees.some((b) => b.cle === ouverte))) return;
+    if (ouverte && (boites.some((b) => b.cle === ouverte) || boitesEquipe.some((b) => b.cle === ouverte) || archivees.some((b) => b.cle === ouverte))) return;
     const premiere = ordre[0];
     if (premiere) setOuverte(premiere.cle);
-  }, [etroit, cleDemandee, ouverte, boites, ordre]);
+  }, [etroit, cleDemandee, ouverte, boites, boitesEquipe, ordre]);
 
   /* LA LIGNE CHIFFRÉE S'EFFACE (4 novembre 2026) : les nombres des puces
      disent qui attend ; seul un souci Santé se signale en tête. */
@@ -564,7 +605,8 @@ export default function LesConversations({ cerveau, moi }: PropsDUneVue) {
     sonne();
     const premier = sonnants[0];
     const qui = teteDuNumero(premier.numero, tetes)?.name ?? premier.nomProfil ?? `+${premier.numero}`;
-    toast(sonnants.length === 1 ? `${qui} vous écrit.` : `${sonnants.length} messages viennent d’arriver.`);
+    /* L'ÉQUIPE À PART (9 décembre 2026) : la sonnette dit d'où l'on écrit. */
+    toast(motDeLaSonnette({ nom: qui, tiroir: premier.tiroir, nombre: sonnants.length, deLEquipe: sonnants.filter((m) => estReserve(m.tiroir)).length }));
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [messages]);
   /* LA MAIN QUI PASSE SONNE AUSSI (`sonnentApresLAutomate`). */
@@ -931,7 +973,8 @@ export default function LesConversations({ cerveau, moi }: PropsDUneVue) {
     const badge = badgeDeLaBoite(b);
     const tenue = tenueDite(tenueDe(b), moiNom);
     const courante = boite?.cle === b.cle;
-    const nouvelle = badge.cle === 'nouveau';
+    /* Une personne de l'équipe n'est jamais « Nouveau » : elle n'a pas de fiche cliente, elle a la sienne. */
+    const nouvelle = badge.cle === 'nouveau' && !estReserve(b.tiroir);
     const marquee = !recu && !!nonLuesMain?.[b.cle];
     const menuOuvert = menuLigne === b.cle;
     return (
@@ -943,7 +986,7 @@ export default function LesConversations({ cerveau, moi }: PropsDUneVue) {
           onClick={() => ouvre(b)}
           onKeyDown={(e) => { if (e.key === 'Enter') { e.preventDefault(); ouvre(b); prendLaSaisie(); } }}
         >
-          <span className={`trc-bx__avatar${nouvelle ? ' est-nouvelle' : ''}${b.sansFiche ? ' est-sans-fiche' : ''}`} aria-hidden="true">
+          <span className={`trc-bx__avatar${nouvelle ? ' est-nouvelle' : ''}${b.sansFiche ? ' est-sans-fiche' : ''}${estReserve(b.tiroir) ? ' est-equipe' : ''}`} aria-hidden="true">
             {b.initiales}
             {tenue.ton !== 'personne' && <i className={`trc-bx__tient-ini trc-bx__tient--${tenue.ton}`}>{tenue.initiale}</i>}
           </span>
@@ -956,6 +999,7 @@ export default function LesConversations({ cerveau, moi }: PropsDUneVue) {
             </span>
             <span className="trc-bx__pied">
               <span className="trc-bx__mot"><i>{prefixeDe(dernier)}</i>{court(mot)}</span>
+              {estReserve(b.tiroir) && <span className="trc-bx__tag trc-bx__tag--equipe">{etiquetteDuTiroir(b.tiroir)}</span>}
               {b.sante && <span className="trc-bx__tag trc-bx__tag--sante">Santé</span>}
               {nouvelle && <span className="trc-bx__tag trc-bx__tag--nouveau">Nouveau</span>}
               {recu ? (
@@ -1047,7 +1091,7 @@ export default function LesConversations({ cerveau, moi }: PropsDUneVue) {
         </div>
       );
     }
-    if (!estDirection || !b.sansFiche || b.parentDe || !b.fil || !b.numero) return null;
+    if (!estDirection || !b.sansFiche || estReserve(b.tiroir) || b.parentDe || !b.fil || !b.numero) return null;
     return aConfirmer === b.cle ? (
       <div className="trc-bx__tri" role="note">
         <span>Bloquer ce numéro chez WhatsApp : il ne pourra plus écrire à la Maison. Ses messages restent lisibles dans « Bloqués ».</span>
@@ -1074,7 +1118,10 @@ export default function LesConversations({ cerveau, moi }: PropsDUneVue) {
           </dl>
         ) : <p className="trc-ger__doux">Aucune fiche ne porte ce numéro : rattachez-le, ou faites-en une cliente, et l’Assistant la lira.</p>}
         <div className="trc-bx__autres">
-          {b.clientId
+          {estReserve(b.tiroir)
+            /* L'équipe et les prestataires ont leur fiche ailleurs : ni « Rattacher », ni « En faire une cliente ». */
+            ? <Link className="trc-ger__btn" to={b.fil?.fiche ?? (b.tiroir === 'equipe' ? '/personnel' : '/prestataires')}>{b.tiroir === 'equipe' ? 'Sa fiche d’équipe' : 'Sa fiche'}</Link>
+            : b.clientId
             ? <Link className="trc-ger__btn" to={`/customers?id=${b.clientId}`}>Ouvrir sa fiche</Link>
             : demandeATraiter
               ? <button type="button" className="trc-ger__btn trc-ger__btn--cuivre" onClick={() => convertir(demandeATraiter, navigate)}>En faire une cliente</button>
@@ -1099,7 +1146,7 @@ export default function LesConversations({ cerveau, moi }: PropsDUneVue) {
         </div>
         <div className="trc-bx__gestes-forts">
           <button type="button" onClick={() => archive(b)}><Archive size={17} aria-hidden="true" />{clesArchivees.has(b.cle) ? 'Désarchiver' : 'Archiver la discussion'}</button>
-          {estDirection && b.sansFiche && !b.parentDe && b.fil && b.numero && !b.tri && aConfirmer !== b.cle && (
+          {estDirection && b.sansFiche && !estReserve(b.tiroir) && !b.parentDe && b.fil && b.numero && !b.tri && aConfirmer !== b.cle && (
             <button type="button" className="est-danger" onClick={() => setAConfirmer(b.cle)}>Bloquer ce numéro</button>
           )}
           {estDirection && <button type="button" className="est-danger" onClick={() => setASupprimer(b)}>Supprimer la discussion</button>}
@@ -1136,7 +1183,7 @@ export default function LesConversations({ cerveau, moi }: PropsDUneVue) {
     const faire = ceQuIlFautFaire(b, { maintenant: tick, prochainRdv: prochainRdvDe(b) });
     const p = pastilleDe(b);
     const tonDuFaire = !b.attendUneReponse ? 'calme' : p.ton === 'terre' ? 'terre' : 'cuivre';
-    const sous = [b.canaux.map((c) => SOURCE_DITE[c]).join(', '), numeroDit(b.numero), b.sansFiche ? 'sans fiche' : '', estArchiveeIci ? 'archivée' : ''].filter(Boolean).join(' · ');
+    const sous = [sousTitreDuTiroir(b.tiroir), b.canaux.map((c) => SOURCE_DITE[c]).join(', '), numeroDit(b.numero), b.sansFiche && !estReserve(b.tiroir) ? 'sans fiche' : '', estArchiveeIci ? 'archivée' : ''].filter(Boolean).join(' · ');
     const tenue = tenueDe(b);
     const tenueLue = tenueDite(tenue, moiNom);
     const cleDeLaSuggestion = `${b.cle}|${faire.phrase}`;
@@ -1220,7 +1267,7 @@ export default function LesConversations({ cerveau, moi }: PropsDUneVue) {
                   <button type="button" role="menuitem" onClick={() => { setFicheOuverte(true); setMenuConv(false); }}>Ses infos</button>
                   {gestesDeLaDiscussion(b)}
                   {b.numero && <a role="menuitem" href={lienWaMe(b.numero, texte) ?? '#'} target="_blank" rel="noreferrer" onClick={() => { poignee.current?.prendsLaMain('whatsapp'); setMenuConv(false); }}>Continuer dans WhatsApp</a>}
-                  {estDirection && b.sansFiche && !b.parentDe && b.fil && b.numero && !b.tri && aConfirmer !== b.cle && <button type="button" role="menuitem" className="est-danger" onClick={() => { setAConfirmer(b.cle); setMenuConv(false); }}>Bloquer ce numéro</button>}
+                  {estDirection && b.sansFiche && !estReserve(b.tiroir) && !b.parentDe && b.fil && b.numero && !b.tri && aConfirmer !== b.cle && <button type="button" role="menuitem" className="est-danger" onClick={() => { setAConfirmer(b.cle); setMenuConv(false); }}>Bloquer ce numéro</button>}
                 </span>
               )}
             </span>
@@ -1410,11 +1457,11 @@ export default function LesConversations({ cerveau, moi }: PropsDUneVue) {
             {/* LES PUCES, leur nombre à côté (18 novembre 2026, comme WhatsApp). */}
             {!titreAPart && (
               <div className="trc-bx__segments" role="tablist" aria-label="Quelles conversations">
-                {ONGLETS.map((o) => {
+                {ONGLETS.filter((o) => o.k !== 'equipe' || estDirection).map((o) => {
                   const choisi = onglet === o.k;
-                  const n = o.k === 'nonlues' ? nonLues.length : o.k === 'traiter' ? comptes.attend : o.k === 'salle' ? salleEntiere.length : o.k === 'attente' ? enAttente.length : 0;
+                  const n = o.k === 'nonlues' ? nonLues.length : o.k === 'traiter' ? comptes.attend : o.k === 'salle' ? salleEntiere.length : o.k === 'attente' ? enAttente.length : o.k === 'equipe' ? recusEquipe.length : 0;
                   return (
-                    <button key={o.k} type="button" role="tab" aria-selected={choisi} aria-pressed={choisi} className={`${choisi ? 'est-choisi' : ''}${o.k === 'nonlues' && n > 0 ? ' est-vive' : ''}`} onClick={() => choisitLOnglet(o.k)}>
+                    <button key={o.k} type="button" role="tab" aria-selected={choisi} aria-pressed={choisi} className={`${choisi ? 'est-choisi' : ''}${(o.k === 'nonlues' || o.k === 'equipe') && n > 0 ? ' est-vive' : ''}${o.k === 'equipe' ? ' trc-bx__puce--equipe' : ''}`} onClick={() => choisitLOnglet(o.k)}>
                       {o.dit}{o.k !== 'toutes' && <em>{n}</em>}
                     </button>
                   );
@@ -1462,6 +1509,33 @@ export default function LesConversations({ cerveau, moi }: PropsDUneVue) {
                 <p className="trc-bx__aide">Une discussion archivée revient seule dans la liste à son prochain message. Rien n’est effacé.</p>
                 {archivees.length === 0 ? <p className="trc-ger__vide">Aucune discussion archivée.</p> : <ul className="trc-bx__lignes">{archivees.map((b) => ligneDe(b))}</ul>}
               </>
+            ) : onglet === 'equipe' ? (
+              /* L'ÉQUIPE À PART (9 décembre 2026) : ses reçus en tête, puis l'équipe, puis les prestataires ; jamais une cliente ici. */
+              boitesEquipe.length === 0
+                ? <p className="trc-ger__vide">Personne de l’équipe n’a écrit à la Maison.</p>
+                : (
+                  <>
+                    <p className="trc-bx__aide">Les messages de l’équipe et des prestataires, à part des clientes. La direction seule les lit.</p>
+                    {rangDeLEquipe.recues.length > 0 && (
+                      <div className="trc-bx__recus trc-bx__recus--equipe">
+                        <h3 className="trc-bx__groupe trc-bx__groupe--recus">{titreDesRecusDeLEquipe(rangDeLEquipe.recues.length)}</h3>
+                        <ul className="trc-bx__lignes">{rangDeLEquipe.recues.map((b) => ligneDe(b, false, recuDeLaBoite.get(b.cle)))}</ul>
+                      </div>
+                    )}
+                    {rangDeLEquipe.equipe.length > 0 && (
+                      <div>
+                        <h3 className="trc-bx__groupe">{TITRE_DE_L_EQUIPE} · {rangDeLEquipe.equipe.length}</h3>
+                        <ul className="trc-bx__lignes">{rangDeLEquipe.equipe.map((b) => ligneDe(b))}</ul>
+                      </div>
+                    )}
+                    {rangDeLEquipe.prestataires.length > 0 && (
+                      <div>
+                        <h3 className="trc-bx__groupe">{TITRE_DES_PRESTATAIRES} · {rangDeLEquipe.prestataires.length}</h3>
+                        <ul className="trc-bx__lignes">{rangDeLEquipe.prestataires.map((b) => ligneDe(b))}</ul>
+                      </div>
+                    )}
+                  </>
+                )
             ) : onglet === 'nonlues' ? (
               nonLues.length === 0
                 ? <p className="trc-ger__vide">Tout est lu : aucun message n’attend qu’on l’ouvre.</p>
