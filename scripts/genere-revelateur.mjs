@@ -1074,6 +1074,11 @@ function ilot(nom, p) {
       </aside>
     </div></section>`;
   }
+  /* L'ÉTOILE DE L'AVENT — 9 décembre 2026 (/etoile/) : l'îlot lit le jeton
+     de l'adresse ; sans lui, la page dit encore où écrire. */
+  if (nom === 'etoile') {
+    return `<section class="serre"><div class="conteneur"><div data-ilot="etoile"><p class="corps">Votre Étoile se charge. Si rien ne s’affiche, écrivez à la Maison sur WhatsApp.</p><p style="margin-top:12px">${bouton({ texte: 'Écrire à la Maison', vers: 'whatsapp:inconnu' }, 'btn btn--plein')}</p></div></div></section>`;
+  }
   /* RETROUVER MON RENDEZ-VOUS — 6 novembre 2026 (/mon-rendez-vous/) : le même
      îlot que la page du rendez-vous, au genre « retrouver » : son code de
      confirmation et les 4 derniers chiffres de son numéro. */

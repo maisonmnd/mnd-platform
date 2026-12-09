@@ -138,6 +138,7 @@ export const MODELES_CONNUS: Record<string, { dit: string; sert: string; sorte: 
   reservation_preparee: { dit: 'Réservation préparée', sert: 'La cliente qui revient : sa réservation préparée', sorte: 'rdv' },
   fin_de_paquet: { dit: 'Fin de paquet', sert: 'Prévenir que le paquet est fini', sorte: 'fidelite' },
   carte_marraine: { dit: 'Carte « De main en main »', sert: 'La carte « De main en main »', sorte: 'fidelite' },
+  etoile_de_l_avent: { dit: 'L’Étoile de l’Avent', sert: 'Le cadeau à son nom, par WhatsApp : où le livrer, et quand', sorte: 'fidelite' },
   parrainage_merci: { dit: 'Merci à la marraine', sert: 'Le merci à la marraine', sorte: 'fidelite' },
   fete_de_couronne: { dit: 'Fête de couronne', sert: 'L’anniversaire de la première couronne d’un enfant', sorte: 'fidelite' },
   assistant_maison_carte_anniversaire: { dit: 'Carte d’anniversaire', sert: 'La carte d’anniversaire', sorte: 'fidelite' },
@@ -199,6 +200,8 @@ export const GENRES_PREVUS: Record<string, GenrePrevu> = {
   'merci-marraine': { dit: 'Merci à la marraine', modele: 'parrainage_merci', sorte: 'fidelite', raison: () => 'Une filleule est venue grâce à elle.' },
   parrainage: { dit: 'Marraine prévenue', modele: 'carte_marraine', sorte: 'fidelite', raison: () => 'Sa filleule a demandé un rendez-vous.' },
   campagne: { dit: 'Campagne', sorte: 'fidelite', raison: () => 'Une campagne de la Maison.', leModeleDit: true },
+  /* L'Étoile de l'Avent (9 décembre 2026) : le cadeau à son nom, choisi au Trône. */
+  'etoile-de-l-avent': { dit: 'L’Étoile de l’Avent', modele: 'etoile_de_l_avent', sorte: 'fidelite', raison: () => 'La Maison lui offre l’Étoile de l’Avent.' },
   gerard: { dit: 'Assistant Maison', sorte: 'fidelite', raison: () => 'L’Assistant Maison.', leModeleDit: true },
   accuse: { dit: 'Accusé de demande', modele: 'demande_recue', sorte: 'rdv', raison: () => 'Sa demande, reçue sur le site.' },
   'paie-recue': { dit: 'Paie versée (équipe)', modele: 'versement_engagement', sorte: 'autre', raison: () => 'Sa paie est partie : lui demander s’il l’a bien reçue.' },

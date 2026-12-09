@@ -247,6 +247,9 @@ const NAV_DES_ECRANS: TroneGroup[] = [
     group: 'Marketing & Fidélité',
     items: [
       { path: '/marketing', label: 'Marketing', icon: Megaphone, Component: lazy(() => import('./equipe/Marketing')) },
+      /* L'ÉTOILE DE L'AVENT — 9 décembre 2026 (La Couronne de l'Avent) : la
+         Maison choisit qui reçoit l'Étoile par WhatsApp, livre, coche. */
+      { path: '/etoile-de-l-avent', label: 'L’Étoile de l’Avent', icon: Star, Component: lazy(() => import('./equipe/EtoileDeLAvent')) },
       /* L'ATELIER DES CONTENUS — 11 octobre 2026 : la phase 2 du système
          d'agents (réseaux, Journal, photo, vidéo, usine). Fondateurs seuls. */
       { path: '/atelier-des-contenus', label: 'Atelier des contenus', icon: Clapperboard, Component: lazy(() => import('./equipe/AtelierDesContenus')) },

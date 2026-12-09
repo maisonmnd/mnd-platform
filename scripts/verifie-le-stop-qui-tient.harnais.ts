@@ -107,7 +107,7 @@ const AUTRES_SOLLICITATIONS = ['reprise-j3', 'point-apres', 'fin-de-paquet', 'pa
   dit('I13 chaque genre d envoi que le Trone connait (ce qui va partir, le journal, la porte des modeles) a sa nature declaree', [],
     [...connus].filter((t) => !(t in NATURE_DES_ENVOIS)).sort());
   /* La nature suit le classement de la Maison : rdv et argent sont des services, avis et fidelite des sollicitations, autre l equipe ; trois exceptions dites. */
-  const EXCEPTIONS: Record<string, string> = { proposition: 'sollicitation', 'reprise-j3': 'sollicitation', campagne: 'nouvelle' };
+  const EXCEPTIONS: Record<string, string> = { proposition: 'sollicitation', 'reprise-j3': 'sollicitation', campagne: 'nouvelle', 'etoile-de-l-avent': 'nouvelle' };
   const attendue = (sorte: string): string => (sorte === 'rdv' || sorte === 'argent' ? 'service' : sorte === 'autre' ? 'equipe' : 'sollicitation');
   dit('I14 la nature suit les sortes de « Ce qui va partir », sauf la proposition et sa relance (l audit) et la campagne (l accord)', [],
     Object.entries(GENRES_PREVUS).filter(([t, g]) => natureDuMessage(t) !== (EXCEPTIONS[t] ?? attendue(g.sorte))).map(([t]) => t));

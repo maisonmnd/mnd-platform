@@ -136,10 +136,11 @@ const CR = 'supabase/functions/confirmation-rdv/index.ts';
 porte('D2 confirmation-rdv juge chez elle par la regle recopiee, le push dit « chez vous », la version le dit', CR,
   'aDomicile: estADomicile(c.porteur) || c.tetes.some((t) => estADomicile(t)),',
   '? `${appelDeLaTete}, votre rendez-vous est retenu ${quand}. La Maison vient chez vous${adresseChezElle ? ` (${adresseChezElle})` : \'\'}.`',
-  'body: corpsDuPush,', 'corps: corpsDuPush,', "const VERSION = '2026-12-08-a · Maison MND at your home", 'domicile?: unknown;');
+  /* La version dit le lot ; un lot plus récent peut passer devant (l'Étoile de l'Avent, 9 décembre 2026). */
+  'body: corpsDuPush,', 'corps: corpsDuPush,', "2026-12-08-a · Maison MND at your home", 'domicile?: unknown;');
 const RJ = 'supabase/functions/rappels-j1/index.ts';
 dit('D3 rappels-j1 ne porte aucun plan pour venir, et sa version dit la relecture', [0, 0, true],
-  [compte(lis(RJ), 'plan_pour_venir'), compte(lis(RJ), 'PLAN_DE_LA_MAISON'), lis(RJ).includes("const VERSION = '2026-12-08-a · Maison MND at your home")]);
+  [compte(lis(RJ), 'plan_pour_venir'), compte(lis(RJ), 'PLAN_DE_LA_MAISON'), lis(RJ).includes("2026-12-08-a · Maison MND at your home")]);
 const WA = 'supabase/functions/whatsapp-automate/index.ts';
 porte('D4 Opale : le lieu dans son agenda, le chemin de la Maison retenu chez elle, la version', WA,
   '...(ditLeLieu(l.data) ? { lieu: ditLeLieu(l.data) } : {}),',

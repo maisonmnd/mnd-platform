@@ -656,7 +656,11 @@ export type Envoi = {
     /* LE PLAN POUR VENIR (1er décembre 2026, shared/plan-apres-la-reservation-pur) :
        envoyé par confirmation-rdv après la confirmation d'une nouvelle
        cliente, une ligne par numéro (`plan-<numéro>`), jamais porté par la salle. */
-    | 'plan';
+    | 'plan'
+    /* L'ÉTOILE DE L'AVENT (9 décembre 2026, shared/etoile-de-l-avent-pur) :
+       déposée en salle par le Trône, portée par le facteur ; `etoileId` la relie. */
+    | 'etoile-de-l-avent';
+  etoileId?: string;
   /** Le papier de Grenat : le reçu ou la facture à régler, son montant, le jour du dépôt. */
   papier?: 'recu' | 'facture';
   montantXof?: number;

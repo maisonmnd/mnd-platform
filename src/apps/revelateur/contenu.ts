@@ -1945,6 +1945,26 @@ export const PAGES: Page[] = [
     court: 'Mon rendez-vous',
     horsDesMoteurs: 'La page où une cliente retrouve son rendez-vous avec son code de confirmation : elle ne sert qu’à celle qui a déjà un rendez-vous, jamais aux moteurs ni au plan du site.',
   },
+  /* ── L'ÉTOILE DE L'AVENT — 9 décembre 2026 (La Couronne de l'Avent). Le
+     bouton « Choisir ma livraison » du message WhatsApp mène ici, avec le
+     jeton de son Étoile (`?e=`) : l'îlot `etoile` lit son cadeau et les
+     créneaux de la Maison, elle donne son adresse dans Cotonou (ou le retrait)
+     et son créneau. Elle ne sert qu'à celle qui a le lien : hors des moteurs
+     et du plan. */
+  {
+    chemin: '/etoile/',
+    titre: 'Votre Étoile · Maison MND',
+    description: 'Vous avez trouvé l’Étoile de la Couronne de l’Avent : dites à la Maison MND où vous livrer votre cadeau dans Cotonou, et quand.',
+    h1: 'Votre Étoile.',
+    sur: 'La Couronne de l’Avent',
+    ligne: 'Un cadeau à votre nom. Dites-nous où vous le livrer, et quand.',
+    besoin: 'inconnu',
+    ilot: 'etoile',
+    ton: 'reservation',
+    jsonld: 'aucun',
+    court: 'Votre Étoile',
+    horsDesMoteurs: 'La page du bouton « Choisir ma livraison » du message de l’Étoile : elle ne sert qu’à la cliente qui a le lien, jamais aux moteurs ni au plan du site.',
+  },
   /* ── LA COMMUNAUTÉ MND — 28 septembre 2026 (maquette validée) ────── */
   /* DE MAIN EN MAIN — 9 octobre 2026 : la page garde son adresse et se
      réécrit. La carte se gagne à la Maison, le site ne donne plus de code ;

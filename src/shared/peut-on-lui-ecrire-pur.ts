@@ -106,6 +106,9 @@ const NATURE_DES_ENVOIS: Readonly<Record<string, NatureDuMessage>> = {
   gerard: 'sollicitation',
   campagne: 'nouvelle',
   'retour-au-pays': 'nouvelle',
+  /* L'Étoile de l'Avent (9 décembre 2026) : un cadeau, mais un message de la
+     Maison hors service : l'accord des nouvelles, comme une campagne. */
+  'etoile-de-l-avent': 'nouvelle',
   programme: 'equipe',
   'equipe-du-matin': 'equipe',
   'paie-recue': 'equipe',
@@ -199,6 +202,7 @@ const JOURS_DE_REPORT: Readonly<Record<string, number>> = {
   gerard: 2,
   campagne: 0,
   'retour-au-pays': 0,
+  'etoile-de-l-avent': 0,
 };
 /** Perle, genre par genre : l'anniversaire est du jour, une place qui se
     libère ne se garde pas, les fêtes passent vite ; une endormie attend. */

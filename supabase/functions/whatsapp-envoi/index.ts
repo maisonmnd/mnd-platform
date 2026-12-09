@@ -97,7 +97,7 @@ import { createClient } from 'npm:@supabase/supabase-js@2';
     s'est perdue le 14 septembre à chercher dans le dépôt une panne qui venait
     d'une version plus ancienne restée en ligne. À incrémenter à chaque
     déploiement. */
-const VERSION = '2026-12-01-b · un plafond de messages par cliente (audit B11) : le merci a la marraine et la fin de paquet envoyes seuls relisent ce qui est parti a ce numero ces sept jours ; au-dela d un message par jour ou de trois par semaine, refus 409 dit au Trone (plafond du jour, plafond de la semaine) ; 2026-12-01-a · un STOP qui tient sa promesse (audit A9) : le merci a la marraine et la fin de paquet envoyes seuls par le Trone, facteur muet, relisent le STOP de la fiche et du numero, la fiche archivee ou disparue, et ne partent pas (peutOnLuiEcrire, refus 409 dit au Trone) ; 2026-10-29-a · le depot seul d une carte, pour la salle d attente';
+const VERSION = '2026-12-09-a · l’Étoile de l’Avent : la copie de la porte (peutOnLuiEcrire) connaît le genre etoile-de-l-avent, une nouvelle (STOP, accord des nouvelles, plafond) ; 2026-12-01-b · un plafond de messages par cliente (audit B11) : le merci a la marraine et la fin de paquet envoyes seuls relisent ce qui est parti a ce numero ces sept jours ; au-dela d un message par jour ou de trois par semaine, refus 409 dit au Trone (plafond du jour, plafond de la semaine) ; 2026-12-01-a · un STOP qui tient sa promesse (audit A9) : le merci a la marraine et la fin de paquet envoyes seuls par le Trone, facteur muet, relisent le STOP de la fiche et du numero, la fiche archivee ou disparue, et ne partent pas (peutOnLuiEcrire, refus 409 dit au Trone) ; 2026-10-29-a · le depot seul d une carte, pour la salle d attente';
 
 const FENETRE_MS = 24 * 60 * 60 * 1000;
 
@@ -228,6 +228,9 @@ const NATURE_DES_ENVOIS: Readonly<Record<string, NatureDuMessage>> = {
   gerard: 'sollicitation',
   campagne: 'nouvelle',
   'retour-au-pays': 'nouvelle',
+  /* L'Étoile de l'Avent (9 décembre 2026) : un cadeau, mais un message de la
+     Maison hors service : l'accord des nouvelles, comme une campagne. */
+  'etoile-de-l-avent': 'nouvelle',
   programme: 'equipe',
   'equipe-du-matin': 'equipe',
   'paie-recue': 'equipe',
@@ -321,6 +324,7 @@ const JOURS_DE_REPORT: Readonly<Record<string, number>> = {
   gerard: 2,
   campagne: 0,
   'retour-au-pays': 0,
+  'etoile-de-l-avent': 0,
 };
 /** Perle, genre par genre : l'anniversaire est du jour, une place qui se
     libère ne se garde pas, les fêtes passent vite ; une endormie attend. */

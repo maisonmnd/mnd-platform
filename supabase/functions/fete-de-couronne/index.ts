@@ -47,7 +47,7 @@ import { createClient } from 'npm:@supabase/supabase-js@2';
 const TZ = 'Africa/Porto-Novo'; // le fuseau de la Maison, pas celui du serveur
 
 /** La version de ce fichier, rendue dans chaque réponse. */
-const VERSION = '2026-12-01-b · un plafond de messages par cliente (audit B11) : la copie de la porte (peutOnLuiEcrire) porte le plafond du jour et de la semaine ; la fête en salle est jugée par le facteur ; 2026-12-01-a · un STOP qui tient sa promesse (audit A9) : la fête de couronne ne part plus quand le parent qui la reçoit, l’enfant ou leur numéro ont dit STOP, ni à une fiche archivée : écrite telle qu’elle partirait, mais « écarté », la raison dite (peutOnLuiEcrire) ; 2026-11-11-a · ce qui va partir : une fête arrêtée d’avance, ou d’un modèle en pause, ne se dépose pas ; M. et Mme devant le prénom';
+const VERSION = '2026-12-09-a · l’Étoile de l’Avent : la copie de la porte (peutOnLuiEcrire) connaît le genre etoile-de-l-avent, une nouvelle (STOP, accord des nouvelles, plafond) ; 2026-12-01-b · un plafond de messages par cliente (audit B11) : la copie de la porte (peutOnLuiEcrire) porte le plafond du jour et de la semaine ; la fête en salle est jugée par le facteur ; 2026-12-01-a · un STOP qui tient sa promesse (audit A9) : la fête de couronne ne part plus quand le parent qui la reçoit, l’enfant ou leur numéro ont dit STOP, ni à une fiche archivée : écrite telle qu’elle partirait, mais « écarté », la raison dite (peutOnLuiEcrire) ; 2026-11-11-a · ce qui va partir : une fête arrêtée d’avance, ou d’un modèle en pause, ne se dépose pas ; M. et Mme devant le prénom';
 
 /** Numéro béninois → format international sans « + » (copie de rappels-j1). */
 const numeroIntl = (brut: string | undefined): string | null => {
@@ -521,6 +521,9 @@ const NATURE_DES_ENVOIS: Readonly<Record<string, NatureDuMessage>> = {
   gerard: 'sollicitation',
   campagne: 'nouvelle',
   'retour-au-pays': 'nouvelle',
+  /* L'Étoile de l'Avent (9 décembre 2026) : un cadeau, mais un message de la
+     Maison hors service : l'accord des nouvelles, comme une campagne. */
+  'etoile-de-l-avent': 'nouvelle',
   programme: 'equipe',
   'equipe-du-matin': 'equipe',
   'paie-recue': 'equipe',
@@ -614,6 +617,7 @@ const JOURS_DE_REPORT: Readonly<Record<string, number>> = {
   gerard: 2,
   campagne: 0,
   'retour-au-pays': 0,
+  'etoile-de-l-avent': 0,
 };
 /** Perle, genre par genre : l'anniversaire est du jour, une place qui se
     libère ne se garde pas, les fêtes passent vite ; une endormie attend. */
