@@ -81,7 +81,10 @@
 /* ══ LE PERSONNEL, UNE PERSONNE À LA FOIS — 9 décembre 2026 ═══════════════
    Maquette `maquette-le-personnel-une-personne-a-la-fois.html` : la liste à
    gauche, le dossier de la personne à droite, cinq volets. */
-.rh-barre { display: flex; gap: 2px; border-bottom: 1px solid var(--hairline); margin-bottom: 18px; align-items: stretch; overflow-x: auto; scrollbar-width: thin; }
+/* LA BARRE NE COUPE PAS SON MENU — 9 décembre 2026 au soir : un overflow-x
+   auto rognait le menu « Plus » (et posait une barre de défilement à sa place).
+   Les entrées passent à la ligne quand l'écran est étroit. */
+.rh-barre { display: flex; flex-wrap: wrap; gap: 2px; border-bottom: 1px solid var(--hairline); margin-bottom: 18px; align-items: stretch; }
 .rh-barre__entree { font: 400 14px var(--font-sans, 'Jost', sans-serif); color: var(--ink-soft); background: none; border: 0; border-bottom: 2px solid transparent; padding: 11px 14px; white-space: nowrap; cursor: pointer; }
 .rh-barre__entree.is-on { color: var(--color-indigo); border-bottom-color: var(--color-copper); }
 .rh-barre__entree small { font-size: 11px; color: var(--copper-700); margin-left: 6px; letter-spacing: .04em; }
@@ -98,7 +101,10 @@
   .rh-deux .rh-dossier { display: none; }
   .rh-deux.is-ouvert .rh-liste { display: none; }
   .rh-deux.is-ouvert .rh-dossier { display: grid; }
+  .rh-retour { display: inline-flex; }
 }
+/* Le retour « ‹ L’équipe » ne sert qu'au téléphone, où la liste s'efface. */
+.rh-retour { display: none; }
 .rh-liste { border-right: 1px solid var(--hairline); display: grid; align-content: start; }
 .rh-liste__cherche { margin: 12px 12px 8px; }
 .rh-filtres { display: flex; gap: 6px; padding: 0 12px 10px; flex-wrap: wrap; }
