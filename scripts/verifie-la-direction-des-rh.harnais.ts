@@ -112,7 +112,7 @@ dit('primes du mois et prime de points, pourboires à elle (période du 6 au 4 :
 dit('chaque chiffre garde sa provenance', ['prime', 'points', 'pourboires', 'retenue'], v.origines.map((o) => o.quoi));
 dit('le run lit les variables et les pose sur la ligne', [true, true, true], [
   paie.includes('const v = variablesDuMois({ staffId: s.id, period, primes, retenues, tips: asArray(tips), primeDePointsXof: points.primeXof });'),
-  paie.includes('base: s.salaireXof ?? 0, heuresSup: 0, prime: (s.primeXof ?? 0) + v.prime, pourboires: v.pourboires,'),
+  paie.includes('base: baseDuMois, heuresSup: 0, prime: (s.primeXof ?? 0) + v.prime, pourboires: v.pourboires,'),
   paie.includes('...(v.origines.length ? { origines: v.origines } : {}),'),
 ]);
 dit('les bulletins se publient à « payé » et à la clôture ; le bulletin s ouvre sans montants dans l adresse', [true, true, false], [

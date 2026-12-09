@@ -1143,6 +1143,9 @@ export async function contratPdf(o: {
   piece?: { legende: string; donnees: string; ratio: number };
   pied: string;
   filename: string;
+  /** « donnees » : le PDF revient en data URL au lieu d'être téléchargé, pour
+      le ranger au dossier (l'avenant du personnel, 9 décembre 2026). */
+  sortie?: 'telecharge' | 'donnees';
 }): Promise<string> {
   const { jsPDF } = await import('jspdf');
   const doc = new jsPDF({ unit: 'mm', format: 'a4' });
@@ -1301,6 +1304,7 @@ export async function contratPdf(o: {
   doc.setTextColor(SOFT);
   doc.text(pdfSafe(o.pied), W / 2, H - 9, { align: 'center' });
 
+  if (o.sortie === 'donnees') return doc.output('datauristring');
   doc.save(o.filename);
   return o.filename;
 }

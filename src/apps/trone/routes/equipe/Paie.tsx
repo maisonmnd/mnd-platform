@@ -25,6 +25,8 @@ import { useStaff, type StaffMember } from './data';
 import { FacturesDuRun, FactureDeLaDirection } from './FacturePrestataire';
 import { useFacturesPrestataires, prestatairesSansFactureAcceptee, factureDe, totalAccepte, estPrestataire } from './facture';
 import { usePrets, etatsDesEmprunteurs, retenuePrevueDuMois, type Pret } from '../../../../shared/foyer';
+import { salaireDeBaseDuMois } from '../../../../shared/personnel-pur';
+import { useAugmentations, augmentationsDe } from './augmentations';
 import { useBranchAppointments, useServicesById, apptNetXof, commissionDetaillee } from '../clients/_shared';
 import { Pill, Tabs } from './ui';
 import {
@@ -153,6 +155,7 @@ export function PaieRuns() {
      les prêts d’avant ne portant pas toujours de `personneId`. Le calcul vit
      dans `retenuePrevueDuMois` (shared/foyer), éprouvé par verifie-foyer. */
   const [lesPrets] = usePrets();
+  const [augmentations] = useAugmentations();
 
   /* L'horaire du jour, comme « Mon mois » le lit : les heures des
      Paramètres, l'exception du jour par-dessus. */
@@ -190,8 +193,12 @@ export function PaieRuns() {
         horaireDe: (d) => horaireEffectif(d, s.id, semaine, asArray(exceptions), jourDe),
       });
       const v = variablesDuMois({ staffId: s.id, period, primes, retenues, tips: asArray(tips), primeDePointsXof: points.primeXof });
+      /* LE SALAIRE DU MOIS, PAS CELUI D'AUJOURD'HUI — 9 décembre 2026 : une
+         augmentation inscrite pour plus tard ne touche pas ce bulletin, ni
+         sa base ni la part du prêt qui s'en déduit. */
+      const baseDuMois = salaireDeBaseDuMois(s.salaireXof ?? 0, augmentationsDe(augmentations, s.id), period);
       const gains: PayGains = {
-        base: s.salaireXof ?? 0, heuresSup: 0, prime: (s.primeXof ?? 0) + v.prime, pourboires: v.pourboires,
+        base: baseDuMois, heuresSup: 0, prime: (s.primeXof ?? 0) + v.prime, pourboires: v.pourboires,
         commission, indemnites: 0,
       };
       /* LA RETENUE D’UN PRÊT EST PROPOSÉE, JAMAIS IMPOSÉE — 23 août 2026,
@@ -206,7 +213,7 @@ export function PaieRuns() {
          net du mois AVANT elle (④). Réduite par le plafond, l’écart n’est pas
          perdu : le reste dû baisse moins, et le prêt dure d’autant (③). Elle
          se corrige ligne à ligne et ne s’inscrit qu’au règlement. */
-      const prevu = retenuePrevueDuMois(lesPrets, branch.id, { id: s.id, nom: s.name, baseXof: s.salaireXof ?? 0 }, period);
+      const prevu = retenuePrevueDuMois(lesPrets, branch.id, { id: s.id, nom: s.name, baseXof: baseDuMois }, period);
       const plafond = prevu ? plafondDeLaRetenue(computePay(gains, { avance, autresRetenues: v.retenues }, p).net, p) : null;
       const retenuePret = prevu ? Math.min(prevu.prevuXof, plafond ?? prevu.prevuXof) : 0;
       /* LE COMPTE COURANT D'ASSOCIÉ — 27 septembre 2026 au soir. La retenue

@@ -328,7 +328,13 @@ export type Pret = {
       reste dû et du salaire du jour. La stocker ferait deux vérités, qui se
       contrediraient à la première augmentation. Équipe seulement ;
       `premierMois` est le mois du premier bulletin, « AAAA-MM ». */
-  retenue?: { partPct: number; premierMois: string };
+  retenue?: {
+    partPct: number; premierMois: string;
+    /** LES MOIS REPORTÉS — 9 décembre 2026 (choix 3) : une échéance qu'on ne
+        peut pas retenir se reporte en fin d'échéancier ; ce mois-là, le
+        bulletin ne retient rien et le prêt dure un mois de plus. */
+    moisSautes?: string[];
+  };
   /** SES LETTRES ONT ÉTÉ SIGNÉES À L'ÉCRAN — 21 septembre 2026. Le jour, le
       nom du signataire et la version du texte signé. LE TRACÉ N'EST PAS ICI :
       il vit dans le PDF du coffre, que la direction seule ouvre. */
@@ -844,7 +850,7 @@ export const retenuePrevueDuMois = (
   let fixeXof = 0;
   for (const p of prets) {
     if (p.retenue) {
-      if ((restes.get(p.id) ?? 0) > 0 && p.retenue.premierMois <= mois) partPct += p.retenue.partPct;
+      if ((restes.get(p.id) ?? 0) > 0 && p.retenue.premierMois <= mois && !(p.retenue.moisSautes ?? []).includes(mois)) partPct += p.retenue.partPct;
     } else if (p.retenueXof) {
       fixeXof += p.retenueXof;
     }

@@ -185,10 +185,13 @@ export default function Prets() {
   const [retenueTapee, setRetenueTapee] = useState<string | null>(null);
   const [pretEdite, setPretEdite] = useState<Pret | null>(null);
   const [moyensPose] = usePaymentMethods();
+  /* LE MEMBRE ARRIVE DÉJÀ CHOISI — 9 décembre 2026 : « + Prêt » depuis sa
+     page (Ressources humaines › L'équipe) ouvre cet écran avec sa fiche. */
+  const membreVoulu = duPersonnel ? staff.find((m) => m.branchId === branch.id && m.id === params.get('membre')) : undefined;
   const [fPret, setFPret] = useState({
     type: 'pret' as 'pret' | 'remboursement',
     genre: (duPersonnel ? 'equipe' : 'tiers') as GenreEmprunteur,
-    nom: '', personneId: '', motif: '', montant: '',
+    nom: membreVoulu?.name ?? '', personneId: membreVoulu?.id ?? '', motif: '', montant: '',
     cashbox: '', method: 'Espèces', date: todayISO(), enDevise: '',
     /* « Quand doit-il revenir ? » — le champ qui manquait. */
     retour: (duPersonnel ? 'salaire' : 'sans') as 'sans' | 'une' | 'plusieurs' | 'salaire',

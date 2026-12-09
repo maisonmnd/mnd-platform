@@ -53,6 +53,8 @@ import { ChampDeDate } from '../../../../ds/dates';
 import { estPartie, estReliee, piecesManquantes, type FicheRh, type OngletRh, type PieceDuDossier } from '../../../../shared/rh-pur';
 import { useRegistreRh } from '../../../../shared/rh';
 import RhAujourdhui from './rh/Aujourdhui';
+import LEquipe, { type Volet } from './rh/LEquipe';
+import LesPapiers from './rh/LesPapiers';
 import RhRecrutement from './rh/Recrutement';
 import RhArriveesDeparts from './rh/ArriveesDeparts';
 import RhCompetences from './rh/Competences';
@@ -70,6 +72,10 @@ import { useSeuils } from './seuils';
    de seuil, paramètres). « Rétention et bien-être », jamais tenu, est retiré. */
 type Tab = OngletRh;
 type SousPaie = 'runs' | 'variables' | 'production' | 'parametres';
+const ENTREES_SOUS_PLUS: [Tab, string][] = [
+  ['jour', 'Aujourd’hui'], ['temps', 'Temps et congés'], ['recrutement', 'Recrutement'], ['arrivees', 'Arrivées et départs'],
+  ['competences', 'Compétences'], ['entretiens', 'Entretiens'], ['discipline', 'Discipline'], ['obligations', 'Obligations'],
+];
 
 /* ── UN SEUL REGISTRE D AVANCES — réparé le 23 août 2026 ───────────
    « Comment régulariser les avances sur salaire avec leur contrepartie ? »
@@ -225,7 +231,9 @@ export default function Personnel() {
   const [staff, setStaff] = useStaff();
   const [advances, setAdvances] = useAdvances();
   const [payrollParams] = usePayrollParameters();
-  const [tab, setTab] = useState<Tab>('jour');
+  const [tab, setTab] = useState<Tab>('personnel');
+  const [plusOuvert, setPlusOuvert] = useState(false);
+  const [ouverture, setOuverture] = useState<{ id: string; volet: Volet; n: number } | null>(null);
   const [sousPaie, setSousPaie] = useState<SousPaie>('runs');
   const [dossierFor, setDossierFor] = useState<StaffMember | null>(null);
   const [voirAnciennes, setVoirAnciennes] = useState(false);
@@ -960,17 +968,25 @@ export default function Personnel() {
         )}
       />
 
-      <div className="rh-onglets" style={{ display: 'flex' }}>
-        <Tabs<Tab>
-          tabs={[
-            { k: 'jour', l: 'Aujourd’hui' }, { k: 'personnel', l: 'Le personnel' }, { k: 'recrutement', l: 'Recrutement' },
-            { k: 'arrivees', l: 'Arrivées et départs' }, { k: 'temps', l: 'Temps et congés' }, { k: 'paie', l: 'La paie' },
-            { k: 'competences', l: 'Compétences' }, { k: 'entretiens', l: 'Entretiens' }, { k: 'discipline', l: 'Discipline' },
-            { k: 'obligations', l: 'Obligations' },
-          ]}
-          value={tab}
-          onChange={setTab}
-        />
+      {/* CINQ ENTRÉES, LE RESTE SOUS « PLUS » — 9 décembre 2026 (choix 5). Les dix
+          onglets restent des écrans ; ils quittent la première rangée. */}
+      <div className="rh-barre">
+        {([['personnel', 'L’équipe', String(team.filter((m) => !estPartie(m, jourRh)).length)], ['paie', 'La paie du mois', ''], ['papiers', 'Les papiers', '']] as [Tab, string, string][]).map(([k, l, n]) => (
+          <button key={k} type="button" className={`rh-barre__entree ${tab === k ? 'is-on' : ''}`} onClick={() => { setTab(k); setPlusOuvert(false); }}>{l}{n ? <small>{n}</small> : null}</button>
+        ))}
+        <button type="button" className="rh-barre__entree" onClick={() => navigate('/prets-personnel')}>Les prêts</button>
+        <div className="rh-barre__plus">
+          <button type="button" className={`rh-barre__entree ${ENTREES_SOUS_PLUS.some(([k]) => k === tab) ? 'is-on' : ''}`} onClick={() => setPlusOuvert(!plusOuvert)}>
+            {ENTREES_SOUS_PLUS.find(([k]) => k === tab)?.[1] ?? 'Plus'} ▾
+          </button>
+          {plusOuvert && (
+            <div className="rh-barre__menu" onMouseLeave={() => setPlusOuvert(false)}>
+              {ENTREES_SOUS_PLUS.map(([k, l]) => (
+                <button key={k} type="button" className={tab === k ? 'is-on' : ''} onClick={() => { setTab(k); setPlusOuvert(false); }}>{l}</button>
+              ))}
+            </div>
+          )}
+        </div>
       </div>
 
       {tab === 'jour' && <RhAujourdhui va={setTab} />}
@@ -989,172 +1005,22 @@ export default function Personnel() {
       )}
 
       {tab === 'personnel' && (
-        <div>
-          <div className="tr-grid tr-grid--4">
-            <Card filet="copper" style={{ padding: 18 }}>
-              <div className="mnd-stat__label">Effectif</div>
-              <div className="mnd-stat__value" style={{ fontSize: 32 }}>{stats.n}</div>
-              <div className="mnd-muted" style={{ fontSize: 11, marginTop: 6 }}>{team.filter((m) => m.auFauteuil).length} au fauteuil</div>
-            </Card>
-            <Card filet="indigo" style={{ padding: 18 }}>
-              <div className="mnd-stat__label">Ancienneté moyenne</div>
-              <div className="mnd-stat__value" style={{ fontSize: 32 }}>
-                {stats.n === 0 ? '—' : stats.avgYears >= 1.5 ? `${Math.round(stats.avgYears)} ans` : `${Math.max(1, Math.round(stats.avgYears * 12))} mois`}
-              </div>
-              <div className="mnd-muted" style={{ fontSize: 11, marginTop: 6 }}>fidélité de l’équipe</div>
-            </Card>
-            <Card filet="indigo" style={{ padding: 18 }}>
-              <div className="mnd-stat__label">Dossiers incomplets</div>
-              <div className="mnd-stat__value" style={{ fontSize: 32 }}>{stats.incomplets}</div>
-              <div className="mnd-muted" style={{ fontSize: 11, marginTop: 6 }}>contrat, aptitude, urgence, CNSS</div>
-            </Card>
-            <Card filet="copper" style={{ padding: 18 }}>
-              <div className="mnd-stat__label">Fiches sans compte</div>
-              <div className="mnd-stat__value" style={{ fontSize: 32 }}>{stats.nonReliees}</div>
-              <div className="mnd-muted" style={{ fontSize: 11, marginTop: 6 }}>{stats.nonReliees === 0 ? 'chacune pointe et voit son espace' : 'sans adresse : ni pointage, ni espace'}</div>
-            </Card>
-          </div>
-
-          <div className="mnd-muted" style={{ fontSize: 11.5, marginTop: 18, marginBottom: 8, lineHeight: 1.55 }}>
-            Les flèches rangent l’équipe dans l’ordre où tu veux la voir. Cet ordre vaut partout :
-            les mains d’un rendez-vous, « Mon mois », les listes d’attribution. Range-les comme on
-            travaille, personne ne fait une tête seul, et les combinaisons reviennent tous les jours.
-          </div>
-          <Card style={{ overflow: 'hidden' }}>
-            <div className="mnd-scroll-x">
-              <table className="tre-table">
-                <thead>
-                  <tr>
-                    <th style={{ width: 62 }}>Ordre</th><th>Membre</th><th>Rôle</th><th>Branche</th><th>Au fauteuil</th><th>Ancienneté</th><th>Contrat</th><th>Statut</th><th></th>
-                  </tr>
-                </thead>
-                <tbody>
-                  {team.map((m) => (
-                    <tr
-                      key={m.id}
-                      className="tre-row--edit"
-                      onClick={() => openEdit(m)}
-                      title={`Modifier la fiche de ${m.name}`}
-                    >
-                      {/* LE DÉPLACEMENT NE DOIT PAS OUVRIR LA FICHE : la ligne
-                          entière est cliquable, on arrête donc la propagation. */}
-                      <td onClick={(e) => e.stopPropagation()} style={{ whiteSpace: 'nowrap' }}>
-                        <button
-                          type="button"
-                          className="tre-link-btn"
-                          onClick={() => deplacer(m.id, -1)}
-                          disabled={team[0]?.id === m.id}
-                          title={`Remonter ${m.name}`}
-                          style={{ padding: '2px 5px' }}
-                        >
-                          ↑
-                        </button>
-                        <button
-                          type="button"
-                          className="tre-link-btn"
-                          onClick={() => deplacer(m.id, 1)}
-                          disabled={team[team.length - 1]?.id === m.id}
-                          title={`Descendre ${m.name}`}
-                          style={{ padding: '2px 5px' }}
-                        >
-                          ↓
-                        </button>
-                      </td>
-                      <td>
-                        <span style={{ display: 'flex', alignItems: 'center', gap: 11 }}>
-                          <span className="tre-avatar">{m.name.slice(0, 1)}</span>
-                          <span style={{ fontFamily: 'var(--font-serif)', fontSize: 17, color: 'var(--color-indigo)' }}>{m.name}</span>
-                        </span>
-                      </td>
-                      <td className="mnd-muted">
-                        {m.role}
-                        {/* JUSQU'OÙ ELLE EXÉCUTE — la même pastille qu'au Catalogue. */}
-                        {m.palier && <span className={`mnd-palier mnd-palier--${RANG_DU_PALIER[m.palier]}`} style={{ marginLeft: 8 }} title="Son habilitation">{m.palier}</span>}
-                      </td>
-                      <td className="mnd-muted">{branch.name}</td>
-                      <td>{m.auFauteuil ? <Badge tone="copper">Au fauteuil</Badge> : <Badge>Hors fauteuil</Badge>}</td>
-                      <td className="num">{anciennete(m.since)}</td>
-                      {/* PLUS DE SALAIRE DANS LA LISTE (14 octobre 2026, fuite 1) : il
-                          reste dans la fiche. Ici, ce qui se suit. */}
-                      <td className="mnd-muted">
-                        {estPartie(m, jourRh) ? `partie le ${m.archiveeLe?.split('-').reverse().join('/')}` : (m.contractType ?? '·')}
-                        {m.contractType === 'CDD' && m.finContrat ? ` au ${m.finContrat.split('-').reverse().join('/')}` : ''}
-                        {m.finEssai && m.finEssai >= jourRh ? <span className="mnd-muted"> · à l’essai</span> : null}
-                        {!estReliee(m) ? <span className="tre-link-btn--danger"> · sans compte</span> : null}
-                      </td>
-                      <td><Pill tone={m.statut === 'Présent' ? 'ok' : 'muted'}>{m.statut}</Pill></td>
-                      <td style={{ whiteSpace: 'nowrap', textAlign: 'right' }}>
-                        <button
-                          className="tre-editbtn"
-                          onClick={(e) => { e.stopPropagation(); openEdit(m); }}
-                          title={`Modifier ${m.name}`}
-                        >
-                          <Pencil size={13} /> Modifier
-                        </button>
-                        {/* ══ SES DEUX PAPIERS — 6 septembre 2026 ═══════════
-                            « Crée les fiches de poste associées aux postes
-                            requis, et le règlement intérieur » (Yéman).
-
-                            LA FICHE DE POSTE DIT LE MÉTIER, le règlement dit
-                            les règles. Les deux se remettent à l'embauche, et
-                            c'est ici qu'on y pense — sur la ligne de la
-                            personne, pas dans un dossier à part. */}
-                        <button className="tre-link-btn" style={{ marginLeft: 12 }} onClick={(e) => { e.stopPropagation(); setDossierFor(m); }}>Dossier</button>
-                        <button
-                          className="tre-link-btn" style={{ marginLeft: 12 }}
-                          title={`La fiche du poste « ${m.role} », et l’entretien qui s’appuie dessus`}
-                          onClick={(e) => { e.stopPropagation(); setEntretienFor(m); }}
-                        >
-                          Fiche & entretien
-                          {m.evaluations?.length
-                            ? <span className="mnd-muted"> · {m.evaluations.length}</span>
-                            : null}
-                        </button>
-                        {/* TROIS ÉTATS, PAS DEUX. « Signé / pas signé »
-                            confondait celui à qui l'on n'a jamais rien remis
-                            avec celui qui a signé la v1 de bonne foi : le
-                            premier n'est tenu par rien, le second est tenu par
-                            ce qu'il a lu. Les peindre du même rouge ferait
-                            cesser de regarder la couleur. */}
-                        <button
-                          className={`tre-link-btn ${ouEnEst(m.reglement, reglementDuJour.version) === 'jamais' ? 'tre-link-btn--danger' : ''}`}
-                          style={{ marginLeft: 12 }}
-                          title={m.reglement
-                            ? `${m.reglement.version}, signée le ${m.reglement.at.split('-').reverse().join('/')} · en vigueur : ${reglementDuJour.version}`
-                            : 'Le règlement ne lui a jamais été remis contre décharge'}
-                          onClick={(e) => { e.stopPropagation(); setReglementFor(m); }}
-                        >
-                          {motDeLEtat(ouEnEst(m.reglement, reglementDuJour.version))}
-                        </button>
-                        <button className="tre-link-btn" style={{ marginLeft: 12 }} onClick={(e) => { e.stopPropagation(); openAvance(m); }}>Avance sur salaire</button>
-                        {/* UN DÉPART S'ARCHIVE (14 octobre 2026) ; « Effacer » ne vaut
-                            plus que pour une fiche créée par erreur. */}
-                        <button className="tre-link-btn" style={{ marginLeft: 12 }} onClick={(e) => { e.stopPropagation(); setTab('arrivees'); toast(`« + Préparer un départ » pour ${m.name}.`); }}>Départ</button>
-                        <button
-                          className="tre-link-btn tre-link-btn--danger"
-                          style={{ marginLeft: 12 }}
-                          title="Pour une fiche créée par erreur : efface la fiche, son dossier et sa pièce d’identité. Un départ, lui, s’archive."
-                          onClick={(e) => { e.stopPropagation(); if (aRetirer === m.id) remove(m.id); else setARetirer(m.id); }}
-                        >
-                          {aRetirer === m.id ? 'Confirmer l’effacement' : 'Effacer (erreur)'}
-                        </button>
-                      </td>
-                    </tr>
-                  ))}
-                  {team.length === 0 && (
-                    <tr><td colSpan={8} className="mnd-muted" style={{ textAlign: 'center', padding: 32 }}>Aucun membre dans cette branche, la maison attend ses Maîtres.</td></tr>
-                  )}
-                </tbody>
-              </table>
-            </div>
-          </Card>
-          {staff.some((m) => m.branchId === branch.id && estPartie(m, jourRh)) && (
-            <button type="button" className="tre-link-btn" style={{ marginTop: 10 }} onClick={() => setVoirAnciennes(!voirAnciennes)}>
-              {voirAnciennes ? 'Cacher les anciennes de la Maison' : 'Voir aussi les anciennes de la Maison'}
-            </button>
-          )}
-
-        </div>
+        <LEquipe
+          team={team}
+          aDesAnciennes={staff.some((m) => m.branchId === branch.id && estPartie(m, jourRh))}
+          voirAnciennes={voirAnciennes}
+          setVoirAnciennes={setVoirAnciennes}
+          estDirection={isSouverain}
+          ouverture={ouverture}
+          gestes={{
+            avance: openAvance, prime: openPrime, retenue: openRetenue, fiche: openEdit,
+            dossier: (m) => setDossierFor(m), reglement: (m) => setReglementFor(m), entretien: (m) => setEntretienFor(m),
+            depart: (m) => { setTab('arrivees'); toast(`« + Préparer un départ » pour ${m.name}.`); },
+          }}
+        />
+      )}
+      {tab === 'papiers' && (
+        <LesPapiers team={team} estDirection={isSouverain} ouvre={(m) => { setOuverture({ id: m.id, volet: 'papiers', n: Date.now() }); setTab('personnel'); }} />
       )}
 
       {/* LES VARIABLES DU MOIS — rallumées le 14 octobre 2026 : primes, pourboires,

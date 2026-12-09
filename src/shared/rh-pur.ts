@@ -406,7 +406,7 @@ export function dateDuMois(jourDuMois: number | undefined, jour: string): string
 
 /* ══ CE QUI ATTEND LA DIRECTION, CHAQUE MATIN ════════════════════════ */
 
-export type OngletRh = 'jour' | 'personnel' | 'recrutement' | 'arrivees' | 'temps' | 'paie' | 'competences' | 'entretiens' | 'discipline' | 'obligations';
+export type OngletRh = 'jour' | 'personnel' | 'papiers' | 'recrutement' | 'arrivees' | 'temps' | 'paie' | 'competences' | 'entretiens' | 'discipline' | 'obligations';
 export type ARegarder = { cle: string; date?: string; quoi: string; titre: string; sous?: string; onglet: OngletRh; urgent: boolean };
 
 export function ceQuiAttendLaDirection(o: {

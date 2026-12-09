@@ -1,0 +1,544 @@
+<!DOCTYPE html>
+<html lang="fr"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Maquette · Le personnel, une personne à la fois</title>
+<meta name="claude:search" content="Maquette interactive d'un écran de ressources humaines pour une petite équipe : une liste de personnes à gauche, le dossier de la personne à droite avec sa paie du mois, le fil daté de ses avances, primes, retenues et augmentations, son prêt avec échéancier, modalités et lettres, ses papiers à signer à l'écran. Chiffres d'exemple, initiales seulement. Ressemble à une fiche employé d'un logiciel de paie, en indigo et cuivre.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Cormorant+Garamond:ital,wght@0,300;0,400;0,500;1,400&family=Jost:wght@300;400;500&display=swap">
+<style>
+:root { --fond:#F6F1E7; --carte:#FFFDF9; --ecran:#FBF8F2; --encre:#1E2150; --texte:#2A2722; --doux:#5E5750; --filet:#E3DACB; --cuivre:#9A6036; --cuivre-clair:#F3E6D8; --puce:#EFE6D6; --vert:#2F6B4F; --vert-clair:#E3F0E8; --rouge:#8F3B30; --rouge-clair:#F7E7E3; --barre:#1E2150; --barre-texte:#F6F1E7; color-scheme: light; }
+@media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) { --fond:#15173A; --carte:#1E2150; --ecran:#1A1C45; --encre:#F6F1E7; --texte:#E9E3D7; --doux:#B9B4C9; --filet:#2E3266; --cuivre:#D6A06F; --cuivre-clair:#3A2E3A; --puce:#272B6C; --vert:#8FD1AE; --vert-clair:#1F3B3A; --rouge:#E7A193; --rouge-clair:#3B2433; --barre:#0F1130; --barre-texte:#F6F1E7; color-scheme: dark; } }
+* { box-sizing: border-box; }
+body { margin: 0; background: var(--fond); color: var(--texte); font: 300 16px/1.6 "Jost", system-ui, sans-serif; padding: 32px 16px 80px; }
+main { max-width: 1180px; margin: 0 auto; display: grid; gap: 36px; }
+h1, h2, h3, .n, .gros { font-variant-numeric: lining-nums tabular-nums; }
+.sur { font-size: 11.5px; letter-spacing: .18em; text-transform: uppercase; color: var(--cuivre); margin: 0; font-weight: 400; }
+h1 { font: 300 clamp(36px, 6vw, 56px)/1.05 "Cormorant Garamond", Georgia, serif; color: var(--encre); margin: 6px 0 0; text-wrap: balance; }
+h2 { font: 400 30px/1.15 "Cormorant Garamond", Georgia, serif; color: var(--encre); margin: 8px 0 0; }
+h3 { font: 400 21px/1.2 "Cormorant Garamond", Georgia, serif; color: var(--encre); margin: 0; }
+p { margin: 0; }
+.lede { font-size: 17px; color: var(--doux); max-width: 70ch; margin-top: 10px; }
+.bandeau { background: var(--cuivre-clair); border: 1px solid var(--cuivre); border-radius: 4px; padding: 8px 14px; font-size: 13px; letter-spacing: .04em; color: var(--texte); display: inline-block; margin-top: 14px; }
+.cartes { display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 12px; margin-top: 14px; }
+.carte { background: var(--carte); border: 1px solid var(--filet); border-radius: 4px; padding: 14px 16px; display: grid; gap: 4px; align-content: start; }
+.carte b { font-weight: 500; color: var(--encre); }
+.carte p { font-size: 14px; color: var(--doux); }
+.k { font: 400 26px/1 "Cormorant Garamond", serif; color: var(--cuivre); }
+
+.ecran { background: var(--ecran); border: 1px solid var(--filet); border-radius: 6px; overflow: hidden; }
+.ecran-barre { background: var(--barre); color: var(--barre-texte); padding: 12px 18px; font-size: 13px; letter-spacing: .06em; display: flex; justify-content: space-between; gap: 10px; align-items: center; flex-wrap: wrap; }
+.ecran-barre b { font: 400 18px "Cormorant Garamond", serif; letter-spacing: 0; }
+.nav { display: flex; gap: 2px; border-bottom: 1px solid var(--filet); padding: 0 12px; background: var(--carte); overflow-x: auto; }
+.nav button { font: 400 14px "Jost", sans-serif; color: var(--doux); background: none; border: 0; border-bottom: 2px solid transparent; padding: 12px 14px; white-space: nowrap; cursor: pointer; }
+.nav button.on { color: var(--encre); border-bottom-color: var(--cuivre); }
+.nav button small { font-size: 11px; color: var(--cuivre); margin-left: 6px; letter-spacing: .04em; }
+.nav .fin { margin-left: auto; }
+.vue { display: none; } .vue.on { display: block; }
+
+.deux { display: grid; grid-template-columns: 330px minmax(0,1fr); min-height: 640px; }
+@media (max-width: 860px) { .deux { grid-template-columns: 1fr; } .dossier { display: none; } .deux.ouvert .liste { display: none; } .deux.ouvert .dossier { display: grid; } }
+.liste { border-right: 1px solid var(--filet); background: var(--carte); }
+.cherche { margin: 12px; display: flex; align-items: center; gap: 8px; border: 1px solid var(--filet); border-radius: 4px; padding: 8px 10px; font-size: 14px; color: var(--doux); background: var(--ecran); }
+.filtres { display: flex; gap: 6px; padding: 0 12px 10px; flex-wrap: wrap; }
+.filtres button { font: 300 12px "Jost", sans-serif; letter-spacing: .04em; border: 1px solid var(--filet); background: none; color: var(--doux); border-radius: 999px; padding: 3px 10px; cursor: pointer; }
+.filtres button.on { background: var(--encre); color: var(--barre-texte); border-color: var(--encre); }
+.pers { display: grid; grid-template-columns: 40px minmax(0,1fr); gap: 4px 12px; padding: 12px 14px; border-top: 1px solid var(--filet); cursor: pointer; width: 100%; text-align: left; background: none; border-left: 3px solid transparent; border-right: 0; border-bottom: 0; font: inherit; color: inherit; }
+.pers:hover { background: var(--ecran); }
+.pers.on { background: var(--ecran); border-left-color: var(--cuivre); }
+.pers .ini { grid-row: span 2; width: 40px; height: 40px; border-radius: 50%; background: var(--puce); color: var(--encre); display: grid; place-items: center; font: 400 15px "Cormorant Garamond", serif; letter-spacing: .04em; }
+.pers .nom { font-weight: 400; color: var(--encre); display: flex; justify-content: space-between; gap: 8px; }
+.pers .nom small { font-size: 12px; color: var(--doux); font-weight: 300; }
+.pers .res { font-size: 12.5px; color: var(--doux); display: flex; flex-wrap: wrap; gap: 4px 10px; }
+.pers .res i { font-style: normal; } .pers .res .a { color: var(--cuivre); } .pers .res .r { color: var(--rouge); }
+
+.dossier { padding: 20px 24px 28px; display: grid; gap: 18px; align-content: start; }
+.tete { display: grid; grid-template-columns: minmax(0,1fr) auto; gap: 12px; align-items: end; }
+.tete h2 { font-size: 34px; margin: 0; }
+.tete .sous { font-size: 13.5px; color: var(--doux); margin-top: 2px; }
+.net { text-align: right; } .net .gros { font: 400 34px/1 "Cormorant Garamond", serif; color: var(--encre); }
+.net small { display: block; font-size: 12px; color: var(--doux); margin-top: 4px; }
+.gestes { display: flex; gap: 8px; flex-wrap: wrap; }
+.gestes button, .btn { font: 400 13px "Jost", sans-serif; letter-spacing: .04em; border: 1px solid var(--filet); background: var(--carte); color: var(--encre); border-radius: 4px; padding: 7px 12px; cursor: pointer; }
+.gestes button:hover, .btn:hover { border-color: var(--cuivre); }
+.btn.cuivre { background: var(--cuivre); border-color: var(--cuivre); color: #fff; }
+.btn.petit { padding: 4px 9px; font-size: 12px; }
+.sous-nav { display: flex; gap: 2px; border-bottom: 1px solid var(--filet); overflow-x: auto; }
+.sous-nav button { font: 400 13.5px "Jost", sans-serif; color: var(--doux); background: none; border: 0; border-bottom: 2px solid transparent; padding: 8px 12px; cursor: pointer; white-space: nowrap; }
+.sous-nav button.on { color: var(--encre); border-bottom-color: var(--encre); }
+.volet { display: none; gap: 16px; } .volet.on { display: grid; }
+
+.pont { display: grid; grid-template-columns: repeat(auto-fit, minmax(110px, 1fr)); gap: 1px; background: var(--filet); border: 1px solid var(--filet); border-radius: 4px; overflow: hidden; }
+.pont div { background: var(--carte); padding: 10px 12px; }
+.pont .sur { font-size: 10.5px; } .pont b { display: block; font: 400 22px/1.1 "Cormorant Garamond", serif; color: var(--encre); margin-top: 2px; font-weight: 400; }
+.pont .moins b { color: var(--rouge); } .pont .plus b { color: var(--vert); } .pont .egal { background: var(--encre); } .pont .egal .sur, .pont .egal b { color: var(--barre-texte); }
+.pont small { font-size: 11.5px; color: var(--doux); display: block; }
+
+.fil { display: grid; border: 1px solid var(--filet); border-radius: 4px; background: var(--carte); }
+.fil-tete { display: flex; justify-content: space-between; align-items: center; padding: 10px 14px; border-bottom: 1px solid var(--filet); gap: 8px; flex-wrap: wrap; }
+.fil-tete .filtres { padding: 0; }
+.ligne { display: grid; grid-template-columns: 92px minmax(0,1fr) auto auto; gap: 4px 14px; padding: 10px 14px; border-top: 1px solid var(--filet); align-items: center; font-size: 14px; }
+.ligne .d { color: var(--doux); font-size: 12.5px; }
+.ligne .q { color: var(--texte); } .ligne .q small { display: block; font-size: 12px; color: var(--doux); }
+.ligne .m { font: 400 17px "Cormorant Garamond", serif; text-align: right; white-space: nowrap; }
+.ligne .m.moins { color: var(--rouge); } .ligne .m.plus { color: var(--vert); } .ligne .m.neutre { color: var(--encre); }
+.e { font-size: 11.5px; letter-spacing: .04em; border-radius: 999px; padding: 2px 9px; white-space: nowrap; display: inline-block; }
+.e.ok { background: var(--vert-clair); color: var(--vert); } .e.att { background: var(--cuivre-clair); color: var(--cuivre); } .e.non { background: var(--rouge-clair); color: var(--rouge); } .e.nul { background: var(--puce); color: var(--doux); }
+.mois { padding: 6px 14px; background: var(--ecran); font-size: 11px; letter-spacing: .14em; text-transform: uppercase; color: var(--doux); border-top: 1px solid var(--filet); }
+
+.papiers { display: grid; border: 1px solid var(--filet); border-radius: 4px; background: var(--carte); }
+.papier { display: grid; grid-template-columns: minmax(0,1fr) auto auto; gap: 4px 14px; padding: 12px 14px; border-top: 1px solid var(--filet); align-items: center; font-size: 14px; }
+.papier:first-child { border-top: 0; }
+.papier b { font-weight: 400; color: var(--encre); display: block; } .papier small { font-size: 12.5px; color: var(--doux); }
+.papier .acts { display: flex; gap: 6px; }
+.sig { display: flex; gap: 10px; align-items: center; font-size: 12px; color: var(--doux); margin-top: 2px; }
+.sig span { display: inline-flex; align-items: center; gap: 5px; }
+.sig i { width: 9px; height: 9px; border-radius: 50%; display: inline-block; background: var(--filet); } .sig .fait i { background: var(--vert); } .sig .attend i { background: var(--cuivre); }
+
+.fiche { display: grid; grid-template-columns: repeat(auto-fit, minmax(200px,1fr)); gap: 1px; background: var(--filet); border: 1px solid var(--filet); border-radius: 4px; overflow: hidden; }
+.fiche div { background: var(--carte); padding: 10px 12px; font-size: 14px; } .fiche .sur { font-size: 10.5px; } .fiche b { font-weight: 400; color: var(--encre); display: block; margin-top: 2px; }
+
+/* Le prêt */
+.pret-tete { display: grid; grid-template-columns: minmax(0,1fr) auto; gap: 12px; align-items: end; background: var(--carte); border: 1px solid var(--filet); border-radius: 4px; padding: 14px 16px; }
+.pret-tete .gros { font: 400 30px/1 "Cormorant Garamond", serif; color: var(--encre); }
+.jauge { height: 6px; background: var(--puce); border-radius: 999px; overflow: hidden; margin-top: 10px; grid-column: 1 / -1; }
+.jauge i { display: block; height: 100%; background: var(--cuivre); }
+.ech { width: 100%; border-collapse: collapse; font-size: 13.5px; background: var(--carte); border: 1px solid var(--filet); border-radius: 4px; overflow: hidden; }
+.ech th { text-align: left; font-weight: 400; font-size: 11px; letter-spacing: .12em; text-transform: uppercase; color: var(--doux); padding: 9px 12px; border-bottom: 1px solid var(--filet); }
+.ech td { padding: 9px 12px; border-bottom: 1px solid var(--filet); }
+.ech td.m { font: 400 16px "Cormorant Garamond", serif; color: var(--encre); white-space: nowrap; }
+.ech tr.suiv td { background: var(--cuivre-clair); }
+.ech .acts { display: flex; gap: 6px; justify-content: flex-end; }
+.modal { display: grid; gap: 1px; background: var(--filet); border: 1px solid var(--filet); border-radius: 4px; overflow: hidden; grid-template-columns: repeat(auto-fit, minmax(230px, 1fr)); }
+.modal div { background: var(--carte); padding: 10px 12px; font-size: 13.5px; } .modal .sur { font-size: 10.5px; } .modal b { font-weight: 400; color: var(--encre); display: block; margin-top: 2px; } .modal small { color: var(--doux); font-size: 12px; }
+
+.grille { width: 100%; border-collapse: collapse; font-size: 13.5px; background: var(--carte); }
+.grille th { text-align: left; font-weight: 400; font-size: 11px; letter-spacing: .12em; text-transform: uppercase; color: var(--doux); padding: 10px 12px; border-bottom: 1px solid var(--filet); position: sticky; top: 0; background: var(--carte); }
+.grille td { padding: 10px 12px; border-bottom: 1px solid var(--filet); vertical-align: middle; }
+.grille td:first-child { color: var(--encre); font-weight: 400; position: sticky; left: 0; background: var(--carte); }
+.grille td.m { font: 400 16px "Cormorant Garamond", serif; color: var(--encre); white-space: nowrap; }
+.grille .e { font-size: 11px; }
+.pastilles { display: flex; gap: 10px 16px; flex-wrap: wrap; font-size: 13px; color: var(--doux); padding: 12px 16px; }
+
+.paie-mois { padding: 20px 24px; display: grid; gap: 14px; }
+.frise { display: grid; grid-template-columns: repeat(4, 1fr); gap: 1px; background: var(--filet); border: 1px solid var(--filet); border-radius: 4px; overflow: hidden; }
+.frise div { background: var(--carte); padding: 10px 12px; font-size: 13px; color: var(--doux); } .frise b { display: block; font: 400 20px "Cormorant Garamond", serif; color: var(--encre); }
+.frise .ici { background: var(--cuivre-clair); }
+.pas { display: grid; grid-template-columns: repeat(auto-fit, minmax(170px,1fr)); gap: 1px; background: var(--filet); border: 1px solid var(--filet); border-radius: 4px; overflow: hidden; counter-reset: p; }
+.pas div { background: var(--carte); padding: 12px 14px; font-size: 13.5px; color: var(--doux); } .pas b { display: block; color: var(--encre); font-weight: 400; font-size: 15px; }
+.pas div::before { counter-increment: p; content: counter(p); font: 400 22px/1 "Cormorant Garamond", serif; color: var(--cuivre); display: block; margin-bottom: 4px; }
+
+.voile { position: fixed; inset: 0; background: rgba(30,33,80,.55); display: none; place-items: center; padding: 16px; z-index: 10; }
+.voile.on { display: grid; }
+.feuille { background: var(--carte); border-radius: 6px; width: min(720px, 100%); max-height: 94vh; overflow: auto; display: grid; grid-template-rows: auto 1fr auto; }
+.feuille header { padding: 14px 18px; border-bottom: 1px solid var(--filet); display: flex; justify-content: space-between; align-items: center; gap: 10px; }
+.feuille header h3 { font-size: 22px; } .feuille header button { background: none; border: 0; font-size: 20px; cursor: pointer; color: var(--doux); }
+.page { margin: 16px 18px; background: #fff; color: #222; border: 1px solid var(--filet); padding: 22px 26px; font: 300 12.5px/1.55 "Jost", sans-serif; min-height: 300px; }
+.page h4 { font: 400 18px "Cormorant Garamond", serif; margin: 0 0 8px; color: #1E2150; }
+.page ol { margin: 8px 0 0 18px; padding: 0; } .page li { margin: 2px 0; }
+.page .zone { margin-top: 14px; display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
+.pad { border: 1px dashed var(--cuivre); border-radius: 3px; height: 92px; position: relative; background: #FFFDF9; }
+.pad canvas { width: 100%; height: 100%; display: block; touch-action: none; cursor: crosshair; }
+.pad span { position: absolute; left: 8px; top: 6px; font-size: 10.5px; letter-spacing: .1em; text-transform: uppercase; color: var(--cuivre); pointer-events: none; }
+.feuille footer { padding: 12px 18px 16px; border-top: 1px solid var(--filet); display: flex; gap: 8px; justify-content: space-between; flex-wrap: wrap; align-items: center; font-size: 13px; color: var(--doux); }
+.feuille footer div { display: flex; gap: 8px; flex-wrap: wrap; }
+
+.arb { display: grid; gap: 10px; counter-reset: a; }
+.arb article { background: var(--carte); border: 1px solid var(--filet); border-radius: 4px; padding: 14px 16px; display: grid; grid-template-columns: 34px minmax(0,1fr); gap: 4px 12px; }
+.arb article::before { counter-increment: a; content: counter(a); font: 400 26px/1 "Cormorant Garamond", serif; color: var(--cuivre); grid-row: span 3; }
+.arb h3 { font-size: 20px; } .arb p { font-size: 14px; color: var(--doux); }
+.arb .prop { font-size: 14px; color: var(--texte); } .arb .prop b { font-weight: 500; color: var(--encre); }
+.non { display: grid; gap: 6px; font-size: 14.5px; color: var(--doux); padding-left: 0; list-style: none; }
+.non li::before { content: "·"; color: var(--cuivre); margin-right: 10px; }
+.note { font-size: 13px; color: var(--doux); }
+</style></head>
+<body><main>
+
+<section>
+  <p class="sur">Maquette · Le Trône · Équipe</p>
+  <h1>Le personnel, une personne à la fois.</h1>
+  <p class="lede">Aujourd'hui, une avance se saisit sur la ligne, une prime dans « La paie › Variables », un prêt sur une page sous code, une augmentation dans « Modifier », un contrat dans « Dossier ». Cinq endroits pour une personne. La nouvelle page retourne la logique : on ouvre la personne, et tout ce qui la concerne est là, dans l'ordre du temps.</p>
+  <span class="bandeau">Maquette v1 · chiffres d'exemple · rien n'est construit</span>
+  <div class="cartes">
+    <div class="carte"><span class="k">1</span><b>Une personne, une page</b><p>Sa paie, son prêt, ses papiers, son temps, sa fiche. Cinq volets, pas dix onglets.</p></div>
+    <div class="carte"><span class="k">2</span><b>Le fil de sa paie</b><p>Avances, retenues, primes, prêt, augmentations : une seule liste datée, filtrable, qui nourrit le bulletin.</p></div>
+    <div class="carte"><span class="k">3</span><b>Le prêt, revisité</b><p>Montant, modalités, échéancier, lettre d'engagement : tout sur le même volet, le remboursement suivi bulletin par bulletin.</p></div>
+    <div class="carte"><span class="k">4</span><b>Les papiers se signent ici</b><p>Contrat, avenant, lettres du prêt : état visible, signature à l'écran, copie signée au dossier.</p></div>
+    <div class="carte"><span class="k">5</span><b>La paie du 5 relit tout</b><p>Chaque geste du fil tombe sur le prochain bulletin. Rien à ressaisir.</p></div>
+  </div>
+</section>
+
+<section>
+  <p class="sur">L'écran</p>
+  <h2>Équipe › Le personnel</h2>
+  <p class="note" style="margin:6px 0 12px">Touche une personne, puis un volet. « Signer à l'écran » ouvre l'atelier. N. M. porte l'exemple du prêt.</p>
+
+  <div class="ecran">
+    <div class="ecran-barre"><span><b>Maison MND</b> &nbsp;·&nbsp; Équipe · Le personnel</span><span>Décembre 2026 · paie du 5 dans 27 jours</span></div>
+    <div class="nav">
+      <button class="on" data-vue="equipe">L'équipe <small>8</small></button>
+      <button data-vue="paie">La paie du mois <small>255 000 F</small></button>
+      <button data-vue="prets">Les prêts <small>1 en cours</small></button>
+      <button data-vue="papiers">Les papiers <small>3 à signer</small></button>
+      <button data-vue="plus" class="fin">Plus ▾</button>
+    </div>
+
+    <div class="vue on" id="vue-equipe">
+      <div class="deux" id="deux">
+        <aside class="liste">
+          <div class="cherche">⌕ &nbsp;Un nom, un rôle, « prêt », « avenant »…</div>
+          <div class="filtres"><button class="on">Toutes</button><button>Au fauteuil</button><button>Avec un prêt</button><button>À signer</button><button>Parties</button></div>
+          <div id="personnes"></div>
+        </aside>
+        <div class="dossier" id="dossier"></div>
+      </div>
+    </div>
+
+    <div class="vue" id="vue-paie">
+      <div class="paie-mois">
+        <div class="frise">
+          <div><b>1er</b>bulletins déposés dans Mon espace</div>
+          <div class="ici"><b>5 à midi</b>chacun a confirmé sa fiche</div>
+          <div><b>5 à 18 h</b>ton toucher, l'argent part</div>
+          <div><b>10</b>prestataires et entreprises</div>
+        </div>
+        <div class="pont">
+          <div><span class="sur">Salaires de base</span><b>285 000 F</b><small>5 salariés</small></div>
+          <div class="plus"><span class="sur">Primes</span><b>+ 15 000 F</b><small>2 lignes</small></div>
+          <div class="moins"><span class="sur">Avances</span><b>− 20 000 F</b><small>1 ligne</small></div>
+          <div class="moins"><span class="sur">Retenues</span><b>− 0 F</b><small>aucune</small></div>
+          <div class="moins"><span class="sur">Prêts</span><b>− 25 000 F</b><small>1 échéance</small></div>
+          <div class="egal"><span class="sur">Net à envoyer</span><b>255 000 F</b><small style="color:var(--barre-texte);opacity:.75">+ 50 000 F de prestataires le 10</small></div>
+        </div>
+        <p class="note">Ce volet est l'écran « Les paiements » déjà dessiné (le toucher du 5, MoMo, les bulletins). Il n'est pas redessiné ici : il lit le fil de chaque personne.</p>
+        <div><button class="btn cuivre">Ouvrir Les paiements</button></div>
+      </div>
+    </div>
+
+    <div class="vue" id="vue-prets">
+      <div class="paie-mois">
+        <div class="pont">
+          <div><span class="sur">Prêts en cours</span><b>1</b><small>1 soldé cette année</small></div>
+          <div><span class="sur">Prêté</span><b>150 000 F</b></div>
+          <div class="plus"><span class="sur">Remboursé</span><b>50 000 F</b><small>2 échéances</small></div>
+          <div class="moins"><span class="sur">Reste dû</span><b>100 000 F</b></div>
+          <div class="egal"><span class="sur">Retenu le 5 déc.</span><b>25 000 F</b></div>
+        </div>
+        <div style="overflow:auto"><table class="grille">
+          <thead><tr><th>Membre</th><th>Accordé</th><th>Par bulletin</th><th>Remboursé</th><th>Reste</th><th>Prochaine</th><th>Fin prévue</th><th>Lettres</th><th></th></tr></thead>
+          <tbody>
+            <tr><td>N. M.</td><td>150 000 F · 1er oct. 2026</td><td class="m">25 000 F</td><td class="m">50 000 F</td><td class="m">100 000 F</td><td>5 déc. · 3 / 6</td><td>mars 2027</td><td><span class="e ok">Signées</span></td><td><button class="btn petit" data-ouvre-pret="nm">Ouvrir</button></td></tr>
+            <tr style="color:var(--doux)"><td>L. F.</td><td>40 000 F · 2 mai 2026</td><td class="m">10 000 F</td><td class="m">40 000 F</td><td class="m">0 F</td><td>·</td><td><span class="e nul">Soldé en août</span></td><td><span class="e ok">Signées</span></td><td><button class="btn petit">Ouvrir</button></td></tr>
+          </tbody>
+        </table></div>
+        <h3>Un nouveau prêt, en quatre pas</h3>
+        <div class="pas">
+          <div><b>Le montant et la caisse</b>Qui, combien, de quel tiroir, quel jour. Le code de la direction, une fois.</div>
+          <div><b>Les modalités</b>Par la part du salaire ou montant fixe, premier bulletin, plafond. L'échéancier s'écrit tout seul.</div>
+          <div><b>Les lettres</b>La demande et l'engagement, préparées à l'instant depuis les modèles, relues à l'écran.</div>
+          <div><b>Les signatures</b>La Maison signe, on lui tend la tablette, la copie va au dossier. L'argent sort de la caisse.</div>
+        </div>
+        <div><button class="btn cuivre">+ Nouveau prêt</button></div>
+      </div>
+    </div>
+
+    <div class="vue" id="vue-papiers">
+      <div class="pastilles"><span><i class="e ok">Signé</i></span><span><i class="e att">Attend sa signature</i></span><span><i class="e non">Manquant</i></span><span><i class="e nul">Sans objet</i></span></div>
+      <div style="overflow:auto">
+      <table class="grille">
+        <thead><tr><th>Membre</th><th>Contrat</th><th>Avenant</th><th>Lettres du prêt</th><th>Règlement</th><th>Fiche de poste</th><th>Aptitude</th><th>Pièce d'identité</th><th>CNSS</th></tr></thead>
+        <tbody>
+          <tr><td>N. M.</td><td><span class="e ok">CDI · 12 juin 2026</span></td><td><span class="e att">Augmentation · 1er déc.</span></td><td><span class="e ok">Signées</span></td><td><span class="e ok">Signé</span></td><td><span class="e ok">Signé</span></td><td><span class="e ok">Juin 2026</span></td><td><span class="e ok">Déposée</span></td><td><span class="e non">Manquant</span></td></tr>
+          <tr><td>G. T.</td><td><span class="e ok">CDI · 1er août 2026</span></td><td><span class="e nul">Aucun</span></td><td><span class="e nul">Aucun</span></td><td><span class="e att">Attend</span></td><td><span class="e ok">Signé</span></td><td><span class="e non">Manquant</span></td><td><span class="e ok">Déposée</span></td><td><span class="e ok">Déposé</span></td></tr>
+          <tr><td>A. H.</td><td><span class="e att">Prestataire · attend</span></td><td><span class="e nul">Aucun</span></td><td><span class="e nul">Aucun</span></td><td><span class="e nul">Sans objet</span></td><td><span class="e nul">Sans objet</span></td><td><span class="e nul">Sans objet</span></td><td><span class="e ok">Déposée</span></td><td><span class="e nul">Sans objet</span></td></tr>
+          <tr><td>K. S.</td><td><span class="e ok">Apprentissage · 1er oct.</span></td><td><span class="e nul">Aucun</span></td><td><span class="e nul">Aucun</span></td><td><span class="e ok">Signé</span></td><td><span class="e ok">Signé</span></td><td><span class="e ok">Oct. 2026</span></td><td><span class="e ok">Déposée</span></td><td><span class="e nul">Sans objet</span></td></tr>
+          <tr><td>R. D.</td><td><span class="e ok">CDI · 3 sept. 2026</span></td><td><span class="e nul">Aucun</span></td><td><span class="e nul">Aucun</span></td><td><span class="e ok">Signé</span></td><td><span class="e non">Manquant</span></td><td><span class="e ok">Sept. 2026</span></td><td><span class="e ok">Déposée</span></td><td><span class="e ok">Déposé</span></td></tr>
+        </tbody>
+      </table></div>
+      <p class="note" style="padding:12px 16px">Un toucher sur une case ouvre le papier, ou le prépare depuis le modèle du Secrétariat s'il manque. Le nom reste collé à gauche quand on fait défiler.</p>
+    </div>
+
+    <div class="vue" id="vue-plus">
+      <div class="cartes" style="padding:16px">
+        <div class="carte"><b>Aujourd'hui</b><p>Qui est là, qui manque, ce qui attend ta décision.</p></div>
+        <div class="carte"><b>Temps et congés</b><p>Pointage, congés, planning.</p></div>
+        <div class="carte"><b>Recrutement</b><p>Postes ouverts, candidatures, La Relève.</p></div>
+        <div class="carte"><b>Arrivées et départs</b><p>Préparer une arrivée, un départ, un solde de tout compte.</p></div>
+        <div class="carte"><b>Entretiens</b><p>Entretiens annuels et notes.</p></div>
+        <div class="carte"><b>Discipline</b><p>La procédure en cinq étapes.</p></div>
+        <div class="carte"><b>Compétences</b><p>Qui sait faire quoi.</p></div>
+        <div class="carte"><b>Obligations et barèmes</b><p>SMIG, CNSS, ITS, paramètres de paie, plafond des retenues.</p></div>
+      </div>
+      <p class="note" style="padding:0 16px 16px">Rien n'est supprimé : ces écrans existent et restent. Ils quittent seulement la première rangée.</p>
+    </div>
+  </div>
+</section>
+
+<section>
+  <p class="sur">Ce qu'il faut trancher</p>
+  <h2>Cinq arbitrages, une proposition pour chacun.</h2>
+  <div class="arb" style="margin-top:12px">
+    <article><h3>Où la personne signe</h3><p>Contrat, avenant, lettres du prêt : deux signatures, la Maison et la personne.</p><p class="prop"><b>Proposition :</b> la direction signe à l'écran, puis « lui tendre la tablette » : la personne signe sur le même écran, aussitôt. Elle peut aussi signer plus tard depuis Mon espace. La copie signée va au dossier, partagée avec elle.</p></article>
+    <article><h3>Une augmentation, c'est un avenant</h3><p>Aujourd'hui, changer « Salaire de base » ne laisse aucune trace.</p><p class="prop"><b>Proposition :</b> « Augmenter » demande le nouveau montant et la date d'effet, écrit la ligne dans le fil, prépare l'avenant et l'envoie à signer. Le bulletin applique le nouveau salaire à la date d'effet, même si l'avenant attend encore une signature.</p></article>
+    <article><h3>Le prêt : une échéance qu'on ne peut pas retenir</h3><p>Un mois sans salaire suffisant, un congé sans solde, une erreur.</p><p class="prop"><b>Proposition :</b> l'échéance se reporte en fin d'échéancier, d'un toucher « Reporter », et la fin prévue recule d'un mois. Jamais deux retenues sur un même bulletin, sauf « Remboursement anticipé » en espèces, qui raccourcit la fin.</p></article>
+    <article><h3>Le prêt : un départ avant la fin</h3><p>La clause 4 de l'engagement attend encore ta relecture.</p><p class="prop"><b>Proposition :</b> le reste dû est retenu sur le solde de tout compte, dans la limite du plafond ; ce qui dépasse devient une créance écrite, avec une date, dans le dossier archivé. « Préparer un départ » le montre avant de signer.</p></article>
+    <article><h3>Dix onglets, cinq entrées</h3><p>Recrutement, Discipline, Obligations… sont au même rang que Le personnel.</p><p class="prop"><b>Proposition :</b> L'équipe · La paie du mois · Les prêts · Les papiers · Plus. Les sept autres écrans vont sous « Plus », avec un compteur quand l'un d'eux attend quelque chose. Le code de la direction se demande une fois par session au premier geste d'argent, pas à chaque ouverture.</p></article>
+  </div>
+</section>
+
+<section>
+  <p class="sur">Ce que la page ne fera pas</p>
+  <ul class="non" style="margin-top:10px">
+    <li>Elle ne redessine ni le bulletin, ni « Les paiements », ni l'atelier de signature. Elle s'y relie.</li>
+    <li>Elle ne calcule rien de neuf : les mêmes règles de paie et de retenue, lues au même endroit.</li>
+    <li>Elle n'invente pas le plafond des retenues : il reste à fixer avec le comptable, dans Obligations.</li>
+    <li>Elle ne montre pas le personnel de la maison familiale, qui reste chez Cristal.</li>
+    <li>Elle ne laisse rien partir sans ton toucher le 5.</li>
+  </ul>
+</section>
+
+</main>
+
+<div class="voile" id="voile">
+  <div class="feuille">
+    <header><h3 id="sig-titre">Signer à l'écran</h3><button id="sig-ferme" aria-label="Fermer">×</button></header>
+    <div class="page">
+      <h4 id="sig-doc">Avenant au contrat de travail</h4>
+      <div id="sig-texte"></div>
+      <p style="margin-top:10px">Fait à Cotonou, le 9 décembre 2026.</p>
+      <div class="zone">
+        <div><small>Pour la Maison MND</small><div class="pad" id="pad-maison"><span>Y. B. · touche pour poser ta signature</span><canvas></canvas></div></div>
+        <div><small>La personne</small><div class="pad" id="pad-perso"><span>Signe ici</span><canvas></canvas></div></div>
+      </div>
+    </div>
+    <footer>
+      <span id="sig-etat">Deux signatures attendues.</span>
+      <div><button class="btn" id="sig-tablette">Lui tendre la tablette</button><button class="btn" id="sig-effacer">Effacer</button><button class="btn cuivre" id="sig-garder">Garder au dossier</button></div>
+    </footer>
+  </div>
+</div>
+
+<script>
+const F = n => n.toLocaleString('fr-FR').replace(/ | /g, ' ') + ' F';
+const PRET_NM = {
+  montant: 150000, le: '1er oct. 2026', caisse: 'Real Money · espèces', par: 25000, part: '27,8 % du salaire de base (90 000 F)', mode: 'Par la part du salaire : si la base change, la part reste et la durée suit',
+  echeances: [
+    ['1 / 6', 'Septembre', 'mar. 6 oct. 2026', 25000, 'ok', 'Faite'],
+    ['2 / 6', 'Octobre', '5 nov. 2026', 25000, 'ok', 'Faite'],
+    ['3 / 6', 'Novembre', '5 déc. 2026', 25000, 'suiv', 'Sur le bulletin du 5'],
+    ['4 / 6', 'Décembre', '5 janv. 2027', 25000, 'nul', 'Prévue'],
+    ['5 / 6', 'Janvier', '5 févr. 2027', 25000, 'nul', 'Prévue'],
+    ['6 / 6', 'Février', '5 mars 2027', 25000, 'nul', 'Prévue · solde'],
+  ],
+  lettres: [
+    ['La demande de prêt', 'signée le 2 oct. 2026 par N. M.', 'ok', 'Signée', [['fait','N. M.']], false],
+    ['L’engagement de remboursement', 'signé le 2 oct. 2026 · clause 4 à relire', 'ok', 'Signé', [['fait','Maison'],['fait','N. M.']], false],
+  ],
+};
+const P = [
+  { id:'nm', ini:'NM', nom:'N. M.', role:'Loctician · au fauteuil', contrat:'CDI · depuis le 12 juin 2026', base:90000, tel:'01 ·· ·· 17 17', pret: PRET_NM, res:[['a','Prêt · reste 100 000 F'],['a','Avance 20 000 F'],['r','1 à signer']],
+    fil:[
+      ['2026-12','5 déc.','Paie de novembre','net par MoMo · bulletin dans Mon espace',45000,'neutre','Programmée'],
+      ['2026-12','1er déc.','Augmentation · 80 000 → 90 000 F','avenant préparé, attend sa signature',10000,'plus','À signer'],
+      ['2026-11','20 nov.','Avance sur salaire','retenue en une fois sur la paie du 5 déc. · caisse Real Money',-20000,'moins','Sur le prochain bulletin'],
+      ['2026-11','5 nov.','Retenue de prêt · 2 / 6','bulletin d’octobre',-25000,'moins','Faite'],
+      ['2026-11','5 nov.','Paie d’octobre','net envoyé',55000,'neutre','Payée'],
+      ['2026-10','6 oct.','Retenue de prêt · 1 / 6','bulletin de septembre',-25000,'moins','Faite'],
+      ['2026-10','1er oct.','Prêt de 150 000 F','25 000 F par bulletin · fin prévue mars 2027 · lettres signées',150000,'neutre','En cours'],
+      ['2026-09','12 sept.','Prime de performance','40 têtes dans le mois',10000,'plus','Payée'],
+    ],
+    papiers:[
+      ['Avenant · augmentation du 1er déc. 2026','préparé le 9 déc. depuis le modèle du Secrétariat','att','Attend sa signature',[['fait','Maison'],['attend','N. M.']],true],
+      ['Contrat de travail · CDI','signé le 12 juin 2026 · copie partagée avec elle','ok','Signé',[['fait','Maison'],['fait','N. M.']],false],
+      ['Lettres du prêt · demande et engagement','signées le 2 oct. 2026 · voir « Son prêt »','ok','Signées',[['fait','Maison'],['fait','N. M.']],false],
+      ['Règlement intérieur','signé le 12 juin 2026','ok','Signé',[['fait','N. M.']],false],
+      ['Fiche de poste','signée le 12 juin 2026','ok','Signé',[['fait','N. M.']],false],
+      ['Aptitude médicale','juin 2026 · à renouveler en juin 2027','ok','Valide',[],false],
+      ['Pièce d’identité','déposée · lue par la direction seule','ok','Déposée',[],false],
+      ['N° CNSS','à demander','non','Manquant',[],false],
+    ] },
+  { id:'gt', ini:'GT', nom:'G. T.', role:'Loctician · au fauteuil', contrat:'CDI · depuis le 1er août 2026', base:70000, tel:'01 ·· ·· 02 02', res:[['','Prime 5 000 F'],['r','Règlement à signer']],
+    fil:[
+      ['2026-12','5 déc.','Paie de novembre','net par MoMo',75000,'neutre','Programmée'],
+      ['2026-11','28 nov.','Prime de nuit','fermeture du 28',5000,'plus','Sur le prochain bulletin'],
+      ['2026-11','5 nov.','Paie d’octobre','net envoyé',70000,'neutre','Payée'],
+    ],
+    papiers:[
+      ['Contrat de travail · CDI','signé le 1er août 2026','ok','Signé',[['fait','Maison'],['fait','G. T.']],false],
+      ['Règlement intérieur','préparé, jamais signé','att','Attend sa signature',[['attend','G. T.']],true],
+      ['Fiche de poste','signée le 1er août 2026','ok','Signé',[['fait','G. T.']],false],
+      ['Aptitude médicale','à faire passer','non','Manquant',[],false],
+      ['Pièce d’identité','déposée','ok','Déposée',[],false],
+      ['N° CNSS','déposé','ok','Déposé',[],false],
+    ] },
+  { id:'ah', ini:'AH', nom:'A. H.', role:'Prestataire · au fauteuil', contrat:'Prestataire · depuis le 1er août 2026 · payée le 10 sur facture', base:0, tel:'01 ·· ·· 44 44', res:[['','Facture du 10 · 50 000 F'],['r','Contrat à signer']],
+    fil:[
+      ['2026-12','10 déc.','Facture de novembre','4 journées · forfait',50000,'neutre','Dans ton toucher du 5'],
+      ['2026-11','10 nov.','Facture d’octobre','payée',45000,'neutre','Payée'],
+    ],
+    papiers:[
+      ['Contrat de prestation','préparé depuis le modèle du Secrétariat','att','Attend sa signature',[['fait','Maison'],['attend','A. H.']],true],
+      ['Pièce d’identité','déposée','ok','Déposée',[],false],
+    ] },
+  { id:'ks', ini:'KS', nom:'K. S.', role:'Apprentie · hors fauteuil', contrat:'Apprentissage · depuis le 1er oct. 2026 · allocation', base:25000, tel:'01 ·· ·· 09 09', res:[['','Allocation 25 000 F']],
+    fil:[['2026-12','5 déc.','Allocation de novembre','',25000,'neutre','Programmée'],['2026-11','5 nov.','Allocation d’octobre','',25000,'neutre','Payée']],
+    papiers:[['Contrat d’apprentissage','signé le 1er oct. 2026 · parent cosignataire','ok','Signé',[['fait','Maison'],['fait','K. S.']],false],['Règlement intérieur','signé','ok','Signé',[['fait','K. S.']],false],['Fiche de poste','signée','ok','Signé',[['fait','K. S.']],false],['Aptitude médicale','oct. 2026','ok','Valide',[],false],['Pièce d’identité','déposée','ok','Déposée',[],false]] },
+  { id:'rd', ini:'RD', nom:'R. D.', role:'Accueil · hors fauteuil', contrat:'CDI · depuis le 3 sept. 2026', base:60000, tel:'01 ·· ·· 31 31', res:[['','Rien en attente']],
+    fil:[['2026-12','5 déc.','Paie de novembre','',60000,'neutre','Programmée'],['2026-11','5 nov.','Paie d’octobre','',60000,'neutre','Payée']],
+    papiers:[['Contrat de travail · CDI','signé le 3 sept. 2026','ok','Signé',[['fait','Maison'],['fait','R. D.']],false],['Règlement intérieur','signé','ok','Signé',[['fait','R. D.']],false],['Fiche de poste','jamais préparée','non','Manquant',[],false],['Aptitude médicale','sept. 2026','ok','Valide',[],false],['Pièce d’identité','déposée','ok','Déposée',[],false],['N° CNSS','déposé','ok','Déposé',[],false]] },
+  { id:'yb', ini:'YB', nom:'Y. B.', role:'Direction · associée', contrat:'Associée · depuis 2023', base:25000, tel:'', res:[['','Associée']], fil:[['2026-12','5 déc.','Rémunération de novembre','',25000,'neutre','Programmée']], papiers:[['Statuts de la société','au Secrétariat','ok','Classés',[],false]] },
+  { id:'ba', ini:'BA', nom:'B. A.', role:'Direction · associé', contrat:'Associé · depuis 2023', base:25000, tel:'', res:[['','Associé']], fil:[['2026-12','5 déc.','Rémunération de novembre','',25000,'neutre','Programmée']], papiers:[['Statuts de la société','au Secrétariat','ok','Classés',[],false]] },
+  { id:'lf', ini:'LF', nom:'L. F.', role:'Partie le 31 oct. 2026', contrat:'CDD · 1er mars → 31 oct. 2026 · archivée', base:0, tel:'', res:[['','Solde de tout compte signé'],['','Prêt soldé']], fil:[['2026-11','5 nov.','Solde de tout compte','payé',48000,'neutre','Payé'],['2026-08','5 août','Retenue de prêt · 4 / 4 · soldé','bulletin de juillet',-10000,'moins','Faite']], papiers:[['Solde de tout compte','signé le 31 oct. 2026','ok','Signé',[['fait','Maison'],['fait','L. F.']],false],['Contrat de travail · CDD','terminé','ok','Classé',[],false]] },
+];
+const MOIS = { '2026-12':'Décembre 2026', '2026-11':'Novembre 2026', '2026-10':'Octobre 2026', '2026-09':'Septembre 2026', '2026-08':'Août 2026' };
+let cur = 'nm', volet = 'paie', filtreFil = 'tout';
+
+function liste() {
+  document.getElementById('personnes').innerHTML = P.map(p => `
+    <button class="pers ${p.id===cur?'on':''}" data-id="${p.id}">
+      <span class="ini">${p.ini}</span>
+      <span class="nom">${p.nom}<small>${p.role.split(' · ')[0]}</small></span>
+      <span class="res">${p.res.map(([c,t]) => `<i class="${c}">${t}</i>`).join('')}</span>
+    </button>`).join('');
+  document.querySelectorAll('.pers').forEach(b => b.onclick = () => { cur = b.dataset.id; if (volet === 'pret' && !P.find(x => x.id === cur).pret) volet = 'paie'; document.getElementById('deux').classList.add('ouvert'); rendu(); });
+}
+
+function voletPret(p) {
+  const pr = p.pret; if (!pr) return '';
+  const faites = pr.echeances.filter(e => e[4] === 'ok').reduce((s, e) => s + e[3], 0);
+  const reste = pr.montant - faites;
+  return `
+    <div class="pret-tete">
+      <div><p class="sur">Prêt de ${F(pr.montant)} · ${pr.le}</p><div style="font-size:13.5px;color:var(--doux);margin-top:4px">${pr.caisse} · ${F(pr.par)} par bulletin · ${pr.part}</div></div>
+      <div class="net"><p class="sur">Reste dû</p><div class="gros">${F(reste)}</div><small>remboursé ${F(faites)} · fin prévue mars 2027</small></div>
+      <div class="jauge"><i style="width:${Math.round(faites / pr.montant * 100)}%"></i></div>
+    </div>
+    <div class="gestes"><button>Remboursement anticipé</button><button>Reporter une échéance</button><button>Corriger le prêt</button><button>Solder</button></div>
+    <div><h3 style="margin-bottom:8px">Les modalités</h3>
+      <div class="modal">
+        <div><span class="sur">Retenue</span><b>${F(pr.par)} par bulletin</b><small>${pr.mode}</small></div>
+        <div><span class="sur">Premier bulletin</span><b>Septembre 2026 · payé le 6 oct.</b><small>le 5 était un lundi, la paie passe au mardi</small></div>
+        <div><span class="sur">Plafond de la retenue</span><b>À fixer avec le comptable</b><small>dans Obligations · jamais inventé</small></div>
+        <div><span class="sur">Échéance manquée</span><b>Reportée en fin d'échéancier</b><small>arbitrage 3</small></div>
+        <div><span class="sur">Départ avant la fin</span><b>Retenu sur le solde de tout compte</b><small>clause 4 · arbitrage 4</small></div>
+        <div><span class="sur">Sans intérêt</span><b>Oui</b><small>la Maison ne prête pas pour gagner</small></div>
+      </div></div>
+    <div><h3 style="margin-bottom:8px">L'échéancier</h3>
+      <table class="ech"><thead><tr><th>N°</th><th>Bulletin</th><th>Paie du</th><th>Montant</th><th>État</th><th></th></tr></thead><tbody>
+        ${pr.echeances.map(e => `<tr class="${e[4]==='suiv'?'suiv':''}"><td>${e[0]}</td><td>${e[1]}</td><td>${e[2]}</td><td class="m">${F(e[3])}</td><td><span class="e ${e[4]==='suiv'?'att':e[4]}">${e[5]}</span></td><td><div class="acts">${e[4]==='ok'?'<button class="btn petit">Bulletin</button>':e[4]==='suiv'?'<button class="btn petit">Reporter</button>':'<button class="btn petit">Payer en espèces</button>'}</div></td></tr>`).join('')}
+      </tbody></table></div>
+    <div><h3 style="margin-bottom:8px">Les lettres</h3>
+      <div class="papiers">${pr.lettres.map(([t,s,e,et,sig,aSigner]) => `
+        <div class="papier"><div><b>${t}</b><small>${s}</small><div class="sig">${sig.map(([k,n])=>`<span class="${k}"><i></i>${n}</span>`).join('')}</div></div>
+          <span class="e ${e}">${et}</span>
+          <div class="acts">${aSigner?`<button class="btn petit cuivre" data-signe="${t}">Signer à l'écran</button>`:''}<button class="btn petit" data-signe="${t}">Ouvrir</button><button class="btn petit">WhatsApp</button></div></div>`).join('')}
+      </div>
+      <p class="note" style="margin-top:8px">Un prêt corrigé réécrit les lettres et les renvoie à signer. L'ancienne version reste au dossier, datée.</p></div>`;
+}
+
+function dossier() {
+  const p = P.find(x => x.id === cur);
+  const primes = p.fil.filter(l => l[5]==='plus' && /prochain/.test(l[6])).reduce((s,l)=>s+l[4],0);
+  const avances = p.fil.filter(l => /Avance/.test(l[2]) && /prochain/.test(l[6])).reduce((s,l)=>s+l[4],0);
+  const pret = p.pret ? -p.pret.par : 0;
+  const net = p.base + primes + avances + pret;
+  const lignes = p.fil.filter(l => filtreFil==='tout' || (filtreFil==='argent' && /Avance|Retenue|Prime|Augmentation/.test(l[2]) && !/prêt/.test(l[2])) || (filtreFil==='paies' && /Paie|Allocation|Facture|Rémunération|Solde/.test(l[2])) || (filtreFil==='pret' && /Prêt|prêt/.test(l[2])));
+  let mois = ''; let filHtml = '';
+  for (const l of lignes) { if (l[0] !== mois) { mois = l[0]; filHtml += `<div class="mois">${MOIS[mois]}</div>`; }
+    const e = /Payée|Faite|Payé|Programmée|En cours/.test(l[6]) ? 'ok' : /signer/.test(l[6]) ? 'att' : 'nul';
+    filHtml += `<div class="ligne"><span class="d">${l[1]}</span><span class="q">${l[2]}${l[3]?`<small>${l[3]}</small>`:''}</span><span class="m ${l[5]}">${l[4]<0?'− ':l[5]==='plus'?'+ ':''}${F(Math.abs(l[4]))}</span><span class="e ${e}">${l[6]}</span></div>`; }
+  const papiers = p.papiers.map(([t,s,e,et,sig,aSigner]) => `
+    <div class="papier"><div><b>${t}</b><small>${s}</small>${sig.length?`<div class="sig">${sig.map(([k,n])=>`<span class="${k}"><i></i>${n}</span>`).join('')}</div>`:''}</div>
+      <span class="e ${e}">${et}</span>
+      <div class="acts">${aSigner?`<button class="btn petit cuivre" data-signe="${t}">Signer à l'écran</button>`:''}<button class="btn petit">Ouvrir</button></div></div>`).join('');
+  document.getElementById('dossier').innerHTML = `
+    <div class="tete">
+      <div><button class="btn petit" id="retour" style="display:none;margin-bottom:8px">‹ L'équipe</button><h2>${p.nom}</h2><div class="sous">${p.role} · ${p.contrat}${p.tel?' · '+p.tel:''}</div></div>
+      <div class="net"><p class="sur">Net du 5 décembre</p><div class="gros">${F(Math.max(0,net))}</div><small>${p.base?`base ${F(p.base)}`:'sur facture'}${primes?` · primes + ${F(primes)}`:''}${avances?` · avance ${F(avances)}`:''}${pret?` · prêt ${F(pret)}`:''}</small></div>
+    </div>
+    <div class="gestes"><button>+ Avance</button><button>+ Prime</button><button>+ Retenue</button><button>${p.pret?'Voir le prêt':'+ Prêt'}</button><button>Augmenter le salaire</button><button style="margin-left:auto">Modifier la fiche</button></div>
+    <div class="sous-nav">
+      <button data-v="paie" class="${volet==='paie'?'on':''}">Sa paie</button>
+      ${p.pret?`<button data-v="pret" class="${volet==='pret'?'on':''}">Son prêt <small style="color:var(--cuivre)">· reste ${F(p.pret.montant - p.pret.echeances.filter(e=>e[4]==='ok').reduce((s,e)=>s+e[3],0))}</small></button>`:''}
+      <button data-v="papiers" class="${volet==='papiers'?'on':''}">Ses papiers${p.papiers.some(x=>x[5])?' <small style="color:var(--cuivre)">· 1 à signer</small>':''}</button>
+      <button data-v="temps" class="${volet==='temps'?'on':''}">Son temps</button>
+      <button data-v="fiche" class="${volet==='fiche'?'on':''}">Sa fiche</button>
+    </div>
+    <div class="volet ${volet==='paie'?'on':''}">
+      ${p.base?`<div class="pont">
+        <div><span class="sur">Base</span><b>${F(p.base)}</b></div>
+        <div class="plus"><span class="sur">Primes</span><b>+ ${F(primes)}</b></div>
+        <div class="moins"><span class="sur">Avances</span><b>− ${F(-avances)}</b></div>
+        <div class="moins"><span class="sur">Retenues</span><b>− 0 F</b></div>
+        <div class="moins"><span class="sur">Prêt</span><b>− ${F(-pret)}</b>${pret?'<small>échéance 3 / 6</small>':''}</div>
+        <div class="egal"><span class="sur">Net</span><b>${F(Math.max(0,net))}</b></div>
+      </div>`:''}
+      <div class="fil">
+        <div class="fil-tete"><h3>Le fil de sa paie</h3><div class="filtres">
+          <button data-f="tout" class="${filtreFil==='tout'?'on':''}">Tout</button><button data-f="argent" class="${filtreFil==='argent'?'on':''}">Avances, primes, retenues</button><button data-f="pret" class="${filtreFil==='pret'?'on':''}">Le prêt</button><button data-f="paies" class="${filtreFil==='paies'?'on':''}">Les paies</button></div></div>
+        ${filHtml || '<div class="ligne"><span class="d"></span><span class="q">Rien sous ce filtre.</span></div>'}
+      </div>
+    </div>
+    <div class="volet ${volet==='pret'?'on':''}">${voletPret(p)}</div>
+    <div class="volet ${volet==='papiers'?'on':''}">
+      <div class="papiers">${papiers}</div>
+      <div class="gestes"><button>+ Préparer un papier depuis un modèle</button><button>+ Déposer une copie signée</button></div>
+    </div>
+    <div class="volet ${volet==='temps'?'on':''}">
+      <div class="fiche"><div><span class="sur">Décembre</span><b>6 jours pointés · 0 absence</b></div><div><span class="sur">Congés</span><b>18 jours acquis · 0 pris</b></div><div><span class="sur">Prochain congé</span><b>Aucun demandé</b></div><div><span class="sur">Planning</span><b>Mardi au samedi</b></div></div>
+      <p class="note">Le détail reste dans « Temps et congés » (sous Plus). Ici, l'essentiel.</p>
+    </div>
+    <div class="volet ${volet==='fiche'?'on':''}">
+      <div class="fiche"><div><span class="sur">Matricule</span><b>MND-EMP-004</b></div><div><span class="sur">Téléphone · MoMo</span><b>${p.tel||'·'} · nom vérifié MTN</b></div><div><span class="sur">Entrée dans le Trône</span><b>Compte relié</b></div><div><span class="sur">Commission</span><b>10 % des prestations</b></div><div><span class="sur">Atelier</span><b>Maison MND</b></div><div><span class="sur">Urgence</span><b>À renseigner</b></div></div>
+    </div>`;
+  document.querySelectorAll('.sous-nav button').forEach(b => b.onclick = () => { volet = b.dataset.v; rendu(); });
+  document.querySelectorAll('.gestes button').forEach(b => { if (/prêt/.test(b.textContent) && p.pret) b.onclick = () => { volet = 'pret'; rendu(); }; });
+  document.querySelectorAll('[data-f]').forEach(b => b.onclick = () => { filtreFil = b.dataset.f; rendu(); });
+  document.querySelectorAll('[data-signe]').forEach(b => b.onclick = () => ouvreSignature(p, b.dataset.signe));
+  const r = document.getElementById('retour'); if (window.innerWidth <= 860) { r.style.display = 'inline-block'; r.onclick = () => document.getElementById('deux').classList.remove('ouvert'); }
+}
+function rendu() { liste(); dossier(); }
+rendu();
+
+function vaVue(v) {
+  document.querySelectorAll('.nav [data-vue]').forEach(x => x.classList.toggle('on', x.dataset.vue === v));
+  document.querySelectorAll('.vue').forEach(x => x.classList.toggle('on', x.id === 'vue-' + v));
+}
+document.querySelectorAll('.nav [data-vue]').forEach(b => b.onclick = () => vaVue(b.dataset.vue));
+document.querySelectorAll('[data-ouvre-pret]').forEach(b => b.onclick = () => { cur = b.dataset.ouvrePret; volet = 'pret'; rendu(); vaVue('equipe'); document.getElementById('deux').classList.add('ouvert'); });
+
+const voile = document.getElementById('voile');
+function pad(el) {
+  const c = el.querySelector('canvas'), ctx = c.getContext('2d'); let on = false, vide = true;
+  const taille = () => { const r = el.getBoundingClientRect(); c.width = r.width * 2; c.height = r.height * 2; ctx.setTransform(2,0,0,2,0,0); ctx.lineWidth = 1.8; ctx.lineCap = 'round'; ctx.strokeStyle = '#1E2150'; };
+  const pos = e => { const r = c.getBoundingClientRect(); return [e.clientX - r.left, e.clientY - r.top]; };
+  c.onpointerdown = e => { on = true; vide = false; el.querySelector('span').style.display = 'none'; ctx.beginPath(); ctx.moveTo(...pos(e)); c.setPointerCapture(e.pointerId); etat(); };
+  c.onpointermove = e => { if (on) { ctx.lineTo(...pos(e)); ctx.stroke(); } };
+  c.onpointerup = c.onpointercancel = () => { on = false; };
+  return { taille, efface: () => { ctx.clearRect(0,0,c.width,c.height); vide = true; el.querySelector('span').style.display = ''; }, get vide() { return vide; } };
+}
+const pM = pad(document.getElementById('pad-maison')), pP = pad(document.getElementById('pad-perso'));
+function etat() { const n = [pM, pP].filter(p => !p.vide).length; document.getElementById('sig-etat').textContent = n === 2 ? 'Les deux signatures sont posées. « Garder » range la copie signée au dossier, partagée avec elle.' : n === 1 ? 'Une signature posée, une attendue.' : 'Deux signatures attendues.'; }
+function texteDe(p, titre) {
+  if (/Avenant/.test(titre)) return `<p>Entre la Maison MND et <b>${p.nom}</b>. À compter du 1er décembre 2026, le salaire de base mensuel est porté de 80 000 F à 90 000 F. Les autres clauses du contrat du 12 juin 2026 demeurent.</p>`;
+  if (/Règlement/.test(titre)) return `<p><b>${p.nom}</b> reconnaît avoir reçu et lu le règlement intérieur de la Maison MND et s'engage à le respecter.</p>`;
+  if (/demande de prêt/.test(titre)) return `<p>Je soussignée, <b>${p.nom}</b>, demande à la Maison MND un prêt de <b>150 000 F</b>, remboursable par retenue sur mon salaire à raison de 25 000 F par bulletin, à compter du bulletin de septembre 2026.</p>`;
+  if (/engagement/.test(titre)) return `<p>Entre la Maison MND et <b>${p.nom}</b>.</p><ol>
+    <li>La Maison prête 150 000 F, remis en espèces le 1er octobre 2026, sans intérêt.</li>
+    <li>Le remboursement se fait par retenue de 25 000 F sur chaque bulletin, du bulletin de septembre 2026 au bulletin de février 2027, soit six échéances.</li>
+    <li>Une échéance qui ne peut être retenue est reportée à la fin de l'échéancier. Un remboursement anticipé en espèces est possible à tout moment et raccourcit l'échéancier.</li>
+    <li>En cas de départ avant la fin, le reste dû est retenu sur le solde de tout compte dans la limite du plafond légal ; le surplus demeure dû à la date du départ. <em>(clause à relire)</em></li>
+    <li>La Maison remet un reçu de chaque retenue sur le bulletin, et l'échéancier à jour dans Mon espace.</li></ol>`;
+  return `<p>Entre la Maison MND et <b>${p.nom}</b>, prestataire. Forfait par journée, facture le 10 de chaque mois, réglée dans le toucher du 5.</p>`;
+}
+function ouvreSignature(p, titre) {
+  document.getElementById('sig-doc').textContent = titre.split(' · ')[0].replace(/^L’/, 'L’');
+  document.getElementById('sig-titre').textContent = `Signer à l'écran · ${p.nom}`;
+  document.getElementById('sig-texte').innerHTML = texteDe(p, titre);
+  voile.classList.add('on'); requestAnimationFrame(() => { pM.taille(); pP.taille(); pM.efface(); pP.efface(); etat(); });
+}
+document.getElementById('sig-ferme').onclick = () => voile.classList.remove('on');
+document.getElementById('sig-effacer').onclick = () => { pM.efface(); pP.efface(); etat(); };
+document.getElementById('sig-tablette').onclick = () => { document.getElementById('sig-etat').textContent = 'Tablette tendue : seul le cadre « La personne » accepte l’encre jusqu’au retour.'; document.getElementById('pad-maison').style.opacity = '.45'; setTimeout(() => document.getElementById('pad-maison').style.opacity = '', 4000); };
+document.getElementById('sig-garder').onclick = () => { const n = [pM, pP].filter(p => !p.vide).length; document.getElementById('sig-etat').textContent = n === 2 ? 'Gardé au dossier (maquette : rien n’est écrit).' : 'Il manque une signature. Tu peux garder quand même : le papier reste « Attend sa signature ».'; };
+voile.onclick = e => { if (e.target === voile) voile.classList.remove('on'); };
+</script>
+</body></html>
