@@ -390,9 +390,11 @@ const TRACE = sansCommentaires('src/apps/trone/routes/vente/TraceDuMoyen.tsx');
 const iGarde = CAISSE.indexOf('const verdict = await relisEtJugeLaVente();', CAISSE.indexOf('const checkout = async'));
 const iProuve = CAISSE.indexOf('const m = await prouveLeMtnNote(traceCaisse.momo, idDuReste, gen);');
 const iVeille = CAISSE.indexOf('setVeille(null);', iProuve);
-const iEcrit = CAISSE.indexOf('setInvoices((prev) => [inv, ...prev]);', iProuve);
+/* La pièce neuve s'écrit par remplacement d'identifiant (Portes, V2, 9 décembre 2026 : jamais une jumelle de la pièce émise pour le serveur). */
+const iEcrit = CAISSE.indexOf('setInvoices((prev) => verseSurLaPiece<Invoice>(prev, inv));', iProuve);
 dit('III.19 la Caisse : la famille momo vient du geste ; le reste se prouve APRES la garde de la vente et AVANT d ecrire, pour l identifiant tire d avance', [true, true, true, true],
-  [/const optionDuPay: OptionDuChoix \| null = optionDuMoyenDeLaVente\(pay, \{ tapGo: tapGoChoisi \}\); const famPay = familleDeLaVente\(pay, optionDuPay, methods\);/.test(CAISSE), iGarde > 0 && iProuve > iGarde && iVeille > iProuve && iEcrit > iVeille,
+  /* Un moyen du serveur touché (V2) porte l'option, sans moyen écrit. */
+  [/const optionDuPay: OptionDuChoix \| null = optionServeur \?\? optionDuMoyenDeLaVente\(pay, \{ tapGo: tapGoChoisi \}\); const famPay = familleDeLaVente\(pay, optionDuPay, methods\);/.test(CAISSE), iGarde > 0 && iProuve > iGarde && iVeille > iProuve && iEcrit > iVeille,
     /idDuComptant: idDuReste, \.\.\.\(traceDuReste \? \{ trace: traceDuReste \} : \{\}\),/.test(CAISSE), /const \[idDuReste, setIdDuReste\] = useState\(\(\) => `ip-\$\{uid\(\)\}`\);/.test(CAISSE)]);
 dit('III.20 ... la reservation : le pre-controle sur les pieces ET les autres parts, puis le serveur, pour CETTE piece', [true, true, true],
   [/avantDeReserver\(b, \{ pieces: \[pieceDuPaiement, \.\.\.invoices\], sauf: versementId,/.test(CAISSE), /* La pièce reprise (V3) : la référence se réserve pour elle. */ /reserveLaReference\(\{ ref: issue\.ref, versementId, pieceId: pieceReprise\?\.id \?\? ticketId, lue: issue\.lue, branchId: branch\.id \}\)/.test(CAISSE),
@@ -402,7 +404,7 @@ dit('III.21 ... une part tire son identifiant une fois, et le garde pour une nou
 dit('III.22 ... abandonnee, la vente libere ses references ; une part retiree aussi ; ecrites, plus rien a liberer', [true, true, true],
   [/const quitteLaVente = \(\) => \{ for \(const id of reservees\.current\) void libereLaReference\(id\); reservees\.current\.clear\(\);/.test(CAISSE),
     /if \(reservees\.current\.has\(id\)\) \{ reservees\.current\.delete\(id\); void libereLaReference\(id\); \}/.test(CAISSE),
-    /setInvoices\(\(prev\) => \[inv, \.\.\.prev\]\); reservees\.current\.clear\(\);/.test(CAISSE)]);
+    /setInvoices\(\(prev\) => verseSurLaPiece<Invoice>\(prev, inv\)\); reservees\.current\.clear\(\);/.test(CAISSE)]);
 dit('III.23 ... les deux pastilles : MoMoPay Maison -> MTN MoMo, le compte perso -> MoMo Prive ; la capture remplit la reference', [true, true, true],
   [/onCompte=\{\(c\) => \{ payTouche\.current = true; setPay\(methodeDeLaTuile\(c === 'perso' \? 'momoPrive' : 'momo', methods\)\); \}\}/.test(CAISSE),
     /if \(l\.moyen === 'mtn'\) \{ setRefDeLaCapture\(l\.reference \?\? ''\); setRefusMtn\(null\); \}/.test(CAISSE), /refusServeur=\{refusMtn \?\? undefined\}/.test(CAISSE)]);
@@ -445,11 +447,11 @@ dit('IV.2 le bloc remplace la grille d avant : plus de avecLesMoyensDeLaMaison, 
   [/avecLesMoyensDeLaMaison\(/.test(CAISSE), /onClick=\{\(\) => \{ payTouche\.current = true; setPay\(MND\); \}\}/.test(CAISSE), /Lien WhatsApp/.test(CAISSE), /import \{ LePaiement, type OptionDuPaiement \} from '\.\/LePaiement';/.test(CAISSE)]);
 dit('IV.3 six tuiles par la regle, en trois colonnes sur deux rangees', [true, true],
   [/tuiles=\{tuilesOffertes\(\{ avoirXof: aPayerXof > 0 \? posAvoirBal : 0, enDevise: fxOnEff \}\)\}/.test(CAISSE), /\.trv-paiement__tuiles \{ display: grid; grid-template-columns: repeat\(3, minmax\(0, 1fr\)\);/.test(CSS)]);
-dit('IV.4 la vente : ni ce que le serveur pose (V2), ni FedaPay sous Mobile money ; FedaPay et Tap & Go sous Autres, leur panneau et checkout(mndPay) gardes', [true, true, true, true],
-  [/railsDuServeur: false, sansFedaPay: true,/.test(CAISSE), /const autresDeLaVente = autresDuComptoir\(methods, \{ estDirection, mndOn, tapGoOuvert: mndOn && tapGoOuvert\(reglagesMnd\) \}\);/.test(CAISSE),
+dit('IV.4 la vente : les moyens du serveur pour un rendez-vous sans piece (V2), jamais FedaPay sous Mobile money ; FedaPay et Tap & Go sous Autres, leur panneau et checkout(mndPay) gardes', [true, true, true, true],
+  [/railsDuServeur, sansFedaPay: true,/.test(CAISSE) && CAISSE.includes('const railsDuServeur = !!rituelChoisi && !rituelFige;'), /const autresDeLaVente = autresDuComptoir\(methods, \{ estDirection, mndOn, tapGoOuvert: mndOn && tapGoOuvert\(reglagesMnd\) \}\);/.test(CAISSE),
     /onPayee=\{\(d\) => void checkout\(d\)\}/.test(CAISSE), /moyenDeDepart=\{tapGoChoisi \? 'tapgo' : 'mtn'\}/.test(CAISSE)]);
 dit('IV.4 bis la vente lit la regle du bloc (M02, 1.2) et nomme MoMoPay par son geste ; la fenetre garde la sienne', [true, true, false],
-  [/railsDuServeur: false, sansFedaPay: true, bloc: true,/.test(CAISSE), /const fiche = option === 'kkiapayRecu' \? KKIAPAY_RECU : ficheDuRail\(option as Rail, \{ bloc: true \}\);/.test(CAISSE),
+  [/railsDuServeur, sansFedaPay: true, bloc: true,/.test(CAISSE), /const fiche = option === 'kkiapayRecu' \? KKIAPAY_RECU : ficheDuRail\(option as Rail, \{ bloc: true \}\);/.test(CAISSE),
     /bloc: true/.test(sansCommentaires('src/apps/trone/routes/clients/actions.tsx'))]);
 dit('IV.5 son habitude parmi ce que la vente offre ; un MTN habituel ouvre Mobile money, rien d office (1.2)', [true, true],
   [/\.\.\.autresDeLaVente\.filter\(\(a\) => !a\.panneau\)\.map\(\(a\) => a\.methode\),/.test(CAISSE),
@@ -466,7 +468,7 @@ dit('IV.8 la caisse et la date dites en clair, changees par la direction seule (
   [/\.\.\.\(hasCashbox && peutChangerPos \? \{\s*choix: \(/.test(CAISSE), /peutChanger: estDirection, onChange: \(iso\) => setDateVente\(iso \|\| todayIso\(\)\),/.test(CAISSE),
     /if \(estDirection\) setDateVente\(l\.jour\);/.test(CAISSE), /\{p\.date\.peutChanger \? \(/.test(BLOC)]);
 dit('IV.9 le bouton dit ce que la Maison demande (M06) ; la garde de la vente (L15) reste', [true, true, true],
-  [/: fmtMoney\(boutonXof, currency\)\}/.test(CAISSE), /\|\| quiManque \|\| venteFermee\}/.test(CAISSE), /const verdict = await relisEtJugeLaVente\(\);/.test(CAISSE)]);
+  [/: fmtMoney\(boutonXof, currency\)\}/.test(CAISSE), /\|\| quiManque \|\| venteFermee \|\| verrou\}/.test(CAISSE), /const verdict = await relisEtJugeLaVente\(\);/.test(CAISSE)]);
 dit('IV.10 Offrir les frais du terminal : la direction seule (M10)', true, /const peutOffrirIci = optionDuPay === 'terminal' && !fxOnEff && peutOffrirLesFrais\(estDirection, 'terminal'\);/.test(CAISSE));
 dit('IV.11 une part MTN posee : le champ de la reference repart vide (sa reference est deja prise par elle)', true, /<ChampsDuMtnNote\s+key=\{`momo-\$\{parts\.length\}`\}/.test(CAISSE));
 {
@@ -499,7 +501,7 @@ dit('IV.11 une part MTN posee : le champ de la reference repart vide (sa referen
   const baisse = lAvoirDeLaVente({ soldeXof: 30_000, aPayerXof: 8_000, partsXof: 10_000, saisieStr: '8000' });
   dit('IV.15 le net baisse sous les parts posees : l avoir ne prend rien, la vente le dit et n encaisse pas tant qu une part deborde', [0, 2_000, true, true, true, true],
     [baisse.prisXof, baisse.debordeXof, /const partsDebordent = avoirDeLaVente\.debordeXof > 0;/.test(CAISSE), /if \(!mndPay && partsDebordent\) return;/.test(CAISSE),
-      /* « ticketVide » (V3) : ni ligne, ni rituel figé à régler. */ /\|\| ticketVide \|\| partsDebordent \|\| occupe \|\| devisMissing\.length > 0/.test(CAISSE) && /disabled=\{ticketVide \|\| \(pay !== MND && partsDebordent\)/.test(CAISSE),
+      /* « ticketVide » (V3) : ni ligne, ni rituel figé à régler. Un moyen du serveur touché (V2) mène au panneau, pas au bouton. */ /\|\| ticketVide \|\| partsDebordent \|\| occupe \|\| devisMissing\.length > 0/.test(CAISSE) && /disabled=\{ticketVide \|\| \(pay !== MND && !optionServeur && partsDebordent\)/.test(CAISSE),
       /partsAlerte: PARTS_QUI_DEBORDENT/.test(CAISSE)]);
   dit('IV.16 les parts et l avoir reglent tout : la piece dit le moyen et la caisse de sa premiere part, et le bouton leur somme', [true, true, true],
     [/const partsReglentTout = !mndPay && resteApresParts === 0 && parts\.length > 0;/.test(CAISSE), /: partsReglentTout \? parts\[0\]\.methode : pay;/.test(CAISSE),
@@ -552,10 +554,11 @@ dit('V.3 le statut sur le total de la piece ; le carnet saute les frais ; le rec
   dit('VI.4 ... quitter la vente ou passer au ticket suivant change la generation', true,
     /const ticketSuivant = \(\) => \{ generation\.current \+= 1;/.test(CAISSE) && /const quitteLaVente = \(\) => \{[^]*?ticketSuivant\(\);/.test(CAISSE));
   dit('VI.5 ... pendant Verification, ni Retour, ni Revenir a la caisse, ni Encaisser, ni les tuiles, ni Ajouter', [true, true, true, true, true, true],
-    [/disabled=\{occupe\} onClick=\{\(\) => \{ quitteLaVente\(\); rentre\(\); \}\}/.test(CAISSE) && /disabled=\{occupe\} onClick=\{\(\) => \{ quitteLaVente\(\); setRetour\(null\); \}\}/.test(CAISSE),
-      /\|\| partsDebordent \|\| occupe \|\|/.test(CAISSE) && /\|\| \(pay !== MND && partsDebordent\) \|\| occupe \|\|/.test(CAISSE),
+    /* Une demande MTN ou KkiaPay en vol (V2) retient aussi Retour et Revenir ; le ticket verrouillé éteint les tuiles. */
+    [/disabled=\{occupe \|\| demandeEnVol\} onClick=\{\(\) => \{ quitteLaVente\(\); rentre\(\); \}\}/.test(CAISSE) && /disabled=\{occupe \|\| demandeEnVol\} onClick=\{\(\) => \{ quitteLaVente\(\); setRetour\(null\); \}\}/.test(CAISSE),
+      /\|\| partsDebordent \|\| occupe \|\|/.test(CAISSE) && /\|\| \(pay !== MND && !optionServeur && partsDebordent\) \|\| occupe \|\|/.test(CAISSE),
       /if \(!mndPay && prouveEnCours\) return;/.test(CAISSE) && /if \(!partPossible \|\| occupe \|\| submitting\.current\) return;/.test(CAISSE),
-      /const occupe = prouveEnCours \|\| encaisseEnCours;/.test(CAISSE) && /occupe=\{occupe\}/.test(CAISSE),
+      /const occupe = prouveEnCours \|\| encaisseEnCours;/.test(CAISSE) && /occupe=\{occupe \|\| verrou\}/.test(CAISSE),
       /disabled=\{p\.occupe\} onClick=\{\(\) => p\.onTuile\(t\.id\)\}/.test(BLOC) && /disabled=\{!!o\.grise \|\| !o\.onChoisir \|\| p\.occupe\}/.test(BLOC),
       /disabled=\{!p\.plusieursFois\.peut \|\| p\.plusieursFois\.enCours \|\| p\.occupe\}/.test(BLOC)]);
   dit('VI.6 la vente quittee par la navigation ou l onglet ferme rend ses references, et plus rien ne s ecrit apres', [true, true],

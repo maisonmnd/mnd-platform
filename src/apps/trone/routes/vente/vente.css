@@ -2047,6 +2047,16 @@
 }
 @media (prefers-reduced-motion: reduce) { .trv-paiement__option { transition: none; } }
 
+/* ══ LES MOYENS DU SERVEUR DANS LA VENTE — 9 décembre 2026 (Portes, V2) ═════
+   Le ticket verrouillé après l'émission de sa pièce : les blocs ne se
+   touchent plus, ils s'éteignent sans disparaître ; « Envoyer le lien
+   Régler » sous les moyens (écran G). Fondu, sans rebond. */
+.trv-vente__bloc.is-verrou { pointer-events: none; opacity: .62; transition: opacity .25s ease; }
+.trv-vente__bloc.is-verrou .trv-etape__etat { color: var(--ink-soft); }
+.trv-lien-regler { display: grid; gap: 6px; padding: 10px 12px; border: 1px solid var(--hairline); border-radius: 3px; background: var(--surface-card); justify-items: start; }
+.trv-lien-regler .trv-stk-sous { line-height: 1.5; }
+[data-caisse="moyens-du-serveur"] { display: grid; gap: 8px; }
+
 /* ══ LA FACTURATION — 3 décembre 2026 (maquette K2Joa1e5…) ══════════════════
    La liste à gauche, la pièce ouverte dans un panneau à droite (F06) ; les
    trois chiffres de la période se touchent (F02) ; une ligne « à traiter »

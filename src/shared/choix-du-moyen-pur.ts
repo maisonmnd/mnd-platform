@@ -30,11 +30,17 @@
    JUSTE APRÈS « Payer par MTN », mais il n'est JAMAIS proposé d'office,
    même quand tout le reste se tait : c'est l'équipe qui dit que l'argent
    est là, jamais la règle. Un numéro Moov ou Celtiis : KkiaPay en tête, et
-   « Payer par MTN » se GRISE, avec sa raison. Dans la vente de la Caisse
-   (`railsDuServeur` faux), les moyens que le serveur pose sur la pièce d'un
-   rendez-vous (Payer par MTN, KkiaPay au Trône, le QR) n'y sont pas encore
-   (lot V2), et FedaPay et Tap & Go vivent sous « Autres », en attente de sa
-   décision D3 (`sansFedaPay`).
+   « Payer par MTN » se GRISE, avec sa raison. Dans la vente de la Caisse,
+   FedaPay et Tap & Go vivent sous « Autres », en attente de sa décision D3
+   (`sansFedaPay`).
+   LES MOYENS DU SERVEUR DANS LA VENTE — 9 décembre 2026 (les Portes du
+   paiement, V2, écran C). Payer par MTN, KkiaPay au Trône et le QR de son
+   rendez-vous entrent dans la vente d'un rendez-vous qui n'a pas encore sa
+   pièce : la vente émet la pièce du ticket, le serveur règle son reste.
+   Sans rendez-vous, ils restent masqués (`railsDuServeur` faux, « sans
+   rendez-vous ») ; quand le ticket n'égale pas le rituel (la Gamme, une
+   remise, un code, une part, l'avoir : `peutDemanderAuServeur`), ils se
+   GRISENT avec la raison (`serveurGrise`), comme hors ligne (`horsLigne`).
    LA FENÊTRE « ENCAISSER LE RITUEL » GARDE SA RÈGLE (contre-relecture du
    3 décembre 2026) : elle ne demande encore ni référence ni mot. Son
    « MTN MoMoPay » garde son nom, son code 909099 et sa place (en dernier,
@@ -162,7 +168,8 @@ export function ordreDuComptoir(voie: Voie, telephone?: string | null, o: { sans
 }
 
 /** Les moyens que le serveur pose lui-même sur la pièce d'un rendez-vous :
-    ils n'entrent pas encore dans la vente de la Caisse (lot V2). */
+    dans la vente de la Caisse depuis le lot V2 (9 décembre 2026), pour un
+    rendez-vous seulement. */
 export const RAILS_DU_SERVEUR: readonly Rail[] = ['mtn', 'kkiapay', 'qrKkiapay'];
 /** Pourquoi Payer par MTN se grise pour un numéro Moov ou Celtiis (M02). */
 export const PAS_CHEZ_MTN = 'son numéro n’est pas chez MTN';
@@ -258,10 +265,19 @@ export type ContexteDuChoix = {
       Paiements › Les frais des moyens de paiement). Absents : ceux d'avant. */
   taux?: { mtnAjoutePct?: number; kkiapayCartePct?: number; kkiapayMobilePct?: number };
   /** LES MOYENS QUE LE SERVEUR POSE (3 décembre 2026) : Payer par MTN, KkiaPay
-      au Trône et le QR de son rendez-vous. Faux dans la vente de la Caisse,
-      qui ne les porte pas encore (lot V2) : ils n'y paraissent pas. Absent :
-      oui (la fenêtre « Encaisser le rituel »). */
+      au Trône et le QR de son rendez-vous. Faux : ils ne paraissent pas (la
+      vente SANS rendez-vous, depuis le lot V2 du 9 décembre 2026 : une vente
+      au comptoir, une échéance, une carte, un avoir n'ont pas de pièce de
+      rendez-vous à régler). Absent : oui (la fenêtre « Encaisser le rituel »,
+      la vente d'un rendez-vous). */
   railsDuServeur?: boolean;
+  /** LES MOYENS DU SERVEUR GRISÉS, AVEC LEUR RAISON (V2, critique 2.2) : la
+      vente a un rendez-vous, mais le ticket ne l'égale pas (la Gamme, une
+      remise, un code, une part, l'avoir : `peutDemanderAuServeur`). Ils se
+      montrent grisés, la raison à côté, sans compter pour une panne. */
+  serveurGrise?: string;
+  /** Le poste n'a pas de réseau : les moyens du serveur se grisent (`HORS_LIGNE`). */
+  horsLigne?: boolean;
   /** FedaPay et Tap & Go hors de la voie mobile (la vente de la Caisse, D3). */
   sansFedaPay?: boolean;
   /** LE BLOC « LE PAIEMENT » DE LA VENTE (P6, M02) : l'ordre de M02, Payer
@@ -290,6 +306,12 @@ export type LeChoix = {
 /** POURQUOI UN MOYEN N'EST PAS PROPOSÉ ; '' : il l'est. */
 export function horsDuRail(r: Rail, c: ContexteDuChoix): string {
   const fiche = RAILS[r];
+  /* LES MOYENS DU SERVEUR, DANS LA VENTE (V2) : hors ligne, ou un ticket qui
+     n'égale pas le rituel, les grisent avec leur raison, avant toute autre. */
+  if (RAILS_DU_SERVEUR.includes(r)) {
+    if (c.horsLigne) return HORS_LIGNE;
+    if (c.serveurGrise) return c.serveurGrise;
+  }
   if (r === 'mtn') {
     const m = msisdnDe(c.telephone ?? '');
     if (c.bloc && m && !estUnNumeroMtn(m)) return PAS_CHEZ_MTN;
@@ -343,8 +365,13 @@ export function leChoixDuMoyen(c: ContexteDuChoix): LeChoix {
     .filter((rail) => !(sansServeur && RAILS_DU_SERVEUR.includes(rail)))
     .map((rail) => {
       const hors = horsDuRail(rail, c);
-      return !hors ? { rail } : hors === PAS_CHEZ_MTN ? { rail, hors, grise: true } : { rail, hors };
+      /* Grisé, jamais une panne : MTN pour un numéro Moov (M02) ; les moyens du
+         serveur quand le ticket n'égale pas le rituel, ou hors ligne (V2). */
+      const griseServeur = RAILS_DU_SERVEUR.includes(rail) && !!hors && (hors === c.serveurGrise || (!!c.horsLigne && hors === HORS_LIGNE));
+      return !hors ? { rail } : hors === PAS_CHEZ_MTN || griseServeur ? { rail, hors, grise: true } : { rail, hors };
     });
+  /* Tous les moyens du serveur de la voie sont grisés par la raison du ticket (V2). */
+  const serveurGrise = !!c.serveurGrise && ordre.some((l) => RAILS_DU_SERVEUR.includes(l.rail)) && ordre.filter((l) => RAILS_DU_SERVEUR.includes(l.rail)).every((l) => l.grise && l.hors === c.serveurGrise);
   const libres = ordre.filter((l) => !l.hors);
   const m = msisdnDe(c.telephone ?? '');
   const horsMtn = !!m && !estUnNumeroMtn(m);
@@ -385,6 +412,9 @@ export function leChoixDuMoyen(c: ContexteDuChoix): LeChoix {
           : 'Aucun moyen ne répond pour ce cas : encaissez en espèces, ou par un autre moyen.')
         : sansServeur && noteLibre
           ? `Le Trône ne choisit rien d’office ici : touchez « ${NOM_DU_MTN_NOTE} » quand l’argent est arrivé par MTN, sa référence ou un mot à l’appui.`
+          : serveurGrise
+            /* V2 : le ticket n'égale pas le rituel, la raison se dit une fois, au-dessus des moyens grisés. */
+            ? `Payer par MTN et KkiaPay ne se proposent pas : ${c.serveurGrise}.${noteLibre ? ` Touchez « ${NOM_DU_MTN_NOTE} » si l’argent est arrivé par MTN ; sinon, les espèces ou un autre moyen.` : ''}`
           : horsMtn && noteLibre
             ? `Aucun moyen ne se confirme seul pour l’instant, et son numéro n’est pas chez MTN : « ${NOM_DU_MTN_NOTE} » seulement si elle a payé depuis un numéro MTN ; sinon, encaissez autrement.`
             : noteLibre

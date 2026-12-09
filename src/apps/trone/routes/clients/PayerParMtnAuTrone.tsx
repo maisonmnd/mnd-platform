@@ -67,15 +67,19 @@ const numeroDeDepart = (tel: string | undefined): string => {
     ni l'autre. */
 const PANNES_MTN = new Set(['indisponible', SANS_SERVEUR]);
 
-export function PayerParMtnAuTrone({ rdvId, telephone, resteXof, pourboireXof, currency, emetLaPiece, onRegle, onOccupe, onPanne, onFerme, onReussite }: {
+export function PayerParMtnAuTrone({ rdvId, telephone, resteXof, pourboireXof, currency, emetLaPiece, onRegle, onOccupe, onPanne, onFerme, onReussite, libelleDuBouton }: {
   rdvId: string;
   telephone?: string;
   resteXof: number;
   pourboireXof: number;
   currency: string;
-  /** Émet la pièce du rendez-vous si elle manque ; faux quand elle ne peut pas naître. */
-  emetLaPiece: () => { ok: boolean; erreur?: string };
+  /** Émet la pièce du rendez-vous si elle manque ; faux quand elle ne peut pas
+      naître. La vente de la Caisse (V2) relit d'abord le serveur : elle
+      répond en promesse. */
+  emetLaPiece: () => { ok: boolean; erreur?: string } | Promise<{ ok: boolean; erreur?: string }>;
   onRegle: () => void;
+  /** Ce que dit le bouton qui envoie (la vente : « Encaisser 25 400 F », M06). */
+  libelleDuBouton?: string;
   /** Une demande est partie (ou part) : on ne bascule plus. */
   onOccupe?: (occupe: boolean) => void;
   onPanne?: () => void;
@@ -117,9 +121,10 @@ export function PayerParMtnAuTrone({ rdvId, telephone, resteXof, pourboireXof, c
 
   const envoie = async () => {
     if (!lu) { setEtat({ k: 'erreur', dit: ERREURS.numero }); return; }
-    const p = emetLaPiece();
-    if (!p.ok) { setEtat({ k: 'erreur', dit: `La facture ne peut pas être émise : ${p.erreur ?? 'raison inconnue'}.` }); return; }
     setEtat({ k: 'piece' });
+    const p = await emetLaPiece();
+    if (!vivant.current) return;
+    if (!p.ok) { setEtat({ k: 'erreur', dit: `La facture ne peut pas être émise : ${p.erreur ?? 'raison inconnue'}.` }); return; }
     /* LA PIÈCE MONTE AU SERVEUR PAR LA SYNCHRO : on redemande tant qu'elle
        n'y est pas, quelques secondes au plus. */
     for (let i = 0; i < ESSAIS_PIECE && vivant.current; i++) {
@@ -190,7 +195,7 @@ export function PayerParMtnAuTrone({ rdvId, telephone, resteXof, pourboireXof, c
         <div style={{ display: 'flex', gap: 8, alignItems: 'center', flexWrap: 'wrap' }}>
           <Input value={numero} onChange={(e) => setNumero(e.target.value)} inputMode="tel" placeholder="Son numéro MTN, 01 …" aria-label="Numéro MTN de la cliente" style={{ maxWidth: 200 }} />
           <Button variant="copper" disabled={occupe || !lu} onClick={() => { void envoie(); }}>
-            {etat.k === 'pret' ? 'Envoyer la demande MTN' : 'Renvoyer la demande'}
+            {etat.k === 'pret' ? (libelleDuBouton ?? 'Envoyer la demande MTN') : 'Renvoyer la demande'}
           </Button>
         </div>
       )}

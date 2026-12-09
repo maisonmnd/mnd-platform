@@ -87,7 +87,8 @@ const BRANCHEMENTS = [
     const iRelit = k.indexOf('const verdict = await relisEtJugeLaVente();');
     const iFerme = k.indexOf('if (verdict && laVenteEstFermee(verdict)) { setVerdictRelu(verdict); return; }');
     const iCaisse = k.indexOf('poseLaCaisse(prev, caisseANaitre)');
-    const iPiece = k.indexOf('setInvoices((prev) => [inv, ...prev]);');
+    /* La pièce neuve s'écrit par remplacement d'identifiant (Portes, V2, 9 décembre 2026 : jamais une jumelle de la pièce émise pour le serveur). */
+    const iPiece = k.indexOf('setInvoices((prev) => verseSurLaPiece<Invoice>(prev, inv));');
     const iRdv = k.indexOf('appointmentsStore.set(', iPiece);
     /* LA PIÈCE REPRISE (Portes, V3, 3 décembre 2026) : la même garde avant
        elle ; la pièce relue, remplacée par son identifiant, puis le rendez-vous. */
@@ -114,9 +115,10 @@ const BRANCHEMENTS = [
   }],
   ['W6 la vente fermée ferme les deux boutons (la barre du ticket et celle du pouce)', (l) => {
     const c = sansCommentaires(l(CAISSE));
-    return /\|\| \(resteApresParts > 0 && !traceDuMoyenOk\) \|\| quiManque \|\| venteFermee\}/.test(c)
-      && /\|\| \(pay !== MND && quiManque\) \|\| \(pay !== MND && venteFermee\)\}/.test(c)
-      && /title=\{venteFermee \? 'Un règlement est arrivé pendant la vente'/.test(c);
+    /* Le ticket verrouillé par une pièce émise pour le serveur ferme aussi les deux boutons (Portes, V2). */
+    return /\|\| \(resteApresParts > 0 && !traceDuMoyenOk\) \|\| quiManque \|\| venteFermee \|\| verrou\}/.test(c)
+      && /\|\| \(pay !== MND && !optionServeur && quiManque\) \|\| \(pay !== MND && !optionServeur && venteFermee\) \|\| \(!optionServeur && verrou\)\}/.test(c)
+      && /title=\{verrou \? 'Le ticket est verrouillé : sa pièce est émise pour le serveur' : venteFermee \? 'Un règlement est arrivé pendant la vente'/.test(c);
   }],
   ['W7 le bandeau dit l heure, et rouvre la vente par la règle de l adresse', (l) => {
     const c = sansCommentaires(l(CAISSE));
@@ -133,7 +135,7 @@ const BRANCHEMENTS = [
   ['W14 … FedaPay confirme une demande partie avant la fermeture : la vente s écrit (l argent est pris), et « Encaissé » dit le double règlement', (l) => {
     const k = checkoutDe(sansCommentaires(l(CAISSE)));
     const iAvis = k.indexOf('if (mndPay && venteFermee) avisDeLaGarde = ditLeDoubleReglement(verdictDeLaVente) ?? undefined;');
-    return iAvis > 0 && iAvis < k.indexOf('setInvoices((prev) => [inv, ...prev]);')
+    return iAvis > 0 && iAvis < k.indexOf('setInvoices((prev) => verseSurLaPiece<Invoice>(prev, inv));')
       && /if \(!mndPay && apptToSettle && veille\?\.rdvId === apptToSettle\) \{/.test(k);
   }],
   ['W13 … le panneau ne demande rien quand la vente est fermée, et attend la relecture avant de demander', (l) => {
@@ -259,8 +261,8 @@ const PANNES = [
   ['la trace en ligne part avec le versement', MIG, "  v_data := v_data || jsonb_build_object('payments', v_payes);", "  v_data := v_data || jsonb_build_object('payments', v_payes, 'reglementsEnLigne', '[]'::jsonb);", ['h:pglite']],
   ['le motif garde ses blancs', MIG, "  v_raison  text := left(btrim(coalesce(p_raison, '')), 500);", "  v_raison  text := left(coalesce(p_raison, ''), 500);", ['h:pglite']],
   /* Les branchements. */
-  ['le bouton du ticket ne se ferme pas', CAISSE, '|| quiManque || venteFermee}', '|| quiManque}', ['b']],
-  ['la barre du pouce ne se ferme pas', CAISSE, '|| (pay !== MND && quiManque) || (pay !== MND && venteFermee)}', '|| (pay !== MND && quiManque)}', ['b']],
+  ['le bouton du ticket ne se ferme pas', CAISSE, '|| quiManque || venteFermee || verrou}', '|| quiManque || verrou}', ['b']],
+  ['la barre du pouce ne se ferme pas', CAISSE, '|| (pay !== MND && !optionServeur && quiManque) || (pay !== MND && !optionServeur && venteFermee) || (!optionServeur && verrou)}', '|| (pay !== MND && !optionServeur && quiManque) || (!optionServeur && verrou)}', ['b']],
   ['pas de relecture avant d ecrire', CAISSE, 'const relue = await relisLaVente<Appointment, Invoice>(apptToSettle);', "const relue = { lu: false as const, pourquoi: 'hors-ligne' as const };", ['b']],
   ['la relecture ne ferme rien', CAISSE, 'if (verdict && laVenteEstFermee(verdict)) { setVerdictRelu(verdict); return; }', 'if (verdict && laVenteEstFermee(verdict)) { setVerdictRelu(verdict); }', ['b']],
   ['la caisse nait avant la garde', CAISSE, '    if (submitting.current) return;\n    submitting.current = true;', '    if (submitting.current) return;\n    if (caisseANaitre && !mndPay && pay) cashboxesStore.set((prev) => poseLaCaisse(prev, caisseANaitre));\n    submitting.current = true;', ['b']],

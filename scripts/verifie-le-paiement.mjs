@@ -57,7 +57,7 @@ const PANNES = [
   ['le compte perso tombe dans MoMoPay', PUR, "    case 'momopay': return de(o.compte === 'perso' ? 'momoPrive' : 'momo');", "    case 'momopay': return de('momo');"],
   ['la vente propose Elle l a deja envoye', CHOIX, "(bloc ? l.rail !== 'momopay' :", '(bloc ? true :'],
   /* Contre-relecture du 3 décembre 2026 : la fenêtre garde sa règle, la vente lit celle du bloc. */
-  ['la vente lit la regle de la fenetre', CAISSE, 'railsDuServeur: false, sansFedaPay: true, bloc: true,', 'railsDuServeur: false, sansFedaPay: true,'],
+  ['la vente lit la regle de la fenetre', CAISSE, 'railsDuServeur, sansFedaPay: true, bloc: true,', 'railsDuServeur, sansFedaPay: true,'],
   ['la vente nomme MoMoPay comme la fenetre', CAISSE, 'ficheDuRail(option as Rail, { bloc: true })', 'ficheDuRail(option as Rail)'],
   ['la fenetre prend la regle du bloc', CHOIX, '  const bloc = c.bloc === true;', '  const bloc = true;'],
   ['la vente porte ce que le serveur pose', CHOIX, '    .filter((rail) => !(sansServeur && RAILS_DU_SERVEUR.includes(rail)))', '    .filter(() => true)'],
@@ -94,7 +94,8 @@ const PANNES = [
   ['la caisse se change par toute l equipe', CAISSE, '...(hasCashbox && peutChangerPos ? {', '...(hasCashbox ? {'],
   ['un MTN habituel choisi d office', CAISSE, "    if (!habituel || tuileHabituelle === 'mobile') { setPay('');", "    if (!habituel) { setPay('');"],
   ['KkiaPay deja recu sans sa trace', PUR, "  if (methode === methodeDeLaTuile('kkiapay', methods)) return 'kkiapay';\n", ''],
-  ['la vente porte Payer par MTN', CAISSE, 'railsDuServeur: false, sansFedaPay: true,', 'sansFedaPay: true,'],
+  /* V2 (9 décembre 2026) : les moyens du serveur entrent pour un rendez-vous sans pièce ; jamais sans rendez-vous. */
+  ['la vente porte Payer par MTN sans rendez-vous', CAISSE, 'const railsDuServeur = !!rituelChoisi && !rituelFige;', 'const railsDuServeur = true;'],
   ['le bouton sans les frais du terminal', CAISSE, ': fmtMoney(boutonXof, currency)}', ': fmtMoney(resteApresParts, currency)}'],
   ['l equipe offre les frais du terminal', CAISSE, "&& peutOffrirLesFrais(estDirection, 'terminal');", '&& true;'],
   ['le paiement passe avant la Gamme', CAISSE, '<TempsDeLaCaisse titre="La Gamme"', '<TempsDeLaCaisse titre="La Gamme bis"'],

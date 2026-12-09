@@ -593,8 +593,9 @@ console.log('\nIII. Le cablage');
       /const pieceRelue = lue\.pieceRelue;\s*const pieceAChange = lue\.aChange;/.test(branche)]);
   dit('... FedaPay ne demande pas pour une piece qui a change ; le refus ferme les trois boutons', [true, true, true, true],
     [/const lue = relisLaPiece\(\);\s*if \(lue\.aChange\) \{ setAvisDeLaReprise\(ditLaPieceChangee\(rituelFige\?\.piece, lue\.pieceRelue\)\); return false; \}/.test(c),
-      c.includes('|| horsGamme.length > 0 || !!avisDeLaReprise || (resteApresParts > 0 && !traceDuMoyenOk) || quiManque || venteFermee}'),
-      c.includes('|| (pay !== MND && (horsGamme.length > 0 || !!avisDeLaReprise)) ||'),
+      /* Le ticket verrouillé par une pièce émise pour le serveur ferme aussi les boutons (Portes, V2, 9 décembre 2026). */
+      c.includes('|| horsGamme.length > 0 || !!avisDeLaReprise || (resteApresParts > 0 && !traceDuMoyenOk) || quiManque || venteFermee || verrou}'),
+      c.includes('|| (pay !== MND && !optionServeur && (horsGamme.length > 0 || !!avisDeLaReprise)) ||'),
       c.includes('disabled={occupe || quiManque || venteFermee || horsCarnet > 0 || horsGamme.length > 0 || !!avisDeLaReprise || partsDebordent || devisMissing.length > 0}')]);
   dit('la piece nee pendant la vente : les prestations posees par le rituel quittent le ticket, et l ecran le dit', true,
     /const aRetirer = new Set\(posesParRituel\.current\.filter\(\(k\) => !k\.startsWith\('p:'\)\)\);\s*if \(aRetirer\.size === 0\) return;\s*setCart\(\(c\) => Object\.fromEntries\(Object\.entries\(c\)\.filter\(\(\[k\]\) => !aRetirer\.has\(k\)\)\)\);[\s\S]{0,200}setAvisDeLaPieceNee\(/.test(c)

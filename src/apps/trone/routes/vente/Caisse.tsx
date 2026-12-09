@@ -35,7 +35,7 @@ import { codeNormalise, estAPlaces, gesteSansRemise, offreDuCode, offreDuCodePas
 import { useAuth } from '../../../../shared/auth';
 import { useEstDirection } from '../_vie';
 import { useVoitLesPourboiresDeLEquipe } from '../equipe/MesPourboires';
-import { maisonNom, maisonRaisonDuPdfAu } from '../../../../shared/identite';
+import { maisonNom, maisonRaisonDuPdfAu, signeLeMessage } from '../../../../shared/identite';
 import { uid } from '../../../../shared/store';
 import { graveLesLignesReglees, ligneNetteXof } from '../../../../shared/gamme';
 import { plafondDeRemiseXof, tauxPermis } from '../../../../shared/pricing';
@@ -74,7 +74,7 @@ import { caisseProposee, caissesAuChoix, deviseDuMoyen, familleDuMoyen, peutChan
 import { identiteCourante } from '../../../../shared/journal';
 import { DeposerUneCapture } from './DeposerUneCapture';
 import { methodeDuMoyenLu } from '../../../../shared/ia-capture-pur';
-import { addTipPartage, PART_POURBOIRE_DEFAUT } from '../../../../shared/tips';
+import { addTipPartage, PART_POURBOIRE_DEFAUT, tipsStore } from '../../../../shared/tips';
 import {
   CAISSE_MND_PAY, MOYEN_ZELLE, estLaCaisseFedaPay, moyenDeLaPiece, resteDuTicket, tapGoOuvert, versementDeLaDemande, versementsDesParts,
   type DemandeMndPay, type ReglementDuTicket,
@@ -91,6 +91,18 @@ import { pieceDuRendezVous } from './journee-de-caisse-pur';
 import { invoiceResteXof } from '../../../../shared/finance-pur';
 import { ceQueVoitLaGarde, ditLaVente, ditLeDoubleReglement, jugeLaVente, laVenteEstFermee, lesVersementsVus, LIBRE, type VerdictDeLaVente } from '../../../../shared/deja-reglee-pur';
 import { relisLaVente } from '../../../../shared/deja-reglee';
+/* LES MOYENS DU SERVEUR DANS LA VENTE (les Portes du paiement, V2, 9 décembre 2026). */
+import { ditLeVerrou, lArgentArrive, peutDemanderAuServeur, pieceARegler, pourboireAPartager, versementsConnus } from './caisse/la-piece-a-regler-pur';
+import { PayerParMtnAuTrone } from '../clients/PayerParMtnAuTrone';
+import { PayerParKkiapayAuTrone, QrDuReglementEnLigne } from '../clients/KkiapayAuTrone';
+import { signaleMtnFerme, signaleUnePanne, signaleUneReussite } from '../clients/sante-des-moyens';
+import { adresseDuLien, noteLEnvoiDuLien, poseLeLienDeReglement } from '../../../../shared/regler-la-seance';
+import { CAISSE_EN_LIGNE as CAISSE_KKIAPAY, heureDeCotonou } from '../../../../shared/regler-la-seance-pur';
+import { CAISSE_MTN_COLLECTION } from '../../../../shared/collecte-mtn-pur';
+import { motDuLienRegler } from '../../../../shared/regler-par-fedapay-pur';
+import { cheminDeLaConversation } from '../../../../shared/conversations';
+import { appelDe } from '../../../../shared/civilite';
+import { noteLaProposition } from '../../../../shared/la-gamme-au-bon-moment-pur';
 
 /** L'heure du comptoir (HH:MM) : chaque versement écrit ici la porte, pour
     que la garde d'un autre poste puisse dire « Réglée à HH:MM » (P5, L15). */
@@ -120,17 +132,19 @@ const todayIso = () => {
     désormais visibles ENSEMBLE : presque un ticket sur deux porte une remise,
     elle se voit sans rien déplier. Le bloc garde son titre et son état ; son
     résumé et sa bascule ne servent plus (les appelants les passent encore). */
-function TempsDeLaCaisse({ titre, etat, fait, ancre, children }: {
+function TempsDeLaCaisse({ titre, etat, fait, ancre, verrou, children }: {
   titre: string; resume: string; etat: string; fait: boolean; ouvert: boolean; onBascule: () => void;
   /** Le bloc où « Suivant » mène (3 décembre 2026). */
   ancre?: string;
+  /** LE TICKET VERROUILLÉ (V2) : sa pièce est émise pour le serveur, le bloc ne se touche plus. */
+  verrou?: boolean;
   children: React.ReactNode;
 }) {
   return (
-    <section className="trv-stk-bloc trv-vente__bloc" id={ancre}>
+    <section className={`trv-stk-bloc trv-vente__bloc ${verrou ? 'is-verrou' : ''}`} id={ancre} aria-disabled={verrou || undefined}>
       <div className="trv-vente__titre">
         <span className="trv-stk-bloc__t">{titre}</span>
-        <span className={`trv-etape__etat ${fait ? 'is-ok' : ''}`}>{etat}</span>
+        <span className={`trv-etape__etat ${fait ? 'is-ok' : ''}`}>{verrou ? 'verrouillé' : etat}</span>
       </div>
       <div className="trv-vente__corps">{children}</div>
     </section>
@@ -386,6 +400,24 @@ export default function Caisse() {
   /* Encaisser attend le serveur : la vente ne se quitte ni ne se touche. */
   const [encaisseEnCours, setEncaisseEnCours] = useState(false);
   const occupe = prouveEnCours || encaisseEnCours;
+  /* ══ LES MOYENS DU SERVEUR DANS LA VENTE — 9 décembre 2026 (Portes, V2) ══
+     Écrans C et G de la maquette RL9nsdpE…, plan V2 et sa critique (2.1 à
+     2.5). Payer par MTN, KkiaPay au Trône, le QR de son rendez-vous et
+     « Envoyer le lien Régler », pour un rendez-vous qui n'a pas encore sa
+     pièce. Le serveur règle le reste d'une pièce : AVANT toute demande, la
+     vente émet la pièce du ticket (`pieceARegler`, id = ticketId, les
+     versements déjà reçus dessus), et le ticket se VERROUILLE (plus de
+     ligne, de remise, de code, de pourboire : une demande en vol qui verrait
+     son reste changer finirait « à rapprocher »). La vente se ferme seule
+     quand l'argent arrive sur la pièce (`lArgentArrive`), ou quand le
+     panneau le dit (« Fermer »). Rien de « payé » ne s'écrit ici : c'est le
+     serveur qui pose l'argent (A6, une seule porte). */
+  const [optionServeur, setOptionServeur] = useState<'mtn' | 'kkiapay' | 'qrKkiapay' | null>(null);
+  const [pieceEmise, setPieceEmise] = useState<{ id: string; numero: string; rdvId: string; connus: string[]; pourboireXof: number; moyen: 'mtn' | 'kkiapay' | 'qrKkiapay' | 'lien' } | null>(null);
+  /* Une demande part, ou attend sa réponse (le panneau le dit par `onOccupe`). */
+  const [demandeEnVol, setDemandeEnVol] = useState(false);
+  /** Le ticket est verrouillé : sa pièce est émise pour le serveur. */
+  const verrou = !!pieceEmise;
   /* LA VENTE QUITTÉE SANS « RETOUR » : un changement de page, un onglet
      fermé rendent aussi ses références MTN réservées et jamais écrites (le
      serveur ne les rendrait qu'à la même personne, sur la même pièce, après
@@ -642,6 +674,8 @@ export default function Caisse() {
     setCollapsed((prev) => { const n = new Set(prev); if (n.has(key)) n.delete(key); else n.add(key); return n; });
 
   const add = (key: string) => {
+    /* LE TICKET VERROUILLÉ (V2) : sa pièce est émise pour le serveur. */
+    if (verrou) return;
     /* SUR UN RITUEL FIGÉ, LA GAMME SEULE (relecture du 3 décembre 2026, V3) :
        ses prestations sont sur sa pièce ; une prestation de plus se vend à
        part (`horsGammeSurLaReprise`). L'écran grise ces gestes et le dit. */
@@ -652,6 +686,7 @@ export default function Caisse() {
   };
   const dec = (key: string) =>
     setCart((c) => {
+      if (verrou) return c;
       const cur = c[key];
       if (!cur) return c;
       if (cur.qty <= 1) {
@@ -669,7 +704,7 @@ export default function Caisse() {
   const clairDe = (key: string): string => (key.startsWith('s:') ? enClairDe(svcById.get(key.slice(2))) : '');
   const ligneSansRemise = (key: string): boolean => key.startsWith('s:') && gesteSansRemise(svcById.get(key.slice(2)));
   const setLineDisc = (key: string, pct: number) =>
-    setCart((c) => (c[key] && !ligneSansRemise(key) ? { ...c, [key]: { ...c[key], disc: c[key].disc === pct ? 0 : pct } } : c));
+    setCart((c) => (c[key] && !ligneSansRemise(key) && !verrou ? { ...c, [key]: { ...c[key], disc: c[key].disc === pct ? 0 : pct } } : c));
 
   const lines = Object.entries(cart)
     .filter(([k]) => flat[k])
@@ -1174,6 +1209,10 @@ export default function Caisse() {
     setAvisDeLaDate(null);
     setAvisDeLaReprise(null);
     setAvisDeLaPieceNee(null);
+    /* Les moyens du serveur (V2) : rien ne reste de la vente d'avant. */
+    setOptionServeur(null);
+    setPieceEmise(null);
+    setDemandeEnVol(false);
     setDonneStr('');
     setRecuHint(null);
     setWaHint(null);
@@ -1194,6 +1233,10 @@ export default function Caisse() {
     setRefDeLaCapture('');
     setRefusMtn(null);
     setMessageMtn(null);
+    /* UNE PIÈCE ÉMISE POUR LE SERVEUR (V2) reste « à régler » sous son
+       identifiant : la vente suivante en réserve un autre, et la vente
+       rouverte sur ce rendez-vous REPREND sa pièce (V3), jamais une jumelle. */
+    if (pieceEmise) setTicketId(`inv-${uid()}`);
     ticketSuivant();
     setCart({});
     setTraceCaisse({});
@@ -1346,7 +1389,9 @@ export default function Caisse() {
   /* LA TRACE (maquette « Chèque et carte ») : un chèque ou une carte ne
      s'encaisse pas sans elle, ni en part ni pour le reste. */
   /** L'option que le moyen écrit porte (le compte MTN se lit sur le moyen). */
-  const optionDuPay: OptionDuChoix | null = optionDuMoyenDeLaVente(pay, { tapGo: tapGoChoisi });
+  /* Un moyen du serveur touché (V2) : il n'écrit aucun moyen (`pay` reste
+     vide, rien ne s'encaisse d'un bouton), l'option le porte. */
+  const optionDuPay: OptionDuChoix | null = optionServeur ?? optionDuMoyenDeLaVente(pay, { tapGo: tapGoChoisi });
   /* « Elle l'a déjà envoyé » (P6) : la famille « momo » se tire de l'OPTION
      touchée (l'un ou l'autre compte MTN de la Maison), jamais du texte du
      moyen, et quelle que soit SA liste des Paramètres (contre-relecture du
@@ -1480,16 +1525,36 @@ export default function Caisse() {
     setPay(m);
     setTuileVue(t);
     setTapGoChoisi(false);
+    setOptionServeur(null);
     const d = deviseDuMoyen(m);
     if (d) setFxRate(String(rateToXof(d) || ''));
   };
   const reglagesDesFrais = { frais: settings.frais, mndPay: reglagesMnd };
   const tauxDesPhrases = tauxDuChoix(settings.frais);
-  /** Le choix de la règle pour une voie, dans la vente : ni Payer par MTN, ni
-      KkiaPay au Trône, ni le QR (lot V2), FedaPay sous Autres (D3). */
+  /* ══ LE TICKET ÉGALE-T-IL LE RITUEL ? (V2, critique 2.2) ═════════════════
+     Les moyens du serveur (Payer par MTN, KkiaPay, le QR, le lien Régler) ne
+     s'offrent que pour un rendez-vous SANS pièce encore, et seulement si le
+     ticket est le rituel : aucune Gamme, aucune remise, aucun code, aucune
+     part, aucun avoir, ses prestations, son dû. Sinon la raison se dit, et
+     les moyens se grisent (M02 : griser, pas cacher) ; sans rendez-vous, ils
+     sont masqués. */
+  const horsLigneIci = typeof navigator !== 'undefined' && navigator.onLine === false;
+  const verdictServeur = peutDemanderAuServeur({
+    rendezVous: !!rituelChoisi, pieceReprise: !!rituelFige, horsLigne: horsLigneIci, enDevise: fxOnEff,
+    lignes: lines.map((l) => ({ kind: l.kind, key: l.key, qty: l.qty, discEff: l.discEff })),
+    serviceIdsDuRituel: rituelChoisi?.serviceIds ?? [],
+    remisePct: ticket.remisePct, remiseXof: ticket.remiseXof, promoXof, nbParts: parts.length, avoirXof: posAvoir,
+    aPayerXof: ticket.aPayerXof, duDuRituelXof: rituelLu ? apptDueXof(rituelLu, svcById) : 0,
+  });
+  /* Masqués sans rendez-vous, ou sur une pièce reprise (V3 : pas dans ce lot) ; grisés avec leur raison sinon. */
+  const railsDuServeur = !!rituelChoisi && !rituelFige;
+  const serveurGrise: string | undefined = railsDuServeur && !verdictServeur.ok ? verdictServeur.raison : undefined;
+  /** Le choix de la règle pour une voie, dans la vente : les moyens du
+      serveur pour un rendez-vous sans pièce (V2), FedaPay sous Autres (D3). */
   const choixDeLaVente = (voie: Voie, aLaMain?: Rail) => leChoixDuMoyen({
     voie, telephone: posClient?.phone, montantXof: resteApresParts, sante: { mtn: { ouvert: true, repond: true }, fedapay: { ouvert: true, repond: true } },
-    tapGoOuvert: false, plusieursParts: parts.length > 0, enDevise: fxOnEff, aLaMain, taux: tauxDesPhrases, railsDuServeur: false, sansFedaPay: true, bloc: true,
+    tapGoOuvert: false, plusieursParts: parts.length > 0, enDevise: fxOnEff, aLaMain, taux: tauxDesPhrases, railsDuServeur, sansFedaPay: true, bloc: true,
+    ...(serveurGrise ? { serveurGrise } : {}), ...(horsLigneIci ? { horsLigne: true } : {}),
   });
   const tuileDuMoyen: TuileVue | null = tuileVue ?? (pay ? (pay === MND ? 'autre' : tuileDuMoyenEcrit(pay)) : null);
   const avoirMaxXof = avoirDeLaVente.maxXof;
@@ -1512,26 +1577,41 @@ export default function Caisse() {
     if (pay) setTraceCaisse({});
     setPay('');
     setTapGoChoisi(false);
+    setOptionServeur(null);
     setTuileVue(t);
+  };
+  /** UN MOYEN DU SERVEUR TOUCHÉ (V2) : Payer par MTN, KkiaPay au Trône, le QR.
+      Aucun moyen ne s'écrit (`pay` vide) ; le panneau du moyen fait la
+      demande, et c'est le serveur qui posera l'argent. */
+  const prendsLeServeur = (r: 'mtn' | 'kkiapay' | 'qrKkiapay', voie: Voie) => {
+    payTouche.current = true;
+    setTraceCaisse({});
+    setPay('');
+    setTapGoChoisi(false);
+    setOptionServeur(r);
+    setTuileVue(voie);
   };
   /** LA LIGNE DU CHOIX de la tuile touchée (M02, M03). */
   const ligneDuChoix = ((): { pourquoi?: string; options: OptionDuPaiement[] } | null => {
     if (ticketVide || resteApresParts <= 0) return null;
     if (tuileDuMoyen === 'mobile' || tuileDuMoyen === 'carte') {
       const voie = tuileDuMoyen;
-      const aLaMain: Rail | undefined = optionDuPay === 'momopay' || optionDuPay === 'tpeKkiapay' || optionDuPay === 'terminal' ? optionDuPay : undefined;
+      const aLaMain: Rail | undefined = optionDuPay === 'momopay' || optionDuPay === 'tpeKkiapay' || optionDuPay === 'terminal' || optionDuPay === 'kkiapay' || optionDuPay === 'qrKkiapay' ? optionDuPay : undefined;
       const ch = choixDeLaVente(voie, aLaMain);
       const compte: CompteMtn = familleDuMoyen(pay) === 'momoPrive' ? 'perso' : 'maison';
       const options = optionsDeLaVoie(voie, ch.ordre).map(({ option, hors, grise }): OptionDuPaiement => {
         const fiche = option === 'kkiapayRecu' ? KKIAPAY_RECU : ficheDuRail(option as Rail, { bloc: true });
         const note = option === 'momopay' || option === 'kkiapayRecu' ? 'aucun frais'
           : option === 'terminal' ? `+ frais ${tauxDit(tauxDe(settings.frais, 'carteTerminalPct'))} %`
-            : option === 'tpeKkiapay' ? 'KkiaPay ajoute ses frais' : undefined;
+            : option === 'tpeKkiapay' || option === 'kkiapay' || option === 'qrKkiapay' ? 'KkiaPay ajoute ses frais'
+              : option === 'mtn' ? `+ frais ${tauxDit(tauxDe(settings.frais, 'mtnAjoutePct'))} %, se confirme seul` : undefined;
+        /* Les moyens du serveur (V2) : le panneau fait la demande, aucun moyen ne s'écrit. */
+        const duServeur = option === 'mtn' || option === 'kkiapay' || option === 'qrKkiapay';
         return {
           id: option, nom: fiche.nom, sous: fiche.sous, note, allumee: optionDuPay === option,
           ...(hors ? { grise: hors } : {}),
           /* Un moyen grisé (M02) ou hors du cas dit sa raison, et ne se touche pas. */
-          onChoisir: hors || grise ? undefined : () => prendsLeMoyen(moyenDeLOption(option, { methods, compte }).methode, voie),
+          onChoisir: hors || grise ? undefined : duServeur ? () => prendsLeServeur(option as 'mtn' | 'kkiapay' | 'qrKkiapay', voie) : () => prendsLeMoyen(moyenDeLOption(option, { methods, compte }).methode, voie),
         };
       });
       const pourquoi = optionDuPay === 'kkiapayRecu' ? 'KkiaPay, déjà reçu : choisissez son paiement reçu de KkiaPay, ou vérifiez la référence de son reçu.' : ch.pourquoi;
@@ -1618,6 +1698,174 @@ export default function Caisse() {
     setCodeTape('');
     payTouche.current = false;
     if (pay === MND) setPay('');
+    /* Les moyens du serveur (V2) : la vente suivante repart sans eux. */
+    setOptionServeur(null);
+    setPieceEmise(null);
+    setDemandeEnVol(false);
+  };
+
+  /* ══ LA PIÈCE ÉMISE POUR LE SERVEUR — 9 décembre 2026 (Portes, V2) ═════════
+     JUSTE AVANT d'émettre : la garde de la vente (L15, le serveur relu cinq
+     secondes au plus), PUIS la pièce du rendez-vous relue dans le registre
+     entier (`relisLaPiece`, V3). Une pièce qui existe déjà (née par « Terminer
+     la séance », « J'ai terminé », un autre poste) : AUCUNE émission, aucune
+     jumelle ; la vente passe en reprise (V3) et le dit. Sinon la pièce du
+     ticket s'écrit par `verseSurLaPiece` (remplacement par identifiant) et
+     le rendez-vous la nomme. Idempotente : déjà émise par cette vente, elle
+     reste la sienne. */
+  const emetLaPieceDuServeur = async (moyen: 'mtn' | 'kkiapay' | 'qrKkiapay' | 'lien'): Promise<{ ok: boolean; erreur?: string }> => {
+    if (!rituelChoisi || !rituelLu) return { ok: false, erreur: 'la vente ne solde aucun rendez-vous' };
+    if (!verdictServeur.ok) return { ok: false, erreur: verdictServeur.raison };
+    if (venteFermee) return { ok: false, erreur: 'un règlement est arrivé pendant la vente' };
+    if (quiManque) return { ok: false, erreur: 'dites qui encaisse, dans « Le paiement »' };
+    /* Déjà émise par cette vente : la même pièce, rien de plus. */
+    if (pieceEmise && pieceEmise.id === ticketId && piecesDeLaMaison().some((p) => p.id === ticketId)) return { ok: true };
+    if (submitting.current) return { ok: false, erreur: 'la vente écrit déjà' };
+    submitting.current = true;
+    const gen = generation.current;
+    try {
+      /* LA GARDE DE LA VENTE (L15), d'abord. */
+      const verdict = await relisEtJugeLaVente();
+      if (generation.current !== gen) return { ok: false, erreur: 'la vente a été quittée' };
+      if (verdict && laVenteEstFermee(verdict)) { setVerdictRelu(verdict); return { ok: false, erreur: ditLaVente(verdict, (n) => fmtMoney(n, currency)) ?? 'un règlement est arrivé pendant la vente' }; }
+      /* LA PIÈCE DU RENDEZ-VOUS, relue : une pièce déjà là arrête l'émission. */
+      const lue = relisLaPiece();
+      if (lue.pieceRelue) {
+        setAvisDeLaReprise(ditLaPieceChangee(undefined, lue.pieceRelue));
+        return { ok: false, erreur: `la pièce ${lue.pieceRelue.number} de ce rituel existe déjà : rouvrez la vente, elle la reprendra` };
+      }
+      const client = branchClients.find((c) => c.id === clientId);
+      const lignesDuTicket = lines.map((l) => figeLaLigne(
+        l.kind === 'product' ? ligneProduit(l.key.slice(2), l.n, l.unit, l.qty, l.discEff) : ligneFacture(l.n, l.unit, l.qty, l.discEff), null,
+      ));
+      /* L'ARGENT DÉJÀ REÇU (critique 2.1), chacun à son jour, sans comptant. */
+      const dejaRecu = versementsDuTicket({
+        nouvelId: () => `ip-${uid()}`, date: dateVente, encaissePar: quiEcrit,
+        comptantXof: 0, moyen: '', avoirXof: 0, acompteXof: ticket.acompteXof,
+        acompteDate: rituelLu.depositConfirmedAt?.slice(0, 10), dejaRecu: lArgentDejaRecu(rituelLu, dateVente),
+      });
+      const coquille: Invoice = { ...nouvelleFacture({
+        branchId: branch.id, serie: 'MND', status: 'envoyée',
+        clientId: posPayerId || client?.id || '', forClientId: posPayerId && posPayerId !== clientId ? clientId : undefined,
+        /* Le jour du rituel (revue de V1, 1.1). */
+        date: rituelChoisi.date, lines: [],
+      }), id: ticketId };
+      const piece = pieceARegler(coquille, {
+        apptId: rituelChoisi.id, lignes: lignesDuTicket, dejaRecu, acompteXof: ticket.acompteXof,
+        remise: { pct: ticket.remisePct, xof: ticket.remiseXof + ticket.remiseDuRendezVousXof + promoXof },
+        ...(quiEcrit ? { encaissePar: quiEcrit } : {}),
+      });
+      setInvoices((prev) => verseSurLaPiece(prev, piece));
+      appointmentsStore.set((prev) => prev.map((a) => (a.id === rituelChoisi.id
+        ? { ...a, invoiceId: piece.id, ...(acompteAVerifier && acompteVerifie ? { depositConfirmed: true, depositConfirmedAt: a.depositConfirmedAt ?? dateVente } : {}) }
+        : a)));
+      setPieceEmise({ id: piece.id, numero: piece.number, rdvId: rituelChoisi.id, connus: versementsConnus(piece), pourboireXof: pourboire, moyen });
+      /* Ce que la vente a émis est à elle : la veille L15 ne le prend pas pour un règlement d'ailleurs. */
+      setVeille(null);
+      return { ok: true };
+    } finally {
+      submitting.current = false;
+    }
+  };
+  /** Ce que la pièce émise a reçu depuis l'émission (le serveur pose, la synchro ramène). */
+  const pieceEmiseVue = pieceEmise ? invoices.find((p) => p.id === pieceEmise.id) : undefined;
+  const argentArrive = pieceEmise ? lArgentArrive(pieceEmiseVue, pieceEmise.connus) : { versements: [], sommeXof: 0 };
+  /* ══ L'ARGENT EST ARRIVÉ : LA VENTE SE FERME SEULE (V2, `onRegle`) ═════════
+     Lue sur la pièce (le serveur a posé, la synchro a ramené), ou dite par
+     le panneau (« Fermer »). L'honneur muet, la Gamme au bon moment notée,
+     le code et le soin offert (exclus par 2.2, gardés par symétrie avec
+     `checkout`), le pourboire partagé UNE fois (critique 2.4), puis
+     « Encaissé » et son prochain rendez-vous. Le Trône n'appelle pas
+     `venteGamme` : la Gamme est exclue (2.2). Rien de « payé » ne s'écrit. */
+  const fermeSurLArgent = () => {
+    const em = pieceEmise;
+    if (!em || !rituelChoisi || reussite) return;
+    const inv = piecesDeLaMaison().find((p) => p.id === em.id) ?? pieceEmiseVue;
+    const arrive = lArgentArrive(inv, em.connus);
+    const client = branchClients.find((c) => c.id === clientId);
+    const caisseDuServeur = arrive.versements[0]?.cashbox ?? (em.moyen === 'mtn' ? CAISSE_MTN_COLLECTION : CAISSE_KKIAPAY);
+    const moyenDit = arrive.versements[0]?.method ?? (em.moyen === 'mtn' ? 'MTN Collection' : 'KkiaPay');
+    /* ENCAISSER, C'EST HONORER, en silence : « Encaissé » le dit. */
+    honoreALEncaissement(rituelChoisi.id, svcById, { muet: true, caisse: caisseDuServeur });
+    /* LA GAMME AU BON MOMENT (audit B7) : ce que la carte proposait, pour la mesure. */
+    if (auBonMoment.length > 0) {
+      appointmentsStore.set((prev) => prev.map((a) => (a.id === rituelChoisi.id
+        ? { ...a, gammeAuBonMoment: noteLaProposition(a.gammeAuBonMoment, 'fauteuil', auBonMoment.map((x) => x.id), dateVente) }
+        : a)));
+    }
+    if (promoXof > 0 && codePromo) {
+      const ferme = honoreLeCode(codePromo, { parQui: session?.user?.email ?? undefined, surPiece: em.numero, remiseReelleXof: promoXof });
+      codesPromoStore.set((prev) => prev.map((c) => (c.id === ferme.id ? ferme : c)));
+    }
+    if (soinPose && clientId && cart[soinPose.cle]?.disc === soinPose.disc) {
+      const { id: idSoin, genre } = soinPose;
+      clientsStore.set((prev) => prev.map((c) => (c.id === clientId ? { ...c, soinsOfferts: soinUtilise(c.soinsOfferts, idSoin, em.numero, dateVente, { genre }) } : c)));
+      setSoinPose(null);
+    }
+    /* LE POURBOIRE, UNE FOIS : aucune part encore pour cette pièce. */
+    const tip = inv ? pourboireAPartager(inv, tipsStore.get(), em.pourboireXof) : 0;
+    if (tip > 0 && beneficiaires.length > 0) addTipPartage(beneficiaires, tip, dateVente, client?.name ?? undefined, em.id);
+    const resteApres = inv ? Math.max(0, Math.round(invoiceResteXof(inv))) : null;
+    setWaHint(null);
+    setRecuHint(null);
+    setReussite({
+      montant: fmtMoney(arrive.sommeXof > 0 ? arrive.sommeXof : resteApresParts, currency),
+      detail: [
+        client?.name ?? 'Cliente de passage',
+        `${moyenDit} · caisse ${caisseDuServeur}`,
+        arrive.sommeXof > 0 ? 'posé par le serveur sur sa pièce' : 'reçu par le serveur, la pièce se met à jour à la synchro',
+        ticket.acompteXof > 0 ? `déjà reçu ${fmtMoney(ticket.acompteXof, currency)} déduit` : '',
+        tip > 0 ? `pourboire ${fmtMoney(tip, currency)} pour l’équipe` : '',
+        resteApres !== null && resteApres > 0 && arrive.sommeXof > 0 ? `il reste ${fmtMoney(resteApres, currency)} sur la pièce` : '',
+      ].filter(Boolean).join(' · '),
+      invoiceId: em.id, clientId: client?.id ?? '', serviceIds: rituelChoisi.serviceIds, rituelId: rituelChoisi.id, jour: dateVente, longueur,
+      ...((() => {
+        const avis = cheminDeLAvisDeLaPremiereVenue({
+          soldeIci: !!inv && inv.status === 'payée', rituel: { ...rituelChoisi, invoiceId: em.id }, tete: client, piecesDuRituel: [em.id],
+        });
+        return avis ? { avisGoogle: avis } : {};
+      })()),
+    });
+    remetsLaVenteANeuf();
+  };
+  /* La pièce émise reçoit son argent (lu dans le registre, ou la garde L15 l'a
+     vu sur le rendez-vous) : la vente se ferme seule. */
+  const argentArriveXof = argentArrive.sommeXof;
+  useEffect(() => {
+    if (!pieceEmise || reussite) return;
+    if (argentArriveXof > 0 || venteFermee) fermeSurLArgent();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [argentArriveXof, venteFermee, pieceEmise?.id]);
+  /** « ROUVRIR » : la pièce émise reste « à régler » ; la vente se rouvre sur
+      le rendez-vous et REPREND cette pièce (V3). Une demande en vol attend :
+      le serveur ne sait pas l'annuler. */
+  const leVerrou = pieceEmise ? ditLeVerrou({ numero: pieceEmise.numero, moyen: pieceEmise.moyen, enVol: demandeEnVol }) : null;
+  const rouvreLeTicket = () => {
+    if (!pieceEmise || demandeEnVol) return;
+    const id = apptToSettle;
+    quitteLaVente();
+    if (id) encaisseLeRdv(id);
+  };
+  /* ══ « ENVOYER LE LIEN RÉGLER » — V2, D6, écran G ═══════════════════════════
+     À la place de l'ancien « Lien WhatsApp » (retiré en V1 : il écrivait une
+     pièce payée sans argent). Pour un rendez-vous seulement : la même pièce
+     s'émet, le jeton du lien se pose, le message (signé par le code) s'ouvre
+     dans sa conversation, et la vente reste « à régler » : elle se fermera
+     seule quand l'argent arrivera (par le serveur). Le passage à « honoré »
+     (M08) attend la décision de la directrice : il n'est pas construit. */
+  const telDuLien = (posPayer?.phone ?? posClient?.phone ?? '').replace(/\D/g, '');
+  const peutEnvoyerLeLien = !!rituelChoisi && !rituelFige && !ticketVide && resteApresParts > 0 && !fxOnEff && !!telDuLien && !reussite;
+  const envoieLeLienRegler = async () => {
+    if (!peutEnvoyerLeLien || !rituelChoisi || occupe || demandeEnVol) return;
+    const p = await emetLaPieceDuServeur('lien');
+    if (!p.ok) { toast(`Le lien n’est pas parti : ${p.erreur ?? 'raison inconnue'}.`); return; }
+    const jeton = poseLeLienDeReglement(rituelChoisi.id);
+    if (!jeton) { toast('Le lien n’a pas pu se poser : le rendez-vous est introuvable sur ce poste.'); return; }
+    noteLEnvoiDuLien(rituelChoisi.id);
+    const tete = posPayer ?? posClient;
+    const msg = signeLeMessage(`${maisonNom()}\n${motDuLienRegler(appelDe(tete ?? {}), fmtMoney(resteApresParts, currency), adresseDuLien(jeton))}`);
+    const chemin = cheminDeLaConversation(telDuLien, msg) ?? '/conversations';
+    navigate(chemin);
   };
 
   /* `mndPay` : la demande que FedaPay vient de confirmer. C'est ELLE qui ferme
@@ -1626,6 +1874,10 @@ export default function Caisse() {
   const checkout = async (mndPay?: DemandeMndPay, partiel = false) => {
     if (ticketVide || devisMissing.length > 0) return;
     if (pay === MND && !mndPay) return;
+    /* LE TICKET VERROUILLÉ (V2) : sa pièce est émise pour le serveur, rien ne
+       s'encaisse d'un bouton ; « Rouvrir » reprend la pièce (V3). Un moyen du
+       serveur touché n'écrit rien non plus : son panneau fait la demande. */
+    if (verrou || (optionServeur && !mndPay)) return;
     /* LE PAIEMENT EN PARTIE (V3) : les parts posées s'écrivent, le reste attend
        sur la pièce ; il ne demande alors ni moyen, ni trace, ni monnaie. */
     if (partiel && (!!mndPay || !partielPossible)) return;
@@ -2029,7 +2281,10 @@ export default function Caisse() {
        une part trop courte ne passe plus pour « payée ». */
     const pieceReglee = recuXof + 1 >= invoiceTotal(piece);
     const inv: Invoice = { ...piece, ...(versements.length > 0 ? { payments: versements } : {}), ...(pieceReglee ? {} : { status: 'envoyée' as const }) };
-    setInvoices((prev) => [inv, ...prev]);
+    /* REMPLACEMENT PAR IDENTIFIANT, jamais une jumelle (critique 2.5 de V2) :
+       si une pièce porte déjà cet identifiant (émise pour le serveur, puis
+       la vente passée aux espèces), elle est remplacée, pas doublée. */
+    setInvoices((prev) => verseSurLaPiece<Invoice>(prev, inv));
     /* Les références MTN réservées sont écrites : plus rien à libérer. */
     reservees.current.clear();
     /* LE POURBOIRE SE PARTAGE ENTRE TOUTE L'ÉQUIPE, comme à l'encaissement
@@ -2403,11 +2658,12 @@ export default function Caisse() {
                 journée de la caisse reste à un toucher. */}
             <span className="trv-adresse-retour">
               {retour && !reussite && (
-                <button type="button" className="trv-ach-lien" data-caisse="retour" disabled={occupe} onClick={() => { quitteLaVente(); rentre(); }}>{retourDit(retour)}</button>
+                <button type="button" className="trv-ach-lien" data-caisse="retour" disabled={occupe || demandeEnVol} onClick={() => { quitteLaVente(); rentre(); }}>{retourDit(retour)}</button>
               )}
               {/* Rester à la Caisse, c'est renoncer au retour. On ne quitte pas
-                  une vente qui attend le serveur (contre-relecture du 3 décembre). */}
-              <button type="button" className="trv-ach-lien" disabled={occupe} onClick={() => { quitteLaVente(); setRetour(null); }}>Revenir à la caisse</button>
+                  une vente qui attend le serveur (contre-relecture du 3 décembre),
+                  ni une demande MTN ou KkiaPay en vol (V2). */}
+              <button type="button" className="trv-ach-lien" disabled={occupe || demandeEnVol} onClick={() => { quitteLaVente(); setRetour(null); }}>Revenir à la caisse</button>
             </span>
             {!reussite && <span className="trv-stk-sous">{apptToSettle ? 'Un rendez-vous' : 'Vente sans rendez-vous'}</span>}
           </div>
@@ -2484,7 +2740,7 @@ export default function Caisse() {
             </div>
           </div>
           <div className="trv-stk-blocs trv-vente__blocs">
-            <section className="trv-stk-bloc trv-vente__bloc">
+            <section className={`trv-stk-bloc trv-vente__bloc ${verrou ? 'is-verrou' : ''}`} aria-disabled={verrou || undefined}>
               <div className="trv-vente__titre"><span className="trv-stk-bloc__t">Elle</span></div>
               {/* LA CLIENTE ET LA LONGUEUR (maquette écran 3) : le rush commence
                   par QUI. La cliente choisie se dit en chip ; « Changer » rouvre
@@ -2555,7 +2811,7 @@ export default function Caisse() {
                 </div>
               )}
             </section>
-            <TempsDeLaCaisse titre="Ce qu’elle prend" resume={lines.length ? `${posClient?.name ?? 'Sans fiche'} · ${lines.reduce((n, l) => n + l.qty, 0)} ligne${lines.reduce((n, l) => n + l.qty, 0) > 1 ? 's' : ''} · net ${fmtMoney(netXof, currency)}` : 'Une cliente, puis ce qu’elle règle'}
+            <TempsDeLaCaisse titre="Ce qu’elle prend" verrou={verrou} resume={lines.length ? `${posClient?.name ?? 'Sans fiche'} · ${lines.reduce((n, l) => n + l.qty, 0)} ligne${lines.reduce((n, l) => n + l.qty, 0) > 1 ? 's' : ''} · net ${fmtMoney(netXof, currency)}` : 'Une cliente, puis ce qu’elle règle'}
               etat={!ticketVide ? 'prêt' : 'vide'} fait={!ticketVide} ouvert={tempsOuvert === 'ticket'} onBascule={() => bascule('ticket')}>
               {/* La cliente et la longueur vivent désormais EN TÊTE d'écran
                   (trv-poshead) — le ticket commence au rituel du jour. */}
@@ -2600,6 +2856,12 @@ export default function Caisse() {
                         ? `Le Moment : ${fmtMoney(rituelFige.moment.total, currency)}. Cette venue en règle ${ditLaPart(rituelFige.moment.tiers.length)}, sans remise : ce n’est pas un prix consenti.`
                         : ''}
                   </span>
+                  {/* LE LIEN RÉGLER DÉJÀ PARTI (V2, écran G) : la vente reste à régler, elle se ferme seule quand l'argent arrive. */}
+                  {rituelFige.piece && rituelChoisi.lienDeReglement?.envoyeLe && (
+                    <span className="trv-stk-sous" data-caisse="lien-envoye">
+                      À régler · lien Régler envoyé à {heureDeCotonou(new Date(rituelChoisi.lienDeReglement.envoyeLe))} sur son WhatsApp. Elle est revenue ? Encaissez ici.
+                    </span>
+                  )}
                   {planDuMoment && (
                     <div className="trv-reprise__plan" data-caisse="plan-du-moment">
                       {planDuMoment.lignes.map((l) => (
@@ -2866,7 +3128,7 @@ export default function Caisse() {
                 <span className="trv-net">{fmtMoney(aPayerXof, currency)}</span>
               </div>
             </TempsDeLaCaisse>
-            <TempsDeLaCaisse titre="Les remises" resume={[promoXof > 0 ? `${codePromo?.code ?? offreCodee?.code ?? ''} −${fmtMoney(promoXof, currency)}` : '', ticket.remisePct > 0 ? `−${ticket.remisePct} %` : '', ticket.remiseXof > 0 ? `−${fmtMoney(ticket.remiseXof, currency)}` : '', remiseGamme > 0 ? `gamme −${remiseGamme} %` : '', soinPose ? 'récompense posée' : ''].filter(Boolean).join(' · ') || (offreProposee ? `Aucune · l’offre ${offreProposee.offre.title} peut s’appliquer` : 'Aucune')}
+            <TempsDeLaCaisse titre="Les remises" verrou={verrou} resume={[promoXof > 0 ? `${codePromo?.code ?? offreCodee?.code ?? ''} −${fmtMoney(promoXof, currency)}` : '', ticket.remisePct > 0 ? `−${ticket.remisePct} %` : '', ticket.remiseXof > 0 ? `−${fmtMoney(ticket.remiseXof, currency)}` : '', remiseGamme > 0 ? `gamme −${remiseGamme} %` : '', soinPose ? 'récompense posée' : ''].filter(Boolean).join(' · ') || (offreProposee ? `Aucune · l’offre ${offreProposee.offre.title} peut s’appliquer` : 'Aucune')}
               etat="facultatif" fait={promoXof > 0 || ticket.remisePct > 0 || ticket.remiseXof > 0 || remiseGamme > 0 || !!soinPose} ouvert={tempsOuvert === 'remises'} onBascule={() => bascule('remises')}>
               {/* LE RITUEL FIGÉ SUR SA PIÈCE (V3) : ses remises y sont déjà ; un
                   Moment n'en prend aucune. Ici, seule la Gamme de ce passage. */}
@@ -3053,7 +3315,7 @@ export default function Caisse() {
                 remises, avant le pourboire et le paiement. Un toucher met un
                 produit au ticket, « − » l'en retire ; le ticket, le net et la
                 barre suivent. */}
-            <TempsDeLaCaisse titre="La Gamme" ancre="caisse-la-gamme" resume={nbGamme ? `${nbGamme} produit${nbGamme > 1 ? 's' : ''} · ${fmtMoney(totalGammeXof, currency)}` : 'Rien à emporter'}
+            <TempsDeLaCaisse titre="La Gamme" ancre="caisse-la-gamme" verrou={verrou} resume={nbGamme ? `${nbGamme} produit${nbGamme > 1 ? 's' : ''} · ${fmtMoney(totalGammeXof, currency)}` : 'Rien à emporter'}
               etat={nbGamme ? `${nbGamme} produit${nbGamme > 1 ? 's' : ''} · ${fmtMoney(totalGammeXof, currency)}` : 'facultatif'} fait={nbGamme > 0} ouvert onBascule={() => undefined}>
               <AuBonMoment propositions={auBonMoment} panier={panierGamme} auPanier={auPanierGamme} currency={currency} />
               <AvantDePartir branchId={branch.id} produits={products} panier={panierGamme} auPanier={auPanierGamme} currency={currency} />
@@ -3116,7 +3378,7 @@ export default function Caisse() {
                 bloc depuis le 3 décembre 2026, avant le paiement. Il n'entre
                 ni dans la pièce ni dans le chiffre : il se partage entre toute
                 l'équipe, comme à l'encaissement d'un rituel. */}
-            <TempsDeLaCaisse titre="Le pourboire" ancre="caisse-le-pourboire" resume={pourboire > 0 ? fmtMoney(pourboire, currency) : 'Aucun'}
+            <TempsDeLaCaisse titre="Le pourboire" ancre="caisse-le-pourboire" verrou={verrou} resume={pourboire > 0 ? fmtMoney(pourboire, currency) : 'Aucun'}
               etat={pourboire > 0 ? fmtMoney(pourboire, currency) : 'facultatif'} fait={pourboire > 0} ouvert onBascule={() => undefined}>
               {pourboireDeja ? (
                 <span className="trv-stk-sous" data-caisse="pourboire-deja">
@@ -3162,7 +3424,18 @@ export default function Caisse() {
                 </div>
               )}
               {/* La capture du transfert remplit le moyen et la part (19 octobre 2026) ; un MTN lu remplit sa référence (P6) ; sa date ne date la vente que pour la direction (D8). */}
-              <DeposerUneCapture clientId={posClient?.id} onLecture={lisLaCapture} />
+              {!verrou && <DeposerUneCapture clientId={posClient?.id} onLecture={lisLaCapture} />}
+              {/* LE TICKET VERROUILLÉ (V2) : sa pièce est émise pour le serveur ;
+                  « Rouvrir » reprend la pièce (V3), jamais pendant une demande en vol. */}
+              {leVerrou && pieceEmise && (
+                <div className="trv-adresse-refus" role="status" data-caisse="ticket-verrouille" data-moyen={pieceEmise.moyen}>
+                  <p>{leVerrou.phrase}</p>
+                  <div className="trv-adresse-refus__gestes">
+                    <button type="button" className="trv-ach-lien" data-caisse="rouvrir-le-ticket" disabled={demandeEnVol || occupe} title={leVerrou.rouvrir ?? undefined} onClick={rouvreLeTicket}>Rouvrir le ticket</button>
+                    {leVerrou.rouvrir && <span className="trv-stk-sous">{leVerrou.rouvrir}</span>}
+                  </div>
+                </div>
+              )}
               {/* ══ LE PAIEMENT (Portes du paiement, P6, 3 décembre 2026) : six
                   tuiles au lieu de la grille des moyens et de FedaPay en tête ;
                   FedaPay et Tap & Go vivent sous « Autres » (D3), « Lien
@@ -3199,8 +3472,12 @@ export default function Caisse() {
                 resteXof={resteApresParts}
                 partsXof={partsXof}
                 {...(partsDebordent ? { partsAlerte: PARTS_QUI_DEBORDENT } : {})}
-                occupe={occupe}
-                caisse={pay && pay !== MND && !ticketVide && resteApresParts > 0 ? {
+                occupe={occupe || verrou}
+                /* LA CAISSE DU SERVEUR (V2, écran C) : MTN Collection, KkiaPay ; elle suit le moyen, personne ne la change. */
+                caisse={optionServeur && !ticketVide && resteApresParts > 0 ? {
+                  nom: optionServeur === 'mtn' ? CAISSE_MTN_COLLECTION : CAISSE_KKIAPAY,
+                  pourquoi: optionServeur === 'mtn' ? 'MTN pose l’argent lui-même, à sa réponse.' : 'KkiaPay pose l’argent lui-même, à sa réponse.',
+                } : pay && pay !== MND && !ticketVide && resteApresParts > 0 ? {
                   nom: hasCashbox ? activeCashbox : '',
                   ...(hasCashbox ? { pourquoi: proposeePos.pourquoi } : {}),
                   /* La caisse suit le moyen ; la direction la change (D8). Sans
@@ -3336,6 +3613,66 @@ export default function Caisse() {
                   {messageMtn && <span role="alert" className="trv-stk-sous" style={{ display: 'block', marginTop: 6, color: 'var(--color-brique, #96412E)' }}>{messageMtn}</span>}
                 </div>
               )}
+              {/* ══ LES MOYENS DU SERVEUR (V2, écran C) : Payer par MTN, KkiaPay au
+                  Trône, le QR de son rendez-vous. Le panneau émet la pièce du
+                  ticket (`emetLaPieceDuServeur`), fait la demande, et c'est le
+                  serveur qui pose l'argent ; la vente se ferme seule
+                  (`fermeSurLArgent`). Le ticket qui n'égale plus le rituel le dit. */}
+              {optionServeur && rituelChoisi && !ticketVide && resteApresParts > 0 && (
+                <div data-caisse="moyens-du-serveur" data-serveur={optionServeur} data-mnd-serveur="panneau">
+                  {!verdictServeur.ok ? (
+                    <p role="alert" className="trv-paiement__alerte" data-caisse="serveur-refuse">
+                      {optionServeur === 'mtn' ? 'Payer par MTN' : optionServeur === 'kkiapay' ? 'KkiaPay' : 'Le QR de son rendez-vous'} ne peut pas partir : {verdictServeur.raison}.
+                    </p>
+                  ) : optionServeur === 'mtn' ? (
+                    <PayerParMtnAuTrone
+                      rdvId={rituelChoisi.id}
+                      telephone={posPayer?.phone ?? posClient?.phone}
+                      resteXof={resteApresParts}
+                      pourboireXof={pourboire}
+                      currency={currency}
+                      emetLaPiece={() => emetLaPieceDuServeur('mtn')}
+                      onRegle={fermeSurLArgent}
+                      onOccupe={setDemandeEnVol}
+                      onPanne={() => signaleUnePanne('mtn')}
+                      onFerme={signaleMtnFerme}
+                      onReussite={() => signaleUneReussite('mtn')}
+                      /* « Encaisser 25 400 F » : frais compris, c'est la Maison qui les ajoute (M06). */
+                      libelleDuBouton={`Encaisser ${fmtMoney(boutonXof, currency)}`}
+                    />
+                  ) : optionServeur === 'kkiapay' ? (
+                    <PayerParKkiapayAuTrone
+                      rdvId={rituelChoisi.id} currency={currency}
+                      emetLaPiece={() => emetLaPieceDuServeur('kkiapay')} onRegle={fermeSurLArgent} onOccupe={setDemandeEnVol}
+                      telephone={posPayer?.phone ?? posClient?.phone} nom={posPayer?.name ?? posClient?.name}
+                      resteXof={resteApresParts} pourboireXof={pourboire}
+                      /* « Encaisser 25 000 F » : sans les frais, KkiaPay les ajoute lui-même, la phrase dit 25 375 F (M06). */
+                      libelleDuBouton={`Encaisser ${fmtMoney(resteApresParts, currency)}`}
+                    />
+                  ) : (
+                    <QrDuReglementEnLigne rdvId={rituelChoisi.id} currency={currency} emetLaPiece={() => emetLaPieceDuServeur('qrKkiapay')} onRegle={fermeSurLArgent} onOccupe={setDemandeEnVol} resteXof={resteApresParts} />
+                  )}
+                </div>
+              )}
+              {/* ══ « ENVOYER LE LIEN RÉGLER » (V2, D6, écran G) : à la place de
+                  « Lien WhatsApp ». Pour un rendez-vous seulement ; la même pièce
+                  s'émet ; la vente reste à régler, rien n'entre en caisse. */}
+              {peutEnvoyerLeLien && (
+                <div className="trv-lien-regler" data-caisse="lien-regler">
+                  <span className="trv-paiement__lb">Elle n’est plus au comptoir ?</span>
+                  <Button variant="ghost" size="sm" data-caisse="envoyer-le-lien-regler"
+                    disabled={!verdictServeur.ok || occupe || demandeEnVol}
+                    title={!verdictServeur.ok ? `Le lien ne peut pas partir : ${verdictServeur.raison}` : undefined}
+                    onClick={() => void envoieLeLienRegler()}>
+                    Envoyer le lien Régler · {fmtMoney(resteApresParts, currency)}
+                  </Button>
+                  <span className="trv-stk-sous">
+                    {verdictServeur.ok
+                      ? 'Le lien part sur son WhatsApp ; elle règle par MTN, KkiaPay ou carte. Rien n’entre en caisse avant l’argent.'
+                      : `Le lien ne peut pas partir : ${verdictServeur.raison}.`}
+                  </span>
+                </div>
+              )}
               </LePaiement>
 
               {posClient?.phone && !ticketVide && (
@@ -3443,10 +3780,17 @@ export default function Caisse() {
               <div className="trv-ticket__pied-info">
                 <span className="lb">Net à payer</span>
                 <span className="v">{fmtMoney(aPayerXof, currency)}</span>
-                <span className="m">{pay ? `${pay}${pay !== MND && activeCashbox ? ` · caisse ${activeCashbox}` : ''}` : (!ticketVide && resteApresParts > 0 ? 'choisissez le moyen' : '')}{remisesXof > 0 ? ` · remises −${fmtMoney(remisesXof, currency)}` : ''}</span>
+                <span className="m">{optionServeur
+                  ? `${ficheDuRail(optionServeur).nom} · caisse ${optionServeur === 'mtn' ? CAISSE_MTN_COLLECTION : CAISSE_KKIAPAY}`
+                  : pay ? `${pay}${pay !== MND && activeCashbox ? ` · caisse ${activeCashbox}` : ''}` : (!ticketVide && resteApresParts > 0 ? 'choisissez le moyen' : '')}{remisesXof > 0 ? ` · remises −${fmtMoney(remisesXof, currency)}` : ''}</span>
               </div>
               {pay === MND ? (
                 <span className="trv-ticket__pied-mnd">La demande FedaPay ferme le ticket dès que FedaPay confirme.</span>
+              ) : optionServeur ? (
+                /* Les moyens du serveur (V2) : la demande part depuis « Le paiement », la vente se ferme seule. */
+                <span className="trv-ticket__pied-mnd" data-caisse="pied-du-serveur">
+                  {verrou ? 'La pièce est émise : la vente se ferme seule quand l’argent arrive.' : `${ficheDuRail(optionServeur).nom} : la demande part depuis « Le paiement », et la vente se ferme seule quand le serveur confirme.`}
+                </span>
               ) : (
               <Button
                 variant="copper"
@@ -3457,8 +3801,8 @@ export default function Caisse() {
                    caisse UNIQUEMENT en devise étrangère : verser des euros au tiroir
                    en francs fausserait les deux soldes. Et JAMAIS un sur-devis sans
                    montant : une œuvre vendue 0 F par inattention. */
-                disabled={(resteApresParts > 0 && (!pay || especesCourtes)) || ticketVide || partsDebordent || occupe || devisMissing.length > 0 || horsCarnet > 0 || (fxOnEff && resteApresParts > 0 && (!hasCashbox || fxAmount <= 0)) || horsGamme.length > 0 || !!avisDeLaReprise || (resteApresParts > 0 && !traceDuMoyenOk) || quiManque || venteFermee}
-                title={venteFermee ? 'Un règlement est arrivé pendant la vente' : avisDeLaReprise ? 'La pièce de ce rituel a changé : rouvrez la vente' : occupe ? 'Vérification en cours…' : horsCarnet > 0 ? 'Inscrivez d’abord au carnet l’argent déjà sur sa pièce' : horsGamme.length > 0 ? 'Sur la pièce reprise, seule la Gamme s’ajoute : retirez la prestation du ticket' : partsDebordent ? PARTS_QUI_DEBORDENT : quiManque ? 'Dites qui encaisse, dans « Le paiement »' : resteApresParts > 0 && !pay ? 'Choisissez le moyen de paiement' : especesCourtes ? 'Elle donne moins que le dû : posez sa part en espèces' : resteApresParts > 0 && !traceDuMoyenOk && famPay ? ditCeQuiManque(famPay) : undefined}
+                disabled={(resteApresParts > 0 && (!pay || especesCourtes)) || ticketVide || partsDebordent || occupe || devisMissing.length > 0 || horsCarnet > 0 || (fxOnEff && resteApresParts > 0 && (!hasCashbox || fxAmount <= 0)) || horsGamme.length > 0 || !!avisDeLaReprise || (resteApresParts > 0 && !traceDuMoyenOk) || quiManque || venteFermee || verrou}
+                title={verrou ? 'Le ticket est verrouillé : sa pièce est émise pour le serveur' : venteFermee ? 'Un règlement est arrivé pendant la vente' : avisDeLaReprise ? 'La pièce de ce rituel a changé : rouvrez la vente' : occupe ? 'Vérification en cours…' : horsCarnet > 0 ? 'Inscrivez d’abord au carnet l’argent déjà sur sa pièce' : horsGamme.length > 0 ? 'Sur la pièce reprise, seule la Gamme s’ajoute : retirez la prestation du ticket' : partsDebordent ? PARTS_QUI_DEBORDENT : quiManque ? 'Dites qui encaisse, dans « Le paiement »' : resteApresParts > 0 && !pay ? 'Choisissez le moyen de paiement' : especesCourtes ? 'Elle donne moins que le dû : posez sa part en espèces' : resteApresParts > 0 && !traceDuMoyenOk && famPay ? ditCeQuiManque(famPay) : undefined}
                 onClick={() => void checkout()}
               >
                 {posCashDue === 0 && posAvoir > 0
@@ -3484,21 +3828,22 @@ export default function Caisse() {
                 <span className="lb">Net à payer</span>
                 <span className="v">{fmtMoney(aPayerXof, currency)}</span>
                 <span className="m">
-                  {posCashDue === 0 && posAvoir > 0 ? 'par avoir' : resteApresParts === 0 && partsXof > 0 ? (posAvoir > 0 ? 'parts et avoir' : 'parts') : pay || 'choisissez le moyen'}
+                  {optionServeur ? ficheDuRail(optionServeur).nom : posCashDue === 0 && posAvoir > 0 ? 'par avoir' : resteApresParts === 0 && partsXof > 0 ? (posAvoir > 0 ? 'parts et avoir' : 'parts') : pay || 'choisissez le moyen'}
                   {remisesXof > 0 ? ` · remises −${fmtMoney(remisesXof, currency)}` : ''}
                 </span>
               </div>
-              {/* MND PAY s'encaisse par la confirmation du prestataire, pas par
-                  ce bouton : il mène au panneau. */}
+              {/* MND PAY et les moyens du serveur (V2) s'encaissent par la
+                  confirmation du prestataire, pas par ce bouton : il mène au panneau. */}
               <button
                 className="trv-totalbar__go"
-                disabled={ticketVide || (pay !== MND && partsDebordent) || occupe || devisMissing.length > 0 || (pay !== MND && fxOnEff && resteApresParts > 0 && (!hasCashbox || fxAmount <= 0)) || (pay !== MND && resteApresParts > 0 && (!pay || especesCourtes)) || (pay !== MND && horsCarnet > 0) || (pay !== MND && (horsGamme.length > 0 || !!avisDeLaReprise)) || (pay !== MND && resteApresParts > 0 && !traceDuMoyenOk) || (pay !== MND && quiManque) || (pay !== MND && venteFermee)}
+                disabled={ticketVide || (pay !== MND && !optionServeur && partsDebordent) || occupe || devisMissing.length > 0 || (pay !== MND && !optionServeur && fxOnEff && resteApresParts > 0 && (!hasCashbox || fxAmount <= 0)) || (pay !== MND && !optionServeur && resteApresParts > 0 && (!pay || especesCourtes)) || (pay !== MND && !optionServeur && horsCarnet > 0) || (pay !== MND && !optionServeur && (horsGamme.length > 0 || !!avisDeLaReprise)) || (pay !== MND && !optionServeur && resteApresParts > 0 && !traceDuMoyenOk) || (pay !== MND && !optionServeur && quiManque) || (pay !== MND && !optionServeur && venteFermee) || (!optionServeur && verrou)}
                 onClick={() => {
                   if (pay === MND) { document.querySelector('[data-mnd-pay="panneau"]')?.scrollIntoView({ behavior: 'smooth', block: 'center' }); return; }
+                  if (optionServeur) { document.querySelector('[data-mnd-serveur="panneau"]')?.scrollIntoView({ behavior: 'smooth', block: 'center' }); return; }
                   void checkout();
                 }}
               >
-                {pay === MND ? 'FedaPay' : 'Encaisser'}
+                {pay === MND ? 'FedaPay' : optionServeur ? ficheDuRail(optionServeur).nom : 'Encaisser'}
               </button>
             </div>
           )}

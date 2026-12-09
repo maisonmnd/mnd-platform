@@ -45,8 +45,10 @@ import { QrDuPaiement } from '../vente/MndPay';
 type Commun = {
   rdvId: string;
   currency: string;
-  /** Émet la pièce du rendez-vous si elle manque ; faux quand elle ne peut pas naître. */
-  emetLaPiece: () => { ok: boolean; erreur?: string };
+  /** Émet la pièce du rendez-vous si elle manque ; faux quand elle ne peut pas
+      naître. La vente de la Caisse (V2) relit d'abord le serveur : elle
+      répond en promesse. */
+  emetLaPiece: () => { ok: boolean; erreur?: string } | Promise<{ ok: boolean; erreur?: string }>;
   onRegle: () => void;
   onOccupe?: (occupe: boolean) => void;
 };
@@ -60,7 +62,8 @@ const attends = (ms: number) => new Promise((ok) => { window.setTimeout(ok, ms);
     le jeton montent par la synchro, on relit quelques secondes au plus. */
 async function prepareLeLien(rdvId: string, emetLaPiece: Commun['emetLaPiece'], vivant: () => boolean):
   Promise<{ jeton: string; page: PageDuLien } | { erreur: string }> {
-  const p = emetLaPiece();
+  const p = await emetLaPiece();
+  if (!vivant()) return { erreur: 'La vente a été quittée.' };
   if (!p.ok) return { erreur: `La facture ne peut pas être émise : ${p.erreur ?? 'raison inconnue'}.` };
   const jeton = poseLeLienDeReglement(rdvId);
   if (!jeton) return { erreur: 'Le rendez-vous est introuvable sur ce poste.' };
@@ -97,13 +100,15 @@ type EtatKkia =
   | { k: 'recu'; montantXof: number; aVoir?: boolean }
   | { k: 'erreur'; dit: string };
 
-export function PayerParKkiapayAuTrone({ rdvId, currency, emetLaPiece, onRegle, onOccupe, telephone, nom, resteXof, pourboireXof, onPanne, onReussite }: Commun & {
+export function PayerParKkiapayAuTrone({ rdvId, currency, emetLaPiece, onRegle, onOccupe, telephone, nom, resteXof, pourboireXof, onPanne, onReussite, libelleDuBouton }: Commun & {
   telephone?: string;
   nom?: string;
   resteXof: number;
   pourboireXof: number;
   onPanne?: () => void;
   onReussite?: () => void;
+  /** Ce que dit le bouton qui demande (la vente : « Encaisser 25 000 F », M06 : sans les frais, KkiaPay les ajoute lui-même). */
+  libelleDuBouton?: string;
 }) {
   const [etat, setEtat] = useState<EtatKkia>({ k: 'pret' });
   const [numero, setNumero] = useState(() => numeroDeDepart(telephone));
@@ -187,7 +192,7 @@ export function PayerParKkiapayAuTrone({ rdvId, currency, emetLaPiece, onRegle, 
           <Input value={numero} onChange={(e) => setNumero(e.target.value)} inputMode="tel" placeholder="Son numéro, 01 …"
             aria-label="Numéro mobile money de la cliente, MTN, Moov ou Celtiis" style={{ maxWidth: 200 }} />
           <Button variant="copper" disabled={!lu} onClick={() => { void ouvre(lu); }}>
-            {etat.k === 'pret' ? `Demander à ce numéro · ${fmtMoney(total, currency)}` : 'Redemander à ce numéro'}
+            {etat.k === 'pret' ? (libelleDuBouton ?? `Demander à ce numéro · ${fmtMoney(total, currency)}`) : 'Redemander à ce numéro'}
           </Button>
         </div>
       )}
