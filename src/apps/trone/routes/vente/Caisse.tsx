@@ -1745,7 +1745,7 @@ export default function Caisse() {
         acompteDate: rituelLu.depositConfirmedAt?.slice(0, 10), dejaRecu: lArgentDejaRecu(rituelLu, dateVente),
       });
       const coquille: Invoice = { ...nouvelleFacture({
-        branchId: branch.id, serie: 'MND', status: 'envoyée',
+        serie: 'MND', branchId: branch.id, status: 'envoyée',
         clientId: posPayerId || client?.id || '', forClientId: posPayerId && posPayerId !== clientId ? clientId : undefined,
         /* Le jour du rituel (revue de V1, 1.1). */
         date: rituelChoisi.date, lines: [],
