@@ -249,8 +249,9 @@ await evalue(`document.querySelector('[data-caisse="paiement-en-partie"] button'
 await attendQue(`document.querySelectorAll('.trv-reussite__montant').length > 0`, 9000);
 await attend(400);
 let s = await pieceLue('inv-s');
-dit('la MEME piece, envoyee, deux versements (5 000 le 5, 5 000 aujourd hui), 10 000 F restent ; une seule piece pour Sabine',
-  s?.status === 'envoyée' && JSON.stringify(s?.payments?.map((p) => [p.amountXof, p.date, p.method, p.cashbox])) === JSON.stringify([[5000, '2026-12-05', 'Espèces', 'Caisse du banc'], [5000, AUJ, 'Espèces', 'Caisse du banc']])
+/* La caisse du versement est celle du MOYEN (règle du 21 octobre 2026) : « Espèces », née au premier argent. */
+dit('la MEME piece, envoyee, deux versements (5 000 le 5, 5 000 aujourd hui a la caisse du moyen), 10 000 F restent ; une seule piece pour Sabine',
+  s?.status === 'envoyée' && JSON.stringify(s?.payments?.map((p) => [p.amountXof, p.date, p.method, p.cashbox])) === JSON.stringify([[5000, '2026-12-05', 'Espèces', 'Caisse du banc'], [5000, AUJ, 'Espèces', 'Espèces']])
   && ((await lu('mnd_invoices')) ?? []).filter((i) => i.clientId === 'cl-s').length === 1,
   JSON.stringify([s?.status, s?.payments]));
 dit('« Encaisse » dit la facture et ce qui reste', /sur la facture F-2026-1230/.test(plat((await textes('.trv-reussite p'))[0])) && /il reste 10 000 F sur la facture/.test(plat((await textes('.trv-reussite p'))[0])), plat((await textes('.trv-reussite p'))[0]));

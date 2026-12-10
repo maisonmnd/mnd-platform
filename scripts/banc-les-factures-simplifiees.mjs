@@ -270,25 +270,38 @@ dit('la fiche le dit : reste 10 000, le message de la confirmation', (await etat
   JSON.stringify([await etatDuPanneau(), await textes('.trv-facn__panneau .trv-pdf-hint')]));
 dit('la ligne a verifier a quitte A traiter, l onglet compte trois', (await ligneQui('Paiement à vérifier')) === '' && (await ongletActif()) === 'À traiter 3', await ongletActif());
 
-/* ── 3. ENCAISSER UNE PARTIE, PUIS LE RESTE ── */
-dit('« Encaisser le reste » ouvre l encart : son moyen, le montant propose au reste', await clique('Encaisser le reste', '.trv-facn__panneau button')
-  && (await evalue(`document.querySelector('.trv-fac-encart select')?.value`)) === 'Espèces' && (await evalue(`document.querySelector('.trv-fac-encart input[aria-label="Montant reçu"]')?.placeholder`)) === '10000'
-  && (await textes('.trv-fac-encart button')).includes('Encaisser 10 000 F'), JSON.stringify(await textes('.trv-fac-encart button')));
-await tape('.trv-fac-encart input[aria-label="Montant reçu"]', '4000');
+/* ── 3. ENCAISSER UNE PARTIE, PUIS LE RESTE : PAR LA VENTE DE LA CAISSE (Portes, V4, 10 décembre 2026) ──
+   « Encaisser le reste » n'ouvre plus un encart ici : il ouvre LA vente de la
+   Caisse sur la pièce (/caisse?facture=), qui accepte une partie ou tout, écrit
+   le versement sur la MÊME pièce, et « Retour à la facture » ramène ici. */
+const touche = async (nom) => { const ok = await evalue(`(() => { const b = [...document.querySelectorAll('.trv-paiement__tuiles .trv-pay')].find((x) => x.querySelector('.n')?.textContent === ${JSON.stringify(nom)}); if (b) b.click(); return !!b; })()`); await attend(400); return ok; };
+const boutonDuPied = () => evalue(`[...document.querySelectorAll('.trv-ticket__pied button')].map((b) => b.textContent.replace(/[\\u00a0\\u202f]/g, ' ').replace(/\\s+/g, ' ').trim())[0] ?? ''`);
+dit('« Encaisser le reste » ouvre la vente de la Caisse, verrouillee sur la facture, 10 000 F a payer', await clique('Encaisser le reste', '.trv-facn__panneau button')
+  && (await attendQue(`!!document.querySelector('[data-caisse="reste-de-la-piece"][data-piece="inv-b"]')`)) && /10 000 F/.test((await textes('.trv-stk-fichetete__n'))[0] ?? ''),
+  JSON.stringify([await evalue('location.hash'), await textes('.trv-stk-fichetete__n')]));
+await touche('Espèces');
+await tape('#caisse-donne', '4000');
 await attend(300);
-dit('un montant tape : le bouton le dit, et ce qui restera', await attendQue(`[...document.querySelectorAll('.trv-fac-encart button')].some((b) => b.textContent.replace(/[\\u00a0\\u202f]/g, ' ').trim() === 'Encaisser 4 000 F')`, 3000)
-  && (await evalue(`document.querySelector('.trv-fac-encart')?.textContent.replace(/[\\u00a0\\u202f]/g, ' ').includes('restera 6 000 F')`)) === true, JSON.stringify(await textes('.trv-fac-encart button')));
+dit('elle ne donne que 4 000 F : sa part en especes, puis « Encaisser 4 000 F · il restera 6 000 F »', await clique('Encaisser ses 4 000 F en espèces, le reste par un autre moyen')
+  && (await attendQue(`[...document.querySelectorAll('[data-caisse="paiement-en-partie"] button')].some((b) => b.textContent.replace(/[\\u00a0\\u202f]/g, ' ').trim() === 'Encaisser 4 000 F · il restera 6 000 F')`, 3000)),
+  JSON.stringify(await textes('[data-caisse="paiement-en-partie"] button')));
 await photo('facturation-encaisser-une-partie');
-dit('« Encaisser 4 000 F »', await clique('Encaisser 4 000 F', '.trv-fac-encart button'));
-await attend(800);
+await evalue(`document.querySelector('[data-caisse="paiement-en-partie"] button')?.click()`);
+await attendQue(`document.querySelectorAll('.trv-reussite__montant').length > 0`, 9000);
+await attend(500);
 b = ((await lu('mnd_invoices')) ?? []).find((i) => i.id === 'inv-b');
-dit('une partie : un versement de 4 000 du jour, en especes, dans une caisse ; la piece garde son reste', b?.payments?.length === 3 && b.payments[2].amountXof === 4000 && b.payments[2].method === 'Espèces' && b.payments[2].date === AUJ && !!b.payments[2].cashbox && b.status === 'envoyée',
+dit('une partie : un versement de 4 000 du jour, en especes, dans une caisse, sur la MEME piece, qui garde son reste', b?.payments?.length === 3 && b.payments[2].amountXof === 4000 && b.payments[2].method === 'Espèces' && b.payments[2].date === AUJ && !!b.payments[2].cashbox && b.status === 'envoyée'
+  && ((await lu('mnd_invoices')) ?? []).filter((i) => i.clientId === 'cl-b' && i.kind === 'facture').length === 1,
   JSON.stringify([b?.payments?.[2], b?.status]));
-dit('la fiche : reste 6 000, le message', (await etatDuPanneau()) === 'Reste 6 000 F' && (await textes('.trv-facn__panneau .trv-pdf-hint'))[0] === 'Encaissé : 4 000 F en Espèces. Reste 6 000 F.', JSON.stringify([await etatDuPanneau(), await textes('.trv-facn__panneau .trv-pdf-hint')]));
-await clique('Encaisser le reste', '.trv-facn__panneau button');
-dit('« Encaisser 6 000 F », tout le reste : la piece est payee', await clique('Encaisser 6 000 F', '.trv-fac-encart button') && await attendQue(`document.querySelector('.trv-facn__panneau .trv-stk-fichetete .trv-stk-etat')?.textContent.includes('Réglée')`)
-  && ((await lu('mnd_invoices')) ?? []).find((i) => i.id === 'inv-b')?.status === 'payée' && (await textes('.trv-facn__panneau .trv-pdf-hint'))[0] === 'Encaissé : 6 000 F en Espèces. La facture est soldée.',
-  JSON.stringify([await etatDuPanneau(), await textes('.trv-facn__panneau .trv-pdf-hint')]));
+dit('« Retour a la facture » ramene a la facture : reste 6 000', (await clique('Retour à la facture', '.trv-reussite__boutons button') || await clique('Terminer sans rendez-vous', '.trv-prochain__lien') || true) && (await attendQue(`location.hash.startsWith('#/factures') && !!document.querySelector('.trv-facn__panneau')`, 12000))
+  && (await attendQue(`(document.querySelector('.trv-facn__panneau .trv-stk-fichetete .trv-stk-etat')?.textContent || '').replace(/[\\u00a0\\u202f]/g, ' ') === 'Reste 6 000 F'`, 12000)), JSON.stringify([await evalue('location.hash'), await etatDuPanneau()]));
+dit('« Encaisser 6 000 F », tout le reste, dans la vente : la piece est payee', await clique('Encaisser le reste', '.trv-facn__panneau button')
+  && (await attendQue(`!!document.querySelector('[data-caisse="reste-de-la-piece"][data-piece="inv-b"]')`)) && await touche('Espèces') && /^Encaisser 6 000 F$/.test(await boutonDuPied())
+  && await evalue(`(() => { const b = [...document.querySelectorAll('.trv-ticket__pied button')].find((x) => /^Encaisser 6 000 F$/.test(x.textContent.replace(/[\\u00a0\\u202f]/g, ' ').trim()) && !x.disabled); if (b) b.click(); return !!b; })()`)
+  && (await attendQue(`document.querySelectorAll('.trv-reussite__montant').length > 0`, 9000))
+  && ((await lu('mnd_invoices')) ?? []).find((i) => i.id === 'inv-b')?.status === 'payée',
+  JSON.stringify([await boutonDuPied(), ((await lu('mnd_invoices')) ?? []).find((i) => i.id === 'inv-b')?.status]));
+dit('« Retour a la facture » : la fiche dit Reglee', (await clique('Retour à la facture', '.trv-reussite__boutons button') || await clique('Terminer sans rendez-vous', '.trv-prochain__lien') || true) && (await attendQue(`document.querySelector('.trv-facn__panneau .trv-stk-fichetete .trv-stk-etat')?.textContent.includes('Réglée')`, 5000)), await etatDuPanneau());
 dit('l historique dit tout, du plus ancien au plus recent', JSON.stringify(await textes('.trv-facn__panneau .trv-fac-histo > div')).includes('5 000 F par MTN MoMo signalé par elle, référence MP261130.1 : à vérifier.')
   && (await evalue(`[...document.querySelectorAll('.trv-facn__panneau .trv-fac-histo > div')].map((d) => d.textContent).join('|').includes('confirmé')`)) === true, JSON.stringify(await textes('.trv-facn__panneau .trv-fac-histo > div')));
 
