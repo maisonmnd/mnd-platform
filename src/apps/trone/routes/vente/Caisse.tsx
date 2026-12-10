@@ -1828,11 +1828,11 @@ export default function Caisse() {
     setPourboireStr('0');
     setParts([]);
     setPartStr('');
-    setAvisDeLaReprise(null);
-    setAvisDeLaPieceNee(null);
     /* Le reste d'une facture (V4) : écrit, la vente suivante repart sans elle. */
     setResteDePieceId('');
     setAvoirDOffice(false);
+    setAvisDeLaReprise(null);
+    setAvisDeLaPieceNee(null);
     /* LE CODE TAPÉ NE PASSE PAS À LA VENTE SUIVANTE (relecture du 3 décembre
        2026) : tapé avant de choisir un rituel figé, masqué et sans effet, il
        restait, et remisait la cliente d'après. */

@@ -90,7 +90,8 @@ const CONTROLES = [
     return m.includes('id="caisse-pourboire"') && !p.includes('id="caisse-pourboire"') && !p.includes('setPourboireStr(');
   }],
   /* `verrou` (Portes, V2, 9 décembre 2026) éteint le bloc sous une pièce émise pour le serveur ; `ouvert` reste ignoré. */
-  ['caisse', 'rien ne se replie : le bloc ignore toujours `ouvert`', (s) => /function TempsDeLaCaisse\(\{ titre, etat, fait, ancre, verrou, children \}/.test(s)],
+  /* `verrouDit` (Portes, V4, 10 décembre 2026) : ce que dit le verrou du reste d'une facture. */
+  ['caisse', 'rien ne se replie : le bloc ignore toujours `ouvert`', (s) => /function TempsDeLaCaisse\(\{ titre, etat, fait, ancre, verrou, verrouDit, children \}/.test(s)],
   ['caisse', 'une vente ouverte depuis son rendez-vous montre la Gamme', (s) =>
     s.includes("const t = window.setTimeout(() => vaAuBloc('caisse-la-gamme'), 160);") && s.includes('ancre="caisse-la-gamme"')],
 

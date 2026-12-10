@@ -627,7 +627,8 @@ console.log('\nIII. Le cablage');
     [c.includes('if (!mndPay && horsCarnet > 0) return;') && c.includes('montantXof={horsCarnet > 0 ? 0 : resteApresParts}')
       && /disabled=\{\(resteApresParts > 0 && \(!pay \|\| especesCourtes\)\) \|\| ticketVide \|\| partsDebordent \|\| occupe \|\| devisMissing\.length > 0 \|\| horsCarnet > 0 \|\|/.test(c),
       c.includes('const pourboire = pourboireDeja ? 0 : Math.max(0, Math.round(Number(pourboireStr) || 0));'),
-      c.includes('pieceId={pieceReprise?.id ?? ticketId}'), c.includes('pieceId: pieceReprise?.id ?? ticketId, lue: issue.lue')]);
+      /* Le reste d'une facture (V4, 10 décembre 2026) nomme sa pièce de même. */
+      c.includes('pieceId={pieceReprise?.id ?? resteDePiece?.piece.id ?? ticketId}'), c.includes('pieceId: pieceReprise?.id ?? resteDePiece?.piece.id ?? ticketId, lue: issue.lue')]);
   dit('l acompte verifie dans la vente s ecrit aussi pour un rituel encore au ticket', [true, true],
     [c.includes('const acompteReconnu = acompteAVerifier && acompteVerifie ? { depositConfirmed: true, depositConfirmedAt: a.depositConfirmedAt ?? dateVente } : {};'),
       c.includes('dejaRecu: rituelLu ? lArgentDejaRecu(rituelLu, dateVente) : undefined,')]);

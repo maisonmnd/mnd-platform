@@ -68,7 +68,8 @@ const BRANCHEMENTS = [
   ['W1 la Caisse tient la garde : la règle pure, et la relecture au serveur', (l) => {
     const c = sansCommentaires(l(CAISSE));
     return /import \{ ceQueVoitLaGarde, ditLaVente, ditLeDoubleReglement, jugeLaVente, laVenteEstFermee, lesVersementsVus, LIBRE, type VerdictDeLaVente \} from '..\/..\/..\/..\/shared\/deja-reglee-pur';/.test(c)
-      && /import \{ relisLaVente \} from '..\/..\/..\/..\/shared\/deja-reglee';/.test(c);
+      /* `relisLaPieceSeule` (Portes, V4, 10 décembre 2026) : la pièce d'une facture sans rendez-vous, relue seule. */
+      && /import \{ relisLaPieceSeule, relisLaVente \} from '..\/..\/..\/..\/shared\/deja-reglee';/.test(c);
   }],
   ['W2 à l ouverture de la vente d un rendez-vous, elle retient les versements vus', (l) => {
     const c = sansCommentaires(l(CAISSE));
@@ -78,7 +79,9 @@ const BRANCHEMENTS = [
     const c = sansCommentaires(l(CAISSE));
     return /const vuDeLaVente = veille && rituelChoisi && veille\.rdvId === rituelChoisi\.id && !submitting\.current\n\s*\? ceQueVoitLaGarde\(rituelChoisi, invoices, ticketId\) : null;/.test(c)
       && /\? jugeLaVente\(\{ connus: veille\.connus, resteAvantXof: veille\.resteAvantXof, rdv: vuDeLaVente\.rdv, pieces: vuDeLaVente\.pieces, resteXof: resteDuRdvVu\(rituelChoisi, invoices\), lu: true \}\)/.test(c)
-      && /const verdictDeLaVente = verdictRelu \?\? verdictVu;\n\s*const venteFermee = laVenteEstFermee\(verdictDeLaVente\);/.test(c);
+      /* Le reste d'une facture sans rendez-vous (Portes, V4, 10 décembre 2026) a sa propre veille, sur sa pièce. */
+      && /const verdictDeLaVente = verdictRelu \?\? \(rituelChoisi \? verdictVu : verdictDuReste\);\n\s*const venteFermee = laVenteEstFermee\(verdictDeLaVente\);/.test(c)
+      && /\? jugeLaVente\(\{ connus: veilleDeLaPiece\.connus, resteAvantXof: veilleDeLaPiece\.resteAvantXof, rdv: null, pieces: \[resteDePiece\.piece\], resteXof: invoiceResteXof\(resteDePiece\.piece\), lu: true \}\)/.test(c);
   }],
   ['W4 juste avant d écrire : la relecture, et un refus n écrit rien', (l) => {
     const c = sansCommentaires(l(CAISSE));
@@ -95,9 +98,13 @@ const BRANCHEMENTS = [
     const iReprise = k.indexOf('if (rituelFige && rituelChoisi) {');
     /* Relue par `relisLaPiece` AVANT la caisse à naître (relecture du contradicteur, 3 décembre 2026). */
     const iLue = k.indexOf('let lue = relisLaPiece();');
-    const iRelue = k.indexOf('const pieceRelue = lue.pieceRelue;');
-    const iVerse = k.indexOf('setInvoices((prev) => verseSurLaPiece(prev, inv));');
+    const iRelue = k.indexOf('const pieceRelue = lue.pieceRelue;', iReprise);
+    const iVerse = k.indexOf('setInvoices((prev) => verseSurLaPiece(prev, inv));', iReprise);
     const iRdvReprise = k.indexOf('appointmentsStore.set(', iVerse);
+    /* LE RESTE D'UNE FACTURE (Portes, V4, 10 décembre 2026) : la même garde, la
+       pièce relue, remplacée par son identifiant, avant la branche du rituel. */
+    const iReste = k.indexOf('if (resteDePiece && !rituelChoisi) {');
+    const iVerseReste = k.indexOf('setInvoices((prev) => verseSurLaPiece(prev, inv));', iReste);
     /* La relecture elle-même : le serveur, puis la vente jugée sans sa pièce.
        Depuis les Portes V2 (10 décembre 2026), `relisLaVenteEtSesPieces` rend
        aussi les pièces du serveur (la vente y cherche une jumelle) ;
@@ -106,7 +113,10 @@ const BRANCHEMENTS = [
     return iGarde > 0 && iGarde < iRelit && iRelit < iFerme && iFerme < iCaisse && iCaisse < iPiece && iPiece < iRdv
       && iRelit < iLue && iLue < iCaisse
       && iCaisse < iReprise && iReprise < iRelue && iRelue < iVerse && iVerse < iRdvReprise && iRdvReprise < iPiece
-      && /if \(!mndPay && apptToSettle && veille\?\.rdvId === apptToSettle\) \{/.test(k)
+      && iCaisse < iReste && iReste < iVerseReste && iVerseReste < iReprise
+      && /if \(!mndPay && veilleArmee\) \{/.test(k)
+      && /const veilleArmee = \(!!apptToSettle && veille\?\.rdvId === apptToSettle\)\n\s*\|\| \(!apptToSettle && !!resteDePiece && veilleDeLaPiece\?\.pieceId === resteDePiece\.piece\.id\);/.test(k)
+      && /const relue = await relisLaPieceSeule<Invoice>\(resteDePiece\.piece\.id\);/.test(r)
       && /if \(!apptToSettle \|\| !veille \|\| veille\.rdvId !== apptToSettle\) return \{ verdict: null, pieces: \[\], lu: false \};\n\s*const relue = await relisLaVente<Appointment, Invoice>\(apptToSettle\);\n\s*const vu = relue\.lu && relue\.rdv \? ceQueVoitLaGarde\(relue\.rdv, relue\.pieces, ticketId\) : null;/.test(r)
       && /\? jugeLaVente\(\{ connus: veille\.connus, rdv: null, pieces: \[\], resteXof: null, lu: false \}\)/.test(r)
       && /const relisEtJugeLaVente = async \(\): Promise<VerdictDeLaVente \| null> => \(await relisLaVenteEtSesPieces\(\)\)\.verdict;/.test(r);
@@ -127,7 +137,9 @@ const BRANCHEMENTS = [
   ['W7 le bandeau dit l heure, et rouvre la vente par la règle de l adresse', (l) => {
     const c = sansCommentaires(l(CAISSE));
     return /\{venteFermee && \(\n\s*<div className="trv-adresse-refus" role="status" data-garde="vente-fermee">\n\s*<p>\{ditLaVente\(verdictDeLaVente, \(n\) => fmtMoney\(n, currency\)\)\}<\/p>/.test(c)
-      && /onClick=\{\(\) => \{ const id = apptToSettle; quitteLaVente\(\); if \(id\) encaisseLeRdv\(id\); \}\}>Rouvrir la vente<\/button>/.test(c);
+      /* Par la règle de l'adresse : le rendez-vous, sinon la facture (V4). */
+      && /onClick=\{rouvreLaVente\}>Rouvrir la vente<\/button>/.test(c)
+      && /const rouvreLaVente = \(\) => \{\n\s*const rdv = apptToSettle;\n\s*const piece = resteDePieceId;\n\s*quitteLaVente\(\);\n\s*if \(rdv\) encaisseLeRdv\(rdv\);\n\s*else if \(piece\) encaisseLaPiece\(piece\);\n\s*\};/.test(c);
   }],
   ['W12 MND PAY : la vente fermée ferme le panneau (sans le retirer), et la demande attend la relecture du serveur', (l) => {
     const c = sansCommentaires(l(CAISSE));
@@ -140,7 +152,7 @@ const BRANCHEMENTS = [
     const k = checkoutDe(sansCommentaires(l(CAISSE)));
     const iAvis = k.indexOf('if (mndPay && venteFermee) avisDeLaGarde = ditLeDoubleReglement(verdictDeLaVente) ?? undefined;');
     return iAvis > 0 && iAvis < k.indexOf('setInvoices((prev) => verseSurLaPiece<Invoice>(prev, inv));')
-      && /if \(!mndPay && apptToSettle && veille\?\.rdvId === apptToSettle\) \{/.test(k);
+      && /if \(!mndPay && veilleArmee\) \{/.test(k);
   }],
   ['W13 … le panneau ne demande rien quand la vente est fermée, et attend la relecture avant de demander', (l) => {
     const c = sansCommentaires(l(MNDPAY));

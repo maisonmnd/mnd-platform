@@ -397,7 +397,7 @@ dit('III.19 la Caisse : la famille momo vient du geste ; le reste se prouve APRE
   [/const optionDuPay: OptionDuChoix \| null = optionServeur \?\? optionDuMoyenDeLaVente\(pay, \{ tapGo: tapGoChoisi \}\); const famPay = familleDeLaVente\(pay, optionDuPay, methods\);/.test(CAISSE), iGarde > 0 && iProuve > iGarde && iVeille > iProuve && iEcrit > iVeille,
     /idDuComptant: idDuReste, \.\.\.\(traceDuReste \? \{ trace: traceDuReste \} : \{\}\),/.test(CAISSE), /const \[idDuReste, setIdDuReste\] = useState\(\(\) => `ip-\$\{uid\(\)\}`\);/.test(CAISSE)]);
 dit('III.20 ... la reservation : le pre-controle sur les pieces ET les autres parts, puis le serveur, pour CETTE piece', [true, true, true],
-  [/avantDeReserver\(b, \{ pieces: \[pieceDuPaiement, \.\.\.invoices\], sauf: versementId,/.test(CAISSE), /* La pièce reprise (V3) : la référence se réserve pour elle. */ /reserveLaReference\(\{ ref: issue\.ref, versementId, pieceId: pieceReprise\?\.id \?\? ticketId, lue: issue\.lue, branchId: branch\.id \}\)/.test(CAISSE),
+  [/avantDeReserver\(b, \{ pieces: \[pieceDuPaiement, \.\.\.invoices\], sauf: versementId,/.test(CAISSE), /* La pièce reprise (V3) : la référence se réserve pour elle. */ /reserveLaReference\(\{ ref: issue\.ref, versementId, pieceId: pieceReprise\?\.id \?\? resteDePiece\?\.piece\.id \?\? ticketId, lue: issue\.lue, branchId: branch\.id \}\)/.test(CAISSE),
     /const pieceDuPaiement = useMemo\(\(\) => pieceDesParts\(ticketId, parts\), \[ticketId, parts\]\);/.test(CAISSE)]);
 dit('III.21 ... une part tire son identifiant une fois, et le garde pour une nouvelle tentative', [true, true],
   [/const idPart = idDeLaPart\.current \|\| \(idDeLaPart\.current = `ip-\$\{uid\(\)\}`\);/.test(CAISSE), /try \{ m = await prouveLeMtnNote\(traceCaisse\.momo, idPart, gen\); \} finally \{ setProuveEnCours\(false\); \}/.test(CAISSE)]);
@@ -516,11 +516,11 @@ dit('V.1 la piece d un rituel prend le jour du rituel ; les versements gardent l
     /methode: pay, dateDuRdv: apptToSettle \? carnet\.find\(\(a\) => a\.id === apptToSettle\)\?\.date : pieceDuReste\?\.date, aujourdhui: dateVente,/.test(CAISSE)]);
 dit('V.2 les frais du terminal : une ligne sur la piece et un versement a part, note Frais de carte (1.4)', [true, true, true],
   [/lines: \[\.\.\.lignesDuTicket, \.\.\.lignesDesFrais\],/.test(CAISSE), /const totalFrais = parts\.reduce\(\(n, x\) => n \+ \(x\.fraisCarteXof \?\? 0\), 0\) \+ fraisDuReste;/.test(CAISSE),
-    /* Deux sur la pièce neuve, deux sur la pièce reprise (V3). */ (CAISSE.match(/note: NOTE_FRAIS_DE_CARTE,/g) ?? []).length === 4]);
+    /* Deux sur la pièce neuve, deux sur la pièce reprise (V3), deux sur le reste d'une facture (V4). */ (CAISSE.match(/note: NOTE_FRAIS_DE_CARTE,/g) ?? []).length === 6]);
 dit('V.3 le statut sur le total de la piece ; le carnet saute les frais ; le recu dit le total de la piece (1.4)', [true, true, true],
   [/const pieceReglee = recuXof \+ 1 >= invoiceTotal\(piece\);/.test(CAISSE), /if \(v\.method === 'Acompte' \|\| v\.method === 'Avoir' \|\| estVersementDeFraisDeCarte\(v\)\) continue;/.test(CAISSE),
-    /* La pièce neuve et la pièce reprise (V3) disent toutes deux le total de la pièce. */
-    (CAISSE.match(/total: fmtMoney\(invoiceTotal\(inv\), currency\),/g) ?? []).length === 2]);
+    /* La pièce neuve, la pièce reprise (V3) et le reste d'une facture (V4) disent le total de la pièce. */
+    (CAISSE.match(/total: fmtMoney\(invoiceTotal\(inv\), currency\),/g) ?? []).length === 3]);
 {
   /* La remise en % ne mord pas sur les frais : 25 000 F, -10 %, 575 F de frais. */
   const L = [{ id: 'l1', label: 'Rituel', qty: 1, unitXof: 20_000, discountPct: 0 }, { id: 'l2', label: 'Soin', qty: 1, unitXof: 5_000, discountPct: 0 }];

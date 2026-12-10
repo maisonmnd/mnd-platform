@@ -123,10 +123,13 @@ dit('la photo vit sous le compte qui l a prise ; la direction la voit, qui l a p
         && /\.\.\.\(traceDuReste \? \{ trace: traceDuReste \} : \{\}\),/.test(caisse),
       /<ChampsDeLaTrace famille=\{famPay\} valeur=\{traceCaisse\}/.test(caisse)]);
   const fac = sansCommentaires(lis('src/apps/trone/routes/vente/Factures.tsx'));
-  dit('Factures : « Marquer payée » attend la trace et l écrit ; le détail du Trône la montre', [true, true, true, true],
-    [/disabled=\{caisseManquante\(caisseDuSolde, boxesBranche\.length\) \|\| \(!!famSolde && !traceSuffit\(famSolde, traceSolde\)\)( \|\| \(!!deviseSolde && !fxSolde\))?\}/.test(fac),
-      /\.\.\.\(trace \? \{ trace \} : \{\}\),\s*(\.\.\.\(fxSolde \? \{ fx: fxSolde \} : \{\}\),\s*)?\}\)\);/.test(fac),
-      /<ChampsDeLaTrace famille=\{famSolde\}/.test(fac),
+  /* Depuis les Portes V4 (10 décembre 2026), « Encaisser le reste » d'une
+     facture ouvre la vente de la Caisse : c'est elle qui attend la trace du
+     chèque ou de la carte et l'écrit sur le versement du reste. */
+  dit('le reste d une facture : la vente attend la trace et l écrit ; le détail du Trône la montre', [true, true, true, true],
+    [/const ouvreLEncaissement = \(d: Invoice\) => navigate\(VERS\.encaisserLaPiece\(d\.id\)/.test(fac) && /if \(!mndPay && resteDuGeste > 0 && !traceDuMoyenOk\) return;/.test(caisse),
+      /idDuComptant: idDuReste,\s*\.\.\.\(traceDuReste \? \{ trace: traceDuReste \} : \{\}\),\s*fx: fxDuJour, avoirXof: posAvoir, acompteXof: 0, reprise: true,/.test(caisse),
+      /<ChampsDeLaTrace famille=\{famPay\}/.test(caisse),
       /\{p\.trace && traceDite\(p\.trace\) && <> · \{traceDite\(p\.trace\)\}<\/>\}/.test(fac)]);
   /* La trace d'un versement ne descend jamais dans le document de la cliente
      (la signature manuscrite s'appelle aussi « trace » : on vise ses champs). */
@@ -148,7 +151,8 @@ dit('la photo vit sous le compte qui l a prise ; la direction la voit, qui l a p
   dit('la caisse des chèques naît au premier chèque : au rituel, à la Caisse ; Marquer payée la prend d office', [true, true, true],
     [/c\.proposee\.aCreer/.test(act) && /poseLaCaisse\(prev, neuve\)/.test(act),
       /caisseANaitre = activeCashbox && activeCashbox === proposeePos\.caisse \? proposeePos\.aCreer/.test(caisse) && /poseLaCaisse\(prev, caisseANaitre\)/.test(caisse),
-      /caisseProposee\(\{\s*methode: payChoice/.test(fac) && /caisse: caisseDuSolde \|\| undefined/.test(fac)]);
+      /* Le reste d'une facture passe par la vente (Portes, V4, 10 décembre 2026) : la caisse à naître y naît au premier argent. */
+      /const ouvreLEncaissement = \(d: Invoice\) => navigate\(VERS\.encaisserLaPiece\(d\.id\)/.test(fac) && /if \(caisseANaitre && !mndPay && pay\) cashboxesStore\.set\(\(prev\) => poseLaCaisse\(prev, caisseANaitre\)\);/.test(caisse)]);
   const sql = lis('supabase/migrations/0134_la_trace_des_cheques.sql');
   dit('le coffre des photos est privé ; on n y dépose que dans son dossier ; la direction et qui a pris la photo la lisent', [true, true, true, true],
     [/'traces-privees', 'traces-privees', false,/.test(sql),

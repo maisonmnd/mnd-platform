@@ -238,8 +238,16 @@ dit('la Caisse suit la même règle, offre les deux moyens neufs, fait naître l
      des caisses. */
   [/caisseProposee\(\{/.test(caisse), /autresDuComptoir\(methods, \{ estDirection, mndOn,/.test(caisse) && /methodeDeLaTuile\(c === 'perso' \? 'momoPrive' : 'momo', methods\)/.test(caisse),
     /poseLaCaisse\(prev, caisseANaitre\)/.test(caisse), /\.\.\.\(hasCashbox && peutChangerPos \? \{\s*choix: \(/.test(caisse)]);
-dit('« Marquer payée » aussi : la caisse se déduit du paiement et naît au versement', [true, true, true, true],
-  [/caisseProposee\(\{\s*methode: payChoice/.test(factures), /caisse: caisseDuSolde \|\| undefined/.test(factures), /poseLaCaisse\(prev, proposeeSolde\.aCreer!\)/.test(factures), /avecLesMoyensDeLaMaison\(methods, payChoice\)/.test(factures)]);
+/* Depuis les Portes V4 (10 décembre 2026), le reste d'une facture s'encaisse
+   dans la vente de la Caisse : la caisse se déduit du moyen (`caisseProposee`,
+   `activeCashbox`) et naît au premier argent (`caisseANaitre`) ; Factures ne
+   porte plus de liste de moyens pour le solde, seul « Elle dit avoir payé »
+   garde la liste de la Maison. */
+dit('le reste d une facture aussi : la caisse se déduit du paiement et naît au versement, dans la vente', [true, true, true, true],
+  [/const ouvreLEncaissement = \(d: Invoice\) => navigate\(VERS\.encaisserLaPiece\(d\.id\)/.test(factures),
+    /comptantXof: mndPay \? 0 : resteDuGeste, moyen: pay, caisse: activeCashbox \|\| undefined, idDuComptant: idDuReste,/.test(caisse),
+    /if \(caisseANaitre && !mndPay && pay\) cashboxesStore\.set\(\(prev\) => poseLaCaisse\(prev, caisseANaitre\)\);/.test(caisse),
+    /avecLesMoyensDeLaMaison\(methods, signalement\.moyen\)/.test(factures)]);
 dit('la fiche du personnel n ouvre plus de caisse de caissier', false, /caisseNeuveDuCaissier|Ouvrir sa caisse/.test(personnel));
 
 
@@ -424,8 +432,13 @@ dit('les soldes et la trésorerie lisent l histoire comme les anciennes', [true,
       /const d = deviseDuMoyen\(m\);[\s\S]{0,200}setParts\(\[\{ \.\.\.p, tuile: 'autre', autre: m/.test(actions)]);
   dit('la Caisse : le moyen impose sa devise', [true, true],
     [/const deviseDuPaiement = deviseDuMoyen\(pay\);/.test(caisse), /const fxOnEff = fxOn \|\| !!deviseDuPaiement;/.test(caisse)]);
-  dit('« Marquer payée » : la devise du moyen, et le versement garde son fx', [true, true],
-    [/const deviseSolde = deviseDuMoyen\(payChoice\);/.test(factures), /\.\.\.\(fxSolde \? \{ fx: fxSolde \} : \{\}\)/.test(factures)]);
+  /* Depuis les Portes V4 (10 décembre 2026), « Encaisser le reste » d'une
+     facture ouvre la vente de la Caisse : c'est elle qui porte la devise du
+     moyen et garde le fx sur le versement du reste. */
+  dit('le reste d une facture : la devise du moyen dans la vente, et le versement garde son fx', [true, true, true],
+    [/const ouvreLEncaissement = \(d: Invoice\) => navigate\(VERS\.encaisserLaPiece\(d\.id\)/.test(factures),
+      /const fxDuJour = !mndPay && fxOnEff && fxAmount > 0 \? \{ code: fxCodeEff, rate: fxRateNum, amount: fxAmount \} : undefined;\s*const parNatureP = versementsDuTicket\(\{/.test(caisse),
+      /fx: fxDuJour, avoirXof: posAvoir, acompteXof: 0, reprise: true,/.test(caisse)]);
   const pieceDollars = { id: 'inv-z', branchId: 'cot', kind: 'facture', number: 'F-Z', clientId: 'c', clientName: 'C', date: '2026-10-21',
     lines: [{ id: 'l', label: 'Rituel', qty: 1, unitXof: 60000, discountPct: 0 }], globalDiscountPct: 0, theme: 'Rose', status: 'envoyée' } as unknown as Parameters<typeof soldeDeLaPiece>[0];
   const soldeZelle = soldeDeLaPiece(pieceDollars, { id: 'ip-z', jour: '2026-10-21', moyen: 'Zelle', caisse: 'Zelle', fx: { code: 'USD', rate: 600, amount: 100 } });

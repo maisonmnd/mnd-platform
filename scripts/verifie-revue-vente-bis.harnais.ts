@@ -218,8 +218,8 @@ const byId = new Map<string, Service>();
       && lAvoirDeLaVente({ soldeXof: 60_000, aPayerXof: 50_000, partsXof: 0, saisieStr: '60000' }).prisXof === 50_000,
     /\n\s*avoirXof: posAvoir > 0 \? posAvoir : undefined,\n/.test(caisse),
     /const recu = ceQueLeRendezVousRecoit\(\{ partNetteXof: partNette, acompteXof: acompteImpute, avoirXof: posAvoir \}\);/.test(caisse),
-    /* Deux écritures d'usage : la pièce neuve, la pièce reprise (Portes, V3). */
-    (caisse.match(/kind: 'usage', amountXof: posAvoir,/g) ?? []).length === 2,
+    /* Trois écritures d'usage : la pièce neuve, la pièce reprise (Portes, V3), le reste d'une facture (Portes, V4). */
+    (caisse.match(/kind: 'usage', amountXof: posAvoir,/g) ?? []).length === 3,
     /payment: posCashDue > 0 \? methodeFinale : \(posAvoir > 0 \? 'Avoir' : methodeFinale\),/.test(caisse)
       /* Les parts et l'avoir règlent tout : le moyen de la première part (P6). */
       && /const methodeFinale: PaymentMethod = mndPay \? moyenDeLaPiece\(mndPay\) : partsReglentTout \? parts\[0\]\.methode : pay;/.test(caisse),
@@ -291,12 +291,17 @@ const byId = new Map<string, Service>();
   dit(55, 'le bouton attend sa caisse quand la branche en a', [true, false, false], [caisseManquante('', 2), caisseManquante('Caisse principale', 2), caisseManquante('', 0)]);
   /* 21 octobre 2026 : la caisse se déduit du paiement (`caisseDuSolde`),
      la direction seule en choisit une autre ; la règle de #55 reste. */
-  dit(55, 'Factures : le bouton ecrit le versement du jour, attend la caisse, la caisse se vide a chaque piece', [true, true, true, true, false], [
-    /patchSelected\(soldeDeLaPiece\(selected, \{\s*id: `ip-\$\{uid\(\)\}`,\s*jour: jourLocalIso\(\),\s*moyen: payChoice,\s*caisse: caisseDuSolde \|\| undefined,/.test(factures),
-    /disabled=\{caisseManquante\(caisseDuSolde, boxesBranche\.length\)( \|\| [^}\n]*)?\}/.test(factures),
-    /useEffect\(\(\) => \{ setPayCaisse\(''\); \}, \[selectedId\]\);/.test(factures),
-    /\{estDirection && boxesBranche\.length > 0 \? \(\s*<Select aria-label="Caisse créditée"/.test(factures),
-    /\(selected\.payments \?\? \[\]\)\.length === 0 && payCaisse \? \{ cashbox: payCaisse \}/.test(factures),
+  /* Depuis les Portes V4 (10 décembre 2026), « Encaisser le reste » ouvre LA
+     vente de la Caisse : le versement du jour (`dateVente`), à la caisse du
+     moyen (`activeCashbox`, `caisseProposee`), sur la pièce par
+     `repriseDeLaPiece` (à partir d'`invoiceReglements`, jamais de
+     `inv.payments`) ; la vente repart à neuf après chaque pièce. */
+  dit(55, 'Factures mene a la vente ; la vente ecrit le versement du jour sur la piece, a la caisse du moyen, et repart a neuf', [true, true, true, true, false], [
+    /const ouvreLEncaissement = \(d: Invoice\) => navigate\(VERS\.encaisserLaPiece\(d\.id\), \{ state: \{ retour: `\/factures\?id=\$\{d\.id\}` \} \}\);/.test(factures),
+    /const parNatureP = versementsDuTicket\(\{\s*nouvelId: \(\) => `ip-\$\{uid\(\)\}`, date: dateVente, time: heure, encaissePar: quiEcrit,\s*comptantXof: mndPay \? 0 : resteDuGeste, moyen: pay, caisse: activeCashbox \|\| undefined, idDuComptant: idDuReste,/.test(caisse),
+    /const inv = repriseDeLaPiece\(pieceRelue \?\? resteDePiece\.piece, \{\s*lignesDuRituel: null, fraisEnPlus: lignesDesFrais, versements: versementsP,/.test(caisse),
+    /setResteDePieceId\(''\);\s*setAvoirDOffice\(false\);\s*setAvisDeLaReprise\(null\);/.test(caisse),
+    /patchSelected\(soldeDeLaPiece\(selected, \{/.test(factures),
   ]);
 }
 
