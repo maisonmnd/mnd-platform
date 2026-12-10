@@ -2,7 +2,7 @@
 
 État au 15 août 2026. À lire en premier dans une nouvelle session.
 
-## UN RENDEZ-VOUS DÉPLACÉ PAR LA CLIENTE SE VOIT ET SE RECONFIRME — 10 décembre 2026 (Trône + confirmation-rdv ; aucun SQL, aucun secret, aucun modèle Meta)
+## UN RENDEZ-VOUS DÉPLACÉ PAR LA CLIENTE SE VOIT ET SE RECONFIRME — 10 décembre 2026, EN LIGNE (fonction confirmation-rdv v96 2026-12-10-a, verify_jwt non, le cron de 10:50Z la dit ; Trône seul build 20261210104201 @ 5d929f50b, gh-pages trone d33817c9a, 618/618 identiques au servi, « Confirmer le rendez-vous » et « Déplacé par la cliente, à confirmer » lus dans le bundle servi ; publié par l'agent ; aucun SQL, aucun secret, aucun modèle Meta, aucun essai réel)
 
 - **Le constat** : une cliente avait déplacé sa reprise depuis Ma Couronne le 2 décembre. Le rendez-vous était repassé « en attente », la cloche disait « Acompte en attente », « À traiter » ne disait rien, et personne ne l'a confirmé. Le matin même, elle demandait si sa place tenait. Sa fiche n'avait pas de numéro : il est posé, et le rendez-vous confirmé par SQL le 10 déc. (traces, porte `base`).
 - **Aujourd'hui** (`actionsAConfirmer`, aujourdhui-pur) : une ligne « Confirmer le rendez-vous » pour chaque rendez-vous à venir, « en attente », déplacé par elle (`deplaceeDe`) ou pris sur Ma Couronne. Elle dit l'ancienne et la nouvelle place, se range sous la chip « Demandes et devis », est due 24 h après son geste et au plus tard la veille à 21 h. « Confirmer » le passe à « confirmé » sans quitter l'écran. Le jour même, la journée dit « Déplacé par elle, à confirmer ».
