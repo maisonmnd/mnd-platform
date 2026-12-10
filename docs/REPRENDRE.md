@@ -2,7 +2,7 @@
 
 État au 15 août 2026. À lire en premier dans une nouvelle session.
 
-## LES PORTES DU PAIEMENT, V2 — 9 et 10 décembre 2026 (CONSTRUIT dans le worktree `portes-v2`, bancs verts ; PAS EN LIGNE : à pousser depuis origin/main, publier le Trône seul, aucun SQL, aucune fonction, aucun secret, aucun modèle Meta)
+## LES PORTES DU PAIEMENT, V2 — 9 et 10 décembre 2026, EN LIGNE (Trône seul : build 20261210121402 @ 030d10aa5, publié 12:25Z depuis le sommet 19a50be02 (= 030d10aa5 + le recalage du banc Chrome de la Caisse simplifiée, hors bundle), gh-pages trone be3e9bf18, 618/618 identiques au servi (31 au CRLF près) ; `Caisse-CihY-RIk.js` servi porte « lien Régler préparé », « de pourboire » (bouton MTN) et « Rouvrir le ticket » ; bancs dans la copie propre : `verifie-les-moyens-du-serveur-dans-la-vente --prouve` 79/79, `banc-les-moyens-du-serveur` 42/42, `banc-la-caisse-simplifiee` 32/32 après recalage (il attendait sous Mobile money les deux options d'avant V2 : `mtn, momopay, kkiapay, kkiapayRecu` désormais) ; publié par l'agent ; aucun SQL, aucune fonction, aucun secret, aucun réglage, aucun modèle Meta ; aucun essai réel encore, voir « Reste »)
 
 Plan V2 (`scratchpad/paiements/plan-p679.md`), sa critique (2.1 à 2.5) et la contre-relecture du 10 décembre (14 constats). Écrans C et G de la maquette RL9nsdpE…, sa décision D6.
 
