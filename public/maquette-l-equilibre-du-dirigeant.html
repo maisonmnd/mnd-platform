@@ -119,13 +119,20 @@ td .code { font-size: 12px; color: var(--vieux); }
 .phase h3 { font-size: 19px; color: var(--encre); }
 .phase .sortie { border-top: 1px solid var(--trait); padding-top: 6px; font-size: 12.5px; }
 .phase .sortie b { color: var(--encre); font-weight: 500; }
+.simu { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 10px; align-items: end; }
+.simu label { display: grid; gap: 3px; font-size: 10.5px; letter-spacing: .12em; text-transform: uppercase; color: var(--vieux); }
+.simu input { border: 1px solid var(--trait); background: var(--fond); color: var(--encre); border-radius: 3px; padding: 7px 9px; font: inherit; font-size: 15px; width: 100%; text-align: right; font-variant-numeric: tabular-nums; }
+.simu .res { border: 1px solid var(--trait); border-radius: 4px; padding: 8px 10px; display: grid; gap: 1px; }
+.simu .res small { font-size: 10.5px; letter-spacing: .12em; text-transform: uppercase; color: var(--vieux); }
+.simu .res b { font-family: var(--display); font-size: 22px; font-weight: 500; color: var(--encre); }
+.simu .res.vive { border-color: var(--cuivre); }
 @media print { .bandeau, .saisie, .exemples { display: none; } .page { gap: 28px; } .section, .arbitrage, .phase, .trone { break-inside: avoid; } }
 </style>
 </head>
 <body>
 <div class="page">
 
-<div class="bandeau">Maquette v1 du 10 décembre 2026 · à valider avant toute construction · tous les chiffres sont des exemples.</div>
+<div class="bandeau">Maquette v2 du 10 décembre 2026 · quatre arbitrages tranchés · attend « construis » · tous les chiffres sont des exemples.</div>
 
 <header class="entete">
   <p class="sur">Le Trône · Finances · Direction seule</p>
@@ -150,6 +157,7 @@ td .code { font-size: 12px; color: var(--vieux); }
       <tr><td><b>Budget prévisionnel</b></td><td>Prévision du mois · trésorerie 30 jours · position de la Maison</td><td class="manque">Mensualiser l'annuel en provision ; 30 j · 3 m · 6 m · 12 m avec fiabilité.</td></tr>
       <tr><td><b>Rémunération</b></td><td>La règle du Partage : sur le bénéfice réel, enveloppes Réinvestissement 20 · Réserve 20 · Prélèvement 60</td><td class="manque">Quatre niveaux : essentielle, équilibre, confort, soutenable ; l'écart et le chemin.</td></tr>
       <tr><td><b>Enveloppes</b></td><td>Enveloppes du Partage (côté Maison) · Caisse du foyer hors bilan · caisses indépendantes</td><td class="manque">Les enveloppes du foyer, réévaluées chaque trimestre.</td></tr>
+      <tr><td><b>La dîme</b></td><td>Le Coffre et ses enveloppes (réinvestissement, fiscale) · les sorties hors activité · les prélèvements du souverain</td><td class="manque">Une règle permanente : 10 % du résultat réel, réservée avant tout ; enveloppe Dîme du Coffre ; motif de prélèvement « Dîme » ; historique des versements, souverain seul.</td></tr>
       <tr><td><b>Sécurité</b></td><td>Tables du Foyer réservées au souverain (0038, 0039, 0051) · documents Direction seule (0160) · rien ne sort d'une caisse sans validation</td><td class="ok">Rien</td></tr>
       <tr><td><b>Les professionnels</b></td><td>Grenat, l'argent (clôture 15 h et 19 h, caissier) · Opale, l'oreille de la direction · Saphir, le Conseil du matin · Cristal, les papiers de la famille, hors du Trône</td><td class="manque">Grenat classe à 19 h ; Opale accepte la famille ; Saphir dit le chiffre du foyer.</td></tr>
     </tbody>
@@ -203,20 +211,23 @@ td .code { font-size: 12px; color: var(--vieux); }
         <div class="tuile">Encaissé<b class="num">2 450 000 F</b></div>
         <div class="tuile">Charges réelles<b class="num">1 310 000 F</b></div>
         <div class="tuile">Résultat réel<b class="num">1 140 000 F</b></div>
+        <div class="tuile">Dîme · 10 %<b class="num">114 000 F</b></div>
         <div class="tuile">Pris par le foyer<b class="num">690 000 F</b></div>
-        <div class="tuile vive">Soutenable<b class="num">650 000 F</b></div>
+        <div class="tuile vive">Soutenable<b class="num">582 000 F</b></div>
       </div>
       <div class="duo">
         <div class="bloc">
-          <h3>Du résultat au soutenable</h3>
+          <h3>L'ordre de répartition</h3>
           <div class="pont">
             <div class="r"><i></i><span>Encaissé du mois</span><span class="m">2 450 000</span></div>
             <div class="r"><i>−</i><span>Charges réelles de la Maison</span><span class="m">1 310 000</span></div>
             <div class="r somme"><i>=</i><span>Résultat réel</span><span class="m">1 140 000</span></div>
-            <div class="r"><i>−</i><span>Réinvestissement, La Cour (20 %)</span><span class="m">228 000</span></div>
-            <div class="r"><i>−</i><span>Réserve fiscale et imprévus, Le Grenier (20 %)</span><span class="m">228 000</span></div>
+            <div class="r"><i>−</i><span>Dîme, 10 % du résultat réel, réservée d'abord</span><span class="m">114 000</span></div>
+            <div class="r somme"><i>=</i><span>Solde à répartir</span><span class="m">1 026 000</span></div>
+            <div class="r"><i>−</i><span>Réinvestissement, La Cour (20 %)</span><span class="m">205 000</span></div>
+            <div class="r"><i>−</i><span>Réserve fiscale et imprévus, Le Grenier (20 %)</span><span class="m">205 000</span></div>
             <div class="r"><i>−</i><span>Tenue de trésorerie 30 jours</span><span class="m">34 000</span></div>
-            <div class="r somme"><i>=</i><span>Rémunération soutenable</span><span class="m">650 000</span></div>
+            <div class="r somme"><i>=</i><span>Rémunération soutenable</span><span class="m">582 000</span></div>
           </div>
         </div>
         <div class="bloc">
@@ -224,13 +235,13 @@ td .code { font-size: 12px; color: var(--vieux); }
           <div class="tab"><table>
             <thead><tr><th>Niveau</th><th>Couvre</th><th class="n">Par mois</th><th class="n">Écart</th></tr></thead>
             <tbody>
-              <tr><td><b>Essentielle</b></td><td>Maison, nourriture, école, santé, transport</td><td class="n">465 000</td><td class="n ok">+185 000</td></tr>
-              <tr><td><b>Équilibre</b></td><td>+ personnel, imprévus</td><td class="n">565 000</td><td class="n ok">+85 000</td></tr>
-              <tr><td><b>Confort</b></td><td>+ épargne, loisirs, projets</td><td class="n">760 000</td><td class="n neg">−110 000</td></tr>
-              <tr class="total"><td>Soutenable</td><td>Ce que la Maison peut verser</td><td class="n">650 000</td><td class="n"></td></tr>
+              <tr><td><b>Essentielle</b></td><td>Maison, nourriture, école, santé, transport</td><td class="n">465 000</td><td class="n ok">+117 000</td></tr>
+              <tr><td><b>Équilibre</b></td><td>+ argent de poche nommé, imprévus</td><td class="n">565 000</td><td class="n ok">+17 000</td></tr>
+              <tr><td><b>Confort</b></td><td>+ épargne, loisirs, projets</td><td class="n">760 000</td><td class="n neg">−178 000</td></tr>
+              <tr class="total"><td>Soutenable</td><td>Ce que la Maison peut verser, dîme réservée</td><td class="n">582 000</td><td class="n"></td></tr>
             </tbody>
           </table></div>
-          <p class="legende">Le confort manque de 110 000 F. Chemin proposé : charges de la Maison à 50 % de l'encaissé (elles sont à 53 %), et 4 rituels de plus par mois.</p>
+          <p class="legende">Le confort manque de 178 000 F. Chemin proposé : charges de la Maison à 50 % de l'encaissé (elles sont à 53 %), et 6 rituels de plus par mois.</p>
         </div>
       </div>
       <div class="duo">
@@ -254,7 +265,8 @@ td .code { font-size: 12px; color: var(--vieux); }
               <tr><td>École</td><td>Provision : 600 000 par an</td><td class="n">50 000</td></tr>
               <tr><td>Santé</td><td>Provision, saisonnier</td><td class="n">25 000</td></tr>
               <tr><td>Transport</td><td>Mensuel, variable</td><td class="n">60 000</td></tr>
-              <tr><td>Personnel</td><td>Mensuel</td><td class="n">70 000</td></tr>
+              <tr><td>Argent de poche · B.</td><td>Mensuel, nommé</td><td class="n">35 000</td></tr>
+              <tr><td>Argent de poche · Y.</td><td>Mensuel, nommé</td><td class="n">35 000</td></tr>
               <tr><td>Imprévus</td><td>Provision</td><td class="n">30 000</td></tr>
               <tr class="total"><td>Équilibre</td><td></td><td class="n">565 000</td></tr>
             </tbody>
@@ -266,13 +278,54 @@ td .code { font-size: 12px; color: var(--vieux); }
         <div class="tab"><table>
           <thead><tr><th>Horizon</th><th class="n">Besoin</th><th class="n">Soutenable</th><th class="n">Écart</th><th class="n">Fiabilité</th><th>Ce qui pèse</th></tr></thead>
           <tbody>
-            <tr><td>30 jours</td><td class="n">565 000</td><td class="n">650 000</td><td class="n ok">+85 000</td><td class="n">88 %</td><td>Rien de particulier</td></tr>
-            <tr><td>3 mois</td><td class="n">1 745 000</td><td class="n">1 950 000</td><td class="n ok">+205 000</td><td class="n">74 %</td><td>Santé de saison</td></tr>
-            <tr><td>6 mois</td><td class="n">3 640 000</td><td class="n">3 900 000</td><td class="n ok">+260 000</td><td class="n">61 %</td><td>Fournitures de rentrée</td></tr>
-            <tr><td>12 mois</td><td class="n">7 380 000</td><td class="n">7 800 000</td><td class="n ok">+420 000</td><td class="n">52 %</td><td>Scolarité 600 000 en septembre</td></tr>
+            <tr><td>30 jours</td><td class="n">565 000</td><td class="n">582 000</td><td class="n ok">+17 000</td><td class="n">88 %</td><td>Dîme 114 000 réservée</td></tr>
+            <tr><td>3 mois</td><td class="n">1 745 000</td><td class="n">1 746 000</td><td class="n ok">+1 000</td><td class="n">74 %</td><td>Santé de saison · dîme 342 000</td></tr>
+            <tr><td>6 mois</td><td class="n">3 640 000</td><td class="n">3 492 000</td><td class="n neg">−148 000</td><td class="n">61 %</td><td>Fournitures de rentrée · dîme 684 000</td></tr>
+            <tr><td>12 mois</td><td class="n">7 380 000</td><td class="n">6 984 000</td><td class="n neg">−396 000</td><td class="n">52 %</td><td>Scolarité 600 000 en septembre · dîme 1 368 000</td></tr>
           </tbody>
         </table></div>
-        <p class="legende">La fiabilité tombe avec l'horizon et remonte à mesure que les mois se closent. Saphir donne le chiffre du foyer le 1er, à la revue du mois.</p>
+        <p class="legende">La fiabilité tombe avec l'horizon et remonte à mesure que les mois se closent. Saphir donne le chiffre du foyer le 1er, à la revue du mois. La dîme est dans chaque horizon, jamais ajoutée après.</p>
+      </div>
+      <div class="duo">
+        <div class="bloc">
+          <h3>La dîme · onglet réservé au souverain</h3>
+          <div class="tab"><table>
+            <thead><tr><th>Novembre 2026</th><th class="n">Montant</th><th>État</th></tr></thead>
+            <tbody>
+              <tr><td>Estimée au fil du mois (dernier calcul le 30)</td><td class="n">118 500</td><td>Remplacée</td></tr>
+              <tr><td>Arrêtée à la clôture, sur les chiffres validés</td><td class="n">114 000</td><td>Arrêtée le 1er déc.</td></tr>
+              <tr><td>Provisionnée (enveloppe Dîme du Coffre)</td><td class="n">114 000</td><td>Réservée</td></tr>
+              <tr><td>Versée</td><td class="n">0</td><td class="manque">À verser · geste de la direction</td></tr>
+              <tr class="total"><td>Reste à verser</td><td class="n">114 000</td><td></td></tr>
+            </tbody>
+          </table></div>
+          <p class="legende">Décembre en cours : estimée 61 000 F au 10. Cumul 2026 versé : 1 020 000 F. Un mois à résultat nul ou négatif ne porte pas de dîme ; rien ne se reporte.</p>
+        </div>
+        <div class="bloc">
+          <h3>Historique des versements</h3>
+          <div class="tab"><table>
+            <thead><tr><th>Période</th><th class="n">Résultat réel</th><th class="n">Dîme</th><th>Versée</th><th>Statut</th></tr></thead>
+            <tbody>
+              <tr><td>Novembre 2026</td><td class="n">1 140 000</td><td class="n">114 000</td><td>Paroisse · MoMo · reçu</td><td class="manque">À verser</td></tr>
+              <tr><td>Octobre 2026</td><td class="n">980 000</td><td class="n">98 000</td><td>Le 3 nov. · paroisse · espèces</td><td class="ok">Versée</td></tr>
+              <tr><td>Septembre 2026</td><td class="n">1 260 000</td><td class="n">126 000</td><td>Le 2 oct. · paroisse · MoMo</td><td class="ok">Versée</td></tr>
+              <tr><td>Août 2026</td><td class="n">−40 000</td><td class="n">0</td><td></td><td>Sans dîme</td></tr>
+            </tbody>
+          </table></div>
+          <p class="legende">Taux 10 %, modifiable dans les règles. Offrandes, dons, intentions de messe : un registre à part, jamais mêlé à la dîme.</p>
+        </div>
+      </div>
+      <div class="bloc">
+        <h3>Simulation · modifier les montants</h3>
+        <div class="simu">
+          <label>Encaissé du mois <input type="text" inputmode="numeric" id="s-rev" value="3 500 000"></label>
+          <label>Charges réelles <input type="text" inputmode="numeric" id="s-ch" value="2 000 000"></label>
+          <div class="res"><small>Résultat réel</small><b class="num" id="s-net">1 500 000</b></div>
+          <div class="res vive"><small>Dîme 10 %</small><b class="num" id="s-dime">150 000</b></div>
+          <div class="res"><small>Solde à répartir</small><b class="num" id="s-solde">1 350 000</b></div>
+          <div class="res"><small>Dîme sur 12 mois</small><b class="num" id="s-an">1 800 000</b></div>
+        </div>
+        <p class="legende">Avant les réserves de la Maison et la rémunération. Un résultat négatif donne une dîme à 0.</p>
       </div>
     </div>
   </div>
@@ -296,6 +349,10 @@ td .code { font-size: 12px; color: var(--vieux); }
       <span>La Maison MND est un établissement au nom de Brice. La rémunération est un prélèvement de l'exploitant, pas une charge ni un bulletin. L'avis du comptable reste attendu sur le compte à retenir.</span>
     </div>
     <div class="garde">
+      <b>Jamais la dîme en charge, jamais deux fois, jamais en public.</b>
+      <span>La dîme est un engagement de la direction, pas une charge de la Maison : elle ne touche ni la Synthèse ni le dossier comptable. Elle se calcule une fois, sur le résultat réel du mois clos, jamais de nouveau au versement de la rémunération. Elle ne se lit que par le souverain, jamais par l'équipe.</span>
+    </div>
+    <div class="garde">
       <b>Jamais une recatégorisation muette.</b>
       <span>Chaque classement porte qui l'a fait (Grenat, Opale, la direction), quand, avec quelle confiance ; l'ancien reste lisible ; un mois clos ne change qu'avec un motif.</span>
     </div>
@@ -312,10 +369,10 @@ td .code { font-size: 12px; color: var(--vieux); }
   <h2>On passe à la phase suivante sur la qualité des chiffres, et sur son oui.</h2>
   <div class="phases">
     <div class="phase"><span class="n">1</span><h3>Observation</h3>
-      <span>La phrase accepte tout et route vers le souverain. Le champ classement sur chaque dépense. La liste « à classer ». L'écran L'équilibre v0 avec les vrais chiffres des registres existants. Grenat classe à 19 h dans sa clôture.</span>
+      <span>La phrase accepte tout et route vers le souverain. Le champ classement sur chaque dépense. La liste « à classer ». L'écran L'équilibre v0 avec les vrais chiffres des registres existants. Grenat classe à 19 h dans sa clôture et tient la dîme estimée du mois.</span>
       <p class="sortie"><b>Sortie :</b> 30 jours où 9 sorties de caisse sur 10 ont une destination.</p></div>
     <div class="phase"><span class="n">2</span><h3>Structuration</h3>
-      <span>Relecture des trois derniers mois. Compte de l'exploitant à jour, avances personnelles, parts mixtes. Les règles apprises (document Direction seule) et leur réemploi. Synthèse corrigée des dépenses du foyer.</span>
+      <span>Relecture des trois derniers mois. Compte de l'exploitant à jour, avances personnelles, parts mixtes. Les règles apprises (document Direction seule) et leur réemploi. Synthèse corrigée des dépenses du foyer. La dîme arrêtée à chaque clôture, l'enveloppe du Coffre, l'historique des versements.</span>
       <p class="sortie"><b>Sortie :</b> deux mois clos sans écart au-delà de 5 % au rapprochement.</p></div>
     <div class="phase"><span class="n">3</span><h3>Prévision</h3>
       <span>Engagements du foyer mensualisés en provisions. Prévision 30 j · 3 m · 6 m · 12 m avec fiabilité. Les quatre niveaux, l'écart et le chemin. Le chiffre du foyer au Conseil du matin du 1er.</span>
@@ -329,27 +386,38 @@ td .code { font-size: 12px; color: var(--vieux); }
 
 <!-- ───────────── 6. LES ARBITRAGES ───────────── -->
 <section class="section">
-  <p class="sur">6 · À trancher</p>
-  <h2>Quatre arbitrages, une proposition ferme chacun.</h2>
+  <p class="sur">6 · Tranché le 10 décembre 2026</p>
+  <h2>Quatre arbitrages, quatre décisions.</h2>
   <div class="arbitrage">
     <p class="q">1. Qui porte la compétence ?</p>
-    <p class="prop"><b>Proposé :</b> Opale reçoit (la phrase, la photo, le fil à soi-même), Grenat calcule et classe (c'est l'argent, sa clôture, son plafond de crédits), Saphir rend compte à 7 h. La carte du 2 novembre reste vraie.</p>
-    <p class="autres">Sinon : Opale fait tout, comme écrit dans la demande (elle prend le plafond et la lecture des finances, la carte est à redessiner) ; ou Grenat seul, sans passer par le fil WhatsApp.</p>
+    <p class="prop"><b>Décidé :</b> Opale reçoit (la phrase, la photo, le fil à soi-même), Grenat calcule et classe (c'est l'argent, sa clôture, son plafond de crédits), Saphir rend compte à 7 h. La carte du 2 novembre reste vraie.</p>
+    <p class="autres">Écarté : Opale fait tout ; Grenat seul sans le fil WhatsApp.</p>
   </div>
   <div class="arbitrage">
     <p class="q">2. Qu'est-ce qui entre au Trône pour le foyer ?</p>
-    <p class="prop"><b>Proposé :</b> les montants et les motifs (École, Santé, Nourriture), dans les tables réservées au souverain, comme Maison &amp; Foyer le fait déjà. Jamais un nom, un papier, une conversation : cela reste à Cristal. La phrase cesse de refuser la famille.</p>
-    <p class="autres">Sinon : tout le détail reste à Cristal et le Trône ne reçoit que les totaux d'enveloppes chaque mois (Grenat apprend moins vite) ; ou tout entre au Trône, papiers compris (la règle « la famille jamais au Trône » tombe).</p>
+    <p class="prop"><b>Décidé :</b> les montants et les motifs (École, Santé, Nourriture), dans les tables réservées au souverain, comme Maison &amp; Foyer le fait déjà. Jamais un nom, un papier, une conversation : cela reste à Cristal. La phrase cesse de refuser la famille.</p>
+    <p class="autres">Écarté : les seuls totaux d'enveloppes ; tout au Trône, papiers compris.</p>
   </div>
   <div class="arbitrage">
     <p class="q">3. Une rémunération ou deux ?</p>
-    <p class="prop"><b>Proposé :</b> un seul versement mensuel au foyer, le 1er, puis les enveloppes communes. Les prélèvements d'aujourd'hui nommés Brice ou Yéman deviennent des lignes de l'enveloppe Personnel.</p>
-    <p class="autres">Sinon : deux prélèvements nommés, un pour chacun ; ou un versement du foyer et un argent de poche nommé pour chacun.</p>
+    <p class="prop"><b>Décidé :</b> un versement commun du foyer le 1er, <b>plus un argent de poche nommé pour chacun</b> (B., Y.), enveloppe à part, libre d'emploi, sans justification. Les prélèvements nommés d'aujourd'hui deviennent ces deux enveloppes.</p>
+    <p class="autres">Écarté : un seul versement sans part nommée ; deux prélèvements séparés.</p>
   </div>
   <div class="arbitrage">
     <p class="q">4. Où ça vit ?</p>
-    <p class="prop"><b>Proposé :</b> un écran « L'équilibre » dans Finances, Direction seule, qui absorbe Maison &amp; Foyer, le Compte courant et les prêts du foyer en onglets. Les anciens chemins y renvoient.</p>
-    <p class="autres">Sinon : un écran de plus à côté, les trois autres restent tels quels.</p>
+    <p class="prop"><b>Décidé :</b> un écran « L'équilibre » dans Finances, Direction seule, qui absorbe Maison &amp; Foyer, le Compte courant et les prêts du foyer en onglets. Les anciens chemins y renvoient.</p>
+    <p class="autres">Écarté : un écran de plus à côté des trois autres.</p>
+  </div>
+  <p class="sur">Complément du 10 décembre · la dîme · à trancher</p>
+  <div class="arbitrage">
+    <p class="q">5. Où dort l'argent de la dîme avant le versement ?</p>
+    <p class="prop"><b>Proposé :</b> une enveloppe « Dîme » du Coffre, à côté de Réinvestissement et Réserve fiscale : Grenat prépare la mise de côté à la clôture du mois, la direction la confirme d'un geste, et l'argent n'est plus compté comme disponible. Le versement est un prélèvement du souverain, motif « Dîme », avec paroisse, moyen et pièce.</p>
+    <p class="autres">Sinon : un chiffre seulement, sans argent déplacé, retranché du disponible affiché ; ou un virement direct de La Banque à la paroisse chaque 1er (jamais sans le oui).</p>
+  </div>
+  <div class="arbitrage">
+    <p class="q">6. Qui rappelle la dîme, et où ?</p>
+    <p class="prop"><b>Proposé :</b> Opale, sur votre WhatsApp, le 1er au matin, avec le montant arrêté et un toucher « Versée » ; la page du Conseil du matin ne porte que « un engagement du 1er à honorer », sans le mot ni le chiffre.</p>
+    <p class="autres">Sinon : Saphir le dit en clair au Conseil du matin, lu par la direction seule ; ou aucun rappel, l'onglet suffit.</p>
   </div>
   <p class="legende">Rien ne se construit avant « construis ». La phase 1 se livre en deux semaines après le oui ; une première version de l'écran se publie dès qu'elle tient, puis se corrige à la même adresse.</p>
 </section>
@@ -387,6 +455,20 @@ td .code { font-size: 12px; color: var(--vieux); }
     b.addEventListener('click', function () { montre(i); }); ex.appendChild(b);
   });
   montre(1);
+
+  /* La simulation de la dîme */
+  var F = function (n) { return Math.round(n).toLocaleString('fr-FR').replace(/ | /g, ' '); };
+  var lit = function (el) { return Number(String(el.value).replace(/[^\d-]/g, '')) || 0; };
+  var rev = document.getElementById('s-rev'), ch = document.getElementById('s-ch');
+  function calcule() {
+    var net = lit(rev) - lit(ch), dime = net > 0 ? net * 0.10 : 0;
+    document.getElementById('s-net').textContent = F(net);
+    document.getElementById('s-dime').textContent = F(dime);
+    document.getElementById('s-solde').textContent = F(net - dime);
+    document.getElementById('s-an').textContent = F(dime * 12);
+  }
+  [rev, ch].forEach(function (i) { i.addEventListener('input', calcule); i.addEventListener('blur', function () { i.value = F(lit(i)); }); });
+  calcule();
 })();
 </script>
 </body>
