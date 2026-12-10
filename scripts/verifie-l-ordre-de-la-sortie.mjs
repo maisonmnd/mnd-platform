@@ -89,7 +89,8 @@ const CONTROLES = [
     const p = entre(s, '<TempsDeLaCaisse titre="Le paiement"', '</TempsDeLaCaisse>');
     return m.includes('id="caisse-pourboire"') && !p.includes('id="caisse-pourboire"') && !p.includes('setPourboireStr(');
   }],
-  ['caisse', 'rien ne se replie : le bloc ignore toujours `ouvert`', (s) => /function TempsDeLaCaisse\(\{ titre, etat, fait, ancre, children \}/.test(s)],
+  /* `verrou` (Portes, V2, 9 décembre 2026) éteint le bloc sous une pièce émise pour le serveur ; `ouvert` reste ignoré. */
+  ['caisse', 'rien ne se replie : le bloc ignore toujours `ouvert`', (s) => /function TempsDeLaCaisse\(\{ titre, etat, fait, ancre, verrou, children \}/.test(s)],
   ['caisse', 'une vente ouverte depuis son rendez-vous montre la Gamme', (s) =>
     s.includes("const t = window.setTimeout(() => vaAuBloc('caisse-la-gamme'), 160);") && s.includes('ancre="caisse-la-gamme"')],
 
@@ -131,7 +132,7 @@ const PANNES = [
   }],
   /* Le bloc « Le paiement » (P6, 3 décembre 2026) s'ouvre sur la capture déposée. */
   ['la Caisse remet le pourboire dans « Le paiement »', 'caisse', (s) => s.replace('<DeposerUneCapture clientId={posClient?.id} onLecture={lisLaCapture} />', '<DeposerUneCapture clientId={posClient?.id} onLecture={lisLaCapture} /><input id="caisse-pourboire" onChange={(e) => setPourboireStr(e.target.value)} />')],
-  ['la Caisse replie de nouveau', 'caisse', (s) => s.replace('function TempsDeLaCaisse({ titre, etat, fait, ancre, children }', 'function TempsDeLaCaisse({ titre, etat, fait, ancre, ouvert, children }')],
+  ['la Caisse replie de nouveau', 'caisse', (s) => s.replace('function TempsDeLaCaisse({ titre, etat, fait, ancre, verrou, children }', 'function TempsDeLaCaisse({ titre, etat, fait, ancre, verrou, ouvert, children }')],
   ['la page remet le merci avant la Gamme', 'page', (s) => s.replace("['gamme', 'merci', 'regler']", "['merci', 'gamme', 'regler']")],
   ['la page met les moyens sur l ecran du merci', 'page', (s) => s.replace('<span className="rg-doux">Un merci pour l’équipe ?</span>', '<span className="rg-doux">Un merci pour l’équipe ?</span><span>Comment régler</span>')],
   ['un paiement MTN en vol laisse partir vers la Gamme', 'page', (s) => s.replace("ecran.k === 'paiement' || mtnOccupe || railsFermes", "ecran.k === 'paiement' || railsFermes")],

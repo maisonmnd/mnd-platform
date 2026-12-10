@@ -72,7 +72,8 @@ const BRANCHEMENTS = [
     const c = sansCommentaires(l(CAISSE));
     return c.includes('<span className="trv-stk-bloc__t">Elle</span>') && c.includes('<TempsDeLaCaisse titre="Ce qu’elle prend"')
       && c.includes('<TempsDeLaCaisse titre="Les remises"') && c.includes('<TempsDeLaCaisse titre="Le paiement"')
-      && c.includes('<div className="trv-vente__corps">{children}</div>') && !c.includes('{ouvert && <div')
+      /* Le corps est un fieldset depuis les Portes V2 (le verrou d'une pièce émise pour le serveur l'éteint, clavier compris) : toujours ouvert, jamais replié par `ouvert`. */
+      && c.includes('<fieldset className="trv-vente__corps" disabled={verrou || undefined}>{children}</fieldset>') && !c.includes('{ouvert && <div') && !c.includes('{ouvert && <fieldset')
       && (c.match(/<div className="trv-ticket__pied">/g) ?? []).length === 1 && c.includes('onClick={() => void checkout()}');
   }],
   ['le catalogue complet est ferme a l ouverture, a un toucher', (l) => {
@@ -154,7 +155,7 @@ const PANNES = [
   ['une ligne de la journee n ouvre plus sa vente', CAISSE, 'onEncaisser={(rdvId) => encaisseLeRdv(rdvId)}', 'onEncaisser={() => undefined}'],
   ['une ligne ouvre une vente qui garde le ticket d avant', CAISSE, '    quitteLaVente();\n    prendsLeRendezVous(rdvId, cliente);', '    prendsLeRendezVous(rdvId, cliente);'],
   ['le catalogue entier revient a l ouverture', CAISSE, 'const [catalogueOuvert, setCatalogueOuvert] = useState(false);', 'const [catalogueOuvert, setCatalogueOuvert] = useState(true);'],
-  ['un bloc se replie de nouveau', CAISSE, '<div className="trv-vente__corps">{children}</div>', '{ouvert && <div className="trv-vente__corps">{children}</div>}'],
+  ['un bloc se replie de nouveau', CAISSE, '<fieldset className="trv-vente__corps" disabled={verrou || undefined}>{children}</fieldset>', '{ouvert && <fieldset className="trv-vente__corps" disabled={verrou || undefined}>{children}</fieldset>}'],
   ['« Ticket suivant » revient', CAISSE, "<Button variant=\"copper\" onClick={retour ? () => { ticketSuivant(); rentre(); } : ticketSuivant}>{retour ? retourDit(retour) : 'Revenir à la caisse'}</Button>", '<Button variant="copper" onClick={ticketSuivant}>Ticket suivant</Button>'],
   /* Depuis P6 (3 décembre 2026), la liste des caisses est le `choix` du bloc « Le paiement ». */
   ['« Caisse active » s offre a qui ne peut pas la changer', CAISSE, '...(hasCashbox && peutChangerPos ? {', '...(hasCashbox ? {'],

@@ -91,8 +91,9 @@ const BRANCHEMENTS = [
       && /id: ticketId,\n\s*\.\.\.\(quiEcrit \? \{ encaissePar: quiEcrit \} : \{\}\),\n\s*\.\.\.\(avecPourboire/.test(c)
       && /\}\), id: ticketId, \.\.\.\(quiEcrit \? \{ encaissePar: quiEcrit \} : \{\}\) \};/.test(c)
       && /\{!quiDuPoste && \(\n\s*<div className="trv-qui-encaisse"/.test(c)
-      /* La garde de la vente (P5, L15) ferme aussi ce bouton, après « Qui encaisse ? ». */
-      && /\|\| \(resteApresParts > 0 && !traceDuMoyenOk\) \|\| quiManque \|\| venteFermee\}/.test(c);
+      /* La garde de la vente (P5, L15) ferme aussi ce bouton, après « Qui encaisse ? » ;
+         puis le verrou d'une pièce émise pour le serveur (Portes, V2, 9 décembre 2026). */
+      && /\|\| \(resteApresParts > 0 && !traceDuMoyenOk\) \|\| quiManque \|\| venteFermee \|\| verrou\}/.test(c);
   }],
   ['la journee dit « Encaisser {montant} », et le reste d un rituel s y encaisse', (l) => {
     const j = sansCommentaires(l(JOURNEE));

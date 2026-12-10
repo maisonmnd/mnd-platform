@@ -50,7 +50,7 @@ const PANNES = [
   { nom: 'la phrase du Sowa se perd', fichier: P,
     avant: 'return /^rituel\\b/i.test(n) ? `Le ${n} ne prend aucune remise.` : `${n} ne prend aucune remise.`;', apres: 'return `${n}, sans remise.`;' },
   { nom: 'la Caisse : la remise de ligne s ouvre sur le Sowa', fichier: C,
-    avant: 'setCart((c) => (c[key] && !ligneSansRemise(key) ?', apres: 'setCart((c) => (c[key] ?' },
+    avant: 'setCart((c) => (c[key] && !ligneSansRemise(key) && !verrou ?', apres: 'setCart((c) => (c[key] && !verrou ?' },
   { nom: 'la Caisse : la ligne du Sowa se remise', fichier: C,
     avant: 'const v = { ...posee, disc: remiseDeLaLigneTenue(posee.disc, sansRemise) };', apres: 'const v = posee;' },
   { nom: 'la Caisse : le ticket ne connait pas la part du Sowa', fichier: C,

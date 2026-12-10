@@ -46,9 +46,14 @@ const FAUTES = [
   /* #6 : la Caisse ne cable pas la remise gamme, ou le code mord sur la gamme. */
   /* Deux écritures depuis V3 (3 décembre 2026) : chacune a sa faute. */
   { n: 6, fichier: C, avant: 'const lignesDuTicket = lines.map((l) => figeLaLigne(ligneFacture(l.n, l.unit, l.qty, l.discEff), null));', apres: 'const lignesDuTicket = lines.map((l) => figeLaLigne(ligneFacture(l.n, l.unit, l.qty, l.disc), null));' },
-  { n: 6, fichier: C, avant: ': ligneFacture(l.n, l.unit, l.qty, l.discEff), null,', apres: ': ligneFacture(l.n, l.unit, l.qty, l.disc), null,' },
+  /* La même ligne figée s'écrit deux fois mot pour mot : la Gamme d'une pièce reprise (V3, `lignesEnPlus`) et la pièce
+     émise pour le serveur (V2, 9 décembre 2026, `lignesDuTicket` en deux lignes) ; chaque faute vise la sienne par sa variable. */
+  { n: 6, fichier: C, avant: 'const lignesEnPlus = lines.map((l) => figeLaLigne(\n        l.kind === \'product\' ? ligneProduit(l.key.slice(2), l.n, l.unit, l.qty, l.discEff) : ligneFacture(l.n, l.unit, l.qty, l.discEff), null,', apres: 'const lignesEnPlus = lines.map((l) => figeLaLigne(\n        l.kind === \'product\' ? ligneProduit(l.key.slice(2), l.n, l.unit, l.qty, l.discEff) : ligneFacture(l.n, l.unit, l.qty, l.disc), null,' },
+  { n: 6, fichier: C, avant: 'const lignesDuTicket = lines.map((l) => figeLaLigne(\n        l.kind === \'product\' ? ligneProduit(l.key.slice(2), l.n, l.unit, l.qty, l.discEff) : ligneFacture(l.n, l.unit, l.qty, l.discEff), null,', apres: 'const lignesDuTicket = lines.map((l) => figeLaLigne(\n        l.kind === \'product\' ? ligneProduit(l.key.slice(2), l.n, l.unit, l.qty, l.discEff) : ligneFacture(l.n, l.unit, l.qty, l.disc), null,' },
   { n: 6, fichier: C, avant: 'const netXof = prixApresRemisePct(unit * v.qty, discEff);', apres: 'const netXof = unit * v.qty * (1 - v.disc / 100);' },
-  { n: 6, fichier: C, avant: '    setRemiseGamme(0);\n', apres: '' },
+  /* La remise gamme se remet à zéro deux fois (la vente quittée, la vente remise à neuf) : une faute par endroit, ancrée par la ligne qui suit. */
+  { n: 6, fichier: C, avant: "    setRemiseGamme(0);\n    setCodeTape('');", apres: "    setCodeTape('');" },
+  { n: 6, fichier: C, avant: "    setRemiseGamme(0);\n    setAvoirStr('0');", apres: "    setAvoirStr('0');" },
   { n: 6, fichier: C, avant: "  const lignesRemisables = lines\n    .filter((l) => l.kind === 'service')", apres: "  const lignesRemisables = lines\n    .filter((l) => l.kind !== 'formation')" },
   /* #7 : le rendez-vous reserve avec un code ne s'arrondit pas, ou le passe bouge. */
   { n: 7, fichier: S, avant: '  const lu = totalLuXof(a, byId);\n  return lu + arrondiDuCodeAuRdv(a, byId, lu);', apres: '  return totalLuXof(a, byId);' },

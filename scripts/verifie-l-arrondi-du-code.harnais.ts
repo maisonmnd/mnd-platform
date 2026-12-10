@@ -105,9 +105,11 @@ const sans = { remisePct: 0, remiseXof: 0, remiseDuRendezVousXof: 0, dejaRecuXof
 dit(6, 'Caisse : la remise gamme passe par la ligne, la piece l ecrit, le ticket neuf la remet a zero', [true, true, true, true, true], [
   /const discEff = remiseDeLaLigneDuTicket\(it\.kind, v\.disc, remiseGamme\);/.test(caisse),
   /const netXof = prixApresRemisePct\(unit \* v\.qty, discEff\);/.test(caisse),
-  /* Deux pièces l'écrivent depuis le 3 décembre 2026 (Portes, V3) : la pièce neuve du ticket, et la Gamme d'une pièce reprise. */
-  (caisse.match(/ligneFacture\(l\.n, l\.unit, l\.qty, l\.discEff\)/g) ?? []).length === 2,
-  /setGlobalDiscXof\(0\);\n\s*setRemiseGamme\(0\);/.test(caisse),
+  /* Trois pièces l'écrivent : la pièce neuve du ticket et la Gamme d'une pièce reprise (3 décembre 2026, Portes, V3),
+     puis la pièce émise pour le serveur, Payer par MTN, KkiaPay, le lien Régler (9 décembre 2026, Portes, V2). */
+  (caisse.match(/ligneFacture\(l\.n, l\.unit, l\.qty, l\.discEff\)/g) ?? []).length === 3,
+  /* Deux fois : la vente quittée et la vente remise à neuf remettent toutes deux la remise gamme à zéro. */
+  (caisse.match(/setGlobalDiscXof\(0\);\n\s*setRemiseGamme\(0\);/g) ?? []).length === 2,
   /onClick=\{\(\) => setRemiseGamme\(taux\)\}/.test(caisse),
 ]);
 /* Le Rituel Sowa n'est la base d'aucun code (4 novembre 2026) : le filtre

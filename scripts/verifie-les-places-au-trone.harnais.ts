@@ -314,7 +314,8 @@ contient('la Caisse : le code des places ne se tape pas a la main', C,
 contient('la Caisse dit le decompte', C, '`${ditLaPlaceDuRdv(jugeDuTicket)} · −${offreDuMercredi.discountPct ?? 0} %, posée d’elle-même sur ce ticket.`');
 contient('la Caisse : le Rituel Sowa sans remise de ligne, ni code, ni soin offert, ni remise sur tout', C,
   "const ligneSansRemise = (key: string): boolean => key.startsWith('s:') && gesteSansRemise(svcById.get(key.slice(2)));",
-  'setCart((c) => (c[key] && !ligneSansRemise(key) ?',
+  /* Le verrou d'une pièce émise pour le serveur (Portes, V2, 9 décembre 2026) retient aussi la remise de ligne. */
+  'setCart((c) => (c[key] && !ligneSansRemise(key) && !verrou ?',
   'const v = { ...posee, disc: remiseDeLaLigneTenue(posee.disc, sansRemise) };',
   "const discEff = remiseDeLaLigneDuTicket(it.kind, v.disc, remiseGamme);",
   "    .filter((l) => l.kind === 'service')\n    .filter((l) => !l.sansRemise)\n    .map((l) => ({ serviceId: l.key.slice(2), montantXof: Math.round(l.netXof) }));",
