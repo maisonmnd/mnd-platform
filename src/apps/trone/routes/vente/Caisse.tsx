@@ -2228,7 +2228,7 @@ export default function Caisse() {
         avoirXof: posAvoir, pourboireXof: avecPourboire ? pourboireRecu : 0, ...(fxDuJour ? { fx: fxDuJour } : {}),
       });
       setInvoices((prev) => verseSurLaPiece(prev, inv));
-      /* Les références MTN réservées sont écrites : plus rien à libérer. */
+      /* Les références MTN réservées pour cette facture sont écrites : plus rien à libérer. */
       reservees.current.clear();
       if (avecPourboire) addTipPartage(beneficiaires, pourboireRecu, dateVente, client?.name ?? undefined, inv.id);
       /* LE RENDEZ-VOUS LIÉ SUIT (V4) : les versements de ce passage, sous leur

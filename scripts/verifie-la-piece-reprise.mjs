@@ -97,7 +97,8 @@ const PANNES = [
   ['la part d un Moment passe pour un forfait qui a bouge', ADRESSE, '  if (a.forfait && !a.momentEnTrois && ', '  if (a.forfait && '],
   /* III. La vente */
   ['la vente ecarte encore le rituel qui a sa piece', CAISSE, '      return p ? Math.round(invoiceResteXof(p)) > 0 : !a.invoiceId;', '      return !p && !a.invoiceId;'],
-  ['la vente ajoute une piece jumelle', CAISSE, '      setInvoices((prev) => verseSurLaPiece(prev, inv));', '      setInvoices((prev) => [inv, ...prev]);'],
+  /* La branche du rituel figé ; celle du reste d'une facture (V4) écrit la même ligne, son commentaire la distingue. */
+  ['la vente ajoute une piece jumelle', CAISSE, '      setInvoices((prev) => verseSurLaPiece(prev, inv));\n      /* Les références MTN réservées sont écrites : plus rien à libérer. */', '      setInvoices((prev) => [inv, ...prev]);\n      /* Les références MTN réservées sont écrites : plus rien à libérer. */'],
   ['la vente ne relit plus la piece avant d ecrire', CAISSE, '    return { rdvRelu, pieceRelue, aChange: !!rdvRelu && laPieceAChange(rituelFige?.piece, pieceRelue) };', '    return { rdvRelu, pieceRelue: rituelFige?.piece, aChange: false };'],
   ['la vente ecrit sur une piece qui a change', CAISSE, '    if (lue.aChange && !mndPay) { setAvisDeLaReprise(', '    if (false) { setAvisDeLaReprise('],
   ['la piece se relit apres la reference MTN seulement', CAISSE, '    let lue = relisLaPiece();\n    if (lue.aChange && !mndPay)', '    let lue = { ...relisLaPiece(), aChange: false };\n    if (lue.aChange && !mndPay)'],
