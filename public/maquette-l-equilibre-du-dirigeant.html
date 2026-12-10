@@ -1,0 +1,393 @@
+<!doctype html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>L'équilibre du dirigeant</title>
+<meta name="description" content="Maquette à valider : la compétence « Équilibre financier du dirigeant » du Trône, portée par Grenat et Opale, bâtie sur Maison & Foyer, le Compte courant et les dépenses en une phrase.">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Cormorant+Garamond:ital,wght@0,500;0,600;1,500&family=Jost:wght@400;500&display=swap">
+<style>
+/* Maquette du 10 décembre 2026. Chiffres d'EXEMPLE seulement : le dépôt est public. */
+:root {
+  --fond: #efe4d3; --papier: #fbf7f0; --encre: #1f2350; --encre-douce: #4b4f72; --cuivre: #a8622f; --trait: #d9cbb5; --vieux: #8a8270;
+  --vert: #3b8f5a; --rouge: #a8433a; --vignette: #e7dccb;
+  --display: 'Cormorant Garamond', 'Times New Roman', serif; --texte: 'Jost', 'Segoe UI', system-ui, sans-serif;
+}
+@media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) {
+  --fond: #15173a; --papier: #1f2250; --encre: #f3ece0; --encre-douce: #c9c4d8; --cuivre: #d38a52; --trait: #34386a; --vieux: #9d97b0; --vert: #5fb57f; --rouge: #d9776c; --vignette: #2a2e5e; color-scheme: dark } }
+:root[data-theme="dark"] {
+  --fond: #15173a; --papier: #1f2250; --encre: #f3ece0; --encre-douce: #c9c4d8; --cuivre: #d38a52; --trait: #34386a; --vieux: #9d97b0; --vert: #5fb57f; --rouge: #d9776c; --vignette: #2a2e5e; color-scheme: dark }
+* { box-sizing: border-box; }
+body { margin: 0; background: var(--fond); color: var(--encre); font-family: var(--texte); font-size: 15px; line-height: 1.6; }
+.page { max-width: 1000px; margin: 0 auto; padding-block: 40px 72px; padding-left: max(16px, env(safe-area-inset-left, 0px)); padding-right: max(16px, env(safe-area-inset-right, 0px)); display: grid; gap: 52px; }
+h1, h2, h3 { font-family: var(--display); font-weight: 500; text-wrap: balance; margin: 0; }
+h1 { font-size: clamp(34px, 6vw, 52px); line-height: 1.05; }
+h2 { font-size: clamp(26px, 4.5vw, 34px); line-height: 1.1; }
+h3 { font-size: 20px; line-height: 1.2; }
+p { margin: 0; }
+.sur { font-size: 11px; letter-spacing: .18em; text-transform: uppercase; color: var(--cuivre); }
+.chapo { color: var(--encre-douce); max-width: 66ch; }
+.citation { font-family: var(--display); font-style: italic; font-size: 21px; line-height: 1.35; max-width: 60ch; }
+.bandeau { background: var(--encre); color: var(--fond); padding: 10px 14px; border-radius: 4px; font-size: 13px; }
+.entete, .section { display: grid; gap: 16px; }
+.etiquette { font-size: 11px; letter-spacing: .14em; text-transform: uppercase; color: var(--vieux); }
+.legende { color: var(--encre-douce); font-size: 14px; max-width: 72ch; }
+ul.net { margin: 0; padding-left: 18px; display: grid; gap: 6px; color: var(--encre-douce); max-width: 72ch; }
+ul.net b, .legende b, td b { color: var(--encre); font-weight: 500; }
+.num { font-variant-numeric: tabular-nums; }
+button { font: inherit; cursor: pointer; }
+button:focus-visible { outline: 2px solid var(--cuivre); outline-offset: 2px; }
+
+.tab { overflow-x: auto; }
+table { border-collapse: collapse; width: 100%; font-size: 13.5px; }
+table.large { min-width: 640px; }
+th { text-align: left; font-weight: 500; font-size: 10.5px; letter-spacing: .12em; text-transform: uppercase; color: var(--vieux); padding: 6px 8px; border-bottom: 1px solid var(--trait); vertical-align: bottom; }
+td { padding: 7px 8px; border-bottom: 1px solid var(--trait); vertical-align: top; color: var(--encre-douce); }
+td.n, th.n { text-align: right; font-variant-numeric: tabular-nums; white-space: nowrap; }
+td.n { color: var(--encre); }
+tr.total td { color: var(--encre); font-weight: 500; border-top: 2px solid var(--trait); }
+td .code { font-size: 12px; color: var(--vieux); }
+.ok { color: var(--vert); } .manque { color: var(--cuivre); } .neg { color: var(--rouge); }
+
+/* Cadres du Trône */
+.trone { background: var(--papier); border: 1px solid var(--trait); border-radius: 4px; display: grid; align-content: start; }
+.trone .barre { background: var(--encre); color: var(--fond); padding: 9px 14px; font-size: 11.5px; letter-spacing: .14em; text-transform: uppercase; display: flex; gap: 16px; flex-wrap: wrap; border-radius: 4px 4px 0 0; }
+.trone .barre .ici { color: #e9b58d; }
+.trone .corps { padding: 14px; display: grid; gap: 14px; }
+.tuiles { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 10px; }
+.tuile { border: 1px solid var(--trait); border-radius: 4px; padding: 10px 12px; display: grid; gap: 2px; font-size: 12px; color: var(--encre-douce); }
+.tuile b { color: var(--encre); font-weight: 500; font-family: var(--display); font-size: 23px; }
+.tuile.vive { border-color: var(--cuivre); }
+.statut { display: flex; flex-wrap: wrap; gap: 8px 14px; align-items: baseline; font-size: 13px; color: var(--encre-douce); }
+.statut b { color: var(--encre); font-weight: 500; }
+.statut .pastille { border: 1px solid var(--cuivre); color: var(--cuivre); border-radius: 99px; padding: 1px 10px; font-size: 11.5px; }
+.pont { display: grid; gap: 0; font-size: 13.5px; }
+.pont .r { display: grid; grid-template-columns: 22px minmax(0, 1fr) auto; gap: 8px; padding: 6px 0; border-bottom: 1px solid var(--trait); color: var(--encre-douce); }
+.pont .r:last-child { border-bottom: 0; }
+.pont .r i { font-style: normal; color: var(--cuivre); text-align: center; }
+.pont .r .m { color: var(--encre); font-variant-numeric: tabular-nums; }
+.pont .r.somme { color: var(--encre); font-weight: 500; border-top: 2px solid var(--trait); }
+.bloc { display: grid; gap: 8px; }
+.bloc h3 { font-size: 15px; font-family: var(--texte); font-weight: 500; letter-spacing: .02em; }
+.liste { display: grid; font-size: 13px; }
+.liste .r { display: grid; grid-template-columns: minmax(0, 1fr) auto auto; gap: 4px 12px; padding: 7px 0; border-bottom: 1px solid var(--trait); color: var(--encre-douce); align-items: center; }
+.liste .r:last-child { border-bottom: 0; }
+.liste .r b { color: var(--encre); font-weight: 500; }
+.liste .r .montant { color: var(--encre); font-weight: 500; text-align: right; font-variant-numeric: tabular-nums; }
+.liste .r .geste { border: 1px solid var(--cuivre); color: var(--cuivre); border-radius: 99px; padding: 1px 10px; font-size: 11.5px; white-space: nowrap; }
+.duo { display: grid; grid-template-columns: repeat(auto-fit, minmax(300px, 1fr)); gap: 16px; align-items: start; }
+
+/* La scène de la phrase */
+.phrase { display: grid; gap: 10px; }
+.saisie { display: flex; gap: 8px; flex-wrap: wrap; }
+.saisie .champ { flex: 1 1 320px; border: 1px solid var(--trait); background: var(--fond); color: var(--encre); border-radius: 3px; padding: 9px 12px; font-size: 15px; min-height: 42px; display: flex; align-items: center; }
+.saisie .champ:empty::before { content: 'Écrire ou dicter la dépense, telle qu’elle vient.'; color: var(--vieux); }
+.saisie .cmd { border: 1px solid var(--trait); background: var(--papier); color: var(--encre); border-radius: 3px; padding: 8px 14px; font-size: 13px; }
+.saisie .cmd.plein { background: var(--cuivre); border-color: var(--cuivre); color: #fff; }
+.exemples { display: flex; flex-wrap: wrap; gap: 6px; }
+.exemples button { border: 1px solid var(--trait); background: transparent; color: var(--encre-douce); border-radius: 99px; padding: 4px 12px; font-size: 12.5px; }
+.exemples button[aria-pressed="true"] { border-color: var(--cuivre); color: var(--cuivre); }
+.lu { border: 1px dashed var(--cuivre); border-radius: 4px; padding: 12px 14px; display: grid; gap: 10px; background: var(--papier); }
+.lu .nom { color: var(--cuivre); font-size: 11px; letter-spacing: .14em; text-transform: uppercase; }
+.lu .grille { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 8px 14px; font-size: 13px; }
+.lu .grille div { display: grid; gap: 1px; }
+.lu .grille small { color: var(--vieux); font-size: 10.5px; letter-spacing: .12em; text-transform: uppercase; }
+.lu .grille b { font-weight: 500; color: var(--encre); }
+.lu .gestes { display: flex; flex-wrap: wrap; gap: 6px; }
+.lu .gestes span { border: 1px solid var(--trait); border-radius: 99px; padding: 2px 11px; font-size: 12px; color: var(--encre-douce); }
+.lu .gestes span.oui { border-color: var(--cuivre); color: var(--cuivre); }
+.lu .note { font-size: 12.5px; color: var(--encre-douce); }
+.sources { display: flex; flex-wrap: wrap; gap: 6px; }
+.sources span { border: 1px solid var(--trait); border-radius: 99px; padding: 2px 10px; font-size: 11.5px; color: var(--encre-douce); }
+.sources span.ok { border-color: var(--vert); }
+.sources span.manque { border-color: var(--cuivre); }
+
+/* Encadrés */
+.regle { background: var(--encre); color: var(--fond); border-radius: 4px; padding: 16px 18px; display: grid; gap: 8px; }
+.regle .sur { color: #e9b58d; }
+.regle p { font-size: 14.5px; }
+.garde { border: 1px solid var(--cuivre); border-radius: 4px; padding: 14px 16px; display: grid; gap: 6px; color: var(--encre-douce); font-size: 14px; }
+.garde b { color: var(--encre); font-weight: 500; }
+.arbitrage { background: var(--papier); border: 1px solid var(--trait); border-radius: 4px; padding: 16px 18px; display: grid; gap: 8px; }
+.arbitrage .q { font-family: var(--display); font-size: 21px; line-height: 1.2; }
+.arbitrage .prop { color: var(--encre); }
+.arbitrage .prop b { color: var(--cuivre); font-weight: 500; }
+.arbitrage .autres { color: var(--encre-douce); font-size: 13.5px; }
+.phases { display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 12px; }
+.phase { background: var(--papier); border: 1px solid var(--trait); border-radius: 4px; padding: 14px 16px; display: grid; gap: 6px; font-size: 13.5px; color: var(--encre-douce); align-content: start; }
+.phase .n { font-family: var(--display); font-size: 30px; color: var(--cuivre); line-height: 1; }
+.phase h3 { font-size: 19px; color: var(--encre); }
+.phase .sortie { border-top: 1px solid var(--trait); padding-top: 6px; font-size: 12.5px; }
+.phase .sortie b { color: var(--encre); font-weight: 500; }
+@media print { .bandeau, .saisie, .exemples { display: none; } .page { gap: 28px; } .section, .arbitrage, .phase, .trone { break-inside: avoid; } }
+</style>
+</head>
+<body>
+<div class="page">
+
+<div class="bandeau">Maquette v1 du 10 décembre 2026 · à valider avant toute construction · tous les chiffres sont des exemples.</div>
+
+<header class="entete">
+  <p class="sur">Le Trône · Finances · Direction seule</p>
+  <h1>L'équilibre du dirigeant.</h1>
+  <p class="chapo">Une seule porte pour toute dépense. Grenat trouve d'où vient l'argent et où il va vraiment, reconstitue les charges de la Maison, apprend le coût du foyer, puis dit ce que la Maison peut verser chaque mois. Opale reçoit, Grenat calcule, Saphir rend compte à 7 h.</p>
+  <p class="citation">« Aujourd'hui, j'enregistre mes dépenses. Demain, Grenat connaît mes besoins. À terme, je dispose d'une rémunération calculée, et la Maison retrouve sa trésorerie. »</p>
+</header>
+
+<!-- ───────────── 1. CE QUI EXISTE ───────────── -->
+<section class="section">
+  <p class="sur">1 · Ce que le Trône a déjà</p>
+  <h2>Sept pièces sur dix sont posées.</h2>
+  <p class="legende">La compétence n'est pas un module neuf : c'est la réunion de <b>Maison &amp; Foyer</b>, du <b>Compte courant</b> et de la <b>dépense en une phrase</b>, plus trois pièces qui manquent.</p>
+  <div class="tab"><table class="large">
+    <thead><tr><th>Le besoin</th><th>Ce qui existe</th><th>Ce qui manque</th></tr></thead>
+    <tbody>
+      <tr><td><b>Une seule porte</b></td><td>« Enregistrer une dépense, en une phrase » avec Dicter (Dépenses, Caisse) · <span class="code">depense.poser</span> d'Opale depuis le fil à soi-même · achat par photos · engagements du mois · relevé MTN</td><td class="manque">La phrase refuse aujourd'hui la famille (« reste à Cristal »). Elle doit tout accepter et router. Pas de relevé de banque.</td></tr>
+      <tr><td><b>Provenance de l'argent</b></td><td>La caisse de chaque écriture (Caisse du mois, Terrasse, Caisse du foyer hors bilan) · <span class="code">avancee</span> = payé de sa poche · <span class="code">laMaisonAPaye</span></td><td class="ok">Rien</td></tr>
+      <tr><td><b>Destination réelle</b></td><td>Catégories de la Maison · <span class="code">horsMaison</span> (sort de la caisse, pas une charge) · motifs du Foyer : Maison, Nourriture, École, Santé, Transport, Personnel, Divers · parts d'un paiement partagé</td><td class="manque">Un seul champ <span class="code">classement</span> qui porte les deux axes sur chaque dépense, avec qui a classé et la confiance.</td></tr>
+      <tr><td><b>Reconstitution</b></td><td>Synthèse (compte de résultat) · Compte courant (prélèvement de l'associé, remboursement reçu) · dette du foyer en prêt · dossier SYSCOHADA au 462</td><td class="manque">Relire les trois derniers mois avec le classement ; passer du 462 au compte de l'exploitant (ETS).</td></tr>
+      <tr><td><b>Mode de vie</b></td><td>Maison &amp; Foyer › Le mois : prélevé par motif · engagements de chaque mois (Maison) · budgets par catégorie</td><td class="manque">Les engagements du foyer, les règles apprises, la part fixe / variable / saisonnière.</td></tr>
+      <tr><td><b>Budget prévisionnel</b></td><td>Prévision du mois · trésorerie 30 jours · position de la Maison</td><td class="manque">Mensualiser l'annuel en provision ; 30 j · 3 m · 6 m · 12 m avec fiabilité.</td></tr>
+      <tr><td><b>Rémunération</b></td><td>La règle du Partage : sur le bénéfice réel, enveloppes Réinvestissement 20 · Réserve 20 · Prélèvement 60</td><td class="manque">Quatre niveaux : essentielle, équilibre, confort, soutenable ; l'écart et le chemin.</td></tr>
+      <tr><td><b>Enveloppes</b></td><td>Enveloppes du Partage (côté Maison) · Caisse du foyer hors bilan · caisses indépendantes</td><td class="manque">Les enveloppes du foyer, réévaluées chaque trimestre.</td></tr>
+      <tr><td><b>Sécurité</b></td><td>Tables du Foyer réservées au souverain (0038, 0039, 0051) · documents Direction seule (0160) · rien ne sort d'une caisse sans validation</td><td class="ok">Rien</td></tr>
+      <tr><td><b>Les professionnels</b></td><td>Grenat, l'argent (clôture 15 h et 19 h, caissier) · Opale, l'oreille de la direction · Saphir, le Conseil du matin · Cristal, les papiers de la famille, hors du Trône</td><td class="manque">Grenat classe à 19 h ; Opale accepte la famille ; Saphir dit le chiffre du foyer.</td></tr>
+    </tbody>
+  </table></div>
+</section>
+
+<!-- ───────────── 2. LA PHRASE ───────────── -->
+<section class="section">
+  <p class="sur">2 · La porte unique</p>
+  <h2>Je renseigne la dépense. Grenat s'occupe du reste.</h2>
+  <p class="legende">La même case qu'aujourd'hui, par écrit, par la voix, par photo ou par le fil WhatsApp à soi-même. Grenat lit la phrase et montre les deux axes avant de poser. On touche une phrase d'exemple :</p>
+  <div class="phrase">
+    <div class="saisie"><div class="champ" id="champ"></div><button class="cmd">Dicter</button><button class="cmd plein">Poser</button></div>
+    <div class="exemples" id="exemples"></div>
+    <div class="lu" id="lu" hidden>
+      <div class="nom">Grenat lit</div>
+      <div class="grille">
+        <div><small>Montant</small><b id="l-montant"></b></div>
+        <div><small>D'où vient l'argent</small><b id="l-prov"></b></div>
+        <div><small>Où il va vraiment</small><b id="l-dest"></b></div>
+        <div><small>Geste au Trône</small><b id="l-geste"></b></div>
+        <div><small>Confiance</small><b id="l-conf"></b></div>
+      </div>
+      <p class="note" id="l-note"></p>
+      <div class="gestes" id="l-gestes"></div>
+    </div>
+    <div class="sources">
+      <span class="ok">Phrase écrite</span><span class="ok">Dictée</span><span class="ok">Photo du reçu</span><span class="ok">Fil WhatsApp à soi-même (Opale)</span><span class="ok">Engagements du mois</span><span class="ok">Relevé MTN chaque jour</span><span class="manque">Relevé de banque en PDF, une fois par mois · à construire</span>
+    </div>
+  </div>
+  <div class="tab"><table>
+    <thead><tr><th>Provenance \ Destination</th><th>Maison MND</th><th>Le foyer</th></tr></thead>
+    <tbody>
+      <tr><td><b>Caisse de la Maison</b></td><td>Charge, dans Dépenses. Compte dans la Synthèse.</td><td>Prélèvement de l'exploitant. Sort de la caisse, <b>pas une charge</b>. Compte courant.</td></tr>
+      <tr><td><b>Argent personnel, MoMo perso</b></td><td>Charge avancée : compte dans la Synthèse, à rembourser au porteur.</td><td>Hors de la comptabilité de la Maison. Compte seulement dans l'enveloppe du foyer.</td></tr>
+      <tr><td><b>Mixte</b></td><td colspan="2">Parts proportionnelles, chacune avec sa destination (le paiement partagé existe). Grenat propose la part, la direction la confirme une fois, puis la règle est apprise.</td></tr>
+    </tbody>
+  </table></div>
+</section>
+
+<!-- ───────────── 3. L'ÉCRAN ───────────── -->
+<section class="section">
+  <p class="sur">3 · L'écran</p>
+  <h2>Finances › L'équilibre.</h2>
+  <p class="legende">Un relevé, pas un rapport : cinq chiffres, un pont, les quatre niveaux, les écarts à régler. Maison &amp; Foyer, le Compte courant et les prêts du foyer y entrent comme onglets. Chiffres d'exemple pour un mois clos.</p>
+  <div class="trone">
+    <div class="barre"><span>Finances</span><span class="ici">L'équilibre</span><span>Le mois</span><span>Le foyer</span><span>Compte courant</span><span>Règles apprises</span></div>
+    <div class="corps">
+      <div class="statut"><b>Novembre 2026 · clos</b><span class="pastille">Séparation 62 %</span><span>Phase 1 · Observation · mois 2 sur 3</span><span class="manque">9 écritures à classer</span></div>
+      <div class="tuiles">
+        <div class="tuile">Encaissé<b class="num">2 450 000 F</b></div>
+        <div class="tuile">Charges réelles<b class="num">1 310 000 F</b></div>
+        <div class="tuile">Résultat réel<b class="num">1 140 000 F</b></div>
+        <div class="tuile">Pris par le foyer<b class="num">690 000 F</b></div>
+        <div class="tuile vive">Soutenable<b class="num">650 000 F</b></div>
+      </div>
+      <div class="duo">
+        <div class="bloc">
+          <h3>Du résultat au soutenable</h3>
+          <div class="pont">
+            <div class="r"><i></i><span>Encaissé du mois</span><span class="m">2 450 000</span></div>
+            <div class="r"><i>−</i><span>Charges réelles de la Maison</span><span class="m">1 310 000</span></div>
+            <div class="r somme"><i>=</i><span>Résultat réel</span><span class="m">1 140 000</span></div>
+            <div class="r"><i>−</i><span>Réinvestissement, La Cour (20 %)</span><span class="m">228 000</span></div>
+            <div class="r"><i>−</i><span>Réserve fiscale et imprévus, Le Grenier (20 %)</span><span class="m">228 000</span></div>
+            <div class="r"><i>−</i><span>Tenue de trésorerie 30 jours</span><span class="m">34 000</span></div>
+            <div class="r somme"><i>=</i><span>Rémunération soutenable</span><span class="m">650 000</span></div>
+          </div>
+        </div>
+        <div class="bloc">
+          <h3>Les quatre niveaux</h3>
+          <div class="tab"><table>
+            <thead><tr><th>Niveau</th><th>Couvre</th><th class="n">Par mois</th><th class="n">Écart</th></tr></thead>
+            <tbody>
+              <tr><td><b>Essentielle</b></td><td>Maison, nourriture, école, santé, transport</td><td class="n">465 000</td><td class="n ok">+185 000</td></tr>
+              <tr><td><b>Équilibre</b></td><td>+ personnel, imprévus</td><td class="n">565 000</td><td class="n ok">+85 000</td></tr>
+              <tr><td><b>Confort</b></td><td>+ épargne, loisirs, projets</td><td class="n">760 000</td><td class="n neg">−110 000</td></tr>
+              <tr class="total"><td>Soutenable</td><td>Ce que la Maison peut verser</td><td class="n">650 000</td><td class="n"></td></tr>
+            </tbody>
+          </table></div>
+          <p class="legende">Le confort manque de 110 000 F. Chemin proposé : charges de la Maison à 50 % de l'encaissé (elles sont à 53 %), et 4 rituels de plus par mois.</p>
+        </div>
+      </div>
+      <div class="duo">
+        <div class="bloc">
+          <h3>À régler</h3>
+          <div class="liste">
+            <div class="r"><span><b>9 écritures sans destination</b> · caisse du mois</span><span class="montant">212 000</span><span class="geste">Classer</span></div>
+            <div class="r"><span><b>2 dépenses mixtes</b> · carburant, téléphone</span><span class="montant">38 000</span><span class="geste">Répartir</span></div>
+            <div class="r"><span><b>Avances personnelles</b> à rembourser à Y.</span><span class="montant">48 000</span><span class="geste">Rembourser</span></div>
+            <div class="r"><span><b>3 prélèvements sans motif</b></span><span class="montant">115 000</span><span class="geste">Nommer</span></div>
+            <div class="r"><span><b>Pris au-delà du soutenable</b> en novembre</span><span class="montant">40 000</span><span class="geste">En dette du foyer</span></div>
+          </div>
+        </div>
+        <div class="bloc">
+          <h3>Les enveloppes du foyer, mensualisées</h3>
+          <div class="tab"><table>
+            <thead><tr><th>Enveloppe</th><th>Rythme</th><th class="n">Par mois</th></tr></thead>
+            <tbody>
+              <tr><td>Maison (loyer, énergie, eau)</td><td>Mensuel, fixe</td><td class="n">180 000</td></tr>
+              <tr><td>Nourriture</td><td>Mensuel, variable</td><td class="n">150 000</td></tr>
+              <tr><td>École</td><td>Provision : 600 000 par an</td><td class="n">50 000</td></tr>
+              <tr><td>Santé</td><td>Provision, saisonnier</td><td class="n">25 000</td></tr>
+              <tr><td>Transport</td><td>Mensuel, variable</td><td class="n">60 000</td></tr>
+              <tr><td>Personnel</td><td>Mensuel</td><td class="n">70 000</td></tr>
+              <tr><td>Imprévus</td><td>Provision</td><td class="n">30 000</td></tr>
+              <tr class="total"><td>Équilibre</td><td></td><td class="n">565 000</td></tr>
+            </tbody>
+          </table></div>
+        </div>
+      </div>
+      <div class="bloc">
+        <h3>Prévision du besoin du foyer</h3>
+        <div class="tab"><table>
+          <thead><tr><th>Horizon</th><th class="n">Besoin</th><th class="n">Soutenable</th><th class="n">Écart</th><th class="n">Fiabilité</th><th>Ce qui pèse</th></tr></thead>
+          <tbody>
+            <tr><td>30 jours</td><td class="n">565 000</td><td class="n">650 000</td><td class="n ok">+85 000</td><td class="n">88 %</td><td>Rien de particulier</td></tr>
+            <tr><td>3 mois</td><td class="n">1 745 000</td><td class="n">1 950 000</td><td class="n ok">+205 000</td><td class="n">74 %</td><td>Santé de saison</td></tr>
+            <tr><td>6 mois</td><td class="n">3 640 000</td><td class="n">3 900 000</td><td class="n ok">+260 000</td><td class="n">61 %</td><td>Fournitures de rentrée</td></tr>
+            <tr><td>12 mois</td><td class="n">7 380 000</td><td class="n">7 800 000</td><td class="n ok">+420 000</td><td class="n">52 %</td><td>Scolarité 600 000 en septembre</td></tr>
+          </tbody>
+        </table></div>
+        <p class="legende">La fiabilité tombe avec l'horizon et remonte à mesure que les mois se closent. Saphir donne le chiffre du foyer le 1er, à la revue du mois.</p>
+      </div>
+    </div>
+  </div>
+</section>
+
+<!-- ───────────── 4. CE QUE ÇA NE FERA PAS ───────────── -->
+<section class="section">
+  <p class="sur">4 · Les gardes</p>
+  <h2>Ce que ça ne fera pas.</h2>
+  <div class="duo">
+    <div class="garde">
+      <b>Jamais un nom, un papier, une conversation de la famille au Trône.</b>
+      <span>Le Trône connaît des montants et des motifs (École, Santé), comme Maison &amp; Foyer les connaît déjà. Les factures, les bulletins, les prénoms des enfants et les fils WhatsApp des proches restent à Cristal, sur l'ordinateur.</span>
+    </div>
+    <div class="garde">
+      <b>Jamais d'argent qui sort sans le oui de la direction.</b>
+      <span>Grenat classe, propose, prépare. Un prélèvement, un remboursement, un virement se posent par un geste de la direction, comme aujourd'hui. Aucun virement automatique.</span>
+    </div>
+    <div class="garde">
+      <b>Jamais un salaire pour l'exploitant.</b>
+      <span>La Maison MND est un établissement au nom de Brice. La rémunération est un prélèvement de l'exploitant, pas une charge ni un bulletin. L'avis du comptable reste attendu sur le compte à retenir.</span>
+    </div>
+    <div class="garde">
+      <b>Jamais une recatégorisation muette.</b>
+      <span>Chaque classement porte qui l'a fait (Grenat, Opale, la direction), quand, avec quelle confiance ; l'ancien reste lisible ; un mois clos ne change qu'avec un motif.</span>
+    </div>
+  </div>
+  <div class="regle">
+    <p class="sur">La règle à retenir</p>
+    <p>Un logiciel de comptabilité demande de séparer avant de gérer. Le Trône fait l'inverse : Grenat part des finances mêlées, apprend le foyer, et construit la séparation mois après mois. On n'achète pas cela ; aucun outil du commerce ne connaît les caisses de la Maison, les pièces, ni la règle du Partage.</p>
+  </div>
+</section>
+
+<!-- ───────────── 5. LES PHASES ───────────── -->
+<section class="section">
+  <p class="sur">5 · Quatre phases, quatre lots</p>
+  <h2>On passe à la phase suivante sur la qualité des chiffres, et sur son oui.</h2>
+  <div class="phases">
+    <div class="phase"><span class="n">1</span><h3>Observation</h3>
+      <span>La phrase accepte tout et route vers le souverain. Le champ classement sur chaque dépense. La liste « à classer ». L'écran L'équilibre v0 avec les vrais chiffres des registres existants. Grenat classe à 19 h dans sa clôture.</span>
+      <p class="sortie"><b>Sortie :</b> 30 jours où 9 sorties de caisse sur 10 ont une destination.</p></div>
+    <div class="phase"><span class="n">2</span><h3>Structuration</h3>
+      <span>Relecture des trois derniers mois. Compte de l'exploitant à jour, avances personnelles, parts mixtes. Les règles apprises (document Direction seule) et leur réemploi. Synthèse corrigée des dépenses du foyer.</span>
+      <p class="sortie"><b>Sortie :</b> deux mois clos sans écart au-delà de 5 % au rapprochement.</p></div>
+    <div class="phase"><span class="n">3</span><h3>Prévision</h3>
+      <span>Engagements du foyer mensualisés en provisions. Prévision 30 j · 3 m · 6 m · 12 m avec fiabilité. Les quatre niveaux, l'écart et le chemin. Le chiffre du foyer au Conseil du matin du 1er.</span>
+      <p class="sortie"><b>Sortie :</b> trois mois de données, fiabilité à 80 % sur 30 jours, son oui.</p></div>
+    <div class="phase"><span class="n">4</span><h3>Autonomie</h3>
+      <span>Un versement le 1er, de La Banque à la Caisse du foyer. Les enveloppes du foyer. Le détail personnel devient facultatif, le suivi de la Maison reste strict. Réévaluation chaque trimestre, à la revue avec Saphir.</span>
+      <p class="sortie"><b>Sortie :</b> trois mois sans emprunt du foyer à la caisse de la Maison.</p></div>
+  </div>
+  <p class="legende">Lot 1 réutilise la dépense en une phrase, <span class="code">depense.poser</span>, Maison &amp; Foyer et la clôture de Grenat ; une règle pure <span class="code">equilibre-du-dirigeant-pur.ts</span> avec son banc dans les deux sens ; un document <span class="code">mnd_equilibre_du_dirigeant</span> Direction seule (règles apprises, enveloppes, provisions) ; aucune table neuve avant la phase 2.</p>
+</section>
+
+<!-- ───────────── 6. LES ARBITRAGES ───────────── -->
+<section class="section">
+  <p class="sur">6 · À trancher</p>
+  <h2>Quatre arbitrages, une proposition ferme chacun.</h2>
+  <div class="arbitrage">
+    <p class="q">1. Qui porte la compétence ?</p>
+    <p class="prop"><b>Proposé :</b> Opale reçoit (la phrase, la photo, le fil à soi-même), Grenat calcule et classe (c'est l'argent, sa clôture, son plafond de crédits), Saphir rend compte à 7 h. La carte du 2 novembre reste vraie.</p>
+    <p class="autres">Sinon : Opale fait tout, comme écrit dans la demande (elle prend le plafond et la lecture des finances, la carte est à redessiner) ; ou Grenat seul, sans passer par le fil WhatsApp.</p>
+  </div>
+  <div class="arbitrage">
+    <p class="q">2. Qu'est-ce qui entre au Trône pour le foyer ?</p>
+    <p class="prop"><b>Proposé :</b> les montants et les motifs (École, Santé, Nourriture), dans les tables réservées au souverain, comme Maison &amp; Foyer le fait déjà. Jamais un nom, un papier, une conversation : cela reste à Cristal. La phrase cesse de refuser la famille.</p>
+    <p class="autres">Sinon : tout le détail reste à Cristal et le Trône ne reçoit que les totaux d'enveloppes chaque mois (Grenat apprend moins vite) ; ou tout entre au Trône, papiers compris (la règle « la famille jamais au Trône » tombe).</p>
+  </div>
+  <div class="arbitrage">
+    <p class="q">3. Une rémunération ou deux ?</p>
+    <p class="prop"><b>Proposé :</b> un seul versement mensuel au foyer, le 1er, puis les enveloppes communes. Les prélèvements d'aujourd'hui nommés Brice ou Yéman deviennent des lignes de l'enveloppe Personnel.</p>
+    <p class="autres">Sinon : deux prélèvements nommés, un pour chacun ; ou un versement du foyer et un argent de poche nommé pour chacun.</p>
+  </div>
+  <div class="arbitrage">
+    <p class="q">4. Où ça vit ?</p>
+    <p class="prop"><b>Proposé :</b> un écran « L'équilibre » dans Finances, Direction seule, qui absorbe Maison &amp; Foyer, le Compte courant et les prêts du foyer en onglets. Les anciens chemins y renvoient.</p>
+    <p class="autres">Sinon : un écran de plus à côté, les trois autres restent tels quels.</p>
+  </div>
+  <p class="legende">Rien ne se construit avant « construis ». La phase 1 se livre en deux semaines après le oui ; une première version de l'écran se publie dès qu'elle tient, puis se corrige à la même adresse.</p>
+</section>
+
+</div>
+<script>
+(function () {
+  var EX = [
+    { t: 'Shampoings Tout Mèches 15 000, caisse du mois', m: '15 000 F', p: 'Caisse du mois', d: 'Maison MND · Matières premières', g: 'Charge, dans Dépenses', c: '96 %', n: 'Fournisseur connu, catégorie connue. Rien à demander.', ok: 'Poser' },
+    { t: 'Scolarité 150 000 payée par la caisse', m: '150 000 F', p: 'Caisse du mois', d: 'Foyer · École · Scolarité', g: 'Prélèvement de l’exploitant, pas une charge', c: '94 %', n: 'Sort de la caisse, compte au Compte courant et dans l’enveloppe École. Aucun nom, aucun papier : la facture reste à Cristal.', ok: 'Poser' },
+    { t: 'Électricité du salon 48 000, j’ai payé avec mon MoMo', m: '48 000 F', p: 'Argent personnel (MoMo perso)', d: 'Maison MND · Local · Énergie', g: 'Charge avancée, à rembourser à Y.', c: '91 %', n: 'Compte dans la Synthèse dès ce soir ; le remboursement attend le geste de la direction.', ok: 'Poser' },
+    { t: 'Carburant 20 000 caisse du mois', m: '20 000 F', p: 'Caisse du mois', d: 'Mixte · Logistique 50 % · Foyer Transport 50 %', g: 'Deux parts, une par destination', c: '58 %', n: 'Grenat propose la part des trois derniers mois. Une fois confirmée, la règle « carburant = 50 / 50 » est apprise.', ok: 'Répartir' },
+    { t: 'Marché 25 000, caisse du foyer', m: '25 000 F', p: 'Caisse du foyer (hors bilan)', d: 'Foyer · Nourriture · Marché', g: 'Hors de la comptabilité de la Maison', c: '97 %', n: 'Compte seulement dans l’enveloppe Nourriture. En phase 4, cette ligne devient facultative.', ok: 'Poser' },
+    { t: 'Retrait 100 000 pour la maison', m: '100 000 F', p: 'Caisse du mois', d: 'Foyer · motif à nommer', g: 'Prélèvement de l’exploitant', c: '70 %', n: 'Le motif manque. Grenat pose quand même et met la ligne dans « à régler : Nommer ».', ok: 'Poser' }
+  ];
+  var ex = document.getElementById('exemples'), lu = document.getElementById('lu'), champ = document.getElementById('champ');
+  function montre(i) {
+    var e = EX[i];
+    champ.textContent = e.t;
+    document.getElementById('l-montant').textContent = e.m;
+    document.getElementById('l-prov').textContent = e.p;
+    document.getElementById('l-dest').textContent = e.d;
+    document.getElementById('l-geste').textContent = e.g;
+    document.getElementById('l-conf').textContent = e.c;
+    document.getElementById('l-note').textContent = e.n;
+    var g = document.getElementById('l-gestes'); g.innerHTML = '';
+    ['Poser', 'Répartir', 'Corriger', 'Pas une dépense'].forEach(function (x) {
+      var s = document.createElement('span'); s.textContent = x; if (x === e.ok) s.className = 'oui'; g.appendChild(s);
+    });
+    lu.hidden = false;
+    Array.prototype.forEach.call(ex.children, function (b, k) { b.setAttribute('aria-pressed', k === i ? 'true' : 'false'); });
+  }
+  EX.forEach(function (e, i) {
+    var b = document.createElement('button'); b.type = 'button'; b.textContent = e.t; b.setAttribute('aria-pressed', 'false');
+    b.addEventListener('click', function () { montre(i); }); ex.appendChild(b);
+  });
+  montre(1);
+})();
+</script>
+</body>
+</html>
