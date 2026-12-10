@@ -53,7 +53,8 @@ const FAUTES = [
   /* #55 : « Marquer payee » au jour de la facture, sans caisse, sans le reste. */
   { n: 55, fichier: P, avant: 'id: v.id, date: v.jour, amountXof: reste,', apres: 'id: v.id, date: inv.date, amountXof: reste,' },
   { n: 55, fichier: P, avant: 'const reste = invoiceResteXof(inv);', apres: 'const reste = invoiceResteXof({ ...inv, payments: [] });' },
-  { n: 55, fichier: F, avant: "useEffect(() => { setPayCaisse(''); }, [selectedId]);", apres: '' },
+  /* Depuis les Portes V4 (10 décembre 2026), Factures mène à la vente de la Caisse : le retour vers la facture fait partie du geste. */
+  { n: 55, fichier: F, avant: 'navigate(VERS.encaisserLaPiece(d.id), { state: { retour: `/factures?id=${d.id}` } });', apres: 'navigate(VERS.encaisserLaPiece(d.id));' },
   { n: 55, fichier: F, avant: 'disabled={caisseManquante(payCaisse, boxesBranche.length)}', apres: '' },
   /* #56 : les dates de la payeuse sans l'annee. */
   { n: 56, fichier: 'src/shared/facture-whatsapp.ts', avant: 'quand: dateDite(o.jourIso), prenoms: o.prenoms', apres: 'quand: o.jourIso, prenoms: o.prenoms' },
