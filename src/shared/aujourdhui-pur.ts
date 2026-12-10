@@ -57,6 +57,12 @@ export type BoiteDuJour = Pick<Boite, 'cle' | 'nom' | 'clientId' | 'numero' | 'd
 export type RdvDuJour = MarquesDuReport & MarquesDeLAttente & MarquesDeLaSuggestion & {
   id: string; clientId: string; clientName?: string; date: string; time: string; master: string;
   status: 'confirmé' | 'en attente' | 'honoré' | 'annulé'; source?: string; dossierId?: string;
+  /** Le créneau d'avant, quand elle l'a déplacé elle-même (Ma Couronne, `deplacer_une_seance`). */
+  deplaceeDe?: { date?: string; time?: string } | null;
+  /** ISO : quand elle l'a déplacé. */
+  deplaceeLe?: string;
+  /** ISO : quand il a été posé (horloge de l'appareil). */
+  creeLe?: string;
 };
 
 /** Un reste dû (`restesDus`), les champs lus. */
@@ -317,6 +323,67 @@ export function actionsAClore(s: Pick<SourcesDuJour, 'rdvs' | 'aujourdhui' | 'no
   return out;
 }
 
+/* ══ UN RENDEZ-VOUS À CONFIRMER — 10 décembre 2026 ═════════════════════════
+   Une cliente avait déplacé sa reprise depuis Ma Couronne le 2 décembre ; le
+   rendez-vous était repassé « en attente », et rien ne le disait ici. Huit
+   jours plus tard, le matin même, elle demandait si sa place tenait : aucune
+   confirmation n'était partie, puisque la confirmation n'attend que
+   « confirmé ».
+
+   UNE LIGNE PAR RENDEZ-VOUS À VENIR, « en attente », QU'ELLE A PRIS OU DÉPLACÉ
+   ELLE-MÊME (Ma Couronne, ou `deplaceeDe`). Ni la place tenue d'une
+   conversation (`etatDeLAttente`), ni l'acompte attendu, ni un rendez-vous
+   suggéré, ni une place à reprogrammer : chacun a déjà son mot. Une
+   réservation du site vient de sa demande (les dossiers). Le jour même, la
+   journée le dit (« Déplacé par elle, à confirmer »), sans seconde ligne.
+   Délai : vingt-quatre heures après son geste, et au plus tard la veille au
+   soir. Le geste « Confirmer » confirme d'un toucher (Aujourd'hui) ; le
+   WhatsApp part alors avec la nouvelle date (confirmation-rdv). */
+export const estDeplaceeParElle = (a: Pick<RdvDuJour, 'deplaceeDe'>): boolean => !!a.deplaceeDe?.date;
+
+export function estAConfirmerParLaMaison(a: RdvDuJour, aujourdhui: string): boolean {
+  if (a.status !== 'en attente' || !(a.date > aujourdhui)) return false;
+  if (!estDeplaceeParElle(a) && a.source !== 'couronne') return false;
+  if (estAReprogrammer(a) || estSuggere(a)) return false;
+  const attente = etatDeLAttente(a);
+  return attente !== 'sans-reponse' && attente !== 'acompte';
+}
+
+export function actionsAConfirmer(s: Pick<SourcesDuJour, 'rdvs' | 'aujourdhui' | 'nomDe' | 'offreDe' | 'libelleDe'>): Action[] {
+  const out: Action[] = [];
+  for (const a of s.rdvs ?? []) {
+    if (!estAConfirmerParLaMaison(a, s.aujourdhui)) continue;
+    const deplacee = estDeplaceeParElle(a);
+    const geste = deplacee ? a.deplaceeLe : a.creeLe;
+    const depuisMs = ms(String(geste ?? ''));
+    const veille = ms(`${a.date}T00:00:00+01:00`) - 3 * HEURE_MS; // la veille, 21 h à Cotonou
+    const bornes = [Number.isFinite(depuisMs) ? depuisMs + 24 * HEURE_MS : NaN, veille].filter(Number.isFinite);
+    const libelle = s.libelleDe?.(a) ?? '';
+    const offre = a.clientId ? s.offreDe?.(a.clientId) : undefined;
+    const avant = a.deplaceeDe;
+    out.push({
+      cle: `confirmer:${a.id}`,
+      sorte: 'autre',
+      ...(a.clientId ? { clientId: a.clientId } : {}),
+      nom: (a.clientId ? s.nomDe(a.clientId) : '') || a.clientName || 'Cliente',
+      ...(offre ? { offre } : {}),
+      quoi: 'Confirmer le rendez-vous',
+      etat: deplacee ? 'Déplacé par elle' : 'Pris sur Ma Couronne',
+      detail: [
+        deplacee
+          ? `Du ${jourDitCourt(String(avant?.date))}${avant?.time ? ` · ${avant.time}` : ''} au ${jourDitCourt(a.date)} · ${a.time}`
+          : `${jourDitCourt(a.date)} · ${a.time}`,
+        libelle,
+      ].filter(Boolean).join(' · '),
+      ...(bornes.length ? { echeance: new Date(Math.min(...bornes)).toISOString() } : {}),
+      ...(Number.isFinite(depuisMs) ? { depuis: new Date(depuisMs).toISOString() } : {}),
+      maitre: a.master,
+      geste: { libelle: 'Confirmer', vers: VERS.confirmerLeRendezVous(a.id) },
+    });
+  }
+  return out;
+}
+
 /** L'ÉTAT D'UN RENDEZ-VOUS DU JOUR, EN MOTS, et son geste (un seul).
     `voitLesPrix` : « Encaisser » n'est tendu qu'à qui voit les montants. */
 export function etatDuRendezVous(
@@ -335,7 +402,7 @@ export function etatDuRendezVous(
   const fini = Number.isFinite(debut) && debut + Math.max(0, o.duree) * 60_000 <= o.maintenant;
   if (fini && o.reste > 0) return { etat: 'À encaisser', detail: 'Séance finie', encaisser: true };
   if (fini) return { etat: 'À clore', detail: 'Séance finie', encaisser: false };
-  if (a.status === 'en attente') return { etat: 'À recevoir', detail: 'Réservation à confirmer', encaisser: false };
+  if (a.status === 'en attente') return { etat: 'À recevoir', detail: estDeplaceeParElle(a) ? 'Déplacé par elle, à confirmer' : 'Réservation à confirmer', encaisser: false };
   return { etat: 'Rendez-vous confirmé', encaisser: false };
 }
 
@@ -569,6 +636,7 @@ export function actionsDuJour(s: SourcesDuJour): Action[] {
     ...actionDeLaSalle(s),
     ...actionsAReprogrammer(s),
     ...actionsAClore(s),
+    ...actionsAConfirmer(s),
     ...actionsDesRestes(s),
     ...actionsDeLAttente(s),
     ...actionsDEnsuite(s),
@@ -677,7 +745,7 @@ export function filtreDe(a: Pick<Action, 'sorte' | 'cle'>): Exclude<FiltreDuJour
     case 'message': return 'messages';
     case 'demande': case 'relance': return 'demandes';
     case 'point': case 'rendez-vous': return 'paiements';
-    default: return a.cle.startsWith('devis:') ? 'demandes' : 'relances';
+    default: return a.cle.startsWith('devis:') || a.cle.startsWith('confirmer:') ? 'demandes' : 'relances';
   }
 }
 export const sousLeFiltre = <A extends Action>(liste: readonly A[], f: FiltreDuJour): A[] =>

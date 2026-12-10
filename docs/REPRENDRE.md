@@ -2,6 +2,14 @@
 
 État au 15 août 2026. À lire en premier dans une nouvelle session.
 
+## UN RENDEZ-VOUS DÉPLACÉ PAR LA CLIENTE SE VOIT ET SE RECONFIRME — 10 décembre 2026 (Trône + confirmation-rdv ; aucun SQL, aucun secret, aucun modèle Meta)
+
+- **Le constat** : une cliente avait déplacé sa reprise depuis Ma Couronne le 2 décembre. Le rendez-vous était repassé « en attente », la cloche disait « Acompte en attente », « À traiter » ne disait rien, et personne ne l'a confirmé. Le matin même, elle demandait si sa place tenait. Sa fiche n'avait pas de numéro : il est posé, et le rendez-vous confirmé par SQL le 10 déc. (traces, porte `base`).
+- **Aujourd'hui** (`actionsAConfirmer`, aujourdhui-pur) : une ligne « Confirmer le rendez-vous » pour chaque rendez-vous à venir, « en attente », déplacé par elle (`deplaceeDe`) ou pris sur Ma Couronne. Elle dit l'ancienne et la nouvelle place, se range sous la chip « Demandes et devis », est due 24 h après son geste et au plus tard la veille à 21 h. « Confirmer » le passe à « confirmé » sans quitter l'écran. Le jour même, la journée dit « Déplacé par elle, à confirmer ».
+- **La cloche** : « Déplacé par la cliente, à confirmer » ou « Pris sur Ma Couronne, à confirmer » ; « Acompte en attente » ne reste que pour les autres.
+- **confirmation-rdv** (2026-12-10-a) : un rendez-vous déplacé par elle se confirme de nouveau à sa nouvelle place, sous la clé `conf-<rdv>-<jour><heure>-<canal>` (`cleDeLaConfirmation`, bloc ⟨confirmation-du-deplacement⟩ de demandes-de-l-equipe-pur), quand la base trace son passage à « confirmé » depuis moins de deux heures (`confirmesDepuis`). L'heure de pose et le raccourci du site ne le réveillent plus. Avant, la clé de la première confirmation verrouillait tout.
+- Bancs : `verifie-aujourdhui` 101, `verifie-les-demandes-de-l-equipe` 213/213 (M1 à M7), `verifie-envois`, `verifie-la-salle-des-envois`, tsc 0. `verifie-les-douze-lunes` rate déjà avant (R8 ⟨en-clair⟩ et ⟨etoile-de-l-avent⟩, R12 le site /m/), sans lien.
+
 ## LE PERSONNEL, UNE PERSONNE À LA FOIS — 9 décembre 2026 (Trône + SQL 0288)
 
 « Refaire l'UI, UX de la page. Trop difficile à retrouver les avances ou retenues, les prêts, les bonus ou augmentation de salaire… Je veux que la paie soit reliée, retrouver les contrats du personnel, facile à signer à l'écran » puis « un système de prêts bien revisité et accessible depuis Ressources humaines avec le remboursement, les modalités et la lettre d'engagement » (Yéman). Maquette `public/maquette-le-personnel-une-personne-a-la-fois.html`, sept arbitrages tous pris sur l'option recommandée.

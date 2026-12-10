@@ -170,6 +170,16 @@ export default function Aujourdhui() {
   };
   const fais = (a: Action) => {
     const fiche = rdvDe(a.geste.vers, '/calendrier?');
+    /* CONFIRMER D'UN TOUCHER (10 décembre 2026) : un rendez-vous qu'elle a
+       pris ou déplacé elle-même passe à « confirmé » ici ; la confirmation
+       WhatsApp part dans les dix minutes, avec la date nouvelle. */
+    if (fiche && a.cle.startsWith('confirmer:')) {
+      if (fiche.status === 'en attente') {
+        appointmentsStore.set((prev) => prev.map((x) => (x.id === fiche.id ? { ...x, status: 'confirmé' } : x)));
+      }
+      setRangee({ cles: [], dossiers: [], dit: `Le rendez-vous de ${prenomDe(a.nom)} est confirmé.` });
+      return;
+    }
     if (fiche && a.geste.vers.includes('rdv=')) { setRdvOuvert(fiche); return; }
     const caisse = rdvDe(a.geste.vers, '/caisse?');
     if (caisse && prix) { setAEncaisser(caisse); return; }

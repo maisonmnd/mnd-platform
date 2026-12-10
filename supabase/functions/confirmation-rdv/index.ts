@@ -612,10 +612,32 @@ export function deplaceParLEquipeRecemment(
   return Number.isFinite(t) && maintenantMs - t <= fenetreMs && t - maintenantMs <= 5 * 60_000;
 }
 
-/** LA CLÉ DE SA CONFIRMATION : le rendez-vous ; un rendez-vous que l'équipe a
-    déplacé, le rendez-vous, son jour et son heure (« <rdv>-202612111500 »). */
-export function cleDeLaConfirmation(a: { id: string; date?: unknown; time?: unknown; deplacePar?: unknown }): string {
-  if (a.deplacePar !== 'equipe') return a.id;
+/** DÉPLACÉ PAR ELLE (10 décembre 2026) : Ma Couronne (`deplacer_une_seance`,
+    ou l'écriture de repli) garde l'ancien créneau dans `deplaceeDe` et
+    repasse le rendez-vous « en attente ». */
+export function deplaceParElle(a: { deplaceeDe?: unknown } | null | undefined): boolean {
+  const d = a?.deplaceeDe as { date?: unknown } | null | undefined;
+  return !!d && typeof d === 'object' && typeof d.date === 'string' && d.date !== '';
+}
+
+/** RECONFIRMÉ PAR LA MAISON, RÉCEMMENT : la base a tracé son passage à
+    « confirmé » (`traces`, l'heure du serveur) il y a moins de `fenetreMs`.
+    Un rendez-vous qu'elle a déplacé se confirme alors de nouveau, à la
+    nouvelle place. Avant, la confirmation de sa première place verrouillait
+    la clé : la cliente ne recevait rien pour la date qu'elle avait choisie. */
+export function reconfirmeApresSonDeplacement(
+  a: { deplaceeDe?: unknown } | null | undefined, confirmeLe: string | undefined, maintenantMs: number, fenetreMs: number,
+): boolean {
+  if (!deplaceParElle(a) || !confirmeLe) return false;
+  const t = Date.parse(confirmeLe);
+  return Number.isFinite(t) && maintenantMs - t <= fenetreMs && t - maintenantMs <= 5 * 60_000;
+}
+
+/** LA CLÉ DE SA CONFIRMATION : le rendez-vous ; un rendez-vous que l'équipe,
+    ou elle-même, a déplacé : le rendez-vous, son jour et son heure
+    (« <rdv>-202612111500 »). */
+export function cleDeLaConfirmation(a: { id: string; date?: unknown; time?: unknown; deplacePar?: unknown; deplaceeDe?: unknown }): string {
+  if (a.deplacePar !== 'equipe' && !deplaceParElle(a)) return a.id;
   const jour = String(a.date ?? '').replace(/-/g, '');
   const heure = String(a.time ?? '').replace(':', '');
   return /^\d{8}$/.test(jour) && /^\d{4}$/.test(heure) ? `${a.id}-${jour}${heure}` : a.id;
@@ -693,7 +715,7 @@ const confirmationEstNeuve = (
 /** La version de ce fichier, rendue dans chaque réponse : dire ce qui tourne
     vraiment évite de chercher une panne dans un fichier qui n'est pas celui
     qu'on croit déployé. */
-const VERSION = '2026-12-09-a · l’Étoile de l’Avent : la copie de la porte (peutOnLuiEcrire) connaît le genre etoile-de-l-avent, une nouvelle (STOP, accord des nouvelles, plafond) ; 2026-12-08-a · Maison MND at your home : un rendez-vous chez elle (drapeau domicile ou prestation de déplacement, bloc ⟨at-your-home⟩) ne reçoit pas le plan pour venir (écarté : à domicile, la raison dans plansRetenus, jamais une ligne plan-<numéro> qui le verrouillerait) ; son push dit « la Maison vient chez vous » et l’adresse ; le modèle WhatsApp de confirmation, au texte fixe, part tel quel ; 2026-12-03-b · un plafond de messages par cliente (audit B11) : la copie de la porte (peutOnLuiEcrire) porte le plafond du jour et de la semaine ; la proposition en salle est jugée par le facteur ; rien d’autre ne change ici ; 2026-12-02-a · suggérer un rendez-vous : une suggestion à froid (suggereAFroid, posée depuis la fiche ou Aujourd’hui) reçoit le modèle proposition_retour (secret WA_TEMPLATE_RETOUR ; l’appel, depuis sa dernière venue honorée, le moment, les gestes ; les mêmes boutons REPRISE_OK et REPRISE_AUTRE), jamais proposition_rituel ; sans le secret, rien sur WhatsApp et la ligne conf-<rdv>-whatsapp le dit (« écarté ») ; 2026-12-01-b · un STOP qui tient sa promesse (audit A9) : la proposition du prochain rituel (WhatsApp et notification) ne part plus à qui a dit STOP (sa fiche ou son numéro), ni à une fiche archivée : écrite telle qu’elle partirait, mais « écarté », la raison dite (peutOnLuiEcrire), en salle comme quand le facteur se tait ; la confirmation, un service, part comme avant ; 2026-12-01-a · le plan après la confirmation : une nouvelle cliente (aucune venue) reçoit le plan pour venir juste après sa confirmation, une fois par numéro (plan-<numéro>), fenêtre ouverte par l’image et le lien, sinon par le modèle plan_pour_venir (WA_TEMPLATE_PLAN) ; 2026-11-25-a · les prestations en clair dans proposition_rituel ;2026-11-18-b · la règle de l’attente recopiée du dépôt (une place dont l’heure est venue, ou dont le comptoir a noté le oui, ne se libère pas ; « Je confirme » écrit pour toutes ses places) ; le balayage ne change pas · 2026-11-18-a · le rendez-vous en attente : une place tenue depuis le site, tant qu’elle attend son oui ou son acompte, ne reçoit ni proposition ni confirmation ; elle les reçoit ferme · 2026-11-15-b · la proposition finit par « Cette date vous convient-elle ? », comme le modèle approuvé chez Meta · 2026-11-15-a · le rendez-vous suggéré : un rendez-vous posé « Suggéré par la Maison » reçoit la proposition (modèle proposition_rituel, WA_TEMPLATE_PROPOSITION, « Je confirme » et « Un autre moment ») à la place de la confirmation, une seule fois ; sans le modèle, rien ne part sur WhatsApp · 2026-11-11-a · ce qui va partir : une confirmation arrêtée d’avance, ou d’un modèle en pause, ne part pas ; le modèle à liens en pause, l’ancien part à sa place ; un message par foyer, qui nomme chaque tête ; un périmé retenu par Opale ne se redépose pas';
+const VERSION = '2026-12-10-a · déplacé par elle puis reconfirmé : un rendez-vous que la cliente a déplacé (deplaceeDe) se confirme de nouveau à sa nouvelle place, sous une clé neuve (jour et heure), quand la base trace son passage à « confirmé » dans la fenêtre ; ni l’heure de pose ni le raccourci du site ne le réveillent ; 2026-12-09-a ·l’Étoile de l’Avent : la copie de la porte (peutOnLuiEcrire) connaît le genre etoile-de-l-avent, une nouvelle (STOP, accord des nouvelles, plafond) ; 2026-12-08-a · Maison MND at your home : un rendez-vous chez elle (drapeau domicile ou prestation de déplacement, bloc ⟨at-your-home⟩) ne reçoit pas le plan pour venir (écarté : à domicile, la raison dans plansRetenus, jamais une ligne plan-<numéro> qui le verrouillerait) ; son push dit « la Maison vient chez vous » et l’adresse ; le modèle WhatsApp de confirmation, au texte fixe, part tel quel ; 2026-12-03-b · un plafond de messages par cliente (audit B11) : la copie de la porte (peutOnLuiEcrire) porte le plafond du jour et de la semaine ; la proposition en salle est jugée par le facteur ; rien d’autre ne change ici ; 2026-12-02-a · suggérer un rendez-vous : une suggestion à froid (suggereAFroid, posée depuis la fiche ou Aujourd’hui) reçoit le modèle proposition_retour (secret WA_TEMPLATE_RETOUR ; l’appel, depuis sa dernière venue honorée, le moment, les gestes ; les mêmes boutons REPRISE_OK et REPRISE_AUTRE), jamais proposition_rituel ; sans le secret, rien sur WhatsApp et la ligne conf-<rdv>-whatsapp le dit (« écarté ») ; 2026-12-01-b · un STOP qui tient sa promesse (audit A9) : la proposition du prochain rituel (WhatsApp et notification) ne part plus à qui a dit STOP (sa fiche ou son numéro), ni à une fiche archivée : écrite telle qu’elle partirait, mais « écarté », la raison dite (peutOnLuiEcrire), en salle comme quand le facteur se tait ; la confirmation, un service, part comme avant ; 2026-12-01-a · le plan après la confirmation : une nouvelle cliente (aucune venue) reçoit le plan pour venir juste après sa confirmation, une fois par numéro (plan-<numéro>), fenêtre ouverte par l’image et le lien, sinon par le modèle plan_pour_venir (WA_TEMPLATE_PLAN) ; 2026-11-25-a · les prestations en clair dans proposition_rituel ;2026-11-18-b · la règle de l’attente recopiée du dépôt (une place dont l’heure est venue, ou dont le comptoir a noté le oui, ne se libère pas ; « Je confirme » écrit pour toutes ses places) ; le balayage ne change pas · 2026-11-18-a · le rendez-vous en attente : une place tenue depuis le site, tant qu’elle attend son oui ou son acompte, ne reçoit ni proposition ni confirmation ; elle les reçoit ferme · 2026-11-15-b · la proposition finit par « Cette date vous convient-elle ? », comme le modèle approuvé chez Meta · 2026-11-15-a · le rendez-vous suggéré : un rendez-vous posé « Suggéré par la Maison » reçoit la proposition (modèle proposition_rituel, WA_TEMPLATE_PROPOSITION, « Je confirme » et « Un autre moment ») à la place de la confirmation, une seule fois ; sans le modèle, rien ne part sur WhatsApp · 2026-11-11-a · ce qui va partir : une confirmation arrêtée d’avance, ou d’un modèle en pause, ne part pas ; le modèle à liens en pause, l’ancien part à sa place ; un message par foyer, qui nomme chaque tête ; un périmé retenu par Opale ne se redépose pas';
 
 /* LE LIEN DU RENDEZ-VOUS — 3 novembre 2026. Bloc RECOPIÉ tel quel de
    `src/shared/lien-du-rdv-pur.ts` (ses choix y sont écrits) ;
@@ -2142,6 +2164,25 @@ const posesSignees = async (sb: any, ids: string[]): Promise<Map<string, string>
   return m;
 };
 
+/** LE PASSAGE À « CONFIRMÉ », SIGNÉ PAR LA BASE (10 décembre 2026) : pour
+    chaque rendez-vous qu'elle a déplacé, la trace la plus récente où il est
+    passé d'un autre état à « confirmé », depuis `depuis`. C'est l'heure du
+    serveur : aucun écran ne doit penser à la poser. Une lecture qui échoue
+    ne confirme rien de plus (le passage suivant reprend, fenêtre de deux heures). */
+const confirmesDepuis = async (sb: any, ids: string[], depuis: string): Promise<Map<string, string>> => {
+  const m = new Map<string, string>();
+  if (ids.length === 0) return m;
+  const { data, error } = await sb.from('traces').select('piece_id, fait_le, avant, apres')
+    .eq('table_name', 'appointments').eq('operation', 'modifie').in('piece_id', ids)
+    .gte('fait_le', depuis).order('fait_le', { ascending: false }).limit(200);
+  if (error) return m;
+  for (const r of (data ?? []) as { piece_id: string; fait_le: string; avant?: { status?: string } | null; apres?: { status?: string } | null }[]) {
+    if (m.has(r.piece_id)) continue;
+    if (r.apres?.status === 'confirmé' && r.avant?.status !== 'confirmé') m.set(r.piece_id, r.fait_le);
+  }
+  return m;
+};
+
 type Fiche = { id: string; name?: string; prenomUsage?: string; phone?: string; civilite?: string; auMasculin?: boolean };
 
 /* ══ LA SALLE D'ATTENTE — 2 octobre 2026 ═══════════════════════════════
@@ -2435,8 +2476,15 @@ Deno.serve(async (req) => {
   /* LA CONFIRMATION DÉCOCHÉE — 28 octobre 2026 : au « + RDV », l'accueil
      peut dire « la Maison la prévient elle-même ». Rien ne part ; le rappel
      de la veille suit comme pour toutes. */
+  /* DÉPLACÉ PAR ELLE, PUIS RECONFIRMÉ (10 décembre 2026) : sa confirmation
+     se juge au passage à « confirmé » tracé par la base, jamais à l'heure de
+     pose ni au raccourci du site (qui redirait une place ancienne). */
+  const confirmes = await confirmesDepuis(sb, candidats.filter((a) => deplaceParElle(a)).map((a) => a.id), depuis);
   const rdvs = candidats.filter((a) => !a.sansConfirmation && !poseApresSonHeure(a, poses.get(a.id))
-    && (confirmationEstNeuve(a, poses.get(a.id), maintenant, FENETRE_MS) || deplaceParLEquipeRecemment(a, maintenant, FENETRE_MS)));
+    && ((deplaceParElle(a)
+      ? reconfirmeApresSonDeplacement(a, confirmes.get(a.id), maintenant, FENETRE_MS)
+      : confirmationEstNeuve(a, poses.get(a.id), maintenant, FENETRE_MS))
+      || deplaceParLEquipeRecemment(a, maintenant, FENETRE_MS)));
 
   if (rdvs.length === 0) {
     return new Response(JSON.stringify({ version: VERSION, vus: 0, ecartes: candidats.length, push: 0, whatsapp: 0, ...(await lesPlans()) }), {

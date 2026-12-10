@@ -24,7 +24,7 @@ import {
   accordDuNomDem, alerteDuDeplacementDem, calendrierDeLaDemande, cibleDuDeplacement, demandeLue, encoreAVenirDem, estUnBoutonDeLaDemande,
   estUneSuggestionDem, heureDeLaDemande, heureValideDem, idDuBoutonDeLaDemande, jourCourtDeLaDemande, jourDeCotonouDem, jourLongDeLaDemande,
   leRendezVousDeLaDemande, lisLeBoutonDeLaDemande, minutesDeCotonouDem, nomCourtDem, peutDemanderAOpale, placesLesPlusProchesDem,
-  raisonDeLaPlaceDem, ressembleAUneDemande, ceQueRecoitLaClienteDem, cleDeLaConfirmation, deplaceParLEquipeRecemment, texteCestFaitDem, texteDesPlacesProchesDem, texteDesRendezVousTrouvesDem,
+  raisonDeLaPlaceDem, ressembleAUneDemande, ceQueRecoitLaClienteDem, cleDeLaConfirmation, deplaceParLEquipeRecemment, deplaceParElle, reconfirmeApresSonDeplacement, texteCestFaitDem, texteDesPlacesProchesDem, texteDesRendezVousTrouvesDem,
   texteDuRecapitulatifDem, texteIntrouvableDem, texteSansCibleDem, titreDePlaceDem, titreDuRendezVousDem,
   type DemandeLue, type RdvDeLaDemande,
   alerteDeLaPoseDem, cibleDeLaPoseDem, idDuBoutonDeLaPose, idDuRendezVousPoseDem, lesFichesNommeesDem, leRituelHabituelDem, leRituelNommeDem,
@@ -297,7 +297,7 @@ dit('G8 un jour passe', { ok: false, pourquoi: 'passee' }, cibleDuDeplacement(RD
   dit('J20 le C est fait dit ce qu elle recoit', true, corpsDe('joueLeBoutonDeLaDemandeWa').includes('const cliente = ceQueRecoitLaClienteDem(v.r.data);'));
   const CONFR = lit('supabase/functions/confirmation-rdv/index.ts');
   dit('J21 confirmation-rdv voit le deplacement de l equipe', true,
-    CONFR.includes('    && (confirmationEstNeuve(a, poses.get(a.id), maintenant, FENETRE_MS) || deplaceParLEquipeRecemment(a, maintenant, FENETRE_MS)));'));
+    CONFR.includes('      || deplaceParLEquipeRecemment(a, maintenant, FENETRE_MS)));'));
   dit('J21b chaque cle de confirmation passe par cleDeLaConfirmation', true,
     !/conf-\$\{a\.id\}-/.test(CONFR) && !/conf-\$\{t\.id\}-/.test(CONFR) && (CONFR.match(/conf-\$\{cleDeLaConfirmation\(a\)\}-/g) ?? []).length === 21);
   dit('J21c la copie dans confirmation-rdv est l original', true,
@@ -423,6 +423,24 @@ dit('G8 un jour passe', { ok: false, pourquoi: 'passee' }, cibleDuDeplacement(RD
   dit('L8 une autre place, une autre cle', false,
     cleDeLaConfirmation({ id: 'ap-x1', date: '2026-12-11', time: '15:00', deplacePar: 'equipe' }) === cleDeLaConfirmation({ id: 'ap-x1', date: '2026-12-12', time: '15:00', deplacePar: 'equipe' }));
   dit('L9 un jour illisible garde la cle d avant', 'ap-x1', cleDeLaConfirmation({ id: 'ap-x1', date: '11/12', time: '15:00', deplacePar: 'equipe' }));
+
+  /* DEPLACE PAR ELLE, PUIS RECONFIRME (10 decembre 2026). */
+  const T = Date.parse('2026-12-10T09:00:00Z');
+  const elle = { id: 'ap-m1', date: '2026-12-10', time: '11:00', deplaceeDe: { date: '2026-12-30', time: '10:00' } };
+  dit('M1 deplacee par elle : deplaceeDe porte une date', [true, false, false, false],
+    [deplaceParElle(elle), deplaceParElle({ deplaceeDe: null }), deplaceParElle({ deplaceeDe: {} }), deplaceParElle({})]);
+  dit('M2 sa cle porte la nouvelle place', 'ap-m1-202612101100', cleDeLaConfirmation(elle));
+  dit('M3 une autre place qu elle choisit, une autre cle', false,
+    cleDeLaConfirmation(elle) === cleDeLaConfirmation({ ...elle, date: '2026-12-11' }));
+  dit('M4 reconfirmee il y a une heure : sa confirmation repart', true,
+    reconfirmeApresSonDeplacement(elle, new Date(T - 3_600_000).toISOString(), T, 2 * 3_600_000));
+  dit('M5 reconfirmee il y a trois heures, ou jamais : rien', [false, false],
+    [reconfirmeApresSonDeplacement(elle, new Date(T - 3 * 3_600_000).toISOString(), T, 2 * 3_600_000), reconfirmeApresSonDeplacement(elle, undefined, T, 2 * 3_600_000)]);
+  dit('M6 jamais deplacee : la regle ne la touche pas, sa cle reste nue', [false, 'ap-m2'],
+    [reconfirmeApresSonDeplacement({}, new Date(T).toISOString(), T, 2 * 3_600_000), cleDeLaConfirmation({ id: 'ap-m2', date: '2026-12-10', time: '11:00' })]);
+  dit('M7 confirmation-rdv lit le passage a confirme dans les traces, et ne laisse pas le raccourci du site la reveiller', true,
+    lit('supabase/functions/confirmation-rdv/index.ts').includes("if (r.apres?.status === 'confirmé' && r.avant?.status !== 'confirmé') m.set(r.piece_id, r.fait_le);")
+      && lit('supabase/functions/confirmation-rdv/index.ts').includes('? reconfirmeApresSonDeplacement(a, confirmes.get(a.id), maintenant, FENETRE_MS)'));
 }
 
 console.log(`\n${vus - ko} / ${vus} epreuves tiennent.`);

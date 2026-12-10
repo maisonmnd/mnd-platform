@@ -202,9 +202,16 @@ function useNotifications(): Notif[] {
             meta: a.time, to: '/calendrier',
           });
         } else if (a.status === 'en attente') {
+          /* LE MOT JUSTE (10 décembre 2026) : un rendez-vous qu'elle a
+             déplacé ou pris sur Ma Couronne attend la confirmation de la
+             Maison, pas un acompte. « Acompte en attente » avait caché huit
+             jours un déplacement. */
+          const deplacee = !!(a as { deplaceeDe?: { date?: string } | null }).deplaceeDe?.date;
           out.push({
             id: `att-${a.id}`, kind: 'attente',
-            label: `Acompte en attente, ${who}`,
+            label: deplacee ? `Déplacé par la cliente, à confirmer · ${who}`
+              : a.source === 'couronne' ? `Pris sur Ma Couronne, à confirmer · ${who}`
+                : `Acompte en attente, ${who}`,
             meta: `${frShort(a.date)} · ${a.time}`, to: '/calendrier',
           });
         } else if (a.date === today) {

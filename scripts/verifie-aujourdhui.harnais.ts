@@ -9,7 +9,7 @@ import {
   actionsDuJour, actionsDesMessages, actionDeLaSalle, actionsAReprogrammer, actionsAClore, rendezVousDuJour, actionsDesRestes,
   actionsDeLAttente, actionsDEnsuite, devisHorsDemande, selonLesAcces, vueDuJour, aTraiterPourMoi, quandDit, motDeLaSalle,
   etatDuRendezVous, cheminDe, type BoiteDuJour, type RdvDuJour, type SourcesDuJour,
-  filtreDe, sousLeFiltre, listeATraiter, comptesDesFiltres, quandDeLaLigne, raisonDuClassement, aTraiterPourTous, FILTRES_DU_JOUR,
+  filtreDe, sousLeFiltre, listeATraiter, actionsAConfirmer, estAConfirmerParLaMaison, comptesDesFiltres, quandDeLaLigne, raisonDuClassement, aTraiterPourTous, FILTRES_DU_JOUR,
 } from '../src/shared/aujourdhui-pur';
 import {
   offreDeLaDemande, finDeJournee, retardDit, estAMoi, plusAnciennes, mesActions, trieLesActions, enRetard, ceQuiAttend, DELAIS, type Action,
@@ -288,6 +288,37 @@ const rdv = (o: Partial<RdvDuJour> & { id: string }): RdvDuJour => ({ clientId: 
   const cal = readFileSync('src/apps/trone/routes/clients/Calendrier.tsx', 'utf8');
   dit('Rendez-vous honore ?rdv et ?nouveau, dit « Réservé sur le site », montre les visios en lecture', [true, true, true],
     [cal.includes('useRendezVousParLAdresse({'), cal.includes("a.source === 'site' ? <span className=\"trc-cal__serie\" title=\"Réservé sur le site\">Réservé sur le site</span>"), cal.includes("{view === 'jour' && <VisiosDuJour jour={anchor} />}")]);
+}
+
+/* ── UN RENDEZ-VOUS À CONFIRMER (10 décembre 2026) ── */
+{
+  const base = { clientId: 'c1', clientName: 'Awa K.', master: 'Team', time: '11:00' } as const;
+  const deplace = { ...base, id: 'r1', date: '2026-12-18', status: 'en attente', source: 'couronne', deplaceeDe: { date: '2026-12-30', time: '10:00' }, deplaceeLe: '2026-12-02T12:57:04.615Z' } as unknown as RdvDuJour;
+  const prisCouronne = { ...base, id: 'r2', date: '2026-12-19', status: 'en attente', source: 'couronne', creeLe: '2026-12-09T08:00:00.000Z' } as unknown as RdvDuJour;
+  const poseTrone = { ...base, id: 'r3', date: '2026-12-19', status: 'en attente', source: 'trone' } as unknown as RdvDuJour;
+  const confirme = { ...deplace, id: 'r4', status: 'confirmé' } as unknown as RdvDuJour;
+  const duJour = { ...deplace, id: 'r5', date: '2026-12-10' } as unknown as RdvDuJour;
+  const placeTenue = { ...prisCouronne, id: 'r6', status: 'confirmé', attenduJusquAu: '2026-12-11T10:00:00.000Z' } as unknown as RdvDuJour;
+  const sources = { rdvs: [deplace, prisCouronne, poseTrone, confirme, duJour], aujourdhui: '2026-12-10', nomDe: () => 'Awa K.' };
+  const lignes = actionsAConfirmer(sources);
+  dit('à confirmer : déplacé par elle et pris sur Ma Couronne, à venir ; ni posé au Trône, ni confirmé, ni du jour', ['confirmer:r1', 'confirmer:r2'], lignes.map((a) => a.cle));
+  dit('à confirmer : la ligne dit l ancienne et la nouvelle place, et tend « Confirmer »', ['Déplacé par elle', 'Confirmer', '/calendrier?rdv=r1&confirmer=1'],
+    [lignes[0].etat, lignes[0].geste.libelle, lignes[0].geste.vers]);
+  dit('à confirmer : le détail nomme les deux places', true, /^Du .*30 d.*10:00 au .*18 d.*11:00/.test(String(lignes[0].detail)));
+  dit('à confirmer : vingt-quatre heures après son geste', '2026-12-03T12:57:04.615Z', lignes[0].echeance);
+  dit('à confirmer : au plus tard la veille à 21 h', '2026-12-18T20:00:00.000Z',
+    actionsAConfirmer({ ...sources, rdvs: [{ ...prisCouronne, date: '2026-12-19', creeLe: '2026-12-18T19:00:00.000Z' } as unknown as RdvDuJour] })[0].echeance);
+  dit('à confirmer : une place tenue d une conversation garde son mot', false, estAConfirmerParLaMaison(placeTenue, '2026-12-10'));
+  dit('à confirmer : la chip Demandes et devis ; dans les actions du jour', ['demandes', true],
+    [filtreDe(lignes[0]), actionsDuJour({ maintenant: Date.parse('2026-12-10T08:00:00Z'), branchId: 'b', ...sources }).some((a) => a.cle === 'confirmer:r1')]);
+  dit('le jour même : la journée dit « Déplacé par elle, à confirmer »', 'Déplacé par elle, à confirmer',
+    etatDuRendezVous(duJour, { maintenant: Date.parse('2026-12-10T08:00:00Z'), aujourdhui: '2026-12-10', duree: 90, reste: 0 }).detail);
+  const ecran = readFileSync('src/apps/trone/routes/aujourdhui/Aujourdhui.tsx', 'utf8');
+  dit('Aujourd hui confirme d un toucher, sans quitter l écran', true,
+    ecran.includes("if (fiche && a.cle.startsWith('confirmer:')) {") && ecran.includes("{ ...x, status: 'confirmé' }"));
+  const cloche = readFileSync('src/apps/trone/shell/Notifications.tsx', 'utf8');
+  dit('la cloche dit « Déplacé par la cliente, à confirmer », plus « Acompte en attente » pour un déplacement', true,
+    cloche.includes('Déplacé par la cliente, à confirmer · ${who}') && cloche.includes('Pris sur Ma Couronne, à confirmer · ${who}'));
 }
 
 console.log(ko === 0 ? `\nAujourd’hui tient : ${n} contrôles.` : `\n${ko} contrôle(s) sur ${n} en échec.`);

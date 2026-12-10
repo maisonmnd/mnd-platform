@@ -48,10 +48,32 @@ export function deplaceParLEquipeRecemment(
   return Number.isFinite(t) && maintenantMs - t <= fenetreMs && t - maintenantMs <= 5 * 60_000;
 }
 
-/** LA CLÉ DE SA CONFIRMATION : le rendez-vous ; un rendez-vous que l'équipe a
-    déplacé, le rendez-vous, son jour et son heure (« <rdv>-202612111500 »). */
-export function cleDeLaConfirmation(a: { id: string; date?: unknown; time?: unknown; deplacePar?: unknown }): string {
-  if (a.deplacePar !== 'equipe') return a.id;
+/** DÉPLACÉ PAR ELLE (10 décembre 2026) : Ma Couronne (`deplacer_une_seance`,
+    ou l'écriture de repli) garde l'ancien créneau dans `deplaceeDe` et
+    repasse le rendez-vous « en attente ». */
+export function deplaceParElle(a: { deplaceeDe?: unknown } | null | undefined): boolean {
+  const d = a?.deplaceeDe as { date?: unknown } | null | undefined;
+  return !!d && typeof d === 'object' && typeof d.date === 'string' && d.date !== '';
+}
+
+/** RECONFIRMÉ PAR LA MAISON, RÉCEMMENT : la base a tracé son passage à
+    « confirmé » (`traces`, l'heure du serveur) il y a moins de `fenetreMs`.
+    Un rendez-vous qu'elle a déplacé se confirme alors de nouveau, à la
+    nouvelle place. Avant, la confirmation de sa première place verrouillait
+    la clé : la cliente ne recevait rien pour la date qu'elle avait choisie. */
+export function reconfirmeApresSonDeplacement(
+  a: { deplaceeDe?: unknown } | null | undefined, confirmeLe: string | undefined, maintenantMs: number, fenetreMs: number,
+): boolean {
+  if (!deplaceParElle(a) || !confirmeLe) return false;
+  const t = Date.parse(confirmeLe);
+  return Number.isFinite(t) && maintenantMs - t <= fenetreMs && t - maintenantMs <= 5 * 60_000;
+}
+
+/** LA CLÉ DE SA CONFIRMATION : le rendez-vous ; un rendez-vous que l'équipe,
+    ou elle-même, a déplacé : le rendez-vous, son jour et son heure
+    (« <rdv>-202612111500 »). */
+export function cleDeLaConfirmation(a: { id: string; date?: unknown; time?: unknown; deplacePar?: unknown; deplaceeDe?: unknown }): string {
+  if (a.deplacePar !== 'equipe' && !deplaceParElle(a)) return a.id;
   const jour = String(a.date ?? '').replace(/-/g, '');
   const heure = String(a.time ?? '').replace(':', '');
   return /^\d{8}$/.test(jour) && /^\d{4}$/.test(heure) ? `${a.id}-${jour}${heure}` : a.id;
