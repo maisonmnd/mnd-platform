@@ -245,8 +245,12 @@ const option = async (id) => { const ok = await evalue(`(() => { const b = docum
 dit('le paiement : les tuiles de la regle, en trois colonnes ; ni FedaPay en tete ni Lien WhatsApp', JSON.stringify(await textes('.trv-paiement__tuiles .trv-pay .n')) === JSON.stringify(['Espèces', 'Mobile money', 'Carte', 'Chèque', 'Autres'])
   && (await evalue(`getComputedStyle(document.querySelector('.trv-paiement__tuiles')).gridTemplateColumns.split(' ').length`)) === 3 && !(await evalue(`document.body.innerText.includes('Lien WhatsApp')`)),
   JSON.stringify(await textes('.trv-paiement__tuiles .trv-pay .n')));
-dit('Mobile money : rien d office ; Elle l a deja envoye puis KkiaPay deja recu', await touche('Mobile money')
-  && JSON.stringify(await evalue(`[...document.querySelectorAll('.trv-paiement__option')].map((b) => b.dataset.option)`)) === JSON.stringify(['momopay', 'kkiapayRecu'])
+/* Les Portes du paiement, V2 (10 décembre 2026) : la vente d un rendez-vous
+   sans pièce propose aussi Payer par MTN et KkiaPay au Trône (les moyens du
+   serveur, éprouvés par banc-les-moyens-du-serveur) ; sans rendez-vous, ils
+   sont masqués. */
+dit('Mobile money : rien d office ; Payer par MTN, Elle l a deja envoye, KkiaPay, puis KkiaPay deja recu', await touche('Mobile money')
+  && JSON.stringify(await evalue(`[...document.querySelectorAll('.trv-paiement__option')].map((b) => b.dataset.option)`)) === JSON.stringify(['mtn', 'momopay', 'kkiapay', 'kkiapayRecu'])
   && (await evalue(`document.querySelectorAll('.trv-paiement__option.is-active').length`)) === 0 && (await evalue(`[...document.querySelectorAll('.trv-ticket__pied button')].every((b) => b.disabled)`)),
   JSON.stringify(await textes('.trv-paiement__choix')));
 dit('Elle l a deja envoye : les deux comptes, la reference ou un mot ; le compte perso va dans MoMo Prive', await option('momopay')
