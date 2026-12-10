@@ -2052,6 +2052,10 @@
    touchent plus, ils s'éteignent sans disparaître ; « Envoyer le lien
    Régler » sous les moyens (écran G). Fondu, sans rebond. */
 .trv-vente__bloc.is-verrou { pointer-events: none; opacity: .62; transition: opacity .25s ease; }
+/* Le corps d'un bloc est un fieldset (contre-relecture V2, constat 7 : le
+   verrou éteint chaque saisie au clavier aussi) : sans sa bordure ni son
+   retrait, il se tient comme le div d'avant. */
+fieldset.trv-vente__corps { border: 0; padding: 0; margin: 0; min-width: 0; min-inline-size: 0; display: block; }
 .trv-vente__bloc.is-verrou .trv-etape__etat { color: var(--ink-soft); }
 .trv-lien-regler { display: grid; gap: 6px; padding: 10px 12px; border: 1px solid var(--hairline); border-radius: 3px; background: var(--surface-card); justify-items: start; }
 .trv-lien-regler .trv-stk-sous { line-height: 1.5; }

@@ -92,11 +92,14 @@ import { invoiceResteXof } from '../../../../shared/finance-pur';
 import { ceQueVoitLaGarde, ditLaVente, ditLeDoubleReglement, jugeLaVente, laVenteEstFermee, lesVersementsVus, LIBRE, type VerdictDeLaVente } from '../../../../shared/deja-reglee-pur';
 import { relisLaVente } from '../../../../shared/deja-reglee';
 /* LES MOYENS DU SERVEUR DANS LA VENTE (les Portes du paiement, V2, 9 décembre 2026). */
-import { ditLeVerrou, lArgentArrive, peutDemanderAuServeur, pieceARegler, pourboireAPartager, versementsConnus } from './caisse/la-piece-a-regler-pur';
+import {
+  ditLArgentInattendu, ditLeLienRegler, ditLeVerrou, jugeLArgentArrive, libelleDuBoutonMtn, numeroDuLienRegler, peutDemanderAuServeur, pieceARegler, pieceJumelleAuServeur,
+  pourboireAPartager, versementsConnus, type MoyenDuServeur, type VerdictDuServeur,
+} from './caisse/la-piece-a-regler-pur';
 import { PayerParMtnAuTrone } from '../clients/PayerParMtnAuTrone';
 import { PayerParKkiapayAuTrone, QrDuReglementEnLigne } from '../clients/KkiapayAuTrone';
 import { signaleMtnFerme, signaleUnePanne, signaleUneReussite } from '../clients/sante-des-moyens';
-import { adresseDuLien, noteLEnvoiDuLien, poseLeLienDeReglement } from '../../../../shared/regler-la-seance';
+import { adresseDuLien, poseLeLienDeReglement } from '../../../../shared/regler-la-seance';
 import { CAISSE_EN_LIGNE as CAISSE_KKIAPAY, heureDeCotonou } from '../../../../shared/regler-la-seance-pur';
 import { CAISSE_MTN_COLLECTION } from '../../../../shared/collecte-mtn-pur';
 import { motDuLienRegler } from '../../../../shared/regler-par-fedapay-pur';
@@ -146,7 +149,10 @@ function TempsDeLaCaisse({ titre, etat, fait, ancre, verrou, children }: {
         <span className="trv-stk-bloc__t">{titre}</span>
         <span className={`trv-etape__etat ${fait ? 'is-ok' : ''}`}>{verrou ? 'verrouillé' : etat}</span>
       </div>
-      <div className="trv-vente__corps">{children}</div>
+      {/* LE VERROU TIENT AU CLAVIER AUSSI (contre-relecture V2, constat 7) : un
+          fieldset désactivé éteint chaque saisie et chaque bouton du bloc,
+          pas seulement la souris. */}
+      <fieldset className="trv-vente__corps" disabled={verrou || undefined}>{children}</fieldset>
     </section>
   );
 }
@@ -413,9 +419,24 @@ export default function Caisse() {
      panneau le dit (« Fermer »). Rien de « payé » ne s'écrit ici : c'est le
      serveur qui pose l'argent (A6, une seule porte). */
   const [optionServeur, setOptionServeur] = useState<'mtn' | 'kkiapay' | 'qrKkiapay' | null>(null);
-  const [pieceEmise, setPieceEmise] = useState<{ id: string; numero: string; rdvId: string; connus: string[]; pourboireXof: number; moyen: 'mtn' | 'kkiapay' | 'qrKkiapay' | 'lien' } | null>(null);
-  /* Une demande part, ou attend sa réponse (le panneau le dit par `onOccupe`). */
+  const [pieceEmise, setPieceEmise] = useState<{ id: string; numero: string; rdvId: string; connus: string[]; pourboireXof: number; moyen: MoyenDuServeur } | null>(null);
+  /* Une demande part, ou attend sa réponse (le panneau le dit par `onOccupe`,
+     et le reprend au démontage : contre-relecture V2, constat 2). */
   const [demandeEnVol, setDemandeEnVol] = useState(false);
+  /* CE QUE LE SERVEUR A FAIT SANS FERMER LA VENTE (contre-relecture V2,
+     constats 1 et 8) : reçu pas encore posé, à rapprocher, un versement
+     étranger ou partiel sur la pièce émise. Le verrou reste, rien ne
+     s'écrit, « Rouvrir » reprend la pièce. */
+  const [avisDuServeur, setAvisDuServeur] = useState<string | null>(null);
+  /* LE RÉSEAU, ÉCOUTÉ (constat 13) : `navigator.onLine` lu au rendu ne bougeait
+     pas quand le réseau tombait ou revenait. */
+  const [enLigne, setEnLigne] = useState(() => !(typeof navigator !== 'undefined' && navigator.onLine === false));
+  useEffect(() => {
+    const dit = () => setEnLigne(!(typeof navigator !== 'undefined' && navigator.onLine === false));
+    window.addEventListener('online', dit);
+    window.addEventListener('offline', dit);
+    return () => { window.removeEventListener('online', dit); window.removeEventListener('offline', dit); };
+  }, []);
   /** Le ticket est verrouillé : sa pièce est émise pour le serveur. */
   const verrou = !!pieceEmise;
   /* LA VENTE QUITTÉE SANS « RETOUR » : un changement de page, un onglet
@@ -997,18 +1018,22 @@ export default function Caisse() {
   /** Relit au serveur le rendez-vous veillé et ses pièces, et juge la vente
       (cinq secondes au plus ; sans réponse, « inconnu »). `null` : la vente
       ne solde pas un rendez-vous veillé, rien à garder. */
-  const relisEtJugeLaVente = async (): Promise<VerdictDeLaVente | null> => {
-    if (!apptToSettle || !veille || veille.rdvId !== apptToSettle) return null;
+  const relisLaVenteEtSesPieces = async (): Promise<{ verdict: VerdictDeLaVente | null; pieces: Invoice[]; lu: boolean }> => {
+    if (!apptToSettle || !veille || veille.rdvId !== apptToSettle) return { verdict: null, pieces: [], lu: false };
     const relue = await relisLaVente<Appointment, Invoice>(apptToSettle);
     const vu = relue.lu && relue.rdv ? ceQueVoitLaGarde(relue.rdv, relue.pieces, ticketId) : null;
-    return !relue.lu
+    const verdict = !relue.lu
       ? jugeLaVente({ connus: veille.connus, rdv: null, pieces: [], resteXof: null, lu: false })
       : jugeLaVente({
         connus: veille.connus, resteAvantXof: veille.resteAvantXof, rdv: vu?.rdv ?? null,
         pieces: vu?.pieces ?? relue.pieces.filter((p) => p.id !== ticketId),
         resteXof: relue.rdv ? resteDuRdvVu(relue.rdv, relue.pieces) : null, lu: true,
       });
+    /* Les pièces telles que le serveur les porte (la vente des moyens du
+       serveur y cherche une jumelle : contre-relecture V2, constat 3). */
+    return { verdict, pieces: relue.lu ? relue.pieces : [], lu: relue.lu };
   };
+  const relisEtJugeLaVente = async (): Promise<VerdictDeLaVente | null> => (await relisLaVenteEtSesPieces()).verdict;
   /* MND PAY AUSSI (3 décembre 2026, revue du lot) : la vente fermée ne
      lance plus de demande à FedaPay (le panneau reste, son bouton se ferme),
      et juste avant de créer la demande, le serveur est relu comme pour les
@@ -1213,6 +1238,7 @@ export default function Caisse() {
     setOptionServeur(null);
     setPieceEmise(null);
     setDemandeEnVol(false);
+    setAvisDuServeur(null);
     setDonneStr('');
     setRecuHint(null);
     setWaHint(null);
@@ -1538,14 +1564,18 @@ export default function Caisse() {
      part, aucun avoir, ses prestations, son dû. Sinon la raison se dit, et
      les moyens se grisent (M02 : griser, pas cacher) ; sans rendez-vous, ils
      sont masqués. */
-  const horsLigneIci = typeof navigator !== 'undefined' && navigator.onLine === false;
-  const verdictServeur = peutDemanderAuServeur({
+  /* FIGÉS APRÈS L'ÉMISSION (contre-relecture V2, constat 2) : le panneau dont
+     la demande est en vol ne se démonte pas parce que le réseau a cillé ; le
+     ticket, lui, ne bouge plus (verrou), le verdict non plus. */
+  const horsLigneIci = verrou ? false : !enLigne;
+  const verdictVif = peutDemanderAuServeur({
     rendezVous: !!rituelChoisi, pieceReprise: !!rituelFige, horsLigne: horsLigneIci, enDevise: fxOnEff,
     lignes: lines.map((l) => ({ kind: l.kind, key: l.key, qty: l.qty, discEff: l.discEff })),
     serviceIdsDuRituel: rituelChoisi?.serviceIds ?? [],
     remisePct: ticket.remisePct, remiseXof: ticket.remiseXof, promoXof, nbParts: parts.length, avoirXof: posAvoir,
     aPayerXof: ticket.aPayerXof, duDuRituelXof: rituelLu ? apptDueXof(rituelLu, svcById) : 0,
   });
+  const verdictServeur: VerdictDuServeur = verrou ? { ok: true } : verdictVif;
   /* Masqués sans rendez-vous, ou sur une pièce reprise (V3 : pas dans ce lot) ; grisés avec leur raison sinon. */
   const railsDuServeur = !!rituelChoisi && !rituelFige;
   const serveurGrise: string | undefined = railsDuServeur && !verdictServeur.ok ? verdictServeur.raison : undefined;
@@ -1702,18 +1732,23 @@ export default function Caisse() {
     setOptionServeur(null);
     setPieceEmise(null);
     setDemandeEnVol(false);
+    setAvisDuServeur(null);
   };
 
   /* ══ LA PIÈCE ÉMISE POUR LE SERVEUR — 9 décembre 2026 (Portes, V2) ═════════
      JUSTE AVANT d'émettre : la garde de la vente (L15, le serveur relu cinq
-     secondes au plus), PUIS la pièce du rendez-vous relue dans le registre
-     entier (`relisLaPiece`, V3). Une pièce qui existe déjà (née par « Terminer
-     la séance », « J'ai terminé », un autre poste) : AUCUNE émission, aucune
+     secondes au plus), PUIS la pièce jumelle AU SERVEUR (une autre pièce de
+     ce rendez-vous qu'un autre poste a émise : contre-relecture V2, constat
+     3), PUIS la pièce du rendez-vous relue dans le registre entier
+     (`relisLaPiece`, V3). Une pièce qui existe déjà (née par « Terminer la
+     séance », « J'ai terminé », un autre poste) : AUCUNE émission, aucune
      jumelle ; la vente passe en reprise (V3) et le dit. Sinon la pièce du
      ticket s'écrit par `verseSurLaPiece` (remplacement par identifiant) et
      le rendez-vous la nomme. Idempotente : déjà émise par cette vente, elle
-     reste la sienne. */
-  const emetLaPieceDuServeur = async (moyen: 'mtn' | 'kkiapay' | 'qrKkiapay' | 'lien'): Promise<{ ok: boolean; erreur?: string }> => {
+     reste la sienne. LA VEILLE L15 RESTE ARMÉE (constat 6) : la garde exclut
+     déjà la pièce du ticket et les versements qui la nomment, elle ne prend
+     pas l'argent du serveur pour un règlement d'ailleurs. */
+  const emetLaPieceDuServeur = async (moyen: MoyenDuServeur): Promise<{ ok: boolean; erreur?: string }> => {
     if (!rituelChoisi || !rituelLu) return { ok: false, erreur: 'la vente ne solde aucun rendez-vous' };
     if (!verdictServeur.ok) return { ok: false, erreur: verdictServeur.raison };
     if (venteFermee) return { ok: false, erreur: 'un règlement est arrivé pendant la vente' };
@@ -1725,9 +1760,16 @@ export default function Caisse() {
     const gen = generation.current;
     try {
       /* LA GARDE DE LA VENTE (L15), d'abord. */
-      const verdict = await relisEtJugeLaVente();
+      const relue = await relisLaVenteEtSesPieces();
+      const verdict = relue.verdict;
       if (generation.current !== gen) return { ok: false, erreur: 'la vente a été quittée' };
       if (verdict && laVenteEstFermee(verdict)) { setVerdictRelu(verdict); return { ok: false, erreur: ditLaVente(verdict, (n) => fmtMoney(n, currency)) ?? 'un règlement est arrivé pendant la vente' }; }
+      /* LA PIÈCE JUMELLE AU SERVEUR (constat 3) : un autre poste a émis la pièce de ce rendez-vous. */
+      const jumelle = pieceJumelleAuServeur(relue.pieces, rituelChoisi.id, ticketId);
+      if (jumelle) {
+        setAvisDeLaReprise(ditLaPieceChangee(undefined, jumelle));
+        return { ok: false, erreur: `la pièce ${jumelle.number} de ce rituel existe déjà au serveur : rouvrez la vente, elle la reprendra` };
+      }
       /* LA PIÈCE DU RENDEZ-VOUS, relue : une pièce déjà là arrête l'émission. */
       const lue = relisLaPiece();
       if (lue.pieceRelue) {
@@ -1760,8 +1802,7 @@ export default function Caisse() {
         ? { ...a, invoiceId: piece.id, ...(acompteAVerifier && acompteVerifie ? { depositConfirmed: true, depositConfirmedAt: a.depositConfirmedAt ?? dateVente } : {}) }
         : a)));
       setPieceEmise({ id: piece.id, numero: piece.number, rdvId: rituelChoisi.id, connus: versementsConnus(piece), pourboireXof: pourboire, moyen });
-      /* Ce que la vente a émis est à elle : la veille L15 ne le prend pas pour un règlement d'ailleurs. */
-      setVeille(null);
+      setAvisDuServeur(null);
       return { ok: true };
     } finally {
       submitting.current = false;
@@ -1769,30 +1810,56 @@ export default function Caisse() {
   };
   /** Ce que la pièce émise a reçu depuis l'émission (le serveur pose, la synchro ramène). */
   const pieceEmiseVue = pieceEmise ? invoices.find((p) => p.id === pieceEmise.id) : undefined;
-  const argentArrive = pieceEmise ? lArgentArrive(pieceEmiseVue, pieceEmise.connus) : { versements: [], sommeXof: 0 };
   /* ══ L'ARGENT EST ARRIVÉ : LA VENTE SE FERME SEULE (V2, `onRegle`) ═════════
-     Lue sur la pièce (le serveur a posé, la synchro a ramené), ou dite par
-     le panneau (« Fermer »). L'honneur muet, la Gamme au bon moment notée,
-     le code et le soin offert (exclus par 2.2, gardés par symétrie avec
-     `checkout`), le pourboire partagé UNE fois (critique 2.4), puis
-     « Encaissé » et son prochain rendez-vous. Le Trône n'appelle pas
-     `venteGamme` : la Gamme est exclue (2.2). Rien de « payé » ne s'écrit. */
+     JUGÉ sur la pièce (`jugeLArgentArrive`, contre-relecture V2, constats 1
+     et 8) : la vente ne dit « Encaissé », n'honore et ne partage le pourboire
+     QUE si un versement DU MOYEN DEMANDÉ est posé sur la pièce émise et la
+     solde. Un reçu que le serveur n'a pas encore posé, un « à rapprocher »,
+     un versement étranger (un autre poste) ou partiel : rien ne se ferme, la
+     vente le dit (`avisDuServeur`), le verrou reste, « Rouvrir » reprend la
+     pièce. Alors : l'honneur muet, le prix figé par l'argent (comme
+     `checkout`, constat 6), la Gamme au bon moment notée, le code et le soin
+     offert (exclus par 2.2, gardés par symétrie), le pourboire partagé UNE
+     fois (critique 2.4), puis « Encaissé » et son prochain rendez-vous. Le
+     Trône n'appelle pas `venteGamme` : la Gamme est exclue (2.2). Rien de
+     « payé » ne s'écrit. */
   const fermeSurLArgent = () => {
     const em = pieceEmise;
     if (!em || !rituelChoisi || reussite) return;
     const inv = piecesDeLaMaison().find((p) => p.id === em.id) ?? pieceEmiseVue;
-    const arrive = lArgentArrive(inv, em.connus);
+    const juge = jugeLArgentArrive(inv, em.connus, em.moyen);
+    if (juge.k !== 'regle') {
+      /* Le panneau dit « reçu », la pièce ne le montre pas encore : la vente
+         attend la synchro, sans rien écrire ; la demande n'est plus en vol
+         (« Rouvrir » reprendra la pièce, l'argent la rejoindra). */
+      setDemandeEnVol(false);
+      setAvisDuServeur(ditLArgentInattendu(juge, (n) => fmtMoney(n, currency))
+        ?? 'Reçu par le serveur, la pièce se met à jour à la synchro : la vente se fermera seule quand l’argent sera posé dessus. Rien n’est encaissé ici pour l’instant.');
+      return;
+    }
+    const arrive = juge;
     const client = branchClients.find((c) => c.id === clientId);
     const caisseDuServeur = arrive.versements[0]?.cashbox ?? (em.moyen === 'mtn' ? CAISSE_MTN_COLLECTION : CAISSE_KKIAPAY);
     const moyenDit = arrive.versements[0]?.method ?? (em.moyen === 'mtn' ? 'MTN Collection' : 'KkiaPay');
+    /* LE PRIX SE FIGE À L'ARGENT ARRIVÉ (constat 6), comme `checkout` : ce que
+       le ticket encaisse pour chaque prestation, `prixFigeParLArgent`. */
+    const auTicket = new Map<string, number>();
+    for (const l of lines) {
+      if (l.kind === 'service') auTicket.set(l.key.slice(2), (auTicket.get(l.key.slice(2)) ?? 0) + l.unit * l.qty);
+    }
+    appointmentsStore.set((prev) => prev.map((a) => {
+      if (a.id !== rituelChoisi.id) return a;
+      const fige = prixAFigerAuTicket(a, svcById, auTicket);
+      return {
+        ...a,
+        ...fige,
+        ...(typeof fige.priceXof === 'number' ? { prixFigeParLArgent: fige.priceXof } : {}),
+        /* LA GAMME AU BON MOMENT (audit B7) : ce que la carte proposait, pour la mesure. */
+        ...(auBonMoment.length > 0 ? { gammeAuBonMoment: noteLaProposition(a.gammeAuBonMoment, 'fauteuil', auBonMoment.map((x) => x.id), dateVente) } : {}),
+      };
+    }));
     /* ENCAISSER, C'EST HONORER, en silence : « Encaissé » le dit. */
     honoreALEncaissement(rituelChoisi.id, svcById, { muet: true, caisse: caisseDuServeur });
-    /* LA GAMME AU BON MOMENT (audit B7) : ce que la carte proposait, pour la mesure. */
-    if (auBonMoment.length > 0) {
-      appointmentsStore.set((prev) => prev.map((a) => (a.id === rituelChoisi.id
-        ? { ...a, gammeAuBonMoment: noteLaProposition(a.gammeAuBonMoment, 'fauteuil', auBonMoment.map((x) => x.id), dateVente) }
-        : a)));
-    }
     if (promoXof > 0 && codePromo) {
       const ferme = honoreLeCode(codePromo, { parQui: session?.user?.email ?? undefined, surPiece: em.numero, remiseReelleXof: promoXof });
       codesPromoStore.set((prev) => prev.map((c) => (c.id === ferme.id ? ferme : c)));
@@ -1809,14 +1876,14 @@ export default function Caisse() {
     setWaHint(null);
     setRecuHint(null);
     setReussite({
-      montant: fmtMoney(arrive.sommeXof > 0 ? arrive.sommeXof : resteApresParts, currency),
+      montant: fmtMoney(arrive.sommeXof, currency),
       detail: [
         client?.name ?? 'Cliente de passage',
         `${moyenDit} · caisse ${caisseDuServeur}`,
-        arrive.sommeXof > 0 ? 'posé par le serveur sur sa pièce' : 'reçu par le serveur, la pièce se met à jour à la synchro',
+        'posé par le serveur sur sa pièce, soldée',
         ticket.acompteXof > 0 ? `déjà reçu ${fmtMoney(ticket.acompteXof, currency)} déduit` : '',
         tip > 0 ? `pourboire ${fmtMoney(tip, currency)} pour l’équipe` : '',
-        resteApres !== null && resteApres > 0 && arrive.sommeXof > 0 ? `il reste ${fmtMoney(resteApres, currency)} sur la pièce` : '',
+        resteApres !== null && resteApres > 0 ? `il reste ${fmtMoney(resteApres, currency)} sur la pièce` : '',
       ].filter(Boolean).join(' · '),
       invoiceId: em.id, clientId: client?.id ?? '', serviceIds: rituelChoisi.serviceIds, rituelId: rituelChoisi.id, jour: dateVente, longueur,
       ...((() => {
@@ -1828,14 +1895,27 @@ export default function Caisse() {
     });
     remetsLaVenteANeuf();
   };
-  /* La pièce émise reçoit son argent (lu dans le registre, ou la garde L15 l'a
-     vu sur le rendez-vous) : la vente se ferme seule. */
-  const argentArriveXof = argentArrive.sommeXof;
+  /* La pièce émise reçoit son argent : la vente se ferme seule SI c'est le
+     moyen demandé qui l'a soldée. Un versement étranger ou partiel, ou la
+     garde L15 qui voit la vente fermée (réglée ailleurs) : rien ne se ferme,
+     l'avis le dit, le verrou reste (constats 1, 6 et 8). */
+  const argentJuge = pieceEmise ? jugeLArgentArrive(pieceEmiseVue, pieceEmise.connus, pieceEmise.moyen) : { k: 'rien' as const };
+  const argentJugeDit = argentJuge.k === 'rien' ? 'rien' : `${argentJuge.k}:${argentJuge.sommeXof}`;
   useEffect(() => {
     if (!pieceEmise || reussite) return;
-    if (argentArriveXof > 0 || venteFermee) fermeSurLArgent();
+    if (argentJuge.k === 'regle') { fermeSurLArgent(); return; }
+    const inattendu = ditLArgentInattendu(argentJuge, (n) => fmtMoney(n, currency));
+    if (inattendu) setAvisDuServeur(inattendu);
+    else if (venteFermee) setAvisDuServeur(`${ditLaVente(verdictDeLaVente, (n) => fmtMoney(n, currency)) ?? 'Réglée ailleurs pendant la vente.'} Rien n’est encaissé ici, le pourboire ne se partage pas.`);
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [argentArriveXof, venteFermee, pieceEmise?.id]);
+  }, [argentJugeDit, venteFermee, pieceEmise?.id]);
+  /** LE PANNEAU SE FERME SANS RIEN ÉCRIRE (`onQuitte` : à rapprocher, pas
+      encore posé, délai, payé chez KkiaPay sans réponse du serveur) : la
+      demande n'est plus en vol, le verrou reste, « Rouvrir » reprend la pièce. */
+  const quitteLeServeur = () => {
+    setDemandeEnVol(false);
+    setAvisDuServeur((a) => a ?? 'Rien n’est posé sur la pièce par le serveur pour l’instant : rien n’est encaissé ici. Si l’argent arrive, la pièce le montrera ; « Rouvrir le ticket » reprend la pièce.');
+  };
   /** « ROUVRIR » : la pièce émise reste « à régler » ; la vente se rouvre sur
       le rendez-vous et REPREND cette pièce (V3). Une demande en vol attend :
       le serveur ne sait pas l'annuler. */
@@ -1853,15 +1933,24 @@ export default function Caisse() {
      dans sa conversation, et la vente reste « à régler » : elle se fermera
      seule quand l'argent arrivera (par le serveur). Le passage à « honoré »
      (M08) attend la décision de la directrice : il n'est pas construit. */
-  const telDuLien = (posPayer?.phone ?? posClient?.phone ?? '').replace(/\D/g, '');
-  const peutEnvoyerLeLien = !!rituelChoisi && !rituelFige && !ticketVide && resteApresParts > 0 && !fxOnEff && !!telDuLien && !reussite;
+  /* LE NUMÉRO DU LIEN (constat 10) : la payeuse si elle est une autre fiche,
+     sinon le numéro à prévenir du rendez-vous, sinon le premier de la fiche ;
+     sans numéro, la raison est dite au bloc, le bouton se retient. */
+  const numeroDuLien = numeroDuLienRegler({ rdv: rituelChoisi, tete: posClient, payeuse: posPayer });
+  const telDuLien = numeroDuLien.numero;
+  const leLienSOffre = !!rituelChoisi && !rituelFige && !ticketVide && resteApresParts > 0 && !fxOnEff && !reussite;
+  const peutEnvoyerLeLien = leLienSOffre && !!telDuLien;
+  /* « LIEN PRÉPARÉ », JAMAIS « ENVOYÉ » (constat 5) : la vente ouvre la
+     conversation avec le message déjà écrit, à relire ; c'est la main qui
+     l'envoie, et rien ici ne le sait. `envoyeLe` ne s'écrit que sur le chemin
+     qui envoie lui-même (la fenêtre, `envoi-de-la-piece`). Le jeton posé
+     porte `creeLe` : la pièce reprise dit « préparé à HH:MM ». */
   const envoieLeLienRegler = async () => {
     if (!peutEnvoyerLeLien || !rituelChoisi || occupe || demandeEnVol) return;
     const p = await emetLaPieceDuServeur('lien');
     if (!p.ok) { toast(`Le lien n’est pas parti : ${p.erreur ?? 'raison inconnue'}.`); return; }
     const jeton = poseLeLienDeReglement(rituelChoisi.id);
     if (!jeton) { toast('Le lien n’a pas pu se poser : le rendez-vous est introuvable sur ce poste.'); return; }
-    noteLEnvoiDuLien(rituelChoisi.id);
     const tete = posPayer ?? posClient;
     const msg = signeLeMessage(`${maisonNom()}\n${motDuLienRegler(appelDe(tete ?? {}), fmtMoney(resteApresParts, currency), adresseDuLien(jeton))}`);
     const chemin = cheminDeLaConversation(telDuLien, msg) ?? '/conversations';
@@ -2742,6 +2831,8 @@ export default function Caisse() {
           <div className="trv-stk-blocs trv-vente__blocs">
             <section className={`trv-stk-bloc trv-vente__bloc ${verrou ? 'is-verrou' : ''}`} aria-disabled={verrou || undefined}>
               <div className="trv-vente__titre"><span className="trv-stk-bloc__t">Elle</span></div>
+              {/* Le verrou éteint la cliente, la longueur et le rituel au clavier aussi (constat 7). */}
+              <fieldset className="trv-vente__corps" disabled={verrou || undefined}>
               {/* LA CLIENTE ET LA LONGUEUR (maquette écran 3) : le rush commence
                   par QUI. La cliente choisie se dit en chip ; « Changer » rouvre
                   le sélecteur. La longueur, quand une prestation du ticket s'y
@@ -2810,6 +2901,7 @@ export default function Caisse() {
                   </div>
                 </div>
               )}
+              </fieldset>
             </section>
             <TempsDeLaCaisse titre="Ce qu’elle prend" verrou={verrou} resume={lines.length ? `${posClient?.name ?? 'Sans fiche'} · ${lines.reduce((n, l) => n + l.qty, 0)} ligne${lines.reduce((n, l) => n + l.qty, 0) > 1 ? 's' : ''} · net ${fmtMoney(netXof, currency)}` : 'Une cliente, puis ce qu’elle règle'}
               etat={!ticketVide ? 'prêt' : 'vide'} fait={!ticketVide} ouvert={tempsOuvert === 'ticket'} onBascule={() => bascule('ticket')}>
@@ -2857,9 +2949,9 @@ export default function Caisse() {
                         : ''}
                   </span>
                   {/* LE LIEN RÉGLER DÉJÀ PARTI (V2, écran G) : la vente reste à régler, elle se ferme seule quand l'argent arrive. */}
-                  {rituelFige.piece && rituelChoisi.lienDeReglement?.envoyeLe && (
-                    <span className="trv-stk-sous" data-caisse="lien-envoye">
-                      À régler · lien Régler envoyé à {heureDeCotonou(new Date(rituelChoisi.lienDeReglement.envoyeLe))} sur son WhatsApp. Elle est revenue ? Encaissez ici.
+                  {rituelFige.piece && ditLeLienRegler(rituelChoisi.lienDeReglement, (iso) => heureDeCotonou(new Date(iso))) && (
+                    <span className="trv-stk-sous" data-caisse="lien-envoye" data-lien={rituelChoisi.lienDeReglement?.envoyeLe ? 'envoye' : 'prepare'}>
+                      {ditLeLienRegler(rituelChoisi.lienDeReglement, (iso) => heureDeCotonou(new Date(iso)))}
                     </span>
                   )}
                   {planDuMoment && (
@@ -3430,6 +3522,8 @@ export default function Caisse() {
               {leVerrou && pieceEmise && (
                 <div className="trv-adresse-refus" role="status" data-caisse="ticket-verrouille" data-moyen={pieceEmise.moyen}>
                   <p>{leVerrou.phrase}</p>
+                  {/* Ce que le serveur a fait sans fermer la vente (constats 1 et 8) : rien n'est encaissé ici. */}
+                  {avisDuServeur && <p role="alert" data-caisse="avis-du-serveur">{avisDuServeur}</p>}
                   <div className="trv-adresse-refus__gestes">
                     <button type="button" className="trv-ach-lien" data-caisse="rouvrir-le-ticket" disabled={demandeEnVol || occupe} title={leVerrou.rouvrir ?? undefined} onClick={rouvreLeTicket}>Rouvrir le ticket</button>
                     {leVerrou.rouvrir && <span className="trv-stk-sous">{leVerrou.rouvrir}</span>}
@@ -3502,7 +3596,8 @@ export default function Caisse() {
                 date={{
                   valeur: dateVente, dite: dateDite, aujourdhui: dateVente === todayIso(),
                   /* LA DATE DE LA VENTE (15 septembre 2026) : la direction seule la change (D8, 3 décembre 2026). */
-                  peutChanger: estDirection, onChange: (iso) => setDateVente(iso || todayIso()),
+                  /* Sous le verrou (V2), la date ne bouge plus non plus : la pièce est émise à son jour. */
+                  peutChanger: estDirection && !verrou, onChange: (iso) => setDateVente(iso || todayIso()),
                   ...(avisDeLaDate ? { avis: avisDeLaDate } : {}),
                 }}
               >
@@ -3632,44 +3727,50 @@ export default function Caisse() {
                       pourboireXof={pourboire}
                       currency={currency}
                       emetLaPiece={() => emetLaPieceDuServeur('mtn')}
+                      /* L'argent est posé (reçu confirmé) : la vente juge la pièce, puis se ferme. */
                       onRegle={fermeSurLArgent}
+                      /* Fermer sans rien écrire (à rapprocher, pas encore posé, délai). */
+                      onQuitte={quitteLeServeur}
                       onOccupe={setDemandeEnVol}
                       onPanne={() => signaleUnePanne('mtn')}
                       onFerme={signaleMtnFerme}
                       onReussite={() => signaleUneReussite('mtn')}
-                      /* « Encaisser 25 400 F » : frais compris, c'est la Maison qui les ajoute (M06). */
-                      libelleDuBouton={`Encaisser ${fmtMoney(boutonXof, currency)}`}
+                      /* « Encaisser 25 416 F + 1 000 F de pourboire » : la part frais compris (la Maison les ajoute, M06), le pourboire dit à côté (constat 9). */
+                      libelleDuBouton={libelleDuBoutonMtn(boutonXof, pourboire, (n) => fmtMoney(n, currency))}
                     />
                   ) : optionServeur === 'kkiapay' ? (
                     <PayerParKkiapayAuTrone
                       rdvId={rituelChoisi.id} currency={currency}
-                      emetLaPiece={() => emetLaPieceDuServeur('kkiapay')} onRegle={fermeSurLArgent} onOccupe={setDemandeEnVol}
+                      emetLaPiece={() => emetLaPieceDuServeur('kkiapay')} onRegle={fermeSurLArgent} onQuitte={quitteLeServeur} onOccupe={setDemandeEnVol}
                       telephone={posPayer?.phone ?? posClient?.phone} nom={posPayer?.name ?? posClient?.name}
                       resteXof={resteApresParts} pourboireXof={pourboire}
                       /* « Encaisser 25 000 F » : sans les frais, KkiaPay les ajoute lui-même, la phrase dit 25 375 F (M06). */
                       libelleDuBouton={`Encaisser ${fmtMoney(resteApresParts, currency)}`}
                     />
                   ) : (
-                    <QrDuReglementEnLigne rdvId={rituelChoisi.id} currency={currency} emetLaPiece={() => emetLaPieceDuServeur('qrKkiapay')} onRegle={fermeSurLArgent} onOccupe={setDemandeEnVol} resteXof={resteApresParts} />
+                    <QrDuReglementEnLigne rdvId={rituelChoisi.id} currency={currency} emetLaPiece={() => emetLaPieceDuServeur('qrKkiapay')} onRegle={fermeSurLArgent} onQuitte={quitteLeServeur} onOccupe={setDemandeEnVol} resteXof={resteApresParts} />
                   )}
                 </div>
               )}
               {/* ══ « ENVOYER LE LIEN RÉGLER » (V2, D6, écran G) : à la place de
                   « Lien WhatsApp ». Pour un rendez-vous seulement ; la même pièce
                   s'émet ; la vente reste à régler, rien n'entre en caisse. */}
-              {peutEnvoyerLeLien && (
+              {leLienSOffre && (
                 <div className="trv-lien-regler" data-caisse="lien-regler">
                   <span className="trv-paiement__lb">Elle n’est plus au comptoir ?</span>
                   <Button variant="ghost" size="sm" data-caisse="envoyer-le-lien-regler"
-                    disabled={!verdictServeur.ok || occupe || demandeEnVol}
-                    title={!verdictServeur.ok ? `Le lien ne peut pas partir : ${verdictServeur.raison}` : undefined}
+                    disabled={!verdictServeur.ok || !telDuLien || occupe || demandeEnVol}
+                    title={!verdictServeur.ok ? `Le lien ne peut pas partir : ${verdictServeur.raison}` : numeroDuLien.raison ? `Le lien ne peut pas partir : ${numeroDuLien.raison}` : undefined}
                     onClick={() => void envoieLeLienRegler()}>
                     Envoyer le lien Régler · {fmtMoney(resteApresParts, currency)}
                   </Button>
-                  <span className="trv-stk-sous">
-                    {verdictServeur.ok
-                      ? 'Le lien part sur son WhatsApp ; elle règle par MTN, KkiaPay ou carte. Rien n’entre en caisse avant l’argent.'
-                      : `Le lien ne peut pas partir : ${verdictServeur.raison}.`}
+                  <span className="trv-stk-sous" data-caisse="lien-regler-raison">
+                    {!verdictServeur.ok
+                      ? `Le lien ne peut pas partir : ${verdictServeur.raison}.`
+                      : numeroDuLien.raison
+                        /* Sans numéro, la raison est dite (constat 10). */
+                        ? `Le lien ne peut pas partir : ${numeroDuLien.raison}.`
+                        : 'Le message s’ouvre dans sa conversation, à relire puis envoyer ; elle règle par MTN, KkiaPay ou carte. Rien n’entre en caisse avant l’argent.'}
                   </span>
                 </div>
               )}

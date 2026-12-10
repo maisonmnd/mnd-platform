@@ -20,7 +20,13 @@ import { tauxDe, tauxDit } from '../../../../shared/frais-des-moyens-pur';
    rapprocher », et la direction le range (Finances › MTN MoMo).
    REÇU, PAS ENCORE POSÉ (3 décembre 2026) : la porte n'a pas encore répondu
    (la base retente toutes les deux minutes). Le Trône relit, dit « reçu par
-   MTN, la Maison le pose », et ne propose jamais de renvoyer la demande. */
+   MTN, la Maison le pose », et ne propose jamais de renvoyer la demande.
+   DEUX RAPPELS DISTINCTS (contre-relecture V2, 10 décembre 2026) : `onRegle`
+   dit « l'argent est posé » (reçu confirmé) ; `onQuitte` dit « fermer sans
+   rien écrire » (à rapprocher, pas encore posé, le délai). La vente de la
+   Caisse n'honore ni ne partage le pourboire sur `onQuitte`. Et « en vol »
+   ne compte que les états où une demande part ou attend sa réponse : un
+   délai, un reçu, un « à rapprocher » rendent la main ; le démontage aussi. */
 
 type Etat =
   | { k: 'pret' }
@@ -67,7 +73,7 @@ const numeroDeDepart = (tel: string | undefined): string => {
     ni l'autre. */
 const PANNES_MTN = new Set(['indisponible', SANS_SERVEUR]);
 
-export function PayerParMtnAuTrone({ rdvId, telephone, resteXof, pourboireXof, currency, emetLaPiece, onRegle, onOccupe, onPanne, onFerme, onReussite, libelleDuBouton }: {
+export function PayerParMtnAuTrone({ rdvId, telephone, resteXof, pourboireXof, currency, emetLaPiece, onRegle, onQuitte, onOccupe, onPanne, onFerme, onReussite, libelleDuBouton }: {
   rdvId: string;
   telephone?: string;
   resteXof: number;
@@ -77,10 +83,13 @@ export function PayerParMtnAuTrone({ rdvId, telephone, resteXof, pourboireXof, c
       naître. La vente de la Caisse (V2) relit d'abord le serveur : elle
       répond en promesse. */
   emetLaPiece: () => { ok: boolean; erreur?: string } | Promise<{ ok: boolean; erreur?: string }>;
+  /** L'ARGENT EST POSÉ (reçu confirmé par MTN et posé sur la pièce) : l'appelant peut honorer et fermer. */
   onRegle: () => void;
+  /** FERMER SANS RIEN ÉCRIRE (à rapprocher, reçu pas encore posé, délai) : rien n'est encaissé. Absent : `onRegle`. */
+  onQuitte?: () => void;
   /** Ce que dit le bouton qui envoie (la vente : « Encaisser 25 400 F », M06). */
   libelleDuBouton?: string;
-  /** Une demande est partie (ou part) : on ne bascule plus. */
+  /** Une demande part ou attend sa réponse : on ne bascule plus. Retombe au démontage. */
   onOccupe?: (occupe: boolean) => void;
   onPanne?: () => void;
   onFerme?: () => void;
@@ -90,8 +99,15 @@ export function PayerParMtnAuTrone({ rdvId, telephone, resteXof, pourboireXof, c
   const [etat, setEtat] = useState<Etat>({ k: 'pret' });
   const vivant = useRef(true);
   useEffect(() => () => { vivant.current = false; }, []);
-  const occupeLa = etat.k === 'piece' || etat.k === 'envoi' || etat.k === 'attente' || etat.k === 'a-poser' || etat.k === 'delai' || etat.k === 'recu' || etat.k === 'a-rapprocher';
+  /* EN VOL : la demande part ou attend sa réponse, ou l'argent est entre MTN
+     et la pièce (reçu, à poser, à rapprocher : L07, l'appelant reste retenu
+     jusqu'à « Fermer », qui le libère par `onRegle` ou `onQuitte`). Le DÉLAI
+     n'y est plus (contre-relecture V2, constat 2) : rien n'a bougé, et il a
+     ses sorties, « Relire » et « Fermer ». */
+  const occupeLa = etat.k === 'piece' || etat.k === 'envoi' || etat.k === 'attente' || etat.k === 'a-poser' || etat.k === 'recu' || etat.k === 'a-rapprocher';
   useEffect(() => { onOccupe?.(occupeLa); /* eslint-disable-next-line react-hooks/exhaustive-deps */ }, [occupeLa]);
+  /* Le panneau démonté rend la main : « en vol » ne survit pas au panneau. */
+  useEffect(() => () => { onOccupe?.(false); /* eslint-disable-next-line react-hooks/exhaustive-deps */ }, []);
 
   const lu = msisdnDe(numero);
   const mtn = !!lu && estUnNumeroMtn(lu);
@@ -164,7 +180,8 @@ export function PayerParMtnAuTrone({ rdvId, telephone, resteXof, pourboireXof, c
     return (
       <div style={BLOC} role="alert">
         <span>Reçu par MTN · {fmtMoney(etat.montantXof, currency)}, mais rien n’est posé sur la pièce : elle avait été réglée, baissée ou annulée entre-temps. L’argent est à rapprocher (Finances › MTN MoMo). N’encaissez pas une seconde fois sans avoir vérifié.</span>
-        <Button variant="copper" onClick={onRegle}>Fermer</Button>
+        {/* Rien n'est posé : fermer, sans rien écrire (jamais `onRegle`). */}
+        <Button variant="copper" onClick={onQuitte ?? onRegle}>Fermer</Button>
       </div>
     );
   }
@@ -178,7 +195,8 @@ export function PayerParMtnAuTrone({ rdvId, telephone, resteXof, pourboireXof, c
         {etat.longtemps && (
           <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
             <Button variant="copper" onClick={() => { setEtat({ k: 'a-poser', reference, montantXof, longtemps: false }); void relis(reference); }}>Relire</Button>
-            <Button variant="ghost-invert" onClick={onRegle}>Fermer</Button>
+            {/* Pas encore posé : fermer sans rien écrire ; la base posera, la pièce le montrera. */}
+            <Button variant="ghost-invert" onClick={onQuitte ?? onRegle}>Fermer</Button>
           </div>
         )}
       </div>
@@ -203,7 +221,14 @@ export function PayerParMtnAuTrone({ rdvId, telephone, resteXof, pourboireXof, c
       {etat.k === 'piece' && <span aria-live="polite">La facture se prépare…</span>}
       {etat.k === 'envoi' && <span aria-live="polite">La facture monte au serveur, la demande part dans un instant…</span>}
       {etat.k === 'attente' && <span aria-live="polite">Demande envoyée : {fmtMoney(etat.montantXof, currency)}. Qu’elle valide sur son téléphone ; rien ne s’affiche ? *880# puis « Mes approbations ».</span>}
-      {etat.k === 'delai' && <span>Pas encore de réponse de MTN. Le Trône continue de relire tout seul : la ligne apparaîtra dans Finances › Encaissements dès que MTN confirme.</span>}
+      {etat.k === 'delai' && (
+        <span style={{ display: 'flex', gap: 10, flexWrap: 'wrap', alignItems: 'baseline' }}>
+          <span>Pas encore de réponse de MTN. La ligne apparaîtra dans Finances › Encaissements dès que MTN confirme ; la base la pose alors sur la pièce.</span>
+          {/* LE DÉLAI A UNE SORTIE (contre-relecture V2) : fermer sans rien écrire, ou relire. */}
+          <button type="button" className="tre-link-btn" style={{ color: 'var(--copper-200)' }} onClick={() => { setEtat({ k: 'attente', reference: etat.reference, montantXof: total }); void relis(etat.reference); }}>Relire</button>
+          <button type="button" className="tre-link-btn" style={{ color: 'var(--copper-200)' }} data-mtn-au-trone="fermer-le-delai" onClick={onQuitte ?? onRegle}>Fermer</button>
+        </span>
+      )}
       {etat.k === 'refuse' && <span role="alert">Refusé : {etat.dit}</span>}
       {etat.k === 'erreur' && <span role="alert">{etat.dit}</span>}
     </div>

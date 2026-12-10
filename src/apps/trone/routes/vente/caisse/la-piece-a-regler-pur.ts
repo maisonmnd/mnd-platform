@@ -176,6 +176,97 @@ export function lArgentArrive(piece: Invoice | null | undefined, connus: readonl
   return { versements, sommeXof: versements.reduce((n, v) => n + f(v.amountXof), 0) };
 }
 
+/* ═══ L'ARGENT ARRIVÉ, JUGÉ (contre-relecture du 10 décembre 2026, constats
+   1 et 8). La vente ne dit « Encaissé », n'honore et ne partage le pourboire
+   QUE quand un versement DU MOYEN DEMANDÉ est posé sur la pièce émise ET la
+   solde. Un versement étranger (les espèces d'un autre poste sur cette
+   pièce), un versement partiel : jamais. ═══ */
+export type MoyenDuServeur = 'mtn' | 'kkiapay' | 'qrKkiapay' | 'lien';
+
+/** Le versement vient-il du moyen demandé ? MTN pose `mtn-…`, caisse et
+    moyen « MTN Collection » ; KkiaPay (au Trône, le QR, la page « Régler »)
+    pose `kkia-…`, caisse et moyen « KkiaPay ». Le lien Régler mène à la page
+    de KkiaPay (carte ou mobile money) : c'est KkiaPay qui pose. */
+export function estDuMoyenDemande(v: Pick<InvoicePayment, 'id' | 'method' | 'cashbox'>, moyen: MoyenDuServeur): boolean {
+  const id = String(v.id ?? '');
+  const caisse = String(v.cashbox ?? '');
+  const dit = String(v.method ?? '');
+  if (moyen === 'mtn') return id.startsWith('mtn-') || caisse === 'MTN Collection' || dit === 'MTN Collection';
+  return id.startsWith('kkia-') || caisse === 'KkiaPay' || dit === 'KkiaPay';
+}
+
+export type VerdictDeLArgent =
+  | { k: 'rien' }
+  /** Le moyen demandé a posé et la pièce est soldée : la vente se ferme sur « Encaissé ». */
+  | { k: 'regle'; sommeXof: number; versements: InvoicePayment[] }
+  /** Le moyen demandé a posé, mais la pièce doit encore : rien ne se ferme, la vente le dit. */
+  | { k: 'partiel'; sommeXof: number; resteXof: number }
+  /** Un versement d'un autre moyen (un autre poste) : réglée ailleurs pendant la vente, rien ne se ferme. */
+  | { k: 'etranger'; sommeXof: number; moyens: string[] };
+
+/** LE JUGEMENT : ce que la pièce émise a reçu depuis l'émission, lu contre le moyen demandé. */
+export function jugeLArgentArrive(piece: Invoice | null | undefined, connus: readonly string[], moyen: MoyenDuServeur): VerdictDeLArgent {
+  const arrive = lArgentArrive(piece, connus);
+  if (!piece || arrive.versements.length === 0) return { k: 'rien' };
+  const etrangers = arrive.versements.filter((v) => !estDuMoyenDemande(v, moyen));
+  if (etrangers.length > 0) {
+    return { k: 'etranger', sommeXof: etrangers.reduce((n, v) => n + f(v.amountXof), 0), moyens: [...new Set(etrangers.map((v) => String(v.method ?? 'un autre moyen')))] };
+  }
+  const reste = f(invoiceResteXof(piece));
+  if (reste > 0 && piece.status !== 'payée') return { k: 'partiel', sommeXof: arrive.sommeXof, resteXof: reste };
+  return { k: 'regle', sommeXof: arrive.sommeXof, versements: arrive.versements };
+}
+
+/** Ce que la vente dit quand l'argent n'est pas celui attendu (le verrou reste, « Rouvrir » reprend la pièce). */
+export function ditLArgentInattendu(v: VerdictDeLArgent, argent: (xof: number) => string): string | null {
+  if (v.k === 'partiel') return `Reçu ${argent(v.sommeXof)} par le serveur, mais la pièce doit encore ${argent(v.resteXof)} : rien n’est encaissé ici. Rouvrez le ticket, la vente reprendra sa pièce.`;
+  if (v.k === 'etranger') return `Un versement de ${argent(v.sommeXof)} (${v.moyens.join(', ')}) est arrivé sur cette pièce pendant la vente, par un autre chemin : rien n’est encaissé ici, et le pourboire ne se partage pas. Rouvrez le ticket pour voir ce qui reste.`;
+  return null;
+}
+
+/** LA PIÈCE JUMELLE AU SERVEUR (constat 3) : une autre pièce de ce
+    rendez-vous, vivante, déjà au serveur (un autre poste l'a émise) : la
+    vente n'émet pas la sienne. `null` : aucune. */
+export function pieceJumelleAuServeur<P extends { id: string; apptId?: string; status?: string; kind?: string }>(pieces: readonly P[], rdvId: string, ticketId: string): P | null {
+  return pieces.find((p) => p.apptId === rdvId && p.id !== ticketId && p.status !== 'annulée' && (p.kind ?? 'facture') === 'facture') ?? null;
+}
+
+/** LE NUMÉRO DU LIEN RÉGLER (constat 10) : la payeuse du compte, si elle est
+    une autre fiche avec un numéro (la règle de la facture) ; sinon le numéro
+    à prévenir du rendez-vous (`numeroAPrevenir`, le parent qui l'a pris),
+    sinon le premier numéro de la fiche. Sans numéro : la raison est dite. */
+export function numeroDuLienRegler(o: {
+  rdv: { numeroAPrevenir?: string } | null | undefined;
+  tete: { id?: string; phone?: string } | null | undefined;
+  payeuse?: { id?: string; phone?: string } | null;
+}): { numero: string; raison?: string } {
+  const chiffres = (s?: string) => (s ?? '').replace(/\D/g, '');
+  const payeuse = o.payeuse && o.payeuse.id !== o.tete?.id ? chiffres(o.payeuse.phone) : '';
+  if (payeuse) return { numero: payeuse };
+  const aPrevenir = chiffres(o.rdv?.numeroAPrevenir);
+  if (aPrevenir) return { numero: aPrevenir };
+  const fiche = chiffres(o.tete?.phone);
+  if (fiche) return { numero: fiche };
+  return { numero: '', raison: 'aucun numéro sur sa fiche : le lien n’a personne à qui partir' };
+}
+
+/** LE BOUTON DE PAYER PAR MTN (constat 9) : la part frais compris, et le
+    pourboire à côté, parce que la demande les réunit (« Encaisser 25 416 F
+    + 1 000 F de pourboire »). */
+export const libelleDuBoutonMtn = (boutonXof: number, pourboireXof: number, argent: (xof: number) => string): string =>
+  `Encaisser ${argent(boutonXof)}${f(pourboireXof) > 0 ? ` + ${argent(f(pourboireXof))} de pourboire` : ''}`;
+
+/** CE QUE DIT LE LIEN RÉGLER SUR LA PIÈCE REPRISE (constat 5) : « envoyé »
+    seulement si l'envoi est noté (le chemin de la fenêtre, qui envoie
+    lui-même) ; la vente, elle, ouvre la conversation avec le message à
+    relire : le lien est « préparé », jamais dit envoyé. */
+export function ditLeLienRegler(lien: { creeLe?: string; envoyeLe?: string } | null | undefined, heure: (iso: string) => string): string | null {
+  if (!lien) return null;
+  if (lien.envoyeLe) return `À régler · lien Régler envoyé à ${heure(lien.envoyeLe)} sur son WhatsApp. Elle est revenue ? Encaissez ici.`;
+  if (lien.creeLe) return `À régler · lien Régler préparé à ${heure(lien.creeLe)}, à relire et envoyer depuis sa conversation. Elle est revenue ? Encaissez ici.`;
+  return null;
+}
+
 /** LE POURBOIRE À PARTAGER, UNE FOIS (critique 2.4) : le serveur écrit
     `tipXof` sur la pièce mais ne partage rien ; la vente partage à
     l'arrivée de l'argent, SEULEMENT s'il n'existe encore aucune part pour

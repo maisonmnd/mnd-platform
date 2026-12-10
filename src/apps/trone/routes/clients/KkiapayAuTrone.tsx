@@ -49,7 +49,13 @@ type Commun = {
       naître. La vente de la Caisse (V2) relit d'abord le serveur : elle
       répond en promesse. */
   emetLaPiece: () => { ok: boolean; erreur?: string } | Promise<{ ok: boolean; erreur?: string }>;
+  /** L'ARGENT EST POSÉ (le serveur l'a confirmé) : l'appelant peut honorer et fermer. */
   onRegle: () => void;
+  /** FERMER SANS RIEN ÉCRIRE (payé chez KkiaPay, mais le serveur n'a pas
+      répondu : rien n'est posé encore). Absent : `onRegle`. Contre-relecture
+      V2, 10 décembre 2026. */
+  onQuitte?: () => void;
+  /** Une demande part ou attend sa réponse : on ne bascule plus. Retombe au démontage. */
   onOccupe?: (occupe: boolean) => void;
 };
 
@@ -100,7 +106,7 @@ type EtatKkia =
   | { k: 'recu'; montantXof: number; aVoir?: boolean }
   | { k: 'erreur'; dit: string };
 
-export function PayerParKkiapayAuTrone({ rdvId, currency, emetLaPiece, onRegle, onOccupe, telephone, nom, resteXof, pourboireXof, onPanne, onReussite, libelleDuBouton }: Commun & {
+export function PayerParKkiapayAuTrone({ rdvId, currency, emetLaPiece, onRegle, onQuitte, onOccupe, telephone, nom, resteXof, pourboireXof, onPanne, onReussite, libelleDuBouton }: Commun & {
   telephone?: string;
   nom?: string;
   resteXof: number;
@@ -120,8 +126,13 @@ export function PayerParKkiapayAuTrone({ rdvId, currency, emetLaPiece, onRegle, 
   /* Chaque ouverture a son numéro : la réponse d'une fenêtre remplacée ne touche plus l'écran. */
   const tour = useRef(0);
   useEffect(() => () => { vivant.current = false; }, []);
+  /* EN VOL : la pièce se prépare, la fenêtre de KkiaPay est ouverte, le serveur
+     vérifie, ou l'argent est reçu (posé, ou à voir) : l'appelant reste retenu
+     jusqu'à « Fermer », qui le libère par `onRegle` ou `onQuitte`. */
   const occupe = etat.k === 'prepare' || etat.k === 'fenetre' || etat.k === 'verifie' || etat.k === 'recu';
   useEffect(() => { onOccupe?.(occupe); /* eslint-disable-next-line react-hooks/exhaustive-deps */ }, [occupe]);
+  /* Le panneau démonté rend la main. */
+  useEffect(() => () => { onOccupe?.(false); /* eslint-disable-next-line react-hooks/exhaustive-deps */ }, []);
   const pourboire = Math.max(0, Math.round(pourboireXof) || 0);
 
   const ouvre = async (numeroLu: string | null) => {
@@ -174,7 +185,8 @@ export function PayerParKkiapayAuTrone({ rdvId, currency, emetLaPiece, onRegle, 
             ? <>Payé chez KkiaPay · {fmtMoney(etat.montantXof, currency)}. Le réseau a coupé avant la réponse du serveur : la pièce se soldera seule dès qu’il verra le paiement (caisse KkiaPay).</>
             : <>Réglé par KkiaPay · {fmtMoney(etat.montantXof, currency)} → caisse « KkiaPay ». La pièce est soldée, rien d’autre à encaisser.</>}
         </span>
-        <Button variant="copper" onClick={onRegle}>Fermer</Button>
+        {/* À voir : rien n'est posé encore, on ferme sans rien écrire (jamais `onRegle`). */}
+        <Button variant="copper" onClick={etat.aVoir ? (onQuitte ?? onRegle) : onRegle}>Fermer</Button>
       </div>
     );
   }
@@ -226,7 +238,7 @@ type EtatQr =
   | { k: 'qr'; jeton: string; adresse: string; resteXof: number }
   | { k: 'erreur'; dit: string };
 
-export function QrDuReglementEnLigne({ rdvId, currency, emetLaPiece, onRegle, onOccupe, resteXof }: Commun & { resteXof: number }) {
+export function QrDuReglementEnLigne({ rdvId, currency, emetLaPiece, onRegle, onQuitte, onOccupe, resteXof }: Commun & { resteXof: number }) {
   const [etat, setEtat] = useState<EtatQr>({ k: 'pret' });
   const [regleEnLigne, setRegleEnLigne] = useState<number | null>(null);
   /* UN PAIEMENT REÇU CHEZ KKIAPAY, PAS ENCORE INSCRIT (troisième relecture
@@ -237,8 +249,14 @@ export function QrDuReglementEnLigne({ rdvId, currency, emetLaPiece, onRegle, on
   const [recuChezKkiapay, setRecuChezKkiapay] = useState<number | null>(null);
   const vivant = useRef(true);
   useEffect(() => () => { vivant.current = false; }, []);
+  /* EN VOL : la pièce se prépare, le QR est à l'écran, ou un paiement est reçu
+     chez KkiaPay et s'inscrit. Le QR affiché retient l'appelant (A6), mais il a
+     désormais sa sortie, « Fermer le QR » (contre-relecture V2, constat 2) :
+     si elle paie après, le serveur pose sur la pièce quand même. */
   const occupe = etat.k === 'prepare' || etat.k === 'qr' || recuChezKkiapay !== null;
   useEffect(() => { onOccupe?.(occupe); /* eslint-disable-next-line react-hooks/exhaustive-deps */ }, [occupe]);
+  /* Le panneau démonté rend la main. */
+  useEffect(() => () => { onOccupe?.(false); /* eslint-disable-next-line react-hooks/exhaustive-deps */ }, []);
 
   /* LE TRÔNE LE VOIT SUR LA PIÈCE : le serveur y pose le règlement, la synchro l'apporte. */
   const [rdvs] = useAppointments();
@@ -290,7 +308,13 @@ export function QrDuReglementEnLigne({ rdvId, currency, emetLaPiece, onRegle, on
           <QrDuPaiement valeur={etat.adresse} />
           <div style={{ display: 'grid', gap: 8, flex: '1 1 200px', minWidth: 0 }}>
             <span>Elle scanne : la page « Régler » de son rendez-vous s’ouvre sur son téléphone. Elle paie <b>{fmtMoney(etat.resteXof, currency)}</b> par KkiaPay, carte ou mobile money ; KkiaPay ajoute ses frais pour elle.</span>
-            <Button variant="ghost" size="sm" style={{ justifySelf: 'start' }} onClick={() => { void copie(etat.adresse); }}>Copier le lien</Button>
+            <span style={{ display: 'flex', gap: 10, flexWrap: 'wrap', alignItems: 'center' }}>
+              <Button variant="ghost" size="sm" onClick={() => { void copie(etat.adresse); }}>Copier le lien</Button>
+              {/* LA SORTIE DU QR (contre-relecture V2, constat 2) : rien n'est posé, on referme sans rien écrire ; si elle paie après, le serveur pose quand même. */}
+              {recuChezKkiapay === null && (
+                <button type="button" className="tre-link-btn" data-qr-du-reglement="fermer" onClick={() => { setEtat({ k: 'pret' }); onQuitte?.(); }}>Fermer le QR</button>
+              )}
+            </span>
           </div>
         </div>
         {recuChezKkiapay !== null

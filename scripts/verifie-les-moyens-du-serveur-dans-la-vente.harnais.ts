@@ -13,15 +13,23 @@
        grisés sinon ; l'argent arrivé ; le pourboire une fois (2.4) ; le
        message du lien signé une seule fois de la devise.
    II. LE CÂBLAGE, lu dans les fichiers : la vente (Caisse.tsx) relit la garde
-       L15 puis la pièce du rendez-vous AVANT d'émettre, écrit par
-       `verseSurLaPiece`, verrouille le ticket, n'écrit rien de payé, honore en
-       silence, partage une fois ; le lien n'honore pas (M08 suspendu) ; les
-       panneaux attendent la pièce.
+       L15, la pièce jumelle au serveur, puis la pièce du rendez-vous AVANT
+       d'émettre, écrit par `verseSurLaPiece`, verrouille le ticket (fieldset
+       désactivé : le clavier aussi), n'écrit rien de payé, honore en silence
+       et partage une fois SEULEMENT quand le moyen demandé a soldé la pièce ;
+       le lien n'honore pas (M08 suspendu) et ne se dit jamais « envoyé » ;
+       les panneaux attendent la pièce, distinguent « posé » de « fermer »,
+       et rendent la main au démontage.
+   CONTRE-RELECTURE DU 10 DÉCEMBRE 2026 (constats 1 à 10, 13) : l'argent
+   jugé contre le moyen demandé (`jugeLArgentArrive`), la jumelle au serveur,
+   le numéro du lien, le bouton MTN qui dit le pourboire, le lien « préparé »,
+   le prix figé à l'argent, le réseau écouté.
 
    Montants et noms inventés. Sortie ASCII : la console de Windows. */
 import { readFileSync } from 'node:fs';
 import {
-  RAISON_DU_REFUS, SANS_RENDEZ_VOUS, ditLeVerrou, lArgentArrive, peutDemanderAuServeur, pieceARegler, pourboireAPartager, resteDeLaPieceEmise, versementsConnus,
+  RAISON_DU_REFUS, SANS_RENDEZ_VOUS, ditLArgentInattendu, ditLeLienRegler, ditLeVerrou, estDuMoyenDemande, jugeLArgentArrive, lArgentArrive, libelleDuBoutonMtn,
+  numeroDuLienRegler, peutDemanderAuServeur, pieceARegler, pieceJumelleAuServeur, pourboireAPartager, resteDeLaPieceEmise, versementsConnus,
   type TicketPourLeServeur,
 } from '../src/apps/trone/routes/vente/caisse/la-piece-a-regler-pur';
 import { versementsDuTicket, lArgentDejaRecu } from '../src/apps/trone/routes/vente/encaissement-pur';
@@ -192,30 +200,94 @@ const lignes = () => [ligneFacture('Rituel du banc', 30000), ligneFacture('Soin 
   dit('I.5 signe deux fois, la devise reste une', 1, plat(signeLeMessage(msg)).split('dekpe').length - 1);
 }
 
+/* 6. L'ARGENT JUGÉ CONTRE LE MOYEN DEMANDÉ (contre-relecture, constats 1 et 8) :
+      la vente ne se ferme, n'honore et ne partage le pourboire QUE si le moyen
+      demandé a posé et soldé la pièce. */
+{
+  const F = (n: number) => `${n} F`;
+  const p = pieceARegler(coquille('inv-j'), { apptId: 'rdv-j', lignes: lignes(), dejaRecu: [{ id: 'acompte-j', date: JOUR, amountXof: 10000, method: 'Acompte' }], acompteXof: 10000 });
+  const connus = versementsConnus(p);
+  const mtn: InvoicePayment = { id: 'mtn-REF1', date: JOUR, amountXof: 30000, method: 'MTN Collection', cashbox: 'MTN Collection', time: '10:52' };
+  const kkia: InvoicePayment = { id: 'kkia-T1', date: JOUR, amountXof: 30000, method: 'KkiaPay', cashbox: 'KkiaPay', time: '10:53' };
+  const especes: InvoicePayment = { id: 'ip-autre-poste', date: JOUR, amountXof: 30000, method: 'Espèces', cashbox: 'Espèces', time: '10:54' };
+  const avec = (...v: InvoicePayment[]): Invoice => ({ ...p, payments: [...(p.payments ?? []), ...v], status: v.reduce((n, x) => n + x.amountXof, 0) >= 30000 ? 'payée' : 'envoyée' });
+  dit('I.6 rien d arrive : rien ; une piece absente : rien', ['rien', 'rien'], [jugeLArgentArrive(p, connus, 'mtn').k, jugeLArgentArrive(undefined, connus, 'mtn').k]);
+  const regle = jugeLArgentArrive(avec(mtn), connus, 'mtn');
+  dit('I.6 MTN demande, MTN pose et solde : REGLE, 30 000 F, le versement', ['regle', 30000, ['mtn-REF1']],
+    [regle.k, regle.k === 'regle' ? regle.sommeXof : null, regle.k === 'regle' ? regle.versements.map((v) => v.id) : null]);
+  dit('I.6 KkiaPay au Trone, le QR et le lien Regler : KkiaPay pose et solde : REGLE pour les trois', ['regle', 'regle', 'regle'],
+    [jugeLArgentArrive(avec(kkia), connus, 'kkiapay').k, jugeLArgentArrive(avec(kkia), connus, 'qrKkiapay').k, jugeLArgentArrive(avec(kkia), connus, 'lien').k]);
+  const partiel = jugeLArgentArrive(avec({ ...mtn, amountXof: 10000 }), connus, 'mtn');
+  dit('I.6 un MTN partiel (10 000 sur 30 000) : PARTIEL, rien ne se ferme, le reste est dit', ['partiel', 10000, 20000],
+    [partiel.k, partiel.k === 'partiel' ? partiel.sommeXof : null, partiel.k === 'partiel' ? partiel.resteXof : null]);
+  const etranger = jugeLArgentArrive(avec(especes), connus, 'mtn');
+  dit('I.6 les especes d un autre poste sur la piece emise pour MTN : ETRANGER, meme si la piece est soldee', ['etranger', 30000, ['Espèces']],
+    [etranger.k, etranger.k === 'etranger' ? etranger.sommeXof : null, etranger.k === 'etranger' ? etranger.moyens : null]);
+  dit('I.6 un versement MTN sur une piece emise pour KkiaPay : etranger aussi (ce n est pas le moyen demande)', 'etranger', jugeLArgentArrive(avec(mtn), connus, 'kkiapay').k);
+  dit('I.6 le moyen demande se reconnait a l identifiant, a la caisse ou au moyen', [true, true, true, false, false],
+    [estDuMoyenDemande({ id: 'mtn-x' }, 'mtn'), estDuMoyenDemande({ id: 'ip-1', cashbox: 'MTN Collection' }, 'mtn'), estDuMoyenDemande({ id: 'ip-1', method: 'KkiaPay' }, 'lien'),
+      estDuMoyenDemande({ id: 'ip-1', method: 'Espèces', cashbox: 'Espèces' }, 'mtn'), estDuMoyenDemande({ id: 'kkia-1', method: 'KkiaPay' }, 'mtn')]);
+  dit('I.6 ce que la vente dit : partiel et etranger ont leur phrase (rien n est encaisse, Rouvrir), regle et rien n en ont pas', [true, true, null, null],
+    [/doit encore 20000 F : rien n’est encaissé ici/.test(ditLArgentInattendu(partiel, F) ?? ''), /par un autre chemin : rien n’est encaissé ici, et le pourboire ne se partage pas/.test(ditLArgentInattendu(etranger, F) ?? ''),
+      ditLArgentInattendu(regle, F), ditLArgentInattendu({ k: 'rien' }, F)]);
+  /* La jumelle au serveur (constat 3). */
+  const auServeur = [{ id: 'inv-j', apptId: 'rdv-j', status: 'envoyée' }, { id: 'inv-annulee', apptId: 'rdv-j', status: 'annulée' }, { id: 'inv-autre', apptId: 'rdv-z', status: 'envoyée' }];
+  dit('I.6 la jumelle au serveur : une autre piece vivante de ce rendez-vous ; ni la sienne, ni une annulee, ni celle d un autre rendez-vous', ['inv-x', null, null],
+    [pieceJumelleAuServeur([...auServeur, { id: 'inv-x', apptId: 'rdv-j', status: 'envoyée' }], 'rdv-j', 'inv-j')?.id ?? null, pieceJumelleAuServeur(auServeur, 'rdv-j', 'inv-j')?.id ?? null, pieceJumelleAuServeur([], 'rdv-j', 'inv-j')]);
+  dit('I.6 un devis du rendez-vous n est pas une jumelle', null, pieceJumelleAuServeur([{ id: 'd1', apptId: 'rdv-j', status: 'envoyée', kind: 'devis' }], 'rdv-j', 'inv-j'));
+  /* Le numéro du lien (constat 10). */
+  const tete = { id: 'cl-t', phone: '01 97 00 00 12' };
+  dit('I.6 le numero du lien : la payeuse d une autre fiche, sinon le numero a prevenir du rendez-vous, sinon la fiche ; sans numero, la raison', ['22997000040', '22997000013', '0197000012', ''],
+    [numeroDuLienRegler({ rdv: { numeroAPrevenir: '+229 97 00 00 13' }, tete, payeuse: { id: 'cl-p', phone: '+229 97 00 00 40' } }).numero,
+      numeroDuLienRegler({ rdv: { numeroAPrevenir: '+229 97 00 00 13' }, tete, payeuse: tete }).numero,
+      numeroDuLienRegler({ rdv: {}, tete, payeuse: null }).numero, numeroDuLienRegler({ rdv: {}, tete: { id: 'cl-s' } }).numero]);
+  dit('I.6 sans numero, la raison est dite', true, /aucun numéro sur sa fiche/.test(numeroDuLienRegler({ rdv: null, tete: null }).raison ?? ''));
+  /* Le bouton MTN (constat 9), le lien préparé ou envoyé (constat 5). */
+  dit('I.6 le bouton MTN dit la part frais compris ET le pourboire', ['Encaisser 25416 F + 1000 F de pourboire', 'Encaisser 25400 F'],
+    [libelleDuBoutonMtn(25416, 1000, F), libelleDuBoutonMtn(25400, 0, F)]);
+  const h = (iso: string) => iso.slice(11, 16);
+  dit('I.6 le lien : « envoye » seulement quand l envoi est note ; pose sans envoi : « prepare » ; rien : rien', [true, true, null, null],
+    [/lien Régler envoyé à 11:02/.test(ditLeLienRegler({ creeLe: '2026-12-02T11:00:00Z', envoyeLe: '2026-12-02T11:02:00Z' }, h) ?? ''),
+      /lien Régler préparé à 11:00, à relire et envoyer depuis sa conversation/.test(ditLeLienRegler({ creeLe: '2026-12-02T11:00:00Z' }, h) ?? ''),
+      ditLeLienRegler({}, h), ditLeLienRegler(undefined, h)]);
+  /* Constat 4, réfuté sur la règle : une remise de ligne du rendez-vous est
+     dans le prix de la ligne (part nette), `disc` 0, et le ticket demande ce
+     que le rendez-vous doit : le serveur se propose. */
+  const remiseDeLigneDuRdv: TicketPourLeServeur = {
+    rendezVous: true, lignes: [{ kind: 'service', key: `s:${S1}`, qty: 1, discEff: 0 }], serviceIdsDuRituel: [S1],
+    remisePct: 0, remiseXof: 0, promoXof: 0, nbParts: 0, avoirXof: 0, aPayerXof: 27000, duDuRituelXof: 27000,
+  };
+  dit('I.6 (constat 4) une remise de ligne du rendez-vous, portee par le prix de la ligne (30 000 → 27 000), disc 0 : le serveur se propose', true, peutDemanderAuServeur(remiseDeLigneDuRdv).ok);
+}
+
 /* ══════════ II. LE CÂBLAGE ══════════ */
 console.log('\nII. Le cablage');
 {
   const c = sansCommentaires(lis('src/apps/trone/routes/vente/Caisse.tsx'));
   const emission = tranche(c, 'const emetLaPieceDuServeur = async', 'const pieceEmiseVue =');
-  const fermeture = tranche(c, 'const fermeSurLArgent = () => {', 'const argentArriveXof =');
+  const fermeture = tranche(c, 'const fermeSurLArgent = () => {', 'const argentJuge = ');
   const lien = tranche(c, 'const envoieLeLienRegler = async', 'const checkout = async');
-  const iGarde = emission.indexOf('const verdict = await relisEtJugeLaVente();');
+  const iGarde = emission.indexOf('const relue = await relisLaVenteEtSesPieces();');
+  const iJumelle = emission.indexOf('const jumelle = pieceJumelleAuServeur(relue.pieces, rituelChoisi.id, ticketId);');
   const iLue = emission.indexOf('const lue = relisLaPiece();');
   const iRefus = emission.indexOf('if (lue.pieceRelue) {');
   const iPiece = emission.indexOf('const piece = pieceARegler(coquille, {');
   const iEcrit = emission.indexOf('setInvoices((prev) => verseSurLaPiece(prev, piece));');
   const iRdv = emission.indexOf('invoiceId: piece.id');
-  dit('II.1 avant d emettre : la garde L15, PUIS la piece du rendez-vous relue ; une piece deja la arrete l emission ; puis pieceARegler, verseSurLaPiece, et le rendez-vous nomme la piece',
-    [true, true, true],
-    [emission.length > 500 && iGarde > 0 && iLue > iGarde && iRefus > iLue && iPiece > iRefus && iEcrit > iPiece && iRdv > iEcrit,
+  dit('II.1 avant d emettre : la garde L15 (le serveur relu), PUIS la jumelle AU SERVEUR (constat 3), PUIS la piece du rendez-vous relue ; une piece deja la arrete l emission ; puis pieceARegler, verseSurLaPiece, et le rendez-vous nomme la piece',
+    [true, true, true, true],
+    [emission.length > 500 && iGarde > 0 && iJumelle > iGarde && iLue > iJumelle && iRefus > iLue && iPiece > iRefus && iEcrit > iPiece && iRdv > iEcrit,
+      /if \(jumelle\) \{\s*setAvisDeLaReprise\(ditLaPieceChangee\(undefined, jumelle\)\);\s*return \{ ok: false/.test(emission),
       /if \(lue\.pieceRelue\) \{\s*setAvisDeLaReprise\(ditLaPieceChangee\(undefined, lue\.pieceRelue\)\);\s*return \{ ok: false/.test(emission),
       !emission.includes('[piece, ...prev]') && !/status: 'payée'/.test(emission)]);
+  dit('II.1 la veille L15 reste armee a l emission (constat 6) ; la relecture rend aussi les pieces du serveur', [false, true],
+    [emission.includes('setVeille(null)'), /return \{ verdict, pieces: relue\.lu \? relue\.pieces : \[\], lu: relue\.lu \};/.test(c)]);
   dit('II.1 la piece emise porte l argent deja recu (2.1) et le ticket (lignes figees, produitId pour un produit), le jour du rituel', [true, true, true],
     [/const dejaRecu = versementsDuTicket\(\{[\s\S]{0,300}comptantXof: 0,[\s\S]{0,200}dejaRecu: lArgentDejaRecu\(rituelLu, dateVente\)/.test(emission),
       /ligneProduit\(l\.key\.slice\(2\), l\.n, l\.unit, l\.qty, l\.discEff\) : ligneFacture\(l\.n, l\.unit, l\.qty, l\.discEff\), null,/.test(emission),
       /date: rituelChoisi\.date, lines: \[\],\s*\}\), id: ticketId \};/.test(emission)]);
   dit('II.2 le ticket egale le rituel ou rien ne part : peutDemanderAuServeur juge, les moyens se masquent sans rendez-vous et se grisent sinon', [true, true, true, true],
-    [/const verdictServeur = peutDemanderAuServeur\(\{/.test(c), c.includes('const railsDuServeur = !!rituelChoisi && !rituelFige;'),
+    [/const verdictVif = peutDemanderAuServeur\(\{/.test(c), c.includes('const railsDuServeur = !!rituelChoisi && !rituelFige;'),
       c.includes('const serveurGrise: string | undefined = railsDuServeur && !verdictServeur.ok ? verdictServeur.raison : undefined;'),
       /if \(!verdictServeur\.ok\) return \{ ok: false, erreur: verdictServeur\.raison \};/.test(emission)]);
   dit('II.3 le ticket se verrouille apres l emission : plus de ligne (add, dec, remise de ligne), rien d un bouton, le bloc eteint, Rouvrir attend la demande en vol', [true, true, true, true, true, true],
@@ -224,36 +296,77 @@ console.log('\nII. Le cablage');
       /const rouvreLeTicket = \(\) => \{\s*if \(!pieceEmise \|\| demandeEnVol\) return;/.test(c)]);
   dit('II.3 la vente neuve ecrit par remplacement d identifiant, jamais une jumelle (2.5) ; une vente quittee apres l emission renouvelle son ticket', [true, false, true],
     [c.includes('setInvoices((prev) => verseSurLaPiece<Invoice>(prev, inv));'), /setInvoices\(\(prev\) => \[inv, \.\.\.prev\]\);/.test(c), /if \(pieceEmise\) setTicketId\(`inv-\$\{uid\(\)\}`\);/.test(c)]);
-  dit('II.4 a l argent arrive : l honneur muet, la Gamme au bon moment notee au fauteuil, le pourboire partage une fois (2.4), jamais venteGamme, rien de « payee », puis Encaisse',
-    [true, true, true, false, false, true],
-    [fermeture.includes('honoreALEncaissement(rituelChoisi.id, svcById, { muet: true, caisse: caisseDuServeur });'),
+  const iJuge = fermeture.indexOf("const juge = jugeLArgentArrive(inv, em.connus, em.moyen);\n    if (juge.k !== 'regle') {");
+  const iHonneur = fermeture.indexOf('honoreALEncaissement(rituelChoisi.id, svcById, { muet: true, caisse: caisseDuServeur });');
+  const iPrix = fermeture.indexOf('const fige = prixAFigerAuTicket(a, svcById, auTicket);');
+  const iTip = fermeture.indexOf('const tip = inv ? pourboireAPartager(inv, tipsStore.get(), em.pourboireXof) : 0;');
+  dit('II.4 a l argent arrive : JUGE d abord (le moyen demande a solde la piece, sinon l avis et rien d ecrit : constats 1 et 8), puis le prix fige par l argent (constat 6), l honneur muet, la Gamme au bon moment, le pourboire une fois (2.4), jamais venteGamme, rien de « payee », puis Encaisse',
+    [true, true, true, true, false, false, true],
+    [iJuge > 0 && iPrix > iJuge && iHonneur > iPrix && iTip > iHonneur,
+      /if \(juge\.k !== 'regle'\) \{\s*setDemandeEnVol\(false\);\s*setAvisDuServeur\(ditLArgentInattendu\(juge, [\s\S]{0,400}?return;\s*\}/.test(fermeture) && /prixFigeParLArgent: fige\.priceXof/.test(fermeture),
       fermeture.includes("noteLaProposition(a.gammeAuBonMoment, 'fauteuil', auBonMoment.map((x) => x.id), dateVente)"),
       /const tip = inv \? pourboireAPartager\(inv, tipsStore\.get\(\), em\.pourboireXof\) : 0;\s*if \(tip > 0 && beneficiaires\.length > 0\) addTipPartage\(beneficiaires, tip, dateVente, client\?\.name \?\? undefined, em\.id\);/.test(fermeture),
       fermeture.includes('venteGamme('), /status: 'payée'/.test(fermeture), /setReussite\(\{[\s\S]*remetsLaVenteANeuf\(\);/.test(fermeture)]);
-  dit('II.4 la vente se ferme seule quand l argent arrive sur la piece emise', true,
-    /if \(!pieceEmise \|\| reussite\) return;\s*if \(argentArriveXof > 0 \|\| venteFermee\) fermeSurLArgent\(\);/.test(c));
-  dit('II.5 le lien Regler : la meme piece emise, le jeton pose, l envoi note, le message signe par le code, la conversation ouverte ; rien d honore, rien de paye (M08 suspendu)',
-    [true, true, true, true, false, false],
-    [lien.includes("const p = await emetLaPieceDuServeur('lien');"), lien.includes('const jeton = poseLeLienDeReglement(rituelChoisi.id);') && lien.includes('noteLEnvoiDuLien(rituelChoisi.id);'),
+  dit('II.4 la vente se ferme seule SEULEMENT sur « regle » ; un versement etranger ou partiel, ou la garde L15, posent l avis sans fermer ; le panneau qui se ferme sans argent (onQuitte) n ecrit rien', [true, true, true],
+    [/if \(!pieceEmise \|\| reussite\) return;\s*if \(argentJuge\.k === 'regle'\) \{ fermeSurLArgent\(\); return; \}\s*const inattendu = ditLArgentInattendu\(argentJuge,/.test(c),
+      /else if \(venteFermee\) setAvisDuServeur\(/.test(c),
+      /const quitteLeServeur = \(\) => \{\s*setDemandeEnVol\(false\);\s*setAvisDuServeur\(/.test(c) && !/const quitteLeServeur = \(\) => \{[\s\S]{0,400}honoreALEncaissement/.test(c)]);
+  dit('II.5 le lien Regler : la meme piece emise, le jeton pose, l envoi JAMAIS note par la vente (constat 5 : la main envoie depuis la conversation), le message signe par le code, la conversation ouverte ; rien d honore, rien de paye (M08 suspendu)',
+    [true, true, false, true, true, false, false],
+    [lien.includes("const p = await emetLaPieceDuServeur('lien');"), lien.includes('const jeton = poseLeLienDeReglement(rituelChoisi.id);'), c.includes('noteLEnvoiDuLien('),
       /const msg = signeLeMessage\(`\$\{maisonNom\(\)\}\\n\$\{motDuLienRegler\(appelDe\(tete \?\? \{\}\), fmtMoney\(resteApresParts, currency\), adresseDuLien\(jeton\)\)\}`\);/.test(lien),
       lien.includes('cheminDeLaConversation(telDuLien, msg)'), lien.includes('honoreALEncaissement('), /payée|paidXof/.test(lien)]);
-  dit('II.5 le bouton « Envoyer le lien Regler » : un rendez-vous sans piece, un numero, grise avec la raison quand le ticket n egale pas le rituel', [true, true],
-    [c.includes('const peutEnvoyerLeLien = !!rituelChoisi && !rituelFige && !ticketVide && resteApresParts > 0 && !fxOnEff && !!telDuLien && !reussite;'),
-      /data-caisse="envoyer-le-lien-regler"\s*disabled=\{!verdictServeur\.ok \|\| occupe \|\| demandeEnVol\}/.test(c)]);
-  dit('II.6 les panneaux dans la vente : MTN « Encaisser » frais compris, KkiaPay sans les frais (M06) ; le ticket inegal le dit a leur place', [true, true, true],
-    [/<PayerParMtnAuTrone[\s\S]{0,900}libelleDuBouton=\{`Encaisser \$\{fmtMoney\(boutonXof, currency\)\}`\}/.test(c),
+  dit('II.5 le bouton « Envoyer le lien Regler » : un rendez-vous sans piece ; le numero suit numeroDuLienRegler (constat 10), sans numero la raison est dite ; grise avec la raison quand le ticket n egale pas le rituel ; la piece reprise dit « prepare » ou « envoye »', [true, true, true, true],
+    [c.includes('const numeroDuLien = numeroDuLienRegler({ rdv: rituelChoisi, tete: posClient, payeuse: posPayer });') && c.includes('const telDuLien = numeroDuLien.numero;'),
+      c.includes('const leLienSOffre = !!rituelChoisi && !rituelFige && !ticketVide && resteApresParts > 0 && !fxOnEff && !reussite;') && c.includes('const peutEnvoyerLeLien = leLienSOffre && !!telDuLien;'),
+      /data-caisse="envoyer-le-lien-regler"\s*disabled=\{!verdictServeur\.ok \|\| !telDuLien \|\| occupe \|\| demandeEnVol\}/.test(c) && /numeroDuLien\.raison\s*\? `Le lien ne peut pas partir : \$\{numeroDuLien\.raison\}\.`/.test(c),
+      /ditLeLienRegler\(rituelChoisi\.lienDeReglement, \(iso\) => heureDeCotonou\(new Date\(iso\)\)\)/.test(c)]);
+  dit('II.6 les panneaux dans la vente : MTN « Encaisser » frais compris ET le pourboire dit (constat 9), KkiaPay sans les frais (M06) ; le ticket inegal le dit a leur place ; les trois panneaux recoivent onQuitte (fermer sans rien ecrire)', [true, true, true, true],
+    [/<PayerParMtnAuTrone[\s\S]{0,1200}libelleDuBouton=\{libelleDuBoutonMtn\(boutonXof, pourboire, \(n\) => fmtMoney\(n, currency\)\)\}/.test(c),
       /<PayerParKkiapayAuTrone[\s\S]{0,700}libelleDuBouton=\{`Encaisser \$\{fmtMoney\(resteApresParts, currency\)\}`\}/.test(c),
-      /data-caisse="serveur-refuse"/.test(c)]);
+      /data-caisse="serveur-refuse"/.test(c),
+      (c.match(/onQuitte=\{quitteLeServeur\}/g) ?? []).length === 3]);
   const mtn = sansCommentaires(lis('src/apps/trone/routes/clients/PayerParMtnAuTrone.tsx'));
   const kk = sansCommentaires(lis('src/apps/trone/routes/clients/KkiapayAuTrone.tsx'));
   dit('II.7 les panneaux attendent la piece (la garde relit le serveur) et disent le bouton de la vente', [true, true, true, true],
     [mtn.includes('const p = await emetLaPiece();'), kk.includes('const p = await emetLaPiece();'),
       mtn.includes("(libelleDuBouton ?? 'Envoyer la demande MTN')"), /libelleDuBouton \?\? `Demander à ce numéro/.test(kk)]);
+  dit('II.7 MTN : deux rappels (constat 1) : « a rapprocher », « pas encore pose » et le delai ferment par onQuitte, le recu confirme seul par onRegle ; le DELAI n est plus en vol (constat 2 ; recu, a poser, a rapprocher le restent : L07) ; la main rendue au demontage ; le delai a une sortie',
+    [3, 1, true, true, true],
+    [(mtn.match(/onClick=\{onQuitte \?\? onRegle\}/g) ?? []).length, (mtn.match(/<Button variant="copper" onClick=\{onRegle\}>Fermer<\/Button>/g) ?? []).length,
+      mtn.includes("const occupeLa = etat.k === 'piece' || etat.k === 'envoi' || etat.k === 'attente' || etat.k === 'a-poser' || etat.k === 'recu' || etat.k === 'a-rapprocher';"),
+      /useEffect\(\(\) => \(\) => \{ onOccupe\?\.\(false\);/.test(mtn), /data-mtn-au-trone="fermer-le-delai" onClick=\{onQuitte \?\? onRegle\}/.test(mtn)]);
+  dit('II.7 KkiaPay : « a voir » (le serveur n a pas repondu) ferme par onQuitte, le recu confirme par onRegle ; en vol = prepare, fenetre, verifie, recu ; le QR en vol = prepare, qr, recu chez KkiaPay, avec sa sortie « Fermer le QR » (onQuitte) ; la main rendue au demontage (deux panneaux)',
+    [true, true, true, true, 2],
+    [kk.includes('onClick={etat.aVoir ? (onQuitte ?? onRegle) : onRegle}'),
+      kk.includes("const occupe = etat.k === 'prepare' || etat.k === 'fenetre' || etat.k === 'verifie' || etat.k === 'recu';"),
+      kk.includes("const occupe = etat.k === 'prepare' || etat.k === 'qr' || recuChezKkiapay !== null;"),
+      /data-qr-du-reglement="fermer" onClick=\{\(\) => \{ setEtat\(\{ k: 'pret' \}\); onQuitte\?\.\(\); \}\}>Fermer le QR<\/button>/.test(kk),
+      (kk.match(/useEffect\(\(\) => \(\) => \{ onOccupe\?\.\(false\);/g) ?? []).length]);
   const choix = sansCommentaires(lis('src/shared/choix-du-moyen-pur.ts'));
   dit('II.8 la regle du choix : masques sans rendez-vous, grises avec la raison ou hors ligne, jamais une panne', [true, true, true],
     [choix.includes('.filter((rail) => !(sansServeur && RAILS_DU_SERVEUR.includes(rail)))'),
       /if \(RAILS_DU_SERVEUR\.includes\(r\)\) \{\s*if \(c\.horsLigne\) return HORS_LIGNE;\s*if \(c\.serveurGrise\) return c\.serveurGrise;\s*\}/.test(choix),
       /const griseServeur = RAILS_DU_SERVEUR\.includes\(rail\) && !!hors && \(hors === c\.serveurGrise \|\| \(!!c\.horsLigne && hors === HORS_LIGNE\)\);/.test(choix)]);
+  /* Contre-relecture V2 : le verrou au clavier, le réseau écouté, le gel après l'émission. */
+  dit('II.9 le verrou tient au clavier (constat 7) : le corps de chaque bloc est un fieldset desactive sous verrou (TempsDeLaCaisse et « Elle »), la date ne bouge plus, le CSS garde le fondu',
+    [true, 2, true, true],
+    [c.includes('<fieldset className="trv-vente__corps" disabled={verrou || undefined}>{children}</fieldset>'),
+      (c.match(/<fieldset className="trv-vente__corps" disabled=\{verrou \|\| undefined\}>/g) ?? []).length,
+      c.includes('peutChanger: estDirection && !verrou,'),
+      /fieldset\.trv-vente__corps \{ border: 0; padding: 0; margin: 0; min-width: 0;/.test(lis('src/apps/trone/routes/vente/vente.css')) && /\.trv-vente__bloc\.is-verrou \{ pointer-events: none;/.test(lis('src/apps/trone/routes/vente/vente.css'))]);
+  dit('II.9 le reseau est ecoute (constat 13) et, apres l emission, le verdict et le hors-ligne sont figes : le panneau en vol ne se demonte pas (constat 2)', [true, true, true],
+    [/window\.addEventListener\('online', dit\);\s*window\.addEventListener\('offline', dit\);/.test(c),
+      c.includes('const horsLigneIci = verrou ? false : !enLigne;'),
+      c.includes('const verdictServeur: VerdictDuServeur = verrou ? { ok: true } : verdictVif;')]);
+  /* Constat 4, réfuté au câblage : choisirRituel pose chaque prestation du
+     rendez-vous à SA part nette (remise de ligne déduite par `svcNetForAppt`),
+     `disc` 0 ; `discEff > 0` ne vient donc que du comptoir. */
+  const partage = sansCommentaires(lis('src/apps/trone/routes/clients/_shared.tsx'));
+  dit('II.9 (constat 4) la remise de ligne du rendez-vous est dans le prix de la ligne, jamais dans disc : choisirRituel pose disc 0 et la part nette ; svcNetForAppt deduit remiseDeLigne', [true, true, true],
+    [/const parts = partsDuRituelXof\(a, svcById\);[\s\S]{0,700}: \{ qty: 1, disc: 0, unitXof: prix \};/.test(c),
+      /export const svcNetForAppt = \(a: Appointment, s: Service, i: number\): number => \{\s*const \{ pct, xof \} = remiseDeLigne\(a, i\);/.test(partage),
+      c.includes("const prix = parts[i] ?? 0;")]);
 }
 
 console.log(`\n${n - ko}/${n} controles verts.`);
