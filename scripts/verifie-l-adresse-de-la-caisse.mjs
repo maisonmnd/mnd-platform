@@ -46,9 +46,12 @@ const BRANCHEMENTS = [
   ['la Caisse lit ?rdv=, ?client=, ?facture= et applique la règle', (l) => {
     const c = sansCommentaires(l(CAISSE));
     return /const \[adresse, setAdresse\] = useSearchParams\(\);/.test(c)
-      && /const d = lisLAdresse\(\{ rdv: rdvDemande, client: clienteDemandee, facture: pieceDemandee \}, \{/.test(c)
+      && /const d = lisLAdresse\(\{ rdv: rdvDemande, client: clienteDemandee, facture: pieceDemandee, moyen: moyenDemande \}, \{/.test(c)
       && /if \(d\.geste === 'vente-du-rdv'\) ouvreLeRendezVous\(d\.rdvId, d\.clientId\);/.test(c)
       && /else if \(d\.geste === 'vente-pour'\) \{ quitteLaVente\(\); changeDeCliente\(d\.clientId\); setVue\('vente'\); \}/.test(c)
+      /* Le reste d'une facture sans rendez-vous (V4, 10 décembre 2026) : la vente verrouillée sur sa pièce. */
+      && /else if \(d\.geste === 'reste-de-la-piece'\) ouvreLeReste\(d\.pieceId, d\.clientId, d\.tuile === 'avoir'\);/.test(c)
+      && /rdvDeLaPiece: \(p\) => allAppts\.find\(\(a\) => estLieALaPiece\(a, p as Invoice\)\),/.test(c)
       /* Le rituel qui a sa pièce : la vente la reprend (V3, 3 décembre 2026) ;
          seuls l'offert et le forfait qui a bougé gardent leur fenêtre. */
       && /const fenetre = d\.geste === 'vente-du-rdv' \? laFenetrePour\(d\.rdvId\) : null;\n\s*if \(fenetre\) \{ quitteLaVente\(\); setVue\('jour'\); setFenetreEncore\(fenetre\); \}\n\s*else if \(d\.geste === 'vente-du-rdv'\) ouvreLeRendezVous/.test(c)
@@ -101,6 +104,13 @@ const BRANCHEMENTS = [
       && /\{l\.piece && l\.etat === 'reste' && \(\n\s*<Button size="sm" variant="copper" onClick=\{\(\) => onEncaisser\(a\.id, a\.clientId!\)\}>Encaisser \{f\(l\.duXof\)\}<\/Button>/.test(j)
       && /onClick=\{\(\) => onEncaisser\(r\.rdv\.id, r\.clientId\)\}>Encaisser \{f\(r\.resteXof\)\}<\/Button>/.test(j);
   }],
+  ['les restes dus disent « Encaisser le reste » d une facture, vers la vente (V4, M09)', (l) => {
+    const j = sansCommentaires(l(JOURNEE));
+    const c = sansCommentaires(l(CAISSE));
+    return /onClick=\{\(\) => onEncaisserLaPiece\(r\.piece\.id\)\}>Encaisser le reste<\/Button>/.test(j) && !j.includes('Ouvrir la facture')
+      && /onEncaisserLaPiece=\{\(pieceId\) => encaisseLaPiece\(pieceId\)\}/.test(c)
+      && /const encaisseLaPiece = \(pieceId: string\) => setAdresse\(new URLSearchParams\(\{ facture: pieceId \}\), \{ replace: true \}\);/.test(c);
+  }],
   ['Creer › Encaisser suit l acces de la Caisse et ouvre la vente de la fiche', (l) => {
     const m = sansCommentaires(l(MENU));
     return /\{ id: 'encaisser', label: 'Encaisser', sub: 'une vente, à la Caisse', Icon: Wallet, act: \(\) => navigate\('\/caisse', \{ state: \{ retour: ici \} \}\), ou: '\/caisse' \}/.test(m)
@@ -149,6 +159,13 @@ const PANNES = [
   ['Perle renvoie a la journee pour un seul rituel', PERLE, "ecran: f.aEncaisser.n === 1 && f.aEncaisser.seul ? `/caisse?rdv=${encodeURIComponent(f.aEncaisser.seul)}` : '/caisse'", "ecran: '/caisse'"],
   ['le TPE arrive sans les especes', FENETRE, "especesRemises ? { ...partNeuve('especes', especesRemises.montantXof), note: especesRemises.note }\n      : ", ''],
   ['la journee perd son montant', JOURNEE, "{l.etat === 'attendue' ? 'Ouvrir' : `Encaisser ${f(l.duXof)}`}", "{l.etat === 'attendue' ? 'Ouvrir' : 'Encaisser'}"],
+  /* V4 : le reste d'une facture. */
+  ['la piece d une formule s encaisse dans la vente', PUR, "    if (p.subId) return { geste: 'refus', dit: 'Cette facture est celle d’une formule : encaissez-la depuis la formule.', pieceId: p.id };\n", ''],
+  ['la piece d un rituel oublie son rendez-vous', PUR, "      return { geste: 'vente-du-rdv', rdvId: r.id, clientId: r.clientId, pieceId: p.id };", "      return { geste: 'reste-de-la-piece', pieceId: p.id, clientId: r.clientId };"],
+  ['la vente s ouvre au nom du parent payeur, pas de la cliente soignee', PUR, "    const cliente = (p.forClientId ?? p.clientId ?? '').trim();", "    const cliente = (p.clientId ?? '').trim();"],
+  ['Solder par l avoir n ouvre plus la tuile Avoir', PUR, "...(moyen === 'avoir' ? { tuile: 'avoir' as const } : {}) };", '};'],
+  ['le reste d une facture ne s ouvre plus dans la vente', CAISSE, "    else if (d.geste === 'reste-de-la-piece') ouvreLeReste(d.pieceId, d.clientId, d.tuile === 'avoir');\n", ''],
+  ['les restes dus rouvrent la facture', JOURNEE, "onClick={() => onEncaisserLaPiece(r.piece.id)}>Encaisser le reste</Button>", "onClick={() => navigate(`/factures?id=${r.piece.id}`)}>Encaisser le reste</Button>"],
 ].map(([nom, fichier, cherche, remplace]) => ({ nom, fichier, cherche, remplace }));
 
 const dossier = mkdtempSync(path.join(tmpdir(), 'adresse-de-la-caisse-'));

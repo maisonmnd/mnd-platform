@@ -54,3 +54,32 @@ export async function relisLaVente<R extends RdvVu = RdvVu, P extends PieceVue =
     return { lu: false, pourquoi: 'hors-ligne' };
   }
 }
+
+/* ══ RELIRE UNE PIÈCE SEULE — 10 décembre 2026 (les Portes du paiement, V4) ══
+   Le reste d'une facture sans rendez-vous s'encaisse dans la vente de la
+   Caisse (`/caisse?facture=`). La garde L15 vaut pour elle aussi : juste
+   avant d'écrire, la pièce se relit au serveur, et un versement arrivé
+   pendant la vente (un autre poste, la page « Régler », Ma Couronne) ferme
+   le bouton. Même délai, même lecture seule, même repli que `relisLaVente`. */
+export type RelectureDeLaPiece<P extends PieceVue = PieceVue> =
+  | { lu: true; piece: P | null }
+  | { lu: false; pourquoi: 'sans-base' | 'hors-ligne' };
+
+export async function relisLaPieceSeule<P extends PieceVue = PieceVue>(pieceId: string): Promise<RelectureDeLaPiece<P>> {
+  if (!supabase) return { lu: false, pourquoi: 'sans-base' };
+  if (typeof navigator !== 'undefined' && navigator.onLine === false) return { lu: false, pourquoi: 'hors-ligne' };
+  const sb = supabase;
+  const lecture = (async (): Promise<RelectureDeLaPiece<P>> => {
+    const { data, error } = await sb.from('invoices').select('id,data').eq('id', pieceId).maybeSingle();
+    if (error) return { lu: false, pourquoi: 'hors-ligne' };
+    const piece = data ? ({ ...((data as Ligne).data as object), id: (data as Ligne).id } as P) : null;
+    return { lu: true, piece };
+  })();
+  try {
+    const delai = new Promise<RelectureDeLaPiece<P>>((ok) =>
+      setTimeout(() => ok({ lu: false, pourquoi: 'hors-ligne' }), DELAI_DE_LA_RELECTURE_MS));
+    return await Promise.race([lecture.catch((): RelectureDeLaPiece<P> => ({ lu: false, pourquoi: 'hors-ligne' })), delai]);
+  } catch {
+    return { lu: false, pourquoi: 'hors-ligne' };
+  }
+}

@@ -320,7 +320,8 @@ await attend(600);
 await clique('Voir');
 await attend(700);
 dit('les restes dus, le plus ancien d abord : un rituel jamais encaisse, le reste d une facture', JSON.stringify(await textes('.trv-jour-ligne--reste .trv-stk-nom')) === JSON.stringify(['Estelle du banc', 'Chantal du banc'])
-  && /Jamais encaissé · 8 000 FEncaisser 8 000 FLe point$/.test(await ligneDe('Estelle du banc')) && /F-2026-0280.*20 000 FReste 8 000 FOuvrir la factureLe point$/.test(await ligneDe('Chantal du banc')),
+  /* Le reste d'une facture s'encaisse d'ici aussi (Portes, V4, M09, 10 décembre 2026) : « Encaisser le reste », puis « La facture ». */
+  && /Jamais encaissé · 8 000 FEncaisser 8 000 FLe point$/.test(await ligneDe('Estelle du banc')) && /F-2026-0280.*20 000 FReste 8 000 FEncaisser le resteLa factureLe point$/.test(await ligneDe('Chantal du banc')),
   `${await ligneDe('Estelle du banc')} | ${await ligneDe('Chantal du banc')}`);
 await photo('caisse-restes');
 dit('« Encaisser » un rituel ancien ouvre sa vente', await cliqueSurLaLigne('Estelle du banc', 'Encaisser') && (await textes('.trv-stk-fichetete__nom'))[0] === 'Estelle du banc'

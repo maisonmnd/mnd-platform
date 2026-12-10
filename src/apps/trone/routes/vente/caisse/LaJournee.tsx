@@ -6,9 +6,10 @@
 
    CET ÉCRAN NE CALCULE RIEN ET N'ÉCRIT RIEN : les lignes, l'état et les
    chiffres viennent de `journee-de-caisse-pur`. « Encaisser » ouvre la vente
-   de la Caisse, déjà remplie (`prendsLeRendezVous`, la règle du 24 octobre),
-   ou, pour un rituel qui a déjà sa pièce, sa fenêtre (Portes du paiement, P2,
-   jusqu'à P9). */
+   de la Caisse, déjà remplie (`prendsLeRendezVous`, la règle du 24 octobre) ;
+   un rituel qui a déjà sa pièce la reprend dans la vente (Portes, V3) ; le
+   reste d'une facture sans rendez-vous s'encaisse dans la vente aussi,
+   « Encaisser le reste » (Portes, V4, M09, 10 décembre 2026). */
 import { useMemo, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { Button, Input } from '../../../../../ds/components';
@@ -171,7 +172,12 @@ export default function LaJournee({ onEncaisser, onNouvelle, onRestes, onPlus }:
 
 /* ═══════════ LES RESTES DUS ═══════════ */
 
-export function LesRestesDus({ onRetour, onEncaisser }: { onRetour: () => void; onEncaisser: (rdvId: string, clientId: string) => void }) {
+export function LesRestesDus({ onRetour, onEncaisser, onEncaisserLaPiece }: {
+  onRetour: () => void;
+  onEncaisser: (rdvId: string, clientId: string) => void;
+  /** « Encaisser le reste » d'une facture (V4, M09) : la vente de la Caisse, par `/caisse?facture=`. */
+  onEncaisserLaPiece: (pieceId: string) => void;
+}) {
   const { svcById, f, nomDe, restes } = useLaCaisseDuJour();
   const navigate = useNavigate();
   const [q, setQ] = useState('');
@@ -209,9 +215,12 @@ export function LesRestesDus({ onRetour, onEncaisser }: { onRetour: () => void; 
               {r.genre === 'piece' ? `Reste ${f(r.resteXof)}` : `Jamais encaissé · ${f(r.resteXof)}`}
             </span>
             <div className="trv-stk-actions">
+              {/* « ENCAISSER LE RESTE » (Portes, V4, M09) : la vente de la Caisse,
+                  verrouillée sur la facture ; le versement s'inscrit sur elle. */}
               {r.genre === 'piece'
-                ? <Button size="sm" onClick={() => navigate(`/factures?id=${r.piece.id}`)}>Ouvrir la facture</Button>
+                ? <Button size="sm" variant="copper" onClick={() => onEncaisserLaPiece(r.piece.id)}>Encaisser le reste</Button>
                 : <Button size="sm" variant="copper" disabled={!r.clientId} onClick={() => onEncaisser(r.rdv.id, r.clientId)}>Encaisser {f(r.resteXof)}</Button>}
+              {r.genre === 'piece' && <Button size="sm" variant="ghost" onClick={() => navigate(`/factures?id=${r.piece.id}`)}>La facture</Button>}
               {r.clientId && <Button size="sm" variant="ghost" onClick={() => navigate(`/point?id=${r.clientId}`)}>Le point</Button>}
             </div>
           </div>
@@ -221,7 +230,7 @@ export function LesRestesDus({ onRetour, onEncaisser }: { onRetour: () => void; 
         <div><Button variant="ghost" size="sm" onClick={() => setMontre((n) => n + 60)}>Afficher plus · {liste.length - montre} restants</Button></div>
       )}
       <p className="trv-stk-sous">
-        Un rituel jamais encaissé s’encaisse d’ici. Le reste d’une facture se règle sur la facture. « Le point » ouvre tout ce qu’elle doit, et ses relances.
+        Un rituel jamais encaissé et le reste d’une facture s’encaissent d’ici : le versement s’inscrit sur sa facture, jamais sur une seconde. « Le point » ouvre tout ce qu’elle doit, et ses relances.
       </p>
     </div>
   );

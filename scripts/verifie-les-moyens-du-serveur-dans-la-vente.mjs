@@ -92,7 +92,7 @@ const PANNES = [
   ['la vente neuve ajoute une jumelle', CAISSE, '    setInvoices((prev) => verseSurLaPiece<Invoice>(prev, inv));', '    setInvoices((prev) => [inv, ...prev]);'],
   ['le ticket inegal s emet quand meme', CAISSE, '    if (!verdictServeur.ok) return { ok: false, erreur: verdictServeur.raison };\n', ''],
   ['le ticket ne se verrouille pas au bouton', CAISSE, '    if (verrou || (optionServeur && !mndPay)) return;', '    if (optionServeur && !mndPay) return;'],
-  ['le catalogue ajoute sur un ticket verrouille', CAISSE, '    if (verrou) return;\n    /* SUR UN RITUEL FIGÉ', '    /* SUR UN RITUEL FIGÉ'],
+  ['le catalogue ajoute sur un ticket verrouille', CAISSE, '    if (verrou || resteDePiece) return;\n    /* SUR UN RITUEL FIGÉ', '    if (resteDePiece) return;\n    /* SUR UN RITUEL FIGÉ'],
   ['les tuiles restent libres sur un ticket verrouille', CAISSE, 'occupe={occupe || verrou}', 'occupe={occupe}'],
   ['Rouvrir pendant une demande en vol', CAISSE, '    if (!pieceEmise || demandeEnVol) return;\n    const id = apptToSettle;', '    if (!pieceEmise) return;\n    const id = apptToSettle;'],
   ['la vente quittee garde l identifiant de la piece emise', CAISSE, '    if (pieceEmise) setTicketId(`inv-${uid()}`);\n', ''],

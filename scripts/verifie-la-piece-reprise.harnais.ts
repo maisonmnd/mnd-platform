@@ -434,7 +434,7 @@ dit('ce que la vente ne sait pas encore faire : un rituel offert, un forfait qui
     laFenetreEncore({ forfait: { baseXof: 25000 }, momentEnTrois: { rang: 2 } }, 75000), laFenetreEncore({ forfait: { baseXof: 40000 } }, 40000), laFenetreEncore({}, 40000)]);
 const lecteurs = (reste: number) => ({
   brancheId: 'b', nomDeLaMaison: () => undefined, rdv: () => ({ id: 'rdv-1', clientId: 'c1', branchId: 'b', status: 'honoré' }), cliente: () => undefined, piece: () => undefined,
-  pieceDuRdv: () => ({ id: 'inv-partie', kind: 'facture', branchId: 'b', apptId: 'rdv-1' }), resteDeLaPiece: () => reste, duDuRdv: () => reste,
+  pieceDuRdv: () => ({ id: 'inv-partie', kind: 'facture', branchId: 'b', apptId: 'rdv-1' }), rdvDeLaPiece: () => undefined, resteDeLaPiece: () => reste, duDuRdv: () => reste,
 });
 dit('l adresse : un rituel dont la piece a un reste ouvre sa vente, avec la piece ; reste a zero, le refus d aujourd hui',
   [{ geste: 'vente-du-rdv', rdvId: 'rdv-1', clientId: 'c1', pieceId: 'inv-partie' }, 'refus'],

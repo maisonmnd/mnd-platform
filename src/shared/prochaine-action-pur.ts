@@ -264,5 +264,7 @@ export const VERS = {
       l'écran de départ passe par l'état de la navigation : `{ retour }`. */
   encaisser: (rdvId?: string) => `/caisse${q({ rdv: rdvId })}`,
   encaisserPour: (clientId: string) => `/caisse${q({ client: clientId })}`,
-  encaisserLaPiece: (pieceId: string) => `/caisse${q({ facture: pieceId })}`,
+  /** Le reste d'une pièce (V4, 10 décembre 2026) ; `moyen: 'avoir'` : la
+      tuile Avoir choisie d'office (« Solder par l'avoir », depuis Comptes). */
+  encaisserLaPiece: (pieceId: string, moyen?: 'avoir') => `/caisse${q({ facture: pieceId, moyen })}`,
 } as const;

@@ -25,6 +25,11 @@ const PIECES = [
   { id: 'p-ailleurs', clientId: 'c1', branchId: 'b2', kind: 'facture', number: 'MND-0103', reste: 2000 },
   { id: 'p-devis', clientId: 'c1', branchId: 'b1', kind: 'devis', number: 'MND-D-0001', reste: 9000 },
   { id: 'p-libre', clientId: 'c1', branchId: 'b1', kind: 'facture', reste: 3000 },
+  /* V4 : la pièce d'une formule, la pièce au nom du parent payeur, la pièce d'un rendez-vous annulé. */
+  { id: 'p-formule', clientId: 'c1', branchId: 'b1', kind: 'facture', number: 'MND-0104', reste: 4000, subId: 'sub-1' },
+  { id: 'p-parent', clientId: 'c-parent', forClientId: 'c1', branchId: 'b1', kind: 'facture', number: 'MND-0105', reste: 6000 },
+  { id: 'p-rdv-annule', clientId: 'c1', branchId: 'b1', kind: 'facture', number: 'MND-0106', reste: 7000, rdv: 'r-annule' },
+  { id: 'p-sans-cliente', branchId: 'b1', kind: 'facture', number: 'MND-0107', reste: 1000 },
 ];
 const CLIENTES = [
   { id: 'c1', branchId: 'b1' },
@@ -38,6 +43,7 @@ const L: LecteursDeLAdresse = {
   cliente: (id) => CLIENTES.find((c) => c.id === id),
   piece: (id) => PIECES.find((p) => p.id === id),
   pieceDuRdv: (a) => PIECES.find((p) => p.rdv === a.id),
+  rdvDeLaPiece: (p) => RDVS.find((r) => r.id === PIECES.find((x) => x.id === p.id)?.rdv),
   resteDeLaPiece: (p) => PIECES.find((x) => x.id === p.id)?.reste ?? 0,
   duDuRdv: (a) => (a.id === 'r-offert' ? 0 : 25000),
 };
@@ -57,9 +63,15 @@ dit('un rituel qui a déjà sa pièce, réglée en partie : SA vente, avec sa pi
 dit('un rituel déjà réglé : refusé, sa pièce montrée', ['refus', 'Ce rituel est déjà réglé.', 'p-reglee', false], g({ rdv: 'r-piece-reglee' }));
 dit('un rituel qui ne doit rien : refusé', 'refus', (g({ rdv: 'r-offert' }) as unknown[])[0]);
 
-/* ── La pièce (P7 viendra) ── */
-dit('une facture avec un reste : encore sur la facture, sa pièce montrée', ['refus', 'Le reste de la facture MND-0101 se règle encore sur la facture.', 'p-reste', false], g({ facture: 'p-reste' }));
-dit('une facture sans numéro se dit sans numéro', ['refus', 'Le reste de cette facture se règle encore sur la facture.', 'p-libre', false], g({ facture: 'p-libre' }));
+/* ── La pièce (Portes, V4, 10 décembre 2026 : le reste d'une facture passe par la vente) ── */
+dit('une facture liée à un rendez-vous prend le chemin de la reprise (V3), avec sa pièce', { geste: 'vente-du-rdv', rdvId: 'r-piece-reste', clientId: 'c1', pieceId: 'p-reste' }, g({ facture: 'p-reste' }));
+dit('une facture sans rendez-vous : le reste de la pièce, dans la vente', { geste: 'reste-de-la-piece', pieceId: 'p-libre', clientId: 'c1' }, g({ facture: 'p-libre' }));
+dit('la pièce au nom du parent payeur ouvre la vente de la cliente soignée (forClientId)', { geste: 'reste-de-la-piece', pieceId: 'p-parent', clientId: 'c1' }, g({ facture: 'p-parent' }));
+dit('« Solder par l avoir » : la tuile Avoir d office ; un autre mot ne choisit rien', [{ geste: 'reste-de-la-piece', pieceId: 'p-libre', clientId: 'c1', tuile: 'avoir' }, { geste: 'reste-de-la-piece', pieceId: 'p-libre', clientId: 'c1' }],
+  [g({ facture: 'p-libre', moyen: 'avoir' }), g({ facture: 'p-libre', moyen: 'especes' })]);
+dit('la pièce d une formule est refusée : elle s encaisse depuis la formule (jusqu à V5)', ['refus', 'Cette facture est celle d’une formule : encaissez-la depuis la formule.', 'p-formule', false], g({ facture: 'p-formule' }));
+dit('la pièce d un rendez-vous annulé reste une pièce seule', { geste: 'reste-de-la-piece', pieceId: 'p-rdv-annule', clientId: 'c1' }, g({ facture: 'p-rdv-annule' }));
+dit('une pièce sans cliente est refusée, la pièce montrée', ['refus', 'p-sans-cliente'], ((x) => [x[0], x[2]])(g({ facture: 'p-sans-cliente' }) as unknown[]));
 dit('une facture réglée : refusée', ['refus', 'Cette facture est déjà réglée.', 'p-reglee', false], g({ facture: 'p-reglee' }));
 dit('un devis ne s encaisse pas', ['refus', 'Un devis ne s’encaisse pas : il devient une facture d’abord.', 'p-devis', false], g({ facture: 'p-devis' }));
 dit('une pièce d une autre maison est refusée', ['refus', 'Cette pièce est à MND Calavi : passez sur cette maison pour l’encaisser.', null, false], g({ facture: 'p-ailleurs' }));
@@ -82,8 +94,8 @@ dit('le retour : une adresse du Trône, jamais la Caisse, jamais ailleurs',
   [retourDe({ retour: '/calendrier' }), retourDe({ retour: '/customers?id=c1' }), retourDe({ retour: '/caisse?rdv=x' }), retourDe({ retour: '/caisse' }),
     retourDe({ retour: '//ailleurs.example' }), retourDe({ retour: 'https://ailleurs.example' }), retourDe({ retour: 42 }), retourDe(null)]);
 dit('« Retour » dit où il ramène',
-  ['Retour au Calendrier', 'Retour à sa fiche', 'Retour aux clientes', 'Retour à Aujourd’hui', 'Retour à la facture', 'Retour'],
-  [retourDit('/calendrier'), retourDit('/customers?id=c1'), retourDit('/customers'), retourDit('/'), retourDit('/factures?id=p'), retourDit('/inconnu')]);
+  ['Retour au Calendrier', 'Retour à sa fiche', 'Retour aux clientes', 'Retour à Aujourd’hui', 'Retour à la facture', 'Retour aux comptes', 'Retour'],
+  [retourDit('/calendrier'), retourDit('/customers?id=c1'), retourDit('/customers'), retourDit('/'), retourDit('/factures?id=p'), retourDit('/comptes'), retourDit('/inconnu')]);
 
 console.log(`\n${echecs ? `${echecs} épreuve(s) en échec.` : 'Toutes les épreuves de la règle passent.'}`);
 process.exit(echecs ? 1 : 0);

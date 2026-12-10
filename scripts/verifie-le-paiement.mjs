@@ -133,7 +133,7 @@ const PANNES = [
   ['l onglet ferme garde ses references', CAISSE, "    window.addEventListener('pagehide', quandLaPageSeFerme);\n", ''],
   /* V. Les corrections de checkout */
   ['la piece d un rituel datee du jour de la vente', CAISSE, '      date: rituelChoisi?.date ?? dateVente,\n', '      date: dateVente,\n'],
-  ['la caisse ignore le jour du rituel', CAISSE, 'methode: pay, dateDuRdv: apptToSettle ? carnet.find((a) => a.id === apptToSettle)?.date : undefined, aujourdhui: dateVente,', 'methode: pay, aujourdhui: dateVente,'],
+  ['la caisse ignore le jour du rituel', CAISSE, 'methode: pay, dateDuRdv: apptToSettle ? carnet.find((a) => a.id === apptToSettle)?.date : pieceDuReste?.date, aujourdhui: dateVente,', 'methode: pay, aujourdhui: dateVente,'],
   ['les frais du terminal ne s ecrivent pas', CAISSE, 'const totalFrais = parts.reduce((n, x) => n + (x.fraisCarteXof ?? 0), 0) + fraisDuReste;', 'const totalFrais = 0;'],
   ['le statut sur le net sans les frais', CAISSE, 'const pieceReglee = recuXof + 1 >= invoiceTotal(piece);', 'const pieceReglee = recuXof + 1 >= ticket.netXof;'],
   ['le carnet compte les frais de carte', CAISSE, "|| v.method === 'Avoir' || estVersementDeFraisDeCarte(v)) continue;", "|| v.method === 'Avoir') continue;"],

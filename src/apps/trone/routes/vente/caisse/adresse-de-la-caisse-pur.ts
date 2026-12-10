@@ -8,8 +8,9 @@
    désormais trois adresses :
    - `/caisse?rdv=<id>` : la vente de ce rendez-vous, déjà remplie ;
    - `/caisse?client=<id>` : une vente à son nom ;
-   - `/caisse?facture=<id>` : le reste d'une pièce (P7 ; d'ici là, la pièce
-     se règle sur la pièce, et l'adresse le dit).
+   - `/caisse?facture=<id>` : le reste d'une pièce (Portes, V4, 10 décembre
+     2026) ; `&moyen=avoir` : la tuile Avoir choisie d'office (« Solder par
+     l'avoir », depuis Comptes).
    L'écran de départ passe `{ retour }` dans l'état de la navigation.
 
    CE FICHIER DÉCIDE, SANS MAGASIN NI ÉCRAN : `scripts/verifie-l-adresse-de-la-caisse`
@@ -27,6 +28,13 @@ export type DecisionDeLAdresse =
   | { geste: 'vente-du-rdv'; rdvId: string; clientId: string; pieceId?: string }
   /** Une vente à son nom. */
   | { geste: 'vente-pour'; clientId: string }
+  /** LE RESTE D'UNE PIÈCE SANS RENDEZ-VOUS (Portes, V4, 10 décembre 2026,
+      écran E) : la vente se verrouille sur une ligne « Reste de la facture »
+      et le versement s'inscrit sur CETTE pièce. `clientId` : la cliente
+      ouverte, celle qui est soignée quand la pièce est au nom du parent
+      payeur (`forClientId`), sinon la payeuse. `tuile` : « Solder par
+      l'avoir » (Comptes) ouvre la vente sur la tuile Avoir. */
+  | { geste: 'reste-de-la-piece'; pieceId: string; clientId: string; tuile?: 'avoir' }
   /** Refusé, avec sa phrase. `pieceId` : la pièce à montrer. `attendre` : la
       donnée peut encore arriver par la synchronisation ; l'adresse reste. */
   | { geste: 'refus'; dit: string; pieceId?: string; attendre?: boolean };
@@ -34,8 +42,9 @@ export type DecisionDeLAdresse =
 type RdvLu = { id: string; clientId?: string; branchId?: string; status?: string };
 type ClienteLue = { id: string; branchId?: string; archived?: boolean };
 /** `apptId` : le rendez-vous que la pièce nomme ; `forClientId` : la cliente
-    soignée quand la pièce est au nom du parent payeur (V3). */
-type PieceLue = { id: string; clientId?: string; branchId?: string; kind?: string; number?: string; apptId?: string; forClientId?: string };
+    soignée quand la pièce est au nom du parent payeur (V3) ; `subId` : la
+    pièce d'une formule, qui s'encaisse depuis la formule (jusqu'à V5). */
+type PieceLue = { id: string; clientId?: string; branchId?: string; kind?: string; number?: string; apptId?: string; forClientId?: string; subId?: string };
 
 export type LecteursDeLAdresse = {
   brancheId: string;
@@ -46,6 +55,10 @@ export type LecteursDeLAdresse = {
   piece: (id: string) => PieceLue | undefined;
   /** La pièce qui porte déjà ce rendez-vous (`pieceDuRendezVous`). */
   pieceDuRdv: (a: RdvLu) => PieceLue | undefined;
+  /** Le rendez-vous lié à cette pièce, par l'un des trois liens
+      (`estLieALaPiece` : la pièce le nomme, il nomme la pièce, un versement
+      du carnet la nomme). V4 : une pièce liée prend le chemin de la reprise. */
+  rdvDeLaPiece: (p: PieceLue) => RdvLu | undefined;
   /** Ce qui reste sur une pièce (`invoiceResteXof`). */
   resteDeLaPiece: (p: PieceLue) => number;
   /** Ce qui est dû sur un rendez-vous sans pièce (`apptDueXof`). */
@@ -60,12 +73,13 @@ const autreMaison = (l: LecteursDeLAdresse, b: string | undefined, quoi: string)
 /** CE QUE L'ADRESSE DEMANDE. Le rendez-vous d'abord, puis la pièce, puis la
     cliente : une adresse qui en porte plusieurs suit la plus précise. */
 export function lisLAdresse(
-  a: { rdv?: string | null; client?: string | null; facture?: string | null },
+  a: { rdv?: string | null; client?: string | null; facture?: string | null; moyen?: string | null },
   l: LecteursDeLAdresse,
 ): DecisionDeLAdresse {
   const rdvId = (a.rdv ?? '').trim();
   const pieceId = (a.facture ?? '').trim();
   const clientId = (a.client ?? '').trim();
+  const moyen = (a.moyen ?? '').trim().toLowerCase();
 
   if (rdvId) {
     const r = l.rdv(rdvId);
@@ -91,8 +105,21 @@ export function lisLAdresse(
     if (p.branchId && p.branchId !== l.brancheId) return { geste: 'refus', dit: autreMaison(l, p.branchId, 'Cette pièce') };
     if (p.kind !== 'facture') return { geste: 'refus', dit: 'Un devis ne s’encaisse pas : il devient une facture d’abord.', pieceId: p.id };
     if (Math.round(l.resteDeLaPiece(p)) <= 0) return { geste: 'refus', dit: 'Cette facture est déjà réglée.', pieceId: p.id };
-    /* P7 n'est pas encore là : la vente ne sait pas reprendre une pièce. */
-    return { geste: 'refus', dit: `Le reste de ${p.number ? `la facture ${p.number}` : 'cette facture'} se règle encore sur la facture.`, pieceId: p.id };
+    /* LA PIÈCE D'UNE FORMULE (V4) : ses versements la portent depuis la
+       formule, jamais un reste de plus ; la vente la recevra au lot V5. */
+    if (p.subId) return { geste: 'refus', dit: 'Cette facture est celle d’une formule : encaissez-la depuis la formule.', pieceId: p.id };
+    /* LA PIÈCE D'UN RITUEL (V4) : le chemin de la reprise (V3), par son
+       rendez-vous, pour que le carnet suive comme il suit depuis le comptoir.
+       Un rendez-vous annulé, ou absent de ce poste, laisse la pièce seule. */
+    const r = l.rdvDeLaPiece(p);
+    if (r && r.clientId && r.status !== 'annulé' && (!r.branchId || r.branchId === l.brancheId)) {
+      return { geste: 'vente-du-rdv', rdvId: r.id, clientId: r.clientId, pieceId: p.id };
+    }
+    /* LE RESTE D'UNE PIÈCE SANS RENDEZ-VOUS (V4, écran E) : la vente, au nom
+       de la cliente soignée (la pièce est au nom du parent payeur). */
+    const cliente = (p.forClientId ?? p.clientId ?? '').trim();
+    if (!cliente) return { geste: 'refus', dit: 'Cette facture n’a pas de cliente : ouvrez-la dans Factures pour la lui donner, puis encaissez.', pieceId: p.id };
+    return { geste: 'reste-de-la-piece', pieceId: p.id, clientId: cliente, ...(moyen === 'avoir' ? { tuile: 'avoir' as const } : {}) };
   }
 
   if (clientId) {
@@ -148,6 +175,8 @@ export function retourDit(chemin: string): string {
     '/customers': 'à sa fiche', '/factures': 'à la facture', '/tpe-de-poche': 'au TPE de poche',
     '/demandes': 'à la demande', '/conversations': 'à la conversation', '/tableau-de-bord': 'au Tableau de bord',
     '/la-journee': 'à La journée', '/point': 'au point',
+    /* « Solder par l'avoir » part de Comptes (V4). */
+    '/comptes': 'aux comptes',
   };
   const ou = OU[p];
   if (!ou) return 'Retour';

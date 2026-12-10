@@ -8,7 +8,7 @@ import { useEffect, useMemo, useRef, useState, type CSSProperties, type ReactNod
 import { OptionsPrestations, PageHead } from '../_ui';
 import { Button, Select, demande } from '../../../../ds/components';
 import { useBranch } from '../../../../shared/branches';
-import { fmtMoney, rateToXof } from '../../../../shared/currency';
+import { fmtMoney } from '../../../../shared/currency';
 import { maisonNom, maisonRaisonAu, signeLeMessage, DEVISE_COMPLETE } from '../../../../shared/identite';
 import { useServices } from '../../../../shared/catalog';
 import { useClients, useFamilies } from '../../../../shared/clients';
@@ -54,18 +54,16 @@ import { ditLaPiecePartie } from '../../../../shared/une-piece-un-message-pur';
 import { saitRegler, saitReglerLeFoyer, versionDuReglement } from '../../../../shared/regler-la-seance-serveur';
 import { appelDe } from '../../../../shared/civilite';
 import { aligneLeRituel, corrigeLeVersement, estLieALaPiece, sansTiroir, type CorrectionDeVersement } from '../../../../shared/caisse-du-versement';
-import { soldeDeLaPiece, caisseManquante } from './encaissement-pur';
-import { familleDeTrace, traceAEcrire, traceDite, traceSuffit, type TraceDuMoyen } from '../../../../shared/trace-du-moyen-pur';
-import { avecLesMoyensDeLaMaison, caisseProposee, deviseDuMoyen, poseLaCaisse } from '../../../../shared/caisses-des-caissiers-pur';
+import { traceDite } from '../../../../shared/trace-du-moyen-pur';
+import { avecLesMoyensDeLaMaison, caisseProposee, poseLaCaisse } from '../../../../shared/caisses-des-caissiers-pur';
 import { caissesPourCorriger } from '../../../../shared/tri-des-caisses-pur';
-import { ChampsDeLaTrace, VoirLaPhoto } from './TraceDuMoyen';
+import { VoirLaPhoto } from './TraceDuMoyen';
 import { demandesStore } from '../../../../shared/demandes';
 import { useVisiosDeLaRemise } from '../../../../shared/devis-remis';
 import { jourDeLInstant } from '../../../../shared/devis-remis-pur';
 import { useDossiers } from '../../prochaine-action/useDossiers';
 import { useDeclareLeContexte } from '../../prochaine-action/contexte-de-l-ecran';
 import { VERS } from '../../../../shared/prochaine-action-pur';
-import { moyenHabituel } from './caisse-fluide-pur';
 import { useEnvoiDeLaPiece } from './envoi-de-la-piece';
 import { envoieLeRecu, MODELE_RECU } from '../../../../shared/recu-whatsapp';
 import { decisionDEnvoi, enRouteAilleurs, pieceDejaPartie } from '../../../../shared/une-piece-un-message-pur';
@@ -76,7 +74,7 @@ import {
   groupesDesFactures, jourDuReglement, moisDesFactures, nomDePassage, quoiDeLaPiece, resteAMettreAuCoffre, type EtatDeLaPiece, type RangDuDevis,
 } from '../../../../shared/factures-de-la-maison-pur';
 import {
-  aTraiter, chiffresDeLaPeriode, confirmeLeSignale, dansLaPeriode, echeanceDeLaFacture, echeanceDite, encaisseUnePartie, groupesATraiter,
+  aTraiter, chiffresDeLaPeriode, confirmeLeSignale, dansLaPeriode, echeanceDeLaFacture, echeanceDite, groupesATraiter,
   historiqueDeLaPiece, periodeDeLaCle, periodesOffertes, projetDit, recapDeLaFacture, refuseLeSignale, resteAuJour, signaleUnPaiement, signalesEnAttente,
   versementsDeLaPeriode, type LigneATraiter,
 } from '../../../../shared/facturation-pur';
@@ -336,26 +334,10 @@ export default function Factures() {
     openEdit(doc);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [params, invoices]);
-  /* LE MOYEN PROPOSÉ EST LE SIEN — 2 décembre 2026 (choix « défauts »). Il
-     valait toujours « MTN MoMo » : une cliente qui paie en espèces depuis
-     un an se voyait proposer le MoMo à chaque solde. Il se repose à chaque
-     pièce ouverte, sur son moyen habituel (la règle de la Caisse,
-     `moyenHabituel`), sinon les espèces. */
-  const [payChoice, setPayChoice] = useState<PaymentMethod>('Espèces');
-  /* La trace d'un chèque ou d'une carte marqués payés ici (18 octobre 2026). */
-  const [traceSolde, setTraceSolde] = useState<TraceDuMoyen>({});
-  const famSolde = familleDeTrace(payChoice);
-  /* ZELLE, INTERAC, REVOLUT, PAYPAL — 21 octobre 2026 : le moyen impose sa
-     devise ; le reste dû s'y convertit au taux du jour (à corriger), le
-     versement garde les deux (`fx`), et sa caisse est celle de cette devise. */
-  const deviseSolde = deviseDuMoyen(payChoice);
-  const [tauxSolde, setTauxSolde] = useState('');
-  /* La caisse du « Marquer payée » : jamais la première de la liste, on la dit. */
-  const [payCaisse, setPayCaisse] = useState('');
-  /* Elle se redit à chaque pièce (10 octobre 2026, revue) : gardée d'une
-     pièce à l'autre, elle créditait en silence le tiroir choisi pour la
-     précédente. */
-  useEffect(() => { setPayCaisse(''); }, [selectedId]);
+  /* LE MOYEN, LA TRACE, LA DEVISE ET LA CAISSE DU SOLDE ont quitté cet écran
+     le 10 décembre 2026 (les Portes du paiement, V4) : « Encaisser le reste »
+     ouvre la vente de la Caisse, qui porte tout cela dans son bloc « Le
+     paiement » (le moyen habituel de la cliente compris). */
   const [freeLabel, setFreeLabel] = useState('');
   const [freeAmount, setFreeAmount] = useState('');
   const [editing, setEditing] = useState<EditState | null>(null);
@@ -437,7 +419,6 @@ export default function Factures() {
      sous les yeux, c'est lui que la Maison relit. */
   const [vue, setVue] = useState<'liste' | 'plus'>('liste');
   const [voirLePapier, setVoirLePapier] = useState(false);
-  const [encaisserOuvert, setEncaisserOuvert] = useState(false);
   const [assistantOuvert, setAssistantOuvert] = useState(false);
   const [moisVu, setMoisVu] = useState('');
   /* LA PÉRIODE ET LES TROIS CHIFFRES (F02) : ce mois d'abord ; un chiffre
@@ -448,15 +429,10 @@ export default function Factures() {
   const [tri, setTri] = useState<'tous' | 'a-regler' | 'a-verifier' | 'reglees' | 'brouillons'>('tous');
   const [moyenFiltre, setMoyenFiltre] = useState('tous');
   const [creerOuvert, setCreerOuvert] = useState(false);
-  /* ENCAISSER UNE PARTIE (F11) : le montant reçu, proposé au reste. */
-  const [montantEncaisse, setMontantEncaisse] = useState('');
   /* SIGNALER UN PAIEMENT (F05) : « elle dit avoir envoyé … ». */
   const [signalement, setSignalement] = useState<{ montant: string; moyen: PaymentMethod; reference: string; jour: string } | null>(null);
   useEffect(() => {
     setVoirLePapier(false);
-    setTraceSolde({}); setTauxSolde('');
-    const tete = selected?.clientId ?? '';
-    setPayChoice(moyenHabituel(invoicesStore.get(), tete, methods) ?? 'Espèces');
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [selectedId]);
   /* Une pièce ouverte (`?id=`, la recherche globale, un devis converti en
@@ -539,19 +515,6 @@ export default function Factures() {
   };
   const [caisses, setCaisses] = useCashboxes();
   const boxesBranche = caisses.filter((c) => c.branchId === branch.id);
-  /* ══ LA CAISSE DU PAIEMENT, CHOISIE D'OFFICE — 21 octobre 2026 ══════
-     « Quand je choisis un paiement que sa caisse soit automatiquement
-     sélectionnée » (Yéman) : la même règle qu'au rendez-vous et à la Caisse
-     (`caisseProposee`). La direction seule en choisit une autre. */
-  const proposeeSolde = caisseProposee({
-    methode: payChoice, aujourdhui: jourLocalIso(), boxes: caissesPourLaDate(boxesBranche, jourLocalIso()), toutes: boxesBranche, branchId: branch.id,
-  });
-  const tauxSoldeNum = Math.max(0, Number(tauxSolde) || (deviseSolde ? rateToXof(deviseSolde) : 0) || 0);
-  const resteSolde = selected ? invoiceResteXof(selected) : 0;
-  const fxSolde = deviseSolde && tauxSoldeNum > 0 && resteSolde > 0
-    ? { code: deviseSolde, rate: tauxSoldeNum, amount: Math.round((resteSolde / tauxSoldeNum) * 100) / 100 }
-    : undefined;
-  const caisseDuSolde = (estDirection && payCaisse) || proposeeSolde.caisse || payCaisse;
   /* ── DEMANDER QU'ON S'EN OCCUPE — 18 août 2026 ──────────────────
      La porte qui compte le plus, et celle qu'on oublie de construire : on ne
      pense pas « j'ouvre le fil », on est DEVANT une facture et l'on veut que
@@ -1828,17 +1791,19 @@ export default function Factures() {
 
   /* Ouvrir une pièce, revenir à la liste. Le message de la pièce d'avant ne
      la suit plus (choix « défauts ») : il s'efface à chaque pièce ouverte. */
+  /* `encaisser` (une ligne « À régler ») : l'encart ne s'ouvre plus d'ici
+     (V4, 10 décembre 2026) ; la pièce s'ouvre, « Encaisser le reste » y mène
+     à la vente de la Caisse. Le drapeau reste pour les appelants. */
   const ouvreLaPiece = (d: Invoice, encaisser = false) => {
     setWaHint(null);
     setEditing(null);
     setVoirLaVersionPartie(false);
-    setEncaisserOuvert(encaisser);
+    void encaisser;
     setSelectedId(d.id);
   };
   const revenir = () => {
     setWaHint(null);
     setEditing(null);
-    setEncaisserOuvert(false);
     setSelectedId(null);
     const reste = adresseVivante();
     if (reste.has('id') || reste.has('modifier')) {
@@ -1848,67 +1813,17 @@ export default function Factures() {
   };
   const leverLeFiltre = () => { const reste = adresseVivante(); reste.delete('filtre'); setParams(reste, { replace: true }); };
 
-  /* ══ « ENCAISSER LE RESTE » — 2 décembre 2026 (choix « payee ») ══════════
-     Un seul chemin pour « payée » : un vrai versement, son moyen, sa caisse
-     (celle du moyen, la règle du 21 octobre), la date du jour. C'est le geste
-     de l'ancien « Marquer payée » (`soldeDeLaPiece`), inchangé. Quand la
-     vente de la Caisse saura recevoir une facture (« Les portes du
-     paiement », P7, `/caisse?facture=`), c'est ici, et ici seulement, que le
-     bouton l'ouvrira. */
-  const ouvreLEncaissement = () => { setMontantEncaisse(''); setEncaisserOuvert((o) => !o); };
-  /** Le montant que l'encart encaisse : celui tapé, borné au reste ; le reste entier sinon (F11). */
-  const montantAEncaisser = (reste: number): number => {
-    const n = Math.round(Number(montantEncaisse.replace(/[^\d]/g, '')) || 0);
-    return n > 0 ? Math.min(n, reste) : reste;
-  };
-  /* `selected` : la pièce ouverte, la seule qu'on encaisse d'ici. */
-  const encaisseLeReste = (selected: Invoice) => {
-    const reste = invoiceResteXof(selected);
-    if (!(reste > 0)) return;
-    const trace = famSolde ? traceAEcrire(famSolde, traceSolde) : undefined;
-    /* La caisse du paiement naît au premier argent qui y entre. */
-    if (proposeeSolde.aCreer && caisseDuSolde === proposeeSolde.caisse) setCaisses((prev) => poseLaCaisse(prev, proposeeSolde.aCreer!));
-    const qui = quiEncaisse();
-    const montant = montantAEncaisser(reste);
-    const versement = {
-      id: `ip-${uid()}`,
-      jour: jourLocalIso(),
-      moyen: payChoice,
-      caisse: caisseDuSolde || undefined,
-      time: new Date().toTimeString().slice(0, 5),
-      ...(qui ? { encaissePar: qui } : {}),
-      ...(trace ? { trace } : {}),
-      ...(fxSolde ? { fx: fxSolde } : {}),
-    };
-    if (montant >= reste) {
-      /* TOUT LE RESTE : le geste d'avant, tel quel (`soldeDeLaPiece`). */
-      patchSelected(soldeDeLaPiece(selected, {
-        id: `ip-${uid()}`,
-        jour: jourLocalIso(),
-        moyen: payChoice,
-        caisse: caisseDuSolde || undefined,
-        time: versement.time,
-        ...(qui ? { encaissePar: qui } : {}),
-        ...(trace ? { trace } : {}),
-        ...(fxSolde ? { fx: fxSolde } : {}),
-      }));
-    } else {
-      /* UNE PARTIE (F11) : un versement du montant reçu, la pièce garde son reste. */
-      const patch = encaisseUnePartie(selected, { ...versement, amountXof: montant });
-      if (!patch) return;
-      patchSelected(patch);
-    }
-    setTraceSolde({});
-    setEncaisserOuvert(false);
-    setMontantEncaisse('');
-    const resteApres = reste - montant;
-    setWaHint(resteApres > 0
-      ? `Encaissé : ${argent(montant)} en ${payChoice}${caisseDuSolde && caisseDuSolde !== payChoice ? `, caisse ${caisseDuSolde}` : ''}. Reste ${argent(resteApres)}.`
-      : `Encaissé : ${argent(reste)} en ${payChoice}${caisseDuSolde && caisseDuSolde !== payChoice ? `, caisse ${caisseDuSolde}` : ''}. La facture est soldée.`);
-    /* Le reçu suit la règle de la Caisse : l'argent d'aujourd'hui, pour un
-       rituel d'aujourd'hui, jamais une facture déjà partie. */
-    if (resteApres <= 0) void envoiDeLaPiece.apresReglement(selected.id, reste, jourLocalIso(), jourDuPassage(selected));
-  };
+  /* ══ « ENCAISSER LE RESTE » OUVRE LA VENTE DE LA CAISSE — 10 décembre 2026 ══
+     (les Portes du paiement, V4, M09, écran E). Du 2 au 10 décembre, le bouton
+     ouvrait ici un encart (le moyen, la caisse, la trace, le montant reçu) qui
+     écrivait par soldeDeLaPiece ou encaisseUnePartie : un second comptoir, à
+     côté de la vente. Il ouvre désormais LA vente de la Caisse sur cette pièce
+     (/caisse?facture=<id>), verrouillée sur une ligne « Reste de la facture »,
+     avec le bloc « Le paiement » entier (parts, avoir, chèque, carte, « Elle
+     l a déjà envoyé », une partie du reste) ; c est la vente qui écrit le
+     versement sur la pièce (verseSurLaPiece), et « Retour à la facture »
+     ramène ici. « Solder · rien à encaisser » (une pièce à zéro) reste tel quel. */
+  const ouvreLEncaissement = (d: Invoice) => navigate(VERS.encaisserLaPiece(d.id), { state: { retour: `/factures?id=${d.id}` } });
 
   /* ══ LES PAIEMENTS SIGNALÉS (F05) ═════════════════════════════════════════
      Signalé : « elle dit avoir envoyé », par la Maison ici, ou par elle
@@ -1954,66 +1869,6 @@ export default function Factures() {
     setSignalement(null);
     setWaHint(`Signalé : ${argent(Math.min(montant, invoiceResteXof(d)))} par ${signalement.moyen}, à vérifier. Le reste ne bouge qu’à la confirmation.`);
   };
-  const encartDEncaissement = (d: Invoice, reste: number) => (
-    <div className="trv-ach-encart trv-fac-encart">
-      <span className="trv-ach-etiquette">Le paiement</span>
-      <div className="trv-ach-rang">
-        <Select aria-label="Le moyen" value={payChoice} onChange={(e) => {
-          /* Un autre paiement, une autre caisse : celle de son nom. */
-          setPayChoice(e.target.value as PaymentMethod); setTraceSolde({}); setPayCaisse(''); setTauxSolde('');
-        }} style={{ flex: '1 1 180px', fontSize: 13 }}>
-          {avecLesMoyensDeLaMaison(methods, payChoice).map((p) => (
-            <option key={p} value={p}>{p}</option>
-          ))}
-        </Select>
-        {estDirection && boxesBranche.length > 0 ? (
-          <Select aria-label="Caisse créditée" value={caisseDuSolde} onChange={(e) => setPayCaisse(e.target.value)} style={{ flex: '1 1 180px', fontSize: 13 }}>
-            <option value="">Caisse…</option>
-            {caissesPourLaDate(boxesBranche, jourLocalIso(), caisseDuSolde).filter((c) => (c.currency || currency) === (deviseSolde ?? currency) || c.name === caisseDuSolde).map((c) => (
-              <option key={c.id} value={c.name}>{c.name}</option>
-            ))}
-            {proposeeSolde.aCreer && !boxesBranche.some((c) => c.name === caisseDuSolde) && <option value={caisseDuSolde}>{caisseDuSolde}</option>}
-          </Select>
-        ) : null}
-      </div>
-      {!estDirection && caisseDuSolde && (
-        <p className="trv-stk-sous" title={proposeeSolde.pourquoi}>Caisse : <b style={{ fontWeight: 500, color: 'var(--color-indigo)' }}>{caisseDuSolde}</b>, celle de ce moyen.</p>
-      )}
-      {famSolde && (
-        <ChampsDeLaTrace famille={famSolde} valeur={traceSolde} onChange={setTraceSolde} branchId={d.branchId} />
-      )}
-      {deviseSolde && (
-        <div style={{ fontFamily: 'var(--font-sans)', fontSize: 12.5, color: 'var(--ink-soft)' }}>
-          1 {deviseSolde} = {tauxSoldeNum > 0 ? `${tauxSoldeNum} ${currency}` : '…'} ·{' '}
-          <input className="mnd-input" type="number" min={0} step="any" value={tauxSolde || (tauxSoldeNum ? String(tauxSoldeNum) : '')} onChange={(e) => setTauxSolde(e.target.value)} style={{ width: 90, textAlign: 'right' }} aria-label={`Taux : 1 ${deviseSolde} en ${currency}`} />
-          {' '}Reçu : <b style={{ color: 'var(--color-indigo)' }}>{fxSolde ? `${fxSolde.amount.toLocaleString('fr-FR', { maximumFractionDigits: 2 })} ${deviseSolde}` : '…'}</b>
-        </div>
-      )}
-      {/* UNE PARTIE OU TOUT (F11) : le montant reçu, proposé au reste. */}
-      <label className="trv-ach-rang" style={{ gap: 8 }}>
-        <span className="trv-stk-sous">Montant reçu</span>
-        <input
-          className="mnd-input"
-          inputMode="numeric"
-          aria-label="Montant reçu"
-          placeholder={String(reste)}
-          value={montantEncaisse}
-          onChange={(e) => setMontantEncaisse(e.target.value.replace(/[^\d]/g, ''))}
-          style={{ width: 120, textAlign: 'right', padding: '6px 10px', fontSize: 13 }}
-        />
-        <span className="trv-stk-sous">sur {argent(reste)}{montantAEncaisser(reste) < reste ? ` · restera ${argent(reste - montantAEncaisser(reste))}` : ''}</span>
-      </label>
-      <Button
-        variant="copper"
-        disabled={caisseManquante(caisseDuSolde, boxesBranche.length) || (!!famSolde && !traceSuffit(famSolde, traceSolde)) || (!!deviseSolde && !fxSolde)}
-        title={caisseManquante(caisseDuSolde, boxesBranche.length) ? 'Choisissez la caisse qui reçoit l’argent' : undefined}
-        onClick={() => encaisseLeReste(d)}
-      >
-        Encaisser {argent(montantAEncaisser(reste))}
-      </Button>
-    </div>
-  );
-
   /* ══ UN SEUL LIEN POUR RÉGLER — 2 décembre 2026 (choix « lien ») ═════════
      Cinq boutons pour le même geste deviennent un. Il pose ce que la Maison
      posait déjà : la page « Régler » de sa séance quand la facture tient à son
@@ -2620,7 +2475,7 @@ export default function Factures() {
             ))}
             {reste > 0 && (
               <div className="trv-ach-rang">
-                <Button variant={encaisserOuvert ? 'ghost' : 'copper'} size="sm" aria-expanded={encaisserOuvert} onClick={ouvreLEncaissement}>Encaisser le reste</Button>
+                <Button variant="copper" size="sm" onClick={() => ouvreLEncaissement(d)}>Encaisser le reste</Button>
                 {lien && <Button variant="ghost" size="sm" onClick={lien}>Envoyer un lien pour régler</Button>}
                 <button type="button" className="trv-ach-lien" aria-expanded={!!signalement} onClick={() => setSignalement((s) => (s ? null : { montant: String(reste), moyen: 'MTN MoMo', reference: '', jour: jourLocalIso() }))}>Elle dit avoir payé</button>
               </div>
@@ -2648,7 +2503,6 @@ export default function Factures() {
             {total <= 0 && d.status !== 'payée' && (
               <Button variant="copper" size="sm" onClick={() => patchSelected({ status: 'payée', payment: undefined })}>Solder · rien à encaisser</Button>
             )}
-            {encaisserOuvert && reste > 0 && encartDEncaissement(d, reste)}
             {/* LES RELANCES (18 octobre 2026) : où elles en sont, et la pause. */}
             {reste > 0 && <BlocRelances facture={selected} qui={monNomFil} pose={patchSelected} />}
           </section>

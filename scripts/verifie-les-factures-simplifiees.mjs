@@ -69,8 +69,11 @@ const BRANCHEMENTS = [
     const c = sansCommentaires(l(FACTURES));
     return !c.includes('Marquer payée') && c.includes("const ETATS_DE_LA_FACTURE_A_LA_MAIN: Invoice['status'][] = ['brouillon', 'envoyée'];")
       && c.includes("const l = kind === 'devis' ? ETATS_DU_DEVIS : ETATS_DE_LA_FACTURE_A_LA_MAIN;")
-      && /patchSelected\(soldeDeLaPiece\(selected, \{/.test(corps(c, 'const encaisseLeReste = ', 'const confirmeUnSignale = '))
-      && c.includes('onClick={() => encaisseLeReste(d)}');
+      /* Depuis les Portes du paiement, V4 (10 décembre 2026) : la vente de la
+         Caisse écrit le versement (soldeDeLaPiece / verseSurLaPiece), ouverte
+         d'ici sur la pièce ; l'encart de Factures n'existe plus. */
+      && c.includes('const ouvreLEncaissement = (d: Invoice) => navigate(VERS.encaisserLaPiece(d.id), { state: { retour: `/factures?id=${d.id}` } });')
+      && c.includes('onClick={() => ouvreLEncaissement(d)}>Encaisser le reste</Button>') && !c.includes('encartDEncaissement');
   }],
   ['un seul lien pour regler ; plus de lien a montant libre ; FedaPay sous « Plus »', (l) => {
     const c = sansCommentaires(l(FACTURES));
@@ -86,14 +89,16 @@ const BRANCHEMENTS = [
       && /noteLaPiecePartie\(d\.id, \{ partieLe: r\.quand \?\? new Date\(\)\.toISOString\(\), modele: MODELE_RECU,/.test(c)
       && c.includes('onClick={() => void envoieLaFacture(d)}');
   }],
-  ['les trois defauts : le message ne suit plus, le coffre ne prend pas deux fois, le moyen est le sien', (l) => {
+  /* Le troisième défaut (« le moyen est le sien ») vit depuis le 10 décembre
+     2026 (Portes, V4) dans la vente de la Caisse (`moyenHabituel`), où
+     « Encaisser le reste » mène : Factures n'a plus de moyen à proposer. */
+  ['les deux defauts qui restent ici : le message ne suit plus, le coffre ne prend pas deux fois ; le moyen a quitte Factures', (l) => {
     const c = sansCommentaires(l(FACTURES));
     const ouvre = corps(c, 'const ouvreLaPiece = ', 'const revenir = ');
     const verse = corps(c, 'const verserAuCoffre = ', 'coffreStore.set(');
     return ouvre.includes('setWaHint(null);')
       && verse.includes('if (!auCoffre || depotEnCours.current) return;') && verse.includes('dejaAuCoffre(coffreStore.get(), branch.id, auCoffre.number)')
-      && c.includes("const [payChoice, setPayChoice] = useState<PaymentMethod>('Espèces');")
-      && c.includes("setPayChoice(moyenHabituel(invoicesStore.get(), tete, methods) ?? 'Espèces');");
+      && !c.includes('payChoice') && !c.includes('moyenHabituel(');
   }],
   ['Conformite et Rassembler : la direction seule', (l) => {
     const c = sansCommentaires(l(FACTURES));
@@ -141,10 +146,10 @@ const PANNES = [
   ['le coffre compte un retrait comme un depot', PUR, " && m.kind === 'depot' && !m.flechage", ' && !m.flechage'],
   ['le coffre compte une autre facture', PUR, " && (m.note ?? '').trim() === note)", " && (m.note ?? '').includes(note))"],
   ['« Payee » revient dans le menu de l editeur', FACTURES, "const l = kind === 'devis' ? ETATS_DU_DEVIS : ETATS_DE_LA_FACTURE_A_LA_MAIN;", "const l = kind === 'devis' ? ETATS_DU_DEVIS : ETATS_DE_LA_FACTURE;"],
-  ['Encaisser le reste n ecrit plus de versement', FACTURES, '      patchSelected(soldeDeLaPiece(selected, {', '      patchSelected({ status: \'payée\' }); void (soldeDeLaPiece(selected, {'],
+  ['Encaisser le reste marque payee sans passer par la vente', FACTURES, 'onClick={() => ouvreLEncaissement(d)}>Encaisser le reste</Button>', "onClick={() => patchSelected({ status: 'payée' })}>Encaisser le reste</Button>"],
   ['le message de la piece d avant la suit', FACTURES, '  const ouvreLaPiece = (d: Invoice, encaisser = false) => {\n    setWaHint(null);\n', '  const ouvreLaPiece = (d: Invoice, encaisser = false) => {\n'],
   ['le coffre reprend deux fois', FACTURES, '    if (!auCoffre || depotEnCours.current) return;', '    if (!auCoffre) return;'],
-  ['MTN MoMo redevient le moyen propose', FACTURES, "const [payChoice, setPayChoice] = useState<PaymentMethod>('Espèces');", "const [payChoice, setPayChoice] = useState<PaymentMethod>('MTN MoMo');"],
+  ['Encaisser le reste oublie le retour vers la facture', FACTURES, 'navigate(VERS.encaisserLaPiece(d.id), { state: { retour: `/factures?id=${d.id}` } });', 'navigate(VERS.encaisserLaPiece(d.id));'],
   ['la Conformite s ouvre a toute l equipe', FACTURES, '  const ouvrirLaConformite = () => {\n    if (!estDirection) return;\n', '  const ouvrirLaConformite = () => {\n'],
   ['WhatsApp retelecharge le PDF a joindre a la main', FACTURES, 'onClick={() => void envoieLaFacture(d)}', "onClick={() => void sendWhatsApp('trone')}"],
   ['un second bouton par ligne revient', FACTURES, "<Button size=\"sm\" variant={e.plein ? 'copper' : 'ghost'} onClick={() => ouvreLaPiece(d, e.rang === 'a-regler')}>{e.bouton}</Button>", "<Button size=\"sm\" variant={e.plein ? 'copper' : 'ghost'} onClick={() => ouvreLaPiece(d, e.rang === 'a-regler')}>{e.bouton}</Button><Button size=\"sm\" onClick={() => openEdit(d)}>Modifier</Button>"],

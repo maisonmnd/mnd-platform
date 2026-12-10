@@ -48,7 +48,7 @@ import { normName } from '../../../../shared/text';
 import { leTicket, versementsDuTicket, ceQueLeRendezVousRecoit, lArgentDejaRecu, remiseDeLaLigneDuTicket, remiseDeLaLigneTenue, PALIER_DU_CODE_XOF, libelleDuCode, repriseDeLaPiece, verseSurLaPiece, separeLaGamme, lArgentAMonterSurLaPiece, leCarnetDeLaReprise, laGammeEnArgent, ceQueDemandeLaReprise, laPieceAChange, horsGammeSurLaReprise, RAISON_DE_LA_GAMME_SEULE } from './encaissement-pur';
 import { acompteDejaSurLaPiece, lignesDuRituel, remiseDuRituelSurLaPiece } from './caisse/lignes-du-rituel-pur';
 import { AccordAuComptoir, cheminDeLAvisDeLaPremiereVenue } from './apres-l-encaissement';
-import { argentHorsDuCarnet, inscritAuCarnet } from '../../../../shared/caisse-du-versement';
+import { argentHorsDuCarnet, estLieALaPiece, inscritAuCarnet } from '../../../../shared/caisse-du-versement';
 import { detailDuForfait } from '../../../../shared/kids';
 import { ditLaPart, forfaitDuTiers, lisLePlan, motDeLEtat, rdvsDuPlan } from '../../../../shared/le-moment-en-trois-pur';
 import { pourboireDejaRecu } from '../../../../shared/pourboire-du-rituel';
@@ -90,7 +90,7 @@ import { laFenetreEncore, lisLAdresse, retourDe, retourDit, type DecisionDeLAdre
 import { pieceDuRendezVous } from './journee-de-caisse-pur';
 import { invoiceResteXof } from '../../../../shared/finance-pur';
 import { ceQueVoitLaGarde, ditLaVente, ditLeDoubleReglement, jugeLaVente, laVenteEstFermee, lesVersementsVus, LIBRE, type VerdictDeLaVente } from '../../../../shared/deja-reglee-pur';
-import { relisLaVente } from '../../../../shared/deja-reglee';
+import { relisLaPieceSeule, relisLaVente } from '../../../../shared/deja-reglee';
 /* LES MOYENS DU SERVEUR DANS LA VENTE (les Portes du paiement, V2, 9 décembre 2026). */
 import {
   ditLArgentInattendu, ditLeLienRegler, ditLeVerrou, jugeLArgentArrive, libelleDuBoutonMtn, numeroDuLienRegler, peutDemanderAuServeur, pieceARegler, pieceJumelleAuServeur,
@@ -135,19 +135,21 @@ const todayIso = () => {
     désormais visibles ENSEMBLE : presque un ticket sur deux porte une remise,
     elle se voit sans rien déplier. Le bloc garde son titre et son état ; son
     résumé et sa bascule ne servent plus (les appelants les passent encore). */
-function TempsDeLaCaisse({ titre, etat, fait, ancre, verrou, children }: {
+function TempsDeLaCaisse({ titre, etat, fait, ancre, verrou, verrouDit, children }: {
   titre: string; resume: string; etat: string; fait: boolean; ouvert: boolean; onBascule: () => void;
   /** Le bloc où « Suivant » mène (3 décembre 2026). */
   ancre?: string;
   /** LE TICKET VERROUILLÉ (V2) : sa pièce est émise pour le serveur, le bloc ne se touche plus. */
   verrou?: boolean;
+  /** Ce que dit le verrou, quand ce n'est pas le serveur qui le tient (V4 : « la facture »). */
+  verrouDit?: string;
   children: React.ReactNode;
 }) {
   return (
     <section className={`trv-stk-bloc trv-vente__bloc ${verrou ? 'is-verrou' : ''}`} id={ancre} aria-disabled={verrou || undefined}>
       <div className="trv-vente__titre">
         <span className="trv-stk-bloc__t">{titre}</span>
-        <span className={`trv-etape__etat ${fait ? 'is-ok' : ''}`}>{verrou ? 'verrouillé' : etat}</span>
+        <span className={`trv-etape__etat ${fait ? 'is-ok' : ''}`}>{verrou ? (verrouDit ?? 'verrouillé') : etat}</span>
       </div>
       {/* LE VERROU TIENT AU CLAVIER AUSSI (contre-relecture V2, constat 7) : un
           fieldset désactivé éteint chaque saisie et chaque bouton du bloc,
@@ -263,6 +265,13 @@ export default function Caisse() {
   const carnet = useBranchAppointments();
   const svcById = useServicesById();
   const [apptToSettle, setApptToSettle] = useState('');
+  /* LE RESTE D'UNE FACTURE SANS RENDEZ-VOUS (Portes, V4, 10 décembre 2026) :
+     la pièce que la vente tient (`/caisse?facture=`), lue vivante dans le
+     registre ; la règle de l'écran plus bas (`resteDePiece`). */
+  const [resteDePieceId, setResteDePieceId] = useState('');
+  /* « Solder par l'avoir » : la tuile Avoir choisie d'office, une fois. */
+  const [avoirDOffice, setAvoirDOffice] = useState(false);
+  const pieceDuReste = useMemo(() => (resteDePieceId ? invoices.find((i) => i.id === resteDePieceId) : undefined), [resteDePieceId, invoices]);
   /* ── LE RITUEL CHOISI ENTRE AU TICKET — 31 août 2026 ─────────────
      « Je dois avoir son soin du 18/06 à 20 000 F et le produit à 25 000 F. Le
      total doit comptabiliser 45 000 F mais je ne vois que le produit » (Yéman).
@@ -563,7 +572,8 @@ export default function Caisse() {
   const proposeePos = caisseProposee({
     /* Le jour du rituel compte (une année antérieure : les années passées),
        comme dans la fenêtre (revue du lot, 1.1). */
-    methode: pay, dateDuRdv: apptToSettle ? carnet.find((a) => a.id === apptToSettle)?.date : undefined, aujourdhui: dateVente, boxes: eligibleBoxes, toutes: branchCashboxes, branchId: branch.id, staffId: maFiche?.id, enDevise: fxOnEff,
+    /* Le reste d'une facture (V4) : le jour de la pièce compte de même. */
+    methode: pay, dateDuRdv: apptToSettle ? carnet.find((a) => a.id === apptToSettle)?.date : pieceDuReste?.date, aujourdhui: dateVente, boxes: eligibleBoxes, toutes: branchCashboxes, branchId: branch.id, staffId: maFiche?.id, enDevise: fxOnEff,
   });
   const [caisseTouchee, setCaisseTouchee] = useState(false);
   useEffect(() => { setCaisseTouchee(false); }, [pay]);
@@ -695,8 +705,9 @@ export default function Caisse() {
     setCollapsed((prev) => { const n = new Set(prev); if (n.has(key)) n.delete(key); else n.add(key); return n; });
 
   const add = (key: string) => {
-    /* LE TICKET VERROUILLÉ (V2) : sa pièce est émise pour le serveur. */
-    if (verrou) return;
+    /* LE TICKET VERROUILLÉ (V2) : sa pièce est émise pour le serveur. LE RESTE
+       D'UNE FACTURE (V4) : une seule ligne, la facture ; rien ne s'y ajoute. */
+    if (verrou || resteDePiece) return;
     /* SUR UN RITUEL FIGÉ, LA GAMME SEULE (relecture du 3 décembre 2026, V3) :
        ses prestations sont sur sa pièce ; une prestation de plus se vend à
        part (`horsGammeSurLaReprise`). L'écran grise ces gestes et le dit. */
@@ -707,7 +718,7 @@ export default function Caisse() {
   };
   const dec = (key: string) =>
     setCart((c) => {
-      if (verrou) return c;
+      if (verrou || resteDePiece) return c;
       const cur = c[key];
       if (!cur) return c;
       if (cur.qty <= 1) {
@@ -941,6 +952,24 @@ export default function Caisse() {
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [rituelLu, pieceReprise, clients, bands, sets, categories, svcById, currency, dateVente, ticketId, branch.id, nomsDeLaGamme]);
+  /* ══ LE RESTE D'UNE FACTURE SANS RENDEZ-VOUS — 10 décembre 2026 (Portes, V4) ══
+     Écran E de la maquette RL9nsdpE… (P7, M09, M12). « Encaisser le reste »
+     (Factures, les restes dus de la journée) et « Solder par l'avoir »
+     (Comptes) ouvrent la vente par `/caisse?facture=<id>` : le ticket se
+     verrouille sur UNE ligne, « Reste de la facture N° », égale à ce que la
+     pièce doit (`invoiceResteXof`) ; ni code, ni remise, ni Gamme, ni
+     catalogue ; le bloc « Le paiement » entier (parts, avoir plafonné au
+     reste, chèque, carte, « Elle l'a déjà envoyé », Autres) ; le paiement en
+     partie permis. Le versement s'inscrit sur CETTE pièce (`repriseDeLaPiece`
+     à partir d'`invoiceReglements`, jamais d'`inv.payments` : le versement
+     fabriqué d'une vieille pièce serait effacé), le statut suit l'argent, et
+     le rendez-vous lié, s'il en est un, reçoit les mêmes versements. Une
+     pièce liée à un rendez-vous ne passe pas ici : l'adresse l'envoie à la
+     reprise (V3). Les moyens du serveur sont sans objet (aucun rendez-vous). */
+  const resteDePiece = useMemo(() => {
+    if (!pieceDuReste || rituelChoisi) return null;
+    return { piece: pieceDuReste, resteXof: Math.max(0, Math.round(invoiceResteXof(pieceDuReste))), versementsVus: invoiceReglements(pieceDuReste) };
+  }, [pieceDuReste, rituelChoisi]);
   /* ══ UNE PIÈCE QUI NAÎT PENDANT LA VENTE — relecture du 3 décembre 2026 ══
      La caissière choisit un rituel encore sans pièce : ses prestations
      entrent au ticket. Pendant la vente, sa pièce naît ailleurs (« Terminer
@@ -980,9 +1009,10 @@ export default function Caisse() {
   const { cumul, promoXof, netXof } = ticket;
   /* Ce qui reste à régler au comptoir : le net, moins l'acompte déjà reçu.
      Le rituel figé (V3) : le reste de SA pièce, puis la Gamme du ticket. */
-  const aPayerXof = rituelFige ? rituelFige.resteXof + ticket.aPayerXof : ticket.aPayerXof;
-  /* Le ticket ne porte rien, mais le rituel figé doit encore : la vente a de quoi encaisser. */
-  const ticketVide = lines.length === 0 && !(rituelFige && (rituelFige.resteXof > 0 || rituelFige.acompteXof > 0));
+  /* Le reste d'une facture (V4) : ce que sa pièce doit, et rien d'autre. */
+  const aPayerXof = rituelFige ? rituelFige.resteXof + ticket.aPayerXof : resteDePiece ? resteDePiece.resteXof : ticket.aPayerXof;
+  /* Le ticket ne porte rien, mais le rituel figé (ou la facture, V4) doit encore : la vente a de quoi encaisser. */
+  const ticketVide = lines.length === 0 && !(rituelFige && (rituelFige.resteXof > 0 || rituelFige.acompteXof > 0)) && !(resteDePiece && resteDePiece.resteXof > 0);
   /* LA GAMME SEULE SUR UN RITUEL FIGÉ (relecture du 3 décembre 2026) : une
      prestation encore au ticket se retire avant d'encaisser (`horsGammeSurLaReprise`). */
   const horsGamme = rituelFige ? horsGammeSurLaReprise(lines) : [];
@@ -1013,12 +1043,36 @@ export default function Caisse() {
   const verdictVu: VerdictDeLaVente = veille && rituelChoisi && vuDeLaVente
     ? jugeLaVente({ connus: veille.connus, resteAvantXof: veille.resteAvantXof, rdv: vuDeLaVente.rdv, pieces: vuDeLaVente.pieces, resteXof: resteDuRdvVu(rituelChoisi, invoices), lu: true })
     : LIBRE;
-  const verdictDeLaVente = verdictRelu ?? verdictVu;
+  /* LA MÊME GARDE POUR LE RESTE D'UNE FACTURE (V4) : les versements que la
+     pièce porte à l'ouverture ; un versement nouveau pendant la vente (un
+     autre poste, la page « Régler », Ma Couronne) ferme le bouton. */
+  const [veilleDeLaPiece, setVeilleDeLaPiece] = useState<{ pieceId: string; connus: ReadonlySet<string>; resteAvantXof: number } | null>(null);
+  useEffect(() => {
+    setVerdictRelu(null);
+    const p = resteDePieceId ? invoices.find((i) => i.id === resteDePieceId) : undefined;
+    setVeilleDeLaPiece(p ? { pieceId: p.id, connus: new Set(lesVersementsVus(null, [p])), resteAvantXof: invoiceResteXof(p) } : null);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [resteDePieceId]);
+  const verdictDuReste: VerdictDeLaVente = veilleDeLaPiece && resteDePiece && veilleDeLaPiece.pieceId === resteDePiece.piece.id && !submitting.current
+    ? jugeLaVente({ connus: veilleDeLaPiece.connus, resteAvantXof: veilleDeLaPiece.resteAvantXof, rdv: null, pieces: [resteDePiece.piece], resteXof: invoiceResteXof(resteDePiece.piece), lu: true })
+    : LIBRE;
+  const verdictDeLaVente = verdictRelu ?? (rituelChoisi ? verdictVu : verdictDuReste);
   const venteFermee = laVenteEstFermee(verdictDeLaVente);
   /** Relit au serveur le rendez-vous veillé et ses pièces, et juge la vente
       (cinq secondes au plus ; sans réponse, « inconnu »). `null` : la vente
       ne solde pas un rendez-vous veillé, rien à garder. */
   const relisLaVenteEtSesPieces = async (): Promise<{ verdict: VerdictDeLaVente | null; pieces: Invoice[]; lu: boolean }> => {
+    /* LE RESTE D'UNE FACTURE (V4) : la pièce seule, relue au serveur. */
+    if (!apptToSettle && resteDePiece && veilleDeLaPiece && veilleDeLaPiece.pieceId === resteDePiece.piece.id) {
+      const relue = await relisLaPieceSeule<Invoice>(resteDePiece.piece.id);
+      const verdict = !relue.lu
+        ? jugeLaVente({ connus: veilleDeLaPiece.connus, rdv: null, pieces: [], resteXof: null, lu: false })
+        : jugeLaVente({
+          connus: veilleDeLaPiece.connus, resteAvantXof: veilleDeLaPiece.resteAvantXof, rdv: null,
+          pieces: relue.piece ? [relue.piece] : [], resteXof: relue.piece ? invoiceResteXof(relue.piece) : null, lu: true,
+        });
+      return { verdict, pieces: relue.lu && relue.piece ? [relue.piece] : [], lu: relue.lu };
+    }
     if (!apptToSettle || !veille || veille.rdvId !== apptToSettle) return { verdict: null, pieces: [], lu: false };
     const relue = await relisLaVente<Appointment, Invoice>(apptToSettle);
     const vu = relue.lu && relue.rdv ? ceQueVoitLaGarde(relue.rdv, relue.pieces, ticketId) : null;
@@ -1047,14 +1101,25 @@ export default function Caisse() {
       registre est lu comme la vente le lit (`piecesDeLaMaison`, sans les
       fiches d'essai) : la pièce d'un essai, que la vente ne voit pas, ne
       passerait sinon pour « née pendant la vente » à chaque encaissement. */
-  const relisLaPiece = () => {
+  const relisLaPiece = (): { rdvRelu: Appointment | undefined; pieceRelue: Invoice | undefined; aChange: boolean } => {
+    /* LE RESTE D'UNE FACTURE (V4) : la pièce tenue depuis l'ouverture, relue
+       dans le registre entier ; changée (de l'argent reçu ailleurs, retirée),
+       rien ne s'écrit. */
+    if (!rituelChoisi && resteDePiece) {
+      const pieceRelue = piecesDeLaMaison().find((p) => p.id === resteDePiece.piece.id);
+      return { rdvRelu: undefined, pieceRelue, aChange: laPieceAChange(resteDePiece.piece, pieceRelue) };
+    }
     const rdvRelu = rituelChoisi ? appointmentsStore.get().find((a) => a.id === rituelChoisi.id) ?? rituelChoisi : undefined;
     const pieceRelue = rdvRelu ? pieceDuRendezVous(rdvRelu, piecesDeLaMaison().filter((p) => p.id !== ticketId)) : undefined;
     return { rdvRelu, pieceRelue, aChange: !!rdvRelu && laPieceAChange(rituelFige?.piece, pieceRelue) };
   };
-  const ditLaPieceChangee = (tenue: Invoice | undefined, relue: Invoice | undefined): string => (!tenue && relue
-    ? `La pièce ${relue.number} de ce rituel vient de naître pendant la vente : rien n’a été encaissé. Rouvrez la vente, elle reprendra sa pièce.`
-    : 'La pièce de ce rituel a changé pendant la vente : rien n’a été encaissé. Rouvrez la vente pour voir ce qui reste.');
+  const ditLaPieceChangee = (tenue: Invoice | undefined, relue: Invoice | undefined): string => (!rituelChoisi && resteDePiece
+    ? (relue
+      ? `La facture ${relue.number} a changé pendant la vente : rien n’a été encaissé. Rouvrez la vente pour voir ce qui reste.`
+      : 'La facture a été retirée pendant la vente : rien n’a été encaissé.')
+    : !tenue && relue
+      ? `La pièce ${relue.number} de ce rituel vient de naître pendant la vente : rien n’a été encaissé. Rouvrez la vente, elle reprendra sa pièce.`
+      : 'La pièce de ce rituel a changé pendant la vente : rien n’a été encaissé. Rouvrez la vente pour voir ce qui reste.');
   const gardeAvantMndPay = async (): Promise<boolean> => {
     if (venteFermee) return false;
     /* La pièce reprise (relecture du 3 décembre 2026) : un refus déjà dit, une prestation à retirer. */
@@ -1278,11 +1343,25 @@ export default function Caisse() {
     setPartStr('');
     setRecherche('');
     setCatalogueOuvert(false);
+    /* Le reste d'une facture (V4) : la vente suivante ne la porte plus. */
+    setResteDePieceId('');
+    setAvoirDOffice(false);
   };
   /** Une ligne de la journée ou des restes dus ouvre SA vente, déjà remplie. */
   const ouvreLeRendezVous = (rdvId: string, cliente: string) => {
     quitteLaVente();
     prendsLeRendezVous(rdvId, cliente);
+    setVue('vente');
+  };
+  /** LE RESTE D'UNE FACTURE (V4) : la vente au nom de la cliente soignée
+      (`forClientId`, sinon la payeuse), verrouillée sur la pièce ; « Solder
+      par l'avoir » la prend sur la tuile Avoir. */
+  const ouvreLeReste = (pieceId: string, cliente: string, parLAvoir: boolean) => {
+    quitteLaVente();
+    changeDeCliente(cliente);
+    setChangeCliente(false);
+    setResteDePieceId(pieceId);
+    setAvoirDOffice(parLAvoir);
     setVue('vente');
   };
   const changeDeCliente = (id: string) => {
@@ -1330,6 +1409,8 @@ export default function Caisse() {
   const rdvDemande = adresse.get('rdv');
   const clienteDemandee = adresse.get('client');
   const pieceDemandee = adresse.get('facture');
+  /* `&moyen=avoir` (V4) : « Solder par l'avoir » ouvre la vente sur la tuile Avoir. */
+  const moyenDemande = adresse.get('moyen');
   /* Le retour est déjà tenu ici : l'adresse s'efface sans lui, pour qu'un
      « Revenir à la caisse » choisi ne le voie pas renaître. */
   const oublieLAdresse = () => setAdresse(new URLSearchParams(), { replace: true });
@@ -1337,13 +1418,15 @@ export default function Caisse() {
     /* Sans adresse : rien à faire (un refus déjà dit reste à l'écran jusqu'à
        ce qu'on le ferme). */
     if (!rdvDemande && !clienteDemandee && !pieceDemandee) return;
-    const d = lisLAdresse({ rdv: rdvDemande, client: clienteDemandee, facture: pieceDemandee }, {
+    const d = lisLAdresse({ rdv: rdvDemande, client: clienteDemandee, facture: pieceDemandee, moyen: moyenDemande }, {
       brancheId: branch.id,
       nomDeLaMaison: (b) => branches.find((x) => x.id === b)?.name,
       rdv: (id) => allAppts.find((a) => a.id === id),
       cliente: (id) => clients.find((c) => c.id === id),
       piece: (id) => invoices.find((i) => i.id === id),
       pieceDuRdv: (a) => pieceDuRendezVous(a as Appointment, invoices),
+      /* Une pièce liée à un rendez-vous prend le chemin de la reprise (V4 → V3). */
+      rdvDeLaPiece: (p) => allAppts.find((a) => estLieALaPiece(a, p as Invoice)),
       resteDeLaPiece: (p) => invoiceResteXof(p as Invoice),
       duDuRdv: (a) => apptDueXof(a as Appointment, svcById),
     });
@@ -1363,11 +1446,23 @@ export default function Caisse() {
     if (fenetre) { quitteLaVente(); setVue('jour'); setFenetreEncore(fenetre); }
     else if (d.geste === 'vente-du-rdv') ouvreLeRendezVous(d.rdvId, d.clientId);
     else if (d.geste === 'vente-pour') { quitteLaVente(); changeDeCliente(d.clientId); setVue('vente'); }
+    /* Le reste d'une facture sans rendez-vous (V4) : la vente verrouillée sur sa pièce. */
+    else if (d.geste === 'reste-de-la-piece') ouvreLeReste(d.pieceId, d.clientId, d.tuile === 'avoir');
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [rdvDemande, clienteDemandee, pieceDemandee, allAppts, clients, invoices, branch.id]);
+  }, [rdvDemande, clienteDemandee, pieceDemandee, moyenDemande, allAppts, clients, invoices, branch.id]);
   /** UNE LIGNE DE LA JOURNÉE OU DES RESTES passe par la même règle que
       l'adresse : la vente du rituel, ou la fenêtre de sa pièce. */
   const encaisseLeRdv = (rdvId: string) => setAdresse(new URLSearchParams({ rdv: rdvId }), { replace: true });
+  /** « Encaisser le reste » d'une facture, depuis les restes dus (V4) : la même règle que l'adresse. */
+  const encaisseLaPiece = (pieceId: string) => setAdresse(new URLSearchParams({ facture: pieceId }), { replace: true });
+  /** Rouvrir la vente par la même règle : le rendez-vous, sinon la facture (V4). */
+  const rouvreLaVente = () => {
+    const rdv = apptToSettle;
+    const piece = resteDePieceId;
+    quitteLaVente();
+    if (rdv) encaisseLeRdv(rdv);
+    else if (piece) encaisseLaPiece(piece);
+  };
   /** Revenir à l'écran de départ, une fois : le retour se consomme. */
   const rentre = () => {
     const r = retour;
@@ -1396,7 +1491,9 @@ export default function Caisse() {
   /* UN POURBOIRE PAR RITUEL — 23 octobre 2026, la règle de la fenêtre
      (shared/pourboire-du-rituel), dans la vente depuis le 3 décembre (V3) :
      un rituel qui en porte un ne s'en voit plus proposer. */
-  const pourboireDeja = rituelChoisi ? pourboireDejaRecu(rituelChoisi, invoices) : null;
+  /* Le reste d'une facture (V4) : un pourboire déjà sur la pièce n'en reçoit pas un second. */
+  const pourboireDeja = rituelChoisi ? pourboireDejaRecu(rituelChoisi, invoices)
+    : resteDePiece && Math.round(resteDePiece.piece.tipXof ?? 0) > 0 ? { montantXof: Math.round(resteDePiece.piece.tipXof ?? 0), date: resteDePiece.piece.date } : null;
   const pourboire = pourboireDeja ? 0 : Math.max(0, Math.round(Number(pourboireStr) || 0));
   /* LA MONNAIE (arbitrage 3) : pour les espèces, ce qu'elle donne contre le
      reste et le pourboire. Elle s'affiche au comptoir, la pièce n'en garde rien. */
@@ -1441,7 +1538,7 @@ export default function Caisse() {
     });
     if (issue.k === 'reserver' && b) {
       /* Sur la pièce reprise (V3), la référence se réserve pour ELLE : le versement s'y inscrit. */
-      const v = await reserveLaReference({ ref: issue.ref, versementId, pieceId: pieceReprise?.id ?? ticketId, lue: issue.lue, branchId: branch.id });
+      const v = await reserveLaReference({ ref: issue.ref, versementId, pieceId: pieceReprise?.id ?? resteDePiece?.piece.id ?? ticketId, lue: issue.lue, branchId: branch.id });
       if (generation.current !== gen) {
         if (peutEtreReservee(v)) void libereLaReference(versementId);
         return null;
@@ -1481,7 +1578,8 @@ export default function Caisse() {
      l'argent de FedaPay déjà pris). Sur un rituel figé, le ticket n'a pas de
      remise globale : c'est le net de ses lignes de produit. */
   const gammeDuTicketXof = rituelFige ? Math.round(lines.filter((l) => l.kind === 'product').reduce((n, l) => n + l.netXof, 0)) : 0;
-  const partielPossible = !!rituelFige && (parts.length > 0 || posAvoir > 0) && resteApresParts > 0 && partsXof + posAvoir >= gammeDuTicketXof && !partsDebordent;
+  /* Le reste d'une facture (V4) se paie en partie de même : la pièce reste « envoyée ». */
+  const partielPossible = (!!rituelFige || !!resteDePiece) && (parts.length > 0 || posAvoir > 0) && resteApresParts > 0 && partsXof + posAvoir >= gammeDuTicketXof && !partsDebordent;
   /* LE PLAFOND DE CRÉDIT, AU MOMENT OÙ IL DÉCIDE (26 août) : le dû des AUTRES
      rituels du foyer, plus ce qu'elle laisserait aujourd'hui. La Maison
      avertit, elle ne bloque pas. */
@@ -1588,6 +1686,16 @@ export default function Caisse() {
   });
   const tuileDuMoyen: TuileVue | null = tuileVue ?? (pay ? (pay === MND ? 'autre' : tuileDuMoyenEcrit(pay)) : null);
   const avoirMaxXof = avoirDeLaVente.maxXof;
+  /* « SOLDER PAR L'AVOIR » (V4, M09, M12) : la tuile Avoir se prend d'office,
+     une fois, plafonnée au solde et au reste comme au toucher (`avoirMaxXof`) ;
+     sans avoir sur le compte, rien ne se prend et l'écran le dit (la tuile
+     n'y est pas). */
+  useEffect(() => {
+    if (!avoirDOffice || !resteDePiece) return;
+    if (avoirMaxXof > 0) { setAvoirOuvert(true); setAvoirStr(String(avoirMaxXof)); }
+    setAvoirDOffice(false);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [avoirDOffice, resteDePiece, avoirMaxXof]);
   /** TOUCHER UNE TUILE (M01). Espèces et Chèque prennent leur moyen ; la
       Carte, celui que la règle propose (le TPE KkiaPay) ; Mobile money et
       Autres s'ouvrent sans rien choisir d'office ; l'Avoir se prend ou se
@@ -1722,6 +1830,9 @@ export default function Caisse() {
     setPartStr('');
     setAvisDeLaReprise(null);
     setAvisDeLaPieceNee(null);
+    /* Le reste d'une facture (V4) : écrit, la vente suivante repart sans elle. */
+    setResteDePieceId('');
+    setAvoirDOffice(false);
     /* LE CODE TAPÉ NE PASSE PAS À LA VENTE SUIVANTE (relecture du 3 décembre
        2026) : tapé avant de choisir un rituel figé, masqué et sans effet, il
        restait, et remisait la cliente d'après. */
@@ -1997,7 +2108,10 @@ export default function Caisse() {
        est relu (cinq secondes au plus) ; sans réponse, on écrit comme avant,
        et on le dit. Un refus n'écrit RIEN, pas même la caisse à naître. */
     let avisDeLaGarde: string | undefined;
-    if (!mndPay && apptToSettle && veille?.rdvId === apptToSettle) {
+    /* La même garde pour le reste d'une facture (V4) : sa pièce, relue seule. */
+    const veilleArmee = (!!apptToSettle && veille?.rdvId === apptToSettle)
+      || (!apptToSettle && !!resteDePiece && veilleDeLaPiece?.pieceId === resteDePiece.piece.id);
+    if (!mndPay && veilleArmee) {
       if (venteFermee) return;
       const verdict = await relisEtJugeLaVente();
       if (generation.current !== gen) return;
@@ -2036,6 +2150,7 @@ export default function Caisse() {
     }
     /* Ce que la vente écrit maintenant est à elle : la veille s'arrête. */
     setVeille(null);
+    setVeilleDeLaPiece(null);
     /* La caisse du paiement naît au premier argent qui y entre (21 octobre
        2026 ; le chèque le faisait depuis le 18). */
     if (caisseANaitre && !mndPay && pay) cashboxesStore.set((prev) => poseLaCaisse(prev, caisseANaitre));
@@ -2065,6 +2180,140 @@ export default function Caisse() {
        case a pu changer entre la demande et le vert. */
     const pourboireRecu = mndPay ? Math.max(0, Math.round(mndPay.pourboireXof ?? 0)) : pourboire;
     const avecPourboire = pourboireRecu > 0 && beneficiaires.length > 0;
+    /* ══ LE RESTE D'UNE FACTURE SANS RENDEZ-VOUS — 10 décembre 2026 (Portes, V4, écran E) ══
+       Le versement s'inscrit sur la pièce tenue depuis l'ouverture (relue dans
+       le registre entier : `relisLaPiece`, plus haut, APRÈS la garde L15),
+       par `repriseDeLaPiece` à partir d'`invoiceReglements` (JAMAIS
+       d'`inv.payments` : le versement fabriqué `ip-<id>` d'une vieille pièce
+       serait effacé), remplacée par son identifiant (`verseSurLaPiece`). Ses
+       lignes restent les siennes ; le statut suit l'argent (`invoiceSoldee`),
+       jamais le statut écrit ; le reflet (moyen, caisse) est celui du premier
+       versement ; l'avoir s'ADDITIONNE, et son mouvement « usage » nomme la
+       pièce. Aucune ligne, aucun stock, aucun rituel honoré : rien de tout
+       cela n'est à cette vente. Le rendez-vous lié, s'il en est un, reçoit
+       les mêmes versements (`estLieALaPiece`, `inscritAuCarnet` : l'Avoir
+       compris). Une clé de reçu par versement (`cleDuRecu`). */
+    if (resteDePiece && !rituelChoisi) {
+      const pieceRelue = lue.pieceRelue;
+      /* FedaPay a déjà pris l'argent : il s'inscrit sur la pièce telle qu'elle est maintenant, et « Encaissé » le dit. */
+      if (lue.aChange && mndPay) avisDeLaGarde = [avisDeLaGarde, 'La facture a changé pendant la vente : le paiement FedaPay s’y inscrit tel qu’il est arrivé, regardez son reste.'].filter(Boolean).join(' ');
+      const heure = heureDuComptoir();
+      const fxDuJour = !mndPay && fxOnEff && fxAmount > 0 ? { code: fxCodeEff, rate: fxRateNum, amount: fxAmount } : undefined;
+      /* Un versement par nature d'argent : le comptant (ou la demande FedaPay),
+         puis l'avoir { Avoir, aujourd'hui, « Réglé par avoir, crédit du
+         compte » } ; aucun acompte (la pièce porte déjà le sien). */
+      const parNatureP = versementsDuTicket({
+        nouvelId: () => `ip-${uid()}`, date: dateVente, time: heure, encaissePar: quiEcrit,
+        comptantXof: mndPay ? 0 : resteDuGeste, moyen: pay, caisse: activeCashbox || undefined, idDuComptant: idDuReste,
+        ...(traceDuReste ? { trace: traceDuReste } : {}),
+        fx: fxDuJour, avoirXof: posAvoir, acompteXof: 0, reprise: true,
+      });
+      const versementsP: InvoicePayment[] = [
+        ...versementsDesParts(parts, { date: dateVente, time: heure, encaissePar: quiEcrit, demandes: [] }),
+        ...(mndPay ? [versementDeLaDemande(mndPay, quiEcrit)] : parNatureP.filter((v) => v.method !== 'Acompte' && v.method !== 'Avoir')),
+        ...parts.filter((x) => (x.fraisCarteXof ?? 0) > 0).map((x): InvoicePayment => ({
+          id: `ip-${uid()}`, date: dateVente, amountXof: x.fraisCarteXof!, method: x.methode,
+          ...(x.caisse ? { cashbox: x.caisse } : {}), ...(x.trace ? { trace: x.trace } : {}),
+          note: NOTE_FRAIS_DE_CARTE, time: heure, ...(quiEcrit ? { encaissePar: quiEcrit } : {}),
+        })),
+        ...(fraisDuReste > 0 ? [{
+          id: `ip-${uid()}`, date: dateVente, amountXof: fraisDuReste, method: pay,
+          ...(activeCashbox ? { cashbox: activeCashbox } : {}), ...(traceDuReste ? { trace: traceDuReste } : {}),
+          note: NOTE_FRAIS_DE_CARTE, time: heure, ...(quiEcrit ? { encaissePar: quiEcrit } : {}),
+        } as InvoicePayment] : []),
+        ...parNatureP.filter((v) => v.method === 'Avoir'),
+      ];
+      const inv = repriseDeLaPiece(pieceRelue ?? resteDePiece.piece, {
+        lignesDuRituel: null, fraisEnPlus: lignesDesFrais, versements: versementsP,
+        avoirXof: posAvoir, pourboireXof: avecPourboire ? pourboireRecu : 0, ...(fxDuJour ? { fx: fxDuJour } : {}),
+      });
+      setInvoices((prev) => verseSurLaPiece(prev, inv));
+      /* Les références MTN réservées sont écrites : plus rien à libérer. */
+      reservees.current.clear();
+      if (avecPourboire) addTipPartage(beneficiaires, pourboireRecu, dateVente, client?.name ?? undefined, inv.id);
+      /* LE RENDEZ-VOUS LIÉ SUIT (V4) : les versements de ce passage, sous leur
+         identifiant, qui nomment la pièce ; `paidXof` les compte ; l'Avoir
+         compris (`horsDuRituel` ne l'écarte pas). */
+      const lies = appointmentsStore.get().filter((a) => estLieALaPiece(a, inv)).map((a) => a.id);
+      if (lies.length > 0) {
+        const duPassage: Invoice = { ...inv, payments: versementsP };
+        appointmentsStore.set((prev) => prev.map((a) => (lies.includes(a.id) ? (inscritAuCarnet(a, duPassage)?.rdv ?? a) : a)));
+      }
+      /* Avoir consommé : écriture d'usage sur le compte porteur, la pièce nommée. */
+      if (posAvoir > 0 && posAccount) {
+        creditMovementsStore.set((prev) => [...prev, {
+          id: uid(), branchId: branch.id, holderType: posAccount.type, holderId: posAccount.id,
+          kind: 'usage', amountXof: posAvoir, date: dateVente, forClientId: clientId || undefined, invoiceId: inv.id,
+        }]);
+      }
+      /* LE REÇU DE CE VERSEMENT : sa clé à lui (`cleDuRecu`) ; le reste d'une
+         facture d'un autre jour ne prévient pas la cliente (règle du 18 octobre). */
+      const argentEntreP = versementsP.filter((v) => v.method !== 'Acompte' && v.method !== 'Avoir');
+      const argentDuJourP = argentEntreP.filter((v) => !estVersementDeFraisDeCarte(v));
+      const moyensDitsP = argentDuJourP.length > 1
+        ? argentDuJourP.map((v) => `${v.method} ${fmtMoney(v.amountXof, currency)}`).join(' · ')
+        : (argentDuJourP[0]?.method ?? (posAvoir > 0 ? 'Avoir' : inv.payment ?? ''));
+      const resteApresP = invoiceResteXof(inv);
+      const dejaAvantP = invoiceRegleXof(resteDePiece.piece);
+      setWaHint(null);
+      setRecuHint(null);
+      const recuPermisP = recuAEnvoyer({ jourDuPaiement: dateVente, jourDuRituel: inv.date, aujourdhui: todayIso() });
+      if (envoyerRecu && client?.phone && !recuPermisP) setRecuHint(raisonSansRecu({ jourDuPaiement: dateVente, jourDuRituel: inv.date, aujourdhui: todayIso() }, fmtDateFr));
+      if (envoyerRecu && client?.phone && client.sansPapiersWa !== true && recuPermisP && argentEntreP.length > 0) {
+        const receiptP: InvoicePdfData = {
+          kind: 'facture', number: inv.number, houseName: branch.name,
+          houseSub: branch.city ? `${branch.city} · l'art de la couronne` : undefined,
+          date: fmtDateFr(inv.date), legal: maisonRaisonDuPdfAu(inv.date),
+          clientName: client.name, clientPhone: client.phone,
+          lines: inv.lines.map((l) => ({
+            label: libelleDit(l.label, services), qty: l.qty, unit: fmtMoney(l.unitXof, currency), total: fmtMoney(Math.round(ligneNetXof(l)), currency),
+          })),
+          subtotal: fmtMoney(Math.round(inv.lines.reduce((s, l) => s + ligneNetXof(l), 0)), currency),
+          discount: (inv.globalDiscountXof ?? 0) > 0 ? `− ${fmtMoney(inv.globalDiscountXof!, currency)}` : undefined,
+          remises: remisesDuPapier(inv, (n) => fmtMoney(n, currency)),
+          total: fmtMoney(invoiceTotal(inv), currency),
+          deposit: dejaAvantP > 0 ? `− ${fmtMoney(dejaAvantP, currency)}` : undefined,
+          tip: avecPourboire ? fmtMoney(pourboireRecu, currency) : undefined,
+          payment: moyensDitsP,
+          status: inv.status === 'payée' ? 'payée' : 'envoyée',
+        };
+        void envoieLeRecu({
+          client: { ...client, branchId: client.branchId }, pdf: receiptP, montant: fmtMoney(argentEntreP.reduce((n, v) => n + v.amountXof, 0), currency), jourIso: dateVente,
+          parQui: session?.user?.email ?? undefined,
+          cleUnique: cleDuRecu({ pieceId: inv.id, reprise: true, versementId: argentEntreP[0]?.id }),
+        }).then((r) => {
+          if (r.ok && !r.enAttente && !enRouteAilleurs(r)) noteLaPiecePartie(inv.id, { partieLe: r.quand ?? new Date().toISOString(), modele: MODELE_RECU, ...(r.deja ? { dAilleurs: true as const } : { parQui: session?.user?.email ?? undefined }) });
+          setRecuHint(r.ok
+            ? (r.enAttente ? 'Reçu gardé : il partira sur son WhatsApp au retour du réseau.'
+              : enRouteAilleurs(r) ? 'Un autre poste envoie ce reçu en ce moment : rien de plus n’est envoyé.'
+                : r.deja ? 'Reçu déjà parti sur son WhatsApp depuis un autre poste.' : 'Reçu envoyé sur son WhatsApp.')
+            : `Reçu non envoyé : ${r.erreur}`);
+        });
+      }
+      const entreP = argentEntreP.reduce((n, v) => n + v.amountXof, 0);
+      setReussite({
+        montant: fmtMoney(entreP, currency),
+        detail: [
+          client?.name ?? 'Cliente de passage',
+          argentDuJourP.length ? moyensDitsP : (posAvoir > 0 ? 'par avoir' : 'rien à encaisser'),
+          argentDuJourP.length === 1 && argentDuJourP[0].cashbox ? `caisse ${argentDuJourP[0].cashbox}` : '',
+          `sur la facture ${inv.number}`,
+          posAvoir > 0 && argentDuJourP.length ? `avoir ${fmtMoney(posAvoir, currency)}` : '',
+          totalFrais > 0 ? `frais de carte ${fmtMoney(totalFrais, currency)}` : '',
+          avecPourboire ? `pourboire ${fmtMoney(pourboireRecu, currency)} pour l’équipe` : '',
+          enEspeces && !partiel && monnaie.renduXof > 0 ? `monnaie rendue ${fmtMoney(monnaie.renduXof, currency)}` : '',
+          resteApresP > 0 ? `il reste ${fmtMoney(resteApresP, currency)} sur la facture` : 'la facture est soldée',
+        ].filter(Boolean).join(' · '),
+        invoiceId: inv.id,
+        clientId: client?.id ?? '',
+        serviceIds: [],
+        jour: dateVente,
+        longueur,
+        ...(avisDeLaGarde ? { avisDeLaGarde } : {}),
+      });
+      remetsLaVenteANeuf();
+      return;
+    }
     /* ══ LE RITUEL FIGÉ : LA PIÈCE REPRISE — 3 décembre 2026 (Portes, V3) ══
        Le versement s'inscrit sur la pièce du rituel (`repriseDeLaPiece`,
        remplacée par son identifiant : `verseSurLaPiece`), jamais sur une
@@ -2716,7 +2965,7 @@ export default function Caisse() {
           onPlus={() => setVue('plus')}
         />
       )}
-      {vue === 'restes' && <LesRestesDus onRetour={() => setVue('jour')} onEncaisser={(rdvId) => encaisseLeRdv(rdvId)} />}
+      {vue === 'restes' && <LesRestesDus onRetour={() => setVue('jour')} onEncaisser={(rdvId) => encaisseLeRdv(rdvId)} onEncaisserLaPiece={(pieceId) => encaisseLaPiece(pieceId)} />}
       {vue === 'plus' && (
         <div className="trv-ach">
           <div className="trv-ach-tete">
@@ -2754,7 +3003,7 @@ export default function Caisse() {
                   ni une demande MTN ou KkiaPay en vol (V2). */}
               <button type="button" className="trv-ach-lien" disabled={occupe || demandeEnVol} onClick={() => { quitteLaVente(); setRetour(null); }}>Revenir à la caisse</button>
             </span>
-            {!reussite && <span className="trv-stk-sous">{apptToSettle ? 'Un rendez-vous' : 'Vente sans rendez-vous'}</span>}
+            {!reussite && <span className="trv-stk-sous">{apptToSettle ? 'Un rendez-vous' : resteDePiece ? 'Le reste d’une facture' : 'Vente sans rendez-vous'}</span>}
           </div>
           {reussite ? (
               <div className="trv-reussite" aria-live="polite">
@@ -2821,7 +3070,9 @@ export default function Caisse() {
               <h3 className="trv-stk-fichetete__nom">{posClient?.name ?? 'Nouvelle vente'}</h3>
               <span className="trv-stk-sous">{rituelFige && rituelChoisi
                 ? [rituelFige.moment ? rituelFige.nomForfait : apptLabelDit(rituelChoisi, svcById), rituelFige.piece ? `pièce ${rituelFige.piece.number}` : '', ...lines.map((l) => l.n)].filter(Boolean).join(' · ')
-                : lines.length ? lines.map((l) => l.n).join(' + ') : 'Rien encore sur le ticket.'}</span>
+                : resteDePiece
+                  ? `Le reste de la facture ${resteDePiece.piece.number || 'sans numéro'} · du ${fmtDateFr(resteDePiece.piece.date)}`
+                  : lines.length ? lines.map((l) => l.n).join(' + ') : 'Rien encore sur le ticket.'}</span>
             </div>
             <div>
               <div className="trv-stk-fichetete__n">{fmtMoney(aPayerXof, currency)}</div>
@@ -2829,10 +3080,11 @@ export default function Caisse() {
             </div>
           </div>
           <div className="trv-stk-blocs trv-vente__blocs">
-            <section className={`trv-stk-bloc trv-vente__bloc ${verrou ? 'is-verrou' : ''}`} aria-disabled={verrou || undefined}>
+            <section className={`trv-stk-bloc trv-vente__bloc ${verrou || resteDePiece ? 'is-verrou' : ''}`} aria-disabled={verrou || !!resteDePiece || undefined}>
               <div className="trv-vente__titre"><span className="trv-stk-bloc__t">Elle</span></div>
-              {/* Le verrou éteint la cliente, la longueur et le rituel au clavier aussi (constat 7). */}
-              <fieldset className="trv-vente__corps" disabled={verrou || undefined}>
+              {/* Le verrou éteint la cliente, la longueur et le rituel au clavier aussi (constat 7).
+                  Le reste d'une facture (V4) : la cliente est celle de la pièce, elle ne change pas. */}
+              <fieldset className="trv-vente__corps" disabled={verrou || !!resteDePiece || undefined}>
               {/* LA CLIENTE ET LA LONGUEUR (maquette écran 3) : le rush commence
                   par QUI. La cliente choisie se dit en chip ; « Changer » rouvre
                   le sélecteur. La longueur, quand une prestation du ticket s'y
@@ -2870,7 +3122,7 @@ export default function Caisse() {
             </div>
           )}
         </div>
-              {rituelsDuJour.length > 0 && (
+              {rituelsDuJour.length > 0 && !resteDePiece && (
                 <div style={{ display: 'flex', alignItems: 'center', gap: 14, padding: '14px 0 0', borderTop: '1px solid var(--hairline)' }}>
                   <span style={{ fontFamily: 'var(--font-sans)', fontSize: 10, letterSpacing: '.16em', textTransform: 'uppercase', color: 'var(--ink-soft)', flex: 'none' }}>Rituel</span>
                   <div style={{ flex: 1, minWidth: 0 }}>
@@ -2903,14 +3155,49 @@ export default function Caisse() {
               )}
               </fieldset>
             </section>
-            <TempsDeLaCaisse titre="Ce qu’elle prend" verrou={verrou} resume={lines.length ? `${posClient?.name ?? 'Sans fiche'} · ${lines.reduce((n, l) => n + l.qty, 0)} ligne${lines.reduce((n, l) => n + l.qty, 0) > 1 ? 's' : ''} · net ${fmtMoney(netXof, currency)}` : 'Une cliente, puis ce qu’elle règle'}
+            <TempsDeLaCaisse titre="Ce qu’elle prend" verrou={verrou || !!resteDePiece} verrouDit={resteDePiece ? 'la facture' : undefined} resume={lines.length ? `${posClient?.name ?? 'Sans fiche'} · ${lines.reduce((n, l) => n + l.qty, 0)} ligne${lines.reduce((n, l) => n + l.qty, 0) > 1 ? 's' : ''} · net ${fmtMoney(netXof, currency)}` : 'Une cliente, puis ce qu’elle règle'}
               etat={!ticketVide ? 'prêt' : 'vide'} fait={!ticketVide} ouvert={tempsOuvert === 'ticket'} onBascule={() => bascule('ticket')}>
               {/* La cliente et la longueur vivent désormais EN TÊTE d'écran
                   (trv-poshead) — le ticket commence au rituel du jour. */}
 
-              {ticketVide && !rituelFige && (
+              {ticketVide && !rituelFige && !resteDePiece && (
                 <div style={{ textAlign: 'center', padding: '34px 16px', fontFamily: 'var(--font-sans)', fontSize: 13, color: 'var(--ink-soft)' }}>
                   Touchez une prestation pour l’ajouter au ticket.
+                </div>
+              )}
+
+              {/* ══ LE RESTE D'UNE FACTURE, EN LECTURE SEULE — 10 décembre 2026
+                  (Portes, V4, écran E) : UNE ligne, « Reste de la facture N° »,
+                  égale à ce que la pièce doit ; « Déjà reçu » en clair ; le
+                  reste. Ni code, ni remise, ni Gamme, ni catalogue : ses
+                  lignes sont sur la facture. Ce versement s'inscrit sur CETTE
+                  pièce : aucune pièce jumelle. */}
+              {resteDePiece && (
+                <div className="trv-reprise" data-caisse="reste-de-la-piece" data-piece={resteDePiece.piece.id}>
+                  <span className="trv-reprise__sourcil">Ce qui se paie</span>
+                  <div className="trv-reprise__ligne">
+                    <span>Reste de la facture {resteDePiece.piece.number || 'sans numéro'}</span>
+                    <span>{fmtMoney(resteDePiece.resteXof, currency)}</span>
+                  </div>
+                  <span className="trv-stk-sous">
+                    Ses lignes sont sur la facture ({fmtMoney(invoiceTotal(resteDePiece.piece), currency)} au total) : elles ne se retouchent pas ici, ni remise, ni code, ni Gamme.
+                  </span>
+                  {resteDePiece.versementsVus.length > 0 && (
+                    <>
+                      <span className="trv-reprise__sourcil">Déjà reçu</span>
+                      {resteDePiece.versementsVus.map((v) => (
+                        <div key={v.id} className="trv-reprise__ligne" data-caisse="deja-recu">
+                          <span>{frShortAn(v.date)}{v.time ? `, ${v.time}` : ''} · {v.method}{v.cashbox ? ` · ${v.cashbox}` : ''}</span>
+                          <span>{fmtMoney(v.amountXof, currency)}</span>
+                        </div>
+                      ))}
+                    </>
+                  )}
+                  <div className="trv-reprise__ligne is-fort">
+                    <span>Reste</span>
+                    <span>{fmtMoney(resteDePiece.resteXof, currency)}</span>
+                  </div>
+                  <span className="trv-stk-sous">Ce versement s’inscrit sur la facture {resteDePiece.piece.number || ''} : aucune pièce jumelle. Une partie se reçoit aussi : la facture garde son reste.</span>
                 </div>
               )}
 
@@ -3089,7 +3376,9 @@ export default function Caisse() {
 
               {/* AJOUTER (1er décembre 2026) : la case unique, les gestes de la
                   maison, et le catalogue complet à un toucher. Six tickets sur
-                  160 portent un produit : le catalogue n'occupe plus la page. */}
+                  160 portent un produit : le catalogue n'occupe plus la page.
+                  Rien de tout cela sur le reste d'une facture (V4). */}
+          {!resteDePiece && (
           <div className="trv-pos-offre">
             {/* LA CASE UNIQUE (24 octobre 2026, maquette EUoSyHQd…) : une cliente,
                 une prestation ou un produit, d'un seul champ. « À encaisser
@@ -3187,7 +3476,8 @@ export default function Caisse() {
               );
             })}
           </div>
-              {(!rituelFige || lines.length > 0) && (
+          )}
+              {!resteDePiece && (!rituelFige || lines.length > 0) && (
               <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', paddingTop: 16, fontFamily: 'var(--font-sans)', fontSize: 13, color: 'var(--ink-soft)' }}>
                 <span>{rituelFige ? 'Sous-total de la Gamme' : 'Sous-total'}</span>
                 <span>{fmtMoney(Math.round(subXof), currency)}</span>
@@ -3220,6 +3510,8 @@ export default function Caisse() {
                 <span className="trv-net">{fmtMoney(aPayerXof, currency)}</span>
               </div>
             </TempsDeLaCaisse>
+            {/* LE RESTE D'UNE FACTURE (V4) : ni remise, ni Gamme ; ses lignes sont sur la facture. Les deux blocs n'ont pas d'objet. */}
+            {!resteDePiece && (<>
             <TempsDeLaCaisse titre="Les remises" verrou={verrou} resume={[promoXof > 0 ? `${codePromo?.code ?? offreCodee?.code ?? ''} −${fmtMoney(promoXof, currency)}` : '', ticket.remisePct > 0 ? `−${ticket.remisePct} %` : '', ticket.remiseXof > 0 ? `−${fmtMoney(ticket.remiseXof, currency)}` : '', remiseGamme > 0 ? `gamme −${remiseGamme} %` : '', soinPose ? 'récompense posée' : ''].filter(Boolean).join(' · ') || (offreProposee ? `Aucune · l’offre ${offreProposee.offre.title} peut s’appliquer` : 'Aucune')}
               etat="facultatif" fait={promoXof > 0 || ticket.remisePct > 0 || ticket.remiseXof > 0 || remiseGamme > 0 || !!soinPose} ouvert={tempsOuvert === 'remises'} onBascule={() => bascule('remises')}>
               {/* LE RITUEL FIGÉ SUR SA PIÈCE (V3) : ses remises y sont déjà ; un
@@ -3466,6 +3758,7 @@ export default function Caisse() {
               )}
               <button type="button" className="trv-suivant" data-caisse="vers-le-pourboire" onClick={() => vaAuBloc('caisse-le-pourboire')}>Suivant : le pourboire</button>
             </TempsDeLaCaisse>
+            </>)}
             {/* ══ LE POURBOIRE, EN MONTANT LIBRE (MND PAY, sa décision) — son
                 bloc depuis le 3 décembre 2026, avant le paiement. Il n'entre
                 ni dans la pièce ni dans le chiffre : il se partage entre toute
@@ -3474,7 +3767,7 @@ export default function Caisse() {
               etat={pourboire > 0 ? fmtMoney(pourboire, currency) : 'facultatif'} fait={pourboire > 0} ouvert onBascule={() => undefined}>
               {pourboireDeja ? (
                 <span className="trv-stk-sous" data-caisse="pourboire-deja">
-                  Pourboire déjà reçu sur ce rituel : {fmtMoney(pourboireDeja.montantXof, currency)}{pourboireDeja.date ? `, le ${frShortAn(pourboireDeja.date)}` : ''}. Un rituel ne reçoit qu’un pourboire.
+                  Pourboire déjà reçu sur {resteDePiece ? 'cette facture' : 'ce rituel'} : {fmtMoney(pourboireDeja.montantXof, currency)}{pourboireDeja.date ? `, le ${frShortAn(pourboireDeja.date)}` : ''}. {resteDePiece ? 'Une facture' : 'Un rituel'} ne reçoit qu’un pourboire.
                 </span>
               ) : !ticketVide ? (
                 <div style={{ display: 'flex', alignItems: 'center', gap: 8, padding: '2px 0 4px', flexWrap: 'wrap' }}>
@@ -3800,8 +4093,8 @@ export default function Caisse() {
                 <PanneauMndPay
                   style={{ marginTop: 16 }}
                   branchId={branch.id}
-                  /* La pièce reprise (V3) : la demande nomme CETTE pièce, jamais le ticket. */
-                  pieceId={pieceReprise?.id ?? ticketId}
+                  /* La pièce reprise (V3), le reste d'une facture (V4) : la demande nomme CETTE pièce, jamais le ticket. */
+                  pieceId={pieceReprise?.id ?? resteDePiece?.piece.id ?? ticketId}
                   clientId={posClient?.id}
                   telephone={posClient?.phone}
                   cliente={posClient}
@@ -3828,7 +4121,7 @@ export default function Caisse() {
               <div className="trv-adresse-refus" role="status" data-garde="vente-fermee">
                 <p>{ditLaVente(verdictDeLaVente, (n) => fmtMoney(n, currency))}</p>
                 <div className="trv-adresse-refus__gestes">
-                  <button type="button" className="trv-ach-lien" disabled={occupe} onClick={() => { const id = apptToSettle; quitteLaVente(); if (id) encaisseLeRdv(id); }}>Rouvrir la vente</button>
+                  <button type="button" className="trv-ach-lien" disabled={occupe} onClick={rouvreLaVente}>Rouvrir la vente</button>
                 </div>
               </div>
             )}
@@ -3837,7 +4130,7 @@ export default function Caisse() {
               <div className="trv-adresse-refus" role="alert" data-caisse="reprise-changee">
                 <p>{avisDeLaReprise}</p>
                 <div className="trv-adresse-refus__gestes">
-                  <button type="button" className="trv-ach-lien" disabled={occupe} onClick={() => { const id = apptToSettle; quitteLaVente(); if (id) encaisseLeRdv(id); }}>Rouvrir la vente</button>
+                  <button type="button" className="trv-ach-lien" disabled={occupe} onClick={rouvreLaVente}>Rouvrir la vente</button>
                 </div>
               </div>
             )}

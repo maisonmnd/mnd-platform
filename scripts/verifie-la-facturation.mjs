@@ -87,13 +87,17 @@ const BRANCHEMENTS = [
       && f.includes('onClick={() => confirmeUnSignale(d, s.id)}>Confirmer le versement</Button>') && f.includes('onClick={() => void refuseUnSignale(d, s.id)}>Rien reçu</Button>')
       && f.includes('>Elle dit avoir payé</button>') && c.includes('signaleUnPaiement(d, {');
   }],
-  ['Encaisser le reste accepte une partie : le montant recu, borne au reste', (l) => {
+  /* Du 2 au 10 décembre, « Encaisser le reste » ouvrait ici un encart (une
+     partie ou tout, `encaisseUnePartie` / `soldeDeLaPiece`). Depuis les
+     Portes du paiement, V4 (10 décembre 2026), il ouvre LA vente de la
+     Caisse sur la pièce (`/caisse?facture=`), qui accepte de même une
+     partie ou tout, et écrit par `verseSurLaPiece` ; « Retour à la facture »
+     ramène ici. L'encart et son écrivain n'existent plus dans cet écran. */
+  ['Encaisser le reste ouvre la vente de la Caisse sur la piece, le retour vers la facture', (l) => {
     const c = sansCommentaires(l(FACTURES));
-    const e = corps(c, 'const encaisseLeReste = ', 'const confirmeUnSignale = ');
-    return c.includes('aria-label="Montant reçu"') && e.includes('const montant = montantAEncaisser(reste);')
-      && e.includes('if (montant >= reste) {') && e.includes('patchSelected(soldeDeLaPiece(selected, {')
-      && e.includes('const patch = encaisseUnePartie(selected, { ...versement, amountXof: montant });')
-      && c.includes('return n > 0 ? Math.min(n, reste) : reste;');
+    return c.includes('const ouvreLEncaissement = (d: Invoice) => navigate(VERS.encaisserLaPiece(d.id), { state: { retour: `/factures?id=${d.id}` } });')
+      && c.includes('onClick={() => ouvreLEncaissement(d)}>Encaisser le reste</Button>')
+      && !c.includes('encartDEncaissement') && !c.includes('encaisseUnePartie(') && !c.includes('aria-label="Montant reçu"');
   }],
   ['la fiche porte le recapitulatif et l echeance, qui se corrige', (l) => {
     const c = sansCommentaires(l(FACTURES));
@@ -149,7 +153,7 @@ const PANNES = [
   ['A traiter n est plus classe par echeance', PUR, '  return out.sort((x, y) => x.echeance.localeCompare(y.echeance) || RANG[x.sorte] - RANG[y.sorte] || x.cle.localeCompare(y.cle));', '  return out;'],
   ['la cle d un signale change', PUR, '        cle: `verifier:${f.id}:${s.id}`, sorte: \'verifier\',', '        cle: `verifier:${f.id}`, sorte: \'verifier\','],
   ['Aujourd hui montre les signales a qui ne voit pas les prix', AUJ, "      cle: `verifier:${x.pieceId}:${x.signaleId}`, sorte: 'point',", "      cle: `verifier:${x.pieceId}:${x.signaleId}`, sorte: 'autre',"],
-  ['Encaisser une partie revient a tout encaisser', FACTURES, '      const patch = encaisseUnePartie(selected, { ...versement, amountXof: montant });', '      const patch = soldeDeLaPiece(selected, versement);'],
+  ['Encaisser le reste oublie le retour vers la facture', FACTURES, 'navigate(VERS.encaisserLaPiece(d.id), { state: { retour: `/factures?id=${d.id}` } });', 'navigate(VERS.encaisserLaPiece(d.id));'],
   ['« Convertir en facture » revient', FACTURES, '>\n                  Créer la facture\n                </Button>', '>\n                  Convertir en facture\n                </Button>'],
   ['la piece ouverte change d onglet', FACTURES, "      if (selected.kind === 'devis') return o === 'factures' || o === 'paiements' ? 'devis' : o;", "      if (selected.kind === 'devis') return 'devis';"],
   ['le panneau ne cache plus la liste au telephone', CSS, '.trv-facn--ouvert .trv-facn__liste { display: none; }', '.trv-facn--ouvert .trv-facn__liste { display: grid; }'],

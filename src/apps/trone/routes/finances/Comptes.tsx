@@ -11,7 +11,7 @@ import {
   type Client, type Family,
 } from '../../../../shared/clients';
 import {
-  useCredits, creditMovementsStore, creditBalanceOf, usagesSansFacture, useInvoices, invoicesStore, invoiceTotal, invoiceResteXof, useCashboxes, cashboxCurrency,
+  useCredits, creditMovementsStore, creditBalanceOf, usagesSansFacture, useInvoices, invoiceTotal, invoiceResteXof, useCashboxes, cashboxCurrency,
   usePaymentMethods, moyensAOffrir,
   type CreditHolder, type CreditMovement, type Invoice,
 } from '../../../../shared/finance';
@@ -22,6 +22,7 @@ import { rituelAuCompte } from '../../../../shared/compte';
 import { PayAppointmentModal } from '../clients/actions';
 import { ContrepartieMaison, montantsDuTiroir, libelleDuMontant, nettoieLeMontant } from './tiroirs';
 import { todayISO } from './_shared';
+import { VERS } from '../../../../shared/prochaine-action-pur';
 
 /* Le genre des emprunteurs et le format des jours sont partis avec les prêts,
    dans leur propre écran — 23 août 2026. */
@@ -239,6 +240,8 @@ export default function Comptes() {
      solder directement par l'avoir. */
   const [unpaidFor, setUnpaidFor] = useState<CreditHolder | null>(null);
   const [payAppt, setPayAppt] = useState<Appointment | null>(null);
+  /* « Solder par l'avoir » ouvre la vente de la Caisse (Portes, V4). */
+  const navigate = useNavigate();
   const [appts] = useRdvsDeLaMaison();
   const [invoices] = usePiecesDeLaMaison();
   const byId = useServicesById();
@@ -280,30 +283,19 @@ export default function Comptes() {
     return { dueAppts, dueInvoices };
   };
 
-  /* Solder une facture « envoyée » PAR L'AVOIR : la facture passe payée (paiement
-     « Avoir », avoirXof = total → jamais créditée à une caisse physique) et une
-     écriture d'usage débite le compte. Réservé aux factures NON liées à un rituel
-     (celles-là se soldent par « Encaisser le rituel » — invariant deux-registres). */
-  const settleInvoiceByAvoir = async (inv: Invoice, holder: CreditHolder) => {
-    /* CE QUI RESTE DÛ, pas le total : une pièce déjà réglée à moitié ne se
-       solde que de son solde, sinon l'avoir paierait deux fois la même part. */
-    const total = invoiceResteXof(inv);
-    const bal = creditBalanceOf(credits, holder);
-    if (total <= 0 || bal < total) return;
-    if (!await demande({
-      quoi: 'Avoir du compte',
-      titre: `Solder la facture ${inv.number} par l’avoir du compte ?`,
-      dit: `${fmtMoney(total, currency)} seront pris sur l’avoir, et la facture passera payée.`,
-      suite: `Le solde d’avoir passera à ${fmtMoney(bal - total, currency)}.`,
-      accepter: 'Solder par l’avoir',
-      refuser: 'Laisser la facture',
-    })) return;
-    invoicesStore.set((prev) => prev.map((x) => (x.id === inv.id ? { ...x, status: 'payée', payment: 'Avoir', avoirXof: total } : x)));
-    creditMovementsStore.set((prev) => [...prev, {
-      id: uid(), branchId: branch.id, holderType: holder.type, holderId: holder.id,
-      kind: 'usage', amountXof: total, date: todayISO(),
-      forClientId: inv.forClientId ?? inv.clientId ?? undefined, invoiceId: inv.id,
-    }]);
+  /* « SOLDER PAR L'AVOIR » PASSE PAR LA VENTE — 10 décembre 2026 (les Portes
+     du paiement, V4, M09, M12). Jusqu'ici, ce bouton écrivait `status: 'payée'`,
+     `payment: 'Avoir'` et `avoirXof` SANS versement au journal : la pièce
+     passait payée par un menu, pas par de l'argent. Il ouvre désormais la
+     vente de la Caisse sur cette facture (`/caisse?facture=&moyen=avoir`), la
+     tuile Avoir choisie d'office, plafonnée au solde du compte et au reste de
+     la pièce : c'est la vente qui écrit le versement « Avoir » daté du jour,
+     l'avoir qui s'additionne et le mouvement « usage » qui nomme la pièce ;
+     « Retour aux comptes » ramène ici. Réservé aux factures NON liées à un
+     rituel (celles-là reprennent leur pièce par le rituel, V3). */
+  const settleInvoiceByAvoir = (inv: Invoice) => {
+    setUnpaidFor(null);
+    navigate(VERS.encaisserLaPiece(inv.id, 'avoir'), { state: { retour: '/comptes' } });
   };
 
   /* CE QUI PRESSE — les foyers dont la payeuse n'a pas d'adresse : ils ne se
@@ -746,7 +738,7 @@ export default function Comptes() {
                             variant="copper"
                             disabled={!canSettle}
                             title={canSettle ? undefined : bal < total ? 'Avoir insuffisant, versez d’abord' : undefined}
-                            onClick={() => { settleInvoiceByAvoir(inv, holder); }}
+                            onClick={() => { settleInvoiceByAvoir(inv); }}
                           >
                             Solder par l’avoir
                           </Button>

@@ -512,7 +512,8 @@ dit('IV.11 une part MTN posee : le champ de la reference repart vide (sa referen
 /* ══ V. LES CORRECTIONS DE CHECKOUT (étape 5 : 1.1, 1.4) ═════════════════════ */
 dit('V.1 la piece d un rituel prend le jour du rituel ; les versements gardent le jour de la vente ; la caisse lit le jour du rituel (1.1)', [true, true, true],
   [/date: rituelChoisi\?\.date \?\? dateVente,/.test(CAISSE), /nouvelId: \(\) => `ip-\$\{uid\(\)\}`,\s*date: dateVente,/.test(CAISSE),
-    /methode: pay, dateDuRdv: apptToSettle \? carnet\.find\(\(a\) => a\.id === apptToSettle\)\?\.date : undefined, aujourdhui: dateVente,/.test(CAISSE)]);
+    /* Le reste d'une facture (V4, 10 décembre 2026) : le jour de la pièce compte de même. */
+    /methode: pay, dateDuRdv: apptToSettle \? carnet\.find\(\(a\) => a\.id === apptToSettle\)\?\.date : pieceDuReste\?\.date, aujourdhui: dateVente,/.test(CAISSE)]);
 dit('V.2 les frais du terminal : une ligne sur la piece et un versement a part, note Frais de carte (1.4)', [true, true, true],
   [/lines: \[\.\.\.lignesDuTicket, \.\.\.lignesDesFrais\],/.test(CAISSE), /const totalFrais = parts\.reduce\(\(n, x\) => n \+ \(x\.fraisCarteXof \?\? 0\), 0\) \+ fraisDuReste;/.test(CAISSE),
     /* Deux sur la pièce neuve, deux sur la pièce reprise (V3). */ (CAISSE.match(/note: NOTE_FRAIS_DE_CARTE,/g) ?? []).length === 4]);
