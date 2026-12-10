@@ -465,7 +465,8 @@ dit('IV.7 l avoir, une tuile (M12) : posAvoir une seule fois, plafonne au solde 
     /setParts\(\(prev\) => \[\.\.\.prev, \{[^}]*methode: 'Avoir'/.test(CAISSE),
     /kind: 'usage', amountXof: posAvoir, date: dateVente, forClientId: clientId \|\| undefined, invoiceId: inv\.id,/.test(CAISSE)]);
 dit('IV.8 la caisse et la date dites en clair, changees par la direction seule (D8) ; la capture ne date la vente que pour elle', [true, true, true, true],
-  [/\.\.\.\(hasCashbox && peutChangerPos \? \{\s*choix: \(/.test(CAISSE), /peutChanger: estDirection, onChange: \(iso\) => setDateVente\(iso \|\| todayIso\(\)\),/.test(CAISSE),
+  /* Sous le verrou d'une pièce émise pour le serveur (Portes, V2, contre-relecture du 10 décembre 2026), la date ne bouge plus non plus. */
+  [/\.\.\.\(hasCashbox && peutChangerPos \? \{\s*choix: \(/.test(CAISSE), /peutChanger: estDirection && !verrou, onChange: \(iso\) => setDateVente\(iso \|\| todayIso\(\)\),/.test(CAISSE),
     /if \(estDirection\) setDateVente\(l\.jour\);/.test(CAISSE), /\{p\.date\.peutChanger \? \(/.test(BLOC)]);
 dit('IV.9 le bouton dit ce que la Maison demande (M06) ; la garde de la vente (L15) reste', [true, true, true],
   [/: fmtMoney\(boutonXof, currency\)\}/.test(CAISSE), /\|\| quiManque \|\| venteFermee \|\| verrou\}/.test(CAISSE), /const verdict = await relisEtJugeLaVente\(\);/.test(CAISSE)]);

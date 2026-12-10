@@ -9,13 +9,16 @@
    joue trois parcours :
      1. Payer par MTN depuis la vente d'un rendez-vous : la tuile Mobile money,
         l'option « Payer par MTN », la phrase des frais en francs, le bouton
-        « Encaisser 25 400 F » (M06) ; la pièce émise « envoyée » et verrouille
-        le ticket ; la demande en vol retient « Rouvrir » ; l'argent arrive, la
+        « Encaisser 25 400 F » (M06), puis « + 1 000 F de pourboire » (contre-
+        relecture, constat 9) ; la pièce émise « envoyée » et verrouille le
+        ticket, au clavier aussi (fieldset, constat 7) ; la demande en vol
+        retient « Rouvrir » ; l'argent arrive PAR MTN et solde la pièce, la
         vente se ferme seule sur « Encaissé », une seule pièce, le pourboire
         partagé une fois ;
-     2. « Envoyer le lien Régler » : la pièce émise, le jeton posé, l'envoi noté,
+     2. « Envoyer le lien Régler » : la pièce émise, le jeton posé (« préparé »,
+        jamais « envoyé » : la main envoie depuis la conversation, constat 5),
         la conversation ouverte avec le message signé de la devise ; la vente
-        reste à régler ; rouverte, elle reprend la pièce et dit le lien envoyé ;
+        reste à régler ; rouverte, elle reprend la pièce et dit le lien préparé ;
      3. le ticket qui n'égale pas le rituel (la Gamme) grise MTN avec sa raison
         et retient le lien ; sans rendez-vous, les moyens du serveur sont
         masqués.
@@ -293,10 +296,10 @@ dit('la caisse dite : MTN Collection, elle suit le moyen', /MTN Collection/.test
 dit('le pied du ticket : la demande part depuis « Le paiement », la vente se ferme seule', /se ferme seule/.test(await texte('[data-caisse="pied-du-serveur"]')), await texte('[data-caisse="pied-du-serveur"]'));
 dit('le lien Regler s offre aussi, a 25 000 F', /Envoyer le lien Régler · 25 000 F/.test(await texte('[data-caisse="envoyer-le-lien-regler"]')), await texte('[data-caisse="envoyer-le-lien-regler"]'));
 await photo('mtn-avant');
-/* Le bouton dit ce que la Maison demande pour la PART, frais compris (la règle V1 de `fraisDuMoyen`) ; le pourboire s'ajoute dans la demande, le panneau le dit. */
-dit('un pourboire de 1 000 F : le bouton suit, frais compris sur la part et le pourboire (25 416 F)', (await tape('#caisse-pourboire', '1000')) && (await attendQue(`/25 416 F/.test((document.querySelector('[data-caisse="moyens-du-serveur"] button')?.textContent ?? '').replace(/[\\u00a0\\u202f]/g, ' '))`, 3000)), await boutonMtn());
+/* Le bouton dit ce que la Maison demande pour la PART, frais compris (la règle V1 de `fraisDuMoyen`), ET le pourboire à côté (contre-relecture V2, constat 9) : la demande les réunit. */
+dit('un pourboire de 1 000 F : le bouton dit la part frais compris (25 416 F) + 1 000 F de pourboire', (await tape('#caisse-pourboire', '1000')) && (await attendQue(`/^Encaisser 25 416 F \\+ 1 000 F de pourboire$/.test((document.querySelector('[data-caisse="moyens-du-serveur"] button')?.textContent ?? '').replace(/[\\u00a0\\u202f]/g, ' ').replace(/\\s+/g, ' ').trim())`, 3000)), await boutonMtn());
 const nbAvant = ((await lu('mnd_invoices')) ?? []).length;
-dit('on touche « Encaisser 25 416 F »', await cliqueSel('[data-caisse="moyens-du-serveur"] button'));
+dit('on touche « Encaisser 25 416 F + 1 000 F de pourboire »', await cliqueSel('[data-caisse="moyens-du-serveur"] button'));
 /* La sonde : le nombre de pièces au stockage, toutes les 300 ms, pour voir quand (et si) il bouge. */
 const sonde = [];
 const depuis = journal.length;
@@ -339,6 +342,9 @@ await attend(300);
 await evalue(`[...document.querySelectorAll('.trv-pick')].find((b) => /Soin du banc/.test(b.textContent))?.click(); true`);
 await attend(400);
 dit('le catalogue n ajoute plus rien au ticket verrouille', (await textes('.trv-line')).length === 1, JSON.stringify(await textes('.trv-line')));
+/* Contre-relecture V2, constat 7 : le verrou tient au clavier, pas seulement à la souris (fieldset désactivé). */
+dit('le verrou tient au clavier : la saisie du pourboire, la remise en francs et la recherche du catalogue sont desactivees (fieldset)', await evalue(`['#caisse-pourboire', '.trv-recherche'].every((s) => { const e = document.querySelector(s); return !e || e.matches(':disabled'); }) && [...document.querySelectorAll('.trv-vente__bloc.is-verrou input, .trv-vente__bloc.is-verrou button, .trv-vente__bloc.is-verrou select')].every((e) => e.matches(':disabled'))`),
+  await evalue(`[...document.querySelectorAll('.trv-vente__bloc.is-verrou input, .trv-vente__bloc.is-verrou button, .trv-vente__bloc.is-verrou select')].filter((e) => !e.matches(':disabled')).map((e) => e.outerHTML.slice(0, 80)).join(' | ')`));
 const rouvrir = await evalue(`(() => { const b = document.querySelector('[data-caisse="rouvrir-le-ticket"]'); return b ? b.disabled : null; })()`);
 dit('la demande est en vol : « Rouvrir le ticket » attend, la raison se lit', rouvrir === true && /Une demande est en vol/.test(await texte('[data-caisse="ticket-verrouille"]')), `${rouvrir} · ${await texte('[data-caisse="ticket-verrouille"]')}`);
 dit('le panneau dit la demande envoyee : 26 416 F', await attendQue(`/Demande envoyée/.test(document.querySelector('[data-caisse="moyens-du-serveur"]')?.textContent ?? '')`, 12000), await texte('[data-caisse="moyens-du-serveur"]'));
@@ -382,14 +388,15 @@ const rdvLien = await rdvDe('r2');
 dit('la piece du lien : une, envoyee, 35 000 F, aucun versement : la vente reste a regler ; rien de paye, rien d honore de plus', piecesLien.length === 1 && piecesLien[0].status === 'envoyée'
   && (piecesLien[0].payments ?? []).length === 0 && piecesLien[0].lines?.length === 2 && rdvLien?.invoiceId === piecesLien[0].id && rdvLien?.status === 'honoré' && !rdvLien?.paidXof,
   JSON.stringify(piecesLien.map((p) => [p.id, p.status, p.payments, p.lines?.length])));
-dit('le jeton du lien est pose sur le rendez-vous, l envoi note', typeof rdvLien?.lienDeReglement?.jeton === 'string' && rdvLien.lienDeReglement.jeton.length >= 10 && !!rdvLien?.lienDeReglement?.envoyeLe
+/* Contre-relecture V2, constat 5 : la vente ouvre la conversation, c'est la main qui envoie ; « envoyé » ne s'écrit pas ici, le lien est « préparé » (creeLe). */
+dit('le jeton du lien est pose sur le rendez-vous (prepare), l envoi n est PAS note : la main enverra depuis la conversation', typeof rdvLien?.lienDeReglement?.jeton === 'string' && rdvLien.lienDeReglement.jeton.length >= 10 && !!rdvLien?.lienDeReglement?.creeLe && !rdvLien?.lienDeReglement?.envoyeLe
   && hash.includes(encodeURIComponent(rdvLien?.lienDeReglement?.jeton ?? '§')), JSON.stringify(rdvLien?.lienDeReglement));
 dit('aucun pourboire partage pour le lien', ((await lu('mnd_tips_v2')) ?? []).length === 1);
 /* Rouverte, la vente REPREND la pièce émise (V3) et dit le lien envoyé. */
 await ouvre('#/caisse?rdv=r2');
 await attendQue(`!!document.querySelector('[data-caisse="piece-reprise"]')`, 10000);
 const reprise = await texte('[data-caisse="piece-reprise"]');
-dit('rouverte : la vente reprend la piece emise (pas de jumelle), ses lignes figees, et dit « lien Regler envoye a 11:00 »', /Figées sur sa pièce/.test(reprise) && /lien Régler envoyé à 11:00/.test(reprise)
+dit('rouverte : la vente reprend la piece emise (pas de jumelle), ses lignes figees, et dit « lien Regler prepare a 11:00, a relire et envoyer depuis sa conversation »', /Figées sur sa pièce/.test(reprise) && /lien Régler préparé à 11:00, à relire et envoyer depuis sa conversation/.test(reprise) && !/envoyé à/.test(reprise)
   && (await textes('.trv-line')).length === 0 && (await piecesDe('r2')).length === 1, reprise);
 dit('sur la piece reprise, Payer par MTN et le lien ne s offrent pas (pas dans ce lot)', (await touche('mobile')) && !(await option('mtn')).la && !(await evalue(`!!document.querySelector('[data-caisse="lien-regler"]')`)));
 await photo('lien-reprise');

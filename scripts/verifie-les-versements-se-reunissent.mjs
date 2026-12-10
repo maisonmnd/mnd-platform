@@ -98,14 +98,18 @@ const BRANCHEMENTS = [
     const iRelue = k.indexOf('const pieceRelue = lue.pieceRelue;');
     const iVerse = k.indexOf('setInvoices((prev) => verseSurLaPiece(prev, inv));');
     const iRdvReprise = k.indexOf('appointmentsStore.set(', iVerse);
-    /* La relecture elle-même : le serveur, puis la vente jugée sans sa pièce. */
-    const r = c.slice(c.indexOf('const relisEtJugeLaVente = async'), c.indexOf('const gardeAvantMndPay = async'));
+    /* La relecture elle-même : le serveur, puis la vente jugée sans sa pièce.
+       Depuis les Portes V2 (10 décembre 2026), `relisLaVenteEtSesPieces` rend
+       aussi les pièces du serveur (la vente y cherche une jumelle) ;
+       `relisEtJugeLaVente` n'en garde que le verdict. */
+    const r = c.slice(c.indexOf('const relisLaVenteEtSesPieces = async'), c.indexOf('const gardeAvantMndPay = async'));
     return iGarde > 0 && iGarde < iRelit && iRelit < iFerme && iFerme < iCaisse && iCaisse < iPiece && iPiece < iRdv
       && iRelit < iLue && iLue < iCaisse
       && iCaisse < iReprise && iReprise < iRelue && iRelue < iVerse && iVerse < iRdvReprise && iRdvReprise < iPiece
       && /if \(!mndPay && apptToSettle && veille\?\.rdvId === apptToSettle\) \{/.test(k)
-      && /if \(!apptToSettle \|\| !veille \|\| veille\.rdvId !== apptToSettle\) return null;\n\s*const relue = await relisLaVente<Appointment, Invoice>\(apptToSettle\);\n\s*const vu = relue\.lu && relue\.rdv \? ceQueVoitLaGarde\(relue\.rdv, relue\.pieces, ticketId\) : null;/.test(r)
-      && /\? jugeLaVente\(\{ connus: veille\.connus, rdv: null, pieces: \[\], resteXof: null, lu: false \}\)/.test(r);
+      && /if \(!apptToSettle \|\| !veille \|\| veille\.rdvId !== apptToSettle\) return \{ verdict: null, pieces: \[\], lu: false \};\n\s*const relue = await relisLaVente<Appointment, Invoice>\(apptToSettle\);\n\s*const vu = relue\.lu && relue\.rdv \? ceQueVoitLaGarde\(relue\.rdv, relue\.pieces, ticketId\) : null;/.test(r)
+      && /\? jugeLaVente\(\{ connus: veille\.connus, rdv: null, pieces: \[\], resteXof: null, lu: false \}\)/.test(r)
+      && /const relisEtJugeLaVente = async \(\): Promise<VerdictDeLaVente \| null> => \(await relisLaVenteEtSesPieces\(\)\)\.verdict;/.test(r);
   }],
   ['W5 le serveur muet : on écrit comme avant, et « Encaissé » le dit', (l) => {
     const c = sansCommentaires(l(CAISSE));
