@@ -10,7 +10,13 @@
    - `/caisse?client=<id>` : une vente à son nom ;
    - `/caisse?facture=<id>` : le reste d'une pièce (Portes, V4, 10 décembre
      2026) ; `&moyen=avoir` : la tuile Avoir choisie d'office (« Solder par
-     l'avoir », depuis Comptes).
+     l'avoir », depuis Comptes) ;
+   - `/caisse?formule=<subId>` : une échéance de formule (Portes, V5,
+     14 décembre 2026) ; `?facture=` d'une pièce de formule y mène aussi ;
+   - `/caisse?carte=<id>` : une carte cadeau à régler ; `?carte=neuve[&client=]` :
+     une carte vendue au comptoir, qui naît à l'encaissement ;
+   - `/caisse?avoir=<clientId>[&cagnotte=<id>]` : un avoir à verser sur son
+     compte (ou le compte famille), ou sur la Cagnotte du Foyer.
    L'écran de départ passe `{ retour }` dans l'état de la navigation.
 
    CE FICHIER DÉCIDE, SANS MAGASIN NI ÉCRAN : `scripts/verifie-l-adresse-de-la-caisse`
@@ -35,16 +41,34 @@ export type DecisionDeLAdresse =
       payeur (`forClientId`), sinon la payeuse. `tuile` : « Solder par
       l'avoir » (Comptes) ouvre la vente sur la tuile Avoir. */
   | { geste: 'reste-de-la-piece'; pieceId: string; clientId: string; tuile?: 'avoir' }
+  /** UNE ÉCHÉANCE DE FORMULE (Portes, V5, 14 décembre 2026, écran E) : la
+      vente verrouillée sur une ligne « Échéance de la formule … », l'argent
+      écrit par la RPC `verse_sur_l_abonnement` (le contrat et sa pièce). La
+      pièce d'une formule (`subId`) y mène aussi. */
+  | { geste: 'echeance'; subId: string; clientId: string }
+  /** UNE CARTE CADEAU (V5) : `carteId` nul, la carte naît à l'encaissement
+      (« Vendre une carte ») ; sinon une carte « à régler » du registre.
+      `clientId` : l'acheteuse, si elle a une fiche (facultatif). */
+  | { geste: 'carte'; carteId: string | null; clientId: string }
+  /** UN AVOIR À VERSER (V5) : sur le compte de cette cliente (le compte
+      famille si elle en a un) ; `cagnotteId` : sur la Cagnotte du Foyer. */
+  | { geste: 'verser-avoir'; clientId: string; cagnotteId?: string }
   /** Refusé, avec sa phrase. `pieceId` : la pièce à montrer. `attendre` : la
       donnée peut encore arriver par la synchronisation ; l'adresse reste. */
   | { geste: 'refus'; dit: string; pieceId?: string; attendre?: boolean };
 
 type RdvLu = { id: string; clientId?: string; branchId?: string; status?: string };
-type ClienteLue = { id: string; branchId?: string; archived?: boolean };
+type ClienteLue = { id: string; branchId?: string; archived?: boolean; familyId?: string };
 /** `apptId` : le rendez-vous que la pièce nomme ; `forClientId` : la cliente
     soignée quand la pièce est au nom du parent payeur (V3) ; `subId` : la
-    pièce d'une formule, qui s'encaisse depuis la formule (jusqu'à V5). */
+    pièce d'une formule, qui mène à l'échéance (V5). */
 type PieceLue = { id: string; clientId?: string; branchId?: string; kind?: string; number?: string; apptId?: string; forClientId?: string; subId?: string };
+/** Un contrat de formule (`Subscriber`), tel que l'adresse le lit. */
+type FormuleLue = { id: string; clientId?: string; branchId?: string };
+/** Une carte cadeau du registre : seule une carte « à régler » s'encaisse. */
+type CarteLue = { id: string; branchId?: string; statut?: string };
+/** Une Cagnotte du Foyer : celle du compte famille de la cliente. */
+type CagnotteLue = { id: string; familyId?: string; branchId?: string };
 
 export type LecteursDeLAdresse = {
   brancheId: string;
@@ -63,6 +87,11 @@ export type LecteursDeLAdresse = {
   resteDeLaPiece: (p: PieceLue) => number;
   /** Ce qui est dû sur un rendez-vous sans pièce (`apptDueXof`). */
   duDuRdv: (a: RdvLu) => number;
+  /** V5 : le contrat d'une formule, une carte cadeau, une Cagnotte du Foyer.
+      Facultatifs : un poste qui ne les lit pas refuse ces adresses en le disant. */
+  formule?: (id: string) => FormuleLue | undefined;
+  carte?: (id: string) => CarteLue | undefined;
+  cagnotte?: (id: string) => CagnotteLue | undefined;
 };
 
 const autreMaison = (l: LecteursDeLAdresse, b: string | undefined, quoi: string): string => {
@@ -70,16 +99,45 @@ const autreMaison = (l: LecteursDeLAdresse, b: string | undefined, quoi: string)
   return `${quoi} ${nom ? `est à ${nom}` : 'est à une autre maison'} : passez sur cette maison pour l’encaisser.`;
 };
 
+/** LA FICHE DE LA CLIENTE, lue comme pour `?client=` : absente du poste, elle
+    arrive peut-être ; d'une autre maison ou archivée, refusée. */
+function laCliente(l: LecteursDeLAdresse, id: string, o: { pieceId?: string; quoi?: string } = {}): ClienteLue | Extract<DecisionDeLAdresse, { geste: 'refus' }> {
+  const c = l.cliente(id);
+  const piece = o.pieceId ? { pieceId: o.pieceId } : {};
+  if (!c) return { geste: 'refus', dit: `${o.quoi ?? 'Cette cliente'} n’est pas encore sur ce poste. Sa fiche arrive peut-être : la vente s’ouvrira seule dès qu’elle sera là.`, ...piece, attendre: true };
+  if (c.branchId && c.branchId !== l.brancheId) return { geste: 'refus', dit: autreMaison(l, c.branchId, 'Sa fiche'), ...piece };
+  if (c.archived) return { geste: 'refus', dit: 'Sa fiche est archivée : rouvrez-la d’abord.', ...piece };
+  return c;
+}
+const estUnRefus = (x: unknown): x is Extract<DecisionDeLAdresse, { geste: 'refus' }> => !!x && typeof x === 'object' && (x as { geste?: string }).geste === 'refus';
+
+/** L'ÉCHÉANCE D'UNE FORMULE (V5) : le contrat, puis sa cliente. */
+function lEcheance(l: LecteursDeLAdresse, subId: string, o: { pieceId?: string } = {}): DecisionDeLAdresse {
+  if (!l.formule) return { geste: 'refus', dit: 'Ce poste ne lit pas les formules : encaissez l’échéance depuis Abonnements.', ...o };
+  const s = l.formule(subId);
+  if (!s) return { geste: 'refus', dit: 'Ce contrat n’est pas encore sur ce poste. Il arrive peut-être : la vente s’ouvrira seule dès qu’il sera là.', ...o, attendre: true };
+  if (s.branchId && s.branchId !== l.brancheId) return { geste: 'refus', dit: autreMaison(l, s.branchId, 'Cette formule'), ...o };
+  if (!s.clientId) return { geste: 'refus', dit: 'Ce contrat n’a pas de fiche cliente : donnez-la-lui dans Abonnements, puis encaissez.', ...o };
+  const c = laCliente(l, s.clientId, { ...o, quoi: 'La cliente de cette formule' });
+  if (estUnRefus(c)) return c;
+  return { geste: 'echeance', subId: s.id, clientId: c.id };
+}
+
 /** CE QUE L'ADRESSE DEMANDE. Le rendez-vous d'abord, puis la pièce, puis la
-    cliente : une adresse qui en porte plusieurs suit la plus précise. */
+    formule, la carte, l'avoir, puis la cliente : une adresse qui en porte
+    plusieurs suit la plus précise. */
 export function lisLAdresse(
-  a: { rdv?: string | null; client?: string | null; facture?: string | null; moyen?: string | null },
+  a: { rdv?: string | null; client?: string | null; facture?: string | null; moyen?: string | null; formule?: string | null; carte?: string | null; avoir?: string | null; cagnotte?: string | null },
   l: LecteursDeLAdresse,
 ): DecisionDeLAdresse {
   const rdvId = (a.rdv ?? '').trim();
   const pieceId = (a.facture ?? '').trim();
   const clientId = (a.client ?? '').trim();
   const moyen = (a.moyen ?? '').trim().toLowerCase();
+  const formuleId = (a.formule ?? '').trim();
+  const carteId = (a.carte ?? '').trim();
+  const avoirDe = (a.avoir ?? '').trim();
+  const cagnotteId = (a.cagnotte ?? '').trim();
 
   if (rdvId) {
     const r = l.rdv(rdvId);
@@ -105,9 +163,10 @@ export function lisLAdresse(
     if (p.branchId && p.branchId !== l.brancheId) return { geste: 'refus', dit: autreMaison(l, p.branchId, 'Cette pièce') };
     if (p.kind !== 'facture') return { geste: 'refus', dit: 'Un devis ne s’encaisse pas : il devient une facture d’abord.', pieceId: p.id };
     if (Math.round(l.resteDeLaPiece(p)) <= 0) return { geste: 'refus', dit: 'Cette facture est déjà réglée.', pieceId: p.id };
-    /* LA PIÈCE D'UNE FORMULE (V4) : ses versements la portent depuis la
-       formule, jamais un reste de plus ; la vente la recevra au lot V5. */
-    if (p.subId) return { geste: 'refus', dit: 'Cette facture est celle d’une formule : encaissez-la depuis la formule.', pieceId: p.id };
+    /* LA PIÈCE D'UNE FORMULE (V5) : jamais un reste posé sur elle à la main
+       (le double registre fermé le 20 octobre) ; elle mène à l'échéance, et
+       c'est la RPC qui écrit le contrat et la pièce. */
+    if (p.subId) return lEcheance(l, p.subId, { pieceId: p.id });
     /* LA PIÈCE D'UN RITUEL (V4) : le chemin de la reprise (V3), par son
        rendez-vous, pour que le carnet suive comme il suit depuis le comptoir.
        Un rendez-vous annulé, ou absent de ce poste, laisse la pièce seule.
@@ -131,6 +190,44 @@ export function lisLAdresse(
     if (c.branchId && c.branchId !== l.brancheId) return { geste: 'refus', dit: autreMaison(l, c.branchId, 'Sa fiche'), pieceId: p.id };
     if (c.archived) return { geste: 'refus', dit: 'Sa fiche est archivée : rouvrez-la d’abord.', pieceId: p.id };
     return { geste: 'reste-de-la-piece', pieceId: p.id, clientId: c.id, ...(moyen === 'avoir' ? { tuile: 'avoir' as const } : {}) };
+  }
+
+  /* UNE ÉCHÉANCE DE FORMULE (V5). */
+  if (formuleId) return lEcheance(l, formuleId);
+
+  /* UNE CARTE CADEAU (V5) : « neuve », elle naît à l'encaissement ; sinon une
+     carte « à régler » du registre (commandée sur le site ou au comptoir).
+     L'acheteuse est facultative : une carte s'offre souvent sans fiche. */
+  if (carteId) {
+    if (!l.carte) return { geste: 'refus', dit: 'Ce poste ne lit pas les cartes cadeaux : encaissez-la depuis Cartes cadeaux.' };
+    let acheteuse = '';
+    if (clientId) {
+      const c = laCliente(l, clientId, { quoi: 'L’acheteuse de cette carte' });
+      if (estUnRefus(c)) return c;
+      acheteuse = c.id;
+    }
+    if (carteId === 'neuve') return { geste: 'carte', carteId: null, clientId: acheteuse };
+    const k = l.carte(carteId);
+    if (!k) return { geste: 'refus', dit: 'Cette carte n’est pas encore sur ce poste. Elle arrive peut-être : la vente s’ouvrira seule dès qu’elle sera là.', attendre: true };
+    if (k.branchId && k.branchId !== l.brancheId) return { geste: 'refus', dit: autreMaison(l, k.branchId, 'Cette carte') };
+    if (k.statut === 'annulee') return { geste: 'refus', dit: 'Cette commande de carte a été écartée : il n’y a rien à encaisser.' };
+    if (k.statut !== 'a-regler') return { geste: 'refus', dit: 'Cette carte est déjà réglée : son code existe.' };
+    return { geste: 'carte', carteId: k.id, clientId: acheteuse };
+  }
+
+  /* UN AVOIR À VERSER (V5) : sur le compte de cette cliente (la famille si
+     elle en a une) ; sur la Cagnotte du Foyer quand l'adresse la nomme, et
+     seulement celle de SON compte famille. */
+  if (avoirDe) {
+    const c = laCliente(l, avoirDe);
+    if (estUnRefus(c)) return c;
+    if (!cagnotteId) return { geste: 'verser-avoir', clientId: c.id };
+    if (!l.cagnotte) return { geste: 'refus', dit: 'Ce poste ne lit pas les Cagnottes : versez depuis Comptes.' };
+    const g = l.cagnotte(cagnotteId);
+    if (!g) return { geste: 'refus', dit: 'Cette Cagnotte n’est pas encore sur ce poste. Elle arrive peut-être : la vente s’ouvrira seule dès qu’elle sera là.', attendre: true };
+    if (g.branchId && g.branchId !== l.brancheId) return { geste: 'refus', dit: autreMaison(l, g.branchId, 'Cette Cagnotte') };
+    if (!c.familyId || g.familyId !== c.familyId) return { geste: 'refus', dit: 'Cette Cagnotte n’est pas celle de son compte famille : versez depuis Comptes, sur le bon foyer.' };
+    return { geste: 'verser-avoir', clientId: c.id, cagnotteId: g.id };
   }
 
   if (clientId) {
@@ -178,6 +275,20 @@ export function retourDe(etat: unknown): string | null {
   return t;
 }
 
+/** LA CARTE NEUVE, lue dans l'état de la navigation (V5) : « Vendre une
+    carte » (Cartes cadeaux) dit pour qui, de la part de qui, le numéro de
+    l'acheteuse et la remise ; rien ne s'écrit avant l'encaissement (M04 :
+    partir sans encaisser n'écrit rien). Absente ou bancale, la carte naît
+    nue, et se complète dans Cartes cadeaux. */
+export type CarteNeuveDite = { pour: string; de: string; telephone: string; remise: 'numerique' | 'imprimee'; mot?: string };
+export function carteDe(etat: unknown): CarteNeuveDite | null {
+  const c = (etat as { carte?: unknown } | null | undefined)?.carte;
+  if (!c || typeof c !== 'object') return null;
+  const o = c as Record<string, unknown>;
+  const s = (v: unknown): string => (typeof v === 'string' ? v.trim().slice(0, 120) : '');
+  return { pour: s(o.pour), de: s(o.de), telephone: s(o.telephone), remise: o.remise === 'imprimee' ? 'imprimee' : 'numerique', ...(s(o.mot) ? { mot: s(o.mot) } : {}) };
+}
+
 /** « Retour » dit où il ramène, en un mot, quand on le sait. */
 export function retourDit(chemin: string): string {
   const p = chemin.split(/[?#]/)[0];
@@ -186,8 +297,10 @@ export function retourDit(chemin: string): string {
     '/customers': 'à sa fiche', '/factures': 'à la facture', '/tpe-de-poche': 'au TPE de poche',
     '/demandes': 'à la demande', '/conversations': 'à la conversation', '/tableau-de-bord': 'au Tableau de bord',
     '/la-journee': 'à La journée', '/point': 'au point',
-    /* « Solder par l'avoir » part de Comptes (V4). */
+    /* « Solder par l'avoir » et « Verser un avoir » partent de Comptes (V4, V5). */
     '/comptes': 'aux comptes',
+    /* Une échéance part d'Abonnements, une carte de Cartes cadeaux (V5). */
+    '/abonnements': 'aux abonnements', '/cartes-cadeaux': 'aux cartes cadeaux',
   };
   const ou = OU[p];
   if (!ou) return 'Retour';

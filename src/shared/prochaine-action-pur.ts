@@ -267,4 +267,10 @@ export const VERS = {
   /** Le reste d'une pièce (V4, 10 décembre 2026) ; `moyen: 'avoir'` : la
       tuile Avoir choisie d'office (« Solder par l'avoir », depuis Comptes). */
   encaisserLaPiece: (pieceId: string, moyen?: 'avoir') => `/caisse${q({ facture: pieceId, moyen })}`,
+  /** Une échéance de formule, une carte cadeau (une carte « à régler », ou
+      « neuve » qui naît à l'encaissement), un avoir à verser (sur son compte,
+      ou sur la Cagnotte du Foyer) : les Portes du paiement, V5, 14 décembre 2026. */
+  encaisserLEcheance: (subId: string) => `/caisse${q({ formule: subId })}`,
+  encaisserLaCarte: (carteId: string | 'neuve', clientId?: string) => `/caisse${q({ carte: carteId, client: clientId })}`,
+  verserUnAvoir: (clientId: string, cagnotteId?: string) => `/caisse${q({ avoir: clientId, cagnotte: cagnotteId })}`,
 } as const;
