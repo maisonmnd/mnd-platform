@@ -24,7 +24,7 @@
 import { readFileSync } from 'node:fs';
 import { lisLAdresse, retourDit, type LecteursDeLAdresse } from '../src/apps/trone/routes/vente/caisse/adresse-de-la-caisse-pur';
 import { repriseDeLaPiece, soldeDeLaPiece, verseSurLaPiece, versementsDuTicket } from '../src/apps/trone/routes/vente/encaissement-pur';
-import { estLieALaPiece, inscritAuCarnet } from '../src/shared/caisse-du-versement';
+import { estLieALaPiece, inscritAuCarnet, rendezVousQuiSuitLaPiece } from '../src/shared/caisse-du-versement';
 import { jugeLaVente, laVenteEstFermee, lesVersementsVus } from '../src/shared/deja-reglee-pur';
 import { lAvoirDeLaVente } from '../src/shared/le-paiement-pur';
 import { encaisseUnePartie } from '../src/shared/facturation-pur';
@@ -86,13 +86,25 @@ console.log('I. L adresse');
     { id: 'p-reglee', clientId: 'c-payeuse', branchId: 'b1', kind: 'facture', number: 'F-5', reste: 0 },
     { id: 'p-rdv-annule', clientId: 'c-payeuse', branchId: 'b1', kind: 'facture', number: 'F-6', reste: 7000, rdv: 'r-annule' },
     { id: 'p-rdv-ailleurs', clientId: 'c-payeuse', branchId: 'b1', kind: 'facture', number: 'F-7', reste: 7000, rdv: 'r-ailleurs' },
+    /* Contre-relecture du 14 décembre 2026 : la facture B derrière la facture A du même rendez-vous (constat 1) ; la cliente absente, archivée, d'ailleurs (constat 6). */
+    { id: 'p-A', clientId: 'c-payeuse', branchId: 'b1', kind: 'facture', number: 'F-A', reste: 0, rdv: 'r-deux' },
+    { id: 'p-B', clientId: 'c-payeuse', branchId: 'b1', kind: 'facture', number: 'F-B', reste: 15000, rdv: 'r-deux' },
+    { id: 'p-absente', clientId: 'c-pas-la', branchId: 'b1', kind: 'facture', number: 'F-8', reste: 1000 },
+    { id: 'p-archivee', clientId: 'c-archivee', branchId: 'b1', kind: 'facture', number: 'F-9', reste: 1000 },
+    { id: 'p-ailleurs', clientId: 'c-ailleurs', branchId: 'b1', kind: 'facture', number: 'F-10', reste: 1000 },
   ];
+  const CLIENTES = [
+    { id: 'c-payeuse', branchId: 'b1' }, { id: 'c-soignee', branchId: 'b1' },
+    { id: 'c-archivee', branchId: 'b1', archived: true }, { id: 'c-ailleurs', branchId: 'b2' },
+  ];
+  RDVS.push({ id: 'r-deux', clientId: 'c-soignee', branchId: 'b1', status: 'honoré' });
   const L: LecteursDeLAdresse = {
     brancheId: 'b1',
-    nomDeLaMaison: () => undefined,
+    nomDeLaMaison: (b) => (b === 'b2' ? 'MND Calavi' : undefined),
     rdv: (id) => RDVS.find((r) => r.id === id),
-    cliente: () => undefined,
+    cliente: (id) => CLIENTES.find((c) => c.id === id),
     piece: (id) => PIECES.find((p) => p.id === id),
+    /* La PREMIÈRE pièce qui porte le lien, comme `pieceDuRendezVous` au magasin. */
     pieceDuRdv: (a) => PIECES.find((p) => p.rdv === a.id),
     rdvDeLaPiece: (p) => RDVS.find((r) => r.id === PIECES.find((x) => x.id === p.id)?.rdv),
     resteDeLaPiece: (p) => PIECES.find((x) => x.id === p.id)?.reste ?? 0,
@@ -117,6 +129,15 @@ console.log('I. L adresse');
     [retourDit('/comptes'), VERS.encaisserLaPiece('p-seule', 'avoir'), VERS.encaisserLaPiece('p-seule')]);
   dit('I.10 la phrase « se regle encore sur la facture » a disparu de l adresse', false,
     /se règle encore sur la facture/.test(lis('src/apps/trone/routes/vente/caisse/adresse-de-la-caisse-pur.ts')));
+  /* Contre-relecture du 14 décembre 2026. */
+  dit('I.11 (constat 1) la facture B derriere la facture A du meme rendez-vous : la vente reprendrait A ; B reste une piece seule, A suit la reprise',
+    [{ geste: 'reste-de-la-piece', pieceId: 'p-B', clientId: 'c-payeuse' }, 'refus'],
+    [g({ facture: 'p-B' }), (g({ facture: 'p-A' }) as unknown[])[0]]);
+  dit('I.12 (constat 6) la cliente de la piece absente du poste : on attend, la piece montree', ['refus', 'p-absente', true],
+    ((x) => { const d = lisLAdresse({ facture: 'p-absente' }, L); return [d.geste, d.geste === 'refus' ? d.pieceId : null, d.geste === 'refus' ? !!d.attendre : null]; })(0));
+  dit('I.13 (constat 6) la cliente archivee, ou d une autre maison : refusee, comme ?client=',
+    [['refus', 'Sa fiche est archivée : rouvrez-la d’abord.', 'p-archivee'], ['refus', 'Sa fiche est à MND Calavi : passez sur cette maison pour l’encaisser.', 'p-ailleurs']],
+    [g({ facture: 'p-archivee' }), g({ facture: 'p-ailleurs' })]);
 }
 
 /* ══════════ II. L'ÉCRITURE ══════════ */
@@ -169,7 +190,23 @@ console.log('\nII. L ecriture, jouee');
   dit('II.12 le rendez-vous lie recoit les versements du passage, sous leur identifiant, qui nomment la piece ; paidXof les compte ; l Avoir compris',
     [35000, [['pay-1', 20000, 'f1'], ['ip-reste', 10000, 'f1'], ['ip-neuf-1', 5000, 'f1']], 'f1'],
     [suivi.rdv.paidXof, suivi.rdv.payments?.map((v) => [v.id, v.amountXof, v.invoiceId]), suivi.rdv.invoiceId]);
-  dit('II.13 ... et rien ne s inscrit deux fois : rejoue sur le rendez-vous deja a jour, null', null, inscritAuCarnet(suivi.rdv, duPassage));
+  dit('II.13 ... et rien ne s inscrit deux fois : rejoue sur le rendez-vous deja a jour, null', null, inscritAuCarnet(suivi.rdv, duPassage, { parIdSeul: true }));
+  /* Contre-relecture du 14 décembre 2026, constat 2 : deux versements du même montant le même jour. */
+  const rdvUn = { ...rdv, paidXof: 25000, payments: [...(rdv.payments ?? []), { id: 'ip-a', amountXof: 5000, method: 'Espèces', date: AUJ, invoiceId: 'f1' }] } as unknown as Appointment;
+  const secondPassage: Invoice = { ...F, payments: [versement('ip-b', 5000, 'Espèces', AUJ, 'Caisse du banc')] };
+  dit('II.13 bis (constat 2) un second versement du meme montant le meme jour entre au carnet par l identifiant seul ; le repli par montant et date l aurait manque',
+    [[30000, ['pay-1', 'ip-a', 'ip-b']], null],
+    [((x) => (x ? [x.rdv.paidXof, x.rdv.payments?.map((v) => v.id)] : null))(inscritAuCarnet(rdvUn, secondPassage, { parIdSeul: true })), inscritAuCarnet(rdvUn, secondPassage)]);
+  /* Constat 4 : un seul rendez-vous suit, de la maison, non annulé. */
+  const annule = { ...rdv, id: 'r-annule', status: 'annulé' } as unknown as Appointment;
+  const rdvAilleurs = { ...rdv, id: 'r-ailleurs', branchId: 'b2' } as unknown as Appointment;
+  const jumeau = { ...rdv, id: 'r-jumeau' } as unknown as Appointment;
+  dit('II.13 ter (constat 4) le rendez-vous qui suit : ni annule ni d une autre maison ; deux lies, le premier seul et « plusieurs » ; aucun, rien',
+    [['r1', false], ['r1', true], [undefined, false], ['r-jumeau', false]],
+    [((s) => [s.rdv?.id, s.plusieurs])(rendezVousQuiSuitLaPiece([annule, rdvAilleurs, rdv], partiel, 'b1')),
+      ((s) => [s.rdv?.id, s.plusieurs])(rendezVousQuiSuitLaPiece([rdv, jumeau], partiel, 'b1')),
+      ((s) => [s.rdv?.id, s.plusieurs])(rendezVousQuiSuitLaPiece([annule, rdvAilleurs, autre], partiel, 'b1')),
+      ((s) => [s.rdv?.id, s.plusieurs])(rendezVousQuiSuitLaPiece([annule, jumeau], partiel, 'b1'))]);
   /* La garde L15 sur la pièce seule. */
   const connus = new Set(lesVersementsVus(null, [F]));
   const ailleurs = { ...F, payments: [...(F.payments ?? []), versement('px', 5000, 'KkiaPay', AUJ)] };
@@ -220,10 +257,16 @@ console.log('\nIII. Le cablage');
   dit('III.4 un versement par nature : le comptant (idDuReste, sa trace, son fx), l Avoir ; aucun acompte (reprise: true, acompteXof: 0)', [true, true],
     [/comptantXof: mndPay \? 0 : resteDuGeste, moyen: pay, caisse: activeCashbox \|\| undefined, idDuComptant: idDuReste,/.test(reste),
       reste.includes('fx: fxDuJour, avoirXof: posAvoir, acompteXof: 0, reprise: true,')]);
-  dit('III.5 le rendez-vous lie suit : estLieALaPiece, inscritAuCarnet avec les versements du passage', [true, true, true],
-    [reste.includes('const lies = appointmentsStore.get().filter((a) => estLieALaPiece(a, inv)).map((a) => a.id);'),
+  dit('III.5 UN rendez-vous lie suit (de la maison, non annule) : rendezVousQuiSuitLaPiece, inscritAuCarnet par l identifiant seul, avec les versements du passage ; « plusieurs » se dit', [true, true, true, true],
+    [reste.includes('const suit = rendezVousQuiSuitLaPiece(appointmentsStore.get(), inv, branch.id);'),
       reste.includes('const duPassage: Invoice = { ...inv, payments: versementsP };'),
-      /appointmentsStore\.set\(\(prev\) => prev\.map\(\(a\) => \(lies\.includes\(a\.id\) \? \(inscritAuCarnet\(a, duPassage\)\?\.rdv \?\? a\) : a\)\)\);/.test(reste)]);
+      /appointmentsStore\.set\(\(prev\) => prev\.map\(\(a\) => \(a\.id === lie \? \(inscritAuCarnet\(a, duPassage, \{ parIdSeul: true \}\)\?\.rdv \?\? a\) : a\)\)\);/.test(reste),
+      reste.includes("suit.plusieurs ? 'plusieurs rendez-vous nomment cette facture : seul le premier suit' : ''")]);
+  dit('III.5 bis (constat 5) le recu part au PAYEUR quand la piece est forClientId : son nom, son telephone, sa fiche ; la soignee reste la cliente de la vente', [true, true, true, true],
+    [reste.includes('const payeuseP = resteDePiece.piece.forClientId ? branchClients.find((c) => c.id === resteDePiece.piece.clientId) : undefined;'),
+      reste.includes('const destinataireP = payeuseP ?? client;'),
+      reste.includes('clientName: destinataireP.name, clientPhone: destinataireP.phone,') && reste.includes('client: { ...destinataireP, branchId: destinataireP.branchId }, pdf: receiptP,'),
+      reste.includes('if (envoyerRecu && destinataireP?.phone && destinataireP.sansPapiersWa !== true && recuPermisP && argentEntreP.length > 0) {')]);
   dit('III.6 l avoir consomme : un mouvement « usage » qui nomme la piece ; aucune ligne, aucun stock, aucun rituel honore', [true, false, false, false],
     [reste.includes("kind: 'usage', amountXof: posAvoir, date: dateVente, forClientId: clientId || undefined, invoiceId: inv.id,"),
       reste.includes('venteGamme('), reste.includes('honoreALEncaissement('), reste.includes('lignesEnPlus')]);

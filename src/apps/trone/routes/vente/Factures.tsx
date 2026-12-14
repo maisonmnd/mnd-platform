@@ -1798,7 +1798,6 @@ export default function Factures() {
     setWaHint(null);
     setEditing(null);
     setVoirLaVersionPartie(false);
-    void encaisser;
     setSelectedId(d.id);
   };
   const revenir = () => {

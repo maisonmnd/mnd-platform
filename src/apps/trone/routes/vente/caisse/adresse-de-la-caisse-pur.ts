@@ -110,16 +110,27 @@ export function lisLAdresse(
     if (p.subId) return { geste: 'refus', dit: 'Cette facture est celle d’une formule : encaissez-la depuis la formule.', pieceId: p.id };
     /* LA PIÈCE D'UN RITUEL (V4) : le chemin de la reprise (V3), par son
        rendez-vous, pour que le carnet suive comme il suit depuis le comptoir.
-       Un rendez-vous annulé, ou absent de ce poste, laisse la pièce seule. */
+       Un rendez-vous annulé, ou absent de ce poste, laisse la pièce seule.
+       SEULEMENT SI LA VENTE REPRENDRAIT CETTE PIÈCE-LÀ (contre-relecture du
+       14 décembre 2026, constat 1) : la vente reprend `pieceDuRendezVous`, la
+       première pièce qui porte le lien ; une seconde pièce du même rendez-vous
+       (la facture B derrière la facture A) irait sur A. Elle reste alors une
+       pièce seule, et le rendez-vous suit par les versements qui la nomment. */
     const r = l.rdvDeLaPiece(p);
-    if (r && r.clientId && r.status !== 'annulé' && (!r.branchId || r.branchId === l.brancheId)) {
+    if (r && r.clientId && r.status !== 'annulé' && (!r.branchId || r.branchId === l.brancheId) && l.pieceDuRdv(r)?.id === p.id) {
       return { geste: 'vente-du-rdv', rdvId: r.id, clientId: r.clientId, pieceId: p.id };
     }
     /* LE RESTE D'UNE PIÈCE SANS RENDEZ-VOUS (V4, écran E) : la vente, au nom
-       de la cliente soignée (la pièce est au nom du parent payeur). */
+       de la cliente soignée (la pièce est au nom du parent payeur). La fiche se
+       lit comme pour `?client=` (constat 6) : absente du poste, elle arrive
+       peut-être ; d'une autre maison ou archivée, refusée. */
     const cliente = (p.forClientId ?? p.clientId ?? '').trim();
     if (!cliente) return { geste: 'refus', dit: 'Cette facture n’a pas de cliente : ouvrez-la dans Factures pour la lui donner, puis encaissez.', pieceId: p.id };
-    return { geste: 'reste-de-la-piece', pieceId: p.id, clientId: cliente, ...(moyen === 'avoir' ? { tuile: 'avoir' as const } : {}) };
+    const c = l.cliente(cliente);
+    if (!c) return { geste: 'refus', dit: 'La cliente de cette facture n’est pas encore sur ce poste. Sa fiche arrive peut-être : la vente s’ouvrira seule dès qu’elle sera là.', pieceId: p.id, attendre: true };
+    if (c.branchId && c.branchId !== l.brancheId) return { geste: 'refus', dit: autreMaison(l, c.branchId, 'Sa fiche'), pieceId: p.id };
+    if (c.archived) return { geste: 'refus', dit: 'Sa fiche est archivée : rouvrez-la d’abord.', pieceId: p.id };
+    return { geste: 'reste-de-la-piece', pieceId: p.id, clientId: c.id, ...(moyen === 'avoir' ? { tuile: 'avoir' as const } : {}) };
   }
 
   if (clientId) {

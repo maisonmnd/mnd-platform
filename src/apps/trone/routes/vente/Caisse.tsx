@@ -48,7 +48,7 @@ import { normName } from '../../../../shared/text';
 import { leTicket, versementsDuTicket, ceQueLeRendezVousRecoit, lArgentDejaRecu, remiseDeLaLigneDuTicket, remiseDeLaLigneTenue, PALIER_DU_CODE_XOF, libelleDuCode, repriseDeLaPiece, verseSurLaPiece, separeLaGamme, lArgentAMonterSurLaPiece, leCarnetDeLaReprise, laGammeEnArgent, ceQueDemandeLaReprise, laPieceAChange, horsGammeSurLaReprise, RAISON_DE_LA_GAMME_SEULE } from './encaissement-pur';
 import { acompteDejaSurLaPiece, lignesDuRituel, remiseDuRituelSurLaPiece } from './caisse/lignes-du-rituel-pur';
 import { AccordAuComptoir, cheminDeLAvisDeLaPremiereVenue } from './apres-l-encaissement';
-import { argentHorsDuCarnet, estLieALaPiece, inscritAuCarnet } from '../../../../shared/caisse-du-versement';
+import { argentHorsDuCarnet, estLieALaPiece, inscritAuCarnet, rendezVousQuiSuitLaPiece } from '../../../../shared/caisse-du-versement';
 import { detailDuForfait } from '../../../../shared/kids';
 import { ditLaPart, forfaitDuTiers, lisLePlan, motDeLEtat, rdvsDuPlan } from '../../../../shared/le-moment-en-trois-pur';
 import { pourboireDejaRecu } from '../../../../shared/pourboire-du-rituel';
@@ -2234,11 +2234,21 @@ export default function Caisse() {
       /* LE RENDEZ-VOUS LIÉ SUIT (V4) : les versements de ce passage, sous leur
          identifiant, qui nomment la pièce ; `paidXof` les compte ; l'Avoir
          compris (`horsDuRituel` ne l'écarte pas). */
-      const lies = appointmentsStore.get().filter((a) => estLieALaPiece(a, inv)).map((a) => a.id);
-      if (lies.length > 0) {
+      /* UN SEUL rendez-vous, de la maison, non annulé (contre-relecture du
+         14 décembre 2026, constat 4) ; l'identifiant seul apparie (constat 2 :
+         deux versements du même montant le même jour entrent tous deux). */
+      const suit = rendezVousQuiSuitLaPiece(appointmentsStore.get(), inv, branch.id);
+      if (suit.rdv) {
         const duPassage: Invoice = { ...inv, payments: versementsP };
-        appointmentsStore.set((prev) => prev.map((a) => (lies.includes(a.id) ? (inscritAuCarnet(a, duPassage)?.rdv ?? a) : a)));
+        const lie = suit.rdv.id;
+        appointmentsStore.set((prev) => prev.map((a) => (a.id === lie ? (inscritAuCarnet(a, duPassage, { parIdSeul: true })?.rdv ?? a) : a)));
       }
+      /* LE REÇU VA AU PAYEUR (décision du 14 décembre 2026, constat 5) : la
+         pièce au nom du parent payeur (`forClientId`) s'ouvre sur la cliente
+         soignée, mais le papier porte le nom du payeur et part sur SON
+         téléphone ; sans sa fiche sur le poste, la soignée. */
+      const payeuseP = resteDePiece.piece.forClientId ? branchClients.find((c) => c.id === resteDePiece.piece.clientId) : undefined;
+      const destinataireP = payeuseP ?? client;
       /* Avoir consommé : écriture d'usage sur le compte porteur, la pièce nommée. */
       if (posAvoir > 0 && posAccount) {
         creditMovementsStore.set((prev) => [...prev, {
@@ -2258,13 +2268,13 @@ export default function Caisse() {
       setWaHint(null);
       setRecuHint(null);
       const recuPermisP = recuAEnvoyer({ jourDuPaiement: dateVente, jourDuRituel: inv.date, aujourdhui: todayIso() });
-      if (envoyerRecu && client?.phone && !recuPermisP) setRecuHint(raisonSansRecu({ jourDuPaiement: dateVente, jourDuRituel: inv.date, aujourdhui: todayIso() }, fmtDateFr));
-      if (envoyerRecu && client?.phone && client.sansPapiersWa !== true && recuPermisP && argentEntreP.length > 0) {
+      if (envoyerRecu && destinataireP?.phone && !recuPermisP) setRecuHint(raisonSansRecu({ jourDuPaiement: dateVente, jourDuRituel: inv.date, aujourdhui: todayIso() }, fmtDateFr));
+      if (envoyerRecu && destinataireP?.phone && destinataireP.sansPapiersWa !== true && recuPermisP && argentEntreP.length > 0) {
         const receiptP: InvoicePdfData = {
           kind: 'facture', number: inv.number, houseName: branch.name,
           houseSub: branch.city ? `${branch.city} · l'art de la couronne` : undefined,
           date: fmtDateFr(inv.date), legal: maisonRaisonDuPdfAu(inv.date),
-          clientName: client.name, clientPhone: client.phone,
+          clientName: destinataireP.name, clientPhone: destinataireP.phone,
           lines: inv.lines.map((l) => ({
             label: libelleDit(l.label, services), qty: l.qty, unit: fmtMoney(l.unitXof, currency), total: fmtMoney(Math.round(ligneNetXof(l)), currency),
           })),
@@ -2278,7 +2288,7 @@ export default function Caisse() {
           status: inv.status === 'payée' ? 'payée' : 'envoyée',
         };
         void envoieLeRecu({
-          client: { ...client, branchId: client.branchId }, pdf: receiptP, montant: fmtMoney(argentEntreP.reduce((n, v) => n + v.amountXof, 0), currency), jourIso: dateVente,
+          client: { ...destinataireP, branchId: destinataireP.branchId }, pdf: receiptP, montant: fmtMoney(argentEntreP.reduce((n, v) => n + v.amountXof, 0), currency), jourIso: dateVente,
           parQui: session?.user?.email ?? undefined,
           cleUnique: cleDuRecu({ pieceId: inv.id, reprise: true, versementId: argentEntreP[0]?.id }),
         }).then((r) => {
@@ -2298,6 +2308,8 @@ export default function Caisse() {
           argentDuJourP.length ? moyensDitsP : (posAvoir > 0 ? 'par avoir' : 'rien à encaisser'),
           argentDuJourP.length === 1 && argentDuJourP[0].cashbox ? `caisse ${argentDuJourP[0].cashbox}` : '',
           `sur la facture ${inv.number}`,
+          payeuseP && payeuseP.id !== client?.id ? `reçu à ${payeuseP.name}, qui paie` : '',
+          suit.plusieurs ? 'plusieurs rendez-vous nomment cette facture : seul le premier suit' : '',
           posAvoir > 0 && argentDuJourP.length ? `avoir ${fmtMoney(posAvoir, currency)}` : '',
           totalFrais > 0 ? `frais de carte ${fmtMoney(totalFrais, currency)}` : '',
           avecPourboire ? `pourboire ${fmtMoney(pourboireRecu, currency)} pour l’équipe` : '',
@@ -3197,7 +3209,7 @@ export default function Caisse() {
                     <span>Reste</span>
                     <span>{fmtMoney(resteDePiece.resteXof, currency)}</span>
                   </div>
-                  <span className="trv-stk-sous">Ce versement s’inscrit sur la facture {resteDePiece.piece.number || ''} : aucune pièce jumelle. Une partie se reçoit aussi : la facture garde son reste.</span>
+                  <span className="trv-stk-sous">Ce versement s’inscrit sur la facture{resteDePiece.piece.number ? ` ${resteDePiece.piece.number}` : ''} : aucune pièce jumelle. Une partie se reçoit aussi : la facture garde son reste.</span>
                 </div>
               )}
 

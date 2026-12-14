@@ -62,7 +62,17 @@ const PANNES = [
   ['la garde ne voit plus un versement arrive', GARDE, "  if (arrives.length > 0) return { k: 'versement', heure, montantXof: arrives.reduce((n, a) => n + a.montantXof, 0) };\n", ''],
   /* III. Le câblage */
   ['la vente repart d inv.payments pour le reste', CAISSE, '      const inv = repriseDeLaPiece(pieceRelue ?? resteDePiece.piece, {', '      const inv = repriseDeLaPiece({ ...(pieceRelue ?? resteDePiece.piece), status: \'envoyée\', payments: (pieceRelue ?? resteDePiece.piece).payments ?? [] }, {'],
-  ['le rendez-vous lie ne suit plus', CAISSE, '      const lies = appointmentsStore.get().filter((a) => estLieALaPiece(a, inv)).map((a) => a.id);', '      const lies: string[] = [];'],
+  ['le rendez-vous lie ne suit plus', CAISSE, '      const suit = rendezVousQuiSuitLaPiece(appointmentsStore.get(), inv, branch.id);', '      const suit = { rdv: undefined as Appointment | undefined, plusieurs: false };'],
+  /* Contre-relecture du 14 décembre 2026. */
+  ['(1) la facture B du meme rendez-vous part sur la reprise de A', ADRESSE, " && l.pieceDuRdv(r)?.id === p.id) {", ') {'],
+  ['(2) le carnet apparie encore par montant et date sur ce chemin', CAISSE, 'inscritAuCarnet(a, duPassage, { parIdSeul: true })', 'inscritAuCarnet(a, duPassage)'],
+  ['(2) parIdSeul ignore', VERSEMENT, '(v.id === p.id || (!o.parIdSeul && v.amountXof === p.amountXof && v.date === p.date))', '(v.id === p.id || (v.amountXof === p.amountXof && v.date === p.date))'],
+  ['(4) un rendez-vous annule suit la piece', VERSEMENT, "a.branchId === branchId && a.status !== 'annulé' && estLieALaPiece(", 'a.branchId === branchId && estLieALaPiece('],
+  ['(4) un rendez-vous d une autre maison suit la piece', VERSEMENT, "a.branchId === branchId && a.status !== 'annulé' && estLieALaPiece(", "a.status !== 'annulé' && estLieALaPiece("],
+  ['(4) deux rendez-vous lies recoivent chacun tout', VERSEMENT, '  return { rdv: lies[0], plusieurs: lies.length > 1 };', '  return { rdv: lies[0], plusieurs: false };'],
+  ['(5) le recu part a la soignee et non au payeur', CAISSE, '      const destinataireP = payeuseP ?? client;', '      const destinataireP = client;'],
+  ['(6) une cliente archivee ouvre la vente', ADRESSE, "    if (c.archived) return { geste: 'refus', dit: 'Sa fiche est archivée : rouvrez-la d’abord.', pieceId: p.id };\n", ''],
+  ['(6) une cliente absente du poste ouvre une vente de passage', ADRESSE, "    if (!c) return { geste: 'refus', dit: 'La cliente de cette facture n’est pas encore sur ce poste. Sa fiche arrive peut-être : la vente s’ouvrira seule dès qu’elle sera là.', pieceId: p.id, attendre: true };\n", "    if (!c) return { geste: 'reste-de-la-piece', pieceId: p.id, clientId: cliente };\n"],
   ['la garde L15 oublie la piece seule', CAISSE, '      || (!apptToSettle && !!resteDePiece && veilleDeLaPiece?.pieceId === resteDePiece.piece.id);', '      || false;'],
   ['la piece seule ne se relit plus au serveur', CAISSE, '      const relue = await relisLaPieceSeule<Invoice>(resteDePiece.piece.id);', "      const relue = { lu: false as const, pourquoi: 'hors-ligne' as const };"],
   ['l avoir d office depasse le reste', CAISSE, '    if (avoirMaxXof > 0) { setAvoirOuvert(true); setAvoirStr(String(avoirMaxXof)); }', '    if (avoirMaxXof > 0) { setAvoirOuvert(true); setAvoirStr(String(posAvoirBal)); }'],

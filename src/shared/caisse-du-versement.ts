@@ -94,13 +94,18 @@ export function argentHorsDuCarnet(appt: Appointment, piece: Invoice | undefined
 /** Les versements de la pièce à recopier au carnet, sous LEUR identifiant :
     ceux qui n'y ont pas de jumeau (même identifiant, ou même montant le même
     jour). */
-export function versementsAInscrireAuCarnet(appt: Appointment, piece: Invoice): InvoicePayment[] {
+/** `parIdSeul` (14 décembre 2026, Portes, V4, contre-relecture, constat 2) :
+    les versements que la vente vient d'écrire portent leur identifiant sur la
+    pièce comme au carnet ; le repli par montant et date prendrait un second
+    versement du même montant le même jour pour le premier, et le carnet
+    manquerait 5 000 F. Sur ce chemin, l'identifiant seul fait foi. */
+export function versementsAInscrireAuCarnet(appt: Appointment, piece: Invoice, o: { parIdSeul?: boolean } = {}): InvoicePayment[] {
   const carnet = (appt.payments ?? []).filter((v) => !v.invoiceId || v.invoiceId === piece.id);
   const pris = new Set<number>();
   const out: InvoicePayment[] = [];
   for (const p of piece.payments ?? []) {
     if (horsDuRituel(p)) continue;
-    const k = carnet.findIndex((v, i) => !pris.has(i) && (v.id === p.id || (v.amountXof === p.amountXof && v.date === p.date)));
+    const k = carnet.findIndex((v, i) => !pris.has(i) && (v.id === p.id || (!o.parIdSeul && v.amountXof === p.amountXof && v.date === p.date)));
     if (k >= 0) { pris.add(k); continue; }
     out.push(p);
   }
@@ -111,8 +116,8 @@ export function versementsAInscrireAuCarnet(appt: Appointment, piece: Invoice): 
     fenêtre, sorti pour que la vente de la Caisse fasse le même. Le rendez-vous
     reçoit, sous LEUR identifiant, les versements de la pièce qu'il ignorait,
     leur somme dans `paidXof`, et nomme la pièce. `null` : rien à inscrire. */
-export function inscritAuCarnet(appt: Appointment, piece: Invoice): { rdv: Appointment; sommeXof: number } | null {
-  const aInscrire = versementsAInscrireAuCarnet(appt, piece);
+export function inscritAuCarnet(appt: Appointment, piece: Invoice, o: { parIdSeul?: boolean } = {}): { rdv: Appointment; sommeXof: number } | null {
+  const aInscrire = versementsAInscrireAuCarnet(appt, piece, o);
   if (aInscrire.length === 0) return null;
   const somme = aInscrire.reduce((s, p) => s + p.amountXof, 0);
   return {
@@ -129,4 +134,18 @@ export function inscritAuCarnet(appt: Appointment, piece: Invoice): { rdv: Appoi
       }))],
     },
   };
+}
+
+/** LE RENDEZ-VOUS QUI SUIT LE RESTE D'UNE FACTURE (14 décembre 2026, Portes,
+    V4, contre-relecture, constat 4). Parmi les rendez-vous liés à la pièce
+    (`estLieALaPiece`) : ceux de la maison, non annulés ; UN SEUL reçoit le
+    versement (le premier), sinon deux rendez-vous liés recevraient chacun
+    tout l'argent. `plusieurs` : il y en avait d'autres, l'écran le dit. */
+export function rendezVousQuiSuitLaPiece<A extends Pick<Appointment, 'id' | 'invoiceId' | 'payments' | 'status' | 'branchId'>>(
+  appts: readonly A[],
+  inv: Invoice,
+  branchId: string,
+): { rdv: A | undefined; plusieurs: boolean } {
+  const lies = appts.filter((a) => a.branchId === branchId && a.status !== 'annulé' && estLieALaPiece(a as unknown as Appointment, inv));
+  return { rdv: lies[0], plusieurs: lies.length > 1 };
 }
