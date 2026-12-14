@@ -198,12 +198,14 @@ const SECONDE: PiecePartie = { partieLe: SOIR, modele: 'recu_de_paiement', parQu
   const enLigne = source('src/apps/trone/shell/useReglementsEnLigne.ts');
   /* LA PIÈCE REPRISE (Portes, V3, 3 décembre 2026) : la vente écrit une pièce
      neuve OU reprend celle du rituel ; chacune envoie son reçu. Sur la reprise,
-     la clé est celle du versement (`cleDuRecu`) ; les deux marquent la pièce
-     par la même garde. */
-  dit(6, 'Caisse : le recu du comptoir part sur la cle de la piece (celle du versement sur une reprise), puis la piece est marquee (jamais sur un deja sans waId)', [true, true, true, true, true], [
+     la clé est celle du versement (`cleDuRecu`). LE RESTE D'UNE FACTURE (V4,
+     10 décembre 2026) : un troisième reçu, lui aussi sur la clé du versement
+     (`reprise: true`). Les trois marquent la pièce par la même garde. */
+  dit(6, 'Caisse : le recu du comptoir part sur la cle de la piece (celle du versement sur une reprise et sur le reste d une facture), puis la piece est marquee (jamais sur un deja sans waId)', [true, true, true, true, true, true], [
     /envoieLeRecu\(\{[\s\S]{0,400}?cleUnique: CLE_DE_LA_PIECE\(inv\.id\),/.test(caisse),
     /envoieLeRecu\(\{[\s\S]{0,400}?cleUnique: cleDuRecu\(\{ pieceId: inv\.id, reprise: !!pieceRelue, versementId: argentEntreR\[0\]\?\.id \}\),/.test(caisse),
-    (caisse.match(/if \(r\.ok && !r\.enAttente && !enRouteAilleurs\(r\)\) noteLaPiecePartie\(inv\.id, \{ partieLe: r\.quand \?\? new Date\(\)\.toISOString\(\), modele: MODELE_RECU/g) ?? []).length === 2,
+    /envoieLeRecu\(\{[\s\S]{0,400}?cleUnique: cleDuRecu\(\{ pieceId: inv\.id, reprise: true, versementId: argentEntreP\[0\]\?\.id \}\),/.test(caisse),
+    (caisse.match(/if \(r\.ok && !r\.enAttente && !enRouteAilleurs\(r\)\) noteLaPiecePartie\(inv\.id, \{ partieLe: r\.quand \?\? new Date\(\)\.toISOString\(\), modele: MODELE_RECU/g) ?? []).length === 3,
     caisse.includes('Reçu déjà parti sur son WhatsApp depuis un autre poste.'),
     caisse.includes('Un autre poste envoie ce reçu en ce moment : rien de plus n’est envoyé.'),
   ]);

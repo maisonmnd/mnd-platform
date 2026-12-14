@@ -156,8 +156,8 @@ dit(6, 'Caisse : le code ne vise que les prestations (ROSE15 hors gamme)', true,
   dit(8, '... et leurs montants font le sous-total moins le total (84 000 - 73 000)', 11_000, lignes.reduce((n, r) => n + Number(r.value.replace(/[^0-9]/g, '')), 0));
   dit(8, 'cablage : la Caisse ecrit le libelle et passe les remises au recu ; les deux PDF les ecrivent', [true, true, true, true], [
     /discountLabel: libelleDuCode\(offreCodee\.code \?\? normaliseLeCode\(codeTape\), offreCodee\.discountPct \?\? 0, ticket\.arrondiXof\)/.test(caisse),
-    /* Les deux reçus de la vente (V3) : la pièce neuve, la pièce reprise. */
-    (caisse.match(/remises: remisesDuPapier\(inv, \(n\) => fmtMoney\(n, currency\)\),/g) ?? []).length === 2,
+    /* Les trois reçus de la vente : la pièce neuve, la pièce reprise (V3), le reste d'une facture (V4, 10 décembre 2026). */
+    (caisse.match(/remises: remisesDuPapier\(inv, \(n\) => fmtMoney\(n, currency\)\),/g) ?? []).length === 3,
     /remises: remisesDuPapier\(d, \(n\) => fmtMoney\(n, currency\)\),/.test(pdfDeLaPiece),
     /if \(d\.remises\?\.length\) for \(const r of d\.remises\) row\(r\.label, r\.value, false, COPPER\);/.test(pdf),
   ]);

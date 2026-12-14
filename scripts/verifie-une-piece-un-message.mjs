@@ -63,9 +63,12 @@ const FAUTES = [
      la piece, ou la marque sur un deja sans waId. */
   { n: 6, fichier: C, avant: 'parQui: session?.user?.email ?? undefined, cleUnique: CLE_DE_LA_PIECE(inv.id),', apres: 'parQui: session?.user?.email ?? undefined,' },
   { n: 6, fichier: C, avant: '\n        if (r.ok && !r.enAttente && !enRouteAilleurs(r)) noteLaPiecePartie(inv.id,', apres: '\n        if (r.ok && !r.enAttente) noteLaPiecePartie(inv.id,' },
-  /* La pièce reprise (Portes, V3) : sa clé de reçu et sa marque. */
-  { n: 6, fichier: C, avant: '\n          if (r.ok && !r.enAttente && !enRouteAilleurs(r)) noteLaPiecePartie(inv.id,', apres: '\n          if (r.ok && !r.enAttente) noteLaPiecePartie(inv.id,' },
+  /* La pièce reprise (Portes, V3) : sa clé de reçu et sa marque, ancrée par sa clé. */
+  { n: 6, fichier: C, avant: 'versementId: argentEntreR[0]?.id }),\n        }).then((r) => {\n          if (r.ok && !r.enAttente && !enRouteAilleurs(r)) noteLaPiecePartie(inv.id,', apres: 'versementId: argentEntreR[0]?.id }),\n        }).then((r) => {\n          if (r.ok && !r.enAttente) noteLaPiecePartie(inv.id,' },
   { n: 6, fichier: C, avant: 'cleUnique: cleDuRecu({ pieceId: inv.id, reprise: !!pieceRelue, versementId: argentEntreR[0]?.id }),', apres: 'cleUnique: CLE_DE_LA_PIECE(inv.id),' },
+  /* Le reste d'une facture (Portes, V4, 10 décembre 2026) : le troisième reçu, sa clé et sa marque. */
+  { n: 6, fichier: C, avant: 'versementId: argentEntreP[0]?.id }),\n        }).then((r) => {\n          if (r.ok && !r.enAttente && !enRouteAilleurs(r)) noteLaPiecePartie(inv.id,', apres: 'versementId: argentEntreP[0]?.id }),\n        }).then((r) => {\n          if (r.ok && !r.enAttente) noteLaPiecePartie(inv.id,' },
+  { n: 6, fichier: C, avant: 'cleUnique: cleDuRecu({ pieceId: inv.id, reprise: true, versementId: argentEntreP[0]?.id }),', apres: 'cleUnique: CLE_DE_LA_PIECE(inv.id),' },
   { n: 6, fichier: L, avant: 'return partie ? marqueLaPiecePartie(q, partie) : q;', apres: 'return q;' },
   { n: 6, fichier: L, avant: 'const partie = r.enAttente || enRouteAilleurs(r) ? null : {', apres: 'const partie = r.enAttente ? null : {' },
   /* #7 : la cle reprend un suffixe d'etape (le recu, la facture a regler, le foyer). */

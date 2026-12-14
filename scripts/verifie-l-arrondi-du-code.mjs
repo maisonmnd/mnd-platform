@@ -63,9 +63,10 @@ const FAUTES = [
   /* #8 : le libelle ne dit plus « hors gamme », ou le papier melange les remises. */
   { n: 8, fichier: P, avant: "% hors gamme` : 'sur les prestations, hors gamme'}", apres: "%` : ''}" },
   { n: 8, fichier: D, avant: "if (lignes > 0) out.push({ label: 'Remises sur les lignes',", apres: "if (false) out.push({ label: 'Remises sur les lignes'," },
-  /* Les deux reçus de la vente depuis V3 (3 décembre 2026) : chacun a sa faute. */
+  /* Les trois reçus de la vente (V3 : la pièce reprise ; V4, 10 décembre 2026 : le reste d'une facture) : chacun a sa faute, ancrée par son contexte. */
   { n: 8, fichier: C, avant: '        remises: remisesDuPapier(inv, (n) => fmtMoney(n, currency)),\n        /* Le total', apres: '        /* Le total' },
-  { n: 8, fichier: C, avant: '          remises: remisesDuPapier(inv, (n) => fmtMoney(n, currency)),\n          total:', apres: '          total:' },
+  { n: 8, fichier: C, avant: '          remises: remisesDuPapier(inv, (n) => fmtMoney(n, currency)),\n          total: fmtMoney(invoiceTotal(inv), currency),\n          deposit: dejaAvant > 0', apres: '          total: fmtMoney(invoiceTotal(inv), currency),\n          deposit: dejaAvant > 0' },
+  { n: 8, fichier: C, avant: '          remises: remisesDuPapier(inv, (n) => fmtMoney(n, currency)),\n          total: fmtMoney(invoiceTotal(inv), currency),\n          deposit: dejaAvantP > 0', apres: '          total: fmtMoney(invoiceTotal(inv), currency),\n          deposit: dejaAvantP > 0' },
   { n: 8, fichier: F, avant: '  if (d.remises?.length) for (const r of d.remises) row(r.label, r.value, false, COPPER);\n  else if (d.discount)', apres: '  if (d.discount)' },
 ];
 
