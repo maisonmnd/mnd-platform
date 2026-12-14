@@ -226,9 +226,14 @@ await attend(9000);
 
 /* ── 1. ABONNEMENTS › « RÉGLER » : L'ÉCHÉANCE ── */
 await ouvre('#/abonnements');
-await attend(1500);
-dit('Abonnements : « Regler » (ou l echeance due du jour) ouvre la VENTE sur la formule',
-  ((await clique('Régler')) || (await clique('Abonnee du banc', '.tre-du'))) && (await attendQue(`!!document.querySelector('[data-caisse="ce-qu-elle-prend"][data-genre="echeance"]')`)), await hash());
+await attendQue(`document.body.innerText.includes('Abonnements') && !!document.querySelector('button')`, 6000);
+await attend(800);
+/* Les abonnés : le tableau des contrats, « Régler » sur la ligne de l'abonnée. */
+await clique('Les abonnés');
+await attendQue(`document.body.innerText.includes('Abonnee du banc')`, 6000);
+dit('Abonnements › Les abonnes : « Regler » ouvre la VENTE sur la formule',
+  ((await clique('Régler', '.tre-link-btn')) || (await clique('Régler')) || (await clique('Abonnee du banc', '.tre-du')))
+  && (await attendQue(`!!document.querySelector('[data-caisse="ce-qu-elle-prend"][data-genre="echeance"]')`)), await hash());
 dit('la vente dit « Une echeance de formule », au nom de l abonnee ; le bloc dit « la formule »', (await textes('[data-caisse="genre"]'))[0] === 'Une échéance de formule'
   && (await evalue(`document.body.innerText.includes('Abonnee du banc')`)) && (await evalue(`[...document.querySelectorAll('.trv-etape__etat')].some((x) => x.textContent === 'la formule')`)),
   JSON.stringify([await textes('[data-caisse="genre"]'), await textes('.trv-etape__etat')]));
@@ -254,9 +259,11 @@ await attend(400);
 await touche('Espèces');
 dit('la direction tape 30 000 F : accepte (plafond de la RPC), le bouton suit ; « L echeance · 25 000 F » ramene au propose',
   /^Encaisser 30 000 F$/.test(await boutonDuPied()) && (await clique('L’échéance · 25 000 F', '.trv-minibtn')) && /^Encaisser 25 000 F$/.test(await boutonDuPied()), await boutonDuPied());
+/* La session du banc est la direction : la date est un champ (a sa valeur du jour), la caisse un choix (Especes, celle du moyen). */
 dit('la date dite est celle du jour (14 decembre), la caisse suit le moyen (Especes)',
-  /14 décembre|Aujourd’hui/.test(plat((await textes('[data-caisse="date-dite"]'))[0])) && /Espèces/.test(plat((await textes('[data-caisse="caisse-dite"]'))[0])),
-  JSON.stringify([await textes('[data-caisse="date-dite"]'), await textes('[data-caisse="caisse-dite"]')]));
+  (/^(2026-12-14|14 déc\.? 2026)$/.test(plat(await evalue(`document.querySelector('[data-caisse="date-dite"] input')?.value ?? ''`))) || /14 décembre|Aujourd’hui/.test(plat((await textes('[data-caisse="date-dite"]'))[0])))
+  && ((await evalue(`document.querySelector('[data-caisse="caisse-dite"] select')?.value ?? ''`)) === 'Espèces' || /^CaisseEspèces/.test(plat((await textes('[data-caisse="caisse-dite"]'))[0]))),
+  JSON.stringify([await evalue(`document.querySelector('[data-caisse="date-dite"] input')?.value`), await evalue(`document.querySelector('[data-caisse="caisse-dite"] select')?.value`)]));
 const invAvant = ((await lu('mnd_invoices')) ?? []).length;
 dit('on encaisse : la RPC du serveur recoit le versement', await encaisse('/^Encaisser 25 000 F$/') && rpcRecu.length === 1, JSON.stringify(rpcRecu[0] ?? null));
 const v = rpcRecu[0]?.p_versement ?? {};
