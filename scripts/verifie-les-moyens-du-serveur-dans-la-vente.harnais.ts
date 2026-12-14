@@ -292,7 +292,8 @@ console.log('\nII. Le cablage');
       /if \(!verdictServeur\.ok\) return \{ ok: false, erreur: verdictServeur\.raison \};/.test(emission)]);
   dit('II.3 le ticket se verrouille apres l emission : plus de ligne (add, dec, remise de ligne), rien d un bouton, le bloc eteint, Rouvrir attend la demande en vol', [true, true, true, true, true, true],
     /* Le reste d'une facture (V4, 10 décembre 2026) verrouille le ticket de même. */
-    [/const add = \(key: string\) => \{\s*if \(verrou \|\| resteDePiece\) return;/.test(c), /setCart\(\(c\) => \{\s*if \(verrou \|\| resteDePiece\) return c;/.test(c), c.includes("!ligneSansRemise(key) && !verrou ?"),
+    /* Une échéance, une carte, un avoir (V5, 14 décembre 2026) verrouillent le ticket de même. */
+    [/const add = \(key: string\) => \{\s*if \(verrou \|\| resteDePiece \|\| genreV5\) return;/.test(c), /setCart\(\(c\) => \{\s*if \(verrou \|\| resteDePiece \|\| genreV5\) return c;/.test(c), c.includes("!ligneSansRemise(key) && !verrou ?"),
       c.includes('if (verrou || (optionServeur && !mndPay)) return;'), c.includes('occupe={occupe || verrou}'),
       /const rouvreLeTicket = \(\) => \{\s*if \(!pieceEmise \|\| demandeEnVol\) return;/.test(c)]);
   dit('II.3 la vente neuve ecrit par remplacement d identifiant, jamais une jumelle (2.5) ; une vente quittee apres l emission renouvelle son ticket', [true, false, true],
@@ -354,8 +355,9 @@ console.log('\nII. Le cablage');
     [true, 2, true, true],
     [c.includes('<fieldset className="trv-vente__corps" disabled={verrou || undefined}>{children}</fieldset>'),
       /* « Elle » se ferme aussi sur le reste d'une facture (V4, 10 décembre 2026). */
-      (c.match(/<fieldset className="trv-vente__corps" disabled=\{verrou \|\| undefined\}>/g) ?? []).length + (c.match(/<fieldset className="trv-vente__corps" disabled=\{verrou \|\| !!resteDePiece \|\| undefined\}>/g) ?? []).length,
-      c.includes('peutChanger: estDirection && !verrou,'),
+      /* « Elle » se ferme aussi sur une échéance et un avoir (V5, 14 décembre 2026 : `elleFermee`) ; une carte se date du jour par son écrivain. */
+      (c.match(/<fieldset className="trv-vente__corps" disabled=\{verrou \|\| undefined\}>/g) ?? []).length + (c.match(/<fieldset className="trv-vente__corps" disabled=\{verrou \|\| elleFermee \|\| undefined\}>/g) ?? []).length,
+      c.includes("peutChanger: estDirection && !verrou && genre !== 'carte',") && c.includes("const elleFermee = !!resteDePiece || (!!genreV5 && genreV5.genre !== 'carte');"),
       /fieldset\.trv-vente__corps \{ border: 0; padding: 0; margin: 0; min-width: 0;/.test(lis('src/apps/trone/routes/vente/vente.css')) && /\.trv-vente__bloc\.is-verrou \{ pointer-events: none;/.test(lis('src/apps/trone/routes/vente/vente.css'))]);
   dit('II.9 le reseau est ecoute (constat 13) et, apres l emission, le verdict et le hors-ligne sont figes : le panneau en vol ne se demonte pas (constat 2)', [true, true, true],
     [/window\.addEventListener\('online', dit\);\s*window\.addEventListener\('offline', dit\);/.test(c),

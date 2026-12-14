@@ -303,7 +303,7 @@ dit('IV.11 le bloc « Le paiement » est filtre par la regle des genres : tuiles
     CAISSE.includes('avoir={!estUnGenreDeV5(genre) && posAvoirBal > 0 && aPayerXof > 0 ? {'), CAISSE.includes('plusieursFois={partsOffertes(genre) && !ticketVide'),
     CAISSE.includes('frais={moyenRefuseV5 ? null : fraisDuPaiement}'), CAISSE.includes('{!verrou && !genreV5 && <DeposerUneCapture')]);
 dit('IV.12 un moyen refuse par le genre ferme les deux boutons avec sa raison, et checkout le refuse ; l avoir du compte vaut zero ; le pourboire aussi', [true, true, true, true],
-  [CAISSE.includes('|| !!moyenRefuseV5 || !!avisV5}\n                title=') && CAISSE.includes('moyenRefuseV5 ? moyenRefuseV5 :') && CAISSE.includes('|| (!optionServeur && verrou) || !!moyenRefuseV5 || !!avisV5}'),
+  [CAISSE.includes('|| horsCarnet > 0 || !!moyenRefuseV5 || !!avisV5 || (fxOnEff && resteApresParts > 0') && CAISSE.includes('moyenRefuseV5 ? moyenRefuseV5 :') && CAISSE.includes('|| devisMissing.length > 0 || !!moyenRefuseV5 || !!avisV5 || (pay !== MND && !optionServeur && fxOnEff'),
     CAISSE.includes('if (genreV5 && (mndPay || partiel || parts.length > 0 || moyenRefuseV5 || avisV5 || montantV5 <= 0)) return;'),
     CAISSE.includes('const posAvoir = estUnGenreDeV5(genre) ? 0 : avoirDeLaVente.prisXof;'),
     CAISSE.includes('const pourboire = pourboireDeja || !pourboireOffert(genre) ? 0 :')]);

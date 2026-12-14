@@ -77,7 +77,8 @@ const PANNES = [
   ['l avoir du compte paie une echeance', CAISSE, '  const posAvoir = estUnGenreDeV5(genre) ? 0 : avoirDeLaVente.prisXof;', '  const posAvoir = avoirDeLaVente.prisXof;'],
   ['le pourboire reste pour une echeance', CAISSE, '  const pourboire = pourboireDeja || !pourboireOffert(genre) ? 0 :', '  const pourboire = pourboireDeja ? 0 :'],
   ['la capture s offre pour une echeance (elle ouvrirait MTN note)', CAISSE, '{!verrou && !genreV5 && <DeposerUneCapture', '{!verrou && <DeposerUneCapture'],
-  ['un moyen refuse par le genre s encaisse quand meme (le bouton du pied)', CAISSE, '|| !!moyenRefuseV5 || !!avisV5}\n                title=', '|| !!avisV5}\n                title='],
+  ['un moyen refuse par le genre s encaisse quand meme (le bouton du pied)', CAISSE, '|| horsCarnet > 0 || !!moyenRefuseV5 || !!avisV5 || (fxOnEff && resteApresParts > 0', '|| horsCarnet > 0 || !!avisV5 || (fxOnEff && resteApresParts > 0'],
+  ['un moyen refuse par le genre s encaisse quand meme (la barre du pouce)', CAISSE, '|| devisMissing.length > 0 || !!moyenRefuseV5 || !!avisV5 || (pay !== MND && !optionServeur && fxOnEff', '|| devisMissing.length > 0 || !!avisV5 || (pay !== MND && !optionServeur && fxOnEff'],
   ['un moyen refuse par le genre s encaisse quand meme (checkout)', CAISSE, '    if (genreV5 && (mndPay || partiel || parts.length > 0 || moyenRefuseV5 || avisV5 || montantV5 <= 0)) return;', '    if (genreV5 && (mndPay || partiel || parts.length > 0 || avisV5 || montantV5 <= 0)) return;'],
   ['le catalogue ajoute a une echeance', CAISSE, '    if (verrou || resteDePiece || genreV5) return;\n    /* SUR UN RITUEL FIGÉ', '    if (verrou || resteDePiece) return;\n    /* SUR UN RITUEL FIGÉ'],
   /* IV. Les entrées */

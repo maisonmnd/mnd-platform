@@ -42,7 +42,8 @@ const COMPTES = 'src/apps/trone/routes/finances/Comptes.tsx';
 const FACTURES = 'src/apps/trone/routes/vente/Factures.tsx';
 const PANNES = [
   /* I. L'adresse */
-  ['la piece d une formule s encaisse dans la vente', ADRESSE, "    if (p.subId) return { geste: 'refus', dit: 'Cette facture est celle d’une formule : encaissez-la depuis la formule.', pieceId: p.id };\n", ''],
+  /* V5 (14 décembre 2026) : la pièce d'une formule mène à l'échéance (la RPC écrit), jamais à un reste posé à la main. */
+  ['la piece d une formule se paie comme un reste a la main (le double registre)', ADRESSE, '    if (p.subId) return lEcheance(l, p.subId, { pieceId: p.id });\n', ''],
   ['la piece liee a un rendez-vous ne suit plus la reprise', ADRESSE, "      return { geste: 'vente-du-rdv', rdvId: r.id, clientId: r.clientId, pieceId: p.id };", "      return { geste: 'reste-de-la-piece', pieceId: p.id, clientId: r.clientId };"],
   ['la vente s ouvre au nom du parent payeur', ADRESSE, "    const cliente = (p.forClientId ?? p.clientId ?? '').trim();", "    const cliente = (p.clientId ?? '').trim();"],
   ['Solder par l avoir ne prend plus la tuile Avoir', ADRESSE, "...(moyen === 'avoir' ? { tuile: 'avoir' as const } : {}) };", '};'],
@@ -76,9 +77,9 @@ const PANNES = [
   ['la garde L15 oublie la piece seule', CAISSE, '      || (!apptToSettle && !!resteDePiece && veilleDeLaPiece?.pieceId === resteDePiece.piece.id);', '      || false;'],
   ['la piece seule ne se relit plus au serveur', CAISSE, '      const relue = await relisLaPieceSeule<Invoice>(resteDePiece.piece.id);', "      const relue = { lu: false as const, pourquoi: 'hors-ligne' as const };"],
   ['l avoir d office depasse le reste', CAISSE, '    if (avoirMaxXof > 0) { setAvoirOuvert(true); setAvoirStr(String(avoirMaxXof)); }', '    if (avoirMaxXof > 0) { setAvoirOuvert(true); setAvoirStr(String(posAvoirBal)); }'],
-  ['le paiement en partie refuse au reste d une facture', CAISSE, 'const partielPossible = (!!rituelFige || !!resteDePiece) &&', 'const partielPossible = !!rituelFige &&'],
+  ['le paiement en partie refuse au reste d une facture', CAISSE, 'const partielPossible = partielOffert(genre) && (!!rituelFige || !!resteDePiece) &&', 'const partielPossible = partielOffert(genre) && !!rituelFige &&'],
   ['le reste de la facture ne fait pas le net', CAISSE, ': resteDePiece ? resteDePiece.resteXof : ticket.aPayerXof;', ': ticket.aPayerXof;'],
-  ['le catalogue ajoute au reste d une facture', CAISSE, '    if (verrou || resteDePiece) return;\n    /* SUR UN RITUEL FIGÉ', '    if (verrou) return;\n    /* SUR UN RITUEL FIGÉ'],
+  ['le catalogue ajoute au reste d une facture', CAISSE, '    if (verrou || resteDePiece || genreV5) return;\n    /* SUR UN RITUEL FIGÉ', '    if (verrou || genreV5) return;\n    /* SUR UN RITUEL FIGÉ'],
   ['l acompte se reecrit sur le reste', CAISSE, '        fx: fxDuJour, avoirXof: posAvoir, acompteXof: 0, reprise: true,', '        fx: fxDuJour, avoirXof: posAvoir, acompteXof: 0, reprise: false,'],
   ['le recu du reste sous la cle de la piece', CAISSE, 'cleUnique: cleDuRecu({ pieceId: inv.id, reprise: true, versementId: argentEntreP[0]?.id }),', 'cleUnique: CLE_DE_LA_PIECE(inv.id),'],
   ['les restes dus rouvrent la facture', JOURNEE, 'onClick={() => onEncaisserLaPiece(r.piece.id)}>Encaisser le reste</Button>', 'onClick={() => navigate(`/factures?id=${r.piece.id}`)}>Encaisser le reste</Button>'],

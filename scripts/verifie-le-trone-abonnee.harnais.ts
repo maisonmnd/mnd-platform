@@ -330,10 +330,13 @@ for (const p of ECRANS) {
   dit(`${p.split('/').pop()} ne recompte rien (ni echeances, ni verse, ni couverture)`, [], recompte);
 }
 const abo = lis('src/apps/trone/routes/equipe/Abonnements.tsx');
-const savePay = abo.slice(abo.indexOf('const savePay'), abo.indexOf('const enregistreLesDates'));
-dit('savePay passe par le serveur', true, savePay.includes('verseSurLAbonnement('));
-dit('… et n ecrit ni le contrat ni la piece sur l appareil', { setSubs: false, invoices: false, payments: false },
-  { setSubs: savePay.includes('setSubs('), invoices: savePay.includes('invoicesStore.set('), payments: /payments\s*:/.test(savePay) });
+/* V5 (14 décembre 2026, les Portes du paiement) : « Régler » ouvre la vente de la Caisse (`/caisse?formule=`), et c'est elle
+   qui appelle `verseSurLAbonnement` ; l'écran n'écrit plus un franc, ni le contrat, ni la pièce, ni un versement. */
+const openPay = abo.slice(abo.indexOf('const openPay'), abo.indexOf('const openEcheancier'));
+dit('« Regler » ouvre la vente de la Caisse sur l echeance (V5), avec son retour', true, openPay.includes("navigate(VERS.encaisserLEcheance(m.id), { state: { retour: '/abonnements' } })"));
+dit('… et l ecran n ecrit ni le contrat, ni la piece, ni un versement (c est la vente qui passe par le serveur)', { setSubsDansOpenPay: false, invoices: false, savePay: false, verse: false },
+  { setSubsDansOpenPay: openPay.includes('setSubs('), invoices: openPay.includes('invoicesStore.set('), savePay: abo.includes('savePay'), verse: abo.includes('verseSurLAbonnement(') });
+dit('la vente de la Caisse, elle, passe par le serveur pour une echeance', true, lis('src/apps/trone/routes/vente/Caisse.tsx').includes('await verseSurLAbonnement(genreV5.subId, versement)'));
 dit('la vente au comptoir ecrit son origine', true, /origine:\s*'comptoir'/.test(abo));
 dit('une seconde formule ne se refuse plus au comptoir', false, abo.includes('Résiliez-la d’abord'));
 dit('le MRR ne se lit plus a l ecran', false, /m\.mrrXof|aResilier\.mrrXof/.test(abo));

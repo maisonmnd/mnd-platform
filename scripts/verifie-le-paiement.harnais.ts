@@ -446,7 +446,8 @@ dit('IV.1 l ordre de la sortie garde : la Gamme, le pourboire, PUIS le paiement 
 dit('IV.2 le bloc remplace la grille d avant : plus de avecLesMoyensDeLaMaison, plus de FedaPay en tete, plus de Lien WhatsApp', [false, false, false, true],
   [/avecLesMoyensDeLaMaison\(/.test(CAISSE), /onClick=\{\(\) => \{ payTouche\.current = true; setPay\(MND\); \}\}/.test(CAISSE), /Lien WhatsApp/.test(CAISSE), /import \{ LePaiement, type OptionDuPaiement \} from '\.\/LePaiement';/.test(CAISSE)]);
 dit('IV.3 six tuiles par la regle, en trois colonnes sur deux rangees', [true, true],
-  [/tuiles=\{tuilesOffertes\(\{ avoirXof: aPayerXof > 0 \? posAvoirBal : 0, enDevise: fxOnEff \}\)\}/.test(CAISSE), /\.trv-paiement__tuiles \{ display: grid; grid-template-columns: repeat\(3, minmax\(0, 1fr\)\);/.test(CSS)]);
+  /* V5 (14 décembre 2026) : les tuiles passent par la règle des genres (`tuilesDuGenre` enveloppe `tuilesOffertes`). */
+  [/tuiles=\{tuilesDuGenre\(genre, \{ avoirXof: aPayerXof > 0 \? posAvoirBal : 0, enDevise: fxOnEff \}\)\}/.test(CAISSE), /\.trv-paiement__tuiles \{ display: grid; grid-template-columns: repeat\(3, minmax\(0, 1fr\)\);/.test(CSS)]);
 dit('IV.4 la vente : les moyens du serveur pour un rendez-vous sans piece (V2), jamais FedaPay sous Mobile money ; FedaPay et Tap & Go sous Autres, leur panneau et checkout(mndPay) gardes', [true, true, true, true],
   [/railsDuServeur, sansFedaPay: true,/.test(CAISSE) && CAISSE.includes('const railsDuServeur = !!rituelChoisi && !rituelFige;'), /const autresDeLaVente = autresDuComptoir\(methods, \{ estDirection, mndOn, tapGoOuvert: mndOn && tapGoOuvert\(reglagesMnd\) \}\);/.test(CAISSE),
     /onPayee=\{\(d\) => void checkout\(d\)\}/.test(CAISSE), /moyenDeDepart=\{tapGoChoisi \? 'tapgo' : 'mtn'\}/.test(CAISSE)]);
@@ -460,13 +461,15 @@ dit('IV.6 KkiaPay deja recu garde sa trace KkiaPay (1.3)', ['kkiapayRecu', 'kkia
   optionDuMoyenDeLaVente(methodeDeLaTuile('kkiapay', LISTE)), familleDeLaVente(methodeDeLaTuile('kkiapay', LISTE), 'kkiapayRecu', LISTE),
   familleDeLaVente(methodeDeLaTuile('kkiapay', SANS_MTN), optionDuMoyenDeLaVente(methodeDeLaTuile('kkiapay', SANS_MTN)), SANS_MTN)]);
 dit('IV.7 l avoir, une tuile (M12) : posAvoir une seule fois, plafonne au solde ET au reste apres les parts, jamais une part ; le mouvement usage porte la piece (1.5)', [true, true, false, true],
-  [/const avoirDeLaVente = lAvoirDeLaVente\(\{ soldeXof: posAvoirBal, aPayerXof, partsXof, saisieStr: avoirStr \}\); const posAvoir = avoirDeLaVente\.prisXof;/.test(CAISSE),
+  /* V5 (14 décembre 2026) : une échéance, une carte, un avoir à verser ne se règlent pas par l'avoir du compte (`estUnGenreDeV5`). */
+  [/const avoirDeLaVente = lAvoirDeLaVente\(\{ soldeXof: posAvoirBal, aPayerXof, partsXof, saisieStr: avoirStr \}\);\s*const posAvoir = estUnGenreDeV5\(genre\) \? 0 : avoirDeLaVente\.prisXof;/.test(CAISSE),
     /if \(t === 'avoir'\) \{ if \(avoirOuvert \|\| posAvoir > 0\) \{ setAvoirOuvert\(false\); setAvoirStr\('0'\); \} else \{ setAvoirOuvert\(true\); setAvoirStr\(String\(avoirMaxXof\)\); \} return; \}/.test(CAISSE),
     /setParts\(\(prev\) => \[\.\.\.prev, \{[^}]*methode: 'Avoir'/.test(CAISSE),
     /kind: 'usage', amountXof: posAvoir, date: dateVente, forClientId: clientId \|\| undefined, invoiceId: inv\.id,/.test(CAISSE)]);
 dit('IV.8 la caisse et la date dites en clair, changees par la direction seule (D8) ; la capture ne date la vente que pour elle', [true, true, true, true],
   /* Sous le verrou d'une pièce émise pour le serveur (Portes, V2, contre-relecture du 10 décembre 2026), la date ne bouge plus non plus. */
-  [/\.\.\.\(hasCashbox && peutChangerPos \? \{\s*choix: \(/.test(CAISSE), /peutChanger: estDirection && !verrou, onChange: \(iso\) => setDateVente\(iso \|\| todayIso\(\)\),/.test(CAISSE),
+  /* V5 (14 décembre 2026) : une carte cadeau se date du jour par son écrivain, la date ne se change pas pour elle. */
+  [/\.\.\.\(hasCashbox && peutChangerPos \? \{\s*choix: \(/.test(CAISSE), /peutChanger: estDirection && !verrou && genre !== 'carte', onChange: \(iso\) => setDateVente\(iso \|\| todayIso\(\)\),/.test(CAISSE),
     /if \(estDirection\) setDateVente\(l\.jour\);/.test(CAISSE), /\{p\.date\.peutChanger \? \(/.test(BLOC)]);
 dit('IV.9 le bouton dit ce que la Maison demande (M06) ; la garde de la vente (L15) reste', [true, true, true],
   [/: fmtMoney\(boutonXof, currency\)\}/.test(CAISSE), /\|\| quiManque \|\| venteFermee \|\| verrou\}/.test(CAISSE), /const verdict = await relisEtJugeLaVente\(\);/.test(CAISSE)]);

@@ -104,6 +104,8 @@ console.log('I. L adresse');
     rdv: (id) => RDVS.find((r) => r.id === id),
     cliente: (id) => CLIENTES.find((c) => c.id === id),
     piece: (id) => PIECES.find((p) => p.id === id),
+    /* V5 (14 décembre 2026) : le contrat de la formule ; sa pièce mène à l'échéance. */
+    formule: (id) => (id === 'sub-1' ? { id, clientId: 'c-payeuse', branchId: 'b1' } : undefined),
     /* La PREMIÈRE pièce qui porte le lien, comme `pieceDuRendezVous` au magasin. */
     pieceDuRdv: (a) => PIECES.find((p) => p.rdv === a.id),
     rdvDeLaPiece: (p) => RDVS.find((r) => r.id === PIECES.find((x) => x.id === p.id)?.rdv),
@@ -118,7 +120,8 @@ console.log('I. L adresse');
     { geste: 'vente-du-rdv', rdvId: 'r-lie', clientId: 'c-soignee', pieceId: 'p-liee' }, g({ facture: 'p-liee' }));
   dit('I.2 une piece seule : le reste de la piece, au nom de la payeuse', { geste: 'reste-de-la-piece', pieceId: 'p-seule', clientId: 'c-payeuse' }, g({ facture: 'p-seule' }));
   dit('I.3 la piece au nom du parent payeur ouvre la vente de la cliente soignee (forClientId)', 'c-soignee', (g({ facture: 'p-parent' }) as { clientId: string }).clientId);
-  dit('I.4 la piece d une formule est refusee, jusqu a V5', ['refus', 'Cette facture est celle d’une formule : encaissez-la depuis la formule.', 'p-formule'], g({ facture: 'p-formule' }));
+  /* V5 (14 décembre 2026) : la pièce d'une formule mène à l'échéance, que la RPC écrit ; plus le refus de V4. */
+  dit('I.4 la piece d une formule mene a l echeance de son contrat (V5)', { geste: 'echeance', subId: 'sub-1', clientId: 'c-payeuse' }, g({ facture: 'p-formule' }));
   dit('I.5 un devis est refuse comme aujourd hui', ['refus', 'Un devis ne s’encaisse pas : il devient une facture d’abord.', 'p-devis'], g({ facture: 'p-devis' }));
   dit('I.6 une piece reglee est refusee comme aujourd hui', ['refus', 'Cette facture est déjà réglée.', 'p-reglee'], g({ facture: 'p-reglee' }));
   dit('I.7 &moyen=avoir prend la tuile Avoir ; un autre mot, rien ; la casse ne compte pas', ['avoir', undefined, 'avoir'],
@@ -275,12 +278,13 @@ console.log('\nIII. Le cablage');
       reste.includes('const recuPermisP = recuAEnvoyer({ jourDuPaiement: dateVente, jourDuRituel: inv.date, aujourdhui: todayIso() });')]);
   dit('III.8 l ecran : le ticket verrouille sur UNE ligne « Reste de la facture N° », egale au reste ; ni code, ni remise, ni Gamme, ni catalogue', [true, true, true, true, true, true],
     [c.includes('data-caisse="reste-de-la-piece"'), /<span>Reste de la facture \{resteDePiece\.piece\.number \|\| 'sans numéro'\}<\/span>\s*<span>\{fmtMoney\(resteDePiece\.resteXof, currency\)\}<\/span>/.test(c),
-      c.includes('const aPayerXof = rituelFige ? rituelFige.resteXof + ticket.aPayerXof : resteDePiece ? resteDePiece.resteXof : ticket.aPayerXof;'),
-      /const add = \(key: string\) => \{\s*if \(verrou \|\| resteDePiece\) return;/.test(c) && /if \(verrou \|\| resteDePiece\) return c;/.test(c),
-      c.includes('{!resteDePiece && (<>') && c.includes('verrouDit={resteDePiece ? \'la facture\' : undefined}'),
-      /\{!resteDePiece && \(\s*<div className="trv-pos-offre">/.test(c)]);
+      /* V5 (14 décembre 2026) : un genre de V5 passe devant ; le ticket verrouillé (`ticketVerrouille`) couvre le reste ET les trois genres. */
+      c.includes('const aPayerXof = genreV5 ? montantV5 : rituelFige ? rituelFige.resteXof + ticket.aPayerXof : resteDePiece ? resteDePiece.resteXof : ticket.aPayerXof;'),
+      /const add = \(key: string\) => \{\s*if \(verrou \|\| resteDePiece \|\| genreV5\) return;/.test(c) && /if \(verrou \|\| resteDePiece \|\| genreV5\) return c;/.test(c),
+      c.includes('{!ticketVerrouille && (<>') && c.includes('const ticketVerrouille = !!resteDePiece || !!genreV5;') && c.includes('verrouDit={resteDePiece ? \'la facture\' : undefined}'),
+      /\{!ticketVerrouille && \(\s*<div className="trv-pos-offre">/.test(c)]);
   dit('III.9 le paiement en partie permis ; l avoir d office plafonne (avoirMaxXof) ; les moyens du serveur masques sans rendez-vous', [true, true, true],
-    [c.includes('const partielPossible = (!!rituelFige || !!resteDePiece) && (parts.length > 0 || posAvoir > 0) && resteApresParts > 0'),
+    [c.includes('const partielPossible = partielOffert(genre) && (!!rituelFige || !!resteDePiece) && (parts.length > 0 || posAvoir > 0) && resteApresParts > 0'),
       /if \(!avoirDOffice \|\| !resteDePiece\) return;\s*if \(avoirMaxXof > 0\) \{ setAvoirOuvert\(true\); setAvoirStr\(String\(avoirMaxXof\)\); \}\s*setAvoirDOffice\(false\);/.test(c),
       c.includes('const railsDuServeur = !!rituelChoisi && !rituelFige;')]);
   dit('III.10 l adresse : reste-de-la-piece ouvre la vente de la cliente soignee, la tuile Avoir sur demande ; une piece liee cherche son rendez-vous', [true, true, true],
@@ -289,7 +293,8 @@ console.log('\nIII. Le cablage');
       c.includes('rdvDeLaPiece: (p) => allAppts.find((a) => estLieALaPiece(a, p as Invoice)),')]);
   dit('III.11 la vente quittee, remise a neuf ou rouverte oublie la facture ; « Rouvrir la vente » suit la regle de l adresse', [2, true],
     [(c.match(/setResteDePieceId\(''\);\s*setAvoirDOffice\(false\);/g) ?? []).length,
-      /const rouvreLaVente = \(\) => \{\s*const rdv = apptToSettle;\s*const piece = resteDePieceId;\s*quitteLaVente\(\);\s*if \(rdv\) encaisseLeRdv\(rdv\);\s*else if \(piece\) encaisseLaPiece\(piece\);/.test(c)]);
+      /* V5 (14 décembre 2026) : le genre tenu et la cliente se lisent avant de quitter, pour rouvrir une échéance, une carte, un avoir par la même règle. */
+      /const rouvreLaVente = \(\) => \{\s*const rdv = apptToSettle;\s*const piece = resteDePieceId;\s*const g = genreV5;\s*const cliente = clientId;\s*quitteLaVente\(\);\s*if \(rdv\) encaisseLeRdv\(rdv\);\s*else if \(piece\) encaisseLaPiece\(piece\);/.test(c)]);
 
   const j = sansCommentaires(lis('src/apps/trone/routes/vente/caisse/LaJournee.tsx'));
   dit('III.12 les restes dus : « Encaisser le reste » vers la vente (M09), « La facture » a cote ; plus d « Ouvrir la facture »', [true, true, false, false],

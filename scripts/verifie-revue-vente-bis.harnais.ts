@@ -214,7 +214,8 @@ const byId = new Map<string, Service>();
     /\n\s*moyen: pay,\n/.test(appel) && /\n\s*caisse: activeCashbox \|\| undefined,\n/.test(appel) && /\n\s*date: dateVente,\n/.test(appel),
     /* L'avoir se plafonne au solde ET au reste après les parts (P6,
        contre-relecture du 3 décembre 2026) : la règle `lAvoirDeLaVente`. */
-    /const avoirDeLaVente = lAvoirDeLaVente\(\{ soldeXof: posAvoirBal, aPayerXof, partsXof, saisieStr: avoirStr \}\);\s*const posAvoir = avoirDeLaVente\.prisXof;/.test(caisse)
+    /* V5 (14 décembre 2026) : une échéance, une carte, un avoir à verser ne se règlent pas par l'avoir du compte (`estUnGenreDeV5`). */
+    /const avoirDeLaVente = lAvoirDeLaVente\(\{ soldeXof: posAvoirBal, aPayerXof, partsXof, saisieStr: avoirStr \}\);\s*const posAvoir = estUnGenreDeV5\(genre\) \? 0 : avoirDeLaVente\.prisXof;/.test(caisse)
       && lAvoirDeLaVente({ soldeXof: 60_000, aPayerXof: 50_000, partsXof: 0, saisieStr: '60000' }).prisXof === 50_000,
     /\n\s*avoirXof: posAvoir > 0 \? posAvoir : undefined,\n/.test(caisse),
     /const recu = ceQueLeRendezVousRecoit\(\{ partNetteXof: partNette, acompteXof: acompteImpute, avoirXof: posAvoir \}\);/.test(caisse),
@@ -300,7 +301,8 @@ const byId = new Map<string, Service>();
     /const ouvreLEncaissement = \(d: Invoice\) => navigate\(VERS\.encaisserLaPiece\(d\.id\), \{ state: \{ retour: `\/factures\?id=\$\{d\.id\}` \} \}\);/.test(factures),
     /const parNatureP = versementsDuTicket\(\{\s*nouvelId: \(\) => `ip-\$\{uid\(\)\}`, date: dateVente, time: heure, encaissePar: quiEcrit,\s*comptantXof: mndPay \? 0 : resteDuGeste, moyen: pay, caisse: activeCashbox \|\| undefined, idDuComptant: idDuReste,/.test(caisse),
     /const inv = repriseDeLaPiece\(pieceRelue \?\? resteDePiece\.piece, \{\s*lignesDuRituel: null, fraisEnPlus: lignesDesFrais, versements: versementsP,/.test(caisse),
-    /setResteDePieceId\(''\);\s*setAvoirDOffice\(false\);\s*setAvisDeLaReprise\(null\);/.test(caisse),
+    /* V5 (14 décembre 2026) : la vente remise à neuf oublie aussi le genre tenu (échéance, carte, avoir) et son identifiant. */
+    /setResteDePieceId\(''\);\s*setAvoirDOffice\(false\);\s*setGenreV5\(null\);\s*setMontantV5Str\(''\);\s*setIdDuGeste\(''\);\s*setVeilleDeLaFormule\(null\);\s*setAvisV5\(null\);\s*setAvisDeLaReprise\(null\);/.test(caisse),
     /patchSelected\(soldeDeLaPiece\(selected, \{/.test(factures),
   ]);
 }

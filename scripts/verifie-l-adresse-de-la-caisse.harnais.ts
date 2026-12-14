@@ -42,6 +42,8 @@ const L: LecteursDeLAdresse = {
   rdv: (id) => RDVS.find((r) => r.id === id),
   cliente: (id) => CLIENTES.find((c) => c.id === id),
   piece: (id) => PIECES.find((p) => p.id === id),
+  /* V5 : le contrat de la formule, pour que la pièce d'une formule mène à l'échéance. */
+  formule: (id) => (id === 'sub-1' ? { id, clientId: 'c1', branchId: 'b1' } : undefined),
   pieceDuRdv: (a) => PIECES.find((p) => p.rdv === a.id),
   rdvDeLaPiece: (p) => RDVS.find((r) => r.id === PIECES.find((x) => x.id === p.id)?.rdv),
   resteDeLaPiece: (p) => PIECES.find((x) => x.id === p.id)?.reste ?? 0,
@@ -69,7 +71,8 @@ dit('une facture sans rendez-vous : le reste de la pièce, dans la vente', { ges
 dit('la pièce au nom du parent payeur ouvre la vente de la cliente soignée (forClientId)', { geste: 'reste-de-la-piece', pieceId: 'p-parent', clientId: 'c1' }, g({ facture: 'p-parent' }));
 dit('« Solder par l avoir » : la tuile Avoir d office ; un autre mot ne choisit rien', [{ geste: 'reste-de-la-piece', pieceId: 'p-libre', clientId: 'c1', tuile: 'avoir' }, { geste: 'reste-de-la-piece', pieceId: 'p-libre', clientId: 'c1' }],
   [g({ facture: 'p-libre', moyen: 'avoir' }), g({ facture: 'p-libre', moyen: 'especes' })]);
-dit('la pièce d une formule est refusée : elle s encaisse depuis la formule (jusqu à V5)', ['refus', 'Cette facture est celle d’une formule : encaissez-la depuis la formule.', 'p-formule', false], g({ facture: 'p-formule' }));
+/* V5 (14 décembre 2026) : la pièce d'une formule mène à l'échéance, que la RPC écrit ; plus le refus de V4. */
+dit('la pièce d une formule mène à l échéance de son contrat (V5), au nom de la cliente du contrat', { geste: 'echeance', subId: 'sub-1', clientId: 'c1' }, g({ facture: 'p-formule' }));
 dit('la pièce d un rendez-vous annulé reste une pièce seule', { geste: 'reste-de-la-piece', pieceId: 'p-rdv-annule', clientId: 'c1' }, g({ facture: 'p-rdv-annule' }));
 dit('une pièce sans cliente est refusée, la pièce montrée', ['refus', 'p-sans-cliente'], ((x) => [x[0], x[2]])(g({ facture: 'p-sans-cliente' }) as unknown[]));
 dit('une facture réglée : refusée', ['refus', 'Cette facture est déjà réglée.', 'p-reglee', false], g({ facture: 'p-reglee' }));

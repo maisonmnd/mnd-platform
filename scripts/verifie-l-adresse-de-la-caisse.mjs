@@ -46,7 +46,8 @@ const BRANCHEMENTS = [
   ['la Caisse lit ?rdv=, ?client=, ?facture= et applique la règle', (l) => {
     const c = sansCommentaires(l(CAISSE));
     return /const \[adresse, setAdresse\] = useSearchParams\(\);/.test(c)
-      && /const d = lisLAdresse\(\{ rdv: rdvDemande, client: clienteDemandee, facture: pieceDemandee, moyen: moyenDemande \}, \{/.test(c)
+      /* V5 (14 décembre 2026) : la formule, la carte, l'avoir et la Cagnotte s'ajoutent à l'adresse. */
+      && /const d = lisLAdresse\(\{ rdv: rdvDemande, client: clienteDemandee, facture: pieceDemandee, moyen: moyenDemande, formule: formuleDemandee, carte: carteDemandee, avoir: avoirDemande, cagnotte: cagnotteDemandee \}, \{/.test(c)
       && /if \(d\.geste === 'vente-du-rdv'\) ouvreLeRendezVous\(d\.rdvId, d\.clientId\);/.test(c)
       && /else if \(d\.geste === 'vente-pour'\) \{ quitteLaVente\(\); changeDeCliente\(d\.clientId\); setVue\('vente'\); \}/.test(c)
       /* Le reste d'une facture sans rendez-vous (V4, 10 décembre 2026) : la vente verrouillée sur sa pièce. */
@@ -160,7 +161,8 @@ const PANNES = [
   ['le TPE arrive sans les especes', FENETRE, "especesRemises ? { ...partNeuve('especes', especesRemises.montantXof), note: especesRemises.note }\n      : ", ''],
   ['la journee perd son montant', JOURNEE, "{l.etat === 'attendue' ? 'Ouvrir' : `Encaisser ${f(l.duXof)}`}", "{l.etat === 'attendue' ? 'Ouvrir' : 'Encaisser'}"],
   /* V4 : le reste d'une facture. */
-  ['la piece d une formule s encaisse dans la vente', PUR, "    if (p.subId) return { geste: 'refus', dit: 'Cette facture est celle d’une formule : encaissez-la depuis la formule.', pieceId: p.id };\n", ''],
+  /* V5 : la pièce d'une formule mène à l'échéance (la RPC écrit), jamais à un reste posé à la main. */
+  ['la piece d une formule se paie comme un reste a la main (le double registre)', PUR, '    if (p.subId) return lEcheance(l, p.subId, { pieceId: p.id });\n', ''],
   ['la piece d un rituel oublie son rendez-vous', PUR, "      return { geste: 'vente-du-rdv', rdvId: r.id, clientId: r.clientId, pieceId: p.id };", "      return { geste: 'reste-de-la-piece', pieceId: p.id, clientId: r.clientId };"],
   ['la vente s ouvre au nom du parent payeur, pas de la cliente soignee', PUR, "    const cliente = (p.forClientId ?? p.clientId ?? '').trim();", "    const cliente = (p.clientId ?? '').trim();"],
   ['Solder par l avoir n ouvre plus la tuile Avoir', PUR, "...(moyen === 'avoir' ? { tuile: 'avoir' as const } : {}) };", '};'],

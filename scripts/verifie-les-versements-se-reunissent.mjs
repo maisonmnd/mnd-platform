@@ -139,7 +139,8 @@ const BRANCHEMENTS = [
     return /\{venteFermee && \(\n\s*<div className="trv-adresse-refus" role="status" data-garde="vente-fermee">\n\s*<p>\{ditLaVente\(verdictDeLaVente, \(n\) => fmtMoney\(n, currency\)\)\}<\/p>/.test(c)
       /* Par la règle de l'adresse : le rendez-vous, sinon la facture (V4). */
       && /onClick=\{rouvreLaVente\}>Rouvrir la vente<\/button>/.test(c)
-      && /const rouvreLaVente = \(\) => \{\n\s*const rdv = apptToSettle;\n\s*const piece = resteDePieceId;\n\s*quitteLaVente\(\);\n\s*if \(rdv\) encaisseLeRdv\(rdv\);\n\s*else if \(piece\) encaisseLaPiece\(piece\);\n\s*\};/.test(c);
+      /* V5 (14 décembre 2026) : le genre tenu et la cliente se lisent avant de quitter ; une échéance, une carte, un avoir se rouvrent par la même adresse. */
+      && /const rouvreLaVente = \(\) => \{\n\s*const rdv = apptToSettle;\n\s*const piece = resteDePieceId;\n\s*const g = genreV5;\n\s*const cliente = clientId;\n\s*quitteLaVente\(\);\n\s*if \(rdv\) encaisseLeRdv\(rdv\);\n\s*else if \(piece\) encaisseLaPiece\(piece\);\n/.test(c);
   }],
   ['W12 MND PAY : la vente fermée ferme le panneau (sans le retirer), et la demande attend la relecture du serveur', (l) => {
     const c = sansCommentaires(l(CAISSE));

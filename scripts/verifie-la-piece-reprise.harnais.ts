@@ -580,8 +580,10 @@ console.log('\nIII. Le cablage');
   const iGarde = k.indexOf('const verdict = await relisEtJugeLaVente();');
   const iLue = k.indexOf('let lue = relisLaPiece();');
   const iMtn = k.indexOf('const m = await prouveLeMtnNote(traceCaisse.momo, idDuReste, gen);');
-  const iVeille = k.indexOf('setVeille(null);');
-  const iCaisse = k.indexOf('cashboxesStore.set((prev) => poseLaCaisse(prev, caisseANaitre));');
+  /* V5 (14 décembre 2026) : la branche d'une échéance, d'une carte, d'un avoir vit entre la relecture et la référence MTN, et
+     s'arrête là (elle a sa propre veille et sa propre caisse à naître) ; l'ordre du chemin V1/V3/V4 se lit APRÈS la référence MTN. */
+  const iVeille = k.indexOf('setVeille(null);', iMtn);
+  const iCaisse = k.indexOf('cashboxesStore.set((prev) => poseLaCaisse(prev, caisseANaitre));', iMtn);
   const iV1 = k.indexOf('const piece: Invoice = { ...nouvelleFacture({');
   dit('... la piece se relit APRES la garde de la vente et AVANT la reference MTN, la veille, la caisse a naitre et la piece neuve du chemin V1 ; changee ou nee, rien ne s ecrit (sauf FedaPay)',
     [true, true, true],
@@ -626,7 +628,8 @@ console.log('\nIII. Le cablage');
   dit('les gardes de la fenetre dans la vente : horsCarnet, un pourboire par rituel, la piece nommee par FedaPay et par la reference MTN', [true, true, true, true],
     [c.includes('if (!mndPay && horsCarnet > 0) return;') && c.includes('montantXof={horsCarnet > 0 ? 0 : resteApresParts}')
       && /disabled=\{\(resteApresParts > 0 && \(!pay \|\| especesCourtes\)\) \|\| ticketVide \|\| partsDebordent \|\| occupe \|\| devisMissing\.length > 0 \|\| horsCarnet > 0 \|\|/.test(c),
-      c.includes('const pourboire = pourboireDeja ? 0 : Math.max(0, Math.round(Number(pourboireStr) || 0));'),
+      /* V5 (14 décembre 2026) : une échéance, une carte, un avoir n'en portent pas non plus (`pourboireOffert`). */
+      c.includes('const pourboire = pourboireDeja || !pourboireOffert(genre) ? 0 : Math.max(0, Math.round(Number(pourboireStr) || 0));'),
       /* Le reste d'une facture (V4, 10 décembre 2026) nomme sa pièce de même. */
       c.includes('pieceId={pieceReprise?.id ?? resteDePiece?.piece.id ?? ticketId}'), c.includes('pieceId: pieceReprise?.id ?? resteDePiece?.piece.id ?? ticketId, lue: issue.lue')]);
   dit('l acompte verifie dans la vente s ecrit aussi pour un rituel encore au ticket', [true, true],
