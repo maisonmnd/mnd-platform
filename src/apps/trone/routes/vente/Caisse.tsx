@@ -86,9 +86,24 @@ import { noteLaPiecePartie } from '../../../../shared/une-piece-un-message';
 import { PanneauMndPay } from './MndPay';
 import { DepenseEnUnePhrase } from '../finances/DepenseEnUnePhrase';
 import LaJournee, { LesRestesDus } from './caisse/LaJournee';
-import { laFenetreEncore, lisLAdresse, retourDe, retourDit, type DecisionDeLAdresse } from './caisse/adresse-de-la-caisse-pur';
+import { carteDe, laFenetreEncore, lisLAdresse, retourDe, retourDit, type CarteNeuveDite, type DecisionDeLAdresse } from './caisse/adresse-de-la-caisse-pur';
+import {
+  deviseOfferte, echeanceDite, estUnGenreDeV5, ligneDuChoixDuGenre, ligneDuTicketDuGenre, montantDansLesBornes, montantModifiable, montantProposeDeLEcheance,
+  montantProposeDeLaCagnotte, moyenRefuseParLeGenre, partielOffert, partsOffertes, phraseEncaissee, plafondDeLEcheance, PLAFOND_DE_LA_RPC_XOF, pourboireOffert, raisonDeLaTuileAbsente,
+  relectureDuGenre, sousLaLigneDuGenre, sousTitreDuGenre, tuilesDuGenre, verrouDitDuGenre, type GenreDeLaVente,
+} from './caisse/ce-qu-elle-prend-pur';
+import { useCartesCadeaux, cartesCadeauxStore, nouvelIdDeCarte, type CarteCadeau } from '../../../../shared/cartes-cadeaux';
+import { idDuCredit } from '../../../../shared/cartes-cadeaux-pur';
+import { encaisseLaCarte, vendsUneCarte } from './cartes-actions';
+import { useCagnottes, poseLAjoutSiVerse } from '../../../../shared/cagnotte';
+import { etatDeLaCagnotte } from '../../../../shared/cagnotte-pur';
+import { releveDuContrat, prixVenduXof } from '../../../../shared/abonnements';
+import { verseSurLAbonnement, type VersementDuComptoir } from '../clients/gestes-de-l-abonnement';
+import { depotDeLAvoir, soldeApresLeDepot } from '../../../../shared/avoir-a-verser-pur';
+import { traceDite } from '../../../../shared/trace-du-moyen-pur';
 import { pieceDuRendezVous } from './journee-de-caisse-pur';
 import { invoiceResteXof } from '../../../../shared/finance-pur';
+import { invoiceSoldee } from '../../../../shared/finance';
 import { ceQueVoitLaGarde, ditLaVente, ditLeDoubleReglement, jugeLaVente, laVenteEstFermee, lesVersementsVus, LIBRE, type VerdictDeLaVente } from '../../../../shared/deja-reglee-pur';
 import { relisLaPieceSeule, relisLaVente } from '../../../../shared/deja-reglee';
 /* LES MOYENS DU SERVEUR DANS LA VENTE (les Portes du paiement, V2, 9 décembre 2026). */
@@ -272,6 +287,28 @@ export default function Caisse() {
   /* « Solder par l'avoir » : la tuile Avoir choisie d'office, une fois. */
   const [avoirDOffice, setAvoirDOffice] = useState(false);
   const pieceDuReste = useMemo(() => (resteDePieceId ? invoices.find((i) => i.id === resteDePieceId) : undefined), [resteDePieceId, invoices]);
+  /* ══ UNE ÉCHÉANCE, UNE CARTE CADEAU, UN AVOIR À VERSER — 14 décembre 2026
+     (Portes, V5, écran E). Le genre que la vente tient (`/caisse?formule=`,
+     `?carte=`, `?avoir=`), la règle dans `caisse/ce-qu-elle-prend-pur`. Le
+     bloc « Le paiement » est le même ; chaque genre garde son écrivain :
+     la RPC `verse_sur_l_abonnement`, `encaisseLaCarte` / `vendsUneCarte`,
+     le dépôt du registre des avoirs. Aucune pièce ne naît ici. L'IDENTIFIANT
+     DU GESTE est réservé À L'OUVERTURE de la vente (`idDuGeste`), jamais au
+     clic : rejoué, aucun des trois écrivains n'écrit deux fois. */
+  const [genreV5, setGenreV5] = useState<
+    | { genre: 'echeance'; subId: string }
+    | { genre: 'carte'; carteId: string | null; neuve: CarteNeuveDite | null }
+    | { genre: 'verser-avoir'; cagnotteId?: string }
+    | null
+  >(null);
+  const [montantV5Str, setMontantV5Str] = useState('');
+  const [idDuGeste, setIdDuGeste] = useState('');
+  /* LA GARDE L15 SUR LA PIÈCE DE LA FORMULE : ses versements connus à l'ouverture. */
+  const [veilleDeLaFormule, setVeilleDeLaFormule] = useState<{ pieceId: string; connus: ReadonlySet<string> } | null>(null);
+  /* Un refus de l'écrivain, ou un versement arrivé pendant la vente : rien n'est écrit, on le dit. */
+  const [avisV5, setAvisV5] = useState<string | null>(null);
+  const [cartes] = useCartesCadeaux();
+  const [cagnottes] = useCagnottes();
   /* ── LE RITUEL CHOISI ENTRE AU TICKET — 31 août 2026 ─────────────
      « Je dois avoir son soin du 18/06 à 20 000 F et le produit à 25 000 F. Le
      total doit comptabiliser 45 000 F mais je ne vois que le produit » (Yéman).
@@ -707,7 +744,7 @@ export default function Caisse() {
   const add = (key: string) => {
     /* LE TICKET VERROUILLÉ (V2) : sa pièce est émise pour le serveur. LE RESTE
        D'UNE FACTURE (V4) : une seule ligne, la facture ; rien ne s'y ajoute. */
-    if (verrou || resteDePiece) return;
+    if (verrou || resteDePiece || genreV5) return;
     /* SUR UN RITUEL FIGÉ, LA GAMME SEULE (relecture du 3 décembre 2026, V3) :
        ses prestations sont sur sa pièce ; une prestation de plus se vend à
        part (`horsGammeSurLaReprise`). L'écran grise ces gestes et le dit. */
@@ -718,7 +755,7 @@ export default function Caisse() {
   };
   const dec = (key: string) =>
     setCart((c) => {
-      if (verrou || resteDePiece) return c;
+      if (verrou || resteDePiece || genreV5) return c;
       const cur = c[key];
       if (!cur) return c;
       if (cur.qty <= 1) {
@@ -1009,10 +1046,40 @@ export default function Caisse() {
   const { cumul, promoXof, netXof } = ticket;
   /* Ce qui reste à régler au comptoir : le net, moins l'acompte déjà reçu.
      Le rituel figé (V3) : le reste de SA pièce, puis la Gamme du ticket. */
-  /* Le reste d'une facture (V4) : ce que sa pièce doit, et rien d'autre. */
-  const aPayerXof = rituelFige ? rituelFige.resteXof + ticket.aPayerXof : resteDePiece ? resteDePiece.resteXof : ticket.aPayerXof;
-  /* Le ticket ne porte rien, mais le rituel figé (ou la facture, V4) doit encore : la vente a de quoi encaisser. */
-  const ticketVide = lines.length === 0 && !(rituelFige && (rituelFige.resteXof > 0 || rituelFige.acompteXof > 0)) && !(resteDePiece && resteDePiece.resteXof > 0);
+  /* ══ LE GENRE DE LA VENTE (V5) : ce qu'elle prend, et le montant qu'on tape. ══ */
+  const genre: GenreDeLaVente = genreV5?.genre ?? (resteDePiece ? 'reste-facture' : 'panier');
+  /** L'échéance : le relevé du juge unique (`releveDuContrat`), lu tel quel, jamais recompté. */
+  const formuleV5 = useMemo(() => {
+    if (genreV5?.genre !== 'echeance') return null;
+    const sub = subs.find((s) => s.id === genreV5.subId);
+    if (!sub) return null;
+    const plan = plans.find((p) => p.id === sub.planId);
+    const releve = releveDuContrat(sub, plan, allAppts, { subs, plans, invoices });
+    const prix = prixVenduXof(sub, plan, sub.cycle ?? 'mensuel');
+    return {
+      sub, releve, proposeXof: montantProposeDeLEcheance(releve?.argent, prix), echeance: echeanceDite(releve?.argent),
+      mode: releve?.mode ?? 'cycle', nom: releve?.nom ?? plan?.name ?? 'Formule', reference: releve?.reference ?? '',
+      regleXof: releve?.argent.regleXof ?? 0, resteXof: releve?.argent.resteXof ?? 0,
+    };
+  }, [genreV5, subs, plans, allAppts, invoices]);
+  /** La carte du registre (une carte « à régler »), ou rien pour une carte neuve. */
+  const carteV5: CarteCadeau | null = genreV5?.genre === 'carte' && genreV5.carteId ? cartes.find((c) => c.id === genreV5.carteId) ?? null : null;
+  /** Les mots d'une carte neuve (« Vendre une carte »), lus dans l'état de la navigation. */
+  const carteNeuveV5: CarteNeuveDite | null = genreV5?.genre === 'carte' ? genreV5.neuve : null;
+  const cagnotteV5 = genreV5?.genre === 'verser-avoir' && genreV5.cagnotteId ? cagnottes.find((c) => c.id === genreV5.cagnotteId) : undefined;
+  /* LE PLAFOND DE L'ÉCHÉANCE (plan V5, risque 1) : le montant proposé, sauf la direction. */
+  const plafondV5 = formuleV5 ? plafondDeLEcheance({ proposeXof: formuleV5.proposeXof, estDirection, mode: formuleV5.mode }) : null;
+  const montantV5 = genreV5 ? montantDansLesBornes(montantV5Str, plafondV5?.maxXof ?? PLAFOND_DE_LA_RPC_XOF) : 0;
+  const montantV5Libre = !!genreV5 && montantModifiable(genre, { carteAvecMontant: !!carteV5?.montantXof });
+  /* Le reste d'une facture (V4) : ce que sa pièce doit, et rien d'autre.
+     Un genre de V5 : ce qu'on tape, dans les bornes du genre. */
+  const aPayerXof = genreV5 ? montantV5 : rituelFige ? rituelFige.resteXof + ticket.aPayerXof : resteDePiece ? resteDePiece.resteXof : ticket.aPayerXof;
+  /* Le ticket ne porte rien, mais le rituel figé (ou la facture, V4 ; ou le genre de V5) doit encore : la vente a de quoi encaisser. */
+  const ticketVide = lines.length === 0 && !(rituelFige && (rituelFige.resteXof > 0 || rituelFige.acompteXof > 0)) && !(resteDePiece && resteDePiece.resteXof > 0) && !(genreV5 && montantV5 > 0);
+  /* « Elle » se ferme sur le reste d'une facture (V4), une échéance, un avoir (V5) : la cliente est celle de la pièce, du contrat, du compte. Une carte garde l'acheteuse libre. */
+  const elleFermee = !!resteDePiece || (!!genreV5 && genreV5.genre !== 'carte');
+  /* Le ticket se verrouille sur une ligne : ni catalogue, ni remise, ni Gamme (V4, V5). */
+  const ticketVerrouille = !!resteDePiece || !!genreV5;
   /* LA GAMME SEULE SUR UN RITUEL FIGÉ (relecture du 3 décembre 2026) : une
      prestation encore au ticket se retire avant d'encaisser (`horsGammeSurLaReprise`). */
   const horsGamme = rituelFige ? horsGammeSurLaReprise(lines) : [];
@@ -1346,6 +1413,12 @@ export default function Caisse() {
     /* Le reste d'une facture (V4) : la vente suivante ne la porte plus. */
     setResteDePieceId('');
     setAvoirDOffice(false);
+    /* Une échéance, une carte, un avoir (V5) : la vente suivante repart sans eux ; l'identifiant réservé se perd avec la vente. */
+    setGenreV5(null);
+    setMontantV5Str('');
+    setIdDuGeste('');
+    setVeilleDeLaFormule(null);
+    setAvisV5(null);
   };
   /** Une ligne de la journée ou des restes dus ouvre SA vente, déjà remplie. */
   const ouvreLeRendezVous = (rdvId: string, cliente: string) => {
@@ -1362,6 +1435,56 @@ export default function Caisse() {
     setChangeCliente(false);
     setResteDePieceId(pieceId);
     setAvoirDOffice(parLAvoir);
+    setVue('vente');
+  };
+  /** UNE ÉCHÉANCE DE FORMULE (V5) : la vente au nom de la cliente du contrat,
+      verrouillée sur une ligne ; le montant proposé est celui d'`openPay`
+      (le relevé du juge unique) ; l'identifiant `pay-…` est réservé ICI ; la
+      pièce du contrat, si elle existe, arme la garde L15 (ses versements
+      connus). */
+  const ouvreLEcheance = (subId: string, cliente: string) => {
+    quitteLaVente();
+    changeDeCliente(cliente);
+    setChangeCliente(false);
+    const sub = subs.find((s) => s.id === subId);
+    const plan = sub ? plans.find((p) => p.id === sub.planId) : undefined;
+    const releve = sub ? releveDuContrat(sub, plan, allAppts, { subs, plans, invoices }) : undefined;
+    const propose = sub ? montantProposeDeLEcheance(releve?.argent, prixVenduXof(sub, plan, sub.cycle ?? 'mensuel')) : 0;
+    setGenreV5({ genre: 'echeance', subId });
+    setMontantV5Str(propose > 0 ? String(propose) : '');
+    setIdDuGeste(`pay-${uid()}`);
+    const piece = sub?.invoiceId ? invoices.find((i) => i.id === sub.invoiceId) : undefined;
+    setVeilleDeLaFormule(piece ? { pieceId: piece.id, connus: new Set(invoiceReglements(piece).map((v) => v.id)) } : null);
+    setVue('vente');
+  };
+  /** UNE CARTE CADEAU (V5) : une carte « à régler » du registre, ou une carte
+      neuve (ses mots lus dans l'état de la navigation) qui naît à
+      l'encaissement. L'identifiant de la carte neuve est réservé ICI : son
+      crédit en dérive (`idDuCredit`), et un rejeu ne vend pas deux cartes. */
+  const ouvreLaCarte = (carteId: string | null, cliente: string, neuve: CarteNeuveDite | null) => {
+    quitteLaVente();
+    changeDeCliente(cliente);
+    setChangeCliente(false);
+    const carte = carteId ? cartes.find((c) => c.id === carteId) : undefined;
+    setGenreV5({ genre: 'carte', carteId, neuve });
+    setMontantV5Str(carte?.montantXof ? String(carte.montantXof) : '');
+    setIdDuGeste(carteId ?? nouvelIdDeCarte());
+    setVeilleDeLaFormule(null);
+    setVue('vente');
+  };
+  /** UN AVOIR À VERSER (V5) : sur le compte de la cliente (le compte famille,
+      si elle en a un), ou sur la Cagnotte du Foyer (le montant proposé :
+      la règle de Comptes). L'identifiant du dépôt est réservé ICI. */
+  const ouvreLAvoir = (cliente: string, cagnotteId?: string) => {
+    quitteLaVente();
+    changeDeCliente(cliente);
+    setChangeCliente(false);
+    const cagnotte = cagnotteId ? cagnottes.find((c) => c.id === cagnotteId) : undefined;
+    const propose = cagnotte ? montantProposeDeLaCagnotte(cagnotte, etatDeLaCagnotte(cagnotte, creditMovementsStore.get()).resteXof) : 0;
+    setGenreV5({ genre: 'verser-avoir', ...(cagnotteId ? { cagnotteId } : {}) });
+    setMontantV5Str(propose > 0 ? String(propose) : '');
+    setIdDuGeste(`cm-${uid()}`);
+    setVeilleDeLaFormule(null);
     setVue('vente');
   };
   const changeDeCliente = (id: string) => {
@@ -1411,14 +1534,19 @@ export default function Caisse() {
   const pieceDemandee = adresse.get('facture');
   /* `&moyen=avoir` (V4) : « Solder par l'avoir » ouvre la vente sur la tuile Avoir. */
   const moyenDemande = adresse.get('moyen');
+  /* Une échéance, une carte, un avoir à verser (V5). */
+  const formuleDemandee = adresse.get('formule');
+  const carteDemandee = adresse.get('carte');
+  const avoirDemande = adresse.get('avoir');
+  const cagnotteDemandee = adresse.get('cagnotte');
   /* Le retour est déjà tenu ici : l'adresse s'efface sans lui, pour qu'un
      « Revenir à la caisse » choisi ne le voie pas renaître. */
   const oublieLAdresse = () => setAdresse(new URLSearchParams(), { replace: true });
   useEffect(() => {
     /* Sans adresse : rien à faire (un refus déjà dit reste à l'écran jusqu'à
        ce qu'on le ferme). */
-    if (!rdvDemande && !clienteDemandee && !pieceDemandee) return;
-    const d = lisLAdresse({ rdv: rdvDemande, client: clienteDemandee, facture: pieceDemandee, moyen: moyenDemande }, {
+    if (!rdvDemande && !clienteDemandee && !pieceDemandee && !formuleDemandee && !carteDemandee && !avoirDemande) return;
+    const d = lisLAdresse({ rdv: rdvDemande, client: clienteDemandee, facture: pieceDemandee, moyen: moyenDemande, formule: formuleDemandee, carte: carteDemandee, avoir: avoirDemande, cagnotte: cagnotteDemandee }, {
       brancheId: branch.id,
       nomDeLaMaison: (b) => branches.find((x) => x.id === b)?.name,
       rdv: (id) => allAppts.find((a) => a.id === id),
@@ -1429,6 +1557,10 @@ export default function Caisse() {
       rdvDeLaPiece: (p) => allAppts.find((a) => estLieALaPiece(a, p as Invoice)),
       resteDeLaPiece: (p) => invoiceResteXof(p as Invoice),
       duDuRdv: (a) => apptDueXof(a as Appointment, svcById),
+      /* V5 : le contrat d'une formule, une carte cadeau, une Cagnotte du Foyer. */
+      formule: (id) => subs.find((s) => s.id === id),
+      carte: (id) => cartes.find((c) => c.id === id),
+      cagnotte: (id) => cagnottes.find((c) => c.id === id),
     });
     if (d.geste === 'refus') {
       setRefusDeLAdresse(d);
@@ -1448,8 +1580,12 @@ export default function Caisse() {
     else if (d.geste === 'vente-pour') { quitteLaVente(); changeDeCliente(d.clientId); setVue('vente'); }
     /* Le reste d'une facture sans rendez-vous (V4) : la vente verrouillée sur sa pièce. */
     else if (d.geste === 'reste-de-la-piece') ouvreLeReste(d.pieceId, d.clientId, d.tuile === 'avoir');
+    /* Une échéance, une carte, un avoir à verser (V5) : la vente verrouillée sur une ligne, l'écrivain d'aujourd'hui. */
+    else if (d.geste === 'echeance') ouvreLEcheance(d.subId, d.clientId);
+    else if (d.geste === 'carte') ouvreLaCarte(d.carteId, d.clientId, d.carteId ? null : carteDe(lieu.state));
+    else if (d.geste === 'verser-avoir') ouvreLAvoir(d.clientId, d.cagnotteId);
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [rdvDemande, clienteDemandee, pieceDemandee, moyenDemande, allAppts, clients, invoices, branch.id]);
+  }, [rdvDemande, clienteDemandee, pieceDemandee, moyenDemande, formuleDemandee, carteDemandee, avoirDemande, cagnotteDemandee, allAppts, clients, invoices, subs, cartes, cagnottes, branch.id]);
   /** UNE LIGNE DE LA JOURNÉE OU DES RESTES passe par la même règle que
       l'adresse : la vente du rituel, ou la fenêtre de sa pièce. */
   const encaisseLeRdv = (rdvId: string) => setAdresse(new URLSearchParams({ rdv: rdvId }), { replace: true });
@@ -1459,9 +1595,15 @@ export default function Caisse() {
   const rouvreLaVente = () => {
     const rdv = apptToSettle;
     const piece = resteDePieceId;
+    const g = genreV5;
+    const cliente = clientId;
     quitteLaVente();
     if (rdv) encaisseLeRdv(rdv);
     else if (piece) encaisseLaPiece(piece);
+    /* Un genre de V5 : la même adresse, relue (une carte neuve garde ses mots dans l'état de la navigation). */
+    else if (g?.genre === 'echeance') setAdresse(new URLSearchParams({ formule: g.subId }), { replace: true });
+    else if (g?.genre === 'carte') setAdresse(new URLSearchParams({ carte: g.carteId ?? 'neuve', ...(cliente ? { client: cliente } : {}) }), { replace: true, state: g.neuve ? { retour, carte: g.neuve } : { retour } });
+    else if (g?.genre === 'verser-avoir') setAdresse(new URLSearchParams({ avoir: cliente, ...(g.cagnotteId ? { cagnotte: g.cagnotteId } : {}) }), { replace: true });
   };
   /** Revenir à l'écran de départ, une fois : le retour se consomme. */
   const rentre = () => {
@@ -1478,7 +1620,8 @@ export default function Caisse() {
      3 décembre 2026) : pris après une part, il ne surpaie plus la pièce et
      ne retire plus du compte ce que la part a déjà réglé. */
   const avoirDeLaVente = lAvoirDeLaVente({ soldeXof: posAvoirBal, aPayerXof, partsXof, saisieStr: avoirStr });
-  const posAvoir = avoirDeLaVente.prisXof;
+  /* Une échéance, une carte, un avoir à verser (V5) : jamais réglés par l'avoir du compte. */
+  const posAvoir = estUnGenreDeV5(genre) ? 0 : avoirDeLaVente.prisXof;
   /* Le net a baissé après des parts posées : elles le dépassent, on n'encaisse pas. */
   const partsDebordent = avoirDeLaVente.debordeXof > 0;
   const posPayerId = posClient ? payerClientIdOf(posClient, families) : '';
@@ -1494,7 +1637,8 @@ export default function Caisse() {
   /* Le reste d'une facture (V4) : un pourboire déjà sur la pièce n'en reçoit pas un second. */
   const pourboireDeja = rituelChoisi ? pourboireDejaRecu(rituelChoisi, invoices)
     : resteDePiece && Math.round(resteDePiece.piece.tipXof ?? 0) > 0 ? { montantXof: Math.round(resteDePiece.piece.tipXof ?? 0), date: resteDePiece.piece.date } : null;
-  const pourboire = pourboireDeja ? 0 : Math.max(0, Math.round(Number(pourboireStr) || 0));
+  /* Un genre de V5 (échéance, carte, avoir) ne porte pas de pourboire : il se partage sur un rituel ou une pièce. */
+  const pourboire = pourboireDeja || !pourboireOffert(genre) ? 0 : Math.max(0, Math.round(Number(pourboireStr) || 0));
   /* LA MONNAIE (arbitrage 3) : pour les espèces, ce qu'elle donne contre le
      reste et le pourboire. Elle s'affiche au comptoir, la pièce n'en garde rien. */
   const donne = Math.max(0, Math.round(Number(donneStr) || 0));
@@ -1522,6 +1666,12 @@ export default function Caisse() {
      garde SA trace KkiaPay : son paiement reçu, ou sa référence (1.3). */
   const famPay = familleDeLaVente(pay, optionDuPay, methods);
   const traceDuMoyenOk = !famPay || traceSuffit(famPay, traceCaisse);
+  /* UN MOYEN QUE LE GENRE REFUSE (V5) : « Elle l'a déjà envoyé » ou le
+     terminal, venus de son habitude ou d'une capture ; la raison se dit, rien
+     ne s'encaisse. La ligne du choix, elle, ne les offre pas. */
+  const moyenRefuseV5: string | undefined = genreV5
+    ? (moyenRefuseParLeGenre(genre, optionDuPay) ?? (!deviseOfferte(genre) && fxOnEff ? 'La devise étrangère ne se porte ni sur une échéance de formule ni sur une carte cadeau : réglez en francs.' : undefined))
+    : undefined;
   const pieceDuPaiement = useMemo(() => pieceDesParts(ticketId, parts), [ticketId, parts]);
   const refsKkiapayDuPaiement = useMemo(() => refsKkiapayDesParts(parts), [parts]);
   /** PROUVER « ELLE L'A DÉJÀ ENVOYÉ » pour ce versement : le pré-contrôle
@@ -1579,7 +1729,7 @@ export default function Caisse() {
      remise globale : c'est le net de ses lignes de produit. */
   const gammeDuTicketXof = rituelFige ? Math.round(lines.filter((l) => l.kind === 'product').reduce((n, l) => n + l.netXof, 0)) : 0;
   /* Le reste d'une facture (V4) se paie en partie de même : la pièce reste « envoyée ». */
-  const partielPossible = (!!rituelFige || !!resteDePiece) && (parts.length > 0 || posAvoir > 0) && resteApresParts > 0 && partsXof + posAvoir >= gammeDuTicketXof && !partsDebordent;
+  const partielPossible = partielOffert(genre) && (!!rituelFige || !!resteDePiece) && (parts.length > 0 || posAvoir > 0) && resteApresParts > 0 && partsXof + posAvoir >= gammeDuTicketXof && !partsDebordent;
   /* LE PLAFOND DE CRÉDIT, AU MOMENT OÙ IL DÉCIDE (26 août) : le dû des AUTRES
      rituels du foyer, plus ce qu'elle laisserait aujourd'hui. La Maison
      avertit, elle ne bloque pas. */
@@ -1831,6 +1981,12 @@ export default function Caisse() {
     /* Le reste d'une facture (V4) : écrit, la vente suivante repart sans elle. */
     setResteDePieceId('');
     setAvoirDOffice(false);
+    /* Le genre de V5 : écrit, la vente suivante repart sans lui. */
+    setGenreV5(null);
+    setMontantV5Str('');
+    setIdDuGeste('');
+    setVeilleDeLaFormule(null);
+    setAvisV5(null);
     setAvisDeLaReprise(null);
     setAvisDeLaPieceNee(null);
     /* LE CODE TAPÉ NE PASSE PAS À LA VENTE SUIVANTE (relecture du 3 décembre
@@ -2081,6 +2237,11 @@ export default function Caisse() {
     /* LE PAIEMENT EN PARTIE (V3) : les parts posées s'écrivent, le reste attend
        sur la pièce ; il ne demande alors ni moyen, ni trace, ni monnaie. */
     if (partiel && (!!mndPay || !partielPossible)) return;
+    /* UN GENRE DE V5 (une échéance, une carte, un avoir) : ni FedaPay, ni
+       paiement en partie, ni parts ; un moyen que le genre refuse (MTN noté,
+       le terminal) ne s'encaisse pas, sa raison est dite ; un refus déjà dit
+       se rouvre d'abord. */
+    if (genreV5 && (mndPay || partiel || parts.length > 0 || moyenRefuseV5 || avisV5 || montantV5 <= 0)) return;
     const resteDuGeste = partiel ? 0 : resteApresParts;
     if (!mndPay && resteDuGeste > 0 && !traceDuMoyenOk) return;
     /* Rien de choisi, ou des espèces qui ne couvrent pas le dû : on n'encaisse pas. */
@@ -2130,6 +2291,157 @@ export default function Caisse() {
        pièce telle qu'elle est, et « Encaissé » le dit. */
     let lue = relisLaPiece();
     if (lue.aChange && !mndPay) { setAvisDeLaReprise(ditLaPieceChangee(rituelFige?.piece, lue.pieceRelue)); return; }
+    /* ══ UNE ÉCHÉANCE, UNE CARTE CADEAU, UN AVOIR À VERSER — 14 décembre 2026
+       (Portes, V5, écran E). Le bloc « Le paiement » a dit le moyen, la caisse
+       du moyen, la date (celle du jour, sauf la direction : D8), qui encaisse.
+       Chaque genre garde son écrivain, sous l'identifiant réservé à
+       l'ouverture (`idDuGeste`) ; aucune pièce ne naît ici. « Elle l'a déjà
+       envoyé » et les moyens du serveur sont refusés plus haut. */
+    if (genreV5) {
+      if (!pay || famPay === 'momo' || !idDuGeste) return;
+      const clientV5 = branchClients.find((c) => c.id === clientId);
+      const traceV5 = famPay ? traceAEcrire(famPay, traceCaisse) : undefined;
+      const caisseV5 = activeCashbox || caisseParDefaut(cashboxes, branch.id, currency)?.name || 'Caisse principale';
+      const naitLaCaisse = () => { if (caisseANaitre) cashboxesStore.set((prev) => poseLaCaisse(prev, caisseANaitre)); };
+      setVeille(null);
+      setVeilleDeLaPiece(null);
+      setWaHint(null);
+      setRecuHint(null);
+      /* ── L'ÉCHÉANCE : la RPC écrit le contrat et sa pièce. ── */
+      if (genreV5.genre === 'echeance') {
+        if (!formuleV5) { setAvisV5('Ce contrat n’est plus sur ce poste : rien n’a été écrit.'); return; }
+        /* LA GARDE L15 SUR LA PIÈCE DE LA FORMULE : relue au serveur ; un
+           versement arrivé pendant la vente ferme le bouton. Sans pièce encore
+           (le premier règlement la crée), aucune relecture n'existe : on le dit. */
+        if (veilleDeLaFormule) {
+          const relue = await relisLaPieceSeule<Invoice>(veilleDeLaFormule.pieceId);
+          if (generation.current !== gen) return;
+          if (relue.lu && relue.piece) {
+            const arrives = invoiceReglements(relue.piece).filter((v) => !veilleDeLaFormule.connus.has(v.id));
+            if (arrives.length) {
+              setAvisV5(`${fmtMoney(arrives.reduce((n, v) => n + v.amountXof, 0), currency)} sont arrivés sur la pièce de la formule pendant la vente : rien n’a été écrit. Rouvrez la vente pour voir ce qui reste.`);
+              return;
+            }
+          } else if (!relue.lu) {
+            avisDeLaGarde = [avisDeLaGarde, 'La pièce de la formule n’a pas pu être relue (hors ligne, ou sans réponse) : le serveur, lui, ne verse jamais deux fois le même identifiant.'].filter(Boolean).join(' ');
+          }
+        } else {
+          avisDeLaGarde = [avisDeLaGarde, relectureDuGenre('echeance').relit && !formuleV5.sub.invoiceId ? 'Ce contrat n’a pas encore de pièce : rien à relire, le serveur la crée avec ce versement.' : ''].filter(Boolean).join(' ');
+        }
+        const versement: VersementDuComptoir = {
+          id: idDuGeste, date: dateVente, montantXof: montantV5, moyen: pay,
+          cashbox: caisseV5,
+          note: `Abonnement${traceV5 ? ` · ${traceDite(traceV5)}` : ''}`,
+          source: 'comptoir',
+          ...(quiEcrit ? { encaissePar: quiEcrit } : {}),
+        };
+        const r = await verseSurLAbonnement(genreV5.subId, versement);
+        if (generation.current !== gen) return;
+        if (!r.ok) { setAvisV5(r.erreur); return; }
+        naitLaCaisse();
+        /* LE REÇU NE PART QU'AVEC LA PIÈCE QUE REND LA RPC, écrite (ni en
+           attente, ni déjà inscrite), et présente sur ce poste ; sinon on le dit. */
+        if (r.pieceId && !r.enAttente && !r.deja && envoyerRecu && clientV5?.phone && clientV5.sansPapiersWa !== true) {
+          const piece = piecesDeLaMaison().find((p) => p.id === r.pieceId);
+          if (!piece) setRecuHint('La pièce de la formule arrive du serveur : le reçu s’envoie depuis Factures.');
+          else {
+            const receiptV5: InvoicePdfData = {
+              kind: 'facture', number: piece.number, houseName: branch.name,
+              houseSub: branch.city ? `${branch.city} · l'art de la couronne` : undefined,
+              date: fmtDateFr(piece.date), legal: maisonRaisonDuPdfAu(piece.date),
+              clientName: clientV5.name, clientPhone: clientV5.phone,
+              lines: piece.lines.map((l) => ({ label: libelleDit(l.label, services), qty: l.qty, unit: fmtMoney(l.unitXof, currency), total: fmtMoney(Math.round(ligneNetXof(l)), currency) })),
+              subtotal: fmtMoney(Math.round(piece.lines.reduce((s, l) => s + ligneNetXof(l), 0)), currency),
+              total: fmtMoney(invoiceTotal(piece), currency),
+              deposit: invoiceRegleXof(piece) - montantV5 > 0 ? `− ${fmtMoney(invoiceRegleXof(piece) - montantV5, currency)}` : undefined,
+              payment: pay,
+              status: invoiceSoldee(piece) ? 'payée' : 'envoyée',
+            };
+            void envoieLeRecu({
+              client: { ...clientV5, branchId: clientV5.branchId }, pdf: receiptV5, montant: fmtMoney(montantV5, currency), jourIso: dateVente,
+              parQui: session?.user?.email ?? undefined,
+              cleUnique: cleDuRecu({ pieceId: piece.id, reprise: true, versementId: idDuGeste }),
+            }).then((x) => {
+              if (x.ok && !x.enAttente && !enRouteAilleurs(x)) noteLaPiecePartie(piece.id, { partieLe: x.quand ?? new Date().toISOString(), modele: MODELE_RECU, ...(x.deja ? { dAilleurs: true as const } : { parQui: session?.user?.email ?? undefined }) });
+              setRecuHint(x.ok
+                ? (x.enAttente ? 'Reçu gardé : il partira sur son WhatsApp au retour du réseau.'
+                  : enRouteAilleurs(x) ? 'Un autre poste envoie ce reçu en ce moment : rien de plus n’est envoyé.'
+                    : x.deja ? 'Reçu déjà parti sur son WhatsApp depuis un autre poste.' : 'Reçu envoyé sur son WhatsApp.')
+                : `Reçu non envoyé : ${x.erreur}`);
+            });
+          }
+        }
+        setReussite({
+          montant: fmtMoney(montantV5, currency),
+          detail: phraseEncaissee('echeance', {
+            montantXof: montantV5, moyen: pay, caisse: caisseV5, cliente: clientV5?.name, nomDeLaFormule: formuleV5.nom, reference: formuleV5.reference,
+            issue: { enAttente: r.enAttente, deja: r.deja },
+          }, (n) => fmtMoney(n, currency)),
+          invoiceId: r.pieceId ?? '', clientId: clientV5?.id ?? '', serviceIds: [], jour: dateVente, longueur,
+          ...(avisDeLaGarde ? { avisDeLaGarde } : {}),
+        });
+        remetsLaVenteANeuf();
+        return;
+      }
+      /* ── LA CARTE CADEAU : `encaisseLaCarte` (le crédit `idDuCredit`, idempotent) ou `vendsUneCarte`. Aucune pièce. ── */
+      if (genreV5.genre === 'carte') {
+        const o = { montantXof: montantV5, cashbox: caisseV5, methode: pay };
+        const registre = cartesCadeauxStore.get();
+        const dejaLa = registre.find((c) => c.id === (genreV5.carteId ?? idDuGeste));
+        if (dejaLa && dejaLa.statut !== 'a-regler') { setAvisV5(`Cette carte est déjà ${dejaLa.statut === 'annulee' ? 'écartée' : 'réglée'} : rien n’a été écrit deux fois.`); return; }
+        if (genreV5.carteId && !dejaLa) { setAvisV5('Cette carte n’est plus sur ce poste : rien n’a été écrit.'); return; }
+        naitLaCaisse();
+        let code: string;
+        let pour = dejaLa?.pour ?? carteNeuveV5?.pour ?? '';
+        if (dejaLa) code = encaisseLaCarte(dejaLa, o);
+        else {
+          const n = genreV5.neuve;
+          const neuve: CarteCadeau = {
+            id: idDuGeste, branchId: branch.id, creeLe: new Date().toISOString(), origine: 'trone', objet: 'montant', modele: 'medaillon',
+            pour: n?.pour ?? '', de: n?.de || clientV5?.name || '', remise: n?.remise ?? 'numerique', telephone: n?.telephone || clientV5?.phone || '',
+            statut: 'a-regler', ...(n?.mot ? { mot: n.mot } : {}),
+          };
+          pour = neuve.pour;
+          code = vendsUneCarte(neuve, o);
+        }
+        setReussite({
+          montant: fmtMoney(montantV5, currency),
+          detail: phraseEncaissee('carte', { montantXof: montantV5, moyen: pay, caisse: caisseV5, cliente: clientV5?.name, code, pour }, (n) => fmtMoney(n, currency)),
+          invoiceId: '', clientId: clientV5?.id ?? '', serviceIds: [], jour: dateVente, longueur,
+          ...(avisDeLaGarde ? { avisDeLaGarde } : {}),
+        });
+        remetsLaVenteANeuf();
+        return;
+      }
+      /* ── L'AVOIR À VERSER : le dépôt du registre, à identifiant stable ; la Cagnotte abondée une fois. Aucune pièce. ── */
+      if (!posAccount || !clientV5) { setAvisV5('Sa fiche n’est plus sur ce poste : rien n’a été écrit.'); return; }
+      const fxV5 = fxOnEff && fxAmount > 0 ? { code: fxCodeEff, rate: fxRateNum, amount: fxAmount } : undefined;
+      const soldeAvant = creditBalanceOf(creditMovementsStore.get(), posAccount);
+      let pose = false;
+      creditMovementsStore.set((prev) => {
+        const d = depotDeLAvoir(prev, {
+          id: idDuGeste, branchId: branch.id, holder: posAccount, amountXof: montantV5, date: dateVente, cashbox: caisseV5, method: pay,
+          ...(quiEcrit ? { encaissePar: quiEcrit } : {}), ...(fxV5 ? { fx: fxV5 } : {}), ...(genreV5.cagnotteId ? { cagnotteId: genreV5.cagnotteId } : {}),
+        });
+        pose = d.pose;
+        return d.registre;
+      });
+      if (!pose) { setAvisV5('Ce versement était déjà inscrit sur son avoir : rien n’a été écrit deux fois.'); return; }
+      naitLaCaisse();
+      /* LE DERNIER VERSEMENT POSE L'AJOUT DE LA MAISON, dans le même geste ; rejoué, jamais deux fois. */
+      const ajoutPose = genreV5.cagnotteId ? poseLAjoutSiVerse(genreV5.cagnotteId, dateVente) : false;
+      const cagnotteComplete = cagnotteV5 ? etatDeLaCagnotte(cagnotteV5, creditMovementsStore.get()).complete : false;
+      setReussite({
+        montant: fmtMoney(montantV5, currency),
+        detail: phraseEncaissee('verser-avoir', {
+          montantXof: montantV5, moyen: pay, caisse: caisseV5, cliente: clientV5.name, soldeApresXof: soldeApresLeDepot(soldeAvant, montantV5), cagnotteComplete, ajoutPose,
+        }, (n) => fmtMoney(n, currency)),
+        invoiceId: '', clientId: clientV5.id, serviceIds: [], jour: dateVente, longueur,
+        ...(avisDeLaGarde ? { avisDeLaGarde } : {}),
+      });
+      remetsLaVenteANeuf();
+      return;
+    }
     /* « ELLE L'A DÉJÀ ENVOYÉ » (P6) : la référence MTN du reste se réserve
        au serveur APRÈS la garde de la vente et AVANT d'écrire, pour
        l'identifiant tiré d'avance (`idDuReste`). Un refus n'écrit rien et
@@ -3015,7 +3327,7 @@ export default function Caisse() {
                   ni une demande MTN ou KkiaPay en vol (V2). */}
               <button type="button" className="trv-ach-lien" disabled={occupe || demandeEnVol} onClick={() => { quitteLaVente(); setRetour(null); }}>Revenir à la caisse</button>
             </span>
-            {!reussite && <span className="trv-stk-sous">{apptToSettle ? 'Un rendez-vous' : resteDePiece ? 'Le reste d’une facture' : 'Vente sans rendez-vous'}</span>}
+            {!reussite && <span className="trv-stk-sous" data-caisse="genre" data-genre={apptToSettle ? 'rendez-vous' : genre}>{apptToSettle ? 'Un rendez-vous' : sousTitreDuGenre(genre)}</span>}
           </div>
           {reussite ? (
               <div className="trv-reussite" aria-live="polite">
@@ -3084,7 +3396,9 @@ export default function Caisse() {
                 ? [rituelFige.moment ? rituelFige.nomForfait : apptLabelDit(rituelChoisi, svcById), rituelFige.piece ? `pièce ${rituelFige.piece.number}` : '', ...lines.map((l) => l.n)].filter(Boolean).join(' · ')
                 : resteDePiece
                   ? `Le reste de la facture ${resteDePiece.piece.number || 'sans numéro'} · du ${fmtDateFr(resteDePiece.piece.date)}`
-                  : lines.length ? lines.map((l) => l.n).join(' + ') : 'Rien encore sur le ticket.'}</span>
+                  : genreV5
+                    ? ligneDuTicketDuGenre(genre, { nomDeLaFormule: formuleV5?.nom, echeance: formuleV5?.echeance, pour: carteV5?.pour ?? carteNeuveV5?.pour, neuve: genreV5.genre === 'carte' && !genreV5.carteId })
+                    : lines.length ? lines.map((l) => l.n).join(' + ') : 'Rien encore sur le ticket.'}</span>
             </div>
             <div>
               <div className="trv-stk-fichetete__n">{fmtMoney(aPayerXof, currency)}</div>
@@ -3092,11 +3406,13 @@ export default function Caisse() {
             </div>
           </div>
           <div className="trv-stk-blocs trv-vente__blocs">
-            <section className={`trv-stk-bloc trv-vente__bloc ${verrou || resteDePiece ? 'is-verrou' : ''}`} aria-disabled={verrou || !!resteDePiece || undefined}>
+            <section className={`trv-stk-bloc trv-vente__bloc ${verrou || elleFermee ? 'is-verrou' : ''}`} aria-disabled={verrou || elleFermee || undefined}>
               <div className="trv-vente__titre"><span className="trv-stk-bloc__t">Elle</span></div>
               {/* Le verrou éteint la cliente, la longueur et le rituel au clavier aussi (constat 7).
-                  Le reste d'une facture (V4) : la cliente est celle de la pièce, elle ne change pas. */}
-              <fieldset className="trv-vente__corps" disabled={verrou || !!resteDePiece || undefined}>
+                  Le reste d'une facture (V4) : la cliente est celle de la pièce, elle ne change pas.
+                  Une échéance, un avoir (V5) : la cliente est celle du contrat, du compte ; une carte
+                  cadeau garde « Elle » ouverte (l'acheteuse est facultative). */}
+              <fieldset className="trv-vente__corps" disabled={verrou || elleFermee || undefined}>
               {/* LA CLIENTE ET LA LONGUEUR (maquette écran 3) : le rush commence
                   par QUI. La cliente choisie se dit en chip ; « Changer » rouvre
                   le sélecteur. La longueur, quand une prestation du ticket s'y
@@ -3134,7 +3450,7 @@ export default function Caisse() {
             </div>
           )}
         </div>
-              {rituelsDuJour.length > 0 && !resteDePiece && (
+              {rituelsDuJour.length > 0 && !resteDePiece && !genreV5 && (
                 <div style={{ display: 'flex', alignItems: 'center', gap: 14, padding: '14px 0 0', borderTop: '1px solid var(--hairline)' }}>
                   <span style={{ fontFamily: 'var(--font-sans)', fontSize: 10, letterSpacing: '.16em', textTransform: 'uppercase', color: 'var(--ink-soft)', flex: 'none' }}>Rituel</span>
                   <div style={{ flex: 1, minWidth: 0 }}>
@@ -3168,11 +3484,11 @@ export default function Caisse() {
               </fieldset>
             </section>
             <TempsDeLaCaisse titre="Ce qu’elle prend" verrou={verrou || !!resteDePiece} verrouDit={resteDePiece ? 'la facture' : undefined} resume={lines.length ? `${posClient?.name ?? 'Sans fiche'} · ${lines.reduce((n, l) => n + l.qty, 0)} ligne${lines.reduce((n, l) => n + l.qty, 0) > 1 ? 's' : ''} · net ${fmtMoney(netXof, currency)}` : 'Une cliente, puis ce qu’elle règle'}
-              etat={!ticketVide ? 'prêt' : 'vide'} fait={!ticketVide} ouvert={tempsOuvert === 'ticket'} onBascule={() => bascule('ticket')}>
+              etat={genreV5 ? (verrouDitDuGenre(genre) ?? 'prêt') : !ticketVide ? 'prêt' : 'vide'} fait={!ticketVide} ouvert={tempsOuvert === 'ticket'} onBascule={() => bascule('ticket')}>
               {/* La cliente et la longueur vivent désormais EN TÊTE d'écran
                   (trv-poshead) — le ticket commence au rituel du jour. */}
 
-              {ticketVide && !rituelFige && !resteDePiece && (
+              {ticketVide && !rituelFige && !resteDePiece && !genreV5 && (
                 <div style={{ textAlign: 'center', padding: '34px 16px', fontFamily: 'var(--font-sans)', fontSize: 13, color: 'var(--ink-soft)' }}>
                   Touchez une prestation pour l’ajouter au ticket.
                 </div>
@@ -3210,6 +3526,61 @@ export default function Caisse() {
                     <span>{fmtMoney(resteDePiece.resteXof, currency)}</span>
                   </div>
                   <span className="trv-stk-sous">Ce versement s’inscrit sur la facture{resteDePiece.piece.number ? ` ${resteDePiece.piece.number}` : ''} : aucune pièce jumelle. Une partie se reçoit aussi : la facture garde son reste.</span>
+                </div>
+              )}
+
+              {/* ══ UNE ÉCHÉANCE, UNE CARTE CADEAU, UN AVOIR À VERSER — 14 décembre
+                  2026 (Portes, V5, écran E) : UNE ligne ; le montant proposé (ce
+                  qu'on lui réclame, la carte, la part de la Cagnotte), modifiable
+                  là où l'écrivain d'aujourd'hui le permettait ; le plafond de
+                  l'échéance et ce qui se passe au-delà ; où va l'argent. Aucune
+                  pièce ne naît ici. */}
+              {genreV5 && (
+                <div className="trv-reprise" data-caisse="ce-qu-elle-prend" data-genre={genre} data-geste={idDuGeste}>
+                  <span className="trv-reprise__sourcil">Ce qui se paie</span>
+                  <div className="trv-reprise__ligne">
+                    <span>{ligneDuTicketDuGenre(genre, { nomDeLaFormule: formuleV5?.nom, echeance: formuleV5?.echeance, pour: carteV5?.pour ?? carteNeuveV5?.pour, neuve: genreV5.genre === 'carte' && !genreV5.carteId })}</span>
+                    <span>{fmtMoney(montantV5, currency)}</span>
+                  </div>
+                  {genreV5.genre === 'echeance' && formuleV5 && formuleV5.regleXof > 0 && (
+                    <div className="trv-reprise__ligne is-doux" data-caisse="deja-recu">
+                      <span>Déjà réglé sur la formule{formuleV5.reference ? ` ${formuleV5.reference}` : ''}</span>
+                      <span>{fmtMoney(formuleV5.regleXof, currency)}</span>
+                    </div>
+                  )}
+                  {genreV5.genre === 'carte' && (carteV5 || genreV5.neuve) && (
+                    <span className="trv-stk-sous">
+                      {carteV5 ? `Pour ${carteV5.pour || '?'}, de la part de ${carteV5.de || '?'} · ${carteV5.origine === 'trone' ? 'commandée au comptoir' : 'commandée sur le site'}` : `Pour ${carteNeuveV5?.pour || '?'}, de la part de ${carteNeuveV5?.de || posClient?.name || '?'}`}
+                    </span>
+                  )}
+                  {montantV5Libre ? (
+                    <div className="trv-reprise__ligne" data-caisse="montant-du-genre">
+                      <label htmlFor="caisse-montant-du-genre" className="trv-paiement__lb">{genreV5.genre === 'echeance' ? 'Montant de l’échéance' : genreV5.genre === 'carte' ? 'Montant de la carte' : 'Montant versé'}</label>
+                      <span className="trv-paiement__ligne">
+                        <input id="caisse-montant-du-genre" className="mnd-input" type="number" min={0} max={plafondV5?.maxXof ?? PLAFOND_DE_LA_RPC_XOF} inputMode="numeric" value={montantV5Str}
+                          disabled={occupe} onChange={(e) => setMontantV5Str(e.target.value)} style={{ width: 150, textAlign: 'right' }} aria-label={`Montant en ${currency}`} />
+                        {formuleV5 && formuleV5.proposeXof > 0 && montantV5 !== formuleV5.proposeXof && (
+                          <button type="button" className="trv-minibtn" disabled={occupe} onClick={() => setMontantV5Str(String(formuleV5.proposeXof))}>L’échéance · {fmtMoney(formuleV5.proposeXof, currency)}</button>
+                        )}
+                      </span>
+                    </div>
+                  ) : (
+                    <span className="trv-stk-sous" data-caisse="montant-fixe">Le montant est celui de la carte : il ne se retouche pas ici.</span>
+                  )}
+                  {plafondV5 && (
+                    <span className="trv-stk-sous" data-caisse="plafond-de-l-echeance" data-max={plafondV5.maxXof}>
+                      {montantV5 < (formuleV5?.proposeXof ?? 0) && montantV5 > 0 ? `Un versement en partie : il restera ${fmtMoney((formuleV5?.proposeXof ?? 0) - montantV5, currency)} sur cette échéance. ` : ''}{plafondV5.auDela}
+                    </span>
+                  )}
+                  <span className="trv-stk-sous" data-caisse="sous-la-ligne">
+                    {sousLaLigneDuGenre(genre, {
+                      suivante: formuleV5?.echeance?.suivante, soldeAvantXof: posAvoirBal, montantXof: montantV5, cagnotte: !!genreV5 && genreV5.genre === 'verser-avoir' && !!genreV5.cagnotteId,
+                    }, (n) => fmtMoney(n, currency), fmtDateFr)}
+                  </span>
+                  {raisonDeLaTuileAbsente(genre, 'avoir') && posAvoirBal > 0 && (
+                    <span className="trv-stk-sous" data-caisse="sans-la-tuile-avoir">{raisonDeLaTuileAbsente(genre, 'avoir')}</span>
+                  )}
+                  <span className="trv-stk-sous">{relectureDuGenre(genre).dit}</span>
                 </div>
               )}
 
@@ -3389,8 +3760,9 @@ export default function Caisse() {
               {/* AJOUTER (1er décembre 2026) : la case unique, les gestes de la
                   maison, et le catalogue complet à un toucher. Six tickets sur
                   160 portent un produit : le catalogue n'occupe plus la page.
-                  Rien de tout cela sur le reste d'une facture (V4). */}
-          {!resteDePiece && (
+                  Rien de tout cela sur le reste d'une facture (V4), ni sur une
+                  échéance, une carte, un avoir (V5). */}
+          {!ticketVerrouille && (
           <div className="trv-pos-offre">
             {/* LA CASE UNIQUE (24 octobre 2026, maquette EUoSyHQd…) : une cliente,
                 une prestation ou un produit, d'un seul champ. « À encaisser
@@ -3489,7 +3861,7 @@ export default function Caisse() {
             })}
           </div>
           )}
-              {!resteDePiece && (!rituelFige || lines.length > 0) && (
+              {!ticketVerrouille && (!rituelFige || lines.length > 0) && (
               <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', paddingTop: 16, fontFamily: 'var(--font-sans)', fontSize: 13, color: 'var(--ink-soft)' }}>
                 <span>{rituelFige ? 'Sous-total de la Gamme' : 'Sous-total'}</span>
                 <span>{fmtMoney(Math.round(subXof), currency)}</span>
@@ -3522,8 +3894,8 @@ export default function Caisse() {
                 <span className="trv-net">{fmtMoney(aPayerXof, currency)}</span>
               </div>
             </TempsDeLaCaisse>
-            {/* LE RESTE D'UNE FACTURE (V4) : ni remise, ni Gamme ; ses lignes sont sur la facture. Les deux blocs n'ont pas d'objet. */}
-            {!resteDePiece && (<>
+            {/* LE RESTE D'UNE FACTURE (V4), UNE ÉCHÉANCE, UNE CARTE, UN AVOIR (V5) : ni remise, ni Gamme. Les deux blocs n'ont pas d'objet. */}
+            {!ticketVerrouille && (<>
             <TempsDeLaCaisse titre="Les remises" verrou={verrou} resume={[promoXof > 0 ? `${codePromo?.code ?? offreCodee?.code ?? ''} −${fmtMoney(promoXof, currency)}` : '', ticket.remisePct > 0 ? `−${ticket.remisePct} %` : '', ticket.remiseXof > 0 ? `−${fmtMoney(ticket.remiseXof, currency)}` : '', remiseGamme > 0 ? `gamme −${remiseGamme} %` : '', soinPose ? 'récompense posée' : ''].filter(Boolean).join(' · ') || (offreProposee ? `Aucune · l’offre ${offreProposee.offre.title} peut s’appliquer` : 'Aucune')}
               etat="facultatif" fait={promoXof > 0 || ticket.remisePct > 0 || ticket.remiseXof > 0 || remiseGamme > 0 || !!soinPose} ouvert={tempsOuvert === 'remises'} onBascule={() => bascule('remises')}>
               {/* LE RITUEL FIGÉ SUR SA PIÈCE (V3) : ses remises y sont déjà ; un
@@ -3775,6 +4147,8 @@ export default function Caisse() {
                 bloc depuis le 3 décembre 2026, avant le paiement. Il n'entre
                 ni dans la pièce ni dans le chiffre : il se partage entre toute
                 l'équipe, comme à l'encaissement d'un rituel. */}
+            {/* Une échéance, une carte, un avoir (V5) : aucun pourboire, il se partage sur un rituel ou une pièce. */}
+            {pourboireOffert(genre) && (
             <TempsDeLaCaisse titre="Le pourboire" ancre="caisse-le-pourboire" verrou={verrou} resume={pourboire > 0 ? fmtMoney(pourboire, currency) : 'Aucun'}
               etat={pourboire > 0 ? fmtMoney(pourboire, currency) : 'facultatif'} fait={pourboire > 0} ouvert onBascule={() => undefined}>
               {pourboireDeja ? (
@@ -3802,6 +4176,7 @@ export default function Caisse() {
               )}
               <button type="button" className="trv-suivant" data-caisse="vers-le-paiement" onClick={() => vaAuBloc('caisse-le-paiement')}>Suivant : le paiement</button>
             </TempsDeLaCaisse>
+            )}
             <TempsDeLaCaisse titre="Le paiement" ancre="caisse-le-paiement" resume={pay ? `${pay}${pay !== MND && activeCashbox ? ` · caisse ${activeCashbox}` : ''}${posAvoir > 0 ? ` + avoir ${fmtMoney(posAvoir, currency)}` : ''}${partsXof > 0 ? ` · ${parts.length} part${parts.length > 1 ? 's' : ''} déjà posée${parts.length > 1 ? 's' : ''}` : ''}${pourboire > 0 ? ` · pourboire ${fmtMoney(pourboire, currency)}` : ''}` : (!ticketVide && resteApresParts === 0 ? 'Rien à encaisser en plus' : 'Le moyen, la caisse, le pourboire')}
               etat={!ticketVide && (pay || resteApresParts === 0) ? 'fait' : 'à remplir'} fait={!ticketVide && (!!pay || resteApresParts === 0)} ouvert={tempsOuvert === 'paie'} onBascule={() => bascule('paie')}>
               {/* « QUI ENCAISSE ? » (Portes du paiement, P2) : seulement quand
@@ -3821,7 +4196,8 @@ export default function Caisse() {
                 </div>
               )}
               {/* La capture du transfert remplit le moyen et la part (19 octobre 2026) ; un MTN lu remplit sa référence (P6) ; sa date ne date la vente que pour la direction (D8). */}
-              {!verrou && <DeposerUneCapture clientId={posClient?.id} onLecture={lisLaCapture} />}
+              {/* Une échéance, une carte, un avoir (V5) : la capture ouvrirait « Elle l'a déjà envoyé », masqué pour ces genres ; elle ne se propose pas. */}
+              {!verrou && !genreV5 && <DeposerUneCapture clientId={posClient?.id} onLecture={lisLaCapture} />}
               {/* LE TICKET VERROUILLÉ (V2) : sa pièce est émise pour le serveur ;
                   « Rouvrir » reprend la pièce (V3), jamais pendant une demande en vol. */}
               {leVerrou && pieceEmise && (
@@ -3842,16 +4218,17 @@ export default function Caisse() {
                   au-dessus (l'ordre de la sortie, 3 décembre). */}
               <LePaiement
                 currency={currency}
-                tuiles={tuilesOffertes({ avoirXof: aPayerXof > 0 ? posAvoirBal : 0, enDevise: fxOnEff })}
+                /* Les tuiles et la ligne du choix, filtrées par le genre (V5) : sans Avoir, sans « Elle l'a déjà envoyé », sans le terminal. */
+                tuiles={tuilesDuGenre(genre, { avoirXof: aPayerXof > 0 ? posAvoirBal : 0, enDevise: fxOnEff })}
                 tuileDuMoyen={tuileDuMoyen}
                 avoirAllume={avoirOuvert || posAvoir > 0}
                 habituelle={tuileHabituelle}
                 avoirDispoXof={posAvoirBal}
                 onTuile={toucheLaTuile}
-                ligne={ligneDuChoix}
-                frais={fraisDuPaiement}
+                ligne={ligneDuChoixDuGenre(genre, tuileDuMoyen === 'carte' ? 'carte' : 'mobile', ligneDuChoix)}
+                frais={moyenRefuseV5 ? null : fraisDuPaiement}
                 offrir={peutOffrirIci && fraisDuPaiement && (fraisDuPaiement.fraisXof > 0) ? { offerts: sansFraisTerminal, onChange: setSansFraisTerminal } : null}
-                avoir={posAvoirBal > 0 && aPayerXof > 0 ? {
+                avoir={!estUnGenreDeV5(genre) && posAvoirBal > 0 && aPayerXof > 0 ? {
                   ouvert: avoirOuvert || posAvoir > 0, montantStr: avoirStr, maxXof: avoirMaxXof, onMontant: setAvoirStr, prisXof: posAvoir, resteXof: resteApresParts,
                   ...(posPayerId && posPayerId !== clientId ? { compte: posPayer?.name ?? 'famille' } : {}),
                   /* LA CARTE CADEAU (2 octobre 2026) se rattache sous la tuile Avoir (M12). */
@@ -3865,7 +4242,7 @@ export default function Caisse() {
                   ...(posAvoir > 0 ? [{ id: 'avoir', dit: `Avoir${posPayerId && posPayerId !== clientId ? ` · compte ${posPayer?.name ?? 'famille'}` : ''}`, montantXof: posAvoir, onRetirer: () => { setAvoirStr('0'); setAvoirOuvert(false); } }] : []),
                   ...parts.map((x) => ({ id: x.id, dit: `${x.methode}${x.caisse ? ` · ${x.caisse}` : ''}`, montantXof: x.montantXof, onRetirer: () => retireLaPart(x.id) })),
                 ]}
-                plusieursFois={!ticketVide && resteApresParts > 0 && !!pay && pay !== MND && !fxOnEff
+                plusieursFois={partsOffertes(genre) && !ticketVide && resteApresParts > 0 && !!pay && pay !== MND && !fxOnEff
                   ? { partStr, onPart: setPartStr, peut: partPossible, enCours: prouveEnCours, onAjouter: () => void ajouteLaPart(), moyen: pay }
                   : null}
                 resteXof={resteApresParts}
@@ -3902,12 +4279,13 @@ export default function Caisse() {
                   valeur: dateVente, dite: dateDite, aujourdhui: dateVente === todayIso(),
                   /* LA DATE DE LA VENTE (15 septembre 2026) : la direction seule la change (D8, 3 décembre 2026). */
                   /* Sous le verrou (V2), la date ne bouge plus non plus : la pièce est émise à son jour. */
-                  peutChanger: estDirection && !verrou, onChange: (iso) => setDateVente(iso || todayIso()),
-                  ...(avisDeLaDate ? { avis: avisDeLaDate } : {}),
+                  /* Une carte cadeau (V5) : son écrivain la date du jour local, la date ne se change pas ici. */
+                  peutChanger: estDirection && !verrou && genre !== 'carte', onChange: (iso) => setDateVente(iso || todayIso()),
+                  ...(avisDeLaDate ? { avis: avisDeLaDate } : genre === 'carte' ? { avis: 'Une carte cadeau se date du jour où elle est encaissée.' } : {}),
                 }}
               >
               {/* LA CARTE CADEAU, sans avoir encore : rattachée ici, elle devient la tuile Avoir. */}
-              {posClient && !(posAvoirBal > 0 && aPayerXof > 0) && (
+              {posClient && !genreV5 && !(posAvoirBal > 0 && aPayerXof > 0) && (
                 <RattacherUneCarte porteur={posAccount} clientId={posClient.id} nom={posClient.name.split(' ')[0]} compact />
               )}
               {/* ZELLE, NOTÉ À LA MAIN : rien ne le confirme seul. On donne
@@ -3931,7 +4309,7 @@ export default function Caisse() {
                   {' '}À recevoir : <b style={{ color: 'var(--color-indigo)' }}>{fxAmount > 0 ? `${fxAmount.toLocaleString('fr-FR', { maximumFractionDigits: 2 })} ${deviseDuPaiement}` : '…'}</b>
                 </div>
               )}
-              {settings.fxEnabled && !deviseDuPaiement && (
+              {settings.fxEnabled && !deviseDuPaiement && deviseOfferte(genre) && (
                 <div style={{ border: '1px solid var(--copper-300)', borderRadius: 3, background: 'var(--surface-card)', padding: '11px 13px' }}>
                   <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 8 }}>
                     <span style={{ fontFamily: 'var(--font-sans)', fontSize: 9.5, letterSpacing: '.12em', textTransform: 'uppercase', color: 'var(--ink-soft)' }}>
@@ -4137,6 +4515,19 @@ export default function Caisse() {
                 </div>
               </div>
             )}
+            {/* UN GENRE DE V5 : l'écrivain a refusé, ou un versement est arrivé sur la formule pendant la vente ; rien n'est écrit. */}
+            {avisV5 && (
+              <div className="trv-adresse-refus" role="alert" data-caisse="avis-du-genre">
+                <p>{avisV5}</p>
+                <div className="trv-adresse-refus__gestes">
+                  <button type="button" className="trv-ach-lien" disabled={occupe} onClick={rouvreLaVente}>Rouvrir la vente</button>
+                </div>
+              </div>
+            )}
+            {/* UN MOYEN QUE LE GENRE REFUSE (V5) : sa raison, en clair, sous le bloc du paiement. */}
+            {moyenRefuseV5 && !ticketVide && (
+              <div className="trv-adresse-refus" role="status" data-caisse="moyen-refuse-par-le-genre"><p>{moyenRefuseV5}</p></div>
+            )}
             {/* LA PIÈCE REPRISE A CHANGÉ PENDANT LA VENTE (V3) : rien n'est écrit. */}
             {avisDeLaReprise && (
               <div className="trv-adresse-refus" role="alert" data-caisse="reprise-changee">
@@ -4207,8 +4598,8 @@ export default function Caisse() {
                    caisse UNIQUEMENT en devise étrangère : verser des euros au tiroir
                    en francs fausserait les deux soldes. Et JAMAIS un sur-devis sans
                    montant : une œuvre vendue 0 F par inattention. */
-                disabled={(resteApresParts > 0 && (!pay || especesCourtes)) || ticketVide || partsDebordent || occupe || devisMissing.length > 0 || horsCarnet > 0 || (fxOnEff && resteApresParts > 0 && (!hasCashbox || fxAmount <= 0)) || horsGamme.length > 0 || !!avisDeLaReprise || (resteApresParts > 0 && !traceDuMoyenOk) || quiManque || venteFermee || verrou}
-                title={verrou ? 'Le ticket est verrouillé : sa pièce est émise pour le serveur' : venteFermee ? 'Un règlement est arrivé pendant la vente' : avisDeLaReprise ? 'La pièce de ce rituel a changé : rouvrez la vente' : occupe ? 'Vérification en cours…' : horsCarnet > 0 ? 'Inscrivez d’abord au carnet l’argent déjà sur sa pièce' : horsGamme.length > 0 ? 'Sur la pièce reprise, seule la Gamme s’ajoute : retirez la prestation du ticket' : partsDebordent ? PARTS_QUI_DEBORDENT : quiManque ? 'Dites qui encaisse, dans « Le paiement »' : resteApresParts > 0 && !pay ? 'Choisissez le moyen de paiement' : especesCourtes ? 'Elle donne moins que le dû : posez sa part en espèces' : resteApresParts > 0 && !traceDuMoyenOk && famPay ? ditCeQuiManque(famPay) : undefined}
+                disabled={(resteApresParts > 0 && (!pay || especesCourtes)) || ticketVide || partsDebordent || occupe || devisMissing.length > 0 || horsCarnet > 0 || (fxOnEff && resteApresParts > 0 && (!hasCashbox || fxAmount <= 0)) || horsGamme.length > 0 || !!avisDeLaReprise || (resteApresParts > 0 && !traceDuMoyenOk) || quiManque || venteFermee || verrou || !!moyenRefuseV5 || !!avisV5}
+                title={verrou ? 'Le ticket est verrouillé : sa pièce est émise pour le serveur' : venteFermee ? 'Un règlement est arrivé pendant la vente' : avisDeLaReprise ? 'La pièce de ce rituel a changé : rouvrez la vente' : avisV5 ? 'Rien n’a été écrit : rouvrez la vente' : moyenRefuseV5 ? moyenRefuseV5 : occupe ? 'Vérification en cours…' : horsCarnet > 0 ? 'Inscrivez d’abord au carnet l’argent déjà sur sa pièce' : horsGamme.length > 0 ? 'Sur la pièce reprise, seule la Gamme s’ajoute : retirez la prestation du ticket' : partsDebordent ? PARTS_QUI_DEBORDENT : quiManque ? 'Dites qui encaisse, dans « Le paiement »' : resteApresParts > 0 && !pay ? 'Choisissez le moyen de paiement' : especesCourtes ? 'Elle donne moins que le dû : posez sa part en espèces' : resteApresParts > 0 && !traceDuMoyenOk && famPay ? ditCeQuiManque(famPay) : undefined}
                 onClick={() => void checkout()}
               >
                 {posCashDue === 0 && posAvoir > 0
@@ -4242,7 +4633,7 @@ export default function Caisse() {
                   confirmation du prestataire, pas par ce bouton : il mène au panneau. */}
               <button
                 className="trv-totalbar__go"
-                disabled={ticketVide || (pay !== MND && !optionServeur && partsDebordent) || occupe || devisMissing.length > 0 || (pay !== MND && !optionServeur && fxOnEff && resteApresParts > 0 && (!hasCashbox || fxAmount <= 0)) || (pay !== MND && !optionServeur && resteApresParts > 0 && (!pay || especesCourtes)) || (pay !== MND && !optionServeur && horsCarnet > 0) || (pay !== MND && !optionServeur && (horsGamme.length > 0 || !!avisDeLaReprise)) || (pay !== MND && !optionServeur && resteApresParts > 0 && !traceDuMoyenOk) || (pay !== MND && !optionServeur && quiManque) || (pay !== MND && !optionServeur && venteFermee) || (!optionServeur && verrou)}
+                disabled={ticketVide || (pay !== MND && !optionServeur && partsDebordent) || occupe || devisMissing.length > 0 || (pay !== MND && !optionServeur && fxOnEff && resteApresParts > 0 && (!hasCashbox || fxAmount <= 0)) || (pay !== MND && !optionServeur && resteApresParts > 0 && (!pay || especesCourtes)) || (pay !== MND && !optionServeur && horsCarnet > 0) || (pay !== MND && !optionServeur && (horsGamme.length > 0 || !!avisDeLaReprise)) || (pay !== MND && !optionServeur && resteApresParts > 0 && !traceDuMoyenOk) || (pay !== MND && !optionServeur && quiManque) || (pay !== MND && !optionServeur && venteFermee) || (!optionServeur && verrou) || !!moyenRefuseV5 || !!avisV5}
                 onClick={() => {
                   if (pay === MND) { document.querySelector('[data-mnd-pay="panneau"]')?.scrollIntoView({ behavior: 'smooth', block: 'center' }); return; }
                   if (optionServeur) { document.querySelector('[data-mnd-serveur="panneau"]')?.scrollIntoView({ behavior: 'smooth', block: 'center' }); return; }

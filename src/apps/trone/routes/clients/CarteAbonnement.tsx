@@ -1,14 +1,13 @@
 import { useMemo, useState, type ReactNode } from 'react';
+import { useNavigate } from 'react-router-dom';
 import { Button, toast } from '../../../../ds/components';
 import { useBranch } from '../../../../shared/branches';
 import { fmtMoney } from '../../../../shared/currency';
-import { uid } from '../../../../shared/store';
 import { useSubscribers, usePlans, prixVenduXof, ETAT_LABEL, type Subscriber } from '../../../../shared/abonnements';
 import { useServices } from '../../../../shared/catalog';
 import { useModelBands, useBandSets, bandsAbonnements, sortedBands, bandLabel } from '../../../../shared/pricing';
-import {
-  usePaymentMethods, useCashboxes, caisseParDefaut, quiEncaisse, type Invoice,
-} from '../../../../shared/finance';
+import { quiEncaisse, type Invoice } from '../../../../shared/finance';
+import { VERS } from '../../../../shared/prochaine-action-pur';
 import type { Appointment } from '../../../../shared/agenda';
 import type { Client } from '../../../../shared/clients';
 import { appelDe } from '../../../../shared/civilite';
@@ -20,7 +19,7 @@ import { decaleLeJour, jourDeCotonou } from '../../../../shared/ia-faits-pur';
 import { LienMndPay } from '../vente/LienMndPay';
 import {
   effetDeLaResiliation, resilie, effetDeLaProlongation, prolonge, effetDeLaSuspension, suspend,
-  effetDuPrixRevu, revoitLePrix, verseSurLAbonnement, type Effet, type VersementDuComptoir,
+  effetDuPrixRevu, revoitLePrix, type Effet,
   echeancierAPoser, echeancierAEcrire, effetDePoserLEcheancier, poseLEcheancier,
 } from './gestes-de-l-abonnement';
 import './abonnement.css';
@@ -39,7 +38,11 @@ import './abonnement.css';
    CHAQUE GESTE DIT SON EFFET AVANT D'AGIR, et ce que la cliente lira. Un seul
    panneau ouvert à la fois. */
 
-type Geste = 'encaisser' | 'lien' | 'prolonger' | 'suspendre' | 'resilier' | 'revoir' | 'poser';
+/* « Encaisser » n'est plus un panneau de la carte : il ouvre la vente de la
+   Caisse (`/caisse?formule=`, Portes V5, 14 décembre 2026), où le bloc « Le
+   paiement » dit le moyen, la caisse du moyen, la date du jour, qui encaisse ;
+   la RPC `verse_sur_l_abonnement` écrit toujours le contrat et sa pièce. */
+type Geste = 'lien' | 'prolonger' | 'suspendre' | 'resilier' | 'revoir' | 'poser';
 
 const MOTIFS = ['Maladie', 'Voyage', 'Empêchement de la Maison', 'Geste de la Maison', 'Autre'];
 
@@ -81,8 +84,7 @@ export function CarteAbonnement({ client, appts, invoices }: {
   const [subs] = useSubscribers();
   const [plans] = usePlans();
   const [services] = useServices();
-  const [methods] = usePaymentMethods();
-  const [cashboxes] = useCashboxes();
+  const navigate = useNavigate();
   const jour = jourDeCotonou();
 
   /* LE RELEVÉ DE SA TÊTE : toutes ses formules, l'argent par contrat. Le prix
@@ -102,13 +104,10 @@ export function CarteAbonnement({ client, appts, invoices }: {
   const [bandes] = useModelBands();
   const [jeux] = useBandSets();
   const calibres = useMemo(() => sortedBands(bandsAbonnements(jeux, bandes)), [jeux, bandes]);
-  const [montant, setMontant] = useState('');
-  const [moyen, setMoyen] = useState('');
-  const [occupe, setOccupe] = useState(false);
   const [parts, setParts] = useState<1 | 2 | 3>(1);
 
   const nomDuService = (id: string) => services.find((s) => s.id === id)?.name ?? 'Prestation retirée';
-  const ouvre = (sub: string, geste: Geste, montantDu?: number) => {
+  const ouvre = (sub: string, geste: Geste) => {
     if (ouvert?.sub === sub && ouvert.geste === geste) { setOuvert(null); return; }
     setOuvert({ sub, geste });
     setMotif(MOTIFS[0]);
@@ -117,9 +116,10 @@ export function CarteAbonnement({ client, appts, invoices }: {
     setParts(1);
     setPrixCompte('');
     setCalibreCompte('');
-    setMontant(montantDu ? String(montantDu) : '');
-    setMoyen(methods[0] ?? 'Espèces');
   };
+  /** ENCAISSER ouvre la vente de la Caisse sur l'échéance de ce contrat
+      (Portes, V5) ; « Retour à sa fiche » ramène ici. */
+  const encaisseALaCaisse = (subId: string) => navigate(VERS.encaisserLEcheance(subId), { state: { retour: `/customers?id=${client.id}` } });
 
   const tousLesContrats = [...releve.contrats, ...releve.anciens];
   if (tousLesContrats.length === 0) {
@@ -139,27 +139,6 @@ export function CarteAbonnement({ client, appts, invoices }: {
   const ctx = { jour, subs, plans, invoices };
   const faitesEnTout = tousLesContrats.reduce((n, c) => n + c.attribuees.filter((s) => s.compte && s.etat === 'faite').length, 0);
   const verseEnTout = tousLesContrats.reduce((n, c) => n + c.argent.regleXof, 0);
-
-  const encaisse = async (c: ReleveDuContrat) => {
-    const n = parseInt(montant.replace(/[^0-9]/g, ''), 10) || 0;
-    if (n <= 0) { toast('Saisissez le montant encaissé.'); return; }
-    if (occupe) return;
-    setOccupe(true);
-    const boite = caisseParDefaut(cashboxes, branch.id, currency)?.name;
-    const v: VersementDuComptoir = {
-      id: `pay-${uid()}`, date: jour, montantXof: n, moyen: moyen || (methods[0] ?? 'Espèces'),
-      ...(boite ? { cashbox: boite } : {}), note: 'Abonnement', source: 'comptoir',
-      ...(quiEncaisse() ? { encaissePar: quiEncaisse() } : {}),
-    };
-    const r = await verseSurLAbonnement(c.sub.id, v);
-    setOccupe(false);
-    if (!r.ok) { toast(r.erreur); return; }
-    setOuvert(null);
-    toast(r.enAttente
-      ? `Hors ligne : ${fmtMoney(n, currency)} gardés sur cet appareil, ils s’inscrivent au contrat ${c.reference} au retour du réseau, une seule fois.`
-      : r.deja ? 'Ce versement était déjà inscrit : rien n’a été écrit deux fois.'
-      : `${fmtMoney(n, currency)} encaissés : inscrits au contrat ${c.reference} et sur sa pièce.`);
-  };
 
   return (
     <section className="trc-abo" aria-label="Abonnement" id="carte-abonnement">
@@ -324,7 +303,7 @@ export function CarteAbonnement({ client, appts, invoices }: {
               )}
               {montantDu > 0 && (
                 <>
-                  <button type="button" className="trc-abo__btn is-plein" aria-pressed={g === 'encaisser'} onClick={() => ouvre(c.sub.id, 'encaisser', montantDu)}>
+                  <button type="button" className="trc-abo__btn is-plein" data-geste="encaisser" onClick={() => encaisseALaCaisse(c.sub.id)}>
                     Encaisser {fmtMoney(montantDu, currency)}
                   </button>
                   <button type="button" className="trc-abo__btn" aria-pressed={g === 'lien'} onClick={() => ouvre(c.sub.id, 'lien')}>
@@ -359,24 +338,6 @@ export function CarteAbonnement({ client, appts, invoices }: {
                 </PanneauDEffet>
               );
             })()}
-
-            {g === 'encaisser' && (
-              <PanneauDEffet effet={{
-                lignes: [
-                  `Inscrit au contrat ${c.reference} et sur sa pièce, sous le même identifiant : une seule écriture, par le serveur.`,
-                  'Les relances de cette échéance s’arrêtent.',
-                  c.etat === 'retenue' ? 'Le premier règlement ouvre la formule : ses séances incluses se réservent aussitôt.' : 'La cliente le lit aussitôt dans Mon solde.',
-                ],
-              }}>
-                <div className="trc-abo__champs">
-                  <label>Montant (F CFA)<input inputMode="numeric" value={montant} onChange={(e) => setMontant(e.target.value)} /></label>
-                  <label>Moyen<select value={moyen} onChange={(e) => setMoyen(e.target.value)}>{methods.map((m) => <option key={m}>{m}</option>)}</select></label>
-                </div>
-                <Button variant="copper" size="sm" disabled={occupe} onClick={() => void encaisse(c)}>
-                  {occupe ? 'Inscription…' : `Encaisser ${fmtMoney(parseInt(montant.replace(/[^0-9]/g, ''), 10) || 0, currency)}`}
-                </Button>
-              </PanneauDEffet>
-            )}
 
             {g === 'lien' && (() => {
               const piece = c.sub.invoiceId ? invoices.find((i) => i.id === c.sub.invoiceId) : undefined;

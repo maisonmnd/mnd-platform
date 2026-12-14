@@ -7,11 +7,11 @@ import { useBranch } from '../../../../shared/branches';
 import { fmtMoney } from '../../../../shared/currency';
 import { uid } from '../../../../shared/store';
 import {
-  usePaymentMethods, useCashboxes, caisseParDefaut,
-  invoicesStore, invoiceRegleXof, quiEncaisse, useInvoices, type InvoicePayment,
+  invoicesStore, invoiceRegleXof, useInvoices, type InvoicePayment,
 } from '../../../../shared/finance';
 import { jourDeCotonou } from '../../../../shared/ia-faits-pur';
-import { verseSurLAbonnement, resilie, type VersementDuComptoir } from '../clients/gestes-de-l-abonnement';
+import { resilie } from '../clients/gestes-de-l-abonnement';
+import { VERS } from '../../../../shared/prochaine-action-pur';
 import {
   shortDate, dateComplete, anciennete, usePlans, useSubscribers, ensureStarterPlans, ensureStarterPlanIncluded,
   subCycleAmountXof, subMonthlyXof, subPaid, cycleDays, cycleLabel,
@@ -96,7 +96,6 @@ type SubForm = {
   validiteMois: string;
 };
 const CYCLES: SubCycle[] = ['mensuel', 'semestriel', 'annuel'];
-type PayForm = { amount: string; date: string; method: string };
 /** Le jour où ce contrat a commencé d'exister — miroir local du juge partagé,
     pour l'affichage seul. */
 const debutDuContratLocal = (m: Subscriber) => m.startIso ?? m.sinceIso ?? '';
@@ -182,13 +181,10 @@ export default function Abonnements() {
   const serviceName = (id: string) => services.find((s) => s.id === id)?.name ?? 'Prestation retirée';
   const [subModal, setSubModal] = useState(false);
   const [subForm, setSubForm] = useState<SubForm>({ clientId: '', planId: premiereOuverte(plans)?.id ?? '', slot: '', cycle: 'mensuel', parts: null, premiere: '', dates: {}, voie: '', rythme: 'reguliere', couleurServiceId: '', prixConvenu: '', motif: '', inclus: null, validiteMois: '' });
-  const [methods] = usePaymentMethods();
-  const [payFor, setPayFor] = useState<Subscriber | null>(null);
-  const [payForm, setPayForm] = useState<PayForm>({ amount: '', date: '', method: '' });
-  /* LA CAISSE CRÉDITÉE — sans elle, l'argent n'entre dans aucun tiroir. */
-  const [cashboxes] = useCashboxes();
-  const branchBoxes = useMemo(() => cashboxes.filter((c) => c.branchId === branch.id), [cashboxes, branch.id]);
-  const [caisse, setCaisse] = useState('');
+  /* L'ÉCHÉANCIER D'UN CONTRAT, à lire et à dater (la fenêtre du règlement
+     d'avant, sans son formulaire : l'argent passe par la vente de la Caisse
+     depuis le 14 décembre 2026, Portes V5). */
+  const [echeancierFor, setEcheancierFor] = useState<Subscriber | null>(null);
 
   /* Pose les 6 formules signées de départ si la Maison n'en a aucune, puis dote
      ces formules de leurs prestations incluses (une fois, sans écraser les
@@ -237,7 +233,7 @@ export default function Abonnements() {
      serait le pousser a le faire a la main dans la base, ou rien ne previent.
 
      MAIS CE QUI PART SE DIT EN FRANCS. Un reglement encaisse au comptoir
-     n'existe QUE sur cette fiche : `savePay` l'inscrit dans `payments[]` et ne
+     n'existe QUE sur cette fiche : le règlement s'inscrit dans `payments[]` et ne
      cree ni mouvement de caisse ni facture. Supprimer l'abonnement efface donc
      la seule trace de cet argent. Les reglements KkiaPay survivent, eux, au
      registre `payments` — mais orphelins de ce qu'ils reglaient.
@@ -777,34 +773,29 @@ export default function Abonnements() {
   };
 
   /* Règlement d'un abonnement : paiement daté, échéance avancée, abonnée réactivée. */
+  /* ══ RÉGLER OUVRE LA VENTE DE LA CAISSE — 14 décembre 2026 (Portes, V5) ══
+     La fenêtre « Règlement » de cet écran encaissait elle-même (date
+     modifiable, caisse ouverte à toute l'équipe, moyen tapé). L'argent d'une
+     formule passe désormais par la vente (`/caisse?formule=`), avec le bloc
+     « Le paiement » de la Caisse : le montant proposé y est celui du juge
+     unique (l'échu au jour, sinon la prochaine échéance, sinon ce qui ouvre
+     une retenue ou rouvre une lune, sinon SON prix), la date est celle du
+     jour et la caisse suit le moyen (D8), « qui encaisse » est demandé, et
+     c'est toujours la RPC `verse_sur_l_abonnement` qui écrit. « Retour aux
+     abonnements » ramène ici. */
   const openPay = (m: Subscriber) => {
-    const plan = planOf(m.planId);
-    /* Avec un échéancier, le montant proposé est celui de la PROCHAINE
-       échéance, pas le cycle entier : c'est ce qu'on lui réclame aujourd'hui. */
-    /* LE JUGE UNIQUE DIT CE QUI EST DÛ (20 octobre 2026) : l'échu au jour, sinon
-       la prochaine échéance, sinon ce qui ouvre une retenue ou rouvre une lune.
-       Le versé de la pièce compte : MND PAY n'écrivait qu'elle. */
-    const r = releveDuContrat(m, plan, allAppts, { subs, plans, invoices: invoicesStore.get() });
-    /* SON PRIX, PAS CELUI DU CATALOGUE. Réclamer 215 000 F à qui on en a
-       convenu 190 000 est la faute qu'aucune cliente ne pardonne, et elle se
-       ferait au comptoir, la caisse ouverte. */
-    const due = r?.argent.aRegleAujourdhuiXof
-      || r?.argent.prochaine?.montantXof
-      || r?.argent.pourOuvrir?.montantXof
-      || r?.argent.luneARegler?.montantXof
-      || prixVenduXof(m, plan, m.cycle ?? 'mensuel');
-    setPayForm({ amount: String(due), date: todayISO(), method: methods[0] ?? '' });
-    setCaisse(caisseParDefaut(branchBoxes, branch.id, currency)?.name ?? '');
-    setPayFor(m);
+    navigate(VERS.encaisserLEcheance(m.id), { state: { retour: '/abonnements' } });
   };
+  /** L'échéancier d'un contrat, à lire et à dater (sans encaisser). */
+  const openEcheancier = (m: Subscriber) => setEcheancierFor(m);
 
   /* REPOSER LA DATE D'UNE ÉCHÉANCE. Le magasin garde l'échéancier corrigé, et
-     `payFor` est relu depuis lui pour que la modale suive le geste. */
+     `echeancierFor` est relu depuis lui pour que la modale suive le geste. */
   const reposerLaDate = (m: Subscriber, numero: number, iso: string) => {
     if (!m.echeances || !iso) return;
     const suite = deplaceEcheance(m.echeances, numero, iso);
     setSubs((prev) => prev.map((x) => (x.id === m.id ? { ...x, echeances: suite } : x)));
-    setPayFor({ ...m, echeances: suite });
+    setEcheancierFor({ ...m, echeances: suite });
   };
 
   /* L'état de paiement d'une abonnée, pour le tableau — dérivé, jamais stocké. */
@@ -821,46 +812,13 @@ export default function Abonnements() {
     };
   };
   /* ══ L'ARGENT D'UN CONTRAT PAR UN SEUL CHEMIN — 20 octobre 2026 (décision 6) ══
-     « Le contrat fait foi, la pièce suit. » Le comptoir écrivait le contrat ET
-     la pièce, KkiaPay le contrat seul, MND PAY la pièce seule : un argent payé
-     se lisait « en retard », un autre se comptait deux fois dans le mois. Le
-     versement part désormais au serveur (`verse_sur_l_abonnement`), qui écrit
-     le contrat et sa pièce unique sous le même identifiant, dans la même
-     transaction, avance la lune d'une Chaque Lune, et ne verse jamais deux
-     fois le même identifiant.
-
-     HORS LIGNE, LE VERSEMENT ATTEND (`gardeUnVersement`) et part au retour du
-     réseau ; le contrat ne se réécrit jamais sur l'appareil, ce qui ferait
-     renaître le double registre. Rejoué, il ne verse jamais deux fois. */
-  const [versementEnCours, setVersementEnCours] = useState(false);
-  const savePay = async () => {
-    if (!payFor || versementEnCours) return;
-    const amount = parseInt(payForm.amount.replace(/[^0-9]/g, ''), 10) || 0;
-    if (amount <= 0) { toast('Saisissez le montant encaissé.'); return; }
-    const boite = caisse || caisseParDefaut(branchBoxes, branch.id, currency)?.name || '';
-    const versement: VersementDuComptoir = {
-      id: `pay-${uid()}`,
-      date: payForm.date || todayISO(),
-      montantXof: amount,
-      moyen: payForm.method || (methods[0] ?? 'Espèces'),
-      ...(boite ? { cashbox: boite } : {}),
-      note: 'Abonnement',
-      source: 'comptoir',
-      ...(quiEncaisse() ? { encaissePar: quiEncaisse() } : {}),
-    };
-    setVersementEnCours(true);
-    const r = await verseSurLAbonnement(payFor.id, versement);
-    setVersementEnCours(false);
-    if (!r.ok) { toast(r.erreur); return; }
-    setPayFor(null);
-    toast(r.enAttente
-      ? `Hors ligne : ${fmtMoney(amount, currency)} gardés sur cet appareil, ils s’inscrivent au contrat et sur sa pièce au retour du réseau, une seule fois.`
-      : r.deja
-      ? 'Ce versement était déjà inscrit : rien n’a été écrit deux fois.'
-      : boite
-        ? `${fmtMoney(amount, currency)} encaissés dans « ${boite} » : inscrits au contrat et sur sa pièce.`
-        : `${fmtMoney(amount, currency)} encaissés : inscrits au contrat et sur sa pièce.`);
-  };
+     « Le contrat fait foi, la pièce suit. » Le versement part au serveur
+     (`verse_sur_l_abonnement`), qui écrit le contrat et sa pièce unique sous
+     le même identifiant, avance la lune d'une Chaque Lune, et ne verse jamais
+     deux fois le même identifiant ; hors ligne, il attend et part au retour
+     du réseau. Depuis le 14 décembre 2026 (Portes, V5), c'est la vente de la
+     Caisse qui l'appelle (`gestes-de-l-abonnement`, `verseSurLAbonnement`) :
+     cet écran n'écrit plus un franc. */
 
   /* ── SES DATES À ELLE, RECORRIGÉES ────────────────────────────────
      Un PAQUET porte ses bornes (`startIso`/`expiresIso`) ; un abonnement à
@@ -1465,6 +1423,9 @@ export default function Abonnements() {
                                 <button type="button" className="tre-mini is-cuivre" onClick={() => reproposer(c.clientId)}>Lui reproposer</button>
                               )}
                               <button type="button" className="tre-mini" onClick={() => setSuiviFor(x.sub)}>Suivi</button>
+                              {(x.sub.echeances?.length ?? 0) > 0 && (
+                                <button type="button" className="tre-mini" onClick={() => openEcheancier(x.sub)}>Échéancier</button>
+                              )}
                               {x.resteXof > 0 && (
                                 <button type="button" className="tre-mini" onClick={() => openPay(x.sub)}>Régler</button>
                               )}
@@ -1871,6 +1832,9 @@ export default function Abonnements() {
                       <td style={{ textAlign: 'right', whiteSpace: 'nowrap' }}>
                         {(plan?.included?.length ?? 0) > 0 && (
                           <button className="tre-link-btn" style={{ marginRight: 10 }} onClick={() => setSuiviFor(m)}>Suivi</button>
+                        )}
+                        {(m.echeances?.length ?? 0) > 0 && (
+                          <button className="tre-link-btn" style={{ marginRight: 10 }} onClick={() => openEcheancier(m)}>Échéancier</button>
                         )}
                         <button className="tre-link-btn" onClick={() => openPay(m)}>Régler</button>
                         {/* DÉCOUPER — n'apparaît que sur un abonnement qui n'a
@@ -3415,14 +3379,14 @@ export default function Abonnements() {
         </Modal>
       )}
 
-      {payFor && (
-        <Modal title={`Règlement · ${payFor.name}`} onClose={() => setPayFor(null)} width={480}>
+      {echeancierFor && (
+        <Modal title={`Échéancier · ${echeancierFor.name}`} onClose={() => setEcheancierFor(null)} width={480}>
           <div style={{ display: 'flex', flexDirection: 'column', gap: 14 }}>
             <div className="mnd-muted" style={{ fontSize: 12.5 }}>
-              {planOf(payFor.planId)?.name ?? '—'} · {cycleLabel(payFor.cycle ?? 'mensuel').split(' · ')[0].toLowerCase()}
-              {planOf(payFor.planId) ? ` · ${fmtMoney(prixVenduXof(payFor, planOf(payFor.planId), payFor.cycle ?? 'mensuel'), currency)}` : ''}
+              {planOf(echeancierFor.planId)?.name ?? '—'} · {cycleLabel(echeancierFor.cycle ?? 'mensuel').split(' · ')[0].toLowerCase()}
+              {planOf(echeancierFor.planId) ? ` · ${fmtMoney(prixVenduXof(echeancierFor, planOf(echeancierFor.planId), echeancierFor.cycle ?? 'mensuel'), currency)}` : ''}
               {(() => {
-                const e = ecartDuPrixConvenu(payFor, planOf(payFor.planId), payFor.cycle ?? 'mensuel');
+                const e = ecartDuPrixConvenu(echeancierFor, planOf(echeancierFor.planId), echeancierFor.cycle ?? 'mensuel');
                 return e ? (
                   <span className="mnd-muted" style={{ textDecoration: 'line-through', marginLeft: 6 }}>
                     {fmtMoney(e.catalogueXof, currency)}
@@ -3434,17 +3398,17 @@ export default function Abonnements() {
                 dans l'ordre, la plus vieille échéance d'abord : c'est la seule
                 règle qui permette de dire « deux échéances de retard » sans se
                 tromper. Voir `shared/echeancier.ts`, 31 vérifications. */}
-            {payFor.echeances && payFor.echeances.length > 0 && (() => {
+            {echeancierFor.echeances && echeancierFor.echeances.length > 0 && (() => {
               /* LE JUGE UNIQUE : le versé du contrat et de sa pièce, le
                  dimanche jugé le lundi, le retard dès le lendemain. */
-              const lu = releveDuContrat(payFor, planOf(payFor.planId), allAppts, { subs, plans, invoices: toutesLesPieces });
+              const lu = releveDuContrat(echeancierFor, planOf(echeancierFor.planId), allAppts, { subs, plans, invoices: toutesLesPieces });
               const etats = (lu?.argent.echeances ?? []).map((e) => ({ ...e, soldee: e.statut === 'reglee', enRetard: e.statut === 'en-retard' }));
               const retard = lu?.argent.enRetardXof ?? 0;
               const suivante = etats.find((e) => !e.soldee && e.resteXof > 0 && e.statut !== 'annulee' && e.statut !== 'retenue');
               return (
                 <div>
                   <div className="tre-sec-label" style={{ marginBottom: 8 }}>
-                    Réglable en {payFor.echeances.length} fois
+                    Réglable en {echeancierFor.echeances.length} fois
                     {retard > 0 && <span style={{ color: 'var(--color-brique, #96412E)' }}> · {fmtMoney(retard, currency)} en retard</span>}
                   </div>
                   <div style={{ border: '1px solid var(--hairline)', borderRadius: 3, overflow: 'hidden' }}>
@@ -3467,7 +3431,7 @@ export default function Abonnements() {
                               contourne en ne payant pas, et c'est la Maison qui
                               perd la trace. Déplacer POUSSE les suivantes :
                               l'imputation se fait dans l'ordre, l'ordre tient. */}
-                          <ChampDeDate compact sens="avant" value={e.dueIso} onChange={(iso) => reposerLaDate(payFor, e.numero, iso)} style={{ padding: '3px 6px', fontSize: 11.5, width: 132 }} ariaLabel={`Date de la ${e.numero}ᵉ échéance`} />
+                          <ChampDeDate compact sens="avant" value={e.dueIso} onChange={(iso) => reposerLaDate(echeancierFor, e.numero, iso)} style={{ padding: '3px 6px', fontSize: 11.5, width: 132 }} ariaLabel={`Date de la ${e.numero}ᵉ échéance`} />
                           {e.soldee ? 'soldée'
                             : e.enRetard ? `en retard de ${e.retardJours} jour${e.retardJours > 1 ? 's' : ''}`
                               : e.regleXof > 0 ? `${fmtMoney(e.regleXof, currency)} versés` : 'à venir'}
@@ -3486,9 +3450,9 @@ export default function Abonnements() {
                       <button
                         type="button"
                         className="tre-link-btn"
-                        onClick={() => setPayForm({ ...payForm, amount: String(suivante.resteXof) })}
+                        onClick={() => openPay(echeancierFor)}
                       >
-                        Encaisser ce montant
+                        Encaisser à la caisse
                       </button>
                     )}
                   </div>
@@ -3500,37 +3464,11 @@ export default function Abonnements() {
               );
             })()}
 
-            <div className="tr-grid tr-grid--2">
-              <Field label={`Montant (${currency})`}>
-                <Input inputMode="numeric" value={payForm.amount} onChange={(e) => setPayForm({ ...payForm, amount: e.target.value.replace(/[^0-9]/g, '') })} placeholder="0" />
-              </Field>
-              <Field label="Date du règlement">
-                <ChampDeDate compact sens="arriere" value={payForm.date} onChange={(iso) => setPayForm({ ...payForm, date: iso })} />
-              </Field>
-            </div>
-            {/* LA CAISSE CRÉDITÉE — 29 août 2026. Sans elle, l'argent n'entre
-                dans aucun tiroir : le journal de caisse se dérive du champ
-                `cashbox` des règlements de factures, et rien d'autre. */}
-            <div className="tr-grid tr-grid--2">
-              <Field label="Caisse créditée">
-                <Select value={caisse} onChange={(e) => setCaisse(e.target.value)}>
-                  {branchBoxes.length === 0 && <option value="">Aucune caisse</option>}
-                  {branchBoxes.map((c) => <option key={c.id} value={c.name}>{c.name}</option>)}
-                </Select>
-              </Field>
-              <Field label="Moyen de paiement">
-                <Select value={payForm.method} onChange={(e) => setPayForm({ ...payForm, method: e.target.value })}>
-                  {methods.length === 0 && <option value="">—</option>}
-                  {methods.map((mth) => <option key={mth} value={mth}>{mth}</option>)}
-                </Select>
-              </Field>
-            </div>
-
-            {(payFor.payments ?? []).length > 0 && (
+            {(echeancierFor.payments ?? []).length > 0 && (
               <div>
                 <div className="tre-sec-label" style={{ marginBottom: 8 }}>Règlements enregistrés</div>
                 <div style={{ display: 'flex', flexDirection: 'column', gap: 6, maxHeight: 170, overflowY: 'auto' }}>
-                  {[...(payFor.payments ?? [])].sort((a, b) => b.date.localeCompare(a.date)).map((p) => (
+                  {[...(echeancierFor.payments ?? [])].sort((a, b) => b.date.localeCompare(a.date)).map((p) => (
                     <div key={p.id} style={{ display: 'flex', justifyContent: 'space-between', gap: 10, fontSize: 12.5, borderBottom: '1px solid var(--hairline)', paddingBottom: 5 }}>
                       <span className="mnd-muted">{dateComplete(p.date)}{p.method ? ` · ${p.method}` : ''}</span>
                       <span>{fmtMoney(p.amountXof, currency)}</span>
@@ -3539,16 +3477,15 @@ export default function Abonnements() {
                 </div>
                 <div style={{ display: 'flex', justifyContent: 'space-between', marginTop: 10, fontSize: 13 }}>
                   <span className="mnd-muted">Total réglé</span>
-                  <b style={{ color: 'var(--color-indigo)' }}>{fmtMoney(verseDe(payFor), currency)}</b>
+                  <b style={{ color: 'var(--color-indigo)' }}>{fmtMoney(verseDe(echeancierFor), currency)}</b>
                 </div>
               </div>
             )}
 
             <div style={{ display: 'flex', gap: 10, marginTop: 4 }}>
-              <Button variant="ghost" onClick={() => setPayFor(null)}>Fermer</Button>
-              <Button variant="copper" style={{ flex: 1 }} onClick={() => void savePay()} disabled={versementEnCours || !(parseInt(payForm.amount, 10) > 0)}>
-                {versementEnCours ? 'Inscription par le serveur…' : 'Enregistrer le règlement'}
-              </Button>
+              <Button variant="ghost" onClick={() => setEcheancierFor(null)}>Fermer</Button>
+              {/* L'ARGENT PASSE PAR LA VENTE DE LA CAISSE (Portes, V5) : plus de montant, de date, de caisse ni de moyen ici. */}
+              <Button variant="copper" style={{ flex: 1 }} onClick={() => openPay(echeancierFor)}>Encaisser à la caisse</Button>
             </div>
           </div>
         </Modal>

@@ -5,19 +5,19 @@ import { Button, Field, toast, demande } from '../../../../ds/components';
 import { useBranch } from '../../../../shared/branches';
 import { useClients, useFamilies } from '../../../../shared/clients';
 import { holderOf } from '../../../../shared/accounts';
-import { useCashboxes, usePaymentMethods, caisseParDefaut } from '../../../../shared/finance';
 import { fmtMoney } from '../../../../shared/currency';
 import { cheminDeLaConversation, numeroWa } from '../../../../shared/conversations';
 import { appelDe } from '../../../../shared/civilite';
-import { KKIAPAY_CASHBOX } from '../../../../shared/kkiapay';
 import { jourACotonou } from '../../../../shared/dernier-message-pur';
 import {
-  useCartesCadeaux, etatDeLaCarte, ETAT_DIT, objetDeLaCarte, messageDeLaCarte, montantTape, nouvelIdDeCarte,
+  useCartesCadeaux, etatDeLaCarte, ETAT_DIT, objetDeLaCarte, messageDeLaCarte,
   type CarteCadeau, type EtatDeCarte,
 } from '../../../../shared/cartes-cadeaux';
 import { ClientPicker } from '../clients/_shared';
 import { useEstDirection } from '../_vie';
-import { encaisseLaCarte, vendsUneCarte, marqueRemise, remplaceLeCode, prolonge, ecarte } from './cartes-actions';
+import { marqueRemise, remplaceLeCode, prolonge, ecarte } from './cartes-actions';
+import { VERS } from '../../../../shared/prochaine-action-pur';
+import type { CarteNeuveDite } from './caisse/adresse-de-la-caisse-pur';
 import { RattacherUneCarte } from './RattacherUneCarte';
 import './vente.css';
 
@@ -75,7 +75,16 @@ export function compteDesCartes(siennes: readonly CarteCadeau[], aujourdhui: str
   return c;
 }
 
-type Encaisser = { carte: CarteCadeau; neuve: boolean; montant: string; cashbox: string; methode: string };
+/* ══ L'ARGENT D'UNE CARTE PASSE PAR LA VENTE DE LA CAISSE — 14 décembre 2026
+   (les Portes du paiement, V5, écran E). Cet écran encaissait lui-même
+   (montant, caisse et moyen tapés, ouverts à toute l'équipe). « Encaisser »
+   ouvre désormais la vente (`/caisse?carte=<id>`), où le bloc « Le paiement »
+   dit le moyen, la caisse du moyen, la date du jour, qui encaisse ; l'écrivain
+   reste `encaisseLaCarte` (le crédit `idDuCredit`, idempotent). « Vendre une
+   carte » ne demande plus que les mots de la carte (pour qui, de la part de
+   qui, le numéro, la remise) et passe à la vente (`?carte=neuve`) : rien ne
+   s'écrit avant l'encaissement, la carte naît avec son code. */
+type CarteAVendre = CarteNeuveDite;
 
 export default function CartesCadeaux() {
   const navigate = useNavigate();
@@ -83,11 +92,9 @@ export default function CartesCadeaux() {
   const [cartes] = useCartesCadeaux();
   const [clients] = useClients();
   const [families] = useFamilies();
-  const [cashboxes] = useCashboxes();
-  const [methods] = usePaymentMethods();
   const estDirection = useEstDirection();
   const [vue, setVue] = useState<'traiter' | 'toutes'>('traiter');
-  const [enc, setEnc] = useState<Encaisser | null>(null);
+  const [aVendre, setAVendre] = useState<CarteAVendre | null>(null);
   const [rattacher, setRattacher] = useState<{ clientId: string } | null>(null);
   const aujourdhui = new Date().toISOString();
 
@@ -102,26 +109,14 @@ export default function CartesCadeaux() {
   const encoreDu = compteDesCartes(siennes, aujourdhui).encoreDuXof;
   const liste = vue === 'traiter' ? siennes.filter((c) => A_TRAITER.includes(etat(c))) : siennes.filter((c) => etat(c) !== 'annulee');
 
-  const boxes = cashboxes.filter((b) => b.branchId === branch.id);
-  const ouvreEncaisser = (c: CarteCadeau, neuve = false) => setEnc({
-    carte: c, neuve, montant: c.montantXof ? String(c.montantXof) : '',
-    cashbox: caisseParDefaut(cashboxes, branch.id, currency)?.name ?? boxes[0]?.name ?? '',
-    methode: methods[0] ?? 'Espèces',
-  });
-  const vendre = () => ouvreEncaisser({
-    id: nouvelIdDeCarte(), branchId: branch.id, creeLe: new Date().toISOString(), origine: 'trone',
-    objet: 'montant', modele: 'medaillon', pour: '', de: '', remise: 'numerique', telephone: '', statut: 'a-regler',
-  }, true);
-
-  const valideEncaisser = () => {
-    if (!enc) return;
-    const montant = montantTape(enc.montant);
-    if (montant <= 0) { toast('Écrivez le montant de la carte.'); return; }
-    if (!enc.cashbox) { toast('Choisissez la caisse qui reçoit l’argent.'); return; }
-    const o = { montantXof: montant, cashbox: enc.cashbox, methode: enc.methode };
-    const code = enc.neuve ? vendsUneCarte(enc.carte, o) : encaisseLaCarte(enc.carte, o);
-    setEnc(null);
-    toast(`Carte réglée. Son code : ${code}.`);
+  /** « Encaisser » une carte à régler : la vente de la Caisse, « Retour aux cartes cadeaux » ramène ici. */
+  const ouvreEncaisser = (c: CarteCadeau) => navigate(VERS.encaisserLaCarte(c.id), { state: { retour: '/cartes-cadeaux' } });
+  const vendre = () => setAVendre({ pour: '', de: '', telephone: '', remise: 'numerique' });
+  /** « Vendre une carte » : ses mots partent dans l'état de la navigation ; la carte naît à l'encaissement. */
+  const valideLaVente = () => {
+    if (!aVendre) return;
+    navigate(VERS.encaisserLaCarte('neuve'), { state: { retour: '/cartes-cadeaux', carte: aVendre } });
+    setAVendre(null);
   };
 
   const ecrire = (c: CarteCadeau, avecLaCarte: boolean) => {
@@ -239,52 +234,30 @@ export default function CartesCadeaux() {
         </div>
       )}
 
-      {enc && (
-        <div className="trc-modal-fond" onClick={() => setEnc(null)}>
-          <div className="trc-modal" onClick={(ev) => ev.stopPropagation()}>
-            <div className="trc-modal__t">{enc.neuve ? 'Vendre une carte cadeau' : 'Encaisser la carte'}</div>
-            {!enc.neuve && (
-              <p className="trc-sub" style={{ marginTop: 0 }}>
-                Pour <b>{enc.carte.pour || '?'}</b>, de la part de <b>{enc.carte.de || '?'}</b>
-                {enc.carte.objet === 'geste' && enc.carte.geste ? <> · <b>{enc.carte.geste}</b> : écrivez le prix du geste.</> : '.'}
-              </p>
-            )}
-            <div style={{ display: 'grid', gap: 10 }}>
-              {enc.neuve && (
-                <div style={{ display: 'grid', gridTemplateColumns: 'minmax(0,1fr) minmax(0,1fr)', gap: 10 }}>
-                  <Field label="Pour"><input className="mnd-input" value={enc.carte.pour} onChange={(ev) => setEnc({ ...enc, carte: { ...enc.carte, pour: ev.target.value } })} /></Field>
-                  <Field label="De la part de"><input className="mnd-input" value={enc.carte.de} onChange={(ev) => setEnc({ ...enc, carte: { ...enc.carte, de: ev.target.value } })} /></Field>
-                  <Field label="Son numéro WhatsApp"><input className="mnd-input" inputMode="tel" value={enc.carte.telephone} onChange={(ev) => setEnc({ ...enc, carte: { ...enc.carte, telephone: ev.target.value } })} /></Field>
-                  <Field label="Remise">
-                    <select className="mnd-input" value={enc.carte.remise} onChange={(ev) => setEnc({ ...enc, carte: { ...enc.carte, remise: ev.target.value === 'imprimee' ? 'imprimee' : 'numerique' } })}>
-                      <option value="numerique">Numérique, sur WhatsApp</option>
-                      <option value="imprimee">Imprimée, à retirer</option>
-                    </select>
-                  </Field>
-                </div>
-              )}
-              <Field label={`Montant de la carte · ${currency}`}>
-                <input className="mnd-input" inputMode="numeric" value={enc.montant} onChange={(ev) => setEnc({ ...enc, montant: ev.target.value })} placeholder="25 000" />
+      {aVendre && (
+        <div className="trc-modal-fond" onClick={() => setAVendre(null)}>
+          <div className="trc-modal" onClick={(ev) => ev.stopPropagation()} data-cartes="vendre">
+            <div className="trc-modal__t">Vendre une carte cadeau</div>
+            <p className="trc-sub" style={{ marginTop: 0 }}>
+              Les mots de la carte d’abord. Le montant, le moyen et la caisse se règlent dans la vente de la Caisse : le code naît quand l’argent est encaissé.
+            </p>
+            <div style={{ display: 'grid', gridTemplateColumns: 'minmax(0,1fr) minmax(0,1fr)', gap: 10 }}>
+              <Field label="Pour"><input className="mnd-input" value={aVendre.pour} onChange={(ev) => setAVendre({ ...aVendre, pour: ev.target.value })} /></Field>
+              <Field label="De la part de"><input className="mnd-input" value={aVendre.de} onChange={(ev) => setAVendre({ ...aVendre, de: ev.target.value })} /></Field>
+              <Field label="Son numéro WhatsApp"><input className="mnd-input" inputMode="tel" value={aVendre.telephone} onChange={(ev) => setAVendre({ ...aVendre, telephone: ev.target.value })} /></Field>
+              <Field label="Remise">
+                <select className="mnd-input" value={aVendre.remise} onChange={(ev) => setAVendre({ ...aVendre, remise: ev.target.value === 'imprimee' ? 'imprimee' : 'numerique' })}>
+                  <option value="numerique">Numérique, sur WhatsApp</option>
+                  <option value="imprimee">Imprimée, à retirer</option>
+                </select>
               </Field>
-              <div style={{ display: 'grid', gridTemplateColumns: 'minmax(0,1fr) minmax(0,1fr)', gap: 10 }}>
-                <Field label="Caisse qui reçoit">
-                  <select className="mnd-input" value={enc.cashbox} onChange={(ev) => setEnc({ ...enc, cashbox: ev.target.value })}>
-                    {boxes.filter((b) => b.name !== KKIAPAY_CASHBOX).map((b) => <option key={b.id} value={b.name}>{b.name}</option>)}
-                  </select>
-                </Field>
-                <Field label="Moyen">
-                  <select className="mnd-input" value={enc.methode} onChange={(ev) => setEnc({ ...enc, methode: ev.target.value })}>
-                    {methods.map((m) => <option key={m} value={m}>{m}</option>)}
-                  </select>
-                </Field>
-              </div>
-              <p className="trc-sub" style={{ margin: 0, fontSize: 12 }}>
-                L’argent entre dans cette caisse aujourd’hui, comme un avoir que porte la carte. À la première visite, il passe sur la fiche de la bénéficiaire.
-              </p>
             </div>
+            <p className="trc-sub" style={{ margin: '10px 0 0', fontSize: 12 }}>
+              L’argent entre dans la caisse du moyen choisi, aujourd’hui, comme un avoir que porte la carte. À la première visite, il passe sur la fiche de la bénéficiaire. Rien ne s’écrit avant l’encaissement.
+            </p>
             <div style={{ display: 'flex', gap: 8, justifyContent: 'flex-end', marginTop: 14, flexWrap: 'wrap' }}>
-              <Button variant="ghost" size="sm" onClick={() => setEnc(null)}>Annuler</Button>
-              <Button variant="copper" size="sm" onClick={valideEncaisser}>Encaisser et créer le code</Button>
+              <Button variant="ghost" size="sm" onClick={() => setAVendre(null)}>Annuler</Button>
+              <Button variant="copper" size="sm" onClick={valideLaVente}>Encaisser à la caisse</Button>
             </div>
           </div>
         </div>

@@ -2,7 +2,7 @@ import { usePiecesDeLaMaison, useRdvsDeLaMaison } from '../../../../shared/essai
 import { useEffect, useMemo, useState } from 'react';
 import { useNavigate, useSearchParams } from 'react-router-dom';
 import { PageHead, WaLien } from '../_ui';
-import { Button, Card, Field, Input, Modal, Textarea, demande } from '../../../../ds/components';
+import { Button, Card, Field, Input, Modal, Textarea, demande, toast } from '../../../../ds/components';
 import { useBranch } from '../../../../shared/branches';
 import { fmtMoney } from '../../../../shared/currency';
 import { uid } from '../../../../shared/store';
@@ -243,6 +243,29 @@ export default function Comptes() {
   /* « Solder par l'avoir » ouvre la vente de la Caisse (Portes, V4). */
   const navigate = useNavigate();
   const [appts] = useRdvsDeLaMaison();
+  /* ══ « VERSER UN AVOIR » OUVRE LA VENTE DE LA CAISSE — 14 décembre 2026
+     (Portes, V5, écran E). La fenêtre de dépôt de cet écran écrivait elle-même
+     (date modifiable, caisse ouverte à toute l'équipe, sans dire qui
+     encaissait). Un dépôt passe désormais par la vente (`/caisse?avoir=`), avec
+     le bloc « Le paiement » : le moyen, la caisse du moyen, la date du jour
+     (D8), « qui encaisse » ; l'écrivain reste le dépôt du registre des avoirs,
+     à identifiant stable (`shared/avoir-a-verser-pur`). QUI PEUT VERSER : qui
+     ouvre Comptes, comme avant (la direction, le département Finances) ; la
+     vente ajoute « qui encaisse ». Le compte famille se verse par son parent
+     payeur (la vente retrouve le compte par `holderOf`) ; sans parent payeur,
+     par la première tête du foyer. La fenêtre de dépôt ne sert plus qu'au
+     remboursement et à la correction. */
+  const [pourQui, setPourQui] = useState<string | null>(null);
+  const payeurDuPorteur = (holder: CreditHolder): string | undefined => {
+    if (holder.type === 'client') return holder.id;
+    const f = branchFamilies.find((x) => x.id === holder.id);
+    return f?.payerClientId || branchClients.find((c) => c.familyId === holder.id)?.id;
+  };
+  const verseALaCaisse = (holder: CreditHolder, cagnotteId?: string) => {
+    const cliente = payeurDuPorteur(holder);
+    if (!cliente) { toast('Ce compte famille n’a aucune tête sur ce poste : donnez-lui un parent payeur, puis versez.'); return; }
+    navigate(VERS.verserUnAvoir(cliente, cagnotteId), { state: { retour: '/comptes' } });
+  };
   const [invoices] = usePiecesDeLaMaison();
   const byId = useServicesById();
   /* `unpaidOfHolder` additionne au rendu, sans mémo, des restes dus lus au
@@ -360,7 +383,7 @@ export default function Comptes() {
           : "Un crédit versé d'avance, déduit ensuite à l'encaissement d'un rituel ou à la Caisse. Seuls les porteurs qui ont un solde figurent ici."}
         actions={registre === 'foyers'
           ? <Button variant="copper" onClick={() => setFamModal('new')}>+ Compte famille</Button>
-          : <Button variant="copper" onClick={() => setDeposit({ holder: { type: 'client', id: '' }, kind: 'depot' })}>+ Verser un avoir</Button>}
+          : <Button variant="copper" onClick={() => setPourQui('')}>+ Verser un avoir</Button>}
       />
 
       {/* Les deux registres — le foyer d'un côté, l'argent de l'autre. */}
@@ -514,7 +537,7 @@ export default function Comptes() {
                           </div>
                           {!e.complete && (
                             <Button size="sm" variant="ghost" style={{ marginTop: 6 }}
-                              onClick={() => setDeposit({ holder: { type: 'family', id: f.id }, kind: 'depot', cagnotte: sienne, montant: Math.min(e.resteXof, Math.ceil(sienne.verseXof / sienne.parts)) })}>
+                              onClick={() => verseALaCaisse({ type: 'family', id: f.id }, sienne.id)}>
                               Verser sur la Cagnotte
                             </Button>
                           )}
@@ -551,7 +574,7 @@ export default function Comptes() {
 
                     {plusOuvert === f.id && (
                       <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', marginTop: 10 }}>
-                        <Button size="sm" variant="ghost" onClick={() => { setDeposit({ holder: { type: 'family', id: f.id }, kind: 'depot' }); setPlusOuvert(null); }}>Verser un avoir</Button>
+                        <Button size="sm" variant="ghost" onClick={() => { setPlusOuvert(null); verseALaCaisse({ type: 'family', id: f.id }); }}>Verser un avoir</Button>
                         <Button size="sm" variant="ghost" onClick={() => { setCagnotteAOuvrir(f); setPlusOuvert(null); }}>Ouvrir une Cagnotte du Foyer</Button>
                         <Button size="sm" variant="ghost" onClick={() => { setLedgerHolder({ type: 'family', id: f.id }); setPlusOuvert(null); }}>Mouvements</Button>
                       </div>
@@ -645,6 +668,23 @@ export default function Comptes() {
           onClose={() => { setFamModal(null); setPrefill(null); }}
         />
       )}
+      {/* « POUR QUI ? » (V5) : le bouton général « Verser un avoir » n'a pas de cliente ; on la choisit, et la vente s'ouvre. */}
+      {pourQui !== null && (
+        <Modal title="Verser un avoir." onClose={() => setPourQui(null)} width={440}>
+          <div style={{ display: 'flex', flexDirection: 'column', gap: 14 }} data-comptes="pour-qui">
+            <Field label="Cliente · son compte reçoit l'avoir">
+              <ClientPicker value={pourQui} onChange={setPourQui} placeholder="Choisir la cliente…" />
+            </Field>
+            <p className="mnd-muted" style={{ fontSize: 12, margin: 0, lineHeight: 1.55 }}>
+              Le montant, le moyen et la caisse se règlent dans la vente de la Caisse ; l’avoir va sur son compte, ou sur le compte famille si elle en a un.
+            </p>
+            <div style={{ display: 'flex', gap: 10 }}>
+              <Button variant="ghost" onClick={() => setPourQui(null)}>Annuler</Button>
+              <Button variant="copper" style={{ flex: 1 }} disabled={!pourQui} onClick={() => { const id = pourQui; setPourQui(null); if (id) verseALaCaisse({ type: 'client', id }); }}>Verser à la caisse</Button>
+            </div>
+          </div>
+        </Modal>
+      )}
       {deposit && (
         <DepositModal
           initHolder={deposit.holder}
@@ -667,7 +707,7 @@ export default function Comptes() {
           currency={currency}
           branchId={branch.id}
           onClose={() => setCagnotteAOuvrir(null)}
-          onOuverte={(c) => { setCagnotteAOuvrir(null); setDeposit({ holder: { type: 'family', id: c.familyId }, kind: 'depot', cagnotte: c, montant: Math.ceil(c.verseXof / c.parts) }); }}
+          onOuverte={(c) => { setCagnotteAOuvrir(null); verseALaCaisse({ type: 'family', id: c.familyId }, c.id); }}
         />
       )}
       {ledgerHolder && (
@@ -677,7 +717,8 @@ export default function Comptes() {
           currency={currency}
           credits={credits}
           clients={branchClients}
-          onDeposit={(kind) => { setDeposit({ holder: ledgerHolder, kind }); setLedgerHolder(null); }}
+          /* « Verser » passe par la vente (V5) ; « Rembourser » reste ici (l'argent SORT, ce n'est pas un encaissement). */
+          onDeposit={(kind) => { setLedgerHolder(null); if (kind === 'depot') verseALaCaisse(ledgerHolder); else setDeposit({ holder: ledgerHolder, kind }); }}
           onCorriger={(m) => { setDeposit({ holder: ledgerHolder, kind: m.kind as 'depot' | 'remboursement', edite: m }); setLedgerHolder(null); }}
           onClose={() => setLedgerHolder(null)}
         />
@@ -1185,6 +1226,23 @@ function DepositModal({
   const title = edite
     ? (kind === 'depot' ? 'Corriger ce versement.' : 'Corriger ce remboursement.')
     : (kind === 'depot' ? 'Verser un avoir.' : 'Rembourser un avoir.');
+  /* UN DÉPÔT NEUF NE S'ÉCRIT PLUS ICI — 14 décembre 2026 (Portes, V5) : la
+     vente de la Caisse le reçoit (`/caisse?avoir=`), avec le moyen, la caisse
+     du moyen, la date du jour et qui encaisse. Cette fenêtre garde le
+     remboursement (l'argent SORT) et la correction d'une ligne écrite. Aucun
+     chemin n'y mène plus pour un dépôt ; si l'un renaissait, il lirait ceci. */
+  if (kind === 'depot' && !edite) {
+    return (
+      <Modal title={title} onClose={onClose} width={440}>
+        <div style={{ display: 'flex', flexDirection: 'column', gap: 14 }} data-comptes="depot-a-la-caisse">
+          <p className="mnd-muted" style={{ fontSize: 13, lineHeight: 1.6, margin: 0 }}>
+            Un avoir se verse dans la vente de la Caisse : le moyen, la caisse du moyen, la date du jour et qui encaisse y sont dits. Touchez « Verser un avoir » depuis le compte, ou « + Verser un avoir » en tête de l’écran.
+          </p>
+          <Button variant="ghost" onClick={onClose}>Fermer</Button>
+        </div>
+      </Modal>
+    );
+  }
   return (
     <Modal title={title} onClose={onClose} width={480}>
       <div style={{ display: 'flex', flexDirection: 'column', gap: 16 }}>
