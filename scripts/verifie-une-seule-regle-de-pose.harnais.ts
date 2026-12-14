@@ -22,7 +22,7 @@ import {
   laBaseVoitLesPoses, laPlaceALaBase, occupantsDuJour, peutGlisser, placeLeFoyerALaRegle, RAISON_DU_RITUEL_HONORE, type Occupant,
 } from '../src/shared/la-regle-de-pose-pur';
 import { bloqueLaPose, placesDuJour, raisonDeLHeure } from '../src/apps/trone/routes/clients/rdv-fluide-pur';
-import { creneauxLibres, ouvertureDuJour, type FenetreDuJour } from '../src/shared/agenda-pur';
+import { creneauxLibres, depassementDeLaFermeture, ouvertureDuJour, type FenetreDuJour } from '../src/shared/agenda-pur';
 import { maitresLibres, type Appointment } from '../src/shared/agenda';
 
 declare const __FAUTE__: { fichier: string; avant: string; apres: string } | null;
@@ -71,6 +71,22 @@ dit(1, 'lundi ferme ; mardi 19:00 pour 2 h (fermeture 20:30) ; un mur de 14:00 a
   genres(jugeLaPlace({ ...base, heure: '10:00', ouverture: LUNDI })), jugeLaPlace({ ...base, heure: '10:00', ouverture: LUNDI }).sansPasseDroit,
   genres(jugeLaPlace({ ...base, heure: '19:00' })), genres(jugeLaPlace({ ...base, heure: '13:30', bloques: [[h('14:00'), h('15:00')]] })),
 ]);
+/* LA GRACE DE LA FERMETURE AU COMPTOIR — 14 decembre 2026 : « la meme grace
+   au comptoir » (Yeman). Une heure apres, le jour meme et tout decembre. */
+dit(1, 'la grace : mardi 19:00 pour 2 h tient avec 60 min de grace (fin 21:00 <= 21:30) ; 19:30 pour 2 h 20 ne tient pas (21:50) ; 20:30 pour 30 min ne commence pas apres la fermeture', [[], ['apres-la-fermeture'], h('21:30'), ['apres-la-fermeture']], [
+  genres(jugeLaPlace({ ...base, heure: '19:00', depassementMin: 60 })),
+  genres(jugeLaPlace({ ...base, heure: '19:30', durationMin: 140, depassementMin: 60 })),
+  (jugeLaPlace({ ...base, heure: '19:30', durationMin: 140, depassementMin: 60 }).motifs[0] as { finAuPlusMin?: number }).finAuPlusMin ?? null,
+  genres(jugeLaPlace({ ...base, heure: '20:30', durationMin: 30, depassementMin: 60 })),
+]);
+dit(1, 'la grace se dit dans la raison : « peut finir jusqu’à 21:30 » ; sans grace, rien de plus', [true, false], [
+  /un rituel commencé peut finir jusqu’à 21:30 ce jour-là/.test(ditLaPlace(jugeLaPlace({ ...base, heure: '19:30', durationMin: 140, depassementMin: 60 }), { heure: '19:30', jourDit: JOUR })?.texte ?? ''),
+  /peut finir jusqu/.test(ditLaPlace(jugeLaPlace({ ...base, heure: '19:00' }), { heure: '19:00', jourDit: JOUR })?.texte ?? ''),
+]);
+dit(1, 'la grace vient du jour : 60 min un jour de decembre, 60 min le jour meme, 0 un autre jour ; une grace negative ou absurde vaut 0', [60, 60, 0, [], ['apres-la-fermeture']], [
+  depassementDeLaFermeture('2026-12-08', '2026-11-24'), depassementDeLaFermeture('2026-11-24', '2026-11-24'), depassementDeLaFermeture('2026-11-25', '2026-11-24'),
+  genres(jugeLaPlace({ ...base, heure: '18:30', depassementMin: -30 })), genres(jugeLaPlace({ ...base, heure: '19:00', depassementMin: Number.NaN })),
+]);
 dit(1, 'deux fauteuils pris a 10:00 : plein ; un petit service (1 h) et une voisine : une place, il reste la seconde', [['fauteuils'], []], [
   genres(jugeLaPlace({ ...base, heure: '10:00', occupes: [occ('Team', '09:30', 120), occ('Expert', '10:00', 90)] })),
   genres(jugeLaPlace({ ...base, heure: '10:00', occupes: [occ('Team', '10:00', 60), occ('Expert', '10:00', 120)], maitre: 'Team' })),
@@ -112,21 +128,25 @@ dit(1, 'sans maitre choisi, les fauteuils seuls ; un ancien rendez-vous sans mai
     const durationMin = parmi([30, 60, 90, 105, 120, 150, 210]);
     const aujourdhui = parmi(['2026-12-07', '2026-12-08']);
     const maintenantMin = 8 * 60 + 30 * Math.floor(hasard() * 20);
-    const o = { iso: '2026-12-08', aujourdhui, maintenantMin, ouverture, durationMin, occupes, bloques, sieges, maitre, lourde };
+    /* Un jour de decembre, un jour de novembre (sans grace), le jour meme. */
+    const iso = parmi(['2026-12-08', '2026-12-08', '2026-11-25', '2026-11-25']);
+    const o = { iso, aujourdhui: iso === '2026-11-25' ? parmi(['2026-11-25', '2026-11-24']) : aujourdhui, maintenantMin, ouverture, durationMin, occupes, bloques, sieges, maitre, lourde };
     const places = placesDuJour(o).heures;
     journees++;
-    /* La grille du site, a la meme regle (sans maitre : les fauteuils seuls). */
+    /* La grille du site, a la meme regle (sans maitre : les fauteuils seuls),
+       la meme grace de la fermeture (14 decembre 2026). */
+    const depassementMin = depassementDeLaFermeture(o.iso, o.aujourdhui);
     const site = creneauxLibres({
       opening: ouverture, durationMin: Math.max(15, Math.round(durationMin)), occupes, lourde, bloques, master: maitre || '\u0000personne',
-      capSimultane: sieges, maintenantMin: aujourdhui === o.iso ? maintenantMin : null, pasMin: 30,
+      capSimultane: sieges, maintenantMin: o.aujourdhui === o.iso ? maintenantMin : null, pasMin: 30, depassementMin,
     });
     if (JSON.stringify(site) !== JSON.stringify(places)) { ecartsSite++; premier ||= `site ${JSON.stringify(site)} / fenetre ${JSON.stringify(places)}`; }
     for (const heure of DEMI) {
-      if (aujourdhui === o.iso && h(heure) <= maintenantMin) continue;
+      if (o.aujourdhui === o.iso && h(heure) <= maintenantMin) continue;
       heures++;
       const proposee = places.includes(heure);
-      const r = raisonDeLHeure({ heure, durationMin, maitre: maitre ?? '', ouverture, occupes, bloques, sieges, jourDit: JOUR, lourde });
-      const v = jugeLaPlace({ heure, durationMin, ouverture, occupes, bloques, sieges, maitre, lourde });
+      const r = raisonDeLHeure({ heure, durationMin, maitre: maitre ?? '', ouverture, occupes, bloques, sieges, jourDit: JOUR, lourde, depassementMin });
+      const v = jugeLaPlace({ heure, durationMin, ouverture, occupes, bloques, sieges, maitre, lourde, depassementMin });
       if (proposee !== (r === null)) { ecartsRaison++; premier ||= `${heure} proposee ${proposee}, raison ${JSON.stringify(r)}`; }
       if (proposee !== v.libre) { ecartsJuge++; premier ||= `${heure} proposee ${proposee}, juge ${JSON.stringify(v.motifs)}`; }
     }
@@ -230,6 +250,20 @@ dit(2, 'la fenetre : Team recoit deja deux clientes de 10:00 a 12:30 : ni propos
     '08:30', '20:00', '09:00', '19:30', ['10:00'],
   ], [heuresDuMenu(MARDI, [])[0], heuresDuMenu(MARDI, []).slice(-1)[0], heuresDuMenu(SAMEDI, [])[0], heuresDuMenu(SAMEDI, []).slice(-1)[0], heuresDuMenu(LUNDI, ['10:00'])]);
   dit(5, 'la grille d un jour pour 2 h : de 08:30 a 18:30 un mardi', ['08:30', '18:30'], [grilleDuJour(MARDI, 120)[0], grilleDuJour(MARDI, 120).slice(-1)[0]]);
+  dit(5, 'la grace a la grille : 2 h avec 60 min de grace finit a 19:30 ; 2 h 30 a 19:00 ; le menu des heures, lui, ne bouge pas (on commence avant la fermeture)', ['19:30', '19:00', '20:00'], [
+    grilleDuJour(MARDI, 120, 30, 60).slice(-1)[0], grilleDuJour(MARDI, 150, 30, 60).slice(-1)[0], heuresDuMenu(MARDI, []).slice(-1)[0],
+  ]);
+  dit(5, 'les places de la fenetre portent la grace du jour : derniere place 19:30 un mardi de decembre, 18:30 un mercredi de novembre (vu de la veille), 19:30 le jour meme en novembre', ['19:30', '18:30', '19:30'], [
+    placesDuJour({ iso: '2026-12-08', aujourdhui: '2026-11-24', maintenantMin: 0, ouverture: MARDI, durationMin: 120, occupes: [], bloques: [], sieges: 2 }).heures.slice(-1)[0],
+    placesDuJour({ iso: '2026-11-25', aujourdhui: '2026-11-24', maintenantMin: 0, ouverture: ouvertureDuJour('2026-11-25', SEMAINE), durationMin: 120, occupes: [], bloques: [], sieges: 2 }).heures.slice(-1)[0],
+    placesDuJour({ iso: '2026-11-25', aujourdhui: '2026-11-25', maintenantMin: 9 * 60, ouverture: ouvertureDuJour('2026-11-25', SEMAINE), durationMin: 120, occupes: [], bloques: [], sieges: 2 }).heures.slice(-1)[0],
+  ]);
+  dit(5, 'le depot du Calendrier et le foyer portent la grace : 19:00 pour 2 h tient avec elle, pas sans', [null, 0, true, false], [
+    jugeLesPoses({ poses: [{ id: 'a', iso: '2026-12-08', heure: '19:00', dureeMin: 120, maitre: 'Team', lourde: false }], occupantsDe: () => [], ouvertureDe: () => MARDI, bloquesDe: () => [], sieges: 2, depassementDe: () => 60 }),
+    jugeLesPoses({ poses: [{ id: 'a', iso: '2026-12-08', heure: '19:00', dureeMin: 120, maitre: 'Team', lourde: false }], occupantsDe: () => [], ouvertureDe: () => MARDI, bloquesDe: () => [], sieges: 2 })?.indice ?? null,
+    placeLeFoyerALaRegle({ tetes: [tete('mere', 120)], heure: '19:00', ensemble: true, maitres: ['Team'], ouverture: MARDI, occupes: [], bloquesDe: () => [], sieges: 2, depassementMin: 60 })[0].verdict.libre,
+    placeLeFoyerALaRegle({ tetes: [tete('mere', 120)], heure: '19:00', ensemble: true, maitres: ['Team'], ouverture: MARDI, occupes: [], bloquesDe: () => [], sieges: 2 })[0].verdict.libre,
+  ]);
 }
 
 /* ══ #6 — CE QUI OCCUPE UN JOUR, AUX VRAIES DUREES ══ */
@@ -291,9 +325,17 @@ dit(2, 'la fenetre : Team recoit deja deux clientes de 10:00 a 12:30 : ni propos
   const hook = source('src/apps/trone/routes/clients/LaPlaceALaBase.tsx');
   const lecture = source('src/shared/la-place-a-la-base.ts');
   dit(8, 'rdv-fluide : les places et la raison viennent du meme juge', [true, true, true], [
-    /grilleDuJour\(o\.ouverture, o\.durationMin, o\.pasMin \?\? PAS_DES_PLACES_MIN\)/.test(fluide) && /\.filter\(\(h\) => jugeLaPlace\(\{/.test(fluide),
+    /grilleDuJour\(o\.ouverture, o\.durationMin, o\.pasMin \?\? PAS_DES_PLACES_MIN, depassementMin\)/.test(fluide) && /\.filter\(\(h\) => jugeLaPlace\(\{/.test(fluide),
     /const v = juge\(o\.maitre\);\n\s*if \(v\.libre\) return null;/.test(fluide) && /return ditLaPlace\(v, \{/.test(fluide),
     !/creneauxLibres\(/.test(fluide),
+  ]);
+  dit(8, 'la grace de la fermeture (14 decembre 2026) : les places la calculent du jour, la raison, le depot, la remise a son heure, le foyer et le filet la recoivent', [true, 2, true, true, true, true], [
+    /const depassementMin = depassementDeLaFermeture\(o\.iso, o\.aujourdhui\);/.test(fluide) && /lourde: o\.lourde, depassementMin,\n\s*\}\)\.libre\);/.test(fluide),
+    (fenetre.match(/depassementMin: depassementDeLaFermeture\((date|v\.date), aujourdhui\)/g) ?? []).length,
+    /depassementDe: \(iso\) => depassementDeLaFermeture\(iso, today\),/.test(cal),
+    /depassementMin: depassementDeLaFermeture\(a\.date, today\),/.test(cal),
+    /depassementMin: depassementDeLaFermeture\(date, momentDuSalon\(\)\.jour\),/.test(foyer),
+    /depassementMin: o\.depassementMin \}\),/.test(source('src/apps/trone/routes/clients/le-filet-pur.ts')),
   ]);
   dit(8, 'la fenetre : la tete lourde et le maitre aux places, a la raison, aux venues du Moment, a la base', [true, true, true, 5], [
     /lourde: lourdeDuRdv\(a\),/.test(fenetre),

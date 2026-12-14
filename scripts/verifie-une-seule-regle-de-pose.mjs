@@ -34,14 +34,20 @@ const FAUTES = [
   /* #1 : le juge oublie 08:30, l'ouverture, la fermeture, les murs, les fauteuils, le maitre, les deux tetes. */
   { n: 1, fichier: R, avant: '    else if (debut < PREMIER_RENDEZ_VOUS_MIN) motifs.push({ genre: \'avant-le-premier\' });', apres: '' },
   { n: 1, fichier: R, avant: '    if (debut < o.ouverture.openMin) motifs.push', apres: '    if (false) motifs.push' },
-  { n: 1, fichier: R, avant: '    if (fin > o.ouverture.closeMin) {', apres: '    if (false) {' },
+  { n: 1, fichier: R, avant: '    if (debut >= o.ouverture.closeMin || fin > o.ouverture.closeMin + grace) {', apres: '    if (false) {' },
+  /* La grace oubliee : le juge refuse encore apres la fermeture (14 decembre 2026). */
+  { n: 1, fichier: R, avant: '    if (debut >= o.ouverture.closeMin || fin > o.ouverture.closeMin + grace) {', apres: '    if (debut >= o.ouverture.closeMin || fin > o.ouverture.closeMin) {' },
+  { n: 5, fichier: R, avant: '    if (m + duree > finAuPlus) break;', apres: '    if (m + duree > ouverture.closeMin) break;' },
+  { n: 2, fichier: P, avant: '  const depassementMin = depassementDeLaFermeture(o.iso, o.aujourdhui);', apres: '  const depassementMin = 0;' },
   { n: 1, fichier: R, avant: "  if (o.bloques.some(([s, e]) => debut < e && fin > s)) motifs.push({ genre: 'bloque' });", apres: '' },
   { n: 1, fichier: R, avant: '  if (sieges > 0 && placesPrises(duree, ensemble) > sieges)', apres: '  if (sieges > 0 && ensemble.length + 1 > sieges)' },
   { n: 1, fichier: R, avant: '    const genants = chezLui.filter((a) => bloqueLaVenue(m, o.lourde, a, duree));', apres: '    const genants: Occupant[] = [];' },
   { n: 1, fichier: R, avant: '    } else if (chezLui.length >= DEUX_TETES_AU_PLUS) {', apres: '    } else if (false) {' },
   /* #2 : les places et la raison ne viennent plus du meme juge. */
-  { n: 2, fichier: P, avant: "      heure: h, durationMin: o.durationMin, ouverture: o.ouverture, occupes: o.occupes, bloques: o.bloques, sieges: o.sieges, maitre: o.maitre, lourde: o.lourde,\n    }).libre);", apres: "      heure: h, durationMin: o.durationMin, ouverture: o.ouverture, occupes: o.occupes, bloques: o.bloques, sieges: o.sieges,\n    }).libre);" },
-  { n: 2, fichier: P, avant: '    heure: o.heure, durationMin: o.durationMin, ouverture: o.ouverture, occupes: o.occupes, bloques: o.bloques, sieges: o.sieges, maitre, lourde: o.lourde,\n  });', apres: '    heure: o.heure, durationMin: o.durationMin, ouverture: o.ouverture, occupes: o.occupes, bloques: o.bloques, sieges: o.sieges, maitre,\n  });' },
+  { n: 2, fichier: P, avant: "      heure: h, durationMin: o.durationMin, ouverture: o.ouverture, occupes: o.occupes, bloques: o.bloques, sieges: o.sieges, maitre: o.maitre, lourde: o.lourde, depassementMin,\n    }).libre);", apres: "      heure: h, durationMin: o.durationMin, ouverture: o.ouverture, occupes: o.occupes, bloques: o.bloques, sieges: o.sieges, depassementMin,\n    }).libre);" },
+  { n: 2, fichier: P, avant: "      heure: h, durationMin: o.durationMin, ouverture: o.ouverture, occupes: o.occupes, bloques: o.bloques, sieges: o.sieges, maitre: o.maitre, lourde: o.lourde, depassementMin,\n    }).libre);", apres: "      heure: h, durationMin: o.durationMin, ouverture: o.ouverture, occupes: o.occupes, bloques: o.bloques, sieges: o.sieges, maitre: o.maitre, lourde: o.lourde,\n    }).libre);" },
+  { n: 2, fichier: P, avant: '    heure: o.heure, durationMin: o.durationMin, ouverture: o.ouverture, occupes: o.occupes, bloques: o.bloques, sieges: o.sieges, maitre, lourde: o.lourde, depassementMin: o.depassementMin,\n  });', apres: '    heure: o.heure, durationMin: o.durationMin, ouverture: o.ouverture, occupes: o.occupes, bloques: o.bloques, sieges: o.sieges, maitre, depassementMin: o.depassementMin,\n  });' },
+  { n: 2, fichier: P, avant: '    heure: o.heure, durationMin: o.durationMin, ouverture: o.ouverture, occupes: o.occupes, bloques: o.bloques, sieges: o.sieges, maitre, lourde: o.lourde, depassementMin: o.depassementMin,\n  });', apres: '    heure: o.heure, durationMin: o.durationMin, ouverture: o.ouverture, occupes: o.occupes, bloques: o.bloques, sieges: o.sieges, maitre, lourde: o.lourde,\n  });' },
   { n: 2, fichier: R, avant: '    if (m <= dernier) continue;\n    dernier = m;\n    out.push(hhmmDeMinutes(m));\n  }\n  return out;\n}\n\n/** LES HEURES D', apres: '    dernier = m;\n    out.push(hhmmDeMinutes(m));\n  }\n  return out;\n}\n\n/** LES HEURES D' },
   /* #3 : la raison perd sa phrase, son issue, son autre maitre, ou la main passe outre 08:30. */
   { n: 3, fichier: R, avant: '    return { bloque: true, sansPasseDroit: true, texte: `Avant ${h} :', apres: '    return { bloque: true, texte: `Avant ${h} :' },

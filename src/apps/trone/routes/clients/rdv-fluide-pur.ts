@@ -37,7 +37,7 @@
    l'heure d'ouverture et 08:30 n'en ont pas. Le Trône ne change toujours
    jamais de maître tout seul : la raison dit quel autre maître est libre. */
 
-import { minutesDeHhmm, type FenetreDuJour } from '../../../../shared/agenda-pur';
+import { depassementDeLaFermeture, minutesDeHhmm, type FenetreDuJour } from '../../../../shared/agenda-pur';
 import {
   ditLaPlace, grilleDuJour, jugeLaPlace, type Occupant as OccupantDeLaRegle, type Plage as PlageDeLaRegle, type RaisonDite,
 } from '../../../../shared/la-regle-de-pose-pur';
@@ -102,10 +102,13 @@ export function placesDuJour(o: {
 }): JourDesPlaces {
   const passe = o.iso < o.aujourdhui;
   if (o.ouverture.closed || passe) return { iso: o.iso, ferme: o.ouverture.closed, passe, heures: [] };
-  const heures = grilleDuJour(o.ouverture, o.durationMin, o.pasMin ?? PAS_DES_PLACES_MIN)
+  /* La grâce de la fermeture (14 décembre 2026) : le jour même et tout
+     décembre, un rituel peut finir une heure après — celle du site. */
+  const depassementMin = depassementDeLaFermeture(o.iso, o.aujourdhui);
+  const heures = grilleDuJour(o.ouverture, o.durationMin, o.pasMin ?? PAS_DES_PLACES_MIN, depassementMin)
     .filter((h) => !(o.iso === o.aujourdhui && minutesDeHhmm(h) <= o.maintenantMin))
     .filter((h) => jugeLaPlace({
-      heure: h, durationMin: o.durationMin, ouverture: o.ouverture, occupes: o.occupes, bloques: o.bloques, sieges: o.sieges, maitre: o.maitre, lourde: o.lourde,
+      heure: h, durationMin: o.durationMin, ouverture: o.ouverture, occupes: o.occupes, bloques: o.bloques, sieges: o.sieges, maitre: o.maitre, lourde: o.lourde, depassementMin,
     }).libre);
   return { iso: o.iso, ferme: false, passe: false, heures };
 }
@@ -138,9 +141,12 @@ export function raisonDeLHeure(o: {
   lourde?: boolean;
   /** Les maîtres permis pour ce rituel : un autre qui la reçoit se dit. */
   autresMaitres?: readonly string[];
+  /** La grâce de la fermeture de ce jour (`depassementDeLaFermeture`), la même
+      qu'aux places. Absente : 0. */
+  depassementMin?: number;
 }): Raison | null {
   const juge = (maitre: string) => jugeLaPlace({
-    heure: o.heure, durationMin: o.durationMin, ouverture: o.ouverture, occupes: o.occupes, bloques: o.bloques, sieges: o.sieges, maitre, lourde: o.lourde,
+    heure: o.heure, durationMin: o.durationMin, ouverture: o.ouverture, occupes: o.occupes, bloques: o.bloques, sieges: o.sieges, maitre, lourde: o.lourde, depassementMin: o.depassementMin,
   });
   const v = juge(o.maitre);
   if (v.libre) return null;

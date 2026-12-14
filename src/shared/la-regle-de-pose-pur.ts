@@ -22,7 +22,11 @@
      (`ouvertureDuJour`) ; aucun rendez-vous avant son heure d'ouverture, ni
      avant 08:30 (`PREMIER_RENDEZ_VOUS_MIN`) : ces deux-là n'ont pas de
      « Poser quand même » ;
-   - le rituel finit avant la fermeture ; aucun mur posé (blocage) ;
+   - le rituel finit avant la fermeture, ou dans la grâce de la fermeture
+     (`depassementMin`, 14 décembre 2026 : « la même grâce au comptoir »,
+     Yéman — une heure après, le jour même et tout décembre, celle du juge
+     du serveur et du site, `depassementDeLaFermeture`) ; il commence
+     toujours avant la fermeture ; aucun mur posé (blocage) ;
    - les fauteuils : un petit service partage UNE place avec un seul voisin
      (`placesPrises`, 0242) ;
    - le maître choisi : une cliente à la fois chez une personne ; chez Team,
@@ -55,12 +59,16 @@ export type Plage = readonly [number, number];
 /** La durée qu'un juge retient : un quart d'heure au moins, en minutes rondes. */
 export const dureeJugee = (dureeMin: number): number => Math.max(15, Math.round(Number.isFinite(dureeMin) ? dureeMin : 0));
 
+/** La grâce de la fermeture qu'un juge retient : des minutes rondes, jamais
+    négatives ; absente, 0 (le rituel finit avant la fermeture). */
+export const graceJugee = (depassementMin: number | undefined): number => Math.max(0, Math.round(Number(depassementMin) || 0));
+
 /** POURQUOI UNE HEURE N'EST PAS LIBRE. */
 export type MotifDeLaPlace =
   | { genre: 'avant-ouverture'; ouvreMin: number }
   | { genre: 'avant-le-premier' }
   | { genre: 'ferme' }
-  | { genre: 'apres-la-fermeture'; ouvreMin: number; fermeMin: number; finMin: number }
+  | { genre: 'apres-la-fermeture'; ouvreMin: number; fermeMin: number; finMin: number; /** La fin au plus tard, grâce comprise (= `fermeMin` sans grâce). */ finAuPlusMin: number }
   | { genre: 'bloque' }
   | { genre: 'fauteuils'; sieges: number }
   | { genre: 'maitre'; maitre: string; pourquoi: 'une-a-la-fois' | 'deux-au-plus' | 'deux-lourdes'; premier: Occupant; autres: number };
@@ -121,10 +129,14 @@ export function jugeLaPlace(o: {
   maitre?: string;
   /** La tête de la venue : 150 locks ou plus. */
   lourde?: boolean;
+  /** Les minutes qu'un rituel peut finir après la fermeture
+      (`depassementDeLaFermeture`, 14 décembre 2026). Absent : 0. */
+  depassementMin?: number;
 }): VerdictDeLaPlace {
   const debut = minutesDeHhmm(o.heure);
   const duree = dureeJugee(o.durationMin);
   const fin = debut + duree;
+  const grace = graceJugee(o.depassementMin);
   const motifs: MotifDeLaPlace[] = [];
   /* L'OUVERTURE DU JOUR. Un jour fermé n'a pas d'heures ; 08:30 vaut tous
      les jours (16 novembre 2026). */
@@ -134,8 +146,9 @@ export function jugeLaPlace(o: {
   } else {
     if (debut < o.ouverture.openMin) motifs.push({ genre: 'avant-ouverture', ouvreMin: o.ouverture.openMin });
     else if (debut < PREMIER_RENDEZ_VOUS_MIN) motifs.push({ genre: 'avant-le-premier' });
-    if (fin > o.ouverture.closeMin) {
-      motifs.push({ genre: 'apres-la-fermeture', ouvreMin: o.ouverture.openMin, fermeMin: o.ouverture.closeMin, finMin: fin });
+    /* Il commence avant la fermeture, et finit au plus tard dans sa grâce. */
+    if (debut >= o.ouverture.closeMin || fin > o.ouverture.closeMin + grace) {
+      motifs.push({ genre: 'apres-la-fermeture', ouvreMin: o.ouverture.openMin, fermeMin: o.ouverture.closeMin, finMin: fin, finAuPlusMin: o.ouverture.closeMin + grace });
     }
   }
   if (o.bloques.some(([s, e]) => debut < e && fin > s)) motifs.push({ genre: 'bloque' });
@@ -145,16 +158,18 @@ export function jugeLaPlace(o: {
 
 /** LA GRILLE D'UN JOUR, celle de `creneauxLibres` : de l'ouverture, au pas
     donné, un point avant 08:30 posé à 08:30 une seule fois, jusqu'à ce que
-    le rituel ne tienne plus avant la fermeture. Un jour fermé n'en a pas. */
-export function grilleDuJour(ouverture: FenetreDuJour, dureeMin: number, pasMin = 30): string[] {
+    le rituel ne tienne plus avant la fermeture — ou sa grâce
+    (`depassementMin`, 14 décembre 2026). Un jour fermé n'en a pas. */
+export function grilleDuJour(ouverture: FenetreDuJour, dureeMin: number, pasMin = 30, depassementMin = 0): string[] {
   if (ouverture.closed) return [];
   const duree = dureeJugee(dureeMin);
   const pas = Math.max(5, Math.round(pasMin));
+  const finAuPlus = ouverture.closeMin + graceJugee(depassementMin);
   const out: string[] = [];
   let dernier = -1;
   for (let g = ouverture.openMin; g < ouverture.closeMin; g += pas) {
     const m = Math.max(g, PREMIER_RENDEZ_VOUS_MIN);
-    if (m + duree > ouverture.closeMin) break;
+    if (m + duree > finAuPlus) break;
     if (m <= dernier) continue;
     dernier = m;
     out.push(hhmmDeMinutes(m));
@@ -219,7 +234,10 @@ export function ditLaPlace(v: VerdictDeLaPlace, o: {
   if (v.motifs.some((x) => x.genre === 'ferme')) dits.push(`La Maison est fermée le ${o.jourDit}.`);
   const apres = v.motifs.find((x): x is Extract<MotifDeLaPlace, { genre: 'apres-la-fermeture' }> => x.genre === 'apres-la-fermeture');
   if (apres) {
-    dits.push(`Hors des heures d’ouverture : la Maison ouvre de ${hhmmDeMinutes(apres.ouvreMin)} à ${hhmmDeMinutes(apres.fermeMin)}, le rituel irait de ${o.heure} à ${hhmmDeMinutes(apres.finMin)}.`);
+    /* Avec la grâce de la fermeture (décembre, le jour même), la fin au plus
+       tard se dit : « peut finir jusqu'à 21:30 ». */
+    const grace = apres.finAuPlusMin > apres.fermeMin ? ` et un rituel commencé peut finir jusqu’à ${hhmmDeMinutes(apres.finAuPlusMin)} ce jour-là` : '';
+    dits.push(`Hors des heures d’ouverture : la Maison ouvre de ${hhmmDeMinutes(apres.ouvreMin)} à ${hhmmDeMinutes(apres.fermeMin)}${grace}, le rituel irait de ${o.heure} à ${hhmmDeMinutes(apres.finMin)}.`);
     avecIssue = true;
   }
   if (fauteuils) {
@@ -345,12 +363,14 @@ export function jugeLesPoses(o: {
   ouvertureDe: (iso: string) => FenetreDuJour;
   bloquesDe: (iso: string, maitre: string) => readonly Plage[];
   sieges: number;
+  /** La grâce de la fermeture de ce jour (`depassementDeLaFermeture`). Absente : 0. */
+  depassementDe?: (iso: string) => number;
 }): { indice: number; verdict: VerdictDeLaPlace } | null {
   for (const [i, p] of o.poses.entries()) {
     const avant = o.poses.slice(0, i).filter((x) => x.iso === p.iso).map(enOccupant);
     const verdict = jugeLaPlace({
       heure: p.heure, durationMin: p.dureeMin, ouverture: o.ouvertureDe(p.iso), occupes: [...o.occupantsDe(p.iso), ...avant],
-      bloques: o.bloquesDe(p.iso, p.maitre), sieges: o.sieges, maitre: p.maitre, lourde: p.lourde,
+      bloques: o.bloquesDe(p.iso, p.maitre), sieges: o.sieges, maitre: p.maitre, lourde: p.lourde, depassementMin: o.depassementDe?.(p.iso) ?? 0,
     });
     if (!verdict.libre) return { indice: i, verdict };
   }
@@ -452,11 +472,14 @@ export function placeLeFoyerALaRegle(o: {
   occupes: readonly Occupant[];
   bloquesDe: (maitre: string) => readonly Plage[];
   sieges: number;
+  /** La grâce de la fermeture de ce jour (`depassementDeLaFermeture`). Absente : 0. */
+  depassementMin?: number;
 }): PlaceJugee[] {
   const placees: PlaceJugee[] = [];
   const poses: Occupant[] = [];
   const juge = (t: TeteAPlacer, heure: string, maitre: string) => jugeLaPlace({
     heure, durationMin: t.dureeMin, ouverture: o.ouverture, occupes: [...o.occupes, ...poses], bloques: o.bloquesDe(maitre), sieges: o.sieges, maitre, lourde: t.lourde,
+    depassementMin: o.depassementMin,
   });
   const seulALHeure = (heure: string, duree: number, m: string) => {
     const d = minutesDeHhmm(heure);

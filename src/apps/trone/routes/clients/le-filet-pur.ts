@@ -71,12 +71,14 @@ export function laPlaceDOrigine(a: RdvDuFilet, o: {
   bloques: readonly Plage[];
   sieges: number;
   lourde?: boolean;
+  /** La grâce de la fermeture de ce jour (`depassementDeLaFermeture`). Absente : 0. */
+  depassementMin?: number;
 }): { iso: string; heure: string; maitre: string; verdict: VerdictDeLaPlace } {
   const heure = String(a.time ?? '');
   const maitre = String(a.master ?? '');
   return {
     iso: a.date, heure, maitre,
-    verdict: jugeLaPlace({ heure, durationMin: o.durationMin, ouverture: o.ouverture, occupes: o.occupes, bloques: o.bloques, sieges: o.sieges, maitre, lourde: o.lourde }),
+    verdict: jugeLaPlace({ heure, durationMin: o.durationMin, ouverture: o.ouverture, occupes: o.occupes, bloques: o.bloques, sieges: o.sieges, maitre, lourde: o.lourde, depassementMin: o.depassementMin }),
   };
 }
 

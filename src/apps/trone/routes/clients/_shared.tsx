@@ -100,7 +100,7 @@ import {
   ajouteJours, ancreDeLaSemaine, bloqueLaPose, ceQuiReste, debutDeLaSemaine, heureHabituelle, placesDuJour, prestationsDeLaCase, propositionsDuRdv,
   raisonDeLHeure, rangeeSuivante, septJours, type Occupant, type Rangee,
 } from './rdv-fluide-pur';
-import { dureeDuRendezVous, estUnSinsin, hhmmDeMinutes, maitresPermis, MAITRE_DES_SINSIN, PREMIER_RENDEZ_VOUS_MIN, teteLourde } from '../../../../shared/agenda-pur';
+import { depassementDeLaFermeture, dureeDuRendezVous, estUnSinsin, hhmmDeMinutes, maitresPermis, MAITRE_DES_SINSIN, PREMIER_RENDEZ_VOUS_MIN, teteLourde } from '../../../../shared/agenda-pur';
 import { maitresLibres } from '../../../../shared/agenda';
 import { ditLaBase, laPlaceALaBase } from '../../../../shared/la-regle-de-pose-pur';
 import { litLesPlacesALaBase } from '../../../../shared/la-place-a-la-base';
@@ -3177,6 +3177,7 @@ function RdvModalCorps({
       premiereLibre: (semaine.find((j) => j.iso === date) ?? placesDe(date)).heures[0] ?? null,
       lourde: lourdeIci,
       autresMaitres: maitresPermis(chosen.map((sv) => sv.name), branch.masters),
+      depassementMin: depassementDeLaFermeture(date, aujourdhui),
     })
     : null;
   const bloque = bloqueLaPose({
@@ -3284,7 +3285,7 @@ function RdvModalCorps({
     return raisonDeLHeure({
       heure: v.time, durationMin: dureeDeLaVenue, maitre: master, ouverture: openingForIso(v.date), occupes: occupesDe(v.date),
       bloques: plagesBloquees(blocages, branch.id, v.date, master), sieges, jourDit: jourDit(v.date), premiereLibre: heuresDeLaVenue(i)[0] ?? null,
-      lourde: lourdeIci,
+      lourde: lourdeIci, depassementMin: depassementDeLaFermeture(v.date, aujourdhui),
     });
   };
 

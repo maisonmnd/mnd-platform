@@ -35,7 +35,7 @@ import { ditLaPlacePrise, ditLaRemise, HEURE_PASSEE, laPlaceDOrigine, peutReveni
 import { ListeDAttente } from './ListeDAttente';
 import { openingForIso } from '../../../../shared/settings';
 import { plagesBloquees, useBlocages } from '../../../../shared/blocages';
-import { PREMIER_RENDEZ_VOUS_MIN, teteLourde } from '../../../../shared/agenda-pur';
+import { depassementDeLaFermeture, hhmmDeMinutes, PREMIER_RENDEZ_VOUS_MIN, teteLourde } from '../../../../shared/agenda-pur';
 import { deplacementDuFoyer } from '../../../../shared/foyer-pur';
 import { litLesPlacesALaBase, JUGE_SUR_CE_POSTE } from '../../../../shared/la-place-a-la-base';
 import {
@@ -300,6 +300,7 @@ export default function Calendrier() {
       ouvertureDe: openingForIso,
       bloquesDe: (iso, m) => plagesBloquees(blocages, branch.id, iso, m),
       sieges,
+      depassementDe: (iso) => depassementDeLaFermeture(iso, today),
     });
     if (echec) {
       const p = poses[echec.indice];
@@ -367,6 +368,7 @@ export default function Calendrier() {
         bloques: plagesBloquees(blocages, branch.id, a.date, a.master ?? ''),
         sieges,
         lourde: lourdeDuRdv(a),
+        depassementMin: depassementDeLaFermeture(a.date, today),
       });
       if (!verdict.libre) {
         const r = ditLaPlace(verdict, { heure: a.time, maitre: a.master, jourDit: jourDitCal(a.date), sansIssue: true });
@@ -643,9 +645,15 @@ export default function Calendrier() {
     const px = (min: number) => ((min - grilleDe) / 60) * HOUR_PX;
     if (o.closed) return [{ cle: 'ferme', top: 0, height: px(grilleA), titre: 'La Maison est fermée ce jour-là.' }];
     const debut = Math.max(o.openMin, PREMIER_RENDEZ_VOUS_MIN);
+    /* La grâce de la fermeture (14 décembre 2026) : aucun rendez-vous n'y
+       commence, mais un rituel commencé avant peut y finir ; la bande le dit. */
+    const grace = depassementDeLaFermeture(anchor, today);
+    const apres = grace > 0
+      ? `La Maison ferme à ${hhmmDeMinutes(o.closeMin)} : aucun rendez-vous n’y commence, mais un rituel commencé avant peut finir jusqu’à ${hhmmDeMinutes(o.closeMin + grace)}.`
+      : 'La Maison est fermée à cette heure.';
     return [
       ...(debut > grilleDe ? [{ cle: 'avant', top: 0, height: px(debut), titre: `Aucun rendez-vous avant ${pad2(Math.floor(debut / 60))}:${pad2(debut % 60)}.` }] : []),
-      ...(o.closeMin < grilleA ? [{ cle: 'apres', top: px(o.closeMin), height: px(grilleA) - px(o.closeMin), titre: 'La Maison est fermée à cette heure.' }] : []),
+      ...(o.closeMin < grilleA ? [{ cle: 'apres', top: px(o.closeMin), height: px(grilleA) - px(o.closeMin), titre: apres }] : []),
     ];
   })();
 

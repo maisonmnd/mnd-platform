@@ -47,7 +47,7 @@ import {
   appointmentsStore, useAppointments, type Appointment, estampilleLesPoses } from '../../../../shared/agenda';
 import { uid } from '../../../../shared/store';
 import { TIME_SLOTS, todayISO, poseLHoteDuFoyer } from './_shared';
-import { dureeDuRendezVous, maitresPermis, teteLourde } from '../../../../shared/agenda-pur';
+import { depassementDeLaFermeture, dureeDuRendezVous, maitresPermis, teteLourde } from '../../../../shared/agenda-pur';
 import { maitreParDefaut } from '../../../../shared/branches';
 import { openingForIso } from '../../../../shared/settings';
 import { plagesBloquees, useBlocages } from '../../../../shared/blocages';
@@ -198,6 +198,7 @@ export function RdvFoyerModal({ clientId, onClose }: { clientId: string; onClose
   const placer = (h: string, ens: boolean) => placeLeFoyerALaRegle({
     tetes: tetesAPlacer, heure: h, ensemble: ens, maitres: maitresDansLOrdre, ouverture, occupes,
     bloquesDe: (m) => plagesBloquees(blocages, branch.id, date, m), sieges,
+    depassementMin: depassementDeLaFermeture(date, momentDuSalon().jour),
   });
   /* « Ensemble » : au moins deux têtes à l'heure dite, chacune à une place qui tient. */
   const enRegle = lignes.length >= 2 ? placer(heure, true) : [];
