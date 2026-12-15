@@ -276,8 +276,10 @@ const racine = process.cwd();
    18 novembre 2026 : un autre, le message de la place tenue non remis (ditLAttenteNonRemise), borne a douze secondes.
    21 novembre 2026 : douze sur le tronc avant l'equipe du matin (un appel borne, pas compte ici), et un de plus, le bouton
    « A 9 h » / « A 10 h » rendu a equipe-du-matin, borne a vingt secondes.
-   15 decembre 2026 : un de plus, le toucher « Versee » rendu a cloture-du-jour, borne a vingt secondes. */
-for (const [n, f, combien] of [['n0', 'whatsapp-webhook', 14], ['n1', 'whatsapp-envoi', 6]] as const) {
+   15 decembre 2026 : un de plus, le toucher « Versee » rendu a cloture-du-jour, borne a vingt secondes.
+   15 decembre 2026 (la reception accuse d abord) : un de plus, fetchBorne, la borne de chaque appel a la base
+   (dix secondes, six pour la garde, trente pour le coffre). */
+for (const [n, f, combien] of [['n0', 'whatsapp-webhook', 15], ['n1', 'whatsapp-envoi', 6]] as const) {
   const appels = appelsReseau(readFileSync(path.join(racine, `supabase/functions/${f}/index.ts`), 'utf8'));
   const nus = appels.filter((a) => !a.includes('signal: AbortSignal.timeout('));
   dit(`${n} chaque fetch de ${f} porte une borne de temps (${combien} appels)`, appels.length === combien && nus.length === 0,

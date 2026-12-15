@@ -93,6 +93,23 @@
    un numéro de l'équipe n'est servi que s'il est inscrit en essai par la
    direction, un prestataire jamais.
 
+   ═══ LA RÉCEPTION ACCUSE D'ABORD — 15 décembre 2026 ═══════════════
+   « Oui, la réception confirme d'abord à Meta, construis » (Yéman). Ce
+   matin-là, la base saturée, la réception a attendu sa première lecture
+   jusqu'à 150 s avant de répondre : 504, Meta a relivré toutes les 23 s puis
+   s'est tu cinq minutes, et Opale a répondu en 7 minutes.
+
+   Désormais, la signature vérifiée, la livraison se GARDE telle quelle dans
+   `livraisons_wa` (0293) en une écriture bornée à 6 s, Meta reçoit son 200,
+   et tout le reste se fait en tâche de fond, chaque appel à la base borné
+   (10 s, 30 s pour le coffre). Si même la garde échoue : 503 tout de suite,
+   Meta garde le message. Si la base flanche avant le rangement, RIEN NE SE
+   JOUE : la livraison attend, se retente, puis la reprise du cron (chaque
+   minute, `rattrapage`) la passe, dans l'ordre de chaque numéro. Les
+   messages rangés portent la marque de leur livraison (data.livraison) et
+   la livraison note `rangee_le` sous condition : un geste ne se joue jamais
+   deux fois. Sans la table ou sans tâche de fond, le chemin d'avant.
+
    ═══ CETTE ADRESSE EST PUBLIQUE ═══════════════════════════════════
    Meta ne peut présenter aucun jeton : il faut donc DÉCOCHER « Verify JWT »
    sur cette fonction dans le tableau de bord Supabase. C'est voulu, et c'est
@@ -127,7 +144,7 @@ import webpush from 'npm:web-push@3.6.7';
 
 /** LA VERSION DE CE FICHIER, dite par le contrôle de santé. Sans elle on ne
     sait pas quel code tourne vraiment. À incrémenter à chaque déploiement. */
-const VERSION = '2026-12-15-a · le toucher « Versée » de l engagement du 1er (dime-versee:) relaye a cloture-du-jour, ni automate ni alerte ; 2026-12-09-a · l équipe à part dans les notifications (demande de Y.) : l alerte du téléphone pour une personne de l équipe dit « Équipe · Prénom vous écrit » (son nom lu dans team), celle d un prestataire « Prestataire · … », toute alerte ouvre les Conversations de Perle (gerard?vue=conversations&n=…&ouvre=1), plusieurs personnes : « Dont N de l équipe » ; 2026-11-18-e · le « Non merci » aux nouvelles ne promet plus « rien d autre » : la carte d anniversaire continue (choix de Yéman) ; 2026-11-18-d · les vocaux s écoutent (Whisper large-v3-turbo chez Groq, le moteur de VoxBubble, clé GROQ_API_KEY) avant que le message soit rangé, et leur transcription s écrit sur le message (transcription : compris, texte, langue, motif) pour Opale et le Trône ; 2026-11-18-c · le Oui d un message de Perle qui porte une proposition va a l automate (perle: { ligneId }), qui pose la place ; Ma Couronne en secours ; 2026-11-18-b · le message de la place tenue que Meta dit non remis (« failed » sur sa ligne att-…) est rendu à la porte du site, qui confirme la place sans attente ; « Je confirme » écrit confirme toutes les places du numéro (à la porte du site) ; 2026-11-18-a · la place tenue depuis le site : « Je confirme » et « Un autre moment » (le bouton, ou « Je confirme » écrit) sont rendus à la porte du site (demande-submit), qui confirme, dit l acompte ou rend la place ; le bouton de la paie (PAIE_RECU, PAIE_PASENCORE) reconnaît le numéro par sa clé ; 2026-11-15-a · le « Je confirme » et « Un autre moment » d une proposition (REPRISE_OK, REPRISE_AUTRE) reconnaissent le numero par sa cle : Meta livre 229 et huit chiffres, la fiche porte 229 01 ; 2026-11-11-a · les boutons de la paie (PAIE_RECU, PAIE_PASENCORE) s écrivent sur le registre des envois MTN, venus du seul numéro à qui le message est parti, sans automate ni sonnerie ; une fiche sans date de naissance sous un payeur ne parle pas sur son numero : le payeur parle ; une fiche d enfant n est jamais la voix du numero : le message et l appel portent l adulte, le payeur, ou personne ; les boutons de garder : changer l heure va a l automate, je ne peux plus passe la main ; Opale a 120 s pour son tour ; la prochaine séance de l abonnée (PROCHAINE_OK, PROCHAINE_AUTRE) : « Oui, je réserve » pose la séance couverte par sa formule sous le verrou du serveur (reserver_une_seance_incluse_par_la_maison, 0198) et la confirme en une phrase, la ligne conf-<rdv>-whatsapp taisant le modèle de confirmation-rdv sauf si la phrase ne part pas ; une suite déjà posée ne se pose pas deux fois ; « Une autre date » passe la main à la conversation sans rien poser ; venus du seul numéro à qui le message est parti';
+const VERSION = '2026-12-15-b · la réception accuse d abord : la livraison gardée dans livraisons_wa (0293), 200 à Meta, le reste en tâche de fond, chaque appel à la base borné (10 s, 30 s le coffre) ; base instable avant le rangement : rien ne se joue, la livraison se retente puis la reprise du cron la passe, dans l ordre de chaque numéro ; un geste ne se joue jamais deux fois (data.livraison, rangee_le) ; 503 tout de suite si même la garde échoue ; 2026-12-15-a · le toucher « Versée » de l engagement du 1er (dime-versee:) relaye a cloture-du-jour, ni automate ni alerte ; 2026-12-09-a · l équipe à part dans les notifications (demande de Y.) : l alerte du téléphone pour une personne de l équipe dit « Équipe · Prénom vous écrit » (son nom lu dans team), celle d un prestataire « Prestataire · … », toute alerte ouvre les Conversations de Perle (gerard?vue=conversations&n=…&ouvre=1), plusieurs personnes : « Dont N de l équipe » ; 2026-11-18-e · le « Non merci » aux nouvelles ne promet plus « rien d autre » : la carte d anniversaire continue (choix de Yéman) ; 2026-11-18-d · les vocaux s écoutent (Whisper large-v3-turbo chez Groq, le moteur de VoxBubble, clé GROQ_API_KEY) avant que le message soit rangé, et leur transcription s écrit sur le message (transcription : compris, texte, langue, motif) pour Opale et le Trône ; 2026-11-18-c · le Oui d un message de Perle qui porte une proposition va a l automate (perle: { ligneId }), qui pose la place ; Ma Couronne en secours ; 2026-11-18-b · le message de la place tenue que Meta dit non remis (« failed » sur sa ligne att-…) est rendu à la porte du site, qui confirme la place sans attente ; « Je confirme » écrit confirme toutes les places du numéro (à la porte du site) ; 2026-11-18-a · la place tenue depuis le site : « Je confirme » et « Un autre moment » (le bouton, ou « Je confirme » écrit) sont rendus à la porte du site (demande-submit), qui confirme, dit l acompte ou rend la place ; le bouton de la paie (PAIE_RECU, PAIE_PASENCORE) reconnaît le numéro par sa clé ; 2026-11-15-a · le « Je confirme » et « Un autre moment » d une proposition (REPRISE_OK, REPRISE_AUTRE) reconnaissent le numero par sa cle : Meta livre 229 et huit chiffres, la fiche porte 229 01 ; 2026-11-11-a · les boutons de la paie (PAIE_RECU, PAIE_PASENCORE) s écrivent sur le registre des envois MTN, venus du seul numéro à qui le message est parti, sans automate ni sonnerie ; une fiche sans date de naissance sous un payeur ne parle pas sur son numero : le payeur parle ; une fiche d enfant n est jamais la voix du numero : le message et l appel portent l adulte, le payeur, ou personne ; les boutons de garder : changer l heure va a l automate, je ne peux plus passe la main ; Opale a 120 s pour son tour ; la prochaine séance de l abonnée (PROCHAINE_OK, PROCHAINE_AUTRE) : « Oui, je réserve » pose la séance couverte par sa formule sous le verrou du serveur (reserver_une_seance_incluse_par_la_maison, 0198) et la confirme en une phrase, la ligne conf-<rdv>-whatsapp taisant le modèle de confirmation-rdv sauf si la phrase ne part pas ; une suite déjà posée ne se pose pas deux fois ; « Une autre date » passe la main à la conversation sans rien poser ; venus du seul numéro à qui le message est parti';
 
 /** LE POIDS QU'UNE PIÈCE REÇUE PEUT FAIRE : le plafond du compartiment
     `whatsapp` (0102). Au-delà, le fichier reste chez Meta et le fil le dit. */
@@ -1806,8 +1823,11 @@ const estLeBoutonDeLaDime = (id: string | undefined): boolean => String(id ?? ''
 /** UN LECTEUR DE FICHES POUR UN APPEL : une RPC par numéro, gardée ; la
     table par pages une seule fois, si la RPC manque. Ne lève jamais : une
     lecture impossible rend « aucune fiche », le message se range quand même
-    (sans fiche, comme une tête inconnue), et le journal le dit. */
-function lecteurDesFiches(sb: SupabaseClient): (n: string) => Promise<FicheDuNumero[]> {
+    (sans fiche, comme une tête inconnue), et le journal le dit.
+    BASE INSTABLE (15 décembre 2026) : la RPC n'a pas manqué, la base a
+    flanché. Lire alors toute la table par pages, c'était charger un peu plus
+    une base déjà saturée : ce matin-là, la réception y a fini ses 150 s. */
+function lecteurDesFiches(sb: SupabaseClient, garde?: GardeDeLaBase): (n: string) => Promise<FicheDuNumero[]> {
   const vus = new Map<string, Promise<FicheDuNumero[]>>();
   type LigneDeFiche = { id: string; data?: Record<string, unknown> | null };
   type FicheLue = FicheDuNumero & { premier: string };
@@ -1858,6 +1878,10 @@ function lecteurDesFiches(sb: SupabaseClient): (n: string) => Promise<FicheDuNum
       } catch (e) {
         dis('fiches_du_numero · echec, lecture par pages', { motif: String(e).slice(0, 120) });
       }
+      if (garde?.instable) {
+        dis('fiches · base instable, pas de lecture par pages', { motif: garde.motif ?? '' });
+        return [];
+      }
       /* Celles qui le portent en premier numéro d'abord, comme la RPC. */
       const cle = cleWa(n);
       const portent = (await toutes()).filter((f) => f.numeros.some((x) => cleWa(x) === cle));
@@ -1892,334 +1916,419 @@ const noteLeRefus = (porte: string, attendue: string, recue: string): void => {
 };
 /* ⟨/cle-du-cron⟩ */
 
-Deno.serve(async (req) => {
-  /* LE PREMIER MOT, AVANT TOUTE GARDE : si cette ligne ne paraît pas au
-     journal, c'est que Meta n'a jamais atteint la fonction, et le reste du
-     diagnostic est inutile. C'est précisément ce qu'on ne savait pas. */
-  dis('appel', {
-    methode: req.method,
-    signature: req.headers.get('x-hub-signature-256') ? 'présente' : 'ABSENTE',
-  });
+/* ═══ LA RÉCEPTION ACCUSE D'ABORD — 15 décembre 2026 ═══════════════
+   Voir l'en-tête et 0293. Ici : la borne de chaque appel à la base, la
+   garde du premier instant, le traitement en tâche de fond, la reprise du
+   cron, et ce que le contrôle de santé dit de la boîte. */
 
-  /* ── ⓪ LE CONTRÔLE DE SANTÉ — ouvre l'adresse dans un navigateur.
-     Meta appelle toujours avec `hub.mode` ; un GET sans lui vient donc d'un
-     humain qui cherche à comprendre. On lui dit ce qui est posé et ce qui
-     manque, EN LONGUEURS SEULES : assez pour trancher, rien à voler. */
-  if (req.method === 'GET' && !new URL(req.url).searchParams.get('hub.mode')) {
-    const lg = (n: string) => (Deno.env.get(n) ?? '').trim().length;
+/** Le mur du plan gratuit : 150 s par appel, tâches de fond comprises. */
+const MUR_MS = 150_000;
+/** La garde du premier instant : Meta coupe vers 20 s, deux essais tiennent dedans. */
+const DELAI_DE_LA_GARDE_MS = 6_000;
+/** Chaque appel à la base, et au coffre (les pièces, plus lourdes). */
+const DELAI_DE_LA_BASE_MS = 10_000;
+const DELAI_DU_COFFRE_MS = 30_000;
+/** Une fois le message rangé, plus de retour en arrière : une écriture lente
+    vaut mieux qu'une écriture faite et crue manquée (relecture du 15 décembre). */
+const DELAI_APRES_LE_RANGEMENT_MS = 25_000;
+/** Le bail d'une livraison prise, en secondes : passé ce temps, celui qui la tenait n'est plus là. */
+const BAIL_S = 150;
+/** Plus aucun essai ne part passé ce temps après l'arrivée : il doit rester
+    à l'automate ses 120 s avant le mur. La reprise du cron prend la suite. */
+const DEPART_AU_PLUS_TARD_MS = 25_000;
+/** Une livraison en plan depuis dix minutes se range même si des lectures
+    manquent (sans fiche, comme une tête inconnue). L'écriture du message,
+    elle, doit toujours passer : sans elle, rien ne se joue. */
+const TOLERANCE_APRES_MS = 10 * 60_000;
+/** Rangée de côté (gardée, jamais effacée) : trois plantages qui ne
+    viennent pas de la base, ou un jour entier en plan. */
+const PLANTAGES_AVANT_ABANDON = 3;
+const ABANDON_APRES_MS = 24 * 3_600_000;
 
-    /* ══ META TRANCHE LUI-MÊME — 12 septembre 2026 ═══════════════════
-       « SIGNATURE INVALIDE PAR LES DEUX CALCULS », trois fois de suite, et
-       aucun moyen de savoir si le secret posé avait changé ni s'il valait
-       mieux que le précédent. On tournait en rond à comparer des empreintes
-       sans jamais pouvoir dire à qui le secret appartenait.
+/* L'ARRÊT DU WORKER se dit au journal : une tâche de fond coupée par le mur
+   se voit, au lieu de se taire. */
+const NE_LE = Date.now();
+try {
+  (globalThis as { addEventListener?: (t: string, f: (ev: Event) => void) => void }).addEventListener?.('beforeunload', (ev: Event) =>
+    dis('arrêt du worker', { raison: String((ev as CustomEvent).detail?.reason ?? ''), ageS: Math.round((Date.now() - NE_LE) / 1000) }));
+} catch { /* hors du runtime Edge */ }
 
-       LA RÉPONSE EST CHEZ META, ET ELLE EST GRATUITE. Un jeton
-       d'application se fabrique en collant `identifiant|secret` : si le
-       couple est juste, Graph répond le nom de l'app ; s'il est faux, il
-       refuse. Une requête, une certitude, et plus une seule supposition.
+/** L'état de la base vu par UN essai : un appel a-t-il pendu, coupé, ou
+    rendu une erreur 5xx ? En court-circuit, les appels suivants ne partent
+    plus du tout. */
+type GardeDeLaBase = {
+  instable: boolean; courtCircuit: boolean; motif?: string;
+  /** Combien d'appels ont flanché : une erreur sans panne nouvelle vient de la requête, pas de la base. */
+  pannes?: number;
+  /** La borne de chaque appel, quand elle change en route (plus longue une fois le message rangé). */
+  delaiMs?: number;
+};
 
-       `?verifie=<identifiant de l'app>` — l'identifiant n'est pas un secret,
-       il s'affiche dans l'URL du tableau de bord Meta. Le SECRET, lui, ne
-       sort jamais d'ici : on n'en rend que le verdict et le nom de l'app. */
-    /* ══ QUEL NUMÉRO LE TRÔNE SERT-IL VRAIMENT ? — 12 septembre 2026 ══
-       Le faux message de Meta arrive, les vrais non. Toute la chaîne est donc
-       prouvée, et il ne reste qu'une hypothèse : le numéro branché sur l'API
-       n'est pas celui qu'on teste. C'est le piège classique du Cloud API —
-       Meta prête un numéro d'essai au début, il envoie très bien vers cinq
-       destinataires autorisés, et il ne reçoit jamais rien pour le vrai
-       numéro de la Maison.
+/** La base a flanché avant le rangement : rien ne s'est joué, la livraison attend. */
+class BaseInstable extends Error {
+  constructor(ou: string, motif?: string) {
+    super(`${ou}${motif ? ` · ${motif.slice(0, 120)}` : ''}`);
+    this.name = 'BaseInstable';
+  }
+}
 
-       `WA_PHONE_ID` sait qui il est ; il suffit de le lui demander. Une
-       requête, et l'on saura si l'on teste la bonne ligne. */
-    /* ══ L'ÉTAT COMPLET DU COMPTE — 12 septembre 2026 ═══════════════
-       Le faux message de Meta traverse toute la chaîne ; les vrais ne
-       provoquent AUCUN appel. Ma fonction écrit son premier mot avant toute
-       garde : si cette ligne manque, Meta ne nous a pas appelés. Le défaut
-       n'est donc pas dans le Trône, et trois hypothèses successives se sont
-       révélées fausses.
+/** UN APPEL À LA BASE, BORNÉ. Ce matin-là, une lecture a pendu 150 s.
+    Chaque appel du client porte sa borne ; un appel qui pend, coupe ou rend
+    5xx marque la garde. En court-circuit (avant le rangement), les appels
+    suivants échouent tout de suite, sans charger une base déjà saturée.
+    Toute panne se rend comme une coupure voulue (AbortError) : la
+    bibliothèque ne la retente pas (un retry de postgrest-js, c'était 47 s
+    et quatre requêtes de plus pour une seule lecture). */
+function fetchBorne(garde: GardeDeLaBase, delaiMs = DELAI_DE_LA_BASE_MS): typeof fetch {
+  return (async (entree: RequestInfo | URL, init: RequestInit = {}): Promise<Response> => {
+    if (garde.courtCircuit && garde.instable) throw new DOMException(`base instable : ${garde.motif ?? ''}`, 'AbortError');
+    const url = entree instanceof Request ? entree.url : String(entree);
+    /* LE COFFRE (les pièces) N'EST PAS LA BASE (relecture du 15 décembre) :
+       sa panne ne retient pas le message, qui se range sans sa pièce, comme
+       avant. */
+    const coffre = url.includes('/storage/v1/');
+    const borne = garde.delaiMs ?? delaiMs;
+    const ms = coffre ? Math.max(borne, DELAI_DU_COFFRE_MS) : borne;
+    const enPanne = (motif: string): void => {
+      if (coffre) return;
+      garde.instable = true;
+      garde.motif ??= motif;
+      garde.pannes = (garde.pannes ?? 0) + 1;
+    };
+    try {
+      const r = await fetch(entree, { ...init, signal: AbortSignal.timeout(ms) });
+      if (r.status >= 500) enPanne(`HTTP ${r.status}`);
+      return r;
+    } catch (e) {
+      const motif = String((e as Error)?.message ?? e).slice(0, 120);
+      enPanne(motif);
+      throw new DOMException(`base injoignable : ${motif}`, 'AbortError');
+    }
+  }) as typeof fetch;
+}
 
-       ON CESSE DE DEVINER. Meta sait dans quel état est ce compte et ses
-       numéros : le statut de connexion, la vérification du code, le débit
-       autorisé, la qualité. Aucun de ces champs n'apparaît dans les écrans
-       du tableau de bord, et l'un d'eux dira pourquoi l'entrée est muette.
+/** Un client dont chaque appel est borné, sans retry de la bibliothèque. */
+const clientBorne = (urlBase: string, service: string, garde: GardeDeLaBase, delaiMs?: number): SupabaseClient =>
+  createClient(urlBase, service, {
+    auth: { persistSession: false, autoRefreshToken: false },
+    db: { retry: false },
+    global: { fetch: fetchBorne(garde, delaiMs) },
+  } as Parameters<typeof createClient>[2]);
 
-       `?numeros=<identifiant du compte WhatsApp>`. */
-    const leCompte = new URL(req.url).searchParams.get('numeros');
-    if (leCompte) {
-      const jeton = (Deno.env.get('WA_TOKEN') ?? '').trim();
-      if (!jeton) {
-        return new Response(JSON.stringify({ verdict: 'WA_TOKEN manque' }, null, 2),
-          { status: 200, headers: { 'content-type': 'application/json' } });
-      }
-      try {
-        const champs = 'id,display_phone_number,verified_name,status,code_verification_status,'
-          + 'quality_rating,platform_type,throughput,name_status,messaging_limit_tier';
-        const r = await fetch(
-          `https://graph.facebook.com/v20.0/${encodeURIComponent(leCompte)}/phone_numbers?fields=${champs}`,
-          { headers: { authorization: `Bearer ${jeton}` }, signal: AbortSignal.timeout(DELAI_DE_META_MS) },
-        );
-        const rep = await r.json().catch(() => ({}));
-        const branche = (Deno.env.get('WA_PHONE_ID') ?? '').trim();
-        return new Response(JSON.stringify(
-          r.ok
-            ? {
-              compte: leCompte,
-              numeroBrancheSurLeTrone: branche,
-              numeros: (rep.data ?? []).map((n: Record<string, unknown>) => ({
-                ...n,
-                estCeluiDuTrone: String(n.id) === branche,
-              })),
-              aLire: 'status doit valoir CONNECTED et code_verification_status VERIFIED. '
-                + 'Tout autre valeur explique une entrée muette.',
-            }
-            : { verdict: 'Meta refuse', refusDeMeta: String(rep?.error?.message ?? `HTTP ${r.status}`) },
-          null, 2), { status: 200, headers: { 'content-type': 'application/json' } });
-      } catch (e) {
-        return new Response(JSON.stringify({ verdict: 'Meta injoignable', detail: String(e) }, null, 2),
-          { status: 200, headers: { 'content-type': 'application/json' } });
+/** L'empreinte d'une livraison : sha256 des octets reçus, en hexadécimal. */
+async function empreinteDeLaLivraison(octets: Uint8Array): Promise<string> {
+  const h = new Uint8Array(await crypto.subtle.digest('SHA-256', octets));
+  return [...h].map((b) => b.toString(16).padStart(2, '0')).join('');
+}
+
+/** Qui écrit dans cette livraison. Les messages seulement : un accusé n'a
+    pas d'ordre à garder. */
+function quiEcrit(charge: Record<string, any>): { numeros: string[]; aDesMessages: boolean } {
+  const numeros = new Set<string>();
+  for (const entree of charge?.entry ?? []) {
+    for (const ch of entree?.changes ?? []) {
+      for (const m of ch?.value?.messages ?? []) {
+        const n = m?.from ? numeroWa(String(m.from)) : '';
+        if (n) numeros.add(n);
       }
     }
+  }
+  return { numeros: [...numeros], aDesMessages: numeros.size > 0 };
+}
 
-    if (new URL(req.url).searchParams.get('numero')) {
-      const jeton = (Deno.env.get('WA_TOKEN') ?? '').trim();
-      const phoneId = (Deno.env.get('WA_PHONE_ID') ?? '').trim();
-      if (!jeton || !phoneId) {
-        return new Response(JSON.stringify({ verdict: 'WA_TOKEN ou WA_PHONE_ID manque' }, null, 2),
-          { status: 200, headers: { 'content-type': 'application/json' } });
-      }
-      try {
-        const r = await fetch(
-          `https://graph.facebook.com/v20.0/${encodeURIComponent(phoneId)}`
-          + '?fields=display_phone_number,verified_name,quality_rating,platform_type,code_verification_status',
-          { headers: { authorization: `Bearer ${jeton}` }, signal: AbortSignal.timeout(DELAI_DE_META_MS) },
-        );
-        const rep = await r.json().catch(() => ({}));
-        return new Response(JSON.stringify(
-          r.ok && rep?.display_phone_number
-            ? {
-              verdict: 'LE TRÔNE EST BRANCHÉ SUR CE NUMÉRO',
-              numero: rep.display_phone_number,
-              nomAffiche: rep.verified_name,
-              qualite: rep.quality_rating,
-              plateforme: rep.platform_type,
-              suite: 'Si ce n’est pas le numéro que vous testez, c’est toute l’explication : '
-                + 'écrivez à CELUI-CI, ou rebranchez WA_PHONE_ID sur le bon.',
-            }
-            : { verdict: 'Meta refuse de nommer ce numéro', refusDeMeta: String(rep?.error?.message ?? `HTTP ${r.status}`) },
-          null, 2), { status: 200, headers: { 'content-type': 'application/json' } });
-      } catch (e) {
-        return new Response(JSON.stringify({ verdict: 'Meta injoignable', detail: String(e) }, null, 2),
-          { status: 200, headers: { 'content-type': 'application/json' } });
-      }
+/** Une livraison tenue : son empreinte, la marque de ses messages, son bail. */
+type Livraison = { id: string; jeton: string; essais: number; plantages: number; rangee: boolean; recueLe: number; par: string };
+type IssueDeLaGarde =
+  | { etat: 'gardee'; livraison: Livraison }
+  | { etat: 'deja' | 'en_file' | 'injoignable' | 'absente' };
+
+/** LA GARDE DU PREMIER INSTANT : une écriture, deux essais au plus, 6 s
+    chacun. « absente » (la boîte manque, ou la base refuse nettement) : le
+    chemin d'avant. « injoignable » (pendue, coupée, 5xx) : 503, Meta garde
+    le message. Le second essai porte le même `p_par` : si le premier a écrit
+    sans que la réponse revienne, la livraison nous est rendue. */
+async function gardeLaLivraison(
+  urlBase: string, service: string, octets: Uint8Array, brut: string, charge: Record<string, any>,
+): Promise<IssueDeLaGarde> {
+  const id = await empreinteDeLaLivraison(octets);
+  const { numeros, aDesMessages } = quiEcrit(charge);
+  const par = crypto.randomUUID();
+  for (let essai = 0; essai < 2; essai += 1) {
+    const garde: GardeDeLaBase = { instable: false, courtCircuit: false };
+    const sb = clientBorne(urlBase, service, garde, DELAI_DE_LA_GARDE_MS);
+    let data: any = null;
+    let error: { message?: string } | null = null;
+    try {
+      ({ data, error } = await sb.rpc('garde_la_livraison_wa', {
+        p_id: id, p_corps: brut, p_numeros: numeros, p_messages: aDesMessages, p_par: par, p_bail_s: BAIL_S,
+      }));
+    } catch (e) {
+      error = { message: String(e) };
+      garde.instable = true;
     }
-
-    /* ══ LES APPELS SONT-ILS OUVERTS SUR NOTRE NUMERO ? ════════════════
-       « N'oublie pas que je dois recevoir les appels WhatsApp » (Yeman,
-       14 septembre 2026).
-
-       Meta a ouvert une API d'appels vocaux aux entreprises, mais elle n'est
-       pas active partout ni sur tous les numeros, et la disponibilite varie
-       par pays. Tout le chantier depend de cette reponse-la : inutile
-       d'ecrire une ligne d'audio avant de la connaitre.
-
-       Plutot que d'envoyer quelqu'un fouiller une console, on demande a Meta.
-       Cette sonde n'envoie rien, ne change rien, et ne montre aucun secret.
-
-       `?appels=1` — le numero est celui deja pose dans WA_PHONE_ID. */
-    if (new URL(req.url).searchParams.has('appels')) {
-      const phone = Deno.env.get('WA_PHONE_ID');
-      const tok = Deno.env.get('WA_TOKEN');
-      if (!phone || !tok) {
-        return new Response(JSON.stringify({
-          verdict: 'les cles Meta ne sont pas posees sur cette fonction',
-        }, null, 2), { status: 200, headers: { 'content-type': 'application/json' } });
-      }
-      const rapport: Record<string, unknown> = {};
-      /* ① CE QUE LE NUMERO DIT DE LUI-MEME. `platform_type` distingue un vrai
-         numero CLOUD_API d'un numero de test, et le nom verifie confirme que
-         l'on interroge bien celui de la Maison. */
-      try {
-        const r = await fetch(
-          `https://graph.facebook.com/v20.0/${phone}?fields=display_phone_number,verified_name,platform_type,code_verification_status`,
-          { headers: { authorization: `Bearer ${tok}` }, signal: AbortSignal.timeout(DELAI_DE_META_MS) },
-        );
-        const rep = await r.json().catch(() => ({}));
-        rapport.leNumero = r.ok
-          ? {
-            finDuNumero: String(rep.display_phone_number ?? '').slice(-4),
-            nom: rep.verified_name,
-            genre: rep.platform_type,
-            verification: rep.code_verification_status,
-          }
-          : { refusDeMeta: String(rep?.error?.message ?? `HTTP ${r.status}`) };
-      } catch (e) {
-        rapport.leNumero = { erreur: String(e).slice(0, 200) };
-      }
-      /* ② LES REGLAGES D'APPEL. Si Meta ne connait pas ce champ, c'est que
-         l'API d'appels n'est pas ouverte pour ce numero — et c'est la
-         reponse, meme si elle arrive sous forme de refus. */
-      try {
-        const r = await fetch(
-          `https://graph.facebook.com/v20.0/${phone}/settings?include_fields=calling`,
-          { headers: { authorization: `Bearer ${tok}` }, signal: AbortSignal.timeout(DELAI_DE_META_MS) },
-        );
-        const rep = await r.json().catch(() => ({}));
-        rapport.lesAppels = r.ok
-          ? { reglages: rep?.calling ?? rep, aLire: 'status ENABLED = les appels sont ouverts' }
-          : {
-            refusDeMeta: String(rep?.error?.message ?? `HTTP ${r.status}`),
-            aLire: 'un refus ici veut presque toujours dire que l API d appels '
-              + 'n est pas ouverte pour ce numero, ou pas dans ce pays',
-          };
-      } catch (e) {
-        rapport.lesAppels = { erreur: String(e).slice(0, 200) };
-      }
-      rapport.etEnsuite = 'Si les appels sont ouverts, il reste a abonner le webhook '
-        + 'au champ « calls » et a porter l audio dans le navigateur. Si Meta refuse, '
-        + 'le chantier s arrete ici et « Les Appels » reste le carnet qu on remplit a la main.';
-      return new Response(JSON.stringify(rapport, null, 2), {
-        status: 200, headers: { 'content-type': 'application/json' },
-      });
+    const etat = !error && data && typeof data === 'object' ? String(data.etat ?? '') : '';
+    if (etat === 'gardee' && data.jeton) {
+      const livraison: Livraison = {
+        id, jeton: String(data.jeton), essais: Number(data.essais ?? 1), plantages: Number(data.plantages ?? 0), rangee: data.rangee === true,
+        recueLe: Date.parse(String(data.recue_le ?? '')) || Date.now(), par,
+      };
+      dis('livraison gardée', { essais: livraison.essais, messages: aDesMessages, rangee: livraison.rangee });
+      return { etat: 'gardee', livraison };
     }
-
-    const aVerifier = new URL(req.url).searchParams.get('verifie');
-    if (aVerifier) {
-      const secret = (Deno.env.get('WA_APP_SECRET') ?? '').trim();
-      if (!secret) {
-        return new Response(JSON.stringify({ verdict: 'WA_APP_SECRET n’est pas posé' }, null, 2),
-          { status: 200, headers: { 'content-type': 'application/json' } });
-      }
-      try {
-        const r = await fetch(
-          `https://graph.facebook.com/v20.0/${encodeURIComponent(aVerifier)}`
-          + `?fields=name,id&access_token=${encodeURIComponent(`${aVerifier}|${secret}`)}`,
-          { signal: AbortSignal.timeout(DELAI_DE_META_MS) },
-        );
-        const rep = await r.json().catch(() => ({}));
-        return new Response(JSON.stringify(
-          r.ok && rep?.id
-            ? {
-              verdict: 'LE SECRET EST BIEN CELUI DE CETTE APPLICATION',
-              application: rep.name,
-              identifiant: rep.id,
-              suite: 'Si les signatures échouent malgré cela, la cause est ailleurs : dites-le-moi.',
-            }
-            : {
-              verdict: 'LE SECRET N’APPARTIENT PAS À CETTE APPLICATION',
-              refusDeMeta: String(rep?.error?.message ?? `HTTP ${r.status}`),
-              suite: 'Reprenez l’App Secret dans App settings > Basic de CETTE app-là.',
-            },
-          null, 2), { status: 200, headers: { 'content-type': 'application/json' } });
-      } catch (e) {
-        return new Response(JSON.stringify({ verdict: 'Meta injoignable', detail: String(e) }, null, 2),
-          { status: 200, headers: { 'content-type': 'application/json' } });
-      }
+    if (etat === 'deja' || etat === 'en_file') {
+      dis(etat === 'deja' ? 'livraison · déjà gardée' : 'livraison · attend son tour (une plus ancienne de ce numéro est en plan)', {});
+      return { etat };
     }
-
-    return new Response(JSON.stringify({
-      fonction: 'whatsapp-webhook',
-      version: VERSION,
-      secrets: {
-        WA_VERIFY_TOKEN: lg('WA_VERIFY_TOKEN') || 'ABSENT',
-        WA_APP_SECRET: lg('WA_APP_SECRET') || 'ABSENT',
-        CLE_SERVICE: lg('CLE_SERVICE') || 'ABSENT',
-        SUPABASE_URL: lg('SUPABASE_URL') || 'ABSENT',
-        WA_TOKEN: lg('WA_TOKEN') || 'ABSENT — les pièces reçues ne seront pas gardées',
-        WA_PHONE_ID: lg('WA_PHONE_ID') || 'ABSENT',
-        WA_FLOW_CONGE: lg('WA_FLOW_CONGE') || 'ABSENT — le formulaire de congé ne partira pas',
-      },
-      /* Si vous lisez ceci dans un navigateur SANS être connecté, c'est que
-         « Verify JWT » est bien décoché. C'est la preuve qu'on cherchait. */
-      jwt: 'décoché, sinon vous ne liriez pas ceci',
-      /* LA TÂCHE DE FOND (9 octobre 2026) : jamais éprouvée dans ce dépôt
-         avant la réponse automatique. `true` : le webhook répond à Meta sans
-         attendre l'automate. `false` : il l'attend, 8 s au plus. */
-      tacheDeFond: tacheDeFond() !== null,
-      automate: 'whatsapp-automate, confié des messages neufs ; il juge seul qui il sert (réglage automateWa)',
-      pourVerifierLeSecret: 'ajoutez ?verifie=<identifiant de votre app Meta> à cette adresse',
-      pourSavoirQuelNumero: 'ajoutez ?numero=1 à cette adresse',
-      pourVoirTousLesNumeros: 'ajoutez ?numeros=<identifiant du compte WhatsApp> à cette adresse',
-      pourSavoirSiLesAppelsSontOuverts: 'ajoutez ?appels=1 à cette adresse',
-    }, null, 2), { status: 200, headers: { 'content-type': 'application/json' } });
-  }
-
-  /* ── ① LA POIGNÉE DE MAIN — Meta vérifie que l'adresse nous appartient.
-     Elle n'arrive qu'une fois, au branchement, mais sans elle rien ne se
-     configure et l'on cherche pendant une heure. */
-  if (req.method === 'GET') {
-    const url = new URL(req.url);
-    const attendu = (Deno.env.get('WA_VERIFY_TOKEN') ?? '').trim();
-    const recu = (url.searchParams.get('hub.verify_token') ?? '').trim();
-    const defi = url.searchParams.get('hub.challenge') ?? '';
-    if (attendu && url.searchParams.get('hub.mode') === 'subscribe' && memeCle(recu, attendu) && defi) {
-      return new Response(defi, { status: 200, headers: { 'content-type': 'text/plain' } });
+    if (!garde.instable) {
+      dis('livraison · pas de boîte, le chemin d avant', { motif: String(error?.message ?? 'réponse illisible').slice(0, 120) });
+      return { etat: 'absente' };
     }
-    /* Les longueurs vont AU JOURNAL, plus dans la réponse (17 novembre 2026) :
-       0 = secret non posé. */
-    noteLeRefus('whatsapp-webhook', attendu, recu);
-    return new Response(JSON.stringify({ erreur: 'jeton refusé' }), { status: 403 });
+    dis('livraison · garde injoignable', { essai: essai + 1, motif: garde.motif ?? '' });
   }
+  return { etat: 'injoignable' };
+}
 
-  if (req.method !== 'POST') return new Response('ok', { status: 200 });
+/** Ce que porte UN essai de la boîte, prêté à la livraison entendue. */
+type BoiteDeLEssai = {
+  garde: GardeDeLaBase; tolerant: boolean; livraison: Livraison;
+  /** Le mur de l'appel, moins une marge : l'automate n'attend pas au-delà. */
+  finAuPlusTard: number;
+  /** Cet essai a posé `rangee_le` : ses gestes sont joués, il ne se retente plus. */
+  aJoue: boolean;
+};
+type BaseDuTraitement = { urlBase: string; service: string; jetonMeta: string; phoneIdMeta: string; flowConge: string };
+type IssueDeLEssai = { fini: true } | { fini: false; instable: boolean; motif: string };
 
-  /* ── ② LA SERRURE. Un refus répond « ok » quand même : une erreur ferait
-     retenter Meta pendant des heures et renseignerait un attaquant sur sa
-     cible. Même règle que `kkiapay-webhook`. */
-  /* LES OCTETS D'ABORD, le texte ensuite : l'empreinte se calcule sur ce qui
-     est arrivé, pas sur ce qu'on en a compris. */
-  const octets = new Uint8Array(await req.arrayBuffer());
-  const brut = new TextDecoder().decode(octets);
-  const secret = (Deno.env.get('WA_APP_SECRET') ?? '').trim();
-  const entete = req.headers.get('x-hub-signature-256') ?? '';
-  if (!secret) {
-    /* DEUX REFUS QUI SE RESSEMBLAIENT. « Signature refusée » ne disait pas
-       si le secret manquait ou si l'empreinte était fausse : deux causes,
-       deux remèdes, et un seul message pour les deux. */
-    console.error('whatsapp-webhook · REFUS · WA_APP_SECRET n’est pas posé');
-    return new Response('ok', { status: 200 });
+/** LES MESSAGES NEUFS DE CETTE LIVRAISON, ET LE GESTE UNE FOIS.
+    Neufs : ceux que ce rangement vient d'écrire, plus ceux qui portent déjà
+    la marque de cette livraison (un essai d'avant les a écrits sans que la
+    réponse revienne : sans eux, Opale ne les verrait jamais). Puis
+    `rangee_le` se pose SOUS CONDITION : si un AUTRE porteur l'a déjà posé,
+    ses gestes sont joués, et celui-ci n'en rejoue aucun. S'il porte notre
+    `par` (relecture du 15 décembre), c'est nous qui l'avons posé sans en
+    recevoir la réponse, avant tout geste : on joue. Une base qui flanche ici
+    lève BaseInstable : rien ne s'est encore joué. */
+async function lesNeufsDeLaLivraison(
+  sb: SupabaseClient, boite: BoiteDeLEssai, ids: string[], ecrits: Set<string>,
+): Promise<Set<string>> {
+  const l = boite.livraison;
+  let miens = ecrits;
+  const reste = ids.filter((id) => !ecrits.has(id));
+  if (reste.length > 0) {
+    const { data, error } = await sb.from('messages_wa').select('id').in('id', reste).eq('data->>livraison', l.jeton);
+    if (error) throw new BaseInstable('la marque', error.message);
+    miens = new Set([...ecrits, ...((data ?? []) as { id: string }[]).map((r) => r.id)]);
   }
-  const recue = entete.replace(/^sha256=/i, '').trim().toLowerCase();
-  /* DEUX CALCULS POUR SÉPARER DEUX CAUSES. Si l'empreinte des OCTETS tombe
-     juste et pas celle du TEXTE, c'était l'encodage — le défaut d'hier soir.
-     Si aucune des deux ne tombe, le secret n'est pas le bon, et aucun code
-     ne réparera cela : il faut le reprendre chez Meta. Sans cette distinction
-     on chercherait des jours dans le mauvais endroit. */
-  const parOctets = await empreinte(octets, secret);
-  const parTexte = await empreinte(new TextEncoder().encode(brut), secret);
-  const okOctets = memeEmpreinte(parOctets, recue);
-  const okTexte = memeEmpreinte(parTexte, recue);
-  if (!okOctets && !okTexte) {
-    console.error(
-      'whatsapp-webhook · REFUS · SIGNATURE INVALIDE PAR LES DEUX CALCULS. '
-      + 'Ce n’est donc pas un problème d’encodage : le WA_APP_SECRET posé ne '
-      + 'correspond pas à l’application qui envoie. Reprenez-le dans Meta, '
-      + `App settings > Basic > App Secret, de l’app qui porte le webhook. secretLg=${secret.length} corpsLg=${octets.length}`,
-    );
-    return new Response('ok', { status: 200 });
+  if (miens.size === 0) return miens;
+  const { data: posee, error } = await sb.from('livraisons_wa').update({ rangee_le: new Date().toISOString(), rangee_par: l.par })
+    .eq('id', l.id).eq('jeton', l.jeton).or(`rangee_le.is.null,rangee_par.eq.${l.par}`).select('id');
+  if (error) throw new BaseInstable('le geste une fois', error.message);
+  if (!posee || posee.length === 0) {
+    dis('livraison · déjà rangée par un essai d avant : aucun geste rejoué', { messages: miens.size });
+    return new Set();
   }
-  dis('signature acceptée', { par: okOctets ? 'octets' : 'texte', corpsLg: octets.length });
+  boite.aJoue = true;
+  return miens;
+}
 
-  const service = (Deno.env.get('CLE_SERVICE') ?? Deno.env.get('SUPABASE_SERVICE_ROLE_KEY') ?? '').trim();
-  const urlBase = Deno.env.get('SUPABASE_URL') ?? '';
-  if (!service || !urlBase) {
-    console.error('whatsapp-webhook: CLE_SERVICE ou SUPABASE_URL manque');
-    return new Response('ok', { status: 200 });
-  }
-  const sb = createClient(urlBase, service);
-  /* Les tours confiés à l'automate quand la tâche de fond manque : on les
-     attend juste avant de répondre, 8 s au plus (voir ⑤ quinquies). */
+/** UN ESSAI : la livraison entendue de bout en bout sur un client neuf (sa
+    propre garde), puis effacée. Ne lève jamais. */
+async function traiteLaLivraison(
+  base: BaseDuTraitement, l: Livraison, charge: Record<string, any>, arrivee: number,
+): Promise<IssueDeLEssai> {
+  const tolerant = Date.now() - l.recueLe > TOLERANCE_APRES_MS;
+  const garde: GardeDeLaBase = { instable: false, courtCircuit: !tolerant };
+  const sb = clientBorne(base.urlBase, base.service, garde);
+  /* Les tâches de fond lancées en route ont leur propre client, jamais en
+     court-circuit : elles partent quand l'essai a déjà décidé de jouer. */
+  const sbDuFond = clientBorne(base.urlBase, base.service, { instable: false, courtCircuit: false }, DELAI_APRES_LE_RANGEMENT_MS);
+  const boite: BoiteDeLEssai = { garde, tolerant, livraison: l, finAuPlusTard: arrivee + MUR_MS - 5_000, aJoue: false };
   const automateEnCours: Promise<void>[] = [];
-  /* Les clés Meta servent à aller chercher les pièces et à envoyer les deux
-     messages automatiques. Absentes, l'oreille entend quand même — elle ne
-     garde pas les pièces, et le dit au contrôle de santé. */
-  const jetonMeta = (Deno.env.get('WA_TOKEN') ?? '').trim();
-  const phoneIdMeta = (Deno.env.get('WA_PHONE_ID') ?? '').trim();
-  const flowConge = (Deno.env.get('WA_FLOW_CONGE') ?? '').trim();
+  try {
+    await entendsLaLivraison(charge, {
+      sb, sbDuFond, service: base.service, urlBase: base.urlBase, jetonMeta: base.jetonMeta, phoneIdMeta: base.phoneIdMeta,
+      flowConge: base.flowConge, automateEnCours, boite,
+    });
+    if (automateEnCours.length > 0) await Promise.all(automateEnCours);
+  } catch (e) {
+    if (e instanceof BaseInstable) {
+      dis('livraison · base instable, rien ne se joue', { ou: e.message.slice(0, 160), essais: l.essais, tolerant });
+      return { fini: false, instable: true, motif: e.message.slice(0, 300) };
+    }
+    console.error(`whatsapp-webhook · LIVRAISON EN ÉCHEC · ${String((e as Error)?.stack ?? e).slice(0, 300)}`);
+    return { fini: false, instable: false, motif: String(e).slice(0, 300) };
+  }
+  /* Des accusés seuls, ou une relecture : la base a flanché en route, on
+     retente (un accusé ne recule pas). Des gestes joués : jamais. */
+  if (garde.instable && !boite.aJoue && !tolerant) {
+    dis('livraison · base instable après coup, on retentera', { motif: garde.motif ?? '' });
+    return { fini: false, instable: true, motif: `après coup · ${garde.motif ?? ''}` };
+  }
+  garde.courtCircuit = false;
+  const { error } = await sb.from('livraisons_wa').delete().eq('id', l.id).eq('jeton', l.jeton);
+  if (error) dis('livraison · entendue mais pas effacée : la reprise la relira sans rien rejouer', { motif: error.message.slice(0, 120) });
+  else dis('livraison · entendue', { essais: l.essais, gestes: boite.aJoue, tolerant });
+  return { fini: true };
+}
 
-  let charge: Record<string, any> = {};
-  try { charge = JSON.parse(brut); } catch { return new Response('ok', { status: 200 }); }
+/** LA LIVRAISON LÂCHÉE : l'erreur notée, le bail rendu (la reprise la
+    reprendra), ou rangée de côté si elle plante sans cesse ou attend depuis
+    un jour. Jamais effacée ici. Ne lève jamais. */
+async function laisseLaLivraison(
+  base: BaseDuTraitement, l: Livraison, issue: { instable: boolean; motif: string; definitif?: boolean },
+): Promise<void> {
+  /* Les plantages, pas les prises : une livraison reprise dix fois par une
+     base malade n'est pas une livraison qui plante (relecture du 15 décembre). */
+  const plantages = l.plantages + (issue.instable || issue.definitif === true ? 0 : 1);
+  const deCote = issue.definitif === true
+    || plantages >= PLANTAGES_AVANT_ABANDON
+    || Date.now() - l.recueLe > ABANDON_APRES_MS;
+  const garde: GardeDeLaBase = { instable: false, courtCircuit: false };
+  const sb = clientBorne(base.urlBase, base.service, garde);
+  /* LE GESTE RENDU : un essai que la base a lâché n'a joué aucun geste
+     (BaseInstable vient toujours avant). S'il avait posé `rangee_le` sans en
+     recevoir la réponse, il le rend, pour que le porteur suivant joue. */
+  if (issue.instable) {
+    await sb.from('livraisons_wa').update({ rangee_le: null, rangee_par: null })
+      .eq('id', l.id).eq('jeton', l.jeton).eq('rangee_par', l.par);
+  }
+  const { error } = await sb.from('livraisons_wa').update({
+    prise_le: null, prise_par: null, derniere_erreur: issue.motif.slice(0, 300), plantages,
+    ...(deCote ? { abandonnee_le: new Date().toISOString() } : {}),
+  }).eq('id', l.id).eq('prise_par', l.par);
+  if (deCote) {
+    console.error(`whatsapp-webhook · LIVRAISON RANGÉE DE CÔTÉ après ${l.essais} prise(s), ${plantages} plantage(s), gardée dans livraisons_wa · ${issue.motif.slice(0, 160)}`);
+  } else {
+    dis('livraison · lâchée pour la reprise du cron', { essais: l.essais, motif: issue.motif.slice(0, 120), lachee: !error });
+  }
+}
 
+/** L'ESSAI MANQUÉ SE DIT (relecture du 15 décembre 2026) : pendant les
+    pauses, une livraison plus récente du même numéro voit celle-ci en
+    souffrance et attend son tour (« en_file ») au lieu de passer devant. Au
+    mieux : la base flanche, cette écriture peut manquer. Ne lève jamais. */
+async function noteLEssaiManque(base: BaseDuTraitement, l: Livraison, motif: string): Promise<void> {
+  try {
+    const garde: GardeDeLaBase = { instable: false, courtCircuit: false };
+    const sb = clientBorne(base.urlBase, base.service, garde, DELAI_DE_LA_GARDE_MS);
+    await sb.from('livraisons_wa').update({ derniere_erreur: motif.slice(0, 300) }).eq('id', l.id).eq('prise_par', l.par);
+  } catch { /* au mieux */ }
+}
+
+/** LA LIVRAISON EN TÂCHE DE FOND, après le 200 : un essai, puis d'autres
+    tant que la base flanche et qu'il reste à l'automate ses 120 s avant le
+    mur. Le bail reste à nous pendant les pauses : la reprise du cron ne la
+    prend pas en même temps. À la fin, elle lui est lâchée. */
+async function traiteEnFond(base: BaseDuTraitement, l: Livraison, charge: Record<string, any>, arrivee: number): Promise<void> {
+  let pause = 1_000;
+  for (;;) {
+    const issue = await traiteLaLivraison(base, l, charge, arrivee);
+    if (issue.fini) return;
+    if (!issue.instable || Date.now() + pause - arrivee > DEPART_AU_PLUS_TARD_MS) {
+      await laisseLaLivraison(base, l, issue);
+      return;
+    }
+    await noteLEssaiManque(base, l, issue.motif);
+    await new Promise((ok) => setTimeout(ok, pause));
+    pause = Math.min(pause * 2, 8_000);
+  }
+}
+
+/** LA REPRISE DU CRON : une livraison à la fois, la plus ancienne en plan
+    (celles qui portent des messages d'abord, et jamais avant une plus
+    ancienne du même numéro), tant qu'il reste à l'automate ses 120 s avant
+    le mur. Un essai chacune ; une base encore malade arrête la reprise
+    jusqu'à la minute suivante.
+    UN PORTEUR PAR PRISE (seconde relecture du 15 décembre 2026) : la
+    porte du geste se rouvre à qui porte le même `par`. Une livraison qui a
+    joué ses gestes puis planté, reprise dans la même minute sous le même
+    `par`, les aurait rejoués. Chaque prise tire donc le sien : reprise
+    dans la même minute, elle trouve la porte fermée, ne rejoue rien et
+    s'efface. Une livraison qui plante avant la porte se reprend aussi, au
+    plus jusqu'à son troisième plantage. */
+async function repriseDesLivraisons(base: BaseDuTraitement): Promise<void> {
+  const debut = Date.now();
+  let vues = 0;
+  while (Date.now() - debut < DEPART_AU_PLUS_TARD_MS) {
+    const par = crypto.randomUUID();
+    const garde: GardeDeLaBase = { instable: false, courtCircuit: false };
+    const sb = clientBorne(base.urlBase, base.service, garde);
+    const { data, error } = await sb.rpc('prends_une_livraison_wa', { p_par: par, p_bail_s: BAIL_S });
+    if (error) {
+      dis('reprise · la base ne rend rien', { motif: error.message.slice(0, 120) });
+      break;
+    }
+    const ligne = (Array.isArray(data) ? data[0] : data) as Record<string, any> | null | undefined;
+    if (!ligne?.id) break;
+    vues += 1;
+    const l: Livraison = {
+      id: String(ligne.id), jeton: String(ligne.jeton ?? ''), essais: Number(ligne.essais ?? 1), plantages: Number(ligne.plantages ?? 0), rangee: !!ligne.rangee_le,
+      recueLe: Date.parse(String(ligne.recue_le ?? '')) || debut, par,
+    };
+    let charge: Record<string, any> | null = null;
+    try { charge = JSON.parse(String(ligne.corps ?? '')); } catch { charge = null; }
+    if (!charge || !l.jeton) {
+      await laisseLaLivraison(base, l, { instable: false, motif: 'corps illisible', definitif: true });
+      continue;
+    }
+    const issue = await traiteLaLivraison(base, l, charge, debut);
+    if (issue.fini) continue;
+    await laisseLaLivraison(base, l, issue);
+    if (issue.instable) break;
+  }
+  dis('reprise · fin', { livraisons: vues });
+}
+
+/** CE QUI ATTEND DANS LA BOÎTE, pour le contrôle de santé. Ne lève jamais. */
+async function etatDeLaBoite(urlBase: string, service: string): Promise<Record<string, unknown>> {
+  if (!urlBase || !service) return { lue: false, motif: 'CLE_SERVICE ou SUPABASE_URL manque' };
+  try {
+    const garde: GardeDeLaBase = { instable: false, courtCircuit: false };
+    const sb = clientBorne(urlBase, service, garde, DELAI_DE_LA_GARDE_MS);
+    const { data, error } = await sb.from('livraisons_wa').select('recue_le, abandonnee_le')
+      .order('recue_le', { ascending: true }).limit(500);
+    if (error) return { lue: false, motif: String(error.message ?? '').slice(0, 120) };
+    const lignes = (data ?? []) as { recue_le: string; abandonnee_le: string | null }[];
+    const enAttente = lignes.filter((x) => !x.abandonnee_le);
+    return {
+      lue: true,
+      enAttente: enAttente.length,
+      rangeesDeCote: lignes.length - enAttente.length,
+      plusAncienneS: enAttente[0] ? Math.round((Date.now() - Date.parse(enAttente[0].recue_le)) / 1000) : 0,
+    };
+  } catch (e) {
+    return { lue: false, motif: String(e).slice(0, 120) };
+  }
+}
+
+/** Ce que la livraison entendue prête à son corps. */
+type ContexteDeLaLivraison = {
+  sb: SupabaseClient;
+  /** Le client des tâches de fond lancées en route (sur le chemin d'avant, `sb` lui-même). */
+  sbDuFond: SupabaseClient;
+  service: string; urlBase: string; jetonMeta: string; phoneIdMeta: string; flowConge: string;
+  /** Les tours de l'automate attendus avant de répondre, quand la tâche de fond manque. */
+  automateEnCours: Promise<void>[];
+  /** null : le chemin d'avant (sans boîte), tel qu'il était. */
+  boite: BoiteDeLEssai | null;
+};
+type BilanDeLaLivraison = { recus: number; accuses: number; reactions: number; appels: number; pieces: number };
+
+/** CE QUE LA LIVRAISON PORTE, ENTENDU : la lecture, le rangement, les
+    gestes, les accusés, les réactions, les appels — le corps de la
+    réception d'avant le 15 décembre 2026, tel quel. Sur le chemin de la
+    boîte, une base qui flanche AVANT le rangement lève BaseInstable : rien
+    ne s'est joué, la livraison se retentera. Après, on va au bout comme
+    avant. */
+async function entendsLaLivraison(charge: Record<string, any>, ctx: ContexteDeLaLivraison): Promise<BilanDeLaLivraison> {
+  const { sb, sbDuFond, service, urlBase, jetonMeta, phoneIdMeta, flowConge, automateEnCours, boite } = ctx;
+  /** Avant le rangement, une base qui a flanché arrête tout (sauf tolérance). */
+  const tiensBon = (ou: string): void => {
+    if (boite && !boite.tolerant && boite.garde.instable) throw new BaseInstable(ou, boite.garde.motif);
+  };
+  /** Le temps laissé à l'automate : ses 120 s, sans passer le mur de l'appel. */
+  const delaiDeLAutomate = (): number =>
+    boite ? Math.max(20_000, Math.min(AUTOMATE_EN_FOND_MS, boite.finAuPlusTard - Date.now())) : AUTOMATE_EN_FOND_MS;
   /* ── ③ CE QUE L'APPEL PORTE ─────────────────────────────────────── */
   type Entrant = {
     waId: string; numero: string; texte: string; type: string; quand: string;
@@ -2380,7 +2489,7 @@ Deno.serve(async (req) => {
      valeur, les fiches de CE numéro (voir `lecteurDesFiches`). Le nom sert à
      la notification du téléphone : elle en dit le prénom. La civilité, à la
      reprise : « C'est noté, Madame Naffi ». */
-  const fichesDe = lecteurDesFiches(sb);
+  const fichesDe = lecteurDesFiches(sb, boite?.garde);
   const fichesParNumero = new Map<string, FicheDuNumero[]>();
   for (const n of new Set(entrants.map((e) => e.numero))) fichesParNumero.set(n, await fichesDe(n));
   const fiches: FicheDuNumero[] = [...fichesParNumero.values()].flat();
@@ -2430,6 +2539,9 @@ Deno.serve(async (req) => {
     }
   }
 
+  /* LA BOÎTE (15 décembre 2026) : une lecture a flanché, rien ne se range ni ne se joue. */
+  tiensBon('les lectures');
+
   /* ── ④ ter LES PIÈCES, RANGÉES — 15 septembre 2026 ──────────────────
      Une pièce se dépose AVANT d'écrire la ligne : elle ne s'écrit qu'une
      fois, complète. Pour un prestataire qui n'a qu'un dossier ouvert, elle
@@ -2470,7 +2582,8 @@ Deno.serve(async (req) => {
   };
 
   for (const e of entrants) {
-    if (!e.media) continue;
+    /* Déjà rangée par un essai d'avant (15 décembre 2026) : la pièce aussi, on ne la recharge pas. */
+    if (!e.media || boite?.livraison.rangee) continue;
     const base: PieceRangee = { nom: e.media.nom, type: e.media.mime, mediaId: e.media.id };
     if (!jetonMeta) { pieces.set(e.waId, base); continue; }
     const lu = await telechargeChezMeta(e.media.id, jetonMeta);
@@ -2525,6 +2638,8 @@ Deno.serve(async (req) => {
     }
   }
 
+  tiensBon('les pièces');
+
   /* ── ⑤ ON RANGE. Identifiant DÉTERMINISTE `wa-<id Meta>` : Meta rappelle
      volontiers deux fois le même message, il ne s'écrira qu'une.
 
@@ -2557,6 +2672,9 @@ Deno.serve(async (req) => {
           numeroMaison: e.numeroMaison || undefined,
           /* CE QU ELLE CITE — l identifiant seul ; le fil a deja le texte. */
           citeWaId: e.citeWaId,
+          /* LA MARQUE DE SA LIVRAISON (15 décembre 2026) : un rangement que la
+             base a fait sans que la réponse revienne se reconnaît à l'essai suivant. */
+          ...(boite ? { livraison: boite.livraison.jeton } : {}),
           ...(piece ? { piece } : {}),
           ...(vocaux.has(e.waId) ? { transcription: vocaux.get(e.waId) } : {}),
           ...(e.bouton ? { bouton: e.bouton } : {}),
@@ -2568,8 +2686,26 @@ Deno.serve(async (req) => {
     /* `.select('id')` rend les SEULES lignes vraiment ecrites : avec
        ignoreDuplicates, une seconde livraison du meme message ne revient pas.
        C est ce qui empeche la notification de sonner deux fois. */
-    const { data: ecrits, error } = await sb.from('messages_wa')
+    tiensBon('le rangement');
+    if (boite) boite.garde.courtCircuit = false;
+    const pannesAvant = boite?.garde.pannes ?? 0;
+    const { data: ecrits, error, status } = await sb.from('messages_wa')
       .upsert(lignes, { onConflict: 'id', ignoreDuplicates: true }).select('id');
+    /* SUR LE CHEMIN DE LA BOÎTE, un rangement que la BASE a manqué (pendu,
+       coupé, 5xx) ne joue RIEN (15 décembre 2026) : la livraison se retente,
+       et Meta n'a rien à relivrer. Une erreur que la requête porte en elle
+       (4xx : elle reviendrait à chaque essai) suit le chemin d'avant, et ne
+       se retente pas (relecture du 15 décembre). Une réponse coupée APRÈS
+       ses en-têtes (statut 0 : le corps n'est jamais venu) est une base qui
+       a manqué, pas une requête fautive (seconde relecture). */
+    const rangementManque = (boite?.garde.pannes ?? 0) > pannesAvant || !status || status >= 500;
+    if (error && boite && rangementManque) {
+      boite.garde.instable = true;
+      boite.garde.motif ??= `le rangement · statut ${status ?? 0}`;
+      throw new BaseInstable('le rangement', error.message);
+    }
+    if (error && boite) boite.aJoue = true;
+    if (!error && boite) boite.garde.delaiMs = DELAI_APRES_LE_RANGEMENT_MS;
     if (error) console.error(`whatsapp-webhook · ÉCHEC ÉCRITURE · ${error.message}`);
     else {
       dis('messages rangés', {
@@ -2579,6 +2715,7 @@ Deno.serve(async (req) => {
       });
       /* ── ⑤ quater LA NOTIFICATION SUR LE TELEPHONE — 18 septembre 2026 ── */
       neufs = new Set(((ecrits ?? []) as { id: string }[]).map((r) => r.id));
+      if (boite) neufs = await lesNeufsDeLaLivraison(sb, boite, lignes.map((x) => x.id), neufs);
       /* L'ÉQUIPE PAR SON NOM (9 décembre 2026) : sa fiche d'équipe d'abord, avant la cliente qu'elle est peut-être aussi. */
       const nomDe = (e: Entrant): string => nomsDeLEquipe.get(e.numero) ?? teteDuNumero(e.numero)?.nom ?? e.nomProfil ?? `+${e.numero}`;
 
@@ -2629,8 +2766,8 @@ Deno.serve(async (req) => {
       }
       if (confies.size > 0) {
         const enFond = tacheDeFond();
-        const tache = confieALAutomate(sb, urlBase, service, [...confies.values()],
-          enFond ? AUTOMATE_EN_FOND_MS : AUTOMATE_SANS_FOND_MS);
+        const tache = confieALAutomate(sbDuFond, urlBase, service, [...confies.values()],
+          enFond ? delaiDeLAutomate() : AUTOMATE_SANS_FOND_MS);
         if (enFond) enFond(tache);
         else automateEnCours.push(tache);
         dis('automate · numeros confies', { combien: confies.size, enFond: !!enFond });
@@ -3172,7 +3309,7 @@ Deno.serve(async (req) => {
       const ligneId = ligne.id;
       const tache = (async () => {
         const rep = await demandeALAutomate(urlBase, service, { numero, tiroir: tiroirDe(numero), waIds: [e.waId], perle: { ligneId } },
-          enFond ? AUTOMATE_EN_FOND_MS : AUTOMATE_SANS_FOND_MS);
+          enFond ? delaiDeLAutomate() : AUTOMATE_SANS_FOND_MS);
         dis('assistant · oui confie', { pris: rep.pris });
         if (rep.pris) {
           if (rep.alerte) await previensLesTelephones(sb, rep.alerte, rep.alerte, 1);
@@ -3197,7 +3334,7 @@ Deno.serve(async (req) => {
       const branchId = fiche.branchId;
       const tache = (async () => {
         const rep = await demandeALAutomate(urlBase, service, { numero, tiroir: tiroirDe(numero), waIds: [e.waId], deplacer: { rdvId: rdvAGarder } },
-          enFond ? AUTOMATE_EN_FOND_MS : AUTOMATE_SANS_FOND_MS);
+          enFond ? delaiDeLAutomate() : AUTOMATE_SANS_FOND_MS);
         dis('assistant · changer l heure confié', { pris: rep.pris });
         if (rep.pris) {
           if (rep.alerte) await previensLesTelephones(sb, rep.alerte, rep.alerte, 1);
@@ -3298,7 +3435,11 @@ Deno.serve(async (req) => {
       && typeof ligne.data.apptId === 'string' && ligne.id === `att-${ligne.data.apptId}-whatsapp`) {
       attentesNonRemises.add(String(ligne.data.apptId));
     }
-    if (ligne) {
+    /* LE JOURNAL NE RECULE PAS NON PLUS (15 décembre 2026) : avec la reprise,
+       un « remis » relu en retard ne doit pas effacer un « lu ». Même rang
+       que les messages, plus bas. */
+    const rangDuJournal: Record<string, number> = { 'en-route': 1, remis: 2, lu: 3, 'non-remis': 3 };
+    if (ligne && (rangDuJournal[a.etat] ?? 0) >= (rangDuJournal[String(ligne.data.etat ?? '')] ?? 0)) {
       await sb.from('envois').update({
         data: {
           ...ligne.data,
@@ -3338,8 +3479,8 @@ Deno.serve(async (req) => {
   }
   if (refusesApresCoup.size > 0 && service && urlBase) {
     const fond = tacheDeFond();
-    const rattrapage = rattrapeLesRefus(sb, urlBase, service, [...refusesApresCoup],
-      fond ? AUTOMATE_EN_FOND_MS : AUTOMATE_SANS_FOND_MS);
+    const rattrapage = rattrapeLesRefus(sbDuFond, urlBase, service, [...refusesApresCoup],
+      fond ? delaiDeLAutomate() : AUTOMATE_SANS_FOND_MS);
     if (fond) fond(rattrapage);
     else automateEnCours.push(rattrapage);
     dis('automate · refus apres coup confies', { combien: refusesApresCoup.size, enFond: !!fond });
@@ -3417,17 +3558,413 @@ Deno.serve(async (req) => {
   }
   if (appels.length) dis('appels rangés', { combien: appels.length });
 
+  return {
+    recus: entrants.length, accuses: accuses.length,
+    reactions: reactions.length, appels: appels.length, pieces: pieces.size,
+  };
+}
+
+Deno.serve(async (req) => {
+  /* LE PREMIER MOT, AVANT TOUTE GARDE : si cette ligne ne paraît pas au
+     journal, c'est que Meta n'a jamais atteint la fonction, et le reste du
+     diagnostic est inutile. C'est précisément ce qu'on ne savait pas. */
+  dis('appel', {
+    methode: req.method,
+    signature: req.headers.get('x-hub-signature-256') ? 'présente' : 'ABSENTE',
+  });
+
+  /* ── ⓪ LE CONTRÔLE DE SANTÉ — ouvre l'adresse dans un navigateur.
+     Meta appelle toujours avec `hub.mode` ; un GET sans lui vient donc d'un
+     humain qui cherche à comprendre. On lui dit ce qui est posé et ce qui
+     manque, EN LONGUEURS SEULES : assez pour trancher, rien à voler. */
+  if (req.method === 'GET' && !new URL(req.url).searchParams.get('hub.mode')) {
+    const lg = (n: string) => (Deno.env.get(n) ?? '').trim().length;
+    /* LA VERSION SE DIT ICI, et l'outil de mise en ligne la cherche dans les
+       premiers signes de ce contrôle (15 décembre 2026) : un déploiement
+       depuis une base trop vieille, sans la boîte, se verrait. */
+    const versionDite = VERSION;
+
+    /* ══ META TRANCHE LUI-MÊME — 12 septembre 2026 ═══════════════════
+       « SIGNATURE INVALIDE PAR LES DEUX CALCULS », trois fois de suite, et
+       aucun moyen de savoir si le secret posé avait changé ni s'il valait
+       mieux que le précédent. On tournait en rond à comparer des empreintes
+       sans jamais pouvoir dire à qui le secret appartenait.
+
+       LA RÉPONSE EST CHEZ META, ET ELLE EST GRATUITE. Un jeton
+       d'application se fabrique en collant `identifiant|secret` : si le
+       couple est juste, Graph répond le nom de l'app ; s'il est faux, il
+       refuse. Une requête, une certitude, et plus une seule supposition.
+
+       `?verifie=<identifiant de l'app>` — l'identifiant n'est pas un secret,
+       il s'affiche dans l'URL du tableau de bord Meta. Le SECRET, lui, ne
+       sort jamais d'ici : on n'en rend que le verdict et le nom de l'app. */
+    /* ══ QUEL NUMÉRO LE TRÔNE SERT-IL VRAIMENT ? — 12 septembre 2026 ══
+       Le faux message de Meta arrive, les vrais non. Toute la chaîne est donc
+       prouvée, et il ne reste qu'une hypothèse : le numéro branché sur l'API
+       n'est pas celui qu'on teste. C'est le piège classique du Cloud API —
+       Meta prête un numéro d'essai au début, il envoie très bien vers cinq
+       destinataires autorisés, et il ne reçoit jamais rien pour le vrai
+       numéro de la Maison.
+
+       `WA_PHONE_ID` sait qui il est ; il suffit de le lui demander. Une
+       requête, et l'on saura si l'on teste la bonne ligne. */
+    /* ══ L'ÉTAT COMPLET DU COMPTE — 12 septembre 2026 ═══════════════
+       Le faux message de Meta traverse toute la chaîne ; les vrais ne
+       provoquent AUCUN appel. Ma fonction écrit son premier mot avant toute
+       garde : si cette ligne manque, Meta ne nous a pas appelés. Le défaut
+       n'est donc pas dans le Trône, et trois hypothèses successives se sont
+       révélées fausses.
+
+       ON CESSE DE DEVINER. Meta sait dans quel état est ce compte et ses
+       numéros : le statut de connexion, la vérification du code, le débit
+       autorisé, la qualité. Aucun de ces champs n'apparaît dans les écrans
+       du tableau de bord, et l'un d'eux dira pourquoi l'entrée est muette.
+
+       `?numeros=<identifiant du compte WhatsApp>`. */
+    const leCompte = new URL(req.url).searchParams.get('numeros');
+    if (leCompte) {
+      const jeton = (Deno.env.get('WA_TOKEN') ?? '').trim();
+      if (!jeton) {
+        return new Response(JSON.stringify({ verdict: 'WA_TOKEN manque' }, null, 2),
+          { status: 200, headers: { 'content-type': 'application/json' } });
+      }
+      try {
+        const champs = 'id,display_phone_number,verified_name,status,code_verification_status,'
+          + 'quality_rating,platform_type,throughput,name_status,messaging_limit_tier';
+        const r = await fetch(
+          `https://graph.facebook.com/v20.0/${encodeURIComponent(leCompte)}/phone_numbers?fields=${champs}`,
+          { headers: { authorization: `Bearer ${jeton}` }, signal: AbortSignal.timeout(DELAI_DE_META_MS) },
+        );
+        const rep = await r.json().catch(() => ({}));
+        const branche = (Deno.env.get('WA_PHONE_ID') ?? '').trim();
+        return new Response(JSON.stringify(
+          r.ok
+            ? {
+              compte: leCompte,
+              numeroBrancheSurLeTrone: branche,
+              numeros: (rep.data ?? []).map((n: Record<string, unknown>) => ({
+                ...n,
+                estCeluiDuTrone: String(n.id) === branche,
+              })),
+              aLire: 'status doit valoir CONNECTED et code_verification_status VERIFIED. '
+                + 'Tout autre valeur explique une entrée muette.',
+            }
+            : { verdict: 'Meta refuse', refusDeMeta: String(rep?.error?.message ?? `HTTP ${r.status}`) },
+          null, 2), { status: 200, headers: { 'content-type': 'application/json' } });
+      } catch (e) {
+        return new Response(JSON.stringify({ verdict: 'Meta injoignable', detail: String(e) }, null, 2),
+          { status: 200, headers: { 'content-type': 'application/json' } });
+      }
+    }
+
+    if (new URL(req.url).searchParams.get('numero')) {
+      const jeton = (Deno.env.get('WA_TOKEN') ?? '').trim();
+      const phoneId = (Deno.env.get('WA_PHONE_ID') ?? '').trim();
+      if (!jeton || !phoneId) {
+        return new Response(JSON.stringify({ verdict: 'WA_TOKEN ou WA_PHONE_ID manque' }, null, 2),
+          { status: 200, headers: { 'content-type': 'application/json' } });
+      }
+      try {
+        const r = await fetch(
+          `https://graph.facebook.com/v20.0/${encodeURIComponent(phoneId)}`
+          + '?fields=display_phone_number,verified_name,quality_rating,platform_type,code_verification_status',
+          { headers: { authorization: `Bearer ${jeton}` }, signal: AbortSignal.timeout(DELAI_DE_META_MS) },
+        );
+        const rep = await r.json().catch(() => ({}));
+        return new Response(JSON.stringify(
+          r.ok && rep?.display_phone_number
+            ? {
+              verdict: 'LE TRÔNE EST BRANCHÉ SUR CE NUMÉRO',
+              numero: rep.display_phone_number,
+              nomAffiche: rep.verified_name,
+              qualite: rep.quality_rating,
+              plateforme: rep.platform_type,
+              suite: 'Si ce n’est pas le numéro que vous testez, c’est toute l’explication : '
+                + 'écrivez à CELUI-CI, ou rebranchez WA_PHONE_ID sur le bon.',
+            }
+            : { verdict: 'Meta refuse de nommer ce numéro', refusDeMeta: String(rep?.error?.message ?? `HTTP ${r.status}`) },
+          null, 2), { status: 200, headers: { 'content-type': 'application/json' } });
+      } catch (e) {
+        return new Response(JSON.stringify({ verdict: 'Meta injoignable', detail: String(e) }, null, 2),
+          { status: 200, headers: { 'content-type': 'application/json' } });
+      }
+    }
+
+    /* ══ LES APPELS SONT-ILS OUVERTS SUR NOTRE NUMERO ? ════════════════
+       « N'oublie pas que je dois recevoir les appels WhatsApp » (Yeman,
+       14 septembre 2026).
+
+       Meta a ouvert une API d'appels vocaux aux entreprises, mais elle n'est
+       pas active partout ni sur tous les numeros, et la disponibilite varie
+       par pays. Tout le chantier depend de cette reponse-la : inutile
+       d'ecrire une ligne d'audio avant de la connaitre.
+
+       Plutot que d'envoyer quelqu'un fouiller une console, on demande a Meta.
+       Cette sonde n'envoie rien, ne change rien, et ne montre aucun secret.
+
+       `?appels=1` — le numero est celui deja pose dans WA_PHONE_ID. */
+    if (new URL(req.url).searchParams.has('appels')) {
+      const phone = Deno.env.get('WA_PHONE_ID');
+      const tok = Deno.env.get('WA_TOKEN');
+      if (!phone || !tok) {
+        return new Response(JSON.stringify({
+          verdict: 'les cles Meta ne sont pas posees sur cette fonction',
+        }, null, 2), { status: 200, headers: { 'content-type': 'application/json' } });
+      }
+      const rapport: Record<string, unknown> = {};
+      /* ① CE QUE LE NUMERO DIT DE LUI-MEME. `platform_type` distingue un vrai
+         numero CLOUD_API d'un numero de test, et le nom verifie confirme que
+         l'on interroge bien celui de la Maison. */
+      try {
+        const r = await fetch(
+          `https://graph.facebook.com/v20.0/${phone}?fields=display_phone_number,verified_name,platform_type,code_verification_status`,
+          { headers: { authorization: `Bearer ${tok}` }, signal: AbortSignal.timeout(DELAI_DE_META_MS) },
+        );
+        const rep = await r.json().catch(() => ({}));
+        rapport.leNumero = r.ok
+          ? {
+            finDuNumero: String(rep.display_phone_number ?? '').slice(-4),
+            nom: rep.verified_name,
+            genre: rep.platform_type,
+            verification: rep.code_verification_status,
+          }
+          : { refusDeMeta: String(rep?.error?.message ?? `HTTP ${r.status}`) };
+      } catch (e) {
+        rapport.leNumero = { erreur: String(e).slice(0, 200) };
+      }
+      /* ② LES REGLAGES D'APPEL. Si Meta ne connait pas ce champ, c'est que
+         l'API d'appels n'est pas ouverte pour ce numero — et c'est la
+         reponse, meme si elle arrive sous forme de refus. */
+      try {
+        const r = await fetch(
+          `https://graph.facebook.com/v20.0/${phone}/settings?include_fields=calling`,
+          { headers: { authorization: `Bearer ${tok}` }, signal: AbortSignal.timeout(DELAI_DE_META_MS) },
+        );
+        const rep = await r.json().catch(() => ({}));
+        rapport.lesAppels = r.ok
+          ? { reglages: rep?.calling ?? rep, aLire: 'status ENABLED = les appels sont ouverts' }
+          : {
+            refusDeMeta: String(rep?.error?.message ?? `HTTP ${r.status}`),
+            aLire: 'un refus ici veut presque toujours dire que l API d appels '
+              + 'n est pas ouverte pour ce numero, ou pas dans ce pays',
+          };
+      } catch (e) {
+        rapport.lesAppels = { erreur: String(e).slice(0, 200) };
+      }
+      rapport.etEnsuite = 'Si les appels sont ouverts, il reste a abonner le webhook '
+        + 'au champ « calls » et a porter l audio dans le navigateur. Si Meta refuse, '
+        + 'le chantier s arrete ici et « Les Appels » reste le carnet qu on remplit a la main.';
+      return new Response(JSON.stringify(rapport, null, 2), {
+        status: 200, headers: { 'content-type': 'application/json' },
+      });
+    }
+
+    const aVerifier = new URL(req.url).searchParams.get('verifie');
+    if (aVerifier) {
+      const secret = (Deno.env.get('WA_APP_SECRET') ?? '').trim();
+      if (!secret) {
+        return new Response(JSON.stringify({ verdict: 'WA_APP_SECRET n’est pas posé' }, null, 2),
+          { status: 200, headers: { 'content-type': 'application/json' } });
+      }
+      try {
+        const r = await fetch(
+          `https://graph.facebook.com/v20.0/${encodeURIComponent(aVerifier)}`
+          + `?fields=name,id&access_token=${encodeURIComponent(`${aVerifier}|${secret}`)}`,
+          { signal: AbortSignal.timeout(DELAI_DE_META_MS) },
+        );
+        const rep = await r.json().catch(() => ({}));
+        return new Response(JSON.stringify(
+          r.ok && rep?.id
+            ? {
+              verdict: 'LE SECRET EST BIEN CELUI DE CETTE APPLICATION',
+              application: rep.name,
+              identifiant: rep.id,
+              suite: 'Si les signatures échouent malgré cela, la cause est ailleurs : dites-le-moi.',
+            }
+            : {
+              verdict: 'LE SECRET N’APPARTIENT PAS À CETTE APPLICATION',
+              refusDeMeta: String(rep?.error?.message ?? `HTTP ${r.status}`),
+              suite: 'Reprenez l’App Secret dans App settings > Basic de CETTE app-là.',
+            },
+          null, 2), { status: 200, headers: { 'content-type': 'application/json' } });
+      } catch (e) {
+        return new Response(JSON.stringify({ verdict: 'Meta injoignable', detail: String(e) }, null, 2),
+          { status: 200, headers: { 'content-type': 'application/json' } });
+      }
+    }
+
+    return new Response(JSON.stringify({
+      fonction: 'whatsapp-webhook',
+      version: versionDite,
+      secrets: {
+        WA_VERIFY_TOKEN: lg('WA_VERIFY_TOKEN') || 'ABSENT',
+        WA_APP_SECRET: lg('WA_APP_SECRET') || 'ABSENT',
+        CLE_SERVICE: lg('CLE_SERVICE') || 'ABSENT',
+        SUPABASE_URL: lg('SUPABASE_URL') || 'ABSENT',
+        WA_TOKEN: lg('WA_TOKEN') || 'ABSENT — les pièces reçues ne seront pas gardées',
+        WA_PHONE_ID: lg('WA_PHONE_ID') || 'ABSENT',
+        WA_FLOW_CONGE: lg('WA_FLOW_CONGE') || 'ABSENT — le formulaire de congé ne partira pas',
+      },
+      /* Si vous lisez ceci dans un navigateur SANS être connecté, c'est que
+         « Verify JWT » est bien décoché. C'est la preuve qu'on cherchait. */
+      jwt: 'décoché, sinon vous ne liriez pas ceci',
+      /* LA TÂCHE DE FOND (9 octobre 2026) : jamais éprouvée dans ce dépôt
+         avant la réponse automatique. `true` : le webhook répond à Meta sans
+         attendre l'automate. `false` : il l'attend, 8 s au plus. */
+      tacheDeFond: tacheDeFond() !== null,
+      /* LA BOÎTE (15 décembre 2026, 0293) : ce qui attend encore d'être
+         entendu. `lue: false` avec « Could not find the table » : 0293 n'est
+         pas passée, la réception suit le chemin d'avant. `rangeesDeCote` :
+         des livraisons gardées après trop d'échecs, à relire à la main. */
+      boite: await etatDeLaBoite(
+        Deno.env.get('SUPABASE_URL') ?? '',
+        (Deno.env.get('CLE_SERVICE') ?? Deno.env.get('SUPABASE_SERVICE_ROLE_KEY') ?? '').trim(),
+      ),
+      automate: 'whatsapp-automate, confié des messages neufs ; il juge seul qui il sert (réglage automateWa)',
+      pourVerifierLeSecret: 'ajoutez ?verifie=<identifiant de votre app Meta> à cette adresse',
+      pourSavoirQuelNumero: 'ajoutez ?numero=1 à cette adresse',
+      pourVoirTousLesNumeros: 'ajoutez ?numeros=<identifiant du compte WhatsApp> à cette adresse',
+      pourSavoirSiLesAppelsSontOuverts: 'ajoutez ?appels=1 à cette adresse',
+    }, null, 2), { status: 200, headers: { 'content-type': 'application/json' } });
+  }
+
+  /* ── ① LA POIGNÉE DE MAIN — Meta vérifie que l'adresse nous appartient.
+     Elle n'arrive qu'une fois, au branchement, mais sans elle rien ne se
+     configure et l'on cherche pendant une heure. */
+  if (req.method === 'GET') {
+    const url = new URL(req.url);
+    const attendu = (Deno.env.get('WA_VERIFY_TOKEN') ?? '').trim();
+    const recu = (url.searchParams.get('hub.verify_token') ?? '').trim();
+    const defi = url.searchParams.get('hub.challenge') ?? '';
+    if (attendu && url.searchParams.get('hub.mode') === 'subscribe' && memeCle(recu, attendu) && defi) {
+      return new Response(defi, { status: 200, headers: { 'content-type': 'text/plain' } });
+    }
+    /* Les longueurs vont AU JOURNAL, plus dans la réponse (17 novembre 2026) :
+       0 = secret non posé. */
+    noteLeRefus('whatsapp-webhook', attendu, recu);
+    return new Response(JSON.stringify({ erreur: 'jeton refusé' }), { status: 403 });
+  }
+
+  if (req.method !== 'POST') return new Response('ok', { status: 200 });
+
+  /* ── ① bis LA REPRISE DU CRON — 15 décembre 2026 (0293).
+     Meta signe toujours ; le cron `reception-wa-rattrapage` ne signe pas, il
+     présente la clé de service, et seulement quand une livraison attend
+     depuis plus d'une minute. Il a sa réponse tout de suite (pg_net n'attend
+     que 15 s) : la reprise se fait en tâche de fond. */
+  if (!req.headers.get('x-hub-signature-256') && req.headers.get('authorization')) {
+    const cleDeService = (Deno.env.get('CLE_SERVICE') ?? Deno.env.get('SUPABASE_SERVICE_ROLE_KEY') ?? '').trim();
+    const cleRecue = (req.headers.get('authorization') ?? '').replace(/^Bearer\s+/i, '').trim();
+    if (!memeCle(cleRecue, cleDeService)) {
+      noteLeRefus('whatsapp-webhook', cleDeService, cleRecue);
+      return new Response(JSON.stringify({ erreur: 'réservé au cron' }), { status: 401 });
+    }
+    const urlDeLaBase = Deno.env.get('SUPABASE_URL') ?? '';
+    const enFondDeLaReprise = tacheDeFond();
+    if (!urlDeLaBase || !enFondDeLaReprise) {
+      dis('reprise · impossible ici', { url: !!urlDeLaBase, tacheDeFond: !!enFondDeLaReprise });
+      return new Response(JSON.stringify({ reprise: false, version: VERSION }), { status: 200, headers: { 'content-type': 'application/json' } });
+    }
+    enFondDeLaReprise(repriseDesLivraisons({
+      urlBase: urlDeLaBase,
+      service: cleDeService,
+      jetonMeta: (Deno.env.get('WA_TOKEN') ?? '').trim(),
+      phoneIdMeta: (Deno.env.get('WA_PHONE_ID') ?? '').trim(),
+      flowConge: (Deno.env.get('WA_FLOW_CONGE') ?? '').trim(),
+    }));
+    return new Response(JSON.stringify({ reprise: true, version: VERSION }), { status: 202, headers: { 'content-type': 'application/json' } });
+  }
+
+  /* ── ② LA SERRURE. Un refus répond « ok » quand même : une erreur ferait
+     retenter Meta pendant des heures et renseignerait un attaquant sur sa
+     cible. Même règle que `kkiapay-webhook`. */
+  /* LES OCTETS D'ABORD, le texte ensuite : l'empreinte se calcule sur ce qui
+     est arrivé, pas sur ce qu'on en a compris. */
+  const octets = new Uint8Array(await req.arrayBuffer());
+  const brut = new TextDecoder().decode(octets);
+  const secret = (Deno.env.get('WA_APP_SECRET') ?? '').trim();
+  const entete = req.headers.get('x-hub-signature-256') ?? '';
+  if (!secret) {
+    /* DEUX REFUS QUI SE RESSEMBLAIENT. « Signature refusée » ne disait pas
+       si le secret manquait ou si l'empreinte était fausse : deux causes,
+       deux remèdes, et un seul message pour les deux. */
+    console.error('whatsapp-webhook · REFUS · WA_APP_SECRET n’est pas posé');
+    return new Response('ok', { status: 200 });
+  }
+  const recue = entete.replace(/^sha256=/i, '').trim().toLowerCase();
+  /* DEUX CALCULS POUR SÉPARER DEUX CAUSES. Si l'empreinte des OCTETS tombe
+     juste et pas celle du TEXTE, c'était l'encodage — le défaut d'hier soir.
+     Si aucune des deux ne tombe, le secret n'est pas le bon, et aucun code
+     ne réparera cela : il faut le reprendre chez Meta. Sans cette distinction
+     on chercherait des jours dans le mauvais endroit. */
+  const parOctets = await empreinte(octets, secret);
+  const parTexte = await empreinte(new TextEncoder().encode(brut), secret);
+  const okOctets = memeEmpreinte(parOctets, recue);
+  const okTexte = memeEmpreinte(parTexte, recue);
+  if (!okOctets && !okTexte) {
+    console.error(
+      'whatsapp-webhook · REFUS · SIGNATURE INVALIDE PAR LES DEUX CALCULS. '
+      + 'Ce n’est donc pas un problème d’encodage : le WA_APP_SECRET posé ne '
+      + 'correspond pas à l’application qui envoie. Reprenez-le dans Meta, '
+      + `App settings > Basic > App Secret, de l’app qui porte le webhook. secretLg=${secret.length} corpsLg=${octets.length}`,
+    );
+    return new Response('ok', { status: 200 });
+  }
+  dis('signature acceptée', { par: okOctets ? 'octets' : 'texte', corpsLg: octets.length });
+
+  const service = (Deno.env.get('CLE_SERVICE') ?? Deno.env.get('SUPABASE_SERVICE_ROLE_KEY') ?? '').trim();
+  const urlBase = Deno.env.get('SUPABASE_URL') ?? '';
+  if (!service || !urlBase) {
+    console.error('whatsapp-webhook: CLE_SERVICE ou SUPABASE_URL manque');
+    return new Response('ok', { status: 200 });
+  }
+  const sb = createClient(urlBase, service);
+  /* Les tours confiés à l'automate quand la tâche de fond manque : on les
+     attend juste avant de répondre, 8 s au plus (voir ⑤ quinquies). */
+  const automateEnCours: Promise<void>[] = [];
+  /* Les clés Meta servent à aller chercher les pièces et à envoyer les deux
+     messages automatiques. Absentes, l'oreille entend quand même — elle ne
+     garde pas les pièces, et le dit au contrôle de santé. */
+  const jetonMeta = (Deno.env.get('WA_TOKEN') ?? '').trim();
+  const phoneIdMeta = (Deno.env.get('WA_PHONE_ID') ?? '').trim();
+  const flowConge = (Deno.env.get('WA_FLOW_CONGE') ?? '').trim();
+
+  let charge: Record<string, any> = {};
+  try { charge = JSON.parse(brut); } catch { return new Response('ok', { status: 200 }); }
+
+  /* ── ② ter LA LIVRAISON GARDÉE, PUIS L'ACCUSÉ À META — 15 décembre 2026.
+     Une écriture bornée, et Meta a sa réponse ; tout le reste se fait en
+     tâche de fond (voir l'en-tête). « injoignable » : 503 tout de suite, Meta
+     relivrera. Sans tâche de fond, ou sans boîte (0293 pas passée), le
+     chemin d'avant, ci-dessous. */
+  const enFondDeLAppel = tacheDeFond();
+  if (enFondDeLAppel) {
+    const arrivee = Date.now();
+    const issue = await gardeLaLivraison(urlBase, service, octets, brut, charge);
+    if (issue.etat === 'gardee') {
+      enFondDeLAppel(traiteEnFond({ urlBase, service, jetonMeta, phoneIdMeta, flowConge }, issue.livraison, charge, arrivee));
+      return new Response(JSON.stringify({ gardee: true, version: VERSION }), { status: 200, headers: { 'content-type': 'application/json' } });
+    }
+    if (issue.etat === 'deja' || issue.etat === 'en_file') {
+      return new Response(JSON.stringify({ gardee: true, etat: issue.etat, version: VERSION }), { status: 200, headers: { 'content-type': 'application/json' } });
+    }
+    if (issue.etat === 'injoignable') {
+      console.error('whatsapp-webhook · BASE INJOIGNABLE · livraison non gardée : 503, Meta la relivrera');
+      return new Response(JSON.stringify({ erreur: 'base injoignable, à relivrer' }), {
+        status: 503, headers: { 'content-type': 'application/json', 'retry-after': '30' },
+      });
+    }
+  }
+
+  const bilan = await entendsLaLivraison(charge, { sb, sbDuFond: sb, service, urlBase, jetonMeta, phoneIdMeta, flowConge, automateEnCours, boite: null });
+
   /* SANS TÂCHE DE FOND, l'automate s'attend ici, borné (8 s par appel) :
      un retard n'écrit jamais rien en double, une relivraison n'est jamais
      neuve. Avec elle, la liste est vide et Meta a sa réponse tout de suite. */
   if (automateEnCours.length > 0) await Promise.all(automateEnCours);
 
   return new Response(
-    JSON.stringify({
-      recus: entrants.length, accuses: accuses.length,
-      reactions: reactions.length, appels: appels.length,
-      pieces: pieces.size, version: VERSION,
-    }),
+    JSON.stringify({ ...bilan, version: VERSION }),
     { status: 200, headers: { 'content-type': 'application/json' } },
   );
 });

@@ -131,3 +131,9 @@ un modèle chez Meta, fais-le aussi ».
 - **Retour en arrière d'abord.** Si quelque chose casse après une mise en ligne,
   remettre en ligne la version précédente
   (`fonction <nom> --commit <sha précédent>`), puis seulement enquêter.
+- **Sauf `whatsapp-webhook` avant 2026-12-15-b** (la réception accuse d'abord,
+  0293). Une version plus vieille ne connaît pas la boîte `livraisons_wa` :
+  les livraisons en attente y resteraient. D'abord
+  `select cron.unschedule('reception-wa-rattrapage');`, puis attendre que le
+  contrôle de santé dise `boite.enAttente: 0`, et seulement alors revenir en
+  arrière. Un déploiement de ce webhook se vérifie aussi par `boite.lue: true`.
