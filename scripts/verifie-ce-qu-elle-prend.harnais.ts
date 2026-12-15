@@ -23,9 +23,18 @@
         idempotente (un crédit) ; l'avoir à identifiant stable (un double clic,
         un dépôt) ; la Cagnotte abondée une fois ; ni pièce ni chiffre
         d'affaires pour une carte ou un avoir.
+   V.   LA CONTRE-RELECTURE DU 15 DÉCEMBRE 2026, jouée sur des données : (1)
+        « KkiaPay, déjà reçu » et le TPE KkiaPay refusés pour les trois genres ;
+        (2) après un refus du serveur, le même identifiant, le même argent ;
+        (3) le reçu de l'échéance sur ce qu'on sait ; (4) un paquet soldé ne
+        propose rien, un paquet ne reçoit jamais plus que ce qu'il doit ; (5) ni
+        reçu ni pièce pour un crédit ; (6) la garde lit le contrat ; (7) le
+        montant tapé, des chiffres seulement ; (8) la phrase par genre ; (9) le
+        foyer visé, le compte crédité dit.
    IV.  LE CÂBLAGE, lu dans les fichiers : la vente (la date du jour, la caisse
-        du moyen, l'identifiant à l'ouverture, la garde L15 sur la pièce de la
-        formule, aucune pièce), les quatre entrées, la fenêtre de dépôt fermée.
+        du moyen, l'identifiant à l'ouverture, la garde L15 sur le contrat de la
+        formule et sa pièce, aucune pièce), les quatre entrées, la fenêtre de
+        dépôt fermée ; la contre-relecture dans la vente (IV.23 à IV.32).
 
    Montants et noms inventés. Sortie ASCII : la console de Windows. */
 import { readFileSync } from 'node:fs';
@@ -34,7 +43,11 @@ import {
   montantProposeDeLEcheance, montantProposeDeLaCagnotte, moyenRefuseParLeGenre, optionsMasqueesDuGenre, partielOffert, partsOffertes, phraseEncaissee,
   plafondDeLEcheance, PLAFOND_DE_LA_RPC_XOF, pourboireOffert, raisonDeLaTuileAbsente, relectureDuGenre, sousLaLigneDuGenre, sousTitreDuGenre, tuilesDuGenre,
   verrouDitDuGenre, type GenreDeLaVente,
+  chiffresSeuls, essaiQuiDiffere, foyerRefuse, gesteApresLeRefus, lisLeMontantTape, PAQUET_SOLDE, pieceAMontrer, RAISON_SANS_REFERENCE, recuDeLEcheance, recuOffert,
+  resteDuPaquetXof, versementsArrivesSurLaFormule,
 } from '../src/apps/trone/routes/vente/caisse/ce-qu-elle-prend-pur';
+import { familleDeLaVente, optionDuMoyenDeLaVente } from '../src/shared/le-paiement-pur';
+import { MOYEN_CARTE_KKIAPAY } from '../src/shared/choix-du-moyen-pur';
 import { carteDe, lisLAdresse, retourDit, type LecteursDeLAdresse } from '../src/apps/trone/routes/vente/caisse/adresse-de-la-caisse-pur';
 import { depotAEcrire, depotDeLAvoir, soldeApresLeDepot } from '../src/shared/avoir-a-verser-pur';
 import { VERS } from '../src/shared/prochaine-action-pur';
@@ -78,7 +91,8 @@ const PAS_V5: GenreDeLaVente[] = ['panier', 'reste-facture'];
 console.log('I. La regle des genres');
 dit('I.1 les genres de V5 et les credits', [[true, true, true, false, false], [false, true, true, false, false]],
   [[...V5, ...PAS_V5].map(estUnGenreDeV5), [...V5, ...PAS_V5].map(estUnCredit)]);
-dit('I.2 les tuiles d une echeance : sans Avoir, meme avec un solde', ['especes', 'mobile', 'carte', 'cheque', 'autre'],
+/* Contre-relecture du 15 décembre 2026, constat 1 : Mobile money et Carte n'ont plus rien à offrir à ces genres. */
+dit('I.2 les tuiles d une echeance : sans Avoir (meme avec un solde), sans Mobile money ni Carte', ['especes', 'cheque', 'autre'],
   tuilesDuGenre('echeance', { avoirXof: 40000, enDevise: false }).map((t) => t.id));
 dit('I.3 les tuiles d une carte et d un avoir a verser : sans Avoir', [false, false],
   [tuilesDuGenre('carte', { avoirXof: 1, enDevise: false }).some((t) => t.id === 'avoir'), tuilesDuGenre('verser-avoir', { avoirXof: 1, enDevise: false }).some((t) => t.id === 'avoir')]);
@@ -89,23 +103,24 @@ dit('I.6 la raison de la tuile Avoir absente, par genre ; aucune pour le panier'
   [...V5.map((g) => /avoir/i.test(raisonDeLaTuileAbsente(g, 'avoir') ?? '')), raisonDeLaTuileAbsente('panier', 'avoir')]);
 {
   const m = optionsMasqueesDuGenre('echeance');
-  dit('I.7 pour une echeance, MASQUES : MoMoPay note, Payer par MTN, KkiaPay, le QR, FedaPay, Tap & Go, le lien Regler, le terminal',
-    ['fedapay', 'kkiapay', 'lien-regler', 'momopay', 'mtn', 'qrKkiapay', 'tapgo', 'terminal'], [...m.keys()].sort());
+  dit('I.7 pour une echeance, MASQUES : MoMoPay note, KkiaPay deja recu, le TPE KkiaPay, Payer par MTN, KkiaPay, le QR, FedaPay, Tap & Go, le lien Regler, le terminal',
+    ['fedapay', 'kkiapay', 'kkiapayRecu', 'lien-regler', 'momopay', 'mtn', 'qrKkiapay', 'tapgo', 'terminal', 'tpeKkiapay'], [...m.keys()].sort());
   dit('I.8 « Elle l a deja envoye » dit sa raison : la reference se note sur une piece', true, /se note sur une pièce/.test(m.get('momopay') ?? ''));
-  dit('I.9 le TPE KkiaPay, KkiaPay deja recu, les especes, le cheque, Autres ne sont pas masques', [false, false, false, false, false],
-    ['tpeKkiapay', 'kkiapayRecu', 'especes', 'cheque', 'autre'].map((o) => m.has(o as never)));
-  dit('I.10 la carte et l avoir masquent les memes options ; le panier et le reste n en masquent aucune', [8, 8, 0, 0],
+  dit('I.9 les especes, le cheque, Autres ne sont pas masques', [false, false, false],
+    ['especes', 'cheque', 'autre'].map((o) => m.has(o as never)));
+  dit('I.10 la carte et l avoir masquent les memes options ; le panier et le reste n en masquent aucune', [10, 10, 0, 0],
     [optionsMasqueesDuGenre('carte').size, optionsMasqueesDuGenre('verser-avoir').size, optionsMasqueesDuGenre('panier').size, optionsMasqueesDuGenre('reste-facture').size]);
 }
 dit('I.11 un moyen MTN note venu de son habitude est refuse pour une echeance, pas pour le reste d une facture', [true, undefined, undefined],
   [/pièce/.test(moyenRefuseParLeGenre('echeance', 'momopay') ?? ''), moyenRefuseParLeGenre('reste-facture', 'momopay'), moyenRefuseParLeGenre('echeance', 'especes')]);
-dit('I.12 le terminal est refuse pour une carte, avec le TPE KkiaPay en secours', true, /TPE KkiaPay/.test(moyenRefuseParLeGenre('carte', 'terminal') ?? ''));
+dit('I.12 le terminal est refuse pour une carte ; sa raison ne renvoie plus au TPE KkiaPay', [true, false],
+  [/pièce/.test(moyenRefuseParLeGenre('carte', 'terminal') ?? ''), /TPE KkiaPay/.test(moyenRefuseParLeGenre('carte', 'terminal') ?? '')]);
 {
   const ligne = { pourquoi: 'MTN ne repond pas', options: [{ id: 'mtn' }, { id: 'momopay' }, { id: 'kkiapay' }, { id: 'kkiapayRecu' }] };
   const f = ligneDuChoixDuGenre('echeance', 'mobile', ligne);
-  dit('I.13 la ligne Mobile money d une echeance : KkiaPay deja recu seul, la raison du MTN note en tete', [['kkiapayRecu'], true],
-    [f?.options.map((o) => o.id), /Elle l’a déjà envoyé/.test(f?.pourquoi ?? '')]);
-  dit('I.14 la ligne Carte d un avoir : le TPE KkiaPay reste, le terminal part, le pourquoi d avant reste', [['tpeKkiapay'], 'pourquoi'],
+  dit('I.13 la ligne Mobile money d une echeance : plus rien (KkiaPay deja recu masque aussi), la raison en tete', [[], true],
+    [f?.options.map((o) => o.id), /se note sur une pièce/.test(f?.pourquoi ?? '')]);
+  dit('I.14 la ligne Carte d un avoir : ni le TPE KkiaPay ni le terminal, le pourquoi d avant reste', [[], 'pourquoi'],
     (() => { const g = ligneDuChoixDuGenre('verser-avoir', 'carte', { pourquoi: 'pourquoi', options: [{ id: 'tpeKkiapay' }, { id: 'terminal' }] }); return [g?.options.map((o) => o.id), g?.pourquoi]; })());
   dit('I.15 pour le reste d une facture, la ligne ne change pas', ligne, ligneDuChoixDuGenre('reste-facture', 'mobile', ligne));
   dit('I.16 sans ligne, rien', null, ligneDuChoixDuGenre('carte', 'mobile', null));
@@ -209,6 +224,11 @@ console.log('II. L adresse');
     [carteDe({ carte: { pour: ' Sa proche ', de: 'Sa tante', telephone: '0197000000', remise: 'imprimee', mot: 'Joyeux' } }), carteDe({ carte: { remise: 'x', pour: 12 } }), carteDe({ retour: '/x' })]);
   dit('II.17 les adresses VERS', ['/caisse?formule=sub-1', '/caisse?carte=k-1', '/caisse?carte=neuve&client=c2', '/caisse?avoir=c1&cagnotte=cg-1', '/caisse?avoir=c2'],
     [VERS.encaisserLEcheance('sub-1'), VERS.encaisserLaCarte('k-1'), VERS.encaisserLaCarte('neuve', 'c2'), VERS.verserUnAvoir('c1', 'cg-1'), VERS.verserUnAvoir('c2')]);
+  /* Contre-relecture du 15 décembre 2026, constat 9 : le foyer visé par Comptes voyage avec l'adresse. */
+  dit('II.18 [constat 9] l adresse du foyer : ?avoir=&foyer= ; la cliente du foyer passe, avec son foyer', ['/caisse?avoir=c1&foyer=fam-1', { geste: 'verser-avoir', clientId: 'c1', foyerId: 'fam-1' }, { geste: 'verser-avoir', clientId: 'c1', cagnotteId: 'cg-1', foyerId: 'fam-1' }],
+    [VERS.verserUnAvoir('c1', undefined, 'fam-1'), g({ avoir: 'c1', foyer: 'fam-1' }), g({ avoir: 'c1', cagnotte: 'cg-1', foyer: 'fam-1' })]);
+  dit('II.19 [constat 9] une cliente qui n est pas de ce foyer (un autre foyer, aucun foyer) : refusee, l avoir irait ailleurs', [true, true],
+    [/pas de ce foyer/.test(String((g({ avoir: 'c1', foyer: 'fam-2' }) as unknown[])[1])), /pas de ce foyer/.test(String((g({ avoir: 'c2', foyer: 'fam-1' }) as unknown[])[1]))]);
 }
 
 /* ══════════ III. LES ÉCRIVAINS, SUR DES DONNÉES ══════════ */
@@ -270,6 +290,105 @@ const AUJ = '2026-12-14';
   dit('III.15 ni piece ni chiffre d affaires pour l avoir : aucune facture', 0, invoicesStore.get().length);
 }
 
+/* ══════════ V. LA CONTRE-RELECTURE DU 15 DÉCEMBRE 2026, JOUÉE ══════════ */
+console.log('V. La contre-relecture du 15 decembre');
+{
+  /* Constat 1 : « KkiaPay, déjà reçu » et le TPE KkiaPay, masqués pour les trois genres. */
+  const METHODES = ['Espèces', 'KkiaPay', 'MTN MoMo', 'Chèque', 'Wave'];
+  const kkia = optionDuMoyenDeLaVente('KkiaPay');
+  const tpe = optionDuMoyenDeLaVente(MOYEN_CARTE_KKIAPAY);
+  dit('V.1 [constat 1] le moyen « KkiaPay » (deja recu) et le TPE KkiaPay se lisent comme leurs options', ['kkiapayRecu', 'tpeKkiapay', 'kkiapay'],
+    [kkia, tpe, familleDeLaVente('KkiaPay', kkia, METHODES)]);
+  dit('V.2 [constat 1] venus d une habitude ou d une capture, ils sont REFUSES pour l echeance, la carte, l avoir ; le panier et le reste les gardent',
+    [[true, true, true], [true, true, true], [undefined, undefined, undefined, undefined]],
+    [V5.map((g) => /se note sur une pièce/.test(moyenRefuseParLeGenre(g, kkia) ?? '')), V5.map((g) => /se note sur une pièce/.test(moyenRefuseParLeGenre(g, tpe) ?? '')),
+      [moyenRefuseParLeGenre('panier', kkia), moyenRefuseParLeGenre('panier', tpe), moyenRefuseParLeGenre('reste-facture', kkia), moyenRefuseParLeGenre('reste-facture', tpe)]]);
+  dit('V.3 [constat 1] les especes, le cheque, Wave (Autres) restent pour les trois genres', [[undefined, undefined, undefined], [undefined, undefined, undefined], [undefined, undefined, undefined]],
+    ['Espèces', 'Chèque', 'Wave'].map((x) => V5.map((g) => moyenRefuseParLeGenre(g, optionDuMoyenDeLaVente(x)))));
+  dit('V.4 [constat 1] la raison ne recommande plus KkiaPay, et dit ce qui reste', [[false, false, false], [true, true, true]],
+    [V5.map((g) => /prenez « KkiaPay/.test(RAISON_SANS_REFERENCE(g))), V5.map((g) => /espèces, par chèque/.test(RAISON_SANS_REFERENCE(g)))]);
+  dit('V.5 [constat 1] la raison des tuiles absentes se lit (Mobile money, Carte) ; aucune pour le panier', [true, true, undefined],
+    [/KkiaPay/.test(raisonDeLaTuileAbsente('carte', 'mobile') ?? ''), /KkiaPay/.test(raisonDeLaTuileAbsente('verser-avoir', 'carte') ?? ''), raisonDeLaTuileAbsente('panier', 'mobile')]);
+}
+{
+  /* Constat 2 : après un refus du serveur, l'identifiant reste ; le second essai porte le même argent. */
+  dit('V.6 [constat 2] un refus du serveur offre « Reessayer » (le meme identifiant) ; un versement arrive d ailleurs, « Rouvrir la vente »', ['reessayer', 'rouvrir'],
+    [gesteApresLeRefus({ refusDuServeur: true }), gesteApresLeRefus({ refusDuServeur: false })]);
+  const premier = { montantXof: 25000, moyen: 'Espèces' };
+  dit('V.7 [constat 2] le second essai : le meme montant et le meme moyen passent ; un autre montant ou un autre moyen ferment le bouton ; sans refus, rien',
+    [undefined, true, true, undefined],
+    [essaiQuiDiffere(premier, { montantXof: 25000, moyen: 'Espèces' }), /autre montant/.test(essaiQuiDiffere(premier, { montantXof: 30000, moyen: 'Espèces' }) ?? ''),
+      /même moyen/.test(essaiQuiDiffere(premier, { montantXof: 25000, moyen: 'Chèque' }) ?? ''), essaiQuiDiffere(null, { montantXof: 1, moyen: 'x' })]);
+  /* Joué sur la file : un second essai sous le même identifiant ne se garde qu'une fois (l'image du serveur idempotent). */
+  const v = { id: 'pay-reessai-1', date: '2026-12-15', montantXof: 25000, moyen: 'Espèces', cashbox: 'Espèces', note: 'Abonnement', source: 'comptoir' as const };
+  const avant = versementsEnAttente().length;
+  gardeUnVersement('sub-r', v); gardeUnVersement('sub-r', v);
+  dit('V.8 [constat 2] deux essais sous le meme identifiant : un seul versement', 1, versementsEnAttente().length - avant);
+}
+{
+  /* Constat 3 : le reçu de l'échéance, sur la pièce du poste pas encore synchronisée. */
+  const pay = [{ id: 'pay-ancien', amountXof: 50000 }];
+  dit('V.9 [constat 3] la piece locale sans ce versement : deja recu 50 000 (pas 0), pas soldee (100 000 sur 150 000)', { dejaAvantXof: 50000, soldee: false },
+    recuDeLEcheance({ payments: pay, idDuGeste: 'pay-neuf', montantXof: 50000, totalXof: 150000 }));
+  dit('V.10 [constat 3] la piece deja synchronisee (ce versement dedans) : il ne compte pas deux fois ; le dernier tiers la solde', [{ dejaAvantXof: 50000, soldee: false }, { dejaAvantXof: 100000, soldee: true }],
+    [recuDeLEcheance({ payments: [...pay, { id: 'pay-neuf', amountXof: 50000 }], idDuGeste: 'pay-neuf', montantXof: 50000, totalXof: 150000 }),
+      recuDeLEcheance({ payments: [...pay, { id: 'pay-2', amountXof: 50000 }], idDuGeste: 'pay-3', montantXof: 50000, totalXof: 150000 })]);
+}
+{
+  /* Constat 4 : un paquet soldé ne propose rien ; un paquet ne reçoit jamais plus que ce qu'il doit. */
+  const solde = ARGENT({ resteXof: 0 });
+  dit('V.11 [constat 4] un paquet solde : 0 propose (plus son prix entier) ; le plafond 0, meme pour la direction, et la phrase le dit',
+    [0, 0, 0, PAQUET_SOLDE],
+    [montantProposeDeLEcheance(solde, 190000, 'pack'), plafondDeLEcheance({ proposeXof: 0, estDirection: false, mode: 'pack', resteXof: resteDuPaquetXof(solde) }).maxXof,
+      plafondDeLEcheance({ proposeXof: 0, estDirection: true, mode: 'pack', resteXof: 0 }).maxXof, plafondDeLEcheance({ proposeXof: 0, estDirection: true, mode: 'pack', resteXof: 0 }).auDela]);
+  dit('V.12 [constat 4] un paquet qui doit 20 000 : la prochaine de 30 000 est ramenee a 20 000 ; la direction ne depasse pas 20 000',
+    [20000, 20000, 20000],
+    [montantProposeDeLEcheance(ARGENT({ resteXof: 20000, prochaine: { montantXof: 30000, dueIso: '2027-01-02' } }), 190000, 'pack'),
+      plafondDeLEcheance({ proposeXof: 20000, estDirection: false, mode: 'pack', resteXof: 20000 }).maxXof, plafondDeLEcheance({ proposeXof: 20000, estDirection: true, mode: 'pack', resteXof: 20000 }).maxXof]);
+  dit('V.13 [constat 4] un paquet retenu (rien de du, une ouverture a regler) garde ce qui l ouvre', [45000, 45000],
+    [resteDuPaquetXof(ARGENT({ resteXof: 0, pourOuvrir: { montantXof: 45000 } })), montantProposeDeLEcheance(ARGENT({ resteXof: 0, pourOuvrir: { montantXof: 45000 } }), 190000, 'pack')]);
+  dit('V.14 [constat 4] une Chaque Lune n est pas touchee : son prix, et la direction jusqu au plafond de la RPC', [37500, PLAFOND_DE_LA_RPC_XOF],
+    [montantProposeDeLEcheance(ARGENT({ resteXof: 0 }), 37500, 'cycle'), plafondDeLEcheance({ proposeXof: 37500, estDirection: true, mode: 'cycle', resteXof: 0 }).maxXof]);
+}
+{
+  /* Constat 5 : ni reçu ni pièce pour une carte ou un avoir. */
+  dit('V.15 [constat 5] le recu se propose pour l echeance (sa piece), pas pour une carte ni un avoir ; « Voir la piece » seulement avec une piece',
+    [[true, false, false, true, true], [false, false, true]],
+    [[...V5, ...PAS_V5].map(recuOffert), [pieceAMontrer(''), pieceAMontrer(undefined), pieceAMontrer('p-1')]]);
+}
+{
+  /* Constat 6 : la garde lit le contrat ET sa pièce ; une pièce neuve ne la trompe plus. */
+  const connus = new Set(['pay-1', 'pay-2']);
+  dit('V.16 [constat 6] un versement pose ailleurs sur le CONTRAT (sa piece neuve pas connue du poste) ferme le bouton', { ids: ['pay-autre'], montantXof: 25000 },
+    versementsArrivesSurLaFormule({ connus, idDuGeste: 'pay-moi', contrat: [{ id: 'pay-1', amountXof: 25000 }, { id: 'pay-2', amountXof: 25000 }, { id: 'pay-autre', amountXof: 25000 }], piece: [] }));
+  dit('V.17 [constat 6] le meme versement sur le contrat et sa piece compte une fois ; le versement de cette vente (un second essai) ne compte pas', [{ ids: ['pay-autre'], montantXof: 25000 }, { ids: [], montantXof: 0 }],
+    [versementsArrivesSurLaFormule({ connus, idDuGeste: 'pay-moi', contrat: [{ id: 'pay-autre', amountXof: 25000 }], piece: [{ id: 'pay-autre', amountXof: 25000 }] }),
+      versementsArrivesSurLaFormule({ connus, idDuGeste: 'pay-moi', contrat: [{ id: 'pay-1', amountXof: 25000 }, { id: 'pay-moi', amountXof: 25000 }], piece: [{ id: 'pay-moi', amountXof: 25000 }] })]);
+}
+{
+  /* Constat 7 : le montant tapé. */
+  dit('V.18 [constat 7] « 1e5 », « 25.000 », « -5 » ne valent rien (invalides) au lieu de 15 F, 25 F, 5 F ; « 10 000 » vaut 10 000',
+    [{ xof: 0, ramene: false, invalide: true }, { xof: 0, ramene: false, invalide: true }, { xof: 0, ramene: false, invalide: true }, { xof: 10000, ramene: false, invalide: false }],
+    [lisLeMontantTape('1e5', 5000000), lisLeMontantTape('25.000', 5000000), lisLeMontantTape('-5', 5000000), lisLeMontantTape('10 000', 5000000)]);
+  dit('V.19 [constat 7] au-dessus du plafond : ramene ET dit ; le champ ne garde que des chiffres', [{ xof: 25000, ramene: true, invalide: false }, '15', '25000'],
+    [lisLeMontantTape('30000', 25000), chiffresSeuls('1e5'), chiffresSeuls('25 000')]);
+}
+{
+  /* Constat 8 : la phrase, par genre. */
+  dit('V.20 [constat 8] la raison d une carte ou d un avoir ne renvoie plus « depuis son rendez-vous » ; chacune parle de son genre', [[false, false, false], [true, true, true]],
+    [V5.map((g) => /rendez-vous/.test(RAISON_SANS_REFERENCE(g))), [/l’échéance/.test(RAISON_SANS_REFERENCE('echeance')), /la carte/.test(RAISON_SANS_REFERENCE('carte')), /l’avoir/.test(RAISON_SANS_REFERENCE('verser-avoir'))]]);
+}
+{
+  /* Constat 9 : le porteur doit être le foyer visé ; le compte crédité se lit. */
+  dit('V.21 [constat 9] le foyer vise : le compte famille de ce foyer passe ; son compte a elle (le foyer pas sur le poste), un autre foyer : refuses ; sans foyer vise, rien',
+    [undefined, true, true, undefined],
+    [foyerRefuse('fam-1', { type: 'family', id: 'fam-1' }), /autre compte/.test(foyerRefuse('fam-1', { type: 'client', id: 'c1' }) ?? ''),
+      /autre compte/.test(foyerRefuse('fam-1', { type: 'family', id: 'fam-2' }) ?? ''), foyerRefuse(undefined, { type: 'client', id: 'c1' })]);
+  dit('V.22 [constat 9] sous la ligne, le compte credite se lit : le compte famille nomme, ou le sien', [true, true],
+    [/Le compte crédité : Famille A\. \(compte famille\)/.test(sousLaLigneDuGenre('verser-avoir', { soldeAvantXof: 0, montantXof: 1, compte: 'Famille A.' }, fmt, jour)),
+      /Le compte crédité : le sien/.test(sousLaLigneDuGenre('verser-avoir', { soldeAvantXof: 0, montantXof: 1 }, fmt, jour))]);
+}
+
 /* ══════════ IV. LE CÂBLAGE ══════════ */
 console.log('IV. Le cablage');
 const CAISSE = sansCommentaires(lis('src/apps/trone/routes/vente/Caisse.tsx'));
@@ -282,8 +401,9 @@ dit('IV.3 l echeance : verseSurLAbonnement, l identifiant reserve a l ouverture,
   [brancheV5.includes('await verseSurLAbonnement(genreV5.subId, versement)'), CAISSE.includes('setIdDuGeste(`pay-${uid()}`);'),
     brancheV5.includes('id: idDuGeste, date: dateVente, montantXof: montantV5, moyen: pay,'), brancheV5.includes('cashbox: caisseV5,\n          note: `Abonnement'),
     brancheV5.includes("source: 'comptoir',") && brancheV5.includes('encaissePar: quiEcrit')]);
-dit('IV.4 l echeance : la garde L15 relit la piece de la formule au serveur ; un versement arrive ferme ; le recu ne part qu avec le pieceId de la RPC', [true, true, true],
-  [brancheV5.includes('await relisLaPieceSeule<Invoice>(veilleDeLaFormule.pieceId)'), brancheV5.includes('sont arrivés sur la pièce de la formule pendant la vente : rien n’a été écrit'),
+dit('IV.4 l echeance : la garde L15 relit le contrat ET sa piece au serveur ; un versement arrive ferme ; le recu ne part qu avec le pieceId de la RPC', [true, true, true, true],
+  [brancheV5.includes('const contratLu = await relisLeContrat(genreV5.subId);'), brancheV5.includes('? await relisLaPieceSeule<Invoice>(veilleDeLaFormule.pieceId) : null;'),
+    brancheV5.includes('sont arrivés sur la formule pendant la vente : rien n’a été écrit'),
     brancheV5.includes('if (r.pieceId && !r.enAttente && !r.deja && envoyerRecu')]);
 dit('IV.5 « Encaisse » dit enAttente et deja', true, brancheV5.includes('issue: { enAttente: r.enAttente, deja: r.deja }'));
 dit('IV.6 la carte : encaisseLaCarte ou vendsUneCarte, une carte deja reglee refuse, la caisse du moyen', [true, true, true, true],
@@ -311,11 +431,11 @@ dit('IV.13 le ticket verrouille a une ligne : montant propose, plafond dit, ni c
   [CAISSE.includes('data-caisse="ce-qu-elle-prend" data-genre={genre}'), CAISSE.includes('data-caisse="plafond-de-l-echeance" data-max={plafondV5.maxXof}'),
     CAISSE.includes('const ticketVerrouille = !!resteDePiece || !!genreV5;') && CAISSE.includes('{!ticketVerrouille && (\n          <div className="trv-pos-offre">'),
     CAISSE.includes('if (verrou || resteDePiece || genreV5) return;')]);
-dit('IV.14 le plafond de l echeance dans la vente : plafondDeLEcheance(estDirection), le montant dans les bornes', true,
-  CAISSE.includes('plafondDeLEcheance({ proposeXof: formuleV5.proposeXof, estDirection, mode: formuleV5.mode })') && CAISSE.includes('montantDansLesBornes(montantV5Str, plafondV5?.maxXof ?? PLAFOND_DE_LA_RPC_XOF)'));
+dit('IV.14 le plafond de l echeance dans la vente : plafondDeLEcheance(estDirection, le reste du paquet), le montant tape lu dans les bornes', true,
+  CAISSE.includes('plafondDeLEcheance({ proposeXof: formuleV5.proposeXof, estDirection, mode: formuleV5.mode, resteXof: formuleV5.resteDuPaquetXof })') && CAISSE.includes('lisLeMontantTape(montantV5Str, plafondV5?.maxXof ?? PLAFOND_DE_LA_RPC_XOF)'));
 dit('IV.15 l adresse : les trois lecteurs et les trois gestes', [true, true],
   [CAISSE.includes('formule: (id) => subs.find((s) => s.id === id),') && CAISSE.includes('carte: (id) => cartes.find((c) => c.id === id),') && CAISSE.includes('cagnotte: (id) => cagnottes.find((c) => c.id === id),'),
-    CAISSE.includes("else if (d.geste === 'echeance') ouvreLEcheance(d.subId, d.clientId);") && CAISSE.includes("else if (d.geste === 'verser-avoir') ouvreLAvoir(d.clientId, d.cagnotteId);")]);
+    CAISSE.includes("else if (d.geste === 'echeance') ouvreLEcheance(d.subId, d.clientId);") && CAISSE.includes("else if (d.geste === 'verser-avoir') ouvreLAvoir(d.clientId, d.cagnotteId, d.foyerId);")]);
 void branche;
 /* Les entrées. */
 const ABO = sansCommentaires(lis('src/apps/trone/routes/equipe/Abonnements.tsx'));
@@ -331,11 +451,40 @@ dit('IV.19 CartesCadeaux : « Encaisser » et « Vendre une carte » ouvrent la 
   [CC.includes("navigate(VERS.encaisserLaCarte(c.id), { state: { retour: '/cartes-cadeaux' } })"), CC.includes("navigate(VERS.encaisserLaCarte('neuve'), { state: { retour: '/cartes-cadeaux', carte: aVendre } })"),
     CC.includes('encaisseLaCarte('), CC.includes('vendsUneCarte('), CC.includes('Caisse qui reçoit')]);
 dit('IV.20 Comptes : « Verser un avoir » et « Verser sur la Cagnotte » ouvrent la vente, retour aux comptes ; la fenetre de depot est fermee au depot neuf', [true, true, true, true, true],
-  [COMPTES.includes("navigate(VERS.verserUnAvoir(cliente, cagnotteId), { state: { retour: '/comptes' } });"), COMPTES.includes('verseALaCaisse({ type: \'family\', id: f.id }, sienne.id)'),
+  [COMPTES.includes("navigate(VERS.verserUnAvoir(cliente, cagnotteId, holder.type === 'family' ? holder.id : undefined), { state: { retour: '/comptes' } });"), COMPTES.includes('verseALaCaisse({ type: \'family\', id: f.id }, sienne.id)'),
     COMPTES.includes("if (kind === 'depot') verseALaCaisse(ledgerHolder); else setDeposit({ holder: ledgerHolder, kind });"), COMPTES.includes("if (kind === 'depot' && !edite) {"),
     COMPTES.includes('data-comptes="pour-qui"')]);
 dit('IV.21 Comptes : le remboursement et la correction restent dans la fenetre', true, COMPTES.includes("kind === 'remboursement' ? 'remboursement' : 'depot', edite: m }") && COMPTES.includes('Rembourser un avoir.'));
 dit('IV.22 les adresses VERS portent les trois genres', true, lis('src/shared/prochaine-action-pur.ts').includes('encaisserLEcheance: (subId: string) => `/caisse${q({ formule: subId })}`,'));
+
+/* La contre-relecture du 15 décembre 2026, dans la vente. */
+dit('IV.23 [constat 1] checkout refuse KkiaPay pour ces genres, meme si la ligne l oubliait', true,
+  brancheV5.includes("if (!pay || famPay === 'momo' || famPay === 'kkiapay' || !idDuGeste) return;"));
+dit('IV.24 [constat 1] la raison des tuiles absentes se lit dans la vente', true, CAISSE.includes('data-caisse="sans-mobile-ni-carte"') && CAISSE.includes("raisonDeLaTuileAbsente(genre, 'mobile')"));
+dit('IV.25 [constat 2] un refus du serveur garde l identifiant : « Reessayer » ne tire rien de neuf, le premier essai est tenu', [true, true, true, true],
+  [brancheV5.includes('setRefusDuServeur(true);') && brancheV5.includes('setPremierEssaiV5((p) => p ?? { montantXof: montantV5, moyen: pay });'),
+    CAISSE.includes("{gesteApresLeRefus({ refusDuServeur }) === 'reessayer' ? ("),
+    CAISSE.includes('onClick={() => { setAvisV5(null); setRefusDuServeur(false); }}>Réessayer</button>'),
+    CAISSE.includes('?? essaiQuiDiffere(premierEssaiV5, { montantXof: montantV5, moyen: pay })')]);
+dit('IV.26 [constat 3] le recu de l echeance : le deja recu d avant ce versement, la piece soldee par lui', [true, true, true],
+  [brancheV5.includes('const recu = recuDeLEcheance({ payments: invoiceReglements(piece), idDuGeste, montantXof: montantV5, totalXof: invoiceTotal(piece) });'),
+    brancheV5.includes("deposit: recu.dejaAvantXof > 0 ?"), brancheV5.includes("status: recu.soldee ? 'payée' : 'envoyée',")]);
+dit('IV.27 [constat 4] la vente propose selon le mode ; Abonnements cache « Regler » d un paquet solde', [true, true, true],
+  [CAISSE.includes("montantProposeDeLEcheance(releve?.argent, prixVenduXof(sub, plan, sub.cycle ?? 'mensuel'), releve?.mode ?? 'cycle')"),
+    CAISSE.includes('proposeXof: montantProposeDeLEcheance(releve?.argent, prix, mode)'),
+    ABO.includes("if (!r || r.mode !== 'pack') return true;\n    return resteDuPaquetXof(r.argent) > 0;") && ABO.includes('{doitEncore(m) && <button className="tre-link-btn" onClick={() => openPay(m)}>Régler</button>}')]);
+dit('IV.28 [constat 5] ni recu ni « Voir la piece » sans piece', [true, true],
+  [CAISSE.includes('{posClient?.phone && !ticketVide && recuOffert(genre) && ('), (CAISSE.match(/\{pieceAMontrer\(reussite\.invoiceId\) && <Button/g) ?? []).length === 2]);
+dit('IV.29 [constat 6] la veille connait les versements du contrat a l ouverture', true,
+  CAISSE.includes('connus: new Set([...(sub.payments ?? []).map((v) => v.id), ...(piece ? invoiceReglements(piece).map((v) => v.id) : [])]),'));
+dit('IV.30 [constat 7] le champ du montant : du texte, des chiffres seulement, le ramene dit', [true, true, false],
+  [CAISSE.includes('onChange={(e) => setMontantV5Str(chiffresSeuls(e.target.value))}'), CAISSE.includes('data-caisse="montant-ramene"'), CAISSE.includes('id="caisse-montant-du-genre" className="mnd-input" type="number"')]);
+dit('IV.31 [constat 9] le foyer lu a l adresse, tenu par la vente, verifie avant d ecrire ; le compte credite dit', [true, true, true, true],
+  [CAISSE.includes("foyer: foyerDemande }, {") && CAISSE.includes('ouvreLAvoir(d.clientId, d.cagnotteId, d.foyerId)'),
+    brancheV5.includes('const refusDuFoyer = foyerRefuse(genreV5.foyerId, posAccount);\n      if (refusDuFoyer) { setAvisV5(refusDuFoyer); return; }'),
+    CAISSE.includes("?? (genreV5.genre === 'verser-avoir' ? foyerRefuse(genreV5.foyerId, posAccount) : undefined))"),
+    CAISSE.includes('compte: compteCrediteV5,')]);
+dit('IV.32 [constat 10] Abonnements n importe plus useInvoices ni InvoicePayment', [false, false], [/\buseInvoices\b/.test(ABO), /\bInvoicePayment\b/.test(ABO)]);
 
 console.log(ko === 0 ? `\nCe qu elle prend tient : ${n} controles, les trois genres gardent leur ecrivain, aucune piece ne nait.` : `\n${ko} ECHEC(S) sur ${n}.`);
 process.exit(ko === 0 ? 0 : 1);

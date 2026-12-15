@@ -68,8 +68,9 @@ const BRANCHEMENTS = [
   ['W1 la Caisse tient la garde : la règle pure, et la relecture au serveur', (l) => {
     const c = sansCommentaires(l(CAISSE));
     return /import \{ ceQueVoitLaGarde, ditLaVente, ditLeDoubleReglement, jugeLaVente, laVenteEstFermee, lesVersementsVus, LIBRE, type VerdictDeLaVente \} from '..\/..\/..\/..\/shared\/deja-reglee-pur';/.test(c)
-      /* `relisLaPieceSeule` (Portes, V4, 10 décembre 2026) : la pièce d'une facture sans rendez-vous, relue seule. */
-      && /import \{ relisLaPieceSeule, relisLaVente \} from '..\/..\/..\/..\/shared\/deja-reglee';/.test(c);
+      /* `relisLaPieceSeule` (Portes, V4, 10 décembre 2026) : la pièce d'une facture sans rendez-vous, relue seule.
+         `relisLeContrat` (V5, contre-relecture du 15 décembre 2026, constat 6) : le contrat d'une formule, relu. */
+      && /import \{ relisLaPieceSeule, relisLaVente, relisLeContrat \} from '..\/..\/..\/..\/shared\/deja-reglee';/.test(c);
   }],
   ['W2 à l ouverture de la vente d un rendez-vous, elle retient les versements vus', (l) => {
     const c = sansCommentaires(l(CAISSE));

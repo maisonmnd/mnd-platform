@@ -47,7 +47,8 @@ const BRANCHEMENTS = [
     const c = sansCommentaires(l(CAISSE));
     return /const \[adresse, setAdresse\] = useSearchParams\(\);/.test(c)
       /* V5 (14 décembre 2026) : la formule, la carte, l'avoir et la Cagnotte s'ajoutent à l'adresse. */
-      && /const d = lisLAdresse\(\{ rdv: rdvDemande, client: clienteDemandee, facture: pieceDemandee, moyen: moyenDemande, formule: formuleDemandee, carte: carteDemandee, avoir: avoirDemande, cagnotte: cagnotteDemandee \}, \{/.test(c)
+      /* Le foyer visé par Comptes (V5, contre-relecture du 15 décembre 2026, constat 9). */
+      && /const d = lisLAdresse\(\{ rdv: rdvDemande, client: clienteDemandee, facture: pieceDemandee, moyen: moyenDemande, formule: formuleDemandee, carte: carteDemandee, avoir: avoirDemande, cagnotte: cagnotteDemandee, foyer: foyerDemande \}, \{/.test(c)
       && /if \(d\.geste === 'vente-du-rdv'\) ouvreLeRendezVous\(d\.rdvId, d\.clientId\);/.test(c)
       && /else if \(d\.geste === 'vente-pour'\) \{ quitteLaVente\(\); changeDeCliente\(d\.clientId\); setVue\('vente'\); \}/.test(c)
       /* Le reste d'une facture sans rendez-vous (V4, 10 décembre 2026) : la vente verrouillée sur sa pièce. */

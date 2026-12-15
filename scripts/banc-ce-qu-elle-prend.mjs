@@ -23,6 +23,12 @@
         payeur, le montant tapé, « Encaisser » : un dépôt sur le compte famille,
         la caisse du moyen, la date du jour, qui a encaissé ; « Retour aux comptes » ;
      4. À 390 px : l'échéance, la carte déjà réglée (refusée), l'avoir.
+   La contre-relecture du 15 décembre 2026 s'y joue aussi : Mobile money et
+   Carte absentes avec leur raison (KkiaPay masqué), « Réessayer » après un 500
+   sous le même identifiant, la garde qui lit le contrat au serveur, le paquet
+   soldé sans « Régler » ni montant, le montant tapé (des chiffres, ramené et
+   dit), ni « Voir la pièce » pour une carte ou un avoir, le compte crédité dit,
+   le foyer visé refusé à une cliente qui n'en est pas.
    L'horloge est figée au lundi 14 décembre 2026, 11 h à Cotonou. Toutes les
    données sont inventées. À lancer SEUL (jamais pendant un --prouve). */
 import { createServer } from 'node:http';
@@ -118,6 +124,10 @@ const ENTETES = [{ name: 'Access-Control-Allow-Origin', value: '*' }, { name: 'A
 const rend = (requestId, code, corps) => cdp('Fetch.fulfillRequest', { requestId, responseCode: code, responseHeaders: ENTETES, body: Buffer.from(JSON.stringify(corps)).toString('base64') });
 /* LA RPC DE L'ÉCHÉANCE, JOUÉE PAR LE BANC : ce que la vente lui tend se garde ; `rpcRepond` faux = serveur injoignable. */
 let rpcRepond = true;
+/* Contre-relecture du 15 décembre 2026 (constat 2) : `rpcRefuse` vrai = un 500 du serveur (il a peut-être écrit quand même). */
+let rpcRefuse = false;
+/* Constat 6 : le contrat que le serveur rend à la relecture (`subscribers?id=eq.`) ; nul = injoignable. */
+let contratDuServeur = null;
 const rpcRecu = [];
 ws.addEventListener('message', (e) => {
   const m = JSON.parse(e.data);
@@ -140,7 +150,12 @@ ws.addEventListener('message', (e) => {
   }
   if (/\/rest\/v1\/rpc\/verse_sur_l_abonnement/.test(request.url)) {
     try { rpcRecu.push(JSON.parse(request.postData ?? '{}')); } catch { rpcRecu.push({}); }
+    if (rpcRefuse) { void rend(requestId, 500, { message: 'erreur du banc apres ecriture', code: 'XX000' }); return; }
     if (rpcRepond) { void rend(requestId, 200, { ok: true, dejaVerse: false, pieceId: 'inv-serveur-banc', pieceNeuve: true }); return; }
+  }
+  if (/\/rest\/v1\/subscribers/.test(request.url) && /id=eq\./.test(request.url) && contratDuServeur) {
+    const veut = Object.entries(request.headers ?? {}).find(([k]) => k.toLowerCase() === 'accept')?.[1] ?? '';
+    void rend(requestId, 200, /vnd\.pgrst\.object/.test(veut) ? contratDuServeur : [contratDuServeur]); return;
   }
   void cdp('Fetch.failRequest', { requestId, errorReason: 'ConnectionRefused' });
 });
@@ -153,7 +168,7 @@ await cdp('Page.addScriptToEvaluateOnNewDocument', { source: `(() => {
   class Figee extends Vraie { constructor(...a) { if (a.length === 0) super(fige); else super(...a); } static now() { return fige; } }
   globalThis.Date = Figee;
 })();` });
-await cdp('Fetch.enable', { patterns: [{ urlPattern: '*/auth/v1/token*' }, { urlPattern: '*/auth/v1/user*' }, { urlPattern: '*/rest/v1/staff*' }, { urlPattern: '*/rest/v1/documents*key=eq.mnd_staff_access*' }, { urlPattern: '*/rest/v1/rpc/verse_sur_l_abonnement*' }] });
+await cdp('Fetch.enable', { patterns: [{ urlPattern: '*/auth/v1/token*' }, { urlPattern: '*/auth/v1/user*' }, { urlPattern: '*/rest/v1/staff*' }, { urlPattern: '*/rest/v1/documents*key=eq.mnd_staff_access*' }, { urlPattern: '*/rest/v1/rpc/verse_sur_l_abonnement*' }, { urlPattern: '*/rest/v1/subscribers*' }] });
 
 let ko = 0;
 const ascii = (s) => String(s).replace(/[^\x20-\x7e]/g, (c) => `\\u${c.charCodeAt(0).toString(16).padStart(4, '0')}`);
@@ -187,7 +202,9 @@ const DONNEES = {
   'trone::mnd_credits': [{ id: 'cm-a', branchId: M, holderType: 'client', holderId: 'cl-a', kind: 'depot', amountXof: 10000, date: '2026-11-15' }],
   /* Un paquet de six échéances de 25 000 F ; la première réglée le 2 novembre, la deuxième due le 2 décembre. */
   'trone::mnd_abo_plans': [{ id: 'pl-1', name: 'Formule Couronne du banc', tag: 'banc', priceXof: 150000, line: 'six soins', perks: [], popular: false, mode: 'pack', validityDays: 180, included: [{ serviceId: 'sv-sig', qty: 6 }] }],
-  'trone::mnd_abo_members': [{ id: 'ab-1', branchId: M, clientId: 'cl-a', name: 'Abonnee du banc', planId: 'pl-1', cycle: 'mensuel', status: 'active', since: '1 mois', sinceIso: '2026-11-02', nextIso: '2026-12-02', startIso: '2026-11-02', expiresIso: '2027-05-01', priceXof: 150000, reference: 'ABO-BANC-1', echeances: ECH, payments: [{ id: 'l1', amountXof: 25000, date: '2026-11-02', method: 'Espèces' }] }],
+  'trone::mnd_abo_members': [{ id: 'ab-1', branchId: M, clientId: 'cl-a', name: 'Abonnee du banc', planId: 'pl-1', cycle: 'mensuel', status: 'active', since: '1 mois', sinceIso: '2026-11-02', nextIso: '2026-12-02', startIso: '2026-11-02', expiresIso: '2027-05-01', priceXof: 150000, reference: 'ABO-BANC-1', echeances: ECH, payments: [{ id: 'l1', amountXof: 25000, date: '2026-11-02', method: 'Espèces' }] },
+    /* Contre-relecture du 15 décembre 2026 (constat 4) : un paquet SOLDÉ (ses 150 000 F réglés le 2 novembre). */
+    { id: 'ab-2', branchId: M, clientId: 'cl-t', name: 'Tante du banc', planId: 'pl-1', cycle: 'mensuel', status: 'active', since: '1 mois', sinceIso: '2026-11-02', nextIso: '2026-12-02', startIso: '2026-11-02', expiresIso: '2027-05-01', priceXof: 150000, reference: 'ABO-BANC-2', echeances: ECH, payments: [{ id: 'l2', amountXof: 150000, date: '2026-11-02', method: 'Espèces' }] }],
   /* Une carte commandée sur le site, à régler à la Maison. */
   'trone::mnd_cartes_cadeaux': [{ id: 'k-1', branchId: M, creeLe: '2026-12-10T10:00:00.000Z', origine: 'maison', objet: 'montant', montantXof: 25000, modele: 'medaillon', pour: 'Sa proche', de: 'Tante du banc', remise: 'numerique', telephone: '', statut: 'a-regler' }],
 };
@@ -231,6 +248,10 @@ await attend(800);
 /* Les abonnés : le tableau des contrats, « Régler » sur la ligne de l'abonnée. */
 await clique('Les abonnés');
 await attendQue(`document.body.innerText.includes('Abonnee du banc')`, 6000);
+/* Constat 4 : le paquet soldé de la tante n'offre plus « Régler » ; celui de l'abonnée, si. */
+dit('[constat 4] Les abonnes : deux contrats, UN seul « Regler » (le paquet solde n en a plus)',
+  (await evalue(`document.body.innerText.includes('Tante du banc')`)) && (await evalue(`[...document.querySelectorAll('.tre-link-btn')].filter((b) => b.textContent.trim() === 'Régler').length`)) === 1,
+  String(await evalue(`[...document.querySelectorAll('.tre-link-btn')].filter((b) => b.textContent.trim() === 'Régler').length`)));
 dit('Abonnements › Les abonnes : « Regler » ouvre la VENTE sur la formule',
   ((await clique('Régler', '.tre-link-btn')) || (await clique('Régler')) || (await clique('Abonnee du banc', '.tre-du')))
   && (await attendQue(`!!document.querySelector('[data-caisse="ce-qu-elle-prend"][data-genre="echeance"]')`)), await hash());
@@ -244,14 +265,14 @@ dit('une ligne « Echeance de la formule … · 2 sur 6 », 25 000 F proposes (l
 dit('ni catalogue, ni remises, ni Gamme, ni pourboire : les blocs sont Elle, Ce qu elle prend, Le paiement',
   (await evalue(`[...document.querySelectorAll('.trv-stk-bloc__t')].map((x) => x.textContent)`) ?? []).join('|') === 'Elle|Ce qu’elle prend|Le paiement' && !(await evalue(`!!document.querySelector('.trv-pos-offre')`)),
   JSON.stringify(await evalue(`[...document.querySelectorAll('.trv-stk-bloc__t')].map((x) => x.textContent)`)));
-dit('la tuile Avoir est ABSENTE malgre ses 10 000 F d avoir, et la raison se lit', JSON.stringify(await tuiles()) === JSON.stringify(['Espèces', 'Mobile money', 'Carte', 'Chèque', 'Autres'])
-  && /ne se règle pas par l’avoir du compte/.test(plat((await textes('[data-caisse="sans-la-tuile-avoir"]'))[0])), JSON.stringify(await tuiles()));
-await touche('Mobile money');
-dit('sous Mobile money : « Elle l a deja envoye » MASQUE avec sa raison, « KkiaPay, deja recu » seul ; aucun moyen du serveur', JSON.stringify(await options()) === JSON.stringify(['kkiapayRecu'])
-  && /Elle l’a déjà envoyé » se note sur une pièce/.test(plat((await textes('.trv-paiement__pourquoi'))[0])) && !(await evalue(`document.body.innerText.includes('Payer par MTN')`)),
-  JSON.stringify([await options(), await textes('.trv-paiement__pourquoi')]));
-await touche('Carte');
-dit('sous Carte : le TPE KkiaPay reste, le terminal de la banque est masque', JSON.stringify(await options()) === JSON.stringify(['tpeKkiapay']), JSON.stringify(await options()));
+/* Contre-relecture du 15 décembre 2026, constat 1 : « KkiaPay, déjà reçu » et le TPE KkiaPay masqués aussi ;
+   Mobile money et Carte n'ont plus rien à offrir, elles ne paraissent pas, et la raison se lit. */
+dit('[constat 1] les tuiles : Especes, Cheque, Autres (ni Avoir malgre ses 10 000 F, ni Mobile money, ni Carte), et les deux raisons se lisent', JSON.stringify(await tuiles()) === JSON.stringify(['Espèces', 'Chèque', 'Autres'])
+  && /ne se règle pas par l’avoir du compte/.test(plat((await textes('[data-caisse="sans-la-tuile-avoir"]'))[0]))
+  && /Mobile money et Carte ne paraissent pas\. Une référence MTN ou KkiaPay se note sur une pièce/.test(plat((await textes('[data-caisse="sans-mobile-ni-carte"]'))[0])),
+  JSON.stringify([await tuiles(), await textes('[data-caisse="sans-mobile-ni-carte"]')]));
+dit('[constat 1] ni « KkiaPay, deja recu », ni le TPE KkiaPay, ni un moyen du serveur a l ecran', !(await evalue(`document.body.innerText.includes('KkiaPay, déjà reçu')`)) && !(await evalue(`document.body.innerText.includes('Payer par MTN')`))
+  && (await options()).length === 0, JSON.stringify(await options()));
 await photo('echeance-vente');
 /* La direction tape plus que l'échéance : permis (le plafond de la RPC), et dit ; puis revient à l'échéance. */
 await tape('#caisse-montant-du-genre', '30000');
@@ -259,6 +280,18 @@ await attend(400);
 await touche('Espèces');
 dit('la direction tape 30 000 F : accepte (plafond de la RPC), le bouton suit ; « L echeance · 25 000 F » ramene au propose',
   /^Encaisser 30 000 F$/.test(await boutonDuPied()) && (await clique('L’échéance · 25 000 F', '.trv-minibtn')) && /^Encaisser 25 000 F$/.test(await boutonDuPied()), await boutonDuPied());
+/* Constat 7 : des chiffres seulement ; au-dessus du plafond (le reste du paquet, 125 000 F, même pour la direction), ramené ET dit. */
+await tape('#caisse-montant-du-genre', '1e5');
+await attend(300);
+dit('[constat 7] le champ est du texte : « 1e5 » tape se lit 15, a l ecran comme au bouton (plus de 1e5 affiche pour 15 F encaisses)',
+  (await evalue(`document.querySelector('#caisse-montant-du-genre')?.type`)) === 'text' && (await evalue(`document.querySelector('#caisse-montant-du-genre')?.value`)) === '15' && /^Encaisser 15 F$/.test(await boutonDuPied()),
+  `${await evalue(`document.querySelector('#caisse-montant-du-genre')?.value`)} | ${await boutonDuPied()}`);
+await tape('#caisse-montant-du-genre', '200000');
+await attend(300);
+dit('[constat 4 et 7] 200 000 F tapes : ramenes au reste du paquet (125 000 F), et c est dit', /^Encaisser 125 000 F$/.test(await boutonDuPied())
+  && /Ramené au plafond : 125 000 F/.test(plat((await textes('[data-caisse="montant-ramene"]'))[0])), `${await boutonDuPied()} | ${JSON.stringify(await textes('[data-caisse="montant-ramene"]'))}`);
+await clique('L’échéance · 25 000 F', '.trv-minibtn');
+await attend(300);
 /* La session du banc est la direction : la date est un champ (a sa valeur du jour), la caisse un choix (Especes, celle du moyen). */
 dit('la date dite est celle du jour (14 decembre), la caisse suit le moyen (Especes)',
   (/^(2026-12-14|14 déc\.? 2026)$/.test(plat(await evalue(`document.querySelector('[data-caisse="date-dite"] input')?.value ?? ''`))) || /14 décembre|Aujourd’hui/.test(plat((await textes('[data-caisse="date-dite"]'))[0])))
@@ -288,6 +321,44 @@ await clique('Terminer sans rendez-vous', '.trv-prochain__lien');
 await attend(500);
 rpcRepond = true;
 
+/* Constat 2 : un 500 du serveur (il a peut-être écrit). « Réessayer » garde l'identifiant ; le montant ne se retouche plus. */
+rpcRefuse = true;
+await ouvre('#/caisse?formule=ab-1');
+await attendQue(`!!document.querySelector('[data-caisse="ce-qu-elle-prend"][data-genre="echeance"]')`);
+await touche('Espèces');
+const avantRefus = rpcRecu.length;
+await encaisse('/^Encaisser 25 000 F$/');
+const idDuPremier = rpcRecu[avantRefus]?.p_versement?.id ?? '';
+dit('[constat 2] un 500 du serveur : rien n est dit encaisse ; « Reessayer » (pas « Rouvrir la vente ») ; le montant ne se retouche plus',
+  rpcRecu.length === avantRefus + 1 && /^pay-/.test(idDuPremier) && (await evalue(`document.querySelector('[data-caisse="avis-du-genre"]')?.getAttribute('data-geste-apres')`)) === 'reessayer'
+  && !(await evalue(`[...document.querySelectorAll('[data-caisse="avis-du-genre"] button')].some((b) => b.textContent.includes('Rouvrir'))`))
+  && (await evalue(`document.querySelector('#caisse-montant-du-genre')?.disabled`)) === true && (await evalue(`document.querySelectorAll('.trv-reussite__montant').length`)) === 0,
+  plat((await textes('[data-caisse="avis-du-genre"]'))[0]));
+rpcRefuse = false;
+await clique('Réessayer', '[data-caisse="avis-du-genre"] button');
+await attend(300);
+await encaisse('/^Encaisser 25 000 F$/');
+dit('[constat 2] « Reessayer » : le second envoi porte le MEME identifiant, le meme montant, le meme moyen',
+  rpcRecu.length === avantRefus + 2 && rpcRecu[avantRefus + 1]?.p_versement?.id === idDuPremier && rpcRecu[avantRefus + 1]?.p_versement?.montantXof === 25000 && rpcRecu[avantRefus + 1]?.p_versement?.moyen === 'Espèces'
+  && /inscrits au contrat/.test(await detail()), JSON.stringify(rpcRecu.slice(avantRefus).map((x) => x?.p_versement?.id)));
+await clique('Revenir à la caisse', '.trv-reussite__boutons button');
+await clique('Terminer sans rendez-vous', '.trv-prochain__lien');
+await attend(500);
+/* Constat 6 : la relecture lit le CONTRAT au serveur ; un versement posé ailleurs (sa pièce neuve inconnue du poste) ferme le bouton. */
+contratDuServeur = { id: 'ab-1', data: { invoiceId: 'inv-neuve-ailleurs', payments: [{ id: 'l1', amountXof: 25000 }, { id: 'pay-autre-poste', amountXof: 25000 }] } };
+await ouvre('#/caisse?formule=ab-1');
+await attendQue(`!!document.querySelector('[data-caisse="ce-qu-elle-prend"][data-genre="echeance"]')`);
+await touche('Espèces');
+const avantGarde = rpcRecu.length;
+await encaisse('/^Encaisser 25 000 F$/');
+dit('[constat 6] un versement arrive sur le contrat pendant la vente (une piece neuve d un autre poste) : rien n est envoye, et c est dit ; « Rouvrir la vente »',
+  rpcRecu.length === avantGarde && /25 000 F sont arrivés sur la formule pendant la vente/.test(plat((await textes('[data-caisse="avis-du-genre"]'))[0]))
+  && (await evalue(`document.querySelector('[data-caisse="avis-du-genre"]')?.getAttribute('data-geste-apres')`)) === 'rouvrir',
+  plat((await textes('[data-caisse="avis-du-genre"]'))[0]));
+contratDuServeur = null;
+await clique('Rouvrir la vente', '[data-caisse="avis-du-genre"] button');
+await attend(800);
+
 /* ── 2. CARTES CADEAUX › « ENCAISSER », PUIS « VENDRE UNE CARTE » ── */
 await ouvre('#/cartes-cadeaux');
 await attend(1200);
@@ -309,6 +380,7 @@ dit('« Encaisser 25 000 F » : la carte est reglee avec son code, un credit « 
     k?.statut === 'reglee' && !!k?.code && k?.methode === 'Espèces' && k?.cashbox === 'Espèces' && cr?.id === 'cre-k-1' && cr?.amountXof === 25000 && cr?.cashbox === 'Espèces' && ((await lu('mnd_invoices')) ?? []).length === invAvant,
     JSON.stringify([k?.statut, k?.code, k?.cashbox, cr]));
   dit('« Encaisse » dit son code et « aucune piece »', /son code : /.test(await detail()) && /aucune pièce/.test(await detail()), await detail());
+  dit('[constat 5] une carte n a pas de piece : pas de « Voir la piece »', !(await textes('.trv-reussite__boutons button')).some((t) => t === 'Voir la pièce'), JSON.stringify(await textes('.trv-reussite__boutons button')));
 }
 dit('« Retour aux cartes cadeaux » ramene aux cartes', await clique('Retour aux cartes cadeaux', '.trv-reussite__boutons button') && (await attendQue(`location.hash.startsWith('#/cartes-cadeaux')`, 4000)), await hash());
 /* « Vendre une carte » : ses mots, puis la vente. */
@@ -348,6 +420,7 @@ dit('« Verser un avoir » ouvre la VENTE au nom du parent payeur, genre « Un a
 const ligneA = plat((await textes('[data-caisse="ce-qu-elle-prend"]'))[0]);
 dit('une ligne « Avoir a verser », le montant a taper, « Son avoir passera de 0 F a … », aucune piece ; la tuile Avoir absente', /Avoir à verser/.test(ligneA) && /Son avoir passera de/.test(ligneA) && /aucune pièce/.test(ligneA)
   && !(await tuiles()).includes('Avoir'), ligneA);
+dit('[constat 9] le compte credite se lit : « Famille du banc (compte famille) »', /Le compte crédité : Famille du banc \(compte famille\)/.test(ligneA), ligneA);
 await tape('#caisse-montant-du-genre', '20000');
 await attend(300);
 await touche('Espèces');
@@ -360,6 +433,7 @@ dit('on encaisse : un depot sur le compte FAMILLE, Especes, la caisse Especes, d
   dit('… le depot : 20 000 F, Especes, caisse Especes, date du jour, la note dit qui a encaisse, aucune facture n est nee', d?.amountXof === 20000 && d?.method === 'Espèces' && d?.cashbox === 'Espèces' && d?.date === AUJ
     && /encaissé par/.test(d?.note ?? '') && d?.invoiceId === undefined && ((await lu('mnd_invoices')) ?? []).length === invAvant, JSON.stringify(d));
   dit('« Encaisse » : verses sur son avoir, solde 20 000 F, aucune piece', /versés sur son avoir/.test(await detail()) && /solde 20 000 F/.test(await detail()) && /aucune pièce/.test(await detail()), await detail());
+  dit('[constat 5] un avoir n a pas de piece : pas de « Voir la piece »', !(await textes('.trv-reussite__boutons button')).some((t) => t === 'Voir la pièce'), JSON.stringify(await textes('.trv-reussite__boutons button')));
 }
 dit('« Retour aux comptes » ramene a Comptes', await clique('Retour aux comptes', '.trv-reussite__boutons button') && (await attendQue(`location.hash.startsWith('#/comptes')`, 4000)), await hash());
 
@@ -375,6 +449,16 @@ await photo('390-carte-refusee');
 await ouvre('#/caisse?avoir=cl-a');
 dit('390 px : l avoir a verser s ouvre au nom de l abonnee', (await attendQue(`!!document.querySelector('[data-caisse="ce-qu-elle-prend"][data-genre="verser-avoir"]')`)) && (await evalue(`document.body.innerText.includes('Abonnee du banc')`)), await genreVu());
 await photo('390-avoir');
+/* Constat 9 : un foyer visé dont la cliente n'est pas : refusé à l'adresse. */
+await ouvre('#/caisse?avoir=cl-a&foyer=fam-1');
+dit('[constat 9] 390 px : une cliente qui n est pas du foyer vise est REFUSEE (l avoir irait sur un autre compte)', (await attendQue(`document.body.innerText.includes('pas de ce foyer')`, 5000))
+  && !(await evalue(`!!document.querySelector('[data-caisse="ce-qu-elle-prend"]')`)));
+/* Constat 4 : le paquet soldé ouvert à l'adresse ne propose rien, et le dit. */
+await ouvre('#/caisse?formule=ab-2');
+dit('[constat 4] 390 px : le paquet solde ne propose rien (« Ce paquet est solde »), aucun bouton d encaissement', (await attendQue(`!!document.querySelector('[data-caisse="ce-qu-elle-prend"][data-genre="echeance"]')`))
+  && /Ce paquet est soldé/.test(plat((await textes('[data-caisse="plafond-de-l-echeance"]'))[0])) && (await evalue(`document.querySelector('#caisse-montant-du-genre')?.value`)) === ''
+  && !(await evalue(`[...document.querySelectorAll('.trv-ticket__pied button, .trv-totalbar button')].some((b) => /^Encaisser/.test(b.textContent.trim()) && !b.disabled)`)),
+  JSON.stringify([await textes('[data-caisse="plafond-de-l-echeance"]'), await evalue(`document.querySelector('#caisse-montant-du-genre')?.value`)]));
 
 dit('aucune erreur dans la page', erreurs.length === 0, erreurs.length ? erreurs.slice(0, 3).join(' | ') : 'aucune');
 console.log(ko === 0 ? '\nCe qu elle prend tient : l echeance par le serveur (ou en attente), la carte, l avoir, aucune piece.' : `\n${ko} controle(s) en echec.`);

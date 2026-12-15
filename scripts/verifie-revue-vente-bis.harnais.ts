@@ -302,7 +302,8 @@ const byId = new Map<string, Service>();
     /const parNatureP = versementsDuTicket\(\{\s*nouvelId: \(\) => `ip-\$\{uid\(\)\}`, date: dateVente, time: heure, encaissePar: quiEcrit,\s*comptantXof: mndPay \? 0 : resteDuGeste, moyen: pay, caisse: activeCashbox \|\| undefined, idDuComptant: idDuReste,/.test(caisse),
     /const inv = repriseDeLaPiece\(pieceRelue \?\? resteDePiece\.piece, \{\s*lignesDuRituel: null, fraisEnPlus: lignesDesFrais, versements: versementsP,/.test(caisse),
     /* V5 (14 décembre 2026) : la vente remise à neuf oublie aussi le genre tenu (échéance, carte, avoir) et son identifiant. */
-    /setResteDePieceId\(''\);\s*setAvoirDOffice\(false\);\s*setGenreV5\(null\);\s*setMontantV5Str\(''\);\s*setIdDuGeste\(''\);\s*setVeilleDeLaFormule\(null\);\s*setAvisV5\(null\);\s*setAvisDeLaReprise\(null\);/.test(caisse),
+    /* Contre-relecture du 15 décembre 2026 (constat 2) : le refus du serveur et le premier essai s'oublient aussi. */
+    /setResteDePieceId\(''\);\s*setAvoirDOffice\(false\);\s*setGenreV5\(null\);\s*setMontantV5Str\(''\);\s*setIdDuGeste\(''\);\s*setVeilleDeLaFormule\(null\);\s*setAvisV5\(null\);\s*setRefusDuServeur\(false\);\s*setPremierEssaiV5\(null\);\s*setAvisDeLaReprise\(null\);/.test(caisse),
     /patchSelected\(soldeDeLaPiece\(selected, \{/.test(factures),
   ]);
 }
