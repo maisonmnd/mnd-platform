@@ -343,7 +343,15 @@ vrai('la fonction ne notifie ni a l essai ni au mot du matin, et une fois par pa
 /* Le caissier (13 novembre 2026) passe a toute heure de son cron : la cloture garde les siennes. */
 vrai('la fonction ne travaille qu aux heures reglees (le caissier a part)', /if \(!matin && !caisse && !essai && !heures\.includes\(ici\.heure\)\)/.test(horsDuBloc));
 vrai('la fonction lit par pages de mille', /PAGE = 1000/.test(fonction) && /\.range\(/.test(fonction));
-vrai('la fonction ne parle jamais a la cliente en direct (pas de graph.facebook.com)', !/graph\.facebook\.com/.test(fonction));
+/* 15 decembre 2026 (L'equilibre du dirigeant, lot 2) : la dime du 1er parle AU
+   SOUVERAIN SEUL, par sa propre porte (`envoieDeLaDime`, ses numeros relus au
+   banc verifie-l-equilibre-du-dirigeant) ; hors d'elle, rien en direct. */
+const iDime = fonction.indexOf('/* ══ LA DÎME DU 1er');
+const iCle = fonction.indexOf('/* LA CLÉ COMPARÉE SANS RIEN LAISSER FUIR');
+const horsDeLaDime = iDime > 0 && iCle > iDime ? fonction.slice(0, iDime) + fonction.slice(iCle) : fonction;
+vrai('la fonction ne parle jamais a la cliente en direct (pas de graph.facebook.com hors de la porte du souverain)',
+  iDime > 0 && !/graph\.facebook\.com/.test(horsDeLaDime) && (fonction.match(/graph\.facebook\.com/g) ?? []).length === 1
+  && /async function envoieDeLaDime\([^)]*\)[^{]*\{\n\s+try \{\n\s+const r = await fetch\(`https:\/\/graph\.facebook\.com/.test(fonction));
 vrai('la fonction lit les heures reglees (heuresDeLaCloture) et les horaires (laMaisonEstFermee)', /heuresDeLaCloture\(/.test(fonction) && /laMaisonEstFermee\(/.test(fonction));
 vrai('la fonction depose son bilan pour Saphir', /assistants_bilans/.test(fonction) && /grenat:/.test(fonction));
 

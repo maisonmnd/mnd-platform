@@ -554,7 +554,8 @@ var LACUNES_DITES = {
   reglages: "les réglages",
   envois: "les messages Meta",
   place: "la place de la base",
-  gamme: "le stock de la Gamme"
+  gamme: "le stock de la Gamme",
+  engagement: "les engagements du mois"
 };
 var MOTIFS_COURTS = {
   "deja-parti": ["déjà parti", "déjà partis"],
@@ -852,6 +853,7 @@ function ecrisLeConseil(f, maintenantMs) {
     },
     lundi: c.jour === 1 ? lundi(f, jour) : null,
     revue: jour.endsWith("-01") ? "La revue du mois, aujourd'hui, à deux : trente minutes avec Saphir." : null,
+    engagement: f.engagementDuPremier || null,
     notification: {
       titre: "Le Conseil du matin",
       corps: n === 0 ? "Rien ne presse ce matin. La page vous attend dans Les assistants." : n === 1 ? "Un point presse ce matin." : `${n} points pressent ce matin.`
@@ -886,6 +888,7 @@ function rappelDeLaVeilleSeTait(a) {
 
 // src/shared/clients-pur.ts
 var estDePassage = (c) => c.dePassage === true;
+var horsDesTetes = (c) => estDePassage(c) || c.payeuseSeulement === true;
 var aDefaitSesLocks = (c) => c.locksDefaits === true;
 
 // src/shared/agenda-pur.ts
@@ -902,7 +905,7 @@ var plusJours = (j, n) => enIso(midi(j) + n * 864e5);
 // src/shared/chiffres-du-mois-pur.ts
 var jourDe = (d) => String(d ?? "").slice(0, 10);
 var TETES_ACTIVES_JOURS = 90;
-var teteEcartee = (c) => !!c && (estDePassage(c) || aDefaitSesLocks(c) && !c.resteDeLaMaison);
+var teteEcartee = (c) => !!c && (horsDesTetes(c) || aDefaitSesLocks(c) && !c.resteDeLaMaison);
 function clientesActives(rdvs, aujourdhui2, jours, fiches) {
   const depuis = plusJours(jourDe(aujourdhui2), -(Math.max(1, Math.floor(jours)) - 1));
   const parId = new Map(fiches.map((c) => [c.id, c]));
@@ -929,8 +932,27 @@ var noteLeRefus = (porte, attendue, recue) => {
   console.error(`${porte} : clé refusée`, { attendueLg: attendue.length, recueLg: recue.length });
 };
 
+// src/shared/la-dime-pur.ts
+var PREFIXE_DU_VERSEMENT_DE_DIME = "plv-dime-";
+var aPlatDime = (s) => String(s ?? "").normalize("NFD").replace(/[̀-ͯ]/g, "").toLowerCase().trim();
+var estUneDime = (p) => String(p.id ?? "").startsWith(PREFIXE_DU_VERSEMENT_DE_DIME) || aPlatDime(p.motif) === "dime";
+function moisPrecedent(mk) {
+  const [y, m] = String(mk).split("-").map(Number);
+  if (!y || !m) return "";
+  const d = new Date(Date.UTC(y, m - 2, 1));
+  return `${d.getUTCFullYear()}-${String(d.getUTCMonth() + 1).padStart(2, "0")}`;
+}
+var moisAcquitte = (p) => String(p.dime?.mois ?? "").match(/^\d{4}-\d{2}$/) ? String(p.dime?.mois) : moisPrecedent(String(p.date ?? "").slice(0, 7));
+var LIGNE_DU_CONSEIL = "Un engagement du 1er à honorer.";
+function ligneDuConseil(o) {
+  const d = o.dime;
+  if (!d || d.mois !== moisPrecedent(o.moisCourant) || d.etat !== "arretee" || !(d.dimeXof > 0)) return null;
+  return Math.round(o.verseXof) < d.dimeXof ? LIGNE_DU_CONSEIL : null;
+}
+var verseePourLeMois = (prelevements, branchId, mois) => Math.round(prelevements.filter((p) => (p.branchId === void 0 || p.branchId === branchId) && estUneDime(p) && moisAcquitte(p) === mois).reduce((s, p) => s + (Number(p.amountXof) || 0), 0));
+
 // scripts/serveur/conseil-du-matin.ts
-var VERSION = "2026-12-01-d";
+var VERSION = "2026-12-15-a";
 var ADRESSE = "/trone/#/assistants";
 var ETIQUETTE = "mnd-conseil";
 var ENVOI_MAX_MS = 8e3;
@@ -1067,6 +1089,20 @@ async function litLesFaits(sb, maintenantMs) {
     }
     return rendu;
   });
+  const engagementDuPremier = await essaie("engagement", null, async () => {
+    const { data: eq, error: errEq } = await sb.from("documents").select("data").eq("key", "mnd_equilibre_du_dirigeant").maybeSingle();
+    if (errEq) throw new Error(errEq.message);
+    const dimes = eq?.data?.dimes ?? [];
+    const moisCourant = jour.slice(0, 7);
+    const dime = Array.isArray(dimes) ? dimes.find((d) => d && d.mois === moisPrecedent(moisCourant)) : void 0;
+    if (!dime || dime.etat !== "arretee") return null;
+    const { data: plv, error: errPlv } = await sb.from("prelevements").select("id, data").gte("data->>date", `${dime.mois}-01`).limit(1e3);
+    if (errPlv) throw new Error(errPlv.message);
+    const lignes = (plv ?? []).map((l) => ({ ...l.data ?? {}, id: String(l.id) }));
+    const branchId = String(dime.branchId ?? "");
+    const verse = verseePourLeMois(branchId ? lignes : lignes.map((l) => ({ ...l, branchId: void 0 })), branchId, dime.mois);
+    return ligneDuConseil({ moisCourant, dime, verseXof: verse });
+  });
   let actives90 = null;
   if (c.jour === 1) {
     actives90 = await essaie("actives", null, async () => {
@@ -1093,6 +1129,7 @@ async function litLesFaits(sb, maintenantMs) {
     actives90,
     envoisMeta,
     placeDeLaBase,
+    engagementDuPremier,
     gammeEnRayon,
     lacunes: [...new Set(lacunes)]
   };

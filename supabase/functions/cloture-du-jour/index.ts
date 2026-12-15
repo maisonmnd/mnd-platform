@@ -61,6 +61,16 @@
    l'état ; jamais sur une dépense refusée ni déjà classée ; sous condition
    `updated_at` inchangé ; rien à l'essai. La direction tranche au Trône
    (Finances › L'équilibre) ce qui est en dessous de la confiance suffisante.
+   LA DÎME DU 1er (15 décembre 2026, lot 2, bloc ⟨dime⟩) : à chaque passage
+   (ni le caissier, ni un essai), la dîme du mois clos encore estimée s'ARRÊTE
+   au document de l'équilibre (sous condition `updated_at`) ; de 7 h à 21 h,
+   une fois, le rappel part au WhatsApp du SOUVERAIN (jamais d'un gérant), avec
+   un toucher « Versée » (dans sa fenêtre de 24 h ; sinon le modèle
+   WA_TEMPLATE_DIME s'il est posé), et une notification sans le mot ni le
+   chiffre. Le toucher, relayé par whatsapp-webhook ({geste: 'dime-versee'},
+   la clé service), pose le prélèvement « Dîme » et la sortie de l'enveloppe
+   du Coffre, chacun sous son identifiant du mois : jamais deux fois. Le fil
+   de WhatsApp n'en garde qu'une trace neutre (le gérant le lit aussi).
    LES PANNES DU JOUR (12 novembre 2026, le choix du moyen, lot D) : elle lit
    les épisodes de `pannes_des_moyens` (0204) nés ce jour et les DIT, au
    compte rendu et dans sa notification (« MTN muet de 14 h 02 à 14 h 31 ») ;
@@ -69,7 +79,8 @@
    paiement ; effacer une pièce ; encaisser.
 
    AUCUN SECRET ICI : SUPABASE_URL et CLE_SERVICE (ou SUPABASE_SERVICE_ROLE_KEY)
-   viennent de l'environnement.
+   viennent de l'environnement ; pour la dîme, WA_TOKEN, WA_PHONE_ID et, une
+   fois le modèle approuvé chez Meta, WA_TEMPLATE_DIME.
 
    Déploiement : `node scripts/mise-en-ligne.mjs fonction cloture-du-jour
    --commit <sha> --jwt non` (la porte est jugée ici). Vérifier : un GET rend
@@ -1235,7 +1246,7 @@ export function lignesDuCaissier(f: FaitsDuCaissier & { facturesParties?: Readon
    l'original, caractère pour caractère. ══ */
 /* ⟨equilibre⟩ */
 
-export const VERSION_DE_L_EQUILIBRE = '2026-12-15-a';
+export const VERSION_DE_L_EQUILIBRE = '2026-12-15-b';
 
 /** La clé du document (table `documents`), réservée au souverain (0291). */
 export const CLE_DE_L_EQUILIBRE = 'mnd_equilibre_du_dirigeant';
@@ -1297,15 +1308,44 @@ export type DimeDuMois = {
   /** « estimee » tant que le mois court ; « arretee » à la clôture du mois (lot 2). */
   etat: 'estimee' | 'arretee';
   calculeeLe: string;
-  calculeePar: ParQui;
+  calculeePar: ParQui | string;
+  /* Lot 2 (shared/la-dime-pur.ts) : la maison du calcul, l'arrêt (qui, quand,
+     l'arrêt d'avant quand la direction arrête de nouveau), le rappel du 1er. */
+  branchId?: string;
+  arreteeLe?: string;
+  arreteePar?: string;
+  avant?: { dimeXof: number; resultatReelXof: number; arreteeLe?: string; arreteePar?: string };
+  rappelLe?: string;
 };
 
-/** LE DOCUMENT `mnd_equilibre_du_dirigeant` : le taux, les règles apprises, la dîme par mois. */
+/** LOT 2 · UNE ENVELOPPE DU FOYER : un nom, un rythme, un montant (par mois,
+    ou par an pour l'annuel et le saisonnier, mensualisés en provision). */
+export type RythmeDEnveloppe = 'mensuel-fixe' | 'mensuel-variable' | 'annuel' | 'saisonnier';
+export type EnveloppeDuFoyer = {
+  id: string;
+  nom: string;
+  /** Le motif du foyer qu'elle couvre (pour relire l'observé). */
+  motif?: string;
+  /** L'argent de poche nommé : le bénéficiaire des prélèvements. */
+  pour?: string;
+  rythme: RythmeDEnveloppe;
+  montantXof: number;
+  /** Les mois (1 à 12) où l'annuel ou le saisonnier tombe. */
+  moisDuGros?: number[];
+  niveau: 'essentielle' | 'equilibre' | 'confort';
+};
+
+/** LE DOCUMENT `mnd_equilibre_du_dirigeant` : le taux, les règles apprises, la
+    dîme par mois ; au lot 2, les enveloppes du foyer et ce que le versement
+    reprend par défaut (la paroisse, le moyen). */
 export type EquilibreDuDirigeant = {
   version: 1;
   tauxDime: number;
   regles: RegleApprise[];
   dimes: DimeDuMois[];
+  enveloppes?: EnveloppeDuFoyer[];
+  paroisse?: string;
+  moyen?: string;
 };
 
 export const EQUILIBRE_PAR_DEFAUT: EquilibreDuDirigeant = { version: 1, tauxDime: TAUX_DE_LA_DIME_PAR_DEFAUT, regles: [], dimes: [] };
@@ -1506,6 +1546,12 @@ export const PREFIXE_DU_MIROIR = 'plv-eq-';
 export const idDuMiroir = (depenseId: string): string => `${PREFIXE_DU_MIROIR}${depenseId}`;
 export const estUnMiroir = (id: unknown): boolean => String(id ?? '').startsWith(PREFIXE_DU_MIROIR);
 
+/** UN PRÉLÈVEMENT QUI VERSE LA DÎME (lot 2 ; la règle d'`estUneDime`,
+    shared/la-dime-pur.ts) : réservée avant la rémunération, la dîme n'est ni
+    ce que le foyer a pris, ni son besoin. Jamais comptée deux fois. */
+export const estUnVersementDeDime = (p: { id?: unknown; motif?: unknown }): boolean =>
+  String(p.id ?? '').startsWith('plv-dime-') || aPlat(p.motif).trim() === 'dime';
+
 /** LE CLASSEMENT TRANCHÉ PAR LA DIRECTION : confiance 100, l'ancien gardé en clair. */
 export function classementTranche(
   avant: Classement | null | undefined,
@@ -1599,7 +1645,7 @@ export function prisParLeFoyer(depenses: readonly DepenseDuMois[], prelevements:
     return s + e.montantDuMoisXof * (1 - partMaisonRetenue(c));
   }, 0);
   const desPrelevements = prelevements
-    .filter((p) => !estUnMiroir(p.id) && p.provenance !== 'perso' && p.provenance !== 'foyer')
+    .filter((p) => !estUnMiroir(p.id) && p.provenance !== 'perso' && p.provenance !== 'foyer' && !estUnVersementDeDime(p))
     .reduce((s, p) => s + (Number(p.amountXof) || 0), 0);
   return Math.round(desDepenses + desPrelevements);
 }
@@ -1626,7 +1672,7 @@ export function niveauDeSeparation(depenses: readonly DepenseDuMois[], preleveme
     if (c.provenance === 'maison') parLaMaison += part;
   }
   for (const p of prelevements) {
-    if (estUnMiroir(p.id)) continue;
+    if (estUnMiroir(p.id) || estUnVersementDeDime(p)) continue;
     const x = Number(p.amountXof) || 0;
     if (x <= 0) continue;
     auFoyer += x;
@@ -1780,10 +1826,303 @@ export const ditLeFoyer = (f: { motif: string; sousMotif?: string; provenance: P
 
 /* ⟨/equilibre⟩ */
 
+/* ══ LA DÎME, DE L'ESTIMÉE À LA VERSÉE (15 décembre 2026, lot 2), recopiée à
+   l'identique de src/shared/la-dime-pur.ts : l'arrêt du 1er, le rappel au
+   souverain, le toucher « Versée ». Le banc verifie-l-equilibre-du-dirigeant
+   compare la copie à l'original. ══ */
+/* ⟨dime⟩ */
+
+export const VERSION_DE_LA_DIME = '2026-12-15-a';
+
+/** Le motif du prélèvement qui verse la dîme. */
+export const MOTIF_DE_LA_DIME = 'Dîme';
+
+/** Le préfixe du prélèvement qui verse la dîme d'un mois. */
+export const PREFIXE_DU_VERSEMENT_DE_DIME = 'plv-dime-';
+
+/** LES IDENTIFIANTS, tirés de la maison et du mois : un geste rejoué réécrit la même ligne. */
+export const idDuVersementDeLaDime = (branchId: string, mois: string): string => `${PREFIXE_DU_VERSEMENT_DE_DIME}${branchId}-${mois}`;
+/** La mise de côté : la forme des dotations du Coffre (`dotationId(branche, 'dime', mois)`). */
+export const idDeLaMiseDeCote = (branchId: string, mois: string): string => `dot-${branchId}-dime-${mois}`;
+/** La sortie du Coffre au versement. */
+export const idDeLaSortieDuCoffre = (branchId: string, mois: string): string => `cof-dime-${branchId}-${mois}`;
+
+const aPlatDime = (s: unknown): string => String(s ?? '').normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase().trim();
+
+/** UN VERSEMENT DE DÎME : l'identifiant du Trône, ou le motif « Dîme » posé à la main. */
+export const estUneDime = (p: { id?: unknown; motif?: unknown }): boolean =>
+  String(p.id ?? '').startsWith(PREFIXE_DU_VERSEMENT_DE_DIME) || aPlatDime(p.motif) === 'dime';
+
+/** LES OFFRANDES, LES DONS, LES INTENTIONS DE MESSE : un registre à part, jamais
+    mêlé à la dîme. Ce sont des prélèvements du foyer comme les autres. */
+export const estUneOffrande = (p: { motif?: unknown }): boolean =>
+  /^(offrandes?|dons?|intentions? de messe|quete)\b/.test(aPlatDime(p.motif));
+
+/** LE NUMÉRO AU FORMAT DE META (la règle de `numeroWa`, shared/conversations). */
+export const numeroDeMeta = (brut: unknown): string => {
+  const d = String(brut ?? '').replace(/\D/g, '');
+  if (!d) return '';
+  if (d.startsWith('00229')) return d.slice(2);
+  if (d.startsWith('229')) return d;
+  if (d.length === 10 && d.startsWith('01')) return `229${d}`;
+  if (d.length === 8) return `22901${d}`;
+  return d;
+};
+/** LA CLÉ D'UN NUMÉRO, pour comparer l'ancien (8 chiffres) et le nouveau (01…) : la règle de `cleWa`. */
+export const cleDuNumero = (brut: unknown): string => {
+  const d = String(brut ?? '').replace(/\D/g, '');
+  if (d.length === 13 && d.startsWith('22901')) return `229${d.slice(5)}`;
+  if (d.length === 10 && d.startsWith('01')) return `229${d.slice(2)}`;
+  if (d.length === 8) return `229${d}`;
+  return d;
+};
+
+/** CE QUE LE FIL DE WHATSAPP GARDE du rappel et de sa réponse : la conversation
+    du souverain se lit aussi par un gérant (0102) ; le Trône n'y écrit ni le
+    mot ni le chiffre. Le message parti, lui, les porte. */
+export const TRACE_DU_RAPPEL = 'Un engagement du 1er à honorer (le détail au Trône, réservé au souverain).';
+export const TRACE_DE_LA_REPONSE = 'Engagement du 1er noté au Trône.';
+
+/** Le mois d'avant (aaaa-mm). */
+export function moisPrecedent(mk: string): string {
+  const [y, m] = String(mk).split('-').map(Number);
+  if (!y || !m) return '';
+  const d = new Date(Date.UTC(y, m - 2, 1));
+  return `${d.getUTCFullYear()}-${String(d.getUTCMonth() + 1).padStart(2, '0')}`;
+}
+
+/** LE MOIS QU'UN VERSEMENT ACQUITTE : celui qu'il porte ; sinon, posé à la main,
+    le mois d'avant sa date (la dîme d'un mois se verse au début du suivant). */
+export const moisAcquitte = (p: { date?: unknown; dime?: { mois?: unknown } | null }): string =>
+  String(p.dime?.mois ?? '').match(/^\d{4}-\d{2}$/) ? String(p.dime?.mois) : moisPrecedent(String(p.date ?? '').slice(0, 7));
+
+const MOIS_DE_LA_DIME = ['janvier', 'février', 'mars', 'avril', 'mai', 'juin', 'juillet', 'août', 'septembre', 'octobre', 'novembre', 'décembre'];
+/** « novembre 2026 ». */
+export const moisDit = (mk: string): string => {
+  const [y, m] = String(mk).split('-').map(Number);
+  return y && m >= 1 && m <= 12 ? `${MOIS_DE_LA_DIME[m - 1]} ${y}` : String(mk);
+};
+
+/** « 114 000 F » : les milliers séparés d'une espace. */
+export const francsDime = (n: number): string => `${Math.round(Number(n) || 0).toString().replace(/\B(?=(\d{3})+(?!\d))/g, ' ')} F`;
+
+/** LA DÎME D'UN MOIS, telle que le document la garde (`dimes`). */
+export type DimeGardee = {
+  mois: string;
+  resultatReelXof: number;
+  dimeXof: number;
+  taux: number;
+  etat: 'estimee' | 'arretee';
+  calculeeLe: string;
+  calculeePar: string;
+  /** La maison du calcul (une seule aujourd'hui). */
+  branchId?: string;
+  arreteeLe?: string;
+  arreteePar?: string;
+  /** L'arrêt d'avant, quand la direction arrête de nouveau : rien de muet. */
+  avant?: { dimeXof: number; resultatReelXof: number; arreteeLe?: string; arreteePar?: string };
+  /** Le rappel du 1er est parti (une fois). */
+  rappelLe?: string;
+};
+
+/** L'ARRÊT D'UNE DÎME. La direction arrête sur les chiffres du jour ; le serveur,
+    le 1er au matin, sur la dernière estimée. Un arrêt qui en remplace un autre
+    garde l'ancien en clair ; le rappel déjà parti reste parti. */
+export function dimeArretee(prec: DimeGardee | null | undefined, o: {
+  mois: string; resultatReelXof: number; dimeXof: number; taux: number; maintenant: string; par: string; branchId?: string;
+}): DimeGardee {
+  return {
+    mois: o.mois,
+    resultatReelXof: Math.round(o.resultatReelXof),
+    dimeXof: Math.max(0, Math.round(o.dimeXof)),
+    taux: o.taux,
+    etat: 'arretee',
+    calculeeLe: prec?.calculeeLe ?? o.maintenant,
+    calculeePar: prec?.calculeePar ?? o.par,
+    ...(o.branchId ?? prec?.branchId ? { branchId: o.branchId ?? prec?.branchId } : {}),
+    arreteeLe: o.maintenant,
+    arreteePar: o.par,
+    ...(prec && prec.etat === 'arretee'
+      ? { avant: { dimeXof: prec.dimeXof, resultatReelXof: prec.resultatReelXof, ...(prec.arreteeLe ? { arreteeLe: prec.arreteeLe } : {}), ...(prec.arreteePar ? { arreteePar: prec.arreteePar } : {}) } }
+      : {}),
+    ...(prec?.rappelLe ? { rappelLe: prec.rappelLe } : {}),
+  };
+}
+
+/** L'ARRÊT DU 1er, au serveur : la dîme du mois d'avant, encore estimée, devient
+    arrêtée sur ses propres chiffres. Rien à arrêter : `null` (déjà arrêtée,
+    jamais estimée, ou le mois n'est pas fini). */
+export function arretDuPremier(dimes: readonly DimeGardee[], moisCourant: string, maintenant: string): DimeGardee[] | null {
+  const mois = moisPrecedent(moisCourant);
+  const d = dimes.find((x) => x.mois === mois);
+  if (!mois || !d || d.etat !== 'estimee') return null;
+  const arretee = dimeArretee(d, { mois, resultatReelXof: d.resultatReelXof, dimeXof: d.dimeXof, taux: d.taux, maintenant, par: 'Grenat', ...(d.branchId ? { branchId: d.branchId } : {}) });
+  return [...dimes.filter((x) => x.mois !== mois), arretee].sort((a, b) => a.mois.localeCompare(b.mois));
+}
+
+export type EtatDeLaDime = 'en-cours' | 'a-arreter' | 'sans-dime' | 'arretee' | 'au-coffre' | 'versee';
+
+export const ETAT_DE_LA_DIME_DIT: Record<EtatDeLaDime, string> = {
+  'en-cours': 'Estimée, le mois court',
+  'a-arreter': 'À arrêter',
+  'sans-dime': 'Sans dîme',
+  arretee: 'Arrêtée, à mettre de côté',
+  'au-coffre': 'Au Coffre, à verser',
+  versee: 'Versée',
+};
+
+/** L'ÉTAT D'UNE DÎME, lu sur le document, le Coffre et les versements du mois.
+    `auCoffreXof` : ce que porte l'enveloppe pour ce mois (mise de côté moins
+    sortie) ; `verseXof` : les versements qui acquittent ce mois. */
+export function etatDeLaDime(o: {
+  mois: string; moisCourant: string; dime?: DimeGardee | null; auCoffreXof: number; verseXof: number;
+}): { etat: EtatDeLaDime; dimeXof: number; resteXof: number; aMettreDeCoteXof: number } {
+  const dimeXof = Math.max(0, Math.round(o.dime?.dimeXof ?? 0));
+  if (o.mois >= o.moisCourant) return { etat: 'en-cours', dimeXof, resteXof: 0, aMettreDeCoteXof: 0 };
+  if (!o.dime || o.dime.etat !== 'arretee') return { etat: 'a-arreter', dimeXof, resteXof: 0, aMettreDeCoteXof: 0 };
+  if (dimeXof <= 0) return { etat: 'sans-dime', dimeXof: 0, resteXof: 0, aMettreDeCoteXof: 0 };
+  const resteXof = Math.max(0, dimeXof - Math.max(0, Math.round(o.verseXof)));
+  if (resteXof === 0) return { etat: 'versee', dimeXof, resteXof: 0, aMettreDeCoteXof: 0 };
+  const aMettreDeCoteXof = Math.max(0, resteXof - Math.max(0, Math.round(o.auCoffreXof)));
+  return { etat: aMettreDeCoteXof === 0 ? 'au-coffre' : 'arretee', dimeXof, resteXof, aMettreDeCoteXof };
+}
+
+/* ── LE RAPPEL DU 1er ─────────────────────────────────────────────────────── */
+
+/** Pas avant 7 h (le Conseil du matin), jamais après 21 h. */
+export const HEURE_DU_RAPPEL = 7;
+export const HEURE_LIMITE_DU_RAPPEL = 21;
+
+/** LE RAPPEL PART-IL ? La dîme du mois d'avant, arrêtée, non nulle, pas versée,
+    pas encore rappelée, et l'heure du matin. Le 1er d'ordinaire ; un arrêt
+    posé plus tard à l'écran se rappelle le matin suivant, une fois. */
+export function rappelAFaire(o: { moisCourant: string; heure: number; dime?: DimeGardee | null; verseXof: number }): boolean {
+  const d = o.dime;
+  if (!d || d.mois !== moisPrecedent(o.moisCourant)) return false;
+  if (o.heure < HEURE_DU_RAPPEL || o.heure >= HEURE_LIMITE_DU_RAPPEL) return false;
+  return d.etat === 'arretee' && d.dimeXof > 0 && !d.rappelLe && Math.round(o.verseXof) < d.dimeXof;
+}
+
+/** Le rappel noté au document, pour ne jamais repartir. */
+export const avecLeRappel = (dimes: readonly DimeGardee[], mois: string, le: string): DimeGardee[] =>
+  dimes.map((x) => (x.mois === mois ? { ...x, rappelLe: le } : x));
+
+/** Le libellé du toucher, et son identifiant (« dime-versee:<maison>:<aaaa-mm> »). */
+export const BOUTON_VERSEE = 'Versée';
+export const PREFIXE_DU_BOUTON_VERSEE = 'dime-versee:';
+export const idDuBoutonVersee = (branchId: string, mois: string): string => `${PREFIXE_DU_BOUTON_VERSEE}${branchId}:${mois}`;
+export function lisLeBoutonVersee(id: unknown): { branchId: string; mois: string } | null {
+  const m = String(id ?? '').match(/^dime-versee:([A-Za-z0-9_-]{1,80}):(\d{4}-(0[1-9]|1[0-2]))$/);
+  return m ? { branchId: m[1], mois: m[2] } : null;
+}
+
+/** LE RAPPEL, dans la voix de la Maison : le mois, le montant arrêté, où il dort. */
+export function texteDuRappel(o: { prenom?: string; mois: string; dimeXof: number; auCoffreXof: number }): string {
+  const ou = o.auCoffreXof >= o.dimeXof
+    ? 'Elle attend au Coffre, enveloppe Dîme.'
+    : o.auCoffreXof > 0
+      ? `${francsDime(o.auCoffreXof)} attendent au Coffre, enveloppe Dîme.`
+      : 'Elle n’est pas encore mise de côté au Coffre.';
+  return `${o.prenom ? `Bonjour ${o.prenom}, l` : 'L'}a dîme de ${moisDit(o.mois)} est arrêtée : ${francsDime(o.dimeXof)}. ${ou} Touchez « ${BOUTON_VERSEE} » une fois versée.`;
+}
+
+/** LE MODÈLE META, hors de la fenêtre de 24 heures (secret WA_TEMPLATE_DIME,
+    fiche docs/modeles-whatsapp-la-dime.md) : « Bonjour {{1}}, la dîme de {{2}}
+    est arrêtée : {{3}}. Touchez « Versée » une fois versée. », une réponse
+    rapide « Versée » qui porte l'identifiant du toucher. */
+export function composantsDuRappel(o: { prenom: string; mois: string; dimeXof: number; branchId: string }): unknown[] {
+  return [
+    { type: 'body', parameters: [o.prenom || 'Madame', moisDit(o.mois), francsDime(o.dimeXof)].map((text) => ({ type: 'text', text })) },
+    { type: 'button', sub_type: 'quick_reply', index: '0', parameters: [{ type: 'payload', payload: idDuBoutonVersee(o.branchId, o.mois) }] },
+  ];
+}
+
+/** La notification du rappel, sur l'écran verrouillé : ni le mot, ni le chiffre. */
+export const NOTIFICATION_DU_RAPPEL = { titre: 'Un engagement du 1er', corps: 'À honorer : Finances › L’équilibre.' };
+
+/** Le mot rendu au toucher « Versée ». */
+export function texteApresVersee(o: { mois: string; dimeXof: number; deja: boolean }): string {
+  if (o.deja) return `La dîme de ${moisDit(o.mois)} est déjà notée versée.`;
+  return `Notée versée : la dîme de ${moisDit(o.mois)}, ${francsDime(o.dimeXof)}. La paroisse, le moyen et la pièce se complètent au Trône, Finances › L’équilibre.`;
+}
+export const TEXTE_DIME_INTROUVABLE = 'Cette dîme n’est plus à verser au Trône. Rien n’est noté.';
+
+/** LA LIGNE DU CONSEIL DU MATIN : sans le mot, sans le chiffre. Elle paraît tant
+    que la dîme du mois d'avant, arrêtée, attend son versement. */
+export const LIGNE_DU_CONSEIL = 'Un engagement du 1er à honorer.';
+export function ligneDuConseil(o: { moisCourant: string; dime?: DimeGardee | null; verseXof: number }): string | null {
+  const d = o.dime;
+  if (!d || d.mois !== moisPrecedent(o.moisCourant) || d.etat !== 'arretee' || !(d.dimeXof > 0)) return null;
+  return Math.round(o.verseXof) < d.dimeXof ? LIGNE_DU_CONSEIL : null;
+}
+
+/* ── LES LIGNES QU'ON ÉCRIT ───────────────────────────────────────────────── */
+
+/** Ce que dit un versement de dîme, en plus d'un prélèvement. */
+export type DetailDuVersement = { mois: string; paroisse?: string; moyen?: string; piece?: string; par: string; le: string };
+
+/** LE VERSEMENT : un prélèvement du souverain, motif « Dîme ». La provenance est
+    la Maison (l'argent sort de l'enveloppe du Coffre ou d'une caisse). */
+export function versementDeLaDime(o: {
+  branchId: string; mois: string; dimeXof: number; date: string; paroisse?: string; moyen?: string; piece?: string; par: string; le: string;
+}): { id: string; branchId: string; date: string; beneficiaire: string; motif: string; note: string; amountXof: number; provenance: 'maison'; dime: DetailDuVersement } {
+  const court = (s?: string) => String(s ?? '').trim().slice(0, 80);
+  const paroisse = court(o.paroisse);
+  const moyen = court(o.moyen);
+  const piece = court(o.piece);
+  return {
+    id: idDuVersementDeLaDime(o.branchId, o.mois),
+    branchId: o.branchId,
+    date: o.date,
+    beneficiaire: paroisse || 'Paroisse',
+    motif: MOTIF_DE_LA_DIME,
+    note: `Dîme de ${moisDit(o.mois)}`,
+    amountXof: Math.max(0, Math.round(o.dimeXof)),
+    provenance: 'maison',
+    dime: { mois: o.mois, ...(paroisse ? { paroisse } : {}), ...(moyen ? { moyen } : {}), ...(piece ? { piece } : {}), par: o.par, le: o.le },
+  };
+}
+
+/** LA SORTIE DU COFFRE au versement : ce que l'enveloppe porte pour ce mois, pas plus. */
+export function sortieDuCoffre(o: { branchId: string; mois: string; montantXof: number; date: string; paroisse?: string }): {
+  id: string; branchId: string; kind: 'virement'; amountXof: number; date: string; bank: string; note: string; origine: 'reserve'; enveloppe: 'dime';
+} | null {
+  const montant = Math.round(o.montantXof);
+  if (!(montant > 0)) return null;
+  return {
+    id: idDeLaSortieDuCoffre(o.branchId, o.mois), branchId: o.branchId, kind: 'virement', amountXof: montant, date: o.date,
+    bank: String(o.paroisse ?? '').trim().slice(0, 80) || 'Paroisse', note: `Réserve · Dîme · versée (${moisDit(o.mois)})`,
+    origine: 'reserve', enveloppe: 'dime',
+  };
+}
+
+/** CE QUE L'ENVELOPPE PORTE POUR UN MOIS : sa mise de côté moins sa sortie. */
+export function auCoffrePourLeMois(lignes: readonly { id?: unknown; kind?: unknown; amountXof?: unknown; enveloppe?: unknown }[], branchId: string, mois: string): number {
+  const dot = idDeLaMiseDeCote(branchId, mois);
+  const sortie = idDeLaSortieDuCoffre(branchId, mois);
+  let n = 0;
+  for (const l of lignes) {
+    if (l.enveloppe !== 'dime') continue;
+    const x = Math.round(Number(l.amountXof) || 0);
+    if (l.id === dot && l.kind === 'depot') n += x;
+    else if (l.id === sortie) n -= x;
+  }
+  return Math.max(0, n);
+}
+
+/** CE QUI A ÉTÉ VERSÉ POUR UN MOIS : les versements de dîme qui l'acquittent. */
+export const verseePourLeMois = (prelevements: readonly { id?: unknown; motif?: unknown; date?: unknown; amountXof?: unknown; branchId?: unknown; dime?: { mois?: unknown } | null }[], branchId: string, mois: string): number =>
+  Math.round(prelevements
+    .filter((p) => (p.branchId === undefined || p.branchId === branchId) && estUneDime(p) && moisAcquitte(p) === mois)
+    .reduce((s, p) => s + (Number(p.amountXof) || 0), 0));
+
+/* ⟨/dime⟩ */
+
 /* 2026-11-17-a : la clé du cron comparée à temps constant (⟨cle-du-cron⟩). */
 /* 2026-11-29-a : un jour que la semaine ferme, posé « Ouvert » par la Maison (les lundis de décembre), se clôture. */
 /* 2026-12-15-a : à la clôture des dépenses (19 h), Grenat CLASSE chaque dépense du jour qui n'a pas de classement (⟨equilibre⟩) : les deux axes, jamais le montant. */
-const VERSION = '2026-12-15-a';
+/* 2026-12-15-b : la dîme du 1er (⟨dime⟩, L'équilibre du dirigeant, lot 2) : l'arrêt du mois clos, le rappel au souverain, le toucher « Versée » relayé par le webhook. */
+const VERSION = '2026-12-15-b';
 /** Le caissier dit ses rendez-vous à La journée, comme la clôture. */
 const ETIQUETTE_DU_CAISSIER = 'mnd-caissier';
 const ADRESSE = '/trone/#/la-journee';
@@ -1890,6 +2229,206 @@ async function previens(sb: Base, url: string, service: string, jour: string, no
   return envoyes;
 }
 
+/* ══ LA DÎME DU 1er · 15 décembre 2026 (L'équilibre du dirigeant, lot 2) ═══
+   Les règles sont au bloc ⟨dime⟩ ; ici, ce qui lit et écrit. */
+type MetaDeLaDime = { jeton: string; phoneId: string; modele: string };
+const metaDeLaDime = (): MetaDeLaDime => ({
+  jeton: (Deno.env.get('WA_TOKEN') ?? '').trim(),
+  phoneId: (Deno.env.get('WA_PHONE_ID') ?? '').trim(),
+  modele: (Deno.env.get('WA_TEMPLATE_DIME') ?? '').trim(),
+});
+
+/** LES NUMÉROS DU SOUVERAIN, jamais d'un gérant : les comptes `souverain`, leur
+    fiche d'équipe (par le nom, la règle de la remise), leur téléphone. */
+async function lesNumerosDuSouverain(sb: Base): Promise<{ numero: string; prenom: string }[]> {
+  const { data: st, error } = await sb.from('staff').select('name').eq('role', 'souverain');
+  if (error) { dis('dîme · souverains illisibles', { motif: String(error.message ?? '').slice(0, 80) }); return []; }
+  const noms = new Set(((st ?? []) as Ligne[]).map((x) => String(x.name ?? '').trim()).filter(Boolean));
+  if (noms.size === 0) return [];
+  const { data: t } = await sb.from('team').select('id, data');
+  const vus = new Set<string>();
+  const out: { numero: string; prenom: string }[] = [];
+  for (const x of (t ?? []) as Ligne[]) {
+    const nom = String(x.data?.name ?? '').trim();
+    const numero = numeroDeMeta(x.data?.phone);
+    if (!noms.has(nom) || numero.length < 8 || vus.has(cleDuNumero(numero))) continue;
+    vus.add(cleDuNumero(numero));
+    out.push({ numero, prenom: nom.split(/\s+/)[0] });
+  }
+  return out;
+}
+
+/** SA FENÊTRE DE 24 HEURES : un message entrant de ce numéro depuis moins de 23 h 30. */
+async function saFenetreEstOuverte(sb: Base, numero: string, ms: number): Promise<boolean> {
+  const { data, error } = await sb.from('messages_wa').select('id').eq('data->>numero', numero).eq('data->>sens', 'entrant')
+    .gte('data->>quand', new Date(ms - 23.5 * 3_600_000).toISOString()).limit(1);
+  return !error && (data ?? []).length > 0;
+}
+
+/** Un message à Meta : l'identifiant rendu, ou rien (jamais d'exception). */
+async function envoieDeLaDime(meta: MetaDeLaDime, charge: Record<string, unknown>): Promise<string> {
+  try {
+    const r = await fetch(`https://graph.facebook.com/v20.0/${meta.phoneId}/messages`, {
+      method: 'POST', signal: AbortSignal.timeout(ENVOI_MAX_MS),
+      headers: { 'content-type': 'application/json', authorization: `Bearer ${meta.jeton}` },
+      body: JSON.stringify({ messaging_product: 'whatsapp', ...charge }),
+    });
+    const corps = (await r.json().catch(() => ({}))) as { messages?: { id?: string }[]; error?: { message?: string } };
+    if (!r.ok) { dis('dîme · envoi refusé', { motif: String(corps?.error?.message ?? `HTTP ${r.status}`).slice(0, 120) }); return ''; }
+    return String(corps?.messages?.[0]?.id ?? '');
+  } catch (e) {
+    dis('dîme · envoi en échec', { motif: String((e as Error)?.message ?? e).slice(0, 80) });
+    return '';
+  }
+}
+
+/** LA TRACE AU FIL : neutre, ni le mot ni le chiffre (le gérant lit ce fil, 0102). */
+async function laTraceNeutre(sb: Base, numero: string, waId: string, texte: string, modele?: string): Promise<void> {
+  const idFil = `wa-${waId}`;
+  await sb.from('messages_wa').upsert({
+    id: idFil, branch_id: null,
+    data: { id: idFil, waId, sens: 'sortant', numero, texte, type: 'text', quand: new Date().toISOString(), etat: 'en-route', ...(modele ? { modele } : {}), parQui: 'Opale' },
+  }, { onConflict: 'id' });
+}
+
+/** Une notification au souverain seul, sans le mot ni le chiffre. */
+async function previensLeSouverain(sb: Base, url: string, service: string, note: { titre: string; corps: string }): Promise<number> {
+  const { data: souverains } = await sb.from('staff').select('user_id').eq('role', 'souverain');
+  let envoyes = 0;
+  for (const userId of [...new Set(((souverains ?? []) as Ligne[]).map((x) => String(x.user_id ?? '')).filter(Boolean))]) {
+    try {
+      const r = await fetch(`${url}/functions/v1/push-notify`, {
+        method: 'POST', signal: AbortSignal.timeout(ENVOI_MAX_MS),
+        headers: { 'content-type': 'application/json', authorization: `Bearer ${service}` },
+        body: JSON.stringify({ mode: 'to-staff', userId, title: note.titre, body: note.corps, url: '/trone/#/equilibre', tag: 'mnd-engagement' }),
+      });
+      envoyes += Number(((await r.json().catch(() => ({}))) as { sent?: number }).sent ?? 0) || 0;
+    } catch (e) {
+      dis('dîme · notification en échec', { motif: String((e as Error)?.message ?? e).slice(0, 80) });
+    }
+  }
+  return envoyes;
+}
+
+/** La maison vedette, quand la dîme ne dit pas la sienne. */
+async function laMaisonDeLaDime(sb: Base): Promise<string> {
+  const { data } = await sb.from('branches').select('id, data').limit(100);
+  const lignes = (data ?? []) as Ligne[];
+  const b = lignes.find((x) => x.data?.flagship === true || x.data?.flagship === 'true') ?? lignes[0];
+  return String(b?.id ?? '');
+}
+
+/** Les versements posés depuis le mois (une dîme se verse le mois suivant). */
+async function lesVersementsDepuis(sb: Base, mois: string): Promise<{ id: string; branchId?: unknown; motif?: unknown; date?: unknown; amountXof?: unknown; dime?: { mois?: unknown } | null }[]> {
+  const lignes = await parPages((de, a) => sb.from('prelevements').select('id, branch_id, data').gte('data->>date', `${mois}-01`).order('id').range(de, a));
+  return lignes.map((l) => ({ ...(l.data ?? {}), id: String(l.id), branchId: l.data?.branchId ?? l.branch_id ?? undefined }));
+}
+
+/** Les deux lignes du Coffre d'un mois : la mise de côté et la sortie. */
+async function lesLignesDuCoffre(sb: Base, branchId: string, mois: string): Promise<{ id: string; kind?: unknown; amountXof?: unknown; enveloppe?: unknown }[]> {
+  const { data } = await sb.from('coffre_movements').select('id, data').in('id', [idDeLaMiseDeCote(branchId, mois), idDeLaSortieDuCoffre(branchId, mois)]);
+  return ((data ?? []) as Ligne[]).map((l) => ({ ...(l.data ?? {}), id: String(l.id) }));
+}
+
+/** ① L'ARRÊT DU MOIS CLOS, ② LE RAPPEL DU 1er. Rend des marques, jamais un montant. */
+async function laDimeDuPremier(sb: Base, url: string, service: string, ici: { jour: string; heure: number }, ms: number): Promise<Record<string, unknown>> {
+  const moisCourant = ici.jour.slice(0, 7);
+  const { data: lu, error } = await sb.from('documents').select('data, updated_at').eq('key', CLE_DE_L_EQUILIBRE).maybeSingle();
+  if (error || !lu?.data) return { rien: error ? 'document illisible' : 'aucun document' };
+  let doc = lu.data as Record<string, unknown>;
+  let version = typeof lu.updated_at === 'string' ? lu.updated_at : '';
+  /* Toute écriture sous condition : si la direction écrit à cet instant, on
+     repasse à l'heure suivante. */
+  const ecris = async (dimes: DimeGardee[]): Promise<boolean> => {
+    if (!version) return false;
+    const { data: ecrit } = await sb.from('documents').update({ data: { ...doc, dimes } }).eq('key', CLE_DE_L_EQUILIBRE).eq('updated_at', version).select('updated_at');
+    const ligne = ((ecrit ?? []) as { updated_at?: string }[])[0];
+    if (!ligne) return false;
+    doc = { ...doc, dimes };
+    version = String(ligne.updated_at ?? '');
+    return true;
+  };
+  const dimesDe = (): DimeGardee[] => (Array.isArray(doc.dimes) ? doc.dimes as DimeGardee[] : []);
+  let arretee = false;
+  const apres = arretDuPremier(dimesDe(), moisCourant, new Date(ms).toISOString());
+  if (apres) {
+    if (!(await ecris(apres))) return { rien: 'le document a bougé (arrêt)' };
+    arretee = true;
+  }
+  const mois = moisPrecedent(moisCourant);
+  const dime = dimesDe().find((d) => d.mois === mois);
+  if (!dime) return { arretee };
+  const branchId = String(dime.branchId ?? '') || await laMaisonDeLaDime(sb);
+  if (!branchId) return { arretee, rien: 'aucune maison' };
+  const verse = verseePourLeMois(await lesVersementsDepuis(sb, mois), branchId, mois);
+  if (!rappelAFaire({ moisCourant, heure: ici.heure, dime, verseXof: verse })) return { arretee, rappel: false };
+  /* La marque d'abord : deux passages ne rappellent jamais deux fois. */
+  if (!(await ecris(avecLeRappel(dimesDe(), mois, new Date(ms).toISOString())))) return { arretee, rien: 'le document a bougé (rappel)' };
+  const auCoffre = auCoffrePourLeMois(await lesLignesDuCoffre(sb, branchId, mois), branchId, mois);
+  const meta = metaDeLaDime();
+  let parWhatsApp = 0;
+  let horsFenetre = 0;
+  if (meta.jeton && meta.phoneId) {
+    for (const s of await lesNumerosDuSouverain(sb)) {
+      const corps = texteDuRappel({ prenom: s.prenom, mois, dimeXof: dime.dimeXof, auCoffreXof: auCoffre });
+      let waId = '';
+      if (await saFenetreEstOuverte(sb, s.numero, ms)) {
+        waId = await envoieDeLaDime(meta, {
+          to: s.numero, type: 'interactive',
+          interactive: { type: 'button', body: { text: corps }, action: { buttons: [{ type: 'reply', reply: { id: idDuBoutonVersee(branchId, mois), title: BOUTON_VERSEE } }] } },
+        });
+      } else if (meta.modele) {
+        waId = await envoieDeLaDime(meta, {
+          to: s.numero, type: 'template',
+          template: { name: meta.modele, language: { code: 'fr' }, components: composantsDuRappel({ prenom: s.prenom, mois, dimeXof: dime.dimeXof, branchId }) },
+        });
+      } else horsFenetre += 1;
+      if (waId) { parWhatsApp += 1; await laTraceNeutre(sb, s.numero, waId, TRACE_DU_RAPPEL, meta.modele || undefined); }
+    }
+  }
+  const notifies = await previensLeSouverain(sb, url, service, NOTIFICATION_DU_RAPPEL);
+  return { arretee, rappel: true, parWhatsApp, horsFenetre, notifies };
+}
+
+/** ③ LE TOUCHER « VERSÉE », relayé par le webhook : le versement et la sortie
+    du Coffre, chacun sous son identifiant du mois. Rend un code, jamais un montant. */
+async function laDimeVersee(sb: Base, corps: { id?: unknown; numero?: unknown }, ms: number): Promise<Record<string, unknown>> {
+  const b = lisLeBoutonVersee(corps.id);
+  const numero = numeroDeMeta(corps.numero);
+  if (!b || !numero) return { ok: false, code: 'bouton' };
+  const souverains = await lesNumerosDuSouverain(sb);
+  if (!souverains.some((x) => cleDuNumero(x.numero) === cleDuNumero(numero))) { dis('dîme · toucher venu d’un autre numéro'); return { ok: false, code: 'pas-le-souverain' }; }
+  const meta = metaDeLaDime();
+  const reponds = async (texte: string): Promise<void> => {
+    if (!meta.jeton || !meta.phoneId) return;
+    const waId = await envoieDeLaDime(meta, { to: numero, type: 'text', text: { body: texte } });
+    if (waId) await laTraceNeutre(sb, numero, waId, TRACE_DE_LA_REPONSE);
+  };
+  const { data: lu } = await sb.from('documents').select('data').eq('key', CLE_DE_L_EQUILIBRE).maybeSingle();
+  const doc = (lu?.data ?? {}) as { dimes?: unknown; paroisse?: string; moyen?: string };
+  const dime = (Array.isArray(doc.dimes) ? doc.dimes as DimeGardee[] : []).find((d) => d && d.mois === b.mois);
+  if (!dime || dime.etat !== 'arretee' || !(dime.dimeXof > 0)) { await reponds(TEXTE_DIME_INTROUVABLE); return { ok: false, code: 'introuvable' }; }
+  const reste = dime.dimeXof - verseePourLeMois(await lesVersementsDepuis(sb, b.mois), b.branchId, b.mois);
+  if (reste <= 0) { await reponds(texteApresVersee({ mois: b.mois, dimeXof: dime.dimeXof, deja: true })); return { ok: true, code: 'deja' }; }
+  const jour = aCotonouLe(ms).jour;
+  const v = versementDeLaDime({ branchId: b.branchId, mois: b.mois, dimeXof: reste, date: jour, paroisse: doc.paroisse, moyen: doc.moyen, par: 'WhatsApp', le: new Date(ms).toISOString() });
+  const { error: errV } = await sb.from('prelevements').insert({ id: v.id, branch_id: b.branchId, data: v });
+  if (errV) {
+    const { data: deja } = await sb.from('prelevements').select('id').eq('id', v.id).maybeSingle();
+    if (deja) { await reponds(texteApresVersee({ mois: b.mois, dimeXof: dime.dimeXof, deja: true })); return { ok: true, code: 'deja' }; }
+    dis('dîme · versement non écrit', { motif: String(errV.message ?? '').slice(0, 80) });
+    return { ok: false, code: 'echec' };
+  }
+  const auCoffre = auCoffrePourLeMois(await lesLignesDuCoffre(sb, b.branchId, b.mois), b.branchId, b.mois);
+  const sortie = sortieDuCoffre({ branchId: b.branchId, mois: b.mois, montantXof: Math.min(auCoffre, reste), date: jour, paroisse: doc.paroisse });
+  if (sortie) {
+    const { error: errS } = await sb.from('coffre_movements').insert({ id: sortie.id, branch_id: b.branchId, data: sortie });
+    if (errS) dis('dîme · sortie du Coffre non écrite', { motif: String(errS.message ?? '').slice(0, 80) });
+  }
+  await reponds(texteApresVersee({ mois: b.mois, dimeXof: reste, deja: false }));
+  return { ok: true, code: 'versee', duCoffre: !!sortie };
+}
+
 /* LA CLÉ COMPARÉE SANS RIEN LAISSER FUIR (17 novembre 2026, revue de code) :
    copie du bloc de src/shared/cle-du-cron-pur.ts, réécrite par
    scripts/terminer-copie-serveur.mjs ; scripts/verifie-la-cle-du-cron.mjs la
@@ -1943,7 +2482,12 @@ Deno.serve(async (req) => {
   try {
     const porte = await laPorte(sb, req, service);
     if (!porte) return json({ ok: false, motif: 'reserve-au-cron-et-aux-souverains', version: VERSION }, 403);
-    const corps = (await req.json().catch(() => ({}))) as { source?: string; moment?: string };
+    const corps = (await req.json().catch(() => ({}))) as { source?: string; moment?: string; geste?: string; id?: unknown; numero?: unknown };
+    /* LE TOUCHER « VERSÉE » (15 décembre 2026) : relayé par whatsapp-webhook, la clé service seule. */
+    if (corps.geste === 'dime-versee') {
+      if (porte !== 'cron') return json({ ok: false, motif: 'reserve-au-webhook', version: VERSION }, 403);
+      return json({ version: VERSION, ...(await laDimeVersee(sb, corps, Date.now())) });
+    }
     const essai = porte === 'souverain' || corps.source === 'essai';
     const matin = corps.moment === 'matin';
     /* LE CAISSIER (13 novembre 2026) : le passage des cinq minutes. */
@@ -1952,6 +2496,14 @@ Deno.serve(async (req) => {
     const maintenantMs = Date.now();
     const ici = aCotonouLe(maintenantMs);
     const jour = matin ? aCotonouLe(maintenantMs - 86_400_000).jour : ici.jour;
+
+    /* ⓪ LA DÎME DU 1er (15 décembre 2026, ⟨dime⟩) : avant toute autre chose, à
+       chaque passage de l'heure (le rappel attend 7 h), jamais au caissier ni
+       à l'essai. Une panne ici ne retient pas la clôture. */
+    if (!caisse && !essai) {
+      try { dis('dîme', await laDimeDuPremier(sb, url, service, ici, maintenantMs)); }
+      catch (e) { dis('dîme · erreur', { motif: String((e as Error)?.message ?? e).slice(0, 120) }); }
+    }
 
     /* ① LES RÉGLAGES : les heures de la clôture, les horaires de la Maison. */
     const { data: docs } = await sb.from('documents').select('key, data').in('key', ['mnd_settings', 'mnd_horaires_exceptions', 'mnd_offers']);

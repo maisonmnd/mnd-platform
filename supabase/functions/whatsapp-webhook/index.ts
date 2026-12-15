@@ -127,7 +127,7 @@ import webpush from 'npm:web-push@3.6.7';
 
 /** LA VERSION DE CE FICHIER, dite par le contrôle de santé. Sans elle on ne
     sait pas quel code tourne vraiment. À incrémenter à chaque déploiement. */
-const VERSION = '2026-12-09-a · l équipe à part dans les notifications (demande de Y.) : l alerte du téléphone pour une personne de l équipe dit « Équipe · Prénom vous écrit » (son nom lu dans team), celle d un prestataire « Prestataire · … », toute alerte ouvre les Conversations de Perle (gerard?vue=conversations&n=…&ouvre=1), plusieurs personnes : « Dont N de l équipe » ; 2026-11-18-e · le « Non merci » aux nouvelles ne promet plus « rien d autre » : la carte d anniversaire continue (choix de Yéman) ; 2026-11-18-d · les vocaux s écoutent (Whisper large-v3-turbo chez Groq, le moteur de VoxBubble, clé GROQ_API_KEY) avant que le message soit rangé, et leur transcription s écrit sur le message (transcription : compris, texte, langue, motif) pour Opale et le Trône ; 2026-11-18-c · le Oui d un message de Perle qui porte une proposition va a l automate (perle: { ligneId }), qui pose la place ; Ma Couronne en secours ; 2026-11-18-b · le message de la place tenue que Meta dit non remis (« failed » sur sa ligne att-…) est rendu à la porte du site, qui confirme la place sans attente ; « Je confirme » écrit confirme toutes les places du numéro (à la porte du site) ; 2026-11-18-a · la place tenue depuis le site : « Je confirme » et « Un autre moment » (le bouton, ou « Je confirme » écrit) sont rendus à la porte du site (demande-submit), qui confirme, dit l acompte ou rend la place ; le bouton de la paie (PAIE_RECU, PAIE_PASENCORE) reconnaît le numéro par sa clé ; 2026-11-15-a · le « Je confirme » et « Un autre moment » d une proposition (REPRISE_OK, REPRISE_AUTRE) reconnaissent le numero par sa cle : Meta livre 229 et huit chiffres, la fiche porte 229 01 ; 2026-11-11-a · les boutons de la paie (PAIE_RECU, PAIE_PASENCORE) s écrivent sur le registre des envois MTN, venus du seul numéro à qui le message est parti, sans automate ni sonnerie ; une fiche sans date de naissance sous un payeur ne parle pas sur son numero : le payeur parle ; une fiche d enfant n est jamais la voix du numero : le message et l appel portent l adulte, le payeur, ou personne ; les boutons de garder : changer l heure va a l automate, je ne peux plus passe la main ; Opale a 120 s pour son tour ; la prochaine séance de l abonnée (PROCHAINE_OK, PROCHAINE_AUTRE) : « Oui, je réserve » pose la séance couverte par sa formule sous le verrou du serveur (reserver_une_seance_incluse_par_la_maison, 0198) et la confirme en une phrase, la ligne conf-<rdv>-whatsapp taisant le modèle de confirmation-rdv sauf si la phrase ne part pas ; une suite déjà posée ne se pose pas deux fois ; « Une autre date » passe la main à la conversation sans rien poser ; venus du seul numéro à qui le message est parti';
+const VERSION = '2026-12-15-a · le toucher « Versée » de l engagement du 1er (dime-versee:) relaye a cloture-du-jour, ni automate ni alerte ; 2026-12-09-a · l équipe à part dans les notifications (demande de Y.) : l alerte du téléphone pour une personne de l équipe dit « Équipe · Prénom vous écrit » (son nom lu dans team), celle d un prestataire « Prestataire · … », toute alerte ouvre les Conversations de Perle (gerard?vue=conversations&n=…&ouvre=1), plusieurs personnes : « Dont N de l équipe » ; 2026-11-18-e · le « Non merci » aux nouvelles ne promet plus « rien d autre » : la carte d anniversaire continue (choix de Yéman) ; 2026-11-18-d · les vocaux s écoutent (Whisper large-v3-turbo chez Groq, le moteur de VoxBubble, clé GROQ_API_KEY) avant que le message soit rangé, et leur transcription s écrit sur le message (transcription : compris, texte, langue, motif) pour Opale et le Trône ; 2026-11-18-c · le Oui d un message de Perle qui porte une proposition va a l automate (perle: { ligneId }), qui pose la place ; Ma Couronne en secours ; 2026-11-18-b · le message de la place tenue que Meta dit non remis (« failed » sur sa ligne att-…) est rendu à la porte du site, qui confirme la place sans attente ; « Je confirme » écrit confirme toutes les places du numéro (à la porte du site) ; 2026-11-18-a · la place tenue depuis le site : « Je confirme » et « Un autre moment » (le bouton, ou « Je confirme » écrit) sont rendus à la porte du site (demande-submit), qui confirme, dit l acompte ou rend la place ; le bouton de la paie (PAIE_RECU, PAIE_PASENCORE) reconnaît le numéro par sa clé ; 2026-11-15-a · le « Je confirme » et « Un autre moment » d une proposition (REPRISE_OK, REPRISE_AUTRE) reconnaissent le numero par sa cle : Meta livre 229 et huit chiffres, la fiche porte 229 01 ; 2026-11-11-a · les boutons de la paie (PAIE_RECU, PAIE_PASENCORE) s écrivent sur le registre des envois MTN, venus du seul numéro à qui le message est parti, sans automate ni sonnerie ; une fiche sans date de naissance sous un payeur ne parle pas sur son numero : le payeur parle ; une fiche d enfant n est jamais la voix du numero : le message et l appel portent l adulte, le payeur, ou personne ; les boutons de garder : changer l heure va a l automate, je ne peux plus passe la main ; Opale a 120 s pour son tour ; la prochaine séance de l abonnée (PROCHAINE_OK, PROCHAINE_AUTRE) : « Oui, je réserve » pose la séance couverte par sa formule sous le verrou du serveur (reserver_une_seance_incluse_par_la_maison, 0198) et la confirme en une phrase, la ligne conf-<rdv>-whatsapp taisant le modèle de confirmation-rdv sauf si la phrase ne part pas ; une suite déjà posée ne se pose pas deux fois ; « Une autre date » passe la main à la conversation sans rien poser ; venus du seul numéro à qui le message est parti';
 
 /** LE POIDS QU'UNE PIÈCE REÇUE PEUT FAIRE : le plafond du compartiment
     `whatsapp` (0102). Au-delà, le fichier reste chez Meta et le fil le dit. */
@@ -1795,6 +1795,13 @@ const estUnBoutonDeLaPaie = (id: string | undefined): boolean => RE_BOUTON_DE_LA
     formule. Ni l'automate ni l'alerte générique ne les prennent : ⑤ bis·5
     les traite, et prévient l'équipe lui-même quand la main passe. */
 const estUnBoutonDeLaProchaineSeance = (id: string | undefined): boolean => !!lisLeBoutonDeLaProchaineSeance(id);
+/** LE TOUCHER « VERSÉE » (15 décembre 2026, L'équilibre du dirigeant, lot 2) :
+    sous le rappel du 1er que cloture-du-jour envoie au souverain. Le préfixe est
+    `PREFIXE_DU_BOUTON_VERSEE` (shared/la-dime-pur.ts). Ni l'automate ni
+    l'alerte générique ne le prennent : ⑤ bis·1 ter le relaie à cloture-du-jour,
+    qui juge le numéro (le souverain seul) et répond elle-même sur ce fil. */
+const PREFIXE_DU_BOUTON_VERSEE = 'dime-versee:';
+const estLeBoutonDeLaDime = (id: string | undefined): boolean => String(id ?? '').startsWith(PREFIXE_DU_BOUTON_VERSEE);
 
 /** UN LECTEUR DE FICHES POUR UN APPEL : une RPC par numéro, gardée ; la
     table par pages une seule fois, si la RPC manque. Ne lève jamais : une
@@ -2609,6 +2616,8 @@ Deno.serve(async (req) => {
         if (estUnBoutonDeLaPaie(e.bouton?.id)) continue;
         /* Le bouton de l'équipe du matin (⑤ bis·1 bis) : une réponse à la fonction, pas une conversation. */
         if (lisLeBoutonDeLEquipe(e.bouton?.id)) continue;
+        /* Le toucher « Versée » (⑤ bis·1 ter, 15 décembre 2026) : une réponse à la clôture, pas une conversation. */
+        if (estLeBoutonDeLaDime(e.bouton?.id)) continue;
         /* Les boutons de la prochaine séance (⑤ bis·5, 8 novembre 2026) : une
            place posée ou la main passée, pas un tour de l'automate. */
         if (estUnBoutonDeLaProchaineSeance(e.bouton?.id)) continue;
@@ -2628,6 +2637,7 @@ Deno.serve(async (req) => {
       }
 
       const arrivees: Arrivee[] = entrants
+        .filter((e) => !estLeBoutonDeLaDime(e.bouton?.id))
         .filter((e) => estNeuf(e) && !confies.has(e.numero) && !confirmesParEcrit.has(e.waId) && !estUnBoutonDeLaProchaineSeance(e.bouton?.id) && !estUnBoutonDePerle(e.bouton?.id) && !estUnBoutonDeLaPaie(e.bouton?.id) && !lisLeBoutonDeLEquipe(e.bouton?.id))
         .map((e) => ({
           numero: e.numero,
@@ -2714,6 +2724,27 @@ Deno.serve(async (req) => {
       dis('bouton · équipe du matin', { ok: rep.ok === true, code: String(rep.code ?? '') });
     } catch (err) {
       dis('bouton · équipe du matin, échec', { motif: String(err).slice(0, 120) });
+    }
+  }
+
+  /* ── ⑤ bis·1 ter LE TOUCHER « VERSÉE » — 15 décembre 2026 ──────────────
+     Sous le rappel du 1er (L'équilibre du dirigeant, lot 2). cloture-du-jour
+     juge (le souverain seul, la dîme arrêtée, jamais deux fois), pose le
+     versement et la sortie du Coffre, et répond elle-même sur ce fil. */
+  for (const e of entrants) {
+    if (!estNeuf(e)) continue;
+    const id = String(e.bouton?.id ?? '');
+    if (!estLeBoutonDeLaDime(id)) continue;
+    try {
+      const r = await fetch(`${urlBase}/functions/v1/cloture-du-jour`, {
+        method: 'POST', signal: AbortSignal.timeout(20_000),
+        headers: { 'content-type': 'application/json', authorization: `Bearer ${service}` },
+        body: JSON.stringify({ geste: 'dime-versee', id, numero: e.numero }),
+      });
+      const rep = await r.json().catch(() => ({})) as { ok?: boolean; code?: string };
+      dis('bouton · engagement du 1er', { ok: rep.ok === true, code: String(rep.code ?? '') });
+    } catch (err) {
+      dis('bouton · engagement du 1er, échec', { motif: String(err).slice(0, 120) });
     }
   }
 

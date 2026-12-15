@@ -134,12 +134,14 @@ try {
   const fenetre = lis('src/apps/trone/routes/finances/PartagerLePaiement.tsx');
   const branche = [
     ['une dépense porte `paiement` et `horsMaison`, et `estUneCharge` les juge', /paiement\?: \{ id: string; totalXof: number; libelle: string \};/.test(finance) && /horsMaison\?: boolean;/.test(finance) && /export const estUneCharge = \(e: Pick<Expense, 'horsMaison'>\): boolean => !e\.horsMaison;/.test(finance)],
-    ['les dépenses du mois (tableau de bord, Synthèse, Centre de commande) écartent la part hors de la Maison', /export const depensesDuMois[\s\S]{0,260}\.filter\(\(e\) => e\.branchId === branchId && !e\.stopped && estUneCharge\(e\)\)/.test(finance)],
-    ['le partage du foyer aussi', /chargesDuPartage[\s\S]{0,260}!e\.stopped && estUneCharge\(e\)/.test(foyer)],
+    ['les dépenses du mois (tableau de bord, Synthèse, Centre de commande) écartent la part hors de la Maison', /export const depensesDuMois[\s\S]{0,600}\.filter\(\(e\) => e\.branchId === branchId && !e\.stopped && (?:estUneCharge|porteUneCharge)\(e\)\)/.test(finance)
+      /* 15 décembre 2026 (L'équilibre, lot 2) : porteUneCharge = la part Maison retenue, 0 hors de la Maison. */
+      && /export const partDeCharge = [^\n]*\n\s+e\.horsMaison \? 0 :/.test(finance)],
+    ['le partage du foyer aussi', /chargesDuPartage[\s\S]{0,400}!e\.stopped && (?:estUneCharge|porteUneCharge)\(e\)/.test(foyer)],
     /* Le détail du mois lit les lignes de `lignesDesDepenses` (shared/chiffres-du-mois-pur,
        1er décembre 2026, audit A10), qui écartent la part hors de la Maison comme le total. */
-    ['Synthèse : les catégories et le détail du mois aussi', /lignesDesDepenses\(expenses, branch\.id, month, \{ occurrences: expenseOccurrences, total: expenseTotal, estUneCharge \}\)/.test(synthese)
-      && /if \(e\.branchId !== branchId \|\| e\.stopped \|\| !regles\.estUneCharge\(e\)\) continue;/.test(lis('src/shared/chiffres-du-mois-pur.ts')) && /!e\.stopped && estUneCharge\(e\)\) ajoute\(cats,/.test(synthese)],
+    ['Synthèse : les catégories et le détail du mois aussi', /lignesDesDepenses\(expenses, branch\.id, month, \{ occurrences: expenseOccurrences, total: (?:expenseTotal, estUneCharge|chargeDe, estUneCharge: porteUneCharge) \}\)/.test(synthese)
+      && /if \(e\.branchId !== branchId \|\| e\.stopped \|\| !regles\.estUneCharge\(e\)\) continue;/.test(lis('src/shared/chiffres-du-mois-pur.ts')) && /!e\.stopped && (?:estUneCharge|porteUneCharge)\(e\)\) ajoute\(cats,/.test(synthese)],
     ['Dépenses : les charges, les catégories et les budgets aussi, la liste montre tout', /const live = monthExp\.filter\(\(e\) => !e\.stopped && estUneCharge\(e\)\);/.test(depenses) && /!e\.stopped && estUneCharge\(e\) && e\.category === cat/.test(depenses) && /const lignesDuFlux = filtreDuFlux === 'all' \? visibleMonthExp/.test(depenses)],
     ['« Où va l’argent » : un paiement, un bénéficiaire, sans sa part hors de la Maison', /if \(!estUneCharge\(e\)\) continue;\n      const nom = beneficiaireDe\(e\.paiement\?\.libelle \|\| e\.label\);/.test(depenses)],
     ['Fournisseurs : ce que la Maison a dépensé aussi', /!e\.stopped && estUneCharge\(e\) && e\.date >= du/.test(fournisseurs)],

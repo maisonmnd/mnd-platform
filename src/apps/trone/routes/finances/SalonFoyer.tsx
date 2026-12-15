@@ -31,6 +31,7 @@ import {
 import { todayISO, monthKey, monthTitle, MonthNav } from './_shared';
 import { useSettings } from '../../../../shared/settings';
 import { useCaissesOuvertes, coffreOuvert } from './tiroirs';
+import { estUneDime } from '../../../../shared/la-dime-pur';
 import './finances.css';
 import { ChampDeDate } from '../../../../ds/dates';
 
@@ -227,7 +228,9 @@ export default function SalonFoyer() {
   // Ce qui sort de la poche de l'un ou de l'autre (provenance « perso ») ne
   // pèse pas sur l'enveloppe de la Maison : seule la caisse de la Maison la
   // consomme (L'équilibre du dirigeant, 15 déc. 2026).
-  const preleve = duMois.reduce((s, p) => (p.provenance === 'perso' ? s : s + p.amountXof), 0);
+  // La dîme non plus (15 déc. 2026) : réservée avant la rémunération, elle ne
+  // se compte jamais une seconde fois contre l'enveloppe du foyer.
+  const preleve = duMois.reduce((s, p) => (p.provenance === 'perso' || estUneDime(p) ? s : s + p.amountXof), 0);
   const ecart = env.prelevement - preleve; // négatif = le foyer a trop pris
   const dette = detteEnCours(prets, branch.id);
 

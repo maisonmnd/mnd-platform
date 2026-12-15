@@ -38,6 +38,7 @@ import { clientesActives, TETES_ACTIVES_JOURS } from '../../src/shared/chiffres-
 import { memeCle, noteLeRefus } from '../../src/shared/cle-du-cron-pur';
 import type { PlaceDeLaBase } from '../../src/shared/place-de-la-base-pur';
 import { laGammeEnRayon, type FicheEnRayon, type GammeDuMatin, type MouvementEnRayon } from '../../src/shared/la-gamme-sort-du-stock-pur';
+import { ligneDuConseil, moisPrecedent, verseePourLeMois, type DimeGardee } from '../../src/shared/la-dime-pur';
 
 declare const Deno: {
   env: { get(nom: string): string | undefined };
@@ -48,8 +49,9 @@ declare const Deno: {
    2026-12-01-a : la place de la base (audit A2, 0263) : `place_de_la_base()` lue chaque matin ; à 400 Mo sur les 500 du plan gratuit, un point qui presse.
    2026-12-01-b : le livre des crédits (audit A8) rend à Opale son compte (`mnd_opale_compte`, plafond 25 $ par défaut) et à Perle le chantier « rendez-vous ».
    2026-12-01-c : le chiffre du lundi est celui du tableau de bord (audit A10, `clientesActives`, shared/chiffres-du-mois-pur) : ni cliente de passage, ni tête sans locks.
-   2026-12-01-d : la Gamme en rayon (audit A11) : la Gamme, ses fiches et leur journal lus chaque matin ; les produits en rupture ou sous leur seuil, en une ligne qui presse. */
-const VERSION = '2026-12-01-d';
+   2026-12-01-d : la Gamme en rayon (audit A11) : la Gamme, ses fiches et leur journal lus chaque matin ; les produits en rupture ou sous leur seuil, en une ligne qui presse.
+   2026-12-15-a : un engagement du 1er à honorer (L'équilibre du dirigeant, lot 2) : la dîme du mois clos, arrêtée et pas versée, se dit sans le mot ni le chiffre (shared/la-dime-pur). */
+const VERSION = '2026-12-15-a';
 const ADRESSE = '/trone/#/assistants';
 const ETIQUETTE = 'mnd-conseil';
 /** Un appel à push-notify ne pend jamais au-delà. */
@@ -223,6 +225,25 @@ async function litLesFaits(sb: Base, maintenantMs: number): Promise<FaitsDuConse
     return rendu;
   });
 
+  /* UN ENGAGEMENT DU 1er (15 décembre 2026, L'équilibre du dirigeant, lot 2) :
+     la dîme du mois clos, arrêtée et pas encore versée. Le document est au
+     souverain (0291), la page aussi (0151) ; la ligne ne dit ni le mot ni le
+     chiffre (`ligneDuConseil`). */
+  const engagementDuPremier = await essaie('engagement', null as string | null, async () => {
+    const { data: eq, error: errEq } = await sb.from('documents').select('data').eq('key', 'mnd_equilibre_du_dirigeant').maybeSingle();
+    if (errEq) throw new Error(errEq.message);
+    const dimes = ((eq?.data as { dimes?: unknown } | null)?.dimes ?? []) as DimeGardee[];
+    const moisCourant = jour.slice(0, 7);
+    const dime = Array.isArray(dimes) ? dimes.find((d) => d && d.mois === moisPrecedent(moisCourant)) : undefined;
+    if (!dime || dime.etat !== 'arretee') return null;
+    const { data: plv, error: errPlv } = await sb.from('prelevements').select('id, data').gte('data->>date', `${dime.mois}-01`).limit(1000);
+    if (errPlv) throw new Error(errPlv.message);
+    const lignes = ((plv ?? []) as Ligne[]).map((l) => ({ ...(l.data ?? {}), id: String(l.id) }) as { id: string; branchId?: unknown });
+    const branchId = String(dime.branchId ?? '');
+    const verse = verseePourLeMois(branchId ? lignes : lignes.map((l) => ({ ...l, branchId: undefined })), branchId, dime.mois);
+    return ligneDuConseil({ moisCourant, dime, verseXof: verse });
+  });
+
   /* Le lundi : les clientes actives, la définition du tableau de bord (`clientesActives`,
      shared/chiffres-du-mois-pur) : les têtes venues dans les 90 derniers jours, ni de
      passage, ni sans locks. Les fiches ne se lisent que pour ces deux marques. */
@@ -249,6 +270,7 @@ async function litLesFaits(sb: Base, maintenantMs: number): Promise<FaitsDuConse
     actives90,
     envoisMeta,
     placeDeLaBase,
+    engagementDuPremier,
     gammeEnRayon,
     lacunes: [...new Set(lacunes)],
   };

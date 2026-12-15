@@ -1,6 +1,6 @@
 import { createStore, uid, useStore } from './store';
 import { bindCollection } from './sync';
-import { coffreStore, estUneCharge, expenseOccurrences, expenseTotal, type CoffreMovement, type Expense } from './finance';
+import { chargeDe, coffreStore, expenseOccurrences, porteUneCharge, type CoffreMovement, type Expense } from './finance';
 import type { Receipt } from './receipts';
 
 /* ═══════ SALON & FOYER — la séparation entreprise / foyer ═══════
@@ -222,9 +222,10 @@ export function occurrencesDepuis(e: Expense, mk: string, debut?: string): numbe
 }
 export const chargesDuPartage = (expenses: Expense[], branchId: string, mk: string, debut?: string): number =>
   expenses
-    /* Une part hors de la Maison n'est pas une charge du salon (13 novembre 2026). */
-    .filter((e) => e.branchId === branchId && !e.stopped && estUneCharge(e))
-    .reduce((s, e) => s + expenseTotal(e) * occurrencesDepuis(e, mk, debut), 0);
+    /* Une part hors de la Maison n'est pas une charge du salon (13 novembre
+       2026) ; une dépense mixte ne compte que sa part (15 décembre 2026). */
+    .filter((e) => e.branchId === branchId && !e.stopped && porteUneCharge(e))
+    .reduce((s, e) => s + chargeDe(e) * occurrencesDepuis(e, mk, debut), 0);
 
 /* ---------- Prélèvements associés — l'annexe du foyer ---------- */
 
@@ -251,6 +252,10 @@ export type Prelevement = {
   provenance?: 'maison' | 'perso' | 'foyer';
   /** Né de la phrase « Enregistrer une dépense » (la phrase gardée, 200 signes au plus). */
   phrase?: string;
+  /** LE VERSEMENT D'UNE DÎME — 15 décembre 2026 (shared/la-dime-pur.ts) : le
+      mois qu'il acquitte, la paroisse, le moyen, la pièce, qui l'a noté. Le
+      motif est « Dîme » ; il ne compte pas dans ce que le foyer a pris. */
+  dime?: { mois: string; paroisse?: string; moyen?: string; piece?: string; par: string; le: string };
 };
 
 /** Un poste d'un retrait ou d'un mouvement de caisse — même forme que les
@@ -454,15 +459,20 @@ export type EnveloppeReserve = NonNullable<CoffreMovement['enveloppe']>;
 export const RESERVE_LABELS: Record<EnveloppeReserve, string> = {
   reinvestissement: 'Réinvestissement',
   fiscale: 'Fiscale & imprévus',
+  /* L'enveloppe de la dîme (15 décembre 2026) : à côté des deux du Partage,
+     jamais mêlée à leur épargne. Voir shared/la-dime-pur.ts. */
+  dime: 'Dîme',
 };
 
 export const ENVELOPPES_RESERVE: EnveloppeReserve[] = ['reinvestissement', 'fiscale'];
 
-/** Les lignes d'épargne du Partage, éventuellement d'une seule enveloppe. */
+/** Les lignes d'épargne du Partage, éventuellement d'une seule enveloppe.
+    Sans enveloppe nommée : les deux du Partage seulement, jamais la Dîme (elle
+    n'est pas une épargne, elle attend son versement). */
 export const mvtsEnveloppe = (
   l: CoffreMovement[], branchId: string, env?: EnveloppeReserve,
 ): CoffreMovement[] =>
-  l.filter((m) => m.branchId === branchId && m.origine === 'reserve' && (!env || m.enveloppe === env))
+  l.filter((m) => m.branchId === branchId && m.origine === 'reserve' && (env ? m.enveloppe === env : m.enveloppe !== 'dime'))
     .sort((a, b) => b.date.localeCompare(a.date) || b.id.localeCompare(a.id));
 
 /** Ce que porte une enveloppe (ou les deux) DANS le coffre. Un dépôt ajoute,

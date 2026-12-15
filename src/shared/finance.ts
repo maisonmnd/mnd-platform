@@ -8,7 +8,7 @@ import type { ReglementEnLigne } from './regler-la-seance-pur';
 import type { PiecePartie } from './une-piece-un-message-pur';
 import type { RemiseDuTiroir } from './remise-a-zero-pur';
 import type { MOTIF_FRAIS_MTN_GARDES } from './collecte-mtn-pur';
-import type { Classement } from './equilibre-du-dirigeant-pur';
+import { partMaisonRetenue, type Classement } from './equilibre-du-dirigeant-pur';
 
 /* Finances — factures/devis, dépenses, caisses. Montants stockés en XOF. */
 
@@ -528,6 +528,23 @@ export type Expense = {
     relevés de caisse, eux, gardent tout ce qui en est sorti. */
 export const estUneCharge = (e: Pick<Expense, 'horsMaison'>): boolean => !e.horsMaison;
 
+/** LA PART D'UNE DÉPENSE QUI EST UNE CHARGE, de 0 à 1 — 15 décembre 2026 (lot 2
+    de L'équilibre du dirigeant, « la Synthèse corrigée »). Hors de la Maison :
+    rien. Un classement écrit sur la dépense (Grenat à 19 h, ou la direction) :
+    la part de la Maison que L'équilibre retient (`partMaisonRetenue` : une
+    proposition incertaine reste entière, une dépense mixte tranchée compte sa
+    part). Sans classement : toute. Ne lit que ce qui est ÉCRIT sur la
+    dépense : la Synthèse dit le même chiffre à la direction et au gérant. Le
+    dossier comptable, lui, reste sur `horsMaison` en attendant le comptable. */
+export const partDeCharge = (e: Pick<Expense, 'horsMaison' | 'classement'>): number =>
+  e.horsMaison ? 0 : e.classement && e.classement.destination ? partMaisonRetenue(e.classement) : 1;
+
+/** Le montant d'une dépense qui est une charge (une occurrence), au franc. */
+export const chargeDe = (e: Expense): number => Math.round(expenseTotal(e) * partDeCharge(e));
+
+/** Une dépense dont une part au moins est une charge. */
+export const porteUneCharge = (e: Pick<Expense, 'horsMaison' | 'classement'>): boolean => partDeCharge(e) > 0;
+
 /** L'ÉTAT D'UNE DÉPENSE SOUMISE, et la trace de la décision.
 
     ON N'EFFACE PAS UN REFUS : la ligne reste, barrée, avec le motif, chez
@@ -722,14 +739,15 @@ export const depensesDuMois = (
   expenses: readonly Expense[], branchId: string, mk: string, cut?: string,
 ): number =>
   expenses
-    /* Une part hors de la Maison n'est pas une charge (13 novembre 2026). */
-    .filter((e) => e.branchId === branchId && !e.stopped && estUneCharge(e))
+    /* Une part hors de la Maison n'est pas une charge (13 novembre 2026) ;
+       une dépense mixte ne compte que sa part de la Maison (15 décembre 2026). */
+    .filter((e) => e.branchId === branchId && !e.stopped && porteUneCharge(e))
     .reduce((s, e) => {
       const occ = expenseOccurrences(e, mk);
       if (occ === 0) return s;
       const ponctuelle = !e.recurring || e.paused;
       if (cut && ponctuelle && (e.date ?? '') > cut) return s;
-      return s + expenseTotal(e) * occ;
+      return s + chargeDe(e) * occ;
     }, 0);
 
 /** LES REVENUS D'UNE DÉPENSE, BORNÉS PAR CE QU'ELLE A COÛTÉ.
@@ -1914,7 +1932,7 @@ export type CoffreMovement = {
   /** Laquelle des deux enveloppes du Partage a produit cette ligne. C'est le
       SEUL endroit où vit cette information : le coffre est le registre unique
       de l'épargne, les « réserves » n'en sont qu'une lecture par enveloppe. */
-  enveloppe?: 'reinvestissement' | 'fiscale';
+  enveloppe?: 'reinvestissement' | 'fiscale' | 'dime';
   /** Référence d'un mouvement apparié — libre, conservée pour l'historique. */
   ref?: string;
 };
@@ -1980,7 +1998,9 @@ export const recuParObjectif = (moves: readonly CoffreMovement[], objectifId: st
     plus le non-fléché fait TOUJOURS le coffre, quoi qu'il arrive aux lignes. */
 export const coffreNonFleche = (moves: readonly CoffreMovement[]): number =>
   Math.max(0, moves
-    .filter((m) => !m.objectifId && !m.fx)
+    /* L'enveloppe « Dîme » (15 décembre 2026) n'est pas disponible : elle est
+       fléchée vers son versement, comme un objectif. */
+    .filter((m) => !m.objectifId && !m.fx && m.enveloppe !== 'dime')
     .reduce((s, m) => s + coffreSignedXof(m), 0));
 
 /** LA DEVISE D'UN COMPARTIMENT — celle de la Maison quand il n'en dit pas. */

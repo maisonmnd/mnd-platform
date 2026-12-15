@@ -3,17 +3,20 @@ import { Button, Field, Input, Select } from '../../../../ds/components';
 import { useMaTete } from '../../../../shared/auth';
 import { useBranch } from '../../../../shared/branches';
 import { fmtMoney } from '../../../../shared/currency';
-import { expenseOccurrences, expenseTotal, useDepensesComptees, useExpenses, useToutesLesCaisses, type Expense } from '../../../../shared/finance';
+import { expenseOccurrences, expenseTotal, useCoffre, useDepensesComptees, useExpenses, useToutesLesCaisses, type Expense } from '../../../../shared/finance';
 import {
-  partageDe, partageNormalise, prelevesDuMois, revenuPartageDuMois, useMotifsFoyer, usePartageConfigs, usePrelevements,
+  partageDe, partageNormalise, prelevesDuMois, revenuPartageDuMois, useMotifsFoyer, usePartageConfigs, usePrelevements, type Prelevement,
 } from '../../../../shared/foyer';
 import { useEquilibre } from '../../../../shared/equilibre-du-dirigeant';
 import {
-  avancesPersonnelles, avecLaDime, avecLaRegle, besoinObserve, chargesReelles, classementDe, classementTranche, CLE_DE_L_EQUILIBRE,
-  dimeEstimee, estUnMiroir, idDuMiroir, ligneAClasser, moisClosAvant, niveauDeSeparation, ordreDeRepartition, partMaison,
-  partMaisonRetenue, prisParLeFoyer, regleApprise, tauxDeLaDime,
-  type CaisseLue, type Classement, type ContexteDuClassement, type DepenseDuMois, type Destination, type LigneAClasser, type Niveau,
+  avancesPersonnelles, avecLaDime, avecLaRegle, besoinObserve, chargesReelles, cheminDuConfort, classementDe, classementTranche, CLE_DE_L_EQUILIBRE,
+  dimeEstimee, estUnMiroir, idDuMiroir, ligneAClasser, moisClosAvant, moisDeLHorizon, motifObserveDuPrelevement, niveauDeSeparation, niveauxDesEnveloppes,
+  ordreDeRepartition, partMaison, partMaisonRetenue, partSure, prevision, prisParLeFoyer, regleApprise, tauxDeLaDime,
+  type BesoinObserve, type CaisseLue, type Classement, type ContexteDuClassement, type DepenseDuMois, type Destination, type LigneAClasser, type Niveau,
 } from '../../../../shared/equilibre-du-dirigeant-pur';
+import { auCoffrePourLeMois, estUneDime, etatDeLaDime, moisDit, moisPrecedent, verseePourLeMois } from '../../../../shared/la-dime-pur';
+import { LaDime } from './EquilibreDime';
+import { EnveloppesDuFoyer } from './EquilibreEnveloppes';
 import { uid } from '../../../../shared/store';
 import { documentDescendu, quandDocumentDescendu, quandTablePrete, tablePrete } from '../../../../shared/sync';
 import { PageHead } from '../_ui';
@@ -69,6 +72,30 @@ function useToutEstDescendu(): boolean {
     return () => { vivant = false; };
   }, [pret]);
   return pret;
+}
+
+/* ── LE BESOIN DU FOYER, OBSERVÉ sur des mois clos ─────────────────────────
+   Les prélèvements (hors les miroirs, que la dépense compte déjà, et hors la
+   dîme, réservée avant la rémunération), nommés : l'argent de poche de leur
+   bénéficiaire (lot 2) ; et la part foyer retenue des dépenses classées. */
+function besoinSur(mois: string[], o: { prelevements: readonly Prelevement[]; comptees: readonly Expense[]; branchId: string; ctx: ContexteDuClassement }): BesoinObserve {
+  const lignes: { mois: string; motif?: string; amountXof: number }[] = [];
+  for (const p of o.prelevements) {
+    if (p.branchId !== o.branchId || estUnMiroir(p.id) || estUneDime(p)) continue;
+    const m = p.date.slice(0, 7);
+    if (mois.includes(m)) lignes.push({ mois: m, motif: motifObserveDuPrelevement(p), amountXof: p.amountXof });
+  }
+  for (const e of o.comptees) {
+    if (e.branchId !== o.branchId || e.stopped) continue;
+    const c = classementDe(e, o.ctx);
+    const part = 1 - partMaisonRetenue(c);
+    if (part <= 0) continue;
+    for (const m of mois) {
+      const occ = expenseOccurrences(e, m);
+      if (occ > 0) lignes.push({ mois: m, motif: c.motif, amountXof: expenseTotal(e) * occ * part });
+    }
+  }
+  return besoinObserve(mois, lignes);
 }
 
 /* ── LE PANNEAU D'UNE LIGNE À RÉGLER ───────────────────────────────────── */
@@ -146,6 +173,7 @@ export default function Equilibre() {
   const [toutesLesCaisses] = useToutesLesCaisses();
   const [prelevements, setPrelevements] = usePrelevements();
   const [motifs] = useMotifsFoyer();
+  const [coffre] = useCoffre();
   const [doc, setDoc] = useEquilibre();
   const descendu = useToutEstDescendu();
   const [ouverte, setOuverte] = useState<string | null>(null);
@@ -184,40 +212,58 @@ export default function Equilibre() {
     [encaisse, charges, taux, parts.reinvest, parts.reserve],
   );
 
-  /* LE BESOIN DU FOYER, OBSERVÉ sur les trois mois clos : les prélèvements (hors
-     les miroirs, que la dépense compte déjà) et la part foyer retenue des
-     dépenses classées foyer ou mixte. */
-  const besoin = useMemo(() => {
-    const mois = moisClosAvant(mk, 3);
-    const lignes: { mois: string; motif?: string; amountXof: number }[] = [];
-    for (const p of prelevements) {
-      if (p.branchId !== branch.id || estUnMiroir(p.id)) continue;
-      const m = p.date.slice(0, 7);
-      if (mois.includes(m)) lignes.push({ mois: m, motif: p.motif, amountXof: p.amountXof });
-    }
-    for (const e of comptees) {
-      if (e.branchId !== branch.id || e.stopped) continue;
-      const c = classementDe(e, ctx);
-      const part = 1 - partMaisonRetenue(c);
-      if (part <= 0) continue;
-      for (const m of mois) {
-        const occ = expenseOccurrences(e, m);
-        if (occ > 0) lignes.push({ mois: m, motif: c.motif, amountXof: expenseTotal(e) * occ * part });
-      }
-    }
-    return besoinObserve(mois, lignes);
-  }, [mk, prelevements, comptees, branch.id, ctx]);
+  /* LE BESOIN DU FOYER, OBSERVÉ sur les trois mois clos (`besoinSur`). */
+  const besoin = useMemo(() => besoinSur(moisClosAvant(mk, 3), { prelevements, comptees, branchId: branch.id, ctx }), [mk, prelevements, comptees, branch.id, ctx]);
+
+  /* ── LOT 2 · LA PRÉVISION, lue depuis aujourd'hui : les trois mois clos
+     avant le mois qui court, leur soutenable et leur dîme ; le besoin des
+     enveloppes réglées (sinon l'observé). ── */
+  const moisDuJour = monthKey(aujourdhui);
+  const besoinDuJour = useMemo(() => besoinSur(moisClosAvant(moisDuJour, 3), { prelevements, comptees, branchId: branch.id, ctx }), [moisDuJour, prelevements, comptees, branch.id, ctx]);
+  const passes = useMemo(() => moisClosAvant(moisDuJour, 3).map((m) => {
+    const deps = comptees
+      .filter((e) => e.branchId === branch.id && !e.stopped)
+      .map((e) => ({ ...e, montantDuMoisXof: expenseTotal(e) * expenseOccurrences(e, m) }))
+      .filter((x) => x.montantDuMoisXof > 0);
+    const enc = revenuPartageDuMois(receipts, m, cfg.debut);
+    const o = ordreDeRepartition({ encaisseXof: enc, chargesReellesXof: chargesReelles(deps, ctx), tauxDime: taux, pctReinvest: parts.reinvest, pctReserve: parts.reserve });
+    return { mois: m, lu: enc > 0, ordre: o, sure: partSure(deps, ctx) };
+  }), [moisDuJour, comptees, branch.id, receipts, cfg.debut, ctx, taux, parts.reinvest, parts.reserve]);
+  const enveloppes = useMemo(() => doc.enveloppes ?? [], [doc.enveloppes]);
+  const niveauxPrevus = useMemo(() => (enveloppes.length > 0 ? niveauxDesEnveloppes(enveloppes) : null), [enveloppes]);
+  const prevue = useMemo(() => {
+    const lus = passes.filter((x) => x.lu);
+    const moyenne = (f: (x: (typeof lus)[number]) => number) => (lus.length ? Math.round(lus.reduce((s, x) => s + f(x), 0) / lus.length) : 0);
+    return prevision({
+      depart: moisDeLHorizon(moisDuJour, 2)[1] ?? moisDuJour,
+      besoinParMoisXof: niveauxPrevus ? niveauxPrevus.equilibreXof : besoinDuJour.equilibreXof,
+      enveloppes,
+      soutenableParMoisXof: moyenne((x) => x.ordre.soutenableXof),
+      dimeParMoisXof: moyenne((x) => x.ordre.dimeXof),
+      moisLus: lus.length,
+      partSure: lus.length ? lus.reduce((s, x) => s + x.sure, 0) / lus.length : 1,
+    });
+  }, [passes, moisDuJour, niveauxPrevus, besoinDuJour.equilibreXof, enveloppes]);
+
+  /* LA DÎME DU MOIS CLOS, à régler : à arrêter, à mettre de côté, à verser. */
+  const moisClos = moisPrecedent(moisDuJour);
+  const dimeClose = useMemo(() => etatDeLaDime({
+    mois: moisClos, moisCourant: moisDuJour, dime: (doc.dimes ?? []).find((d) => d.mois === moisClos) ?? null,
+    auCoffreXof: auCoffrePourLeMois(coffre, branch.id, moisClos), verseXof: verseePourLeMois(prelevements, branch.id, moisClos),
+  }), [moisClos, moisDuJour, doc.dimes, coffre, branch.id, prelevements]);
+  const dimeARegler = dimeClose.etat === 'a-arreter' || dimeClose.etat === 'arretee' || dimeClose.etat === 'au-coffre';
+  const sure = useMemo(() => Math.round(partSure(duMois, ctx) * 100), [duMois, ctx]);
 
   /* LA DÎME ESTIMÉE DU MOIS QUI COURT, gardée au document quand elle change ;
      rien pour un mois passé (il s'arrête à la clôture, lot 2). */
   const dimeDuMois = doc.dimes?.find((d) => d.mois === mk);
   useEffect(() => {
     if (!souverain || !moisEnCours || !descendu) return;
-    const d = dimeEstimee(mk, ordre.resultatReelXof, taux, new Date().toISOString(), 'direction');
+    const d = { ...dimeEstimee(mk, ordre.resultatReelXof, taux, new Date().toISOString(), 'direction'), branchId: branch.id };
     if (dimeDuMois && dimeDuMois.etat === 'arretee') return;
-    if (dimeDuMois && dimeDuMois.dimeXof === d.dimeXof && dimeDuMois.resultatReelXof === d.resultatReelXof && dimeDuMois.taux === d.taux) return;
+    if (dimeDuMois && dimeDuMois.dimeXof === d.dimeXof && dimeDuMois.resultatReelXof === d.resultatReelXof && dimeDuMois.taux === d.taux && dimeDuMois.branchId === d.branchId) return;
     setDoc((prev) => ({ ...prev, dimes: avecLaDime(prev.dimes ?? [], d) }));
-  }, [souverain, moisEnCours, descendu, mk, ordre.resultatReelXof, taux, dimeDuMois, setDoc]);
+  }, [souverain, moisEnCours, descendu, mk, ordre.resultatReelXof, taux, dimeDuMois, setDoc, branch.id]);
 
   const [tauxSaisi, setTauxSaisi] = useState<string | null>(null);
   const poseLeTaux = () => {
@@ -283,13 +329,18 @@ export default function Equilibre() {
     );
   }
 
+  /* Les quatre niveaux : les enveloppes réglées, sinon l'observé. */
+  const base = niveauxPrevus ?? besoin;
   const niveaux: { niveau: Niveau; xof: number }[] = [
-    { niveau: 'essentielle', xof: besoin.essentielleXof },
-    { niveau: 'equilibre', xof: besoin.equilibreXof },
-    { niveau: 'confort', xof: besoin.confortXof },
+    { niveau: 'essentielle', xof: base.essentielleXof },
+    { niveau: 'equilibre', xof: base.equilibreXof },
+    { niveau: 'confort', xof: base.confortXof },
   ];
+  const chemin = base.confortXof > ordre.soutenableXof
+    ? cheminDuConfort({ manqueXof: base.confortXof - ordre.soutenableXof, encaisseXof: ordre.encaisseXof, chargesXof: ordre.chargesReellesXof, repereCharges: cfg.pctCharges })
+    : null;
   const motifsLus = motifs.map((m) => ({ name: m.name, subs: m.subs }));
-  const dimes = [...(doc.dimes ?? [])].sort((a, b) => b.mois.localeCompare(a.mois));
+  const caissesDeLaMaison = caisses.filter((c) => c.role !== 'foyer' && !c.horsBilan).map((c) => c.name);
 
   return (
     <div className="mnd-rise eqd">
@@ -306,6 +357,7 @@ export default function Equilibre() {
           <b>{monthTitle(mk)} · {moisEnCours ? 'en cours' : 'passé'}</b>
           <span className="eqd-pastille">{separation === null ? 'Séparation · à lire' : `Séparation ${separation} %`}</span>
           <span>{descendu ? 'Phase 1 · Observation' : 'Lecture des registres…'}</span>
+          <span data-sure={sure}>Destination sûre {sure} %</span>
           <span data-a-classer={aRegler.length}>{aRegler.length === 0 ? 'Rien à classer' : `${aRegler.length} écriture${aRegler.length > 1 ? 's' : ''} à classer`}</span>
         </div>
         <div className="eqd-tuiles">
@@ -337,9 +389,21 @@ export default function Equilibre() {
 
         {/* ③ À RÉGLER */}
         <section className="trf-panel eqd-bloc" aria-label="À régler">
-          <div className="trf-panel__title">À régler · {aRegler.length + (avances > 0 ? 1 : 0)}</div>
-          {aRegler.length === 0 && avances === 0 && <p className="eqd-note">Rien à régler : chaque écriture du mois sait d’où elle vient et où elle va.</p>}
+          <div className="trf-panel__title">À régler · {aRegler.length + (avances > 0 ? 1 : 0) + (dimeARegler ? 1 : 0)}</div>
+          {aRegler.length === 0 && avances === 0 && !dimeARegler && <p className="eqd-note">Rien à régler : chaque écriture du mois sait d’où elle vient et où elle va.</p>}
           <div className="eqd-lignes">
+            {dimeARegler && (
+              <div className="eqd-ligne" data-dime-a-regler={dimeClose.etat}>
+                <span className="eqd-ligne__quoi">
+                  <b>La dîme de {moisDit(moisClos)}</b>
+                  <small>{dimeClose.etat === 'a-arreter' ? 'à arrêter sur les chiffres du mois' : dimeClose.etat === 'arretee' ? 'arrêtée, à mettre de côté au Coffre' : 'au Coffre, à verser'}</small>
+                </span>
+                <span className="eqd-ligne__montant">{dimeClose.etat === 'a-arreter' ? '' : fmt(dimeClose.resteXof)}</span>
+                <button type="button" className="eqd-geste" onClick={() => setMk(moisClos)}>
+                  {dimeClose.etat === 'a-arreter' ? 'Arrêter' : dimeClose.etat === 'arretee' ? 'Mettre de côté' : 'Verser'}
+                </button>
+              </div>
+            )}
             {aRegler.map((l) => {
               const x = duMois.find((d) => d.id === l.id);
               return (
@@ -400,9 +464,18 @@ export default function Equilibre() {
               </tbody>
             </table>
           </div>
+          <p className="eqd-note">{niveauxPrevus ? 'Le besoin : les enveloppes réglées, ci-dessous.' : `Le besoin : l’observé sur ${besoin.mois.length} mois clos, tant qu’aucune enveloppe n’est réglée.`}</p>
+          {chemin && (
+            <p className="eqd-note" data-chemin={chemin.manqueXof}>
+              Le confort manque de {fmt(chemin.manqueXof)}.
+              {chemin.chargesPct !== null && chemin.rendXof > 0
+                ? ` Les charges pèsent ${chemin.chargesPct} % de l’encaissé, pour un repère de ${chemin.repere} % : les y ramener rendrait ${fmt(chemin.rendXof)} par mois.`
+                : ' Les charges tiennent leur repère : le chemin passe par l’encaissé.'}
+            </p>
+          )}
         </section>
 
-        {/* ⑤ LA DÎME */}
+        {/* ⑤ LA DÎME : le taux, puis sa vie, mois après mois (lot 2, EquilibreDime). */}
         <section className="trf-panel eqd-bloc" aria-label="La dîme">
           <div className="trf-panel__title">La dîme · réservée avant la rémunération</div>
           <div className="eqd-taux">
@@ -410,22 +483,42 @@ export default function Equilibre() {
             <Input inputMode="decimal" value={tauxSaisi ?? String(taux)} onChange={(e) => setTauxSaisi(e.target.value)} onBlur={poseLeTaux} onKeyDown={(e) => { if (e.key === 'Enter') poseLeTaux(); }} disabled={!descendu} aria-label="Taux de la dîme, en pour cent" />
             <span>% du résultat réel · un mois nul ou négatif n’en porte pas</span>
           </div>
+          <LaDime mk={mk} moisCourant={moisDuJour} ordre={ordre} taux={taux} branchId={branch.id} doc={doc} setDoc={setDoc}
+            descendu={descendu} fmt={fmt} caisses={caissesDeLaMaison} onMois={setMk} />
+        </section>
+      </div>
+
+      <div className="eqd-deux">
+        {/* ⑦ LES ENVELOPPES DU FOYER, MENSUALISÉES (lot 2, EquilibreEnveloppes). */}
+        <section className="trf-panel eqd-bloc" aria-label="Les enveloppes du foyer">
+          <div className="trf-panel__title">Les enveloppes du foyer, mensualisées · {enveloppes.length}</div>
+          <EnveloppesDuFoyer doc={doc} setDoc={setDoc} descendu={descendu} besoin={besoinDuJour} fmt={fmt} />
+        </section>
+
+        {/* ⑧ LA PRÉVISION DU BESOIN DU FOYER (lot 2). */}
+        <section className="trf-panel eqd-bloc" aria-label="La prévision du besoin du foyer">
+          <div className="trf-panel__title">La prévision du besoin du foyer</div>
           <div className="eqd-table">
             <table>
-              <thead><tr><th>Mois</th><th className="eqd-num">Résultat réel</th><th className="eqd-num">Dîme</th><th>État</th></tr></thead>
+              <thead><tr><th>Horizon</th><th className="eqd-num">Besoin</th><th className="eqd-num">Soutenable</th><th className="eqd-num">Écart</th><th className="eqd-num">Fiabilité</th><th>Ce qui pèse</th></tr></thead>
               <tbody>
-                {dimes.length === 0 && <tr><td colSpan={4}>Aucun mois gardé encore.</td></tr>}
-                {dimes.map((d) => (
-                  <tr key={d.mois}>
-                    <td><b>{monthTitle(d.mois)}</b></td>
-                    <td className="eqd-num">{fmt(d.resultatReelXof)}</td>
-                    <td className="eqd-num">{fmt(d.dimeXof)}</td>
-                    <td>{d.etat === 'arretee' ? 'Arrêtée' : 'Estimée'} · {d.taux} %</td>
+                {prevue.map((h) => (
+                  <tr key={h.cle} data-horizon={h.cle}>
+                    <td><b>{h.dit}</b></td>
+                    <td className="eqd-num">{fmt(h.besoinXof)}</td>
+                    <td className="eqd-num">{fmt(h.soutenableXof)}</td>
+                    <td className={`eqd-num ${h.ecartXof < 0 ? 'eqd-moins' : 'eqd-plus'}`}>{ecartDit(h.ecartXof, fmt)}</td>
+                    <td className="eqd-num" data-fiabilite={h.fiabilite}>{h.fiabilite} %</td>
+                    <td>{[...h.gros.slice(0, 2).map((g) => `${g.nom} ${fmt(g.montantXof)} en ${moisDit(g.mois).split(' ')[0]}`), `dîme ${fmt(h.dimeXof)} réservée`].join(' · ')}</td>
                   </tr>
                 ))}
               </tbody>
             </table>
           </div>
+          <p className="eqd-note">
+            Lue sur {passes.filter((x) => x.lu).length} mois clos sur 3. La fiabilité tombe avec l’horizon et remonte à mesure que les mois se closent et se classent ;
+            la dîme est dans le soutenable, jamais ajoutée après.
+          </p>
         </section>
       </div>
 

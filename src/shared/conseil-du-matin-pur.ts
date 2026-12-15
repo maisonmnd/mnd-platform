@@ -75,6 +75,10 @@ export type FaitsDuConseil = {
   /** LA GAMME EN RAYON (1er décembre 2026, audit A11) : chaque produit de la
       Gamme, son nom au catalogue et son état (la règle de la page « Régler »). */
   gammeEnRayon?: GammeDuMatin[] | null;
+  /** UN ENGAGEMENT DU 1er (15 décembre 2026, L'équilibre du dirigeant, lot 2) :
+      la ligne que la fonction tire de `ligneDuConseil` (shared/la-dime-pur.ts),
+      jamais le mot ni le chiffre. Absente : rien à honorer. */
+  engagementDuPremier?: string | null;
 };
 
 /** Les messages Meta du jour, vus par la porte d'Opale. */
@@ -100,6 +104,7 @@ export const LACUNES_DITES: Record<string, string> = {
   compteurs: 'les compteurs de crédits', actives: 'les clientes actives', reglages: 'les réglages',
   envois: 'les messages Meta', place: 'la place de la base',
   gamme: 'le stock de la Gamme',
+  engagement: 'les engagements du mois',
 };
 
 /** CE QU'OPALE A RETENU, en peu de mots : le motif de la porte réduit à sa
@@ -145,6 +150,8 @@ export type PageDuConseil = {
   credits: { mois: string; totalUsd: number; enveloppeUsd: number; dit: string; alertes: string[] };
   lundi?: { actives90: number; dit: string } | null;
   revue?: string | null;
+  /** « Un engagement du 1er à honorer. » : ni le mot, ni le chiffre (15 décembre 2026). */
+  engagement?: string | null;
   notification: { titre: string; corps: string };
   /** Quand la notification du matin est partie (la fonction le garde d'une écriture à l'autre). */
   notifieLe?: string | null;
@@ -473,6 +480,7 @@ export function ecrisLeConseil(f: FaitsDuConseil, maintenantMs: number): PageDuC
     },
     lundi: c.jour === 1 ? lundi(f, jour) : null,
     revue: jour.endsWith('-01') ? 'La revue du mois, aujourd\'hui, à deux : trente minutes avec Saphir.' : null,
+    engagement: f.engagementDuPremier || null,
     notification: {
       titre: 'Le Conseil du matin',
       corps: n === 0 ? 'Rien ne presse ce matin. La page vous attend dans Les assistants.'

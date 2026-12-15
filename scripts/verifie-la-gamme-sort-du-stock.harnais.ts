@@ -465,7 +465,9 @@ dit('F6 la fonction dit sa version', '2026-12-02-a', (await appelle()).corps.ver
   const serveur = lis('scripts/serveur/conseil-du-matin.ts');
   dit('C8 le Conseil du matin lit la Gamme, ses fiches et leur journal, et dit sa version', [true, true, true, true],
     [["sb.from('catalog_products')", "sb.from('stock_produits')", "sb.from('stock_mouvements')"].every((x) => serveur.includes(x)),
-      serveur.includes('    gammeEnRayon,\n'), serveur.includes("const VERSION = '2026-12-01-d';"), lis('supabase/functions/conseil-du-matin/index.ts').includes('var VERSION = "2026-12-01-d";')]);
+      serveur.includes('    gammeEnRayon,\n'), (serveur.match(/const VERSION = '([^']+)';/)?.[1] ?? '') >= '2026-12-01-d',
+      /* 15 decembre 2026 : la -d ou une suivante (le lot 2 de L'equilibre l'a portee plus loin), le fichier regroupe la suit. */
+      lis('supabase/functions/conseil-du-matin/index.ts').includes(`var VERSION = "${serveur.match(/const VERSION = '([^']+)';/)?.[1] ?? '?'}";`)]);
   dit('C9 la page du matin pose le point de la Gamme', true, sansCommentaires(lis('src/shared/conseil-du-matin-pur.ts')).includes('const gamme = pointDuStockDuMatin(f.gammeEnRayon);'));
 }
 

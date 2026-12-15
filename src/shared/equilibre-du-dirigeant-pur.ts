@@ -34,7 +34,7 @@
 
 /* ⟨equilibre⟩ */
 
-export const VERSION_DE_L_EQUILIBRE = '2026-12-15-a';
+export const VERSION_DE_L_EQUILIBRE = '2026-12-15-b';
 
 /** La clé du document (table `documents`), réservée au souverain (0291). */
 export const CLE_DE_L_EQUILIBRE = 'mnd_equilibre_du_dirigeant';
@@ -96,15 +96,44 @@ export type DimeDuMois = {
   /** « estimee » tant que le mois court ; « arretee » à la clôture du mois (lot 2). */
   etat: 'estimee' | 'arretee';
   calculeeLe: string;
-  calculeePar: ParQui;
+  calculeePar: ParQui | string;
+  /* Lot 2 (shared/la-dime-pur.ts) : la maison du calcul, l'arrêt (qui, quand,
+     l'arrêt d'avant quand la direction arrête de nouveau), le rappel du 1er. */
+  branchId?: string;
+  arreteeLe?: string;
+  arreteePar?: string;
+  avant?: { dimeXof: number; resultatReelXof: number; arreteeLe?: string; arreteePar?: string };
+  rappelLe?: string;
 };
 
-/** LE DOCUMENT `mnd_equilibre_du_dirigeant` : le taux, les règles apprises, la dîme par mois. */
+/** LOT 2 · UNE ENVELOPPE DU FOYER : un nom, un rythme, un montant (par mois,
+    ou par an pour l'annuel et le saisonnier, mensualisés en provision). */
+export type RythmeDEnveloppe = 'mensuel-fixe' | 'mensuel-variable' | 'annuel' | 'saisonnier';
+export type EnveloppeDuFoyer = {
+  id: string;
+  nom: string;
+  /** Le motif du foyer qu'elle couvre (pour relire l'observé). */
+  motif?: string;
+  /** L'argent de poche nommé : le bénéficiaire des prélèvements. */
+  pour?: string;
+  rythme: RythmeDEnveloppe;
+  montantXof: number;
+  /** Les mois (1 à 12) où l'annuel ou le saisonnier tombe. */
+  moisDuGros?: number[];
+  niveau: 'essentielle' | 'equilibre' | 'confort';
+};
+
+/** LE DOCUMENT `mnd_equilibre_du_dirigeant` : le taux, les règles apprises, la
+    dîme par mois ; au lot 2, les enveloppes du foyer et ce que le versement
+    reprend par défaut (la paroisse, le moyen). */
 export type EquilibreDuDirigeant = {
   version: 1;
   tauxDime: number;
   regles: RegleApprise[];
   dimes: DimeDuMois[];
+  enveloppes?: EnveloppeDuFoyer[];
+  paroisse?: string;
+  moyen?: string;
 };
 
 export const EQUILIBRE_PAR_DEFAUT: EquilibreDuDirigeant = { version: 1, tauxDime: TAUX_DE_LA_DIME_PAR_DEFAUT, regles: [], dimes: [] };
@@ -305,6 +334,12 @@ export const PREFIXE_DU_MIROIR = 'plv-eq-';
 export const idDuMiroir = (depenseId: string): string => `${PREFIXE_DU_MIROIR}${depenseId}`;
 export const estUnMiroir = (id: unknown): boolean => String(id ?? '').startsWith(PREFIXE_DU_MIROIR);
 
+/** UN PRÉLÈVEMENT QUI VERSE LA DÎME (lot 2 ; la règle d'`estUneDime`,
+    shared/la-dime-pur.ts) : réservée avant la rémunération, la dîme n'est ni
+    ce que le foyer a pris, ni son besoin. Jamais comptée deux fois. */
+export const estUnVersementDeDime = (p: { id?: unknown; motif?: unknown }): boolean =>
+  String(p.id ?? '').startsWith('plv-dime-') || aPlat(p.motif).trim() === 'dime';
+
 /** LE CLASSEMENT TRANCHÉ PAR LA DIRECTION : confiance 100, l'ancien gardé en clair. */
 export function classementTranche(
   avant: Classement | null | undefined,
@@ -398,7 +433,7 @@ export function prisParLeFoyer(depenses: readonly DepenseDuMois[], prelevements:
     return s + e.montantDuMoisXof * (1 - partMaisonRetenue(c));
   }, 0);
   const desPrelevements = prelevements
-    .filter((p) => !estUnMiroir(p.id) && p.provenance !== 'perso' && p.provenance !== 'foyer')
+    .filter((p) => !estUnMiroir(p.id) && p.provenance !== 'perso' && p.provenance !== 'foyer' && !estUnVersementDeDime(p))
     .reduce((s, p) => s + (Number(p.amountXof) || 0), 0);
   return Math.round(desDepenses + desPrelevements);
 }
@@ -425,7 +460,7 @@ export function niveauDeSeparation(depenses: readonly DepenseDuMois[], preleveme
     if (c.provenance === 'maison') parLaMaison += part;
   }
   for (const p of prelevements) {
-    if (estUnMiroir(p.id)) continue;
+    if (estUnMiroir(p.id) || estUnVersementDeDime(p)) continue;
     const x = Number(p.amountXof) || 0;
     if (x <= 0) continue;
     auFoyer += x;
@@ -578,3 +613,161 @@ export const ditLeFoyer = (f: { motif: string; sousMotif?: string; provenance: P
 };
 
 /* ⟨/equilibre⟩ */
+
+/* ══ LOT 2 · LES ENVELOPPES DU FOYER ET LA PRÉVISION (15 décembre 2026) ═════
+   Maquette v3, section 3 (« Les enveloppes du foyer, mensualisées »,
+   « Prévision du besoin du foyer ») et arbitrage 3 (un versement commun du
+   foyer, plus un argent de poche nommé pour chacun). Hors du bloc ⟨equilibre⟩ :
+   seul l'écran s'en sert, Grenat n'en a pas besoin à 19 h.
+
+   UNE ENVELOPPE DU FOYER : un nom, un rythme, un montant. Le mensuel compte tel
+   quel ; l'annuel et le saisonnier se MENSUALISENT en provision (la scolarité de
+   600 000 F par an pèse 50 000 F chaque mois, et se nomme le mois où elle
+   tombe). L'argent de poche est une enveloppe NOMMÉE (`pour`), libre d'emploi,
+   sans justification : les prélèvements nommés (Brice, Yéman) le nourrissent. */
+
+export const RYTHME_DIT: Record<RythmeDEnveloppe, string> = {
+  'mensuel-fixe': 'Mensuel, fixe',
+  'mensuel-variable': 'Mensuel, variable',
+  annuel: 'Provision annuelle',
+  saisonnier: 'Provision, saisonnier',
+};
+
+
+/** Ce qu'une enveloppe pèse chaque mois. */
+export const parMoisDe = (e: Pick<EnveloppeDuFoyer, 'rythme' | 'montantXof'>): number => {
+  const m = Math.max(0, Math.round(Number(e.montantXof) || 0));
+  return e.rythme === 'annuel' || e.rythme === 'saisonnier' ? Math.round(m / 12) : m;
+};
+
+/** Le motif sous lequel un prélèvement nourrit l'observé : nommé, il est
+    l'argent de poche de son bénéficiaire ; sinon son motif. */
+export const ARGENT_DE_POCHE = 'Argent de poche';
+export const motifObserveDuPrelevement = (p: { beneficiaire?: unknown; motif?: unknown }): string => {
+  const b = String(p.beneficiaire ?? '').trim();
+  return b && aPlat(b) !== 'foyer' ? `${ARGENT_DE_POCHE} · ${b}` : String(p.motif ?? '').trim() || 'Divers';
+};
+
+/** LES ENVELOPPES QUE GRENAT PROPOSE, tirées de l'observé : une par motif, au
+    millier près, mensuelle et variable ; l'argent de poche nommé à part. La
+    direction règle ensuite le rythme, le montant, le niveau. */
+export function enveloppesProposees(besoin: Pick<BesoinObserve, 'parMotif'>, id: (i: number) => string): EnveloppeDuFoyer[] {
+  return besoin.parMotif
+    .filter((m) => m.parMoisXof > 0)
+    .map((m, i) => {
+      const poche = m.motif.startsWith(`${ARGENT_DE_POCHE} · `);
+      return {
+        id: id(i),
+        nom: m.motif,
+        ...(poche ? { pour: m.motif.slice(ARGENT_DE_POCHE.length + 3) } : { motif: m.motif }),
+        rythme: 'mensuel-variable' as const,
+        montantXof: Math.round(m.parMoisXof / 1000) * 1000,
+        niveau: m.niveau,
+      };
+    });
+}
+
+/** LES TROIS NIVEAUX, cumulés, depuis les enveloppes réglées. */
+export function niveauxDesEnveloppes(enveloppes: readonly EnveloppeDuFoyer[]): { essentielleXof: number; equilibreXof: number; confortXof: number } {
+  const somme = (n: Niveau) => enveloppes.filter((e) => e.niveau === n).reduce((s, e) => s + parMoisDe(e), 0);
+  const essentielle = somme('essentielle');
+  const equilibre = essentielle + somme('equilibre');
+  return { essentielleXof: essentielle, equilibreXof: equilibre, confortXof: equilibre + somme('confort') };
+}
+
+/* ── LA PRÉVISION ──────────────────────────────────────────────────────── */
+
+export const HORIZONS = [
+  { cle: '30j', mois: 1, dit: '30 jours', tenue: 0.95 },
+  { cle: '3m', mois: 3, dit: '3 mois', tenue: 0.85 },
+  { cle: '6m', mois: 6, dit: '6 mois', tenue: 0.72 },
+  { cle: '12m', mois: 12, dit: '12 mois', tenue: 0.6 },
+] as const;
+
+/** LA FIABILITÉ, en pour cent : la qualité des données (les mois clos lus, sur
+    trois ; la part des dépenses dont la destination est sûre) multipliée par
+    la tenue de l'horizon (95 % à 30 jours, 60 % à 12 mois). Elle tombe avec
+    l'horizon, elle monte à mesure que les mois se closent et se classent. */
+export function fiabilite(o: { moisLus: number; partSure: number; tenue: number }): number {
+  const mois = Math.min(1, Math.max(0, o.moisLus) / 3);
+  const sure = Math.min(1, Math.max(0, o.partSure));
+  return Math.round(100 * mois * sure * Math.max(0, Math.min(1, o.tenue)));
+}
+
+/** Les mois (aaaa-mm) d'un horizon, à partir du mois donné compris. */
+export function moisDeLHorizon(depart: string, n: number): string[] {
+  const [y, m] = depart.split('-').map(Number);
+  if (!y || !m) return [];
+  const out: string[] = [];
+  for (let i = 0; i < n; i += 1) {
+    const d = new Date(Date.UTC(y, m - 1 + i, 1));
+    out.push(`${d.getUTCFullYear()}-${String(d.getUTCMonth() + 1).padStart(2, '0')}`);
+  }
+  return out;
+}
+
+export type LigneDePrevision = {
+  cle: string; dit: string; mois: number;
+  besoinXof: number; soutenableXof: number; ecartXof: number; dimeXof: number;
+  fiabilite: number;
+  /** Ce qui pèse : les gros de l'annuel qui tombent dans l'horizon, le mois dit. */
+  gros: { nom: string; montantXof: number; mois: string }[];
+};
+
+/** LA PRÉVISION DU BESOIN DU FOYER, 30 jours, 3, 6 et 12 mois. Le besoin est
+    mensualisé (les provisions comprises) ; le soutenable et la dîme sont la
+    moyenne des mois clos lus. La dîme est déjà dans le soutenable : elle se
+    nomme, elle ne s'ajoute pas. */
+export function prevision(o: {
+  depart: string;
+  besoinParMoisXof: number;
+  enveloppes: readonly EnveloppeDuFoyer[];
+  soutenableParMoisXof: number;
+  dimeParMoisXof: number;
+  moisLus: number;
+  partSure: number;
+}): LigneDePrevision[] {
+  return HORIZONS.map((h) => {
+    const mois = moisDeLHorizon(o.depart, h.mois);
+    const gros: LigneDePrevision['gros'] = [];
+    for (const e of o.enveloppes) {
+      if (e.rythme !== 'annuel' && e.rythme !== 'saisonnier') continue;
+      const tombes = (e.moisDuGros ?? []).filter((x) => Number.isInteger(x) && x >= 1 && x <= 12);
+      if (!tombes.length) continue;
+      const part = Math.round(Math.max(0, Number(e.montantXof) || 0) / tombes.length);
+      for (const mk of mois) if (tombes.includes(Number(mk.slice(5, 7)))) gros.push({ nom: e.nom, montantXof: part, mois: mk });
+    }
+    const besoin = Math.round(o.besoinParMoisXof * h.mois);
+    const soutenable = Math.round(o.soutenableParMoisXof * h.mois);
+    return {
+      cle: h.cle, dit: h.dit, mois: h.mois,
+      besoinXof: besoin, soutenableXof: soutenable, ecartXof: soutenable - besoin,
+      dimeXof: Math.round(o.dimeParMoisXof * h.mois),
+      fiabilite: fiabilite({ moisLus: o.moisLus, partSure: o.partSure, tenue: h.tenue }),
+      gros: gros.sort((a, b) => a.mois.localeCompare(b.mois) || b.montantXof - a.montantXof),
+    };
+  });
+}
+
+/** LA PART SÛRE des dépenses lues : en montant, celles que la direction a
+    tranchées ou dont la confiance suffit. 1 quand il n'y a rien à lire. */
+export function partSure(depenses: readonly DepenseDuMois[], ctx: ContexteDuClassement): number {
+  let tout = 0;
+  let sur = 0;
+  for (const e of depenses) {
+    const c = classementDe(e, ctx);
+    tout += e.montantDuMoisXof;
+    if (c.parQui === 'direction' || c.confiance >= CONFIANCE_SUFFISANTE) sur += e.montantDuMoisXof;
+  }
+  return tout > 0 ? sur / tout : 1;
+}
+
+/** LE CHEMIN DU CONFORT : ce qui manque, et ce que rendraient des charges ramenées
+    à leur repère (la part du revenu que la Maison vise, Maison & Foyer). */
+export function cheminDuConfort(o: { manqueXof: number; encaisseXof: number; chargesXof: number; repereCharges: number }): {
+  manqueXof: number; chargesPct: number | null; repere: number; rendXof: number;
+} {
+  const chargesPct = o.encaisseXof > 0 ? Math.round((o.chargesXof / o.encaisseXof) * 100) : null;
+  const rend = chargesPct !== null && chargesPct > o.repereCharges ? Math.round(o.chargesXof - (o.encaisseXof * o.repereCharges) / 100) : 0;
+  return { manqueXof: Math.max(0, Math.round(o.manqueXof)), chargesPct, repere: o.repereCharges, rendXof: Math.max(0, rend) };
+}

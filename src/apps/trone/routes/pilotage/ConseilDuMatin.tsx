@@ -87,6 +87,7 @@ export default function ConseilDuMatin() {
               : <ul className="cdm-liste">{p.presse.map((l, i) => <li key={i} className={`cdm-point est-${l.ton}`}>{l.texte}</li>)}</ul>}
           </div>
           {p.revue && <p className="cdm-revue">{p.revue}</p>}
+          {p.engagement && <p className="cdm-revue">{p.engagement}</p>}
           {p.lundi && <p className="cdm-lundi">{p.lundi.dit}</p>}
 
           <button type="button" className="cdm-replie" aria-expanded={ouvert} onClick={() => setOuvert((o) => !o)}>

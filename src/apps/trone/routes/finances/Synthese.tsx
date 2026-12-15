@@ -4,7 +4,7 @@ import { useNavigate } from 'react-router-dom';
 import { Eyebrow } from '../../../../ds/components';
 import { useBranch } from '../../../../shared/branches';
 import { fmtMoney, convertFromXof } from '../../../../shared/currency';
-import { depensesDuMois, estUneCharge, useInvoices, useDepensesComptees, invoiceRegleAu, invoiceReglements, expenseTotal, cashboxLabel, invoiceRegleAuSauf, caissesHorsBilan, useCashboxes, useEntreesHorsActivite, horsActiviteXof, horsActiviteParMotif, useEmprunts, detteDeLaMaison } from '../../../../shared/finance';
+import { chargeDe, depensesDuMois, porteUneCharge, useInvoices, useDepensesComptees, invoiceRegleAu, invoiceReglements, cashboxLabel, invoiceRegleAuSauf, caissesHorsBilan, useCashboxes, useEntreesHorsActivite, horsActiviteXof, horsActiviteParMotif, useEmprunts, detteDeLaMaison } from '../../../../shared/finance';
 import { expenseOccurrences, type Expense, type Invoice } from '../../../../shared/finance';
 import { bornesDuMois, finDeMoisDite, lignesDesDepenses, lignesEncaissees, panierMoyen, rituelsHonores, type LigneEncaissee } from '../../../../shared/chiffres-du-mois-pur';
 import type { Subscriber } from '../../../../shared/abonnements';
@@ -328,7 +328,9 @@ export default function Synthese() {
        loyer saisi en janvier pèse sur novembre). Le détail, l'anneau et
        l'export ne lisaient que le mois de saisie : ils disaient moins que le
        total. */
-    const lignesDep = lignesDesDepenses(expenses, branch.id, month, { occurrences: expenseOccurrences, total: expenseTotal, estUneCharge });
+    /* Une dépense mixte ne compte que sa part de la Maison (15 décembre 2026,
+       L'équilibre du dirigeant, lot 2) : la règle de `depensesDuMois`. */
+    const lignesDep = lignesDesDepenses(expenses, branch.id, month, { occurrences: expenseOccurrences, total: chargeDe, estUneCharge: porteUneCharge });
     const groupMap = new Map<string, typeof lignesDep>();
     lignesDep.forEach((l) => {
       const key = l.depense.category || 'Sans catégorie';
@@ -371,7 +373,7 @@ export default function Synthese() {
       ajoute(modes, cleDeMode(l), l.montant);
     }
     for (const e of expenses) {
-      if (e.branchId === branch.id && !e.stopped && estUneCharge(e)) ajoute(cats, e.category || 'Sans catégorie', expenseTotal(e));
+      if (e.branchId === branch.id && !e.stopped && porteUneCharge(e)) ajoute(cats, e.category || 'Sans catégorie', chargeDe(e));
     }
     return { caisses: rangsStables(caisses), modes: rangsStables(modes), categories: rangsStables(cats) };
   }, [invoices, appts, apprenants, abonnes, expenses, branch.id, byId]);

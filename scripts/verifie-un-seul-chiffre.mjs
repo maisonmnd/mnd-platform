@@ -329,7 +329,9 @@ const ECRANS = [
   },
   {
     dit: 'Synthese : le detail et l export des depenses lisent les lignes du total, recurrentes comprises',
-    ok: (s) => s.synthese.includes('const lignesDep = lignesDesDepenses(expenses, branch.id, month, { occurrences: expenseOccurrences, total: expenseTotal, estUneCharge });')
+    ok: (s) => (s.synthese.includes('const lignesDep = lignesDesDepenses(expenses, branch.id, month, { occurrences: expenseOccurrences, total: expenseTotal, estUneCharge });')
+      /* 15 décembre 2026 (L'équilibre, lot 2) : le total et le détail, à la part Maison d'un classement. */
+      || s.synthese.includes('const lignesDep = lignesDesDepenses(expenses, branch.id, month, { occurrences: expenseOccurrences, total: chargeDe, estUneCharge: porteUneCharge });'))
       && s.synthese.includes("[g.category, e.subcategory].filter(Boolean).join(' · '), e.cashbox ?? '', csvAmt(montant),")
       && s.synthese.includes('<span className="trf-exprow__amt">{fmtMoney(montant, currency)}</span>')
       && !s.synthese.includes('monthKey(e.date) === month') && !s.synthese.includes('csvAmt(expenseTotal(e))'),
@@ -404,7 +406,7 @@ const ECRANS = [
   {
     dit: 'conseil-du-matin : le chiffre du lundi est `clientesActives` (fiches lues pour la passante et les locks), version 2026-12-01-c ou suivante (A11 : -d), fichier regroupe',
     ok: (s) => s.serveur.includes('return clientesActives(rdvs, jour, TETES_ACTIVES_JOURS, fiches);')
-      && s.serveur.includes("const VERSION = '2026-12-01-d';") && s.fonction.includes('var VERSION = "2026-12-01-d";')
+      && ((v) => v >= '2026-12-01-d' && s.fonction.includes(`var VERSION = "${v}";`))(s.serveur.match(/const VERSION = '([^']+)';/)?.[1] ?? '')
       && /return clientesActives\(rdvs\d*, jour\d*, TETES_ACTIVES_JOURS, fiches\d*\);/.test(s.fonction),
     casse: (s) => ({ ...s, serveur: remplace(s.serveur, 'return clientesActives(rdvs, jour, TETES_ACTIVES_JOURS, fiches);', 'return new Set(rdvs.map((r) => r.clientId)).size;') }),
   },
