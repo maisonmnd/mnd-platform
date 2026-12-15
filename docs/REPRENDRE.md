@@ -4,6 +4,8 @@
 
 ## LE NET D'UNE PRESTATAIRE QUI REMBOURSE UN PRÊT — 15 décembre 2026 (Trône, sans SQL)
 
+**EN LIGNE le 15 décembre** : Trône et Ma Couronne build 20261215092823 @ f89d1d6f9 (gh-pages trone bd9c38e93, couronne 6085c0616), servis à 09:36:57Z, publiés par l'agent depuis une copie détachée. Vu dans le Chrome de la directrice : le dossier du praticien dit « Net du bulletin 50 000 F · base 80 000 F · prêt 30 000 F », le brouillon de décembre s'est repris seul (deux autres prestataires au forfait à 80 000 F), total net du run 295 500 F ; l'écriture de `payroll_runs` est restée « en cours d'envoi » dans un onglet aux requêtes Supabase suspendues, puis est partie au rechargement (pastille « Synchronisé »). Reste : voir la facture de décembre acceptée remplacer le forfait à la validation.
+
 Constat au dossier d'un praticien prestataire : « Net du bulletin 0 F », le fil disait « Paie de décembre · 30 000 F ». Le brouillon de décembre portait une base à zéro (facture du mois pas encore préparée) et la retenue du prêt de 30 000 F, soit un net de moins 30 000 F que l'en-tête arrondissait à 0 et que le fil montrait sans signe. La directrice : il gagne 80 000 F, il doit toucher 50 000 F après la retenue.
 
 - **En attendant la facture, le forfait de la fiche** (`Paie.tsx`, création du run) : une prestataire au forfait (`forfaitDe`, le salaire de sa fiche) a ce montant pour base jusqu'à sa facture acceptée, qui fait toujours foi à la validation. À la grille, la base reste à zéro.
