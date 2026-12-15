@@ -375,9 +375,18 @@ await ouvre(`#/calendrier?rdv=r-hier`);
 await attendQue(`!!document.querySelector('.trc-rdv3__barre')`, 8000);
 dit('C6 un rendez-vous d hier offre « Honorer sans prevenir »', await attendQue(`!!document.querySelector('[data-fiche-rdv="honorer-sans-prevenir"]')`, 5000));
 await photo('fiche-hier');
-dit('C2 « Honorer sans prevenir » honore et FERME la fiche', await clique('Honorer sans prévenir', '[data-fiche-rdv="honorer-sans-prevenir"]')
-  && (await attendQue(`!document.querySelector('.trc-rdv3__barre')`, 5000)) && ((await lu('mnd_appointments')) ?? []).some((a) => a.id === 'r-hier' && a.status === 'honoré'),
-  `fiche=${await ficheOuverte()}`);
+/* Contre-relecture V7 (P2) : « Honorer sans prévenir » ouvre la carte du
+   prochain rituel quand elle a lieu d'être ; la fiche se ferme avec elle. */
+dit('C2 « Honorer sans prevenir » honore ; la carte du prochain rituel s ouvre (contre-relecture V7, P2)', await clique('Honorer sans prévenir', '[data-fiche-rdv="honorer-sans-prevenir"]')
+  && ((await lu('mnd_appointments')) ?? []).some((a) => a.id === 'r-hier' && a.status === 'honoré')
+  && (await attendQue(`[...document.querySelectorAll('.mnd-modal__title')].some((t) => t.textContent.trim() === 'Son prochain rituel')`, 5000)),
+  JSON.stringify(await textes('.mnd-modal__title')));
+await photo('fiche-hier-carte');
+dit('... « Terminer », puis « Terminer sans rendez-vous » : rien de pose, et la fiche se FERME avec la carte', (await clique('Terminer', '.mnd-modal .trv-regle__terminer'))
+  && (await clique('Terminer sans rendez-vous', '.mnd-modal .trv-prochain__lien'))
+  && (await attendQue(`!document.querySelector('.trc-rdv3__barre')`, 5000))
+  && !((await lu('mnd_appointments')) ?? []).some((a) => a.clientId === 'cl-h' && a.id !== 'r-hier'),
+  `fiche=${await ficheOuverte()} · ${JSON.stringify(await textes('.mnd-modal__title'))}`);
 /* Constat 8 : un argent reçu par MTN au serveur ne s'annule pas d'ici. */
 await ouvre(`#/calendrier?rdv=r-mtn`);
 await attendQue(`!!document.querySelector('.trc-rdv3__barre')`, 8000);
