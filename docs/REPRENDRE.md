@@ -12,7 +12,8 @@ Constat au dossier d'un praticien prestataire : « Net du bulletin 0 F », le fi
 - **Le fil dit un net négatif négatif** (`filDeLaPaie`).
 - Plafond de retenue non réglé ce jour (Paramètres de paie, « à fixer ») : 80 000 − 30 000 = 50 000 F.
 - Bancs : `verifie-facture-prestataire` 85 OK (section 7, prouvée dans l'autre sens : l'ancienne règle redonne −30 000 F, 4 échecs), `verifie-le-personnel` 63 OK, direction-des-rh, foyer, paie-du-5, l-equipe-voit-son-mois, la-releve, paie, bordereau, la-paie-par-mtn verts. `verifie-facturation` et `verifie-revue-equipe-docs` échouaient déjà sur origin/main avant ce changement.
-## AUJOURD’HUI LIT AUSSI LES MESSAGES DE L’ÉQUIPE, 15 décembre 2026 (construit, bancs verts ; mise en ligne par l’agent : Trône + Ma Couronne ; aucune fonction, aucun SQL, aucun secret, aucun modèle Meta)
+
+## AUJOURD’HUI LIT AUSSI LES MESSAGES DE L’ÉQUIPE, 15 décembre 2026, EN LIGNE (build 20261215092155 @ d7e00923e, gh-pages trone 62cc866e8 et couronne f4785353c, 623/623 et 319/319 identiques au servi ; aucune fonction, aucun SQL, aucun secret, aucun modèle Meta ; reste l’essai réel de Yéman)
 
 « Fais aussi lire les messages de l’équipe dans Aujourd’hui » (Yéman, après « L’équipe à part des clientes dans les Conversations » du 9 décembre, et après avoir confirmé le prénom dans l’alerte).
 
@@ -20,6 +21,7 @@ Constat au dossier d'un praticien prestataire : « Net du bulletin 0 F », le fi
 - **Pour la direction seule** (`prochaine-action/useActions.ts`) : `useEstDirection()`, sinon aucune boîte de l’équipe n’est passée (la base n’en donne de toute façon aucune au personnel). Les boîtes viennent de `useLesBoitesDeLEquipe` (le même calcul que la pastille indigo).
 - **Banc** : `verifie-aujourdhui` (113 contrôles, dont 11 de l’équipe ; `--prouve` : 42 fautes, 8 nouvelles, toutes crient). Suivis verts : assistant-aujourdhui, c-est-fait, recus, les-conversations-de-l-equipe, la-facturation, envoyer-maintenant, la-salle-des-envois, alarme-whatsapp ; tsc 0.
 - **Déjà rouge sur main, hors de ce chantier** : `verifie-suggerer-un-rendez-vous` IV2 attend une VERSION de confirmation-rdv datée du 2 au 9 décembre ; elle est au 2026-12-10-a (5d929f50b). Le motif est à élargir par qui reprend ce banc.
+- **Publié** par l’agent le 15 décembre (trone 09:26Z, couronne 09:28Z), depuis une copie propre détachée à d7e00923e, sommet d’origin/main au build. Au servi, `trone-C4uqb5f2.js` porte « Lire son message » et la règle (`tiroir==="equipe"?"Équipe":"Prestataire"`, puis `${mot} · ${texte}`). f89d1d6f9 (le net d’une prestataire qui rembourse un prêt), poussé pendant la publication, n’est PAS dans ce build.
 
 ## OPALE AU TRÔNE : 15 décembre 2026, EN LIGNE (0292, assistants-maison v49 2026-12-15-b, Trône build 20261215090005)
 
