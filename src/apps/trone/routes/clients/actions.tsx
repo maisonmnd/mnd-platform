@@ -964,8 +964,9 @@ export function emettreLaPieceDuRituelRegle(
        en « Acompte » sans caisse, à leur jour. Sans eux, la pièce restait
        « envoyée » d'un reste que le rituel ne doit pas (l'acompte), ou naissait
        « payée » sans journal, et `invoiceReglements` lui inventait un versement.
-       Une pièce d'avant, déjà soldée sans journal, ne se touche pas. */
-    const soldeeDAvant = r.deja && i.status === 'payée' && (i.payments?.length ?? 0) === 0;
+       Une pièce d'avant déjà soldée ne reçoit rien de plus : sans journal,
+       elle reste telle quelle ; avec son journal, rien n'y manque. */
+    const soldeeDAvant = r.deja && i.status === 'payée';
     const monte: InvoicePayment[] = [];
     if (!soldeeDAvant) {
       const acompte = lAcompteAMonter(appt, { ...i, payments: journal });
