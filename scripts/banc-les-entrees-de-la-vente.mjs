@@ -107,19 +107,24 @@ const UID = 'u-banc-entrees';
 const CLE = 'sb-127-auth-token';
 const M = 'maison';
 const AUJ = '2026-12-10';
+/* Le rôle de la session : le souverain d'abord, puis le gérant (contre-relecture du 15 décembre 2026, constat 15). */
+let ROLE = 'souverain';
 const session = () => {
   const le = new Date(INSTANT - 86_400_000).toISOString();
   return {
     [CLE]: { access_token: 'faux', refresh_token: 'faux', token_type: 'bearer', expires_in: 3600, expires_at: Math.floor(INSTANT / 1000) - 7200,
       user: { id: UID, email: 'direction@exemple.bj', aud: 'authenticated', role: 'authenticated', app_metadata: {}, user_metadata: {}, created_at: le } },
     [`mnd_hors_ligne::connexion::${CLE}`]: { uid: UID, le },
-    [`mnd_hors_ligne::tete::${CLE}`]: { uid: UID, le, tete: { user_id: UID, name: 'Direction du banc', role: 'souverain', rubrics: [] } },
+    [`mnd_hors_ligne::tete::${CLE}`]: { uid: UID, le, tete: { user_id: UID, name: 'Direction du banc', role: ROLE, rubrics: [] } },
   };
 };
 /* LE TPE DE POCHE, JOUÉ PAR LE BANC : la table des TPE, la déclaration
    d'espèces, et la fonction qui la marque « reçue ». */
 const ESPECES = { id: 'esp-r-tpe-1', branch_id: M, membre_id: 'st-b', nom: 'Employee du banc', rdv_id: 'r-tpe', piece_id: '', montant_xof: 25000,
   prenom: 'Berthe', prestations: 'Rituel Signature du banc', declare_le: '2026-12-10T09:30:00+01:00', statut: 'a-remettre', source: 'tpe', moyen: 'especes', pourboire_xof: 0 };
+/* Une déclaration qui dépasse ce qui est dû (constat 4) ; une autre dont la pièce porte déjà la part (constat 3). */
+const ESPECES_TROP = { ...ESPECES, id: 'esp-r-tpe-2', rdv_id: 'r-tpe2', montant_xof: 30000, prenom: 'Fanny', declare_le: '2026-12-10T09:40:00+01:00' };
+const ESPECES_POSEE = { ...ESPECES, id: 'esp-r-tpe-3', rdv_id: 'r-tpe3', prenom: 'Gisele', declare_le: '2026-12-10T09:50:00+01:00' };
 const TPE = { membre_id: 'st-b', branch_id: M, nom: 'Employee du banc', autorise: true, especes: true, appareil_nom: 'Telephone du banc', active_le: '2026-12-01T09:00:00Z' };
 const gestesDuTpe = [];
 const ENTETES = [{ name: 'Access-Control-Allow-Origin', value: '*' }, { name: 'Access-Control-Allow-Headers', value: '*' }, { name: 'Access-Control-Allow-Methods', value: 'GET, POST, OPTIONS' }, { name: 'Content-Type', value: 'application/json' }];
@@ -135,20 +140,20 @@ ws.addEventListener('message', (e) => {
   if (/\/auth\/v1\/token/.test(request.url)) { void rend(requestId, 200, { ...session()[CLE], access_token: 'faux-renouvele', refresh_token: 'faux-renouvele', expires_at: Math.floor(INSTANT / 1000) + 3600 }); return; }
   if (/\/auth\/v1\/user/.test(request.url)) { void rend(requestId, 200, session()[CLE].user); return; }
   if (/\/rest\/v1\/staff/.test(request.url)) {
-    const ligne = { user_id: UID, name: 'Direction du banc', role: 'souverain', rubrics: [] };
+    const ligne = { user_id: UID, name: 'Direction du banc', role: ROLE, rubrics: [] };
     void rend(requestId, 200, veutUnObjet(request) ? ligne : [ligne]); return;
   }
   if (/\/rest\/v1\/documents/.test(request.url) && /key=eq\.mnd_staff_access/.test(request.url)) {
     const ligne = { data: { [UID]: {} }, updated_at: new Date(INSTANT).toISOString() };
     void rend(requestId, 200, veutUnObjet(request) ? ligne : [ligne]); return;
   }
-  if (/\/rest\/v1\/tpe_especes/.test(request.url)) { void rend(requestId, 200, [ESPECES]); return; }
+  if (/\/rest\/v1\/tpe_especes/.test(request.url)) { void rend(requestId, 200, [ESPECES, ESPECES_TROP, ESPECES_POSEE]); return; }
   if (/\/rest\/v1\/tpe_de_poche/.test(request.url)) { void rend(requestId, 200, [TPE]); return; }
   if (/\/functions\/v1\/tpe-de-poche/.test(request.url)) {
     let corps = {};
     try { corps = JSON.parse(request.postData || '{}'); } catch { corps = {}; }
     gestesDuTpe.push(corps);
-    if (corps.action === 'especes-traitees') ESPECES.statut = corps.statut;
+    if (corps.action === 'especes-traitees') for (const e of [ESPECES, ESPECES_TROP, ESPECES_POSEE]) if (e.id === corps.id) e.statut = corps.statut;
     void rend(requestId, 200, { ok: true, statut: corps.statut }); return;
   }
   void cdp('Fetch.failRequest', { requestId, errorReason: 'ConnectionRefused' });
@@ -185,7 +190,8 @@ const DONNEES = {
   'trone::mnd_branches': [{ id: M, name: 'Maison du banc', city: 'Cotonou', country: 'Bénin', dial: '+229', currency: 'XOF', address: '', seats: 2, masters: ['Expert'], masterParDefaut: 'Expert', status: 'active', flagship: true }],
   'trone::mnd_current_branch': M,
   'trone::mnd_staff': [{ id: 'st-a', branchId: M, name: 'Expert', role: 'Maître', partPourboire: 1, auFauteuil: true }, { id: 'st-b', branchId: M, name: 'Employee du banc', role: 'Accueil', partPourboire: 1 }],
-  'trone::mnd_clients': [CL('cl-a', 'Adele du banc'), CL('cl-b', 'Berthe du banc'), CL('cl-c', 'Celine du banc'), CL('cl-d', 'Diane du banc'), CL('cl-e', 'Eva du banc')],
+  'trone::mnd_clients': [CL('cl-a', 'Adele du banc'), CL('cl-b', 'Berthe du banc'), CL('cl-c', 'Celine du banc'), CL('cl-d', 'Diane du banc'), CL('cl-e', 'Eva du banc'),
+    CL('cl-f', 'Fanny du banc'), CL('cl-g', 'Gisele du banc'), CL('cl-h', 'Hortense du banc'), CL('cl-i', 'Ines du banc'), { ...CL('cl-j', 'Jade du banc (essai)'), essai: true }],
   'trone::mnd_catalog_services': [SV('sv-sig', 'Rituel Signature du banc', 25000, 90)],
   'trone::mnd_payment_methods': ['Espèces', 'MTN MoMo', 'Virement bancaire'],
   'trone::mnd_cashboxes': [{ id: 'cb-banc', branchId: M, name: 'Caisse du banc', sub: 'Tiroir du comptoir', glyph: '◈', openingXof: 0 }],
@@ -195,11 +201,25 @@ const DONNEES = {
     RDV('r-tpe', 'cl-b', '08:00', 'honoré'),
     RDV('r-cap', 'cl-c', '10:30', 'honoré', { date: '2026-12-09' }),
     RDV('r-fiche', 'cl-d', '14:00', 'confirmé'),
+    /* La contre-relecture : un rendez-vous d'hier, à honorer sans prévenir (constats 2 et 6) ; deux du TPE (3, 4) ;
+       un réglé par MTN au serveur (8) ; un rendez-vous d'essai (7). */
+    RDV('r-hier', 'cl-h', '11:00', 'confirmé', { date: '2026-12-09' }),
+    RDV('r-tpe2', 'cl-f', '08:30', 'honoré'),
+    /* 50 000 F, dont 25 000 F déjà posés par la vente sous la part de la déclaration : 25 000 F restent. */
+    RDV('r-tpe3', 'cl-g', '09:30', 'honoré', { priceXof: 50000, invoiceId: 'inv-tpe3', paidXof: 25000,
+      payments: [{ id: 'esp-esp-r-tpe-3', amountXof: 25000, method: 'Espèces', date: AUJ, cashbox: 'Espèces', invoiceId: 'inv-tpe3' }] }),
+    RDV('r-mtn', 'cl-i', '16:00', 'honoré', { date: '2026-12-08', invoiceId: 'inv-mtn', paidXof: 25000,
+      payments: [{ id: 'mtn-banc-1', amountXof: 25000, method: 'MTN Collection', date: '2026-12-08', cashbox: 'MTN Collection', invoiceId: 'inv-mtn' }] }),
+    RDV('r-essai', 'cl-j', '12:00', 'honoré'),
     /* Réglé le 8 décembre, sa pièce payée. */
     RDV('r-regle', 'cl-e', '15:00', 'honoré', { date: '2026-12-08', invoiceId: 'inv-regle', paidXof: 25000,
       payments: [{ id: 'ip-regle', amountXof: 25000, method: 'Espèces', date: '2026-12-08', cashbox: 'Caisse du banc', invoiceId: 'inv-regle' }] }),
   ],
   'trone::mnd_invoices': [
+    { id: 'inv-tpe3', branchId: M, kind: 'facture', number: 'F-2026-1241', status: 'envoyée', date: AUJ, clientId: 'cl-g', apptId: 'r-tpe3',
+      lines: [LIGNE('l1', 'Rituel Signature du banc', 50000)], payments: [{ id: 'esp-esp-r-tpe-3', amountXof: 25000, method: 'Espèces', date: AUJ, cashbox: 'Espèces', note: 'Espèces remises par Employee du banc' }], payment: 'Espèces', cashbox: 'Espèces', globalDiscountPct: 0 },
+    { id: 'inv-mtn', branchId: M, kind: 'facture', number: 'F-2026-1242', status: 'payée', date: '2026-12-08', clientId: 'cl-i', apptId: 'r-mtn',
+      lines: [LIGNE('l1', 'Rituel Signature du banc', 25000)], payments: [{ id: 'mtn-banc-1', amountXof: 25000, method: 'MTN Collection', date: '2026-12-08', cashbox: 'MTN Collection' }], payment: 'MTN Collection', cashbox: 'MTN Collection', globalDiscountPct: 0 },
     { id: 'inv-regle', branchId: M, kind: 'facture', number: 'F-2026-1240', status: 'payée', date: '2026-12-08', clientId: 'cl-e', apptId: 'r-regle',
       lines: [LIGNE('l1', 'Rituel Signature du banc', 25000)], payments: [{ id: 'ip-regle', amountXof: 25000, method: 'Espèces', date: '2026-12-08', cashbox: 'Caisse du banc' }], payment: 'Espèces', cashbox: 'Caisse du banc', globalDiscountPct: 0 },
   ],
@@ -277,11 +297,31 @@ const pied = await boutonDuPied();
 dit('on encaisse', /^Encaisser/.test(pied) && await encaisse('/^Encaisser/'), pied);
 const pTpe = await piecesDe('r-tpe');
 const versementTpe = (pTpe[0]?.payments ?? []).find((v) => /Espèces remises par Employee du banc/.test(v.note ?? ''));
-dit('la piece porte la part en especes, 25 000 F, et sa note', pTpe.length === 1 && versementTpe?.amountXof === 25000 && /^Esp/.test(versementTpe?.method ?? ''), JSON.stringify(pTpe.map((p) => p.payments)));
+dit('la piece porte la part en especes, 25 000 F, sa note, sous l identifiant de la declaration (constat 3)', pTpe.length === 1 && versementTpe?.amountXof === 25000 && /^Esp/.test(versementTpe?.method ?? '') && versementTpe?.id === 'esp-esp-r-tpe-1', JSON.stringify(pTpe.map((p) => p.payments)));
 await attendQue(`true`, 1500);
 const recue = gestesDuTpe.filter((g) => g.action === 'especes-traitees');
 dit('APRES l ecriture, la declaration passe « recue », une fois', recue.length === 1 && recue[0].id === 'esp-r-tpe-1' && recue[0].statut === 'recue', JSON.stringify(gestesDuTpe));
 dit('« Retour au TPE de poche » y ramene', await auxReussite('Retour au TPE de poche') && (await attendQue(`location.hash.startsWith('#/tpe-de-poche')`, 5000)), await hash());
+/* Constat 4 : 30 000 F déclarés pour 25 000 F dus, rien n'est posé, l'écart se dit. */
+await attendQue(`!!document.querySelector('[data-tpe-espece="esp-r-tpe-2"]')`, 12000);
+dit('C4 une declaration qui depasse le du : la vente ne la pose pas et dit l ecart', await clique('Encaisser 30 000 F', '[data-tpe-espece="esp-r-tpe-2"] button')
+  && (await attendQue(`!!document.querySelector('[data-caisse="especes-remises"]')`, 15000))
+  && /30 000 F déclarés, 25 000 F dus : réglez l’écart avec la directrice/.test(plat((await textes('[data-caisse="especes-remises"]'))[0]))
+  && !(await evalue(`document.body.innerText.includes('posées en espèces')`)), plat((await textes('[data-caisse="especes-remises"]'))[0]));
+await photo('tpe-trop');
+await clique('Retour au TPE de poche', '[data-caisse="retour"]');
+await attendQue(`location.hash.startsWith('#/tpe-de-poche')`, 5000);
+/* Constat 3 : une déclaration dont la pièce porte déjà la part : « Marquer reçue », jamais « Encaisser ». */
+await attendQue(`!!document.querySelector('[data-tpe-espece="esp-r-tpe-3"]')`, 12000);
+const ligne3 = await textes('[data-tpe-espece="esp-r-tpe-3"] button');
+dit('C3 la part deja sur la piece : le TPE offre « Marquer recue », pas « Encaisser »', ligne3.includes('Marquer reçue') && !ligne3.some((t) => /^Encaisser/.test(t)), JSON.stringify(ligne3));
+dit('C3 « Marquer recue » marque la declaration, sans rien ecrire', await clique('Marquer reçue', '[data-tpe-espece="esp-r-tpe-3"] button')
+  && (await attendQue(`true`, 1500)) && gestesDuTpe.some((g) => g.action === 'especes-traitees' && g.id === 'esp-r-tpe-3' && g.statut === 'recue')
+  && ((await piecesDe('r-tpe3'))[0]?.payments ?? []).length === 1, JSON.stringify(gestesDuTpe));
+ESPECES_POSEE.statut = 'a-remettre';
+await ouvre('#/caisse?rdv=r-tpe3&especes=esp-r-tpe-3');
+await attend(1500);
+dit('C3 l adresse refuse une declaration deja posee, et le dit', await attendQue(`document.body.innerText.includes('Ces espèces sont déjà inscrites sur la pièce de ce rituel')`, 12000) && ((await piecesDe('r-tpe3'))[0]?.payments ?? []).length === 1);
 
 /* ── 3. LA CAPTURE LUE › LA VENTE › « INSCRITE » ── */
 await ouvre('#/caisse?rdv=r-cap&capture=m-cap-1');
@@ -308,7 +348,7 @@ const plein = boutons.find(([t]) => /^Encaisser 25 000 F$/.test(t));
 const second = boutons.find(([t]) => t === 'Enregistrer');
 dit('« Encaisser 25 000 F » plein, « Enregistrer » en second ; plus d « Enregistrer et encaisser »', !!plein && /mnd-btn--copper/.test(plein[1]) && !!second && /mnd-btn--ghost/.test(second[1])
   && !boutons.some(([t]) => /Enregistrer et encaisser/.test(t)), JSON.stringify(boutons));
-dit('« Honorer sans prevenir » est dans la fiche (venu de la fenetre)', await attendQue(`!!document.querySelector('[data-fiche-rdv="honorer-sans-prevenir"]')`, 5000));
+dit('C6 le jour meme, pas de « Honorer sans prevenir » (c est « Terminer la seance »)', await attendQue(`!!document.querySelector('[data-fiche-rdv]') || true`, 2000) && !(await evalue(`!!document.querySelector('[data-fiche-rdv="honorer-sans-prevenir"]')`)));
 dit('« Terminer la seance · le reste part sur son WhatsApp » n y est pas (M08 attend)', !(await evalue(`document.body.innerText.includes('le reste part sur son WhatsApp')`)));
 await photo('fiche-encaisser');
 dit('« Encaisser 25 000 F » enregistre puis ouvre la vente', await clique('Encaisser 25 000 F', '.trc-rdv3__boutons button')
@@ -324,6 +364,50 @@ dit('un rendez-vous regle dit « Regle · voir les reglements », et la directio
 await photo('fiche-regle');
 dit('« Regle · voir les reglements » ouvre SA piece dans Factures', await clique('Réglé · voir les règlements', '[data-fiche-rdv="voir-les-reglements"]')
   && (await attendQue(`location.hash.startsWith('#/factures') && location.hash.includes('inv-regle')`, 5000)), await hash());
+
+/* ── 5. LA CONTRE-RELECTURE DU 15 DÉCEMBRE 2026 ── */
+/* Constats 2 et 6 : un rendez-vous d'hier s'honore sans prévenir, et la fiche se ferme. */
+await ouvre(`#/calendrier?rdv=r-hier`);
+await attendQue(`!!document.querySelector('.trc-rdv3__barre')`, 8000);
+dit('C6 un rendez-vous d hier offre « Honorer sans prevenir »', await attendQue(`!!document.querySelector('[data-fiche-rdv="honorer-sans-prevenir"]')`, 5000));
+await photo('fiche-hier');
+dit('C2 « Honorer sans prevenir » honore et FERME la fiche', await clique('Honorer sans prévenir', '[data-fiche-rdv="honorer-sans-prevenir"]')
+  && (await attendQue(`!document.querySelector('.trc-rdv3__barre')`, 5000)) && ((await lu('mnd_appointments')) ?? []).some((a) => a.id === 'r-hier' && a.status === 'honoré'),
+  `fiche=${await ficheOuverte()}`);
+/* Constat 8 : un argent reçu par MTN au serveur ne s'annule pas d'ici. */
+await ouvre(`#/calendrier?rdv=r-mtn`);
+await attendQue(`!!document.querySelector('.trc-rdv3__barre')`, 8000);
+dit('C8 un argent recu en ligne : pas d « Annuler l encaissement », la voie des Encaissements dite', await attendQue(`!!document.querySelector('[data-fiche-rdv="argent-en-ligne"]')`, 5000)
+  && !(await evalue(`!!document.querySelector('[data-fiche-rdv="annuler-l-encaissement"]')`))
+  && /Encaissements, « Supprimer », avec un motif/.test(plat((await textes('[data-fiche-rdv="argent-en-ligne"]'))[0])), plat((await textes('[data-fiche-rdv="argent-en-ligne"]'))[0]));
+await photo('fiche-mtn');
+/* Constat 7 : un rendez-vous d'essai s'encaisse depuis son adresse. */
+await ouvre(`#/caisse?rdv=r-essai`);
+await attend(1500);
+dit('C7 la vente d un rendez-vous d essai s ouvre, remplie', await attendQue(`document.body.innerText.includes('Jade du banc') && /^Encaisser/.test([...document.querySelectorAll('.trv-ticket__pied button')].map((b) => b.textContent.trim())[0] ?? '') && document.body.innerText.includes('Rituel Signature du banc')`, 10000), await boutonDuPied());
+await clique('Revenir à la caisse');
+
+/* Constat 15 : le GÉRANT. Il encaisse, mais n'efface jamais un encaissement (0156). */
+ROLE = 'gerant';
+await seme();
+await evalue('location.reload()');
+await attend(9000);
+await ouvre(`#/calendrier?rdv=r-regle`);
+await attendQue(`!!document.querySelector('.trc-rdv3__barre')`, 8000);
+dit('C1 le gerant : « Regle · voir les reglements », mais pas d « Annuler l encaissement »', await attendQue(`!!document.querySelector('[data-fiche-rdv="voir-les-reglements"]')`, 5000)
+  && !(await evalue(`!!document.querySelector('[data-fiche-rdv="annuler-l-encaissement"]')`)), JSON.stringify(await textes('[data-fiche-rdv]')));
+await photo('gerant-fiche');
+const avant = ((await lu('mnd_appointments')) ?? []).length;
+dit('C1 le gerant ne supprime pas un rendez-vous encaisse : refuse avant toute question', await clique('Supprimer', '.trc-rdv3 button, .trc-rdv5 button, [role="dialog"] button')
+  && (await attendQue(`document.body.innerText.includes('ne s’efface que par la direction')`, 4000))
+  && !(await evalue(`document.body.innerText.includes('Supprimer ce rendez-vous ?')`))
+  && ((await lu('mnd_appointments')) ?? []).length === avant && ((await lu('mnd_invoices')) ?? []).some((i) => i.id === 'inv-regle'),
+  `${avant} ${((await lu('mnd_appointments')) ?? []).length}`);
+await evalue(`document.querySelector('.mnd-modal__close, [aria-label="Fermer"]')?.click()`);
+await attend(600);
+await ouvre(`#/calendrier?rdv=r-fiche`);
+await attendQue(`!!document.querySelector('.trc-rdv3__barre')`, 8000);
+dit('C1 le gerant encaisse : « Encaisser 25 000 F » dans la fiche', (await evalue(`[...document.querySelectorAll('.trc-rdv3__boutons button')].map((b) => b.textContent.replace(/[\\u00a0\\u202f]/g, ' ').replace(/\\s+/g, ' ').trim())`) ?? []).includes('Encaisser 25 000 F'));
 
 dit('aucune erreur dans la page', erreurs.length === 0, erreurs.length ? erreurs.slice(0, 3).join(' | ') : 'aucune');
 console.log(ko === 0 ? '\nLes entrees de la vente tiennent : le Calendrier, le TPE de poche, la capture, la fiche du rendez-vous.' : `\n${ko} controle(s) en echec.`);
