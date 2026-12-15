@@ -1137,6 +1137,10 @@ export async function contratPdf(o: {
   jourLisible: string;
   /** Le tracé de sa signature, en data URL PNG. */
   signature: string;
+  /** LA SIGNATURE DE LA MAISON — 15 décembre 2026 : le tracé gardé de la
+      direction (Secrétariat, « Ma signature »), posé sous « Pour la Maison »
+      à côté du sceau. Absent, le sceau seul, comme avant. */
+  signatureMaison?: { trace: string; nom: string };
   /** UNE PHOTO POSÉE AVANT LA SIGNATURE — la pièce d'identité sur la décharge
       d'un engagement (15 septembre 2026). JPEG en data URL ; `ratio` =
       largeur / hauteur, pour la poser sans la déformer. */
@@ -1296,6 +1300,13 @@ export async function contratPdf(o: {
   else await tamponDeLaMaison(doc, W - M - 40 - 17, y + 2, 34, {
     nom: o.houseName, ville: o.villeDuSiege ?? o.ville,
   });
+  /* La signature de la direction, à gauche du sceau, son nom dessous. */
+  if (o.signatureMaison?.trace) {
+    try { doc.addImage(o.signatureMaison.trace, 'PNG', W - M - 40 - 17 - 66, y + 2, 62, 22, undefined, 'FAST'); } catch { /* signature illisible */ }
+    doc.setFontSize(8);
+    doc.setTextColor(INK);
+    doc.text(pdfSafe(o.signatureMaison.nom), W - M - 40 - 17 - 66 + 31, y + 28, { align: 'center' });
+  }
   y += 30;
 
   await pieDeLaMaison(doc, W, H - 14, { nom: o.houseName });

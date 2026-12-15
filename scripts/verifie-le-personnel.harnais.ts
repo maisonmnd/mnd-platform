@@ -14,9 +14,10 @@
    Les attentes viennent de la PROMESSE, jamais du calcul du code. */
 import { readFileSync } from 'node:fs';
 import {
-  COLONNES_DE_PAPIERS, compteDesPapiers, echeancierDuPret, filDeLaPaie, jourDePaieDuBulletin, moisPrecedent, moisSuivant,
+  COLONNES_DE_PAPIERS, compteDesPapiers, compteParOnglet, departAvantLaFin, echeancierDuPret, filDeLaPaie, jourDePaieDuBulletin, moisPrecedent, moisSuivant,
   papiersDe, parMois, resumeDeLaPersonne, salaireDeBaseDuMois, sousLeFiltre, type Augmentation,
 } from '../src/shared/personnel-pur';
+import { texteDeLAvenant, texteDeLaCreance, VERSION_AVENANT, VERSION_CREANCE } from '../src/shared/papiers-a-signer';
 import { retenuePrevueDuMois, type Pret } from '../src/shared/foyer';
 
 let ko = 0;
@@ -132,6 +133,56 @@ dit('le Personnel ouvre sur L’équipe, avec les cinq entrées et Plus', [true,
   return [p.includes("useState<Tab>('personnel')"), p.includes('className="rh-barre"'), p.includes('La paie du mois'), p.includes("navigate('/prets-personnel')"), p.includes('ENTREES_SOUS_PLUS')];
 })());
 dit('aucun tiret cadratin dans ce que les écrans du personnel disent', [], ['LEquipe', 'LesPapiers'].filter((f) => /[>'"][^<'"]*—[^<'"]*['"<]/.test(lis(`src/apps/trone/routes/equipe/rh/${f}.tsx`).replace(/\/\*[\s\S]*?\*\//g, ''))));
+
+/* ── 8. LE LOT 2 (15 décembre 2026) ── */
+/* Le départ avant la fin du prêt (choix 4). */
+dit('reste dû 140 000, solde estimé 200 000, plafond 30 % : 60 000 retenus, 80 000 en créance', { retenuXof: 60000, creanceXof: 80000, plafondXof: 60000 },
+  departAvantLaFin({ resteDuPretXof: 140000, soldeNetXof: 200000, plafondPct: 30 }));
+dit('un reste dû sous le plafond se retient en entier, sans créance', { retenuXof: 20000, creanceXof: 0, plafondXof: 60000 },
+  departAvantLaFin({ resteDuPretXof: 20000, soldeNetXof: 200000, plafondPct: 30 }));
+dit('sans plafond réglé, tout le reste dû se retient, jamais plus que le solde', [{ retenuXof: 140000, creanceXof: 0, plafondXof: null }, { retenuXof: 50000, creanceXof: 90000, plafondXof: null }],
+  [departAvantLaFin({ resteDuPretXof: 140000, soldeNetXof: 200000 }), departAvantLaFin({ resteDuPretXof: 140000, soldeNetXof: 50000, plafondPct: null })]);
+dit('aucun prêt : rien à retenir, rien en créance', { retenuXof: 0, creanceXof: 0, plafondXof: 60000 }, departAvantLaFin({ resteDuPretXof: 0, soldeNetXof: 200000, plafondPct: 30 }));
+/* Les compteurs de « Plus ». */
+dit('les compteurs se font par onglet, les urgents à part', { entretiens: { n: 2, urgents: 1 }, temps: { n: 1, urgents: 0 } },
+  compteParOnglet([{ onglet: 'entretiens', urgent: true }, { onglet: 'entretiens' }, { onglet: 'temps', urgent: false }]));
+dit('rien à regarder : aucun compteur', {}, compteParOnglet([]));
+/* Les textes préparés. */
+const av = texteDeLAvenant({ maison: 'Maison MND', ville: 'Cotonou', nom: 'A. B.', fonction: 'Praticienne', deXof: 150000, aXof: 170000, effetLe: '2027-01-01', note: 'un an de Maison' });
+dit('l’avenant : trois articles ; la rémunération dit d’où, vers où, depuis quand, et le motif', [3, true, true, 'Motif : un an de Maison.'],
+  [av.articles.length, av.articles[1].lignes[0].includes('150 000 F CFA') && av.articles[1].lignes[0].includes('170 000 F CFA'), /janvier/.test(av.articles[1].lignes[0]), av.articles[1].lignes[1]]);
+dit('l’avenant porte sa version, son fichier daté de l’effet, et pas de signature de la Maison sans tracé gardé', [VERSION_AVENANT, 'avenant-2027-01-01.pdf', false],
+  [av.version, av.fichier, 'signatureMaison' in av]);
+dit('avec le tracé gardé, l’avenant le porte', 'Y. B.', texteDeLAvenant({ maison: 'Maison MND', nom: 'A. B.', deXof: 1, aXof: 2, effetLe: '2027-01-01', signatureMaison: { trace: 'data:image/png;base64,x', nom: 'Y. B.' } }).signatureMaison?.nom);
+const cr = texteDeLaCreance({ maison: 'Maison MND', ville: 'Cotonou', nom: 'A. B.', pretXof: 200000, pretLe: '2026-10-01', rembourseXof: 60000, retenuXof: 60000, creanceXof: 80000, dernierJour: '2026-12-31' });
+dit('la créance : le prêt, ce qui a été rendu (bulletins et solde de tout compte), ce qui reste dû, sans intérêt', [3, true, true, true, VERSION_CREANCE],
+  [cr.articles.length, cr.articles[1].lignes[0].includes('60 000 F CFA ont été remboursés') && cr.articles[1].lignes[0].includes('solde de tout compte'), cr.articles[2].lignes[0].includes('80 000 F CFA'), cr.articles[2].lignes[0].includes('sans intérêt'), cr.version]);
+dit('sans retenue au solde, la créance ne la mentionne pas', false, texteDeLaCreance({ maison: 'M', nom: 'A', pretXof: 1, pretLe: '2026-10-01', rembourseXof: 0, retenuXof: 0, creanceXof: 1, dernierJour: '2026-12-31' }).articles[1].lignes[0].includes('solde de tout compte'));
+/* Un papier préparé (texte, sans fichier) attend sa signature, dans la grille comme dans le volet. */
+dit('une pièce préparée sans fichier attend sa signature à l’écran', ['attend', true],
+  (() => { const p = papiersDe({ fiche: { contractType: 'CDI' }, pieces: [{ id: 'a2', type: 'avenant', titre: 'Avenant', le: '2026-12-15' }], reglementEnVigueur: 'v2', identite: 'oui', jour }).find((x) => x.colonne === 'avenant')!; return [p.etat, p.aSigner]; })());
+/* Ce que le code promet. */
+const sql2 = lis('supabase/migrations/0289_la_personne_signe_son_papier.sql');
+dit('la 0289 laisse la personne poser le fichier sur SA pièce partagée sans fichier, et rien d’autre', [true, true, true, true, true], [
+  /create policy rh_signer_ma_piece on public\.rh for update/.test(sql2),
+  /using \([\s\S]*not \(data \? 'fichier'\)/.test(sql2),
+  /with check \([\s\S]*\(data \? 'fichier'\)/.test(sql2),
+  (sql2.match(/public\.est_ma_fiche\(data ->> 'staffId'\)/g) ?? []).length === 2,
+  /rh_fichiers_deposer_le_mien[\s\S]*\(storage\.foldername\(name\)\)\[2\] = 'partage'/.test(sql2),
+]);
+const lequipe = lis('src/apps/trone/routes/equipe/rh/LEquipe.tsx');
+dit('la même fenêtre de signature sert à la direction et à Mon espace', [true, true, true], [
+  lequipe.includes('<SignerLaPiece personne={signerPiece.m} piece={signerPiece.piece} texte={signerPiece.texte} parLaDirection'),
+  lis('src/apps/trone/routes/equipe/rh/MonEspace.tsx').includes('parLaDirection={false}'),
+  lis('src/apps/trone/routes/equipe/rh/SignerLaPiece.tsx').includes('deposeLaPiece(personne.id, piece.id, true, pris.fichier)'),
+]);
+dit('l’avenant préparé porte son texte ; les lettres du prêt se signent depuis Son prêt ; le départ règle le prêt ; Plus compte', [true, true, true, true], [
+  lequipe.includes('le: effetLe, partage: true, par: moi, texte,'),
+  lequipe.includes('const signable = !!courant.retenue && peutSignerALEcran(termes, termes, { trop, mensXof: mens, baseXof: base });'),
+  lis('src/apps/trone/routes/equipe/rh/ArriveesDeparts.tsx').includes("motif: 'Retenue sur le solde de tout compte', amountXof: fin.retenuXof"),
+  lis('src/apps/trone/routes/equipe/Personnel.tsx').includes('const compteurs = compteParOnglet(ceQuiAttend);'),
+]);
+dit('aucun tiret cadratin dans les nouveaux écrans', [], ['SignerLaPiece', 'MonEspace'].filter((f) => /[>'"][^<'"]*—[^<'"]*['"<]/.test(lis(`src/apps/trone/routes/equipe/rh/${f}.tsx`).replace(/\/\*[\s\S]*?\*\//g, ''))));
 
 console.log(ko ? `\n${ko} controle(s) en echec.` : '\nTout passe.');
 if (ko) process.exitCode = 1;

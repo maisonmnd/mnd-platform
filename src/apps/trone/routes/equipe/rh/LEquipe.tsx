@@ -7,13 +7,15 @@ import { fmtMoney } from '../../../../../shared/currency';
 import { useSettings } from '../../../../../shared/settings';
 import { enVigueur, useReglement } from '../../../../../shared/textes';
 import { useRegistreRh, nouvelleLigneRh, retoucheRh, deposeLaPiece, prendsLaPiece, lienDeLaPiece } from '../../../../../shared/rh';
-import { estPartie, estReliee, type PieceDuDossier } from '../../../../../shared/rh-pur';
+import { estPartie, estReliee, type PieceDuDossier, type TexteAPreparer } from '../../../../../shared/rh-pur';
 import {
-  usePrets, pretsStore, soldesParEmprunteur, retenuePrevueDuMois, retenueDeLaPart, restesParPret, type Pret,
+  usePrets, pretsStore, soldesParEmprunteur, retenuePrevueDuMois, retenueDeLaPart, restesParPret, projectionDeLaRetenue, type Pret,
 } from '../../../../../shared/foyer';
-import { contratPdf } from '../../../../../shared/pdf';
-import { entreLesParties, numerote, piedDuContrat, enLettres, sommeLisible, type SignatureTracee, signatureInvalide } from '../../../../../shared/contrats';
-import { maisonNom, maisonRaison, maisonVille } from '../../../../../shared/identite';
+import { maisonNom, maisonRaison, maisonVille, maisonEmployeur } from '../../../../../shared/identite';
+import { texteDeLAvenant } from '../../../../../shared/papiers-a-signer';
+import { chargeMaSignature, signatairesDe, useSecretariat } from '../../../../../shared/secretariat';
+import { nombreEnLettres } from '../../../../../shared/nombre-en-lettres';
+import { identiteDuPersonnel, imageDuCoffre } from '../../../../../shared/engagements-coffre';
 import {
   FILTRES_DU_FIL, compteDesPapiers, echeancierDuPret, filDeLaPaie, jourCourt, jourDePaieDuBulletin, moisEnClair, duMoisEnClair,
   papiersDe, parMois, resumeDeLaPersonne, salaireDeBaseDuMois, sousLeFiltre, moisSuivant, moisPrecedent, enIso,
@@ -28,8 +30,11 @@ import { usePrimes, useRetenues, PRIME_LABEL, RETENUE_LABEL, variablesDuMois, ty
 import { useAugmentations, augmentationsDe, inscrisUneAugmentation } from '../augmentations';
 import { useCaissesOuvertes, EcranVerrouille, CLE_PRETS } from '../../finances/tiroirs';
 import LettresAuDossier from '../../finances/LettresAuDossier';
-import { SignatureAuDoigt } from '../../_contrat';
+import { lettresDuPretPdf } from '../../finances/lettres-du-pret-pdf';
+import { jourEnClair, duMoisEnClair as duMoisDit, moisCourtEnClair, deLaMaison, avecArticle, peutSignerALEcran } from '../../finances/lettres-du-pret';
 import { useCoffreDuPersonnel } from './LesPapiers';
+import SignerLaPiece from './SignerLaPiece';
+import { prepareLaLettre, type ModeleRh } from './lettres';
 import { aujourdhuiRh, useQuiEcrit } from './_ui';
 
 /* ══ L'ÉQUIPE, UNE PERSONNE À LA FOIS — 9 décembre 2026 ══════════════════
@@ -71,7 +76,6 @@ const initiales = (nom: string): string => nom.trim().split(/\s+/).slice(0, 2).m
 const dateFr = (iso: string): string => enIso(iso).split('-').reverse().join('/');
 const classeEtat = (p: Papier): string =>
   p.etat === 'signe' || p.etat === 'valide' || p.etat === 'depose' ? 'is-ok' : p.etat === 'attend' ? 'is-attend' : p.etat === 'manquant' ? 'is-non' : 'is-nul';
-const VERSION_AVENANT = 'avenant de salaire · 9 décembre 2026';
 
 export default function LEquipe({ team, aDesAnciennes, voirAnciennes, setVoirAnciennes, estDirection, gestes, ouverture }: {
   team: StaffMember[];
@@ -110,7 +114,40 @@ export default function LEquipe({ team, aDesAnciennes, voirAnciennes, setVoirAnc
   const [recherche, setRecherche] = useState('');
   const [ouvertSurMobile, setOuvertSurMobile] = useState(false);
   const [augmenterFor, setAugmenterFor] = useState<StaffMember | null>(null);
-  const [signerAvenant, setSignerAvenant] = useState<{ m: StaffMember; piece: PieceDuDossier } | null>(null);
+  const [signerPiece, setSignerPiece] = useState<{ m: StaffMember; piece: PieceDuDossier; texte: TexteAPreparer } | null>(null);
+  /* LA SIGNATURE DE LA DIRECTION, GARDÉE AU SECRÉTARIAT — lot 2 : lue une
+     fois, posée sur chaque papier préparé, à côté du sceau. */
+  const [secretariat] = useSecretariat();
+  const [maSignature, setMaSignature] = useState<{ trace: string; nom: string } | null>(null);
+  useEffect(() => {
+    if (!estDirection || !moi) { setMaSignature(null); return; }
+    let vivant = true;
+    void chargeMaSignature(moi).then((u) => {
+      if (!vivant) return;
+      const sig = signatairesDe(secretariat).find((s) => s.userId === moi);
+      setMaSignature(u ? { trace: u, nom: sig?.nom ?? 'La direction' } : null);
+    });
+    return () => { vivant = false; };
+  }, [moi, estDirection, secretariat]);
+  /* Le texte à signer : celui de la pièce ; pour un avenant d'avant le lot 2, recomposé. */
+  const texteDe = (m: StaffMember, piece: PieceDuDossier): TexteAPreparer | null => {
+    if (piece.texte) return piece.texte;
+    if (piece.type !== 'avenant') return null;
+    const a = augmentationsDe(augmentations, m.id).find((x) => x.avenantId === piece.id);
+    if (!a) return null;
+    return texteDeLAvenant({ maison: maisonNom(), raison: maisonRaison(), ville: maisonVille(), nom: m.name, fonction: m.role, deXof: a.deXof, aXof: a.aXof, effetLe: a.effetLe, note: a.note, signatureMaison: maSignature });
+  };
+  const ouvreLaSignature = (m: StaffMember, piece: PieceDuDossier) => {
+    const texte = texteDe(m, piece);
+    if (!texte) { toast('Ce papier n’a pas de texte à signer ici : déposez la copie signée.'); return; }
+    setSignerPiece({ m, piece, texte });
+  };
+  /* « Préparer depuis le modèle » : la lettre du Secrétariat, remplie depuis la fiche, s'ouvre dans l'éditeur. */
+  const prepareDepuisLeModele = (m: StaffMember, modele: ModeleRh) => {
+    const id = prepareLaLettre({ modele, fiche: m, branchId: branch.id, moi });
+    navigate('/secretariat', { state: { onglet: 'documents', ouvre: id } });
+  };
+  const modeleDuContrat = (m: StaffMember): ModeleRh => (m.contractType === 'prestataire' ? 'contrat-prestation' : m.contractType === 'apprentissage' ? 'contrat-apprentissage' : 'contrat-travail');
   const [aReporter, setAReporter] = useState<string | null>(null);
 
   useEffect(() => {
@@ -370,7 +407,8 @@ export default function LEquipe({ team, aDesAnciennes, voirAnciennes, setVoirAnc
                 ? <EcranVerrouille titre="Le prêt est verrouillé." cle={CLE_PRETS} hash={reglages.codePretsHash} />
                 : <VoletDuPret m={m} pretsDe={d.pretsDe} restePret={d.restePret} base={m.salaireXof ?? 0} periode={d.periode} runs={asArray(runs)}
                     estDirection={estDirection} currency={currency} aReporter={aReporter} setAReporter={setAReporter} reporte={reporteLEcheance}
-                    versLesPrets={() => navigate(`/prets-personnel?membre=${m.id}`)} plafondPct={parametersFor(d.periode, params).plafondRetenuePretPct} />
+                    versLesPrets={() => navigate(`/prets-personnel?membre=${m.id}`)} plafondPct={parametersFor(d.periode, params).plafondRetenuePretPct}
+                    params={params} tousLesPrets={prets} branchId={branch.id} jour={jour} />
             )}
 
             {volet === 'papiers' && (
@@ -383,8 +421,8 @@ export default function LEquipe({ team, aDesAnciennes, voirAnciennes, setVoirAnc
                         <div><b>{p.titre}</b><small>{p.sous}</small></div>
                         <span className={`rh-etat ${classeEtat(p)}`}>{p.etat === 'attend' ? 'Attend sa signature' : p.etat === 'signe' ? 'Signé' : p.etat === 'manquant' ? 'Manquant' : p.etat === 'sans-objet' ? 'Sans objet' : p.etat === 'valide' ? 'Valide' : 'Déposé'}</span>
                         <div className="rh-papier__acts">
-                          {piece && !piece.fichier && piece.type === 'avenant' && (
-                            <button type="button" className="rh-geste is-petit is-cuivre" onClick={() => setSignerAvenant({ m, piece })}>Signer à l’écran</button>
+                          {piece && !piece.fichier && (piece.texte || piece.type === 'avenant') && (
+                            <button type="button" className="rh-geste is-petit is-cuivre" onClick={() => ouvreLaSignature(m, piece)}>Signer à l’écran</button>
                           )}
                           {piece && !piece.fichier && (
                             <label className="rh-geste is-petit" style={{ cursor: 'pointer' }}>
@@ -399,8 +437,14 @@ export default function LEquipe({ team, aDesAnciennes, voirAnciennes, setVoirAnc
                           {p.colonne === 'lettres-du-pret' && (
                             <button type="button" className={`rh-geste is-petit ${p.aSigner || p.aPreparer ? 'is-cuivre' : ''}`} onClick={() => setVolet('pret')}>{p.etat === 'signe' ? 'Voir' : 'Signer dans Son prêt'}</button>
                           )}
+                          {p.colonne === 'fiche-de-poste' && p.aPreparer && (
+                            <button type="button" className="rh-geste is-petit is-cuivre" onClick={() => prepareDepuisLeModele(m, 'fiche-de-poste')}>Préparer depuis le modèle</button>
+                          )}
                           {p.colonne === 'fiche-de-poste' && (
-                            <button type="button" className="rh-geste is-petit" onClick={() => gestes.entretien(m)}>{p.etat === 'manquant' ? 'Préparer' : 'Fiche & entretien'}</button>
+                            <button type="button" className="rh-geste is-petit" onClick={() => gestes.entretien(m)}>Fiche & entretien</button>
+                          )}
+                          {p.colonne === 'contrat' && p.aPreparer && (
+                            <button type="button" className="rh-geste is-petit is-cuivre" onClick={() => prepareDepuisLeModele(m, modeleDuContrat(m))}>Préparer depuis le modèle</button>
                           )}
                           {(p.colonne === 'contrat' && p.etat === 'manquant') || p.colonne === 'aptitude' || p.colonne === 'identite' || p.colonne === 'cnss' ? (
                             <button type="button" className="rh-geste is-petit" onClick={() => (p.colonne === 'cnss' ? gestes.fiche(m) : gestes.dossier(m))}>{p.etat === 'manquant' ? 'Déposer' : 'Dossier'}</button>
@@ -445,11 +489,11 @@ export default function LEquipe({ team, aDesAnciennes, voirAnciennes, setVoirAnc
       </div>
 
       {augmenterFor && (
-        <AugmenterLeSalaire m={augmenterFor} currency={currency} moi={moi} branchId={branch.id} onClose={() => setAugmenterFor(null)} />
+        <AugmenterLeSalaire m={augmenterFor} currency={currency} moi={moi} branchId={branch.id} signatureMaison={maSignature} onClose={() => setAugmenterFor(null)}
+          onSignerMaintenant={(piece, texte) => setSignerPiece({ m: augmenterFor, piece, texte })} />
       )}
-      {signerAvenant && (
-        <SignerLAvenant m={signerAvenant.m} piece={signerAvenant.piece} augmentation={augmentationsDe(augmentations, signerAvenant.m.id).find((a) => a.avenantId === signerAvenant.piece.id) ?? null}
-          onClose={() => setSignerAvenant(null)} />
+      {signerPiece && (
+        <SignerLaPiece personne={signerPiece.m} piece={signerPiece.piece} texte={signerPiece.texte} parLaDirection onClose={() => setSignerPiece(null)} />
       )}
     </div>
   );
@@ -457,11 +501,12 @@ export default function LEquipe({ team, aDesAnciennes, voirAnciennes, setVoirAnc
 
 /* ── SON PRÊT ─────────────────────────────────────────────────────────── */
 
-function VoletDuPret({ m, pretsDe, restePret, base, periode, runs, estDirection, currency, aReporter, setAReporter, reporte, versLesPrets, plafondPct }: {
+function VoletDuPret({ m, pretsDe, restePret, base, periode, runs, estDirection, currency, aReporter, setAReporter, reporte, versLesPrets, plafondPct, params, tousLesPrets, branchId, jour }: {
   m: StaffMember; pretsDe: Pret[]; restePret: number; base: number; periode: string;
   runs: { period: string; paidAt?: string; lines: { employeeId: string; deductions: { retenuePret?: number }; payeLe?: string }[] }[];
   estDirection: boolean; currency: string; aReporter: string | null; setAReporter: (k: string | null) => void;
   reporte: (p: Pret, mois: string, defaire: boolean) => void; versLesPrets: () => void; plafondPct?: number;
+  params: Parameters<typeof parametersFor>[1]; tousLesPrets: Pret[]; branchId: string; jour: string;
 }) {
   const lesPrets = pretsDe.filter((p) => p.type === 'pret').slice().sort((a, b) => b.date.localeCompare(a.date));
   const rembourse = pretsDe.filter((p) => p.type === 'remboursement').reduce((n, p) => n + p.amountXof, 0);
@@ -477,6 +522,36 @@ function VoletDuPret({ m, pretsDe, restePret, base, periode, runs, estDirection,
   const ech = echeancierDuPret({ resteXof: restePret, mensXof: mens, depuisMois: depuis, moisSautes: courant.retenue?.moisSautes });
   const derniere = ech.filter((e) => !e.sautee).slice(-1)[0];
   const retenuesFaites = runs.filter((r) => r.lines.some((l) => l.employeeId === m.id && (l.deductions.retenuePret ?? 0) > 0 && (l.payeLe || r.paidAt))).map((r) => r.period).sort();
+  /* LES LETTRES SE SIGNENT ICI — lot 2 (15 décembre 2026). Les mêmes
+     termes que Les prêts au personnel : le prêt enregistré, sa part, son
+     premier bulletin, le plafond du net habituel ; la porte de la signature
+     (`peutSignerALEcran`) est la même, pour que la copie signée dise
+     toujours le prêt du registre. */
+  const premierMois = courant.retenue?.premierMois ?? periode;
+  const plan = courant.retenue ? projectionDeLaRetenue(courant.amountXof, mens, premierMois) : [];
+  const bareme = parametersFor(premierMois, params);
+  const netHabituel = computePay({ base, heuresSup: 0, prime: m.primeXof ?? 0, pourboires: 0, commission: 0, indemnites: 0 }, { avance: 0, autresRetenues: 0 }, bareme).net;
+  const plafondXof = plafondDeLaRetenue(netHabituel, bareme);
+  const autres = retenuePrevueDuMois(tousLesPrets.filter((x) => x.id !== courant.id), branchId, { id: m.id, nom: m.name, baseXof: base }, premierMois)?.prevuXof ?? 0;
+  const trop = plafondXof != null && mens + autres > plafondXof;
+  const termes = { amountXof: courant.amountXof, date: courant.date, motif: courant.motif, personneId: courant.personneId, retenue: courant.retenue ? { partPct: courant.retenue.partPct, premierMois: courant.retenue.premierMois } : undefined };
+  const signable = !!courant.retenue && peutSignerALEcran(termes, termes, { trop, mensXof: mens, baseXof: base });
+  const fabriqueLesLettres = async (signature?: { mention?: string; trace: string; signePar: string; jourDit: string }) => {
+    const rangees = await identiteDuPersonnel(m.id);
+    const identite = rangees && rangees[0] ? await imageDuCoffre(rangees[0].chemin) : null;
+    const raison = maisonEmployeur();
+    const motif = (courant.motif ?? '').trim();
+    return lettresDuPretPdf({
+      maison: maisonNom(), raison, ville: maisonVille(), deLaMaison: deLaMaison(maisonNom()), avecArticle: avecArticle(maisonNom()),
+      societe: raison.split('·')[0].trim() || maisonNom(), nom: m.name, fonction: m.role || undefined, telephone: m.phone || undefined,
+      depuisDit: /^\d{4}-\d{2}-\d{2}/.test(m.since ?? '') ? jourEnClair(m.since) : undefined,
+      montantXof: courant.amountXof, montantEnLettres: nombreEnLettres(courant.amountXof), dateDite: jourEnClair(courant.date),
+      motif: motif && motif !== 'Prêt' ? motif : undefined, baseXof: base, partPct: part, mensXof: mens, mois: plan.length,
+      premierMoisDit: duMoisDit(premierMois), plafondPct: bareme.plafondRetenuePretPct,
+      plan: plan.map(({ mois, retenueXof, resteApresXof }) => ({ mois, retenueXof, resteApresXof })),
+      identite: identite ?? undefined, signature, moisCourt: moisCourtEnClair,
+    });
+  };
   return (
     <>
       <div className="rh-pret">
@@ -559,13 +634,18 @@ function VoletDuPret({ m, pretsDe, restePret, base, periode, runs, estDirection,
 
       <div>
         <h3 style={{ font: '400 19px var(--font-serif)', color: 'var(--color-indigo)', margin: '0 0 8px' }}>Les lettres · la demande et l’engagement</h3>
-        <LettresAuDossier staffId={m.id} pretId={courant.id} estDirection={estDirection} />
-        <div className="rh-gestes" style={{ marginTop: 8 }}>
-          <button type="button" className={`rh-geste ${courant.signatureDesLettres ? '' : 'is-cuivre'}`} onClick={versLesPrets}>
-            {courant.signatureDesLettres ? `Signées le ${dateFr(courant.signatureDesLettres.at)} · refaire ou partager` : 'Préparer et faire signer à l’écran'}
-          </button>
-        </div>
-        <p className="mnd-muted" style={{ fontSize: 11.5, marginTop: 6 }}>Un prêt corrigé réécrit les lettres et les renvoie à signer ; l’ancienne copie signée reste au coffre, datée.</p>
+        <LettresAuDossier staffId={m.id} pretId={courant.id} estDirection={estDirection} jour={courant.date}
+          fabriqueLePdf={courant.retenue ? fabriqueLesLettres : undefined}
+          aSigner={signable ? {
+            nom: m.name, montantXof: courant.amountXof, montantEnLettres: nombreEnLettres(courant.amountXof),
+            mensXof: mens, mois: plan.length, partPct: part, devise: currency, jourDit: jourEnClair(courant.date),
+          } : undefined}
+          onSignee={(s) => pretsStore.set((prev) => prev.map((x) => (x.id === courant.id ? { ...x, signatureDesLettres: { ...s, at: jour } } : x)))} />
+        <p className="mnd-muted" style={{ fontSize: 11.5, marginTop: 8 }}>
+          {courant.signatureDesLettres ? `Signées à l’écran le ${dateFr(courant.signatureDesLettres.at)} par ${courant.signatureDesLettres.signePar}. ` : ''}
+          {!courant.retenue ? 'Les lettres ne se préparent que pour un prêt remboursé par le salaire : réglez la retenue dans Les prêts au personnel. ' : trop ? 'La retenue dépasse le plafond du net : corrigez le prêt avant de faire signer. ' : ''}
+          Un prêt corrigé réécrit les lettres et les renvoie à signer ; l’ancienne copie signée reste au coffre, datée.
+        </p>
       </div>
     </>
   );
@@ -600,26 +680,32 @@ function VoletDuTemps({ m, pointages, conges, jour, joursParMois }: {
 
 /* ── AUGMENTER LE SALAIRE ─────────────────────────────────────────────── */
 
-function AugmenterLeSalaire({ m, currency, moi, branchId, onClose }: { m: StaffMember; currency: string; moi: string; branchId: string; onClose: () => void }) {
+function AugmenterLeSalaire({ m, currency, moi, branchId, signatureMaison, onClose, onSignerMaintenant }: {
+  m: StaffMember; currency: string; moi: string; branchId: string; signatureMaison: { trace: string; nom: string } | null;
+  onClose: () => void; onSignerMaintenant: (piece: PieceDuDossier, texte: TexteAPreparer) => void;
+}) {
   const [montant, setMontant] = useState('');
   const [effetLe, setEffetLe] = useState(() => `${moisSuivant(new Date().toISOString().slice(0, 7))}-01`);
   const [note, setNote] = useState('');
   const de = m.salaireXof ?? 0;
   const a = parseInt(montant, 10) || 0;
-  const garde = () => {
+  const garde = (puisSigner: boolean) => {
     if (!(a > 0) || a === de) return;
     /* L'AVENANT D'ABORD, puis la ligne qui le nomme : une augmentation sans
-       papier n'existe pas. La pièce attend sa signature (sans fichier). */
+       papier n'existe pas. La pièce attend sa signature (sans fichier) et
+       porte son texte, pour qu'elle se signe ici ou depuis Mon espace. */
+    const texte = texteDeLAvenant({ maison: maisonNom(), raison: maisonRaison(), ville: maisonVille(), nom: m.name, fonction: m.role, deXof: de, aXof: a, effetLe, note, signatureMaison });
     const piece = nouvelleLigneRh<PieceDuDossier>({
       genre: 'piece', branchId: m.branchId || branchId, staffId: m.id, type: 'avenant',
-      titre: `Avenant · salaire porté à ${fmtMoney(a, currency)} au ${dateFr(effetLe)}`, le: effetLe, partage: true, par: moi,
+      titre: `Avenant · salaire porté à ${fmtMoney(a, currency)} au ${dateFr(effetLe)}`, le: effetLe, partage: true, par: moi, texte,
     });
     inscrisUneAugmentation({ staffId: m.id, deXof: de, aXof: a, effetLe, note, avenantId: piece.id, par: moi });
     /* La fiche porte le salaire d'aujourd'hui : le run du mois d'avant
        l'effet relit l'ancien par `salaireDeBaseDuMois`. */
     staffStore.set((prev) => prev.map((x) => (x.id === m.id ? { ...x, salaireXof: a } : x)));
-    toast(`Augmentation inscrite : ${fmtMoney(de, currency)} → ${fmtMoney(a, currency)} au ${dateFr(effetLe)}. L’avenant attend sa signature dans « Ses papiers ».`, 7000);
+    toast(`Augmentation inscrite : ${fmtMoney(de, currency)} → ${fmtMoney(a, currency)} au ${dateFr(effetLe)}.${puisSigner ? '' : ' L’avenant attend sa signature dans « Ses papiers » ou dans son espace.'}`, 7000);
     onClose();
+    if (puisSigner) onSignerMaintenant(piece, texte);
   };
   return (
     <Modal title="Augmenter le salaire." onClose={onClose} width={480}>
@@ -646,93 +732,10 @@ function AugmenterLeSalaire({ m, currency, moi, branchId, onClose }: { m: StaffM
         )}
         <div style={{ display: 'flex', gap: 10, marginTop: 4 }}>
           <Button variant="ghost" onClick={onClose}>Annuler</Button>
-          <Button variant="copper" style={{ flex: 1 }} onClick={garde} disabled={!(a > 0) || a === de}>Inscrire et préparer l’avenant</Button>
+          <Button variant="ghost" onClick={() => garde(false)} disabled={!(a > 0) || a === de}>Inscrire, signer plus tard</Button>
+          <Button variant="copper" style={{ flex: 1 }} onClick={() => garde(true)} disabled={!(a > 0) || a === de}>Inscrire et faire signer maintenant</Button>
         </div>
       </div>
     </Modal>
   );
 }
-
-/* ── SIGNER L'AVENANT À L'ÉCRAN ───────────────────────────────────────── */
-
-function SignerLAvenant({ m, piece, augmentation, onClose }: {
-  m: StaffMember; piece: PieceDuDossier;
-  augmentation: { deXof: number; aXof: number; effetLe: string; note?: string } | null;
-  onClose: () => void;
-}) {
-  const { branch, currency } = useBranch();
-  const [trace, setTrace] = useState('');
-  const [signePar, setSignePar] = useState(m.name);
-  const [occupe, setOccupe] = useState(false);
-  const jour = new Date().toISOString().slice(0, 10);
-  const de = augmentation?.deXof ?? 0;
-  const a = augmentation?.aXof ?? 0;
-  const effet = augmentation?.effetLe ?? piece.le;
-  const entete = entreLesParties({ maison: maisonNom(), raison: maisonRaison(), ville: maisonVille(), autre: m.name, qualiteAutre: m.role || 'membre de l’équipe' });
-  const articles = numerote([
-    { titre: 'Objet', lignes: ['Le présent avenant modifie la rémunération prévue au contrat de travail conclu entre les parties. Il en fait partie intégrante.'] },
-    { titre: 'Rémunération', lignes: [
-      `À compter du ${enLettres(effet)}, le salaire de base mensuel de ${m.name} est porté de ${fmtMoney(de, currency)} à ${fmtMoney(a, currency)} (${sommeLisible(a)}).`,
-      ...(augmentation?.note ? [`Motif : ${augmentation.note}.`] : []),
-    ] },
-    { titre: 'Autres clauses', lignes: ['Les autres clauses du contrat de travail demeurent inchangées et continuent de produire leurs effets.'] },
-  ]);
-  const projet: SignatureTracee = { at: jour, signePar, signature: trace, version: VERSION_AVENANT };
-  const manque = signatureInvalide(projet, { pourAutrui: false });
-
-  const signer = async () => {
-    if (manque) { toast(manque); return; }
-    setOccupe(true);
-    try {
-      const donnees = await contratPdf({
-        houseName: maisonNom(), ville: branch.city, villeDuSiege: maisonVille(),
-        titre: 'Avenant au contrat de travail', sousTitre: 'Rémunération', entete, articles,
-        signataire: signePar, qualiteSignataire: m.role || 'Le membre de l’équipe', jourLisible: dateFr(jour),
-        signature: trace, pied: piedDuContrat({ maison: maisonNom(), ville: maisonVille(), version: VERSION_AVENANT }),
-        filename: `avenant-${enIso(effet)}.pdf`, sortie: 'donnees',
-      });
-      const blob = await (await fetch(donnees)).blob();
-      const fichier = new File([blob], `avenant-${enIso(effet)}.pdf`, { type: 'application/pdf' });
-      const pris = await prendsLaPiece(fichier);
-      if (pris.erreur || !pris.fichier) throw new Error(pris.erreur ?? 'fichier');
-      const r = await deposeLaPiece(m.id, piece.id, true, pris.fichier);
-      if (r.erreur || !r.fichier) throw new Error(r.erreur ?? 'dépôt');
-      retoucheRh(piece, { fichier: r.fichier, le: jour });
-      toast('Avenant signé et rangé au dossier ; elle le lit dans son espace.', 6000);
-      onClose();
-    } catch (e) {
-      toast(`L’avenant n’a pas pu être rangé : ${e instanceof Error ? e.message : 'erreur'}.`, 7000);
-    } finally { setOccupe(false); }
-  };
-
-  return (
-    <Modal title={`Signer l’avenant · ${m.name}`} onClose={onClose} width={820}>
-      <div style={{ display: 'flex', flexDirection: 'column', gap: 14 }}>
-        <div style={{ border: '1px solid var(--hairline)', borderRadius: 3, background: '#fff', color: '#222', padding: '14px 16px', maxHeight: '34vh', overflowY: 'auto', fontSize: 12.5, lineHeight: 1.65 }}>
-          <div style={{ fontFamily: 'var(--font-serif)', fontSize: 19, color: 'var(--color-indigo)' }}>Avenant au contrat de travail</div>
-          <div style={{ fontSize: 11.5, color: 'var(--copper-700)', marginBottom: 8 }}>Rémunération</div>
-          {entete.map((l, i) => <p key={i} style={{ margin: '0 0 6px' }}>{l}</p>)}
-          {articles.map((art) => (
-            <div key={art.n} style={{ marginTop: 8 }}>
-              <div style={{ fontWeight: 500 }}>Article {art.n} · {art.titre}</div>
-              {art.lignes.map((l, i) => <p key={i} style={{ margin: '2px 0' }}>{l}</p>)}
-            </div>
-          ))}
-          <p style={{ marginTop: 10 }}>Fait à {branch.city || maisonVille()}, le {dateFr(jour)}.</p>
-        </div>
-        <Field label="Signé par">
-          <Input value={signePar} onChange={(e) => setSignePar(e.target.value)} />
-        </Field>
-        <SignatureAuDoigt trace={trace} onTrace={setTrace} titre="Sa signature · lui tendre la tablette" invite="Elle signe ici, au doigt." />
-        <p className="mnd-muted" style={{ fontSize: 11.5 }}>
-          Le papier porte le sceau de la Maison. La copie signée se range au dossier et se partage avec elle ; l’ancienne version n’est jamais remplacée.
-        </p>
-        <div style={{ display: 'flex', gap: 10 }}>
-          <Button variant="ghost" onClick={onClose} disabled={occupe}>Plus tard</Button>
-          <Button variant="copper" style={{ flex: 1 }} onClick={() => void signer()} disabled={occupe || !!manque}>{occupe ? 'Rangement…' : 'Signer et garder au dossier'}</Button>
-        </div>
-      </div>
-    </Modal>
-  );
-}
-

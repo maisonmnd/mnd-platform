@@ -131,6 +131,38 @@ Nous vous demandons de nous faire connaître par écrit vos explications sur ces
 
 Votre réponse sera versée à votre dossier avec la présente lettre. Sans réponse dans ce délai, la direction statuera au vu des seuls éléments dont elle dispose.`,
   },
+  /* LA FICHE DE POSTE — 15 décembre 2026 (lot 2 du personnel) : « préparer
+     un papier depuis un modèle » depuis Ses papiers. Remplie depuis la
+     fiche, relue, signée des deux côtés, rangée au dossier. */
+  {
+    cle: 'fiche-de-poste', famille: 'equipe', titre: 'Fiche de poste', objet: 'Fiche de poste : [POSTE]', destinataire: `[NOM]
+[POSTE]`,
+    appel: -1, cloture: -1, aRelire: true, depuisEquipe: true,
+    corps: `Titulaire : [NOM], en qualité de [POSTE], entré(e) dans {entreprise} le [DATE D’ENTRÉE] ([CONTRAT]).
+
+Mission
+${A}
+
+Activités principales
+· ${A}
+· ${A}
+· ${A}
+
+Rattachement
+Sous l’autorité de ${A}.
+
+Horaires et lieu
+${A}
+
+Compétences attendues
+· ${A}
+· ${A}
+
+Ce que la Maison attend
+${A}
+
+La présente fiche décrit le poste tel qu’il est tenu à ce jour ; elle se relit à chaque entretien annuel et se met à jour d’un commun accord.`,
+  },
   {
     cle: 'felicitations', famille: 'equipe', titre: 'Lettre de félicitations', objet: 'Félicitations', destinataire: `[NOM]\n[POSTE]`,
     appel: 7, cloture: 5, depuisEquipe: true,

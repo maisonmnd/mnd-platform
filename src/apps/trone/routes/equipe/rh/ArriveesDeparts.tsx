@@ -4,15 +4,19 @@ import { useNavigate } from 'react-router-dom';
 import { Button, Field, Input, Modal, Select, Textarea, toast } from '../../../../../ds/components';
 import { useBranch } from '../../../../../shared/branches';
 import { fmtMoney } from '../../../../../shared/currency';
-import { resteDuPar, usePrets } from '../../../../../shared/foyer';
+import { pretsStore, resteDuPar, usePrets } from '../../../../../shared/foyer';
+import { departAvantLaFin } from '../../../../../shared/personnel-pur';
+import { texteDeLaCreance } from '../../../../../shared/papiers-a-signer';
+import { maisonNom, maisonRaison, maisonVille } from '../../../../../shared/identite';
+import { chargeMaSignature, signatairesDe, useSecretariat } from '../../../../../shared/secretariat';
 import {
   ARRIVEE_DEFAUT, ETAPES_DU_DEPART, QUAND_DANS_L_ARRIVEE, TYPES_DE_DEPART,
   ajouteJours, avancementDeLArrivee, dateDite, dernierJourPropose, ecartEnJours, estPartie, etapesDArrivee, soldeDeToutCompte,
-  type Depart, type Entretien, type QuandDansLArrivee, type TypeDeDepart,
+  type Depart, type Entretien, type PieceDuDossier, type QuandDansLArrivee, type TypeDeDepart,
 } from '../../../../../shared/rh-pur';
 import { modelesDArriveeStore, nouvelleLigneRh, useModelesDArrivee, useRegistreRh, useReglagesRh } from '../../../../../shared/rh';
 import { staffStore, useFonctions, useStaff, type StaffMember } from '../data';
-import { congeBalance, parametersFor, useLeave } from '../payroll';
+import { computePay, congeBalance, parametersFor, plafondDeLaRetenue, useLeave } from '../payroll';
 import { Coche, Repliee, aujourdhuiRh, useQuiEcrit } from './_ui';
 import { prepareLaLettre, type ModeleRh } from './lettres';
 
@@ -164,10 +168,12 @@ function ChoisirLaPersonne({ actives, onClose, onChoix }: { actives: StaffMember
 }
 
 function FicheDuDepart({ fiche, onClose, ouvreLaLettre }: { fiche: StaffMember; onClose: () => void; ouvreLaLettre: (m: ModeleRh, f: StaffMember) => void }) {
-  const { currency } = useBranch();
+  const { branch, currency } = useBranch();
   const [reglages] = useReglagesRh();
   const [conges] = useLeave();
   const [prets] = usePrets();
+  const { moi } = useQuiEcrit();
+  const [secretariat] = useSecretariat();
   const jour = aujourdhuiRh();
   const d0 = fiche.depart;
   const [type, setType] = useState<TypeDeDepart>(d0?.type ?? 'demission');
@@ -183,6 +189,43 @@ function FicheDuDepart({ fiche, onClose, ouvreLaLettre }: { fiche: StaffMember; 
     congesRestants: fiche.since ? congeBalance(fiche.since, conges, fiche.id, p.congesJoursParMois).solde : 0,
     resteDuPretXof: resteDuPar(Array.isArray(prets) ? prets : [], fiche.id),
   });
+  /* LE DÉPART AVANT LA FIN DU PRÊT — choix 4 du 9 décembre 2026, câblé le
+     15 décembre (lot 2). Le reste dû se retient sur le solde de tout compte
+     dans la limite du plafond de la paie, jugé sur le net habituel et
+     l'indemnité de congés ; ce qui dépasse devient une créance écrite et
+     datée, au dossier archivé, à signer. */
+  const netHabituel = computePay({ base: fiche.salaireXof ?? 0, heuresSup: 0, prime: fiche.primeXof ?? 0, pourboires: 0, commission: 0, indemnites: 0 }, { avance: 0, autresRetenues: 0 }, p).net;
+  const soldeNetEstime = netHabituel + solde.indemniteCongesEstimeeXof;
+  const fin = departAvantLaFin({ resteDuPretXof: solde.resteDuPretXof, soldeNetXof: soldeNetEstime, plafondPct: p.plafondRetenuePretPct });
+  const plafondDuSolde = plafondDeLaRetenue(soldeNetEstime, p);
+  const regleLePret = async (dernier: string) => {
+    if (solde.resteDuPretXof <= 0) return;
+    const lignes = Array.isArray(prets) ? prets : [];
+    const idRetenue = `prt-stc-${fiche.id}-${dernier}`;
+    if (fin.retenuXof > 0 && !lignes.some((x) => x.id === idRetenue)) {
+      pretsStore.set((prev) => [...prev, {
+        id: idRetenue, branchId: fiche.branchId || branch.id, date: dernier, type: 'remboursement' as const,
+        associe: fiche.name, motif: 'Retenue sur le solde de tout compte', amountXof: fin.retenuXof, genre: 'equipe' as const, personneId: fiche.id,
+      }]);
+    }
+    if (fin.creanceXof > 0) {
+      const miens = lignes.filter((x) => x.personneId === fiche.id);
+      const pretsDe = miens.filter((x) => x.type === 'pret').slice().sort((a, b) => a.date.localeCompare(b.date));
+      const rembourse = miens.filter((x) => x.type === 'remboursement').reduce((n, x) => n + x.amountXof, 0);
+      const u = await chargeMaSignature(moi).catch(() => null);
+      const sig = signatairesDe(secretariat).find((s) => s.userId === moi);
+      const texte = texteDeLaCreance({
+        maison: maisonNom(), raison: maisonRaison(), ville: maisonVille(), nom: fiche.name, fonction: fiche.role,
+        pretXof: pretsDe.reduce((n, x) => n + x.amountXof, 0), pretLe: pretsDe[0]?.date ?? dernier, rembourseXof: rembourse,
+        retenuXof: fin.retenuXof, creanceXof: fin.creanceXof, dernierJour: dernier,
+        signatureMaison: u ? { trace: u, nom: sig?.nom ?? 'La direction' } : null,
+      });
+      nouvelleLigneRh<PieceDuDossier>({
+        genre: 'piece', branchId: fiche.branchId || branch.id, staffId: fiche.id, type: 'creance',
+        titre: `Créance · ${fmtMoney(fin.creanceXof, currency)} restant dus au départ du ${dateDite(dernier)}`, le: dernier, partage: true, par: moi, texte,
+      });
+    }
+  };
   const depart = (): Depart => ({ type, annonceLe, dernierJour, courrier: courrier.trim() || undefined, etapes, entretien: entretien.trim() || undefined });
   const garde = () => {
     if (!dernierJour) { toast('Quel est son dernier jour ?'); return; }
@@ -190,10 +233,12 @@ function FicheDuDepart({ fiche, onClose, ouvreLaLettre }: { fiche: StaffMember; 
     toast('Départ gardé.');
     onClose();
   };
-  const archive = () => {
+  const archive = async () => {
     if (!dernierJour) { toast('Quel est son dernier jour ?'); return; }
-    metsAJour(fiche.id, { depart: depart(), archiveeLe: dernierJour <= jour ? dernierJour : jour });
-    toast(`${fiche.name} passe aux anciennes de la Maison. Coupez son accès dans Accès & rôles si ce n’est fait.`, 7000);
+    const dernier = dernierJour <= jour ? dernierJour : jour;
+    await regleLePret(dernier);
+    metsAJour(fiche.id, { depart: depart(), archiveeLe: dernier });
+    toast(`${fiche.name} passe aux anciennes de la Maison.${fin.retenuXof > 0 ? ` ${fmtMoney(fin.retenuXof, currency)} retenus sur le solde de tout compte.` : ''}${fin.creanceXof > 0 ? ` La créance de ${fmtMoney(fin.creanceXof, currency)} est écrite au dossier, à signer dans Ses papiers.` : ''} Coupez son accès dans Accès & rôles si ce n’est fait.`, 9000);
     onClose();
   };
   return createPortal(
@@ -217,7 +262,10 @@ function FicheDuDepart({ fiche, onClose, ouvreLaLettre }: { fiche: StaffMember; 
         <div className="rh-garde">
           <b>Solde de tout compte, ses éléments</b><br />
           Congés non pris : {solde.congesJours} jour{solde.congesJours > 1 ? 's' : ''}, soit environ {fmtMoney(solde.indemniteCongesEstimeeXof, currency)} (estimation, base ÷ 26 jours : <span className="rh-a-confirmer">à confirmer avec le comptable</span>).<br />
-          Reste dû sur son prêt : {fmtMoney(solde.resteDuPretXof, currency)}, selon l’engagement signé.<br />
+          Reste dû sur son prêt : {fmtMoney(solde.resteDuPretXof, currency)}, selon l’engagement signé.{solde.resteDuPretXof > 0 && (
+            <> Retenu sur le solde de tout compte : <b>{fmtMoney(fin.retenuXof, currency)}</b>{plafondDuSolde != null ? ` (plafond ${p.plafondRetenuePretPct} % d’un solde estimé à ${fmtMoney(soldeNetEstime, currency)})` : ' (aucun plafond réglé : tout le reste dû)'}
+              {fin.creanceXof > 0 ? <> ; reste en créance : <b>{fmtMoney(fin.creanceXof, currency)}</b>, écrite et datée au dossier à l’archivage, à signer.</> : '.'}</>
+          )}<br />
           Le salaire du dernier mois passe par le run de paie.
         </div>
         <Field label="Entretien de départ : ses mots, tels quels (direction seule)"><Textarea rows={3} value={entretien} onChange={(e) => setEntretien(e.target.value)} /></Field>
@@ -227,7 +275,7 @@ function FicheDuDepart({ fiche, onClose, ouvreLaLettre }: { fiche: StaffMember; 
         </div>
         <div className="sec-actions" style={{ justifyContent: 'flex-end' }}>
           {d0 && <Button variant="ghost" onClick={() => { metsAJour(fiche.id, { depart: undefined }); toast('Départ annulé.'); onClose(); }}>Annuler le départ</Button>}
-          <Button variant="ghost" onClick={archive}>Archiver la fiche</Button>
+          <Button variant="ghost" onClick={() => void archive()}>Archiver la fiche</Button>
           <Button variant="copper" onClick={garde}>Garder</Button>
         </div>
       </div>

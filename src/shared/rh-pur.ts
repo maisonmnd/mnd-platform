@@ -357,17 +357,29 @@ export function etapeDeLaProcedure(s: Pick<Sanction, 'explicationDemandeeLe' | '
 export const sortieDeLaSanction = (decideeLe: string | undefined, r: ReglagesRh | undefined): string | undefined =>
   decideeLe && typeof r?.sanctionSortApresMois === 'number' && r.sanctionSortApresMois > 0 ? ajouteMois(decideeLe, r.sanctionSortApresMois) : undefined;
 
-export type TypeDePiece = 'contrat' | 'reglement' | 'fiche-de-poste' | 'aptitude' | 'cnss' | 'identite' | 'diplome' | 'avenant' | 'autre';
+export type TypeDePiece = 'contrat' | 'reglement' | 'fiche-de-poste' | 'aptitude' | 'cnss' | 'identite' | 'diplome' | 'avenant' | 'creance' | 'autre';
 export const TYPES_DE_PIECE: Record<TypeDePiece, string> = {
   contrat: 'Contrat de travail', reglement: 'Règlement intérieur signé', 'fiche-de-poste': 'Fiche de poste', aptitude: 'Aptitude médicale',
-  cnss: 'Attestation CNSS', identite: 'Pièce d’identité', diplome: 'Diplôme ou certificat', avenant: 'Avenant', autre: 'Autre pièce',
+  cnss: 'Attestation CNSS', identite: 'Pièce d’identité', diplome: 'Diplôme ou certificat', avenant: 'Avenant', creance: 'Créance de la Maison', autre: 'Autre pièce',
 };
 /** Ce qui se partage avec elle d'office : ce qu'elle a signé. */
 export const PARTAGEE_D_OFFICE: Record<TypeDePiece, boolean> = {
-  contrat: true, reglement: true, 'fiche-de-poste': true, avenant: true, aptitude: false, cnss: true, identite: false, diplome: true, autre: false,
+  contrat: true, reglement: true, 'fiche-de-poste': true, avenant: true, creance: true, aptitude: false, cnss: true, identite: false, diplome: true, autre: false,
 };
 export type Fichier = { chemin: string; nom: string; type: string; taille: number };
-export type PieceDuDossier = Base & { genre: 'piece'; staffId: string; type: TypeDePiece; titre: string; le: string; fichier?: Fichier };
+/** UN PAPIER PRÉPARÉ, PAS ENCORE SIGNÉ — 15 décembre 2026 (lot 2). Le texte
+    voyage avec la pièce : la direction le signe à l’écran, ou la personne
+    le signe plus tard depuis Mon espace, sans relire un magasin privé. La
+    signature de la Maison, si elle est gardée au Secrétariat, l’accompagne
+    pour que le PDF signé plus tard la porte aussi. */
+export type TexteAPreparer = {
+  titre: string; sousTitre?: string; entete: string[];
+  articles: { n: string; titre: string; lignes: string[] }[];
+  pied: string; qualiteSignataire?: string; fichier: string; version: string;
+  /** Le tracé gardé de la direction (data URL PNG) et son nom. */
+  signatureMaison?: { trace: string; nom: string };
+};
+export type PieceDuDossier = Base & { genre: 'piece'; staffId: string; type: TypeDePiece; titre: string; le: string; fichier?: Fichier; texte?: TexteAPreparer };
 export type Accident = Base & { genre: 'accident'; staffId: string; le: string; quoi: string; declareLe?: string };
 export type Formation = Base & {
   genre: 'formation'; staffId: string; famille?: string; titre: string;

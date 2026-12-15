@@ -468,3 +468,36 @@ export function jourDePaieDuBulletin(moisDuBulletin: string): string {
   const d = jour === 0 ? 4 : jour === 1 ? 6 : 5;
   return `${paie}-${String(d).padStart(2, '0')}`;
 }
+
+/* ── Le lot 2 (15 décembre 2026) ───────────────────────────────────────── */
+
+/** LE DÉPART AVANT LA FIN DU PRÊT (choix 4 du 9 décembre 2026) : le reste
+    dû se retient sur le solde de tout compte, dans la limite du plafond de
+    la paie (une part du net) ; ce que le plafond laisse passer reste dû,
+    écrit et daté au dossier. Sans plafond réglé, tout le reste dû se
+    retient : c'est la règle du bulletin, qui ne retient jamais plus que le
+    solde lui-même. */
+export function departAvantLaFin(o: { resteDuPretXof: number; soldeNetXof: number; plafondPct?: number | null }): {
+  retenuXof: number; creanceXof: number; plafondXof: number | null;
+} {
+  const reste = Math.max(0, Math.round(o.resteDuPretXof));
+  const solde = Math.max(0, Math.round(o.soldeNetXof));
+  const plafond = o.plafondPct != null && Number.isFinite(o.plafondPct) && o.plafondPct > 0
+    ? Math.floor((solde * o.plafondPct) / 100)
+    : null;
+  const retenu = Math.min(reste, plafond ?? solde);
+  return { retenuXof: retenu, creanceXof: reste - retenu, plafondXof: plafond };
+}
+
+/** COMBIEN ATTEND DERRIÈRE CHAQUE ENTRÉE DE « PLUS » : ce que la direction
+    a à regarder, compté par onglet. La paie et les papiers ne sont pas
+    sous Plus, mais la même règle les compte, pour qui voudra. */
+export function compteParOnglet(items: readonly { onglet: string; urgent?: boolean }[]): Record<string, { n: number; urgents: number }> {
+  const out: Record<string, { n: number; urgents: number }> = {};
+  for (const i of items) {
+    const c = out[i.onglet] ?? (out[i.onglet] = { n: 0, urgents: 0 });
+    c.n += 1;
+    if (i.urgent) c.urgents += 1;
+  }
+  return out;
+}

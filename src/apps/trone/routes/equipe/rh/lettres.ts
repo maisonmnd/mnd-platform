@@ -8,7 +8,8 @@ import type { StaffMember } from '../data';
    fiche (nom, poste, date d'entrée, contrat), et PRIVÉ (0122) : une lettre
    qui parle d'une personne ne se lit pas par toute l'équipe. Elle s'ouvre
    dans l'éditeur ; on la relit, on la signe. */
-export type ModeleRh = 'certificat-fin-contrat' | 'acceptation-demission' | 'convocation-entretien' | 'demande-explication' | 'avertissement' | 'contrat-travail';
+export type ModeleRh = 'certificat-fin-contrat' | 'acceptation-demission' | 'convocation-entretien' | 'demande-explication' | 'avertissement'
+  | 'contrat-travail' | 'contrat-prestation' | 'contrat-apprentissage' | 'fiche-de-poste';
 
 export function prepareLaLettre(o: { modele: ModeleRh; fiche: StaffMember; branchId: string; moi: string }): string {
   const sig = signatairesDe(secretariatStore.get()).find((s) => s.userId === o.moi);

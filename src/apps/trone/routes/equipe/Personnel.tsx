@@ -52,7 +52,8 @@ import './equipe.css';
 import { ChampDeDate } from '../../../../ds/dates';
 import { estPartie, estReliee, piecesManquantes, type FicheRh, type OngletRh, type PieceDuDossier } from '../../../../shared/rh-pur';
 import { useRegistreRh } from '../../../../shared/rh';
-import RhAujourdhui from './rh/Aujourdhui';
+import RhAujourdhui, { useCeQuiAttend } from './rh/Aujourdhui';
+import { compteParOnglet } from '../../../../shared/personnel-pur';
 import LEquipe, { type Volet } from './rh/LEquipe';
 import LesPapiers from './rh/LesPapiers';
 import RhRecrutement from './rh/Recrutement';
@@ -233,6 +234,11 @@ export default function Personnel() {
   const [payrollParams] = usePayrollParameters();
   const [tab, setTab] = useState<Tab>('personnel');
   const [plusOuvert, setPlusOuvert] = useState(false);
+  /* LES COMPTEURS SUR « PLUS » — lot 2 (15 décembre 2026) : ce que la
+     direction a à regarder, compté par entrée, la même liste qu'Aujourd'hui. */
+  const ceQuiAttend = useCeQuiAttend();
+  const compteurs = compteParOnglet(ceQuiAttend);
+  const totalSousPlus = ENTREES_SOUS_PLUS.reduce((n, [k]) => n + (compteurs[k]?.n ?? 0), 0);
   const [ouverture, setOuverture] = useState<{ id: string; volet: Volet; n: number } | null>(null);
   const [sousPaie, setSousPaie] = useState<SousPaie>('runs');
   const [dossierFor, setDossierFor] = useState<StaffMember | null>(null);
@@ -977,12 +983,12 @@ export default function Personnel() {
         <button type="button" className="rh-barre__entree" onClick={() => navigate('/prets-personnel')}>Les prêts</button>
         <div className="rh-barre__plus">
           <button type="button" className={`rh-barre__entree ${ENTREES_SOUS_PLUS.some(([k]) => k === tab) ? 'is-on' : ''}`} onClick={() => setPlusOuvert(!plusOuvert)}>
-            {ENTREES_SOUS_PLUS.find(([k]) => k === tab)?.[1] ?? 'Plus'} ▾
+            {ENTREES_SOUS_PLUS.find(([k]) => k === tab)?.[1] ?? 'Plus'}{totalSousPlus > 0 ? <small>{totalSousPlus}</small> : null} ▾
           </button>
           {plusOuvert && (
             <div className="rh-barre__menu" onMouseLeave={() => setPlusOuvert(false)}>
               {ENTREES_SOUS_PLUS.map(([k, l]) => (
-                <button key={k} type="button" className={tab === k ? 'is-on' : ''} onClick={() => { setTab(k); setPlusOuvert(false); }}>{l}</button>
+                <button key={k} type="button" className={tab === k ? 'is-on' : ''} onClick={() => { setTab(k); setPlusOuvert(false); }}>{l}{compteurs[k]?.n ? <small>{compteurs[k].n}{compteurs[k].urgents ? ' · urgent' : ''}</small> : null}</button>
               ))}
             </div>
           )}

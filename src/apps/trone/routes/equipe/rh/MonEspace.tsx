@@ -21,6 +21,7 @@ import {
   type BulletinLink, type LeaveType,
 } from '../payroll';
 import { aujourdhuiRh } from './_ui';
+import SignerLaPiece from './SignerLaPiece';
 
 /* ══ MON ESPACE — 14 octobre 2026 (choix : l'espace complet) ════════════
    Ce que l'employée voit d'elle, et rien d'autre : son solde de congés et sa
@@ -40,6 +41,7 @@ export default function MonEspace({ moi, relie }: { moi: StaffMember | null; rel
   const [prets] = usePrets();
   const jour = aujourdhuiRh();
   const [demande, setDemande] = useState(false);
+  const [signe, setSigne] = useState<PieceDuDossier | null>(null);
   const [debut, setDebut] = useState(jour);
   const [fin, setFin] = useState(jour);
   const [type, setType] = useState<LeaveType>('conge');
@@ -64,6 +66,10 @@ export default function MonEspace({ moi, relie }: { moi: StaffMember | null; rel
   const aConfirmer = bulletins.filter((b) => b.employeeId === moi.id && !!b.depot && !b.publieLe).sort((a, b) => b.period.localeCompare(a.period))[0];
   const lundi = lundiDe(jour);
   const pieces = registre.filter((l): l is PieceDuDossier => l.genre === 'piece' && l.staffId === moi.id && !!l.partage);
+  /* SIGNER DEPUIS MON ESPACE — lot 2 (15 décembre 2026, choix 1) : un papier
+     préparé par la direction (son texte voyage avec lui) se signe ici au
+     doigt ; la copie signée se range dans mon dossier (0289). */
+  const aSigner = pieces.filter((pc) => !pc.fichier && !!pc.texte);
   const entretiens = registre.filter((l): l is Entretien => l.genre === 'entretien' && l.staffId === moi.id && !!l.partage);
   const sanctions = registre.filter((l): l is Sanction => l.genre === 'sanction' && l.staffId === moi.id && !!l.partage);
   const reste = resteDuPar(Array.isArray(prets) ? prets : [], moi.id);
@@ -127,9 +133,12 @@ export default function MonEspace({ moi, relie }: { moi: StaffMember | null; rel
         ))}
       </div>
       <div className="rh-tuile">
-        <span>Mes documents signés</span>
+        <span>Mes documents{aSigner.length > 0 ? ` · ${aSigner.length} à signer` : ' signés'}</span>
+        {aSigner.map((pc) => (
+          <span key={pc.id}><button type="button" className="sad-lien" onClick={() => setSigne(pc)}>{pc.titre} · à signer</button> · préparé le {dateDite(pc.le)}</span>
+        ))}
         {moi.reglement ? <span>Règlement intérieur, signé{moi.reglement && typeof moi.reglement === 'object' && 'at' in moi.reglement ? ` le ${dateDite(String((moi.reglement as { at: string }).at))}` : ''}</span> : null}
-        {pieces.map((pc) => <span key={pc.id}><button type="button" className="sad-lien" onClick={() => void ouvre(pc.fichier?.chemin)}>{pc.titre}</button> · {dateDite(pc.le)}</span>)}
+        {pieces.filter((pc) => !!pc.fichier).map((pc) => <span key={pc.id}><button type="button" className="sad-lien" onClick={() => void ouvre(pc.fichier?.chemin)}>{pc.titre}</button> · {dateDite(pc.le)}</span>)}
         {!moi.reglement && pieces.length === 0 && <span>Aucun document partagé pour l’instant.</span>}
       </div>
       {reste > 0 && (
@@ -142,6 +151,9 @@ export default function MonEspace({ moi, relie }: { moi: StaffMember | null; rel
           {entretiens.map((e) => <span key={e.id}>{TYPES_D_ENTRETIEN[e.type]} · {dateDite(e.faitLe ?? e.prevuLe)}</span>)}
           {sanctions.map((s) => <span key={s.id}>{s.decision ? DECISIONS_DISCIPLINAIRES[s.decision] : 'Procédure'} · {dateDite(s.decideeLe ?? s.faitsLe)}</span>)}
         </div>
+      )}
+      {signe && signe.texte && (
+        <SignerLaPiece personne={{ id: moi.id, name: moi.name, role: moi.role }} piece={signe} texte={signe.texte} parLaDirection={false} onClose={() => setSigne(null)} />
       )}
     </section>
   );
