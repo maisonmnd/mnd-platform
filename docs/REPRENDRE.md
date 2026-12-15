@@ -2,7 +2,9 @@
 
 État au 15 août 2026. À lire en premier dans une nouvelle session.
 
-## LA FACTURE VA AU PAYEUR DU FOYER : 15 décembre 2026 (Trône seul ; aucun SQL, aucune fonction, aucun secret)
+## LA FACTURE VA AU PAYEUR DU FOYER : 15 décembre 2026, EN LIGNE (Trône build 20261215191143 @ 0b85cb020, gh-pages trone c0dbbeace ; aucun SQL, aucune fonction, aucun secret) ; essai réel réussi
+
+**Essai réel, 15 déc. 19:19Z** : la séance passée a été terminée au Carnet (« Terminer la séance · envoyer la facture »). La pièce est au nom du payeur, avec la soignée en `forClientId`. `facture_du_rituel` est parti avec son PDF au numéro du payeur (messages_wa, `clientId` du payeur, état « remis »), et rien au numéro de la soignée. La carte « Son prochain rituel » a été fermée par « Terminer sans rendez-vous ».
 
 « Quand je termine la séance la facture doit aller directement chez son mari » (Yéman), puis « termine la séance du 9 décembre et envoie la facture chez son mari ». Le mari a sa fiche, il est le ★ payeur d'un compte famille où sa femme est membre, avec la puce « règle pour les siens, ne se coiffe pas » (hors barème, hors têtes). Tout cela posé à l'écran le 15 décembre, sans code.
 
