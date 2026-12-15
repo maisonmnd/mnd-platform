@@ -256,6 +256,69 @@ const DEJA_JOURNAL = 'déjà parti : le même message est au journal depuis moin
   };
   dit('partie par son repli, la confirmation ne repart pas par le modele neuf', DEJA_FIL,
     dejaParti(conf, ctx({ messages: [{ sens: 'sortant', numero: '2290197000001', clientId: 'cl-awa', modele: 'confirmation_rdv', texte: 'Bonjour Mme Awa, c est confirmé.', quand: PREMIER, etat: 'remis' }] })));
+  /* UNE AUTRE PLACE (15 decembre 2026, l'essai reel) : la confirmation de 9 h
+     est partie, l'equipe deplace le rendez-vous a 10 h, la confirmation de
+     10 h etait retenue « deja parti ». Elle part. Et si l'on revient a 9 h
+     (« Defaire »), la cliente, qui a lu 10 h en dernier, relit 9 h. */
+  const UN = '2026-11-02T16:11:00.000Z'; // la premiere place dite
+  const DEUX = '2026-11-02T16:41:00.000Z'; // la seconde, une demi-heure apres
+  const texteA = (h: string) => `Bonjour Mme Awa, c est confirmé : votre rendez-vous est retenu dimanche 8 novembre 2026 à ${h}.`;
+  const confA = (heure: string, h: string, id: string): LigneALaPorte => ({
+    id, type: 'confirmation', canal: 'whatsapp', apptId: 'ap-banc-c', clientId: 'cl-awa', dateRdv: '2026-11-08', heure, deposeLe: DEPOSE,
+    colis: { genre: 'whatsapp', numero: '22997000001', modele: 'confirmation_rdv', parQui: 'Le Trône', texteAuFil: texteA(h),
+      composants: [{ type: 'body', parameters: [{ type: 'text', text: 'Mme Awa' }, { type: 'text', text: `dimanche 8 novembre 2026 à ${h}` }] }] },
+  });
+  const partieA = (heure: string, h: string, id: string, quand: string): LigneALaPorte => ({ ...confA(heure, h, id), statut: 'envoyé', quand });
+  const filA = (h: string, quand: string) => ({ sens: 'sortant', numero: '2290197000001', clientId: 'cl-awa', modele: 'confirmation_rdv', texte: texteA(h), quand, etat: 'remis' });
+  const dixHeures = confA('10:00', '10 h', 'conf-ap-banc-c-202611081000-whatsapp');
+  const neufHeures = confA('09:00', '9 h', 'conf-ap-banc-c-202611080900-whatsapp');
+  dit('PANNE « une autre place retenue » : la confirmation de la nouvelle place part, celle de l ancienne est partie (journal et fil)', null,
+    dejaParti(dixHeures, ctx({ envois: [partieA('09:00', '9 h', 'conf-ap-banc-c-whatsapp', UN)], messages: [filA('9 h', UN)] })));
+  dit('... la meme place, partie : retenue (jamais deux fois)', DEJA_JOURNAL,
+    dejaParti(dixHeures, ctx({ envois: [partieA('10:00', '10 h', 'conf-ap-banc-c-whatsapp', UN)] })));
+  dit('... la nouvelle place deja dite au fil, par une autre voie : retenue', DEJA_FIL,
+    dejaParti(dixHeures, ctx({ envois: [partieA('09:00', '9 h', 'conf-ap-banc-c-whatsapp', UN)], messages: [filA('9 h', UN), filA('10 h', DEUX)] })));
+  dit('PANNE « la plus ancienne ligne fait foi » / « le fil d avant compte encore » : deplace puis remis a 9 h, elle relit 9 h', null,
+    dejaParti(neufHeures, ctx({
+      envois: [partieA('09:00', '9 h', 'conf-ap-banc-c-whatsapp', UN), partieA('10:00', '10 h', 'conf-ap-banc-c-202611081000-whatsapp', DEUX)],
+      messages: [filA('9 h', UN), filA('10 h', DEUX)],
+    })));
+  dit('... mais 9 h dite en dernier ne se redit pas', DEJA_JOURNAL,
+    dejaParti(neufHeures, ctx({ envois: [partieA('10:00', '10 h', 'conf-ap-banc-c-202611081000-whatsapp', UN), partieA('09:00', '9 h', 'conf-ap-banc-c-whatsapp', DEUX)] })));
+  dit('PANNE « une ligne sans place jugee autre » : une ligne qui ne dit pas sa place se juge comme avant', [DEJA_JOURNAL, DEJA_JOURNAL],
+    [dejaParti(dixHeures, ctx({ envois: [partieA('09:00', '9 h', 'conf-ap-banc-c-whatsapp', UN), { ...partieA('09:00', '9 h', 'conf-copie', DEUX), heure: undefined }] })),
+      dejaParti({ ...dixHeures, dateRdv: undefined }, ctx({ envois: [partieA('09:00', '9 h', 'conf-ap-banc-c-whatsapp', UN)] }))]);
+  dit('PANNE « toute famille a sa place » : un rappel de la veille a une autre heure reste le meme message', DEJA_JOURNAL,
+    dejaParti(ligneJ1(), ctx({ envois: [voisine({ id: 'env-copie', dateRdv: '2026-11-08', heure: '18:00' })] })));
+
+  /* DEPLACE APRES LE MESSAGE DU FOYER (15 decembre 2026, contre-relecture) :
+     un message du foyer nomme Jade (9 h 30, elle le porte) et Faith (11 h).
+     L'equipe deplace Faith a 12 h : sa confirmation de 12 h part. Non
+     deplacee, ou deplacee AVANT le message du foyer, elle reste couverte. */
+  const DU_FOYER = 'déjà parti : chaque rendez-vous de ce foyer est nommé au journal depuis moins de 20 h';
+  const foyer: LigneALaPorte = { ...partieA('09:30', '9 h 30', 'conf-ap-jade-whatsapp', UN), apptId: 'ap-jade', apptIds: ['ap-jade', 'ap-banc-c'], foyerId: 'foyer-1' };
+  const faithMidi = { ...confA('12:00', '12 h', 'conf-ap-banc-c-202611081200-whatsapp'), foyerId: 'foyer-1' };
+  const faith = (deplaceLe?: string) => ({ ...RDV_OK, date: '2026-11-08', time: '12:00', ...(deplaceLe ? { deplaceLe, deplacePar: 'equipe' } : {}) });
+  dit('PANNE « le foyer couvre un deplace » : Faith deplacee apres le message du foyer, sa nouvelle heure part', null,
+    dejaParti(faithMidi, ctx({ rdv: faith(DEUX), envois: [foyer] })));
+  dit('... non deplacee, ou deplacee avant le message du foyer : couverte, comme avant', [DU_FOYER, DU_FOYER],
+    [dejaParti(faithMidi, ctx({ rdv: faith(), envois: [foyer] })), dejaParti(faithMidi, ctx({ rdv: faith('2026-11-02T15:00:00.000Z'), envois: [foyer] }))]);
+  dit('PANNE « un rappel deplace se croit decouvert » : un rappel ne regarde pas la marque du deplacement',
+    true, /chaque rendez-vous de ce foyer/.test(dejaParti(ligneJ1(), ctx({ rdv: { ...RDV_OK, deplaceLe: DEUX },
+      envois: [{ id: 'env-ap-kiki-whatsapp', type: 'rappel-j1', canal: 'whatsapp', apptId: 'ap-kiki', apptIds: ['ap-kiki', RDV], statut: 'envoyé', quand: PREMIER }] })) ?? ''));
+
+  /* EN ROUTE (15 decembre 2026, contre-relecture) : deux passages du facteur
+     a la fois. La ligne de 10 h prise il y a deux minutes part en ce moment ;
+     une seconde ligne de 10 h ne la double pas. Prise il y a un quart
+     d'heure (un facteur coupe), ou a une autre place, elle ne retient rien. */
+  const EN_ROUTE = 'déjà en route : le même message part en ce moment';
+  const enEnvoi = (heure: string, h: string, minutes: number): LigneALaPorte => ({ ...confA(heure, h, 'conf-ap-banc-c-202611081000-whatsapp'), statut: 'en-envoi', prisLe: iso(H(SECOND) - minutes * 60_000) });
+  const dixEncore = confA('10:00', '10 h', 'conf-ap-banc-c-202611081000-b-whatsapp');
+  dit('PANNE « deux facteurs, deux messages » : une ligne de la meme place en route depuis 2 min retient la seconde', EN_ROUTE,
+    dejaParti(dixEncore, ctx({ envois: [partieA('09:00', '9 h', 'conf-ap-banc-c-whatsapp', UN), enEnvoi('10:00', '10 h', 2)] })));
+  dit('... en route depuis 15 min, ou a une autre place : rien ne la retient', [null, null],
+    [dejaParti(dixEncore, ctx({ envois: [partieA('09:00', '9 h', 'conf-ap-banc-c-whatsapp', UN), enEnvoi('10:00', '10 h', 15)] })),
+      dejaParti(dixEncore, ctx({ envois: [partieA('09:00', '9 h', 'conf-ap-banc-c-whatsapp', UN), enEnvoi('11:00', '11 h', 2)] }))]);
 }
 
 /* ══ 4. (c) Pas de rappel a qui vient de confirmer ══ */

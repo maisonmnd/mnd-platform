@@ -108,7 +108,7 @@ import {
   BAIL_DU_TRONE_MS, CONSIGNES_PAR_PASSAGE, DUREE_D_UNE_CONSIGNE_MS, ESSAIS_AU_TRONE_AU_PLUS, MODELE_D_OPALE_AU_TRONE, OPALE_AU_TRONE,
   OUTILS_D_OPALE_AU_TRONE, RDV_DU_JOUR_AU_PLUS, REPONSE_DU_TRONE_QUI_REND, RESULTAT_D_OUTIL_AU_PLUS, TOURS_D_OUTILS_AU_TRONE,
   consigneDuSysteme, dureeDuRdv, estUnOutil, heuresLibresDuMaitre, laPlaceTientPourLeMaitre, lisLaFin, messageDeLaConsigne, momentDuRdv,
-  refusDit, reglageDOpaleAuTrone, seprendAuTrone, tenueParLeTrone, type FinDeConsigne,
+  refusDit, reglageDOpaleAuTrone, resultatDuGeste, seprendAuTrone, tenueParLeTrone, type FinDeConsigne,
 } from '../../src/shared/opale-au-trone-pur';
 import {
   MESSAGES_LUS_AU_PLUS, STATUTS_CLOS_DU_PONT, STATUTS_NOUVEAUX_DU_PONT, STATUTS_OUVERTS_DU_PONT, GENRE_DU_PONT_DIT, depotDuPont, estNouveauSurLePont,
@@ -128,8 +128,10 @@ declare const Deno: {
    prélèvement, jamais en charge. */
 /* 15 décembre 2026, 2026-12-15-a : le pont des assistants (pont.deposer,
    pont.lire, pont.repondre ; le passage compte ce qui attend sur le pont).
-   Puis 2026-12-15-b : Opale au Trône (section 24 de la charte). */
-const VERSION = '2026-12-15-b · Opale au Trône : opale.tour (le cron chaque minute quand une consigne l attend), les consignes d Opale lues et faites sans ordinateur, jour et nuit ; rdv.deplacer signe equipe quand le Trône deplace ; consigne.lire ne rend pas ce que le Trône tient';
+   Puis 2026-12-15-b : Opale au Trône (section 24 de la charte). Puis
+   2026-12-15-c : le résultat d'un geste dit ce qui part à la cliente
+   (l'essai réel du déplacement, où Opale a écrit « aucun message »). */
+const VERSION = '2026-12-15-c · Opale au Trône : le résultat d un geste dit ce qui part à la cliente (pourLaCliente, assistantsPrevenus au lieu de sent) ; opale.tour (le cron chaque minute quand une consigne l attend), les consignes d Opale lues et faites sans ordinateur, jour et nuit ; rdv.deplacer signe equipe quand le Trône deplace ; consigne.lire ne rend pas ce que le Trône tient';
 /** La maison phare, quand l'assistant n'a pas de branche et que la table n'en dit pas. */
 const BRANCHE_PHARE = 'br-40r6u6frno';
 const ECRAN = 'Les assistants';
@@ -1764,7 +1766,7 @@ async function outilDOpaleAuTrone(s: Serveur, moi: LigneAssistant, nom: string, 
       idempotence: `trone:${e.consigneId}:${clientId}:${date}T${time}`,
     }));
     if (c.ok === true && c.defaire) { e.gestes.push(c.defaire as GesteADefaire); e.dits.push(`un rendez-vous posé le ${momentDuRdv(date, time)}`); }
-    return pourClaude(avecLeDit(c));
+    return pourClaude(resultatDuGeste(avecLeDit(c), 'pose', { status: 'confirmé', numero: chaine(fiche.phone) }));
   }
 
   if (nom === 'deplacer_rdv') {
@@ -1776,7 +1778,7 @@ async function outilDOpaleAuTrone(s: Serveur, moi: LigneAssistant, nom: string, 
     const l = await s.rdv(rdvId);
     if (!l) return refusPourClaude('rdv-inconnu');
     if (!STATUTS_A_VENIR.includes(l.data.status) || chaine(l.data.date) < aujourdhui) return refusPourClaude('rdv-clos');
-    if (l.data.date === date && l.data.time === time) return pourClaude({ ok: true, verdict: 'deja', dit: 'il est déjà à cette place' });
+    if (l.data.date === date && l.data.time === time) return pourClaude(resultatDuGeste({ ok: true, verdict: 'deja', dit: 'il est déjà à cette place' }, 'deplace'));
     const lu = await litLAgendaDuJour(s, date);
     if (!lu) return refusPourClaude('agenda-illisible');
     const maitre = chaine(l.data.master) || maitreParDefaut(lu.branche);
@@ -1786,18 +1788,20 @@ async function outilDOpaleAuTrone(s: Serveur, moi: LigneAssistant, nom: string, 
     if (!place.ok) return refusPourClaude(place.erreur, { heuresLibres: heuresLibresDuMaitre(lu.agenda, maitre, date, dureeMin, sauf, ms) });
     const c = await enJson(await rdvDeplacer(s, moi, { rdvId, updatedAt: l.updated_at, date, time, signe: 'equipe' }));
     if (c.ok === true && c.defaire) { e.gestes.push(c.defaire as GesteADefaire); e.dits.push(`un rendez-vous déplacé au ${momentDuRdv(date, time)}`); }
-    return pourClaude(avecLeDit(c));
+    /* Ce qui part à la cliente se lit sur le rendez-vous et sa fiche, comme confirmation-rdv le lira. */
+    const fiche = c.ok === true && l.data.clientId ? await s.ficheParId(l.data.clientId) : null;
+    return pourClaude(resultatDuGeste(avecLeDit(c), 'deplace', { ...l.data, numero: chaine(l.data.numeroAPrevenir) || chaine(fiche?.phone) }));
   }
 
   if (nom === 'annuler_rdv') {
     const rdvId = chaine(i.rdvId);
     const l = rdvId ? await s.rdv(rdvId) : null;
     if (!l) return refusPourClaude('rdv-inconnu');
-    if (l.data.status === 'annulé') return pourClaude({ ok: true, verdict: 'deja', dit: 'il est déjà annulé' });
+    if (l.data.status === 'annulé') return pourClaude(resultatDuGeste({ ok: true, verdict: 'deja', dit: 'il est déjà annulé' }, 'annule'));
     if (!STATUTS_A_VENIR.includes(l.data.status) || chaine(l.data.date) < aujourdhui) return refusPourClaude('rdv-clos');
     const c = await enJson(await rdvAnnuler(s, moi, { rdvId, updatedAt: l.updated_at }));
     if (c.ok === true && c.defaire) { e.gestes.push(c.defaire as GesteADefaire); e.dits.push(`le rendez-vous du ${momentDuRdv(l.data.date, l.data.time)} annulé`); }
-    return pourClaude(avecLeDit(c));
+    return pourClaude(resultatDuGeste(avecLeDit(c), 'annule'));
   }
 
   if (nom === 'poser_note') {

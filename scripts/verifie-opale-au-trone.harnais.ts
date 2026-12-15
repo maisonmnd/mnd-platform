@@ -26,7 +26,7 @@ import {
   BAIL_DU_TRONE_MS, CE_QUI_RESTE_A_L_ORDINATEUR, CONSIGNES_PAR_PASSAGE, ESSAIS_AU_TRONE_AU_PLUS, MODELE_D_OPALE_AU_TRONE, NOMS_DES_OUTILS,
   OUTILS_D_OPALE_AU_TRONE, PHRASE_D_OPALE_AU_TRONE, REPONSE_DU_TRONE_QUI_REND, calendrierDesMois, consigneDuSysteme, estUnEnvoiProgramme,
   heuresLibresDuMaitre, laPlaceTientPourLeMaitre, lisLaFin, messageDeLaConsigne, porteUnNumero, refusDit, reglageDOpaleAuTrone,
-  seprendAuTrone, tenueParLeTrone,
+  ceQuiPartALaCliente, resultatDuGeste, seprendAuTrone, tenueParLeTrone,
 } from '../src/shared/opale-au-trone-pur';
 import { agendaDepuisLesLignes } from '../src/shared/place-du-serveur';
 import { compteDOpaleApres, opaleAuPlafond } from '../src/shared/opale-plafond-pur';
@@ -300,7 +300,7 @@ const fermeLesAutres = (garde: string[]) => { for (const l of tables.assistants_
 const issues = (r: { corps: Reponse }) => ((r.corps.issues ?? []) as Row[]).map((i) => [i.id, i.issue]);
 
 const sante = await (await handler!(new Request('http://f/assistants-maison', { method: 'GET' }))).json() as Reponse;
-dit('la version dit Opale au Trone', true, String(sante.version).startsWith('2026-12-15-b · Opale au Trône'));
+dit('la version dit Opale au Trone', true, String(sante.version).startsWith('2026-12-15-c · Opale au Trône'));
 
 /* La porte. */
 dit('la porte : sans rien, un assistant, une cle fausse, un membre de l equipe : 403 ; le cron et un souverain passent', [
@@ -338,6 +338,39 @@ dit('rien a faire : un envoi programme, une consigne a Grenat, une consigne que 
 
 /* Une réponse simple. */
 const cA = consigne('c-reponse', { texte: 'Dis-moi si jeudi est chargé.' });
+dit('ce qui part a la cliente : pose, deplace, annule, place tenue, rien de change', [
+  'La cliente recevra seule la confirmation habituelle de la Maison, après la salle d’attente des envois.',
+  'La cliente recevra seule la confirmation habituelle de la Maison à sa nouvelle place, après la salle d’attente des envois.',
+  'Aucun message ne part à la cliente pour une annulation.',
+  'La place est tenue : la cliente sera confirmée quand la Maison confirmera la place.',
+  'Rien n’a changé : il est déjà à cette place, aucun nouveau message.',
+  'Rien n’a changé : il était déjà annulé, aucun message.',
+  'Le rendez-vous est déjà posé : sa confirmation suit son cours.',
+], [ceQuiPartALaCliente('pose'), ceQuiPartALaCliente('deplace'), ceQuiPartALaCliente('annule'), ceQuiPartALaCliente('pose', 'tenue'), ceQuiPartALaCliente('deplace', 'deja'),
+  ceQuiPartALaCliente('annule', 'deja'), ceQuiPartALaCliente('pose', 'deja')]);
+/* CE QUI PART SELON LE RENDEZ-VOUS (15 décembre 2026, contre-relecture) : confirmation-rdv ne
+   confirme seule ni un rendez-vous en attente, ni une case décochée, ni une place qui attend
+   son oui, ni une suggestion, ni une fiche sans premier numéro. Opale ne le promet pas. */
+const ORDINAIRE = { status: 'confirmé', numero: '22997000001' };
+dit('PANNE « la phrase promet a tout rendez-vous » : en attente, decochee, attente du oui, suggeree, sans numero', [
+  'Aucune confirmation ne part seule : le rendez-vous n’est pas encore confirmé.',
+  'Aucune confirmation ne part seule : la Maison la prévient elle-même.',
+  'La place attend encore son oui ou son acompte : la confirmation partira quand elle sera ferme.',
+  'Place suggérée : pas de confirmation ordinaire, la proposition de la Maison suit sa propre règle.',
+  'Aucune confirmation ne part seule : la fiche n’a pas de premier numéro, la Maison prévient la cliente elle-même.',
+], [ceQuiPartALaCliente('deplace', 'deplace', { ...ORDINAIRE, status: 'en attente' }), ceQuiPartALaCliente('deplace', 'deplace', { ...ORDINAIRE, sansConfirmation: true }),
+  ceQuiPartALaCliente('deplace', 'deplace', { ...ORDINAIRE, attenduJusquAu: '2026-12-16T10:00:00.000Z' }), ceQuiPartALaCliente('deplace', 'deplace', { ...ORDINAIRE, suggereLe: '2026-12-14T10:00:00.000Z' }),
+  ceQuiPartALaCliente('pose', 'pose', { status: 'confirmé', numero: '' })]);
+dit('... une place ferme (oui et acompte), une suggestion acceptee, un rendez-vous ordinaire : la confirmation part', [
+  'La cliente recevra seule la confirmation habituelle de la Maison à sa nouvelle place, après la salle d’attente des envois.',
+  'La cliente recevra seule la confirmation habituelle de la Maison à sa nouvelle place, après la salle d’attente des envois.',
+  'La cliente recevra seule la confirmation habituelle de la Maison, après la salle d’attente des envois.',
+], [ceQuiPartALaCliente('deplace', undefined, { ...ORDINAIRE, attenduJusquAu: '2026-12-16T10:00:00.000Z', confirmeeParLaClienteLe: '2026-12-15T09:00:00.000Z', depositXof: 5000, depositConfirmed: true }),
+  ceQuiPartALaCliente('deplace', undefined, { ...ORDINAIRE, suggereLe: '2026-12-14T10:00:00.000Z', confirmeeParLaClienteLe: '2026-12-15T09:00:00.000Z' }),
+  ceQuiPartALaCliente('pose', 'pose', ORDINAIRE)]);
+dit('PANNE « un refus dit ce qui part » : un refus reste un refus, sans pourLaCliente ; sent devient assistantsPrevenus', [
+  { ok: false, motif: 'creneau_pris' }, { ok: true, rdvId: 'r', assistantsPrevenus: 2, pourLaCliente: 'Aucun message ne part à la cliente pour une annulation.' }], [
+  resultatDuGeste({ ok: false, motif: 'creneau_pris', sent: 0 }, 'deplace'), resultatDuGeste({ ok: true, rdvId: 'r', sent: 2 }, 'annule')]);
 scenario = [outil('repondre', { statut: 'faite', reponse: 'Jeudi 17 décembre 2026 : deux rendez-vous, l après-midi est libre.' })];
 const tA = await tour();
 const premier = appelsClaude[0] as { model: string; cle: string; max_tokens: number; system: { text: string; cache_control?: Row }[]; tools: { name: string }[]; messages: { content: string }[] };
@@ -352,6 +385,7 @@ dit('... le compte du mois s ecrit au livre d Opale (son plafond)', [true, true]
 
 /* Un déplacement : la place prise refusée, les heures libres, puis la bonne place. */
 rdv('rdv-1', { date: '2026-12-17', time: '10:00', master: 'Brice' });
+tables.clients.push({ id: 'cl-rdv-1', data: { name: 'Awa Banc', phone: '+229 01 97 00 00 01' } });
 rdv('rdv-2', { date: '2026-12-18', time: '10:00', master: 'Brice', clientName: 'Bella Témoin', clientId: 'cl-2' });
 const cB = consigne('c-deplace', { texte: 'Déplace la reprise d Awa de jeudi à vendredi 10 h, sinon au plus près.' });
 scenario = [
@@ -372,6 +406,15 @@ dit('deplacer a 10 h : refuse AVANT d ecrire (la place est prise), avec ce que c
 const r1 = tables.appointments.find((l) => l.id === 'rdv-1')!.data as Row;
 dit('deplacer a 11 h : ecrit, signe equipe (la cliente recoit sa confirmation a la nouvelle place), d ou il vient', ['2026-12-18', '11:00', 'equipe', { date: '2026-12-17', time: '10:00' }, true], [
   r1.date, r1.time, r1.deplacePar, r1.deplaceDe, typeof r1.deplaceLe === 'string']);
+/* CE QUE LA CLIENTE RECOIT (15 decembre 2026, l essai reel) : Opale a lu
+   `sent: 0` (les assistants prevenus) comme « aucun message ». Le resultat
+   lu par Claude dit ce qui part a la cliente, et jamais `sent`. */
+const faitDuDeplacement = JSON.parse(resultat(3)) as Row;
+dit('PANNE « sent lu comme aucun message » : le deplacement fait dit a Claude que la cliente recoit sa confirmation a la nouvelle place, sans sent', [true, false, 0, true], [
+  faitDuDeplacement.ok, 'sent' in faitDuDeplacement, faitDuDeplacement.assistantsPrevenus,
+  String(faitDuDeplacement.pourLaCliente).includes('confirmation habituelle de la Maison à sa nouvelle place')]);
+dit('PANNE « la consigne d Opale tait la confirmation » : son systeme lui dit de redire pourLaCliente tel quel, sans rien promettre ni nier d autre', true,
+  JSON.stringify((appelsClaude[avantB] as Row).system).includes('pourLaCliente ; redis-le tel quel, sans rien promettre ni nier d’autre'));
 dit('... la consigne faite, avec son Defaire (un geste) ; le journal des gestes porte le deplacement, signe Opale', [[['c-deplace', 'faite']], 'faite', 1, true], [
   issues(tB), cB.statut, Array.isArray(cB.defaire) ? (cB.defaire as unknown[]).length : 0,
   tables.journal_gestes.some((g) => (g.data as Row).table === 'appointments' && (g.data as Row).pieceId === 'rdv-1' && (g.data as Row).parNom === 'Opale')]);

@@ -2,6 +2,17 @@
 
 État au 15 août 2026. À lire en premier dans une nouvelle session.
 
+## LA CONFIRMATION À LA NOUVELLE PLACE : 15 décembre 2026 (envois-partent 2026-12-15-a, assistants-maison 2026-12-15-c ; aucun SQL, aucun secret, aucun réglage)
+
+Demandé par Yéman : « Déplace un vrai rendez-vous pour tester la confirmation ». Essai sur sa propre fiche (rendez-vous d'essai du 18 décembre), par une consigne à Opale au Trône.
+
+- **Ce que l'essai a montré.** Opale au Trône a posé puis déplacé, signé `equipe` ; confirmation-rdv a déposé la confirmation de la nouvelle heure sous une clé neuve. MAIS la porte des modèles (envois-partent) l'a retenue « déjà parti… 20 h » : la clé de l'événement (`confirmation|rdv|<id>`) ignore la place. Tout rendez-vous déplacé par l'équipe ou Opale dans les vingt heures de sa première confirmation ne recevait jamais la nouvelle. Et Opale a répondu « le système n'a envoyé aucun message », lu dans `sent: 0` (les assistants prévenus).
+- **La porte** (`src/shared/porte-des-modeles-pur.ts`, copiée dans envois-partent) : `autrePlace` ; la place se compare à celle de la DERNIÈRE confirmation partie du même rendez-vous (déplacé puis remis par « Défaire » : elle part) ; le fil d'avant cette dernière ligne ne compte plus ; un message du foyer parti avant `deplaceLe` ne couvre plus l'enfant déplacé (confirmation seule) ; une ligne du même rendez-vous à la même place, « en-envoi » depuis moins de dix minutes (`EN_ROUTE_MS`), n'est pas doublée.
+- **Opale** (`src/shared/opale-au-trone-pur.ts`) : `resultatDuGeste` rend `pourLaCliente` (selon le rendez-vous et sa fiche : statut, case décochée, attente du oui, suggestion, premier numéro) et `assistantsPrevenus` au lieu de `sent` ; les retours « déjà » aussi ; sa consigne : « redis-le tel quel, sans rien promettre ni nier d'autre ». Charte : ASSISTANTS.md section 24, points 9 et 10.
+- **Bancs** : porte 117/117, --prouve (10 pannes neuves crient ; 2 INTROUVABLES déjà sur origin/main : civilité, parent salué) ; Opale au Trône 62/62, --prouve 45/45 ; tsc ; voisins verts. Rouges d'avant, pas de ce lot : prenom-d-usage (3), envois-programmes (version du facteur), messages-de-la-seance VI10.
+- **Contre-relecture** (trois relecteurs, workflow) : corrigés ici ; laissé, connu : un arrêt d'avance posé sur `confirmation:<rdv>` (sans place) tait aussi la confirmation d'après un déplacement ; plus de cinq déplacements dans une fenêtre (RAFALE_MAX) et confirmation-rdv ne confirme rien.
+- **Observé, non corrigé** : le modèle `confirmation_rdv_liens` est en pause (l'ancien part à sa place) ; l'Opale de l'ordinateur et le Trône se disputent une consigne (le premier qui lit la prend).
+
 ## PERLE REFAITE DEPUIS SES SOURCES : 15 décembre 2026, EN LIGNE (assistant-maison v60, le serveur dit « 2026-12-15-a », verify_jwt non ; Trône et Ma Couronne build 20261215141633 @ dd77cd081 ; aucun SQL, aucun secret, aucun modèle Meta, aucun réglage)
 
 **EN LIGNE le 15 décembre 2026** par l'agent de mise en ligne, au commit dd77cd081 : assistant-maison v59 (« 2026-12-01-b ») → v60 (« 2026-12-15-a »), relue par `etat` (« À JOUR ») ; gh-pages trone f7f0d780f, couronne ed23acf1b ; Trône 626/626 et Ma Couronne 319/319 identiques au servi. Les sites sont partis avant la fonction (API de gestion Supabase en maintenance de 14:05Z à 14:21Z ; le lot ne change que des mots de `src/shared`).

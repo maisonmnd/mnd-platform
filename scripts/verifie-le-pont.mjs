@@ -46,7 +46,7 @@ const PANNES = [
   // le contrat
   ['le contrat oublie pont.repondre', CONTRAT, "  'pont.deposer', 'pont.lire', 'pont.repondre',", "  'pont.deposer', 'pont.lire',"],
   // la fonction
-  ['la fonction garde son ancienne version', SERVEUR, "const VERSION = '2026-12-15-b · Opale au Trône", "const VERSION = '2026-11-05-a · Opale au Trône"],
+  ['la fonction garde son ancienne version', SERVEUR, "const VERSION = '2026-12-15-c · Opale au Trône", "const VERSION = '2026-11-05-a · Opale au Trône"],
   ['regarder le pont marque quand meme', SERVEUR, "  /* `marquer: false` : le guetteur regarde sans rien marquer ; la session, elle, marque « reçu » et « retour vu ». */\n  const marquer = d.marquer !== false;", "  const marquer = true;"],
   ['lire rend les messages des autres', SERVEUR, ".from('assistants_pont').select('*').eq('pour', moi.id).in('statut', [...STATUTS_OUVERTS_DU_PONT]).order('quand'", ".from('assistants_pont').select('*').in('statut', [...STATUTS_OUVERTS_DU_PONT]).order('quand'"],
   ['repondre au message d un autre', SERVEUR, "  if (m.pour !== moi.id) return refus('pas-a-toi', 403);\n  const juge = reponseDuPont(", '  const juge = reponseDuPont('],

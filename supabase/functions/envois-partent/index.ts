@@ -228,6 +228,8 @@ export const retenuParOpale = (d: { detail?: unknown } | null | undefined): bool
 export const JAMAIS_DEUX_FOIS_MS = 20 * 3_600_000;
 /** Une confirmation partie depuis moins de 24 heures vaut rappel. */
 export const CONFIRMATION_RECENTE_MS = 24 * 3_600_000;
+/** Une ligne « en-envoi » prise depuis moins de dix minutes part en ce moment. */
+export const EN_ROUTE_MS = 10 * 60_000;
 
 /** QUI ENVOIE, d'après `colis.parQui` : ce que chaque fonction écrit. */
 export const PAR_QUI_AUTOMATIQUES: readonly string[] = [
@@ -524,6 +526,28 @@ export function cleDeLEvenement(l: LigneALaPorte): string {
   return `${famille}|${l.clientId ?? ''}|${sujet}`;
 }
 
+/** LA PLACE D'UNE CONFIRMATION : son jour et son heure (« 2026-12-18T10:00 »),
+    vide quand la ligne ne les dit pas ou n'est pas une confirmation. */
+const placeDeLaConfirmation = (l: LigneALaPorte): string => {
+  if (entreeDe(l)?.famille !== 'confirmation') return '';
+  const jour = String(l.dateRdv ?? '');
+  const heure = String(l.heure ?? '');
+  return /^\d{4}-\d{2}-\d{2}$/.test(jour) && /^\d{2}:\d{2}$/.test(heure) ? `${jour}T${heure}` : '';
+};
+
+/** UNE AUTRE PLACE (15 décembre 2026, l'essai réel du déplacement) : deux
+    confirmations du même rendez-vous, chacune à sa place, sont deux messages.
+    L'équipe (ou Opale au Trône) a déplacé le rendez-vous après la première :
+    la cliente doit lire sa nouvelle heure. Avant, la confirmation de la
+    première place, partie depuis moins de 20 h, retenait celle de la
+    nouvelle (« déjà parti »), et la cliente ne recevait rien. Une ligne qui
+    ne dit pas sa place se juge comme avant : même rendez-vous, même message. */
+export function autrePlace(l: LigneALaPorte, o: LigneALaPorte): boolean {
+  const ici = placeDeLaConfirmation(l);
+  const la = placeDeLaConfirmation(o);
+  return ici !== '' && la !== '' && ici !== la;
+}
+
 /** (b) JAMAIS DEUX FOIS. Le journal : une autre ligne du même événement,
     partie (ou envoyée à la main) sur WhatsApp depuis vingt heures. Le fil :
     un message sortant du même modèle (ou de son repli), à la même clé de
@@ -546,11 +570,32 @@ export function dejaParti(l: LigneALaPorte, ctx: ContexteDeLaPorte): string | nu
   const famille = entreeDe(l);
   const tetes = famille?.rdv ? tetesNommees(l) : [];
   const couvertes = new Set<string>();
+  const partie = (o: LigneALaPorte | null | undefined): o is LigneALaPorte => !!o && o.id !== l.id && recent(o.quand)
+    && (o.statut === 'envoyé' || o.statut === 'à-la-main') && (o.canal === 'whatsapp' || o.canal === 'wa-main');
+  /* CE QU'ELLE A LU EN DERNIER (15 décembre 2026) : la dernière ligne partie
+     du même rendez-vous. À une autre place que celle-ci, la cliente croit une
+     autre heure : ce message part, même si une ligne plus ancienne disait
+     déjà cette place (déplacé puis remis, « Défaire »). Les messages du fil
+     d'avant cette dernière ligne ne comptent plus. */
+  const derniere = (ctx.envois ?? []).filter((o) => partie(o) && cleDeLEvenement(o) === cle)
+    .reduce<LigneALaPorte | null>((a, o) => (!a || instant(o.quand) > instant(a.quand) ? o : a), null);
+  const nouvellePlace = !!derniere && autrePlace(l, derniere);
+  /* DÉPLACÉ APRÈS LE MESSAGE DU FOYER (15 décembre 2026) : un message parti
+     avant que ce rendez-vous change de place disait l'ancienne heure ; il ne
+     couvre plus ce rendez-vous. */
+  const deplaceLe = famille?.famille === 'confirmation' ? instant(ctx.rdv?.deplaceLe) : NaN;
   for (const o of ctx.envois ?? []) {
-    if (!o || o.id === l.id || !recent(o.quand)) continue;
-    if (o.statut !== 'envoyé' && o.statut !== 'à-la-main') continue;
-    if (o.canal !== 'whatsapp' && o.canal !== 'wa-main') continue;
-    if (cleDeLEvenement(o) === cle) return 'déjà parti : le même message est au journal depuis moins de 20 h';
+    /* EN ROUTE (15 décembre 2026) : deux passages du facteur à la fois. Une
+       ligne du même rendez-vous, à la même place, prise depuis moins de dix
+       minutes, part en ce moment : celle-ci ne la double pas. */
+    if (o && o.id !== l.id && o.statut === 'en-envoi' && cleDeLEvenement(o) === cle && !autrePlace(l, o)
+      && ctx.maintenantMs - instant(o.prisLe) < EN_ROUTE_MS) return 'déjà en route : le même message part en ce moment';
+    if (!partie(o)) continue;
+    if (cleDeLEvenement(o) === cle) {
+      if (nouvellePlace) continue;
+      return 'déjà parti : le même message est au journal depuis moins de 20 h';
+    }
+    if (Number.isFinite(deplaceLe) && instant(o.quand) < deplaceLe) continue;
     if (tetes.length > 0 && entreeDe(o)?.famille === famille?.famille) for (const t of tetesNommees(o)) couvertes.add(t);
   }
   if (tetes.length > 0 && tetes.every((t) => couvertes.has(t))) return 'déjà parti : chaque rendez-vous de ce foyer est nommé au journal depuis moins de 20 h';
@@ -563,6 +608,7 @@ export function dejaParti(l: LigneALaPorte, ctx: ContexteDeLaPorte): string | nu
   const vues = new Set<string>();
   for (const m of ctx.messages ?? []) {
     if (!m || m.sens !== 'sortant' || m.etat === 'non-remis' || !recent(m.quand)) continue;
+    if (nouvellePlace && derniere && instant(m.quand) < instant(derniere.quand)) continue;
     if (!m.modele || !modeles.includes(m.modele) || cleDuNumeroWa(m.numero) !== numero) continue;
     const memeTexte = !!m.texte && textes.includes(texteSansCivilite(m.texte));
     if (memeTexte) return 'déjà parti : le même modèle est au fil de ce numéro depuis moins de 20 h';
@@ -1783,7 +1829,7 @@ export function texteDeLaConsigne(o: { auteur: string; numero: string; prenom?: 
     programmé. Les heures calmes protègent les clientes, pas l'équipe. */
 export const TYPE_DE_L_EQUIPE_DU_MATIN = 'equipe-du-matin';
 
-const VERSION = '2026-12-09-a · l’Étoile de l’Avent : la copie de la porte (peutOnLuiEcrire) connaît le genre etoile-de-l-avent, une nouvelle (STOP, accord des nouvelles, plafond) ; 2026-12-01-b · un plafond de messages par cliente (audit B11) : avant de porter une sollicitation ou une nouvelle, le facteur relit ce qui est parti à ce numéro ces sept jours (le journal, une fois par réveil) ; au-delà d’une par jour ou de trois par semaine, la ligne est repoussée au premier jour libre, à la même heure, tant qu’elle garde son sens, sinon écartée, la raison dite (plafond du jour, plafond de la semaine) ; la clé du numéro s’écrit sur la ligne (numeroCle) ; une main qui a dit « maintenant » n’est pas bornée ; 2026-12-01-a · un STOP qui tient sa promesse (audit A9) : avant de porter une sollicitation (étoiles, fête de couronne, merci et carte de la marraine, proposition et relance du prochain rituel, point d’après séance, fin de paquet, Perle hors garder, campagne), le facteur relit le STOP de la fiche, de qui reçoit et du numéro, la fiche archivée ou disparue, et l’accord des nouvelles pour une campagne : écartée, la raison dite (peutOnLuiEcrire) ; le rappel de la veille prend sa clé au fil avant de parler (rappel-j1:<rdv>:<jour>), la même que rappels-j1 quand le facteur se tait : un rappel par rendez-vous, une seule fois ; 2026-11-22-a · vos étoiles : les modèles vos_etoiles et vos_etoiles_rappel au registre de la porte ; 2026-11-21-a · l’équipe du matin traverse les heures calmes : sa journée part à 6 h (TYPE_DE_L_EQUIPE_DU_MATIN) ; 2026-11-18-a · la visio relue avant de partir : annulée (par elle ou par la Maison), déplacée, disparue ou finie, son message ne part pas, et après un déplacement seul celui de la nouvelle heure part ; 2026-11-13-a · la porte d’Opale : jamais deux fois, pas de rappel à qui vient de confirmer, civilité juste ; un message par foyer, chaque tête nommée couverte, le foyer relu avant l’envoi ; le papier d’une pièce déposé par Grenat : la pièce relue, sa clé réservée, sa marque posée ; ce qui va partir : arrêté d’avance, modèle en pause, cinq non remis de suite et Opale le met en pause ; la prochaine séance de l’abonnée (apres-seance) relue avant de partir : une suite posée pendant l’attente, ou une séance qui n’est plus marquée faite, et elle ne part pas ; les envois programmés (13 novembre 2026) : l’heure exacte, même la nuit, relus avant de partir, le texte et sa pièce dans la fenêtre, sinon le modèle d’ouverture puis le message à sa réponse, ou Opale par WhatsApp Web pour un message privé, me demander avant, par l’app, la fois suivante posée une fois';
+const VERSION = '2026-12-15-a · une confirmation à une autre place n est pas « déjà partie » : la porte compare sa place à celle de la dernière confirmation partie du même rendez-vous (déplacé par l équipe ou par Opale au Trône, puis remis) ; un message du foyer parti avant que ce rendez-vous change de place ne le couvre plus ; une ligne du même rendez-vous à la même place, en route depuis moins de dix minutes, n est pas doublée ; 2026-12-09-a · l’Étoile de l’Avent : la copie de la porte (peutOnLuiEcrire) connaît le genre etoile-de-l-avent, une nouvelle (STOP, accord des nouvelles, plafond) ; 2026-12-01-b · un plafond de messages par cliente (audit B11) : avant de porter une sollicitation ou une nouvelle, le facteur relit ce qui est parti à ce numéro ces sept jours (le journal, une fois par réveil) ; au-delà d’une par jour ou de trois par semaine, la ligne est repoussée au premier jour libre, à la même heure, tant qu’elle garde son sens, sinon écartée, la raison dite (plafond du jour, plafond de la semaine) ; la clé du numéro s’écrit sur la ligne (numeroCle) ; une main qui a dit « maintenant » n’est pas bornée ; 2026-12-01-a · un STOP qui tient sa promesse (audit A9) : avant de porter une sollicitation (étoiles, fête de couronne, merci et carte de la marraine, proposition et relance du prochain rituel, point d’après séance, fin de paquet, Perle hors garder, campagne), le facteur relit le STOP de la fiche, de qui reçoit et du numéro, la fiche archivée ou disparue, et l’accord des nouvelles pour une campagne : écartée, la raison dite (peutOnLuiEcrire) ; le rappel de la veille prend sa clé au fil avant de parler (rappel-j1:<rdv>:<jour>), la même que rappels-j1 quand le facteur se tait : un rappel par rendez-vous, une seule fois ; 2026-11-22-a · vos étoiles : les modèles vos_etoiles et vos_etoiles_rappel au registre de la porte ; 2026-11-21-a · l’équipe du matin traverse les heures calmes : sa journée part à 6 h (TYPE_DE_L_EQUIPE_DU_MATIN) ; 2026-11-18-a · la visio relue avant de partir : annulée (par elle ou par la Maison), déplacée, disparue ou finie, son message ne part pas, et après un déplacement seul celui de la nouvelle heure part ; 2026-11-13-a · la porte d’Opale : jamais deux fois, pas de rappel à qui vient de confirmer, civilité juste ; un message par foyer, chaque tête nommée couverte, le foyer relu avant l’envoi ; le papier d’une pièce déposé par Grenat : la pièce relue, sa clé réservée, sa marque posée ; ce qui va partir : arrêté d’avance, modèle en pause, cinq non remis de suite et Opale le met en pause ; la prochaine séance de l’abonnée (apres-seance) relue avant de partir : une suite posée pendant l’attente, ou une séance qui n’est plus marquée faite, et elle ne part pas ; les envois programmés (13 novembre 2026) : l’heure exacte, même la nuit, relus avant de partir, le texte et sa pièce dans la fenêtre, sinon le modèle d’ouverture puis le message à sa réponse, ou Opale par WhatsApp Web pour un message privé, me demander avant, par l’app, la fois suivante posée une fois';
 
 /* ── LE CALCUL DES HEURES, recopié de src/shared/salle-des-envois.ts ── */
 const DECALAGE_DU_SALON_H = 1;

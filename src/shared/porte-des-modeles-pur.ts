@@ -63,6 +63,8 @@ export const retenuParOpale = (d: { detail?: unknown } | null | undefined): bool
 export const JAMAIS_DEUX_FOIS_MS = 20 * 3_600_000;
 /** Une confirmation partie depuis moins de 24 heures vaut rappel. */
 export const CONFIRMATION_RECENTE_MS = 24 * 3_600_000;
+/** Une ligne « en-envoi » prise depuis moins de dix minutes part en ce moment. */
+export const EN_ROUTE_MS = 10 * 60_000;
 
 /** QUI ENVOIE, d'après `colis.parQui` : ce que chaque fonction écrit. */
 export const PAR_QUI_AUTOMATIQUES: readonly string[] = [
@@ -359,6 +361,28 @@ export function cleDeLEvenement(l: LigneALaPorte): string {
   return `${famille}|${l.clientId ?? ''}|${sujet}`;
 }
 
+/** LA PLACE D'UNE CONFIRMATION : son jour et son heure (« 2026-12-18T10:00 »),
+    vide quand la ligne ne les dit pas ou n'est pas une confirmation. */
+const placeDeLaConfirmation = (l: LigneALaPorte): string => {
+  if (entreeDe(l)?.famille !== 'confirmation') return '';
+  const jour = String(l.dateRdv ?? '');
+  const heure = String(l.heure ?? '');
+  return /^\d{4}-\d{2}-\d{2}$/.test(jour) && /^\d{2}:\d{2}$/.test(heure) ? `${jour}T${heure}` : '';
+};
+
+/** UNE AUTRE PLACE (15 décembre 2026, l'essai réel du déplacement) : deux
+    confirmations du même rendez-vous, chacune à sa place, sont deux messages.
+    L'équipe (ou Opale au Trône) a déplacé le rendez-vous après la première :
+    la cliente doit lire sa nouvelle heure. Avant, la confirmation de la
+    première place, partie depuis moins de 20 h, retenait celle de la
+    nouvelle (« déjà parti »), et la cliente ne recevait rien. Une ligne qui
+    ne dit pas sa place se juge comme avant : même rendez-vous, même message. */
+export function autrePlace(l: LigneALaPorte, o: LigneALaPorte): boolean {
+  const ici = placeDeLaConfirmation(l);
+  const la = placeDeLaConfirmation(o);
+  return ici !== '' && la !== '' && ici !== la;
+}
+
 /** (b) JAMAIS DEUX FOIS. Le journal : une autre ligne du même événement,
     partie (ou envoyée à la main) sur WhatsApp depuis vingt heures. Le fil :
     un message sortant du même modèle (ou de son repli), à la même clé de
@@ -381,11 +405,32 @@ export function dejaParti(l: LigneALaPorte, ctx: ContexteDeLaPorte): string | nu
   const famille = entreeDe(l);
   const tetes = famille?.rdv ? tetesNommees(l) : [];
   const couvertes = new Set<string>();
+  const partie = (o: LigneALaPorte | null | undefined): o is LigneALaPorte => !!o && o.id !== l.id && recent(o.quand)
+    && (o.statut === 'envoyé' || o.statut === 'à-la-main') && (o.canal === 'whatsapp' || o.canal === 'wa-main');
+  /* CE QU'ELLE A LU EN DERNIER (15 décembre 2026) : la dernière ligne partie
+     du même rendez-vous. À une autre place que celle-ci, la cliente croit une
+     autre heure : ce message part, même si une ligne plus ancienne disait
+     déjà cette place (déplacé puis remis, « Défaire »). Les messages du fil
+     d'avant cette dernière ligne ne comptent plus. */
+  const derniere = (ctx.envois ?? []).filter((o) => partie(o) && cleDeLEvenement(o) === cle)
+    .reduce<LigneALaPorte | null>((a, o) => (!a || instant(o.quand) > instant(a.quand) ? o : a), null);
+  const nouvellePlace = !!derniere && autrePlace(l, derniere);
+  /* DÉPLACÉ APRÈS LE MESSAGE DU FOYER (15 décembre 2026) : un message parti
+     avant que ce rendez-vous change de place disait l'ancienne heure ; il ne
+     couvre plus ce rendez-vous. */
+  const deplaceLe = famille?.famille === 'confirmation' ? instant(ctx.rdv?.deplaceLe) : NaN;
   for (const o of ctx.envois ?? []) {
-    if (!o || o.id === l.id || !recent(o.quand)) continue;
-    if (o.statut !== 'envoyé' && o.statut !== 'à-la-main') continue;
-    if (o.canal !== 'whatsapp' && o.canal !== 'wa-main') continue;
-    if (cleDeLEvenement(o) === cle) return 'déjà parti : le même message est au journal depuis moins de 20 h';
+    /* EN ROUTE (15 décembre 2026) : deux passages du facteur à la fois. Une
+       ligne du même rendez-vous, à la même place, prise depuis moins de dix
+       minutes, part en ce moment : celle-ci ne la double pas. */
+    if (o && o.id !== l.id && o.statut === 'en-envoi' && cleDeLEvenement(o) === cle && !autrePlace(l, o)
+      && ctx.maintenantMs - instant(o.prisLe) < EN_ROUTE_MS) return 'déjà en route : le même message part en ce moment';
+    if (!partie(o)) continue;
+    if (cleDeLEvenement(o) === cle) {
+      if (nouvellePlace) continue;
+      return 'déjà parti : le même message est au journal depuis moins de 20 h';
+    }
+    if (Number.isFinite(deplaceLe) && instant(o.quand) < deplaceLe) continue;
     if (tetes.length > 0 && entreeDe(o)?.famille === famille?.famille) for (const t of tetesNommees(o)) couvertes.add(t);
   }
   if (tetes.length > 0 && tetes.every((t) => couvertes.has(t))) return 'déjà parti : chaque rendez-vous de ce foyer est nommé au journal depuis moins de 20 h';
@@ -398,6 +443,7 @@ export function dejaParti(l: LigneALaPorte, ctx: ContexteDeLaPorte): string | nu
   const vues = new Set<string>();
   for (const m of ctx.messages ?? []) {
     if (!m || m.sens !== 'sortant' || m.etat === 'non-remis' || !recent(m.quand)) continue;
+    if (nouvellePlace && derniere && instant(m.quand) < instant(derniere.quand)) continue;
     if (!m.modele || !modeles.includes(m.modele) || cleDuNumeroWa(m.numero) !== numero) continue;
     const memeTexte = !!m.texte && textes.includes(texteSansCivilite(m.texte));
     if (memeTexte) return 'déjà parti : le même modèle est au fil de ce numéro depuis moins de 20 h';

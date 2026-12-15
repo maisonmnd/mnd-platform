@@ -21,6 +21,15 @@ const ECRAN = 'src/apps/trone/routes/pilotage/ConsigneAuxAssistants.tsx';
 const CHARTE = 'docs/ASSISTANTS.md';
 
 const PANNES = [
+  // ce que la cliente recoit (15 decembre 2026)
+  ['sent lu comme aucun message', SERVEUR, "    return pourClaude(resultatDuGeste(avecLeDit(c), 'deplace', { ...l.data, numero: chaine(l.data.numeroAPrevenir) || chaine(fiche?.phone) }));", '    return pourClaude(avecLeDit(c));'],
+  ['la consigne d Opale tait la confirmation', PUR, ' ; redis-le tel quel, sans rien promettre ni nier d’autre.', '.'],
+  ['un refus dit ce qui part', PUR, '  if (reste.ok !== true) return reste;\n', ''],
+  ['la phrase promet a tout rendez-vous', PUR, '  const rien = etat ? aucuneConfirmationSeule(etat) : null;', '  const rien = null;'],
+  ['une decochee promet une confirmation', PUR, "  if (r.sansConfirmation === true) return 'Aucune confirmation ne part seule : la Maison la prévient elle-même.';", ''],
+  ['une place ferme se croit en attente', PUR, '  if (marquee(r.attenduJusquAu) && !ferme)', '  if (marquee(r.attenduJusquAu))'],
+  ['le deplacement ignore la fiche', SERVEUR, " || chaine(fiche?.phone) }));", ' }));'],
+  ['deja posee dit rien n a change', PUR, "    if (geste === 'pose') return 'Le rendez-vous est déjà posé : sa confirmation suit son cours.';", ''],
   // le cerveau pur
   ['un envoi programme se prend au Trone', PUR, '  if (c.pour !== OPALE_AU_TRONE || estUnEnvoiProgramme(c.texte)) return false;', '  if (c.pour !== OPALE_AU_TRONE) return false;'],
   ['les essais sans limite', PUR, '  if (essais >= ESSAIS_AU_TRONE_AU_PLUS) return false;\n', ''],
@@ -35,7 +44,7 @@ const PANNES = [
   ['un outil pour envoyer un message', PUR, "export const NOMS_DES_OUTILS = [\n  'chercher_fiche',", "export const NOMS_DES_OUTILS = [\n  'envoyer_message', 'chercher_fiche',"],
   ['la consigne de Claude oublie l interdit', PUR, "'CE QUE TU NE FAIS JAMAIS : envoyer un message", "'CE QUE TU PEUX FAIRE : envoyer un message"],
   // la fonction
-  ['la fonction garde son ancienne version', SERVEUR, "const VERSION = '2026-12-15-b · Opale au Trône", "const VERSION = '2026-12-15-a · Opale au Trône"],
+  ['la fonction garde son ancienne version', SERVEUR, "const VERSION = '2026-12-15-c · Opale au Trône", "const VERSION = '2026-12-15-a · Opale au Trône"],
   ['un assistant ouvre le tour', SERVEUR, "      if (!p || (p.genre !== 'cron' && p.genre !== 'souverain')) {", '      if (!p) {'],
   ['la cle refusee ne se note plus', SERVEUR, "        if (recue) noteLeRefus('assistants-maison', service, recue);\n", ''],
   ['eteinte ignoree', SERVEUR, "  if (!reglageDOpaleAuTrone(reglages).actif) return rendu({ opale: 'eteinte' });\n", ''],
