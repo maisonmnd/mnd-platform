@@ -10,13 +10,13 @@ import { ETAT_DE_L_ENVOI_DIT, type EnvoiMtn } from '../../../../shared/paie-par-
 import { PageHead } from '../_ui';
 import { CompteDeCollecteMtn } from './CompteDeCollecteMtn';
 import { RechercheMtn, ReleveMtn } from './ReleveMtn';
-import { PayAppointmentModal } from '../clients/actions';
 import { apptDueXof, useServicesById } from '../clients/_shared';
 import { useInvoices } from '../../../../shared/finance';
 import { invoiceResteXof } from '../../../../shared/finance-pur';
 import type { CollecteMtn } from '../../../../shared/collecte-mtn-pur';
 import { adresseDeLaVente } from '../vente/caisse/adresse-de-la-caisse-pur';
 import { ouMeneLaCollecte } from '../vente/caisse/les-entrees-de-la-vente-pur';
+import { laPieceDeLaCollecte } from '../vente/caisse/ce-que-savait-la-fenetre-pur';
 import { usePeutEncaisser } from '../vente/caisse/usePeutEncaisser';
 import { pieceDuRendezVous } from '../vente/journee-de-caisse-pur';
 import { lisChezMtn } from '../equipe/paie-par-mtn';
@@ -152,24 +152,30 @@ export default function MtnMoMo() {
   /* ══ UNE LIGNE DE COLLECTE MÈNE OÙ L'ARGENT SE LIT — les Portes du paiement,
      V6 (15 décembre 2026, critique 5.2). Rien de reçu et un reste dû : la
      vente de la Caisse (« Retour à MTN MoMo ») ; ce qui est reçu se lit sur
-     sa pièce (Factures) ; une collecte « À RAPPROCHER » garde la fenêtre
-     « Encaisser le rituel » : l'argent est déjà dans MTN Collection, que la
-     direction y choisit ; la vente le compterait une seconde fois, dans la
-     caisse MTN MoMoPay. */
+     sa pièce (Factures). Une collecte « À RAPPROCHER » (l'argent est sur le
+     compte MTN, aucun tiroir ne le porte) ouvre la vente sur son rendez-vous
+     avec `&collecte=<référence>` (Portes, V7, la fenêtre retirée) : la
+     direction l'y pose, moyen fixe « MTN Collection, déjà reçu », caisse MTN
+     Collection, sans frais, sous l'identifiant `mtn-<référence>` ; rapprochée,
+     sa ligne mène à sa pièce. */
   const navigate = useNavigate();
   const peutEncaisserIci = usePeutEncaisser();
   const [pieces] = useInvoices();
   const byId = useServicesById();
-  const [rdvAOuvrir, setRdvAOuvrir] = useState<string | null>(null);
-  const rdvOuvert = rdvAOuvrir ? rdvs.find((a) => a.id === rdvAOuvrir) ?? null : null;
   const ouvreLaCollecte = (c: CollecteMtn) => {
     const a = c.rdv_id ? rdvs.find((x) => x.id === c.rdv_id) : undefined;
     const piece = a ? pieceDuRendezVous(a, pieces) : undefined;
+    const rapprochee = laPieceDeLaCollecte(c.reference, pieces);
     const ou = ouMeneLaCollecte(c, {
       rdvExiste: !!a, pieceId: piece?.id,
       resteXof: a ? (piece ? invoiceResteXof(piece) : apptDueXof(a, byId)) : 0,
+      ...(rapprochee ? { rapprocheeSur: rapprochee.piece.id } : {}),
     });
-    if (ou.vers === 'fenetre') { setRdvAOuvrir(ou.rdvId); return; }
+    if (ou.vers === 'rapprocher') {
+      if (peutEncaisserIci) navigate(adresseDeLaVente({ rdv: ou.rdvId, collecte: ou.reference }), { state: { retour: '/mtn' } });
+      else toast('Ce règlement MTN se rapproche à la Caisse.');
+      return;
+    }
     if (ou.vers === 'vente') {
       if (peutEncaisserIci) navigate(adresseDeLaVente({ rdv: ou.rdvId }), { state: { retour: '/mtn' } });
       else toast('Ce rendez-vous reste à encaisser, à la Caisse.');
@@ -202,8 +208,6 @@ export default function MtnMoMo() {
           <CompteDeDecaissementMtn />
         </div>
       )}
-      {/* UNE COLLECTE À RAPPROCHER (V6 : cas laissé à la fenêtre, critique 5.2) : la direction y choisit la caisse MTN Collection. */}
-      {rdvOuvert && <PayAppointmentModal appt={rdvOuvert} onClose={() => setRdvAOuvrir(null)} />}
     </div>
   );
 }

@@ -68,7 +68,6 @@ import { useDemandes, demandesTriees, ditLeBesoin, ditLeGenre, depuisQuand, tele
 import { appelDe } from '../../../../shared/civilite';
 import { useSignalements } from '../../../../shared/entre-deux';
 import { enRetard, fileRangee, niveauDe } from '../../../../shared/entre-deux-pur';
-import { useEnvoiDeLaPiece } from '../vente/envoi-de-la-piece';
 import {
   useEngagements, useDevisRecus, useVersementsEngagement, litLesDossiers, bilanDesEngagements, restesDits,
 } from '../../../../shared/engagements';
@@ -136,8 +135,6 @@ export default function Dashboard() {
 function TableauDeLaDirection() {
   const navigate = useNavigate();
   const { branch, currency } = useBranch();
-  /* La facture à régler part seule chez elle (17 octobre 2026). */
-  const envoiDeLaPiece = useEnvoiDeLaPiece();
   /* LES DEMANDES DU SITE SUR LE TABLEAU DE BORD — 28 septembre 2026 :
      « demande de RDV doit venir sur le tableau de bord » (Yéman). Les
      demandes NOUVELLES de la branche, rendez-vous et rappels, les plus
@@ -615,13 +612,14 @@ function TableauDeLaDirection() {
     if (a.status === 'en attente') {
       appointmentsStore.set((prev) => prev.map((x) => (x.id === a.id ? { ...x, status: 'confirmé' } : x)));
     } else {
-      /* Honorer sans encaisser émet la facture (4 octobre 2026). */
+      /* Honorer sans encaisser émet la facture (4 octobre 2026). « TERMINER »
+         N'ENVOIE PLUS RIEN (décision M08 de la directrice, 15 décembre 2026) :
+         le rituel est honoré, sa facture émise, sans le lien Régler ; le lien
+         part quand la cliente dit « J'ai terminé », ou depuis la vente. */
       const h = honoreSansEncaisser(a, byId, tarifsDuRituel(a, {
         client: clients.find((c) => c.id === a.clientId),
         bands, sets, cats: categories, byId, tousServices: [...byId.values()], produits: produitsTarif,
       }));
-      /* La facture à régler part seule chez elle (17 octobre 2026). */
-      if (h.facture && !h.deja) void envoiDeLaPiece.aRegler(h.facture.id, a.date);
       /* La reprise n'est plus posée d'office : la carte la propose. */
       if (h.honore && laCarteSOuvreApresLHonneur(a.id)) setProchainPour(a.id);
     }
@@ -960,7 +958,7 @@ function TableauDeLaDirection() {
                               il serrait la colonne « Rituel ». */}
                           {geste ? (
                             <button type="button" className="tdb-btn tdb-btn--etat" onClick={(e) => { e.stopPropagation(); advance(a); }}>
-                              {/* « Terminer » le jour même : le reste part sur son WhatsApp (25 octobre 2026). */}
+                              {/* « Terminer » le jour même : honoré, sans message (décision M08, 15 décembre 2026). */}
                               {geste}
                             </button>
                           ) : a.status === 'honoré' && u.resteXof > 0 && peutEncaisserIci ? (

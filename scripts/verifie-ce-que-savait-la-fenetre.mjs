@@ -1,0 +1,252 @@
+import { build } from 'esbuild';
+import { spawnSync } from 'node:child_process';
+import { mkdtempSync, readFileSync, rmSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import path from 'node:path';
+
+/* CE QUE SAVAIT LA FENÊTRE, ÉPROUVÉ — les Portes du paiement, V7.
+   15 décembre 2026 (plan V7 ; critique p679, section 3 ; contre-relecture
+   V6, constat 9 ; critique 5.2 de V6 ; décision M08 de la directrice). La
+   fenêtre « Encaisser le rituel » quitte le Trône : avant, la vente apprend
+   ce qu'elle seule savait faire. Ce banc joue sur données (son harnais) et
+   lit le câblage :
+   1. LE RITUEL OFFERT : la pièce à celle qui offre, la soignée en mention ;
+      le reçu à la payeuse ;
+   2. LE FORFAIT QUI A BOUGÉ : la bande, « Reporter le même taux », le
+      forfait écrit sur le rendez-vous comme la fenêtre, sans remise du
+      comptoir fantôme ;
+   3. « LA GAMME RÉGLÉE PAR » un autre moyen : par les parts, chacune sa
+      caisse et sa trace, le stock sous la pièce ;
+   4. LA GAMME OU LE POURBOIRE D'UN RITUEL RÉGLÉ : l'adresse l'ouvre, la
+      même pièce grandit, le rituel figé à zéro ; le Carnet y mène ;
+   5. LA COLLECTE MTN « À RAPPROCHER » : la direction seule, la caisse MTN
+      Collection, l'identifiant `mtn-<référence>` du serveur, aucun frais ;
+      lue ensuite rapprochée (MTN MoMo, la trésorerie) ;
+   6. « TERMINER LA SÉANCE » (M08) : il honore sans envoyer le lien Régler,
+      dans la fiche du rendez-vous le jour même, au Carnet, au Tableau de
+      bord et à La journée.
+   `--prouve` plante des pannes À LA CONSTRUCTION (rien n'est écrit dans le
+   dépôt) et exige que chacune fasse crier le banc.
+   Lance : node scripts/verifie-ce-que-savait-la-fenetre.mjs [--prouve] */
+
+const racine = path.resolve(import.meta.dirname, '..');
+const prouve = process.argv.includes('--prouve');
+const sansCommentaires = (s) => s.replace(/\/\*[\s\S]*?\*\//g, '').replace(/^\s*\/\/.*$/gm, '');
+const lis = (rel, panne) => {
+  const t = readFileSync(path.join(racine, rel), 'utf8').replace(/\r\n/g, '\n');
+  return panne && panne.fichier === rel ? t.split(panne.cherche).join(panne.remplace) : t;
+};
+const code = (l, rel) => sansCommentaires(l(rel));
+const compte = (texte, bout) => texte.split(bout).length - 1;
+/** Le morceau entre deux repères ; un repère absent rend '' (garde : jamais un morceau faux). */
+const entre = (texte, debut, fin) => {
+  const i = texte.indexOf(debut);
+  if (i < 0) return '';
+  const j = fin ? texte.indexOf(fin, i + debut.length) : texte.length;
+  return j < 0 ? '' : texte.slice(i, j);
+};
+
+const R = 'src/apps/trone/routes/';
+const PUR = `${R}vente/caisse/ce-que-savait-la-fenetre-pur.ts`;
+const ADRESSE = `${R}vente/caisse/adresse-de-la-caisse-pur.ts`;
+const ENTREES = `${R}vente/caisse/les-entrees-de-la-vente-pur.ts`;
+const CAISSE = `${R}vente/Caisse.tsx`;
+const CARNET = `${R}clients/Carnet.tsx`;
+const GESTES = `${R}clients/GestesDuRendezVous.tsx`;
+const DASH = `${R}pilotage/Dashboard.tsx`;
+const JOURNEE = `${R}finances/LaJournee.tsx`;
+const MTN = `${R}finances/MtnMoMo.tsx`;
+const COLLECTE = `${R}finances/CompteDeCollecteMtn.tsx`;
+const TRESO = `${R}finances/tresorerie-donnees.ts`;
+const LECTURE = `${R}vente/caisse/useLaCollecteARapprocher.ts`;
+
+const BRANCHEMENTS = [
+  ['1. le rituel offert : la piece a celle qui offre, la soignee en mention, le recu a la payeuse', (l) => {
+    const c = code(l, CAISSE);
+    return c.includes('const posPayerId = rituelChoisi?.offertPar ? payeuseDuRituel({ offertPar: rituelChoisi.offertPar, payeurDuCompte: payeurDuCompteId, cliente: posClient?.id }) : payeurDuCompteId;')
+      /* La pièce de la vente (neuve, coquille d'une reprise, pièce émise pour le serveur) au nom de la payeuse. */
+      && compte(c, "posPayerId || client?.id || ''") === 3 && compte(c, 'forClientId: posPayerId && posPayerId !== clientId ? clientId : undefined') === 3
+      /* Le reçu : les deux chemins d'un rituel. */
+      && c.includes('const destR = destinataireDuRecu(') && c.includes('client: { ...destR, branchId: destR.branchId }, pdf: receiptR,')
+      && c.includes('const destinataire = destinataireDuRecu(') && c.includes('client: { ...destinataire, branchId: destinataire.branchId }, pdf: receipt,')
+      && c.includes('data-caisse="rituel-offert"')
+      /* L'avoir reste celui du compte de la soignée (la fenêtre aussi) : son libellé nomme le payeur du compte. */
+      && c.includes("...(payeurDuCompteId && payeurDuCompteId !== clientId ? { compte: payeurDuCompte?.name ?? 'famille' } : {}),");
+  }],
+  ['2. le forfait qui a bouge : la bande, « Reporter le meme taux », le forfait ecrit sur le rendez-vous (les deux chemins)', (l) => {
+    const c = code(l, CAISSE);
+    return c.includes('const forfaitBouge = rituelChoisi && !pieceSoldee ? leForfaitABouge(rituelChoisi, apptTotalXof(rituelChoisi, svcById)) : null;')
+      && c.includes('leForfaitEcrit(rituelChoisi.forfait, { brutXof: forfaitBouge.brutXof, totalXof: forfaitReporte ? forfaitBouge.reporteXof : forfaitBouge.promisXof, aujourdhui: todayIso() })')
+      && c.includes('const rituelAuForfait: Appointment | undefined = rituelChoisi && forfaitDuPassage ? { ...rituelChoisi, forfait: forfaitDuPassage } : rituelChoisi;')
+      && c.includes('apptNetXof(rituelLu ?? rituelChoisi, svcById)')
+      && compte(c, '...(forfaitDuPassage ? { forfait: forfaitDuPassage } : {}),') === 2
+      && c.includes('resteAvantXof: apptDueXof({ ...aAuForfait, ...fige, ...acompteReconnu }, svcById) + acompteImpute')
+      && c.includes('data-caisse="forfait-bouge"') && c.includes('data-caisse="reporter-le-taux"') && c.includes('data-caisse="garder-le-total"')
+      && c.includes('useEffect(() => { setForfaitReporte(false); }, [apptToSettle]);');
+  }],
+  ['3. « la Gamme reglee par » un autre moyen : par les parts, chacune sa caisse et sa trace, le stock sous la piece', (l) => {
+    const c = code(l, CAISSE);
+    return c.includes('data-caisse="gamme-reglee-par"') && !c.includes('setFenetreEncore') && !c.includes('fenetreEncore')
+      && compte(c, 'versementsDesParts(parts, {') >= 3
+      && c.includes('venteGamme(l.key.slice(2), l.qty, inv.number, dateVente, branch.id, { pieceId: inv.id, enPlus: !!pieceRelue })')
+      && c.includes('venteGamme(l.key.slice(2), l.qty, inv.number, dateVente, branch.id, { pieceId: inv.id })')
+      && c.includes('const versementsDuPassage = separeLaGamme(versementsR, laGammeEnArgent(gammeDuTicketXof, posAvoir, rituelFige.resteXof), () => `ip-${uid()}`);');
+  }],
+  ['4. le rituel regle : la vente l accepte pour sa Gamme ou son pourboire, sur sa piece, fige a zero ; le Carnet y mene', (l) => {
+    const c = code(l, CAISSE);
+    const k = code(l, CARNET);
+    return c.includes('const pieceSoldee = !!pieceReprise && Math.round(invoiceResteXof(pieceReprise)) <= 0;')
+      && c.includes('const dejaRecu = pieceSoldee ? [] : pieceReprise ? lArgentAMonterSurLaPiece(a, pieceReprise, dateVente) : lArgentDejaRecu(a, dateVente);')
+      && c.includes('&& !(rituelFige?.piece && pieceSoldee && pourboire > 0);')
+      && c.includes('if (p && a.id === apptToSettle) return true;')
+      && c.includes('!ticketVide || (pieceSoldee && !!rituelFige?.piece) ? (')
+      && c.includes('const acompteAVerifier = !!rituelChoisi && !pieceSoldee && !rituelChoisi.depositConfirmed')
+      && c.includes('data-caisse="rituel-regle"')
+      /* Le Carnet : « Encaisser (pourboire) » mène à la vente ; un rituel réglé sans pièce reçoit d'abord la sienne. */
+      && k.includes('if (dueX > 0) encaisse(a); else encaisseLeRegle(a);')
+      && k.includes("if (!pieceDuRendezVous(a, invoicesStore.get())) {\n      const r = emettreLaPieceDuRituelRegle(a, byId, branch.id);")
+      && k.includes("navigate(adresseDeLaVente({ rdv: a.id }), { state: { retour: '/carnet' } });\n  };\n  \n")
+      && !k.includes('PayAppointmentModal') && !k.includes('pourboireDe');
+  }],
+  ['5. la collecte MTN a rapprocher : la direction seule, la caisse MTN Collection, mtn-<reference>, sans frais ; lue rapprochee', (l) => {
+    const c = code(l, CAISSE);
+    const m = code(l, MTN);
+    return c.includes("const laCollecte = useLaCollecteARapprocher(collecteDemandee && estDirection ? collecteDemandee : '');")
+      && c.includes('const collecte = v.collecte && estDirection ? poseLaCollecte(v.collecte) : undefined;')
+      && c.includes('const juge = laCollecteSePose(c, resteApresParts, (n) => fmtMoney(n, currency));')
+      && c.includes('const id = idDeLaCollecte(c.reference);')
+      && c.includes('setParts((prev) => (prev.some((x) => x.id === id) ? prev : [...prev, { id, methode: MTN_COLLECTION, montantXof: juge.pose, caisse: MTN_COLLECTION, note: noteDeLaCollecte(c.reference) }]));')
+      && c.includes('cashboxesStore.set((prev) => poseLaCaisse(prev, caisseMtnNeuve(branch.id)))')
+      && c.includes('const posee = invoices.find((i) => (i.payments ?? []).some((x) => x.id === idDeLaCollecte(ref)));')
+      && c.includes('      estDirection,\n    });')
+      && code(l, LECTURE).includes(".eq('reference', ref).limit(1)")
+      && m.includes("navigate(adresseDeLaVente({ rdv: ou.rdvId, collecte: ou.reference }), { state: { retour: '/mtn' } })")
+      && m.includes('...(rapprochee ? { rapprocheeSur: rapprochee.piece.id } : {}),') && !m.includes('PayAppointmentModal')
+      && code(l, COLLECTE).includes('etatDuRapprochement(c, piecesDuPoste)')
+      && code(l, TRESO).includes('const rapp = etatDuRapprochement(c, pieces);') && code(l, TRESO).includes('if (rapp.rapprochee && rapp.resteXof <= 0) continue;');
+  }],
+  ['6. « Terminer la seance » honore sans envoyer le lien Regler (M08) : la fiche le jour meme, le Carnet, le Tableau de bord, La journee', (l) => {
+    const g = code(l, GESTES);
+    const k = code(l, CARNET);
+    const termine = entre(k, 'const termineLaSeance = (a: Appointment) => {', 'const honoreDuDoigt');
+    const advance = entre(code(l, DASH), 'const advance = (a: Appointment) => {', '\n  };');
+    const honore = entre(code(l, JOURNEE), "if (g === 'honore') {", 'return;');
+    return g.includes("const terminable = appt.date === aujourdhui && appt.status !== 'honoré' && droits.peutEncaisser;")
+      && g.includes('data-fiche-rdv="terminer-la-seance"') && g.includes("const honorable = appt.date < aujourdhui && appt.status !== 'honoré' && droits.peutEncaisser;")
+      && !g.includes('aRegler(') && g.includes('if (!terminer) void envoiDeLaPiece.foyer(ids, appt.date, { renvoi: true });')
+      && termine.length > 0 && termine.includes('honoreSansEncaisser(a, byId,') && !termine.includes('aRegler(')
+      && k.includes('<button onClick={termine}>Terminer la séance</button>') && !k.includes('le reste part sur son WhatsApp')
+      && !k.includes('Terminer la séance · envoyer la facture')
+      && k.includes('if (!terminer) void envoiDeLaPiece.foyer(ids, a.date, { renvoi: true });')
+      && k.includes("setDefaire({ dit: `${qui} · ${a.time} : honoré, sans message${sonProchain}`, fn: () => { void deshonoreLeRituel(a, byId); } });")
+      && advance.length > 0 && advance.includes('honoreSansEncaisser(a, byId,') && !advance.includes('aRegler(')
+      && honore.length > 0 && honore.includes('honoreSansEncaisser(a, byId,') && !honore.includes('aRegler(');
+  }],
+];
+
+const PANNES = [
+  /* La règle. */
+  ['1 la payeuse passe apres le compte famille', PUR, "  const offert = String(o.offertPar ?? '').trim();\n  if (offert) return offert;\n", ''],
+  ['1 le recu va a la payeuse sans numero', PUR, '  return payeuse && payeuse.phone?.trim() ? payeuse : soignee;', '  return payeuse ?? soignee;'],
+  ['2 un Moment se lit comme un forfait qui a bouge', PUR, '  if (!f || a.momentEnTrois) return null;', '  if (!f) return null;'],
+  ['2 le report ne reprend pas le taux', PUR, 'reporteXof: Math.max(0, Math.round(brut * (1 - taux / 100)))', 'reporteXof: brut'],
+  ['2 le forfait ecrit garde l ancienne base', PUR, 'baseXof: Math.max(0, Math.round(Number(o.brutXof) || 0)), poseAt };', 'baseXof: Math.round(Number(f.baseXof) || 0), poseAt };'],
+  ['4 l adresse refuse encore un rituel regle', ADRESSE, "        return { geste: 'vente-du-rdv', rdvId: r.id, clientId: r.clientId, pieceId: p.id, regle: true };", "        return { geste: 'refus', dit: 'Ce rituel est déjà réglé.', pieceId: p.id };"],
+  ['4 une capture se pose sur un rituel regle', ADRESSE, "        if (voyage) return { geste: 'refus', dit: 'Ce rituel est déjà réglé.', pieceId: p.id };\n", ''],
+  ['5 la collecte s ouvre a toute l equipe', ADRESSE, "    if (!l.estDirection) return { geste: 'refus', dit: 'Rapprocher un règlement MTN est réservé à la direction.' };\n", ''],
+  ['5 une collecte deja sur une piece se repose', ADRESSE, "    if (c.pieceDejaPosee) return { geste: 'refus',", "    if (false) return { geste: 'refus',"],
+  ['5 une collecte encore en lecture est refusee au lieu d attendre', ADRESSE, "    if (c === null) return { geste: 'refus', dit: 'Le règlement MTN se lit encore : la vente s’ouvrira seule dès qu’il sera là.', attendre: true };\n", ''],
+  ['5 la collecte d un autre rendez-vous se pose', ADRESSE, "    if ((c.rdv_id ?? '').trim() !== rdvId) return", '    if (false) return'],
+  ['5 l identifiant n est plus celui du serveur', PUR, 'export const idDeLaCollecte = (reference: string): string => `mtn-${String(reference).trim().toLowerCase()}`;', 'export const idDeLaCollecte = (reference: string): string => `rap-${String(reference).trim().toLowerCase()}`;'],
+  ['5 les frais ajoutes vont sur la piece', PUR, '  const pourLaPiece = Math.max(0, n(c.montant_xof) - n(c.frais_ajoutes_xof));', '  const pourLaPiece = n(c.montant_xof);'],
+  ['5 la collecte se pose au-dela du reste', PUR, '  const pose = Math.min(m, r);', '  const pose = m;'],
+  ['5 la ligne a rapprocher va a la piece au lieu de la vente', ENTREES, "  if (c.etat === 'recu' && c.a_rapprocher) return { vers: 'rapprocher',", "  if (false) return { vers: 'rapprocher',"],
+  ['5 une collecte rapprochee se rouvre', ENTREES, '  if (o.rapprocheeSur) return { vers: \'facture\', pieceId: o.rapprocheeSur };\n', ''],
+  /* Le câblage. */
+  ['1 la piece d un rituel offert va au compte famille', CAISSE, 'const posPayerId = rituelChoisi?.offertPar ? payeuseDuRituel(', 'const posPayerId = false ? payeuseDuRituel('],
+  ['1 le recu d une reprise part chez la soignee', CAISSE, 'client: { ...destR, branchId: destR.branchId }, pdf: receiptR,', 'client: { ...client!, branchId: client!.branchId }, pdf: receiptR,'],
+  ['2 la bande du forfait disparait', CAISSE, 'data-caisse="reporter-le-taux"', 'data-caisse="autre"'],
+  ['2 le forfait ne s ecrit plus sur le rendez-vous (piece reprise)', CAISSE, "          ...(forfaitDuPassage ? { forfait: forfaitDuPassage } : {}),\n          invoiceId: inv.id,\n          paidXof: (a.paidXof ?? 0) + recuDuRituel,", "          invoiceId: inv.id,\n          paidXof: (a.paidXof ?? 0) + recuDuRituel,"],
+  ['2 le report fait une remise du comptoir fantome', CAISSE, 'resteAvantXof: apptDueXof({ ...aAuForfait, ...fige, ...acompteReconnu }, svcById) + acompteImpute', 'resteAvantXof: apptDueXof({ ...a, ...fige, ...acompteReconnu }, svcById) + acompteImpute'],
+  ['2 le ticket ignore le forfait reporte', CAISSE, 'apptNetXof(rituelLu ?? rituelChoisi, svcById)', 'apptNetXof(rituelChoisi, svcById)'],
+  ['3 la Gamme d une reprise ne sort plus du stock', CAISSE, "if (!venteGamme(l.key.slice(2), l.qty, inv.number, dateVente, branch.id, { pieceId: inv.id, enPlus: !!pieceRelue })) sansFicheR.push(l);", 'if (false) sansFicheR.push(l);'],
+  ['4 un rituel regle remonte son argent sur sa piece', CAISSE, 'const dejaRecu = pieceSoldee ? [] : pieceReprise', 'const dejaRecu = pieceReprise'],
+  ['4 le pourboire seul ne s encaisse pas', CAISSE, '\n    && !(rituelFige?.piece && pieceSoldee && pourboire > 0);', ';'],
+  ['4 le Carnet n emet plus la piece d un vieux rituel regle', CARNET, "    if (!pieceDuRendezVous(a, invoicesStore.get())) {\n      const r = emettreLaPieceDuRituelRegle(a, byId, branch.id);", "    if (false) {\n      const r = emettreLaPieceDuRituelRegle(a, byId, branch.id);"],
+  ['5 la collecte se pose pour toute l equipe', CAISSE, 'const collecte = v.collecte && estDirection ? poseLaCollecte(v.collecte) : undefined;', 'const collecte = v.collecte ? poseLaCollecte(v.collecte) : undefined;'],
+  ['5 la collecte prend un identifiant neuf', CAISSE, '    const id = idDeLaCollecte(c.reference);', '    const id = `ip-${uid()}`;'],
+  ['5 la collecte va dans une autre caisse', CAISSE, 'montantXof: juge.pose, caisse: MTN_COLLECTION, note:', 'montantXof: juge.pose, caisse: activeCashbox, note:'],
+  ['5 MTN MoMo n envoie plus la collecte a la vente', MTN, 'adresseDeLaVente({ rdv: ou.rdvId, collecte: ou.reference })', 'adresseDeLaVente({ rdv: ou.rdvId })'],
+  ['5 la tresorerie compte encore une collecte rapprochee', TRESO, '      if (rapp.rapprochee && rapp.resteXof <= 0) continue;\n', ''],
+  ['6 la fiche n offre pas « Terminer la seance » le jour meme', GESTES, "  const terminable = appt.date === aujourdhui && appt.status !== 'honoré' && droits.peutEncaisser;", '  const terminable = false;'],
+  ['6 le Carnet renvoie le lien a « Terminer »', CARNET, "      bands, sets, cats: categories, byId, tousServices: services, produits,\n    }));\n    /* La reprise", "      bands, sets, cats: categories, byId, tousServices: services, produits,\n    }));\n    if (h.facture && !h.deja) void envoiDeLaPiece.aRegler(h.facture.id, a.date, { memePasse: true });\n    /* La reprise"],
+  ['6 le Tableau de bord renvoie le lien a « Terminer »', DASH, '        bands, sets, cats: categories, byId, tousServices: [...byId.values()], produits: produitsTarif,\n      }));\n', "        bands, sets, cats: categories, byId, tousServices: [...byId.values()], produits: produitsTarif,\n      }));\n      void ({} as { aRegler: (x: string) => void }).aRegler('x');\n"],
+  ['6 La journee renvoie le lien a « Terminer »', JOURNEE, "        client: clients.find((c) => c.id === a.clientId), bands, sets, cats: categories, byId, tousServices: services, produits,\n      }));\n      return;", "        client: clients.find((c) => c.id === a.clientId), bands, sets, cats: categories, byId, tousServices: services, produits,\n      }));\n      void envoiDeLaPiece.aRegler(a.id, a.date, { memePasse: true });\n      return;"],
+  ['6 la fiche termine le foyer en envoyant sa facture', GESTES, '    if (!terminer) void envoiDeLaPiece.foyer(ids, appt.date, { renvoi: true });', '    void envoiDeLaPiece.foyer(ids, appt.date, { renvoi: !terminer });'],
+].map(([nom, fichier, cherche, remplace]) => ({ nom, fichier, cherche, remplace }));
+
+const dossier = mkdtempSync(path.join(tmpdir(), 'ce-que-savait-la-fenetre-'));
+/* La vente (encaissement-pur, finance) tire le magasin : un localStorage de banc, sans réseau. */
+const BANNIERE = `const __m = new Map();
+globalThis.localStorage = { getItem: (k) => (__m.has(k) ? __m.get(k) : null), setItem: (k, v) => __m.set(k, String(v)), removeItem: (k) => __m.delete(k) };
+globalThis.window = globalThis.window ?? { addEventListener() {}, removeEventListener() {}, dispatchEvent() {}, location: { href: '' } };
+globalThis.CustomEvent = globalThis.CustomEvent ?? class { constructor(t, o) { this.type = t; Object.assign(this, o); } };
+globalThis.document = globalThis.document ?? {
+  body: { dataset: {}, appendChild() {} }, addEventListener() {}, removeEventListener() {}, visibilityState: 'visible',
+  createElement: () => ({ setAttribute() {}, style: {}, classList: { add() {} }, remove() {} }), querySelectorAll: () => [],
+};`;
+
+async function passe(panne, muet) {
+  const sortie = path.join(dossier, `harnais-${Math.random().toString(36).slice(2)}.mjs`);
+  await build({
+    entryPoints: [path.join(racine, 'scripts/verifie-ce-que-savait-la-fenetre.harnais.ts')],
+    bundle: true, format: 'esm', platform: 'node', outfile: sortie, logLevel: 'error',
+    loader: { '.css': 'empty' },
+    define: { 'import.meta.env': JSON.stringify({ VITE_SUPABASE_URL: '', VITE_SUPABASE_ANON_KEY: '', BASE_URL: '/' }) },
+    banner: { js: BANNIERE },
+    plugins: panne ? [{
+      name: 'la-panne',
+      setup(b) {
+        b.onLoad({ filter: /\.tsx?$/ }, (args) => {
+          const rel = path.relative(racine, args.path).split(path.sep).join('/');
+          if (rel !== panne.fichier) return null;
+          return { contents: lis(rel, panne), loader: args.path.endsWith('x') ? 'tsx' : 'ts', resolveDir: path.dirname(args.path) };
+        });
+      },
+    }] : [],
+  });
+  const r = spawnSync(process.execPath, [sortie], { cwd: racine, encoding: 'utf8' });
+  if (!muet) process.stdout.write(r.stdout ?? '');
+  if (!muet && r.stderr) process.stderr.write(r.stderr);
+  let ok = r.status === 0;
+  for (const [nom, juge] of BRANCHEMENTS) {
+    let tient = false;
+    try { tient = !!juge((rel) => lis(rel, panne)); } catch { tient = false; }
+    if (!muet) console.log(`${tient ? 'OK   ' : 'ECHEC'} ${nom}`);
+    if (!tient) ok = false;
+  }
+  return ok;
+}
+
+let codeDeSortie = 0;
+try {
+  if (!prouve) {
+    const ok = await passe(null, false);
+    console.log(ok ? '\nTOUT EST VERT.' : '\nDES ECHECS.');
+    if (!ok) codeDeSortie = 1;
+  } else if (!await passe(null, true)) {
+    console.log('Le banc est rouge sans panne : rien a prouver.'); codeDeSortie = 1;
+  } else {
+    let vues = 0;
+    for (const p of PANNES) {
+      if (!lis(p.fichier).includes(p.cherche)) { console.log(`INTROUVABLE ${p.nom} (${p.fichier})`); codeDeSortie = 1; continue; }
+      const tient = await passe(p, true);
+      console.log(`${tient ? 'MUETTE ' : 'VUE    '} ${p.nom}`);
+      if (tient) codeDeSortie = 1; else vues += 1;
+    }
+    console.log(`\n${vues} panne(s) vue(s) sur ${PANNES.length}.${codeDeSortie ? ' DES PANNES MUETTES OU INTROUVABLES.' : ' TOUT EST VERT (preuve).'}`);
+  }
+} finally {
+  rmSync(dossier, { recursive: true, force: true });
+}
+process.exit(codeDeSortie);

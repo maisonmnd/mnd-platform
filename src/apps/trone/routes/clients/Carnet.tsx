@@ -17,7 +17,7 @@ import { normName } from '../../../../shared/text';
 import { monthTitle } from '../finances/_shared';
 import { appointmentsStore, apptPaidXof, type Appointment } from '../../../../shared/agenda';
 import { ditLeLieu } from '../../../../shared/at-your-home-pur';
-import { useInvoices } from '../../../../shared/finance';
+import { invoicesStore, useInvoices } from '../../../../shared/finance';
 import { laPieceDuRdv, resteDeLaPiece, type PieceLue } from '../../../../shared/regler-la-seance-pur';
 import { marqueDeLaFinAuCarnet, type PieceAuCarnet } from '../../../../shared/terminer-et-regler-pur';
 import { useCategories, useServices, useProducts, MAISONS, type Maison } from '../../../../shared/catalog';
@@ -43,7 +43,8 @@ import {
   addDaysISO, apptLabelDit, apptNetXof, apptGammeXof, apptPayState, montantDuCarnet, apptDueXof, apptDepositCreditXof, apptDurationMin, frDay, frShortAn, timeToMin, todayISO, useBranchAppointments, useBranchClients, useServicesById,
   tarifsDuRituel, PortesWhatsApp, DrillModal, type Drill,
 } from './_shared';
-import { cancelAppointmentPayment, deshonoreLeRituel, factureAEnvoyer, honoreSansEncaisser, PayAppointmentModal, piecesDuFoyer, prenomsDuFoyer } from './actions';
+import { cancelAppointmentPayment, deshonoreLeRituel, emettreLaPieceDuRituelRegle, factureAEnvoyer, honoreSansEncaisser, piecesDuFoyer, prenomsDuFoyer } from './actions';
+import { pieceDuRendezVous } from '../vente/journee-de-caisse-pur';
 import { EnDirect } from './EnDirect';
 import { FenetreDuProchainRituel } from '../vente/SonProchainRituel';
 import { BadgeSuggere } from './BadgeSuggere';
@@ -277,11 +278,9 @@ export default function Carnet() {
   const [jourVu, setJourVu] = useState(() => todayISO());
   /* « ENCAISSER » OUVRE LA VENTE (les Portes du paiement, V6, 15 décembre
      2026) : le geste de la ligne, le menu et la fiche du rendez-vous mènent à
-     `/caisse?rdv=`, et « Retour au Carnet » y ramène. Seul LE POURBOIRE D'UN
-     RITUEL QUI NE DOIT PLUS RIEN garde la fenêtre « Encaisser le rituel » : la
-     vente refuse un rituel réglé (un pourboire ou un produit sur la même
-     pièce n'est pas encore dans la vente, V3). */
-  const [pourboireDe, setPourboireDe] = useState<Appointment | null>(null);
+     `/caisse?rdv=`, et « Retour au Carnet » y ramène. LE POURBOIRE (ou la
+     Gamme) D'UN RITUEL QUI NE DOIT PLUS RIEN y mène aussi depuis V7 : la
+     vente l'accepte, sur la même pièce (la fenêtre est retirée). */
   /* EN DIRECT (23 novembre 2026) : le rendez-vous dont on ouvre le devis et le règlement. */
   const [directAppt, setDirectAppt] = useState<Appointment | null>(null);
   const [menuFor, setMenuFor] = useState<string | null>(null);
@@ -305,6 +304,19 @@ export default function Carnet() {
   const encaisse = (a: Appointment | null | undefined) => {
     if (!a) return;
     if (!peutEncaisserIci) { setModal({ appt: a }); return; }
+    navigate(adresseDeLaVente({ rdv: a.id }), { state: { retour: '/carnet' } });
+  };
+  /* LE POURBOIRE OU LA GAMME D'UN RITUEL RÉGLÉ (Portes, V7) : la vente, sur
+     la MÊME pièce, le rituel figé à zéro. Un vieux rituel réglé sans pièce
+     reçoit d'abord la sienne (`emettreLaPieceDuRituelRegle`, ses versements
+     dessus, comme les Encaissements) : sinon la vente reprendrait ses
+     prestations au ticket, et les ferait payer une seconde fois. */
+  const encaisseLeRegle = (a: Appointment) => {
+    if (!peutEncaisserIci) { setModal({ appt: a }); return; }
+    if (!pieceDuRendezVous(a, invoicesStore.get())) {
+      const r = emettreLaPieceDuRituelRegle(a, byId, branch.id);
+      if (!r.ok) { toast('La pièce de ce rituel n’a pas pu s’émettre : ouvrez-le pour la regarder.'); return; }
+    }
     navigate(adresseDeLaVente({ rdv: a.id }), { state: { retour: '/carnet' } });
   };
 
@@ -587,35 +599,34 @@ export default function Carnet() {
   const setStatus = (id: string, status: Appointment['status']) =>
     appointmentsStore.set((prev) => prev.map((a) => (a.id === id ? { ...a, status, ...(status !== 'annulé' ? { ...marquesDuRetablissement(a), ...marquesDeLaRepriseAuTrone(a) } : {}) } : a)));
 
-  /* Honorer sans encaisser émet la facture (4 octobre 2026) ; « Terminer la
-     séance » l'envoie sur son WhatsApp (25 octobre). Un seul chemin pour le
+  /* Honorer sans encaisser émet la facture (4 octobre 2026). « TERMINER LA
+     SÉANCE » N'ENVOIE PLUS RIEN (décision M08 de la directrice, 15 décembre
+     2026) : il honore le rituel et émet sa facture, sans le lien Régler. Le
+     lien part quand la cliente dit « J'ai terminé » (le chemin du règlement),
+     ou par « Envoyer le lien Régler » de la vente. Un seul chemin pour le
      menu et pour le toucher direct (4 novembre 2026). */
-  const termineLaSeance = (a: Appointment, envoyer: boolean) => {
+  const termineLaSeance = (a: Appointment) => {
     const h = honoreSansEncaisser(a, byId, tarifsDuRituel(a, {
       client: clients.find((c) => c.id === a.clientId),
       bands, sets, cats: categories, byId, tousServices: services, produits,
     }));
-    if (envoyer && h.facture && !h.deja) void envoiDeLaPiece.aRegler(h.facture.id, a.date, { memePasse: true });
     /* La reprise n'est plus posée d'office : la carte la propose quand ce
        rituel est le moment de la suite (le dernier, récent, rien de posé). */
     if (h.honore && laCarteSOuvreApresLHonneur(a.id)) setProchainPour(a.id);
     return h;
   };
   /* HONORÉ ET ANNULÉ D'UN TOUCHER — 4 novembre 2026. Le jour même, honorer
-     termine la séance comme le menu : le reste dû part sur son WhatsApp. Un
-     rendez-vous passé s'honore sans prévenir (sa règle du 26 octobre 2026 :
-     l'envoi d'un passé reste un geste exprès, au menu). */
+     termine la séance comme le menu ; un rendez-vous passé s'honore sans
+     prévenir. Depuis la décision M08 (15 décembre 2026), ni l'un ni l'autre
+     n'envoie rien : « Défaire » reste offert, rien n'est parti. */
   const honoreDuDoigt = (a: Appointment) => {
-    const envoyer = a.date === today;
-    const h = termineLaSeance(a, envoyer);
+    const h = termineLaSeance(a);
     if (!h.honore) return;
     const qui = clientOf(a.clientId)?.name ?? a.clientName ?? 'Cliente de passage';
     /* Son prochain déjà posé se dit ici : la carte ne s'ouvre pas pour lui. */
     const suite = sonProchainDejaPose(a.id);
     const sonProchain = suite ? `, son prochain rendez-vous : ${momentDuMessage(suite.date, suite.time)}` : '';
-    setDefaire(envoyer
-      ? { dit: `${qui} · ${a.time} : honoré${h.facture && !h.deja ? ', le reste part sur son WhatsApp' : ''}${sonProchain}` }
-      : { dit: `${qui} · ${a.time} : honoré, sans message${sonProchain}`, fn: () => { void deshonoreLeRituel(a, byId); } });
+    setDefaire({ dit: `${qui} · ${a.time} : honoré, sans message${sonProchain}`, fn: () => { void deshonoreLeRituel(a, byId); } });
   };
   /* LES DEUX, OU SEULEMENT ELLE ? — 4 novembre 2026 (le parcours du foyer,
      arbitrage 2). Un rendez-vous du foyer pose la question (shared/foyer-pur,
@@ -1122,20 +1133,19 @@ export default function Carnet() {
                   <button onClick={() => { setStatus(a.id, 'confirmé'); setMenuFor(null); }}>Confirmer le rendez-vous</button>
                 )}
                 {canHonor && (() => {
-                  /* UN RENDEZ-VOUS PASSÉ A DEUX GESTES (26 octobre 2026, sa
-                     décision) : « envoyer la facture » part exprès, « Honorer
-                     sans prévenir » ne dit rien. */
-                  const termine = (envoyer: boolean) => {
-                    termineLaSeance(a, envoyer);
+                  /* DÉCISION M08 (15 décembre 2026) : « Terminer la séance »
+                     honore le rituel SANS envoyer le lien Régler ; un jour
+                     passé, « Honorer sans prévenir ». La facture d'un rituel
+                     honoré qui doit encore part, si on le veut, par « Envoyer
+                     la facture sur son WhatsApp », geste exprès. */
+                  const termine = () => {
+                    termineLaSeance(a);
                     setMenuFor(null);
                   };
                   return a.date === todayISO() ? (
-                    <button onClick={() => termine(true)}>Terminer la séance · le reste part sur son WhatsApp</button>
+                    <button onClick={termine}>Terminer la séance</button>
                   ) : (
-                    <>
-                      <button onClick={() => termine(true)}>Terminer la séance · envoyer la facture</button>
-                      <button onClick={() => termine(false)}>Honorer sans prévenir</button>
-                    </>
+                    <button onClick={termine}>Honorer sans prévenir</button>
                   );
                 })()}
                 {canCancel && (
@@ -1156,7 +1166,7 @@ export default function Carnet() {
                 )}
                 <div className="trc-menu__filet" role="separator" />
                 {canEncaisser && peutEncaisserIci && (
-                  <button onClick={() => { if (dueX > 0) encaisse(a); else setPourboireDe(a); setMenuFor(null); }}>
+                  <button onClick={() => { if (dueX > 0) encaisse(a); else encaisseLeRegle(a); setMenuFor(null); }}>
                     Encaisser {dueX > 0 ? `· reste ${fmtMoney(dueX, currency)}` : '(pourboire)'}
                   </button>
                 )}
@@ -1237,10 +1247,14 @@ export default function Carnet() {
                   const dus = duJour.filter((x) => x.status === 'honoré' && apptDueXof(x, byId) > 0);
                   const envoie = (terminer: boolean) => {
                     setMenuFor(null);
-                    void envoiDeLaPiece.foyer(piecesDuFoyer(duJour, byId, tarifsDe, { terminer }), a.date, { renvoi: !terminer });
+                    /* TERMINER N'ENVOIE RIEN (décision M08, 15 décembre 2026) : les
+                       séances s'honorent, leurs pièces s'émettent ; la facture du
+                       foyer part ensuite, d'un geste exprès. */
+                    const ids = piecesDuFoyer(duJour, byId, tarifsDe, { terminer });
+                    if (!terminer) void envoiDeLaPiece.foyer(ids, a.date, { renvoi: true });
                   };
                   if (duJour.some((x) => x.status !== 'honoré')) {
-                    return <button onClick={() => envoie(true)}>Terminer les séances de {qui} · une facture du foyer</button>;
+                    return <button onClick={() => envoie(true)}>Terminer les séances de {qui}</button>;
                   }
                   return dus.length >= 2 ? (
                     <button onClick={() => envoie(false)}>
@@ -1272,7 +1286,7 @@ export default function Carnet() {
                 type="button"
                 className="trc-vite trc-vite--oui"
                 onClick={() => honoreDuDoigt(a)}
-                title={a.date === today ? 'Terminer la séance : le reste dû part sur son WhatsApp' : 'Honorer sans prévenir'}
+                title={a.date === today ? 'Terminer la séance : honoré, sans message (le lien Régler part quand elle dit « J’ai terminé »)' : 'Honorer sans prévenir'}
               >
                 ✓ Honoré
               </button>
@@ -1614,18 +1628,6 @@ export default function Carnet() {
 
       {prochainPour && <FenetreDuProchainRituel rituelId={prochainPour} onClose={() => setProchainPour(null)} />}
       {directAppt && !sansPrix && <EnDirect appt={directAppt} onClose={() => setDirectAppt(null)} />}
-      {/* LE POURBOIRE D'UN RITUEL QUI NE DOIT PLUS RIEN (V6 : cas laissé à la fenêtre, jusqu'à ce que la vente le sache). */}
-      {pourboireDe && peutEncaisserIci && (
-        <PayAppointmentModal
-          appt={pourboireDe}
-          onClose={() => setPourboireDe(null)}
-          onRetour={() => {
-            const frais = appointmentsStore.get().find((x) => x.id === pourboireDe.id) ?? pourboireDe;
-            setPourboireDe(null);
-            setModal({ appt: frais });
-          }}
-        />
-      )}
     </div>
   );
 }

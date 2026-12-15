@@ -86,7 +86,7 @@ dit('une declaration qui n est plus a remettre : refusee, sans attendre', ['refu
 especesLues = false;
 dit('les especes pas encore lues : on attend', true, (g({ rdv: 'r-1', especes: 'e-ok' }) as unknown[])[2]);
 especesLues = true;
-dit('un rituel deja regle reste refuse, capture ou pas', ['refus', 'Ce rituel est déjà réglé.', false], g({ rdv: 'r-regle', capture: 'm-ok' }));
+dit('un rituel deja regle refuse une capture (il ne s ouvre que pour sa Gamme ou son pourboire, V7)', ['refus', 'Ce rituel est déjà réglé.', false], g({ rdv: 'r-regle', capture: 'm-ok' }));
 dit('un poste qui ne lit ni captures ni especes le dit', ['refus', 'refus'],
   [(g({ rdv: 'r-1', capture: 'm-ok' }, { ...L, capture: undefined }) as unknown[])[0], (g({ rdv: 'r-1', especes: 'e-ok' }, { ...L, especes: undefined }) as unknown[])[0]]);
 dit('sans capture ni especes : la vente d aujourd hui, rien de plus', { geste: 'vente-du-rdv', rdvId: 'r-1', clientId: 'c1' }, g({ rdv: 'r-1' }));
@@ -145,9 +145,13 @@ dit('une piece que ce poste n a pas : jamais Factures', [{ vers: 'rdv', rdvId: '
   dit('aucune ligne n envoie a /factures?id= sans piece (18 cas croises)', 0, fautes);
 }
 
-/* ── VI. LES COLLECTES MTN À RAPPROCHER NE VONT PAS À LA VENTE (critique 5.2) ── */
-dit('une collecte « a rapprocher » garde la fenetre, meme avec un reste', { vers: 'fenetre', rdvId: 'r-1' },
-  ouMeneLaCollecte({ rdv_id: 'r-1', etat: 'recu', a_rapprocher: 'deja_reglee' }, { rdvExiste: true, resteXof: 25000, pieceId: 'p-1' }));
+/* ── VI. LES COLLECTES MTN À RAPPROCHER (critique 5.2) : depuis V7, la vente,
+   par le chemin de la direction (`&collecte=`), jamais comme un reste à
+   encaisser ; rapprochée, sa pièce. ── */
+dit('une collecte « a rapprocher » va au rapprochement de la direction, meme avec un reste', { vers: 'rapprocher', rdvId: 'r-1', reference: 'ref-1' },
+  ouMeneLaCollecte({ reference: 'REF-1', rdv_id: 'r-1', etat: 'recu', a_rapprocher: 'deja_reglee' }, { rdvExiste: true, resteXof: 25000, pieceId: 'p-1' }));
+dit('une collecte deja rapprochee mene a sa piece', { vers: 'facture', pieceId: 'p-2' },
+  ouMeneLaCollecte({ reference: 'ref-1', rdv_id: 'r-1', etat: 'recu', a_rapprocher: 'deja_reglee' }, { rdvExiste: true, resteXof: 25000, pieceId: 'p-1', rapprocheeSur: 'p-2' }));
 dit('rien de recu et un reste du : la vente', { vers: 'vente', rdvId: 'r-1' }, ouMeneLaCollecte({ rdv_id: 'r-1', etat: 'refuse' }, { rdvExiste: true, resteXof: 25000 }));
 dit('recu et pose : sa piece', { vers: 'facture', pieceId: 'p-1' }, ouMeneLaCollecte({ rdv_id: 'r-1', etat: 'recu' }, { rdvExiste: true, resteXof: 0, pieceId: 'p-1' }));
 dit('recu sans piece sur ce poste, sans rendez-vous, rendez-vous absent : rien, dit', ['rien', 'rien', 'rien'],
@@ -159,9 +163,9 @@ dit('recu sans piece sur ce poste, sans rendez-vous, rendez-vous absent : rien, 
   for (const etat of ['demande', 'attente', 'recu', 'refuse', 'expire']) for (const ar of [null, 'deja_reglee', 'reste_change']) for (const reste of [0, 25000]) for (const piece of [undefined, 'p-1']) {
     const ou = ouMeneLaCollecte({ rdv_id: 'r-1', etat, a_rapprocher: ar }, { rdvExiste: true, resteXof: reste, pieceId: piece });
     if (ou.vers === 'vente' && (etat === 'recu' || reste <= 0)) fautes += 1;
-    if (etat === 'recu' && ar && ou.vers !== 'fenetre') fautes += 1;
+    if (etat === 'recu' && ar && ou.vers !== 'rapprocher') fautes += 1;
   }
-  dit('aucun argent recu par MTN ne va a la vente (60 cas croises)', 0, fautes);
+  dit('aucun argent recu par MTN ne va a la vente comme un reste ; « a rapprocher » va au rapprochement (60 cas croises)', 0, fautes);
 }
 
 /* ── VII. LA NOTE DES ESPÈCES REMISES : celle que la fenêtre écrivait (P2) ── */

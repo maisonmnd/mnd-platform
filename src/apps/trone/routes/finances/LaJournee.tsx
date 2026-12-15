@@ -196,12 +196,13 @@ export default function LaJournee() {
     if (!a) return;
     if (g === 'encaisser') { navigate(adresseDeLaVente({ rdv: a.id }), { state: { retour: '/la-journee' } }); return; }
     if (g === 'honore') {
-      /* « Terminer la séance », comme le toucher du Carnet : le jour même, le
-         reste dû part sur son WhatsApp ; un jour passé s'honore sans prévenir. */
-      const h = honoreSansEncaisser(a, byId, tarifsDuRituel(a, {
+      /* « Terminer la séance », comme le toucher du Carnet : honoré, sa facture
+         émise, RIEN D'ENVOYÉ (décision M08 de la directrice, 15 décembre 2026 :
+         le lien Régler part quand la cliente dit « J'ai terminé », ou depuis
+         la vente). « Envoyer sa facture » reste le geste exprès de la direction. */
+      honoreSansEncaisser(a, byId, tarifsDuRituel(a, {
         client: clients.find((c) => c.id === a.clientId), bands, sets, cats: categories, byId, tousServices: services, produits,
       }));
-      if (h.honore && h.facture && !h.deja && a.date === aujourdhui) void envoiDeLaPiece.aRegler(h.facture.id, a.date, { memePasse: true });
       return;
     }
     /* « Absente » comme « Absente : annuler la séance » (la séance d'une

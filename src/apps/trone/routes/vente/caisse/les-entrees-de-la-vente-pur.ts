@@ -73,10 +73,11 @@ export function ouMeneLaLigne(
 /* ── LES COLLECTES MTN (critique 5.2) ──────────────────────────────────── */
 
 export type OuMeneLaCollecte =
-  /** L'argent est déjà dans MTN Collection et rien ne le porte : la fenêtre,
-      où la direction le rapproche (la caisse MTN Collection choisie à la
-      main), jusqu'à un moyen « MTN Collection, déjà reçu » dans la vente. */
-  | { vers: 'fenetre'; rdvId: string }
+  /** L'argent est sur le compte MTN et rien ne le porte (« à rapprocher ») :
+      la vente, où la direction le pose sur la pièce, moyen fixe « MTN
+      Collection, déjà reçu » (`&collecte=<référence>`, Portes V7 ; la
+      fenêtre où elle le faisait à la main est retirée). */
+  | { vers: 'rapprocher'; rdvId: string; reference: string }
   /** Rien de reçu et un reste dû : la vente. */
   | { vers: 'vente'; rdvId: string }
   /** Ce qui est reçu se lit sur la pièce. */
@@ -84,13 +85,16 @@ export type OuMeneLaCollecte =
   | { vers: 'rien'; dit: string };
 
 export function ouMeneLaCollecte(
-  c: { rdv_id?: string | null; etat: string; a_rapprocher?: string | null },
-  o: { rdvExiste: boolean; resteXof: number; pieceId?: string },
+  c: { reference?: string; rdv_id?: string | null; etat: string; a_rapprocher?: string | null },
+  /** `rapprocheeSur` : la pièce qui porte déjà son versement `mtn-<référence>` (V7 : rapprochée par la direction). */
+  o: { rdvExiste: boolean; resteXof: number; pieceId?: string; rapprocheeSur?: string },
 ): OuMeneLaCollecte {
   const rdvId = (c.rdv_id ?? '').trim();
   if (!rdvId) return { vers: 'rien', dit: 'Ce règlement MTN ne nomme aucun rendez-vous.' };
   if (!o.rdvExiste) return { vers: 'rien', dit: 'Ce rendez-vous n’est pas encore sur ce poste : rouvrez dans un instant.' };
-  if (c.etat === 'recu' && c.a_rapprocher) return { vers: 'fenetre', rdvId };
+  /* DÉJÀ RAPPROCHÉE (V7) : son versement est sur une pièce ; on la montre, rien ne se pose deux fois. */
+  if (o.rapprocheeSur) return { vers: 'facture', pieceId: o.rapprocheeSur };
+  if (c.etat === 'recu' && c.a_rapprocher) return { vers: 'rapprocher', rdvId, reference: String(c.reference ?? '').trim().toLowerCase() };
   if (c.etat !== 'recu' && Math.round(o.resteXof) > 0) return { vers: 'vente', rdvId };
   if (o.pieceId) return { vers: 'facture', pieceId: o.pieceId };
   if (c.etat === 'recu') return { vers: 'rien', dit: 'Le paiement MTN se pose sur la pièce de la séance : rouvrez dans un instant.' };

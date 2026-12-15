@@ -21,7 +21,7 @@ import {
 } from '../../../../shared/pricing';
 import { ClientPicker, RdvModal, useBranchAppointments, apptLabel, apptLabelDit, apptDueXof, apptNetXof, apptTotalXof, useServicesById, partsDuRituelXof, prixAFigerAuTicket, frShortAn, apptServices, remiseDeLigne, todayISO, type RdvInitial } from '../clients/_shared';
 import { SonProchainRituel } from './SonProchainRituel';
-import { honoreALEncaissement, PayAppointmentModal, prixFigeAuReglement } from '../clients/actions';
+import { honoreALEncaissement, prixFigeAuReglement } from '../clients/actions';
 import { appointmentsStore, useAppointments, venuesHonorees, type Appointment } from '../../../../shared/agenda';
 import { useInvoices, useCashboxes, cashboxesStore, caissesPourLaDate, usePaymentMethods, invoiceTotal, invoiceReglements, ligneNetXof, cashboxCurrency, nouvelleFacture, ligneFacture, ligneProduit, invoiceRegleXof, useCredits, creditMovementsStore, creditBalanceOf, quiEncaisse, type Invoice, type InvoiceLine, type InvoicePayment, type PaymentMethod, type CreditHolder, caisseParDefaut } from '../../../../shared/finance';
 import { holderOf, payerClientIdOf } from '../../../../shared/accounts';
@@ -86,7 +86,12 @@ import { noteLaPiecePartie } from '../../../../shared/une-piece-un-message';
 import { PanneauMndPay } from './MndPay';
 import { DepenseEnUnePhrase } from '../finances/DepenseEnUnePhrase';
 import LaJournee, { LesRestesDus } from './caisse/LaJournee';
-import { carteDe, laFenetreEncore, lisLAdresse, retourDe, retourDit, type CarteNeuveDite, type DecisionDeLAdresse } from './caisse/adresse-de-la-caisse-pur';
+import { carteDe, lisLAdresse, retourDe, retourDit, type CarteNeuveDite, type DecisionDeLAdresse } from './caisse/adresse-de-la-caisse-pur';
+/* Ce que savait la fenêtre « Encaisser le rituel », retirée (Portes, V7) : le rituel offert, le forfait qui a bougé, la collecte MTN à rapprocher. */
+import {
+  destinataireDuRecu, idDeLaCollecte, laCollecteSePose, leForfaitABouge, leForfaitEcrit, noteDeLaCollecte, payeuseDuRituel, tauxDuForfaitDit, MTN_COLLECTION, type CollecteDeLaVente,
+} from './caisse/ce-que-savait-la-fenetre-pur';
+import { useLaCollecteARapprocher } from './caisse/useLaCollecteARapprocher';
 /* Les entrées ouvrent la vente (Portes, V6, 15 décembre 2026) : la capture lue et les espèces d'un TPE de poche voyagent avec le rendez-vous. */
 import type { CaptureDeLaVente, EspecesDeLaVente } from './caisse/adresse-de-la-caisse-pur';
 import { marqueInscrite, useCapturesLues } from '../../../../shared/ia-capture';
@@ -123,7 +128,7 @@ import { PayerParKkiapayAuTrone, QrDuReglementEnLigne } from '../clients/Kkiapay
 import { signaleMtnFerme, signaleUnePanne, signaleUneReussite } from '../clients/sante-des-moyens';
 import { adresseDuLien, poseLeLienDeReglement } from '../../../../shared/regler-la-seance';
 import { CAISSE_EN_LIGNE as CAISSE_KKIAPAY, heureDeCotonou } from '../../../../shared/regler-la-seance-pur';
-import { CAISSE_MTN_COLLECTION } from '../../../../shared/collecte-mtn-pur';
+import { CAISSE_MTN_COLLECTION, caisseMtnNeuve } from '../../../../shared/collecte-mtn-pur';
 import { motDuLienRegler } from '../../../../shared/regler-par-fedapay-pur';
 import { cheminDeLaConversation } from '../../../../shared/conversations';
 import { appelDe } from '../../../../shared/civilite';
@@ -351,14 +356,17 @@ export default function Caisse() {
      revue, `aDejaSaPiece`), il en était écarté : son règlement s'inscrivait
      sur sa pièce, dans la fenêtre. La vente reprend désormais cette pièce
      (`repriseDeLaPiece`) et y inscrit le versement : jamais de pièce jumelle.
-     Une pièce réglée, ou un rituel lié à une pièce absente, reste dehors. */
+     Une pièce réglée, ou un rituel lié à une pièce absente, reste dehors.
+     SAUF LE RITUEL RÉGLÉ QUE L'ADRESSE OUVRE (V7, « Encaisser (pourboire) » du
+     Carnet) : il reste choisi, pour sa Gamme ou son pourboire seulement. */
   const rituelsDuJour = useMemo(
     () => carnet.filter((a) => {
       if (!a.clientId || a.clientId !== clientId || a.status === 'annulé') return false;
       const p = pieceDuRendezVous(a, invoices);
+      if (p && a.id === apptToSettle) return true;
       return p ? Math.round(invoiceResteXof(p)) > 0 : !a.invoiceId;
     }),
-    [carnet, clientId, invoices],
+    [carnet, clientId, invoices, apptToSettle],
   );
 
   /* Les clés que le rituel a posées au ticket — pour les retirer toutes si
@@ -378,9 +386,9 @@ export default function Caisse() {
     setAvisDeLaPieceNee(null);
     const a = carnet.find((x) => x.id === id);
     if (!a) return;
-    /* CE QUE LA VENTE NE SAIT PAS ENCORE FAIRE (V3) : un rituel offert, un
-       forfait qui a bougé ne s'encaissent pas au ticket ; leur fenêtre s'ouvre. */
-    if (laFenetreEncore(a, apptTotalXof(a, svcById))) { setApptToSettle(''); setFenetreEncore(a); return; }
+    /* UN RITUEL OFFERT, UN FORFAIT QUI A BOUGÉ s'encaissent ici depuis V7 (la
+       fenêtre « Encaisser le rituel » est retirée) : la pièce va à celle qui
+       offre ; le forfait se dit, et se reporte au même taux d'un toucher. */
     const poses: string[] = [];
     /* LE RITUEL FIGÉ (V3) : un rituel qui a déjà sa pièce, ou un Moment payé
        en plusieurs venues, n'entre pas au ticket en prestations : ses lignes
@@ -580,7 +588,11 @@ export default function Caisse() {
   /* Contre-relecture du 15 décembre 2026 : `refusDesEspeces` (constat 4, la
      déclaration dépasse le reste, rien n'est posé) ; `connus` et `methodeLue`
      (constat 11, reconnaître le versement de la capture après l'écriture). */
-  const [voyage, setVoyage] = useState<{ rdvId: string; capture?: CaptureDeLaVente; especes?: EspecesDeLaVente; partId?: string; refusDesEspeces?: string; connus?: string[]; methodeLue?: string; pose: boolean } | null>(null);
+  const [voyage, setVoyage] = useState<{
+    rdvId: string; capture?: CaptureDeLaVente; especes?: EspecesDeLaVente; partId?: string; refusDesEspeces?: string; connus?: string[]; methodeLue?: string; pose: boolean;
+    /* La collecte MTN à rapprocher (V7) : sa part posée (`mtn-<référence>`), ou le refus dit. */
+    collecte?: CollecteDeLaVente; partMtn?: string; ditDeLaCollecte?: string;
+  } | null>(null);
   /* LA PIÈCE REPRISE A CHANGÉ PENDANT LA VENTE (V3) : rien n'est écrit, on le dit. */
   const [avisDeLaReprise, setAvisDeLaReprise] = useState<string | null>(null);
   /* LA PIÈCE NÉE PENDANT LA VENTE (relecture du 3 décembre 2026) : les
@@ -973,10 +985,28 @@ export default function Caisse() {
     const p = pieceDuRendezVous(rituelChoisi, invoices);
     return p && p.id !== ticketId ? p : undefined;
   }, [rituelChoisi, invoices, ticketId]);
+  /* ══ LE RITUEL RÉGLÉ, POUR SA GAMME OU SON POURBOIRE — Portes, V7 ══
+     « Encaisser (pourboire) » du Carnet ouvrait la fenêtre ; la vente le fait
+     désormais, sur la MÊME pièce (la reprise de V3), le rituel figé à zéro :
+     rien de ce qu'il a reçu ne se remonte, aucun acompte ne se coche, seuls
+     la Gamme et le pourboire s'ajoutent. */
+  const pieceSoldee = !!pieceReprise && Math.round(invoiceResteXof(pieceReprise)) <= 0;
   /* La case ne se propose pas quand la pièce porte déjà l'acompte (« Terminer et régler » l'y a monté). */
-  const acompteAVerifier = !!rituelChoisi && !rituelChoisi.depositConfirmed && Math.round(rituelChoisi.depositXof ?? 0) > 0 && !acompteDejaSurLaPiece(pieceReprise);
-  const rituelLu: Appointment | undefined = rituelChoisi && acompteAVerifier && acompteVerifie
-    ? { ...rituelChoisi, depositConfirmed: true, depositConfirmedAt: dateVente } : rituelChoisi;
+  const acompteAVerifier = !!rituelChoisi && !pieceSoldee && !rituelChoisi.depositConfirmed && Math.round(rituelChoisi.depositXof ?? 0) > 0 && !acompteDejaSurLaPiece(pieceReprise);
+  /* ══ LE FORFAIT QUI A BOUGÉ — Portes, V7 (la bande de la fenêtre) ══
+     Les prestations ont changé depuis que le forfait a été consenti : la
+     vente le dit ; le total promis tient, ou « Reporter le même taux » le
+     recalcule sur le prix d'aujourd'hui. L'encaissement écrit le forfait sur
+     le rendez-vous, le prix plein d'aujourd'hui en base (`leForfaitEcrit`). */
+  const [forfaitReporte, setForfaitReporte] = useState(false);
+  useEffect(() => { setForfaitReporte(false); }, [apptToSettle]);
+  const forfaitBouge = rituelChoisi && !pieceSoldee ? leForfaitABouge(rituelChoisi, apptTotalXof(rituelChoisi, svcById)) : null;
+  const forfaitDuPassage = rituelChoisi?.forfait && forfaitBouge
+    ? leForfaitEcrit(rituelChoisi.forfait, { brutXof: forfaitBouge.brutXof, totalXof: forfaitReporte ? forfaitBouge.reporteXof : forfaitBouge.promisXof, aujourdhui: todayIso() })
+    : null;
+  const rituelAuForfait: Appointment | undefined = rituelChoisi && forfaitDuPassage ? { ...rituelChoisi, forfait: forfaitDuPassage } : rituelChoisi;
+  const rituelLu: Appointment | undefined = rituelAuForfait && acompteAVerifier && acompteVerifie
+    ? { ...rituelAuForfait, depositConfirmed: true, depositConfirmedAt: dateVente } : rituelAuForfait;
   /* Une ligne d'avant qui est de la Gamme : son produit, ou son nom (la vente d'avant écrivait les produits sans eux). */
   const nomsDeLaGamme = useMemo(() => new Set(products.map((p) => p.name)), [products]);
   const estDeLaGamme = (l: InvoiceLine): boolean => !!l.produitId || nomsDeLaGamme.has(l.label);
@@ -1000,7 +1030,8 @@ export default function Caisse() {
     /* L'argent déjà reçu : sur la pièce reprise, il y est, sauf ce qu'elle ne
        porte pas encore (l'acompte vérifié, le carnet d'avant elle :
        `lArgentAMonterSurLaPiece`) ; un Moment sans pièce le monte sur la neuve. */
-    const dejaRecu = pieceReprise ? lArgentAMonterSurLaPiece(a, pieceReprise, dateVente) : lArgentDejaRecu(a, dateVente);
+    /* Le rituel réglé (V7) : figé à zéro, rien ne remonte sur sa pièce soldée. */
+    const dejaRecu = pieceSoldee ? [] : pieceReprise ? lArgentAMonterSurLaPiece(a, pieceReprise, dateVente) : lArgentDejaRecu(a, dateVente);
     const sommeDejaRecu = dejaRecu.reduce((n, d) => n + d.amountXof, 0);
     const acompteXof = pieceReprise ? sommeDejaRecu : Math.min(net, sommeDejaRecu);
     const coquille = pieceReprise ?? ({
@@ -1023,7 +1054,7 @@ export default function Caisse() {
       versementsVus: pieceReprise ? invoiceReglements(pieceReprise) : [],
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [rituelLu, pieceReprise, clients, bands, sets, categories, svcById, currency, dateVente, ticketId, branch.id, nomsDeLaGamme]);
+  }, [rituelLu, pieceReprise, pieceSoldee, clients, bands, sets, categories, svcById, currency, dateVente, ticketId, branch.id, nomsDeLaGamme]);
   /* ══ LE RESTE D'UNE FACTURE SANS RENDEZ-VOUS — 10 décembre 2026 (Portes, V4) ══
      Écran E de la maquette RL9nsdpE… (P7, M09, M12). « Encaisser le reste »
      (Factures, les restes dus de la journée) et « Solder par l'avoir »
@@ -1071,7 +1102,8 @@ export default function Caisse() {
     /* Le rituel figé (V3) : ses remises sont sur sa pièce ; au ticket, la Gamme seule, et sa remise de ligne. */
     remisePct: rituelFige ? 0 : globalDisc,
     remiseXof: rituelFige ? 0 : globalDiscXof,
-    remiseDuRendezVousXof: rituelChoisi && !rituelFige ? Math.max(0, apptTotalXof(rituelChoisi, svcById) - apptNetXof(rituelChoisi, svcById)) : 0,
+    /* Le forfait qui a bougé, reporté au même taux (V7) : le net du rituel lu. */
+    remiseDuRendezVousXof: rituelChoisi && !rituelFige ? Math.max(0, apptTotalXof(rituelChoisi, svcById) - apptNetXof(rituelLu ?? rituelChoisi, svcById)) : 0,
     dejaRecuXof: rituelLu && !rituelFige ? Math.max(0, apptNetXof(rituelLu, svcById) - apptDueXof(rituelLu, svcById)) : 0,
     promoBrutXof: rituelFige ? 0 : promoBrutXof,
     nomDuCode: codePromo?.code ?? offreCodee?.code ?? '',
@@ -1114,8 +1146,8 @@ export default function Caisse() {
   /* Le reste d'une facture (V4) : ce que sa pièce doit, et rien d'autre.
      Un genre de V5 : ce qu'on tape, dans les bornes du genre. */
   const aPayerXof = genreV5 ? montantV5 : rituelFige ? rituelFige.resteXof + ticket.aPayerXof : resteDePiece ? resteDePiece.resteXof : ticket.aPayerXof;
-  /* Le ticket ne porte rien, mais le rituel figé (ou la facture, V4 ; ou le genre de V5) doit encore : la vente a de quoi encaisser. */
-  const ticketVide = lines.length === 0 && !(rituelFige && (rituelFige.resteXof > 0 || rituelFige.acompteXof > 0)) && !(resteDePiece && resteDePiece.resteXof > 0) && !(genreV5 && montantV5 > 0);
+  /* `ticketVide` se lit plus bas, après le pourboire : un rituel réglé ne
+     reçoit parfois qu'un pourboire (V7). */
   /* « Elle » se ferme sur le reste d'une facture (V4), une échéance, un avoir (V5) : la cliente est celle de la pièce, du contrat, du compte. Une carte garde l'acheteuse libre. */
   const elleFermee = !!resteDePiece || (!!genreV5 && genreV5.genre !== 'carte');
   /* Le ticket se verrouille sur une ligne : ni catalogue, ni remise, ni Gamme (V4, V5). */
@@ -1565,21 +1597,13 @@ export default function Caisse() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [lieu.key]);
   const [refusDeLAdresse, setRefusDeLAdresse] = useState<Extract<DecisionDeLAdresse, { geste: 'refus' }> | null>(null);
-  /* ══ LA FENÊTRE NE S'OUVRE PLUS DEPUIS LA CAISSE — 3 décembre 2026 (V3) ══
-     La vente reprend la pièce d'un rituel : le rituel réglé en partie, le
-     tiers d'un Moment, l'acompte s'encaissent ici. SAUF ce que la vente ne
-     sait pas encore faire (la revue des Portes, point 3, À REPRENDRE AVANT
-     V7) : un rituel offert, un forfait qui a bougé (`laFenetreEncore`), « La
-     Gamme réglée par » un autre moyen (le lien sous la Gamme). Pour eux, la
-     Caisse ouvre ENCORE la fenêtre « Encaisser le rituel », ici même ;
-     refermée, elle ramène au départ. Elle s'ouvre aussi encore depuis les
-     autres écrans, jusqu'à V6. */
-  const [fenetreEncore, setFenetreEncore] = useState<Appointment | null>(null);
-  /** Le rituel dont la fenêtre garde encore l'encaissement, ou rien. */
-  const laFenetrePour = (id: string): Appointment | null => {
-    const a = allAppts.find((x) => x.id === id);
-    return a && laFenetreEncore(a, apptTotalXof(a, svcById)) ? a : null;
-  };
+  /* ══ LA FENÊTRE EST RETIRÉE — 15 décembre 2026 (Portes, V7, D5) ══
+     De V3 à V6, la Caisse ouvrait encore la fenêtre « Encaisser le rituel »
+     pour un rituel offert, un forfait qui a bougé, « La Gamme réglée par » un
+     autre moyen. La vente les fait elle-même (`ce-que-savait-la-fenetre-pur`) :
+     au Trône, une seule fenêtre encaisse. Un rituel réglé s'y ouvre pour sa
+     Gamme ou son pourboire ; une collecte MTN à rapprocher y voyage avec son
+     rendez-vous (la direction seule). */
   const rdvDemande = adresse.get('rdv');
   const clienteDemandee = adresse.get('client');
   const pieceDemandee = adresse.get('facture');
@@ -1601,6 +1625,10 @@ export default function Caisse() {
   const [captures] = useCapturesLues();
   const lesEspeces = useLesEspeces(especesDemandees ? branch.id : '');
   const lesTpe = useLesTpe(especesDemandees ? branch.id : '');
+  /* LA COLLECTE MTN À RAPPROCHER (V7) : elle voyage avec son rendez-vous
+     (`&collecte=<référence>`), lue au serveur par la direction seule. */
+  const collecteDemandee = adresse.get('collecte');
+  const laCollecte = useLaCollecteARapprocher(collecteDemandee && estDirection ? collecteDemandee : '');
   /* Le retour est déjà tenu ici : l'adresse s'efface sans lui, pour qu'un
      « Revenir à la caisse » choisi ne le voie pas renaître. */
   const oublieLAdresse = () => setAdresse(new URLSearchParams(), { replace: true });
@@ -1608,7 +1636,7 @@ export default function Caisse() {
     /* Sans adresse : rien à faire (un refus déjà dit reste à l'écran jusqu'à
        ce qu'on le ferme). */
     if (!rdvDemande && !clienteDemandee && !pieceDemandee && !formuleDemandee && !carteDemandee && !avoirDemande) return;
-    const d = lisLAdresse({ rdv: rdvDemande, client: clienteDemandee, facture: pieceDemandee, moyen: moyenDemande, formule: formuleDemandee, carte: carteDemandee, avoir: avoirDemande, cagnotte: cagnotteDemandee, foyer: foyerDemande, capture: captureDemandee, especes: especesDemandees }, {
+    const d = lisLAdresse({ rdv: rdvDemande, client: clienteDemandee, facture: pieceDemandee, moyen: moyenDemande, formule: formuleDemandee, carte: carteDemandee, avoir: avoirDemande, cagnotte: cagnotteDemandee, foyer: foyerDemande, capture: captureDemandee, especes: especesDemandees, collecte: collecteDemandee }, {
       brancheId: branch.id,
       nomDeLaMaison: (b) => branches.find((x) => x.id === b)?.name,
       rdv: (id) => allAppts.find((a) => a.id === id),
@@ -1636,6 +1664,14 @@ export default function Caisse() {
           dejaPosee: invoices.some((i) => (i.payments ?? []).some((x) => x.id === partDesEspeces(e.id))),
         };
       },
+      /* V7 : la collecte MTN (`null` tant qu'elle se lit) ; une pièce du poste qui porte déjà son versement `mtn-<référence>`. */
+      collecte: (ref) => {
+        if (!laCollecte.lu) return null;
+        if (!laCollecte.ligne) return undefined;
+        const posee = invoices.find((i) => (i.payments ?? []).some((x) => x.id === idDeLaCollecte(ref)));
+        return { ...laCollecte.ligne, ...(posee ? { pieceDejaPosee: posee.id } : {}) };
+      },
+      estDirection,
     });
     if (d.geste === 'refus') {
       setRefusDeLAdresse(d);
@@ -1647,11 +1683,10 @@ export default function Caisse() {
     }
     setRefusDeLAdresse(null);
     oublieLAdresse();
-    /* Le rituel qui a déjà sa pièce (V3) : la vente la reprend (`pieceReprise`).
-       Ce qu'elle ne sait pas encore faire (offert, forfait qui a bougé) : la fenêtre. */
-    const fenetre = d.geste === 'vente-du-rdv' ? laFenetrePour(d.rdvId) : null;
-    if (fenetre) { quitteLaVente(); setVue('jour'); setFenetreEncore(fenetre); }
-    else if (d.geste === 'vente-du-rdv') ouvreLeRendezVous(d.rdvId, d.clientId);
+    /* Le rituel qui a déjà sa pièce (V3) : la vente la reprend (`pieceReprise`) ;
+       réglé (V7), pour sa Gamme ou son pourboire seulement. Plus aucun rituel ne
+       quitte la vente pour la fenêtre (retirée, V7). */
+    if (d.geste === 'vente-du-rdv') ouvreLeRendezVous(d.rdvId, d.clientId);
     else if (d.geste === 'vente-pour') { quitteLaVente(); changeDeCliente(d.clientId); setVue('vente'); }
     /* Le reste d'une facture sans rendez-vous (V4) : la vente verrouillée sur sa pièce. */
     else if (d.geste === 'reste-de-la-piece') ouvreLeReste(d.pieceId, d.clientId, d.tuile === 'avoir');
@@ -1659,14 +1694,13 @@ export default function Caisse() {
     else if (d.geste === 'echeance') ouvreLEcheance(d.subId, d.clientId);
     else if (d.geste === 'carte') ouvreLaCarte(d.carteId, d.clientId, d.carteId ? null : carteDe(lieu.state));
     else if (d.geste === 'verser-avoir') ouvreLAvoir(d.clientId, d.cagnotteId, d.foyerId);
-    /* CE QUI VOYAGE AVEC LE RENDEZ-VOUS (V6) : posé une fois la vente ouverte
-       (ou passé à la fenêtre, pour ce que la vente ne sait pas faire). */
+    /* CE QUI VOYAGE AVEC LE RENDEZ-VOUS (V6 ; la collecte MTN, V7) : posé une fois la vente ouverte. */
     if (d.geste === 'vente-du-rdv') setRdvNomme(d.rdvId);
-    if (d.geste === 'vente-du-rdv' && (d.capture || d.especes)) {
-      setVoyage({ rdvId: d.rdvId, ...(d.capture ? { capture: d.capture } : {}), ...(d.especes ? { especes: d.especes } : {}), pose: false });
+    if (d.geste === 'vente-du-rdv' && (d.capture || d.especes || d.collecte)) {
+      setVoyage({ rdvId: d.rdvId, ...(d.capture ? { capture: d.capture } : {}), ...(d.especes ? { especes: d.especes } : {}), ...(d.collecte ? { collecte: d.collecte } : {}), pose: false });
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [rdvDemande, clienteDemandee, pieceDemandee, moyenDemande, formuleDemandee, carteDemandee, avoirDemande, cagnotteDemandee, foyerDemande, captureDemandee, especesDemandees, captures, lesEspeces.lu, lesEspeces.lignes, lesTpe.lu, lesTpe.lignes, allAppts, clients, invoices, subs, cartes, cagnottes, branch.id]);
+  }, [rdvDemande, clienteDemandee, pieceDemandee, moyenDemande, formuleDemandee, carteDemandee, avoirDemande, cagnotteDemandee, foyerDemande, captureDemandee, especesDemandees, collecteDemandee, captures, lesEspeces.lu, lesEspeces.lignes, lesTpe.lu, lesTpe.lignes, laCollecte.lu, laCollecte.ligne, estDirection, allAppts, clients, invoices, subs, cartes, cagnottes, branch.id]);
   /** UNE LIGNE DE LA JOURNÉE OU DES RESTES passe par la même règle que
       l'adresse : la vente du rituel, ou la fenêtre de sa pièce. */
   const encaisseLeRdv = (rdvId: string) => setAdresse(new URLSearchParams({ rdv: rdvId }), { replace: true });
@@ -1709,8 +1743,14 @@ export default function Caisse() {
   const posAvoir = estUnGenreDeV5(genre) ? 0 : avoirDeLaVente.prisXof;
   /* Le net a baissé après des parts posées : elles le dépassent, on n'encaisse pas. */
   const partsDebordent = avoirDeLaVente.debordeXof > 0;
-  const posPayerId = posClient ? payerClientIdOf(posClient, families) : '';
-  const posPayer = branchClients.find((c) => c.id === posPayerId);
+  /* Le payeur du compte (le parent payeur d'un foyer) : c'est lui que l'avoir nomme. */
+  const payeurDuCompteId = posClient ? payerClientIdOf(posClient, families) : '';
+  const payeurDuCompte = branchClients.find((c) => c.id === payeurDuCompteId);
+  /* QUI PAIE LA PIÈCE (V7) : un rituel OFFERT se facture à celle qui l'offre
+     (`offertPar`, la règle de la fenêtre), la soignée en mention ; sinon le
+     payeur du compte. Le reçu, le lien Régler et le plafond de crédit vont à elle. */
+  const posPayerId = rituelChoisi?.offertPar ? payeuseDuRituel({ offertPar: rituelChoisi.offertPar, payeurDuCompte: payeurDuCompteId, cliente: posClient?.id }) : payeurDuCompteId;
+  const posPayer = branchClients.find((c) => c.id === posPayerId) ?? (rituelChoisi?.offertPar ? clients.find((c) => c.id === posPayerId) : undefined);
   const posCashDue = Math.max(0, aPayerXof - posAvoir);
   /* Le montant en devise se DÉDUIT du COMPTANT dû (net − avoir) : c'est le XOF
      qui fait foi, jamais l'inverse — et la part réglée par avoir ne traverse
@@ -1724,6 +1764,11 @@ export default function Caisse() {
     : resteDePiece && Math.round(resteDePiece.piece.tipXof ?? 0) > 0 ? { montantXof: Math.round(resteDePiece.piece.tipXof ?? 0), date: resteDePiece.piece.date } : null;
   /* Un genre de V5 (échéance, carte, avoir) ne porte pas de pourboire : il se partage sur un rituel ou une pièce. */
   const pourboire = pourboireDeja || !pourboireOffert(genre) ? 0 : Math.max(0, Math.round(Number(pourboireStr) || 0));
+  /* Le ticket ne porte rien, mais le rituel figé (ou la facture, V4 ; ou le
+     genre de V5) doit encore : la vente a de quoi encaisser. LE RITUEL RÉGLÉ
+     (V7) : un pourboire seul suffit, sur sa pièce, comme dans la fenêtre. */
+  const ticketVide = lines.length === 0 && !(rituelFige && (rituelFige.resteXof > 0 || rituelFige.acompteXof > 0)) && !(resteDePiece && resteDePiece.resteXof > 0) && !(genreV5 && montantV5 > 0)
+    && !(rituelFige?.piece && pieceSoldee && pourboire > 0);
   /* LA MONNAIE (arbitrage 3) : pour les espèces, ce qu'elle donne contre le
      reste et le pourboire. Elle s'affiche au comptoir, la pièce n'en garde rien. */
   const donne = Math.max(0, Math.round(Number(donneStr) || 0));
@@ -2070,6 +2115,23 @@ export default function Caisse() {
     setParts((prev) => (prev.some((x) => x.id === id) ? prev : [...prev, { id, methode, montantXof: montant, ...(p.caisse ? { caisse: p.caisse } : {}), note: e.note }]));
     return { partId: id };
   };
+  /* ══ LA COLLECTE MTN À RAPPROCHER — Portes, V7 (critique 5.2 de V6) ══
+     L'argent est sur le compte MTN ; aucun tiroir ne le porte. La direction le
+     pose ici : un moyen fixe, « MTN Collection, déjà reçu », la caisse « MTN
+     Collection » (née si elle manque, comme le serveur la fait naître), au
+     plus ce que la vente doit encore, sans frais (les 1,6 % de la cliente ne
+     vont pas sur la pièce), sous l'identifiant que le serveur lui aurait
+     donné (`mtn-<référence>`) : jamais deux fois. Le merci qu'elle avait
+     choisi devient le pourboire, si le rituel n'en a pas. */
+  const poseLaCollecte = (c: CollecteDeLaVente): { partId: string; dit: string } | { refus: string } => {
+    const juge = laCollecteSePose(c, resteApresParts, (n) => fmtMoney(n, currency));
+    if ('refus' in juge) return { refus: juge.refus };
+    if (!branchCashboxes.some((b) => b.name === MTN_COLLECTION)) cashboxesStore.set((prev) => poseLaCaisse(prev, caisseMtnNeuve(branch.id)));
+    const id = idDeLaCollecte(c.reference);
+    setParts((prev) => (prev.some((x) => x.id === id) ? prev : [...prev, { id, methode: MTN_COLLECTION, montantXof: juge.pose, caisse: MTN_COLLECTION, note: noteDeLaCollecte(c.reference) }]));
+    if (c.pourboireXof > 0 && !pourboireDeja) setPourboireStr(String(c.pourboireXof));
+    return { partId: id, dit: juge.dit };
+  };
   useEffect(() => {
     const v = voyage;
     if (!v || v.pose || vue !== 'vente' || !apptToSettle || apptToSettle !== v.rdvId) return;
@@ -2081,7 +2143,12 @@ export default function Caisse() {
       ? { connus: (pieceAvant?.payments ?? []).map((x) => x.id), methodeLue: v.capture.moyen === 'mtn' ? moyenDeLOption('momopay', { methods, compte: 'maison' }).methode : methodeDuMoyenLu(v.capture.moyen as MoyenLu, methods) }
       : {};
     const especes = v.especes ? poseLesEspecesDuTpe(v.especes) : undefined;
-    setVoyage({ ...v, pose: true, ...capture, ...(especes && 'partId' in especes ? { partId: especes.partId } : {}), ...(especes && 'refus' in especes ? { refusDesEspeces: especes.refus } : {}) });
+    /* La collecte MTN à rapprocher (V7), la direction seule. */
+    const collecte = v.collecte && estDirection ? poseLaCollecte(v.collecte) : undefined;
+    setVoyage({
+      ...v, pose: true, ...capture, ...(especes && 'partId' in especes ? { partId: especes.partId } : {}), ...(especes && 'refus' in especes ? { refusDesEspeces: especes.refus } : {}),
+      ...(collecte && 'partId' in collecte ? { partMtn: collecte.partId, ditDeLaCollecte: collecte.dit } : {}), ...(collecte && 'refus' in collecte ? { ditDeLaCollecte: collecte.refus } : {}),
+    });
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [voyage, vue, apptToSettle]);
   /** LE GESTE APRÈS L'ÉCRITURE : la capture inscrite, les espèces reçues. */
@@ -2922,6 +2989,8 @@ export default function Caisse() {
         if (a.id !== rituelChoisi.id) return a;
         return {
           ...a,
+          /* LE FORFAIT QUI A BOUGÉ (V7) s'écrit sur le rendez-vous, comme la fenêtre : son total, le prix d'aujourd'hui en base. */
+          ...(forfaitDuPassage ? { forfait: forfaitDuPassage } : {}),
           invoiceId: inv.id,
           paidXof: (a.paidXof ?? 0) + recuDuRituel,
           ...(recuDuRituel > 0 ? { payments: [...(a.payments ?? []), ...carnetR.lignes] } : {}),
@@ -2961,15 +3030,19 @@ export default function Caisse() {
       setWaHint(null);
       setRecuHint(null);
       const recuPermisR = recuAEnvoyer({ jourDuPaiement: dateVente, jourDuRituel: rituelChoisi.date, aujourdhui: todayIso() });
+      /* LE REÇU VA À LA PAYEUSE (la règle de V4 ; V7 : celle qui offre le
+         rituel, le parent payeur) : le papier porte son nom et part sur SON
+         téléphone ; sans numéro sur sa fiche, la soignée. */
+      const destR = destinataireDuRecu(inv.clientId && inv.clientId !== client?.id ? (branchClients.find((c) => c.id === inv.clientId) ?? clients.find((c) => c.id === inv.clientId)) : undefined, client);
       /* La vraie raison (relecture du 3 décembre 2026) : le reste d'un rituel
          passé, payé aujourd'hui, ne prévient pas la cliente (règle du 18 octobre). */
-      if (envoyerRecu && client?.phone && !recuPermisR) setRecuHint(raisonSansRecu({ jourDuPaiement: dateVente, jourDuRituel: rituelChoisi.date, aujourdhui: todayIso() }, fmtDateFr));
-      if (envoyerRecu && client?.phone && client.sansPapiersWa !== true && recuPermisR && argentEntreR.length > 0) {
+      if (envoyerRecu && destR?.phone && !recuPermisR) setRecuHint(raisonSansRecu({ jourDuPaiement: dateVente, jourDuRituel: rituelChoisi.date, aujourdhui: todayIso() }, fmtDateFr));
+      if (envoyerRecu && destR?.phone && destR.sansPapiersWa !== true && recuPermisR && argentEntreR.length > 0) {
         const receiptR: InvoicePdfData = {
           kind: 'facture', number: inv.number, houseName: branch.name,
           houseSub: branch.city ? `${branch.city} · l'art de la couronne` : undefined,
           date: fmtDateFr(inv.date), legal: maisonRaisonDuPdfAu(inv.date),
-          clientName: client.name, clientPhone: client.phone,
+          clientName: destR.name, clientPhone: destR.phone,
           lines: inv.lines.map((l) => ({
             label: libelleDit(l.label, services), qty: l.qty, unit: fmtMoney(l.unitXof, currency), total: fmtMoney(Math.round(ligneNetXof(l)), currency),
           })),
@@ -2983,7 +3056,7 @@ export default function Caisse() {
           status: inv.status === 'payée' ? 'payée' : 'envoyée',
         };
         void envoieLeRecu({
-          client: { ...client, branchId: client.branchId }, pdf: receiptR, montant: fmtMoney(argentEntreR.reduce((n, v) => n + v.amountXof, 0), currency), jourIso: dateVente,
+          client: { ...destR, branchId: destR.branchId }, pdf: receiptR, montant: fmtMoney(argentEntreR.reduce((n, v) => n + v.amountXof, 0), currency), jourIso: dateVente,
           parQui: session?.user?.email ?? undefined,
           cleUnique: cleDuRecu({ pieceId: inv.id, reprise: !!pieceRelue, versementId: argentEntreR[0]?.id }),
         }).then((r) => {
@@ -3223,11 +3296,16 @@ export default function Caisse() {
            remise du comptoir se mesure. */
         /* L'acompte imputé au ticket compte des deux côtés : dans ce que le
            ticket vaut, et dans ce que le rendez-vous devait avant lui. */
+        /* LE FORFAIT QUI A BOUGÉ (V7) : le rendez-vous le porte avant que la
+           remise du comptoir ne se mesure (le total promis, ou reporté, est ce
+           qu'il devait) ; il s'écrit sur lui, comme la fenêtre l'écrivait. */
+        const aAuForfait = forfaitDuPassage ? { ...a, forfait: forfaitDuPassage } : a;
         const remise = remiseDuComptoirAuRendezVous({
-          brutDuRituelXof: brutDuRituel, encaisseXof: partNette, resteAvantXof: apptDueXof({ ...a, ...fige, ...acompteReconnu }, svcById) + acompteImpute,
+          brutDuRituelXof: brutDuRituel, encaisseXof: partNette, resteAvantXof: apptDueXof({ ...aAuForfait, ...fige, ...acompteReconnu }, svcById) + acompteImpute,
         });
         return {
           ...a,
+          ...(forfaitDuPassage ? { forfait: forfaitDuPassage } : {}),
           ...acompteReconnu,
           invoiceId: inv.id,
           /* La remise du comptoir s'écrit AVEC son marqueur (10 octobre 2026,
@@ -3318,6 +3396,10 @@ export default function Caisse() {
        Plusieurs moyens se disent tous, chacun avec sa somme. */
     const argentEntre = versements.filter((v) => v.method !== 'Acompte' && v.method !== 'Avoir');
     const argentDuJour = argentEntre.filter((v) => !estVersementDeFraisDeCarte(v));
+    /* LE REÇU VA À LA PAYEUSE (la règle de V4 ; V7 : celle qui offre le
+       rituel, le parent payeur) : le papier porte son nom et part sur SON
+       téléphone ; sans numéro sur sa fiche, la cliente de la vente. */
+    const destinataire = destinataireDuRecu(inv.clientId && inv.clientId !== client?.id ? (branchClients.find((c) => c.id === inv.clientId) ?? clients.find((c) => c.id === inv.clientId)) : undefined, client);
     const moyensDits = argentDuJour.length > 1
       ? argentDuJour.map((v) => `${v.method} ${fmtMoney(v.amountXof, currency)}`).join(' · ')
       : inv.payment;
@@ -3330,8 +3412,8 @@ export default function Caisse() {
         /* Le registre au pied du reçu-facture (10 octobre 2026), pour une
            pièce datée de la bascule ou après, comme dans Factures. */
         legal: maisonRaisonDuPdfAu(inv.date),
-        clientName: client?.name ?? 'Cliente de passage',
-        clientPhone: client?.phone,
+        clientName: destinataire?.name ?? 'Cliente de passage',
+        clientPhone: destinataire?.phone,
         lines: inv.lines.map((l) => ({
           /* Comme la facture envoyée depuis Factures : le nom et ses mots en clair. */
           label: libelleDit(l.label, services),
@@ -3365,17 +3447,17 @@ export default function Caisse() {
        d'un jour passé, ou le règlement d'un rituel passé, ne prévient pas la
        cliente. */
     const recuPermis = recuAEnvoyer({ jourDuPaiement: dateVente, jourDuRituel: rituelChoisi?.date, aujourdhui: todayIso() });
-    if (envoyerRecu && client?.phone && !recuPermis) {
+    if (envoyerRecu && destinataire?.phone && !recuPermis) {
       setRecuHint(raisonSansRecu({ jourDuPaiement: dateVente, jourDuRituel: rituelChoisi?.date, aujourdhui: todayIso() }, fmtDateFr));
     }
-    if (envoyerRecu && client?.phone && client.sansPapiersWa !== true && recuPermis) {
+    if (envoyerRecu && destinataire?.phone && destinataire.sansPapiersWa !== true && recuPermis) {
       const montantDit = fmtMoney(argentEntre.reduce((n, v) => n + v.amountXof, 0) || invoiceTotal(inv), currency);
       /* UNE PIÈCE, UN SEUL WHATSAPP (1er novembre 2026) : la clé de la pièce au
          serveur, et la marque sur la pièce dès que le reçu a répondu, pour
          qu'aucun autre geste ne renvoie ce papier (une-piece-un-message-pur.ts).
          Pas de marque sur un « deja » sans waId : l'autre poste attend Meta. */
       void envoieLeRecu({
-        client: { ...client, branchId: client.branchId }, pdf: receipt, montant: montantDit, jourIso: dateVente,
+        client: { ...destinataire, branchId: destinataire.branchId }, pdf: receipt, montant: montantDit, jourIso: dateVente,
         parQui: session?.user?.email ?? undefined, cleUnique: CLE_DE_LA_PIECE(inv.id),
       }).then((r) => {
         if (r.ok && !r.enAttente && !enRouteAilleurs(r)) noteLaPiecePartie(inv.id, { partieLe: r.quand ?? new Date().toISOString(), modele: MODELE_RECU, ...(r.deja ? { dAilleurs: true as const } : { parQui: session?.user?.email ?? undefined }) });
@@ -3651,19 +3733,53 @@ export default function Caisse() {
                         /* Un rituel qui a déjà sa pièce dit ce qui y reste (V3). */
                         const p = pieceDuRendezVous(a, invoices);
                         return (
-                          <option key={a.id} value={a.id}>{frShortAn(a.date)} · {apptLabelDit(a, svcById)}{p ? ` · reste ${fmtMoney(Math.round(invoiceResteXof(p)), currency)} sur sa pièce` : ''}</option>
+                          <option key={a.id} value={a.id}>{frShortAn(a.date)} · {apptLabelDit(a, svcById)}{p ? (Math.round(invoiceResteXof(p)) > 0 ? ` · reste ${fmtMoney(Math.round(invoiceResteXof(p)), currency)} sur sa pièce` : ' · réglé, la Gamme ou le pourboire seulement') : ''}</option>
                         );
                       })}
                     </select>
                     <div style={{ fontFamily: 'var(--font-sans)', fontSize: 11, color: 'var(--ink-soft)', marginTop: 5, lineHeight: 1.5 }}>
                       {rituelFige?.piece
-                        ? 'Il a déjà sa pièce : ce versement s’y inscrit, rien ne se recopie.'
+                        ? (pieceSoldee ? 'Il est réglé : sa Gamme et son pourboire s’ajoutent à sa pièce.' : 'Il a déjà sa pièce : ce versement s’y inscrit, rien ne se recopie.')
                         : rituelFige?.moment
                           ? 'Un Moment : seule la part de cette venue s’encaisse, en une ligne.'
                           : <>Ses prestations rejoignent le ticket, à leur prix de ce jour-là. Sans cela, le
                       rituel serait compté une deuxième fois le jour où il passe « honoré ».</>}
                     </div>
                   </div>
+                </div>
+              )}
+              {/* ══ CE QUE SAVAIT LA FENÊTRE (Portes, V7) : le rituel OFFERT et le
+                  FORFAIT QUI A BOUGÉ s'encaissent ici, sans elle. */}
+              {rituelChoisi && !resteDePiece && !genreV5 && (!!rituelChoisi.offertPar || !!forfaitBouge) && (
+                <div className="trv-reprise" data-caisse="ce-que-savait-la-fenetre" style={{ marginTop: 12 }}>
+                  {rituelChoisi.offertPar && (
+                    <p className="trv-stk-sous" data-caisse="rituel-offert" data-payeuse={rituelChoisi.offertPar} style={{ margin: 0 }}>
+                      Offert par {branchClients.find((c) => c.id === rituelChoisi.offertPar)?.name ?? clients.find((c) => c.id === rituelChoisi.offertPar)?.name ?? 'une autre cliente'} :
+                      la facture est à son nom, {posClient?.name ?? 'la cliente soignée'} en mention ; le reçu part chez elle.
+                    </p>
+                  )}
+                  {forfaitBouge && (
+                    <div data-caisse="forfait-bouge" data-forfait={forfaitReporte ? 'reporte' : 'promis'}
+                      style={{ fontSize: 11.5, color: 'var(--ink)', background: 'var(--copper-50)', border: '1px solid var(--copper-300)', borderRadius: 3, padding: '9px 11px', lineHeight: 1.5 }}>
+                      Les prestations ont changé depuis ce forfait : il portait sur <b>{fmtMoney(forfaitBouge.baseXof, currency)}</b>, le rituel en vaut{' '}
+                      <b>{fmtMoney(forfaitBouge.brutXof, currency)}</b> aujourd’hui.{' '}
+                      {forfaitReporte
+                        ? <>Le même taux reporté : <b>{fmtMoney(forfaitBouge.reporteXof, currency)}</b>.</>
+                        : <>Le total promis tient : <b>{fmtMoney(forfaitBouge.promisXof, currency)}</b>.</>}
+                      <div style={{ marginTop: 8 }}>
+                        {forfaitReporte ? (
+                          <button type="button" className="trv-ach-lien" data-caisse="garder-le-total" disabled={occupe} onClick={() => setForfaitReporte(false)}>
+                            Garder le total promis · {fmtMoney(forfaitBouge.promisXof, currency)}
+                          </button>
+                        ) : (
+                          <button type="button" className="trv-ach-lien" data-caisse="reporter-le-taux" disabled={occupe} onClick={() => setForfaitReporte(true)}>
+                            Reporter le même taux (−{tauxDuForfaitDit(forfaitBouge.tauxPct)} %) · {fmtMoney(forfaitBouge.reporteXof, currency)}
+                          </button>
+                        )}
+                      </div>
+                      <span style={{ display: 'block', marginTop: 6, color: 'var(--ink-soft)' }}>À l’encaissement, le forfait s’écrit sur le rendez-vous, au prix d’aujourd’hui.</span>
+                    </div>
+                  )}
                 </div>
               )}
               </fieldset>
@@ -3813,6 +3929,12 @@ export default function Caisse() {
                         ? `Le Moment : ${fmtMoney(rituelFige.moment.total, currency)}. Cette venue en règle ${ditLaPart(rituelFige.moment.tiers.length)}, sans remise : ce n’est pas un prix consenti.`
                         : ''}
                   </span>
+                  {/* LE RITUEL RÉGLÉ (V7) : la Gamme ou le pourboire seulement, sur sa pièce. */}
+                  {pieceSoldee && rituelFige.piece && (
+                    <span className="trv-stk-sous" data-caisse="rituel-regle">
+                      Ce rituel est réglé : seuls sa Gamme et son pourboire s’ajoutent à sa pièce {rituelFige.piece.number}. Rien de ce qu’il a reçu ne se recompte.
+                    </span>
+                  )}
                   {/* LE LIEN RÉGLER DÉJÀ PARTI (V2, écran G) : la vente reste à régler, elle se ferme seule quand l'argent arrive. */}
                   {rituelFige.piece && ditLeLienRegler(rituelChoisi.lienDeReglement, (iso) => heureDeCotonou(new Date(iso))) && (
                     <span className="trv-stk-sous" data-caisse="lien-envoye" data-lien={rituelChoisi.lienDeReglement?.envoyeLe ? 'envoye' : 'prepare'}>
@@ -4282,15 +4404,14 @@ export default function Caisse() {
               etat={nbGamme ? `${nbGamme} produit${nbGamme > 1 ? 's' : ''} · ${fmtMoney(totalGammeXof, currency)}` : 'facultatif'} fait={nbGamme > 0} ouvert onBascule={() => undefined}>
               <AuBonMoment propositions={auBonMoment} panier={panierGamme} auPanier={auPanierGamme} currency={currency} />
               <AvantDePartir branchId={branch.id} produits={products} panier={panierGamme} auPanier={auPanierGamme} currency={currency} />
-              {/* « LA GAMME RÉGLÉE PAR » UN AUTRE MOYEN, avec sa caisse : la vente
-                  ne le sait pas encore (V3, à reprendre avant V7) ; la fenêtre du
-                  rituel, ici même. */}
-              {rituelChoisi && nbGamme > 0 && (
+              {/* « LA GAMME RÉGLÉE PAR » UN AUTRE MOYEN, avec sa caisse (V7 : la
+                  fenêtre du rituel est retirée) : la vente le fait par ses parts
+                  (V1), chacune à sa caisse et avec sa trace ; le stock sort sous
+                  la pièce. La phrase dit le geste. */}
+              {rituelChoisi && nbGamme > 0 && !ticketVerrouille && (
                 <p className="trv-stk-sous" data-caisse="gamme-reglee-par" style={{ margin: 0 }}>
-                  La Gamme réglée par un autre moyen que le rituel, avec sa propre caisse :{' '}
-                  <button type="button" className="trv-ach-lien" disabled={occupe} onClick={() => { const a = rituelChoisi; quitteLaVente(); setFenetreEncore(a); }}>
-                    ouvrir la fenêtre du rituel
-                  </button>
+                  La Gamme réglée par un autre moyen que le rituel : au paiement, posez d’abord la part du rituel
+                  (« En plusieurs fois », par son moyen), puis réglez les {fmtMoney(totalGammeXof, currency)} de la Gamme par le moyen voulu. Chaque part entre dans sa caisse, avec sa trace.
                 </p>
               )}
               {produitsDeLaGamme.length === 0 ? (
@@ -4350,8 +4471,9 @@ export default function Caisse() {
                 <span className="trv-stk-sous" data-caisse="pourboire-deja">
                   Pourboire déjà reçu sur {resteDePiece ? 'cette facture' : 'ce rituel'} : {fmtMoney(pourboireDeja.montantXof, currency)}{pourboireDeja.date ? `, le ${frShortAn(pourboireDeja.date)}` : ''}. {resteDePiece ? 'Une facture' : 'Un rituel'} ne reçoit qu’un pourboire.
                 </span>
-              ) : !ticketVide ? (
-                <div style={{ display: 'flex', alignItems: 'center', gap: 8, padding: '2px 0 4px', flexWrap: 'wrap' }}>
+              ) : !ticketVide || (pieceSoldee && !!rituelFige?.piece) ? (
+                /* Le rituel réglé (V7) : son pourboire se pose même sans Gamme. */
+                <div style={{ display: 'flex', alignItems: 'center', gap: 8, padding: '2px 0 4px', flexWrap: 'wrap' }} data-caisse="pourboire-libre">
                   {/* Les montants du merci de la page « Régler » (sa liste du 25 octobre 2026). */}
                   {[500, 1000, 2000, 5000, 10000].map((v) => (
                     <button key={v} type="button" className={`trv-pill ${pourboire === v ? 'is-active' : ''}`} aria-pressed={pourboire === v}
@@ -4399,6 +4521,11 @@ export default function Caisse() {
                   La capture lue est posée : {fmtMoney(voyage.capture.montantXof, currency)}{voyage.capture.reference ? `, réf. ${voyage.capture.reference}` : ''}. Vérifiez, puis encaissez : elle se marquera « inscrite ».
                 </p>
               )}
+              {voyage?.pose && voyage.collecte && (
+                <p className="trv-stk-sous" data-caisse="collecte-rapprochee" data-part={voyage.partMtn ? 'posee' : 'refusee'} style={{ margin: 0 }}>
+                  {voyage.ditDeLaCollecte} {voyage.partMtn ? `Référence MTN ${voyage.collecte.reference.slice(0, 8)}… : encaissez, et la collecte se lira rapprochée.` : ''}
+                </p>
+              )}
               {voyage?.pose && voyage.especes && (
                 <p className="trv-stk-sous" data-caisse="especes-remises" style={{ margin: 0 }}>
                   {voyage.partId
@@ -4438,7 +4565,7 @@ export default function Caisse() {
                 offrir={peutOffrirIci && fraisDuPaiement && (fraisDuPaiement.fraisXof > 0) ? { offerts: sansFraisTerminal, onChange: setSansFraisTerminal } : null}
                 avoir={!estUnGenreDeV5(genre) && posAvoirBal > 0 && aPayerXof > 0 ? {
                   ouvert: avoirOuvert || posAvoir > 0, montantStr: avoirStr, maxXof: avoirMaxXof, onMontant: setAvoirStr, prisXof: posAvoir, resteXof: resteApresParts,
-                  ...(posPayerId && posPayerId !== clientId ? { compte: posPayer?.name ?? 'famille' } : {}),
+                  ...(payeurDuCompteId && payeurDuCompteId !== clientId ? { compte: payeurDuCompte?.name ?? 'famille' } : {}),
                   /* LA CARTE CADEAU (2 octobre 2026) se rattache sous la tuile Avoir (M12). */
                   ...(posClient ? { carte: <RattacherUneCarte porteur={posAccount} clientId={posClient.id} nom={posClient.name.split(' ')[0]} compact /> } : {}),
                 } : null}
@@ -4447,7 +4574,7 @@ export default function Caisse() {
                   ...(partEspecesPossible ? { partEspeces: ajouteLaPartEnEspeces } : {}),
                 } : null}
                 parts={[
-                  ...(posAvoir > 0 ? [{ id: 'avoir', dit: `Avoir${posPayerId && posPayerId !== clientId ? ` · compte ${posPayer?.name ?? 'famille'}` : ''}`, montantXof: posAvoir, onRetirer: () => { setAvoirStr('0'); setAvoirOuvert(false); } }] : []),
+                  ...(posAvoir > 0 ? [{ id: 'avoir', dit: `Avoir${payeurDuCompteId && payeurDuCompteId !== clientId ? ` · compte ${payeurDuCompte?.name ?? 'famille'}` : ''}`, montantXof: posAvoir, onRetirer: () => { setAvoirStr('0'); setAvoirOuvert(false); } }] : []),
                   ...parts.map((x) => ({ id: x.id, dit: `${x.methode}${x.caisse ? ` · ${x.caisse}` : ''}`, montantXof: x.montantXof, onRetirer: () => retireLaPart(x.id) })),
                 ]}
                 plusieursFois={partsOffertes(genre) && !ticketVide && resteApresParts > 0 && !!pay && pay !== MND && !fxOnEff
@@ -4668,10 +4795,12 @@ export default function Caisse() {
               </LePaiement>
 
               {/* Une carte ou un avoir n'ont pas de pièce, donc pas de reçu à envoyer (constat 5). */}
-              {posClient?.phone && !ticketVide && recuOffert(genre) && (
+              {(posClient?.phone || (posPayer && posPayer.id !== posClient?.id && posPayer.phone)) && !ticketVide && recuOffert(genre) && (
                 <label style={{ display: 'flex', gap: 8, alignItems: 'center', marginTop: 10, fontFamily: 'var(--font-sans)', fontSize: 12, color: 'var(--ink-soft)' }}>
                   <input type="checkbox" checked={envoyerRecu && !sansPapierPos} disabled={sansPapierPos} onChange={(e) => setEnvoyerRecu(e.target.checked)} />
-                  {sansPapierPos ? 'Pas de reçu par WhatsApp : sa fiche le demande' : 'Envoyer le reçu sur son WhatsApp'}
+                  {sansPapierPos ? 'Pas de reçu par WhatsApp : sa fiche le demande'
+                    /* Le reçu va à la payeuse (V4, V7 : celle qui offre, le parent payeur). */
+                    : posPayer && posPayer.id !== posClient?.id && posPayer.phone ? `Envoyer le reçu sur le WhatsApp de ${posPayer.name.split(' ')[0]}, qui paie` : 'Envoyer le reçu sur son WhatsApp'}
                 </label>
               )}
               {recuHint && <div className="trv-pdf-hint" style={{ marginTop: 10 }}>{recuHint}</div>}
@@ -4871,22 +5000,9 @@ export default function Caisse() {
           depuis le 2 novembre 2026, posé sur la place touchée quand le rituel
           demande sa fiche (formule, remise famille, prix à convenir…). */}
       {rdvPour && <RdvModal title="Son prochain rendez-vous" initial={rdvPour} onClose={() => setRdvPour(null)} />}
-      {/* CE QUE LA VENTE NE SAIT PAS ENCORE FAIRE (V3, à reprendre avant V7) :
-          un rituel offert, un forfait qui a bougé, « La Gamme réglée par » un
-          autre moyen. Leur fenêtre, ici même ; refermée, elle ramène au départ. */}
-      {fenetreEncore && (
-        <PayAppointmentModal
-          appt={fenetreEncore}
-          /* LA CAPTURE ET LES ESPÈCES D'UN TPE (V6) suivent le rendez-vous jusque
-             dans la fenêtre, comme elles y arrivaient avant ; marquées après l'écriture. */
-          {...(voyage && voyage.rdvId === fenetreEncore.id ? {
-            ...(voyage.capture ? { initial: { montantXof: voyage.capture.montantXof, moyen: voyage.capture.moyen as MoyenLu, jourDuPaiement: voyage.capture.jour, reference: voyage.capture.reference } } : {}),
-            ...(voyage.especes ? { especesRemises: { montantXof: voyage.especes.montantXof, note: voyage.especes.note } } : {}),
-            onEncaisse: () => { const v = voyage; if (v.capture) marqueInscrite(v.capture.id, v.rdvId); if (v.especes) void gesteDuTpe('especes-traitees', { id: v.especes.id, statut: 'recue' }); },
-          } : {})}
-          onClose={() => { setFenetreEncore(null); setVoyage(null); if (retour) rentre(); }}
-        />
-      )}
+      {/* LA FENÊTRE « ENCAISSER LE RITUEL » EST RETIRÉE (Portes, V7) : la vente
+          sait le rituel offert, le forfait qui a bougé, la Gamme réglée par un
+          autre moyen ; plus rien ne s'ouvre ici. */}
     </div>
   );
 }

@@ -186,7 +186,8 @@ export function leJourCourt(iso: string, aujourdhui: string): string {
 }
 
 /** LE GESTE D'ÉTAT D'UNE LIGNE, selon son jour. « Confirmer » tant qu'elle
-    attend ; « Terminer » le jour même (le reste part sur son WhatsApp) ;
+    attend ; « Terminer » le jour même (honoré, sa facture émise, rien
+    d'envoyé : décision M08 du 15 décembre 2026) ;
     « Honorer » pour un jour passé. RIEN sur un rendez-vous à venir déjà
     confirmé : on n'honore pas demain. Rien non plus une fois honoré (c'est
     alors l'argent qui se propose) ni annulé. */

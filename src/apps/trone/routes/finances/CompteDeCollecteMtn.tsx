@@ -14,6 +14,8 @@ import {
   type EssaiDuCompte,
 } from './collecte-mtn';
 import { ReleveMtn } from './ReleveMtn';
+import { useInvoices } from '../../../../shared/finance';
+import { etatDuRapprochement } from '../vente/caisse/ce-que-savait-la-fenetre-pur';
 
 /* ══ LE COMPTE DE COLLECTE MTN · 11 novembre 2026 ═══════════════════════
    Maquette « Régler par MTN, QR » (AdAaYXGStQetsXHFkZzUW5), vue « Au
@@ -64,6 +66,8 @@ export function CompteDeCollecteMtn({ onOuvreLaCollecte }: { onOuvreLaCollecte?:
   const direction = moi?.role === 'souverain' || moi?.role === 'gerant';
   const { currency } = useBranch();
   const [rdvs] = useAppointments();
+  /* Une collecte « à rapprocher » que la direction a posée dans la vente (V7) : son versement `mtn-<référence>` est sur une pièce. */
+  const [piecesDuPoste] = useInvoices();
   const { lecture, luLe, enCours, relire } = useCompteDeCollecte(direction);
   const [maintenant, setMaintenant] = useState(() => Date.now());
   const [essaiOuvert, setEssaiOuvert] = useState(false);
@@ -258,7 +262,10 @@ export function CompteDeCollecteMtn({ onOuvreLaCollecte }: { onOuvreLaCollecte?:
         {erreurDuRegistre && <p style={{ margin: 0, fontSize: 12.5, color: 'var(--copper-200)' }}>{erreurDuRegistre}</p>}
         {!erreurDuRegistre && duJour.lignes.length === 0 && <p style={{ margin: 0, ...PETIT }}>Aucun règlement par MTN aujourd’hui.</p>}
         {duJour.lignes.map((c) => {
-          const etat = c.etat === 'recu' && c.a_rapprocher
+          const rapp = c.etat === 'recu' && c.a_rapprocher ? etatDuRapprochement(c, piecesDuPoste) : null;
+          const etat = rapp?.rapprochee
+            ? `Rapprochée par la direction${rapp.numero ? `, sur la pièce ${rapp.numero}` : ''}${rapp.resteXof > 0 ? ` · ${fmtMoney(rapp.resteXof, currency)} de plus restent sur le compte MTN` : ''}`
+            : c.etat === 'recu' && c.a_rapprocher
             ? `À rapprocher : ${RAPPROCHER[c.a_rapprocher] ?? c.a_rapprocher}`
             : poseEnRetard(c, maintenant) ? 'Reçu par MTN, pas encore posé sur la pièce (la base réessaie toutes les deux minutes)'
               : recuAPoser(c) ? 'Reçu par MTN, la Maison le pose'

@@ -32,10 +32,14 @@ import { cancelAppointmentPayment, deshonoreLeRituel, honoreSansEncaisser, piece
    qui écrit une pièce) ; « Honorer sans prévenir » ne s'offre qu'aux jours
    passés (le jour même, c'est « Terminer la séance ») ; chaque geste FERME
    la fiche, dont le statut affiché serait sinon périmé.
-   « Terminer la séance · le reste part sur son WhatsApp » N'Y EST PAS : M08
-   attend la réponse de la directrice et du chemin du règlement (critique
-   5.3) ; la fenêtre le garde jusqu'à V7. « Corriger un versement » et
-   « Envoyer / Renvoyer la facture » vivent dans Factures.
+   « TERMINER LA SÉANCE », LE JOUR MÊME (Portes, V7 ; décision M08 de la
+   directrice, 15 décembre 2026) : il honore le rituel et émet sa facture,
+   SANS envoyer le lien Régler. Le lien part quand la cliente dit « J'ai
+   terminé » (le chemin du règlement), ou par « Envoyer le lien Régler » de
+   la vente. « Honorer sans prévenir » reste pour les jours passés. La
+   facture du foyer : « Terminer les séances » n'envoie rien non plus ; la
+   facture du foyer part ensuite, d'un geste exprès. « Corriger un
+   versement » et « Envoyer / Renvoyer la facture » vivent dans Factures.
 
    CHARGÉ À LA DEMANDE par la fiche du rendez-vous (`_shared`) : `actions`
    importe déjà `_shared`, un import direct ferait une boucle. */
@@ -64,6 +68,8 @@ export default function GestesDuRendezVous({ appt: entrant, onClose }: { appt: A
   const paye = apptPaidXof(appt);
   /* Un jour PASSÉ (constat 6) : le jour même, c'est « Terminer la séance ». Émettre la pièce : la Caisse. */
   const honorable = appt.date < aujourdhui && appt.status !== 'honoré' && droits.peutEncaisser;
+  /* Le jour même (M08) : « Terminer la séance », la même écriture, sans message. */
+  const terminable = appt.date === aujourdhui && appt.status !== 'honoré' && droits.peutEncaisser;
   const deshonorable = appt.status === 'honoré' && paye <= 0;
   /* Les pièces que l'annulation effacerait : celles de `cancelAppointmentPayment`. */
   const sesPieces = new Set([appt.invoiceId, ...(appt.payments ?? []).map((p) => p.invoiceId)].filter(Boolean));
@@ -80,7 +86,7 @@ export default function GestesDuRendezVous({ appt: entrant, onClose }: { appt: A
   const foyerATerminer = droits.peutEncaisser && duJour.length >= 2 && duJour.some((x) => x.status !== 'honoré');
   const foyerAEnvoyer = duJour.length >= 2 && !duJour.some((x) => x.status !== 'honoré') && dusDuFoyer.length >= 2;
 
-  if (!honorable && !deshonorable && annulation.geste === 'cache' && !foyerATerminer && !foyerAEnvoyer) return null;
+  if (!honorable && !terminable && !deshonorable && annulation.geste === 'cache' && !foyerATerminer && !foyerAEnvoyer) return null;
 
   const honore = () => {
     /* La même règle que « Honorer sans prévenir » de la fenêtre : honoré, la facture émise, rien envoyé. */
@@ -107,7 +113,9 @@ export default function GestesDuRendezVous({ appt: entrant, onClose }: { appt: A
     onClose();
   };
   const foyer = (terminer: boolean) => {
-    void envoiDeLaPiece.foyer(piecesDuFoyer(duJour, byId, tarifsDe, { terminer }), appt.date, { renvoi: !terminer });
+    /* Terminer n'envoie rien (M08) : les pièces s'émettent ; envoyer la facture du foyer reste exprès. */
+    const ids = piecesDuFoyer(duJour, byId, tarifsDe, { terminer });
+    if (!terminer) void envoiDeLaPiece.foyer(ids, appt.date, { renvoi: true });
     onClose();
   };
   const qui = duJour.length >= 2 ? prenomsDuFoyer(duJour, clients) : '';
@@ -115,6 +123,9 @@ export default function GestesDuRendezVous({ appt: entrant, onClose }: { appt: A
   return (
     <div className="trc-rdv5__gestes" data-fiche-rdv="gestes" style={{ display: 'flex', flexWrap: 'wrap', gap: 8, alignItems: 'center', padding: '10px 0 2px' }}>
       <span className="trc-rdv3__petit" style={{ flexBasis: '100%' }}>Et ensuite</span>
+      {terminable && (
+        <Button variant="ghost" size="sm" data-fiche-rdv="terminer-la-seance" title="Honoré, sa facture émise, sans message : le lien Régler part quand elle dit « J’ai terminé »" onClick={honore}>Terminer la séance</Button>
+      )}
       {honorable && (
         <Button variant="ghost" size="sm" data-fiche-rdv="honorer-sans-prevenir" onClick={honore}>Honorer sans prévenir</Button>
       )}
@@ -124,7 +135,7 @@ export default function GestesDuRendezVous({ appt: entrant, onClose }: { appt: A
         </button>
       )}
       {foyerATerminer && (
-        <Button variant="ghost" size="sm" data-fiche-rdv="foyer" onClick={() => foyer(true)}>Terminer les séances de {qui} · une facture du foyer</Button>
+        <Button variant="ghost" size="sm" data-fiche-rdv="foyer" onClick={() => foyer(true)}>Terminer les séances de {qui}</Button>
       )}
       {foyerAEnvoyer && (
         <Button variant="ghost" size="sm" data-fiche-rdv="foyer" onClick={() => foyer(false)}>

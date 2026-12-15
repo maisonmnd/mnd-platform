@@ -26,16 +26,24 @@
    constructeur ; la capture lue (`&capture=`) et les espèces d'un TPE de
    poche (`&especes=`) voyagent avec elle, et la vente les pose.
 
+   LA FENÊTRE EST RETIRÉE (Portes, V7, 15 décembre 2026) : un rituel réglé
+   s'ouvre pour sa Gamme ou son pourboire seulement, sur la même pièce
+   (`regle`) ; une collecte MTN « à rapprocher » voyage avec son rendez-vous
+   (`&collecte=<référence>`), pour la direction seule.
+
    CE FICHIER DÉCIDE, SANS MAGASIN NI ÉCRAN : `scripts/verifie-l-adresse-de-la-caisse`
    l'éprouve. Aucune règle d'argent ne bouge : la vente ouverte est celle du
    24 octobre et du 1er décembre. */
+import type { CollecteDeLaVente, CollecteLue } from './ce-que-savait-la-fenetre-pur';
+import { laCollecteDeLaVente } from './ce-que-savait-la-fenetre-pur';
 
 /** L'ADRESSE DE LA VENTE D'UN RENDEZ-VOUS (V6), le seul constructeur : la
     capture lue qui la remplit (`capture`, son identifiant de message), la
-    déclaration d'espèces d'un TPE de poche (`especes`, sa ligne). Sans elles,
-    c'est l'adresse de `VERS.encaisser`. */
-export function adresseDeLaVente(o: { rdv: string; capture?: string; especes?: string }): string {
-  const p = ([['rdv', o.rdv], ['capture', o.capture], ['especes', o.especes]] as const)
+    déclaration d'espèces d'un TPE de poche (`especes`, sa ligne), la collecte
+    MTN à rapprocher (`collecte`, sa référence, V7). Sans elles, c'est
+    l'adresse de `VERS.encaisser`. */
+export function adresseDeLaVente(o: { rdv: string; capture?: string; especes?: string; collecte?: string }): string {
+  const p = ([['rdv', o.rdv], ['capture', o.capture], ['especes', o.especes], ['collecte', o.collecte]] as const)
     .filter(([, v]) => !!v && !!String(v).trim())
     .map(([k, v]) => `${k}=${encodeURIComponent(String(v).trim())}`);
   return `/caisse${p.length ? `?${p.join('&')}` : ''}`;
@@ -58,8 +66,13 @@ export type DecisionDeLAdresse =
       `pieceId` : LE RITUEL A DÉJÀ SA PIÈCE, réglée en partie (le tiers d'un
       Moment, l'acompte monté, un premier versement) : la vente la reprend et
       inscrit le versement sur elle (Portes, V3, 3 décembre 2026). Elle
-      s'ouvrait avant dans sa fenêtre « Encaisser le rituel ». */
-  | { geste: 'vente-du-rdv'; rdvId: string; clientId: string; pieceId?: string; capture?: CaptureDeLaVente; especes?: EspecesDeLaVente }
+      s'ouvrait avant dans sa fenêtre « Encaisser le rituel ».
+      `regle` : LE RITUEL EST RÉGLÉ (Portes, V7) : la vente s'ouvre pour sa
+      Gamme ou son pourboire seulement, sur la même pièce, le rituel figé à
+      zéro (« Encaisser (pourboire) » du Carnet).
+      `collecte` : une collecte MTN « à rapprocher », que la direction pose
+      sur la pièce (V7). */
+  | { geste: 'vente-du-rdv'; rdvId: string; clientId: string; pieceId?: string; regle?: true; capture?: CaptureDeLaVente; especes?: EspecesDeLaVente; collecte?: CollecteDeLaVente }
   /** Une vente à son nom. */
   | { geste: 'vente-pour'; clientId: string }
   /** LE RESTE D'UNE PIÈCE SANS RENDEZ-VOUS (Portes, V4, 10 décembre 2026,
@@ -138,15 +151,35 @@ export type LecteursDeLAdresse = {
       ces adresses en le disant. */
   capture?: (id: string) => CaptureLueLue | undefined;
   especes?: (id: string) => EspecesLues | undefined | null;
+  /** V7 : la collecte MTN (`collectes_mtn`, lue au serveur par la direction :
+      `null` tant qu'elle n'est pas lue) ; `pieceDejaPosee` : une pièce du
+      poste porte déjà son versement (`mtn-<référence>`). `estDirection` :
+      rapprocher est réservé à la direction. */
+  collecte?: (ref: string) => (CollecteLue & { pieceDejaPosee?: string }) | undefined | null;
+  estDirection?: boolean;
 };
 
 /** CE QUE LA CAPTURE ET LES ESPÈCES AJOUTENT À LA VENTE D'UN RENDEZ-VOUS (V6) :
     une capture déjà inscrite, des espèces déjà reçues ou non remises ne se
     posent jamais une seconde fois ; ce qui n'est pas encore là attend. */
 function ceQuiVoyage(
-  l: LecteursDeLAdresse, rdvId: string, captureId: string, especesId: string,
-): { capture?: CaptureDeLaVente; especes?: EspecesDeLaVente } | Extract<DecisionDeLAdresse, { geste: 'refus' }> {
-  const out: { capture?: CaptureDeLaVente; especes?: EspecesDeLaVente } = {};
+  l: LecteursDeLAdresse, rdvId: string, captureId: string, especesId: string, collecteRef = '',
+): { capture?: CaptureDeLaVente; especes?: EspecesDeLaVente; collecte?: CollecteDeLaVente } | Extract<DecisionDeLAdresse, { geste: 'refus' }> {
+  const out: { capture?: CaptureDeLaVente; especes?: EspecesDeLaVente; collecte?: CollecteDeLaVente } = {};
+  /* UNE COLLECTE MTN À RAPPROCHER (V7) : la direction seule ; une collecte
+     reçue par MTN, marquée « à rapprocher » par le serveur, de CE rendez-vous,
+     que rien ne porte encore (son versement `mtn-<référence>` sur aucune pièce). */
+  if (collecteRef) {
+    if (!l.estDirection) return { geste: 'refus', dit: 'Rapprocher un règlement MTN est réservé à la direction.' };
+    if (!l.collecte) return { geste: 'refus', dit: 'Ce poste ne lit pas les règlements MTN : rapprochez depuis Finances › MTN MoMo.' };
+    const c = l.collecte(collecteRef);
+    if (c === null) return { geste: 'refus', dit: 'Le règlement MTN se lit encore : la vente s’ouvrira seule dès qu’il sera là.', attendre: true };
+    if (!c) return { geste: 'refus', dit: 'Ce règlement MTN n’est pas au registre : rien n’est posé.' };
+    if ((c.rdv_id ?? '').trim() !== rdvId) return { geste: 'refus', dit: 'Ce règlement MTN est celui d’un autre rendez-vous : rapprochez-le depuis sa ligne, dans MTN MoMo.' };
+    if (c.pieceDejaPosee) return { geste: 'refus', dit: 'Ce règlement MTN est déjà sur une pièce : rien ne se pose deux fois.', pieceId: c.pieceDejaPosee };
+    if (c.etat !== 'recu' || !c.a_rapprocher || c.pose_le) return { geste: 'refus', dit: 'Ce règlement MTN n’est pas à rapprocher : le serveur le pose, ou MTN ne l’a pas reçu.' };
+    out.collecte = laCollecteDeLaVente(c);
+  }
   if (captureId) {
     if (!l.capture) return { geste: 'refus', dit: 'Ce poste ne lit pas les captures : encaissez depuis la conversation.' };
     const c = l.capture(captureId);
@@ -206,12 +239,13 @@ function lEcheance(l: LecteursDeLAdresse, subId: string, o: { pieceId?: string }
     formule, la carte, l'avoir, puis la cliente : une adresse qui en porte
     plusieurs suit la plus précise. */
 export function lisLAdresse(
-  a: { rdv?: string | null; client?: string | null; facture?: string | null; moyen?: string | null; formule?: string | null; carte?: string | null; avoir?: string | null; cagnotte?: string | null; foyer?: string | null; capture?: string | null; especes?: string | null },
+  a: { rdv?: string | null; client?: string | null; facture?: string | null; moyen?: string | null; formule?: string | null; carte?: string | null; avoir?: string | null; cagnotte?: string | null; foyer?: string | null; capture?: string | null; especes?: string | null; collecte?: string | null },
   l: LecteursDeLAdresse,
 ): DecisionDeLAdresse {
-  /* V6 : la capture lue et les espèces d'un TPE voyagent avec un rendez-vous, jamais seules. */
+  /* V6 : la capture lue et les espèces d'un TPE voyagent avec un rendez-vous, jamais seules ; V7 : la collecte MTN aussi. */
   const captureId = (a.capture ?? '').trim();
   const especesId = (a.especes ?? '').trim();
+  const collecteRef = (a.collecte ?? '').trim().toLowerCase();
   const foyerId = (a.foyer ?? '').trim();
   const rdvId = (a.rdv ?? '').trim();
   const pieceId = (a.facture ?? '').trim();
@@ -229,16 +263,36 @@ export function lisLAdresse(
     if (r.status === 'annulé') return { geste: 'refus', dit: 'Ce rendez-vous est annulé : il n’y a rien à encaisser.' };
     if (!r.clientId) return { geste: 'refus', dit: 'Ce rendez-vous n’a pas de fiche cliente : ouvrez-le au Calendrier pour la lui donner, puis encaissez.' };
     const p = l.pieceDuRdv(r);
+    const voyage = !!(captureId || especesId || collecteRef);
     if (p) {
-      /* RESTE À ZÉRO : le refus d'aujourd'hui, inchangé (un pourboire ou un
-         produit sur la même pièce n'est pas dans ce lot). */
-      if (Math.round(l.resteDeLaPiece(p)) <= 0) return { geste: 'refus', dit: 'Ce rituel est déjà réglé.', pieceId: p.id };
-      const v = captureId || especesId ? ceQuiVoyage(l, r.id, captureId, especesId) : {};
+      /* RESTE À ZÉRO (Portes, V7) : la vente s'ouvre pour la Gamme ou le
+         pourboire seulement, sur la MÊME pièce, le rituel figé à zéro
+         (« Encaisser (pourboire) » du Carnet, que la fenêtre faisait). Rien
+         d'autre ne s'y pose : ni une capture, ni des espèces d'un TPE, ni une
+         collecte MTN (ils paieraient une seconde fois ce qui est réglé). */
+      if (Math.round(l.resteDeLaPiece(p)) <= 0) {
+        if (collecteRef) {
+          const c = ceQuiVoyage(l, r.id, '', '', collecteRef);
+          return estUnRefus(c) ? c : { geste: 'refus', dit: DIT_DE_LA_COLLECTE_SANS_RESTE, pieceId: p.id };
+        }
+        if (voyage) return { geste: 'refus', dit: 'Ce rituel est déjà réglé.', pieceId: p.id };
+        return { geste: 'vente-du-rdv', rdvId: r.id, clientId: r.clientId, pieceId: p.id, regle: true };
+      }
+      const v = voyage ? ceQuiVoyage(l, r.id, captureId, especesId, collecteRef) : {};
       if (estUnRefus(v)) return v;
       return { geste: 'vente-du-rdv', rdvId: r.id, clientId: r.clientId, pieceId: p.id, ...v };
     }
-    if (Math.round(l.duDuRdv(r)) <= 0) return { geste: 'refus', dit: 'Ce rituel ne doit rien : il est offert, couvert, ou déjà réglé d’avance.' };
-    const v = captureId || especesId ? ceQuiVoyage(l, r.id, captureId, especesId) : {};
+    /* Sans pièce et sans rien à devoir : la vente le reprendrait comme une
+       vente neuve (ses prestations au ticket). Sa pièce s'émet d'abord
+       (`emettreLaPieceDuRituelRegle`, le Carnet le fait), puis elle s'ouvre. */
+    if (Math.round(l.duDuRdv(r)) <= 0) {
+      if (collecteRef) {
+        const c = ceQuiVoyage(l, r.id, '', '', collecteRef);
+        return estUnRefus(c) ? c : { geste: 'refus', dit: DIT_DE_LA_COLLECTE_SANS_RESTE };
+      }
+      return { geste: 'refus', dit: 'Ce rituel ne doit rien : il est offert, couvert, ou déjà réglé d’avance.' };
+    }
+    const v = voyage ? ceQuiVoyage(l, r.id, captureId, especesId, collecteRef) : {};
     if (estUnRefus(v)) return v;
     return { geste: 'vente-du-rdv', rdvId: r.id, clientId: r.clientId, ...v };
   }
@@ -331,28 +385,16 @@ export function lisLAdresse(
   return { geste: 'rien' };
 }
 
-/* ══ CE QUE LA VENTE NE SAIT PAS ENCORE FAIRE — 3 décembre 2026 (Portes, V3) ══
-   Depuis V3, la Caisse n'ouvre plus la fenêtre « Encaisser le rituel » : la
-   vente reprend la pièce d'un rituel. Trois capacités de la fenêtre n'y sont
-   pas encore (la revue des Portes, point 3, à reprendre avant V7) ; pour
-   celles-là, la Caisse ouvre ENCORE la fenêtre :
-   · un rituel OFFERT (`offertPar`) : sa pièce va à celle qui l'offre ;
-   · un forfait qui a bougé depuis sa pose (« Reporter le même taux ») ;
-   · « La Gamme réglée par » un autre moyen : un geste de la vente, pas une
-     règle de l'adresse (le lien vit sous la Gamme).
-   Le forfait que porte la part d'un Moment n'a pas « bougé » : il vaut sa
-   part par construction (`forfaitDuTiers`), et la vente la prend. */
-export type CeQueLaFenetreGarde = 'offert' | 'forfait-bouge';
+/* ══ CE QUE LA VENTE NE SAVAIT PAS ENCORE FAIRE — la fenêtre retirée (V7) ══
+   De V3 à V6, la Caisse ouvrait encore la fenêtre « Encaisser le rituel »
+   pour un rituel OFFERT, un FORFAIT QUI A BOUGÉ et « La Gamme réglée par » un
+   autre moyen (`laFenetreEncore`). Depuis V7 (15 décembre 2026), la vente les
+   fait elle-même (`ce-que-savait-la-fenetre-pur`) : plus aucun rituel ne
+   quitte la vente pour la fenêtre. */
 
-export function laFenetreEncore(
-  a: { offertPar?: string; forfait?: { baseXof: number } | null; momentEnTrois?: unknown },
-  /** Ce que valent ses prestations aujourd'hui (`apptTotalXof`), contre quoi le forfait se mesure. */
-  brutDuRituelXof: number,
-): CeQueLaFenetreGarde | null {
-  if (a.offertPar) return 'offert';
-  if (a.forfait && !a.momentEnTrois && Math.round(Number(a.forfait.baseXof) || 0) !== Math.round(Number(brutDuRituelXof) || 0)) return 'forfait-bouge';
-  return null;
-}
+/** UNE COLLECTE MTN POUR UNE SÉANCE QUI NE DOIT PLUS RIEN (V7) : rien à
+    porter sur sa pièce ; l'argent reste sur le compte MTN. */
+export const DIT_DE_LA_COLLECTE_SANS_RESTE = 'Cette séance ne doit plus rien : le règlement MTN n’a pas de reste à porter. Versez-le en avoir sur son compte (Comptes), ou rendez-le. Rien n’est posé.';
 
 /** LE RETOUR, lu dans l'état de la navigation : une adresse du Trône, jamais
     la Caisse elle-même, jamais une adresse d'ailleurs. */

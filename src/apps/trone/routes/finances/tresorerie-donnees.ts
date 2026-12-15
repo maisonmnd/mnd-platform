@@ -24,6 +24,7 @@ import {
   type APart, type LectureDuCompte, type Poche, type Position, type TiroirLu,
 } from '../../../../shared/position-de-la-maison-pur';
 import { rapprochementMtn, type CollecteVue, type EnvoiVu, type RapprochementMtn } from '../../../../shared/rapprochement-mtn-pur';
+import { etatDuRapprochement } from '../vente/caisse/ce-que-savait-la-fenetre-pur';
 import {
   JOURS_DE_LA_REPARTITION, JOURS_DE_LA_TRESORERIE, entreesDesAbonnements, entreesDesRendezVous, horsDuTotal, jourPlus, repartitionDesEncaissements,
   sortieDesAvances, sortiesAValider, sortiesDeLaPaie, sortiesDesCharges, sortiesDesEmprunts, sortiesDesEngagements, tresorerieDes30Jours,
@@ -147,7 +148,7 @@ export function useLaTresorerie(): DonneesDeLaTresorerie {
     let ici = true;
     void (async () => {
       const [c, e] = await Promise.all([
-        litLeRegistre<CollecteVue & { branch_id?: string | null }>('collectes_mtn', 'reference,genre,etat,montant_xof,pourboire_xof,frais_xof,a_rapprocher,repondu_le,demande_le,branch_id'),
+        litLeRegistre<CollecteVue & { branch_id?: string | null; frais_ajoutes_xof?: number | null }>('collectes_mtn', 'reference,genre,etat,montant_xof,pourboire_xof,frais_xof,frais_ajoutes_xof,a_rapprocher,repondu_le,demande_le,branch_id'),
         /* Un jour de marge avant le 1er : le filtre fin se fait au jour de Cotonou. */
         litLeRegistre<EnvoiVu>('paie_envois_mtn', 'genre,etat,montant_xof,repondu_le,programme_le', new Date(Date.parse(`${debutDuMois}T00:00:00Z`) - 86_400_000).toISOString(), 'updated_at'),
       ]);
@@ -186,11 +187,20 @@ export function useLaTresorerie(): DonneesDeLaTresorerie {
     });
     const sesMouvements = coffre.filter((m) => m.branchId === branch.id);
     const aPart: APart[] = [];
-    /* L'argent reçu par MTN que rien ne porte (`a_rapprocher`, 0200). */
+    /* L'argent reçu par MTN que rien ne porte (`a_rapprocher`, 0200). Une
+       collecte que la direction a rapprochée dans la vente (Portes, V7) : son
+       versement `mtn-<référence>` est sur une pièce, le tiroir le porte ; seul
+       ce qu'elle porte de plus que ce qui a été posé reste à part. */
     for (const c of collectes) {
       if (!c.a_rapprocher) continue;
-      aPart.push({ cle: `mtn:${c.reference}`, libelle: `Règlement MTN à rapprocher (réf. ${c.reference.slice(0, 8)})`, montantXof: Number(c.montant_xof) || 0,
-        jour: String(c.repondu_le ?? c.demande_le ?? '').slice(0, 10), genre: 'a-rapprocher', source: ECRANS.mtn });
+      const rapp = etatDuRapprochement(c, pieces);
+      if (rapp.rapprochee && rapp.resteXof <= 0) continue;
+      aPart.push({
+        cle: `mtn:${c.reference}`,
+        libelle: rapp.rapprochee ? `Règlement MTN rapproché en partie (réf. ${c.reference.slice(0, 8)})` : `Règlement MTN à rapprocher (réf. ${c.reference.slice(0, 8)})`,
+        montantXof: rapp.rapprochee ? rapp.resteXof : Number(c.montant_xof) || 0,
+        jour: String(c.repondu_le ?? c.demande_le ?? '').slice(0, 10), genre: 'a-rapprocher', source: ECRANS.mtn,
+      });
     }
     /* L'argent « à rapprocher » du registre des encaissements (la porte
        unique, audit A6 : un trop-perçu, un paiement sur aucune pièce). Le
@@ -218,7 +228,7 @@ export function useLaTresorerie(): DonneesDeLaTresorerie {
       aPart,
       maintenantMs: luLeMs ?? Date.now(),
     });
-  }, [clotures, branch.id, branchBoxes, boxMoves, boxBalance, ouvertes, coffre, collectes, registre, especesDesTpe, currency, reglages, seance, direction, collecte, paie, enCours, luLeMs]);
+  }, [clotures, branch.id, branchBoxes, boxMoves, boxBalance, ouvertes, coffre, collectes, pieces, registre, especesDesTpe, currency, reglages, seance, direction, collecte, paie, enCours, luLeMs]);
 
   /* ── LE RAPPROCHEMENT MTN ── */
   const rapprochement = useMemo(() => {
