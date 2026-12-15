@@ -671,7 +671,10 @@ export type PayrollLine = {
       restait dû avant ce bulletin. Figé à la création du run, comme le
       reste de la ligne : de quoi dire « reste dû après » et « écart reporté
       à la fin » sans rien recalculer d'un prêt qui a pu bouger depuis. */
-  pret?: { prevuXof: number; resteAvantXof: number; plafondXof?: number; partPct?: number };
+  /** `choisieXof` : la retenue corrigée à la main sur le brouillon (15 décembre
+      2026). Quand la facture d'une prestataire remplace sa base, la retenue
+      se refait à partir d'elle, sinon à partir de `prevuXof`. */
+  pret?: { prevuXof: number; resteAvantXof: number; plafondXof?: number; partPct?: number; choisieXof?: number };
 
   /** D'OÙ VIENNENT LES CHIFFRES — 14 octobre 2026. Les primes inscrites, la
       prime de points, les pourboires et les retenues du mois arrivent seuls
@@ -761,8 +764,24 @@ export const parametresDeLaLigne = (l: Pick<PayrollLine, 'prestataire'>, p: Payr
 export const ligneDePrestataire = (
   l: PayrollLine, totalXof: number, factureId?: string, p: PayrollParameters = PAYROLL_PARAMETERS_SEED,
 ): PayrollLine => {
+  const pp = sansChargesSociales(p);
   const gains: PayGains = { ...l.gains, base: Math.max(0, Math.round(totalXof)), commission: 0 };
-  return { ...l, prestataire: true, factureId, gains, result: computePay(gains, l.deductions, sansChargesSociales(p)) };
+  /* LA RETENUE DU PRÊT SE REFAIT SUR CE QUI EST VERSÉ — 15 décembre 2026.
+     Elle était calculée sur la base de la fiche, puis restait telle quelle
+     quand la facture remplaçait cette base : une base à zéro donnait un net
+     de moins 30 000 F. Elle se refait comme le run la fait : ce que le prêt
+     demande, ou ce que la direction a choisi à la main, jamais plus que le
+     plafond sur le net d'avant elle, jamais plus que ce net. */
+  let deductions = l.deductions;
+  let pret = l.pret;
+  if (l.pret) {
+    const voulu = Math.max(0, l.pret.choisieXof ?? l.pret.prevuXof ?? 0);
+    const netAvant = Math.max(0, computePay(gains, { avance: l.deductions.avance, autresRetenues: l.deductions.autresRetenues }, pp).net);
+    const plafond = plafondDeLaRetenue(netAvant, pp);
+    deductions = { ...l.deductions, retenuePret: Math.min(voulu, plafond ?? voulu, netAvant) };
+    pret = { ...l.pret, ...(plafond != null ? { plafondXof: plafond } : {}) };
+  }
+  return { ...l, prestataire: true, factureId, gains, deductions, ...(pret ? { pret } : {}), result: computePay(gains, deductions, pp) };
 };
 
 /* ══ LE BORDEREAU — CE QUI RESTE À VERSER ═══════════════════════════════

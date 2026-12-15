@@ -23,7 +23,7 @@ import { uid } from '../../../../shared/store';
 import { expensesStore, expenseCategoriesStore, useDepensesComptees, useInvoices } from '../../../../shared/finance';
 import { useStaff, type StaffMember } from './data';
 import { FacturesDuRun, FactureDeLaDirection } from './FacturePrestataire';
-import { useFacturesPrestataires, prestatairesSansFactureAcceptee, factureDe, totalAccepte, estPrestataire } from './facture';
+import { useFacturesPrestataires, prestatairesSansFactureAcceptee, factureDe, totalAccepte, estPrestataire, forfaitDe } from './facture';
 import { usePrets, etatsDesEmprunteurs, retenuePrevueDuMois, type Pret } from '../../../../shared/foyer';
 import { salaireDeBaseDuMois } from '../../../../shared/personnel-pur';
 import { useAugmentations, augmentationsDe } from './augmentations';
@@ -239,11 +239,14 @@ export function PaieRuns() {
         } : {}),
       };
       /* UNE PRESTATAIRE EST PAYÉE SUR SA FACTURE — 13 septembre 2026. Sa
-         ligne porte le total accepté (zéro tant qu'il n'y en a pas), sans
-         CNSS ni ITS ; la validation du run l'attend. */
+         ligne porte le total accepté, sans CNSS ni ITS ; la validation du
+         run l'attend. EN ATTENDANT LA FACTURE, LE FORFAIT DE SA FICHE —
+         15 décembre 2026 : sa facture au forfait reprend le salaire de sa
+         fiche, la ligne le montre d'avance (80 000 F moins le prêt, et non
+         zéro moins le prêt). Une facture à la grille reste à zéro. */
       if (estPrestataire(s)) {
         const f = factureDe(factures, s.id, period);
-        return ligneDePrestataire(ligne, totalAccepte(f) ?? 0, f?.id, p);
+        return ligneDePrestataire(ligne, totalAccepte(f) ?? forfaitDe(s), f?.id, p);
       }
       return ligne;
     });
@@ -541,7 +544,12 @@ function RunDetail({ run, orphanMasters = [], onClose }: { run: PayrollRun; orph
     ...lines.map((l) => [l.name, numeroDuVersement(l), mobileMoneyDe(l)?.operateur ?? l.paiement ?? '', String(l.result?.net ?? 0), l.payeLe ?? '']),
   ]);
   const saveLine = (i: number, gains: PayGains, deductions: PayDeductions) => {
-    const line = recomputeLine({ ...lines[i], gains, deductions }, p);
+    /* Une retenue de prêt corrigée à la main reste le choix de la direction,
+       même quand la facture refait la ligne (15 décembre 2026). */
+    const avant = lines[i];
+    const choisie = avant?.pret && (deductions.retenuePret ?? 0) !== (avant.deductions?.retenuePret ?? 0)
+      ? { pret: { ...avant.pret, choisieXof: Math.max(0, deductions.retenuePret ?? 0) } } : {};
+    const line = recomputeLine({ ...lines[i], ...choisie, gains, deductions }, p);
     setRun({ lines: lines.map((l, j) => (j === i ? line : l)) });
     setEditLine(null);
     /* LA PAIE DU 5 : un bulletin déjà déposé dans Mon espace y repart

@@ -30,7 +30,7 @@ import {
 import { gardeDuNumero, jourDit, heureDite, aCotonou, lisLeNumero, numeroDeLaFiche, numeroDit, quandDit } from '../../../../shared/paie-du-5-pur';
 import {
   useBaremePoints, chargeSalaire, chargeAvance, chargeAvanceId, useAdvances,
-  computePay, parametersFor, usePayrollParameters, useCommRates, sansChargesSociales,
+  computePay, parametersFor, usePayrollParameters, useCommRates, sansChargesSociales, usePayrollRuns, payrollRunsStore,
   type BaremePoints, type SalaryAdvance, type PayGains, type PayDeductions, type PayResult, type CommRates,
 } from './payroll';
 import { Bar, DeepNote, Gauge, Pill, Tabs } from './ui';
@@ -39,7 +39,7 @@ import { GrilleDePrix } from './FacturePrestataire';
 import PieceDIdentite from './PieceDIdentite';
 import LettresAuDossier from '../finances/LettresAuDossier';
 import { effaceLIdentiteDuPersonnel, effaceLesLettresDuPret } from '../../../../shared/engagements-coffre';
-import { useFacturesPrestataires, estPrestataire, factureDe, totalAccepte } from './facture';
+import { useFacturesPrestataires, estPrestataire, factureDe, totalAccepte, prestatairesAuForfait } from './facture';
 import TempsAbsences from './TempsAbsences';
 import { uid } from '../../../../shared/store';
 import { periodeDesPourboires, periodeDite, payesLeDit } from '../../../../shared/periode-des-pourboires-pur';
@@ -303,6 +303,18 @@ export default function Personnel() {
   const [seuils, setSeuils] = useSeuils();
   const [bareme, setBareme] = useBaremePoints();
   const [factures] = useFacturesPrestataires();
+  const [lesRuns] = usePayrollRuns();
+  /* LE FORFAIT ATTENDU (15 décembre 2026) : un brouillon créé avant la règle
+     reprend, pour la prestataire au forfait, le montant de sa fiche au lieu
+     d'un zéro. La direction seule écrit ; une fois fait, plus rien ne bouge. */
+  useEffect(() => {
+    if (me?.role !== 'souverain') return;
+    for (const r of Array.isArray(lesRuns) ? lesRuns : []) {
+      if (!r || r.status !== 'brouillon') continue;
+      const lignes = prestatairesAuForfait(r, staff, factures, parametersFor(r.period, payrollParams));
+      if (lignes) payrollRunsStore.set((prev) => (Array.isArray(prev) ? prev : []).map((x) => (x.id === r.id ? { ...x, lines: lignes } : x)));
+    }
+  }, [me?.role, lesRuns, staff, factures, payrollParams]);
 
   /* LES ANCIENNES S'ARCHIVENT (14 octobre 2026) : elles quittent les listes
      du jour, et se retrouvent d'un geste. */

@@ -165,7 +165,9 @@ export function filDeLaPaie(s: SourcesDuFil): LigneDuFil[] {
       id: `paie-${r.id}`, genre: 'paie', date, mois: date.slice(0, 7),
       titre: `Paie ${duMoisEnClair(r.period)}`,
       sous: payee ? `net ${l.payeMoyen ? `par ${l.payeMoyen}` : 'versé'}` : r.status === 'brouillon' ? 'en préparation' : r.status === 'valide' ? 'validée, à verser' : undefined,
-      montantXof: l.result?.net ?? 0, sens: 'neutre',
+      /* Un net négatif se dit négatif (15 décembre 2026) : il s'affichait
+         « 30 000 F », comme une somme à toucher. */
+      montantXof: l.result?.net ?? 0, sens: (l.result?.net ?? 0) < 0 ? 'moins' : 'neutre',
       etat: payee ? 'Payée' : r.status === 'brouillon' ? 'En préparation' : 'À verser', ton: payee ? 'ok' : 'attend',
     });
     if ((l.deductions?.retenuePret ?? 0) > 0) {

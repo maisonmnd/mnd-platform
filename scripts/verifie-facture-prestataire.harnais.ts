@@ -7,7 +7,7 @@ import {
   mardiDe, semainesDuMois, libelleDeSemaine, prestationsDuMois, compteDuMois, compteDeLaFacture,
   nombreEnLettres, ifuValide, ceQuiManqueASoumettre, ceQuiManqueAAccepter, identiteProposee, numeroPropose,
   semainesDuForfait, compteAuForfait,
-  moisEcoule, enRetard, totalAccepte, prestatairesSansFactureAcceptee, reporteLaFactureDansLaPaie,
+  moisEcoule, enRetard, totalAccepte, prestatairesSansFactureAcceptee, reporteLaFactureDansLaPaie, prestatairesAuForfait,
   type ContexteDesPrestations, type FacturePrestataire,
 } from '../src/apps/trone/routes/equipe/facture';
 import {
@@ -225,6 +225,56 @@ const apres = reporteLaFactureDansLaPaie(runs, factures[0]);
 dit('acceptée, le total entre dans le brouillon du mois', 87000, apres[0].lines[0].gains.base);
 dit('… sans toucher une paie validée ni un autre mois', [300000, 300000],
   [apres[1].lines[0].gains.base, apres[2].lines[0].gains.base]);
+
+/* ── ⑦ LE NET D'UNE PRESTATAIRE QUI REMBOURSE UN PRÊT — 15 décembre 2026 ──
+   « Il gagne 80 000 F, il devrait toucher 50 000 F après la retenue. » Un
+   brouillon portait zéro de base et 30 000 F de retenue : net −30 000 F. */
+const avecPret = (o: Partial<PayrollLine> = {}): PayrollLine => ligne('nm', 'N. M.', {
+  prestataire: true, gains: { ...zero, base: 0 }, deductions: { avance: 0, autresRetenues: 0, retenuePret: 30000 },
+  pret: { prevuXof: 30000, resteAvantXof: 110000, partPct: 37.5 }, ...o,
+});
+const netAuForfait = ligneDePrestataire(avecPret(), 80000);
+dit('au forfait de 80 000 F, la retenue reste 30 000 F et le net fait 50 000 F', [80000, 30000, 50000],
+  [netAuForfait.gains.base, netAuForfait.deductions.retenuePret, netAuForfait.result.net]);
+const aZero = ligneDePrestataire(avecPret(), 0);
+dit('sur une base à zéro, la retenue tombe à zéro : jamais un net négatif', [0, 0],
+  [aZero.deductions.retenuePret, aZero.result.net]);
+dit('… et revient entière quand la facture arrive', [30000, 50000],
+  [ligneDePrestataire(aZero, 80000).deductions.retenuePret, ligneDePrestataire(aZero, 80000).result.net]);
+const petite = ligneDePrestataire(avecPret(), 20000);
+dit('une facture plus petite que la retenue : retenue bornée au net', [20000, 0],
+  [petite.deductions.retenuePret, petite.result.net]);
+const choisie = ligneDePrestataire(avecPret({ pret: { prevuXof: 30000, resteAvantXof: 110000, choisieXof: 10000 } }), 80000);
+dit('une retenue choisie à la main reste le choix de la direction', [10000, 70000],
+  [choisie.deductions.retenuePret, choisie.result.net]);
+const plafonnee = ligneDePrestataire(avecPret(), 80000, undefined, { ...PAYROLL_PARAMETERS_SEED, plafondRetenuePretPct: 25 });
+dit('un plafond de 25 % borne la retenue à 20 000 F sur 80 000 F', [20000, 20000, 60000],
+  [plafonnee.deductions.retenuePret, plafonnee.pret?.plafondXof, plafonnee.result.net]);
+dit('une ligne sans prêt garde ses retenues', [5000, 82000],
+  [lp.deductions.avance, lp.result.net]);
+
+const fiches = [
+  { id: 'nm', contractType: 'prestataire' as const, salaireXof: 80000 },
+  { id: 'gr', contractType: 'prestataire' as const, salaireXof: 0 },
+  { id: 'ol', contractType: 'CDI' as const, salaireXof: 60000 },
+];
+const brouillon = {
+  status: 'brouillon' as const, period: '2026-12',
+  lines: [avecPret(), ligne('gr', 'G. T.', { prestataire: true, gains: { ...zero, base: 0 } }), ligne('ol', 'O.', { gains: { ...zero, base: 60000 } })],
+};
+const repris = prestatairesAuForfait(brouillon, fiches as never, []);
+dit('le brouillon de décembre reprend le forfait : 50 000 F nets', [80000, 50000],
+  [repris?.[0].gains.base, repris?.[0].result.net]);
+dit('… la prestataire à la grille et le salarié ne bougent pas', [0, 60000],
+  [repris?.[1].gains.base, repris?.[2].gains.base]);
+dit('une seconde passe ne change plus rien', null,
+  prestatairesAuForfait({ ...brouillon, lines: repris ?? [] }, fiches as never, []));
+dit('un run validé ne bouge pas', null, prestatairesAuForfait({ ...brouillon, status: 'valide' as const }, fiches as never, []));
+dit('une ligne déjà versée ne bouge pas', null,
+  prestatairesAuForfait({ ...brouillon, lines: [avecPret({ payeLe: '2027-01-05' })] }, fiches as never, []));
+const accepteeNm = { ...facture('nm', 'acceptee', 75000), mois: '2026-12' };
+dit('une facture acceptée fait foi : le forfait ne la remplace pas', null,
+  prestatairesAuForfait({ ...brouillon, lines: [avecPret()] }, fiches as never, [accepteeNm as FacturePrestataire]));
 
 if (ko) {
   console.log(`\n${ko} échec(s).`);

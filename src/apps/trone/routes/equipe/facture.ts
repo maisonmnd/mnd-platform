@@ -5,7 +5,7 @@ import { signatureInvalide, type SignatureTracee } from '../../../../shared/cont
 import type { Appointment } from '../../../../shared/agenda';
 import type { Service } from '../../../../shared/catalog';
 import type { StaffMember } from './data';
-import { asArray, echeanceReglement, ligneDePrestataire, type PayrollLine, type PayrollRun } from './payroll';
+import { asArray, echeanceReglement, ligneDePrestataire, type PayrollLine, type PayrollParameters, type PayrollRun } from './payroll';
 
 /* ══ LA FACTURE DU PRESTATAIRE — 13 septembre 2026 ═══════════════════════
 
@@ -474,6 +474,36 @@ export function prestatairesSansFactureAcceptee(
   const parId = new Map(asArray(staff as StaffMember[]).map((m) => [m.id, m]));
   return asArray(lines as PayrollLine[]).filter((l) => (l.prestataire || estPrestataire(parId.get(l.employeeId)))
     && totalAccepte(factureDe(factures, l.employeeId, period)) === undefined);
+}
+
+/* ══ LE FORFAIT ATTENDU SUR UN BROUILLON — 15 décembre 2026 ═══════════
+   « Il gagne 80 000 F, il devrait toucher 50 000 F après la retenue »
+   (Yéman). Un brouillon créé avant cette règle porte un zéro pour la
+   prestataire au forfait, et la retenue de son prêt en faisait un net
+   négatif. La ligne reprend le forfait de sa fiche, sa retenue se refait
+   avec. Rien ne bouge : une fois la facture acceptée (elle fait foi), une
+   ligne déjà versée, une base déjà posée, une facture à la grille. Rend
+   null quand il n'y a rien à reprendre. */
+export function prestatairesAuForfait(
+  run: Pick<PayrollRun, 'status' | 'period' | 'lines'>,
+  staff: readonly Pick<StaffMember, 'id' | 'contractType' | 'salaireXof'>[],
+  factures: readonly FacturePrestataire[],
+  p?: PayrollParameters,
+): PayrollLine[] | null {
+  if (run.status !== 'brouillon') return null;
+  const parId = new Map(asArray(staff as StaffMember[]).map((m) => [m.id, m]));
+  let change = false;
+  const lines = asArray(run.lines as PayrollLine[]).map((l) => {
+    const m = parId.get(l.employeeId);
+    if (!m || !estPrestataire(m) || l.payeLe) return l;
+    if ((l.gains?.base ?? 0) !== 0) return l;
+    if (totalAccepte(factureDe(factures, l.employeeId, run.period)) !== undefined) return l;
+    const forfait = forfaitDe(m);
+    if (forfait <= 0) return l;
+    change = true;
+    return ligneDePrestataire(l, forfait, l.factureId, p);
+  });
+  return change ? lines : null;
 }
 
 /** À l'acceptation, le total entre dans les runs encore en brouillon du mois. */

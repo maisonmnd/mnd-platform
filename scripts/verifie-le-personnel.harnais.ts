@@ -85,6 +85,12 @@ dit('le filtre « argent » garde augmentations, avances, primes et retenues', [
 dit('le filtre « prêt » garde le prêt', ['pret'], fil.filter((l) => sousLeFiltre(l, 'pret')).map((l) => l.genre));
 dit('le filtre « paies » garde les bulletins', ['paie'], fil.filter((l) => sousLeFiltre(l, 'paies')).map((l) => l.genre));
 dit('par mois, du plus récent au plus ancien', ['2027-01', '2026-12', '2026-11'], parMois(fil).map((m) => m.mois));
+const filNegatif = filDeLaPaie({
+  staffId: 's1', avances: [], primes: [], retenues: [], prets: [], augmentations: [],
+  runs: [{ id: 'r12', period: '2026-12', status: 'brouillon', lines: [{ employeeId: 's1', result: { net: -30000 }, deductions: { avance: 0, retenuePret: 30000 } }] }],
+});
+dit('un net négatif se dit négatif dans le fil, jamais comme une somme à toucher', ['moins', -30000],
+  [filNegatif.find((l) => l.genre === 'paie')?.sens, filNegatif.find((l) => l.genre === 'paie')?.montantXof]);
 
 /* ── 4. LE RÉSUMÉ DE LA LIGNE REPLIÉE ── */
 dit('rien en attente', [{ ton: 'doux', texte: 'Rien en attente' }], resumeDeLaPersonne({ restePretXof: 0, avanceDuMoisXof: 0, primeDuMoisXof: 0, aSigner: 0, manquants: 0 }));

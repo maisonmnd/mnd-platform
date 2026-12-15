@@ -2,6 +2,16 @@
 
 État au 15 août 2026. À lire en premier dans une nouvelle session.
 
+## LE NET D'UNE PRESTATAIRE QUI REMBOURSE UN PRÊT — 15 décembre 2026 (Trône, sans SQL)
+
+Constat au dossier d'un praticien prestataire : « Net du bulletin 0 F », le fil disait « Paie de décembre · 30 000 F ». Le brouillon de décembre portait une base à zéro (facture du mois pas encore préparée) et la retenue du prêt de 30 000 F, soit un net de moins 30 000 F que l'en-tête arrondissait à 0 et que le fil montrait sans signe. La directrice : il gagne 80 000 F, il doit toucher 50 000 F après la retenue.
+
+- **En attendant la facture, le forfait de la fiche** (`Paie.tsx`, création du run) : une prestataire au forfait (`forfaitDe`, le salaire de sa fiche) a ce montant pour base jusqu'à sa facture acceptée, qui fait toujours foi à la validation. À la grille, la base reste à zéro.
+- **La retenue du prêt se refait quand la base change** (`ligneDePrestataire`, payroll.ts) : depuis `pret.prevuXof`, ou `pret.choisieXof` si la direction l'a corrigée à la main (posé par `saveLine`), bornée par le plafond sur le net d'avant elle, et jamais plus que ce net. Plus jamais de net négatif pour une prestataire ; la retenue revient entière quand la facture arrive.
+- **Le brouillon déjà créé se reprend seul** (`prestatairesAuForfait`, facture.ts, appelé par Personnel.tsx côté souverain) : ligne de prestataire au forfait, base zéro, sans facture acceptée, pas versée. Idempotent.
+- **Le fil dit un net négatif négatif** (`filDeLaPaie`).
+- Plafond de retenue non réglé ce jour (Paramètres de paie, « à fixer ») : 80 000 − 30 000 = 50 000 F.
+- Bancs : `verifie-facture-prestataire` 85 OK (section 7, prouvée dans l'autre sens : l'ancienne règle redonne −30 000 F, 4 échecs), `verifie-le-personnel` 63 OK, direction-des-rh, foyer, paie-du-5, l-equipe-voit-son-mois, la-releve, paie, bordereau, la-paie-par-mtn verts. `verifie-facturation` et `verifie-revue-equipe-docs` échouaient déjà sur origin/main avant ce changement.
 ## AUJOURD’HUI LIT AUSSI LES MESSAGES DE L’ÉQUIPE, 15 décembre 2026 (construit, bancs verts ; mise en ligne par l’agent : Trône + Ma Couronne ; aucune fonction, aucun SQL, aucun secret, aucun modèle Meta)
 
 « Fais aussi lire les messages de l’équipe dans Aujourd’hui » (Yéman, après « L’équipe à part des clientes dans les Conversations » du 9 décembre, et après avoir confirmé le prénom dans l’alerte).
