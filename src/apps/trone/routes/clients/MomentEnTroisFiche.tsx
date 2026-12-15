@@ -23,7 +23,8 @@ import { DetailDuMoment } from './DetailDuMoment';
 export function MomentEnTroisFiche({ client, appts, onEncaisser }: {
   client: Client;
   appts: readonly Appointment[];
-  onEncaisser: (a: Appointment) => void;
+  /** La vente du tiers du jour (les Portes du paiement, V6) ; absent pour qui n'ouvre pas la Caisse. */
+  onEncaisser?: (a: Appointment) => void;
 }) {
   const aujourdhui = todayISO();
   const [services] = useServices();
@@ -62,7 +63,7 @@ export function MomentEnTroisFiche({ client, appts, onEncaisser }: {
               Reste dû : <b>{francsDuTiers(lecture.resteXof)}</b>
               {lecture.enPause ? ' · le Moment attend cette part' : ''}
             </p>
-            {aEncaisser > 0 && rdvDuJour && (
+            {aEncaisser > 0 && rdvDuJour && onEncaisser && (
               <div style={{ marginTop: 8 }}>
                 <Button variant="copper" size="sm" onClick={() => onEncaisser(rdvDuJour)}>
                   {phraseEncaisserLeTiers(appel, aEncaisser, lecture.lignes.length)}

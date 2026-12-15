@@ -1,5 +1,6 @@
 import { usePiecesDeLaMaison, useRdvsDeLaMaison } from '../../../../shared/essai';
 import { useMemo, useState } from 'react';
+import { useNavigate } from 'react-router-dom';
 import '../finances/finances.css';
 import { PageHead } from '../_ui';
 import { Segs } from '../../../../ds/components';
@@ -18,7 +19,8 @@ import {
   frShort, todayISO, useServicesById, RdvModal, PayStatusPill,
   DrillModal, revenuDuMois, revenusProjetesDuMois, donneesDesChiffres, type Drill, type DrillRow,
 } from '../clients/_shared';
-import { PayAppointmentModal } from '../clients/actions';
+import { adresseDeLaVente } from '../vente/caisse/adresse-de-la-caisse-pur';
+import { usePeutEncaisser } from '../vente/caisse/usePeutEncaisser';
 import { TuileDuMois, ColonnesEmpilees, LignesDuCumul, Anneau, Classement } from '../finances/SyntheseGraphes';
 import {
   TEINTES, TEINTE_AUTRES, chiffreCourt, ecartAuMois, borneDuMois, aJourEgal, cumul, type PartDeLAnneau,
@@ -89,7 +91,11 @@ export default function BilanMensuel() {
   const [month, setMonth] = useState(thisMonth);
   const [drill, setDrill] = useState<Drill | null>(null);
   const [editAppt, setEditAppt] = useState<Appointment | null>(null);
-  const [payAppt, setPayAppt] = useState<Appointment | null>(null);
+  /* « Encaisser » ouvre la vente de la Caisse (les Portes du paiement, V6,
+     15 décembre 2026) ; « Retour au bilan du mois » y ramène. Seulement pour qui ouvre la Caisse. */
+  const navigate = useNavigate();
+  const peutEncaisserIci = usePeutEncaisser();
+  const encaisse = (a: Appointment) => navigate(adresseDeLaVente({ rdv: a.id }), { state: { retour: '/bilan-mensuel' } });
   /* Carnet intégré : périmètre (ce mois / tout) et filtre de règlement. */
   const [carnetScope, setCarnetScope] = useState<'mois' | 'tout'>('mois');
   const [carnetStatus, setCarnetStatus] = useState<'tous' | 'impayes' | 'payes'>('tous');
@@ -560,11 +566,11 @@ export default function BilanMensuel() {
                 </span>
                 <span className="trp-carnet__side" onClick={(e) => e.stopPropagation()}>
                   <PayStatusPill a={a} byId={byId} />
-                  {state !== 'payé' && state !== 'gratuit' && (
+                  {state !== 'payé' && state !== 'gratuit' && peutEncaisserIci && (
                     <button
                       type="button"
                       className="trp-carnet__pay"
-                      onClick={(e) => { e.stopPropagation(); setPayAppt(a); }}
+                      onClick={(e) => { e.stopPropagation(); encaisse(a); }}
                       title={`Encaisser ${due > 0 ? fmtMoney(due, currency) : ''}`.trim()}
                     >
                       Encaisser{due > 0 ? ` · ${fmtMoney(due, currency)}` : ''}
@@ -588,10 +594,9 @@ export default function BilanMensuel() {
         <RdvModal
           onClose={() => setEditAppt(null)}
           appt={editAppt}
-          onEncaisser={(a) => { setEditAppt(null); setPayAppt(a); }}
+          onEncaisser={peutEncaisserIci ? (a) => { setEditAppt(null); encaisse(a); } : undefined}
         />
       )}
-      {payAppt && <PayAppointmentModal appt={payAppt} onClose={() => setPayAppt(null)} />}
     </div>
   );
 }

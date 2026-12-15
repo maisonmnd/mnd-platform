@@ -19,9 +19,37 @@
      compte (ou le compte famille), ou sur la Cagnotte du Foyer.
    L'écran de départ passe `{ retour }` dans l'état de la navigation.
 
+   LES ENTRÉES OUVRENT LA VENTE (Portes, V6, 15 décembre 2026) : chaque
+   « Encaisser » d'un rendez-vous (Aujourd'hui, Calendrier, Carnet, fiche,
+   Tableau de bord, Bilan, Comptes, La journée, MTN, la fiche du rendez-vous)
+   mène à `/caisse?rdv=`, construite par `adresseDeLaVente`, le seul
+   constructeur ; la capture lue (`&capture=`) et les espèces d'un TPE de
+   poche (`&especes=`) voyagent avec elle, et la vente les pose.
+
    CE FICHIER DÉCIDE, SANS MAGASIN NI ÉCRAN : `scripts/verifie-l-adresse-de-la-caisse`
    l'éprouve. Aucune règle d'argent ne bouge : la vente ouverte est celle du
    24 octobre et du 1er décembre. */
+
+/** L'ADRESSE DE LA VENTE D'UN RENDEZ-VOUS (V6), le seul constructeur : la
+    capture lue qui la remplit (`capture`, son identifiant de message), la
+    déclaration d'espèces d'un TPE de poche (`especes`, sa ligne). Sans elles,
+    c'est l'adresse de `VERS.encaisser`. */
+export function adresseDeLaVente(o: { rdv: string; capture?: string; especes?: string }): string {
+  const p = ([['rdv', o.rdv], ['capture', o.capture], ['especes', o.especes]] as const)
+    .filter(([, v]) => !!v && !!String(v).trim())
+    .map(([k, v]) => `${k}=${encodeURIComponent(String(v).trim())}`);
+  return `/caisse${p.length ? `?${p.join('&')}` : ''}`;
+}
+
+/** CE QUE LA CAPTURE LUE APPORTE À LA VENTE (V6) : le montant, le moyen lu,
+    le jour du transfert, la référence. La vente les pose comme le geste
+    « Déposer une capture » (`lisLaCapture`), et la marque « inscrite » APRÈS
+    l'écriture, jamais avant. */
+export type CaptureDeLaVente = { id: string; montantXof: number; moyen: string; jour: string; reference?: string };
+/** LES ESPÈCES D'UN TPE DE POCHE (V6) : posées en une part, au montant
+    déclaré, avec la note qui dit d'où vient l'argent ; la déclaration passe
+    « reçue » APRÈS l'écriture. */
+export type EspecesDeLaVente = { id: string; montantXof: number; note: string };
 
 export type DecisionDeLAdresse =
   /** Rien dans l'adresse. */
@@ -31,7 +59,7 @@ export type DecisionDeLAdresse =
       Moment, l'acompte monté, un premier versement) : la vente la reprend et
       inscrit le versement sur elle (Portes, V3, 3 décembre 2026). Elle
       s'ouvrait avant dans sa fenêtre « Encaisser le rituel ». */
-  | { geste: 'vente-du-rdv'; rdvId: string; clientId: string; pieceId?: string }
+  | { geste: 'vente-du-rdv'; rdvId: string; clientId: string; pieceId?: string; capture?: CaptureDeLaVente; especes?: EspecesDeLaVente }
   /** Une vente à son nom. */
   | { geste: 'vente-pour'; clientId: string }
   /** LE RESTE D'UNE PIÈCE SANS RENDEZ-VOUS (Portes, V4, 10 décembre 2026,
@@ -71,6 +99,13 @@ type FormuleLue = { id: string; clientId?: string; branchId?: string };
 type CarteLue = { id: string; branchId?: string; statut?: string };
 /** Une Cagnotte du Foyer : celle du compte famille de la cliente. */
 type CagnotteLue = { id: string; familyId?: string; branchId?: string };
+/** Une capture lue (V6, `mnd_ia_captures`), telle que l'adresse la lit. */
+type CaptureLueLue = {
+  id: string; statut?: string;
+  lecture?: { estUnPaiement?: boolean; montantXof?: number; moyen?: string; jour?: string; reference?: string };
+};
+/** Une déclaration d'espèces d'un TPE de poche (V6, `tpe_especes`). */
+type EspecesLues = { id: string; rdvId?: string; statut?: string; montantXof: number; note: string };
 
 export type LecteursDeLAdresse = {
   brancheId: string;
@@ -94,7 +129,45 @@ export type LecteursDeLAdresse = {
   formule?: (id: string) => FormuleLue | undefined;
   carte?: (id: string) => CarteLue | undefined;
   cagnotte?: (id: string) => CagnotteLue | undefined;
+  /** V6 : la capture lue (le document synchronisé des captures) et la
+      déclaration d'espèces d'un TPE (lue au serveur : `null` tant qu'elle
+      n'est pas encore lue). Facultatifs : un poste qui ne les lit pas refuse
+      ces adresses en le disant. */
+  capture?: (id: string) => CaptureLueLue | undefined;
+  especes?: (id: string) => EspecesLues | undefined | null;
 };
+
+/** CE QUE LA CAPTURE ET LES ESPÈCES AJOUTENT À LA VENTE D'UN RENDEZ-VOUS (V6) :
+    une capture déjà inscrite, des espèces déjà reçues ou non remises ne se
+    posent jamais une seconde fois ; ce qui n'est pas encore là attend. */
+function ceQuiVoyage(
+  l: LecteursDeLAdresse, rdvId: string, captureId: string, especesId: string,
+): { capture?: CaptureDeLaVente; especes?: EspecesDeLaVente } | Extract<DecisionDeLAdresse, { geste: 'refus' }> {
+  const out: { capture?: CaptureDeLaVente; especes?: EspecesDeLaVente } = {};
+  if (captureId) {
+    if (!l.capture) return { geste: 'refus', dit: 'Ce poste ne lit pas les captures : encaissez depuis la conversation.' };
+    const c = l.capture(captureId);
+    if (!c) return { geste: 'refus', dit: 'Cette capture n’est pas encore sur ce poste. Elle arrive peut-être : la vente s’ouvrira seule dès qu’elle sera là.', attendre: true };
+    if (c.statut === 'inscrite') return { geste: 'refus', dit: 'Cette capture est déjà inscrite : rien ne s’encaisse deux fois.' };
+    const x = c.lecture;
+    if (c.statut !== 'a-verifier' || !x?.estUnPaiement) return { geste: 'refus', dit: 'Cette capture n’est pas un paiement à inscrire : relisez-la dans la conversation.' };
+    out.capture = {
+      id: c.id, montantXof: Math.max(0, Math.round(Number(x.montantXof) || 0)), moyen: String(x.moyen ?? ''), jour: String(x.jour ?? ''),
+      ...(x.reference ? { reference: x.reference } : {}),
+    };
+  }
+  if (especesId) {
+    if (!l.especes) return { geste: 'refus', dit: 'Ce poste ne lit pas les espèces des TPE : encaissez-les depuis le TPE de poche.' };
+    const e = l.especes(especesId);
+    if (e === null) return { geste: 'refus', dit: 'Les espèces déclarées se lisent encore : la vente s’ouvrira seule dès qu’elles seront là.', attendre: true };
+    if (!e) return { geste: 'refus', dit: 'Cette déclaration d’espèces n’est plus à remettre : rien à poser.' };
+    if (e.rdvId && e.rdvId !== rdvId) return { geste: 'refus', dit: 'Ces espèces sont déclarées pour un autre rendez-vous : encaissez-les depuis le TPE de poche.' };
+    if (e.statut === 'recue') return { geste: 'refus', dit: 'Ces espèces sont déjà reçues et inscrites : rien ne s’encaisse deux fois.' };
+    if (e.statut !== 'a-remettre') return { geste: 'refus', dit: 'Ces espèces ont été notées non remises : rien à poser.' };
+    out.especes = { id: e.id, montantXof: Math.max(0, Math.round(Number(e.montantXof) || 0)), note: e.note };
+  }
+  return out;
+}
 
 const autreMaison = (l: LecteursDeLAdresse, b: string | undefined, quoi: string): string => {
   const nom = b ? l.nomDeLaMaison(b) : undefined;
@@ -129,9 +202,12 @@ function lEcheance(l: LecteursDeLAdresse, subId: string, o: { pieceId?: string }
     formule, la carte, l'avoir, puis la cliente : une adresse qui en porte
     plusieurs suit la plus précise. */
 export function lisLAdresse(
-  a: { rdv?: string | null; client?: string | null; facture?: string | null; moyen?: string | null; formule?: string | null; carte?: string | null; avoir?: string | null; cagnotte?: string | null; foyer?: string | null },
+  a: { rdv?: string | null; client?: string | null; facture?: string | null; moyen?: string | null; formule?: string | null; carte?: string | null; avoir?: string | null; cagnotte?: string | null; foyer?: string | null; capture?: string | null; especes?: string | null },
   l: LecteursDeLAdresse,
 ): DecisionDeLAdresse {
+  /* V6 : la capture lue et les espèces d'un TPE voyagent avec un rendez-vous, jamais seules. */
+  const captureId = (a.capture ?? '').trim();
+  const especesId = (a.especes ?? '').trim();
   const foyerId = (a.foyer ?? '').trim();
   const rdvId = (a.rdv ?? '').trim();
   const pieceId = (a.facture ?? '').trim();
@@ -152,12 +228,15 @@ export function lisLAdresse(
     if (p) {
       /* RESTE À ZÉRO : le refus d'aujourd'hui, inchangé (un pourboire ou un
          produit sur la même pièce n'est pas dans ce lot). */
-      return Math.round(l.resteDeLaPiece(p)) > 0
-        ? { geste: 'vente-du-rdv', rdvId: r.id, clientId: r.clientId, pieceId: p.id }
-        : { geste: 'refus', dit: 'Ce rituel est déjà réglé.', pieceId: p.id };
+      if (Math.round(l.resteDeLaPiece(p)) <= 0) return { geste: 'refus', dit: 'Ce rituel est déjà réglé.', pieceId: p.id };
+      const v = captureId || especesId ? ceQuiVoyage(l, r.id, captureId, especesId) : {};
+      if (estUnRefus(v)) return v;
+      return { geste: 'vente-du-rdv', rdvId: r.id, clientId: r.clientId, pieceId: p.id, ...v };
     }
     if (Math.round(l.duDuRdv(r)) <= 0) return { geste: 'refus', dit: 'Ce rituel ne doit rien : il est offert, couvert, ou déjà réglé d’avance.' };
-    return { geste: 'vente-du-rdv', rdvId: r.id, clientId: r.clientId };
+    const v = captureId || especesId ? ceQuiVoyage(l, r.id, captureId, especesId) : {};
+    if (estUnRefus(v)) return v;
+    return { geste: 'vente-du-rdv', rdvId: r.id, clientId: r.clientId, ...v };
   }
 
   if (pieceId) {
@@ -279,7 +358,23 @@ export function retourDe(etat: unknown): string | null {
   const t = r.trim();
   if (!t.startsWith('/') || t.startsWith('//') || t.includes('\\')) return null;
   if (/^\/caisse(?:[/?#]|$)/.test(t)) return null;
-  return t;
+  return sansLaFicheDuRendezVous(t);
+}
+
+/** LE RETOUR RAMÈNE À L'ÉCRAN, SEULEMENT (V6, M04 ; plan V6, risque 1) : un
+    retour qui porte `rdv=` (ou `confirmer=`) rouvrirait la fiche du
+    rendez-vous, même après « Encaissé » : la vente prend le même retour pour
+    quitter et pour revenir. Ces deux paramètres s'effacent ; l'écran, son
+    jour, sa vue, sa fiche cliente restent. */
+export function sansLaFicheDuRendezVous(chemin: string): string {
+  const i = chemin.indexOf('?');
+  if (i < 0) return chemin;
+  const k = chemin.indexOf('#', i);
+  const avant = chemin.slice(0, i);
+  const requete = chemin.slice(i + 1, k < 0 ? undefined : k);
+  const fin = k < 0 ? '' : chemin.slice(k);
+  const gardes = requete.split('&').filter((x) => x && !/^(?:rdv|confirmer)(?:=|$)/.test(x));
+  return `${avant}${gardes.length ? `?${gardes.join('&')}` : ''}${fin}`;
 }
 
 /** LA CARTE NEUVE, lue dans l'état de la navigation (V5) : « Vendre une
@@ -308,6 +403,10 @@ export function retourDit(chemin: string): string {
     '/comptes': 'aux comptes',
     /* Une échéance part d'Abonnements, une carte de Cartes cadeaux (V5). */
     '/abonnements': 'aux abonnements', '/cartes-cadeaux': 'aux cartes cadeaux',
+    /* Les entrées de V6 : le Bilan du mois, les Encaissements (la fiche d'un
+       rituel sans pièce), MTN MoMo, les Conversations de Gérard (la capture lue). */
+    '/bilan-mensuel': 'au bilan du mois', '/encaissements': 'aux encaissements', '/mtn': 'à MTN MoMo',
+    '/gerard': 'à la conversation',
   };
   const ou = OU[p];
   if (!ou) return 'Retour';

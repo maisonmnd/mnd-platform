@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useState } from 'react';
+import { useNavigate } from 'react-router-dom';
 import { PageHead } from '../_ui';
 import { Badge, Button, Card, toast } from '../../../../ds/components';
 import { QrSvg } from '../../../../ds/qr';
@@ -10,7 +11,7 @@ import { CHEMIN_DU_TERMINAL, adresseDActivation, codeDuTpeDit, etatDeLAutreMonta
 import { gesteDuTpe, useLesAutres, useLesEspeces, useLesTpe } from '../../../../shared/tpe-de-poche';
 import { useInvoices } from '../../../../shared/finance';
 import { refsDejaPrises } from '../../../../shared/tpe-kkiapay-pur';
-import { PayAppointmentModal } from '../clients/actions';
+import { adresseDeLaVente } from './caisse/adresse-de-la-caisse-pur';
 import { useStaff } from '../equipe/data';
 
 /* ══ LE TPE DE POCHE — l'écran de la direction (25 novembre 2026) ════════
@@ -76,7 +77,7 @@ export default function TpeDePoche() {
   const autres = useLesAutres(branch.id);
   const [pieces] = useInvoices();
   const refsPrises = useMemo(() => refsDejaPrises(pieces), [pieces]);
-  const [encaisse, setEncaisse] = useState<{ ligne: LigneDesEspecesVue; rdv: Appointment } | null>(null);
+  const navigate = useNavigate();
   const [refus, setRefus] = useState<string | null>(null);
   const [code, setCode] = useState<CodeAffiche | null>(null);
   const [enCours, setEnCours] = useState<string | null>(null);
@@ -115,18 +116,18 @@ export default function TpeDePoche() {
     if (!r.ok) { toast(raisonDite(r.raison)); return; }
     toast(oui ? `${m.name.trim()} peut déclarer des espèces sur son TPE, à remettre le soir.` : `${m.name.trim()} ne prend plus les espèces.`);
   });
-  /* « Reçu » : l'écran d'encaissement habituel, ouvert sur la séance ; une fois
-     l'argent inscrit, la déclaration passe « reçue ». « Pas reçu » : refusée. */
+  /* « ENCAISSER {MONTANT} » OUVRE LA VENTE (les Portes du paiement, V6,
+     15 décembre 2026) : `/caisse?rdv=<séance>&especes=<déclaration>`. La vente
+     pose les espèces en une part, au montant déclaré, la note dit de quel
+     téléphone vient l'argent (`noteDesEspecesRemises`) ; la main vérifie les
+     billets et encaisse. La déclaration passe « reçue » APRÈS l'écriture, par
+     la vente (`gesteDuTpe('especes-traitees')`). « Retour au TPE de poche »
+     ramène ici. « Pas reçu » : refusée, comme avant. */
   const recois = (l: LigneDesEspeces) => {
     const rdv = (rdvs as Appointment[]).find((a) => a.id === l.rdv_id);
     if (!rdv) { toast('Ce rendez-vous n’est pas encore dans le Trône de ce poste. Rouvrez la page dans un instant.'); return; }
-    setEncaisse({ ligne: l, rdv });
+    navigate(adresseDeLaVente({ rdv: rdv.id, especes: l.id }), { state: { retour: '/tpe-de-poche' } });
   };
-  const marqueRecue = (l: LigneDesEspeces) => fais(`r-${l.id}`, async () => {
-    const r = await gesteDuTpe('especes-traitees', { id: l.id, statut: 'recue' });
-    if (!r.ok && r.raison !== 'deja-traitee') { toast(`L’argent est inscrit ; la déclaration ne s’est pas marquée « reçue » : ${raisonDite(r.raison)}`); return; }
-    toast(`Les espèces de ${l.prenom ?? 'la cliente'} sont reçues et inscrites.`);
-  });
   const refuse = (l: LigneDesEspeces) => fais(`f-${l.id}`, async () => {
     const r = await gesteDuTpe('especes-traitees', { id: l.id, statut: 'refusee' });
     setRefus(null);
@@ -278,7 +279,7 @@ export default function TpeDePoche() {
                 <span>{fmtMoney(Number(e.montant_xof) || 0, currency)} · {e.statut === 'recue' ? 'reçues' : 'pas remises'}</span>
               </div>
             ))}
-            <p style={{ margin: 0, fontSize: 12.5, color: 'var(--ink-soft)' }}>L’employée déclare les billets reçus sur son TPE ; rien ne s’inscrit sur la facture avant que vous les receviez ici. « Encaisser » ouvre l’encaissement de la séance, déjà en espèces au montant déclaré : vérifiez les billets, puis encaissez.</p>
+            <p style={{ margin: 0, fontSize: 12.5, color: 'var(--ink-soft)' }}>L’employée déclare les billets reçus sur son TPE ; rien ne s’inscrit sur la facture avant que vous les receviez ici. « Encaisser » ouvre la vente de la séance à la Caisse, les espèces déjà posées au montant déclaré : vérifiez les billets, puis encaissez ; la déclaration passe « reçue » une fois l’argent inscrit.</p>
           </div>
         </Card>
       )}
@@ -342,22 +343,6 @@ export default function TpeDePoche() {
         </div>
       </Card>
 
-      {encaisse && (
-        <PayAppointmentModal
-          appt={encaisse.rdv}
-          /* LES PORTES DU PAIEMENT, P2 (2 décembre 2026) : la vente arrive en
-             espèces, au montant déclaré, et dit de quel téléphone vient
-             l'argent ; la note reste sur le versement. */
-          especesRemises={{
-            montantXof: Math.max(0, Math.round(Number(encaisse.ligne.montant_xof) || 0)),
-            note: encaisse.ligne.source === 'whatsapp'
-              ? `${encaisse.ligne.moyen === 'mtn-employe' ? `MoMo reçu sur le numéro de ${encaisse.ligne.nom}` : `Espèces remises par ${encaisse.ligne.nom}`}, déclaré sur WhatsApp${(Number(encaisse.ligne.pourboire_xof) || 0) > 0 ? ` ; pourboire de ${fmtMoney(Number(encaisse.ligne.pourboire_xof) || 0, currency)} remis aussi, à porter à l’étape Pourboire` : ''}`
-              : `Espèces remises par ${encaisse.ligne.nom}, reçues sur son TPE${(() => { const t = ligneDe(encaisse.ligne.membre_id)?.appareil_nom; return t ? ` (${t})` : ''; })()}`,
-          }}
-          onEncaisse={() => { void marqueRecue(encaisse.ligne); }}
-          onClose={() => { setEncaisse(null); especes.relis(); }}
-        />
-      )}
     </div>
   );
 }

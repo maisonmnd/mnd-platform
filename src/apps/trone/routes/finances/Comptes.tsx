@@ -19,7 +19,8 @@ import { useAppointments, type Appointment } from '../../../../shared/agenda';
 import { holderOf, holderLabel, estMineur, ageDe } from '../../../../shared/accounts';
 import { ClientPicker, apptDueXof, apptLabel, useServicesById, useClefDuTarif, frShortAn } from '../clients/_shared';
 import { rituelAuCompte } from '../../../../shared/compte';
-import { PayAppointmentModal } from '../clients/actions';
+import { adresseDeLaVente } from '../vente/caisse/adresse-de-la-caisse-pur';
+import { usePeutEncaisser } from '../vente/caisse/usePeutEncaisser';
 import { ContrepartieMaison, montantsDuTiroir, libelleDuMontant, nettoieLeMontant } from './tiroirs';
 import { todayISO } from './_shared';
 import { VERS } from '../../../../shared/prochaine-action-pur';
@@ -239,7 +240,9 @@ export default function Comptes() {
   /* Impayés d'un compte (RDV dus + factures envoyées de ses membres) — pour les
      solder directement par l'avoir. */
   const [unpaidFor, setUnpaidFor] = useState<CreditHolder | null>(null);
-  const [payAppt, setPayAppt] = useState<Appointment | null>(null);
+  /* « Encaisser » d'un impayé ouvre la vente de la Caisse (les Portes du
+     paiement, V6, 15 décembre 2026) ; « Retour aux comptes » y ramène. Seulement pour qui ouvre la Caisse. */
+  const peutEncaisserIci = usePeutEncaisser();
   /* « Solder par l'avoir » ouvre la vente de la Caisse (Portes, V4). */
   const navigate = useNavigate();
   const [appts] = useRdvsDeLaMaison();
@@ -753,9 +756,8 @@ export default function Comptes() {
                         <span className="trf-coffre-row__meta">{frShortAn(a.date)} · {a.time} · {a.master}</span>
                       </span>
                       <span className="trf-coffre-row__amount trf-coffre-row__amount--virement">reste {fmtMoney(apptDueXof(a, byId), currency)}</span>
-                      {/* Encaisser ouvre la modale habituelle — le champ « Régler par
-                          l'avoir » y est, la facture sort au parent payeur. */}
-                      <Button size="sm" variant="copper" onClick={() => { setUnpaidFor(null); setPayAppt(a); }}>Encaisser</Button>
+                      {/* Encaisser ouvre la vente (V6) : la tuile Avoir y est, la facture sort au parent payeur. */}
+                      {peutEncaisserIci && <Button size="sm" variant="copper" onClick={() => { setUnpaidFor(null); navigate(adresseDeLaVente({ rdv: a.id }), { state: { retour: '/comptes' } }); }}>Encaisser</Button>}
                     </div>
                   ))}
                 </div>
@@ -795,7 +797,6 @@ export default function Comptes() {
         );
       })()}
 
-      {payAppt && <PayAppointmentModal appt={payAppt} onClose={() => setPayAppt(null)} />}
     </div>
   );
 }

@@ -1,5 +1,5 @@
 import { useMemo, useState } from 'react';
-import { useNavigate } from 'react-router-dom';
+import { useLocation, useNavigate } from 'react-router-dom';
 import { Button } from '../../../../ds/components';
 import { useBranch } from '../../../../shared/branches';
 import { fmtMoney } from '../../../../shared/currency';
@@ -17,7 +17,8 @@ import {
 import { corrigeLaCapture, ecarteLaCapture, enLecture, marqueInscrite, oublieLaCapture, reprendsLaCapture, useCapturesLues } from '../../../../shared/ia-capture';
 import type { MessageWa } from '../../../../shared/conversations';
 import { staffAccessStore } from '../equipe/data';
-import { PayAppointmentModal } from './actions';
+import { adresseDeLaVente } from '../vente/caisse/adresse-de-la-caisse-pur';
+import { usePeutEncaisser } from '../vente/caisse/usePeutEncaisser';
 import { useDettesDeLaCliente } from './dettes-de-la-cliente';
 import { frJourAn } from './_shared';
 import './capture-lue.css';
@@ -28,14 +29,16 @@ import './capture-lue.css';
    référence, moyen), la phrase du rapprochement (« C'est le rituel de
    Clarisse D. du 18 octobre 2026 : reste 15 000 F »), et trois boutons.
 
-   « INSCRIRE AU CARNET » N'INVENTE RIEN : il ouvre l'écran d'encaissement du
-   Carnet (`PayAppointmentModal`), prérempli du montant lu, du moyen lu (la
-   tuile MTN MoMoPay, dont la caisse MoMoPay de la Maison se propose ; Moov,
-   Celtiis ou un virement passent par « Autres », on choisit la caisse) et
-   du jour du transfert comme jour du versement. C'est cet écran qui écrit,
-   émet la pièce, et décide du reçu : un rituel passé n'en reçoit jamais
-   (`envoi-de-la-piece`). Tant que la modale n'a pas encaissé, la capture
-   reste « à vérifier ».
+   « INSCRIRE AU CARNET » N'INVENTE RIEN : il ouvre LA VENTE DE LA CAISSE
+   (les Portes du paiement, V6, 15 décembre 2026 ; avant, la fenêtre
+   « Encaisser le rituel ») : `/caisse?rdv=<séance>&capture=<message>`. La
+   vente se remplit comme « Déposer une capture » : le montant lu en part, le
+   moyen lu (un MTN ouvre « Elle l'a déjà envoyé », sa référence dans le
+   champ), le jour du transfert pour la direction seule (D8). C'est la vente
+   qui écrit, émet la pièce, et décide du reçu : un rituel passé n'en reçoit
+   jamais (`envoi-de-la-piece`). La capture passe « inscrite » APRÈS
+   l'écriture (`marqueInscrite`, par la vente) ; tant que rien n'est écrit,
+   elle reste « à vérifier ». « Retour à la conversation » ramène ici.
 
    DEUX TEMPS, POUR LE FIL. Chaque image du fil monte ce composant ; seul
    celui d'une image LUE va plus loin que le premier crochet. La carte et
@@ -71,11 +74,12 @@ function CarteDeLaCapture({ capture, clientId }: { capture: Capture; clientId?: 
   const [acces] = useStore(staffAccessStore);
   const { currency } = useBranch();
   const navigate = useNavigate();
+  const lieu = useLocation();
+  const peutEncaisserIci = usePeutEncaisser();
   const laCliente = clientId ?? capture.clientId;
   const dettes = useDettesDeLaCliente(laCliente);
   const [choixOuvert, setChoixOuvert] = useState(false);
   const [choisie, setChoisie] = useState<string | null>(null);
-  const [aEncaisser, setAEncaisser] = useState<string | null>(null);
   /* Les notes des versements de la cliente : une capture dont la référence y
      est déjà a été inscrite (voir `dejaInscriteParSaReference`). */
   const notesDeSesVersements = useMemo(
@@ -187,8 +191,8 @@ function CarteDeLaCapture({ capture, clientId }: { capture: Capture; clientId?: 
         </div>
       )}
       <div className="trc-capture__boutons">
-        {cible?.genre === 'rituel' && rdvCible && (
-          <Button size="sm" onClick={() => setAEncaisser(rdvCible.id)}>Inscrire au Carnet</Button>
+        {cible?.genre === 'rituel' && rdvCible && peutEncaisserIci && (
+          <Button size="sm" onClick={() => navigate(adresseDeLaVente({ rdv: rdvCible.id, capture: capture.id }), { state: { retour: `${lieu.pathname}${lieu.search}` } })}>Inscrire au Carnet</Button>
         )}
         {cible?.genre === 'facture' && (
           <Button size="sm" onClick={() => navigate(`/factures?id=${cible.id}`)}>Ouvrir la facture</Button>
@@ -204,14 +208,6 @@ function CarteDeLaCapture({ capture, clientId }: { capture: Capture; clientId?: 
           <Button size="sm" variant="ghost" onClick={() => marqueInscrite(capture.id, cible.id)}>Déjà inscrite</Button>
         )}
       </div>
-      {aEncaisser && rdvCible && (
-        <PayAppointmentModal
-          appt={rdvCible}
-          initial={{ montantXof: lecture.montantXof, moyen: lecture.moyen, jourDuPaiement: lecture.jour, reference: lecture.reference }}
-          onEncaisse={() => marqueInscrite(capture.id, rdvCible.id)}
-          onClose={() => setAEncaisser(null)}
-        />
-      )}
     </div>
   );
 }

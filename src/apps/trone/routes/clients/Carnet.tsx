@@ -35,7 +35,8 @@ import {
 import { useStaff as useMyStaff } from '../../../../shared/auth';
 import { staffAccessStore } from '../equipe/data';
 import { useStore } from '../../../../shared/store';
-import { voitLesPrix } from '../index';
+import { peutEncaisser, voitLesPrix } from '../index';
+import { adresseDeLaVente } from '../vente/caisse/adresse-de-la-caisse-pur';
 import { type Service } from '../../../../shared/catalog';
 import {
   Avatar, PayStatusPill, RdvModal, ReminderBell, SourceBadge, type RdvInitial,
@@ -274,7 +275,13 @@ export default function Carnet() {
      changer la date et interroger un autre jour ? ») : aujourd'hui par défaut,
      la veille et le lendemain d'une flèche, n'importe quel jour au calendrier. */
   const [jourVu, setJourVu] = useState(() => todayISO());
-  const [payAppt, setPayAppt] = useState<Appointment | null>(null); // encaissement (partiel / total / pourboire)
+  /* « ENCAISSER » OUVRE LA VENTE (les Portes du paiement, V6, 15 décembre
+     2026) : le geste de la ligne, le menu et la fiche du rendez-vous mènent à
+     `/caisse?rdv=`, et « Retour au Carnet » y ramène. Seul LE POURBOIRE D'UN
+     RITUEL QUI NE DOIT PLUS RIEN garde la fenêtre « Encaisser le rituel » : la
+     vente refuse un rituel réglé (un pourboire ou un produit sur la même
+     pièce n'est pas encore dans la vente, V3). */
+  const [pourboireDe, setPourboireDe] = useState<Appointment | null>(null);
   /* EN DIRECT (23 novembre 2026) : le rendez-vous dont on ouvre le devis et le règlement. */
   const [directAppt, setDirectAppt] = useState<Appointment | null>(null);
   const [menuFor, setMenuFor] = useState<string | null>(null);
@@ -292,6 +299,14 @@ export default function Carnet() {
   const peutRattraperUnCahier = saitIaMaison === true && peutDemander(moiCarnet?.role, 'cahier', mesDomainesCarnet);
   const [cahierOuvert, setCahierOuvert] = useState(false);
   const navigate = useNavigate();
+  /* « Encaisser » mène à la Caisse (V6) : il ne se montre qu'à qui l'ouvre ;
+     ailleurs, le geste ouvre la fiche du rendez-vous. */
+  const peutEncaisserIci = peutEncaisser(moiCarnet?.role, mesDomainesCarnet);
+  const encaisse = (a: Appointment | null | undefined) => {
+    if (!a) return;
+    if (!peutEncaisserIci) { setModal({ appt: a }); return; }
+    navigate(adresseDeLaVente({ rdv: a.id }), { state: { retour: '/carnet' } });
+  };
 
   /* ══ CE QU'IL FAUT LUI DEMANDER, PAR TÊTE — 6 septembre 2026 ═══════
      Calculé une fois pour tout le carnet : le faire par ligne relirait
@@ -1042,8 +1057,8 @@ export default function Carnet() {
             return (
               <button type="button" className="trc-geste" onClick={(e) => {
                 e.stopPropagation();
-                if (g.cle === 'ancien') { const d = signaux.dettes.get(a.clientId); if (d) setPayAppt(appts.find((x) => x.id === d.plusAncien.id) ?? null); }
-                else if (g.cle === 'encaisser') setPayAppt(a);
+                if (g.cle === 'ancien') { const d = signaux.dettes.get(a.clientId); if (d) encaisse(appts.find((x) => x.id === d.plusAncien.id)); }
+                else if (g.cle === 'encaisser') encaisse(a);
                 else if (g.cle === 'confirmer') setStatus(a.id, 'confirmé');
                 else if (g.cle === 'acompte' && cheminDeLaConversation(c?.phone)) navigate(cheminDeLaConversation(c?.phone)!);
                 else setModal({ appt: a });
@@ -1140,8 +1155,8 @@ export default function Carnet() {
                   <button onClick={() => { setMenuFor(null); void direLeMotif(a); }}>Dire pourquoi il est annulé</button>
                 )}
                 <div className="trc-menu__filet" role="separator" />
-                {canEncaisser && !sansPrix && (
-                  <button onClick={() => { setPayAppt(a); setMenuFor(null); }}>
+                {canEncaisser && peutEncaisserIci && (
+                  <button onClick={() => { if (dueX > 0) encaisse(a); else setPourboireDe(a); setMenuFor(null); }}>
                     Encaisser {dueX > 0 ? `· reste ${fmtMoney(dueX, currency)}` : '(pourboire)'}
                   </button>
                 )}
@@ -1573,7 +1588,7 @@ export default function Carnet() {
           appt={modal.appt}
           title={modal.title}
           sansPrix={sansPrix}
-          onEncaisser={sansPrix ? undefined : (a) => { setModal(null); setPayAppt(a); }}
+          onEncaisser={peutEncaisserIci ? (a) => { setModal(null); encaisse(a); } : undefined}
           onEnDirect={sansPrix ? undefined : (a) => { setModal(null); setDirectAppt(a); }}
         />
       )}
@@ -1599,13 +1614,14 @@ export default function Carnet() {
 
       {prochainPour && <FenetreDuProchainRituel rituelId={prochainPour} onClose={() => setProchainPour(null)} />}
       {directAppt && !sansPrix && <EnDirect appt={directAppt} onClose={() => setDirectAppt(null)} />}
-      {payAppt && !sansPrix && (
+      {/* LE POURBOIRE D'UN RITUEL QUI NE DOIT PLUS RIEN (V6 : cas laissé à la fenêtre, jusqu'à ce que la vente le sache). */}
+      {pourboireDe && peutEncaisserIci && (
         <PayAppointmentModal
-          appt={payAppt}
-          onClose={() => setPayAppt(null)}
+          appt={pourboireDe}
+          onClose={() => setPourboireDe(null)}
           onRetour={() => {
-            const frais = appointmentsStore.get().find((x) => x.id === payAppt.id) ?? payAppt;
-            setPayAppt(null);
+            const frais = appointmentsStore.get().find((x) => x.id === pourboireDe.id) ?? pourboireDe;
+            setPourboireDe(null);
             setModal({ appt: frais });
           }}
         />

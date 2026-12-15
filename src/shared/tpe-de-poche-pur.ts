@@ -351,3 +351,18 @@ export function provenanceDesEspeces(e: Pick<LigneDesEspecesVue, 'nom' | 'source
   if (e.source !== 'whatsapp') return `reçues par ${e.nom}, sur son TPE`;
   return e.moyen === 'mtn-employe' ? `MoMo reçu sur le numéro de ${e.nom}, déclaré sur WhatsApp` : `remises par ${e.nom}, déclarées sur WhatsApp`;
 }
+
+/** LA NOTE DU VERSEMENT DES ESPÈCES REMISES (les Portes du paiement : P2 dans
+    la fenêtre, V6 dans la vente, 15 décembre 2026) : ce que la pièce garde de
+    l'argent d'un TPE ou d'une déclaration WhatsApp, l'appareil quand on le
+    sait, et le pourboire remis avec. */
+export function noteDesEspecesRemises(
+  e: Pick<LigneDesEspecesVue, 'nom' | 'source' | 'moyen' | 'pourboire_xof'>,
+  o: { appareil?: string | null; argent: (n: number) => string },
+): string {
+  const pourboire = Number(e.pourboire_xof) || 0;
+  if (e.source === 'whatsapp') {
+    return `${e.moyen === 'mtn-employe' ? `MoMo reçu sur le numéro de ${e.nom}` : `Espèces remises par ${e.nom}`}, déclaré sur WhatsApp${pourboire > 0 ? ` ; pourboire de ${o.argent(pourboire)} remis aussi, à porter à l’étape Pourboire` : ''}`;
+  }
+  return `Espèces remises par ${e.nom}, reçues sur son TPE${o.appareil ? ` (${o.appareil})` : ''}`;
+}

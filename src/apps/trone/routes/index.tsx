@@ -694,6 +694,13 @@ export const voitLesPrix = (role: string | undefined, acces: Record<string, bool
      l'écran lui-même vaut autorisation de voir les prix. */
   || acces['/caisse'] === true || acces['/factures'] === true;
 
+/** « ENCAISSER » MÈNE À LA CAISSE — les Portes du paiement, V6 (15 décembre
+    2026). Chaque « Encaisser » d'un rendez-vous ouvre désormais la vente de la
+    Caisse : il ne se montre qu'à qui voit les prix ET ouvre la Caisse. Celui
+    qui voyait le bouton sans avoir la Caisse était renvoyé à son accueil. */
+export const peutEncaisser = (role: string | undefined, acces: Record<string, boolean> = {}): boolean =>
+  voitLesPrix(role, acces) && peutVoir(role, '/caisse', acces);
+
 /** L'écran d'accueil d'un rôle — celui vers lequel on renvoie quand la route
     demandée ne lui est pas ouverte.
 

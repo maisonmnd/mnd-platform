@@ -8,7 +8,12 @@ import { uid } from '../../../../shared/store';
 import { useBranch } from '../../../../shared/branches';
 import { fmtMoney } from '../../../../shared/currency';
 import { useAppointments, appointmentsStore } from '../../../../shared/agenda';
-import { PayAppointmentModal, emettreLaPieceDuRituelRegle } from '../clients/actions';
+import { emettreLaPieceDuRituelRegle } from '../clients/actions';
+import { RdvModal } from '../clients/_shared';
+import { adresseDeLaVente } from '../vente/caisse/adresse-de-la-caisse-pur';
+import { ouMeneLaLigne } from '../vente/caisse/les-entrees-de-la-vente-pur';
+import { usePeutEncaisser } from '../vente/caisse/usePeutEncaisser';
+import { pieceDuRendezVous } from '../vente/journee-de-caisse-pur';
 import { apptPaidXof } from '../../../../shared/agenda';
 import { useServicesById } from '../clients/_shared';
 import { useClients } from '../../../../shared/clients';
@@ -492,10 +497,31 @@ export default function Encaissements() {
     toast(`${emises} pièce${emises > 1 ? 's' : ''} émise${emises > 1 ? 's' : ''}. Chacune porte le jour de son rituel et ses versements.`);
   };
   const rdvOuvert = rdvAOuvrir ? tousLesRdv.find((a) => a.id === rdvAOuvrir) ?? null : null;
+  /* ══ LA LIGNE OUVRE SA PIÈCE — les Portes du paiement, V6 (15 décembre
+     2026, critique 5.1) : on y voit et on y corrige les versements (Factures),
+     on n'y encaisse pas. Un rituel réglé qui n'a pas encore sa pièce la reçoit
+     d'abord (`emettreLaPieceDuRituelRegle`, la règle de « Émettre les
+     pièces ») ; un rituel sans argent ni pièce ouvre sa fiche, d'où
+     « Encaisser » mène à la vente. Jamais `/factures?id=` sans pièce. */
+  const peutEncaisserIci = usePeutEncaisser();
   const openSource = (r: Receipt) => {
-    if (r.apptId && tousLesRdv.some((a) => a.id === r.apptId)) setRdvAOuvrir(r.apptId);
-    else if (r.invoiceId) navigate(`/factures?id=${r.invoiceId}`);
-    else if (r.apptId) navigate('/carnet');
+    const pieces = invoicesStore.get();
+    const ou = ouMeneLaLigne(r, {
+      pieceExiste: (id) => pieces.some((i) => i.id === id),
+      rdvExiste: (id) => tousLesRdv.some((a) => a.id === id),
+      pieceDuRdv: (id) => { const a = tousLesRdv.find((x) => x.id === id); return a ? pieceDuRendezVous(a, pieces)?.id : undefined; },
+      payeXof: (id) => { const a = tousLesRdv.find((x) => x.id === id); return a ? apptPaidXof(a) : 0; },
+    });
+    if (ou.vers === 'facture') { navigate(`/factures?id=${encodeURIComponent(ou.pieceId)}`); return; }
+    if (ou.vers === 'emettre-puis-facture') {
+      const a = tousLesRdv.find((x) => x.id === ou.rdvId);
+      const e = a ? emettreLaPieceDuRituelRegle(a, servicesParId, branch.id) : null;
+      if (e?.ok && e.pieceId) { navigate(`/factures?id=${encodeURIComponent(e.pieceId)}`); return; }
+      setRdvAOuvrir(ou.rdvId);
+      return;
+    }
+    if (ou.vers === 'rdv') { setRdvAOuvrir(ou.rdvId); return; }
+    if (ou.vers === 'carnet') navigate('/carnet');
   };
 
   /* Le reçu — la preuve papier que la Maison a reçu cette somme. Son numéro est
@@ -1049,8 +1075,13 @@ export default function Encaissements() {
         </Modal>
       )}
 
+      {/* La fiche du rendez-vous (V6) : « Encaisser » y mène à la vente, « Retour aux encaissements » ramène ici. */}
       {rdvOuvert && (
-        <PayAppointmentModal appt={rdvOuvert} onClose={() => setRdvAOuvrir(null)} />
+        <RdvModal
+          appt={rdvOuvert}
+          onClose={() => setRdvAOuvrir(null)}
+          onEncaisser={peutEncaisserIci ? (a) => { setRdvAOuvrir(null); navigate(adresseDeLaVente({ rdv: a.id }), { state: { retour: '/encaissements' } }); } : undefined}
+        />
       )}
 
       {aEffacer && (() => {

@@ -63,7 +63,8 @@ import {
   type Palier, type PalierDeLaCliente,
 } from '../../../../shared/paliers';
 import { pushToClient } from '../../../../shared/push';
-import { PayAppointmentModal } from './actions';
+import { adresseDeLaVente } from '../vente/caisse/adresse-de-la-caisse-pur';
+import { retourALaFiche } from '../vente/caisse/les-entrees-de-la-vente-pur';
 import { BoutonDuPoint, FenetreDuPoint } from '../vente/FenetreDuPoint';
 import { FenetreDesCivilites } from './FenetreDesCivilites';
 import { useSubscribers, usePlans, prixVenduXof, contratPourLaDate, type Subscriber } from '../equipe/data';
@@ -104,7 +105,7 @@ import { nomEnFrancaisWa } from '../../../../shared/gestes-en-francais';
    recherche qui retrouve tout, la fiche en page, son histoire, ses sections. */
 import { useStaff as useMonProfil } from '../../../../shared/auth';
 import { staffAccessStore } from '../equipe/data';
-import { voitLesPrix } from '../index';
+import { peutEncaisser, voitLesPrix } from '../index';
 import { VERS, ceQuiAttend } from '../../../../shared/prochaine-action-pur';
 import { dossiersOuvertsDe } from '../../../../shared/dossiers-pur';
 import { laClienteRepond, numeroVoile, rechercheEnCours } from '../../../../shared/recherche-des-clientes-pur';
@@ -618,6 +619,8 @@ export default function Customers() {
   const monProfil = useMonProfil();
   const mesDomaines = useStore(staffAccessStore)[0][monProfil?.user_id ?? ''] ?? {};
   const prixVisibles = voitLesPrix(monProfil?.role, mesDomaines);
+  /* « Encaisser » mène à la Caisse (les Portes du paiement, V6) : seulement pour qui l'ouvre. */
+  const peutEncaisserIci = peutEncaisser(monProfil?.role, mesDomaines);
   /* CE QUI L'ATTEND (socle, lot 1) : rien tant que le lot 1 n'a pas atterri. */
   const actions = useActions();
   const maintenant = Date.now();
@@ -1245,6 +1248,7 @@ export default function Customers() {
         byId={byId}
         predicted={predictNext(selected.id)}
         prixVisibles={prixVisibles}
+        peutEncaisserIci={peutEncaisserIci}
       />
     ) : (
       <div className="trv-lafiche">
@@ -1898,11 +1902,14 @@ const AGE_STYLE = (j: number): { bg: string; fg: string; bord: string } => (
 );
 
 function PanneauCompte({
-  client, byId, onEncaisser,
+  client, byId, onEncaisser, onEncaisserLaPiece,
 }: {
   client: Client;
   byId: ReturnType<typeof useServicesById>;
-  onEncaisser: (a: Appointment) => void;
+  /** La vente d'un rendez-vous (V6) ; absent pour qui n'ouvre pas la Caisse. */
+  onEncaisser?: (a: Appointment) => void;
+  /** Le reste d'une facture sans rendez-vous, dans la vente (V4, branché en V6). */
+  onEncaisserLaPiece?: (pieceId: string) => void;
 }) {
   const { currency } = useBranch();
   /* ── LES RENDEZ-VOUS DE TOUT LE FOYER — 28 août 2026 ────────────────
@@ -2121,7 +2128,8 @@ function PanneauCompte({
             {(() => {
               const cible = plusVieille ?? impayesFoyer[0];
               const rdv = cible && rituelDe(cible.refId);
-              return rdv ? <Button variant="copper" size="sm" onClick={() => onEncaisser(rdv)}>Encaisser</Button> : null;
+              if (rdv) return onEncaisser ? <Button variant="copper" size="sm" onClick={() => onEncaisser(rdv)}>Encaisser</Button> : null;
+              return cible?.kind === 'facture' && onEncaisserLaPiece ? <Button variant="copper" size="sm" onClick={() => onEncaisserLaPiece(cible.refId)}>Encaisser</Button> : null;
             })()}
             <WaLien
               phone={client.phone}
@@ -2173,9 +2181,11 @@ function PanneauCompte({
                   }}>
                     {fmtMoney(l.resteXof, currency)}
                   </span>
-                  {rdv
+                  {rdv && onEncaisser
                     ? <Button variant="ghost" size="sm" onClick={() => onEncaisser(rdv)}>Encaisser</Button>
-                    : <span className="mnd-muted" style={{ fontSize: 11.5 }}>facture</span>}
+                    : !rdv && l.kind === 'facture' && onEncaisserLaPiece
+                      ? <Button variant="ghost" size="sm" onClick={() => onEncaisserLaPiece(l.refId)}>Encaisser</Button>
+                      : <span className="mnd-muted" style={{ fontSize: 11.5 }}>{rdv ? 'rituel' : 'facture'}</span>}
                 </div>
               );
             })}
@@ -2322,7 +2332,7 @@ function PanneauCompte({
 }
 
 function Customer360({
-  client, personaName, onClose, onOpen, appts, byId, predicted, prixVisibles,
+  client, personaName, onClose, onOpen, appts, byId, predicted, prixVisibles, peutEncaisserIci,
 }: {
   client: Client;
   personaName: string;
@@ -2335,6 +2345,8 @@ function Customer360({
   predicted: Cadence;
   /** `voitLesPrix` : la bande « Ce qui presse » ne paraît que pour qui voit les prix. */
   prixVisibles: boolean;
+  /** `peutEncaisser` (V6) : « Encaisser » ne paraît que pour qui ouvre la Caisse. */
+  peutEncaisserIci: boolean;
 }) {
   const { branch, currency } = useBranch();
   /* SON SOLDE DÛ se somme au rendu (`owing`, `due`), sans mémo : la fiche se
@@ -2496,6 +2508,17 @@ function Customer360({
     suite.delete('note');
     setParamsDeLaFiche(suite, { replace: true });
   }, [paramsDeLaFiche, setParamsDeLaFiche]);
+  /* « RETOUR À SA FICHE » DEPUIS LA VENTE (les Portes du paiement, V6) :
+     `&focus=compte` ouvre la section Compte et l'amène à l'œil ; l'adresse
+     l'oublie (un rafraîchissement ne la rouvre pas). */
+  useEffect(() => {
+    if (paramsDeLaFiche.get('focus') !== 'compte') return;
+    ouvreEtVa('compte', 'fiche-section-compte');
+    const suite = new URLSearchParams(paramsDeLaFiche);
+    suite.delete('focus');
+    setParamsDeLaFiche(suite, { replace: true });
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [paramsDeLaFiche, setParamsDeLaFiche]);
   /* ══ SUGGÉRER UN RENDEZ-VOUS — 2 décembre 2026 ══════════════════════════
      Le cinquième geste : la carte « Son prochain rituel » depuis aujourd'hui
      (`FenetreDeLaSuggestion`). Il suit l'accès au Calendrier (il pose un
@@ -2589,7 +2612,16 @@ function Customer360({
   }, [menuPhoto]);
   const [adjust, setAdjust] = useState<RdvInitial | null>(null);
   const [editAppt, setEditAppt] = useState<Appointment | null>(null);
-  const [payAppt, setPayAppt] = useState<Appointment | null>(null);
+  /* « ENCAISSER » OUVRE LA VENTE (les Portes du paiement, V6, 15 décembre
+     2026) : depuis « Ce qui presse », le Moment en trois venues et le Compte,
+     la vente du rendez-vous ; une facture sans rendez-vous, son reste (V4).
+     « Retour à sa fiche » y ramène, la section Compte ouverte. */
+  const encaisse = peutEncaisserIci
+    ? (a: Appointment) => navigate(adresseDeLaVente({ rdv: a.id }), { state: { retour: retourALaFiche(client.id) } })
+    : undefined;
+  const encaisseLaPiece = peutEncaisserIci
+    ? (pieceId: string) => navigate(VERS.encaisserLaPiece(pieceId), { state: { retour: retourALaFiche(client.id) } })
+    : undefined;
   /* LE POINT DU COMPTE (28 octobre 2026) : la tête dont on ouvre le point. */
   const [pointDe, setPointDe] = useState<string | null>(null);
   const [pickPersona, setPickPersona] = useState(false);
@@ -3707,7 +3739,7 @@ function Customer360({
                 {/* LE RELEVÉ DE COMPTE (15 août) — « comme ça il voit toutes les
                     factures impayées », une pièce, un rituel par ligne. */}
                 <Button variant="ghost" size="sm" onClick={() => void releveDeCompte()}>Relevé de compte</Button>
-                {rituelsEchus.length > 0 && <Button variant="copper" size="sm" onClick={() => setPayAppt(rituelsEchus[0])}>Encaisser</Button>}
+                {rituelsEchus.length > 0 && encaisse && <Button variant="copper" size="sm" onClick={() => encaisse(rituelsEchus[0])}>Encaisser</Button>}
                 {echeancesEchues.length > 0 && (
                   <Button variant={rituelsEchus.length ? 'ghost' : 'copper'} size="sm" onClick={() => ouvreEtVa('avantages', 'carte-abonnement')}>
                     Sa formule
@@ -3725,7 +3757,7 @@ function Customer360({
       )}
         {/* ══ ①bis-bis LE MOMENT EN TROIS VENUES — 7 novembre 2026 : l'échéancier
             de ses trois tiers, seulement tant qu'il reste dû. */}
-        <MomentEnTroisFiche client={client} appts={appts} onEncaisser={setPayAppt} />
+        <MomentEnTroisFiche client={client} appts={appts} onEncaisser={encaisse} />
 
       <div className="trv-lafiche-deux">
         <SonHistoire
@@ -6125,7 +6157,7 @@ function Customer360({
                 </button>
               )}
             </div>
-              <PanneauCompte client={client} byId={byId} onEncaisser={setPayAppt} />
+              <PanneauCompte client={client} byId={byId} onEncaisser={encaisse} onEncaisserLaPiece={encaisseLaPiece} />
             </div>
           </Section>
 
@@ -6277,7 +6309,6 @@ function Customer360({
       )}
       {adjust && <RdvModal onClose={() => setAdjust(null)} initial={adjust} title={`Rendez-vous · ${client.name.split(' ')[0]}.`} />}
       {editAppt && <RdvModal onClose={() => setEditAppt(null)} appt={editAppt} />}
-      {payAppt && <PayAppointmentModal appt={payAppt} onClose={() => setPayAppt(null)} />}
       {pointDe && <FenetreDuPoint teteId={pointDe} onClose={() => setPointDe(null)} />}
       {editBlock && (
         <EditConsultModal block={editBlock} onSave={saveConsult} onDelete={deleteConsult} onClose={() => setEditIdx(null)} />

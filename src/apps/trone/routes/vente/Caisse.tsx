@@ -87,6 +87,12 @@ import { PanneauMndPay } from './MndPay';
 import { DepenseEnUnePhrase } from '../finances/DepenseEnUnePhrase';
 import LaJournee, { LesRestesDus } from './caisse/LaJournee';
 import { carteDe, laFenetreEncore, lisLAdresse, retourDe, retourDit, type CarteNeuveDite, type DecisionDeLAdresse } from './caisse/adresse-de-la-caisse-pur';
+/* Les entrées ouvrent la vente (Portes, V6, 15 décembre 2026) : la capture lue et les espèces d'un TPE de poche voyagent avec le rendez-vous. */
+import type { CaptureDeLaVente, EspecesDeLaVente } from './caisse/adresse-de-la-caisse-pur';
+import { marqueInscrite, useCapturesLues } from '../../../../shared/ia-capture';
+import { gesteDuTpe, useLesEspeces, useLesTpe } from '../../../../shared/tpe-de-poche';
+import { noteDesEspecesRemises } from '../../../../shared/tpe-de-poche-pur';
+import { invoicesStore as lesPiecesDuMagasin } from '../../../../shared/finance';
 import {
   chiffresSeuls, deviseOfferte, echeanceDite, essaiQuiDiffere, estUnGenreDeV5, foyerRefuse, gesteApresLeRefus, ligneDuChoixDuGenre, ligneDuTicketDuGenre, lisLeMontantTape, montantModifiable, montantProposeDeLEcheance,
   montantProposeDeLaCagnotte, moyenRefuseParLeGenre, partielOffert, partsOffertes, phraseEncaissee, pieceAMontrer, plafondDeLEcheance, PLAFOND_DE_LA_RPC_XOF, pourboireOffert, raisonDeLaTuileAbsente,
@@ -554,6 +560,12 @@ export default function Caisse() {
   /* `avisGoogle` (3 décembre 2026, Portes, V3) : la conversation de l'avis de
      sa première venue, le mot déjà écrit (vente/apres-l-encaissement). */
   const [reussite, setReussite] = useState<{ montant: string; detail: string; invoiceId: string; clientId: string; serviceIds: string[]; rituelId?: string; jour: string; longueur: LongueurId; avisDeLaGarde?: string; avisGoogle?: string } | null>(null);
+  /* CE QUI VOYAGE AVEC LE RENDEZ-VOUS (Portes, V6, 15 décembre 2026) : la
+     capture lue (`&capture=`) et les espèces d'un TPE de poche (`&especes=`).
+     Posées une fois la vente ouverte (`pose`) ; la capture se marque
+     « inscrite », la déclaration « reçue », APRÈS l'écriture seulement.
+     `partId` : la part en espèces posée, que la pièce écrite doit porter. */
+  const [voyage, setVoyage] = useState<{ rdvId: string; capture?: CaptureDeLaVente; especes?: EspecesDeLaVente; partId?: string; pose: boolean } | null>(null);
   /* LA PIÈCE REPRISE A CHANGÉ PENDANT LA VENTE (V3) : rien n'est écrit, on le dit. */
   const [avisDeLaReprise, setAvisDeLaReprise] = useState<string | null>(null);
   /* LA PIÈCE NÉE PENDANT LA VENTE (relecture du 3 décembre 2026) : les
@@ -1434,6 +1446,8 @@ export default function Caisse() {
     setAvisV5(null);
     setRefusDuServeur(false);
     setPremierEssaiV5(null);
+    /* La capture et les espèces d'un TPE (V6) ne valent que pour cette vente : quittée, rien ne se marque. */
+    setVoyage(null);
   };
   /** Une ligne de la journée ou des restes dus ouvre SA vente, déjà remplie. */
   const ouvreLeRendezVous = (rdvId: string, cliente: string) => {
@@ -1561,6 +1575,15 @@ export default function Caisse() {
   const cagnotteDemandee = adresse.get('cagnotte');
   /* Le foyer visé par Comptes (contre-relecture du 15 décembre 2026, constat 9). */
   const foyerDemande = adresse.get('foyer');
+  /* LA CAPTURE LUE ET LES ESPÈCES D'UN TPE DE POCHE (V6) : elles voyagent avec
+     le rendez-vous (`adresseDeLaVente`). La capture se relit dans son document
+     synchronisé ; la déclaration d'espèces au serveur, et seulement quand
+     l'adresse la demande (la table ne se lit que par la direction). */
+  const captureDemandee = adresse.get('capture');
+  const especesDemandees = adresse.get('especes');
+  const [captures] = useCapturesLues();
+  const lesEspeces = useLesEspeces(especesDemandees ? branch.id : '');
+  const lesTpe = useLesTpe(especesDemandees ? branch.id : '');
   /* Le retour est déjà tenu ici : l'adresse s'efface sans lui, pour qu'un
      « Revenir à la caisse » choisi ne le voie pas renaître. */
   const oublieLAdresse = () => setAdresse(new URLSearchParams(), { replace: true });
@@ -1568,7 +1591,7 @@ export default function Caisse() {
     /* Sans adresse : rien à faire (un refus déjà dit reste à l'écran jusqu'à
        ce qu'on le ferme). */
     if (!rdvDemande && !clienteDemandee && !pieceDemandee && !formuleDemandee && !carteDemandee && !avoirDemande) return;
-    const d = lisLAdresse({ rdv: rdvDemande, client: clienteDemandee, facture: pieceDemandee, moyen: moyenDemande, formule: formuleDemandee, carte: carteDemandee, avoir: avoirDemande, cagnotte: cagnotteDemandee, foyer: foyerDemande }, {
+    const d = lisLAdresse({ rdv: rdvDemande, client: clienteDemandee, facture: pieceDemandee, moyen: moyenDemande, formule: formuleDemandee, carte: carteDemandee, avoir: avoirDemande, cagnotte: cagnotteDemandee, foyer: foyerDemande, capture: captureDemandee, especes: especesDemandees }, {
       brancheId: branch.id,
       nomDeLaMaison: (b) => branches.find((x) => x.id === b)?.name,
       rdv: (id) => allAppts.find((a) => a.id === id),
@@ -1583,6 +1606,15 @@ export default function Caisse() {
       formule: (id) => subs.find((s) => s.id === id),
       carte: (id) => cartes.find((c) => c.id === id),
       cagnotte: (id) => cagnottes.find((c) => c.id === id),
+      /* V6 : la capture lue ; la déclaration d'espèces (`null` tant qu'elle n'est pas lue), sa note dite comme la fenêtre la disait. */
+      capture: (id) => captures[id],
+      especes: (id) => {
+        if (!lesEspeces.lu || !lesTpe.lu) return null;
+        const e = lesEspeces.lignes.find((x) => x.id === id);
+        if (!e) return undefined;
+        const appareil = lesTpe.lignes.find((t) => t.membre_id === e.membre_id)?.appareil_nom;
+        return { id: e.id, rdvId: e.rdv_id, statut: e.statut, montantXof: Number(e.montant_xof) || 0, note: noteDesEspecesRemises(e, { appareil, argent: (n) => fmtMoney(n, currency) }) };
+      },
     });
     if (d.geste === 'refus') {
       setRefusDeLAdresse(d);
@@ -1606,8 +1638,13 @@ export default function Caisse() {
     else if (d.geste === 'echeance') ouvreLEcheance(d.subId, d.clientId);
     else if (d.geste === 'carte') ouvreLaCarte(d.carteId, d.clientId, d.carteId ? null : carteDe(lieu.state));
     else if (d.geste === 'verser-avoir') ouvreLAvoir(d.clientId, d.cagnotteId, d.foyerId);
+    /* CE QUI VOYAGE AVEC LE RENDEZ-VOUS (V6) : posé une fois la vente ouverte
+       (ou passé à la fenêtre, pour ce que la vente ne sait pas faire). */
+    if (d.geste === 'vente-du-rdv' && (d.capture || d.especes)) {
+      setVoyage({ rdvId: d.rdvId, ...(d.capture ? { capture: d.capture } : {}), ...(d.especes ? { especes: d.especes } : {}), pose: false });
+    }
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [rdvDemande, clienteDemandee, pieceDemandee, moyenDemande, formuleDemandee, carteDemandee, avoirDemande, cagnotteDemandee, foyerDemande, allAppts, clients, invoices, subs, cartes, cagnottes, branch.id]);
+  }, [rdvDemande, clienteDemandee, pieceDemandee, moyenDemande, formuleDemandee, carteDemandee, avoirDemande, cagnotteDemandee, foyerDemande, captureDemandee, especesDemandees, captures, lesEspeces.lu, lesEspeces.lignes, lesTpe.lu, lesTpe.lignes, allAppts, clients, invoices, subs, cartes, cagnottes, branch.id]);
   /** UNE LIGNE DE LA JOURNÉE OU DES RESTES passe par la même règle que
       l'adresse : la vente du rituel, ou la fenêtre de sa pièce. */
   const encaisseLeRdv = (rdvId: string) => setAdresse(new URLSearchParams({ rdv: rdvId }), { replace: true });
@@ -1976,6 +2013,62 @@ export default function Caisse() {
     /* Un MTN lu : sa référence remplit « Elle l'a déjà envoyé » (P6). */
     if (l.moyen === 'mtn') { setRefDeLaCapture(l.reference ?? ''); setRefusMtn(null); }
   };
+
+  /* ══ CE QUI VOYAGE AVEC LE RENDEZ-VOUS — les Portes du paiement, V6 ═══════
+     15 décembre 2026. Les entrées ouvrent la vente au lieu de la fenêtre :
+     la capture lue (Conversations, « Inscrire au Carnet ») et les espèces
+     d'un TPE de poche (« Encaisser {montant} ») arrivent avec le rendez-vous.
+     · LA CAPTURE remplit la vente comme « Déposer une capture » : le moyen
+       lu, le montant en part, la référence MTN, la date pour la direction
+       seule (D8) ;
+     · LES ESPÈCES D'UN TPE deviennent une part en espèces, au montant
+       déclaré (au plus le reste), la note dit d'où vient l'argent ; la main
+       vérifie les billets et encaisse.
+     Rien ne s'écrit d'avance. APRÈS l'écriture seulement, la capture passe
+     « inscrite » (`marqueInscrite`) et la déclaration « reçue »
+     (`gesteDuTpe('especes-traitees')`) ; les espèces, seulement si la pièce
+     écrite porte bien leur part (retirée de la vente, la déclaration reste à
+     remettre). Quitter la vente n'écrit rien et ne marque rien. */
+  const poseLesEspecesDuTpe = (e: EspecesDeLaVente): string | undefined => {
+    const montant = Math.min(Math.max(0, Math.round(e.montantXof)), Math.max(0, Math.round(resteApresParts)));
+    if (montant <= 0) return undefined;
+    const methode = moyenDeLOption('especes', { methods }).methode;
+    const enFrancs = caissesPourLaDate(branchCashboxes, dateVente)
+      .filter((c) => !estLaCaisseFedaPay(c.name) && cashboxCurrency(c) === currency);
+    const p = caisseProposee({
+      methode, dateDuRdv: carnet.find((a) => a.id === apptToSettle)?.date, aujourdhui: dateVente, boxes: enFrancs, toutes: branchCashboxes, branchId: branch.id, staffId: maFiche?.id, enDevise: false,
+    });
+    if (p.aCreer) cashboxesStore.set((prev) => poseLaCaisse(prev, p.aCreer!));
+    const id = `ip-${uid()}`;
+    setParts((prev) => [...prev, { id, methode, montantXof: montant, ...(p.caisse ? { caisse: p.caisse } : {}), note: e.note }]);
+    return id;
+  };
+  useEffect(() => {
+    const v = voyage;
+    if (!v || v.pose || vue !== 'vente' || !apptToSettle || apptToSettle !== v.rdvId) return;
+    if (v.capture) lisLaCapture({ montantXof: v.capture.montantXof, moyen: v.capture.moyen as MoyenLu, jour: v.capture.jour, reference: v.capture.reference });
+    const partId = v.especes ? poseLesEspecesDuTpe(v.especes) : undefined;
+    setVoyage({ ...v, pose: true, ...(partId ? { partId } : {}) });
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [voyage, vue, apptToSettle]);
+  /** LE GESTE APRÈS L'ÉCRITURE : la capture inscrite, les espèces reçues. */
+  const marqueCeQuiAVoyage = (v: NonNullable<typeof voyage>, rdvId: string) => {
+    if (v.capture) marqueInscrite(v.capture.id, rdvId);
+    if (!v.especes) return;
+    const especes = v.especes;
+    const ecrite = !!v.partId && lesPiecesDuMagasin.get().some((i) => (i.payments ?? []).some((x) => x.id === v.partId));
+    if (!ecrite) return;
+    void gesteDuTpe('especes-traitees', { id: especes.id, statut: 'recue' }).then((r) => {
+      if (!r.ok && r.raison !== 'deja-traitee') toast(`L’argent est inscrit ; la déclaration ne s’est pas marquée « reçue » (${r.raison ?? 'injoignable'}) : marquez-la depuis le TPE de poche.`);
+    });
+  };
+  useEffect(() => {
+    const v = voyage;
+    if (!v?.pose || !reussite || reussite.rituelId !== v.rdvId) return;
+    setVoyage(null);
+    marqueCeQuiAVoyage(v, v.rdvId);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [reussite, voyage]);
   const dateDite = dateVente === todayIso()
     ? `Aujourd’hui, ${new Date(`${dateVente}T00:00:00`).toLocaleDateString('fr-FR', { day: 'numeric', month: 'long' })}`
     : fmtDateFr(dateVente);
@@ -4265,6 +4358,19 @@ export default function Caisse() {
               {/* La capture du transfert remplit le moyen et la part (19 octobre 2026) ; un MTN lu remplit sa référence (P6) ; sa date ne date la vente que pour la direction (D8). */}
               {/* Une échéance, une carte, un avoir (V5) : la capture ouvrirait « Elle l'a déjà envoyé », masqué pour ces genres ; elle ne se propose pas. */}
               {!verrou && !genreV5 && <DeposerUneCapture clientId={posClient?.id} onLecture={lisLaCapture} />}
+              {/* CE QUI A VOYAGÉ AVEC LE RENDEZ-VOUS (V6) : ce que la vente a posé, dit en clair. */}
+              {voyage?.pose && voyage.capture && (
+                <p className="trv-stk-sous" data-caisse="capture-posee" style={{ margin: 0 }}>
+                  La capture lue est posée : {fmtMoney(voyage.capture.montantXof, currency)}{voyage.capture.reference ? `, réf. ${voyage.capture.reference}` : ''}. Vérifiez, puis encaissez : elle se marquera « inscrite ».
+                </p>
+              )}
+              {voyage?.pose && voyage.especes && (
+                <p className="trv-stk-sous" data-caisse="especes-remises" style={{ margin: 0 }}>
+                  {voyage.partId
+                    ? `${voyage.especes.note} : ${fmtMoney(voyage.especes.montantXof, currency)}, posées en espèces. Vérifiez les billets, puis encaissez : la déclaration passera « reçue ».`
+                    : `${voyage.especes.note} : ${fmtMoney(voyage.especes.montantXof, currency)}. Rien ne reste à encaisser sur ce rituel : rien n’est posé.`}
+                </p>
+              )}
               {/* LE TICKET VERROUILLÉ (V2) : sa pièce est émise pour le serveur ;
                   « Rouvrir » reprend la pièce (V3), jamais pendant une demande en vol. */}
               {leVerrou && pieceEmise && (
@@ -4736,7 +4842,14 @@ export default function Caisse() {
       {fenetreEncore && (
         <PayAppointmentModal
           appt={fenetreEncore}
-          onClose={() => { setFenetreEncore(null); if (retour) rentre(); }}
+          /* LA CAPTURE ET LES ESPÈCES D'UN TPE (V6) suivent le rendez-vous jusque
+             dans la fenêtre, comme elles y arrivaient avant ; marquées après l'écriture. */
+          {...(voyage && voyage.rdvId === fenetreEncore.id ? {
+            ...(voyage.capture ? { initial: { montantXof: voyage.capture.montantXof, moyen: voyage.capture.moyen as MoyenLu, jourDuPaiement: voyage.capture.jour, reference: voyage.capture.reference } } : {}),
+            ...(voyage.especes ? { especesRemises: { montantXof: voyage.especes.montantXof, note: voyage.especes.note } } : {}),
+            onEncaisse: () => { const v = voyage; if (v.capture) marqueInscrite(v.capture.id, v.rdvId); if (v.especes) void gesteDuTpe('especes-traitees', { id: v.especes.id, statut: 'recue' }); },
+          } : {})}
+          onClose={() => { setFenetreEncore(null); setVoyage(null); if (retour) rentre(); }}
         />
       )}
     </div>

@@ -7,6 +7,7 @@ import { useBandSets, useModelBands } from '../../../../shared/pricing';
 import { apptLabelDit, tarifsDuRituel, useServicesById } from './_shared';
 import { DevisEnDirect } from './DevisEnDirect';
 import { ReglementEnDirect } from './ReglementEnDirect';
+import { ConfirmeParMtn } from './ConfirmeParMtn';
 
 /* ══ EN DIRECT, D'UN TOUCHER — 23 novembre 2026 ══════════════════════════
    « Facilite l'accès au règlement en direct et devis en direct, trop
@@ -81,6 +82,9 @@ export function EnDirect({ appt: entrant, onClose }: { appt: Appointment; onClos
       <div style={{ display: 'grid', gap: 14 }}>
         <p style={{ margin: 0, fontSize: 13 }} className="mnd-muted">{apptLabelDit(appt, byId)} · {appt.time}</p>
         {saNoteExiste ? <>{reglement}{devis}</> : <>{devis}{reglement}</>}
+        {/* CE QUE MTN A CONFIRMÉ (11 novembre 2026), qui vivait sous « Et ensuite »
+            de la fenêtre « Encaisser le rituel » : ici aussi (les Portes du paiement, V6). */}
+        <ConfirmeParMtn appt={appt} />
       </div>
     </Modal>
   );

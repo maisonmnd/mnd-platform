@@ -34,7 +34,9 @@ import { tachesDuTableau } from '../../../../shared/a-traiter-du-tableau-pur';
 import { composeStore, compositionsRecuesStore } from '../../../../shared/bridges';
 import { useEnfantsDeclares, nomPropose } from '../../../../shared/enfants';
 import { createStore, useStore } from '../../../../shared/store';
-import { PayAppointmentModal, honoreSansEncaisser } from '../clients/actions';
+import { honoreSansEncaisser } from '../clients/actions';
+import { adresseDeLaVente } from '../vente/caisse/adresse-de-la-caisse-pur';
+import { usePeutEncaisser } from '../vente/caisse/usePeutEncaisser';
 import { EnDirect } from '../clients/EnDirect';
 import { FenetreDuProchainRituel } from '../vente/SonProchainRituel';
 import { laCarteSOuvreApresLHonneur } from '../../../../shared/carte-du-prochain-rituel';
@@ -192,7 +194,12 @@ function TableauDeLaDirection() {
   const [sets] = useBandSets();
   const [produitsTarif] = useProducts();
   const [editAppt, setEditAppt] = useState<Appointment | null>(null);
-  const [payAppt, setPayAppt] = useState<Appointment | null>(null);
+  /* « ENCAISSER » OUVRE LA VENTE (les Portes du paiement, V6, 15 décembre
+     2026) : les impayés, le carnet du jour et la fiche du rendez-vous mènent à
+     `/caisse?rdv=` ; « Retour au Tableau de bord » y ramène. Seulement pour
+     qui ouvre la Caisse ; la fenêtre ne s'ouvre plus d'ici. */
+  const peutEncaisserIci = usePeutEncaisser();
+  const encaisse = (a: Appointment) => navigate(adresseDeLaVente({ rdv: a.id }), { state: { retour: '/tableau-de-bord' } });
   /* EN DIRECT (23 novembre 2026) : le rendez-vous dont on ouvre le devis et le règlement. */
   const [directAppt, setDirectAppt] = useState<Appointment | null>(null);
   /* Son prochain rituel après « honoré » (4 novembre 2026) : proposé, validé d'un toucher. */
@@ -588,13 +595,15 @@ function TableauDeLaDirection() {
               <div className="trp-pay__total">{fmtMoney(rowNet, currency)}</div>
               <div className="trp-pay__due">{fmtMoney(due, currency)}</div>
               <div style={{ flex: 'none' }}><StatusPill status={a.status} rdv={a} /></div>
-              <button
-                className="trp-pay__cta"
-                onClick={(e) => { e.stopPropagation(); setPayAppt(a); }}
-                title="Encaisser, paiement partiel ou total"
-              >
-                Encaisser
-              </button>
+              {peutEncaisserIci && (
+                <button
+                  className="trp-pay__cta"
+                  onClick={(e) => { e.stopPropagation(); encaisse(a); }}
+                  title="Encaisser, paiement partiel ou total"
+                >
+                  Encaisser
+                </button>
+              )}
             </div>
           ))}
         </div>
@@ -738,7 +747,7 @@ function TableauDeLaDirection() {
       .sort((a, b) => (a.date < b.date ? -1 : a.date > b.date ? 1 : 0))
       .map((a) => ({
         who: clientOf(a.clientId)?.name ?? a.clientName ?? 'Cliente', sub: `Rituel honoré sans versement · ${apptLabelDit(a, byId)}`, date: a.date, amount: apptDueXof(a, byId),
-        onOpen: () => { setDrill(null); setPayAppt(a); },
+        onOpen: () => { setDrill(null); if (peutEncaisserIci) encaisse(a); else setEditAppt(a); },
       }));
     setDrill({ title: 'Impayés', sub: impayesDits, rows: [...pieces, ...rituels], total: impayesXof });
   };
@@ -954,8 +963,8 @@ function TableauDeLaDirection() {
                               {/* « Terminer » le jour même : le reste part sur son WhatsApp (25 octobre 2026). */}
                               {geste}
                             </button>
-                          ) : a.status === 'honoré' && u.resteXof > 0 ? (
-                            <button type="button" className="tdb-btn" onClick={(e) => { e.stopPropagation(); setPayAppt(a); }} title="Encaisser, paiement partiel ou total">
+                          ) : a.status === 'honoré' && u.resteXof > 0 && peutEncaisserIci ? (
+                            <button type="button" className="tdb-btn" onClick={(e) => { e.stopPropagation(); encaisse(a); }} title="Encaisser, paiement partiel ou total">
                               Encaisser
                             </button>
                           ) : null}
@@ -1308,7 +1317,7 @@ function TableauDeLaDirection() {
       )}
 
       {/* Modification d’un rendez-vous du carnet du jour */}
-      {editAppt && <RdvModal appt={editAppt} onClose={() => setEditAppt(null)} onEnDirect={(a) => { setEditAppt(null); setDirectAppt(a); }} />}
+      {editAppt && <RdvModal appt={editAppt} onClose={() => setEditAppt(null)} onEncaisser={peutEncaisserIci ? (a) => { setEditAppt(null); encaisse(a); } : undefined} onEnDirect={(a) => { setEditAppt(null); setDirectAppt(a); }} />}
 
       {/* « Créer le RDV » depuis un appel — le formulaire, pré-rempli de la cliente. */}
       {rdvPour && (
@@ -1323,8 +1332,6 @@ function TableauDeLaDirection() {
         />
       )}
 
-      {/* Encaissement d’un rendez-vous du carnet du jour */}
-      {payAppt && <PayAppointmentModal appt={payAppt} onClose={() => setPayAppt(null)} />}
       {directAppt && <EnDirect appt={directAppt} onClose={() => setDirectAppt(null)} />}
       {prochainPour && <FenetreDuProchainRituel rituelId={prochainPour} onClose={() => setProchainPour(null)} />}
 

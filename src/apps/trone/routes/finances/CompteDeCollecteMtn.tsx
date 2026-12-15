@@ -56,7 +56,10 @@ const RAPPROCHER: Record<string, string> = {
   montant_invalide: 'un montant que la pièce ne peut pas recevoir',
 };
 
-export function CompteDeCollecteMtn({ onOuvreLeRdv }: { onOuvreLeRdv?: (rdvId: string) => void }) {
+/** `onOuvreLaCollecte` : la ligne touchée ; l'écran décide où elle mène
+    (les Portes du paiement, V6 : la vente, la pièce, ou la fenêtre pour une
+    collecte à rapprocher, `ouMeneLaCollecte`). */
+export function CompteDeCollecteMtn({ onOuvreLaCollecte }: { onOuvreLaCollecte?: (c: CollecteMtn) => void }) {
   const moi = useStaff();
   const direction = moi?.role === 'souverain' || moi?.role === 'gerant';
   const { currency } = useBranch();
@@ -264,7 +267,7 @@ export function CompteDeCollecteMtn({ onOuvreLeRdv }: { onOuvreLeRdv?: (rdvId: s
             <button
               key={c.reference}
               type="button"
-              onClick={() => { if (c.rdv_id && onOuvreLeRdv) onOuvreLeRdv(c.rdv_id); }}
+              onClick={() => { if (c.rdv_id && onOuvreLaCollecte) onOuvreLaCollecte(c); }}
               title="Ouvrir le rendez-vous"
               style={{ display: 'grid', gridTemplateColumns: '64px minmax(0, 1fr) auto', gap: 12, alignItems: 'center', textAlign: 'left', font: 'inherit', color: 'var(--color-ivoire)', background: 'transparent', border: 0, borderTop: '1px solid var(--hairline-invert)', padding: '8px 0', cursor: c.rdv_id ? 'pointer' : 'default' }}
             >

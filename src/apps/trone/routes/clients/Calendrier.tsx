@@ -17,7 +17,8 @@ import {
   PayStatusPill, RdvModal, ReminderBell, addDaysISO, apptDueXof, apptDurationMin, apptLabelDit, apptPayState, frShort, fromISO, pad2, timeToMin, toISO, todayISO,
   useBranchAppointmentsAvecEssais, useBranchClients, useServicesById, useClefDuTarif, type RdvInitial,
 } from './_shared';
-import { PayAppointmentModal } from './actions';
+import { adresseDeLaVente } from '../vente/caisse/adresse-de-la-caisse-pur';
+import { retourDuCalendrier, vueDemandee } from '../vente/caisse/les-entrees-de-la-vente-pur';
 import { EnDirect } from './EnDirect';
 import { FactureDepliee } from './FactureDepliee';
 import { deplaceAvecLeFoyer, quiSuit } from './foyer-gestes';
@@ -25,7 +26,7 @@ import { useStaff as useMyStaff } from '../../../../shared/auth';
 import { useSettings } from '../../../../shared/settings';
 import { staffAccessStore } from '../equipe/data';
 import { useStore } from '../../../../shared/store';
-import { voitLesPrix } from '../index';
+import { peutEncaisser, voitLesPrix } from '../index';
 import { BarreDeSaut } from './AllerA';
 import { distanceDeLaSemaine, distanceDite, distanceDuMois, lundiDe } from './aller-a-pur';
 import { voiesDuJour } from '../../../../shared/voies-pur';
@@ -102,6 +103,8 @@ export default function Calendrier() {
      pourtant, et un comptoir sans montants ne sert a rien. */
   const mesDomaines = useStore(staffAccessStore)[0][moi?.user_id ?? ''] ?? {};
   const estMaitre = !voitLesPrix(moi?.role, mesDomaines);
+  /* « Encaisser » mène à la Caisse (V6) : il ne se montre qu'à qui l'ouvre. */
+  const peutEncaisserIci = peutEncaisser(moi?.role, mesDomaines);
   const { branch, currency } = useBranch();
   const tousLesRdv = useBranchAppointmentsAvecEssais();
   const clients = useBranchClients();
@@ -140,7 +143,7 @@ export default function Calendrier() {
   const estEfface = (a: Appointment) => a.status === 'honoré' && !doitEncore(a);
   const honoreDu = (a: Appointment) => a.status === 'honoré' && doitEncore(a);
   const resteDit = (a: Appointment) => (estMaitre ? 'à encaisser' : `reste ${fmtMoney(apptDueXof(a, byId), currency)}`);
-  const aEncaisser = (a: Appointment) => (a.status === 'honoré' ? doitEncore(a) : apptPayState(a, byId) !== 'payé');
+  const aEncaisser = (a: Appointment) => peutEncaisserIci && (a.status === 'honoré' ? doitEncore(a) : apptPayState(a, byId) !== 'payé');
 
   const isPhone = useIsPhone();
   /* OUVRIR À UN JOUR — 27 octobre 2026 : le tableau de bord (la prévision
@@ -152,18 +155,24 @@ export default function Calendrier() {
   /* LE JOUR DEMANDÉ SUIT L'ADRESSE — 14 novembre 2026. Trouver mène ici
      (« dans 3 semaines ») même quand le Calendrier est déjà ouvert : sans ce
      suivi, l'écran gardait son jour et l'adresse disait autre chose. */
+  /* `&vue=` (V6, 15 décembre 2026) : le retour de la vente rend la semaine ou le mois qu'on regardait. */
+  const vueDeLAdresse = vueDemandee(params.get('vue'));
   useEffect(() => {
     if (!jourDemande) return;
     setAnchor(jourDemande);
-    setView('jour');
-  }, [jourDemande]);
+    setView(vueDeLAdresse);
+  }, [jourDemande, vueDeLAdresse]);
   /* ALLER À — 14 novembre 2026, maquette « Dans trois semaines ». */
   const [allerOuvert, setAllerOuvert] = useState(false);
   /* Prise de RDV : pré-remplissage du nouveau rendez-vous (jour touché, et en vue
      jour l'heure + le maître de la colonne). null = pas de création en cours. */
   const [createInit, setCreateInit] = useState<RdvInitial | null>(null);
   const [editAppt, setEditAppt] = useState<Appointment | null>(null);
-  const [payAppt, setPayAppt] = useState<Appointment | null>(null);
+  /* « ENCAISSER » OUVRE LA VENTE (les Portes du paiement, V6, 15 décembre
+     2026) : la carte, la facture dépliée et la fiche du rendez-vous mènent à
+     `/caisse?rdv=` ; « Retour au Calendrier » ramène à ce jour, dans cette vue
+     (la semaine reste la semaine). La fenêtre ne s'ouvre plus d'ici. */
+  const encaisse = (a: Appointment) => navigate(adresseDeLaVente({ rdv: a.id }), { state: { retour: retourDuCalendrier(anchor, view) } });
   /* LA FACTURE DÉPLIÉE (2 décembre 2026, « déplier pour voir toute la
      facture ») : le rendez-vous de la vue jour dont la facture est ouverte
      sous sa carte. Un seul à la fois ; changer de jour ou de vue la replie. */
@@ -777,7 +786,7 @@ export default function Calendrier() {
                         proposait quand même de recommencer. Le juge est
                         celui de la modale — un seul avis sur l'argent reçu. */}
                     {aEncaisser(a) && (
-                      <button type="button" className="trc-agenda__pay" onClick={(e) => { e.stopPropagation(); setPayAppt(a); }}>Encaisser</button>
+                      <button type="button" className="trc-agenda__pay" onClick={(e) => { e.stopPropagation(); encaisse(a); }}>Encaisser</button>
                     )}
                   </span>
                 </button>
@@ -943,7 +952,7 @@ export default function Calendrier() {
                             type="button"
                             className="trc-cal__encaisser trc-cal__encaisser--ligne"
                             draggable={false}
-                            onClick={(e) => { e.stopPropagation(); setPayAppt(a); }}
+                            onClick={(e) => { e.stopPropagation(); encaisse(a); }}
                             title="Encaisser ce rituel"
                           >
                             Encaisser
@@ -958,7 +967,7 @@ export default function Calendrier() {
                         <button
                           className="trc-cal__encaisser"
                           draggable={false}
-                          onClick={(e) => { e.stopPropagation(); setPayAppt(a); }}
+                          onClick={(e) => { e.stopPropagation(); encaisse(a); }}
                           title="Encaisser ce rituel"
                         >
                           Encaisser
@@ -989,7 +998,7 @@ export default function Calendrier() {
                       currency={currency}
                       nom={nomDuRdv(a)}
                       onFermer={replieLaFacture}
-                      onEncaisser={aEncaisser(a) ? () => { setFactureOuverte(null); setPayAppt(a); } : undefined}
+                      onEncaisser={aEncaisser(a) ? () => { setFactureOuverte(null); encaisse(a); } : undefined}
                       placement={{
                         ...(enBas ? { top: top + h + 4, maxHeight: Math.max(160, dessous - 6) } : { bottom: hauteur - top + 4, maxHeight: Math.max(160, dessus - 6) }),
                         ...(derniere ? { right: 6 } : { left: 6 }),
@@ -1273,22 +1282,11 @@ export default function Calendrier() {
           onClose={() => setEditAppt(null)}
           appt={editAppt}
           sansPrix={estMaitre}
-          onEncaisser={estMaitre ? undefined : (a) => { setEditAppt(null); setPayAppt(a); }}
+          onEncaisser={peutEncaisserIci ? (a) => { setEditAppt(null); encaisse(a); } : undefined}
           onEnDirect={estMaitre ? undefined : (a) => { setEditAppt(null); setDirectAppt(a); }}
         />
       )}
       {directAppt && !estMaitre && <EnDirect appt={directAppt} onClose={() => setDirectAppt(null)} />}
-      {payAppt && !estMaitre && (
-        <PayAppointmentModal
-          appt={payAppt}
-          onClose={() => setPayAppt(null)}
-          onRetour={() => {
-            const frais = appointmentsStore.get().find((x) => x.id === payAppt.id) ?? payAppt;
-            setPayAppt(null);
-            setEditAppt(frais);
-          }}
-        />
-      )}
     </div>
   );
 }

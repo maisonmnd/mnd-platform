@@ -557,7 +557,7 @@ export async function deshonoreLeRituel(appt: Appointment, byId: Map<string, Ser
   if (apptPaidXof(frais) > 0) {
     alerte(
       'Ce rituel est encaissé : un rituel encaissé reste honoré.\n\n'
-      + 'Annulez d’abord l’encaissement (écran « Encaisser », « Annuler l’encaissement »), '
+      + 'Annulez d’abord l’encaissement (la fiche du rendez-vous, « Annuler l’encaissement », pour la direction), '
       + 'puis dés-honorez-le.',
     );
     return false;
@@ -1056,7 +1056,7 @@ export function emettreLaPieceDuRituelRegle(
   appt: Appointment,
   byId: Map<string, Service>,
   branchId: string,
-): { ok: boolean; deja: boolean } {
+): { ok: boolean; deja: boolean; pieceId?: string } {
   const r = factureAEnvoyer(appt, byId, branchId);
   if (!r.ok) return { ok: false, deja: false };
   const inv = r.inv;
@@ -1086,7 +1086,8 @@ export function emettreLaPieceDuRituelRegle(
         payments: x.payments?.map((v) => ({ ...v, invoiceId: inv.id })),
       }
     : x)));
-  return { ok: true, deja: r.deja };
+  /* La pièce émise (ou retrouvée) : Encaissements et la fiche du rendez-vous l'ouvrent ensuite (Portes, V6). */
+  return { ok: true, deja: r.deja, pieceId: inv.id };
 }
 
 /* ══ « C'EST RÉGLÉ » — 4 novembre 2026 ═══════════════════════════════════

@@ -1,4 +1,4 @@
-import { Fragment, useEffect, useMemo, useRef, useState, useSyncExternalStore, type ReactNode } from 'react';
+import { Fragment, Suspense, lazy, useEffect, useMemo, useRef, useState, useSyncExternalStore, type ReactNode } from 'react';
 import { remiseEnFrancsArrondie } from '../../../../shared/arrondi-des-remises-pur';
 import { ENVIES_AVANT } from '../../../../shared/entre-deux-pur';
 import { Link, useNavigate } from 'react-router-dom';
@@ -53,6 +53,8 @@ import { estAReprogrammer } from '../../../../shared/a-reprogrammer-pur';
 import { annuleLeReport, etatDuReportDit, marquesDeLaRepriseAuTrone, metsAReprogrammer } from './a-reprogrammer';
 import { noteSonOui, repasseEnSuggestion } from '../../../../shared/carte-du-prochain-rituel';
 import { useStaff as useMaTeteDuRdv } from '../../../../shared/auth';
+/* La pièce d'un rendez-vous (« Réglé · voir les règlements », les Portes du paiement, V6, M11). */
+import { pieceDuRendezVous as pieceDuRdvDeLaFiche } from '../vente/journee-de-caisse-pur';
 import { momentDuRdv, poseUnRendezVous } from '../../../../shared/agenda';
 import { useRdvsDeLaMaison } from '../../../../shared/essai';
 import { derniereVenueAvant } from '../../../../shared/catalogue-pur';
@@ -1957,6 +1959,11 @@ const marqueLaDeduction = (acteId: string, d: RegardADeduire): void => {
   }));
 };
 
+/* LES GESTES QUI SUIVENT LE PAIEMENT ET « EN DIRECT », CHARGÉS À LA DEMANDE
+   (les Portes du paiement, V6, 15 décembre 2026) : `actions` et `EnDirect`
+   importent déjà ce fichier ; un import direct ferait une boucle. */
+const GestesDuRendezVous = lazy(() => import('./GestesDuRendezVous'));
+const EnDirectALaDemande = lazy(() => import('./EnDirect').then((m) => ({ default: m.EnDirect })));
 type ProprietesDuRdv = {
   onClose: () => void;
   sansPrix?: boolean;
@@ -2032,8 +2039,12 @@ function RdvModalCorps({
      naissance en tête, l'onglet « Sa vie » à côté, lus dans la trace signée
      par la base (0092). La direction seule : la base refuse les autres. */
   const estDirection = useEstDirection();
-  /* Un rendez-vous encaissé emporte ses factures payées : la direction seule (4 novembre 2026, règle 5 de la clôture). */
-  const souverainDuRdv = useMaTeteDuRdv()?.role === 'souverain';
+  /* Un rendez-vous encaissé emporte ses factures payées : la direction seule
+     (4 novembre 2026, règle 5 de la clôture). UN SEUL JUGE DE LA DIRECTION
+     (les Portes du paiement, V6, 15 décembre 2026) : `useEstDirection`, comme
+     « Annuler l'encaissement » et la base (0264, A4) ; plus `role === 'souverain'`. */
+  const navigate = useNavigate();
+  const [enDirectIci, setEnDirectIci] = useState<Appointment | null>(null);
   const [vueDeLaFiche, setVueDeLaFiche] = useState<'rdv' | 'vie' | 'siens'>('rdv');
   const vie = useVieDuRendezVous(appt, estDirection);
 
@@ -4119,7 +4130,12 @@ function RdvModalCorps({
      On écrit donc d'abord, et l'on n'encaisse que si l'écriture a réussi.
      L'écran d'encaissement relit le rituel dans le magasin par son
      identifiant : il voit la version qu'on vient de poser, pas une copie
-     d'avant. */
+     d'avant.
+
+     LE BOUTON PLEIN « ENCAISSER 25 000 F » (les Portes du paiement, V6, M11,
+     15 décembre 2026) : il enregistre, puis l'écran qui a ouvert la fiche
+     mène à la vente de la Caisse (`onEncaisser`) ; « Enregistrer » passe en
+     second. Le montant est ce qui reste dû, tel que la fiche le dit. */
   const enregistreEtEncaisse = () => {
     if (!appt || !onEncaisser) return;
     if (!save(status, () => onEncaisser(appt))) return;
@@ -4131,28 +4147,53 @@ function RdvModalCorps({
      fauteuils ; s'il a bougé, on l'enregistre d'abord, pour ne rien perdre. */
   const rienNaBouge = !!appt && clientId === appt.clientId && serviceIds.join('|') === appt.serviceIds.join('|')
     && date === appt.date && time === appt.time && (master ?? '') === (appt.master ?? '') && status === appt.status;
-  const voirLesReglements = () => {
-    if (!appt || !onEncaisser) return;
-    if (!rienNaBouge && !save(status, () => onEncaisser(appt))) return;
-    onEncaisser(appt);
+  /* « RÉGLÉ · VOIR LES RÈGLEMENTS » OUVRE SA PIÈCE (les Portes du paiement,
+     V6, M11) : Factures, où l'on voit, corrige un versement (la direction) et
+     renvoie la facture. Un rituel réglé au carnet sans pièce reçoit d'abord
+     la sienne (`emettreLaPieceDuRituelRegle`, la règle de « Émettre les
+     pièces » des Encaissements). */
+  const allerALaPiece = async () => {
+    if (!appt) return;
+    const relu = appointmentsStore.get().find((x) => x.id === appt.id) ?? appt;
+    let pieceId = pieceDuRdvDeLaFiche(relu, invoicesStore.get())?.id;
+    if (!pieceId) {
+      const { emettreLaPieceDuRituelRegle } = await import('./actions');
+      pieceId = emettreLaPieceDuRituelRegle(relu, byId, relu.branchId).pieceId;
+    }
+    if (!pieceId) { toast('Sa pièce n’a pas pu être émise : ouvrez Factures.'); return; }
+    onClose();
+    navigate(`/factures?id=${encodeURIComponent(pieceId)}`);
   };
+  const voirLesReglements = () => {
+    if (!appt) return;
+    if (!rienNaBouge && !save(status, () => { void allerALaPiece(); })) return;
+    void allerALaPiece();
+  };
+  /** Ce que le bouton plein annonce : le reste dû, tel que la fiche le dit (M11). */
+  const aEncaisserXof = !appt ? 0 : rienNaBouge
+    ? apptDueXof(rdvDuMagasin ?? appt, byId)
+    : Math.max(0, Math.round(totalXof - apptDepositCreditXof(appt) - apptPaidXof(appt)));
   /* EN DIRECT DEPUIS LE RENDEZ-VOUS — 25 novembre 2026. Un rendez-vous d'essai
      est caché du Tableau de bord et du Carnet : il n'avait aucun accès court à
      son devis et à son règlement en direct. Le jour même, ou dès que sa note
      existe (elle peut régler le lendemain) ; jamais annulé. Comme pour les
      règlements : ce qui a bougé s'enregistre d'abord. */
-  const enDirectSOffre = !!appt && !!onEnDirect && appt.status !== 'annulé'
+  /* Un écran qui encaisse sans ouvrir « En direct » lui-même (Aujourd'hui, le
+     Bilan, les Encaissements) l'a désormais ici, sur la fiche (V6) : son
+     devis, son règlement, et ce que MTN a confirmé. */
+  const enDirect = onEnDirect ?? (onEncaisser && !sansPrix ? (a: Appointment) => setEnDirectIci(a) : undefined);
+  const enDirectSOffre = !!appt && !!enDirect && appt.status !== 'annulé'
     && (appt.date === todayISO() || !!appt.lienDeReglement);
   const ouvreEnDirect = () => {
-    if (!appt || !onEnDirect) return;
-    if (!rienNaBouge && !save(status, () => onEnDirect(appt))) return;
-    onEnDirect(appt);
+    if (!appt || !enDirect) return;
+    if (!rienNaBouge && !save(status, () => enDirect(appt))) return;
+    enDirect(appt);
   };
 
   const remove = async () => {
     if (!appt) return;
     const encaisse = (appt.paidXof ?? 0) > 0 || (appt.payments ?? []).length > 0 || !!appt.invoiceId;
-    if (!souverainDuRdv && ((appt.paidXof ?? 0) > 0 || (appt.payments ?? []).some((p) => (p.amountXof ?? 0) > 0))) {
+    if (!estDirection && ((appt.paidXof ?? 0) > 0 || (appt.payments ?? []).some((p) => (p.amountXof ?? 0) > 0))) {
       toast('Un rendez-vous encaissé ne s’efface que par la direction : ses factures payées partiraient avec lui.');
       return;
     }
@@ -6685,6 +6726,14 @@ function RdvModalCorps({
               </div>
             );
           })()}
+        {/* ET ENSUITE (les Portes du paiement, V6) : « Honorer sans prévenir »,
+            « Dés-honorer », la facture du foyer, « Annuler l'encaissement »
+            (la direction), venus de la fenêtre « Encaisser le rituel ». */}
+        {appt && !sansPrix && (
+          <Suspense fallback={null}>
+            <GestesDuRendezVous appt={appt} onClose={onClose} />
+          </Suspense>
+        )}
         {/* LA BARRE COLLANTE : ce qu'on est en train de poser, toujours sous
             les yeux, et les boutons qui le posent. Elle remplace le bandeau
             indigo du haut (14 août), qui disait la même chose. Depuis le
@@ -6719,17 +6768,20 @@ function RdvModalCorps({
                   </button>
                 )}
                 {/* UN RITUEL RÉGLÉ NE S'ENCAISSE PAS DEUX FOIS (11 août), mais
-                    ce qui a été reçu se relit et se corrige (17 août). */}
+                    ce qui a été reçu se relit et se corrige (17 août) : sa pièce,
+                    dans Factures (V6, M11). Sinon, UN SEUL BOUTON PLEIN :
+                    « Encaisser 25 000 F » enregistre puis ouvre la vente ;
+                    « Enregistrer » en second. */}
                 {onEncaisser && (apptPayState(appt, byId) === 'payé' ? (
-                  <button type="button" className="trc-rdv3__lien trc-rdv3__lien--clair" onClick={voirLesReglements}>
-                    Réglé, voir et corriger les règlements
+                  <button type="button" className="trc-rdv3__lien trc-rdv3__lien--clair" data-rdv="voir-les-reglements" onClick={voirLesReglements}>
+                    Réglé · voir les règlements
                   </button>
-                ) : (
-                  <Button variant="ghost" onClick={enregistreEtEncaisse} disabled={!pret || bloque}>
-                    Enregistrer et encaisser
+                ) : aEncaisserXof > 0 ? (
+                  <Button variant="copper" data-rdv="encaisser" onClick={enregistreEtEncaisse} disabled={!pret || bloque}>
+                    Encaisser {argent(aEncaisserXof)}
                   </Button>
-                ))}
-                <Button variant="copper" onClick={() => save(status)} disabled={!pret || bloque}>
+                ) : null)}
+                <Button variant={onEncaisser && apptPayState(appt, byId) !== 'payé' && aEncaisserXof > 0 ? 'ghost' : 'copper'} onClick={() => save(status)} disabled={!pret || bloque}>
                   Enregistrer
                 </Button>
               </>
@@ -6757,6 +6809,12 @@ function RdvModalCorps({
       )}
       {/* L'AUTRE RENDEZ-VOUS, PAR-DESSUS : posé hors de cette fenêtre (portail),
           pour qu'il s'étende sur tout l'écran ; le fermer ramène ici. */}
+      {/* « En direct » ouvert d'ici (V6), quand l'écran ne l'ouvre pas lui-même. */}
+      {enDirectIci && (
+        <Suspense fallback={null}>
+          <EnDirectALaDemande appt={enDirectIci} onClose={() => setEnDirectIci(null)} />
+        </Suspense>
+      )}
       {autre && typeof document !== 'undefined' && createPortal(
         <RdvModal appt={autre.appt} initial={autre.initial} sansPrix={sansPrix} onEncaisser={onEncaisser} onEnDirect={onEnDirect}
           title={autre.appt ? `Son rendez-vous du ${frShortAn(autre.appt.date)}` : undefined}

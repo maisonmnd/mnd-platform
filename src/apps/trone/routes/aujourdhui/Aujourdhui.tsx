@@ -17,11 +17,11 @@ import { trouveLeDossier } from '../../../../shared/dossiers-pur';
 import { closLeDossier, rouvreLeDossier } from '../../prochaine-action/gestes-du-dossier';
 import { useDossiers, useVisiosDesDossiers } from '../../prochaine-action/useDossiers';
 import { useActions, useMinuteDuJour } from '../../prochaine-action/useActions';
-import { gestesRapides, peutVoir, voitLesPrix } from '../index';
+import { gestesRapides, peutEncaisser, peutVoir, voitLesPrix } from '../index';
 import { staffAccessStore, useStaff as useLEquipe } from '../equipe/data';
 import { useEstDirection } from '../_vie';
 import { RdvModal } from '../clients/_shared';
-import { PayAppointmentModal } from '../clients/actions';
+import { adresseDeLaVente } from '../vente/caisse/adresse-de-la-caisse-pur';
 import { useLaMaisonATraiter } from './useLaMaisonATraiter';
 import './aujourdhui.css';
 
@@ -159,10 +159,15 @@ export default function Aujourdhui() {
     setRangee(null);
   };
 
-  /* LES GESTES QUI S'OUVRENT ICI : la fiche d'un rendez-vous, son encaissement. */
+  /* LES GESTES QUI S'OUVRENT ICI : la fiche d'un rendez-vous. SON ENCAISSEMENT
+     OUVRE LA VENTE (les Portes du paiement, V6, 15 décembre 2026) : la ligne
+     « Encaisser » mène à `/caisse?rdv=`, et « Retour à Aujourd'hui » y ramène ;
+     la fenêtre « Encaisser le rituel » ne s'ouvre plus d'ici. */
   const [rdvOuvert, setRdvOuvert] = useState<Appointment | null>(null);
-  const [aEncaisser, setAEncaisser] = useState<Appointment | null>(null);
   const prix = voitLesPrix(role, mesDomaines);
+  const encaisse = peutEncaisser(role, mesDomaines)
+    ? (a: Appointment) => navigate(adresseDeLaVente({ rdv: a.id }), { state: { retour: '/' } })
+    : undefined;
   const rdvDe = (vers: string, prefixe: string): Appointment | null => {
     if (!vers.startsWith(prefixe)) return null;
     const id = new URLSearchParams(vers.split('?')[1] ?? '').get('rdv');
@@ -181,8 +186,8 @@ export default function Aujourdhui() {
       return;
     }
     if (fiche && a.geste.vers.includes('rdv=')) { setRdvOuvert(fiche); return; }
-    const caisse = rdvDe(a.geste.vers, '/caisse?');
-    if (caisse && prix) { setAEncaisser(caisse); return; }
+    /* « Encaisser » (`/caisse?rdv=`) ouvre la vente : son retour ramène ici. */
+    if (a.geste.vers.startsWith('/caisse')) { navigate(a.geste.vers, { state: { retour: '/' } }); return; }
     navigate(a.geste.vers);
   };
 
@@ -350,18 +355,7 @@ export default function Aujourdhui() {
           appt={rdvOuvert}
           onClose={() => setRdvOuvert(null)}
           sansPrix={!prix}
-          onEncaisser={prix ? (a) => { setRdvOuvert(null); setAEncaisser(a); } : undefined}
-        />
-      )}
-      {aEncaisser && prix && (
-        <PayAppointmentModal
-          appt={aEncaisser}
-          onClose={() => setAEncaisser(null)}
-          onRetour={() => {
-            const frais = appointmentsStore.get().find((x) => x.id === aEncaisser.id) ?? aEncaisser;
-            setAEncaisser(null);
-            setRdvOuvert(frais);
-          }}
+          onEncaisser={encaisse ? (a) => { setRdvOuvert(null); encaisse(a); } : undefined}
         />
       )}
     </div>

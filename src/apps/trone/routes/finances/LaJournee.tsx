@@ -21,7 +21,9 @@ import { sameName } from '../../../../shared/text';
 import { envoisStore, staffAccessStore } from '../equipe/data';
 import { prixAFiger, tarifsDuRituel, useBranchAppointments, useServicesById } from '../clients/_shared';
 import { useClotureDuJour } from './useClotureDuJour';
-import { factureAEnvoyer, honoreSansEncaisser, PayAppointmentModal } from '../clients/actions';
+import { factureAEnvoyer, honoreSansEncaisser } from '../clients/actions';
+import { adresseDeLaVente } from '../vente/caisse/adresse-de-la-caisse-pur';
+import { usePeutEncaisser } from '../vente/caisse/usePeutEncaisser';
 import { useEnvoiDeLaPiece } from '../vente/envoi-de-la-piece';
 import { JournalDeCaisse } from './JournalDeCaisse';
 import { todayISO } from './_shared';
@@ -110,7 +112,9 @@ export default function LaJournee() {
   const [services] = useServices();
   const [produits] = useProducts();
   const envoiDeLaPiece = useEnvoiDeLaPiece();
-  const [payAppt, setPayAppt] = useState<Appointment | null>(null);
+  /* « Encaisser » ouvre la vente de la Caisse (les Portes du paiement, V6,
+     15 décembre 2026) ; « Retour à La journée » y ramène. Seulement pour qui ouvre la Caisse. */
+  const peutEncaisserIci = usePeutEncaisser();
   /* La même prise que la carte du tableau de bord (useClotureDuJour.ts). */
   const { cloture, passage, alarmes, close, pourquoiPasEncore, verdictDit, heureDesDepenses } = useClotureDuJour(jour);
   const alarmesOuvertes = alarmes.filter((x) => x.ouverte);
@@ -190,7 +194,7 @@ export default function LaJournee() {
   const fais = (id: string, g: GesteDuComptoir) => {
     const a = rdvDe(id);
     if (!a) return;
-    if (g === 'encaisser') { setPayAppt(a); return; }
+    if (g === 'encaisser') { navigate(adresseDeLaVente({ rdv: a.id }), { state: { retour: '/la-journee' } }); return; }
     if (g === 'honore') {
       /* « Terminer la séance », comme le toucher du Carnet : le jour même, le
          reste dû part sur son WhatsApp ; un jour passé s'honore sans prévenir. */
@@ -483,7 +487,7 @@ export default function LaJournee() {
                   {l.etat === 'honore-seul' ? 'Fini seul' : l.etat === 'facture-partie' ? 'Facture partie' : l.etat === 'prevenu' ? 'Prévenu' : 'À suivre'}
                 </span>
                 <span className="lj-gestes">
-                  {l.etat !== 'honore-seul' && <button type="button" className="lj-g plein" onClick={() => fais(l.rdvId, 'encaisser')}>Encaisser</button>}
+                  {l.etat !== 'honore-seul' && peutEncaisserIci && <button type="button" className="lj-g plein" onClick={() => fais(l.rdvId, 'encaisser')}>Encaisser</button>}
                   {souverain && l.peutEnvoyer && <button type="button" className="lj-g" data-geste="envoyer-sa-facture" onClick={() => envoieSaFacture(l.rdvId)}>Envoyer sa facture</button>}
                 </span>
               </div>
@@ -531,7 +535,6 @@ export default function LaJournee() {
         />
       </section>
 
-      {payAppt && <PayAppointmentModal appt={payAppt} onClose={() => setPayAppt(null)} />}
     </div>
   );
 }
