@@ -30,9 +30,16 @@
    · Les moyens du serveur (Payer par MTN, KkiaPay au Trône, le QR, le lien
      Régler, FedaPay, Tap & Go) : ils règlent le reste d'une pièce d'un
      rendez-vous, et rien d'autre (lot serveur, écarté).
+   · « KkiaPay, déjà reçu » et le TPE KkiaPay : MASQUÉS AUSSI (contre-relecture
+     du 15 décembre 2026, constat 1). La référence KkiaPay se « prend » sur le
+     versement d'une pièce (`refsDejaPrises`, `recusAProposer`) ; la RPC 0148,
+     `encaisseLaCarte` et le dépôt du registre n'ont aucun champ de trace : le
+     même paiement KkiaPay aurait pu régler une carte, puis un rituel. Aucune
+     migration dans ce lot : un lot serveur enregistrera la référence sur un
+     crédit. Les tuiles Mobile money et Carte n'ont alors plus rien à offrir :
+     elles ne paraissent pas, et la raison se lit.
    · Le terminal de la banque : ses frais s'écrivent en ligne sur une pièce ;
-     ces genres n'en ont pas. Le TPE KkiaPay reste (KkiaPay ajoute ses frais
-     lui-même, la Maison reçoit le net).
+     ces genres n'en ont pas.
    · La tuile Avoir : on ne verse pas un avoir avec un avoir, on ne paie ni
      une échéance ni une carte avec l'avoir du compte (le Trône ne sait pas
      consommer un avoir sans pièce à nommer).
@@ -42,6 +49,8 @@
    · Le pourboire : il se partage sur une pièce, un rituel ; pas ici.
    · La devise étrangère : ni la RPC ni la carte ne la portent ; l'avoir, si
      (le registre des avoirs porte `fx` depuis le 22 août 2026).
+   RESTENT : les espèces, le chèque, Autres (Wave, virement, Zelle, Interac,
+   Revolut, PayPal, un autre moyen), la devise pour l'avoir.
 
    CE FICHIER DÉCIDE, SANS MAGASIN NI ÉCRAN : `scripts/verifie-ce-qu-elle-prend`
    l'éprouve. */
@@ -81,17 +90,20 @@ export const RAISON_SANS_AVOIR: Record<Exclude<GenreDeLaVente, 'panier' | 'reste
   'verser-avoir': 'On ne verse pas un avoir avec un avoir.',
 };
 
-/** LES TUILES OFFERTES PAR GENRE : celles de V1 (`tuilesOffertes`), sans la
-    tuile Avoir pour une échéance, une carte ou un avoir à verser. La devise
-    cache Mobile money comme avant. */
+/** LES TUILES OFFERTES PAR GENRE : celles de V1 (`tuilesOffertes`) ; pour une
+    échéance, une carte ou un avoir à verser, sans Avoir, sans Mobile money ni
+    Carte (plus rien à y offrir : MTN noté, KkiaPay et le terminal se notent
+    sur une pièce). La devise cache Mobile money comme avant. */
 export function tuilesDuGenre(g: GenreDeLaVente, o: { avoirXof: number; enDevise: boolean }): { id: TuileVue; nom: string; sous: string }[] {
   const toutes = tuilesOffertes({ avoirXof: estUnGenreDeV5(g) ? 0 : o.avoirXof, enDevise: o.enDevise });
-  return toutes;
+  return estUnGenreDeV5(g) ? toutes.filter((t) => t.id !== 'mobile' && t.id !== 'carte') : toutes;
 }
 
 /** LA RAISON D'UNE TUILE QUI MANQUE, quand elle manque par la règle du genre. */
 export function raisonDeLaTuileAbsente(g: GenreDeLaVente, t: TuileVue): string | undefined {
-  if (t === 'avoir' && estUnGenreDeV5(g)) return RAISON_SANS_AVOIR[g as keyof typeof RAISON_SANS_AVOIR];
+  if (!estUnGenreDeV5(g)) return undefined;
+  if (t === 'avoir') return RAISON_SANS_AVOIR[g as keyof typeof RAISON_SANS_AVOIR];
+  if (t === 'mobile' || t === 'carte') return RAISON_SANS_REFERENCE(g);
   return undefined;
 }
 
@@ -106,21 +118,36 @@ const PAS_DE_PIECE: Record<Exclude<GenreDeLaVente, 'panier' | 'reste-facture'>, 
   'verser-avoir': 'un avoir à verser : il n’a pas de pièce',
 };
 
-export const RAISON_SANS_MTN_NOTE = (g: GenreDeLaVente): string =>
-  `« Elle l’a déjà envoyé » se note sur une pièce (la référence MTN s’y réserve) ; ici c’est ${PAS_DE_PIECE[g as keyof typeof PAS_DE_PIECE] ?? 'sans pièce'}. Encaissez-la depuis son rendez-vous, ou prenez « KkiaPay, déjà reçu », les espèces, la carte ou le chèque.`;
+/** Ce qui reste possible, dit par genre (contre-relecture du 15 décembre 2026, constat 8). */
+const CE_QUI_RESTE: Record<Exclude<GenreDeLaVente, 'panier' | 'reste-facture'>, string> = {
+  echeance: 'Encaissez l’échéance en espèces, par chèque ou par un autre moyen (Wave, virement…).',
+  carte: 'Encaissez la carte en espèces, par chèque ou par un autre moyen (Wave, virement…).',
+  'verser-avoir': 'Versez l’avoir en espèces, par chèque, en devise ou par un autre moyen (Wave, virement…).',
+};
+/** MTN NOTÉ ET KKIAPAY, LA MÊME RAISON : une référence se note sur une pièce
+    (`reserve_la_reference_mtn`, `refsDejaPrises`) ; sans pièce, un même
+    transfert pourrait régler une carte puis un rituel. Un lot serveur
+    l'enregistrera sur un crédit. */
+export const RAISON_SANS_REFERENCE = (g: GenreDeLaVente): string =>
+  `Une référence MTN ou KkiaPay se note sur une pièce, et c’est là qu’elle est reconnue déjà prise ; ici c’est ${PAS_DE_PIECE[g as keyof typeof PAS_DE_PIECE] ?? 'sans pièce'}. ${CE_QUI_RESTE[g as keyof typeof CE_QUI_RESTE] ?? ''}`.trim();
+export const RAISON_SANS_MTN_NOTE = RAISON_SANS_REFERENCE;
+export const RAISON_SANS_KKIAPAY = RAISON_SANS_REFERENCE;
 export const RAISON_SANS_SERVEUR = (g: GenreDeLaVente): string =>
   `Payer par MTN, KkiaPay et le lien Régler règlent la pièce d’un rendez-vous ; ici c’est ${PAS_DE_PIECE[g as keyof typeof PAS_DE_PIECE] ?? 'sans pièce'}.`;
 export const RAISON_SANS_TERMINAL = (g: GenreDeLaVente): string =>
-  `Les frais du terminal de la banque s’écrivent en ligne sur une pièce ; ici c’est ${PAS_DE_PIECE[g as keyof typeof PAS_DE_PIECE] ?? 'sans pièce'}. Le TPE KkiaPay reste possible.`;
+  `Les frais du terminal de la banque s’écrivent en ligne sur une pièce ; ici c’est ${PAS_DE_PIECE[g as keyof typeof PAS_DE_PIECE] ?? 'sans pièce'}.`;
 
 /** LES OPTIONS MASQUÉES PAR GENRE. Vide pour le panier et le reste d'une
     facture (V1 à V4 décident). Pour les trois genres de V5 : les deux
-    comptes MTN de « Elle l'a déjà envoyé », les moyens du serveur, FedaPay,
-    Tap & Go, le terminal, le lien Régler. */
+    comptes MTN de « Elle l'a déjà envoyé », « KkiaPay, déjà reçu », le TPE
+    KkiaPay, les moyens du serveur, FedaPay, Tap & Go, le terminal, le lien
+    Régler. */
 export function optionsMasqueesDuGenre(g: GenreDeLaVente): Map<OptionMasquee, string> {
   const m = new Map<OptionMasquee, string>();
   if (!estUnGenreDeV5(g)) return m;
   m.set('momopay', RAISON_SANS_MTN_NOTE(g));
+  m.set('kkiapayRecu', RAISON_SANS_KKIAPAY(g));
+  m.set('tpeKkiapay', RAISON_SANS_KKIAPAY(g));
   for (const r of ['mtn', 'kkiapay', 'qrKkiapay', 'fedapay', 'tapgo', 'lien-regler'] as const) m.set(r, RAISON_SANS_SERVEUR(g));
   m.set('terminal', RAISON_SANS_TERMINAL(g));
   return m;
@@ -182,11 +209,26 @@ export type ArgentLu = {
 /** LE MONTANT PROPOSÉ POUR UNE ÉCHÉANCE : la règle d'`openPay` (Abonnements,
     20 octobre 2026) : l'échu au jour, sinon la prochaine échéance, sinon ce
     qui ouvre une retenue ou rouvre une lune, sinon son prix. */
-export function montantProposeDeLEcheance(argent: ArgentLu | undefined, prixVenduXof: number): number {
+export function montantProposeDeLEcheance(argent: ArgentLu | undefined, prixVenduXof: number, mode: 'pack' | 'cycle' = 'cycle'): number {
   if (!argent) return Math.max(0, Math.round(prixVenduXof));
   const v = argent.aRegleAujourdhuiXof || argent.prochaine?.montantXof || argent.pourOuvrir?.montantXof || argent.luneARegler?.montantXof || prixVenduXof;
-  return Math.max(0, Math.round(v));
+  const n = Math.max(0, Math.round(v));
+  /* UN PAQUET SOLDÉ NE RÉCLAME RIEN (contre-relecture du 15 décembre 2026,
+     constat 4) : son prix entier se proposait, et l'équipe pouvait l'encaisser
+     une seconde fois. Un paquet ne propose jamais plus que ce qu'il doit. */
+  return mode === 'pack' ? Math.min(n, resteDuPaquetXof(argent)) : n;
 }
+
+/** CE QU'UN PAQUET DOIT ENCORE (constat 4) : son reste (échu ou non, le
+    prorata d'une résiliation, l'« à convenir » d'un paquet sans échéancier),
+    ou ce qui ouvre une retenue. Zéro : le paquet est soldé. */
+export function resteDuPaquetXof(argent: Pick<ArgentLu, 'resteXof' | 'pourOuvrir'> | undefined): number {
+  if (!argent) return 0;
+  return Math.max(0, Math.round(argent.resteXof), Math.round(argent.pourOuvrir?.montantXof ?? 0));
+}
+
+/** Ce que l'écran dit d'un paquet soldé : rien à encaisser. */
+export const PAQUET_SOLDE = 'Ce paquet est soldé : il n’y a rien à encaisser sur cette formule.';
 
 /** L'ÉCHÉANCE QUI SE PAIE, pour la dire : « 2 sur 6 », et la suivante. */
 export function echeanceDite(argent: ArgentLu | undefined): { numero: number; total: number; suivante?: string } | null {
@@ -208,18 +250,39 @@ export function echeanceDite(argent: ArgentLu | undefined): { numero: number; to
 export const PLAFOND_DE_LA_RPC_XOF = 5_000_000;
 export function plafondDeLEcheance(o: { proposeXof: number; estDirection: boolean; mode: 'pack' | 'cycle'; resteXof?: number }): { maxXof: number; auDela: string } {
   const propose = Math.max(0, Math.round(o.proposeXof));
-  const auDela = o.mode === 'cycle'
-    ? 'Au-delà de l’échéance, le serveur avance la lune : chaque lune entière de plus est réglée d’avance.'
-    : 'Au-delà de l’échéance, le versement coule sur l’échéance suivante.';
+  /* UN PAQUET NE REÇOIT JAMAIS PLUS QUE SON RESTE (constat 4), direction
+     comprise : au-delà, rien ne « coule », l'argent serait en trop. Une Chaque
+     Lune, elle, peut recevoir des lunes d'avance (la direction seule). */
+  const reste = o.resteXof === undefined ? undefined : Math.max(0, Math.round(o.resteXof));
+  if (o.mode === 'pack') {
+    const max = Math.min(o.estDirection ? PLAFOND_DE_LA_RPC_XOF : propose, reste ?? PLAFOND_DE_LA_RPC_XOF);
+    if (reste === 0) return { maxXof: 0, auDela: PAQUET_SOLDE };
+    const auDela = reste === undefined ? 'Au-delà de l’échéance, le versement coule sur l’échéance suivante.' : 'Au-delà de l’échéance, le versement coule sur l’échéance suivante, jamais au-delà de ce que le paquet doit encore.';
+    return { maxXof: max, auDela: o.estDirection ? auDela : `${auDela} Seule la direction verse plus que l’échéance.` };
+  }
+  const auDela = 'Au-delà de l’échéance, le serveur avance la lune : chaque lune entière de plus est réglée d’avance.';
   if (o.estDirection) return { maxXof: PLAFOND_DE_LA_RPC_XOF, auDela };
   return { maxXof: propose, auDela: `${auDela} Seule la direction verse plus que l’échéance.` };
 }
 
+/** LE MONTANT TAPÉ, LU (contre-relecture du 15 décembre 2026, constat 7) :
+    des chiffres seulement (les espaces tolérés) ; « 1e5 », « 25.000 » ou un
+    signe ne valent rien (`invalide`) plutôt qu'un chiffre surprise ; au-dessus
+    du plafond, ramené et DIT (`ramene`). */
+export function lisLeMontantTape(saisie: string | number, maxXof: number): { xof: number; ramene: boolean; invalide: boolean } {
+  const s = String(saisie ?? '').replace(/[\s  ]/g, '');
+  if (s === '') return { xof: 0, ramene: false, invalide: false };
+  if (!/^\d+$/.test(s)) return { xof: 0, ramene: false, invalide: true };
+  const max = Math.max(0, Math.round(maxXof));
+  const n = Math.round(Number(s));
+  return n > max ? { xof: max, ramene: true, invalide: false } : { xof: n, ramene: false, invalide: false };
+}
 /** Le montant tapé, ramené dans les bornes : jamais au-dessus du plafond, jamais négatif, en francs ronds. */
 export function montantDansLesBornes(saisie: string | number, maxXof: number): number {
-  const n = Math.max(0, Math.round(Number(String(saisie).replace(/[^\d.-]/g, '')) || 0));
-  return Math.min(n, Math.max(0, Math.round(maxXof)));
+  return lisLeMontantTape(saisie, maxXof).xof;
 }
+/** Ce que la main peut laisser dans le champ : des chiffres, rien d'autre. */
+export const chiffresSeuls = (s: string): string => String(s ?? '').replace(/\D/g, '');
 
 /** LE MONTANT PROPOSÉ POUR UNE CAGNOTTE : ce qui reste, ou une part (la règle de Comptes). */
 export function montantProposeDeLaCagnotte(c: { verseXof: number; parts: number }, resteXof: number): number {
@@ -242,13 +305,15 @@ export function ligneDuTicketDuGenre(
 }
 
 /** Ce que l'écran dit sous la ligne : où va l'argent, et ce qui ne se touche pas ici. */
-export function sousLaLigneDuGenre(g: GenreDeLaVente, o: { suivante?: string; soldeAvantXof?: number; montantXof?: number; cagnotte?: boolean }, fmt: Fmt, jour: (iso: string) => string): string {
+export function sousLaLigneDuGenre(g: GenreDeLaVente, o: { suivante?: string; soldeAvantXof?: number; montantXof?: number; cagnotte?: boolean; compte?: string }, fmt: Fmt, jour: (iso: string) => string): string {
   if (g === 'echeance') return `Le versement se pose sur l’échéance du jour, par le serveur : le contrat et sa pièce, sous le même identifiant.${o.suivante ? ` La suivante, le ${jour(o.suivante)}.` : ''}`;
   if (g === 'carte') return 'Le code de la carte naît quand l’argent est encaissé. L’argent entre dans la caisse du moyen, comme un avoir que porte la carte : aucune pièce.';
   if (g === 'verser-avoir') {
     const avant = Math.round(o.soldeAvantXof ?? 0);
     const apres = avant + Math.round(o.montantXof ?? 0);
-    return `${o.cagnotte ? 'Un versement sur sa Cagnotte du Foyer. ' : ''}Son avoir passera de ${fmt(avant)} à ${fmt(apres)}. L’argent entre dans la caisse du moyen : aucune pièce.`;
+    /* LE COMPTE CRÉDITÉ SE LIT (constat 9) : le compte famille, nommé, ou son compte à elle. */
+    const compte = o.compte ? `Le compte crédité : ${o.compte} (compte famille). ` : 'Le compte crédité : le sien. ';
+    return `${o.cagnotte ? 'Un versement sur sa Cagnotte du Foyer. ' : ''}${compte}Son avoir passera de ${fmt(avant)} à ${fmt(apres)}. L’argent entre dans la caisse du moyen : aucune pièce.`;
   }
   return '';
 }
@@ -286,8 +351,77 @@ export function phraseEncaissee(
     le registre des cartes ni pour les avoirs ; l'écriture est idempotente
     (`idDuCredit`, l'identifiant stable du dépôt), et on le dit. */
 export function relectureDuGenre(g: GenreDeLaVente): { relit: boolean; dit: string } {
-  if (g === 'echeance') return { relit: true, dit: 'La pièce de la formule se relit au serveur juste avant d’écrire.' };
+  if (g === 'echeance') return { relit: true, dit: 'Le contrat et sa pièce se relisent au serveur juste avant d’écrire.' };
   if (g === 'carte') return { relit: false, dit: 'Le registre des cartes ne se relit pas au serveur : l’écriture est idempotente par le crédit de la carte.' };
   if (g === 'verser-avoir') return { relit: false, dit: 'Le registre des avoirs ne se relit pas au serveur : le dépôt porte un identifiant stable, réservé à l’ouverture.' };
   return { relit: true, dit: 'La vente relit son rendez-vous et ses pièces.' };
 }
+
+/* ── LA CONTRE-RELECTURE DU 15 DÉCEMBRE 2026 ─────────────────────────────── */
+
+/** CE QUE LA FORMULE A REÇU PENDANT LA VENTE (constat 6). La garde ne relisait
+    que la pièce connue à l'ouverture ; un versement posé par un autre poste
+    sur le CONTRAT, ou sur une pièce NEUVE que le serveur venait de créer,
+    passait. On compare les identifiants de versement du contrat et de la
+    pièce courante à ceux connus à l'ouverture ; le versement de CETTE vente
+    (`idDuGeste`) ne compte jamais (un rejeu après une coupure l'y retrouve). */
+export function versementsArrivesSurLaFormule(o: {
+  connus: ReadonlySet<string>;
+  idDuGeste: string;
+  contrat: readonly { id: string; amountXof: number }[];
+  piece: readonly { id: string; amountXof: number }[];
+}): { ids: string[]; montantXof: number } {
+  const vus = new Map<string, number>();
+  for (const v of [...o.contrat, ...o.piece]) {
+    if (!v.id || v.id === o.idDuGeste || o.connus.has(v.id)) continue;
+    if (!vus.has(v.id)) vus.set(v.id, Math.max(0, Math.round(v.amountXof)));
+  }
+  return { ids: [...vus.keys()], montantXof: [...vus.values()].reduce((n, x) => n + x, 0) };
+}
+
+/** LE REÇU DE L'ÉCHÉANCE SE CALCULE SUR CE QU'ON SAIT (constat 3) : la pièce
+    du poste n'a pas encore reçu le versement que le serveur vient d'écrire.
+    « Déjà reçu » = ce que la pièce portait AVANT ce versement (sans
+    `idDuGeste`, s'il y était déjà par la synchronisation) ; soldée si ce déjà
+    reçu plus ce versement couvre le total. */
+export function recuDeLEcheance(o: { payments: readonly { id: string; amountXof: number }[]; idDuGeste: string; montantXof: number; totalXof: number }): { dejaAvantXof: number; soldee: boolean } {
+  const dejaAvantXof = o.payments.filter((p) => p.id !== o.idDuGeste).reduce((n, p) => n + Math.max(0, Math.round(p.amountXof)), 0);
+  return { dejaAvantXof, soldee: dejaAvantXof + Math.max(0, Math.round(o.montantXof)) >= Math.round(o.totalXof) - 0.5 };
+}
+
+/** APRÈS UN REFUS DU SERVEUR, L'IDENTIFIANT RESTE (constat 2). Un « 5xx après
+    commit » ou un délai que `estHorsLigne` ne reconnaît pas peut avoir écrit
+    le versement : rouvrir la vente tirerait un `pay-…` neuf, et le second
+    essai verserait deux fois. Le geste offert est « Réessayer », sous le MÊME
+    identifiant (la RPC est idempotente) ; « Rouvrir la vente » ne vaut que
+    pour un versement arrivé d'ailleurs, où l'écran doit être relu. */
+export function gesteApresLeRefus(o: { refusDuServeur: boolean }): 'reessayer' | 'rouvrir' {
+  return o.refusDuServeur ? 'reessayer' : 'rouvrir';
+}
+/** Ce que dit l'écran sous « Réessayer » (constat 2). */
+export const REESSAYER_DIT = 'Le serveur a peut-être déjà écrit ce versement : « Réessayer » rouvre le bouton, et l’encaissement repart sous le même identifiant ; le serveur ne l’écrit jamais deux fois. Le montant et le moyen restent ceux du premier essai.';
+/** Après un refus du serveur, le second essai porte le MÊME montant et le
+    MÊME moyen que le premier (sinon un « déjà versé » du serveur dirait vrai
+    sur un autre argent que celui de l'écran). Rend la raison, ou rien. */
+export function essaiQuiDiffere(premier: { montantXof: number; moyen: string } | null, o: { montantXof: number; moyen: string }): string | undefined {
+  if (!premier) return undefined;
+  if (Math.round(premier.montantXof) !== Math.round(o.montantXof)) return 'Le premier essai portait un autre montant : le serveur l’a peut-être déjà écrit. Réessayez avec le même montant, ou quittez la vente.';
+  if (premier.moyen !== o.moyen) return `Le premier essai était en « ${premier.moyen} » : le serveur l’a peut-être déjà écrit. Réessayez avec le même moyen, ou quittez la vente.`;
+  return undefined;
+}
+
+/** LE FOYER VISÉ PAR COMPTES (constat 9) : un avoir versé depuis un foyer va
+    sur CE compte famille. Le porteur que la vente lit (`holderOf` de la
+    cliente) doit être ce foyer ; sinon (le foyer pas sur ce poste, la
+    cliente changée de foyer), rien ne s'écrit. Rend la raison, ou rien. */
+export function foyerRefuse(foyerId: string | undefined, porteur: { type: 'client' | 'family'; id: string } | null): string | undefined {
+  if (!foyerId) return undefined;
+  if (porteur?.type === 'family' && porteur.id === foyerId) return undefined;
+  return 'L’avoir irait sur un autre compte que le foyer choisi dans Comptes : rien n’a été écrit. Versez depuis Comptes, sur le bon foyer.';
+}
+
+/** LE REÇU ET LA PIÈCE NE SE PROPOSENT QUE POUR CE QUI A UNE PIÈCE (constat 5) :
+    une carte cadeau ou un avoir à verser n'en ont pas ; « Voir la pièce » ne
+    s'offre qu'avec l'identifiant d'une pièce. */
+export const recuOffert = (g: GenreDeLaVente): boolean => !estUnCredit(g);
+export const pieceAMontrer = (invoiceId: string | undefined | null): boolean => !!String(invoiceId ?? '').trim();

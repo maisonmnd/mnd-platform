@@ -272,5 +272,5 @@ export const VERS = {
       ou sur la Cagnotte du Foyer) : les Portes du paiement, V5, 14 décembre 2026. */
   encaisserLEcheance: (subId: string) => `/caisse${q({ formule: subId })}`,
   encaisserLaCarte: (carteId: string | 'neuve', clientId?: string) => `/caisse${q({ carte: carteId, client: clientId })}`,
-  verserUnAvoir: (clientId: string, cagnotteId?: string) => `/caisse${q({ avoir: clientId, cagnotte: cagnotteId })}`,
+  verserUnAvoir: (clientId: string, cagnotteId?: string, foyerId?: string) => `/caisse${q({ avoir: clientId, cagnotte: cagnotteId, foyer: foyerId })}`,
 } as const;

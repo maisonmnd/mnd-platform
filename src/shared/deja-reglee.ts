@@ -65,6 +65,39 @@ export type RelectureDeLaPiece<P extends PieceVue = PieceVue> =
   | { lu: true; piece: P | null }
   | { lu: false; pourquoi: 'sans-base' | 'hors-ligne' };
 
+/* ══ RELIRE LE CONTRAT D'UNE FORMULE — 15 décembre 2026 (Portes, V5, contre-
+   relecture, constat 6) ══ L'échéance d'une formule s'encaisse dans la vente ;
+   juste avant d'écrire, le CONTRAT se relit au serveur (ses versements, la
+   pièce qu'il nomme), puis cette pièce : un versement posé ailleurs sur le
+   contrat, ou sur une pièce neuve que le serveur vient de créer, ferme le
+   bouton. Même délai, même lecture seule, même repli. */
+export type ContratVu = { id: string; invoiceId?: string; payments: { id: string; amountXof: number }[] };
+export type RelectureDuContrat =
+  | { lu: true; contrat: ContratVu | null }
+  | { lu: false; pourquoi: 'sans-base' | 'hors-ligne' };
+
+export async function relisLeContrat(subId: string): Promise<RelectureDuContrat> {
+  if (!supabase) return { lu: false, pourquoi: 'sans-base' };
+  if (typeof navigator !== 'undefined' && navigator.onLine === false) return { lu: false, pourquoi: 'hors-ligne' };
+  const sb = supabase;
+  const lecture = (async (): Promise<RelectureDuContrat> => {
+    const { data, error } = await sb.from('subscribers').select('id,data').eq('id', subId).maybeSingle();
+    if (error) return { lu: false, pourquoi: 'hors-ligne' };
+    if (!data) return { lu: true, contrat: null };
+    const d = ((data as Ligne).data ?? {}) as { invoiceId?: unknown; payments?: unknown };
+    const payments = Array.isArray(d.payments)
+      ? (d.payments as { id?: unknown; amountXof?: unknown }[]).map((p) => ({ id: String(p.id ?? ''), amountXof: Number(p.amountXof) || 0 })).filter((p) => p.id)
+      : [];
+    return { lu: true, contrat: { id: (data as Ligne).id, ...(typeof d.invoiceId === 'string' && d.invoiceId ? { invoiceId: d.invoiceId } : {}), payments } };
+  })();
+  try {
+    const delai = new Promise<RelectureDuContrat>((ok) => setTimeout(() => ok({ lu: false, pourquoi: 'hors-ligne' }), DELAI_DE_LA_RELECTURE_MS));
+    return await Promise.race([lecture.catch((): RelectureDuContrat => ({ lu: false, pourquoi: 'hors-ligne' })), delai]);
+  } catch {
+    return { lu: false, pourquoi: 'hors-ligne' };
+  }
+}
+
 export async function relisLaPieceSeule<P extends PieceVue = PieceVue>(pieceId: string): Promise<RelectureDeLaPiece<P>> {
   if (!supabase) return { lu: false, pourquoi: 'sans-base' };
   if (typeof navigator !== 'undefined' && navigator.onLine === false) return { lu: false, pourquoi: 'hors-ligne' };

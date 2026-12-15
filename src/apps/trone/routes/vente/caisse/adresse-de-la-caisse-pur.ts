@@ -51,8 +51,10 @@ export type DecisionDeLAdresse =
       `clientId` : l'acheteuse, si elle a une fiche (facultatif). */
   | { geste: 'carte'; carteId: string | null; clientId: string }
   /** UN AVOIR À VERSER (V5) : sur le compte de cette cliente (le compte
-      famille si elle en a un) ; `cagnotteId` : sur la Cagnotte du Foyer. */
-  | { geste: 'verser-avoir'; clientId: string; cagnotteId?: string }
+      famille si elle en a un) ; `cagnotteId` : sur la Cagnotte du Foyer ;
+      `foyerId` : le foyer visé par Comptes (contre-relecture du 15 décembre
+      2026, constat 9) : la cliente doit en être, sinon refus. */
+  | { geste: 'verser-avoir'; clientId: string; cagnotteId?: string; foyerId?: string }
   /** Refusé, avec sa phrase. `pieceId` : la pièce à montrer. `attendre` : la
       donnée peut encore arriver par la synchronisation ; l'adresse reste. */
   | { geste: 'refus'; dit: string; pieceId?: string; attendre?: boolean };
@@ -127,9 +129,10 @@ function lEcheance(l: LecteursDeLAdresse, subId: string, o: { pieceId?: string }
     formule, la carte, l'avoir, puis la cliente : une adresse qui en porte
     plusieurs suit la plus précise. */
 export function lisLAdresse(
-  a: { rdv?: string | null; client?: string | null; facture?: string | null; moyen?: string | null; formule?: string | null; carte?: string | null; avoir?: string | null; cagnotte?: string | null },
+  a: { rdv?: string | null; client?: string | null; facture?: string | null; moyen?: string | null; formule?: string | null; carte?: string | null; avoir?: string | null; cagnotte?: string | null; foyer?: string | null },
   l: LecteursDeLAdresse,
 ): DecisionDeLAdresse {
+  const foyerId = (a.foyer ?? '').trim();
   const rdvId = (a.rdv ?? '').trim();
   const pieceId = (a.facture ?? '').trim();
   const clientId = (a.client ?? '').trim();
@@ -221,13 +224,17 @@ export function lisLAdresse(
   if (avoirDe) {
     const c = laCliente(l, avoirDe);
     if (estUnRefus(c)) return c;
-    if (!cagnotteId) return { geste: 'verser-avoir', clientId: c.id };
+    /* LE FOYER VISÉ (constat 9) : Comptes verse sur un foyer ; la cliente dont
+       il tend la fiche doit en être, sinon l'avoir irait sur un autre compte. */
+    if (foyerId && c.familyId !== foyerId) return { geste: 'refus', dit: 'Cette cliente n’est pas de ce foyer : l’avoir irait sur un autre compte. Versez depuis Comptes, sur le bon foyer.' };
+    const foyer = foyerId ? { foyerId } : {};
+    if (!cagnotteId) return { geste: 'verser-avoir', clientId: c.id, ...foyer };
     if (!l.cagnotte) return { geste: 'refus', dit: 'Ce poste ne lit pas les Cagnottes : versez depuis Comptes.' };
     const g = l.cagnotte(cagnotteId);
     if (!g) return { geste: 'refus', dit: 'Cette Cagnotte n’est pas encore sur ce poste. Elle arrive peut-être : la vente s’ouvrira seule dès qu’elle sera là.', attendre: true };
     if (g.branchId && g.branchId !== l.brancheId) return { geste: 'refus', dit: autreMaison(l, g.branchId, 'Cette Cagnotte') };
     if (!c.familyId || g.familyId !== c.familyId) return { geste: 'refus', dit: 'Cette Cagnotte n’est pas celle de son compte famille : versez depuis Comptes, sur le bon foyer.' };
-    return { geste: 'verser-avoir', clientId: c.id, cagnotteId: g.id };
+    return { geste: 'verser-avoir', clientId: c.id, cagnotteId: g.id, ...foyer };
   }
 
   if (clientId) {
