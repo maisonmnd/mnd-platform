@@ -16,7 +16,7 @@
    ═══════════════════════════════════════════════════════════════════ */
 import { createClient } from 'npm:@supabase/supabase-js@2';
 
-const VERSION = 'etoile-de-l-avent 2026-12-09-a';
+const VERSION = 'etoile-de-l-avent 2026-12-15-a'; // 15 déc. : la lecture rend la position déjà jointe (la page la garde quand la cliente valide de nouveau)
 const TABLE = 'etoiles_de_l_avent';
 const SEAU = 'etoile-avent';
 const APPELS_PAR_DIX_MIN = 30;
@@ -97,7 +97,7 @@ type Etoile = {
 const lecture = (e: Etoile) => ({
   ok: true, appel: String(e.appel ?? ''), prenom: String(e.prenom ?? ''), cadeau: String(e.cadeau ?? ''),
   creneaux: (Array.isArray(e.creneaux) ? e.creneaux : []).map(creneauLu).filter((c): c is CreneauDeLEtoile => !!c),
-  ...(e.reponse ? { reponse: { retrait: e.reponse.retrait === true, adresse: String(e.reponse.adresse ?? ''), creneau: e.reponse.creneau } } : {}),
+  ...(e.reponse ? { reponse: { retrait: e.reponse.retrait === true, adresse: String(e.reponse.adresse ?? ''), creneau: e.reponse.creneau, ...(e.reponse.position && e.reponse.retrait !== true ? { position: e.reponse.position } : {}) } } : {}),
   livree: !!e.livreeLe,
 });
 

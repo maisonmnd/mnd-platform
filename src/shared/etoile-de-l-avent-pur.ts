@@ -175,6 +175,46 @@ const heureDite = (hhmm: string): string => {
   const [h, m] = hhmm.split(':');
   return `${Number(h)} h${m && m !== '00' ? ` ${m}` : ''}`;
 };
+/* LES CRÉNEAUX DE LA PAGE, PAR JOUR — 15 décembre 2026. Yéman, devant la
+   première page : « je n'aime pas la sélection des créneaux horaires ».
+   Une ligne par jour (« Jeudi 17 décembre »), ses heures en cases à côté
+   (« 9 h à 12 h », « 15 h à 18 h ») : on lit le jour une fois, on touche
+   une case. Les jours dans l'ordre, les heures dans l'ordre. */
+const JOURS_LONGS = ['Dimanche', 'Lundi', 'Mardi', 'Mercredi', 'Jeudi', 'Vendredi', 'Samedi'];
+const MOIS_LONGS = ['janvier', 'février', 'mars', 'avril', 'mai', 'juin', 'juillet', 'août', 'septembre', 'octobre', 'novembre', 'décembre'];
+/** « Jeudi 17 décembre », « Mardi 1er décembre ». */
+export function jourLong(iso: string): string {
+  const [, m, j] = iso.split('-').map(Number);
+  return `${JOURS_LONGS[jourDeLaSemaine(iso)]} ${j === 1 ? '1er' : j} ${MOIS_LONGS[m - 1] ?? ''}`;
+}
+/** « 9 h à 12 h ». */
+export const heuresDites = (c: CreneauDeLEtoile): string => `${heureDite(c.de)} à ${heureDite(c.a)}`;
+export type JourDeCreneaux = { jour: string; dit: string; creneaux: CreneauDeLEtoile[] };
+/** Les créneaux rangés par jour, jours et heures dans l'ordre. */
+export function creneauxParJour(creneaux: readonly CreneauDeLEtoile[]): JourDeCreneaux[] {
+  const parJour = new Map<string, CreneauDeLEtoile[]>();
+  for (const c of [...creneaux].sort((x, y) => x.jour.localeCompare(y.jour) || x.de.localeCompare(y.de))) {
+    const l = parJour.get(c.jour) ?? [];
+    l.push(c);
+    parJour.set(c.jour, l);
+  }
+  return [...parJour].map(([jour, l]) => ({ jour, dit: jourLong(jour), creneaux: l }));
+}
+/** Le récapitulatif sous le bouton : « Livraison jeudi 17 décembre, entre 15 h et 18 h. » */
+export function choixDit(retrait: boolean, c: CreneauDeLEtoile): string {
+  const quand = `${jourLong(c.jour).toLowerCase()}, entre ${heureDite(c.de)} et ${heureDite(c.a)}`;
+  return retrait ? `Retrait à la Maison ${quand}.` : `Livraison ${quand}.`;
+}
+/** Le lien pour revoir une position sur la carte. */
+export const lienDeLaCarte = (p: { lat: number; lng: number }): string => `https://www.google.com/maps?q=${p.lat},${p.lng}`;
+/** CE QUE LA PAGE DIT QUAND LA POSITION NE VIENT PAS, selon le refus du
+    navigateur (code 1 : refusée ; 2 : introuvable ; 3 : trop lente ; sans
+    géolocalisation : absente). Jamais « le téléphone » : la page s'ouvre
+    aussi sur un ordinateur. */
+export type PositionManquee = 'refusee' | 'introuvable' | 'lente' | 'absente';
+export const positionManquee = (code: number | null): PositionManquee =>
+  code === 1 ? 'refusee' : code === 2 ? 'introuvable' : code === 3 ? 'lente' : 'absente';
+
 /** « jeu. 11 déc. · 9 h à 12 h ». */
 export function creneauDit(c: CreneauDeLEtoile): string {
   const [, m, j] = c.jour.split('-').map(Number);
@@ -312,8 +352,18 @@ export function reponseDite(r: ReponseDeLEtoile): string {
 /** Ce que la fonction rend à la page : jamais le numéro, jamais la fiche. */
 export type LectureDeLEtoile = {
   ok: true; appel: string; prenom: string; cadeau: string; creneaux: CreneauDeLEtoile[];
-  reponse?: Pick<ReponseDeLEtoile, 'retrait' | 'adresse' | 'creneau'>; livree: boolean;
+  reponse?: Pick<ReponseDeLEtoile, 'retrait' | 'adresse' | 'creneau' | 'position'>; livree: boolean;
 } | { ok: false; raison: 'lien' | 'indisponible' | 'trop' };
+/** Une position lisible, ou rien. Depuis le 15 décembre 2026, la fonction
+    rend la position déjà jointe : sans elle, une cliente qui rouvrait son
+    lien et validait de nouveau effaçait sa position sans le savoir. */
+const positionLue = (brut: unknown): { lat: number; lng: number } | null => {
+  if (!brut || typeof brut !== 'object') return null;
+  const p = brut as Record<string, unknown>;
+  const lat = Number(p.lat);
+  const lng = Number(p.lng);
+  return Number.isFinite(lat) && Number.isFinite(lng) && Math.abs(lat) <= 90 && Math.abs(lng) <= 180 ? { lat, lng } : null;
+};
 /** La lecture d'une réponse de la fonction, quelle que soit sa forme. */
 export function lectureLue(data: unknown, statut?: number): LectureDeLEtoile {
   if (statut === 429) return { ok: false, raison: 'trop' };
@@ -323,9 +373,10 @@ export function lectureLue(data: unknown, statut?: number): LectureDeLEtoile {
   const creneaux = (Array.isArray(d.creneaux) ? d.creneaux : []).map(creneauLu).filter((c): c is CreneauDeLEtoile => !!c);
   const rep = d.reponse && typeof d.reponse === 'object' ? d.reponse as Record<string, unknown> : null;
   const creneauRep = rep ? creneauLu(rep.creneau) : null;
+  const positionRep = rep && rep.retrait !== true ? positionLue(rep.position) : null;
   return {
     ok: true, appel: String(d.appel ?? ''), prenom: String(d.prenom ?? ''), cadeau: String(d.cadeau ?? ''), creneaux,
-    ...(rep && creneauRep ? { reponse: { retrait: rep.retrait === true, adresse: String(rep.adresse ?? ''), creneau: creneauRep } } : {}),
+    ...(rep && creneauRep ? { reponse: { retrait: rep.retrait === true, adresse: String(rep.adresse ?? ''), creneau: creneauRep, ...(positionRep ? { position: positionRep } : {}) } } : {}),
     livree: d.livree === true,
   };
 }
@@ -333,17 +384,34 @@ export const MOTS_DE_LA_PAGE = {
   sur: 'La Couronne de l’Avent',
   titre: (prenom: string) => `Vous avez trouvé l’Étoile${prenom ? `, ${prenom}` : ''}.`,
   cadeau: 'Votre cadeau :',
-  ou: 'Où vous le livrer, dans Cotonou',
+  comment: 'Comment le recevoir',
+  livre: 'Livré chez vous',
+  livreAide: 'Dans Cotonou, sans frais',
+  retrait: 'À la Maison',
+  retraitAide: 'Vous passez le chercher',
+  ou: 'Où vous le livrer',
   aide: 'Le quartier, la rue, un repère. Le livreur vous appelle avant d’arriver.',
   position: 'Joindre ma position',
-  positionJointe: 'Position jointe.',
-  positionRefusee: 'Le téléphone n’a pas donné la position : le repère suffit.',
+  positionCherche: 'Je cherche votre position…',
+  positionAutoriser: 'Si votre navigateur vous le demande, autorisez la position.',
+  positionJointe: 'Position jointe',
+  positionVoir: 'la voir sur la carte',
+  positionRetirer: 'Retirer',
+  positionManquee: {
+    refusee: 'Votre navigateur ne donne pas la position. Autorisez-la dans ses réglages, ou écrivez simplement un repère.',
+    introuvable: 'Cet appareil ne trouve pas sa position. Le repère suffit.',
+    lente: 'La position tarde à venir. Réessayez, ou écrivez simplement un repère.',
+    absente: 'Ce navigateur ne sait pas donner la position. Le repère suffit.',
+  } satisfies Record<PositionManquee, string>,
+  positionFacultative: 'Facultatif : le repère suffit.',
   quand: 'Quand',
-  hors: 'Je suis hors de Cotonou : je passerai le chercher à la Maison, à ce créneau.',
+  quandAide: 'Touchez le moment qui vous convient.',
+  quandAideRetrait: 'Touchez le moment où vous passez à la Maison.',
   valider: 'Valider ma livraison',
+  validerRetrait: 'Valider mon retrait',
   enCours: 'Un instant…',
-  adresseManque: 'Écrivez votre quartier et un repère, ou cochez le retrait à la Maison.',
-  creneauManque: 'Choisissez un créneau.',
+  adresseManque: 'Écrivez votre quartier et un repère, ou choisissez « À la Maison ».',
+  creneauManque: 'Choisissez un moment.',
   note: 'C’est noté.',
   changer: 'Pour changer, rouvrez simplement le lien de votre message.',
   dejaLivree: 'Votre cadeau vous a été remis. Joyeux Noël.',

@@ -24,6 +24,7 @@ import {
   ADRESSE_AU_PLUS, APPEL_APRES_H, CADEAUX_DE_L_ETOILE, CHEMIN_DE_LA_PAGE, FORME_DU_JETON_DE_L_ETOILE, MODELE_DE_L_ETOILE, PAR_QUI_DE_L_ETOILE, TABLE_DES_ETOILES,
   TYPE_DE_L_ETOILE, candidatesDeLAvent, colisDeLEtoile, creneauDit, creneauLu, creneauxProposes, etatDeLEtoile, etoileNeuve, jetonDeLAdresse, jetonDeLEtoile,
   lectureLue, lienDeLEtoile, ligneDEnvoiDeLEtoile, porteDeLEtoile, reponseDite, reponseLue, texteDeLEtoile, type CreneauDeLEtoile, type EtoileDeLAvent,
+  MOTS_DE_LA_PAGE, choixDit, creneauxParJour, heuresDites, jourLong, lienDeLaCarte, positionManquee,
 } from '../src/shared/etoile-de-l-avent-pur';
 import { TYPE_DIT } from '../src/shared/envois';
 import { natureDuMessage } from '../src/shared/peut-on-lui-ecrire-pur';
@@ -147,6 +148,23 @@ dit('F2 une reponse deja donnee revient a la page', { retrait: false, adresse: '
   (lectureLue({ ok: true, creneaux: [C0], reponse: { retrait: false, adresse: 'Cadjèhoun', creneau: C0 } }) as { reponse?: unknown }).reponse);
 dit('F3 les refus : lien (404, 400, erreur lien), trop (429), indisponible (le reste)', ['lien', 'lien', 'lien', 'trop', 'trop', 'indisponible', 'indisponible'],
   [lectureLue(null, 404), lectureLue(null, 400), lectureLue({ erreur: 'lien' }), lectureLue(null, 429), lectureLue({ erreur: 'trop' }), lectureLue(null, 503), lectureLue({ ok: false })].map((l) => (l as { raison: string }).raison));
+/* La page refaite le 15 décembre 2026 : la position déjà jointe revient, les créneaux par jour, la phrase du choix, la vraie raison d'une position manquée. */
+const posDe = (rep: Record<string, unknown>) => (lectureLue({ ok: true, creneaux: [C0], reponse: { adresse: 'Fidjrossè', creneau: C0, ...rep } }) as { reponse?: { position?: unknown } }).reponse?.position ?? null;
+dit('F4 la position deja jointe revient a la page ; jamais pour un retrait, jamais illisible', [{ lat: 6.36, lng: 2.48 }, null, null, null],
+  [posDe({ retrait: false, position: { lat: 6.36, lng: 2.48 } }), posDe({ retrait: true, position: { lat: 6.36, lng: 2.48 } }), posDe({ retrait: false, position: { lat: 'x', lng: 2 } }), posDe({ retrait: false, position: { lat: 120, lng: 2 } })]);
+const J17A: CreneauDeLEtoile = { jour: '2026-12-17', de: '15:00', a: '18:00' };
+const J17M: CreneauDeLEtoile = { jour: '2026-12-17', de: '09:00', a: '12:00' };
+const J18M: CreneauDeLEtoile = { jour: '2026-12-18', de: '09:00', a: '12:00' };
+dit('F5 les creneaux par jour : jours dans l ordre, heures dans l ordre, le jour dit en entier (1er compris)',
+  [['2026-12-17', 'Jeudi 17 décembre', ['9 h à 12 h', '15 h à 18 h']], ['2026-12-18', 'Vendredi 18 décembre', ['9 h à 12 h']], 'Mardi 1er décembre'],
+  [...creneauxParJour([J18M, J17A, J17M]).map((j) => [j.jour, j.dit, j.creneaux.map(heuresDites)]), jourLong('2026-12-01')]);
+dit('F6 la phrase sous le bouton : livraison ou retrait, le jour et les heures', ['Livraison jeudi 17 décembre, entre 15 h et 18 h.', 'Retrait à la Maison jeudi 17 décembre, entre 9 h et 12 h.'],
+  [choixDit(false, J17A), choixDit(true, J17M)]);
+dit('F7 la position manquee dit sa vraie raison ; jamais « le telephone » sur la page ; le lien de la carte', ['refusee', 'introuvable', 'lente', 'absente', false, 'https://www.google.com/maps?q=6.36,2.48'],
+  [positionManquee(1), positionManquee(2), positionManquee(3), positionManquee(null), /t[ée]l[ée]phone/i.test(JSON.stringify(MOTS_DE_LA_PAGE)), lienDeLaCarte({ lat: 6.36, lng: 2.48 })]);
+const ILOT = lis('src/apps/revelateur/ilots/EtoileDeLAvent.tsx');
+dit('F8 l ilot : les heures en cases de la reservation, aucun bouton rond, la position cherchee une seconde fois sans haute precision', [true, false, true],
+  [ILOT.includes('className={`heure${on ? \' est-choisie\' : \'\'}`}'), /type="radio"/.test(ILOT), ILOT.includes('if (haute && e.code !== 1) { essai(false); return; }')]);
 
 /* ══ G. LE CÂBLAGE ═══════════════════════════════════════════════════ */
 const PUR = 'src/shared/etoile-de-l-avent-pur.ts';
@@ -154,9 +172,10 @@ const FN = 'supabase/functions/etoile-de-l-avent/index.ts';
 const pur = lis(PUR);
 const fn = lis(FN);
 dit('G1 la fonction porte le bloc ⟨etoile-de-l-avent⟩, identique a la source', true, !!blocDe(pur, 'etoile-de-l-avent') && blocDe(pur, 'etoile-de-l-avent') === blocDe(fn, 'etoile-de-l-avent'));
-dit('G2 la fonction : sa version datee, les deux actions, le frein, la table, jamais le numero rendu', [true, true, true, true, true, true],
+dit('G2 la fonction : sa version datee, les deux actions, le frein, la table, jamais le numero rendu, la position deja jointe rendue', [true, true, true, true, true, true, true],
   [/const VERSION = 'etoile-de-l-avent 2026-\d\d-\d\d-[a-z]'/.test(fn), fn.includes("action === 'lire'"), fn.includes("action === 'repondre'"), fn.includes("'edge_rate_limits'"),
-    fn.includes(`const TABLE = '${TABLE_DES_ETOILES}'`), !/numero/.test(fn.replace(/jamais le numéro/g, ''))]);
+    fn.includes(`const TABLE = '${TABLE_DES_ETOILES}'`), !/numero/.test(fn.replace(/jamais le numéro/g, '')),
+    fn.includes('...(e.reponse.position && e.reponse.retrait !== true ? { position: e.reponse.position } : {})')]);
 const SQL = lis('supabase/migrations/0287_l_etoile_de_l_avent.sql');
 dit('G3 la migration : la table, la RLS allumee, le personnel seul, le temps reel, rien pour anon', [true, true, true, true, false],
   [SQL.includes(`create table if not exists public.${TABLE_DES_ETOILES}`), SQL.includes(`alter table public.${TABLE_DES_ETOILES} enable row level security`),
