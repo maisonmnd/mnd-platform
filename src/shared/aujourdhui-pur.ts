@@ -23,7 +23,11 @@
      (devis-lisible-pur, lot 4a : envoyé ou à valider par elle, trois jours
      sans réponse, la dernière relance comprise), et un brouillon oublié ;
    · suggérer un rendez-vous (2 décembre 2026) : `lesClientesASuggerer`
-     (suggerer-un-rendez-vous-pur), dix au plus, les plus en retard d'abord.
+     (suggerer-un-rendez-vous-pur), dix au plus, les plus en retard d'abord ;
+   · les messages de l'équipe (15 décembre 2026, « Fais aussi lire les
+     messages de l'équipe dans Aujourd'hui », Yéman) : `actionsDesMessagesDeLEquipe`,
+     pour la direction seule (le crochet ne les passe qu'à elle, et la base ne
+     les donne qu'à elle).
 
    CE QUI N'EN FABRIQUE PAS : les consultations, les visios, les demandes du
    site (elles viennent des dossiers, `actionsDesDossiers`, lot 3), et un devis
@@ -52,6 +56,8 @@ const JOUR_MS = 86_400_000;
 
 /** Une boîte des Conversations, les champs lus. */
 export type BoiteDuJour = Pick<Boite, 'cle' | 'nom' | 'clientId' | 'numero' | 'discussionId' | 'attendUneReponse' | 'pourquoi' | 'derniereDElle' | 'derniere' | 'sante' | 'tri' | 'bulles' | 'fil'>;
+/** Une boîte de l'équipe ou d'un prestataire : la même, et son tiroir. */
+export type BoiteDeLEquipeDuJour = BoiteDuJour & Pick<Boite, 'tiroir'>;
 
 /** Un rendez-vous, les champs lus. */
 export type RdvDuJour = MarquesDuReport & MarquesDeLAttente & MarquesDeLaSuggestion & {
@@ -92,6 +98,11 @@ export type SourcesDuJour = {
   boites?: readonly BoiteDuJour[];
   /** Les clés des boîtes reçues que personne de la Maison n'a lues (`recusDesBoites`). */
   recus?: ReadonlySet<string>;
+  /** L'ÉQUIPE À PART (15 décembre 2026) : les boîtes de l'équipe et des
+      prestataires, que le crochet ne passe qu'à la direction. */
+  boitesDeLEquipe?: readonly BoiteDeLEquipeDuJour[];
+  /** Les clés de leurs reçus non lus (`recusDeLEquipe` : rien d'avant le 9 décembre 2026). */
+  recusDeLEquipe?: ReadonlySet<string>;
   prisesDesBoites?: Readonly<PrisesDesBoites> | null;
   salle?: SalleLue | null;
   rdvs?: readonly RdvDuJour[];
@@ -224,6 +235,35 @@ export function actionsDesMessages(s: Pick<SourcesDuJour, 'boites' | 'prisesDesB
       ...(base ? { echeance: plus(base, delai), depuis: base } : {}),
       ...(t.qui === 'equipe' ? { responsable: t.nom } : {}),
       geste: { libelle: appel && !ecrit ? 'Rappeler' : 'Répondre', vers: `/gerard?vue=conversations${adresse ? `&${adresse}` : ''}&ouvre=1` },
+    });
+  }
+  return out;
+}
+
+/** LES MESSAGES DE L'ÉQUIPE, À LIRE (15 décembre 2026). Une ligne par boîte
+    de l'équipe ou d'un prestataire REÇUE ET PAS ENCORE LUE, et elle seule :
+    une conversation lue ne demande rien (pas de « Répondre » qui court sur
+    chaque échange de l'équipe). Le mot « Équipe · » ou « Prestataire · » ouvre
+    le détail, comme l'alerte du téléphone ; le délai est celui de tout message
+    écrit, une heure ; « Lire » ouvre la conversation dans la puce « Équipe »
+    des Conversations. La ligne s'en va quand la conversation est lue. */
+export function actionsDesMessagesDeLEquipe(s: Pick<SourcesDuJour, 'boitesDeLEquipe' | 'recusDeLEquipe'>): Action[] {
+  const out: Action[] = [];
+  for (const b of s.boitesDeLEquipe ?? []) {
+    if (b.tri || b.tiroir === 'clientes') continue;
+    if (!s.recusDeLEquipe?.has(b.cle)) continue;
+    const mot = b.tiroir === 'equipe' ? 'Équipe' : 'Prestataire';
+    const texte = court(b.derniereDElle?.texte, 50);
+    const base = b.derniereDElle?.quand ?? b.derniere?.quand;
+    const adresse = adresseDeLaBoite(b);
+    out.push({
+      cle: `message:${b.cle}`,
+      sorte: 'message',
+      nom: b.nom || 'Sans nom',
+      quoi: 'Lire son message',
+      detail: texte ? `${mot} · ${texte}` : mot,
+      ...(base ? { echeance: plus(base, DELAIS.messageMs), depuis: base } : {}),
+      geste: { libelle: 'Lire', vers: `/gerard?vue=conversations${adresse ? `&${adresse}` : ''}&ouvre=1` },
     });
   }
   return out;
@@ -633,6 +673,7 @@ export function actionsDeLaFacturation(s: Pick<SourcesDuJour, 'signales' | 'echu
 export function actionsDuJour(s: SourcesDuJour): Action[] {
   return [
     ...actionsDesMessages(s),
+    ...actionsDesMessagesDeLEquipe(s),
     ...actionDeLaSalle(s),
     ...actionsAReprogrammer(s),
     ...actionsAClore(s),

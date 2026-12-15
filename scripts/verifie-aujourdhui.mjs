@@ -45,7 +45,16 @@ const SOCLE = 'src/shared/prochaine-action-pur.ts';
 const PRISES = 'src/shared/prises-pur.ts';
 const TABLEAU = 'src/shared/a-traiter-du-tableau-pur.ts';
 const INDEX = 'src/apps/trone/routes/index.tsx';
+const CROCHET = 'src/apps/trone/prochaine-action/useActions.ts';
 const PANNES = [
+  ['un message de l equipe deja lu fait encore une ligne', PUR, '    if (!s.recusDeLEquipe?.has(b.cle)) continue;\n', ''],
+  ['le prestataire se dit Equipe', PUR, "const mot = b.tiroir === 'equipe' ? 'Équipe' : 'Prestataire';", "const mot = 'Équipe';"],
+  ['le message de l equipe sans delai', PUR, '...(base ? { echeance: plus(base, DELAIS.messageMs), depuis: base } : {}),', '...(base ? { depuis: base } : {}),'],
+  ['un numero trie de l equipe fait une ligne', PUR, "if (b.tri || b.tiroir === 'clientes') continue;", "if (b.tiroir === 'clientes') continue;"],
+  ['une cliente passee parmi l equipe fait une ligne', PUR, "if (b.tri || b.tiroir === 'clientes') continue;", 'if (b.tri) continue;'],
+  ['Aujourd hui oublie l equipe', PUR, '    ...actionsDesMessagesDeLEquipe(s),\n', ''],
+  ['le personnel recoit les messages de l equipe', CROCHET, 'const boitesDeLEquipe = direction ? boitesDeLEquipeToutes : AUCUNE_BOITE;', 'const boitesDeLEquipe = boitesDeLEquipeToutes;'],
+  ['le crochet ne passe pas les recus de l equipe', CROCHET, '      recusDeLEquipe: recusEquipe,\n', ''],
   ['un message sans delai d une heure', PUR, 'const delai = ecrit || appel ? DELAIS.messageMs : JOUR_MS;', 'const delai = JOUR_MS;'],
   ['une demande du site devient une ligne ici', PUR, "const pourquoi = b.pourquoi.filter((p) => p !== 'demande');", 'const pourquoi = b.pourquoi;'],
   ['un demarcheur trie fait une ligne', PUR, '    if (b.tri) continue;\n', ''],

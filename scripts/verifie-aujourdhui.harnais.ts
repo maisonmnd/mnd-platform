@@ -9,6 +9,7 @@ import {
   actionsDuJour, actionsDesMessages, actionDeLaSalle, actionsAReprogrammer, actionsAClore, rendezVousDuJour, actionsDesRestes,
   actionsDeLAttente, actionsDEnsuite, devisHorsDemande, selonLesAcces, vueDuJour, aTraiterPourMoi, quandDit, motDeLaSalle,
   etatDuRendezVous, cheminDe, type BoiteDuJour, type RdvDuJour, type SourcesDuJour,
+  actionsDesMessagesDeLEquipe, type BoiteDeLEquipeDuJour,
   filtreDe, sousLeFiltre, listeATraiter, actionsAConfirmer, estAConfirmerParLaMaison, comptesDesFiltres, quandDeLaLigne, raisonDuClassement, aTraiterPourTous, FILTRES_DU_JOUR,
 } from '../src/shared/aujourdhui-pur';
 import {
@@ -63,6 +64,35 @@ const boite = (o: Partial<BoiteDuJour> & { cle: string }): BoiteDuJour => ({
   const tenue = boite({ cle: 'c:c1', derniereDElle: bulle(il, 'elle'), bulles: [bulle(il, 'elle'), bulle(iso(MAINTENANT - H), 'equipe', 'Je regarde', 'Teckle')] });
   dit('qui la tient (qui-tient-pur) : la main de l équipe de moins de 48 h', 'Teckle', actionsDesMessages({ ...base, boites: [tenue] })[0].responsable);
   dit('... et la prise écrite (mnd_qui_tient) passe devant', 'Brice', actionsDesMessages({ ...base, boites: [tenue], prisesDesBoites: { 'c:c1': { nom: 'Brice', le: iso(MAINTENANT) } } })[0].responsable);
+}
+
+/* ── ① bis LES MESSAGES DE L'ÉQUIPE, À LIRE (15 décembre 2026) ─────────── */
+{
+  const il = iso(MAINTENANT - 2 * H); // 12 h 00 à Cotonou
+  const deLEquipe = (o: Partial<BoiteDeLEquipeDuJour> & { cle: string }): BoiteDeLEquipeDuJour => ({
+    ...boite({ nom: 'Awa Dossou', numero: '22997000001', attendUneReponse: true, derniereDElle: bulle(il, 'elle', 'Je serai là à 10 h demain'), ...o }),
+    clientId: undefined, tiroir: 'equipe', ...o,
+  } as BoiteDeLEquipeDuJour);
+  const awa = deLEquipe({ cle: 'n:22997000001' });
+  const recus = new Set(['n:22997000001', 'n:22997000002']);
+  const [a] = actionsDesMessagesDeLEquipe({ boitesDeLEquipe: [awa], recusDeLEquipe: recus });
+  dit('un message de l équipe reçu, pas lu : « Lire son message », « Équipe · » et son texte, le geste Lire',
+    ['message', 'Awa Dossou', 'Lire son message', 'Équipe · Je serai là à 10 h demain', 'Lire'], [a?.sorte, a?.nom, a?.quoi, a?.detail, a?.geste.libelle]);
+  dit('... une heure après son message, comme tout message écrit', iso(Date.parse(il) + H), a?.echeance);
+  dit('... le geste ouvre sa conversation (la puce Équipe des Conversations), lue', '/gerard?vue=conversations&n=22997000001&ouvre=1', a?.geste.vers);
+  dit('... sans fiche de cliente, la clé de sa boîte', [undefined, 'message:n:22997000001'], [a?.clientId, a?.cle]);
+  const kofi = deLEquipe({ cle: 'n:22997000002', nom: 'Kofi Agbo', numero: '22997000002', tiroir: 'prestataires' });
+  dit('un prestataire : « Prestataire · »', 'Prestataire · Je serai là à 10 h demain', actionsDesMessagesDeLEquipe({ boitesDeLEquipe: [kofi], recusDeLEquipe: recus })[0]?.detail);
+  dit('une conversation de l équipe déjà lue ne fait pas de ligne', 0, actionsDesMessagesDeLEquipe({ boitesDeLEquipe: [awa], recusDeLEquipe: new Set() }).length);
+  dit('un numéro trié ne fait pas de ligne', 0, actionsDesMessagesDeLEquipe({ boitesDeLEquipe: [deLEquipe({ cle: 'n:22997000001', tri: { etat: 'bloque', entree: {} as never } })], recusDeLEquipe: recus }).length);
+  dit('une boîte de cliente passée là par erreur ne fait pas de ligne', 0, actionsDesMessagesDeLEquipe({ boitesDeLEquipe: [deLEquipe({ cle: 'n:22997000001', tiroir: 'clientes' })], recusDeLEquipe: recus }).length);
+  dit('sans boîtes de l équipe (le personnel), rien', 0, actionsDesMessagesDeLEquipe({ recusDeLEquipe: recus }).length);
+  dit('Aujourd hui l assemble avec les autres', true, actionsDuJour({ ...base, boitesDeLEquipe: [awa], recusDeLEquipe: recus }).some((x) => x.cle === 'message:n:22997000001'));
+  dit('... et qui ouvre Perle la voit', 1, selonLesAcces([a], { voitLesPrix: false, peut: (c) => c === '/gerard' }).length);
+  const crochet = readFileSync('src/apps/trone/prochaine-action/useActions.ts', 'utf8');
+  dit('le crochet ne passe les boîtes de l équipe qu à la direction, et leurs reçus', true,
+    crochet.includes('const boitesDeLEquipe = direction ? boitesDeLEquipeToutes : AUCUNE_BOITE;')
+    && crochet.includes('recusDeLEquipe: recusEquipe,') && crochet.includes('const direction = useEstDirection();'));
 }
 
 /* ── ② LA SALLE DES ENVOIS : l'ancienne pastille, une ligne ─────────────── */

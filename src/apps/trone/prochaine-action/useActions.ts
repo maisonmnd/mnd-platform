@@ -42,7 +42,10 @@ import { restesDus } from '../routes/vente/journee-de-caisse-pur';
 import { peutVoir, voitLesPrix } from '../routes/index';
 import { staffAccessStore, useEnvois } from '../routes/equipe/data';
 import { apptDueXof, apptDurationMin, apptLabelDit, useBranchAppointments, useBranchClients, useClefDuTarif, useServicesById } from '../routes/clients/_shared';
-import { useLesBoites } from '../shell/useRecus';
+import { useLesBoites, useLesBoitesDeLEquipe } from '../shell/useRecus';
+import { useEstDirection } from '../routes/_vie';
+import { recusDeLEquipe } from '../../../shared/conversations-de-l-equipe-pur';
+import type { Boite } from '../../../shared/boite-unique-pur';
 import { useConversationsLues } from '../../../shared/conversations-lues';
 import { recusDesBoites } from '../../../shared/recus-pur';
 import { envoisEnSalle } from '../shell/PastilleDeLaSalle';
@@ -99,6 +102,8 @@ export function useTablesDeLaSuggestion(): boolean {
 
 /** UNE LISTE QUI NE CHANGE PAS GARDE SON IDENTITÉ : la même liste rendue
     deux fois (mêmes éléments, même ordre) ne relance aucun calcul. */
+const AUCUNE_BOITE: Boite[] = [];
+
 function useMemeListe<T>(liste: readonly T[]): readonly T[] {
   const garde = useRef(liste);
   const avant = garde.current;
@@ -118,6 +123,13 @@ export function useActions(): Action[] {
   const boites = useLesBoites();
   const [lues] = useConversationsLues();
   const recus = useMemo(() => new Set(recusDesBoites(boites, lues).map((r) => r.cle)), [boites, lues]);
+  /* L'ÉQUIPE À PART (15 décembre 2026, « Fais aussi lire les messages de
+     l'équipe dans Aujourd'hui », Yéman) : ses reçus non lus, pour la
+     direction seule ; le personnel n'en reçoit de toute façon aucune ligne. */
+  const direction = useEstDirection();
+  const boitesDeLEquipeToutes = useLesBoitesDeLEquipe();
+  const boitesDeLEquipe = direction ? boitesDeLEquipeToutes : AUCUNE_BOITE;
+  const recusEquipe = useMemo(() => new Set(recusDeLEquipe(boitesDeLEquipe, lues).map((r) => r.cle)), [boitesDeLEquipe, lues]);
   const [prisesDesBoites] = usePrises();
   const [prises] = usePrisesDesActions();
   const [faites] = useActionsFaites();
@@ -207,6 +219,8 @@ export function useActions(): Action[] {
       offreDe: (id) => offres.get(id),
       boites,
       recus,
+      boitesDeLEquipe,
+      recusDeLEquipe: recusEquipe,
       prisesDesBoites,
       salle: salle.length ? { attente: r.attente, tenus: r.tenus, mot: motDeLaSalle(r) } : null,
       rdvs: appts as unknown as RdvDuJour[],
@@ -229,5 +243,5 @@ export function useActions(): Action[] {
     const visibles = selonLesAcces(toutes, { voitLesPrix: prix, peut: (chemin) => peutVoir(role, chemin, mesDomaines) });
     return trieLesActions(visibles, maintenant);
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [maintenant, clients, dossiers, envois, branch.id, appts, boites, recus, prisesDesBoites, prises, faites, byId, argent, currency, attentes, brouillons, bilans, pieces, prix, role, accesTous, clefDuTarif, aSuggerer]);
+  }, [maintenant, clients, dossiers, envois, branch.id, appts, boites, recus, boitesDeLEquipe, recusEquipe, prisesDesBoites, prises, faites, byId, argent, currency, attentes, brouillons, bilans, pieces, prix, role, accesTous, clefDuTarif, aSuggerer]);
 }
