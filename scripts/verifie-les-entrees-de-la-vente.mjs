@@ -214,7 +214,9 @@ const BRANCHEMENTS = [
     const g = code(l, GESTES);
     return f.includes("const GestesDuRendezVous = lazy(() => import('./GestesDuRendezVous'));") && f.includes('<GestesDuRendezVous appt={appt} onClose={onClose} />')
       /* Chaque geste ferme la fiche, dont le statut serait sinon périmé (constat 2). */
-      && g.includes('honoreSansEncaisser(appt, byId, tarifsDe(appt));\n    onClose();') && g.includes('if (await deshonoreLeRituel(appt, byId)) onClose();')
+      /* Honorer ferme la fiche, ou ouvre la carte du prochain rituel qui la ferme en se fermant (contre-relecture V7, P2). */
+      && g.includes('const h = honoreSansEncaisser(appt, byId, tarifsDe(appt));\n    if (h.honore && laCarteSOuvreApresLHonneur(appt.id)) setProchainPour(appt.id);\n    else onClose();')
+      && g.includes('onClose={() => { setProchainPour(null); onClose(); }}') && g.includes('if (await deshonoreLeRituel(appt, byId)) onClose();')
       && g.includes('const ids = piecesDuFoyer(duJour, byId, tarifsDe, { terminer });\n    if (!terminer) void envoiDeLaPiece.foyer(ids, appt.date, { renvoi: true });\n    onClose();')
       && g.includes('const r = cancelAppointmentPayment(appt);')
       && !/part sur son WhatsApp|aRegler\(/.test(g)
@@ -283,7 +285,8 @@ const PANNES = [
   ['C8 l annulation efface un argent recu en ligne', ENTREES, "  if (o.enLigne) return { geste: 'en-ligne', dit: DIT_DE_L_ARGENT_EN_LIGNE };\n", ''],
   ['C8 un versement mtn- n est plus reconnu', ENTREES, '/^(?:kkia|mtn|reg)-/', '/^(?:kkia|reg)-/'],
   ['C8 la suppression du rendez-vous efface un argent recu en ligne', FICHE, '{ toast(DIT_DE_L_ARGENT_EN_LIGNE); return; }', '{ /* rien */ }'],
-  ['C2 la fiche reste ouverte apres « Honorer sans prevenir »', GESTES, 'honoreSansEncaisser(appt, byId, tarifsDe(appt));\n    onClose();', 'honoreSansEncaisser(appt, byId, tarifsDe(appt));'],
+  ['C2 la fiche reste ouverte apres « Honorer sans prevenir »', GESTES, 'setProchainPour(appt.id);\n    else onClose();', 'setProchainPour(appt.id);'],
+  ['C2 la carte du prochain rituel laisse la fiche ouverte en se fermant', GESTES, 'onClose={() => { setProchainPour(null); onClose(); }}', 'onClose={() => { setProchainPour(null); }}'],
   ['C5 les gestes s ouvrent a qui ne voit pas les prix', GESTES, "if (appt.status === 'annulé' || !droits.voitLesPrix) return null;", "if (appt.status === 'annulé') return null;"],
   ['C5 « Honorer sans prevenir » sans la Caisse', GESTES, "appt.status !== 'honoré' && droits.peutEncaisser;", "appt.status !== 'honoré';"],
   ['C6 « Honorer sans prevenir » le jour meme', GESTES, "const honorable = appt.date < aujourdhui", "const honorable = appt.date <= aujourdhui"],

@@ -486,6 +486,8 @@ export default function Caisse() {
   const [messageMtn, setMessageMtn] = useState<string | null>(null);
   const [idDuReste, setIdDuReste] = useState(() => `ip-${uid()}`);
   const idDeLaPart = useRef('');
+  /* La collecte dont le merci est déjà ajouté au champ (A5) : jamais deux fois, même si la pose se rejoue. */
+  const merciAjoute = useRef('');
   const reservees = useRef<Set<string>>(new Set());
   const [prouveEnCours, setProuveEnCours] = useState(false);
   /* LA GÉNÉRATION DE LA VENTE (contre-relecture du 3 décembre 2026) : quitter
@@ -2194,7 +2196,10 @@ export default function Caisse() {
     if (!branchCashboxes.some((b) => b.name === MTN_COLLECTION)) cashboxesStore.set((prev) => poseLaCaisse(prev, caisseMtnNeuve(branch.id)));
     const id = idDeLaCollecte(c.reference);
     setParts((prev) => (prev.some((x) => x.id === id) ? prev : [...prev, { id, methode: MTN_COLLECTION, montantXof: juge.pose, caisse: MTN_COLLECTION, note: noteDeLaCollecte(c.reference) }]));
-    if (c.pourboireXof > 0 && !pourboireDeja) setPourboireStr((s) => String(Math.max(0, Math.round(Number(s) || 0)) + c.pourboireXof));
+    if (c.pourboireXof > 0 && !pourboireDeja && merciAjoute.current !== id) {
+      merciAjoute.current = id;
+      setPourboireStr((s) => String(Math.max(0, Math.round(Number(s) || 0)) + c.pourboireXof));
+    }
     return { partId: id, dit: juge.dit };
   };
   useEffect(() => {
