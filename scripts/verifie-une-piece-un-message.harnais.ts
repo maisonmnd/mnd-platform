@@ -293,10 +293,13 @@ const SECONDE: PiecePartie = { partieLe: SOIR, modele: 'recu_de_paiement', parQu
 /* == #11 -- PAS DE PAPIER PAR WHATSAPP (4 novembre 2026, « trop de messages ») ==
    Une case a l encaissement, cochee d office ; la meme pour « Terminer la seance »
    et la facture du foyer ; une case sur la fiche coupe tout envoi seul, sauf le
-   renvoi expres. */
+   renvoi expres. Portes V7 (15 decembre 2026) : la fenetre d encaissement est
+   retiree, la case vit dans la vente et suit la fiche de CELLE QUI RECOIT le
+   recu ; « Terminer la seance » et le foyer termine n envoient plus rien (M08). */
 {
   const e = source('src/apps/trone/routes/vente/envoi-de-la-piece.ts');
   const a = source('src/apps/trone/routes/clients/actions.tsx');
+  const g = source('src/apps/trone/routes/clients/GestesDuRendezVous.tsx');
   const c = source('src/apps/trone/routes/vente/Caisse.tsx');
   const f = source('src/apps/trone/routes/clients/Customers.tsx');
   dit(11, 'la fiche coupe le recu, la facture a regler et le foyer, jamais le renvoi expres', [true, true, true, true], [
@@ -305,17 +308,19 @@ const SECONDE: PiecePartie = { partieLe: SOIR, modele: 'recu_de_paiement', parQu
     /if \(!avant\) return;\s*if \(!o\?\.renvoi && sansPapierPour\(avant\)\) \{[^\n]*return; \}/.test(e),
     /if \(!o\?\.renvoi && destinataire\.sansPapiersWa === true\) \{[^\n]*return; \}/.test(e),
   ]);
-  dit(11, 'l encaissement : la case cochee d office, grisee par la fiche ; decochee, ni recu ni facture ne part', [true, true, true, true, true], [
-    /const \[envoyerLePapier, setEnvoyerLePapier\] = useState\(true\);\s*const papierPart = envoyerLePapier && !sansPapierSurSaFiche;/.test(a),
-    /settleTotal \+ totalGamme > 0 && papierPart\) \{\s*void envoieLaFacture\(/.test(a),
-    /checked=\{papierPart\} disabled=\{sansPapierSurSaFiche\}/.test(a),
-    /onClick=\{\(\) => termine\(papierPart\)\}/.test(a),
-    /if \(papierPart\) void envoiDeLaPiece\.foyer\(ids, appt\.date\);/.test(a),
+  dit(11, 'l encaissement : la case cochee d office, grisee par la fiche de celle qui recoit ; decochee, aucun recu ne part ; terminer n envoie rien', [true, true, true, true, true, false], [
+    /const \[envoyerRecu, setEnvoyerRecu\] = useState\(true\);/.test(c),
+    /const sansPapierPos = destinataireDuRecu\(posPayer && posPayer\.id !== posClient\?\.id \? posPayer : undefined, posClient\)\?\.sansPapiersWa === true;\s*useEffect\(\(\) => \{ setEnvoyerRecu\(!sansPapierPos\); \}, \[clientId, sansPapierPos\]\);/.test(c),
+    /checked=\{envoyerRecu && !sansPapierPos\} disabled=\{sansPapierPos\}/.test(c),
+    (c.match(/if \(envoyerRecu && \w+\?\.phone && \w+\.sansPapiersWa !== true && /g) ?? []).length === 3,
+    /if \(!terminer\) void envoiDeLaPiece\.foyer\(ids, appt\.date, \{ renvoi: true \}\);/.test(g),
+    /PayAppointmentModal|envoiDeLaPiece/.test(a),
   ]);
   dit(11, 'la Caisse suit la fiche ; la fiche porte sa case', [true, true, true], [
     /useEffect\(\(\) => \{ setEnvoyerRecu\(!sansPapierPos\); \}, \[clientId, sansPapierPos\]\);/.test(c),
     /* « Lien WhatsApp » est retiré de la Caisse (P6, 3 décembre 2026) ; la pièce reprise suit la fiche aussi (V3). */
-    /client\.sansPapiersWa !== true && recuPermis\) \{/.test(c) && /client\.sansPapiersWa !== true && recuPermisR && argentEntreR\.length > 0\) \{/.test(c),
+    /* V7 : le recu va a la payeuse quand elle a un numero (`destinataireDuRecu`) ; sa fiche decide. */
+    /destinataire\.sansPapiersWa !== true && recuPermis\) \{/.test(c) && /destR\.sansPapiersWa !== true && recuPermisR && argentEntreR\.length > 0\) \{/.test(c),
     /patch\(\{ sansPapiersWa: e\.target\.checked \? undefined : true \}\)/.test(f),
   ]);
 }

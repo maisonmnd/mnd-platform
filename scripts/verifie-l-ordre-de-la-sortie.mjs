@@ -5,10 +5,9 @@
    Remets la Gamme dans un espace visible, et que le checkout soit smooth »
    (Yéman).
 
-   Trois écrans tiennent cet ordre :
-   · la fenêtre « Encaisser le rituel » (clients/actions.tsx), ouverte par
-     « Encaisser » depuis le rendez-vous : ① La Gamme, ② Le pourboire,
-     ③ Comment elle paie, ④ Et ensuite — et elle s'ouvre sur la Gamme ;
+   Deux écrans tiennent cet ordre (Portes V7, 15 décembre 2026 : la
+   fenêtre « Encaisser le rituel » d'actions.tsx est retirée ; « Encaisser »
+   depuis le rendez-vous ouvre la vente, qui défile jusqu'à la Gamme) :
    · la vente de la Caisse (vente/Caisse.tsx) : Elle, Ce qu'elle prend,
      Les remises, La Gamme, Le pourboire, Le paiement, tous visibles ;
    · la page « Régler » de la cliente (regler/App.tsx) : trois écrans,
@@ -42,35 +41,10 @@ const entre = (texte, debut, fin) => {
 };
 
 const CONTROLES = [
-  /* ── La fenêtre « Encaisser le rituel » ─────────────────────────────── */
-  ['fenetre', 'les quatre temps dans son ordre : la Gamme, le pourboire, comment elle paie, et ensuite', (s) => enOrdre(s,
-    'titre="La Gamme" resume={resumeGamme}', 'titre="Le pourboire" resume={resumeMerci}', 'titre="Comment elle paie"', 'titre="Et ensuite"')],
-  ['fenetre', 'elle s ouvre sur la Gamme (sauf l argent deja dit : capture lue, especes d un TPE)', (s) =>
-    s.includes("const etapeParDefaut: EtapeEncId = initial || especesRemises ? 'paie' : gammeIci ? 'gamme' : pourboireDeja ? 'paie' : 'merci';")
-    && s.includes("const etape = etapeChoisie === 'defaut' ? etapeParDefaut : etapeChoisie;")],
-  ['fenetre', 'la Gamme n est plus dans le ticket : « Pour elle, aujourd hui », « Avant de partir » et l etagere sont dans son temps', (s) => {
-    const ticket = entre(s, '<section className="trc-enc2__du"', '</section>');
-    const temps = entre(s, 'titre="La Gamme" resume={resumeGamme}', '</EtapeEnc>');
-    return ticket.length > 0 && !ticket.includes('<AuBonMoment') && !ticket.includes('<AvantDePartir') && !ticket.includes('La Gamme · ce qu’elle emporte')
-      && temps.includes('<AuBonMoment') && temps.includes('<AvantDePartir') && temps.includes('La Gamme · ce qu’elle emporte');
-  }],
-  /* « La Gamme doit être à déplier, pas tous les produits visibles » (Yéman, 3 décembre 2026, l'après-midi). */
-  ['fenetre', 'l etagere se deplie d un toucher (d emblee seulement si le rendez-vous porte de la Gamme a regler)', (s) => {
-    const temps = entre(s, 'titre="La Gamme" resume={resumeGamme}', '</EtapeEnc>');
-    return s.includes('const [etagereOuverte, setEtagereOuverte] = useState(gammeEncore.length > 0);')
-      && temps.includes('data-enc="deplier-la-gamme"') && temps.includes('{etagereOuverte && (');
-  }],
-  ['fenetre', 'le pourboire est dans son temps, avant les moyens, et plus dans « Comment elle paie »', (s) => {
-    const merci = entre(s, 'titre="Le pourboire" resume={resumeMerci}', '</EtapeEnc>');
-    const paie = entre(s, 'titre="Comment elle paie"', '</EtapeEnc>');
-    return merci.includes('Pourboire reçu avec, partagé entre l’équipe') && merci.includes('Pourboire déjà reçu sur ce rituel')
-      && !paie.includes('Pourboire reçu avec') && !paie.includes('setTipStr(e.target.value)');
-  }],
-  ['fenetre', 'le pourboire d un toucher : 500 a 10 000 F, un second toucher le retire', (s) =>
-    s.includes('const POURBOIRES_DU_COMPTOIR = [500, 1000, 2000, 5000, 10000] as const;')
-    && s.includes("onClick={() => setTipStr(tip === v ? '0' : String(v))}")],
-  ['fenetre', '« Suivant » mene de la Gamme au pourboire, puis au paiement', (s) =>
-    enOrdre(s, "onClick={() => setEtape('merci')}>Suivant : le pourboire", "onClick={() => setEtape('paie')}>Suivant : le paiement")],
+  /* ── La fenêtre « Encaisser le rituel » : retirée (Portes V7) ──────── */
+  ['fenetre', 'la fenetre est retiree : plus de quatre temps a tenir dans actions.tsx, la vente tient l ordre seule', (s) =>
+    !s.includes('function PayAppointmentModal') && !s.includes('titre="Comment elle paie"') && !s.includes('<EtapeEnc')
+    && !s.includes('POURBOIRES_DU_COMPTOIR')],
 
   /* ── La vente de la Caisse ──────────────────────────────────────────── */
   ['caisse', 'six blocs dans l ordre : Elle, Ce qu elle prend, Les remises, La Gamme, Le pourboire, Le paiement', (s) => enOrdre(s,
@@ -120,13 +94,9 @@ const CONTROLES = [
 
 /* Les pannes que le banc doit voir. */
 const PANNES = [
-  ['le pourboire repasse avant la Gamme (fenetre)', 'fenetre', (s) => s.replace('titre="La Gamme" resume={resumeGamme}', 'titre="La Gamme" resume={resumeX}').replace('titre="Le pourboire" resume={resumeMerci}', 'titre="La Gamme" resume={resumeGamme}').replace('titre="La Gamme" resume={resumeX}', 'titre="Le pourboire" resume={resumeMerci}')],
-  ['la fenetre s ouvre de nouveau sur le paiement', 'fenetre', (s) => s.replace("gammeIci ? 'gamme' : pourboireDeja", "gammeIci ? 'paie' : pourboireDeja")],
-  ['la Gamme retourne au ticket', 'fenetre', (s) => s.replace('<section className="trc-enc2__du" aria-label="Ce qu’elle doit">', '<section className="trc-enc2__du" aria-label="Ce qu’elle doit"><AuBonMoment />')],
-  ['l etagere de la fenetre se montre de nouveau en entier', 'fenetre', (s) => s.replace('{etagereOuverte && (', '{true && (')],
+  ['la fenetre « Encaisser le rituel » revient dans actions.tsx', 'fenetre', (s) => `${s}\nexport function PayAppointmentModal() { return <EtapeEnc titre="Comment elle paie" />; }\n`],
   ['l etagere de la Caisse se montre de nouveau en entier', 'caisse', (s) => s.replace('{etagereCaisse && (\n', '{true && (\n').replace('{etagereCaisse && (\r\n', '{true && (\r\n')],
   ['la page montre de nouveau toute la Gamme', 'page', (s) => s.replace('{gammeDepliee && autresProduits.map((x) => {', '{autresProduits.map((x) => {')],
-  ['le pourboire retourne dans « Comment elle paie »', 'fenetre', (s) => s.replace('titre="Comment elle paie" resume={resumePaie} ouvert={etape === \'paie\'} onBascule={() => bascule(\'paie\')}>', 'titre="Comment elle paie" resume={resumePaie} ouvert={etape === \'paie\'} onBascule={() => bascule(\'paie\')}><Field label="Pourboire reçu avec, partagé entre l’équipe" />')],
   ['la Caisse remet la Gamme apres le paiement', 'caisse', (s) => {
     const g = entre(s, '            {/* ══ LA GAMME (3 décembre 2026)', '            {/* ══ LE POURBOIRE, EN MONTANT LIBRE');
     return g ? s.replace(g, '').replace('          </div>\n              {pay === MND && (', `${g}          </div>\n              {pay === MND && (`) : s + '\n<TempsDeLaCaisse titre="La Gamme"';

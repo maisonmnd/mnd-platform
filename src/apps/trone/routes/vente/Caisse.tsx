@@ -31,7 +31,7 @@ import {
   honoreLeCode, normaliseLeCode,
 } from '../../../../shared/promos';
 import { useOffers } from '../../../../shared/offers';
-import { codeNormalise, estAPlaces, gesteSansRemise, offreDuCode, offreDuCodePassee, remiseDeLOffreSurLeTicket, pourquoiLOffreNeCourtPas, remiseDuComptoirAuRendezVous, remiseDuComptoirEcrite } from '../../../../shared/offres-pur';
+import { codeNormalise, estAPlaces, gesteSansRemise, offreDuCode, offreDuCodePassee, remiseDeLOffreSurLeTicket, pourquoiLOffreNeCourtPas, remiseDuComptoirAuRendezVous, remiseDuComptoirEcrite, remiseDeFactureAReporter } from '../../../../shared/offres-pur';
 import { useAuth } from '../../../../shared/auth';
 import { useEstDirection } from '../_vie';
 import { useVoitLesPourboiresDeLEquipe } from '../equipe/MesPourboires';
@@ -1010,6 +1010,22 @@ export default function Caisse() {
   const forfaitDuPassage = rituelChoisi?.forfait && forfaitBouge
     ? leForfaitEcrit(rituelChoisi.forfait, { brutXof: forfaitBouge.brutXof, totalXof: forfaitReporte ? forfaitBouge.reporteXof : forfaitBouge.promisXof, aujourdhui: todayIso() })
     : null;
+  /* ══ LA REMISE À REPORTER — Portes, V7 (la bande de la fenêtre, 2 octobre
+     2026) : une facture payée de ce rendez-vous porte une remise qu'il n'a
+     pas reçue en entier. La vente la propose, d'un geste, et c'est une main
+     qui décide ; le report s'écrit avec le marqueur du comptoir, que l'argent
+     rendu reprend (`remiseDuComptoirEcrite`). Jamais pour un forfait. */
+  const aReporter = rituelChoisi && !rituelChoisi.forfait ? remiseDeFactureAReporter({
+    resteDuXof: apptDueXof(rituelChoisi, svcById),
+    remiseDejaSurLeRdvXof: rituelChoisi.discountXof ?? 0,
+    factures: invoices.filter((i) => i.kind === 'facture' && i.status === 'payée'
+      && (i.apptId === rituelChoisi.id || i.id === rituelChoisi.invoiceId || (rituelChoisi.payments ?? []).some((p) => p.invoiceId === i.id))),
+  }) : null;
+  const reporteLaRemise = () => {
+    if (!rituelChoisi || !aReporter) return;
+    appointmentsStore.set((prev) => prev.map((a) => (a.id === rituelChoisi.id ? { ...a, ...remiseDuComptoirEcrite(a, aReporter.xof) } : a)));
+    toast(`Remise de ${fmtMoney(aReporter.xof, currency)} reportée au rendez-vous.`);
+  };
   const rituelAuForfait: Appointment | undefined = rituelChoisi && forfaitDuPassage ? { ...rituelChoisi, forfait: forfaitDuPassage } : rituelChoisi;
   const rituelLu: Appointment | undefined = rituelAuForfait && acompteAVerifier && acompteVerifie
     ? { ...rituelAuForfait, depositConfirmed: true, depositConfirmedAt: dateVente } : rituelAuForfait;
@@ -1283,10 +1299,6 @@ export default function Caisse() {
      ou solo). Applicable jusqu'au net ; le comptant couvre le reste. La part avoir
      est du revenu mais hors caisse (avoirXof — routée par la Synthèse). */
   const posClient = branchClients.find((c) => c.id === clientId);
-  /* PAS DE PAPIER PAR WHATSAPP (4 novembre 2026, « trop de messages ») : la
-     case du reçu suit la fiche ; une fiche qui le refuse la décoche et la grise. */
-  const sansPapierPos = posClient?.sansPapiersWa === true;
-  useEffect(() => { setEnvoyerRecu(!sansPapierPos); }, [clientId, sansPapierPos]);
 
   /* ══ LA GAMME, LE POURBOIRE, PUIS LE PAIEMENT — 3 décembre 2026 ════════
      « Je veux à présent revoir l'ordre du RDV quand on finit d'enregistrer :
@@ -1762,6 +1774,12 @@ export default function Caisse() {
      payeur du compte. Le reçu, le lien Régler et le plafond de crédit vont à elle. */
   const posPayerId = rituelChoisi?.offertPar ? payeuseDuRituel({ offertPar: rituelChoisi.offertPar, payeurDuCompte: payeurDuCompteId, cliente: posClient?.id }) : payeurDuCompteId;
   const posPayer = branchClients.find((c) => c.id === posPayerId) ?? (rituelChoisi?.offertPar ? clients.find((c) => c.id === posPayerId) : undefined);
+  /* PAS DE PAPIER PAR WHATSAPP (4 novembre 2026, « trop de messages ») : la
+     case du reçu suit la fiche ; une fiche qui le refuse la décoche et la grise.
+     V7 : la fiche de CELLE QUI REÇOIT le reçu, la payeuse quand elle a un
+     numéro (`destinataireDuRecu`), comme l'envoi lui-même. */
+  const sansPapierPos = destinataireDuRecu(posPayer && posPayer.id !== posClient?.id ? posPayer : undefined, posClient)?.sansPapiersWa === true;
+  useEffect(() => { setEnvoyerRecu(!sansPapierPos); }, [clientId, sansPapierPos]);
   const posCashDue = Math.max(0, aPayerXof - posAvoir);
   /* Le montant en devise se DÉDUIT du COMPTANT dû (net − avoir) : c'est le XOF
      qui fait foi, jamais l'inverse — et la part réglée par avoir ne traverse
@@ -3770,9 +3788,9 @@ export default function Caisse() {
                   </div>
                 </div>
               )}
-              {/* ══ CE QUE SAVAIT LA FENÊTRE (Portes, V7) : le rituel OFFERT et le
-                  FORFAIT QUI A BOUGÉ s'encaissent ici, sans elle. */}
-              {rituelChoisi && !resteDePiece && !genreV5 && (!!rituelChoisi.offertPar || !!forfaitBouge) && (
+              {/* ══ CE QUE SAVAIT LA FENÊTRE (Portes, V7) : le rituel OFFERT, le
+                  FORFAIT QUI A BOUGÉ et la REMISE À REPORTER s'encaissent ici, sans elle. */}
+              {rituelChoisi && !resteDePiece && !genreV5 && (!!rituelChoisi.offertPar || !!forfaitBouge || !!aReporter) && (
                 <div className="trv-reprise" data-caisse="ce-que-savait-la-fenetre" style={{ marginTop: 12 }}>
                   {rituelChoisi.offertPar && (
                     <p className="trv-stk-sous" data-caisse="rituel-offert" data-payeuse={rituelChoisi.offertPar} style={{ margin: 0 }}>
@@ -3800,6 +3818,18 @@ export default function Caisse() {
                         )}
                       </div>
                       <span style={{ display: 'block', marginTop: 6, color: 'var(--ink-soft)' }}>À l’encaissement, le forfait s’écrit sur le rendez-vous, au prix d’aujourd’hui.</span>
+                    </div>
+                  )}
+                  {aReporter && (
+                    <div data-caisse="remise-a-reporter"
+                      style={{ fontSize: 11.5, color: 'var(--ink)', background: 'var(--copper-50)', border: '1px solid var(--copper-300)', borderRadius: 3, padding: '9px 11px', lineHeight: 1.5, marginTop: rituelChoisi.offertPar || forfaitBouge ? 8 : 0 }}>
+                      {aReporter.piece.includes(',') ? 'Les factures' : 'La facture'} <b>{aReporter.piece}</b> {aReporter.piece.includes(',') ? 'portent' : 'porte'} une remise que ce rendez-vous n’a pas reçue en entier :{' '}
+                      <b>{aReporter.libelle}</b>. Il lui en manque {fmtMoney(aReporter.xof, currency)}.
+                      <div style={{ marginTop: 8 }}>
+                        <button type="button" className="trv-ach-lien" data-caisse="reporter-la-remise" disabled={occupe} onClick={reporteLaRemise}>
+                          Reporter la remise au rendez-vous · {fmtMoney(aReporter.xof, currency)}
+                        </button>
+                      </div>
                     </div>
                   )}
                 </div>
@@ -4870,12 +4900,12 @@ export default function Caisse() {
                      FedaPay touché ensuite le ramène à MTN (mineur 9 de la relecture : l'écran
                      disait FedaPay, le panneau demandait par Tap & Go). */
                   moyenDeDepart={tapGoChoisi ? 'tapgo' : 'mtn'}
-                  onPayee={(d) => void checkout(d)}
-                  ferme={venteFermee ? 'Un règlement est arrivé pendant la vente.' : undefined}
-                  avantDeDemander={gardeAvantMndPay}
                   /* LES PANNES ET LES RÉUSSITES DITES À LA SANTÉ DES MOYENS (lot A), comme la fenêtre les disait (V7). */
                   onPanne={() => signaleUnePanne('fedapay')}
                   onReussite={() => signaleUneReussite('fedapay')}
+                  onPayee={(d) => void checkout(d)}
+                  ferme={venteFermee ? 'Un règlement est arrivé pendant la vente.' : undefined}
+                  avantDeDemander={gardeAvantMndPay}
                 />
               )}
             {/* « RÉGLÉE À HH:MM PENDANT QUE VOUS ENCAISSIEZ » (P5, L15) : un

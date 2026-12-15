@@ -157,16 +157,23 @@ dit('« Terminer la seance » : le lien seulement quand la fonction repond, le r
     /if \(!o\?\.memePasse && jourDuRituel !== aujourdhui\(\)\) return;\s*const avant = laPiece\(pieceId\);\s*if \(!avant\) return;\s*if \(!o\?\.renvoi && sansPapierPour\(avant\)\) \{[^\n]*return; \}\s*const decision = decisionDEnvoi\(\{ piece: avant, geste: o\?\.renvoi \? 'renvoi' : 'auto'[^\n]*\n\s*if \(!decision\.envoie\) \{[^\n]*return; \}\s*const p = await preparer/.test(envoi),
     /enLigne: !!lien/.test(envoi)]);
 /* UN RENDEZ-VOUS PASSÉ A DEUX GESTES — 26 octobre 2026 (sa décision) : « envoyer la facture » part
-   exprès (memePasse), « Honorer sans prévenir » ne dit rien ; aucun autre bouton n'envoie pour un RDV passé. */
-for (const [fichier, nom] of [['src/apps/trone/routes/clients/actions.tsx', 'l encaissement'], ['src/apps/trone/routes/clients/Carnet.tsx', 'le Carnet']] as const) {
-  const t = sansCommentaires(lis(fichier));
-  dit(`${nom} : un RDV passe a deux gestes, l envoi expres et le silence`, [true, true, true, true],
-    [/Terminer la séance · envoyer la facture/.test(t), /Honorer sans prévenir/.test(t),
-      /if \(envoyer && h\.facture && !h\.deja\) void envoiDeLaPiece\.aRegler\(h\.facture\.id, \w+\.date, \{ memePasse: true \}\);/.test(t),
-      /onClick=\{\(\) => termine\(false\)\}>Honorer sans prévenir/.test(t)]);
+   exprès (memePasse), « Honorer sans prévenir » ne dit rien ; aucun autre bouton n'envoie pour un RDV passé.
+   DÉCISION M08 (15 décembre 2026) : « Terminer la séance » (le jour même) honore SANS envoyer, comme
+   « Honorer sans prévenir » (un jour passé) ; la fenêtre d'encaissement d'actions.tsx est retirée
+   (Portes V7). La facture d'un rituel honoré qui doit encore part par le seul geste exprès ci-dessous. */
+{
+  const t = sansCommentaires(lis('src/apps/trone/routes/clients/Carnet.tsx'));
+  const g = sansCommentaires(lis('src/apps/trone/routes/clients/GestesDuRendezVous.tsx'));
+  dit('le Carnet et la fiche : « Terminer la seance » le jour meme, « Honorer sans prevenir » un jour passe, et aucun n envoie (M08)',
+    [true, true, false, true, true, false],
+    [/<button onClick=\{termine\}>Terminer la séance<\/button>/.test(t), /<button onClick=\{termine\}>Honorer sans prévenir<\/button>/.test(t),
+      /envoiDeLaPiece\.aRegler\(h\.facture/.test(t),
+      /data-fiche-rdv="terminer-la-seance"/.test(g), /data-fiche-rdv="honorer-sans-prevenir"/.test(g), /envoiDeLaPiece\.aRegler\(/.test(g)]);
+  dit('la fenetre d encaissement est retiree (Portes V7) : actions.tsx n envoie plus rien', false,
+    /envoiDeLaPiece|PayAppointmentModal/.test(sansCommentaires(lis('src/apps/trone/routes/clients/actions.tsx'))));
 }
-/* LE RENVOI D'UN RITUEL HONORÉ QUI DOIT ENCORE — 26 octobre 2026 (« Oui, un bouton d'envoi »). */
-for (const [fichier, nom] of [['src/apps/trone/routes/clients/actions.tsx', 'l encaissement'], ['src/apps/trone/routes/clients/Carnet.tsx', 'le Carnet']] as const) {
+/* LE RENVOI D'UN RITUEL HONORÉ QUI DOIT ENCORE — 26 octobre 2026 (« Oui, un bouton d'envoi »). Le Carnet seul depuis V7. */
+for (const [fichier, nom] of [['src/apps/trone/routes/clients/Carnet.tsx', 'le Carnet']] as const) {
   const t = sansCommentaires(lis(fichier));
   dit(`${nom} : « Envoyer la facture sur son WhatsApp » sur un rituel honore qui doit encore, en renvoi`, [true, true],
     [/status === 'honoré' && apptDueXof\(\w+, byId\) > 0 && \(/.test(t), /envoiDeLaPiece\.aRegler\(r\.inv\.id, \w+\.date, \{ memePasse: true, renvoi: true \}\);/.test(t)]);
@@ -180,8 +187,9 @@ dit('le renvoi change de cle a chaque minute : une facture deja partie repart, u
   [/CLE_DE_RENVOI = \(pieceId: string, instantIso: string\): string =>\s*`piece-\$\{pieceId\}-renvoi-\$\{instantIso\.slice\(0, 16\)\}`;/.test(unePiece),
     /if \(!pieceDejaPartie\(o\.piece\)\) return \{ envoie: true, cle: CLE_DE_LA_PIECE\(o\.piece\.id\) \};\s*if \(o\.geste === 'renvoi'\) return \{ envoie: true, cle: CLE_DE_RENVOI\(o\.piece\.id, o\.instant\) \};/.test(unePiece),
     /cle: decision\.cle,/.test(envoi)]);
-dit('... et nul autre chemin n envoie la facture d un RDV passe', 4,
-  ['src/apps/trone/routes/clients/actions.tsx', 'src/apps/trone/routes/clients/Carnet.tsx', 'src/apps/trone/routes/pilotage/Dashboard.tsx']
+dit('... et nul autre chemin n envoie la facture d un RDV passe (le renvoi expres du Carnet, seul depuis M08)', 1,
+  ['src/apps/trone/routes/clients/actions.tsx', 'src/apps/trone/routes/clients/Carnet.tsx', 'src/apps/trone/routes/pilotage/Dashboard.tsx',
+    'src/apps/trone/routes/clients/GestesDuRendezVous.tsx']
     .map((f) => (sansCommentaires(lis(f)).match(/memePasse: true/g) ?? []).length).reduce((a, b) => a + b, 0));
 dit('le Trone monte le guetteur des reglements en ligne', true, /useReglementsEnLigne\(\);/.test(sansCommentaires(lis('src/apps/trone/shell/Shell.tsx'))));
 dit('la page est construite avec le Trone (vite et build-sites)', [true, true], [/regler: resolve\(__dirname, 'regler\.html'\)/.test(lis('vite.config.ts')), /apps: 'trone,[^']*\bregler\b/.test(lis('scripts/build-sites.mjs'))]);

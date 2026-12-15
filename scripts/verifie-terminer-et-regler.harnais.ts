@@ -1023,13 +1023,16 @@ dit('... le Trone les monte sur la piece NEUVE seulement, avec ce que le rendez-
 /* L'ACOMPTE NE S'ECRIT PAS DEUX FOIS (relecture du 6 novembre 2026) : elle declare (le Trone monte
    l'acompte sur la piece), puis regle au comptoir. L'encaissement ajoutait un second « Acompte » :
    20 000 F, acompte 5 000 F, 15 000 F en especes, et la piece portait 25 000 F recus. */
-const encaissement = sansCommentaires(lis('src/apps/trone/routes/clients/actions.tsx'));
+/* Portes V7 (15 decembre 2026) : la fenetre d encaissement (actions.tsx) est retiree. Le comptoir, c est la
+   vente : elle reprend la piece ouverte et n y monte l acompte qu une fois (`lAcompteAMonter`, la meme garde). */
+const encaissement = sansCommentaires(lis('src/apps/trone/routes/vente/encaissement-pur.ts'));
 dit('au comptoir, l acompte deja monte sur la piece ouverte n est pas credite une seconde fois', [true, true],
   /* La garde vit dans vente/caisse/lignes-du-rituel-pur depuis le 3 decembre 2026 (Portes, V3) : la vente de la Caisse la partage. */
   /* L'acompte VRAI (relecture du 3 decembre 2026) : l'argent du carnet monte, sous la meme methode, n'est pas lui. */
   [/export const acompteDejaSurLaPiece = \(piece: Invoice \| null \| undefined\): boolean =>\s*!!piece && invoiceReglements\(piece\)\.some\(estLAcompteVrai\);/.test(sansCommentaires(lis('src/apps/trone/routes/vente/caisse/lignes-du-rituel-pur.ts')))
     && /export const estLAcompteVrai = \(v: Pick<InvoicePayment, 'method' \| 'note'>\): boolean =>\s*v\.method === 'Acompte' && !\(v\.note \?\? ''\)\.startsWith\(NOTE_DU_CARNET_MONTE\);/.test(sansCommentaires(lis('src/apps/trone/routes/vente/caisse/lignes-du-rituel-pur.ts'))),
-    /const depositCredit = depositReceived && alreadyPaid === 0 && !acompteDejaSurLaPiece\(pieceDuRituelOuverte\) \? deposit : 0;/.test(encaissement)]);
+    /\): number => \(a\.depositConfirmed && f\(Number\(a\.depositXof\) \|\| 0\) > 0 && !acompteDejaSurLaPiece\(piece\) \? f\(Number\(a\.depositXof\) \|\| 0\) : 0\);/.test(encaissement)
+      && /const acompte = lAcompteAMonter\(a, piece\);/.test(encaissement)]);
 /* Le journal de la piece, rejoue a la main avec la regle du comptoir : l'existant, puis l'acompte credite (s'il l'est), puis le comptant. */
 const journalDuComptoir = (dejaSurLaPiece: { method: string; amountXof: number }[], acompte: number, comptant: number): number => {
   const credite = dejaSurLaPiece.some((v) => v.method === 'Acompte') ? 0 : acompte;

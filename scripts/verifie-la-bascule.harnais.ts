@@ -124,13 +124,14 @@ dit('BIIC gardee comme Banque : pas de seconde « La Banque »', [false, 'banque
 /* 6. Le câblage. */
 const ecransDate: [string, RegExp][] = [
   /* 17 octobre 2026 : la caisse de chaque part se déduit (caisses des
-     caissiers) ; la liste suit toujours la date du PAIEMENT. */
-  ['src/apps/trone/routes/clients/actions.tsx', /caissesPourLaDate\(branchBoxes, payDate\)/],
+     caissiers) ; la liste suit toujours la date du PAIEMENT.
+     Portes V7 (15 décembre 2026) : la fenêtre d'encaissement d'actions.tsx
+     est retirée, la vente de la Caisse encaisse seule ; sa ligne suffit. */
   ['src/apps/trone/routes/vente/Caisse.tsx', /caissesPourLaDate\(branchCashboxes, dateVente, cashbox\)/],
   ['src/apps/trone/routes/finances/Depenses.tsx', /caissesPourLaDate\(branchBoxes, form\.date \|\| todayISO\(\), form\.cashbox\)/],
   ['src/apps/trone/routes/vente/Factures.tsx', /caissesPourLaDate\(boxesBranche, p\.date, p\.cashbox\)/],
 ];
-dit('encaisser, vendre, depenser, corriger une facture : la liste suit la date', ecransDate.map(() => true),
+dit('vendre et encaisser, depenser, corriger une facture : la liste suit la date', ecransDate.map(() => true),
   ecransDate.map(([f, re]) => re.test(readFileSync(f, 'utf8'))));
 const sync = readFileSync('src/shared/sync.ts', 'utf8');
 dit('la synchronisation ecrit par tranches', true, /for \(let i = 0; i < upserts\.length; i \+= TRANCHE_D_ENVOI\)/.test(sync));

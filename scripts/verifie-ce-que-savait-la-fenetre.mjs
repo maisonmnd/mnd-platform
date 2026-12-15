@@ -24,7 +24,10 @@ import path from 'node:path';
       lue ensuite rapprochée (MTN MoMo, la trésorerie) ;
    6. « TERMINER LA SÉANCE » (M08) : il honore sans envoyer le lien Régler,
       dans la fiche du rendez-vous le jour même, au Carnet, au Tableau de
-      bord et à La journée.
+      bord et à La journée ;
+   7. LA REMISE À REPORTER (la bande de la fenêtre, 2 octobre 2026) : une
+      facture payée du rendez-vous porte une remise qu'il n'a pas reçue ; la
+      vente la propose d'un geste, écrite avec le marqueur du comptoir.
    `--prouve` plante des pannes À LA CONSTRUCTION (rien n'est écrit dans le
    dépôt) et exige que chacune fasse crier le banc.
    Lance : node scripts/verifie-ce-que-savait-la-fenetre.mjs [--prouve] */
@@ -70,6 +73,8 @@ const BRANCHEMENTS = [
       && c.includes('const destR = destinataireDuRecu(') && c.includes('client: { ...destR, branchId: destR.branchId }, pdf: receiptR,')
       && c.includes('const destinataire = destinataireDuRecu(') && c.includes('client: { ...destinataire, branchId: destinataire.branchId }, pdf: receipt,')
       && c.includes('data-caisse="rituel-offert"')
+      /* La case du reçu suit la fiche de celle qui le reçoit (la payeuse quand elle a un numéro). */
+      && c.includes('const sansPapierPos = destinataireDuRecu(posPayer && posPayer.id !== posClient?.id ? posPayer : undefined, posClient)?.sansPapiersWa === true;')
       /* L'avoir reste celui du compte de la soignée (la fenêtre aussi) : son libellé nomme le payeur du compte. */
       && c.includes("...(payeurDuCompteId && payeurDuCompteId !== clientId ? { compte: payeurDuCompte?.name ?? 'famille' } : {}),");
   }],
@@ -142,6 +147,15 @@ const BRANCHEMENTS = [
       && advance.length > 0 && advance.includes('honoreSansEncaisser(a, byId,') && !advance.includes('aRegler(')
       && honore.length > 0 && honore.includes('honoreSansEncaisser(a, byId,') && !honore.includes('aRegler(');
   }],
+  ['7. la remise a reporter : proposee d un geste, ecrite avec le marqueur du comptoir, jamais pour un forfait', (l) => {
+    const c = code(l, CAISSE);
+    return c.includes('const aReporter = rituelChoisi && !rituelChoisi.forfait ? remiseDeFactureAReporter({')
+      && c.includes('remiseDejaSurLeRdvXof: rituelChoisi.discountXof ?? 0,')
+      && c.includes("factures: invoices.filter((i) => i.kind === 'facture' && i.status === 'payée'")
+      && c.includes('{ ...a, ...remiseDuComptoirEcrite(a, aReporter.xof) }')
+      && c.includes('data-caisse="reporter-la-remise" disabled={occupe} onClick={reporteLaRemise}')
+      && c.includes('(!!rituelChoisi.offertPar || !!forfaitBouge || !!aReporter)');
+  }],
 ];
 
 const PANNES = [
@@ -165,6 +179,10 @@ const PANNES = [
   /* Le câblage. */
   ['1 la piece d un rituel offert va au compte famille', CAISSE, 'const posPayerId = rituelChoisi?.offertPar ? payeuseDuRituel(', 'const posPayerId = false ? payeuseDuRituel('],
   ['1 le recu d une reprise part chez la soignee', CAISSE, 'client: { ...destR, branchId: destR.branchId }, pdf: receiptR,', 'client: { ...client!, branchId: client!.branchId }, pdf: receiptR,'],
+  ['1 la case du recu suit la soignee, pas celle qui le recoit', CAISSE, 'const sansPapierPos = destinataireDuRecu(posPayer && posPayer.id !== posClient?.id ? posPayer : undefined, posClient)?.sansPapiersWa === true;', 'const sansPapierPos = posClient?.sansPapiersWa === true;'],
+  ['7 la remise se reporte sur un forfait', CAISSE, 'const aReporter = rituelChoisi && !rituelChoisi.forfait ? remiseDeFactureAReporter({', 'const aReporter = rituelChoisi ? remiseDeFactureAReporter({'],
+  ['7 le report oublie le marqueur du comptoir', CAISSE, '{ ...a, ...remiseDuComptoirEcrite(a, aReporter.xof) }', '{ ...a, discountXof: (a.discountXof ?? 0) + aReporter.xof }'],
+  ['7 la bande de la remise ne se montre plus', CAISSE, '(!!rituelChoisi.offertPar || !!forfaitBouge || !!aReporter)', '(!!rituelChoisi.offertPar || !!forfaitBouge)'],
   ['2 la bande du forfait disparait', CAISSE, 'data-caisse="reporter-le-taux"', 'data-caisse="autre"'],
   ['2 le forfait ne s ecrit plus sur le rendez-vous (piece reprise)', CAISSE, "          ...(forfaitDuPassage ? { forfait: forfaitDuPassage } : {}),\n          invoiceId: inv.id,\n          paidXof: (a.paidXof ?? 0) + recuDuRituel,", "          invoiceId: inv.id,\n          paidXof: (a.paidXof ?? 0) + recuDuRituel,"],
   ['2 le report fait une remise du comptoir fantome', CAISSE, 'resteAvantXof: apptDueXof({ ...aAuForfait, ...fige, ...acompteReconnu }, svcById) + acompteImpute', 'resteAvantXof: apptDueXof({ ...a, ...fige, ...acompteReconnu }, svcById) + acompteImpute'],

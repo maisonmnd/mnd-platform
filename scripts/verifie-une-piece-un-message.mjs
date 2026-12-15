@@ -28,6 +28,7 @@ const P = 'src/shared/une-piece-un-message-pur.ts';
 const E = 'src/apps/trone/routes/vente/envoi-de-la-piece.ts';
 const C = 'src/apps/trone/routes/vente/Caisse.tsx';
 const A = 'src/apps/trone/routes/clients/actions.tsx';
+const G = 'src/apps/trone/routes/clients/GestesDuRendezVous.tsx';
 const L = 'src/apps/trone/shell/useReglementsEnLigne.ts';
 const R = 'src/shared/recu-whatsapp.ts';
 const F = 'src/shared/facture-whatsapp.ts';
@@ -95,10 +96,12 @@ const FAUTES = [
   { n: 11, fichier: E, avant: 'if (sansPapierPour(piece)) {', apres: 'if (false) {' },
   { n: 11, fichier: E, avant: 'if (!o?.renvoi && sansPapierPour(avant))', apres: 'if (false)' },
   { n: 11, fichier: E, avant: 'if (!o?.renvoi && destinataire.sansPapiersWa === true)', apres: 'if (false)' },
-  { n: 11, fichier: A, avant: 'settleTotal + totalGamme > 0 && papierPart) {', apres: 'settleTotal + totalGamme > 0) {' },
-  { n: 11, fichier: A, avant: 'onClick={() => termine(papierPart)}', apres: 'onClick={() => termine(true)}' },
-  { n: 11, fichier: C, avant: 'client.sansPapiersWa !== true && recuPermis) {', apres: 'recuPermis) {' },
-  { n: 11, fichier: C, avant: 'client.sansPapiersWa !== true && recuPermisR && ', apres: 'recuPermisR && ' },
+  /* V7 (15 decembre 2026) : la fenetre est retiree ; ses deux fautes deviennent celles de la vente et du foyer. */
+  { n: 11, fichier: C, avant: 'destinataire.sansPapiersWa !== true && recuPermis) {', apres: 'recuPermis) {' },
+  { n: 11, fichier: C, avant: 'destR.sansPapiersWa !== true && recuPermisR && ', apres: 'recuPermisR && ' },
+  { n: 11, fichier: C, avant: '?.sansPapiersWa === true;\n  useEffect(() => { setEnvoyerRecu(!sansPapierPos); }', apres: '?.sansPapiersWa === null;\n  useEffect(() => { setEnvoyerRecu(!sansPapierPos); }' },
+  { n: 11, fichier: G, avant: 'if (!terminer) void envoiDeLaPiece.foyer(ids, appt.date, { renvoi: true });', apres: 'void envoiDeLaPiece.foyer(ids, appt.date, { renvoi: !terminer });' },
+  { n: 11, fichier: A, avant: 'export function awardLoyalty(', apres: 'export function PayAppointmentModal() { return null; }\nexport function awardLoyalty(' },
 ];
 
 const md5 = (rel) => createHash('md5').update(readFileSync(path.join(racine, rel))).digest('hex');

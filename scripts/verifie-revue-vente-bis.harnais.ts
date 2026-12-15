@@ -121,10 +121,11 @@ const byId = new Map<string, Service>();
   /* Depuis le 3 décembre 2026 (Portes, V3) : un rituel figé sur sa pièce (ou
      un Moment) porte ses remises sur elle, et l'acompte vérifié dans la vente
      (`rituelLu`) compte au reste d'avant. */
+  /* Portes V7 (15 décembre 2026) : le net se lit au forfait du passage (`rituelLu`, `aAuForfait`), le forfait qui a bougé s'encaisse dans la vente. */
   dit(51, 'Caisse : la remise et l acompte se lisent sur le rendez-vous, l acompte compte au reste d avant', [true, true, true], [
-    /remiseDuRendezVousXof: rituelChoisi && !rituelFige \? Math\.max\(0, apptTotalXof\(rituelChoisi, svcById\) - apptNetXof\(rituelChoisi, svcById\)\) : 0,/.test(caisse),
+    /remiseDuRendezVousXof: rituelChoisi && !rituelFige \? Math\.max\(0, apptTotalXof\(rituelChoisi, svcById\) - apptNetXof\(rituelLu \?\? rituelChoisi, svcById\)\) : 0,/.test(caisse),
     /dejaRecuXof: rituelLu && !rituelFige \? Math\.max\(0, apptNetXof\(rituelLu, svcById\) - apptDueXof\(rituelLu, svcById\)\) : 0,/.test(caisse),
-    /resteAvantXof: apptDueXof\(\{ \.\.\.a, \.\.\.fige, \.\.\.acompteReconnu \}, svcById\) \+ acompteImpute,/.test(caisse),
+    /resteAvantXof: apptDueXof\(\{ \.\.\.aAuForfait, \.\.\.fige, \.\.\.acompteReconnu \}, svcById\) \+ acompteImpute,/.test(caisse),
   ]);
 }
 
@@ -177,8 +178,9 @@ const byId = new Map<string, Service>();
      est « figé » sur sa pièce, qui reçoit le versement (jamais une jumelle,
      jamais l'argent d'une autre pièce réécrit en Acompte). Un rituel lié à
      une pièce absente reste dehors. */
+  /* V7 : le rituel reglé que l'adresse ouvre reste choisi, pour sa Gamme ou son pourboire, sur sa pièce. */
   dit(51, 'Caisse : le rituel qui a sa piece est fige sur elle (jamais repris au ticket), la piece porte l argent a ses dates', [true, true, true, true], [
-    /carnet\.filter\(\(a\) => \{[^}]*const p = pieceDuRendezVous\(a, invoices\);\s*return p \? Math\.round\(invoiceResteXof\(p\)\) > 0 : !a\.invoiceId;\s*\}\),\s*\[carnet, clientId, invoices\],/.test(caisse),
+    /carnet\.filter\(\(a\) => \{[^}]*const p = pieceDuRendezVous\(a, invoices\);\s*if \(p && a\.id === apptToSettle\) return true;\s*return p \? Math\.round\(invoiceResteXof\(p\)\) > 0 : !a\.invoiceId;\s*\}\),\s*\[carnet, clientId, invoices, apptToSettle\],/.test(caisse),
     /const fige = !!pieceDuRendezVous\(a, invoices\) \|\| !!a\.momentEnTrois;/.test(caisse),
     /if \(!rituelLu \|\| !\(pieceReprise \|\| rituelLu\.momentEnTrois\)\) return null;/.test(caisse),
     /dejaRecu: rituelLu \? lArgentDejaRecu\(rituelLu, dateVente\) : undefined,/.test(caisse),

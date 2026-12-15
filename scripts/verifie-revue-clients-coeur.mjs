@@ -25,6 +25,8 @@ const sortie = path.join(dossier, 'harnais.mjs');
 /* Les fautes, telles que le code les portait avant la correction. `ecrie` :
    la ligne du banc qui doit tomber en ECHEC. */
 const ACTIONS = 'src/apps/trone/routes/clients/actions.tsx';
+/* Portes V7 (15 décembre 2026) : le bandeau « Reporter la remise » vit dans la vente (la fenêtre est retirée). */
+const CAISSE = 'src/apps/trone/routes/vente/Caisse.tsx';
 const SHARED = 'src/apps/trone/routes/clients/_shared.tsx';
 const OFFRES = 'src/shared/offres-pur.ts';
 const BLOCAGES = 'src/shared/blocages.ts';
@@ -66,7 +68,7 @@ const FAUTES = [
   { n: '59 (remise a zero)', fichier: ACTIONS, ecrie: '[59] remise a zero des encaissements',
     avant: ': a), ...remiseDuComptoirRendue(a), paidXof: undefined, invoiceId: undefined, pointsAwarded: false }',
     apres: ': a), paidXof: undefined, invoiceId: undefined, pointsAwarded: false }' },
-  { n: '59 (bouton sans marqueur)', fichier: ACTIONS, ecrie: '[59] le bouton',
+  { n: '59 (bouton sans marqueur)', fichier: CAISSE, ecrie: '[59] le bouton',
     avant: '? { ...a, ...remiseDuComptoirEcrite(a, aReporter.xof) }',
     apres: '? { ...a, discountXof: (a.discountXof ?? 0) + aReporter.xof }' },
   { n: '78 (deja recue ignoree)', fichier: OFFRES, ecrie: '[78] deja remise par le comptoir',
@@ -75,8 +77,8 @@ const FAUTES = [
   { n: '60 (famille reportee)', fichier: OFFRES, ecrie: '[60] une piece',
     avant: '!!f.discountLabel && f.discountLabel !== LIBELLE_REMISE_FAMILLE',
     apres: '!!f.discountLabel' },
-  { n: '60 (ecran muet)', fichier: ACTIONS, ecrie: '[60] l ecran passe ce que le rendez-vous a deja recu',
-    avant: '    remiseDejaSurLeRdvXof: appt.discountXof ?? 0,\n',
+  { n: '60 (ecran muet)', fichier: CAISSE, ecrie: '[60] l ecran passe ce que le rendez-vous a deja recu',
+    avant: '    remiseDejaSurLeRdvXof: rituelChoisi.discountXof ?? 0,\n',
     apres: '' },
   { n: '104 (motif nomme)', fichier: BLOCAGES, ecrie: '[104] le motif ne porte que le rendez-vous',
     avant: 'motif: `${marque} · Salon Souverain`,',

@@ -42,8 +42,8 @@ const FAUTES = [
   /* #51 : le rituel repris sans sa remise ni son acompte. */
   { n: 51, fichier: P, avant: 'const acompteXof = Math.min(f(e.dejaRecuXof), partNetteXof, netXof);', apres: 'const acompteXof = 0;' },
   { n: 51, fichier: P, avant: 'const rdv = Math.min(f(e.remiseDuRendezVousXof), Math.round(prest));', apres: 'const rdv = 0;' },
-  { n: 51, fichier: C, avant: 'remiseDuRendezVousXof: rituelChoisi && !rituelFige ? Math.max(0, apptTotalXof(rituelChoisi, svcById) - apptNetXof(rituelChoisi, svcById)) : 0,', apres: 'remiseDuRendezVousXof: 0,' },
-  { n: 51, fichier: C, avant: 'apptDueXof({ ...a, ...fige, ...acompteReconnu }, svcById) + acompteImpute,', apres: 'apptDueXof({ ...a, ...fige, ...acompteReconnu }, svcById),' },
+  { n: 51, fichier: C, avant: 'remiseDuRendezVousXof: rituelChoisi && !rituelFige ? Math.max(0, apptTotalXof(rituelChoisi, svcById) - apptNetXof(rituelLu ?? rituelChoisi, svcById)) : 0,', apres: 'remiseDuRendezVousXof: 0,' },
+  { n: 51, fichier: C, avant: 'apptDueXof({ ...aAuForfait, ...fige, ...acompteReconnu }, svcById) + acompteImpute,', apres: 'apptDueXof({ ...aAuForfait, ...fige, ...acompteReconnu }, svcById),' },
   /* #52 : changer de cliente garde le rituel et le soin de la precedente. */
   { n: 52, fichier: C, avant: 'onChange={(v) => { changeDeCliente(v);', apres: 'onChange={(v) => { setClientId(v);' },
   { n: 52, fichier: C, avant: "      choisirRituel('');\n      retireLeSoin();\n", apres: '' },
@@ -103,12 +103,16 @@ const FAUTES = [
   { n: 56, fichier: 'src/apps/trone/routes/vente/FenetreDuPoint.tsx', avant: '{frShortAn(i.date)} · {i.number}', apres: "{frShortAn(i.date)} · {i.number} · {new Date(i.date).toLocaleDateString('fr-FR', { day: 'numeric', month: 'short' })}" },
 ];
 
-/* Le gel de l'encaissement, retire de la lecture du banc du Carnet. */
+/* Le gel de l'encaissement, retire de la lecture du banc du Carnet. Portes V7
+   (15 décembre 2026) : la fenêtre est retirée, l'appel vit dans la vente de la
+   Caisse (`fichier`) ; le corps de la règle reste dans actions.tsx. */
 const A = 'src/apps/trone/routes/clients/actions.tsx';
+const LA_VENTE = 'src/apps/trone/routes/vente/Caisse.tsx';
+const APPEL_DU_GEL = '...prixFigeAuReglement(a, svcById, { settleTotal: recuDuRituel, totalGamme: gammeDuTicketXof }),';
 const FAUTES_DU_CARNET = [
-  { nom: 'le gel n est plus appele', avant: 'const freeze = prixFigeAuReglement(appt, byId, { settleTotal, totalGamme });', apres: 'const freeze = {} as ReturnType<typeof prixFigeAuReglement>;' },
-  { nom: 'le gel est vide', avant: 'const prixFige = e.settleTotal > 0 || e.totalGamme > 0 ? prixAFiger(appt, byId) : {};', apres: 'const prixFige = {} as { priceXof?: number };' },
-  { nom: 'le gel d avant le 10 octobre', avant: 'const freeze = prixFigeAuReglement(appt, byId, { settleTotal, totalGamme });', apres: 'const freeze = settleTotal > 0 ? prixAFiger(appt, byId) : {};' },
+  { nom: 'le gel n est plus appele', fichier: LA_VENTE, avant: APPEL_DU_GEL, apres: '...({} as ReturnType<typeof prixFigeAuReglement>),' },
+  { nom: 'le gel est vide', fichier: A, avant: 'const prixFige = e.settleTotal > 0 || e.totalGamme > 0 ? prixAFiger(appt, byId) : {};', apres: 'const prixFige = {} as { priceXof?: number };' },
+  { nom: 'le gel d avant le 10 octobre', fichier: LA_VENTE, avant: APPEL_DU_GEL, apres: '...(recuDuRituel > 0 ? prixAFiger(a, svcById) : {}),' },
 ];
 
 const md5 = (rel) => createHash('md5').update(readFileSync(path.join(racine, rel))).digest('hex');
@@ -190,7 +194,7 @@ async function bancDuCarnet(faute) {
 export const readdirSync = fs.readdirSync;
 export function readFileSync(p, e) {
   const s = fs.readFileSync(p, e);
-  if (!String(p).split('\\\\').join('/').endsWith(${JSON.stringify(A)})) return s;
+  if (!String(p).split('\\\\').join('/').endsWith(${JSON.stringify(faute.fichier)})) return s;
   return String(s).replace(/\\r\\n/g, '\\n').split(${JSON.stringify(faute.avant)}).join(${JSON.stringify(faute.apres)});
 }`,
             loader: 'js', resolveDir: racine,
@@ -238,9 +242,9 @@ if (!prouve) {
     console.log(`${ok ? 'OK   ' : 'ECHEC'} faute #${f.n} dans ${f.fichier} : ${verdict}`);
   }
   for (const f of FAUTES_DU_CARNET) {
-    const texte = readFileSync(path.join(racine, A), 'utf8').replace(/\r\n/g, '\n');
+    const texte = readFileSync(path.join(racine, f.fichier), 'utf8').replace(/\r\n/g, '\n');
     const fois = texte.split(f.avant).length - 1;
-    const avant = md5(A);
+    const avant = md5(f.fichier);
     const avantHarnais = md5('scripts/verifie-le-carnet-dit-la-fenetre.harnais.ts');
     let verdict;
     try {
@@ -252,7 +256,7 @@ if (!prouve) {
         verdict = r.status !== 0 && ligne ? `crie (${ligne.slice(0, 110)})` : `NE CRIE PAS (statut ${r.status})`;
       }
     } finally {
-      if (md5(A) !== avant || md5('scripts/verifie-le-carnet-dit-la-fenetre.harnais.ts') !== avantHarnais) {
+      if (md5(f.fichier) !== avant || md5('scripts/verifie-le-carnet-dit-la-fenetre.harnais.ts') !== avantHarnais) {
         verdict = `UN FICHIER A CHANGE PENDANT LA PREUVE (${verdict})`;
       }
     }

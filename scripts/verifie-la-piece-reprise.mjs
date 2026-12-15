@@ -12,10 +12,12 @@ import { spawnSync } from 'node:child_process';
    (`repriseDeLaPiece`, `verseSurLaPiece`, `separeLaGamme`, `lAcompteAMonter`,
    `lArgentAMonterSurLaPiece`, `leCarnetDeLaReprise`, `ceQueDemandeLaReprise`),
    vente/caisse/lignes-du-rituel-pur.ts (sortie de la fenêtre),
-   vente/caisse/adresse-de-la-caisse-pur.ts (`laFenetreEncore`), shared/
+   vente/caisse/adresse-de-la-caisse-pur.ts (`lisLAdresse`), shared/
    caisse-du-versement.ts (`inscritAuCarnet`) et shared/une-piece-un-message-pur.ts
    (`cleDuRecu`). Le harnais la JOUE sur des données, puis lit le câblage
-   (la vente, la fenêtre, l'adresse).
+   (la vente, l'adresse). Portes V7 (15 décembre 2026) : la fenêtre
+   « Encaisser le rituel » est retirée ; ses fautes deviennent celles de la
+   vente (ses lignes, la Gamme d'avant) et celle de son retour.
 
    `node scripts/verifie-la-piece-reprise.mjs [--prouve]`
 
@@ -46,7 +48,8 @@ const PANNES = [
   ['le contenu du forfait n est plus grave', LIGNES, '    if (dedans.length > 0) ligne.detail = dedans;\n', ''],
   ['plus d ajustement au-dessus des prix pleins', LIGNES, "  if (net > grossSum) l.push(ligneFacture('Ajustement · prix consenti ce jour-là', net - grossSum));\n", ''],
   ['la remise globale sans prestation', LIGNES, '  return avecPrestations && netDesLignes > netXof ? netDesLignes - netXof : 0;', '  return netDesLignes > netXof ? netDesLignes - netXof : 0;'],
-  ['la fenetre garde sa fermeture', ACTIONS, '      const lines = lignesDuRituel({', '      const lignesDuRituel = (): InvoiceLine[] => [];\n      const lines = lignesDuRituel() && lignesDuRituelPur({'],
+  ['la vente garde une fermeture des lignes du rituel', CAISSE, '    const lignes = (a.seriesIndex ?? 1) > 1 ? null : lignesDuRituel({', '    const lignes = (a.seriesIndex ?? 1) > 1 ? null : lignesDuRituelLocal({'],
+  ['la fenetre revient dans actions.tsx', ACTIONS, 'export function awardLoyalty(', 'export function PayAppointmentModal() { return null; }\nexport function awardLoyalty('],
   /* II. La reprise */
   ['le journal d avant oublie', ENC, '  const journal = [...invoiceReglements(piece), ...r.versements];', '  const journal = [...r.versements];'],
   ['le journal sans la piece d avant le journal', ENC, '  const journal = [...invoiceReglements(piece), ...r.versements];', '  const journal = [...(piece.payments ?? []), ...r.versements];'],
@@ -93,8 +96,9 @@ const PANNES = [
   ['le recu d une reprise sous la cle de la piece', MESSAGE, '  (o.reprise && o.versementId ? CLE_DU_VERSEMENT(o.pieceId, o.versementId) : CLE_DE_LA_PIECE(o.pieceId));', '  CLE_DE_LA_PIECE(o.pieceId);'],
   ['la cle du versement ne nomme pas la piece', MESSAGE, 'export const CLE_DU_VERSEMENT = (pieceId: string, versementId: string): string => `piece-${pieceId}-versement-${versementId}`;', 'export const CLE_DU_VERSEMENT = (pieceId: string, versementId: string): string => `versement-${versementId}`;'],
   /* L'adresse : ce que la vente ne sait pas encore faire */
-  ['un rituel offert s encaisse au ticket', ADRESSE, "  if (a.offertPar) return 'offert';\n", ''],
-  ['la part d un Moment passe pour un forfait qui a bouge', ADRESSE, '  if (a.forfait && !a.momentEnTrois && ', '  if (a.forfait && '],
+  /* V7 (15 décembre 2026) : `laFenetreEncore` est partie avec la fenêtre ; ses deux fautes deviennent celles du rituel réglé que l'adresse ouvre. */
+  ['un rituel regle se refuse encore a l adresse', ADRESSE, "        return { geste: 'vente-du-rdv', rdvId: r.id, clientId: r.clientId, pieceId: p.id, regle: true };", "        return { geste: 'refus', dit: 'Ce rituel est déjà réglé.', pieceId: p.id };"],
+  ['la vente ecarte le rituel regle que l adresse ouvre', CAISSE, '      if (p && a.id === apptToSettle) return true;\n', ''],
   /* III. La vente */
   ['la vente ecarte encore le rituel qui a sa piece', CAISSE, '      return p ? Math.round(invoiceResteXof(p)) > 0 : !a.invoiceId;', '      return !p && !a.invoiceId;'],
   /* La branche du rituel figé ; celle du reste d'une facture (V4) écrit la même ligne, son commentaire la distingue. */
@@ -112,7 +116,7 @@ const PANNES = [
   ['le paiement en partie tait le pourboire', CAISSE, "{pourboire > 0 && beneficiaires.length ? ` + pourboire ${fmtMoney(pourboire, currency)}` : ''} · il restera", ' · il restera'],
   ['le code tape passe a la vente suivante', CAISSE, "    setCodeTape('');\n    payTouche.current = false;\n    if (pay === MND) setPay('');", "    payTouche.current = false;\n    if (pay === MND) setPay('');"],
   ['le recu de la vente dit encore rattrapage', CAISSE, 'setRecuHint(raisonSansRecu({ jourDuPaiement: dateVente, jourDuRituel: rituelChoisi.date, aujourdhui: todayIso() }, fmtDateFr));', "setRecuHint('Reçu non envoyé : un rattrapage d’un jour passé ne prévient pas la cliente.');"],
-  ['la fenetre perd la Gamme d avant', ACTIONS, '            ...pieceDuRituel.lines.filter((l) => !estLigneDeFraisDeCarte(l) && (!!l.produitId || nomsDesProduits.has(l.label))),\n', ''],
+  ['la vente perd la Gamme d avant', ENC, '        ...piece.lines.filter((l) => !estLigneDeFraisDeCarte(l) && gamme(l)),\n', '        ...piece.lines.filter((l) => !estLigneDeFraisDeCarte(l) && !!l.produitId),\n'],
   ['la Gamme d une reprise sort du stock sous la meme cle', CAISSE, '{ pieceId: inv.id, enPlus: !!pieceRelue }', '{ pieceId: inv.id }'],
   ['FedaPay nomme le ticket au lieu de la piece', CAISSE, 'pieceId={pieceReprise?.id ?? resteDePiece?.piece.id ?? ticketId}', 'pieceId={resteDePiece?.piece.id ?? ticketId}'],
   ['la reference MTN se reserve pour le ticket', CAISSE, 'pieceId: pieceReprise?.id ?? resteDePiece?.piece.id ?? ticketId, lue: issue.lue', 'pieceId: resteDePiece?.piece.id ?? ticketId, lue: issue.lue'],
@@ -124,7 +128,7 @@ const PANNES = [
   ['un second pourboire sur un rituel', CAISSE, '  const pourboire = pourboireDeja || !pourboireOffert(genre) ? 0 : Math.max(0, Math.round(Number(pourboireStr) || 0));', '  const pourboire = !pourboireOffert(genre) ? 0 : Math.max(0, Math.round(Number(pourboireStr) || 0));'],
   ['l honneur parle a la reprise', CAISSE, "honoreALEncaissement(rituelChoisi.id, svcById, { muet: true, caisse: activeCashbox || undefined });", "honoreALEncaissement(rituelChoisi.id, svcById, { caisse: activeCashbox || undefined });"],
   ['l acompte verifie dans la vente ne s ecrit pas au rendez-vous', CAISSE, '          ...(acompteAVerifier && acompteVerifie ? { depositConfirmed: true, depositConfirmedAt: a.depositConfirmedAt ?? dateVente } : {}),\n', ''],
-  ['la vente ouvre encore la fenetre pour le reste d une piece', CAISSE, "    const fenetre = d.geste === 'vente-du-rdv' ? laFenetrePour(d.rdvId) : null;", "    const fenetre = d.geste === 'vente-du-rdv' && d.pieceId ? allAppts.find((x) => x.id === d.rdvId) ?? null : null;"],
+  ['la vente ouvre encore la fenetre pour la Gamme reglee par', CAISSE, 'data-caisse="gamme-reglee-par"', 'data-caisse="gamme-reglee-par" onClick={() => setFenetreEncore(a)}'],
   ['la reprise ne garde pas la Gamme d avant', CAISSE, '        estDeLaGamme, lignesEnPlus, fraisEnPlus: lignesDesFrais, versements: versementsDuPassage,', '        lignesEnPlus, fraisEnPlus: lignesDesFrais, versements: versementsDuPassage,'],
   ['la coquille de la vente nait payee', CAISSE, "        branchId: branch.id, serie: 'MND', status: 'envoyée',", "        branchId: branch.id, serie: 'MND', status: 'payée',"],
   ['la piece reprise change de date', CAISSE, '        date: rituelChoisi.date, lines: [],\n      }), id: ticketId,', '        date: dateVente, lines: [],\n      }), id: ticketId,'],

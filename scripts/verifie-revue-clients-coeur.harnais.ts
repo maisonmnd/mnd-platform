@@ -104,9 +104,10 @@ horloge('2026-10-09');
   dit('[57] sans piece (pourboire seul), rien ne se fige', {}, prixFigeAuReglement(lu('kk-1219'), byId, { settleTotal: 0, totalGamme: 0 }));
   dit('[57] un prix enregistre ne bouge pas', {},
     prixFigeAuReglement(rdv({ id: 'x', date: '2026-12-19', status: 'confirmé', priceXof: 35_000 }), byId, { settleTotal: 0, totalGamme: 15_000 }));
-  const actions = sansCom('src/apps/trone/routes/clients/actions.tsx');
+  /* Portes V7 (15 décembre 2026) : la fenêtre d'encaissement est retirée ; la vente de la Caisse fige par la même règle. */
+  const vente = sansCom('src/apps/trone/routes/vente/Caisse.tsx');
   dit('[57] l ecran d encaissement passe par prixFigeAuReglement', true,
-    new RegExp(String.raw`const freeze = prixFigeAuReglement\(appt, byId, \{ settleTotal, totalGamme \}\);`).test(actions));
+    new RegExp(String.raw`\.\.\.prixFigeAuReglement\(a, svcById, \{ settleTotal: recuDuRituel, totalGamme: gammeDuTicketXof \}\),`).test(vente));
 }
 
 /* ══ [58] Seule la part famille suit ═══════════════════════════════════
@@ -198,10 +199,11 @@ horloge('2026-10-09');
     [[null, null, null], [6000, null, null]],
     [lu('c-5'), lu('c-6')].map((a) => [a.discountXof ?? null, a.remiseDuComptoirXof ?? null, a.invoiceId ?? null]));
   dit('[59] la reprise n emporte pas le marqueur', false, 'remiseDuComptoirXof' in sansLaVisite({ remiseDuComptoirXof: 12_000 } as object));
-  const actions = sansCom('src/apps/trone/routes/clients/actions.tsx');
+  /* Le bandeau vit dans la vente depuis V7 (la fenêtre est retirée). */
+  const vente = sansCom('src/apps/trone/routes/vente/Caisse.tsx');
   dit('[59] le bouton « Reporter la remise » marque ce qu il ecrit', [true, false], [
-    new RegExp(String.raw`\{ \.\.\.a, \.\.\.remiseDuComptoirEcrite\(a, aReporter\.xof\) \}`).test(actions),
-    new RegExp(String.raw`discountXof: \(a\.discountXof \?\? 0\) \+ aReporter\.xof`).test(actions),
+    new RegExp(String.raw`\{ \.\.\.a, \.\.\.remiseDuComptoirEcrite\(a, aReporter\.xof\) \}`).test(vente),
+    new RegExp(String.raw`discountXof: \(a\.discountXof \?\? 0\) \+ aReporter\.xof`).test(vente),
   ]);
 }
 
@@ -224,13 +226,14 @@ horloge('2026-10-09');
     remiseDeFactureAReporter({ resteDuXof: 10_000, remiseDejaSurLeRdvXof: 6_000, factures: [famille] }),
     remiseDeFactureAReporter({ resteDuXof: 10_000, remiseDejaSurLeRdvXof: 0, factures: [famille] }),
   ]);
-  const actions = sansCom('src/apps/trone/routes/clients/actions.tsx');
+  /* Le bandeau vit dans la vente depuis V7 (la fenêtre est retirée). */
+  const vente = sansCom('src/apps/trone/routes/vente/Caisse.tsx');
   dit('[60] l ecran passe ce que le rendez-vous a deja recu', true,
-    new RegExp(String.raw`remiseDeFactureAReporter\(\{\s*resteDuXof: due,\s*remiseDejaSurLeRdvXof: appt\.discountXof \?\? 0,`).test(actions));
+    new RegExp(String.raw`remiseDeFactureAReporter\(\{\s*resteDuXof: apptDueXof\(rituelChoisi, svcById\),\s*remiseDejaSurLeRdvXof: rituelChoisi\.discountXof \?\? 0,`).test(vente));
   dit('[60] le bandeau ne dit plus « Ce reste n est pas du », sans tiret cadratin', [false, true, false], [
-    actions.includes('Ce reste n’est pas dû'),
-    actions.includes('Il lui en manque {fmtMoney(aReporter.xof, currency)}.'),
-    /Il lui en manque[^\n]*—/.test(actions),
+    vente.includes('Ce reste n’est pas dû'),
+    vente.includes('Il lui en manque {fmtMoney(aReporter.xof, currency)}.'),
+    /Il lui en manque[^\n]*—/.test(vente),
   ]);
 }
 

@@ -42,17 +42,22 @@ dit('deux pieces a pourboire (le cas de N. M.) : le total se dit, la plus ancien
   ]));
 dit('les pieces relues sont celles du rituel', ['inv-a'], piecesAvecPourboire(rdv, [{ id: 'inv-a', kind: 'facture', tipXof: 1 }, { id: 'inv-z', kind: 'facture', tipXof: 1 }]).map((p) => p.id));
 
-/* ── L'écran d'encaissement ───────────────────────────────────────────── */
-const ecran = sansCommentaires('src/apps/trone/routes/clients/actions.tsx');
-dit('l encaissement lit le pourboire deja recu sur ce rituel', true, ecran.includes('const pourboireDeja = pourboireDejaRecu(appt, piecesDuPourboire);'));
+/* ── L'écran d'encaissement : la vente de la Caisse ──────────────────────
+   Portes V7 (15 décembre 2026) : la fenêtre « Encaisser le rituel »
+   (clients/actions.tsx) est retirée. La vente porte la règle depuis V3, et le
+   pourboire d'un rituel réglé se pose sur SA pièce (V7) : plus aucune pièce
+   de pourboire seul ne naît. */
+const ecran = sansCommentaires('src/apps/trone/routes/vente/Caisse.tsx');
+const fenetre = sansCommentaires('src/apps/trone/routes/clients/actions.tsx');
+dit('l encaissement lit le pourboire deja recu sur ce rituel', true, ecran.includes('const pourboireDeja = rituelChoisi ? pourboireDejaRecu(rituelChoisi, invoices)'));
 dit('un rituel qui a son pourboire n en ecrit plus aucun (le montant tombe a zero)', true,
-  ecran.includes('const tip = pourboireDeja ? 0 : Math.max(0, Math.round(Number(tipStr) || 0));'));
+  ecran.includes('const pourboire = pourboireDeja || !pourboireOffert(genre) ? 0 : Math.max(0, Math.round(Number(pourboireStr) || 0));'));
 dit('le champ laisse la place a ce qui a ete recu', true,
-  ecran.includes('{pourboireDeja ? (') && ecran.includes('Pourboire déjà reçu sur ce rituel'));
-dit('la piece de pourboire seul est reliee a son rituel, et les parts a leur piece', true,
-  ecran.includes('pourboireDe: appt.id,') && ecran.includes('idPieceEncaissee = inv.id; invoicesStore.set((prev) => [inv, ...prev]);'));
-dit('la piece de pourboire seul ne prend PAS apptId (reserve a la piece du rituel)', false,
-  /lines: \[ligneFacture\(`Pourboire · \$\{appt\.master\}`, 0\)\][^}]*apptId/.test(ecran));
+  ecran.includes('{pourboireDeja ? (') && ecran.includes('Pourboire déjà reçu sur {resteDePiece ?'));
+dit('le pourboire d un rituel regle se pose sur sa piece, avec son rituel', true,
+  ecran.includes('avoirXof: posAvoir, acompteXof: aMonterXof, pourboireXof: avecPourboire ? pourboireRecu : 0, apptId: rituelChoisi.id,'));
+dit('aucune piece de pourboire seul ne nait plus (la fenetre est retiree)', [false, false],
+  [ecran.includes('pourboireDe: '), fenetre.includes('pourboireDe: ')]);
 
 console.log(`\n${n - ko}/${n} epreuves : un rituel ne recoit qu un pourboire.`);
 if (ko) console.log(`${ko} ECHEC(S).`);

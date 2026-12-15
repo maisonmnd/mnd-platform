@@ -32,7 +32,8 @@ const CARNET = 'src/apps/trone/routes/clients/Carnet.tsx';
 const PANNEAU = 'src/apps/trone/routes/clients/ReglementEnDirect.tsx';
 const GUETTEUR = 'src/apps/trone/shell/useReglementsEnLigne.ts';
 const FICHE = 'src/apps/trone/routes/clients/Customers.tsx';
-const ENCAISSEMENT = 'src/apps/trone/routes/clients/actions.tsx';
+/* Portes V7 (15 décembre 2026) : la fenêtre d'encaissement est retirée ; le comptoir, c'est la vente (sa règle pure). */
+const ENCAISSEMENT = 'src/apps/trone/routes/vente/encaissement-pur.ts';
 const LIGNES_DU_RITUEL = 'src/apps/trone/routes/vente/caisse/lignes-du-rituel-pur.ts';
 const TABS = 'src/apps/couronne/Tabs.tsx';
 const CARTE = 'src/apps/couronne/RituelEnCours.tsx';
@@ -122,7 +123,7 @@ const PANNES = [
   ['le Trone remonte l acompte sur une piece deja la', MAIN, '          if (!r.deja) {', '          if (true) {'],
   ['le Trone oublie l acompte : la page redemande le prix entier', MAIN, 'dejaRecu: lArgentDejaRecu(frais, frais.date) });', 'dejaRecu: [] });'],
   ['l acompte monte sans dire qu il est entre un autre jour', MAIN, ', depositCreditXof: (i.depositCreditXof ?? 0) + dejaXof } : i)));', ' } : i)));'],
-  ['au comptoir, l acompte s ecrit une seconde fois sur la piece', ENCAISSEMENT, "      const depositCredit = depositReceived && alreadyPaid === 0 && !acompteDejaSurLaPiece(pieceDuRituelOuverte) ? deposit : 0;", "      const depositCredit = depositReceived && alreadyPaid === 0 ? deposit : 0;"],
+  ['au comptoir, l acompte s ecrit une seconde fois sur la piece', ENCAISSEMENT, "> 0 && !acompteDejaSurLaPiece(piece) ? f(Number(a.depositXof) || 0) : 0);", "> 0 ? f(Number(a.depositXof) || 0) : 0);"],
   /* La garde vit dans vente/caisse/lignes-du-rituel-pur depuis le 3 decembre 2026 (Portes, V3) : la vente de la Caisse la partage. */
   ['le comptoir ne regarde pas les « Acompte » de la piece ouverte', LIGNES_DU_RITUEL, "invoiceReglements(piece).some(estLAcompteVrai);", "invoiceReglements(piece).some((v) => v.method === 'Avoir');"],
   /* L'acompte VRAI (relecture du 3 decembre 2026). */

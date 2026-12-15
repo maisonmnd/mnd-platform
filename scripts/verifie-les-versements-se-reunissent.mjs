@@ -177,16 +177,14 @@ const BRANCHEMENTS = [
       && /amountXof: recu\.avoirXof,\n\s*date: dateVente,\n\s*method: 'Avoir' as PaymentMethod,\n\s*time: inv\.time \?\? heureDuComptoir\(\),/.test(c)
       && /const heureDuComptoir = \(\): string => new Date\(\)\.toTimeString\(\)\.slice\(0, 5\);/.test(c);
   }],
-  ['W10 au comptoir (la fenêtre d encaissement), chaque versement porte son heure', (l) => {
-    const c = sansCommentaires(l(FENETRE));
-    return /const heure = new Date\(\)\.toTimeString\(\)\.slice\(0, 5\);/.test(c)
-      && /id: `pay-\$\{uid\(\)\}`, amountXof: settleTotal, date: payDate, time: heure,/.test(c)
-      && /id: `pay-\$\{uid\(\)\}`, amountXof: l\.x \+ \(k === 0 \? avoirApplied : 0\), date: payDate, time: heure,/.test(c)
-      && /method: 'Avoir', note: 'Réglé par avoir, crédit du compte',\n\s*time: new Date\(\)\.toTimeString\(\)\.slice\(0, 5\),/.test(c)
-      /* « Inscrire au carnet » est devenu pur (Portes, V3, 3 décembre 2026) :
-         la copie au carnet garde son heure dans shared/caisse-du-versement. */
+  /* Portes V7 (15 décembre 2026) : la fenêtre d'encaissement d'actions.tsx
+     est retirée ; le comptoir encaisse par la vente (W9 dit son heure), et
+     « Inscrire au carnet » garde l'heure du versement copié. */
+  ['W10 au comptoir, la fenetre est retiree : la vente encaisse (W9), et la copie au carnet garde son heure', (l) => {
+    const c = sansCommentaires(l(CAISSE));
+    return !/export function PayAppointmentModal|amountXof: settleTotal, date: payDate/.test(sansCommentaires(l(FENETRE)))
       && /\.\.\.\(p\.time \? \{ time: p\.time \} : \{\}\),\n\s*\.\.\.\(p\.cashbox \? \{ cashbox: p\.cashbox \} : \{\}\), invoiceId: piece\.id,/.test(sansCommentaires(l(VERSEMENT)))
-      && /appointmentsStore\.set\(\(prev\) => prev\.map\(\(a\) => \(a\.id === appt\.id \? \(inscritAuCarnet\(a, piece\)\?\.rdv \?\? a\) : a\)\)\);/.test(c)
+      && /appointmentsStore\.set\(\(prev\) => prev\.map\(\(a\) => \(a\.id === apptToSettle \? \(inscritAuCarnet\(a, piece\)\?\.rdv \?\? a\) : a\)\)\);/.test(c)
       && /time\?: string;/.test(sansCommentaires(l(AGENDA)));
   }],
   ['W11 l avoir du ticket porte son heure', (l) => {
@@ -302,7 +300,8 @@ const PANNES = [
   ['la vente se juge sur sa propre piece', CAISSE, 'ceQueVoitLaGarde(rituelChoisi, invoices, ticketId)', 'ceQueVoitLaGarde(rituelChoisi, invoices)', ['b']],
   ['la veille ne retient rien a l ouverture', CAISSE, 'connus: new Set(lesVersementsVus(vu.rdv, vu.pieces))', 'connus: new Set<string>()', ['b']],
   ['le versement du rendez-vous a la Caisse sans heure', CAISSE, 'amountXof: m, date: dateVente, time: inv.time ?? heureDuComptoir(),', 'amountXof: m, date: dateVente,', ['b']],
-  ['un versement du comptoir sans heure', FENETRE, 'amountXof: settleTotal, date: payDate, time: heure,', 'amountXof: settleTotal, date: payDate,', ['b']],
+  /* V7 : la fenêtre est retirée ; sa faute devient son retour. */
+  ['la fenetre d encaissement revient', FENETRE, 'export function awardLoyalty(', 'export function PayAppointmentModal() { return null; }\nexport function awardLoyalty(', ['b']],
   ['la copie au carnet perd son heure', VERSEMENT, '        ...(p.time ? { time: p.time } : {}),\n', '', ['b']],
   ['l avoir du ticket sans heure', TICKET, "      note: 'Réglé par avoir, crédit du compte',\n      /* Son heure aussi (P5, L15, 2 décembre 2026). */\n      ...(v.time ? { time: v.time } : {}),\n", "      note: 'Réglé par avoir, crédit du compte',\n", ['b']],
   ['un versement en ligne se retire en reecrivant la facture', ENC, '        if (enLigne) { void retireEnLigne(r, enLigne); return; }\n', '', ['b']],
