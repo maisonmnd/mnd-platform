@@ -207,30 +207,36 @@ const oublis = tiroirsSansCloture({
 dit('la veille ne réclame ni les années passées, ni MND PAY, ni la carte', ['Terrasse · Tiroir espèces'], oublis);
 
 /* ── 6. LES RÈGLES DANS LE CODE ──────────────────────────────────────── */
-/* Les tuiles et la caisse d'une part vivent dans la règle commune depuis le 3 décembre 2026 (P6). */
-const actions = sansCommentaires(lis2('src/apps/trone/routes/clients/actions.tsx') + lis2('src/shared/le-paiement-pur.ts'));
+/* Les tuiles et la caisse d'une part vivent dans la règle commune depuis le 3 décembre 2026 (P6).
+   LA FENÊTRE « ENCAISSER LE RITUEL » EST RETIRÉE (Portes, V7, 15 décembre 2026) :
+   ces règles se lisent dans la vente de la Caisse, la seule qui encaisse. Deux
+   épreuves de la fenêtre n'ont plus d'objet et sont dites ici : l'année
+   antérieure ne date plus l'argent d'office du jour du rituel (D8 : la date
+   de l'argent est celle de la vente, la direction seule la change ; la caisse,
+   elle, va toujours aux années passées par `caisseProposee`), et le bandeau de
+   la fenêtre (« Encaissé par… · rendez-vous de 2025 ») est parti avec elle
+   (la vente dit « Qui encaisse ? » quand le poste ne le sait pas). */
+const regle = sansCommentaires(lis2('src/shared/le-paiement-pur.ts') + lis2('src/shared/mnd-pay-pur.ts'));
 const caisse = sansCommentaires(lis2('src/apps/trone/routes/vente/Caisse.tsx'));
 const factures = sansCommentaires(lis2('src/apps/trone/routes/vente/Factures.tsx'));
 const personnel = sansCommentaires(lis2('src/apps/trone/routes/equipe/Personnel.tsx'));
-dit('le rituel déduit la caisse par la règle, jamais par la première de la liste', [true, false],
-  [/caisseProposee\(\{/.test(actions), /eligibleBoxes\[0\]/.test(actions)]);
-dit('le choix de la caisse ne s ouvre qu à qui peut la changer', true, /const montreLeChoix = c\.peutChanger && /.test(actions));
-dit('un versement par part, chacun avec sa caisse', true, /parts\.forEach\(\(pt, i\) => \{[\s\S]{0,800}cashbox: c\.caisse \|\| undefined/.test(actions));
-const iConfirm = actions.indexOf('const confirm = (garderOuvert = false) =>');
-const iCree = actions.indexOf('poseLaCaisse(prev, neuve)', iConfirm);
-const iEcrit = actions.indexOf('invoicesStore.set(', iConfirm);
-dit('la caisse qui manque naît AVANT que l argent s écrive', true, iConfirm > 0 && iCree > iConfirm && iCree < iEcrit);
-/* 19 octobre 2026 (chantier `capture`) : hors année antérieure, une capture
-   lue date l'argent du jour du transfert ; la règle de l'année passe d'abord. */
-dit('une année antérieure date l argent du rituel par défaut', true, /useState\(\(\) => \(estAnneeAnterieure\(appt\.date, todayISO\(\)\) && appt\.date \? appt\.date : (initial\?\.jourDuPaiement \|\| )?todayISO\(\)\)\)/.test(actions));
-dit('le bandeau dit qui encaisse, et l année antérieure seulement quand elle l est', [true, true],
-  [/Encaissé par \$\{quiNom\}/.test(actions), /\{anneePassee \? ` · rendez-vous de \$\{anneeDe\(appt\.date\)\}/.test(actions)]);
-/* 12 novembre 2026 (« Le choix du moyen ») : six tuiles ; « Mobile money »
-   porte MTN, FedaPay, Tap & Go et MoMoPay (la règle choisit), « Carte » le QR
-   FedaPay puis le terminal ; MoMo Privé ne s'offre plus depuis le 11. */
+/* La vente prend la caisse que la règle nomme ; la première de la liste n'est qu'un dernier repli, quand la règle n'en nomme aucune. */
+dit('la vente déduit la caisse par la règle, la première de la liste en dernier repli seulement', [true, true],
+  [/caisseProposee\(\{/.test(caisse) && /caisseProposee\(\{/.test(regle),
+    /: proposeePos\.caisse\s*\? proposeePos\.caisse\s*: dansLaListe\(cashbox\) \? cashbox : eligibleBoxes\[0\]\?\.name \?\? '';/.test(caisse)]);
+dit('le choix de la caisse ne s ouvre qu à qui peut la changer', true,
+  /const peutChangerPos = peutChangerLaCaisse\(estDirection, proposeePos\);/.test(caisse) && /\.\.\.\(hasCashbox && peutChangerPos \? \{\s*choix: \(/.test(caisse));
+dit('un versement par part, chacun avec sa caisse', true,
+  /\.\.\.\(p\.caisse \? \{ cashbox: p\.caisse \} : \{\}\),/.test(regle) && (caisse.match(/versementsDesParts\(parts, \{/g) ?? []).length >= 3);
+/* La caisse qui naît avant l'écriture de la pièce neuve : le repère trouvé, sinon l'épreuve crie (garde indexOf ≥ 0). */
+const iNait = caisse.indexOf('if (caisseANaitre && !mndPay && pay) cashboxesStore.set((prev) => poseLaCaisse(prev, caisseANaitre));');
+const iEcrit = iNait >= 0 ? caisse.indexOf('setInvoices((prev) => verseSurLaPiece<Invoice>(prev, inv));', iNait) : -1;
+dit('la caisse qui manque naît AVANT que l argent s écrive', true, iNait > 0 && iEcrit > iNait);
+dit('une année antérieure : la caisse des années passées, par la règle (le jour du rituel compte)', true,
+  /methode: pay, dateDuRdv: apptToSettle \? carnet\.find\(\(a\) => a\.id === apptToSettle\)\?\.date : pieceDuReste\?\.date, aujourdhui: dateVente,/.test(caisse));
 dit('les tuiles : Mobile money, Carte, Chèque ; ni Moov ni MoMo Privé en tuile', [true, true, true, false, false],
-  [/nom: 'Mobile money'/.test(actions), /nom: 'Carte'/.test(actions), /nom: 'Chèque'/.test(actions), /nom: 'Moov/.test(actions), /nom: 'MoMo Privé'/.test(actions)]);
-dit('« Autres » offre la reprise d une année passée (la liste passe par la règle)', true, /avecLesMoyensDeLaMaison\(methods\)\.filter/.test(actions));
+  [/nom: 'Mobile money'/.test(regle), /nom: 'Carte'/.test(regle), /nom: 'Chèque'/.test(regle), /nom: 'Moov/.test(regle), /nom: 'MoMo Privé'/.test(regle)]);
+dit('« Autres » offre la reprise d une année passée (la liste passe par la règle)', true, /avecLesMoyensDeLaMaison\(methods\)\.filter/.test(regle));
 dit('la Caisse suit la même règle, offre les deux moyens neufs, fait naître la caisse, et cache la liste à qui ne peut pas changer', [true, true, true, true],
   /* P6 (3 décembre 2026) : la vente offre ses moyens par la règle commune
      (`autresDuComptoir` : la Reprise à la direction ; MoMo Privé est le second
@@ -427,9 +433,9 @@ dit('les soldes et la trésorerie lisent l histoire comme les anciennes', [true,
   dit('... ni au comptage du tiroir', [false, false], [soirDevise.includes('Zelle'), soirDevise.includes('PayPal')]);
   /* LES ÉCRANS LISENT LA RÈGLE : le moyen impose sa devise au rituel, à la
      Caisse et dans « Marquer payée », et le versement la garde. */
-  dit('le rituel : « Autres » en devise ouvre la devise d office, une seule part', [true, true, true],
-    [/const deviseImposee = partEnDevise \? deviseDuMoyen\(/.test(actions), /const fxOn = fxManuel \|\| !!deviseImposee;/.test(actions),
-      /const d = deviseDuMoyen\(m\);[\s\S]{0,200}setParts\(\[\{ \.\.\.p, tuile: 'autre', autre: m/.test(actions)]);
+  /* La fenêtre du rituel est retirée (Portes, V7) : le rituel s'encaisse dans la vente, qui impose la devise ci-dessous. */
+  dit('le rituel : plus de fenetre qui porte sa propre devise (V7)', false,
+    lis2('src/apps/trone/routes/clients/actions.tsx').includes('const deviseImposee = partEnDevise'));
   dit('la Caisse : le moyen impose sa devise', [true, true],
     [/const deviseDuPaiement = deviseDuMoyen\(pay\);/.test(caisse), /const fxOnEff = fxOn \|\| !!deviseDuPaiement;/.test(caisse)]);
   /* Depuis les Portes V4 (10 décembre 2026), « Encaisser le reste » d'une

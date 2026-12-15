@@ -19,7 +19,7 @@ const APP = 'src/apps/regler/App.tsx';
 const NOUV = 'src/apps/regler/Nouvelles.tsx';
 const CPT = 'src/apps/trone/routes/clients/AccordDesNouvelles.tsx';
 const SH = 'src/apps/trone/routes/clients/_shared.tsx';
-const ACT = 'src/apps/trone/routes/clients/actions.tsx';
+const CAISSE = 'src/apps/trone/routes/vente/Caisse.tsx';
 const CUS = 'src/apps/trone/routes/clients/Customers.tsx';
 const COUR = 'src/apps/couronne/LesNouvellesDeLaMaison.tsx';
 const TABS = 'src/apps/couronne/Tabs.tsx';
@@ -57,7 +57,7 @@ const PANNES = [
   { nom: 'la ligne sur un rendez-vous d un autre jour', fichier: CPT, r: [["if (rdv && (String(rdv.date).slice(0, 10) !== jour || rdv.status === 'annulé')) return null;", "if (rdv && rdv.status === 'annulé') return null;"]] },
   { nom: 'la fiche leve un STOP d un toucher', fichier: CPT, r: [['    if (c.leveUnStop && !stopLeve) { setLeverLeStop(true); return; }\n', '']] },
   { nom: 'la fiche du rendez-vous sans la ligne', fichier: SH, r: [['        {appt && <AccordAuComptoir client={rdvClient} rdv={appt} />}\n', '']] },
-  { nom: 'C est regle sans la ligne', fichier: ACT, r: [['                <AccordAuComptoir client={clientDuRegle} />\n', '']] },
+  { nom: 'Encaisse sans la ligne (la fenetre « C est regle » est retiree, V7)', fichier: CAISSE, r: [['                {reussite.clientId && <AccordAuComptoir client={clients.find((c) => c.id === reussite.clientId)} />}\n', '']] },
   { nom: 'la fiche cliente revient aux deux puces d avant', fichier: CUS, r: [['          <AccordSurLaFiche client={client} />', '          <div>Elle accepte</div>']] },
   { nom: 'la nouvelle fiche sur l horloge du poste', fichier: CUS, r: [["nouvelles: { oui: accordNouvelles, le: momentDuSalon().jour, par: 'comptoir' },", "nouvelles: { oui: accordNouvelles, le: todayISO(), par: 'comptoir' },"]] },
   { nom: 'Ma Couronne ecrit au nom du comptoir', fichier: COUR, r: [["accordAPoser(f, oui, momentDuSalon().jour, 'couronne')", "accordAPoser(f, oui, momentDuSalon().jour, 'comptoir')"]] },

@@ -31,8 +31,10 @@
    même quand tout le reste se tait : c'est l'équipe qui dit que l'argent
    est là, jamais la règle. Un numéro Moov ou Celtiis : KkiaPay en tête, et
    « Payer par MTN » se GRISE, avec sa raison. Dans la vente de la Caisse,
-   FedaPay et Tap & Go vivent sous « Autres », en attente de sa décision D3
-   (`sansFedaPay`).
+   FedaPay et Tap & Go vivent sous « Autres », en attente de sa décision D3.
+   DEPUIS V7 (15 décembre 2026), c'est LA règle : la fenêtre « Encaisser le
+   rituel », qui les proposait sous Mobile money, est retirée ; plus aucun
+   appel ne les met dans la voie (l'option `sansFedaPay` est partie).
    LES MOYENS DU SERVEUR DANS LA VENTE — 9 décembre 2026 (les Portes du
    paiement, V2, écran C). Payer par MTN, KkiaPay au Trône et le QR de son
    rendez-vous entrent dans la vente d'un rendez-vous qui n'a pas encore sa
@@ -153,18 +155,18 @@ export const PLAFOND_MTN_XOF = 2_000_000;
     Payer par MTN, « Elle l'a déjà envoyé », KkiaPay, puis FedaPay et Tap &
     Go ; Moov ou Celtiis, KkiaPay d'abord, « Elle l'a déjà envoyé », FedaPay,
     Tap & Go, et Payer par MTN en dernier, grisé (`horsDuRail`).
-    `sansFedaPay` : la vente de la Caisse, où FedaPay et Tap & Go vivent
-    sous « Autres » (D3). */
-export function ordreDuComptoir(voie: Voie, telephone?: string | null, o: { sansFedaPay?: boolean; bloc?: boolean } = {}): Rail[] {
+    FEDAPAY ET TAP & GO NE SONT JAMAIS DANS LA VOIE (Portes, V7) : ils
+    vivent sous « Autres » (D3) ; l'option `sansFedaPay` qui les en tirait
+    pour la vente est devenue la règle, la fenêtre étant retirée. */
+export function ordreDuComptoir(voie: Voie, telephone?: string | null, o: { bloc?: boolean } = {}): Rail[] {
   if (voie === 'carte') return ['tpeKkiapay', 'qrKkiapay', 'terminal'];
-  const feda: Rail[] = o.sansFedaPay ? [] : ['fedapay', 'tapgo'];
   const m = msisdnDe(telephone ?? '');
   if (!o.bloc) {
-    if (m && !estUnNumeroMtn(m)) return ['kkiapay', ...feda, 'momopay'];
-    return ['mtn', 'kkiapay', ...feda, 'momopay'];
+    if (m && !estUnNumeroMtn(m)) return ['kkiapay', 'momopay'];
+    return ['mtn', 'kkiapay', 'momopay'];
   }
-  if (m && !estUnNumeroMtn(m)) return ['kkiapay', 'momopay', ...feda, 'mtn'];
-  return ['mtn', 'momopay', 'kkiapay', ...feda];
+  if (m && !estUnNumeroMtn(m)) return ['kkiapay', 'momopay', 'mtn'];
+  return ['mtn', 'momopay', 'kkiapay'];
 }
 
 /** Les moyens que le serveur pose lui-même sur la pièce d'un rendez-vous :
@@ -278,8 +280,6 @@ export type ContexteDuChoix = {
   serveurGrise?: string;
   /** Le poste n'a pas de réseau : les moyens du serveur se grisent (`HORS_LIGNE`). */
   horsLigne?: boolean;
-  /** FedaPay et Tap & Go hors de la voie mobile (la vente de la Caisse, D3). */
-  sansFedaPay?: boolean;
   /** LE BLOC « LE PAIEMENT » DE LA VENTE (P6, M02) : l'ordre de M02, Payer
       par MTN grisé pour un numéro Moov ou Celtiis, « Elle l'a déjà envoyé »
       jamais proposé d'office et nommé par son geste. Absent : la règle de la
@@ -360,7 +360,7 @@ export function leChoixDuMoyen(c: ContexteDuChoix): LeChoix {
   const bloc = c.bloc === true;
   /** Le nom d'un rail là où on le dit (le bloc nomme MoMoPay par son geste). */
   const nom = (r: Rail): string => ficheDuRail(r, { bloc }).nom;
-  const ordre: LigneDuChoix[] = ordreDuComptoir(c.voie, c.telephone, { sansFedaPay: c.sansFedaPay, bloc })
+  const ordre: LigneDuChoix[] = ordreDuComptoir(c.voie, c.telephone, { bloc })
     /* La vente de la Caisse ne porte pas encore ce que le serveur pose (V2). */
     .filter((rail) => !(sansServeur && RAILS_DU_SERVEUR.includes(rail)))
     .map((rail) => {

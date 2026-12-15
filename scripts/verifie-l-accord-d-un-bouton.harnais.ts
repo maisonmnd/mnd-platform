@@ -288,10 +288,15 @@ dit('C10 la fiche : un STOP ne se leve qu en second toucher', true, comptoir.inc
 dit('C11 les mots du comptoir ne supposent pas la civilite', [], (comptoir.match(/>[^<>{}]*</g) ?? []).filter((m) => /\b(Elle|Il) (accepte|refuse|le demande)\b/.test(m)));
 const sh = lis('src/apps/trone/routes/clients/_shared.tsx');
 dit('C12 la fiche du rendez-vous porte la ligne', true, sh.includes('{appt && <AccordAuComptoir client={rdvClient} rdv={appt} />}'));
-const act = lis('src/apps/trone/routes/clients/actions.tsx');
-const cestRegle = act.slice(act.indexOf('function EcranCEstRegle'), act.indexOf('export function PayAppointmentModal'));
-dit('C13 « C est regle » porte la ligne, pour la tete du rendez-vous', [true, true],
-  [cestRegle.includes('<AccordAuComptoir client={clientDuRegle} />'), cestRegle.includes('const clientDuRegle = clientsDuRegle.find((c) => c.id === appt.clientId);')]);
+/* « C'EST RÉGLÉ » DE LA FENÊTRE EST RETIRÉ (Portes, V7, 15 décembre 2026) : la
+   ligne vit dans « Encaissé » de la vente, la seule qui encaisse. Le morceau se
+   découpe avec une garde : un repère absent rend un morceau vide, et l'épreuve crie. */
+const caisse = lis('src/apps/trone/routes/vente/Caisse.tsx');
+const iEncaisse = caisse.indexOf("l'accord des nouvelles au comptoir, tant que sa fiche n'a");
+const encaisse = iEncaisse >= 0 ? caisse.slice(iEncaisse, caisse.indexOf('{reussite.avisGoogle && (', iEncaisse)) : '';
+dit('C13 « Encaisse » de la vente porte la ligne, pour la tete de la vente', [true, true],
+  [encaisse.length > 0 && encaisse.includes('{reussite.clientId && <AccordAuComptoir client={clients.find((c) => c.id === reussite.clientId)} />}'),
+    !lis('src/apps/trone/routes/clients/actions.tsx').includes('function EcranCEstRegle')]);
 const cust = lis('src/apps/trone/routes/clients/Customers.tsx');
 dit('C14 la fiche cliente : un seul controle, celui de la regle ; plus « Elle accepte »', [true, false],
   [cust.includes('<AccordSurLaFiche client={client} />'), cust.includes('Elle accepte')]);

@@ -1965,7 +1965,7 @@ export default function Caisse() {
       serveur pour un rendez-vous sans pièce (V2), FedaPay sous Autres (D3). */
   const choixDeLaVente = (voie: Voie, aLaMain?: Rail) => leChoixDuMoyen({
     voie, telephone: posClient?.phone, montantXof: resteApresParts, sante: { mtn: { ouvert: true, repond: true }, fedapay: { ouvert: true, repond: true } },
-    tapGoOuvert: false, plusieursParts: parts.length > 0, enDevise: fxOnEff, aLaMain, taux: tauxDesPhrases, railsDuServeur, sansFedaPay: true, bloc: true,
+    tapGoOuvert: false, plusieursParts: parts.length > 0, enDevise: fxOnEff, aLaMain, taux: tauxDesPhrases, railsDuServeur, bloc: true,
     ...(serveurGrise ? { serveurGrise } : {}), ...(horsLigneIci ? { horsLigne: true } : {}),
   });
   const tuileDuMoyen: TuileVue | null = tuileVue ?? (pay ? (pay === MND ? 'autre' : tuileDuMoyenEcrit(pay)) : null);

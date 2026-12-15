@@ -14,13 +14,15 @@ import path from 'node:path';
      le retour qui perd `rdv=` (il ramène à l'écran, jamais à la fiche du
      rendez-vous) ; « Retour » qui nomme chaque écran ; les Encaissements qui
      n'ouvrent jamais `/factures?id=` sans pièce ; les collectes MTN « à
-     rapprocher » qui ne vont jamais à la vente ; la note des espèces ;
-   · LE CÂBLAGE : aucun import de la fenêtre hors d'`actions.tsx` et des cas
-     NOMMÉS ci-dessous ; chaque écran navigue avec son retour ; la vente lit
-     la capture et les espèces, et marque APRÈS l'écriture ; « Encaisser »
+     rapprocher » qui ne vont jamais à la vente comme un reste (depuis V7,
+     au rapprochement de la direction) ; la note des espèces ;
+   · LE CÂBLAGE : PLUS AUCUNE FENÊTRE (Portes, V7, 15 décembre 2026) : ni
+     `PayAppointmentModal` ni `EcranCEstRegle`, nulle part dans le code ;
+     chaque écran navigue avec son retour ; la vente lit la capture, les
+     espèces et la collecte MTN, et marque APRÈS l'écriture ; « Encaisser »
      caché sans la Caisse ; la fiche du rendez-vous (« Encaisser 25 000 F »,
-     « Réglé · voir les règlements », les gestes venus de la fenêtre, sans
-     « Terminer la séance · le reste part sur son WhatsApp »).
+     « Réglé · voir les règlements », les gestes venus de la fenêtre,
+     « Terminer la séance » le jour même, sans le lien Régler : M08).
    `--prouve` plante des pannes À LA CONSTRUCTION (rien n'est écrit dans le
    dépôt) et exige que chacune fasse crier le banc.
    Lance : node scripts/verifie-les-entrees-de-la-vente.mjs [--prouve] */
@@ -60,14 +62,12 @@ const MTN = `${R}finances/MtnMoMo.tsx`;
 const COLLECTE = `${R}finances/CompteDeCollecteMtn.tsx`;
 const TPE = `${R}vente/TpeDePoche.tsx`;
 
-/* LES CAS LAISSÉS À LA FENÊTRE « ENCAISSER LE RITUEL » JUSQU'À V7 — nommés,
-   avec leur raison. Tout autre fichier qui l'importe fait crier le banc. */
-const LAISSES = {
-  [FENETRE]: 'sa définition',
-  [CAISSE]: 'ce que la vente ne sait pas encore faire (V3) : un rituel offert, un forfait qui a bougé, « La Gamme réglée par » un autre moyen',
-  [CARNET]: 'le pourboire d un rituel qui ne doit plus rien (la vente refuse un rituel réglé : « la proposition » n est pas encore dans la vente)',
-  [MTN]: 'une collecte MTN « à rapprocher » (critique 5.2) : l argent est déjà dans MTN Collection, la direction y choisit la caisse',
-};
+/* PLUS AUCUN CAS LAISSÉ À LA FENÊTRE « ENCAISSER LE RITUEL » (V7) : la vente
+   sait le rituel offert, le forfait qui a bougé, la Gamme réglée par un autre
+   moyen, le pourboire d'un rituel réglé, la collecte MTN à rapprocher. Le nom
+   de la fenêtre et de son écran « C'est réglé » ne vit plus que dans les
+   commentaires qui racontent leur départ. */
+const LA_FENETRE = /\b(?:PayAppointmentModal|EcranCEstRegle)\b/;
 
 /* Les écrans qui encaissent un rendez-vous, et le retour que chacun passe. */
 const RETOURS = [
@@ -92,27 +92,27 @@ const tousLesTsx = (dossier) => readdirSync(path.join(racine, dossier)).flatMap(
 });
 
 const BRANCHEMENTS = [
-  ['aucun import de la fenetre hors d actions.tsx et des cas nommes', (l) => {
-    const hors = tousLesTsx('src').filter((rel) => /PayAppointmentModal/.test(code(l, rel)) && !LAISSES[rel]);
-    const montages = Object.keys(LAISSES).filter((rel) => rel !== FENETRE).map((rel) => compte(code(l, rel), '<PayAppointmentModal'));
-    if (hors.length) console.log(`       importent encore la fenetre : ${hors.join(', ')}`);
-    return hors.length === 0 && montages.every((n) => n === 1);
+  ['V7 plus aucune fenetre : ni PayAppointmentModal ni EcranCEstRegle, nulle part dans le code', (l) => {
+    const encore = tousLesTsx('src').filter((rel) => LA_FENETRE.test(code(l, rel)));
+    if (encore.length) console.log(`       portent encore la fenetre : ${encore.join(', ')}`);
+    /* La garde lit bien quelque chose : la vente, le Carnet et MTN MoMo existent et ne la portent plus. */
+    return encore.length === 0 && [CAISSE, CARNET, MTN, FENETRE].every((rel) => code(l, rel).length > 1000);
   }],
-  ['le Carnet ne garde la fenetre que pour le pourboire d un rituel qui ne doit plus rien', (l) => {
+  ['le Carnet mene le pourboire d un rituel qui ne doit plus rien a la vente (V7)', (l) => {
     const c = code(l, CARNET);
-    return c.includes('if (dueX > 0) encaisse(a); else setPourboireDe(a);') && compte(c, 'setPourboireDe(') === 3
-      && c.includes('{pourboireDe && peutEncaisserIci && (') && !/setPayAppt|payAppt/.test(c);
+    return c.includes('if (dueX > 0) encaisse(a); else encaisseLeRegle(a);') && !c.includes('setPourboireDe(')
+      && !c.includes('pourboireDe') && !/setPayAppt|payAppt/.test(c);
   }],
-  ['MTN MoMo ne garde la fenetre que pour une collecte a rapprocher (critique 5.2)', (l) => {
+  ['MTN MoMo envoie une collecte a rapprocher a la vente, avec sa reference (V7, critique 5.2)', (l) => {
     const m = code(l, MTN);
     const c = code(l, COLLECTE);
-    return m.includes("if (ou.vers === 'fenetre') { setRdvAOuvrir(ou.rdvId); return; }") && compte(m, 'setRdvAOuvrir(') === 2
-      && m.includes('const ou = ouMeneLaCollecte(c, {') && m.includes('<CompteDeCollecteMtn onOuvreLaCollecte={ouvreLaCollecte} />')
+    return m.includes("navigate(adresseDeLaVente({ rdv: ou.rdvId, collecte: ou.reference }), { state: { retour: '/mtn' } })")
+      && !m.includes('setRdvAOuvrir') && m.includes('const ou = ouMeneLaCollecte(c, {') && m.includes('<CompteDeCollecteMtn onOuvreLaCollecte={ouvreLaCollecte} />')
       && c.includes('onClick={() => { if (c.rdv_id && onOuvreLaCollecte) onOuvreLaCollecte(c); }}') && !c.includes('onOuvreLeRdv');
   }],
-  ['la Caisse ne rouvre la fenetre que pour l offert, le forfait qui a bouge, la Gamme reglee par (V3)', (l) => {
+  ['la Caisse ne rouvre plus aucune fenetre (V7)', (l) => {
     const c = code(l, CAISSE);
-    return compte(c, 'setFenetreEncore(') === 4 && c.includes('return a && laFenetreEncore(a, apptTotalXof(a, svcById)) ? a : null;');
+    return !c.includes('setFenetreEncore') && !c.includes('laFenetreEncore') && !c.includes('fenetreEncore');
   }],
   ['chaque ecran navigue vers la vente AVEC son retour', (l) => {
     const manque = RETOURS.filter(([rel, bout]) => !code(l, rel).includes(bout)).map(([rel]) => rel);
@@ -132,9 +132,9 @@ const BRANCHEMENTS = [
   ['la vente lit &capture= et &especes=, et les pose une fois ouverte', (l) => {
     const c = code(l, CAISSE);
     return c.includes("const captureDemandee = adresse.get('capture');") && c.includes("const especesDemandees = adresse.get('especes');")
-      && c.includes('foyer: foyerDemande, capture: captureDemandee, especes: especesDemandees }, {')
+      && c.includes('foyer: foyerDemande, capture: captureDemandee, especes: especesDemandees, collecte: collecteDemandee }, {')
       && c.includes('capture: (id) => captures[id],') && c.includes("const lesEspeces = useLesEspeces(especesDemandees ? branch.id : '');")
-      && c.includes("if (d.geste === 'vente-du-rdv' && (d.capture || d.especes)) {")
+      && c.includes("if (d.geste === 'vente-du-rdv' && (d.capture || d.especes || d.collecte)) {")
       && c.includes("if (!v || v.pose || vue !== 'vente' || !apptToSettle || apptToSettle !== v.rdvId) return;")
       /* Contre-relecture du 15 décembre 2026 : la part porte l'identifiant de sa déclaration (constat 3),
          la déclaration se pose entière ou pas du tout (constat 4). */
@@ -159,9 +159,9 @@ const BRANCHEMENTS = [
       && apres.includes('if (!v?.pose || !reussite || reussite.rituelId !== v.rdvId) return;\n    setVoyage(null);\n    marqueCeQuiAVoyage(v, v.rdvId, reussite.invoiceId);')
       /* La capture, seulement si son versement est sur la pièce (constat 11). */
       && apres.includes('if (v.capture && piece && laCaptureEstEcrite({ versements: piece.payments ?? [], connus: new Set(v.connus ?? []), methode: v.methodeLue })) marqueInscrite(v.capture.id, rdvId);')
-      /* Hors de là, seule la fenêtre de la Caisse (après SON écriture, `onEncaisse`). */
-      && compte(c, 'marqueInscrite(') === 2 && compte(c, "gesteDuTpe('especes-traitees'") === 2
-      && c.includes('onEncaisse: () => { const v = voyage;');
+      /* Nulle part ailleurs (V7 : la fenêtre de la Caisse, et son `onEncaisse`, sont partis). */
+      && compte(c, 'marqueInscrite(') === 1 && compte(c, "gesteDuTpe('especes-traitees'") === 1
+      && !c.includes('onEncaisse:') && !c.includes('onEncaisse=');
   }],
   ['le TPE de poche et la capture ne marquent plus rien eux-memes ; le TPE « Marque recue » ce qu une piece porte deja (constat 3)', (l) => {
     const t = code(l, TPE);
@@ -209,15 +209,17 @@ const BRANCHEMENTS = [
       /* Constat 14 : plus de chemin « Encaisser → Annuler l'encaissement ». */
       && !f.includes('Encaisser → Annuler');
   }],
-  ['les gestes venus de la fenetre sont dans la fiche ; « Terminer la seance » n y est pas (critique 5.3)', (l) => {
+  ['les gestes venus de la fenetre sont dans la fiche ; « Terminer la seance » le jour meme, sans le lien Regler (M08)', (l) => {
     const f = code(l, FICHE);
     const g = code(l, GESTES);
     return f.includes("const GestesDuRendezVous = lazy(() => import('./GestesDuRendezVous'));") && f.includes('<GestesDuRendezVous appt={appt} onClose={onClose} />')
       /* Chaque geste ferme la fiche, dont le statut serait sinon périmé (constat 2). */
       && g.includes('honoreSansEncaisser(appt, byId, tarifsDe(appt));\n    onClose();') && g.includes('if (await deshonoreLeRituel(appt, byId)) onClose();')
-      && g.includes('envoiDeLaPiece.foyer(piecesDuFoyer(duJour, byId, tarifsDe, { terminer }), appt.date, { renvoi: !terminer });\n    onClose();')
+      && g.includes('const ids = piecesDuFoyer(duJour, byId, tarifsDe, { terminer });\n    if (!terminer) void envoiDeLaPiece.foyer(ids, appt.date, { renvoi: true });\n    onClose();')
       && g.includes('const r = cancelAppointmentPayment(appt);')
-      && !/Terminer la séance|part sur son WhatsApp|aRegler\(/.test(g)
+      && !/part sur son WhatsApp|aRegler\(/.test(g)
+      && g.includes("const terminable = appt.date === aujourdhui && appt.status !== 'honoré' && droits.peutEncaisser;")
+      && g.includes('data-fiche-rdv="terminer-la-seance"')
       /* Les droits lus dans la fiche (constat 5) ; « Honorer sans prévenir » aux jours passés seulement (constat 6). */
       && g.includes("if (appt.status === 'annulé' || !droits.voitLesPrix) return null;")
       && g.includes("const honorable = appt.date < aujourdhui && appt.status !== 'honoré' && droits.peutEncaisser;")
@@ -252,13 +254,16 @@ const PANNES = [
   ['l adresse oublie les especes', PUR, "['especes', o.especes]", "['especes', undefined]"],
   ['le Calendrier perd sa vue', ENTREES, "${vue === 'jour' ? '' : `&vue=${vue}`}", ''],
   ['Encaissements ouvre une piece que le poste n a pas', ENTREES, '  if (r.invoiceId && o.pieceExiste(r.invoiceId)) return', '  if (r.invoiceId) return'],
-  ['une collecte a rapprocher va a la vente', ENTREES, "  if (c.etat === 'recu' && c.a_rapprocher) return { vers: 'fenetre', rdvId };\n", ''],
+  ['une collecte a rapprocher va a la vente comme un reste', ENTREES, "  if (c.etat === 'recu' && c.a_rapprocher) return { vers: 'rapprocher', rdvId, reference: String(c.reference ?? '').trim().toLowerCase() };\n", ''],
   ['une collecte recue va a la vente', ENTREES, "  if (c.etat !== 'recu' && Math.round(o.resteXof) > 0)", '  if (Math.round(o.resteXof) > 0)'],
   ['la note des especes perd l appareil', 'src/shared/tpe-de-poche-pur.ts', "reçues sur son TPE${o.appareil ? ` (${o.appareil})` : ''}`", 'reçues sur son TPE`'],
   /* Le câblage. */
   ['le Tableau de bord importe encore la fenetre', DASH, "import { honoreSansEncaisser } from '../clients/actions';", "import { honoreSansEncaisser, PayAppointmentModal } from '../clients/actions';"],
-  ['le Carnet rouvre la fenetre pour tout encaissement', CARNET, 'if (dueX > 0) encaisse(a); else setPourboireDe(a);', 'setPourboireDe(a);'],
-  ['MTN MoMo envoie une collecte a rapprocher a la vente', MTN, "if (ou.vers === 'fenetre') { setRdvAOuvrir(ou.rdvId); return; }", "if (ou.vers === 'fenetre') { navigate(adresseDeLaVente({ rdv: ou.rdvId })); return; }"],
+  ['le Carnet garde la fenetre du pourboire', CARNET, 'if (dueX > 0) encaisse(a); else encaisseLeRegle(a);', 'if (dueX > 0) encaisse(a); else setPourboireDe(a);'],
+  ['MTN MoMo rouvre une fenetre pour une collecte a rapprocher', MTN, "navigate(adresseDeLaVente({ rdv: ou.rdvId, collecte: ou.reference }), { state: { retour: '/mtn' } })", 'setRdvAOuvrir(ou.rdvId)'],
+  ['V7 la fenetre revient dans un ecran', CARNET, "import { pieceDuRendezVous } from '../vente/journee-de-caisse-pur';", "import { pieceDuRendezVous } from '../vente/journee-de-caisse-pur';\nimport { PayAppointmentModal } from './actions';\nvoid PayAppointmentModal;"],
+  ['V7 l ecran « C est regle » revient dans les actions', FENETRE, 'export function emettreLaPieceDuRituelRegle(', 'function EcranCEstRegle() { return null; }\nvoid EcranCEstRegle;\nexport function emettreLaPieceDuRituelRegle('],
+  ['V7 la Caisse rouvre une fenetre', CAISSE, "    if (d.geste === 'vente-du-rdv') ouvreLeRendezVous(d.rdvId, d.clientId);", "    if (d.geste === 'vente-du-rdv') { setFenetreEncore(null); ouvreLeRendezVous(d.rdvId, d.clientId); }"],
   ['le Calendrier part sans son retour', CAL, '{ state: { retour: retourDuCalendrier(anchor, view) } }', "{ state: { retour: '/calendrier' } }"],
   ['Aujourd hui intercepte encore la Caisse', AUJ, "if (a.geste.vers.startsWith('/caisse')) { navigate(a.geste.vers, { state: { retour: '/' } }); return; }", "if (a.geste.vers.startsWith('/caisse')) { navigate(a.geste.vers); return; }"],
   ['la fiche cliente part sans son retour', FICHE_CLIENTE, '{ state: { retour: retourALaFiche(client.id) } })\n    : undefined;\n  const encaisseLaPiece', "{ state: { retour: '/customers' } })\n    : undefined;\n  const encaisseLaPiece"],
@@ -295,7 +300,8 @@ const PANNES = [
   ['la fiche du rendez-vous redit « Enregistrer et encaisser »', FICHE, 'Encaisser {argent(aEncaisserXof)}', 'Enregistrer et encaisser'],
   ['« voir les reglements » rouvre la fenetre', FICHE, 'Réglé · voir les règlements', 'Réglé, voir et corriger les règlements'],
   ['« Annuler l encaissement » s ouvre a toute l equipe', GESTES, "{annulation.geste === 'offert' && (", "{paye > 0 && ("],
-  ['« Terminer la seance » entre dans la fiche avant la reponse (M08)', GESTES, 'Honorer sans prévenir</Button>', 'Honorer sans prévenir</Button><Button onClick={() => void envoiDeLaPiece.aRegler(appt.id, appt.date)}>Terminer la séance · le reste part sur son WhatsApp</Button>'],
+  ['« Terminer la seance » de la fiche renvoie le lien Regler (M08)', GESTES, 'Honorer sans prévenir</Button>', 'Honorer sans prévenir</Button><Button onClick={() => void envoiDeLaPiece.aRegler(appt.id, appt.date)}>Terminer la séance · le reste part sur son WhatsApp</Button>'],
+  ['« Terminer la seance » absent de la fiche le jour meme (M08)', GESTES, "  const terminable = appt.date === aujourdhui && appt.status !== 'honoré' && droits.peutEncaisser;", '  const terminable = false;'],
   ['« En direct » perd ce que MTN a confirme', EN_DIRECT, '        <ConfirmeParMtn appt={appt} />\n', ''],
 ].map(([nom, fichier, cherche, remplace]) => ({ nom, fichier, cherche, remplace }));
 
