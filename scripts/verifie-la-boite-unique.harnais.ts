@@ -13,6 +13,7 @@ import {
   cleDuFilRange, estRangee, boiteDuNumero, type Boite, type EnvoiDeLaBoite,
 } from '../src/shared/boite-unique-pur';
 import { fenetreDe, filsDeLaMaison, tetesDeLaMaison, type Fil, type MessageWa } from '../src/shared/conversations';
+import { filsVus } from '../src/shared/conversations-de-l-equipe-pur';
 import type { Discussion, MessageAuTrone } from '../src/shared/discussions';
 import type { Demande } from '../src/shared/demandes';
 import type { AppelWa } from '../src/shared/appels-wa';
@@ -227,8 +228,15 @@ dit('un numéro partagé : la boîte qui porte son fil, pas la première fiche d
   [boiteDuNumero(partage, NUM_PARTAGE), boiteDuNumero([partage[0]], NUM_PARTAGE), boiteDuNumero(partage, '22900000099')]);
 const ecran = readFileSync('src/apps/trone/routes/clients/LesConversations.tsx', 'utf8');
 dit('… et le Trône ouvre la boîte d’un lien `?n=` par elle', true, ecran.includes('if (nDemande) return boiteDuNumero(boitesBrutes, nDemande);'));
-dit('… un fil d’équipe désigné par un lien s’ouvre pour la direction, et ses tiroirs suivent ; jamais pour le personnel', [true, true],
-  [ecran.includes("(f.tiroir === 'clientes' || (estDirection && f.numero === nDemande))"), ecran.includes("tiroirs: [...new Set(['clientes' as const, ...fils.map((f) => f.tiroir)])]")]);
+/* L'équipe à part (9 décembre 2026) : la règle vit dans `filsVus`, l'écran la
+   branche. Un fil d'équipe désigné par un lien s'ouvre pour la direction (qui
+   voit désormais tous les tiroirs réservés), jamais pour le personnel. */
+const FILS_DU_LIEN = [{ tiroir: 'clientes' as const, numero: '22900000001' }, { tiroir: 'equipe' as const, numero: '22900000002' }];
+dit('… un fil d’équipe désigné par un lien s’ouvre pour la direction, et ses tiroirs suivent ; jamais pour le personnel', [['22900000001', '22900000002'], ['22900000001'], true, true],
+  [filsVus(FILS_DU_LIEN, { direction: true, nDemande: '22900000002' }).map((f) => f.numero),
+    filsVus(FILS_DU_LIEN, { direction: false, nDemande: '22900000002' }).map((f) => f.numero),
+    ecran.includes('const vus = filsVus(tous, { direction: estDirection, nDemande });'),
+    ecran.includes("tiroirs: [...new Set(['clientes' as const, ...fils.map((f) => f.tiroir)])]")]);
 
 /* ── 8. La lettre ── */
 const pur = readFileSync('src/shared/boite-unique-pur.ts', 'utf8');
