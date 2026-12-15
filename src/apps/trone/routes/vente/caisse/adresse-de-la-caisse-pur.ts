@@ -154,9 +154,11 @@ export type LecteursDeLAdresse = {
   /** V7 : la collecte MTN (`collectes_mtn`, lue au serveur par la direction :
       `null` tant qu'elle n'est pas lue) ; `pieceDejaPosee` : une pièce du
       poste porte déjà son versement (`mtn-<référence>`). `estDirection` :
-      rapprocher est réservé à la direction. */
+      rapprocher est réservé à la direction ; `null` tant que le rôle n'est
+      pas encore su (une ouverture à froid : la vente attend, contre-relecture
+      V7, A6). */
   collecte?: (ref: string) => (CollecteLue & { pieceDejaPosee?: string }) | undefined | null;
-  estDirection?: boolean;
+  estDirection?: boolean | null;
 };
 
 /** CE QUE LA CAPTURE ET LES ESPÈCES AJOUTENT À LA VENTE D'UN RENDEZ-VOUS (V6) :
@@ -170,6 +172,8 @@ function ceQuiVoyage(
      reçue par MTN, marquée « à rapprocher » par le serveur, de CE rendez-vous,
      que rien ne porte encore (son versement `mtn-<référence>` sur aucune pièce). */
   if (collecteRef) {
+    /* Le rôle n'est pas encore su (une ouverture à froid) : l'adresse attend, elle ne refuse pas (A6). */
+    if (l.estDirection === null) return { geste: 'refus', dit: 'Le rôle se lit encore : la vente s’ouvrira seule dès qu’il sera su.', attendre: true };
     if (!l.estDirection) return { geste: 'refus', dit: 'Rapprocher un règlement MTN est réservé à la direction.' };
     if (!l.collecte) return { geste: 'refus', dit: 'Ce poste ne lit pas les règlements MTN : rapprochez depuis Finances › MTN MoMo.' };
     const c = l.collecte(collecteRef);

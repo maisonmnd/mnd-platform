@@ -483,8 +483,11 @@ export default function Encaissements() {
      rectifie ça » (Yéman). Tous les mois confondus, jamais le seul mois
      affiché : rectifier janvier depuis septembre ne doit pas demander douze
      passages. */
+  /* Un rituel RENDU (contre-relecture V7, P1) : la pièce d'un rituel réglé ne
+     naît plus pour une séance à venir ; elle la recevra une fois honorée. */
   const rituelsSansPiece = useMemo(() => tousLesRdv.filter((a) =>
     a.branchId === branch.id
+    && a.status === 'honoré'
     && !a.invoiceId
     && apptPaidXof(a) > 0
     && !(a.payments ?? []).some((pp) => pp.invoiceId)), [tousLesRdv, branch.id]);

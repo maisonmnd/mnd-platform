@@ -350,6 +350,11 @@ export type RepriseDeLaPiece = {
   avoirXof?: number;
   acompteXof?: number;
   pourboireXof?: number;
+  /** LE JOUR ET LA CAISSE DU POURBOIRE DE CE PASSAGE (contre-relecture V7,
+      A2) : sur une pièce reprise, il entre au jour du geste, dans la caisse
+      du moyen choisi, jamais au jour du premier versement d'avant
+      (`pourboiresDesPieces` lit ces lignes d'abord). */
+  pourboiresPoses?: readonly PourboirePose[];
   /** Le rendez-vous que la pièce nomme. */
   apptId?: string;
   /** Une note neuve (sinon la pièce garde la sienne) ; le reçu en devise du jour. */
@@ -357,8 +362,52 @@ export type RepriseDeLaPiece = {
   fx?: Invoice['fx'];
 };
 
+/** Un pourboire posé après coup : son jour, sa caisse, son montant (`Invoice.pourboiresPoses`). */
+export type PourboirePose = { jour: string; caisse: string; xof: number };
+
+/** LE POURBOIRE DE CE PASSAGE, À SON JOUR ET DANS SA CAISSE (contre-relecture
+    V7, A2 et A5). Le merci d'une collecte MTN rapprochée est déjà sur le
+    compte MTN : il va à sa caisse (MTN Collection). Le reste du pourboire va
+    aux espèces de ce passage (la règle de `pourboiresDesPieces`), sinon à la
+    caisse du moyen choisi dans la vente (le pourboire seul d'une pièce
+    soldée), sinon à celle du premier argent du passage. Sans caisse connue :
+    rien n'est noté, la règle d'avant s'applique. */
+export function lesPourboiresDuPassage(o: {
+  pourboireXof: number;
+  jour: string;
+  merci?: { xof: number; caisse: string } | null;
+  versements: readonly InvoicePayment[];
+  caisseDuMoyen?: string;
+}): PourboirePose[] {
+  const out: PourboirePose[] = [];
+  let reste = f(o.pourboireXof);
+  const jour = o.jour.slice(0, 10);
+  if (o.merci && o.merci.caisse) {
+    const x = Math.min(reste, f(o.merci.xof));
+    if (x > 0) { out.push({ jour, caisse: o.merci.caisse, xof: x }); reste -= x; }
+  }
+  if (reste <= 0) return out;
+  const argent = o.versements.filter((v) => v.method !== 'Acompte' && v.method !== 'Avoir' && !estVersementDeFraisDeCarte(v) && !v.fx && f(v.amountXof) > 0 && !!v.cashbox);
+  /* Les espèces de ce passage d'abord, puis la caisse du moyen choisi, puis le premier argent. */
+  const especes = argent.find((v) => /esp[eè]ces|cash|liquide/i.test(v.method ?? ''));
+  const caisse = especes?.cashbox || o.caisseDuMoyen || argent[0]?.cashbox || '';
+  if (caisse) out.push({ jour, caisse, xof: reste });
+  return out;
+}
+
+/** LA PIÈCE SOLDÉE NE SE RECALCULE JAMAIS (contre-relecture V7, A1, décision
+    du 15 décembre 2026) : rouverte pour un pourboire ou de la Gamme, ses
+    lignes, sa remise (même en %, la Gamme d'avant comprise) et son total
+    restent ce qu'elle a encaissé ; le pourboire et la Gamme neuve s'ajoutent.
+    Recalée sur le rituel, elle perdait la part de la Gamme dans sa remise et
+    repassait « envoyée » d'un reste que personne ne doit. */
+export const pieceSoldeeAvant = (piece: Invoice): boolean =>
+  piece.status === 'payée' && Math.round(invoiceResteXof(piece)) <= 0;
+
 /** LA PIÈCE REPRISE : la même pièce, qui grandit. */
 export function repriseDeLaPiece(piece: Invoice, r: RepriseDeLaPiece): Invoice {
+  /* Une pièce soldée garde ses lignes (A1) : jamais recalée sur le rituel. */
+  const lignesDuRituel = pieceSoldeeAvant(piece) ? null : r.lignesDuRituel;
   const journal = [...invoiceReglements(piece), ...r.versements];
   /* LE REFLET : le premier ARGENT de la pièce, ni acompte ni avoir (relecture
      du 3 décembre 2026). La pièce neuve d'un Moment dont l'acompte monte
@@ -369,12 +418,21 @@ export function repriseDeLaPiece(piece: Invoice, r: RepriseDeLaPiece): Invoice {
   const fraisDAvant = piece.lines.filter((l) => estLigneDeFraisDeCarte(l));
   const enPlus = [...(r.lignesEnPlus ?? [])];
   const fraisEnPlus = [...(r.fraisEnPlus ?? [])];
+  /* Au plus le pourboire de ce passage, chaque ligne à sa caisse (A2). */
+  const posesDuPassage: PourboirePose[] = [];
+  let aPoser = f(r.pourboireXof ?? 0);
+  for (const p of r.pourboiresPoses ?? []) {
+    const x = Math.min(aPoser, f(p.xof));
+    if (x <= 0 || !p.caisse || !p.jour) continue;
+    posesDuPassage.push({ jour: p.jour.slice(0, 10), caisse: p.caisse, xof: x });
+    aPoser -= x;
+  }
   let lignes: Pick<Invoice, 'lines' | 'globalDiscountPct' | 'globalDiscountXof' | 'discountLabel'>;
-  if (r.lignesDuRituel) {
+  if (lignesDuRituel) {
     const remise = f(r.remiseDuRituelXof ?? 0);
     lignes = {
       lines: [
-        ...r.lignesDuRituel,
+        ...lignesDuRituel,
         /* LA GAMME DÉJÀ RÉGLÉE RESTE : son versement est sur la pièce. */
         ...piece.lines.filter((l) => !estLigneDeFraisDeCarte(l) && gamme(l)),
         ...enPlus,
@@ -416,6 +474,8 @@ export function repriseDeLaPiece(piece: Invoice, r: RepriseDeLaPiece): Invoice {
     avoirXof: ((piece.avoirXof ?? 0) + f(r.avoirXof ?? 0)) || undefined,
     depositCreditXof: ((piece.depositCreditXof ?? 0) + f(r.acompteXof ?? 0)) || undefined,
     tipXof: ((piece.tipXof ?? 0) + f(r.pourboireXof ?? 0)) || undefined,
+    /* Le pourboire de ce passage, à son jour et dans sa caisse (A2). */
+    ...(posesDuPassage.length > 0 ? { pourboiresPoses: [...(piece.pourboiresPoses ?? []), ...posesDuPassage] } : {}),
     fx: r.fx ?? piece.fx,
     ...(r.note !== undefined ? { note: r.note || undefined } : {}),
     ...(r.apptId ? { apptId: r.apptId } : {}),

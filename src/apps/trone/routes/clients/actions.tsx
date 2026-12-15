@@ -23,6 +23,9 @@ import { offreDesPlacesDuRdv } from './places-au-trone-pur';
 import '../equipe/equipe.css';
 import { apptLabel, apptServices, apptNetXof, apptDueXof, svcPriceForAppt, remiseDeLigne, frShort, todayISO, frShortAn, tarifsDuRituel, prixAFiger, rituelDeshonore } from './_shared';
 import { proposeLaProchaineSeanceApresLHonneur } from '../../../../shared/messages-de-l-abonnee';
+import { lAcompteAMonter } from '../vente/encaissement-pur';
+import { estLAcompteVrai, NOTE_DU_CARNET_MONTE } from '../vente/caisse/lignes-du-rituel-pur';
+import { estVersementDeFraisDeCarte } from '../../../../shared/frais-de-carte-pur';
 
 /* Actions transverses Clients & Agenda : fidélité (points Cercle), honneur, annulation d'un encaissement, pièce d'un RDV. L'encaissement lui-même vit dans la vente de la Caisse (Portes, V7). */
 
@@ -934,6 +937,11 @@ export function emettreLaPieceDuRituelRegle(
   byId: Map<string, Service>,
   branchId: string,
 ): { ok: boolean; deja: boolean; pieceId?: string } {
+  /* UN RITUEL RENDU SEULEMENT (contre-relecture V7, 15 décembre 2026, P1) :
+     un rendez-vous à venir, en attente ou annulé ne reçoit pas de pièce de
+     rituel réglé. Une facture « payée » d'avance, ou à 0 F, pour une séance
+     pas encore faite resterait si elle était annulée. */
+  if (appt.status !== 'honoré') return { ok: false, deja: false };
   const r = factureAEnvoyer(appt, byId, branchId);
   if (!r.ok) return { ok: false, deja: false };
   const inv = r.inv;
@@ -945,17 +953,39 @@ export function emettreLaPieceDuRituelRegle(
       ...(v.cashbox ? { cashbox: v.cashbox } : {}),
       ...(v.note ? { note: v.note } : {}),
     }));
-  if (versements.length > 0) {
-    invoicesStore.set((prev) => prev.map((i) => {
-      if (i.id !== inv.id) return i;
-      const journal = [
-        ...(i.payments ?? []),
-        ...versements.filter((v) => !(i.payments ?? []).some((x) => x.id === v.id)),
-      ];
-      const posee = { ...i, payments: journal };
-      return { ...posee, status: invoiceSoldee(posee) ? 'payée' as const : 'envoyée' as const };
-    }));
-  }
+  invoicesStore.set((prev) => prev.map((i) => {
+    if (i.id !== inv.id) return i;
+    const journal = [
+      ...(i.payments ?? []),
+      ...versements.filter((v) => !(i.payments ?? []).some((x) => x.id === v.id)),
+    ];
+    /* L'ACOMPTE VÉRIFIÉ ET L'ARGENT D'UN CARNET D'AVANT LE JOURNAL (P1) : ils
+       montent sur la pièce, comme la vente les monte (`lArgentAMonterSurLaPiece`),
+       en « Acompte » sans caisse, à leur jour. Sans eux, la pièce restait
+       « envoyée » d'un reste que le rituel ne doit pas (l'acompte), ou naissait
+       « payée » sans journal, et `invoiceReglements` lui inventait un versement.
+       Une pièce d'avant, déjà soldée sans journal, ne se touche pas. */
+    const soldeeDAvant = r.deja && i.status === 'payée' && (i.payments?.length ?? 0) === 0;
+    const monte: InvoicePayment[] = [];
+    if (!soldeeDAvant) {
+      const acompte = lAcompteAMonter(appt, { ...i, payments: journal });
+      if (acompte > 0) {
+        monte.push({ id: `ip-${uid()}`, date: (appt.depositConfirmedAt ?? appt.date ?? todayISO()).slice(0, 10), amountXof: acompte, method: 'Acompte', note: 'Acompte reçu avant le comptoir' });
+      }
+      const carnetDAvant = (appt.payments?.length ?? 0) === 0 ? Math.round(Number(appt.paidXof) || 0) : 0;
+      /* Ce que la pièce porte déjà de cet argent : ni la Gamme, ni les frais de
+         carte, ni l'acompte vrai (le rendez-vous le tient à part). */
+      const dejaSurLaPiece = journal
+        .filter((v) => !/^Gamme\b/.test(v.note ?? '') && !estVersementDeFraisDeCarte(v) && !estLAcompteVrai(v))
+        .reduce((s, v) => s + (Number(v.amountXof) || 0), 0);
+      if (carnetDAvant > dejaSurLaPiece) {
+        monte.push({ id: `ip-${uid()}`, date: (appt.date || todayISO()).slice(0, 10), amountXof: carnetDAvant - dejaSurLaPiece, method: 'Acompte', note: NOTE_DU_CARNET_MONTE });
+      }
+    }
+    if (journal.length === (i.payments?.length ?? 0) && monte.length === 0) return i;
+    const posee = { ...i, payments: [...journal, ...monte] };
+    return { ...posee, status: invoiceSoldee(posee) ? 'payée' as const : 'envoyée' as const };
+  }));
   appointmentsStore.set((prev) => prev.map((x) => (x.id === appt.id
     ? {
         ...x,

@@ -138,7 +138,7 @@ const lignes = () => [ligneFacture('Rituel du banc', 30000), ligneFacture('Soin 
   const MTN_TEL = '01 97 00 00 12';
   const MOOV_TEL = '01 95 00 00 40';
   const vente = (o: Partial<ContexteDuChoix> = {}) => leChoixDuMoyen({
-    voie: 'mobile', telephone: MTN_TEL, montantXof: 25_000, sante: { mtn: OKS, fedapay: OKS }, tapGoOuvert: false, sansFedaPay: true, bloc: true, ...o,
+    voie: 'mobile', telephone: MTN_TEL, montantXof: 25_000, sante: { mtn: OKS, fedapay: OKS }, tapGoOuvert: false, bloc: true, ...o,
   });
   const rails = (c: ReturnType<typeof leChoixDuMoyen>) => c.ordre.map((l) => l.rail);
   const sans = vente({ railsDuServeur: false });

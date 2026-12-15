@@ -24,7 +24,7 @@ export function useLaCollecteARapprocher(reference: string): { lu: boolean; lign
     let vivant = true;
     setEtat({ ref, lu: false, ligne: null });
     void supabase.from('collectes_mtn')
-      .select('reference,rdv_id,etat,a_rapprocher,pose_le,montant_xof,frais_ajoutes_xof,pourboire_xof')
+      .select('reference,rdv_id,etat,a_rapprocher,pose_le,montant_xof,frais_ajoutes_xof,pourboire_xof,frais_xof')
       .eq('reference', ref).limit(1)
       .then(({ data, error }) => {
         if (!vivant) return;

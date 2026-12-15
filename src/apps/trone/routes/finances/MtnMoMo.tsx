@@ -18,6 +18,7 @@ import { adresseDeLaVente } from '../vente/caisse/adresse-de-la-caisse-pur';
 import { ouMeneLaCollecte } from '../vente/caisse/les-entrees-de-la-vente-pur';
 import { laPieceDeLaCollecte } from '../vente/caisse/ce-que-savait-la-fenetre-pur';
 import { usePeutEncaisser } from '../vente/caisse/usePeutEncaisser';
+import { useEstDirection } from '../_vie';
 import { pieceDuRendezVous } from '../vente/journee-de-caisse-pur';
 import { lisChezMtn } from '../equipe/paie-par-mtn';
 import './finances.css';
@@ -160,6 +161,8 @@ export default function MtnMoMo() {
      sa ligne mène à sa pièce. */
   const navigate = useNavigate();
   const peutEncaisserIci = usePeutEncaisser();
+  /* Rapprocher est réservé à la direction (la vente le refuse aux autres) : on le dit ici, sans les envoyer vers un refus (contre-relecture V7, A6). */
+  const estDirection = useEstDirection();
   const [pieces] = useInvoices();
   const byId = useServicesById();
   const ouvreLaCollecte = (c: CollecteMtn) => {
@@ -172,8 +175,8 @@ export default function MtnMoMo() {
       ...(rapprochee ? { rapprocheeSur: rapprochee.piece.id } : {}),
     });
     if (ou.vers === 'rapprocher') {
-      if (peutEncaisserIci) navigate(adresseDeLaVente({ rdv: ou.rdvId, collecte: ou.reference }), { state: { retour: '/mtn' } });
-      else toast('Ce règlement MTN se rapproche à la Caisse.');
+      if (estDirection) navigate(adresseDeLaVente({ rdv: ou.rdvId, collecte: ou.reference }), { state: { retour: '/mtn' } });
+      else toast('Ce règlement MTN se rapproche à la Caisse, par la direction.');
       return;
     }
     if (ou.vers === 'vente') {

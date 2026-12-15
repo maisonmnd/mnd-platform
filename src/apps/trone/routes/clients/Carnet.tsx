@@ -1165,7 +1165,10 @@ export default function Carnet() {
                   <button onClick={() => { setMenuFor(null); void direLeMotif(a); }}>Dire pourquoi il est annulé</button>
                 )}
                 <div className="trc-menu__filet" role="separator" />
-                {canEncaisser && peutEncaisserIci && (
+                {/* « (pourboire) » pour un rituel RENDU seulement (contre-relecture
+                    V7, P1) : un rendez-vous à venir payé d'avance n'a pas encore
+                    de pourboire, et sa pièce ne naît pas avant la séance. */}
+                {canEncaisser && peutEncaisserIci && (dueX > 0 || a.status === 'honoré') && (
                   <button onClick={() => { if (dueX > 0) encaisse(a); else encaisseLeRegle(a); setMenuFor(null); }}>
                     Encaisser {dueX > 0 ? `· reste ${fmtMoney(dueX, currency)}` : '(pourboire)'}
                   </button>

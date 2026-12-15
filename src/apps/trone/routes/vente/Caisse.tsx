@@ -32,7 +32,7 @@ import {
 } from '../../../../shared/promos';
 import { useOffers } from '../../../../shared/offers';
 import { codeNormalise, estAPlaces, gesteSansRemise, offreDuCode, offreDuCodePassee, remiseDeLOffreSurLeTicket, pourquoiLOffreNeCourtPas, remiseDuComptoirAuRendezVous, remiseDuComptoirEcrite, remiseDeFactureAReporter } from '../../../../shared/offres-pur';
-import { useAuth } from '../../../../shared/auth';
+import { useAuth, useMaTete } from '../../../../shared/auth';
 import { useEstDirection } from '../_vie';
 import { useVoitLesPourboiresDeLEquipe } from '../equipe/MesPourboires';
 import { maisonNom, maisonRaisonDuPdfAu, signeLeMessage } from '../../../../shared/identite';
@@ -95,9 +95,11 @@ import LaJournee, { LesRestesDus } from './caisse/LaJournee';
 import { carteDe, lisLAdresse, retourDe, retourDit, type CarteNeuveDite, type DecisionDeLAdresse } from './caisse/adresse-de-la-caisse-pur';
 /* Ce que savait la fenêtre « Encaisser le rituel », retirée (Portes, V7) : le rituel offert, le forfait qui a bougé, la collecte MTN à rapprocher. */
 import {
-  destinataireDuRecu, idDeLaCollecte, laCollecteSePose, leForfaitABouge, leForfaitEcrit, noteDeLaCollecte, payeuseDuRituel, tauxDuForfaitDit, MTN_COLLECTION, type CollecteDeLaVente,
+  destinataireDuRecu, idDeLaCollecte, laCollecteSePose, leForfaitABouge, leForfaitEcrit, lesFraisDeLaCollecte, noteDeLaCollecte, payeuseDuRituel, tauxDuForfaitDit, MTN_COLLECTION, type CollecteDeLaVente,
 } from './caisse/ce-que-savait-la-fenetre-pur';
 import { useLaCollecteARapprocher } from './caisse/useLaCollecteARapprocher';
+import { lesPourboiresDuPassage } from './encaissement-pur';
+import { entreesHorsActiviteStore, expensesStore, type MouvementHorsActivite } from '../../../../shared/finance';
 /* Les entrées ouvrent la vente (Portes, V6, 15 décembre 2026) : la capture lue et les espèces d'un TPE de poche voyagent avec le rendez-vous. */
 import type { CaptureDeLaVente, EspecesDeLaVente } from './caisse/adresse-de-la-caisse-pur';
 import { marqueInscrite, useCapturesLues } from '../../../../shared/ia-capture';
@@ -265,6 +267,8 @@ export default function Caisse() {
   /* CORRIGER UN ENCAISSEMENT, C'EST DÉPLACER DE L'ARGENT DÉJÀ COMPTÉ. La
      direction seule (décision du 15 septembre) ; la trace dira qui. */
   const estDirection = useEstDirection();
+  /* Le rôle est-il SU ? À froid (un rechargement, un nouvel onglet), la tête se lit encore (contre-relecture V7, A6). */
+  const roleSu = useMaTete().pret;
   /* Le tableau des pourboires de l'équipe, à la direction (5 novembre 2026). */
   const voitLesPourboires = useVoitLesPourboiresDeLEquipe();
   /* Devise étrangère — exceptionnel, ouvert depuis Paramètres. */
@@ -1042,8 +1046,11 @@ export default function Caisse() {
     const net = apptNetXof(a, svcById);
     const m = a.momentEnTrois ?? null;
     const nomForfait = a.forfait?.nom?.trim() || (m ? forfaitDuTiers(m, a.date).nom : a.forfait ? 'Forfait' : '');
-    /* Une séance 2+ d'une série ne vaut rien : sa pièce garde ses lignes. */
-    const lignes = (a.seriesIndex ?? 1) > 1 ? null : lignesDuRituel({
+    /* Une séance 2+ d'une série ne vaut rien : sa pièce garde ses lignes.
+       UNE PIÈCE SOLDÉE NE SE RECALCULE JAMAIS (contre-relecture V7, A1) : ses
+       lignes, sa remise, sa Gamme d'avant restent ; le pourboire et la Gamme
+       neuve s'ajoutent, rien d'autre ne bouge. */
+    const lignes = pieceSoldee || (a.seriesIndex ?? 1) > 1 ? null : lignesDuRituel({
       services, serviceIds: a.serviceIds, pleinsXof: services.map((sv) => personalPriceXof(sv, pricingDuRituel)),
       remiseDe: (i) => remiseDeLigne(a, i), moment: !!m, nomForfait, libelle: apptLabel(a, svcById), netXof: net,
       detailDe: (sv, unitXof) => detailDuForfait(sv, svcById, (x) => fmtMoney(x, currency), unitXof, pricingDuRituel.lockCount),
@@ -1071,7 +1078,8 @@ export default function Caisse() {
     const plafond = pieceReprise && (a.seriesIndex ?? 1) <= 1 ? apptDueXof(a, svcById) : undefined;
     return {
       piece: pieceReprise, moment: m, nomForfait, lignes, remise, dejaRecu, acompteXof, vue, services, net,
-      resteXof: ceQueDemandeLaReprise(resteDeLaPieceXof, plafond), resteDeLaPieceXof,
+      /* Une pièce soldée ne redemande aucun écart (un prix non figé, une remise non reportée, un % d'avant le 7 novembre) : A1. */
+      resteXof: pieceSoldee ? 0 : ceQueDemandeLaReprise(resteDeLaPieceXof, plafond), resteDeLaPieceXof,
       dejaRecuXof: pieceReprise ? invoiceRegleXof(pieceReprise) : 0,
       versementsVus: pieceReprise ? invoiceReglements(pieceReprise) : [],
     };
@@ -1653,8 +1661,10 @@ export default function Caisse() {
   const collecteDemandee = adresse.get('collecte');
   const laCollecte = useLaCollecteARapprocher(collecteDemandee && estDirection ? collecteDemandee : '');
   /* La direction ne compte, pour l'adresse, que lorsqu'une collecte est
-     demandée : son chargement ne relance pas l'adresse d'un simple rendez-vous. */
-  const directionPourLaCollecte = collecteDemandee ? estDirection : false;
+     demandée : son chargement ne relance pas l'adresse d'un simple rendez-vous.
+     Tant que le rôle n'est pas su : `null`, l'adresse attend au lieu de
+     refuser et de s'effacer (contre-relecture V7, A6). */
+  const directionPourLaCollecte: boolean | null = collecteDemandee ? (roleSu ? estDirection : null) : false;
   /* Le retour est déjà tenu ici : l'adresse s'efface sans lui, pour qu'un
      « Revenir à la caisse » choisi ne le voie pas renaître. */
   const oublieLAdresse = () => setAdresse(new URLSearchParams(), { replace: true });
@@ -1794,8 +1804,13 @@ export default function Caisse() {
   /* Le reste d'une facture (V4) : un pourboire déjà sur la pièce n'en reçoit pas un second. */
   const pourboireDeja = rituelChoisi ? pourboireDejaRecu(rituelChoisi, invoices)
     : resteDePiece && Math.round(resteDePiece.piece.tipXof ?? 0) > 0 ? { montantXof: Math.round(resteDePiece.piece.tipXof ?? 0), date: resteDePiece.piece.date } : null;
+  /* LE MERCI D'UNE COLLECTE MTN RAPPROCHÉE (contre-relecture V7, A5) : déjà
+     sur le compte MTN, il s'ajoute au pourboire déjà là, même sur un rituel
+     qui en porte un ; tant que sa part est posée. */
+  const merciDeLaCollecte = voyage?.collecte && voyage.partMtn && parts.some((x) => x.id === voyage.partMtn)
+    ? Math.max(0, Math.round(voyage.collecte.pourboireXof || 0)) : 0;
   /* Un genre de V5 (échéance, carte, avoir) ne porte pas de pourboire : il se partage sur un rituel ou une pièce. */
-  const pourboire = pourboireDeja || !pourboireOffert(genre) ? 0 : Math.max(0, Math.round(Number(pourboireStr) || 0));
+  const pourboire = !pourboireOffert(genre) ? 0 : pourboireDeja ? merciDeLaCollecte : Math.max(0, Math.round(Number(pourboireStr) || 0));
   /* Le ticket ne porte rien, mais le rituel figé (ou la facture, V4 ; ou le
      genre de V5) doit encore : la vente a de quoi encaisser. LE RITUEL RÉGLÉ
      (V7) : un pourboire seul suffit, sur sa pièce, comme dans la fenêtre. */
@@ -1807,7 +1822,15 @@ export default function Caisse() {
   const beneficiaires = team
     .filter((s) => s.branchId === branch.id)
     .map((s) => ({ id: s.id, part: s.partPourboire ?? PART_POURBOIRE_DEFAUT }));
-  const duEnEspeces = resteApresParts + (pourboire > 0 && beneficiaires.length ? pourboire : 0);
+  /* Le merci de la collecte est déjà reçu par MTN : il ne se demande pas en billets (A5). */
+  const duEnEspeces = resteApresParts + (pourboire > 0 && beneficiaires.length ? Math.max(0, pourboire - merciDeLaCollecte) : 0);
+  /* CE QUE LE MERCI LAISSE SANS DESTINATION (A5) : un champ vidé, ou aucune
+     équipe pour le partager ; la vente le dit, comme l'excédent. */
+  const merciNonPose = merciDeLaCollecte > 0 ? merciDeLaCollecte - (beneficiaires.length ? Math.min(pourboire, merciDeLaCollecte) : 0) : 0;
+  /* LE POURBOIRE SEUL D'UNE PIÈCE SOLDÉE (A2) : il entre dans la caisse du
+     moyen choisi, comme toute part ; sans moyen, il ne s'encaisse pas. */
+  const pourboireSansMoyen = !!rituelFige?.piece && pieceSoldee && pourboire > merciDeLaCollecte && beneficiaires.length > 0
+    && resteApresParts === 0 && parts.length === 0 && (!pay || pay === MND);
   const monnaie = renduDeMonnaie(duEnEspeces, donne);
   const enEspeces = pay === 'Espèces' && !fxOnEff;
   /* Elle donne moins que le dû : on n'encaisse pas tout en espèces, on pose sa part. */
@@ -1902,8 +1925,12 @@ export default function Caisse() {
   /* LE PLAFOND DE CRÉDIT, AU MOMENT OÙ IL DÉCIDE (26 août) : le dû des AUTRES
      rituels du foyer, plus ce qu'elle laisserait aujourd'hui. La Maison
      avertit, elle ne bloque pas. */
-  const payeurDuTicket = posPayer ?? posClient;
-  const tetesDuFoyer = payeurDuTicket ? tetesDuCompte(payeurDuTicket, clients, families) : [];
+  /* Comme la fenêtre le faisait (contre-relecture V7, 15 décembre 2026) : la
+     fiche de CELLE QUI PAIE (l'offreuse d'un rituel offert, le parent payeur),
+     cherchée dans toutes les fiches ; sans fiche, son seul identifiant et pas
+     de plafond, jamais celui de la soignée. */
+  const payeurDuTicket = posPayerId ? clients.find((c) => c.id === posPayerId) : undefined;
+  const tetesDuFoyer = payeurDuTicket ? tetesDuCompte(payeurDuTicket, clients, families) : posPayerId ? [posPayerId] : [];
   const duAilleurs = partielPossible && tetesDuFoyer.length > 0
     ? Math.max(0, duDuCompte(allAppts, tetesDuFoyer, (a) => apptDueXof(a, svcById), todayISO()) - (rituelChoisi ? apptDueXof(rituelChoisi, svcById) : 0))
     : 0;
@@ -2157,14 +2184,17 @@ export default function Caisse() {
      plus ce que la vente doit encore, sans frais (les 1,6 % de la cliente ne
      vont pas sur la pièce), sous l'identifiant que le serveur lui aurait
      donné (`mtn-<référence>`) : jamais deux fois. Le merci qu'elle avait
-     choisi devient le pourboire, si le rituel n'en a pas. */
+     choisi S'AJOUTE au pourboire déjà là (contre-relecture V7, A5) : au champ
+     quand le rituel n'en porte pas ; à celui qu'il porte sinon
+     (`merciDeLaCollecte`). Vidé, ou sans équipe, la vente dit ce qui n'est
+     posé nulle part. */
   const poseLaCollecte = (c: CollecteDeLaVente): { partId: string; dit: string } | { refus: string } => {
     const juge = laCollecteSePose(c, resteApresParts, (n) => fmtMoney(n, currency));
     if ('refus' in juge) return { refus: juge.refus };
     if (!branchCashboxes.some((b) => b.name === MTN_COLLECTION)) cashboxesStore.set((prev) => poseLaCaisse(prev, caisseMtnNeuve(branch.id)));
     const id = idDeLaCollecte(c.reference);
     setParts((prev) => (prev.some((x) => x.id === id) ? prev : [...prev, { id, methode: MTN_COLLECTION, montantXof: juge.pose, caisse: MTN_COLLECTION, note: noteDeLaCollecte(c.reference) }]));
-    if (c.pourboireXof > 0 && !pourboireDeja) setPourboireStr(String(c.pourboireXof));
+    if (c.pourboireXof > 0 && !pourboireDeja) setPourboireStr((s) => String(Math.max(0, Math.round(Number(s) || 0)) + c.pourboireXof));
     return { partId: id, dit: juge.dit };
   };
   useEffect(() => {
@@ -2191,6 +2221,14 @@ export default function Caisse() {
     /* La capture n'est « inscrite » que si sa pièce porte un versement neuf, de son moyen (constat 11). */
     const piece = lesPiecesDuMagasin.get().find((i) => i.id === pieceId);
     if (v.capture && piece && laCaptureEstEcrite({ versements: piece.payments ?? [], connus: new Set(v.connus ?? []), methode: v.methodeLue })) marqueInscrite(v.capture.id, rdvId);
+    /* LES FRAIS D'UNE COLLECTE RAPPROCHÉE (contre-relecture V7, A4) : écrits
+       une fois sa part sur la pièce, aux identifiants mêmes du serveur
+       (`exp-mtn-<réf>`, `hors-mtn-<réf>`) ; jamais deux fois. */
+    if (v.collecte && v.partMtn && lesPiecesDuMagasin.get().some((i) => (i.payments ?? []).some((x) => x.id === v.partMtn))) {
+      const frais = lesFraisDeLaCollecte(v.collecte, { branchId: branch.id, jour: dateVente, reglages: settings });
+      if (frais.depense) { const d = frais.depense; expensesStore.set((prev) => (prev.some((e) => e.id === d.id) ? prev : [...prev, d])); }
+      if (frais.entree) { const h: MouvementHorsActivite = { ...frais.entree, motif: frais.entree.motif as MouvementHorsActivite['motif'] }; entreesHorsActiviteStore.set((prev) => (prev.some((e) => e.id === h.id) ? prev : [...prev, h])); }
+    }
     if (!v.especes) return;
     const especes = v.especes;
     const ecrite = !!v.partId && lesPiecesDuMagasin.get().some((i) => (i.payments ?? []).some((x) => x.id === v.partId));
@@ -2508,6 +2546,8 @@ export default function Caisse() {
     if (!mndPay && resteDuGeste > 0 && !traceDuMoyenOk) return;
     /* Rien de choisi, ou des espèces qui ne couvrent pas le dû : on n'encaisse pas. */
     if (!mndPay && resteDuGeste > 0 && (!pay || especesCourtes)) return;
+    /* Le pourboire seul d'une pièce soldée entre dans la caisse du moyen choisi : sans moyen, rien (A2). */
+    if (!mndPay && pourboireSansMoyen) return;
     /* L'argent que la pièce porte et que le carnet ignore s'inscrit d'abord (V3). */
     if (!mndPay && horsCarnet > 0) return;
     /* Sur un rituel figé, la Gamme seule : une prestation se retire d'abord ;
@@ -2996,6 +3036,17 @@ export default function Caisse() {
         libelleDeLaRemise: rituelFige.remise > 0 && rituelChoisi.remiseFamille ? 'Remise famille' : undefined,
         estDeLaGamme, lignesEnPlus, fraisEnPlus: lignesDesFrais, versements: versementsDuPassage,
         avoirXof: posAvoir, acompteXof: aMonterXof, pourboireXof: avecPourboire ? pourboireRecu : 0,
+        /* LE POURBOIRE À SON JOUR ET DANS SA CAISSE (contre-relecture V7, A2 et
+           A5) : sur une pièce reprise, au jour du geste, dans la caisse de
+           l'argent de ce passage ou du moyen choisi ; le merci d'une collecte,
+           dans MTN Collection. Jamais au jour du premier versement d'avant. */
+        ...(avecPourboire && (pieceRelue || merciDeLaCollecte > 0) ? {
+          pourboiresPoses: lesPourboiresDuPassage({
+            pourboireXof: pourboireRecu, jour: dateVente, versements: versementsDuPassage,
+            merci: merciDeLaCollecte > 0 ? { xof: merciDeLaCollecte, caisse: MTN_COLLECTION } : null,
+            caisseDuMoyen: !mndPay && pay && pay !== MND ? activeCashbox || undefined : undefined,
+          }),
+        } : {}),
         apptId: rituelChoisi.id, ...(fxDuJour ? { fx: fxDuJour } : {}),
       });
       setInvoices((prev) => verseSurLaPiece(prev, inv));
@@ -3024,8 +3075,9 @@ export default function Caisse() {
         if (a.id !== rituelChoisi.id) return a;
         return {
           ...a,
-          /* LE FORFAIT QUI A BOUGÉ (V7) s'écrit sur le rendez-vous, comme la fenêtre : son total, le prix d'aujourd'hui en base. */
-          ...(forfaitDuPassage ? { forfait: forfaitDuPassage } : {}),
+          /* LE FORFAIT QUI A BOUGÉ (V7) s'écrit sur le rendez-vous, comme la fenêtre : son total, le prix d'aujourd'hui en base.
+             Un forfait posé efface les remises, comme la fenêtre (contre-relecture V7, A7). */
+          ...(forfaitDuPassage ? { forfait: forfaitDuPassage, discountPct: undefined, discountXof: undefined } : {}),
           invoiceId: inv.id,
           paidXof: (a.paidXof ?? 0) + recuDuRituel,
           ...(recuDuRituel > 0 ? { payments: [...(a.payments ?? []), ...carnetR.lignes] } : {}),
@@ -3187,7 +3239,11 @@ export default function Caisse() {
     id: ticketId,
     /* Le nom touché à « Qui encaisse ? » quand le poste ne le savait pas (P2). */
     ...(quiEcrit ? { encaissePar: quiEcrit } : {}),
-    ...(avecPourboire ? { tipXof: pourboireRecu } : {}) };
+    ...(avecPourboire ? { tipXof: pourboireRecu } : {}),
+    /* Le merci d'une collecte rapprochée est sur le compte MTN : sa caisse est MTN Collection (A5) ; le reste du pourboire suit la règle de la pièce. */
+    ...(avecPourboire && merciDeLaCollecte > 0 ? {
+      pourboiresPoses: lesPourboiresDuPassage({ pourboireXof: Math.min(pourboireRecu, merciDeLaCollecte), jour: dateVente, versements: [], merci: { xof: merciDeLaCollecte, caisse: MTN_COLLECTION } }),
+    } : {}) };
     /* UN VERSEMENT PAR NATURE D'ARGENT — 10 octobre 2026, revue. Sans eux, la
        pièce s'en fabriquait un seul, du net entier, au moyen du comptant :
        50 000 F dont 10 000 F d'avoir, et le tiroir comme la clôture du soir
@@ -3344,13 +3400,17 @@ export default function Caisse() {
         });
         return {
           ...a,
-          ...(forfaitDuPassage ? { forfait: forfaitDuPassage } : {}),
+          /* UN FORFAIT POSÉ EFFACE LES REMISES (la fenêtre, contre-relecture V7,
+             A7) : on ne remise pas un prix déjà négocié ; elles reviendraient
+             si le forfait était retiré. */
+          ...(forfaitDuPassage ? { forfait: forfaitDuPassage, discountPct: undefined, discountXof: undefined } : {}),
           ...acompteReconnu,
           invoiceId: inv.id,
           /* La remise du comptoir s'écrit AVEC son marqueur (10 octobre 2026,
              revue, constat 59) : annuler l'encaissement ou supprimer la pièce
-             la retire, sans toucher à une remise posée ailleurs. */
-          ...remiseDuComptoirEcrite(a, remise),
+             la retire, sans toucher à une remise posée ailleurs. Sous un
+             forfait posé, elle part de zéro (A7). */
+          ...remiseDuComptoirEcrite(forfaitDuPassage ? { ...a, discountXof: undefined } : a, remise),
           paidXof: (a.paidXof ?? 0) + recu.comptantXof + recu.avoirXof,
           ...fige,
           ...((a.gamme?.length ?? 0) > 0 ? { gamme: graveLesLignesReglees(a.gamme, panierDuTicket, dateVente) } : {}),
@@ -4536,6 +4596,10 @@ export default function Caisse() {
               {pourboireDeja ? (
                 <span className="trv-stk-sous" data-caisse="pourboire-deja">
                   Pourboire déjà reçu sur {resteDePiece ? 'cette facture' : 'ce rituel'} : {fmtMoney(pourboireDeja.montantXof, currency)}{pourboireDeja.date ? `, le ${frShortAn(pourboireDeja.date)}` : ''}. {resteDePiece ? 'Une facture' : 'Un rituel'} ne reçoit qu’un pourboire.
+                  {/* Le merci d'une collecte rapprochée s'y ajoute (A5). */}
+                  {merciDeLaCollecte > 0 && (beneficiaires.length
+                    ? ` Le merci du règlement MTN, ${fmtMoney(merciDeLaCollecte, currency)}, s’y ajoute : déjà reçu par MTN, il va à l’équipe.`
+                    : ` Le merci du règlement MTN, ${fmtMoney(merciDeLaCollecte, currency)}, n’est posé nulle part : aucune équipe sur cette branche pour le partager, il reste sur le compte MTN.`)}
                 </span>
               ) : !ticketVide || (pieceSoldee && !!rituelFige?.piece) ? (
                 /* Le rituel réglé (V7) : son pourboire se pose même sans Gamme. */
@@ -4553,6 +4617,18 @@ export default function Caisse() {
                   <span style={{ flexBasis: '100%', fontFamily: 'var(--font-sans)', fontSize: 11, color: 'var(--ink-soft)' }}>
                     {pourboire > 0 ? (beneficiaires.length ? `pour l’équipe, en plus de ${fmtMoney(aPayerXof, currency)}` : 'aucune équipe sur cette branche : il ne sera pas noté') : 'facultatif, pour l’équipe'}
                   </span>
+                  {/* LE MERCI QUI N'EST POSÉ NULLE PART (A5) : un champ vidé, ou sans équipe ; dit comme l'excédent. */}
+                  {merciNonPose > 0 && (
+                    <span data-caisse="merci-non-pose" style={{ flexBasis: '100%', fontFamily: 'var(--font-sans)', fontSize: 11, color: 'var(--ink-soft)' }}>
+                      {fmtMoney(merciNonPose, currency)} du merci reçu par MTN ne sont posés nulle part : ils restent sur le compte MTN.{beneficiaires.length ? ' Remettez-les au pourboire pour l’équipe, ou rendez-les.' : ''}
+                    </span>
+                  )}
+                  {/* Le pourboire seul d'une pièce soldée : la caisse du moyen choisi le reçoit (A2). */}
+                  {pourboireSansMoyen && (
+                    <span data-caisse="pourboire-sans-moyen" style={{ flexBasis: '100%', fontFamily: 'var(--font-sans)', fontSize: 11, color: 'var(--ink-soft)' }}>
+                      Dites par quel moyen elle le donne, dans « Le paiement » : il entre aujourd’hui dans cette caisse.
+                    </span>
+                  )}
                 </div>
               ) : (
                 <span className="trv-stk-sous">Le ticket d’abord : ce qu’elle prend, puis son pourboire.</span>
@@ -5016,8 +5092,8 @@ export default function Caisse() {
                    caisse UNIQUEMENT en devise étrangère : verser des euros au tiroir
                    en francs fausserait les deux soldes. Et JAMAIS un sur-devis sans
                    montant : une œuvre vendue 0 F par inattention. */
-                disabled={(resteApresParts > 0 && (!pay || especesCourtes)) || ticketVide || partsDebordent || occupe || devisMissing.length > 0 || horsCarnet > 0 || !!moyenRefuseV5 || !!avisV5 || (fxOnEff && resteApresParts > 0 && (!hasCashbox || fxAmount <= 0)) || horsGamme.length > 0 || !!avisDeLaReprise || (resteApresParts > 0 && !traceDuMoyenOk) || quiManque || venteFermee || verrou}
-                title={verrou ? 'Le ticket est verrouillé : sa pièce est émise pour le serveur' : venteFermee ? 'Un règlement est arrivé pendant la vente' : avisDeLaReprise ? 'La pièce de ce rituel a changé : rouvrez la vente' : avisV5 ? 'Rien n’a été écrit : rouvrez la vente' : moyenRefuseV5 ? moyenRefuseV5 : occupe ? 'Vérification en cours…' : horsCarnet > 0 ? 'Inscrivez d’abord au carnet l’argent déjà sur sa pièce' : horsGamme.length > 0 ? 'Sur la pièce reprise, seule la Gamme s’ajoute : retirez la prestation du ticket' : partsDebordent ? PARTS_QUI_DEBORDENT : quiManque ? 'Dites qui encaisse, dans « Le paiement »' : resteApresParts > 0 && !pay ? 'Choisissez le moyen de paiement' : especesCourtes ? 'Elle donne moins que le dû : posez sa part en espèces' : resteApresParts > 0 && !traceDuMoyenOk && famPay ? ditCeQuiManque(famPay) : undefined}
+                disabled={(resteApresParts > 0 && (!pay || especesCourtes)) || ticketVide || partsDebordent || occupe || devisMissing.length > 0 || horsCarnet > 0 || !!moyenRefuseV5 || !!avisV5 || (fxOnEff && resteApresParts > 0 && (!hasCashbox || fxAmount <= 0)) || horsGamme.length > 0 || !!avisDeLaReprise || (resteApresParts > 0 && !traceDuMoyenOk) || quiManque || venteFermee || verrou || pourboireSansMoyen}
+                title={verrou ? 'Le ticket est verrouillé : sa pièce est émise pour le serveur' : venteFermee ? 'Un règlement est arrivé pendant la vente' : avisDeLaReprise ? 'La pièce de ce rituel a changé : rouvrez la vente' : avisV5 ? 'Rien n’a été écrit : rouvrez la vente' : moyenRefuseV5 ? moyenRefuseV5 : occupe ? 'Vérification en cours…' : horsCarnet > 0 ? 'Inscrivez d’abord au carnet l’argent déjà sur sa pièce' : horsGamme.length > 0 ? 'Sur la pièce reprise, seule la Gamme s’ajoute : retirez la prestation du ticket' : partsDebordent ? PARTS_QUI_DEBORDENT : quiManque ? 'Dites qui encaisse, dans « Le paiement »' : resteApresParts > 0 && !pay ? 'Choisissez le moyen de paiement' : pourboireSansMoyen ? 'Choisissez le moyen du pourboire : il entre dans sa caisse' : especesCourtes ? 'Elle donne moins que le dû : posez sa part en espèces' : resteApresParts > 0 && !traceDuMoyenOk && famPay ? ditCeQuiManque(famPay) : undefined}
                 onClick={() => void checkout()}
               >
                 {posCashDue === 0 && posAvoir > 0
@@ -5051,7 +5127,7 @@ export default function Caisse() {
                   confirmation du prestataire, pas par ce bouton : il mène au panneau. */}
               <button
                 className="trv-totalbar__go"
-                disabled={ticketVide || (pay !== MND && !optionServeur && partsDebordent) || occupe || devisMissing.length > 0 || !!moyenRefuseV5 || !!avisV5 || (pay !== MND && !optionServeur && fxOnEff && resteApresParts > 0 && (!hasCashbox || fxAmount <= 0)) || (pay !== MND && !optionServeur && resteApresParts > 0 && (!pay || especesCourtes)) || (pay !== MND && !optionServeur && horsCarnet > 0) || (pay !== MND && !optionServeur && (horsGamme.length > 0 || !!avisDeLaReprise)) || (pay !== MND && !optionServeur && resteApresParts > 0 && !traceDuMoyenOk) || (pay !== MND && !optionServeur && quiManque) || (pay !== MND && !optionServeur && venteFermee) || (!optionServeur && verrou)}
+                disabled={ticketVide || (pay !== MND && !optionServeur && partsDebordent) || occupe || devisMissing.length > 0 || !!moyenRefuseV5 || !!avisV5 || (pay !== MND && !optionServeur && fxOnEff && resteApresParts > 0 && (!hasCashbox || fxAmount <= 0)) || (pay !== MND && !optionServeur && resteApresParts > 0 && (!pay || especesCourtes)) || (pay !== MND && !optionServeur && horsCarnet > 0) || (pay !== MND && !optionServeur && (horsGamme.length > 0 || !!avisDeLaReprise)) || (pay !== MND && !optionServeur && resteApresParts > 0 && !traceDuMoyenOk) || (pay !== MND && !optionServeur && quiManque) || (pay !== MND && !optionServeur && venteFermee) || (!optionServeur && verrou) || (!optionServeur && pourboireSansMoyen)}
                 onClick={() => {
                   if (pay === MND) { document.querySelector('[data-mnd-pay="panneau"]')?.scrollIntoView({ behavior: 'smooth', block: 'center' }); return; }
                   if (optionServeur) { document.querySelector('[data-mnd-serveur="panneau"]')?.scrollIntoView({ behavior: 'smooth', block: 'center' }); return; }

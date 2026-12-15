@@ -276,13 +276,27 @@ export function buildReceipts(s: ReceiptSources): Receipt[] {
        bocal — sinon le même billet vivait dans deux caisses à la fois et le
        tiroir paraissait chroniquement court du pourboire (12 août). */
     if ((i.tipXof ?? 0) > 0) {
-      out.push({
+      /* LES POURBOIRES POSÉS APRÈS COUP (contre-relecture V7, A2) : chacun sur
+         sa ligne, au jour du geste ; le reste du pourboire garde la sienne. */
+      const poses = i.fx ? [] : (i.pourboiresPoses ?? []).filter((p) => p.jour && Math.round(Number(p.xof) || 0) > 0);
+      let dits = 0;
+      poses.forEach((p, k) => {
+        const x = Math.min(i.tipXof! - dits, Math.round(Number(p.xof) || 0));
+        if (x <= 0) return;
+        dits += x;
+        out.push({
+          id: `r-tip-${i.id}-${k + 1}`, kind: 'pourboire', date: p.jour.slice(0, 10),
+          clientId: i.clientId, clientName: i.clientName ?? s.nameOf(i.clientId), amountXof: x,
+          method: i.payment ?? 'Espèces', cashbox: CAISSE_POURBOIRES, ref: i.number, label: 'Pourboire, merci des mains', invoiceId: i.id,
+        });
+      });
+      if (i.tipXof! - dits > 0) out.push({
         id: `r-tip-${i.id}`,
         kind: 'pourboire',
         date: versement?.date ?? i.date,
         clientId: i.clientId,
         clientName: i.clientName ?? s.nameOf(i.clientId),
-        amountXof: i.tipXof!,
+        amountXof: i.tipXof! - dits,
         method: i.payment ?? 'Espèces',
         cashbox: i.fx ? i.cashbox : CAISSE_POURBOIRES,
         ref: i.number,

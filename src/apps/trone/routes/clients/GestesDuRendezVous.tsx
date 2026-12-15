@@ -1,3 +1,4 @@
+import { useState } from 'react';
 import { Button, demande, toast } from '../../../../ds/components';
 import { fmtMoney } from '../../../../shared/currency';
 import { useBranch } from '../../../../shared/branches';
@@ -13,6 +14,8 @@ import { annulerLEncaissement, porteUnArgentEnLigne } from '../vente/caisse/les-
 import { useEnvoiDeLaPiece } from '../vente/envoi-de-la-piece';
 import { apptDueXof, tarifsDuRituel, todayISO, useServicesById } from './_shared';
 import { cancelAppointmentPayment, deshonoreLeRituel, honoreSansEncaisser, piecesDuFoyer, prenomsDuFoyer } from './actions';
+import { FenetreDuProchainRituel } from '../vente/SonProchainRituel';
+import { laCarteSOuvreApresLHonneur } from '../../../../shared/carte-du-prochain-rituel';
 
 /* ══ LES GESTES QUI SUIVENT LE PAIEMENT, DANS LA FICHE DU RENDEZ-VOUS ═══════
    Les Portes du paiement, V6 (15 décembre 2026 ; M08 en partie, M11). Ces
@@ -63,6 +66,11 @@ export default function GestesDuRendezVous({ appt: entrant, onClose }: { appt: A
   const tarifsDe = (x: Appointment) => tarifsDuRituel(x, {
     client: clients.find((c) => c.id === x.clientId), bands, sets, cats: categories, byId, tousServices: services, produits,
   });
+  /* LA CARTE DU PROCHAIN RITUEL (contre-relecture V7, P2) : honoré ici, le
+     rituel propose sa suite comme au Carnet et au Tableau de bord ; la fiche
+     se ferme quand la carte se ferme. */
+  const [prochainPour, setProchainPour] = useState<string | null>(null);
+  if (prochainPour) return <FenetreDuProchainRituel rituelId={prochainPour} onClose={() => { setProchainPour(null); onClose(); }} />;
 
   if (appt.status === 'annulé' || !droits.voitLesPrix) return null;
   const paye = apptPaidXof(appt);
@@ -90,8 +98,9 @@ export default function GestesDuRendezVous({ appt: entrant, onClose }: { appt: A
 
   const honore = () => {
     /* La même règle que « Honorer sans prévenir » de la fenêtre : honoré, la facture émise, rien envoyé. */
-    honoreSansEncaisser(appt, byId, tarifsDe(appt));
-    onClose();
+    const h = honoreSansEncaisser(appt, byId, tarifsDe(appt));
+    if (h.honore && laCarteSOuvreApresLHonneur(appt.id)) setProchainPour(appt.id);
+    else onClose();
   };
   const deshonore = async () => {
     if (await deshonoreLeRituel(appt, byId)) onClose();

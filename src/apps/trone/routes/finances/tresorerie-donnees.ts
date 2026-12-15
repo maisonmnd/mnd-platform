@@ -24,7 +24,7 @@ import {
   type APart, type LectureDuCompte, type Poche, type Position, type TiroirLu,
 } from '../../../../shared/position-de-la-maison-pur';
 import { rapprochementMtn, type CollecteVue, type EnvoiVu, type RapprochementMtn } from '../../../../shared/rapprochement-mtn-pur';
-import { etatDuRapprochement } from '../vente/caisse/ce-que-savait-la-fenetre-pur';
+import { etatDuRapprochement, lesCollectesDuRapprochement } from '../vente/caisse/ce-que-savait-la-fenetre-pur';
 import {
   JOURS_DE_LA_REPARTITION, JOURS_DE_LA_TRESORERIE, entreesDesAbonnements, entreesDesRendezVous, horsDuTotal, jourPlus, repartitionDesEncaissements,
   sortieDesAvances, sortiesAValider, sortiesDeLaPaie, sortiesDesCharges, sortiesDesEmprunts, sortiesDesEngagements, tresorerieDes30Jours,
@@ -237,9 +237,10 @@ export function useLaTresorerie(): DonneesDeLaTresorerie {
     return rapprochementMtn({
       collecte,
       livre: tiroir ? { soldeXof: boxBalance(CAISSE_MTN_COLLECTION), ...(moves.length ? { dernierMouvement: moves[moves.length - 1].date.slice(0, 10) } : {}) } : null,
-      collectes, paie, envois, envoisDepuis: debutDuMois, maintenantMs: luLeMs ?? Date.now(),
+      /* Une collecte rapprochée par la direction se lit réglée : le tiroir la porte (contre-relecture V7, A3). */
+      collectes: lesCollectesDuRapprochement(collectes, pieces), paie, envois, envoisDepuis: debutDuMois, maintenantMs: luLeMs ?? Date.now(),
     });
-  }, [branchBoxes, boxMoves, boxBalance, collecte, collectes, paie, envois, debutDuMois, luLeMs]);
+  }, [branchBoxes, boxMoves, boxBalance, collecte, collectes, pieces, paie, envois, debutDuMois, luLeMs]);
 
   /* ── LES MOUVEMENTS DES 30 JOURS ── */
   const { mouvements, repartition, notes } = useMemo(() => {

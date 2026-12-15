@@ -306,6 +306,12 @@ export type Invoice = {
   /** Pourboire encaissé dans la caisse (traçabilité POS) — HORS chiffre d'affaires,
       reversé au maître. Ne compte jamais dans invoiceTotal. */
   tipXof?: number;
+  /** LES POURBOIRES POSÉS APRÈS COUP (Portes, V7, contre-relecture du 15
+      décembre 2026, A2) : sur une pièce reprise (la pièce soldée rouverte
+      pour un pourboire, le merci d'une collecte MTN rapprochée), chacun à SON
+      jour et dans SA caisse. `pourboiresDesPieces` les lit d'abord ; le
+      reste de `tipXof` suit la règle d'avant (le premier versement). */
+  pourboiresPoses?: { jour: string; caisse: string; xof: number }[];
   /** RÉGLÉE PAR LA CLIENTE DEPUIS SON TÉLÉPHONE (25 octobre 2026) : la trace
       que la fonction `regler-la-seance` pose avec son versement kkia-… ; le
       Trône y lit le pourboire de l'équipe, le reçu et l'annonce. */

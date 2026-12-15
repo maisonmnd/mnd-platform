@@ -160,8 +160,20 @@ export function pourboiresDesPieces(pieces: readonly Invoice[], branchId: string
   const out: PourboireDuJour[] = [];
   for (const i of pieces) {
     if (i.branchId !== branchId || i.kind !== 'facture') continue;
-    const xof = Math.round(i.tipXof ?? 0);
-    if (!(xof > 0) || i.fx) continue;
+    const tout = Math.round(i.tipXof ?? 0);
+    if (!(tout > 0) || i.fx) continue;
+    /* LES POURBOIRES POSÉS APRÈS COUP D'ABORD (contre-relecture V7, A2) : la
+       pièce soldée rouverte pour un pourboire, le merci d'une collecte : à
+       leur jour, dans leur caisse, jamais au jour du premier versement. */
+    let poses = 0;
+    for (const p of i.pourboiresPoses ?? []) {
+      const x = Math.min(tout - poses, Math.round(Number(p.xof) || 0));
+      if (x <= 0 || !p.caisse || !p.jour) continue;
+      out.push({ invoiceId: i.id, cashbox: p.caisse, xof: x, jour: jourDe(p.jour) });
+      poses += x;
+    }
+    const xof = tout - poses;
+    if (xof <= 0) continue;
     const vs = invoiceReglements(i).filter((p) => p.method !== 'Avoir' && p.method !== 'Acompte' && p.amountXof > 0);
     if (vs.length === 0) continue;
     const leJour = (p: { date?: string }) => jourDe(p.date || i.date);

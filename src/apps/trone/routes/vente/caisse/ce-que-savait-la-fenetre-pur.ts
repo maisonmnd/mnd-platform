@@ -17,6 +17,9 @@
      s'écrit que par le serveur, 0200).
    La Gamme réglée par un autre moyen n'a pas de règle à elle : la vente le
    fait par ses parts (V1), chacune avec sa caisse et sa trace. */
+import {
+  depenseDesFraisMtn, entreeDesFraisGardes, fraisALaChargeDeLaMaison, fraisDeMtn, fraisMtnGardes, tauxMtnDesReglages,
+} from '../../../../../shared/collecte-mtn-pur';
 
 /** QUI PAIE LE RITUEL DE CETTE VENTE : celle qui l'offre (`offertPar`), le geste
     posé sur CE rendez-vous ; sinon le payeur du compte (le parent payeur d'un
@@ -84,13 +87,15 @@ export const idDeLaCollecte = (reference: string): string => `mtn-${String(refer
 /** Ce que la vente reçoit d'une collecte à rapprocher. `montantXof` : ce que la
     pièce peut recevoir pour le rituel (le reste que la demande disait), SANS
     les frais ajoutés pour elle (1,6 %) ni le merci, qui se pose à part en
-    pourboire. */
-export type CollecteDeLaVente = { reference: string; montantXof: number; pourboireXof: number; raison: string };
+    pourboire. `fraisMtnXof` (ceux que MTN a retenus, `frais_xof`) et
+    `fraisAjoutesXof` (les 1,6 % payés par la cliente) : de quoi écrire ses
+    frais au rapprochement (contre-relecture V7, A4). */
+export type CollecteDeLaVente = { reference: string; montantXof: number; pourboireXof: number; raison: string; fraisMtnXof: number; fraisAjoutesXof: number };
 
 /** Une collecte telle que l'adresse la lit (`collectes_mtn`, 0200, la direction seule). */
 export type CollecteLue = {
   reference: string; rdv_id?: string | null; etat?: string; a_rapprocher?: string | null; pose_le?: string | null;
-  montant_xof?: number | null; frais_ajoutes_xof?: number | null; pourboire_xof?: number | null;
+  montant_xof?: number | null; frais_ajoutes_xof?: number | null; pourboire_xof?: number | null; frais_xof?: number | null;
 };
 
 /** CE QUE LA COLLECTE APPORTE À LA PIÈCE (`montantPourLaPiece` du serveur, moins le merci). */
@@ -98,7 +103,32 @@ export function laCollecteDeLaVente(c: CollecteLue): CollecteDeLaVente {
   const n = (x: unknown) => Math.max(0, Math.round(Number(x) || 0));
   const pourLaPiece = Math.max(0, n(c.montant_xof) - n(c.frais_ajoutes_xof));
   const merci = Math.min(n(c.pourboire_xof), pourLaPiece);
-  return { reference: String(c.reference).trim().toLowerCase(), montantXof: pourLaPiece - merci, pourboireXof: merci, raison: String(c.a_rapprocher ?? '') };
+  /* Les frais de MTN : ceux que le serveur a notés à la réception, sinon le taux de la Maison. */
+  const fraisMtn = n(c.frais_xof) > 0 ? n(c.frais_xof) : fraisDeMtn(n(c.montant_xof));
+  return {
+    reference: String(c.reference).trim().toLowerCase(), montantXof: pourLaPiece - merci, pourboireXof: merci, raison: String(c.a_rapprocher ?? ''),
+    fraisMtnXof: fraisMtn, fraisAjoutesXof: n(c.frais_ajoutes_xof),
+  };
+}
+
+/** LES FRAIS D'UNE COLLECTE RAPPROCHÉE (contre-relecture V7, A4) : ceux que le
+    serveur aurait écrits s'il l'avait posée (`collecte-mtn`, « POSÉ »), aux
+    MÊMES identifiants (`exp-mtn-<référence>`, `hors-mtn-<référence>`) : un
+    rejeu, ou le serveur après coup, ne les double jamais. La dépense : la part
+    des frais de MTN que les 1,6 % ne couvrent pas ; l'entrée « Frais MTN
+    gardés » : ce que les 1,6 % laissent après eux. Au jour du rapprochement,
+    dans la caisse MTN Collection. */
+export function lesFraisDeLaCollecte(c: Pick<CollecteDeLaVente, 'reference' | 'fraisMtnXof' | 'fraisAjoutesXof'>, o: { branchId: string; jour: string; reglages?: unknown }): {
+  depense: ReturnType<typeof depenseDesFraisMtn> | null;
+  entree: ReturnType<typeof entreeDesFraisGardes> | null;
+} {
+  const aSaCharge = fraisALaChargeDeLaMaison(c.fraisMtnXof, c.fraisAjoutesXof);
+  const gardes = fraisMtnGardes(c.fraisMtnXof, c.fraisAjoutesXof);
+  const taux = tauxMtnDesReglages(o.reglages ?? null);
+  return {
+    depense: aSaCharge > 0 && o.branchId ? depenseDesFraisMtn({ reference: c.reference, branchId: o.branchId, fraisXof: aSaCharge, jour: o.jour }) : null,
+    entree: gardes > 0 && o.branchId ? entreeDesFraisGardes({ reference: c.reference, branchId: o.branchId, gardesXof: gardes, jour: o.jour, ajoutePct: taux.ajoutePct, retenuPct: taux.retenuPct }) : null,
+  };
 }
 
 /** LA COLLECTE EST-ELLE DÉJÀ SUR UNE PIÈCE ? Son versement (`mtn-<référence>`)
@@ -148,4 +178,16 @@ export function etatDuRapprochement(
   if (!lue) return { rapprochee: false };
   const attendu = laCollecteDeLaVente(c).montantXof;
   return { rapprochee: true, pieceId: lue.piece.id, ...(lue.piece.number ? { numero: lue.piece.number } : {}), resteXof: Math.max(0, attendu - lue.montantXof) };
+}
+
+/** LES COLLECTES TELLES QUE LE RAPPROCHEMENT MTN LES LIT (contre-relecture V7,
+    A3) : le serveur n'efface jamais `a_rapprocher` ; une collecte que la
+    direction a rapprochée (son versement `mtn-<référence>` sur une pièce du
+    poste) se lit désormais réglée. Sans cela, la trésorerie l'expliquait
+    encore « arrivée chez MTN, sur aucune pièce » alors que le tiroir la
+    porte : un écart négatif que rien n'explique. */
+export function lesCollectesDuRapprochement<C extends CollecteLue>(
+  collectes: readonly C[], pieces: readonly { id: string; number?: string; payments?: readonly { id: string; amountXof: number }[] | null }[],
+): C[] {
+  return collectes.map((c) => (c.a_rapprocher && etatDuRapprochement(c, pieces).rapprochee ? { ...c, a_rapprocher: null } : c));
 }

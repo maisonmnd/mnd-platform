@@ -293,7 +293,8 @@ dit('C12 la fiche du rendez-vous porte la ligne', true, sh.includes('{appt && <A
    découpe avec une garde : un repère absent rend un morceau vide, et l'épreuve crie. */
 const caisse = lis('src/apps/trone/routes/vente/Caisse.tsx');
 const iEncaisse = caisse.indexOf("l'accord des nouvelles au comptoir, tant que sa fiche n'a");
-const encaisse = iEncaisse >= 0 ? caisse.slice(iEncaisse, caisse.indexOf('{reussite.avisGoogle && (', iEncaisse)) : '';
+const jEncaisse = iEncaisse >= 0 ? caisse.indexOf('{reussite.avisGoogle && (', iEncaisse) : -1;
+const encaisse = iEncaisse >= 0 && jEncaisse > iEncaisse ? caisse.slice(iEncaisse, jEncaisse) : '';
 dit('C13 « Encaisse » de la vente porte la ligne, pour la tete de la vente', [true, true],
   [encaisse.length > 0 && encaisse.includes('{reussite.clientId && <AccordAuComptoir client={clients.find((c) => c.id === reussite.clientId)} />}'),
     !lis('src/apps/trone/routes/clients/actions.tsx').includes('function EcranCEstRegle')]);
