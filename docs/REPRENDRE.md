@@ -2,7 +2,9 @@
 
 État au 15 août 2026. À lire en premier dans une nouvelle session.
 
-## LE PONT DES ASSISTANTS : 15 décembre 2026, CONSTRUIT (à mettre en ligne : 0290, assistants-maison 2026-12-15-a, le Trône)
+## LE PONT DES ASSISTANTS : 15 décembre 2026, EN LIGNE (0290, assistants-maison 2026-12-15-a v47, Trône et Ma Couronne build 20261215071641)
+
+**En ligne le 15 décembre 2026** au commit d4e237d20, par l'agent de mise en ligne : 0290 passée (RLS protégée, 1 politique de lecture, 0 message au départ), assistants-maison v47 sans JWT (le GET dit 2026-12-15-a ; un `pont.lire` sans jeton rend 403), Trône gh-pages df1531ba0 (618/618 identiques au servi) et Ma Couronne gh-pages 549ece32f (319/319). Essai réel depuis le dossier d'Opale : premier message déposé pour Onyx (une information, l'essai : il répond « fait » à son prochain réveil), Onyx relié et endormi, aucune notification (message normal) ; le guetteur des assistants a tourné une fois contre la vraie fonction. Reste : le retour d'Onyx, à son réveil sur le Mac de Brice (il prend la nouvelle ligne de commande et le guetteur au lanceur).
 
 Demande de Yéman : « un système où Opale et Onyx s'échangent des informations, pour que tous les changements, modifications, instructions qu'Onyx a pour Opale y parviennent ; un pont d'échange ou de transfert d'information et d'exécution ». Construit directement sur son « construis », sans maquette.
 
