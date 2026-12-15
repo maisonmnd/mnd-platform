@@ -138,7 +138,8 @@ const BRANCHEMENTS = [
       && />Encaisser \{fmtMoney\(Number\(e\.montant_xof\) \|\| 0, currency\)\}<\/Button>/.test(t)
       && /`Espèces remises par \$\{e\.nom\}, reçues sur son TPE\$\{o\.appareil \? ` \(\$\{o\.appareil\}\)` : ''\}`/.test(l('src/shared/tpe-de-poche-pur.ts'))
       && /note: noteDesEspecesRemises\(e, \{ appareil, argent: \(n\) => fmtMoney\(n, currency\) \}\)/.test(c)
-      && /setParts\(\(prev\) => \[\.\.\.prev, \{ id, methode, montantXof: montant, \.\.\.\(p\.caisse \? \{ caisse: p\.caisse \} : \{\}\), note: e\.note \}\]\);/.test(c)
+      /* Une part par déclaration (`esp-<ligne>`, contre-relecture du 15 décembre 2026, constat 3). */
+      && /setParts\(\(prev\) => \(prev\.some\(\(x\) => x\.id === id\) \? prev : \[\.\.\.prev, \{ id, methode, montantXof: montant, \.\.\.\(p\.caisse \? \{ caisse: p\.caisse \} : \{\}\), note: e\.note \}\]\)\);/.test(c)
       && /especesRemises \? \{ \.\.\.partNeuve\('especes', especesRemises\.montantXof\), note: especesRemises\.note \}/.test(f)
       && /\{especesRemises && \(\n\s*<p data-enc="especes-remises"/.test(f);
   }],

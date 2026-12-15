@@ -474,7 +474,8 @@ const controles = [
       && /e\.source === 'whatsapp'[\s\S]{0,400}?`Espèces remises par \$\{e\.nom\}, reçues sur son TPE\$\{o\.appareil \? ` \(\$\{o\.appareil\}\)` : ''\}`/.test(s.pur)
       && /note: noteDesEspecesRemises\(e, \{ appareil, argent: \(n\) => fmtMoney\(n, currency\) \}\)/.test(s.caisse)
       && /const ecrite = !!v\.partId && lesPiecesDuMagasin\.get\(\)\.some\(\(i\) => \(i\.payments \?\? \[\]\)\.some\(\(x\) => x\.id === v\.partId\)\);\n\s*if \(!ecrite\) return;\n\s*void gesteDuTpe\('especes-traitees', \{ id: especes\.id, statut: 'recue' \}\)/.test(s.caisse)
-      && !/statut: 'recue'/.test(s.trone)
+      /* L'écran ne marque « reçue » que ce qu'une pièce porte déjà, ou un rituel soldé (contre-relecture du 15 décembre 2026, constat 3). */
+      && (s.trone.match(/statut: 'recue'/g) ?? []).length === 1 && /\{offreDe\(e\) === 'marquer-recue'\s*\? <Button variant="copper" size="sm" disabled=\{enCours !== null\} onClick=\{\(\) => \{ void marqueRecue\(e\); \}\}/.test(s.trone)
       && /gesteDuTpe\('especes-permises', \{ branchId: branch\.id, membreId: m\.id, oui \}\)/.test(s.trone)
       && !/from\('tpe_especes'\)\.(update|insert|upsert|delete)/.test(s.trone + s.magasin + s.caisse),
     casse: (s) => ({ ...s, caisse: remplace(s.caisse, '    if (!ecrite) return;\n', '') }),

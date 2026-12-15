@@ -479,8 +479,9 @@ dit('le reçu : jamais pour un rituel passé, même payé aujourd\'hui ; jamais 
     [true, true, true, true],
     [/navigate\(adresseDeLaVente\(\{ rdv: rdvCible\.id, capture: capture\.id \}\), \{ state: \{ retour: `\$\{lieu\.pathname\}\$\{lieu\.search\}` \} \}\)\}>Inscrire au Carnet/.test(carte),
       /if \(v\.capture\) lisLaCapture\(\{ montantXof: v\.capture\.montantXof, moyen: v\.capture\.moyen as MoyenLu, jour: v\.capture\.jour, reference: v\.capture\.reference \}\);/.test(caisseV6),
-      /if \(!v\?\.pose \|\| !reussite \|\| reussite\.rituelId !== v\.rdvId\) return;\n\s*setVoyage\(null\);\n\s*marqueCeQuiAVoyage\(v, v\.rdvId\);/.test(caisseV6)
-        && /if \(v\.capture\) marqueInscrite\(v\.capture\.id, rdvId\);/.test(caisseV6),
+      /* Et seulement si sa pièce porte son versement (contre-relecture du 15 décembre 2026, constat 11). */
+      /if \(!v\?\.pose \|\| !reussite \|\| reussite\.rituelId !== v\.rdvId\) return;\n\s*setVoyage\(null\);\n\s*marqueCeQuiAVoyage\(v, v\.rdvId, reussite\.invoiceId\);/.test(caisseV6)
+        && /if \(v\.capture && piece && laCaptureEstEcrite\(\{ versements: piece\.payments \?\? \[\], connus: new Set\(v\.connus \?\? \[\]\), methode: v\.methodeLue \}\)\) marqueInscrite\(v\.capture\.id, rdvId\);/.test(caisseV6),
       !/marqueInscrite\(capture\.id, rdvCible\.id\)/.test(carte) && !/PayAppointmentModal/.test(carte)]);
   dit('la carte n\'écrit pas d\'argent, n\'envoie rien, n\'appelle pas Claude', false, /(invoicesStore|appointmentsStore)\.set\(|envoie(Le|La|Sur)|demandeAClaude|updateInvoice|addPayment/.test(carte));
   dit('la carte : le droit du chantier, la capture déjà inscrite reconnue, l\'année sur chaque date', [true, true, false],
