@@ -34,7 +34,7 @@
 
 /* ⟨dime⟩ */
 
-export const VERSION_DE_LA_DIME = '2026-12-15-b';
+export const VERSION_DE_LA_DIME = '2026-12-15-c';
 
 /** Le motif du prélèvement qui verse la dîme. */
 export const MOTIF_DE_LA_DIME = 'Dîme';
@@ -86,6 +86,14 @@ export const TRACE_DU_RAPPEL = 'Un engagement du 1er à honorer (le détail au T
 export const TRACE_DE_LA_REPONSE = 'Engagement du 1er noté au Trône.';
 
 /** Le mois d'avant (aaaa-mm). */
+/** Le jour d'un instant à Cotonou (UTC+1, sans heure d'été), aaaa-mm-jj :
+    l'écran écrit l'instant en UTC, une dîme arrêtée à 0 h 30 est du jour même
+    à Cotonou. Un instant illisible garde ses dix premiers signes. */
+export function jourDeLArret(iso?: string | null): string {
+  const t = Date.parse(String(iso ?? ''));
+  return Number.isFinite(t) ? new Date(t + 3_600_000).toISOString().slice(0, 10) : String(iso ?? '').slice(0, 10);
+}
+
 export function moisPrecedent(mk: string): string {
   const [y, m] = String(mk).split('-').map(Number);
   if (!y || !m) return '';
@@ -203,7 +211,7 @@ export function rappelAFaire(o: { moisCourant: string; jour: string; heure: numb
   const d = o.dime;
   if (!d || d.mois !== moisPrecedent(o.moisCourant)) return false;
   if (o.heure < HEURE_DU_RAPPEL || o.heure >= HEURE_LIMITE_DU_RAPPEL) return false;
-  const avantAujourdhui = d.arreteePar === 'Grenat' || String(d.arreteeLe ?? '').slice(0, 10) < String(o.jour);
+  const avantAujourdhui = d.arreteePar === 'Grenat' || jourDeLArret(d.arreteeLe) < String(o.jour);
   return d.etat === 'arretee' && d.dimeXof > 0 && !d.rappelLe && avantAujourdhui && Math.round(o.verseXof) < d.dimeXof;
 }
 

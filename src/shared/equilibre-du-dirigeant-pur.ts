@@ -34,7 +34,7 @@
 
 /* ⟨equilibre⟩ */
 
-export const VERSION_DE_L_EQUILIBRE = '2026-12-15-c';
+export const VERSION_DE_L_EQUILIBRE = '2026-12-15-d';
 
 /** La clé du document (table `documents`), réservée au souverain (0291). */
 export const CLE_DE_L_EQUILIBRE = 'mnd_equilibre_du_dirigeant';

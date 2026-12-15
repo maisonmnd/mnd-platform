@@ -5,7 +5,7 @@ import { usePrelevements, type Prelevement } from '../../../../shared/foyer';
 import type { EquilibreDuDirigeant, OrdreDeRepartition } from '../../../../shared/equilibre-du-dirigeant-pur';
 import {
   auCoffrePourLeMois, dimeArretee, estUneDime, estUneOffrande, etatDeLaDime, ETAT_DE_LA_DIME_DIT, idDeLaMiseDeCote, idDeLaSortieDuCoffre,
-  idDuVersementDeLaDime, moisAcquitte, moisDit, moisPrecedent, sortieDuCoffre, verseePourLeMois, versementDeLaDime, type DimeGardee,
+  idDuVersementDeLaDime, jourDeLArret, moisAcquitte, moisDit, moisPrecedent, sortieDuCoffre, verseePourLeMois, versementDeLaDime, type DimeGardee,
 } from '../../../../shared/la-dime-pur';
 import { monthTitle, todayISO } from './_shared';
 
@@ -150,7 +150,7 @@ export function LaDime({ mk, moisCourant, ordre, taux, branchId, doc, setDoc, de
             {dime?.etat === 'arretee' && ligneDEtat(
               `Arrêtée${dime.arreteePar === 'Grenat' ? ' par Grenat' : ''}, sur ${fmt(dime.resultatReelXof)} de résultat réel`,
               dime.dimeXof,
-              dime.arreteeLe ? `Le ${dime.arreteeLe.slice(8, 10)}/${dime.arreteeLe.slice(5, 7)}` : 'Arrêtée',
+              dime.arreteeLe ? `Le ${jourDeLArret(dime.arreteeLe).slice(8, 10)}/${jourDeLArret(dime.arreteeLe).slice(5, 7)}` : 'Arrêtée',
             )}
             {dime?.etat === 'arretee' && dime.avant && ligneDEtat('L’arrêt d’avant', dime.avant.dimeXof, 'Remplacé')}
             {dime?.etat === 'arretee' && e.etat !== 'sans-dime' && ligneDEtat('Au Coffre, enveloppe Dîme', auCoffre, auCoffre > 0 ? 'Réservée' : 'Pas encore mise de côté')}

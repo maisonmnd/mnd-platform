@@ -24,7 +24,7 @@ import {
   LIGNE_DU_CONSEIL, MOTIF_DE_LA_DIME, NOTIFICATION_DU_RAPPEL, PREFIXE_DU_BOUTON_VERSEE, TRACE_DE_LA_REPONSE, TRACE_DU_RAPPEL,
   arretDuPremier, auCoffrePourLeMois, avecLeRappel, cleDuNumero, composantsDuRappel, dimeArretee, estUneDime, estUneOffrande, etatDeLaDime, francsDime,
   idDeLaMiseDeCote, idDeLaSortieDuCoffre, idDuBoutonVersee, idDuVersementDeLaDime, ligneDuConseil, lisLeBoutonVersee, moisAcquitte, moisDit, moisPrecedent,
-  numeroDeMeta, rappelAFaire, sortieDuCoffre, texteApresVersee, texteDuRappel, verseePourLeMois, versementDeLaDime,
+  jourDeLArret, numeroDeMeta, rappelAFaire, sortieDuCoffre, texteApresVersee, texteDuRappel, verseePourLeMois, versementDeLaDime,
   type DimeGardee,
 } from '../src/shared/la-dime-pur';
 import { readFileSync } from 'node:fs';
@@ -43,7 +43,7 @@ const dit = (nom: string, attendu: unknown, obtenu: unknown) => {
 const vrai = (nom: string, b: boolean) => dit(nom, true, b);
 
 /* ══ 1. LE TAUX, LES MOTS ══════════════════════════════════════════════════ */
-dit('la version et la cle', ['2026-12-15-c', 'mnd_equilibre_du_dirigeant', 10, 80], [VERSION_DE_L_EQUILIBRE, CLE_DE_L_EQUILIBRE, TAUX_DE_LA_DIME_PAR_DEFAUT, CONFIANCE_SUFFISANTE]);
+dit('la version et la cle', ['2026-12-15-d', 'mnd_equilibre_du_dirigeant', 10, 80], [VERSION_DE_L_EQUILIBRE, CLE_DE_L_EQUILIBRE, TAUX_DE_LA_DIME_PAR_DEFAUT, CONFIANCE_SUFFISANTE]);
 dit('le document par defaut : dix pour cent, aucune regle, aucune dime', { version: 1, tauxDime: 10, regles: [], dimes: [] }, EQUILIBRE_PAR_DEFAUT);
 dit('le taux de la dime : regle, borne de 0 a 100, sinon le defaut',
   [10, 12, 0, 10, 10, 10, 10],
@@ -293,6 +293,11 @@ dit('arretee a l ecran par la direction : le matin suivant, jamais le jour meme 
   [false, false, true, true, true],
   [RAP(10, ECRAN11, 0, '2026-12', '2026-12-09'), RAP(20, ECRAN11, 0, '2026-12', '2026-12-09'), RAP(7, ECRAN11, 0, '2026-12', '2026-12-10'),
     RAP(7, ARR11, 0, '2026-12', '2026-12-01'), RAP(9, { ...ECRAN11, arreteeLe: undefined }, 0, '2026-12', '2026-12-09')]);
+const MINUIT = { ...ECRAN11, arreteeLe: '2026-12-09T23:30:00.000Z' };
+dit('le jour de l arret se lit a Cotonou (UTC+1) : 23 h 30 UTC est le lendemain ; arretee a 0 h 30, pas rappelee ce matin-la, rappelee le suivant',
+  ['2026-12-10', '2026-12-09', '2027-01-01', '', 'pas-une-da', false, true],
+  [jourDeLArret('2026-12-09T23:30:00.000Z'), jourDeLArret('2026-12-09T22:59:59.000Z'), jourDeLArret('2026-12-31T23:30:00.000Z'), jourDeLArret(undefined), jourDeLArret('pas-une-date'),
+    RAP(7, MINUIT, 0, '2026-12', '2026-12-10'), RAP(7, MINUIT, 0, '2026-12', '2026-12-11')]);
 dit('le toucher « Versee » : son identifiant se relit ; un mois faux, une maison a deux-points, un autre prefixe ne se lisent pas',
   ['dime-versee:br_1-x:2026-11', { branchId: 'br_1-x', mois: '2026-11' }, null, null, null, null],
   [idDuBoutonVersee('br_1-x', '2026-11'), lisLeBoutonVersee(idDuBoutonVersee('br_1-x', '2026-11')), lisLeBoutonVersee('dime-versee:br1:2026-13'),
