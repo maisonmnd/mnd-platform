@@ -2,6 +2,15 @@
 
 État au 15 août 2026. À lire en premier dans une nouvelle session.
 
+## AUJOURD’HUI LIT AUSSI LES MESSAGES DE L’ÉQUIPE, 15 décembre 2026 (construit, bancs verts ; mise en ligne par l’agent : Trône + Ma Couronne ; aucune fonction, aucun SQL, aucun secret, aucun modèle Meta)
+
+« Fais aussi lire les messages de l’équipe dans Aujourd’hui » (Yéman, après « L’équipe à part des clientes dans les Conversations » du 9 décembre, et après avoir confirmé le prénom dans l’alerte).
+
+- **La règle** (`shared/aujourdhui-pur.ts`, `actionsDesMessagesDeLEquipe`, appelée par `actionsDuJour`) : une ligne par conversation de l’équipe ou d’un prestataire REÇUE ET PAS LUE (`recusDeLEquipe`, rien d’avant le 9 décembre), et elle seule. « Lire son message », détail « Équipe · <texte> » ou « Prestataire · <texte> », une heure de délai comme tout message écrit, geste « Lire » vers `/gerard?vue=conversations&n=…&ouvre=1` (la puce « Équipe » s’ouvre d’elle-même). La ligne s’en va quand la conversation est lue. Une conversation lue de l’équipe ne fait PAS de « Répondre » : choix de la session, pour ne pas courir sur chaque échange de l’équipe. Un numéro trié n’en fait pas ; une boîte de cliente passée là non plus.
+- **Pour la direction seule** (`prochaine-action/useActions.ts`) : `useEstDirection()`, sinon aucune boîte de l’équipe n’est passée (la base n’en donne de toute façon aucune au personnel). Les boîtes viennent de `useLesBoitesDeLEquipe` (le même calcul que la pastille indigo).
+- **Banc** : `verifie-aujourdhui` (113 contrôles, dont 11 de l’équipe ; `--prouve` : 42 fautes, 8 nouvelles, toutes crient). Suivis verts : assistant-aujourdhui, c-est-fait, recus, les-conversations-de-l-equipe, la-facturation, envoyer-maintenant, la-salle-des-envois, alarme-whatsapp ; tsc 0.
+- **Déjà rouge sur main, hors de ce chantier** : `verifie-suggerer-un-rendez-vous` IV2 attend une VERSION de confirmation-rdv datée du 2 au 9 décembre ; elle est au 2026-12-10-a (5d929f50b). Le motif est à élargir par qui reprend ce banc.
+
 ## OPALE AU TRÔNE : 15 décembre 2026, EN LIGNE (0292, assistants-maison v49 2026-12-15-b, Trône build 20261215090005)
 
 **En ligne le 15 décembre 2026** au commit bf9bc3986, par la session elle-même : 0292 passée (le cron `opale-au-trone` chaque minute, actif ; son premier passage à 08:59Z « 0 rows », rien n'attendait), assistants-maison v48 → v49 sans JWT (le serveur dit 2026-12-15-b), Trône build 20261215090005 publié seul, 623/623 identiques au servi. **Essai réel** à 10 h 05 (Cotonou), par l'écran Les assistants dans Chrome : « Essai de Claude, ne rien changer : dites-moi combien de rendez-vous la Maison a demain, et à quelles heures. » Prise par le Trône au passage suivant (09:06Z, « 1 row »), faite en un essai, la réponse dans le fil (deux rendez-vous le mercredi 16 décembre 2026, prénom seul, « Je n'ai rien changé »), le compte du mois d'Opale à jour.
