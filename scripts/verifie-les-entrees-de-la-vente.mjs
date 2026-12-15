@@ -183,7 +183,7 @@ const BRANCHEMENTS = [
   }],
   ['la fiche du rendez-vous : « Encaisser 25 000 F » plein, « Enregistrer » en second, « Regle · voir les reglements » vers sa piece (M11)', (l) => {
     const f = code(l, FICHE);
-    return f.includes('Encaisser {argent(aEncaisserXof)}') && f.includes('<Button variant="copper" data-rdv="encaisser" onClick={enregistreEtEncaisse} disabled={!pret || bloque}>')
+    return f.includes('Encaisser {argent(aEncaisserXof)}') && f.includes('<Button variant="copper" data-fiche-rdv="encaisser" onClick={enregistreEtEncaisse} disabled={!pret || bloque}>')
       && f.includes("<Button variant={onEncaisser && apptPayState(appt, byId) !== 'payé' && aEncaisserXof > 0 ? 'ghost' : 'copper'} onClick={() => save(status)}")
       && f.includes('Réglé · voir les règlements') && f.includes('navigate(`/factures?id=${encodeURIComponent(pieceId)}`);')
       && f.includes("pieceId = emettreLaPieceDuRituelRegle(relu, byId, relu.branchId).pieceId;")

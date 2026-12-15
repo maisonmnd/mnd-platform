@@ -44,7 +44,8 @@ dit('le reste se dit au jour et au telephone, sans prix pour qui ne les voit pas
 dit('Encaisser reste sur un rituel honore qui doit encore, au jour et au telephone', [2, 0, true, true],
   [(code.match(/\{aEncaisser\(a\) && (?:h >= CARTE_ENCAISSER_PX && )?\(/g) ?? []).length,
     (code.match(/a\.status !== 'honoré' && apptPayState\(a, byId\) !== 'payé'/g) ?? []).length,
-    /const aEncaisser = \(a: Appointment\) => \(a\.status === 'honoré' \? doitEncore\(a\) : apptPayState\(a, byId\) !== 'payé'\);/.test(code),
+    /* Les Portes du paiement, V6 (15 décembre 2026) : le même juge, pour qui ouvre la Caisse (`peutEncaisserIci`). */
+    /const aEncaisser = \(a: Appointment\) => peutEncaisserIci && \(a\.status === 'honoré' \? doitEncore\(a\) : apptPayState\(a, byId\) !== 'payé'\);/.test(code),
     /* Si le bouton du bas depend de la hauteur, la carte courte a le sien. */
     !/h >= CARTE_ENCAISSER_PX/.test(code) || /\{aEncaisser\(a\) && h < CARTE_ENCAISSER_PX \? \(/.test(code)]);
 dit('le cuivre existe dans la feuille, et il ne palit pas', [true, true, true, true, false],

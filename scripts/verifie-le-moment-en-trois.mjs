@@ -105,7 +105,8 @@ const PANNES = [
   ['la fenetre ne dit plus le Moment aux lignes du rituel', CAISSE, 'remiseDe: (i) => remiseDeLigne(appt, i), moment: !!appt.momentEnTrois,', 'remiseDe: (i) => remiseDeLigne(appt, i), moment: false,'],
   ['la note « au lieu de » revient sur la piece du tiers', CAISSE, '        ? (appt.momentEnTrois ? nomForfait : `${nomForfait}', '        ? (false ? nomForfait : `${nomForfait}'],
   /* ── La fiche ── */
-  ['la fiche ne propose pas le tiers du jour', FICHE, '            {aEncaisser > 0 && rdvDuJour && (', '            {false && ('],
+  /* V6 (15 décembre 2026) : le bouton suit aussi l'accès à la Caisse (`onEncaisser`). */
+  ['la fiche ne propose pas le tiers du jour', FICHE, '            {aEncaisser > 0 && rdvDuJour && onEncaisser && (', '            {false && ('],
   ['la fiche devine le prenom par split', FICHE, '  const appel = appelDe(client, undefined);', "  const appel = (client.name ?? '').split(' ')[0];"],
   ['la fiche force une largeur de 900 px', FICHE, "style={{ display: 'grid', gridTemplateColumns: '1fr auto'", "style={{ width: 900, display: 'grid', gridTemplateColumns: '1fr auto'"],
   /* ── Ma Couronne ── */

@@ -143,16 +143,19 @@ const controles = [
      n avait aucun acces court. La fiche « Modifier le rendez-vous » l offre. */
   {
     dit: 'la fiche du rendez-vous l offre le jour meme, ou des que sa note existe, jamais annule',
-    ok: (s) => /const enDirectSOffre = !!appt && !!onEnDirect && appt\.status !== 'annulé'\s*&& \(appt\.date === todayISO\(\) \|\| !!appt\.lienDeReglement\);/.test(s.rdv)
+    /* Les Portes du paiement, V6 (15 décembre 2026) : `enDirect` est celui de l'écran, ou, pour un écran
+       qui encaisse sans l'ouvrir lui-même, la fenêtre « En direct » ouverte par la fiche. */
+    ok: (s) => /const enDirectSOffre = !!appt && !!enDirect && appt\.status !== 'annulé'\s*&& \(appt\.date === todayISO\(\) \|\| !!appt\.lienDeReglement\);/.test(s.rdv)
+      && /const enDirect = onEnDirect \?\? \(onEncaisser && !sansPrix \? \(a: Appointment\) => setEnDirectIci\(a\) : undefined\);/.test(s.rdv)
       && /\{enDirectSOffre && \(\s*<button type="button" className="trc-rdv3__lien trc-rdv3__lien--clair" onClick=\{ouvreEnDirect\}[^>]*>\s*En direct\s*<\/button>/.test(s.rdv),
-    casse: (s) => ({ ...s, rdv: remplace(s.rdv, "!!onEnDirect && appt.status !== 'annulé'", '!!onEnDirect') }),
+    casse: (s) => ({ ...s, rdv: remplace(s.rdv, "!!enDirect && appt.status !== 'annulé'", '!!enDirect') }),
   },
   {
     /* 1er decembre 2026 (audit A5) : l'enregistrement peut attendre la base ;
        le direct s'ouvre alors quand il a eu lieu (`save(status, puis)`). */
     dit: 'la fiche enregistre ce qui a bouge avant d ouvrir la fenetre',
-    ok: (s) => /const ouvreEnDirect = \(\) => \{\s*if \(!appt \|\| !onEnDirect\) return;\s*if \(!rienNaBouge && !save\(status, \(\) => onEnDirect\(appt\)\)\) return;\s*onEnDirect\(appt\);\s*\};/.test(s.rdv),
-    casse: (s) => ({ ...s, rdv: s.rdv.replace(/(if \(!appt \|\| !onEnDirect\) return;\s*)if \(!rienNaBouge && !save\(status, \(\) => onEnDirect\(appt\)\)\) return;/, '$1') }),
+    ok: (s) => /const ouvreEnDirect = \(\) => \{\s*if \(!appt \|\| !enDirect\) return;\s*if \(!rienNaBouge && !save\(status, \(\) => enDirect\(appt\)\)\) return;\s*enDirect\(appt\);\s*\};/.test(s.rdv),
+    casse: (s) => ({ ...s, rdv: s.rdv.replace(/(if \(!appt \|\| !enDirect\) return;\s*)if \(!rienNaBouge && !save\(status, \(\) => enDirect\(appt\)\)\) return;/, '$1') }),
   },
   {
     dit: 'la fiche n importe pas la fenetre (elle lit deja ce fichier) : l ecran qui l ouvre la pose',
@@ -168,7 +171,8 @@ const controles = [
   {
     dit: 'Carnet et Tableau de bord : leur fiche l offre aussi',
     ok: (s) => /onEnDirect=\{sansPrix \? undefined : \(a\) => \{ setModal\(null\); setDirectAppt\(a\); \}\}/.test(s.carnet)
-      && /<RdvModal appt=\{editAppt\} onClose=\{\(\) => setEditAppt\(null\)\} onEnDirect=\{\(a\) => \{ setEditAppt\(null\); setDirectAppt\(a\); \}\} \/>/.test(s.bord),
+      /* V6 : la fiche du Tableau de bord encaisse aussi (vers la vente), avant « En direct ». */
+      && /<RdvModal appt=\{editAppt\} onClose=\{\(\) => setEditAppt\(null\)\} onEncaisser=\{peutEncaisserIci \? \(a\) => \{ setEditAppt\(null\); encaisse\(a\); \} : undefined\} onEnDirect=\{\(a\) => \{ setEditAppt\(null\); setDirectAppt\(a\); \}\} \/>/.test(s.bord),
     casse: (s) => ({ ...s, carnet: remplace(s.carnet, 'onEnDirect={sansPrix ? undefined : (a) =>', 'onEnDirect={(a) =>') }),
   },
 ];

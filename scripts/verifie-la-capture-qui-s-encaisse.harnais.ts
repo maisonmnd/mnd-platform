@@ -469,12 +469,19 @@ dit('le reçu : jamais pour un rituel passé, même payé aujourd\'hui ; jamais 
   dit('la carte : « Lu par Claude · à vérifier », les quatre cases, les trois boutons', [true, true, true, true, true, true, true],
     ['Lu par Claude · à vérifier', '<span>Montant</span>', '<span>Jour</span>', '<span>Référence</span>', '<span>Moyen</span>', 'Inscrire au Carnet', 'Ce n’est pas un paiement'].map((m) => carte.includes(m)));
   dit('... « Un autre rendez-vous » ouvre ce qu\'elle doit', true, carte.includes("'Un autre rendez-vous'"));
-  dit('« Inscrire au Carnet » emprunte l\'écran d\'encaissement du Carnet, préremplie de la lecture ; inscrite seulement quand il a encaissé',
+  /* LES PORTES DU PAIEMENT, V6 (15 décembre 2026) : « Inscrire au Carnet »
+     ouvre LA VENTE de la Caisse (`&capture=`), qui se remplit de la lecture
+     (`lisLaCapture`, comme « Déposer une capture ») et marque la capture
+     « inscrite » APRÈS l'écriture ; la carte ne la marque plus elle-même.
+     `verifie-les-entrees-de-la-vente` éprouve le reste. */
+  const caisseV6 = source(CAISSE);
+  dit('« Inscrire au Carnet » ouvre la vente de la Caisse, préremplie de la lecture ; inscrite seulement quand elle a encaissé',
     [true, true, true, true],
-    [/<PayAppointmentModal[\s\S]*?initial=\{\{ montantXof: lecture\.montantXof, moyen: lecture\.moyen, jourDuPaiement: lecture\.jour, reference: lecture\.reference \}\}/.test(carte),
-      /onEncaisse=\{\(\) => marqueInscrite\(capture\.id, rdvCible\.id\)\}/.test(carte),
-      (carte.match(/marqueInscrite\(capture\.id, rdvCible\.id\)/g) ?? []).length === 1,
-      /onClick=\{\(\) => setAEncaisser\(rdvCible\.id\)\}>Inscrire au Carnet/.test(carte)]);
+    [/navigate\(adresseDeLaVente\(\{ rdv: rdvCible\.id, capture: capture\.id \}\), \{ state: \{ retour: `\$\{lieu\.pathname\}\$\{lieu\.search\}` \} \}\)\}>Inscrire au Carnet/.test(carte),
+      /if \(v\.capture\) lisLaCapture\(\{ montantXof: v\.capture\.montantXof, moyen: v\.capture\.moyen as MoyenLu, jour: v\.capture\.jour, reference: v\.capture\.reference \}\);/.test(caisseV6),
+      /if \(!v\?\.pose \|\| !reussite \|\| reussite\.rituelId !== v\.rdvId\) return;\n\s*setVoyage\(null\);\n\s*marqueCeQuiAVoyage\(v, v\.rdvId\);/.test(caisseV6)
+        && /if \(v\.capture\) marqueInscrite\(v\.capture\.id, rdvId\);/.test(caisseV6),
+      !/marqueInscrite\(capture\.id, rdvCible\.id\)/.test(carte) && !/PayAppointmentModal/.test(carte)]);
   dit('la carte n\'écrit pas d\'argent, n\'envoie rien, n\'appelle pas Claude', false, /(invoicesStore|appointmentsStore)\.set\(|envoie(Le|La|Sur)|demandeAClaude|updateInvoice|addPayment/.test(carte));
   dit('la carte : le droit du chantier, la capture déjà inscrite reconnue, l\'année sur chaque date', [true, true, false],
     [/peutDemander\(staff\?\.role, CHANTIER_CAPTURE/.test(carte), /dejaInscriteParSaReference\(/.test(carte), /\bfr(Jour|Short|Court)\(/.test(carte)]);

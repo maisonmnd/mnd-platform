@@ -116,7 +116,8 @@ dit('ce qui presse : des compteurs qui filtrent la liste', true, /ceQuiPresse\(/
    objectif, verifie-les-objectifs-des-fauteuils), plus sur fauteuils × heures. */
 dit('les jours disent leur charge, sur leur objectif', true, carnet.includes('chargeSurObjectif(n, r)'));
 dit('chaque ligne a ses signaux (calcul en infobulle) et UN geste', [true, true], [carnet.includes('title={s.pourquoi}'), carnet.includes('gesteDuRdv(')]);
-dit('« Encaisser l ancien » ouvre l encaissement du plus ancien rituel du', true, carnet.includes("if (g.cle === 'ancien') { const d = signaux.dettes.get(a.clientId); if (d) setPayAppt(appts.find((x) => x.id === d.plusAncien.id) ?? null); }"));
+/* Les Portes du paiement, V6 (15 décembre 2026) : l'encaissement est la vente de la Caisse (`encaisse`). */
+dit('« Encaisser l ancien » ouvre l encaissement du plus ancien rituel du', true, carnet.includes("if (g.cle === 'ancien') { const d = signaux.dettes.get(a.clientId); if (d) encaisse(appts.find((x) => x.id === d.plusAncien.id)); }"));
 dit('la recherche comprend une phrase et le dit', [true, true], [carnet.includes('comprendsLaPhrase(query,'), carnet.includes('Le Carnet comprend')]);
 dit('pas de tiret cadratin dans ce que l ecran dit', false, carnet.includes('—'));
 /* UNE VENUE = UN RDV PASSÉ HONORÉ, ENCAISSÉ OU FACTURÉ — 26 octobre 2026 (Mariette M., « n'annule jamais »). */

@@ -125,7 +125,8 @@ dit(2, 'le menu des heures du Trone commence a 08:30, et la place d un jour ouve
   const modale = source('src/apps/trone/routes/clients/_shared.tsx');
   const ds = source('src/ds/ds.css');
   dit(3, 'les reglements s ouvrent sans enregistrer un rendez-vous inchange ; le calendrier du champ passe devant la fenetre', [true, true, true], [
-    modale.includes('if (!rienNaBouge && !save(status, () => onEncaisser(appt))) return;'),
+    /* Les Portes du paiement, V6 (15 décembre 2026, M11) : « Réglé · voir les règlements » ouvre SA pièce (Factures) ; un rendez-vous inchangé n'est pas enregistré d'abord. */
+    modale.includes('if (!rienNaBouge && !save(status, () => { void allerALaPiece(); })) return;'),
     modale.includes('onClick={voirLesReglements}>'),
     /\.mnd-date__pop \{[^}]*z-index: calc\(var\(--z-modal\) \+ 60\)/.test(ds),
   ]);

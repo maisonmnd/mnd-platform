@@ -165,6 +165,8 @@ const FICHIERS = {
   magasin: 'src/shared/tpe-de-poche.ts',
   telephone: 'src/apps/tpe/App.tsx',
   trone: 'src/apps/trone/routes/vente/TpeDePoche.tsx',
+  /* La vente de la Caisse reçoit les espèces d'un TPE (les Portes du paiement, V6). */
+  caisse: 'src/apps/trone/routes/vente/Caisse.tsx',
   regler: 'src/apps/regler/App.tsx',
   vite: 'vite.config.ts',
   sites: 'scripts/build-sites.mjs',
@@ -463,11 +465,19 @@ const controles = [
        espèces, au montant déclaré, avec le téléphone dans la note. Depuis le
        3 décembre (lot 3 des demandes de l'équipe), une déclaration faite sur
        WhatsApp a sa propre note, avant celle du TPE. */
-    ok: (s) => /<PayAppointmentModal\s+appt=\{encaisse\.rdv\}[\s\S]{0,400}?especesRemises=\{\{\s*montantXof: Math\.max\(0, Math\.round\(Number\(encaisse\.ligne\.montant_xof\) \|\| 0\)\),\s*note: encaisse\.ligne\.source === 'whatsapp'[\s\S]{0,600}?: `Espèces remises par \$\{encaisse\.ligne\.nom\}, reçues sur son TPE[\s\S]{0,200}?\}\}\s*onEncaisse=\{\(\) => \{ void marqueRecue\(encaisse\.ligne\); \}\}/.test(s.trone)
-      && /gesteDuTpe\('especes-traitees', \{ id: l\.id, statut: 'recue' \}\)/.test(s.trone)
+    /* LES PORTES DU PAIEMENT, V6 (15 décembre 2026) : « Encaisser » ouvre LA
+       VENTE de la Caisse (`&especes=`) ; elle pose les espèces en une part au
+       montant déclaré, la note dit le téléphone (`noteDesEspecesRemises`), et
+       la déclaration passe « reçue » APRÈS l'écriture, si la pièce porte bien
+       cette part. Les deux notes (WhatsApp, TPE) restent dans la règle pure. */
+    ok: (s) => /navigate\(adresseDeLaVente\(\{ rdv: rdv\.id, especes: l\.id \}\), \{ state: \{ retour: '\/tpe-de-poche' \} \}\)/.test(s.trone)
+      && /e\.source === 'whatsapp'[\s\S]{0,400}?`Espèces remises par \$\{e\.nom\}, reçues sur son TPE\$\{o\.appareil \? ` \(\$\{o\.appareil\}\)` : ''\}`/.test(s.pur)
+      && /note: noteDesEspecesRemises\(e, \{ appareil, argent: \(n\) => fmtMoney\(n, currency\) \}\)/.test(s.caisse)
+      && /const ecrite = !!v\.partId && lesPiecesDuMagasin\.get\(\)\.some\(\(i\) => \(i\.payments \?\? \[\]\)\.some\(\(x\) => x\.id === v\.partId\)\);\n\s*if \(!ecrite\) return;\n\s*void gesteDuTpe\('especes-traitees', \{ id: especes\.id, statut: 'recue' \}\)/.test(s.caisse)
+      && !/statut: 'recue'/.test(s.trone)
       && /gesteDuTpe\('especes-permises', \{ branchId: branch\.id, membreId: m\.id, oui \}\)/.test(s.trone)
-      && !/from\('tpe_especes'\)\.(update|insert|upsert|delete)/.test(s.trone + s.magasin),
-    casse: (s) => ({ ...s, trone: remplace(s.trone, 'onEncaisse={() => { void marqueRecue(encaisse.ligne); }}', '') }),
+      && !/from\('tpe_especes'\)\.(update|insert|upsert|delete)/.test(s.trone + s.magasin + s.caisse),
+    casse: (s) => ({ ...s, caisse: remplace(s.caisse, '    if (!ecrite) return;\n', '') }),
   },
   /* ── LE LOT 2b (26 novembre 2026) : « Autre montant », et le nom de l'employée sur le versement ── */
   {

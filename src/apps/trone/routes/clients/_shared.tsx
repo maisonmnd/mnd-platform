@@ -6773,11 +6773,11 @@ function RdvModalCorps({
                     « Encaisser 25 000 F » enregistre puis ouvre la vente ;
                     « Enregistrer » en second. */}
                 {onEncaisser && (apptPayState(appt, byId) === 'payé' ? (
-                  <button type="button" className="trc-rdv3__lien trc-rdv3__lien--clair" data-rdv="voir-les-reglements" onClick={voirLesReglements}>
+                  <button type="button" className="trc-rdv3__lien trc-rdv3__lien--clair" data-fiche-rdv="voir-les-reglements" onClick={voirLesReglements}>
                     Réglé · voir les règlements
                   </button>
                 ) : aEncaisserXof > 0 ? (
-                  <Button variant="copper" data-rdv="encaisser" onClick={enregistreEtEncaisse} disabled={!pret || bloque}>
+                  <Button variant="copper" data-fiche-rdv="encaisser" onClick={enregistreEtEncaisse} disabled={!pret || bloque}>
                     Encaisser {argent(aEncaisserXof)}
                   </Button>
                 ) : null)}

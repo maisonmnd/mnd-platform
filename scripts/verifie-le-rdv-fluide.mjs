@@ -38,7 +38,8 @@ const FAUTES = [
   { n: 3, fichier: P, avant: ' || e.dureeMin > e.relu.dureeMin\n', apres: '\n' },
   /* #3 : un rituel honore relu se rejuge aux fauteuils ; voir les reglements exige d'enregistrer ; le calendrier repasse derriere. */
   { n: 3, fichier: P, avant: " || e.statut === 'annulé' || e.statut === 'honoré') return false;", apres: " || e.statut === 'annulé') return false;" },
-  { n: 3, fichier: C, avant: '    if (!rienNaBouge && !save(status, () => onEncaisser(appt))) return;', apres: '    if (!save(status, () => onEncaisser(appt))) return;' },
+  /* V6 (15 décembre 2026) : « Réglé · voir les règlements » ouvre sa pièce (`allerALaPiece`). */
+  { n: 3, fichier: C, avant: '    if (!rienNaBouge && !save(status, () => { void allerALaPiece(); })) return;', apres: '    if (!save(status, () => { void allerALaPiece(); })) return;' },
   { n: 3, fichier: 'src/ds/ds.css', avant: '  position: fixed; z-index: calc(var(--z-modal) + 60);', apres: '  position: fixed; z-index: 1000;' },
   /* #4 : la creation propose un jour passe, une reprise passee ouvre la semaine. */
   { n: 4, fichier: P, avant: 'return !edition && lundi < aujourdhui ? aujourdhui : lundi;', apres: 'return lundi;' },

@@ -48,7 +48,8 @@ const BRANCHEMENTS = [
     return /const \[adresse, setAdresse\] = useSearchParams\(\);/.test(c)
       /* V5 (14 décembre 2026) : la formule, la carte, l'avoir et la Cagnotte s'ajoutent à l'adresse. */
       /* Le foyer visé par Comptes (V5, contre-relecture du 15 décembre 2026, constat 9). */
-      && /const d = lisLAdresse\(\{ rdv: rdvDemande, client: clienteDemandee, facture: pieceDemandee, moyen: moyenDemande, formule: formuleDemandee, carte: carteDemandee, avoir: avoirDemande, cagnotte: cagnotteDemandee, foyer: foyerDemande \}, \{/.test(c)
+      /* La capture lue et les espèces d'un TPE de poche (V6, 15 décembre 2026). */
+      && /const d = lisLAdresse\(\{ rdv: rdvDemande, client: clienteDemandee, facture: pieceDemandee, moyen: moyenDemande, formule: formuleDemandee, carte: carteDemandee, avoir: avoirDemande, cagnotte: cagnotteDemandee, foyer: foyerDemande, capture: captureDemandee, especes: especesDemandees \}, \{/.test(c)
       && /if \(d\.geste === 'vente-du-rdv'\) ouvreLeRendezVous\(d\.rdvId, d\.clientId\);/.test(c)
       && /else if \(d\.geste === 'vente-pour'\) \{ quitteLaVente\(\); changeDeCliente\(d\.clientId\); setVue\('vente'\); \}/.test(c)
       /* Le reste d'une facture sans rendez-vous (V4, 10 décembre 2026) : la vente verrouillée sur sa pièce. */
@@ -126,10 +127,18 @@ const BRANCHEMENTS = [
   ['le TPE de poche arrive en especes, au montant, avec le telephone', (l) => {
     const t = sansCommentaires(l(TPE));
     const f = sansCommentaires(l(FENETRE));
+    const c = sansCommentaires(l(CAISSE));
     /* Depuis le lot 3a des demandes de l'équipe (3 décembre 2026), la note a
-       deux branches : déclarée sur WhatsApp, ou reçue sur le TPE ; celle du TPE reste. */
-    return /especesRemises=\{\{\n\s*montantXof: Math\.max\(0, Math\.round\(Number\(encaisse\.ligne\.montant_xof\) \|\| 0\)\),\n\s*note: [\s\S]{0,600}?`Espèces remises par \$\{encaisse\.ligne\.nom\}, reçues sur son TPE/.test(t)
+       deux branches : déclarée sur WhatsApp, ou reçue sur le TPE ; celle du TPE reste.
+       LES PORTES DU PAIEMENT, V6 (15 décembre 2026) : « Encaisser » ouvre la
+       VENTE (`&especes=`), qui pose la part au montant déclaré avec la note
+       (`noteDesEspecesRemises`) ; la fenêtre garde sa part en espèces pour ce
+       que la vente ne sait pas faire (la Caisse la lui passe). */
+    return /navigate\(adresseDeLaVente\(\{ rdv: rdv\.id, especes: l\.id \}\), \{ state: \{ retour: '\/tpe-de-poche' \} \}\)/.test(t)
       && />Encaisser \{fmtMoney\(Number\(e\.montant_xof\) \|\| 0, currency\)\}<\/Button>/.test(t)
+      && /`Espèces remises par \$\{e\.nom\}, reçues sur son TPE\$\{o\.appareil \? ` \(\$\{o\.appareil\}\)` : ''\}`/.test(l('src/shared/tpe-de-poche-pur.ts'))
+      && /note: noteDesEspecesRemises\(e, \{ appareil, argent: \(n\) => fmtMoney\(n, currency\) \}\)/.test(c)
+      && /setParts\(\(prev\) => \[\.\.\.prev, \{ id, methode, montantXof: montant, \.\.\.\(p\.caisse \? \{ caisse: p\.caisse \} : \{\}\), note: e\.note \}\]\);/.test(c)
       && /especesRemises \? \{ \.\.\.partNeuve\('especes', especesRemises\.montantXof\), note: especesRemises\.note \}/.test(f)
       && /\{especesRemises && \(\n\s*<p data-enc="especes-remises"/.test(f);
   }],
@@ -138,8 +147,9 @@ const BRANCHEMENTS = [
 const PANNES = [
   ['un rendez-vous d une autre maison s ouvre ici', PUR, "if (r.branchId && r.branchId !== l.brancheId) return { geste: 'refus', dit: autreMaison(l, r.branchId, 'Ce rendez-vous') };", ''],
   ['un rendez-vous annule s encaisse', PUR, "    if (r.status === 'annulé') return { geste: 'refus', dit: 'Ce rendez-vous est annulé : il n’y a rien à encaisser.' };\n", ''],
-  ['un rituel deja regle rouvre une vente', PUR, ": { geste: 'refus', dit: 'Ce rituel est déjà réglé.', pieceId: p.id };", ": { geste: 'vente-du-rdv', rdvId: r.id, clientId: r.clientId };"],
-  ['le reste d une piece ouvre une vente neuve', PUR, "? { geste: 'vente-du-rdv', rdvId: r.id, clientId: r.clientId, pieceId: p.id }", "? { geste: 'vente-du-rdv', rdvId: r.id, clientId: r.clientId }"],
+  /* V6 (15 décembre 2026) : la capture et les espèces voyagent avec la vente ; le refus d'un rituel réglé passe devant. */
+  ['un rituel deja regle rouvre une vente', PUR, "      if (Math.round(l.resteDeLaPiece(p)) <= 0) return { geste: 'refus', dit: 'Ce rituel est déjà réglé.', pieceId: p.id };\n", ''],
+  ['le reste d une piece ouvre une vente neuve', PUR, "return { geste: 'vente-du-rdv', rdvId: r.id, clientId: r.clientId, pieceId: p.id, ...v };", "return { geste: 'vente-du-rdv', rdvId: r.id, clientId: r.clientId, ...v };"],
   ['un rituel qui ne doit rien s ouvre', PUR, "    if (Math.round(l.duDuRdv(r)) <= 0) return { geste: 'refus', dit: 'Ce rituel ne doit rien : il est offert, couvert, ou déjà réglé d’avance.' };\n", ''],
   ['un rendez-vous pas encore arrive est perdu', PUR, "Il arrive peut-être : la vente s’ouvrira seule dès qu’il sera là.', attendre: true };", "Il arrive peut-être : la vente s’ouvrira seule dès qu’il sera là.' };"],
   ['un devis s encaisse', PUR, "    if (p.kind !== 'facture') return { geste: 'refus', dit: 'Un devis ne s’encaisse pas : il devient une facture d’abord.', pieceId: p.id };\n", ''],

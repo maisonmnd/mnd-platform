@@ -238,7 +238,8 @@ dit('le reste connu de la fin pour une venue est son tiers : 45 000 F, jamais 13
   dit('Ma Couronne : « Votre Moment · en trois venues » et « Regler le tiers du <jour> », montes dans Mes rendez-vous', [true, true, true],
     [/Votre Moment · \{venues\}/.test(couronne) && /enNVenues\(lecture\.lignes\.length\)/.test(couronne), /Régler la part du \{jour\}/.test(couronne), /<MomentEnTrois clientId=\{releve\.clientId\} \/>/.test(tab)]);
   dit('la liste de Mes rendez-vous nomme le tiers, jamais « a la carte » pour une venue du plan', true, /a\.momentEnTrois && a\.status !== 'annulé'/.test(tab));
-  dit('la fiche : « Encaisser le tiers du jour » seulement quand un tiers est du aujourd hui', true, /\{aEncaisser > 0 && rdvDuJour && \(/.test(lis(FICHE)));
+  /* Les Portes du paiement, V6 (15 décembre 2026) : et seulement pour qui ouvre la Caisse (la fiche passe `onEncaisser` ou non). */
+  dit('la fiche : « Encaisser le tiers du jour » seulement quand un tiers est du aujourd hui', true, /\{aEncaisser > 0 && rdvDuJour && onEncaisser && \(/.test(lis(FICHE)));
   dit('aucune lecture directe de useAppointments dans les fichiers du Trone (les totaux gardent leur selecteur sansLesEssais)', false,
     /useAppointments\s*\(/.test(lis(FICHE) + lis(CHOIX) + lis(PUR)));
   dit('Invoice garde son subId (2dc4a415)', true, /subId\?: string;/.test(lis('src/shared/finance.ts')));

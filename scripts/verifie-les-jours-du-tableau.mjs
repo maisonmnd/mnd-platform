@@ -189,7 +189,8 @@ const controles = [
     ok: (s) => {
       const c = carte(s.bord);
       return c.includes('const geste = gesteDeLaLigne(a.status, a.date, today);') && /\{geste \? \(\s*<button type="button" className="tdb-btn tdb-btn--etat"/.test(c)
-        && /\{geste\}\s*<\/button>/.test(c) && /\) : a\.status === 'honoré' && u\.resteXof > 0 \? \(/.test(c) && !/a\.date === todayISO\(\) \? 'Terminer' : 'Honorer'/.test(c);
+        /* Les Portes du paiement, V6 (15 décembre 2026) : « Encaisser » mène à la vente, pour qui ouvre la Caisse. */
+        && /\{geste\}\s*<\/button>/.test(c) && /\) : a\.status === 'honoré' && u\.resteXof > 0 && peutEncaisserIci \? \(/.test(c) && !/a\.date === todayISO\(\) \? 'Terminer' : 'Honorer'/.test(c);
     },
     casse: (s) => ({ ...s, bord: remplace(s.bord, 'const geste = gesteDeLaLigne(a.status, a.date, today);', "const geste = a.status === 'honoré' ? null : a.status === 'en attente' ? 'Confirmer' : a.date === todayISO() ? 'Terminer' : 'Honorer';") }),
   },

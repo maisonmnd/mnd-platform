@@ -90,26 +90,26 @@ export default function GestesDuRendezVous({ appt: entrant, onClose }: { appt: A
   const qui = duJour.length >= 2 ? prenomsDuFoyer(duJour, clients) : '';
 
   return (
-    <div className="trc-rdv5__gestes" data-rdv="gestes" style={{ display: 'flex', flexWrap: 'wrap', gap: 8, alignItems: 'center', padding: '10px 0 2px' }}>
+    <div className="trc-rdv5__gestes" data-fiche-rdv="gestes" style={{ display: 'flex', flexWrap: 'wrap', gap: 8, alignItems: 'center', padding: '10px 0 2px' }}>
       <span className="trc-rdv3__petit" style={{ flexBasis: '100%' }}>Et ensuite</span>
       {honorable && (
-        <Button variant="ghost" size="sm" data-rdv="honorer-sans-prevenir" onClick={honore}>Honorer sans prévenir</Button>
+        <Button variant="ghost" size="sm" data-fiche-rdv="honorer-sans-prevenir" onClick={honore}>Honorer sans prévenir</Button>
       )}
       {deshonorable && (
-        <button type="button" className="tre-link-btn tre-link-btn--danger" data-rdv="deshonorer" onClick={() => { void deshonoreLeRituel(appt, byId); }}>
+        <button type="button" className="tre-link-btn tre-link-btn--danger" data-fiche-rdv="deshonorer" onClick={() => { void deshonoreLeRituel(appt, byId); }}>
           Dés-honorer
         </button>
       )}
       {foyerATerminer && (
-        <Button variant="ghost" size="sm" data-rdv="foyer" onClick={() => foyer(true)}>Terminer les séances de {qui} · une facture du foyer</Button>
+        <Button variant="ghost" size="sm" data-fiche-rdv="foyer" onClick={() => foyer(true)}>Terminer les séances de {qui} · une facture du foyer</Button>
       )}
       {foyerAEnvoyer && (
-        <Button variant="ghost" size="sm" data-rdv="foyer" onClick={() => foyer(false)}>
+        <Button variant="ghost" size="sm" data-fiche-rdv="foyer" onClick={() => foyer(false)}>
           Envoyer la facture du foyer · {qui} · {argent(dusDuFoyer.reduce((n, x) => n + apptDueXof(x, byId), 0))}
         </Button>
       )}
       {annulable && (
-        <button type="button" className="tre-link-btn tre-link-btn--danger" data-rdv="annuler-l-encaissement" onClick={() => { void annule(); }}>
+        <button type="button" className="tre-link-btn tre-link-btn--danger" data-fiche-rdv="annuler-l-encaissement" onClick={() => { void annule(); }}>
           Annuler l’encaissement ({argent(paye)})
         </button>
       )}

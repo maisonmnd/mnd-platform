@@ -32,7 +32,8 @@ function juge(textes) {
   const vrai = (nom, ok) => res.push({ nom, ok: !!ok });
   vrai('la flèche ne paraît qu’à qui voit les prix', /const deplier = estMaitre \? null : \(/.test(ecran));
   vrai('le panneau ne s’ouvre pas pour qui ne voit pas les prix', /if \(!a \|\| estMaitre\) return null;/.test(ecran));
-  vrai('« Encaisser » n’est offert que s’il reste à encaisser', /onEncaisser=\{aEncaisser\(a\) \? \(\) => \{ setFactureOuverte\(null\); setPayAppt\(a\); \} : undefined\}/.test(ecran));
+  /* Les Portes du paiement, V6 (15 décembre 2026) : « Encaisser » ouvre la vente de la Caisse (`encaisse`), plus la fenêtre. */
+  vrai('« Encaisser » n’est offert que s’il reste à encaisser', /onEncaisser=\{aEncaisser\(a\) \? \(\) => \{ setFactureOuverte\(null\); encaisse\(a\); \} : undefined\}/.test(ecran));
   vrai('la flèche ne remonte pas à la carte (qui ouvrirait la fiche du rendez-vous)', /onClick=\{\(e\) => \{ e\.stopPropagation\(\); setFactureOuverte\(ouverte \? null : a\.id\); \}\}/.test(ecran));
   vrai('la flèche ne se glisse pas comme la carte', /className=\{`trc-cal__deplier[^`]*`\} data-deplier=\{a\.id\} draggable=\{false\}/.test(ecran));
   vrai('changer de jour ou de vue replie la facture', /useEffect\(\(\) => \{ setFactureOuverte\(null\); \}, \[anchor, view\]\);/.test(ecran));
@@ -54,7 +55,7 @@ function juge(textes) {
 const PANNES = [
   ['la flèche pour tout le monde', 'ecran', 'const deplier = estMaitre ? null : (', 'const deplier = (false) ? null : ('],
   ['le panneau pour tout le monde', 'ecran', 'if (!a || estMaitre) return null;', 'if (!a) return null;'],
-  ['Encaisser toujours offert', 'ecran', 'onEncaisser={aEncaisser(a) ? () => { setFactureOuverte(null); setPayAppt(a); } : undefined}', 'onEncaisser={() => { setFactureOuverte(null); setPayAppt(a); }}'],
+  ['Encaisser toujours offert', 'ecran', 'onEncaisser={aEncaisser(a) ? () => { setFactureOuverte(null); encaisse(a); } : undefined}', 'onEncaisser={() => { setFactureOuverte(null); encaisse(a); }}'],
   ['la flèche ouvre aussi la fiche', 'ecran', 'onClick={(e) => { e.stopPropagation(); setFactureOuverte(ouverte ? null : a.id); }}', 'onClick={() => { setFactureOuverte(ouverte ? null : a.id); }}'],
   ['la flèche se glisse', 'ecran', /(data-deplier=\{a\.id\}\s+)draggable=\{false\}/, '$1draggable'],
   ['la facture reste ouverte d’un jour à l’autre', 'ecran', 'useEffect(() => { setFactureOuverte(null); }, [anchor, view]);', ''],

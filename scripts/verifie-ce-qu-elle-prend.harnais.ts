@@ -480,7 +480,8 @@ dit('IV.29 [constat 6] la veille connait les versements du contrat a l ouverture
 dit('IV.30 [constat 7] le champ du montant : du texte, des chiffres seulement, le ramene dit', [true, true, false],
   [CAISSE.includes('onChange={(e) => setMontantV5Str(chiffresSeuls(e.target.value))}'), CAISSE.includes('data-caisse="montant-ramene"'), CAISSE.includes('id="caisse-montant-du-genre" className="mnd-input" type="number"')]);
 dit('IV.31 [constat 9] le foyer lu a l adresse, tenu par la vente, verifie avant d ecrire ; le compte credite dit', [true, true, true, true],
-  [CAISSE.includes("foyer: foyerDemande }, {") && CAISSE.includes('ouvreLAvoir(d.clientId, d.cagnotteId, d.foyerId)'),
+  /* V6 (15 décembre 2026) : la capture et les espèces d'un TPE suivent le foyer dans l'adresse lue. */
+  [CAISSE.includes("foyer: foyerDemande, capture: captureDemandee, especes: especesDemandees }, {") && CAISSE.includes('ouvreLAvoir(d.clientId, d.cagnotteId, d.foyerId)'),
     brancheV5.includes('const refusDuFoyer = foyerRefuse(genreV5.foyerId, posAccount);\n      if (refusDuFoyer) { setAvisV5(refusDuFoyer); return; }'),
     CAISSE.includes("?? (genreV5.genre === 'verser-avoir' ? foyerRefuse(genreV5.foyerId, posAccount) : undefined))"),
     CAISSE.includes('compte: compteCrediteV5,')]);

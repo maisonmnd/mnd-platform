@@ -166,7 +166,8 @@ const PANNES = [
   /* Le Trône et les pages */
   ['le bandeau montre le solde a toute l equipe', BANDEAU, '  if (!direction) return null;\n', ''],
   ['le solde ne se relit plus chaque minute', CLIENT, '    const t = window.setInterval(() => { if (document.visibilityState === \'visible\') relire(); }, 60_000);', '    const t = window.setInterval(() => { if (document.visibilityState === \'visible\') relire(); }, 600_000);'],
-  ['le bandeau quitte sa page MTN MoMo', PAGE_MTN, '<CompteDeCollecteMtn onOuvreLeRdv={setRdvAOuvrir} />', ''],
+  /* V6 (15 décembre 2026) : la ligne touchée va où l'argent se lit (ouMeneLaCollecte). */
+  ['le bandeau quitte sa page MTN MoMo', PAGE_MTN, '<CompteDeCollecteMtn onOuvreLaCollecte={ouvreLaCollecte} />', ''],
   ['« Confirme par MTN » quitte le rendez-vous', ACTIONS, '          <ConfirmeParMtn appt={appt} />\n', ''],
   ['MTN propose sur le foyer et l avance', PAGE, '            {!p.sansPiece && !p.tetes && (', '            {('],
   ['le bloc PayerParMtn ouvert au foyer et a l avance', PAGE, '            {!p.sansPiece && !p.tetes && (\n              <PayerParMtn', '            {(\n              <PayerParMtn'],
@@ -1249,9 +1250,11 @@ const reponduIlYa = (ref, ms = 120_000) => { collecte(ref).repondu_le = new Date
   const bandeau = lis(BANDEAU);
   const client = lis(CLIENT);
   /* 11 novembre 2026 au soir : « une page à part pour MTN collecte et disbursement, je ne veux pas ça dans Encaissements » (Yéman). */
+  /* Les Portes du paiement, V6 (15 décembre 2026) : la ligne touchée va où l'argent se lit (la vente, la pièce,
+     ou la fenêtre pour une collecte à rapprocher, `ouMeneLaCollecte`) ; verifie-les-entrees-de-la-vente l'éprouve. */
   dit('le bandeau vit sur sa page Finances › MTN MoMo (direction seule), plus dans Encaissements, et chaque reglement du jour ouvre son rendez-vous',
-    /<CompteDeCollecteMtn onOuvreLeRdv=\{setRdvAOuvrir\} \/>/.test(lis(PAGE_MTN)) && !/<CompteDeCollecteMtn/.test(lis(ENCAISSEMENTS))
-      && /path: '\/mtn', label: 'MTN MoMo'/.test(lis(ROUTES_DU_TRONE)) && /export const ROUTES_DIRECTION = \[[^\]]*'\/mtn'/.test(lis(ROUTES_DU_TRONE)) && /onOuvreLeRdv\(c\.rdv_id\)/.test(bandeau), '');
+    /<CompteDeCollecteMtn onOuvreLaCollecte=\{ouvreLaCollecte\} \/>/.test(lis(PAGE_MTN)) && !/<CompteDeCollecteMtn/.test(lis(ENCAISSEMENTS))
+      && /path: '\/mtn', label: 'MTN MoMo'/.test(lis(ROUTES_DU_TRONE)) && /export const ROUTES_DIRECTION = \[[^\]]*'\/mtn'/.test(lis(ROUTES_DU_TRONE)) && /onOuvreLaCollecte\(c\)/.test(bandeau), '');
   dit('la direction seule le voit (souverain, gerant)', /const direction = moi\?\.role === 'souverain' \|\| moi\?\.role === 'gerant';/.test(bandeau) && /  if \(!direction\) return null;\n/.test(bandeau), '');
   dit('le solde se relit chaque minute ecran ouvert, au retour sur l ecran, et d un geste', /relire\(\); \}, 60_000\);/.test(client) && /visibilitychange/.test(client) && /Relire maintenant/.test(bandeau), '');
   dit('sans numero, le bandeau dit « numero a poser » ; il dit l heure de la derniere lecture et le souci en clair',
