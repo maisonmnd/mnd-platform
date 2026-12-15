@@ -8,7 +8,7 @@ import { fondeLaCouronne, servicesStore, type Service } from '../../../../shared
 import { joursDeLaTete } from '../../../../shared/clients';
 import { estUnCodeDuJour, remiseDuComptoirRendue } from '../../../../shared/offres-pur';
 import { invoicesStore, nouvelleFacture, creditMovementsStore, invoiceSoldee, type Invoice, type InvoicePayment, type PaymentMethod, lignesDuRituelPiece } from '../../../../shared/finance';
-import { estDependant } from '../../../../shared/accounts';
+import { payerClientIdOf, estDependant } from '../../../../shared/accounts';
 import { francsDuGeste } from '../../../../shared/pricing';
 import { pointsRateStore, pointsHistoryStore, pointsEnabledStore, estDuCercle, cercleSeuilStore, offersStore } from '../../../../shared/offers';
 import { uid } from '../../../../shared/store';
