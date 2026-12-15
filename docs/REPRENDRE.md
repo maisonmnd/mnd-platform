@@ -15,6 +15,17 @@ Constat au dossier d'un praticien prestataire : « Net du bulletin 0 F », le fi
 - Plafond de retenue non réglé ce jour (Paramètres de paie, « à fixer ») : 80 000 − 30 000 = 50 000 F.
 - Bancs : `verifie-facture-prestataire` 85 OK (section 7, prouvée dans l'autre sens : l'ancienne règle redonne −30 000 F, 4 échecs), `verifie-le-personnel` 63 OK, direction-des-rh, foyer, paie-du-5, l-equipe-voit-son-mois, la-releve, paie, bordereau, la-paie-par-mtn verts. `verifie-facturation` et `verifie-revue-equipe-docs` échouaient déjà sur origin/main avant ce changement.
 
+## L’ADRESSE DES CONVERSATIONS EST /perle, 15 décembre 2026 (construit, bancs verts ; mise en ligne par l’agent : whatsapp-webhook et tri-des-messages, Trône + Ma Couronne ; aucun SQL, aucun secret, aucun modèle Meta)
+
+« Pourquoi dans l’adresse je vois gerard ? Il faut me changer cela de façon définitive » (Yéman, capture de l’écran « Vérification de vos accès… »).
+
+- **Ce qui change** : l’écran des Conversations (et toutes ses vues, `?vue=conversations|offres|avis|lundi|reglages|rapporte`) vit à `/perle`. Le 2 novembre, le renommage de Gérard en Perle avait gardé l’adresse `/gerard` comme identifiant technique ; c’est fini pour l’adresse. Un vrai salarié s’appelle Gérard : l’adresse prêtait à confusion.
+- **Partout** : 108 adresses remplacées (Trône, règles pures, `alerteDuTelephone` et sa copie dans whatsapp-webhook, le lien des propositions de tri-des-messages et sa source `scripts/serveur/tri-des-messages.ts`, les bancs). Les noms de fichiers (`gerard-pur.ts`, `gerard-donnees.ts`, `shared/gerard.ts`, `Gerard.tsx`, `mnd_gerard`, type d’envoi `gerard`) restent : ils ne se voient pas.
+- **L’ancienne adresse** : `main.tsx` (`VersPerle`) mène `/gerard?…` à `/perle?…`, paramètres compris, sans garder l’ancienne dans l’historique (alertes déjà parties, favoris).
+- **Accès** : aucun droit enregistré au nom de `/gerard` (lu en base : `mnd_staff_access` n’a aucune clé `/gerard`, aucun réglage de `documents` ne contient l’adresse) ; personne ne gagne ni ne perd l’écran.
+- **Banc** : `verifie-la-barre-reunie` garde l’adresse (aucune adresse `/gerard` hors commentaires dans src et supabase/functions, l’entrée `/perle`, la redirection et ses paramètres, l’alerte des deux côtés ; `--prouve` 20 fautes dont 4 nouvelles, toutes crient). Verts : alarme-whatsapp, recus, aujourdhui, c-est-fait, les-conversations-de-l-equipe, le-devis-en-direct-module, les-previsions, assistant-aujourdhui ; tsc 0 ; tri-des-messages à jour de sa source.
+- **Déjà rouge sur main, hors de ce chantier** : `verifie-gerard`, 3 contrôles (le soin « reprise » au lieu de « resserrage », les boutons de Perle dans le webhook, l’écran Pause ou Actif), identiques sur origin/main sans ce changement. Les bancs de navigateur (`banc-de-l-assistant-maison`, `banc-le-devis-en-direct-module`…) ont leurs adresses mises à `/perle`, non relancés.
+
 ## AUJOURD’HUI LIT AUSSI LES MESSAGES DE L’ÉQUIPE, 15 décembre 2026, EN LIGNE (build 20261215092155 @ d7e00923e, gh-pages trone 62cc866e8 et couronne f4785353c, 623/623 et 319/319 identiques au servi ; aucune fonction, aucun SQL, aucun secret, aucun modèle Meta ; reste l’essai réel de Yéman)
 
 « Fais aussi lire les messages de l’équipe dans Aujourd’hui » (Yéman, après « L’équipe à part des clientes dans les Conversations » du 9 décembre, et après avoir confirmé le prénom dans l’alerte).
