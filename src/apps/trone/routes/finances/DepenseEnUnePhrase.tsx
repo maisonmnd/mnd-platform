@@ -5,12 +5,16 @@ import { useBranch } from '../../../../shared/branches';
 import { uid, useStore } from '../../../../shared/store';
 import { useStaff } from '../../../../shared/auth';
 import {
-  useExpenses, useCashboxes, useExpenseCategories, usePorteurs, caissesPourLEquipe, type Expense, type PieceJointe,
+  useExpenses, useCashboxes, useExpenseCategories, usePorteurs, useEntreesHorsActivite, caissesPourLEquipe,
+  type Expense, type MouvementHorsActivite, type PieceJointe,
 } from '../../../../shared/finance';
 import { useProviders } from '../../../../shared/prestataires';
+import { usePrelevements, type Prelevement } from '../../../../shared/foyer';
+import { MOTIF_PRELEVEMENT } from '../../../../shared/compte-courant';
+import { useEquilibre } from '../../../../shared/equilibre-du-dirigeant';
 import { laCaisseDuPaiement } from '../../../../shared/caisses-des-caissiers-pur';
 import {
-  CAISSE_PAR_DEFAUT, depenseDeLaPhrase, ditLaLecture, enregistreeAcquise, francs, jugeLaPhrase, lisLaPhrase,
+  CAISSE_PAR_DEFAUT, depenseDeLaPhrase, ditLaLecture, enregistreeAcquise, francs, jugeLaPhrase, lisLaPhrase, prelevementDeLaPhrase,
   type ContexteDeLaPhrase,
 } from '../../../../shared/depense-en-une-phrase-pur';
 import { fabriqueDOreille, DIT_L_ERREUR_DE_L_OREILLE, type Oreille } from '../../../../shared/oreille';
@@ -30,7 +34,15 @@ import './depenses-preparees.css';
    par la direction, elle s'enregistre acquise (c'est déjà son oui) ; écrite
    par l'équipe, elle attend la validation (`soumisPar` son nom), et la
    clôture de Grenat la met sous les yeux. Jamais deux fois, jamais un
-   prestataire, rien de la famille : `jugeLaPhrase` le dit, et rien ne part. */
+   prestataire, rien de la famille : `jugeLaPhrase` le dit, et rien ne part.
+
+   LE FOYER (15 décembre 2026, « L'équilibre du dirigeant ») : écrite par le
+   souverain, une phrase du foyer (école, cantine, pharmacie, marché…) n'est
+   pas une charge. Elle rejoint les prélèvements (table au souverain seul),
+   avec son motif et d'où vient l'argent ; prise sur une caisse de la Maison,
+   elle en sort par un mouvement hors activité au libellé neutre, que l'équipe
+   lit sans rien apprendre du foyer. Pour tout autre compte, la famille reste
+   à Cristal, comme avant. La dépense de la Maison, elle, naît classée. */
 
 type Ecoute = 'repos' | 'ecoute';
 
@@ -48,6 +60,11 @@ export function DepenseEnUnePhrase({ ou = 'depenses' }: { ou?: 'depenses' | 'cai
   const [categories] = useExpenseCategories();
   const [porteurs] = usePorteurs();
   const [prestataires] = useProviders();
+  const foyerAccepte = role === 'souverain';
+  const [, setPrelevements] = usePrelevements();
+  const [, setHorsActivite] = useEntreesHorsActivite();
+  const [equilibre] = useEquilibre();
+  const regles = useMemo(() => (foyerAccepte ? equilibre.regles ?? [] : []), [foyerAccepte, equilibre]);
 
   const [phrase, setPhrase] = useState('');
   const [choixCategorie, setChoixCategorie] = useState('');
@@ -78,9 +95,11 @@ export function DepenseEnUnePhrase({ ou = 'depenses' }: { ou?: 'depenses' | 'cai
       caisseMomoPrive: ici(laCaisseDuPaiement(caisses, branch.id, 'momoPrive')),
       porteurs,
       categories: categories.map((c) => ({ name: c.name, subs: c.subs })),
+      regles,
+      foyerAccepte,
       ...(voitTout ? {} : { signeDe: monNom || 'Sans nom' }),
     };
-  }, [caisses, branch.id, porteurs, categories, voitTout, monNom]);
+  }, [caisses, branch.id, porteurs, categories, voitTout, monNom, regles, foyerAccepte]);
 
   const lue = useMemo(() => {
     if (!phrase.trim()) return null;
@@ -96,7 +115,7 @@ export function DepenseEnUnePhrase({ ou = 'depenses' }: { ou?: 'depenses' | 'cai
     const questions = lue.questions.filter((q) => !/caisse/i.test(q));
     return { ...lue, caisse: choixCaisse, caisseDite: 'nom' as const, questions, laMaisonAPaye: lue.porteur ? lue.laMaisonAPaye : true };
   }, [lue, choixCaisse, ctx.caisses]);
-  const jugement = useMemo(() => (lecture ? jugeLaPhrase(lecture, { branchId: branch.id, existantes: toutes, prestataires }) : null), [lecture, branch.id, toutes, prestataires]);
+  const jugement = useMemo(() => (lecture ? jugeLaPhrase(lecture, { branchId: branch.id, existantes: toutes, prestataires, foyerAccepte }) : null), [lecture, branch.id, toutes, prestataires, foyerAccepte]);
 
   useEffect(() => () => { try { oreille.current?.abort(); } catch { /* déjà arrêtée */ } }, []);
 
@@ -136,10 +155,34 @@ export function DepenseEnUnePhrase({ ou = 'depenses' }: { ou?: 'depenses' | 'cai
     if (!lecture || !jugement) return;
     /* Le juge relit le magasin AU MOMENT DU GESTE : une dépense arrivée d'un
        autre poste entre la frappe et le toucher compte comme doublon. */
-    const j = jugeLaPhrase(lecture, { branchId: branch.id, existantes: toutes, prestataires });
+    const maintenantISO = new Date().toISOString();
+    const j = jugeLaPhrase(lecture, { branchId: branch.id, existantes: toutes, prestataires, foyerAccepte });
     if (!j.ok) { setDit({ ton: 'non', texte: j.dit }); return; }
+    /* LE FOYER : un prélèvement, jamais une charge. Pris sur une caisse de la
+       Maison, l'argent en sort par un mouvement hors activité au libellé
+       neutre ; le motif ne vit que dans les prélèvements (souverain seul).
+       SANS FICHE (`staffId`) : la Maison est un établissement, l'exploitant
+       prélève, il ne s'endette pas ; une fiche ferait de ce retrait une dette
+       au Compte courant, retenue sur la paie. */
+    if (lecture.foyer && foyerAccepte) {
+      const p = prelevementDeLaPhrase(lecture, { id: `plv-${uid()}`, branchId: branch.id, maintenantISO }) as Prelevement;
+      setPrelevements((prev) => [...prev, p]);
+      if (p.provenance === 'maison' && lecture.caisse) {
+        const m: MouvementHorsActivite = {
+          id: `hap-${p.id}`, branchId: branch.id, date: p.date, sens: 'sortie', motif: MOTIF_PRELEVEMENT,
+          label: 'Prélèvement de la direction', amountXof: p.amountXof, cashbox: lecture.caisse,
+        };
+        setHorsActivite((prev) => [...prev, m]);
+      }
+      const dit = `Posé au foyer : ${p.motif}, ${francs(p.amountXof)}. Un prélèvement, pas une charge.`;
+      setDit({ ton: 'ok', texte: dit });
+      toast(dit);
+      efface();
+      return;
+    }
     const e = depenseDeLaPhrase(lecture, {
-      id: uid(), branchId: branch.id, role, nom: monNom, maintenantISO: new Date().toISOString(), fichier,
+      id: uid(), branchId: branch.id, role, nom: monNom, maintenantISO, fichier,
+      caisses: boites.map((c) => ({ name: c.name, role: c.role, horsBilan: c.horsBilan })), regles,
     }) as unknown as Expense;
     setExpenses((prev) => [e, ...prev]);
     const texte = acquise
@@ -190,16 +233,19 @@ export function DepenseEnUnePhrase({ ou = 'depenses' }: { ou?: 'depenses' | 'cai
           {raison && <p className="dpg-phrase__demande" data-phrase="demande">{jugement?.ok === false && jugement.pourquoi === 'questions' ? `Grenat demande : ${raison}` : raison}</p>}
           {!raison && (
             <p className="dpg-phrase__etat">
-              {acquise ? 'Elle s’enregistre validée : c’est votre oui.' : 'Elle part à valider : la direction dira oui.'}
+              {lecture.foyer ? 'Elle se pose au foyer, un prélèvement : pas une charge de la Maison.'
+                : acquise ? 'Elle s’enregistre validée : c’est votre oui.' : 'Elle part à valider : la direction dira oui.'}
             </p>
           )}
           {(lecture.montantXof !== undefined || lecture.libelle) && (
             <div className="dpg-phrase__corrige">
-              <select className="mnd-select" aria-label="La catégorie" value={lecture.categorie}
-                onChange={(e) => setChoixCategorie(e.target.value)}>
-                {ctx.categories.map((c) => <option key={c.name} value={c.name}>{c.name}</option>)}
-              </select>
-              {!lecture.avancee && (
+              {!lecture.foyer && (
+                <select className="mnd-select" aria-label="La catégorie" value={lecture.categorie}
+                  onChange={(e) => setChoixCategorie(e.target.value)}>
+                  {ctx.categories.map((c) => <option key={c.name} value={c.name}>{c.name}</option>)}
+                </select>
+              )}
+              {!lecture.avancee && (!lecture.foyer || lecture.foyer.provenance === 'maison') && (
                 <select className="mnd-select" aria-label="La caisse" value={lecture.caisse ?? ''}
                   onChange={(e) => setChoixCaisse(e.target.value)}>
                   {!lecture.caisse && <option value="">De quelle caisse ?</option>}

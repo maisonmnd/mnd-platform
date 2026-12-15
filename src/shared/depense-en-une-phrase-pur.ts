@@ -30,6 +30,10 @@ import {
   CAISSE_PAR_DEFAUT, JOURS_EN_ARRIERE, MONTANT_AU_PLUS_XOF, doublonDeLaDepense, porteurConnu, prestataireNomme,
   type DepenseExistante,
 } from './assistants-depenses-pur';
+import {
+  classementPropose, ditLeFoyer, lectureDuFoyer,
+  type CaisseLue, type Classement, type Provenance, type RegleApprise,
+} from './equilibre-du-dirigeant-pur';
 
 export { CAISSE_PAR_DEFAUT };
 
@@ -110,6 +114,13 @@ export type ContexteDeLaPhrase = {
   categories: readonly { name: string; subs?: readonly string[] }[];
   /** Un compte de l'équipe signe de son nom : son porteur ne se choisit pas. */
   signeDe?: string;
+  /** Les règles apprises par la direction (L'équilibre du dirigeant) : un mot du
+      libellé qu'elle a déjà tranché se relit pareil. */
+  regles?: readonly RegleApprise[];
+  /** Le souverain écrit : tous les mots du foyer et ses règles apprises
+      parlent. Sinon (l'équipe, le gérant) : les seuls mots sûrs, pour le
+      refus de toujours ; « courses au marché » reste un achat du salon. */
+  foyerAccepte?: boolean;
 };
 
 export type LectureDeLaPhrase = {
@@ -135,6 +146,11 @@ export type LectureDeLaPhrase = {
   libelle: string;
   /** Ce que Grenat demande avant de poser. Vide : la dépense peut se poser. */
   questions: string[];
+  /** LE FOYER — 15 décembre 2026 (L'équilibre du dirigeant, arbitrage 2) : la
+      phrase parle du foyer (école, santé, marché…). Son motif, et d'où vient
+      l'argent selon les mots. Pour le souverain, elle devient un prélèvement,
+      jamais une charge ; pour l'équipe et le gérant, elle se refuse comme avant. */
+  foyer?: { motif: string; sousMotif?: string; provenance: Provenance };
 };
 
 const MOTS_DES_ESPECES = new Set(['especes', 'espece', 'cash', 'liquide']);
@@ -160,8 +176,9 @@ const MOTS_DES_CATEGORIES: readonly { cat: string; mots: RegExp; sous?: readonly
 ];
 const CATEGORIE_DE_REPLI = 'Divers';
 
-/** RIEN DE LA FAMILLE : les factures et frais du foyer restent à Cristal, hors du Trône. */
-const MOTS_DE_LA_FAMILLE = /^(ecoles?|scolarite|scolaires?|cantine|creche|pediatre|nounou)$/;
+/* LE FOYER (15 décembre 2026) : les mots du foyer vivent dans UNE seule liste,
+   `MOTS_DU_FOYER` de equilibre-du-dirigeant-pur (`lectureDuFoyer`). Ici on ne
+   garde plus de liste à part : deux listes auraient fini par diverger. */
 
 /* Les petits mots qui restent au bord du libellé une fois le reste lu. */
 const BORDS = new Set(['paye', 'payee', 'payes', 'payees', 'en', 'par', 'de', 'du', 'des', 'le', 'la', 'les', 'pour', 'avec', 'et', 'a', 'au', 'sur', 'caisse', 'via', 'dans', 'depuis', 'ce', 'cet', 'cette']);
@@ -442,8 +459,14 @@ export function lisLaPhrase(phraseBrute: string, ctx: ContexteDeLaPhrase): Lectu
   libelle = libelle ? libelle.charAt(0).toUpperCase() + libelle.slice(1) : '';
   if (!libelle) questions.push('Pour quoi ? Dites ce qui a été payé.');
 
+  /* ⑥ LE FOYER (15 décembre 2026). Un mot du foyer, ou une règle apprise qui
+     le dit : la phrase n'est pas une charge. Le juge décide ensuite selon qui
+     écrit (souverain : un prélèvement ; sinon le refus de toujours). */
+  const foyer = lectureDuFoyer(phrase, ctx.regles ?? [], { seulementSur: !ctx.foyerAccepte });
+
   return {
     phrase,
+    ...(foyer ? { foyer } : {}),
     ...(montantXof !== undefined ? { montantXof } : {}),
     montantsVus,
     date,
@@ -466,14 +489,18 @@ export function lisLaPhrase(phraseBrute: string, ctx: ContexteDeLaPhrase): Lectu
 export function ditLaLecture(l: LectureDeLaPhrase, aujourdhui: string): string {
   const morceaux: string[] = [];
   morceaux.push(l.montantXof !== undefined ? francs(l.montantXof) : 'montant à dire');
-  morceaux.push(l.sousCategorie ? `${l.categorie}, ${l.sousCategorie}` : l.categorie);
-  if (l.avancee && !l.caisse) morceaux.push('sans caisse, avancé de sa poche');
-  else if (l.caisse) {
-    const comment = l.caisseDite === 'especes' ? ' (espèces)' : l.caisseDite === 'momo' || l.caisseDite === 'momo-prive' ? ' (MoMo)' : l.caisseDite === 'defaut' ? ', la caisse par défaut' : '';
-    morceaux.push(`${l.caisse}${comment}`);
-  } else morceaux.push('caisse à dire');
-  if (l.porteur) morceaux.push(l.avancee ? `avancé par ${l.porteur}` : `payé par ${l.porteur}`);
-  else if (l.laMaisonAPaye) morceaux.push('payé par la Maison');
+  /* Le foyer (15 décembre 2026) : le motif et d'où vient l'argent, à la place de la catégorie et de la caisse. */
+  if (l.foyer) morceaux.push(ditLeFoyer(l.foyer, l.caisse));
+  else {
+    morceaux.push(l.sousCategorie ? `${l.categorie}, ${l.sousCategorie}` : l.categorie);
+    if (l.avancee && !l.caisse) morceaux.push('sans caisse, avancé de sa poche');
+    else if (l.caisse) {
+      const comment = l.caisseDite === 'especes' ? ' (espèces)' : l.caisseDite === 'momo' || l.caisseDite === 'momo-prive' ? ' (MoMo)' : l.caisseDite === 'defaut' ? ', la caisse par défaut' : '';
+      morceaux.push(`${l.caisse}${comment}`);
+    } else morceaux.push('caisse à dire');
+    if (l.porteur) morceaux.push(l.avancee ? `avancé par ${l.porteur}` : `payé par ${l.porteur}`);
+    else if (l.laMaisonAPaye) morceaux.push('payé par la Maison');
+  }
   if (!l.date) morceaux.push('jour à dire');
   else if (l.date === aujourdhui) morceaux.push('aujourd’hui');
   else if (l.date === decale(aujourdhui, -1)) morceaux.push(`hier, ${dateEcrite(l.date)}`);
@@ -488,13 +515,21 @@ export type JugementDeLaPhrase =
   | { ok: false; pourquoi: 'questions' | 'prestataire' | 'famille' | 'doublon'; dit: string; deja?: DepenseExistante };
 
 /** CE QUI EMPÊCHE DE POSER : une question restée sans réponse, un prestataire,
-    la famille, le doublon du jour (même maison, même jour, même montant, un
-    bénéficiaire voisin, non refusé). */
+    la famille quand ce n'est pas le souverain qui écrit, le doublon du jour
+    (même maison, même jour, même montant, un bénéficiaire voisin, non refusé).
+    Le foyer accepté (15 décembre 2026) : la phrase devient un prélèvement, pas
+    une charge ; le doublon des dépenses ne la concerne pas. */
 export function jugeLaPhrase(
   l: LectureDeLaPhrase,
-  o: { branchId: string; existantes: readonly DepenseExistante[]; prestataires: readonly { name?: unknown; archived?: unknown }[] },
+  o: {
+    branchId: string;
+    existantes: readonly DepenseExistante[];
+    prestataires: readonly { name?: unknown; archived?: unknown }[];
+    /** Vrai quand le souverain écrit : le foyer entre, en prélèvement. */
+    foyerAccepte?: boolean;
+  },
 ): JugementDeLaPhrase {
-  if (plat(l.phrase).split(/[^a-z0-9-]+/).some((m) => MOTS_DE_LA_FAMILLE.test(m))) {
+  if (l.foyer && !o.foyerAccepte) {
     return { ok: false, pourquoi: 'famille', dit: 'Une dépense de la famille reste à Cristal, hors du Trône. Rien n’est posé.' };
   }
   const prestataire = prestataireNomme([l.libelle, l.porteur, l.porteurInconnu], o.prestataires);
@@ -502,6 +537,7 @@ export function jugeLaPhrase(
     return { ok: false, pourquoi: 'prestataire', dit: `${prestataire} est une prestataire : sa mission naît du rituel honoré, et son paiement fait la dépense. Rien n’est posé.` };
   }
   if (l.questions.length) return { ok: false, pourquoi: 'questions', dit: l.questions[0] };
+  if (l.foyer) return { ok: true };
   const deja = doublonDeLaDepense({ branchId: o.branchId, date: l.date, amountXof: l.montantXof ?? 0, label: l.libelle }, o.existantes);
   if (deja) {
     const qui = String(deja.validation?.soumisPar ?? '').trim() || String(deja.porteur ?? '').trim();
@@ -524,13 +560,23 @@ export type MarqueDeGrenat = {
   engagementId?: string;
 };
 
-/** LA DÉPENSE DE LA PHRASE, prête à rejoindre le magasin des dépenses. */
+/** LA DÉPENSE DE LA PHRASE, prête à rejoindre le magasin des dépenses.
+    Depuis le 15 décembre 2026 elle naît classée (L'équilibre du dirigeant) :
+    d'où vient l'argent, pour qui, par Grenat, depuis les caisses et les règles
+    apprises qu'on lui donne (sans elles : la Maison, pour la Maison). */
 export function depenseDeLaPhrase(l: LectureDeLaPhrase, o: {
   id: string; branchId: string; role: string | undefined; nom: string; maintenantISO: string;
   fichier?: { chemin: string; nom: string; type: string; taille: number };
+  caisses?: readonly CaisseLue[];
+  regles?: readonly RegleApprise[];
 }) {
   const acquise = enregistreeAcquise(o.role);
+  const classement: Classement = classementPropose(
+    { id: o.id, label: l.libelle, category: l.categorie, subcategory: l.sousCategorie, cashbox: l.caisse ?? '', avancee: l.avancee && !!l.porteur },
+    { caisses: o.caisses ?? [], regles: o.regles ?? [], maintenant: o.maintenantISO, parQui: 'Grenat' },
+  );
   return {
+    classement,
     id: o.id,
     branchId: o.branchId,
     label: l.libelle,
@@ -546,6 +592,27 @@ export function depenseDeLaPhrase(l: LectureDeLaPhrase, o: {
     recurring: null,
     ...(acquise ? {} : { validation: { etat: 'attente' as const, soumisLe: o.maintenantISO, soumisPar: o.nom.trim() || 'Sans nom' } }),
     preparee: { par: 'Grenat', source: 'phrase', phrase: l.phrase.slice(0, PHRASE_AU_PLUS) } as MarqueDeGrenat,
+  };
+}
+
+/** LE PRÉLÈVEMENT DE LA PHRASE (15 décembre 2026). Une phrase du foyer, écrite
+    par le souverain, ne fait pas une charge : elle rejoint les prélèvements
+    (table réservée au souverain), au bénéficiaire « Foyer », avec le motif lu,
+    d'où vient l'argent, et la phrase telle qu'elle a été dite. Jamais un nom
+    de la famille : le libellé est la phrase épurée, rien d'autre. */
+export function prelevementDeLaPhrase(l: LectureDeLaPhrase, o: { id: string; branchId: string; maintenantISO: string }) {
+  const f = l.foyer ?? { motif: 'Divers', provenance: 'maison' as Provenance };
+  return {
+    id: o.id,
+    branchId: o.branchId,
+    date: l.date || o.maintenantISO.slice(0, 10),
+    beneficiaire: 'Foyer',
+    motif: f.motif,
+    ...(f.sousMotif ? { sousMotif: f.sousMotif } : {}),
+    note: l.libelle,
+    amountXof: l.montantXof ?? 0,
+    provenance: f.provenance,
+    phrase: l.phrase.slice(0, PHRASE_AU_PLUS),
   };
 }
 

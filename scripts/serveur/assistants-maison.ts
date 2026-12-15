@@ -84,6 +84,7 @@ import {
   COMPARTIMENT_DES_RECUS, caisseDeLaDepense, categorieConnue, cheminDuRecu, doublonDeLaDepense, idDeLaDepense, libelleDeLaDepense,
   lisLaDemandeDeDepense, lisLeRecu, pieceDuJournal, porteurConnu, prestataireNomme, saisiePar, type DemandeLue, type DepenseExistante,
 } from '../../src/shared/assistants-depenses-pur';
+import { motifDuFoyerDesMots, motsDe as motsDuFoyer } from '../../src/shared/equilibre-du-dirigeant-pur';
 import {
   FICHES_AU_PLUS, LECTURES_PAR_JOUR, ficheCorrespond, ficheLisible, lisLaRecherche, motifDeLaBase, pieceDeLaLecture,
 } from '../../src/shared/assistants-fiches-pur';
@@ -104,6 +105,9 @@ declare const Deno: {
 /* 2 novembre 2026 : la veille suit les réglages (rythme du jour et du soir) ;
    le seuil du sommeil n'est plus une constante, le passage rend ses crons.
    Puis, le même jour, le socle de la Maison intelligente. */
+/* 15 décembre 2026 : L'équilibre du dirigeant. Une dépense du foyer se refuse
+   à Opale (motif `foyer`) : elle entre au Trône par la phrase du souverain, en
+   prélèvement, jamais en charge. */
 const VERSION = '2026-12-15-a · le pont des assistants : pont.deposer, pont.lire, pont.repondre ; le passage compte ce qui attend sur le pont';
 /** La maison phare, quand l'assistant n'a pas de branche et que la table n'en dit pas. */
 const BRANCHE_PHARE = 'br-40r6u6frno';
@@ -898,6 +902,13 @@ async function controleLaDepense(s: Serveur, moi: LigneAssistant, v: DemandeLue)
   const prestataires = (Array.isArray(doc('mnd_prestataires')) ? doc('mnd_prestataires') : []) as { name?: unknown; archived?: unknown }[];
   const prestataire = prestataireNomme([v.objet, v.beneficiaire], prestataires);
   if (prestataire) return { ok: false, refus: refus('prestataire', 409, { prestataire, detail: 'sa mission naît du rituel honoré, son paiement fait la dépense' }) };
+  /* LE FOYER (15 décembre 2026) : un mot SÛR du foyer (l'école, la crèche, la
+     nounou, le pédiatre, « le foyer ») dans l'objet ou le bénéficiaire, et rien
+     ne se pose ici ; « courses au marché » reste un achat de la Maison, que Grenat
+     propose au classement à 19 h. Elle entre au Trône par la phrase du souverain, en
+     prélèvement ; le motif seul est rendu, jamais un nom. */
+  const foyer = motifDuFoyerDesMots(motsDuFoyer(`${chaine(v.objet)} ${chaine(v.beneficiaire)}`), { seulementSur: true });
+  if (foyer) return { ok: false, refus: refus('foyer', 409, { motif: foyer.motif, detail: 'une dépense du foyer se pose au Trône, par la phrase « Enregistrer une dépense » du souverain ; elle n’est pas une charge' }) };
   const categories = lignesDe(cats.data as Ligne[] | null) as { name?: unknown }[];
   const categorie = categorieConnue(v.categorie, categories);
   if (!categorie) return { ok: false, refus: refus('categorie-inconnue', 400, { categories: categories.map((c) => chaine(c.name)).filter(Boolean) }) };

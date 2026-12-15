@@ -70,7 +70,7 @@ const PANNES = [
      restée derrière : introuvable) et /pourboires ; l'aiguille suit encore.
      5 novembre 2026, le soir : /paiements (Les paiements) entre avant
      /pourboires ; l'aiguille suit. */
-  ['l Audience oubliee des ecrans nes apres', INDEX, "'/previsions', '/gerard', '/audience', '/dictee', '/assistants', '/la-journee', '/paiements', '/pourboires'];", "'/previsions', '/gerard', '/dictee', '/assistants', '/la-journee', '/paiements', '/pourboires'];"],
+  ['l Audience oubliee des ecrans nes apres', INDEX, "'/previsions', '/gerard', '/audience', '/dictee', '/assistants', '/la-journee', '/paiements', '/pourboires', ", "'/previsions', '/gerard', '/dictee', '/assistants', '/la-journee', '/paiements', '/pourboires', "],
   /* 5 novembre 2026 : Les paiements, un onglet des Ressources humaines, au souverain seul. */
   ['les paiements quittent les Ressources humaines', INDEX, ", { path: '/paiements', label: 'Les paiements' }", ''],
   ['les paiements s ouvrent au gerant', INDEX, "'/agents', '/assistants', '/paiements'];", "'/agents', '/assistants'];"],
@@ -78,7 +78,7 @@ const PANNES = [
     "{ path: '/entre-deux', label: 'Entre deux séances'", "{ path: '/entre-deux', horsMenu: true, label: 'Entre deux séances'"],
   /* 5 novembre 2026 : Les pourboires, à la direction seule. */
   ['les pourboires s ouvrent a un maitre', INDEX,
-    "export const ROUTES_DIRECTION = ['/journal', '/pourboires'];", "export const ROUTES_DIRECTION = ['/journal'];"],
+    "export const ROUTES_DIRECTION = ['/d-ou-elles-viennent', '/journal', '/pourboires', ", "export const ROUTES_DIRECTION = ['/d-ou-elles-viennent', '/journal', "],
   ['les pourboires quittent l Equipe', INDEX,
     "      { path: '/pourboires', label: 'Les pourboires', icon: Coins, Component: lazy(() => import('./equipe/Pourboires')) },\n", ''],
   ['les Ambassadrices retournent au Marketing', INDEX,

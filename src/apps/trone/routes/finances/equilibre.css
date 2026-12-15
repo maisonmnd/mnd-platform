@@ -1,0 +1,74 @@
+/* ══ L'ÉQUILIBRE DU DIRIGEANT — 15 décembre 2026 ═══════════════════════════
+   Un relevé, pas un rapport : la tête sur l'indigo de la Maison (le même
+   jeton que la barre, jamais l'obsidienne), le cuivre en accent seulement (la
+   pastille, la tuile vive, les gestes), Cormorant pour les chiffres, Jost
+   pour le reste ; rayons de 2 à 4 px ; rien ne rebondit. */
+
+.eqd { display: flex; flex-direction: column; gap: 16px; }
+.eqd-bloc { display: flex; flex-direction: column; gap: 10px; }
+.eqd-note { margin: 0; font-family: var(--font-sans); font-size: 12.5px; color: var(--ink-soft); }
+.eqd-deux { display: grid; grid-template-columns: repeat(auto-fit, minmax(300px, 1fr)); gap: 16px; align-items: start; }
+
+/* ── La tête ── */
+.eqd-tete {
+  display: flex; flex-direction: column; gap: 12px;
+  background: var(--color-indigo); color: var(--color-ivoire);
+  border-radius: var(--radius-md); padding: 18px 22px;
+}
+.eqd-statut { display: flex; flex-wrap: wrap; gap: 6px 14px; align-items: baseline; font-family: var(--font-sans); font-size: 12.5px; color: var(--indigo-100); }
+.eqd-statut b { font-weight: 500; color: var(--color-ivoire); }
+.eqd-pastille { border: 1px solid var(--copper-200); color: var(--copper-200); border-radius: 99px; padding: 1px 10px; font-size: 11.5px; }
+.eqd-tuiles { display: grid; grid-template-columns: repeat(auto-fit, minmax(140px, 1fr)); gap: 10px; }
+.eqd-tuile { display: flex; flex-direction: column; gap: 2px; border: 1px solid var(--hairline-invert); border-radius: var(--radius-sm); padding: 10px 12px; }
+.eqd-tuile small { font-family: var(--font-sans); font-size: 11px; color: var(--indigo-200); }
+.eqd-tuile b { font-family: var(--font-serif); font-weight: var(--weight-light); font-size: 22px; color: var(--color-ivoire); font-variant-numeric: tabular-nums; white-space: nowrap; }
+.eqd-tuile--vive { border-color: var(--copper-200); }
+
+/* ── Le pont ── */
+.eqd-pont { display: flex; flex-direction: column; font-family: var(--font-sans); font-size: 13px; }
+.eqd-pont__r { display: grid; grid-template-columns: 20px minmax(0, 1fr) auto; gap: 8px; padding: 6px 0; border-top: 1px solid var(--hairline); color: var(--ink-soft); align-items: baseline; }
+.eqd-pont__r:first-child { border-top: none; }
+.eqd-pont__r i { font-style: normal; color: var(--copper-500, var(--color-copper)); text-align: center; }
+.eqd-pont__r .eqd-m { font-family: var(--font-serif); font-size: 16px; color: var(--color-indigo); font-variant-numeric: tabular-nums; white-space: nowrap; }
+.eqd-pont__r--somme { color: var(--ink); font-weight: 500; border-top: 1px solid var(--color-indigo); }
+
+/* ── À régler ── */
+.eqd-lignes { display: flex; flex-direction: column; }
+.eqd-ligne { display: grid; grid-template-columns: minmax(0, 1fr) auto auto; gap: 4px 12px; align-items: center; padding: 8px 0; border-top: 1px solid var(--hairline); font-family: var(--font-sans); font-size: 13px; }
+.eqd-ligne:first-child { border-top: none; }
+.eqd-ligne__quoi { display: flex; flex-direction: column; min-width: 0; }
+.eqd-ligne__quoi b { font-weight: 500; color: var(--ink); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.eqd-ligne__quoi small { font-size: 11.5px; color: var(--ink-soft); }
+.eqd-ligne__montant { font-family: var(--font-serif); font-size: 16px; color: var(--color-indigo); font-variant-numeric: tabular-nums; white-space: nowrap; }
+.eqd-geste {
+  font: inherit; font-family: var(--font-sans); font-size: 11.5px; color: var(--color-indigo);
+  background: none; border: 1px solid var(--copper-300); border-radius: 99px; padding: 2px 11px; cursor: pointer; white-space: nowrap;
+}
+.eqd-geste:hover, .eqd-geste[aria-expanded="true"] { border-color: var(--color-indigo); }
+.eqd-panneau { grid-column: 1 / -1; display: flex; flex-direction: column; gap: 10px; padding: 10px 12px 12px; border: 1px dashed var(--copper-300); border-radius: var(--radius-sm); }
+.eqd-choix { display: flex; flex-wrap: wrap; gap: 6px; }
+.eqd-choix button {
+  font: inherit; font-family: var(--font-sans); font-size: 12.5px; color: var(--ink);
+  background: none; border: 1px solid var(--hairline); border-radius: 99px; padding: 3px 12px; cursor: pointer;
+}
+.eqd-choix button[aria-pressed="true"] { border-color: var(--color-indigo); color: var(--color-indigo); font-weight: 500; }
+.eqd-champs { display: grid; grid-template-columns: repeat(auto-fit, minmax(160px, 1fr)); gap: 8px 12px; }
+.eqd-actes { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+
+/* ── Les tableaux ── */
+.eqd-table { overflow-x: auto; }
+.eqd-table table { width: 100%; border-collapse: collapse; font-family: var(--font-sans); font-size: 13px; }
+.eqd-table th { text-align: left; font-size: 10px; letter-spacing: 0.12em; text-transform: uppercase; color: var(--ink-soft); font-weight: 500; padding: 4px 8px; }
+.eqd-table td { border-top: 1px solid var(--hairline); padding: 7px 8px; vertical-align: top; color: var(--ink-soft); }
+.eqd-table td b { font-weight: 500; color: var(--color-indigo); }
+.eqd-num { text-align: right; white-space: nowrap; font-variant-numeric: tabular-nums; }
+.eqd-table td.eqd-num { font-family: var(--font-serif); font-size: 16px; color: var(--color-indigo); }
+.eqd-total td { border-top: 1px solid var(--color-indigo); color: var(--ink); }
+.eqd-plus { color: var(--trf-success, #4A6B4F); }
+.eqd-moins { color: var(--trf-error, #A03D2E); }
+.eqd-taux { display: flex; flex-wrap: wrap; gap: 8px 14px; align-items: center; font-family: var(--font-sans); font-size: 12.5px; color: var(--ink-soft); }
+.eqd-taux input { width: 72px; text-align: right; }
+.eqd-regle { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 8px; align-items: center; padding: 6px 0; border-top: 1px solid var(--hairline); font-family: var(--font-sans); font-size: 13px; }
+.eqd-regle:first-child { border-top: none; }
+.eqd-regle b { font-weight: 500; color: var(--ink); }
+.eqd-regle small { display: block; font-size: 11.5px; color: var(--ink-soft); }

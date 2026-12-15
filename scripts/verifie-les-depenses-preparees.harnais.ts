@@ -16,7 +16,7 @@
    TOUS LES ATTENDUS SONT ECRITS EN DUR, tires de ces phrases. */
 import { readFileSync, readdirSync } from 'node:fs';
 import {
-  depenseDeLaPhrase, ditLaLecture, enregistreeAcquise, jugeLaPhrase, lisLaPhrase, origineDeLaDepense,
+  depenseDeLaPhrase, ditLaLecture, enregistreeAcquise, jugeLaPhrase, lisLaPhrase, origineDeLaDepense, prelevementDeLaPhrase,
   type ContexteDeLaPhrase,
 } from '../src/shared/depense-en-une-phrase-pur';
 import {
@@ -116,7 +116,23 @@ dit('... il dit ce qui est deja la', true, (() => { const j = juge('transport de
 dit('une depense refusee ne fait pas doublon', true, juge('taxi 2000').ok);
 dit('un autre montant le meme jour passe', true, juge('transport des produits 3 500 F espèces').ok);
 dit('un prestataire : refuse, sa mission nait du rituel', 'prestataire', (() => { const j = juge('tresses Hermine 15000'); return j.ok ? 'ok' : j.pourquoi; })());
-dit('la famille : refusee, elle reste a Cristal', 'famille', (() => { const j = juge('cantine école 10000'); return j.ok ? 'ok' : j.pourquoi; })());
+dit('la famille, sans le souverain : refusee, elle reste a Cristal', 'famille', (() => { const j = juge('cantine école 10000'); return j.ok ? 'ok' : j.pourquoi; })());
+dit('... meme ecrite par l equipe avec le mot « foyer »', 'famille', (() => { const j = juge('courses du foyer 12000', EQUIPE); return j.ok ? 'ok' : j.pourquoi; })());
+
+/* ── 3 bis. Le foyer, par le souverain (15 decembre 2026, L equilibre du dirigeant) ── */
+const SOUVERAIN = { branchId: 'maison', existantes: DEJA, prestataires: PRESTATAIRES, foyerAccepte: true };
+dit('le foyer, ecrit par le souverain : il entre, en prelevement', true, jugeLaPhrase(lu('cantine école 10000'), SOUVERAIN).ok);
+dit('... Grenat lit le motif et d ou vient l argent (la caisse de la Maison)', { motif: 'École', sousMotif: 'Scolarité', provenance: 'maison' }, lu('cantine école 10000').foyer);
+dit('... « de ma poche » : personnel', 'perso', lu('cantine 10000 de ma poche').foyer?.provenance);
+dit('... « caisse du foyer » : le foyer', 'foyer', lu('pharmacie 4500 caisse du foyer').foyer?.provenance);
+dit('... un mot de la Maison a cote : pas le foyer', undefined, lu('marché pour le salon 8000').foyer);
+dit('... une phrase de la Maison n a pas de foyer', undefined, lu('taxi 2000').foyer);
+dit('... la lecture dit le foyer, pas une categorie', true, /le foyer, École \(Scolarité\) · pris sur Caisse Principale, un prélèvement, pas une charge/.test(ditLaLecture(lu('cantine école 10000'), AUJ)));
+dit('... le meme montant et un meme mot qu une depense du jour (« transport », 3 000 F) : pas un doublon, ce n est pas une charge', true, jugeLaPhrase(lu('transport école 3000'), SOUVERAIN).ok);
+dit('... une question ouverte bloque toujours', 'questions', (() => { const j = jugeLaPhrase(lu('cantine école'), SOUVERAIN); return j.ok ? 'ok' : j.pourquoi; })());
+dit('... le prestataire l emporte sur le foyer', 'prestataire', (() => { const j = jugeLaPhrase(lu('tresses des enfants Hermine 15000'), SOUVERAIN); return j.ok ? 'ok' : j.pourquoi; })());
+dit('le prelevement de la phrase : Foyer, le motif, d ou vient l argent, la phrase, le jour', ['Foyer', 'École', 'Scolarité', 10000, 'maison', 'cantine école 10000', AUJ, 'Cantine école'],
+  (() => { const p = prelevementDeLaPhrase(lu('cantine école 10000'), { id: 'p', branchId: 'maison', maintenantISO: '2026-11-05T09:00:00.000Z' }); return [p.beneficiaire, p.motif, p.sousMotif, p.amountXof, p.provenance, p.phrase, p.date, p.note]; })());
 dit('une question ouverte : rien ne se pose', 'questions', (() => { const j = juge('gaz pour la cuisine'); return j.ok ? 'ok' : j.pourquoi; })());
 
 /* ── 4. Qui ecrit decide de l etat ── */
@@ -125,6 +141,13 @@ const pose = (p: string, role: string | undefined, ctx = DIRECTION, nom = 'Yéma
 dit('la direction (souverain) : acquise, sans validation a attendre', [undefined, 'Caisse Principale', 'Brice Ahouansou', 3000, 'phrase'],
   (() => { const e = pose('transport des produits 3 000 F espèces, payé par Brice', 'souverain'); return [e.validation, e.cashbox, e.porteur, e.amountXof, e.preparee.source]; })());
 dit('... le gerant aussi', undefined, pose('taxi 2000', 'gerant').validation);
+dit('la depense nait classee par Grenat : la Maison, pour la Maison', ['maison', 'maison', 'Grenat', '2026-11-05T09:00:00.000Z'],
+  (() => { const c = pose('taxi 2000', 'souverain').classement; return [c.provenance, c.destination, c.parQui, c.le]; })());
+dit('... avancee de sa poche : personnel', 'perso', pose('taxi 2000 avancé par Brice', 'souverain').classement.provenance);
+dit('... une caisse du foyer : le foyer', 'foyer', depenseDeLaPhrase(lu('taxi 2000 caisse Autres'), {
+  id: 'x', branchId: 'maison', role: 'souverain', nom: 'Yéman', maintenantISO: '2026-11-05T09:00:00.000Z',
+  caisses: [{ name: 'Autres', horsBilan: true }],
+}).classement.provenance);
 dit('l equipe : a valider, soumise de son nom, signee de son nom, sa caisse', [{ etat: 'attente', soumisLe: '2026-11-05T09:00:00.000Z', soumisPar: 'Gérard' }, 'Gérard', 'Caisse Indépendantes'],
   (() => { const e = pose('eau et savon 2500 hier', 'maitre', EQUIPE, 'Gérard'); return [e.validation, e.porteur, e.cashbox]; })());
 dit('... un compte de l equipe signe de son nom, meme s il ecrit « paye par Brice »', ['Gérard', false], (() => { const l = lu('taxi 2000 payé par Brice', EQUIPE); return [l.porteur ?? null, l.laMaisonAPaye]; })());
@@ -194,7 +217,7 @@ dit('Caisse : la case en tete seulement, avant le ticket', [true, true], [
   caisse.includes('<DepenseEnUnePhrase ou="caisse" />'),
   caisse.indexOf('<DepenseEnUnePhrase ou="caisse" />') > caisse.indexOf('className="trv-lien-journee"') && caisse.indexOf('<DepenseEnUnePhrase ou="caisse" />') < caisse.indexOf('className="trv-poshead"')]);
 dit('la case : le juge relit au geste, Dicter si la Dictee est ouverte, aucune IA appelee', [true, true, false], [
-  /const pose = \(\) => \{[\s\S]{0,400}const j = jugeLaPhrase\(lecture, \{ branchId: branch\.id, existantes: toutes, prestataires \}\);\s*if \(!j\.ok\)/.test(phrase),
+  /const pose = \(\) => \{[\s\S]{0,400}const j = jugeLaPhrase\(lecture, \{ branchId: branch\.id, existantes: toutes, prestataires, foyerAccepte \}\);\s*if \(!j\.ok\)/.test(phrase),
   phrase.includes("const peutDicter = fabriqueDOreille() !== null && peutVoir(role, '/dictee', mesDomaines);"),
   /functions\.invoke|metsAuPropre|ia-maison|appelleOuGarde/.test(phrase)]);
 const crochetsAvantLeRetour = (src: string, depuis: string) => {

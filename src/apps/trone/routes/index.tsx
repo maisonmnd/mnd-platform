@@ -238,6 +238,11 @@ const NAV_DES_ECRANS: TroneGroup[] = [
       /* Ce que la Maison commande à un prestataire — 15 septembre 2026. */
       { path: '/engagements', label: 'Les engagements', icon: Hammer, Component: lazy(() => import('./vente/Engagements')) },
       { path: '/depenses', label: 'Dépenses', icon: ReceiptText, Component: lazy(() => import('./finances/Depenses')) },
+      /* L'ÉQUILIBRE DU DIRIGEANT (15 décembre 2026, arbitrage 4) : d'où vient
+         l'argent, où il va vraiment, la dîme, ce que la Maison peut verser ;
+         le souverain seul (ROUTES_SOUVERAIN). Hôte d'une réunion qui absorbe
+         Maison & Foyer et le Compte courant (REUNIONS). */
+      { path: '/equilibre', label: 'L’équilibre', icon: Scale, Component: lazy(() => import('./finances/Equilibre')) },
       /* Le libellé ne porte plus le mot banni (27 octobre 2026) : Accès & rôles
          et Trouver le montrent encore, hors barre. Le chemin ne bouge pas. */
       { path: '/salon-foyer', label: 'Maison & Foyer', icon: PiggyBank, Component: lazy(() => import('./finances/SalonFoyer')) },
@@ -410,7 +415,10 @@ export const REUNIONS: readonly Reunion[] = [
   { hote: '/home-rituals', titre: 'Stock & Achats', onglets: [{ path: '/home-rituals', label: 'Stock & achats' }, { path: '/fournisseurs', label: 'Les fournisseurs' }] },
   { hote: '/comptes', titre: 'Avoirs & cartes cadeaux', onglets: [{ path: '/comptes', label: 'Comptes & avoirs' }, { path: '/cartes-cadeaux', label: 'Les cartes cadeaux' }] },
   { hote: '/caisses', titre: 'Caisses & coffre', onglets: [{ path: '/caisses', label: 'Les caisses' }, { path: '/coffre', label: 'Le coffre' }, { path: '/tresorerie', label: 'La trésorerie' }] },
-  { hote: '/prets', titre: 'Prêts & compte courant', onglets: [{ path: '/prets', label: 'Les prêts' }, { path: '/compte-courant', label: 'Le compte courant' }] },
+  /* L'ÉQUILIBRE DU DIRIGEANT (15 décembre 2026, arbitrage 4) : un écran qui
+     absorbe Maison & Foyer et le Compte courant en onglets ; le compte courant
+     quitte la réunion des prêts, qui redevient un écran seul (Les prêts). */
+  { hote: '/equilibre', titre: 'L’équilibre', onglets: [{ path: '/equilibre', label: 'L’équilibre' }, { path: '/salon-foyer', label: 'Le foyer' }, { path: '/compte-courant', label: 'Le compte courant' }] },
   { hote: '/marketing', titre: 'Marketing', onglets: [{ path: '/marketing', label: 'Le marketing' }, { path: '/personas', label: 'Les personas' }] },
   { hote: '/fil', titre: 'Le Fil', onglets: [{ path: '/fil', label: 'Le fil' }, { path: '/tableau', label: 'Le tableau' }, { path: '/mes-taches', label: 'Mes tâches' }] },
   { hote: '/personnel', titre: 'Ressources humaines', onglets: [{ path: '/personnel', label: 'Ressources humaines' }, { path: '/paiements', label: 'Les paiements' }, { path: '/prets-personnel', label: 'Les prêts au personnel' }, { path: '/prestataires', label: 'Les prestataires' }] },
@@ -596,7 +604,7 @@ export const ANCIENS_DOMAINES: Record<string, string[]> = {
    un : la table ci-dessus ne se met pas à jour. Il s'ouvre par son
    département seul. On les NOMME ici, pour que la barre et la photographie
    restent vérifiables : un écran absent des deux listes est un oubli. */
-export const ECRANS_NES_APRES_LES_DEPARTEMENTS: readonly string[] = ['/d-ou-elles-viennent', '/tpe-de-poche', '/compte-courant','/point', '/parrainages', '/cartes-cadeaux', '/secretariat', '/centre-de-commande', '/atelier-des-contenus', '/chiffre-des-prestations', '/prets-personnel', '/entre-deux', '/discussions', '/projets', '/mes-taches', '/agents', '/avis-google', '/previsions', '/gerard', '/audience', '/dictee', '/assistants', '/la-journee', '/paiements', '/pourboires', '/mtn', '/besoins', '/classement', '/demander', '/occupation', '/', '/tresorerie', '/devis-en-direct'];
+export const ECRANS_NES_APRES_LES_DEPARTEMENTS: readonly string[] = ['/d-ou-elles-viennent', '/tpe-de-poche', '/compte-courant', '/equilibre', '/point', '/parrainages', '/cartes-cadeaux', '/secretariat', '/centre-de-commande', '/atelier-des-contenus', '/chiffre-des-prestations', '/prets-personnel', '/entre-deux', '/discussions', '/projets', '/mes-taches', '/agents', '/avis-google', '/previsions', '/gerard', '/audience', '/dictee', '/assistants', '/la-journee', '/paiements', '/pourboires', '/mtn', '/besoins', '/classement', '/demander', '/occupation', '/', '/tresorerie', '/devis-en-direct'];
 
 /** L'ancien domaine d'un écran, celui d'avant les départements. */
 export const ancienDomaineDe = (path: string): string | undefined =>
@@ -630,7 +638,8 @@ const ouvertParSonGroupe = (path: string, acces: Record<string, boolean>): boole
    contenus de même : ce qui part au nom de la Maison passe par eux. */
 /* LES PAIEMENTS (5 novembre 2026) : le souverain seul, comme la paie (la
    base garde les runs au souverain) ; Yéman ou Brice valident le mois. */
-export const ROUTES_SOUVERAIN = ['/salon-foyer', '/centre-de-commande', '/atelier-des-contenus', '/agents', '/assistants', '/paiements'];
+/* L'ÉQUILIBRE DU DIRIGEANT (15 décembre 2026) : le foyer et la dîme, le souverain seul. */
+export const ROUTES_SOUVERAIN = ['/salon-foyer', '/equilibre', '/centre-de-commande', '/atelier-des-contenus', '/agents', '/assistants', '/paiements'];
 
 /* Le journal dit qui fait quoi : le rendre lisible de tous changerait le
    climat de la Maison — on ne travaille pas pareil quand chaque geste est

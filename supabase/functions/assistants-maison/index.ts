@@ -1133,6 +1133,36 @@ function cheminDuRecu(branchId, depenseId, nom) {
 var fr = (n) => `${String(Math.round(n)).replace(/\B(?=(\d{3})+(?!\d))/g, " ")} F`;
 var pieceDuJournal = (montantXof, categorie) => `Dépense à valider, ${fr(montantXof)}, ${categorie}`;
 
+// src/shared/equilibre-du-dirigeant-pur.ts
+var aPlat = (s) => String(s ?? "").normalize("NFD").replace(/[̀-ͯ]/g, "").toLowerCase().replace(/[’`´]/g, "'").replace(/[  \t]/g, " ");
+var motsDe2 = (s) => aPlat(s).split(/[^a-z0-9]+/).filter(Boolean);
+var MOTS_DU_FOYER = [
+  { mots: ["ecole", "ecoles", "scolarite", "scolaire", "scolaires"], motif: "École", sousMotif: "Scolarité", sur: true },
+  { mots: ["cantine"], motif: "École", sousMotif: "Cantine", sur: true },
+  { mots: ["creche", "garderie", "nounou"], motif: "Maison", sousMotif: "Entretien", sur: true },
+  { mots: ["pediatre"], motif: "Santé", sousMotif: "Consultation", sur: true },
+  { mots: ["pharmacie", "medicament", "medicaments"], motif: "Santé", sousMotif: "Pharmacie", sur: false },
+  { mots: ["medecin", "docteur", "hopital", "clinique", "consultation"], motif: "Santé", sousMotif: "Consultation", sur: false },
+  { mots: ["analyses", "laboratoire"], motif: "Santé", sousMotif: "Analyses", sur: false },
+  { mots: ["cahiers"], motif: "École", sousMotif: "Fournitures", sur: false },
+  { mots: ["marche", "legumes", "poisson", "viande", "riz", "tomates", "provisions"], motif: "Nourriture", sousMotif: "Marché", sur: false },
+  { mots: ["supermarche", "erevan", "courses"], motif: "Nourriture", sousMotif: "Supermarché", sur: false },
+  { mots: ["restaurant", "resto"], motif: "Nourriture", sousMotif: "Restaurant", sur: false },
+  { mots: ["enfants", "maman", "papa"], motif: "Divers", sur: false },
+  /* En dernier : un motif nommé ailleurs dans la phrase passe devant (« marché,
+     caisse du foyer » est de la Nourriture). */
+  { mots: ["foyer", "famille"], motif: "Divers", sur: true }
+];
+var MOTS_DE_LA_MAISON = /* @__PURE__ */ new Set(["salon", "maison", "mnd", "atelier", "clientes", "cliente", "rituel", "fauteuil"]);
+function motifDuFoyerDesMots(mots, o = {}) {
+  if (mots.some((m) => MOTS_DE_LA_MAISON.has(m) && m !== "maison")) return null;
+  for (const l of MOTS_DU_FOYER) {
+    if (o.seulementSur && !l.sur) continue;
+    if (mots.some((m) => l.mots.includes(m))) return { motif: l.motif, ...l.sousMotif ? { sousMotif: l.sousMotif } : {}, sur: l.sur };
+  }
+  return null;
+}
+
 // src/shared/assistants-fiches-pur.ts
 var FICHES_AU_PLUS = 5;
 var LECTURES_PAR_JOUR = 60;
@@ -2234,6 +2264,8 @@ async function controleLaDepense(s, moi, v) {
   const prestataires = Array.isArray(doc("mnd_prestataires")) ? doc("mnd_prestataires") : [];
   const prestataire = prestataireNomme([v.objet, v.beneficiaire], prestataires);
   if (prestataire) return { ok: false, refus: refus("prestataire", 409, { prestataire, detail: "sa mission naît du rituel honoré, son paiement fait la dépense" }) };
+  const foyer = motifDuFoyerDesMots(motsDe2(`${chaine(v.objet)} ${chaine(v.beneficiaire)}`), { seulementSur: true });
+  if (foyer) return { ok: false, refus: refus("foyer", 409, { motif: foyer.motif, detail: "une dépense du foyer se pose au Trône, par la phrase « Enregistrer une dépense » du souverain ; elle n’est pas une charge" }) };
   const categories = lignesDe(cats.data);
   const categorie = categorieConnue(v.categorie, categories);
   if (!categorie) return { ok: false, refus: refus("categorie-inconnue", 400, { categories: categories.map((c) => chaine(c.name)).filter(Boolean) }) };

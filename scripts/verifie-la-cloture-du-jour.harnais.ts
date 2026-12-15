@@ -491,12 +491,28 @@ dit('... sans depenses lues, rien ne se dit (l absence de faits n est pas un jou
 dit('... une depense de l autre maison ne compte pas comme saisie ici', 'jour-sans-depense', s19.depenses?.constats[0]?.genre);
 
 /* Les copies dans la fonction, les gestes au Trone. */
-vrai('la fonction lit les depenses du jour, celles qui attendent et celles de l ecart, par pages de mille',
-  /from\('expenses'\)\.select\('id, branch_id, data'\)\.eq\('data->>date', jour\)\.order\('id'\)\.range\(/.test(horsDuBloc)
-  && /from\('expenses'\)\.select\('id, branch_id, data'\)\.eq\('data->validation->>etat', 'attente'\)\.order\('id'\)\.range\(/.test(horsDuBloc)
-  && /from\('expenses'\)\.select\('id, branch_id, data'\)\.in\('data->>ecartDe', t\)/.test(horsDuBloc));
+/* 15 décembre 2026, L'équilibre du dirigeant : les dépenses se lisent avec leur updated_at,
+   pour que le classement de Grenat s'écrive sous condition (jamais sur une donnée qui a bougé). */
+vrai('la fonction lit les depenses du jour, celles qui attendent et celles de l ecart, par pages de mille, avec leur updated_at',
+  /from\('expenses'\)\.select\('id, branch_id, data, updated_at'\)\.eq\('data->>date', jour\)\.order\('id'\)\.range\(/.test(horsDuBloc)
+  && /from\('expenses'\)\.select\('id, branch_id, data, updated_at'\)\.eq\('data->validation->>etat', 'attente'\)\.order\('id'\)\.range\(/.test(horsDuBloc)
+  && /from\('expenses'\)\.select\('id, branch_id, data, updated_at'\)\.in\('data->>ecartDe', t\)/.test(horsDuBloc));
 vrai('la fonction lit les comptages de tiroir du jour', /from\('clotures_caisse'\)\.select\('id, branch_id, data'\)\.eq\('data->>date', jour\)/.test(horsDuBloc));
-vrai('la fonction n ecrit jamais une depense', !/from\('expenses'\)\s*\.\s*(insert|update|upsert|delete)\(/.test(fonction) && !/from\('expenses'\)[^;\n]*\.(insert|update|upsert|delete)\(/.test(fonction));
+/* 15 décembre 2026, L'équilibre du dirigeant : UNE SEULE écriture sur une dépense, le classement
+   de Grenat (data.classement), sous condition updated_at inchangé. Ni montant, ni caisse, ni validation. */
+const ecrituresDepense = [...fonction.matchAll(/from\('expenses'\)\s*\.\s*(insert|update|upsert|delete)\(([^;]*)/g)];
+vrai('la fonction n ecrit jamais une depense, sauf son classement, et sous condition updated_at inchange',
+  ecrituresDepense.length === 1 && ecrituresDepense[0][1] === 'update'
+  && /\{ data: \{ \.\.\.d, classement: proposition \} \}/.test(ecrituresDepense[0][2])
+  && /\.eq\('updated_at', l\.updated_at\)/.test(ecrituresDepense[0][2])
+  && !/from\('expenses'\)[^;\n]*\.(insert|upsert|delete)\(/.test(fonction));
+vrai('le classement de Grenat ne s ecrit jamais a l essai, ni sur une depense deja classee ou refusee',
+  /if \(d\.classement && typeof d\.classement === 'object'\) continue;/.test(horsDuBloc)
+  && /\)\?\.etat === 'refusee'\) continue;/.test(horsDuBloc)
+  && /if \(essai\) \{ faits\.push\(\{ genre: 'classer-la-depense'/.test(horsDuBloc));
+vrai('la fonction porte la copie exacte de la regle de l equilibre (bloc ⟨equilibre⟩)',
+  entre(lis('src/shared/equilibre-du-dirigeant-pur.ts'), 'equilibre').length > 2000
+  && entre(lis('src/shared/equilibre-du-dirigeant-pur.ts'), 'equilibre') === entre(fonction, 'equilibre'));
 vrai('la fonction passe a la regle les depenses, les comptages et l heure de la relecture (la derniere cloture)',
   /envois, depenses, comptages, heureDesDepenses \}\);/.test(horsDuBloc) && /const heureDesDepenses = Math\.max\(\.\.\.heures\);/.test(horsDuBloc));
 const journee = lis('src/apps/trone/routes/finances/LaJournee.tsx');

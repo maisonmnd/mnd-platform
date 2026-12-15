@@ -16,7 +16,7 @@
    Les promesses sont écrites ici à la main, jamais déduites de REUNIONS :
    le nombre de rubriques, qui voit quel onglet, ce que la barre montre. */
 import { readFileSync } from 'node:fs';
-import { DEPARTEMENTS, ECRANS_NES_APRES_LES_DEPARTEMENTS, NAV, REUNIONS, RETIRES_DE_LA_BARRE, cheminOuvert, domaineDe, ecranDAvant, peutVoir, premierEcranVisible, reunionDe } from '../src/apps/trone/routes/index';
+import { DEPARTEMENTS, ECRANS_NES_APRES_LES_DEPARTEMENTS, NAV, REUNIONS, RETIRES_DE_LA_BARRE, ROUTES_SOUVERAIN, cheminOuvert, domaineDe, ecranDAvant, peutVoir, premierEcranVisible, reunionDe } from '../src/apps/trone/routes/index';
 
 let ko = 0;
 const dit = (nom: string, attendu: unknown, obtenu: unknown) => {
@@ -75,9 +75,13 @@ const dansLaBarre = items.filter((it) => !it.horsMenu);
    Rendez-vous (l'hôte est le Calendrier) : 36 rubriques, la Clientèle à 5,
    qui forment les cinq entrées du haut (`laBarre`). */
 /* 3 décembre 2026 : le Devis en direct entre dans la Clientèle (entrée du haut, à côté des Rendez-vous). */
-dit('la barre montre 37 rubriques', 37, dansLaBarre.length);
-dit('... par département : Direction 4, Clientèle 6, Atelier 2, Vente & Caisse 6, Finances 6, Marketing & Fidélité 2, Équipe 6, Système 5',
-  { Direction: 4, 'Clientèle': 6, Atelier: 2, 'Vente & Caisse': 6, Finances: 6, 'Marketing & Fidélité': 2, 'Équipe': 6, 'Système': 5 },
+/* 15 décembre 2026 : L'équilibre (hôte souverain) entre aux Finances ; la réunion
+   « Prêts & compte courant » se défait, Les prêts restent. L'Étoile de l'Avent
+   (2cd9bb831) est au Marketing depuis le 9 décembre : 39 rubriques, les
+   Finances à 7, le Marketing à 3. */
+dit('la barre montre 39 rubriques', 39, dansLaBarre.length);
+dit('... par département : Direction 4, Clientèle 6, Atelier 2, Vente & Caisse 6, Finances 7, Marketing & Fidélité 3, Équipe 6, Système 5',
+  { Direction: 4, 'Clientèle': 6, Atelier: 2, 'Vente & Caisse': 6, Finances: 7, 'Marketing & Fidélité': 3, 'Équipe': 6, 'Système': 5 },
   Object.fromEntries(NAV.map((g) => [g.group, g.items.filter((it) => !it.horsMenu).length])));
 /* L'ACADÉMIE N'EST PLUS UN DÉPARTEMENT DE LA BARRE — 23 novembre 2026 : une
    rubrique seule fait un titre pour rien. Elle se range chez l'Équipe et garde
@@ -126,13 +130,28 @@ dit('... et les trente restent joignables : chacun garde son adresse', 30, horsB
 const titres: Record<string, string> = {
   '/fil': 'Le Fil', '/synthese': 'Synthèse & bilan', '/parametres': 'Paramètres',
   '/caisses': 'Caisses & coffre', '/comptes': 'Avoirs & cartes cadeaux',
-  '/home-rituals': 'Stock & Achats', '/prets': 'Prêts & compte courant',
+  /* 15 décembre 2026 : la réunion « Prêts & compte courant » est défaite ; le
+     compte courant rejoint L'équilibre (hôte souverain, vérifié plus bas) et
+     Les prêts redeviennent une rubrique simple de la barre. */
+  '/home-rituals': 'Stock & Achats',
   '/personnel': 'Ressources humaines', '/customers': 'Clientes',
   /* 1er décembre 2026 : Rendez-vous (le Calendrier et Le Carnet), Demandes revenue. */
   '/calendrier': 'Rendez-vous', '/demandes': 'Demandes',
 };
 dit('chaque rubrique reunie porte son titre et reste dans la barre', titres,
   Object.fromEntries(Object.keys(titres).map((p) => [p, item(p)?.horsMenu ? 'HORS BARRE' : item(p)?.label])));
+/* L'ÉQUILIBRE DU DIRIGEANT (15 décembre 2026) : une réunion dont l'hôte est
+   au souverain seul. Le souverain l'ouvre sur L'équilibre ; la direction et
+   les Finances n'y voient que le compte courant, comme avant. */
+dit('L equilibre : hote souverain en Finances, dans la barre, titre et onglets', ['Finances', false, 'L’équilibre', 'L’équilibre', ['/equilibre', '/salon-foyer', '/compte-courant'], true, true],
+  [item('/equilibre')?.groupe, !!item('/equilibre')?.horsMenu, item('/equilibre')?.label, reunionDe('/equilibre')?.titre,
+    REUNIONS.find((r) => r.hote === '/equilibre')?.onglets.map((o) => o.path),
+    ROUTES_SOUVERAIN.includes('/equilibre'), ECRANS_NES_APRES_LES_DEPARTEMENTS.includes('/equilibre')]);
+dit('... le souverain l ouvre sur L equilibre, la direction sur le compte courant, le foyer reste au souverain', ['/equilibre', '/compte-courant', false, true],
+  [cheminOuvert('souverain', '/equilibre', {}), cheminOuvert('gerant', '/equilibre', {}),
+    peutVoir('gerant', '/salon-foyer', {}), peutVoir('souverain', '/salon-foyer', {})]);
+dit('... Les prets restent une rubrique simple de la barre, sans reunion', ['Les prêts', false, undefined],
+  [item('/prets')?.label, !!item('/prets')?.horsMenu, reunionDe('/prets')?.hote]);
 /* Quatre hôtes de réunion ont quitté la barre le 27 octobre 2026 : ils gardent
    la réunion (la barre d'onglets) et leur titre, joignables par l'adresse.
    `/analytics` n'en est plus un depuis le 23 novembre 2026 : ses onglets sont
@@ -143,7 +162,7 @@ const hotesRetires: Record<string, string> = {
 dit('les trois hotes retires sont hors barre (Demandes est revenue le 1er decembre 2026), et gardent leur reunion et son titre', [hotesRetires, true],
   [Object.fromEntries(Object.keys(hotesRetires).map((p) => [p, item(p)?.horsMenu ? 'HORS BARRE' : item(p)?.label])),
     Object.keys(hotesRetires).every((p) => reunionDe(p)?.hote === p && item(p)?.label === reunionDe(p)?.titre)]);
-dit('les vitrines et les QR codes restent separes (choix du 14 octobre), seuls visibles dans Marketing & Fidelite', [false, false, undefined, ['/vitrine', '/qr-codes']],
+dit('les vitrines et les QR codes restent separes (choix du 14 octobre), visibles dans Marketing & Fidelite a cote de l Etoile de l Avent', [false, false, undefined, ['/etoile-de-l-avent', '/vitrine', '/qr-codes']],
   [!!item('/vitrine')?.horsMenu, !!item('/qr-codes')?.horsMenu, reunionDe('/qr-codes')?.hote,
     NAV.find((g) => g.group === 'Marketing & Fidélité')?.items.filter((it) => !it.horsMenu).map((it) => it.path)]);
 dit('les libelles : « QR de la Maison », « Conversations » (6 novembre 2026, son nom d origine), et le Foyer sans le mot banni', ['QR de la Maison', 'Conversations', false],

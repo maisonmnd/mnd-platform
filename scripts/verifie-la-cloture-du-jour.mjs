@@ -113,7 +113,7 @@ const PANNES = [
   { nom: 'les nombres des depenses partent a 15 h', fichier: P, avant: 'const aDire = relues ? [', apres: 'const aDire = true ? [' },
   { nom: 'le montant d une depense oublie ses articles', fichier: P, avant: 'e.items && e.items.length ? e.items.reduce((s, it) => s + (Number(it.amountXof) || 0), 0) : Number(e.amountXof) || 0;', apres: 'Number(e.amountXof) || 0;' },
   { nom: 'la date dite perd son annee', fichier: P, avant: '${MOIS_DITS[Number(m[2]) - 1]} ${m[1]}`;', apres: '${MOIS_DITS[Number(m[2]) - 1]}`;' },
-  { nom: 'la fonction ecrit une depense', fichier: FN, avant: "sb.from('expenses').select('id, branch_id, data').eq('data->>date', jour)", apres: "sb.from('expenses').upsert({ id: 'x' }).select('id, branch_id, data').eq('data->>date', jour)", disque: true },
+  { nom: 'la fonction ecrit une depense', fichier: FN, avant: "sb.from('expenses').select('id, branch_id, data, updated_at').eq('data->>date', jour)", apres: "sb.from('expenses').upsert({ id: 'x' }).select('id, branch_id, data, updated_at').eq('data->>date', jour)", disque: true },
   { nom: 'la fonction ne lit plus les depenses qui attendent', fichier: FN, avant: ".eq('data->validation->>etat', 'attente')", apres: ".eq('data->validation->>etat', 'validee')", disque: true },
   { nom: 'la fonction ne lit plus les comptages de tiroir', fichier: FN, avant: "sb.from('clotures_caisse')", apres: "sb.from('pointages')", disque: true },
   { nom: 'la fonction ne passe pas les depenses a la regle', fichier: FN, avant: 'envois, depenses, comptages, heureDesDepenses });', apres: 'envois });', disque: true },

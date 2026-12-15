@@ -210,6 +210,10 @@ const SENSITIVE_KEYS = [
   'mnd_team_dossiers', 'mnd_rh', 'mnd_bulletins',
   /* La paie du 5 (5 novembre 2026) : les réponses aux bulletins. */
   'mnd_paie_confirmations',
+  /* L'équilibre du dirigeant (15 décembre 2026) : le foyer, la dîme, les
+     règles apprises ; le souverain seul (0291). Rien n'en reste sur un poste
+     déconnecté. */
+  'mnd_equilibre_du_dirigeant',
   /* L'attention (6 novembre 2026) : la boutique, les paniers des abonnées, les
      réglages. À la Maison seule : rien n'en reste sur un poste déconnecté. */
   'mnd_attention_articles', 'mnd_attention_paniers', 'mnd_attention_reglages',

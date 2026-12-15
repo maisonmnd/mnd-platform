@@ -217,6 +217,9 @@ Depuis le 2 novembre 2026 (le socle de la Maison intelligente) : `--cartes` dit 
    - Verdict `deja` : le même message, déjà posé ; rien de plus.
    - Motif `doublon` : une dépense du même jour, du même montant et d'un objet voisin est déjà au Trône ; la réponse dit qui l'a saisie. Dis-le au porteur et propose **C'en est une autre · D'accord** ; seulement sur « C'en est une autre », repose avec `--autre`.
    - Motif `prestataire` : l'objet nomme un prestataire (Hermine, Ziadath…). Rien à poser : sa mission naît du rituel honoré, et son paiement fait la dépense. Dis-le au porteur.
+   - Motif `foyer` (15 décembre 2026, « L'équilibre du dirigeant ») : l'objet ou le bénéficiaire porte un mot SÛR du foyer (l'école, la scolarité, la cantine, la crèche, la garderie, la nounou, le pédiatre, « le foyer », « la famille »). Le marché, les courses, la pharmacie ne se refusent pas : ils restent des achats de la Maison, que Grenat propose au classement à 19 h et que la direction tranche. Rien à poser par toi : une dépense du foyer entre au Trône par la phrase « Enregistrer une dépense » du souverain, en prélèvement, jamais en charge de la Maison.
+     - Dis-le au porteur en une ligne, avec le motif que rend la réponse (`motif`), sans nom, sans papier ni conversation de la famille : cela reste à Cristal.
+     - Tu n'en gardes aucune carte ni aucune trace : le foyer n'est pas une dépense de la Maison, et il ne compte jamais deux fois.
    - Motifs `categorie-inconnue`, `caisse-inconnue`, `porteur-inconnu` : la réponse rend la liste de la Maison ; corrige avec le porteur, jamais en inventant un nom.
    - Motif `montant-hors-borne` ou `date-ancienne` : à saisir par le porteur au Trône.
 5. **Le reçu** : une photo du reçu jointe au message se joint à la dépense (`--recu`, jpg, png, webp ou pdf, cinq Mo au plus). Le texte du message, lui, ne quitte jamais l'ordinateur.

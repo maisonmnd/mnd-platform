@@ -8,6 +8,7 @@ import type { ReglementEnLigne } from './regler-la-seance-pur';
 import type { PiecePartie } from './une-piece-un-message-pur';
 import type { RemiseDuTiroir } from './remise-a-zero-pur';
 import type { MOTIF_FRAIS_MTN_GARDES } from './collecte-mtn-pur';
+import type { Classement } from './equilibre-du-dirigeant-pur';
 
 /* Finances — factures/devis, dépenses, caisses. Montants stockés en XOF. */
 
@@ -514,6 +515,12 @@ export type Expense = {
       bien de sa caisse, mais ne compte ni dans les dépenses du mois, ni dans
       les catégories, ni dans le partage du foyer (`estUneCharge`). */
   horsMaison?: boolean;
+  /** LES DEUX AXES — 15 décembre 2026 (L'équilibre du dirigeant) : d'où vient
+      l'argent, où il va vraiment, qui l'a dit et avec quelle confiance. Posé
+      par Grenat à 19 h, par Opale, ou tranché par la direction ; absent sur
+      tout l'historique, où la règle propose (`classementDe`). Voir
+      `shared/equilibre-du-dirigeant-pur.ts`. */
+  classement?: Classement;
 };
 
 /** UNE CHARGE DU SALON ? Tout ce qui compte les dépenses de la Maison (le

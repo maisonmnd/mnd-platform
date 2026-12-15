@@ -224,7 +224,10 @@ export default function SalonFoyer() {
     }
     return jours;
   }, [duMois]);
-  const preleve = duMois.reduce((s, p) => s + p.amountXof, 0);
+  // Ce qui sort de la poche de l'un ou de l'autre (provenance « perso ») ne
+  // pèse pas sur l'enveloppe de la Maison : seule la caisse de la Maison la
+  // consomme (L'équilibre du dirigeant, 15 déc. 2026).
+  const preleve = duMois.reduce((s, p) => (p.provenance === 'perso' ? s : s + p.amountXof), 0);
   const ecart = env.prelevement - preleve; // négatif = le foyer a trop pris
   const dette = detteEnCours(prets, branch.id);
 
@@ -1415,7 +1418,7 @@ export default function SalonFoyer() {
                 <div key={p.id} className="trf-tally">
                   <span style={{ fontFamily: 'var(--font-sans)', fontSize: 12.5, color: 'var(--ink-soft)', minWidth: 0 }}>
                     {/* La date a quitté la ligne : la journée la porte au-dessus. */}
-                    <strong style={{ color: 'var(--color-indigo)' }}>{p.beneficiaire}</strong> · {p.motif}{p.note ? `, ${p.note}` : ''}
+                    <strong style={{ color: 'var(--color-indigo)' }}>{p.beneficiaire}</strong> · {p.motif}{p.note ? `, ${p.note}` : ''}{p.provenance === 'perso' ? ' · de sa poche' : ''}
                     {/* Le détail se LIT sur la ligne — il n'était visible nulle
                         part une fois écrit (19 août). */}
                     {(p.items?.length ?? 0) > 0 && (

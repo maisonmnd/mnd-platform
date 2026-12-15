@@ -244,6 +244,13 @@ export type Prelevement = {
       taxi. Le modèle est celui des dépenses du salon (`ExpenseItem`) :
       `amountXof` vaut alors la SOMME des lignes, jamais autre chose. */
   items?: PosteFoyer[];
+  /** D'OÙ VENAIT L'ARGENT — 15 décembre 2026 (L'équilibre du dirigeant) :
+      une caisse de la Maison (absent : c'est l'histoire), l'argent personnel
+      (« de ma poche », hors de la Maison : il ne compte pas dans ce que le
+      foyer a pris à la Maison) ou la Caisse du foyer. */
+  provenance?: 'maison' | 'perso' | 'foyer';
+  /** Né de la phrase « Enregistrer une dépense » (la phrase gardée, 200 signes au plus). */
+  phrase?: string;
 };
 
 /** Un poste d'un retrait ou d'un mouvement de caisse — même forme que les
