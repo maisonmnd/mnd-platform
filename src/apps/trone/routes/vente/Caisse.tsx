@@ -1652,6 +1652,9 @@ export default function Caisse() {
      (`&collecte=<référence>`), lue au serveur par la direction seule. */
   const collecteDemandee = adresse.get('collecte');
   const laCollecte = useLaCollecteARapprocher(collecteDemandee && estDirection ? collecteDemandee : '');
+  /* La direction ne compte, pour l'adresse, que lorsqu'une collecte est
+     demandée : son chargement ne relance pas l'adresse d'un simple rendez-vous. */
+  const directionPourLaCollecte = collecteDemandee ? estDirection : false;
   /* Le retour est déjà tenu ici : l'adresse s'efface sans lui, pour qu'un
      « Revenir à la caisse » choisi ne le voie pas renaître. */
   const oublieLAdresse = () => setAdresse(new URLSearchParams(), { replace: true });
@@ -1694,7 +1697,7 @@ export default function Caisse() {
         const posee = invoices.find((i) => (i.payments ?? []).some((x) => x.id === idDeLaCollecte(ref)));
         return { ...laCollecte.ligne, ...(posee ? { pieceDejaPosee: posee.id } : {}) };
       },
-      estDirection,
+      estDirection: directionPourLaCollecte,
     });
     if (d.geste === 'refus') {
       setRefusDeLAdresse(d);
@@ -1723,7 +1726,7 @@ export default function Caisse() {
       setVoyage({ rdvId: d.rdvId, ...(d.capture ? { capture: d.capture } : {}), ...(d.especes ? { especes: d.especes } : {}), ...(d.collecte ? { collecte: d.collecte } : {}), pose: false });
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [rdvDemande, clienteDemandee, pieceDemandee, moyenDemande, formuleDemandee, carteDemandee, avoirDemande, cagnotteDemandee, foyerDemande, captureDemandee, especesDemandees, collecteDemandee, captures, lesEspeces.lu, lesEspeces.lignes, lesTpe.lu, lesTpe.lignes, laCollecte.lu, laCollecte.ligne, estDirection, allAppts, clients, invoices, subs, cartes, cagnottes, branch.id]);
+  }, [rdvDemande, clienteDemandee, pieceDemandee, moyenDemande, formuleDemandee, carteDemandee, avoirDemande, cagnotteDemandee, foyerDemande, captureDemandee, especesDemandees, collecteDemandee, captures, lesEspeces.lu, lesEspeces.lignes, lesTpe.lu, lesTpe.lignes, laCollecte.lu, laCollecte.ligne, directionPourLaCollecte, allAppts, clients, invoices, subs, cartes, cagnottes, branch.id]);
   /** UNE LIGNE DE LA JOURNÉE OU DES RESTES passe par la même règle que
       l'adresse : la vente du rituel, ou la fenêtre de sa pièce. */
   const encaisseLeRdv = (rdvId: string) => setAdresse(new URLSearchParams({ rdv: rdvId }), { replace: true });

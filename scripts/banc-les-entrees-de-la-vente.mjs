@@ -18,7 +18,9 @@
         montant lus ; la capture reste « à vérifier » jusqu'à l'écriture, puis
         passe « inscrite » sur ce rendez-vous ;
      4. la fiche du rendez-vous : « Encaisser 25 000 F » plein, « Enregistrer »
-        en second, « Honorer sans prévenir » ; « Encaisser » enregistre puis
+        en second ; le jour même « Terminer la séance » (décision M08, Portes
+        V7 : il honore sans envoyer le lien Régler), un jour passé « Honorer
+        sans prévenir » ; « Encaisser » enregistre puis
         ouvre la vente ; un rendez-vous réglé dit « Réglé · voir les
         règlements » et ouvre SA pièce ; « Annuler l'encaissement » pour la
         direction.
@@ -348,8 +350,10 @@ const plein = boutons.find(([t]) => /^Encaisser 25 000 F$/.test(t));
 const second = boutons.find(([t]) => t === 'Enregistrer');
 dit('« Encaisser 25 000 F » plein, « Enregistrer » en second ; plus d « Enregistrer et encaisser »', !!plein && /mnd-btn--copper/.test(plein[1]) && !!second && /mnd-btn--ghost/.test(second[1])
   && !boutons.some(([t]) => /Enregistrer et encaisser/.test(t)), JSON.stringify(boutons));
-dit('C6 le jour meme, pas de « Honorer sans prevenir » (c est « Terminer la seance »)', await attendQue(`!!document.querySelector('[data-fiche-rdv]') || true`, 2000) && !(await evalue(`!!document.querySelector('[data-fiche-rdv="honorer-sans-prevenir"]')`)));
-dit('« Terminer la seance · le reste part sur son WhatsApp » n y est pas (M08 attend)', !(await evalue(`document.body.innerText.includes('le reste part sur son WhatsApp')`)));
+dit('C6 le jour meme, « Terminer la seance » (M08), pas « Honorer sans prevenir »', await attendQue(`!!document.querySelector('[data-fiche-rdv="terminer-la-seance"]')`, 5000)
+  && !(await evalue(`!!document.querySelector('[data-fiche-rdv="honorer-sans-prevenir"]')`))
+  && plat((await textes('[data-fiche-rdv="terminer-la-seance"]'))[0]) === 'Terminer la séance', JSON.stringify(await textes('[data-fiche-rdv]')));
+dit('M08 : rien ne dit plus que « le reste part sur son WhatsApp » en terminant', !(await evalue(`document.body.innerText.includes('le reste part sur son WhatsApp')`)));
 await photo('fiche-encaisser');
 dit('« Encaisser 25 000 F » enregistre puis ouvre la vente', await clique('Encaisser 25 000 F', '.trc-rdv3__boutons button')
   && (await attendQue(`location.hash.startsWith('#/caisse') && document.body.innerText.includes('Diane du banc')`, 8000)) && (await retourOffert()) === 'Retour au Calendrier', `${await hash()} ${await retourOffert()}`);

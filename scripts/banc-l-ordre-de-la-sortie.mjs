@@ -7,10 +7,11 @@
    (Yéman). Le harnais `verifie-l-ordre-de-la-sortie` lit le code ; ce banc
    ouvre les VRAIS écrans, hors ligne, avec deux produits de la Gamme :
 
-     A. la fenêtre « Encaisser le rituel », depuis le Carnet : elle s'ouvre sur
-        la Gamme, à découvert ; un flacon pris monte le reste à encaisser ;
-        « Suivant » mène au pourboire (d'un toucher), puis au paiement ; la
-        pièce porte la Gamme et le pourboire ;
+     A. « Encaisser » depuis le Carnet : depuis les Portes V7 (15 décembre
+        2026), la fenêtre « Encaisser le rituel » est retirée et le geste
+        ouvre la VENTE de la Caisse, sans fenêtre ; un flacon pris, un
+        pourboire d'un toucher, les espèces ; la pièce porte la Gamme et le
+        pourboire à part ;
      B. la vente de la Caisse (?rdv=) : six blocs, la Gamme et le pourboire
         avant le paiement, la Gamme amenée à l'écran, un produit au ticket ;
      C. la page « Régler » de la cliente : trois écrans, la Gamme, le merci,
@@ -128,53 +129,54 @@ const SEMENCE = {
 };
 await cdp('Page.addScriptToEvaluateOnNewDocument', { source: `try { if (location.pathname.endsWith('trone.html') && !sessionStorage.getItem('banc_seme')) { sessionStorage.setItem('banc_seme', '1'); localStorage.setItem('mnd_reset_v5', '1'); for (const [k, v] of Object.entries(${JSON.stringify(SEMENCE)})) localStorage.setItem(k, JSON.stringify(v)); } } catch (e) {}` });
 
-/* Les temps de la fenêtre : [titre, ouvert]. */
 const modale = `document.querySelector('.mnd-modal')`;
-const tempsVus = () => evalue(`[...(${modale}?.querySelectorAll('section > button[aria-expanded]') ?? [])].map((b) => [b.querySelectorAll('span')[1]?.textContent.trim(), b.getAttribute('aria-expanded')])`);
-const resteAEncaisser = () => evalue(`(() => { const b = ${modale}?.querySelector('.trc-enc2__bandeau'); return b ? b.innerText${NET} : ''; })()`);
+const boutonDuPied = () => evalue(`([...document.querySelectorAll('.trv-ticket__pied button')].map((b) => b.textContent${NET})[0] ?? '')`);
+const attendQue = async (expr, ms = 9000) => { const fin = Date.now() + ms; while (Date.now() < fin) { if (await evalue(expr)) return true; await attend(250); } return false; };
 
-/* ── A. LA FENÊTRE « ENCAISSER LE RITUEL » ─────────────────────────── */
+/* ── A. « ENCAISSER » DEPUIS LE CARNET OUVRE LA VENTE (V7) ─────────── */
 await cdp('Page.navigate', { url: `${trone}/trone.html#/carnet?q=Awa` });
 await attend(2000);
 await cdp('Page.reload', { ignoreCache: false });
 await attend(7000);
 await evalue(`(() => { const b = document.querySelector('.trc-statut'); if (b) b.click(); return !!b; })()`);
 await attend(500);
-dit('le Carnet ouvre « Encaisser » d Awa', await clique('.trc-menu button', 'Encaisser') && (await attend(1200), !!(await evalue(`!!${modale}`))));
-dit('la fenetre s ouvre sur la Gamme, puis le pourboire, comment elle paie, et ensuite',
-  JSON.stringify(await tempsVus()) === JSON.stringify([['La Gamme', 'true'], ['Le pourboire', 'false'], ['Comment elle paie', 'false'], ['Et ensuite', 'false']]), JSON.stringify(await tempsVus()));
-/* « La Gamme doit être à déplier, pas tous les produits visibles » (3 décembre 2026, l'après-midi). */
-const etagere = async () => evalue(`[...(${modale}?.querySelectorAll('[data-enc="etagere"] span') ?? [])].map((s) => s.textContent.trim())`);
-dit('l etagere est repliee : aucun produit en vue, « Deplier les 2 produits »', !(await etagere()).includes('Huile du banc') && /Déplier les 2 produits/.test(await texte('.mnd-modal')), JSON.stringify(await etagere()));
-const deplie = await clique('.mnd-modal [data-enc="deplier-la-gamme"]', 'La Gamme');
-await attend(300);
-const vus = (await etagere()) ?? [];
-dit('elle se deplie d un toucher : les deux produits se lisent', deplie && ['Huile du banc', 'Brume du banc'].every((x) => vus.includes(x)), JSON.stringify(vus));
-dit('le reste a encaisser dit 30 000 F', /30 000 F/.test(await resteAEncaisser()), await resteAEncaisser());
-await capture('fenetre-la-gamme-bureau');
-await telephone(); await capture('fenetre-la-gamme-telephone'); await bureau();
-const plus = await evalue(`(() => { const l = [...(${modale}?.querySelectorAll('[data-enc="etagere"] div') ?? [])].find((d) => d.firstElementChild?.firstElementChild?.textContent.trim() === 'Huile du banc' && d.querySelector('button')); const b = l && [...l.querySelectorAll('button')].find((x) => x.textContent.trim() === '+'); if (b) b.click(); return !!b; })()`);
+dit('le Carnet « Encaisser » d Awa ouvre sa vente, pas une fenetre', await clique('.trc-menu button', 'Encaisser')
+  && (await attendQue(`location.hash.startsWith('#/caisse') && !!document.getElementById('caisse-la-gamme')`)) && !(await evalue(`!!${modale}`)),
+  await evalue('location.hash'));
+await attend(1200);
+dit('la vente d Awa : la Gamme, le pourboire, puis le paiement', JSON.stringify(await evalue(`[...document.querySelectorAll('.trv-vente__blocs .trv-stk-bloc__t')].map((x) => x.textContent.trim())`))
+  === JSON.stringify(['Elle', 'Ce qu’elle prend', 'Les remises', 'La Gamme', 'Le pourboire', 'Le paiement']));
+dit('la Gamme se deplie d un toucher', await clique('#caisse-la-gamme [data-caisse="deplier-la-gamme"]', 'Toute la Gamme') && (await attend(400), /Huile du banc.*Brume du banc/.test(await texte('#caisse-la-gamme'))));
+const prisA = await evalue(`(() => { const r = [...document.querySelectorAll('#caisse-la-gamme .trv-gamme__produit')].find((x) => x.querySelector('.trv-gamme__nom')?.textContent === 'Huile du banc'); const b = r && [...r.querySelectorAll('button')].find((x) => x.textContent.trim() === 'Ajouter'); if (b) b.click(); return !!b; })()`);
+await attend(600);
+dit('un flacon pris monte la vente a 39 000 F', prisA && /39 000 F/.test(await texte('.trv-stk-fichetete__n')), await texte('.trv-stk-fichetete__n'));
+dit('le pourboire d un toucher : 2 000 F', await clique('#caisse-le-pourboire button', '2 000 F') && (await attend(400), /pourboire 2 000 F/.test(await boutonDuPied())), await boutonDuPied());
+await capture('vente-depuis-le-carnet-bureau');
+dit('les especes', await evalue(`(() => { const b = [...document.querySelectorAll('.trv-paiement__tuiles .trv-pay')].find((x) => x.querySelector('.n')?.textContent === 'Espèces'); if (b) b.click(); return !!b; })()`));
 await attend(500);
-dit('un flacon pris monte le reste a encaisser a 39 000 F', plus && /39 000 F/.test(await resteAEncaisser()), await resteAEncaisser());
-dit('« Suivant : le pourboire » ouvre le pourboire, seul', await clique('.mnd-modal button', 'Suivant : le pourboire') && (await attend(400),
-  JSON.stringify((await tempsVus()).map(([t, o]) => o === 'true' ? t : '').filter(Boolean)) === JSON.stringify(['Le pourboire'])), JSON.stringify(await tempsVus()));
-dit('le pourboire d un toucher : 2 000 F', await clique('.mnd-modal [data-enc="pourboires-d-un-toucher"] button', '2 000 F') && (await attend(400), /pourboire 2 000 F/.test(await texte('.mnd-modal'))));
-await capture('fenetre-le-pourboire-bureau');
-dit('« Suivant : le paiement » ouvre comment elle paie', await clique('.mnd-modal button', 'Suivant : le paiement') && (await attend(400),
-  JSON.stringify((await tempsVus()).map(([t, o]) => o === 'true' ? t : '').filter(Boolean)) === JSON.stringify(['Comment elle paie'])));
-const bouton = await evalue(`[...(${modale}?.querySelectorAll('button') ?? [])].map((b) => b.textContent${NET}).find((t) => /^Encaisser \\d/.test(t)) ?? ''`);
-dit('le bouton dit le rituel et la Gamme', /^Encaisser 30 000 F \+ Gamme 9 000 F/.test(bouton), bouton);
-await capture('fenetre-le-paiement-bureau');
-dit('le bouton encaisse', await clique('.mnd-modal button', 'Encaisser 30'));
-await attend(2500);
-const piece = ((await lis('trone::mnd_invoices')) ?? []).find((x) => x.apptId === 'rdv-awa');
+/* Hors ligne, le poste ne sait pas qui encaisse (P2) : la main le touche. */
+await evalue(`(() => { const b = [...document.querySelectorAll('[data-caisse="qui-encaisse"] button')].find((x) => x.textContent.trim() === 'Aïcha'); if (b && b.getAttribute('aria-pressed') !== 'true') b.click(); return true; })()`);
+await attend(500);
+const boutonA = await boutonDuPied();
+dit('le bouton dit la vente et le pourboire', /^Encaisser 39 000 F \+ pourboire 2 000 F/.test(boutonA), boutonA);
+dit('le bouton encaisse', await clique('.trv-ticket__pied button', 'Encaisser 39'));
+dit('« Encaissé » s affiche', await attendQue(`document.querySelectorAll('.trv-reussite__montant').length > 0`, 12000), await texte('.trv-reussite'));
+await attend(800);
+const rdvAwa = ((await lis('trone::mnd_appointments')) ?? []).find((a) => a.id === 'rdv-awa');
+const piece = ((await lis('trone::mnd_invoices')) ?? []).find((x) => x.apptId === 'rdv-awa' || (!!rdvAwa?.invoiceId && x.id === rdvAwa.invoiceId));
 const verse = (piece?.payments ?? []).reduce((n, x) => n + (Number(x.amountXof) || 0), 0);
 dit('la piece porte la Gamme, le pourboire a part, et 39 000 F recus', (piece?.lines ?? []).some((l) => /Huile du banc/.test(l.label)) && piece?.tipXof === 2000 && verse === 39000,
   JSON.stringify([(piece?.lines ?? []).map((l) => l.label), piece?.tipXof, verse]));
 
 /* ── B. LA VENTE DE LA CAISSE ──────────────────────────────────────── */
+/* La vente d'Awa vient d'avoir lieu dans la même page (V7) : un écran neuf (la page
+   rechargée ailleurs), sans son étagère dépliée, puis l'adresse de Chloé. */
+await cdp('Page.navigate', { url: `${trone}/trone.html#/carnet` });
+await attend(1500);
+await cdp('Page.reload', { ignoreCache: false });
+await attend(7000);
 await cdp('Page.navigate', { url: `${trone}/trone.html#/caisse?rdv=rdv-che` });
-await attend(7500);
+await attend(5000);
 const blocs = await evalue(`[...document.querySelectorAll('.trv-vente__blocs .trv-stk-bloc__t')].map((x) => x.textContent.trim())`);
 dit('la vente de Chloe : six blocs, la Gamme et le pourboire avant le paiement', JSON.stringify(blocs) === JSON.stringify(['Elle', 'Ce qu’elle prend', 'Les remises', 'La Gamme', 'Le pourboire', 'Le paiement']), JSON.stringify(blocs));
 const enVue = (ancre) => evalue(`(() => { const b = document.getElementById(${JSON.stringify(ancre)}); if (!b) return null; const r = b.getBoundingClientRect(); return r.top >= -2 && r.top < innerHeight * 0.6; })()`);
@@ -243,5 +245,5 @@ ws.close();
 chrome.kill();
 serveurTrone.close();
 serveurRegler.close();
-console.log(ko === 0 ? '\nL ordre de la sortie tient a l ecran : la fenetre, la Caisse, la page Regler.' : `\n${ko} controle(s) en echec.`);
+console.log(ko === 0 ? '\nL ordre de la sortie tient a l ecran : la vente depuis le Carnet, la Caisse, la page Regler.' : `\n${ko} controle(s) en echec.`);
 process.exit(ko === 0 ? 0 : 1);

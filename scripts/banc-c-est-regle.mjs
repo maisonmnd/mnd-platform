@@ -6,14 +6,21 @@
    validé, et pouvoir le modifier au besoin » (Yéman). Les harnais
    `verifie-la-carte-du-prochain-rituel` et `verifie-le-prochain-rituel`
    éprouvent les règles ; ce banc ouvre le VRAI Trône, hors ligne, depuis le
-   Carnet, et joue le parcours dans la fenêtre « Encaisser le rituel » :
+   Carnet, et joue le parcours.
+
+   PORTES DU PAIEMENT, V7 (15 décembre 2026) : la fenêtre « Encaisser le
+   rituel » et son écran « C'est réglé » en deux étapes sont RETIRÉS.
+   « Encaisser » au Carnet ouvre la vente de la Caisse ; son écran
+   « Encaissé » porte la MÊME carte du prochain rituel (`SonProchainRituel`),
+   en une étape, et son bouton « Retour au Carnet » termine la carte. Le
+   parcours se rejoue là :
 
      - A. une habituée fictive (Awa K., toutes les quatre semaines, le même
-       jour, à 10 h chez Expert) : encaisser fait voir « C'est réglé », la
-       carte « À valider », la date en grand avec son année, le ticket réglé ;
-       « Valider ce rendez-vous » pose UN rendez-vous confirmé SANS
-       confirmation ; « Une autre date » le déplace, sans en poser un second ;
-       « Terminer » lève le drapeau : la confirmation part une fois ;
+       jour, à 10 h chez Expert) : encaisser fait voir « Encaissé » et la
+       carte « À valider », la date en grand avec son année ; « Valider ce
+       rendez-vous » pose UN rendez-vous confirmé SANS confirmation ; une
+       autre puce le déplace, sans en poser un second ; le bouton de la vente
+       lève le drapeau : la proposition part une fois ;
      - B. terminer sans valider fait demander ; « Terminer sans rendez-vous »
        ne pose rien ;
      - C. un rendez-vous déjà là (pris dans Ma Couronne) se montre, rien de
@@ -27,20 +34,21 @@
      - F. au téléphone, rien ne déborde.
 
    15 NOVEMBRE 2026, LE RENDEZ-VOUS SUGGÉRÉ (maquette PeiD4o4yfCY4GajdGJ52Ez) :
-   « C'est réglé » a deux étapes nommées. L'étape 1 ferme la séance (le
-   ticket, « Ensuite : son prochain rendez-vous », « Fermer sans prochain
-   rendez-vous ») ; l'étape 2, « Nouveau rendez-vous », porte la carte, les
-   puces 3 à 12 semaines, « Qui a choisi cette date » et « Poser la
-   suggestion ». Le rendez-vous posé « Suggéré par la Maison » porte
-   `suggereLe` ; « Elle l'a choisi avec nous » n'en porte pas. H : au Carnet,
-   le badge « Suggéré », et « Elle a dit oui ».
+   la carte porte les puces 3 à 12 semaines et « Qui a choisi cette date ».
+   Le rendez-vous posé « Suggéré par la Maison » porte `suggereLe` ; « Elle
+   l'a choisi avec nous » n'en porte pas. H : au Carnet, le badge
+   « Suggéré », et « Elle a dit oui ». (Les deux étapes nommées de « C'est
+   réglé » sont parties avec la fenêtre, V7 ; le geste plein qui dit sa date
+   vit dans « Suggérer un rendez-vous », hors de ce banc.)
 
    `--prouve` : chaque faute est remise une à une dans le vrai fichier (copie
    gardée, restaurée dans un finally, empreintes comparées), le Trône est
-   reconstruit hors ligne, et le banc doit crier à chacune.
+   reconstruit hors ligne (avec le contournement esbuild du poste), et le
+   banc doit crier à chacune.
 
    Il attend le Trône construit sans serveur (sous Bash : sous PowerShell, une
-   variable vide est SUPPRIMÉE et Vite reprend le vrai .env) :
+   variable vide est SUPPRIMÉE et Vite reprend le vrai .env ; sur ce poste,
+   le contournement esbuild, voir banc-la-piece-reprise) :
      VITE_APPS=trone VITE_SUPABASE_URL= VITE_SUPABASE_ANON_KEY= \
        npx vite build --outDir "$TEMP/banc-trone" --emptyOutDir
    Sous Git Bash, les chemins Windows passent par `cygpath -w`. Toutes les
@@ -51,6 +59,7 @@ import { readFileSync, existsSync, mkdtempSync, rmSync, statSync, writeFileSync,
 import { spawn, spawnSync } from 'node:child_process';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
+import { pathToFileURL } from 'node:url';
 
 const racine = path.resolve(import.meta.dirname, '..');
 const args = process.argv.slice(2).filter((a) => a !== '--prouve');
@@ -60,15 +69,16 @@ const captures = args[1] || '';
 
 /* ══ LA PREUVE : une faute, une construction, un banc qui crie ══ */
 const PANNES = [
-  ['la fenetre se ferme a l encaissement', 'src/apps/trone/routes/clients/actions.tsx',
-    '    } else if (montreLeRegle) {', '    } else if (false && montreLeRegle) {'],
+  /* V7 : la carte vit dans « Encaissé », l'écran de la vente. */
+  ['la vente ne montre plus la carte apres l encaissement', 'src/apps/trone/routes/vente/Caisse.tsx',
+    '                {reussite.clientId ? (\n                  <SonProchainRituel', '                {false ? (\n                  <SonProchainRituel'],
   ['la date se pose d office', 'src/shared/carte-du-prochain-rituel-pur.ts',
     'return { depart: o.depart, place: o.depart, rdvId: null, dejaLa: false, valide: false,', 'return { depart: o.depart, place: o.depart, rdvId: null, dejaLa: false, valide: true,'],
   ['la confirmation part des la pose', 'src/apps/trone/routes/vente/SonProchainRituel.tsx',
     '      sansConfirmation: true,\n      ...marqueDeLaPose(', '      ...marqueDeLaPose('],
+  ['la carte de la vente ne connait pas son rituel', 'src/apps/trone/routes/vente/Caisse.tsx',
+    '                    rituelId={reussite.rituelId}\n', '                    rituelId={undefined}\n'],
   /* Le rendez-vous suggéré (15 novembre 2026). */
-  ['la seance et la suite se melangent', 'src/apps/trone/routes/clients/actions.tsx',
-    'const [etape, setEtape] = useState<1 | 2>(1);', 'const [etape, setEtape] = useState<1 | 2>(2);'],
   ['la suggestion ne se marque pas', 'src/apps/trone/routes/vente/SonProchainRituel.tsx',
     '      ...marqueDeLaPose(quiRef.current, new Date().toISOString()),\n      remiseFamilleXof:', '      remiseFamilleXof:'],
   ['la puce pose le rendez-vous', 'src/shared/carte-du-prochain-rituel-pur.ts',
@@ -88,15 +98,34 @@ const PANNES = [
   ['le jour choisi ferme passe au suivant sans le dire', 'src/shared/rendez-vous-suggere-pur.ts',
     "  if (p.ferme) return { iso: o.iso, manque: 'ferme' };\n",
     "  if (p.ferme) { const s = laPlaceDeLaPuce({ vise: o.iso, aujourdhui: o.aujourdhui, placesDe: o.placesDe, heureHabituelle: o.heureHabituelle }); if (s) return s; }\n"],
-  ['le geste plein tait sa date', 'src/apps/trone/routes/vente/SonProchainRituel.tsx', " · ${placeCourte(carte.place)}`;", '`;'],
 ];
 
 if (prouve) {
   const md5 = (f) => createHash('md5').update(readFileSync(path.join(racine, f))).digest('hex');
   const lance = (dossier) => spawnSync(process.execPath, [path.join(racine, 'scripts', 'banc-c-est-regle.mjs'), dossier], { cwd: racine, encoding: 'utf8', timeout: 600000 });
+  /* Le défaut de ce poste (voir banc-la-piece-reprise) : esbuild ne peut pas
+     effacer son fichier temporaire ; on le fait passer par son canal. Vite se
+     trouve par npx (un worktree n'a pas ses node_modules). */
+  const prechargement = path.join(tmpdir(), `banc-c-est-regle-sans-fichier-${process.pid}.mjs`);
+  writeFileSync(prechargement, `import fs from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
+const temp = path.resolve(os.tmpdir());
+const vraie = fs.writeFile;
+fs.writeFile = function (fichier, ...reste) {
+  const rappel = reste[reste.length - 1];
+  if (typeof fichier === 'string' && typeof rappel === 'function' && path.basename(fichier).startsWith('esbuild-') && path.resolve(path.dirname(fichier)) === temp) {
+    queueMicrotask(() => rappel(new Error('pas de fichier temporaire sur ce poste')));
+    return;
+  }
+  return vraie.call(this, fichier, ...reste);
+};
+`);
+  process.on('exit', () => { try { rmSync(prechargement, { force: true }); } catch { /* deja parti */ } });
   const construis = (dossier) => {
-    const r = spawnSync(process.execPath, [path.join(racine, 'node_modules', 'vite', 'bin', 'vite.js'), 'build', '--outDir', dossier, '--emptyOutDir', '--logLevel', 'error'], {
-      cwd: racine, encoding: 'utf8', timeout: 600000, env: { ...process.env, VITE_APPS: 'trone', VITE_SUPABASE_URL: '', VITE_SUPABASE_ANON_KEY: '' },
+    const r = spawnSync(`npx vite build --outDir "${dossier}" --emptyOutDir --logLevel error`, {
+      cwd: racine, encoding: 'utf8', timeout: 600000, shell: true,
+      env: { ...process.env, VITE_APPS: 'trone', VITE_SUPABASE_URL: '', VITE_SUPABASE_ANON_KEY: '', NODE_OPTIONS: `${process.env.NODE_OPTIONS ?? ''} --import ${pathToFileURL(prechargement).href}`.trim() },
     });
     if (r.status !== 0) throw new Error(`construction ratee : ${(r.stderr || r.stdout || '').slice(0, 400)}`);
     /* Jamais un Trône branché sur la vraie base pendant un banc. */
@@ -155,13 +184,21 @@ const serveur = createServer((req, res) => {
 });
 await new Promise((r) => serveur.listen(0, '127.0.0.1', r));
 const port = serveur.address().port;
-const dbg = 9300 + Math.floor(Math.random() * 500);
+/* LE PORT, CHOISI PAR CHROME ET LU DANS SON PROFIL (modèle banc-la-caisse-simplifiee) :
+   deux sessions qui tirent un port au hasard pilotaient parfois le Chrome l'une de l'autre. */
 const profil = mkdtempSync(path.join(tmpdir(), 'banc-c-est-regle-'));
 const chrome = spawn('C:/Program Files/Google/Chrome/Application/chrome.exe', ['--headless=new', '--disable-gpu', '--no-first-run',
-  `--user-data-dir=${profil}`, `--remote-debugging-port=${dbg}`, 'about:blank'], { stdio: 'ignore' });
+  `--user-data-dir=${profil}`, '--remote-debugging-port=0', 'about:blank'], { stdio: 'ignore' });
 const attend = (ms) => new Promise((r) => setTimeout(r, ms));
 let cible;
-for (let i = 0; i < 50 && !cible; i++) { await attend(300); try { cible = (await (await fetch(`http://127.0.0.1:${dbg}/json`)).json()).find((t) => t.type === 'page'); } catch { /* pas encore */ } }
+let dbg = 0;
+for (let i = 0; i < 60 && !cible; i++) {
+  await attend(300);
+  try {
+    if (!dbg) dbg = Number(readFileSync(path.join(profil, 'DevToolsActivePort'), 'utf8').trim().split(String.fromCharCode(10))[0].trim()) || 0;
+    if (dbg) cible = (await (await fetch(`http://127.0.0.1:${dbg}/json`)).json()).find((t) => t.type === 'page');
+  } catch { /* pas encore */ }
+}
 if (!cible) { console.error('Chrome ne repond pas.'); chrome.kill(); process.exit(2); }
 const ws = new WebSocket(cible.webSocketDebuggerUrl);
 await new Promise((r) => ws.addEventListener('open', r));
@@ -250,34 +287,53 @@ const SEMENCE = {
 };
 await cdp('Page.addScriptToEvaluateOnNewDocument', { source: `try { if (!sessionStorage.getItem('banc_seme')) { sessionStorage.setItem('banc_seme', '1'); localStorage.setItem('mnd_reset_v5', '1'); for (const [k, v] of Object.entries(${JSON.stringify(SEMENCE)})) localStorage.setItem(k, JSON.stringify(v)); } } catch (e) {}` });
 
-const ouvreLEncaissement = async (q, heure) => {
+/* ══ LES PARCOURS, DANS LA VENTE (Portes, V7) ══
+   « Encaisser » au Carnet ouvre la vente de la Caisse ; on y prend les
+   espèces, on encaisse, et « Encaissé » porte la carte du prochain rituel. */
+const ICI = '.trv-reussite';
+const attendQue = async (expr, ms = 9000) => { const fin = Date.now() + ms; while (Date.now() < fin) { if (await evalue(expr)) return true; await attend(250); } return false; };
+const ouvreLaVente = async (q, heure) => {
   /* La recherche du Carnet se lit à son ouverture : on recharge la page. */
   await cdp('Page.navigate', { url: `http://127.0.0.1:${port}/trone.html#/carnet?q=${encodeURIComponent(q)}` });
   await attend(1500);
   await cdp('Page.reload', { ignoreCache: false });
   await attend(7000);
   /* La pastille du statut ouvre le menu du rendez-vous : celui du jour, à son heure, « confirmé ». */
-  const points = await evalue(`(() => { const l = [...document.querySelectorAll('.trc-rdv')].find((r) => r.querySelector('.trc-time')?.textContent.trim() === ${JSON.stringify(heure)} &&r.querySelector('.trc-statut')?.textContent.trim().startsWith('confirmé')); const b = l?.querySelector('.trc-statut'); if (b) b.click(); return !!b; })()`);
+  const points = await evalue(`(() => { const l = [...document.querySelectorAll('.trc-rdv')].find((r) => r.querySelector('.trc-time')?.textContent.trim() === ${JSON.stringify(heure)} && r.querySelector('.trc-statut')?.textContent.trim().startsWith('confirmé')); const b = l?.querySelector('.trc-statut'); if (b) b.click(); return !!b; })()`);
   await attend(400);
   const enc = await clique('.trc-menu button', 'Encaisser');
-  await attend(900);
-  return points && enc && !!(await evalue(`!!${modale}`));
+  const vente = await attendQue(`location.hash.startsWith('#/caisse') && !!document.querySelector('.trv-ticket__pied')`);
+  await attend(1500);
+  return points && enc && vente && !(await evalue(`!!${modale}`));
 };
-const encaisse = async () => { const ok = await clique('button', 'Encaisser 28', modale); await attend(2500); return ok; };
+const encaisse = async () => {
+  const moyen = await evalue(`(() => { const b = [...document.querySelectorAll('.trv-paiement__tuiles .trv-pay')].find((x) => x.querySelector('.n')?.textContent === 'Espèces'); if (b) b.click(); return !!b; })()`);
+  await attend(600);
+  /* Hors ligne, le poste ne sait pas qui encaisse (P2) : la main le touche. */
+  await evalue(`(() => { const b = [...document.querySelectorAll('[data-caisse="qui-encaisse"] button')].find((x) => x.textContent.trim() === 'Expert'); if (b && b.getAttribute('aria-pressed') !== 'true') b.click(); return true; })()`);
+  await attend(500);
+  const ok = await evalue(`(() => { const b = [...document.querySelectorAll('.trv-ticket__pied button')].find((x) => /^Encaisser 28/.test(x.textContent.replace(/[\\u00a0\\u202f]/g, ' ').trim()) && !x.disabled); if (b) b.click(); return !!b; })()`);
+  /* La garde de la vente relit le serveur avant d'écrire ; hors ligne, elle le dit et écrit. */
+  const fait = await attendQue(`!!document.querySelector('.trv-reussite__montant')`, 12000);
+  await attend(1200);
+  return moyen && ok && fait;
+};
+const boutonDuPied = () => evalue(`([...document.querySelectorAll('.trv-ticket__pied button')].map((b) => b.textContent.replace(/[\\u00a0\\u202f]/g, ' ').replace(/\\s+/g, ' ').trim())[0] ?? '')`);
 const sesRdv = async (cid) => ((await lis('trone::mnd_appointments')) ?? []).filter((a) => a.clientId === cid && a.date > AUJ);
-const titre = () => texte('.mnd-modal__title');
-const pastille = () => texte('.mnd-modal .trv-prochain__pastille');
-const enGrand = () => texte('.mnd-modal .trv-prochain__date');
-const pied = () => texte('.mnd-modal .trv-regle__pied-gauche');
+const pastille = () => texte(`${ICI} .trv-prochain__pastille`);
+const enGrand = () => texte(`${ICI} .trv-prochain__date`);
+const piedDit = () => texte(`${ICI} .trv-prochain__pied`);
+const boutonDeLaVente = () => texte(`${ICI} .trv-reussite__boutons button`);
+const venteOuverte = () => evalue(`!!document.querySelector(${JSON.stringify(ICI)})`);
 const toastDit = () => evalue(`([...document.querySelectorAll('.mnd-toast')].pop()?.textContent || '').replace(/\\s+/g, ' ').trim()`);
 const ditLeJour = (iso) => evalue(`(() => { const s = new Date('${iso}T12:00:00').toLocaleDateString('fr-FR', { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' }); return s.charAt(0).toUpperCase() + s.slice(1); })()`);
-const termine = async () => { const ok = await clique('.mnd-modal .trv-regle__terminer', 'Terminer'); await attend(900); return ok; };
-/* « mar. 22 déc. 2026 », « mardi 22 décembre 2026 » : comme la carte les écrit. */
-const ditCourt = (iso) => evalue(`(() => { const s = new Date('${iso}T12:00:00').toLocaleDateString('fr-FR', { weekday: 'short', day: 'numeric', month: 'short', year: 'numeric' }); return s.charAt(0).toLowerCase() + s.slice(1); })()`);
 const ditLong = async (iso) => { const s = await ditLeJour(iso); return s.charAt(0).toLowerCase() + s.slice(1); };
+/* Le bouton de la vente (« Retour au Carnet ») termine la carte, comme « Terminer » le faisait. */
+const termineLaVente = async () => { const ok = await evalue(`(() => { const b = document.querySelector(${JSON.stringify(`${ICI} .trv-reussite__boutons button`)}); if (b) b.click(); return !!b; })()`); await attend(1200); return ok; };
+const auPied = async (libelle) => { const ok = await clique(`${ICI} .trv-prochain__pied button`, libelle); await attend(1000); return ok; };
 /* Le champ « Ou choisir une date », rempli comme le calendrier du téléphone le remplit. */
 const choisitLaDate = (iso) => evalue(`(() => {
-  const i = document.querySelector('.mnd-modal .trv-prochain__date-libre input[type="date"]');
+  const i = document.querySelector('${ICI} .trv-prochain__date-libre input[type="date"]');
   if (!i) return false;
   Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value').set.call(i, '${iso}');
   i.dispatchEvent(new Event('input', { bubbles: true }));
@@ -285,41 +341,30 @@ const choisitLaDate = (iso) => evalue(`(() => {
   return true;
 })()`);
 
-const etape = () => evalue(`document.querySelector('.mnd-modal .trv-regle')?.dataset.etape || ''`);
-const geste = async (libelle) => { const ok = await clique('.mnd-modal .trv-regle__terminer', libelle); await attend(900); return ok; };
-const lien = async (libelle) => { const ok = await clique('.mnd-modal .trv-regle__pied-gauche button', libelle); await attend(900); return ok; };
-const versLaSuite = async () => { const ok = await geste('Son prochain rendez-vous'); return ok && (await etape()) === '2'; };
-
-/* ── A. ENCAISSER, PUIS LA SUITE À PART (15 novembre 2026, le rendez-vous suggéré) ── */
-dit('le Carnet ouvre l encaissement d Awa K.', await ouvreLEncaissement('Awa', '10:00'));
-dit('elle règle ses 28 000 F', await encaisse());
-dit('la fenêtre reste ouverte et passe à « C’est réglé », première étape', (await titre()) === 'C’est réglé' && (await etape()) === '1', `${await titre()} · ${await etape()}`);
-const rail = await evalue(`[...document.querySelectorAll('.mnd-modal .trv-regle__etape')].map((e) => e.textContent.replace(/\\s+/g, ' ').trim())`);
-dit('deux étapes nommées : la séance, puis son prochain rendez-vous', rail.length === 2 && rail[0].startsWith('1La séance du ') && rail[1].startsWith('2Son prochain rendez-vous'), JSON.stringify(rail));
-const ticket = await evalue(`(${modale}?.querySelector('.trv-regle__droite')?.innerText || '').replace(/\\s+/g, ' ')`);
-dit('l étape 1 : le ticket réglé', /Réglé en totalité/i.test(ticket) && /28\s?000\s?F/u.test(ticket) && ticket.includes('Rituel honoré'), ticket.slice(0, 160));
-dit('... et la suite annoncée à part, rien de posé', (await texte('.mnd-modal .trv-regle__annonce')).startsWith('Ensuite : son prochain rendez-vous') && !(await evalue(`!!document.querySelector('.mnd-modal .trv-prochain__carte')`)) && (await sesRdv('cl-ak')).length === 0, await texte('.mnd-modal .trv-regle__annonce'));
-await capture('c-est-regle-etape-1', 1280, 900, false);
-dit('« Son prochain rendez-vous » ouvre la seconde étape', await versLaSuite());
-dit('... la séance réduite à une ligne, « Nouveau rendez-vous »', (await texte('.mnd-modal .trv-regle__close')).startsWith('Séance du ') && (await texte('.mnd-modal .trv-regle__close')).includes('fermée') && (await texte('.mnd-modal .trv-regle__nouveau')) === 'Nouveau rendez-vous' && (await titre()) === 'Son prochain rendez-vous', await texte('.mnd-modal .trv-regle__close'));
+/* ── A. ENCAISSER DANS LA VENTE, LA CARTE DANS « ENCAISSÉ » ── */
+dit('le Carnet ouvre la VENTE d Awa K., pas une fenetre', await ouvreLaVente('Awa', '10:00'));
+dit('le bouton de la vente dit 28 000 F', /^Encaisser 28 000 F$/u.test(await boutonDuPied()), await boutonDuPied());
+dit('elle règle ses 28 000 F en espèces', await encaisse());
+dit('« Encaissé » : 28 000 F', (await texte(`${ICI} .trv-reussite__coche`)) === 'Encaissé' && /28\s?000\s?F/u.test(await texte(`${ICI} .trv-reussite__montant`)), await texte(`${ICI} .trv-reussite__montant`));
 dit('la carte est à valider, rien de posé', (await pastille()) === 'À valider' && (await sesRdv('cl-ak')).length === 0, await pastille());
 const saDate = await ditLeJour(ouvertDes(28));
 dit('la date en grand, avec son année : quatre semaines, son jour', (await enGrand()) === saDate, `${await enGrand()} / ${saDate}`);
-dit('l heure, la durée, son maître', (await texte('.mnd-modal .trv-prochain__heure')) === '10 h · 1 h 30 · avec Expert', await texte('.mnd-modal .trv-prochain__heure'));
-const puces = await evalue(`[...document.querySelectorAll('.mnd-modal .trv-prochain__puce')].map((b) => ({ n: b.dataset.semaines, on: b.getAttribute('aria-pressed'), rythme: !!b.querySelector('.est-rythme') }))`);
+dit('l heure, la durée, son maître', (await texte(`${ICI} .trv-prochain__heure`)) === '10 h · 1 h 30 · avec Expert', await texte(`${ICI} .trv-prochain__heure`));
+const puces = await evalue(`[...document.querySelectorAll('${ICI} .trv-prochain__puce')].map((b) => ({ n: b.dataset.semaines, on: b.getAttribute('aria-pressed'), rythme: !!b.querySelector('.est-rythme') }))`);
 dit('six puces 3, 4, 5, 6, 8, 12 semaines, la sienne marquée et enfoncée', JSON.stringify(puces.map((x) => x.n)) === '["3","4","5","6","8","12"]' && puces.find((x) => x.n === '4')?.rythme && puces.find((x) => x.n === '4')?.on === 'true', JSON.stringify(puces));
-dit('« Ou choisir une date » est là', await evalue(`!!document.querySelector('.mnd-modal .trv-prochain__date-libre input[type="date"]')`));
-const qui = await evalue(`[...document.querySelectorAll('.mnd-modal .trv-prochain__choix')].map((l) => ({ t: l.querySelector('b')?.textContent, on: l.querySelector('input')?.checked }))`);
+dit('« Ou choisir une date » est là', await evalue(`!!document.querySelector('${ICI} .trv-prochain__date-libre input[type="date"]')`));
+const qui = await evalue(`[...document.querySelectorAll('${ICI} .trv-prochain__choix')].map((l) => ({ t: l.querySelector('b')?.textContent, on: l.querySelector('input')?.checked }))`);
 dit('« Suggéré par la Maison » d office, « Elle l’a choisi avec nous » à côté', JSON.stringify(qui) === JSON.stringify([{ t: 'Suggéré par la Maison', on: true }, { t: 'Elle l’a choisi avec nous', on: false }]), JSON.stringify(qui));
-const bulle0 = await texte('.mnd-modal .trv-prochain__bulle');
-dit('ce qu elle reçoit en fermant : la proposition, et ses deux boutons', bulle0.startsWith(`Bonjour Mme Awa, merci pour votre visite. Pour garder le rythme de vos locks, nous vous proposons votre prochain rituel le ${saDate.charAt(0).toLowerCase()}${saDate.slice(1)} à 10 h : Souffle du banc et Reprise du banc.`) && bulle0.includes('Je confirme') && bulle0.includes('Un autre moment'), bulle0.slice(0, 200));
-dit('le geste plein dit « Poser la suggestion » et la date qu il pose', (await texte('.mnd-modal .trv-regle__terminer')) === `Poser la suggestion · ${await ditCourt(ouvertDes(28))} à 10 h`, await texte('.mnd-modal .trv-regle__terminer'));
-await capture('c-est-regle-etape-2', 1280, 900, false);
+const bulle0 = await texte(`${ICI} .trv-prochain__bulle`);
+dit('ce qu elle reçoit en terminant : la proposition, et ses deux boutons', bulle0.startsWith(`Bonjour Mme Awa, merci pour votre visite. Pour garder le rythme de vos locks, nous vous proposons votre prochain rituel le ${saDate.charAt(0).toLowerCase()}${saDate.slice(1)} à 10 h : Souffle du banc et Reprise du banc.`) && bulle0.includes('Je confirme') && bulle0.includes('Un autre moment'), bulle0.slice(0, 200));
+dit('le pied dit que rien n est posé tant qu on ne valide pas', (await piedDit()) === 'Rien n’est posé tant que vous ne le validez pas.', await piedDit());
+dit('le bouton de la vente dit le retour au Carnet', (await boutonDeLaVente()).startsWith('Retour'), await boutonDeLaVente());
+await capture('encaisse-la-carte', 1280, 900, false);
 
-dit('la puce « 6 sem. » change la date montrée', await clique('.mnd-modal .trv-prochain__puce', '6 sem.'));
+dit('la puce « 6 sem. » change la date montrée', await clique(`${ICI} .trv-prochain__puce`, '6 sem.'));
 await attend(600);
 dit('... six semaines, et toujours rien de posé', (await enGrand()) === await ditLeJour(ouvertDes(42)) && (await sesRdv('cl-ak')).length === 0, `${await enGrand()} · ${(await sesRdv('cl-ak')).length}`);
-dit('« Valider ce rendez-vous »', await clique('.mnd-modal .trv-prochain__valider', 'Valider ce rendez-vous'));
+dit('« Valider ce rendez-vous »', await clique(`${ICI} .trv-prochain__valider`, 'Valider ce rendez-vous'));
 await attend(800);
 let poses = await sesRdv('cl-ak');
 let p = poses[0];
@@ -327,72 +372,64 @@ dit('un rendez-vous et un seul est posé, à la date montrée', poses.length ===
 dit('posé confirmé, SUGGÉRÉ, relié à son rituel, sans confirmation tant que l écran est ouvert', p?.status === 'confirmé' && !!p?.suggereLe && p?.repriseDe === 'rdv-cl-ak' && p?.sansConfirmation === true && p?.priceXof === 28000,
   JSON.stringify({ s: p?.status, sug: !!p?.suggereLe, de: p?.repriseDe, sans: p?.sansConfirmation }));
 dit('la pastille dit « Suggéré · changé »', (await pastille()) === 'Suggéré · changé', await pastille());
-dit('« Elle l’a choisi avec nous » retire la marque', await evalue(`(() => { const i = [...document.querySelectorAll('.mnd-modal .trv-prochain__choix input')][1]; if (i) i.click(); return !!i; })()`));
+dit('« Elle l’a choisi avec nous » retire la marque', await evalue(`(() => { const i = [...document.querySelectorAll('${ICI} .trv-prochain__choix input')][1]; if (i) i.click(); return !!i; })()`));
 await attend(700);
 p = (await sesRdv('cl-ak'))[0];
-dit('... plus de suggestion, la pastille dit « Confirmé · changé », l aperçu dit la confirmation', !p?.suggereLe && (await pastille()) === 'Confirmé · changé' && (await texte('.mnd-modal .trv-prochain__bulle')).startsWith('Bonjour Mme Awa, c\'est confirmé'), `${!!p?.suggereLe} · ${await pastille()}`);
-dit('« Suggéré par la Maison » la remet', await evalue(`(() => { const i = [...document.querySelectorAll('.mnd-modal .trv-prochain__choix input')][0]; if (i) i.click(); return !!i; })()`));
+dit('... plus de suggestion, la pastille dit « Confirmé · changé », l aperçu dit la confirmation', !p?.suggereLe && (await pastille()) === 'Confirmé · changé' && (await texte(`${ICI} .trv-prochain__bulle`)).startsWith('Bonjour Mme Awa, c\'est confirmé'), `${!!p?.suggereLe} · ${await pastille()}`);
+dit('« Suggéré par la Maison » la remet', await evalue(`(() => { const i = [...document.querySelectorAll('${ICI} .trv-prochain__choix input')][0]; if (i) i.click(); return !!i; })()`));
 await attend(700);
 dit('... la marque revient', !!(await sesRdv('cl-ak'))[0]?.suggereLe);
-dit('la puce « 4 sem. » déplace le même rendez-vous', await clique('.mnd-modal .trv-prochain__puce', '4 sem.'));
+dit('la puce « 4 sem. » déplace le même rendez-vous', await clique(`${ICI} .trv-prochain__puce`, '4 sem.'));
 await attend(900);
 poses = await sesRdv('cl-ak');
 p = poses[0];
 dit('... un seul, à quatre semaines, toujours sans confirmation', poses.length === 1 && p?.date === ouvertDes(28) && p?.sansConfirmation === true && (await pastille()) === 'Suggéré', JSON.stringify(poses.map((a) => `${a.date} ${a.sansConfirmation}`)));
-dit('le geste plein dit « Terminer »', (await texte('.mnd-modal .trv-regle__terminer')) === 'Terminer', await texte('.mnd-modal .trv-regle__terminer'));
-dit('« Terminer »', await geste('Terminer'));
+dit('le bouton de la vente termine la carte', await termineLaVente());
 p = (await sesRdv('cl-ak'))[0];
-dit('« Terminer » lève le drapeau : la proposition part une fois, suggérée', !!p && !('sansConfirmation' in p) && !!p.suggereLe && p.date === ouvertDes(28), JSON.stringify({ sans: p?.sansConfirmation, sug: !!p?.suggereLe, date: p?.date }));
-dit('la fenêtre se ferme, et dit la proposition', !(await evalue(`!!${modale}`)) && (await toastDit()).startsWith('Fenêtre fermée. La proposition part vers Awa K. :'), await toastDit());
+dit('il lève le drapeau : la proposition part une fois, suggérée', !!p && !('sansConfirmation' in p) && !!p.suggereLe && p.date === ouvertDes(28), JSON.stringify({ sans: p?.sansConfirmation, sug: !!p?.suggereLe, date: p?.date }));
+dit('la vente revient au Carnet, et dit la proposition', !(await venteOuverte()) && (await evalue('location.hash')).startsWith('#/carnet') && (await toastDit()).startsWith('Fenêtre fermée. La proposition part vers Awa K. :'), await toastDit());
 
-/* ── B. « FERMER SANS PROCHAIN RENDEZ-VOUS », DÈS L'ÉTAPE 1 ── */
-dit('le Carnet ouvre l encaissement de Chloé F.', await ouvreLEncaissement('Chloé', '10:00'));
+/* ── B. TERMINER SANS VALIDER FAIT DEMANDER ── */
+dit('le Carnet ouvre la vente de Chloé F.', await ouvreLaVente('Chloé', '10:00'));
 dit('elle règle', await encaisse());
-dit('« Fermer sans prochain rendez-vous »', await lien('Fermer sans prochain rendez-vous'));
-dit('... la fenêtre se ferme, aucun rendez-vous, aucun message', !(await evalue(`!!${modale}`)) && (await sesRdv('cl-cf')).length === 0 && (await toastDit()).startsWith('Fenêtre fermée sans prochain rendez-vous, aucun message.'), await toastDit());
+dit('le bouton de la vente, sans rien valider : la carte demande', (await termineLaVente()) && (await venteOuverte()) && (await texte(`${ICI} .trv-prochain__question`)).startsWith('Le rendez-vous du ') && (await texte(`${ICI} .trv-prochain__question`)).includes('n’est pas validé.'), await texte(`${ICI} .trv-prochain__question`));
+dit('« Terminer sans rendez-vous »', await auPied('Terminer sans rendez-vous'));
+dit('... la vente se ferme, aucun rendez-vous, aucun message', !(await venteOuverte()) && (await sesRdv('cl-cf')).length === 0 && (await toastDit()).startsWith('Fenêtre fermée sans prochain rendez-vous, aucun message.'), await toastDit());
 
 /* ── C. UN RENDEZ-VOUS DÉJÀ LÀ SE MONTRE ── */
-dit('le Carnet ouvre l encaissement de Bénédicte D.', await ouvreLEncaissement('Bénédicte', '09:00'));
+dit('le Carnet ouvre la vente de Bénédicte D.', await ouvreLaVente('Bénédicte', '09:00'));
 dit('elle règle', await encaisse());
-dit('l étape 1 dit que son prochain rendez-vous est déjà posé', (await texte('.mnd-modal .trv-regle__annonce')).startsWith('Son prochain rendez-vous est déjà posé'), await texte('.mnd-modal .trv-regle__annonce'));
-dit('« Voir son prochain rendez-vous »', (await geste('Voir son prochain rendez-vous')) && (await etape()) === '2');
 dit('son rendez-vous déjà posé se montre, confirmé, en grand', (await pastille()) === 'Confirmé' && (await enGrand()) === await ditLeJour(jourPlus(20)), `${await pastille()} · ${await enGrand()}`);
-dit('... il dit d où il vient', (await texte('.mnd-modal .trv-prochain__verifie')).includes('Posé le 20 octobre 2026 depuis Ma Couronne, confirmé.'), await texte('.mnd-modal .trv-prochain__verifie'));
-dit('... ni puces, ni « Qui a choisi », ni « Valider »', !(await evalue(`!!document.querySelector('.mnd-modal .trv-prochain__puce, .mnd-modal .trv-prochain__choix, .mnd-modal .trv-prochain__valider')`)));
-dit('... « Ce qu elle reçoit » : rien de plus', (await texte('.mnd-modal .trv-prochain__quand')).startsWith('Rien de plus'));
-dit('« Fermer »', await geste('Fermer'));
+dit('... il dit d où il vient', (await texte(`${ICI} .trv-prochain__verifie`)).includes('Posé le 20 octobre 2026 depuis Ma Couronne, confirmé.'), await texte(`${ICI} .trv-prochain__verifie`));
+dit('... ni puces, ni « Qui a choisi », ni « Valider »', !(await evalue(`!!document.querySelector('${ICI} .trv-prochain__puce, ${ICI} .trv-prochain__choix, ${ICI} .trv-prochain__valider')`)));
+dit('... « Ce qu elle reçoit » : rien de plus', (await texte(`${ICI} .trv-prochain__quand`)).startsWith('Rien de plus'));
+dit('le bouton de la vente ferme', await termineLaVente());
 const bd = await sesRdv('cl-bd');
-dit('... rien de plus créé, rien de reconfirmé', bd.length === 1 && bd[0].id === 'bd-deja' && !('sansConfirmation' in bd[0]) && !bd[0].suggereLe && !(await evalue(`!!${modale}`)), JSON.stringify(bd.map((a) => a.id)));
+dit('... rien de plus créé, rien de reconfirmé', bd.length === 1 && bd[0].id === 'bd-deja' && !('sansConfirmation' in bd[0]) && !bd[0].suggereLe && !(await venteOuverte()), JSON.stringify(bd.map((a) => a.id)));
 
-/* ── D. SON HEURE PRISE ; « ELLE L'A CHOISI AVEC NOUS » ; « POSER LE RENDEZ-VOUS » ── */
-dit('le Carnet ouvre l encaissement de Danielle E.', await ouvreLEncaissement('Danielle', '15:00'));
-dit('elle règle, puis la seconde étape', (await encaisse()) && (await versLaSuite()));
-const heureD = await texte('.mnd-modal .trv-prochain__heure');
+/* ── D. SON HEURE PRISE ; LA DATE CHOISIE ; « LE VALIDER ET TERMINER » ── */
+dit('le Carnet ouvre la vente de Danielle E.', await ouvreLaVente('Danielle', '15:00'));
+dit('elle règle', await encaisse());
+const heureD = await texte(`${ICI} .trv-prochain__heure`);
 dit('son heure prise : le même jour, l heure libre la plus proche', (await enGrand()) === await ditLeJour(ouvertDes(28)) && !heureD.startsWith('15 h ·'), `${await enGrand()} · ${heureD}`);
-dit('... et l écran le dit', /^!s?15 h est déjà prise chez Expert ce \S+-là : proposé à \d{1,2} h( \d{2})?, l’heure libre la plus proche\.$/u.test(await texte('.mnd-modal .trv-prochain__verifie')), await texte('.mnd-modal .trv-prochain__verifie'));
+dit('... et l écran le dit', /^!s?15 h est déjà prise chez Expert ce \S+-là : proposé à \d{1,2} h( \d{2})?, l’heure libre la plus proche\.$/u.test(await texte(`${ICI} .trv-prochain__verifie`)), await texte(`${ICI} .trv-prochain__verifie`));
 
-/* ── I. LA DATE CHOISIE EST CELLE QUI SE POSE (20 novembre 2026) ──
-   « J'ai pris rendez-vous pour lui le 22 décembre, je vois le 25. » Dans
-   « Une autre date », le jour touché ne faisait que s'allumer : le geste
-   plein posait la date restée en grand, celle d'office. Et « Ou choisir une
-   date » passait sans le dire au jour suivant quand le jour choisi n'avait
-   pas de place. */
+/* LA DATE CHOISIE EST CELLE QUI SE POSE (20 novembre 2026). */
 const dateD = await enGrand();
-const heureD0 = await texte('.mnd-modal .trv-prochain__heure');
-dit('« Changer la date ou l’heure »', await clique('.mnd-modal .trv-prochain__bouton', 'Changer la date ou l’heure'));
+const heureD0 = await texte(`${ICI} .trv-prochain__heure`);
+dit('« Changer la date ou l’heure »', await clique(`${ICI} .trv-prochain__bouton`, 'Changer la date ou l’heure'));
 await attend(400);
-dit('« Une autre date » ouvre la bande des jours', await clique('.mnd-modal .trv-prochain__lien', 'Une autre date'));
+dit('« Une autre date » ouvre la bande des jours', await clique(`${ICI} .trv-prochain__lien`, 'Une autre date'));
 await attend(500);
-const autreJour = await evalue(`(() => { const b = [...document.querySelectorAll('.mnd-modal .trv-prochain__jour')].find((x) => x.getAttribute('aria-pressed') !== 'true'); if (!b) return null; b.click(); return b.dataset.iso; })()`);
+const autreJour = await evalue(`(() => { const b = [...document.querySelectorAll('${ICI} .trv-prochain__jour')].find((x) => x.getAttribute('aria-pressed') !== 'true'); if (!b) return null; b.click(); return b.dataset.iso; })()`);
 await attend(700);
 dit('un jour touché dans la bande devient la date en grand, rien de posé', !!autreJour && (await enGrand()) === await ditLeJour(autreJour) && (await sesRdv('cl-de')).length === 0, `${autreJour} -> ${await enGrand()}`);
-dit('... le jour touché reste allumé', await evalue(`document.querySelector('.mnd-modal .trv-prochain__jour[data-iso="${autreJour}"]')?.getAttribute('aria-pressed') === 'true'`));
-dit('... et le geste plein nomme ce jour', (await texte('.mnd-modal .trv-regle__terminer')).startsWith('Poser la suggestion · ') && (await texte('.mnd-modal .trv-regle__terminer')).includes(await ditCourt(autreJour)), await texte('.mnd-modal .trv-regle__terminer'));
-dit('« Garder ce rendez-vous » referme la bande', await clique('.mnd-modal .trv-prochain__bouton', 'Garder ce rendez-vous'));
+dit('... le jour touché reste allumé', await evalue(`document.querySelector('${ICI} .trv-prochain__jour[data-iso="${autreJour}"]')?.getAttribute('aria-pressed') === 'true'`));
+dit('« Garder ce rendez-vous » referme la bande', await clique(`${ICI} .trv-prochain__bouton`, 'Garder ce rendez-vous'));
 await attend(400);
-dit('« Revenir à la proposition »', await clique('.mnd-modal .trv-prochain__lien', 'Revenir à la proposition'));
+dit('« Revenir à la proposition »', await clique(`${ICI} .trv-prochain__lien`, 'Revenir à la proposition'));
 await attend(500);
-dit('... la date et l heure d office reviennent', (await enGrand()) === dateD && (await texte('.mnd-modal .trv-prochain__heure')) === heureD0, `${await enGrand()} · ${await texte('.mnd-modal .trv-prochain__heure')}`);
+dit('... la date et l heure d office reviennent', (await enGrand()) === dateD && (await texte(`${ICI} .trv-prochain__heure`)) === heureD0, `${await enGrand()} · ${await texte(`${ICI} .trv-prochain__heure`)}`);
 let nDim = 29;
 while (new Date(`${jourPlus(nDim)}T12:00:00`).getDay() !== 0) nDim += 1;
 const dimanche = jourPlus(nDim);
@@ -400,52 +437,54 @@ const mardiApres = jourPlus(nDim + 2);
 dit('« Ou choisir une date » : un dimanche, jour fermé', await choisitLaDate(dimanche));
 await attend(700);
 dit('... la date en grand ne bouge pas, rien de posé', (await enGrand()) === dateD && (await sesRdv('cl-de')).length === 0, await enGrand());
-const alerteD = await texte('.mnd-modal .trv-prochain__jour-sans-place');
+const alerteD = await texte(`${ICI} .trv-prochain__jour-sans-place`);
 dit('... l écran dit que ce jour est fermé, et où la carte reste', alerteD.startsWith(`La Maison est fermée le ${await ditLong(dimanche)}`) && alerteD.includes('la date n’a pas changé'), alerteD.slice(0, 160));
-dit('... il offre le jour suivant et la pose quand même, sans rien choisir seul', (await evalue(`[...document.querySelectorAll('.mnd-modal .trv-prochain__jour-sans-place button')].map((b) => b.textContent.trim().split(' ')[0]).join('|')`)) === 'Prendre|Le', await evalue(`[...document.querySelectorAll('.mnd-modal .trv-prochain__jour-sans-place button')].map((b) => b.textContent.trim()).join(' | ')`));
-dit('... et le champ ne montre pas un jour que la carte ne porte pas', (await evalue(`document.querySelector('.mnd-modal .trv-prochain__date-libre input')?.value`)) === '', await evalue(`document.querySelector('.mnd-modal .trv-prochain__date-libre input')?.value`));
+dit('... il offre le jour suivant et la pose quand même, sans rien choisir seul', (await evalue(`[...document.querySelectorAll('${ICI} .trv-prochain__jour-sans-place button')].map((b) => b.textContent.trim().split(' ')[0]).join('|')`)) === 'Prendre|Le', await evalue(`[...document.querySelectorAll('${ICI} .trv-prochain__jour-sans-place button')].map((b) => b.textContent.trim()).join(' | ')`));
+dit('... et le champ ne montre pas un jour que la carte ne porte pas', (await evalue(`document.querySelector('${ICI} .trv-prochain__date-libre input')?.value`)) === '', await evalue(`document.querySelector('${ICI} .trv-prochain__date-libre input')?.value`));
 dit('« Ou choisir une date » : un mardi ouvert', await choisitLaDate(mardiApres));
 await attend(700);
-dit('... c est ce jour-là, exactement, qui passe en grand', (await enGrand()) === await ditLeJour(mardiApres) && !(await evalue(`!!document.querySelector('.mnd-modal .trv-prochain__jour-sans-place')`)), await enGrand());
-dit('... et le champ le montre', (await evalue(`document.querySelector('.mnd-modal .trv-prochain__date-libre input')?.value`)) === mardiApres, await evalue(`document.querySelector('.mnd-modal .trv-prochain__date-libre input')?.value`));
-dit('« Revenir à la proposition » encore', await clique('.mnd-modal .trv-prochain__lien', 'Revenir à la proposition'));
+dit('... c est ce jour-là, exactement, qui passe en grand', (await enGrand()) === await ditLeJour(mardiApres) && !(await evalue(`!!document.querySelector('${ICI} .trv-prochain__jour-sans-place')`)), await enGrand());
+dit('... et le champ le montre', (await evalue(`document.querySelector('${ICI} .trv-prochain__date-libre input')?.value`)) === mardiApres, await evalue(`document.querySelector('${ICI} .trv-prochain__date-libre input')?.value`));
+dit('« Revenir à la proposition » encore', await clique(`${ICI} .trv-prochain__lien`, 'Revenir à la proposition'));
 await attend(500);
 dit('... la date d office revient', (await enGrand()) === dateD, await enGrand());
-dit('« Elle l’a choisi avec nous »', await evalue(`(() => { const i = [...document.querySelectorAll('.mnd-modal .trv-prochain__choix input')][1]; if (i) i.click(); return !!i; })()`));
+dit('« Elle l’a choisi avec nous »', await evalue(`(() => { const i = [...document.querySelectorAll('${ICI} .trv-prochain__choix input')][1]; if (i) i.click(); return !!i; })()`));
 await attend(500);
-dit('... le geste plein dit « Poser le rendez-vous » et sa date, l aperçu la confirmation', (await texte('.mnd-modal .trv-regle__terminer')).startsWith(`Poser le rendez-vous · ${await ditCourt(ouvertDes(28))} à `) &&(await texte('.mnd-modal .trv-prochain__quand')).startsWith('Rien tant que'), await texte('.mnd-modal .trv-regle__terminer'));
-dit('« Poser le rendez-vous »', await geste('Poser le rendez-vous'));
+dit('... l aperçu dit la confirmation à venir', (await texte(`${ICI} .trv-prochain__quand`)).startsWith('Rien tant que'), await texte(`${ICI} .trv-prochain__quand`));
+dit('le bouton de la vente, sans valider : la carte demande', (await termineLaVente()) && (await texte(`${ICI} .trv-prochain__question`)).includes('n’est pas validé.'), await texte(`${ICI} .trv-prochain__question`));
+dit('« Le valider et terminer »', await auPied('Le valider et terminer'));
 const de = await sesRdv('cl-de');
-dit('... posé et confirmé d un geste, sans marque de suggestion, la fenêtre fermée', de.length === 1 && !('sansConfirmation' in de[0]) && !de[0].suggereLe && de[0].date === ouvertDes(28) && !(await evalue(`!!${modale}`)), JSON.stringify(de.map((a) => `${a.date} ${a.time} ${a.sansConfirmation} ${a.suggereLe}`)));
-dit('... la fenêtre dit la confirmation', (await toastDit()).startsWith('Fenêtre fermée. La confirmation part vers Danielle E. :'), await toastDit());
+dit('... posé et confirmé d un geste, sans marque de suggestion, la vente fermée', de.length === 1 && !('sansConfirmation' in de[0]) && !de[0].suggereLe && de[0].date === ouvertDes(28) && !(await venteOuverte()), JSON.stringify(de.map((a) => `${a.date} ${a.time} ${a.sansConfirmation} ${a.suggereLe}`)));
+dit('... et dit la confirmation', (await toastDit()).startsWith('Fenêtre fermée. La confirmation part vers Danielle E. :'), await toastDit());
 
 /* ── E. « PAS DE PROCHAIN RENDEZ-VOUS » ── */
-dit('le Carnet ouvre l encaissement d Eva G.', await ouvreLEncaissement('Eva', '12:00'));
-dit('elle règle, la seconde étape, et la carte se valide', (await encaisse()) && (await versLaSuite()) && (await clique('.mnd-modal .trv-prochain__valider', 'Valider ce rendez-vous')));
+dit('le Carnet ouvre la vente d Eva G.', await ouvreLaVente('Eva', '12:00'));
+dit('elle règle, et la carte se valide', (await encaisse()) && (await clique(`${ICI} .trv-prochain__valider`, 'Valider ce rendez-vous')));
 await attend(700);
 dit('... posé, suggéré', (await sesRdv('cl-eg')).length === 1 && !!(await sesRdv('cl-eg'))[0]?.suggereLe);
-dit('« Pas de prochain rendez-vous » se demande dans le pied', (await lien('Pas de prochain rendez-vous')) && (await pied()).startsWith('Retirer le rendez-vous du '), await pied());
-dit('« Retirer »', await lien('Retirer'));
+dit('« Pas de prochain rendez-vous » se demande dans le pied', (await auPied('Pas de prochain rendez-vous')) && (await piedDit()).startsWith('Retirer le rendez-vous du '), await piedDit());
+dit('« Retirer »', await auPied('Retirer'));
 dit('... le rendez-vous s efface, rien ne part ; la carte le dit', (await sesRdv('cl-eg')).length === 0 && (await enGrand()) === 'Pas de prochain rendez-vous' && (await pastille()) === 'Aucun', `${(await sesRdv('cl-eg')).length} · ${await enGrand()}`);
 const eva = ((await lis('trone::mnd_appointments')) ?? []).find((a) => a.id === 'rdv-cl-eg');
 dit('... son rituel garde la marque d une suite retirée', eva?.repriseRetiree === true);
-dit('« Fermer » ferme sans rien poser', (await geste('Fermer')) && !(await evalue(`!!${modale}`)) && (await sesRdv('cl-eg')).length === 0);
+dit('le bouton de la vente ferme sans rien poser', (await termineLaVente()) && !(await venteOuverte()) && (await sesRdv('cl-eg')).length === 0);
 
-/* ── G. « HONORÉ » AU CARNET, SANS ENCAISSER ── */
+/* ── G. « HONORÉ » AU CARNET, SANS ENCAISSER (la fenêtre du prochain rituel, inchangée) ── */
+const pastilleM = () => texte('.mnd-modal .trv-prochain__pastille');
 await cdp('Page.navigate', { url: `http://127.0.0.1:${port}/trone.html#/carnet?q=${encodeURIComponent('Grâce')}` });
 await attend(1500);
 await cdp('Page.reload', { ignoreCache: false });
 await attend(7000);
 dit('au Carnet, « Honoré » d un toucher sur son rituel du jour', await evalue(`(() => { const l = [...document.querySelectorAll('.trc-rdv')].find((r) => r.querySelector('.trc-time')?.textContent.trim() === '14:00'); const b = l?.querySelector('.trc-vite--oui'); if (b) b.click(); return !!b; })()`));
 await attend(1200);
-dit('... la même carte s ouvre, proposée, rien de posé', (await titre()) === 'Son prochain rituel' && (await pastille()) === 'À valider' && (await sesRdv('cl-gi')).length === 0, `${await titre()} · ${await pastille()}`);
-dit('... sa date en grand, et les puces', (await enGrand()) === await ditLeJour(ouvertDes(28)) && (await evalue(`document.querySelectorAll('.mnd-modal .trv-prochain__puce').length`)) === 6, await enGrand());
+dit('... la même carte s ouvre, proposée, rien de posé', (await texte('.mnd-modal__title')) === 'Son prochain rituel' && (await pastilleM()) === 'À valider' && (await sesRdv('cl-gi')).length === 0, `${await texte('.mnd-modal__title')} · ${await pastilleM()}`);
+dit('... sa date en grand, et les puces', (await texte('.mnd-modal .trv-prochain__date')) === await ditLeJour(ouvertDes(28)) && (await evalue(`document.querySelectorAll('.mnd-modal .trv-prochain__puce').length`)) === 6, await texte('.mnd-modal .trv-prochain__date'));
 await capture('carnet-honore-carte', 1280, 900, false);
 dit('« Valider ce rendez-vous »', await clique('.mnd-modal .trv-prochain__valider', 'Valider ce rendez-vous'));
 await attend(800);
 const gi = await sesRdv('cl-gi');
-dit('... posé sans confirmation, suggéré, relié à son rituel', gi.length === 1 && gi[0].sansConfirmation === true && !!gi[0].suggereLe && gi[0].repriseDe === 'rdv-cl-gi' && (await pastille()) === 'Suggéré', JSON.stringify(gi.map((a) => `${a.date} ${a.sansConfirmation} ${a.repriseDe}`)));
-dit('« Terminer » : la proposition une fois, la fenêtre fermée', (await termine()) && !('sansConfirmation' in ((await sesRdv('cl-gi'))[0] ?? { sansConfirmation: 1 })) && !(await evalue(`!!${modale}`)));
+dit('... posé sans confirmation, suggéré, relié à son rituel', gi.length === 1 && gi[0].sansConfirmation === true && !!gi[0].suggereLe && gi[0].repriseDe === 'rdv-cl-gi' && (await pastilleM()) === 'Suggéré', JSON.stringify(gi.map((a) => `${a.date} ${a.sansConfirmation} ${a.repriseDe}`)));
+dit('« Terminer » : la proposition une fois, la fenêtre fermée', (await clique('.mnd-modal .trv-regle__terminer', 'Terminer')) && (await attend(900), true) && !('sansConfirmation' in ((await sesRdv('cl-gi'))[0] ?? { sansConfirmation: 1 })) && !(await evalue(`!!${modale}`)));
 
 /* ── H. AU CARNET, LA SUGGESTION SE VOIT ET SE CONFIRME ── */
 await cdp('Page.navigate', { url: `http://127.0.0.1:${port}/trone.html#/carnet?q=${encodeURIComponent('Awa')}` });
@@ -460,24 +499,20 @@ p = (await sesRdv('cl-ak'))[0];
 dit('... son oui est noté par le comptoir, le badge s en va', !!p?.confirmeeParLaClienteLe && p?.ouiNoteParLeComptoir === true && !(await evalue(`!!${ligneAwa}`)), JSON.stringify({ oui: !!p?.confirmeeParLaClienteLe, comptoir: p?.ouiNoteParLeComptoir }));
 
 /* ── F. AU TÉLÉPHONE ── */
-dit('le Carnet ouvre l encaissement de Fanta H.', await ouvreLEncaissement('Fanta', '16:30'));
+dit('le Carnet ouvre la vente de Fanta H.', await ouvreLaVente('Fanta', '16:30'));
 dit('elle règle', await encaisse());
 await cdp('Emulation.setDeviceMetricsOverride', { width: 390, height: 844, deviceScaleFactor: 2, mobile: true });
 await attend(700);
-const deborde1 = await evalue(`(() => { const m = document.querySelector('.mnd-modal'); return { page: document.documentElement.scrollWidth, fenetre: m ? m.scrollWidth - m.clientWidth : -1 }; })()`);
-dit('à 390 px, l étape 1 ne déborde pas', deborde1.page <= 390 && deborde1.fenetre <= 1, JSON.stringify(deborde1));
-await capture('c-est-regle-telephone-1', 390, 844, true);
-await cdp('Emulation.setDeviceMetricsOverride', { width: 390, height: 844, deviceScaleFactor: 2, mobile: true });
-await attend(400);
-await versLaSuite();
-const deborde = await evalue(`(() => { const m = document.querySelector('.mnd-modal'); return { page: document.documentElement.scrollWidth, fenetre: m ? m.scrollWidth - m.clientWidth : -1 }; })()`);
-dit('à 390 px, l étape 2 ne déborde pas', deborde.page <= 390 && deborde.fenetre <= 1, JSON.stringify(deborde));
-await capture('c-est-regle-telephone', 390, 844, true);
+const deborde = await evalue(`(() => { const m = document.querySelector(${JSON.stringify(ICI)}); return { page: document.documentElement.scrollWidth, carte: m ? m.scrollWidth - m.clientWidth : -1 }; })()`);
+dit('à 390 px, « Encaissé » et sa carte ne débordent pas', deborde.page <= 390 && deborde.carte >= 0 && deborde.carte <= 1, JSON.stringify(deborde));
+await capture('encaisse-telephone', 390, 844, true);
 await cdp('Emulation.setDeviceMetricsOverride', { width: 1280, height: 900, deviceScaleFactor: 1, mobile: false });
-await lien('Pas de prochain rendez-vous');
+await attend(400);
+await termineLaVente();
+await auPied('Terminer sans rendez-vous');
 
 dit('aucune erreur dans la page', erreurs.length === 0, erreurs.slice(0, 3).join(' | ') || 'aucune');
 ws.close(); chrome.kill(); serveur.close();
 setTimeout(() => { try { rmSync(profil, { recursive: true, force: true }); } catch { /* libere apres */ } }, 1500);
-console.log(ko === 0 ? '\n« C’est réglé » tient : la séance se ferme, la suite est une étape à part, suggérée, une seule proposition à la fermeture.' : `\n${ko} controle(s) en echec.`);
+console.log(ko === 0 ? '\n« Encaissé » tient : la vente porte la carte du prochain rituel, suggérée, une seule proposition à la fermeture.' : `\n${ko} controle(s) en echec.`);
 setTimeout(() => process.exit(ko === 0 ? 0 : 1), 1600);

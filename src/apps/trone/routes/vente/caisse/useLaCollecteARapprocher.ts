@@ -9,11 +9,18 @@ import type { CollecteLue } from './ce-que-savait-la-fenetre-pur';
    refusée par la base (pas la direction). Hors ligne, rien ne se lit : la
    vente attend, l'adresse reste. Ce crochet ne lit que ce que la règle pure
    (`ce-que-savait-la-fenetre-pur`) juge. */
+/* SANS COLLECTE DEMANDÉE, LA RÉPONSE NE BOUGE JAMAIS (le même objet, `lu`
+   d'emblée) : la vente lit ce crochet dans l'effet de son adresse, et un `lu`
+   qui passait de faux à vrai après l'ouverture relançait l'adresse et
+   défaisait le rituel qu'elle venait de choisir (banc-c-est-regle, V7). */
+const RIEN_A_LIRE: { lu: boolean; ligne: CollecteLue | null } = { lu: true, ligne: null };
+
 export function useLaCollecteARapprocher(reference: string): { lu: boolean; ligne: CollecteLue | null } {
   const [etat, setEtat] = useState<{ ref: string; lu: boolean; ligne: CollecteLue | null }>({ ref: '', lu: false, ligne: null });
   useEffect(() => {
     const ref = reference.trim().toLowerCase();
-    if (!ref || !supabase) { setEtat({ ref, lu: !ref, ligne: null }); return; }
+    if (!ref) return;
+    if (!supabase) { setEtat({ ref, lu: false, ligne: null }); return; }
     let vivant = true;
     setEtat({ ref, lu: false, ligne: null });
     void supabase.from('collectes_mtn')
@@ -26,5 +33,7 @@ export function useLaCollecteARapprocher(reference: string): { lu: boolean; lign
       });
     return () => { vivant = false; };
   }, [reference]);
-  return etat.ref === reference.trim().toLowerCase() ? { lu: etat.lu, ligne: etat.ligne } : { lu: false, ligne: null };
+  const demandee = reference.trim().toLowerCase();
+  if (!demandee) return RIEN_A_LIRE;
+  return etat.ref === demandee ? { lu: etat.lu, ligne: etat.ligne } : { lu: false, ligne: null };
 }

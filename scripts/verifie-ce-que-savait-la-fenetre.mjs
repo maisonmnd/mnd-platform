@@ -123,7 +123,11 @@ const BRANCHEMENTS = [
       && c.includes('setParts((prev) => (prev.some((x) => x.id === id) ? prev : [...prev, { id, methode: MTN_COLLECTION, montantXof: juge.pose, caisse: MTN_COLLECTION, note: noteDeLaCollecte(c.reference) }]));')
       && c.includes('cashboxesStore.set((prev) => poseLaCaisse(prev, caisseMtnNeuve(branch.id)))')
       && c.includes('const posee = invoices.find((i) => (i.payments ?? []).some((x) => x.id === idDeLaCollecte(ref)));')
-      && c.includes('      estDirection,\n    });')
+      /* La direction ne relance l'adresse que pour une collecte (sinon son chargement défaisait le rituel choisi). */
+      && c.includes('const directionPourLaCollecte = collecteDemandee ? estDirection : false;')
+      && c.includes('      estDirection: directionPourLaCollecte,\n    });')
+      /* Sans collecte demandée, le crochet répond la même chose dès le premier rendu. */
+      && code(l, LECTURE).includes('if (!demandee) return RIEN_A_LIRE;')
       && code(l, LECTURE).includes(".eq('reference', ref).limit(1)")
       && m.includes("navigate(adresseDeLaVente({ rdv: ou.rdvId, collecte: ou.reference }), { state: { retour: '/mtn' } })")
       && m.includes('...(rapprochee ? { rapprocheeSur: rapprochee.piece.id } : {}),') && !m.includes('PayAppointmentModal')
@@ -191,6 +195,8 @@ const PANNES = [
   ['4 un rituel regle remonte son argent sur sa piece', CAISSE, 'const dejaRecu = pieceSoldee ? [] : pieceReprise', 'const dejaRecu = pieceReprise'],
   ['4 le pourboire seul ne s encaisse pas', CAISSE, '\n    && !(rituelFige?.piece && pieceSoldee && pourboire > 0);', ';'],
   ['4 le Carnet n emet plus la piece d un vieux rituel regle', CARNET, "    if (!pieceDuRendezVous(a, invoicesStore.get())) {\n      const r = emettreLaPieceDuRituelRegle(a, byId, branch.id);", "    if (false) {\n      const r = emettreLaPieceDuRituelRegle(a, byId, branch.id);"],
+  ['5 le chargement de la direction relance l adresse d un simple rendez-vous', CAISSE, 'const directionPourLaCollecte = collecteDemandee ? estDirection : false;', 'const directionPourLaCollecte = estDirection;'],
+  ['5 le crochet de la collecte bascule apres l ouverture', LECTURE, '  if (!demandee) return RIEN_A_LIRE;' + String.fromCharCode(10), ''],
   ['5 la collecte se pose pour toute l equipe', CAISSE, 'const collecte = v.collecte && estDirection ? poseLaCollecte(v.collecte) : undefined;', 'const collecte = v.collecte ? poseLaCollecte(v.collecte) : undefined;'],
   ['5 la collecte prend un identifiant neuf', CAISSE, '    const id = idDeLaCollecte(c.reference);', '    const id = `ip-${uid()}`;'],
   ['5 la collecte va dans une autre caisse', CAISSE, 'montantXof: juge.pose, caisse: MTN_COLLECTION, note:', 'montantXof: juge.pose, caisse: activeCashbox, note:'],
