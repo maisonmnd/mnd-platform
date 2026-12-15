@@ -55,6 +55,8 @@ const PANNES = [
   ['une adresse /gerard revient dans une fonction', 'supabase/functions/tri-des-messages/index.ts', '/perle?vue=conversations&filtre=propositions', '/gerard?vue=conversations&filtre=propositions'],
   ['une adresse /gerard revient dans Aujourd hui', 'src/shared/aujourdhui-pur.ts', "geste: { libelle: 'Lire', vers: `/perle?vue=conversations", "geste: { libelle: 'Lire', vers: `/gerard?vue=conversations"],
   ['l ancienne adresse ne mene plus nulle part', 'src/apps/trone/main.tsx', "      { path: 'gerard', element: <VersPerle /> },\n", ''],
+  ['l ancienne adresse reste devant la porte', 'src/apps/trone/main.tsx', "  if (ancre.startsWith('#/gerard') && (reste === '' || reste.startsWith('?') || reste.startsWith('/'))) {", '  if (false) {'],
+  ['devant la porte, les parametres se perdent', 'src/apps/trone/main.tsx', '#/perle${reste}`);', '#/perle`);'],
   ['l ancienne adresse perd ses parametres', 'src/apps/trone/main.tsx', 'return <Navigate to={`/perle${search}`} replace />;', 'return <Navigate to="/perle" replace />;'],
   ['un hote retire perd ses onglets (le retrait juge avant la reunion, l ordre d avant)', INDEX,
     '      if (!r) return retire ? { ...it, horsMenu: true } : it;\n',

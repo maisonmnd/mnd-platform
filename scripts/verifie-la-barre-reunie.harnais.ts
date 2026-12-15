@@ -300,12 +300,14 @@ dit('... et l écran le pose : la bascule s arrête, la pastille est inerte, un 
 {
   const { readdirSync, statSync } = await import('node:fs');
   const ADRESSE = /(?<=['"`#(=\s>])\/gerard(?=['"`?#)\s,;:&<$]|$)/m;
+  /* Les deux seules mentions permises : la correction d'avant la porte (main.tsx), qui doit nommer l'ancienne adresse. */
+  const PERMISES = ["ancre.slice('#/gerard'.length)", "ancre.startsWith('#/gerard')"];
   const fautifs: string[] = [];
   const parcours = (d: string) => {
     for (const e of readdirSync(d)) {
       const p = `${d}/${e}`;
       if (statSync(p).isDirectory()) { if (e !== 'node_modules') parcours(p); continue; }
-      if (/\.(tsx?|css|html)$/.test(e) && ADRESSE.test(sansCommentaires(p))) fautifs.push(p);
+      if (/\.(tsx?|css|html)$/.test(e) && ADRESSE.test(PERMISES.reduce((x, m) => x.split(m).join(''), sansCommentaires(p)))) fautifs.push(p);
     }
   };
   parcours('src');
@@ -316,6 +318,10 @@ dit('... et l écran le pose : la bascule s arrête, la pastille est inerte, un 
   const principal = lis('src/apps/trone/main.tsx');
   dit('l ancienne adresse mène à /perle, ses paramètres compris', [true, true],
     [principal.includes("{ path: 'gerard', element: <VersPerle /> },"), principal.includes('return <Navigate to={`/perle${search}`} replace />;')]);
+  dit('... et avant la porte (Vérification de vos accès, connexion) : l adresse se corrige sans entrée nouvelle', [true, true, true],
+    [principal.includes("if (ancre.startsWith('#/gerard') && (reste === '' || reste.startsWith('?') || reste.startsWith('/'))) {"),
+      principal.includes('window.history.replaceState(window.history.state, \'\', `${window.location.pathname}${window.location.search}#/perle${reste}`);'),
+      principal.indexOf("ancre.startsWith('#/gerard')") < principal.indexOf('createRoot(document')]);
   dit('l alerte du téléphone ouvre /perle, ici et dans whatsapp-webhook', [true, true],
     [lis('src/shared/conversations.ts').includes('`/trone/#/perle?vue=conversations&n=${a.numero}&ouvre=1`'),
       lis('supabase/functions/whatsapp-webhook/index.ts').includes('`/trone/#/perle?vue=conversations&n=${a.numero}&ouvre=1`')]);

@@ -27,6 +27,19 @@ import { OngletEnPause } from './shell/OngletEnPause';
    notifications. C'est lui qui ouvre l'application sans réseau. */
 void registerSW();
 
+/* L'ANCIENNE ADRESSE, AVANT LA PORTE — 15 décembre 2026. La redirection du
+   routeur (`VersPerle`) ne joue qu'une fois la personne connectée : pendant
+   « Vérification de vos accès… » et à l'écran de connexion, l'adresse disait
+   encore `#/gerard` (une alerte déjà partie, un favori). Elle se corrige ici,
+   avant la porte, sans entrée nouvelle dans l'historique. */
+{
+  const ancre = window.location.hash;
+  const reste = ancre.slice('#/gerard'.length);
+  if (ancre.startsWith('#/gerard') && (reste === '' || reste.startsWith('?') || reste.startsWith('/'))) {
+    window.history.replaceState(window.history.state, '', `${window.location.pathname}${window.location.search}#/perle${reste}`);
+  }
+}
+
 /* UN SEUL ONGLET TIENT LA MAIN — 20 novembre 2026 (le choix « A » de Yéman,
    `shared/onglet-actif.ts`). Cet onglet la prend, et l'onglet du Trône déjà
    ouvert se met en pause. Un onglet rechargé EN PAUSE ne la prend pas, ne
