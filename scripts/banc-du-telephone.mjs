@@ -15,7 +15,7 @@
      - la liste commence dans l'écran, sa première boîte à portée de pouce.
 
    27 OCTOBRE 2026 (lot 3, Assistant Maison) : les Conversations vivent dans
-   la vue « Les conversations » de l'Assistant (`#/gerard?vue=conversations`,
+   la vue « Les conversations » de l'Assistant (`#/perle?vue=conversations`,
    LesConversations.tsx + ComposeurWhatsApp.tsx) ; `/conversations` y
    redirige en gardant `?n=`. Une boîte par personne ; depuis le 27 octobre
    2026 au soir, la liste à gauche et la conversation à droite : le fil ouvert

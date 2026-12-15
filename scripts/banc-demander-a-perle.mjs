@@ -358,7 +358,7 @@ dit('... la carte reste une seule carte, dans le meme echange', (await evalue(`d
 dit('« Ouvrir dans la conversation »', await clique('.trp-perle__brouillon button', 'Ouvrir dans la conversation'));
 await attend(4000);
 const saisie = await evalue(`document.querySelector('.trc-saisie__texte')?.value ?? null`);
-/* « /conversations » mène à l'écran des conversations d'aujourd'hui (« /gerard?…&vue=conversations ») : le fil est celui de son numéro. */
+/* « /conversations » mène à l'écran des conversations d'aujourd'hui (« /perle?…&vue=conversations ») : le fil est celui de son numéro. */
 dit('... ouvre SA conversation, le brouillon dans la zone de saisie, signe par le code (la signature que la carte montrait)',
   /^#\/(conversations|gerard)\?/.test(String(await evalue('location.hash'))) && String(await evalue('location.hash')).includes('n=2290100000061') && saisie === `${BROUILLONS[2]}\n\n${c.devise}` && String(saisie).endsWith(DEVISE),
   `${await evalue('location.hash')} · ${JSON.stringify(saisie)?.slice(0, 200)}`);

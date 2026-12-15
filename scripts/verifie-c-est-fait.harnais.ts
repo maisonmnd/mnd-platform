@@ -33,7 +33,7 @@ const iso = (ms: number) => new Date(ms).toISOString();
 const message: Action = {
   cle: 'message:wa-22997000000', sorte: 'message', nom: 'Mariam Barra', quoi: 'Répondre à son message',
   detail: 'Merci de la contacter si nécessaire', depuis: '2026-10-23T10:00:00.000Z', echeance: '2026-10-23T11:00:00.000Z',
-  geste: { libelle: 'Répondre', vers: '/gerard?vue=conversations' },
+  geste: { libelle: 'Répondre', vers: '/perle?vue=conversations' },
 };
 const aClore: Action = {
   cle: 'clore:rdv-1', sorte: 'autre', nom: 'Valerie Dossou', quoi: 'Clore le rendez-vous', detail: 'mar. 20 oct. · 14:00',

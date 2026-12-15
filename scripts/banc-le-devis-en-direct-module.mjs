@@ -137,12 +137,12 @@ dit('la piece nait avec son lien et son offre ; la marque s efface', !!pAwa?.lie
 dit('la ligne passe a « Envoyé »', /Envoyé · attend qu’elle l’ouvre/.test((await evalue(`[...document.querySelectorAll('.tdd__ligne')].map((b) => b.innerText).join(' | ')`)) ?? ''));
 dit('son QR, au fauteuil', await clique('.tdd__trois button', 'Son QR, au fauteuil') && (await attend(300), !!(await evalue(`!!document.querySelector('.tdd__trois svg')`))));
 await capture('module-envoye');
-/* Conversations (réunie sous /gerard) reçoit le message par `?t=`, le pose dans sa zone, à relire,
+/* Conversations (réunie sous /perle) reçoit le message par `?t=`, le pose dans sa zone, à relire,
    et l'efface aussitôt de l'adresse : l'adresse finale garde son numéro, plus le texte. Avant le
    toucher, on lit l'adresse que le bouton prépare : son numéro et le lien de son devis. */
 const leLien = (await lis('trone::mnd_invoices') ?? []).find((p) => p.apptId === 'rdv-awa')?.lienDuDevis?.jeton ?? '';
 dit('« Envoyer sur son WhatsApp » ouvre Conversations sur son fil, le message pose', !!leLien && await clique('.tdd__trois button', 'Envoyer sur son WhatsApp') && (await attend(1800),
-  /^#\/gerard\?n=2290161000001(&|$)/.test(await evalue('location.hash') ?? '') && !/[?&]t=/.test(await evalue('location.hash') ?? '')),
+  /^#\/perle\?n=2290161000001(&|$)/.test(await evalue('location.hash') ?? '') && !/[?&]t=/.test(await evalue('location.hash') ?? '')),
   `${await evalue('location.hash')}`);
 
 /* ── D. Un nouveau devis, sa consultation posée à l'instant ── */

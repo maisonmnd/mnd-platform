@@ -134,7 +134,7 @@ try {
   await cdp('Page.navigate', { url: `${origine}/` });
   await attend(2500);
   await evalue(`(() => { for (const [k, v] of Object.entries(${JSON.stringify(semence)})) localStorage.setItem(k, JSON.stringify(v)); return true; })()`);
-  await evalue(`location.hash = '#/gerard'; location.reload(); true`);
+  await evalue(`location.hash = '#/perle'; location.reload(); true`);
   const vu = await jusqua(`document.querySelectorAll('.trc-auj__rangee').length > 0`, 40000);
   /* AUJOURD'HUI, REFAIT (21 novembre 2026) : cinq lignes d'abord, le reste se déplie ; une ligne
      s'ouvre par son bouton, le nom dans `.trc-auj__qui`, la situation dans `.trc-auj__motif`. */
@@ -187,7 +187,7 @@ try {
   /* 3 bis. LES RÉGLAGES (21 novembre 2026) : Pause ou Actif, le plafond, l'état, les modèles ont
      quitté Aujourd'hui pour leur vue. */
   dit('Aujourd hui ne porte plus ni les deux choix ni le plafond', (await evalue(`document.querySelectorAll('.trc-ger__modes, .trc-ger__plafond, .trc-ger__modeles').length`)) === 0);
-  await evalue(`location.hash = '#/gerard?vue=reglages'; true`);
+  await evalue(`location.hash = '#/perle?vue=reglages'; true`);
   dit('la vue « Réglages » s ouvre, à son adresse', !!(await jusqua(`document.querySelectorAll('.trc-ger__modes button').length === 2`, 8000)), await evalue('location.hash'));
   dit('deux choix seulement : Pause et Actif', JSON.stringify(await evalue(String.raw`[...document.querySelectorAll('.trc-ger__modes button b')].map((b) => b.textContent)`)) === JSON.stringify(['Pause', 'Actif']));
   dit('le passer en Actif', await clique('.trc-ger__modes button', 'Actif'));
@@ -216,7 +216,7 @@ try {
   dit('sept plus un modèles à déposer chez Meta, et les deux cartes d anniversaire (27 octobre 2026)', JSON.stringify(modeles) === JSON.stringify(['assistant_maison_garder', 'assistant_maison_avant', 'assistant_maison_envie', 'assistant_maison_place', 'assistant_maison_anniversaire', 'assistant_maison_carte_anniversaire', 'assistant_maison_carte_foyer', 'assistant_maison_fetes', 'assistant_maison_endormie', 'nouvelles_de_la_maison']), JSON.stringify(modeles));
 
   /* Retour à Aujourd'hui, en Actif. */
-  await evalue(`location.hash = '#/gerard'; true`);
+  await evalue(`location.hash = '#/perle'; true`);
   await jusqua(`document.querySelectorAll('.trc-auj__rangee').length > 0`, 20000);
   await deplie();
   const cartesActif = await cartes();
@@ -230,7 +230,7 @@ try {
     && /il est temps de votre/.test(decodeURIComponent(lien)) && /Maison MND\nmi nyɔ́ ɖɛkpɛ, votre beauté est déjà là$/.test(decodeURIComponent(lien.split('text=')[1] ?? '')), decodeURIComponent(lien).slice(0, 200));
   const lienDeLaLigne = await evalue(String.raw`[...document.querySelectorAll('.trc-auj__rangee')].find((li) => li.querySelector('.trc-auj__qui')?.textContent === 'M. D.')?.querySelector('.trc-auj__fin a.trc-auj__btn')?.href || ''`);
   dit('... et sa ligne porte le même « Envoyer », d un toucher', lien !== '' && lienDeLaLigne === lien, lienDeLaLigne.slice(0, 80));
-  await evalue(String.raw`(() => { const a = [...document.querySelectorAll('a.trc-ger__btn')].find((x) => x.textContent.trim().startsWith('Envoyer sur WhatsApp')); if (a) { a.removeAttribute('target'); a.setAttribute('href', '#/gerard'); a.click(); } return !!a; })()`);
+  await evalue(String.raw`(() => { const a = [...document.querySelectorAll('a.trc-ger__btn')].find((x) => x.textContent.trim().startsWith('Envoyer sur WhatsApp')); if (a) { a.removeAttribute('target'); a.setAttribute('href', '#/perle'); a.click(); } return !!a; })()`);
   await attend(600);
   const envoisGerard = await evalue(`JSON.parse(localStorage.getItem('trone::mnd_envois') || '[]').filter((e) => e.type === 'gerard')`);
   dit('... noté au journal des envois : à la main, sa cliente, sa raison', (envoisGerard ?? []).length === 1 && envoisGerard[0].statut === 'à-la-main' && envoisGerard[0].clientId === 'c-retard' && envoisGerard[0].genre === 'retard',
@@ -281,7 +281,7 @@ try {
     && /^gerard-\d{4}-\d{2}-\d{2}-c-enfant-wa-main$/.test(notee[0].id) && notee[0].modele === 'carte-foyer', JSON.stringify(notee));
   dit('... et le fil WhatsApp ouvert est celui du parent', /conversations/.test(await evalue('location.hash')) && /2290151000018/.test(decodeURIComponent(await evalue('location.hash'))),
     decodeURIComponent(await evalue('location.hash')).slice(0, 120));
-  await evalue(`location.hash = '#/gerard'; true`);
+  await evalue(`location.hash = '#/perle'; true`);
   await jusqua(`document.querySelectorAll('.trc-auj__rangee').length > 0`, 20000);
 
   /* 5. Au téléphone. */

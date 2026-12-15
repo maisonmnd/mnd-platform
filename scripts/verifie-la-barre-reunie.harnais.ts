@@ -108,8 +108,8 @@ dit('le Juste Prix se range en Vente & Caisse, s ouvre par la Direction, et le r
     peutVoir('maitre', '/juste-prix', { 'dept-direction': true }),
     peutVoir('maitre', '/juste-prix', { 'dept-vente-caisse': true })]);
 dit('... dont Conversations (ex-Perle, ex-Assistant Maison : l endroit unique des conversations), en Clientèle, juste sous Clientes', ['Clientèle', false, 'Conversations', true],
-  [item('/gerard')?.groupe, !!item('/gerard')?.horsMenu, item('/gerard')?.label,
-    dansLaBarre.findIndex((it) => it.path === '/gerard') === dansLaBarre.findIndex((it) => it.path === '/customers') + 1]);
+  [item('/perle')?.groupe, !!item('/perle')?.horsMenu, item('/perle')?.label,
+    dansLaBarre.findIndex((it) => it.path === '/perle') === dansLaBarre.findIndex((it) => it.path === '/customers') + 1]);
 /* 27 octobre 2026 : Les avis Google et Entre deux séances sont des vues de
    l'Assistant ; la rubrique s'efface, l'adresse et le groupe restent. */
 dit('... Les avis Google ont quitté la barre (vue de l Assistant), sous Les vitrines par l adresse', ['Marketing & Fidélité', true], [item('/avis-google')?.groupe, !!item('/avis-google')?.horsMenu]);
@@ -166,7 +166,7 @@ dit('les vitrines et les QR codes restent separes (choix du 14 octobre), visible
   [!!item('/vitrine')?.horsMenu, !!item('/qr-codes')?.horsMenu, reunionDe('/qr-codes')?.hote,
     NAV.find((g) => g.group === 'Marketing & Fidélité')?.items.filter((it) => !it.horsMenu).map((it) => it.path)]);
 dit('les libelles : « QR de la Maison », « Conversations » (6 novembre 2026, son nom d origine), et le Foyer sans le mot banni', ['QR de la Maison', 'Conversations', false],
-  [item('/qr-codes')?.label, item('/gerard')?.label, /salon/i.test(item('/salon-foyer')?.label ?? '')]);
+  [item('/qr-codes')?.label, item('/perle')?.label, /salon/i.test(item('/salon-foyer')?.label ?? '')]);
 dit('les Recommandations quittent la barre sans reunion', [true, true, undefined],
   [RETIRES_DE_LA_BARRE.includes('/recommandations'), item('/recommandations')?.horsMenu === true, reunionDe('/recommandations')]);
 /* LA PANNE DU 27 OCTOBRE 2026 : le retrait jugé avant la réunion rendait un
@@ -291,6 +291,35 @@ dit('une case qui n ouvre rien : Les paiements, le TPE de poche, les prêts au p
 dit('... et l écran le pose : la bascule s arrête, la pastille est inerte, un réservé sort du compte', [true, true, true, true],
   [accesEcran.includes("const sansCase = (path: string) => !peutVoir('maitre', path, { [path]: true });"), accesEcran.includes('if (sansCase(path)) return;'),
     accesEcran.includes("inerte ? 'est-inerte' : ''"), accesEcran.includes('const aDonner = ecrans.filter((it) => !estReserve(it.path));')]);
+
+/* L'ADRESSE DES CONVERSATIONS, `/perle` — 15 décembre 2026 (« Pourquoi dans
+   l'adresse je vois gerard ? Il faut me changer cela de façon définitive »,
+   Yéman). Aucune adresse `/gerard` ne revient, ni dans le Trône ni dans les
+   fonctions (les noms de fichiers gerard-pur, gerard-donnees, shared/gerard
+   restent : ils ne se voient pas) ; l'ancienne mène à la nouvelle. */
+{
+  const { readdirSync, statSync } = await import('node:fs');
+  const ADRESSE = /(?<=['"`#(=\s>])\/gerard(?=['"`?#)\s,;:&<$]|$)/m;
+  const fautifs: string[] = [];
+  const parcours = (d: string) => {
+    for (const e of readdirSync(d)) {
+      const p = `${d}/${e}`;
+      if (statSync(p).isDirectory()) { if (e !== 'node_modules') parcours(p); continue; }
+      if (/\.(tsx?|css|html)$/.test(e) && ADRESSE.test(sansCommentaires(p))) fautifs.push(p);
+    }
+  };
+  parcours('src');
+  parcours('supabase/functions');
+  dit('aucune adresse /gerard dans le Trône ni dans les fonctions', [], fautifs);
+  dit('l entrée Conversations est /perle, dans la barre et en haut', [true, true],
+    [item('/perle')?.label === 'Conversations', lis('src/apps/trone/routes/index.tsx').includes("{ path: '/perle', label: 'Conversations' },")]);
+  const principal = lis('src/apps/trone/main.tsx');
+  dit('l ancienne adresse mène à /perle, ses paramètres compris', [true, true],
+    [principal.includes("{ path: 'gerard', element: <VersPerle /> },"), principal.includes('return <Navigate to={`/perle${search}`} replace />;')]);
+  dit('l alerte du téléphone ouvre /perle, ici et dans whatsapp-webhook', [true, true],
+    [lis('src/shared/conversations.ts').includes('`/trone/#/perle?vue=conversations&n=${a.numero}&ouvre=1`'),
+      lis('supabase/functions/whatsapp-webhook/index.ts').includes('`/trone/#/perle?vue=conversations&n=${a.numero}&ouvre=1`')]);
+}
 
 console.log(ko ? `\n${ko} ECHEC.` : '\nLa barre reunie tient ses promesses.');
 if (ko) process.exitCode = 1;

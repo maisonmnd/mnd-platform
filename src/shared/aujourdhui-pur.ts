@@ -208,7 +208,7 @@ export function actionsDesMessages(s: Pick<SourcesDuJour, 'boites' | 'prisesDesB
         nom: b.nom || 'Sans nom', ...(offre ? { offre } : {}),
         quoi: 'Lire son message', detail: `Perle a répondu${b.derniereDElle?.texte ? ` · ${court(b.derniereDElle.texte, 50)}` : ''}`,
         ...(b.derniereDElle?.quand ? { depuis: b.derniereDElle.quand } : {}),
-        geste: { libelle: 'Lire', vers: `/gerard?vue=conversations${adresse ? `&${adresse}` : ''}&ouvre=1` },
+        geste: { libelle: 'Lire', vers: `/perle?vue=conversations${adresse ? `&${adresse}` : ''}&ouvre=1` },
       });
       continue;
     }
@@ -234,7 +234,7 @@ export function actionsDesMessages(s: Pick<SourcesDuJour, 'boites' | 'prisesDesB
       ...(b.sante ? { etat: 'Santé' } : {}),
       ...(base ? { echeance: plus(base, delai), depuis: base } : {}),
       ...(t.qui === 'equipe' ? { responsable: t.nom } : {}),
-      geste: { libelle: appel && !ecrit ? 'Rappeler' : 'Répondre', vers: `/gerard?vue=conversations${adresse ? `&${adresse}` : ''}&ouvre=1` },
+      geste: { libelle: appel && !ecrit ? 'Rappeler' : 'Répondre', vers: `/perle?vue=conversations${adresse ? `&${adresse}` : ''}&ouvre=1` },
     });
   }
   return out;
@@ -263,7 +263,7 @@ export function actionsDesMessagesDeLEquipe(s: Pick<SourcesDuJour, 'boitesDeLEqu
       quoi: 'Lire son message',
       detail: texte ? `${mot} · ${texte}` : mot,
       ...(base ? { echeance: plus(base, DELAIS.messageMs), depuis: base } : {}),
-      geste: { libelle: 'Lire', vers: `/gerard?vue=conversations${adresse ? `&${adresse}` : ''}&ouvre=1` },
+      geste: { libelle: 'Lire', vers: `/perle?vue=conversations${adresse ? `&${adresse}` : ''}&ouvre=1` },
     });
   }
   return out;
@@ -546,7 +546,7 @@ export function actionsDEnsuite(s: Pick<SourcesDuJour, 'avisARelire' | 'bilansAR
   if (avis > 0) out.push({
     cle: 'avis:a-relire', sorte: 'autre', nom: 'Avis Google',
     quoi: 'Relire les réponses aux avis', detail: avis > 1 ? `${avis} réponses prêtes` : 'Une réponse prête',
-    geste: { libelle: 'Relire', vers: '/gerard?vue=avis' },
+    geste: { libelle: 'Relire', vers: '/perle?vue=avis' },
   });
   if (bilans > 0) out.push({
     cle: 'bilans:a-remettre', sorte: 'autre', nom: 'Bilans',

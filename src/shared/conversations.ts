@@ -1236,7 +1236,7 @@ export function alerteDuTelephone(
   if (numeros.length === 1) {
     const a = visibles.find((x) => x.numero === numeros[0]) as ArriveeWa;
     /* Vers les Conversations de Perle (9 décembre 2026), ouverte de la main : elle se dit lue. */
-    const url = `/trone/#/gerard?vue=conversations&n=${a.numero}&ouvre=1`;
+    const url = `/trone/#/perle?vue=conversations&n=${a.numero}&ouvre=1`;
     return a.tiroir === 'clientes'
       ? { titre: `${prenomDe(a.nom)} vous écrit sur WhatsApp`, corps: 'Vous avez 24 h pour lui répondre librement.', url }
       /* L'ÉQUIPE À PART (9 décembre 2026) : d'où l'on écrit, puis son prénom, pour la distinguer d'une cliente au premier regard. */

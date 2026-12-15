@@ -6,7 +6,7 @@ import '../../shared/preload-guard';
 import '../../shared/version';
 import { StrictMode } from 'react';
 import { createRoot } from 'react-dom/client';
-import { createHashRouter, Navigate, RouterProvider } from 'react-router-dom';
+import { createHashRouter, Navigate, RouterProvider, useLocation } from 'react-router-dom';
 import './trone.css';
 import Shell from './shell/Shell';
 import { ErreurDEcran } from './shell/ErreurDEcran';
@@ -72,6 +72,16 @@ migreLaBasculeDeJanvier();
 applyPendingReplace();
 }
 
+/* L'ANCIENNE ADRESSE DES CONVERSATIONS — 15 décembre 2026 (« Pourquoi dans
+   l'adresse je vois gerard ? Il faut me changer cela de façon définitive »,
+   Yéman). L'écran vit à `/perle` ; `/gerard` (les alertes déjà parties, les
+   liens gardés, les favoris) y mène, ses paramètres compris, sans laisser
+   l'ancienne adresse dans l'historique. */
+function VersPerle() {
+  const { search } = useLocation();
+  return <Navigate to={`/perle${search}`} replace />;
+}
+
 const router = createHashRouter([
   {
     path: '/',
@@ -88,6 +98,7 @@ const router = createHashRouter([
       /* `/aujourdhui` (l'adresse que nomme `VERS.aujourdhui`, 1er décembre
          2026) est `/`, l'entrée de tous. */
       { path: 'aujourdhui', element: <Navigate to="/" replace /> },
+      { path: 'gerard', element: <VersPerle /> },
       /* UNE ADRESSE INCONNUE RAMÈNE À L'ENTRÉE — 5 novembre 2026 : une ancre
          suivie comme une page (« #le-mois ») ou un vieux lien montrait la
          page d'erreur brute du routeur, « Unexpected Application Error ».

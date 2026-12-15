@@ -314,7 +314,7 @@ export default function DOuEllesViennent() {
             </tbody>
           </table>
         </div>
-        <div><Button size="sm" variant="ghost" onClick={() => navigate('/gerard?vue=offres')}>Ouvrir Offres et remises</Button></div>
+        <div><Button size="sm" variant="ghost" onClick={() => navigate('/perle?vue=offres')}>Ouvrir Offres et remises</Button></div>
       </section>
 
       {diagnostics.length > 0 && (

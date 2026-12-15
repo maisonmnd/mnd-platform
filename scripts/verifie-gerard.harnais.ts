@@ -702,8 +702,8 @@ dit('Entre deux séances : la fiche lit le souci ouvert, l’écran montre ce qu
   [/souciOuvert: souciOuvertDe\(sesSignalements\)/.test(lecture), /<GerardEntreDeux \/>/.test(ecran)]);
 const routes = readFileSync('src/apps/trone/routes/index.tsx', 'utf8');
 dit('la barre : Gérard en Clientèle, sous Clientes, et nommé parmi les écrans nés après les départements', [true, true],
-  [routes.indexOf("path: '/gerard'") > routes.indexOf("path: '/customers'") && routes.indexOf("path: '/gerard'") < routes.indexOf("path: '/carnet'"),
-    /ECRANS_NES_APRES_LES_DEPARTEMENTS[^\n]*'\/gerard'/.test(routes)]);
+  [routes.indexOf("path: '/perle'") > routes.indexOf("path: '/customers'") && routes.indexOf("path: '/perle'") < routes.indexOf("path: '/carnet'"),
+    /ECRANS_NES_APRES_LES_DEPARTEMENTS[^\n]*'\/perle'/.test(routes)]);
 dit('pas de tiret cadratin dans ce que l’écran et le cerveau disent', [false, false],
   [/—/.test(ecran), /—/.test(sansCommentaires(readFileSync('src/shared/gerard-pur.ts', 'utf8')))]);
 

@@ -529,9 +529,9 @@ export function PrevisionDuMois({ donnees }: { donnees: DonneesDeLaPrevision }) 
                 </div>
               </div>
               <div className="trd-mois__gestes">
-                {d.reprises.length > 0 && <button type="button" className="trd-mois__btn trd-mois__btn--cuivre" onClick={() => navigate('/gerard')}>Relancer {d.reprises.length > 1 ? `les ${d.reprises.length} reprises` : 'la reprise'} (Assistant Maison)</button>}
+                {d.reprises.length > 0 && <button type="button" className="trd-mois__btn trd-mois__btn--cuivre" onClick={() => navigate('/perle')}>Relancer {d.reprises.length > 1 ? `les ${d.reprises.length} reprises` : 'la reprise'} (Assistant Maison)</button>}
                 {d.places > 0 && <button type="button" className="trd-mois__btn trd-mois__btn--plein" onClick={() => navigate(`/calendrier?jour=${d.iso}`)}>Remplir les {d.places} place{d.places > 1 ? 's' : ''} libre{d.places > 1 ? 's' : ''}</button>}
-                {d.rdvs.length > 0 && <button type="button" className="trd-mois__btn" onClick={() => navigate('/gerard')}>Garder les RDV de ce jour</button>}
+                {d.rdvs.length > 0 && <button type="button" className="trd-mois__btn" onClick={() => navigate('/perle')}>Garder les RDV de ce jour</button>}
                 <button type="button" className="trd-mois__btn" onClick={() => navigate(`/calendrier?jour=${d.iso}`)}>Le calendrier de ce jour</button>
               </div>
             </>
@@ -549,7 +549,7 @@ export function PrevisionDuMois({ donnees }: { donnees: DonneesDeLaPrevision }) 
                 {l.cle === 'reprises' && (<>
                   <div className="trd-mois__levier-tete"><h4>{i + 1} · Poser les {l.nombre} reprises attendues</h4><b>jusqu’à +{fmt(l.gainXof)}</b></div>
                   <p>Elles valent {fmt(prevision.reprises.valeurXof)}, la prévision n’en compte que {fmt(prevision.reprises.comptesXof)} ({pct(prevision.reprises.taux)}). Une reprise posée passe à 100 % : {nombre(prevision.reprises.valeurXof)} − {nombre(prevision.reprises.comptesXof)} = {fmt(l.gainXof)}.</p>
-                  <div className="trd-mois__gestes"><button type="button" className="trd-mois__btn trd-mois__btn--plein" onClick={() => navigate('/gerard')}>Les relancer (Assistant Maison)</button><button type="button" className="trd-mois__btn" onClick={() => ouvreLaLigne('reprises')}>Voir les {l.nombre}</button></div>
+                  <div className="trd-mois__gestes"><button type="button" className="trd-mois__btn trd-mois__btn--plein" onClick={() => navigate('/perle')}>Les relancer (Assistant Maison)</button><button type="button" className="trd-mois__btn" onClick={() => ouvreLaLigne('reprises')}>Voir les {l.nombre}</button></div>
                 </>)}
                 {l.cle === 'creances' && (<>
                   <div className="trd-mois__levier-tete"><h4>{i + 1} · Encaisser les restes à payer</h4><b>jusqu’à +{fmt(l.gainXof)}</b></div>
@@ -559,12 +559,12 @@ export function PrevisionDuMois({ donnees }: { donnees: DonneesDeLaPrevision }) 
                 {l.cle === 'places' && (<>
                   <div className="trd-mois__levier-tete"><h4>{i + 1} · Remplir les {l.nombre} places libres d’ici le {Number(dernierJour.slice(8, 10))}</h4><b>un rituel par place</b></div>
                   <p>{plusCreux ? `Le jour le plus creux : ${jourDit(plusCreux.iso)}, ${fmt(plusCreux.prevuXof)} attendus pour ${details[plusCreux.iso].places} place${details[plusCreux.iso].places > 1 ? 's' : ''} libre${details[plusCreux.iso].places > 1 ? 's' : ''}.` : 'Places comptées en rituels de 2 h, fauteuils et murs déduits.'} L’Assistant Maison y propose déjà ses remises de jour creux, dans le plafond de la semaine.</p>
-                  <div className="trd-mois__gestes">{plusCreux && <button type="button" className="trd-mois__btn trd-mois__btn--plein" onClick={() => choisirJour(plusCreux.iso)}>Voir ce jour</button>}<button type="button" className="trd-mois__btn" onClick={() => navigate('/gerard')}>L’Assistant Maison</button></div>
+                  <div className="trd-mois__gestes">{plusCreux && <button type="button" className="trd-mois__btn trd-mois__btn--plein" onClick={() => choisirJour(plusCreux.iso)}>Voir ce jour</button>}<button type="button" className="trd-mois__btn" onClick={() => navigate('/perle')}>L’Assistant Maison</button></div>
                 </>)}
                 {l.cle === 'garder' && (<>
                   <div className="trd-mois__levier-tete"><h4>{i + 1} · Garder les {l.nombre} RDV posés</h4><b>protège {fmt(l.gainXof)}</b></div>
                   <p>Un RDV annulé fait descendre la prévision : {fmt(prevision.rdv.duXof)} encore dus sur ces RDV, {fmt(l.gainXof)} entre le compté et le bas.</p>
-                  <div className="trd-mois__gestes"><button type="button" className="trd-mois__btn trd-mois__btn--plein" onClick={() => navigate('/gerard')}>L’Assistant Maison</button><button type="button" className="trd-mois__btn" onClick={() => ouvreLaLigne('rdv')}>Voir les {l.nombre}</button></div>
+                  <div className="trd-mois__gestes"><button type="button" className="trd-mois__btn trd-mois__btn--plein" onClick={() => navigate('/perle')}>L’Assistant Maison</button><button type="button" className="trd-mois__btn" onClick={() => ouvreLaLigne('rdv')}>Voir les {l.nombre}</button></div>
                 </>)}
               </article>
             ))}
@@ -609,8 +609,8 @@ export function PrevisionDuMois({ donnees }: { donnees: DonneesDeLaPrevision }) 
                         ))}
                         <div className="trd-mois__gestes">
                           {l.cle === 'encaisse' && <button type="button" className="trd-mois__btn trd-mois__btn--plein" onClick={() => navigate('/encaissements')}>Les encaissements du mois</button>}
-                          {l.cle === 'rdv' && <button type="button" className="trd-mois__btn trd-mois__btn--plein" onClick={() => navigate('/gerard')}>Les garder (Assistant Maison)</button>}
-                          {l.cle === 'reprises' && <button type="button" className="trd-mois__btn trd-mois__btn--plein" onClick={() => navigate('/gerard')}>Les relancer (Assistant Maison)</button>}
+                          {l.cle === 'rdv' && <button type="button" className="trd-mois__btn trd-mois__btn--plein" onClick={() => navigate('/perle')}>Les garder (Assistant Maison)</button>}
+                          {l.cle === 'reprises' && <button type="button" className="trd-mois__btn trd-mois__btn--plein" onClick={() => navigate('/perle')}>Les relancer (Assistant Maison)</button>}
                           {l.cle === 'creances' && <button type="button" className="trd-mois__btn trd-mois__btn--plein" onClick={() => navigate('/creances')}>Les créances</button>}
                         </div>
                       </td>

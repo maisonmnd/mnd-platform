@@ -52,6 +52,10 @@ globalThis.CustomEvent = class { constructor(t, o) { this.type = t; Object.assig
 const INDEX = 'src/apps/trone/routes/index.tsx';
 /* [nom, fichier, chaine exacte, remplacement] : chaque panne doit faire crier le banc. */
 const PANNES = [
+  ['une adresse /gerard revient dans une fonction', 'supabase/functions/tri-des-messages/index.ts', '/perle?vue=conversations&filtre=propositions', '/gerard?vue=conversations&filtre=propositions'],
+  ['une adresse /gerard revient dans Aujourd hui', 'src/shared/aujourdhui-pur.ts', "geste: { libelle: 'Lire', vers: `/perle?vue=conversations", "geste: { libelle: 'Lire', vers: `/gerard?vue=conversations"],
+  ['l ancienne adresse ne mene plus nulle part', 'src/apps/trone/main.tsx', "      { path: 'gerard', element: <VersPerle /> },\n", ''],
+  ['l ancienne adresse perd ses parametres', 'src/apps/trone/main.tsx', 'return <Navigate to={`/perle${search}`} replace />;', 'return <Navigate to="/perle" replace />;'],
   ['un hote retire perd ses onglets (le retrait juge avant la reunion, l ordre d avant)', INDEX,
     '      if (!r) return retire ? { ...it, horsMenu: true } : it;\n',
     '      if (!r || retire) return retire ? { ...it, horsMenu: true } : it;\n'],
@@ -59,7 +63,7 @@ const PANNES = [
     'horsMenu: retire || it.horsMenu, Component: EcranReuni }',
     'horsMenu: it.horsMenu, Component: EcranReuni }'],
   ['une rubrique retiree revient dans la barre', INDEX, "'/analytics', '/a-faire', '/juste-prix',", "'/analytics', '/juste-prix',"],
-  ['la rubrique reprend le nom de Perle', INDEX, "{ path: '/gerard', label: 'Conversations',", "{ path: '/gerard', label: 'Perle',"],
+  ['la rubrique reprend le nom de Perle', INDEX, "{ path: '/perle', label: 'Conversations',", "{ path: '/perle', label: 'Perle',"],
   ['l Audience n est plus un onglet des Clientes', INDEX, "{ path: '/audience', label: 'Audience' }, ", ''],
   ['les prestations quittent la Synthese', INDEX, ", { path: '/chiffre-des-prestations', label: 'Les prestations' }", ''],
   ['les prestataires quittent les Ressources humaines', INDEX, ", { path: '/prestataires', label: 'Les prestataires' }", ''],
@@ -70,7 +74,7 @@ const PANNES = [
      restée derrière : introuvable) et /pourboires ; l'aiguille suit encore.
      5 novembre 2026, le soir : /paiements (Les paiements) entre avant
      /pourboires ; l'aiguille suit. */
-  ['l Audience oubliee des ecrans nes apres', INDEX, "'/previsions', '/gerard', '/audience', '/dictee', '/assistants', '/la-journee', '/paiements', '/pourboires', ", "'/previsions', '/gerard', '/dictee', '/assistants', '/la-journee', '/paiements', '/pourboires', "],
+  ['l Audience oubliee des ecrans nes apres', INDEX, "'/previsions', '/perle', '/audience', '/dictee', '/assistants', '/la-journee', '/paiements', '/pourboires', ", "'/previsions', '/perle', '/dictee', '/assistants', '/la-journee', '/paiements', '/pourboires', "],
   /* 5 novembre 2026 : Les paiements, un onglet des Ressources humaines, au souverain seul. */
   ['les paiements quittent les Ressources humaines', INDEX, ", { path: '/paiements', label: 'Les paiements' }", ''],
   ['les paiements s ouvrent au gerant', INDEX, "'/agents', '/assistants', '/paiements'];", "'/agents', '/assistants'];"],

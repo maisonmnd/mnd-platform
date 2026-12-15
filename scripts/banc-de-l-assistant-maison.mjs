@@ -143,7 +143,7 @@ try {
   await cdp('Page.navigate', { url: `${origine}/` });
   await attend(2500);
   await evalue(`(() => { for (const [k, v] of Object.entries(${JSON.stringify(semence)})) localStorage.setItem(k, JSON.stringify(v)); return true; })()`);
-  await evalue(`location.hash = '#/gerard'; location.reload(); true`);
+  await evalue(`location.hash = '#/perle'; location.reload(); true`);
   const vu = await jusqua(`document.querySelectorAll('.trc-auj__rangee').length > 0`, 40000);
 
   /* 1. Le cadre : la tete, la pastille de Perle, la barre des six vues. */
@@ -264,7 +264,7 @@ try {
   await attend(700);
 
   /* 4 bis. Les Reglages de Perle (21 novembre 2026) : Pause ou Actif deplies, le plafond, quatre replis, un seul ouvert a la fois. */
-  await evalue(`location.hash = '#/gerard?vue=reglages'; true`);
+  await evalue(`location.hash = '#/perle?vue=reglages'; true`);
   await attend(700);
   dit('?vue=reglages : « Reglages de Perle. », Pause et Actif deplies, le plafond, les modeles', /Réglages de Perle\./.test(await evalue(String.raw`document.querySelector('.tr-page-head__head')?.textContent || ''`))
     && JSON.stringify(await evalue(String.raw`[...document.querySelectorAll('.trc-ger__modes button b')].map((b) => b.textContent)`)) === JSON.stringify(['Pause', 'Actif'])
@@ -301,7 +301,7 @@ try {
       setTimeout(() => r(a && modeles.open && !regles.open), 250);
     }, 250));
   })()`));
-  await evalue(`location.hash = '#/gerard'; true`);
+  await evalue(`location.hash = '#/perle'; true`);
   await attend(600);
 
   /* 5. Chaque vue par son adresse ; la barre l'allume ; la vue vit (ses tuiles, sa liste ou son selecteur) ; au telephone rien ne deborde.
@@ -356,7 +356,7 @@ try {
     })()`,
   };
   for (let i = 1; i < VUES.length; i++) {
-    await evalue(`location.hash = '#/gerard?vue=${VUES[i]}'; true`);
+    await evalue(`location.hash = '#/perle?vue=${VUES[i]}'; true`);
     await attend(500);
     const t = await onglets();
     const choisi = (t ?? []).findIndex((x) => x[1]);
@@ -373,7 +373,7 @@ try {
     { id: 'cas-banc0001', texte: 'Je suis en route pour le shampooing', quand: instant(-1), source: 'maison', etat: 'propose', creeLe: instant(-1) },
     { id: 'cas-banc0002', texte: 'Envoie moi la localisation', quand: instant(-1), source: 'export', etat: 'valide', attendu: { qui: 'assistant', signes: ['chemin'] }, creeLe: instant(-1) },
   ] };
-  await evalue(`localStorage.setItem('trone::mnd_scenarios_wa', ${JSON.stringify(JSON.stringify(BANQUE))}); location.hash = '#/gerard?vue=conversations&scenarios=1'; location.reload(); true`);
+  await evalue(`localStorage.setItem('trone::mnd_scenarios_wa', ${JSON.stringify(JSON.stringify(BANQUE))}); location.hash = '#/perle?vue=conversations&scenarios=1'; location.reload(); true`);
   const bq = await jusqua(String.raw`!!document.querySelector('.trc-bq .trc-bq__liste')`, 40000);
   dit('la banque de scenarios s ouvre par ?scenarios=1, a droite de la liste', !!bq && !(await tombe()));
   const filtresBq = await evalue(String.raw`[...document.querySelectorAll('.trc-bq__filtres button')].map((b) => [b.textContent.trim(), b.getAttribute('aria-selected') === 'true'])`);
@@ -415,7 +415,7 @@ try {
 
   /* 7. Valider en cochant (30 octobre 2026) : `?reponses=1`, les treize brouillons de depart, une case par reponse ;
      « Duree d une creation » (sans prix) se coche et se valide ; « Ma longueur suffit ? » (vide) propose son texte. */
-  await evalue(`location.hash = '#/gerard?vue=conversations&reponses=1'; location.reload(); true`);
+  await evalue(`location.hash = '#/perle?vue=conversations&reponses=1'; location.reload(); true`);
   const cocher = await jusqua(String.raw`document.querySelectorAll('.trc-cocher__ligne').length`, 40000);
   dit('valider en cochant : les treize brouillons, une case chacun', cocher === 13 && !(await tombe()), String(cocher));
   dit('... « Ma longueur suffit ? », vide, propose son texte', await evalue(String.raw`[...document.querySelectorAll('.trc-cocher__ligne')].some((l) => l.querySelector('.trc-cocher__titre')?.textContent === 'Ma longueur suffit ?' && [...l.querySelectorAll('button')].some((b) => b.textContent.trim() === 'Accepter la correction'))`));
@@ -433,7 +433,7 @@ try {
 
   await cdp('Emulation.setDeviceMetricsOverride', { width: 390, height: 844, deviceScaleFactor: 2, mobile: true });
   for (let i = 0; i < VUES.length; i++) {
-    await evalue(`location.hash = '#/gerard${i ? `?vue=${VUES[i]}` : ''}'; true`);
+    await evalue(`location.hash = '#/perle${i ? `?vue=${VUES[i]}` : ''}'; true`);
     await attend(600);
     if (i === 0) { await ouvre('G. A.'); await attend(300); }
     dit(`au telephone (390 px), « ${TITRES[i]} » ne deborde pas`, !(await deborde()), String(await evalue('document.documentElement.scrollWidth')));

@@ -95,7 +95,7 @@ const MAITRE = { numero: G, tiroir: 'equipe', nom: 'Mawuli Kodjo' };
 const ELIANE = { numero: A, tiroir: 'clientes', nom: 'Éliane Yomelan' };
 
 dit('⑬ une cliente : son prénom seul, et le clic ouvre son fil',
-  { titre: 'Audrey vous écrit sur WhatsApp', corps: 'Vous avez 24 h pour lui répondre librement.', url: `/trone/#/gerard?vue=conversations&n=${C}&ouvre=1` },
+  { titre: 'Audrey vous écrit sur WhatsApp', corps: 'Vous avez 24 h pour lui répondre librement.', url: `/trone/#/perle?vue=conversations&n=${C}&ouvre=1` },
   alerteDuTelephone([AUDREY], false));
 dit('⑭ jamais le texte du message sur l’écran verrouillé',
   false, JSON.stringify(alerteDuTelephone([AUDREY], true)).includes('annuler'));
@@ -104,7 +104,7 @@ dit('⑯ la direction en est prévenue À PART des clientes (9 décembre 2026) :
   ['Équipe · Mawuli vous écrit', true, false],
   [alerteDuTelephone([MAITRE], true)?.titre, (alerteDuTelephone([MAITRE], true)?.corps ?? '').includes('réservé à la direction'), JSON.stringify(alerteDuTelephone([MAITRE], true)).includes('Kodjo')]);
 dit('⑯ bis un prestataire : « Prestataire · », et le clic ouvre les Conversations de Perle sur son fil',
-  ['Prestataire · Kofi vous écrit', `/trone/#/gerard?vue=conversations&n=${G}&ouvre=1`],
+  ['Prestataire · Kofi vous écrit', `/trone/#/perle?vue=conversations&n=${G}&ouvre=1`],
   (({ titre, url }) => [titre, url])(alerteDuTelephone([{ numero: G, tiroir: 'prestataires', nom: 'Kofi Mensah' }], true)!));
 dit('⑯ ter plusieurs personnes dont l’équipe : la direction lit « Dont 1 de l’équipe » ; deux clientes, rien de tel',
   [true, false],

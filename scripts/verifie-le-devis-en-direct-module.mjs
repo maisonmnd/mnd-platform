@@ -48,7 +48,7 @@ const CONTROLES = [
   ['D1 · l entree du haut, a cote des Rendez-vous, hors de la barre du bas', (s) => {
     const h = entre(s.index, 'export const ENTREES_DU_HAUT', '];');
     return h.indexOf("'/calendrier'") >= 0 && h.indexOf("'/calendrier'") < h.indexOf("{ path: '/devis-en-direct', label: 'Devis en direct', pasAuTelephone: true }")
-      && h.indexOf("'/devis-en-direct'") < h.indexOf("'/gerard'");
+      && h.indexOf("'/devis-en-direct'") < h.indexOf("'/perle'");
   }],
   ['D1 · la barre du bas au telephone garde ses cinq cases', (s) => s.bas.includes('const haut = tout.filter((e) => !e.pasAuTelephone);')],
   ['D3 · le maitre l ouvre d office (fermable a la main)', (s) => /export const ROUTES_MAITRE_FERMABLES = \[[^\]]*'\/devis-en-direct'[^\]]*\];/.test(s.index)],

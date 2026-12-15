@@ -489,7 +489,7 @@ export default function OffresEtRemises({ cerveau, reglages, moi }: PropsDUneVue
                 {orphelins.some((c) => c.id === codeVu.id) && <li><span className="trc-am__cle">Orphelin</span> <span className="trc-am__alarme">fabriqué sans message parti : il doit tomber à zéro</span></li>}
               </ul>
               <div className="trc-am__gestes">
-                {codeVu.clientId && <Link className="trc-ger__btn" to={`/gerard?vue=conversations&c=${codeVu.clientId}`}>Ouvrir sa conversation</Link>}
+                {codeVu.clientId && <Link className="trc-ger__btn" to={`/perle?vue=conversations&c=${codeVu.clientId}`}>Ouvrir sa conversation</Link>}
                 {direction && vivants.some((c) => c.id === codeVu.id) && <button type="button" className="trc-ger__btn trc-ger__btn--alarme" onClick={() => { void annuleLeCode(codeVu); }}>Annuler ce code</button>}
               </div>
             </div>

@@ -2,7 +2,7 @@
 
    26 octobre 2026 : la rubrique « Les avis Google » (maquette YaWfiqou…,
    « Tout me va »). 27 octobre 2026, lot 3 : les avis sont la vue « Les avis »
-   de l'Assistant Maison (`#/gerard?vue=avis`, `LesAvis.tsx`) ; l'ancienne
+   de l'Assistant Maison (`#/perle?vue=avis`, `LesAvis.tsx`) ; l'ancienne
    adresse `#/avis-google` y mène. Les harnais éprouvent les règles
    (`verifie-le-pont-des-avis`, `verifie-les-avis-choisis`) ; ce banc ouvre
    le VRAI Trône comme la direction et fait les gestes d'une main :
@@ -158,7 +158,7 @@ await evalue('location.reload()');
 await jusqua(`!!document.querySelector('.tr-top__sync, .tr-side, nav')`, 20000);
 /* 27 octobre 2026 (lot 3) : l'ancienne adresse mène à la vue « Les avis » de l'Assistant Maison, qui garde l'avis demandé. */
 await evalue(`location.hash = '#/avis-google'; true`);
-const versLaVue = await jusqua(String.raw`location.hash.startsWith('#/gerard') && /vue=avis/.test(location.hash)`, 20000);
+const versLaVue = await jusqua(String.raw`location.hash.startsWith('#/perle') && /vue=avis/.test(location.hash)`, 20000);
 dit('#/avis-google mène à la vue « Les avis » de l Assistant Maison', !!versLaVue, await evalue('location.hash'));
 const vu = await jusqua(`document.querySelectorAll('li.trc-am__avis').length > 0`, 40000);
 dit('Les avis, comme la direction : la liste s ouvre', !!vu);
@@ -229,7 +229,7 @@ await photo('3-publie');
 
 /* Les Vitrines mènent à la vue (par l'ancienne adresse, qui redirige). */
 await evalue(`location.hash = '#/vitrine?onglet=avis'; true`);
-const redirige = await jusqua(String.raw`location.hash.startsWith('#/gerard') && /vue=avis/.test(location.hash)`, 8000);
+const redirige = await jusqua(String.raw`location.hash.startsWith('#/perle') && /vue=avis/.test(location.hash)`, 8000);
 dit('l onglet des Vitrines (et ses liens d avant) mène à la vue « Les avis »', !!redirige, await evalue('location.hash'));
 
 /* L'ancienne adresse avec un avis demandé ouvre son panneau (le lien de la fiche cliente). */
@@ -238,7 +238,7 @@ const ouvertParLeLien = await jusqua(String.raw`/vue=avis/.test(location.hash) &
 dit('#/avis-google?avis=<clé> ouvre cet avis dans la vue, lui seul', !!ouvertParLeLien && (await evalue(`document.querySelectorAll('#am-vue-avis .trc-ger__panneau').length`)) === 1, await evalue('location.hash'));
 
 /* Au téléphone. */
-await evalue(`location.hash = '#/gerard?vue=avis'; true`);
+await evalue(`location.hash = '#/perle?vue=avis'; true`);
 await jusqua(`document.querySelectorAll('li.trc-am__avis').length > 0`, 15000);
 await cdp('Emulation.setDeviceMetricsOverride', { width: 390, height: 844, deviceScaleFactor: 2, mobile: true });
 await attend(800);

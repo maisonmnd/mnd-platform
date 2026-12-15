@@ -135,8 +135,10 @@ const NAV_DES_ECRANS: TroneGroup[] = [
          CONVERSATIONS depuis le 6 novembre 2026 (« Renomme Perle à son nom d'origine,
          Conversations », Yéman) : l'endroit unique où se tiennent toutes les conversations avec
          les clientes. PERLE reste le nom de l'assistant qui leur écrit, dans la carte de la
-         Maison intelligente. L'adresse `/gerard` reste : les liens des fonctions la connaissent. */
-      { path: '/gerard', label: 'Conversations', icon: UserRoundCheck, Component: lazy(() => import('./clients/Gerard')) },
+         Maison intelligente. L'ADRESSE EST `/perle` DEPUIS LE 15 DÉCEMBRE 2026 (« Pourquoi dans
+         l'adresse je vois gerard ? Il faut me changer cela de façon définitive », Yéman) : `/gerard`
+         n'y mène plus que par la redirection de main.tsx (`VersPerle`), pour les alertes déjà parties. */
+      { path: '/perle', label: 'Conversations', icon: UserRoundCheck, Component: lazy(() => import('./clients/Gerard')) },
       { path: '/carnet', label: 'Le Carnet', icon: NotebookPen, Component: lazy(() => import('./clients/Carnet')) },
       /* LES ENVOIS PROGRAMMÉS (13 novembre 2026) : « Les appels » devient la file des WhatsApp programmés ; l'adresse `/appels` reste. */
       { path: '/appels', label: 'Les envois programmés', icon: CalendarClock, Component: lazy(() => import('./clients/Appels')) },
@@ -604,7 +606,7 @@ export const ANCIENS_DOMAINES: Record<string, string[]> = {
    un : la table ci-dessus ne se met pas à jour. Il s'ouvre par son
    département seul. On les NOMME ici, pour que la barre et la photographie
    restent vérifiables : un écran absent des deux listes est un oubli. */
-export const ECRANS_NES_APRES_LES_DEPARTEMENTS: readonly string[] = ['/d-ou-elles-viennent', '/tpe-de-poche', '/compte-courant', '/equilibre', '/point', '/parrainages', '/cartes-cadeaux', '/secretariat', '/centre-de-commande', '/atelier-des-contenus', '/chiffre-des-prestations', '/prets-personnel', '/entre-deux', '/discussions', '/projets', '/mes-taches', '/agents', '/avis-google', '/previsions', '/gerard', '/audience', '/dictee', '/assistants', '/la-journee', '/paiements', '/pourboires', '/mtn', '/besoins', '/classement', '/demander', '/occupation', '/', '/tresorerie', '/devis-en-direct'];
+export const ECRANS_NES_APRES_LES_DEPARTEMENTS: readonly string[] = ['/d-ou-elles-viennent', '/tpe-de-poche', '/compte-courant', '/equilibre', '/point', '/parrainages', '/cartes-cadeaux', '/secretariat', '/centre-de-commande', '/atelier-des-contenus', '/chiffre-des-prestations', '/prets-personnel', '/entre-deux', '/discussions', '/projets', '/mes-taches', '/agents', '/avis-google', '/previsions', '/perle', '/audience', '/dictee', '/assistants', '/la-journee', '/paiements', '/pourboires', '/mtn', '/besoins', '/classement', '/demander', '/occupation', '/', '/tresorerie', '/devis-en-direct'];
 
 /** L'ancien domaine d'un écran, celui d'avant les départements. */
 export const ancienDomaineDe = (path: string): string | undefined =>
@@ -724,7 +726,7 @@ export const ENTREES_DU_HAUT: readonly EntreeDuHaut[] = [
      943RhFtE…, choix D1). Une sixième ligne dans la barre latérale ; la barre
      du bas au téléphone garde ses cinq cases (C02). */
   { path: '/devis-en-direct', label: 'Devis en direct', pasAuTelephone: true },
-  { path: '/gerard', label: 'Conversations' },
+  { path: '/perle', label: 'Conversations' },
 ];
 /** L'ordre des départements repliés, et leur titre court dans la barre. */
 export const RANGEMENT_DE_LA_BARRE: readonly { groupe: string; titre: string }[] = [
@@ -744,7 +746,7 @@ export const entreeAllumee = (entree: string, pathname: string): boolean => {
   if (pathname === entree) return true;
   const r = reunionDe(pathname);
   if (r?.hote === entree) return true;
-  return entree === '/gerard' && reunionDe('/conversations')?.onglets.some((o) => o.path === pathname) === true;
+  return entree === '/perle' && reunionDe('/conversations')?.onglets.some((o) => o.path === pathname) === true;
 };
 
 export type LaBarre = {

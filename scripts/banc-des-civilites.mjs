@@ -114,7 +114,7 @@ try {
   await cdp('Page.navigate', { url: `${origine}/` });
   await attend(2500);
   await evalue(`(() => { for (const [k, v] of Object.entries(${JSON.stringify(semence)})) localStorage.setItem(k, JSON.stringify(v)); return true; })()`);
-  await evalue(`location.hash = '#/gerard'; location.reload(); true`);
+  await evalue(`location.hash = '#/perle'; location.reload(); true`);
   const vu = await jusqua(`document.querySelectorAll('.trc-auj__rangee').length > 0`, 40000);
   dit('l Assistant Maison s ouvre', !!vu && !(await tombe()));
 

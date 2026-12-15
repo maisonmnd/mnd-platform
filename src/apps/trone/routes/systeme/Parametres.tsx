@@ -2230,7 +2230,7 @@ export default function Parametres() {
                     même clé (`mnd_auto_config.avisAuto`). Ici, l'état seul se lit. */}
                 <div style={{ gridColumn: '1 / -1', fontSize: 12, lineHeight: 1.5 }} className="mnd-muted">
                   Demande d’avis sans main : <b>{autoCfgRaw.avisAuto === true ? 'allumée' : 'éteinte'}</b>.
-                  {' '}Elle s’allume et s’éteint dans <Link to="/gerard?vue=rapporte">Assistant Maison › Ce que ça rapporte › Qui écrit seul</Link>.
+                  {' '}Elle s’allume et s’éteint dans <Link to="/perle?vue=rapporte">Assistant Maison › Ce que ça rapporte › Qui écrit seul</Link>.
                 </div>
               </div>
 

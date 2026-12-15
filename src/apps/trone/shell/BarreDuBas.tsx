@@ -14,10 +14,10 @@ import { entreeAllumee, type LaBarre } from '../routes/index';
    d'Aujourd'hui (l'entrée de tous), qui mène à Mon mois (`?pointer=1`). */
 
 const ICONES: Record<string, LucideIcon> = {
-  '/': Sun, '/customers': Users, '/demandes': Inbox, '/calendrier': CalendarDays, '/gerard': MessagesSquare,
+  '/': Sun, '/customers': Users, '/demandes': Inbox, '/calendrier': CalendarDays, '/perle': MessagesSquare,
 };
 /** Au téléphone, « Conversations » se dit « Messages » (la maquette). */
-const MOT_COURT: Record<string, string> = { '/gerard': 'Messages' };
+const MOT_COURT: Record<string, string> = { '/perle': 'Messages' };
 
 export default function BarreDuBas({ haut: tout, pastilles }: { haut: LaBarre['haut']; pastilles: Record<string, number> }) {
   const { pathname } = useLocation();

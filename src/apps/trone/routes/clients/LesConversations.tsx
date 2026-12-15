@@ -1129,7 +1129,7 @@ export default function LesConversations({ cerveau, moi }: PropsDUneVue) {
                 ? <button type="button" className="trc-ger__btn trc-ger__btn--cuivre" onClick={() => ouvreLaFiche(discussion, ficheConnueDe(discussion), navigate)}>En faire une cliente</button>
                 : b.fil ? <button type="button" className="trc-ger__btn" onClick={() => setRattacher(b)}>Rattacher à une fiche</button> : null}
           {b.soucisOuverts.length > 0 && <button type="button" className="trc-ger__btn" onClick={() => proposeDAvancer(b)}>Proposer d’avancer</button>}
-          {b.clientId && <Link className="trc-ger__btn" to="/gerard?vue=offres">Remise à son nom</Link>}
+          {b.clientId && <Link className="trc-ger__btn" to="/perle?vue=offres">Remise à son nom</Link>}
           {b.numero && (
             <a className="trc-ger__btn" href={lienWaMe(b.numero, texte) ?? '#'} target="_blank" rel="noreferrer" onClick={() => poignee.current?.prendsLaMain('whatsapp')}
               title="Continuer dans l’application WhatsApp. Ce qui s’y écrit n’entre pas dans le fil de la Maison.">Continuer dans WhatsApp</a>

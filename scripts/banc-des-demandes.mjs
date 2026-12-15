@@ -223,7 +223,7 @@ try {
   dit('« Clore » avec la raison « Essai » : la ligne porte sa clôture ; l’écran la dit close', close?.close?.raison === 'essai' && /Close · Essai/.test(await texte('.tdm-maintenant__titre')), close?.close);
 
   /* ④ « Sa demande » sous le fil des Conversations. */
-  await va('#/gerard?vue=conversations&c=cl-h', '.trc-am__corps');
+  await va('#/perle?vue=conversations&c=cl-h', '.trc-am__corps');
   await attendQue('.tdm-sa-demande', 8000);
   const saDemande = await texte('.tdm-sa-demande');
   dit('« Sa demande » sous le fil : son étape, et « Ouvrir »', /Sa demande/.test(saDemande) && /Rendez-vous confirmé/.test(saDemande) && /Ouvrir/.test(saDemande), saDemande);

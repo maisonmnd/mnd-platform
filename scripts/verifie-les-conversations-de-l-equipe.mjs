@@ -64,7 +64,7 @@ const PANNES = [
   ['la pastille de l equipe parle a zero', PUR, "(n > 0 ? `${n} message${n > 1 ? 's' : ''} de l’équipe à lire` : '')", '`${n} message${n > 1 ? \'s\' : \'\'} de l’équipe à lire`'],
   /* ── L alerte du telephone, et sa copie ── */
   ['l alerte du telephone ne dit plus l equipe', PARTAGE, "`${a.tiroir === 'equipe' ? 'Équipe' : 'Prestataire'} · ${prenomDe(a.nom)} vous écrit`", "'Un message WhatsApp réservé à la direction'"],
-  ['l alerte ouvre l ancien ecran', PARTAGE, '`/trone/#/gerard?vue=conversations&n=${a.numero}&ouvre=1`', '`/trone/#/conversations?n=${a.numero}`'],
+  ['l alerte ouvre l ancien ecran', PARTAGE, '`/trone/#/perle?vue=conversations&n=${a.numero}&ouvre=1`', '`/trone/#/conversations?n=${a.numero}`'],
   ['l alerte de plusieurs personnes tait l equipe', PARTAGE, "corps: `${deLEquipe > 0 ? `Dont ${deLEquipe} de l’équipe. ` : ''}Vous avez 24 h pour leur répondre librement.`,", "corps: 'Vous avez 24 h pour leur répondre librement.',"],
   ['la copie du webhook diverge', WEBHOOK, 'Dont ${deLEquipe} de l’équipe. ', "Dont ${deLEquipe} de l'équipe. "],
   ['le webhook ne lit plus le nom de l equipe', WEBHOOK, 'nomsDeLEquipe.get(e.numero) ?? teteDuNumero(e.numero)?.nom', 'teteDuNumero(e.numero)?.nom'],
@@ -75,7 +75,7 @@ const PANNES = [
   ['l ecran filtre ses fils a sa facon', ECRAN, 'filsVus(tous, { direction: estDirection, nDemande })', "tous.filter((f) => f.tiroir === 'clientes' || estDirection)"],
   ['le lien vers une boite de l equipe la cache', ECRAN, "    if (b && estReserve(b.tiroir)) { if (onglet !== 'equipe') { setFiltre('tout'); setOnglet('equipe'); } return; }\n", ''],
   ['la sonnette de l ecran ne dit plus d ou l on ecrit', ECRAN, 'toast(motDeLaSonnette({', 'toast(`${qui} vous écrit.`); void ({'],
-  ['la barre ne compte plus l equipe', SHELL, "{it.path === '/gerard' && nbRecusEquipe > 0 && (", "{it.path === '/gerard' && false && ("],
+  ['la barre ne compte plus l equipe', SHELL, "{it.path === '/perle' && nbRecusEquipe > 0 && (", "{it.path === '/perle' && false && ("],
   ['l onglet du navigateur oublie l equipe', SHELL, 'titreDeLOnglet(titreDuTrone, nbRecus + nbRecusEquipe)', 'titreDeLOnglet(titreDuTrone, nbRecus)'],
   ['le crochet de la barre prend les clientes pour l equipe', CROCHET, '.filter((f) => estReserve(f.tiroir) && !f.prive)', '.filter((f) => !f.prive)'],
 ];

@@ -174,7 +174,7 @@ async function previensDUneProposition(base: string, service: string, e: EntreeD
       body: JSON.stringify({
         mode: 'staff', title: 'Maison MND · une proposition',
         body: `${e.nom || 'Un numéro inconnu'} : ${e.motif}`.slice(0, 160),
-        url: '/trone/#/gerard?vue=conversations&filtre=propositions',
+        url: '/trone/#/perle?vue=conversations&filtre=propositions',
       }),
     });
   } catch (err) {

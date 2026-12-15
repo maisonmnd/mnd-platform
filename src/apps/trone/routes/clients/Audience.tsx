@@ -24,7 +24,7 @@ export default function Audience() {
         title="L’audience."
         sub="À qui la Maison peut écrire : segments posés à la main, audiences calculées, accords WhatsApp et notifications. « Écrire » ouvre Offres et remises de l’Assistant Maison."
       />
-      <OngletAudience abonnes={abonnes} onEcrire={() => navigate('/gerard?vue=offres')} />
+      <OngletAudience abonnes={abonnes} onEcrire={() => navigate('/perle?vue=offres')} />
     </div>
   );
 }

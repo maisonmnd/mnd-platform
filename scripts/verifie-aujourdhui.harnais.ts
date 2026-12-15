@@ -52,7 +52,7 @@ const boite = (o: Partial<BoiteDuJour> & { cle: string }): BoiteDuJour => ({
   dit('un message : « Répondre à son message », sa ligne, le geste Répondre', ['message', 'Répondre à son message', 'Vous avez une place samedi ?', 'Répondre'], [a.sorte, a.quoi, a.detail, a.geste.libelle]);
   dit('... une heure après son message', iso(Date.parse(il) + H), a.echeance);
   dit('... donc en retard de 1 h 20', ['1 h 20', 'En retard · 1 h 20'], [retardDit(a, MAINTENANT), quandDit(a, MAINTENANT)]);
-  vrai('... le geste ouvre sa conversation, lue (ouvre=1)', a.geste.vers === '/gerard?vue=conversations&n=22990000001&ouvre=1');
+  vrai('... le geste ouvre sa conversation, lue (ouvre=1)', a.geste.vers === '/perle?vue=conversations&n=22990000001&ouvre=1');
   dit('... la clé de l action est celle de sa boîte', ['message:c:c1', 'c:c1'], [a.cle, boiteDeLAction(a)]);
   const recent = boite({ cle: 'c:c2', clientId: 'c2', derniereDElle: bulle(iso(MAINTENANT - 20 * 60_000), 'elle') });
   dit('un message de 20 min : « Dans 40 min », pas en retard', ['Dans 40 min', false], (() => { const [x] = actionsDesMessages({ ...base, boites: [recent] }); return [quandDit(x, MAINTENANT), enRetard(x, MAINTENANT)]; })());
@@ -79,7 +79,7 @@ const boite = (o: Partial<BoiteDuJour> & { cle: string }): BoiteDuJour => ({
   dit('un message de l équipe reçu, pas lu : « Lire son message », « Équipe · » et son texte, le geste Lire',
     ['message', 'Awa Dossou', 'Lire son message', 'Équipe · Je serai là à 10 h demain', 'Lire'], [a?.sorte, a?.nom, a?.quoi, a?.detail, a?.geste.libelle]);
   dit('... une heure après son message, comme tout message écrit', iso(Date.parse(il) + H), a?.echeance);
-  dit('... le geste ouvre sa conversation (la puce Équipe des Conversations), lue', '/gerard?vue=conversations&n=22997000001&ouvre=1', a?.geste.vers);
+  dit('... le geste ouvre sa conversation (la puce Équipe des Conversations), lue', '/perle?vue=conversations&n=22997000001&ouvre=1', a?.geste.vers);
   dit('... sans fiche de cliente, la clé de sa boîte', [undefined, 'message:n:22997000001'], [a?.clientId, a?.cle]);
   const kofi = deLEquipe({ cle: 'n:22997000002', nom: 'Kofi Agbo', numero: '22997000002', tiroir: 'prestataires' });
   dit('un prestataire : « Prestataire · »', 'Prestataire · Je serai là à 10 h demain', actionsDesMessagesDeLEquipe({ boitesDeLEquipe: [kofi], recusDeLEquipe: recus })[0]?.detail);
@@ -88,7 +88,7 @@ const boite = (o: Partial<BoiteDuJour> & { cle: string }): BoiteDuJour => ({
   dit('une boîte de cliente passée là par erreur ne fait pas de ligne', 0, actionsDesMessagesDeLEquipe({ boitesDeLEquipe: [deLEquipe({ cle: 'n:22997000001', tiroir: 'clientes' })], recusDeLEquipe: recus }).length);
   dit('sans boîtes de l équipe (le personnel), rien', 0, actionsDesMessagesDeLEquipe({ recusDeLEquipe: recus }).length);
   dit('Aujourd hui l assemble avec les autres', true, actionsDuJour({ ...base, boitesDeLEquipe: [awa], recusDeLEquipe: recus }).some((x) => x.cle === 'message:n:22997000001'));
-  dit('... et qui ouvre Perle la voit', 1, selonLesAcces([a], { voitLesPrix: false, peut: (c) => c === '/gerard' }).length);
+  dit('... et qui ouvre Perle la voit', 1, selonLesAcces([a], { voitLesPrix: false, peut: (c) => c === '/perle' }).length);
   const crochet = readFileSync('src/apps/trone/prochaine-action/useActions.ts', 'utf8');
   dit('le crochet ne passe les boîtes de l équipe qu à la direction, et leurs reçus', true,
     crochet.includes('const boitesDeLEquipe = direction ? boitesDeLEquipeToutes : AUCUNE_BOITE;')
@@ -140,14 +140,14 @@ const rdv = (o: Partial<RdvDuJour> & { id: string }): RdvDuJour => ({ clientId: 
   dit('... un rendez-vous à encaisser reste, mais tend « Voir le rendez-vous » sans les prix', ['Voir le rendez-vous', '/calendrier?rdv=r2'],
     (() => { const [x] = selonLesAcces([aEnc], { voitLesPrix: false, peut }); return [x.geste.libelle, x.geste.vers]; })());
   dit('une ligne dont l écran est fermé ne paraît pas', 0, selonLesAcces([p], { voitLesPrix: true, peut: (c) => c !== '/point' }).length);
-  dit('le chemin d une adresse', ['/point', '/', '/gerard'], [cheminDe('/point?id=c2'), cheminDe('/'), cheminDe('/gerard?vue=avis')]);
+  dit('le chemin d une adresse', ['/point', '/', '/perle'], [cheminDe('/point?id=c2'), cheminDe('/'), cheminDe('/perle?vue=avis')]);
 }
 
 /* ── ⑤ LISTE D'ATTENTE, AVIS, BILANS, DEVIS ───────────────────────────── */
 {
   const [att] = actionsDeLAttente({ attentes: [{ jour: '2026-12-05', file: [{ prenom: 'Sènami', creeLe: '2026-11-30T10:00:00Z' }] }] });
   dit('la liste d attente : une ligne par jour, avant son ouverture', ['Sènami', 'Lui trouver une place', '/calendrier?jour=2026-12-05', '2026-12-05T07:00:00.000Z'], [att.nom, att.quoi, att.geste.vers, att.echeance]);
-  dit('avis et bilans : deux lignes, sans délai', [['Relire les réponses aux avis', '/gerard?vue=avis'], ['Remettre les bilans', '/customers?focus=bilans']],
+  dit('avis et bilans : deux lignes, sans délai', [['Relire les réponses aux avis', '/perle?vue=avis'], ['Remettre les bilans', '/customers?focus=bilans']],
     actionsDEnsuite({ avisARelire: 2, bilansARemettre: 1 }).map((a) => [a.quoi, a.geste.vers]));
   const devis = [
     { id: 'd1', branchId: 'b1', kind: 'devis', status: 'envoyée', clientId: 'c2', date: '2026-11-26', remisLe: '2026-11-26T09:00:00.000Z' },
@@ -300,7 +300,7 @@ const rdv = (o: Partial<RdvDuJour> & { id: string }): RdvDuJour => ({ clientId: 
   const maitre = laBarre('maitre', {});
   dit('un maître ordinaire : Aujourd hui, Rendez-vous et le Devis en direct (il y compose, D3), rien d autre ouvert par défaut en haut', ['/', '/calendrier', '/devis-en-direct'], maitre.haut.map((e) => e.path));
   dit('Rendez-vous s allume sur le calendrier et sur la liste ; Conversations sur ses deux portes', [true, true, true, true, false],
-    [entreeAllumee('/calendrier', '/calendrier'), entreeAllumee('/calendrier', '/carnet'), entreeAllumee('/gerard', '/gerard'), entreeAllumee('/gerard', '/discussions'), entreeAllumee('/', '/customers')]);
+    [entreeAllumee('/calendrier', '/calendrier'), entreeAllumee('/calendrier', '/carnet'), entreeAllumee('/perle', '/perle'), entreeAllumee('/perle', '/discussions'), entreeAllumee('/', '/customers')]);
   const shell = readFileSync('src/apps/trone/shell/Shell.tsx', 'utf8');
   const sansCom = shell.replace(/\/\*[\s\S]*?\*\//g, '').replace(/\{\s*\}/g, '');
   const tete = sansCom.slice(sansCom.indexOf('<header className="tr-top">'), sansCom.indexOf('</header>'));

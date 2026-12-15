@@ -147,7 +147,7 @@ try {
   await cdp('Page.navigate', { url: `${origine}/` });
   await attend(2500);
   await evalue(`(() => { for (const [k, v] of Object.entries(${JSON.stringify(semence)})) localStorage.setItem(k, JSON.stringify(v)); return true; })()`);
-  await evalue(`location.hash = '#/gerard?vue=conversations'; location.reload(); true`);
+  await evalue(`location.hash = '#/perle?vue=conversations'; location.reload(); true`);
   await jusqua(`!!document.querySelector('.trc-bx__plus')`, 40000);
   await ouvreLesOutils();
   await attend(300);

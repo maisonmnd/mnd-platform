@@ -51,7 +51,7 @@ export type Recu = {
   nombre: number;
   /** Perle ou l'automate lui a répondu depuis : elle n'attend peut-être plus, mais personne ne l'a lue. */
   perleARepondu: boolean;
-  /** Ce qui suit `#/gerard?vue=conversations&` pour l'ouvrir (`n=`, `c=` ou `d=`). */
+  /** Ce qui suit `#/perle?vue=conversations&` pour l'ouvrir (`n=`, `c=` ou `d=`). */
   adresse: string;
 };
 

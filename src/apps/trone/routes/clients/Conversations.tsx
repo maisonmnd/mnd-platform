@@ -170,7 +170,7 @@ export async function attache(clientId: string, numero: string, clients: readonl
 }
 
 /* ══ LA ROUTE RESTE, L'ÉCRAN A DÉMÉNAGÉ · 27 octobre 2026, lot 3 ═══════════
-   Les conversations vivent dans l'Assistant Maison (`/gerard?vue=
+   Les conversations vivent dans l'Assistant Maison (`/perle?vue=
    conversations`, `LesConversations.tsx`) : une boîte par personne,
    WhatsApp, chat du site, demandes, appels et soucis réunis. Dix-neuf
    appelants (les fonctions serveur, la pastille de la salle, le Marketing,
@@ -183,7 +183,7 @@ export default function Conversations() {
   if (params.get('ancien') === '1') return <ConversationsDAvant />;
   const suivants = new URLSearchParams(params);
   suivants.set('vue', 'conversations');
-  return <Navigate replace to={`/gerard?${suivants.toString()}`} />;
+  return <Navigate replace to={`/perle?${suivants.toString()}`} />;
 }
 
 export function ConversationsDAvant() {

@@ -72,7 +72,7 @@ const menuDeplieStore = createStore<Record<string, boolean>>('mnd_trone_menu_dep
    La clé est le nom du groupe (« Le quotidien », « Pilotage »…) ; la valeur,
    les chemins dans l'ordre voulu. */
 const navOrdreStore = createStore<Record<string, string[]>>('mnd_trone_nav_ordre', {});
-/** Les vues de Perle (`/gerard?vue=`) qui prennent toute la page (18 novembre 2026). */
+/** Les vues de Perle (`/perle?vue=`) qui prennent toute la page (18 novembre 2026). */
 const VUES_PLEINE_PAGE: ReadonlySet<string> = new Set(['conversations', 'avis', 'offres']);
 
 /** L'ORDRE DE LA MAIN, PUIS CELUI DU CODE. Ce qui a été rangé passe d'abord,
@@ -726,7 +726,7 @@ export default function Shell() {
      la barre du Trône se replie d'elle-même. La rouvrir ici ne vaut que
      pour la visite : le choix retenu du poste (`mnd_barre_repliee`) ne
      bouge pas. Au téléphone, rien ne change (la barre y est un tiroir). */
-  const pleinePage = emplacement.pathname === '/gerard' && VUES_PLEINE_PAGE.has(new URLSearchParams(emplacement.search).get('vue') ?? '');
+  const pleinePage = emplacement.pathname === '/perle' && VUES_PLEINE_PAGE.has(new URLSearchParams(emplacement.search).get('vue') ?? '');
   const [deplieeIci, setDeplieeIci] = useState(false);
   const repliee = pleinePage ? !deplieeIci : barreRepliee;
   const basculeIci = () => { if (pleinePage) setDeplieeIci((v) => !v); else basculeLaBarre(); };
@@ -778,15 +778,15 @@ export default function Shell() {
       {/* 26 octobre 2026 : sans icône, comme la maquette des avis. */}
       <span>{it.label}</span>
       {/* 6 novembre 2026 : les conversations reçues, que personne n'a encore ouvertes. */}
-      {it.path === '/gerard' && nbRecus > 0 && (
+      {it.path === '/perle' && nbRecus > 0 && (
         <span className="tr-nav__pastille" title={`${nbRecus} conversation${nbRecus > 1 ? 's' : ''} reçue${nbRecus > 1 ? 's' : ''}`}>{nbRecus}</span>
       )}
       {/* 9 décembre 2026 : les messages de l'équipe, à part, dans leur propre pastille. */}
-      {it.path === '/gerard' && nbRecusEquipe > 0 && (
+      {it.path === '/perle' && nbRecusEquipe > 0 && (
         <span className="tr-nav__pastille tr-nav__pastille--equipe" title={motDeLaPastilleDeLEquipe(nbRecusEquipe)}>{nbRecusEquipe}</span>
       )}
       {/* 26 octobre 2026 : les réponses aux avis prêtes à relire ; sur l'Assistant Maison depuis le lot 3 (27 octobre). */}
-      {it.path === '/gerard' && aRelire > 0 && (
+      {it.path === '/perle' && aRelire > 0 && (
         <span className="tr-nav__pastille" title={`${aRelire} réponse(s) à relire`}>{aRelire}</span>
       )}
       {it.path === '/fil' && demandesQuiAttendent > 0 && (
@@ -957,7 +957,7 @@ export default function Shell() {
           {barre.haut.length > 0 && (
             <div className="tr-nav__haut">
               {barre.haut.map((e) => {
-                const n = e.path === '/' ? nAujourdhui : e.path === '/demandes' ? nDemandes : e.path === '/gerard' ? nbRecus + nbRecusEquipe + aRelire : 0;
+                const n = e.path === '/' ? nAujourdhui : e.path === '/demandes' ? nDemandes : e.path === '/perle' ? nbRecus + nbRecusEquipe + aRelire : 0;
                 return (
                   <NavLink
                     key={e.path}
@@ -1154,7 +1154,7 @@ export default function Shell() {
           le 1er décembre 2026 (« La prochaine action », C02) : les cinq entrées
           du haut, avec leurs pastilles. Elle remplace la barre des gestes des
           maîtres ; « Pointer » vit en tête d'Aujourd'hui. */}
-      <BarreDuBas haut={barre.haut} pastilles={{ '/': nAujourdhui, '/demandes': nDemandes, '/gerard': nbRecus + nbRecusEquipe + aRelire }} />
+      <BarreDuBas haut={barre.haut} pastilles={{ '/': nAujourdhui, '/demandes': nDemandes, '/perle': nbRecus + nbRecusEquipe + aRelire }} />
     </div>
   );
 }

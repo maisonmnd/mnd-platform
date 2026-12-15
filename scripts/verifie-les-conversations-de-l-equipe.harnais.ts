@@ -104,12 +104,12 @@ const AWA = { numero: '22901000002', tiroir: 'equipe', nom: 'Awa Dossou' };
 const KOFI = { numero: '22901000003', tiroir: 'prestataires', nom: 'Kofi Mensah' };
 const CLIENTE = { numero: '22901000001', tiroir: 'clientes', nom: 'Audrey Ebhenga' };
 dit('une personne de l equipe : « Equipe · Awa vous écrit », le corps dit la reserve, le clic ouvre les Conversations de Perle sur son fil, ouverte de la main',
-  ['Équipe · Awa vous écrit', true, '/trone/#/gerard?vue=conversations&n=22901000002&ouvre=1'],
+  ['Équipe · Awa vous écrit', true, '/trone/#/perle?vue=conversations&n=22901000002&ouvre=1'],
   (({ titre, corps, url }) => [titre, corps.includes('réservé à la direction'), url])(alerteDuTelephone([AWA], true)!));
 dit('un prestataire : « Prestataire · Kofi vous écrit »', 'Prestataire · Kofi vous écrit', alerteDuTelephone([KOFI], true)?.titre);
 dit('jamais le nom de famille ni le texte', false, JSON.stringify(alerteDuTelephone([AWA], true)).includes('Dossou'));
 dit('le personnel n en est pas prevenu', null, alerteDuTelephone([AWA], false));
-dit('une cliente ouvre aussi les Conversations de Perle', '/trone/#/gerard?vue=conversations&n=22901000001&ouvre=1', alerteDuTelephone([CLIENTE], true)?.url);
+dit('une cliente ouvre aussi les Conversations de Perle', '/trone/#/perle?vue=conversations&n=22901000001&ouvre=1', alerteDuTelephone([CLIENTE], true)?.url);
 dit('plusieurs personnes : « Dont 1 de l’équipe » pour la direction ; deux clientes, rien de tel', [true, false], [
   (alerteDuTelephone([CLIENTE, AWA], true)?.corps ?? '').startsWith('Dont 1 de l’équipe. '), (alerteDuTelephone([CLIENTE, { ...CLIENTE, numero: '22901000009' }], true)?.corps ?? '').includes('Dont'),
 ]);
@@ -153,7 +153,7 @@ dit('un lien vers une boite de l equipe l ouvre dans sa puce ; la ligne porte so
 ]);
 dit('la barre compte l equipe a part, dans sa propre pastille, et l onglet du navigateur additionne', [true, true, true, true], [
   SHELL.includes('useRecusDeLEquipe()'),
-  SHELL.includes("{it.path === '/gerard' && nbRecusEquipe > 0 && ("),
+  SHELL.includes("{it.path === '/perle' && nbRecusEquipe > 0 && ("),
   SHELL.includes('titreDeLOnglet(titreDuTrone, nbRecus + nbRecusEquipe)'),
   SHELL_CSS.includes('.tr-nav__pastille--equipe'),
 ]);

@@ -31,7 +31,7 @@ import './avis-google-rubrique.css';
 
    27 OCTOBRE 2026, LOT 3 (`docs/spec-assistant-maison.md` §5.3, maquette
    `public/maquette-assistant-maison.html`, vue 3) : les avis deviennent la
-   vue « Les avis » de l'Assistant Maison (`/gerard?vue=avis`, écran
+   vue « Les avis » de l'Assistant Maison (`/perle?vue=avis`, écran
    `LesAvis.tsx`). Ce fichier garde ce qui ne change pas de règle :
 
      - `useLesAvisGoogle` : les données de la rubrique (Make, le relevé de
@@ -249,5 +249,5 @@ export function PiedDesAvisGoogle({ donnees }: { donnees: DonneesDesAvis }) {
 export default function AvisGoogle() {
   const [params] = useSearchParams();
   const avis = params.get('avis');
-  return <Navigate replace to={`/gerard?vue=avis${avis ? `&avis=${encodeURIComponent(avis)}` : ''}`} />;
+  return <Navigate replace to={`/perle?vue=avis${avis ? `&avis=${encodeURIComponent(avis)}` : ''}`} />;
 }

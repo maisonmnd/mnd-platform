@@ -34,7 +34,7 @@ import './les-dix-du-lundi.css';
 
 /* ══ LES DIX DU LUNDI, LA VUE — 26 novembre 2026 ══════════════════════════
    L'audit du Trône, point B2 (« Faire revenir celles qui ont glissé »),
-   validé par Yéman. Une vue de Perle (`/gerard?vue=lundi`) : chaque lundi,
+   validé par Yéman. Une vue de Perle (`/perle?vue=lundi`) : chaque lundi,
    dix clientes qui ont glissé, leur message prêt et le bon soin ; le
    résultat en francs. Les règles : `shared/les-dix-du-lundi-pur.ts`.
 
