@@ -88,9 +88,9 @@ import { DepenseEnUnePhrase } from '../finances/DepenseEnUnePhrase';
 import LaJournee, { LesRestesDus } from './caisse/LaJournee';
 import { carteDe, laFenetreEncore, lisLAdresse, retourDe, retourDit, type CarteNeuveDite, type DecisionDeLAdresse } from './caisse/adresse-de-la-caisse-pur';
 import {
-  deviseOfferte, echeanceDite, estUnGenreDeV5, ligneDuChoixDuGenre, ligneDuTicketDuGenre, montantDansLesBornes, montantModifiable, montantProposeDeLEcheance,
-  montantProposeDeLaCagnotte, moyenRefuseParLeGenre, partielOffert, partsOffertes, phraseEncaissee, plafondDeLEcheance, PLAFOND_DE_LA_RPC_XOF, pourboireOffert, raisonDeLaTuileAbsente,
-  relectureDuGenre, sousLaLigneDuGenre, sousTitreDuGenre, tuilesDuGenre, verrouDitDuGenre, type GenreDeLaVente,
+  chiffresSeuls, deviseOfferte, echeanceDite, essaiQuiDiffere, estUnGenreDeV5, foyerRefuse, gesteApresLeRefus, ligneDuChoixDuGenre, ligneDuTicketDuGenre, lisLeMontantTape, montantModifiable, montantProposeDeLEcheance,
+  montantProposeDeLaCagnotte, moyenRefuseParLeGenre, partielOffert, partsOffertes, phraseEncaissee, pieceAMontrer, plafondDeLEcheance, PLAFOND_DE_LA_RPC_XOF, pourboireOffert, raisonDeLaTuileAbsente,
+  recuDeLEcheance, recuOffert, REESSAYER_DIT, relectureDuGenre, resteDuPaquetXof, sousLaLigneDuGenre, sousTitreDuGenre, tuilesDuGenre, verrouDitDuGenre, versementsArrivesSurLaFormule, type GenreDeLaVente,
 } from './caisse/ce-qu-elle-prend-pur';
 import { useCartesCadeaux, cartesCadeauxStore, nouvelIdDeCarte, type CarteCadeau } from '../../../../shared/cartes-cadeaux';
 import { idDuCredit } from '../../../../shared/cartes-cadeaux-pur';
@@ -105,7 +105,7 @@ import { pieceDuRendezVous } from './journee-de-caisse-pur';
 import { invoiceResteXof } from '../../../../shared/finance-pur';
 import { invoiceSoldee } from '../../../../shared/finance';
 import { ceQueVoitLaGarde, ditLaVente, ditLeDoubleReglement, jugeLaVente, laVenteEstFermee, lesVersementsVus, LIBRE, type VerdictDeLaVente } from '../../../../shared/deja-reglee-pur';
-import { relisLaPieceSeule, relisLaVente } from '../../../../shared/deja-reglee';
+import { relisLaPieceSeule, relisLaVente, relisLeContrat } from '../../../../shared/deja-reglee';
 /* LES MOYENS DU SERVEUR DANS LA VENTE (les Portes du paiement, V2, 9 décembre 2026). */
 import {
   ditLArgentInattendu, ditLeLienRegler, ditLeVerrou, jugeLArgentArrive, libelleDuBoutonMtn, numeroDuLienRegler, peutDemanderAuServeur, pieceARegler, pieceJumelleAuServeur,
@@ -298,15 +298,23 @@ export default function Caisse() {
   const [genreV5, setGenreV5] = useState<
     | { genre: 'echeance'; subId: string }
     | { genre: 'carte'; carteId: string | null; neuve: CarteNeuveDite | null }
-    | { genre: 'verser-avoir'; cagnotteId?: string }
+    | { genre: 'verser-avoir'; cagnotteId?: string; foyerId?: string }
     | null
   >(null);
   const [montantV5Str, setMontantV5Str] = useState('');
   const [idDuGeste, setIdDuGeste] = useState('');
-  /* LA GARDE L15 SUR LA PIÈCE DE LA FORMULE : ses versements connus à l'ouverture. */
-  const [veilleDeLaFormule, setVeilleDeLaFormule] = useState<{ pieceId: string; connus: ReadonlySet<string> } | null>(null);
+  /* LA GARDE L15 SUR LA FORMULE (contre-relecture du 15 décembre 2026,
+     constat 6) : les versements connus à l'ouverture, du CONTRAT et de sa
+     pièce ; `pieceId` nul quand le contrat n'en a pas encore (le serveur la
+     crée au premier versement : relue par le contrat, qui la nomme). */
+  const [veilleDeLaFormule, setVeilleDeLaFormule] = useState<{ pieceId: string | null; pieceConnue: boolean; connus: ReadonlySet<string> } | null>(null);
   /* Un refus de l'écrivain, ou un versement arrivé pendant la vente : rien n'est écrit, on le dit. */
   const [avisV5, setAvisV5] = useState<string | null>(null);
+  /* LE REFUS VIENT DU SERVEUR (constat 2) : « Réessayer » garde l'identifiant,
+     la RPC étant idempotente ; rouvrir tirerait un `pay-…` neuf. Le premier
+     essai (son montant, son moyen) est tenu : le second porte les mêmes. */
+  const [refusDuServeur, setRefusDuServeur] = useState(false);
+  const [premierEssaiV5, setPremierEssaiV5] = useState<{ montantXof: number; moyen: string } | null>(null);
   const [cartes] = useCartesCadeaux();
   const [cagnottes] = useCagnottes();
   /* ── LE RITUEL CHOISI ENTRE AU TICKET — 31 août 2026 ─────────────
@@ -1056,10 +1064,13 @@ export default function Caisse() {
     const plan = plans.find((p) => p.id === sub.planId);
     const releve = releveDuContrat(sub, plan, allAppts, { subs, plans, invoices });
     const prix = prixVenduXof(sub, plan, sub.cycle ?? 'mensuel');
+    const mode = releve?.mode ?? 'cycle';
     return {
-      sub, releve, proposeXof: montantProposeDeLEcheance(releve?.argent, prix), echeance: echeanceDite(releve?.argent),
-      mode: releve?.mode ?? 'cycle', nom: releve?.nom ?? plan?.name ?? 'Formule', reference: releve?.reference ?? '',
+      sub, releve, proposeXof: montantProposeDeLEcheance(releve?.argent, prix, mode), echeance: echeanceDite(releve?.argent),
+      mode, nom: releve?.nom ?? plan?.name ?? 'Formule', reference: releve?.reference ?? '',
       regleXof: releve?.argent.regleXof ?? 0, resteXof: releve?.argent.resteXof ?? 0,
+      /* Ce que le paquet doit encore (constat 4) ; sans relevé, inconnu. */
+      resteDuPaquetXof: releve ? resteDuPaquetXof(releve.argent) : undefined,
     };
   }, [genreV5, subs, plans, allAppts, invoices]);
   /** La carte du registre (une carte « à régler »), ou rien pour une carte neuve. */
@@ -1068,8 +1079,10 @@ export default function Caisse() {
   const carteNeuveV5: CarteNeuveDite | null = genreV5?.genre === 'carte' ? genreV5.neuve : null;
   const cagnotteV5 = genreV5?.genre === 'verser-avoir' && genreV5.cagnotteId ? cagnottes.find((c) => c.id === genreV5.cagnotteId) : undefined;
   /* LE PLAFOND DE L'ÉCHÉANCE (plan V5, risque 1) : le montant proposé, sauf la direction. */
-  const plafondV5 = formuleV5 ? plafondDeLEcheance({ proposeXof: formuleV5.proposeXof, estDirection, mode: formuleV5.mode }) : null;
-  const montantV5 = genreV5 ? montantDansLesBornes(montantV5Str, plafondV5?.maxXof ?? PLAFOND_DE_LA_RPC_XOF) : 0;
+  const plafondV5 = formuleV5 ? plafondDeLEcheance({ proposeXof: formuleV5.proposeXof, estDirection, mode: formuleV5.mode, resteXof: formuleV5.resteDuPaquetXof }) : null;
+  /* Le montant tapé, lu (constat 7) : des chiffres seulement ; au-dessus du plafond, ramené et dit. */
+  const montantV5Lu = lisLeMontantTape(montantV5Str, plafondV5?.maxXof ?? PLAFOND_DE_LA_RPC_XOF);
+  const montantV5 = genreV5 ? montantV5Lu.xof : 0;
   const montantV5Libre = !!genreV5 && montantModifiable(genre, { carteAvecMontant: !!carteV5?.montantXof });
   /* Le reste d'une facture (V4) : ce que sa pièce doit, et rien d'autre.
      Un genre de V5 : ce qu'on tape, dans les bornes du genre. */
@@ -1419,6 +1432,8 @@ export default function Caisse() {
     setIdDuGeste('');
     setVeilleDeLaFormule(null);
     setAvisV5(null);
+    setRefusDuServeur(false);
+    setPremierEssaiV5(null);
   };
   /** Une ligne de la journée ou des restes dus ouvre SA vente, déjà remplie. */
   const ouvreLeRendezVous = (rdvId: string, cliente: string) => {
@@ -1449,12 +1464,16 @@ export default function Caisse() {
     const sub = subs.find((s) => s.id === subId);
     const plan = sub ? plans.find((p) => p.id === sub.planId) : undefined;
     const releve = sub ? releveDuContrat(sub, plan, allAppts, { subs, plans, invoices }) : undefined;
-    const propose = sub ? montantProposeDeLEcheance(releve?.argent, prixVenduXof(sub, plan, sub.cycle ?? 'mensuel')) : 0;
+    const propose = sub ? montantProposeDeLEcheance(releve?.argent, prixVenduXof(sub, plan, sub.cycle ?? 'mensuel'), releve?.mode ?? 'cycle') : 0;
     setGenreV5({ genre: 'echeance', subId });
     setMontantV5Str(propose > 0 ? String(propose) : '');
     setIdDuGeste(`pay-${uid()}`);
+    /* La garde L15 (constat 6) : les versements connus du CONTRAT et de sa pièce. */
     const piece = sub?.invoiceId ? invoices.find((i) => i.id === sub.invoiceId) : undefined;
-    setVeilleDeLaFormule(piece ? { pieceId: piece.id, connus: new Set(invoiceReglements(piece).map((v) => v.id)) } : null);
+    setVeilleDeLaFormule(sub ? {
+      pieceId: sub.invoiceId ?? null, pieceConnue: !!piece,
+      connus: new Set([...(sub.payments ?? []).map((v) => v.id), ...(piece ? invoiceReglements(piece).map((v) => v.id) : [])]),
+    } : null);
     setVue('vente');
   };
   /** UNE CARTE CADEAU (V5) : une carte « à régler » du registre, ou une carte
@@ -1475,13 +1494,14 @@ export default function Caisse() {
   /** UN AVOIR À VERSER (V5) : sur le compte de la cliente (le compte famille,
       si elle en a un), ou sur la Cagnotte du Foyer (le montant proposé :
       la règle de Comptes). L'identifiant du dépôt est réservé ICI. */
-  const ouvreLAvoir = (cliente: string, cagnotteId?: string) => {
+  const ouvreLAvoir = (cliente: string, cagnotteId?: string, foyerId?: string) => {
     quitteLaVente();
     changeDeCliente(cliente);
     setChangeCliente(false);
     const cagnotte = cagnotteId ? cagnottes.find((c) => c.id === cagnotteId) : undefined;
     const propose = cagnotte ? montantProposeDeLaCagnotte(cagnotte, etatDeLaCagnotte(cagnotte, creditMovementsStore.get()).resteXof) : 0;
-    setGenreV5({ genre: 'verser-avoir', ...(cagnotteId ? { cagnotteId } : {}) });
+    /* Le foyer visé par Comptes voyage avec la vente (constat 9). */
+    setGenreV5({ genre: 'verser-avoir', ...(cagnotteId ? { cagnotteId } : {}), ...(foyerId ? { foyerId } : {}) });
     setMontantV5Str(propose > 0 ? String(propose) : '');
     setIdDuGeste(`cm-${uid()}`);
     setVeilleDeLaFormule(null);
@@ -1539,6 +1559,8 @@ export default function Caisse() {
   const carteDemandee = adresse.get('carte');
   const avoirDemande = adresse.get('avoir');
   const cagnotteDemandee = adresse.get('cagnotte');
+  /* Le foyer visé par Comptes (contre-relecture du 15 décembre 2026, constat 9). */
+  const foyerDemande = adresse.get('foyer');
   /* Le retour est déjà tenu ici : l'adresse s'efface sans lui, pour qu'un
      « Revenir à la caisse » choisi ne le voie pas renaître. */
   const oublieLAdresse = () => setAdresse(new URLSearchParams(), { replace: true });
@@ -1546,7 +1568,7 @@ export default function Caisse() {
     /* Sans adresse : rien à faire (un refus déjà dit reste à l'écran jusqu'à
        ce qu'on le ferme). */
     if (!rdvDemande && !clienteDemandee && !pieceDemandee && !formuleDemandee && !carteDemandee && !avoirDemande) return;
-    const d = lisLAdresse({ rdv: rdvDemande, client: clienteDemandee, facture: pieceDemandee, moyen: moyenDemande, formule: formuleDemandee, carte: carteDemandee, avoir: avoirDemande, cagnotte: cagnotteDemandee }, {
+    const d = lisLAdresse({ rdv: rdvDemande, client: clienteDemandee, facture: pieceDemandee, moyen: moyenDemande, formule: formuleDemandee, carte: carteDemandee, avoir: avoirDemande, cagnotte: cagnotteDemandee, foyer: foyerDemande }, {
       brancheId: branch.id,
       nomDeLaMaison: (b) => branches.find((x) => x.id === b)?.name,
       rdv: (id) => allAppts.find((a) => a.id === id),
@@ -1583,9 +1605,9 @@ export default function Caisse() {
     /* Une échéance, une carte, un avoir à verser (V5) : la vente verrouillée sur une ligne, l'écrivain d'aujourd'hui. */
     else if (d.geste === 'echeance') ouvreLEcheance(d.subId, d.clientId);
     else if (d.geste === 'carte') ouvreLaCarte(d.carteId, d.clientId, d.carteId ? null : carteDe(lieu.state));
-    else if (d.geste === 'verser-avoir') ouvreLAvoir(d.clientId, d.cagnotteId);
+    else if (d.geste === 'verser-avoir') ouvreLAvoir(d.clientId, d.cagnotteId, d.foyerId);
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [rdvDemande, clienteDemandee, pieceDemandee, moyenDemande, formuleDemandee, carteDemandee, avoirDemande, cagnotteDemandee, allAppts, clients, invoices, subs, cartes, cagnottes, branch.id]);
+  }, [rdvDemande, clienteDemandee, pieceDemandee, moyenDemande, formuleDemandee, carteDemandee, avoirDemande, cagnotteDemandee, foyerDemande, allAppts, clients, invoices, subs, cartes, cagnottes, branch.id]);
   /** UNE LIGNE DE LA JOURNÉE OU DES RESTES passe par la même règle que
       l'adresse : la vente du rituel, ou la fenêtre de sa pièce. */
   const encaisseLeRdv = (rdvId: string) => setAdresse(new URLSearchParams({ rdv: rdvId }), { replace: true });
@@ -1603,7 +1625,7 @@ export default function Caisse() {
     /* Un genre de V5 : la même adresse, relue (une carte neuve garde ses mots dans l'état de la navigation). */
     else if (g?.genre === 'echeance') setAdresse(new URLSearchParams({ formule: g.subId }), { replace: true });
     else if (g?.genre === 'carte') setAdresse(new URLSearchParams({ carte: g.carteId ?? 'neuve', ...(cliente ? { client: cliente } : {}) }), { replace: true, state: g.neuve ? { retour, carte: g.neuve } : { retour } });
-    else if (g?.genre === 'verser-avoir') setAdresse(new URLSearchParams({ avoir: cliente, ...(g.cagnotteId ? { cagnotte: g.cagnotteId } : {}) }), { replace: true });
+    else if (g?.genre === 'verser-avoir') setAdresse(new URLSearchParams({ avoir: cliente, ...(g.cagnotteId ? { cagnotte: g.cagnotteId } : {}), ...(g.foyerId ? { foyer: g.foyerId } : {}) }), { replace: true });
   };
   /** Revenir à l'écran de départ, une fois : le retour se consomme. */
   const rentre = () => {
@@ -1612,6 +1634,10 @@ export default function Caisse() {
     if (r) navigate(r);
   };
   const posAccount: CreditHolder | null = posClient ? holderOf(posClient, families) : null;
+  /* Le compte crédité par un avoir (constat 9) : le compte famille, nommé, tel
+     que `holderOf` le lit ; un foyer absent du poste : son compte à elle. */
+  const compteCrediteV5 = genreV5?.genre === 'verser-avoir' && posAccount?.type === 'family'
+    ? (families.find((f) => f.id === posAccount.id)?.name || 'famille') : undefined;
   const posAvoirBal = posAccount ? creditBalanceOf(credits, posAccount) : 0;
   /* LES PARTS DÉJÀ REÇUES (plusieurs moyens sur un ticket) : le moyen choisi
      ne règle plus que le reste. */
@@ -1670,7 +1696,11 @@ export default function Caisse() {
      terminal, venus de son habitude ou d'une capture ; la raison se dit, rien
      ne s'encaisse. La ligne du choix, elle, ne les offre pas. */
   const moyenRefuseV5: string | undefined = genreV5
-    ? (moyenRefuseParLeGenre(genre, optionDuPay) ?? (!deviseOfferte(genre) && fxOnEff ? 'La devise étrangère ne se porte ni sur une échéance de formule ni sur une carte cadeau : réglez en francs.' : undefined))
+    ? (moyenRefuseParLeGenre(genre, optionDuPay) ?? (!deviseOfferte(genre) && fxOnEff ? 'La devise étrangère ne se porte ni sur une échéance de formule ni sur une carte cadeau : réglez en francs.' : undefined)
+      /* Le second essai après un refus du serveur : le même montant, le même moyen (constat 2). */
+      ?? essaiQuiDiffere(premierEssaiV5, { montantXof: montantV5, moyen: pay })
+      /* L'avoir versé depuis un foyer : sur CE compte famille (constat 9). */
+      ?? (genreV5.genre === 'verser-avoir' ? foyerRefuse(genreV5.foyerId, posAccount) : undefined))
     : undefined;
   const pieceDuPaiement = useMemo(() => pieceDesParts(ticketId, parts), [ticketId, parts]);
   const refsKkiapayDuPaiement = useMemo(() => refsKkiapayDesParts(parts), [parts]);
@@ -1987,6 +2017,8 @@ export default function Caisse() {
     setIdDuGeste('');
     setVeilleDeLaFormule(null);
     setAvisV5(null);
+    setRefusDuServeur(false);
+    setPremierEssaiV5(null);
     setAvisDeLaReprise(null);
     setAvisDeLaPieceNee(null);
     /* LE CODE TAPÉ NE PASSE PAS À LA VENTE SUIVANTE (relecture du 3 décembre
@@ -2298,7 +2330,7 @@ export default function Caisse() {
        l'ouverture (`idDuGeste`) ; aucune pièce ne naît ici. « Elle l'a déjà
        envoyé » et les moyens du serveur sont refusés plus haut. */
     if (genreV5) {
-      if (!pay || famPay === 'momo' || !idDuGeste) return;
+      if (!pay || famPay === 'momo' || famPay === 'kkiapay' || !idDuGeste) return; /* MTN noté et KkiaPay se notent sur une pièce (constat 1) : jamais ici. */
       const clientV5 = branchClients.find((c) => c.id === clientId);
       const traceV5 = famPay ? traceAEcrire(famPay, traceCaisse) : undefined;
       const caisseV5 = activeCashbox || caisseParDefaut(cashboxes, branch.id, currency)?.name || 'Caisse principale';
@@ -2310,23 +2342,32 @@ export default function Caisse() {
       /* ── L'ÉCHÉANCE : la RPC écrit le contrat et sa pièce. ── */
       if (genreV5.genre === 'echeance') {
         if (!formuleV5) { setAvisV5('Ce contrat n’est plus sur ce poste : rien n’a été écrit.'); return; }
-        /* LA GARDE L15 SUR LA PIÈCE DE LA FORMULE : relue au serveur ; un
-           versement arrivé pendant la vente ferme le bouton. Sans pièce encore
-           (le premier règlement la crée), aucune relecture n'existe : on le dit. */
+        /* LA GARDE L15 SUR LA FORMULE (contre-relecture du 15 décembre 2026,
+           constat 6) : le CONTRAT se relit au serveur (ses versements, la pièce
+           qu'il nomme), puis sa pièce si elle était connue à l'ouverture et n'a
+           pas changé. Un versement posé ailleurs, sur le contrat ou sur une
+           pièce neuve que le serveur vient de créer, ferme le bouton ; le
+           versement de cette vente (`idDuGeste`, un second essai) ne compte pas. */
         if (veilleDeLaFormule) {
-          const relue = await relisLaPieceSeule<Invoice>(veilleDeLaFormule.pieceId);
+          const contratLu = await relisLeContrat(genreV5.subId);
           if (generation.current !== gen) return;
-          if (relue.lu && relue.piece) {
-            const arrives = invoiceReglements(relue.piece).filter((v) => !veilleDeLaFormule.connus.has(v.id));
-            if (arrives.length) {
-              setAvisV5(`${fmtMoney(arrives.reduce((n, v) => n + v.amountXof, 0), currency)} sont arrivés sur la pièce de la formule pendant la vente : rien n’a été écrit. Rouvrez la vente pour voir ce qui reste.`);
+          if (!contratLu.lu) {
+            avisDeLaGarde = [avisDeLaGarde, 'Le contrat de la formule n’a pas pu être relu (hors ligne, ou sans réponse) : le serveur, lui, ne verse jamais deux fois le même identifiant.'].filter(Boolean).join(' ');
+          } else {
+            const pieceDuContrat = contratLu.contrat?.invoiceId ?? veilleDeLaFormule.pieceId;
+            const pieceLue = veilleDeLaFormule.pieceConnue && veilleDeLaFormule.pieceId && pieceDuContrat === veilleDeLaFormule.pieceId
+              ? await relisLaPieceSeule<Invoice>(veilleDeLaFormule.pieceId) : null;
+            if (generation.current !== gen) return;
+            const arrives = versementsArrivesSurLaFormule({
+              connus: veilleDeLaFormule.connus, idDuGeste,
+              contrat: contratLu.contrat?.payments ?? [],
+              piece: pieceLue?.lu && pieceLue.piece ? invoiceReglements(pieceLue.piece) : [],
+            });
+            if (arrives.ids.length) {
+              setAvisV5(`${fmtMoney(arrives.montantXof, currency)} sont arrivés sur la formule pendant la vente : rien n’a été écrit. Rouvrez la vente pour voir ce qui reste.`);
               return;
             }
-          } else if (!relue.lu) {
-            avisDeLaGarde = [avisDeLaGarde, 'La pièce de la formule n’a pas pu être relue (hors ligne, ou sans réponse) : le serveur, lui, ne verse jamais deux fois le même identifiant.'].filter(Boolean).join(' ');
           }
-        } else {
-          avisDeLaGarde = [avisDeLaGarde, relectureDuGenre('echeance').relit && !formuleV5.sub.invoiceId ? 'Ce contrat n’a pas encore de pièce : rien à relire, le serveur la crée avec ce versement.' : ''].filter(Boolean).join(' ');
         }
         const versement: VersementDuComptoir = {
           id: idDuGeste, date: dateVente, montantXof: montantV5, moyen: pay,
@@ -2337,7 +2378,15 @@ export default function Caisse() {
         };
         const r = await verseSurLAbonnement(genreV5.subId, versement);
         if (generation.current !== gen) return;
-        if (!r.ok) { setAvisV5(r.erreur); return; }
+        /* UN REFUS DU SERVEUR (constat 2) : il a peut-être écrit quand même (un
+           5xx après l'écriture, un délai non reconnu) ; l'identifiant reste,
+           « Réessayer » le renvoie avec le même montant et le même moyen. */
+        if (!r.ok) {
+          setAvisV5(r.erreur);
+          setRefusDuServeur(true);
+          setPremierEssaiV5((p) => p ?? { montantXof: montantV5, moyen: pay });
+          return;
+        }
         naitLaCaisse();
         /* LE REÇU NE PART QU'AVEC LA PIÈCE QUE REND LA RPC, écrite (ni en
            attente, ni déjà inscrite), et présente sur ce poste ; sinon on le dit. */
@@ -2345,6 +2394,10 @@ export default function Caisse() {
           const piece = piecesDeLaMaison().find((p) => p.id === r.pieceId);
           if (!piece) setRecuHint('La pièce de la formule arrive du serveur : le reçu s’envoie depuis Factures.');
           else {
+            /* LE REÇU SUR CE QU'ON SAIT (constat 3) : la pièce du poste n'a pas
+               encore reçu ce versement ; le déjà reçu est celui d'AVANT lui, et
+               la pièce est soldée si ce déjà reçu et ce versement couvrent le total. */
+            const recu = recuDeLEcheance({ payments: invoiceReglements(piece), idDuGeste, montantXof: montantV5, totalXof: invoiceTotal(piece) });
             const receiptV5: InvoicePdfData = {
               kind: 'facture', number: piece.number, houseName: branch.name,
               houseSub: branch.city ? `${branch.city} · l'art de la couronne` : undefined,
@@ -2353,9 +2406,9 @@ export default function Caisse() {
               lines: piece.lines.map((l) => ({ label: libelleDit(l.label, services), qty: l.qty, unit: fmtMoney(l.unitXof, currency), total: fmtMoney(Math.round(ligneNetXof(l)), currency) })),
               subtotal: fmtMoney(Math.round(piece.lines.reduce((s, l) => s + ligneNetXof(l), 0)), currency),
               total: fmtMoney(invoiceTotal(piece), currency),
-              deposit: invoiceRegleXof(piece) - montantV5 > 0 ? `− ${fmtMoney(invoiceRegleXof(piece) - montantV5, currency)}` : undefined,
+              deposit: recu.dejaAvantXof > 0 ? `− ${fmtMoney(recu.dejaAvantXof, currency)}` : undefined,
               payment: pay,
-              status: invoiceSoldee(piece) ? 'payée' : 'envoyée',
+              status: recu.soldee ? 'payée' : 'envoyée',
             };
             void envoieLeRecu({
               client: { ...clientV5, branchId: clientV5.branchId }, pdf: receiptV5, montant: fmtMoney(montantV5, currency), jourIso: dateVente,
@@ -2415,6 +2468,9 @@ export default function Caisse() {
       }
       /* ── L'AVOIR À VERSER : le dépôt du registre, à identifiant stable ; la Cagnotte abondée une fois. Aucune pièce. ── */
       if (!posAccount || !clientV5) { setAvisV5('Sa fiche n’est plus sur ce poste : rien n’a été écrit.'); return; }
+      /* LE FOYER VISÉ PAR COMPTES (constat 9) : l'avoir va sur CE compte famille, ou nulle part. */
+      const refusDuFoyer = foyerRefuse(genreV5.foyerId, posAccount);
+      if (refusDuFoyer) { setAvisV5(refusDuFoyer); return; }
       const fxV5 = fxOnEff && fxAmount > 0 ? { code: fxCodeEff, rate: fxRateNum, amount: fxAmount } : undefined;
       const soldeAvant = creditBalanceOf(creditMovementsStore.get(), posAccount);
       let pose = false;
@@ -3373,7 +3429,8 @@ export default function Caisse() {
                       <>
                         <div className="trv-reussite__boutons">
                           <Button variant={plein ? 'copper' : 'ghost'} onClick={terminer}>{retour ? retourDit(retour) : 'Revenir à la caisse'}</Button>
-                          <Button variant="ghost" onClick={() => navigate(`/factures?id=${reussite.invoiceId}`)}>Voir la pièce</Button>
+                          {/* Une carte ou un avoir n'ont pas de pièce (constat 5). */}
+                          {pieceAMontrer(reussite.invoiceId) && <Button variant="ghost" onClick={() => navigate(`/factures?id=${reussite.invoiceId}`)}>Voir la pièce</Button>}
                         </div>
                         {pied && <div className="trv-prochain__pied">{pied}</div>}
                         {carte}
@@ -3383,7 +3440,7 @@ export default function Caisse() {
                 ) : (
                   <div className="trv-reussite__boutons">
                     <Button variant="copper" onClick={retour ? () => { ticketSuivant(); rentre(); } : ticketSuivant}>{retour ? retourDit(retour) : 'Revenir à la caisse'}</Button>
-                    <Button variant="ghost" onClick={() => navigate(`/factures?id=${reussite.invoiceId}`)}>Voir la pièce</Button>
+                    {pieceAMontrer(reussite.invoiceId) && <Button variant="ghost" onClick={() => navigate(`/factures?id=${reussite.invoiceId}`)}>Voir la pièce</Button>}
                   </div>
                 )}
               </div>
@@ -3557,15 +3614,20 @@ export default function Caisse() {
                     <div className="trv-reprise__ligne" data-caisse="montant-du-genre">
                       <label htmlFor="caisse-montant-du-genre" className="trv-paiement__lb">{genreV5.genre === 'echeance' ? 'Montant de l’échéance' : genreV5.genre === 'carte' ? 'Montant de la carte' : 'Montant versé'}</label>
                       <span className="trv-paiement__ligne">
-                        <input id="caisse-montant-du-genre" className="mnd-input" type="number" min={0} max={plafondV5?.maxXof ?? PLAFOND_DE_LA_RPC_XOF} inputMode="numeric" value={montantV5Str}
-                          disabled={occupe} onChange={(e) => setMontantV5Str(e.target.value)} style={{ width: 150, textAlign: 'right' }} aria-label={`Montant en ${currency}`} />
-                        {formuleV5 && formuleV5.proposeXof > 0 && montantV5 !== formuleV5.proposeXof && (
+                        {/* Des chiffres seulement (constat 7) : « 1e5 » ou « 25.000 » ne deviennent plus un montant surprise. */}
+                        <input id="caisse-montant-du-genre" className="mnd-input" type="text" inputMode="numeric" autoComplete="off" value={montantV5Str}
+                          disabled={occupe || !!premierEssaiV5} onChange={(e) => setMontantV5Str(chiffresSeuls(e.target.value))} style={{ width: 150, textAlign: 'right' }} aria-label={`Montant en ${currency}`} />
+                        {formuleV5 && formuleV5.proposeXof > 0 && montantV5 !== formuleV5.proposeXof && !premierEssaiV5 && (
                           <button type="button" className="trv-minibtn" disabled={occupe} onClick={() => setMontantV5Str(String(formuleV5.proposeXof))}>L’échéance · {fmtMoney(formuleV5.proposeXof, currency)}</button>
                         )}
                       </span>
                     </div>
                   ) : (
                     <span className="trv-stk-sous" data-caisse="montant-fixe">Le montant est celui de la carte : il ne se retouche pas ici.</span>
+                  )}
+                  {/* Au-dessus du plafond, le montant est ramené ET on le dit (constat 7). */}
+                  {montantV5Lu.ramene && (
+                    <span className="trv-stk-sous" role="status" data-caisse="montant-ramene">Ramené au plafond : {fmtMoney(montantV5, currency)} au plus, ici.</span>
                   )}
                   {plafondV5 && (
                     <span className="trv-stk-sous" data-caisse="plafond-de-l-echeance" data-max={plafondV5.maxXof}>
@@ -3575,10 +3637,15 @@ export default function Caisse() {
                   <span className="trv-stk-sous" data-caisse="sous-la-ligne">
                     {sousLaLigneDuGenre(genre, {
                       suivante: formuleV5?.echeance?.suivante, soldeAvantXof: posAvoirBal, montantXof: montantV5, cagnotte: !!genreV5 && genreV5.genre === 'verser-avoir' && !!genreV5.cagnotteId,
+                      compte: compteCrediteV5,
                     }, (n) => fmtMoney(n, currency), fmtDateFr)}
                   </span>
                   {raisonDeLaTuileAbsente(genre, 'avoir') && posAvoirBal > 0 && (
                     <span className="trv-stk-sous" data-caisse="sans-la-tuile-avoir">{raisonDeLaTuileAbsente(genre, 'avoir')}</span>
+                  )}
+                  {/* Mobile money et Carte ne paraissent pas (constat 1) : MTN noté et KkiaPay se notent sur une pièce. La raison se lit. */}
+                  {raisonDeLaTuileAbsente(genre, 'mobile') && (
+                    <span className="trv-stk-sous" data-caisse="sans-mobile-ni-carte">Mobile money et Carte ne paraissent pas. {raisonDeLaTuileAbsente(genre, 'mobile')}</span>
                   )}
                   <span className="trv-stk-sous">{relectureDuGenre(genre).dit}</span>
                 </div>
@@ -4459,7 +4526,8 @@ export default function Caisse() {
               )}
               </LePaiement>
 
-              {posClient?.phone && !ticketVide && (
+              {/* Une carte ou un avoir n'ont pas de pièce, donc pas de reçu à envoyer (constat 5). */}
+              {posClient?.phone && !ticketVide && recuOffert(genre) && (
                 <label style={{ display: 'flex', gap: 8, alignItems: 'center', marginTop: 10, fontFamily: 'var(--font-sans)', fontSize: 12, color: 'var(--ink-soft)' }}>
                   <input type="checkbox" checked={envoyerRecu && !sansPapierPos} disabled={sansPapierPos} onChange={(e) => setEnvoyerRecu(e.target.checked)} />
                   {sansPapierPos ? 'Pas de reçu par WhatsApp : sa fiche le demande' : 'Envoyer le reçu sur son WhatsApp'}
@@ -4517,11 +4585,22 @@ export default function Caisse() {
             )}
             {/* UN GENRE DE V5 : l'écrivain a refusé, ou un versement est arrivé sur la formule pendant la vente ; rien n'est écrit. */}
             {avisV5 && (
-              <div className="trv-adresse-refus" role="alert" data-caisse="avis-du-genre">
+              <div className="trv-adresse-refus" role="alert" data-caisse="avis-du-genre" data-geste-apres={gesteApresLeRefus({ refusDuServeur })}>
                 <p>{avisV5}</p>
-                <div className="trv-adresse-refus__gestes">
-                  <button type="button" className="trv-ach-lien" disabled={occupe} onClick={rouvreLaVente}>Rouvrir la vente</button>
-                </div>
+                {/* UN REFUS DU SERVEUR (constat 2) : « Réessayer » garde l'identifiant ;
+                    rouvrir en tirerait un neuf, et un serveur qui avait écrit verserait deux fois. */}
+                {gesteApresLeRefus({ refusDuServeur }) === 'reessayer' ? (
+                  <>
+                    <p className="trv-stk-sous">{REESSAYER_DIT}</p>
+                    <div className="trv-adresse-refus__gestes">
+                      <button type="button" className="trv-ach-lien" data-caisse="reessayer" disabled={occupe} onClick={() => { setAvisV5(null); setRefusDuServeur(false); }}>Réessayer</button>
+                    </div>
+                  </>
+                ) : (
+                  <div className="trv-adresse-refus__gestes">
+                    <button type="button" className="trv-ach-lien" disabled={occupe} onClick={rouvreLaVente}>Rouvrir la vente</button>
+                  </div>
+                )}
               </div>
             )}
             {/* UN MOYEN QUE LE GENRE REFUSE (V5) : sa raison, en clair, sous le bloc du paiement. */}

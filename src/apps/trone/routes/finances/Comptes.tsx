@@ -264,7 +264,8 @@ export default function Comptes() {
   const verseALaCaisse = (holder: CreditHolder, cagnotteId?: string) => {
     const cliente = payeurDuPorteur(holder);
     if (!cliente) { toast('Ce compte famille n’a aucune tête sur ce poste : donnez-lui un parent payeur, puis versez.'); return; }
-    navigate(VERS.verserUnAvoir(cliente, cagnotteId), { state: { retour: '/comptes' } });
+    /* Le foyer visé voyage avec l'adresse (contre-relecture du 15 décembre 2026, constat 9) : la vente refuse une cliente qui n'en est pas. */
+    navigate(VERS.verserUnAvoir(cliente, cagnotteId, holder.type === 'family' ? holder.id : undefined), { state: { retour: '/comptes' } });
   };
   const [invoices] = usePiecesDeLaMaison();
   const byId = useServicesById();

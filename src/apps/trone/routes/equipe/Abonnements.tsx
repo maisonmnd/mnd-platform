@@ -7,11 +7,12 @@ import { useBranch } from '../../../../shared/branches';
 import { fmtMoney } from '../../../../shared/currency';
 import { uid } from '../../../../shared/store';
 import {
-  invoicesStore, invoiceRegleXof, useInvoices, type InvoicePayment,
+  invoicesStore, invoiceRegleXof,
 } from '../../../../shared/finance';
 import { jourDeCotonou } from '../../../../shared/ia-faits-pur';
 import { resilie } from '../clients/gestes-de-l-abonnement';
 import { VERS } from '../../../../shared/prochaine-action-pur';
+import { resteDuPaquetXof } from '../vente/caisse/ce-qu-elle-prend-pur';
 import {
   shortDate, dateComplete, anciennete, usePlans, useSubscribers, ensureStarterPlans, ensureStarterPlanIncluded,
   subCycleAmountXof, subMonthlyXof, subPaid, cycleDays, cycleLabel,
@@ -202,6 +203,16 @@ export default function Abonnements() {
   /* LE VERSÉ D'UN CONTRAT : le sien ET celui de sa pièce, réunis par
      identifiant (le juge unique). `subPaid` ne lisait que le contrat. */
   const verseDe = (m: Subscriber) => releveDuContrat(m, plans.find((p) => p.id === m.planId), [], { subs, plans, invoices: toutesLesPieces })?.argent.regleXof ?? 0;
+  /* « RÉGLER » NE S'OFFRE PAS SUR UN PAQUET SOLDÉ (contre-relecture du
+     15 décembre 2026, constat 4) : il proposait son prix entier, encaissable
+     une seconde fois. Un paquet qui doit encore (son reste, ce qui ouvre une
+     retenue) le garde ; une Chaque Lune le garde toujours (une lune se règle
+     d'avance). Sans relevé, on laisse le geste. */
+  const doitEncore = (m: Subscriber): boolean => {
+    const r = releveDuContrat(m, plans.find((p) => p.id === m.planId), allAppts, { subs, plans, invoices: toutesLesPieces });
+    if (!r || r.mode !== 'pack') return true;
+    return resteDuPaquetXof(r.argent) > 0;
+  };
 
   /* ── LES PARTIS, RETROUVABLES — 28 août ─────────────────────────────
      « Peux-tu retrouver les abonnements que j'avais auparavant ? » (Yéman).
@@ -1836,7 +1847,7 @@ export default function Abonnements() {
                         {(m.echeances?.length ?? 0) > 0 && (
                           <button className="tre-link-btn" style={{ marginRight: 10 }} onClick={() => openEcheancier(m)}>Échéancier</button>
                         )}
-                        <button className="tre-link-btn" onClick={() => openPay(m)}>Régler</button>
+                        {doitEncore(m) && <button className="tre-link-btn" onClick={() => openPay(m)}>Régler</button>}
                         {/* DÉCOUPER — n'apparaît que sur un abonnement qui n'a
                             pas encore d'échéancier et dont le montant passe le
                             seuil de la Maison. C'est ici, et nulle part
