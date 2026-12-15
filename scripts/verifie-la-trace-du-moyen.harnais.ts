@@ -115,7 +115,7 @@ dit('la photo vit sous le compte qui l a prise ; la direction la voit, qui l a p
       /* « Qui encaisse ? » peut suivre la garde (Portes du paiement, P2), puis
          la vente fermée par un règlement arrivé pendant elle (P5, L15). */
       /* Puis le verrou d'une pièce émise pour le serveur (Portes, V2, 9 décembre 2026). */
-      /\|\| \(resteApresParts > 0 && !traceDuMoyenOk\)( \|\| quiManque)?( \|\| venteFermee)?( \|\| verrou)?\}/.test(caisse),
+      /\|\| \(resteApresParts > 0 && !traceDuMoyenOk\)( \|\| quiManque)?( \|\| venteFermee)?( \|\| verrou)?( \|\| pourboireSansMoyen)?\}/.test(caisse),
       /* P6 (3 décembre 2026) : la trace du reste se tire une fois, celle de
          « Elle l'a déjà envoyé » après sa réservation au serveur. */
       /let traceDuReste = !mndPay && famPay && famPay !== 'momo' \? traceAEcrire\(famPay, traceCaisse\) : undefined;/.test(caisse)

@@ -125,7 +125,7 @@ dit('le versement des frais : sa note, la caisse et le moyen de la carte', [true
     /\.\.\.parts\.filter\(\(x\) => \(x\.fraisCarteXof \?\? 0\) > 0\)\.map\(\(x\): InvoicePayment => \(\{\s*\n\s*id: `ip-\$\{uid\(\)\}`, date: dateVente, amountXof: x\.fraisCarteXof!, method: x\.methode,/.test(enc)]);
 dit('la piece neuve porte la ligne ; la piece qui grandit garde les frais d avant', [true, true],
   [/lines: \[\.\.\.lignesDuTicket, \.\.\.lignesDesFrais\],/.test(enc),
-    /\.\.\.r\.lignesDuRituel,[\s\S]{0,200}\.\.\.enPlus,\s*\n\s*\.\.\.fraisDAvant,\s*\n\s*\.\.\.fraisEnPlus,/.test(regleDuPaiement)]);
+    /\.\.\.lignesDuRituel,[\s\S]{0,200}\.\.\.enPlus,\s*\n\s*\.\.\.fraisDAvant,\s*\n\s*\.\.\.fraisEnPlus,/.test(regleDuPaiement)]);
 dit('le carnet et paidXof ne comptent que le rituel', [true, true],
   [/if \(v\.method === 'Acompte' \|\| v\.method === 'Avoir' \|\| estVersementDeFraisDeCarte\(v\)\) continue;/.test(enc),
     /if \(v\.method === 'Acompte' \|\| v\.method === 'Avoir' \|\| estVersementDeFraisDeCarte\(v\) \|\| \/\^Gamme\\b\/\.test\(v\.note \?\? ''\)\) continue;/.test(regleDuPaiement)]);

@@ -477,7 +477,7 @@ dit('IV.8 la caisse et la date dites en clair, changees par la direction seule (
   [/\.\.\.\(hasCashbox && peutChangerPos \? \{\s*choix: \(/.test(CAISSE), /peutChanger: estDirection && !verrou && genre !== 'carte', onChange: \(iso\) => setDateVente\(iso \|\| todayIso\(\)\),/.test(CAISSE),
     /if \(estDirection\) setDateVente\(l\.jour\);/.test(CAISSE), /\{p\.date\.peutChanger \? \(/.test(BLOC)]);
 dit('IV.9 le bouton dit ce que la Maison demande (M06) ; la garde de la vente (L15) reste', [true, true, true],
-  [/: fmtMoney\(boutonXof, currency\)\}/.test(CAISSE), /\|\| quiManque \|\| venteFermee \|\| verrou\}/.test(CAISSE), /const verdict = await relisEtJugeLaVente\(\);/.test(CAISSE)]);
+  [/: fmtMoney\(boutonXof, currency\)\}/.test(CAISSE), /\|\| quiManque \|\| venteFermee \|\| verrou( \|\| pourboireSansMoyen)?\}/.test(CAISSE), /const verdict = await relisEtJugeLaVente\(\);/.test(CAISSE)]);
 dit('IV.10 Offrir les frais du terminal : la direction seule (M10)', true, /const peutOffrirIci = optionDuPay === 'terminal' && !fxOnEff && peutOffrirLesFrais\(estDirection, 'terminal'\);/.test(CAISSE));
 dit('IV.11 une part MTN posee : le champ de la reference repart vide (sa reference est deja prise par elle)', true, /<ChampsDuMtnNote\s+key=\{`momo-\$\{parts\.length\}`\}/.test(CAISSE));
 {

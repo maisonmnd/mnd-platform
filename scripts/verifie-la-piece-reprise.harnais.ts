@@ -589,7 +589,8 @@ console.log('\nIII. Le cablage');
   dit('... FedaPay ne demande pas pour une piece qui a change ; le refus ferme les trois boutons', [true, true, true, true],
     [/const lue = relisLaPiece\(\);\s*if \(lue\.aChange\) \{ setAvisDeLaReprise\(ditLaPieceChangee\(rituelFige\?\.piece, lue\.pieceRelue\)\); return false; \}/.test(c),
       /* Le ticket verrouillé par une pièce émise pour le serveur ferme aussi les boutons (Portes, V2, 9 décembre 2026). */
-      c.includes('|| horsGamme.length > 0 || !!avisDeLaReprise || (resteApresParts > 0 && !traceDuMoyenOk) || quiManque || venteFermee || verrou}'),
+      /* Puis le pourboire seul d'une pièce soldée, sans moyen (contre-relecture V7, A2). */
+      c.includes('|| horsGamme.length > 0 || !!avisDeLaReprise || (resteApresParts > 0 && !traceDuMoyenOk) || quiManque || venteFermee || verrou || pourboireSansMoyen}'),
       c.includes('|| (pay !== MND && !optionServeur && (horsGamme.length > 0 || !!avisDeLaReprise)) ||'),
       c.includes('disabled={occupe || quiManque || venteFermee || horsCarnet > 0 || horsGamme.length > 0 || !!avisDeLaReprise || partsDebordent || devisMissing.length > 0}')]);
   dit('la piece nee pendant la vente : les prestations posees par le rituel quittent le ticket, et l ecran le dit', true,
@@ -618,12 +619,13 @@ console.log('\nIII. Le cablage');
     /* V7 : le net se lit au forfait du passage (`rituelLu`) ; une pièce soldée n'a plus rien à monter. */
     [c.includes('remiseDuRendezVousXof: rituelChoisi && !rituelFige ? Math.max(0, apptTotalXof(rituelChoisi, svcById) - apptNetXof(rituelLu ?? rituelChoisi, svcById)) : 0,'),
       c.includes('const dejaRecu = pieceSoldee ? [] : pieceReprise ? lArgentAMonterSurLaPiece(a, pieceReprise, dateVente) : lArgentDejaRecu(a, dateVente);'),
-      /const plafond = pieceReprise && \(a\.seriesIndex \?\? 1\) <= 1 \? apptDueXof\(a, svcById\) : undefined;[\s\S]{0,200}resteXof: ceQueDemandeLaReprise\(resteDeLaPieceXof, plafond\)/.test(c)]);
+      /const plafond = pieceReprise && \(a\.seriesIndex \?\? 1\) <= 1 \? apptDueXof\(a, svcById\) : undefined;[\s\S]{0,200}resteXof: pieceSoldee \? 0 : ceQueDemandeLaReprise\(resteDeLaPieceXof, plafond\)/.test(c)]);
   dit('les gardes de la fenetre dans la vente : horsCarnet, un pourboire par rituel, la piece nommee par FedaPay et par la reference MTN', [true, true, true, true],
     [c.includes('if (!mndPay && horsCarnet > 0) return;') && c.includes('montantXof={horsCarnet > 0 ? 0 : resteApresParts}')
       && /disabled=\{\(resteApresParts > 0 && \(!pay \|\| especesCourtes\)\) \|\| ticketVide \|\| partsDebordent \|\| occupe \|\| devisMissing\.length > 0 \|\| horsCarnet > 0 \|\|/.test(c),
       /* V5 (14 décembre 2026) : une échéance, une carte, un avoir n'en portent pas non plus (`pourboireOffert`). */
-      c.includes('const pourboire = pourboireDeja || !pourboireOffert(genre) ? 0 : Math.max(0, Math.round(Number(pourboireStr) || 0));'),
+      /* Seul le merci d'une collecte rapprochée s'ajoute à un pourboire déjà reçu (contre-relecture V7, A5). */
+      c.includes('const pourboire = !pourboireOffert(genre) ? 0 : pourboireDeja ? merciDeLaCollecte : Math.max(0, Math.round(Number(pourboireStr) || 0));'),
       /* Le reste d'une facture (V4, 10 décembre 2026) nomme sa pièce de même. */
       c.includes('pieceId={pieceReprise?.id ?? resteDePiece?.piece.id ?? ticketId}'), c.includes('pieceId: pieceReprise?.id ?? resteDePiece?.piece.id ?? ticketId, lue: issue.lue')]);
   dit('l acompte verifie dans la vente s ecrit aussi pour un rituel encore au ticket', [true, true],
@@ -647,7 +649,7 @@ const laVente = sansCommentaires(lis('src/apps/trone/routes/vente/Caisse.tsx'));
 dit('la fenetre est retiree : actions.tsx n ecrit plus de piece de rituel', [false, false, false, false],
   [actions.includes('function PayAppointmentModal'), /lignesDuRituel\(/.test(actions), /remiseDuRituelSurLaPiece\(/.test(actions), /inscritAuCarnet\(/.test(actions)]);
 dit('la vente ecrit les lignes du rituel par la regle partagee, la garde de l acompte, le carnet par le geste pur, et garde la Gamme d avant', [true, true, true, true, true],
-  [/const lignes = \(a\.seriesIndex \?\? 1\) > 1 \? null : lignesDuRituel\(\{/.test(laVente),
+  [/const lignes = pieceSoldee \|\| \(a\.seriesIndex \?\? 1\) > 1 \? null : lignesDuRituel\(\{/.test(laVente),
     /const remise = lignes \? remiseDuRituelSurLaPiece\(lignes, services\.length > 0, net\) : 0;/.test(laVente),
     /!acompteDejaSurLaPiece\(pieceReprise\)/.test(laVente),
     /appointmentsStore\.set\(\(prev\) => prev\.map\(\(a\) => \(a\.id === apptToSettle \? \(inscritAuCarnet\(a, piece\)\?\.rdv \?\? a\) : a\)\)\);/.test(laVente),

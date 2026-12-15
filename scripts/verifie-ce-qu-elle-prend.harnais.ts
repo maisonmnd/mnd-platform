@@ -426,7 +426,8 @@ dit('IV.12 un moyen refuse par le genre ferme les deux boutons avec sa raison, e
   [CAISSE.includes('|| horsCarnet > 0 || !!moyenRefuseV5 || !!avisV5 || (fxOnEff && resteApresParts > 0') && CAISSE.includes('moyenRefuseV5 ? moyenRefuseV5 :') && CAISSE.includes('|| devisMissing.length > 0 || !!moyenRefuseV5 || !!avisV5 || (pay !== MND && !optionServeur && fxOnEff'),
     CAISSE.includes('if (genreV5 && (mndPay || partiel || parts.length > 0 || moyenRefuseV5 || avisV5 || montantV5 <= 0)) return;'),
     CAISSE.includes('const posAvoir = estUnGenreDeV5(genre) ? 0 : avoirDeLaVente.prisXof;'),
-    CAISSE.includes('const pourboire = pourboireDeja || !pourboireOffert(genre) ? 0 :')]);
+    /* Le merci d'une collecte rapprochée s'ajoute au pourboire déjà là (contre-relecture V7, A5) : le genre décide d'abord. */
+    CAISSE.includes('const pourboire = !pourboireOffert(genre) ? 0 :')]);
 dit('IV.13 le ticket verrouille a une ligne : montant propose, plafond dit, ni catalogue ni remises ni Gamme', [true, true, true, true],
   [CAISSE.includes('data-caisse="ce-qu-elle-prend" data-genre={genre}'), CAISSE.includes('data-caisse="plafond-de-l-echeance" data-max={plafondV5.maxXof}'),
     CAISSE.includes('const ticketVerrouille = !!resteDePiece || !!genreV5;') && CAISSE.includes('{!ticketVerrouille && (\n          <div className="trv-pos-offre">'),

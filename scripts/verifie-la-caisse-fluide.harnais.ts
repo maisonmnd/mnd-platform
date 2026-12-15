@@ -127,7 +127,7 @@ const caisse = source('src/apps/trone/routes/vente/Caisse.tsx');
 dit(6, 'la barre du pouce garde la trace ; le stock se date de la vente ; l alerte de devise lit le bon reglage', [true, true, true], [
   /* « Qui encaisse ? » (P2) puis la garde de la vente (P5, L15) suivent la trace ; un moyen du serveur touché
      (`optionServeur`, Portes V2, 9 décembre 2026) mène au panneau sans trace, et le verrou ferme le bouton. */
-  /\|\| \(pay !== MND && !optionServeur && resteApresParts > 0 && !traceDuMoyenOk\)( \|\| \(pay !== MND && !optionServeur && quiManque\))?( \|\| \(pay !== MND && !optionServeur && venteFermee\))?( \|\| \(!optionServeur && verrou\))?\}/.test(caisse),
+  /\|\| \(pay !== MND && !optionServeur && resteApresParts > 0 && !traceDuMoyenOk\)( \|\| \(pay !== MND && !optionServeur && quiManque\))?( \|\| \(pay !== MND && !optionServeur && venteFermee\))?( \|\| \(!optionServeur && verrou\))?( \|\| \(!optionServeur && pourboireSansMoyen\))?\}/.test(caisse),
   /venteGamme\(l\.key\.slice\(2\), l\.qty, inv\.number, dateVente, branch\.id, \{ pieceId: inv\.id \}\)/.test(caisse),
   /* Le bloc « Le paiement » le dit en une ligne (P6, 3 décembre 2026). */
   /\{fxOnEff \? `Aucune caisse en \$\{payCurrency\}/.test(caisse),

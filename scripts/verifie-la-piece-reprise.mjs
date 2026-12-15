@@ -48,7 +48,7 @@ const PANNES = [
   ['le contenu du forfait n est plus grave', LIGNES, '    if (dedans.length > 0) ligne.detail = dedans;\n', ''],
   ['plus d ajustement au-dessus des prix pleins', LIGNES, "  if (net > grossSum) l.push(ligneFacture('Ajustement · prix consenti ce jour-là', net - grossSum));\n", ''],
   ['la remise globale sans prestation', LIGNES, '  return avecPrestations && netDesLignes > netXof ? netDesLignes - netXof : 0;', '  return netDesLignes > netXof ? netDesLignes - netXof : 0;'],
-  ['la vente garde une fermeture des lignes du rituel', CAISSE, '    const lignes = (a.seriesIndex ?? 1) > 1 ? null : lignesDuRituel({', '    const lignes = (a.seriesIndex ?? 1) > 1 ? null : lignesDuRituelLocal({'],
+  ['la vente garde une fermeture des lignes du rituel', CAISSE, '    const lignes = pieceSoldee || (a.seriesIndex ?? 1) > 1 ? null : lignesDuRituel({', '    const lignes = pieceSoldee || (a.seriesIndex ?? 1) > 1 ? null : lignesDuRituelLocal({'],
   ['la fenetre revient dans actions.tsx', ACTIONS, 'export function awardLoyalty(', 'export function PayAppointmentModal() { return null; }\nexport function awardLoyalty('],
   /* II. La reprise */
   ['le journal d avant oublie', ENC, '  const journal = [...invoiceReglements(piece), ...r.versements];', '  const journal = [...r.versements];'],
@@ -125,7 +125,7 @@ const PANNES = [
   ['horsCarnet ne bloque plus', CAISSE, '    if (!mndPay && horsCarnet > 0) return;\n', ''],
   ['FedaPay demande malgre l argent hors du carnet', CAISSE, 'montantXof={horsCarnet > 0 ? 0 : resteApresParts}', 'montantXof={resteApresParts}'],
   ['le bouton s ouvre malgre l argent hors du carnet', CAISSE, ' || devisMissing.length > 0 || horsCarnet > 0 || !!moyenRefuseV5', ' || devisMissing.length > 0 || !!moyenRefuseV5'],
-  ['un second pourboire sur un rituel', CAISSE, '  const pourboire = pourboireDeja || !pourboireOffert(genre) ? 0 : Math.max(0, Math.round(Number(pourboireStr) || 0));', '  const pourboire = !pourboireOffert(genre) ? 0 : Math.max(0, Math.round(Number(pourboireStr) || 0));'],
+  ['un second pourboire sur un rituel', CAISSE, '  const pourboire = !pourboireOffert(genre) ? 0 : pourboireDeja ? merciDeLaCollecte : Math.max(0, Math.round(Number(pourboireStr) || 0));', '  const pourboire = !pourboireOffert(genre) ? 0 : Math.max(0, Math.round(Number(pourboireStr) || 0));'],
   ['l honneur parle a la reprise', CAISSE, "honoreALEncaissement(rituelChoisi.id, svcById, { muet: true, caisse: activeCashbox || undefined });", "honoreALEncaissement(rituelChoisi.id, svcById, { caisse: activeCashbox || undefined });"],
   ['l acompte verifie dans la vente ne s ecrit pas au rendez-vous', CAISSE, '          ...(acompteAVerifier && acompteVerifie ? { depositConfirmed: true, depositConfirmedAt: a.depositConfirmedAt ?? dateVente } : {}),\n', ''],
   ['la vente ouvre encore la fenetre pour la Gamme reglee par', CAISSE, 'data-caisse="gamme-reglee-par"', 'data-caisse="gamme-reglee-par" onClick={() => setFenetreEncore(a)}'],

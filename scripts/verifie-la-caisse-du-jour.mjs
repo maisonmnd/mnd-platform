@@ -65,7 +65,7 @@ const PANNES = [
   ['le compte somme les caisses non comptees', PUR, '    if (l.compteXof !== null) {\n      t.comptees += 1;', '    if (true) {\n      t.comptees += 1;'],
   ['le pourboire arrive avec le dernier versement', PUR, 'const jour = vs.map(leJour).sort()[0];', 'const jour = vs.map(leJour).sort().at(-1)!;'],
   ['le pourboire va au premier versement', PUR, 'const porteur = ceJour.find((p) => estEnEspeces(p.method)) ?? ceJour[0];', 'const porteur = ceJour[0];'],
-  ['le pourboire en devise compte deux fois', PUR, '    if (!(xof > 0) || i.fx) continue;', '    if (!(xof > 0)) continue;'],
+  ['le pourboire en devise compte deux fois', PUR, '    if (!(tout > 0) || i.fx) continue;', '    if (!(tout > 0)) continue;'],
   ['l avoir apporte un pourboire', PUR, "invoiceReglements(i).filter((p) => p.method !== 'Avoir' && p.method !== 'Acompte' && p.amountXof > 0);", "invoiceReglements(i).filter((p) => p.amountXof > 0);"],
   ['le comptoir oublie MoMoPay', PUR, "  ajoute(laCaisseDuPaiement(ici, branchId, 'momo'));\n", ''],
   ['le comptoir prend une caisse rangee', PUR, 'const ici = boxes.filter((b) => b.branchId === branchId && !b.archiveeLe);', 'const ici = boxes.filter((b) => b.branchId === branchId);'],

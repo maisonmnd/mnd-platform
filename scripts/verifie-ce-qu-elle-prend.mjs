@@ -75,7 +75,7 @@ const PANNES = [
   ['la Cagnotte ne s abonde plus dans le meme geste', CAISSE, '      const ajoutPose = genreV5.cagnotteId ? poseLAjoutSiVerse(genreV5.cagnotteId, dateVente) : false;', '      const ajoutPose = false;'],
   ['un depot deja inscrit se reecrit en silence', CAISSE, "      if (!pose) { setAvisV5('Ce versement était déjà inscrit sur son avoir : rien n’a été écrit deux fois.'); return; }\n", ''],
   ['l avoir du compte paie une echeance', CAISSE, '  const posAvoir = estUnGenreDeV5(genre) ? 0 : avoirDeLaVente.prisXof;', '  const posAvoir = avoirDeLaVente.prisXof;'],
-  ['le pourboire reste pour une echeance', CAISSE, '  const pourboire = pourboireDeja || !pourboireOffert(genre) ? 0 :', '  const pourboire = pourboireDeja ? 0 :'],
+  ['le pourboire reste pour une echeance', CAISSE, '  const pourboire = !pourboireOffert(genre) ? 0 :', '  const pourboire = false ? 0 :'],
   ['la capture s offre pour une echeance (elle ouvrirait MTN note)', CAISSE, '{!verrou && !genreV5 && <DeposerUneCapture', '{!verrou && <DeposerUneCapture'],
   ['un moyen refuse par le genre s encaisse quand meme (le bouton du pied)', CAISSE, '|| horsCarnet > 0 || !!moyenRefuseV5 || !!avisV5 || (fxOnEff && resteApresParts > 0', '|| horsCarnet > 0 || !!avisV5 || (fxOnEff && resteApresParts > 0'],
   ['un moyen refuse par le genre s encaisse quand meme (la barre du pouce)', CAISSE, '|| devisMissing.length > 0 || !!moyenRefuseV5 || !!avisV5 || (pay !== MND && !optionServeur && fxOnEff', '|| devisMissing.length > 0 || !!avisV5 || (pay !== MND && !optionServeur && fxOnEff'],

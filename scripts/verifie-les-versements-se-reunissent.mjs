@@ -131,8 +131,8 @@ const BRANCHEMENTS = [
   ['W6 la vente fermée ferme les deux boutons (la barre du ticket et celle du pouce)', (l) => {
     const c = sansCommentaires(l(CAISSE));
     /* Le ticket verrouillé par une pièce émise pour le serveur ferme aussi les deux boutons (Portes, V2). */
-    return /\|\| \(resteApresParts > 0 && !traceDuMoyenOk\) \|\| quiManque \|\| venteFermee \|\| verrou\}/.test(c)
-      && /\|\| \(pay !== MND && !optionServeur && quiManque\) \|\| \(pay !== MND && !optionServeur && venteFermee\) \|\| \(!optionServeur && verrou\)\}/.test(c)
+    return /\|\| \(resteApresParts > 0 && !traceDuMoyenOk\) \|\| quiManque \|\| venteFermee \|\| verrou( \|\| pourboireSansMoyen)?\}/.test(c)
+      && /\|\| \(pay !== MND && !optionServeur && quiManque\) \|\| \(pay !== MND && !optionServeur && venteFermee\) \|\| \(!optionServeur && verrou\)( \|\| \(!optionServeur && pourboireSansMoyen\))?\}/.test(c)
       && /title=\{verrou \? 'Le ticket est verrouillé : sa pièce est émise pour le serveur' : venteFermee \? 'Un règlement est arrivé pendant la vente'/.test(c);
   }],
   ['W7 le bandeau dit l heure, et rouvre la vente par la règle de l adresse', (l) => {
@@ -277,8 +277,8 @@ const PANNES = [
   ['la trace en ligne part avec le versement', MIG, "  v_data := v_data || jsonb_build_object('payments', v_payes);", "  v_data := v_data || jsonb_build_object('payments', v_payes, 'reglementsEnLigne', '[]'::jsonb);", ['h:pglite']],
   ['le motif garde ses blancs', MIG, "  v_raison  text := left(btrim(coalesce(p_raison, '')), 500);", "  v_raison  text := left(coalesce(p_raison, ''), 500);", ['h:pglite']],
   /* Les branchements. */
-  ['le bouton du ticket ne se ferme pas', CAISSE, '|| quiManque || venteFermee || verrou}', '|| quiManque || verrou}', ['b']],
-  ['la barre du pouce ne se ferme pas', CAISSE, '|| (pay !== MND && !optionServeur && quiManque) || (pay !== MND && !optionServeur && venteFermee) || (!optionServeur && verrou)}', '|| (pay !== MND && !optionServeur && quiManque) || (!optionServeur && verrou)}', ['b']],
+  ['le bouton du ticket ne se ferme pas', CAISSE, '|| quiManque || venteFermee || verrou || pourboireSansMoyen}', '|| quiManque || verrou || pourboireSansMoyen}', ['b']],
+  ['la barre du pouce ne se ferme pas', CAISSE, '|| (pay !== MND && !optionServeur && quiManque) || (pay !== MND && !optionServeur && venteFermee) || (!optionServeur && verrou) || (!optionServeur && pourboireSansMoyen)}', '|| (pay !== MND && !optionServeur && quiManque) || (!optionServeur && verrou) || (!optionServeur && pourboireSansMoyen)}', ['b']],
   ['pas de relecture avant d ecrire', CAISSE, 'const relue = await relisLaVente<Appointment, Invoice>(apptToSettle);', "const relue = { lu: false as const, pourquoi: 'hors-ligne' as const };", ['b']],
   ['la relecture ne ferme rien', CAISSE, 'if (verdict && laVenteEstFermee(verdict)) { setVerdictRelu(verdict); return; }', 'if (verdict && laVenteEstFermee(verdict)) { setVerdictRelu(verdict); }', ['b']],
   ['la caisse nait avant la garde', CAISSE, '    if (submitting.current) return;\n    submitting.current = true;', '    if (submitting.current) return;\n    if (caisseANaitre && !mndPay && pay) cashboxesStore.set((prev) => poseLaCaisse(prev, caisseANaitre));\n    submitting.current = true;', ['b']],

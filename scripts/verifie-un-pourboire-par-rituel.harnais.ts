@@ -50,12 +50,14 @@ dit('les pieces relues sont celles du rituel', ['inv-a'], piecesAvecPourboire(rd
 const ecran = sansCommentaires('src/apps/trone/routes/vente/Caisse.tsx');
 const fenetre = sansCommentaires('src/apps/trone/routes/clients/actions.tsx');
 dit('l encaissement lit le pourboire deja recu sur ce rituel', true, ecran.includes('const pourboireDeja = rituelChoisi ? pourboireDejaRecu(rituelChoisi, invoices)'));
-dit('un rituel qui a son pourboire n en ecrit plus aucun (le montant tombe a zero)', true,
-  ecran.includes('const pourboire = pourboireDeja || !pourboireOffert(genre) ? 0 : Math.max(0, Math.round(Number(pourboireStr) || 0));'));
+/* Seul le merci d'une collecte MTN rapprochée, déjà reçu par MTN, s'y ajoute (contre-relecture V7, A5). */
+dit('un rituel qui a son pourboire n en ecrit plus aucun (le montant tombe a zero, hors le merci d une collecte)', true,
+  ecran.includes('const pourboire = !pourboireOffert(genre) ? 0 : pourboireDeja ? merciDeLaCollecte : Math.max(0, Math.round(Number(pourboireStr) || 0));'));
 dit('le champ laisse la place a ce qui a ete recu', true,
   ecran.includes('{pourboireDeja ? (') && ecran.includes('Pourboire déjà reçu sur {resteDePiece ?'));
 dit('le pourboire d un rituel regle se pose sur sa piece, avec son rituel', true,
-  ecran.includes('avoirXof: posAvoir, acompteXof: aMonterXof, pourboireXof: avecPourboire ? pourboireRecu : 0, apptId: rituelChoisi.id,'));
+  ecran.includes('avoirXof: posAvoir, acompteXof: aMonterXof, pourboireXof: avecPourboire ? pourboireRecu : 0, ...(avecPourboire && (pieceRelue || merciDeLaCollecte > 0) ? {')
+    && ecran.includes('apptId: rituelChoisi.id, ...(fxDuJour ? { fx: fxDuJour } : {}),'));
 dit('aucune piece de pourboire seul ne nait plus (la fenetre est retiree)', [false, false],
   [ecran.includes('pourboireDe: '), fenetre.includes('pourboireDe: ')]);
 
