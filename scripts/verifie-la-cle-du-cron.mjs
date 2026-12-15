@@ -17,7 +17,7 @@
         nom ; celles qui RECONNAISSENT seulement la clé service (le rôle, avant
         la session, ou la liste noire d'une session) comparent par memeCle et
         ne notent rien ;
-     D. les quatre fonctions REGROUPÉES (assistant-maison, conseil-du-matin,
+     D. les cinq fonctions REGROUPÉES (assistant-maison, assistants-maison, conseil-du-matin,
         reception-wa, tri-des-messages) : leur source importe la règle, et le
         fichier regroupé en porte une seule memeCle et une seule noteLeRefus,
         celles de l'original au signe près (au renommage d'esbuild près),
@@ -103,7 +103,7 @@ const DIRECTES = {
 const LES_DIX = ['avis-google', 'confirmation-rdv', 'rappels-j1', 'sauvegarde-nuit', 'envois-partent', 'fete-de-couronne',
   'rappels-d-echeance', 'relances-factures', 'whatsapp-automate', 'whatsapp-webhook'];
 /** Les fonctions regroupées qui portent la règle (importée, puis regroupée par esbuild). Toutes refusent. */
-const REGROUPEES = ['assistant-maison', 'conseil-du-matin', 'reception-wa', 'tri-des-messages'];
+const REGROUPEES = ['assistant-maison', 'assistants-maison', 'conseil-du-matin', 'reception-wa', 'tri-des-messages'];
 
 /** LA LISTE PERMISE, courte, chaque entrée avec sa raison.
     Les contrôles de santé (GET) disent leurs secrets EN LONGUEURS : c'est

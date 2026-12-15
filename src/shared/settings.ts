@@ -168,6 +168,13 @@ export type Settings = {
       (`factureApresMin`) n'existe plus depuis le 14 novembre 2026 : aucune
       facture ne part sans la direction. */
   caissier?: { actif?: boolean };
+  /** OPALE AU TRÔNE — 15 décembre 2026 (shared/opale-au-trone-pur.ts) :
+      allumée par défaut (`actif` absent = oui). Les consignes écrites à Opale
+      sont lues et faites par la fonction `assistants-maison` (cron chaque
+      minute, 0292), sans l'ordinateur. Éteinte : elles attendent l'Opale de
+      l'ordinateur, comme avant. La direction seule la règle, dans Les
+      assistants, sous « Écrire à un assistant ». */
+  opaleAuTrone?: { actif?: boolean };
   /** LA DICTÉE MND — 31 octobre 2026 (maquette F7LksMC3…) : les mots de la
       Maison, le mode et le modèle par défaut, l'empreinte du jeton de la
       Dictée du bureau, et depuis le 2 novembre 2026 celle de chaque autre

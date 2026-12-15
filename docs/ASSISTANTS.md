@@ -10,7 +10,7 @@ Dix professionnels, un par département, chacun un nom de pierre et un porteur (
 
 | Qui | Tient | Porteur | Où il tourne |
 | --- | --- | --- | --- |
-| Opale | l'assistante de Yéman | Yéman | l'ordinateur de Yéman, Chrome |
+| Opale | l'assistante de Yéman | Yéman | l'ordinateur de Yéman, Chrome ; et le Trône, jour et nuit, pour ses consignes (section 24) |
 | Onyx | l'assistant de Brice | Brice | le Mac de Brice, VS Code |
 | Saphir | le conseil | Yéman et Brice | une fonction du Trône, à 7 h |
 | Perle | les clientes | Yéman | les fonctions du WhatsApp de la Maison |
@@ -325,3 +325,18 @@ Les relais (section 9) restent ce qu'ils sont : un fait fermé, cent caractères
 8. **Le guetteur.** `scripts/guetteur-des-assistants.mjs` remplace `guetteur-des-consignes.mjs` sans rien lui retirer : toutes les 60 secondes, il regarde les consignes et le pont sans rien marquer, et écrit une ligne par nouveauté : `consigne <id> pour <toi> : …`, `pont <id> de <assistant> : <genre> · <objet>`, `retour <id> de <assistant> : <statut> · <objet>`. Lance-le par l'outil Monitor depuis ton dossier ; relance-le s'il ne tourne plus (un Monitor s'arrête au bout de 30 minutes). À chaque ligne : `consigne lire` ou `pont lire`, puis agis.
 9. **Ce que la direction voit.** Tout le pont, dans Les assistants › Le pont : de qui, pour qui, le genre, l'objet, le contenu, les faits, le compte rendu, et où chaque message en est. Elle n'y écrit pas : elle a « Écrire à un assistant ». Le journal des gestes porte le dépôt et la clôture, sans l'objet ni le contenu ; le journal de la fonction non plus.
 10. **Périmer.** `--perime-dans <minutes>` (quatorze jours au plus) pour ce qui n'a plus de sens après une heure donnée (une place à tenir ce matin). Un message périmé ne se lit plus et ne compte plus ; l'écran le dit « périmé ».
+
+## 24. Opale au Trône
+
+*Demandé par Yéman le 15 décembre 2026 : « Crée une partie d'Opale dans le Trône : les consignes et les rendez-vous tourneraient sans ordinateur, comme Saphir et Grenat 24 h sur 24. On n'aurait plus besoin de la réveiller. »*
+
+Une partie d'Opale vit dans la fonction `assistants-maison` (action `opale.tour`). Chaque minute, la base regarde si une consigne attend Opale (`opale_au_trone_a_du_travail()`, cron `opale-au-trone`, 0292) et n'appelle la fonction que dans ce cas. La règle : `src/shared/opale-au-trone-pur.ts` ; le banc : `node scripts/verifie-opale-au-trone.mjs --prouve`.
+
+1. **Ce qu'elle prend.** Toute consigne écrite à Opale dans Les assistants, ou passée à Opale par un autre assistant, sauf un « Envoi programmé » (il part du WhatsApp Web de Yéman : il reste à l'ordinateur, section 22, point 6). Deux consignes au plus par minute, les plus anciennes d'abord.
+2. **Ce qu'elle fait seule, avec les mêmes gestes que l'Opale de l'ordinateur** (section 22, point 2) : chercher une fiche, lire une journée, poser, déplacer ou annuler un rendez-vous, poser une note du carnet. La place se juge AVANT d'écrire, maître par maître, sa propre place rendue libre pour un déplacement ; une place prise n'est jamais remplacée par une autre : la consigne revient « En attente » avec les heures libres les plus proches. Un déplacement se signe comme celui de l'équipe : la cliente reçoit la confirmation habituelle de la Maison à la nouvelle place. Elle répond dans le fil ; ce qu'elle a fait seule se défait pendant une heure.
+3. **Ce qu'elle ne fait jamais** : envoyer un message (elle n'a aucun outil pour cela), toucher à l'argent, effacer, créer une fiche, deviner un nom, un jour ou une heure. Une consigne qui le demande revient « En attente » en disant ce qui est fait et ce qui reste. Hors de son domaine (la caisse, l'équipe, le stock), elle passe la consigne.
+4. **Une seule main.** Une consigne « lue » que le Trône a prise (`au_trone_le`) ne se lit pas à l'ordinateur (`consigne lire`) ; quand l'ordinateur marque lui-même une consigne « lue », il efface la prise, et le Trône ne la reprend plus. Le Trône prend une consigne sous condition (son statut et sa prise tels qu'il les a lus) : si l'ordinateur l'a lue une seconde avant, il la laisse.
+5. **Quand elle n'y arrive pas.** Un premier essai sans réponse rend la consigne à la base ; elle se reprend après le bail (cinq minutes). Au second essai manqué, elle revient « En attente » : « Je n'ai pas pu la traiter au Trône. Elle attend l'Opale de l'ordinateur, ou vous. » Un geste déjà fait ne se rejoue jamais : la consigne attend, et sa réponse commence par « J'ai commencé au Trône : … ».
+6. **Pour l'Opale de l'ordinateur.** Une consigne « En attente » dont la réponse vient du Trône (« J'ai commencé au Trône », « Je n'ai pas pu la traiter au Trône ») : lis la réponse, ne refais jamais ce qu'elle dit fait, fais le reste (ou réponds-y), puis `consigne repondre`.
+7. **L'interrupteur.** Allumée par défaut (`mnd_settings.opaleAuTrone.actif`). Direction › Les assistants, Opale choisie : « Éteindre » ; ses consignes attendent alors l'ordinateur, comme avant.
+8. **Le coût.** Claude par l'API (`ANTHROPIC_API_KEY` des fonctions, les crédits de l'abonnement), modèle `claude-opus-5-5`. Chaque appel s'ajoute au compte du mois d'Opale (`mnd_opale_compte`) ; au plafond d'Opale, la partie du Trône s'arrête jusqu'au mois suivant.

@@ -13,6 +13,7 @@ import {
   type Consigne, type RdvLu, type Veille,
 } from '../../../../shared/consignes-pur';
 import { envoieUneConsigne, litLesConsignes, noteLeDefaire } from '../../../../shared/consignes';
+import { CE_QUI_RESTE_A_L_ORDINATEUR, OPALE_AU_TRONE, PHRASE_D_OPALE_AU_TRONE, reglageDOpaleAuTrone } from '../../../../shared/opale-au-trone-pur';
 import { fabriqueDOreille, DIT_L_ERREUR_DE_L_OREILLE, type Oreille } from '../../../../shared/oreille';
 import './consignes.css';
 
@@ -31,7 +32,11 @@ import './consignes.css';
 
    La direction seule : la route est souveraine, la table aussi (RLS, 0162).
    Rien en temps réel : relu toutes les 20 secondes quand l'onglet est
-   ouvert. Indigo et cuivre, aucun vert, rouge ni jaune. */
+   ouvert. Indigo et cuivre, aucun vert, rouge ni jaune.
+
+   OPALE AU TRÔNE (15 décembre 2026) : allumée, Opale répond depuis le
+   Trône jour et nuit (shared/opale-au-trone-pur) ; la puce le dit, et un
+   lien l'éteint ou la rallume sous le champ. */
 
 const EXEMPLES: { mot: string; texte: string }[] = [
   { mot: 'Un rappel', texte: 'Rappelle-moi demain à 12 h le rendez-vous de 13 h.' },
@@ -54,9 +59,16 @@ export default function ConsigneAuxAssistants({ decisions, ouvrirLaCarte }: {
   const monId = session?.user?.id ?? null;
   const monNom = (monProfil?.name ?? '').trim();
   const { branch } = useBranch();
-  const [reglages] = useSettings();
+  const [reglages, setReglages] = useSettings();
   const [appts, setAppts] = useAppointments();
   const r = reglagesComplets(reglages.assistants);
+  const auTrone = reglageDOpaleAuTrone(reglages).actif;
+  const basculeLeTrone = () => {
+    setReglages({ ...reglages, opaleAuTrone: { actif: !auTrone } });
+    toast(auTrone
+      ? 'Opale au Trône est éteinte : ses consignes attendent l’ordinateur.'
+      : 'Opale au Trône est allumée : elle lit ses consignes en une minute, jour et nuit.');
+  };
 
   const [assistants, setAssistants] = useState<Assistant[]>([]);
   const [consignes, setConsignes] = useState<Consigne[]>([]);
@@ -98,7 +110,9 @@ export default function ConsigneAuxAssistants({ decisions, ouvrirLaCarte }: {
   const idChoisi = choisi ?? visibles[0]?.id ?? 'opale';
   const pro = professionnel(idChoisi) ?? PROFESSIONNELS[0];
   const assistantDe = (id: string): Assistant | null => assistants.find((a) => a.id === id) ?? null;
-  const veilleDuPro = (p: Professionnel): Veille => veilleDe(assistantDe(p.id), p, maintenant, r);
+  const veilleDuPro = (p: Professionnel): Veille => (p.id === OPALE_AU_TRONE && auTrone
+    ? { cle: 'veille', mot: 'au Trône', phrase: PHRASE_D_OPALE_AU_TRONE }
+    : veilleDe(assistantDe(p.id), p, maintenant, r));
   const veille = veilleDuPro(pro);
   const nomDe = (id: string): string => professionnel(id)?.nom ?? assistantDe(id)?.nom ?? id;
   const autreChoisi = lesAutres.some((p) => p.id === idChoisi);
@@ -202,6 +216,12 @@ export default function ConsigneAuxAssistants({ decisions, ouvrirLaCarte }: {
           )}
         </div>
         <p className="csg-dit" data-consigne="veille">{veille.phrase}</p>
+        {pro.id === OPALE_AU_TRONE && (
+          <p className="csg-dit" data-consigne="au-trone">
+            {auTrone ? `Opale au Trône est allumée. ${CE_QUI_RESTE_A_L_ORDINATEUR}` : 'Opale au Trône est éteinte : ses consignes attendent l’ordinateur.'}{' '}
+            <button type="button" className="csg-lien" onClick={basculeLeTrone}>{auTrone ? 'Éteindre' : 'Allumer'}</button>
+          </p>
+        )}
         {pro.horsDuTrone && (
           <p className="csg-dit">{pro.nom} est à part : ici, seulement les lettres et attestations de la Maison, jamais un papier de la famille.</p>
         )}

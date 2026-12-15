@@ -14,7 +14,8 @@
      `scripts/terminer-copie-serveur.mjs`) : ce bloc, entre ses repères
      ⟨cle-du-cron⟩, y est recopié tel quel par ce script (une fonction Edge
      n'importe rien de `src/`). Une copie ne se retouche jamais à la main ;
-   · les quatre fonctions REGROUPÉES (assistant-maison, reception-wa,
+   · les cinq fonctions REGROUPÉES (assistant-maison, assistants-maison depuis
+     Opale au Trône le 15 décembre 2026, reception-wa,
      conseil-du-matin, tri-des-messages) : leur source `scripts/serveur/<f>.ts`
      importe ce module, et esbuild l'emporte dans le fichier généré. Elles ne
      portent ni repères ni copie : ne pas leur en poser, ni les inscrire dans

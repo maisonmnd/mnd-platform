@@ -58,6 +58,14 @@
    a déposé les retours qu'il n'a pas encore vus (livré exactement une fois
    dans les deux sens ; `marquer: false` pour le guetteur) ; `pont.repondre`
    dit en cours, fait, refusé, une question, ou un oui attendu avec sa carte.
+
+   OPALE AU TRÔNE (15 décembre 2026) : « les consignes et les rendez-vous
+   tourneraient sans ordinateur, comme Saphir et Grenat » (Yéman). La base
+   appelle `opale.tour` (clé service) chaque minute quand une consigne
+   attend Opale (0292) ; la fonction répond aussitôt et travaille en fond.
+   Claude lit la consigne, agit par les gestes ci-dessus sous leurs verrous
+   (la place jugée avant d'écrire), et répond. Jamais un message, l'argent,
+   un effacement. Les règles : shared/opale-au-trone-pur.
    Un message pressé déposé à un assistant qui dort prévient son porteur,
    une fois, de 7 h à 22 h. Les règles : shared/pont-pur.
 
@@ -67,6 +75,7 @@
    version et le nombre d'assistants. Le jeton rendu par `jeton.donner` n'est
    jamais journalisé. */
 import { createClient } from 'npm:@supabase/supabase-js@2';
+import { memeCle, noteLeRefus } from '../../src/shared/cle-du-cron-pur';
 import {
   ACTIONS_DU_JETON, CHOIX_AVEC_TEXTE, CHOIX_PAR_GENRE, EN_TETE_DU_JETON_ASSISTANT, GENRES_AVEC_FAITS, PORTE_ASSISTANT, RELAIS_DIT, RELAIS_QUI_DEMANDE_UN_GESTE,
   aCotonou, bilanEstPropre, corpsDeNotification, cleDeJour, cronsDeLaVeille, dansLaVeille, echeanceOuvree, empecheDit, empreinteDuJetonAssistant,
@@ -89,9 +98,18 @@ import {
   FICHES_AU_PLUS, LECTURES_PAR_JOUR, ficheCorrespond, ficheLisible, lisLaRecherche, motifDeLaBase, pieceDeLaLecture,
 } from '../../src/shared/assistants-fiches-pur';
 import {
-  CONSIGNES_LUES_AU_PLUS, DEFAIRE_PENDANT_MS, MOT_DE_PASSE_AU_PLUS, STATUTS_A_LIRE, STATUTS_NOUVEAUX, defaireDeLAnnulation, defaireDeLaNote, defaireDeLaPose,
-  defaireDuDeplacement, estNouvelle, notificationDuOui, peutPasser, reponseDeConsigne,
+  CONSIGNES_LUES_AU_PLUS, DEFAIRE_PENDANT_MS, MOT_DE_PASSE_AU_PLUS, REPONSE_AU_PLUS, STATUTS_A_LIRE, STATUTS_NOUVEAUX, defaireDeLAnnulation, defaireDeLaNote, defaireDeLaPose,
+  defaireDuDeplacement, estNouvelle, jourDit, notificationDuOui, peutPasser, reponseDeConsigne, type GesteADefaire,
 } from '../../src/shared/consignes-pur';
+import { agendaDepuisLesLignes, type AgendaDuServeur, type LignesDeLAgenda } from '../../src/shared/place-du-serveur';
+import { dureeDesPrestations, ouvertureDuJour } from '../../src/shared/agenda-pur';
+import { CLE_DU_COMPTE_D_OPALE, compteDOpaleApres, opaleAuPlafond } from '../../src/shared/opale-plafond-pur';
+import {
+  BAIL_DU_TRONE_MS, CONSIGNES_PAR_PASSAGE, DUREE_D_UNE_CONSIGNE_MS, ESSAIS_AU_TRONE_AU_PLUS, MODELE_D_OPALE_AU_TRONE, OPALE_AU_TRONE,
+  OUTILS_D_OPALE_AU_TRONE, RDV_DU_JOUR_AU_PLUS, REPONSE_DU_TRONE_QUI_REND, RESULTAT_D_OUTIL_AU_PLUS, TOURS_D_OUTILS_AU_TRONE,
+  consigneDuSysteme, dureeDuRdv, estUnOutil, heuresLibresDuMaitre, laPlaceTientPourLeMaitre, lisLaFin, messageDeLaConsigne, momentDuRdv,
+  refusDit, reglageDOpaleAuTrone, seprendAuTrone, tenueParLeTrone, type FinDeConsigne,
+} from '../../src/shared/opale-au-trone-pur';
 import {
   MESSAGES_LUS_AU_PLUS, STATUTS_CLOS_DU_PONT, STATUTS_NOUVEAUX_DU_PONT, STATUTS_OUVERTS_DU_PONT, GENRE_DU_PONT_DIT, depotDuPont, estNouveauSurLePont,
   notificationDuPont, pontPerime, reponseDuPont, type GenreDuPont, type PontAuPassage,
@@ -108,7 +126,10 @@ declare const Deno: {
 /* 15 décembre 2026 : L'équilibre du dirigeant. Une dépense du foyer se refuse
    à Opale (motif `foyer`) : elle entre au Trône par la phrase du souverain, en
    prélèvement, jamais en charge. */
-const VERSION = '2026-12-15-a · le pont des assistants : pont.deposer, pont.lire, pont.repondre ; le passage compte ce qui attend sur le pont';
+/* 15 décembre 2026, 2026-12-15-a : le pont des assistants (pont.deposer,
+   pont.lire, pont.repondre ; le passage compte ce qui attend sur le pont).
+   Puis 2026-12-15-b : Opale au Trône (section 24 de la charte). */
+const VERSION = '2026-12-15-b · Opale au Trône : opale.tour (le cron chaque minute quand une consigne l attend), les consignes d Opale lues et faites sans ordinateur, jour et nuit ; rdv.deplacer signe equipe quand le Trône deplace ; consigne.lire ne rend pas ce que le Trône tient';
 /** La maison phare, quand l'assistant n'a pas de branche et que la table n'en dit pas. */
 const BRANCHE_PHARE = 'br-40r6u6frno';
 const ECRAN = 'Les assistants';
@@ -171,7 +192,7 @@ type LignePont = {
 };
 type Fiche = { id: string; name?: string; prenom?: string; phone?: string; phone2?: string; civilite?: string; auMasculin?: boolean; branchId?: string };
 type Souverain = { userId: string; nom: string };
-type Porte = { genre: 'jeton'; moi: LigneAssistant } | { genre: 'souverain'; qui: Souverain };
+type Porte = { genre: 'jeton'; moi: LigneAssistant } | { genre: 'souverain'; qui: Souverain } | { genre: 'cron' };
 type Corps = Record<string, unknown>;
 
 const CORS: Record<string, string> = {
@@ -274,6 +295,13 @@ class Serveur {
   async assistant(id: string): Promise<LigneAssistant | null> {
     const { data } = await this.sb.from('assistants').select('*').eq('id', id).maybeSingle();
     return (data ?? null) as LigneAssistant | null;
+  }
+  /** `mnd_settings` tel quel (Opale au Trône lit son réglage) ; illisible : vide. */
+  async reglagesBruts(): Promise<unknown> {
+    try {
+      const { data } = await this.sb.from('documents').select('data').eq('key', 'mnd_settings').maybeSingle();
+      return (data?.data ?? null) as unknown;
+    } catch { return null; }
   }
   async reglages(): Promise<Required<ReglagesAssistants>> {
     const { data } = await this.sb.from('documents').select('data').eq('key', 'mnd_settings').maybeSingle();
@@ -805,7 +833,16 @@ async function rdvDeplacer(s: Serveur, moi: LigneAssistant, d: Corps): Promise<R
   const v = await rdvSousVerrou(s, d);
   if (!v.ok) return v.reponse;
   const avant = v.ligne.data;
-  const apres: Rdv = { ...avant, date, time };
+  /* OPALE AU TRÔNE (15 décembre 2026) : un déplacement fait sur une consigne
+     de la direction se signe comme celui de l'équipe (`deplacePar: 'equipe'`) :
+     confirmation-rdv renvoie à la cliente sa confirmation à la nouvelle place,
+     par le modèle approuvé, sous une clé neuve. L'Opale de l'ordinateur ne
+     signe pas : rien ne change pour elle. */
+  const signeEquipe = d.signe === 'equipe';
+  const apres: Rdv = {
+    ...avant, date, time,
+    ...(signeEquipe ? { deplaceLe: new Date().toISOString(), deplacePar: 'equipe', deplaceDe: { date: avant.date, time: avant.time } } : {}),
+  };
   const ecrit = await ecrisLeRdv(s, v.ligne, apres);
   if (!ecrit) return refus('modifie-entre-temps', 409);
   const maintenantMs = Date.now();
@@ -1079,20 +1116,40 @@ async function consigneLire(s: Serveur, moi: LigneAssistant, d: Corps): Promise<
   const { data, error } = await s.sb.from('assistants_consignes').select('*').eq('pour', moi.id).in('statut', [...STATUTS_A_LIRE])
     .order('ecrite_le', { ascending: true }).limit(CONSIGNES_LUES_AU_PLUS);
   if (error) { dis('consignes illisibles', { motif: String(error.message ?? '').slice(0, 80) }); return refus('consignes-absentes', 503); }
-  const lignes = (data ?? []) as LigneConsigne[];
+  /* OPALE AU TRÔNE (15 décembre 2026) : une consigne que le Trône tient
+     (« lue » avec sa prise) ne se lit pas ici : deux Opale ne font jamais
+     la même. Le Trône éteint, elle revient ici au bout de son bail. */
+  const lueLeMs = Date.now();
+  const estOpale = moi.id === OPALE_AU_TRONE;
+  const troneAllume = estOpale ? reglageDOpaleAuTrone(await s.reglagesBruts()).actif : false;
+  const lues = ((data ?? []) as (LigneConsigne & { au_trone_le?: string | null })[])
+    .filter((l) => !estOpale || !tenueParLeTrone({ statut: l.statut, auTroneLe: l.au_trone_le ?? null }, lueLeMs, troneAllume));
   /* Le guetteur (ou la session) a regardé : l'écran le dit. Une colonne à part, jamais `etat`. */
   try { await s.sb.from('assistants').update({ guette_le: maintenant }).eq('id', moi.id); } catch { /* la colonne manque avant 0162 */ }
   /* L'état des cartes liées : le oui (ou le non) de la direction, à exécuter puis à clore. */
-  const ids = lignes.map((l) => l.decision_id).filter((x): x is string => !!x);
+  const ids = lues.map((l) => l.decision_id).filter((x): x is string => !!x);
   const cartes = new Map<string, LigneDecision>();
   if (ids.length) {
     const { data: decs } = await s.sb.from('assistants_decisions').select('*').in('id', ids);
     for (const dec of (decs ?? []) as LigneDecision[]) cartes.set(dec.id, dec);
   }
-  const nouvelles = lignes.filter((l) => estNouvelle(l.statut)).map((l) => l.id);
+  let nouvelles = lues.filter((l) => estNouvelle(l.statut)).map((l) => l.id);
+  let lignes = lues;
   if (marquer && nouvelles.length) {
-    await s.sb.from('assistants_consignes').update({ statut: 'lue', lue_le: maintenant })
-      .in('id', nouvelles).eq('pour', moi.id).in('statut', [...STATUTS_NOUVEAUX]);
+    if (estOpale) {
+      /* OPALE AU TRÔNE : l'ordinateur marque « lue » et efface la prise du
+         Trône (une reprise après un premier essai manqué ne la lui volera
+         pas) ; une consigne que le Trône a prise entre la lecture et la
+         marque n'est pas rendue ici. */
+      const { data: marquees } = await s.sb.from('assistants_consignes').update({ statut: 'lue', lue_le: maintenant, au_trone_le: null })
+        .in('id', nouvelles).eq('pour', moi.id).in('statut', [...STATUTS_NOUVEAUX]).select('id');
+      const ok = new Set(((marquees ?? []) as { id: string }[]).map((r) => r.id));
+      lignes = lues.filter((l) => !estNouvelle(l.statut) || ok.has(l.id));
+      nouvelles = nouvelles.filter((id) => ok.has(id));
+    } else {
+      await s.sb.from('assistants_consignes').update({ statut: 'lue', lue_le: maintenant })
+        .in('id', nouvelles).eq('pour', moi.id).in('statut', [...STATUTS_NOUVEAUX]);
+    }
   }
   const consignes = lignes.map((l) => {
     const c = consigneDe(l);
@@ -1510,9 +1567,430 @@ async function placeTrancher(s: Serveur, qui: Souverain, d: Corps): Promise<Resp
   return rendu({ rdvId: rdv.id, choix, updatedAt: ecrit.updated_at, sent, deposes });
 }
 
+/* ── OPALE AU TRÔNE (15 décembre 2026) ─────────────────────────────────
+   « Crée une partie d'Opale dans le Trône : les consignes et les rendez-vous
+   tourneraient sans ordinateur, comme Saphir et Grenat 24 h sur 24 »
+   (Yéman). La base appelle `opale.tour` chaque minute quand une consigne
+   attend Opale (cron `opale-au-trone`, 0292). La fonction répond aussitôt et
+   travaille en fond (`EdgeRuntime.waitUntil`) : elle prend la consigne SOUS
+   CONDITION (statut et bail lus), la lit avec Claude, agit par les gestes
+   de l'Opale de l'ordinateur (fiche.chercher, rdv.poser, rdv.deplacer,
+   rdv.annuler, note.poser), sous leurs verrous, la place jugée AVANT
+   d'écrire, puis répond par consigne.repondre (ou la passe). Ce qu'elle a
+   fait seule se défait pendant une heure. Les règles et la consigne de
+   Claude : shared/opale-au-trone-pur. */
+
+type LigneConsigneAuTrone = LigneConsigne & { updated_at?: string; au_trone_le?: string | null; au_trone_essais?: number | null };
+// deno-lint-ignore no-explicit-any
+type ReponseDeClaude = Record<string, any>;
+type EtatDUneConsigne = { consigneId: string; gestes: GesteADefaire[]; dits: string[] };
+type ContexteDuTour = { maitres: string[]; maitreParDefaut: string; prestations: { id: string; name: string; durationMin?: number }[] };
+
+/** Une tâche de fond quand la plate-forme l'offre (le modèle de demande-submit). */
+const enFond = (p: Promise<unknown>): boolean => {
+  const er = (globalThis as { EdgeRuntime?: { waitUntil?: (p: Promise<unknown>) => void } }).EdgeRuntime;
+  try {
+    if (er?.waitUntil) { er.waitUntil(p); return true; }
+  } catch { /* sans tâche de fond */ }
+  return false;
+};
+
+/** UN APPEL À CLAUDE, par l'API (la clé `ANTHROPIC_API_KEY` des fonctions,
+    celle de l'organisation liée à l'abonnement). Une panne passagère (429,
+    529, 5xx) se retente une fois après trois secondes. */
+async function appelleClaude(corps: Corps): Promise<{ ok: true; r: ReponseDeClaude } | { ok: false; motif: string }> {
+  const cle = (Deno.env.get('ANTHROPIC_API_KEY') ?? '').trim();
+  if (!cle) return { ok: false, motif: 'sans-cle' };
+  for (let essai = 0; essai < 2; essai += 1) {
+    const ctrl = new AbortController();
+    const minuterie = setTimeout(() => ctrl.abort(), 90_000);
+    try {
+      const rep = await fetch('https://api.anthropic.com/v1/messages', {
+        method: 'POST',
+        headers: { 'content-type': 'application/json', 'x-api-key': cle, 'anthropic-version': '2023-06-01' },
+        body: JSON.stringify(corps),
+        signal: ctrl.signal,
+      });
+      const j = (await rep.json().catch(() => null)) as ReponseDeClaude | null;
+      if (rep.ok && j) return { ok: true, r: j };
+      if (essai === 0 && (rep.status === 429 || rep.status >= 500)) { await new Promise((r) => setTimeout(r, 3000)); continue; }
+      return { ok: false, motif: `claude-${rep.status}` };
+    } catch {
+      if (essai === 0) continue;
+      return { ok: false, motif: 'claude-injoignable' };
+    } finally {
+      clearTimeout(minuterie);
+    }
+  }
+  return { ok: false, motif: 'claude-injoignable' };
+}
+
+/** La branche du jour : la vedette active, sinon la première active, sinon la première. */
+async function brancheDuTour(s: Serveur): Promise<{ id: string; data?: Record<string, unknown> | null } | null> {
+  const { data } = await s.sb.from('branches').select('id, data').limit(100);
+  const lignes = (data ?? []) as { id: string; data?: Record<string, unknown> | null }[];
+  const active = (b: { data?: Record<string, unknown> | null }) => (b.data?.status ?? 'active') !== 'paused';
+  return lignes.find((b) => (b.data?.flagship === true || b.data?.flagship === 'true') && active(b))
+    ?? lignes.find((b) => active(b)) ?? lignes[0] ?? null;
+}
+
+/** L'AGENDA D'UN JOUR, tel que le juge du serveur le lit (whatsapp-automate,
+    `litLAgenda`, sur un seul jour) : la branche, les réglages, les horaires
+    d'exception, la vitrine, le catalogue et ses familles, les murs du jour,
+    les créneaux pris (`creneaux_occupes`) et les places du jour. `null` si
+    une seule lecture manque : sans agenda sûr, aucune place. */
+async function litLAgendaDuJour(s: Serveur, date: string): Promise<{ agenda: AgendaDuServeur; branche: { masters?: unknown; masterParDefaut?: unknown } } | null> {
+  const b = await brancheDuTour(s);
+  if (!b) return null;
+  const [docs, services, categories, blocages, occupes, places] = await Promise.all([
+    s.sb.from('documents').select('key, data').in('key', ['mnd_settings', 'mnd_horaires_exceptions', 'mnd_vitrine_config']),
+    s.sb.from('catalog_services').select('id, data').limit(1000),
+    s.sb.from('catalog_categories').select('id, data').limit(1000),
+    s.sb.from('blocages').select('id, data').eq('data->>branchId', b.id).eq('data->>date', date).limit(500),
+    s.sb.rpc('creneaux_occupes', { p_branch: b.id, p_du: date, p_au: date }),
+    s.sb.rpc('places_en_ligne_du', { p_branch: b.id, p_debut: date, p_fin: date }),
+  ]);
+  if (docs.error || services.error || categories.error || blocages.error || occupes.error) {
+    dis('opale au trone · agenda illisible');
+    return null;
+  }
+  const doc = (k: string): unknown => ((docs.data ?? []) as { key: string; data: unknown }[]).find((x) => x.key === k)?.data ?? null;
+  const lignes: LignesDeLAgenda = {
+    branche: b,
+    reglages: doc('mnd_settings'),
+    exceptions: doc('mnd_horaires_exceptions'),
+    vitrine: doc('mnd_vitrine_config'),
+    services: services.data ?? [],
+    categories: categories.data ?? [],
+    blocages: blocages.data ?? [],
+    occupes: Array.isArray(occupes.data) ? occupes.data : [],
+    ...(!places.error && Array.isArray(places.data) ? { places: places.data } : {}),
+  };
+  const agenda = agendaDepuisLesLignes(lignes);
+  if (!agenda) return null;
+  return { agenda, branche: (b.data ?? {}) as { masters?: unknown; masterParDefaut?: unknown } };
+}
+
+const enJson = async (r: Response): Promise<Corps> => {
+  try { return (await r.json()) as Corps; } catch { return { ok: false, motif: 'illisible' }; }
+};
+/** Le résultat d'un outil, pour Claude : du JSON, jamais trop long. */
+const pourClaude = (o: unknown): string => {
+  const t = JSON.stringify(o);
+  return t.length > RESULTAT_D_OUTIL_AU_PLUS ? `${t.slice(0, RESULTAT_D_OUTIL_AU_PLUS)}…` : t;
+};
+/** Un refus des gestes, avec ce qu'il veut dire. La version ne sert à rien à Claude. */
+const avecLeDit = (c: Corps): Corps => {
+  const { version: _v, ...reste } = c;
+  return reste.ok === false && typeof reste.motif === 'string' ? { ...reste, dit: refusDit(reste.motif) } : reste;
+};
+const refusPourClaude = (motif: string, plus: Corps = {}): string => pourClaude({ ok: false, motif, dit: refusDit(motif), ...plus });
+const prenomSeul = (nom: unknown): string => chaine(nom).split(/\s+/)[0] ?? '';
+const STATUTS_A_VENIR = ['confirmé', 'en attente'];
+
+/** UN OUTIL D'OPALE AU TRÔNE : il agit par le geste de l'Opale de
+    l'ordinateur, la place jugée avant. Ce qui est fait seul s'ajoute à ce
+    que la direction pourra défaire. */
+async function outilDOpaleAuTrone(s: Serveur, moi: LigneAssistant, nom: string, input: unknown, e: EtatDUneConsigne): Promise<string> {
+  const i = (input && typeof input === 'object' ? input : {}) as Corps;
+  const ms = Date.now();
+  const aujourdhui = aCotonou(ms).dateISO;
+  const ids = (v: unknown): string[] => (Array.isArray(v) ? v.filter((x): x is string => typeof x === 'string' && !!x.trim()).map((x) => x.trim()) : []);
+
+  if (nom === 'chercher_fiche') {
+    const nomCherche = chaine(i.nom);
+    const numero = chaine(i.numero);
+    return pourClaude(avecLeDit(await enJson(await ficheChercher(s, moi, { ...(nomCherche ? { nom: nomCherche } : {}), ...(numero ? { numeroCle: numero } : {}) }))));
+  }
+
+  if (nom === 'lire_le_jour') {
+    const date = chaine(i.date);
+    if (!estDate(date)) return refusPourClaude('creneau_invalide');
+    const lu = await litLAgendaDuJour(s, date);
+    if (!lu) return refusPourClaude('agenda-illisible');
+    const services = lu.agenda.services;
+    const nomDe = (id: string) => services.find((p) => p.id === id)?.name ?? id;
+    const { data: lignes } = await s.sb.from('appointments').select('id, data').eq('data->>date', date).limit(200);
+    const rendezVous = ((lignes ?? []) as { id: string; data: Rdv }[])
+      .filter((l) => l.data && (!l.data.branchId || l.data.branchId === lu.agenda.branchId) && l.data.status !== 'annulé')
+      .sort((a, b) => chaine(a.data.time).localeCompare(chaine(b.data.time)))
+      .slice(0, RDV_DU_JOUR_AU_PLUS)
+      .map((l) => ({
+        id: l.id, heure: l.data.time, dureeMin: dureeDuRdv(l.data, services), maitre: l.data.master, statut: l.data.status,
+        prestations: (Array.isArray(l.data.serviceIds) ? l.data.serviceIds : []).map(String).map(nomDe), cliente: prenomSeul(l.data.clientName),
+      }));
+    let heuresLibres: { maitre: string; dureeMin: number; heures: string[] }[] = [];
+    const rdvId = chaine(i.rdvId);
+    if (rdvId) {
+      const l = await s.rdv(rdvId);
+      if (!l) return refusPourClaude('rdv-inconnu');
+      const dureeMin = dureeDuRdv(l.data, services);
+      const sauf = l.data.date === date ? { date: l.data.date, time: l.data.time } : null;
+      heuresLibres = [{ maitre: l.data.master, dureeMin, heures: heuresLibresDuMaitre(lu.agenda, l.data.master, date, dureeMin, sauf, ms) }];
+    } else {
+      const voulus = ids(i.serviceIds);
+      const dureeMin = voulus.length ? dureeDesPrestations(voulus, services) : 60;
+      heuresLibres = lu.agenda.maitres.map((m) => ({ maitre: m, dureeMin, heures: heuresLibresDuMaitre(lu.agenda, m, date, dureeMin, null, ms) }));
+    }
+    const ouverture = ouvertureDuJour(date, lu.agenda.semaine, lu.agenda.exceptions);
+    return pourClaude({ ok: true, date, jour: jourDit(date), ferme: ouverture.closed, rendezVous, heuresLibres });
+  }
+
+  if (nom === 'poser_rdv') {
+    const clientId = chaine(i.clientId);
+    const date = chaine(i.date);
+    const time = heureNette(i.time);
+    const serviceIds = ids(i.serviceIds);
+    if (!clientId) return refusPourClaude('fiche-inconnue');
+    if (!estDate(date) || !time) return refusPourClaude('creneau_invalide');
+    if (serviceIds.length === 0) return refusPourClaude('prestations');
+    const fiche = await s.ficheParId(clientId);
+    if (!fiche) return refusPourClaude('fiche-inconnue');
+    const numero = cleDuNumero(fiche.phone ?? '') ?? cleDuNumero(fiche.phone2 ?? '');
+    if (!numero) return refusPourClaude('numero-invalide');
+    const lu = await litLAgendaDuJour(s, date);
+    if (!lu) return refusPourClaude('agenda-illisible');
+    if (serviceIds.some((id) => !lu.agenda.services.some((p) => p.id === id))) return refusPourClaude('prestation-inconnue');
+    const voulu = chaine(i.maitre);
+    if (voulu && !lu.agenda.maitres.includes(voulu)) return pourClaude({ ok: false, motif: 'maitre-inconnu', dit: 'ce maître n’est pas à la liste', maitres: lu.agenda.maitres });
+    const maitre = voulu || maitreParDefaut(lu.branche);
+    const dureeMin = dureeDesPrestations(serviceIds, lu.agenda.services);
+    const place = laPlaceTientPourLeMaitre(lu.agenda, maitre, { date, time, dureeMin }, null, ms);
+    if (!place.ok) return refusPourClaude(place.erreur, { heuresLibres: heuresLibresDuMaitre(lu.agenda, maitre, date, dureeMin, null, ms) });
+    const note = chaine(i.note);
+    const c = await enJson(await rdvPoser(s, moi, {
+      numeroCle: numero, clientId, serviceIds, date, time, pourMaitre: chaine(moi.porteur_team_id), master: maitre, dureeMin,
+      ...(note ? { note } : {}), ...(i.ajouter === true ? { ajouter: true } : {}),
+      idempotence: `trone:${e.consigneId}:${clientId}:${date}T${time}`,
+    }));
+    if (c.ok === true && c.defaire) { e.gestes.push(c.defaire as GesteADefaire); e.dits.push(`un rendez-vous posé le ${momentDuRdv(date, time)}`); }
+    return pourClaude(avecLeDit(c));
+  }
+
+  if (nom === 'deplacer_rdv') {
+    const rdvId = chaine(i.rdvId);
+    const date = chaine(i.date);
+    const time = heureNette(i.time);
+    if (!rdvId) return refusPourClaude('rdv-inconnu');
+    if (!estDate(date) || !time) return refusPourClaude('creneau_invalide');
+    const l = await s.rdv(rdvId);
+    if (!l) return refusPourClaude('rdv-inconnu');
+    if (!STATUTS_A_VENIR.includes(l.data.status) || chaine(l.data.date) < aujourdhui) return refusPourClaude('rdv-clos');
+    if (l.data.date === date && l.data.time === time) return pourClaude({ ok: true, verdict: 'deja', dit: 'il est déjà à cette place' });
+    const lu = await litLAgendaDuJour(s, date);
+    if (!lu) return refusPourClaude('agenda-illisible');
+    const maitre = chaine(l.data.master) || maitreParDefaut(lu.branche);
+    const dureeMin = dureeDuRdv(l.data, lu.agenda.services);
+    const sauf = l.data.date === date ? { date: l.data.date, time: l.data.time } : null;
+    const place = laPlaceTientPourLeMaitre(lu.agenda, maitre, { date, time, dureeMin }, sauf, ms);
+    if (!place.ok) return refusPourClaude(place.erreur, { heuresLibres: heuresLibresDuMaitre(lu.agenda, maitre, date, dureeMin, sauf, ms) });
+    const c = await enJson(await rdvDeplacer(s, moi, { rdvId, updatedAt: l.updated_at, date, time, signe: 'equipe' }));
+    if (c.ok === true && c.defaire) { e.gestes.push(c.defaire as GesteADefaire); e.dits.push(`un rendez-vous déplacé au ${momentDuRdv(date, time)}`); }
+    return pourClaude(avecLeDit(c));
+  }
+
+  if (nom === 'annuler_rdv') {
+    const rdvId = chaine(i.rdvId);
+    const l = rdvId ? await s.rdv(rdvId) : null;
+    if (!l) return refusPourClaude('rdv-inconnu');
+    if (l.data.status === 'annulé') return pourClaude({ ok: true, verdict: 'deja', dit: 'il est déjà annulé' });
+    if (!STATUTS_A_VENIR.includes(l.data.status) || chaine(l.data.date) < aujourdhui) return refusPourClaude('rdv-clos');
+    const c = await enJson(await rdvAnnuler(s, moi, { rdvId, updatedAt: l.updated_at }));
+    if (c.ok === true && c.defaire) { e.gestes.push(c.defaire as GesteADefaire); e.dits.push(`le rendez-vous du ${momentDuRdv(l.data.date, l.data.time)} annulé`); }
+    return pourClaude(avecLeDit(c));
+  }
+
+  if (nom === 'poser_note') {
+    const rdvId = chaine(i.rdvId);
+    const c = await enJson(await notePoser(s, moi, { rdvId, note: chaine(i.note) }));
+    if (c.ok === true && c.defaire) { e.gestes.push(c.defaire as GesteADefaire); e.dits.push('une note posée au carnet'); }
+    return pourClaude(avecLeDit(c));
+  }
+
+  return pourClaude({ ok: false, motif: 'outil-inconnu' });
+}
+
+/** LE COMPTE DU MOIS : la dépense d'Opale au Trône s'ajoute à celle
+    d'Opale (`mnd_opale_compte`, le livre des crédits), au prix de la table
+    unique. Une tentative ; un compte manqué n'arrête rien. */
+async function compteDOpaleAuTrone(s: Serveur, usages: unknown[]): Promise<void> {
+  if (usages.length === 0) return;
+  try {
+    const mois = aCotonou(Date.now()).dateISO.slice(0, 7);
+    const { data } = await s.sb.from('documents').select('data').eq('key', CLE_DU_COMPTE_D_OPALE).maybeSingle();
+    await s.sb.from('documents').upsert({
+      key: CLE_DU_COMPTE_D_OPALE,
+      // deno-lint-ignore no-explicit-any
+      data: compteDOpaleApres((data as { data?: unknown } | null)?.data, mois, MODELE_D_OPALE_AU_TRONE, usages as any[]),
+      updated_at: new Date().toISOString(),
+    }, { onConflict: 'key' });
+  } catch (err) {
+    dis('opale au trone · compte non ecrit', { motif: String((err as Error)?.message ?? err).slice(0, 120) });
+  }
+}
+
+/** UNE CONSIGNE AU TRÔNE, de la prise à la réponse. */
+async function uneConsigneAuTrone(s: Serveur, moi: LigneAssistant, l: LigneConsigneAuTrone, ctx: ContexteDuTour): Promise<Corps> {
+  const debut = Date.now();
+  const prise = new Date(debut).toISOString();
+  const essais = Math.max(0, Math.round(Number(l.au_trone_essais ?? 0)) || 0) + 1;
+
+  /* ① LA PRISE, SOUS CONDITION : le statut et le bail tels qu'on les a lus.
+     L'Opale de l'ordinateur qui l'aurait marquée « lue » une seconde avant
+     la garde ; le Trône ne la touche plus. */
+  let q = s.sb.from('assistants_consignes')
+    .update({ statut: 'lue', lue_le: l.lue_le ?? prise, au_trone_le: prise, au_trone_essais: essais })
+    .eq('id', l.id).eq('pour', OPALE_AU_TRONE).eq('statut', l.statut);
+  q = l.au_trone_le ? q.eq('au_trone_le', l.au_trone_le) : q.is('au_trone_le', null);
+  const { data: pris, error: errPrise } = await q.select('id');
+  if (errPrise || !Array.isArray(pris) || pris.length === 0) return { id: l.id, issue: 'prise-ailleurs' };
+
+  /* ② CLAUDE LIT LA CONSIGNE ET AGIT, outil par outil. */
+  const e: EtatDUneConsigne = { consigneId: l.id, gestes: [], dits: [] };
+  const usages: unknown[] = [];
+  // deno-lint-ignore no-explicit-any
+  const messages: any[] = [{
+    role: 'user',
+    content: messageDeLaConsigne({
+      texte: l.texte, de: l.de, passeeDe: l.passee_de ?? null, passeeMot: l.passee_mot ?? null, maintenantMs: debut,
+      maitres: ctx.maitres, maitreParDefaut: ctx.maitreParDefaut, prestations: ctx.prestations,
+    }),
+  }];
+  let fin: FinDeConsigne | null = null;
+  let panne = '';
+  let relance = false;
+  for (let tour = 0; tour <= TOURS_D_OUTILS_AU_TRONE && !fin; tour += 1) {
+    if (Date.now() - debut > DUREE_D_UNE_CONSIGNE_MS) { panne = 'trop-long'; break; }
+    const a = await appelleClaude({
+      model: MODELE_D_OPALE_AU_TRONE, max_tokens: 4000,
+      system: [{ type: 'text', text: consigneDuSysteme(), cache_control: { type: 'ephemeral' } }],
+      tools: OUTILS_D_OPALE_AU_TRONE,
+      messages,
+    });
+    if (!a.ok) { panne = a.motif; break; }
+    usages.push(a.r.usage ?? null);
+    if (a.r.stop_reason === 'refusal') { panne = 'refus-du-modele'; break; }
+    // deno-lint-ignore no-explicit-any
+    const contenu: any[] = Array.isArray(a.r.content) ? a.r.content : [];
+    const appels = contenu.filter((b) => b?.type === 'tool_use');
+    if (appels.length === 0) {
+      /* Une réponse sans outil : une seule relance, puis la main passe. */
+      if (relance || contenu.length === 0) { panne = 'sans-fin'; break; }
+      relance = true;
+      messages.push({ role: 'assistant', content: contenu });
+      messages.push({ role: 'user', content: 'Termine par l’outil repondre, ou passer_la_consigne.' });
+      continue;
+    }
+    messages.push({ role: 'assistant', content: contenu });
+    const resultats: Corps[] = [];
+    for (const appel of appels) {
+      const nomDeLOutil = String(appel.name ?? '');
+      if (fin) { resultats.push({ type: 'tool_result', tool_use_id: appel.id, content: 'La consigne est déjà terminée.', is_error: true }); continue; }
+      if (nomDeLOutil === 'repondre' || nomDeLOutil === 'passer_la_consigne') {
+        const lue = lisLaFin(nomDeLOutil, appel.input);
+        if (lue.ok) { fin = lue.fin; resultats.push({ type: 'tool_result', tool_use_id: appel.id, content: 'ok' }); }
+        else resultats.push({ type: 'tool_result', tool_use_id: appel.id, content: `Refusé : ${lue.motif}. Recommence.`, is_error: true });
+        continue;
+      }
+      const texte = estUnOutil(nomDeLOutil) ? await outilDOpaleAuTrone(s, moi, nomDeLOutil, appel.input, e) : 'Outil inconnu.';
+      resultats.push({ type: 'tool_result', tool_use_id: appel.id, content: texte });
+    }
+    if (fin) break;
+    messages.push({ role: 'user', content: resultats });
+  }
+  await compteDOpaleAuTrone(s, usages);
+
+  /* ③ LA FIN : la réponse (ce qui est fait seul se défait une heure), ou la consigne passée. */
+  if (fin && fin.genre === 'passer') {
+    const c = await enJson(await consignePasser(s, moi, { id: l.id, pour: fin.pour, mot: fin.mot }));
+    if (c.ok === true) {
+      dis('opale au trone · passee', { pour: fin.pour, gestes: e.gestes.length });
+      return { id: l.id, issue: 'passee', pour: fin.pour, appels: usages.length };
+    }
+    panne = `passer-refuse-${chaine(c.motif)}`;
+  } else if (fin) {
+    const defaire = fin.statut === 'faite' && e.gestes.length ? e.gestes : undefined;
+    const c = await enJson(await consigneRepondre(s, moi, { id: l.id, statut: fin.statut, reponse: fin.reponse, ...(defaire ? { defaire } : {}) }));
+    if (c.ok === true) {
+      dis('opale au trone · repondue', { statut: fin.statut, gestes: e.gestes.length, appels: usages.length });
+      return { id: l.id, issue: fin.statut, gestes: e.gestes.length, appels: usages.length };
+    }
+    panne = `reponse-refusee-${chaine(c.motif)}`;
+  }
+
+  /* ④ SANS FIN. Un geste déjà fait ne se rejoue jamais : la consigne attend,
+     et sa réponse dit ce qui est fait. Rien de fait : un autre essai après le
+     bail, puis la main revient à l'ordinateur. */
+  dis('opale au trone · sans fin', { panne, gestes: e.gestes.length, essais });
+  if (e.gestes.length > 0 || essais >= ESSAIS_AU_TRONE_AU_PLUS) {
+    const reponse = e.gestes.length > 0
+      ? `J’ai commencé au Trône : ${e.dits.join(' ; ')}. Je n’ai pas pu finir : la consigne attend l’Opale de l’ordinateur, ou vous.`.slice(0, REPONSE_AU_PLUS)
+      : REPONSE_DU_TRONE_QUI_REND;
+    await consigneRepondre(s, moi, { id: l.id, statut: 'en-attente', reponse });
+    return { id: l.id, issue: 'rendue', panne, gestes: e.gestes.length };
+  }
+  await s.sb.from('assistants_consignes').update({ statut: l.passee_de ? 'passee' : 'envoyee' })
+    .eq('id', l.id).eq('statut', 'lue').eq('au_trone_le', prise);
+  return { id: l.id, issue: 'a-reprendre', panne };
+}
+
+/** Les prestations que la consigne peut nommer : actives, non archivées, avec leur durée. */
+async function prestationsDuTour(s: Serveur): Promise<{ id: string; name: string; durationMin?: number }[]> {
+  const { data } = await s.sb.from('catalog_services').select('id, data').limit(1000);
+  return ((data ?? []) as Ligne[])
+    .map((r) => ({ id: String(r.id ?? ''), d: (r.data ?? {}) as Record<string, unknown> }))
+    .filter((r) => r.id && r.d.archived !== true && r.d.enabled !== false && chaine(r.d.name))
+    .map((r) => ({ id: r.id, name: chaine(r.d.name), ...(nombre(r.d.durationMin) ? { durationMin: Math.round(nombre(r.d.durationMin) as number) } : {}) }));
+}
+
+/** LE PASSAGE DU CRON (`opale.tour`) : le réglage, le plafond, puis au plus
+    deux consignes. `attendre` (un essai) : la réponse porte les issues. */
+async function opaleTour(s: Serveur, d: Corps): Promise<Response> {
+  const ms = Date.now();
+  const { data: docs } = await s.sb.from('documents').select('key, data').in('key', ['mnd_settings', CLE_DU_COMPTE_D_OPALE]);
+  const doc = (k: string): unknown => ((docs ?? []) as { key: string; data: unknown }[]).find((x) => x.key === k)?.data ?? null;
+  const reglages = (doc('mnd_settings') ?? {}) as { livreDesCredits?: unknown };
+  if (!reglageDOpaleAuTrone(reglages).actif) return rendu({ opale: 'eteinte' });
+  const p = opaleAuPlafond({ compte: doc(CLE_DU_COMPTE_D_OPALE), livre: reglages.livreDesCredits, mois: aCotonou(ms).dateISO.slice(0, 7) });
+  if (p.auPlafond) { dis('opale au trone · plafond du mois', { depense: p.depenseUsd, plafond: p.plafondUsd }); return rendu({ opale: 'plafond' }); }
+  if (!(Deno.env.get('ANTHROPIC_API_KEY') ?? '').trim()) return rendu({ opale: 'sans-cle' });
+  const moi = await s.assistant(OPALE_AU_TRONE);
+  if (!moi) return refus('opale-absente', 404);
+
+  const { data, error } = await s.sb.from('assistants_consignes').select('*').eq('pour', OPALE_AU_TRONE)
+    .in('statut', ['envoyee', 'passee', 'lue']).order('ecrite_le', { ascending: true }).limit(50);
+  if (error) { dis('opale au trone · consignes illisibles', { motif: String(error.message ?? '').slice(0, 80) }); return refus('consignes-absentes', 503); }
+  const lignes = (data ?? []) as LigneConsigneAuTrone[];
+  const vue = (l: LigneConsigneAuTrone) => ({ id: l.id, pour: l.pour, texte: l.texte, statut: l.statut, auTroneLe: l.au_trone_le ?? null, auTroneEssais: l.au_trone_essais ?? 0 });
+
+  /* Rendue à l'ordinateur : prise deux fois, restée sans réponse au-delà du bail. */
+  const aRendre = lignes.filter((l) => l.statut === 'lue' && Number(l.au_trone_essais ?? 0) >= ESSAIS_AU_TRONE_AU_PLUS
+    && Number.isFinite(Date.parse(l.au_trone_le ?? '')) && ms - Date.parse(l.au_trone_le ?? '') >= BAIL_DU_TRONE_MS);
+  for (const l of aRendre) await consigneRepondre(s, moi, { id: l.id, statut: 'en-attente', reponse: REPONSE_DU_TRONE_QUI_REND });
+
+  const aPrendre = lignes.filter((l) => seprendAuTrone(vue(l), ms)).slice(0, CONSIGNES_PAR_PASSAGE);
+  if (aPrendre.length === 0) return rendu({ opale: 'rien', rendues: aRendre.length });
+
+  const [branche, prestations] = await Promise.all([s.brancheVedette(), prestationsDuTour(s)]);
+  const maitres = Array.isArray(branche?.masters) ? (branche?.masters as unknown[]).filter((m): m is string => typeof m === 'string' && !!m) : [];
+  const ctx: ContexteDuTour = { maitres, maitreParDefaut: branche ? maitreParDefaut(branche) : '', prestations };
+  const travail = (async () => {
+    const issues: Corps[] = [];
+    for (const l of aPrendre) {
+      try { issues.push(await uneConsigneAuTrone(s, moi, l, ctx)); } catch (err) {
+        dis('opale au trone · panne', { motif: String((err as Error)?.message ?? err).slice(0, 120) });
+        issues.push({ id: l.id, issue: 'panne' });
+      }
+    }
+    return issues;
+  })();
+  if (d.attendre === true || !enFond(travail)) return rendu({ opale: 'fait', issues: await travail, rendues: aRendre.length });
+  return rendu({ opale: 'au-travail', consignes: aPrendre.length, rendues: aRendre.length });
+}
+
 /* ── La porte, puis l'action ──────────────────────────────────────────── */
 
-async function laPorte(sb: Base, req: Request): Promise<Porte | null> {
+async function laPorte(sb: Base, req: Request, service = ''): Promise<Porte | null> {
   const jetonAssistant = (req.headers.get(EN_TETE_DU_JETON_ASSISTANT) ?? '').trim();
   if (jetonAssistant) {
     const empreinte = await empreinteDuJetonAssistant(jetonAssistant);
@@ -1520,6 +1998,8 @@ async function laPorte(sb: Base, req: Request): Promise<Porte | null> {
     if (data) return { genre: 'jeton', moi: data as LigneAssistant };
   }
   const jwt = (req.headers.get('authorization') ?? '').replace(/^Bearer\s+/i, '').trim();
+  /* LA CLÉ SERVICE : le cron d'Opale au Trône (0292), seulement pour `opale.tour`. */
+  if (jwt && service && memeCle(jwt, service)) return { genre: 'cron' };
   if (jwt) {
     const { data: lu } = await sb.auth.getUser(jwt);
     const uid = lu?.user?.id;
@@ -1549,6 +2029,17 @@ Deno.serve(async (req) => {
     let d: Corps = {};
     try { d = (await req.json()) as Corps; } catch { return refus('demande-illisible'); }
     const action = chaine(d.action);
+    /* OPALE AU TRÔNE : le cron (clé service), ou un souverain pour un essai. */
+    if (action === 'opale.tour') {
+      const p = await laPorte(sb, req, service);
+      if (!p || (p.genre !== 'cron' && p.genre !== 'souverain')) {
+        /* Une clé refusée se dit au journal en longueurs seules ; jamais dans la réponse. */
+        const recue = (req.headers.get('authorization') ?? '').replace(/^Bearer\s+/i, '').trim();
+        if (recue) noteLeRefus('assistants-maison', service, recue);
+        return refus('reserve-au-cron', 403);
+      }
+      return await opaleTour(s, d);
+    }
     const exige = porteDeLAction(action);
     if (!exige) return refus('action-inconnue');
 

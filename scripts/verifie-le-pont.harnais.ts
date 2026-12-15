@@ -254,7 +254,8 @@ const OBJET = 'Déplacer la reprise de jeudi';
 const CONTENU = 'Brice ne tient pas le fauteuil jeudi 17 décembre 2026 : décale la reprise de la cliente au vendredi 18 décembre 2026 à 10 h.';
 
 const sante = await (await handler!(new Request('http://f/assistants-maison', { method: 'GET' }))).json() as Reponse;
-dit('la version dit le pont', true, String(sante.version).startsWith('2026-12-15-a · le pont des assistants'));
+/* La version : le pont (2026-12-15-a) ou après (Opale au Trône, 2026-12-15-b). */
+dit('la version dit le pont, ou apres', true, String(sante.version).slice(0, 12) >= '2026-12-15-a');
 dit('le contrat : les trois actions passent par la porte des assistants, jamais par celle d un souverain', [true, 'jeton', 'jeton', 'jeton', 403, 'mauvaise-porte', 403], [
   ['pont.deposer', 'pont.lire', 'pont.repondre'].every((a) => (ACTIONS_DU_JETON as readonly string[]).includes(a)),
   porteDeLAction('pont.deposer'), porteDeLAction('pont.lire'), porteDeLAction('pont.repondre'),
