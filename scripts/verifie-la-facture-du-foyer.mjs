@@ -25,6 +25,7 @@ const P = 'src/shared/facture-du-foyer-pur.ts';
 const ENVOI = 'src/apps/trone/routes/vente/envoi-de-la-piece.ts';
 const CARNET = 'src/apps/trone/routes/clients/Carnet.tsx';
 const ACTIONS = 'src/apps/trone/routes/clients/actions.tsx';
+const GESTES = 'src/apps/trone/routes/clients/GestesDuRendezVous.tsx';
 const PIECE = 'src/apps/trone/routes/vente/pdf-de-la-piece.ts';
 
 const FAUTES = [
@@ -46,10 +47,10 @@ const FAUTES = [
   { n: 6, fichier: P, avant: '\\nTotal à régler : ${o.totalDit}.', apres: '.' },
   { n: 6, fichier: ENVOI, avant: 'const lignes = ouvertes.map((p) => ({ prenom: prenomDe(p), resteDit:', apres: 'const lignes = ouvertes.map((p) => ({ prenom: `${prenomDe(p)} (${p.number})`, resteDit:' },
   /* #7 : le Terminer ne termine plus, l'apres coup ne renvoie plus, chaque tete au tarif de la premiere. */
-  { n: 7, fichier: CARNET, avant: '{ terminer }), a.date, { renvoi: !terminer });', apres: '{ terminer }), a.date);' },
+  { n: 7, fichier: CARNET, avant: '                    if (!terminer) void envoiDeLaPiece.foyer(ids, a.date, { renvoi: true });', apres: '                    void envoiDeLaPiece.foyer(ids, a.date, { renvoi: !terminer });' },
   { n: 7, fichier: CARNET, avant: "if (duJour.some((x) => x.status !== 'honoré')) {", apres: 'if (false) {' },
-  { n: 7, fichier: ACTIONS, avant: '{ terminer: true }), appt.date);', apres: '{ terminer: false }), appt.date);' },
-  { n: 7, fichier: ACTIONS, avant: '{ terminer: false }), appt.date, { renvoi: true });', apres: '{ terminer: false }), appt.date);' },
+  /* La fenêtre est retirée (Portes, V7) : la fiche du rendez-vous porte le foyer. */
+  { n: 7, fichier: GESTES, avant: '    if (!terminer) void envoiDeLaPiece.foyer(ids, appt.date, { renvoi: true });', apres: '    void envoiDeLaPiece.foyer(ids, appt.date);' },
   { n: 7, fichier: ACTIONS, avant: 'const h = honoreSansEncaisser(frais, byId, tarifsDe(frais));', apres: 'const h = honoreSansEncaisser(frais, byId, tarifsDe(rdvs[0]));' },
   { n: 7, fichier: ACTIONS, avant: '    if (apptDueXof(frais, byId) <= 0) continue;\n', apres: '' },
   /* #8 : une piece soldee entre au total ; la piece seule part en foyer ; plus de cle. */

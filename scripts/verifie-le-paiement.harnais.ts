@@ -185,11 +185,13 @@ dit('I.3 les six tuiles qu on voit, dans l ordre', ['especes', 'mobile', 'carte'
 
 /* La fenêtre lit la règle déplacée, et ne la garde plus pour elle. */
 const ACTIONS = sansCommentaires('src/apps/trone/routes/clients/actions.tsx');
-dit('I.4 la fenetre importe la regle commune', true, /from '\.\.\/\.\.\/\.\.\/\.\.\/shared\/le-paiement-pur'/.test(ACTIONS));
+/* LA FENÊTRE « ENCAISSER LE RITUEL » EST RETIRÉE (Portes, V7, 15 décembre 2026) :
+   la règle commune n'a plus qu'un lecteur, la vente de la Caisse. */
+dit('I.4 la fenetre est retiree : elle n importe plus la regle commune, la vente la lit', [false, true],
+  [/from '\.\.\/\.\.\/\.\.\/\.\.\/shared\/le-paiement-pur'/.test(ACTIONS), /from '\.\.\/\.\.\/\.\.\/\.\.\/shared\/le-paiement-pur'/.test(sansCommentaires('src/apps/trone/routes/vente/Caisse.tsx'))]);
 dit('I.5 la fenetre ne redefinit ni les tuiles ni la part', [false, false, false, false],
   [/type TuileEnc =/.test(ACTIONS), /const TUILES_VUES/.test(ACTIONS), /type PartEnc\b/.test(ACTIONS), /function methodeDeLaTuile/.test(ACTIONS)]);
-dit('I.6 la caisse d une part de la fenetre passe par la regle, avec son etat', true,
-  /const caisseDeLaPart = \(pt: PartDuPaiement\): CaisseDeLaPart => laCaisseDeLaPart\(pt, \{ methods, eligibleBoxes, branchBoxes, branchId: branch\.id, fxOn, dateDuRdv: appt\.date, aujourdhui: todayISO\(\), staffId: maFiche\?\.id, estDirection, \}\);/.test(ACTIONS));
+dit('I.6 la fenetre et sa propre caisse d une part sont parties (V7)', false, /laCaisseDeLaPart|function PayAppointmentModal/.test(ACTIONS));
 
 /* ══ II. LA RÈGLE NEUVE (M01, M02, M03, M06, M10) ════════════════════════ */
 
@@ -224,7 +226,7 @@ const OKS = { ouvert: true, repond: true };
 const SANTE = { mtn: OKS, fedapay: OKS };
 const MTN_TEL = '01 97 00 00 12';
 const MOOV_TEL = '01 95 00 00 40';
-const vente = (o: Partial<ContexteDuChoix> = {}) => leChoixDuMoyen({ voie: 'mobile', telephone: MTN_TEL, montantXof: 25_000, sante: SANTE, tapGoOuvert: true, railsDuServeur: false, sansFedaPay: true, bloc: true, ...o });
+const vente = (o: Partial<ContexteDuChoix> = {}) => leChoixDuMoyen({ voie: 'mobile', telephone: MTN_TEL, montantXof: 25_000, sante: SANTE, tapGoOuvert: true, railsDuServeur: false, bloc: true, ...o });
 /* Le bloc tel que V2 le portera (les moyens du serveur et FedaPay compris) :
    la règle de M02 et de 1.2 y vaut déjà. La fenêtre « Encaisser le rituel »
    garde la sienne (contre-relecture du 3 décembre 2026). */
@@ -239,15 +241,16 @@ dit('II.13 Elle l a deja envoye jamais propose, meme MTN, KkiaPay et FedaPay mue
     fenetre({ telephone: MOOV_TEL, sante: { mtn: OKS, fedapay: { ouvert: false, repond: true } }, kkiapay: { ouvert: false } }).rail,
     vente({ sante: { mtn: { ouvert: true, repond: false }, fedapay: { ouvert: true, repond: false } } }).rail]);
 const moovF = fenetre({ telephone: MOOV_TEL });
-dit('II.14 un numero Moov (M02) : KkiaPay en tete, Elle l a deja envoye, puis MTN grise avec sa raison', [['kkiapay', 'momopay', 'fedapay', 'tapgo', 'mtn'], 'kkiapay', { rail: 'mtn', hors: PAS_CHEZ_MTN, grise: true }],
+dit('II.14 un numero Moov (M02) : KkiaPay en tete, Elle l a deja envoye, puis MTN grise avec sa raison ; jamais FedaPay dans la voie (V7)', [['kkiapay', 'momopay', 'mtn'], 'kkiapay', { rail: 'mtn', hors: PAS_CHEZ_MTN, grise: true }],
   [moovF.ordre.map((l) => l.rail), moovF.rail, moovF.ordre.at(-1)]);
 dit('II.15 un MTN grise ne se dit jamais en panne pour un numero Moov', [undefined, false],
   [fenetre({ telephone: MOOV_TEL, sante: { mtn: { ouvert: true, repond: false, pourquoi: 'MTN ne répond pas' }, fedapay: OKS } }).panne,
     autresMoyens(moovF).includes('mtn')]);
 {
   const muets = { sante: { mtn: { ouvert: true, repond: false }, fedapay: { ouvert: true, repond: false } }, kkiapay: { ouvert: false } };
-  dit('II.15 bis la fenetre Encaisser le rituel garde sa regle : son ordre, MoMoPay en secours, son nom, sa phrase (contre-relecture du 3 decembre)', [
-    ['mtn', 'kkiapay', 'fedapay', 'tapgo', 'momopay'], ['kkiapay', 'fedapay', 'tapgo', 'momopay'], 'momopay', 'MTN MoMoPay', true,
+  /* La fenêtre est retirée (V7) : sa règle (sans le bloc) reste éprouvée, sans FedaPay dans la voie. */
+  dit('II.15 bis la regle sans le bloc : son ordre (sans FedaPay, V7), MoMoPay en secours, son nom, sa phrase', [
+    ['mtn', 'kkiapay', 'momopay'], ['kkiapay', 'momopay'], 'momopay', 'MTN MoMoPay', true,
   ], [laVraieFenetre().ordre.map((l) => l.rail), laVraieFenetre({ telephone: MOOV_TEL }).ordre.map((l) => l.rail), laVraieFenetre(muets).rail,
     ficheDuRail('momopay').nom, /MTN MoMoPay prend sa place\.$/.test(laVraieFenetre(muets).pourquoi)]);
   dit('II.15 ter ... et la vente nomme son geste : Elle l a deja envoye', NOM_DU_MTN_NOTE, ficheDuRail('momopay', { bloc: true }).nom);
@@ -297,8 +300,9 @@ const MND = sansCommentaires('src/apps/trone/routes/vente/MndPay.tsx');
 const LIEN = sansCommentaires('src/apps/trone/routes/vente/LienMndPay.tsx');
 dit('II.26 la case Offrir les frais de FedaPay (panneau et lien) passe a la direction seule (D7)', [true, true],
   [/const peutOffrir = useSaitLesFraisOfferts\(true\) && peutOffrirLesFrais\(estDirection, 'fedapay'\);/.test(MND), /const peutOffrir = useSaitLesFraisOfferts\(mndPayOuvert\(settings\.mndPay\)\) && peutOffrirLesFrais\(estDirection, 'fedapay'\);/.test(LIEN)]);
-dit('II.27 la case sansFrais de la fenetre : la direction seule', true,
-  /\{peutOffrirLesFrais\(estDirection, 'terminal'\) && \( <input type="checkbox" checked=\{!p\.sansFrais\}/.test(ACTIONS));
+/* La fenêtre est retirée (V7) : « Offrir les frais » du terminal vit dans la vente, la direction seule. */
+dit('II.27 Offrir les frais du terminal : la direction seule, dans la vente', true,
+  /const peutOffrirIci = optionDuPay === 'terminal' && !fxOnEff && peutOffrirLesFrais\(estDirection, 'terminal'\);/.test(sansCommentaires('src/apps/trone/routes/vente/Caisse.tsx')));
 
 /* ══ III. « ELLE L'A DÉJÀ ENVOYÉ » : LES DEUX COMPTES, LA RÉFÉRENCE OU UN MOT ══ */
 
@@ -449,10 +453,11 @@ dit('IV.3 six tuiles par la regle, en trois colonnes sur deux rangees', [true, t
   /* V5 (14 décembre 2026) : les tuiles passent par la règle des genres (`tuilesDuGenre` enveloppe `tuilesOffertes`). */
   [/tuiles=\{tuilesDuGenre\(genre, \{ avoirXof: aPayerXof > 0 \? posAvoirBal : 0, enDevise: fxOnEff \}\)\}/.test(CAISSE), /\.trv-paiement__tuiles \{ display: grid; grid-template-columns: repeat\(3, minmax\(0, 1fr\)\);/.test(CSS)]);
 dit('IV.4 la vente : les moyens du serveur pour un rendez-vous sans piece (V2), jamais FedaPay sous Mobile money ; FedaPay et Tap & Go sous Autres, leur panneau et checkout(mndPay) gardes', [true, true, true, true],
-  [/railsDuServeur, sansFedaPay: true,/.test(CAISSE) && CAISSE.includes('const railsDuServeur = !!rituelChoisi && !rituelFige;'), /const autresDeLaVente = autresDuComptoir\(methods, \{ estDirection, mndOn, tapGoOuvert: mndOn && tapGoOuvert\(reglagesMnd\) \}\);/.test(CAISSE),
+  /* V7 : `sansFedaPay` est devenu la règle (l'option est partie). */
+  [/railsDuServeur, bloc: true,/.test(CAISSE) && !/sansFedaPay/.test(CAISSE) && CAISSE.includes('const railsDuServeur = !!rituelChoisi && !rituelFige;'), /const autresDeLaVente = autresDuComptoir\(methods, \{ estDirection, mndOn, tapGoOuvert: mndOn && tapGoOuvert\(reglagesMnd\) \}\);/.test(CAISSE),
     /onPayee=\{\(d\) => void checkout\(d\)\}/.test(CAISSE), /moyenDeDepart=\{tapGoChoisi \? 'tapgo' : 'mtn'\}/.test(CAISSE)]);
-dit('IV.4 bis la vente lit la regle du bloc (M02, 1.2) et nomme MoMoPay par son geste ; la fenetre garde la sienne', [true, true, false],
-  [/railsDuServeur, sansFedaPay: true, bloc: true,/.test(CAISSE), /const fiche = option === 'kkiapayRecu' \? KKIAPAY_RECU : ficheDuRail\(option as Rail, \{ bloc: true \}\);/.test(CAISSE),
+dit('IV.4 bis la vente lit la regle du bloc (M02, 1.2) et nomme MoMoPay par son geste ; la fenetre est retiree', [true, true, false],
+  [/railsDuServeur, bloc: true,/.test(CAISSE), /const fiche = option === 'kkiapayRecu' \? KKIAPAY_RECU : ficheDuRail\(option as Rail, \{ bloc: true \}\);/.test(CAISSE),
     /bloc: true/.test(sansCommentaires('src/apps/trone/routes/clients/actions.tsx'))]);
 dit('IV.5 son habitude parmi ce que la vente offre ; un MTN habituel ouvre Mobile money, rien d office (1.2)', [true, true],
   [/\.\.\.autresDeLaVente\.filter\(\(a\) => !a\.panneau\)\.map\(\(a\) => a\.methode\),/.test(CAISSE),

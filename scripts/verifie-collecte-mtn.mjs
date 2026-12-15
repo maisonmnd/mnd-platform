@@ -44,7 +44,8 @@ const MTN_PAGE = 'src/apps/regler/Mtn.tsx';
 const MAIN = 'src/apps/regler/main.tsx';
 const SERVEUR_PAGE = 'src/shared/collecte-mtn-serveur.ts';
 const CONFIRME = 'src/apps/trone/routes/clients/ConfirmeParMtn.tsx';
-const ACTIONS = 'src/apps/trone/routes/clients/actions.tsx';
+/* « Confirmé par MTN » vit sous « En direct » depuis les Portes V6 ; la fenêtre « Encaisser le rituel » est retirée (V7). */
+const EN_DIRECT = 'src/apps/trone/routes/clients/EnDirect.tsx';
 const QR = 'scripts/fabrique-le-qr-du-comptoir.mjs';
 const CAISSES = 'src/shared/caisses-des-caissiers-pur.ts';
 const TRONE_MTN = 'src/apps/trone/routes/clients/PayerParMtnAuTrone.tsx';
@@ -168,7 +169,7 @@ const PANNES = [
   ['le solde ne se relit plus chaque minute', CLIENT, '    const t = window.setInterval(() => { if (document.visibilityState === \'visible\') relire(); }, 60_000);', '    const t = window.setInterval(() => { if (document.visibilityState === \'visible\') relire(); }, 600_000);'],
   /* V6 (15 décembre 2026) : la ligne touchée va où l'argent se lit (ouMeneLaCollecte). */
   ['le bandeau quitte sa page MTN MoMo', PAGE_MTN, '<CompteDeCollecteMtn onOuvreLaCollecte={ouvreLaCollecte} />', ''],
-  ['« Confirme par MTN » quitte le rendez-vous', ACTIONS, '          <ConfirmeParMtn appt={appt} />\n', ''],
+  ['« Confirme par MTN » quitte le rendez-vous', EN_DIRECT, '        <ConfirmeParMtn appt={appt} />\n', ''],
   ['MTN propose sur le foyer et l avance', PAGE, '            {!p.sansPiece && !p.tetes && (', '            {('],
   ['le bloc PayerParMtn ouvert au foyer et a l avance', PAGE, '            {!p.sansPiece && !p.tetes && (\n              <PayerParMtn', '            {(\n              <PayerParMtn'],
   /* 23 novembre 2026 : le sceau attend aussi le numéro de Moov ou de Celtiis ; la retenue pendant l'attente MTN reste la même. */
@@ -1304,7 +1305,7 @@ const reponduIlYa = (ref, ms = 120_000) => { collecte(ref).repondu_le = new Date
     && /: recuAPoser\(c\) \? 'Reçu par MTN, la Maison le pose'/.test(bandeauSans), '');
   dit('L07 la direction lit la raison en clair : plus que le reste (registre_requis), piece annulee, piece introuvable',
     /registre_requis: 'plus que le reste de la séance/.test(bandeau) && /piece_annulee: 'la pièce a été annulée'/.test(bandeau) && /piece_introuvable: 'la pièce n’existe plus'/.test(bandeau), '');
-  dit('« Confirme par MTN » sur l encaissement du rendez-vous', /<ConfirmeParMtn appt=\{appt\} \/>/.test(lis(ACTIONS)) && /Confirmé par MTN à \{heureDite\(t\.payeLe\)\} · numéro \{t\.numeroMasque\} · caisse « \{t\.caisse\} »/.test(lis(CONFIRME)), '');
+  dit('« Confirme par MTN » sous « En direct » du rendez-vous', /<ConfirmeParMtn appt=\{appt\} \/>/.test(lis(EN_DIRECT)) && /Confirmé par MTN à \{heureDite\(t\.payeLe\)\} · numéro \{t\.numeroMasque\} · caisse « \{t\.caisse\} »/.test(lis(CONFIRME)), '');
   /* Le dépôt est public : aucun numéro mobile (01 et huit chiffres, espacés
      ou non) ni identifiant de compte MTN (« ….sp ») dans ce qui part en
      ligne. Le banc, lui, n'écrit que des numéros inventés. */

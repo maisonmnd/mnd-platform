@@ -28,7 +28,8 @@ const prouve = process.argv.includes('--prouve');
 const PUR = 'src/shared/le-moment-en-trois-pur.ts';
 const CHOIX = 'src/apps/trone/routes/clients/MomentEnTroisChoix.tsx';
 const FICHE = 'src/apps/trone/routes/clients/MomentEnTroisFiche.tsx';
-const CAISSE = 'src/apps/trone/routes/clients/actions.tsx';
+/* La vente de la Caisse (la fenêtre « Encaisser le rituel » est retirée, Portes V7). */
+const CAISSE = 'src/apps/trone/routes/vente/Caisse.tsx';
 const LIGNES_DU_RITUEL = 'src/apps/trone/routes/vente/caisse/lignes-du-rituel-pur.ts';
 const RDV = 'src/apps/trone/routes/clients/_shared.tsx';
 const COURONNE = 'src/apps/couronne/MomentEnTrois.tsx';
@@ -83,7 +84,7 @@ const PANNES = [
   ['la remise ne baisse plus les parts', PUR, 'arrondiAuCinqCents(prixApresRemisePct(t, o.remisePct ?? 0) - enFrancs)', 'arrondiAuCinqCents(prixApresRemisePct(t, 0) - enFrancs)'],
   ['une part peut tomber a zero', PUR, '  return grille.map((t) => Math.max(ARRONDI_DU_TIERS_XOF,', '  return grille.map((t) => Math.max(0,'],
   ['la fiche ne detaille plus les venues', FICHE, '<DetailDuMoment detail={detail} titre="Ce que comprend cette venue" replie avecValeurs={false} />', ''],
-  ['la caisse ne liste plus les services de la venue', CAISSE, '          {appt.momentEnTrois && (\n            <DetailDuMoment', '          {false && (\n            <DetailDuMoment'],
+  ['la caisse ne liste plus les services de la venue', CAISSE, '                  {rituelFige.moment && (\n                    <DetailDuMoment', '                  {false && (\n                    <DetailDuMoment'],
   ['Ma Couronne montre la valeur des services', COURONNE, "                      {d.offert ? ` · ${t('Offert')}` : ''}", "                      {d.offert ? ` · ${t('Offert')}` : ''}{d.valeurXof ? prix(d.valeurXof, currency) : ''}"],
   ['la migration du cas reel laisse passer une facture', M195, "or nullif(x.data->>'invoiceId', '') is not null)", 'or false)'],
   ['la migration du cas reel ne refuse plus', M195, "raise exception '0195 : un des trois rendez-vous porte déjà", "raise notice '0195 : un des trois rendez-vous porte déjà"],
@@ -99,11 +100,11 @@ const PANNES = [
   ['la venue d entretien est un autre geste', RDV, '            id: uid(), branchId: branch.id, clientId, serviceIds: [venueDEntretien],', '            id: uid(), branchId: branch.id, clientId, serviceIds: serviceIds,'],
   ['le choix 3 venues s offre a tout rendez-vous', RDV, '  const leMomentSeul = !appt && serviceIds.length === 1 && contientLeMoment(serviceIds) && !effCovered;', '  const leMomentSeul = !appt;'],
   ['l ecran pose n encaisse pas le premier tiers', RDV, '          {poseLe.momentEnTrois && onEncaisser && (', '          {false && (',],
-  ['le bouton de la caisse dit le total', CAISSE, '                      ? phraseEncaisserLeTiers(appelDe(payerClient ?? client, appt.clientName), settleTotal, appt.momentEnTrois.tiers.length)', '                      ? `Encaisser ${fmtMoney(grossActuel, currency)}`'],
+  ['le bouton de la caisse dit le total', CAISSE, '{partDuMomentDite}', ''],
   /* Les lignes du rituel vivent dans vente/caisse/lignes-du-rituel-pur depuis le 3 decembre 2026 (Portes, V3). */
   ['la piece du tiers ventile sur les prix pleins', LIGNES_DU_RITUEL, '  if (o.moment) return [ligneFacture(nomForfait || libelle, net)];\n', ''],
-  ['la fenetre ne dit plus le Moment aux lignes du rituel', CAISSE, 'remiseDe: (i) => remiseDeLigne(appt, i), moment: !!appt.momentEnTrois,', 'remiseDe: (i) => remiseDeLigne(appt, i), moment: false,'],
-  ['la note « au lieu de » revient sur la piece du tiers', CAISSE, '        ? (appt.momentEnTrois ? nomForfait : `${nomForfait}', '        ? (false ? nomForfait : `${nomForfait}'],
+  ['la vente ne dit plus le Moment aux lignes du rituel', CAISSE, 'remiseDe: (i) => remiseDeLigne(a, i), moment: !!m,', 'remiseDe: (i) => remiseDeLigne(a, i), moment: false,'],
+  ['la remise du rendez-vous revient sur le tiers repris', CAISSE, 'remiseDuRendezVousXof: rituelChoisi && !rituelFige ?', 'remiseDuRendezVousXof: rituelChoisi ?'],
   /* ── La fiche ── */
   /* V6 (15 décembre 2026) : le bouton suit aussi l'accès à la Caisse (`onEncaisser`). */
   ['la fiche ne propose pas le tiers du jour', FICHE, '            {aEncaisser > 0 && rdvDuJour && onEncaisser && (', '            {false && ('],

@@ -474,14 +474,14 @@ dit('IV.27 [constat 4] la vente propose selon le mode ; Abonnements cache « Reg
     CAISSE.includes('proposeXof: montantProposeDeLEcheance(releve?.argent, prix, mode)'),
     ABO.includes("if (!r || r.mode !== 'pack') return true;\n    return resteDuPaquetXof(r.argent) > 0;") && ABO.includes('{doitEncore(m) && <button className="tre-link-btn" onClick={() => openPay(m)}>Régler</button>}')]);
 dit('IV.28 [constat 5] ni recu ni « Voir la piece » sans piece', [true, true],
-  [CAISSE.includes('{posClient?.phone && !ticketVide && recuOffert(genre) && ('), (CAISSE.match(/\{pieceAMontrer\(reussite\.invoiceId\) && <Button/g) ?? []).length === 2]);
+  [CAISSE.includes('{(posClient?.phone || (posPayer && posPayer.id !== posClient?.id && posPayer.phone)) && !ticketVide && recuOffert(genre) && ('), (CAISSE.match(/\{pieceAMontrer\(reussite\.invoiceId\) && <Button/g) ?? []).length === 2]);
 dit('IV.29 [constat 6] la veille connait les versements du contrat a l ouverture', true,
   CAISSE.includes('connus: new Set([...(sub.payments ?? []).map((v) => v.id), ...(piece ? invoiceReglements(piece).map((v) => v.id) : [])]),'));
 dit('IV.30 [constat 7] le champ du montant : du texte, des chiffres seulement, le ramene dit', [true, true, false],
   [CAISSE.includes('onChange={(e) => setMontantV5Str(chiffresSeuls(e.target.value))}'), CAISSE.includes('data-caisse="montant-ramene"'), CAISSE.includes('id="caisse-montant-du-genre" className="mnd-input" type="number"')]);
 dit('IV.31 [constat 9] le foyer lu a l adresse, tenu par la vente, verifie avant d ecrire ; le compte credite dit', [true, true, true, true],
   /* V6 (15 décembre 2026) : la capture et les espèces d'un TPE suivent le foyer dans l'adresse lue. */
-  [CAISSE.includes("foyer: foyerDemande, capture: captureDemandee, especes: especesDemandees }, {") && CAISSE.includes('ouvreLAvoir(d.clientId, d.cagnotteId, d.foyerId)'),
+  [CAISSE.includes("foyer: foyerDemande, capture: captureDemandee, especes: especesDemandees, collecte: collecteDemandee }, {") && CAISSE.includes('ouvreLAvoir(d.clientId, d.cagnotteId, d.foyerId)'),
     brancheV5.includes('const refusDuFoyer = foyerRefuse(genreV5.foyerId, posAccount);\n      if (refusDuFoyer) { setAvisV5(refusDuFoyer); return; }'),
     CAISSE.includes("?? (genreV5.genre === 'verser-avoir' ? foyerRefuse(genreV5.foyerId, posAccount) : undefined))"),
     CAISSE.includes('compte: compteCrediteV5,')]);

@@ -228,6 +228,7 @@ vrai('les prix du devis viennent du Trône', composeur.includes('prixDuService(s
 vrai('la piece nait sans lignes', composeur.includes('lines: [], globalDiscountPct: 0'));
 vrai('le lien du devis est pose sur la piece', composeur.includes('lienDuDevis: { jeton, creeLe: quand, envoyeLe: quand }'));
 vrai('le devis est marque au fauteuil', composeur.includes('auFauteuil: { le: quand }'));
-vrai('le composeur est dans la fenetre du rendez-vous', lis('src/apps/trone/routes/clients/actions.tsx').includes('<DevisEnDirect appt={appt}'));
+/* La fenêtre « Encaisser le rituel » est retirée (Portes, V7) : le composeur vit sous « En direct » du rendez-vous (V6). */
+vrai('le composeur est sous « En direct » du rendez-vous', lis('src/apps/trone/routes/clients/EnDirect.tsx').includes('<DevisEnDirect appt={appt}'));
 console.log(`\n${n - ko}/${n} vérifications${ko ? `, ${ko} en échec` : ''}.`);
 process.exit(ko ? 1 : 0);

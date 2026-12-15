@@ -22,7 +22,8 @@ const PUR = 'src/shared/pannes-dites-pur.ts';
 const SQL = 'supabase/migrations/0204_les_pannes_dites.sql';
 const SANTE = 'src/apps/trone/routes/clients/sante-des-moyens.ts';
 const BASE = 'src/shared/pannes-des-moyens.ts';
-const ACTIONS = 'src/apps/trone/routes/clients/actions.tsx';
+/* La vente de la Caisse dit les pannes (la fenêtre « Encaisser le rituel » est retirée, Portes V7). */
+const ACTIONS = 'src/apps/trone/routes/vente/Caisse.tsx';
 const OUTIL = 'scripts/mise-en-ligne.mjs';
 /* Tout ce que le harnais LIT (readFileSync) : le depot fantome d'une faute
    « disque » les porte tous. */

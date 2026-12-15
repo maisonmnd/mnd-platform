@@ -136,8 +136,13 @@ dit('muet ou inconnue, la référence se garde ; un refus, non', [true, true, tr
     [/famille === 'kkiapay' \? \(\n\s*<ChampsDuTpe /.test(trace), /C’est son paiement/.test(trace), /placeholder="Référence KkiaPay du reçu"/.test(trace)]);
   dit('un paiement déjà pris par une pièce ne se propose plus, ni ne se revérifie', [true, true],
     [/recusAProposer\(recus, \{ maintenantMs: Date\.now\(\), dejaPris: pris, montantXof, branchId \}\)/.test(trace), /if \(pris\.has\(ref\)\)/.test(trace)]);
+  /* LA FENÊTRE « ENCAISSER LE RITUEL » EST RETIRÉE (Portes, V7, 15 décembre
+     2026) : la vente juge la trace avec le montant (la part tapée, sinon le
+     reste), et le donne aux champs. */
+  const vente = lis('src/apps/trone/routes/vente/Caisse.tsx');
   dit('l encaissement juge la trace avec le montant de la part, et le donne à l écran', [true, true],
-    [/return fam && m > 0 && !traceSuffit\(fam, pt\.trace, m\) \? fam : null;/.test(enc), /etiquette=\{parts\.length > 1 \? `Part \$\{i \+ 1\}` : undefined\}\n\s*montantXof=\{x\}/.test(enc)]);
+    [/const traceDuMoyenOk = !famPay \|\| traceSuffit\(famPay, traceCaisse, partSaisie > 0 && partSaisie < resteApresParts \? partSaisie : resteApresParts\);/.test(vente),
+      /<ChampsDeLaTrace famille=\{famPay\} valeur=\{traceCaisse\} onChange=\{setTraceCaisse\} branchId=\{branch\.id\} montantXof=\{resteApresParts\}/.test(vente)]);
 }
 
 /* ── LES DEUX NUMÉROS DU REÇU (24 novembre 2026) ──────────────────────── */

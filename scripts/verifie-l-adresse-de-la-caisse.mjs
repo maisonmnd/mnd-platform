@@ -49,15 +49,17 @@ const BRANCHEMENTS = [
       /* V5 (14 décembre 2026) : la formule, la carte, l'avoir et la Cagnotte s'ajoutent à l'adresse. */
       /* Le foyer visé par Comptes (V5, contre-relecture du 15 décembre 2026, constat 9). */
       /* La capture lue et les espèces d'un TPE de poche (V6, 15 décembre 2026). */
-      && /const d = lisLAdresse\(\{ rdv: rdvDemande, client: clienteDemandee, facture: pieceDemandee, moyen: moyenDemande, formule: formuleDemandee, carte: carteDemandee, avoir: avoirDemande, cagnotte: cagnotteDemandee, foyer: foyerDemande, capture: captureDemandee, especes: especesDemandees \}, \{/.test(c)
+      /* La collecte MTN à rapprocher (V7, 15 décembre 2026). */
+      && /const d = lisLAdresse\(\{ rdv: rdvDemande, client: clienteDemandee, facture: pieceDemandee, moyen: moyenDemande, formule: formuleDemandee, carte: carteDemandee, avoir: avoirDemande, cagnotte: cagnotteDemandee, foyer: foyerDemande, capture: captureDemandee, especes: especesDemandees, collecte: collecteDemandee \}, \{/.test(c)
       && /if \(d\.geste === 'vente-du-rdv'\) ouvreLeRendezVous\(d\.rdvId, d\.clientId\);/.test(c)
       && /else if \(d\.geste === 'vente-pour'\) \{ quitteLaVente\(\); changeDeCliente\(d\.clientId\); setVue\('vente'\); \}/.test(c)
       /* Le reste d'une facture sans rendez-vous (V4, 10 décembre 2026) : la vente verrouillée sur sa pièce. */
       && /else if \(d\.geste === 'reste-de-la-piece'\) ouvreLeReste\(d\.pieceId, d\.clientId, d\.tuile === 'avoir'\);/.test(c)
       && /rdvDeLaPiece: \(p\) => allAppts\.find\(\(a\) => estLieALaPiece\(a, p as Invoice\)\),/.test(c)
       /* Le rituel qui a sa pièce : la vente la reprend (V3, 3 décembre 2026) ;
-         seuls l'offert et le forfait qui a bougé gardent leur fenêtre. */
-      && /const fenetre = d\.geste === 'vente-du-rdv' \? laFenetrePour\(d\.rdvId\) : null;\n\s*if \(fenetre\) \{ quitteLaVente\(\); setVue\('jour'\); setFenetreEncore\(fenetre\); \}\n\s*else if \(d\.geste === 'vente-du-rdv'\) ouvreLeRendezVous/.test(c)
+         depuis V7, plus rien ne quitte la vente pour la fenêtre (retirée). */
+      && /if \(d\.geste === 'vente-du-rdv'\) ouvreLeRendezVous\(d\.rdvId, d\.clientId\);\n\s*else if \(d\.geste === 'vente-pour'\)/.test(c)
+      && !/laFenetrePour|setFenetreEncore/.test(c)
       && !/setResteAOuvrir|resteAOuvrir/.test(c);
   }],
   ['un refus se dit, et l adresse ne reste que pour ce qui peut encore arriver', (l) => {
@@ -81,12 +83,13 @@ const BRANCHEMENTS = [
       && /onClick=\{\(\) => \{ quitteLaVente\(\); setRetour\(null\); \}\}>Revenir à la caisse<\/button>/.test(c)
       && /const oublieLAdresse = \(\) => setAdresse\(new URLSearchParams\(\), \{ replace: true \}\);/.test(c);
   }],
-  ['la fenetre ne s ouvre plus ici que pour ce que la vente ne sait pas encore faire (V3)', (l) => {
+  /* LA FENÊTRE EST RETIRÉE (Portes, V7, 15 décembre 2026) : la vente sait le
+     rituel offert, le forfait qui a bougé, la Gamme réglée par un autre
+     moyen ; elle ne s'ouvre plus d'ici, ni d'ailleurs. */
+  ['la fenetre ne s ouvre plus du tout ici (V7)', (l) => {
     const c = sansCommentaires(l(CAISSE));
-    return /\{fenetreEncore && \(\n\s*<PayAppointmentModal\n\s*appt=\{fenetreEncore\}/.test(c)
-      && /return a && laFenetreEncore\(a, apptTotalXof\(a, svcById\)\) \? a : null;/.test(c)
-      /* L'adresse, le choix du rituel, « La Gamme réglée par », la fermeture. */
-      && (c.match(/setFenetreEncore\(/g) ?? []).length === 4;
+    return !/PayAppointmentModal|fenetreEncore|laFenetreEncore/.test(c) && !/function PayAppointmentModal/.test(sansCommentaires(l(FENETRE)))
+      && /const posPayerId = rituelChoisi\?\.offertPar \? payeuseDuRituel\(/.test(c) && /const forfaitBouge = rituelChoisi && !pieceSoldee \? leForfaitABouge\(/.test(c);
   }],
   ['« Qui encaisse ? » avant d ecrire, et son nom sur la piece', (l) => {
     const c = sansCommentaires(l(CAISSE));
@@ -132,16 +135,15 @@ const BRANCHEMENTS = [
        deux branches : déclarée sur WhatsApp, ou reçue sur le TPE ; celle du TPE reste.
        LES PORTES DU PAIEMENT, V6 (15 décembre 2026) : « Encaisser » ouvre la
        VENTE (`&especes=`), qui pose la part au montant déclaré avec la note
-       (`noteDesEspecesRemises`) ; la fenêtre garde sa part en espèces pour ce
-       que la vente ne sait pas faire (la Caisse la lui passe). */
+       (`noteDesEspecesRemises`). V7 : la fenêtre est retirée, la vente seule
+       pose les espèces d'un TPE. */
     return /navigate\(adresseDeLaVente\(\{ rdv: rdv\.id, especes: l\.id \}\), \{ state: \{ retour: '\/tpe-de-poche' \} \}\)/.test(t)
       && />Encaisser \{fmtMoney\(Number\(e\.montant_xof\) \|\| 0, currency\)\}<\/Button>/.test(t)
       && /`Espèces remises par \$\{e\.nom\}, reçues sur son TPE\$\{o\.appareil \? ` \(\$\{o\.appareil\}\)` : ''\}`/.test(l('src/shared/tpe-de-poche-pur.ts'))
       && /note: noteDesEspecesRemises\(e, \{ appareil, argent: \(n\) => fmtMoney\(n, currency\) \}\)/.test(c)
       /* Une part par déclaration (`esp-<ligne>`, contre-relecture du 15 décembre 2026, constat 3). */
       && /setParts\(\(prev\) => \(prev\.some\(\(x\) => x\.id === id\) \? prev : \[\.\.\.prev, \{ id, methode, montantXof: montant, \.\.\.\(p\.caisse \? \{ caisse: p\.caisse \} : \{\}\), note: e\.note \}\]\)\);/.test(c)
-      && /especesRemises \? \{ \.\.\.partNeuve\('especes', especesRemises\.montantXof\), note: especesRemises\.note \}/.test(f)
-      && /\{especesRemises && \(\n\s*<p data-enc="especes-remises"/.test(f);
+      && !/especesRemises/.test(f) && !/especesRemises/.test(c);
   }],
 ];
 
@@ -149,9 +151,11 @@ const PANNES = [
   ['un rendez-vous d une autre maison s ouvre ici', PUR, "if (r.branchId && r.branchId !== l.brancheId) return { geste: 'refus', dit: autreMaison(l, r.branchId, 'Ce rendez-vous') };", ''],
   ['un rendez-vous annule s encaisse', PUR, "    if (r.status === 'annulé') return { geste: 'refus', dit: 'Ce rendez-vous est annulé : il n’y a rien à encaisser.' };\n", ''],
   /* V6 (15 décembre 2026) : la capture et les espèces voyagent avec la vente ; le refus d'un rituel réglé passe devant. */
-  ['un rituel deja regle rouvre une vente', PUR, "      if (Math.round(l.resteDeLaPiece(p)) <= 0) return { geste: 'refus', dit: 'Ce rituel est déjà réglé.', pieceId: p.id };\n", ''],
+  /* V7 : un rituel réglé s'ouvre pour sa Gamme ou son pourboire, sur sa pièce ; une capture, des espèces ne s'y posent jamais. */
+  ['un rituel deja regle reprend une capture', PUR, "        if (voyage) return { geste: 'refus', dit: 'Ce rituel est déjà réglé.', pieceId: p.id };\n", ''],
+  ['un rituel deja regle s ouvre sans sa piece', PUR, "        return { geste: 'vente-du-rdv', rdvId: r.id, clientId: r.clientId, pieceId: p.id, regle: true };", "        return { geste: 'vente-du-rdv', rdvId: r.id, clientId: r.clientId, regle: true };"],
   ['le reste d une piece ouvre une vente neuve', PUR, "return { geste: 'vente-du-rdv', rdvId: r.id, clientId: r.clientId, pieceId: p.id, ...v };", "return { geste: 'vente-du-rdv', rdvId: r.id, clientId: r.clientId, ...v };"],
-  ['un rituel qui ne doit rien s ouvre', PUR, "    if (Math.round(l.duDuRdv(r)) <= 0) return { geste: 'refus', dit: 'Ce rituel ne doit rien : il est offert, couvert, ou déjà réglé d’avance.' };\n", ''],
+  ['un rituel qui ne doit rien s ouvre', PUR, "      return { geste: 'refus', dit: 'Ce rituel ne doit rien : il est offert, couvert, ou déjà réglé d’avance.' };", "      return { geste: 'vente-du-rdv', rdvId: r.id, clientId: r.clientId };"],
   ['un rendez-vous pas encore arrive est perdu', PUR, "Il arrive peut-être : la vente s’ouvrira seule dès qu’il sera là.', attendre: true };", "Il arrive peut-être : la vente s’ouvrira seule dès qu’il sera là.' };"],
   ['un devis s encaisse', PUR, "    if (p.kind !== 'facture') return { geste: 'refus', dit: 'Un devis ne s’encaisse pas : il devient une facture d’abord.', pieceId: p.id };\n", ''],
   ['une fiche d une autre maison s ouvre ici', PUR, "if (c.branchId && c.branchId !== l.brancheId) return { geste: 'refus', dit: autreMaison(l, c.branchId, 'Sa fiche') };", ''],
@@ -159,8 +163,8 @@ const PANNES = [
   ['le retour mene a la Caisse elle-meme', PUR, '  if (/^\\/caisse(?:[/?#]|$)/.test(t)) return null;\n', ''],
   ['le retour mene ailleurs que le Trone', PUR, "if (!t.startsWith('/') || t.startsWith('//') || t.includes('\\\\')) return null;", "if (!t) return null;"],
   ['la Caisse n applique plus la vente du rendez-vous', CAISSE, "if (d.geste === 'vente-du-rdv') ouvreLeRendezVous(d.rdvId, d.clientId);", "if (d.geste === 'vente-du-rdv') setVue('jour');"],
-  ['le reste d une piece rouvre la fenetre', CAISSE, "    const fenetre = d.geste === 'vente-du-rdv' ? laFenetrePour(d.rdvId) : null;", "    const fenetre = d.geste === 'vente-du-rdv' && d.pieceId ? allAppts.find((x) => x.id === d.rdvId) ?? null : null;"],
-  ['un rituel offert passe dans la vente', CAISSE, "    return a && laFenetreEncore(a, apptTotalXof(a, svcById)) ? a : null;", '    return a ? null : null;'],
+  ['la fenetre revient pour le reste d une piece', CAISSE, "    if (d.geste === 'vente-du-rdv') ouvreLeRendezVous(d.rdvId, d.clientId);", "    if (d.geste === 'vente-du-rdv' && d.pieceId) setFenetreEncore(null);\n    else if (d.geste === 'vente-du-rdv') ouvreLeRendezVous(d.rdvId, d.clientId);"],
+  ['un rituel offert se facture au compte famille', CAISSE, 'const posPayerId = rituelChoisi?.offertPar ? payeuseDuRituel(', 'const posPayerId = false ? payeuseDuRituel('],
   ['un refus efface l adresse de ce qui va arriver', CAISSE, '      if (!d.attendre) oublieLAdresse();\n', '      oublieLAdresse();\n'],
   ['rester a la Caisse garde le retour', CAISSE, 'onClick={() => { quitteLaVente(); setRetour(null); }}>Revenir à la caisse', 'onClick={quitteLaVente}>Revenir à la caisse'],
   ['« Encaisse » ne ramene plus au depart', CAISSE, 'onFerme={retour ? () => { ticketSuivant(); rentre(); } : ticketSuivant}', 'onFerme={ticketSuivant}'],
@@ -170,7 +174,7 @@ const PANNES = [
   ['le nom touche ne va pas sur la piece neuve d un Moment', CAISSE, '}), id: ticketId, ...(quiEcrit ? { encaissePar: quiEcrit } : {}) };', '}), id: ticketId };'],
   ['Creer › Encaisser s offre a qui ne voit pas la Caisse', MENU, "act: () => navigate('/caisse', { state: { retour: ici } }), ou: '/caisse' },", "act: () => navigate('/caisse', { state: { retour: ici } }) },"],
   ['Perle renvoie a la journee pour un seul rituel', PERLE, "ecran: f.aEncaisser.n === 1 && f.aEncaisser.seul ? `/caisse?rdv=${encodeURIComponent(f.aEncaisser.seul)}` : '/caisse'", "ecran: '/caisse'"],
-  ['le TPE arrive sans les especes', FENETRE, "especesRemises ? { ...partNeuve('especes', especesRemises.montantXof), note: especesRemises.note }\n      : ", ''],
+  ['la fenetre reprend les especes du TPE', FENETRE, 'export function emettreLaPieceDuRituelRegle(', 'const especesRemises = null;\nvoid especesRemises;\nexport function emettreLaPieceDuRituelRegle('],
   ['la journee perd son montant', JOURNEE, "{l.etat === 'attendue' ? 'Ouvrir' : `Encaisser ${f(l.duXof)}`}", "{l.etat === 'attendue' ? 'Ouvrir' : 'Encaisser'}"],
   /* V4 : le reste d'une facture. */
   /* V5 : la pièce d'une formule mène à l'échéance (la RPC écrit), jamais à un reste posé à la main. */

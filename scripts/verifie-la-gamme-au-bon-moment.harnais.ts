@@ -364,12 +364,17 @@ dit('F10 la fonction dit sa version', '2026-12-02-a', (await appelle()).corps.ve
 
 /* ══ ③ LE CÂBLAGE ═══════════════════════════════════════════════════════ */
 {
-  const actions = sansCommentaires(lis('src/apps/trone/routes/clients/actions.tsx'));
-  const iBon = actions.indexOf('<AuBonMoment propositions={auBonMoment} panier={panier} auPanier={auPanier} currency={currency} />');
-  dit('C1 au fauteuil : la carte s ouvre dans « Encaisser », au-dessus d « Avant de partir », sur le panier de la Gamme', [true, true],
-    [iBon > 0, iBon < actions.indexOf('<AvantDePartir ')]);
-  dit('C2 l encaissement note ce que la carte proposait, cote fauteuil', true,
-    actions.includes("...(auBonMoment.length > 0 ? { gammeAuBonMoment: noteLaProposition(a.gammeAuBonMoment, 'fauteuil', auBonMoment.map((x) => x.id), payDate) } : {}),"));
+  /* LA FENÊTRE « ENCAISSER LE RITUEL » EST RETIRÉE (Portes, V7, 15 décembre
+     2026) : le fauteuil encaisse dans la vente de la Caisse ; la carte s'y
+     ouvre dans « La Gamme », et la vente note la proposition, dans ses deux
+     chemins (la pièce neuve, la pièce reprise). Le repère absent rend -1 : l'épreuve crie. */
+  const vente = sansCommentaires(lis('src/apps/trone/routes/vente/Caisse.tsx'));
+  const iBon = vente.indexOf('<AuBonMoment propositions={auBonMoment} panier={panierGamme} auPanier={auPanierGamme} currency={currency} />');
+  const iAvant = vente.indexOf('<AvantDePartir branchId={branch.id} produits={products} panier={panierGamme} auPanier={auPanierGamme} currency={currency} />');
+  dit('C1 au fauteuil : la carte s ouvre dans la vente, au-dessus d « Avant de partir », sur le panier de la Gamme', [true, true],
+    [iBon > 0, iAvant > iBon]);
+  dit('C2 l encaissement note ce que la carte proposait, cote fauteuil (la piece neuve, la piece reprise, le serveur)', true,
+    (vente.match(/\.\.\.\(auBonMoment\.length > 0 \? \{ gammeAuBonMoment: noteLaProposition\(a\.gammeAuBonMoment, 'fauteuil', auBonMoment\.map\(\(x\) => x\.id\), dateVente\) \} : \{\}\),/g) ?? []).length === 3);
   const chaise = sansCommentaires(lis('src/apps/trone/routes/clients/LaGammeAuBonMoment.tsx'));
   dit('C3 la carte du fauteuil lit la regle d A11 (en rayon au-dessus du seuil), le parent qui regle, l enfant, les recettes de la maison', [true, true, true, true],
     [chaise.includes('seVend: (id) => seProposeEnLigne(enRayon.get(id))'), chaise.includes('payerClientIdOf(fiche, families)'),

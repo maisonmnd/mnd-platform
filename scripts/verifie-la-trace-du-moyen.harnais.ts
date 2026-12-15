@@ -102,12 +102,11 @@ dit('la photo vit sous le compte qui l a prise ; la direction la voit, qui l a p
 /* ── 3. LES ÉCRANS ── */
 {
   const act = sansCommentaires(lis('src/apps/trone/routes/clients/actions.tsx'));
-  dit('l encaissement du rituel : la trace retient le bouton et la ceinture, se dit, s écrit, et ses champs paraissent', [true, true, true, true, true],
-    [/const empecheTout = (?:partMtn \|\| )?horsCarnet > 0 \|\| !!traceQuiManque \|\|/.test(act),
-      /\|\| horsCarnet > 0 \|\| traceQuiManque\) return;/.test(act),
-      /: traceQuiManque\s*\? ditCeQuiManque\(traceQuiManque\)/.test(act),
-      /const trace = famTrace \? traceAEcrire\(famTrace, pt\.trace\) : undefined;[\s\S]{0,400}\.\.\.\(trace \? \{ trace \} : \{\}\),/.test(act),
-      /<ChampsDeLaTrace\s+famille=\{familleDeTrace\(c\.methode\)!\}/.test(act)]);
+  /* LA FENÊTRE « ENCAISSER LE RITUEL » EST RETIRÉE (Portes, V7, 15 décembre
+     2026) : le rituel s'encaisse dans la vente, dont la trace s'éprouve
+     ci-dessous ; la fenêtre ne porte plus de champs de trace. */
+  dit('l encaissement du rituel est la vente : la fenetre ne porte plus de trace', [false, false],
+    [/<ChampsDeLaTrace/.test(act), /traceQuiManque/.test(act)]);
   const caisse = sansCommentaires(lis('src/apps/trone/routes/vente/Caisse.tsx'));
   dit('la Caisse : ni part ni reste sans trace, et la trace s écrit', [true, true, true, true, true],
     [/const partPossible = [^;]*&& traceDuMoyenOk;/.test(caisse),
@@ -149,7 +148,8 @@ dit('la photo vit sous le compte qui l a prise ; la direction la voit, qui l a p
   /* Depuis le 21 octobre 2026 la règle est générale : chaque paiement a sa
      caisse, qui naît au premier argent (le chèque comme les autres). */
   dit('la caisse des chèques naît au premier chèque : au rituel, à la Caisse ; Marquer payée la prend d office', [true, true, true],
-    [/c\.proposee\.aCreer/.test(act) && /poseLaCaisse\(prev, neuve\)/.test(act),
+    /* Le rituel s'encaisse dans la vente (V7) : la même caisse à naître que la Caisse. */
+    [/caisseANaitre = activeCashbox && activeCashbox === proposeePos\.caisse \? proposeePos\.aCreer/.test(caisse) && !/poseLaCaisse\(prev, neuve\)/.test(act),
       /caisseANaitre = activeCashbox && activeCashbox === proposeePos\.caisse \? proposeePos\.aCreer/.test(caisse) && /poseLaCaisse\(prev, caisseANaitre\)/.test(caisse),
       /* Le reste d'une facture passe par la vente (Portes, V4, 10 décembre 2026) : la caisse à naître y naît au premier argent. */
       /const ouvreLEncaissement = \(d: Invoice\) => navigate\(VERS\.encaisserLaPiece\(d\.id\)/.test(fac) && /if \(caisseANaitre && !mndPay && pay\) cashboxesStore\.set\(\(prev\) => poseLaCaisse\(prev, caisseANaitre\)\);/.test(caisse)]);

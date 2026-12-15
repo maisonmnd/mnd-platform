@@ -150,8 +150,12 @@ dit('l itineraire part par WhatsApp sur SON numero, sans date dans le message', 
 const enc = sansCommentaires('src/apps/trone/routes/clients/actions.tsx') + sansCommentaires('src/shared/le-paiement-pur.ts');
 dit('plus de tuile KkiaPay a l encaissement (12 novembre 2026) ; une ecriture d avant garde son moyen KkiaPay', [false, true],
   [/nom: 'KkiaPay'/.test(enc), enc.includes("case 'kkiapay': return methods.find((m) => familleDuMoyen(m) === 'kkiapay') ?? MOYEN_KKIAPAY;")]);
-dit('le QR montre a la cliente : MoMoPay seulement, quand MoMoPay est le moyen de la part', [true, false, true],
-  [enc.includes("p.tuile === 'momo' && !p.mnd"), enc.includes('LIEN_CHAPCHAP'), enc.includes('valeur: cfg.momoQr || MOMO_QR_DEFAUT')]);
+/* LA FENÊTRE « ENCAISSER LE RITUEL » EST RETIRÉE (Portes, V7) : son QR
+   MoMoPay plein écran part avec elle ; le QR MoMoPay se montre depuis
+   Clients › QR codes (« Afficher »), jamais le QR Chap Chap. */
+const qr = sansCommentaires('src/apps/trone/routes/clients/QrCodes.tsx');
+dit('le QR montre a la cliente : MoMoPay, depuis les QR codes ; plus de QR dans une fenetre d encaissement', [true, false, false],
+  [qr.includes("const afficheMomo: Geste = { texte: 'Afficher', fort: true,"), enc.includes('LIEN_CHAPCHAP'), enc.includes('valeur: cfg.momoQr || MOMO_QR_DEFAUT')]);
 const comptoir = sansCommentaires('src/apps/trone/routes/clients/AuComptoir.tsx');
 dit('le plein ecran passe par-dessus Encaisser, et Echap ne ferme que lui', [true, true, true],
   [comptoir.includes('return createPortal('), comptoir.includes("window.addEventListener('keydown', surTouche, true)"), comptoir.includes('e.stopPropagation(); onClose();')]);

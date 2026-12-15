@@ -93,17 +93,18 @@ dit('les phrases disent le taux regle : MTN 2 %, KkiaPay mobile 1,5 %, TPE KkiaP
 dit('... et sans taux, ceux d avant', [true, true], [choix({ telephone: '0162000000' }).pourquoi.includes('frais de 1,6 % ajoutés'), choix({ voie: 'carte' }).pourquoi.includes('ses 2,3 % pour elle')]);
 
 /* ── Le câblage ── */
-const enc = sansCommentaires('src/apps/trone/routes/clients/actions.tsx');
-dit('Encaisser : la carte, sa ligne, le TPE KkiaPay et les phrases prennent les taux regles', [true, true, true, true, 2, false], [
-  enc.includes("const tauxCarte = tauxDe(settings.frais, 'carteTerminalPct');"),
-  enc.includes("(pt.tuile === 'carte' && !pt.sansFrais && !fxOn ? fraisDeCarteXof(montantDe(pt), tauxCarte) : 0);"),
-  enc.includes('[ligneDesFraisDeCarte(totalFrais, `il-frais-${uid()}`, tauxCarte)]'),
-  enc.includes('fraisKkiapayDeCarteXof(x, tauxKkiaCarte)'),
-  compte(enc, 'kkiapay: etatKkiapay, taux: tauxDesPhrases,'),
-  /FRAIS_DE_CARTE_DIT|FRAIS_KKIAPAY_CARTE_PCT/.test(enc),
+/* LA FENÊTRE « ENCAISSER LE RITUEL » EST RETIRÉE (Portes, V7, 15 décembre
+   2026) : la vente, seule, encaisse ; elle lit les taux réglés. */
+const enc = sansCommentaires('src/apps/trone/routes/vente/Caisse.tsx') + sansCommentaires('src/shared/le-paiement-pur.ts');
+dit('Encaisser (la vente) : la carte, sa ligne, la phrase et le choix prennent les taux regles', [true, true, true, 1, false], [
+  enc.includes("const fraisDeLaPart = optionDuPay === 'terminal' && !fxOnEff"),
+  enc.includes("[ligneDesFraisDeCarte(totalFrais, `il-frais-${uid()}`, tauxDe(settings.frais, 'carteTerminalPct'))]"),
+  enc.includes("`+ frais ${tauxDit(tauxDe(settings.frais, 'carteTerminalPct'))} %`"),
+  compte(enc, 'taux: tauxDesPhrases, railsDuServeur, bloc: true,'),
+  /FRAIS_DE_CARTE_DIT/.test(enc),
 ]);
 dit('... KkiaPay n ajoute toujours rien a la piece : seuls les frais du terminal y entrent', true,
-  /const fraisDeLaPart = \(pt: PartDuPaiement\): number =>\s*\n\s*\(pt\.tuile === 'carte' && /.test(enc));
+  /const fraisDeLaPart = optionDuPay === 'terminal' && !fxOnEff/.test(enc) && !/kkiapay[^\n]{0,80}ligneDesFraisDeCarte/.test(enc));
 const mtnTrone = sansCommentaires('src/apps/trone/routes/clients/PayerParMtnAuTrone.tsx');
 dit('Payer par MTN au Trone : le taux regle, dit et compte', [true, true], [mtnTrone.includes('fraisAjoutesMtn(resteXof + Math.max(0, pourboireXof), tauxMtn)'), mtnTrone.includes('frais MTN de {tauxDit(tauxMtn)} % compris')]);
 const page = sansCommentaires('src/apps/regler/Mtn.tsx');

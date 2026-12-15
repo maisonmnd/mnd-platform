@@ -49,7 +49,8 @@ const sansCommentaires = (s: string): string => s.replace(/\/\*[\s\S]*?\*\//g, '
 const PUR = 'src/shared/le-moment-en-trois-pur.ts';
 const CHOIX = 'src/apps/trone/routes/clients/MomentEnTroisChoix.tsx';
 const FICHE = 'src/apps/trone/routes/clients/MomentEnTroisFiche.tsx';
-const CAISSE = 'src/apps/trone/routes/clients/actions.tsx';
+/* La vente de la Caisse : la fenêtre « Encaisser le rituel » est retirée (Portes, V7, 15 décembre 2026). */
+const CAISSE = 'src/apps/trone/routes/vente/Caisse.tsx';
 const RDV = 'src/apps/trone/routes/clients/_shared.tsx';
 const COURONNE = 'src/apps/couronne/MomentEnTrois.tsx';
 const TAB = 'src/apps/couronne/RendezVousTab.tsx';
@@ -226,12 +227,17 @@ dit('le reste connu de la fin pour une venue est son tiers : 45 000 F, jamais 13
   dit('le seul Moment, seul, sur un rendez-vous neuf, hors forfait pose a la main, hors formule', true,
     /const leMomentSeul = !appt && serviceIds\.length === 1 && contientLeMoment\(serviceIds\) && !effCovered;/.test(rdvSrc) && /const tiersDuMomentIci = leMomentSeul && !forfaitPose\s*\n\s*\? \(plafondDuMoment\s*\n\s*\? tiersPlafonnes\(totalDuMoment, nVenues, \{ plafondXof: plafondDuMoment, remisePct: discountPctEcrit, remiseXof: discountXofEcrit \}\)\s*\n\s*: tiersDuMoment\(totalDuMoment, nVenues\)\)/.test(rdvSrc));
   dit('l ecran « pose » propose d encaisser le premier tiers', true, /poseLe\.momentEnTrois && onEncaisser/.test(rdvSrc) && /phraseEncaisserLeTiers\(appelDe\(rdvClient, undefined\), tiersAEncaisser\(poseLe\), poseLe\.momentEnTrois\.tiers\.length\)/.test(rdvSrc));
-  dit('a l encaissement : le bouton dit « Encaisser le tiers de <appel> : X F » (le montant de la modale, jamais le total)', true,
-    /appt\.momentEnTrois && totalGamme <= 0 && totalFrais <= 0 && fullyPaid\s*\n?\s*\? phraseEncaisserLeTiers\(appelDe\(payerClient \?\? client, appt\.clientName\), settleTotal, appt\.momentEnTrois\.tiers\.length\)/.test(caisse));
+  /* LA FENÊTRE « ENCAISSER LE RITUEL » EST RETIRÉE (Portes, V7, 15 décembre
+     2026) : le tiers s'encaisse dans la vente (V3, M06) : le bouton dit
+     « Encaisser 25 000 F · le tiers », la pièce porte une ligne au montant du
+     tiers, sans remise ni « au lieu de ». `CAISSE` est désormais la vente. */
+  dit('a l encaissement : le bouton dit « Encaisser X F · le tiers » (le montant de la part, jamais le total)', true,
+    /const partDuMomentDite = rituelFige\?\.moment \? ` · \$\{ditLaPart\(rituelFige\.moment\.tiers\.length\)\}/.test(caisse) && /\{partDuMomentDite\}/.test(caisse));
   dit('la piece du tiers : une ligne au montant du tiers, aucune note « au lieu de » (aucune remise ne se lit)', [true, true],
-    /* La règle des lignes vit dans vente/caisse/lignes-du-rituel-pur depuis le 3 décembre 2026 (Portes, V3) : la fenêtre lui dit le Moment. */
+    /* La règle des lignes vit dans vente/caisse/lignes-du-rituel-pur depuis le 3 décembre 2026 (Portes, V3) : la vente lui dit le Moment. */
     [/if \(o\.moment\) return \[ligneFacture\(nomForfait \|\| libelle, net\)\];/.test(lis('src/apps/trone/routes/vente/caisse/lignes-du-rituel-pur.ts'))
-      && /moment: !!appt\.momentEnTrois,/.test(caisse), /\(appt\.momentEnTrois \? nomForfait : `\$\{nomForfait\}/.test(caisse)]);
+      && /remiseDe: \(i\) => remiseDeLigne\(a, i\), moment: !!m, nomForfait, libelle: apptLabel\(a, svcById\), netXof: net,/.test(caisse),
+      /remiseDuRendezVousXof: rituelChoisi && !rituelFige \?/.test(caisse)]);
   dit('Ma Couronne : le toucher ne porte que l identifiant du rendez-vous (le montant est relu au SERVEUR par la page « Regler »), le bouton attend la base et porte son montant',
     [true, true, true, false], [/toucher\.regle\(rdv\.id\)/.test(couronne), /resteDAvanceConfirme\(rdv\.id,/.test(couronne), /cible && rdv && duBase !== null/.test(couronne), /regle\([^)]*,[^)]*\)/.test(couronne.replace(/useLeToucher\([^)]*\)/g, ''))]);
   dit('Ma Couronne : « Terminer et regler » le jour de la venue ne passe pas par ce bouton (la carte du rituel en cours regle le tiers du jour)', true, /quand !== 'jour-meme'/.test(couronne));
@@ -243,7 +249,7 @@ dit('le reste connu de la fin pour une venue est son tiers : 45 000 F, jamais 13
   dit('aucune lecture directe de useAppointments dans les fichiers du Trone (les totaux gardent leur selecteur sansLesEssais)', false,
     /useAppointments\s*\(/.test(lis(FICHE) + lis(CHOIX) + lis(PUR)));
   dit('Invoice garde son subId (2dc4a415)', true, /subId\?: string;/.test(lis('src/shared/finance.ts')));
-  dit('actions.tsx : « Avant de partir » et sortLesArticlesVendus restent a leur place', [true, true], [/AvantDePartir/.test(caisse), /sortLesArticlesVendus\(lignesGamme\)/.test(caisse)]);
+  dit('la vente : « Avant de partir » et sortLesArticlesVendus a leur place (la fenetre est retiree, V7)', [true, true], [/<AvantDePartir /.test(caisse), /sortLesArticlesVendus\(vendus\.map/.test(caisse)]);
 }
 
 /* ══ 8. LES COPIES SERVEUR : rien de ce plan n est copie, les blocs copies restent identiques a leur original ══ */
@@ -318,7 +324,7 @@ dit('les blocs copies de terminer-et-regler et regler-la-seance sont identiques 
   dit('au nouveau RDV : le bloc « Ce que comprend Le Moment » (lu de includes, au prix de la tete, avec le total), et le detail de CHAQUE venue du plan', [true, true, true],
     [/<DetailDuMoment\s+detail=\{detailDuMomentIci\}[\s\S]{0,260}totalXof=\{appt \? undefined : totalDuMoment\}[\s\S]{0,120}avecValeurs=\{false\}/.test(rdvSrc), /detailParVenue\(\[serviceIds\[0\], \.\.\.Array\.from\(\{ length: nVenues - 1 \}, \(\) => venueDEntretien\)\], byId/.test(rdvSrc), /details=\{detailsDesVenues\}/.test(rdvSrc)]);
   dit('a la caisse : la liste des services de la venue, en lecture seule (aucune saisie : un composant sans champ), le prix reste la part figee', [true, false],
-    [/\{appt\.momentEnTrois && \(\s*\n\s*<DetailDuMoment\s*\n\s*detail=\{detailDuService\(byId\.get\(appt\.serviceIds\[0\]\), byId, \{\}, appt\.momentEnTrois\.rang\)\}/.test(caisse), /<input|<Select|onChange/.test(lis('src/apps/trone/routes/clients/DetailDuMoment.tsx'))]);
+    [/\{rituelFige\.moment && \(\s*\n\s*<DetailDuMoment\s*\n\s*detail=\{detailDuService\(svcById\.get\(rituelChoisi\.serviceIds\[0\]\), svcById, \{\}, rituelFige\.moment\.rang\)\}/.test(caisse), /<input|<Select|onChange/.test(lis('src/apps/trone/routes/clients/DetailDuMoment.tsx'))]);
   dit('un Moment en plusieurs venues se lit comme un FORFAIT : ni « prix d origine conserve », ni remise, ni « au lieu de » ; une ligne « Forfait · venue X sur N »', [true, true, true],
     [/const frozenRemiseXof = !needsAmount && keepFrozen && !appt\?\.momentEnTrois/.test(rdvSrc), /const frozenDiffers = !needsAmount && !appt\?\.momentEnTrois/.test(rdvSrc), /Forfait · venue \{appt\.momentEnTrois\.rang\} sur \{appt\.momentEnTrois\.tiers\.length\}/.test(rdvSrc)]);
   dit('la ligne d un Moment ne liste plus TOUTE sa composition avec ses prix : « Au programme aujourd hui » (sa venue), sans prix', [true, true],

@@ -490,27 +490,30 @@ dit('le reçu : jamais pour un rituel passé, même payé aujourd\'hui ; jamais 
   dit('le fil monte la carte sous une image reçue, et rien d\'autre', true,
     /m\.sens === 'entrant' && m\.piece\?\.type\?\.startsWith\('image\/'\) && <CaptureLue message=\{m\} clientId=\{fil\.clientId\} \/>/.test(fil));
 
-  /* Les parts de la fenêtre vivent dans la règle commune depuis le 3 décembre 2026 (P6). */
-  const enc = source(ENCAISSER) + source('src/shared/le-paiement-pur.ts');
-  const confirme = enc.slice(enc.indexOf('const confirm = (garderOuvert = false)'));
-  dit('l\'écran d\'encaissement : la lecture préremplit sa part et son jour, rien de plus', [true, true],
-    /* Les espèces remises par un TPE de poche passent avant (Portes du paiement, P2). */
-    [/useState<PartDuPaiement\[\]>\(\(\) => \[\s*especesRemises \? \{ \.\.\.partNeuve\('especes', especesRemises\.montantXof\), note: especesRemises\.note \}\s*: initial \? partDeLaLecture\(initial, methods\) : partNeuve\('especes', due\),\s*\]\)/.test(enc),
-      /note: noteDeLaCapture\(l\.reference\)/.test(enc)]);
-  dit('... le jour du transfert date l\'argent, sauf pour un rituel d\'une année antérieure (sa règle du 17 octobre passe d\'abord), à l\'ouverture comme au dépôt', [true, true],
-    [/useState\(\(\) => \(estAnneeAnterieure\(appt\.date, todayISO\(\)\) && appt\.date \? appt\.date : initial\?\.jourDuPaiement \|\| todayISO\(\)\)\)/.test(enc),
-      /setPayDate\(estAnneeAnterieure\(appt\.date, todayISO\(\)\) && appt\.date \? appt\.date : l\.jour\)/.test(enc)]);
-  dit('... il ne marque la capture qu\'APRÈS avoir écrit et honoré, et seulement si de l\'argent est entré', [true, true],
-    [confirme.indexOf('onEncaisse?.()') > confirme.indexOf('honoreALEncaissement(appt.id'), /if \(settleTotal > 0\) onEncaisse\?\.\(\);/.test(confirme)]);
-  dit('... la note de la capture va sur le versement', true, /pt\.note \? \{ note: pt\.note \} : \{\}/.test(enc));
-  dit('... et le reçu passe par la règle du jour métier (jour du versement, jour du rituel)', true,
-    /envoiDeLaPiece\.apresReglement\(pieceId, montantXof, payDate, appt\.date\)/.test(enc));
+  /* LA FENÊTRE « ENCAISSER LE RITUEL » EST RETIRÉE (Portes, V7, 15 décembre
+     2026) : la capture s'encaisse dans la vente de la Caisse, depuis V6 déjà.
+     La vente pose le moyen lu, le montant en part, la référence MTN dans
+     « Elle l'a déjà envoyé », et la date pour la direction seule (D8 : l'année
+     antérieure ne date plus l'argent d'office) ; elle marque la capture APRÈS
+     l'écriture, si sa pièce porte un versement neuf de son moyen. */
+  const enc = source(CAISSE);
+  const lit = enc.slice(Math.max(0, enc.indexOf('const lisLaCapture = (l: { montantXof: number; moyen: MoyenLu; jour: string; reference?: string }) => {')));
+  dit('la vente : la lecture préremplit le moyen, la part, la référence MTN ; le jour pour la direction seule', [true, true, true, true],
+    [enc.indexOf('const lisLaCapture = (') > 0 && /setPartStr\(String\(l\.montantXof\)\);/.test(lit),
+      /if \(estDirection\) setDateVente\(l\.jour\);\n\s*else setAvisDeLaDate\(/.test(lit),
+      /if \(l\.moyen === 'mtn'\) \{ setRefDeLaCapture\(l\.reference \?\? ''\); setRefusMtn\(null\); \}/.test(lit),
+      !/function PayAppointmentModal|initial\?\.jourDuPaiement/.test(source(ENCAISSER))]);
+  dit('... elle ne marque la capture qu\'APRÈS avoir écrit, et seulement si sa pièce porte un versement neuf de son moyen', [true, true],
+    [(enc.match(/marqueInscrite\(/g) ?? []).length === 1,
+      /if \(v\.capture && piece && laCaptureEstEcrite\(\{ versements: piece\.payments \?\? \[\], connus: new Set\(v\.connus \?\? \[\]\), methode: v\.methodeLue \}\)\) marqueInscrite\(v\.capture\.id, rdvId\);/.test(enc)]);
+  dit('... et le reçu passe par la règle du jour métier (jour de la vente, jour du rituel)', true,
+    /const recuPermis = recuAEnvoyer\(\{ jourDuPaiement: dateVente, jourDuRituel: rituelChoisi\?\.date, aujourdhui: todayIso\(\) \}\);/.test(enc));
 
   const dep = source(DEPOSER);
   dit('« Déposer une capture » : fonction posée et droit du chantier, rien ne s\'écrit', [true, true, false],
     [/if \(!sait \|\| !peutDemander\(staff\?\.role, CHANTIER_CAPTURE/.test(dep), /lisUneCaptureDeposee\(/.test(dep), /Store\.set\(|\.set\(\(prev/.test(dep)]);
-  dit('... monté dans l\'encaissement du rituel et dans la Caisse', [true, true],
-    [/<DeposerUneCapture clientId=\{appt\.clientId\}/.test(enc), /<DeposerUneCapture clientId=\{posClient\?\.id\}/.test(source(CAISSE))]);
+  dit('... monté dans la Caisse, la seule qui encaisse (la fenêtre est retirée, V7)', [false, true],
+    [/<DeposerUneCapture/.test(source(ENCAISSER)), /<DeposerUneCapture clientId=\{posClient\?\.id\}/.test(source(CAISSE))]);
   dit('la capture déposée passe par photoPourClaude', true, /photoPourClaude\(fichier\)/.test(t));
 
   const tuile = source(TUILE);

@@ -35,7 +35,8 @@ const TRACE = 'src/shared/trace-du-moyen-pur.ts';
 const TPE = 'src/shared/tpe-kkiapay-pur.ts';
 const FN = 'supabase/functions/kkiapay-tpe/index.ts';
 const ECRAN = 'src/apps/trone/routes/vente/TraceDuMoyen.tsx';
-const ENC = 'src/apps/trone/routes/clients/actions.tsx';
+/* La vente de la Caisse (la fenêtre « Encaisser le rituel » est retirée, Portes V7). */
+const ENC = 'src/apps/trone/routes/vente/Caisse.tsx';
 const PANNES = [
   ['le TPE retombe dans la famille carte', TRACE, "  if (/^carte\\s*·\\s*kkiapay/.test(m)) return 'kkiapay';\n", ''],
   ['une reference pas verifiee suffit', TRACE, '    if (!k.verifieeLe) return false;\n', ''],
@@ -58,7 +59,7 @@ const PANNES = [
   ['le navigateur ne la lit plus', FN, "  if (req.method === 'OPTIONS') return new Response('ok', { headers: CORS });\n", ''],
   ['l ecran redemande le n° d autorisation', ECRAN, "      ) : famille === 'kkiapay' ? (\n        <ChampsDuTpe t={t} pose={pose} branchId={branchId} montantXof={montantXof} id={id} />\n", ''],
   ['une reference deja prise se revérifie', ECRAN, "    if (pris.has(ref)) { pose({ kkiapay: undefined }); setMessage('Cette référence règle déjà une autre pièce.'); return; }\n", ''],
-  ['l encaissement juge sans le montant', ENC, '    return fam && m > 0 && !traceSuffit(fam, pt.trace, m) ? fam : null;', '    return fam && m > 0 && !traceSuffit(fam, pt.trace) ? fam : null;'],
+  ['l encaissement juge sans le montant', ENC, 'traceSuffit(famPay, traceCaisse, partSaisie > 0 && partSaisie < resteApresParts ? partSaisie : resteApresParts)', 'traceSuffit(famPay, traceCaisse)'],
 ];
 
 const md5 = (f) => createHash('md5').update(readFileSync(path.join(racine, f))).digest('hex');

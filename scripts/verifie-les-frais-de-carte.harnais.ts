@@ -109,25 +109,28 @@ dit('une ligne aux noms colles se reconforme, les frais ne deviennent pas un aju
 dit('... l ajustement vaut 20 000 F (pas 21 200), le total ne bouge pas', [20000, 31200],
   [piece().lines.find((l) => l.label.startsWith('Ajustement'))?.unitXof, invoiceTotal(piece())]);
 
-/* ── 5. LA FENÊTRE D'ENCAISSEMENT ────────────────────────────────────── */
-const enc = readFileSync('src/apps/trone/routes/clients/actions.tsx', 'utf8');
-dit('seule la part au terminal (tuile carte) porte les frais, ni FedaPay ni la devise', true,
-  /const fraisDeLaPart = \(pt: PartDuPaiement\): number =>\s*\n\s*\(pt\.tuile === 'carte' && !pt\.sansFrais && !fxOn \? fraisDeCarteXof\(montantDe\(pt\), tauxCarte\) : 0\);/.test(enc));
-dit('la case est cochee d office et se decoche, le montant au terminal dit', [true, true, true],
-  [/checked=\{!p\.sansFrais\}/.test(enc), /onChange=\{\(e\) => majPart\(p\.id, \{ sansFrais: !e\.target\.checked \}\)\}/.test(enc), /au terminal : <b[^>]*>\{fmtMoney\(x \+ fraisDeCarteXof\(x, tauxCarte\), currency\)\}/.test(enc)]);
-dit('le versement des frais : sa note, la caisse et le moyen de la carte', true,
-  /if \(frais > 0\) \{\s*\n\s*versements\.push\(\{\s*\n\s*id: `ip-\$\{uid\(\)\}`, date: payDate, amountXof: frais,\s*\n\s*method: c\.methode, cashbox: c\.caisse \|\| undefined,[\s\S]{0,80}note: NOTE_FRAIS_DE_CARTE,/.test(enc));
-/* La pièce qui grandit garde aussi la Gamme d'avant (V3, relecture du 3 décembre 2026) : le rituel, la Gamme d'avant, celle du jour, les frais d'avant, ceux du jour. */
+/* ── 5. L'ENCAISSEMENT : LA VENTE (la fenêtre « Encaisser le rituel » est
+   retirée, Portes V7, 15 décembre 2026) ─────────────────────────────────── */
+const enc = readFileSync('src/apps/trone/routes/vente/Caisse.tsx', 'utf8');
+const regleDuPaiement = readFileSync('src/apps/trone/routes/vente/encaissement-pur.ts', 'utf8');
+const fenetreRetiree = readFileSync('src/apps/trone/routes/clients/actions.tsx', 'utf8');
+dit('seule la part au terminal porte les frais, ni FedaPay ni la devise ; la fenetre qui en portait aussi est retiree', [true, false],
+  [/const fraisDeLaPart = optionDuPay === 'terminal' && !fxOnEff\s*\n\s*\? fraisDuMoyen\('terminal', \{ montantXof: partSaisie, reglages: reglagesDesFrais, offerts: peutOffrirIci && sansFraisTerminal, devise: currency \}\)/.test(enc),
+    /fraisDeCarteXof\(/.test(fenetreRetiree)]);
+dit('les frais s offrent par la direction seule (M10), la case dit le montant', [true, true],
+  [/const peutOffrirIci = optionDuPay === 'terminal' && !fxOnEff && peutOffrirLesFrais\(estDirection, 'terminal'\);/.test(enc),
+    /offrir=\{peutOffrirIci && fraisDuPaiement && \(fraisDuPaiement\.fraisXof > 0\) \? \{ offerts: sansFraisTerminal, onChange: setSansFraisTerminal \} : null\}/.test(enc)]);
+dit('le versement des frais : sa note, la caisse et le moyen de la carte', [true, true],
+  [/\.\.\.\(fraisDuReste > 0 \? \[\{\s*\n\s*id: `ip-\$\{uid\(\)\}`, date: dateVente, amountXof: fraisDuReste, method: pay,\s*\n\s*\.\.\.\(activeCashbox \? \{ cashbox: activeCashbox \} : \{\}\), \.\.\.\(traceDuReste \? \{ trace: traceDuReste \} : \{\}\),\s*\n\s*note: NOTE_FRAIS_DE_CARTE,/.test(enc),
+    /\.\.\.parts\.filter\(\(x\) => \(x\.fraisCarteXof \?\? 0\) > 0\)\.map\(\(x\): InvoicePayment => \(\{\s*\n\s*id: `ip-\$\{uid\(\)\}`, date: dateVente, amountXof: x\.fraisCarteXof!, method: x\.methode,/.test(enc)]);
 dit('la piece neuve porte la ligne ; la piece qui grandit garde les frais d avant', [true, true],
-  [/lines: \[\.\.\.lignesPiece, \.\.\.lignesFrais\],/.test(enc),
-    /lines: \[\s*\.\.\.lines,\s*\.\.\.pieceDuRituel\.lines\.filter\(\(l\) => !estLigneDeFraisDeCarte\(l\) && [^\n]+\),\s*\.\.\.lignesGamme,\s*\.\.\.pieceDuRituel\.lines\.filter\(estLigneDeFraisDeCarte\),\s*\.\.\.lignesFrais,\s*\],/.test(enc)]);
-const carnet = enc.slice(enc.indexOf('const lignesDuCarnet = (invoiceId: string): ApptPayment[] => {'), enc.indexOf('const freeze = prixFigeAuReglement('));
-dit('le carnet et paidXof ne comptent que le rituel', [true, false, true],
-  [/amountXof: settleTotal, date: payDate,/.test(carnet), /Frais|frais/.test(carnet), /paidXof: alreadyPaid \+ settleTotal,/.test(enc)]);
-dit('le bouton et la barre disent les frais', [true, true],
-  [/\$\{totalFrais > 0 \? ` \+ frais de carte \$\{fmtMoney\(totalFrais, currency\)\}` : ''\}\$\{fullyPaid \? '' : ' \(partiel\)'\}/.test(enc), /\{totalFrais > 0 && ` · frais de carte \$\{fmtMoney\(totalFrais, currency\)\}`\}/.test(enc)]);
-dit('« C est regle » dit la part frais compris, comme le ticket de la banque', true,
-  /x: montantDe\(pt\) \+ fraisDeLaPart\(pt\) \}\)\)\.filter/.test(enc));
+  [/lines: \[\.\.\.lignesDuTicket, \.\.\.lignesDesFrais\],/.test(enc),
+    /\.\.\.r\.lignesDuRituel,[\s\S]{0,200}\.\.\.enPlus,\s*\n\s*\.\.\.fraisDAvant,\s*\n\s*\.\.\.fraisEnPlus,/.test(regleDuPaiement)]);
+dit('le carnet et paidXof ne comptent que le rituel', [true, true],
+  [/if \(v\.method === 'Acompte' \|\| v\.method === 'Avoir' \|\| estVersementDeFraisDeCarte\(v\)\) continue;/.test(enc),
+    /if \(v\.method === 'Acompte' \|\| v\.method === 'Avoir' \|\| estVersementDeFraisDeCarte\(v\) \|\| \/\^Gamme\\b\/\.test\(v\.note \?\? ''\)\) continue;/.test(regleDuPaiement)]);
+dit('« Encaisse » dit les frais de carte, a part', 3,
+  (enc.match(/totalFrais > 0 \? `frais de carte \$\{fmtMoney\(totalFrais, currency\)\}` : '',/g) ?? []).length);
 
 /* ── 6. LA COPIE DU SERVEUR DIT LA MÊME RÈGLE ────────────────────────── */
 const pur = readFileSync('src/shared/cloture-du-jour-pur.ts', 'utf8');

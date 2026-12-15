@@ -24,7 +24,8 @@ const PIECE = 'src/shared/devis-en-direct.ts';
 const PONT = 'public/payer.html';
 const PAGE_DEVIS = 'src/apps/devis/App.tsx';
 const COMPOSEUR = 'src/apps/trone/routes/clients/DevisEnDirect.tsx';
-const FENETRE = 'src/apps/trone/routes/clients/actions.tsx';
+/* « En direct » du rendez-vous (la fenêtre « Encaisser le rituel » est retirée, Portes V7). */
+const FENETRE = 'src/apps/trone/routes/clients/EnDirect.tsx';
 const FN_DEVIS = 'supabase/functions/devis-en-direct/index.ts';
 const PANNES = [
   /* Les prix et les durées */

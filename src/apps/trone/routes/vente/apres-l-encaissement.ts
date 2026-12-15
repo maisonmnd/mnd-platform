@@ -9,25 +9,21 @@
      prochain rituel se propose ;
    · L'AVIS GOOGLE DE LA PREMIÈRE VENUE (18 août 2026) : le rituel soldé, la
      première pièce de cette tête, la conversation ouverte le mot déjà écrit,
-     rien ne part sans la main du comptoir. */
+     rien ne part sans la main du comptoir.
+   LA FENÊTRE EST RETIRÉE (Portes, V7, 15 décembre 2026) : « Encaissé » de la
+   vente reste seul ; la première visite se dit dans la carte « Son prochain
+   rituel » elle-même (`PREMIERE_VISITE_TITRE`), et `laSuiteDite`, qui ne
+   servait qu'à « C'est réglé », est partie avec lui. */
 import { cheminDeLaConversation } from '../../../../shared/conversations';
 import { prenomDUsage } from '../../../../shared/civilite';
 import { invoiceRegleXof, invoicesStore } from '../../../../shared/finance';
 import type { Appointment } from '../../../../shared/agenda';
 import type { Client } from '../../../../shared/clients';
-import { PREMIERE_VISITE_DIT, PREMIERE_VISITE_TITRE } from '../../../../shared/la-deuxieme-visite-pur';
 import { autoConfigStore, automationsActiveStore, REVIEW_LINK_DEFAUT } from '../equipe/data';
 import { addDaysISO, todayISO } from '../clients/_shared';
 
 export { AccordAuComptoir } from '../clients/AccordDesNouvelles';
 
-/** CE QUI SUIT LE RÈGLEMENT, DIT : sa première visite, ou son prochain
-    rendez-vous, une étape à part. */
-export function laSuiteDite(premiereVisite: boolean): { titre: string; dit: string } {
-  return premiereVisite
-    ? { titre: PREMIERE_VISITE_TITRE, dit: PREMIERE_VISITE_DIT }
-    : { titre: 'Ensuite : son prochain rendez-vous', dit: 'Une nouvelle étape, à part de ce règlement. Rien n’est posé tant que vous ne le décidez pas.' };
-}
 
 /** L'AVIS GOOGLE DE LA PREMIÈRE VENUE — 18 août 2026. « Je veux que mes
     nouvelles clientes de passage laissent un avis Google une fois la

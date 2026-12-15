@@ -246,7 +246,8 @@ else {
   const auReglement = corps(actions, 'export function prixFigeAuReglement');
   dit('actions : honorer fige, encaisser fige, la visite suivante nait nue', [true, true, true, false], [
     new RegExp(String.raw`\.\.\.prixAFiger\(a, byId\), status: 'honoré'`).test(actions),
-    new RegExp(String.raw`const freeze = prixFigeAuReglement\(appt, byId, \{ settleTotal, totalGamme \}\);`).test(actions)
+    /* Encaisser fige dans la vente (la fenêtre est retirée, Portes V7) : la pièce reprise appelle la même règle. */
+    new RegExp(String.raw`\.\.\.prixFigeAuReglement\(a, svcById, \{ settleTotal: recuDuRituel, totalGamme: gammeDuTicketXof \}\),`).test(sansCom('src/apps/trone/routes/vente/Caisse.tsx'))
       && new RegExp(String.raw`const prixFige = e\.settleTotal > 0 \|\| e\.totalGamme > 0 \? prixAFiger\(appt, byId\) : \{\};`).test(auReglement),
     /* La visite reprogrammee est retiree (4 novembre 2026) : seule La Retouche comprise part encore de la visite, nue. */
     new RegExp(String.raw`const suite: Appointment = \{\s*\.\.\.sansLaVisite\(appt\),`).test(actions),
@@ -362,7 +363,8 @@ else {
     new RegExp(String.raw`prixAFigerAuTicket\(a, svcById, auTicket\)`).test(caisse),
     new RegExp(String.raw`prixAFiger\(a, svcById\)`).test(caisse),
     /* L'acompte vérifié dans la vente (Portes, V3) compte au reste d'avant. */
-    new RegExp(String.raw`resteAvantXof: apptDueXof\(\{ \.\.\.a, \.\.\.fige(, \.\.\.acompteReconnu)? \}, svcById\)`).test(caisse),
+    /* Le forfait qui a bougé (V7) : le rendez-vous lu avec le forfait du passage. */
+    new RegExp(String.raw`resteAvantXof: apptDueXof\(\{ \.\.\.(?:a|aAuForfait), \.\.\.fige(, \.\.\.acompteReconnu)? \}, svcById\)`).test(caisse),
   ]);
   const dash = sansCom('src/apps/trone/routes/pilotage/Dashboard.tsx');
   const creances = sansCom('src/apps/trone/routes/finances/Creances.tsx');

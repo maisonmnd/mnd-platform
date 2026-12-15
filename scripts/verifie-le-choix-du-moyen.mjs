@@ -18,6 +18,8 @@ const prouve = process.argv.includes('--prouve');
 
 const PUR = 'src/shared/choix-du-moyen-pur.ts';
 const ACTIONS = 'src/apps/trone/routes/clients/actions.tsx';
+/* La vente de la Caisse, la seule qui encaisse (la fenêtre est retirée, Portes V7). */
+const CAISSE = 'src/apps/trone/routes/vente/Caisse.tsx';
 /* Les tuiles et les parts de la fenêtre, depuis le 3 décembre 2026 (P6). */
 const PAIEMENT = 'src/shared/le-paiement-pur.ts';
 const FEDA = 'src/apps/trone/routes/vente/MndPay.tsx';
@@ -27,22 +29,24 @@ const SANTE = 'src/apps/trone/routes/clients/sante-des-moyens.ts';
 const PANNES = [
   /* La règle */
   /* La fenêtre « Encaisser le rituel » : sa règle d'avant (contre-relecture du 3 décembre 2026). */
-  ['MoMoPay avant FedaPay', PUR, "    return ['mtn', 'kkiapay', ...feda, 'momopay'];", "    return ['mtn', 'kkiapay', 'momopay', ...feda];"],
-  ['KkiaPay avant Payer par MTN', PUR, "    return ['mtn', 'kkiapay', ...feda, 'momopay'];", "    return ['kkiapay', 'mtn', ...feda, 'momopay'];"],
-  ['KkiaPay apres FedaPay pour Moov', PUR, "    if (m && !estUnNumeroMtn(m)) return ['kkiapay', ...feda, 'momopay'];", "    if (m && !estUnNumeroMtn(m)) return [...feda, 'kkiapay', 'momopay'];"],
+  ['MoMoPay avant KkiaPay', PUR, "    return ['mtn', 'kkiapay', 'momopay'];", "    return ['mtn', 'momopay', 'kkiapay'];"],
+  ['KkiaPay avant Payer par MTN', PUR, "    return ['mtn', 'kkiapay', 'momopay'];", "    return ['kkiapay', 'mtn', 'momopay'];"],
+  ['FedaPay revient dans la voie (V7)', PUR, "    return ['mtn', 'kkiapay', 'momopay'];", "    return ['mtn', 'kkiapay', 'fedapay', 'tapgo', 'momopay'];"],
+  ['MoMoPay avant KkiaPay pour Moov', PUR, "    if (m && !estUnNumeroMtn(m)) return ['kkiapay', 'momopay'];", "    if (m && !estUnNumeroMtn(m)) return ['momopay', 'kkiapay'];"],
   ['la fenetre prend l ordre du bloc', PUR, '  if (!o.bloc) {\n', '  if (false) {\n'],
   /* Le bloc « Le paiement » (P6, M02) : « Elle l'a déjà envoyé » juste après Payer par MTN. */
-  ['Elle l a deja envoye apres KkiaPay dans le bloc', PUR, "  return ['mtn', 'momopay', 'kkiapay', ...feda];", "  return ['mtn', 'kkiapay', 'momopay', ...feda];"],
-  ['KkiaPay avant Payer par MTN dans le bloc', PUR, "  return ['mtn', 'momopay', 'kkiapay', ...feda];", "  return ['kkiapay', 'mtn', 'momopay', ...feda];"],
-  ['KkiaPay apres FedaPay pour Moov dans le bloc', PUR, "  if (m && !estUnNumeroMtn(m)) return ['kkiapay', 'momopay', ...feda, 'mtn'];", "  if (m && !estUnNumeroMtn(m)) return [...feda, 'kkiapay', 'momopay', 'mtn'];"],
+  ['Elle l a deja envoye apres KkiaPay dans le bloc', PUR, "  return ['mtn', 'momopay', 'kkiapay'];", "  return ['mtn', 'kkiapay', 'momopay'];"],
+  ['KkiaPay avant Payer par MTN dans le bloc', PUR, "  return ['mtn', 'momopay', 'kkiapay'];", "  return ['kkiapay', 'mtn', 'momopay'];"],
+  ['FedaPay revient dans la voie du bloc (V7)', PUR, "  return ['mtn', 'momopay', 'kkiapay'];", "  return ['mtn', 'momopay', 'kkiapay', 'fedapay', 'tapgo'];"],
+  ['MTN avant KkiaPay pour Moov dans le bloc', PUR, "  if (m && !estUnNumeroMtn(m)) return ['kkiapay', 'momopay', 'mtn'];", "  if (m && !estUnNumeroMtn(m)) return ['mtn', 'kkiapay', 'momopay'];"],
   ['le bloc nomme MoMoPay comme la fenetre', PUR, "(o.bloc && r === 'momopay' ? RAIL_DU_MTN_NOTE : RAILS[r])", '(RAILS[r])'],
   ['la fenetre nomme MoMoPay comme le bloc', PUR, "(o.bloc && r === 'momopay' ? RAIL_DU_MTN_NOTE : RAILS[r])", "(r === 'momopay' ? RAIL_DU_MTN_NOTE : RAILS[r])"],
   ['la fenetre perd sa phrase pour un numero Moov', PUR, "          ? 'FedaPay ne répond pas, et son numéro n’est pas chez MTN : encaissez autrement (MoMoPay seulement si elle paie depuis un numéro MTN).'", "          ? 'Aucun moyen ne répond pour ce cas : encaissez en espèces, ou par un autre moyen.'"],
   ['KkiaPay pris par plusieurs parts', PUR, "    if (c.plusieursParts) return 'KkiaPay règle tout le reste en une seule fois';\n", ''],
   ['KkiaPay ferme reste propose', PUR, "    if (c.kkiapay && !c.kkiapay.ouvert) return c.kkiapay.pourquoi ?? 'KkiaPay ne répond pas';\n", ''],
-  ['la part KkiaPay s encaisse au Trone', ACTIONS, "const partMtn = parts.some((pt) => pt.tuile === 'mtn' || pt.tuile === 'kkiapayTrone' || pt.tuile === 'kkiapayQr');", "const partMtn = parts.some((pt) => pt.tuile === 'mtn');"],
-  ['un numero Moov commence par MTN', PUR, "    if (m && !estUnNumeroMtn(m)) return ['kkiapay', ...feda, 'momopay'];\n", ''],
-  ['un numero Moov commence par MTN dans le bloc', PUR, "  if (m && !estUnNumeroMtn(m)) return ['kkiapay', 'momopay', ...feda, 'mtn'];\n", ''],
+  ['la part KkiaPay s encaisse d un bouton dans la vente', CAISSE, 'if (verrou || (optionServeur && !mndPay)) return;', 'if (verrou) return;'],
+  ['un numero Moov commence par MTN', PUR, "    if (m && !estUnNumeroMtn(m)) return ['kkiapay', 'momopay'];\n", ''],
+  ['un numero Moov commence par MTN dans le bloc', PUR, "  if (m && !estUnNumeroMtn(m)) return ['kkiapay', 'momopay', 'mtn'];\n", ''],
   ['la carte commence par le terminal', PUR, "  if (voie === 'carte') return ['tpeKkiapay', 'qrKkiapay', 'terminal'];", "  if (voie === 'carte') return ['terminal', 'tpeKkiapay', 'qrKkiapay'];"],
   ['le TPE KkiaPay en devise', PUR, "  if (r === 'tpeKkiapay' && c.enDevise) return 'le TPE KkiaPay ne prend que des francs';\n", ''],
   ['les frais KkiaPay au franc inferieur', PUR, '  return Math.ceil(Math.round(m * p * 100) / 10000);', '  return Math.floor(Math.round(m * p * 100) / 10000);'],
@@ -72,15 +76,15 @@ const PANNES = [
   ['une coupure du poste compte pour une panne', PUR, '  if (o.horsLigne) return false;', ''],
   ['l heure dite en UTC', PUR, '  const d = new Date(ms + 60 * 60_000);', '  const d = new Date(ms);'],
   /* La fenêtre Encaisser */
-  ['la bascule touche une part qui a demande', ACTIONS, '      if (!ch || !ch.rail || p.engage || p.mnd) return p;', '      if (!ch || !ch.rail || p.mnd) return p;'],
-  ['une part engagee change de tuile', ACTIONS, 'disabled={prise || !!p.mnd || !!p.engage}', 'disabled={prise || !!p.mnd}'],
-  ['FedaPay pris par une part suivante ignore', ACTIONS, "      const fedapayPris = tuiles.some((t) => t === 'mndpay')", "      const fedapayPris = false && tuiles.some((t) => t === 'mndpay')"],
-  ['la panne MTN n est plus signalee', ACTIONS, "onPanne={() => signaleUnePanne('mtn')}", 'onPanne={() => undefined}'],
-  ['la panne FedaPay n est plus signalee', ACTIONS, "onPanne={() => signaleUnePanne('fedapay')}", 'onPanne={() => undefined}'],
-  ['Mobile money offert en devise', ACTIONS, "TUILES_VUES.filter((t) => (t.id !== 'mobile' || !fxOn)", 'TUILES_VUES.filter((t) => (true'],
-  ['le panneau FedaPay montre la carte sous Mobile money', ACTIONS, "p.voie === 'mobile' ? MOYENS_FEDAPAY_MOBILE : undefined}", "p.voie === 'mobile' ? undefined : undefined}"],
+  ['la fenetre revient (V7)', ACTIONS, 'export function emettreLaPieceDuRituelRegle(', 'export function PayAppointmentModal() { return null; }\nexport function emettreLaPieceDuRituelRegle('],
+  ['FedaPay revient sous Mobile money dans les actions (V7)', ACTIONS, 'export function emettreLaPieceDuRituelRegle(', 'const MOYENS_FEDAPAY_MOBILE = [];\nvoid MOYENS_FEDAPAY_MOBILE;\nexport function emettreLaPieceDuRituelRegle('],
+  ['la vente ne lit plus la regle du bloc', CAISSE, 'railsDuServeur, bloc: true,', 'railsDuServeur,'],
+  ['la panne MTN n est plus signalee', CAISSE, "onPanne={() => signaleUnePanne('mtn')}", 'onPanne={() => undefined}'],
+  ['la panne FedaPay n est plus signalee', CAISSE, "onPanne={() => signaleUnePanne('fedapay')}", 'onPanne={() => undefined}'],
+  ['Mobile money offert en devise', PAIEMENT, "return TUILES_VUES.filter((t) => (t.id !== 'mobile' || !o.enDevise)", 'return TUILES_VUES.filter((t) => (true'],
+  ['le panneau FedaPay de la vente ne suit plus Tap & Go', CAISSE, "moyenDeDepart={tapGoChoisi ? 'tapgo' : 'mtn'}", "moyenDeDepart={'mtn'}"],
   ['la capture lue repart de la regle', PAIEMENT, "aLaMain: 'momopay' as const } : {};", '} : {};'],
-  ['la sante n est plus relue', ACTIONS, '  const sante = useLaSanteDesMoyens(true, mndOn);', '  const sante = useLaSanteDesMoyens(false, mndOn);'],
+  ['KkiaPay du Trone sans son panneau dans la vente', CAISSE, '<PayerParKkiapayAuTrone', '<KkiapayRetire'],
   /* Les panneaux et la santé */
   ['FedaPay en panne se tait', FEDA, '      if (r.panne) p.onPanne?.();\n', ''],
   ['le panneau FedaPay change de moyen en pleine demande', FEDA, '    if (p.moyenDeDepart && !demandeId) setMoyen(p.moyenDeDepart);', '    if (p.moyenDeDepart) setMoyen(p.moyenDeDepart);'],

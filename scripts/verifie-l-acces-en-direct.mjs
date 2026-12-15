@@ -133,10 +133,14 @@ const controles = [
       && /\{directAppt && !sansPrix && <EnDirect appt=\{directAppt\} onClose=\{\(\) => setDirectAppt\(null\)\} \/>\}/.test(s.carnet),
     casse: (s) => ({ ...s, carnet: s.carnet.replace(/a\.status !== 'annulé' && !sansPrix && \((\s*<>)/, "a.status !== 'annulé' && ($1") }),
   },
+  /* LA FENÊTRE « ENCAISSER LE RITUEL » EST RETIRÉE (Portes, V7, 15 décembre
+     2026) : ses deux panneaux vivent sous « En direct », ouvert par l'écran
+     (V6) ; la fenêtre ne les porte plus, et rien ne se perd. */
   {
-    dit: 'la fenetre « Encaisser » garde ses deux panneaux : rien n est retire',
-    ok: (s) => /<DevisEnDirect appt=\{appt\} services=\{\[\.\.\.byId\.values\(\)\]\}/.test(s.encaisser) && /<ReglementEnDirect appt=\{appt\} \/>/.test(s.encaisser),
-    casse: (s) => ({ ...s, encaisser: sans(s.encaisser, '<ReglementEnDirect appt={appt} />') }),
+    dit: '« En direct » garde les deux panneaux de l ancienne fenetre « Encaisser » ; elle est retiree',
+    ok: (s) => /<DevisEnDirect appt=\{appt\} services=\{services\}/.test(s.fenetre) && /<ReglementEnDirect appt=\{appt\} \/>/.test(s.fenetre)
+      && !/<DevisEnDirect|<ReglementEnDirect|function PayAppointmentModal/.test(s.encaisser),
+    casse: (s) => ({ ...s, fenetre: sans(s.fenetre, '<ReglementEnDirect appt={appt} />') }),
   },
   /* ── DEPUIS LA FICHE DU RENDEZ-VOUS (25 novembre 2026) ──────────────────
      Un rendez-vous d essai est cache du Tableau de bord et du Carnet : il

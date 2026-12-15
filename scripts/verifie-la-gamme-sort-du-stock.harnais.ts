@@ -440,8 +440,10 @@ dit('F6 la fonction dit sa version', '2026-12-02-a', (await appelle()).corps.ver
   const vitrine = sansCommentaires(lis('src/apps/trone/routes/clients/VitrineBoutique.tsx'));
   const stockTs = sansCommentaires(lis('src/shared/stock.ts'));
   dit('C1 la Caisse vend sous l identifiant de sa piece', true, caisse.includes('venteGamme(l.key.slice(2), l.qty, inv.number, dateVente, branch.id, { pieceId: inv.id })'));
-  dit('C2 « Encaisser » aussi, et une piece reprise prend la ligne suivante', true,
-    actions.includes('venteGamme(l.produitId, l.qty, inv.number, invDate, branch.id, { pieceId: inv.id, enPlus: !!pieceDuRituel })'));
+  /* La fenêtre « Encaisser le rituel » est retirée (Portes, V7, 15 décembre
+     2026) : elle ne vend plus rien ; la vente de la Caisse, seule, vend (C1, C2 bis). */
+  dit('C2 « Encaisser » est la vente : la fenetre ne vend plus rien', false,
+    actions.includes('venteGamme('));
   /* La vente de la Caisse reprend la pièce d'un rituel (Portes, V3, 3 décembre
      2026) : sa Gamme sort sous la même pièce, sur la ligne suivante. */
   dit('C2 bis la Caisse, sur une piece reprise, prend la ligne suivante', true,

@@ -310,11 +310,18 @@ dit('« Arrivée » ne s offre que sur un panier validé, « Remise » qu après
   [fauteuil.includes("{panier && temps === 'pret' && ("), fauteuil.includes("{panier && temps === 'arrivee' && (")]);
 dit('le panier se lit sur la fiche du rendez-vous d une séance qui compte', true,
   lis('src/apps/trone/routes/clients/SeanceDeLaFormule.tsx').includes('{s.compte && <PanierDeLaSeance apptId={frais.id} />}'));
-const caisse = lis('src/apps/trone/routes/clients/actions.tsx');
+/* LA FENÊTRE « ENCAISSER LE RITUEL » EST RETIRÉE (Portes, V7, 15 décembre
+   2026) : l'encaissement est la vente de la Caisse. « Avant de partir » vit
+   dans son bloc « La Gamme », avant l'étagère ; la vente note ce qui est
+   vendu APRÈS la sortie du stock, dans ses deux chemins (la pièce reprise,
+   la pièce neuve). Un repère absent rend -1 : l'épreuve crie. */
+const caisse = lis('src/apps/trone/routes/vente/Caisse.tsx');
+const iAvant = caisse.indexOf('<AvantDePartir branchId={branch.id} produits={products} panier={panierGamme} auPanier={auPanierGamme} currency={currency} />');
+const iEtagere = caisse.indexOf('data-caisse="etagere"');
 dit('l encaissement propose « Avant de partir » avant la Gamme, et note la vente après elle', [true, true],
-  [caisse.indexOf('<AvantDePartir branchId={branch.id} produits={produitsBranche} panier={panier} auPanier={auPanier} currency={currency} />') > 0
-    && caisse.indexOf('<AvantDePartir ') < caisse.indexOf('{/* ══ LA GAMME AU COMPTOIR'),
-    /venteGamme\(l\.produitId, l\.qty, inv\.number, invDate, branch\.id, \{ pieceId: inv\.id, enPlus: !!pieceDuRituel \}\);\n      \}\n[^\n]*\n[^\n]*\n      sortLesArticlesVendus\(lignesGamme\);/.test(caisse)]);
+  [iAvant > 0 && iEtagere > iAvant,
+    /venteGamme\(l\.key\.slice\(2\), l\.qty, inv\.number, dateVente, branch\.id, \{ pieceId: inv\.id, enPlus: !!pieceRelue \}\)\) sansFicheR\.push\(l\);\n      \}\n[^\n]*\n      sortLesArticlesVendus\(/.test(caisse)
+      && /if \(!venteGamme\(l\.key\.slice\(2\), l\.qty, inv\.number, dateVente, branch\.id, \{ pieceId: inv\.id \}\)\) sansFiche\.push\(l\);\n      \}\n[^\n]*\n      sortLesArticlesVendus\(vendus/.test(caisse)]);
 const avant = lis('src/apps/trone/routes/clients/AvantDePartir.tsx');
 dit('« Avant de partir » : un toucher ajoute au panier de la Gamme, un second retire ; jamais hors de la fourchette', [true, true],
   [avant.includes('onClick={() => auPanier(produit.id, q > 0 ? -q : 1)}'), avant.includes('x.produit.priceXof >= PRIX_A_LA_CARTE.min && x.produit.priceXof <= PRIX_A_LA_CARTE.max')]);

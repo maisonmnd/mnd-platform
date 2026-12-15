@@ -61,10 +61,12 @@ const caisse = sansCommentaires('src/apps/trone/routes/vente/Caisse.tsx');
 dit('la Caisse grave la Gamme du rendez-vous qu elle encaisse, au jour de la vente', [true, true], [
   caisse.includes("if (l.kind === 'product') panierDuTicket[l.key.slice(2)] = (panierDuTicket[l.key.slice(2)] ?? 0) + l.qty;"),
   caisse.includes('...((a.gamme?.length ?? 0) > 0 ? { gamme: graveLesLignesReglees(a.gamme, panierDuTicket, dateVente) } : {}),')]);
-const rituel = sansCommentaires('src/apps/trone/routes/clients/actions.tsx');
-dit('Encaisser le rituel relit la Gamme sur les pieces du rendez-vous, et regrave', [true, true], [
-  rituel.includes('const gammePromise = gammePayeeSurSesPieces( appt.gamme, piecesDuRendezVous(appt, piecesDeLaGamme),'),
-  rituel.includes('useLaGammePayeeRegravee();')]);
+/* LA FENÊTRE « ENCAISSER LE RITUEL » EST RETIRÉE (Portes, V7) : la vente
+   regrave une fois par séance, et le choix du rituel ne redemande pas une
+   ligne réglée (`regleeAt`). */
+dit('la vente regrave la Gamme payee, et ne redemande pas une ligne reglee', [true, true], [
+  caisse.includes('useLaGammePayeeRegravee();'),
+  caisse.includes('if (l.regleeAt) continue;')]);
 dit('le Carnet regrave des l ouverture (sa pastille « + Gamme » dit vrai)', true,
   sansCommentaires('src/apps/trone/routes/clients/Carnet.tsx').includes('export default function Carnet() { useLaGammePayeeRegravee();'));
 const regrave = sansCommentaires('src/apps/trone/routes/clients/gamme-payee.ts');

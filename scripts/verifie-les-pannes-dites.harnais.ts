@@ -355,8 +355,9 @@ vrai('... l ecran lit les pannes de SA maison et de SON jour, sans jamais les ec
   base.includes(".eq('branch_id', branche).gte('debut', minuitACotonou(jour)).lt('debut', minuitACotonou(jour, 1))")
   && !/\.(insert|update|upsert|delete)\(/.test(base));
 vrai('... rien ne se met en file pour plus tard (une panne vue hors ligne n est la panne de personne)', !/file-d-attente|localStorage/.test(base));
-const actions = sansCommentaires(lis('src/apps/trone/routes/clients/actions.tsx'));
-vrai('la fenetre Encaisser dit toujours ses pannes et ses reussites a la sante (lot A)',
+/* La fenêtre « Encaisser le rituel » est retirée (Portes, V7) : la vente, seule, dit ses pannes et ses réussites à la santé des moyens. */
+const actions = sansCommentaires(lis('src/apps/trone/routes/vente/Caisse.tsx'));
+vrai('la vente dit toujours ses pannes et ses reussites a la sante (lot A)',
   ["onPanne={() => signaleUnePanne('mtn')}", "onPanne={() => signaleUnePanne('fedapay')}", "onReussite={() => signaleUneReussite('mtn')}", "onReussite={() => signaleUneReussite('fedapay')}"].every((s) => actions.includes(s)));
 
 console.log(`\n${n - ko}/${n} epreuves : les pannes dites.`);

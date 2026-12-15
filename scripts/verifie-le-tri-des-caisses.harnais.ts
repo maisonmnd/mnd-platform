@@ -181,8 +181,9 @@ void lisLesLots;
   const fac = sans(lis('src/apps/trone/routes/vente/Factures.tsx'));
   dit('Les caisses montre le tri ; il attend la sauvegarde et refuse un nom pris ; il se défait', [true, true, true],
     [/<TriDesCaisses \/>/.test(caisses), /disabled=\{!sauvee \|\| pris\.length > 0\}/.test(panneau), /defaisLeTri\(branch\.id, plan\)/.test(panneau)]);
-  dit('corriger la caisse d un versement : le comptoir seulement, au rendez-vous et dans Factures', [true, true],
-    [/caissesPourCorriger\(branchBoxes, v\.cashbox\)\.map/.test(act), /caissesPourCorriger\(caissesPourLaDate\(boxesBranche, p\.date, p\.cashbox\), p\.cashbox\)/.test(fac)]);
+  /* « Corriger un versement » vit dans Factures depuis les Portes V6 ; la fenêtre qui le portait aussi est retirée (V7). */
+  dit('corriger la caisse d un versement : le comptoir seulement, dans Factures (la fenetre est retiree)', [false, true],
+    [/caissesPourCorriger/.test(act), /caissesPourCorriger\(caissesPourLaDate\(boxesBranche, p\.date, p\.cashbox\), p\.cashbox\)/.test(fac)]);
   /* Le dépôt public ne porte aucun nom de compte d'épargne. */
   const pur = lis('src/shared/tri-des-caisses-pur.ts');
   dit('le plan nomme les caisses par identifiant : aucun nom d épargne dans le code', false, /Mamou|Bito|Pilia|Scotia|Wells/i.test(pur));

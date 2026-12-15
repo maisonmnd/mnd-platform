@@ -51,8 +51,9 @@ const PANNES = [
   ['la categorie des attentions s ouvre aux vitrines', 'src/shared/attentions.ts', "label: 'À la carte, en fin de rendez-vous', enabled: false, produits: true,", "label: 'À la carte, en fin de rendez-vous', enabled: true, produits: true,"],
   ['la vente ne sort rien de la reserve', 'src/shared/attentions.ts', "    ? { ...a, reserve: Math.max(0, a.reserve - (vendus.get(a.produitId) ?? 0)) } : a)));", '    ? { ...a } : a)));'],
   ['les articles dictes se posent deux fois', 'src/shared/attentions.ts', '  if (deja) return 0;\n', ''],
-  ['l encaissement ne note plus la vente', 'src/apps/trone/routes/clients/actions.tsx', '      sortLesArticlesVendus(lignesGamme);\n', ''],
-  ['Avant de partir disparait de l encaissement', 'src/apps/trone/routes/clients/actions.tsx', '            <AvantDePartir branchId={branch.id} produits={produitsBranche} panier={panier} auPanier={auPanier} currency={currency} />\n', ''],
+  /* La fenêtre est retirée (Portes, V7) : l'encaissement est la vente. */
+  ['l encaissement ne note plus la vente', 'src/apps/trone/routes/vente/Caisse.tsx', '      sortLesArticlesVendus(vendus.map((x) => ({ produitId: x.key.slice(2), qty: x.qty })));\n', ''],
+  ['Avant de partir disparait de l encaissement', 'src/apps/trone/routes/vente/Caisse.tsx', '              <AvantDePartir branchId={branch.id} produits={products} panier={panierGamme} auPanier={auPanierGamme} currency={currency} />\n', ''],
   ['un article au-dessus de 1 500 F se propose a l encaissement', 'src/apps/trone/routes/clients/AvantDePartir.tsx', ' && x.produit.priceXof <= PRIX_A_LA_CARTE.max),', '),'],
   ['le panier disparait de la fiche du rendez-vous', 'src/apps/trone/routes/clients/SeanceDeLaFormule.tsx', '      {s.compte && <PanierDeLaSeance apptId={frais.id} />}\n', ''],
   ['Arrivee possible sur un panier non valide', 'src/apps/trone/routes/clients/PanierDeLaSeance.tsx', "{panier && temps === 'pret' && (", '{panier && ('],

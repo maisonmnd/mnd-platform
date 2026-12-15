@@ -237,10 +237,13 @@ dit('le webhook juge la signature AVANT de lire le corps ou la base', true,
 const iRelue = corpsDuWebhook.indexOf('/transactions/${fedapayId}');
 dit('le webhook redemande la transaction à FedaPay avant d écrire', true,
   iRelue > 0 && iRelue < corpsDuWebhook.indexOf(".update({ data: suite })"));
-dit('la caisse MND PAY ne se choisit pas à la main (Caisse et rituel)', [true, true],
-  [/\.filter\(\(c\) => !estLaCaisseFedaPay\(c\.name\)\)/.test(caisse), /const eligibleBoxes = boxesDuJour\.filter\(\(c\) => [^;]*!estLaCaisseFedaPay\(c\.name\)\);/.test(actions)]);
+/* LA FENÊTRE « ENCAISSER LE RITUEL » EST RETIRÉE (Portes, V7, 15 décembre
+   2026) : le rituel s'encaisse dans la vente, qui écarte la caisse MND PAY et
+   ferme le ticket avec le versement de la demande, sous son identifiant. */
+dit('la caisse MND PAY ne se choisit pas à la main (la vente ; la fenetre est retiree)', [true, false],
+  [/\.filter\(\(c\) => !estLaCaisseFedaPay\(c\.name\)\)/.test(caisse), /function PayAppointmentModal/.test(actions)]);
 dit('le versement du rituel payé par MND PAY garde l identifiant de sa demande', true,
-  /const mnd = pt\.tuile === 'mndpay' \? mndPayRef\.current : null;[\s\S]{0,500}id: mnd\?\.id \?\? `ip-\$\{uid\(\)\}`/.test(actions));
+  /\.\.\.\(mndPay \? \[versementDeLaDemande\(mndPay, quiEcrit\)\]/.test(caisse));
 dit('la Caisse ferme le ticket avec le versement de la demande', true, /versementDeLaDemande\(mndPay, piece\.encaissePar\)/.test(caisse));
 dit('le pied de la Caisse ne promet plus une réconciliation MoMo automatique', false, /réconciliation MoMo automatique\./.test(caisse.replace(/\/\*[\s\S]*?\*\//g, '').replace(/\{\/\*[\s\S]*?\*\/\}/g, '')));
 
@@ -510,24 +513,31 @@ dit('l envoi transporte le paramètre du bouton jusqu à la fonction', true, /\.
   dit('les envois : la règle du reçu, le rituel d aujourd hui seulement pour la facture à régler (jour local), l attente posée avant le PDF', [true, true, true, true],
     [/if \(!recuAEnvoyer\(\{ jourDuPaiement, jourDuRituel, aujourdhui: aujourdhui\(\) \}\) \|\| !\(montantXof > 0\)\) return;/.test(env), /* 26 octobre 2026 : sauf le geste exprès d'un RDV passé (`memePasse`, verifie-regler-la-seance). */ /if \(!o\?\.memePasse && jourDuRituel !== aujourdhui\(\)\) return;/.test(env),
       /const aujourdhui = \(\) => jourLocal\(new Date\(\)\.toISOString\(\)\);/.test(env), iAtt > 0 && iPrep > iAtt]);
+  /* La fenêtre est retirée (V7) : la vente juge le reçu par la même règle (le jour de la vente, celui du rituel). */
   dit('l encaissement passe par ce chemin, avec le jour du paiement ET celui du rituel', true,
-    /envoiDeLaPiece\.apresReglement\(pieceId, montantXof, payDate, appt\.date\)/.test(act) && /void envoieLaFacture\(idPieceEncaissee, settleTotal \+ totalGamme\)/.test(act));
+    /const recuPermisR = recuAEnvoyer\(\{ jourDuPaiement: dateVente, jourDuRituel: rituelChoisi\.date, aujourdhui: todayIso\(\) \}\);/.test(lis('src/apps/trone/routes/vente/Caisse.tsx')));
   const caisse = lis('src/apps/trone/routes/vente/Caisse.tsx');
   const avis = lis('supabase/functions/avis-google/index.ts');
   dit('la Caisse, la demande d avis du comptoir et celle du serveur ne font pas voir le retard', [true, true, true, true],
     [/const recuPermis = recuAEnvoyer\(\{ jourDuPaiement: dateVente, jourDuRituel: rituelChoisi\?\.date, aujourdhui: todayIso\(\) \}\);/.test(caisse),
       /* « Lien WhatsApp » est retiré de la Caisse (P6, 3 décembre 2026). */
-      /if \(envoyerRecu && client\?\.phone && client\.sansPapiersWa !== true && recuPermis\) \{/.test(caisse),
+      /* Le reçu va à la payeuse (V4, V7). */
+      /if \(envoyerRecu && destinataire\?\.phone && destinataire\.sansPapiersWa !== true && recuPermis\) \{/.test(caisse),
       /* L'avis de la première venue vit dans vente/apres-l-encaissement depuis le
          3 décembre 2026 (Portes, V3) : la fenêtre et « Encaissé » s'en servent. */
       /autoConfigStore\.get\(\)\.avisAuto === true \|\| o\.rituel\.date < addDaysISO\(todayISO\(\), -1\)\) return undefined;/.test(lis('src/apps/trone/routes/vente/apres-l-encaissement.ts'))
-        && /const chemin = cheminDeLAvisDeLaPremiereVenue\(\{/.test(act),
+        && /const avis = cheminDeLAvisDeLaPremiereVenue\(\{/.test(caisse),
       /\(j === aujourdhui \|\| j === hier\) && \(p\.date === aujourdhui \|\| p\.date === hier\)/.test(avis)]);
-  dit('honorer sans encaisser envoie la facture à régler, partout (rituel, Carnet, tableau de bord)', [true, true, true],
-    ['src/apps/trone/routes/clients/actions.tsx', 'src/apps/trone/routes/clients/Carnet.tsx', 'src/apps/trone/routes/pilotage/Dashboard.tsx']
-      /* 26 octobre 2026 : au rituel et au Carnet, le geste « Terminer la séance » envoie (memePasse pour un
-         RDV passé) ; « Honorer sans prévenir » se tait (verifie-regler-la-seance tient les deux gestes). */
+  /* DÉCISION M08 DE LA DIRECTRICE (15 décembre 2026) : « Terminer la séance »
+     honore SANS envoyer le lien Régler, partout ; le lien part quand la cliente
+     dit « J'ai terminé », ou par « Envoyer le lien Régler » de la vente. La
+     facture d'un rituel honoré qui doit encore part par le geste exprès
+     « Envoyer la facture sur son WhatsApp » (Carnet). */
+  dit('honorer sans encaisser n envoie plus rien (M08) : la fiche, le Carnet, le tableau de bord', [false, false, false],
+    ['src/apps/trone/routes/clients/GestesDuRendezVous.tsx', 'src/apps/trone/routes/clients/Carnet.tsx', 'src/apps/trone/routes/pilotage/Dashboard.tsx']
       .map((f) => /if \((envoyer && )?h\.facture && !h\.deja\) void envoiDeLaPiece\.aRegler\(h\.facture\.id, (appt|a)\.date(, \{ memePasse: true \})?\);/.test(lis(f))));
+  dit('... le geste expres d envoi reste au Carnet', true,
+    /void envoiDeLaPiece\.aRegler\(r\.inv\.id, a\.date, \{ memePasse: true, renvoi: true \}\);/.test(lis('src/apps/trone/routes/clients/Carnet.tsx')));
   const fac = lis('src/apps/trone/routes/vente/Factures.tsx');
   const mod = lis('src/apps/trone/routes/vente/pdf-de-la-piece.ts');
   dit('une seule fabrique de la facture en PDF, Tap & Go au pied', [true, false, true],

@@ -104,19 +104,24 @@ dit(5, 'cleDuFoyer : les deux ecritures du numero donnent la meme cle',
 {
   const carnet = source('src/apps/trone/routes/clients/Carnet.tsx');
   const actions = source('src/apps/trone/routes/clients/actions.tsx');
-  dit(7, 'Carnet : le foyer du jour, un envoi qui termine sans renvoi, un envoi apres coup en renvoi, les deux libelles',
+  const gestes = source('src/apps/trone/routes/clients/GestesDuRendezVous.tsx');
+  /* DÉCISION M08 DE LA DIRECTRICE (15 décembre 2026) : « Terminer » honore
+     sans envoyer. « Terminer les séances » émet les pièces du foyer, rien ne
+     part ; « Envoyer la facture du foyer » reste le geste exprès, après coup,
+     en renvoi. La fenêtre « Encaisser le rituel » est retirée (Portes, V7) :
+     la fiche du rendez-vous porte ces deux gestes. */
+  dit(7, 'Carnet : le foyer du jour, terminer sans rien envoyer, un envoi apres coup en renvoi, les deux libelles',
     [1, 1, 1, 1, 1],
     [fois(carnet, 'const duJour = rdvsDuFoyerLeJour(a, appts, clients);'),
-      fois(carnet, 'void envoiDeLaPiece.foyer(piecesDuFoyer(duJour, byId, tarifsDe, { terminer }), a.date, { renvoi: !terminer });'),
+      fois(carnet, 'const ids = piecesDuFoyer(duJour, byId, tarifsDe, { terminer });\n                    if (!terminer) void envoiDeLaPiece.foyer(ids, a.date, { renvoi: true });'),
       fois(carnet, "if (duJour.some((x) => x.status !== 'honoré')) {"),
-      fois(carnet, 'Terminer les séances de {qui} · une facture du foyer'),
+      fois(carnet, '>Terminer les séances de {qui}</button>'),
       fois(carnet, 'Envoyer la facture du foyer · {qui} ·')]);
-  dit(7, 'Encaissement : le foyer du jour, terminer = true sans renvoi, apres coup = false en renvoi',
+  dit(7, 'la fiche du rendez-vous : le foyer du jour, terminer sans rien envoyer, apres coup en renvoi',
     [1, 1, 1],
-    [fois(actions, 'const duJour = rdvsDuFoyerLeJour(appt, tousLesRdv, clients);'),
-      /* La case « Envoyer le reçu sur son WhatsApp » (4 novembre 2026) : décochée, on termine sans envoyer. */
-      fois(actions, 'const ids = piecesDuFoyer(duJour, byId, tarifsDe, { terminer: true }); if (papierPart) void envoiDeLaPiece.foyer(ids, appt.date);'),
-      fois(actions, 'void envoiDeLaPiece.foyer(piecesDuFoyer(duJour, byId, tarifsDe, { terminer: false }), appt.date, { renvoi: true });')]);
+    [fois(gestes, 'const duJour = appt.date <= aujourdhui ? rdvsDuFoyerLeJour(appt, rdvs, clients) : [];'),
+      fois(gestes, 'const ids = piecesDuFoyer(duJour, byId, tarifsDe, { terminer });\n    if (!terminer) void envoiDeLaPiece.foyer(ids, appt.date, { renvoi: true });'),
+      fois(gestes, 'Envoyer la facture du foyer · {qui} ·')]);
   dit(7, 'piecesDuFoyer : chaque tete a son tarif, terminer honore d abord, un rituel qui ne doit rien ne donne rien',
     [1, 1, 1],
     [fois(actions, 'const h = honoreSansEncaisser(frais, byId, tarifsDe(frais));'),

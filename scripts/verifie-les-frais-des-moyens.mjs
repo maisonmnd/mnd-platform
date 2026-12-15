@@ -25,7 +25,8 @@ const MTNPUR = 'src/shared/collecte-mtn-pur.ts';
 const SRV = 'supabase/functions/collecte-mtn/index.ts';
 const CHOIX = 'src/shared/choix-du-moyen-pur.ts';
 const MOMO = 'src/shared/momopay-de-la-maison-pur.ts';
-const ACTIONS = 'src/apps/trone/routes/clients/actions.tsx';
+/* La vente (la fenêtre « Encaisser le rituel » est retirée, Portes V7). */
+const ACTIONS = 'src/apps/trone/routes/vente/Caisse.tsx';
 const PAGE = 'src/apps/regler/Mtn.tsx';
 const CARTE = 'src/apps/trone/routes/systeme/CarteDesFrais.tsx';
 const KK = 'src/apps/trone/routes/clients/KkiapayAuTrone.tsx';
@@ -47,8 +48,8 @@ const PANNES = [
   ['le GET ne dit pas le taux', SRV, ", fraisAjoutesPct: (await lesTaux()).ajoutePct }); // la santé", ' }); // la santé'],
   ['la pose garde 1,2 %', SRV, '  const frais = fraisDeMtn(c.montant_xof, taux.retenuPct);', '  const frais = fraisDeMtn(c.montant_xof);'],
   /* Les ecrans */
-  ['la carte au terminal garde 2,3 %', ACTIONS, 'fraisDeCarteXof(montantDe(pt), tauxCarte)', 'fraisDeCarteXof(montantDe(pt))'],
-  ['une phrase du choix sans les taux', ACTIONS, 'enDevise: fxOn, aLaMain: p.aLaMain, kkiapay: etatKkiapay, taux: tauxDesPhrases,', 'enDevise: fxOn, aLaMain: p.aLaMain, kkiapay: etatKkiapay,'],
+  ['la carte au terminal garde son taux d avant', ACTIONS, "[ligneDesFraisDeCarte(totalFrais, `il-frais-${uid()}`, tauxDe(settings.frais, 'carteTerminalPct'))]", '[ligneDesFraisDeCarte(totalFrais, `il-frais-${uid()}`)]'],
+  ['une phrase du choix sans les taux', ACTIONS, 'taux: tauxDesPhrases, railsDuServeur, bloc: true,', 'railsDuServeur, bloc: true,'],
   ['la page Regler compte a 1,6 %', PAGE, '  const frais = fraisAjoutesMtn(totalXof, tauxMtn);', '  const frais = fraisAjoutesMtn(totalXof);'],
   ['tout le personnel ecrit un taux', CARTE, "    if (!estDirection) { toast('Ce réglage appartient à la direction.');", "    if (false) { toast('Ce réglage appartient à la direction.');"],
   ['la case se fige tant que le role se charge', CARTE, 'fige={pret && !estDirection}', 'fige={!estDirection}'],

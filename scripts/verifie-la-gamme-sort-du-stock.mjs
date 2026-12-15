@@ -68,7 +68,8 @@ const PANNES = [
   { nom: 'un poste froid perd l identifiant', fichier: STOCK, avant: "      mettreEnAttente({ k: 'vente', catalogProductId, quantite, reference, date, branchId, ...(id ? { id } : {}) });", apres: "      mettreEnAttente({ k: 'vente', catalogProductId, quantite, reference, date, branchId });" },
   { nom: 'la Caisse vend sans sa piece', fichier: CAISSE, avant: 'venteGamme(l.key.slice(2), l.qty, inv.number, dateVente, branch.id, { pieceId: inv.id })', apres: 'venteGamme(l.key.slice(2), l.qty, inv.number, dateVente, branch.id)' },
   { nom: 'la Caisse confond la piece reprise', fichier: CAISSE, avant: '{ pieceId: inv.id, enPlus: !!pieceRelue }', apres: '{ pieceId: inv.id }' },
-  { nom: 'Encaisser confond la piece reprise', fichier: ACTIONS, avant: '{ pieceId: inv.id, enPlus: !!pieceDuRituel }', apres: '{ pieceId: inv.id }' },
+  /* La fenêtre est retirée (Portes, V7) : la vente seule, sur une pièce reprise. */
+  { nom: 'Encaisser confond la piece reprise', fichier: CAISSE, avant: '{ pieceId: inv.id, enPlus: !!pieceRelue }', apres: '{ pieceId: inv.id }' },
   { nom: 'la Boutique vend ligne par ligne', fichier: VITRINE, avant: 'const sansFiche = venteDeLaPiece(p, sorties, todayISO(), branchId);', apres: 'const sansFiche = venteDeLaPiece(p, sorties, todayISO(), branchId); sorties.forEach((l) => venteGamme(l.produitId!, l.qty, p.number, todayISO(), branchId));' },
   { nom: 'la page propose encore au compteur', fichier: REG, avant: '    .filter((p) => p.nom && p.xof > 0 && seProposeEnLigne(enRayon.get(p.id)))', apres: '    .filter((p) => p.nom && p.xof > 0 && Number(lus.find((l) => l.id === p.id)?.data?.stock) > 0)' },
   { nom: 'elle ne peut plus retirer ce qui ne se propose plus', fichier: REG, avant: "(geste === 'retirer' && voulu ? { id: voulu, nom: '', xof: 0 } : undefined);", apres: "undefined;" },

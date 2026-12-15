@@ -195,8 +195,11 @@ const lit = (f: string) => readFileSync(f, 'utf8').replace(/\r\n/g, '\n');
      réglé » et « Encaissé » la disent par la même fonction. */
   const regle = `${lit('src/apps/trone/routes/clients/actions.tsx')}\n${lit('src/apps/trone/routes/vente/apres-l-encaissement.ts')}`;
   const carte = lit('src/apps/trone/routes/vente/SonProchainRituel.tsx');
-  dit('« C est regle » : deux etapes nommees, la seance fermee en une ligne, « Nouveau rendez-vous »', [true, true, true, true, true, true],
-    ['Ensuite : son prochain rendez-vous', 'Fermer sans prochain rendez-vous', 'Nouveau rendez-vous', 'const [etape, setEtape] = useState<1 | 2>(1);', 'Pas de prochain rendez-vous', '<b>{laSuiteDite(premiereVisite).titre}</b>'].map((m) => regle.includes(m)));
+  /* « C'EST RÉGLÉ » EST RETIRÉ AVEC LA FENÊTRE (Portes, V7, 15 décembre 2026) :
+     « Encaissé » de la vente porte la carte « Son prochain rituel » (M05), un
+     geste « Retour au … » ; « Pas de prochain rendez-vous » vit dans la carte. */
+  dit('« C est regle » est retire : « Encaisse » de la vente porte la carte, « Pas de prochain rendez-vous » vit dans la carte', [false, true, true],
+    [regle.includes('function EcranCEstRegle'), lit('src/apps/trone/routes/vente/Caisse.tsx').includes('<SonProchainRituel'), carte.includes('Pas de prochain rendez-vous')]);
   dit('la carte : les puces, la date libre, qui a choisi, la pose marquee', [true, true, true, true, true],
     ['Dans combien de temps', 'Ou choisir une date', 'Suggéré par la Maison', 'Elle l’a choisi avec nous', '...marqueDeLaPose(quiRef.current, new Date().toISOString()),'].map((m) => carte.includes(m)));
   dit('la carte : un jour choisi a la main passe par laPlaceDuJourChoisi, la bande aussi, le champ ne ment pas, le geste dit sa date', [true, true, true, true, true],

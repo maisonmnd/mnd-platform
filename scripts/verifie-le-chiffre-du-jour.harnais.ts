@@ -56,14 +56,20 @@ dit('le Carnet en fait une tuile, avec le meme calcul, aujourd hui par defaut', 
   carnet.includes('jour: chiffreAttenduDuJour(vivants.map((a) => ({ date: a.date, status: a.status, rituelXof: apptNetXof(a, byId), resteRituelXof: apptDueXof(a, byId), gamme: a.gamme, })), jourVu),'),
   carnet.includes('const [jourVu, setJourVu] = useState(() => todayISO());'),
   carnet.includes("Attendu · {['aujourd’hui', 'demain', 'hier'].includes(jourDeLaTuile) ? jourDeLaTuile : 'ce jour'} ›")]);
+/* LA FENÊTRE « ENCAISSER LE RITUEL » EST RETIRÉE (Portes, V7, 15 décembre
+   2026) : « Ce qu'elle doit » se lit dans la vente. Un rituel qui a sa pièce
+   montre ses lignes, la Gamme d'avant comprise, et « Déjà reçu » en clair ;
+   la Gamme encore à régler arrive au ticket, celle qui est réglée
+   (`regleeAt`) ne se redemande pas. */
 const rituel = sansCommentaires('src/apps/trone/routes/clients/actions.tsx');
-dit('« Ce qu elle doit » dit le rituel et chaque ligne de Gamme, reglee ou a regler', [true, true, true], [
-  rituel.includes('{gammeDuRdvXof > 0 ? ('),
-  rituel.includes("{l.regleeAt ? `réglée le ${frShortAn(l.regleeAt)}` : 'à régler'}"),
-  rituel.includes('{fmtMoney(net + gammeDuRdvXof, currency)}')]);
-dit('... deja encaisse compte la Gamme reglee, le total du ce qu il en reste', [true, true], [
-  rituel.includes('−{fmtMoney(alreadyPaid + gammeRegleeXof, currency)}'),
-  rituel.includes('{fmtMoney(due + gammeARegler, currency)}')]);
+const vente = sansCommentaires('src/apps/trone/routes/vente/Caisse.tsx');
+dit('« Ce qu elle doit » se lit dans la vente : ses lignes, la Gamme d avant, la Gamme a regler au ticket', [true, true, false], [
+  vente.includes('{rituelFige.vue.lines.filter((l) => !estLigneDeFraisDeCarte(l)).map((l) => ('),
+  vente.includes('if (l.regleeAt) continue;'),
+  rituel.includes('gammeDuRdvXof')]);
+dit('... deja recu dit l argent d avant, le reste ce qu il en reste', [true, true], [
+  vente.includes('data-caisse="deja-recu"'),
+  vente.includes('<span>{fmtMoney(rituelFige.resteXof, currency)}</span>')]);
 
 /* ── Les tuiles s'ouvrent (24 octobre 2026, « rendre cliquables les attendus ») ── */
 dit('les trois tuiles du Carnet sont des boutons qui ouvrent leur detail', [true, true, true, true], [

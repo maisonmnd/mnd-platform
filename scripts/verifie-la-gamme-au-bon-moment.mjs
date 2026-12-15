@@ -27,7 +27,8 @@ const travail = mkdtempSync(path.join(tmpdir(), 'bon-moment-'));
 const PUR = 'src/shared/la-gamme-au-bon-moment-pur.ts';
 const STORE = 'src/shared/la-gamme-au-bon-moment.ts';
 const REG = 'supabase/functions/regler-la-seance/index.ts';
-const ACTIONS = 'src/apps/trone/routes/clients/actions.tsx';
+/* Le fauteuil encaisse dans la vente (la fenêtre retirée, Portes V7). */
+const ACTIONS = 'src/apps/trone/routes/vente/Caisse.tsx';
 const CHAISE = 'src/apps/trone/routes/clients/LaGammeAuBonMoment.tsx';
 const PAGE = 'src/apps/regler/App.tsx';
 const STOCK = 'src/apps/trone/routes/vente/stock/LeStock.tsx';
@@ -62,8 +63,8 @@ const PANNES = [
   { nom: 'la note de la page ecrase sans condition', fichier: REG, avant: "      if (r.updated_at) q = q.eq('updated_at', r.updated_at);\n      const { data: ecrites, error: e2 } = await q.select('id');\n      if (e2 || (ecrites ?? []).length) return;", apres: "      const { data: ecrites, error: e2 } = await q.select('id');\n      if (e2 || (ecrites ?? []).length) return;" },
   { nom: 'la version de regler-la-seance ne bouge pas', fichier: REG, avant: "const VERSION = '2026-12-02-a';", apres: "const VERSION = '2026-12-01-c';" },
   { nom: 'le bloc recopie a derive', fichier: REG, avant: 'export const FINI_DEPUIS_AU_PLUS_JOURS = 365;', apres: 'export const FINI_DEPUIS_AU_PLUS_JOURS = 366;' },
-  { nom: 'le fauteuil ne montre pas la carte', fichier: ACTIONS, avant: '            <AuBonMoment propositions={auBonMoment} panier={panier} auPanier={auPanier} currency={currency} />\n', apres: '' },
-  { nom: 'l encaissement ne note pas la proposition', fichier: ACTIONS, avant: "            ...(auBonMoment.length > 0 ? { gammeAuBonMoment: noteLaProposition(a.gammeAuBonMoment, 'fauteuil', auBonMoment.map((x) => x.id), payDate) } : {}),\n", apres: '' },
+  { nom: 'le fauteuil ne montre pas la carte', fichier: ACTIONS, avant: '              <AuBonMoment propositions={auBonMoment} panier={panierGamme} auPanier={auPanierGamme} currency={currency} />\n', apres: '' },
+  { nom: 'l encaissement ne note pas la proposition', fichier: ACTIONS, avant: "          ...(auBonMoment.length > 0 ? { gammeAuBonMoment: noteLaProposition(a.gammeAuBonMoment, 'fauteuil', auBonMoment.map((x) => x.id), dateVente) } : {}),\n", apres: '' },
   { nom: 'le fauteuil propose ce qui est au seuil', fichier: CHAISE, avant: '      seVend: (id) => seProposeEnLigne(enRayon.get(id)),', apres: '      seVend: () => true,' },
   { nom: 'le fauteuil oublie l enfant', fichier: CHAISE, avant: "(fiche.segments ?? []).includes('Enfant') || estMineur(fiche, jour)", apres: 'false' },
   { nom: 'la page propose a l invitee', fichier: PAGE, avant: ' && !ecran.page.parInvitee && !auTpe();', apres: ' && !auTpe();' },

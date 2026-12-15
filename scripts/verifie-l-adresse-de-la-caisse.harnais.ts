@@ -62,7 +62,8 @@ dit('un rendez-vous annulé : rien à encaisser', ['refus', 'Ce rendez-vous est 
 dit('un rendez-vous sans fiche : la phrase dit quoi faire', 'refus', (g({ rdv: 'r-sans-fiche' }) as unknown[])[0]);
 /* La vente reprend la pièce (Portes, V3, 3 décembre 2026) : elle s'ouvrait dans sa fenêtre. */
 dit('un rituel qui a déjà sa pièce, réglée en partie : SA vente, avec sa pièce', { geste: 'vente-du-rdv', rdvId: 'r-piece-reste', clientId: 'c1', pieceId: 'p-reste' }, g({ rdv: 'r-piece-reste' }));
-dit('un rituel déjà réglé : refusé, sa pièce montrée', ['refus', 'Ce rituel est déjà réglé.', 'p-reglee', false], g({ rdv: 'r-piece-reglee' }));
+/* V7 : un rituel déjà réglé s'ouvre pour sa Gamme ou son pourboire seulement, sur SA pièce (la fenêtre retirée). */
+dit('un rituel déjà réglé : sa vente, pour la Gamme ou le pourboire, sur sa pièce', { geste: 'vente-du-rdv', rdvId: 'r-piece-reglee', clientId: 'c1', pieceId: 'p-reglee', regle: true }, g({ rdv: 'r-piece-reglee' }));
 dit('un rituel qui ne doit rien : refusé', 'refus', (g({ rdv: 'r-offert' }) as unknown[])[0]);
 
 /* ── La pièce (Portes, V4, 10 décembre 2026 : le reste d'une facture passe par la vente) ── */

@@ -41,10 +41,13 @@ const FERME_MTN = { ouvert: false, repond: true, pourquoi: 'le règlement par MT
 const PANNE_FEDA = { ouvert: true, repond: false, pourquoi: 'FedaPay ne répond pas' };
 
 /* ── L'ordre ──────────────────────────────────────────────────────────── */
-/* LA FENÊTRE « Encaisser le rituel » garde sa règle (contre-relecture du
-   3 décembre 2026) ; l'ordre de M02 vit dans le bloc « Le paiement » (plus bas). */
-dit('l ordre : un numero MTN (ou aucun) commence par MTN ; Moov ou Celtiis par FedaPay ; la carte par le TPE KkiaPay (21 novembre 2026)', [
-  ['mtn', 'kkiapay', 'fedapay', 'tapgo', 'momopay'], ['mtn', 'kkiapay', 'fedapay', 'tapgo', 'momopay'], ['kkiapay', 'fedapay', 'tapgo', 'momopay'], ['tpeKkiapay', 'qrKkiapay', 'terminal'],
+/* LA FENÊTRE « Encaisser le rituel » EST RETIRÉE (Portes, V7, 15 décembre
+   2026). L'option `sansFedaPay` de la vente devient LA règle : FedaPay et Tap
+   & Go vivent sous « Autres » (D3), jamais dans la voie Mobile money. La
+   règle d'avant le bloc (sans `bloc`) reste éprouvée telle qu'elle est
+   désormais ; l'ordre de M02 vit dans le bloc « Le paiement » (plus bas). */
+dit('l ordre : un numero MTN (ou aucun) commence par MTN ; Moov ou Celtiis par KkiaPay ; jamais FedaPay ni Tap & Go (V7) ; la carte par le TPE KkiaPay', [
+  ['mtn', 'kkiapay', 'momopay'], ['mtn', 'kkiapay', 'momopay'], ['kkiapay', 'momopay'], ['tpeKkiapay', 'qrKkiapay', 'terminal'],
 ], [ordreDuComptoir('mobile', MTN), ordreDuComptoir('mobile', ''), ordreDuComptoir('mobile', MOOV), ordreDuComptoir('carte', MTN)]);
 dit('MoMoPay et le terminal sont des secours ; MTN, FedaPay et Tap & Go se confirment seuls ; le TPE KkiaPay se pointe (le Trone ne lui parle pas)', [
   [true, true], [true, true, true, false],
@@ -55,37 +58,37 @@ dit('la carte par KkiaPay : son nom, et aucun prestataire a relire', ['Carte, pa
 const a = ch();
 dit('tout repond, numero MTN : Payer par MTN, sans frais pour elle, et pas de panne', ['mtn', true, false, false],
   [a.rail, /^Son numéro est chez MTN/.test(a.pourquoi), !!a.panne, a.aLaMain]);
-dit('les autres moyens a un toucher : FedaPay, Tap & Go, MoMoPay', ['fedapay', 'tapgo', 'momopay'], autresMoyens(a));
+dit('les autres moyens a un toucher : MoMoPay (FedaPay et Tap & Go sous Autres, V7)', ['momopay'], autresMoyens(a));
 const sansNumero = ch({ telephone: '' });
 dit('sans numero sur sa fiche : MTN, et on dit de le taper', ['mtn', true], [sansNumero.rail, /tapez-le/.test(sansNumero.pourquoi)]);
 const moov = ch({ telephone: MOOV });
-dit('un numero Moov, KkiaPay ferme : FedaPay, qui envoie la demande, et le pourquoi dit KkiaPay', ['fedapay', true], [moov.rail, /KkiaPay n’est pas proposé : la clé KkiaPay n’est pas posée au Trône\. FedaPay prend sa place\./.test(moov.pourquoi)]);
+dit('un numero Moov, KkiaPay ferme : rien d office (FedaPay vit sous Autres, V7), MoMoPay reste a un toucher', [null, true], [moov.rail, autresMoyens(moov).includes('momopay')]);
 dit('un numero Moov, KkiaPay ouvert : KkiaPay, et le pourquoi dit de taper son numero dans sa fenetre', ['kkiapay', true], [chK({ telephone: MOOV }).rail, /pas chez MTN : KkiaPay s’ouvre ici, tapez son numéro/.test(chK({ telephone: MOOV }).pourquoi)]);
 const ferme = ch({ sante: tous({ mtn: FERME_MTN }) });
-dit('le reglement par MTN est ferme : FedaPay prend sa place, et ce n est PAS une panne (aucune ligne rouge)', ['fedapay', false, true],
+dit('le reglement par MTN est ferme : MoMoPay en secours (FedaPay hors de la voie, V7), et ce n est PAS une panne (aucune ligne rouge)', ['momopay', false, true],
   [ferme.rail, !!ferme.panne, /^Payer par MTN n’est pas proposé : le règlement par MTN n’est pas encore ouvert/.test(ferme.pourquoi)]);
 const panne = ch({ sante: tous({ mtn: PANNE_MTN }) });
-dit('MTN ne repond pas : FedaPay, et la panne se dit en une ligne', ['fedapay', 'MTN ne répond pas depuis 14 h 02. Le Trône le relit chaque minute et le reprend dès qu’il répond.'],
+dit('MTN ne repond pas : MoMoPay en secours, et la panne se dit en une ligne', ['momopay', 'MTN ne répond pas depuis 14 h 02. Le Trône le relit chaque minute et le reprend dès qu’il répond.'],
   [panne.rail, panne.panne]);
 const deux = ch({ sante: tous({ mtn: PANNE_MTN, fedapay: PANNE_FEDA }) });
-dit('MTN et FedaPay en panne : MoMoPay, en secours, qui ne se confirme pas seul (a pointer le soir)', ['momopay', true, false, true],
-  [deux.rail, /MTN MoMoPay prend sa place\.$/.test(deux.pourquoi), RAILS.momopay.seConfirmeSeul, /^MTN ne répond pas depuis 14 h 02\. FedaPay ne répond pas\. Le Trône/.test(deux.panne ?? '')]);
-dit('... deux pannes : « les relit », au pluriel', true, / Le Trône les relit chaque minute et les reprend dès qu’ils répondent\.$/.test(deux.panne ?? ''));
+dit('MTN et FedaPay en panne : MoMoPay, en secours, qui ne se confirme pas seul (a pointer le soir)', ['momopay', true, false],
+  [deux.rail, /MTN MoMoPay prend sa place\.$/.test(deux.pourquoi), RAILS.momopay.seConfirmeSeul]);
+dit('... FedaPay hors de la voie (V7) : sa panne ne se dit plus au comptoir, seule celle de MTN', 'MTN ne répond pas depuis 14 h 02. Le Trône le relit chaque minute et le reprend dès qu’il répond.', deux.panne);
 const HL = { ouvert: true, repond: false, pourquoi: 'le Trône est hors ligne' };
 const horsLigne = ch({ sante: tous({ mtn: HL, fedapay: HL }) });
 dit('hors ligne : MoMoPay, et une seule ligne qui dit le reseau, pas une panne des prestataires', ['momopay', 'Le Trône est hors ligne : les demandes MTN et FedaPay attendent le retour du réseau.'],
   [horsLigne.rail, horsLigne.panne]);
-dit('... MoMoPay ne se propose jamais tant que FedaPay repond', [false, false],
+dit('... sans FedaPay dans la voie (V7), MoMoPay prend la place de MTN ferme ou muet', [true, true],
   [ch({ sante: tous({ mtn: PANNE_MTN }) }).rail === 'momopay', ch({ sante: tous({ mtn: FERME_MTN }) }).rail === 'momopay']);
 const moovSeul = ch({ telephone: MOOV, sante: tous({ fedapay: PANNE_FEDA }) });
 dit('un numero Moov, FedaPay en panne : pas de MoMoPay propose (MTN seulement), mais il reste a un toucher', [null, true, true],
   [moovSeul.rail, /son numéro n’est pas chez MTN/.test(moovSeul.pourquoi), autresMoyens(moovSeul).includes('momopay')]);
-dit('Tap & Go eteint : il ne se propose pas', 'Tap & Go n’est pas ouvert',
-  ch({ tapGoOuvert: false }).ordre.find((l) => l.rail === 'tapgo')?.hors);
-dit('au-dela de 2 000 000 F, la demande MTN ne se propose pas', ['fedapay', 'au-delà de 2 000 000 F'],
+dit('Tap & Go, allume ou non, n est jamais dans la voie (sous Autres, D3, V7)', [false, false],
+  [ch({ tapGoOuvert: false }).ordre.some((l) => l.rail === 'tapgo'), ch({ tapGoOuvert: true }).ordre.some((l) => l.rail === 'tapgo')]);
+dit('au-dela de 2 000 000 F, la demande MTN ne se propose pas', ['momopay', 'au-delà de 2 000 000 F'],
   [ch({ montantXof: PLAFOND_MTN_XOF + 1 }).rail, ch({ montantXof: PLAFOND_MTN_XOF + 1 }).ordre[0].hors]);
 dit('... a 2 000 000 F pile, si', 'mtn', ch({ montantXof: PLAFOND_MTN_XOF }).rail);
-dit('plusieurs parts : MTN regle tout le reste en une fois, il passe la main', ['fedapay', 'MTN règle tout le reste en une seule fois'],
+dit('plusieurs parts : MTN regle tout le reste en une fois, il passe la main', ['momopay', 'MTN règle tout le reste en une seule fois'],
   [ch({ plusieursParts: true }).rail, ch({ plusieursParts: true }).ordre[0].hors]);
 dit('FedaPay deja pris par une autre part : ni FedaPay ni Tap & Go, MoMoPay', 'momopay', ch({ plusieursParts: true, fedapayPris: true }).rail);
 /* « ELLE L'A DÉJÀ ENVOYÉ » (2 décembre 2026, les Portes du paiement, L12) :
@@ -100,7 +103,7 @@ dit('le rail MoMoPay demande la reference MTN ou un mot, propose ou a la main ; 
 /* La fenêtre garde son nom ; le bloc « Le paiement » le nomme par son geste (plus bas). */
 dit('... le rail MoMoPay garde son nom, son code 909099 et reste a portee de main (D3 en attente)', ['MTN MoMoPay', 'code 909099', true],
   [RAILS.momopay.nom, RAILS.momopay.sous, autresMoyens(ch({})).includes('momopay')]);
-dit('en devise : aucun moyen mobile (tous en francs)', [null, 5], [ch({ enDevise: true }).rail, ch({ enDevise: true }).ordre.filter((l) => l.hors).length]);
+dit('en devise : aucun moyen mobile (tous en francs)', [null, 3], [ch({ enDevise: true }).rail, ch({ enDevise: true }).ordre.filter((l) => l.hors).length]);
 
 /* ── LE BLOC « LE PAIEMENT » DE LA VENTE (P6, M02, 3 décembre 2026) ────────
    L'ordre de M02, Payer par MTN grisé pour un numéro Moov ou Celtiis, « Elle
@@ -108,13 +111,12 @@ dit('en devise : aucun moyen mobile (tous en francs)', [null, 5], [ch({ enDevise
    demande sa référence ou un mot). La fenêtre, au-dessus, garde sa règle. */
 const bl = (o: Partial<ContexteDuChoix> = {}) => ch({ bloc: true, ...o });
 const blK = (o: Partial<ContexteDuChoix> = {}) => chK({ bloc: true, ...o });
-dit('le bloc, l ordre de M02 : MTN puis Elle l a deja envoye ; Moov par KkiaPay, MTN en dernier ; la carte comme la fenetre', [
-  ['mtn', 'momopay', 'kkiapay', 'fedapay', 'tapgo'], ['mtn', 'momopay', 'kkiapay', 'fedapay', 'tapgo'], ['kkiapay', 'momopay', 'fedapay', 'tapgo', 'mtn'], ['tpeKkiapay', 'qrKkiapay', 'terminal'], ['mtn', 'momopay', 'kkiapay'],
-], [ordreDuComptoir('mobile', MTN, { bloc: true }), ordreDuComptoir('mobile', '', { bloc: true }), ordreDuComptoir('mobile', MOOV, { bloc: true }), ordreDuComptoir('carte', MTN, { bloc: true }),
-  ordreDuComptoir('mobile', MTN, { bloc: true, sansFedaPay: true })]);
+dit('le bloc, l ordre de M02 : MTN puis Elle l a deja envoye ; Moov par KkiaPay, MTN en dernier ; jamais FedaPay ni Tap & Go (V7) ; la carte par le TPE KkiaPay', [
+  ['mtn', 'momopay', 'kkiapay'], ['mtn', 'momopay', 'kkiapay'], ['kkiapay', 'momopay', 'mtn'], ['tpeKkiapay', 'qrKkiapay', 'terminal'],
+], [ordreDuComptoir('mobile', MTN, { bloc: true }), ordreDuComptoir('mobile', '', { bloc: true }), ordreDuComptoir('mobile', MOOV, { bloc: true }), ordreDuComptoir('carte', MTN, { bloc: true })]);
 const blDeux = bl({ sante: tous({ mtn: PANNE_MTN, fedapay: PANNE_FEDA }) });
-dit('le bloc, MTN et FedaPay en panne : rien d office, la phrase dit de toucher Elle l a deja envoye (1.2)', [null, true, true, true],
-  [blDeux.rail, /si l’argent est déjà arrivé par MTN, touchez « Elle l’a déjà envoyé »/.test(blDeux.pourquoi), autresMoyens(blDeux).includes('momopay'), /^MTN ne répond pas depuis 14 h 02\. FedaPay ne répond pas\. Le Trône/.test(blDeux.panne ?? '')]);
+dit('le bloc, MTN et FedaPay en panne : rien d office, la phrase dit de toucher Elle l a deja envoye (1.2) ; seule la panne de MTN se dit (V7)', [null, true, true, true],
+  [blDeux.rail, /si l’argent est déjà arrivé par MTN, touchez « Elle l’a déjà envoyé »/.test(blDeux.pourquoi), autresMoyens(blDeux).includes('momopay'), /^MTN ne répond pas depuis 14 h 02\. Le Trône/.test(blDeux.panne ?? '')]);
 dit('le bloc, hors ligne ou FedaPay deja pris : rien d office ; tout repond : Payer par MTN', [null, null, 'mtn'],
   [bl({ sante: tous({ mtn: HL, fedapay: HL }) }).rail, bl({ plusieursParts: true, fedapayPris: true }).rail, bl().rail]);
 const blMoov = blK({ telephone: MOOV });
@@ -122,7 +124,7 @@ dit('le bloc, un numero Moov : KkiaPay, et Payer par MTN grise avec sa raison, s
   [blMoov.rail, blMoov.ordre.at(-1), blK({ telephone: MOOV, sante: tous({ mtn: PANNE_MTN }) }).panne, autresMoyens(blMoov).includes('mtn')]);
 dit('... la fenetre, elle, ne grise rien pour un numero Moov : MTN n est pas dans son ordre', [false, 'kkiapay'],
   [chK({ telephone: MOOV }).ordre.some((l) => l.rail === 'mtn' || l.grise), chK({ telephone: MOOV }).rail]);
-const blMain = bl({ railsDuServeur: false, sansFedaPay: true, aLaMain: 'momopay' });
+const blMain = bl({ railsDuServeur: false, aLaMain: 'momopay' });
 dit('le bloc de la vente, Elle l a deja envoye touche : sa phrase, jamais comparee a une proposition', ['momopay', RAISON_DU_MTN_NOTE],
   [blMain.rail, blMain.pourquoi]);
 dit('le bloc nomme MoMoPay par son geste, sans frais ni secours ; la fenetre garde MTN MoMoPay', [['Elle l’a déjà envoyé', 'l’argent est arrivé par MTN', 'aucun frais', false], ['MTN MoMoPay', 'code 909099']],
@@ -130,8 +132,9 @@ dit('le bloc nomme MoMoPay par son geste, sans frais ni secours ; la fenetre gar
     [ficheDuRail('momopay').nom, ficheDuRail('momopay').sous]]);
 dit('... dans le bloc, la phrase d un moyen a la place d un autre dit Elle l a deja envoye, jamais MTN MoMoPay', false,
   [bl({ aLaMain: 'momopay' }), bl({ sante: tous({ mtn: PANNE_MTN }), kkiapay: { ouvert: true } })].some((x) => /MTN MoMoPay/.test(x.pourquoi)));
-const main = ch({ aLaMain: 'tapgo' });
-dit('la caissiere touche Tap & Go : il est pris, et on dit ce que le Trone proposait', ['tapgo', true, 'Choisi à la main. Le Trône proposait Payer par MTN.'],
+/* Tap & Go n'est plus dans la voie (V7) : la main touche MoMoPay. */
+const main = ch({ aLaMain: 'momopay' });
+dit('la caissiere touche MoMoPay : il est pris, et on dit ce que le Trone proposait', ['momopay', true, 'Choisi à la main. Le Trône proposait Payer par MTN.'],
   [main.rail, main.aLaMain, main.pourquoi]);
 const mainEnPanne = ch({ aLaMain: 'fedapay', sante: tous({ fedapay: PANNE_FEDA }) });
 dit('un moyen touche a la main qui tombe en panne : la regle reprend la main', ['mtn', false], [mainEnPanne.rail, mainEnPanne.aLaMain]);
@@ -156,11 +159,11 @@ dit('KkiaPay ouvert : un numero MTN, Payer par MTN d abord ; Moov, KkiaPay d abo
 dit('... KkiaPay se confirme seul, comme le QR ; ni l un ni l autre n est un prestataire relu en base',
   [true, true, undefined, undefined, 'mobile', 'carte'],
   [RAILS.kkiapay.seConfirmeSeul, RAILS.qrKkiapay.seConfirmeSeul, RAILS.kkiapay.prestataire, RAILS.qrKkiapay.prestataire, RAILS.kkiapay.voie, RAILS.qrKkiapay.voie]);
-dit('... plusieurs parts, en devise, sa cle absente : KkiaPay ne se propose pas, FedaPay prend sa place et dit pourquoi',
-  [['fedapay', 'KkiaPay règle tout le reste en une seule fois'], 'KkiaPay ne prend que des francs', ['fedapay', 'la clé KkiaPay n’est pas posée au Trône']],
+dit('... plusieurs parts, en devise, sa cle absente : KkiaPay ne se propose pas, et dit pourquoi (FedaPay sous Autres, V7)',
+  [[null, 'KkiaPay règle tout le reste en une seule fois'], 'KkiaPay ne prend que des francs', [null, 'la clé KkiaPay n’est pas posée au Trône']],
   [[chK({ telephone: MOOV, plusieursParts: true }).rail, chK({ telephone: MOOV, plusieursParts: true }).ordre[0].hors],
     chK({ telephone: MOOV, enDevise: true }).ordre[0].hors, [ch({ telephone: MOOV }).rail, ch({ telephone: MOOV }).ordre[0].hors]]);
-dit('... une panne vue sur KkiaPay se dit dans son pourquoi, et FedaPay prend la place', ['fedapay', 'KkiaPay ne répond pas depuis 14 h 02'],
+dit('... une panne vue sur KkiaPay se dit dans son pourquoi (FedaPay sous Autres, V7)', [null, 'KkiaPay ne répond pas depuis 14 h 02'],
   ((x) => [x.rail, x.ordre[0].hors])(chK({ telephone: MOOV, kkiapay: { ouvert: false, pourquoi: 'KkiaPay ne répond pas depuis 14 h 02' } })));
 dit('les frais de KkiaPay sur une carte : 2,3 % au franc superieur, comme sur son recu (64 480 F : 1 484 F)', [1484, 1426, 0, 2.3],
   [fraisKkiapayDeCarteXof(64_480), fraisKkiapayDeCarteXof(62_000), fraisKkiapayDeCarteXof(0), FRAIS_KKIAPAY_CARTE_PCT]);
@@ -192,23 +195,20 @@ dit('une panne : 5xx ou injoignable ; pas un refus (4xx), pas une coupure du pos
   estUnePanne({ status: 502 }), estUnePanne({ status: 0 }), estUnePanne({ code: 'indisponible' }),
   estUnePanne({ status: 400 }), estUnePanne({ status: 409 }), estUnePanne({ status: 503, horsLigne: true })]);
 
-/* ── La fenêtre Encaisser ─────────────────────────────────────────────── */
-/* Les tuiles et les parts de la fenêtre vivent dans la règle commune depuis le 3 décembre 2026 (P6). */
-const enc = sansCommentaires('src/apps/trone/routes/clients/actions.tsx') + sansCommentaires('src/shared/le-paiement-pur.ts');
+/* ── La vente, la seule qui encaisse (la fenêtre est retirée, Portes V7) ── */
+/* Les tuiles vivent dans la règle commune depuis le 3 décembre 2026 (P6) ; la
+   fenêtre « Encaisser le rituel » et ses tuiles par part (la bascule, les parts
+   engagées, la ligne du moyen) sont parties avec elle (V7, 15 décembre 2026). */
+const enc = sansCommentaires('src/apps/trone/routes/vente/Caisse.tsx') + sansCommentaires('src/shared/le-paiement-pur.ts');
+const fenetre = sansCommentaires('src/apps/trone/routes/clients/actions.tsx');
 dit('six tuiles : Especes, Mobile money, Carte, Cheque, Avoir, Autres ; plus de Payer par MTN, MoMoPay, KkiaPay ni FedaPay en tuile', [true, false, false, false, false],
   [enc.includes("const TUILES_VUES: { id: TuileVue; nom: string; sous: string }[] = [ { id: 'especes', nom: 'Espèces', sous: 'au comptoir' }, { id: 'mobile', nom: 'Mobile money', sous: 'le Trône choisit' }, { id: 'carte', nom: 'Carte', sous: 'TPE KkiaPay' }, { id: 'cheque', nom: 'Chèque', sous: 'à déposer' }, { id: 'avoir', nom: 'Avoir', sous: 'crédit du compte' }, { id: 'autre', nom: 'Autres', sous: 'les autres moyens' }, ];"),
-    /* Une tuile a la forme { id, nom, sous } ; FedaPay vit sous « Autres » (autresDuComptoir, D3). */
     /nom: 'Payer par MTN'/.test(enc), /nom: 'MTN MoMoPay'/.test(enc), /nom: 'KkiaPay'/.test(enc), /\{ id: '\w+', nom: 'FedaPay'/.test(enc)]);
-dit('les tuiles se tirent de la regle, la sante relue fenetre ouverte', [true, true],
-  [enc.includes('const sante = useLaSanteDesMoyens(true, mndOn);'), enc.includes('const ch = leChoixDuMoyen({ voie, telephone: telDuChoix,')]);
+dit('la vente tire ses moyens de la regle du bloc ; la fenetre ne choisit plus rien', [true, false],
+  [enc.includes('const choixDeLaVente = (voie: Voie, aLaMain?: Rail) => leChoixDuMoyen({') && enc.includes('railsDuServeur, bloc: true,'), /leChoixDuMoyen\(/.test(fenetre)]);
 const KK = sansCommentaires('src/apps/trone/routes/clients/KkiapayAuTrone.tsx');
-dit('la fenetre : KkiaPay sur le Trone (Mobile money) et le QR (Carte) ont leur tuile, la caisse KkiaPay, et ne s encaissent pas ici', [true, true, true, true, true],
-  [enc.includes(": r === 'kkiapay' ? 'kkiapayTrone' : r === 'qrKkiapay' ? 'kkiapayQr' : 'mndpay');"),
-    enc.includes("const partMtn = parts.some((pt) => pt.tuile === 'mtn' || pt.tuile === 'kkiapayTrone' || pt.tuile === 'kkiapayQr');"),
-    enc.includes("if (pt.tuile === 'kkiapayTrone' || pt.tuile === 'kkiapayQr') { return { methode: MOYEN_KKIAPAY, caisse: CAISSE_KKIAPAY_EN_LIGNE,"),
-    enc.includes('<PayerParKkiapayAuTrone') && enc.includes('<QrDuReglementEnLigne'), (enc.match(/kkiapay: etatKkiapay/g) ?? []).length === 2]);
-dit('... l etat de KkiaPay : sa cle, le serveur et le reseau, une panne retenue dix minutes', true,
-  enc.includes("const etatKkiapay = !kkiapayPeutSOuvrir() ? { ouvert: false, pourquoi: 'la clé KkiaPay n’est pas posée au Trône' } : !supabase || (typeof navigator !== 'undefined' && navigator.onLine === false) ? { ouvert: false, pourquoi: 'le Trône est hors ligne' } : kkiaPanneLe !== null && Date.now() - kkiaPanneLe < PANNE_RETENUE_MS"));
+dit('la vente : KkiaPay sur le Trone et le QR de son rendez-vous passent par leur panneau, et ne s encaissent pas d un bouton', [true, true],
+  [enc.includes('<PayerParKkiapayAuTrone') && enc.includes('<QrDuReglementEnLigne'), enc.includes('if (verrou || (optionServeur && !mndPay)) return;')]);
 dit('les panneaux KkiaPay passent par le lien Regler : le jeton pose, la page lue, le paiement rendu au serveur ; jamais d argent ecrit par le Trone', [true, true, true, false, false],
   [KK.includes('const jeton = poseLeLienDeReglement(rdvId);'), KK.includes('const r = await lisLeLien(jeton);'),
     /* 1er décembre 2026 (A6) : le merci du comptoir et le reste lu voyagent avec la transaction. */
@@ -216,25 +216,19 @@ dit('les panneaux KkiaPay passent par le lien Regler : le jeton pose, la page lu
 dit('... une fenetre KkiaPay remplacee ne touche plus l ecran ; le QR se voit regle sur la piece, ou relu au serveur', [true, true, true],
   [KK.includes('const encore = () => vivant.current && tour.current === n;'), KK.includes("if (etat.k === 'qr' && lu.etat === 'reglee' && regleEnLigne === null) setRegleEnLigne(lu.recuXof);"),
     KK.includes("if (vivant.current && r.page?.etat === 'reglee') setRegleEnLigne(r.page.recuXof);")]);
-dit('les parts se jugent dans l ordre : FedaPay pris par une part l est pour les suivantes', true,
-  enc.includes("const fedapayPris = tuiles.some((t) => t === 'mndpay')"));
-dit('la bascule ne touche jamais une part qui a demande (ni une part payee)', true,
-  enc.includes('if (!ch || !ch.rail || p.engage || p.mnd) return p;'));
-dit('une part engagee ne change pas de tuile', true, enc.includes('disabled={prise || !!p.mnd || !!p.engage}'));
-dit('la ligne du moyen : le moyen, pourquoi, la panne, les autres a un toucher, le retour a la proposition', [true, true, true, true],
-  [enc.includes('{ch.panne && ('), enc.includes('<span>{pourquoi}</span>'), enc.includes('onClick={() => prendLeMoyen(p, r)}'), enc.includes('Revenir à la proposition')]);
-dit('les deux panneaux disent au Trone : occupe, panne, reussite (et MTN ferme)', [true, true, true, true, true],
+dit('la fenetre et ses tuiles par part sont parties : ni bascule, ni part engagee, ni FedaPay dans la voie (V7)', [false, false, false],
+  [fenetre.includes('function PayAppointmentModal'), fenetre.includes('MOYENS_FEDAPAY_MOBILE'), fenetre.includes('moyenFedaPayDuRail')]);
+dit('les panneaux de la vente disent au Trone : panne, reussite, MTN ferme ; une demande en vol retient la vente', [true, true, true, true, true],
   [enc.includes("onPanne={() => signaleUnePanne('mtn')}"), enc.includes('onFerme={signaleMtnFerme}'), enc.includes("onPanne={() => signaleUnePanne('fedapay')}"),
-    (enc.match(/onOccupe=\{\(o\) => \{ if \(!!p\.engage !== o\) majPart\(p\.id, \{ engage: o \}\); \}\}/g) ?? []).length === 2, enc.includes("onReussite={() => signaleUneReussite('mtn')}")]);
-dit('le panneau FedaPay s ouvre sur le moyen de la regle, ceux du mobile seulement ; plus de carte par FedaPay (21 novembre 2026)', [true, true, false, false],
-  [enc.includes('moyenDeDepart={p.moyenFeda}'), enc.includes("moyensPermis={p.voie === 'mobile' ? MOYENS_FEDAPAY_MOBILE : undefined}"),
-    enc.includes('MOYENS_FEDAPAY_CARTE'), sansCommentaires('src/apps/trone/routes/vente/MndPay.tsx').includes("{ id: 'carte', nom: 'Carte', sous: 'QR au comptoir' }")]);
-dit('la part Carte par KkiaPay : sa tuile, son moyen, et ce que KkiaPay ajoute, dit sans rien ajouter a la piece', [true, true, true, true],
+    enc.includes('onOccupe={setDemandeEnVol}'), enc.includes("onReussite={() => signaleUneReussite('mtn')}")]);
+dit('le panneau FedaPay de la vente s ouvre sur MTN ou Tap & Go touche sous Autres ; plus de carte par FedaPay (21 novembre 2026)', [true, false, false],
+  [enc.includes("moyenDeDepart={tapGoChoisi ? 'tapgo' : 'mtn'}"), enc.includes('MOYENS_FEDAPAY_CARTE'), sansCommentaires('src/apps/trone/routes/vente/MndPay.tsx').includes("{ id: 'carte', nom: 'Carte', sous: 'QR au comptoir' }")]);
+dit('la part Carte par KkiaPay : sa tuile, son moyen ; les frais au terminal seulement', [true, true, true],
   [enc.includes("r === 'tpeKkiapay' ? 'carteKkiapay'"), enc.includes("case 'carteKkiapay': return MOYEN_CARTE_KKIAPAY;"),
-    enc.includes("{p.tuile === 'carteKkiapay' && x > 0 && !fxOn && ("), enc.includes("(pt.tuile === 'carte' && !pt.sansFrais && !fxOn ? fraisDeCarteXof(montantDe(pt), tauxCarte) : 0);")]);
+    enc.includes("const fraisDeLaPart = optionDuPay === 'terminal' && !fxOnEff")]);
 dit('une capture lue (argent deja arrive par MTN) : Mobile money, MoMoPay touche a la main', true,
   enc.includes("const mtn = l.moyen === 'mtn' ? { voie: 'mobile' as const, aLaMain: 'momopay' as const } : {};"));
-dit('en devise, pas de Mobile money', true, enc.includes("TUILES_VUES.filter((t) => (t.id !== 'mobile' || !fxOn)"));
+dit('en devise, pas de Mobile money', true, enc.includes("return TUILES_VUES.filter((t) => (t.id !== 'mobile' || !o.enDevise)"));
 
 /* ── Les panneaux et la santé ─────────────────────────────────────────── */
 const feda = sansCommentaires('src/apps/trone/routes/vente/MndPay.tsx');

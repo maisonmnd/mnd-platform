@@ -119,12 +119,15 @@ dit('le detail du Trone les nomme', true, /trv-caisses-du-doc[\s\S]{0,900}p\.cas
   dit('un rendez-vous d avant le journal (sa somme seule) : rien', 0, argentHorsDuCarnet(rdvAncien, pieceA));
   dit('une pièce sans journal (d avant le 17 août) : rien', 0, argentHorsDuCarnet(rdvPerdu, { ...pieceA, payments: undefined } as unknown as Invoice));
 
-  const act = readFileSync('src/apps/trone/routes/clients/actions.tsx', 'utf8');
-  dit('la fenêtre d encaissement s arrête, le dit, et propose d inscrire au carnet', [true, true, true, true],
-    [/const horsCarnet = due > 0 \? argentHorsDuCarnet\(appt, pieceDuRituelOuverte\) : 0;/.test(act),
-      /const empecheTout = (?:partMtn \|\| )?horsCarnet > 0 \|\|/.test(act),
-      /if \(ditLaCaisse \|\| partsTropHautes \|\| avoirTropHaut \|\| mndEnAttente \|\| horsCarnet > 0( \|\| traceQuiManque)?\) return;/.test(act),
-      /<Button variant="ghost" onClick=\{inscrisAuCarnet\}/.test(act)]);
+  /* LA FENÊTRE « ENCAISSER LE RITUEL » EST RETIRÉE (Portes, V7, 15 décembre
+     2026) : la vente de la Caisse porte la même garde depuis V3 (la pièce
+     reprise), et elle seule encaisse. */
+  const act = readFileSync('src/apps/trone/routes/vente/Caisse.tsx', 'utf8');
+  dit('la vente s arrête, le dit, et propose d inscrire au carnet (la fenetre est retiree)', [true, true, true, true],
+    [/const horsCarnet = rituelFige\?\.piece && rituelChoisi && rituelFige\.resteXof > 0 \? argentHorsDuCarnet\(rituelChoisi, rituelFige\.piece\) : 0;/.test(act),
+      /if \(!mndPay && horsCarnet > 0\) return;/.test(act),
+      /data-caisse="hors-carnet"/.test(act),
+      /onClick=\{inscrisAuCarnet\}>/.test(act) && !readFileSync('src/apps/trone/routes/clients/actions.tsx', 'utf8').includes('function PayAppointmentModal')]);
 }
 
 console.log(ko === 0 ? '\nLa caisse du versement se corrige, et le rendez-vous suit.' : `\n${ko} controle(s) en echec.`);

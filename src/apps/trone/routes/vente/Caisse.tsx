@@ -44,6 +44,12 @@ import './vente.css';
 import { RattacherUneCarte } from './RattacherUneCarte';
 import { AuBonMoment, useLaGammeAuBonMoment } from '../clients/LaGammeAuBonMoment';
 import { AvantDePartir } from '../clients/AvantDePartir';
+/* La liste des services d'une venue du Moment, en lecture seule (la fenêtre la montrait, Portes V7). */
+import { DetailDuMoment } from '../clients/DetailDuMoment';
+import { detailDuService } from '../../../../shared/le-moment-detail-pur';
+/* Ce que la fenêtre faisait de la Gamme à l'encaissement (Portes, V7) : la regravure de la Gamme payée, la réserve des articles d'attention. */
+import { useLaGammePayeeRegravee } from '../clients/gamme-payee';
+import { sortLesArticlesVendus } from '../../../../shared/attentions';
 import { normName } from '../../../../shared/text';
 import { leTicket, versementsDuTicket, ceQueLeRendezVousRecoit, lArgentDejaRecu, remiseDeLaLigneDuTicket, remiseDeLaLigneTenue, PALIER_DU_CODE_XOF, libelleDuCode, repriseDeLaPiece, verseSurLaPiece, separeLaGamme, lArgentAMonterSurLaPiece, leCarnetDeLaReprise, laGammeEnArgent, ceQueDemandeLaReprise, laPieceAChange, horsGammeSurLaReprise, RAISON_DE_LA_GAMME_SEULE } from './encaissement-pur';
 import { acompteDejaSurLaPiece, lignesDuRituel, remiseDuRituelSurLaPiece } from './caisse/lignes-du-rituel-pur';
@@ -1303,6 +1309,11 @@ export default function Caisse() {
     invoiceId: rdvDeLaVente?.invoiceId,
   }), [rdvDeLaVente, dateVente, posClient?.id, serviceIdsDuTicket]);
   const auBonMoment = useLaGammeAuBonMoment(pourLaGamme, branch.id);
+  /* LA GAMME DÉJÀ PAYÉE AILLEURS SE RECONNAÎT (24 octobre 2026), comme dans la
+     fenêtre retirée (Portes, V7) : une ligne que les pièces payées du
+     rendez-vous couvrent se regrave, une fois par séance, et le choix du
+     rituel ne la redemande pas (`regleeAt`). */
+  useLaGammePayeeRegravee();
   const panierGamme = useMemo(() => Object.fromEntries(Object.entries(cart)
     .filter(([k, v]) => k.startsWith('p:') && (v?.qty ?? 0) > 0)
     .map(([k, v]) => [k.slice(2), v.qty])) as Record<string, number>, [cart]);
@@ -1795,7 +1806,10 @@ export default function Caisse() {
      3 décembre 2026). « KkiaPay, déjà reçu » (le QR Chap Chap du comptoir)
      garde SA trace KkiaPay : son paiement reçu, ou sa référence (1.3). */
   const famPay = familleDeLaVente(pay, optionDuPay, methods);
-  const traceDuMoyenOk = !famPay || traceSuffit(famPay, traceCaisse);
+  /* LA TRACE JUGÉE AVEC LE MONTANT QU'ELLE PORTE (la fenêtre le faisait, Portes
+     V7) : un paiement KkiaPay reçu plus petit que la part, ou que le reste,
+     ne la couvre pas (`kkiapayCouvre`). La part tapée, sinon le reste. */
+  const traceDuMoyenOk = !famPay || traceSuffit(famPay, traceCaisse, partSaisie > 0 && partSaisie < resteApresParts ? partSaisie : resteApresParts);
   /* UN MOYEN QUE LE GENRE REFUSE (V5) : « Elle l'a déjà envoyé » ou le
      terminal, venus de son habitude ou d'une capture ; la raison se dit, rien
      ne s'encaisse. La ligne du choix, elle, ne les offre pas. */
@@ -2997,6 +3011,8 @@ export default function Caisse() {
           ...(acompteAVerifier && acompteVerifie ? { depositConfirmed: true, depositConfirmedAt: a.depositConfirmedAt ?? dateVente } : {}),
           ...((a.gamme?.length ?? 0) > 0 && Object.keys(panierDuTicket).length > 0 ? { gamme: graveLesLignesReglees(a.gamme, panierDuTicket, dateVente) } : {}),
           ...prixFigeAuReglement(a, svcById, { settleTotal: recuDuRituel, totalGamme: gammeDuTicketXof }),
+          /* LA GAMME AU BON MOMENT (audit B7) : ce que la carte proposait, noté à l'encaissement comme la fenêtre le notait (V7). */
+          ...(auBonMoment.length > 0 ? { gammeAuBonMoment: noteLaProposition(a.gammeAuBonMoment, 'fauteuil', auBonMoment.map((x) => x.id), dateVente) } : {}),
         };
       }));
       /* ENCAISSER, C'EST HONORER (13 septembre 2026), en silence : « Encaissé » le dit. */
@@ -3006,6 +3022,8 @@ export default function Caisse() {
       for (const l of lines.filter((x) => x.kind === 'product')) {
         if (!venteGamme(l.key.slice(2), l.qty, inv.number, dateVente, branch.id, { pieceId: inv.id, enPlus: !!pieceRelue })) sansFicheR.push(l);
       }
+      /* Les articles à la carte de la boutique des attentions (6 novembre 2026) : ce qui vient d'être vendu sort de leur réserve comptée (la fenêtre le faisait, V7). */
+      sortLesArticlesVendus(lines.filter((x) => x.kind === 'product').map((x) => ({ produitId: x.key.slice(2), qty: x.qty })));
       if (sansFicheR.length) {
         productsStore.set((prev) => prev.map((prod) => {
           const l = sansFicheR.find((x) => x.key === `p:${prod.id}`);
@@ -3315,6 +3333,8 @@ export default function Caisse() {
           paidXof: (a.paidXof ?? 0) + recu.comptantXof + recu.avoirXof,
           ...fige,
           ...((a.gamme?.length ?? 0) > 0 ? { gamme: graveLesLignesReglees(a.gamme, panierDuTicket, dateVente) } : {}),
+          /* LA GAMME AU BON MOMENT (audit B7) : ce que la carte proposait, noté à l'encaissement comme la fenêtre le notait (V7). */
+          ...(auBonMoment.length > 0 ? { gammeAuBonMoment: noteLaProposition(a.gammeAuBonMoment, 'fauteuil', auBonMoment.map((x) => x.id), dateVente) } : {}),
           /* C'est l'argent qui fige ce prix : annuler l'encaissement le rendra
              au tarif de la tête (10 octobre 2026, `prixFigeParLArgent`). */
           ...(typeof fige.priceXof === 'number' ? { prixFigeParLArgent: fige.priceXof } : {}),
@@ -3376,6 +3396,8 @@ export default function Caisse() {
       for (const l of vendus) {
         if (!venteGamme(l.key.slice(2), l.qty, inv.number, dateVente, branch.id, { pieceId: inv.id })) sansFiche.push(l);
       }
+      /* Les articles à la carte de la boutique des attentions (6 novembre 2026) : ce qui vient d'être vendu sort de leur réserve comptée (la fenêtre le faisait, V7). */
+      sortLesArticlesVendus(vendus.map((x) => ({ produitId: x.key.slice(2), qty: x.qty })));
       if (sansFiche.length) {
         productsStore.set((prev) => prev.map((prod) => {
           const l = sansFiche.find((x) => x.key === `p:${prod.id}`);
@@ -3929,6 +3951,17 @@ export default function Caisse() {
                         ? `Le Moment : ${fmtMoney(rituelFige.moment.total, currency)}. Cette venue en règle ${ditLaPart(rituelFige.moment.tiers.length)}, sans remise : ce n’est pas un prix consenti.`
                         : ''}
                   </span>
+                  {/* LES SERVICES DE LA VENUE, EN LECTURE SEULE (7 novembre 2026, « je dois voir
+                      lesquels des services je consomme à chaque séance ») : la fenêtre les
+                      montrait ; la vente aussi depuis qu'elle est retirée (V7). Le prix reste
+                      la part figée de la venue. */}
+                  {rituelFige.moment && (
+                    <DetailDuMoment
+                      detail={detailDuService(svcById.get(rituelChoisi.serviceIds[0]), svcById, {}, rituelFige.moment.rang)}
+                      titre={`Ce que comprend cette venue · ${rituelFige.moment.rang} sur ${rituelFige.moment.tiers.length}`}
+                      avecValeurs={false}
+                    />
+                  )}
                   {/* LE RITUEL RÉGLÉ (V7) : la Gamme ou le pourboire seulement, sur sa pièce. */}
                   {pieceSoldee && rituelFige.piece && (
                     <span className="trv-stk-sous" data-caisse="rituel-regle">
@@ -4840,6 +4873,9 @@ export default function Caisse() {
                   onPayee={(d) => void checkout(d)}
                   ferme={venteFermee ? 'Un règlement est arrivé pendant la vente.' : undefined}
                   avantDeDemander={gardeAvantMndPay}
+                  /* LES PANNES ET LES RÉUSSITES DITES À LA SANTÉ DES MOYENS (lot A), comme la fenêtre les disait (V7). */
+                  onPanne={() => signaleUnePanne('fedapay')}
+                  onReussite={() => signaleUneReussite('fedapay')}
                 />
               )}
             {/* « RÉGLÉE À HH:MM PENDANT QUE VOUS ENCAISSIEZ » (P5, L15) : un

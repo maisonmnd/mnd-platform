@@ -40,7 +40,7 @@ const PANNES = [
   ['le QR KkiaPay change de caisse a la main', PUR, "      proposee: { caisse: CAISSE_KKIAPAY_EN_LIGNE, pourquoi: 'KkiaPay pose l’argent lui-même, à sa réponse.' }, peutChanger: false,", "      proposee: { caisse: CAISSE_KKIAPAY_EN_LIGNE, pourquoi: 'KkiaPay pose l’argent lui-même, à sa réponse.' }, peutChanger: true,"],
   ['le moyen de la carte au TPE ecrit Carte', PUR, "    case 'carteKkiapay': return MOYEN_CARTE_KKIAPAY;", "    case 'carteKkiapay': return 'Carte';"],
   ['Autres prend une devise d office', PUR, 'autres.find((m) => !deviseDuMoyen(m)) ?? autres[0];', 'autres[0];'],
-  ['la fenetre garde sa propre caisse', ACTIONS, 'const caisseDeLaPart = (pt: PartDuPaiement): CaisseDeLaPart => laCaisseDeLaPart(pt, {', 'const caisseDeLaPart = (pt: PartDuPaiement): CaisseDeLaPart => laCaisseDeLaPart({ ...pt, caisseChoisie: undefined }, {'],
+  ['la fenetre revient avec sa propre caisse (V7)', ACTIONS, 'export function emettreLaPieceDuRituelRegle(', 'const caisseDeLaPart = laCaisseDeLaPart;\nexport function emettreLaPieceDuRituelRegle('],
   /* II. La règle neuve */
   ['la tuile Avoir sans avoir', PUR, '(t.id !== \'avoir\' || Math.round(Number(o.avoirXof) || 0) > 0)', 'true'],
   ['Mobile money en devise', PUR, "(t.id !== 'mobile' || !o.enDevise)", 'true'],
@@ -57,16 +57,16 @@ const PANNES = [
   ['le compte perso tombe dans MoMoPay', PUR, "    case 'momopay': return de(o.compte === 'perso' ? 'momoPrive' : 'momo');", "    case 'momopay': return de('momo');"],
   ['la vente propose Elle l a deja envoye', CHOIX, "(bloc ? l.rail !== 'momopay' :", '(bloc ? true :'],
   /* Contre-relecture du 3 décembre 2026 : la fenêtre garde sa règle, la vente lit celle du bloc. */
-  ['la vente lit la regle de la fenetre', CAISSE, 'railsDuServeur, sansFedaPay: true, bloc: true,', 'railsDuServeur, sansFedaPay: true,'],
+  ['la vente lit la regle de la fenetre', CAISSE, 'railsDuServeur, bloc: true,', 'railsDuServeur,'],
   ['la vente nomme MoMoPay comme la fenetre', CAISSE, 'ficheDuRail(option as Rail, { bloc: true })', 'ficheDuRail(option as Rail)'],
   ['la fenetre prend la regle du bloc', CHOIX, '  const bloc = c.bloc === true;', '  const bloc = true;'],
   ['la vente porte ce que le serveur pose', CHOIX, '    .filter((rail) => !(sansServeur && RAILS_DU_SERVEUR.includes(rail)))', '    .filter(() => true)'],
-  ['FedaPay reste sous Mobile money dans la vente', CHOIX, "  const feda: Rail[] = o.sansFedaPay ? [] : ['fedapay', 'tapgo'];", "  const feda: Rail[] = ['fedapay', 'tapgo'];"],
+  ['FedaPay revient sous Mobile money dans la vente (V7)', CHOIX, "  return ['mtn', 'momopay', 'kkiapay'];", "  return ['mtn', 'momopay', 'kkiapay', 'fedapay', 'tapgo'];"],
   ['MTN pas grise pour un numero Moov', CHOIX, '    if (c.bloc && m && !estUnNumeroMtn(m)) return PAS_CHEZ_MTN;\n', ''],
   ['MTN grise compte pour une panne', CHOIX, '[...new Set(ordre.filter((l) => !l.grise).map(', '[...new Set(ordre.filter(() => true).map('],
   ['FedaPay offre les frais a toute l equipe', FEDA, "const peutOffrir = useSaitLesFraisOfferts(true) && peutOffrirLesFrais(estDirection, 'fedapay');", 'const peutOffrir = useSaitLesFraisOfferts(true);'],
   ['le lien FedaPay offre les frais a toute l equipe', LIEN, "&& peutOffrirLesFrais(estDirection, 'fedapay');", ';'],
-  ['la fenetre offre les frais a toute l equipe', ACTIONS, "{peutOffrirLesFrais(estDirection, 'terminal') && (", '{true && ('],
+  ['la vente offre les frais du terminal a toute l equipe', CAISSE, "const peutOffrirIci = optionDuPay === 'terminal' && !fxOnEff && peutOffrirLesFrais(estDirection, 'terminal');", "const peutOffrirIci = optionDuPay === 'terminal' && !fxOnEff;"],
   /* III. Elle l'a déjà envoyé */
   ['la famille momo ne demande rien', TRACE_PUR, "  if (famille === 'momo') return momoSuffit(t?.momo);\n", ''],
   ['traceAEcrire efface la trace momo', TRACE_PUR, '  if (t.momo) o.momo = t.momo;\n', ''],
