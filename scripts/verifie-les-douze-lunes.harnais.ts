@@ -718,6 +718,9 @@ const regles: Regle[] = [
         'accord-des-nouvelles': { fichier: 'src/shared/accord-des-nouvelles-pur.ts', extrait: (s) => entre(s, 'accord-des-nouvelles') },
         /* La liste d'attente d'un jour plein (26 novembre 2026, audit B3) : la relecture de la demande, recopiée dans demande-submit. */
         'liste-d-attente': { fichier: 'src/shared/liste-d-attente-pur.ts', extrait: (s) => entre(s, 'liste-d-attente') },
+        /* L'équilibre du dirigeant (15 décembre 2026) : le classement à deux axes (lot 1) et la dîme du 1er (lot 2), recopiés dans cloture-du-jour ; verifie-l-equilibre-du-dirigeant les compare aussi. */
+        equilibre: { fichier: 'src/shared/equilibre-du-dirigeant-pur.ts', extrait: (s) => entre(s, 'equilibre')?.trimEnd() ?? null },
+        dime: { fichier: 'src/shared/la-dime-pur.ts', extrait: (s) => entre(s, 'dime')?.trimEnd() ?? null },
       };
       const fonctions: string[] = [];
       const marche = (d: string) => { for (const n of readdirSync(d)) { const p = `${d}/${n}`; if (statSync(p).isDirectory()) marche(p); else if (/\.(ts|js)$/.test(n)) fonctions.push(p); } };

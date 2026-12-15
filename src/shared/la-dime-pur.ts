@@ -34,7 +34,7 @@
 
 /* ⟨dime⟩ */
 
-export const VERSION_DE_LA_DIME = '2026-12-15-a';
+export const VERSION_DE_LA_DIME = '2026-12-15-b';
 
 /** Le motif du prélèvement qui verse la dîme. */
 export const MOTIF_DE_LA_DIME = 'Dîme';
@@ -196,13 +196,15 @@ export const HEURE_DU_RAPPEL = 7;
 export const HEURE_LIMITE_DU_RAPPEL = 21;
 
 /** LE RAPPEL PART-IL ? La dîme du mois d'avant, arrêtée, non nulle, pas versée,
-    pas encore rappelée, et l'heure du matin. Le 1er d'ordinaire ; un arrêt
-    posé plus tard à l'écran se rappelle le matin suivant, une fois. */
-export function rappelAFaire(o: { moisCourant: string; heure: number; dime?: DimeGardee | null; verseXof: number }): boolean {
+    pas encore rappelée, et l'heure du matin. Arrêtée par Grenat (le 1er au
+    matin) : dès 7 h. Arrêtée à l'écran par la direction : le matin suivant,
+    jamais le jour même (elle vient de la voir). `jour` : aaaa-mm-jj à Cotonou. */
+export function rappelAFaire(o: { moisCourant: string; jour: string; heure: number; dime?: DimeGardee | null; verseXof: number }): boolean {
   const d = o.dime;
   if (!d || d.mois !== moisPrecedent(o.moisCourant)) return false;
   if (o.heure < HEURE_DU_RAPPEL || o.heure >= HEURE_LIMITE_DU_RAPPEL) return false;
-  return d.etat === 'arretee' && d.dimeXof > 0 && !d.rappelLe && Math.round(o.verseXof) < d.dimeXof;
+  const avantAujourdhui = d.arreteePar === 'Grenat' || String(d.arreteeLe ?? '').slice(0, 10) < String(o.jour);
+  return d.etat === 'arretee' && d.dimeXof > 0 && !d.rappelLe && avantAujourdhui && Math.round(o.verseXof) < d.dimeXof;
 }
 
 /** Le rappel noté au document, pour ne jamais repartir. */

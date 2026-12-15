@@ -1246,7 +1246,7 @@ export function lignesDuCaissier(f: FaitsDuCaissier & { facturesParties?: Readon
    l'original, caractère pour caractère. ══ */
 /* ⟨equilibre⟩ */
 
-export const VERSION_DE_L_EQUILIBRE = '2026-12-15-b';
+export const VERSION_DE_L_EQUILIBRE = '2026-12-15-c';
 
 /** La clé du document (table `documents`), réservée au souverain (0291). */
 export const CLE_DE_L_EQUILIBRE = 'mnd_equilibre_du_dirigeant';
@@ -1832,7 +1832,7 @@ export const ditLeFoyer = (f: { motif: string; sousMotif?: string; provenance: P
    compare la copie à l'original. ══ */
 /* ⟨dime⟩ */
 
-export const VERSION_DE_LA_DIME = '2026-12-15-a';
+export const VERSION_DE_LA_DIME = '2026-12-15-b';
 
 /** Le motif du prélèvement qui verse la dîme. */
 export const MOTIF_DE_LA_DIME = 'Dîme';
@@ -1994,13 +1994,15 @@ export const HEURE_DU_RAPPEL = 7;
 export const HEURE_LIMITE_DU_RAPPEL = 21;
 
 /** LE RAPPEL PART-IL ? La dîme du mois d'avant, arrêtée, non nulle, pas versée,
-    pas encore rappelée, et l'heure du matin. Le 1er d'ordinaire ; un arrêt
-    posé plus tard à l'écran se rappelle le matin suivant, une fois. */
-export function rappelAFaire(o: { moisCourant: string; heure: number; dime?: DimeGardee | null; verseXof: number }): boolean {
+    pas encore rappelée, et l'heure du matin. Arrêtée par Grenat (le 1er au
+    matin) : dès 7 h. Arrêtée à l'écran par la direction : le matin suivant,
+    jamais le jour même (elle vient de la voir). `jour` : aaaa-mm-jj à Cotonou. */
+export function rappelAFaire(o: { moisCourant: string; jour: string; heure: number; dime?: DimeGardee | null; verseXof: number }): boolean {
   const d = o.dime;
   if (!d || d.mois !== moisPrecedent(o.moisCourant)) return false;
   if (o.heure < HEURE_DU_RAPPEL || o.heure >= HEURE_LIMITE_DU_RAPPEL) return false;
-  return d.etat === 'arretee' && d.dimeXof > 0 && !d.rappelLe && Math.round(o.verseXof) < d.dimeXof;
+  const avantAujourdhui = d.arreteePar === 'Grenat' || String(d.arreteeLe ?? '').slice(0, 10) < String(o.jour);
+  return d.etat === 'arretee' && d.dimeXof > 0 && !d.rappelLe && avantAujourdhui && Math.round(o.verseXof) < d.dimeXof;
 }
 
 /** Le rappel noté au document, pour ne jamais repartir. */
@@ -2122,7 +2124,8 @@ export const verseePourLeMois = (prelevements: readonly { id?: unknown; motif?: 
 /* 2026-11-29-a : un jour que la semaine ferme, posé « Ouvert » par la Maison (les lundis de décembre), se clôture. */
 /* 2026-12-15-a : à la clôture des dépenses (19 h), Grenat CLASSE chaque dépense du jour qui n'a pas de classement (⟨equilibre⟩) : les deux axes, jamais le montant. */
 /* 2026-12-15-b : la dîme du 1er (⟨dime⟩, L'équilibre du dirigeant, lot 2) : l'arrêt du mois clos, le rappel au souverain, le toucher « Versée » relayé par le webhook. */
-const VERSION = '2026-12-15-b';
+/* 2026-12-15-c : une dîme arrêtée à l'écran se rappelle le matin suivant, jamais le jour même ; l'arrêt de Grenat, dès 7 h. */
+const VERSION = '2026-12-15-c';
 /** Le caissier dit ses rendez-vous à La journée, comme la clôture. */
 const ETIQUETTE_DU_CAISSIER = 'mnd-caissier';
 const ADRESSE = '/trone/#/la-journee';
@@ -2361,7 +2364,7 @@ async function laDimeDuPremier(sb: Base, url: string, service: string, ici: { jo
   const branchId = String(dime.branchId ?? '') || await laMaisonDeLaDime(sb);
   if (!branchId) return { arretee, rien: 'aucune maison' };
   const verse = verseePourLeMois(await lesVersementsDepuis(sb, mois), branchId, mois);
-  if (!rappelAFaire({ moisCourant, heure: ici.heure, dime, verseXof: verse })) return { arretee, rappel: false };
+  if (!rappelAFaire({ moisCourant, jour: ici.jour, heure: ici.heure, dime, verseXof: verse })) return { arretee, rappel: false };
   /* La marque d'abord : deux passages ne rappellent jamais deux fois. */
   if (!(await ecris(avecLeRappel(dimesDe(), mois, new Date(ms).toISOString())))) return { arretee, rien: 'le document a bougé (rappel)' };
   const auCoffre = auCoffrePourLeMois(await lesLignesDuCoffre(sb, branchId, mois), branchId, mois);

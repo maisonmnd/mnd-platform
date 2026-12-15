@@ -43,7 +43,7 @@ const dit = (nom: string, attendu: unknown, obtenu: unknown) => {
 const vrai = (nom: string, b: boolean) => dit(nom, true, b);
 
 /* ══ 1. LE TAUX, LES MOTS ══════════════════════════════════════════════════ */
-dit('la version et la cle', ['2026-12-15-b', 'mnd_equilibre_du_dirigeant', 10, 80], [VERSION_DE_L_EQUILIBRE, CLE_DE_L_EQUILIBRE, TAUX_DE_LA_DIME_PAR_DEFAUT, CONFIANCE_SUFFISANTE]);
+dit('la version et la cle', ['2026-12-15-c', 'mnd_equilibre_du_dirigeant', 10, 80], [VERSION_DE_L_EQUILIBRE, CLE_DE_L_EQUILIBRE, TAUX_DE_LA_DIME_PAR_DEFAUT, CONFIANCE_SUFFISANTE]);
 dit('le document par defaut : dix pour cent, aucune regle, aucune dime', { version: 1, tauxDime: 10, regles: [], dimes: [] }, EQUILIBRE_PAR_DEFAUT);
 dit('le taux de la dime : regle, borne de 0 a 100, sinon le defaut',
   [10, 12, 0, 10, 10, 10, 10],
@@ -282,12 +282,17 @@ dit('l etat d une dime : le mois qui court ; a arreter ; sans dime ; arretee (to
     { etat: 'au-coffre', dimeXof: 30_000, resteXof: 20_000, aMettreDeCoteXof: 0 },
   ],
   [ETAT(EST12, 0, 0, '2026-12'), ETAT(EST11, 0, 0), ETAT({ ...ARR11, dimeXof: 0 }, 0, 0), ETAT(ARR11, 0, 0), ETAT(ARR11, 12_000, 0), ETAT(ARR11, 30_000, 0), ETAT(ARR11, 30_000, 30_000), ETAT(ARR11, 20_000, 10_000)]);
-const RAP = (heure: number, dime: DimeGardee | null, verseXof = 0, moisCourant = '2026-12') => rappelAFaire({ moisCourant, heure, dime, verseXof });
+const RAP = (heure: number, dime: DimeGardee | null, verseXof = 0, moisCourant = '2026-12', jour = '2026-12-01') => rappelAFaire({ moisCourant, jour, heure, dime, verseXof });
 dit('le rappel part le matin du mois suivant, une fois : pas avant 7 h, pas a 21 h, pas rappele deux fois, pas verse, pas estime, pas nul, pas un autre mois',
   [true, false, false, false, false, false, false, false, true],
   [RAP(7, ARR11), RAP(6, ARR11), RAP(21, ARR11), RAP(8, { ...ARR11, rappelLe: 'x' }), RAP(8, ARR11, 30_000), RAP(8, EST11), RAP(8, { ...ARR11, dimeXof: 0 }), RAP(8, ARR11, 0, '2027-01'), RAP(20, ARR11, 29_999)]);
 dit('le rappel note au document, pour ce mois seulement', [['2026-11', 'le'], ['2026-12', undefined]],
   avecLeRappel([ARR11, EST12], '2026-11', 'le').map((d) => [d.mois, d.rappelLe]));
+const ECRAN11 = dimeArretee(EST11, { mois: '2026-11', resultatReelXof: 300_000, dimeXof: 30_000, taux: 10, maintenant: '2026-12-09T10:00:00.000Z', par: 'direction' });
+dit('arretee a l ecran par la direction : le matin suivant, jamais le jour meme ; arretee par Grenat : le jour meme des 7 h',
+  [false, false, true, true, true],
+  [RAP(10, ECRAN11, 0, '2026-12', '2026-12-09'), RAP(20, ECRAN11, 0, '2026-12', '2026-12-09'), RAP(7, ECRAN11, 0, '2026-12', '2026-12-10'),
+    RAP(7, ARR11, 0, '2026-12', '2026-12-01'), RAP(9, { ...ECRAN11, arreteeLe: undefined }, 0, '2026-12', '2026-12-09')]);
 dit('le toucher « Versee » : son identifiant se relit ; un mois faux, une maison a deux-points, un autre prefixe ne se lisent pas',
   ['dime-versee:br_1-x:2026-11', { branchId: 'br_1-x', mois: '2026-11' }, null, null, null, null],
   [idDuBoutonVersee('br_1-x', '2026-11'), lisLeBoutonVersee(idDuBoutonVersee('br_1-x', '2026-11')), lisLeBoutonVersee('dime-versee:br1:2026-13'),
@@ -484,7 +489,8 @@ vrai('le fil de WhatsApp ne garde que la trace neutre (le gerant le lit) : chaqu
 vrai('la notification est celle de la regle, au souverain seul (to-staff)', premier.includes('previensLeSouverain(sb, url, service, NOTIFICATION_DU_RAPPEL)')
   && partDime.includes("from('staff').select('user_id').eq('role', 'souverain')") && partDime.includes("mode: 'to-staff'"));
 vrai('le rappel se marque au document AVANT de partir, et toute ecriture du document est sous condition (updated_at)',
-  premier.indexOf('avecLeRappel(') > 0 && premier.indexOf('avecLeRappel(') < premier.indexOf('envoieDeLaDime(') && premier.includes(".eq('key', CLE_DE_L_EQUILIBRE).eq('updated_at', version)")
+  premier.includes('rappelAFaire({ moisCourant, jour: ici.jour, heure: ici.heure, dime, verseXof: verse })')
+  && premier.indexOf('avecLeRappel(') > 0 && premier.indexOf('avecLeRappel(') < premier.indexOf('envoieDeLaDime(') && premier.includes(".eq('key', CLE_DE_L_EQUILIBRE).eq('updated_at', version)")
   && (premier.match(/from\('documents'\)\.(update|upsert|insert)/g) ?? []).length === 1);
 vrai('le rappel ne rend que des marques, jamais un montant (le journal de la fonction)', !/return \{[^\n]*Xof/.test(premier) && !/return \{[^\n]*Xof/.test(versee));
 vrai('dans la fenetre, le toucher Versee ; hors fenetre, le modele (WA_TEMPLATE_DIME) ; sans modele, rien',
