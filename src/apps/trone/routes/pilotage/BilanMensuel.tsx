@@ -21,6 +21,7 @@ import {
 } from '../clients/_shared';
 import { adresseDeLaVente } from '../vente/caisse/adresse-de-la-caisse-pur';
 import { usePeutEncaisser } from '../vente/caisse/usePeutEncaisser';
+import { EnDirect } from '../clients/EnDirect';
 import { TuileDuMois, ColonnesEmpilees, LignesDuCumul, Anneau, Classement } from '../finances/SyntheseGraphes';
 import {
   TEINTES, TEINTE_AUTRES, chiffreCourt, ecartAuMois, borneDuMois, aJourEgal, cumul, type PartDeLAnneau,
@@ -96,6 +97,8 @@ export default function BilanMensuel() {
   const navigate = useNavigate();
   const peutEncaisserIci = usePeutEncaisser();
   const encaisse = (a: Appointment) => navigate(adresseDeLaVente({ rdv: a.id }), { state: { retour: '/bilan-mensuel' } });
+  /* « En direct » depuis la fiche (contre-relecture V6, constat 10) : ouvert ici, hors de la fiche. */
+  const [directAppt, setDirectAppt] = useState<Appointment | null>(null);
   /* Carnet intégré : périmètre (ce mois / tout) et filtre de règlement. */
   const [carnetScope, setCarnetScope] = useState<'mois' | 'tout'>('mois');
   const [carnetStatus, setCarnetStatus] = useState<'tous' | 'impayes' | 'payes'>('tous');
@@ -595,8 +598,10 @@ export default function BilanMensuel() {
           onClose={() => setEditAppt(null)}
           appt={editAppt}
           onEncaisser={peutEncaisserIci ? (a) => { setEditAppt(null); encaisse(a); } : undefined}
+          onEnDirect={(a) => { setEditAppt(null); setDirectAppt(a); }}
         />
       )}
+      {directAppt && <EnDirect appt={directAppt} onClose={() => setDirectAppt(null)} />}
     </div>
   );
 }

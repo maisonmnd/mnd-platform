@@ -96,3 +96,72 @@ export function ouMeneLaCollecte(
   if (c.etat === 'recu') return { vers: 'rien', dit: 'Le paiement MTN se pose sur la pièce de la séance : rouvrez dans un instant.' };
   return { vers: 'rien', dit: 'Ce rendez-vous ne doit plus rien.' };
 }
+
+/* ══ LA CONTRE-RELECTURE DU 15 DÉCEMBRE 2026 (V6) ══════════════════════════ */
+
+/* ── EFFACER UN ENCAISSEMENT : LE SOUVERAIN SEUL (constat 1) ──────────────
+   « Annuler l'encaissement » et la suppression d'un rendez-vous encaissé
+   effacent ses pièces payées. La base les réserve au souverain (0156,
+   `garde_des_pieces_payees`) : ouvert au gérant, la pièce serait refusée mais
+   le rendez-vous, les pourboires et l'avoir changeraient quand même. L'ouvrir
+   au gérant serait une migration, à décider avec la directrice. */
+export const peutEffacerUnEncaissement = (role: string | undefined): boolean => role === 'souverain';
+
+/** UN ARGENT REÇU EN LIGNE (constat 8) : MTN ou KkiaPay, posé par le serveur
+    (`mtn-…`, `kkia-…`, `reg-…`, ou une trace en ligne sur la pièce). Il ne
+    s'efface pas en réécrivant la pièce : `retire_le_versement` (0282) le
+    retire, avec un motif, depuis les Encaissements. */
+export function porteUnArgentEnLigne(
+  pieces: readonly { reglementsEnLigne?: readonly unknown[] | null; payments?: readonly { id?: string }[] | null }[],
+  versementsDuRdv: readonly { id?: string }[] = [],
+): boolean {
+  const enLigne = (id?: string) => /^(?:kkia|mtn|reg)-/.test(String(id ?? ''));
+  return pieces.some((p) => (p.reglementsEnLigne?.length ?? 0) > 0 || (p.payments ?? []).some((v) => enLigne(v.id)))
+    || versementsDuRdv.some((v) => enLigne(v.id));
+}
+export const DIT_DE_L_ARGENT_EN_LIGNE = 'Il porte un paiement reçu en ligne (MTN ou KkiaPay) : il ne s’annule pas d’ici. Retirez d’abord ce versement dans Encaissements, « Supprimer », avec un motif.';
+
+/** « ANNULER L'ENCAISSEMENT » DANS LA FICHE DU RENDEZ-VOUS : caché à qui
+    n'est pas le souverain et sur un rendez-vous qui n'a rien reçu ; refusé,
+    avec sa phrase, sur un argent reçu en ligne. */
+export type AnnulerLEncaissement = { geste: 'cache' } | { geste: 'offert' } | { geste: 'en-ligne'; dit: string };
+export function annulerLEncaissement(o: { role: string | undefined; payeXof: number; enLigne: boolean }): AnnulerLEncaissement {
+  if (!peutEffacerUnEncaissement(o.role) || Math.round(Number(o.payeXof) || 0) <= 0) return { geste: 'cache' };
+  if (o.enLigne) return { geste: 'en-ligne', dit: DIT_DE_L_ARGENT_EN_LIGNE };
+  return { geste: 'offert' };
+}
+
+/* ── LES ESPÈCES D'UN TPE (constats 3 et 4) ─────────────────────────────── */
+
+/** L'IDENTIFIANT DE LA PART EN ESPÈCES, tiré de la déclaration : rejouée, la
+    vente ne pose jamais une seconde part ; l'adresse refuse une déclaration
+    dont une pièce porte déjà ce versement. */
+export const partDesEspeces = (ligneId: string): string => `esp-${ligneId}`;
+
+/** LA DÉCLARATION SE POSE, OU LA VENTE DIT POURQUOI NON (constat 4) : au
+    montant déclaré, jamais ramenée en silence ; au-delà de ce qui reste dû,
+    rien n'est posé et l'écart se règle avec la directrice. */
+export function lesEspecesSePosent(declareXof: number, resteXof: number, argent: (n: number) => string): { pose: number } | { refus: string } {
+  const d = Math.max(0, Math.round(Number(declareXof) || 0));
+  const r = Math.max(0, Math.round(Number(resteXof) || 0));
+  if (d <= 0) return { refus: 'La déclaration ne porte aucun montant : rien n’est posé.' };
+  if (r <= 0) return { refus: `${argent(d)} déclarés, rien ne reste à encaisser sur ce rituel : réglez l’écart avec la directrice. Rien n’est posé.` };
+  if (d > r) return { refus: `${argent(d)} déclarés, ${argent(r)} dus : réglez l’écart avec la directrice. Rien n’est posé.` };
+  return { pose: d };
+}
+
+/** CE QU'UNE DÉCLARATION À REMETTRE OFFRE AU TPE DE POCHE (constat 3) :
+    « Encaisser » ; ou, quand une pièce porte déjà sa part (une vente déjà
+    écrite, la déclaration restée « à remettre ») ou que le rituel ne doit
+    plus rien, « Marquer reçue », sans rien écrire d'autre. */
+export function ceQueLaDeclarationOffre(o: { partPosee: boolean; resteXof: number | null }): 'encaisser' | 'marquer-recue' {
+  return o.partPosee || (o.resteXof !== null && Math.round(o.resteXof) <= 0) ? 'marquer-recue' : 'encaisser';
+}
+
+/* ── LA CAPTURE N'EST « INSCRITE » QUE SI SON ARGENT EST ÉCRIT (constat 11) ──
+   Un versement neuf sur la pièce (absent quand la capture a été posée), de
+   l'argent (ni avoir ni acompte), au moyen lu quand on l'a lu. */
+export function laCaptureEstEcrite(o: { versements: readonly { id: string; method?: string; amountXof?: number }[]; connus: ReadonlySet<string>; methode?: string }): boolean {
+  return o.versements.some((v) => !o.connus.has(v.id) && Math.round(Number(v.amountXof) || 0) > 0
+    && v.method !== 'Avoir' && v.method !== 'Acompte' && (!o.methode || v.method === o.methode));
+}

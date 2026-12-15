@@ -92,6 +92,7 @@ import type { CaptureDeLaVente, EspecesDeLaVente } from './caisse/adresse-de-la-
 import { marqueInscrite, useCapturesLues } from '../../../../shared/ia-capture';
 import { gesteDuTpe, useLesEspeces, useLesTpe } from '../../../../shared/tpe-de-poche';
 import { noteDesEspecesRemises } from '../../../../shared/tpe-de-poche-pur';
+import { laCaptureEstEcrite, lesEspecesSePosent, partDesEspeces } from './caisse/les-entrees-de-la-vente-pur';
 import { invoicesStore as lesPiecesDuMagasin } from '../../../../shared/finance';
 import {
   chiffresSeuls, deviseOfferte, echeanceDite, essaiQuiDiffere, estUnGenreDeV5, foyerRefuse, gesteApresLeRefus, ligneDuChoixDuGenre, ligneDuTicketDuGenre, lisLeMontantTape, montantModifiable, montantProposeDeLEcheance,
@@ -283,7 +284,18 @@ export default function Caisse() {
      jamais — donc une cliente qui reglait au comptoir un rendez-vous du Carnet
      etait comptee DEUX fois des que le rituel passait « honore ». On laisse
      donc le comptoir designer le rituel que cette vente solde. */
-  const carnet = useBranchAppointments();
+  const carnetSansEssais = useBranchAppointments();
+  /* LE RENDEZ-VOUS NOMMÉ PAR L'ADRESSE, MÊME SUR UNE FICHE D'ESSAI
+     (contre-relecture du 15 décembre 2026, constat 7) : le Calendrier montre
+     et encaisse les essais ; la vente ouverte par `?rdv=` les lisait dans un
+     carnet qui les cache, et s'ouvrait vide sans un mot. Le rendez-vous nommé
+     y entre, par son identifiant, le temps de sa vente. */
+  const [rdvNomme, setRdvNomme] = useState('');
+  const carnet = useMemo(() => {
+    if (!rdvNomme || carnetSansEssais.some((a) => a.id === rdvNomme)) return carnetSansEssais;
+    const nomme = allAppts.find((a) => a.id === rdvNomme && a.branchId === branch.id);
+    return nomme ? [...carnetSansEssais, nomme] : carnetSansEssais;
+  }, [carnetSansEssais, rdvNomme, allAppts, branch.id]);
   const svcById = useServicesById();
   const [apptToSettle, setApptToSettle] = useState('');
   /* LE RESTE D'UNE FACTURE SANS RENDEZ-VOUS (Portes, V4, 10 décembre 2026) :
@@ -565,7 +577,10 @@ export default function Caisse() {
      Posées une fois la vente ouverte (`pose`) ; la capture se marque
      « inscrite », la déclaration « reçue », APRÈS l'écriture seulement.
      `partId` : la part en espèces posée, que la pièce écrite doit porter. */
-  const [voyage, setVoyage] = useState<{ rdvId: string; capture?: CaptureDeLaVente; especes?: EspecesDeLaVente; partId?: string; pose: boolean } | null>(null);
+  /* Contre-relecture du 15 décembre 2026 : `refusDesEspeces` (constat 4, la
+     déclaration dépasse le reste, rien n'est posé) ; `connus` et `methodeLue`
+     (constat 11, reconnaître le versement de la capture après l'écriture). */
+  const [voyage, setVoyage] = useState<{ rdvId: string; capture?: CaptureDeLaVente; especes?: EspecesDeLaVente; partId?: string; refusDesEspeces?: string; connus?: string[]; methodeLue?: string; pose: boolean } | null>(null);
   /* LA PIÈCE REPRISE A CHANGÉ PENDANT LA VENTE (V3) : rien n'est écrit, on le dit. */
   const [avisDeLaReprise, setAvisDeLaReprise] = useState<string | null>(null);
   /* LA PIÈCE NÉE PENDANT LA VENTE (relecture du 3 décembre 2026) : les
@@ -1403,6 +1418,8 @@ export default function Caisse() {
     /* Après « Encaissé », on revient à la journée : la ligne passe à
        « Réglé », les trois chiffres bougent (1er décembre 2026). */
     setVue('jour');
+    /* Le rendez-vous d'essai nommé par l'adresse quitte le carnet de la vente avec elle (constat 7). */
+    setRdvNomme('');
   };
   /** QUITTER UNE VENTE SANS L'ENCAISSER : le ticket repart vide, comme après
       un encaissement, pour que la vente suivante ne porte rien de celle-ci
@@ -1613,7 +1630,11 @@ export default function Caisse() {
         const e = lesEspeces.lignes.find((x) => x.id === id);
         if (!e) return undefined;
         const appareil = lesTpe.lignes.find((t) => t.membre_id === e.membre_id)?.appareil_nom;
-        return { id: e.id, rdvId: e.rdv_id, statut: e.statut, montantXof: Number(e.montant_xof) || 0, note: noteDesEspecesRemises(e, { appareil, argent: (n) => fmtMoney(n, currency) }) };
+        return {
+          id: e.id, rdvId: e.rdv_id, statut: e.statut, montantXof: Number(e.montant_xof) || 0, note: noteDesEspecesRemises(e, { appareil, argent: (n) => fmtMoney(n, currency) }),
+          /* Une pièce porte déjà sa part (constat 3) : jamais une seconde. */
+          dejaPosee: invoices.some((i) => (i.payments ?? []).some((x) => x.id === partDesEspeces(e.id))),
+        };
       },
     });
     if (d.geste === 'refus') {
@@ -1640,6 +1661,7 @@ export default function Caisse() {
     else if (d.geste === 'verser-avoir') ouvreLAvoir(d.clientId, d.cagnotteId, d.foyerId);
     /* CE QUI VOYAGE AVEC LE RENDEZ-VOUS (V6) : posé une fois la vente ouverte
        (ou passé à la fenêtre, pour ce que la vente ne sait pas faire). */
+    if (d.geste === 'vente-du-rdv') setRdvNomme(d.rdvId);
     if (d.geste === 'vente-du-rdv' && (d.capture || d.especes)) {
       setVoyage({ rdvId: d.rdvId, ...(d.capture ? { capture: d.capture } : {}), ...(d.especes ? { especes: d.especes } : {}), pose: false });
     }
@@ -2029,9 +2051,14 @@ export default function Caisse() {
      (`gesteDuTpe('especes-traitees')`) ; les espèces, seulement si la pièce
      écrite porte bien leur part (retirée de la vente, la déclaration reste à
      remettre). Quitter la vente n'écrit rien et ne marque rien. */
-  const poseLesEspecesDuTpe = (e: EspecesDeLaVente): string | undefined => {
-    const montant = Math.min(Math.max(0, Math.round(e.montantXof)), Math.max(0, Math.round(resteApresParts)));
-    if (montant <= 0) return undefined;
+  /* LA DÉCLARATION SE POSE ENTIÈRE, OU PAS DU TOUT (contre-relecture du
+     15 décembre 2026, constat 4) : au-delà du reste, rien n'est posé et l'écart
+     se dit. L'IDENTIFIANT DE LA PART VIENT DE LA DÉCLARATION (constat 3) :
+     `esp-<ligne>`, une seule part par déclaration, même rejouée. */
+  const poseLesEspecesDuTpe = (e: EspecesDeLaVente): { partId: string } | { refus: string } => {
+    const juge = lesEspecesSePosent(e.montantXof, resteApresParts, (n) => fmtMoney(n, currency));
+    if ('refus' in juge) return { refus: juge.refus };
+    const montant = juge.pose;
     const methode = moyenDeLOption('especes', { methods }).methode;
     const enFrancs = caissesPourLaDate(branchCashboxes, dateVente)
       .filter((c) => !estLaCaisseFedaPay(c.name) && cashboxCurrency(c) === currency);
@@ -2039,21 +2066,29 @@ export default function Caisse() {
       methode, dateDuRdv: carnet.find((a) => a.id === apptToSettle)?.date, aujourdhui: dateVente, boxes: enFrancs, toutes: branchCashboxes, branchId: branch.id, staffId: maFiche?.id, enDevise: false,
     });
     if (p.aCreer) cashboxesStore.set((prev) => poseLaCaisse(prev, p.aCreer!));
-    const id = `ip-${uid()}`;
-    setParts((prev) => [...prev, { id, methode, montantXof: montant, ...(p.caisse ? { caisse: p.caisse } : {}), note: e.note }]);
-    return id;
+    const id = partDesEspeces(e.id);
+    setParts((prev) => (prev.some((x) => x.id === id) ? prev : [...prev, { id, methode, montantXof: montant, ...(p.caisse ? { caisse: p.caisse } : {}), note: e.note }]));
+    return { partId: id };
   };
   useEffect(() => {
     const v = voyage;
     if (!v || v.pose || vue !== 'vente' || !apptToSettle || apptToSettle !== v.rdvId) return;
     if (v.capture) lisLaCapture({ montantXof: v.capture.montantXof, moyen: v.capture.moyen as MoyenLu, jour: v.capture.jour, reference: v.capture.reference });
-    const partId = v.especes ? poseLesEspecesDuTpe(v.especes) : undefined;
-    setVoyage({ ...v, pose: true, ...(partId ? { partId } : {}) });
+    /* La capture (constat 11) : le moyen lu, et les versements que sa pièce porte déjà, pour reconnaître le sien après l'écriture. */
+    const relu = carnet.find((a) => a.id === v.rdvId);
+    const pieceAvant = relu ? pieceDuRendezVous(relu, invoices) : undefined;
+    const capture = v.capture
+      ? { connus: (pieceAvant?.payments ?? []).map((x) => x.id), methodeLue: v.capture.moyen === 'mtn' ? moyenDeLOption('momopay', { methods, compte: 'maison' }).methode : methodeDuMoyenLu(v.capture.moyen as MoyenLu, methods) }
+      : {};
+    const especes = v.especes ? poseLesEspecesDuTpe(v.especes) : undefined;
+    setVoyage({ ...v, pose: true, ...capture, ...(especes && 'partId' in especes ? { partId: especes.partId } : {}), ...(especes && 'refus' in especes ? { refusDesEspeces: especes.refus } : {}) });
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [voyage, vue, apptToSettle]);
   /** LE GESTE APRÈS L'ÉCRITURE : la capture inscrite, les espèces reçues. */
-  const marqueCeQuiAVoyage = (v: NonNullable<typeof voyage>, rdvId: string) => {
-    if (v.capture) marqueInscrite(v.capture.id, rdvId);
+  const marqueCeQuiAVoyage = (v: NonNullable<typeof voyage>, rdvId: string, pieceId: string) => {
+    /* La capture n'est « inscrite » que si sa pièce porte un versement neuf, de son moyen (constat 11). */
+    const piece = lesPiecesDuMagasin.get().find((i) => i.id === pieceId);
+    if (v.capture && piece && laCaptureEstEcrite({ versements: piece.payments ?? [], connus: new Set(v.connus ?? []), methode: v.methodeLue })) marqueInscrite(v.capture.id, rdvId);
     if (!v.especes) return;
     const especes = v.especes;
     const ecrite = !!v.partId && lesPiecesDuMagasin.get().some((i) => (i.payments ?? []).some((x) => x.id === v.partId));
@@ -2066,7 +2101,7 @@ export default function Caisse() {
     const v = voyage;
     if (!v?.pose || !reussite || reussite.rituelId !== v.rdvId) return;
     setVoyage(null);
-    marqueCeQuiAVoyage(v, v.rdvId);
+    marqueCeQuiAVoyage(v, v.rdvId, reussite.invoiceId);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [reussite, voyage]);
   const dateDite = dateVente === todayIso()
@@ -4367,8 +4402,8 @@ export default function Caisse() {
               {voyage?.pose && voyage.especes && (
                 <p className="trv-stk-sous" data-caisse="especes-remises" style={{ margin: 0 }}>
                   {voyage.partId
-                    ? `${voyage.especes.note} : ${fmtMoney(voyage.especes.montantXof, currency)}, posées en espèces. Vérifiez les billets, puis encaissez : la déclaration passera « reçue ».`
-                    : `${voyage.especes.note} : ${fmtMoney(voyage.especes.montantXof, currency)}. Rien ne reste à encaisser sur ce rituel : rien n’est posé.`}
+                    ? `${voyage.especes.note} : ${fmtMoney(parts.find((x) => x.id === voyage.partId)?.montantXof ?? voyage.especes.montantXof, currency)}, posées en espèces. Vérifiez les billets, puis encaissez : la déclaration passera « reçue ».`
+                    : `${voyage.especes.note} : ${voyage.refusDesEspeces ?? 'rien n’est posé.'}`}
                 </p>
               )}
               {/* LE TICKET VERROUILLÉ (V2) : sa pièce est émise pour le serveur ;

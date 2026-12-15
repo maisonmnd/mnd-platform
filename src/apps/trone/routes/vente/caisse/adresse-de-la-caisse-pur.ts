@@ -104,8 +104,11 @@ type CaptureLueLue = {
   id: string; statut?: string;
   lecture?: { estUnPaiement?: boolean; montantXof?: number; moyen?: string; jour?: string; reference?: string };
 };
-/** Une déclaration d'espèces d'un TPE de poche (V6, `tpe_especes`). */
-type EspecesLues = { id: string; rdvId?: string; statut?: string; montantXof: number; note: string };
+/** Une déclaration d'espèces d'un TPE de poche (V6, `tpe_especes`).
+    `dejaPosee` : une pièce porte déjà sa part (`partDesEspeces`), une vente
+    l'a écrite et la déclaration est restée « à remettre » (contre-relecture
+    du 15 décembre 2026, constat 3). */
+type EspecesLues = { id: string; rdvId?: string; statut?: string; montantXof: number; note: string; dejaPosee?: boolean };
 
 export type LecteursDeLAdresse = {
   brancheId: string;
@@ -164,6 +167,7 @@ function ceQuiVoyage(
     if (e.rdvId && e.rdvId !== rdvId) return { geste: 'refus', dit: 'Ces espèces sont déclarées pour un autre rendez-vous : encaissez-les depuis le TPE de poche.' };
     if (e.statut === 'recue') return { geste: 'refus', dit: 'Ces espèces sont déjà reçues et inscrites : rien ne s’encaisse deux fois.' };
     if (e.statut !== 'a-remettre') return { geste: 'refus', dit: 'Ces espèces ont été notées non remises : rien à poser.' };
+    if (e.dejaPosee) return { geste: 'refus', dit: 'Ces espèces sont déjà inscrites sur la pièce de ce rituel : rien ne s’encaisse deux fois. Marquez la déclaration « reçue » depuis le TPE de poche.' };
     out.especes = { id: e.id, montantXof: Math.max(0, Math.round(Number(e.montantXof) || 0)), note: e.note };
   }
   return out;

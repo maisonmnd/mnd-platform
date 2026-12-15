@@ -6,7 +6,10 @@ import { useCategories, useProducts, useServices } from '../../../../shared/cata
 import { useClients } from '../../../../shared/clients';
 import { useBandSets, useModelBands } from '../../../../shared/pricing';
 import { rdvsDuFoyerLeJour } from '../../../../shared/facture-du-foyer-pur';
-import { useEstDirection } from '../_vie';
+import { invoicesStore } from '../../../../shared/finance';
+import { useStore } from '../../../../shared/store';
+import { useDroitsDeLaCaisse } from '../vente/caisse/usePeutEncaisser';
+import { annulerLEncaissement, porteUnArgentEnLigne } from '../vente/caisse/les-entrees-de-la-vente-pur';
 import { useEnvoiDeLaPiece } from '../vente/envoi-de-la-piece';
 import { apptDueXof, tarifsDuRituel, todayISO, useServicesById } from './_shared';
 import { cancelAppointmentPayment, deshonoreLeRituel, honoreSansEncaisser, piecesDuFoyer, prenomsDuFoyer } from './actions';
@@ -19,9 +22,16 @@ import { cancelAppointmentPayment, deshonoreLeRituel, honoreSansEncaisser, piece
    · « Honorer sans prévenir » : honoré, sa facture émise, AUCUN message
      (`honoreSansEncaisser`) ; un rituel à venir ne s'honore pas ;
    · « Dés-honorer » : un rituel honoré qui n'a rien reçu ;
-   · « Annuler l'encaissement » : la direction seule (`useEstDirection`, un
-     seul juge), sur un rendez-vous qui a reçu de l'argent ;
+   · « Annuler l'encaissement » : LE SOUVERAIN SEUL, comme la base (0156 lui
+     réserve l'effacement d'une pièce payée), sur un rendez-vous qui a reçu de
+     l'argent ; refusé, avec sa phrase, quand une de ses pièces porte un
+     argent reçu en ligne (il se retire par 0282, dans les Encaissements) ;
    · la facture du foyer, comme au Carnet.
+   CONTRE-RELECTURE DU 15 DÉCEMBRE 2026 : les droits se lisent ICI, quel que
+   soit l'écran qui ouvre la fiche (voir les prix ; la Caisse pour un geste
+   qui écrit une pièce) ; « Honorer sans prévenir » ne s'offre qu'aux jours
+   passés (le jour même, c'est « Terminer la séance ») ; chaque geste FERME
+   la fiche, dont le statut affiché serait sinon périmé.
    « Terminer la séance · le reste part sur son WhatsApp » N'Y EST PAS : M08
    attend la réponse de la directrice et du chemin du règlement (critique
    5.3) ; la fenêtre le garde jusqu'à V7. « Corriger un versement » et
@@ -41,7 +51,8 @@ export default function GestesDuRendezVous({ appt: entrant, onClose }: { appt: A
   const [categories] = useCategories();
   const [services] = useServices();
   const [produits] = useProducts();
-  const estDirection = useEstDirection();
+  const droits = useDroitsDeLaCaisse();
+  const [pieces] = useStore(invoicesStore);
   const envoiDeLaPiece = useEnvoiDeLaPiece();
   const aujourdhui = todayISO();
   const argent = (n: number) => fmtMoney(n, currency);
@@ -49,25 +60,35 @@ export default function GestesDuRendezVous({ appt: entrant, onClose }: { appt: A
     client: clients.find((c) => c.id === x.clientId), bands, sets, cats: categories, byId, tousServices: services, produits,
   });
 
-  if (appt.status === 'annulé') return null;
+  if (appt.status === 'annulé' || !droits.voitLesPrix) return null;
   const paye = apptPaidXof(appt);
-  const passe = appt.date <= aujourdhui;
-  const honorable = passe && appt.status !== 'honoré';
+  /* Un jour PASSÉ (constat 6) : le jour même, c'est « Terminer la séance ». Émettre la pièce : la Caisse. */
+  const honorable = appt.date < aujourdhui && appt.status !== 'honoré' && droits.peutEncaisser;
   const deshonorable = appt.status === 'honoré' && paye <= 0;
-  const annulable = estDirection && paye > 0;
+  /* Les pièces que l'annulation effacerait : celles de `cancelAppointmentPayment`. */
+  const sesPieces = new Set([appt.invoiceId, ...(appt.payments ?? []).map((p) => p.invoiceId)].filter(Boolean));
+  const annulation = annulerLEncaissement({
+    role: droits.role, payeXof: paye,
+    enLigne: porteUnArgentEnLigne(pieces.filter((i) => sesPieces.has(i.id)), appt.payments ?? []),
+  });
 
   /* LA FACTURE DU FOYER (27 octobre 2026), comme au Carnet : les rendez-vous
      du même compte ou du même numéro, ce jour-là, en une facture et un message. */
-  const duJour = passe ? rdvsDuFoyerLeJour(appt, rdvs, clients) : [];
+  const duJour = appt.date <= aujourdhui ? rdvsDuFoyerLeJour(appt, rdvs, clients) : [];
   const dusDuFoyer = duJour.filter((x) => x.status === 'honoré' && apptDueXof(x, byId) > 0);
-  const foyerATerminer = duJour.length >= 2 && duJour.some((x) => x.status !== 'honoré');
-  const foyerAEnvoyer = duJour.length >= 2 && !foyerATerminer && dusDuFoyer.length >= 2;
+  /* Terminer les séances émet leurs pièces : la Caisse ; envoyer la facture : voir les prix suffit. */
+  const foyerATerminer = droits.peutEncaisser && duJour.length >= 2 && duJour.some((x) => x.status !== 'honoré');
+  const foyerAEnvoyer = duJour.length >= 2 && !duJour.some((x) => x.status !== 'honoré') && dusDuFoyer.length >= 2;
 
-  if (!honorable && !deshonorable && !annulable && !foyerATerminer && !foyerAEnvoyer) return null;
+  if (!honorable && !deshonorable && annulation.geste === 'cache' && !foyerATerminer && !foyerAEnvoyer) return null;
 
   const honore = () => {
     /* La même règle que « Honorer sans prévenir » de la fenêtre : honoré, la facture émise, rien envoyé. */
     honoreSansEncaisser(appt, byId, tarifsDe(appt));
+    onClose();
+  };
+  const deshonore = async () => {
+    if (await deshonoreLeRituel(appt, byId)) onClose();
   };
   const annule = async () => {
     if (!await demande({
@@ -79,6 +100,7 @@ export default function GestesDuRendezVous({ appt: entrant, onClose }: { appt: A
       refuser: 'Garder l’encaissement',
       dur: true,
     })) return;
+    if (annulerLEncaissement({ role: droits.role, payeXof: apptPaidXof(appt), enLigne: porteUnArgentEnLigne(invoicesStore.get().filter((i) => sesPieces.has(i.id)), appt.payments ?? []) }).geste !== 'offert') return;
     const r = cancelAppointmentPayment(appt);
     const pieces = r.invoicesRemoved > 1 ? `${r.invoicesRemoved} factures supprimées` : 'facture supprimée';
     toast(`Encaissement annulé · ${argent(paye)}${r.invoicesRemoved > 0 ? ` · ${pieces}` : ''}`);
@@ -86,6 +108,7 @@ export default function GestesDuRendezVous({ appt: entrant, onClose }: { appt: A
   };
   const foyer = (terminer: boolean) => {
     void envoiDeLaPiece.foyer(piecesDuFoyer(duJour, byId, tarifsDe, { terminer }), appt.date, { renvoi: !terminer });
+    onClose();
   };
   const qui = duJour.length >= 2 ? prenomsDuFoyer(duJour, clients) : '';
 
@@ -96,7 +119,7 @@ export default function GestesDuRendezVous({ appt: entrant, onClose }: { appt: A
         <Button variant="ghost" size="sm" data-fiche-rdv="honorer-sans-prevenir" onClick={honore}>Honorer sans prévenir</Button>
       )}
       {deshonorable && (
-        <button type="button" className="tre-link-btn tre-link-btn--danger" data-fiche-rdv="deshonorer" onClick={() => { void deshonoreLeRituel(appt, byId); }}>
+        <button type="button" className="tre-link-btn tre-link-btn--danger" data-fiche-rdv="deshonorer" onClick={() => { void deshonore(); }}>
           Dés-honorer
         </button>
       )}
@@ -108,10 +131,14 @@ export default function GestesDuRendezVous({ appt: entrant, onClose }: { appt: A
           Envoyer la facture du foyer · {qui} · {argent(dusDuFoyer.reduce((n, x) => n + apptDueXof(x, byId), 0))}
         </Button>
       )}
-      {annulable && (
+      {annulation.geste === 'offert' && (
         <button type="button" className="tre-link-btn tre-link-btn--danger" data-fiche-rdv="annuler-l-encaissement" onClick={() => { void annule(); }}>
           Annuler l’encaissement ({argent(paye)})
         </button>
+      )}
+      {/* Un argent reçu en ligne (constat 8) : il se retire par sa voie nommée, dans les Encaissements. */}
+      {annulation.geste === 'en-ligne' && (
+        <span className="trc-rdv3__petit" data-fiche-rdv="argent-en-ligne" style={{ flexBasis: '100%' }}>{annulation.dit}</span>
       )}
     </div>
   );

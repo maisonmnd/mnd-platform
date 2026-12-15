@@ -21,6 +21,7 @@ import { gestesRapides, peutEncaisser, peutVoir, voitLesPrix } from '../index';
 import { staffAccessStore, useStaff as useLEquipe } from '../equipe/data';
 import { useEstDirection } from '../_vie';
 import { RdvModal } from '../clients/_shared';
+import { EnDirect } from '../clients/EnDirect';
 import { adresseDeLaVente } from '../vente/caisse/adresse-de-la-caisse-pur';
 import { useLaMaisonATraiter } from './useLaMaisonATraiter';
 import './aujourdhui.css';
@@ -164,6 +165,8 @@ export default function Aujourdhui() {
      « Encaisser » mène à `/caisse?rdv=`, et « Retour à Aujourd'hui » y ramène ;
      la fenêtre « Encaisser le rituel » ne s'ouvre plus d'ici. */
   const [rdvOuvert, setRdvOuvert] = useState<Appointment | null>(null);
+  /* « En direct » depuis la fiche (contre-relecture V6, constat 10) : ouvert ICI, hors de la fiche, il survit à son enregistrement. */
+  const [directAppt, setDirectAppt] = useState<Appointment | null>(null);
   const prix = voitLesPrix(role, mesDomaines);
   const encaisse = peutEncaisser(role, mesDomaines)
     ? (a: Appointment) => navigate(adresseDeLaVente({ rdv: a.id }), { state: { retour: '/' } })
@@ -356,8 +359,10 @@ export default function Aujourdhui() {
           onClose={() => setRdvOuvert(null)}
           sansPrix={!prix}
           onEncaisser={encaisse ? (a) => { setRdvOuvert(null); encaisse(a); } : undefined}
+          onEnDirect={prix ? (a) => { setRdvOuvert(null); setDirectAppt(a); } : undefined}
         />
       )}
+      {directAppt && prix && <EnDirect appt={directAppt} onClose={() => setDirectAppt(null)} />}
     </div>
   );
 }

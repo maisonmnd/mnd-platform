@@ -7,9 +7,10 @@ import { Button, Field, Input, Modal, Segs, Select, toast, alerte, demande } fro
 import { uid } from '../../../../shared/store';
 import { useBranch } from '../../../../shared/branches';
 import { fmtMoney } from '../../../../shared/currency';
-import { useAppointments, appointmentsStore } from '../../../../shared/agenda';
+import { useAppointments, appointmentsStore, type Appointment } from '../../../../shared/agenda';
 import { emettreLaPieceDuRituelRegle } from '../clients/actions';
 import { RdvModal } from '../clients/_shared';
+import { EnDirect } from '../clients/EnDirect';
 import { adresseDeLaVente } from '../vente/caisse/adresse-de-la-caisse-pur';
 import { ouMeneLaLigne } from '../vente/caisse/les-entrees-de-la-vente-pur';
 import { usePeutEncaisser } from '../vente/caisse/usePeutEncaisser';
@@ -504,6 +505,8 @@ export default function Encaissements() {
      pièces ») ; un rituel sans argent ni pièce ouvre sa fiche, d'où
      « Encaisser » mène à la vente. Jamais `/factures?id=` sans pièce. */
   const peutEncaisserIci = usePeutEncaisser();
+  /* « En direct » depuis la fiche (contre-relecture V6, constat 10) : ouvert ici, hors de la fiche. */
+  const [directAppt, setDirectAppt] = useState<Appointment | null>(null);
   const openSource = (r: Receipt) => {
     const pieces = invoicesStore.get();
     const ou = ouMeneLaLigne(r, {
@@ -521,7 +524,9 @@ export default function Encaissements() {
       return;
     }
     if (ou.vers === 'rdv') { setRdvAOuvrir(ou.rdvId); return; }
-    if (ou.vers === 'carnet') navigate('/carnet');
+    if (ou.vers === 'carnet') { navigate('/carnet'); return; }
+    /* Ni pièce sur ce poste ni rendez-vous (constat 12) : on le dit. */
+    toast('Cette ligne ne nomme ni une pièce ni un rendez-vous de ce poste : rien à ouvrir. Elle se lit dans son registre (Comptes, Abonnements, Académie).');
   };
 
   /* Le reçu — la preuve papier que la Maison a reçu cette somme. Son numéro est
@@ -1081,8 +1086,10 @@ export default function Encaissements() {
           appt={rdvOuvert}
           onClose={() => setRdvAOuvrir(null)}
           onEncaisser={peutEncaisserIci ? (a) => { setRdvAOuvrir(null); navigate(adresseDeLaVente({ rdv: a.id }), { state: { retour: '/encaissements' } }); } : undefined}
+          onEnDirect={(a) => { setRdvAOuvrir(null); setDirectAppt(a); }}
         />
       )}
+      {directAppt && <EnDirect appt={directAppt} onClose={() => setDirectAppt(null)} />}
 
       {aEffacer && (() => {
         const enLigne = versementDuServeur(aEffacer);

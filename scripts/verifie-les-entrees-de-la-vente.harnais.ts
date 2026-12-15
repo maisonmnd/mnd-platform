@@ -6,6 +6,8 @@ import {
 } from '../src/apps/trone/routes/vente/caisse/adresse-de-la-caisse-pur';
 import {
   ouMeneLaCollecte, ouMeneLaLigne, retourALaFiche, retourDuCalendrier, vueDemandee,
+  /* La contre-relecture du 15 décembre 2026. */
+  DIT_DE_L_ARGENT_EN_LIGNE, annulerLEncaissement, ceQueLaDeclarationOffre, laCaptureEstEcrite, lesEspecesSePosent, partDesEspeces, peutEffacerUnEncaissement, porteUnArgentEnLigne,
 } from '../src/apps/trone/routes/vente/caisse/les-entrees-de-la-vente-pur';
 import { noteDesEspecesRemises } from '../src/shared/tpe-de-poche-pur';
 import { VERS } from '../src/shared/prochaine-action-pur';
@@ -177,6 +179,44 @@ dit('la note des especes est mot pour mot celle de la fenetre (TPE, appareil, Wh
   CAS.flatMap((c) => [vieilleNote(c, 'Téléphone A'), vieilleNote(c)]),
   CAS.flatMap((c) => [noteDesEspecesRemises(c, { appareil: 'Téléphone A', argent }), noteDesEspecesRemises(c, { argent })]));
 vrai('la note dit toujours qui a remis l argent', CAS.every((c) => noteDesEspecesRemises(c, { argent }).includes('Une employée')));
+
+/* ══ VIII. LA CONTRE-RELECTURE DU 15 DÉCEMBRE 2026 ══ */
+/* Constat 1 : effacer un encaissement, le souverain seul (0156). */
+dit('C1 effacer un encaissement : le souverain seul, jamais le gerant (0156 lui refuse la piece payee)', [true, false, false, false],
+  ['souverain', 'gerant', 'maitre', undefined].map((r) => peutEffacerUnEncaissement(r)));
+dit('C1 « Annuler l encaissement » : cache au gerant, a l equipe, sur un rendez-vous qui n a rien recu ; offert au souverain',
+  ['cache', 'cache', 'cache', 'offert'],
+  [annulerLEncaissement({ role: 'gerant', payeXof: 25000, enLigne: false }).geste, annulerLEncaissement({ role: 'maitre', payeXof: 25000, enLigne: false }).geste,
+    annulerLEncaissement({ role: 'souverain', payeXof: 0, enLigne: false }).geste, annulerLEncaissement({ role: 'souverain', payeXof: 25000, enLigne: false }).geste]);
+/* Constat 8 : un argent reçu en ligne ne s'annule pas d'ici. */
+dit('C8 un argent recu en ligne (trace en ligne, mtn-, kkia-, reg-, sur la piece ou au carnet) se reconnait ; le comptoir non',
+  [true, true, true, true, true, false],
+  [porteUnArgentEnLigne([{ reglementsEnLigne: [{ id: 'x' }], payments: [] }]), porteUnArgentEnLigne([{ payments: [{ id: 'mtn-1' }] }]),
+    porteUnArgentEnLigne([{ payments: [{ id: 'kkia-1' }] }]), porteUnArgentEnLigne([{ payments: [{ id: 'reg-1' }] }]),
+    porteUnArgentEnLigne([], [{ id: 'mtn-2' }]), porteUnArgentEnLigne([{ payments: [{ id: 'ip-1' }] }], [{ id: 'ip-2' }])]);
+dit('C8 le souverain, devant un argent recu en ligne : refuse, renvoye aux Encaissements', { geste: 'en-ligne', dit: DIT_DE_L_ARGENT_EN_LIGNE },
+  annulerLEncaissement({ role: 'souverain', payeXof: 25000, enLigne: true }));
+vrai('C8 la phrase nomme la voie : Encaissements, « Supprimer », un motif', /Encaissements, « Supprimer », avec un motif/.test(DIT_DE_L_ARGENT_EN_LIGNE));
+/* Constat 3 : une part par déclaration, jamais deux. */
+dit('C3 la part des especes porte l identifiant de sa declaration', 'esp-esp-r1-x', partDesEspeces('esp-r1-x'));
+dit('C3 une declaration dont une piece porte deja la part : refusee, renvoyee au TPE de poche', 'refus',
+  (g({ rdv: 'r-1', especes: 'e-posee' }, { ...L, especes: (id) => (id === 'e-posee' ? { ...ESPECES['e-ok'], id, dejaPosee: true } : undefined) }) as unknown[])[0]);
+dit('C3 le TPE de poche : « Marquer recue » quand la part est deja ecrite ou que le rituel ne doit plus rien ; sinon « Encaisser »',
+  ['marquer-recue', 'marquer-recue', 'encaisser', 'encaisser'],
+  [ceQueLaDeclarationOffre({ partPosee: true, resteXof: 25000 }), ceQueLaDeclarationOffre({ partPosee: false, resteXof: 0 }),
+    ceQueLaDeclarationOffre({ partPosee: false, resteXof: 25000 }), ceQueLaDeclarationOffre({ partPosee: false, resteXof: null })]);
+/* Constat 4 : la déclaration se pose entière, ou pas du tout. */
+dit('C4 au-dela du reste, rien n est pose, l ecart se dit', { refus: `${argent(30000)} déclarés, ${argent(25000)} dus : réglez l’écart avec la directrice. Rien n’est posé.` }, lesEspecesSePosent(30000, 25000, argent));
+dit('C4 dans le reste, la declaration entiere', [{ pose: 25000 }, { pose: 20000 }], [lesEspecesSePosent(25000, 25000, argent), lesEspecesSePosent(20000, 25000, argent)]);
+dit('C4 rien de declare, ou rien de du : rien n est pose', ['refus', 'refus'], [Object.keys(lesEspecesSePosent(0, 25000, argent))[0], Object.keys(lesEspecesSePosent(25000, 0, argent))[0]]);
+/* Constat 11 : la capture n'est inscrite que si son versement est écrit. */
+const CONNUS = new Set(['ip-avant']);
+dit('C11 la capture est ecrite : un versement neuf, de l argent, au moyen lu', [true, false, false, false, true],
+  [laCaptureEstEcrite({ versements: [{ id: 'ip-avant', method: 'Virement bancaire', amountXof: 25000 }, { id: 'ip-neuf', method: 'Virement bancaire', amountXof: 25000 }], connus: CONNUS, methode: 'Virement bancaire' }),
+    laCaptureEstEcrite({ versements: [{ id: 'ip-avant', method: 'Virement bancaire', amountXof: 25000 }], connus: CONNUS, methode: 'Virement bancaire' }),
+    laCaptureEstEcrite({ versements: [{ id: 'ip-neuf', method: 'Avoir', amountXof: 25000 }], connus: CONNUS }),
+    laCaptureEstEcrite({ versements: [{ id: 'ip-neuf', method: 'Espèces', amountXof: 25000 }], connus: CONNUS, methode: 'Virement bancaire' }),
+    laCaptureEstEcrite({ versements: [{ id: 'ip-neuf', method: 'Espèces', amountXof: 25000 }], connus: CONNUS })]);
 
 console.log(`\n${echecs ? `${echecs} épreuve(s) en échec.` : 'Toutes les épreuves des entrées passent.'}`);
 process.exit(echecs ? 1 : 0);

@@ -12,6 +12,10 @@ import { gesteDuTpe, useLesAutres, useLesEspeces, useLesTpe } from '../../../../
 import { useInvoices } from '../../../../shared/finance';
 import { refsDejaPrises } from '../../../../shared/tpe-kkiapay-pur';
 import { adresseDeLaVente } from './caisse/adresse-de-la-caisse-pur';
+import { ceQueLaDeclarationOffre, partDesEspeces } from './caisse/les-entrees-de-la-vente-pur';
+import { pieceDuRendezVous } from './journee-de-caisse-pur';
+import { invoiceResteXof } from '../../../../shared/finance-pur';
+import { apptDueXof, useServicesById } from '../clients/_shared';
 import { useStaff } from '../equipe/data';
 
 /* ══ LE TPE DE POCHE — l'écran de la direction (25 novembre 2026) ════════
@@ -128,6 +132,25 @@ export default function TpeDePoche() {
     if (!rdv) { toast('Ce rendez-vous n’est pas encore dans le Trône de ce poste. Rouvrez la page dans un instant.'); return; }
     navigate(adresseDeLaVente({ rdv: rdv.id, especes: l.id }), { state: { retour: '/tpe-de-poche' } });
   };
+  /* « MARQUER REÇUE » (contre-relecture du 15 décembre 2026, constat 3) : une
+     vente a déjà écrit la part de cette déclaration (`esp-<ligne>` sur une
+     pièce) sans que la déclaration passe « reçue » (le réseau, un refus du
+     serveur), ou le rituel ne doit plus rien : on la marque, sans rien écrire
+     d'autre. « Encaisser » ne s'offre plus : la vente le refuserait. */
+  const byId = useServicesById();
+  const offreDe = (l: LigneDesEspeces) => {
+    const rdv = (rdvs as Appointment[]).find((a) => a.id === l.rdv_id);
+    const piece = rdv ? pieceDuRendezVous(rdv, pieces) : undefined;
+    return ceQueLaDeclarationOffre({
+      partPosee: pieces.some((i) => (i.payments ?? []).some((x) => x.id === partDesEspeces(l.id))),
+      resteXof: rdv ? (piece ? invoiceResteXof(piece) : apptDueXof(rdv, byId)) : null,
+    });
+  };
+  const marqueRecue = (l: LigneDesEspeces) => fais(`r-${l.id}`, async () => {
+    const r = await gesteDuTpe('especes-traitees', { id: l.id, statut: 'recue' });
+    if (!r.ok && r.raison !== 'deja-traitee') { toast(raisonDite(r.raison)); return; }
+    toast(`Les espèces de ${l.prenom ?? 'la cliente'} sont marquées reçues.`);
+  });
   const refuse = (l: LigneDesEspeces) => fais(`f-${l.id}`, async () => {
     const r = await gesteDuTpe('especes-traitees', { id: l.id, statut: 'refusee' });
     setRefus(null);
@@ -264,7 +287,9 @@ export default function TpeDePoche() {
                 <span style={{ display: 'grid', justifyItems: 'end', gap: 6 }}>
                   <b style={{ fontFamily: 'var(--font-serif)', fontWeight: 400, fontSize: 19 }}>{fmtMoney(Number(e.montant_xof) || 0, currency)}</b>
                   <span style={{ display: 'flex', gap: 6, flexWrap: 'wrap', justifyContent: 'flex-end' }}>
-                    <Button variant="copper" size="sm" disabled={enCours !== null} onClick={() => recois(e)}>Encaisser {fmtMoney(Number(e.montant_xof) || 0, currency)}</Button>
+                    {offreDe(e) === 'marquer-recue'
+                      ? <Button variant="copper" size="sm" disabled={enCours !== null} onClick={() => { void marqueRecue(e); }} title="Sa part est déjà sur la pièce, ou le rituel ne doit plus rien">Marquer reçue</Button>
+                      : <Button variant="copper" size="sm" disabled={enCours !== null} onClick={() => recois(e)}>Encaisser {fmtMoney(Number(e.montant_xof) || 0, currency)}</Button>}
                     {refus === e.id
                       ? <Button variant="ghost" size="sm" disabled={enCours !== null} onClick={() => { void refuse(e); }}>Confirmer : pas reçu</Button>
                       : <Button variant="ghost" size="sm" disabled={enCours !== null} onClick={() => setRefus(e.id)}>Pas reçu</Button>}

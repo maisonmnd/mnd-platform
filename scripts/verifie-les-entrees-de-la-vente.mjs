@@ -136,8 +136,16 @@ const BRANCHEMENTS = [
       && c.includes('capture: (id) => captures[id],') && c.includes("const lesEspeces = useLesEspeces(especesDemandees ? branch.id : '');")
       && c.includes("if (d.geste === 'vente-du-rdv' && (d.capture || d.especes)) {")
       && c.includes("if (!v || v.pose || vue !== 'vente' || !apptToSettle || apptToSettle !== v.rdvId) return;")
-      && c.includes('setParts((prev) => [...prev, { id, methode, montantXof: montant, ...(p.caisse ? { caisse: p.caisse } : {}), note: e.note }]);')
-      && c.includes('const montant = Math.min(Math.max(0, Math.round(e.montantXof)), Math.max(0, Math.round(resteApresParts)));')
+      /* Contre-relecture du 15 décembre 2026 : la part porte l'identifiant de sa déclaration (constat 3),
+         la déclaration se pose entière ou pas du tout (constat 4). */
+      && c.includes('setParts((prev) => (prev.some((x) => x.id === id) ? prev : [...prev, { id, methode, montantXof: montant, ...(p.caisse ? { caisse: p.caisse } : {}), note: e.note }]));')
+      && c.includes('const id = partDesEspeces(e.id);')
+      && c.includes('const juge = lesEspecesSePosent(e.montantXof, resteApresParts, (n) => fmtMoney(n, currency));\n    if (\'refus\' in juge) return { refus: juge.refus };\n    const montant = juge.pose;')
+      && c.includes("dejaPosee: invoices.some((i) => (i.payments ?? []).some((x) => x.id === partDesEspeces(e.id))),")
+      && c.includes("`${voyage.especes.note} : ${voyage.refusDesEspeces ?? 'rien n’est posé.'}`")
+      /* Le rendez-vous d'essai nommé par l'adresse entre au carnet de la vente (constat 7). */
+      && c.includes("if (d.geste === 'vente-du-rdv') setRdvNomme(d.rdvId);")
+      && c.includes('const nomme = allAppts.find((a) => a.id === rdvNomme && a.branchId === branch.id);\n    return nomme ? [...carnetSansEssais, nomme] : carnetSansEssais;')
       /* Quitter la vente n'écrit ni ne marque rien (lu avec ses commentaires : la fin de `quitteLaVente`). */
       && l(CAISSE).includes('    setVoyage(null);\n  };\n  /** Une ligne de la journée ou des restes dus ouvre SA vente');
   }],
@@ -148,21 +156,26 @@ const BRANCHEMENTS = [
     return c.indexOf('const marqueCeQuiAVoyage') > 0 && c.indexOf('const poseLesEspecesDuTpe') > 0
       && !/marqueInscrite|especes-traitees/.test(pose)
       && apres.includes("const ecrite = !!v.partId && lesPiecesDuMagasin.get().some((i) => (i.payments ?? []).some((x) => x.id === v.partId));\n    if (!ecrite) return;\n    void gesteDuTpe('especes-traitees', { id: especes.id, statut: 'recue' })")
-      && apres.includes('if (!v?.pose || !reussite || reussite.rituelId !== v.rdvId) return;\n    setVoyage(null);\n    marqueCeQuiAVoyage(v, v.rdvId);')
+      && apres.includes('if (!v?.pose || !reussite || reussite.rituelId !== v.rdvId) return;\n    setVoyage(null);\n    marqueCeQuiAVoyage(v, v.rdvId, reussite.invoiceId);')
+      /* La capture, seulement si son versement est sur la pièce (constat 11). */
+      && apres.includes('if (v.capture && piece && laCaptureEstEcrite({ versements: piece.payments ?? [], connus: new Set(v.connus ?? []), methode: v.methodeLue })) marqueInscrite(v.capture.id, rdvId);')
       /* Hors de là, seule la fenêtre de la Caisse (après SON écriture, `onEncaisse`). */
       && compte(c, 'marqueInscrite(') === 2 && compte(c, "gesteDuTpe('especes-traitees'") === 2
       && c.includes('onEncaisse: () => { const v = voyage;');
   }],
-  ['le TPE de poche et la capture ne marquent plus rien eux-memes', (l) => {
+  ['le TPE de poche et la capture ne marquent plus rien eux-memes ; le TPE « Marque recue » ce qu une piece porte deja (constat 3)', (l) => {
     const t = code(l, TPE);
     const k = code(l, CAPTURE);
-    return !t.includes("statut: 'recue'") && t.includes("gesteDuTpe('especes-traitees', { id: l.id, statut: 'refusee' })")
+    return compte(t, "statut: 'recue'") === 1 && t.includes("gesteDuTpe('especes-traitees', { id: l.id, statut: 'refusee' })")
+      && t.includes("{offreDe(e) === 'marquer-recue'\n                      ? <Button variant=\"copper\" size=\"sm\" disabled={enCours !== null} onClick={() => { void marqueRecue(e); }}")
+      && compte(t, 'marqueRecue(') === 1
+      && t.includes('partPosee: pieces.some((i) => (i.payments ?? []).some((x) => x.id === partDesEspeces(l.id))),')
       && !t.includes('especesRemises') && !k.includes('marqueInscrite(capture.id, rdvCible.id)') && !k.includes('PreremplissageEnc');
   }],
   ['« Encaisser » cache sans acces a la Caisse', (l) => {
     const i = code(l, INDEX);
     return i.includes("export const peutEncaisser = (role: string | undefined, acces: Record<string, boolean> = {}): boolean =>\n  voitLesPrix(role, acces) && peutVoir(role, '/caisse', acces);")
-      && code(l, PEUT).includes("return peutEncaisser(moi?.role, acces[moi?.user_id ?? ''] ?? {});")
+      && code(l, PEUT).includes('peutEncaisser: peutEncaisser(moi?.role, siens),') && code(l, PEUT).includes('return useDroitsDeLaCaisse().peutEncaisser;')
       && code(l, AUJ).includes('const encaisse = peutEncaisser(role, mesDomaines)')
       && code(l, CAL).includes("const aEncaisser = (a: Appointment) => peutEncaisserIci && (a.status === 'honoré' ? doitEncore(a) : apptPayState(a, byId) !== 'payé');")
       && code(l, CAL).includes('onEncaisser={peutEncaisserIci ? (a) => { setEditAppt(null); encaisse(a); } : undefined}')
@@ -179,33 +192,51 @@ const BRANCHEMENTS = [
     return e.includes('const ou = ouMeneLaLigne(r, {') && !e.includes('navigate(`/factures?id=${r.invoiceId}`)')
       && e.includes("if (ou.vers === 'facture') { navigate(`/factures?id=${encodeURIComponent(ou.pieceId)}`); return; }")
       && e.includes('if (e?.ok && e.pieceId) { navigate(`/factures?id=${encodeURIComponent(e.pieceId)}`); return; }')
-      && e.includes('<RdvModal') && code(l, FENETRE).includes('return { ok: true, deja: r.deja, pieceId: inv.id };');
+      && e.includes('<RdvModal') && code(l, FENETRE).includes('return { ok: true, deja: r.deja, pieceId: inv.id };')
+      /* Une ligne sans pièce ni rendez-vous le dit (constat 12). */
+      && e.includes("if (ou.vers === 'carnet') { navigate('/carnet'); return; }\n    \n    toast('Cette ligne ne nomme ni une pièce ni un rendez-vous de ce poste");
   }],
   ['la fiche du rendez-vous : « Encaisser 25 000 F » plein, « Enregistrer » en second, « Regle · voir les reglements » vers sa piece (M11)', (l) => {
     const f = code(l, FICHE);
     return f.includes('Encaisser {argent(aEncaisserXof)}') && f.includes('<Button variant="copper" data-fiche-rdv="encaisser" onClick={enregistreEtEncaisse} disabled={!pret || bloque}>')
       && f.includes("<Button variant={onEncaisser && apptPayState(appt, byId) !== 'payé' && aEncaisserXof > 0 ? 'ghost' : 'copper'} onClick={() => save(status)}")
       && f.includes('Réglé · voir les règlements') && f.includes('navigate(`/factures?id=${encodeURIComponent(pieceId)}`);')
-      && f.includes("pieceId = emettreLaPieceDuRituelRegle(relu, byId, relu.branchId).pieceId;")
+      /* Constat 13 : seulement pour qui ouvre Factures ; lire n'émet jamais de pièce ; sans pièce, on le dit. */
+      && f.includes('!droits.ouvreFactures ? null : pieceDeLaFiche ? (') && f.includes('Réglé · pas encore de pièce')
+      && !f.includes('emettreLaPieceDuRituelRegle')
       && f.includes('if (!save(status, () => onEncaisser(appt))) return;\n    onEncaisser(appt);')
-      && !f.includes('Enregistrer et encaisser') && !f.includes('Réglé, voir et corriger les règlements');
+      && !f.includes('Enregistrer et encaisser') && !f.includes('Réglé, voir et corriger les règlements')
+      /* Constat 14 : plus de chemin « Encaisser → Annuler l'encaissement ». */
+      && !f.includes('Encaisser → Annuler');
   }],
   ['les gestes venus de la fenetre sont dans la fiche ; « Terminer la seance » n y est pas (critique 5.3)', (l) => {
     const f = code(l, FICHE);
     const g = code(l, GESTES);
     return f.includes("const GestesDuRendezVous = lazy(() => import('./GestesDuRendezVous'));") && f.includes('<GestesDuRendezVous appt={appt} onClose={onClose} />')
-      && g.includes('honoreSansEncaisser(appt, byId, tarifsDe(appt));') && g.includes('void deshonoreLeRituel(appt, byId);')
-      && g.includes('const annulable = estDirection && paye > 0;') && g.includes('const r = cancelAppointmentPayment(appt);')
-      && g.includes('envoiDeLaPiece.foyer(piecesDuFoyer(duJour, byId, tarifsDe, { terminer }), appt.date, { renvoi: !terminer })')
+      /* Chaque geste ferme la fiche, dont le statut serait sinon périmé (constat 2). */
+      && g.includes('honoreSansEncaisser(appt, byId, tarifsDe(appt));\n    onClose();') && g.includes('if (await deshonoreLeRituel(appt, byId)) onClose();')
+      && g.includes('envoiDeLaPiece.foyer(piecesDuFoyer(duJour, byId, tarifsDe, { terminer }), appt.date, { renvoi: !terminer });\n    onClose();')
+      && g.includes('const r = cancelAppointmentPayment(appt);')
       && !/Terminer la séance|part sur son WhatsApp|aRegler\(/.test(g)
-      /* Un seul juge de la direction. */
-      && !f.includes("role === 'souverain'") && !g.includes("'souverain'") && f.includes('if (!estDirection && ((appt.paidXof ?? 0) > 0');
+      /* Les droits lus dans la fiche (constat 5) ; « Honorer sans prévenir » aux jours passés seulement (constat 6). */
+      && g.includes("if (appt.status === 'annulé' || !droits.voitLesPrix) return null;")
+      && g.includes("const honorable = appt.date < aujourdhui && appt.status !== 'honoré' && droits.peutEncaisser;")
+      && g.includes('const foyerATerminer = droits.peutEncaisser && duJour.length >= 2')
+      /* Effacer un encaissement : le souverain seul (constat 1), jamais un argent reçu en ligne (constat 8). */
+      && g.includes("{annulation.geste === 'offert' && (") && g.includes('enLigne: porteUnArgentEnLigne(pieces.filter((i) => sesPieces.has(i.id)), appt.payments ?? []),')
+      && !g.includes('useEstDirection') && !g.includes('estDirection')
+      && f.includes("const souverainDuRdv = useMaTeteDuRdv()?.role === 'souverain';") && f.includes('if (!souverainDuRdv && ((appt.paidXof ?? 0) > 0')
+      && f.includes('if (porteUnArgentEnLigne(invoicesStore.get().filter((i) => ids.has(i.id)), appt.payments ?? [])) { toast(DIT_DE_L_ARGENT_EN_LIGNE); return; }')
+      && code(l, PEUT).includes('effaceUnEncaissement: peutEffacerUnEncaissement(moi?.role),');
   }],
-  ['« En direct » s ouvre depuis la fiche et porte ce que MTN a confirme', (l) => {
+  ['« En direct » s ouvre par l ecran, hors de la fiche (constat 10), et porte ce que MTN a confirme', (l) => {
     const f = code(l, FICHE);
     const d = code(l, EN_DIRECT);
-    return f.includes('const enDirect = onEnDirect ?? (onEncaisser && !sansPrix ? (a: Appointment) => setEnDirectIci(a) : undefined);')
-      && f.includes('<EnDirectALaDemande appt={enDirectIci} onClose={() => setEnDirectIci(null)} />')
+    return f.includes("const enDirectSOffre = !!appt && !!onEnDirect && appt.status !== 'annulé'")
+      && !f.includes('EnDirectALaDemande') && !f.includes('setEnDirectIci')
+      && code(l, AUJ).includes('onEnDirect={prix ? (a) => { setRdvOuvert(null); setDirectAppt(a); } : undefined}') && code(l, AUJ).includes('<EnDirect appt={directAppt}')
+      && code(l, BILAN).includes('onEnDirect={(a) => { setEditAppt(null); setDirectAppt(a); }}') && code(l, BILAN).includes('<EnDirect appt={directAppt}')
+      && code(l, ENC).includes('onEnDirect={(a) => { setRdvAOuvrir(null); setDirectAppt(a); }}') && code(l, ENC).includes('<EnDirect appt={directAppt}')
       && d.includes('<ConfirmeParMtn appt={appt} />') && d.includes('<ReglementEnDirect appt={appt} />') && d.includes('<DevisEnDirect');
   }],
 ];
@@ -235,17 +266,36 @@ const PANNES = [
   ['la capture n accompagne plus la vente', CAPTURE, 'adresseDeLaVente({ rdv: rdvCible.id, capture: capture.id })', 'adresseDeLaVente({ rdv: rdvCible.id })'],
   ['la vente ne lit plus la capture', CAISSE, 'foyer: foyerDemande, capture: captureDemandee, especes: especesDemandees }, {', 'foyer: foyerDemande }, {'],
   ['les especes se marquent recues sans verifier l ecriture', CAISSE, '    if (!ecrite) return;\n', ''],
-  ['la capture se marque inscrite a la pose', CAISSE, '    const partId = v.especes ? poseLesEspecesDuTpe(v.especes) : undefined;', '    const partId = v.especes ? poseLesEspecesDuTpe(v.especes) : undefined;\n    if (v.capture) marqueInscrite(v.capture.id, v.rdvId);'],
-  ['les especes depassent le reste', CAISSE, 'const montant = Math.min(Math.max(0, Math.round(e.montantXof)), Math.max(0, Math.round(resteApresParts)));', 'const montant = Math.max(0, Math.round(e.montantXof));'],
+  ['la capture se marque inscrite a la pose', CAISSE, '    const especes = v.especes ? poseLesEspecesDuTpe(v.especes) : undefined;', '    const especes = v.especes ? poseLesEspecesDuTpe(v.especes) : undefined;\n    if (v.capture) marqueInscrite(v.capture.id, v.rdvId);'],
+  /* La contre-relecture du 15 décembre 2026. */
+  ['C4 les especes depassent le reste et se posent quand meme', ENTREES, "  if (d > r) return { refus: `${argent(d)} déclarés, ${argent(r)} dus : réglez l’écart avec la directrice. Rien n’est posé.` };\n", ''],
+  ['C4 la vente ramene la declaration au reste en silence', CAISSE, "    if ('refus' in juge) return { refus: juge.refus };\n    const montant = juge.pose;", '    const montant = Math.min(e.montantXof, resteApresParts);'],
+  ['C3 la part des especes prend un identifiant neuf (rejouee, deux parts)', CAISSE, '    const id = partDesEspeces(e.id);', '    const id = `ip-${uid()}`;'],
+  ['C3 une declaration deja posee se repose', PUR, "    if (e.dejaPosee) return { geste: 'refus',", "    if (false) return { geste: 'refus',"],
+  ['C3 le TPE de poche n offre plus « Marquer recue »', TPE, "{offreDe(e) === 'marquer-recue'", "{false"],
+  ['C1 le gerant efface un encaissement', ENTREES, "export const peutEffacerUnEncaissement = (role: string | undefined): boolean => role === 'souverain';", "export const peutEffacerUnEncaissement = (role: string | undefined): boolean => role === 'souverain' || role === 'gerant';"],
+  ['C1 la fiche ouvre au gerant la suppression d un rendez-vous encaisse', FICHE, 'if (!souverainDuRdv && ((appt.paidXof ?? 0) > 0', 'if (!estDirection && ((appt.paidXof ?? 0) > 0'],
+  ['C8 l annulation efface un argent recu en ligne', ENTREES, "  if (o.enLigne) return { geste: 'en-ligne', dit: DIT_DE_L_ARGENT_EN_LIGNE };\n", ''],
+  ['C8 un versement mtn- n est plus reconnu', ENTREES, '/^(?:kkia|mtn|reg)-/', '/^(?:kkia|reg)-/'],
+  ['C8 la suppression du rendez-vous efface un argent recu en ligne', FICHE, '{ toast(DIT_DE_L_ARGENT_EN_LIGNE); return; }', '{ /* rien */ }'],
+  ['C2 la fiche reste ouverte apres « Honorer sans prevenir »', GESTES, 'honoreSansEncaisser(appt, byId, tarifsDe(appt));\n    onClose();', 'honoreSansEncaisser(appt, byId, tarifsDe(appt));'],
+  ['C5 les gestes s ouvrent a qui ne voit pas les prix', GESTES, "if (appt.status === 'annulé' || !droits.voitLesPrix) return null;", "if (appt.status === 'annulé') return null;"],
+  ['C5 « Honorer sans prevenir » sans la Caisse', GESTES, "appt.status !== 'honoré' && droits.peutEncaisser;", "appt.status !== 'honoré';"],
+  ['C6 « Honorer sans prevenir » le jour meme', GESTES, "const honorable = appt.date < aujourdhui", "const honorable = appt.date <= aujourdhui"],
+  ['C7 la vente ignore le rendez-vous d essai', CAISSE, "    if (d.geste === 'vente-du-rdv') setRdvNomme(d.rdvId);\n", ''],
+  ['C10 Aujourd hui perd « En direct »', AUJ, "          onEnDirect={prix ? (a) => { setRdvOuvert(null); setDirectAppt(a); } : undefined}\n", ''],
+  ['C11 la capture se marque sans son versement', ENTREES, '!o.connus.has(v.id) && ', ''],
+  ['C11 la capture se marque inscrite sans verifier sa piece', CAISSE, 'if (v.capture && piece && laCaptureEstEcrite(', 'if (v.capture && (true || laCaptureEstEcrite('],
+  ['C12 Encaissements se tait sur une ligne sans rien', ENC, "    toast('Cette ligne ne nomme ni une pièce ni un rendez-vous de ce poste", "    void ('Cette ligne ne nomme ni une pièce ni un rendez-vous de ce poste"],
+  ['C13 « voir les reglements » s offre a qui n ouvre pas Factures', FICHE, '!droits.ouvreFactures ? null : pieceDeLaFiche ? (', 'pieceDeLaFiche ? ('],
   ['quitter la vente garde la capture a marquer', CAISSE, '    setVoyage(null);\n  };\n  /** Une ligne de la journée ou des restes dus ouvre SA vente', '  };\n  /** Une ligne de la journée ou des restes dus ouvre SA vente'],
   ['« Encaisser » se montre sans la Caisse', INDEX, "  voitLesPrix(role, acces) && peutVoir(role, '/caisse', acces);", '  voitLesPrix(role, acces);'],
   ['le Calendrier montre « Encaisser » a qui n a pas la Caisse', CAL, 'const aEncaisser = (a: Appointment) => peutEncaisserIci && (', 'const aEncaisser = (a: Appointment) => ('],
   ['Encaissements ouvre Factures sans piece', ENC, "if (ou.vers === 'facture') { navigate(`/factures?id=${encodeURIComponent(ou.pieceId)}`); return; }", "if (ou.vers === 'facture') { navigate(`/factures?id=${encodeURIComponent(ou.pieceId)}`); return; }\n    if (r.invoiceId) { navigate(`/factures?id=${r.invoiceId}`); return; }"],
   ['la fiche du rendez-vous redit « Enregistrer et encaisser »', FICHE, 'Encaisser {argent(aEncaisserXof)}', 'Enregistrer et encaisser'],
   ['« voir les reglements » rouvre la fenetre', FICHE, 'Réglé · voir les règlements', 'Réglé, voir et corriger les règlements'],
-  ['« Annuler l encaissement » s ouvre a toute l equipe', GESTES, 'const annulable = estDirection && paye > 0;', 'const annulable = paye > 0;'],
+  ['« Annuler l encaissement » s ouvre a toute l equipe', GESTES, "{annulation.geste === 'offert' && (", "{paye > 0 && ("],
   ['« Terminer la seance » entre dans la fiche avant la reponse (M08)', GESTES, 'Honorer sans prévenir</Button>', 'Honorer sans prévenir</Button><Button onClick={() => void envoiDeLaPiece.aRegler(appt.id, appt.date)}>Terminer la séance · le reste part sur son WhatsApp</Button>'],
-  ['la fiche juge la direction par le souverain seul', FICHE, 'if (!estDirection && ((appt.paidXof ?? 0) > 0', "if (useMaTeteDuRdv()?.role !== 'souverain' && ((appt.paidXof ?? 0) > 0"],
   ['« En direct » perd ce que MTN a confirme', EN_DIRECT, '        <ConfirmeParMtn appt={appt} />\n', ''],
 ].map(([nom, fichier, cherche, remplace]) => ({ nom, fichier, cherche, remplace }));
 
