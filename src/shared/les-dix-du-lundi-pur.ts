@@ -515,7 +515,7 @@ export function situationDuLundi(f: FicheDeGerard, motif: MotifDuLundi, ctx: { a
   } else {
     const places = ctx.placesDe(f.id);
     const dejaResserree = motif === 'retard' || f.rdvs.some((x) => x.venu && x.familles.includes('resserrage'));
-    variables = [f.appel, dejaResserree ? f.soinDit : 'premier resserrage des racines', deuxPlacesDites(places)];
+    variables = [f.appel, dejaResserree ? f.soinDit : 'première reprise des racines', deuxPlacesDites(places)];
     extra = dejaResserree ? propositionDesPlaces(f, places) : {};
   }
   const main = canal === 'whatsapp' && (aLaMainSeulement(f, motif) || endormieSansAccord(f, motif));
@@ -532,8 +532,8 @@ export function situationDuLundi(f: FicheDeGerard, motif: MotifDuLundi, ctx: { a
 /** LE BON SOIN : celui que la carte « Son prochain rituel » lui proposerait au
     comptoir (`sesProchainsRituels`, `leRituelDOffice`), ses gestes sous leurs
     successeurs, jamais une création. Vide : elle n'est venue que pour une
-    création (ou des gestes fermés) ; le message dit alors « premier
-    resserrage des racines », et son prix suit le comptage. */
+    création (ou des gestes fermés) ; le message dit alors « première
+    reprise des racines » (le mot du 30 octobre 2026), et son prix suit le comptage. */
 export function leBonSoin(o: {
   rdvs: readonly VenueDuProchainRituel[];
   clientId: string;

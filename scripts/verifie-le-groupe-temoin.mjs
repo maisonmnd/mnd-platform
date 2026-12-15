@@ -326,9 +326,10 @@ const controles = [
     dit: 'la fonction serveur assistant-maison : le plan sans la temoin, les dues des deux groupes notees, sa version, et le fichier regroupe a jour',
     ok: (s) => s.serveur.includes('dues.set(b.id, eligiblesDuJour(cerveau.fiches, cerveau.ctx, rg));') && s.serveur.includes('const temoin = await noteLesDues(sb, aujourdhui, dues);')
       && s.serveur.indexOf('dues.set(b.id,') < s.serveur.indexOf('if (neuves.length === 0) continue;')
-      && s.serveur.includes("const VERSION = '2026-12-01-b';") && /\/\* 2026-12-01-b : le groupe témoin \(audit B12/.test(s.serveur)
-      && s.regroupe === s.attendu && s.regroupe.includes('var SEL_DU_TEMOIN = "mnd-temoin-des-relances";') && s.regroupe.includes('var VERSION = "2026-12-01-b";'),
-    casse: (s) => ({ ...s, regroupe: remplace(s.regroupe, 'var VERSION = "2026-12-01-b";', 'var VERSION = "2026-12-01-a";') }),
+      /* Sa version : 2026-12-01-b (le groupe témoin) ou une suivante (2026-12-15-a, refaite le 15 décembre 2026) ; le regroupé dit la même. */
+      && (/const VERSION = '(\d{4}-\d{2}-\d{2}-[a-z])';/.exec(s.serveur)?.[1] ?? '') >= '2026-12-01-b' && /\/\* 2026-12-01-b : le groupe témoin \(audit B12/.test(s.serveur)
+      && s.regroupe === s.attendu && s.regroupe.includes('var SEL_DU_TEMOIN = "mnd-temoin-des-relances";') && s.regroupe.includes(`var VERSION = "${/const VERSION = '([^']+)';/.exec(s.serveur)?.[1]}";`),
+    casse: (s) => ({ ...s, regroupe: remplace(s.regroupe, `var VERSION = "${/const VERSION = '([^']+)';/.exec(s.serveur)?.[1]}";`, 'var VERSION = "2026-12-01-a";') }),
   },
   {
     dit: 'une panne du document ne refait pas le passage : elle va au journal, les lignes deposees restent',

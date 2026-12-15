@@ -65,6 +65,11 @@ function plagesBloquees(murs, branchId, dateIso, master) {
 var PREMIER_RENDEZ_VOUS_MIN = 8 * 60 + 30;
 var MAITRE_QUI_PARTAGE = "Team";
 var DEUX_TETES_AU_PLUS = 2;
+var DEPASSEMENT_FERMETURE_MIN = 60;
+function depassementDeLaFermeture(iso2, aujourdhui) {
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(String(iso2 ?? ""))) return 0;
+  return iso2 === aujourdhui || iso2.slice(5, 7) === "12" ? DEPASSEMENT_FERMETURE_MIN : 0;
+}
 var PETIT_SERVICE_MIN = 60;
 var petitService = (dureeMin) => typeof dureeMin === "number" && Number.isFinite(dureeMin) && dureeMin >= 1 && dureeMin <= PETIT_SERVICE_MIN;
 var partagentLaPlace = (dureeA, dureeB) => petitService(dureeA) || petitService(dureeB);
@@ -123,6 +128,7 @@ function estSuggere(a2) {
 
 // src/shared/clients-pur.ts
 var estDePassage = (c) => c.dePassage === true;
+var horsDesTetes = (c) => estDePassage(c) || c.payeuseSeulement === true;
 var aDefaitSesLocks = (c) => c.locksDefaits === true;
 var estDiaspora = (c) => c.diaspora === true || (c.segments ?? []).some((s) => s.trim().toLowerCase() === "diaspora");
 var MOIS_AVANT_SORTIE = 5;
@@ -234,7 +240,7 @@ function predictNextVisitSelon(appts, cliente, clientId, today, estFerme) {
   const mine = appts.filter((a2) => a2.clientId === clientId);
   const upcoming = mine.filter((a2) => a2.date >= today && a2.status !== "annulé" && a2.status !== "honoré").sort((a2, b) => a2.date.localeCompare(b.date) || timeToMin(a2.time) - timeToMin(b.time))[0];
   if (upcoming) return { ...none, iso: upcoming.date, predicted: false };
-  if (cliente && (estDePassage(cliente) || estDiaspora(cliente) || aDefaitSesLocks(cliente))) return none;
+  if (cliente && (horsDesTetes(cliente) || estDiaspora(cliente) || aDefaitSesLocks(cliente))) return none;
   const honored = mine.filter((a2) => a2.status === "honoré").sort((a2, b) => a2.date.localeCompare(b.date));
   if (honored.length === 0) return none;
   const template = honored[honored.length - 1];
@@ -564,6 +570,7 @@ function deuxPlaces(jours) {
 
 // src/shared/la-regle-de-pose-pur.ts
 var dureeJugee = (dureeMin) => Math.max(15, Math.round(Number.isFinite(dureeMin) ? dureeMin : 0));
+var graceJugee = (depassementMin) => Math.max(0, Math.round(Number(depassementMin) || 0));
 var SANS_PASSE_DROIT = /* @__PURE__ */ new Set(["avant-ouverture", "avant-le-premier"]);
 function motifsDOccupation(o) {
   const duree = dureeJugee(o.dureeMin);
@@ -588,6 +595,7 @@ function jugeLaPlace(o) {
   const debut = minutesDeHhmm(o.heure);
   const duree = dureeJugee(o.durationMin);
   const fin = debut + duree;
+  const grace = graceJugee(o.depassementMin);
   const motifs = [];
   if (o.ouverture.closed) {
     motifs.push({ genre: "ferme" });
@@ -595,23 +603,24 @@ function jugeLaPlace(o) {
   } else {
     if (debut < o.ouverture.openMin) motifs.push({ genre: "avant-ouverture", ouvreMin: o.ouverture.openMin });
     else if (debut < PREMIER_RENDEZ_VOUS_MIN) motifs.push({ genre: "avant-le-premier" });
-    if (fin > o.ouverture.closeMin) {
-      motifs.push({ genre: "apres-la-fermeture", ouvreMin: o.ouverture.openMin, fermeMin: o.ouverture.closeMin, finMin: fin });
+    if (debut >= o.ouverture.closeMin || fin > o.ouverture.closeMin + grace) {
+      motifs.push({ genre: "apres-la-fermeture", ouvreMin: o.ouverture.openMin, fermeMin: o.ouverture.closeMin, finMin: fin, finAuPlusMin: o.ouverture.closeMin + grace });
     }
   }
   if (o.bloques.some(([s, e]) => debut < e && fin > s)) motifs.push({ genre: "bloque" });
   motifs.push(...motifsDOccupation({ debutMin: debut, dureeMin: duree, occupes: o.occupes, sieges: o.sieges, maitre: o.maitre, lourde: o.lourde }));
   return { libre: motifs.length === 0, motifs, sansPasseDroit: motifs.some((x) => SANS_PASSE_DROIT.has(x.genre)) };
 }
-function grilleDuJour(ouverture, dureeMin, pasMin = 30) {
+function grilleDuJour(ouverture, dureeMin, pasMin = 30, depassementMin = 0) {
   if (ouverture.closed) return [];
   const duree = dureeJugee(dureeMin);
   const pas = Math.max(5, Math.round(pasMin));
+  const finAuPlus = ouverture.closeMin + graceJugee(depassementMin);
   const out = [];
   let dernier = -1;
   for (let g = ouverture.openMin; g < ouverture.closeMin; g += pas) {
     const m = Math.max(g, PREMIER_RENDEZ_VOUS_MIN);
-    if (m + duree > ouverture.closeMin) break;
+    if (m + duree > finAuPlus) break;
     if (m <= dernier) continue;
     dernier = m;
     out.push(hhmmDeMinutes(m));
@@ -624,7 +633,8 @@ var PAS_DES_PLACES_MIN = 30;
 function placesDuJour(o) {
   const passe = o.iso < o.aujourdhui;
   if (o.ouverture.closed || passe) return { iso: o.iso, ferme: o.ouverture.closed, passe, heures: [] };
-  const heures = grilleDuJour(o.ouverture, o.durationMin, o.pasMin ?? PAS_DES_PLACES_MIN).filter((h) => !(o.iso === o.aujourdhui && minutesDeHhmm(h) <= o.maintenantMin)).filter((h) => jugeLaPlace({
+  const depassementMin = depassementDeLaFermeture(o.iso, o.aujourdhui);
+  const heures = grilleDuJour(o.ouverture, o.durationMin, o.pasMin ?? PAS_DES_PLACES_MIN, depassementMin).filter((h) => !(o.iso === o.aujourdhui && minutesDeHhmm(h) <= o.maintenantMin)).filter((h) => jugeLaPlace({
     heure: h,
     durationMin: o.durationMin,
     ouverture: o.ouverture,
@@ -632,7 +642,8 @@ function placesDuJour(o) {
     bloques: o.bloques,
     sieges: o.sieges,
     maitre: o.maitre,
-    lourde: o.lourde
+    lourde: o.lourde,
+    depassementMin
   }).libre);
   return { iso: o.iso, ferme: false, passe: false, heures };
 }
@@ -1214,7 +1225,7 @@ function situationDuJour(f, ctx) {
     return fait(
       "une-venue",
       "place",
-      [f.appel, dejaResserree ? f.soinDit : "premier resserrage des racines", deuxPlacesDites(places)],
+      [f.appel, dejaResserree ? f.soinDit : "première reprise des racines", deuxPlacesDites(places)],
       [...pourquoiDuFil, ["Ses venues", "1"], ["Première venue", jourDit(s0)]],
       dejaResserree ? propositionDesPlaces(f, places) : {}
     );
@@ -1456,7 +1467,10 @@ function ajouteLesEligibles(doc, branchId, jour, eligibles) {
 
 // src/shared/assistant-lecture-pur.ts
 var NOM_DE_LA_FAMILLE = {
-  resserrage: "resserrage des racines",
+  /* « Reprise des racines » : le mot que Yéman a choisi le 30 octobre 2026 pour SÍNSIN. Le secours de la
+     famille le dit aussi depuis le 15 décembre 2026 (un rituel au nom composé, « … + reprise SÍNSIN™ … »,
+     disait encore « resserrage des racines »). La clé `resserrage` reste un identifiant. */
+  resserrage: "reprise des racines",
   couleur: "couleur végétale",
   hydratation: "soin hydratant",
   lavage: "lavage rituel",
@@ -1562,7 +1576,7 @@ function lisLAssistant(e) {
       stop: stopDe(c),
       couronne: abonnee(c),
       telephone: aUnNumero(c),
-      ecartee: estDePassage(c) || estDiaspora(c) || aDefaitSesLocks(c) || !!c.archived,
+      ecartee: horsDesTetes(c) || estDiaspora(c) || aDefaitSesLocks(c) || !!c.archived,
       archivee: !!c.archived,
       payeur,
       soucis: sesSignalements.filter((s) => (s.quand ?? "") >= ilYA60).flatMap((s) => s.soucis ?? []),
@@ -1840,7 +1854,7 @@ var noteLeRefus = (porte, attendue, recue) => {
 };
 
 // scripts/serveur/assistant-maison.ts
-var VERSION = "2026-12-01-b";
+var VERSION = "2026-12-15-a";
 var json = (corps, status = 200) => new Response(JSON.stringify(corps), { status, headers: { "content-type": "application/json" } });
 var jourDuSalon = (ms) => new Date(ms + 36e5).toISOString().slice(0, 10);
 var heureDuSalon2 = (ms) => {

@@ -223,7 +223,7 @@ function epreuves({ dix, g, v }) {
       && JSON.stringify(p.proposition ?? null) === JSON.stringify(s.proposition ?? null);
   };
   vrai('en retard : le texte, le modele, le canal et la proposition de Perle', memeQuePerle(fiche({ ...deux(80, 42), rituel: { serviceIds: ['sv1'], dureeMin: 90, heure: '10:00' } }), 'retard'));
-  vrai('une seule venue (pour une creation) : « premier resserrage des racines », comme Perle', memeQuePerle(fiche({ rdvs: [venue(moins(A, 70), ['autre'])] }), 'une-venue'));
+  vrai('une seule venue (pour une creation) : « première reprise des racines », comme Perle', memeQuePerle(fiche({ rdvs: [venue(moins(A, 70), ['autre'])] }), 'une-venue'));
   vrai('une seule venue deja resserree : son soin, comme Perle', memeQuePerle(fiche({ rdvs: [venue(moins(A, 70), ['resserrage'])], rituel: { serviceIds: ['sv1'], dureeMin: 60, heure: null } }), 'une-venue'));
   vrai('endormie : ses mois sans venir, sur Ma Couronne, comme Perle', memeQuePerle(fiche({ ...deux(200, 42), couronne: true }), 'endormie'));
   const sMain = dix.situationDuLundi(fiche(), 'une-venue', { aujourdhui: A, placesDe: () => places });
@@ -369,7 +369,7 @@ const PANNES = [
   { nom: 'un rendez-vous sans date de prise compte', fichier: PUR, r: [['.filter((a) => !!a.creeLe && a.creeLe >= o.contactLe &&', ".filter((a) => (a.creeLe ?? '9') >= o.contactLe &&"]] },
   { nom: 'un rendez-vous pris avant le message compte', fichier: PUR, r: [['.filter((a) => !!a.creeLe && a.creeLe >= o.contactLe &&', '.filter((a) => !!a.creeLe &&']] },
   { nom: 'le retour au-dela de 60 jours', fichier: PUR, r: [['export const RETOUR_DANS_LES_JOURS = 60;', 'export const RETOUR_DANS_LES_JOURS = 90;']] },
-  { nom: 'le texte n est plus celui de Perle', fichier: PUR, r: [["dejaResserree ? f.soinDit : 'premier resserrage des racines'", "dejaResserree ? f.soinDit : 'premier resserrage'"]] },
+  { nom: 'le texte n est plus celui de Perle', fichier: PUR, r: [["dejaResserree ? f.soinDit : 'première reprise des racines'", "dejaResserree ? f.soinDit : 'première reprise'"]] },
   { nom: 'la semaine ISO decalee', fichier: PUR, r: [['Math.floor(rang / 7) + 1', 'Math.floor(rang / 7)']] },
   { nom: '« plus tard » a 30 jours', fichier: PUR, r: [['export const PLUS_TARD_JOURS = ENVIE_REFUSEE_ATTEND;', 'export const PLUS_TARD_JOURS = 30;']] },
   { nom: 'une piece partagee comptee pour chacun', fichier: PUR, r: [['piece && (partage.get(piece.id) ?? 0) <= 1 ?', 'piece ?']] },

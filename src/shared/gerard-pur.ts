@@ -858,9 +858,10 @@ export function situationDuJour(f: FicheDeGerard, ctx: ContexteDeGerard): Situat
   }
   if (venues === 1 && sansVenir >= UNE_VENUE_APRES) {
     const places = ctx.placesDe(f.id);
-    /* Venue une fois pour autre chose (sa création, un soin) : son premier resserrage. */
+    /* Venue une fois pour autre chose (sa création, un soin) : sa première reprise des racines (le mot
+       du 30 octobre 2026 ; il disait encore « premier resserrage » jusqu'au 15 décembre 2026). */
     const dejaResserree = f.rdvs.some((x) => x.venu && x.familles.includes('resserrage'));
-    return fait('une-venue', 'place', [f.appel, dejaResserree ? f.soinDit : 'premier resserrage des racines', deuxPlacesDites(places)],
+    return fait('une-venue', 'place', [f.appel, dejaResserree ? f.soinDit : 'première reprise des racines', deuxPlacesDites(places)],
       [...pourquoiDuFil, ['Ses venues', '1'], ['Première venue', jourDit(s0)]], dejaResserree ? propositionDesPlaces(f, places) : {});
   }
   return null;

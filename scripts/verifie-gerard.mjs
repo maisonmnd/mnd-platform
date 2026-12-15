@@ -54,6 +54,7 @@ const ECRAN = 'src/apps/trone/routes/clients/Gerard.tsx';
 const DONNEES = 'src/apps/trone/routes/clients/gerard-donnees.ts';
 const LECTURE = 'src/shared/assistant-lecture-pur.ts';
 const PASSAGE = 'src/shared/assistant-passage-pur.ts';
+const GESTES = 'src/shared/gestes-en-francais.ts';
 const PANNES = [
   ['une carte reprend le nom gerard chez Meta', PUR, "nom: 'assistant_maison_carte_anniversaire'", "nom: 'gerard_carte_anniversaire'"],
   ['garder un RDV pris la veille', PUR, '>= GARDER_SI_PRIS_DES_J)', '>= 0)'],
@@ -181,6 +182,11 @@ const PANNES = [
   ['la copie du webhook en retard', WEBHOOK, "export const ACCUSE_DU_STOP = 'C’est noté : la Maison ne vous enverra plus ses nouvelles. Les rappels de vos rendez-vous continuent.';", "export const ACCUSE_DU_STOP = 'C’est noté.';"],
   ['STOP pris par l automate', WEBHOOK, "        if (!e.bouton && (estUnStop(e.texte) || estUneQuestionFranche(e.texte))) continue;\n", ''],
   ['la franchise repond a la place d une personne', WEBHOOK, "    if (!partiSeul || !jetonMeta || !phoneIdMeta) continue;", "    if (!jetonMeta || !phoneIdMeta) continue;"],
+  ['le secours de la famille redit resserrage', LECTURE, "resserrage: 'reprise des racines',", "resserrage: 'resserrage des racines',"],
+  ['la premiere venue redit premier resserrage', PUR, "dejaResserree ? f.soinDit : 'première reprise des racines'", "dejaResserree ? f.soinDit : 'premier resserrage des racines'"],
+  ['le geste SINSIN redit resserrage', GESTES, "'SÍNSIN': { court: 'Racines', long: 'Reprise des racines' },", "'SÍNSIN': { court: 'Racines', long: 'Resserrage des racines' },"],
+  ['un bouton de Perle sonne l alerte generique', WEBHOOK, ' && !estUnBoutonDePerle(e.bouton?.id) && !estUnBoutonDeLaPaie(e.bouton?.id)', ' && !estUnBoutonDeLaPaie(e.bouton?.id)'],
+  ['l essai a cinq revient a l ecran', ECRAN, "onClick={() => metEnPause(m.pause, moi?.name ?? 'La direction')}>", "onClick={() => metEnPause(m.pause, moi?.name ?? 'La direction')} title=\"Essai à cinq\">"],
   ['l ecran perd le plafond en francs', ECRAN, '                onChange={(e) => setFrancs(e.target.value)} onBlur={posePlafond} />', '                onChange={(e) => setFrancs(e.target.value)} />'],
 ];
 

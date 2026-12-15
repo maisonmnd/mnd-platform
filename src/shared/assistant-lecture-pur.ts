@@ -41,7 +41,10 @@ import {
 } from './gerard-pur';
 
 const NOM_DE_LA_FAMILLE: Record<FamilleDeSoin, string> = {
-  resserrage: 'resserrage des racines', couleur: 'couleur végétale', hydratation: 'soin hydratant',
+  /* « Reprise des racines » : le mot que Yéman a choisi le 30 octobre 2026 pour SÍNSIN. Le secours de la
+     famille le dit aussi depuis le 15 décembre 2026 (un rituel au nom composé, « … + reprise SÍNSIN™ … »,
+     disait encore « resserrage des racines »). La clé `resserrage` reste un identifiant. */
+  resserrage: 'reprise des racines', couleur: 'couleur végétale', hydratation: 'soin hydratant',
   lavage: 'lavage rituel', coiffure: 'coiffure', autre: 'soin',
 };
 

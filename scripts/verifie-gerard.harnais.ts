@@ -242,7 +242,8 @@ dit('... une relance n’est plus un service : sans accord, elle part À LA MAIN
     [!!sit({ ...retard, accord: false })?.pourquoi.some(([k]) => k === 'Accord des nouvelles'), sit(retard)?.aLaMainSeulement]]);
 dit('... relancée il y a trois semaines : pas avant quatre', null, sit({ ...retard, traces: [{ quand: `${plusJours(A, -21)}T09:00:00Z`, genre: 'retard' }] }));
 const unique = fiche({ rdvs: [venue(plusJours(A, -70), ['autre'])], cadence: { iso: plusJours(A, -40), rythmeJours: 30 } });
-dit('une seule venue : jamais « en retard », son premier resserrage', ['une-venue', 'place', true], [sit(unique)?.genre, sit(unique)?.modele, /votre premier resserrage des racines :/.test(sit(unique)?.texte ?? '')]);
+/* Le mot du 30 octobre 2026 (« Reprise des racines », Yéman) ; « premier resserrage » jusqu'au 15 décembre 2026. */
+dit('une seule venue : jamais « en retard », sa première reprise des racines', ['une-venue', 'place', true], [sit(unique)?.genre, sit(unique)?.modele, /il est temps de votre première reprise des racines :/.test(sit(unique)?.texte ?? '')]);
 const dort = fiche({ rdvs: [venue('2026-01-10'), venue('2026-03-20')], cadence: { iso: null, rythmeJours: 70 } });
 dit('endormie (5 mois et plus) : trois fois au plus, six semaines d’écart', ['endormie', null, null],
   [sit(dort)?.genre,
@@ -503,8 +504,15 @@ dit('... ce qu’elle a écrit (moins de 48 heures), la relance de facture, la d
   [f('ecrit').attendUneReponse, f('relancee').derniereRelanceLe, f('ecrit').dernierMessageHorsService, f('ailleurs').ecartee, f('jamais').jamais]);
 dit('... le souci ouvert (chute = santé), sa réponse « non » relue, Ma Couronne par son compte', ['sante', 'non', true],
   [f('souci').souciOuvert, f('jamais').traces[0]?.reponse, lisLAssistant(entrees({ clients: [tete('carte', { authUserId: 'u-carte' })] as never })).fiches[0].couronne]);
-dit('... la date ATTENDUE d’une cliente en retard (la date manquée, pas le cycle suivant), son rythme, son soin en français', ['2026-09-09', 35, 'resserrage'],
-  [f('retard').cadence.iso, f('retard').cadence.rythmeJours, f('retard').soinDit.split(' ')[0]]);
+/* Son soin : « reprise des racines », le mot que Yéman a choisi le 30 octobre 2026 (53ded0d75) ; ce contrôle
+   attendait encore « resserrage » jusqu'au 15 décembre 2026. Le mot entier, plus seulement le premier. */
+dit('... la date ATTENDUE d’une cliente en retard (la date manquée, pas le cycle suivant), son rythme, son soin en français', ['2026-09-09', 35, 'reprise des racines'],
+  [f('retard').cadence.iso, f('retard').cadence.rythmeJours, f('retard').soinDit]);
+{
+  const fidelite = lisLAssistant(entrees({ prestations: new Map([['s1', { name: 'Rituel Fidélité 20 % · lavage KLƆKLƆ™ Essentiel + reprise SÍNSIN™ longue durée', durationMin: 120 }]]) as never }));
+  dit('... un rituel au nom composé de la famille des racines : le secours dit aussi « reprise des racines », jamais « resserrage »', 'reprise des racines',
+    fidelite.fiches.find((x) => x.id === 'retard')?.soinDit);
+}
 dit('... le plafond compte toutes les remises de la branche, quel qu’en soit l’auteur ; les situations éteintes passent au contexte', [2, ['creux']],
   [lu.plafond.faites, lu.ctx.eteintes]);
 dit('... deux places pour elle, jamais un jour fermé (dimanche, lundi)', true,
@@ -616,7 +624,9 @@ const courte = mainPourLEquipe({ ...personne, jusqua: new Date(T0 + H).toISOStri
 dit('... et prolongée jusqu’à 24 h si elle finissait avant', new Date(T0 + 24 * H).toISOString(), courte.jusqua);
 const wh = webhook;
 dit('le webhook : les boutons de Perle (ses modèles et l’accord) ne vont ni au tour de l’automate ni à l’alerte générique', [true, true, true],
-  [/if \(estUnBoutonDePerle\(e\.bouton\?\.id\)\) continue;/.test(wh), /\.filter\(\(e\) => estNeuf\(e\) && !confies\.has\(e\.numero\) && !estUnBoutonDePerle\(e\.bouton\?\.id\)\)/.test(wh),
+  /* L'exclusion de Perle peut se trouver à n'importe quelle place du filtre de l'alerte (la paie, 6 novembre
+     2026, et trois chantiers après ont ajouté les leurs derrière elle) ; la règle reste sur la seule ligne du filtre. */
+  [/if \(estUnBoutonDePerle\(e\.bouton\?\.id\)\) continue;/.test(wh), /\.filter\(\(e\) => estNeuf\(e\) && !confies\.has\(e\.numero\)[^\n]* && !estUnBoutonDePerle\(e\.bouton\?\.id\)/.test(wh),
     wh.includes("const estUnBoutonDePerle = (id: string | undefined): boolean => !!lisLeBoutonDeLAssistant(id) || !!accordDuBouton(String(id ?? ''), '');")]);
 dit('... « garder » : la suite pure, la marque sur le rendez-vous, la main dans fils_automate', [true, true, true],
   [wh.includes('suite = suiteDuGarder(b.geste, { quandIso: e.quand,'), wh.includes('.update({ data: { ...rdv, ...suite.marques } })'),
@@ -696,8 +706,10 @@ dit('... le passage du jour au chargement, le bouton WhatsApp, le journal du jou
 const tableau = readFileSync('src/apps/trone/routes/pilotage/Dashboard.tsx', 'utf8');
 dit('... et le tableau de bord lance le passage', true, /<PassageDeGerard \/>/.test(tableau));
 dit('... le Trône garde le code au registre, fabriqué par la lecture partagée', true, /const code = codeDeLaSituation\(s, o, codesPromoStore\.get\(\)\);/.test(donnees));
+/* 7 novembre 2026 (595f191fc) : « essai » a un second sens, les fiches d'essai (clientes fictives) que Perle
+   lit avec les autres (verifie-essai l'exige) ; leur seule porte est mise à part, l'essai à cinq reste interdit. */
 dit('l’écran : Pause ou Actif, plus d’essai à cinq ; le plafond en nombre et en francs', [true, false, 2],
-  [/metEnPause\(m\.pause/.test(ecran), /essai/i.test(ecran), (ecran.match(/onBlur=\{posePlafond\}/g) ?? []).length]);
+  [/metEnPause\(m\.pause/.test(ecran), /essai/i.test(ecran.replace(/useBranchAppointmentsAvecEssais/g, '')), (ecran.match(/onBlur=\{posePlafond\}/g) ?? []).length]);
 dit('Entre deux séances : la fiche lit le souci ouvert, l’écran montre ce que Gérard en sait', [true, true],
   [/souciOuvert: souciOuvertDe\(sesSignalements\)/.test(lecture), /<GerardEntreDeux \/>/.test(ecran)]);
 const routes = readFileSync('src/apps/trone/routes/index.tsx', 'utf8');
