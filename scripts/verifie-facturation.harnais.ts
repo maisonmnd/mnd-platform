@@ -3,6 +3,7 @@
 import { alignerFacturesDuRituel, svcNetForAppt, apptTotalXof, apptNetXof, revenuDuMois, revenusProjetesDuMois, commissionDetaillee, facturesQuiAttendent } from '../src/apps/trone/routes/clients/_shared';
 import { factureAEnvoyer, emettreLaPieceDuRituelRegle } from '../src/apps/trone/routes/clients/actions';
 import { appointmentsStore } from '../src/shared/agenda';
+import { clientsStore, familiesStore, type Client, type Family } from '../src/shared/clients';
 import type { StaffMember } from '../src/apps/trone/routes/equipe/data';
 import type { CommRates } from '../src/apps/trone/routes/equipe/payroll';
 import { invoicesStore, invoiceTotal, ligneFacture, invoiceRegleXof, invoiceRegleAu, invoiceCaisseAu, invoiceResteXof, invoiceSoldee, type Invoice, type InvoiceLine, type InvoicePayment, type Cashbox, ligneProduit, totalProduitsXof, ligneNetXof, lignesDuRituelPiece } from '../src/shared/finance';
@@ -494,6 +495,34 @@ dit('… et elle dit pourquoi', true,
 /* ON N'EN EMET PAS DEUX : la seconde demande rend la premiere. */
 const encore = factureAEnvoyer(rituelCouvert, byId, 'br');
 dit('la seconde demande rend la premiere', true, encore.ok && encore.deja);
+
+/* -- LA PIECE VA AU PAYEUR DU FOYER — 15 decembre 2026 -------------
+   « Quand je termine la seance la facture doit aller directement chez son
+   mari » (Yeman). « Terminer la seance » emet par `factureAEnvoyer` ; la
+   piece se mettait au nom de la soignee, et l'envoi (qui ecrit au
+   `clientId`) partait chez elle. Meme regle que la voie « Encaisser » :
+   le geste offert, puis le ★ payeur du compte famille, puis elle-meme. */
+invoicesStore.set(() => []);
+const clientesDAvant = clientsStore.get();
+const foyersDAvant = familiesStore.get();
+familiesStore.set(() => [{ id: 'fam-p', branchId: 'br', name: 'Famille P', payerClientId: 'payeur' } as Family]);
+clientsStore.set(() => [
+  { id: 'c1', name: 'La Soignee', familyId: 'fam-p' },
+  { id: 'payeur', name: 'Le Payeur', familyId: 'fam-p', payeuseSeulement: true },
+  { id: 'seule', name: 'Sans Foyer' },
+] as unknown as Client[]);
+const duFoyer = factureAEnvoyer({ ...appt(['a']), id: 'ap-foyer', status: 'honoré', invoiceId: undefined } as Appointment, byId, 'br');
+dit('la piece d une tete du foyer est au nom du payeur', 'payeur', duFoyer.ok ? duFoyer.inv.clientId : null);
+dit('… la soignee y est nommee en mention', 'c1', duFoyer.ok ? duFoyer.inv.forClientId : null);
+dit('… et le nom porte est celui du payeur', 'Le Payeur', duFoyer.ok ? duFoyer.inv.clientName : null);
+dit('… elle reclame le rituel', 10_000, duFoyer.ok ? invoiceResteXof(duFoyer.inv) : -1);
+const sansFoyer = factureAEnvoyer({ ...appt(['a']), id: 'ap-seule', clientId: 'seule', status: 'honoré', invoiceId: undefined } as Appointment, byId, 'br');
+dit('sans foyer, la piece reste a son nom, sans mention', ['seule', null], sansFoyer.ok ? [sansFoyer.inv.clientId, sansFoyer.inv.forClientId ?? null] : null);
+const offert = factureAEnvoyer({ ...appt(['a']), id: 'ap-offert', offertPar: 'seule', status: 'honoré', invoiceId: undefined } as Appointment, byId, 'br');
+dit('le geste offert passe avant le foyer', ['seule', 'c1'], offert.ok ? [offert.inv.clientId, offert.inv.forClientId ?? null] : null);
+clientsStore.set(() => clientesDAvant);
+familiesStore.set(() => foyersDAvant);
+invoicesStore.set(() => []);
 
 
 /* ══ LA PIÈCE VAUT LE RITUEL, TOUJOURS ═════════════════════════════

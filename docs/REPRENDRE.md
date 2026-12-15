@@ -2,6 +2,14 @@
 
 État au 15 août 2026. À lire en premier dans une nouvelle session.
 
+## LA FACTURE VA AU PAYEUR DU FOYER : 15 décembre 2026 (Trône seul ; aucun SQL, aucune fonction, aucun secret)
+
+« Quand je termine la séance la facture doit aller directement chez son mari » (Yéman), puis « termine la séance du 9 décembre et envoie la facture chez son mari ». Le mari a sa fiche, il est le ★ payeur d'un compte famille où sa femme est membre, avec la puce « règle pour les siens, ne se coiffe pas » (hors barème, hors têtes). Tout cela posé à l'écran le 15 décembre, sans code.
+
+- **Le trou** : `factureAEnvoyer` (actions.tsx), qui sert « Terminer la séance », « Honorer sans prévenir », le Point et la facture du foyer, écrivait `clientId: apptPayeurId(appt)` (le geste offert, sinon la soignée) et ignorait le compte famille. La voie « Encaisser » mettait déjà la pièce au nom du payeur (`payerClientIdOf`, la soignée en `forClientId`). L'envoi (`useEnvoiDeLaPiece`) écrit au `clientId` : la facture partait donc chez la soignée.
+- **La règle, la même que l'encaissement** : le geste offert, puis le ★ payeur du compte famille, puis elle-même ; la soignée en mention (`forClientId`) dès que le payeur est un autre ; le nom porté est celui du payeur. Vaut pour tous les foyers : la pièce d'un enfant terminée sans encaisser va désormais au parent payeur, comme celle qu'on encaisse.
+- **Banc** : `verifie-facturation` + 3 cas (tête du foyer → payeur et mention ; sans foyer → elle-même ; offert avant foyer). Ses 4 échecs sur le chiffre du mois (« le CA du mois somme les quatre composantes »…) existent à l'identique sur origin/main sans ce changement. Voisins verts : foyer, facture du foyer, message du foyer, parcours du foyer, foyer en famille, point, point du compte, terminer-et-régler, une pièce un message, reprise nue, encaissement de l'équipe.
+
 ## LA CONFIRMATION À LA NOUVELLE PLACE : 15 décembre 2026 (envois-partent 2026-12-15-a, assistants-maison 2026-12-15-c ; aucun SQL, aucun secret, aucun réglage)
 
 Demandé par Yéman : « Déplace un vrai rendez-vous pour tester la confirmation ». Essai sur sa propre fiche (rendez-vous d'essai du 18 décembre), par une consigne à Opale au Trône.

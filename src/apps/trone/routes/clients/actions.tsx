@@ -1009,6 +1009,18 @@ export function factureAEnvoyer(
     netXof: net,
     libelleNu: apptLabel(appt, byId),
   });
+  /* LE PAYEUR DU FOYER, COMME À L'ENCAISSEMENT — 15 décembre 2026.
+     « Quand je termine la séance la facture doit aller directement chez son
+     mari » (Yéman) : son mari est le ★ payeur de leur foyer. La voie
+     « Encaisser » mettait déjà la pièce au nom du payeur (`payerClientIdOf`,
+     la soignée en mention, `forClientId`) ; celle-ci, qui sert « Terminer la
+     séance », le Point et la facture du foyer, ne lisait que `apptPayeurId` :
+     la pièce restait au nom de la soignée, et l'envoi, qui écrit au
+     `clientId`, partait sur SON WhatsApp. Même règle ici, même ordre : le
+     geste offert d'abord, puis le compte famille, puis elle-même. */
+  const tete = clientsStore.get().find((c) => c.id === appt.clientId);
+  const payeurId = appt.offertPar || (tete ? payerClientIdOf(tete, familiesStore.get()) : apptPayeurId(appt));
+  const payeurFiche = payeurId !== appt.clientId ? clientsStore.get().find((c) => c.id === payeurId) : undefined;
   const inv = nouvelleFacture({
     branchId,
     serie: 'MND',
@@ -1021,8 +1033,9 @@ export function factureAEnvoyer(
        déjà (`invDate = appt.date`) ; celle-ci l'avait oublié.
        Repli sur aujourd'hui seulement si le rituel n'a pas de date. */
     date: appt.date || undefined,
-    clientId: apptPayeurId(appt),
-    clientName: appt.clientName,
+    clientId: payeurId,
+    clientName: payeurFiche?.name ?? appt.clientName,
+    forClientId: payeurId !== appt.clientId ? appt.clientId : undefined,
     lines: lignes,
     globalDiscountXof: remise || undefined,
     discountLabel: remise > 0 && appt.remiseFamille ? 'Remise famille' : undefined,
