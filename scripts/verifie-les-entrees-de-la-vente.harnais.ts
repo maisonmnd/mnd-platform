@@ -112,7 +112,7 @@ const ECRANS: [string, string][] = [
   ['/mtn', 'Retour à MTN MoMo'],
   ['/tpe-de-poche', 'Retour au TPE de poche'],
   ['/conversations?n=22990000000', 'Retour à la conversation'],
-  ['/gerard', 'Retour à la conversation'],
+  ['/perle?vue=conversations&n=22990000000', 'Retour à la conversation'],
 ];
 dit('chaque ecran de depart a son « Retour »', ECRANS.map(([, d]) => d), ECRANS.map(([c]) => retourDit(c)));
 dit('le retour du Calendrier : son jour et sa vue (la semaine reste la semaine)',

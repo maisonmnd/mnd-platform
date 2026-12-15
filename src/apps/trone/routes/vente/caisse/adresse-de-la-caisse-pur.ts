@@ -408,9 +408,10 @@ export function retourDit(chemin: string): string {
     /* Une échéance part d'Abonnements, une carte de Cartes cadeaux (V5). */
     '/abonnements': 'aux abonnements', '/cartes-cadeaux': 'aux cartes cadeaux',
     /* Les entrées de V6 : le Bilan du mois, les Encaissements (la fiche d'un
-       rituel sans pièce), MTN MoMo, les Conversations de Gérard (la capture lue). */
+       rituel sans pièce), MTN MoMo, les Conversations (la capture lue, à /perle
+       depuis le 15 décembre 2026). */
     '/bilan-mensuel': 'au bilan du mois', '/encaissements': 'aux encaissements', '/mtn': 'à MTN MoMo',
-    '/gerard': 'à la conversation',
+    '/perle': 'à la conversation',
   };
   const ou = OU[p];
   if (!ou) return 'Retour';

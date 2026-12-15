@@ -676,7 +676,10 @@ appointmentsStore.set(() => [rdvRegle]);
 invoicesStore.set(() => []);
 
 const em1 = emettreLaPieceDuRituelRegle(rdvRegle, svcEmission, 'br-em');
-dit('la pièce s’émet', { ok: true, deja: false }, em1);
+/* Depuis V6 (15 décembre 2026), l'émission rend aussi l'identifiant de la
+   pièce : Encaissements ouvre Factures sur elle. */
+dit('la pièce s’émet', { ok: true, deja: false, pieceId: invoicesStore.get()[0]?.id }, em1);
+dit('… et nomme la pièce qu’elle a écrite', true, !!em1.ok && typeof (em1 as { pieceId?: string }).pieceId === 'string' && (em1 as { pieceId?: string }).pieceId === invoicesStore.get()[0]?.id);
 const pieceEmise = invoicesStore.get()[0];
 dit('… datée du jour du rituel, soldée, liée', ['2025-01-12', 'payée', 'ap-em'],
   [pieceEmise?.date, pieceEmise?.status, pieceEmise?.apptId]);
