@@ -661,7 +661,13 @@ var ACTIONS_DU_JETON = [
      la marquer, pour le guetteur), y répondre, la passer à un autre. */
   "consigne.lire",
   "consigne.repondre",
-  "consigne.passer"
+  "consigne.passer",
+  /* 15 décembre 2026, le pont des assistants : déposer un message à un autre
+     assistant, lire ce qui m'est déposé et les retours sur mes messages (ou
+     regarder sans marquer, pour le guetteur), répondre. */
+  "pont.deposer",
+  "pont.lire",
+  "pont.repondre"
 ];
 var ACTIONS_DU_SOUVERAIN = ["jeton.donner", "jeton.retirer", "decision.trancher", "place.trancher", "loin.basculer"];
 var porteDeLAction = (action) => {
@@ -1267,13 +1273,184 @@ function reponseDeConsigne(o) {
 var peutPasser = (actuel) => STATUTS_OUVERTS.includes(actuel);
 var notificationDuOui = (nomDeLAssistant) => ({ titre: "Une consigne attend votre oui", corps: `${nomDeLAssistant} a préparé une carte dans Les assistants.` });
 
+// src/shared/pont-pur.ts
+var GENRES_DU_PONT = ["information", "changement", "instruction", "question"];
+var GENRE_DU_PONT_DIT = {
+  information: "Information",
+  changement: "Changement",
+  instruction: "Instruction",
+  question: "Question"
+};
+var estGenreDuPont = (g) => typeof g === "string" && GENRES_DU_PONT.includes(g);
+var STATUT_DU_PONT_DIT = {
+  depose: "Déposé",
+  recu: "Reçu",
+  "en-cours": "En cours",
+  fait: "Fait",
+  refuse: "Refusé",
+  question: "Une question",
+  "oui-attendu": "Oui attendu"
+};
+var STATUTS_NOUVEAUX_DU_PONT = ["depose"];
+var STATUTS_OUVERTS_DU_PONT = ["depose", "recu", "en-cours", "question", "oui-attendu"];
+var STATUTS_CLOS_DU_PONT = ["fait", "refuse"];
+var STATUTS_DE_LA_REPONSE_DU_PONT = ["en-cours", "fait", "refuse", "question", "oui-attendu"];
+var estNouveauSurLePont = (statut) => STATUTS_NOUVEAUX_DU_PONT.includes(String(statut ?? ""));
+var estClosSurLePont = (statut) => STATUTS_CLOS_DU_PONT.includes(String(statut ?? ""));
+function statutDeLaReponseDuPont(mot) {
+  const m = String(mot ?? "").trim().toLowerCase();
+  if (m === "en-cours" || m === "encours" || m === "cours") return "en-cours";
+  if (m === "fait" || m === "faite" || m === "pris-en-compte") return "fait";
+  if (m === "refuse" || m === "refusé" || m === "refusee" || m === "refusée") return "refuse";
+  if (m === "question") return "question";
+  if (m === "oui-attendu" || m === "oui") return "oui-attendu";
+  return null;
+}
+var PRIORITES_DU_PONT = ["normale", "pressee"];
+var estPrioriteDuPont = (p) => typeof p === "string" && PRIORITES_DU_PONT.includes(p);
+var OBJET_AU_PLUS2 = 120;
+var CONTENU_AU_PLUS = 2e3;
+var COMPTE_RENDU_AU_PLUS = 1e3;
+var FAITS_AU_PLUS = 1500;
+var CLES_DE_FAITS_AU_PLUS = 12;
+var MESSAGES_LUS_AU_PLUS = 50;
+var PERIME_AU_PLUS_MIN = 14 * 24 * 60;
+var sansControle2 = (t) => t.replace(/[\u0000-\u0008\u000B\u000C\u000E-\u001F\u007F]/g, "");
+var aUnNumero = (t) => /\d{8,}/.test(t.replace(/\b\d{4}-\d{2}-\d{2}(?:T[\d:.]+Z?)?\b/g, " ").replace(/[\s.-]/g, ""));
+function texteDuPont(t, auPlus, quoi) {
+  const x = sansControle2(String(t ?? "")).replace(/\r\n/g, "\n").trim();
+  if (!x) return { ok: false, motif: `${quoi}-vide`, detail: `${quoi} est vide` };
+  if (x.length > auPlus) return { ok: false, motif: `${quoi}-trop-long`, detail: `${quoi} : ${auPlus} caractères au plus` };
+  if (/[«»"“”„]/.test(x)) return { ok: false, motif: `${quoi}-cite`, detail: `${quoi} : des guillemets ; un pont ne cite jamais un message` };
+  if (aUnNumero(x)) return { ok: false, motif: `${quoi}-numero`, detail: `${quoi} : un numéro ; la clé du numéro a son champ` };
+  return { ok: true, texte: x };
+}
+var objetDuPont = (t) => texteDuPont(t, OBJET_AU_PLUS2, "objet");
+var contenuDuPont = (t) => texteDuPont(t, CONTENU_AU_PLUS, "contenu");
+var compteRenduDuPont = (t) => texteDuPont(t, COMPTE_RENDU_AU_PLUS, "compte-rendu");
+var CLE_SAINE = /^[a-zA-Z][a-zA-Z0-9]{0,30}$/;
+var CLES_DE_NUMERO = /* @__PURE__ */ new Set(["numeroCle", "prevenir", "numero"]);
+function faitsDuPont(f) {
+  if (f === void 0 || f === null) return { ok: true, faits: null };
+  if (typeof f !== "object" || Array.isArray(f)) return { ok: false, motif: "faits-illisibles", detail: "les faits sont un objet" };
+  const entrees = Object.entries(f);
+  if (entrees.length === 0) return { ok: true, faits: null };
+  if (entrees.length > CLES_DE_FAITS_AU_PLUS) return { ok: false, motif: "faits-trop-nombreux", detail: `${CLES_DE_FAITS_AU_PLUS} clés au plus` };
+  const faits = {};
+  const valeurSaine = (cle, v) => {
+    if (typeof v !== "string") return "une valeur qui n est ni un texte, ni un nombre, ni oui/non";
+    const t = sansControle2(v).trim();
+    if (!t) return null;
+    if (t.length > 200) return `${cle} : 200 caractères au plus`;
+    if (/[«»"“”„]/.test(t)) return `${cle} : des guillemets`;
+    if (!CLES_DE_NUMERO.has(cle) && aUnNumero(t)) return `${cle} : un numéro hors de son champ`;
+    return null;
+  };
+  for (const [cle, v] of entrees) {
+    if (!CLE_SAINE.test(cle)) return { ok: false, motif: "faits-cle", detail: `une clé illisible : ${cle.slice(0, 20)}` };
+    if (typeof v === "number") {
+      if (!Number.isFinite(v)) return { ok: false, motif: "faits-valeur", detail: `${cle} : un nombre illisible` };
+      faits[cle] = v;
+      continue;
+    }
+    if (typeof v === "boolean") {
+      faits[cle] = v;
+      continue;
+    }
+    if (Array.isArray(v)) {
+      if (v.length > 20) return { ok: false, motif: "faits-valeur", detail: `${cle} : vingt éléments au plus` };
+      const liste = [];
+      for (const x of v) {
+        const m2 = valeurSaine(cle, x);
+        if (m2) return { ok: false, motif: "faits-valeur", detail: m2 };
+        liste.push(sansControle2(String(x)).trim());
+      }
+      faits[cle] = liste;
+      continue;
+    }
+    const m = valeurSaine(cle, v);
+    if (m) return { ok: false, motif: "faits-valeur", detail: m };
+    faits[cle] = sansControle2(String(v)).trim();
+  }
+  if (JSON.stringify(faits).length > FAITS_AU_PLUS) return { ok: false, motif: "faits-trop-longs", detail: `${FAITS_AU_PLUS} caractères en tout` };
+  return { ok: true, faits };
+}
+var pontPerime = (m, maintenantMs) => {
+  const p = Date.parse(m.perimeLe ?? "");
+  return Number.isFinite(p) && p <= maintenantMs;
+};
+function depotDuPont(o) {
+  const pour = String(o.pour ?? "").trim().toLowerCase();
+  if (!pour) return { ok: false, motif: "pour-invalide", detail: "à quel assistant" };
+  if (pour === o.moi) return { ok: false, motif: "pour-invalide", detail: "un pont ne se tend pas vers soi-même" };
+  if (!estGenreDuPont(o.genre)) return { ok: false, motif: "genre-inconnu", detail: GENRES_DU_PONT.join(", ") };
+  const objet = objetDuPont(o.objet);
+  if (!objet.ok) return { ok: false, motif: objet.motif, detail: objet.detail };
+  const contenu = contenuDuPont(o.contenu);
+  if (!contenu.ok) return { ok: false, motif: contenu.motif, detail: contenu.detail };
+  const faits = faitsDuPont(o.faits);
+  if (!faits.ok) return { ok: false, motif: faits.motif, detail: faits.detail };
+  const priorite = o.priorite === void 0 || o.priorite === null || o.priorite === "" ? "normale" : o.priorite;
+  if (!estPrioriteDuPont(priorite)) return { ok: false, motif: "priorite-inconnue", detail: PRIORITES_DU_PONT.join(", ") };
+  const idSain2 = (v) => typeof v === "string" && /^[A-Za-z0-9_.:-]{1,80}$/.test(v.trim()) ? v.trim() : null;
+  const repondA = o.repondA === void 0 || o.repondA === null || o.repondA === "" ? null : idSain2(o.repondA);
+  if (o.repondA && !repondA) return { ok: false, motif: "repond-a-invalide" };
+  let perimeDansMin = null;
+  if (o.perimeDansMin !== void 0 && o.perimeDansMin !== null) {
+    const n = Number(o.perimeDansMin);
+    if (!Number.isFinite(n) || n < 1) return { ok: false, motif: "perime-invalide", detail: "des minutes, au moins une" };
+    perimeDansMin = Math.min(Math.round(n), PERIME_AU_PLUS_MIN);
+  }
+  return {
+    ok: true,
+    d: {
+      pour,
+      genre: o.genre,
+      objet: objet.texte,
+      contenu: contenu.texte,
+      faits: faits.faits,
+      numeroCle: o.numeroCle ?? null,
+      clientId: idSain2(o.clientId),
+      rdvId: idSain2(o.rdvId),
+      priorite,
+      repondA,
+      perimeDansMin
+    }
+  };
+}
+function reponseDuPont(o) {
+  const statut = statutDeLaReponseDuPont(o.statut);
+  if (!statut) return { ok: false, motif: "statut-inconnu", detail: STATUTS_DE_LA_REPONSE_DU_PONT.join(", ") };
+  if (estClosSurLePont(o.actuel)) return { ok: false, motif: "deja-clos", detail: `le message est ${STATUT_DU_PONT_DIT[o.actuel] ?? o.actuel}` };
+  if (!STATUTS_OUVERTS_DU_PONT.includes(o.actuel)) return { ok: false, motif: "statut-inconnu", detail: `état actuel illisible : ${String(o.actuel).slice(0, 20)}` };
+  if (o.actuel === "oui-attendu" && statut !== "fait" && statut !== "refuse") {
+    return { ok: false, motif: "apres-le-oui", detail: "après la carte, on clôt : fait ou refusé" };
+  }
+  if (statut === "oui-attendu" && o.actuel === "oui-attendu") return { ok: false, motif: "apres-le-oui", detail: "jamais un second oui" };
+  const brut = String(o.compteRendu ?? "").trim();
+  let compteRendu = null;
+  if (brut) {
+    const cr = compteRenduDuPont(brut);
+    if (!cr.ok) return { ok: false, motif: cr.motif, detail: cr.detail };
+    compteRendu = cr.texte;
+  } else if (statut !== "en-cours") {
+    return { ok: false, motif: "compte-rendu-vide", detail: `${STATUT_DU_PONT_DIT[statut]} : dis ce qui est fait, pourquoi, ou ta question` };
+  }
+  const decisionId = typeof o.decision === "string" && o.decision.trim() ? o.decision.trim() : null;
+  if (statut === "oui-attendu" && !decisionId) return { ok: false, motif: "decision-manquante", detail: "la carte déposée par decision deposer" };
+  if (statut !== "oui-attendu" && decisionId) return { ok: false, motif: "decision-hors-oui", detail: "la carte ne se donne qu avec oui-attendu" };
+  return { ok: true, r: { statut, compteRendu, decisionId } };
+}
+var notificationDuPont = (nomDe, nomPour) => ({ titre: `Un message pressé attend ${nomPour}`, corps: `${nomDe} a déposé un message sur le pont ; ${nomPour} dort. Relancez-le d'un clic.` });
+
 // scripts/serveur/assistants-maison.ts
-var VERSION = "2026-11-05-a · une consigne aux assistants : consigne.lire, consigne.repondre, consigne.passer ; défaire rendu par les gestes faits seuls";
+var VERSION = "2026-12-15-a · le pont des assistants : pont.deposer, pont.lire, pont.repondre ; le passage compte ce qui attend sur le pont";
 var BRANCHE_PHARE = "br-40r6u6frno";
 var ECRAN = "Les assistants";
 var ADRESSE_DES_ASSISTANTS = "/trone/#/assistants";
 var ETIQUETTE_DES_NOTIFICATIONS = "mnd-assistants";
 var ETIQUETTE_DES_CONSIGNES = "mnd-consignes";
+var ETIQUETTE_DU_PONT = "mnd-pont";
 var ENVOI_MAX_MS = 8e3;
 var FENETRE_DU_VERROU_JOURS = 90;
 var TZ = "Africa/Porto-Novo";
@@ -1529,6 +1706,20 @@ var Serveur = class {
     await this.journalise(de.nom, { verbe: "pose", table: "assistants_relais", pieceId: id, piece: `Relais : ${RELAIS_DIT[r.genre]}`, branchId: de.branch_id });
     return { id, sent };
   }
+  /** Ce qui attend sur le pont, au passage : des nombres seulement (le
+      détail vient par `pont.lire`). Les messages périmés ne comptent pas. */
+  async pontAuPassage(moi, maintenantMs) {
+    try {
+      const [pourMoi, retours] = await Promise.all([
+        this.sb.from("assistants_pont").select("id, statut, perime_le").eq("pour", moi.id).in("statut", [...STATUTS_OUVERTS_DU_PONT]).limit(500),
+        this.sb.from("assistants_pont").select("id").eq("de", moi.id).is("retour_vu_le", null).not("retour_le", "is", null).limit(500)
+      ]);
+      const ouverts = (pourMoi.data ?? []).filter((m) => !pontPerime({ perimeLe: m.perime_le ?? null }, maintenantMs));
+      return { nouveaux: ouverts.filter((m) => estNouveauSurLePont(m.statut)).length, ouverts: ouverts.length, retours: (retours.data ?? []).length };
+    } catch {
+      return { nouveaux: 0, ouverts: 0, retours: 0 };
+    }
+  }
   /** L'autre assistant : celui dont le porteur tient ce maître. */
   async assistantDuMaitre(pourMaitre, saufId) {
     if (!pourMaitre) return null;
@@ -1651,10 +1842,11 @@ async function passage(s, moi, d) {
     }
   }
   await s.sb.from("assistants").update({ vu_le: maintenant, eveille_depuis: eveilleDepuis, etat }).eq("id", moi.id);
-  const [relaisLus, decisionsLues, tous] = await Promise.all([
+  const [relaisLus, decisionsLues, tous, pont] = await Promise.all([
     s.sb.from("assistants_relais").select("*").eq("pour", moi.id).is("traite_le", null).order("quand", { ascending: true }).limit(200),
     s.sb.from("assistants_decisions").select("*").eq("assistant", moi.id).not("tranchee", "is", null).is("executee_le", null).order("cree_le", { ascending: true }).limit(200),
-    s.assistants()
+    s.assistants(),
+    s.pontAuPassage(moi, maintenantMs)
   ]);
   const relais = (relaisLus.data ?? []).map(relaisDe).filter((r) => !relaisPerime(r, maintenantMs));
   const decisions = (decisionsLues.data ?? []).map(decisionDe);
@@ -1664,7 +1856,7 @@ async function passage(s, moi, d) {
   });
   const heure = aCotonou(maintenantMs).heure;
   const veille = { dansLaVeille: dansLaVeille(heure, reglages), rythmeMin: rythmeA(heure, reglages), crons: cronsDeLaVeille(reglages) };
-  return rendu({ assistant: { id: moi.id, nom: moi.nom }, precedentVuLe, eveilleDepuis, empeche: etat.empeche ?? null, notifie, reglages, veille, mode, notifieCartes, relais, decisions, autres });
+  return rendu({ assistant: { id: moi.id, nom: moi.nom }, precedentVuLe, eveilleDepuis, empeche: etat.empeche ?? null, notifie, reglages, veille, mode, notifieCartes, relais, decisions, autres, pont });
 }
 async function relaisDeposer(s, moi, d) {
   const genre = d.genre;
@@ -2311,6 +2503,169 @@ async function consignePasser(s, moi, d) {
   if (!ecrit || ecrit.length === 0) return refus("modifie-entre-temps", 409);
   return rendu({ id, pour: cible.id, nom: cible.nom, relie: !!cible.empreinte });
 }
+var messageDuPont = (l) => ({
+  id: l.id,
+  de: l.de,
+  pour: l.pour,
+  genre: l.genre,
+  objet: l.objet,
+  contenu: l.contenu,
+  faits: l.faits ?? null,
+  numeroCle: l.numero_cle ?? null,
+  clientId: l.client_id ?? null,
+  rdvId: l.rdv_id ?? null,
+  priorite: l.priorite,
+  repondA: l.repond_a ?? null,
+  statut: l.statut,
+  compteRendu: l.compte_rendu ?? null,
+  decisionId: l.decision_id ?? null,
+  quand: l.quand,
+  recuLe: l.recu_le ?? null,
+  traiteLe: l.traite_le ?? null,
+  perimeLe: l.perime_le ?? null,
+  retourLe: l.retour_le ?? null
+});
+async function pontDeposer(s, moi, d) {
+  const juge = depotDuPont({
+    moi: moi.id,
+    pour: d.pour,
+    genre: d.genre,
+    objet: d.objet,
+    contenu: d.contenu,
+    faits: d.faits,
+    numeroCle: numeroCle(chaine(d.numeroCle)) ?? null,
+    clientId: d.clientId,
+    rdvId: d.rdvId,
+    priorite: d.priorite,
+    repondA: d.repondA,
+    perimeDansMin: d.perimeDansMin
+  });
+  if (!juge.ok) return refus(juge.motif, 400, juge.detail ? { detail: juge.detail } : {});
+  const v = juge.d;
+  const pour = await s.assistant(v.pour);
+  if (!pour) return refus("assistant-inconnu", 404);
+  if (v.repondA) {
+    const { data: parent } = await s.sb.from("assistants_pont").select("id, de, pour").eq("id", v.repondA).maybeSingle();
+    const p = parent ?? null;
+    if (!p) return refus("repond-a-inconnu", 404);
+    if (p.de !== moi.id && p.pour !== moi.id) return refus("pas-ton-fil", 403);
+  }
+  const maintenantMs = Date.now();
+  const maintenant = new Date(maintenantMs).toISOString();
+  const id = identifiant("pont");
+  const { error } = await s.sb.from("assistants_pont").insert({
+    id,
+    de: moi.id,
+    pour: pour.id,
+    genre: v.genre,
+    objet: v.objet,
+    contenu: v.contenu,
+    faits: v.faits,
+    numero_cle: v.numeroCle,
+    client_id: v.clientId,
+    rdv_id: v.rdvId,
+    priorite: v.priorite,
+    repond_a: v.repondA,
+    statut: "depose",
+    quand: maintenant,
+    perime_le: v.perimeDansMin ? plusTard(maintenantMs, v.perimeDansMin) : null,
+    branch_id: moi.branch_id ?? null
+  });
+  if (error) {
+    dis("pont non déposé", { motif: String(error.message ?? "").slice(0, 80) });
+    return refus("pont-absent", 503);
+  }
+  let notifie = 0;
+  const e = etatDe(assistantDe(pour), maintenantMs, await s.reglages());
+  const dort = e.etat !== "eveille";
+  if (v.priorite === "pressee") {
+    if (dort && notificationPermise(aCotonou(maintenantMs).heure)) {
+      const { titre, corps } = notificationDuPont(moi.nom, pour.nom);
+      notifie = await s.notifieLeCompte(pour.porteur_user_id, titre, corps, ETIQUETTE_DU_PONT);
+      if (notifie) await s.sb.from("assistants_pont").update({ notifie_le: maintenant }).eq("id", id);
+    }
+  }
+  await s.journalise(moi.nom, { verbe: "pose", table: "assistants_pont", pieceId: id, piece: `Pont : ${GENRE_DU_PONT_DIT[v.genre]} pour ${pour.nom}`, branchId: moi.branch_id });
+  dis("pont", { de: moi.id, pour: pour.id, genre: v.genre, priorite: v.priorite, notifie });
+  return rendu({ id, pour: pour.id, nom: pour.nom, relie: !!pour.empreinte, dort, notifie });
+}
+async function pontLire(s, moi, d) {
+  const marquer = d.marquer !== false;
+  const maintenantMs = Date.now();
+  const maintenant = new Date(maintenantMs).toISOString();
+  const [pourMoi, deMoi] = await Promise.all([
+    s.sb.from("assistants_pont").select("*").eq("pour", moi.id).in("statut", [...STATUTS_OUVERTS_DU_PONT]).order("quand", { ascending: true }).limit(MESSAGES_LUS_AU_PLUS),
+    s.sb.from("assistants_pont").select("*").eq("de", moi.id).is("retour_vu_le", null).not("retour_le", "is", null).order("retour_le", { ascending: true }).limit(MESSAGES_LUS_AU_PLUS)
+  ]);
+  if (pourMoi.error || deMoi.error) {
+    dis("pont illisible", { motif: String((pourMoi.error ?? deMoi.error)?.message ?? "").slice(0, 80) });
+    return refus("pont-absent", 503);
+  }
+  try {
+    await s.sb.from("assistants").update({ guette_le: maintenant }).eq("id", moi.id);
+  } catch {
+  }
+  const lignes = (pourMoi.data ?? []).filter((m) => !pontPerime({ perimeLe: m.perime_le ?? null }, maintenantMs));
+  const retoursLus = deMoi.data ?? [];
+  const ids = lignes.map((l) => l.decision_id).filter((x) => !!x);
+  const cartes = /* @__PURE__ */ new Map();
+  if (ids.length) {
+    const { data: decs } = await s.sb.from("assistants_decisions").select("*").in("id", ids);
+    for (const dec of decs ?? []) cartes.set(dec.id, dec);
+  }
+  const nouveaux = lignes.filter((l) => estNouveauSurLePont(l.statut)).map((l) => l.id);
+  if (marquer && nouveaux.length) {
+    await s.sb.from("assistants_pont").update({ statut: "recu", recu_le: maintenant }).in("id", nouveaux).eq("pour", moi.id).in("statut", [...STATUTS_NOUVEAUX_DU_PONT]);
+  }
+  if (marquer && retoursLus.length) {
+    await s.sb.from("assistants_pont").update({ retour_vu_le: maintenant }).in("id", retoursLus.map((m) => m.id)).eq("de", moi.id).is("retour_vu_le", null);
+  }
+  const messages = lignes.map((l) => {
+    const m = messageDuPont(l);
+    const dec = l.decision_id ? cartes.get(l.decision_id) : void 0;
+    const nouveau = estNouveauSurLePont(l.statut);
+    return {
+      ...m,
+      nouveau,
+      ...marquer && nouveau ? { statut: "recu", recuLe: maintenant } : {},
+      ...dec ? { carte: { tranchee: dec.tranchee ?? null, texteModifie: dec.texte_modifie ?? null, executeeLe: dec.executee_le ?? null } } : {}
+    };
+  });
+  const retours = retoursLus.map(messageDuPont);
+  return rendu({ assistant: { id: moi.id, nom: moi.nom }, nouveaux: nouveaux.length, marques: marquer ? nouveaux.length + retoursLus.length : 0, messages, retours });
+}
+async function pontRepondre(s, moi, d) {
+  const id = chaine(d.id);
+  if (!id) return refus("id");
+  const { data } = await s.sb.from("assistants_pont").select("*").eq("id", id).maybeSingle();
+  const m = data ?? null;
+  if (!m) return refus("pont-inconnu", 404);
+  if (m.pour !== moi.id) return refus("pas-a-toi", 403);
+  const juge = reponseDuPont({ actuel: m.statut, statut: d.statut, compteRendu: d.compteRendu, decision: d.decision });
+  if (!juge.ok) return refus(juge.motif, juge.motif === "deja-clos" ? 409 : 400, juge.detail ? { detail: juge.detail } : {});
+  const r = juge.r;
+  if (r.decisionId) {
+    const { data: dec } = await s.sb.from("assistants_decisions").select("id, assistant").eq("id", r.decisionId).maybeSingle();
+    if (!dec) return refus("decision-inconnue", 404);
+    if (dec.assistant !== moi.id) return refus("pas-ta-carte", 403);
+  }
+  const maintenant = (/* @__PURE__ */ new Date()).toISOString();
+  const clos = STATUTS_CLOS_DU_PONT.includes(r.statut);
+  const patch = {
+    statut: r.statut,
+    recu_le: m.recu_le ?? maintenant,
+    retour_le: maintenant,
+    retour_vu_le: null,
+    ...r.compteRendu ? { compte_rendu: r.compteRendu } : {},
+    ...clos ? { traite_le: maintenant } : {},
+    ...r.decisionId ? { decision_id: r.decisionId } : {}
+  };
+  const { data: ecrit } = await s.sb.from("assistants_pont").update(patch).eq("id", id).eq("pour", moi.id).eq("statut", m.statut).select("id");
+  if (!ecrit || ecrit.length === 0) return refus("modifie-entre-temps", 409);
+  if (clos) await s.journalise(moi.nom, { verbe: "modifie", table: "assistants_pont", pieceId: id, piece: `Pont : ${r.statut === "fait" ? "fait" : "refusé"}`, branchId: moi.branch_id });
+  dis("pont répondu", { par: moi.id, statut: r.statut, carte: !!r.decisionId });
+  return rendu({ id, statut: r.statut, clos });
+}
 async function jetonDonner(s, qui, d) {
   const id = chaine(d.id).toLowerCase();
   if (!/^[a-z][a-z0-9-]{1,30}$/.test(id)) return refus("id-invalide");
@@ -2588,6 +2943,12 @@ Deno.serve(async (req) => {
           return await consigneRepondre(s, moi, d);
         case "consigne.passer":
           return await consignePasser(s, moi, d);
+        case "pont.deposer":
+          return await pontDeposer(s, moi, d);
+        case "pont.lire":
+          return await pontLire(s, moi, d);
+        case "pont.repondre":
+          return await pontRepondre(s, moi, d);
       }
     } else {
       const qui = porte.qui;

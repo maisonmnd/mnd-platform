@@ -317,7 +317,8 @@ tables.assistants_consignes.push(
 );
 
 const sante = await (await handler!(new Request('http://f/assistants-maison', { method: 'GET' }))).json() as Reponse;
-dit('la version dit les consignes', true, String(sante.version).startsWith('2026-11-05-a · une consigne aux assistants'));
+/* La fonction a grandi depuis (le pont, 15 décembre 2026) : sa version est celle des consignes ou une plus récente. */
+dit('la version dit les consignes, ou une plus récente', true, String(sante.version).slice(0, 12) >= '2026-11-05-a');
 dit('le contrat : les trois actions passent par la porte des assistants, jamais par celle d un souverain', [true, 'jeton', 'jeton', 'jeton', 403, 'mauvaise-porte', 403], [
   ['consigne.lire', 'consigne.repondre', 'consigne.passer'].every((a) => (ACTIONS_DU_JETON as readonly string[]).includes(a)),
   porteDeLAction('consigne.lire'), porteDeLAction('consigne.repondre'), porteDeLAction('consigne.passer'),

@@ -24,6 +24,7 @@ import type { Geste } from '../../../../shared/journal';
 import ConseilDuMatin from './ConseilDuMatin';
 import ConsigneAuxAssistants from './ConsigneAuxAssistants';
 import MesurerOpale from './MesurerOpale';
+import PontDesAssistants from './PontDesAssistants';
 import './assistants.css';
 
 /* ═══════════════════════════════════════════════════════════════════
@@ -53,7 +54,10 @@ import './assistants.css';
         professionnel, sur les 200 $ du mois ; les plafonds se règlent ici ;
         puis MESURER OPALE (2 décembre 2026, audit B10, `MesurerOpale`) :
         ses demandes, ses rendez-vous, ses délais, ses mains, son coût ;
-     ⑥ LES RELAIS, ⑦ LE JOURNAL DU JOUR, ⑧ LES RÉGLAGES de la veille ;
+     ⑥ LES RELAIS, puis LE PONT (15 décembre 2026, `PontDesAssistants`) :
+        ce que les assistants s'échangent entre eux, information, changement,
+        instruction, question, et où chaque message en est ; la direction lit ;
+     ⑦ LE JOURNAL DU JOUR, ⑧ LES RÉGLAGES de la veille ;
      ⑨ LES TROIS NIVEAUX : seul, en carte, jamais.
 
    RIEN NE SE LIT EN TEMPS RÉEL : à l'ouverture et toutes les 60 secondes.
@@ -552,6 +556,9 @@ export default function Assistants() {
           })}
         </div>
       </section>
+
+      {/* ══ ⑥ bis LE PONT DES ASSISTANTS (15 décembre 2026) : la direction seule, en lecture ══ */}
+      {(!monProfil || estSouverain) && <PontDesAssistants maintenant={maintenant} />}
 
       {/* ══ ⑦ LE JOURNAL DU JOUR ══ */}
       <section className="ast-carte" aria-label="Le journal du jour">

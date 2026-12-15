@@ -38,6 +38,9 @@ const COMPTES_DU_BILAN = [['lus', 'lus'], ['repondus', 'repondus'], ['pouces', '
 const GENRES_DE_NOTIFICATION = [...GENRES_DE_RELAIS, 'decision', 'sommeil', 'empeche'];
 // RECOPIÉ de consignes-pur.ts (statutDeLaReponse) : ce qu'un assistant répond à une consigne, et ses synonymes.
 const STATUTS_DE_LA_REPONSE = { faite: 'faite', fait: 'faite', 'oui-attendu': 'oui-attendu', oui: 'oui-attendu', 'en-attente': 'en-attente', attente: 'en-attente' };
+// RECOPIÉ de pont-pur.ts (GENRES_DU_PONT, PRIORITES_DU_PONT, statutDeLaReponseDuPont) : le pont des assistants, 15 décembre 2026.
+const GENRES_DU_PONT = ['information', 'changement', 'instruction', 'question'];
+const STATUTS_DU_PONT_EN_REPONSE = { 'en-cours': 'en-cours', encours: 'en-cours', cours: 'en-cours', fait: 'fait', faite: 'fait', 'pris-en-compte': 'fait', refuse: 'refuse', 'refusé': 'refuse', refusee: 'refuse', 'refusée': 'refuse', question: 'question', 'oui-attendu': 'oui-attendu', oui: 'oui-attendu' };
 
 /* ── Ce qui s'écrit : toujours masqué ─────────────────────────────────── */
 
@@ -114,6 +117,27 @@ Sous-commandes :
   consigne passer --id <id> --pour <id d'assistant> [--mot "..."]
             (hors de ton domaine : à l'assistant qui s'en occupe ; le fil le dit. Le mot :
              200 caractères au plus, pourquoi tu la passes)
+  pont deposer --pour <id d'assistant> --genre information|changement|instruction|question
+            --objet "..." --contenu "..." [--faits '<json>'] [--numero <n>] [--client <id>] [--rdv <id>]
+            [--pressee] [--repond-a <id>] [--perime-dans <min>]
+            (le pont des assistants, 15 décembre 2026 : ce que tu sais, ce qui change, ce que l'autre
+             doit faire, ce que tu lui demandes. L'objet : 120 caractères ; le contenu : 2000 ; sans
+             guillemets (un pont ne cite jamais un message) ni numéro dans le texte (--numero a son
+             champ). --faits : un objet JSON plat, ce que l'autre exécute (numeroCle, services, date,
+             time, pour…). --pressee : si l'autre dort, son porteur est prévenu, une fois, de 7 h à 22 h.
+             --repond-a : le fil, pour répondre à un message reçu ou préciser le tien)
+  pont lire [--regarder]
+            (ce qui m'est déposé et pas encore clos : les nouveaux passent « reçu » ; et les RETOURS
+             sur mes messages pas encore vus (en cours, fait, refusé, une question, un oui attendu),
+             marqués vus. --regarder : voir sans rien marquer, comme le guetteur. Un message « oui
+             attendu » revient avec l'état de sa carte)
+  pont repondre --id <id> --statut en-cours|fait|refuse|question|oui-attendu [--compte-rendu "..."]
+            [--decision <id de carte>]
+            (fait : exécuté seul, dans ton domaine, ou pris en compte ; refuse : hors de ton domaine
+               ou contraire à la charte, dis pourquoi ; question : il te manque un fait ; oui-attendu :
+               un message, l'argent ou un effacement ; dépose d'abord la carte par decision deposer
+               SANS --notifier, puis donne son id ; après le oui exécuté : --statut fait.
+             Le compte rendu : 1000 caractères, exigé sauf pour en-cours ; sans guillemets ni numéro)
 
 Options communes :
   --essai      affiche la requête qui partirait (jeton masqué), sans l'envoyer
@@ -121,6 +145,7 @@ Options communes :
 
 Genres de relais   : ${GENRES_DE_RELAIS.join(', ')}
 Genres de décision : ${GENRES_DE_DECISION.join(', ')}
+Genres du pont     : ${GENRES_DU_PONT.join(', ')}
 Genres de notification : les genres de relais, puis decision, sommeil, empeche
 
 Sortie : le JSON de la fonction sur la sortie standard ; code 0 si ok, 1 sinon.
@@ -130,7 +155,7 @@ Exemple (31 octobre 2026) :
 
 /* ── Les arguments ────────────────────────────────────────────────────── */
 
-const DRAPEAUX = new Set(['essai', 'aide', 'tenue', 'ajouter', 'notifier', 'autre', 'regarder']);
+const DRAPEAUX = new Set(['essai', 'aide', 'tenue', 'ajouter', 'notifier', 'autre', 'regarder', 'pressee']);
 
 function litLesArguments(argv) {
   const mots = []; const options = {};
@@ -266,6 +291,13 @@ function statutDe(options) {
   if (!s) throw new Erreur('option-invalide', '--statut attend faite, oui-attendu ou en-attente');
   return s;
 }
+/* LE PONT (15 décembre 2026) : le statut d'une réponse, et les faits d'un message (un objet JSON plat ; la fonction relit). */
+function statutDuPontDe(options) {
+  const v = exige(options, 'statut', '--statut en-cours|fait|refuse|question|oui-attendu').toLowerCase();
+  const s = STATUTS_DU_PONT_EN_REPONSE[v];
+  if (!s) throw new Erreur('option-invalide', '--statut attend en-cours, fait, refuse, question ou oui-attendu');
+  return s;
+}
 
 /* ── Les sous-commandes → le corps de la requête ──────────────────────── */
 
@@ -394,6 +426,35 @@ function corpsDe(mots, options, reglages) {
       const n = numero(options, 'numero', false);
       if (n) return { action: 'fiche.chercher', numeroCle: n };
       return { action: 'fiche.chercher', nom: exige(options, 'nom', '--nom "..." ou --numero <n>') };
+    }
+    case 'pont deposer': {
+      const objet = exige(options, 'objet', '--objet "..."');
+      if (objet.length > 120) throw new Erreur('option-invalide', '--objet : 120 caractères au plus');
+      const contenu = exige(options, 'contenu', '--contenu "..."');
+      if (contenu.length > 2000) throw new Erreur('option-invalide', '--contenu : 2000 caractères au plus');
+      return sansVide({
+        action: 'pont.deposer',
+        pour: exige(options, 'pour', "--pour <id d'assistant>"),
+        genre: genreParmi(options, GENRES_DU_PONT, 'un genre du pont'),
+        objet, contenu,
+        faits: faitsDe(options),
+        numeroCle: numero(options, 'numero', false),
+        clientId: texte(options, 'client') || undefined,
+        rdvId: texte(options, 'rdv') || undefined,
+        priorite: options.pressee === true ? 'pressee' : undefined,
+        repondA: texte(options, 'repond-a') || undefined,
+        perimeDansMin: entier(options, 'perime-dans', 1),
+      });
+    }
+    case 'pont lire':
+      return options.regarder === true ? { action: 'pont.lire', marquer: false } : { action: 'pont.lire' };
+    case 'pont repondre': {
+      const compteRendu = texte(options, 'compte-rendu');
+      if (compteRendu.length > 1000) throw new Erreur('option-invalide', '--compte-rendu : 1000 caractères au plus');
+      return sansVide({
+        action: 'pont.repondre', id: exige(options, 'id'), statut: statutDuPontDe(options),
+        compteRendu: compteRendu || undefined, decision: texte(options, 'decision') || undefined,
+      });
     }
     default:
       throw new Erreur('sous-commande-inconnue', `${cle || '(rien)'} : voir --aide`);

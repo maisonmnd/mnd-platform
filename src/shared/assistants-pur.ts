@@ -746,6 +746,10 @@ export const ACTIONS_DU_JETON = [
   /* 5 novembre 2026, une consigne aux assistants : la lire (ou la regarder sans
      la marquer, pour le guetteur), y répondre, la passer à un autre. */
   'consigne.lire', 'consigne.repondre', 'consigne.passer',
+  /* 15 décembre 2026, le pont des assistants : déposer un message à un autre
+     assistant, lire ce qui m'est déposé et les retours sur mes messages (ou
+     regarder sans marquer, pour le guetteur), répondre. */
+  'pont.deposer', 'pont.lire', 'pont.repondre',
 ] as const;
 /* 2 novembre 2026 : « Je suis loin / Je suis là », le bouton du porteur. */
 export const ACTIONS_DU_SOUVERAIN = ['jeton.donner', 'jeton.retirer', 'decision.trancher', 'place.trancher', 'loin.basculer'] as const;

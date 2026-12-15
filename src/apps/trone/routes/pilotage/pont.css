@@ -1,0 +1,21 @@
+/* LE PONT DES ASSISTANTS, 15 décembre 2026. Dans la grammaire de l'écran
+   « Les assistants » (classes ast-*) : indigo pour ce qui est fait, cuivre
+   pour ce qui attend un oui, l'encre douce pour le reste ; un refus se dit
+   en cuivre sombre, jamais en rouge. Aucun vert, rouge ni jaune.
+   Préfixe `pnt-`. Tient dans un téléphone debout. */
+.pnt-pastille { justify-self: end; font: 500 10.5px/1.2 var(--font-sans); letter-spacing: .08em; text-transform: uppercase; padding: 3px 9px; border-radius: 3px; white-space: nowrap; border: 1px solid transparent; }
+.pnt-pastille.est-fait { background: var(--indigo-50, #E7E8F2); color: var(--color-indigo); }
+.pnt-pastille.est-attente { color: var(--ink-soft); border-color: var(--hairline); }
+.pnt-pastille.est-alerte { background: var(--color-copper, #B97A4A); color: var(--color-ivoire, #F6F1E7); }
+.pnt-pastille.est-refus { color: var(--copper-700); border-color: var(--copper-700); }
+.pnt-contenu { white-space: pre-line; }
+.pnt-fil { margin: 0; font-style: italic; }
+.pnt-fait { display: contents; }
+.pnt-retour { border-left: 3px solid var(--color-indigo); background: var(--surface-card); padding: 8px 12px; font-size: 13.5px; line-height: 1.5; display: flex; flex-direction: column; gap: 6px; color: var(--ink); overflow-wrap: anywhere; white-space: pre-line; min-width: 0; }
+.pnt-retour.est-alerte { border-left-color: var(--color-copper, #B97A4A); }
+.pnt-retour.est-refus { border-left-color: var(--copper-700); }
+.pnt-retour__qui { font: 500 11px/1.2 var(--font-sans); letter-spacing: .12em; text-transform: uppercase; color: var(--copper-700); }
+.pnt-plus { display: flex; justify-content: flex-start; }
+@media (max-width: 640px) {
+  .pnt-pastille { grid-column: 1 / -1; justify-self: start; }
+}

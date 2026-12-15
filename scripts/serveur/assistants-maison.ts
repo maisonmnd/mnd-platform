@@ -49,6 +49,18 @@
    seuls (rdv.poser, rdv.deplacer, rdv.annuler, note.poser) rendent leur
    `defaire`, que l'assistant recopie dans sa réponse.
 
+   LE PONT DES ASSISTANTS (15 décembre 2026) : un assistant dépose à un
+   autre une information, un changement, une instruction ou une question
+   (table `assistants_pont`, 0290 ; `pont.deposer`, l'objet et le contenu
+   passés au filtre du pont : sans guillemets, sans numéro, jusqu'à deux
+   mille caractères, des faits structurés) ; `pont.lire` rend à celui qui
+   reçoit ce qui lui est déposé (« déposé » devient « reçu ») et à celui qui
+   a déposé les retours qu'il n'a pas encore vus (livré exactement une fois
+   dans les deux sens ; `marquer: false` pour le guetteur) ; `pont.repondre`
+   dit en cours, fait, refusé, une question, ou un oui attendu avec sa carte.
+   Un message pressé déposé à un assistant qui dort prévient son porteur,
+   une fois, de 7 h à 22 h. Les règles : shared/pont-pur.
+
    AUCUN SECRET ICI : SUPABASE_URL et CLE_SERVICE (ou SUPABASE_SERVICE_ROLE_KEY)
    viennent de l'environnement ; WA_TOKEN, WA_PHONE_ID, WA_TEMPLATE_CONF
    seulement pour savoir si la pièce WhatsApp se dépose. GET sans clé : la
@@ -79,6 +91,10 @@ import {
   CONSIGNES_LUES_AU_PLUS, DEFAIRE_PENDANT_MS, MOT_DE_PASSE_AU_PLUS, STATUTS_A_LIRE, STATUTS_NOUVEAUX, defaireDeLAnnulation, defaireDeLaNote, defaireDeLaPose,
   defaireDuDeplacement, estNouvelle, notificationDuOui, peutPasser, reponseDeConsigne,
 } from '../../src/shared/consignes-pur';
+import {
+  MESSAGES_LUS_AU_PLUS, STATUTS_CLOS_DU_PONT, STATUTS_NOUVEAUX_DU_PONT, STATUTS_OUVERTS_DU_PONT, GENRE_DU_PONT_DIT, depotDuPont, estNouveauSurLePont,
+  notificationDuPont, pontPerime, reponseDuPont, type GenreDuPont, type PontAuPassage,
+} from '../../src/shared/pont-pur';
 
 declare const Deno: {
   env: { get(nom: string): string | undefined };
@@ -88,13 +104,14 @@ declare const Deno: {
 /* 2 novembre 2026 : la veille suit les réglages (rythme du jour et du soir) ;
    le seuil du sommeil n'est plus une constante, le passage rend ses crons.
    Puis, le même jour, le socle de la Maison intelligente. */
-const VERSION = '2026-11-05-a · une consigne aux assistants : consigne.lire, consigne.repondre, consigne.passer ; défaire rendu par les gestes faits seuls';
+const VERSION = '2026-12-15-a · le pont des assistants : pont.deposer, pont.lire, pont.repondre ; le passage compte ce qui attend sur le pont';
 /** La maison phare, quand l'assistant n'a pas de branche et que la table n'en dit pas. */
 const BRANCHE_PHARE = 'br-40r6u6frno';
 const ECRAN = 'Les assistants';
 const ADRESSE_DES_ASSISTANTS = '/trone/#/assistants';
 const ETIQUETTE_DES_NOTIFICATIONS = 'mnd-assistants';
 const ETIQUETTE_DES_CONSIGNES = 'mnd-consignes';
+const ETIQUETTE_DU_PONT = 'mnd-pont';
 /** Un appel à push-notify ne pend jamais au-delà. */
 const ENVOI_MAX_MS = 8_000;
 /** La fenêtre de `pose_si_libre` (0140) : de demain à quatre-vingt-dix jours, comptés à Cotonou. */
@@ -140,6 +157,13 @@ type LigneConsigne = {
   defaire?: unknown; decision_id?: string | null; ecrite_le: string; lue_le?: string | null; faite_le?: string | null;
   passee_de?: string | null; passee_le?: string | null; passee_mot?: string | null; notifie_le?: string | null;
   defaite_le?: string | null; defaite_par?: string | null; branch_id?: string | null;
+};
+/** Un message du pont (0290), tel que la table le garde. */
+type LignePont = {
+  id: string; de: string; pour: string; genre: string; objet: string; contenu: string; faits?: Record<string, unknown> | null;
+  numero_cle?: string | null; client_id?: string | null; rdv_id?: string | null; priorite: string; repond_a?: string | null;
+  statut: string; compte_rendu?: string | null; decision_id?: string | null; quand: string; recu_le?: string | null; traite_le?: string | null;
+  perime_le?: string | null; retour_le?: string | null; retour_vu_le?: string | null; notifie_le?: string | null; branch_id?: string | null;
 };
 type Fiche = { id: string; name?: string; prenom?: string; phone?: string; phone2?: string; civilite?: string; auMasculin?: boolean; branchId?: string };
 type Souverain = { userId: string; nom: string };
@@ -357,6 +381,22 @@ class Serveur {
     return { id, sent };
   }
 
+  /** Ce qui attend sur le pont, au passage : des nombres seulement (le
+      détail vient par `pont.lire`). Les messages périmés ne comptent pas. */
+  async pontAuPassage(moi: LigneAssistant, maintenantMs: number): Promise<PontAuPassage> {
+    try {
+      const [pourMoi, retours] = await Promise.all([
+        this.sb.from('assistants_pont').select('id, statut, perime_le').eq('pour', moi.id).in('statut', [...STATUTS_OUVERTS_DU_PONT]).limit(500),
+        this.sb.from('assistants_pont').select('id').eq('de', moi.id).is('retour_vu_le', null).not('retour_le', 'is', null).limit(500),
+      ]);
+      const ouverts = ((pourMoi.data ?? []) as LignePont[]).filter((m) => !pontPerime({ perimeLe: m.perime_le ?? null }, maintenantMs));
+      return { nouveaux: ouverts.filter((m) => estNouveauSurLePont(m.statut)).length, ouverts: ouverts.length, retours: ((retours.data ?? []) as unknown[]).length };
+    } catch {
+      /* la table manque avant 0290 : le passage ne tombe pas pour autant */
+      return { nouveaux: 0, ouverts: 0, retours: 0 };
+    }
+  }
+
   /** L'autre assistant : celui dont le porteur tient ce maître. */
   async assistantDuMaitre(pourMaitre: string, saufId: string): Promise<LigneAssistant | null> {
     if (!pourMaitre) return null;
@@ -475,10 +515,11 @@ async function passage(s: Serveur, moi: LigneAssistant, d: Corps): Promise<Respo
   }
   await s.sb.from('assistants').update({ vu_le: maintenant, eveille_depuis: eveilleDepuis, etat }).eq('id', moi.id);
 
-  const [relaisLus, decisionsLues, tous] = await Promise.all([
+  const [relaisLus, decisionsLues, tous, pont] = await Promise.all([
     s.sb.from('assistants_relais').select('*').eq('pour', moi.id).is('traite_le', null).order('quand', { ascending: true }).limit(200),
     s.sb.from('assistants_decisions').select('*').eq('assistant', moi.id).not('tranchee', 'is', null).is('executee_le', null).order('cree_le', { ascending: true }).limit(200),
     s.assistants(),
+    s.pontAuPassage(moi, maintenantMs),
   ]);
   const relais = ((relaisLus.data ?? []) as LigneRelais[]).map(relaisDe).filter((r) => !relaisPerime(r, maintenantMs));
   const decisions = ((decisionsLues.data ?? []) as LigneDecision[]).map(decisionDe);
@@ -490,7 +531,7 @@ async function passage(s: Serveur, moi: LigneAssistant, d: Corps): Promise<Respo
      telles quelles (charte, section 3) et sait si cette heure en est. */
   const heure = aCotonou(maintenantMs).heure;
   const veille = { dansLaVeille: dansLaVeille(heure, reglages), rythmeMin: rythmeA(heure, reglages), crons: cronsDeLaVeille(reglages) };
-  return rendu({ assistant: { id: moi.id, nom: moi.nom }, precedentVuLe, eveilleDepuis, empeche: etat.empeche ?? null, notifie, reglages, veille, mode, notifieCartes, relais, decisions, autres });
+  return rendu({ assistant: { id: moi.id, nom: moi.nom }, precedentVuLe, eveilleDepuis, empeche: etat.empeche ?? null, notifie, reglages, veille, mode, notifieCartes, relais, decisions, autres, pont });
 }
 
 async function relaisDeposer(s: Serveur, moi: LigneAssistant, d: Corps): Promise<Response> {
@@ -1124,6 +1165,134 @@ async function consignePasser(s: Serveur, moi: LigneAssistant, d: Corps): Promis
   return rendu({ id, pour: cible.id, nom: cible.nom, relie: !!cible.empreinte });
 }
 
+/* ── LE PONT DES ASSISTANTS (15 décembre 2026) ─────────────────────────
+   Un assistant dépose à un autre (table `assistants_pont`, 0290) ; celui qui
+   reçoit lit, exécute selon les trois niveaux de la charte, répond ; celui
+   qui a déposé voit le retour à sa prochaine lecture. Les règles :
+   shared/pont-pur. Le journal de la fonction ne porte ni objet ni contenu. */
+const messageDuPont = (l: LignePont) => ({
+  id: l.id, de: l.de, pour: l.pour, genre: l.genre, objet: l.objet, contenu: l.contenu, faits: l.faits ?? null,
+  numeroCle: l.numero_cle ?? null, clientId: l.client_id ?? null, rdvId: l.rdv_id ?? null, priorite: l.priorite,
+  repondA: l.repond_a ?? null, statut: l.statut, compteRendu: l.compte_rendu ?? null, decisionId: l.decision_id ?? null,
+  quand: l.quand, recuLe: l.recu_le ?? null, traiteLe: l.traite_le ?? null, perimeLe: l.perime_le ?? null, retourLe: l.retour_le ?? null,
+});
+
+async function pontDeposer(s: Serveur, moi: LigneAssistant, d: Corps): Promise<Response> {
+  const juge = depotDuPont({
+    moi: moi.id, pour: d.pour, genre: d.genre, objet: d.objet, contenu: d.contenu, faits: d.faits,
+    numeroCle: cleDuNumero(chaine(d.numeroCle)) ?? null, clientId: d.clientId, rdvId: d.rdvId, priorite: d.priorite, repondA: d.repondA, perimeDansMin: d.perimeDansMin,
+  });
+  if (!juge.ok) return refus(juge.motif, 400, juge.detail ? { detail: juge.detail } : {});
+  const v = juge.d;
+  const pour = await s.assistant(v.pour);
+  if (!pour) return refus('assistant-inconnu', 404);
+  /* Le fil : on ne répond qu'à un message qui nous concerne (déposé par moi, ou pour moi). */
+  if (v.repondA) {
+    const { data: parent } = await s.sb.from('assistants_pont').select('id, de, pour').eq('id', v.repondA).maybeSingle();
+    const p = (parent ?? null) as Pick<LignePont, 'id' | 'de' | 'pour'> | null;
+    if (!p) return refus('repond-a-inconnu', 404);
+    if (p.de !== moi.id && p.pour !== moi.id) return refus('pas-ton-fil', 403);
+  }
+  const maintenantMs = Date.now();
+  const maintenant = new Date(maintenantMs).toISOString();
+  const id = identifiant('pont');
+  const { error } = await s.sb.from('assistants_pont').insert({
+    id, de: moi.id, pour: pour.id, genre: v.genre, objet: v.objet, contenu: v.contenu, faits: v.faits, numero_cle: v.numeroCle, client_id: v.clientId,
+    rdv_id: v.rdvId, priorite: v.priorite, repond_a: v.repondA, statut: 'depose', quand: maintenant,
+    perime_le: v.perimeDansMin ? plusTard(maintenantMs, v.perimeDansMin) : null, branch_id: moi.branch_id ?? null,
+  });
+  if (error) { dis('pont non déposé', { motif: String(error.message ?? '').slice(0, 80) }); return refus('pont-absent', 503); }
+  /* Celui qui dépose sait si l'autre dort (il le verra à son réveil). UN
+     MESSAGE PRESSÉ À UN ASSISTANT QUI DORT : son porteur est prévenu, une
+     fois, de 7 h à 22 h, sans nom ni objet. Éveillé, il le voit en une minute. */
+  let notifie = 0;
+  const e = etatDe(assistantDe(pour), maintenantMs, await s.reglages());
+  const dort = e.etat !== 'eveille';
+  if (v.priorite === 'pressee') {
+    if (dort && notificationPermise(aCotonou(maintenantMs).heure)) {
+      const { titre, corps } = notificationDuPont(moi.nom, pour.nom);
+      notifie = await s.notifieLeCompte(pour.porteur_user_id, titre, corps, ETIQUETTE_DU_PONT);
+      if (notifie) await s.sb.from('assistants_pont').update({ notifie_le: maintenant }).eq('id', id);
+    }
+  }
+  await s.journalise(moi.nom, { verbe: 'pose', table: 'assistants_pont', pieceId: id, piece: `Pont : ${GENRE_DU_PONT_DIT[v.genre as GenreDuPont]} pour ${pour.nom}`, branchId: moi.branch_id });
+  dis('pont', { de: moi.id, pour: pour.id, genre: v.genre, priorite: v.priorite, notifie });
+  return rendu({ id, pour: pour.id, nom: pour.nom, relie: !!pour.empreinte, dort, notifie });
+}
+
+async function pontLire(s: Serveur, moi: LigneAssistant, d: Corps): Promise<Response> {
+  /* `marquer: false` : le guetteur regarde sans rien marquer ; la session, elle, marque « reçu » et « retour vu ». */
+  const marquer = d.marquer !== false;
+  const maintenantMs = Date.now();
+  const maintenant = new Date(maintenantMs).toISOString();
+  const [pourMoi, deMoi] = await Promise.all([
+    s.sb.from('assistants_pont').select('*').eq('pour', moi.id).in('statut', [...STATUTS_OUVERTS_DU_PONT]).order('quand', { ascending: true }).limit(MESSAGES_LUS_AU_PLUS),
+    s.sb.from('assistants_pont').select('*').eq('de', moi.id).is('retour_vu_le', null).not('retour_le', 'is', null).order('retour_le', { ascending: true }).limit(MESSAGES_LUS_AU_PLUS),
+  ]);
+  if (pourMoi.error || deMoi.error) { dis('pont illisible', { motif: String((pourMoi.error ?? deMoi.error)?.message ?? '').slice(0, 80) }); return refus('pont-absent', 503); }
+  /* Le guetteur (ou la session) a regardé : l'écran le dit. Une colonne à part, jamais `etat`. */
+  try { await s.sb.from('assistants').update({ guette_le: maintenant }).eq('id', moi.id); } catch { /* la colonne manque avant 0162 */ }
+  const lignes = ((pourMoi.data ?? []) as LignePont[]).filter((m) => !pontPerime({ perimeLe: m.perime_le ?? null }, maintenantMs));
+  const retoursLus = (deMoi.data ?? []) as LignePont[];
+  /* L'état des cartes liées : le oui (ou le non) du porteur, à exécuter puis à clore. */
+  const ids = lignes.map((l) => l.decision_id).filter((x): x is string => !!x);
+  const cartes = new Map<string, LigneDecision>();
+  if (ids.length) {
+    const { data: decs } = await s.sb.from('assistants_decisions').select('*').in('id', ids);
+    for (const dec of (decs ?? []) as LigneDecision[]) cartes.set(dec.id, dec);
+  }
+  const nouveaux = lignes.filter((l) => estNouveauSurLePont(l.statut)).map((l) => l.id);
+  if (marquer && nouveaux.length) {
+    await s.sb.from('assistants_pont').update({ statut: 'recu', recu_le: maintenant }).in('id', nouveaux).eq('pour', moi.id).in('statut', [...STATUTS_NOUVEAUX_DU_PONT]);
+  }
+  if (marquer && retoursLus.length) {
+    await s.sb.from('assistants_pont').update({ retour_vu_le: maintenant }).in('id', retoursLus.map((m) => m.id)).eq('de', moi.id).is('retour_vu_le', null);
+  }
+  const messages = lignes.map((l) => {
+    const m = messageDuPont(l);
+    const dec = l.decision_id ? cartes.get(l.decision_id) : undefined;
+    const nouveau = estNouveauSurLePont(l.statut);
+    return {
+      ...m, nouveau, ...(marquer && nouveau ? { statut: 'recu', recuLe: maintenant } : {}),
+      ...(dec ? { carte: { tranchee: dec.tranchee ?? null, texteModifie: dec.texte_modifie ?? null, executeeLe: dec.executee_le ?? null } } : {}),
+    };
+  });
+  const retours = retoursLus.map(messageDuPont);
+  return rendu({ assistant: { id: moi.id, nom: moi.nom }, nouveaux: nouveaux.length, marques: marquer ? nouveaux.length + retoursLus.length : 0, messages, retours });
+}
+
+async function pontRepondre(s: Serveur, moi: LigneAssistant, d: Corps): Promise<Response> {
+  const id = chaine(d.id);
+  if (!id) return refus('id');
+  const { data } = await s.sb.from('assistants_pont').select('*').eq('id', id).maybeSingle();
+  const m = (data ?? null) as LignePont | null;
+  if (!m) return refus('pont-inconnu', 404);
+  if (m.pour !== moi.id) return refus('pas-a-toi', 403);
+  const juge = reponseDuPont({ actuel: m.statut, statut: d.statut, compteRendu: d.compteRendu, decision: d.decision });
+  if (!juge.ok) return refus(juge.motif, juge.motif === 'deja-clos' ? 409 : 400, juge.detail ? { detail: juge.detail } : {});
+  const r = juge.r;
+  /* La carte liée : la sienne, jamais celle d'un autre assistant. */
+  if (r.decisionId) {
+    const { data: dec } = await s.sb.from('assistants_decisions').select('id, assistant').eq('id', r.decisionId).maybeSingle();
+    if (!dec) return refus('decision-inconnue', 404);
+    if ((dec as { assistant?: string }).assistant !== moi.id) return refus('pas-ta-carte', 403);
+  }
+  const maintenant = new Date().toISOString();
+  const clos = (STATUTS_CLOS_DU_PONT as readonly string[]).includes(r.statut);
+  const patch: Corps = {
+    statut: r.statut, recu_le: m.recu_le ?? maintenant, retour_le: maintenant, retour_vu_le: null,
+    ...(r.compteRendu ? { compte_rendu: r.compteRendu } : {}),
+    ...(clos ? { traite_le: maintenant } : {}),
+    ...(r.decisionId ? { decision_id: r.decisionId } : {}),
+  };
+  /* Sous le statut lu : deux réponses croisées, la seconde est refusée. */
+  const { data: ecrit } = await s.sb.from('assistants_pont').update(patch).eq('id', id).eq('pour', moi.id).eq('statut', m.statut).select('id');
+  if (!ecrit || (ecrit as unknown[]).length === 0) return refus('modifie-entre-temps', 409);
+  if (clos) await s.journalise(moi.nom, { verbe: 'modifie', table: 'assistants_pont', pieceId: id, piece: `Pont : ${r.statut === 'fait' ? 'fait' : 'refusé'}`, branchId: moi.branch_id });
+  dis('pont répondu', { par: moi.id, statut: r.statut, carte: !!r.decisionId });
+  return rendu({ id, statut: r.statut, clos });
+}
+
 /* ── Les actions de la porte B (un souverain, depuis l'écran) ────────── */
 
 async function jetonDonner(s: Serveur, qui: Souverain, d: Corps): Promise<Response> {
@@ -1395,6 +1564,9 @@ Deno.serve(async (req) => {
         case 'consigne.lire': return await consigneLire(s, moi, d);
         case 'consigne.repondre': return await consigneRepondre(s, moi, d);
         case 'consigne.passer': return await consignePasser(s, moi, d);
+        case 'pont.deposer': return await pontDeposer(s, moi, d);
+        case 'pont.lire': return await pontLire(s, moi, d);
+        case 'pont.repondre': return await pontRepondre(s, moi, d);
       }
     } else {
       const qui = porte.qui;

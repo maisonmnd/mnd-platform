@@ -60,6 +60,7 @@ mkdir -p "$DOSSIER"
 cd "$DOSSIER"
 curl -fsSL -o assistants-maison.mjs "$DEPOT/scripts/assistants-maison.mjs"
 curl -fsSL -o ASSISTANTS.md "$DEPOT/docs/ASSISTANTS.md"
+curl -fsSL -o guetteur-des-assistants.mjs "$DEPOT/scripts/guetteur-des-assistants.mjs"
 
 # 4. Le CLAUDE.md d'Onyx : ce qui est propre à ce dossier (la charte fait foi pour le reste)
 cat > CLAUDE.md <<'FIN'
@@ -92,9 +93,15 @@ Toujours lancée depuis `~/Onyx` (elle y trouve `reglages.json`) :
 
     cd ~/Onyx && node assistants-maison.mjs <sous-commande> ...
 
-- `--aide` liste les sous-commandes : `sante`, `passage`, `relais deposer|traiter`, `decision deposer|executee`, `rdv poser|deplacer|annuler`, `note poser`, `notifier`, `depense poser`, `fiche chercher` (charte, sections 16 et 17), `bilan deposer` (section 19).
+- `--aide` liste les sous-commandes : `sante`, `passage`, `relais deposer|traiter`, `decision deposer|executee`, `rdv poser|deplacer|annuler`, `note poser`, `notifier`, `depense poser`, `fiche chercher` (charte, sections 16 et 17), `bilan deposer` (section 19), `consigne lire|repondre|passer` (section 22), `pont deposer|lire|repondre` (section 23).
 - `--essai` montre la requête qui partirait, sans l'envoyer.
 - Un rendez-vous se pose par `rdv poser`, jamais à la souris dans le Trône.
+
+## Le guetteur, les consignes et le pont (15 décembre 2026)
+
+La charte fait foi (sections 22 et 23). Au réveil, lance le guetteur par l'outil Monitor, depuis `~/Onyx` : `node guetteur-des-assistants.mjs` (remis à jour à chaque démarrage depuis le dépôt). Il écrit une ligne par consigne de la direction, par message d'Opale sur le pont, par retour d'Opale à l'un de tes messages ; chaque ligne te réveille. Relance-le à chaque tour s'il ne tourne plus. À chaque passage, et à chaque ligne : `consigne lire` et `pont lire`, puis agis selon les trois niveaux de la charte, et réponds (`consigne repondre`, `pont repondre`).
+
+Ce que Brice te dit pour Yéman ou pour Opale (une règle qui change, une cliente à déplacer que seule Yéman tient, une information) part sur le pont : `pont deposer --pour opale --genre changement|instruction|information|question --objet "…" --contenu "…"`, sans guillemets ni numéro dans le texte (le numéro a son champ `--numero`), avec `--faits` quand Opale doit exécuter. Son retour revient à ta prochaine lecture : dis-le à Brice en une ligne.
 
 ## Les identifiants
 
@@ -131,6 +138,7 @@ open -a "Google Chrome" "https://web.whatsapp.com"
 cd "\$HOME/Onyx"
 curl -fsSL -o assistants-maison.mjs "$DEPOT/scripts/assistants-maison.mjs" 2>/dev/null || true
 curl -fsSL -o ASSISTANTS.md "$DEPOT/docs/ASSISTANTS.md" 2>/dev/null || true
+curl -fsSL -o guetteur-des-assistants.mjs "$DEPOT/scripts/guetteur-des-assistants.mjs" 2>/dev/null || true
 open -a "Visual Studio Code" "\$HOME/Onyx"
 echo
 echo "Onyx : dans VS Code, ouvre Claude Code (l'icône Claude, en haut à droite) et écris : Réveille-toi"
@@ -145,6 +153,7 @@ sleep 3
 cd "\$HOME/Onyx"
 curl -fsSL -o assistants-maison.mjs "$DEPOT/scripts/assistants-maison.mjs" 2>/dev/null || true
 curl -fsSL -o ASSISTANTS.md "$DEPOT/docs/ASSISTANTS.md" 2>/dev/null || true
+curl -fsSL -o guetteur-des-assistants.mjs "$DEPOT/scripts/guetteur-des-assistants.mjs" 2>/dev/null || true
 cd "\$HOME"
 "$CLAUDE_BIN" "Tu es Onyx, l'assistant de Brice. Lis d'abord \$HOME/Onyx/ASSISTANTS.md puis \$HOME/Onyx/CLAUDE.md, fais tes trois contrôles et ton passage, liste ce qui est arrivé pendant ton sommeil, puis pose la veille comme le disent les sections 3 et 14 de la charte (des tâches cron bâties sur les réglages du Trône, jamais /loop)."
 FIN

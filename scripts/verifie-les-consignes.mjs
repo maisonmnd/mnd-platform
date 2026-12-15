@@ -49,12 +49,12 @@ const PANNES = [
   // le contrat
   ['le contrat oublie consigne.passer', CONTRAT, "  'consigne.lire', 'consigne.repondre', 'consigne.passer',", "  'consigne.lire', 'consigne.repondre',"],
   // la fonction
-  ['la fonction garde son ancienne version', SERVEUR, "const VERSION = '2026-11-05-a · une consigne", "const VERSION = '2026-11-03-a · une consigne"],
-  ['regarder marque quand meme', SERVEUR, '  const marquer = d.marquer !== false;', '  const marquer = true;'],
+  ['la fonction garde son ancienne version', SERVEUR, "const VERSION = '2026-12-15-a · le pont", "const VERSION = '2026-11-03-a · le pont"],
+  ['regarder marque quand meme', SERVEUR, "« lue ». */\n  const marquer = d.marquer !== false;", "« lue ». */\n  const marquer = true;"],
   ['lire rend les consignes des autres', SERVEUR, ".from('assistants_consignes').select('*').eq('pour', moi.id).in('statut', [...STATUTS_A_LIRE])", ".from('assistants_consignes').select('*').in('statut', [...STATUTS_A_LIRE])"],
-  ['le guetteur n est plus note', SERVEUR, "  try { await s.sb.from('assistants').update({ guette_le: maintenant }).eq('id', moi.id); } catch { /* la colonne manque avant 0162 */ }", ''],
+  ['le guetteur n est plus note', SERVEUR, "  const lignes = (data ?? []) as LigneConsigne[];\n  /* Le guetteur (ou la session) a regardé : l'écran le dit. Une colonne à part, jamais `etat`. */\n  try { await s.sb.from('assistants').update({ guette_le: maintenant }).eq('id', moi.id); } catch { /* la colonne manque avant 0162 */ }", "  const lignes = (data ?? []) as LigneConsigne[];"],
   ['repondre a la consigne d un autre', SERVEUR, "  if (c.pour !== moi.id) return refus('pas-a-toi', 403);\n  const juge = reponseDeConsigne(", '  const juge = reponseDeConsigne('],
-  ['la carte d un autre assistant passe', SERVEUR, "    if ((dec as { assistant?: string }).assistant !== moi.id) return refus('pas-ta-carte', 403);\n", ''],
+  ['la carte d un autre assistant passe', SERVEUR, "    if ((dec as { assistant?: string }).assistant !== moi.id) return refus('pas-ta-carte', 403);\n  }\n  const maintenantMs = Date.now();", "  }\n  const maintenantMs = Date.now();"],
   ['le oui attendu ne notifie plus', SERVEUR, "  if (r.statut === 'oui-attendu' && !c.notifie_le) {", '  if (false) {'],
   ['une consigne faite notifie aussi', SERVEUR, "  if (r.statut === 'oui-attendu' && !c.notifie_le) {", '  if (!c.notifie_le) {'],
   ['la notification sonne la nuit', SERVEUR, '    if (!notificationPermise(aCotonou(maintenantMs).heure)) nuit = true;', '    if (false) nuit = true;'],
