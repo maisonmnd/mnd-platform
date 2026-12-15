@@ -70,7 +70,7 @@ const PANNES = [
   ['FedaPay eteint reste propose', PUR, "  if (p === 'fedapay' && o.allume === false) return", "  if (false) return"],
   ['hors ligne, tout repond', PUR, '  if (!o.enLigne) return { ouvert: true, repond: false, pourquoi: HORS_LIGNE };', ''],
   ['hors ligne se dit deux fois, comme une panne', PUR, '    : raisons.includes(HORS_LIGNE)\n', '    : false\n'],
-  ['deux pannes au singulier', PUR, '. ${enPanne.length > 1', '. ${enPanne.length > 9'],
+  /* « deux pannes au singulier » est retirée (V7) : FedaPay hors de toute voie, aucune voie ne porte plus deux prestataires ; le pluriel ne s'atteint plus. */
   ['une panne qui dure change de depuis', PUR, '  if (avant && maintenantMs - avant.le < PANNE_RETENUE_MS) return { depuis: avant.depuis, le: maintenantMs };', ''],
   ['un refus 4xx compte pour une panne', PUR, '  return typeof o.status === \'number\' && (o.status === 0 || o.status >= 500);', "  return typeof o.status === 'number';"],
   ['une coupure du poste compte pour une panne', PUR, '  if (o.horsLigne) return false;', ''],

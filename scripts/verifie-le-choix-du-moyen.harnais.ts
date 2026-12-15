@@ -7,7 +7,7 @@
 import {
   FRAIS_KKIAPAY_CARTE_PCT, HORS_LIGNE, MOYEN_CARTE_KKIAPAY, PANNE_RETENUE_MS, PLAFOND_MTN_XOF, RAILS, RELECTURE_DE_LA_SANTE_MS, autresMoyens, echecSuivant, estUnePanne, etatDuPrestataire,
   fraisKkiapayDeCarteXof, heureDite, leChoixDuMoyen, ordreDuComptoir, type ContexteDuChoix, type SanteDesMoyens,
-  PAS_CHEZ_MTN, RAISON_DU_MTN_NOTE, ficheDuRail,
+  PAS_CHEZ_MTN, RAISON_DU_MTN_NOTE, ficheDuRail, horsDuRail,
 } from '../src/shared/choix-du-moyen-pur';
 import { familleDuMoyen } from '../src/shared/caisses-des-caissiers-pur';
 import { familleDeTrace } from '../src/shared/trace-du-moyen-pur';
@@ -91,6 +91,13 @@ dit('... a 2 000 000 F pile, si', 'mtn', ch({ montantXof: PLAFOND_MTN_XOF }).rai
 dit('plusieurs parts : MTN regle tout le reste en une fois, il passe la main', ['momopay', 'MTN règle tout le reste en une seule fois'],
   [ch({ plusieursParts: true }).rail, ch({ plusieursParts: true }).ordre[0].hors]);
 dit('FedaPay deja pris par une autre part : ni FedaPay ni Tap & Go, MoMoPay', 'momopay', ch({ plusieursParts: true, fedapayPris: true }).rail);
+/* V7 (15 décembre 2026) : FedaPay et Tap & Go ne sont plus dans aucune voie du comptoir ; leurs
+   raisons de refus vivent encore dans `horsDuRail` (la règle pure), lues ici directement. */
+const contexteNu = { voie: 'mobile' as const, montantXof: 25_000, sante: tous() };
+dit('horsDuRail : FedaPay deja pris par une autre part, Tap & Go eteint, chacun sa raison ; Tap & Go allume, aucune', ['une autre part passe déjà par FedaPay', 'Tap & Go n’est pas ouvert', ''],
+  [horsDuRail('fedapay', { ...contexteNu, tapGoOuvert: true, plusieursParts: true, fedapayPris: true } as ContexteDuChoix),
+    horsDuRail('tapgo', { ...contexteNu, tapGoOuvert: false } as ContexteDuChoix),
+    horsDuRail('tapgo', { ...contexteNu, tapGoOuvert: true } as ContexteDuChoix)]);
 /* « ELLE L'A DÉJÀ ENVOYÉ » (2 décembre 2026, les Portes du paiement, L12) :
    le rail MoMoPay, proposé en secours ou touché à la main, demande la
    référence MTN ou un mot ; Payer par MTN (il se confirme seul) et le texte

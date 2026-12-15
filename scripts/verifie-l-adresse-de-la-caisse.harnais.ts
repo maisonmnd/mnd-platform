@@ -64,6 +64,8 @@ dit('un rendez-vous sans fiche : la phrase dit quoi faire', 'refus', (g({ rdv: '
 dit('un rituel qui a déjà sa pièce, réglée en partie : SA vente, avec sa pièce', { geste: 'vente-du-rdv', rdvId: 'r-piece-reste', clientId: 'c1', pieceId: 'p-reste' }, g({ rdv: 'r-piece-reste' }));
 /* V7 : un rituel déjà réglé s'ouvre pour sa Gamme ou son pourboire seulement, sur SA pièce (la fenêtre retirée). */
 dit('un rituel déjà réglé : sa vente, pour la Gamme ou le pourboire, sur sa pièce', { geste: 'vente-du-rdv', rdvId: 'r-piece-reglee', clientId: 'c1', pieceId: 'p-reglee', regle: true }, g({ rdv: 'r-piece-reglee' }));
+dit('... mais une capture ou des espèces d un TPE ne s y posent pas : elles paieraient une seconde fois', [['refus', 'Ce rituel est déjà réglé.', 'p-reglee', false], ['refus', 'Ce rituel est déjà réglé.', 'p-reglee', false]],
+  [g({ rdv: 'r-piece-reglee', capture: 'cap-1' }), g({ rdv: 'r-piece-reglee', especes: 'esp-1' })]);
 dit('un rituel qui ne doit rien : refusé', 'refus', (g({ rdv: 'r-offert' }) as unknown[])[0]);
 
 /* ── La pièce (Portes, V4, 10 décembre 2026 : le reste d'une facture passe par la vente) ── */
