@@ -226,6 +226,42 @@ dit('une autre place déplace le même rendez-vous, sans en poser un second', po
   JSON.stringify(poses.map((a) => `${a.date} ${a.time} ${a.sansConfirmation}`)));
 dit('la pastille dit « Suggéré · changé »', (await pastille()) === 'Suggéré · changé', await pastille());
 
+/* ── 4 bis. « 1 SEMAINE PLUS TÔT » (16 décembre 2026) : dans « Une autre
+   place », la place recule de sept jours ; le calendrier s'ouvre sur ce jour.
+   Les trois places : le jour, l'heure et le prix, chacun à sa place. ── */
+const septJoursAvant = (iso) => { const d = new Date(`${iso}T12:00:00`); d.setDate(d.getDate() - 7); return isoDe(d); };
+dit('« Changer la date ou l heure » rouvre « Une autre place »', await clique('.trv-prochain__bouton', 'Changer la date ou l’heure'));
+await attend(500);
+const mesure = () => evalue(`[...document.querySelectorAll('.trv-prochain__modif .trv-prochain__place')].map((b) => {
+  const r = (s) => b.querySelector(s)?.getBoundingClientRect();
+  const d = r('.trv-prochain__place-date'), h = r('.trv-prochain__place-heure'), x = r('.trv-prochain__place-prix');
+  return { lignesDate: d ? Math.round(d.height / 20) : 0, heureSousOuACote: !!(d && h) && (h.top >= d.bottom - 2 || h.left >= d.right), ecartPrix: d && h && x ? Math.round(Math.min(Math.abs(x.top - h.bottom), Math.abs(x.left - h.right))) : -1 };
+})`);
+const bienRangees = (m) => m.length > 0 && m.every((x) => x.lignesDate <= 1 && x.heureSousOuACote && x.ecartPrix >= 6);
+let mesures = await mesure();
+dit('chaque place : la date sur une ligne, l heure à part, le prix détaché de l heure', bienRangees(mesures), JSON.stringify(mesures));
+await capture('caisse-une-autre-place', 1280, 1700, false);
+/* Étroit (la fenêtre « Terminer la séance », une petite tablette) : sous 600 px de cadre, une place par ligne. */
+await cdp('Emulation.setDeviceMetricsOverride', { width: 600, height: 1200, deviceScaleFactor: 1, mobile: false });
+await attend(500);
+mesures = await mesure();
+const uneParLigne = await evalue(`(() => { const l = [...document.querySelectorAll('.trv-prochain__modif .trv-prochain__place')].map((b) => b.getBoundingClientRect().left); return l.length > 0 && l.every((x) => Math.abs(x - l[0]) < 2); })()`);
+dit('à 600 px, une place par ligne, toujours bien rangée', uneParLigne && bienRangees(mesures), JSON.stringify(mesures));
+await capture('caisse-une-autre-place-etroite', 600, 2000, false);
+const avant = (await siens())[0];
+const recul = await evalue(`(() => { const b = document.querySelector('.trv-prochain__recule'); return b ? { iso: b.dataset.iso, off: b.disabled, dit: b.textContent } : null; })()`);
+dit('« 1 semaine plus tôt » vise sept jours avant la place', !!recul && recul.iso === septJoursAvant(avant?.date) && !recul.off, JSON.stringify(recul));
+dit('« 1 semaine plus tôt » se touche', await clique('.trv-prochain__recule', '1 semaine plus tôt'));
+await attend(900);
+poses = await siens();
+p = poses[0];
+dit('... le même rendez-vous recule de sept jours, sans en poser un second', poses.length === 1 && p?.date === recul?.iso && p?.sansConfirmation === true,
+  JSON.stringify(poses.map((a) => `${a.date} ${a.time} ${a.sansConfirmation}`)));
+dit('... la date en grand suit', (await enGrand()) === await ditLeJour(recul?.iso), await enGrand());
+dit('... le calendrier s ouvre sur ce jour, « Une autre place » reste ouverte',
+  (await evalue(`document.querySelector('.trv-prochain__jour[aria-pressed="true"]')?.dataset.iso`)) === recul?.iso && await evalue(`!!document.querySelector('.trv-prochain__modif')`));
+await capture('caisse-une-semaine-plus-tot', 1280, 2000, false);
+
 /* ── 5. « TICKET SUIVANT » : LA CONFIRMATION PART, UNE FOIS ── */
 dit('« Revenir à la caisse » passe par la carte', await clique('.trv-reussite__boutons button', 'Revenir à la caisse'));
 await attend(900);

@@ -431,6 +431,10 @@ export function SonProchainRituel({ clientId, serviceIds, jour, longueur, rituel
 
   const [autre, setAutre] = useState(false);
   const [jourChoisi, setJourChoisi] = useState<string | null>(null);
+  /** Le premier jour de la bande « Une autre date », quand « 1 semaine plus
+      tôt » l'a ouverte : la bande montre le jour visé, pas trois jours avant
+      sa date. `null` : la bande part de sa date, comme avant. */
+  const [debutDeLaBande, setDebutDeLaBande] = useState<string | null>(null);
   const [alerte, setAlerte] = useState<string | null>(null);
   const [fenetre, setFenetre] = useState<{ appt?: Appointment; initial?: RdvInitial } | null>(null);
 
@@ -726,6 +730,23 @@ export function SonProchainRituel({ clientId, serviceIds, jour, longueur, rituel
     setNotePuce(r.ecart === 'heure' && sonHeure ? `${heureDuMessage(sonHeure)} est prise le ${jourDit(iso)} : ${heureDuMessage(r.heure)}, l’heure libre la plus proche.` : null);
     fais({ genre: 'viser', place: { iso: r.iso, heure: r.heure } }, o);
   };
+  /** « 1 SEMAINE PLUS TÔT » (16 décembre 2026, Yéman) : la place montrée
+      recule de sept jours, à son heure si elle est libre ce jour-là, sinon
+      l'heure libre la plus proche (`laPlaceDuJourChoisi`, comme un jour
+      touché dans la bande) ; un jour fermé ou plein ne bouge rien, et le
+      dit. Le calendrier s'ouvre sur ce jour : ses heures sont à un toucher.
+      Jamais avant demain. Sur une carte déjà validée, le rendez-vous est
+      déplacé, comme tout jour touché dans « Une autre place ». */
+  const uneSemaineAvant = carte.place ? addDaysISO(carte.place.iso, -7) : null;
+  const semaineAvantPermise = !!uneSemaineAvant && uneSemaineAvant >= demain;
+  const recule = () => {
+    if (!uneSemaineAvant || !semaineAvantPermise) return;
+    setDebutDeLaBande(addDaysISO(uneSemaineAvant, -3));
+    setJourChoisi(uneSemaineAvant);
+    setAutre(true);
+    choisitLeJour(uneSemaineAvant, { resteOuvert: true });
+  };
+  const basculeLeCalendrier = () => { setDebutDeLaBande(null); setAutre((v) => !v); };
   const changeQui = (q: QuiAChoisi) => {
     setQui(q);
     if (carte.valide && carte.rdvId && !carte.dejaLa && !carte.retire) marqueLaSuggestion(carte.rdvId, q === 'suggere');
@@ -795,6 +816,9 @@ export function SonProchainRituel({ clientId, serviceIds, jour, longueur, rituel
   /* Les places : celles du rythme, ou la première venue sans date en grand. */
   const lesPlaces = (titre: string) => (
     places.length > 0 ? (
+      /* Le cadre mesure la place qu'il a : trois colonnes quand elles
+         tiennent, sinon une place par ligne (16 décembre 2026). */
+      <div className="trv-prochain__trois-cadre">
       <div className="trv-prochain__trois" role="group" aria-label={titre}>
         {places.map((p: PlaceDuProchainRituel) => {
           /* LE PRIX DE CETTE PLACE : celui des places limitées quand il la couvre. */
@@ -811,7 +835,13 @@ export function SonProchainRituel({ clientId, serviceIds, jour, longueur, rituel
               onClick={() => fais({ genre: 'toucher', place: { iso: p.iso, heure: p.heure }, id: uid() })}
             >
               <span className="trv-prochain__place-titre">{p.titre}</span>
-              <span className="trv-prochain__place-date">{`${jourCourtAn(p.iso)} · ${heureDuMessage(p.heure)}`}</span>
+              {/* LE JOUR, L'HEURE, LE PRIX : chacun sa ligne (16 décembre 2026,
+                  « les horaires et le prix sont collés ») ; l'heure ne se
+                  coupe plus au milieu de la date. */}
+              <span className="trv-prochain__place-quand">
+                <span className="trv-prochain__place-date">{jourCourtAn(p.iso)}</span>
+                <span className="trv-prochain__place-heure">{heureDuMessage(p.heure)}</span>
+              </span>
               <span className="trv-prochain__place-prix">{imposee ? 'offerte' : fmtMoney(mercredi ? mercredi.netXof : (tarif?.prixXof ?? 0) - familleXof(p.iso), currency)}</span>
               {mercredi && (
                 <span className="trv-prochain__place-offre">
@@ -823,13 +853,14 @@ export function SonProchainRituel({ clientId, serviceIds, jour, longueur, rituel
           );
         })}
       </div>
+      </div>
     ) : (
       <p className="trv-prochain__note">{`Aucune place libre pour ${fmtDureeCourte(tarif?.dureeMin ?? 60)} autour de cette date : choisissez une autre date.`}</p>
     )
   );
 
   /* « UNE AUTRE DATE » : une bande de jours ouverts, puis les heures du jour. */
-  const debutDesJours = (() => { const d = vers ? addDaysISO(vers, -3) : demain; return d < demain ? demain : d; })();
+  const debutDesJours = (() => { const d = debutDeLaBande ?? (vers ? addDaysISO(vers, -3) : demain); return d < demain ? demain : d; })();
   const joursOuverts = autre && tarif
     ? lesJoursDUneAutreDate({ depuis: debutDesJours, placesDe: (iso) => { const p = placesDe(tous, blocages, tarif.dureeMin, maitre)(iso); return { ferme: p.ferme, heures: p.heures }; }, ajouteJours: addDaysISO, n: 10 })
     : [];
@@ -1023,7 +1054,7 @@ export function SonProchainRituel({ clientId, serviceIds, jour, longueur, rituel
       {lesSemaines}
       {lesPlaces('Trois places proposées')}
       <div className="trv-prochain__actions">
-        <button type="button" className="trv-prochain__lien" onClick={() => setAutre((v) => !v)}>{autre ? 'Fermer le calendrier' : 'Une autre date'}</button>
+        <button type="button" className="trv-prochain__lien" onClick={basculeLeCalendrier}>{autre ? 'Fermer le calendrier' : 'Une autre date'}</button>
         <button type="button" className="trv-prochain__lien" onClick={() => ouvreLaFenetre({})}>Changer les gestes</button>
       </div>
       {autre && <div className="trv-prochain__modif">{uneAutreDate}</div>}
@@ -1091,11 +1122,24 @@ export function SonProchainRituel({ clientId, serviceIds, jour, longueur, rituel
           <p className="trv-prochain__aide">{`${carte.valide ? 'Un toucher pose la nouvelle place, confirmée, et rend l’ancienne.' : 'Un toucher valide la place choisie : elle est posée confirmée.'} Même maître, mêmes gestes.`}</p>
           {lesPlaces('Trois places proposées')}
           <div className="trv-prochain__actions">
-            <button type="button" className="trv-prochain__lien" onClick={() => setAutre((v) => !v)}>{autre ? 'Fermer le calendrier' : 'Une autre date'}</button>
+            {uneSemaineAvant && (
+              <button
+                type="button"
+                className="trv-prochain__bouton trv-prochain__recule"
+                data-iso={uneSemaineAvant}
+                disabled={!semaineAvantPermise}
+                title={semaineAvantPermise ? `Le ${jourDit(uneSemaineAvant)}` : 'Une semaine plus tôt tomberait avant demain.'}
+                onClick={recule}
+              >
+                <span>1 semaine plus tôt</span>
+                <small>{morceauDuJour(uneSemaineAvant, { weekday: 'short', day: 'numeric', month: 'short' })}</small>
+              </button>
+            )}
+            <button type="button" className="trv-prochain__lien" onClick={basculeLeCalendrier}>{autre ? 'Fermer le calendrier' : 'Une autre date'}</button>
           </div>
           {uneAutreDate}
           <div className="trv-prochain__actions">
-            <button type="button" className="trv-prochain__bouton" onClick={() => { fais({ genre: 'garder' }); setAutre(false); }}>Garder ce rendez-vous</button>
+            <button type="button" className="trv-prochain__bouton" onClick={() => { fais({ genre: 'garder' }); setAutre(false); setDebutDeLaBande(null); }}>Garder ce rendez-vous</button>
           </div>
         </section>
       )}
