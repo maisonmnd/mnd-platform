@@ -262,6 +262,33 @@ dit('... le calendrier s ouvre sur ce jour, « Une autre place » reste ouverte'
   (await evalue(`document.querySelector('.trv-prochain__jour[aria-pressed="true"]')?.dataset.iso`)) === recul?.iso && await evalue(`!!document.querySelector('.trv-prochain__modif')`));
 await capture('caisse-une-semaine-plus-tot', 1280, 2000, false);
 
+/* ── 4 ter. LES GESTES À LA MAIN (16 décembre 2026) : sur la carte même, une
+   croix retire un geste, « Ajouter une prestation » en pose un ; le
+   rendez-vous que la carte a posé suit, toujours SANS confirmation. ── */
+dit('un seul geste : pas de croix (on ne retire pas le dernier)', (await evalue(`document.querySelectorAll('.trv-prochain__carte .trv-prochain__retirer').length`)) === 0);
+dit('« Ajouter une prestation » ouvre la recherche', (await clique('.trv-prochain__ajouter', '+ Ajouter une prestation')) && (await attend(400), await evalue(`!!document.querySelector('.trv-prochain__cherche input')`)));
+const offerts = await evalue(`[...document.querySelectorAll('.trv-prochain__option')].map((b) => b.dataset.service)`);
+dit('... le catalogue propose le soin, pas le lavage déjà là', offerts.includes('sv-soin') && !offerts.includes('sv-lavage'), JSON.stringify(offerts));
+await evalue(`document.querySelector('.trv-prochain__option[data-service="sv-soin"]')?.click()`);
+await attend(900);
+poses = await siens();
+p = poses[0];
+dit('le soin s ajoute au rendez-vous posé : deux gestes, prix et durée refaits, toujours sans confirmation',
+  poses.length === 1 && JSON.stringify(p?.serviceIds) === JSON.stringify(['sv-lavage', 'sv-soin']) && p?.priceXof === 30000 && p?.dureeMin === 90 && p?.sansConfirmation === true && p?.date === recul?.iso,
+  JSON.stringify({ n: poses.length, ids: p?.serviceIds, prix: p?.priceXof, d: p?.dureeMin, sans: p?.sansConfirmation, date: p?.date }));
+dit('... la carte dit 1 h 30 et 30 000 F', /1 h 30/.test(await texte('.trv-prochain__heure')) && /30\s?000/.test(await texte('.trv-prochain__total')), `${await texte('.trv-prochain__heure')} | ${await texte('.trv-prochain__total')}`);
+dit('... « Ce qu elle reçoit » nomme les deux gestes', /Lavage du banc.*Soin du banc|Soin du banc.*Lavage du banc/u.test(await texte('.trv-prochain__bulle')), await texte('.trv-prochain__bulle'));
+await capture('caisse-gestes-a-la-main', 1280, 2200, false);
+dit('deux gestes : une croix par ligne', (await evalue(`document.querySelectorAll('.trv-prochain__carte .trv-prochain__retirer').length`)) === 2);
+await evalue(`document.querySelector('.trv-prochain__carte li[data-geste="sv-lavage"] .trv-prochain__retirer')?.click()`);
+await attend(900);
+poses = await siens();
+p = poses[0];
+dit('la croix retire le lavage du rendez-vous posé : le soin seul, 20 000 F, 1 h',
+  poses.length === 1 && JSON.stringify(p?.serviceIds) === JSON.stringify(['sv-soin']) && p?.priceXof === 20000 && p?.dureeMin === 60 && p?.sansConfirmation === true,
+  JSON.stringify({ n: poses.length, ids: p?.serviceIds, prix: p?.priceXof, d: p?.dureeMin, sans: p?.sansConfirmation }));
+dit('... plus de croix sur le dernier geste', (await evalue(`document.querySelectorAll('.trv-prochain__carte .trv-prochain__retirer').length`)) === 0);
+
 /* ── 5. « TICKET SUIVANT » : LA CONFIRMATION PART, UNE FOIS ── */
 dit('« Revenir à la caisse » passe par la carte', await clique('.trv-reussite__boutons button', 'Revenir à la caisse'));
 await attend(900);

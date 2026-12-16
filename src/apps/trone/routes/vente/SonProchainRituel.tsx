@@ -15,6 +15,8 @@
      bande de jours ouverts, puis les heures libres du jour) ; « Changer les
      gestes » ouvre la fenêtre du rendez-vous ; « Pas de prochain
      rendez-vous » se confirme dans le pied, rien ne part ;
+   · LES GESTES À LA MAIN (16 décembre 2026) : une croix au bout de chaque
+     geste, « Ajouter une prestation » dessous, sans ouvrir la fenêtre ;
    · UNE SEULE CONFIRMATION, À LA FERMETURE : la carte pose sans confirmation,
      déplace le même rendez-vous, et ne lève `sansConfirmation` qu'à
      « Terminer » (ou si l'écran disparaît) ; l'aperçu « Ce qu'elle reçoit »
@@ -47,12 +49,16 @@ import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { Button, Modal, toast } from '../../../../ds/components';
 import { maitreParDefaut, useBranch } from '../../../../shared/branches';
 import { fmtMoney } from '../../../../shared/currency';
-import { estArchivee, fondeLaCouronne, LONGUEURS, suitLongueur, useCategories, useProducts, useServices, type LongueurId } from '../../../../shared/catalog';
+import { catsDansLOrdre, estArchivee, fondeLaCouronne, LONGUEURS, suitLongueur, useCategories, useProducts, useServices, type LongueurId, type Service } from '../../../../shared/catalog';
+import { estKids } from '../../../../shared/accounts';
+import { catalogueDeLaTete } from '../../../../shared/kids';
+import { catalogueDuCheveu, verdictCheveu } from '../../../../shared/cheveu-libre-pur';
+import { clefDeRecherche, prestationRepond } from '../../../../shared/recherche';
 import { aUnPrixConvenu, estDePassage, estDiaspora, remiseFamillePct, useClients, useFamilies } from '../../../../shared/clients';
-import { appointmentsStore, poseUnRendezVous, useAppointments, type Appointment } from '../../../../shared/agenda';
+import { appointmentsStore, poseUnRendezVous, useAppointments, venuesHonorees, type Appointment } from '../../../../shared/agenda';
 import { blocagesStore, plagesBloquees, useBlocages, type Blocage } from '../../../../shared/blocages';
 import { depositForServices, depositPctFor, openingForIso, settingsStore } from '../../../../shared/settings';
-import { personalDurationMin, prixFerme, unGesteDansLePanier, useBandSets, useModelBands } from '../../../../shared/pricing';
+import { estProposable, personalDurationMin, prixFerme, unGesteDansLePanier, useBandSets, useModelBands } from '../../../../shared/pricing';
 import { jourFavoriDe, predictNextVisit } from '../../../../shared/cadence';
 import { SUCCESSEURS } from '../../../../shared/bascule-de-janvier-pur';
 import { numeroAPrevenirDuRdv, numerosDeLaFiche } from '../../../../shared/numero-a-prevenir-pur';
@@ -94,7 +100,7 @@ import {
 import { estEnAttente, etatDeLAttente } from '../../../../shared/rendez-vous-en-attente-pur';
 import { laPlaceDuSouhait, leRituelVoulu, phraseDuSouhait, type Souhait } from '../../../../shared/agent-des-rendez-vous-pur';
 import { supabase } from '../../../../shared/supabase';
-import { nomCourtDuSoinDit, nomDuSoinDit, nomEtEnClair } from '../../../../shared/en-clair-pur';
+import { enClairDe, nomCourtDuSoinDit, nomDuSoinDit, nomEtEnClair } from '../../../../shared/en-clair-pur';
 import { estSaPremiereVisite, PREMIERE_VISITE_DIT, PREMIERE_VISITE_TITRE } from '../../../../shared/la-deuxieme-visite-pur';
 import {
   MODELE_DU_RETOUR, derniereVenueDite, derniereVenueEnTete, estUnJourPermisAFroid, laDerniereVenue, laPlaceAFroid, leJourProposeAFroid, lesPucesAFroid,
@@ -279,7 +285,15 @@ export function SonProchainRituel({ clientId, serviceIds, jour, longueur, rituel
     : iDeLaDerniere >= 0 ? iDeLaDerniere
     : leRituelDOffice(rituels);
   const rituel = iChoisi >= 0 ? rituels[iChoisi] : undefined;
-  const ids = imposee ? imposee.suite.serviceIds : rituel?.ids ?? (horsDeSesRituels ? [...voulus] : []);
+  /* LES GESTES À LA MAIN (16 décembre 2026, Yéman : « sur cette même page,
+     pouvoir modifier et rajouter les services sans ouvrir le RDV ; une croix
+     pour supprimer, ou pour rajouter »). `null` : ceux du rituel ; sinon ceux
+     que la main a laissés d'une croix ou ajoutés par « Ajouter une
+     prestation ». Ils remplacent ceux du rituel partout : le prix, la durée,
+     les places, ce qui se pose et ce qui part vers elle. Jamais sur La
+     Retouche comprise (sa suite est imposée) ni sur un rendez-vous déjà là. */
+  const [gestesALaMain, setGestesALaMain] = useState<string[] | null>(null);
+  const ids = gestesALaMain ?? (imposee ? imposee.suite.serviceIds : rituel?.ids ?? (horsDeSesRituels ? [...voulus] : []));
 
   /* LE TARIF D'UN RITUEL, COMME LA FENÊTRE DU RENDEZ-VOUS : son contexte
      (`tarifsDuRituel`, sa tête et la longueur du jour), son brut
@@ -318,7 +332,8 @@ export function SonProchainRituel({ clientId, serviceIds, jour, longueur, rituel
   const famPctA = (iso: string): number =>
     famPctDeLaTete(famPctDuFoyer, { prixConvenus, abonnee: !!contratPourLaDate(subs, clientId, iso, plans) });
   const tarifs = rituels.map((r) => tarifDe(r.ids));
-  const tarifBrut = imposee ? tarifDe(ids) : iChoisi >= 0 ? tarifs[iChoisi] : horsDeSesRituels ? tarifDe(ids) : undefined;
+  const tarifBrut = gestesALaMain && gestesALaMain.length > 0 ? tarifDe(gestesALaMain)
+    : imposee ? tarifDe(ids) : iChoisi >= 0 ? tarifs[iChoisi] : horsDeSesRituels ? tarifDe(ids) : undefined;
   /* La Retouche comprise garde la durée que sa création lui donne. */
   const tarif = tarifBrut && imposee?.suite.dureeMin ? { ...tarifBrut, dureeMin: imposee.suite.dureeMin } : tarifBrut;
   /* TOUJOURS TEAM POUR L'AGENT (18 novembre 2026) : le calendrier commun de
@@ -487,15 +502,17 @@ export function SonProchainRituel({ clientId, serviceIds, jour, longueur, rituel
   /* CE QUI DEMANDE SA FICHE : les gestes de la fenêtre que la carte ne refait
      pas. La formule se juge à la date de la place ; la remise famille, elle,
      se pose ici (4 novembre 2026). */
-  const casAPart = (iso: string): string | null => {
-    if (!tarif || imposee) return null;
-    const acte = tarif.chosen.reduce<Palier | null>((p, sv) => plusHautDes(p, sv.palier), null);
+  /* `t` : un autre tarif que celui de la carte (les gestes qu'une croix ou
+     un ajout s'apprête à poser sur le rendez-vous de la carte). */
+  const casAPart = (iso: string, t: typeof tarif = tarif): string | null => {
+    if (!t || imposee) return null;
+    const acte = t.chosen.reduce<Palier | null>((p, sv) => plusHautDes(p, sv.palier), null);
     const mains = equipe.filter((m) => sameName(m.name, maitre)).map((m) => ({ nom: m.name, palier: m.palier ?? null }));
     return ceQuiDemandeSaFiche({
       formule: !!contratPourLaDate(subs, clientId, iso, plans),
-      prixLibre: tarif.prixLibre,
-      seancesIncluses: tarif.chosen.some((sv) => (sv.includes ?? []).some((i) => (i.afterWeeks ?? 0) > 0)),
-      salonPrive: tarif.chosen.some((sv) => !!sv.privatise),
+      prixLibre: t.prixLibre,
+      seancesIncluses: t.chosen.some((sv) => (sv.includes ?? []).some((i) => (i.afterWeeks ?? 0) > 0)),
+      salonPrive: t.chosen.some((sv) => !!sv.privatise),
       paliersStricts: !!settingsStore.get().paliersStrict && !!avertissementDHabilitation({ acte, mains }),
     });
   };
@@ -656,6 +673,73 @@ export function SonProchainRituel({ clientId, serviceIds, jour, longueur, rituel
     setCarte(etat);
     for (const f of r.effets) execute(f, etat);
   };
+  /* ── LES GESTES À LA MAIN (16 décembre 2026) ─────────────────────────────
+     Une croix retire un geste, « Ajouter une prestation » en pose un, sans
+     ouvrir la fenêtre du rendez-vous. Le prix et la durée se refont comme
+     ceux de la fenêtre (`tarifDe`). Sur le rendez-vous que la carte a posé
+     (validé, sa proposition pas encore partie), le changement s'y reporte :
+     il est reconstruit à sa place, son maître et son drapeau gardés, et la
+     proposition qui part en fermant dit les nouveaux gestes. Ce que la
+     fenêtre seule sait faire (formule, prix à convenir, séances incluses,
+     salon privé, paliers stricts) ne s'y reporte pas : l'écran le dit et
+     renvoie à « Changer les gestes ». Une place qui ne tient plus la
+     nouvelle durée se dit, et « Une autre place » s'ouvre. */
+  const peutToucherLesGestes = !imposee && !carte.dejaLa && !carte.retire && !!tarif;
+  const aRepercuter = useRef(false);
+  const changeLesGestes = (nouveaux: string[]) => {
+    if (nouveaux.length === 0 || !peutToucherLesGestes) return;
+    const c = carte;
+    if (c.valide && c.rdvId && c.place) {
+      const aPart = casAPart(c.place.iso, tarifDe(nouveaux));
+      if (aPart) {
+        setAlerte(`${aPart} : ce changement passe par « Changer les gestes », la fenêtre du rendez-vous.`);
+        return;
+      }
+    }
+    setAlerte(null);
+    aRepercuter.current = true;
+    setGestesALaMain(nouveaux);
+  };
+  useEffect(() => {
+    if (!aRepercuter.current) return;
+    aRepercuter.current = false;
+    const c = carteRef.current;
+    if (!tarif || !c.place) return;
+    let qui = maitre;
+    if (c.valide && c.rdvId && !c.dejaLa && !c.retire) {
+      const lu = appointmentsStore.get().find((a) => a.id === c.rdvId);
+      if (lu) {
+        qui = lu.master || maitre;
+        if (!memesGestes(lu.serviceIds, ids)) {
+          const neuf = construis({ iso: lu.date, heure: lu.time }, lu.id);
+          if (neuf) remplaceLeRendezVousDeLaCarte({ ...neuf, master: qui || neuf.master });
+        }
+      }
+    }
+    const tient = laPlaceTient(placesDe(appointmentsStore.get(), blocagesStore.get(), tarif.dureeMin, qui)(c.place.iso), c.place.heure);
+    if (!tient) {
+      setAlerte(`Avec ces gestes (${fmtDureeCourte(tarif.dureeMin)}), le ${jourDit(c.place.iso)} à ${heureDuMessage(c.place.heure)} ne tient plus${qui ? ` chez ${qui}` : ''} : choisissez une autre place ci-dessous.`);
+      if (!c.modif) setCarte({ ...c, modif: true });
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [gestesALaMain]);
+  /* LE CATALOGUE À AJOUTER : les règles de la fenêtre du rendez-vous (ce qui
+     lui est proposable, MND Kids pour une tête d'enfant, le Studio pour une
+     tête sans locks), rangé par atelier dans l'ordre du Catalogue, et la
+     recherche de la fenêtre (`prestationRepond`, ses mots en clair compris). */
+  const [ajout, setAjout] = useState(false);
+  const [cherche, setCherche] = useState('');
+  const dernierAjout = useRef(0);
+  /* Le double-clic ne pose pas deux fois, ni la voisine qui remonte sous le curseur (la fenêtre, 8 septembre). */
+  const ajouteLeGeste = (id: string) => {
+    const la = Date.now();
+    if (la - dernierAjout.current < 350) return;
+    dernierAjout.current = la;
+    if (gestesMontres.includes(id)) return;
+    changeLesGestes([...gestesMontres, id]);
+    setCherche('');
+  };
+  const fermeLAjout = () => { setAjout(false); setCherche(''); };
   const terminer = () => fais({ genre: 'terminer' });
   const plein = carte.valide || !carte.place || carte.retire;
   /* À FROID, « CHANGER LES GESTES » POSE D'ABORD LA SUGGESTION (sans rien
@@ -767,8 +851,24 @@ export function SonProchainRituel({ clientId, serviceIds, jour, longueur, rituel
     const sv = byId.get(id);
     const prixDuGeste = sv && tarifDesGestes ? Math.round(tarifDesGestes.t.prixPlein(sv) * (1 - tarifDesGestes.t.gesteDe(sv) / 100)) : 0;
     const offert = (remisesMontrees?.[k]?.pct ?? 0) >= 100;
-    return { id: `${id}-${k}`, nom: sv ? nomDuSoinDit(sv) : 'Prestation', prix: offert ? 'offert' : fmtMoney(prixDuGeste, currency) };
+    return { id: `${id}-${k}`, k, nom: sv ? nomDuSoinDit(sv) : 'Prestation', prix: offert ? 'offert' : fmtMoney(prixDuGeste, currency) };
   });
+  /* Ce que « Ajouter une prestation » propose (voir `ajouteLeGeste`). */
+  const leCatalogueAAjouter = (() => {
+    if (!ajout || !peutToucherLesGestes || !tarif) return [] as { cle: string; nom: string; list: Service[] }[];
+    const venues = venuesHonorees(tous, clientId);
+    const kids = estKids(fiche, aujourdhui);
+    const ouvertes = services.filter((sv) => !estArchivee(sv) && !gestesMontres.includes(sv.id) && estProposable(sv, tarif.t.pricing, venues, !!familleDeLaTete, kids));
+    const siens = catalogueDeLaTete(catalogueDuCheveu(ouvertes, cats, verdictCheveu(fiche)), kids);
+    const vus = clefDeRecherche(cherche) !== '' ? siens.filter((sv) => prestationRepond(`${sv.name} ${enClairDe(sv)}`, cherche)) : siens;
+    const groupes = catsDansLOrdre(cats)
+      /* L'atelier se nomme comme dans la fenêtre du rendez-vous : « VÈKPÈ™ · Création ». */
+      .map((c) => ({ cle: c.id, nom: [c.fon, c.label].filter(Boolean).join(' · '), list: vus.filter((sv) => sv.categoryId === c.id).sort((a, b) => a.order - b.order) }))
+      .filter((g) => g.list.length > 0);
+    const horsAtelier = vus.filter((sv) => !cats.some((c) => c.id === sv.categoryId)).sort((a, b) => a.order - b.order);
+    return horsAtelier.length > 0 ? [...groupes, { cle: 'hors-atelier', nom: 'Autres', list: horsAtelier }] : groupes;
+  })();
+  const premiereAAjouter = clefDeRecherche(cherche) !== '' ? leCatalogueAAjouter[0]?.list[0] ?? null : null;
   const netMontre = rdvMontre
     ? apptNetXof(rdvMontre, byId)
     : imposee && tarif
@@ -1050,7 +1150,7 @@ export function SonProchainRituel({ clientId, serviceIds, jour, longueur, rituel
           ? phraseDuSouhait({ souhait, place: null, jourDit, heureDite: heureDuMessage })
           : `${rituel && rituel.occurrences <= 1 ? 'C’est sa première venue' : 'Son rythme n’est pas encore lisible'} : pas de date en grand. Touchez une place, elle est validée et posée confirmée${maitre ? ` chez ${maitre}` : ''}.`}
       </p>
-      {rituels.length > 1 && <LesRituels rituels={rituels} iChoisi={iChoisi} nomDe={nomDe} dit={(i) => [tarifs[i].longueurPertinente ? longueurDite : null, fmtMoney(tarifs[i].prixXof, currency), fmtDureeCourte(tarifs[i].dureeMin)].filter(Boolean).join(' · ')} onChoisir={(i) => { setChoisi(i); setCarte(null); setAutre(false); }} />}
+      {rituels.length > 1 && <LesRituels rituels={rituels} iChoisi={iChoisi} nomDe={nomDe} dit={(i) => [tarifs[i].longueurPertinente ? longueurDite : null, fmtMoney(tarifs[i].prixXof, currency), fmtDureeCourte(tarifs[i].dureeMin)].filter(Boolean).join(' · ')} onChoisir={(i) => { setChoisi(i); setGestesALaMain(null); setCarte(null); setAutre(false); }} />}
       {lesSemaines}
       {lesPlaces('Trois places proposées')}
       <div className="trv-prochain__actions">
@@ -1071,10 +1171,82 @@ export function SonProchainRituel({ clientId, serviceIds, jour, longueur, rituel
         <p className="trv-prochain__date">{jourEnLettres(carte.place.iso)}</p>
         <p className="trv-prochain__heure"><b>{heureDuMessage(carte.place.heure)}</b>{` · ${fmtDureeCourte(dureeMontree)}${maitreMontre ? ` · avec ${maitreMontre}` : ''}`}</p>
         {!carte.valide && !carte.dejaLa && rituels.length > 1 && (
-          <LesRituels rituels={rituels} iChoisi={iChoisi} nomDe={nomDe} dit={(i) => [tarifs[i].longueurPertinente ? longueurDite : null, fmtMoney(tarifs[i].prixXof, currency), fmtDureeCourte(tarifs[i].dureeMin)].filter(Boolean).join(' · ')} onChoisir={(i) => { setChoisi(i); setCarte(null); setAutre(false); }} />
+          <LesRituels rituels={rituels} iChoisi={iChoisi} nomDe={nomDe} dit={(i) => [tarifs[i].longueurPertinente ? longueurDite : null, fmtMoney(tarifs[i].prixXof, currency), fmtDureeCourte(tarifs[i].dureeMin)].filter(Boolean).join(' · ')} onChoisir={(i) => { setChoisi(i); setGestesALaMain(null); setCarte(null); setAutre(false); }} />
         )}
         <ul className="trv-prochain__lignes">
-          {lignesDesGestes.map((l) => <li key={l.id}>{l.nom}<span>{l.prix}</span></li>)}
+          {lignesDesGestes.map((l) => (
+            <li key={l.id} data-geste={gestesMontres[l.k]}>
+              {l.nom}
+              <span className="trv-prochain__prix-du-geste">
+                {l.prix}
+                {peutToucherLesGestes && lignesDesGestes.length > 1 && (
+                  <button
+                    type="button"
+                    className="trv-prochain__retirer"
+                    aria-label={`Retirer ${l.nom}`}
+                    title={`Retirer ${l.nom}`}
+                    onClick={() => changeLesGestes(gestesMontres.filter((_, i) => i !== l.k))}
+                  >
+                    ×
+                  </button>
+                )}
+              </span>
+            </li>
+          ))}
+          {peutToucherLesGestes && (
+            <li className="trv-prochain__ajout">
+              {!ajout ? (
+                <button type="button" className="trv-prochain__ajouter" onClick={() => setAjout(true)}>
+                  <span aria-hidden="true">+</span> Ajouter une prestation
+                </button>
+              ) : (
+                <div
+                  className="trv-prochain__cherche"
+                  onKeyDown={(e) => {
+                    /* Échap ferme la recherche, pas la fenêtre qui porte la carte. */
+                    if (e.key === 'Escape') { e.stopPropagation(); fermeLAjout(); }
+                  }}
+                >
+                  <div className="trv-prochain__cherche-haut">
+                    <input
+                      className="mnd-input"
+                      autoFocus
+                      value={cherche}
+                      aria-label="Chercher une prestation à ajouter"
+                      placeholder="Chercher : lavage, reprise, soin…"
+                      onChange={(e) => setCherche(e.target.value)}
+                      onKeyDown={(e) => {
+                        if (e.key === 'Enter') { e.preventDefault(); if (premiereAAjouter) ajouteLeGeste(premiereAAjouter.id); }
+                      }}
+                    />
+                    <button type="button" className="trv-prochain__lien" onClick={fermeLAjout}>Fermer</button>
+                  </div>
+                  <div className="trv-prochain__catalogue" role="group" aria-label="Les prestations à ajouter">
+                    {leCatalogueAAjouter.map((g) => (
+                      <div key={g.cle} className="trv-prochain__atelier">
+                        <span className="trv-prochain__etiquette">{g.nom}</span>
+                        {g.list.map((sv) => (
+                          <button
+                            key={sv.id}
+                            type="button"
+                            className={`trv-prochain__option${premiereAAjouter?.id === sv.id ? ' est-visee' : ''}`}
+                            data-service={sv.id}
+                            onClick={() => ajouteLeGeste(sv.id)}
+                          >
+                            <span>{nomDuSoinDit(sv)}</span>
+                            {tarif && <small>{`${fmtMoney(tarif.t.prixPlein(sv), currency)} · ${fmtDureeCourte(personalDurationMin(sv, tarif.t.pricing))}`}</small>}
+                          </button>
+                        ))}
+                      </div>
+                    ))}
+                    {leCatalogueAAjouter.length === 0 && (
+                      <p className="trv-prochain__note">{cherche ? `Aucune prestation ne répond à « ${cherche} ».` : 'Plus rien à ajouter.'}</p>
+                    )}
+                  </div>
+                </div>
+              )}
+            </li>
+          )}
           {familleIci > 0 && <li>Remise famille<span>{`−${fmtMoney(familleIci, currency)}`}</span></li>}
           <li className="trv-prochain__total">
             {`${fmtDureeCourte(dureeMontree)}${maitreMontre ? ` avec ${maitreMontre}` : ''}`}
