@@ -407,7 +407,7 @@ const heureDiteDeLaFin = (hhmm: unknown): string => {
 const PORTE_DITE_DE_LA_FIN: Record<PorteDeLaFin, string> = { couronne: 'Ma Couronne', site: 'le site', whatsapp: 'WhatsApp' };
 /** La notification du personnel : des prénoms, l'heure, la porte, le reste
     quand il est connu. Aucun pronom : la civilité ne se suppose pas. */
-export function notificationDeLaFin(o: { prenoms: readonly string[]; heure?: string; porte: PorteDeLaFin; resteXof: number | null }): { titre: string; corps: string; url: string } {
+export function notificationDeLaFin(o: { prenoms: readonly string[]; heure?: string; porte: PorteDeLaFin; resteXof: number | null; piecePrete?: boolean }): { titre: string; corps: string; url: string } {
   const qui = [...new Set(o.prenoms.map((p) => String(p ?? '').trim()).filter(Boolean))];
   const noms = qui.length === 0 ? 'Une cliente' : qui.length === 1 ? qui[0] : `${qui.slice(0, -1).join(', ')} et ${qui[qui.length - 1]}`;
   const plusieurs = qui.length > 1;
@@ -415,7 +415,7 @@ export function notificationDeLaFin(o: { prenoms: readonly string[]; heure?: str
   const reste = o.resteXof !== null && o.resteXof > 0 ? ` Reste ${francsDeLaFin(o.resteXof)}.` : '';
   return {
     titre: `${noms} ${plusieurs ? 'ont terminé leur rituel' : 'a terminé son rituel'}`,
-    corps: `${heure ? `Rendez-vous de ${heure}. ` : ''}Règlement en cours depuis son téléphone, par ${PORTE_DITE_DE_LA_FIN[o.porte]}.${reste} Un poste du Trône ouvert prépare sa pièce.`,
+    corps: `${heure ? `Rendez-vous de ${heure}. ` : ''}Règlement en cours depuis son téléphone, par ${PORTE_DITE_DE_LA_FIN[o.porte]}.${reste} ${o.piecePrete ? 'Sa pièce est prête.' : 'Un poste du Trône ouvert prépare sa pièce.'}`,
     url: '/trone/#/carnet',
   };
 }

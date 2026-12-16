@@ -14,6 +14,7 @@
    code éprouvé. Têtes et numéros INVENTÉS. Sortie ASCII : la console de
    Windows. */
 import { readFileSync } from 'node:fs';
+import { cleDeLaPiecePreparee, empreinteDesChamps, type PiecePreparee } from '../src/shared/piece-preparee-pur';
 import path from 'node:path';
 import { pathToFileURL } from 'node:url';
 import {
@@ -461,6 +462,7 @@ class Requete {
   gte(c: string, v: unknown) { this.filtres.push((r) => String(litCol(r, c) ?? '') >= String(v)); return this; }
   in(c: string, vs: unknown[]) { this.filtres.push((r) => vs.map(String).includes(String(litCol(r, c) ?? ''))); return this; }
   lte(c: string, v: unknown) { this.filtres.push((r) => String(litCol(r, c) ?? '') <= String(v)); return this; }
+  like(c: string, motif: string) { const re = new RegExp(`^${motif.replace(/[.*+?^${}()|[\]\\]/g, '\\$&').replace(/%/g, '.*').replace(/_/g, '.')}$`); this.filtres.push((r) => re.test(String(litCol(r, c) ?? ''))); return this; }
   order(c: string) { this.tri = c; return this; }
   range(a: number, b: number) { this.plage = [a, b]; return this; }
   limit(k: number) { this.lim = k; return this; }
@@ -559,10 +561,13 @@ const remplis = () => {
   notifications.length = 0; maintenant = A_10H;
 };
 const SERVICE = 'cle-de-service';
+/** La version de la fonction, lue dans sa source : la piece preparee (16 decembre 2026) l a ouverte, l historique d avant la suit. */
+const VERSION_TER = /const VERSION = '([^']*)'/.exec(readFileSync('supabase/functions/terminer-et-regler/index.ts', 'utf8'))?.[1] ?? '';
+dit('la version : la piece preparee, puis tout l historique d avant', [true, true], [VERSION_TER.startsWith('2026-12-16-a · la pièce préparée'), VERSION_TER.endsWith('; 2026-11-17-a · la clé de service comparée à temps constant, son refus au journal en longueurs seules (cle-du-cron) ; le prénom d’usage entier sur le billet (« Merci, Anne-Marie ») ; régler dès maintenant depuis la page du rendez-vous (le billet dit si la porte d’avance est ouverte) ; le billet réglé porte sa facture (PDF) ; Mes RDV jusqu’à douze mois ; régler avant et après')]);
 
 remplis();
 const sante = await appelle(finir);
-dit('GET : la version et les secrets en booleens, sans valeur', ['2026-11-17-a · la clé de service comparée à temps constant, son refus au journal en longueurs seules (cle-du-cron) ; le prénom d’usage entier sur le billet (« Merci, Anne-Marie ») ; régler dès maintenant depuis la page du rendez-vous (le billet dit si la porte d’avance est ouverte) ; le billet réglé porte sa facture (PDF) ; Mes RDV jusqu’à douze mois ; régler avant et après', 'terminer-et-regler', { service: true, liens: true }], [sante.corps.version, sante.corps.fonction, sante.corps.secrets]);
+dit('GET : la version et les secrets en booleens, sans valeur', [VERSION_TER, 'terminer-et-regler', { service: true, liens: true }], [sante.corps.version, sante.corps.fonction, sante.corps.secrets]);
 
 /* ── retrouver : le code ET les quatre chiffres ── */
 const CODE = referenceDuRendezVous('rdv-jour');
@@ -576,7 +581,7 @@ dit('... rien d elle que son prenom : ni nom de famille, ni numero', [false, fal
 const fauxChiffres = await appelle(finir, { action: 'retrouver', code: CODE, chiffres: '0000' }, { ip: '5.5.5.1' });
 const codeInconnu = await appelle(finir, { action: 'retrouver', code: 'MND-ZZZZ', chiffres: '4480' }, { ip: '5.5.5.2' });
 const codeSeul = await appelle(finir, { action: 'retrouver', code: CODE }, { ip: '5.5.5.3' });
-dit('un code inconnu, des chiffres faux, le code seul : la MEME reponse, mot pour mot', [{ status: 200, corps: { version: '2026-11-17-a · la clé de service comparée à temps constant, son refus au journal en longueurs seules (cle-du-cron) ; le prénom d’usage entier sur le billet (« Merci, Anne-Marie ») ; régler dès maintenant depuis la page du rendez-vous (le billet dit si la porte d’avance est ouverte) ; le billet réglé porte sa facture (PDF) ; Mes RDV jusqu’à douze mois ; régler avant et après', ok: false, error: 'introuvable' } }, true, true],
+dit('un code inconnu, des chiffres faux, le code seul : la MEME reponse, mot pour mot', [{ status: 200, corps: { version: VERSION_TER, ok: false, error: 'introuvable' } }, true, true],
   [codeInconnu, JSON.stringify(fauxChiffres) === JSON.stringify(codeInconnu), JSON.stringify(codeSeul) === JSON.stringify(codeInconnu)]);
 dit('le second numero du rendez-vous (le parent qui l a pris) le retrouve aussi', [true, 'confirme', false],
   await appelle(finir, { action: 'retrouver', code: referenceDuRendezVous('rdv-parent'), chiffres: '3344' }, { ip: '5.5.5.4' }).then((r) => [r.corps.ok, r.corps.billet?.etat, r.corps.billet?.porte.ouverte]));
@@ -696,7 +701,7 @@ remplis();
 remplis();
 maintenant = aCotonou(JOUR, '09:40');
 const aPeine = await appelle(finir, { action: 'terminer', porte: 'whatsapp', rdvIds: ['rdv-fi'] }, { cle: SERVICE });
-dit('WhatsApp, dix minutes apres l heure du rendez-vous : « a-peine-commence », ni marque, ni lien, ni notification', [{ version: '2026-11-17-a · la clé de service comparée à temps constant, son refus au journal en longueurs seules (cle-du-cron) ; le prénom d’usage entier sur le billet (« Merci, Anne-Marie ») ; régler dès maintenant depuis la page du rendez-vous (le billet dit si la porte d’avance est ouverte) ; le billet réglé porte sa facture (PDF) ; Mes RDV jusqu’à douze mois ; régler avant et après', ok: true, etat: 'a-peine-commence' }, undefined, undefined, 0],
+dit('WhatsApp, dix minutes apres l heure du rendez-vous : « a-peine-commence », ni marque, ni lien, ni notification', [{ version: VERSION_TER, ok: true, etat: 'a-peine-commence' }, undefined, undefined, 0],
   [aPeine.corps, rdvDe('rdv-fi').termineParElle, rdvDe('rdv-fi').lienDeReglement, notifications.length]);
 const foyerAPeine = await appelle(finir, { action: 'terminer', porte: 'whatsapp', rdvIds: ['rdv-na', 'rdv-fi'] }, { cle: SERVICE });
 dit('... le foyer : la tete de 9 h se declare, celle de 9 h 30 qui commence a peine ne recoit aucune marque', ['a-regler', ['Koffi'], true, undefined],
@@ -749,7 +754,7 @@ const sept = await appelle(finir, { action: 'terminer', porte: 'whatsapp', rdvId
 const marqueesApresSept = db.appointments.filter((x) => x.data?.termineParElle).length;
 const six = await appelle(finir, { action: 'terminer', porte: 'whatsapp', rdvIds: ['rdv-jour', 'rdv-na', 'rdv-fi', 'rdv-9', 'rdv-comptoir', 'rdv-demain', 'rdv-jour'] }, { cle: SERVICE });
 dit('WhatsApp, sept tetes d un coup : rien ne se pose (« trop-de-tetes », Opale et l equipe repondent) ; six (un doublon ne compte pas), la declaration passe',
-  [{ version: '2026-11-17-a · la clé de service comparée à temps constant, son refus au journal en longueurs seules (cle-du-cron) ; le prénom d’usage entier sur le billet (« Merci, Anne-Marie ») ; régler dès maintenant depuis la page du rendez-vous (le billet dit si la porte d’avance est ouverte) ; le billet réglé porte sa facture (PDF) ; Mes RDV jusqu’à douze mois ; régler avant et après', ok: true, etat: 'trop-de-tetes' }, 0, 0, 'a-regler', true],
+  [{ version: VERSION_TER, ok: true, etat: 'trop-de-tetes' }, 0, 0, 'a-regler', true],
   [sept.corps, marqueesApresSept, notifications.filter((x) => !x.corps.includes('Acompte')).length - (six.corps.etat === 'a-regler' ? 1 : 0), six.corps.etat, db.appointments.filter((x) => x.data?.termineParElle).length >= 3]);
 
 /* ── Le foyer : un seul numero, un seul lien ── */
@@ -966,7 +971,8 @@ dit('la page prend ce frein pour « pas encore pret » : pendant l attente elle 
 const shell = sansCommentaires(lis('src/apps/trone/shell/Shell.tsx'));
 const mainDuTrone = sansCommentaires(lis('src/apps/trone/shell/useLaFinDuRituel.ts'));
 const effets = mainDuTrone.split('useEffect(() => {');
-dit('le Trone monte la main de la fin du rituel, a cote de celle de Grenat', [true, 4], [/useLaMainDeGrenat\(\);\s*\{?\s*useLaFinDuRituel\(\);|useLaMainDeGrenat\(\);\s*useLaFinDuRituel\(\);/.test(shell), effets.length]);
+/* Quatre effets depuis le 16 decembre 2026 : l annonce, la piece, les suites, la piece preparee (③, verifie-la-piece-preparee). */
+dit('le Trone monte la main de la fin du rituel, a cote de celle de Grenat', [true, 5], [/useLaMainDeGrenat\(\);\s*\{?\s*useLaFinDuRituel\(\);|useLaMainDeGrenat\(\);\s*useLaFinDuRituel\(\);/.test(shell), effets.length]);
 const effetPiece = effets[2] ?? '';
 const effetSuites = effets[3] ?? '';
 dit('sa piece : seulement pour une declaration qui tient, quand aucune piece ne porte encore le rendez-vous, tables lues',
@@ -1292,7 +1298,7 @@ const remplisAvantApres = () => {
 };
 const ma = (action: 'avance' | 'apres', rdvId: string, cle = 'jeton.de.awa', ip = '2.2.2.2') => appelle(finir, { action, rdvId }, { cle, ip });
 remplisAvantApres();
-dit('avant-apres : les deux fonctions disent leur version', ['2026-11-17-a · la clé de service comparée à temps constant, son refus au journal en longueurs seules (cle-du-cron) ; le prénom d’usage entier sur le billet (« Merci, Anne-Marie ») ; régler dès maintenant depuis la page du rendez-vous (le billet dit si la porte d’avance est ouverte) ; le billet réglé porte sa facture (PDF) ; Mes RDV jusqu’à douze mois ; régler avant et après', '2026-12-16-a'], [(await appelle(finir)).corps.version, (await appelle(regler)).corps.version]);
+dit('avant-apres : les deux fonctions disent leur version', [VERSION_TER, '2026-12-16-a'], [(await appelle(finir)).corps.version, (await appelle(regler)).corps.version]);
 const av1 = await ma('avance', 'rdv-demain');
 const jAv = String(av1.corps.jeton);
 dit('avant-apres serveur : d avance, son compte, son rendez-vous de demain ; le reste du serveur, le lien pose une fois avec sa marque, et RIEN d autre ne bouge (ni statut, ni marque de fin, ni notification)',
@@ -1658,6 +1664,75 @@ if (!PGlite) {
   ];
   dit('... et une 0172 qui oublie le versement (a la modification), le lien (a la creation), le refus de la ligne ou celui d annuler_une_seance lui fait dire NE TIENT PAS, sans rien laisser',
     [[true, 0], [true, 0], [true, 0], [true, 0]], cassees172.map((c) => [/^ESSAI 0172 : NE TIENT PAS/.test(c.message), c.reste]));
+}
+
+/* ══ 21. LA PIECE PREPAREE (16 decembre 2026) : la fonction ecrit la piece
+   qu'un Trone a preparee, si rien de ce qu'il a lu n'a bouge ; la page
+   « Regler » la trouve a sa premiere lecture. Le personnel est prevenu sans
+   que le lien l'attende. ════════════════════════════════════════════════ */
+{
+  const notePour = (id: string, o: { champs?: string[]; prix?: number; deja?: number; unitXof: number }): PiecePreparee => {
+    const rdv = db.appointments.find((a) => a.id === id)!.data as Record<string, unknown>;
+    const champs = o.champs ?? ['serviceIds', 'priceXof', 'status', 'clientId', 'depositXof'];
+    return {
+      v: 1, apptId: id, jour: String(rdv.date), branchId: 'b1', prepareeLe: new Date(maintenant).toISOString(),
+      rdv: { champs, empreinte: empreinteDesChamps(rdv, champs) },
+      fiche: null,
+      ...(o.prix !== undefined ? { prixAFigerXof: o.prix } : {}),
+      facture: { branchId: 'b1', kind: 'facture', clientId: String(rdv.clientId), clientName: 'X', date: String(rdv.date), status: 'envoyée', lines: [{ id: 'il-pp', label: 'Rituel', qty: 1, unitXof: o.unitXof, discountPct: 0 }], globalDiscountPct: 0, theme: 'Aube' },
+      deja: o.deja ? [{ id: `deja-${id}-0`, date: '2026-11-01', amountXof: o.deja, method: 'Acompte', note: 'Acompte reçu avant le comptoir' }] : [],
+    };
+  };
+  const range = (n: PiecePreparee) => { (db.documents ??= []).push({ id: undefined as never, key: cleDeLaPiecePreparee(n.apptId), data: n } as never); };
+  remplis();
+  db.documents = [];
+  db.invoices = [{ id: 'inv-ancienne', branch_id: 'b1', data: { id: 'inv-ancienne', number: 'MND-2026-0041', kind: 'facture', apptId: 'rdv-autre', lines: [] } }];
+  range(notePour('rdv-jour', { unitXof: 12000 }));
+  const pp1 = await appelle(finir, { action: 'terminer', porte: 'whatsapp', rdvIds: ['rdv-jour'] }, { cle: SERVICE });
+  const piece1 = db.invoices.find((i) => i.data?.apptId === 'rdv-jour');
+  dit('PP1 la piece preparee s ecrit a la declaration : le reste dit tout de suite, la piece prete, son numero suivant, la reservation du Trone posee',
+    ['a-regler', 12000, true, 'MND-2026-0042', true, 'envoyée', new Date(A_10H).toISOString(), 'confirmé'],
+    [pp1.corps.etat, pp1.corps.resteXof, pp1.corps.piecePrete, piece1?.data?.number, /^inv-[0-9a-z]{12}$/.test(String(piece1?.id)), piece1?.data?.status, rdvDe('rdv-jour').termineParElle?.pieceLe, rdvDe('rdv-jour').status]);
+  dit('PP1 ... la page « Regler » la lit des sa premiere lecture : 12 000 F a regler', ['a-regler', 12000],
+    await appelle(regler, { action: 'lire', jeton: pp1.corps.jeton }).then((r) => [r.corps.page?.etat, r.corps.page?.resteXof]));
+  dit('PP1 ... le personnel est prevenu une fois : le reste, et sa piece est prete (plus « un poste prepare »)', [1, 'Rendez-vous de 8 h. Règlement en cours depuis son téléphone, par WhatsApp. Reste 12 000 F. Sa pièce est prête.'],
+    [notifications.length, notifications[0]?.corps]);
+  await appelle(finir, { action: 'terminer', porte: 'whatsapp', rdvIds: ['rdv-jour'] }, { cle: SERVICE });
+  dit('PP2 un second toucher n ecrit pas de seconde piece', 1, db.invoices.filter((i) => i.data?.apptId === 'rdv-jour').length);
+
+  remplis();
+  db.documents = [];
+  const vieille = notePour('rdv-jour', { unitXof: 12000 });
+  rdvDe('rdv-jour').priceXof = 15000;
+  range(vieille);
+  const pp3 = await appelle(finir, { action: 'terminer', porte: 'whatsapp', rdvIds: ['rdv-jour'] }, { cle: SERVICE });
+  dit('PP3 un prix change depuis la preparation : rien ne s ecrit ici, le Trone l ecrira (ni piece, ni reservation)', ['a-regler', false, 0, undefined],
+    [pp3.corps.etat, pp3.corps.piecePrete, db.invoices.length, rdvDe('rdv-jour').termineParElle?.pieceLe]);
+
+  remplis();
+  db.documents = [];
+  rdvDe('rdv-9').depositXof = 2000;
+  rdvDe('rdv-9').depositConfirmed = true;
+  range(notePour('rdv-9', { prix: 9000, deja: 2000, unitXof: 9000 }));
+  maintenant = aCotonou(JOUR, '10:00');
+  const pp4 = await appelle(finir, { action: 'terminer', porte: 'whatsapp', rdvIds: ['rdv-9'] }, { cle: SERVICE });
+  const piece4 = db.invoices.find((i) => i.data?.apptId === 'rdv-9');
+  dit('PP4 sans prix : le prix se fige sur le rendez-vous, l acompte monte sur la piece, le reste est juste', [9000, 2000, 1, 7000, 'MND-2026-0001'],
+    [rdvDe('rdv-9').priceXof, piece4?.data?.depositCreditXof, piece4?.data?.payments?.length, pp4.corps.resteXof, piece4?.data?.number]);
+
+  remplis();
+  db.documents = [];
+  const pp5 = await appelle(finir, { action: 'terminer', porte: 'whatsapp', rdvIds: ['rdv-jour'] }, { cle: SERVICE });
+  dit('PP5 rien de prepare : comme avant (le reste du prix fige, la piece attend le Trone)', [12000, false, 0, undefined],
+    [pp5.corps.resteXof, pp5.corps.piecePrete, db.invoices.length, rdvDe('rdv-jour').termineParElle?.pieceLe]);
+
+  remplis();
+  db.documents = [];
+  range(notePour('rdv-jour', { unitXof: 12000 }));
+  rdvDe('rdv-jour').termineParElle = { le: new Date(A_10H - 60_000).toISOString(), par: 'site', pieceLe: new Date(A_10H - 30_000).toISOString() };
+  await appelle(finir, { action: 'terminer', porte: 'whatsapp', rdvIds: ['rdv-jour'] }, { cle: SERVICE });
+  dit('PP6 un Trone a deja reserve la piece : la fonction ne l ecrit pas a sa place', 0, db.invoices.length);
+  remplis();
 }
 
 console.log(ko ?`\n${ko} echec(s) sur ${n}.` : `\nTout tient (${n} controles).`);

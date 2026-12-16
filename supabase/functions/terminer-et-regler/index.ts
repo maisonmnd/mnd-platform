@@ -61,6 +61,9 @@ import { createClient } from 'https://esm.sh/@supabase/supabase-js@2';
  *               raison } avant l'heure du rituel : la page n'en tire que son
  *               bouton ou sa phrase. Aucun argent ne bouge ici.
  *
+ * LA PIÈCE PRÉPARÉE (16 décembre 2026) : un Trône ouvert prépare d'avance la
+ * pièce de chaque rendez-vous du jour (⟨piece-preparee⟩) ; à la déclaration,
+ * la fonction l'écrit si rien de ce qu'il a lu n'a bougé. Sinon, comme avant :
  * LA PIÈCE ne s'écrit pas ici : le serveur ne lit pas le tarif d'une tête.
  * Un poste du Trône ouvert l'écrit dès la marque (la main du Trône, comme
  * pour Grenat), et la page « Régler » la relit. Le montant rendu ici est le
@@ -75,7 +78,7 @@ import { createClient } from 'https://esm.sh/@supabase/supabase-js@2';
  * --commit <sha> --jwt non`. Vérifier : un GET rend sa version.
  */
 
-const VERSION = '2026-11-17-a · la clé de service comparée à temps constant, son refus au journal en longueurs seules (cle-du-cron) ; le prénom d’usage entier sur le billet (« Merci, Anne-Marie ») ; régler dès maintenant depuis la page du rendez-vous (le billet dit si la porte d’avance est ouverte) ; le billet réglé porte sa facture (PDF) ; Mes RDV jusqu’à douze mois ; régler avant et après';
+const VERSION = '2026-12-16-a · la pièce préparée : celle qu’un Trône a préparée s’écrit à la déclaration si rien de lu n’a bougé (piece-preparee), la page Régler n’attend plus un poste ouvert ; le personnel est prévenu en tâche de fond, le lien ne l’attend plus ; 2026-11-17-a · la clé de service comparée à temps constant, son refus au journal en longueurs seules (cle-du-cron) ; le prénom d’usage entier sur le billet (« Merci, Anne-Marie ») ; régler dès maintenant depuis la page du rendez-vous (le billet dit si la porte d’avance est ouverte) ; le billet réglé porte sa facture (PDF) ; Mes RDV jusqu’à douze mois ; régler avant et après';
 
 const SUPABASE_URL = Deno.env.get('SUPABASE_URL')!;
 const SERVICE_KEY = Deno.env.get('SERVICE_KEY') ?? Deno.env.get('CLE_SERVICE') ?? Deno.env.get('SUPABASE_SERVICE_ROLE_KEY')!;
@@ -660,7 +663,7 @@ const heureDiteDeLaFin = (hhmm: unknown): string => {
 const PORTE_DITE_DE_LA_FIN: Record<PorteDeLaFin, string> = { couronne: 'Ma Couronne', site: 'le site', whatsapp: 'WhatsApp' };
 /** La notification du personnel : des prénoms, l'heure, la porte, le reste
     quand il est connu. Aucun pronom : la civilité ne se suppose pas. */
-export function notificationDeLaFin(o: { prenoms: readonly string[]; heure?: string; porte: PorteDeLaFin; resteXof: number | null }): { titre: string; corps: string; url: string } {
+export function notificationDeLaFin(o: { prenoms: readonly string[]; heure?: string; porte: PorteDeLaFin; resteXof: number | null; piecePrete?: boolean }): { titre: string; corps: string; url: string } {
   const qui = [...new Set(o.prenoms.map((p) => String(p ?? '').trim()).filter(Boolean))];
   const noms = qui.length === 0 ? 'Une cliente' : qui.length === 1 ? qui[0] : `${qui.slice(0, -1).join(', ')} et ${qui[qui.length - 1]}`;
   const plusieurs = qui.length > 1;
@@ -668,7 +671,7 @@ export function notificationDeLaFin(o: { prenoms: readonly string[]; heure?: str
   const reste = o.resteXof !== null && o.resteXof > 0 ? ` Reste ${francsDeLaFin(o.resteXof)}.` : '';
   return {
     titre: `${noms} ${plusieurs ? 'ont terminé leur rituel' : 'a terminé son rituel'}`,
-    corps: `${heure ? `Rendez-vous de ${heure}. ` : ''}Règlement en cours depuis son téléphone, par ${PORTE_DITE_DE_LA_FIN[o.porte]}.${reste} Un poste du Trône ouvert prépare sa pièce.`,
+    corps: `${heure ? `Rendez-vous de ${heure}. ` : ''}Règlement en cours depuis son téléphone, par ${PORTE_DITE_DE_LA_FIN[o.porte]}.${reste} ${o.piecePrete ? 'Sa pièce est prête.' : 'Un poste du Trône ouvert prépare sa pièce.'}`,
     url: '/trone/#/carnet',
   };
 }
@@ -1089,6 +1092,147 @@ const noteLeRefus = (porte: string, attendue: string, recue: string): void => {
 };
 /* ⟨/cle-du-cron⟩ */
 
+/* ⟨piece-preparee⟩ */
+/** Le préfixe du document qui porte la pièce préparée d'un rendez-vous. */
+export const PREFIXE_DE_LA_PIECE_PREPAREE = 'mnd_piece_preparee:';
+export const cleDeLaPiecePreparee = (apptId: string): string => `${PREFIXE_DE_LA_PIECE_PREPAREE}${apptId}`;
+/** La forme du document : une autre version ne se lit pas, le Trône la réécrit. */
+export const VERSION_DE_LA_PIECE_PREPAREE = 1;
+/** Ce que la déclaration écrit elle-même sur le rendez-vous : jamais dans l'empreinte. */
+export const CHAMPS_DE_LA_DECLARATION: readonly string[] = ['termineParElle', 'lienDeReglement', 'lienDuFoyer'];
+/** Ce que la fiche dit toujours au tarif, lu ou non au passage : la fenêtre ne tarife qu'une fiche active de la branche du rendez-vous. */
+export const CHAMPS_DE_LA_FICHE_TOUJOURS: readonly string[] = ['archived', 'branchId', 'familyId'];
+
+/** Les champs lus : leur liste, ou `'*'` quand le calcul a parcouru l'objet entier (une copie, un `...`). */
+export type ChampsLus = readonly string[] | '*';
+export type VersementDejaRecu = { id: string; date: string; amountXof: number; method: 'Acompte'; note: string };
+export type PiecePreparee = {
+  v: number;
+  apptId: string;
+  /** Le jour du rendez-vous : une pièce d'un autre jour ne vaut pas. */
+  jour: string;
+  branchId: string;
+  prepareeLe: string;
+  rdv: { champs: ChampsLus; empreinte: string };
+  /** La fiche lue par le tarif, ou null (une vente sans fiche). */
+  fiche: { id: string; champs: ChampsLus; empreinte: string } | null;
+  /** Le prix que « Terminer la séance » figerait sur le rendez-vous, s'il n'en porte pas. */
+  prixAFigerXof?: number;
+  /** La facture, sans identifiant, numéro, date de création ni rendez-vous : le serveur les pose. */
+  facture: Record<string, unknown>;
+  /** L'acompte reconnu et les versements d'avant, montés sur la pièce neuve. */
+  deja: VersementDejaRecu[];
+};
+
+/** Le texte d'un contenu, champs rangés : deux contenus égaux rendent le même (la règle de meme-contenu). */
+function canoniqueDeLaPiece(v: unknown): string {
+  if (v === null || typeof v !== 'object') return JSON.stringify(v) ?? 'null';
+  if (Array.isArray(v)) return `[${v.map((x) => (x === undefined ? 'null' : canoniqueDeLaPiece(x))).join(',')}]`;
+  const o = v as Record<string, unknown>;
+  const cles = Object.keys(o).filter((k) => o[k] !== undefined && typeof o[k] !== 'function').sort();
+  return `{${cles.map((k) => `${JSON.stringify(k)}:${canoniqueDeLaPiece(o[k])}`).join(',')}}`;
+}
+
+/** Deux hachages de 53 bits (cyrb53), côte à côte : une empreinte, pas un secret. */
+function hacheLaPiece(s: string): string {
+  const un = (graine: number): string => {
+    let h1 = 0xdeadbeef ^ graine;
+    let h2 = 0x41c6ce57 ^ graine;
+    for (let i = 0; i < s.length; i++) {
+      const c = s.charCodeAt(i);
+      h1 = Math.imul(h1 ^ c, 2654435761);
+      h2 = Math.imul(h2 ^ c, 1597334677);
+    }
+    h1 = Math.imul(h1 ^ (h1 >>> 16), 2246822507) ^ Math.imul(h2 ^ (h2 >>> 13), 3266489909);
+    h2 = Math.imul(h2 ^ (h2 >>> 16), 2246822507) ^ Math.imul(h1 ^ (h1 >>> 13), 3266489909);
+    return (4294967296 * (2097151 & h2) + (h1 >>> 0)).toString(36);
+  };
+  return `${un(1)}.${un(7)}.${s.length.toString(36)}`;
+}
+
+/** Les champs pris en compte : la liste lue, ou tous les champs présents ; jamais ceux de la déclaration. */
+export function champsDeLEmpreinte(o: Record<string, unknown> | null | undefined, champs: ChampsLus, toujours: readonly string[] = []): string[] {
+  const lus = champs === '*' ? Object.keys(o ?? {}).filter((k) => (o ?? {})[k] !== undefined) : [...champs];
+  return [...new Set([...lus, ...toujours])].filter((k) => !CHAMPS_DE_LA_DECLARATION.includes(k)).sort();
+}
+
+/** L'empreinte de ces champs : un champ absent et un champ `undefined` se valent, comme en base. */
+export function empreinteDesChamps(o: Record<string, unknown> | null | undefined, champs: ChampsLus, toujours: readonly string[] = []): string {
+  const liste = champsDeLEmpreinte(o, champs, toujours);
+  const valeurs: Record<string, unknown> = {};
+  for (const k of liste) valeurs[k] = (o ?? {})[k];
+  return hacheLaPiece(canoniqueDeLaPiece({ champs: liste, valeurs }));
+}
+
+/** Le rendez-vous nomme déjà une pièce (lui-même, ou un de ses versements) : en écrire une seconde compterait l'argent deux fois. */
+export function nommeDejaUnePiece(rdv: Record<string, unknown>): boolean {
+  if (typeof rdv.invoiceId === 'string' && rdv.invoiceId) return true;
+  const versements = Array.isArray(rdv.payments) ? rdv.payments as { invoiceId?: unknown }[] : [];
+  return versements.some((v) => typeof v?.invoiceId === 'string' && !!v.invoiceId);
+}
+
+export type VerdictDeLaPiecePreparee =
+  | { ok: true; piece: Record<string, unknown>; prixAFigerXof?: number }
+  | { ok: false; raison: 'absente' | 'forme' | 'autre-rdv' | 'autre-jour' | 'statut' | 'reservee' | 'deja-une-piece' | 'rdv-change' | 'fiche-changee' };
+
+/** LE JUGE DU SERVEUR : la pièce préparée vaut-elle encore pour CE rendez-vous,
+    tel qu'il est en base ? Si oui, la pièce à écrire, avec son identifiant
+    et son numéro. `fiche` : la fiche de sa tête, relue au serveur. */
+export function pieceDeLaNotePreparee(o: {
+  note: unknown; apptId: string;
+  rdv: Record<string, unknown> | null; fiche: Record<string, unknown> | null;
+  id: string; numero: string; maintenantIso: string;
+}): VerdictDeLaPiecePreparee {
+  const n = o.note as PiecePreparee | null | undefined;
+  if (!n || typeof n !== 'object') return { ok: false, raison: 'absente' };
+  const facture = n.facture as Record<string, unknown> | undefined;
+  if (n.v !== VERSION_DE_LA_PIECE_PREPAREE || !facture || typeof facture !== 'object' || !Array.isArray(facture.lines)
+    || facture.kind !== 'facture' || facture.status !== 'envoyée' || typeof n.branchId !== 'string' || !n.rdv
+    || !Array.isArray(n.deja)) return { ok: false, raison: 'forme' };
+  if (n.apptId !== o.apptId) return { ok: false, raison: 'autre-rdv' };
+  const rdv = o.rdv;
+  if (!rdv) return { ok: false, raison: 'absente' };
+  if (String(rdv.date ?? '').slice(0, 10) !== n.jour) return { ok: false, raison: 'autre-jour' };
+  if (rdv.status !== 'confirmé') return { ok: false, raison: 'statut' };
+  const marque = rdv.termineParElle as { pieceLe?: unknown } | null | undefined;
+  if (marque && typeof marque.pieceLe === 'string' && marque.pieceLe) return { ok: false, raison: 'reservee' };
+  if (nommeDejaUnePiece(rdv)) return { ok: false, raison: 'deja-une-piece' };
+  if (empreinteDesChamps(rdv, n.rdv.champs) !== n.rdv.empreinte) return { ok: false, raison: 'rdv-change' };
+  if (n.fiche) {
+    if (!o.fiche || String(rdv.clientId ?? '') !== n.fiche.id
+      || empreinteDesChamps(o.fiche, n.fiche.champs, CHAMPS_DE_LA_FICHE_TOUJOURS) !== n.fiche.empreinte) return { ok: false, raison: 'fiche-changee' };
+  }
+  const deja = n.deja.filter((v) => v && Number(v.amountXof) > 0);
+  const dejaXof = deja.reduce((s, v) => s + Math.round(Number(v.amountXof) || 0), 0);
+  const versements = Array.isArray(facture.payments) ? facture.payments as unknown[] : [];
+  const piece: Record<string, unknown> = {
+    ...facture,
+    id: o.id, number: o.numero, creeeLe: o.maintenantIso, apptId: o.apptId,
+    ...(deja.length > 0 ? { payments: [...versements, ...deja], depositCreditXof: (Number(facture.depositCreditXof) || 0) + dejaXof } : {}),
+  };
+  return { ok: true, piece, ...(typeof n.prixAFigerXof === 'number' && Number.isFinite(n.prixAFigerXof) ? { prixAFigerXof: n.prixAFigerXof } : {}) };
+}
+
+/** LE NUMÉRO SUIVANT DE LA SÉRIE `MND`, comme `nextInvoiceNumber` du Trône :
+    le plus grand de l'année, plus un, sur quatre chiffres au moins. */
+export function numeroDeLaPieceSuivante(numeros: readonly string[], annee: number): string {
+  const re = new RegExp(`^MND-${annee}-(\\d+)$`);
+  const pris = new Set(numeros);
+  let max = 0;
+  for (const x of numeros) {
+    const m = re.exec(String(x ?? ''));
+    if (m) max = Math.max(max, parseInt(m[1], 10));
+  }
+  let k = max + 1;
+  let numero = `MND-${annee}-${String(k).padStart(4, '0')}`;
+  while (pris.has(numero)) {
+    k += 1;
+    numero = `MND-${annee}-${String(k).padStart(4, '0')}`;
+  }
+  return numero;
+}
+/* ⟨/piece-preparee⟩ */
+
 /* ── Les portes ────────────────────────────────────────────────────────── */
 const ipOf = (req: Request): string => (req.headers.get('x-forwarded-for') ?? '').split(',')[0].trim() || 'unknown';
 const jetonDeLaRequete = (req: Request): string => (req.headers.get('Authorization') ?? '').replace(/^Bearer\s+/i, '').trim();
@@ -1377,6 +1521,94 @@ async function ecrisLeRdv(id: string, change: (data: any) => any | null): Promis
   return null;
 }
 
+/* ══ LA PIÈCE PRÉPARÉE, ÉCRITE ICI — 16 décembre 2026 ═══════════════════
+   « When they load the regler page same scenario » (Yéman) : la page
+   « Régler » attendait qu'un Trône ouvert écrive la pièce (cinquante-six
+   minutes le 16 décembre). Un Trône ouvert la PRÉPARE désormais d'avance
+   (⟨piece-preparee⟩) ; à la déclaration, la fonction relit ce qu'il a lu,
+   et si rien n'a bougé elle l'écrit elle-même : la réservation du Trône
+   (`termineParElle.pieceLe`) et le prix figé d'abord, sous condition, puis
+   la pièce, son numéro suivant dans la série. Rien de préparé, ou plus
+   valable : rien ne s'écrit, le Trône l'écrira comme avant. Une pièce qui
+   ne s'écrit pas après la réservation est reprise par un poste au bout de
+   quatre-vingt-dix secondes (`gesteDeLaPiece`). */
+
+/** Ce que la réponse attend la pièce préparée ; au-delà, elle s'écrit en tâche de fond. */
+const ATTENTE_DE_LA_PIECE_PREPAREE_MS = 3500;
+
+/** EN TÂCHE DE FOND (`EdgeRuntime.waitUntil`, la garde de boutique et demande-submit). */
+function enTacheDeFond(p: Promise<unknown>): void {
+  const er = (globalThis as { EdgeRuntime?: { waitUntil?: (p: Promise<unknown>) => void } }).EdgeRuntime;
+  try { er?.waitUntil?.(p); } catch { /* sans tâche de fond, la promesse court seule */ }
+  p.catch(() => { /* déjà dit au journal */ });
+}
+
+/** Les numéros de la série `MND` de l'année, par pages de mille. */
+async function lesNumerosDeLAnnee(annee: number): Promise<string[]> {
+  const out: string[] = [];
+  for (let de = 0; de < 20_000; de += 1000) {
+    const { data, error } = await admin.from('invoices').select('id,numero:data->>number')
+      .like('data->>number', `MND-${annee}-%`).order('id').range(de, de + 999);
+    if (error) throw new Error(error.message);
+    const page = (data ?? []) as { numero?: string; data?: { number?: string } }[];
+    out.push(...page.map((l) => String(l.numero ?? l.data?.number ?? '')));
+    if (page.length < 1000) break;
+  }
+  return out;
+}
+
+const identifiantDeLaPiece = (): string =>
+  `inv-${Date.now().toString(36).slice(-4)}${[...crypto.getRandomValues(new Uint8Array(8))].map((b) => (b % 36).toString(36)).join('')}`;
+
+/** Écrit la pièce préparée d'un rendez-vous qui vient d'être déclaré ; rend
+    son reste, ou null quand elle ne s'écrit pas ici (le Trône l'écrira). */
+async function ecrisLaPiecePreparee(apptId: string, fiche: Fiche | null, maintenant: number): Promise<number | null> {
+  try {
+    const { data: doc, error: lecture } = await admin.from('documents').select('data').eq('key', cleDeLaPiecePreparee(apptId)).maybeSingle();
+    if (lecture) throw new Error(lecture.message);
+    if (!doc?.data) { console.log('terminer-et-regler: piece preparee absente'); return null; }
+    const le = new Date(maintenant).toISOString();
+    const annee = Number(jourDeLaFin(maintenant).slice(0, 4));
+    const id = identifiantDeLaPiece();
+    for (let essai = 0; essai < 3; essai++) {
+      const ligne = await leRdv(apptId);
+      const verdict = pieceDeLaNotePreparee({
+        note: doc.data, apptId, rdv: (ligne?.data ?? null) as Record<string, unknown> | null,
+        fiche: (fiche ?? null) as Record<string, unknown> | null, id, numero: '', maintenantIso: le,
+      });
+      if (!verdict.ok || !ligne) {
+        console.log('terminer-et-regler: piece preparee laissee au Trone', verdict.ok ? 'absente' : verdict.raison);
+        return null;
+      }
+      /* La réservation du Trône et le prix figé, sous condition : personne n'a touché la ligne depuis la lecture. */
+      const d = ligne.data ?? {};
+      const fige = verdict.prixAFigerXof !== undefined && typeof d.priceXof !== 'number' ? { priceXof: verdict.prixAFigerXof } : {};
+      let q = admin.from('appointments').update({ data: { ...d, ...fige, termineParElle: { ...(d.termineParElle ?? {}), pieceLe: le } } }).eq('id', apptId);
+      if (ligne.updated_at) q = q.eq('updated_at', ligne.updated_at);
+      const { data: prise, error: refus } = await q.select('id');
+      if (refus) throw new Error(refus.message);
+      if (!(prise ?? []).length) continue;
+      const numero = numeroDeLaPieceSuivante(await lesNumerosDeLAnnee(annee), annee);
+      const piece = { ...verdict.piece, number: numero };
+      const { error: ecriture } = await admin.from('invoices').insert({ id, branch_id: String(piece.branchId ?? ligne.branch_id ?? ''), data: piece });
+      if (ecriture) throw new Error(ecriture.message);
+      /* Le même numéro posé par un poste dans le même instant : le nôtre cède sa place. */
+      const { data: memes } = await admin.from('invoices').select('id').eq('data->>number', numero).limit(5);
+      if (((memes ?? []) as { id: string }[]).some((m) => m.id !== id)) {
+        const autre = numeroDeLaPieceSuivante([...(await lesNumerosDeLAnnee(annee)), numero], annee);
+        await admin.from('invoices').update({ data: { ...piece, number: autre } }).eq('id', id);
+      }
+      console.log('terminer-et-regler: piece preparee ecrite');
+      return resteDeLaPieceDeLaFin({ ...(piece as Record<string, unknown>), id } as PieceDeLaFin);
+    }
+    console.log('terminer-et-regler: piece preparee laissee au Trone', 'ligne-bousculee');
+    return null;
+  } catch (e) {
+    console.error('terminer-et-regler: piece preparee', String((e as Error)?.message ?? e).slice(0, 160));
+    return null;
+  }
+}
+
 /** Le personnel est prévenu, une fois : la notification existante (push-notify, mode `staff`). */
 async function previensLePersonnel(n: { titre: string; corps: string; url: string }): Promise<void> {
   try {
@@ -1495,11 +1727,31 @@ async function terminer(req: Request, b: any) {
     ? String((await leRdv(ouvertes[0].ligne.id))?.data?.lienDeReglement?.jeton ?? lien.jeton)
     : lien.jeton;
 
+  /* LA PIÈCE PRÉPARÉE (16 décembre 2026) : celle qu'un Trône a préparée
+     s'écrit ici, si rien de lu n'a bougé, et la page « Régler » la trouve à
+     sa première lecture. La réponse ne l'attend pas plus de trois secondes
+     et demie : au-delà, elle finit en tâche de fond. */
+  const aPreparer = ouvertes.filter((t) => t.reste === null);
+  if (aPreparer.length > 0) {
+    const enRoute = Promise.all(aPreparer.map(async (t) => {
+      const reste = await ecrisLaPiecePreparee(t.ligne.id, t.fiche, maintenant);
+      if (reste !== null) t.reste = reste;
+    }));
+    enTacheDeFond(enRoute);
+    let minuteur: ReturnType<typeof setTimeout> | undefined;
+    await Promise.race([enRoute, new Promise<void>((ok) => { minuteur = setTimeout(ok, ATTENTE_DE_LA_PIECE_PREPAREE_MS); })]);
+    clearTimeout(minuteur);
+  }
+
   const restes = ouvertes.map((t) => (t.reste !== null ? t.reste : resteConnuDeLaFin(t.rdv)));
   const resteXof = restes.every((r) => r !== null) ? restes.reduce((s: number, r) => s + (r as number), 0) : null;
   const prenoms = ouvertes.map((t) => prenomDUsage(t.fiche, t.ligne.data?.clientName)).filter(Boolean);
+  /* Le personnel est prévenu SANS QUE LA CLIENTE L'ATTENDE (16 décembre
+     2026) : la notification pouvait tenir son lien jusqu'à six secondes. */
   if (neuve) {
-    await previensLePersonnel(notificationDeLaFin({ prenoms, heure: String(ouvertes[0].rdv.time ?? ''), porte, resteXof }));
+    enTacheDeFond(previensLePersonnel(notificationDeLaFin({
+      prenoms, heure: String(ouvertes[0].rdv.time ?? ''), porte, resteXof, piecePrete: ouvertes.every((t) => t.reste !== null),
+    })));
   }
   return json({
     ok: true, etat: 'a-regler', jeton, adresse: adresseDuReglementDeLaFin(jeton), resteXof,

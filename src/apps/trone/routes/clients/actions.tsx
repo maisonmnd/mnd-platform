@@ -2,7 +2,7 @@ import { sansLaVisite } from '../../../../shared/reprise-nue';
 import { suiteImposee } from '../../../../shared/retouche-comprise-pur';
 import { toast, alerte, demande } from '../../../../ds/components';
 import { dateDeLaReprise } from '../../../../shared/cadence';
-import { clientsStore, familiesStore, aUnPrixConvenu } from '../../../../shared/clients';
+import { clientsStore, familiesStore, aUnPrixConvenu, type Client } from '../../../../shared/clients';
 import { appointmentsStore, apptPayeurId, apptPaidXof, venuesHonorees, type Appointment, type ApptPayment } from '../../../../shared/agenda';
 import { fondeLaCouronne, servicesStore, type Service } from '../../../../shared/catalog';
 import { joursDeLaTete } from '../../../../shared/clients';
@@ -855,6 +855,27 @@ export function factureAEnvoyer(
     && (soldeeDeNaissance || i.status !== 'payée'));
   if (dejaLa) return { ok: true, inv: dejaLa, deja: true };
 
+  const inv = nouvelleFacture(factureNeuveDuRituel(appt, byId, branchId, prixPlein, gesteOf));
+  const avecLien: Invoice = { ...inv, apptId: appt.id };
+  invoicesStore.set((prev) => [avecLien, ...prev]);
+  return { ok: true, inv: avecLien, deja: false };
+}
+
+/** LA PIÈCE DE « TERMINER LA SÉANCE », SANS L'ÉCRIRE — 16 décembre 2026 (la
+    pièce préparée). Ce que `factureAEnvoyer` passe à `nouvelleFacture`, mot
+    pour mot : le Trône ouvert la prépare d'avance pour le serveur
+    (`piece-preparee-pur`). `tete` : la fiche de la soignée, quand l'appelant
+    la tient déjà (la vue qui relève les champs lus) ; sinon celle du magasin. */
+export function factureNeuveDuRituel(
+  appt: Appointment,
+  byId: Map<string, Service>,
+  branchId: string,
+  prixPlein: (s: Service) => number = (s) => svcPriceForAppt(appt, s),
+  gesteOf: (s: Service) => number = () => 0,
+  tete: Client | undefined = clientsStore.get().find((c) => c.id === appt.clientId),
+): Parameters<typeof nouvelleFacture>[0] {
+  const du = apptDueXof(appt, byId);
+  const soldeeDeNaissance = du <= 0;
   const services = apptServices(appt, byId);
   const net = apptNetXof(appt, byId);
   /* UNE LIGNE PAR PRESTATION, à son prix plein ET avec sa remise : la cliente
@@ -885,10 +906,9 @@ export function factureAEnvoyer(
      la pièce restait au nom de la soignée, et l'envoi, qui écrit au
      `clientId`, partait sur SON WhatsApp. Même règle ici, même ordre : le
      geste offert d'abord, puis le compte famille, puis elle-même. */
-  const tete = clientsStore.get().find((c) => c.id === appt.clientId);
   const payeurId = appt.offertPar || (tete ? payerClientIdOf(tete, familiesStore.get()) : apptPayeurId(appt));
   const payeurFiche = payeurId !== appt.clientId ? clientsStore.get().find((c) => c.id === payeurId) : undefined;
-  const inv = nouvelleFacture({
+  return {
     branchId,
     serie: 'MND',
     status: soldeeDeNaissance ? 'payée' : 'envoyée',
@@ -914,10 +934,7 @@ export function factureAEnvoyer(
     note: soldeeDeNaissance
       ? `Rituel du ${appt.date}${appt.coveredBySub ? ', couvert par son abonnement' : ', rien à régler'}.`
       : `Rituel du ${appt.date}${(appt.paidXof ?? 0) > 0 ? ` · déjà réglé ${appt.paidXof}, reste ${du}` : ''}`,
-  });
-  const avecLien: Invoice = { ...inv, apptId: appt.id };
-  invoicesStore.set((prev) => [avecLien, ...prev]);
-  return { ok: true, inv: avecLien, deja: false };
+  };
 }
 
 /* ══ LA PIÈCE D'UN RITUEL DÉJÀ RÉGLÉ — 7 septembre 2026 ══════════════

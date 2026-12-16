@@ -12,8 +12,10 @@ import { sonne } from '../../../shared/sonnette';
 import { ATTENTE_D_UNE_RESERVATION_MS, gesteDeLaPiece, pieceAPreparer, suitesAFaire, versementsDejaRecus } from '../../../shared/terminer-et-regler-pur';
 import { aDejaSaPiece, lArgentDejaRecu } from '../routes/vente/encaissement-pur';
 import { toast } from '../../../ds/components';
-import { apptDueXof, prixAFiger, tarifsDuRituel, useServicesById } from '../routes/clients/_shared';
+import { apptDueXof, prixAFiger, tarifsDuRituel, todayISO, useServicesById } from '../routes/clients/_shared';
 import { factureAEnvoyer, honorAppointment } from '../routes/clients/actions';
+import { PREFIXE_DE_LA_PIECE_PREPAREE, cleDeLaPiecePreparee, type PiecePreparee } from '../../../shared/piece-preparee-pur';
+import { laPiecePreparee, signatureDeLaPiecePreparee } from './piece-preparee';
 
 /* ══ LA FIN DU RITUEL, AU TRÔNE — 6 novembre 2026 (« Terminer et régler ») ══
    La cliente a déclaré avoir terminé (Ma Couronne, le site, le WhatsApp de
@@ -40,9 +42,19 @@ import { factureAEnvoyer, honorAppointment } from '../routes/clients/actions';
       la mission du prestataire se font ici (`honorAppointment`), une fois :
       un poste réserve `suitesLe` d'abord.
 
+   ③ LA PIÈCE PRÉPARÉE (16 décembre 2026). Avant même qu'elle déclare, la
+      pièce de ① se calcule d'avance pour chaque rendez-vous du jour et se
+      range au serveur : `terminer-et-regler` l'écrit à la déclaration si
+      rien de ce qu'elle a lu n'a bougé (`shared/piece-preparee-pur.ts`).
+      ① reste le chemin quand elle manque ou ne vaut plus.
+
    Et l'annonce : un mot et un son quand elle vient de terminer. */
 
 const fait = new Set<string>();
+/** La signature de la pièce préparée que CE poste a posée pour chaque rendez-vous (`rien` : retirée). */
+const piecesPreparees = new Map<string, string>();
+/** Le jour où ce poste a retiré les pièces préparées des jours passés. */
+let menageDesPiecesPrepareesFait = '';
 /** Depuis quand CE poste voit chaque réservation (`rdv|pieceLe`) : l'horloge de ce poste, jamais celle d'un autre. */
 const reservationsVues = new Map<string, number>();
 const VUES = 'mnd_fins_annoncees';
@@ -210,4 +222,59 @@ export function useLaFinDuRituel(): void {
       })();
     }
   }, [session, appts, branch.id, byId]);
+
+  /* ③ LA PIÈCE PRÉPARÉE — 16 décembre 2026. La pièce de chaque rendez-vous
+     du jour, calculée d'avance par le chemin de ①, rangée au serveur avec
+     l'empreinte de ce qu'elle a lu : à la déclaration, `terminer-et-regler`
+     l'écrit lui-même si rien de lu n'a bougé, et la page « Régler » n'attend
+     plus qu'un poste soit ouvert (le 16 décembre, cinquante-six minutes).
+     Calculée deux secondes après le dernier changement, réécrite seulement
+     si elle change ; les pièces des jours passés sont retirées une fois. */
+  useEffect(() => {
+    const sb = supabase;
+    if (!session || !sb || !tablePrete('appointments') || !tablePrete('invoices') || !tablePrete('clients') || byId.size === 0) return;
+    const minuteur = window.setTimeout(() => {
+      const aujourdhui = todayISO();
+      if (menageDesPiecesPrepareesFait !== aujourdhui) {
+        menageDesPiecesPrepareesFait = aujourdhui;
+        void sb.from('documents').delete().like('key', `${PREFIXE_DE_LA_PIECE_PREPAREE}%`).lt('data->>jour', aujourdhui)
+          .then(({ error }) => { if (error) console.warn('[la pièce préparée] ménage :', error.message); });
+      }
+      const maintenantIso = new Date().toISOString();
+      for (const a of appts) {
+        if (a.branchId !== branch.id || (a.date ?? '').slice(0, 10) !== aujourdhui) continue;
+        let p: PiecePreparee | null = null;
+        if (a.status === 'confirmé' && !a.termineParElle && !aDejaSaPiece(a, invoices)) {
+          try {
+            p = laPiecePreparee(a, {
+              byId, fiche: clients.find((c) => c.id === a.clientId), bands, sets, cats: categories,
+              tousServices: services, produits, maintenantIso,
+            });
+          } catch (err) {
+            console.warn('[la pièce préparée]', a.id, err);
+            continue;
+          }
+        }
+        const avant = piecesPreparees.get(a.id);
+        const cle = cleDeLaPiecePreparee(a.id);
+        if (!p) {
+          /* Elle n'a plus lieu d'être (réglée, honorée, déclarée) : celle que CE poste a posée se retire. */
+          if (avant && avant !== 'rien') {
+            piecesPreparees.set(a.id, 'rien');
+            if (!a.termineParElle) void sb.from('documents').delete().eq('key', cle);
+          }
+          continue;
+        }
+        const signature = signatureDeLaPiecePreparee(p);
+        if (avant === signature) continue;
+        piecesPreparees.set(a.id, signature);
+        void sb.from('documents').upsert({ key: cle, data: p }).then(({ error }) => {
+          if (!error) return;
+          piecesPreparees.delete(a.id);
+          console.warn('[la pièce préparée] écriture :', error.message);
+        });
+      }
+    }, 2000);
+    return () => window.clearTimeout(minuteur);
+  }, [session, appts, invoices, clients, categories, services, produits, bands, sets, byId, branch.id]);
 }

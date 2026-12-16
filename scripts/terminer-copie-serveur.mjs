@@ -23,6 +23,8 @@ export const COPIES = [
   { bloc: 'honneur-au-reglement', source: PUR, cibles: [REGLER, FONCTION] },
   { bloc: 'reste-du-rdv', source: PUR, cibles: [REGLER, FONCTION] },
   { bloc: 'terminer-et-regler', source: PUR, cibles: [FONCTION] },
+  /* La pièce préparée (16 décembre 2026) : le Trône la prépare, la fonction l'écrit à la déclaration si rien de lu n'a bougé. */
+  { bloc: 'piece-preparee', source: 'src/shared/piece-preparee-pur.ts', cibles: [FONCTION] },
   { bloc: 'regler-avant-apres', source: PUR, cibles: [REGLER, FONCTION] },
   { bloc: 'j-ai-termine', source: PUR, cibles: ['supabase/functions/whatsapp-automate/index.ts'] },
   /* Le billet réglé porte sa facture (7 novembre 2026). */
