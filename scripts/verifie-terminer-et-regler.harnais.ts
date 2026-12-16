@@ -296,6 +296,10 @@ dit('les formes nues « je paie / je vais payer / je peux payer / je regle » ne
 dit('... le complement vient d une liste fermee (la reprise, nos locks, ma tete, mes soins) ; « le shampoing » n y est plus (un flacon vide), ni rien hors de la liste', [true, true, true, true, false, false, false],
   [ditQuElleATermine('on a terminé la reprise'), ditQuElleATermine('nous avons fini nos locks'), ditQuElleATermine('j’ai fini ma tête'), ditQuElleATermine('J’ai fini mes soins'),
     ditQuElleATermine('j’ai fini le shampoing'), ditQuElleATermine('j’ai fini mon travail'), ditQuElleATermine('j’ai fini mes courses')]);
+/* L'INFINITIF (16 decembre 2026) : « Terminer » ecrit seul a 22 h 41 n'etait pas reconnu, et Opale s'est tue. */
+dit('l infinitif seul est une declaration (« Terminer », « terminer. », « Rdv terminer », « Finir ») ; dans une phrase, jamais', [true, true, true, true, false, false, false],
+  [ditQuElleATermine('Terminer'), ditQuElleATermine('terminer.'), ditQuElleATermine('Rdv terminer'), ditQuElleATermine('Finir'),
+    ditQuElleATermine('je vais terminer demain'), ditQuElleATermine('Terminer ?'), ditQuElleATermine('terminer mes courses')]);
 /* ELLE NOMME SON RENDEZ-VOUS, OU NON : sans rendez-vous du jour a son numero, la Maison ne demande le code qu'a celle qui le nomme. */
 dit('elle nomme son rendez-vous : le rendez-vous, la seance, le rituel, le lien de paiement, son code', [],
   ['J’ai terminé mon RDV', 'rdv terminé', 'J’ai fini ma séance, merci', 'j ai termine mon rendez-vous', 'mon rituel est terminé', 'le lien de paiement svp', 'J’ai fini MND-7K3Q'].filter((p) => !nommeSonRendezVous(p)));

@@ -221,6 +221,26 @@ export function laMainNEstPasPrise(o: { mainPasseeLe?: string; fil: readonly { s
   return !o.fil.some((m) => m.sens === 'sortant' && m.qui === 'equipe' && Date.parse(m.quand) >= le);
 }
 
+/** ELLE ÉCRIT LA PREMIÈRE (16 décembre 2026) : « Opale doit répondre, quelle
+    que soit l'heure, quand c'est la cliente qui écrit la première » (Yéman,
+    après un « Terminer » resté sans réponse à 22 h 41 : Opale avait choisi
+    `ne_rien_repondre`). Elle écrit la première quand la Maison ne lui a rien
+    écrit dans les douze heures qui précèdent son premier message du tour.
+    Alors `ne_rien_repondre` est refusé : une réponse part toujours, de jour
+    comme de nuit. Un « merci » à un message récent de la Maison peut, lui,
+    rester sans réponse. */
+export const SA_PREMIERE_PAROLE_MS = 12 * 3_600_000;
+export function elleEcritLaPremiere(o: { fil: readonly { sens: string; quand: string }[]; nouveaux: readonly { quand: string }[] }): boolean {
+  const premiers = o.nouveaux.map((m) => Date.parse(m.quand)).filter((n) => Number.isFinite(n)).sort((a, b) => a - b);
+  if (premiers.length === 0) return false;
+  const premier = premiers[0];
+  return !o.fil.some((m) => {
+    if (m.sens !== 'sortant') return false;
+    const le = Date.parse(m.quand);
+    return Number.isFinite(le) && le <= premier && premier - le < SA_PREMIERE_PAROLE_MS;
+  });
+}
+
 /** Minutes depuis minuit à Cotonou (UTC+1, sans heure d'été). */
 export const minutesACotonou = (ms: number): number => Math.floor(((((ms + 3_600_000) % 86_400_000) + 86_400_000) % 86_400_000) / 60_000);
 
@@ -512,7 +532,7 @@ export const OUTILS_D_OPALE = [
   },
   {
     name: 'ne_rien_repondre',
-    description: 'Son message n’appelle pas de réponse (un accusé, un merci sans question). Aucun message ne part.',
+    description: 'Son message répond à un message récent de la Maison et n’appelle pas de réponse (un accusé, un merci sans question). Aucun message ne part. Refusé quand elle écrit la première : la Maison lui répond toujours.',
     input_schema: {
       type: 'object',
       properties: { pourquoi: { type: 'string', maxLength: 100 } },

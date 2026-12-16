@@ -674,8 +674,10 @@ const MOUVEMENT_OU_ATTENTE_DE_LA_FIN = /\b(?:arrive|arrives|arrivee|arriver|arri
 const COMPLEMENT_DE_LA_FIN = '(?:mon|ma|mes|le|la|notre|nos) (?:rdv|rendez vous|seance|rituel|coiffure|soin|soins|tete|locks|reprise|resserrage)';
 /** (a) Elle a fini : « j'ai terminé », « on a fini », « c'est fini », « ça y est j'ai fini », avec ou sans ce complément (« d'aujourd'hui »). */
 const ELLE_A_FINI = `(?:j ai|jai|on a|nous avons|c est|cest|ca y est(?: j ai| jai)?) (?:termine|terminee|termines|terminees|fini|finie|finis|finies)(?: ${COMPLEMENT_DE_LA_FIN}(?: d aujourd hui)?)?`;
-/** (b) En peu de mots : « terminé », « rdv terminé », « séance finie ». */
-const FIN_EN_PEU_DE_MOTS = '(?:(?:(?:mon|ma|le|la|notre) )?(?:rdv|rendez vous|seance|rituel|coiffure|soin) )?(?:est )?(?:termine|terminee|fini|finie)';
+/** (b) En peu de mots : « terminé », « rdv terminé », « séance finie ». Et
+    l'infinitif (16 décembre 2026) : « Terminer », écrit seul à 22 h 41 sur
+    un numéro d'essai, n'était pas reconnu ; Opale l'a lu comme rien. */
+const FIN_EN_PEU_DE_MOTS = '(?:(?:(?:mon|ma|le|la|notre) )?(?:rdv|rendez vous|seance|rituel|coiffure|soin) )?(?:est )?(?:termine|terminee|terminer|fini|finie|finir)';
 /** (c) Elle veut régler : « je veux régler », « je voudrais payer », « le lien
     de paiement », avec ou sans ce complément (« d'aujourd'hui »). « Je paie »,
     « je vais payer », « je peux payer », « je règle » ne valent QUE suivis de

@@ -13,7 +13,7 @@ import {
   etatApresOpale, fautesDOpale, gestesLus, heuresDites, montantsDuTexte, opaleSert, placesDites, propositionLue,
   reglageDOpale, estUneQuestionFrancheDOpale, salueLEnfant, type ContexteDOpale,
   avecLeLienDeLaConsultation, lienDeLaConsultation, motDeLaPhotoSansRendezVous, photoSansRendezVous, photoSeuleDansLeTour, tourSansUnMot,
-  relanceDue, laMainNEstPasPrise, quiInscrire, annonceUneAbsence, rdvDeLAbsenceOubliee,
+  relanceDue, laMainNEstPasPrise, elleEcritLaPremiere, quiInscrire, annonceUneAbsence, rdvDeLAbsenceOubliee,
 } from '../src/shared/opale-pur';
 import { laVoixDuFil, type LecteurDeLaVoix, type LigneDeLaVoix } from '../src/shared/voix-du-fil-pur';
 
@@ -433,11 +433,29 @@ await import('../supabase/functions/whatsapp-automate/index.ts');
 /* ══ 5. LE MERCI SANS QUESTION : rien ne part ══ */
 {
   decor();
+  /* Le merci répond au mot d'Opale d'il y a dix minutes (depuis le 16 décembre 2026 : sans lui, elle écrirait la première). */
+  table('messages_wa').push({ id: 'wa-o-merci', data: { sens: 'sortant', numero: NUM, parQui: OPALE, etat: 'remis', texte: 'C’est noté, à demain 10 h.', quand: new Date(Date.now() - 10 * 60_000).toISOString() } });
   const w = elleEcrit(NUM, 'Ok merci beaucoup');
   FILE = [{ outils: [{ name: 'ne_rien_repondre', input: { pourquoi: 'un merci' } }] }, { texte: '' }];
   const r = await tour(NUM, [w]);
   dit('un merci : aucun message, le tour est pris, sans alerte', [0, true, undefined], [META.length, r.pris, r.alerte]);
   dit('son message est traite quand meme', true, (fil(NUM)?.traites ?? []).includes(w));
+}
+
+/* ══ 5 bis. ELLE ÉCRIT LA PREMIÈRE : jamais le silence (16 décembre 2026) ══
+   « Opale doit répondre, quelle que soit l'heure, quand c'est la cliente qui
+   écrit la première » (Yéman). La Maison muette depuis cinq jours, un mot à
+   22 h 41 : `ne_rien_repondre` est refusé, la réponse part. */
+{
+  decor();
+  table('messages_wa').push({ id: 'wa-o-vieux', data: { sens: 'sortant', numero: NUM, parQui: OPALE, etat: 'remis', texte: 'Votre rendez-vous vous attend toujours.', quand: new Date(Date.now() - 5 * 86_400_000).toISOString() } });
+  const w = elleEcrit(NUM, 'Ok');
+  FILE = [{ outils: [{ name: 'ne_rien_repondre', input: { pourquoi: 'un accuse' } }] }, { texte: 'Bonsoir, que pouvons-nous faire pour vous ?' }];
+  const avant = DEMANDES.length;
+  const r = await tour(NUM, [w]);
+  dit('elle ecrit la premiere : le silence est refuse a Opale, sa reponse part', [true, 1, true], [
+    (resultatsDe(avant + 1)[0] ?? '').includes('Elle t’écrit la première'), META.length, r.pris,
+  ]);
 }
 
 /* ══ 6. LA MAIN PASSEE, puis le silence ══ */
@@ -1206,6 +1224,16 @@ await import('../supabase/functions/whatsapp-automate/index.ts');
     laMainNEstPasPrise({ mainPasseeLe: iso(T - 5 * 60_000), fil: [], maintenantMs: T }),
     laMainNEstPasPrise({ mainPasseeLe: iso(T - 11 * 60_000), fil: [{ sens: 'sortant', qui: 'opale', quand: iso(T - 11 * 60_000) }], maintenantMs: T }),
     laMainNEstPasPrise({ mainPasseeLe: iso(T - 11 * 60_000), fil: [{ sens: 'sortant', qui: 'equipe', quand: iso(T - 2 * 60_000) }], maintenantMs: T }),
+  ]);
+  /* ELLE ECRIT LA PREMIERE (16 decembre 2026) : le fil reel, un « Terminer » a 22 h 41, la Maison muette depuis cinq jours. */
+  const sonMot = [{ quand: iso(T) }];
+  dit('elle ecrit la premiere : rien de la Maison depuis douze heures, le silence est refuse ; un merci a un mot recent peut se taire', [true, true, true, false, false, false], [
+    elleEcritLaPremiere({ fil: [], nouveaux: sonMot }),
+    elleEcritLaPremiere({ fil: [{ sens: 'sortant', quand: iso(T - 5 * 86_400_000) }, { sens: 'entrant', quand: iso(T) }], nouveaux: sonMot }),
+    elleEcritLaPremiere({ fil: [{ sens: 'sortant', quand: iso(T - 13 * 3_600_000) }, { sens: 'entrant', quand: iso(T - 60_000) }], nouveaux: [{ quand: iso(T - 60_000) }, { quand: iso(T) }] }),
+    elleEcritLaPremiere({ fil: [{ sens: 'sortant', quand: iso(T - 5 * 60_000) }, { sens: 'entrant', quand: iso(T) }], nouveaux: sonMot }),
+    elleEcritLaPremiere({ fil: [{ sens: 'sortant', quand: iso(T - 11 * 3_600_000) }], nouveaux: sonMot }),
+    elleEcritLaPremiere({ fil: [], nouveaux: [] }),
   ]);
   const inscrite = quiInscrire({ prenom: 'Afiwa' }, { civilite: 'madame' });
   dit('qui inscrire : jamais une civilite supposee', [false, true, 'Afiwa'], [
