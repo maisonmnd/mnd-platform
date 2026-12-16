@@ -17,6 +17,10 @@
    · AU BON MOMENT. Par défaut, le soir même à 19 h, au calme ; au choix dans
      Paramètres, aussitôt réglé. Réglé trop tard pour partir avant les heures
      calmes : le lendemain à 12 h 30, jamais à 8 h.
+   · 18 H AU PLUS TARD (16 décembre 2026, « les demandes d'avis partent
+     beaucoup trop tard »). Le défaut passe de 19 h à 18 h, et aucun réglage
+     ne dépasse 18 h : une heure plus tardive revient à 18 h. Les heures
+     proposées dans Paramètres s'arrêtent à 18 h.
    · LE LENDEMAIN, PAR DÉFAUT (3 décembre 2026, audit B11, « les étoiles
      arrivent le lendemain ») : la fin de séance porte déjà « Régler » et le
      prochain rituel ; les étoiles partent le lendemain à l'heure des étoiles
@@ -43,7 +47,10 @@
 /* ⟨etoiles⟩ */
 /** Quand part la demande : le lendemain à `heure` (à Cotonou), le soir même à `heure`, ou aussitôt réglé. */
 type ReglagesDesEtoiles = { moment: 'lendemain' | 'soir' | 'aussitot'; heure: number; rappel: boolean };
-const ETOILES_PAR_DEFAUT: ReglagesDesEtoiles = { moment: 'lendemain', heure: 19, rappel: true };
+/** 16 décembre 2026 : « les demandes d'avis partent beaucoup trop tard, à 18 h au plus tard ».
+    18 h est le défaut ET le plafond (`HEURE_LA_PLUS_TARDIVE_DES_ETOILES`). */
+const HEURE_LA_PLUS_TARDIVE_DES_ETOILES = 18;
+const ETOILES_PAR_DEFAUT: ReglagesDesEtoiles = { moment: 'lendemain', heure: HEURE_LA_PLUS_TARDIVE_DES_ETOILES, rappel: true };
 /** Ce qui ne peut plus partir avant les heures calmes part le lendemain à 12 h 30. */
 const HEURE_DU_LENDEMAIN_DES_ETOILES = 12.5;
 /** Le rappel ne part que vingt heures (et dix minutes) après la demande : la
@@ -71,7 +78,7 @@ function reglagesDesEtoiles(cfg: unknown): ReglagesDesEtoiles {
   const h = Number(e?.heure);
   return {
     moment: e?.moment === 'aussitot' ? 'aussitot' : e?.moment === 'soir' ? 'soir' : ETOILES_PAR_DEFAUT.moment,
-    heure: e?.heure !== undefined && e?.heure !== null && Number.isFinite(h) && h >= 9 && h <= 19.5 ? Math.round(h * 2) / 2 : ETOILES_PAR_DEFAUT.heure,
+    heure: e?.heure !== undefined && e?.heure !== null && Number.isFinite(h) && h >= 9 && h <= HEURE_LA_PLUS_TARDIVE_DES_ETOILES ? Math.round(h * 2) / 2 : ETOILES_PAR_DEFAUT.heure,
     rappel: e?.rappel !== false,
   };
 }
@@ -147,7 +154,7 @@ const texteDuRappelDesEtoiles = (appel: string): string => `Bonjour ${appel}, il
 
 export type { ReglagesDesEtoiles };
 export {
-  ETOILES_PAR_DEFAUT, HEURE_DU_LENDEMAIN_DES_ETOILES, RAPPEL_DES_ETOILES_AU_PLUS_TOT_MS, RAPPEL_DES_ETOILES_AVANCE_MS, RAPPEL_DES_ETOILES_TROP_TARD_MS,
+  ETOILES_PAR_DEFAUT, HEURE_LA_PLUS_TARDIVE_DES_ETOILES, HEURE_DU_LENDEMAIN_DES_ETOILES, RAPPEL_DES_ETOILES_AU_PLUS_TOT_MS, RAPPEL_DES_ETOILES_AVANCE_MS, RAPPEL_DES_ETOILES_TROP_TARD_MS,
   FORME_DU_JETON_DES_ETOILES, PREFIXE_DES_ETOILES, MODELE_DES_ETOILES, MODELE_DU_RAPPEL_DES_ETOILES,
   reglagesDesEtoiles, ceJourALHeureDeCotonou, prochaineHeureDeCotonou, calmeDesEtoiles, departDesEtoiles, departDuRappelDesEtoiles,
   rappelDesEtoilesADeposer, jetonDesEtoiles, composantsDesEtoiles, texteDesEtoiles, texteDuRappelDesEtoiles,
@@ -156,7 +163,7 @@ export {
 /* ── Ce que le Trône en dit (hors du bloc recopié) ───────────────────── */
 
 /** Les heures proposées dans Paramètres pour « le lendemain » et « le soir même ». */
-export const HEURES_DES_ETOILES: readonly number[] = [17, 18, 19, 19.5];
+export const HEURES_DES_ETOILES: readonly number[] = [16, 17, 18];
 /** « 19 h », « 12 h 30 ». */
 export const heureDite = (h: number): string => `${Math.floor(h)} h${h % 1 ? ' 30' : ''}`;
 /** La phrase des Paramètres et de la rubrique des avis. */

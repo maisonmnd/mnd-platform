@@ -206,8 +206,8 @@ dit('chercher : le début des mots du nom, sans accent ; quatre chiffres du num�
     corps(envoi) !== '' && corps(envoi) === corps(pur),
     envoi.includes("'mnd_avis_fiches', 'mnd_avis_google'"), envoi.includes(".eq('data->>type', 'avis-google').in('data->>clientId', ids)"),
     envoi.includes("consigne(p, 'sans-envoi', `trop tôt : une demande d’avis au plus tôt le ${regle.des ?? ''}`)"),
-    /* 2026-12-01-a (un STOP qui tient sa promesse, audit A9) se pose devant, le texte d'avant gardé. */
-    /const VERSION = '(?:2026-12-01-[a-z] [^']*; )?2026-11-22-a · vos étoiles : à leur heure, un bouton, un seul rappel si elle ne l’a pas touché';/.test(envoi), /req\.method === 'GET'/.test(envoi),
+    /* Les versions de décembre (2026-12-01-a, un STOP qui tient sa promesse, audit A9 ; puis 12-09, 12-16…) se posent devant, le texte d'avant gardé. */
+    /const VERSION = '(?:2026-12-\d\d-[a-z] [^']*; )?2026-11-22-a · vos étoiles : à leur heure, un bouton, un seul rappel si elle ne l’a pas touché';/.test(envoi), /req\.method === 'GET'/.test(envoi),
   ]);
   dit('... et la même clé d avis que le Trône (FNV-1a)', [true, true], [envoi.includes('let h = 0x811c9dc5;'), envoi.includes('h = Math.imul(h, 0x01000193) >>> 0;')]);
   /* 27 octobre 2026 (lot 3 de l'Assistant Maison) : le composeur WhatsApp a

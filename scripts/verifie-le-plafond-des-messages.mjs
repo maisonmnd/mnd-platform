@@ -80,7 +80,7 @@ const PANNES = [
   { nom: 'avis-google muet ne lit pas le plafond', mutations: [{ fichiers: [AG],
     avant: "      recues, cle: cleDeLaSollicitation({ type: 'avis-google', invoiceId: p.id }), maintenantMs: Date.now(),\n", apres: '' }] },
   { nom: 'les etoiles le soir meme par defaut', mutations: [{ fichiers: [ETOILES, AG],
-    avant: "const ETOILES_PAR_DEFAUT: ReglagesDesEtoiles = { moment: 'lendemain', heure: 19, rappel: true };", apres: "const ETOILES_PAR_DEFAUT: ReglagesDesEtoiles = { moment: 'soir', heure: 19, rappel: true };" }] },
+    avant: "const ETOILES_PAR_DEFAUT: ReglagesDesEtoiles = { moment: 'lendemain', heure: HEURE_LA_PLUS_TARDIVE_DES_ETOILES, rappel: true };", apres: "const ETOILES_PAR_DEFAUT: ReglagesDesEtoiles = { moment: 'soir', heure: HEURE_LA_PLUS_TARDIVE_DES_ETOILES, rappel: true };" }] },
   { nom: 'un toucher ne retient pas la demande en salle', mutations: [{ fichiers: [AG], avant: "      : d.statut === 'en-attente'\n", apres: "      : d.statut === 'jamais'\n" }] },
   { nom: 'rappels-j1 muet ne borne pas le point d apres', mutations: [{ fichiers: [RJ],
     avant: "if (!salleOuverte && natureDuMessage(`point-${p.type}`) !== 'service') {", apres: 'if (false) {' }] },

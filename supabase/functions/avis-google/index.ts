@@ -276,7 +276,7 @@ const numeroIntl = (brut: string | undefined): string | null => {
    (WA_TEMPLATE_ETOILES_RAPPEL) pour celle qui n'a pas touché ; jamais touché,
    la Maison redemande à sa prochaine venue, un mois plus tard au plus tôt.
    La règle est dans src/shared/etoiles-pur.ts (bloc ⟨etoiles⟩). */
-const VERSION = '2026-12-09-a · l’Étoile de l’Avent : la copie de la porte (peutOnLuiEcrire) connaît le genre etoile-de-l-avent, une nouvelle (STOP, accord des nouvelles, plafond) ; 2026-12-01-b · un plafond de messages par cliente (audit B11) : les étoiles le lendemain à 19 h par défaut (le soir même et aussitôt restent au choix) ; une demande dont l’heure n’est pas venue se dépose même le facteur muet ; aussitôt et le facteur muet, elle relit ce qui est parti à ce numéro ces sept jours : au-delà d’un message par jour ou de trois par semaine, déposée pour le premier jour libre tant qu’elle garde son sens, sinon écartée ; 2026-12-01-a · un STOP qui tient sa promesse (audit A9) : la demande d’étoiles et son rappel ne partent plus à qui a dit STOP (sa fiche ou son numéro), ni à une fiche archivée : écrites telles qu’elles partiraient, mais « écarté », la raison dite (peutOnLuiEcrire), au dépôt comme quand le facteur se tait ; 2026-11-22-a · vos étoiles : à leur heure, un bouton, un seul rappel si elle ne l’a pas touché';
+const VERSION = '2026-12-16-a · les demandes d’étoiles partent à 18 h au plus tard (le défaut passe de 19 h à 18 h, et un réglage au-delà de 18 h revient à 18 h) ; 2026-12-09-a · l’Étoile de l’Avent : la copie de la porte (peutOnLuiEcrire) connaît le genre etoile-de-l-avent, une nouvelle (STOP, accord des nouvelles, plafond) ; 2026-12-01-b · un plafond de messages par cliente (audit B11) : les étoiles le lendemain à 19 h par défaut (le soir même et aussitôt restent au choix) ; une demande dont l’heure n’est pas venue se dépose même le facteur muet ; aussitôt et le facteur muet, elle relit ce qui est parti à ce numéro ces sept jours : au-delà d’un message par jour ou de trois par semaine, déposée pour le premier jour libre tant qu’elle garde son sens, sinon écartée ; 2026-12-01-a · un STOP qui tient sa promesse (audit A9) : la demande d’étoiles et son rappel ne partent plus à qui a dit STOP (sa fiche ou son numéro), ni à une fiche archivée : écrites telles qu’elles partiraient, mais « écarté », la raison dite (peutOnLuiEcrire), au dépôt comme quand le facteur se tait ; 2026-11-22-a · vos étoiles : à leur heure, un bouton, un seul rappel si elle ne l’a pas touché';
 /* ══ ARRÊTÉ D'AVANCE, MODÈLE EN PAUSE — 5 novembre 2026 (ce qui va partir) ══
    « Ne pas envoyer » (la direction, depuis l'onglet « À venir ») et
    l'interrupteur « En service / En pause » d'un modèle. Recopié À
@@ -932,7 +932,10 @@ async function reserveLeRappelDeLaVeille(sb: BaseDuSilence, o: {
 /* ⟨etoiles⟩ */
 /** Quand part la demande : le lendemain à `heure` (à Cotonou), le soir même à `heure`, ou aussitôt réglé. */
 type ReglagesDesEtoiles = { moment: 'lendemain' | 'soir' | 'aussitot'; heure: number; rappel: boolean };
-const ETOILES_PAR_DEFAUT: ReglagesDesEtoiles = { moment: 'lendemain', heure: 19, rappel: true };
+/** 16 décembre 2026 : « les demandes d'avis partent beaucoup trop tard, à 18 h au plus tard ».
+    18 h est le défaut ET le plafond (`HEURE_LA_PLUS_TARDIVE_DES_ETOILES`). */
+const HEURE_LA_PLUS_TARDIVE_DES_ETOILES = 18;
+const ETOILES_PAR_DEFAUT: ReglagesDesEtoiles = { moment: 'lendemain', heure: HEURE_LA_PLUS_TARDIVE_DES_ETOILES, rappel: true };
 /** Ce qui ne peut plus partir avant les heures calmes part le lendemain à 12 h 30. */
 const HEURE_DU_LENDEMAIN_DES_ETOILES = 12.5;
 /** Le rappel ne part que vingt heures (et dix minutes) après la demande : la
@@ -960,7 +963,7 @@ function reglagesDesEtoiles(cfg: unknown): ReglagesDesEtoiles {
   const h = Number(e?.heure);
   return {
     moment: e?.moment === 'aussitot' ? 'aussitot' : e?.moment === 'soir' ? 'soir' : ETOILES_PAR_DEFAUT.moment,
-    heure: e?.heure !== undefined && e?.heure !== null && Number.isFinite(h) && h >= 9 && h <= 19.5 ? Math.round(h * 2) / 2 : ETOILES_PAR_DEFAUT.heure,
+    heure: e?.heure !== undefined && e?.heure !== null && Number.isFinite(h) && h >= 9 && h <= HEURE_LA_PLUS_TARDIVE_DES_ETOILES ? Math.round(h * 2) / 2 : ETOILES_PAR_DEFAUT.heure,
     rappel: e?.rappel !== false,
   };
 }
