@@ -357,6 +357,39 @@ if (!PGlite) {
     try { await base.exec(lis('supabase/essai_0282_a_blanc.sql')); } catch (e) { essai = String((e as Error)?.message ?? e); }
     dit('P14 l essai à blanc tient, et n a rien laissé', [true, 0], [/ESSAI 0282 : TIENT/.test(essai), Number((await un("select count(*)::int as n from public.invoices where id like 'essai-0282-%'")).n)]);
     if (!/ESSAI 0282 : TIENT/.test(essai)) console.log(`       l essai dit : ${essai}`);
+    /* La garde des versements (0295, Portes, vague B, 16 décembre 2026) posée
+       PAR-DESSUS : P1 à P14 ont éprouvé 0282 seule (la garde réparerait
+       certaines de ses pannes, la trace en ligne par exemple, et les
+       rendrait muettes) ; ici, la voie nommée doit la traverser, et une
+       écriture ordinaire qui perd un versement du serveur, non. */
+    let erreurGarde: string | null = null;
+    try {
+      const GARDE = lis('supabase/migrations/0295_la_garde_des_versements.sql');
+      await base.exec(GARDE); await base.exec(GARDE);
+    } catch (e) { erreurGarde = String((e as Error)?.message ?? e); }
+    dit('P15 la garde des versements (0295) se pose par-dessus, et se rejoue', null, erreurGarde);
+    if (!erreurGarde) {
+      await base.exec(`select set_config('request.jwt.claims', '${JSON.stringify({ role: 'authenticated', sub: DIRECTION })}', false);`);
+      const avantGarde = await lue();
+      await base.query("update public.invoices set data = jsonb_set(data, '{payments}', $1::jsonb) where id = 'f1'", [JSON.stringify([v('pay-1', 5000, { time: '10:00' })])]);
+      const rendue = (await lue()).data;
+      dit('P16 sous la garde, une écriture ordinaire de la direction qui perd KkiaPay : le versement revient, le retour est noté',
+        [['pay-1', 'kkia-tx1'], 'kkia-tx1', 1],
+        [ids(rendue.payments), rendue.versementsRendus?.[0]?.id, rendue.versementsRendus?.[0]?.fois]);
+      dit('P17 … et l élément revient entier (montant, moyen, heure)', JSON.stringify(avantGarde.data.payments.find((x: Any) => x.id === 'kkia-tx1')),
+        JSON.stringify(rendue.payments.find((x: Any) => x.id === 'kkia-tx1')));
+      const sousGarde = await appelle(DIRECTION, 'kkia-tx1', 'Remboursée chez KkiaPay');
+      const apresGarde = (await lue()).data;
+      dit('P18 sous la garde, la voie nommée passe : KkiaPay sort, la pièce repasse « envoyée », le retrait est tracé',
+        [true, false, ['pay-1'], 'envoyée', true],
+        [sousGarde.ok, sousGarde.deja, ids(apresGarde.payments), apresGarde.status, (apresGarde.versementsRetires ?? []).some((x: Any) => x.id === 'kkia-tx1')]);
+      await base.exec("select set_config('request.jwt.claims', '', false);");
+      let essaiGarde = '';
+      try { await base.exec(lis('supabase/essai_0282_a_blanc.sql')); } catch (e) { essaiGarde = String((e as Error)?.message ?? e); }
+      dit('P19 l essai à blanc de 0282 tient aussi sous la garde, et n a rien laissé', [true, 0],
+        [/ESSAI 0282 : TIENT/.test(essaiGarde), Number((await un("select count(*)::int as n from public.invoices where id like 'essai-0282-%'")).n)]);
+      if (!/ESSAI 0282 : TIENT/.test(essaiGarde)) console.log(`       l essai dit : ${essaiGarde}`);
+    }
   }
   await base.close();
 }

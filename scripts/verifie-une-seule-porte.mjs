@@ -43,7 +43,7 @@ const ENC = 'src/apps/trone/routes/finances/Encaissements.tsx';
 /* Ce que le harnais lit en texte. */
 const TEXTES = [MIG, 'supabase/essai_0266_a_blanc.sql', REG, WEB, 'supabase/functions/kkiapay-verify/index.ts', APP, TRONE, 'src/shared/regler-la-seance-serveur.ts', ENC,
   'src/apps/trone/routes/finances/_shared.tsx', 'supabase/functions/collecte-mtn/index.ts', 'supabase/functions/mnd-pay/index.ts', 'supabase/functions/kkiapay-tpe/index.ts',
-  'src/apps/regler/Mtn.tsx'];
+  'src/apps/regler/Mtn.tsx', 'supabase/migrations/0295_la_garde_des_versements.sql'];
 const SERVEUR_PAGE = 'src/shared/regler-la-seance-serveur.ts';
 const FOYER = 'src/shared/foyer.ts';
 const SOIR = 'src/shared/caisse-du-soir-pur.ts';

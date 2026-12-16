@@ -60,7 +60,7 @@ const AGENDA = 'src/shared/agenda.ts';
 const MNDPAY = 'src/apps/trone/routes/vente/MndPay.tsx';
 
 /* Ce que le harnais lit en texte (une panne y est posée en mémoire). */
-const TEXTES = [SYNC, FILE, FUSION, RELIT, MIG, ESSAI, 'supabase/migrations/0266_une_seule_porte.sql'];
+const TEXTES = [SYNC, FILE, FUSION, RELIT, MIG, ESSAI, 'supabase/migrations/0266_une_seule_porte.sql', 'supabase/migrations/0295_la_garde_des_versements.sql'];
 
 /* ── LES BRANCHEMENTS ─────────────────────────────────────────────────── */
 const checkoutDe = (c) => { const i = c.indexOf('const checkout = async'); return i < 0 ? '' : c.slice(i, c.indexOf('const today = todayIso();', i)); };

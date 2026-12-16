@@ -13,6 +13,8 @@
       permet, cas par cas CONTRE LE MODÈLE EN MÉMOIRE que les autres bancs
       utilisent : mêmes réponses, mêmes lignes ; le reste et le partage sur
       des centaines de pièces tirées au hasard ; la porte fermée à l'équipe ;
+      le tout sous la garde des versements (0295) posée par-dessus, comme
+      en base ;
    ④ LES VRAIES FONCTIONS `regler-la-seance` et `kkiapay-webhook`, rejouées
       contre une base simulée : le comptoir qui encaisse pendant qu'elle
       paie, le merci deviné, le rendez-vous qui bouge, le filet qui attend la
@@ -279,6 +281,15 @@ if (!PGlite) {
   let erreur: string | null = null;
   try { await base.exec(MIGRATION); } catch (e) { erreur = String((e as Error)?.message ?? e); }
   dit('B0 la migration passe, banc interieur compris', null, erreur);
+  /* La garde des versements (0295, Portes, vague B, 16 decembre 2026) posee
+     par-dessus, comme en base : la porte ne retire jamais un versement, elle
+     la traverse sans rien changer ; tout ce qui suit (S1 a S20, contre le
+     modele) se joue donc sous elle. */
+  if (!erreur) {
+    try { await base.exec(lis('supabase/migrations/0295_la_garde_des_versements.sql')); } catch (e) { erreur = String((e as Error)?.message ?? e); }
+    const posee = erreur ? null : (await base.query("select count(*)::int as n from pg_trigger where tgname = 'garde_les_versements_du_serveur' and not tgisinternal")).rows[0] as Any;
+    dit('B0b la garde des versements (0295) posee par-dessus la porte', [null, 1], [erreur, posee?.n ?? 0]);
+  }
   if (!erreur) {
     const modele: BaseSimulee = {};
     const un = async (q: string, p: unknown[] = []) => (await base.query(q, p)).rows[0] as Any;
