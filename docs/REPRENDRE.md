@@ -19,6 +19,27 @@ Une revue de code a rendu quinze constats. Elle avait été lancée du dossier p
 - **Un piège de banc** : `replace(/\/\*[\s\S]*?\*\//g, '')` prend `accept="image/*,…"` pour un début de commentaire et avale le code jusqu'au suivant. Le harnais du personnel exige désormais un blanc, une accolade ou un début de ligne avant `/*`.
 - **Ce qui reste** : rien de ceci n'a été regardé à l'écran avec la directrice (règles éprouvées au banc, branchements vérifiés par le texte). Le constat sur l'approvisionnement vise des fichiers du dossier principal jamais commités (`vente/approvisionnement/`, `HomeRituals.tsx`, `stock.ts`) : hors du tronc, non traité ; à relire si ce chantier reprend. Une revue de code se lance d'un worktree à jour du tronc, pas du dossier principal.
 
+## « 1 SEMAINE PLUS TÔT » ET LES TROIS PLACES D'APLOMB — 16 décembre 2026, EN LIGNE (Trône build 20261216160913 @ 1e1019807, gh-pages trone 6b6131950 sur 84468b319, 649/649 identiques au servi, servi à 16:13:33Z ; Trône seul ; aucun SQL, aucune fonction, aucun secret, aucun réglage, aucun modèle Meta)
+
+Demande de Yéman sur la carte « Son prochain rituel » : « dans une autre place j'aimerais cliquer sur "1 semaine plus tôt". Arrange aussi l'UI : les 3 cases ont les écritures ratatinées, les horaires et le prix sont collés. »
+
+- **« 1 semaine plus tôt · <jour> »** dans « Une autre place » (`recule` dans `SonProchainRituel.tsx`). La place montrée recule de sept jours, à son heure si elle est libre ce jour-là. Sinon elle prend l'heure libre la plus proche, par `laPlaceDuJourChoisi`, comme un jour touché dans la bande. Un jour fermé ou plein ne bouge rien, et le dit.
+  - La bande « Une autre date » s'ouvre sur ce jour : le nouvel état `debutDeLaBande` la fait partir trois jours avant. « Une autre date » et « Garder » la remettent à zéro (`basculeLeCalendrier`).
+  - Jamais avant demain : le bouton est grisé, avec la raison au survol.
+  - Sur une carte déjà validée, le rendez-vous est **déplacé**, comme tout jour touché dans « Une autre place ». Un nouveau clic recule encore d'une semaine.
+- **Les trois places.** Le jour, l'heure et le prix ont chacun leur `span` (`place-date`, `place-heure`, `place-prix`) : avant, l'heure se coupait au milieu de « Mer. 30 déc. 2026 · 13 h » et tombait collée sur le prix.
+  - Un cadre `.trv-prochain__trois-cadre` mesure sa propre largeur (`container-type: inline-size`) : la carte vit aussi dans la fenêtre « Terminer la séance », plus étroite que l'écran.
+  - Au-delà de 600 px de cadre : trois colonnes, avec le jour, l'heure, puis le prix sous un filet.
+  - En deçà : une place par ligne, le jour et l'heure à gauche, le prix à droite.
+- **Bancs.**
+  - tsc 0.
+  - `banc-c-est-regle` : 89 OK.
+  - `banc-du-prochain-rituel` : nouvelle étape 4 bis. Elle mesure les places en large et à 600 px. Elle vérifie aussi que « 1 semaine plus tôt » déplace le même rendez-vous de sept jours, que la date en grand suit et que la bande s'ouvre sur ce jour. Deux captures en plus.
+- **Restent au banc `banc-du-prochain-rituel` 4 échecs ANCIENS**, identiques sur fd3a618e5 avant ce commit :
+  - la puce attend « Lavage du banc » et lit « Lavage du banc · Le Souffle », le nom en clair du 2 décembre ;
+  - « la place partie » : deux rendez-vous à 13 h chez Team et Expert n'empêchent plus « Valider ». C'est probablement la règle des deux têtes chez Team (0238), à relire avant de toucher l'attendu.
+- Rien vu à l'écran avec la directrice.
+
 ## LES PORTES DU PAIEMENT, V7 — 15 décembre 2026, EN LIGNE (Trône build 20261215194053 @ 9a511c105, gh-pages trone 84468b319, 649/649 identiques au servi, servi à 19:48Z ; Trône seul ; aucun SQL, aucune fonction, aucun secret, aucun réglage, aucun modèle Meta)
 
 **EN LIGNE le 15 décembre 2026** par l'agent de mise en ligne, depuis une copie propre détachée au commit 9a511c105 (sommet d'origin/main, relu au fetch avant de publier et après les bancs ; V7 rebasé sur 0b85cb020, la facture au payeur du foyer, rien d'autre entre les deux). Trône build 20261215194053, gh-pages trone 84468b319 (parent c0dbbeace, le servi 20261215191143 @ 0b85cb020, ancêtre : rien de perdu), poussé à 19:46:50Z, 649/649 identiques au servi (31 au seul CRLF près, `verifie-le-servi` à 19:48Z), 213 fichiers de la génération précédente gardés. Ma Couronne et le site public NE sont PAS republiés (rien n'y change : `finance.ts` n'y gagne qu'un champ de type, `pourboiresPoses`). Lu au servi : « Reporter la remise au rendez-vous » dans `Caisse-BaiD3O_V.js` ; « Encaisser » puis « (pourboire) » (le libellé se compose à l'écran) dans `Carnet-OnGKW68V.js` ; « Terminer la séance » dans le Carnet et `GestesDuRendezVous-DXfSiQf3.js` ; « Encaisser le rituel » n'est plus dans AUCUN fichier du build (l'ancien `trone-Dk45Epug.js` servi le portait), ni `PayAppointmentModal`. Bancs rejoués dans la copie propre : typecheck 0 ; Chrome, port 0 lu dans `DevToolsActivePort`, profils à part, joués SEULS l'un après l'autre : `banc-c-est-regle` 89 OK (sur un Trône construit hors ligne, contournement esbuild), `banc-les-entrees-de-la-vente` 43 OK. Aucun essai réel (ni paiement ni message ; l'essai d'un vrai paiement est clos à la demande de la directrice) : les essais avec elle restent ceux de « À essayer » plus bas.
