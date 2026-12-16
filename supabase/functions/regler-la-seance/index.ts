@@ -107,7 +107,10 @@ const enClairDuLibelle = (libelle: string, services: readonly { name?: unknown; 
    regler-la-seance-pur.ts. */
 /* 2026-12-16-a : les frais MTN offerts par la Maison (les Portes du paiement, VS). Quand la direction a coché « Offrir les
    frais » sur le rendez-vous (`fraisOfferts`, `fraisOffertsDuRdv`), la page reçoit `fraisMtnOfferts` et ne montre plus les
-   1,6 % de MTN ; collecte-mtn relit la même marque et demande sans eux. KkiaPay garde ses frais : rien ne change pour lui. */
+   1,6 % de MTN ; collecte-mtn relit la même marque et demande sans eux. KkiaPay garde ses frais : rien ne change pour lui.
+   Même version, après la contre-relecture : la marque ne vaut que SCELLÉE par collecte-mtn pour CE rendez-vous (bloc
+   ⟨sceau-des-frais⟩, le même dans les deux fonctions, un HMAC dérivé de la clé de service) ; sans sceau, au sceau faux ou
+   retouchée, la page ne dit rien d'offert. */
 const VERSION = '2026-12-16-a';
 
 const SUPABASE_URL = Deno.env.get('SUPABASE_URL')!;
@@ -361,19 +364,25 @@ export const maitreDit = (master: unknown): string => {
 export const lignesDites = (p: PieceLue): { label: string; montantXof: number }[] =>
   (p.lines ?? []).filter((l) => String(l.label ?? '').trim()).map((l) => ({ label: String(l.label).trim(), montantXof: Math.round(netDeLaLigne(l)) }));
 
-export type FraisOffertsDuRdv = { par: string; le: string };
+export type FraisOffertsDuRdv = { par: string; le: string; sceau: string };
 
-export function fraisOffertsDuRdv(rdv: unknown): FraisOffertsDuRdv | null {
+export function laMarqueDesFrais(rdv: unknown): FraisOffertsDuRdv | null {
   const f = rdv && typeof rdv === 'object' ? (rdv as { fraisOfferts?: unknown }).fraisOfferts : null;
   if (!f || typeof f !== 'object' || Array.isArray(f)) return null;
-  const m = f as { par?: unknown; le?: unknown };
+  const m = f as { par?: unknown; le?: unknown; sceau?: unknown };
+  const sceau = typeof m.sceau === 'string' ? m.sceau.trim() : '';
+  if (!sceau) return null;
   const le = typeof m.le === 'string' ? m.le.trim() : '';
   if (!le || !Number.isFinite(Date.parse(le))) return null;
   const par = typeof m.par === 'string' ? m.par.replace(/\s+/g, ' ').trim().slice(0, 60) : '';
-  return { par: par || 'la direction', le };
+  return { par: par || 'la direction', le, sceau };
 }
 
-export function pageDuLien(o: { rdv: RdvLu | null; piece: PieceLue | null; nomDeLaCliente?: string; prenom?: string; branchId?: string; maintenant: Date; parInvitee?: boolean; etoilesJeton?: string }) {
+export function fraisOffertsDuRdv(rdv: unknown, scellee: boolean): FraisOffertsDuRdv | null {
+  return scellee === true ? laMarqueDesFrais(rdv) : null;
+}
+
+export function pageDuLien(o: { rdv: RdvLu | null; piece: PieceLue | null; nomDeLaCliente?: string; prenom?: string; branchId?: string; maintenant: Date; parInvitee?: boolean; etoilesJeton?: string; fraisScelles?: boolean }) {
   const e = etatDuLien(o.rdv, o.piece);
   const lien = o.rdv?.lienDeReglement;
   const tapgo = lien?.tapgo && e.etat === 'a-regler' && Math.round(n(lien.tapgo.resteXof)) === e.resteXof
@@ -413,8 +422,9 @@ export function pageDuLien(o: { rdv: RdvLu | null; piece: PieceLue | null; nomDe
        Trône la prépare, la page attend (6 novembre 2026). */
     ...(e.etat === 'sans-piece' && o.rdv?.termineParElle?.le ? { enPreparation: true } : {}),
     /* LES FRAIS MTN OFFERTS PAR LA MAISON (16 décembre 2026) : la page ne
-       les ajoute pas ; le serveur de MTN relit la même marque. */
-    ...(e.etat === 'a-regler' && fraisOffertsDuRdv(o.rdv) ? { fraisMtnOfferts: true } : {}),
+       les ajoute pas ; le serveur de MTN relit la même marque. Sans le
+       verdict du sceau (`fraisScelles`, calculé par la fonction), rien. */
+    ...(e.etat === 'a-regler' && fraisOffertsDuRdv(o.rdv, o.fraisScelles === true) ? { fraisMtnOfferts: true } : {}),
   };
 }
 
@@ -1706,7 +1716,11 @@ async function lire(req: Request, b: any, noteLOuverture: boolean, veille = fals
       return json({ ok: true, rattrapes, page: pageSansPiece({ rdv: r as any, porte: sp.porte, quand: sp.moment, prenom, reference: referenceDuRdv(rdv.id), branchId: rdv.branch_id }), ...accord, ...verif });
     }
   }
-  return json({ ok: true, rattrapes, page: await avecLesMotsEnClair(pageDuLien({ rdv: r, piece, prenom, branchId: rdv.branch_id, maintenant: new Date(), parInvitee, ...(etoilesJeton ? { etoilesJeton } : {}) })), ...accord, ...verif });
+  /* LES FRAIS MTN OFFERTS (2026-12-16-a, après la contre-relecture) : la
+     page ne les dit offerts que d'une marque SCELLÉE par le serveur pour CE
+     rendez-vous (bloc ⟨sceau-des-frais⟩) ; la règle reçoit le verdict. */
+  const fraisScelles = await marqueScellee(Deno.env.get('SUPABASE_SERVICE_ROLE_KEY') ?? '', rdv.id, rdv.data);
+  return json({ ok: true, rattrapes, page: await avecLesMotsEnClair(pageDuLien({ rdv: r, piece, prenom, branchId: rdv.branch_id, maintenant: new Date(), parInvitee, fraisScelles, ...(etoilesJeton ? { etoilesJeton } : {}) })), ...accord, ...verif });
 }
 
 async function regler(req: Request, b: any) {
@@ -2638,7 +2652,47 @@ const noteLeRefus = (porte: string, attendue: string, recue: string): void => {
 };
 /* ⟨/cle-du-cron⟩ */
 
-const jetonDeLaRequete = (req: Request): string => (req.headers.get('Authorization') ?? '').replace(/^Bearer\s+/i, '').trim();
+/* LE SCEAU DES FRAIS OFFERTS (2026-12-16-a, après la contre-relecture) :
+   copie du bloc de src/shared/sceau-des-frais.ts, réécrite par
+   scripts/collecte-copie-serveur.mjs (la même que dans collecte-mtn, qui
+   le pose). Ici, il ne fait que vérifier : la page Régler ne dit « frais
+   MTN offerts » que d'une marque scellée pour CE rendez-vous. */
+/* ⟨sceau-des-frais⟩ */
+/** Le HMAC-SHA256 d'un message (Web Crypto : Deno, Node, navigateur). */
+async function hmacDuSceau(cle: BufferSource, message: string): Promise<ArrayBuffer> {
+  const k = await crypto.subtle.importKey('raw', cle, { name: 'HMAC', hash: 'SHA-256' }, false, ['sign']);
+  return crypto.subtle.sign('HMAC', k, new TextEncoder().encode(message));
+}
+/** En base64url, sans remplissage. */
+const base64urlDuSceau = (b: ArrayBuffer): string =>
+  btoa(String.fromCharCode(...new Uint8Array(b))).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
+/** LE SCEAU D'UNE MARQUE : base64url(HMAC-SHA256(k, « frais-offerts|rdvId|le|par »)),
+    où k = HMAC-SHA256(clé de service, « mnd-frais-offerts-v1 »). Sans clé ou
+    sans rendez-vous, rien ne se scelle (null). */
+async function sceauDesFrais(cleDeService: string, rdvId: string, le: string, par: string): Promise<string | null> {
+  if (!cleDeService || !rdvId) return null;
+  const k = await hmacDuSceau(new TextEncoder().encode(cleDeService), 'mnd-frais-offerts-v1');
+  return base64urlDuSceau(await hmacDuSceau(k, `frais-offerts|${rdvId}|${le}|${par}`));
+}
+/** LA MARQUE DE CE RENDEZ-VOUS EST-ELLE SCELLÉE PAR LE SERVEUR ? Le sceau
+    recalculé pour CE `rdvId`, avec `le` et `par` tels qu'ils sont écrits,
+    comparé à temps constant. Le verdict seul sort d'ici : la règle pure
+    (`fraisOffertsDuRdv`) le reçoit. Le moindre doute vaut non. */
+async function marqueScellee(cleDeService: string, rdvId: string, rdv: unknown): Promise<boolean> {
+  const f = rdv && typeof rdv === 'object' ? (rdv as { fraisOfferts?: unknown }).fraisOfferts : null;
+  if (!f || typeof f !== 'object' || Array.isArray(f)) return false;
+  const m = f as { par?: unknown; le?: unknown; sceau?: unknown };
+  if (typeof m.par !== 'string' || typeof m.le !== 'string' || typeof m.sceau !== 'string' || !m.sceau) return false;
+  try {
+    const attendu = await sceauDesFrais(cleDeService, rdvId, m.le, m.par);
+    return attendu !== null && memeCle(attendu, m.sceau);
+  } catch {
+    return false;
+  }
+}
+/* ⟨/sceau-des-frais⟩ */
+
+const jetonDeLaRequete =(req: Request): string => (req.headers.get('Authorization') ?? '').replace(/^Bearer\s+/i, '').trim();
 /** Les clés de service posées, dans l'ordre où la porte les essaie. */
 const clesDuService = (): string[] => [Deno.env.get('CLE_SERVICE'), Deno.env.get('SERVICE_KEY'), Deno.env.get('SUPABASE_SERVICE_ROLE_KEY')]
   .map((cle) => (cle ?? '').trim()).filter(Boolean);

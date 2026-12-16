@@ -68,9 +68,12 @@ export type Appointment = {
       la fiche du rendez-vous : toute demande MTN pour lui (la vente, la page
       Régler, le lien) part sans les 1,6 %, et la page Régler ne les montre
       pas ; KkiaPay garde les siens. `collecte-mtn` relit cette marque en
-      base. La règle : `fraisOffertsDuRdv` (shared/regler-la-seance-pur).
-      Absent : la cliente paie les frais MTN. */
-  fraisOfferts?: { par: string; le: string };
+      base. Le trio vient TOUJOURS du serveur (`sceller-les-frais`) : `par`
+      son nom en base, `le` son heure, `sceau` son HMAC pour ce rendez-vous.
+      Sans sceau, la marque vaut absente partout (`laMarqueDesFrais`) ; le
+      serveur vérifie en plus le sceau (`fraisOffertsDuRdv` et son verdict,
+      shared/regler-la-seance-pur). Absent : la cliente paie les frais MTN. */
+  fraisOfferts?: { par: string; le: string; sceau: string };
   /** Nom de la cliente au moment du RDV — porté depuis Ma Couronne pour que Le Trône
       l'affiche même si la fiche n'est pas (encore) synchronisée, et pour l'auto-réparation. */
   clientName?: string;

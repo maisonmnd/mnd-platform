@@ -164,6 +164,10 @@ export function PayerParMtnAuTrone({ rdvId, telephone, resteXof, pourboireXof, c
             ? 'Le serveur n’a pas offert les frais : seule une session de la direction les offre. La demande est partie frais MTN compris.'
             : 'Le serveur n’a pas offert les frais : la marque du rendez-vous ne lui est pas encore arrivée. La demande est partie frais MTN compris.');
         }
+        /* L'inverse (VS, m1) : la vente comptait les frais, le serveur a lu une marque scellée sur le rendez-vous. Le montant suit le sien. */
+        if (!fraisOfferts && r.fraisOfferts) {
+          setAvisDesFrais('Le serveur a offert les frais MTN (marque du rendez-vous) : la demande part sans les 1,6 %.');
+        }
         if (r.etat === 'refuse') { setEtat({ k: 'refuse', dit: raisonDiteALaCliente(r.raison) }); return; }
         setEtat({ k: 'attente', reference: r.reference, montantXof: r.montantXof ?? total });
         void relis(r.reference);

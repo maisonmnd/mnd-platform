@@ -690,6 +690,8 @@ const regles: Regle[] = [
         'deja-un-suivant': { fichier: 'src/shared/messages-de-l-abonnee-pur.ts', extrait: (s) => entre(s, 'deja-un-suivant') },
         /* Régler par MTN (11 novembre 2026) : les règles de la collecte (numéro, demande, relecture, pose, comptoir), recopiées dans collecte-mtn. */
         'collecte-mtn': { fichier: 'src/shared/collecte-mtn-pur.ts', extrait: (s) => entre(s, 'collecte-mtn') },
+        /* Le sceau des frais offerts (16 décembre 2026, Portes du paiement, VS, après la contre-relecture) : le HMAC qui scelle la marque fraisOfferts, recopié dans collecte-mtn (qui scelle et vérifie) et regler-la-seance (qui vérifie). */
+        'sceau-des-frais': { fichier: 'src/shared/sceau-des-frais.ts', extrait: (s) => entre(s, 'sceau-des-frais') },
         /* Les envois programmés (13 novembre 2026) : la voie, la fenêtre, la fois suivante, la consigne à Opale, recopiées dans envois-partent. */
         'envois-programmes': { fichier: 'src/shared/envois-programmes-pur.ts', extrait: (s) => entre(s, 'envois-programmes') },
         /* Le choix du moyen, lot C (13 novembre 2026, déjà sur main) : régler par FedaPay, recopié dans mnd-pay et mnd-pay-webhook. */

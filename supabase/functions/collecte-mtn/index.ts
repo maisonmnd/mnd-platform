@@ -131,7 +131,16 @@
    Maison », la trace de la pièce porte `fraisOfferts`. À la pose, rien ne
    change : frais ajoutés à 0, la pièce reçoit tout, la Maison paie les
    1,2 % de MTN en dépense, rien en « frais gardés ». KkiaPay n'est pas
-   touché. */
+   touché.
+   LE SCEAU (même version, après la contre-relecture) : la cliente et
+   l'équipe peuvent écrire le rendez-vous ; la marque n'y vaut donc que
+   SCELLÉE par cette fonction. La case de la fiche appelle
+   `sceller-les-frais` (la direction seule : sa session, son rôle relu en
+   base, jamais une clé de service) ; `par` est son nom dans `staff`, `le`
+   l'heure d'ici, et le sceau un HMAC dérivé de la clé de service (bloc
+   ⟨sceau-des-frais⟩, le même dans regler-la-seance). Une marque sans sceau,
+   au sceau faux, retouchée, ou scellée pour un autre rendez-vous vaut
+   absente : la demande part frais compris, le comptoir ne dit rien. */
 const VERSION = '2026-12-16-a';
 
 const CORS: Record<string, string> = {
@@ -279,16 +288,22 @@ export function rdvRegle(r: RdvLu, v: VersementLu, pieceId: string, parLeFoyer =
   };
 }
 
-export type FraisOffertsDuRdv = { par: string; le: string };
+export type FraisOffertsDuRdv = { par: string; le: string; sceau: string };
 
-export function fraisOffertsDuRdv(rdv: unknown): FraisOffertsDuRdv | null {
+export function laMarqueDesFrais(rdv: unknown): FraisOffertsDuRdv | null {
   const f = rdv && typeof rdv === 'object' ? (rdv as { fraisOfferts?: unknown }).fraisOfferts : null;
   if (!f || typeof f !== 'object' || Array.isArray(f)) return null;
-  const m = f as { par?: unknown; le?: unknown };
+  const m = f as { par?: unknown; le?: unknown; sceau?: unknown };
+  const sceau = typeof m.sceau === 'string' ? m.sceau.trim() : '';
+  if (!sceau) return null;
   const le = typeof m.le === 'string' ? m.le.trim() : '';
   if (!le || !Number.isFinite(Date.parse(le))) return null;
   const par = typeof m.par === 'string' ? m.par.replace(/\s+/g, ' ').trim().slice(0, 60) : '';
-  return { par: par || 'la direction', le };
+  return { par: par || 'la direction', le, sceau };
+}
+
+export function fraisOffertsDuRdv(rdv: unknown, scellee: boolean): FraisOffertsDuRdv | null {
+  return scellee === true ? laMarqueDesFrais(rdv) : null;
 }
 // ── FIN copie de shared/regler-la-seance-pur.ts
 
@@ -566,7 +581,10 @@ function pourboireLu(x: unknown, permis: boolean): number {
    · D'AVANCE, sur le rendez-vous : la marque `fraisOfferts` que la
      direction coche dans sa fiche (`fraisOffertsDuRdv`, relue en base au
      moment de la demande) ; toute demande pour lui part sans eux, d'où
-     qu'elle vienne (la vente, la page Régler, le lien, le comptoir) ;
+     qu'elle vienne (la vente, la page Régler, le lien, le comptoir). La
+     marque ne vaut que SCELLÉE par le serveur : la fonction recalcule le
+     sceau pour ce rendez-vous (bloc ⟨sceau-des-frais⟩) et la règle reçoit
+     son verdict (`scellee`) ; sans lui, la marque est absente ;
    · AU COMPTOIR, dans la vente : « Offrir les frais » sous « Payer par MTN »,
      que le serveur ne croit que si la session qui l'envoie est celle d'un
      membre de la direction (son rôle relu en base) ; sinon la demande part
@@ -580,11 +598,12 @@ function pourboireLu(x: unknown, permis: boolean): number {
 type FraisOffertsDeLaDemande =
   | { offerts: true; source: 'rdv' | 'comptoir'; par: string }
   | { offerts: false; refuses?: true };
-/** Ce que la demande décide : la marque du rendez-vous d'abord ; sinon
-    l'offre du comptoir, si la direction est vérifiée ; sinon rien (et une
-    offre demandée par quelqu'un d'autre est refusée, à voix haute). */
-function lesFraisOfferts(o: { rdv: unknown; demandee?: boolean; direction?: { par: string } | null }): FraisOffertsDeLaDemande {
-  const marque = fraisOffertsDuRdv(o.rdv);
+/** Ce que la demande décide : la marque du rendez-vous d'abord, si son
+    sceau est celui du serveur (`scellee`) ; sinon l'offre du comptoir, si
+    la direction est vérifiée ; sinon rien (et une offre demandée par
+    quelqu'un d'autre est refusée, à voix haute). */
+function lesFraisOfferts(o: { rdv: unknown; scellee: boolean; demandee?: boolean; direction?: { par: string } | null }): FraisOffertsDeLaDemande {
+  const marque = fraisOffertsDuRdv(o.rdv, o.scellee === true);
   if (marque) return { offerts: true, source: 'rdv', par: marque.par };
   if (o.demandee === true && o.direction) return { offerts: true, source: 'comptoir', par: String(o.direction.par || '').trim() || 'la direction' };
   return o.demandee === true ? { offerts: false, refuses: true } : { offerts: false };
@@ -964,7 +983,8 @@ function prenomEtInitiale(fiche: { name?: unknown; prenomUsage?: unknown } | nul
   return [prenom, initiale ? `${initiale}.` : ''].filter(Boolean).join(' ');
 }
 
-type RdvDuComptoir = { rdv: RdvLu & { numeroAPrevenir?: string }; fiche: { name?: unknown; prenomUsage?: unknown; phone?: unknown; phone2?: unknown } | null; piece: PieceLue | null };
+/** `fraisScelles` : le verdict du sceau des frais offerts, calculé par la fonction (sans lui, pas de « frais offerts »). */
+type RdvDuComptoir = { rdv: RdvLu & { numeroAPrevenir?: string }; fiche: { name?: unknown; prenomUsage?: unknown; phone?: unknown; phone2?: unknown } | null; piece: PieceLue | null; fraisScelles?: boolean };
 type TrouveAuComptoir = { rdvId: string; pieceId: string | null; prenom: string; etat: 'a-regler' | 'reglee' | 'sans-piece'; resteXof: number; pourboire: boolean; fraisOfferts?: true };
 
 /** LES RENDEZ-VOUS DU JOUR DE CE NUMÉRO : celui à prévenir, ou ceux de la
@@ -983,7 +1003,7 @@ function rdvsDuNumero(o: { msisdn: unknown; jour: string; rdvs: readonly RdvDuCo
         rdvId: x.rdv.id, pieceId: x.piece?.id ?? null, prenom: prenomEtInitiale(x.fiche, x.rdv.clientName),
         etat: !x.piece ? 'sans-piece' : reste > 0 ? 'a-regler' : 'reglee',
         resteXof: Math.round(reste), pourboire: !!x.piece && !((Number(x.piece.tipXof) || 0) > 0),
-        ...(fraisOffertsDuRdv(x.rdv) ? { fraisOfferts: true as const } : {}),
+        ...(fraisOffertsDuRdv(x.rdv, x.fraisScelles === true) ? { fraisOfferts: true as const } : {}),
       };
     });
 }
@@ -1127,6 +1147,44 @@ const noteLeRefus = (porte: string, attendue: string, recue: string): void => {
   console.error(`${porte} : clé refusée`, { attendueLg: attendue.length, recueLg: recue.length });
 };
 /* ⟨/cle-du-cron⟩ */
+
+/* LE SCEAU DES FRAIS OFFERTS (2026-12-16-a, après la contre-relecture) :
+   copie du bloc de src/shared/sceau-des-frais.ts, réécrite par
+   scripts/collecte-copie-serveur.mjs (la même dans regler-la-seance). */
+/* ⟨sceau-des-frais⟩ */
+/** Le HMAC-SHA256 d'un message (Web Crypto : Deno, Node, navigateur). */
+async function hmacDuSceau(cle: BufferSource, message: string): Promise<ArrayBuffer> {
+  const k = await crypto.subtle.importKey('raw', cle, { name: 'HMAC', hash: 'SHA-256' }, false, ['sign']);
+  return crypto.subtle.sign('HMAC', k, new TextEncoder().encode(message));
+}
+/** En base64url, sans remplissage. */
+const base64urlDuSceau = (b: ArrayBuffer): string =>
+  btoa(String.fromCharCode(...new Uint8Array(b))).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
+/** LE SCEAU D'UNE MARQUE : base64url(HMAC-SHA256(k, « frais-offerts|rdvId|le|par »)),
+    où k = HMAC-SHA256(clé de service, « mnd-frais-offerts-v1 »). Sans clé ou
+    sans rendez-vous, rien ne se scelle (null). */
+async function sceauDesFrais(cleDeService: string, rdvId: string, le: string, par: string): Promise<string | null> {
+  if (!cleDeService || !rdvId) return null;
+  const k = await hmacDuSceau(new TextEncoder().encode(cleDeService), 'mnd-frais-offerts-v1');
+  return base64urlDuSceau(await hmacDuSceau(k, `frais-offerts|${rdvId}|${le}|${par}`));
+}
+/** LA MARQUE DE CE RENDEZ-VOUS EST-ELLE SCELLÉE PAR LE SERVEUR ? Le sceau
+    recalculé pour CE `rdvId`, avec `le` et `par` tels qu'ils sont écrits,
+    comparé à temps constant. Le verdict seul sort d'ici : la règle pure
+    (`fraisOffertsDuRdv`) le reçoit. Le moindre doute vaut non. */
+async function marqueScellee(cleDeService: string, rdvId: string, rdv: unknown): Promise<boolean> {
+  const f = rdv && typeof rdv === 'object' ? (rdv as { fraisOfferts?: unknown }).fraisOfferts : null;
+  if (!f || typeof f !== 'object' || Array.isArray(f)) return false;
+  const m = f as { par?: unknown; le?: unknown; sceau?: unknown };
+  if (typeof m.par !== 'string' || typeof m.le !== 'string' || typeof m.sceau !== 'string' || !m.sceau) return false;
+  try {
+    const attendu = await sceauDesFrais(cleDeService, rdvId, m.le, m.par);
+    return attendu !== null && memeCle(attendu, m.sceau);
+  } catch {
+    return false;
+  }
+}
+/* ⟨/sceau-des-frais⟩ */
 
 /* ── Qui appelle ── */
 /** LE PERSONNEL, QUEL QUE SOIT SON RÔLE (11 novembre 2026) : la fenêtre
@@ -1432,7 +1490,9 @@ async function leJourDuComptoir(jour: string, msisdn: string): Promise<{ trouves
   const rdvs: RdvDuComptoir[] = [];
   for (const t of sansPiece) {
     const l = lignes.find((x) => x.id === t.rdvId)!;
-    rdvs.push({ rdv: { ...(l.data ?? {}), id: l.id }, fiche: fiches.get(String(l.data?.clientId ?? '')) ?? null, piece: await laPieceDe(l.id) });
+    /* « Frais offerts » au comptoir : seulement d'une marque scellée pour CE rendez-vous. */
+    const fraisScelles = await marqueScellee(env('SUPABASE_SERVICE_ROLE_KEY'), l.id, l.data);
+    rdvs.push({ rdv: { ...(l.data ?? {}), id: l.id }, fiche: fiches.get(String(l.data?.clientId ?? '')) ?? null, piece: await laPieceDe(l.id), fraisScelles });
   }
   return { trouves: rdvsDuNumero({ msisdn, jour, rdvs }), lignes: new Map(lignes.map((l) => [l.id, l])) };
 }
@@ -1488,8 +1548,10 @@ async function demandePourLeRdv(rdv: Ligne, msisdn: unknown, origine: 'lien' | '
   const retenue = retenueDuRdv([vivantes.corps, sansPose.corps].flatMap((x) => (Array.isArray(x) ? x : [])) as CollecteMtn[], rdv.id, Date.now());
   if (retenue) return json({ erreur: retenue }, 409);
   /* LES FRAIS OFFERTS (2026-12-16-a) : la marque du rendez-vous, relue ici en
-     base ; ou l'offre du Trône, si la direction est vérifiée. Jamais le navigateur seul. */
-  const offerts = lesFraisOfferts({ rdv: rdv.data, demandee: offre?.demandee === true, direction: offre?.direction ?? null });
+     base, et SCELLÉE pour lui (son sceau recalculé ici) ; ou l'offre du
+     Trône, si la direction est vérifiée. Jamais le navigateur seul. */
+  const scellee = await marqueScellee(env('SUPABASE_SERVICE_ROLE_KEY'), rdv.id, rdv.data);
+  const offerts = lesFraisOfferts({ rdv: rdv.data, scellee, demandee: offre?.demandee === true, direction: offre?.direction ?? null });
   const c = demandeDeReglement({
     reference: crypto.randomUUID(), origine, rdvId: rdv.id, pieceId: piece.id, branchId: rdv.branch_id ?? null,
     msisdn, resteXof: reste, pourboireXof: pourboireLu(corps.pourboireXof, !((Number(piece.tipXof) || 0) > 0)),
@@ -1535,6 +1597,32 @@ async function demanderDuTrone(req: Request, corps: any) {
   return demandePourLeRdv(rdv, corps.numero, 'comptoir', { pourboireXof: corps.pourboireXof }, reglage.rappel, qui.par, { demandee: offreDemandee, direction: offrePar });
 }
 
+/** SCELLER LES FRAIS OFFERTS (2026-12-16-a, contre-relecture G1 et M1) :
+    la case « Offrir les frais » de la fiche du rendez-vous demande ici le
+    trio qu'elle écrira sur lui. La direction seule (`direction` : sa
+    session, son rôle relu dans `staff`, jamais une clé de service). Rien du
+    corps n'est lu que `rdvId` : `par` est le nom de sa ligne `staff`, `le`
+    l'heure du serveur. Sans clé de service, rien ne se scelle (500, dit).
+    Le rendez-vous doit exister en base. */
+async function scellerLesFrais(req: Request, corps: any) {
+  if (!(await permis(req, 'collecte-sceau', 60))) return json({ erreur: 'Trop de demandes : réessayez dans quelques minutes.' }, 429);
+  const qui = await direction(req);
+  if (!qui) return json({ erreur: 'Seule la direction offre les frais MTN.' }, 403);
+  const cle = env('SUPABASE_SERVICE_ROLE_KEY');
+  if (!cle) return json({ erreur: 'Le serveur ne peut pas sceller l’offre : sa clé de service manque. Les frais restent à sa charge.' }, 500);
+  const rdvId = String(corps.rdvId ?? '').trim();
+  if (!/^[A-Za-z0-9_-]{1,120}$/.test(rdvId)) return json({ erreur: 'Ce rendez-vous ne se lit pas.' }, 400);
+  const lu = await base(`appointments?id=eq.${enc(rdvId)}&select=id&limit=1`);
+  if (!lu.ok) return json({ erreur: 'Le serveur n’a pas pu relire ce rendez-vous : réessayez dans un instant.' }, 503);
+  if (!premiere(lu)) return json({ erreur: 'Ce rendez-vous n’est pas encore au serveur : réessayez dans un instant.' }, 404);
+  const par = String(qui.par ?? '').replace(/\s+/g, ' ').trim().slice(0, 60) || 'la direction';
+  const le = new Date().toISOString();
+  const sceau = await sceauDesFrais(cle, rdvId, le, par);
+  if (!sceau) return json({ erreur: 'Le serveur ne peut pas sceller l’offre : sa clé de service manque. Les frais restent à sa charge.' }, 500);
+  console.log('[collecte-mtn] sceller-les-frais', { rdv: rdvId.slice(0, 8) });
+  return json({ ok: true, par, le, sceau });
+}
+
 async function statut(req: Request, corps: any) {
   if (!(await permis(req, 'collecte-statut', 400))) return json({ erreur: 'trop' }, 429);
   const reference = String(corps.reference ?? '').toLowerCase();
@@ -1578,6 +1666,11 @@ async function repond(req: Request): Promise<Response> {
 
   const corps = await req.json().catch(() => ({})) as any;
   const action = String(corps?.action ?? '');
+
+  /* Le sceau des frais offerts, AVANT le passage : une clé de service n'y
+     est pas un passage, elle est refusée comme toute session hors de la
+     direction (403). */
+  if (action === 'sceller-les-frais') return scellerLesFrais(req, corps);
 
   /* Le passage de la base et le rappel de MTN : relire, rien d'autre. */
   if (estLePassage(req)) {

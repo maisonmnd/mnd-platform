@@ -4,7 +4,8 @@ import { fmtMoney } from '../../../../shared/currency';
 import { useBranch } from '../../../../shared/branches';
 import { apptPaidXof, appointmentsStore, useAppointments, type Appointment } from '../../../../shared/agenda';
 import { useStaff } from '../../../../shared/auth';
-import { fraisOffertsDuRdv } from '../../../../shared/regler-la-seance-pur';
+import { laMarqueDesFrais } from '../../../../shared/regler-la-seance-pur';
+import { SANS_SERVEUR, scellerLesFrais } from '../finances/collecte-mtn';
 import { useCategories, useProducts, useServices } from '../../../../shared/catalog';
 import { useClients } from '../../../../shared/clients';
 import { useBandSets, useModelBands } from '../../../../shared/pricing';
@@ -48,11 +49,18 @@ import { laCarteSOuvreApresLHonneur } from '../../../../shared/carte-du-prochain
 
    « OFFRIR LES FRAIS » (Portes du paiement, VS, 16 décembre 2026 ; D7 et
    M10) : la direction SEULE coche la case ; le rendez-vous porte alors
-   `fraisOfferts: { par, le }`, et toute demande MTN pour lui part sans les
-   frais MTN (la vente, sa page Régler, son lien) : `collecte-mtn` relit la
-   marque en base. KkiaPay garde les siens, la case le dit. Le reste de
-   l'équipe lit la marque, sans la toucher. La case écrit tout de suite et
-   ne ferme pas la fiche (une marque, pas un statut).
+   `fraisOfferts: { par, le, sceau }`, et toute demande MTN pour lui part
+   sans les frais MTN (la vente, sa page Régler, son lien) : `collecte-mtn`
+   relit la marque en base. KkiaPay garde les siens, la case le dit. Le
+   reste de l'équipe lit la marque, sans la toucher. La case ne ferme pas
+   la fiche (une marque, pas un statut).
+   LE SCEAU (après la contre-relecture) : cocher DEMANDE le trio au serveur
+   (`sceller-les-frais`, la direction seule ; `par` est son nom en base,
+   `le` son heure), puis l'écrit tel quel. Hors ligne, ou refusée, la case
+   ne se coche pas et une phrase le dit. Décocher retire la marque, sans
+   appel. Une marque sans sceau vaut absente : ni case cochée, ni « Offerts
+   par ». Le Trône ne peut pas vérifier le sceau ; le serveur, lui, le
+   vérifie à chaque demande.
 
    CHARGÉ À LA DEMANDE par la fiche du rendez-vous (`_shared`) : `actions`
    importe déjà `_shared`, un import direct ferait une boucle. */
@@ -81,6 +89,9 @@ export default function GestesDuRendezVous({ appt: entrant, onClose }: { appt: A
      rituel propose sa suite comme au Carnet et au Tableau de bord ; la fiche
      se ferme quand la carte se ferme. */
   const [prochainPour, setProchainPour] = useState<string | null>(null);
+  /* Le sceau demandé au serveur (la case se fige) ; sa phrase, s'il ne vient pas. */
+  const [enScellement, setEnScellement] = useState(false);
+  const [avisDuSceau, setAvisDuSceau] = useState<string | null>(null);
   if (prochainPour) return <FenetreDuProchainRituel rituelId={prochainPour} onClose={() => { setProchainPour(null); onClose(); }} />;
 
   if (appt.status === 'annulé' || !droits.voitLesPrix) return null;
@@ -108,18 +119,33 @@ export default function GestesDuRendezVous({ appt: entrant, onClose }: { appt: A
   /* LES FRAIS MTN OFFERTS (VS) : la case à la direction seule, tant qu'il reste à régler (ou pour retirer la marque) ;
      la marque, lue par toute l'équipe qui voit les prix. */
   const direction = moi?.role === 'souverain' || moi?.role === 'gerant';
-  const marque = fraisOffertsDuRdv(appt);
+  const marque = laMarqueDesFrais(appt);
   const offreVisible = !!marque || (direction && apptDueXof(appt, byId) > 0);
 
   if (!honorable && !terminable && !deshonorable && annulation.geste === 'cache' && !foyerATerminer && !foyerAEnvoyer && !offreVisible) return null;
 
-  const offreLesFrais = (oui: boolean) => {
-    if (!direction) return;
-    const par = String(moi?.name ?? '').replace(/\s+/g, ' ').trim() || 'la direction';
-    const le = new Date().toISOString();
-    /* Écrite sur le rendez-vous relu au magasin ; retirée, la clé s'en va (l'envoi ne garde pas un `undefined`). */
-    appointmentsStore.set((prev) => prev.map((a) => (a.id !== appt.id ? a : { ...a, fraisOfferts: oui ? { par, le } : undefined })));
-    toast(oui ? 'Frais MTN offerts sur ce rendez-vous' : 'Frais MTN de nouveau à sa charge');
+  const offreLesFrais = async (oui: boolean) => {
+    if (!direction || enScellement) return;
+    setAvisDuSceau(null);
+    if (!oui) {
+      /* Retirée, sans appel : la clé s'en va (l'envoi ne garde pas un `undefined`). */
+      appointmentsStore.set((prev) => prev.map((a) => (a.id !== appt.id ? a : { ...a, fraisOfferts: undefined })));
+      toast('Frais MTN de nouveau à sa charge');
+      return;
+    }
+    const horsLigne = () => typeof navigator !== 'undefined' && navigator.onLine === false;
+    if (horsLigne()) { setAvisDuSceau('Il faut le réseau pour offrir les frais.'); return; }
+    setEnScellement(true);
+    const r = await scellerLesFrais(appt.id);
+    setEnScellement(false);
+    if (r.erreur || !r.par || !r.le || !r.sceau) {
+      setAvisDuSceau(horsLigne() || r.erreur === SANS_SERVEUR ? 'Il faut le réseau pour offrir les frais.' : r.erreur ?? 'Le serveur n’a pas scellé l’offre : les frais restent à sa charge.');
+      return;
+    }
+    /* Le trio du serveur, tel quel, sur le rendez-vous relu au magasin. */
+    const trio = { par: r.par, le: r.le, sceau: r.sceau };
+    appointmentsStore.set((prev) => prev.map((a) => (a.id !== appt.id ? a : { ...a, fraisOfferts: trio })));
+    toast('Frais MTN offerts sur ce rendez-vous');
   };
 
   const honore = () => {
@@ -190,12 +216,13 @@ export default function GestesDuRendezVous({ appt: entrant, onClose }: { appt: A
         <div data-fiche-rdv="offrir-les-frais" style={{ flexBasis: '100%', display: 'grid', gap: 2 }}>
           {direction ? (
             <label style={{ display: 'flex', gap: 8, alignItems: 'center', cursor: 'pointer' }}>
-              <input type="checkbox" checked={!!marque} onChange={(e) => offreLesFrais(e.target.checked)} aria-label="Offrir les frais MTN de ce rendez-vous" />
+              <input type="checkbox" checked={!!marque} disabled={enScellement} onChange={(e) => { void offreLesFrais(e.target.checked); }} aria-label="Offrir les frais MTN de ce rendez-vous" />
               <span>Offrir les frais <span className="trc-rdv3__petit">· direction</span></span>
             </label>
           ) : (
             <span data-fiche-rdv="frais-offerts">Frais offerts par la Maison</span>
           )}
+          {avisDuSceau && <span role="alert" className="trc-rdv3__petit" data-fiche-rdv="frais-pas-scelles">{avisDuSceau}</span>}
           <span className="trc-rdv3__petit">
             Les frais MTN : toute demande MTN pour ce rendez-vous part sans eux, à la vente, sur sa page Régler, par son lien. KkiaPay garde les siens.
             {marque ? ` Offerts par ${marque.par}.` : ''}

@@ -17,12 +17,22 @@
       marqué ne montre pas les frais MTN ; KkiaPay règle comme avant ;
    4. le Trône et la page, lus dans leur source : la case à la direction
       seule, la marque écrite et retirée, la vente, « Payer par MTN ».
+   APRÈS LA CONTRE-RELECTURE (même jour, G1 et M1) : la cliente et l'équipe
+   peuvent écrire le rendez-vous ; la marque ne vaut donc que SCELLÉE par le
+   serveur. Le banc tient aussi : le sceau (bloc ⟨sceau-des-frais⟩) calculé
+   ici À PART, par node:crypto, selon la règle écrite ; `sceller-les-frais`
+   à la direction seule, son nom en base et l'heure du serveur ; et, contre
+   les DEUX vraies fonctions, une marque sans sceau, scellée pour un autre
+   rendez-vous, retouchée après scellement ou au sceau tronqué : absente,
+   la demande part à 1,6 %, la page ne dit pas `fraisMtnOfferts`.
    Personnes, numéros et montants inventés. Sortie ASCII. */
+import { createHmac } from 'node:crypto';
 import { readFileSync, readdirSync, statSync } from 'node:fs';
 import path from 'node:path';
 import { pathToFileURL } from 'node:url';
 import * as M from '../src/shared/collecte-mtn-pur';
-import { pageDuLien, type PieceLue, type RdvLu } from '../src/shared/regler-la-seance-pur';
+import { laMarqueDesFrais, pageDuLien, type PieceLue, type RdvLu } from '../src/shared/regler-la-seance-pur';
+import { marqueScellee, sceauDesFrais } from '../src/shared/sceau-des-frais';
 import { fraisDuMoyen, peutOffrirLesFrais } from '../src/shared/le-paiement-pur';
 import { laCollecteDeLaVente, lesFraisDeLaCollecte } from '../src/apps/trone/routes/vente/caisse/ce-que-savait-la-fenetre-pur';
 // @ts-expect-error module .mjs sans types
@@ -46,31 +56,82 @@ const lis = (p: string): string => readFileSync(path.join(racine, p), 'utf8').re
 const sansCommentaires = (s: string): string => s.replace(/\/\*[\s\S]*?\*\//g, '').replace(/(^|[^:])\/\/.*$/gm, '$1');
 
 const LE = '2026-12-16T09:00:00.000Z';
-const MARQUE = { par: 'Y. B.', le: LE };
+/* LA CLÉ DE SERVICE DU BANC : celle des DEUX fonctions (SUPABASE_SERVICE_ROLE_KEY). */
+const SERVICE = 'service-secrete-essai';
+/** Le sceau, calculé À PART (node:crypto), selon la règle écrite :
+    base64url(HMAC-SHA256(HMAC-SHA256(clé de service, « mnd-frais-offerts-v1 »), « frais-offerts|rdvId|le|par »)). */
+const sceauAttendu = (rdvId: string, le: string, par: string, cle = SERVICE): string =>
+  createHmac('sha256', createHmac('sha256', cle).update('mnd-frais-offerts-v1').digest()).update(`frais-offerts|${rdvId}|${le}|${par}`).digest('base64url');
+/** Un trio scellé pour ce rendez-vous, comme le serveur le rendrait. */
+const trioPour = (rdvId: string, par = 'Y. B.', le = LE) => ({ par, le, sceau: sceauAttendu(rdvId, le, par) });
+/** La marque des rendez-vous du banc (r1 pour collecte-mtn, rdv-1 pour regler-la-seance). */
+const MARQUE = trioPour('r1');
+const MARQUE_REGLER = trioPour('rdv-1');
+/** LES FAUSSES MARQUES (contre-relecture M2) : chacune vaut ABSENTE au serveur. */
+const FAUSSES = (rdvId: string, autre: string): [string, object][] => {
+  const bonne = trioPour(rdvId);
+  return [
+    ['sans sceau', { par: 'Y. B.', le: LE }],
+    ['scellee pour un autre rendez-vous', trioPour(autre)],
+    ['au par modifie apres scellement', { ...bonne, par: 'Y. B. et ses amies' }],
+    ['au sceau tronque', { ...bonne, sceau: bonne.sceau.slice(0, -1) }],
+    ['au le modifie apres scellement', { ...bonne, le: '2026-12-16T09:00:01.000Z' }],
+    ['scellee par une autre cle', { par: 'Y. B.', le: LE, sceau: sceauAttendu(rdvId, LE, 'Y. B.', 'une-autre-cle') }],
+  ];
+};
 const REF = (i: number) => `${String(i).padStart(8, '0')}-0000-4000-8000-${String(i).padStart(12, '0')}`;
 
 /* ══ 1. LES RÈGLES PURES ══════════════════════════════════════════════════ */
 {
-  const f = M.fraisOffertsDuRdv;
-  dit('la marque du rendez-vous : qui et quand ; sans date lisible, elle ne vaut rien',
-    egal(f({ fraisOfferts: MARQUE }), MARQUE)
-    && [undefined, null, {}, { fraisOfferts: true }, { fraisOfferts: 'oui' }, { fraisOfferts: [] }, { fraisOfferts: { par: 'Y. B.' } }, { fraisOfferts: { par: 'Y. B.', le: 'pas une date' } }, { fraisOfferts: { par: 'Y. B.', le: '' } }]
-      .every((x) => f(x) === null),
-    [f({ fraisOfferts: { par: 'Y. B.' } }), f({ fraisOfferts: { par: 'Y. B.', le: 'pas une date' } }), f({ fraisOfferts: true })]);
+  /* Le bloc ⟨sceau-des-frais⟩ (sa source ; les copies des fonctions sont comparées en 2). */
+  const s = await sceauDesFrais(SERVICE, 'r1', LE, 'Y. B.');
+  dit('le sceau du bloc est celui de la regle ecrite, calcule a part : HMAC-SHA256 sous une cle derivee de la cle de service, en base64url',
+    s === MARQUE.sceau && /^[A-Za-z0-9_-]{43}$/.test(s ?? ''), [s, MARQUE.sceau]);
+  dit('... sans cle de service ou sans rendez-vous, rien ne se scelle',
+    (await sceauDesFrais('', 'r1', LE, 'Y. B.')) === null && (await sceauDesFrais(SERVICE, '', LE, 'Y. B.')) === null, '');
+  const v = (rdvId: string, rdv: unknown, cle = SERVICE) => marqueScellee(cle, rdvId, rdv);
+  const verdicts: [string, boolean][] = [['bonne', await v('r1', { fraisOfferts: MARQUE })]];
+  for (const [nom, m] of FAUSSES('r1', 'r2')) verdicts.push([nom, await v('r1', { fraisOfferts: m })]);
+  for (const [nom, rdv] of [['sans marque', {}], ['marque illisible', { fraisOfferts: true }], ['sceau vide', { fraisOfferts: { ...MARQUE, sceau: '' } }], ['sceau qui n est pas un texte', { fraisOfferts: { ...MARQUE, sceau: 42 } }], ['rien', null]] as [string, unknown][]) verdicts.push([nom, await v('r1', rdv)]);
+  verdicts.push(['bonne, mais la fonction sans cle', await v('r1', { fraisOfferts: MARQUE }, '')]);
+  verdicts.push(['bonne, lue pour un autre rendez-vous', await v('r2', { fraisOfferts: MARQUE })]);
+  dit('le verdict du sceau : oui pour la bonne marque, de CE rendez-vous ; non pour toute autre (sans sceau, autre rendez-vous, par ou le retouches, tronque, autre cle, illisible)',
+    verdicts[0][1] === true && verdicts.slice(1).every(([, x]) => x === false), verdicts.filter(([nom, x]) => x !== (nom === 'bonne')));
+  const src = lis('src/shared/sceau-des-frais.ts');
+  const bloc = src.slice(src.indexOf('/* ⟨sceau-des-frais⟩ */'), src.indexOf('/* ⟨/sceau-des-frais⟩ */'));
+  dit('... compare a temps constant (memeCle, bloc cle-du-cron), jamais par ===',
+    /return attendu !== null && memeCle\(attendu, m\.sceau\);/.test(bloc) && !/(attendu|m\.sceau)\s*[!=]==?\s*(attendu|m\.sceau)/.test(bloc), '');
+}
+{
+  const l = laMarqueDesFrais;
+  dit('la marque lue (le Trone) : qui, quand, et son sceau ; sans sceau, ou sans date lisible, elle ne vaut rien',
+    egal(l({ fraisOfferts: MARQUE }), MARQUE)
+    && [undefined, null, {}, { fraisOfferts: true }, { fraisOfferts: 'oui' }, { fraisOfferts: [] }, { fraisOfferts: { par: 'Y. B.' } }, { fraisOfferts: { par: 'Y. B.', le: LE } },
+      { fraisOfferts: { par: 'Y. B.', le: LE, sceau: '' } }, { fraisOfferts: { par: 'Y. B.', le: LE, sceau: '   ' } }, { fraisOfferts: { par: 'Y. B.', le: LE, sceau: 42 } },
+      { fraisOfferts: { ...MARQUE, le: 'pas une date' } }, { fraisOfferts: { ...MARQUE, le: '' } }]
+      .every((x) => l(x) === null),
+    [l({ fraisOfferts: { par: 'Y. B.', le: LE } }), l({ fraisOfferts: { ...MARQUE, le: 'pas une date' } }), l({ fraisOfferts: true })]);
   dit('... sans nom, « la direction » ; un nom trop long se coupe a 60 signes',
-    f({ fraisOfferts: { le: LE } })?.par === 'la direction' && f({ fraisOfferts: { par: '   ', le: LE } })?.par === 'la direction'
-    && (f({ fraisOfferts: { par: 'X'.repeat(90), le: LE } })?.par.length ?? 0) === 60, f({ fraisOfferts: { le: LE } }));
+    l({ fraisOfferts: { le: LE, sceau: 's' } })?.par === 'la direction' && l({ fraisOfferts: { par: '   ', le: LE, sceau: 's' } })?.par === 'la direction'
+    && (l({ fraisOfferts: { par: 'X'.repeat(90), le: LE, sceau: 's' } })?.par.length ?? 0) === 60, l({ fraisOfferts: { le: LE, sceau: 's' } }));
+  const f = M.fraisOffertsDuRdv;
+  dit('la marque crue au serveur : seulement avec le verdict du sceau ; sans lui, rien, meme d une marque parfaite',
+    egal(f({ fraisOfferts: MARQUE }, true), MARQUE) && f({ fraisOfferts: MARQUE }, false) === null && f({ fraisOfferts: { par: 'Y. B.', le: LE } }, true) === null,
+    [f({ fraisOfferts: MARQUE }, false)]);
 }
 {
   const o = M.lesFraisOfferts;
-  dit('l offre : la marque du rendez-vous d abord, d ou que vienne la demande ; elle n est jamais refusee',
-    egal(o({ rdv: { fraisOfferts: MARQUE } }), { offerts: true, source: 'rdv', par: 'Y. B.' })
-    && egal(o({ rdv: { fraisOfferts: MARQUE }, demandee: true, direction: null }), { offerts: true, source: 'rdv', par: 'Y. B.' }), o({ rdv: { fraisOfferts: MARQUE }, demandee: true }));
+  dit('l offre : la marque scellee du rendez-vous d abord, d ou que vienne la demande ; elle n est jamais refusee',
+    egal(o({ rdv: { fraisOfferts: MARQUE }, scellee: true }), { offerts: true, source: 'rdv', par: 'Y. B.' })
+    && egal(o({ rdv: { fraisOfferts: MARQUE }, scellee: true, demandee: true, direction: null }), { offerts: true, source: 'rdv', par: 'Y. B.' }), o({ rdv: { fraisOfferts: MARQUE }, scellee: true, demandee: true }));
+  dit('... la meme marque sans le verdict du sceau : rien d offert (et refusee si on la demande sans etre la direction)',
+    egal(o({ rdv: { fraisOfferts: MARQUE }, scellee: false }), { offerts: false })
+    && egal(o({ rdv: { fraisOfferts: MARQUE }, scellee: false, demandee: true, direction: null }), { offerts: false, refuses: true }), o({ rdv: { fraisOfferts: MARQUE }, scellee: false }));
   dit('... au comptoir : demandee ET la direction verifiee ; sinon refusee, a voix haute ; pas demandee, rien',
-    egal(o({ rdv: {}, demandee: true, direction: { par: 'Y. B.' } }), { offerts: true, source: 'comptoir', par: 'Y. B.' })
-    && egal(o({ rdv: {}, demandee: true, direction: null }), { offerts: false, refuses: true })
-    && egal(o({ rdv: {}, demandee: false, direction: { par: 'Y. B.' } }), { offerts: false })
-    && egal(o({ rdv: {} }), { offerts: false }), [o({ rdv: {}, demandee: true, direction: null }), o({ rdv: {}, demandee: false, direction: { par: 'Y. B.' } })]);
+    egal(o({ rdv: {}, scellee: false, demandee: true, direction: { par: 'Y. B.' } }), { offerts: true, source: 'comptoir', par: 'Y. B.' })
+    && egal(o({ rdv: {}, scellee: false, demandee: true, direction: null }), { offerts: false, refuses: true })
+    && egal(o({ rdv: {}, scellee: false, demandee: false, direction: { par: 'Y. B.' } }), { offerts: false })
+    && egal(o({ rdv: {}, scellee: false }), { offerts: false }), [o({ rdv: {}, scellee: false, demandee: true, direction: null }), o({ rdv: {}, scellee: false, demandee: false, direction: { par: 'Y. B.' } })]);
 }
 {
   const base = { reference: REF(1), origine: 'comptoir' as const, rdvId: 'r1', pieceId: 'p1', branchId: 'br-1', msisdn: '0197000011', resteXof: 30000, pourboireXof: 0 };
@@ -104,23 +165,28 @@ const REF = (i: number) => `${String(i).padStart(8, '0')}-0000-4000-8000-${Strin
   const rdv = (x: object = {}) => ({ id: 'r1', clientId: 'c1', clientName: 'Paulette KOSSOU', date: '2026-12-16', time: '09:00', status: 'confirmé', ...x }) as never;
   const piece = { id: 'p1', kind: 'facture', status: 'émise', apptId: 'r1', lines: [{ label: 'Soin', qty: 1, unitXof: 30000 }], payments: [] } as never;
   const fiche = { name: 'Paulette KOSSOU', phone: '01 97 00 00 11' };
-  const t = M.rdvsDuNumero({ msisdn: '0197000011', jour: '2026-12-16', rdvs: [{ rdv: rdv({ fraisOfferts: MARQUE }), fiche, piece }] });
-  const sans = M.rdvsDuNumero({ msisdn: '0197000011', jour: '2026-12-16', rdvs: [{ rdv: rdv(), fiche, piece }] });
-  dit('le comptoir sait la marque, et la page du comptoir la dit (« frais offerts »), sans rien d autre',
+  const t = M.rdvsDuNumero({ msisdn: '0197000011', jour: '2026-12-16', rdvs: [{ rdv: rdv({ fraisOfferts: MARQUE }), fiche, piece, fraisScelles: true }] });
+  const sans = M.rdvsDuNumero({ msisdn: '0197000011', jour: '2026-12-16', rdvs: [{ rdv: rdv(), fiche, piece, fraisScelles: true }] });
+  const nonScellee = M.rdvsDuNumero({ msisdn: '0197000011', jour: '2026-12-16', rdvs: [{ rdv: rdv({ fraisOfferts: MARQUE }), fiche, piece }] });
+  dit('le comptoir sait la marque scellee, et la page du comptoir la dit (« frais offerts »), sans rien d autre',
     t[0]?.fraisOfferts === true && egal(M.pageDuComptoir(t)[0], { n: 0, prenom: 'Paulette K.', etat: 'a-regler', resteXof: 30000, pourboire: true, fraisOfferts: true })
     && !('fraisOfferts' in (sans[0] ?? {})) && !('fraisOfferts' in (M.pageDuComptoir(sans)[0] ?? {})), M.pageDuComptoir(t));
-  const regle = M.rdvsDuNumero({ msisdn: '0197000011', jour: '2026-12-16', rdvs: [{ rdv: rdv({ fraisOfferts: MARQUE }), fiche, piece: { id: 'p1', kind: 'facture', status: 'payée', apptId: 'r1', lines: [{ label: 'Soin', qty: 1, unitXof: 30000 }], payments: [{ id: 'e', amountXof: 30000, date: '2026-12-16' }] } as never }] });
+  dit('... sans le verdict du sceau, le comptoir ne dit rien d offert', !('fraisOfferts' in (nonScellee[0] ?? {})) && !('fraisOfferts' in (M.pageDuComptoir(nonScellee)[0] ?? {})), nonScellee);
+  const regle = M.rdvsDuNumero({ msisdn: '0197000011', jour: '2026-12-16', rdvs: [{ rdv: rdv({ fraisOfferts: MARQUE }), fiche, fraisScelles: true, piece: { id: 'p1', kind: 'facture', status: 'payée', apptId: 'r1', lines: [{ label: 'Soin', qty: 1, unitXof: 30000 }], payments: [{ id: 'e', amountXof: 30000, date: '2026-12-16' }] } as never }] });
   dit('... une seance deja reglee ne dit plus « frais offerts » au comptoir', !('fraisOfferts' in (M.pageDuComptoir(regle)[0] ?? {})), M.pageDuComptoir(regle));
 }
 {
   const rdv: RdvLu = { id: 'r1', clientId: 'c1', clientName: 'Paulette KOSSOU', date: '2026-12-16', status: 'confirmé', lienDeReglement: { jeton: '23456789abcdef', creeLe: LE } };
   const piece: PieceLue = { id: 'p1', kind: 'facture', status: 'émise', apptId: 'r1', lines: [{ label: 'Soin', qty: 1, unitXof: 30000, discountPct: 0 }], globalDiscountPct: 0, payments: [] };
   const quand = new Date(LE);
-  const marque = pageDuLien({ rdv: { ...rdv, fraisOfferts: MARQUE } as RdvLu, piece, maintenant: quand });
-  const sans = pageDuLien({ rdv, piece, maintenant: quand });
-  const reglee = pageDuLien({ rdv: { ...rdv, fraisOfferts: MARQUE } as RdvLu, piece: { ...piece, status: 'payée', payments: [{ id: 'e', amountXof: 30000, date: '2026-12-16' }] }, maintenant: quand });
-  dit('la page Regler d un rendez-vous marque recoit fraisMtnOfferts ; sans marque, ou reglee, rien',
+  const marque = pageDuLien({ rdv: { ...rdv, fraisOfferts: MARQUE } as RdvLu, piece, maintenant: quand, fraisScelles: true });
+  const sans = pageDuLien({ rdv, piece, maintenant: quand, fraisScelles: true });
+  const reglee = pageDuLien({ rdv: { ...rdv, fraisOfferts: MARQUE } as RdvLu, piece: { ...piece, status: 'payée', payments: [{ id: 'e', amountXof: 30000, date: '2026-12-16' }] }, maintenant: quand, fraisScelles: true });
+  dit('la page Regler d un rendez-vous marque (sceau verifie) recoit fraisMtnOfferts ; sans marque, ou reglee, rien',
     (marque as { fraisMtnOfferts?: boolean }).fraisMtnOfferts === true && !('fraisMtnOfferts' in sans) && reglee.etat === 'reglee' && !('fraisMtnOfferts' in reglee), [marque, reglee.etat]);
+  const sansVerdict = pageDuLien({ rdv: { ...rdv, fraisOfferts: MARQUE } as RdvLu, piece, maintenant: quand });
+  const refusee = pageDuLien({ rdv: { ...rdv, fraisOfferts: MARQUE } as RdvLu, piece, maintenant: quand, fraisScelles: false });
+  dit('... sans le verdict du sceau (absent ou faux), la page ne dit rien d offert', !('fraisMtnOfferts' in sansVerdict) && !('fraisMtnOfferts' in refusee), [sansVerdict, refusee]);
 }
 {
   dit('qui peut offrir : la direction seule ; Payer par MTN desormais ; jamais KkiaPay (il ajoute ses frais lui-meme)',
@@ -139,7 +205,6 @@ const REF = (i: number) => `${String(i).padStart(8, '0')}-0000-4000-8000-${Strin
 
 /* ══ 2. LA VRAIE FONCTION collecte-mtn ════════════════════════════════════ */
 const PROJET = 'https://projet-essai.supabase.co';
-const SERVICE = 'service-secrete-essai';
 const RELAIS = 'https://relais-essai.example';
 const RELAIS_CLE = 'CLE-DU-RELAIS-SECRETE';
 const C_USER = '7dbbf2d7-0000-4000-8000-00000000c011';
@@ -312,6 +377,73 @@ const trone = (jwt: string, x: object = {}) => poste(jwt, { action: 'demander-tr
   dit('collecte-mtn dit sa version : 2026-12-16-a', g.o?.version === '2026-12-16-a', g.t);
   dit('la fonction porte la copie exacte des regles (collecte-copie-serveur) et regler-la-seance aussi (regler-copie-serveur)',
     ecartsDesCopies(racine).length === 0 && copieAttendue(racine) === copieDuServeur(racine), ecartsDesCopies(racine).join(' ; '));
+  const bloc = (f: string) => { const t = lis(f); const i = t.indexOf('/* ⟨sceau-des-frais⟩ */'); const k = t.indexOf('/* ⟨/sceau-des-frais⟩ */'); return i < 0 || k < i ? null : t.slice(i, k); };
+  const source = bloc('src/shared/sceau-des-frais.ts');
+  dit('le bloc du sceau est le meme, au signe pres, dans sa source, dans collecte-mtn (qui scelle et verifie) et dans regler-la-seance (qui verifie)',
+    !!source && source.length > 500 && bloc('supabase/functions/collecte-mtn/index.ts') === source && bloc('supabase/functions/regler-la-seance/index.ts') === source, '');
+  const f = sansCommentaires(lis('supabase/functions/collecte-mtn/index.ts'));
+  dit('collecte-mtn verifie le sceau pour CE rendez-vous, par la cle de service, a la demande et au comptoir',
+    /const scellee = await marqueScellee\(env\('SUPABASE_SERVICE_ROLE_KEY'\), rdv\.id, rdv\.data\);\s*const offerts = lesFraisOfferts\(\{ rdv: rdv\.data, scellee,/.test(f)
+    && /const fraisScelles = await marqueScellee\(env\('SUPABASE_SERVICE_ROLE_KEY'\), l\.id, l\.data\);\s*rdvs\.push\(\{[^\n]*, fraisScelles \}\);/.test(f)
+    && (f.match(/marqueScellee\(/g) ?? []).length === 3, (f.match(/.{0,80}marqueScellee\(.{0,80}/g) ?? []));
+  const s = f.slice(f.indexOf('async function scellerLesFrais('), f.indexOf('async function statut('));
+  dit('sceller-les-frais ne lit du corps que rdvId : ni par, ni le, ni sceau du navigateur',
+    s.length > 200 && (s.match(/corps\.[A-Za-z]+/g) ?? []).every((x) => x === 'corps.rdvId') && /const le = new Date\(\)\.toISOString\(\);/.test(s) && /const par = String\(qui\.par \?\? ''\)/.test(s), (s.match(/corps\.[A-Za-z]+/g) ?? []));
+}
+const sceller = (jwt: string | null, x: object = {}) => poste(jwt, { action: 'sceller-les-frais', rdvId: 'r1', ...x });
+{
+  /* SCELLER LES FRAIS : la direction seule, son nom en base, l'heure du serveur. */
+  remiseAZero(); ip = 30; seance();
+  const avant = Date.now();
+  const r = await sceller(JWT_DIRECTION, { par: 'Nom Invente', le: '2020-01-01T00:00:00.000Z', sceau: 'sceau-du-navigateur' });
+  const apres = Date.now();
+  dit('sceller-les-frais, la direction : le trio du serveur ; par = son nom en base (pas celui du corps), le = l heure du serveur, le sceau de la regle',
+    r.status === 200 && r.o?.par === 'Y. B.' && typeof r.o?.le === 'string' && Date.parse(r.o.le) >= avant - 1000 && Date.parse(r.o.le) <= apres + 1000
+    && r.o?.sceau === sceauAttendu('r1', r.o.le, 'Y. B.') && !/Invente|2020-01-01|sceau-du-navigateur/.test(r.t), r.t);
+  dit('... le serveur n ecrit rien sur le rendez-vous : la fiche ecrit le trio rendu',
+    !('fraisOfferts' in (rdvDe('r1') ?? {})) && !journal.some((j) => j.methode === 'PATCH' && /appointments/.test(j.chemin)), rdvDe('r1'));
+  const g = await sceller(JWT_GERANT);
+  dit('... le gerant aussi, a son nom', g.status === 200 && g.o?.par === 'G. D.' && g.o?.sceau === sceauAttendu('r1', g.o.le, 'G. D.'), g.t);
+  const refus: [string, string | null][] = [['l equipe (coiffeuse)', JWT_EQUIPE], ['la cle de service', SERVICE], ['la cle du coffre', 'cle-service-du-coffre'], ['sans jeton', null], ['la cle publique', 'cle-anon-publique']];
+  const vus: string[] = [];
+  for (const [nom, jwt] of refus) {
+    const x = await sceller(jwt);
+    if (!(x.status === 403 && !x.o?.sceau && !x.o?.par && !/"sceau"/.test(x.t))) vus.push(`${nom}: ${x.status} ${x.t}`);
+  }
+  dit('sceller-les-frais refusee (403, aucun sceau) : l equipe hors direction, la cle de service, la cle du coffre, sans jeton, la cle publique', vus.length === 0, vus);
+  const absent = await sceller(JWT_DIRECTION, { rdvId: 'r-inconnu' });
+  const illisible = await sceller(JWT_DIRECTION, { rdvId: 'r1/../x' });
+  dit('... un rendez-vous absent de la base : 404 ; un identifiant illisible : 400 ; aucun sceau', absent.status === 404 && !absent.o?.sceau && illisible.status === 400 && !illisible.o?.sceau, [absent.t, illisible.t]);
+  /* Sans la clé de service du sceau (la base reste lisible par SERVICE_KEY). */
+  delete ENV.SUPABASE_SERVICE_ROLE_KEY; ENV.SERVICE_KEY = SERVICE;
+  const sansCle = await sceller(JWT_DIRECTION).finally(() => { ENV.SUPABASE_SERVICE_ROLE_KEY = SERVICE; delete ENV.SERVICE_KEY; });
+  dit('... sans la cle de service : 500, dit, et rien n est scelle', sansCle.status === 500 && !sansCle.o?.sceau && /clé de service manque/.test(sansCle.o?.erreur ?? ''), sansCle.t);
+}
+{
+  /* LA CHAÎNE ENTIÈRE : la direction scelle, la fiche écrit le trio, l'équipe envoie du Trône. */
+  remiseAZero(); ip = 31; seance();
+  const s = await sceller(JWT_DIRECTION);
+  rdvDe('r1').fraisOfferts = { par: s.o?.par, le: s.o?.le, sceau: s.o?.sceau };
+  const r = await trone(JWT_EQUIPE);
+  dit('la chaine : la direction scelle, la fiche ecrit le trio, l equipe envoie du Trone : 0 F de frais, offerts par la direction a son nom',
+    s.status === 200 && r.o?.fraisOfferts === true && collecte(r.o?.reference)?.frais_ajoutes_xof === 0 && collecte(r.o?.reference)?.demande_par === 'A. K., au Trône · frais offerts par Y. B.', [s.t, r.t]);
+}
+{
+  /* LES FAUSSES MARQUES (contre-relecture M2), contre la vraie collecte-mtn : par le lien, au comptoir, du Trône. */
+  let k = 0;
+  for (const [nom, fausse] of FAUSSES('r1', 'r2')) {
+    remiseAZero(); ip = 40 + k++; seance({ rdv: { fraisOfferts: fausse } });
+    const lien = await page({ action: 'demander', jeton: JETON, msisdn: NUMERO });
+    const cl = collecte(lien.o?.reference);
+    const liste = await page({ action: 'comptoir', numero: NUMERO });
+    remiseAZero(); ip = 40 + k++; seance({ rdv: { fraisOfferts: fausse } });
+    const tr = await trone(JWT_EQUIPE);
+    const ct = collecte(tr.o?.reference);
+    dit(`collecte-mtn, une marque ${nom} : absente ; par le lien 30 480 F, le comptoir ne dit rien d offert, du Trone 30 480 F`,
+      lien.status === 200 && cl?.frais_ajoutes_xof === 480 && cl?.montant_xof === 30480 && !('fraisOfferts' in (lien.o ?? {})) && !/offerts/.test(cl?.demande_par ?? '')
+      && liste.o?.rdvs?.length === 1 && !('fraisOfferts' in (liste.o.rdvs[0] ?? {}))
+      && tr.status === 200 && ct?.frais_ajoutes_xof === 480 && !('fraisOfferts' in (tr.o ?? {})) && !/offerts/.test(ct?.demande_par ?? ''), [lien.t, liste.t, tr.t]);
+  }
 }
 {
   /* L'équipe coche « Offrir les frais » (ou trafique la requête) : le serveur ne la croit pas. */
@@ -470,7 +602,8 @@ class Requete {
 const admin = { from: (t: string) => new Requete(t), rpc: rpcDeLaPorte(db as never, () => new Date().toISOString()) };
 const transactions: Record<string, { status: string; amount: number; fees: number; source: string }> = {};
 let reglerSert: ((req: Request) => Promise<Response>) | null = null;
-const envRegler: Record<string, string> = { SUPABASE_URL: 'http://base', SERVICE_KEY: 'service', KKIAPAY_PUBLIC_KEY: 'pk', KKIAPAY_PRIVATE_KEY: 'pv', KKIAPAY_SECRET_KEY: 'sk' };
+/* SUPABASE_SERVICE_ROLE_KEY : la même que celle de collecte-mtn (le projet n'en a qu'une) ; le sceau en dérive. */
+const envRegler: Record<string, string> = { SUPABASE_URL: 'http://base', SERVICE_KEY: 'service', SUPABASE_SERVICE_ROLE_KEY: SERVICE, KKIAPAY_PUBLIC_KEY: 'pk', KKIAPAY_PRIVATE_KEY: 'pv', KKIAPAY_SECRET_KEY: 'sk' };
 const fauxKkiapay = async (url: string, init?: { body?: string }) => {
   if (!String(url).includes('/api/v1/transactions/status')) return new Response('', { status: 404 });
   const tx = transactions[JSON.parse(init?.body ?? '{}').transactionId];
@@ -495,14 +628,30 @@ const remplis = (rdv: object = {}) => {
 {
   remplis();
   dit('regler-la-seance dit sa version : 2026-12-16-a', (await regler()).corps?.version === '2026-12-16-a', '');
-  remplis({ fraisOfferts: MARQUE });
+  remplis({ fraisOfferts: MARQUE_REGLER });
   const lu = await regler({ action: 'lire', jeton: JETON });
-  dit('la page Regler d un rendez-vous marque : fraisMtnOfferts, au juste reste (30 000 F)', lu.status === 200 && lu.corps.page?.etat === 'a-regler' && lu.corps.page?.resteXof === 30000 && lu.corps.page?.fraisMtnOfferts === true, lu.corps);
-  dit('... et rien de la marque (ni qui, ni quand) ne sort vers la page', !/Y\. B\.|2026-12-16T09/.test(JSON.stringify(lu.corps)), lu.corps);
+  dit('la page Regler d un rendez-vous marque (sceau verifie) : fraisMtnOfferts, au juste reste (30 000 F)', lu.status === 200 && lu.corps.page?.etat === 'a-regler' && lu.corps.page?.resteXof === 30000 && lu.corps.page?.fraisMtnOfferts === true, lu.corps);
+  dit('... et rien de la marque (ni qui, ni quand, ni sceau) ne sort vers la page', !/Y\. B\.|2026-12-16T09/.test(JSON.stringify(lu.corps)) && !JSON.stringify(lu.corps).includes(MARQUE_REGLER.sceau), lu.corps);
+  /* Un trio scellé par la VRAIE collecte-mtn vaut dans la VRAIE regler-la-seance (la même clé, le même bloc). */
+  remiseAZero(); ip = 60;
+  T.appointments.push({ id: 'rdv-1', branch_id: 'b1', data: { id: 'rdv-1' } });
+  const s = await sceller(JWT_DIRECTION, { rdvId: 'rdv-1' });
+  remplis({ fraisOfferts: { par: s.o?.par, le: s.o?.le, sceau: s.o?.sceau } });
+  const croise = await regler({ action: 'lire', jeton: JETON });
+  dit('un trio scelle par collecte-mtn vaut dans regler-la-seance : la page dit fraisMtnOfferts', s.status === 200 && croise.corps.page?.fraisMtnOfferts === true, [s.t, croise.corps.page]);
+  /* Les fausses marques (contre-relecture M2), contre la vraie regler-la-seance. */
+  const vues: string[] = [];
+  for (const [nom, fausse] of FAUSSES('rdv-1', 'r1')) {
+    remplis({ fraisOfferts: fausse });
+    const x = await regler({ action: 'lire', jeton: JETON });
+    if (!(x.status === 200 && x.corps.page?.etat === 'a-regler' && x.corps.page?.resteXof === 30000 && !('fraisMtnOfferts' in (x.corps.page ?? {})))) vues.push(`${nom}: ${JSON.stringify(x.corps.page)}`);
+  }
+  dit('regler-la-seance, une marque sans sceau, scellee pour un autre rendez-vous, au par ou au le modifies, au sceau tronque, d une autre cle : la page ne dit pas fraisMtnOfferts',
+    vues.length === 0 && FAUSSES('rdv-1', 'r1').length === 6, vues);
   remplis();
   const sans = await regler({ action: 'lire', jeton: JETON });
   dit('sans marque, la page ne recoit pas fraisMtnOfferts (les 1,6 % s ajoutent)', sans.corps.page?.etat === 'a-regler' && !('fraisMtnOfferts' in (sans.corps.page ?? {})), sans.corps.page);
-  remplis({ fraisOfferts: MARQUE });
+  remplis({ fraisOfferts: MARQUE_REGLER });
   transactions.txK = { status: 'SUCCESS', amount: 30000, fees: 690, source: 'MTN_BENIN' };
   const k = await regler({ action: 'regler', jeton: JETON, transactionId: 'txK', pourboireXof: 0, resteVuXof: 30000 });
   const f1 = db.invoices[0].data;
@@ -514,9 +663,14 @@ const remplis = (rdv: object = {}) => {
   const t = lis('supabase/functions/regler-la-seance/index.ts');
   const a = t.indexOf('// ── DEBUT copie de shared/regler-la-seance-pur.ts');
   const b = t.indexOf('// ── FIN copie de shared/regler-la-seance-pur.ts');
-  const hors = sansCommentaires(t.slice(0, a) + t.slice(b));
-  dit('... regler-la-seance ne lit la marque que dans sa copie de la regle (pageDuLien) : le reglement KkiaPay ne la connait pas',
-    a > 0 && b > a && !/fraisOfferts|fraisMtnOfferts/.test(hors), (hors.match(/.{0,60}fraisM?t?n?Offerts.{0,60}/) ?? [''])[0]);
+  const s1 = t.indexOf('/* ⟨sceau-des-frais⟩ */');
+  const s2 = t.indexOf('/* ⟨/sceau-des-frais⟩ */');
+  const hors = sansCommentaires(t.slice(0, a) + t.slice(b, s1) + t.slice(s2));
+  dit('... regler-la-seance ne lit la marque que dans sa copie de la regle (pageDuLien) et dans le bloc du sceau : le reglement KkiaPay ne la connait pas',
+    a > 0 && b > a && s1 > b && s2 > s1 && !/fraisOfferts|fraisMtnOfferts/.test(hors), (hors.match(/.{0,60}fraisM?t?n?Offerts.{0,60}/) ?? [''])[0]);
+  dit('... la page lit le verdict du sceau pour CE rendez-vous, par la cle de service, et le passe a la regle',
+    /const fraisScelles = await marqueScellee\(Deno\.env\.get\('SUPABASE_SERVICE_ROLE_KEY'\) \?\? '', rdv\.id, rdv\.data\);\s*return json\(\{ ok: true, rattrapes, page: await avecLesMotsEnClair\(pageDuLien\(\{ rdv: r, piece, prenom, branchId: rdv\.branch_id, maintenant: new Date\(\), parInvitee, fraisScelles,/.test(hors)
+    && (hors.match(/marqueScellee\(/g) ?? []).length === 1, (hors.match(/.{0,80}marqueScellee\(.{0,80}/g) ?? []));
 }
 
 /* ══ 4. LE TRÔNE ET LA PAGE, dans leur source ═════════════════════════════ */
@@ -524,29 +678,44 @@ const remplis = (rdv: object = {}) => {
   const g = sansCommentaires(lis('src/apps/trone/routes/clients/GestesDuRendezVous.tsx'));
   dit('la fiche du rendez-vous : la direction, c est souverain ou gerant (son role, pas un reglage)',
     /const direction = moi\?\.role === 'souverain' \|\| moi\?\.role === 'gerant';/.test(g) && /const moi = useStaff\(\);/.test(g), '');
-  dit('... la case n ecrit rien hors de la direction', /const offreLesFrais = \(oui: boolean\) => \{\s*if \(!direction\) return;/.test(g), '');
-  dit('... la case est a la direction seule ; l equipe lit « Frais offerts par la Maison », sans case',
-    /\{direction \? \(\s*<label[^>]*>\s*<input type="checkbox" checked=\{!!marque\} onChange=\{\(e\) => offreLesFrais\(e\.target\.checked\)\}[^>]*\/>[\s\S]{0,200}?<\/label>\s*\) : \(\s*<span data-fiche-rdv="frais-offerts">Frais offerts par la Maison<\/span>\s*\)\}/.test(g)
+  dit('... la case n ecrit rien hors de la direction, ni pendant qu elle attend le serveur', /const offreLesFrais = async \(oui: boolean\) => \{\s*if \(!direction \|\| enScellement\) return;/.test(g), '');
+  dit('... la case est a la direction seule, figee pendant le sceau ; l equipe lit « Frais offerts par la Maison », sans case',
+    /\{direction \? \(\s*<label[^>]*>\s*<input type="checkbox" checked=\{!!marque\} disabled=\{enScellement\} onChange=\{\(e\) => \{ void offreLesFrais\(e\.target\.checked\); \}\}[^>]*\/>[\s\S]{0,200}?<\/label>\s*\) : \(\s*<span data-fiche-rdv="frais-offerts">Frais offerts par la Maison<\/span>\s*\)\}/.test(g)
     && (g.match(/offreLesFrais\(/g) ?? []).length === 1, '');
-  dit('... la marque s ecrit sur le rendez-vous (qui, quand), et se retire en entier',
-    /appointmentsStore\.set\(\(prev\) => prev\.map\(\(a\) => \(a\.id !== appt\.id \? a : \{ \.\.\.a, fraisOfferts: oui \? \{ par, le \} : undefined \}\)\)\);/.test(g)
-    && /const le = new Date\(\)\.toISOString\(\);/.test(g), '');
+  dit('... cocher demande le trio au serveur ; refuse ou sans reseau, rien ne s ecrit et une phrase le dit',
+    /if \(horsLigne\(\)\) \{ setAvisDuSceau\('Il faut le réseau pour offrir les frais\.'\); return; \}\s*setEnScellement\(true\);\s*const r = await scellerLesFrais\(appt\.id\);\s*setEnScellement\(false\);\s*if \(r\.erreur \|\| !r\.par \|\| !r\.le \|\| !r\.sceau\) \{\s*setAvisDuSceau\(horsLigne\(\) \|\| r\.erreur === SANS_SERVEUR \? 'Il faut le réseau pour offrir les frais\.' : r\.erreur \?\? [^;]+;\s*return;\s*\}\s*const trio = \{ par: r\.par, le: r\.le, sceau: r\.sceau \};\s*appointmentsStore\.set\(\(prev\) => prev\.map\(\(a\) => \(a\.id !== appt\.id \? a : \{ \.\.\.a, fraisOfferts: trio \}\)\)\);/.test(g)
+    && /\{avisDuSceau && <span role="alert"[^>]*>\{avisDuSceau\}<\/span>\}/.test(g), '');
+  dit('... decocher retire la marque en entier, sans appel',
+    /if \(!oui\) \{\s*appointmentsStore\.set\(\(prev\) => prev\.map\(\(a\) => \(a\.id !== appt\.id \? a : \{ \.\.\.a, fraisOfferts: undefined \}\)\)\);\s*toast\([^)]*\);\s*return;\s*\}/.test(g), '');
   dit('... la case dit : les frais MTN, partout ou part une demande MTN ; KkiaPay garde les siens',
     /Les frais MTN : toute demande MTN pour ce rendez-vous part sans eux, à la vente, sur sa page Régler, par son lien\. KkiaPay garde les siens\./.test(g), '');
-  dit('... la marque se lit par la regle (fraisOffertsDuRdv), la case se voit tant qu il reste a regler',
-    /const marque = fraisOffertsDuRdv\(appt\);/.test(g) && /const offreVisible = !!marque \|\| \(direction && apptDueXof\(appt, byId\) > 0\);/.test(g) && /&& !offreVisible\) return null;/.test(g), '');
+  dit('... la marque se lit par la regle du Trone (laMarqueDesFrais : sans sceau, absente), la case se voit tant qu il reste a regler',
+    /const marque = laMarqueDesFrais\(appt\);/.test(g) && /const offreVisible = !!marque \|\| \(direction && apptDueXof\(appt, byId\) > 0\);/.test(g) && /&& !offreVisible\) return null;/.test(g), '');
 }
 {
-  /* Nul autre endroit du Trône n'écrit la marque. */
+  /* LA MARQUE NE S'ÉCRIT QUE DANS LA FICHE, ET SEULEMENT AVEC UN TRIO RENDU PAR LE SERVEUR. */
   const fichiers: string[] = [];
   const marche = (d: string) => { for (const x of readdirSync(path.join(racine, d))) { const p = `${d}/${x}`; if (statSync(path.join(racine, p)).isDirectory()) marche(p); else if (/\.tsx?$/.test(x)) fichiers.push(p); } };
   marche('src');
-  const ecrivent = fichiers.filter((f) => /fraisOfferts: oui \?|fraisOfferts:\s*\{\s*par\b/.test(sansCommentaires(lis(f))));
-  dit('la marque ne s ecrit qu a un endroit : la case de la fiche du rendez-vous', egal(ecrivent, ['src/apps/trone/routes/clients/GestesDuRendezVous.tsx']), ecrivent);
+  const GESTES = 'src/apps/trone/routes/clients/GestesDuRendezVous.tsx';
+  const ecrivent = fichiers.filter((f) => /fraisOfferts:\s*(?:oui\s*\?|trio\b|\{[^}]*\b(?:par|le|sceau)\b)/.test(sansCommentaires(lis(f))));
+  const g = sansCommentaires(lis(GESTES));
+  const ecritures = g.match(/fraisOfferts:\s*[^\s,}]+/g) ?? [];
+  dit('la marque ne s ecrit que dans la fiche, et seulement avec un trio rendu par le serveur (ou se retire)',
+    egal(ecrivent, [GESTES]) && egal(ecritures.sort(), ['fraisOfferts: trio', 'fraisOfferts: undefined'])
+    && g.indexOf('const r = await scellerLesFrais(appt.id);') > 0 && g.indexOf('const r = await scellerLesFrais(appt.id);') < g.indexOf('const trio = { par: r.par, le: r.le, sceau: r.sceau };')
+    && g.indexOf('const trio = { par: r.par, le: r.le, sceau: r.sceau };') < g.indexOf('fraisOfferts: trio'), { ecrivent, ecritures });
+  const croient = fichiers.filter((f) => f.startsWith('src/apps/') && /fraisOffertsDuRdv\(/.test(sansCommentaires(lis(f))));
+  dit('... le Trone ne se sert jamais de la regle du serveur (fraisOffertsDuRdv et son verdict) : il lit laMarqueDesFrais', croient.length === 0, croient);
+  const k = sansCommentaires(lis('src/apps/trone/routes/finances/collecte-mtn.ts'));
+  dit('... la demande du sceau n envoie que le rendez-vous', /export const scellerLesFrais = \(rdvId: string\) =>\s*appelleLaCollecte<TrioDesFraisOfferts & \{ ok: boolean \}>\(\{ action: 'sceller-les-frais', rdvId \}\);/.test(k), '');
 }
 {
   const c = sansCommentaires(lis('src/apps/trone/routes/vente/Caisse.tsx'));
-  dit('la vente : la marque du rendez-vous ne vaut que pour Payer par MTN', /const marqueMtnDuRdv = optionDuPay === 'mtn' && rituelChoisi \? fraisOffertsDuRdv\(rituelChoisi\) : null;/.test(c), '');
+  dit('la vente : la marque du rendez-vous (sans sceau, absente) ne vaut que pour Payer par MTN', /const marqueMtnDuRdv = optionDuPay === 'mtn' && rituelChoisi \? laMarqueDesFrais\(rituelChoisi\) : null;/.test(c), '');
+  dit('... la tuile MTN dit « frais offerts » quand ils le sont (lus avant la ligne du choix)',
+    /option === 'mtn' \? \(fraisMtnOfferts \? 'frais offerts, se confirme seul' : `\+ frais \$\{tauxDit\(tauxDe\(settings\.frais, 'mtnAjoutePct'\)\)\} %, se confirme seul`\)/.test(c)
+    && c.indexOf('const fraisMtnOfferts') > 0 && c.indexOf('const fraisMtnOfferts') < c.indexOf('const ligneDuChoix'), '');
   dit('... « Offrir les frais » sous Payer par MTN : la direction seule (peutOffrirLesFrais)',
     /const peutOffrirMtn = optionDuPay === 'mtn' && !!rituelChoisi && !marqueMtnDuRdv && peutOffrirLesFrais\(estDirection, 'mtn'\);/.test(c)
     && /const fraisMtnOfferts: 'rdv' \| 'comptoir' \| null = marqueMtnDuRdv \? 'rdv' : peutOffrirMtn && sansFraisMtn \? 'comptoir' : null;/.test(c), '');
@@ -569,6 +738,9 @@ const remplis = (rdv: object = {}) => {
   dit('... l offre du comptoir seule voyage (la marque, le serveur la relit)',
     /demandeDuTrone\(rdvId, lu, pourboireXof, fraisOfferts === 'comptoir' \? \{ fraisOfferts: true, offertsPar: [^}]+\} : undefined\)/.test(t), '');
   dit('... et si le serveur ne les a pas offerts, la vente le dit', /if \(fraisOfferts && !r\.fraisOfferts\) \{\s*setAvisDesFrais\(/.test(t) && /\{avisDesFrais && <span role="alert"/.test(t), '');
+  dit('... et l inverse aussi : le serveur a lu une marque scellee que la vente ne comptait pas, la vente le dit (le montant suit le serveur)',
+    /if \(!fraisOfferts && r\.fraisOfferts\) \{\s*setAvisDesFrais\('Le serveur a offert les frais MTN \(marque du rendez-vous\) : la demande part sans les 1,6 %\.'\);\s*\}/.test(t)
+    && /setEtat\(\{ k: 'attente', reference: r\.reference, montantXof: r\.montantXof \?\? total \}\);/.test(t), '');
   const k = sansCommentaires(lis('src/apps/trone/routes/finances/collecte-mtn.ts'));
   dit('... la requete porte fraisOfferts seulement quand la vente l offre', /\.\.\.\(offre \? \{ fraisOfferts: true, offertsPar: offre\.offertsPar \} : \{\}\)/.test(k) && /fraisOffertsRefuses\?: boolean/.test(k), '');
 }
@@ -580,8 +752,8 @@ const remplis = (rdv: object = {}) => {
     && /<PayerParMtn [^\n]*fraisOfferts=\{p\.fraisMtnOfferts === true\}/.test(a), '');
   dit('... le comptoir aussi', /const frais = choisi\?\.fraisOfferts \? 0 : fraisAjoutesMtn\(avantFrais, tauxMtn\);/.test(m) && /\{choisi\.fraisOfferts\s*\?\s*<div[^>]*data-regler="frais-mtn-offerts"/.test(m), '');
   dit('... et la page ne s en sert que pour MTN : KkiaPay garde son montant et ses frais', (a.match(/fraisMtnOfferts/g) ?? []).length === 1 && /p\.resteXof \+ \(p\.pourboire \? pourboire : 0\)/.test(a), '');
-  dit('les types disent la marque : le rendez-vous, la page Regler, le comptoir',
-    /fraisOfferts\?: \{ par: string; le: string \};/.test(lis('src/shared/agenda.ts')) && /fraisMtnOfferts\?: boolean;/.test(lis('src/shared/regler-la-seance-serveur.ts'))
+  dit('les types disent la marque : le rendez-vous (avec son sceau), la page Regler, le comptoir',
+    /fraisOfferts\?: \{ par: string; le: string; sceau: string \};/.test(lis('src/shared/agenda.ts')) && /fraisMtnOfferts\?: boolean;/.test(lis('src/shared/regler-la-seance-serveur.ts'))
     && /fraisOfferts\?: boolean;/.test(lis('src/shared/collecte-mtn-serveur.ts')), '');
 }
 

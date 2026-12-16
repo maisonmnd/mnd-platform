@@ -311,24 +311,36 @@ export const nomDInviteePropre = (nom: unknown): string =>
 
 /** LES FRAIS OFFERTS PAR LA MAISON — 16 décembre 2026 (Portes du paiement,
     VS ; décisions D7 et M10). La direction seule coche « Offrir les frais »
-    sur la fiche du rendez-vous : le Trône écrit `fraisOfferts: { par, le }`
-    sur le rendez-vous. Toute demande MTN pour lui part alors SANS les 1,6 %
-    (la vente, la page Régler, le lien), et la page Régler ne les montre pas.
-    KkiaPay n'est pas concerné : il ajoute lui-même ses frais, chez lui.
-    Une marque sans date lisible ne vaut rien ; `par` dit qui l'a posée. */
-export type FraisOffertsDuRdv = { par: string; le: string };
-export function fraisOffertsDuRdv(rdv: unknown): FraisOffertsDuRdv | null {
+    sur la fiche du rendez-vous : le serveur (`collecte-mtn`, action
+    `sceller-les-frais`) rend le trio `{ par, le, sceau }`, que le Trône écrit
+    en `fraisOfferts` sur le rendez-vous. Toute demande MTN pour lui part
+    alors SANS les 1,6 % (la vente, la page Régler, le lien), et la page
+    Régler ne les montre pas. KkiaPay n'est pas concerné : il ajoute lui-même
+    ses frais, chez lui. Une marque sans date lisible, ou SANS SCEAU, ne vaut
+    rien ; `par` dit qui l'a posée.
+    La lecture : `laMarqueDesFrais` ne regarde que la forme (le Trône, qui ne
+    peut pas vérifier le sceau, s'en tient là) ; `fraisOffertsDuRdv` reçoit
+    en plus le VERDICT du serveur (bloc ⟨sceau-des-frais⟩, recalculé pour CE
+    rendez-vous) et ne rend rien sans lui (contre-relecture G1 : la cliente
+    et l'équipe peuvent écrire le rendez-vous, seul le sceau compte). */
+export type FraisOffertsDuRdv = { par: string; le: string; sceau: string };
+export function laMarqueDesFrais(rdv: unknown): FraisOffertsDuRdv | null {
   const f = rdv && typeof rdv === 'object' ? (rdv as { fraisOfferts?: unknown }).fraisOfferts : null;
   if (!f || typeof f !== 'object' || Array.isArray(f)) return null;
-  const m = f as { par?: unknown; le?: unknown };
+  const m = f as { par?: unknown; le?: unknown; sceau?: unknown };
+  const sceau = typeof m.sceau === 'string' ? m.sceau.trim() : '';
+  if (!sceau) return null;
   const le = typeof m.le === 'string' ? m.le.trim() : '';
   if (!le || !Number.isFinite(Date.parse(le))) return null;
   const par = typeof m.par === 'string' ? m.par.replace(/\s+/g, ' ').trim().slice(0, 60) : '';
-  return { par: par || 'la direction', le };
+  return { par: par || 'la direction', le, sceau };
+}
+export function fraisOffertsDuRdv(rdv: unknown, scellee: boolean): FraisOffertsDuRdv | null {
+  return scellee === true ? laMarqueDesFrais(rdv) : null;
 }
 
 /** CE QUE LA PAGE REÇOIT, et rien de plus : ni numéro, ni nom de famille. */
-export function pageDuLien(o: { rdv: RdvLu | null; piece: PieceLue | null; nomDeLaCliente?: string; prenom?: string; branchId?: string; maintenant: Date; parInvitee?: boolean; etoilesJeton?: string }) {
+export function pageDuLien(o: { rdv: RdvLu | null; piece: PieceLue | null; nomDeLaCliente?: string; prenom?: string; branchId?: string; maintenant: Date; parInvitee?: boolean; etoilesJeton?: string; fraisScelles?: boolean }) {
   const e = etatDuLien(o.rdv, o.piece);
   const lien = o.rdv?.lienDeReglement;
   const tapgo = lien?.tapgo && e.etat === 'a-regler' && Math.round(n(lien.tapgo.resteXof)) === e.resteXof
@@ -368,8 +380,9 @@ export function pageDuLien(o: { rdv: RdvLu | null; piece: PieceLue | null; nomDe
        Trône la prépare, la page attend (6 novembre 2026). */
     ...(e.etat === 'sans-piece' && o.rdv?.termineParElle?.le ? { enPreparation: true } : {}),
     /* LES FRAIS MTN OFFERTS PAR LA MAISON (16 décembre 2026) : la page ne
-       les ajoute pas ; le serveur de MTN relit la même marque. */
-    ...(e.etat === 'a-regler' && fraisOffertsDuRdv(o.rdv) ? { fraisMtnOfferts: true } : {}),
+       les ajoute pas ; le serveur de MTN relit la même marque. Sans le
+       verdict du sceau (`fraisScelles`, calculé par la fonction), rien. */
+    ...(e.etat === 'a-regler' && fraisOffertsDuRdv(o.rdv, o.fraisScelles === true) ? { fraisMtnOfferts: true } : {}),
   };
 }
 

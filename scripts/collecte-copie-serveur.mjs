@@ -24,6 +24,10 @@ export const COPIES = [
   { bloc: 'honneur-au-reglement', source: 'src/shared/terminer-et-regler-pur.ts', cibles: [FONCTION] },
   { bloc: 'prenom-d-usage', source: 'src/shared/civilite.ts', cibles: [FONCTION] },
   { bloc: 'collecte-mtn', source: 'src/shared/collecte-mtn-pur.ts', cibles: [FONCTION] },
+  /* LE SCEAU DES FRAIS OFFERTS (Portes du paiement, VS, après la
+     contre-relecture, 16 décembre 2026) : collecte-mtn le pose et le
+     vérifie, regler-la-seance le vérifie ; le même bloc dans les deux. */
+  { bloc: 'sceau-des-frais', source: 'src/shared/sceau-des-frais.ts', cibles: [FONCTION, 'supabase/functions/regler-la-seance/index.ts'] },
 ];
 
 /* LA PIÈCE ET LE VERSEMENT, déclarations de regler-la-seance-pur.ts (la
@@ -37,7 +41,7 @@ export const NOMS = [
   'ALPHABET_DU_JETON', 'LONGUEUR_DU_JETON', 'estUnJeton', 'jourDeCotonou', 'heureDeCotonou',
   'n', 'netDeLaLigne', 'totalDeLaPiece', 'regleDeLaPiece', 'resteDeLaPiece', 'laPieceDuRdv', 'rdvRegle',
   /* Les frais offerts par la Maison (Portes du paiement, VS, 16 décembre 2026). */
-  'FraisOffertsDuRdv', 'fraisOffertsDuRdv',
+  'FraisOffertsDuRdv', 'laMarqueDesFrais', 'fraisOffertsDuRdv',
 ];
 
 const lf = (s) => s.replace(/\r\n/g, '\n');

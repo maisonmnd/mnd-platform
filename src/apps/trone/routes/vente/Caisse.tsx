@@ -135,7 +135,7 @@ import { PayerParMtnAuTrone } from '../clients/PayerParMtnAuTrone';
 import { PayerParKkiapayAuTrone, QrDuReglementEnLigne } from '../clients/KkiapayAuTrone';
 import { signaleMtnFerme, signaleUnePanne, signaleUneReussite } from '../clients/sante-des-moyens';
 import { adresseDuLien, poseLeLienDeReglement } from '../../../../shared/regler-la-seance';
-import { CAISSE_EN_LIGNE as CAISSE_KKIAPAY, fraisOffertsDuRdv, heureDeCotonou } from '../../../../shared/regler-la-seance-pur';
+import { CAISSE_EN_LIGNE as CAISSE_KKIAPAY, heureDeCotonou, laMarqueDesFrais } from '../../../../shared/regler-la-seance-pur';
 import { CAISSE_MTN_COLLECTION, caisseMtnNeuve } from '../../../../shared/collecte-mtn-pur';
 import { motDuLienRegler } from '../../../../shared/regler-par-fedapay-pur';
 import { cheminDeLaConversation } from '../../../../shared/conversations';
@@ -2080,6 +2080,15 @@ export default function Caisse() {
     setOptionServeur(r);
     setTuileVue(voie);
   };
+  /** LES FRAIS MTN OFFERTS (Portes du paiement, VS, 16 décembre 2026) : la
+      marque du rendez-vous (la direction l'a cochée dans sa fiche ; SANS
+      SCEAU, elle vaut absente), sinon « Offrir les frais » sous Payer par
+      MTN, la direction seule. Le serveur ne croit ni l'une ni l'autre sans
+      les relire chez lui (et vérifier le sceau). Lus ICI, avant la ligne du
+      choix, dont la tuile MTN les dit. */
+  const marqueMtnDuRdv = optionDuPay === 'mtn' && rituelChoisi ? laMarqueDesFrais(rituelChoisi) : null;
+  const peutOffrirMtn = optionDuPay === 'mtn' && !!rituelChoisi && !marqueMtnDuRdv && peutOffrirLesFrais(estDirection, 'mtn');
+  const fraisMtnOfferts: 'rdv' | 'comptoir' | null = marqueMtnDuRdv ? 'rdv' : peutOffrirMtn && sansFraisMtn ? 'comptoir' : null;
   /** LA LIGNE DU CHOIX de la tuile touchée (M02, M03). */
   const ligneDuChoix = ((): { pourquoi?: string; options: OptionDuPaiement[] } | null => {
     if (ticketVide || resteApresParts <= 0) return null;
@@ -2093,7 +2102,8 @@ export default function Caisse() {
         const note = option === 'momopay' || option === 'kkiapayRecu' ? 'aucun frais'
           : option === 'terminal' ? `+ frais ${tauxDit(tauxDe(settings.frais, 'carteTerminalPct'))} %`
             : option === 'tpeKkiapay' || option === 'kkiapay' || option === 'qrKkiapay' ? 'KkiaPay ajoute ses frais'
-              : option === 'mtn' ? `+ frais ${tauxDit(tauxDe(settings.frais, 'mtnAjoutePct'))} %, se confirme seul` : undefined;
+              /* Offerts (la marque scellée du rendez-vous, ou la case de la direction), la tuile le dit (VS, m2). */
+              : option === 'mtn' ? (fraisMtnOfferts ? 'frais offerts, se confirme seul' : `+ frais ${tauxDit(tauxDe(settings.frais, 'mtnAjoutePct'))} %, se confirme seul`) : undefined;
         /* Les moyens du serveur (V2) : le panneau fait la demande, aucun moyen ne s'écrit. */
         const duServeur = option === 'mtn' || option === 'kkiapay' || option === 'qrKkiapay';
         return {
@@ -2123,13 +2133,6 @@ export default function Caisse() {
       les offre (M10). */
   const moyenDesFrais: MoyenDesFrais | null = optionDuPay && optionDuPay !== 'fedapay' && optionDuPay !== 'tapgo' ? optionDuPay : null;
   const peutOffrirIci = optionDuPay === 'terminal' && !fxOnEff && peutOffrirLesFrais(estDirection, 'terminal');
-  /** LES FRAIS MTN OFFERTS (Portes du paiement, VS, 16 décembre 2026) : la
-      marque du rendez-vous (la direction l'a cochée dans sa fiche), sinon
-      « Offrir les frais » sous Payer par MTN, la direction seule. Le serveur
-      ne croit ni l'une ni l'autre sans les relire chez lui. */
-  const marqueMtnDuRdv = optionDuPay === 'mtn' && rituelChoisi ? fraisOffertsDuRdv(rituelChoisi) : null;
-  const peutOffrirMtn = optionDuPay === 'mtn' && !!rituelChoisi && !marqueMtnDuRdv && peutOffrirLesFrais(estDirection, 'mtn');
-  const fraisMtnOfferts: 'rdv' | 'comptoir' | null = marqueMtnDuRdv ? 'rdv' : peutOffrirMtn && sansFraisMtn ? 'comptoir' : null;
   const fraisDuPaiement = moyenDesFrais && !ticketVide && resteApresParts > 0
     ? fraisDuMoyen(fxOnEff && moyenDesFrais === 'terminal' ? 'autre' : moyenDesFrais, {
       montantXof: resteApresParts, pourboireXof: pourboire > 0 && beneficiaires.length ? pourboire : 0, reglages: reglagesDesFrais,

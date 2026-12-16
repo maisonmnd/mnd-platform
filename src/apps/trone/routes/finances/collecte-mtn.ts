@@ -73,6 +73,14 @@ export const demandeLEssai = (numero: string, montantXof = 100) =>
     direction, `offertsPar` n'est qu'un nom dit. */
 export const demandeDuTrone = (rdvId: string, numero: string, pourboireXof: number, offre?: { fraisOfferts: true; offertsPar: string }) =>
   appelleLaCollecte<ReponseDeLaDemande>({ action: 'demander-trone', rdvId, numero, pourboireXof: Math.max(0, Math.round(pourboireXof)), ...(offre ? { fraisOfferts: true, offertsPar: offre.offertsPar } : {}) });
+/** LE SCEAU DES FRAIS OFFERTS (Portes du paiement, VS, après la
+    contre-relecture) : la case « Offrir les frais » de la fiche demande au
+    serveur le trio qu'elle écrit sur le rendez-vous. Le serveur ne le rend
+    qu'à la direction ; `par` est son nom en base, `le` son heure. Une marque
+    sans ce sceau ne vaut rien, ni au Trône ni au serveur. */
+export type TrioDesFraisOfferts = { par: string; le: string; sceau: string };
+export const scellerLesFrais = (rdvId: string) =>
+  appelleLaCollecte<TrioDesFraisOfferts & { ok: boolean }>({ action: 'sceller-les-frais', rdvId });
 /** Où en est une demande (la même relecture que la page de la cliente). */
 export const statutDeLaCollecte = (reference: string) => appelleLaCollecte<ReponseDeLaDemande>({ action: 'statut', reference });
 /** Ouvrir ou fermer le règlement par MTN aux clientes ; le serveur n'ouvre qu'après un essai reçu. */

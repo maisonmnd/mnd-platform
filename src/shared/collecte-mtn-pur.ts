@@ -227,7 +227,10 @@ function pourboireLu(x: unknown, permis: boolean): number {
    · D'AVANCE, sur le rendez-vous : la marque `fraisOfferts` que la
      direction coche dans sa fiche (`fraisOffertsDuRdv`, relue en base au
      moment de la demande) ; toute demande pour lui part sans eux, d'où
-     qu'elle vienne (la vente, la page Régler, le lien, le comptoir) ;
+     qu'elle vienne (la vente, la page Régler, le lien, le comptoir). La
+     marque ne vaut que SCELLÉE par le serveur : la fonction recalcule le
+     sceau pour ce rendez-vous (bloc ⟨sceau-des-frais⟩) et la règle reçoit
+     son verdict (`scellee`) ; sans lui, la marque est absente ;
    · AU COMPTOIR, dans la vente : « Offrir les frais » sous « Payer par MTN »,
      que le serveur ne croit que si la session qui l'envoie est celle d'un
      membre de la direction (son rôle relu en base) ; sinon la demande part
@@ -241,11 +244,12 @@ function pourboireLu(x: unknown, permis: boolean): number {
 type FraisOffertsDeLaDemande =
   | { offerts: true; source: 'rdv' | 'comptoir'; par: string }
   | { offerts: false; refuses?: true };
-/** Ce que la demande décide : la marque du rendez-vous d'abord ; sinon
-    l'offre du comptoir, si la direction est vérifiée ; sinon rien (et une
-    offre demandée par quelqu'un d'autre est refusée, à voix haute). */
-function lesFraisOfferts(o: { rdv: unknown; demandee?: boolean; direction?: { par: string } | null }): FraisOffertsDeLaDemande {
-  const marque = fraisOffertsDuRdv(o.rdv);
+/** Ce que la demande décide : la marque du rendez-vous d'abord, si son
+    sceau est celui du serveur (`scellee`) ; sinon l'offre du comptoir, si
+    la direction est vérifiée ; sinon rien (et une offre demandée par
+    quelqu'un d'autre est refusée, à voix haute). */
+function lesFraisOfferts(o: { rdv: unknown; scellee: boolean; demandee?: boolean; direction?: { par: string } | null }): FraisOffertsDeLaDemande {
+  const marque = fraisOffertsDuRdv(o.rdv, o.scellee === true);
   if (marque) return { offerts: true, source: 'rdv', par: marque.par };
   if (o.demandee === true && o.direction) return { offerts: true, source: 'comptoir', par: String(o.direction.par || '').trim() || 'la direction' };
   return o.demandee === true ? { offerts: false, refuses: true } : { offerts: false };
@@ -625,7 +629,8 @@ function prenomEtInitiale(fiche: { name?: unknown; prenomUsage?: unknown } | nul
   return [prenom, initiale ? `${initiale}.` : ''].filter(Boolean).join(' ');
 }
 
-type RdvDuComptoir = { rdv: RdvLu & { numeroAPrevenir?: string }; fiche: { name?: unknown; prenomUsage?: unknown; phone?: unknown; phone2?: unknown } | null; piece: PieceLue | null };
+/** `fraisScelles` : le verdict du sceau des frais offerts, calculé par la fonction (sans lui, pas de « frais offerts »). */
+type RdvDuComptoir = { rdv: RdvLu & { numeroAPrevenir?: string }; fiche: { name?: unknown; prenomUsage?: unknown; phone?: unknown; phone2?: unknown } | null; piece: PieceLue | null; fraisScelles?: boolean };
 type TrouveAuComptoir = { rdvId: string; pieceId: string | null; prenom: string; etat: 'a-regler' | 'reglee' | 'sans-piece'; resteXof: number; pourboire: boolean; fraisOfferts?: true };
 
 /** LES RENDEZ-VOUS DU JOUR DE CE NUMÉRO : celui à prévenir, ou ceux de la
@@ -644,7 +649,7 @@ function rdvsDuNumero(o: { msisdn: unknown; jour: string; rdvs: readonly RdvDuCo
         rdvId: x.rdv.id, pieceId: x.piece?.id ?? null, prenom: prenomEtInitiale(x.fiche, x.rdv.clientName),
         etat: !x.piece ? 'sans-piece' : reste > 0 ? 'a-regler' : 'reglee',
         resteXof: Math.round(reste), pourboire: !!x.piece && !((Number(x.piece.tipXof) || 0) > 0),
-        ...(fraisOffertsDuRdv(x.rdv) ? { fraisOfferts: true as const } : {}),
+        ...(fraisOffertsDuRdv(x.rdv, x.fraisScelles === true) ? { fraisOfferts: true as const } : {}),
       };
     });
 }

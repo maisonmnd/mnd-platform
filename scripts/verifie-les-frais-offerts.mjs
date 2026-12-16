@@ -19,7 +19,11 @@ import { copieAttendue, copieDuServeur } from './regler-copie-serveur.mjs';
    `--prouve` : chaque faute est remise une à une dans le vrai fichier (une
    faute dans une règle pure l'est aussi dans les copies des fonctions,
    comme les scripts de copie l'y mettraient), le banc doit crier à chacune ;
-   les fichiers sont rendus à l'identique (empreintes comparées). */
+   les fichiers sont rendus à l'identique (empreintes comparées).
+   Après la contre-relecture (même jour) : la marque ne vaut que SCELLÉE par
+   le serveur (src/shared/sceau-des-frais.ts, recopié dans les deux
+   fonctions) ; les fautes du sceau, de `sceller-les-frais` et des lecteurs
+   de la marque s'ajoutent à la liste. */
 
 const racine = path.resolve(import.meta.dirname, '..');
 process.chdir(racine);
@@ -28,6 +32,7 @@ const prouve = process.argv.includes('--prouve');
 const PUR = 'src/shared/collecte-mtn-pur.ts';
 const REGLER_PUR = 'src/shared/regler-la-seance-pur.ts';
 const PAIEMENT_PUR = 'src/shared/le-paiement-pur.ts';
+const SCEAU = 'src/shared/sceau-des-frais.ts';
 const FONCTION = 'supabase/functions/collecte-mtn/index.ts';
 const FONCTION_REGLER = 'supabase/functions/regler-la-seance/index.ts';
 const GESTES = 'src/apps/trone/routes/clients/GestesDuRendezVous.tsx';
@@ -43,6 +48,7 @@ const PAGE = 'src/apps/regler/App.tsx';
 const COPIES = {
   [PUR]: [[FONCTION, true]],
   [REGLER_PUR]: [[FONCTION_REGLER, true], [FONCTION, false]],
+  [SCEAU]: [[FONCTION, true], [FONCTION_REGLER, true]],
 };
 
 const PANNES = [
@@ -56,17 +62,37 @@ const PANNES = [
   ['une collecte avec des frais ajoutes se dit offerte', PUR, "  c.genre === 'reglement' && !(Number(c.frais_ajoutes_xof) > 0) && String(c.demande_par ?? '').includes(MARQUE_DES_FRAIS_OFFERTS);", "  c.genre === 'reglement' && String(c.demande_par ?? '').includes(MARQUE_DES_FRAIS_OFFERTS);"],
   ['le versement ne dit pas les frais offerts', PUR, "${o.fraisOfferts ? ' · frais offerts par la Maison' : ''}", ''],
   ['la trace ne dit pas les frais offerts', PUR, '    ...(o.fraisOfferts && !(ajoutes > 0) ? { fraisOfferts: true as const } : {}),\n', ''],
-  ['le comptoir oublie la marque', PUR, '        ...(fraisOffertsDuRdv(x.rdv) ? { fraisOfferts: true as const } : {}),\n', ''],
+  ['le comptoir oublie la marque', PUR, '        ...(fraisOffertsDuRdv(x.rdv, x.fraisScelles === true) ? { fraisOfferts: true as const } : {}),\n', ''],
+  ['la demande croit la marque sans le verdict du sceau', PUR, '  const marque = fraisOffertsDuRdv(o.rdv, o.scellee === true);', '  const marque = fraisOffertsDuRdv(o.rdv, true);'],
+  ['le comptoir croit la marque sans le verdict du sceau', PUR, 'fraisOffertsDuRdv(x.rdv, x.fraisScelles === true)', 'fraisOffertsDuRdv(x.rdv, true)'],
   ['la page du comptoir tait les frais offerts', PUR, ", ...(t.fraisOfferts && t.etat === 'a-regler' ? { fraisOfferts: true as const } : {}) }));", ' }));'],
   ['la page du comptoir dit offerts sur une seance reglee', PUR, "t.fraisOfferts && t.etat === 'a-regler' ? { fraisOfferts", 't.fraisOfferts ? { fraisOfferts'],
   /* La règle de la marque, et ses copies (regler-la-seance, collecte-mtn) */
   ['une marque sans date vaut offerte', REGLER_PUR, '  if (!le || !Number.isFinite(Date.parse(le))) return null;\n', ''],
-  ['une marque sans nom reste sans nom', REGLER_PUR, "  return { par: par || 'la direction', le };", '  return { par, le };'],
-  ['la page Regler ne dit pas les frais offerts', REGLER_PUR, "    ...(e.etat === 'a-regler' && fraisOffertsDuRdv(o.rdv) ? { fraisMtnOfferts: true } : {}),\n", ''],
-  ['la page Regler dit les frais offerts sur une seance reglee', REGLER_PUR, "e.etat === 'a-regler' && fraisOffertsDuRdv(o.rdv) ? { fraisMtnOfferts", 'fraisOffertsDuRdv(o.rdv) ? { fraisMtnOfferts'],
-  ['la page Regler montre qui a offert et quand', REGLER_PUR, "    ...(e.etat === 'a-regler' && fraisOffertsDuRdv(o.rdv) ? { fraisMtnOfferts: true } : {}),", "    ...(e.etat === 'a-regler' && fraisOffertsDuRdv(o.rdv) ? { fraisMtnOfferts: true, fraisOffertsPar: fraisOffertsDuRdv(o.rdv) } : {}),"],
+  ['une marque sans nom reste sans nom', REGLER_PUR, "  return { par: par || 'la direction', le, sceau };", '  return { par, le, sceau };'],
+  ['une marque sans sceau se lit', REGLER_PUR, '  if (!sceau) return null;\n', ''],
+  ['la regle du serveur oublie le verdict du sceau', REGLER_PUR, '  return scellee === true ? laMarqueDesFrais(rdv) : null;', '  return laMarqueDesFrais(rdv);'],
+  ['la page Regler ne dit pas les frais offerts', REGLER_PUR, "    ...(e.etat === 'a-regler' && fraisOffertsDuRdv(o.rdv, o.fraisScelles === true) ? { fraisMtnOfferts: true } : {}),\n", ''],
+  ['la page Regler dit les frais offerts sur une seance reglee', REGLER_PUR, "e.etat === 'a-regler' && fraisOffertsDuRdv(o.rdv, o.fraisScelles === true) ? { fraisMtnOfferts", 'fraisOffertsDuRdv(o.rdv, o.fraisScelles === true) ? { fraisMtnOfferts'],
+  ['la page Regler montre qui a offert et quand', REGLER_PUR, "    ...(e.etat === 'a-regler' && fraisOffertsDuRdv(o.rdv, o.fraisScelles === true) ? { fraisMtnOfferts: true } : {}),", "    ...(e.etat === 'a-regler' && fraisOffertsDuRdv(o.rdv, o.fraisScelles === true) ? { fraisMtnOfferts: true, fraisOffertsPar: fraisOffertsDuRdv(o.rdv, true) } : {}),"],
+  ['la page Regler croit la marque sans le verdict du sceau', REGLER_PUR, 'fraisOffertsDuRdv(o.rdv, o.fraisScelles === true) ? { fraisMtnOfferts: true } : {}),', 'fraisOffertsDuRdv(o.rdv, true) ? { fraisMtnOfferts: true } : {}),'],
+  /* Le sceau (src/shared/sceau-des-frais.ts), et ses copies dans les deux fonctions */
+  ['le sceau ne lie pas le rendez-vous', SCEAU, '`frais-offerts|${rdvId}|${le}|${par}`', '`frais-offerts|${le}|${par}`'],
+  ['le sceau ignore qui offre', SCEAU, '`frais-offerts|${rdvId}|${le}|${par}`', '`frais-offerts|${rdvId}|${le}`'],
+  ['la cle du sceau n est pas derivee de la cle de service', SCEAU, "  const k = await hmacDuSceau(new TextEncoder().encode(cleDeService), 'mnd-frais-offerts-v1');", '  const k = new TextEncoder().encode(cleDeService);'],
+  ['le sceau compare a temps variable', SCEAU, '    return attendu !== null && memeCle(attendu, m.sceau);', '    return attendu !== null && attendu === m.sceau;'],
+  ['un sceau sans cle ou sans rendez-vous', SCEAU, '  if (!cleDeService || !rdvId) return null;\n', ''],
   /* La fonction collecte-mtn */
-  ['la marque lue dans la requete, pas en base', FONCTION, '  const offerts = lesFraisOfferts({ rdv: rdv.data, demandee:', '  const offerts = lesFraisOfferts({ rdv: corps, demandee:'],
+  ['la marque lue dans la requete, pas en base', FONCTION, '  const offerts = lesFraisOfferts({ rdv: rdv.data, scellee, demandee:', "  const offerts = lesFraisOfferts({ rdv: corps, scellee: await marqueScellee(env('SUPABASE_SERVICE_ROLE_KEY'), rdv.id, corps), demandee:"],
+  ['la demande ne verifie pas le sceau', FONCTION, "  const scellee = await marqueScellee(env('SUPABASE_SERVICE_ROLE_KEY'), rdv.id, rdv.data);", '  const scellee = !!rdv.data?.fraisOfferts;'],
+  ['le comptoir ne verifie pas le sceau', FONCTION, "    const fraisScelles = await marqueScellee(env('SUPABASE_SERVICE_ROLE_KEY'), l.id, l.data);", '    const fraisScelles = !!l.data?.fraisOfferts;'],
+  ['sceller-les-frais ouverte a toute l equipe', FONCTION, "  const qui = await direction(req);\n  if (!qui) return json({ erreur: 'Seule la direction offre les frais MTN.' }, 403);", "  const qui = await personnel(req);\n  if (!qui) return json({ erreur: 'Seule la direction offre les frais MTN.' }, 403);"],
+  ['sceller-les-frais croit le nom du navigateur', FONCTION, "  const par = String(qui.par ?? '')", "  const par = String(corps.par ?? qui.par ?? '')"],
+  ['sceller-les-frais croit l heure du navigateur', FONCTION, '  const le = new Date().toISOString();\n  const sceau = await sceauDesFrais(', '  const le = String(corps.le ?? new Date().toISOString());\n  const sceau = await sceauDesFrais('],
+  ['sceller-les-frais scelle un rendez-vous absent', FONCTION, "  if (!premiere(lu)) return json({ erreur: 'Ce rendez-vous n’est pas encore au serveur : réessayez dans un instant.' }, 404);\n", ''],
+  ['sceller-les-frais scelle d une autre cle quand la sienne manque', FONCTION, "  const cle = env('SUPABASE_SERVICE_ROLE_KEY');\n  if (!cle)", "  const cle = env('SUPABASE_SERVICE_ROLE_KEY') || env('SERVICE_KEY');\n  if (!cle)"],
+  ['la cle de service passe a cote du sceau', FONCTION, "  if (action === 'sceller-les-frais') return scellerLesFrais(req, corps);", "  if (action === 'sceller-les-frais' && !estLePassage(req)) return scellerLesFrais(req, corps);"],
+  ['la page Regler ne verifie pas le sceau', FONCTION_REGLER, "  const fraisScelles = await marqueScellee(Deno.env.get('SUPABASE_SERVICE_ROLE_KEY') ?? '', rdv.id, rdv.data);", '  const fraisScelles = !!rdv.data?.fraisOfferts;'],
   ['la direction pas verifiee au comptoir', FONCTION, '  const offrePar = offreDemandee ? await direction(req) : null;', '  const offrePar = offreDemandee ? qui : null;'],
   ['le nom envoye par le navigateur cru', FONCTION, '  const offrePar = offreDemandee ? await direction(req) : null;', "  const offrePar = offreDemandee && (await direction(req)) ? { par: String(corps.offertsPar ?? '') } : null;"],
   ['l offre du comptoir jamais transmise', FONCTION, '{ demandee: offreDemandee, direction: offrePar });', '{ demandee: false, direction: null });'],
@@ -82,14 +108,22 @@ const PANNES = [
   ['KkiaPay s offre', PAIEMENT_PUR, " || moyen === 'tapgo' || moyen === 'mtn');", " || moyen === 'tapgo' || moyen === 'mtn' || moyen === 'kkiapay');"],
   /* Le Trône : la fiche du rendez-vous */
   ['la direction prise au premier venu', GESTES, "  const direction = moi?.role === 'souverain' || moi?.role === 'gerant';", '  const direction = !!moi;'],
-  ['la case ecrit sans etre la direction', GESTES, '    if (!direction) return;\n', ''],
+  ['la case ecrit sans etre la direction', GESTES, '    if (!direction || enScellement) return;\n', '    if (enScellement) return;\n'],
   ['la case montree a toute l equipe', GESTES, '          {direction ? (', '          {true ? ('],
-  ['la marque ne se retire pas', GESTES, '{ ...a, fraisOfferts: oui ? { par, le } : undefined }', '{ ...a, fraisOfferts: oui ? { par, le } : a.fraisOfferts }'],
+  ['la marque ne se retire pas', GESTES, '{ ...a, fraisOfferts: undefined }', '{ ...a }'],
+  ['la case ecrit un trio du navigateur', GESTES, '    const trio = { par: r.par, le: r.le, sceau: r.sceau };', "    const trio = { par: String(moi?.name ?? ''), le: new Date().toISOString(), sceau: r.sceau };"],
+  ['la case ecrit un refus du serveur', GESTES, '    if (r.erreur || !r.par || !r.le || !r.sceau) {', '    if (!r.sceau && false) {'],
+  ['hors ligne, la case appelle quand meme', GESTES, "    if (horsLigne()) { setAvisDuSceau('Il faut le réseau pour offrir les frais.'); return; }\n", ''],
+  ['le refus du sceau tu', GESTES, '          {avisDuSceau && <span role="alert"', '          {false && <span role="alert"'],
+  ['la fiche lit une marque sans sceau', GESTES, '  const marque = laMarqueDesFrais(appt);', '  const marque = appt.fraisOfferts ?? null;'],
+  ['la case reste ouverte pendant le sceau', GESTES, 'checked={!!marque} disabled={enScellement}', 'checked={!!marque}'],
   ['la case tait KkiaPay', GESTES, ' KkiaPay garde les siens.', ''],
   ['la case cachee des qu il ne reste rien, marque comprise', GESTES, '  const offreVisible = !!marque || (direction && apptDueXof(appt, byId) > 0);', '  const offreVisible = direction && apptDueXof(appt, byId) > 0;'],
   /* Le Trône : la vente */
   ['la vente offre sans la direction', CAISSE, " && !marqueMtnDuRdv && peutOffrirLesFrais(estDirection, 'mtn');", ' && !marqueMtnDuRdv;'],
-  ['la vente oublie la marque du rendez-vous', CAISSE, '? fraisOffertsDuRdv(rituelChoisi) : null;', '? null : null;'],
+  ['la vente oublie la marque du rendez-vous', CAISSE, '? laMarqueDesFrais(rituelChoisi) : null;', '? null : null;'],
+  ['la vente lit une marque sans sceau', CAISSE, '? laMarqueDesFrais(rituelChoisi) : null;', '? (rituelChoisi.fraisOfferts ?? null) : null;'],
+  ['la tuile MTN tait les frais offerts', CAISSE, "option === 'mtn' ? (fraisMtnOfferts ? 'frais offerts, se confirme seul' : ", "option === 'mtn' ? (false ? 'frais offerts, se confirme seul' : "],
   ['la marque MTN dite sur une vente KkiaPay', CAISSE, "  const marqueMtnDuRdv = optionDuPay === 'mtn' && rituelChoisi ?", '  const marqueMtnDuRdv = rituelChoisi ?'],
   ['l offre touche tous les moyens de la vente', CAISSE, "|| (moyenDesFrais === 'mtn' && !!fraisMtnOfferts)", '|| !!fraisMtnOfferts'],
   ['Payer par MTN ne recoit pas l offre', CAISSE, '                      fraisOfferts={fraisMtnOfferts}\n', ''],
@@ -98,7 +132,9 @@ const PANNES = [
   ['Payer par MTN au Trone ajoute les frais offerts', TRONE_MTN, '  const frais = fraisOfferts ? 0 : fraisAjoutesMtn(', '  const frais = fraisAjoutesMtn('],
   ['l offre du comptoir ne part pas', TRONE_MTN, "fraisOfferts === 'comptoir' ? { fraisOfferts: true, offertsPar: quiEncaisse() ?? 'la direction' } : undefined", 'undefined'],
   ['le refus du serveur tu', TRONE_MTN, '        if (fraisOfferts && !r.fraisOfferts) {', '        if (false) {'],
+  ['l offre du serveur tue', TRONE_MTN, '        if (!fraisOfferts && r.fraisOfferts) {', '        if (false) {'],
   ['la requete du Trone perd l offre', CLIENT, '...(offre ? { fraisOfferts: true, offertsPar: offre.offertsPar } : {})', '...{}'],
+  ['la demande du sceau envoie un nom', CLIENT, "{ action: 'sceller-les-frais', rdvId }", "{ action: 'sceller-les-frais', rdvId, par: 'la direction' }"],
   /* La page Régler */
   ['la page ajoute les frais offerts', MTN_PAGE, '  const frais = fraisOfferts ? 0 : fraisAjoutesMtn(totalXof, tauxMtn);', '  const frais = fraisAjoutesMtn(totalXof, tauxMtn);'],
   ['le comptoir ajoute les frais offerts', MTN_PAGE, '  const frais = choisi?.fraisOfferts ? 0 : fraisAjoutesMtn(avantFrais, tauxMtn);', '  const frais = fraisAjoutesMtn(avantFrais, tauxMtn);'],
