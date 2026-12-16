@@ -18,6 +18,7 @@ import {
 import { attenduDuTiroir, type Cloture } from '../src/shared/caisse-du-soir-pur';
 import { estARegulariser, lesJoursDuTiroir } from '../src/shared/remise-a-zero-pur';
 import { MOTIFS_SORTIE_HORS_ACTIVITE, type Cashbox, type Invoice } from '../src/shared/finance';
+import { clotureDuJour, pourboiresDesPiecesLues, type PieceLue } from '../src/shared/cloture-du-jour-pur';
 
 let ko = 0;
 const dit = (nom: string, attendu: unknown, obtenu: unknown) => {
@@ -150,6 +151,46 @@ const tips = (jour: string) => pourboiresDuJour(AUTRES_PIECES, B, jour).map((p) 
 dit('les pourboires du 4 : chez MTN pour la pièce MoMo, au tiroir pour la pièce mixte ; ni devise, ni avoir, ni devis, ni pièce commencée la veille',
   [['inv-11', MOMO, 1000], ['inv-14', RM, 500]], tips(J));
 dit('... la pièce réglée en deux jours : son pourboire est du 3, une seule fois', [['inv-12', RM, 2000]], tips(VEILLE));
+
+/* ── 4 bis. La clôture du soir lit le même pourboire (Portes du paiement, A2, 16 décembre 2026) ──
+   La clôture de Grenat (cloture-du-jour-pur, règle 6, recopiée dans la
+   fonction) comptait tout le pourboire de chaque pièce versée ce jour-là.
+   Elle suit désormais cette règle : MÊME PIÈCE, MÊME POURBOIRE DU JOUR, dans
+   les deux. Données de banc, attentes écrites à la main. */
+const EUR = { code: 'EUR', rate: 655.96, amount: 101.5 };
+const PARITE: Invoice[] = [
+  /* Réglée en deux jours : le pourboire du 3, une seule fois. */
+  piece('21', '11:00', 15000, { tipXof: 2000, date: VEILLE }, [
+    { id: 'p-21a', date: VEILLE, time: '18:00', amountXof: 10000, method: 'Espèces', cashbox: RM },
+    { id: 'p-21b', date: J, time: '11:00', amountXof: 5000, method: 'Espèces', cashbox: RM },
+  ]),
+  /* Soldée le 3 (1 000 F de pourboire), rouverte le 4 pour 2 000 F de plus, sans versement le 4. */
+  piece('22', '17:00', 20000, { tipXof: 3000, date: VEILLE, pourboiresPoses: [{ jour: J, caisse: MOMO, xof: 2000 }] }, [
+    { id: 'p-22', date: VEILLE, time: '17:00', amountXof: 20000, method: 'Espèces', cashbox: RM },
+  ]),
+  /* En devise : rien au tiroir. */
+  piece('23', '12:00', 65596, { tipXof: 1000, fx: EUR }, [{ id: 'p-23', date: J, time: '12:00', amountXof: 65596, method: 'Espèces', cashbox: 'Tiroir EUR du banc' }]),
+  /* MoMo à 9 h, espèces à 9 h 30 : aux espèces. */
+  piece('24', '09:00', 30000, { tipXof: 500 }, [
+    { id: 'p-24a', date: J, time: '09:00', amountXof: 20000, method: 'MTN MoMo', cashbox: MOMO },
+    { id: 'p-24b', date: J, time: '09:30', amountXof: 10000, method: 'Espèces', cashbox: RM },
+  ]),
+  /* Réglée le 4, tout son pourboire posé le 5 chez KkiaPay. */
+  piece('25', '16:00', 15000, { tipXof: 1500, pourboiresPoses: [{ jour: LENDEMAIN, caisse: KKIA, xof: 1500 }] }),
+  /* Un posé plus grand que le pourboire : jamais plus que lui. */
+  piece('26', '17:00', 10000, { tipXof: 1000, pourboiresPoses: [{ jour: J, caisse: RM, xof: 1500 }] }),
+  /* Un versement en devise sur une pièce en francs ; un avoir ; une autre maison. */
+  piece('27', '15:00', 30000, { tipXof: 400 }, [{ id: 'p-27', date: J, time: '15:00', amountXof: 30000, method: 'Espèces', cashbox: 'Tiroir EUR du banc', fx: EUR }]),
+  piece('28', '13:00', 20000, { tipXof: 700, cashbox: RM }, [{ id: 'p-28', date: J, amountXof: 20000, method: 'Avoir' }]),
+  piece('29', '12:30', 8000, { tipXof: 600, branchId: 'ailleurs' }),
+];
+const JOURS_P = [VEILLE, J, LENDEMAIN, '2026-11-06'];
+const pourboiresDeLaCloture = (jour: string) => clotureDuJour({ jour, maintenantMs: Date.parse(`${jour}T20:00:00+01:00`), branchId: B, rdvs: [], pieces: PARITE as unknown as PieceLue[], fiches: [] }).caisse.pourboiresXof;
+dit('les pourboires du 3, du 4, du 5 et du 6 à la caisse du jour : 3 000, 3 500, 1 500 et 0 F',
+  [3000, 3500, 1500, 0], JOURS_P.map((jour) => pourboiresDuJour(PARITE, B, jour).reduce((s, p) => s + p.xof, 0)));
+dit('PARITÉ : la clôture du soir dit, chaque jour, les pourboires de la caisse du jour', [3000, 3500, 1500, 0], JOURS_P.map(pourboiresDeLaCloture));
+dit('PARITÉ : pièce par pièce, la copie de la clôture (pourboiresDesPiecesLues) rend les pourboires de la caisse du jour',
+  pourboiresDesPieces(PARITE, B), pourboiresDesPiecesLues((PARITE as unknown as PieceLue[]).filter((p) => p.branchId === B)));
 
 /* ── 5. Une remise de pourboires, une dépense du jour : le disponible baisse ── */
 const REMISE: LigneDuLivre = { date: J, delta: -7000, label: 'Salaire · remise des pourboires', expenseId: 'exp-paie' };

@@ -22,7 +22,9 @@ import {
   ceQuiManqueALaDepense, cleDeLEcart, cleDuJourSansDepense, dateDite, depenseEnAttente, heuresDAttente, montantDeLaDepense,
   type ComptageLu, type DepenseLue, type FaitsDeLaJournee, type FicheLue, type PieceLue, type RdvLu,
   PANNE_RETENUE_DE_LA_CLOTURE_MS, pannesDuJour, type PanneLue,
+  pourboiresDesPiecesLues,
 } from '../src/shared/cloture-du-jour-pur';
+import { pourboiresDesPieces, pourboiresDuJour } from '../src/shared/caisse-du-jour-pur';
 import { PANNE_RETENUE_MS } from '../src/shared/choix-du-moyen-pur';
 import { dureeDuRendezVous, ouvertureDuJour } from '../src/shared/agenda-pur';
 import { familleDuMoyen } from '../src/shared/caisse-du-soir-pur';
@@ -85,6 +87,10 @@ dit('laMaisonEstFermee = ouvertureDuJour(...).closed, quatorze jours',
   quinzeJours.map((j) => ouvertureDuJour(j, DEFAULT_SETTINGS.hours, exceptions).closed),
   quinzeJours.map((j) => laMaisonEstFermee(j, DEFAULT_SETTINGS.hours, exceptions)));
 dit('... le dimanche est ferme parce que les horaires le disent', true, laMaisonEstFermee('2026-11-08', DEFAULT_SETTINGS.hours));
+/* La saison des fetes (29 novembre 2026) : un lundi pose « Ouvert » par la Maison se cloture ; rien n'est suppose ferme en dur. */
+const lundiOuvert = [{ date: '2026-12-07', closed: false }];
+dit('... un lundi pose « Ouvert » (la saison des fetes) n est pas ferme, comme ouvertureDuJour le dit', [false, false],
+  [laMaisonEstFermee('2026-12-07', DEFAULT_SETTINGS.hours, lundiOuvert), ouvertureDuJour('2026-12-07', DEFAULT_SETTINGS.hours, lundiOuvert).closed]);
 const recus = [
   { jourDuPaiement: JOUR, jourDuRituel: JOUR, aujourdhui: JOUR }, { jourDuPaiement: JOUR, jourDuRituel: '2026-10-27', aujourdhui: JOUR },
   { jourDuPaiement: '2026-11-03', jourDuRituel: JOUR, aujourdhui: JOUR }, { jourDuPaiement: JOUR, jourDuRituel: '2026-11-06', aujourdhui: JOUR },
@@ -309,6 +315,62 @@ dit('la caisse ne compte que l argent recu ce jour, ni avoir ni acompte ni devis
 dit('... par moyen, dans l ordre du comptoir', [{ famille: 'Espèces', totalXof: 10000 }, { famille: 'MTN MoMo', totalXof: 20000 }, { famille: 'Carte', totalXof: 20000 }], caisse.caisse.parMoyen);
 dit('... par tiroir', [{ tiroir: 'Real Money', totalXof: 10000 }, { tiroir: 'Téléphone MoMo', totalXof: 20000 }, { tiroir: 'TPE', totalXof: 20000 }], caisse.caisse.parTiroir);
 
+/* ── 6 bis. Le pourboire pose, lu par la cloture (Portes du paiement, A2, 16 decembre 2026) ──
+   La regle 6 ajoutait tout le pourboire de CHAQUE piece versee ce jour-la :
+   une piece reglee en deux jours le comptait deux fois, un pourboire pose un
+   jour sans versement n'etait pas compte. Elle suit desormais la caisse du
+   jour du Trone (`pourboiresDesPieces`) : MEME PIECE, MEME POURBOIRE DU JOUR.
+   Pieces de banc, montants de banc ; les attendus ecrits a la main. */
+const VEILLE_P = '2026-11-03';
+const LENDEMAIN_P = '2026-11-05';
+const EUR = { code: 'EUR', rate: 655.96, amount: 101.5 };
+const PARITE: PieceLue[] = [
+  /* Reglee en deux jours : son pourboire est du 3, une seule fois. */
+  piece('t1', 'F-T1', 'c-1', 15000, { date: VEILLE_P, tipXof: 2000, payments: [especes('t1a', 10000, '18:00', VEILLE_P), especes('t1b', 5000, '11:00')] }),
+  /* Soldee le 3 avec 1 000 F de pourboire, rouverte le 4 pour 2 000 F de plus, sans versement le 4. */
+  piece('t2', 'F-T2', 'c-2', 20000, { date: VEILLE_P, tipXof: 3000, payments: [especes('t2a', 20000, '17:00', VEILLE_P)], pourboiresPoses: [{ jour: JOUR, caisse: 'MoMoPay Maison MND', xof: 2000 }] }),
+  /* En devise : le billet est entier dans son tiroir, rien a ajouter. */
+  piece('t3', 'F-T3', 'c-3', 65596, { tipXof: 1000, fx: EUR, payments: [{ id: 't3a', date: JOUR, amountXof: 65596, method: 'Espèces', cashbox: 'Tiroir EUR du banc', time: '12:00' }] }),
+  /* MoMo a 9 h, especes a 9 h 30 : le pourboire va au tiroir des especes. */
+  piece('t4', 'F-T4', 'c-4', 30000, { tipXof: 500, payments: [{ id: 't4a', date: JOUR, amountXof: 20000, method: 'MTN MoMo', cashbox: 'MoMoPay Maison MND', time: '09:00' }, especes('t4b', 10000, '09:30')] }),
+  /* Couverte par un avoir : aucun billet du jour. */
+  piece('t5', 'F-T5', 'c-5', 20000, { tipXof: 700, cashbox: 'Real Money', payments: [{ id: 't5a', date: JOUR, amountXof: 20000, method: 'Avoir' }] }),
+  /* Une piece en francs reglee par un versement en devise. */
+  piece('t6', 'F-T6', 'c-6', 30000, { tipXof: 400, payments: [{ id: 't6a', date: JOUR, amountXof: 30000, method: 'Espèces', cashbox: 'Tiroir EUR du banc', time: '15:00', fx: EUR }] }),
+  /* Reglee le 4, tout son pourboire pose le 5 (le merci d une collecte). */
+  piece('t7', 'F-T7', 'c-7', 15000, { tipXof: 1500, payments: [especes('t7a', 15000, '16:00')], pourboiresPoses: [{ jour: LENDEMAIN_P, caisse: 'KkiaPay', xof: 1500 }] }),
+  /* Un pose plus grand que le pourboire : jamais plus que le pourboire. */
+  piece('t8', 'F-T8', 'c-8', 10000, { tipXof: 1000, payments: [especes('t8a', 10000, '17:00')], pourboiresPoses: [{ jour: JOUR, caisse: 'Real Money', xof: 1500 }] }),
+  /* Un devis n est pas une piece payee ; une autre maison ne se compte pas ici. */
+  piece('t9', 'D-T9', 'c-1', 9000, { kind: 'devis', tipXof: 900, payments: [especes('t9a', 9000, '12:00')] }),
+  piece('t10', 'F-T10', 'c-2', 8000, { branchId: 'ailleurs', tipXof: 600, payments: [especes('t10a', 8000, '12:30')] }),
+];
+const ICI = PARITE.filter((p) => p.branchId === 'maison');
+dit('les pourboires lus par la cloture, chacun a son jour et dans sa caisse', [
+  { invoiceId: 't1', cashbox: 'Real Money', xof: 2000, jour: VEILLE_P },
+  { invoiceId: 't2', cashbox: 'MoMoPay Maison MND', xof: 2000, jour: JOUR },
+  { invoiceId: 't2', cashbox: 'Real Money', xof: 1000, jour: VEILLE_P },
+  { invoiceId: 't4', cashbox: 'Real Money', xof: 500, jour: JOUR },
+  { invoiceId: 't7', cashbox: 'KkiaPay', xof: 1500, jour: LENDEMAIN_P },
+  { invoiceId: 't8', cashbox: 'Real Money', xof: 1000, jour: JOUR },
+], pourboiresDesPiecesLues(ICI));
+dit('PARITE : pourboiresDesPiecesLues = pourboiresDesPieces (la caisse du jour du Trone), piece par piece',
+  pourboiresDesPieces(PARITE as unknown as Invoice[], 'maison'), pourboiresDesPiecesLues(ICI));
+const pourboiresDeLaCloture = (j: string) => clotureDuJour({ jour: j, maintenantMs: a('20:00', j), branchId: 'maison', rdvs: [], pieces: PARITE, fiches }).caisse.pourboiresXof;
+const pourboiresDeLaCaisse = (j: string) => pourboiresDuJour(PARITE as unknown as Invoice[], 'maison', j).reduce((s, p) => s + p.xof, 0);
+dit('la cloture du 3, du 4 et du 5 : 3 000, 3 500 et 1 500 F de pourboires (la piece reglee en deux jours une seule fois, le pose a son jour, ni devise ni avoir)',
+  [3000, 3500, 1500], [VEILLE_P, JOUR, LENDEMAIN_P].map(pourboiresDeLaCloture));
+dit('PARITE : chaque jour, la cloture dit les pourboires de la caisse du jour du Trone',
+  [VEILLE_P, JOUR, LENDEMAIN_P, '2026-11-06'].map(pourboiresDeLaCaisse), [VEILLE_P, JOUR, LENDEMAIN_P, '2026-11-06'].map(pourboiresDeLaCloture));
+dit('... la piece reglee en deux jours : son pourboire le 3, rien le 4',
+  [2000, 0], [VEILLE_P, JOUR].map((j) => clotureDuJour({ jour: j, maintenantMs: a('20:00', j), branchId: 'maison', rdvs: [], pieces: [PARITE[0]], fiches }).caisse.pourboiresXof));
+dit('... le pourboire pose le 4 sans versement ce jour-la : compte le 4',
+  2000, clotureDuJour({ jour: JOUR, maintenantMs: a('20:00'), branchId: 'maison', rdvs: [], pieces: [PARITE[1]], fiches }).caisse.pourboiresXof);
+dit('... la piece en devise : aucun pourboire au tiroir',
+  0, clotureDuJour({ jour: JOUR, maintenantMs: a('20:00'), branchId: 'maison', rdvs: [], pieces: [PARITE[2]], fiches }).caisse.pourboiresXof);
+dit('... le pourboire pose ne fait pas entrer la piece dans la journee (ni papier, ni argent du jour)', { pieces: [], total: 0 },
+  (({ pieces, caisse: c }) => ({ pieces: pieces.map((p) => p.id), total: c.totalXof }))(clotureDuJour({ jour: JOUR, maintenantMs: a('20:00'), branchId: 'maison', rdvs: [], pieces: [PARITE[1]], fiches })));
+
 /* ── 7. La Maison fermee ── */
 dit('un jour ferme sans rien : rien a clore', { c: true, d: 'La Maison est fermée ce jour : rien à clore.' },
   (({ verdict }) => ({ c: verdict.close, d: verdict.dit }))(clotureDuJour({ jour: '2026-11-08', maintenantMs: a('19:00', '2026-11-08'), ferme: true, rdvs: [], pieces: [], fiches })));
@@ -343,6 +405,14 @@ vrai('la fonction ne notifie ni a l essai ni au mot du matin, et une fois par pa
 /* Le caissier (13 novembre 2026) passe a toute heure de son cron : la cloture garde les siennes. */
 vrai('la fonction ne travaille qu aux heures reglees (le caissier a part)', /if \(!matin && !caisse && !essai && !heures\.includes\(ici\.heure\)\)/.test(horsDuBloc));
 vrai('la fonction lit par pages de mille', /PAGE = 1000/.test(fonction) && /\.range\(/.test(fonction));
+/* A2 (16 decembre 2026) : une piece soldee un autre jour, rouverte ce jour pour un pourboire, est lue ; ses champs
+   (`pourboiresPoses`, `fx`) viennent du jsonb `data`, deplie tel quel dans la piece lue. */
+vrai('la fonction lit les pieces d un pourboire pose ce jour (data->pourboiresPoses contient le jour), par pages, avant les fiches et les essais',
+  /sb\.from\('invoices'\)\.select\('id, branch_id, data, updated_at'\)\.filter\('data->pourboiresPoses', 'cs', JSON\.stringify\(\[\{ jour \}\]\)\)\.order\('id'\)\.range\(de, a\)\)\) pieces\.set\(l\.id, l\);/.test(horsDuBloc)
+  && horsDuBloc.indexOf("filter('data->pourboiresPoses'") < horsDuBloc.indexOf('const idsFiches = ')
+  && /\.\.\.\(\(l\.data \?\? \{\}\) as PieceLue\), id: l\.id/.test(horsDuBloc));
+vrai('la version de la fonction est au moins celle de la regle (2026-12-16-a, la cloture lit le pourboire pose)',
+  ((v) => v >= '2026-12-16-a' && v.length === 12)(fonction.match(/\nconst VERSION = '([^']+)';/)?.[1] ?? ''));
 /* 15 decembre 2026 (L'equilibre du dirigeant, lot 2) : la dime du 1er parle AU
    SOUVERAIN SEUL, par sa propre porte (`envoieDeLaDime`, ses numeros relus au
    banc verifie-l-equilibre-du-dirigeant) ; hors d'elle, rien en direct. */

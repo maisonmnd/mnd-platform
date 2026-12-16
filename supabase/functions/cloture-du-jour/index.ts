@@ -94,7 +94,7 @@ import { createClient } from 'npm:@supabase/supabase-js@2';
    dépôt). Le banc `verifie-la-cloture-du-jour` et celui des douze lunes (R8)
    comparent la copie à l'original, caractère pour caractère. ══ */
 /* ⟨cloture-du-jour⟩ */
-export const VERSION_DE_LA_CLOTURE = '2026-11-21-a';
+export const VERSION_DE_LA_CLOTURE = '2026-12-16-a';
 
 /** Cotonou vit à UTC + 1, toute l'année. */
 export const DECALAGE_DE_COTONOU_MIN = 60;
@@ -168,6 +168,8 @@ export function dureeLue(
 export type VersementLu = {
   id?: string; date?: string; amountXof?: number; method?: string; cashbox?: string; time?: string;
   invoiceId?: string; note?: string; encaissePar?: string;
+  /** Un versement en devise (le billet étranger est entier dans son tiroir). */
+  fx?: { code?: string; rate?: number; amount?: number } | null;
 };
 
 /** Le rendez-vous tel que la clôture le lit. `prixXof` : son prix net, quand
@@ -227,6 +229,10 @@ export type PieceLue = {
   date?: string; lines?: LigneLue[]; globalDiscountPct?: number; globalDiscountXof?: number; discountLabel?: string;
   status?: string; payment?: string; payments?: VersementLu[]; cashbox?: string; time?: string;
   apptId?: string; pourboireDe?: string; tipXof?: number; creeeLe?: string;
+  /** Les pourboires posés après coup, chacun à son jour et dans sa caisse (`Invoice.pourboiresPoses`, V7, A2). */
+  pourboiresPoses?: { jour?: string; caisse?: string; xof?: number }[];
+  /** Une pièce en devise : son pourboire n'ajoute rien au tiroir. */
+  fx?: { code?: string; rate?: number; amount?: number } | null;
   whatsapp?: { partieLe?: string; modele?: string } | null;
   /** Posé par la direction juste avant l'effacement (0156) : le motif écrit. */
   effacement?: { motif?: string; par?: string; le?: string } | null;
@@ -301,6 +307,55 @@ const rangDuMoyen = (f: string): number => { const i = ORDRE_DES_MOYENS.indexOf(
 
 /** Le tiroir d'un versement, la même règle que le journal de caisse. */
 export const tiroirDuVersement = (p: PieceLue, v: VersementLu): string => v.cashbox ?? p.cashbox ?? 'Caisse principale';
+
+/* ── LES POURBOIRES, CHACUN À SON JOUR (Portes du paiement, A2, 16 décembre 2026) ──
+   LA MÊME RÈGLE QUE `pourboiresDesPieces` (caisse-du-jour-pur.ts, la caisse
+   du jour du Trône), recopiée parce que ce module n'importe rien (la fonction
+   ne lit rien du dépôt) ; le banc confronte les deux, pièce par pièce. Avant,
+   la clôture ajoutait tout le pourboire de CHAQUE pièce qui avait un
+   versement ce jour-là : une pièce réglée en deux jours le comptait deux
+   fois, un pourboire posé un jour sans versement n'était pas compté.
+   Le pourboire est un fait de la PIÈCE. Ceux posés après coup
+   (`pourboiresPoses` : la pièce soldée rouverte pour un pourboire, le merci
+   d'une collecte) d'abord, à leur jour et dans leur caisse. Le reste arrive
+   avec le premier versement, une seule fois, dans la caisse du versement en
+   espèces de ce jour-là, à défaut celle du premier. Une pièce en devise n'en
+   ajoute pas (le billet étranger est déjà entier dans son tiroir), un
+   versement en devise non plus ; l'avoir et l'acompte ne sont pas des
+   billets du jour. Sans caisse connue, rien. */
+export type PourboireLu = { invoiceId: string; cashbox: string; xof: number; jour: string };
+const jourLu = (d: string | undefined): string => String(d ?? '').slice(0, 10);
+const enEspecesLu = (m: string | undefined): boolean => /esp[eè]ces|cash|liquide/i.test(m ?? '');
+
+/** Tous les pourboires des pièces lues, chacun à son jour et dans sa caisse. */
+export function pourboiresDesPiecesLues(pieces: readonly PieceLue[]): PourboireLu[] {
+  const out: PourboireLu[] = [];
+  for (const i of pieces) {
+    if ((i.kind ?? 'facture') !== 'facture') continue;
+    const tout = Math.round(Number(i.tipXof) || 0);
+    if (!(tout > 0) || i.fx) continue;
+    let poses = 0;
+    for (const p of i.pourboiresPoses ?? []) {
+      const x = Math.min(tout - poses, Math.round(Number(p.xof) || 0));
+      if (x <= 0 || !p.caisse || !p.jour) continue;
+      out.push({ invoiceId: i.id, cashbox: p.caisse, xof: x, jour: jourLu(p.jour) });
+      poses += x;
+    }
+    const xof = tout - poses;
+    if (xof <= 0) continue;
+    const vs = versementsDeLaPiece(i).filter((v) => v.method !== 'Avoir' && v.method !== 'Acompte' && (Number(v.amountXof) || 0) > 0);
+    if (vs.length === 0) continue;
+    const leJour = (v: VersementLu) => jourLu(v.date || i.date);
+    const jour = vs.map(leJour).sort()[0];
+    const ceJour = vs.filter((v) => leJour(v) === jour).sort((a, b) => (a.time ?? '99').localeCompare(b.time ?? '99'));
+    const porteur = ceJour.find((v) => enEspecesLu(v.method)) ?? ceJour[0];
+    if (porteur.fx) continue;
+    const cashbox = porteur.cashbox ?? i.cashbox;
+    if (!cashbox) continue;
+    out.push({ invoiceId: i.id, cashbox, xof, jour });
+  }
+  return out;
+}
 
 /* ── L'OUVERTURE DU JOUR ──────────────────────────────────────────────── */
 
@@ -972,12 +1027,11 @@ export function clotureDuJour(f: FaitsDeLaJournee): ClotureDuJour {
   /* RÈGLE 6 : la caisse du jour, l'argent reçu ce jour, par moyen et par tiroir. */
   const parMoyen = new Map<string, number>();
   const parTiroir = new Map<string, number>();
-  let total = 0; let nb = 0; let pourboires = 0;
+  let total = 0; let nb = 0;
   for (const p of pieces) {
     if ((p.kind ?? 'facture') !== 'facture') continue;
     const vs = versementsDuJour(p);
     if (!vs.length) continue;
-    pourboires += Math.max(0, Number(p.tipXof) || 0);
     for (const v of vs) {
       const m = Number(v.amountXof) || 0;
       total += m; nb += 1;
@@ -987,6 +1041,10 @@ export function clotureDuJour(f: FaitsDeLaJournee): ClotureDuJour {
       parTiroir.set(t, (parTiroir.get(t) ?? 0) + m);
     }
   }
+  /* SES POURBOIRES, chacun à son jour (A2, 16 décembre 2026) : la règle de la
+     caisse du jour du Trône, jamais tout le pourboire d'une pièce à chacun de
+     ses versements. */
+  const pourboires = pourboiresDesPiecesLues(pieces).filter((x) => x.jour === jour).reduce((s, x) => s + x.xof, 0);
   const sortiDesComptes = alarmes.filter((x) => x.ouverte && x.sort === 'perdue').reduce((s, x) => s + x.argentDuJourXof, 0);
   const aEncaisser = constats.filter((c) => c.etat === 'a-encaisser');
   const resteAEncaisser = aEncaisser.reduce((s, c) => s + (resteDuRdv(rdvs.find((a) => a.id === c.id) as RdvLu) ?? 0), 0);
@@ -2134,7 +2192,8 @@ export const verseePourLeMois = (prelevements: readonly { id?: unknown; motif?: 
 /* 2026-12-15-b : la dîme du 1er (⟨dime⟩, L'équilibre du dirigeant, lot 2) : l'arrêt du mois clos, le rappel au souverain, le toucher « Versée » relayé par le webhook. */
 /* 2026-12-15-c : une dîme arrêtée à l'écran se rappelle le matin suivant, jamais le jour même ; l'arrêt de Grenat, dès 7 h. */
 /* 2026-12-15-d : le jour de l'arrêt lu à Cotonou (UTC+1) : une dîme arrêtée à l'écran entre minuit et 1 h se rappelle aussi le matin suivant. */
-const VERSION = '2026-12-15-d';
+/* 2026-12-16-a : la règle 6 lit le pourboire posé (Portes du paiement, A2) : chacun à son jour, la règle de la caisse du jour du Trône (`pourboiresDesPiecesLues`), plus tout le pourboire à chaque versement ; les pièces d'un pourboire posé ce jour sont lues. */
+const VERSION = '2026-12-16-a';
 /** Le caissier dit ses rendez-vous à La journée, comme la clôture. */
 const ETIQUETTE_DU_CAISSIER = 'mnd-caissier';
 const ADRESSE = '/trone/#/la-journee';
@@ -2544,6 +2603,12 @@ Deno.serve(async (req) => {
     for (const l of await parPages((de, a) => sb.from('invoices').select('id, branch_id, data, updated_at').eq('data->>date', jour).order('id').range(de, a))) pieces.set(l.id, l);
     for (const l of await parPages((de, a) => sb.from('invoices').select('id, branch_id, data, updated_at').filter('data->payments', 'cs', JSON.stringify([{ date: jour }])).order('id').range(de, a))) pieces.set(l.id, l);
     for (const l of await parTranches(idsRdv, async (t) => (await sb.from('invoices').select('id, branch_id, data, updated_at').in('data->>apptId', t)).data ?? [])) pieces.set(l.id, l);
+    /* LES PIÈCES D'UN POURBOIRE POSÉ CE JOUR (A2, 16 décembre 2026) : une pièce
+       soldée un autre jour, rouverte aujourd'hui pour un pourboire, n'a ni sa
+       date ni un versement du jour ; son pourboire est pourtant de ce jour
+       (`pourboiresPoses`, que la règle 6 lit). Ses autres faits ne la font
+       pas entrer dans la journée (règle 4 : ni du jour, ni versée ce jour). */
+    for (const l of await parPages((de, a) => sb.from('invoices').select('id, branch_id, data, updated_at').filter('data->pourboiresPoses', 'cs', JSON.stringify([{ jour }])).order('id').range(de, a))) pieces.set(l.id, l);
     const idsFiches = [...lignesRdv.map((l) => String(l.data?.clientId ?? '')), ...[...pieces.values()].flatMap((l) => [String(l.data?.clientId ?? ''), String(l.data?.forClientId ?? '')])];
     const lignesFiches = await parTranches(idsFiches, async (t) => (await sb.from('clients').select('id, data').in('id', t)).data ?? []);
     /* LES FICHES D'ESSAI (7 novembre 2026, src/shared/essai-pur.ts) : la clôture

@@ -415,7 +415,10 @@ vrai('la regle est pure : aucun import', !/^import /m.test(pur));
 const bloc = entre(pur, 'equilibre');
 vrai('le bloc ⟨equilibre⟩ de la regle existe et porte tout le module', !!bloc && bloc.length > 2000 && bloc.includes('export const ditLeFoyer'));
 vrai('Grenat (cloture-du-jour) porte la copie exacte du bloc', !!bloc && entre(cloture, 'equilibre') === bloc);
-vrai('la version de Grenat est celle de la regle', cloture.includes(`const VERSION = '${VERSION_DE_L_EQUILIBRE}';`));
+/* 16 decembre 2026 (Portes du paiement, A2) : Grenat passe en 2026-12-16-a pour sa regle 6 (le pourboire pose),
+   l'equilibre reste en 2026-12-15-d ; la version de la fonction porte au moins celle de la regle. */
+vrai('la version de Grenat porte celle de la regle (egale ou plus recente)',
+  ((v) => v.length === 12 && v >= VERSION_DE_L_EQUILIBRE)(cloture.match(/\nconst VERSION = '([^']+)';/)?.[1] ?? ''));
 vrai('Grenat classe a la cloture des depenses : la proposition de la regle, signee Grenat, ecrite sous condition updated_at inchange, et seulement elle',
   /classementPropose\(\{[\s\S]*?parQui: 'Grenat' \}\);/.test(cloture)
   && /from\('expenses'\)\.update\(\{ data: \{ \.\.\.d, classement: proposition \} \}\)\.eq\('id', l\.id\)\.eq\('updated_at', l\.updated_at\)/.test(cloture)

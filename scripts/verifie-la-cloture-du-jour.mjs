@@ -57,7 +57,8 @@ const PANNES = [
   { nom: 'deux factures passent', fichier: P, avant: '} else if (leurs.length > 1) {', apres: '} else if (false) {' },
   { nom: 'le prix de la piece n est pas compare', fichier: P, avant: "if (typeof a.prixXof === 'number' && rituelDeLaPiece(piece) !== a.prixXof) {", apres: 'if (false) {' },
   { nom: 'l argent des deux cotes n est pas compare', fichier: P, avant: 'if (surLaPiece !== auCarnet) {', apres: 'if (false) {' },
-  { nom: 'la Gamme compte dans l argent du rituel', fichier: P, avant: "versementsDeLaPiece(p).filter((v) => v.method !== 'Acompte' && !/^Gamme\\b/.test(v.note ?? ''))", apres: "versementsDeLaPiece(p).filter((v) => v.method !== 'Acompte')" },
+  /* Recalee le 16 decembre 2026 (A2) : introuvable depuis les frais de carte (21 novembre), qui ont allonge le filtre. */
+  { nom: 'la Gamme compte dans l argent du rituel', fichier: P, avant: "v.method !== 'Acompte' && !/^Gamme\\b/.test(v.note ?? '') && ", apres: "v.method !== 'Acompte' && " },
   { nom: 'la direction ne peut rien trancher', fichier: P, avant: 'const revoir = (cle: string, dit: string) => { if (!tranche.has(cle)) aRevoir.push({ cle, dit }); };', apres: 'const revoir = (cle: string, dit: string) => { aRevoir.push({ cle, dit }); };' },
   /* Regle 3. */
   { nom: 'deux remises passent', fichier: P, avant: 'if (natures.length > 1) revoir(', apres: 'if (natures.length > 2) revoir(' },
@@ -76,12 +77,25 @@ const PANNES = [
   { nom: 'l avoir entre dans la caisse', fichier: P, avant: "(v.date ?? p.date) === jour && v.method !== 'Avoir' && v.method !== 'Acompte');", apres: "(v.date ?? p.date) === jour && v.method !== 'Acompte');" },
   { nom: 'un versement d hier entre dans la caisse', fichier: P, avant: "(v.date ?? p.date) === jour && v.method !== 'Avoir' && v.method !== 'Acompte');", apres: "v.method !== 'Avoir' && v.method !== 'Acompte');" },
   { nom: 'le devis entre dans la caisse', fichier: P, avant: "if ((p.kind ?? 'facture') !== 'facture') continue;\n    const vs = versementsDuJour(p);", apres: 'const vs = versementsDuJour(p);' },
+  /* Regle 6, ses pourboires (Portes du paiement, A2, 16 decembre 2026) : la regle de la caisse du jour du Trone. */
+  { nom: 'la cloture remet l ancien pourboire (tout le pourboire de chaque piece versee ce jour)', fichier: P, avant: '  const pourboires = pourboiresDesPiecesLues(pieces).filter((x) => x.jour === jour).reduce((s, x) => s + x.xof, 0);', apres: "  const pourboires = pieces.filter((p) => (p.kind ?? 'facture') === 'facture' && versementsDuJour(p).length > 0).reduce((s, p) => s + Math.max(0, Number(p.tipXof) || 0), 0);" },
+  { nom: 'la cloture compte les pourboires de tous les jours', fichier: P, avant: '.filter((x) => x.jour === jour).reduce((s, x) => s + x.xof, 0);', apres: '.reduce((s, x) => s + x.xof, 0);' },
+  { nom: 'la cloture ignore le pourboire pose', fichier: P, avant: '    for (const p of i.pourboiresPoses ?? []) {', apres: '    for (const p of [] as { jour?: string; caisse?: string; xof?: number }[]) {' },
+  { nom: 'le pose plus grand que le pourboire passe entier', fichier: P, avant: '      const x = Math.min(tout - poses, Math.round(Number(p.xof) || 0));', apres: '      const x = Math.round(Number(p.xof) || 0);' },
+  { nom: 'le pourboire de la cloture arrive avec le dernier versement', fichier: P, avant: '    const jour = vs.map(leJour).sort()[0];', apres: '    const jour = vs.map(leJour).sort().at(-1)!;' },
+  { nom: 'le pourboire de la cloture va au premier versement, pas aux especes', fichier: P, avant: '    const porteur = ceJour.find((v) => enEspecesLu(v.method)) ?? ceJour[0];', apres: '    const porteur = ceJour[0];' },
+  { nom: 'le pourboire en devise entre dans la cloture', fichier: P, avant: '    if (!(tout > 0) || i.fx) continue;', apres: '    if (!(tout > 0)) continue;' },
+  { nom: 'le versement en devise porte un pourboire a la cloture', fichier: P, avant: '    if (porteur.fx) continue;\n', apres: '' },
+  { nom: 'l avoir apporte un pourboire a la cloture', fichier: P, avant: "versementsDeLaPiece(i).filter((v) => v.method !== 'Avoir' && v.method !== 'Acompte' && (Number(v.amountXof) || 0) > 0);", apres: 'versementsDeLaPiece(i).filter((v) => (Number(v.amountXof) || 0) > 0);' },
+  { nom: 'la fonction ne lit pas les pieces d un pourboire pose ce jour', fichier: FN, avant: "    for (const l of await parPages((de, a) => sb.from('invoices').select('id, branch_id, data, updated_at').filter('data->pourboiresPoses', 'cs', JSON.stringify([{ jour }])).order('id').range(de, a))) pieces.set(l.id, l);\n", apres: '', disque: true },
+  { nom: 'la version de la fonction reste celle d avant la regle', fichier: FN, avant: "const VERSION = '2026-12-16-a';", apres: "const VERSION = '2026-12-15-d';", disque: true },
   { nom: 'le tiroir du versement est oublie', fichier: P, avant: "export const tiroirDuVersement = (p: PieceLue, v: VersementLu): string => v.cashbox ?? p.cashbox ?? 'Caisse principale';", apres: "export const tiroirDuVersement = (p: PieceLue, v: VersementLu): string => p.cashbox ?? 'Caisse principale';" },
   /* Le verdict et la notification. */
   { nom: 'la journee se dit close avec des rendez-vous ouverts', fichier: P, avant: 'const close = reste.length === 0;', apres: 'const close = alarmesOuvertes === 0;' },
   { nom: 'la notification dit un nom', fichier: P, avant: "return { titre, corps: `${`${[...c.verdict.reste, ...aDire].join(', ')}.`.replace(/^./, (x) => x.toUpperCase())}${enDernier}` };", apres: "return { titre, corps: `${`${[...c.verdict.reste, ...aDire].join(', ')} (A. K. M.).`.replace(/^./, (x) => x.toUpperCase())}${enDernier}` };" },
   { nom: 'les initiales deviennent le nom', fichier: P, avant: ".map((p) => `${p.charAt(0).toUpperCase()}.`).join('-')", apres: '.join(\'-\')' },
-  { nom: 'la Maison fermee se suppose (dimanche et lundi en dur)', fichier: P, avant: 'if (!j || j.closed) return true;', apres: 'if (!j || dow === 0 || dow === 1) return true;' },
+  /* Recalee le 16 decembre 2026 (A2) : introuvable depuis la saison des fetes (29 novembre), qui a reecrit la fermeture. */
+  { nom: 'la Maison fermee se suppose (dimanche et lundi en dur)', fichier: P, avant: '  if (!j) return true;\n  const ex = ', apres: '  if (!j || dow === 0 || dow === 1) return true;\n  const ex = ' },
   { nom: 'une heure de cloture hors bornes passe', fichier: P, avant: 'h >= 8 && h <= 23', apres: 'h >= 0 && h <= 24' },
   /* Les depenses du jour (5 novembre 2026) : Grenat relit, il ne saisit jamais. */
   { nom: 'la depense a valider du jour ne retient pas le comptage', fichier: P, avant: 'if (depenses.comptes.aValiderDuJour) reste.push(', apres: 'if (false) reste.push(' },
@@ -143,7 +157,7 @@ const PANNES = [
   { nom: 'La journee ne montre plus les pannes', fichier: LJ, avant: 'data-lj="pannes"', apres: 'data-lj="ailleurs"', disque: true },
   { nom: 'le Trone juge sans les pannes', fichier: PRISE, avant: '      pannes,\n    });', apres: '    });', disque: true },
   /* La copie, la fonction, la migration. */
-  { nom: 'un caractere change dans la copie de la fonction', fichier: FN, avant: "export const VERSION_DE_LA_CLOTURE = '2026-11-21-a';", apres: "export const VERSION_DE_LA_CLOTURE = '2026-11-21-b';", disque: true },
+  { nom: 'un caractere change dans la copie de la fonction', fichier: FN, avant: "export const VERSION_DE_LA_CLOTURE = '2026-12-16-a';", apres: "export const VERSION_DE_LA_CLOTURE = '2026-12-16-b';", disque: true },
   { nom: 'le maitre qui a pose un rendez-vous est prevenu', fichier: FN, avant: ".eq('table_name', 'invoices').eq('porte', 'trone')", apres: ".in('table_name', ['invoices', 'appointments']).eq('porte', 'trone')", disque: true },
   { nom: 'la porte de secours ouverte a toute l equipe', fichier: 'src/apps/trone/routes/finances/Caisses.tsx', avant: '{estDirection && (', apres: '{(true) && (', disque: true },
   { nom: 'la fonction ecrit sans relire', fichier: FN, avant: 'if (!gesteToujoursValable(', apres: 'if (false && !gesteToujoursValable(', disque: true },

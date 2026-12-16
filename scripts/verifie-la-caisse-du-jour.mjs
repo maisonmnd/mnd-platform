@@ -42,6 +42,8 @@ const PUR = 'src/shared/caisse-du-jour-pur.ts';
 const ECRAN = 'src/apps/trone/routes/finances/JournalDeCaisse.tsx';
 const FINANCE = 'src/shared/finance.ts';
 const SECOURS = 'src/apps/trone/routes/finances/ClotureDuTiroir.tsx';
+/* La clôture du soir lit le même pourboire (Portes du paiement, A2, 16 décembre 2026). */
+const CLOTURE = 'src/shared/cloture-du-jour-pur.ts';
 const PANNES = [
   ['le disponible oublie les pourboires', PUR, 'disponibleXof: matinXof + versementsXof + pourboiresXof + autresEntreesXof - sortiesXof,', 'disponibleXof: matinXof + versementsXof + autresEntreesXof - sortiesXof,'],
   ['le disponible oublie les sorties', PUR, 'disponibleXof: matinXof + versementsXof + pourboiresXof + autresEntreesXof - sortiesXof,', 'disponibleXof: matinXof + versementsXof + pourboiresXof + autresEntreesXof,'],
@@ -66,6 +68,11 @@ const PANNES = [
   ['le pourboire arrive avec le dernier versement', PUR, 'const jour = vs.map(leJour).sort()[0];', 'const jour = vs.map(leJour).sort().at(-1)!;'],
   ['le pourboire va au premier versement', PUR, 'const porteur = ceJour.find((p) => estEnEspeces(p.method)) ?? ceJour[0];', 'const porteur = ceJour[0];'],
   ['le pourboire en devise compte deux fois', PUR, '    if (!(tout > 0) || i.fx) continue;', '    if (!(tout > 0)) continue;'],
+  ['la caisse du jour ignore le pourboire pose (la cloture le lit encore)', PUR, '    for (const p of i.pourboiresPoses ?? []) {', '    for (const p of [] as { xof: number; caisse: string; jour: string }[]) {'],
+  ['la cloture du soir remet l ancien pourboire (tout, a chaque piece versee ce jour)', CLOTURE, '  const pourboires = pourboiresDesPiecesLues(pieces).filter((x) => x.jour === jour).reduce((s, x) => s + x.xof, 0);', "  const pourboires = pieces.filter((p) => (p.kind ?? 'facture') === 'facture' && versementsDuJour(p).length > 0).reduce((s, p) => s + Math.max(0, Number(p.tipXof) || 0), 0);"],
+  ['la cloture du soir ignore le pourboire pose', CLOTURE, '    for (const p of i.pourboiresPoses ?? []) {', '    for (const p of [] as { jour?: string; caisse?: string; xof?: number }[]) {'],
+  ['la cloture du soir compte le pourboire en devise', CLOTURE, '    if (!(tout > 0) || i.fx) continue;', '    if (!(tout > 0)) continue;'],
+  ['la cloture du soir donne le pourboire au dernier versement', CLOTURE, '    const jour = vs.map(leJour).sort()[0];', '    const jour = vs.map(leJour).sort().at(-1)!;'],
   ['l avoir apporte un pourboire', PUR, "invoiceReglements(i).filter((p) => p.method !== 'Avoir' && p.method !== 'Acompte' && p.amountXof > 0);", "invoiceReglements(i).filter((p) => p.amountXof > 0);"],
   ['le comptoir oublie MoMoPay', PUR, "  ajoute(laCaisseDuPaiement(ici, branchId, 'momo'));\n", ''],
   ['le comptoir prend une caisse rangee', PUR, 'const ici = boxes.filter((b) => b.branchId === branchId && !b.archiveeLe);', 'const ici = boxes.filter((b) => b.branchId === branchId);'],
