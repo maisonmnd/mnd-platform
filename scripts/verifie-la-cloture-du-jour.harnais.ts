@@ -344,8 +344,12 @@ const PARITE: PieceLue[] = [
   /* Un devis n est pas une piece payee ; une autre maison ne se compte pas ici. */
   piece('t9', 'D-T9', 'c-1', 9000, { kind: 'devis', tipXof: 900, payments: [especes('t9a', 9000, '12:00')] }),
   piece('t10', 'F-T10', 'c-2', 8000, { branchId: 'ailleurs', tipXof: 600, payments: [especes('t10a', 8000, '12:30')] }),
+  /* La contre-relecture d A2 (m3) : sans genre, ce n est pas une facture ; sans maison, elle n est d aucune.
+     Le Trone les ecarte toutes les deux ; la copie aussi, a la lettre. */
+  piece('t11', 'F-T11', 'c-3', 5000, { kind: undefined, tipXof: 1000, payments: [especes('t11a', 5000, '13:00')] }),
+  piece('t12', 'F-T12', 'c-4', 6000, { branchId: undefined, tipXof: 800, payments: [especes('t12a', 6000, '14:00')] }),
 ];
-const ICI = PARITE.filter((p) => p.branchId === 'maison');
+const [SANS_GENRE, SANS_MAISON] = [PARITE[10], PARITE[11]];
 dit('les pourboires lus par la cloture, chacun a son jour et dans sa caisse', [
   { invoiceId: 't1', cashbox: 'Real Money', xof: 2000, jour: VEILLE_P },
   { invoiceId: 't2', cashbox: 'MoMoPay Maison MND', xof: 2000, jour: JOUR },
@@ -353,9 +357,15 @@ dit('les pourboires lus par la cloture, chacun a son jour et dans sa caisse', [
   { invoiceId: 't4', cashbox: 'Real Money', xof: 500, jour: JOUR },
   { invoiceId: 't7', cashbox: 'KkiaPay', xof: 1500, jour: LENDEMAIN_P },
   { invoiceId: 't8', cashbox: 'Real Money', xof: 1000, jour: JOUR },
-], pourboiresDesPiecesLues(ICI));
+], pourboiresDesPiecesLues(PARITE, 'maison'));
 dit('PARITE : pourboiresDesPiecesLues = pourboiresDesPieces (la caisse du jour du Trone), piece par piece',
-  pourboiresDesPieces(PARITE as unknown as Invoice[], 'maison'), pourboiresDesPiecesLues(ICI));
+  pourboiresDesPieces(PARITE as unknown as Invoice[], 'maison'), pourboiresDesPiecesLues(PARITE, 'maison'));
+dit('... la piece sans genre : aucun pourboire, ni au Trone, ni dans la copie, ni a la cloture du 4', [[], [], 0], [
+  pourboiresDesPieces([SANS_GENRE] as unknown as Invoice[], 'maison'), pourboiresDesPiecesLues([SANS_GENRE], 'maison'),
+  clotureDuJour({ jour: JOUR, maintenantMs: a('20:00'), branchId: 'maison', rdvs: [], pieces: [SANS_GENRE], fiches }).caisse.pourboiresXof]);
+dit('... la piece sans maison : aucun pourboire, ni au Trone, ni dans la copie, ni a la cloture du 4', [[], [], 0], [
+  pourboiresDesPieces([SANS_MAISON] as unknown as Invoice[], 'maison'), pourboiresDesPiecesLues([SANS_MAISON], 'maison'),
+  clotureDuJour({ jour: JOUR, maintenantMs: a('20:00'), branchId: 'maison', rdvs: [], pieces: [SANS_MAISON], fiches }).caisse.pourboiresXof]);
 const pourboiresDeLaCloture = (j: string) => clotureDuJour({ jour: j, maintenantMs: a('20:00', j), branchId: 'maison', rdvs: [], pieces: PARITE, fiches }).caisse.pourboiresXof;
 const pourboiresDeLaCaisse = (j: string) => pourboiresDuJour(PARITE as unknown as Invoice[], 'maison', j).reduce((s, p) => s + p.xof, 0);
 dit('la cloture du 3, du 4 et du 5 : 3 000, 3 500 et 1 500 F de pourboires (la piece reglee en deux jours une seule fois, le pose a son jour, ni devise ni avoir)',
@@ -408,9 +418,16 @@ vrai('la fonction lit par pages de mille', /PAGE = 1000/.test(fonction) && /\.ra
 /* A2 (16 decembre 2026) : une piece soldee un autre jour, rouverte ce jour pour un pourboire, est lue ; ses champs
    (`pourboiresPoses`, `fx`) viennent du jsonb `data`, deplie tel quel dans la piece lue. */
 vrai('la fonction lit les pieces d un pourboire pose ce jour (data->pourboiresPoses contient le jour), par pages, avant les fiches et les essais',
-  /sb\.from\('invoices'\)\.select\('id, branch_id, data, updated_at'\)\.filter\('data->pourboiresPoses', 'cs', JSON\.stringify\(\[\{ jour \}\]\)\)\.order\('id'\)\.range\(de, a\)\)\) pieces\.set\(l\.id, l\);/.test(horsDuBloc)
+  /sb\.from\('invoices'\)\.select\('id, branch_id, data, updated_at'\)\.filter\('data->pourboiresPoses', 'cs', JSON\.stringify\(\[\{ jour \}\]\)\)\.order\('id'\)\.range\(de, a\)\)\) \{\n\s+if \(!pieces\.has\(l\.id\)\) luesPourLeurPourboire\.add\(l\.id\);\n\s+pieces\.set\(l\.id, l\);/.test(horsDuBloc)
   && horsDuBloc.indexOf("filter('data->pourboiresPoses'") < horsDuBloc.indexOf('const idsFiches = ')
   && /\.\.\.\(\(l\.data \?\? \{\}\) as PieceLue\), id: l\.id/.test(horsDuBloc));
+/* La contre-relecture d A2 : le caissier ne lit pas les pourboires (m4) ; une piece lue seulement pour son
+   pourboire ne fait pas vivre sa maison, un jour ferme reste ferme (m1). */
+vrai('... jamais au caissier (la lecture sous if (!caisse))',
+  /if \(!caisse\) \{\n\s+for \(const l of await parPages\(\(de, a\) => sb\.from\('invoices'\)\.select\('id, branch_id, data, updated_at'\)\.filter\('data->pourboiresPoses'/.test(horsDuBloc));
+vrai('... une piece lue seulement pour son pourboire ne compte pas parmi les maisons qui ont vecu ce jour',
+  /const branches = \[\.\.\.new Set\(\[\.\.\.rdvs\.map\(\(r\) => r\.branchId \?\? ''\), \.\.\.lesPieces\.filter\(\(p\) => !luesPourLeurPourboire\.has\(p\.id\)\)\.map\(\(p\) => p\.branchId \?\? ''\),/.test(horsDuBloc)
+  && (horsDuBloc.match(/luesPourLeurPourboire\.add\(/g) ?? []).length === 1);
 vrai('la version de la fonction est au moins celle de la regle (2026-12-16-a, la cloture lit le pourboire pose)',
   ((v) => v >= '2026-12-16-a' && v.length === 12)(fonction.match(/\nconst VERSION = '([^']+)';/)?.[1] ?? ''));
 /* 15 decembre 2026 (L'equilibre du dirigeant, lot 2) : la dime du 1er parle AU

@@ -183,14 +183,22 @@ const PARITE: Invoice[] = [
   piece('27', '15:00', 30000, { tipXof: 400 }, [{ id: 'p-27', date: J, time: '15:00', amountXof: 30000, method: 'Espèces', cashbox: 'Tiroir EUR du banc', fx: EUR }]),
   piece('28', '13:00', 20000, { tipXof: 700, cashbox: RM }, [{ id: 'p-28', date: J, amountXof: 20000, method: 'Avoir' }]),
   piece('29', '12:30', 8000, { tipXof: 600, branchId: 'ailleurs' }),
+  /* La contre-relecture d'A2 (m3) : sans genre, ce n'est pas une facture ; sans maison, elle n'est d'aucune.
+     Ni la caisse du jour ni la clôture n'en comptent le pourboire. */
+  piece('30', '13:30', 5000, { tipXof: 1000, kind: undefined }),
+  piece('31', '14:00', 6000, { tipXof: 800, branchId: undefined }),
 ];
 const JOURS_P = [VEILLE, J, LENDEMAIN, '2026-11-06'];
-const pourboiresDeLaCloture = (jour: string) => clotureDuJour({ jour, maintenantMs: Date.parse(`${jour}T20:00:00+01:00`), branchId: B, rdvs: [], pieces: PARITE as unknown as PieceLue[], fiches: [] }).caisse.pourboiresXof;
+const pourboiresDeLaCloture = (jour: string, pieces: readonly Invoice[] = PARITE) => clotureDuJour({ jour, maintenantMs: Date.parse(`${jour}T20:00:00+01:00`), branchId: B, rdvs: [], pieces: pieces as unknown as PieceLue[], fiches: [] }).caisse.pourboiresXof;
 dit('les pourboires du 3, du 4, du 5 et du 6 à la caisse du jour : 3 000, 3 500, 1 500 et 0 F',
   [3000, 3500, 1500, 0], JOURS_P.map((jour) => pourboiresDuJour(PARITE, B, jour).reduce((s, p) => s + p.xof, 0)));
-dit('PARITÉ : la clôture du soir dit, chaque jour, les pourboires de la caisse du jour', [3000, 3500, 1500, 0], JOURS_P.map(pourboiresDeLaCloture));
+dit('PARITÉ : la clôture du soir dit, chaque jour, les pourboires de la caisse du jour', [3000, 3500, 1500, 0], JOURS_P.map((jour) => pourboiresDeLaCloture(jour)));
 dit('PARITÉ : pièce par pièce, la copie de la clôture (pourboiresDesPiecesLues) rend les pourboires de la caisse du jour',
-  pourboiresDesPieces(PARITE, B), pourboiresDesPiecesLues((PARITE as unknown as PieceLue[]).filter((p) => p.branchId === B)));
+  pourboiresDesPieces(PARITE, B), pourboiresDesPiecesLues(PARITE as unknown as PieceLue[], B));
+for (const [quoi, p] of [['sans genre', PARITE[9]], ['sans maison', PARITE[10]]] as const) {
+  dit(`... la pièce ${quoi} : aucun pourboire, ni à la caisse du jour, ni dans la copie, ni à la clôture du 4`, [[], [], 0],
+    [pourboiresDesPieces([p], B), pourboiresDesPiecesLues([p] as unknown as PieceLue[], B), pourboiresDeLaCloture(J, [p])]);
+}
 
 /* ── 5. Une remise de pourboires, une dépense du jour : le disponible baisse ── */
 const REMISE: LigneDuLivre = { date: J, delta: -7000, label: 'Salaire · remise des pourboires', expenseId: 'exp-paie' };

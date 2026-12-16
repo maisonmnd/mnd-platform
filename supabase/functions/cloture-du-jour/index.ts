@@ -322,16 +322,21 @@ export const tiroirDuVersement = (p: PieceLue, v: VersementLu): string => v.cash
    espèces de ce jour-là, à défaut celle du premier. Une pièce en devise n'en
    ajoute pas (le billet étranger est déjà entier dans son tiroir), un
    versement en devise non plus ; l'avoir et l'acompte ne sont pas des
-   billets du jour. Sans caisse connue, rien. */
+   billets du jour. Sans caisse connue, rien.
+   La maison et le genre se lisent comme au Trône (contre-relecture d'A2) :
+   la maison à l'égalité (une pièce sans maison n'est d'aucune), le genre
+   posé (une pièce sans genre n'est pas une facture). Sans maison demandée,
+   toutes les maisons ; ni le Trône ni le serveur n'en demandent jamais
+   aucune. */
 export type PourboireLu = { invoiceId: string; cashbox: string; xof: number; jour: string };
 const jourLu = (d: string | undefined): string => String(d ?? '').slice(0, 10);
 const enEspecesLu = (m: string | undefined): boolean => /esp[eè]ces|cash|liquide/i.test(m ?? '');
 
-/** Tous les pourboires des pièces lues, chacun à son jour et dans sa caisse. */
-export function pourboiresDesPiecesLues(pieces: readonly PieceLue[]): PourboireLu[] {
+/** Tous les pourboires des pièces lues de la maison, chacun à son jour et dans sa caisse. */
+export function pourboiresDesPiecesLues(pieces: readonly PieceLue[], branchId?: string): PourboireLu[] {
   const out: PourboireLu[] = [];
   for (const i of pieces) {
-    if ((i.kind ?? 'facture') !== 'facture') continue;
+    if ((branchId !== undefined && i.branchId !== branchId) || i.kind !== 'facture') continue;
     const tout = Math.round(Number(i.tipXof) || 0);
     if (!(tout > 0) || i.fx) continue;
     let poses = 0;
@@ -1043,8 +1048,9 @@ export function clotureDuJour(f: FaitsDeLaJournee): ClotureDuJour {
   }
   /* SES POURBOIRES, chacun à son jour (A2, 16 décembre 2026) : la règle de la
      caisse du jour du Trône, jamais tout le pourboire d'une pièce à chacun de
-     ses versements. */
-  const pourboires = pourboiresDesPiecesLues(pieces).filter((x) => x.jour === jour).reduce((s, x) => s + x.xof, 0);
+     ses versements. Toutes les pièces lues, la maison à l'égalité comme au
+     Trône : une pièce sans maison n'y porte pas de pourboire. */
+  const pourboires = pourboiresDesPiecesLues(f.pieces, f.branchId).filter((x) => x.jour === jour).reduce((s, x) => s + x.xof, 0);
   const sortiDesComptes = alarmes.filter((x) => x.ouverte && x.sort === 'perdue').reduce((s, x) => s + x.argentDuJourXof, 0);
   const aEncaisser = constats.filter((c) => c.etat === 'a-encaisser');
   const resteAEncaisser = aEncaisser.reduce((s, c) => s + (resteDuRdv(rdvs.find((a) => a.id === c.id) as RdvLu) ?? 0), 0);
@@ -2603,12 +2609,29 @@ Deno.serve(async (req) => {
     for (const l of await parPages((de, a) => sb.from('invoices').select('id, branch_id, data, updated_at').eq('data->>date', jour).order('id').range(de, a))) pieces.set(l.id, l);
     for (const l of await parPages((de, a) => sb.from('invoices').select('id, branch_id, data, updated_at').filter('data->payments', 'cs', JSON.stringify([{ date: jour }])).order('id').range(de, a))) pieces.set(l.id, l);
     for (const l of await parTranches(idsRdv, async (t) => (await sb.from('invoices').select('id, branch_id, data, updated_at').in('data->>apptId', t)).data ?? [])) pieces.set(l.id, l);
-    /* LES PIÈCES D'UN POURBOIRE POSÉ CE JOUR (A2, 16 décembre 2026) : une pièce
-       soldée un autre jour, rouverte aujourd'hui pour un pourboire, n'a ni sa
-       date ni un versement du jour ; son pourboire est pourtant de ce jour
-       (`pourboiresPoses`, que la règle 6 lit). Ses autres faits ne la font
-       pas entrer dans la journée (règle 4 : ni du jour, ni versée ce jour). */
-    for (const l of await parPages((de, a) => sb.from('invoices').select('id, branch_id, data, updated_at').filter('data->pourboiresPoses', 'cs', JSON.stringify([{ jour }])).order('id').range(de, a))) pieces.set(l.id, l);
+    /* LES PIÈCES D'UN POURBOIRE POSÉ CE JOUR (A2, 16 décembre 2026, revu après
+       la contre-relecture) : une pièce soldée un autre jour, rouverte
+       aujourd'hui pour un pourboire, n'a ni sa date ni un versement du jour ;
+       son pourboire est pourtant de ce jour (`pourboiresPoses`, que la règle 6
+       lit). Jamais au caissier : il ne lit pas les pourboires.
+       Lue pour son pourboire, elle n'entre pas dans la journée : ni argent du
+       jour (règle 6), ni papier (règle 4 : ni du jour, ni versée ce jour), ni
+       lien (règle 2 : la date du jour), ni la maison qui a vécu (`branches`
+       ci-dessous : un jour fermé reste fermé). SAUF LA RÈGLE 5 : elle peut être
+       la pièce qui suit une pièce effacée ce jour (le même rendez-vous), et
+       l'effacement se dit alors « fondue » ou « refaite » au lieu de
+       « perdue ». C'est acceptable : la pièce existe, et si elle porte
+       l'argent de la pièce effacée, le dire est vrai ; l'écran La journée,
+       qui passe toutes les pièces à la règle, le dit déjà ; le serveur le
+       rejoint, il ne dit rien que l'écran ne dise. Le pourboire n'est que la
+       raison de la lire, pas celle du verdict. */
+    const luesPourLeurPourboire = new Set<string>();
+    if (!caisse) {
+      for (const l of await parPages((de, a) => sb.from('invoices').select('id, branch_id, data, updated_at').filter('data->pourboiresPoses', 'cs', JSON.stringify([{ jour }])).order('id').range(de, a))) {
+        if (!pieces.has(l.id)) luesPourLeurPourboire.add(l.id);
+        pieces.set(l.id, l);
+      }
+    }
     const idsFiches = [...lignesRdv.map((l) => String(l.data?.clientId ?? '')), ...[...pieces.values()].flatMap((l) => [String(l.data?.clientId ?? ''), String(l.data?.forClientId ?? '')])];
     const lignesFiches = await parTranches(idsFiches, async (t) => (await sb.from('clients').select('id, data').in('id', t)).data ?? []);
     /* LES FICHES D'ESSAI (7 novembre 2026, src/shared/essai-pur.ts) : la clôture
@@ -2688,8 +2711,10 @@ Deno.serve(async (req) => {
     const heureDesDepenses = Math.max(...heures);
 
     /* Les maisons qui ont vécu ce jour-là : un rendez-vous, une pièce, une
-       pièce effacée, une dépense du jour ou un comptage de tiroir. */
-    const branches = [...new Set([...rdvs.map((r) => r.branchId ?? ''), ...lesPieces.map((p) => p.branchId ?? ''), ...effacements.map((e) => e.avant?.branchId ?? ''),
+       pièce effacée, une dépense du jour ou un comptage de tiroir. Pas une
+       pièce lue seulement pour son pourboire posé (A2) : un pourboire posé un
+       jour fermé ne rouvre pas la journée. */
+    const branches = [...new Set([...rdvs.map((r) => r.branchId ?? ''), ...lesPieces.filter((p) => !luesPourLeurPourboire.has(p.id)).map((p) => p.branchId ?? ''), ...effacements.map((e) => e.avant?.branchId ?? ''),
       ...depenses.filter((e) => e.date === jour).map((e) => e.branchId ?? ''), ...comptages.map((c) => c.branchId ?? '')].filter(Boolean))];
     if (ferme && branches.length === 0) {
       dis('maison fermée', { jour });

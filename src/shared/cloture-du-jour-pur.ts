@@ -269,16 +269,21 @@ export const tiroirDuVersement = (p: PieceLue, v: VersementLu): string => v.cash
    espèces de ce jour-là, à défaut celle du premier. Une pièce en devise n'en
    ajoute pas (le billet étranger est déjà entier dans son tiroir), un
    versement en devise non plus ; l'avoir et l'acompte ne sont pas des
-   billets du jour. Sans caisse connue, rien. */
+   billets du jour. Sans caisse connue, rien.
+   La maison et le genre se lisent comme au Trône (contre-relecture d'A2) :
+   la maison à l'égalité (une pièce sans maison n'est d'aucune), le genre
+   posé (une pièce sans genre n'est pas une facture). Sans maison demandée,
+   toutes les maisons ; ni le Trône ni le serveur n'en demandent jamais
+   aucune. */
 export type PourboireLu = { invoiceId: string; cashbox: string; xof: number; jour: string };
 const jourLu = (d: string | undefined): string => String(d ?? '').slice(0, 10);
 const enEspecesLu = (m: string | undefined): boolean => /esp[eè]ces|cash|liquide/i.test(m ?? '');
 
-/** Tous les pourboires des pièces lues, chacun à son jour et dans sa caisse. */
-export function pourboiresDesPiecesLues(pieces: readonly PieceLue[]): PourboireLu[] {
+/** Tous les pourboires des pièces lues de la maison, chacun à son jour et dans sa caisse. */
+export function pourboiresDesPiecesLues(pieces: readonly PieceLue[], branchId?: string): PourboireLu[] {
   const out: PourboireLu[] = [];
   for (const i of pieces) {
-    if ((i.kind ?? 'facture') !== 'facture') continue;
+    if ((branchId !== undefined && i.branchId !== branchId) || i.kind !== 'facture') continue;
     const tout = Math.round(Number(i.tipXof) || 0);
     if (!(tout > 0) || i.fx) continue;
     let poses = 0;
@@ -990,8 +995,9 @@ export function clotureDuJour(f: FaitsDeLaJournee): ClotureDuJour {
   }
   /* SES POURBOIRES, chacun à son jour (A2, 16 décembre 2026) : la règle de la
      caisse du jour du Trône, jamais tout le pourboire d'une pièce à chacun de
-     ses versements. */
-  const pourboires = pourboiresDesPiecesLues(pieces).filter((x) => x.jour === jour).reduce((s, x) => s + x.xof, 0);
+     ses versements. Toutes les pièces lues, la maison à l'égalité comme au
+     Trône : une pièce sans maison n'y porte pas de pourboire. */
+  const pourboires = pourboiresDesPiecesLues(f.pieces, f.branchId).filter((x) => x.jour === jour).reduce((s, x) => s + x.xof, 0);
   const sortiDesComptes = alarmes.filter((x) => x.ouverte && x.sort === 'perdue').reduce((s, x) => s + x.argentDuJourXof, 0);
   const aEncaisser = constats.filter((c) => c.etat === 'a-encaisser');
   const resteAEncaisser = aEncaisser.reduce((s, c) => s + (resteDuRdv(rdvs.find((a) => a.id === c.id) as RdvLu) ?? 0), 0);
