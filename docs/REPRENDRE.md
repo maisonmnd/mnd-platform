@@ -63,6 +63,60 @@ Une revue de code a rendu quinze constats. Elle avait été lancée du dossier p
 - **Un piège de banc** : `replace(/\/\*[\s\S]*?\*\//g, '')` prend `accept="image/*,…"` pour un début de commentaire et avale le code jusqu'au suivant. Le harnais du personnel exige désormais un blanc, une accolade ou un début de ligne avant `/*`.
 - **Ce qui reste** : rien de ceci n'a été regardé à l'écran avec la directrice (règles éprouvées au banc, branchements vérifiés par le texte). Le constat sur l'approvisionnement vise des fichiers du dossier principal jamais commités (`vente/approvisionnement/`, `HomeRituals.tsx`, `stock.ts`) : hors du tronc, non traité ; à relire si ce chantier reprend. Une revue de code se lance d'un worktree à jour du tronc, pas du dossier principal.
 
+## LA FENÊTRE DU RENDEZ-VOUS EN UNE LIGNE — 16 décembre 2026, EN LIGNE (@ 715072b1d, Trône build 20261216210950, gh-pages trone 88ed5dbde sur 387091965, 649/649 identiques au servi, servi à 21:29:38Z ; Trône seul ; aucun SQL, aucune fonction, aucun secret, aucun réglage, aucun modèle Meta)
+
+**Mise en ligne.**
+- Faite par l'agent de mise en ligne, depuis une copie propre détachée à 715072b1d, publiée par `MND_SANS_CODE=1 node scripts/publie.mjs trone`.
+- Elle part par-dessus le Trône des Portes VS (387091965 « Publication @ 1c468f0d2 », servi à 21:23Z), et seulement après lui. 715072b1d descend de 1c468f0d2 : VS est gardé, « sceller-les-frais » est lu au servi.
+- Le premier plan était autre : 6113df2a1 et un cherry-pick. Il a été abandonné, car il aurait retiré VS du Trône, ou VS aurait effacé ce lot. L'ordre a été convenu avec la session qui publiait VS.
+- Au servi, l'entrée `trone-BBJ44XcM.js` porte « tr-rdv-etat » et « Elle a dit oui ».
+- Bancs Chrome non rejoués dans la copie (le port était partagé avec la session VS) ; ils étaient verts dans le worktree.
+
+Demande de Yéman, sur la fenêtre « Modifier le rendez-vous » d'un rendez-vous suggéré : « supprimer les longs textes et écrits sur Suggéré par la Maison, et mettre de l'ordre sur la première page. Améliore l'UI, l'UX. »
+
+- **L'en-tête tient en une ligne** (`.tr-rdv-tete`, `clients/_shared.tsx`). À gauche, le code du rendez-vous et « Copier ». À droite, pour une suggestion (`.tr-rdv-etat`, `data-etat="suggere"`) :
+  - la pastille « Suggéré » ;
+  - l'état en quelques mots, par `laSuggestionEnBref` (`shared/rendez-vous-suggere-pur.ts`) : « Sans réponse · relance le dim. 10 janv. 2027 », puis « Sans réponse » une fois le jour de la relance passé, « Elle demande un autre moment », ou « Confirmé par elle le … » ;
+  - le bouton « Elle a dit oui » (`noteSonOui`, le même geste que le menu du Carnet).
+  
+  La phrase longue (`ceQueDitLaSuggestion`) n'est plus qu'au survol (`title`). L'ancien bloc `trc-rdv-suggere` est retiré. Les notes « à reprogrammer » et « en attente » ne changent pas.
+- **La naissance du rendez-vous** (`TamponDeNaissance`, `routes/_vie.tsx`) tient en une ligne, sans cadre ni fond : « Créé le … par <nom> · <porte> · <appareil> », puis « signé par la base ». Les explications longues passent au survol : base qui ne répond pas, rendez-vous né avant la trace, adresse de l'auteur. Le tampon ne porte plus de lien « voir » : l'onglet « Sa vie » le fait.
+- **« Avant de la recevoir »** (`FicheDuJour.tsx`) range son pied dans son en-tête : le titre, la pastille (« Tiré de son historique… à vérifier » au survol), « Écrite à … » et « Refaire ».
+- **Bancs** :
+  - typecheck 0.
+  - `verifie-le-rendez-vous-suggere` : « Tout passe », avec quatre cas de plus pour l'état en bref.
+  - `banc-c-est-regle` : 90 OK. Le contrôle ajouté ouvre la fenêtre d'un rendez-vous suggéré depuis le Carnet. Il vérifie la pastille, l'état en bref, « Elle a dit oui », l'absence de la phrase longue et sa présence au survol. Capture : `carnet-fenetre-suggeree`.
+  - `banc-du-prochain-rituel` : 54 OK et les 4 échecs anciens (voir plus bas).
+- **Non vérifié** : la ligne de naissance n'a pas été vue au banc, qui n'a pas de base. Rien n'a été regardé à l'écran avec la directrice.
+
+## LES GESTES À LA MAIN SUR LA CARTE — 16 décembre 2026, EN LIGNE (@ 5fec1895e, Trône build 20261216201516 @ 6113df2a1, gh-pages trone 5adc29f38, 649/649 identiques au servi, servi vers 20:44Z ; Trône seul ; aucun SQL, aucune fonction, aucun secret, aucun réglage, aucun modèle Meta)
+
+Demande de Yéman, sur la carte « Son prochain rituel » : « pouvoir modifier et rajouter les services sans ouvrir le RDV. Avoir une croix pour supprimer ou pour rajouter des services. »
+
+Ce build, parti du tronc à 6113df2a1, a aussi emporté deux lots déjà prêts :
+- le module pur de Portes A2 (`cloture-du-jour-pur`, rien de visible ; la fonction v53 était déjà en ligne) ;
+- la ligne d'« Avant le fauteuil » de « Elle a prévenu qu'elle ne viendra pas » (publiée juste avant en 20261216200529 @ b3c998ead).
+
+- **La liste des gestes** de la carte (`SonProchainRituel.tsx`) :
+  - chaque ligne porte son prix et une croix « × », s'il en reste plus d'une ;
+  - « + Ajouter une prestation » ouvre une recherche et le catalogue par catégorie (« fon · nom », puis « Autres ») ; Entrée ajoute la première trouvée ;
+  - le prix et la durée se recalculent aussitôt (`gestesALaMain`, `tarifDe`) ;
+  - toucher une autre puce de rituel remet ses gestes à elle.
+- **Sur une carte déjà validée**, le même rendez-vous est rebâti :
+  - même identifiant, `creeLe` et `sansConfirmation` gardés (`remplaceLeRendezVousDeLaCarte`), le maître gardé ;
+  - la place est relue avec la nouvelle durée (`laPlaceTient`). Si elle ne tient plus, la carte le dit et repasse en modification.
+- **Ce que la carte ne fait pas** :
+  - les cas que seule la fenêtre du rendez-vous sait tenir (`casAPart` : formule, prix libre, séances incluses, salon privé, paliers stricts) sont refusés, avec une phrase qui renvoie à « Changer les gestes » ;
+  - la croix et l'ajout n'apparaissent pas pour un rituel imposé, une cliente déjà là, un rendez-vous retiré, ou sans tarif.
+- **Bancs** :
+  - typecheck 0.
+  - `banc-du-prochain-rituel`, étape 4 ter :
+    - pas de croix sur un geste seul ;
+    - le soin ajouté donne 30 000 F, 90 min, sans confirmation, et le message nomme les deux gestes ;
+    - la croix retire le lavage : 20 000 F, 60 min.
+  - Les 4 échecs anciens restent (voir plus bas).
+- Rien vu à l'écran avec la directrice.
+
 ## « 1 SEMAINE PLUS TÔT » ET LES TROIS PLACES D'APLOMB — 16 décembre 2026, EN LIGNE (Trône build 20261216160913 @ 1e1019807, gh-pages trone 6b6131950 sur 84468b319, 649/649 identiques au servi, servi à 16:13:33Z ; Trône seul ; aucun SQL, aucune fonction, aucun secret, aucun réglage, aucun modèle Meta)
 
 Demande de Yéman sur la carte « Son prochain rituel » : « dans une autre place j'aimerais cliquer sur "1 semaine plus tôt". Arrange aussi l'UI : les 3 cases ont les écritures ratatinées, les horaires et le prix sont collés. »
