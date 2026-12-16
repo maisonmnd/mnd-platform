@@ -207,6 +207,12 @@ async function lanceLeBanc({ geste, scenario = 'complet' }) {
   dit('« Clôturer les caisses cochées » est eteint tant que la journee n est pas close', (await cloturer()) === 'eteint', await cloturer());
   dit('... et la carte dit ce qui reste', /Grenat : la caisse ne se compte pas encore/.test(await evalue(`document.querySelector('.jdc-pas-encore')?.textContent ?? ''`) ?? ''));
   dit('la caisse du jour compte les 45 000 F du jour', /45[\s\u202f\u00a0]000/.test(await evalue(`document.querySelector('[data-journal="caisse-du-jour"]')?.innerText ?? ''`) ?? ''));
+  /* \u00c0 RANGER CE SOIR (Portes du paiement, vague D) : la carte se tient entre la cl\u00f4ture et la caisse du
+     jour ; hors ligne, elle dit qu'elle n'a pas pu se lire, et que la cl\u00f4ture n'en d\u00e9pend pas. */
+  dit('\u00ab \u00c0 ranger ce soir \u00bb se tient entre la cl\u00f4ture et la caisse du jour, et ne retient pas la cl\u00f4ture', await evalue(`(() => {
+    const c = document.querySelector('[data-lj="a-ranger"]'); const clo = document.querySelector('[data-lj="cloture"]'); const j = document.querySelector('.lj-journal');
+    return !!c && !!clo && !!j && !!(clo.compareDocumentPosition(c) & 4) && !!(c.compareDocumentPosition(j) & 4) && /La cl\u00f4ture n\u2019en d\u00e9pend pas/.test(c.innerText);
+  })()`));
 
   /* 1 bis. Les dépenses du jour, sous les rendez-vous, avant la caisse. */
   dit('les dépenses du jour se tiennent sous les rendez-vous et avant la caisse du jour', await evalue(`(() => {

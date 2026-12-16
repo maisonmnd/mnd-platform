@@ -268,6 +268,8 @@ if (!PGlite) {
   const apresT1 = entreesDuRegistre(await relisLaLigne('banc-t1'), O);
   dit('P7 la part rangée ne revient pas ; le surplus revient, sous la clé dérivée, pour la direction', [[['kkia-banc-t1-banc-f1', 1000, 'trop_percu']], 'trop_percu'],
     [apresT1.map((e) => [e.cle, e.xof, e.raison]), (droitDeLEquipe(apresT1[0]) as Any).pourquoi]);
+  dit('P7b la critique #6 : le surplus ne revient pas sur la pièce qui porte déjà la transaction (clé dérivée)', 'porte_deja_la_transaction',
+    (await range('banc-t1', 'kkia-banc-t1-banc-f1', 'banc-f1', true)).raison);
   const lesDonnees = async () => (await db.query('select data from public.invoices where id like $1 order by id', ['banc-%'])).rows.map((r: Any) => r.data);
   dit('P8 la pièce porte la transaction : le registre ne la compte plus qu une fois', 7000, montantsPortes({ pieces: await lesDonnees(), rdvs: [] }).get('banc-t1'));
 

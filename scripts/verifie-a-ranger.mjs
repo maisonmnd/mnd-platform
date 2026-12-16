@@ -134,8 +134,8 @@ const TEXTE = [
 /* ── LES PANNES ───────────────────────────────────────────────────────── */
 const P = (nom, cherche, remplace, fichier = MIG) => ({ nom, cherche, remplace, fichier });
 const PANNES = [
-  P('la part n est plus consommée', '    v_r2 := public.range_au_registre(v_reg, v_cle_in, 0::numeric, null, null);', '    v_r2 := jsonb_build_object(\'ok\', true);'),
-  P('la critique #6 ne regarde plus la pièce', "       or starts_with(btrim(coalesce(x ->> 'id', '')), 'kkia-' || v_reg || '-')", "       or false"),
+  P('la part n est plus consommée', '    v_range := public.range_au_registre(v_reg, v_cle_in, 0::numeric, null, null);', "    v_range := jsonb_build_object('ok', true);"),
+  P('la critique #6 ne voit plus la clé dérivée sur la pièce', "            or starts_with(coalesce(x ->> 'id', ''), 'kkia-' || v_reg || '-')\n            or regexp_replace", '            or regexp_replace'),
   P('l équipe range un trop-perçu', "    if v_raison = 'trop_percu' then\n      return jsonb_build_object('ok', false, 'raison', 'pour_la_direction', 'pourquoi', 'trop_percu');", "    if false then\n      return jsonb_build_object('ok', false, 'raison', 'pour_la_direction', 'pourquoi', 'trop_percu');"),
   P('l équipe dépasse le reste', '    if v_xof > round(v_reste::numeric) then', '    if false then'),
   P('l équipe range sur une autre cliente', "       and v_client is distinct from nullif(btrim(coalesce(v_pd ->> 'forClientId', '')), '') then\n      return jsonb_build_object('ok', false, 'raison', 'autre_cliente');", "       and false then\n      return jsonb_build_object('ok', false, 'raison', 'autre_cliente');"),

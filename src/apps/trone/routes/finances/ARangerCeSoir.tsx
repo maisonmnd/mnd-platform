@@ -222,7 +222,7 @@ export function ARangerCeSoir({ aujourdhui }: { aujourdhui: string }) {
           <span className="lj-heure">MoMo</span>
           <span className="lj-qui-dit">
             <span className="lj-qui">{aPointer.length > 1 ? `${aPointer.length} MTN notés` : 'Un MTN noté'} sans référence</span>
-            <span className="lj-dit">{f(aPointer.reduce((s, r) => s + r.amountXof, 0))} · se pointent contre le relevé collé</span>
+            <span className="lj-dit">{f(aPointer.reduce((s, r) => s + r.amountXof, 0))} · {aPointer.length > 1 ? 'se pointent' : 'se pointe'} contre le relevé collé</span>
           </span>
           <span className="lj-etat ko">À pointer</span>
           <span className="lj-gestes"><button type="button" className="lj-g" onClick={() => navigate('/encaissements?releve=1')}>Au relevé</button></span>
