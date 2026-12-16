@@ -10,7 +10,12 @@
 -- la cliente (sa session Ma Couronne écrit le jsonb de SON rendez-vous,
 -- `own_upd` / `own_ins`) ou par un compte de l'équipe qui n'est pas de la
 -- direction. Et un poste de l'équipe resté en retard peut réécrire une
--- marque retirée, ou effacer une marque posée.
+-- marque retirée, ou effacer une marque posée : cela aussi est gardé. PAS
+-- la copie en retard de la DIRECTION elle-même (son autre appareil, ouvert
+-- avant le geste) : la direction passe toujours, cette copie peut donc
+-- effacer la marque (le sens sûr : les frais redeviennent comptés) ou
+-- reposer un trio qu'elle avait retiré (la marque revient avec son sceau
+-- d'origine). Limite connue, dite dans docs/REPRENDRE.md.
 --
 -- LA RÈGLE, EN BASE : `appointments.data.fraisOfferts` ne se pose, ne se
 -- change et ne se retire que par la DIRECTION (`est_direction()`, 0089 :
