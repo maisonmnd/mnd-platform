@@ -32,8 +32,11 @@
 -- la base et la règle dans PGlite.
 --
 -- KkiaPay (la page Régler, Le Sceau, le TPE de poche, la fenêtre du Trône,
--- la relève : `regler-la-seance`) et MTN demandé (`collecte-mtn`) passent
--- par cette porte : ce fichier suffit pour eux, aucune fonction à republier.
+-- la relève : `regler-la-seance`), MTN demandé (`collecte-mtn`) et l'équipe
+-- qui déclare un MTN reçu sur un compte de la Maison (`whatsapp-automate`,
+-- lot 3b : la clé `equipe-<déclaration>`, la caisse `MoMoPay Maison MND` ou
+-- `MoMo Privé`, au jour de Cotonou de son « Confirmer ») passent par cette
+-- porte : ce fichier suffit pour eux, aucune fonction à republier.
 -- Plus rien à toucher dans la caisse du jour ni dans la clôture : elles
 -- lisent déjà les posés d'abord, et ne lisent que le jour, la caisse et le
 -- montant (`versementId` ne leur dit rien).
@@ -43,13 +46,36 @@
 -- pas (un remplacement les garde : le service seul ; le banc le vérifie). Une
 -- aide neuve, `pose_le_merci_a_son_jour`, fermée à public, anon et
 -- authenticated. Aucune table neuve, aucune ligne touchée, aucun déclencheur.
--- Rejouable. Rien ne se refait sur les pièces d'avant : leurs mercis restent
--- où ils étaient comptés (les clôtures rendues ne bougent pas).
+-- Rejouable (la garde, section 0, reconnaît sa propre porte), et rien ne
+-- part si la porte en base n'est ni celle de 0266 ni celle-ci. Rien ne se
+-- refait sur les pièces d'avant : leurs mercis restent où ils étaient
+-- comptés (les clôtures rendues ne bougent pas).
 --
 -- NE PAS RELANCER 0266 après ce fichier : elle remettrait la porte d'avant.
 -- ═══════════════════════════════════════════════════════════════════════════
 
 set local lock_timeout = '5s';
+
+
+-- ── 0. LA GARDE : LA PORTE EN BASE EST CELLE DE 0266, OU DÉJÀ CELLE-CI ────
+-- Ce fichier remplace `verse_sur_la_piece` par le texte de 0266 et deux
+-- appels. Si une autre session l'a redéfinie entre-temps (une correction, un
+-- lot futur), la remplacer effacerait son travail sans rien dire. On lit donc
+-- l'empreinte du corps en base (md5 de `prosrc`, retours chariot ôtés, comme
+-- 0296) : celle de 0266, ou celle que pose ce fichier (le rejeu). Toute autre
+-- arrête tout, avant la moindre écriture, et la dit. Les deux empreintes se
+-- recalculent depuis les textes (banc une-seule-porte, C15) : après toute
+-- retouche du corps de la porte ci-dessous, recalculer la seconde.
+do $garde$
+declare
+  v_empreinte text;
+begin
+  select md5(replace(prosrc, chr(13), '')) into v_empreinte
+    from pg_proc where oid = to_regprocedure('public.verse_sur_la_piece(text, jsonb)');
+  if v_empreinte is null or v_empreinte not in ('62e2150f0d2324563c9ed9dc26b3059f', '0991eca07b51241d2bc503aa154296d3') then
+    raise exception '0297 : verse_sur_la_piece en base n''est ni celle de 0266 ni celle de 0297 (empreinte %) : rien n''est posé, relire la base', coalesce(v_empreinte, 'absente');
+  end if;
+end $garde$;
 
 
 -- ── 1. L'AIDE : LE MERCI POSÉ À SON JOUR ─────────────────────────────────
@@ -361,14 +387,16 @@ end $banc$;
 -- ── 4. CONTRÔLE ──────────────────────────────────────────────────────────
 -- Attendu : deux lignes. `pose_le_merci_a_son_jour` : `definer` faux, `anon`
 -- et `equipe` faux. `verse_sur_la_piece` : `definer` vrai, `verrou`
--- « lock_timeout=5s », `anon` et `equipe` faux, `service` vrai, `merci` 2.
+-- « lock_timeout=5s », `anon` et `equipe` faux, `service` vrai, `merci` 2,
+-- `empreinte` la seconde de la garde (section 0).
 select p.proname as fonction,
        p.prosecdef as definer,
        array_to_string(p.proconfig, ' ') as reglages,
        has_function_privilege('anon', p.oid, 'execute') as anon,
        has_function_privilege('authenticated', p.oid, 'execute') as equipe,
        has_function_privilege('service_role', p.oid, 'execute') as service,
-       (select count(*) from regexp_matches(pg_get_functiondef(p.oid), 'public\.pose_le_merci_a_son_jour\(', 'g')) as merci
+       (select count(*) from regexp_matches(pg_get_functiondef(p.oid), 'public\.pose_le_merci_a_son_jour\(', 'g')) as merci,
+       md5(replace(p.prosrc, chr(13), '')) as empreinte
   from pg_proc p
  where p.pronamespace = 'public'::regnamespace
    and p.proname in ('verse_sur_la_piece', 'pose_le_merci_a_son_jour')

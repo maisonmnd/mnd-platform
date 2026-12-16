@@ -26,6 +26,7 @@
       son merci, MTN et FedaPay restés sur leur chemin).
    Les textes viennent du lanceur (PORTE_TEXTES), avec la panne posée en
    mémoire sous `--prouve`. Sortie ASCII : la console de Windows. */
+import { createHash } from 'node:crypto';
 import { readFileSync } from 'node:fs';
 import path from 'node:path';
 import { pathToFileURL } from 'node:url';
@@ -241,6 +242,24 @@ const activite = (rs: Receipt[]) => rs.filter((r) => EST_ACTIVITE[r.kind]).reduc
 const MIGRATION = lis('supabase/migrations/0266_une_seule_porte.sql');
 /** M1 (16 décembre 2026) : la porte remplacée, qui pose le merci à son jour. Passe après 0266. */
 const LE_MERCI = lis('supabase/migrations/0297_le_merci_a_son_jour.sql');
+/* M1, LA GARDE DE 0297 (contre-relecture, M-1) : 0297 ne remplace la porte
+   que si son corps en base est celui de 0266, ou déjà le sien. L'empreinte
+   est le md5 de `prosrc` (le texte entre les `$$`), retours chariot ôtés. */
+const corpsDeLaPorte = (t: string): string => {
+  const i = t.indexOf('create or replace function public.verse_sur_la_piece(');
+  if (i < 0) return '';
+  const a = t.indexOf('as $$', i) + 5;
+  return t.slice(a, t.indexOf('$$;', a));
+};
+const empreinte = (s: string): string => createHash('md5').update(s.replace(/\r/g, '')).digest('hex');
+/** Les deux empreintes écrites dans la garde : celle de 0266, celle de 0297. */
+const LA_GARDE: string[] = LE_MERCI.match(/v_empreinte not in \('([0-9a-f]{32})', '([0-9a-f]{32})'\)/)?.slice(1) ?? [];
+/** 0297 telle que PGlite la joue : sa garde porte les empreintes des textes
+    joués (une panne du corps de la porte change les deux, et le banc doit
+    encore la voir à l'œuvre) ; C15 tient celles qui sont écrites. */
+const LE_MERCI_JOUE = LA_GARDE.length === 2
+  ? LE_MERCI.split(LA_GARDE[0]).join(empreinte(corpsDeLaPorte(MIGRATION))).split(LA_GARDE[1]).join(empreinte(corpsDeLaPorte(LE_MERCI)))
+  : LE_MERCI;
 const MAISON = `
   create role anon nologin; create role authenticated nologin; create role service_role nologin;
   -- Comme Supabase : toute fonction neuve du schéma public est donnée d'office aux trois rôles.
@@ -298,8 +317,12 @@ if (!PGlite) {
     dit('B0b la garde des versements (0295) posee par-dessus la porte', [null, 1], [erreur, posee?.n ?? 0]);
   }
   if (!erreur) {
-    try { await base.exec(LE_MERCI); } catch (e) { erreur = String((e as Error)?.message ?? e); }
+    try { await base.exec(LE_MERCI_JOUE); } catch (e) { erreur = String((e as Error)?.message ?? e); }
     dit('B0c 0297 (le merci a son jour) passe apres 0266, banc interieur compris', null, erreur);
+  }
+  if (!erreur) {
+    try { await base.exec(LE_MERCI_JOUE); } catch (e) { erreur = String((e as Error)?.message ?? e); }
+    dit('B0d 0297 rejouee : sa garde reconnait sa propre porte, banc interieur compris', null, erreur);
   }
   if (!erreur) {
     const modele: BaseSimulee = {};
@@ -661,6 +684,39 @@ if (!PGlite) {
     const aide = await un(`select has_function_privilege('anon', 'public.pose_le_merci_a_son_jour(jsonb, jsonb, double precision)', 'execute') as a,
       has_function_privilege('authenticated', 'public.pose_le_merci_a_son_jour(jsonb, jsonb, double precision)', 'execute') as e`);
     dit('S21i l aide du merci fermee a anon et a l equipe', [false, false], [aide.a, aide.e]);
+    /* L'équipe qui déclare un MTN reçu sur un compte de la Maison
+       (whatsapp-automate, lot 3b ; contre-relecture, m-2) : la même porte,
+       sans registre, la clé `equipe-<déclaration>` ; le merci au jour de son
+       « Confirmer », dans la caisse de ce compte. */
+    await pose('invoices', 'f8', facture(30000, [especes(J14)]));
+    await lesDeux('S21j', 'f8', verse('equipe-d8', 12000, {
+      pourboireChoisiXof: 2000,
+      ligne: { date: J16, time: '10:05', method: 'MTN MoMo', cashbox: 'MoMoPay Maison MND', note: 'Déclaré par l’équipe sur WhatsApp', encaissePar: 'l’équipe' },
+      trace: { payeLe: QUAND, moyen: 'MTN', parLEquipe: { staffId: 's1', prenom: '', demande: 'd8' } },
+      defauts: { payment: 'MTN MoMo', cashbox: 'MoMoPay Maison MND' },
+    }));
+    const f21j = await lue('f8');
+    dit('S21j l equipe declare 12 000 recus le 16 sur le MoMoPay de la Maison, dont 2 000 de merci : pose au 16, dans MoMoPay Maison MND, sous la cle equipe- ; le 14 (les especes) rien',
+      [2000, range([{ jour: J16, caisse: 'MoMoPay Maison MND', xof: 2000, versementId: 'equipe-d8' }]), [[['MoMoPay Maison MND', 2000]], 2000], [[], 0]],
+      [f21j.tipXof, await posesDe('f8'), merciDuJour([f21j], J16), merciDuJour([f21j], J14)]);
+    /* B0e · LA GARDE (contre-relecture, M-1) : une autre session a redéfini la
+       porte avant 0297 (une correction, un lot futur). 0297 s'arrête, dit
+       l'empreinte trouvée, et ne pose rien : la porte demeure, l'aide n'est
+       pas posée (on la retire d'abord : la porte « autre » ne l'appelle pas). */
+    const debutDeLaPorte = MIGRATION.indexOf('create or replace function public.verse_sur_la_piece(');
+    const porteAutre = MIGRATION.slice(debutDeLaPorte, MIGRATION.indexOf('end $$;', debutDeLaPorte) + 'end $$;'.length)
+      .replace('as $$\n', () => 'as $$\n  -- une autre session est passee par la\n');  // une fonction : « $$ » dans un texte de remplacement donnerait « $ »
+    await base.exec(porteAutre);
+    await base.exec('drop function public.pose_le_merci_a_son_jour(jsonb, jsonb, double precision);');
+    const trouvee: string = (await un("select md5(replace(prosrc, chr(13), '')) as m from pg_proc where oid = to_regprocedure('public.verse_sur_la_piece(text, jsonb)')"))?.m ?? '';
+    let arret = '';
+    try { await base.exec(LE_MERCI_JOUE); } catch (e) { arret = String((e as Error)?.message ?? e); }
+    const apresLArret = await un(`select position('une autre session' in prosrc) > 0 as demeure, to_regprocedure('public.pose_le_merci_a_son_jour(jsonb, jsonb, double precision)') is null as sans_aide
+      from pg_proc where oid = to_regprocedure('public.verse_sur_la_piece(text, jsonb)')`);
+    dit('B0e une autre porte en base avant 0297 : 0297 s arrete et dit son empreinte ; la porte demeure, rien n est pose',
+      [true, true, true, true],
+      [trouvee.length === 32 && !LA_GARDE.includes(trouvee), arret.includes(`verse_sur_la_piece en base n'est ni celle de 0266 ni celle de 0297 (empreinte ${trouvee})`),
+        apresLArret?.demeure === true, apresLArret?.sans_aide === true]);
   }
   await base.close();
 }
@@ -1030,6 +1086,14 @@ dit('C14 la porte de 0297 : celle de 0266 mot pour mot, plus deux appels du merc
   [porteVive.length > 5000, sansLesAppelsDuMerci(porteVive) === fonctionDe('verse_sur_la_piece'), (porteVive.match(/v_data := public\.pose_le_merci_a_son_jour\(v_data, /g) ?? []).length,
     /grant execute on function public\.verse_sur_la_piece/.test(LE_MERCI),
     /create or replace function public\.(range_au_registre|reste_de_la_piece|partage_a_la_piece|porte_du_serveur|porte_nombre|porte_arrondi)\(/.test(LE_MERCI)]);
+/* M1, la garde (contre-relecture, M-1) : ses deux empreintes se recalculent
+   depuis les textes. La première est aussi celle que la base portait au
+   16 décembre 2026 (lue au catalogue). */
+dit('C15 la garde de 0297 : ses empreintes sont celles des textes (0266, la porte en base au 16 decembre ; 0297, recalculee) ; elle vient avant toute ecriture et arrete tout',
+  [['62e2150f0d2324563c9ed9dc26b3059f', empreinte(corpsDeLaPorte(LE_MERCI))], true, true, true],
+  [LA_GARDE, LA_GARDE[0] === empreinte(corpsDeLaPorte(MIGRATION)),
+    LE_MERCI.indexOf('do $garde$') > 0 && LE_MERCI.indexOf('do $garde$') < LE_MERCI.indexOf('create or replace function public.pose_le_merci_a_son_jour('),
+    /\n    raise exception '0297 : verse_sur_la_piece en base n''est ni celle de 0266 ni celle de 0297 \(empreinte %\)/.test(LE_MERCI)]);
 const fn = lis('supabase/functions/regler-la-seance/index.ts');
 const fnSans = sansCommentaires(fn);
 dit('C4 regler-la-seance : la piece passe par la porte ; une seule ecriture directe d une piece demeure (la Gamme), sous condition',

@@ -182,6 +182,12 @@ const PANNES = [
   { nom: 'M1 la base pose le merci de l avoir', fichier: M1, pglite: true, avant: "v ->> 'method' in ('Avoir', 'Acompte')", apres: "v ->> 'method' in ('Acompte')" },
   { nom: 'M1 l aide du merci reste ouverte a l equipe', fichier: M1, pglite: true, avant: 'revoke all on function public.pose_le_merci_a_son_jour(jsonb, jsonb, double precision) from public, anon, authenticated;\n', apres: '' },
   { nom: 'M1 la porte de 0297 n est plus celle de 0266', fichier: M1, avant: "  if v_id = '' or length(v_id) > 200 then", apres: "  if v_id = '' or length(v_id) > 300 then" },
+  /* M1, la garde de 0297 (contre-relecture, M-1). */
+  { nom: 'M1 la garde ne reconnait plus la porte de 0297 (le rejeu s arreterait)', fichier: M1, avant: "'0991eca07b51241d2bc503aa154296d3')", apres: "'00000000000000000000000000000000')" },
+  { nom: 'M1 la garde laisse passer une porte inconnue', fichier: M1, pglite: true, avant: '  if v_empreinte is null or v_empreinte not in (', apres: '  if v_empreinte is null and v_empreinte not in (' },
+  { nom: 'M1 l equipe (MTN sur un compte de la Maison) pose son merci au jour des especes', fichier: M1, pglite: true,
+    avant: "  v_caisse text := case when jsonb_typeof(v -> 'cashbox') = 'string' then v ->> 'cashbox' else '' end;",
+    apres: "  v_caisse text := case when jsonb_typeof(v -> 'cashbox') = 'string' and v ->> 'cashbox' <> 'MoMoPay Maison MND' then v ->> 'cashbox' else '' end;" },
 ];
 
 const BANNIERE = `const __m = new Map();
