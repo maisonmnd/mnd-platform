@@ -58,6 +58,12 @@ export const DIT_DU_DEVIS: Record<string, string> = {
   montant: 'Le montant reçu ne couvre pas l’acompte. La Maison vous écrira, ou vous pouvez régler à l’accueil.',
   echec: 'KkiaPay n’a pas confirmé ce paiement. Vous pouvez recommencer, ou régler à l’accueil.',
   deja: 'Cet acompte est déjà réglé.',
+  /* LES PAIEMENTS EN LIGNE SE POSENT (16 décembre 2026, les Portes du paiement, A1) :
+     l'argent reçu n'est jamais perdu ; ces mots le lui disent, sans l'inviter à payer deux fois. */
+  paiement_a_ranger: 'Votre paiement est bien arrivé à la Maison, mais ce devis ne l’attendait plus : il est mis de côté, et la Maison vous écrit pour la suite. Ne payez pas une seconde fois.',
+  paiement_en_cours: 'Un paiement de ce devis est en cours : il se pose dans quelques minutes. Rouvrez la page tout à l’heure, sans payer une seconde fois.',
+  transaction_deja_utilisee: 'Ce paiement appartient déjà à une autre pièce de la Maison. Écrivez à la Maison.',
+  ecriture: 'La Maison écrivait sur ce devis au même instant. Réessayez dans un moment.',
   trop: 'Beaucoup de demandes d’un coup. Réessayez dans un instant.',
   reseau: 'Pas de réseau pour l’instant. Réessayez dans un moment.',
   hors_ligne: 'Pas de réseau pour l’instant. Réessayez dans un moment.',

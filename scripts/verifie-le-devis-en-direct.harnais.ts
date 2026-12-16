@@ -200,12 +200,18 @@ vrai('la fonction juge une place qui n est pas proposee, et la refuse si elle ne
   && fn.includes('const refus = await saPropreDateSeTient(jour, heure, dureeDeLOffre(d.devisDuFauteuil, d.choixDeLaCliente));')
   && fn.includes('if (refus) return json({ error: refus }, 400);'));
 vrai('la fonction ne laisse pas remodeler un devis accepte', fn.includes("if (d.lienDuDevis.accepteLe) return json({ error: 'deja_accepte' }, 409);"));
-vrai('la fonction exige l acceptation avant la place', fn.includes("if (!d.lienDuDevis.accepteLe) return json({ error: 'pas_accepte' }, 409);"));
-vrai('la fonction garde la premiere place', fn.includes('if (d.lienDuDevis.place) return json({ ok: true, deja: true, page: page(d) });'));
+vrai('la fonction exige l acceptation avant la place', fn.includes("if (!l.accepteLe) return json({ error: 'pas_accepte' }, 409);"));
+/* La première place tient tant qu'elle est réglée, tenue (vingt-quatre heures) ou qu'un paiement de son devis attend au registre (16 décembre 2026, les Portes du paiement, A1). */
+vrai('la fonction garde la premiere place', fn.includes('  if (l.place && (l.paiement?.le || attente.length > 0 || placeEncoreTenue({ placeLe: l.placeLe, payee: false, maintenant: Date.now() }))) {\n    return json({ ok: true, deja: true, page: page(d) });'));
 vrai('la fonction ecrit les lignes de son choix, jamais un montant recu', fn.includes('const { lignes, deductionXof } = lignesDuChoix(') && fn.includes("if (b.action === 'regler')") === false);
 vrai('la fonction relit la transaction chez KkiaPay', fn.includes('KKIA_VERIFY_PATH') && fn.includes('await transaction(transactionId)'));
-vrai('l acompte ne vient pas du telephone', fn.includes('acompteAttendu({') && fn.includes("if (attendu > 0 && paye + 1 < attendu) return json({ error: 'montant', attendu }, 402);"));
-vrai('la place tombe au bout de vingt-quatre heures, au serveur', fn.includes('libereLaPlaceSiTropTard(piece, d)') && fn.includes("status: 'acceptée', lienDuDevis: lien"));
+/* Le paiement court n'est plus refusé avant le registre : il y entre, puis se range « à rapprocher » (A1 ; le banc
+   verifie-les-paiements-en-ligne-se-posent joue la fonction elle-même). */
+vrai('l acompte ne vient pas du telephone', fn.includes('acompteAttendu({') && fn.includes("    if (attendu > 0 && e.montantXof + 1 < attendu) return await range('sous_paye', attendu);"));
+/* La place tombée se LIT (la lecture n'écrit plus) ; elle se remplace au « Oui, je confirme ma place » suivant, et
+   l'argent arrivé après sa chute se range au lieu de se poser. */
+vrai('la place tombe au bout de vingt-quatre heures, au serveur', fn.includes("lienDuDevis: { ...lienLu, ...(l.place ? { libereLe: quand } : {}), place: { jour, heure }, placeLe: quand },")
+  && fn.includes('if (!l.accepteLe || !l.place || !placeEncoreTenue({ placeLe: l.placeLe, payee: !!l.paiement?.le, maintenant: quand.getTime() })) {'));
 vrai('l accueil confirme la place sans argent', fn.includes("moyen: 'accueil'") && fn.includes('async function aLAccueil'));
 vrai('la fonction se freine', fn.includes("permis(ipOf(req), 'devis-valider', 30)"));
 dit('la regle recopiee est la meme, mot pour mot', copieAttendue(process.cwd()), copieDuServeur(process.cwd()));

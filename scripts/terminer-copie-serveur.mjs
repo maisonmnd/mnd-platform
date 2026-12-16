@@ -101,6 +101,9 @@ export const COPIES = [
     'supabase/functions/equipe-du-matin/index.ts',
     /* La relève du registre (2 décembre 2026, les Portes du paiement, P5) : la tâche de la base, à la clé de service. */
     'supabase/functions/regler-la-seance/index.ts',
+    /* Les paiements en ligne se posent (16 décembre 2026, les Portes du paiement, A1) : la relève des devis et de la Boutique. */
+    'supabase/functions/devis-en-direct/index.ts',
+    'supabase/functions/boutique/index.ts',
   ] },
   /* Les modèles chez Meta, leurs deux formes ensemble (18 novembre 2026) : la
      liste relue chez Meta et les notes de la direction dans le même document ;

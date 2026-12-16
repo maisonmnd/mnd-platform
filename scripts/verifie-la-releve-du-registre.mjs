@@ -63,7 +63,7 @@ const BRANCHEMENTS = [
   ['C3 le bloc cle-du-cron est l original, la table des copies et le banc de la cle nomment la fonction', (l) => {
     const original = entre(l(CLE_PUR), 'cle-du-cron');
     return original !== null && entre(l(REG), 'cle-du-cron') === original
-      && /\{ bloc: 'cle-du-cron', source: 'src\/shared\/cle-du-cron-pur\.ts', cibles: \[[^\]]*'supabase\/functions\/regler-la-seance\/index\.ts',\n {2}\] \},/.test(l(TABLE))
+      && /\{ bloc: 'cle-du-cron', source: 'src\/shared\/cle-du-cron-pur\.ts', cibles: \[[^\]]*'supabase\/functions\/regler-la-seance\/index\.ts',\n[^\]]*\] \},/.test(l(TABLE))
       && l(CLE_BANC).includes("  'regler-la-seance': 'refuse',\n");
   }],
   ['C4 par les chemins du filet, sans le merci : rattrapeLeRegistre et rattrapeLeFoyer, apres le foyer entier', (l) => {
@@ -145,7 +145,7 @@ const PANNES = [
   { nom: 'la version ne bouge pas', fichier: REG, avant: "const VERSION = '2026-12-16-a';", apres: "const VERSION = '2026-12-01-d';" },
   { nom: 'la copie de la regle derive dans la fonction', fichier: REG, avant: "  if (String(d.origine ?? '') === 'tpe') return null;\n", apres: '' },
   { nom: 'le bloc de la cle retouche dans la fonction', fichier: REG, avant: '  return diff === 0 && x.length > 0;', apres: '  return diff === 0;' },
-  { nom: 'la fonction sort de la table des copies de la cle', fichier: TABLE, avant: "    'supabase/functions/regler-la-seance/index.ts',\n  ] },", apres: '  ] },' },
+  { nom: 'la fonction sort de la table des copies de la cle', fichier: TABLE, avant: "    'supabase/functions/regler-la-seance/index.ts',\n", apres: '' },
   { nom: 'le banc de la cle oublie la fonction', fichier: CLE_BANC, avant: "  'regler-la-seance': 'refuse',\n", apres: '' },
   // la migration
   { nom: 'le reveil toutes les heures', fichier: MIG, avant: "'*/5 * * * *'", apres: "'0 * * * *'" },

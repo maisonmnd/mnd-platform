@@ -158,8 +158,10 @@ const serveur = sansCommentaires(lis('supabase/functions/boutique/index.ts'));
 dit('commander chiffre par le juge, jamais un total du corps', [true, false, false],
   [serveur.includes('chiffreLaCommande({'), /b\.(totalXof|prix|priceXof|unitXof)/.test(serveur), /lignes\[[^\]]*\]\.unitXof/.test(serveur)]);
 dit('regler relit KkiaPay et controle le montant contre la piece ET le catalogue', [true, true, true],
-  [serveur.includes('await transaction(transactionId)'), serveur.includes('duDeLaPiece('), /paye \+ 1 < attendu/.test(serveur)]);
-dit('une transaction ne regle qu une piece (registre, cle = transaction)', true, serveur.includes("String(inscrit?.data?.partnerId ?? '') !== reference"));
+  [serveur.includes('await transaction(transactionId)'), serveur.includes('duDeLaPiece('), /e\.montantXof \+ 1 < attendu/.test(serveur)]);
+/* 16 décembre 2026 (les Portes du paiement, A1) : le registre d'abord, à SA référence ; le paiement court y entre puis se
+   range « à rapprocher ». Le banc verifie-les-paiements-en-ligne-se-posent joue la fonction elle-même. */
+dit('une transaction ne regle qu une piece (registre, cle = transaction)', true, serveur.includes("if (String(d.partnerId ?? '') !== o.reference) return null;"));
 dit('une commande fermee se refuse au serveur aussi (le juge lit l ouverture)', true, serveur.includes('ouverture: cfg.boutique?.ouverture'));
 dit('une cliente de Ma Couronne est rattachee a SA FICHE (adoptee : authUserId), jamais a son seul compte', [true, true],
   [serveur.includes("eq('data->>authUserId', uid)"), /const fiche = await ficheDuCompte\(clienteJeton\)/.test(serveur)]);

@@ -91,6 +91,9 @@ const DIRECTES = {
   'equipe-du-matin': 'refuse',
   /* La relève du registre (2 décembre 2026) : la tâche de la base pose ce qu'une page Régler fermée trop tôt n'a pas posé ; sans la clé service, le refus noté. */
   'regler-la-seance': 'refuse',
+  /* Les paiements en ligne se posent (16 décembre 2026, les Portes du paiement, A1) : la relève des devis et de la Boutique, à la clé service ; sans elle, le refus noté. */
+  'devis-en-direct': 'refuse',
+  'boutique': 'refuse',
   'cloture-du-jour': 'reconnait',
   'modeles-meta': 'reconnait',
   'push-notify': 'reconnait',

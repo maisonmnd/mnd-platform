@@ -69,6 +69,11 @@ export const RAISON_A_RAPPROCHER_DITE: Record<string, string> = {
   montant: 'paiement plus court que le dû',
   piece_introuvable: 'pièce introuvable au paiement',
   piece_annulee: 'pièce annulée au paiement',
+  /* Les paiements en ligne se posent (16 décembre 2026, les Portes du paiement, A1) :
+     ce que devis-en-direct et boutique rangent quand l'argent ne peut pas se poser. */
+  devis_sans_place: 'acompte d’un devis sans place tenue',
+  devis_deja_regle: 'devis déjà réglé',
+  commande_deja_reglee: 'commande de la Boutique déjà réglée',
 };
 
 export type ARapprocher = { xof: number; raison: string };
