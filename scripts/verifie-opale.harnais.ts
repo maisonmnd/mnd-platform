@@ -232,13 +232,15 @@ const ENV: Record<string, string | undefined> = {
 };
 const SERVIS: ((req: Request) => Promise<Response>)[] = [];
 const META: any[] = [];
+/** « En train d'écrire » envoyé à Meta : l'heure de chaque envoi (la rafale attendue derrière). */
+const TYPINGS: number[] = [];
 (globalThis as any).__faux = { client: () => client, claude: claudeRepond };
 (globalThis as any).Deno = { env: { get: (k: string) => ENV[k] }, serve: (h: any) => { SERVIS.push(h); } };
 let numeroWa = 0;
 (globalThis as any).fetch = async (url: string, init?: { body?: string }) => {
   if (String(url).includes('graph.facebook.com')) {
     const corps = JSON.parse(String(init?.body ?? '{}'));
-    if (corps.status === 'read') return new Response('{}', { status: 200 });
+    if (corps.status === 'read') { if (corps.typing_indicator) TYPINGS.push(Date.now()); return new Response('{}', { status: 200 }); }
     META.push(corps);
     return new Response(JSON.stringify({ messages: [{ id: `wamid.banc${++numeroWa}` }] }), { status: 200 });
   }
@@ -786,8 +788,16 @@ await import('../supabase/functions/whatsapp-automate/index.ts');
   rdv('rdv-du-jour', 'cl-banc-a', AUJOURDHUI); rdv('rdv-de-demain', 'cl-banc-a', J1);
   REPONSE_DE_LA_FIN = { ok: true, etat: 'a-regler', adresse: ADRESSE, resteXof: 12000 };
   const w = elleEcrit(NUM, 'J’ai terminé mon RDV');
+  const typingsAvant = TYPINGS.length;
   const r = await tour(NUM, [w]);
   dit('« j ai termine » : la Maison repond elle-meme, Claude n est pas appele', [true, 0], [r.pris, DEMANDES.length]);
+  /* LA VOIE RAPIDE (16 decembre 2026) : une declaration n'attend pas la rafale (2,5 s), et la fonction part des les fiches lues. */
+  const a14 = (await import('node:fs')).readFileSync('supabase/functions/whatsapp-automate/index.ts', 'utf8');
+  dit('la voie rapide : ni « en train d ecrire » ni l attente de la rafale pour une declaration ; la fonction lancee avant l agenda',
+    [0, true], [
+      TYPINGS.length - typingsAvant,
+      a14.indexOf('const finEnRoute = declaration ? reponseALaFinDuRituel(') > 0 && a14.indexOf('const finEnRoute = declaration') < a14.indexOf('const agenda = await lecture;'),
+    ]);
   dit('la fonction recoit le rituel du jour de ce numero, lui seul, par la porte WhatsApp et la cle de service',
     [{ action: 'terminer', porte: 'whatsapp', rdvIds: ['rdv-du-jour'] }, 'Bearer la-cle-de-la-maison'], [FINS[0]?.corps, FINS[0]?.cle]);
   dit('un seul message : « Voici votre lien de paiement », le montant, le lien sur le bouton « Regler », signe de la devise',
