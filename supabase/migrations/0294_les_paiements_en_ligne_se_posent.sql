@@ -18,17 +18,24 @@
 -- appelle chaque fonction, action `poser-le-registre`, avec la clé de
 -- service (`appelle_fonction_edge`, 0069). Chaque fonction choisit ses
 -- lignes (deux minutes au moins après le paiement, pour laisser sa page
--- poser ; moins d'un jour ; vingt au plus, les plus récentes d'abord), les
--- pose par le même chemin que sa page (le registre d'abord, la pièce sous
--- condition, l'argent qui ne peut pas se poser rangé « à rapprocher » par
--- `range_au_registre`, 0266), et les marque. Aucune écriture d'argent ici.
+-- poser ; moins d'un jour ; vingt traitées au plus, les plus récentes
+-- d'abord), RELIT KKIAPAY pour chacune (réussie, du même montant, faite
+-- pour sa pièce quand KkiaPay porte une référence ; sinon la ligne est
+-- MISE À PART, `releve: 'refusee'`, jamais posée), les pose par le même
+-- chemin que sa page (le registre d'abord, la pièce sous condition,
+-- l'argent qui ne peut pas se poser rangé « à rapprocher » par
+-- `range_au_registre`, 0266), et les marque. Une ligne portée par une
+-- autre pièce est mise à part aussi (`releve: 'ignoree'`). Chaque relève
+-- rend la main en dix secondes au plus (le délai de la base est de
+-- quinze), les notifications partent en tâche de fond ; le reste attend
+-- le passage suivant. Aucune écriture d'argent ici.
 --
 -- LE GUET. pg_net range chaque réponse dans `net._http_response` sans dire
 -- quelle fonction l'a donnée : chaque appel note son numéro de requête et
 -- sa fonction (`releves_en_ligne`, deux jours gardés) ;
 -- `guet_des_paiements_en_ligne(heures)` les relit avec leur réponse : la
 -- fonction, le statut, la version, vues, posées, rangées, marquées,
--- ignorées, erreurs, et la panne dite en clair.
+-- ignorées, refusées, erreurs, et la panne dite en clair.
 --   select * from public.guet_des_paiements_en_ligne(1);
 --
 -- REJOUABLE : la table naît si elle manque, le guet se remplace, chaque
@@ -75,6 +82,7 @@ returns table (
   rangees   integer,
   marquees  integer,
   ignorees  integer,
+  refusees  integer,
   erreurs   integer,
   panne     text
 )
@@ -111,6 +119,7 @@ begin
     rangees := case when (v_rep ->> 'rangees') ~ '^\d{1,9}$' then (v_rep ->> 'rangees')::integer end;
     marquees := case when (v_rep ->> 'marquees') ~ '^\d{1,9}$' then (v_rep ->> 'marquees')::integer end;
     ignorees := case when (v_rep ->> 'ignorees') ~ '^\d{1,9}$' then (v_rep ->> 'ignorees')::integer end;
+    refusees := case when (v_rep ->> 'refusees') ~ '^\d{1,9}$' then (v_rep ->> 'refusees')::integer end;
     erreurs := case when (v_rep ->> 'erreurs') ~ '^\d{1,9}$' then (v_rep ->> 'erreurs')::integer end;
     panne := case
       when r.status_code is null and coalesce(r.timed_out, false) then 'délai dépassé : la base n''a pas attendu la réponse'
@@ -122,7 +131,8 @@ begin
       when r.status_code <> 200 then coalesce(v_rep ->> 'error', left(coalesce(r.content, ''), 160))
       when coalesce(v_rep ->> 'ok', '') <> 'true' then 'réponse sans « ok »'
       when coalesce(erreurs, 0) > 0 then 'une ligne au moins repassera (pièce qui bouge, ou porte en panne)'
-      when coalesce(ignorees, 0) > 0 then 'une ligne au moins attend : sa transaction est portée par une autre pièce'
+      when coalesce(refusees, 0) > 0 then 'une ligne au moins refusée : KkiaPay ne la confirme pas (à rapprocher au Trône)'
+      when coalesce(ignorees, 0) > 0 then 'une ligne au moins mise à part : sa transaction est portée par une autre pièce'
     end;
     return next;
   end loop;

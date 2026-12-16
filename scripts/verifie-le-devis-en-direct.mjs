@@ -65,7 +65,7 @@ const PANNES = [
   /* L'acompte et la place */
   ['la place ne tombe plus', PIECE, '  return o.maintenant - ms < DELAI_DE_LA_PLACE_MS;', '  return true;'],
   ['l acompte ignore la pièce', PIECE, '  return Math.max(0, Math.round((total * pct) / 100));', '  return 0;'],
-  ['la fonction ecrit l acompte recu par elle', FN_DEVIS, "    if (attendu > 0 && e.montantXof + 1 < attendu) return await range('sous_paye', attendu);", ''],
+  ['la fonction ecrit l acompte recu par elle', FN_DEVIS, "  if (montantXof + 1 < attendu) return { pose: false, raison: 'sous_paye', attenduXof: attendu };", ''],
 ];
 const md5 = (f) => createHash('md5').update(readFileSync(path.join(racine, f))).digest('hex');
 

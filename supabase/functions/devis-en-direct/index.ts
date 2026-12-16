@@ -619,6 +619,10 @@ async function surLaPieceRelue(jeton: string, geste: (piece: Ligne) => Promise<R
 const page = (d: DevisLuEnDirect) => pageDuDevisEnDirect({ devis: d, maintenant: new Date() });
 /** La page d'une pièce qu'on vient d'écrire : sa maison comprise (KkiaPay la reçoit avec le paiement). */
 const pageDe = (piece: Ligne, data: Record<string, unknown>) => page(devisDe({ ...piece, data }));
+/** La page telle que `devisVu` la voit : l'argent qui attend sa pose compris,
+    et celui reçu mais mis de côté dit à part (`recuXof`, contre-relecture
+    A1, m5) : jamais montré comme payé. */
+const pageVue = (v: { d: DevisLuEnDirect; recuXof: number }) => ({ ...page(v.d), ...(v.recuXof > 0 ? { recuXof: v.recuXof } : {}) });
 
 /** LIRE — la page, et la marque d'ouverture (une fois). */
 async function lire(req: Request, b: Record<string, unknown>, noterLOuverture: boolean) {
@@ -636,12 +640,12 @@ async function lire(req: Request, b: Record<string, unknown>, noterLOuverture: b
      posée UNE fois, sous condition, sur la pièce telle qu'elle a été lue ;
      une pièce qui a bougé entre-temps ne la reçoit pas (la lecture suivante
      la posera), et rien d'autre n'est réécrit. */
-  const { d } = await devisVu(piece);
+  const vu = await devisVu(piece);
   const lienLu = piece.data?.lienDuDevis as Record<string, unknown> | undefined;
   if (noterLOuverture && lienLu && !lienLu.ouvertLe) {
     await ecris(piece, { ...(piece.data ?? {}), lienDuDevis: { ...lienLu, ouvertLe: new Date().toISOString() } });
   }
-  return json({ ok: true, page: page(d) });
+  return json({ ok: true, page: pageVue(vu) });
 }
 
 /** VALIDER — ses choix sont arrêtés, et la pièce reçoit ses lignes. */
@@ -774,7 +778,7 @@ async function confirmer(req: Request, b: Record<string, unknown>) {
 }
 
 async function confirmerSurLaPiece(piece: Ligne, b: Record<string, unknown>): Promise<Response | null> {
-  const { d, attente } = await devisVu(piece);
+  const { d, attente, recuXof } = await devisVu(piece);
   if (!d.lienDuDevis) return json({ error: 'lien_introuvable' }, 404);
   const jour = String(b.jour ?? '').trim();
   const heure = String(b.heure ?? '').trim();
@@ -797,7 +801,7 @@ async function confirmerSurLaPiece(piece: Ligne, b: Record<string, unknown>): Pr
      ne l'efface plus (16 décembre 2026, les Portes du paiement, A1). */
   const l = d.lienDuDevis;
   if (l.place && (l.paiement?.le || attente.length > 0 || placeEncoreTenue({ placeLe: l.placeLe, payee: false, maintenant: Date.now() }))) {
-    return json({ ok: true, deja: true, page: page(d) });
+    return json({ ok: true, deja: true, page: pageVue({ d, recuXof }) });
   }
   if (!l.accepteLe) return json({ error: 'pas_accepte' }, 409);
   /* Un paiement attend au registre sans place à confirmer (une place pas
@@ -812,7 +816,7 @@ async function confirmerSurLaPiece(piece: Ligne, b: Record<string, unknown>): Pr
     lienDuDevis: { ...lienLu, ...(l.place ? { libereLe: quand } : {}), place: { jour, heure }, placeLe: quand },
   };
   if (!(await ecris(piece, neuve))) return null;
-  return json({ ok: true, page: pageDe(piece, neuve) });
+  return json({ ok: true, page: pageVue({ d: devisDe({ ...piece, data: neuve }), recuXof }) });
 }
 
 /* ══ LA PLACE LIBÉRÉE, L'ACOMPTE — 23 novembre 2026 ════════════════════
@@ -823,12 +827,35 @@ async function confirmerSurLaPiece(piece: Ligne, b: Record<string, unknown>): Pr
 const KKIA_BASE = Deno.env.get('KKIAPAY_API_BASE') ?? 'https://api.kkiapay.me';
 const KKIA_VERIFY_PATH = '/api/v1/transactions/status';
 
-type KkiaTransaction = { status?: string; amount?: number; fees?: number; source?: string; failureMessage?: string };
+/** Ce que KkiaPay rend d'une transaction. `state` : la chaîne (ou l'objet)
+    que la page a confiée au widget (`data`, avec notre référence) ;
+    `partnerId` : son doublon ; `performed_at` : l'heure du paiement. */
+type KkiaTransaction = {
+  status?: string; amount?: number; fees?: number; source?: string; failureMessage?: string;
+  state?: unknown; partnerId?: unknown; performed_at?: string;
+};
 
-/** La transaction, relue chez KkiaPay : le retour du widget ne prouve rien. */
+/** LES NOMS DES CHAMPS DE KKIAPAY, UNE FOIS (16 décembre 2026, contre-relecture
+    A1, M1) : la première transaction relue dit au journal les NOMS de ce que
+    KkiaPay rend, et ceux de son `state`, JAMAIS une valeur. Le premier vrai
+    paiement de devis dira ainsi si la référence revient (docs/REPRENDRE.md). */
+let lesChampsSontDits = false;
+function ditLesChampsDeKkiaPay(tx: unknown): void {
+  if (lesChampsSontDits || !tx || typeof tx !== 'object') return;
+  lesChampsSontDits = true;
+  let etat: unknown = (tx as { state?: unknown }).state;
+  if (typeof etat === 'string') { try { etat = JSON.parse(etat); } catch { etat = null; } }
+  console.info('devis-en-direct : les champs de KkiaPay', JSON.stringify({
+    champs: Object.keys(tx as object).sort(),
+    etat: etat && typeof etat === 'object' ? Object.keys(etat as object).sort() : [],
+  }));
+}
+
+/** La transaction, relue chez KkiaPay : le retour du widget ne prouve rien.
+    Huit secondes au plus : KkiaPay qui se tait ne retient ni la page ni la relève. */
 async function transaction(transactionId: string): Promise<KkiaTransaction> {
   const res = await fetch(`${KKIA_BASE}${KKIA_VERIFY_PATH}`, {
-    method: 'POST',
+    method: 'POST', signal: AbortSignal.timeout(8000),
     headers: {
       'Content-Type': 'application/json',
       'x-api-key': Deno.env.get('KKIAPAY_PUBLIC_KEY') ?? '',
@@ -841,7 +868,9 @@ async function transaction(transactionId: string): Promise<KkiaTransaction> {
     const detail = await res.text().catch(() => '');
     throw new Error(res.status === 404 ? 'transaction_introuvable' : `kkiapay_${res.status} ${detail.slice(0, 160)}`);
   }
-  return (await res.json()) as KkiaTransaction;
+  const tx = (await res.json()) as KkiaTransaction;
+  ditLesChampsDeKkiaPay(tx);
+  return tx;
 }
 
 const jourDeCotonou = (d: Date): string => new Date(d.getTime() + 3_600_000).toISOString().slice(0, 10);
@@ -880,93 +909,230 @@ const PLAFOND_DE_LA_RELEVE = 20;
 
 const enFrancs = (x: unknown): number => { const v = Number(x); return Number.isFinite(v) ? Math.max(0, Math.round(v)) : 0; };
 
+/** EN TÂCHE DE FOND (`EdgeRuntime.waitUntil`, la garde de demande-submit) :
+    une notification part après la réponse, et la relève rend la main dans
+    le délai de la base (contre-relecture A1, m10). Sans lui, la promesse
+    court seule. */
+function enTacheDeFond(p: Promise<unknown>): void {
+  const er = (globalThis as { EdgeRuntime?: { waitUntil?: (p: Promise<unknown>) => void } }).EdgeRuntime;
+  try { er?.waitUntil?.(p); } catch { /* sans tâche de fond, la promesse court seule */ }
+  p.catch(() => { /* déjà dit au journal */ });
+}
+
+/** LA RÉFÉRENCE QUE KKIAPAY PORTE (contre-relecture A1, M1) : `state.partnerId`
+    (l'objet, ou la chaîne JSON que la page a confiée au widget), sinon
+    `partnerId` : l'ordre de kkiapay-webhook. Vide quand KkiaPay n'en dit rien. */
+function laReferenceDeKkiaPay(tx: KkiaTransaction): string {
+  let etat: unknown = tx.state;
+  if (typeof etat === 'string') { try { etat = JSON.parse(etat); } catch { etat = null; } }
+  const deLEtat = etat && typeof etat === 'object' ? String((etat as { partnerId?: unknown }).partnerId ?? '').trim() : '';
+  return deLEtat || String(tx.partnerId ?? '').trim();
+}
+
+/** Les horloges de KkiaPay et de la Maison peuvent différer de quelques minutes. */
+const MARGE_DES_HORLOGES_MS = 5 * 60_000;
+
+type LienDeLaTransaction =
+  | { ok: true; preuve: 'reference' | 'sans_reference'; payeLe?: string }
+  | { ok: false; refus: 'pas_pour_cette_piece' | 'avant_la_piece' };
+
+/** LA TRANSACTION EST-ELLE CELLE DE CETTE PIÈCE ? (contre-relecture A1, M1)
+    Quand KkiaPay porte une référence, elle doit être la nôtre (`dev-…`,
+    `cmd-…`) : sinon l'argent appartient à une autre pièce de la Maison, et
+    rien n'est inscrit. Sans référence, le paiement doit dater d'APRÈS la
+    naissance de la pièce quand KkiaPay donne son heure (`performed_at`) :
+    une vieille transaction ne règle pas une pièce neuve. `payeLe` : l'heure
+    de KkiaPay, celle qui juge l'arrivée de l'argent (m9). */
+function lienDeLaTransaction(tx: KkiaTransaction, reference: string, neeLe: unknown): LienDeLaTransaction {
+  const saReference = laReferenceDeKkiaPay(tx);
+  const paye = Date.parse(String(tx.performed_at ?? ''));
+  const payeLe = Number.isFinite(paye) ? new Date(paye).toISOString() : undefined;
+  if (saReference) return saReference === reference ? { ok: true, preuve: 'reference', payeLe } : { ok: false, refus: 'pas_pour_cette_piece' };
+  const nee = Date.parse(String(neeLe ?? ''));
+  if (Number.isFinite(paye) && Number.isFinite(nee) && paye + MARGE_DES_HORLOGES_MS < nee) return { ok: false, refus: 'avant_la_piece' };
+  return { ok: true, preuve: 'sans_reference', payeLe };
+}
+
+/** LA LIMITE D'ESSAIS (contre-relecture A1, M1) : cinq refus par pièce et
+    par heure, comptés dans la table de débit de la Maison
+    (`edge_rate_limits`, 0007, celle de `permis` ; la clé est la pièce, comme
+    la clé d'un numéro chez 0222). Au-delà, 429 : un numéro de transaction
+    tiré au hasard n'apprend plus rien de la Maison. Une table illisible ne
+    bloque personne. */
+const REFUS_PAR_PIECE_ET_PAR_HEURE = 5;
+async function tropDeRefus(seau: string, pieceId: string): Promise<boolean> {
+  const depuis = new Date(Date.now() - 60 * 60_000).toISOString();
+  const { count, error } = await admin.from('edge_rate_limits').select('*', { count: 'exact', head: true })
+    .eq('bucket', seau).eq('ip', pieceId).gte('at', depuis);
+  if (error) return false;
+  return (count ?? 0) >= REFUS_PAR_PIECE_ET_PAR_HEURE;
+}
+async function noteUnRefus(seau: string, pieceId: string): Promise<void> {
+  const { error } = await admin.from('edge_rate_limits').insert({ bucket: seau, ip: pieceId, at: new Date().toISOString() });
+  if (error) console.error('le refus n a pas ete compte', String(error.message ?? '').slice(0, 120));
+}
+const SEAU_DES_REFUS = 'devis-payer-refus';
+
 /** L'acompte attendu, calculé sur la pièce (le taux posé à l'envoi du devis). */
 const acompteDe = (d: DevisLuEnDirect): number => acompteAttendu({
   lignes: d.lines ?? [], remisePct: d.globalDiscountPct, remiseXof: d.globalDiscountXof,
   pct: d.devisDuFauteuil?.acomptePct ?? 0,
 });
 
-/** Ce que la pièce porte déjà de cette transaction, en francs. */
-const porteParLaPiece = (data: Record<string, unknown> | null | undefined, transactionId: string): number =>
-  ((data?.payments as { id?: unknown; amountXof?: unknown }[] | undefined) ?? [])
-    .filter((v) => String(v?.id ?? '') === versementDe(transactionId)).reduce((s, v) => s + enFrancs(v.amountXof), 0);
+/** CE QUE LE DEVIS ATTEND (contre-relecture A1, m3) : l'acompte, jamais plus
+    que ce qui reste à payer sur la pièce (son total moins ses versements) ;
+    sans acompte, ce qui reste. Zéro : le devis est déjà réglé. */
+function ceQueLeDevisAttend(d: DevisLuEnDirect): number {
+  const acompte = acompteDe(d);
+  const total = totalDeLaPieceDuDevis(d.lines ?? [], d.globalDiscountPct, d.globalDiscountXof);
+  const verse = ((d as unknown as { payments?: { amountXof?: unknown }[] }).payments ?? []).reduce((s, v) => s + enFrancs(v?.amountXof), 0);
+  const reste = Math.max(0, total - verse);
+  return acompte > 0 ? Math.min(acompte, reste) : reste;
+}
+
+type JugementDeLaPose = { pose: true; montantXof: number; surplusXof: number } | { pose: false; raison: string; attenduXof: number };
+
+/** LA RÈGLE DE LA POSE, UNE SEULE (contre-relecture A1, m5) : la pose
+    (`poseLAcompte`) et la page (`devisVu`) la lisent toutes deux. Sans
+    accord ni place, la place tombée avant l'arrivée de l'argent, le devis
+    déjà réglé, le paiement plus court que l'attendu : rien ne se pose.
+    Sinon l'attendu, jamais plus ; ce qui dépasse reste au registre. La
+    place se juge à l'ARRIVÉE de l'argent (`arrivee`) : posé par la relève
+    deux minutes plus tard, il tenait. Une place réglée à l'accueil tient
+    toujours, et l'argent en ligne prend sa suite. */
+function jugeLaPose(d: DevisLuEnDirect, montantXof: number, arrivee: number): JugementDeLaPose {
+  const l = d.lienDuDevis;
+  if (!l) return { pose: false, raison: 'piece_introuvable', attenduXof: 0 };
+  if (l.paiement?.moyen === 'en-ligne') return { pose: false, raison: RAISON_DEJA_REGLE, attenduXof: 0 };
+  if (!l.accepteLe || !l.place || !placeEncoreTenue({ placeLe: l.placeLe, payee: !!l.paiement?.le, maintenant: arrivee })) {
+    return { pose: false, raison: RAISON_SANS_PLACE, attenduXof: 0 };
+  }
+  const attendu = ceQueLeDevisAttend(d);
+  if (attendu <= 0) return { pose: false, raison: RAISON_DEJA_REGLE, attenduXof: 0 };
+  if (montantXof + 1 < attendu) return { pose: false, raison: 'sous_paye', attenduXof: attendu };
+  const pose = Math.min(montantXof, attendu);
+  return { pose: true, montantXof: pose, surplusXof: Math.max(0, montantXof - pose) };
+}
+
+/** CE QUE LA PIÈCE PORTE DÉJÀ DE CETTE TRANSACTION, en francs : son versement
+    `kkia-<transaction>`, ou un versement qui la nomme comme référence d'un
+    TPE KkiaPay, sous ses deux formes (« 7757… », « rcp_7757… »). */
+function porteParLaPiece(data: Record<string, unknown> | null | undefined, transactionId: string): number {
+  const tx = transactionId.replace(/\s+/g, '');
+  const formes = [tx, /^rcp_/i.test(tx) ? tx.replace(/^rcp_/i, '') : `rcp_${tx}`];
+  return ((data?.payments as { id?: unknown; amountXof?: unknown; trace?: { kkiapay?: { ref?: unknown } | null } | null }[] | undefined) ?? [])
+    .filter((v) => String(v?.id ?? '') === versementDe(transactionId) || formes.includes(String(v?.trace?.kkiapay?.ref ?? '')))
+    .reduce((s, v) => s + enFrancs(v?.amountXof), 0);
+}
 
 // deno-lint-ignore no-explicit-any
 type LigneDuRegistre = { id: string; data?: Record<string, any> | null };
 
 /** L'ARGENT QUI ATTEND SA POSE : une ligne réussie du registre, de KkiaPay
-    (pas du TPE), ni marquée par la relève, ni rangée tout entière « à
-    rapprocher », arrivée il y a moins d'un jour. */
+    (pas du TPE), ni marquée par la relève, ni mise à part par elle, ni
+    rangée tout entière « à rapprocher », arrivée il y a moins d'un jour. */
 function attendSaPose(l: LigneDuRegistre, maintenant: number): boolean {
   const d = l?.data ?? {};
   if (String(d.status ?? '') !== 'success' || String(d.provider ?? 'kkiapay') !== 'kkiapay') return false;
   if (String(d.origine ?? '') === 'tpe' || String(d.poseLe ?? '').trim()) return false;
+  if (String(d.releve ?? '').trim()) return false;
   const montant = enFrancs(d.amountXof);
   if (!(montant > 0) || enFrancs(d.aRapprocherXof) >= montant) return false;
   const recu = Date.parse(String(d.at ?? ''));
   return Number.isFinite(recu) && maintenant - recu >= 0 && maintenant - recu < PAIEMENT_EN_VERIFICATION_MS;
 }
 
-type ArgentQuiAttend = { transactionId: string; montantXof: number; recuLe: string };
+type ArgentDuDevis = { transactionId: string; montantXof: number; arriveeMs: number; attend: boolean };
 
-/** Les paiements de CE devis qui attendent au registre, et que sa pièce ne porte pas encore. */
-async function lArgentQuiAttend(piece: Ligne): Promise<ArgentQuiAttend[]> {
+/** L'ARGENT DE CE DEVIS AU REGISTRE QUE SA PIÈCE NE PORTE PAS : réussi, de
+    KkiaPay (pas du TPE), ni mis à part par la relève, ni compté ailleurs
+    (contre-relecture A1, m6 : une ligne portée par une autre pièce n'est ni
+    montrée comme la sienne ni bloquante). `attend` : il attend encore sa
+    pose ; sinon il est rangé « à rapprocher », ou trop ancien pour la
+    relève. `arriveeMs` : l'heure de KkiaPay quand elle est connue, sinon
+    celle de l'inscription (m9). */
+async function lArgentDuDevis(piece: Ligne): Promise<ArgentDuDevis[]> {
   const { data, error } = await admin.from('payments').select('id,data').eq('data->>partnerId', referenceDuDevis(piece.id)).limit(20);
   if (error) throw new Error(error.message);
   const maintenant = Date.now();
-  return ((data ?? []) as LigneDuRegistre[])
-    .filter((l) => attendSaPose(l, maintenant) && porteParLaPiece(piece.data, String(l.id)) <= 0)
-    .map((l) => ({ transactionId: String(l.id), montantXof: enFrancs(l.data?.amountXof), recuLe: String(l.data?.at ?? '') }));
+  const argent: ArgentDuDevis[] = [];
+  for (const l of (data ?? []) as LigneDuRegistre[]) {
+    const d = l?.data ?? {};
+    const montantXof = enFrancs(d.amountXof);
+    if (String(d.status ?? '') !== 'success' || String(d.provider ?? 'kkiapay') !== 'kkiapay' || String(d.origine ?? '') === 'tpe') continue;
+    if (String(d.releve ?? '').trim() || !(montantXof > 0) || porteParLaPiece(piece.data, String(l.id)) > 0) continue;
+    if (await porteeAilleurs(String(l.id), piece.id)) continue;
+    const paye = Date.parse(String(d.payeLe ?? ''));
+    argent.push({ transactionId: String(l.id), montantXof, arriveeMs: Number.isFinite(paye) ? paye : Date.parse(String(d.at ?? '')), attend: attendSaPose(l, maintenant) });
+  }
+  return argent;
 }
 
-/** LA PIÈCE TELLE QUE LA PAGE LA VOIT. Un paiement réussi qui attend au
-    registre (sa page fermée trop tôt, la relève pas encore passée) et qui
-    couvre l'acompte d'une place choisie la montre réglée, SANS RIEN
-    ÉCRIRE : la page ne propose pas de payer deux fois, et la place tient.
-    `attente` : tous les paiements qui attendent, couvrants ou non. */
-async function devisVu(piece: Ligne): Promise<{ d: DevisLuEnDirect; attente: ArgentQuiAttend[] }> {
+/** LA PIÈCE TELLE QUE LA PAGE LA VOIT (contre-relecture A1, m5). Un paiement
+    qui attend sa pose (sa page fermée trop tôt, la relève pas encore
+    passée) la montre réglée, SANS RIEN ÉCRIRE, seulement quand la pose le
+    prendra : la même règle (`jugeLaPose`), à l'heure où l'argent est
+    arrivé. Le reste de l'argent reçu pour ce devis (rangé « à rapprocher »,
+    ou qui le sera) se dit à part, jamais comme payé : `recuXof`, « reçu, la
+    Maison vous écrit ». `attente` : tout ce qui attend sa pose. */
+async function devisVu(piece: Ligne): Promise<{ d: DevisLuEnDirect; attente: ArgentDuDevis[]; recuXof: number }> {
   const d = devisDe(piece);
   const l = d.lienDuDevis;
-  if (!l || l.paiement?.moyen === 'en-ligne') return { d, attente: [] };
-  const attente = await lArgentQuiAttend(piece);
-  if (!l.place || !l.accepteLe) return { d, attente };
-  const attendu = acompteDe(d);
-  const couvre = attente.find((x) => x.montantXof + 1 >= attendu);
-  if (!couvre) return { d, attente };
-  const montantXof = attendu > 0 ? Math.min(couvre.montantXof, attendu) : couvre.montantXof;
-  return { d: { ...d, lienDuDevis: { ...l, paiement: { le: couvre.recuLe, montantXof, moyen: 'en-ligne', transactionId: couvre.transactionId } } }, attente };
+  if (!l) return { d, attente: [], recuXof: 0 };
+  const argent = await lArgentDuDevis(piece);
+  const attente = argent.filter((x) => x.attend);
+  const posable = l.paiement?.moyen === 'en-ligne' ? undefined : attente.find((x) => jugeLaPose(d, x.montantXof, x.arriveeMs).pose);
+  const recuXof = argent.filter((x) => x !== posable).reduce((s, x) => s + x.montantXof, 0);
+  if (!posable) return { d, attente, recuXof };
+  const j = jugeLaPose(d, posable.montantXof, posable.arriveeMs);
+  const montantXof = j.pose ? j.montantXof : posable.montantXof;
+  return { d: { ...d, lienDuDevis: { ...l, paiement: { le: new Date(posable.arriveeMs).toISOString(), montantXof, moyen: 'en-ligne', transactionId: posable.transactionId } } }, attente, recuXof };
 }
 
-/** DÉJÀ PORTÉE AILLEURS : par une autre pièce ou un rendez-vous (son
-    versement `kkia-<transaction>`), ou tapée au comptoir comme la référence
-    d'un TPE KkiaPay, sous ses deux formes (« 7757… », « rcp_7757… »). Une
-    transaction déjà comptée ne se compte pas une seconde fois. Le même
-    texte vit dans `boutique` (le banc verifie-les-paiements-en-ligne-se-posent
-    les compare). */
+/** DÉJÀ PORTÉE AILLEURS : par une autre pièce (son versement
+    `kkia-<transaction>`), par un rendez-vous qui n'est pas le miroir de
+    CETTE pièce (contre-relecture A1, m4 : le versement d'un rendez-vous
+    dont `invoiceId` est la pièce est le sien), tapée au comptoir comme la
+    référence d'un TPE KkiaPay, ou déjà au registre sous son autre forme
+    (m1 : le TPE inscrit « rcp_7757… », KkiaPay connaît « 7757… » : le même
+    argent). Une transaction déjà comptée ne se compte pas une seconde
+    fois. Le même texte vit dans `boutique` (le banc
+    verifie-les-paiements-en-ligne-se-posent les compare). */
 async function porteeAilleurs(transactionId: string, pieceId: string): Promise<boolean> {
   const tx = transactionId.replace(/\s+/g, '');
-  const formes = [tx, /^rcp_/i.test(tx) ? tx.replace(/^rcp_/i, '') : `rcp_${tx}`];
+  const autre = /^rcp_/i.test(tx) ? tx.replace(/^rcp_/i, '') : `rcp_${tx}`;
+  const formes = [tx, autre];
   const motifs: [string, Record<string, unknown>][] = [
     ['invoices', { payments: [{ id: `kkia-${tx}` }] }],
-    ['appointments', { payments: [{ id: `kkia-${tx}` }] }],
     ...formes.map((f): [string, Record<string, unknown>] => ['invoices', { payments: [{ trace: { kkiapay: { ref: f } } }] }]),
   ];
   for (const [table, motif] of motifs) {
     const { data, error } = await admin.from(table).select('id').contains('data', motif).limit(3);
     if (error) throw new Error(error.message);
-    if (((data ?? []) as { id: string }[]).some((r) => table !== 'invoices' || r.id !== pieceId)) return true;
+    if (((data ?? []) as { id: string }[]).some((r) => r.id !== pieceId)) return true;
   }
-  return false;
+  const { data: rdvs, error: errRdv } = await admin.from('appointments').select('id,data').contains('data', { payments: [{ id: `kkia-${tx}` }] }).limit(5);
+  if (errRdv) throw new Error(errRdv.message);
+  const versementsDuRdv = (r: { data?: { payments?: { id?: unknown; invoiceId?: unknown }[] } | null }) => r.data?.payments ?? [];
+  if (((rdvs ?? []) as { data?: { payments?: { id?: unknown; invoiceId?: unknown }[] } | null }[])
+    .some((r) => versementsDuRdv(r).some((v) => String(v?.id ?? '') === `kkia-${tx}` && String(v?.invoiceId ?? '') !== pieceId))) return true;
+  const { data: sousLAutreForme, error: errAutre } = await admin.from('payments').select('id').eq('id', autre).limit(1);
+  if (errAutre) throw new Error(errAutre.message);
+  return (sousLAutreForme ?? []).length > 0;
 }
 
-type Encaissement = { transactionId: string; montantXof: number; fraisXof: number; recuLe: string };
+/** Un paiement, tel qu'il se pose. `payeLe` : l'heure de KkiaPay (m9).
+    `dejaRangee` : son argent est déjà rangé « à rapprocher », ou mis à part
+    par la relève (m2) : il ne se pose plus que par un geste de l'équipe. */
+type Encaissement = { transactionId: string; montantXof: number; fraisXof: number; recuLe: string; payeLe?: string; dejaRangee?: boolean };
 
 /** LA TRANSACTION AU REGISTRE, À SA RÉFÉRENCE ET À AUCUNE AUTRE. La clé de
     la ligne est la transaction : elle ne s'inscrit qu'une fois. Déjà
     inscrite (le filet de KkiaPay l'a devancée), elle n'est à nous que sous
-    NOTRE référence ; sinon `null`, et rien ne se pose. Le même texte vit
-    dans `boutique`. */
-async function inscrisAuRegistre(o: { transactionId: string; reference: string; tx: KkiaTransaction; branchId: string; clientId?: string }): Promise<Encaissement | null> {
+    NOTRE référence ; sinon `null`, et rien ne se pose. Sans référence chez
+    KkiaPay, la ligne le dit (`preuve: 'sans_reference'`, M1). Le même texte
+    vit dans `boutique`. */
+async function inscrisAuRegistre(o: { transactionId: string; reference: string; tx: KkiaTransaction; branchId: string; clientId?: string; preuve: string; payeLe?: string }): Promise<Encaissement | null> {
   const at = new Date().toISOString();
   const montantXof = enFrancs(o.tx.amount);
   const fraisXof = enFrancs(o.tx.fees);
@@ -975,35 +1141,42 @@ async function inscrisAuRegistre(o: { transactionId: string; reference: string; 
     data: {
       id: o.transactionId, branchId: o.branchId, provider: 'kkiapay', amountXof: montantXof, feesXof: fraisXof,
       method: o.tx.source ?? undefined, partnerId: o.reference, clientId: o.clientId || undefined, status: 'success', at,
+      ...(o.preuve === 'sans_reference' ? { preuve: 'sans_reference' } : {}), ...(o.payeLe ? { payeLe: o.payeLe } : {}),
     },
   });
-  if (!error) return { transactionId: o.transactionId, montantXof, fraisXof, recuLe: at };
+  if (!error) return { transactionId: o.transactionId, montantXof, fraisXof, recuLe: at, ...(o.payeLe ? { payeLe: o.payeLe } : {}) };
   if (error.code !== '23505') throw new Error(error.message);
   const { data: ligne, error: lecture } = await admin.from('payments').select('id,data').eq('id', o.transactionId).maybeSingle();
   if (lecture) throw new Error(lecture.message);
   const d = (ligne?.data ?? {}) as Record<string, unknown>;
   if (String(d.partnerId ?? '') !== o.reference) return null;
-  return { transactionId: o.transactionId, montantXof: enFrancs(d.amountXof), fraisXof: enFrancs(d.feesXof), recuLe: String(d.at ?? at) };
+  const montant = enFrancs(d.amountXof);
+  const payeLe = String(d.payeLe ?? '').trim() || o.payeLe;
+  const rangee = d.rangee === true || !!String(d.releve ?? '').trim() || (montant > 0 && enFrancs(d.aRapprocherXof) >= montant);
+  return { transactionId: o.transactionId, montantXof: montant, fraisXof: enFrancs(d.feesXof), recuLe: String(d.at ?? at), ...(payeLe ? { payeLe } : {}), ...(rangee ? { dejaRangee: true } : {}) };
 }
 
 /** « À rapprocher » sur la ligne de la transaction au registre (une clé, une
     fois ; zéro retire l'entrée). Un refus de la base fait tomber le geste :
-    rien n'est marqué, la relève repassera. */
-async function rangeAuRegistre(transactionId: string, cle: string, xof: number, raison: string, detail: Record<string, unknown> = {}): Promise<void> {
+    rien n'est marqué, la relève repassera. Rend vrai quand la ligne a
+    bougé (une raison neuve : l'équipe l'apprend une fois, m7). */
+async function rangeAuRegistre(transactionId: string, cle: string, xof: number, raison: string, detail: Record<string, unknown> = {}): Promise<boolean> {
   const { data, error } = await admin.rpc('range_au_registre', { p_id: transactionId, p_cle: cle, p_xof: enFrancs(xof), p_raison: raison, p_detail: detail });
   if (error) throw new Error(`range_au_registre : ${error.message}`);
   if ((data as { ok?: boolean } | null)?.ok !== true) throw new Error(`range_au_registre : ${(data as { raison?: string } | null)?.raison ?? '?'}`);
+  return (data as { deja?: boolean } | null)?.deja !== true;
 }
 
 /** Les raisons d'un devis au registre des encaissements (une-seule-porte-pur, RAISON_A_RAPPROCHER_DITE). */
 const RAISON_SANS_PLACE = 'devis_sans_place';
 const RAISON_DEJA_REGLE = 'devis_deja_regle';
 
-/** CE QUE DEVIENT UN PAIEMENT DU DEVIS. */
+/** CE QUE DEVIENT UN PAIEMENT DU DEVIS. `neuf` : l'argent vient d'être
+    rangé (l'équipe l'apprend une fois, m7). */
 type IssueDeLaPose =
   | { issue: 'posee'; piece: Ligne; montantXof: number; surplusXof: number }
   | { issue: 'deja'; piece: Ligne }
-  | { issue: 'rangee'; raison: string; attenduXof: number }
+  | { issue: 'rangee'; raison: string; attenduXof: number; piece: Ligne | null; neuf: boolean }
   | { issue: 'disputee' };
 
 /** L'ACOMPTE POSÉ SUR SA PIÈCE — par sa page (`payer`) ou par la relève, le
@@ -1011,17 +1184,19 @@ type IssueDeLaPose =
     CE devis. La pièce se relit à chaque essai et s'écrit sous condition :
       · déjà posée (son versement `kkia-<transaction>` est là) : rien ne se
         pose deux fois ; le surplus, s'il en reste, se range encore ;
-      · pièce disparue, devis déjà réglé par une autre transaction, devis
-        sans accord ni place, place tombée avant l'arrivée de l'argent,
-        paiement plus court que l'acompte : TOUT l'argent est rangé « à
-        rapprocher », rien n'est écrit sur la pièce, rien ne se perd ;
-      · sinon : l'acompte attendu (jamais plus), le versement, la trace du
-        règlement, la place confirmée ; ce qui dépasse reste au registre,
-        en trop-perçu.
-    La place se juge à l'ARRIVÉE de l'argent (la ligne du registre), pas à
-    l'heure de la pose : posée par la relève deux minutes plus tard, elle
-    tenait. Une place réglée à l'accueil tient toujours, et l'argent en
-    ligne prend sa suite. */
+      · déjà rangée « à rapprocher », ou mise à part par la relève (m2) :
+        rien ne se pose, ni au rejeu de sa page ; l'équipe la rapproche ;
+      · pièce disparue, ou la règle de la pose qui dit non (`jugeLaPose` :
+        devis sans accord ni place, place tombée avant l'arrivée de
+        l'argent, devis déjà réglé, paiement plus court que l'attendu) :
+        TOUT l'argent est rangé « à rapprocher », rien n'est écrit sur la
+        pièce, rien ne se perd ;
+      · sinon : l'attendu (jamais plus que l'acompte, ni que le reste dû),
+        le versement, la trace du règlement, la place confirmée ; ce qui
+        dépasse reste au registre, en trop-perçu. Un devis « payée » le
+        reste (m3).
+    L'arrivée de l'argent : l'heure de KkiaPay quand elle est connue, sinon
+    celle de l'inscription au registre (m9). */
 async function poseLAcompte(pieceId: string, e: Encaissement): Promise<IssueDeLaPose> {
   const cle = versementDe(e.transactionId);
   for (let essai = 0; essai < ESSAIS_D_ECRITURE; essai++) {
@@ -1029,46 +1204,40 @@ async function poseLAcompte(pieceId: string, e: Encaissement): Promise<IssueDeLa
     if (error) throw new Error(error.message);
     const piece = (lue ?? null) as Ligne | null;
     const range = async (raison: string, attenduXof = 0): Promise<IssueDeLaPose> => {
-      await rangeAuRegistre(e.transactionId, cle, e.montantXof, raison, {
+      const neuf = await rangeAuRegistre(e.transactionId, cle, e.montantXof, raison, {
         pieceId, ...(piece?.data?.number ? { numero: String(piece.data.number) } : {}), ...(attenduXof > 0 ? { attenduXof } : {}),
       });
-      return { issue: 'rangee', raison, attenduXof };
+      return { issue: 'rangee', raison, attenduXof, piece, neuf };
     };
     const d = piece ? devisDe(piece) : null;
-    const l = d?.lienDuDevis;
-    if (!piece || !d || !l) return await range('piece_introuvable');
+    if (!piece || !d || !d.lienDuDevis) return await range('piece_introuvable');
     const dejaPorte = porteParLaPiece(piece.data, e.transactionId);
     if (dejaPorte > 0) {
       await rangeAuRegistre(e.transactionId, cle, Math.max(0, e.montantXof - dejaPorte), 'trop_percu', { pieceId });
       return { issue: 'deja', piece };
     }
-    if (l.paiement?.moyen === 'en-ligne') return await range(RAISON_DEJA_REGLE);
-    const arrivee = Date.parse(e.recuLe);
+    if (e.dejaRangee) return { issue: 'rangee', raison: 'deja_rangee', attenduXof: 0, piece, neuf: false };
+    const arrivee = Date.parse(String(e.payeLe || e.recuLe));
     const quand = Number.isFinite(arrivee) ? new Date(arrivee) : new Date();
-    if (!l.accepteLe || !l.place || !placeEncoreTenue({ placeLe: l.placeLe, payee: !!l.paiement?.le, maintenant: quand.getTime() })) {
-      return await range(RAISON_SANS_PLACE);
-    }
-    const attendu = acompteDe(d);
-    if (attendu > 0 && e.montantXof + 1 < attendu) return await range('sous_paye', attendu);
-    const montantXof = attendu > 0 ? Math.min(e.montantXof, attendu) : e.montantXof;
-    const surplusXof = Math.max(0, e.montantXof - montantXof);
+    const j = jugeLaPose(d, e.montantXof, quand.getTime());
+    if (!j.pose) return await range(j.raison, j.attenduXof);
     const versement = {
       id: cle, date: jourDeCotonou(quand), time: heureDeCotonou(quand),
-      amountXof: montantXof, method: 'KkiaPay', cashbox: 'KkiaPay', note: `Acompte du devis · transaction ${e.transactionId}`,
+      amountXof: j.montantXof, method: 'KkiaPay', cashbox: 'KkiaPay', note: `Acompte du devis · transaction ${e.transactionId}`,
     };
-    const trace = { id: cle, transactionId: e.transactionId, payeLe: quand.toISOString(), montantXof, pourboireXof: 0, fraisXof: e.fraisXof, moyen: 'KkiaPay' };
+    const trace = { id: cle, transactionId: e.transactionId, payeLe: quand.toISOString(), montantXof: j.montantXof, pourboireXof: 0, fraisXof: e.fraisXof, moyen: 'KkiaPay' };
     const traces = ((piece.data?.reglementsEnLigne as { id?: unknown }[] | undefined) ?? []).filter((t) => String(t?.id ?? '') !== cle);
     const neuve: Record<string, unknown> = {
       ...(piece.data ?? {}),
-      status: 'confirmé',
+      status: String(piece.data?.status ?? '') === 'payée' ? 'payée' : 'confirmé',
       payments: [...((piece.data?.payments as unknown[]) ?? []), versement],
       reglementsEnLigne: [...traces, trace],
-      lienDuDevis: { ...(piece.data?.lienDuDevis as Record<string, unknown>), paiement: { le: quand.toISOString(), montantXof, moyen: 'en-ligne', transactionId: e.transactionId } },
+      lienDuDevis: { ...(piece.data?.lienDuDevis as Record<string, unknown>), paiement: { le: quand.toISOString(), montantXof: j.montantXof, moyen: 'en-ligne', transactionId: e.transactionId } },
     };
     if (!(await ecris(piece, neuve))) continue;
     /* Le surplus au registre, en trop-perçu ; zéro retire l'entrée d'un refus d'avant (une seule clé par transaction). */
-    await rangeAuRegistre(e.transactionId, cle, surplusXof, 'trop_percu', { pieceId });
-    return { issue: 'posee', piece: { ...piece, data: neuve }, montantXof, surplusXof };
+    await rangeAuRegistre(e.transactionId, cle, j.surplusXof, 'trop_percu', { pieceId });
+    return { issue: 'posee', piece: { ...piece, data: neuve }, montantXof: j.montantXof, surplusXof: j.surplusXof };
   }
   return { issue: 'disputee' };
 }
@@ -1098,10 +1267,46 @@ async function annonceLAcompte(piece: Ligne, montantXof: number): Promise<void> 
   });
 }
 
+/** Les raisons dites à l'équipe (les mots de RAISON_A_RAPPROCHER_DITE, une-seule-porte-pur). */
+const RAISON_DITE_A_L_EQUIPE: Record<string, string> = {
+  devis_sans_place: 'devis sans place tenue', devis_deja_regle: 'devis déjà réglé',
+  sous_paye: 'paiement plus court que l’acompte', piece_introuvable: 'pièce introuvable',
+};
+
+/** « Paiement du devis mis de côté » (contre-relecture A1, m7) : sa page lui
+    promet que la Maison lui écrit ; l'équipe l'apprend par le même canal
+    que l'acompte posé, une fois par argent rangé. */
+async function annonceLArgentMisDeCote(piece: Ligne | null, montantXof: number, raison: string): Promise<void> {
+  const prenom = piece ? String(devisDe(piece).clientName ?? '').trim().split(/\s+/)[0] : '';
+  await previensLePersonnel({
+    titre: 'Paiement du devis mis de côté',
+    corps: `${prenom || 'Une cliente'} · ${new Intl.NumberFormat('fr-FR').format(montantXof)} F en ligne · ${RAISON_DITE_A_L_EQUIPE[raison] ?? 'à rapprocher'}. À rapprocher aux Encaissements, puis lui écrire.`,
+    url: '/trone/#/encaissements',
+  });
+}
+
+/** LA PAGE RELUE, POUR UN REFUS (contre-relecture A1, M5) : la pièce telle
+    qu'elle est maintenant, l'argent qui attend et celui mis de côté. La
+    page du téléphone la prend à la place de l'ancienne : plus de bouton
+    « payer » sous un paiement déjà reçu. Illisible : rien, et la page se
+    relira d'elle-même. */
+async function laPageRelue(jeton: string): Promise<unknown> {
+  try {
+    const piece = await laPieceDuJeton(jeton);
+    return piece ? pageVue(await devisVu(piece)) : { etat: 'introuvable' };
+  } catch {
+    return undefined;
+  }
+}
+
 /** PAYER — l'acompte, en ligne. Le montant ne vient pas du téléphone : il se
     calcule sur la pièce (le taux posé à l'envoi), et la transaction se relit
-    chez KkiaPay. L'ORDRE EST LA RÈGLE : KkiaPay, puis le registre, puis
-    seulement l'accord, la place et le montant. */
+    chez KkiaPay. L'ORDRE EST LA RÈGLE : KkiaPay, puis le lien prouvé avec
+    CE devis, puis le registre, puis seulement l'accord, la place et le
+    montant. Chaque refus rend la page relue (M5) ; ceux d'avant le registre
+    comptent dans la limite d'essais (M1). Après un paiement réussi, une
+    panne ne dit jamais « réessayez » : l'argent est au registre, ou le filet
+    de KkiaPay l'y mettra, et la relève le posera. */
 async function payer(req: Request, b: Record<string, unknown>) {
   if (!(await permis(ipOf(req), 'devis-payer', 20))) return json({ error: 'trop' }, 429);
   const jeton = String(b.jeton ?? '').trim();
@@ -1109,24 +1314,49 @@ async function payer(req: Request, b: Record<string, unknown>) {
   if (!FORME_DU_JETON.test(jeton) || !transactionId || transactionId.length > 100) return json({ error: 'lien' }, 400);
   const piece = await laPieceDuJeton(jeton);
   if (!piece) return json({ error: 'lien_introuvable' }, 404);
+  const refuse = async (corps: Record<string, unknown>, status: number) => json({ ...corps, page: await laPageRelue(jeton) }, status);
+  const refusCompte = async (corps: Record<string, unknown>, status: number) => { await noteUnRefus(SEAU_DES_REFUS, piece.id); return await refuse(corps, status); };
+  /* ⓪ Cinq refus par heure sur ce devis, pas un de plus (M1). */
+  if (await tropDeRefus(SEAU_DES_REFUS, piece.id)) return await refuse({ error: 'trop_d_essais' }, 429);
   /* ① KkiaPay relu : le retour du widget ne prouve rien. */
-  const tx = await transaction(transactionId);
-  if (String(tx.status ?? '').toUpperCase() !== 'SUCCESS') return json({ error: 'echec', detail: tx.failureMessage ?? tx.status ?? '' }, 402);
-  /* ② La transaction à SON devis : jamais déjà comptée ailleurs, inscrite sous sa référence. */
-  if (await porteeAilleurs(transactionId, piece.id)) return json({ error: 'transaction_deja_utilisee' }, 409);
-  const e = await inscrisAuRegistre({ transactionId, reference: referenceDuDevis(piece.id), tx, branchId: piece.branch_id, clientId: String(piece.data?.clientId ?? '') });
-  if (!e) return json({ error: 'transaction_deja_utilisee' }, 409);
-  /* ③ Seulement ensuite : l'accord, la place, le montant. L'argent est posé, ou rangé ; jamais perdu. */
-  const pose = await poseLAcompte(piece.id, e);
-  if (pose.issue === 'posee') {
-    await annonceLAcompte(pose.piece, pose.montantXof);
-    return json({ ok: true, paiementXof: pose.montantXof, ...(pose.surplusXof > 0 ? { surplusXof: pose.surplusXof } : {}), page: page(devisDe(pose.piece)) });
+  let tx: KkiaTransaction;
+  try {
+    tx = await transaction(transactionId);
+  } catch (e) {
+    if ((e as Error)?.message === 'transaction_introuvable') return await refusCompte({ error: 'transaction_introuvable' }, 404);
+    console.error('devis-en-direct : KkiaPay ne repond pas', String((e as Error)?.message ?? e).slice(0, 160));
+    return await refuse({ error: 'kkiapay' }, 502);
   }
-  if (pose.issue === 'deja') return json({ ok: true, deja: true, page: page((await devisVu(pose.piece)).d) });
-  /* La pièce a bougé trois fois sous elle : l'argent est au registre, la relève le posera. */
-  if (pose.issue === 'disputee') return json({ error: 'paiement_en_cours' }, 409);
-  if (pose.raison === 'sous_paye') return json({ error: 'montant', attendu: pose.attenduXof }, 402);
-  return json({ error: 'paiement_a_ranger' }, 409);
+  if (String(tx.status ?? '').toUpperCase() !== 'SUCCESS') return await refusCompte({ error: 'echec', detail: tx.failureMessage ?? tx.status ?? '' }, 402);
+  /* ② Faite pour CE devis : la référence que KkiaPay porte, sinon sa date (M1). */
+  const reference = referenceDuDevis(piece.id);
+  const lien = lienDeLaTransaction(tx, reference, devisDe(piece).lienDuDevis?.creeLe);
+  if (!lien.ok) return await refusCompte({ error: lien.refus }, 409);
+  try {
+    /* ③ Jamais déjà comptée ailleurs ; inscrite sous sa référence. Un paiement trop court SANS référence prouvée n'y entre pas : il n'est peut-être pas le sien (M1). */
+    if (await porteeAilleurs(transactionId, piece.id)) return await refusCompte({ error: 'transaction_deja_utilisee' }, 409);
+    const attendu = ceQueLeDevisAttend(devisDe(piece));
+    if (lien.preuve !== 'reference' && attendu > 0 && enFrancs(tx.amount) + 1 < attendu) return await refusCompte({ error: 'montant', attendu }, 402);
+    const e = await inscrisAuRegistre({
+      transactionId, reference, tx, branchId: piece.branch_id, clientId: String(piece.data?.clientId ?? ''), preuve: lien.preuve, payeLe: lien.payeLe,
+    });
+    if (!e) return await refusCompte({ error: 'transaction_deja_utilisee' }, 409);
+    /* ④ Seulement ensuite : l'accord, la place, le montant. L'argent est posé, ou rangé ; jamais perdu. */
+    const pose = await poseLAcompte(piece.id, e);
+    if (pose.issue === 'posee') {
+      enTacheDeFond(annonceLAcompte(pose.piece, pose.montantXof));
+      return json({ ok: true, paiementXof: pose.montantXof, ...(pose.surplusXof > 0 ? { surplusXof: pose.surplusXof } : {}), page: pageVue(await devisVu(pose.piece)) });
+    }
+    if (pose.issue === 'deja') return json({ ok: true, deja: true, page: pageVue(await devisVu(pose.piece)) });
+    /* La pièce a bougé trois fois sous elle : l'argent est au registre, la relève le posera. */
+    if (pose.issue === 'disputee') return await refuse({ error: 'paiement_en_cours' }, 409);
+    if (pose.neuf) enTacheDeFond(annonceLArgentMisDeCote(pose.piece, e.montantXof, pose.raison));
+    if (pose.raison === 'sous_paye') return await refuse({ error: 'montant', attendu: pose.attenduXof }, 402);
+    return await refuse({ error: 'paiement_a_ranger' }, 409);
+  } catch (err) {
+    console.error('devis-en-direct : le paiement attend la releve', transactionId.slice(0, 8), err instanceof Error ? err.message.slice(0, 160) : String(err));
+    return await refuse({ error: 'paiement_en_cours' }, 409);
+  }
 }
 
 /** JE RÈGLE À L'ACCUEIL — l'autre voie, tant que le comptoir existe. La place
@@ -1136,10 +1366,10 @@ async function aLAccueil(req: Request, b: Record<string, unknown>) {
   const jeton = String(b.jeton ?? '').trim();
   if (!FORME_DU_JETON.test(jeton)) return json({ error: 'lien' }, 400);
   return await surLaPieceRelue(jeton, async (piece) => {
-    const { d } = await devisVu(piece);
+    const { d, recuXof } = await devisVu(piece);
     const l = d.lienDuDevis;
     if (!l) return json({ error: 'lien_introuvable' }, 404);
-    if (l.paiement?.le) return json({ ok: true, deja: true, page: page(d) });
+    if (l.paiement?.le) return json({ ok: true, deja: true, page: pageVue({ d, recuXof }) });
     if (!l.accepteLe) return json({ error: 'pas_accepte' }, 409);
     /* Une place tombée (vingt-quatre heures sans acompte) ne se confirme plus
        à l'accueil : elle en choisit une autre. Rien ne s'écrit pour le dire. */
@@ -1150,7 +1380,7 @@ async function aLAccueil(req: Request, b: Record<string, unknown>) {
       lienDuDevis: { ...(piece.data?.lienDuDevis as Record<string, unknown>), paiement: { le: new Date().toISOString(), montantXof: attendu, moyen: 'accueil' } },
     };
     if (!(await ecris(piece, neuve))) return null;
-    return json({ ok: true, attendu, page: pageDe(piece, neuve) });
+    return json({ ok: true, attendu, page: pageVue({ d: devisDe({ ...piece, data: neuve }), recuXof }) });
   });
 }
 
@@ -1162,14 +1392,23 @@ async function aLAccueil(req: Request, b: Record<string, unknown>) {
    au moins (sa page a sa chance) et depuis moins d'un jour. Elle lit d'abord
    ce que leurs pièces portent déjà, pour TOUTES les lignes en lice, AVANT le
    plafond (vingt, les plus récentes d'abord) : une ligne posée par sa page
-   ne prend jamais la place d'une neuve. Elle pose par le même chemin que la
-   page (`poseLAcompte`), puis marque la ligne (`poseLe`, `posePar:
-   'releve'`, et `rangee` quand l'argent est rangé « à rapprocher », rien
-   sur la pièce), sous condition. Une ligne déjà couverte (posée par sa
-   page, ou rangée) est marquée sans rien poser. Une ligne portée par une
-   AUTRE pièce, une pièce qui bouge sans cesse, une porte en panne : rien
-   n'est marqué, la ligne repasse au passage suivant. `aBlanc: true` dit ce
-   qu'elle poserait, sans rien poser. */
+   ne prend jamais la place d'une neuve. AVANT DE POSER, ELLE RELIT KKIAPAY
+   (contre-relecture A1, M2) : la transaction réussie, du montant de la
+   ligne, et faite pour CE devis quand KkiaPay porte une référence ; sinon
+   la ligne n'est jamais posée : elle est MISE À PART (`releve: 'refusee'`,
+   sa raison), l'équipe la voit « à rapprocher ». Elle pose par le même
+   chemin que la page (`poseLAcompte`, avec l'heure de KkiaPay), puis
+   marque la ligne (`poseLe`, `posePar: 'releve'`, et `rangee` quand
+   l'argent est rangé « à rapprocher », rien sur la pièce), sous condition.
+   Une ligne déjà couverte (posée par sa page, ou rangée) est marquée sans
+   rien poser. Une ligne portée par une AUTRE pièce est mise à part
+   (`releve: 'ignoree'`) : elle ne repasse plus, et ne retient plus la
+   place des neuves (m8). Une pièce qui bouge sans cesse, une porte en
+   panne : rien n'est marqué, la ligne repasse au passage suivant. Le
+   plafond ne compte que les lignes traitées ; passé dix secondes, la
+   relève rend la main (le délai de la base est de quinze, m10) et le reste
+   attend le passage suivant (`reportees`). `aBlanc: true` dit ce qu'elle
+   poserait, sans rien poser ni relire. */
 
 /* LA CLÉ COMPARÉE SANS RIEN LAISSER FUIR : copie du bloc de
    src/shared/cle-du-cron-pur.ts, réécrite par scripts/terminer-copie-serveur.mjs ;
@@ -1220,16 +1459,77 @@ function laLigneDeLaReleve(l: LigneDuRegistre, maintenant: number): LigneDeLaRel
   if (!pieceId) return null;
   if (String(d.status ?? '') !== 'success' || String(d.provider ?? 'kkiapay') !== 'kkiapay') return null;
   if (String(d.origine ?? '') === 'tpe' || String(d.poseLe ?? '').trim()) return null;
+  /* Mise à part par une relève d'avant (refusée, portée ailleurs) : elle ne repasse plus (m2, m8). */
+  if (String(d.releve ?? '').trim()) return null;
   const recuMs = Date.parse(String(d.at ?? ''));
   if (!Number.isFinite(recuMs) || maintenant - recuMs < LA_RELEVE_ATTEND_MS || maintenant - recuMs >= PAIEMENT_EN_VERIFICATION_MS) return null;
   const montantXof = enFrancs(d.amountXof);
   if (!(montantXof > 0)) return null;
-  return { transactionId: id, pieceId, montantXof, fraisXof: enFrancs(d.feesXof), recuLe: String(d.at), recuMs, aRapprocherXof: enFrancs(d.aRapprocherXof), porteXof: 0 };
+  const payeLe = String(d.payeLe ?? '').trim();
+  return {
+    transactionId: id, pieceId, montantXof, fraisXof: enFrancs(d.feesXof), recuLe: String(d.at), ...(payeLe ? { payeLe } : {}),
+    recuMs, aRapprocherXof: enFrancs(d.aRapprocherXof), porteXof: 0,
+  };
 }
 
-/** Les plus récentes d'abord, vingt au plus. */
+/** Les plus récentes d'abord. Le plafond se compte sur les lignes traitées (m8). */
 const lesPlusRecentes = (ls: LigneDeLaReleve[]): LigneDeLaReleve[] =>
-  ls.sort((a, b) => b.recuMs - a.recuMs || (a.transactionId < b.transactionId ? -1 : a.transactionId > b.transactionId ? 1 : 0)).slice(0, PLAFOND_DE_LA_RELEVE);
+  ls.sort((a, b) => b.recuMs - a.recuMs || (a.transactionId < b.transactionId ? -1 : a.transactionId > b.transactionId ? 1 : 0));
+
+/** La relève rend la main avant le délai de la base (quinze secondes, 0069) : le reste attend le passage suivant (m10). */
+const LA_RELEVE_REND_LA_MAIN_MS = 10_000;
+
+/** CE QUE KKIAPAY DIT D'UNE LIGNE DU REGISTRE (contre-relecture A1, M2) :
+    la ligne n'est posée que si KkiaPay la connaît, réussie, du même
+    montant, et faite pour CETTE pièce quand il porte une référence. Sinon
+    la raison de la mise à part. Une panne de KkiaPay (ni oui ni non) fait
+    tomber la ligne : elle repassera. Le même texte vit dans `boutique`. */
+async function ceQueKkiaPayDitDeLaLigne(l: { transactionId: string; montantXof: number }, reference: string): Promise<{ ok: true; payeLe?: string } | { ok: false; raison: string }> {
+  let tx: KkiaTransaction;
+  try {
+    tx = await transaction(l.transactionId);
+  } catch (e) {
+    if ((e as Error)?.message === 'transaction_introuvable') return { ok: false, raison: 'inconnue_de_kkiapay' };
+    throw e;
+  }
+  if (String(tx.status ?? '').toUpperCase() !== 'SUCCESS') return { ok: false, raison: 'pas_reussie_chez_kkiapay' };
+  if (Math.abs(enFrancs(tx.amount) - l.montantXof) > 1) return { ok: false, raison: 'montant_different' };
+  const saReference = laReferenceDeKkiaPay(tx);
+  if (saReference && saReference !== reference) return { ok: false, raison: 'pas_pour_cette_piece' };
+  const paye = Date.parse(String(tx.performed_at ?? ''));
+  return Number.isFinite(paye) ? { ok: true, payeLe: new Date(paye).toISOString() } : { ok: true };
+}
+
+/** LA LIGNE MISE À PART (contre-relecture A1, M2 et m8) : `releve`
+    (`refusee` : KkiaPay ne la confirme pas ; `ignoree` : portée par une
+    autre pièce), sa raison et l'heure ; sous condition, rien d'autre de
+    `data` ne bouge. Elle ne repasse plus, et le Trône la montre « à
+    rapprocher ». Rend vrai quand la ligne porte une marque (celle-ci, ou
+    une d'avant). Le même texte vit dans `boutique`. */
+async function metsLaLigneAPart(transactionId: string, le: string, releve: 'refusee' | 'ignoree', raison: string): Promise<boolean> {
+  for (let essai = 0; essai < 3; essai++) {
+    const { data: ligne, error } = await admin.from('payments').select('id,data,updated_at').eq('id', transactionId).maybeSingle();
+    if (error) throw new Error(error.message);
+    if (!ligne) return false;
+    if (String(ligne.data?.poseLe ?? '').trim() || String(ligne.data?.releve ?? '').trim()) return true;
+    let q = admin.from('payments').update({ data: { ...(ligne.data ?? {}), releve, releveRaison: raison, releveLe: le } }).eq('id', transactionId);
+    if (ligne.updated_at) q = q.eq('updated_at', ligne.updated_at);
+    const { data: ecrites, error: refus } = await q.select('id');
+    if (refus) throw new Error(refus.message);
+    if ((ecrites ?? []).length) return true;
+  }
+  return false;
+}
+
+/** La mise à part, sans faire tomber le passage : une marque qui ne prend pas se dit au journal, et la ligne repassera. */
+async function metsAPartSansTomber(transactionId: string, le: string, releve: 'refusee' | 'ignoree', raison: string): Promise<boolean> {
+  try {
+    return await metsLaLigneAPart(transactionId, le, releve, raison);
+  } catch (e) {
+    console.error('devis-en-direct : la mise a part n a pas pris', transactionId.slice(0, 8), e instanceof Error ? e.message.slice(0, 160) : String(e));
+    return false;
+  }
+}
 
 /** Les pièces de ces lignes, cinquante par lecture. */
 async function lesPieces(ids: readonly string[]): Promise<Map<string, Ligne>> {
@@ -1288,30 +1588,45 @@ async function poserLeRegistre(req: Request, b: Record<string, unknown>) {
   const pieces = enLice.length ? await lesPieces(enLice.map((l) => l.pieceId)) : new Map<string, Ligne>();
   for (const l of enLice) l.porteXof = porteParLaPiece(pieces.get(l.pieceId)?.data, l.transactionId);
   const aPoser = lesPlusRecentes(enLice.filter((l) => l.porteXof + l.aRapprocherXof < l.montantXof));
-  const aMarquer = lesPlusRecentes(enLice.filter((l) => l.porteXof + l.aRapprocherXof >= l.montantXof));
+  const aMarquer = lesPlusRecentes(enLice.filter((l) => l.porteXof + l.aRapprocherXof >= l.montantXof)).slice(0, PLAFOND_DE_LA_RELEVE);
   if (b?.aBlanc === true) {
+    const vues = Math.min(aPoser.length, PLAFOND_DE_LA_RELEVE);
     return json({
-      ok: true, aBlanc: true, vues: aPoser.length, posees: 0, rangees: 0, marquees: 0, ignorees: 0, erreurs: 0, aMarquer: aMarquer.length,
-      lignes: aPoser.map((l) => ({ transaction: l.transactionId.slice(0, 8), montantXof: l.montantXof, depuisMin: Math.round((maintenant - l.recuMs) / 60_000) })),
+      ok: true, aBlanc: true, vues, posees: 0, rangees: 0, marquees: 0, ignorees: 0, refusees: 0, erreurs: 0, reportees: aPoser.length - vues, aMarquer: aMarquer.length,
+      lignes: aPoser.slice(0, PLAFOND_DE_LA_RELEVE).map((l) => ({ transaction: l.transactionId.slice(0, 8), montantXof: l.montantXof, depuisMin: Math.round((maintenant - l.recuMs) / 60_000) })),
     });
   }
 
+  let traitees = 0;
   let posees = 0;
   let rangees = 0;
   let ignorees = 0;
+  let refusees = 0;
   let erreurs = 0;
   const le = new Date().toISOString();
   for (const l of aPoser) {
+    if (traitees >= PLAFOND_DE_LA_RELEVE || Date.now() - maintenant > LA_RELEVE_REND_LA_MAIN_MS) break;
+    traitees += 1;
     try {
-      /* Comptée sur une autre pièce : jamais une seconde fois ; elle repasse, et la direction la voit au registre. */
+      /* Comptée sur une autre pièce : jamais une seconde fois ; mise à part, elle ne repasse plus (m8), et le Trône la montre. */
       if (await porteeAilleurs(l.transactionId, l.pieceId)) {
-        console.error('devis-en-direct : la releve laisse une transaction portee ailleurs', l.transactionId.slice(0, 8));
-        ignorees += 1;
+        console.error('devis-en-direct : la releve met a part une transaction portee ailleurs', l.transactionId.slice(0, 8));
+        if (await metsAPartSansTomber(l.transactionId, le, 'ignoree', 'portee_ailleurs')) ignorees += 1;
+        else erreurs += 1;
         continue;
       }
-      const pose = await poseLAcompte(l.pieceId, l);
+      /* KkiaPay relu (M2) : une ligne qu'il ne confirme pas n'est jamais posée. */
+      const kkia = await ceQueKkiaPayDitDeLaLigne(l, referenceDuDevis(l.pieceId));
+      if (!kkia.ok) {
+        console.error('devis-en-direct : la releve met a part une ligne que KkiaPay ne confirme pas', l.transactionId.slice(0, 8), kkia.raison);
+        if (await metsAPartSansTomber(l.transactionId, le, 'refusee', kkia.raison)) refusees += 1;
+        else erreurs += 1;
+        continue;
+      }
+      const pose = await poseLAcompte(l.pieceId, { ...l, ...(kkia.payeLe ? { payeLe: kkia.payeLe } : {}) });
       if (pose.issue === 'disputee') { erreurs += 1; continue; }
-      if (pose.issue === 'posee') await annonceLAcompte(pose.piece, pose.montantXof);
+      if (pose.issue === 'posee') enTacheDeFond(annonceLAcompte(pose.piece, pose.montantXof));
+      if (pose.issue === 'rangee' && pose.neuf) enTacheDeFond(annonceLArgentMisDeCote(pose.piece, l.montantXof, pose.raison));
       const rangee = pose.issue === 'rangee';
       if (!(await marqueSansTomber(l.transactionId, le, rangee))) { erreurs += 1; continue; }
       if (rangee) rangees += 1;
@@ -1325,10 +1640,11 @@ async function poserLeRegistre(req: Request, b: Record<string, unknown>) {
   /* LES LIGNES DÉJÀ COUVERTES, marquées sans rien poser : posées par leur page, ou rangées « à rapprocher ». */
   let marquees = 0;
   for (const l of aMarquer) {
+    if (Date.now() - maintenant > LA_RELEVE_REND_LA_MAIN_MS) break;
     if (await marqueSansTomber(l.transactionId, le, l.porteXof <= 0)) marquees += 1;
     else erreurs += 1;
   }
-  return json({ ok: true, vues: aPoser.length, posees, rangees, marquees, ignorees, erreurs });
+  return json({ ok: true, vues: traitees, posees, rangees, marquees, ignorees, refusees, erreurs, reportees: aPoser.length - traitees });
 }
 
 Deno.serve(async (req) => {

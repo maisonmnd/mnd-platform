@@ -12,7 +12,13 @@
       la lecture qui n'écrit rien, l'écriture sous condition, la place qui
       tient tant qu'un paiement attend ; la relève de chacune (la clé de
       service, l'attente de sa page, le TPE, la marque, la ligne déjà
-      couverte, l'essai à blanc, le plafond) ;
+      couverte, l'essai à blanc, le plafond) ; et, depuis la contre-relecture
+      (M1 à M5, m1 à m12 sauf m11) : la référence que porte KkiaPay, la date
+      d'un paiement sans référence, la limite d'essais, les noms des champs
+      sans valeurs, la relève qui relit KkiaPay et met à part, les deux
+      formes du numéro, le rendez-vous de la pièce, le surplus et les lignes
+      figées de la Boutique, la page rendue avec chaque refus, deux `payer`
+      concurrents ;
    ② LA MIGRATION 0294, JOUÉE dans PGlite (BANC_PGLITE=<dossier qui porte
       node_modules/@electric-sql/pglite> ; sans lui, cette partie SAUTE,
       dite) : rejouable, deux réveils toutes les cinq minutes, chaque appel
@@ -104,7 +110,8 @@ class Requete {
 }
 const porte = rpcDeLaPorte(db, () => new Date().toISOString());
 const admin = { from: (t: string) => new Requete(t), rpc: (nom: string, a: Record<string, unknown>) => porte(nom, a), auth: { getUser: async () => ({ data: null }) } };
-const transactions: Record<string, { status: string; amount: number; fees: number; source: string }> = {};
+/* Ce que KkiaPay rend : status, amount, fees, source ; et, selon le paiement, sa référence (`state`, `partnerId`) et son heure (`performed_at`). */
+const transactions: Record<string, Any> = {};
 const env: Record<string, string> = {
   SUPABASE_URL: 'http://base', SERVICE_KEY: 'cle-b', CLE_SERVICE: 'cle-a', SUPABASE_SERVICE_ROLE_KEY: 'cle-c',
   KKIAPAY_PUBLIC_KEY: 'pk', KKIAPAY_PRIVATE_KEY: 'pv', KKIAPAY_SECRET_KEY: 'sk',
@@ -119,6 +126,9 @@ const fauxFetch = async (url: string, init?: { body?: string }) => {
 /* Le journal des fonctions, gardé (une clé refusée s'y dit en longueurs seules). */
 const journal: unknown[][] = [];
 console.error = (...a: unknown[]) => { journal.push(a); };
+/* Les noms des champs de KkiaPay, dits une fois par fonction (M1) : gardés, jamais imprimés. */
+const infos: unknown[][] = [];
+console.info = (...a: unknown[]) => { infos.push(a); };
 const charge = (fichier: string): ((req: Request) => Promise<Response>) => {
   let h: ((req: Request) => Promise<Response>) | null = null;
   const module = { exports: {} as Record<string, unknown> };
@@ -171,7 +181,7 @@ const registre = (id: string, reference: string, montant: number, age: number, e
     partnerId: reference, clientId: 'c1', status: 'success', at: ilYA(age), ...extra,
   },
 });
-const paye = (tx: string, montant: number) => { transactions[tx] = { status: 'SUCCESS', amount: montant, fees: Math.round(montant * 0.015), source: 'MTN_BENIN' }; };
+const paye = (tx: string, montant: number, plus: Record<string, unknown> = {}) => { transactions[tx] = { status: 'SUCCESS', amount: montant, fees: Math.round(montant * 0.015), source: 'MTN_BENIN', ...plus }; };
 const remplis = (o: { pieces?: Row[]; payments?: Row[]; rdvs?: Row[] } = {}) => {
   db.invoices = structuredClone(o.pieces ?? [devis('p1', 1)]);
   db.payments = structuredClone(o.payments ?? []);
@@ -258,13 +268,20 @@ dit('D4b la trace du reglement pour le Trone (annonce, recu) et l equipe prevenu
   [(p4.reglementsEnLigne ?? []).map((t: Any) => ({ id: t.id, transactionId: t.transactionId, montantXof: t.montantXof, pourboireXof: t.pourboireXof })),
     pousses.length, pousses[0]?.mode, String(pousses[0]?.body ?? '').includes('9')]);
 
-/* D5 · Plus court que l'acompte : rangé, pas posé. */
+/* D5 · Plus court que l'acompte, la référence de CE devis portée par KkiaPay : rangé, pas posé. */
 remplis();
-paye('tx5', 5000);
+paye('tx5', 5000, { state: JSON.stringify({ partnerId: 'dev-p1', branchId: 'b1' }) });
 const avantD5 = photo('invoices');
 const d5 = await payer(1, 'tx5');
-dit('D5 5 000 pour 9 000 : 402 « montant », l argent au registre (sous_paye 5 000), la piece intacte',
+dit('D5 5 000 pour 9 000, sa reference prouvee : 402 « montant », l argent au registre (sous_paye 5 000), la piece intacte',
   [402, 'montant', 9000, ['dev-p1', 'sous_paye', 5000], true], [d5.status, d5.corps.error, d5.corps.attendu, aRanger('tx5'), photo('invoices') === avantD5]);
+/* D5b · Plus court, SANS référence (contre-relecture A1, M1 règle 3, S16) : rien n'est inscrit, il n'est peut-être pas le sien. */
+remplis();
+paye('tx5b', 5000);
+const avantD5b = photo('invoices', 'payments');
+const d5b = await payer(1, 'tx5b');
+dit('D5b un paiement court sans reference : 402 « montant », RIEN d inscrit au registre, rien sur la piece, la page rendue',
+  [402, 'montant', 9000, true, 'a-payer'], [d5b.status, d5b.corps.error, d5b.corps.attendu, photo('invoices', 'payments') === avantD5b, d5b.corps.page?.etat]);
 
 /* D6 · L'écriture sous condition : le Trône écrit entre la lecture et l'écriture. */
 remplis();
@@ -280,6 +297,130 @@ paye('tx7', 9000);
 const d7 = await payer(1, 'tx7');
 dit('D7 un devis deja regle en ligne : le second paiement rangé (devis_deja_regle), rien de plus sur la piece',
   [409, 'paiement_a_ranger', ['dev-p1', 'devis_deja_regle', 9000], ['kkia-txOld:9000']], [d7.status, d7.corps.error, aRanger('tx7'), versements('p1')]);
+
+/* ── LE DEVIS : LA TRANSACTION EST CELLE DE CE DEVIS (contre-relecture A1, M1) ── */
+const champsDits = JSON.stringify(infos);
+dit('M1 les noms des champs de KkiaPay, une fois par fonction, et AUCUNE valeur',
+  [1, true, false], [infos.filter((a) => String(a[0]).startsWith('devis-en-direct : les champs de KkiaPay')).length,
+    champsDits.includes('amount') && champsDits.includes('status'), /SUCCESS|MTN|9000|tx[A-Z0-9]/.test(champsDits)]);
+remplis({ pieces: [devis('p1', 1), devis('p2', 2)] });
+paye('txM1', 9000, { state: JSON.stringify({ partnerId: 'dev-p2', branchId: 'b1' }) });
+const avantM1 = photo('invoices', 'payments');
+const m1a = await payer(1, 'txM1');
+dit('M1a KkiaPay porte la reference d un AUTRE devis : 409 « pas_pour_cette_piece », RIEN d inscrit, la page rendue',
+  [409, 'pas_pour_cette_piece', true, 'a-payer'], [m1a.status, m1a.corps.error, photo('invoices', 'payments') === avantM1, m1a.corps.page?.etat]);
+remplis();
+paye('txCarte', 50000, { partnerId: 'cc-9' });
+const m1b = await payer(1, 'txCarte');
+dit('M1b la transaction d une carte cadeau (partnerId cc-9) : refusee, jamais inscrite sous le devis (le filet de la carte passera)',
+  [409, 'pas_pour_cette_piece', null], [m1b.status, m1b.corps.error, de('payments', 'txCarte') ?? null]);
+remplis();
+paye('txVieille', 9000, { performed_at: ilYA(6 * HEURE) });
+const m1c = await payer(1, 'txVieille');
+dit('M1c sans reference, payee AVANT la naissance du devis : 409 « avant_la_piece », rien d inscrit', [409, 'avant_la_piece', null, []],
+  [m1c.status, m1c.corps.error, de('payments', 'txVieille') ?? null, versements('p1')]);
+remplis();
+const payeLeM1 = new Date(Date.now() - 20 * MIN).toISOString();
+paye('txNeuve', 9000, { performed_at: payeLeM1 });
+const m1d = await payer(1, 'txNeuve');
+dit('M1d sans reference, payee apres le devis : posee ; la ligne dit preuve sans_reference et l heure de KkiaPay, le versement aussi (m9)',
+  [200, 'sans_reference', payeLeM1, payeLeM1], [m1d.status, de('payments', 'txNeuve')?.preuve, de('payments', 'txNeuve')?.payeLe, de('invoices', 'p1').reglementsEnLigne?.[0]?.payeLe]);
+remplis();
+paye('txAvecRef', 9000, { state: { partnerId: 'dev-p1' } });
+await payer(1, 'txAvecRef');
+dit('M1e la reference prouvee (state objet) : posee, la ligne ne dit pas sans_reference', [['kkia-txAvecRef:9000'], null], [versements('p1'), de('payments', 'txAvecRef')?.preuve ?? null]);
+remplis();
+const essais = [];
+for (let i = 0; i < 5; i++) essais.push((await payer(1, `inconnue-${i}`)).status);
+paye('txApres', 9000);
+const m1f = await payer(1, 'txApres');
+dit('M1f la limite d essais : cinq refus par devis et par heure, le sixieme 429 « trop_d_essais » (la page rendue), rien d inscrit',
+  [[404, 404, 404, 404, 404], 429, 'trop_d_essais', null, 5, 'a-payer'],
+  [essais, m1f.status, m1f.corps.error, de('payments', 'txApres') ?? null, (db.edge_rate_limits ?? []).filter((r) => r.bucket === 'devis-payer-refus' && r.ip === 'p1').length, m1f.corps.page?.etat]);
+remplis({ pieces: [devis('p1', 1), devis('p2', 2)] });
+for (let i = 0; i < 5; i++) await payer(2, `inconnue-${i}`);
+paye('txAutre', 9000);
+const m1g = await payer(1, 'txAutre');
+dit('M1g la limite se compte par devis : un autre devis paie', [200, ['kkia-txAutre:9000']], [m1g.status, versements('p1')]);
+
+/* S2 · La même transaction sur deux devis, en même temps : une seule pose. */
+remplis({ pieces: [devis('p1', 1), devis('p2', 2)] });
+paye('txCourse', 9000);
+const [course1, course2] = await Promise.all([payer(1, 'txCourse'), payer(2, 'txCourse')]);
+dit('M1h deux payer concurrents, deux devis, la meme transaction : une seule pose, l autre « transaction_deja_utilisee »',
+  [1, ['transaction_deja_utilisee'], 1], [[course1, course2].filter((r) => r.status === 200).length,
+    [course1, course2].filter((r) => r.status !== 200).map((r) => r.corps.error), versements('p1').length + versements('p2').length]);
+
+/* ── LE DEVIS : CE QUI A DÉJÀ SERVI, ET CE QUI EST RANGÉ (contre-relecture A1, m1 à m7) ── */
+remplis({ payments: [{ id: 'rcp_7757001', branch_id: 'b1', updated_at: ilYA(MIN), data: { id: 'rcp_7757001', provider: 'kkiapay', origine: 'tpe', amountXof: 9000, partnerId: '', status: 'success', at: ilYA(MIN) } }] });
+paye('7757001', 9000);
+const m1x = await payer(1, '7757001');
+dit('m1 la meme transaction deja au registre sous son autre forme (rcp_7757001) : refusee, rien d inscrit, rien pose',
+  [409, 'transaction_deja_utilisee', null, []], [m1x.status, m1x.corps.error, de('payments', '7757001') ?? null, versements('p1')]);
+remplis({ pieces: [devis('p1', 1, {}, { payments: [{ id: 'esp-1', amountXof: 9000, trace: { kkiapay: { ref: 'rcp_txT2' } } }] })], payments: [registre('txT2', 'dev-p1', 9000, 5 * MIN)] });
+paye('txT2', 9000);
+const m1y = await releve(DEVIS);
+dit('m1b la piece porte la transaction comme reference d un TPE (rcp_txT2) : la releve la marque couverte, rien ne se double',
+  [[0, 0, 0, 1, 0, 0], ['esp-1:9000']], [compte(m1y.corps), versements('p1')]);
+
+remplis({ pieces: [devis('p1', 1, { placeLe: ilYA(25 * HEURE) })] });
+paye('txR4', 9000);
+const m2a = await payer(1, 'txR4');
+const m2c = await appelle(DEVIS, { action: 'confirmer', jeton: jeton(1), jour: '2026-12-21', heure: '11:00' });
+const m2d = await payer(1, 'txR4');
+dit('m2 range (place tombee), une nouvelle place, la page rejoue la meme transaction : jamais posee, « paiement_a_ranger », l argent recu dit a part',
+  ['paiement_a_ranger', 200, 409, 'paiement_a_ranger', [], 9000, 'a-payer'],
+  [m2a.corps.error, m2c.status, m2d.status, m2d.corps.error, versements('p1'), m2d.corps.page?.recuXof, m2d.corps.page?.etat]);
+
+remplis({ pieces: [devis('p1', 1, { paiement: { le: ilYA(HEURE), montantXof: 9000, moyen: 'accueil' } }, { payments: [{ id: 'esp-1', amountXof: 30000, method: 'Espèces' }] })] });
+paye('txS5', 9000);
+const m3a = await payer(1, 'txS5');
+dit('m3 un devis deja paye en entier au comptoir : l acompte en ligne range (devis_deja_regle), rien de plus sur la piece',
+  [409, ['dev-p1', 'devis_deja_regle', 9000], ['esp-1:30000']], [m3a.status, aRanger('txS5'), versements('p1')]);
+remplis({ pieces: [devis('p1', 1, {}, { status: 'payée', payments: [{ id: 'esp-1', amountXof: 25000, method: 'Espèces' }] })] });
+paye('txS20', 9000);
+const m3b = await payer(1, 'txS20');
+dit('m3b plafonne au reste du (5 000 sur un acompte de 9 000), le surplus au registre, et un devis « payée » le reste',
+  [200, 5000, 4000, ['esp-1:25000', 'kkia-txS20:5000'], 'payée', ['dev-p1', 'trop_percu', 4000]],
+  [m3b.status, m3b.corps.paiementXof, m3b.corps.surplusXof, versements('p1'), de('invoices', 'p1').status, aRanger('txS20')]);
+
+remplis({
+  pieces: [devis('p1', 1, { paiement: { le: ilYA(10 * MIN), montantXof: 9000, moyen: 'en-ligne', transactionId: 'txS9' } }, { apptId: 'a1', payments: [{ id: 'kkia-txS9', amountXof: 9000 }] })],
+  payments: [registre('txS9', 'dev-p1', 10000, 10 * MIN)],
+  rdvs: [{ id: 'a1', branch_id: 'b1', updated_at: 't0', data: { id: 'a1', payments: [{ id: 'kkia-txS9', amountXof: 9000, invoiceId: 'p1' }] } }],
+});
+paye('txS9', 10000);
+const m4a = await releve(DEVIS);
+const m4b = await payer(1, 'txS9');
+dit('m4 le rendez-vous de la piece (invoiceId p1) n est pas « porte ailleurs » : le surplus range, la ligne marquee, la page rejoue « deja »',
+  [[1, 1, 0, 0, 0, 0], ['dev-p1', 'trop_percu', 1000], [true, 'releve', null], 200, true],
+  [compte(m4a.corps), aRanger('txS9'), marque('txS9'), m4b.status, m4b.corps.deja]);
+
+remplis({ pieces: [devis('p1', 1, { placeLe: ilYA(25 * HEURE) })], payments: [registre('txS10', 'dev-p1', 9000, MIN)] });
+const m5a = await appelle(DEVIS, { action: 'lire', jeton: jeton(1) });
+dit('m5 la place tombee avant l arrivee de l argent : la page ne le montre pas paye ; recu, dit a part',
+  ['accepte', null, 9000], [m5a.corps.page?.etat, m5a.corps.page?.paiement ?? null, m5a.corps.page?.recuXof]);
+
+remplis({ pieces: [devis('p1', 1, { placeLe: ilYA(25 * HEURE) }), { id: 'f9', branch_id: 'b1', updated_at: 't0', data: { id: 'f9', kind: 'facture', payments: [{ id: 'kkia-txS11', amountXof: 9000 }] } }], payments: [registre('txS11', 'dev-p1', 9000, MIN)] });
+const m6a = await appelle(DEVIS, { action: 'lire', jeton: jeton(1) });
+const m6b = await appelle(DEVIS, { action: 'confirmer', jeton: jeton(1), jour: '2026-12-21', heure: '11:00' });
+dit('m6 une ligne dev- portee par une autre piece : ni montree comme la sienne, ni bloquante (la place se remplace)',
+  ['accepte', null, 200, false, { jour: '2026-12-21', heure: '11:00' }], [m6a.corps.page?.etat, m6a.corps.page?.recuXof ?? null, m6b.status, !!m6b.corps.deja, de('invoices', 'p1').lienDuDevis.place]);
+
+remplis({ pieces: [devis('p1', 1, { placeLe: ilYA(25 * HEURE) })] });
+paye('txS13', 9000);
+await payer(1, 'txS13');
+const pousses1 = pousses.length;
+const titre1 = pousses[0]?.title;
+await payer(1, 'txS13');
+dit('m7 l argent range previent l equipe, une fois (le rejeu ne repreviens pas)', [1, 'Paiement du devis mis de côté', 1, 'staff'], [pousses1, titre1, pousses.length, pousses[0]?.mode]);
+
+/* M5 · La page est rendue avec chaque refus d'après le paiement. */
+remplis({ pieces: [devis('p1', 1, { placeLe: ilYA(25 * HEURE) })] });
+paye('txS19', 9000);
+const m5b = await payer(1, 'txS19');
+dit('M5 un refus apres paiement (paiement_a_ranger) rend la page relue : plus de sceau, l argent recu dit',
+  [409, 'paiement_a_ranger', 'accepte', 9000], [m5b.status, m5b.corps.error, m5b.corps.page?.etat, m5b.corps.page?.recuXof]);
 
 /* ── LE DEVIS : LA LECTURE N'ÉCRIT RIEN ─────────────────────────────── */
 remplis({ pieces: [devis('p1', 1, { placeLe: ilYA(25 * HEURE) })] });
@@ -332,6 +473,7 @@ for (const k of ['cle-a', 'cle-b', 'cle-c']) { remplis(); parCle.push((await rel
 dit('R0b la cle de la base passe : CLE_SERVICE, puis SERVICE_KEY, puis SUPABASE_SERVICE_ROLE_KEY', [200, 200, 200], parCle);
 
 remplis({ payments: [registre('txR', 'dev-p1', 9000, 5 * MIN)] });
+paye('txR', 9000);
 const r1 = await releve(DEVIS);
 dit('R1 un dev- inscrit par le filet de KkiaPay (sa page fermee) : la releve le pose sur son devis, marque la ligne, previent l equipe',
   [200, [1, 1, 0, 0, 0, 0], ['kkia-txR:9000'], 'en-ligne', [true, 'releve', null], 1], [r1.status, compte(r1.corps), versements('p1'), de('invoices', 'p1').lienDuDevis.paiement?.moyen, marque('txR'), pousses.length]);
@@ -356,19 +498,67 @@ const r3 = await releve(DEVIS);
 dit('R3 pose par sa page : la releve ne le reprend pas, elle le marque seulement', [[0, 0, 0, 1, 0, 0], true, [true, 'releve', null]], [compte(r3.corps), photo('invoices') === avantR3, marque('txP')]);
 
 remplis({ pieces: [sansPlace], payments: [registre('txS', 'dev-p1', 9000, 5 * MIN)] });
+paye('txS', 9000);
 const r4 = await releve(DEVIS);
 dit('R4 un dev- sans place : la releve le range (devis_sans_place) et le marque « rangee » ; rien sur la piece',
   [[1, 0, 1, 0, 0, 0], ['dev-p1', 'devis_sans_place', 9000], [true, 'releve', true], []], [compte(r4.corps), aRanger('txS'), marque('txS'), versements('p1')]);
 
 remplis({ pieces: [devis('p1', 1, { placeLe: ilYA(24 * HEURE + MIN) })], payments: [registre('txQ', 'dev-p1', 9000, 5 * MIN)] });
+paye('txQ', 9000);
 const r7 = await releve(DEVIS);
 dit('R7 la place se juge a l arrivee de l argent : tenue quand il est arrive, tombee depuis, l acompte se pose',
   [[1, 1, 0, 0, 0, 0], ['kkia-txQ:9000'], 'en-ligne'], [compte(r7.corps), versements('p1'), de('invoices', 'p1').lienDuDevis.paiement?.moyen]);
+/* m9 · L'arrivée se juge à l'heure de KkiaPay quand il la donne : payée avant la chute de la place, inscrite après. */
+remplis({ pieces: [devis('p1', 1, { placeLe: ilYA(24 * HEURE + 30 * MIN) })], payments: [registre('txM9', 'dev-p1', 9000, 5 * MIN), registre('txM9b', 'dev-p1', 9000, 4 * MIN)] });
+paye('txM9', 9000, { performed_at: ilYA(40 * MIN) });
+paye('txM9b', 9000);
+const r9 = await releve(DEVIS);
+dit('R9 (m9) payee il y a 40 min (place tenue alors), inscrite il y a 5 min : posee ; sans l heure de KkiaPay, l autre se juge a son inscription (place tombee) et se range',
+  [['kkia-txM9:9000'], ['dev-p1', 'devis_sans_place', 9000]], [versements('p1'), aRanger('txM9b')]);
 
 remplis({ pieces: [devis('p1', 1), { id: 'f9', branch_id: 'b1', updated_at: 't0', data: { id: 'f9', kind: 'facture', payments: [{ id: 'kkia-txX', amountXof: 9000 }] } }], payments: [registre('txX', 'dev-p1', 9000, 5 * MIN)] });
+paye('txX', 9000);
 const r8 = await releve(DEVIS);
-dit('R8 une ligne dont la transaction est portee par une autre piece : laissee (ignoree), ni posee ni marquee',
-  [[1, 0, 0, 0, 1, 0], [false, null, null], []], [compte(r8.corps), marque('txX'), versements('p1')]);
+const r8b = await releve(DEVIS);
+dit('R8 une ligne dont la transaction est portee par une autre piece : mise a part (ignoree), ni posee ni marquee posee ; elle ne repasse plus',
+  [[1, 0, 0, 0, 1, 0], [false, null, null], [], ['ignoree', 'portee_ailleurs'], 0], [compte(r8.corps), marque('txX'), versements('p1'), [de('payments', 'txX')?.releve, de('payments', 'txX')?.releveRaison], r8b.corps.vues]);
+
+/* M2 · La relève relit KkiaPay avant de poser. */
+remplis({ payments: [registre('faux-1', 'dev-p1', 9000, 5 * MIN)] });
+const avantM2 = photo('invoices');
+const m2r = await releve(DEVIS);
+const m2r2 = await releve(DEVIS);
+const m2l = await appelle(DEVIS, { action: 'lire', jeton: jeton(1) });
+dit('M2 une ligne forgee, inconnue de KkiaPay : jamais posee, mise a part (refusee, sa raison) ; elle ne repasse plus ; la page ne la montre ni payee ni recue',
+  [1, 0, 1, true, ['refusee', 'inconnue_de_kkiapay'], 0, 'a-payer', null, 0],
+  [m2r.corps.vues, m2r.corps.posees, m2r.corps.refusees, photo('invoices') === avantM2, [de('payments', 'faux-1')?.releve, de('payments', 'faux-1')?.releveRaison],
+    m2r2.corps.vues, m2l.corps.page?.etat, m2l.corps.page?.recuXof ?? null, pousses.length]);
+remplis({ payments: [registre('txMd', 'dev-p1', 9000, 5 * MIN), registre('txMr', 'dev-p1', 9000, 6 * MIN), registre('txMe', 'dev-p1', 9000, 7 * MIN)] });
+paye('txMd', 8000);
+paye('txMr', 9000, { state: JSON.stringify({ partnerId: 'dev-p2' }) });
+transactions.txMe = { status: 'FAILED', amount: 9000, fees: 0, source: 'MTN_BENIN' };
+const m2b = await releve(DEVIS);
+dit('M2b KkiaPay dit un autre montant, une autre piece, un echec : aucune posee, chacune mise a part avec sa raison',
+  [3, 0, 3, [], ['montant_different', 'pas_pour_cette_piece', 'pas_reussie_chez_kkiapay']],
+  [m2b.corps.vues, m2b.corps.posees, m2b.corps.refusees, versements('p1'), ['txMd', 'txMr', 'txMe'].map((t) => de('payments', t)?.releveRaison)]);
+
+/* m8 · Pas de famine : vingt lignes portées ailleurs, plus récentes, ne retiennent plus une ligne saine. */
+{
+  const pieces: Row[] = [devis('p1', 1)];
+  const pays: Row[] = [registre('txSaine', 'dev-p1', 9000, 30 * MIN)];
+  for (let i = 0; i < 20; i++) {
+    const id = `z${String(i).padStart(2, '0')}`;
+    pieces.push(devis(id, 60 + i));
+    pieces.push({ id: `fz${i}`, branch_id: 'b1', updated_at: 't0', data: { id: `fz${i}`, kind: 'facture', payments: [{ id: `kkia-tz${i}`, amountXof: 9000 }] } });
+    pays.push(registre(`tz${i}`, `dev-${id}`, 9000, (3 + i) * MIN));
+  }
+  remplis({ pieces, payments: pays });
+  paye('txSaine', 9000);
+  const f1 = await releve(DEVIS);
+  const f2 = await releve(DEVIS);
+  dit('m8 vingt lignes coincees plus recentes : mises a part au premier passage, la ligne saine posee au suivant',
+    [[20, 0, 0, 0, 20, 0], 1, [1, 1, 0, 0, 0, 0], ['kkia-txSaine:9000']], [compte(f1.corps), f1.corps.reportees, compte(f2.corps), versements('p1')]);
+}
 
 remplis({ payments: [registre('txB2', 'dev-p1', 9000, 5 * MIN)] });
 const avantR5 = photo();
@@ -379,11 +569,12 @@ remplis({
   pieces: Array.from({ length: 22 }, (_, i) => devis(`q${String(i).padStart(2, '0')}`, 40 + i)),
   payments: Array.from({ length: 22 }, (_, i) => registre(`tq${String(i).padStart(2, '0')}`, `dev-q${String(i).padStart(2, '0')}`, 9000, (3 + i) * MIN)),
 });
+for (let i = 0; i < 22; i++) paye(`tq${String(i).padStart(2, '0')}`, 9000);
 const r6 = await releve(DEVIS);
 const posees6 = Array.from({ length: 22 }, (_, i) => `q${String(i).padStart(2, '0')}`).filter((id) => versements(id).length > 0);
 const r6b = await releve(DEVIS);
-dit('R6 vingt par passage, les plus recentes d abord ; le reste au passage suivant',
-  [[20, 20], ['q20', 'q21'], [2, 2]], [[r6.corps.vues, r6.corps.posees], Array.from({ length: 22 }, (_, i) => `q${String(i).padStart(2, '0')}`).filter((id) => !posees6.includes(id)), [r6b.corps.vues, r6b.corps.posees]]);
+dit('R6 vingt par passage, les plus recentes d abord ; le reste au passage suivant (reportees)',
+  [[20, 20, 2], ['q20', 'q21'], [2, 2, 0]], [[r6.corps.vues, r6.corps.posees, r6.corps.reportees], Array.from({ length: 22 }, (_, i) => `q${String(i).padStart(2, '0')}`).filter((id) => !posees6.includes(id)), [r6b.corps.vues, r6b.corps.posees, r6b.corps.reportees]]);
 
 /* ── LA BOUTIQUE ──────────────────────────────────────────────────────── */
 const regler = (id: string, tx: string) => appelle(BOUTIQUE, { action: 'regler', commandeId: id, transactionId: tx });
@@ -394,14 +585,58 @@ dit('B1 la page regle la commande : inscrite sous cmd-o1, posee, la commande pay
   [200, 12000, ['kkia-tb1:12000'], 'payée', 'cmd-o1', null], [b1.status, b1.corps.payeXof, versements('o1'), de('invoices', 'o1').status, de('payments', 'tb1').partnerId, de('payments', 'tb1').aRapprocher ?? null]);
 
 remplis({ pieces: [commande('o1')] });
-paye('tb2', 5000);
+paye('tb2', 5000, { partnerId: 'cmd-o1' });
 const avantB2 = photo('invoices');
 const b2 = await regler('o1', 'tb2');
-dit('B2 un paiement court de la Boutique : 402 « montant », MAIS inscrit au registre et range (sous_paye 5 000), la commande intacte',
-  [402, 'montant', 12000, ['cmd-o1', 'sous_paye', 5000], true], [b2.status, b2.corps.error, b2.corps.attenduXof, aRanger('tb2'), photo('invoices') === avantB2]);
+dit('B2 un paiement court de la Boutique, sa reference prouvee : 402 « montant », MAIS inscrit au registre et range (sous_paye 5 000), la commande intacte, l equipe prevenue',
+  [402, 'montant', 12000, ['cmd-o1', 'sous_paye', 5000], true, ['Paiement de la Boutique mis de côté']], [b2.status, b2.corps.error, b2.corps.attenduXof, aRanger('tb2'), photo('invoices') === avantB2, pousses.map((p) => p.title)]);
 vieillit('tb2');
 const b2r = await releve(BOUTIQUE);
 dit('B2b la releve le marque « rangee » sans rien poser', [[0, 0, 0, 1, 0, 0], [true, 'releve', true], []], [compte(b2r.corps), marque('tb2'), versements('o1')]);
+remplis({ pieces: [commande('o1')] });
+paye('tb2c', 5000);
+const avantB2c = photo('invoices', 'payments');
+const b2c = await regler('o1', 'tb2c');
+dit('B2c un paiement court SANS reference : 402 « montant », rien d inscrit (M1)', [402, 'montant', true], [b2c.status, b2c.corps.error, photo('invoices', 'payments') === avantB2c]);
+remplis({ pieces: [commande('o1')] });
+paye('tbAutre', 12000, { state: JSON.stringify({ partnerId: 'cmd-o2' }) });
+const b2d = await regler('o1', 'tbAutre');
+dit('B2d KkiaPay porte la reference d une autre commande : 409 « pas_pour_cette_piece », rien d inscrit', [409, 'pas_pour_cette_piece', null], [b2d.status, b2d.corps.error, de('payments', 'tbAutre') ?? null]);
+remplis({ pieces: [commande('o1', { boutique: { origine: 'site', remise: 'retrait', paiement: 'kkiapay', totalXof: 12000, creeLe: ilYA(HEURE), etat: 'a-preparer' } })] });
+paye('tbVieille', 12000, { performed_at: ilYA(3 * HEURE) });
+const b2e = await regler('o1', 'tbVieille');
+dit('B2e sans reference, payee avant la commande : 409 « avant_la_piece », rien d inscrit', [409, 'avant_la_piece', null], [b2e.status, b2e.corps.error, de('payments', 'tbVieille') ?? null]);
+remplis({ pieces: [commande('o1')] });
+const essaisB = [];
+for (let i = 0; i < 5; i++) essaisB.push((await regler('o1', `inconnue-${i}`)).status);
+paye('tbApres', 12000);
+const b2f = await regler('o1', 'tbApres');
+dit('B2f la limite d essais de la Boutique : cinq refus par commande et par heure, puis 429 « trop_d_essais », rien d inscrit',
+  [[404, 404, 404, 404, 404], 429, 'trop_d_essais', null], [essaisB, b2f.status, b2f.corps.error, de('payments', 'tbApres') ?? null]);
+dit('B2g les noms des champs de KkiaPay, une fois pour la Boutique aussi, sans valeur',
+  [1, false], [infos.filter((a) => String(a[0]).startsWith('boutique : les champs de KkiaPay')).length, /SUCCESS|MTN|12000|tb[A-Z0-9]/.test(JSON.stringify(infos))]);
+/* M3 · Le surplus de la Boutique est rangé ; M4 · les lignes de la commande sont figées. */
+remplis({ pieces: [commande('o1', { payments: [{ id: 'esp-1', amountXof: 6000 }] })] });
+paye('tbS6', 12000);
+const b6m = await regler('o1', 'tbS6');
+dit('M3 du 12 000, deja 6 000 verses, paye 12 000 : le reste du (6 000) pose, la commande payee, le surplus 6 000 au registre (trop_percu)',
+  [200, 6000, 6000, ['esp-1:6000', 'kkia-tbS6:6000'], 'payée', ['cmd-o1', 'trop_percu', 6000]],
+  [b6m.status, b6m.corps.payeXof, b6m.corps.surplusXof, versements('o1'), de('invoices', 'o1').status, aRanger('tbS6')]);
+remplis({ pieces: [commande('o1')], payments: [registre('tbS7', 'cmd-o1', 12000, 5 * MIN)] });
+db.catalog_products = [{ id: 'p1', data: { name: 'Huile', priceXof: 7000, stock: 5 } }];
+paye('tbS7', 12000);
+const b7m = await releve(BOUTIQUE);
+dit('M4 le prix du catalogue monte apres la commande : la commande garde ses lignes, la releve pose 12 000, la commande payee',
+  [[1, 1, 0, 0, 0, 0], ['kkia-tbS7:12000'], 'payée'], [compte(b7m.corps), versements('o1'), de('invoices', 'o1').status]);
+remplis({ pieces: [commande('o1')] });
+db.catalog_products = [{ id: 'p1', data: { name: 'Huile', priceXof: 7000, stock: 5 } }];
+paye('tbS7b', 12000);
+const b7p = await regler('o1', 'tbS7b');
+dit('M4b la page aussi : 12 000 pour les lignes figees de 12 000, payee', [200, 12000, 'payée'], [b7p.status, b7p.corps.payeXof, de('invoices', 'o1').status]);
+remplis({ pieces: [commande('o1')], payments: [registre('tbFaux', 'cmd-o1', 12000, 5 * MIN)] });
+const b8m = await releve(BOUTIQUE);
+dit('M2c la releve de la Boutique devant une ligne inconnue de KkiaPay : jamais posee, mise a part (refusee)',
+  [1, 0, 1, [], 'refusee'], [b8m.corps.vues, b8m.corps.posees, b8m.corps.refusees, versements('o1'), de('payments', 'tbFaux')?.releve]);
 
 remplis({ pieces: [commande('o1', { payments: [{ id: 'esp-1', amountXof: 12000 }], status: 'payée' })] });
 paye('tb3', 12000);
@@ -433,6 +668,7 @@ const b6sans = await releve(BOUTIQUE, '');
 const tracesB = JSON.stringify(journal);
 dit('B6 la releve de la Boutique sans la cle : 401 « reserve », rien ne bouge, le refus au journal a son nom',
   [401, 'reserve', true, true], [b6sans.status, b6sans.corps.error, photo() === avantB6, tracesB.includes('boutique : cl')]);
+paye('tb6', 12000);
 const b6 = await releve(BOUTIQUE);
 dit('B6b un cmd- inscrit par le filet (page fermee) : la releve le pose, la commande payee, la ligne marquee',
   [200, [1, 1, 0, 0, 0, 0], ['kkia-tb6:12000'], 'payée', [true, 'releve', null]], [b6.status, compte(b6.corps), versements('o1'), de('invoices', 'o1').status, marque('tb6')]);
@@ -506,18 +742,21 @@ if (!PGlite) {
     await reponse(r3, 401, JSON.stringify({ version: '2026-12-16-a', ok: false, error: 'reserve' }));
     await reponse(r4, 200, JSON.stringify({ version: '2026-12-16-a', ok: true, vues: 1, posees: 0, rangees: 0, marquees: 0, ignorees: 1, erreurs: 0 }));
     await reponse(r6, null, null, { timed: true });
+    const r7 = await lance('les-devis-se-posent-seuls');
+    await reponse(r7, 200, JSON.stringify({ version: '2026-12-16-a', ok: true, vues: 2, posees: 1, rangees: 0, marquees: 0, ignorees: 0, refusees: 1, erreurs: 0, reportees: 0 }));
     const guet = await tous('select * from public.guet_des_paiements_en_ligne(1)');
-    const ligne = (id: number) => { const g = guet.find((x) => Number(x.requete) === id); return g ? [g.fonction, g.statut, g.version, g.vues, g.posees, g.rangees, g.marquees, g.panne] : null; };
-    dit('P3 le guet lit chaque appel avec sa fonction et sa reponse : les comptes, la version, la panne dite',
-      [6,
-        ['devis-en-direct', 200, '2026-12-16-a', 2, 1, 1, 3, null],
-        ['boutique', 400, '2026-10-22-a', null, null, null, null, 'action inconnue : la fonction n\'est pas encore en 2026-12-16-a'],
-        ['devis-en-direct', 401, '2026-12-16-a', null, null, null, null, 'clé refusée : la clé de la base n\'est pas celle de la fonction'],
-        ['boutique', 200, '2026-12-16-a', 1, 0, 0, 0, 'une ligne au moins attend : sa transaction est portée par une autre pièce'],
-        ['devis-en-direct', null, null, null, null, null, null, 'pas de réponse (encore en route, ou effacée par pg_net)'],
-        ['boutique', null, null, null, null, null, null, 'délai dépassé : la base n\'a pas attendu la réponse']],
-      [guet.length, ligne(rd), ligne(rb), ligne(r3), ligne(r4), ligne(r5), ligne(r6)]);
-    dit('P4 le guet dit les plus recents d abord', [r6, r5], guet.slice(0, 2).map((g) => Number(g.requete)));
+    const ligne = (id: number) => { const g = guet.find((x) => Number(x.requete) === id); return g ? [g.fonction, g.statut, g.version, g.vues, g.posees, g.rangees, g.marquees, g.refusees, g.panne] : null; };
+    dit('P3 le guet lit chaque appel avec sa fonction et sa reponse : les comptes, la version, la panne dite (les refusees de KkiaPay comprises)',
+      [7,
+        ['devis-en-direct', 200, '2026-12-16-a', 2, 1, 1, 3, null, null],
+        ['boutique', 400, '2026-10-22-a', null, null, null, null, null, 'action inconnue : la fonction n\'est pas encore en 2026-12-16-a'],
+        ['devis-en-direct', 401, '2026-12-16-a', null, null, null, null, null, 'clé refusée : la clé de la base n\'est pas celle de la fonction'],
+        ['boutique', 200, '2026-12-16-a', 1, 0, 0, 0, null, 'une ligne au moins mise à part : sa transaction est portée par une autre pièce'],
+        ['devis-en-direct', null, null, null, null, null, null, null, 'pas de réponse (encore en route, ou effacée par pg_net)'],
+        ['boutique', null, null, null, null, null, null, null, 'délai dépassé : la base n\'a pas attendu la réponse'],
+        ['devis-en-direct', 200, '2026-12-16-a', 2, 1, 0, 0, 1, 'une ligne au moins refusée : KkiaPay ne la confirme pas (à rapprocher au Trône)']],
+      [guet.length, ligne(rd), ligne(rb), ligne(r3), ligne(r4), ligne(r5), ligne(r6), ligne(r7)]);
+    dit('P4 le guet dit les plus recents d abord', [r7, r6], guet.slice(0, 2).map((g) => Number(g.requete)));
     await base.query(`insert into public.releves_en_ligne (requete, fonction, le) values (9001, 'boutique', now() - interval '3 days'), (9002, 'devis-en-direct', now() - interval '2 hours')`);
     const dansLHeure = (await tous('select requete from public.guet_des_paiements_en_ligne(1)')).some((g) => Number(g.requete) === 9002);
     const dansLes6 = (await tous('select requete from public.guet_des_paiements_en_ligne(6)')).some((g) => Number(g.requete) === 9002);
