@@ -243,7 +243,7 @@ const marque = (id: string) => [!!String(de('payments', id)?.poseLe ?? ''), de('
 const rangee = (id: string) => de('payments', id)?.rangee ?? null;
 const photo = () => JSON.stringify(Object.fromEntries(['appointments', 'invoices', 'payments'].map((t) => [t, db[t]])));
 
-dit('F0 la fonction dit sa version', [200, '2026-12-16-a'], await appelle().then((r) => [r.status, r.corps.version]));
+dit('F0 la fonction dit sa version', [200, '2026-12-16-b'], await appelle().then((r) => [r.status, r.corps.version]));
 
 /* F1 · La clé de service seule. */
 remplis({ payments: [registre('tx1', 'reg-r1', 12000, 5 * MIN)] });

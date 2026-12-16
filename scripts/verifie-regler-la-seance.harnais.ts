@@ -12,7 +12,7 @@
 import {
   ALPHABET_DU_JETON, LONGUEUR_DU_JETON, jetonDe, estUnJeton, parametreDuLien, jetonDuParametre, referenceDuRdv,
   totalDeLaPiece, regleDeLaPiece, resteDeLaPiece, laPieceDuRdv, etatDuLien, partageDuPaiement, versementEnLigne,
-  pieceReglee, rdvRegle, pageDuLien, moyenDit, dejaInscrit,
+  pieceReglee, lesPosesAvecLeMerci, rdvRegle, pageDuLien, moyenDit, dejaInscrit,
   repartitionDuFoyer, pageDuFoyer, referenceDuFoyer, idDuVersementDuFoyer, jourCourtDit,
   type PieceLue, type RdvLu, type ReglementEnLigne,
 } from '../src/shared/regler-la-seance-pur';
@@ -94,6 +94,19 @@ const apres = pieceReglee(facture, v, 1000, trace);
 dit('la piece se solde, le pourboire va a tipXof (hors chiffre), la trace suit', ['payée', 0, 1000, 1, 31000], [apres.status, resteDeLaPiece(apres), apres.tipXof, apres.reglementsEnLigne?.length, totalDeLaPiece(apres)]);
 dit('... un reglement partiel garde le statut', 'envoyée', pieceReglee(facture, { ...v, amountXof: 10000 }, 0, trace).status);
 dit('... la trace ne se double pas sur un rejeu', 1, pieceReglee(apres, v, 0, trace).reglementsEnLigne?.length);
+/* M1 (Portes du paiement, 16 décembre 2026) : le merci payé en ligne se pose au jour et dans la caisse de CE
+   versement (la caisse du jour et la clôture le lisent d'abord), jamais au jour du premier versement. */
+dit('M1 le merci se pose au jour et dans la caisse du versement, sous sa cle', [{ jour: '2026-10-27', caisse: 'KkiaPay', xof: 1000, versementId: 'kkia-tx1' }], apres.pourboiresPoses);
+dit('M1 ... sans merci rien ne se pose ; un rejeu garde la ligne ; relu, le meme versement remplace la sienne, jamais deux ; une ligne du Trone demeure',
+  [undefined, 1, [1500], 2],
+  [pieceReglee(facture, v, 0, trace).pourboiresPoses, pieceReglee(apres, v, 0, trace).pourboiresPoses?.length,
+    (lesPosesAvecLeMerci(apres, v, 1500) as { xof: number }[] | null)?.map((x) => x.xof),
+    lesPosesAvecLeMerci({ pourboiresPoses: [{ jour: '2026-10-20', caisse: 'Caisse', xof: 500 }] }, v, 1000)?.length]);
+dit('M1 ... rien pour une piece ou un versement en devise, l avoir, l acompte, sans caisse, sans jour lisible, sans cle, des poses illisibles',
+  [null, null, null, null, null, null, null, null],
+  [lesPosesAvecLeMerci({ fx: { code: 'EUR', rate: 655.957 } }, v, 1000), lesPosesAvecLeMerci({}, { ...v, fx: { code: 'EUR' } }, 1000), lesPosesAvecLeMerci({}, { ...v, method: 'Avoir' }, 1000),
+    lesPosesAvecLeMerci({}, { ...v, method: 'Acompte' }, 1000), lesPosesAvecLeMerci({}, { ...v, cashbox: ' ' }, 1000), lesPosesAvecLeMerci({}, { ...v, date: '27/10/2026' }, 1000),
+    lesPosesAvecLeMerci({}, { ...v, id: undefined }, 1000), lesPosesAvecLeMerci({ pourboiresPoses: { x: 1 } }, v, 1000)]);
 dit('dejaInscrit reconnait la transaction posee', [true, false], [dejaInscrit(apres, 'tx1'), dejaInscrit(apres, 'tx2')]);
 const rdvApres = rdvRegle({ ...rdv, payments: [{ id: 'ac', amountXof: 7500, date: '2026-10-22' }] }, v, 'f1');
 dit('le rendez-vous recoit le meme versement, avec sa piece, et le paye suit le journal', [['ac', 'kkia-tx1'], 31000, 'f1'], [rdvApres.payments?.map((x) => x.id), rdvApres.paidXof, rdvApres.payments?.[1]?.invoiceId]);
@@ -274,7 +287,7 @@ const remplis = () => {
 };
 remplis();
 const sante = await appelle();
-dit('GET : la version et les secrets en booleens, sans valeur', ['2026-12-16-a',{ public: true, private: true, secret: true, service: true }], [sante.corps.version, sante.corps.secrets]);
+dit('GET : la version et les secrets en booleens, sans valeur', ['2026-12-16-b',{ public: true, private: true, secret: true, service: true }], [sante.corps.version, sante.corps.secrets]);
 const lu = await appelle({ action: 'lire', jeton: j });
 dit('lire : le juste reste et le prenom, et la premiere ouverture se note sur le rendez-vous',
   [200, 'a-regler', 23500, 'Awa', true], [lu.status, lu.corps.page?.etat, lu.corps.page?.resteXof, lu.corps.page?.prenom, !!db.appointments[0].data.lienDeReglement.ouvertLe]);

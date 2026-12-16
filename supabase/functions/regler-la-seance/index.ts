@@ -111,7 +111,11 @@ const enClairDuLibelle = (libelle: string, services: readonly { name?: unknown; 
    Même version, après la contre-relecture : la marque ne vaut que SCELLÉE par collecte-mtn pour CE rendez-vous (bloc
    ⟨sceau-des-frais⟩, le même dans les deux fonctions, un HMAC dérivé de la clé de service) ; sans sceau, au sceau faux ou
    retouchée, la page ne dit rien d'offert. */
-const VERSION = '2026-12-16-a';
+/* 2026-12-16-b : le merci payé en ligne se pose à son jour (les Portes du paiement, M1). La copie de `pieceReglee`
+   pose le merci au jour et dans la caisse de CE versement (`pourboiresPoses`, `lesPosesAvecLeMerci`). Dans la
+   fonction, rien ne bouge : l'argent passe par `verse_sur_la_piece`, et c'est la base qui pose ce merci (migration
+   0297, `pose_le_merci_a_son_jour`, la même règle). */
+const VERSION = '2026-12-16-b';
 
 const SUPABASE_URL = Deno.env.get('SUPABASE_URL')!;
 const SERVICE_KEY = Deno.env.get('SERVICE_KEY') ?? Deno.env.get('SUPABASE_SERVICE_ROLE_KEY')!;
@@ -326,10 +330,29 @@ export function versementEnLigne(o: { transactionId: string; montantXof: number;
 export const dejaInscrit = (p: PieceLue, transactionId: string): boolean =>
   (p.payments ?? []).some((v) => v.id === `${PREFIXE_DU_VERSEMENT}${transactionId}`);
 
+export type PoseDuMerci = { jour: string; caisse: string; xof: number; versementId: string };
+
+export function lesPosesAvecLeMerci(piece: unknown, versement: unknown, merciXof: unknown): unknown[] | null {
+  const objet = (x: unknown): x is Record<string, unknown> => !!x && typeof x === 'object' && !Array.isArray(x);
+  const p = objet(piece) ? piece : {};
+  const v = objet(versement) ? versement : {};
+  const xof = Math.round(n(merciXof));
+  const cle = typeof v.id === 'string' ? v.id : '';
+  const jour = typeof v.date === 'string' ? v.date.slice(0, 10) : '';
+  const caisse = typeof v.cashbox === 'string' ? v.cashbox : '';
+  if (!(xof > 0) || !cle || !/^[0-9]{4}-[0-9]{2}-[0-9]{2}$/.test(jour) || !caisse.trim()) return null;
+  if (objet(p.fx) || objet(v.fx) || v.method === 'Avoir' || v.method === 'Acompte') return null;
+  const avant = p.pourboiresPoses;
+  if (avant !== undefined && avant !== null && !Array.isArray(avant)) return null;
+  const pose: PoseDuMerci = { jour, caisse, xof, versementId: cle };
+  return [...(Array.isArray(avant) ? avant : []).filter((x) => !(objet(x) && x.versementId === cle)), pose];
+}
+
 export function pieceReglee(p: PieceLue, v: VersementLu, pourboireXof: number, trace: ReglementEnLigne): PieceLue {
   const payments = [...(p.payments ?? []), v];
   const suivante: PieceLue = { ...p, payments };
   const solde = resteDeLaPiece(suivante) <= 0;
+  const poses = pourboireXof > 0 ? lesPosesAvecLeMerci(p, v, pourboireXof) : null;
   return {
     ...suivante,
     status: solde ? 'payée' : p.status,
@@ -337,6 +360,7 @@ export function pieceReglee(p: PieceLue, v: VersementLu, pourboireXof: number, t
     cashbox: p.cashbox ?? CAISSE_EN_LIGNE,
     time: p.time ?? v.time,
     ...(pourboireXof > 0 ? { tipXof: n(p.tipXof) + Math.round(pourboireXof) } : {}),
+    ...(poses ? { pourboiresPoses: poses } : {}),
     reglementsEnLigne: [...(p.reglementsEnLigne ?? []).filter((r) => r.id !== trace.id), trace],
   };
 }

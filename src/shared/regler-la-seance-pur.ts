@@ -243,12 +243,44 @@ export function versementEnLigne(o: { transactionId: string; montantXof: number;
 export const dejaInscrit = (p: PieceLue, transactionId: string): boolean =>
   (p.payments ?? []).some((v) => v.id === `${PREFIXE_DU_VERSEMENT}${transactionId}`);
 
+/** LE MERCI PAYÉ EN LIGNE SE POSE À SON JOUR (les Portes du paiement, M1,
+    16 décembre 2026). Le merci qu'elle ajoute en réglant en ligne entre au
+    jour de CE versement et dans SA caisse (`Invoice.pourboiresPoses`, que la
+    caisse du jour et la clôture du soir lisent d'abord), jamais au jour du
+    premier versement de la pièce : le reste réglé le lendemain par le lien,
+    avec un merci, partait à la veille, dans les espèces de la veille. Une
+    ligne par versement (`versementId`) : relue ou rejouée, elle se remplace,
+    jamais deux. Rien quand le merci est nul, sans jour lisible ou sans
+    caisse, pour une pièce ou un versement en devise, pour l'avoir ou
+    l'acompte, ni quand la pièce porte des posés illisibles : la règle d'avant
+    s'applique (le jour du premier versement). Rend la liste neuve, ou null
+    quand rien ne se pose. La même règle que `pose_le_merci_a_son_jour`
+    (migration 0297) ; le banc une-seule-porte les confronte dans PGlite. */
+export type PoseDuMerci = { jour: string; caisse: string; xof: number; versementId: string };
+export function lesPosesAvecLeMerci(piece: unknown, versement: unknown, merciXof: unknown): unknown[] | null {
+  const objet = (x: unknown): x is Record<string, unknown> => !!x && typeof x === 'object' && !Array.isArray(x);
+  const p = objet(piece) ? piece : {};
+  const v = objet(versement) ? versement : {};
+  const xof = Math.round(n(merciXof));
+  const cle = typeof v.id === 'string' ? v.id : '';
+  const jour = typeof v.date === 'string' ? v.date.slice(0, 10) : '';
+  const caisse = typeof v.cashbox === 'string' ? v.cashbox : '';
+  if (!(xof > 0) || !cle || !/^[0-9]{4}-[0-9]{2}-[0-9]{2}$/.test(jour) || !caisse.trim()) return null;
+  if (objet(p.fx) || objet(v.fx) || v.method === 'Avoir' || v.method === 'Acompte') return null;
+  const avant = p.pourboiresPoses;
+  if (avant !== undefined && avant !== null && !Array.isArray(avant)) return null;
+  const pose: PoseDuMerci = { jour, caisse, xof, versementId: cle };
+  return [...(Array.isArray(avant) ? avant : []).filter((x) => !(objet(x) && x.versementId === cle)), pose];
+}
+
 /** LA PIÈCE APRÈS LE RÈGLEMENT : le versement, le statut qui suit l'argent,
-    le pourboire à part (tipXof) et la trace pour le Trône. */
+    le pourboire à part (tipXof), posé au jour et dans la caisse de ce
+    versement (M1), et la trace pour le Trône. */
 export function pieceReglee(p: PieceLue, v: VersementLu, pourboireXof: number, trace: ReglementEnLigne): PieceLue {
   const payments = [...(p.payments ?? []), v];
   const suivante: PieceLue = { ...p, payments };
   const solde = resteDeLaPiece(suivante) <= 0;
+  const poses = pourboireXof > 0 ? lesPosesAvecLeMerci(p, v, pourboireXof) : null;
   return {
     ...suivante,
     status: solde ? 'payée' : p.status,
@@ -256,6 +288,7 @@ export function pieceReglee(p: PieceLue, v: VersementLu, pourboireXof: number, t
     cashbox: p.cashbox ?? CAISSE_EN_LIGNE,
     time: p.time ?? v.time,
     ...(pourboireXof > 0 ? { tipXof: n(p.tipXof) + Math.round(pourboireXof) } : {}),
+    ...(poses ? { pourboiresPoses: poses } : {}),
     reglementsEnLigne: [...(p.reglementsEnLigne ?? []).filter((r) => r.id !== trace.id), trace],
   };
 }

@@ -310,8 +310,14 @@ export type Invoice = {
       décembre 2026, A2) : sur une pièce reprise (la pièce soldée rouverte
       pour un pourboire, le merci d'une collecte MTN rapprochée), chacun à SON
       jour et dans SA caisse. `pourboiresDesPieces` les lit d'abord ; le
-      reste de `tipXof` suit la règle d'avant (le premier versement). */
-  pourboiresPoses?: { jour: string; caisse: string; xof: number }[];
+      reste de `tipXof` suit la règle d'avant (le premier versement).
+      LE MERCI PAYÉ EN LIGNE (M1, 16 décembre 2026) s'y pose aussi, par le
+      serveur (la porte de la base, 0297 ; le lien FedaPay) : au jour et dans
+      la caisse de SON versement, une ligne par versement, qui porte son
+      identifiant (`versementId`) ; relue, elle se remplace. Les lignes du
+      Trône n'en ont pas. Les lecteurs ne lisent que le jour, la caisse et
+      le montant. */
+  pourboiresPoses?: { jour: string; caisse: string; xof: number; versementId?: string }[];
   /** RÉGLÉE PAR LA CLIENTE DEPUIS SON TÉLÉPHONE (25 octobre 2026) : la trace
       que la fonction `regler-la-seance` pose avec son versement kkia-… ; le
       Trône y lit le pourboire de l'équipe, le reçu et l'annonce. */

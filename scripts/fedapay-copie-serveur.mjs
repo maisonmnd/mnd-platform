@@ -28,7 +28,9 @@ export const DECLARATIONS = [
     debut: '// ── DEBUT copie de shared/regler-la-seance-pur.ts (fedapay-copie-serveur la réécrit, verifie-regler-par-fedapay la compare)',
     fin: '// ── FIN copie de shared/regler-la-seance-pur.ts',
     noms: ['LienDeReglement', 'ReglementEnLigne', 'LigneLue', 'VersementLu', 'PieceLue', 'RdvLu', 'LienDuFoyer',
-      'ALPHABET_DU_JETON', 'LONGUEUR_DU_JETON', 'estUnJeton', 'n', 'netDeLaLigne', 'totalDeLaPiece', 'regleDeLaPiece', 'resteDeLaPiece', 'laPieceDuRdv', 'rdvRegle'],
+      'ALPHABET_DU_JETON', 'LONGUEUR_DU_JETON', 'estUnJeton', 'n', 'netDeLaLigne', 'totalDeLaPiece', 'regleDeLaPiece', 'resteDeLaPiece', 'laPieceDuRdv', 'rdvRegle',
+      /* Le merci payé en ligne se pose à son jour (les Portes du paiement, M1, 16 décembre 2026). */
+      'PoseDuMerci', 'lesPosesAvecLeMerci'],
   },
   {
     source: 'src/shared/mnd-pay-pur.ts',

@@ -30,7 +30,7 @@
    l'honneur de terminer-et-regler-pur) y sont recopiées par le même script. */
 
 import { compteDeLaDemande, moyenDeLaPiece, type ReglagesMndPay } from './mnd-pay-pur';
-import { rdvRegle, resteDeLaPiece, type PieceLue, type RdvLu, type ReglementEnLigne, type VersementLu } from './regler-la-seance-pur';
+import { lesPosesAvecLeMerci, rdvRegle, resteDeLaPiece, type PieceLue, type RdvLu, type ReglementEnLigne, type VersementLu } from './regler-la-seance-pur';
 import { honneurAuReglement } from './terminer-et-regler-pur';
 
 /* ⟨regler-par-fedapay⟩ */
@@ -227,11 +227,14 @@ export function traceDuLien(d: DemandeDuLien, v: VersementLu, quandMs: number, p
 
 /** LA PIÈCE APRÈS LE RÈGLEMENT : le versement, le statut qui suit l'argent,
     le merci à part (tipXof), la trace. La forme de `pieceReglee`
-    (regler-la-seance-pur.ts), la caisse FedaPay en plus. */
+    (regler-la-seance-pur.ts), la caisse FedaPay en plus. Le merci se pose
+    au jour et dans la caisse de CE versement (M1, `lesPosesAvecLeMerci`),
+    jamais au jour du premier versement de la pièce. */
 export function pieceRegleeParLeLien(p: PieceLue, v: VersementLu, pourboireXof: number, trace: ReglementEnLigne): PieceLue {
   const payments = [...(p.payments ?? []), v];
   const suivante: PieceLue = { ...p, payments };
   const solde = resteDeLaPiece(suivante) <= 0;
+  const poses = entier(pourboireXof) > 0 ? lesPosesAvecLeMerci(p, v, entier(pourboireXof)) : null;
   return {
     ...suivante,
     status: solde ? 'payée' : p.status,
@@ -239,6 +242,7 @@ export function pieceRegleeParLeLien(p: PieceLue, v: VersementLu, pourboireXof: 
     cashbox: p.cashbox ?? CAISSE_FEDAPAY_DU_LIEN,
     time: p.time ?? v.time,
     ...(pourboireXof > 0 ? { tipXof: entier(p.tipXof) + entier(pourboireXof) } : {}),
+    ...(poses ? { pourboiresPoses: poses } : {}),
     reglementsEnLigne: [...(p.reglementsEnLigne ?? []).filter((r) => r.id !== trace.id), trace],
   };
 }

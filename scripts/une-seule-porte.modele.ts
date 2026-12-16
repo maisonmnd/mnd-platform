@@ -1,6 +1,7 @@
 /* LA PORTE DE LA BASE, EN MÉMOIRE — pour les bancs (1er décembre 2026, A6).
 
-   `verse_sur_la_piece` et `range_au_registre` (migration 0266) écrits en
+   `verse_sur_la_piece` (migration 0266, remplacée par 0297 : le merci posé
+   à son jour) et `range_au_registre` (0266) écrits en
    JavaScript, ligne pour ligne, sur les tables simulées des harnais
    (`db[table]` : des lignes `{ id, branch_id, data, updated_at }`). Les
    bancs qui rejouent la VRAIE fonction `regler-la-seance` contre une base
@@ -12,7 +13,7 @@
 
    Ce n'est pas du code de la Maison : rien de `src/` ne l'importe. */
 import { partageALaPiece } from '../src/shared/une-seule-porte-pur';
-import { resteDeLaPiece, type PieceLue } from '../src/shared/regler-la-seance-pur';
+import { resteDeLaPiece, lesPosesAvecLeMerci, type PieceLue } from '../src/shared/regler-la-seance-pur';
 
 type Row = { id?: string; branch_id?: string | null; data?: any; updated_at?: string; [k: string]: unknown };
 export type BaseSimulee = Record<string, Row[]>;
@@ -114,6 +115,9 @@ export function verseSurLaPiece(db: BaseSimulee, pieceId: unknown, versement: un
             const rap = Math.round(nombreDeLaBase(trace.aRapprocherXof)) - bouge;
             const neuve = { ...sans(trace, ['pourboireXof', 'aRapprocherXof']), pourboireXof: Math.round(nombreDeLaBase(trace.pourboireXof)) + bouge, ...(rap > 0 ? { aRapprocherXof: rap } : {}) };
             data = { ...data, tipXof: nombreDeLaBase(data.tipXof) + bouge, reglementsEnLigne: traces.map((x) => (estLaSienne(x) ? neuve : x)) };
+            /* M1 (0297) : tout le merci de ce versement, à son jour, dans sa caisse. */
+            const posesBouge = lesPosesAvecLeMerci(data, existant, neuve.pourboireXof);
+            if (posesBouge) data = { ...data, pourboiresPoses: posesBouge };
             row.data = data;
             row.updated_at = heure();
           }
@@ -151,7 +155,12 @@ export function verseSurLaPiece(db: BaseSimulee, pieceId: unknown, versement: un
     if ((data.payment === undefined || data.payment === null) && defauts.payment !== undefined) data.payment = defauts.payment;
     if ((data.cashbox === undefined || data.cashbox === null) && defauts.cashbox !== undefined) data.cashbox = defauts.cashbox;
     if ((data.time === undefined || data.time === null) && ligne.time !== undefined) data.time = ligne.time;
-    if (p.pourboireXof > 0) data.tipXof = nombreDeLaBase(data.tipXof) + p.pourboireXof;
+    if (p.pourboireXof > 0) {
+      data.tipXof = nombreDeLaBase(data.tipXof) + p.pourboireXof;
+      /* M1 (0297) : le merci se pose aussi au jour et dans la caisse de CE versement. */
+      const poses = lesPosesAvecLeMerci(data, ligne, p.pourboireXof);
+      if (poses) data.pourboiresPoses = poses;
+    }
     const trace = {
       ...sans(traceIn, ['id', 'montantXof', 'pourboireXof', 'aRapprocherXof']),
       id, montantXof: p.versementXof, pourboireXof: p.pourboireXof,

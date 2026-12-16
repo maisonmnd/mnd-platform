@@ -45,7 +45,11 @@ import { createClient } from 'https://esm.sh/@supabase/supabase-js@2';
    pièce et son rendez-vous (`poseLeReglementDuLien`, même texte que dans
    mnd-pay), sans qu'un Trône soit ouvert. Un échec rend 500 : FedaPay rejoue,
    et le rejeu passe par « déjà payée », qui reprend la pose. */
-const VERSION = '2026-11-12-b';
+/* 2026-12-16-a : le merci payé en ligne se pose à son jour (les Portes du
+   paiement, M1). Le merci d'un règlement par le lien entre au jour et dans
+   la caisse de CE versement (`pourboiresPoses`, `lesPosesAvecLeMerci`, une
+   ligne par versement), jamais au jour du premier versement de la pièce. */
+const VERSION = '2026-12-16-a';
 
 const json = (o: unknown, status = 200) =>
   new Response(JSON.stringify(o), { status, headers: { 'content-type': 'application/json' } });
@@ -459,6 +463,24 @@ export function rdvRegle(r: RdvLu, v: VersementLu, pieceId: string, parLeFoyer =
     ...(parLeFoyer && r.lienDuFoyer ? { lienDuFoyer: { ...r.lienDuFoyer, payeLe } } : {}),
   };
 }
+
+export type PoseDuMerci = { jour: string; caisse: string; xof: number; versementId: string };
+
+export function lesPosesAvecLeMerci(piece: unknown, versement: unknown, merciXof: unknown): unknown[] | null {
+  const objet = (x: unknown): x is Record<string, unknown> => !!x && typeof x === 'object' && !Array.isArray(x);
+  const p = objet(piece) ? piece : {};
+  const v = objet(versement) ? versement : {};
+  const xof = Math.round(n(merciXof));
+  const cle = typeof v.id === 'string' ? v.id : '';
+  const jour = typeof v.date === 'string' ? v.date.slice(0, 10) : '';
+  const caisse = typeof v.cashbox === 'string' ? v.cashbox : '';
+  if (!(xof > 0) || !cle || !/^[0-9]{4}-[0-9]{2}-[0-9]{2}$/.test(jour) || !caisse.trim()) return null;
+  if (objet(p.fx) || objet(v.fx) || v.method === 'Avoir' || v.method === 'Acompte') return null;
+  const avant = p.pourboiresPoses;
+  if (avant !== undefined && avant !== null && !Array.isArray(avant)) return null;
+  const pose: PoseDuMerci = { jour, caisse, xof, versementId: cle };
+  return [...(Array.isArray(avant) ? avant : []).filter((x) => !(objet(x) && x.versementId === cle)), pose];
+}
 // ── FIN copie de shared/regler-la-seance-pur.ts
 
 // ── DEBUT copie de shared/mnd-pay-pur.ts (fedapay-copie-serveur la réécrit, verifie-regler-par-fedapay la compare)
@@ -750,11 +772,14 @@ export function traceDuLien(d: DemandeDuLien, v: VersementLu, quandMs: number, p
 
 /** LA PIÈCE APRÈS LE RÈGLEMENT : le versement, le statut qui suit l'argent,
     le merci à part (tipXof), la trace. La forme de `pieceReglee`
-    (regler-la-seance-pur.ts), la caisse FedaPay en plus. */
+    (regler-la-seance-pur.ts), la caisse FedaPay en plus. Le merci se pose
+    au jour et dans la caisse de CE versement (M1, `lesPosesAvecLeMerci`),
+    jamais au jour du premier versement de la pièce. */
 export function pieceRegleeParLeLien(p: PieceLue, v: VersementLu, pourboireXof: number, trace: ReglementEnLigne): PieceLue {
   const payments = [...(p.payments ?? []), v];
   const suivante: PieceLue = { ...p, payments };
   const solde = resteDeLaPiece(suivante) <= 0;
+  const poses = entier(pourboireXof) > 0 ? lesPosesAvecLeMerci(p, v, entier(pourboireXof)) : null;
   return {
     ...suivante,
     status: solde ? 'payée' : p.status,
@@ -762,6 +787,7 @@ export function pieceRegleeParLeLien(p: PieceLue, v: VersementLu, pourboireXof: 
     cashbox: p.cashbox ?? CAISSE_FEDAPAY_DU_LIEN,
     time: p.time ?? v.time,
     ...(pourboireXof > 0 ? { tipXof: entier(p.tipXof) + entier(pourboireXof) } : {}),
+    ...(poses ? { pourboiresPoses: poses } : {}),
     reglementsEnLigne: [...(p.reglementsEnLigne ?? []).filter((r) => r.id !== trace.id), trace],
   };
 }

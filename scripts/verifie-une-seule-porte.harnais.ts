@@ -13,6 +13,9 @@
       permet, cas par cas CONTRE LE MODÈLE EN MÉMOIRE que les autres bancs
       utilisent : mêmes réponses, mêmes lignes ; le reste et le partage sur
       des centaines de pièces tirées au hasard ; la porte fermée à l'équipe ;
+      puis 0297 (M1, 16 décembre 2026) : le merci payé en ligne posé au jour
+      et dans la caisse de son versement, que la caisse du jour et la
+      clôture du soir comptent ce jour-là, une fois ;
       le tout sous la garde des versements (0295) posée par-dessus, comme
       en base ;
    ④ LES VRAIES FONCTIONS `regler-la-seance` et `kkiapay-webhook`, rejouées
@@ -34,6 +37,8 @@ import { revenuPartageDuMois } from '../src/shared/foyer';
 import { estKkiaPayDuServeur } from '../src/shared/caisse-du-soir-pur';
 import { verseSurLaPiece as verseEnMemoire, rangeAuRegistre as rangeEnMemoire, rpcDeLaPorte, type BaseSimulee } from './une-seule-porte.modele';
 import { versementPourLaPorte, versementMtn, traceMtn, issueDeLaPorte } from '../src/shared/collecte-mtn-pur';
+import { pourboiresDesPieces } from '../src/shared/caisse-du-jour-pur';
+import { clotureDuJour } from '../src/shared/cloture-du-jour-pur';
 
 type Any = any; // eslint-disable-line @typescript-eslint/no-explicit-any
 const TEXTES: Record<string, string> = JSON.parse(readFileSync(process.env.PORTE_TEXTES as string, 'utf8'));
@@ -234,6 +239,8 @@ const activite = (rs: Receipt[]) => rs.filter((r) => EST_ACTIVITE[r.kind]).reduc
 
 /* ══ ③ LA PORTE DE LA BASE, DANS PGLITE, CONTRE LE MODÈLE ═══════════════ */
 const MIGRATION = lis('supabase/migrations/0266_une_seule_porte.sql');
+/** M1 (16 décembre 2026) : la porte remplacée, qui pose le merci à son jour. Passe après 0266. */
+const LE_MERCI = lis('supabase/migrations/0297_le_merci_a_son_jour.sql');
 const MAISON = `
   create role anon nologin; create role authenticated nologin; create role service_role nologin;
   -- Comme Supabase : toute fonction neuve du schéma public est donnée d'office aux trois rôles.
@@ -289,6 +296,10 @@ if (!PGlite) {
     try { await base.exec(lis('supabase/migrations/0295_la_garde_des_versements.sql')); } catch (e) { erreur = String((e as Error)?.message ?? e); }
     const posee = erreur ? null : (await base.query("select count(*)::int as n from pg_trigger where tgname = 'garde_les_versements_du_serveur' and not tgisinternal")).rows[0] as Any;
     dit('B0b la garde des versements (0295) posee par-dessus la porte', [null, 1], [erreur, posee?.n ?? 0]);
+  }
+  if (!erreur) {
+    try { await base.exec(LE_MERCI); } catch (e) { erreur = String((e as Error)?.message ?? e); }
+    dit('B0c 0297 (le merci a son jour) passe apres 0266, banc interieur compris', null, erreur);
   }
   if (!erreur) {
     const modele: BaseSimulee = {};
@@ -566,6 +577,90 @@ if (!PGlite) {
       [[31000, 1000, 'solde'], { k: 'a-rapprocher', raison: 'registre_requis' }, { k: 'a-rapprocher', raison: 'piece_annulee' }, 1, []],
       [[s20d.versementXof, s20d.pourboireXof, s20d.raison], issueDeLaPorte(s20e), issueDeLaPorte(s20f),
         (await un("select jsonb_array_length(data->'payments') as k from public.invoices where id = 'f4'")).k, (await un("select data from public.invoices where id = 'f5'")).data.payments]);
+
+    /* S21 · LE MERCI PAYÉ EN LIGNE SE POSE À SON JOUR (Portes du paiement,
+       M1, 16 décembre 2026 ; 0297). Le reste d'une pièce réglé en ligne le
+       16, avec un merci, sur une pièce dont 20 000 F sont entrés en espèces
+       le 14 : la caisse du jour du Trône (`pourboiresDesPieces`) et la
+       clôture du soir (`clotureDuJour`, la fonction cloture-du-jour) le
+       comptent le 16, dans la caisse de CE versement, une fois ; le 14 ne le
+       compte pas. Avant 0297, il partait au 14, dans les espèces. */
+    const J14 = '2026-12-14';
+    const J16 = '2026-12-16';
+    const verse16 = (id: string, montantXof: number, o: Record<string, unknown> = {}): Any => verse(id, montantXof, { ligne: { ...ligneV, date: J16, time: '10:05' }, ...o });
+    const especes = (jour: string) => ({ id: `esp-${jour}`, amountXof: 20000, method: 'Espèces', date: jour, time: '09:30', cashbox: 'Caisse' });
+    /** La pièce telle que la lisent la caisse du jour et la clôture. */
+    const lue = async (id: string): Promise<Any> => ({ id, branchId: 'b1', ...(await un('select data from public.invoices where id = $1', [id])).data });
+    /** Le merci d'un jour : [caisse, montant] à la caisse du jour, et le total de la clôture du soir. */
+    const merciDuJour = (pieces: Any[], jour: string): Any[] => [
+      pourboiresDesPieces(pieces, 'b1').filter((p) => p.jour === jour).map((p) => [p.cashbox, p.xof]),
+      clotureDuJour({ jour, maintenantMs: Date.parse(`${jour}T20:00:00+01:00`), branchId: 'b1', rdvs: [], pieces, fiches: [] }).caisse.pourboiresXof,
+    ];
+    const posesDe = async (id: string): Promise<Any> => range((await un('select data from public.invoices where id = $1', [id])).data.pourboiresPoses ?? null);
+    await vide();
+    await pose('invoices', 'f1', facture(30000, [especes(J14)]));
+    await pose('payments', 'tx1', tx('tx1', 12000));
+    const s21a = await lesDeux('S21a', 'f1', verse16('kkia-tx1', 12000, { registre: 'tx1', pourboireChoisiXof: 2000, resteVuXof: 10000 }));
+    const f21 = await lue('f1');
+    const sansM1 = { ...f21, pourboiresPoses: undefined };
+    dit('S21a le reste regle en ligne le 16 avec 2 000 de merci : le merci pose au 16, chez KkiaPay, sous la cle du versement ; la caisse du jour et la cloture du 16 le comptent une fois, celles du 14 rien',
+      [10000, 2000, 'payée', 2000, range([{ jour: J16, caisse: 'KkiaPay', xof: 2000, versementId: 'kkia-tx1' }]), [[['KkiaPay', 2000]], 2000], [[], 0]],
+      [s21a.versementXof, s21a.pourboireXof, f21.status, f21.tipXof, await posesDe('f1'), merciDuJour([f21], J16), merciDuJour([f21], J14)]);
+    dit('S21a ... avant 0297 (la meme piece sans la ligne posee) : le merci partait au 14, dans les especes de la veille', [[[['Caisse', 2000]], 2000], [[], 0]],
+      [merciDuJour([sansM1], J14), merciDuJour([sansM1], J16)]);
+    const s21b = await lesDeux('S21b', 'f1', verse16('kkia-tx1', 12000, { registre: 'tx1', pourboireChoisiXof: 2000, resteVuXof: 10000 }));
+    dit('S21b le meme reglement rejoue : deja verse, une seule ligne posee, le 16 compte toujours 2 000', [true, 1, 2000, [[['KkiaPay', 2000]], 2000]],
+      [s21b.dejaVerse, (await posesDe('f1'))?.length ?? 0, (await lue('f1')).tipXof, merciDuJour([await lue('f1')], J16)]);
+    /* Un pourboire posé au comptoir le 14 (une ligne du Trône, sans clé) : il demeure ; rien ne se compte deux fois. */
+    await pose('invoices', 'f2', facture(30000, [especes(J14)], { tipXof: 500, pourboiresPoses: [{ jour: J14, caisse: 'Caisse', xof: 500 }] }));
+    await pose('payments', 'tx2', tx('tx2', 12000));
+    await lesDeux('S21c', 'f2', verse16('kkia-tx2', 12000, { registre: 'tx2', pourboireChoisiXof: 2000 }));
+    const f21c = await lue('f2');
+    dit('S21c un pourboire du comptoir deja pose le 14 : il demeure, le merci en ligne s ajoute au 16 ; chaque jour compte le sien, une fois',
+      [2500, range([{ jour: J14, caisse: 'Caisse', xof: 500 }, { jour: J16, caisse: 'KkiaPay', xof: 2000, versementId: 'kkia-tx2' }]), [[['Caisse', 500]], 500], [[['KkiaPay', 2000]], 2000]],
+      [f21c.tipXof, await posesDe('f2'), merciDuJour([f21c], J14), merciDuJour([f21c], J16)]);
+    /* Le même jour : rien ne change (le premier versement est celui-là). */
+    await pose('invoices', 'f3', facture(12000));
+    await pose('payments', 'tx3', tx('tx3', 13000));
+    await lesDeux('S21d', 'f3', verse16('kkia-tx3', 13000, { registre: 'tx3', pourboireChoisiXof: 1000 }));
+    const f21d = await lue('f3');
+    dit('S21d regle en ligne le jour meme : le merci au 16, chez KkiaPay, une fois (comme avant)', [[[['KkiaPay', 1000]], 1000], [[['KkiaPay', 1000]], 1000]],
+      [merciDuJour([f21d], J16), merciDuJour([{ ...f21d, pourboiresPoses: undefined }], J16)]);
+    dit('S21 ... les trois pieces ensemble : le 16 compte 5 000 (2 000 + 2 000 + 1 000), le 14 les 500 du comptoir', [5000, 500],
+      [merciDuJour([f21, f21c, f21d], J16)[1], merciDuJour([f21, f21c, f21d], J14)[1]]);
+    /* Une pièce en devise : le merci à part, rien de posé (le billet étranger est déjà entier dans son tiroir). */
+    await pose('invoices', 'f4', facture(30000, [], { fx: { code: 'EUR', rate: 655.957, amount: 45.73 } }));
+    await pose('payments', 'tx4', tx('tx4', 31000));
+    await lesDeux('S21e', 'f4', verse16('kkia-tx4', 31000, { registre: 'tx4', pourboireChoisiXof: 1000 }));
+    const f21e = await lue('f4');
+    dit('S21e une piece en devise : le merci a part, aucune ligne posee, rien au tiroir', [1000, null, [[], 0]], [f21e.tipXof, await posesDe('f4'), merciDuJour([f21e], J16)]);
+    /* Le merci rendu après coup (un autre lecteur a posé avec 500 de merci) : la ligne de CE versement se remplace, tout son merci. */
+    await pose('invoices', 'f5', facture(12000));
+    await pose('payments', 'tx5', tx('tx5', 13500));
+    await lesDeux('S21f1', 'f5', verse16('kkia-tx5', 13500, { registre: 'tx5', pourboireChoisiXof: 500 }));
+    const s21f = await lesDeux('S21f2', 'f5', verse16('kkia-tx5', 13500, { registre: 'tx5', pourboireChoisiXof: 1500, rendsLeMerci: true }));
+    const s21f3 = await lesDeux('S21f3', 'f5', verse16('kkia-tx5', 13500, { registre: 'tx5', pourboireChoisiXof: 1500, rendsLeMerci: true }));
+    const f21f = await lue('f5');
+    dit('S21f le merci rendu apres coup (500 puis 1 500) : une seule ligne, tout le merci du versement, au 16 ; rejoue, rien ne bouge',
+      [1000, 0, 1500, range([{ jour: J16, caisse: 'KkiaPay', xof: 1500, versementId: 'kkia-tx5' }]), [[['KkiaPay', 1500]], 1500]],
+      [s21f.pourboireXof, s21f3.pourboireXof, f21f.tipXof, await posesDe('f5'), merciDuJour([f21f], J16)]);
+    /* MTN demandé : la même porte, la caisse MTN, le jour de son versement. */
+    await pose('invoices', 'f6', facture(40000, [especes(JOUR)]));
+    await lesDeux('S21g', 'f6', demandeMtn(REF_MTN(6), { reste: 20000, merci: 2000, frais: 352 }));
+    const f21g = await lue('f6');
+    const vMtn = (f21g.payments ?? []).find((p: Any) => String(p.id).startsWith('mtn-')) ?? {};
+    const jourMtn: string = /^\d{4}-\d{2}-\d{2}$/.test(String(vMtn.date ?? '')) ? vMtn.date : '2026-12-02';
+    dit('S21g MTN demande le lendemain d especes : le merci au jour du versement MTN, dans la caisse MTN ; le jour des especes rien',
+      [true, 'MTN Collection', range([{ jour: vMtn.date, caisse: 'MTN Collection', xof: 2000, versementId: `mtn-${REF_MTN(6)}` }]), [[['MTN Collection', 2000]], 2000], [[], 0]],
+      [String(vMtn.date ?? '') > JOUR, vMtn.cashbox, await posesDe('f6'), merciDuJour([f21g], jourMtn), merciDuJour([f21g], JOUR)]);
+    /* Des posés illisibles : on n'y touche pas (la règle d'avant). */
+    await pose('invoices', 'f7', facture(12000, [], { pourboiresPoses: { abime: true } }));
+    await pose('payments', 'tx7', tx('tx7', 13000));
+    await lesDeux('S21h', 'f7', verse16('kkia-tx7', 13000, { registre: 'tx7', pourboireChoisiXof: 1000 }));
+    dit('S21h des poses illisibles sur la piece : laisses tels quels, le merci a part', [range({ abime: true }), 1000], [await posesDe('f7'), (await lue('f7')).tipXof]);
+    const aide = await un(`select has_function_privilege('anon', 'public.pose_le_merci_a_son_jour(jsonb, jsonb, double precision)', 'execute') as a,
+      has_function_privilege('authenticated', 'public.pose_le_merci_a_son_jour(jsonb, jsonb, double precision)', 'execute') as e`);
+    dit('S21i l aide du merci fermee a anon et a l equipe', [false, false], [aide.a, aide.e]);
   }
   await base.close();
 }
@@ -849,6 +944,27 @@ dit('F13b le foyer, deux pieces « trop-percu » : son merci revient une fois, s
   [avantM5, f13b.corps.pourboireXof, f13c.corps.pourboireXof, ligneDe('invoices', 'fa').tipXof, ligneDe('invoices', 'fb').tipXof,
     ligneDe('payments', 'txFX').aRapprocherDe?.['kkia-txFX-fa']?.xof, ligneDe('payments', 'txFX').aRapprocherDe?.['kkia-txFX-fb']?.xof]);
 
+/* F16 · M1 (16 décembre 2026), LA VRAIE FONCTION : le reste réglé par le lien un autre jour que les espèces,
+   avec un merci. Le merci se pose au jour et dans la caisse du versement KkiaPay ; la caisse du jour et la
+   clôture de ce jour-là le comptent une fois, celles du jour des espèces rien ; un rejeu ne double rien. */
+{
+  const VEILLE = '2026-01-05';
+  remplis({ pieces: [pieceDu('f1', 'r1', 30000, { payments: [{ id: 'esp-veille', amountXof: 20000, method: 'Espèces', date: VEILLE, time: '09:30', cashbox: 'Caisse' }] })] });
+  const f16 = await regle('txM1', 12000, { pourboireXof: 2000, resteVuXof: 10000 });
+  const lueF16 = (): Any => ({ ...ligneDe('invoices', 'f1'), id: 'f1', branchId: 'b1' });
+  const vK = (lueF16().payments ?? []).find((p: Any) => p.id === 'kkia-txM1') ?? {};
+  const merciLe = (jour: string): Any[] => [
+    pourboiresDesPieces([lueF16()], 'b1').filter((p) => p.jour === jour).map((p) => [p.cashbox, p.xof]),
+    clotureDuJour({ jour, maintenantMs: Date.parse(`${jour}T20:00:00+01:00`), branchId: 'b1', rdvs: [], pieces: [lueF16()], fiches: [] }).caisse.pourboiresXof,
+  ];
+  dit('F16 le reste regle par le lien un autre jour que les especes, avec 2 000 de merci : pose au jour du versement KkiaPay, compte ce jour-la une fois (caisse du jour et cloture), le jour des especes rien',
+    [200, 2000, 'payée', 2000, true, range([{ jour: vK.date, caisse: 'KkiaPay', xof: 2000, versementId: 'kkia-txM1' }]), [[['KkiaPay', 2000]], 2000], [[], 0]],
+    [f16.status, f16.corps.pourboireXof, lueF16().status, lueF16().tipXof, String(vK.date ?? '') > VEILLE, range(lueF16().pourboiresPoses ?? null), merciLe(vK.date), merciLe(VEILLE)]);
+  const f16b = await regle('txM1', 12000, { pourboireXof: 2000, resteVuXof: 10000 });
+  dit('F16 ... le meme reglement rejoue : rien ne double (une ligne posee, le merci une fois)', [true, 1, 2000, [[['KkiaPay', 2000]], 2000]],
+    [f16b.corps.deja, (lueF16().pourboiresPoses ?? []).length, lueF16().tipXof, merciLe(vK.date)]);
+}
+
 /* F9 · La Gamme au fauteuil, pendant que le comptoir encaisse. */
 remplis();
 db.catalog_products = [{ id: 'huile', branch_id: 'b1', data: { name: 'Huile', priceXof: 3000, stock: 5 } }];
@@ -895,13 +1011,25 @@ dit('K1 un paiement court du filet, tape au TPE sous son n° de recu : « deja e
 
 /* ══ ⑤ LE CÂBLAGE ═════════════════════════════════════════════════════ */
 const sql = MIGRATION;
-const fonctionDe = (nom: string): string => { const a = sql.indexOf(`create or replace function public.${nom}(`); return a < 0 ? '' : sql.slice(a, sql.indexOf('end $$;', a)); };
-dit('C1 la porte tient la piece sous verrou, et le registre aussi', [true, true],
-  [/from public\.invoices where id = p_piece_id for update;/.test(fonctionDe('verse_sur_la_piece')), /from public\.payments where id = p_id for update;/.test(fonctionDe('range_au_registre'))]);
-dit('C2 la migration n ecrit aucune donnee et ne pose ni table ni declencheur', [false, false, false],
-  [/^\s*(insert into|delete from|update public\.\w+ set)/im.test(sql.replace(/create or replace function[\s\S]*?end \$\$;/g, '')), /create table/i.test(sql), /create trigger/i.test(sql)]);
+const fonctionDans = (texte: string, nom: string): string => { const a = texte.indexOf(`create or replace function public.${nom}(`); return a < 0 ? '' : texte.slice(a, texte.indexOf('end $$;', a)); };
+const fonctionDe = (nom: string): string => fonctionDans(sql, nom);
+/** La porte vivante : celle de 0297 (M1), qui remplace celle de 0266. */
+const porteVive = fonctionDans(LE_MERCI, 'verse_sur_la_piece');
+dit('C1 la porte (celle de 0297, qui remplace celle de 0266) tient la piece sous verrou, et le registre aussi', [true, true],
+  [/from public\.invoices where id = p_piece_id for update;/.test(porteVive), /from public\.payments where id = p_id for update;/.test(fonctionDe('range_au_registre'))]);
+dit('C2 les migrations (0266, 0297) n ecrivent aucune donnee et ne posent ni table ni declencheur', [false, false, false],
+  [[sql, LE_MERCI].some((t) => /^\s*(insert into|delete from|update public\.\w+ set)/im.test(t.replace(/create or replace function[\s\S]*?end \$\$;/g, ''))),
+    [sql, LE_MERCI].some((t) => /create table/i.test(t)), [sql, LE_MERCI].some((t) => /create trigger/i.test(t))]);
 dit('C3 la migration finit par sa relecture, sous lock_timeout ; chaque porte attend un verrou cinq secondes au plus', [true, true, 2],
   [/set local lock_timeout = '5s';/.test(sql), /-- ── 5\. CONTRÔLE[\s\S]*select p\.proname as fonction/.test(sql), (sql.match(/\nset lock_timeout = '5s'\nas \$\$/g) ?? []).length]);
+dit('C3b 0297 aussi : sous lock_timeout, finie par sa relecture ; sa porte attend un verrou cinq secondes au plus', [true, true, 1],
+  [/set local lock_timeout = '5s';/.test(LE_MERCI), /-- ── 4\. CONTRÔLE[\s\S]*select p\.proname as fonction/.test(LE_MERCI), (LE_MERCI.match(/\nset lock_timeout = '5s'\nas \$\$/g) ?? []).length]);
+/* M1 : la porte de 0297 est celle de 0266, mot pour mot, plus les deux appels du merci (chacun sous sa ligne « M1 (0297) »). */
+const sansLesAppelsDuMerci = (t: string): string => t.replace(/^[ \t]*-- M1 \(0297\)[^\n]*\n[ \t]*v_data := public\.pose_le_merci_a_son_jour\([^\n]*\);\n/gm, '');
+dit('C14 la porte de 0297 : celle de 0266 mot pour mot, plus deux appels du merci ; ses droits ne se rouvrent pas, aucune aide de 0266 ne se refait', [true, true, 2, false, false],
+  [porteVive.length > 5000, sansLesAppelsDuMerci(porteVive) === fonctionDe('verse_sur_la_piece'), (porteVive.match(/v_data := public\.pose_le_merci_a_son_jour\(v_data, /g) ?? []).length,
+    /grant execute on function public\.verse_sur_la_piece/.test(LE_MERCI),
+    /create or replace function public\.(range_au_registre|reste_de_la_piece|partage_a_la_piece|porte_du_serveur|porte_nombre|porte_arrondi)\(/.test(LE_MERCI)]);
 const fn = lis('supabase/functions/regler-la-seance/index.ts');
 const fnSans = sansCommentaires(fn);
 dit('C4 regler-la-seance : la piece passe par la porte ; une seule ecriture directe d une piece demeure (la Gamme), sous condition',

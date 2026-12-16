@@ -12,7 +12,8 @@ import path from 'node:path';
    « Régler », Le Sceau, le TPE de poche, `regler-la-seance`) réécrivait la
    pièce entière sans regarder si elle avait bougé, et ce qui dépassait le
    reste devenait un pourboire sans le dire. La porte est dans la base
-   (`verse_sur_la_piece`, migration 0266).
+   (`verse_sur_la_piece`, migration 0266 ; remplacée par 0297 le 16
+   décembre 2026, M1 : le merci payé en ligne posé à son jour).
 
    Le harnais (`verifie-une-seule-porte.harnais.ts`) juge la règle pure, le
    registre des encaissements, la porte JOUÉE dans PGlite contre le modèle
@@ -31,6 +32,11 @@ const travail = mkdtempSync(path.join(tmpdir(), 'une-seule-porte-'));
 const AVEC_PGLITE = !!process.env.BANC_PGLITE;
 
 const MIG = 'supabase/migrations/0266_une_seule_porte.sql';
+/* M1 (16 décembre 2026) : la porte remplacée, qui pose le merci à son jour. Une panne du corps de la porte se pose dans les deux. */
+const M1 = 'supabase/migrations/0297_le_merci_a_son_jour.sql';
+const MODELE = 'scripts/une-seule-porte.modele.ts';
+const REGLE_PURE = 'src/shared/regler-la-seance-pur.ts';
+const PORTE = [MIG, M1];
 const REG = 'supabase/functions/regler-la-seance/index.ts';
 const WEB = 'supabase/functions/kkiapay-webhook/index.ts';
 const PUR = 'src/shared/une-seule-porte-pur.ts';
@@ -41,7 +47,7 @@ const TRONE = 'src/apps/trone/routes/clients/KkiapayAuTrone.tsx';
 const ENC = 'src/apps/trone/routes/finances/Encaissements.tsx';
 
 /* Ce que le harnais lit en texte. */
-const TEXTES = [MIG, 'supabase/essai_0266_a_blanc.sql', REG, WEB, 'supabase/functions/kkiapay-verify/index.ts', APP, TRONE, 'src/shared/regler-la-seance-serveur.ts', ENC,
+const TEXTES = [MIG, M1, 'supabase/essai_0266_a_blanc.sql', REG, WEB, 'supabase/functions/kkiapay-verify/index.ts', APP, TRONE, 'src/shared/regler-la-seance-serveur.ts', ENC,
   'src/apps/trone/routes/finances/_shared.tsx', 'supabase/functions/collecte-mtn/index.ts', 'supabase/functions/mnd-pay/index.ts', 'supabase/functions/kkiapay-tpe/index.ts',
   'src/apps/regler/Mtn.tsx', 'supabase/migrations/0295_la_garde_des_versements.sql'];
 const SERVEUR_PAGE = 'src/shared/regler-la-seance-serveur.ts';
@@ -54,21 +60,21 @@ const MTN_PUR = 'src/shared/collecte-mtn-pur.ts';
 /* LES PANNES : le code d'avant (ou son effet), une à une. `pglite` : elle ne
    se voit que la base jouée. */
 const PANNES = [
-  { nom: 'la piece sans verrou', fichier: MIG, avant: '  select * into v_piece from public.invoices where id = p_piece_id for update;', apres: '  select * into v_piece from public.invoices where id = p_piece_id;' },
-  { nom: 'la porte attend un verrou sans limite', fichier: MIG, avant: "set lock_timeout = '5s'\nas $$\ndeclare\n  v_piece", apres: "as $$\ndeclare\n  v_piece" },
-  { nom: 'le meme versement se pose deux fois', fichier: MIG, pglite: true, avant: '    if v_existant is not null\n       or (v_rdv', apres: '    if false and v_existant is not null\n       or (v_rdv' },
-  { nom: 'la piece annulee se juge avant le versement deja pose', fichier: MIG, pglite: true, avant: '  if v_piece.id is not null then\n    select x into v_existant', apres: '  if false then\n    select x into v_existant' },
+  { nom: 'la piece sans verrou', fichier: PORTE, avant: '  select * into v_piece from public.invoices where id = p_piece_id for update;', apres: '  select * into v_piece from public.invoices where id = p_piece_id;' },
+  { nom: 'la porte attend un verrou sans limite', fichier: PORTE, avant: "set lock_timeout = '5s'\nas $$\ndeclare\n  v_piece", apres: "as $$\ndeclare\n  v_piece" },
+  { nom: 'le meme versement se pose deux fois', fichier: PORTE, pglite: true, avant: '    if v_existant is not null\n       or (v_rdv', apres: '    if false and v_existant is not null\n       or (v_rdv' },
+  { nom: 'la piece annulee se juge avant le versement deja pose', fichier: PORTE, pglite: true, avant: '  if v_piece.id is not null then\n    select x into v_existant', apres: '  if false then\n    select x into v_existant' },
   { nom: 'une aide de la porte reste ouverte a l equipe', fichier: MIG, pglite: true, avant: 'revoke all on function public.reste_de_la_piece(jsonb) from public, anon, authenticated;\n', apres: '' },
-  { nom: 'la transaction d avance se pose une seconde fois', fichier: MIG, pglite: true, avant: '     or (v_rdv is not null and exists (', apres: '     or (false and v_rdv is not null and exists (' },
+  { nom: 'la transaction d avance se pose une seconde fois', fichier: PORTE, pglite: true, avant: '     or (v_rdv is not null and exists (', apres: '     or (false and v_rdv is not null and exists (' },
   { nom: 'la transaction d avance se pose une seconde fois (le modele)', fichier: 'scripts/une-seule-porte.modele.ts', pglite: true, avant: '  const surLeRdv = !!rdvId && (db.appointments ?? [])', apres: '  const surLeRdv = false && !!rdvId && (db.appointments ?? [])' },
   { nom: 'le surplus devient un pourboire', fichier: MIG, pglite: true, avant: '  pourboire := least(choisi, au_dela);', apres: '  pourboire := au_dela;' },
   { nom: 'la porte ouverte a l equipe', fichier: MIG, pglite: true, avant: 'revoke all on function public.verse_sur_la_piece(text, jsonb) from public, anon, authenticated;', apres: 'revoke all on function public.verse_sur_la_piece(text, jsonb) from public, anon;' },
   { nom: 'le reste oublie la remise en francs', fichier: MIG, pglite: true, avant: "\n                       - public.porte_nombre(d -> 'globalDiscountXof'));", apres: ');' },
   { nom: 'l arrondi au pair', fichier: MIG, pglite: true, avant: '  select floor(x) + case when x - floor(x) >= 0.5 then 1 else 0 end;', apres: '  select round(x);' },
-  { nom: 'un surplus sans place au registre', fichier: MIG, pglite: true, avant: '  if v_rapproche > 0 and (v_registre is null or not exists', apres: '  if false and v_rapproche > 0 and (v_registre is null or not exists' },
+  { nom: 'un surplus sans place au registre', fichier: PORTE, pglite: true, avant: '  if v_rapproche > 0 and (v_registre is null or not exists', apres: '  if false and v_rapproche > 0 and (v_registre is null or not exists' },
   { nom: 'un argent court ne se pose pas', fichier: MIG, pglite: true, avant: "    return jsonb_build_object('versementXof', montant, 'pourboireXof', 0, 'aRapprocherXof', 0, 'raison', 'partiel');", apres: "    return jsonb_build_object('versementXof', 0, 'pourboireXof', 0, 'aRapprocherXof', montant, 'raison', 'partiel');" },
   { nom: 'l equipe passe la porte', fichier: MIG, pglite: true, avant: "  return v_claims is null or coalesce(v_claims ->> 'role', '') = 'service_role';", apres: '  return true;' },
-  { nom: 'un versement repris garde son entree a rapprocher', fichier: MIG, pglite: true, avant: '  if v_registre is not null and (v_rapproche > 0 or exists (', apres: '  if v_registre is not null and (v_rapproche > 0 or false and exists (' },
+  { nom: 'un versement repris garde son entree a rapprocher', fichier: PORTE, pglite: true, avant: '  if v_registre is not null and (v_rapproche > 0 or exists (', apres: '  if v_registre is not null and (v_rapproche > 0 or false and exists (' },
   { nom: 'la regle donne tout le surplus en merci', fichier: PUR, avant: '  const pourboire = Math.min(choisi, auDela);', apres: '  const pourboire = auDela;' },
   { nom: 'le foyer se compte deux fois', fichier: PUR, avant: '    if (pieceId && tx.endsWith(`-${pieceId}`)) ajoute(tx.slice(0, tx.length - pieceId.length - 1), xof);\n', apres: '' },
   { nom: 'le TPE sous sa seconde reference se compte deux fois', fichier: PUR, avant: "  return [r, /^rcp_/i.test(r) ? r.replace(/^rcp_/i, '') : `rcp_${r}`];", apres: '  return [r];' },
@@ -98,7 +104,7 @@ const PANNES = [
   { nom: 'la lecture ne porte pas le merci note', fichier: SERVEUR_PAGE, avant: "appel({ action: 'lire', jeton, ...champsDuChoix(choixEnVol.get(jeton)) })", apres: "appel({ action: 'lire', jeton })" },
   { nom: 'le Trone rouvre KkiaPay pendant une verification', fichier: TRONE, avant: '    if (r.ok && r.enVerification) return { erreur:', apres: '    if (false) return { erreur:' },
   { nom: 'kkiapay-tpe range un paiement court', fichier: KTPE, avant: " || String(deja.data?.cibleVisee ?? '').trim()", apres: '' },
-  { nom: 'la version de regler-la-seance ne bouge pas', fichier: REG, avant: "const VERSION = '2026-12-16-a';", apres: "const VERSION = '2026-11-26-b';" },
+  { nom: 'la version de regler-la-seance ne bouge pas', fichier: REG, avant: "const VERSION = '2026-12-16-b';", apres: "const VERSION = '2026-11-26-b';" },
   { nom: 'la Gamme ecrit sans condition', fichier: REG, avant: "    if (piece.updated_at) q = q.eq('updated_at', piece.updated_at);\n", apres: '' },
   { nom: 'le paiement court accuse en silence', fichier: WEB, avant: '        if (paid > 0) await noteLeSousPaiement(admin, { transactionId, tx, partnerId, branchId, clientId: state?.clientId, attenduXof: expected });\n', apres: '' },
   { nom: 'le paiement court porte sa cible', fichier: WEB, avant: "method: o.tx.source ?? undefined, partnerId: '', cibleVisee: o.partnerId,", apres: 'method: o.tx.source ?? undefined, partnerId: o.partnerId, cibleVisee: o.partnerId,' },
@@ -106,11 +112,11 @@ const PANNES = [
   { nom: 'le Trone tait le merci du comptoir', fichier: TRONE, avant: 'regleLeLien(prep.jeton, transactionId, { pourboireXof: pourboire, resteVuXof: prep.page.resteXof })', apres: 'regleLeLien(prep.jeton, transactionId)' },
   { nom: 'Encaissements sans le segment a rapprocher', fichier: ENC, avant: "  { k: 'a-rapprocher', l: 'À rapprocher' },\n", apres: '' },
   /* La seconde relecture d'A6 (1er décembre 2026). Point 1 : son merci, quand un autre a posé d'abord. */
-  { nom: 'la porte ne rend jamais le merci', fichier: MIG, pglite: true, avant: '          if v_bouge > 0 then\n            v_range', apres: '          if false then\n            v_range' },
-  { nom: 'une lecture rend le merci (celui d une autre fenetre)', fichier: MIG, pglite: true, avant: "         and (p_versement -> 'rendsLeMerci' = 'true'::jsonb or p_versement -> 'merciSeulement' = 'true'::jsonb)\n", apres: '' },
-  { nom: 'la trace oublie le merci rendu (il se rend deux fois)', fichier: MIG, pglite: true, avant: "|| jsonb_build_object('pourboireXof', round(public.porte_nombre(v_trace -> 'pourboireXof')::numeric) + v_bouge)", apres: "|| jsonb_build_object('pourboireXof', 0)" },
-  { nom: 'le merci seul pose un versement', fichier: MIG, pglite: true, avant: "  if p_versement -> 'merciSeulement' = 'true'::jsonb then\n    return", apres: "  if false then\n    return" },
-  { nom: 'une piece annulee recoit le merci', fichier: MIG, pglite: true, avant: "         and coalesce(v_data ->> 'kind', 'facture') = 'facture' and coalesce(v_data ->> 'status', '') <> 'annulée' then", apres: '         then' },
+  { nom: 'la porte ne rend jamais le merci', fichier: PORTE, pglite: true, avant: '          if v_bouge > 0 then\n            v_range', apres: '          if false then\n            v_range' },
+  { nom: 'une lecture rend le merci (celui d une autre fenetre)', fichier: PORTE, pglite: true, avant: "         and (p_versement -> 'rendsLeMerci' = 'true'::jsonb or p_versement -> 'merciSeulement' = 'true'::jsonb)\n", apres: '' },
+  { nom: 'la trace oublie le merci rendu (il se rend deux fois)', fichier: PORTE, pglite: true, avant: "|| jsonb_build_object('pourboireXof', round(public.porte_nombre(v_trace -> 'pourboireXof')::numeric) + v_bouge)", apres: "|| jsonb_build_object('pourboireXof', 0)" },
+  { nom: 'le merci seul pose un versement', fichier: PORTE, pglite: true, avant: "  if p_versement -> 'merciSeulement' = 'true'::jsonb then\n    return", apres: "  if false then\n    return" },
+  { nom: 'une piece annulee recoit le merci', fichier: PORTE, pglite: true, avant: "         and coalesce(v_data ->> 'kind', 'facture') = 'facture' and coalesce(v_data ->> 'status', '') <> 'annulée' then", apres: '         then' },
   { nom: 'son reglement ne rend pas le merci', fichier: REG, avant: 'const pourboireXof = parSonPaiement && dejaInscrit(piece, t.id) ? await rendsSonMerci(', apres: 'const pourboireXof = false && dejaInscrit(piece, t.id) ? await rendsSonMerci(' },
   { nom: 'le filet rend le merci d une autre fenetre', fichier: REG, avant: "source: d.method }, choix);\n      if (r.ok && !r.deja) poses += 1;\n    } catch (e) {\n      console.error('regler-la-seance : le filet n a pas pose',",
     apres: "source: d.method }, choix, true);\n      if (r.ok && !r.deja) poses += 1;\n    } catch (e) {\n      console.error('regler-la-seance : le filet n a pas pose'," },
@@ -131,7 +137,7 @@ const PANNES = [
   { nom: 'la derniere part du foyer ne se dit pas', fichier: REG, avant: '        ...(estLaDerniere ? { derniereDuFoyer: true } : {}),\n', apres: '' },
   /* Point 3 et 5. */
   { nom: 'le verrou s ouvre quand le stockage est ferme', fichier: PUR, avant: '      enMemoire.set(cle, quand);\n', apres: '' },
-  { nom: 'le merci passe sous la cle d une autre transaction', fichier: MIG, pglite: true, avant: "         and starts_with(v_id, 'kkia-' || v_registre)\n", apres: '' },
+  { nom: 'le merci passe sous la cle d une autre transaction', fichier: PORTE, pglite: true, avant: "         and starts_with(v_id, 'kkia-' || v_registre)\n", apres: '' },
   { nom: 'la veille du Trone epuise les lectures de la page', fichier: REG, avant: "if (!(await permis(ipOf(req), 'regler-veille', 150)))", apres: "if (!(await permis(ipOf(req), 'regler-lire', 60)))" },
   { nom: 'le QR du Trone relit avec le filet', fichier: TRONE, avant: 'void veilleLeLien(jeton).then((r) => {', apres: 'void lisLeLien(jeton).then((r) => {' },
   { nom: 'la veille lit comme la page', fichier: SERVEUR_PAGE, avant: "appel({ action: 'veiller', jeton })", apres: "appel({ action: 'lire', jeton })" },
@@ -160,6 +166,22 @@ const PANNES = [
   { nom: 'la version de collecte-mtn ne bouge pas', fichier: MTN_FN, avant: "const VERSION = '2026-12-16-a';", apres: "const VERSION = '2026-11-26-a';" },
   { nom: 'le brut MTN passe a la porte', fichier: MTN_PUR, pglite: true, avant: '    montantXof: montantPourLaPiece(c),', apres: '    montantXof: Math.round(Number(c.montant_xof) || 0),' },
   { nom: 'MTN lit un refus de la porte comme une pose', fichier: MTN_PUR, pglite: true, avant: "  return { k: 'a-rapprocher', raison: raison || 'rien_pose' };", apres: "  return { k: 'pose', versementXof: 0, pourboireXof: 0, resteXof: 0 };" },
+  /* M1 (Portes du paiement, 16 décembre 2026) : le merci payé en ligne se pose à son jour (0297). */
+  { nom: 'M1 la base ne pose pas le merci du versement', fichier: M1, pglite: true, avant: 'v_data := public.pose_le_merci_a_son_jour(v_data, v_ligne, v_pourboire::double precision);', apres: 'v_data := public.pose_le_merci_a_son_jour(v_data, v_ligne, 0);' },
+  { nom: 'M1 le merci en ligne part au jour du premier versement (la base et le modele)', fichier: M1,
+    avant: 'v_data := public.pose_le_merci_a_son_jour(v_data, v_ligne, v_pourboire::double precision);', apres: 'v_data := public.pose_le_merci_a_son_jour(v_data, v_ligne, 0);',
+    aussi: [{ fichier: MODELE, avant: '      const poses = lesPosesAvecLeMerci(data, ligne, p.pourboireXof);', apres: '      const poses = lesPosesAvecLeMerci(data, ligne, 0);' }] },
+  { nom: 'M1 le merci rendu apres coup ne se pose pas (la base et le modele)', fichier: M1, pglite: true,
+    avant: "v_data := public.pose_le_merci_a_son_jour(v_data, v_existant, public.porte_nombre(v_trace -> 'pourboireXof'));", apres: 'v_data := public.pose_le_merci_a_son_jour(v_data, v_existant, 0);',
+    aussi: [{ fichier: MODELE, avant: '            const posesBouge = lesPosesAvecLeMerci(data, existant, neuve.pourboireXof);', apres: '            const posesBouge = lesPosesAvecLeMerci(data, existant, 0);' }] },
+  { nom: 'M1 un versement relu pose une seconde ligne (la base et la regle pure)', fichier: M1, pglite: true,
+    avant: "   where (x -> 'versementId') is distinct from to_jsonb(v_cle);", apres: '   where true;',
+    aussi: [{ fichier: REGLE_PURE, avant: '.filter((x) => !(objet(x) && x.versementId === cle))', apres: '.filter(() => true)' }] },
+  { nom: 'M1 la base pose le merci d une piece en devise', fichier: M1, pglite: true, avant: "  if jsonb_typeof(d -> 'fx') = 'object' or jsonb_typeof(v -> 'fx') = 'object'\n", apres: '  if false\n' },
+  { nom: 'M1 la regle pure pose le merci d une piece en devise', fichier: REGLE_PURE, pglite: true, avant: '  if (objet(p.fx) || objet(v.fx) || v.method', apres: '  if (v.method' },
+  { nom: 'M1 la base pose le merci de l avoir', fichier: M1, pglite: true, avant: "v ->> 'method' in ('Avoir', 'Acompte')", apres: "v ->> 'method' in ('Acompte')" },
+  { nom: 'M1 l aide du merci reste ouverte a l equipe', fichier: M1, pglite: true, avant: 'revoke all on function public.pose_le_merci_a_son_jour(jsonb, jsonb, double precision) from public, anon, authenticated;\n', apres: '' },
+  { nom: 'M1 la porte de 0297 n est plus celle de 0266', fichier: M1, avant: "  if v_id = '' or length(v_id) > 200 then", apres: "  if v_id = '' or length(v_id) > 300 then" },
 ];
 
 const BANNIERE = `const __m = new Map();
@@ -168,14 +190,22 @@ globalThis.window = { addEventListener() {}, removeEventListener() {}, dispatchE
 globalThis.document = { body: { dataset: {} }, addEventListener() {}, removeEventListener() {} };
 globalThis.CustomEvent = class { constructor(t, o) { this.type = t; Object.assign(this, o); } };`;
 
+/** Les retouches d'une panne : la sienne (un fichier, ou plusieurs qui portent le même texte) et celles qu'elle porte `aussi`. */
+const retouchesDe = (panne) => (!panne ? [] : [
+  ...[].concat(panne.fichier).map((fichier) => ({ fichier, avant: panne.avant, apres: panne.apres })),
+  ...(panne.aussi ?? []),
+]);
+
 async function seance(panne, k) {
-  let posee = !panne;
+  const retouches = retouchesDe(panne);
+  const posees = new Set();
   const lit = (f) => {
     let t = readFileSync(path.join(racine, f), 'utf8').replace(/\r\n/g, '\n');
-    if (panne && panne.fichier === f) {
-      if (!t.includes(panne.avant)) throw new Error(`panne « ${panne.nom} » : texte introuvable dans ${f}`);
-      t = t.split(panne.avant).join(panne.apres);
-      posee = true;
+    for (const [i, r] of retouches.entries()) {
+      if (r.fichier !== f) continue;
+      if (!t.includes(r.avant)) throw new Error(`panne « ${panne.nom} » : texte introuvable dans ${f}`);
+      t = t.split(r.avant).join(r.apres);
+      posees.add(i);
     }
     return t;
   };
@@ -199,15 +229,17 @@ async function seance(panne, k) {
     plugins: [{
       name: 'panne-en-memoire',
       setup(b) {
-        if (!panne || !/\.tsx?$/.test(panne.fichier) || panne.fichier.startsWith('supabase/')) return;
+        const visees = retouches.map((r) => r.fichier).filter((f) => /\.tsx?$/.test(f) && !f.startsWith('supabase/'));
+        if (visees.length === 0) return;
         b.onLoad({ filter: /\.tsx?$/ }, (a) => {
-          if (path.relative(racine, a.path).split(path.sep).join('/') !== panne.fichier) return undefined;
-          return { contents: lit(panne.fichier), loader: a.path.endsWith('x') ? 'tsx' : 'ts', resolveDir: path.dirname(a.path) };
+          const rel = path.relative(racine, a.path).split(path.sep).join('/');
+          if (!visees.includes(rel)) return undefined;
+          return { contents: lit(rel), loader: a.path.endsWith('x') ? 'tsx' : 'ts', resolveDir: path.dirname(a.path) };
         });
       },
     }],
   });
-  if (!posee) throw new Error(`panne « ${panne.nom} » : rien n'a été posé`);
+  if (posees.size !== retouches.length) throw new Error(`panne « ${panne.nom} » : une retouche n'a pas été posée`);
   try {
     const sortie = execFileSync(process.execPath, [bundle], { env, encoding: 'utf8', timeout: 300_000, maxBuffer: 64 * 1024 * 1024 });
     const ligne = sortie.split('\n').find((l) => l.startsWith('RESULTAT '));

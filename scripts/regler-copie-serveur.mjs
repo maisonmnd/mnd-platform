@@ -22,7 +22,7 @@ export const NOMS = [
   'CAISSE_EN_LIGNE', 'DECALAGE_DE_COTONOU_MS', 'LienDeReglement', 'ReglementEnLigne', 'LigneLue', 'VersementLu', 'PieceLue',
   'RdvLu', 'LienDuFoyer', 'LienDInvitee', 'nomDInviteePropre', 'jetonDe', 'estUnJeton', 'parametreDuLien', 'jetonDuParametre', 'referenceDuRdv', 'referenceDuFoyer', 'jourDeCotonou', 'heureDeCotonou',
   'n', 'netDeLaLigne', 'totalDeLaPiece', 'regleDeLaPiece', 'resteDeLaPiece', 'laPieceDuRdv', 'EtatDuLien', 'etatDuLien',
-  'partageDuPaiement', 'moyenDit', 'versementEnLigne', 'dejaInscrit', 'pieceReglee', 'rdvRegle', 'prenomDe', 'maitreDit',
+  'partageDuPaiement', 'moyenDit', 'versementEnLigne', 'dejaInscrit', 'PoseDuMerci', 'lesPosesAvecLeMerci', 'pieceReglee', 'rdvRegle', 'prenomDe', 'maitreDit',
   'lignesDites', 'FraisOffertsDuRdv', 'laMarqueDesFrais', 'fraisOffertsDuRdv', 'pageDuLien','repartitionDuFoyer', 'idDuVersementDuFoyer', 'jourCourtDit', 'TeteDuFoyer', 'pageDuFoyer',
   /* La relève du registre (2 décembre 2026, les Portes du paiement, P5). */
   'LA_CHANCE_DE_SA_PAGE_MS', 'LA_RELEVE_ATTEND_MS', 'PAIEMENT_EN_VERIFICATION_MS', 'PLAFOND_DE_LA_RELEVE', 'GenreDeLaReference',

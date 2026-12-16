@@ -88,6 +88,10 @@ const PANNES = [
   ['un montant recu trop court se pose', WH, '  if (statut === \'payee\' && recu + 1 < Math.round(Number(d.totalXof ?? 0))) {', '  if (false) {'],
   ['un reste qui baisse se pose quand meme', PUR, "  if (demande <= 0 || actuel < demande) return { ok: false, raison: 'reste_change' };\n", ''],
   ['le merci perdu sur la piece', PUR, '    ...(pourboireXof > 0 ? { tipXof: entier(p.tipXof) + entier(pourboireXof) } : {}),\n', ''],
+  /* M1 (16 décembre 2026) : le merci payé par le lien se pose au jour et dans la caisse de son versement. */
+  ['M1 le merci du lien part au jour du premier versement (la regle)', PUR, '    ...(poses ? { pourboiresPoses: poses } : {}),\n', ''],
+  ['M1 le merci du lien part au jour du premier versement (les deux fonctions)', LES_DEUX, '    ...(poses ? { pourboiresPoses: poses } : {}),\n', ''],
+  ['M1 le merci du lien se pose au jour des especes (les deux fonctions)', LES_DEUX, "  const jour = typeof v.date === 'string' ? v.date.slice(0, 10) : '';", "  const jour = '2026-01-05';"],
   ['la caisse KkiaPay au lieu de FedaPay', PUR, "export const CAISSE_FEDAPAY_DU_LIEN = 'FedaPay';", "export const CAISSE_FEDAPAY_DU_LIEN = 'KkiaPay';"],
   ['le versement prend un autre identifiant que la demande', PUR, '    id: d.id, date: q.date, time: q.time, amountXof: entier(d.montantXof),', '    id: `fp-${d.id}`, date: q.date, time: q.time, amountXof: entier(d.montantXof),'],
   /* Le Trône */
@@ -158,12 +162,15 @@ const dossier = path.join(racine, 'node_modules', '.cache', `verifie-regler-par-
 mkdirSync(dossier, { recursive: true });
 
 /* ══ 1. LES RÈGLES PURES ══ */
-let R; let T0;
+let R; let T0; let CL;
 try {
   await build({ entryPoints: [path.join(racine, PUR)], bundle: true, format: 'esm', platform: 'node', outfile: path.join(dossier, 'pur.mjs'), logLevel: 'error' });
   R = await import(pathToFileURL(path.join(dossier, 'pur.mjs')).href);
   await build({ entryPoints: [path.join(racine, PUR_TRONE)], bundle: true, format: 'esm', platform: 'node', outfile: path.join(dossier, 'trone.mjs'), logLevel: 'error' });
   T0 = await import(pathToFileURL(path.join(dossier, 'trone.mjs')).href);
+  /* M1 : la clôture du soir (la règle que la caisse du jour du Trône suit aussi, au franc ; verifie-une-seule-porte les confronte). */
+  await build({ entryPoints: [path.join(racine, 'src/shared/cloture-du-jour-pur.ts')], bundle: true, format: 'esm', platform: 'node', outfile: path.join(dossier, 'cloture.mjs'), logLevel: 'error' });
+  CL = await import(pathToFileURL(path.join(dossier, 'cloture.mjs')).href);
 } catch (e) { rmSync(dossier, { recursive: true, force: true }); throw e; }
 
 dit('les fonctions portent la copie exacte des regles (regler-par-fedapay, la piece, les frais, l honneur) : fedapay-copie-serveur', ecartsDesCopies(racine).length === 0, ecartsDesCopies(racine).join(' ; '));
@@ -221,6 +228,10 @@ dit('FedaPay ouvert a la page seulement allume ET sa cle posee', egal([R.fedapay
   dit('la piece reglee : soldee « payee », le versement, le merci a part (tipXof), la trace d un reglement en ligne, la caisse FedaPay',
     neuve.status === 'payée' && neuve.payments.length === 1 && neuve.tipXof === 2000 && neuve.reglementsEnLigne.length === 1 && neuve.reglementsEnLigne[0].pourboireXof === 2000
     && neuve.reglementsEnLigne[0].moyen === 'FedaPay' && neuve.reglementsEnLigne[0].transactionId === '9001' && neuve.cashbox === 'FedaPay' && neuve.payment === 'FedaPay', JSON.stringify(neuve));
+  dit('M1 le merci se pose au jour et dans la caisse du versement FedaPay, sous sa cle ; sans merci rien ; relu, une seule ligne ; une piece en devise rien',
+    egal(neuve.pourboiresPoses, [{ jour: '2026-11-12', caisse: 'FedaPay', xof: 2000, versementId: dd.id }]) && R.pieceRegleeParLeLien(piece, v, 0, trace).pourboiresPoses === undefined
+    && R.pieceRegleeParLeLien(neuve, v, 2000, trace).pourboiresPoses.length === 1 && R.pieceRegleeParLeLien({ ...piece, fx: { code: 'EUR', rate: 655.957 } }, v, 2000, trace).pourboiresPoses === undefined,
+    JSON.stringify(neuve.pourboiresPoses));
   const rdv = { id: 'r1', date: '2026-11-12', time: '08:30', status: 'confirmé', termineParElle: { le: '2026-11-12T09:00:00Z', par: 'couronne' }, payments: [], lienDeReglement: { jeton: 'j', creeLe: 'x' } };
   const h = R.rdvApresLeLien(rdv, v, 'p1', 0, quand);
   dit('le rendez-vous suit sa piece, son lien dit paye ; honore seulement si elle avait termine elle-meme et que tout est regle',
@@ -487,9 +498,9 @@ function seance(o = {}) {
 {
   remiseAZero();
   const g = await appelle('mndPay', { method: 'GET' });
-  dit('le GET de mnd-pay : sa version 2026-11-12-b, la cle FedaPay dite posee, jamais sa valeur', g.status === 200 && g.o?.version === '2026-11-12-b' && g.o?.secrets?.fedapay === true && g.o?.secrets?.cle === 'sandbox', g.t);
+  dit('le GET de mnd-pay : sa version 2026-12-16-a, la cle FedaPay dite posee, jamais sa valeur', g.status === 200 && g.o?.version === '2026-12-16-a' && g.o?.secrets?.fedapay === true && g.o?.secrets?.cle === 'sandbox', g.t);
   const w = await appelle('webhook', { method: 'GET' });
-  dit('le GET du webhook : sa version 2026-11-12-b', w.o?.version === '2026-11-12-b', w.t);
+  dit('le GET du webhook : sa version 2026-12-16-a', w.o?.version === '2026-12-16-a', w.t);
   const sans = await personnel({ action: 'demander', moyen: 'au_choix', montantXof: 1000, branchId: 'br-1', pieceId: 'p1' }, null);
   const cliente = await personnel({ action: 'demander', moyen: 'au_choix', montantXof: 1000, branchId: 'br-1', pieceId: 'p1' }, 'jwt-de-cliente');
   const publique = await page({ action: 'demander', moyen: 'au_choix', montantXof: 1000, branchId: 'br-1', pieceId: 'p1' });
@@ -660,6 +671,32 @@ let idNominale; let fpNominale;
   dit('un rejeu de FedaPay ne double rien', w2.status === 200 && pieceDe('p1').payments.length === 1 && pieceDe('p1').tipXof === 2000 && rdvDe('r1').payments.length === 1 && T.cashboxes.length === 1, w2.t);
   const s = await page({ action: 'regler-statut', jeton: JETON, id });
   dit('la page relit : « payee », 32 000 F reglent la seance, elle peut partir', s.o?.etat === 'payee' && s.o?.regleXof === 32000 && s.o?.honore === true && pieceDe('p1').payments.length === 1, s.t);
+}
+
+/* ── M1 (16 décembre 2026) : le reste réglé par le lien un autre jour que les espèces, avec un merci ── */
+{
+  remiseAZero(); ip = 62; reglages();
+  const VEILLE = '2026-01-05';
+  seance({ du: 50000, pieceData: { payments: [{ id: 'esp-veille', amountXof: 20000, method: 'Espèces', date: VEILLE, time: '09:30', cashbox: 'Caisse' }] } });
+  const r = await page({ action: 'regler-demander', jeton: JETON, pourboireXof: 2000 });
+  const id = r.o?.id;
+  const fp = demande(id)?.fedapayId;
+  approuve(fp);
+  const w = await webhook(fp);
+  const lue = () => ({ ...pieceDe('p1'), id: 'p1', branchId: 'br-1' });
+  const v = (lue().payments ?? []).find((x) => x.id === id);
+  const merciLe = (jour) => [CL.pourboiresDesPiecesLues([lue()], 'br-1').filter((x) => x.jour === jour).map((x) => [x.cashbox, x.xof]),
+    CL.clotureDuJour({ jour, maintenantMs: Date.parse(`${jour}T20:00:00+01:00`), branchId: 'br-1', rdvs: [], pieces: [lue()], fiches: [] }).caisse.pourboiresXof];
+  dit('M1 le reste regle par le lien un autre jour que les especes, avec 2 000 de merci : pose au jour du versement FedaPay, dans la caisse FedaPay, sous sa cle',
+    w.status === 200 && lue().status === 'payée' && v?.cashbox === 'FedaPay' && String(v?.date ?? '') > VEILLE && lue().tipXof === 2000
+    && egal(lue().pourboiresPoses, [{ jour: v?.date, caisse: 'FedaPay', xof: 2000, versementId: id }]), JSON.stringify(lue()));
+  dit('M1 ... la cloture de ce jour-la le compte une fois (FedaPay), celle du jour des especes rien (avant : 2 000 dans les especes de la veille)',
+    egal(merciLe(v?.date), [[['FedaPay', 2000]], 2000]) && egal(merciLe(VEILLE), [[], 0]), JSON.stringify([merciLe(v?.date), merciLe(VEILLE)]));
+  const w2 = await webhook(fp);
+  const s = await page({ action: 'regler-statut', jeton: JETON, id });
+  dit('M1 ... un rejeu de FedaPay et la relecture de la page ne doublent rien : une ligne posee, le merci une fois',
+    w2.status === 200 && s.o?.etat === 'payee' && lue().payments.length === 2 && (lue().pourboiresPoses ?? []).length === 1 && lue().tipXof === 2000 && egal(merciLe(v?.date), [[['FedaPay', 2000]], 2000]),
+    JSON.stringify(lue()));
 }
 
 /* ── La pose par la relecture de la page, quand le webhook tarde ── */
