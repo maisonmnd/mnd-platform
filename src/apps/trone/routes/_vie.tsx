@@ -79,6 +79,9 @@ export function TamponDeNaissance({ vie, principal, creeLe, feminin, onVoir }: {
   feminin?: boolean;
   onVoir?: () => void;
 }) {
+  /* EN UNE LIGNE DISCRÈTE (16 décembre 2026, « mets de l'ordre sur la
+     première page ») : qui, quand, d'où, sur quoi. Le compte e-mail et les
+     explications passent au survol ; « Sa vie », l'onglet, dit le reste. */
   const ne = feminin ? 'Née' : 'Né';
   const cree = feminin ? 'Créée' : 'Créé';
   if (vie.etat === 'charge') {
@@ -86,11 +89,8 @@ export function TamponDeNaissance({ vie, principal, creeLe, feminin, onVoir }: {
   }
   if (vie.etat === 'fermee') {
     return (
-      <div className="tvie-tampon est-muet">
-        <div className="tvie-tampon__dit">
-          La trace de la base ne répond pas : la migration 0092 n’est pas encore passée, ou ce compte n’a pas le rang
-          de la direction.
-        </div>
+      <div className="tvie-tampon est-muet" title="La migration 0092 n’est pas encore passée, ou ce compte n’a pas le rang de la direction.">
+        <div className="tvie-tampon__dit">La trace de la base ne répond pas.</div>
       </div>
     );
   }
@@ -98,24 +98,22 @@ export function TamponDeNaissance({ vie, principal, creeLe, feminin, onVoir }: {
   const n = nombreDeGestes(vie);
   if (!naissance) {
     return (
-      <div className="tvie-tampon est-muet">
+      <div
+        className="tvie-tampon est-muet"
+        title={`Ni son auteur ni son appareil n’ont été écrits à sa naissance, et rien ne peut les reconstituer.${n > 0 ? ' Ce qui lui est arrivé depuis est signé par la base.' : ''}`}
+      >
         <div className="tvie-tampon__dit">
-          <span className="tvie-tampon__lab">{ne} avant la trace de la base</span>
-          {creeLe ? `Posé${feminin ? 'e' : ''} le ${momentLongDe(creeLe)}, selon l’horloge de l’appareil. ` : ''}
-          Ni son auteur ni son appareil n’ont été écrits à sa naissance, et rien ne peut les reconstituer.
-          {n > 0 && ' Ce qui lui est arrivé depuis est signé par la base.'}
+          {creeLe ? `${cree} le ${momentLongDe(creeLe)}, selon l’horloge de l’appareil` : `${ne} avant la trace de la base`} · auteur inconnu
         </div>
         {onVoir && n > 0 && <button type="button" className="tvie-voir" onClick={onVoir}>Voir sa vie · {n}</button>}
       </div>
     );
   }
   return (
-    <div className="tvie-tampon">
+    <div className="tvie-tampon" title={naissance.compteMail ? `Compte ${naissance.compteMail}` : undefined}>
       <div className="tvie-tampon__dit">
-        <span className="tvie-tampon__lab">{ne} le {momentLongDe(naissance.faitLe)}</span>
-        {cree} par <b>{nomDeLaMain(naissance)}</b>
-        {naissance.compteMail ? ` (compte ${naissance.compteMail})` : ''}, depuis <b>{PORTE_DITE[naissance.porte]}</b>,
-        sur <b>{appareilDit(naissance.appareil)}</b>.
+        {cree} le {momentLongDe(naissance.faitLe)} par <b>{nomDeLaMain(naissance)}</b>
+        {` · ${PORTE_DITE[naissance.porte]} · ${appareilDit(naissance.appareil)}`}
         <span className="tvie-sceau">signé par la base</span>
       </div>
       {onVoir && <button type="button" className="tvie-voir" onClick={onVoir}>Voir sa vie · {n} geste{n > 1 ? 's' : ''}</button>}

@@ -150,9 +150,15 @@ export function FicheDuJour({ appt, client, byId, resteDu }: {
 
   return (
     <div style={cadre} data-fiche-du-jour>
-      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'baseline', gap: 10, flexWrap: 'wrap' }}>
+      {/* EN UNE LIGNE (16 décembre 2026, « mets de l'ordre sur la première
+          page ») : le titre, la pastille, l'heure d'écriture et « Refaire » ;
+          d'où vient la fiche passe au survol de la pastille. */}
+      <div style={{ display: 'flex', alignItems: 'center', gap: 10, flexWrap: 'wrap' }}>
         <span style={etiquette}>Avant de la recevoir</span>
-        <span style={pastille}>Claude · à vérifier</span>
+        <span style={pastille} title="Tiré de son historique, de ses bilans et de ses messages. Une proposition de Claude : à vérifier.">Claude · à vérifier</span>
+        <span style={{ flex: 1 }} />
+        {ecriteA && <span className="mnd-muted" style={{ fontSize: 11.5 }}>{`Écrite à ${ecriteA}`}</span>}
+        <Button variant="ghost" size="sm" onClick={() => prepare('refaire')} disabled={occupe}>Refaire</Button>
       </div>
       {occupe && <div className="mnd-muted" style={{ fontSize: 13 }}>Claude prépare la fiche…</div>}
       {!occupe && etat.quoi === 'erreur' && etat.pour === appt.id && (
@@ -167,12 +173,6 @@ export function FicheDuJour({ appt, client, byId, resteDu }: {
           )
           : <div className="mnd-muted" style={{ fontSize: 13 }}>Rien de sûr à en dire. « Refaire » pour une autre lecture.</div>
       )}
-      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 10, flexWrap: 'wrap' }}>
-        <span className="mnd-muted" style={{ fontSize: 11.5 }}>
-          Tiré de son historique, de ses bilans et de ses messages.{ecriteA ? ` Écrite à ${ecriteA}.` : ''}
-        </span>
-        <Button variant="ghost" size="sm" onClick={() => prepare('refaire')} disabled={occupe}>Refaire</Button>
-      </div>
     </div>
   );
 }

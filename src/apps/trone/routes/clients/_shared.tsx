@@ -47,7 +47,7 @@ import { regardADeduire, remiseAvecLeRegard, type RegardADeduire } from '../../.
 import { useEstDirection, useVieDuRendezVous, TamponDeNaissance, SaVie, nombreDeGestes } from '../_vie';
 import { SaDemandeDuRdv } from '../../prochaine-action/SaDemande';
 import { referenceDuRendezVous } from '../../../../shared/lien-du-rdv-pur';
-import { ceQueDitLaSuggestion, ceQueDitLeRetourEnSuggestion, estSuggere, peutRepasserEnSuggestion } from '../../../../shared/rendez-vous-suggere-pur';
+import { ceQueDitLaSuggestion, ceQueDitLeRetourEnSuggestion, estSuggere, laSuggestionEnBref, peutRepasserEnSuggestion } from '../../../../shared/rendez-vous-suggere-pur';
 import { ceQueDitLAttente, etatDeLAttente, motDuStatut, seLibereraSansReponse } from '../../../../shared/rendez-vous-en-attente-pur';
 import { estAReprogrammer } from '../../../../shared/a-reprogrammer-pur';
 import { annuleLeReport, etatDuReportDit, marquesDeLaRepriseAuTrone, metsAReprogrammer } from './a-reprogrammer';
@@ -4286,11 +4286,30 @@ function RdvModalCorps({
       {/* LE CODE MND DU RENDEZ-VOUS — 7 novembre 2026 : « où sur le RDV je peux
           retrouver le code MND ». C'est la référence dite à la cliente (site,
           WhatsApp) ; elle se recalcule de l'identifiant, rien n'est écrit. */}
+      {/* L'EN-TÊTE EN UNE LIGNE (16 décembre 2026, Yéman : « supprime les
+          longs textes sur Suggéré par la Maison, mets de l'ordre sur la
+          première page ») : le code à gauche ; à droite, la pastille
+          « Suggéré », ce qu'il en est en quelques mots et « Elle a dit oui ».
+          La phrase entière reste au survol de la pastille. */}
       {appt && (
-        <div className="tr-code-rdv">
-          <span>Code du rendez-vous</span>
-          <b>{referenceDuRendezVous(appt.id)}</b>
-          <button type="button" className="tr-code-rdv__copie" onClick={() => { const c = referenceDuRendezVous(appt.id); void navigator.clipboard?.writeText(c).then(() => toast('Code copié.')).catch(() => toast(c)); }}>Copier</button>
+        <div className="tr-rdv-tete">
+          <div className="tr-code-rdv">
+            <span>Code du rendez-vous</span>
+            <b>{referenceDuRendezVous(appt.id)}</b>
+            <button type="button" className="tr-code-rdv__copie" onClick={() => { const c = referenceDuRendezVous(appt.id); void navigator.clipboard?.writeText(c).then(() => toast('Code copié.')).catch(() => toast(c)); }}>Copier</button>
+          </div>
+          {rdvDuMagasin && estSuggere(rdvDuMagasin) && etatDeLAttente(rdvDuMagasin) === null && (
+            <div
+              className="tr-rdv-etat"
+              role="note"
+              data-etat="suggere"
+              title={`Suggéré par la Maison : elle ne l’a pas encore confirmé. ${ceQueDitLaSuggestion(rdvDuMagasin, { court: (iso) => frShortAn(iso), aujourdhui: todayISO() })}. La place est tenue ; rien ne s’efface seul.`}
+            >
+              <span className="tr-rdv-etat__pastille">Suggéré</span>
+              <span className="tr-rdv-etat__dit">{laSuggestionEnBref(rdvDuMagasin, { court: (iso) => frShortAn(iso).toLowerCase(), aujourdhui: todayISO() })}</span>
+              <button type="button" className="tr-rdv-etat__geste" onClick={() => { noteSonOui(rdvDuMagasin.id); toast('Son oui est noté : le rendez-vous est confirmé, la relance ne partira pas.'); }}>Elle a dit oui</button>
+            </div>
+          )}
         </div>
       )}
       {/* SA DEMANDE (1er décembre 2026, lot 3) : le rendez-vous d'une demande y mène. */}
@@ -4327,23 +4346,14 @@ function RdvModalCorps({
           )}
         </div>
       )}
-      {appt && rdvDuMagasin && estSuggere(rdvDuMagasin) && etatDeLAttente(rdvDuMagasin) === null && (
-        <div className="trc-rdv-suggere" role="note">
-          <b>Suggéré par la Maison : elle ne l’a pas encore confirmé</b>
-          <span>{`${ceQueDitLaSuggestion(rdvDuMagasin, { court: (iso) => frShortAn(iso), aujourdhui: todayISO() })}. La place est tenue ; rien ne s’efface seul.`}</span>
-          <span className="trc-rdv-suggere__gestes">
-            <button type="button" className="trv-prochain__lien" onClick={() => { noteSonOui(rdvDuMagasin.id); toast('Son oui est noté : le rendez-vous est confirmé, la relance ne partira pas.'); }}>Elle a dit oui</button>
-          </span>
-        </div>
-      )}
       {(montreSaVie || montreSiens) && (
         <div className="tvie-entete">
+          {/* Sa naissance en une ligne discrète ; « Voir sa vie » est l'onglet juste dessous. */}
           {montreSaVie && appt && (
             <TamponDeNaissance
               vie={vie}
               principal={{ table: 'appointments', id: appt.id }}
               creeLe={appt.creeLe}
-              onVoir={vueDeLaFiche === 'vie' ? undefined : () => setVueDeLaFiche('vie')}
             />
           )}
           <div className="tvie-onglets" role="tablist">

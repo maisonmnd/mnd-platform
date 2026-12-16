@@ -5,14 +5,15 @@
 
 .tvie-entete { display: flex; flex-direction: column; gap: 10px; margin-bottom: 14px; }
 
+/* Une ligne discrète, sans cadre (16 décembre 2026, « mets de l'ordre ») :
+   la naissance se lit sans prendre la place du rendez-vous. */
 .tvie-tampon {
-  display: flex; gap: 12px; align-items: flex-start; justify-content: space-between; flex-wrap: wrap;
-  border: 1px solid var(--copper-300); background: var(--copper-50);
-  border-radius: var(--radius-sm, 3px); padding: 10px 12px;
+  display: flex; gap: 12px; align-items: center; justify-content: space-between; flex-wrap: wrap;
+  padding: 0;
 }
-.tvie-tampon.est-muet { border-style: dashed; border-color: var(--hairline); background: var(--surface-card); }
-.tvie-tampon__dit { font-family: var(--font-sans); font-size: 13px; line-height: 1.55; color: var(--ink); min-width: 0; flex: 1 1 280px; }
-.tvie-tampon__dit b { font-weight: 600; color: var(--color-indigo); }
+.tvie-tampon.est-muet { color: var(--ink-soft); }
+.tvie-tampon__dit { font-family: var(--font-sans); font-size: 12.5px; line-height: 1.5; color: var(--ink-soft); min-width: 0; flex: 1 1 280px; }
+.tvie-tampon__dit b { font-weight: 600; color: var(--ink); }
 .tvie-tampon__lab { display: block; font-size: 9.5px; letter-spacing: .16em; text-transform: uppercase; color: var(--copper-700); margin-bottom: 2px; }
 .tvie-sceau {
   display: inline-block; font-size: 9.5px; letter-spacing: .12em; text-transform: uppercase;

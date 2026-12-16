@@ -493,6 +493,21 @@ await cdp('Page.reload', { ignoreCache: false });
 await attend(7000);
 const ligneAwa = `[...document.querySelectorAll('.trc-rdv')].find((r) => r.textContent.includes('Suggéré'))`;
 dit('au Carnet, sa suggestion porte le badge « Suggéré »', await evalue(`!!${ligneAwa}`));
+/* L'EN-TÊTE EN UNE LIGNE (16 décembre 2026) : la fenêtre du rendez-vous dit
+   « Suggéré », l'état en quelques mots et « Elle a dit oui », sans la phrase
+   longue (elle reste au survol). */
+await evalue(`${ligneAwa}?.querySelector('.trc-rdv__heure')?.click()`);
+await attend(1200);
+const etatDeLaFenetre = await evalue(`(() => {
+  const e = document.querySelector('.mnd-modal .tr-rdv-tete .tr-rdv-etat');
+  return e ? { pastille: e.querySelector('.tr-rdv-etat__pastille')?.textContent, dit: e.querySelector('.tr-rdv-etat__dit')?.textContent, geste: e.querySelector('.tr-rdv-etat__geste')?.textContent, longue: /elle ne l.a pas encore confirm|rien ne s.efface seul/.test(document.querySelector('.mnd-modal').textContent), survol: /La place est tenue/.test(e.title) } : null;
+})()`);
+dit('la fenêtre du rendez-vous : « Suggéré », en bref, « Elle a dit oui », plus de phrase longue (au survol seulement)',
+  etatDeLaFenetre?.pastille === 'Suggéré' && /^Sans réponse/.test(etatDeLaFenetre?.dit ?? '') && etatDeLaFenetre?.geste === 'Elle a dit oui' && !etatDeLaFenetre?.longue && etatDeLaFenetre?.survol,
+  JSON.stringify(etatDeLaFenetre));
+await capture('carnet-fenetre-suggeree', 1280, 900, false);
+await evalue(`document.querySelector('.mnd-modal [aria-label="Fermer"]')?.click()`);
+await attend(700);
 dit('« Elle a dit oui » au menu du statut', await evalue(`(() => { const b = ${ligneAwa}?.querySelector('.trc-statut'); if (b) b.click(); return !!b; })()`) && (await clique('.trc-menu button', 'Elle a dit oui')));
 await attend(900);
 p = (await sesRdv('cl-ak'))[0];

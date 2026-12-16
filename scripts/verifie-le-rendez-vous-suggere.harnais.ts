@@ -8,7 +8,7 @@
    messages, Ma Couronne, l'assistant, et lit les copies du serveur. */
 import { readFileSync } from 'node:fs';
 import {
-  estSuggere, etatDeLaSuggestion, ceQueDitLaSuggestion, jourDeLaRelance, semaineDuRythme, dansNSemaines, laPlaceDeLaPuce, laPlaceDuJourChoisi, estUnJourSansPlace,
+  estSuggere, etatDeLaSuggestion, ceQueDitLaSuggestion, laSuggestionEnBref, jourDeLaRelance, semaineDuRythme, dansNSemaines, laPlaceDeLaPuce, laPlaceDuJourChoisi, estUnJourSansPlace,
   marqueDeLaPose, comptesAVenir, suggestionsSansReponse, noteDuComptoir, initialesDe, texteDeLaProposition, texteDeLaRelance,
   composantsDeLaProposition, SEMAINES_DE_LA_SUITE,
 } from '../src/shared/rendez-vous-suggere-pur';
@@ -50,6 +50,14 @@ const lit = (f: string) => readFileSync(f, 'utf8').replace(/\r\n/g, '\n');
     ceQueDitLaSuggestion({ status: 'confirmé', suggereLe: pose, date: '2026-12-26' }, { court, aujourdhui: '2026-11-15' }));
   dit('la tuile d une suggestion confirmee', 'Suggéré le 7 nov. 2026, confirmé par elle le 8 nov. 2026',
     ceQueDitLaSuggestion({ status: 'confirmé', suggereLe: '2026-11-07T10:00:00Z', confirmeeParLaClienteLe: '2026-11-08T10:00:00Z', date: '2026-12-26' }, { court, aujourdhui: '2026-11-15' }));
+  /* La fenêtre du rendez-vous, en bref (16 décembre 2026) : à côté de la pastille, jamais la phrase longue. */
+  dit('en bref : sans reponse et sa relance', 'Sans réponse · relance le 23 déc. 2026',
+    laSuggestionEnBref({ status: 'confirmé', suggereLe: pose, date: '2026-12-26' }, { court, aujourdhui: '2026-11-15' }));
+  dit('en bref : relance passee, sans reponse seul', 'Sans réponse',
+    laSuggestionEnBref({ status: 'confirmé', suggereLe: pose, date: '2026-12-26' }, { court, aujourdhui: '2026-12-24' }));
+  dit('en bref : un autre moment', 'Elle demande un autre moment',
+    laSuggestionEnBref({ status: 'confirmé', suggereLe: pose, autreMomentDemandeLe: '2026-11-15T09:00:00Z', date: '2026-12-26' }, { court, aujourdhui: '2026-11-15' }));
+  dit('en bref : pas une suggestion, rien', '', laSuggestionEnBref({ status: 'confirmé', date: '2026-12-26' }, { court, aujourdhui: '2026-11-15' }));
   dit('la pose : suggere ou rien', [{ suggereLe: pose }, {}], [marqueDeLaPose('suggere', pose), marqueDeLaPose('choisi', pose)]);
 }
 

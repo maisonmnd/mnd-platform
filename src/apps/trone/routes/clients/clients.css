@@ -4002,6 +4002,22 @@ label.trc-foyer--lier { justify-content: flex-start; cursor: pointer; }
 .tr-code-rdv > b { font-size: 15px; letter-spacing: .08em; font-weight: 600; color: var(--color-indigo); }
 .tr-code-rdv__copie { font: inherit; font-size: 12px; padding: 3px 10px; border: 1px solid var(--hairline); border-radius: var(--radius-sm, 3px); background: var(--surface-card); color: var(--ink); cursor: pointer; }
 .tr-code-rdv__copie:hover { border-color: var(--copper-300); }
+/* L'EN-TÊTE EN UNE LIGNE (16 décembre 2026) : le code à gauche, l'état à
+   droite (« Suggéré · Sans réponse · relance le … · Elle a dit oui »). */
+.tr-rdv-tete { display: flex; align-items: center; justify-content: space-between; gap: 10px 18px; flex-wrap: wrap; margin-bottom: 10px; }
+.tr-rdv-tete .tr-code-rdv { margin-bottom: 0; }
+.tr-rdv-etat { display: inline-flex; align-items: center; gap: 10px; flex-wrap: wrap; min-width: 0; font-family: var(--font-sans); cursor: help; }
+.tr-rdv-etat__pastille {
+  padding: 3px 10px; border: 1px dashed var(--color-copper); border-radius: 3px;
+  font-size: 11px; letter-spacing: .12em; text-transform: uppercase; font-weight: 600; color: var(--copper-700); white-space: nowrap;
+}
+.tr-rdv-etat__dit { font-size: 13px; color: var(--ink-soft); font-variant-numeric: tabular-nums; }
+.tr-rdv-etat__geste {
+  min-height: 30px; padding: 4px 12px; border: 1px solid var(--color-indigo); border-radius: 3px; cursor: pointer;
+  background: transparent; color: var(--color-indigo); font: 500 13px/1.2 var(--font-sans); white-space: nowrap;
+}
+.tr-rdv-etat__geste:hover { background: var(--indigo-50); }
+.tr-rdv-etat__geste:focus-visible, .tr-code-rdv__copie:focus-visible { outline: 2px solid var(--focus-ring); outline-offset: 2px; }
 
 /* CE QUI VA PARTIR (5 novembre 2026) : les onglets des envois automatiques,
    « À venir » jour par jour, et « Les modèles Meta ». Maquette v3 validée. */

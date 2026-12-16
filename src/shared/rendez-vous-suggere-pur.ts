@@ -111,6 +111,23 @@ export function ceQueDitLaSuggestion(
     : `Proposé le ${le} · sans réponse`;
 }
 
+/** LA SUGGESTION EN BREF (16 décembre 2026, Yéman : « supprime les longs
+    textes sur Suggéré par la Maison, mets de l'ordre ») : ce que la fenêtre
+    du rendez-vous dit à côté de sa pastille « Suggéré ». « Sans réponse ·
+    relance le 24 janv. 2027 », « Elle demande un autre moment ». La phrase
+    entière (`ceQueDitLaSuggestion`) reste au survol. `''` : pas une suggestion. */
+export function laSuggestionEnBref(
+  a: MarquesDeLaSuggestion & { date?: string },
+  o: { court: (iso: string) => string; aujourdhui: string },
+): string {
+  const etat = etatDeLaSuggestion(a);
+  if (!etat) return '';
+  if (etat === 'confirmee') return `Confirmé par elle le ${o.court(String(a.confirmeeParLaClienteLe).slice(0, 10))}`;
+  if (etat === 'autre-moment') return 'Elle demande un autre moment';
+  const relance = a.date ? jourDeLaRelance(a.date) : '';
+  return relance && relance >= o.aujourdhui ? `Sans réponse · relance le ${o.court(relance)}` : 'Sans réponse';
+}
+
 /* ── REPASSER EN SUGGESTION · 26 novembre 2026 ─────────────────────────
    « Oui, ajoute Repasser en suggestion, sans message » (Yéman, 26 novembre
    2026). Le geste inverse de « Elle a dit oui » : un rendez-vous confirmé
