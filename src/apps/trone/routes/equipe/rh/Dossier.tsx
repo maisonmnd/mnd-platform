@@ -13,6 +13,7 @@ import {
   useRegistreRh, useReglagesRh,
 } from '../../../../../shared/rh';
 import { staffStore, type StaffMember } from '../data';
+import { useAugmentations, baseDuMoisDe } from '../augmentations';
 import { aujourdhuiRh, useQuiEcrit } from './_ui';
 
 /* ══ LE DOSSIER D'UNE PERSONNE — 14 octobre 2026 ══════════════════════
@@ -29,6 +30,9 @@ export function DossierModal({ fiche, onClose }: { fiche: StaffMember; onClose: 
   const registre = useRegistreRh();
   const [reglages] = useReglagesRh();
   const jour = aujourdhuiRh();
+  /* Le salaire de ce mois-ci, pas celui d'une augmentation à venir (16 décembre 2026). */
+  const [augmentations] = useAugmentations();
+  const baseDuJour = baseDuMoisDe(fiche, augmentations, jour.slice(0, 7));
   const pieces = registre.filter((l): l is PieceDuDossier => l.genre === 'piece' && l.staffId === fiche.id);
   const histoire = registre.filter((l) => l.staffId === fiche.id && (l.genre === 'entretien' || l.genre === 'sanction' || l.genre === 'formation'));
   const manque = piecesManquantes(fiche as unknown as FicheRh, pieces);
@@ -88,8 +92,8 @@ export function DossierModal({ fiche, onClose }: { fiche: StaffMember; onClose: 
         {!estReliee(fiche) && (
           <div className="rh-garde">Sa fiche n’a pas d’adresse de connexion : elle ne peut ni pointer ni voir son espace. Posez son adresse dans « Modifier » (compte du Trône).</div>
         )}
-        {sousLeSmig(fiche.salaireXof, fiche.contractType) && (
-          <div className="rh-garde">Son salaire de base ({fmtMoney(fiche.salaireXof ?? 0, currency)}) est sous le salaire minimum, {fmtMoney(SMIG_MENSUEL_XOF, currency)} par mois depuis le 1er janvier 2023.</div>
+        {sousLeSmig(baseDuJour, fiche.contractType) && (
+          <div className="rh-garde">Son salaire de base ({fmtMoney(baseDuJour, currency)}) est sous le salaire minimum, {fmtMoney(SMIG_MENSUEL_XOF, currency)} par mois depuis le 1er janvier 2023.</div>
         )}
         {manque.length > 0 && (
           <p className="sad-doux">Il manque : {manque.map((m) => PIECES_ATTENDUES[m]).join(' · ')}.</p>

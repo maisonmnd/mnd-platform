@@ -9,7 +9,8 @@ import { enVigueur, useReglement } from '../../../../../shared/textes';
 import { useRegistreRh, nouvelleLigneRh, retoucheRh, deposeLaPiece, prendsLaPiece, lienDeLaPiece } from '../../../../../shared/rh';
 import { estPartie, estReliee, type PieceDuDossier, type TexteAPreparer } from '../../../../../shared/rh-pur';
 import {
-  usePrets, pretsStore, soldesParEmprunteur, retenuePrevueDuMois, retenueDeLaPart, restesParPret, projectionDeLaRetenue, type Pret,
+  usePrets, pretsStore, soldesParEmprunteur, retenuePrevueDuMois, retenueDeLaPart, restesDesPretsDe, projectionDeLaRetenue,
+  echeancierDesRetenues, reporteLeBulletin, type Pret,
 } from '../../../../../shared/foyer';
 import { maisonNom, maisonRaison, maisonVille, maisonEmployeur } from '../../../../../shared/identite';
 import { texteDeLAvenant } from '../../../../../shared/papiers-a-signer';
@@ -17,17 +18,18 @@ import { chargeMaSignature, signatairesDe, useSecretariat } from '../../../../..
 import { nombreEnLettres } from '../../../../../shared/nombre-en-lettres';
 import { identiteDuPersonnel, imageDuCoffre } from '../../../../../shared/engagements-coffre';
 import {
-  FILTRES_DU_FIL, compteDesPapiers, echeancierDuPret, filDeLaPaie, jourCourt, jourDePaieDuBulletin, moisEnClair, duMoisEnClair,
-  papiersDe, parMois, resumeDeLaPersonne, salaireDeBaseDuMois, sousLeFiltre, moisSuivant, moisPrecedent, enIso,
-  type FiltreDuFil, type LigneDuFil, type Papier,
+  FILTRES_DU_FIL, MOT_DE_L_ETAT, augmentationQuiGene, bulletinQuiVient, compteDesPapiers, etatDesLettresDuPret, filDeLaPaie, jourCourt,
+  jourDePaieDuBulletin, moisDeLaBaseDuPret, moisEnClair, duMoisEnClair, papiersDe, parMois, pretCourantDe, resumeDeLaPersonne,
+  sousLeFiltre, moisSuivant, moisPrecedent, enIso,
+  type Augmentation, type FiltreDuFil, type LigneDuFil, type Papier,
 } from '../../../../../shared/personnel-pur';
 import { staffStore, type StaffMember } from '../data';
 import {
-  useAdvances, usePayrollRuns, usePayrollParameters, useAttendance, useLeave, parametersFor, computePay, sansChargesSociales,
+  useAdvances, usePayrollRuns, usePayrollParameters, useAttendance, useLeave, parametersFor, computePay, parametresDeLaLigne,
   plafondDeLaRetenue, congeBalance, asArray, ATTENDANCE_LABEL,
 } from '../payroll';
-import { usePrimes, useRetenues, PRIME_LABEL, RETENUE_LABEL, variablesDuMois, type PrimeType, type RetenueType } from '../variables-du-mois';
-import { useAugmentations, augmentationsDe, inscrisUneAugmentation } from '../augmentations';
+import { usePrimes, useRetenues, useConfirm, PRIME_LABEL, RETENUE_LABEL, variablesDuMois, type PrimeType, type RetenueType } from '../variables-du-mois';
+import { useAugmentations, augmentationsDe, baseDuMoisDe, inscrisUneAugmentation } from '../augmentations';
 import { useCaissesOuvertes, EcranVerrouille, CLE_PRETS } from '../../finances/tiroirs';
 import LettresAuDossier from '../../finances/LettresAuDossier';
 import { lettresDuPretPdf } from '../../finances/lettres-du-pret-pdf';
@@ -70,6 +72,14 @@ export type GestesDeLaPersonne = {
   reglement: (m: StaffMember) => void;
   entretien: (m: StaffMember) => void;
   depart: (m: StaffMember) => void;
+  /* DEUX GESTES RENDUS (16 décembre 2026). L'ancien tableau portait ↑ ↓ et
+     « Effacer (erreur) » ; l'écran du 9 décembre les avait laissés sans
+     bouton : plus moyen de ranger l'équipe (l'ordre des pastilles
+     d'attribution) ni d'effacer une fiche créée par erreur. */
+  /** Remonter (-1) ou descendre (+1) la personne dans l'ordre de l'équipe. */
+  deplacer: (m: StaffMember, sens: -1 | 1) => void;
+  /** Effacer une fiche créée par erreur, avec ce que le coffre garde pour elle. */
+  effacer: (m: StaffMember) => void;
 };
 
 const initiales = (nom: string): string => nom.trim().split(/\s+/).slice(0, 2).map((x) => x[0]?.toUpperCase() ?? '').join('');
@@ -98,6 +108,7 @@ export default function LEquipe({ team, aDesAnciennes, voirAnciennes, setVoirAnc
   const [runs] = usePayrollRuns();
   const [params] = usePayrollParameters();
   const [augmentations] = useAugmentations();
+  const [confirms] = useConfirm();
   const [pointages] = useAttendance();
   const [conges] = useLeave();
   const registre = useRegistreRh();
@@ -149,6 +160,10 @@ export default function LEquipe({ team, aDesAnciennes, voirAnciennes, setVoirAnc
   };
   const modeleDuContrat = (m: StaffMember): ModeleRh => (m.contractType === 'prestataire' ? 'contrat-prestation' : m.contractType === 'apprentissage' ? 'contrat-apprentissage' : 'contrat-travail');
   const [aReporter, setAReporter] = useState<string | null>(null);
+  /* « Effacer (erreur) » se confirme sur le bouton, jamais par une fenêtre
+     du navigateur ; changer de personne ou de volet désarme. */
+  const [aEffacer, setAEffacer] = useState<string | null>(null);
+  useEffect(() => { setAEffacer(null); }, [cur, volet]);
 
   useEffect(() => {
     if (!ouverture) return;
@@ -177,25 +192,35 @@ export default function LEquipe({ team, aDesAnciennes, voirAnciennes, setVoirAnc
         staffId: m.id, avances: avancesL, primes: asArray(primes?.[m.id] as never), retenues: asArray(retenues?.[m.id] as never),
         prets: pretsDe, augmentations: augs, runs: runsL, avenantSigne,
         libellePrime: (t) => PRIME_LABEL[t as PrimeType] ?? t, libelleRetenue: (t) => RETENUE_LABEL[t as RetenueType] ?? t,
+        somme: (n) => fmtMoney(n, currency),
       });
-      const aUnPret = pretsDe.some((p) => p.type === 'pret');
+      /* Les lettres sont celles du prêt COURANT, le même que le volet « Son prêt ». */
+      const restes = restesDesPretsDe(pretsDe);
+      const courant = pretCourantDe(pretsDe, (id) => restes.get(id) ?? 0);
       const papiers = papiersDe({
         fiche: m, pieces, reglementEnVigueur: versionDuReglement, identite: identites[m.id] ?? 'inconnu',
-        pret: aUnPret ? (lettres[m.id] ?? { signees: false, vierges: false }) : null, jour,
+        pret: courant ? etatDesLettresDuPret(lettres[m.id], courant.id) : null, jour,
       });
       const restePret = soldesParEmprunteur(prets, branch.id).find((s) => s.personneId === m.id)?.reste ?? 0;
 
       /* LE BULLETIN QUI VIENT : celui du mois d'avant s'il n'est pas encore
-         versé, sinon celui du mois courant. Le run, quand il existe, fait foi. */
+         versé, sinon celui du mois courant. Le run, quand il existe, fait
+         foi ; sans run, la règle est dans `bulletinQuiVient` (16 décembre). */
       const runDe = (per: string) => runsL.find((r) => r.period === per && r.lines.some((l) => l.employeeId === m.id));
       const rAvant = runDe(moisDAvant);
       const lAvant = rAvant?.lines.find((l) => l.employeeId === m.id);
-      const periode = rAvant && !(lAvant?.payeLe || rAvant.paidAt) ? moisDAvant : moisCourant;
+      const periode = bulletinQuiVient({
+        jour,
+        ligneDuMoisDAvant: lAvant ? (lAvant.payeLe || rAvant?.paidAt ? 'versee' : 'a-verser') : undefined,
+        unRunDuMoisDAvant: runsL.some((r) => r.period === moisDAvant && (!r.branchId || r.branchId === branch.id)),
+        confirmeALaMain: !!confirms?.[`${moisDAvant}:${m.id}`],
+        depuis: m.since,
+      });
       const run = runDe(periode);
       const ligne = run?.lines.find((l) => l.employeeId === m.id);
       const p = parametersFor(periode, params);
       const prestataire = m.contractType === 'prestataire';
-      const base = salaireDeBaseDuMois(m.salaireXof ?? 0, augs, periode);
+      const base = baseDuMoisDe(m, augmentations, periode);
       let net = { base, prime: 0, avance: 0, retenues: 0, pret: 0, net: 0, fige: false, prestataire };
       if (ligne) {
         net = {
@@ -207,7 +232,11 @@ export default function LEquipe({ team, aDesAnciennes, voirAnciennes, setVoirAnc
         const avance = avancesL.filter((a) => a && a.employeeId === m.id && a.period === periode).reduce((x, a) => x + (a.amountXof ?? 0), 0);
         const gains = { base, heuresSup: 0, prime: (m.primeXof ?? 0) + v.prime, pourboires: 0, commission: 0, indemnites: 0 };
         const prevu = retenuePrevueDuMois(prets, branch.id, { id: m.id, nom: m.name, baseXof: base }, periode);
-        const pp = m.contractType === 'apprentissage' ? sansChargesSociales(p) : p;
+        /* LE BARÈME DU RUN, PAS UN AUTRE (16 décembre 2026) : seule la
+           prestataire est sans CNSS ni ITS (`parametresDeLaLigne`). L'écran
+           en exemptait aussi l'apprentie, que le run ne dispense pas : son
+           « net prévu » dépassait le net du bulletin. */
+        const pp = parametresDeLaLigne({ prestataire }, p);
         const plafond = prevu ? plafondDeLaRetenue(computePay(gains, { avance, autresRetenues: v.retenues }, pp).net, pp) : null;
         const retenuePret = prevu ? Math.min(prevu.prevuXof, plafond ?? prevu.prevuXof) : 0;
         net = { base, prime: gains.prime, avance, retenues: v.retenues, pret: retenuePret, net: computePay(gains, { avance, autresRetenues: v.retenues, retenuePret }, pp).net, fige: false, prestataire };
@@ -215,7 +244,7 @@ export default function LEquipe({ team, aDesAnciennes, voirAnciennes, setVoirAnc
       out.set(m.id, { fil, papiers, restePret, pretsDe, periode, base, net });
     }
     return out;
-  }, [team, advances, primes, retenues, prets, runs, params, augmentations, registre, versionDuReglement, identites, lettres, jour, branch.id]);
+  }, [team, advances, primes, retenues, prets, runs, params, augmentations, confirms, registre, versionDuReglement, identites, lettres, jour, branch.id, currency]);
 
   const resumeDe = (m: StaffMember) => {
     const d = parPersonne.get(m.id);
@@ -223,6 +252,7 @@ export default function LEquipe({ team, aDesAnciennes, voirAnciennes, setVoirAnc
     const c = compteDesPapiers(d.papiers);
     return resumeDeLaPersonne({
       restePretXof: d.restePret, avanceDuMoisXof: d.net.avance, primeDuMoisXof: d.net.fige ? 0 : d.net.prime - (m.primeXof ?? 0), aSigner: c.aSigner, manquants: c.manquants,
+      somme: (n) => fmtMoney(n, currency),
     });
   };
 
@@ -242,17 +272,20 @@ export default function LEquipe({ team, aDesAnciennes, voirAnciennes, setVoirAnc
 
   const m = team.find((x) => x.id === cur) ?? null;
   const d = m ? parPersonne.get(m.id) : undefined;
+  /* SA FICHE DIT LE SALAIRE D'AUJOURD'HUI (16 décembre 2026) : la fiche porte
+     déjà celui d'une augmentation inscrite pour plus tard, qui se dit à part. */
+  const moisDuJour = jour.slice(0, 7);
+  const sesAugmentations = m ? augmentationsDe(augmentations, m.id) : [];
+  const augmentationAVenir = sesAugmentations.filter((a) => enIso(a.effetLe).slice(0, 7) > moisDuJour).slice(-1)[0];
+  const augmentationFaite = sesAugmentations.find((a) => enIso(a.effetLe).slice(0, 7) <= moisDuJour);
 
   const ouvrePersonne = (id: string, v?: Volet) => { setCur(id); if (v) setVolet(v); setOuvertSurMobile(true); };
 
   /* ── Les gestes propres à cet écran ── */
-  const reporteLEcheance = (pret: Pret, mois: string, defaire: boolean) => {
-    pretsStore.set((prev) => prev.map((p) => {
-      if (p.id !== pret.id || !p.retenue) return p;
-      const sautes = new Set(p.retenue.moisSautes ?? []);
-      if (defaire) sautes.delete(mois); else sautes.add(mois);
-      return { ...p, retenue: { ...p.retenue, moisSautes: [...sautes].sort() } };
-    }));
+  /* LE REPORT VAUT POUR LE BULLETIN, donc pour tous ses prêts en cours
+     (`reporteLeBulletin`, 16 décembre 2026). */
+  const reporteLEcheance = (personne: StaffMember, mois: string, defaire: boolean) => {
+    pretsStore.set((prev) => reporteLeBulletin(prev, branch.id, { id: personne.id, nom: personne.name }, mois, defaire));
     setAReporter(null);
     toast(defaire ? `Le bulletin ${duMoisEnClair(mois)} retient de nouveau.` : `Échéance ${duMoisEnClair(mois)} reportée en fin d’échéancier.`);
   };
@@ -405,8 +438,8 @@ export default function LEquipe({ team, aDesAnciennes, voirAnciennes, setVoirAnc
             {volet === 'pret' && (
               pretsVerrouilles
                 ? <EcranVerrouille titre="Le prêt est verrouillé." cle={CLE_PRETS} hash={reglages.codePretsHash} />
-                : <VoletDuPret m={m} pretsDe={d.pretsDe} restePret={d.restePret} base={m.salaireXof ?? 0} periode={d.periode} runs={asArray(runs)}
-                    estDirection={estDirection} currency={currency} aReporter={aReporter} setAReporter={setAReporter} reporte={reporteLEcheance}
+                : <VoletDuPret m={m} pretsDe={d.pretsDe} restePret={d.restePret} baseDe={(mois) => baseDuMoisDe(m, augmentations, mois)} periode={d.periode} runs={asArray(runs)}
+                    estDirection={estDirection} currency={currency} aReporter={aReporter} setAReporter={setAReporter} reporte={(mois, defaire) => reporteLEcheance(m, mois, defaire)}
                     versLesPrets={() => navigate(`/prets-personnel?membre=${m.id}`)} plafondPct={parametersFor(d.periode, params).plafondRetenuePretPct}
                     params={params} tousLesPrets={prets} branchId={branch.id} jour={jour} />
             )}
@@ -419,7 +452,7 @@ export default function LEquipe({ team, aDesAnciennes, voirAnciennes, setVoirAnc
                     return (
                       <div key={p.cle} className="rh-papier">
                         <div><b>{p.titre}</b><small>{p.sous}</small></div>
-                        <span className={`rh-etat ${classeEtat(p)}`}>{p.etat === 'attend' ? 'Attend sa signature' : p.etat === 'signe' ? 'Signé' : p.etat === 'manquant' ? 'Manquant' : p.etat === 'sans-objet' ? 'Sans objet' : p.etat === 'valide' ? 'Valide' : 'Déposé'}</span>
+                        <span className={`rh-etat ${classeEtat(p)}`}>{MOT_DE_L_ETAT[p.etat]}</span>
                         <div className="rh-papier__acts">
                           {piece && !piece.fichier && (piece.texte || piece.type === 'avenant') && (
                             <button type="button" className="rh-geste is-petit is-cuivre" onClick={() => ouvreLaSignature(m, piece)}>Signer à l’écran</button>
@@ -435,7 +468,7 @@ export default function LEquipe({ team, aDesAnciennes, voirAnciennes, setVoirAnc
                             <button type="button" className={`rh-geste is-petit ${p.aSigner ? 'is-cuivre' : ''}`} onClick={() => gestes.reglement(m)}>{p.aSigner ? 'Signer à l’écran' : 'Ouvrir'}</button>
                           )}
                           {p.colonne === 'lettres-du-pret' && (
-                            <button type="button" className={`rh-geste is-petit ${p.aSigner || p.aPreparer ? 'is-cuivre' : ''}`} onClick={() => setVolet('pret')}>{p.etat === 'signe' ? 'Voir' : 'Signer dans Son prêt'}</button>
+                            <button type="button" className={`rh-geste is-petit ${p.aSigner || p.aPreparer ? 'is-cuivre' : ''}`} onClick={() => setVolet('pret')}>{p.etat === 'signe' || p.etat === 'inconnu' ? 'Voir' : 'Signer dans Son prêt'}</button>
                           )}
                           {p.colonne === 'fiche-de-poste' && p.aPreparer && (
                             <button type="button" className="rh-geste is-petit is-cuivre" onClick={() => prepareDepuisLeModele(m, 'fiche-de-poste')}>Préparer depuis le modèle</button>
@@ -469,8 +502,10 @@ export default function LEquipe({ team, aDesAnciennes, voirAnciennes, setVoirAnc
                   <div><span className="mnd-stat__label">Matricule</span><b>{m.matricule || '·'}</b></div>
                   <div><span className="mnd-stat__label">Téléphone</span><b>{m.phone || '·'}</b>{m.paiement ? <small>paiement · {m.paiement}</small> : <small>aucune coordonnée de paiement</small>}</div>
                   <div><span className="mnd-stat__label">Son entrée dans le Trône</span><b>{estReliee(m) ? 'Compte relié' : 'Sans compte'}</b><small>{m.compteMail || m.email || 'aucune adresse'}</small></div>
-                  <div><span className="mnd-stat__label">Salaire de base</span><b>{m.contractType === 'prestataire' ? 'sur facture' : fmtMoney(m.salaireXof ?? 0, currency)}</b>
-                    {augmentationsDe(augmentations, m.id)[0] ? <small>depuis le {dateFr(augmentationsDe(augmentations, m.id)[0].effetLe)}</small> : null}</div>
+                  <div><span className="mnd-stat__label">Salaire de base</span><b>{m.contractType === 'prestataire' ? 'sur facture' : fmtMoney(baseDuMoisDe(m, augmentations, moisDuJour), currency)}</b>
+                    {augmentationAVenir
+                      ? <small>porté à {fmtMoney(augmentationAVenir.aXof, currency)} le {dateFr(augmentationAVenir.effetLe)}</small>
+                      : augmentationFaite ? <small>depuis le {dateFr(augmentationFaite.effetLe)}</small> : null}</div>
                   <div><span className="mnd-stat__label">Commission</span><b>{m.commissionne ? `${m.commissionTauxPct ?? m.commissionPct ?? 'barème'} %` : 'Non commissionnée'}</b></div>
                   <div><span className="mnd-stat__label">Atelier</span><b>{m.atelier || branch.city || '·'}</b></div>
                   <div><span className="mnd-stat__label">CNSS · IFU</span><b>{m.cnssNum || '·'} · {m.ifu || '·'}</b></div>
@@ -482,6 +517,19 @@ export default function LEquipe({ team, aDesAnciennes, voirAnciennes, setVoirAnc
                   <button type="button" className="rh-geste" onClick={() => gestes.entretien(m)}>Fiche & entretien</button>
                   {!estPartie(m, jour) && <button type="button" className="rh-geste" onClick={() => gestes.depart(m)}>Préparer un départ</button>}
                 </div>
+                <div className="rh-gestes" style={{ alignItems: 'center' }}>
+                  <button type="button" className="rh-geste is-petit" disabled={team[0]?.id === m.id} title={`Remonter ${m.name} dans l’ordre de l’équipe`} onClick={() => gestes.deplacer(m, -1)}>↑ Monter</button>
+                  <button type="button" className="rh-geste is-petit" disabled={team[team.length - 1]?.id === m.id} title={`Descendre ${m.name} dans l’ordre de l’équipe`} onClick={() => gestes.deplacer(m, 1)}>↓ Descendre</button>
+                  <span className="mnd-muted" style={{ fontSize: 11.5 }}>son rang dans la liste et sur les pastilles d’attribution</span>
+                  {/* UN DÉPART S'ARCHIVE (14 octobre 2026) ; « Effacer » ne vaut que
+                      pour une fiche créée par erreur. Un premier toucher arme, le
+                      second efface. */}
+                  <button type="button" className="rh-geste is-petit" style={{ marginLeft: 'auto', color: 'var(--trv-error, #b0563e)' }}
+                    title="Pour une fiche créée par erreur : efface la fiche, son dossier et sa pièce d’identité. Un départ, lui, s’archive."
+                    onClick={() => { if (aEffacer === m.id) { setAEffacer(null); gestes.effacer(m); } else setAEffacer(m.id); }}>
+                    {aEffacer === m.id ? 'Confirmer l’effacement' : 'Effacer (erreur)'}
+                  </button>
+                </div>
               </>
             )}
           </>
@@ -490,6 +538,7 @@ export default function LEquipe({ team, aDesAnciennes, voirAnciennes, setVoirAnc
 
       {augmenterFor && (
         <AugmenterLeSalaire m={augmenterFor} currency={currency} moi={moi} branchId={branch.id} signatureMaison={maSignature} onClose={() => setAugmenterFor(null)}
+          dejaInscrites={augmentationsDe(augmentations, augmenterFor.id)} baseDuJour={baseDuMoisDe(augmenterFor, augmentations, moisDuJour)}
           onSignerMaintenant={(piece, texte) => setSignerPiece({ m: augmenterFor, piece, texte })} />
       )}
       {signerPiece && (
@@ -501,26 +550,36 @@ export default function LEquipe({ team, aDesAnciennes, voirAnciennes, setVoirAnc
 
 /* ── SON PRÊT ─────────────────────────────────────────────────────────── */
 
-function VoletDuPret({ m, pretsDe, restePret, base, periode, runs, estDirection, currency, aReporter, setAReporter, reporte, versLesPrets, plafondPct, params, tousLesPrets, branchId, jour }: {
-  m: StaffMember; pretsDe: Pret[]; restePret: number; base: number; periode: string;
+function VoletDuPret({ m, pretsDe, restePret, baseDe, periode, runs, estDirection, currency, aReporter, setAReporter, reporte, versLesPrets, plafondPct, params, tousLesPrets, branchId, jour }: {
+  m: StaffMember; pretsDe: Pret[]; restePret: number;
+  /** Son salaire de base d'un mois donné (une augmentation à venir ne compte qu'à son mois d'effet). */
+  baseDe: (mois: string) => number; periode: string;
   runs: { period: string; paidAt?: string; lines: { employeeId: string; deductions: { retenuePret?: number }; payeLe?: string }[] }[];
   estDirection: boolean; currency: string; aReporter: string | null; setAReporter: (k: string | null) => void;
-  reporte: (p: Pret, mois: string, defaire: boolean) => void; versLesPrets: () => void; plafondPct?: number;
+  reporte: (mois: string, defaire: boolean) => void; versLesPrets: () => void; plafondPct?: number;
   params: Parameters<typeof parametersFor>[1]; tousLesPrets: Pret[]; branchId: string; jour: string;
 }) {
-  const lesPrets = pretsDe.filter((p) => p.type === 'pret').slice().sort((a, b) => b.date.localeCompare(a.date));
+  const lesPrets = pretsDe.filter((p) => p.type === 'pret');
   const rembourse = pretsDe.filter((p) => p.type === 'remboursement').reduce((n, p) => n + p.amountXof, 0);
   const prete = lesPrets.reduce((n, p) => n + p.amountXof, 0);
-  const restes = restesParPret(lesPrets, rembourse);
-  const courant = lesPrets.find((p) => (restes.get(p.id) ?? 0) > 0) ?? lesPrets[0];
+  const restes = restesDesPretsDe(pretsDe);
+  const courant = pretCourantDe(pretsDe, (id) => restes.get(id) ?? 0);
   if (!courant) return <div className="mnd-muted">Aucun prêt.</div>;
+  const enCours = lesPrets.filter((p) => (restes.get(p.id) ?? 0) > 0).length;
+  /* LE SALAIRE QUI CHIFFRE CE PRÊT : celui de son premier bulletin s'il est à
+     venir, sinon celui du mois en cours (`moisDeLaBaseDuPret`). */
+  const base = baseDe(moisDeLaBaseDuPret(courant.retenue?.premierMois, jour.slice(0, 7)));
   const part = courant.retenue?.partPct ?? 0;
   const mens = courant.retenue ? retenueDeLaPart(part, base) : (courant.retenueXof ?? 0);
-  /* L'échéancier repart du premier bulletin non versé : ce que les bulletins
-     versés ont retenu est déjà dans « remboursé ». */
-  const depuis = courant.retenue && courant.retenue.premierMois > periode ? courant.retenue.premierMois : periode;
-  const ech = echeancierDuPret({ resteXof: restePret, mensXof: mens, depuisMois: depuis, moisSautes: courant.retenue?.moisSautes });
+  /* L'ÉCHÉANCIER EST CELUI DU BULLETIN, TOUS SES PRÊTS ENSEMBLE (16 décembre
+     2026). Il repart du premier bulletin non versé : ce que les bulletins
+     versés ont retenu est déjà dans « remboursé ». Le reste dû affiché est
+     celui de tous ses prêts ; le simuler avec la mensualité et les reports
+     du seul prêt courant donnait, à deux prêts, des montants et une fin que
+     la paie ne suivait pas. */
+  const ech = echeancierDesRetenues(tousLesPrets, branchId, { id: m.id, nom: m.name, baseDe }, periode);
   const derniere = ech.filter((e) => !e.sautee).slice(-1)[0];
+  const prochaine = ech.find((e) => !e.sautee);
   const retenuesFaites = runs.filter((r) => r.lines.some((l) => l.employeeId === m.id && (l.deductions.retenuePret ?? 0) > 0 && (l.payeLe || r.paidAt))).map((r) => r.period).sort();
   /* LES LETTRES SE SIGNENT ICI — lot 2 (15 décembre 2026). Les mêmes
      termes que Les prêts au personnel : le prêt enregistré, sa part, son
@@ -532,7 +591,7 @@ function VoletDuPret({ m, pretsDe, restePret, base, periode, runs, estDirection,
   const bareme = parametersFor(premierMois, params);
   const netHabituel = computePay({ base, heuresSup: 0, prime: m.primeXof ?? 0, pourboires: 0, commission: 0, indemnites: 0 }, { avance: 0, autresRetenues: 0 }, bareme).net;
   const plafondXof = plafondDeLaRetenue(netHabituel, bareme);
-  const autres = retenuePrevueDuMois(tousLesPrets.filter((x) => x.id !== courant.id), branchId, { id: m.id, nom: m.name, baseXof: base }, premierMois)?.prevuXof ?? 0;
+  const autres = retenuePrevueDuMois(tousLesPrets.filter((x) => x.id !== courant.id), branchId, { id: m.id, nom: m.name, baseXof: baseDe(premierMois) }, premierMois)?.prevuXof ?? 0;
   const trop = plafondXof != null && mens + autres > plafondXof;
   const termes = { amountXof: courant.amountXof, date: courant.date, motif: courant.motif, personneId: courant.personneId, retenue: courant.retenue ? { partPct: courant.retenue.partPct, premierMois: courant.retenue.premierMois } : undefined };
   const signable = !!courant.retenue && peutSignerALEcran(termes, termes, { trop, mensXof: mens, baseXof: base });
@@ -582,8 +641,9 @@ function VoletDuPret({ m, pretsDe, restePret, base, periode, runs, estDirection,
       <div>
         <h3 style={{ font: '400 19px var(--font-serif)', color: 'var(--color-indigo)', margin: '0 0 8px' }}>Les modalités</h3>
         <div className="rh-cases">
-          <div><span className="mnd-stat__label">Retenue</span><b>{mens > 0 ? `${fmtMoney(mens, currency)} par bulletin` : 'Aucune retenue réglée'}</b>
-            <small>{courant.retenue ? 'par la part du salaire : si la base change, la part reste et la durée suit' : courant.retenueXof ? 'montant fixe' : 'remboursement à la main'}</small></div>
+          <div><span className="mnd-stat__label">Retenue</span>
+            <b>{enCours > 1 && prochaine ? `${fmtMoney(prochaine.retenueXof, currency)} sur le bulletin ${duMoisEnClair(prochaine.mois)}` : mens > 0 ? `${fmtMoney(mens, currency)} par bulletin` : 'Aucune retenue réglée'}</b>
+            <small>{enCours > 1 && prochaine ? `ses ${enCours} prêts en cours ensemble : une seule retenue par bulletin` : courant.retenue ? 'par la part du salaire : si la base change, la part reste et la durée suit' : courant.retenueXof ? 'montant fixe' : 'remboursement à la main'}</small></div>
           <div><span className="mnd-stat__label">Premier bulletin</span><b>{courant.retenue ? moisEnClair(courant.retenue.premierMois) : '·'}</b>
             {courant.retenue ? <small>payé le {dateFr(jourDePaieDuBulletin(courant.retenue.premierMois))}</small> : null}</div>
           <div><span className="mnd-stat__label">Plafond de la retenue</span><b>{plafondPct ? `${plafondPct} % du net` : 'À fixer avec le comptable'}</b><small>{plafondPct ? 'paramètres de paie' : 'Obligations · jamais inventé'}</small></div>
@@ -602,21 +662,23 @@ function VoletDuPret({ m, pretsDe, restePret, base, periode, runs, estDirection,
               <tr key={`f-${per}`}><td>{i + 1}</td><td>{moisEnClair(per)}</td><td>{dateFr(jourDePaieDuBulletin(per))}</td><td className="is-m">·</td><td><span className="rh-etat is-ok">Faite</span></td><td /></tr>
             ))}
             {ech.map((e, i) => {
-              const cle = `${courant.id}:${e.mois}`;
+              const cle = `${m.id}:${e.mois}`;
               return (
                 <tr key={cle} className={e.sautee ? 'is-sautee' : i === 0 || (i > 0 && ech.slice(0, i).every((x) => x.sautee)) ? 'is-suiv' : ''}>
                   <td>{e.sautee ? '·' : retenuesFaites.length + e.rang}</td>
                   <td>{moisEnClair(e.mois)}</td>
                   <td>{dateFr(jourDePaieDuBulletin(e.mois))}</td>
                   <td className="is-m">{e.sautee ? 'reportée' : fmtMoney(e.retenueXof, currency)}</td>
-                  <td><span className={`rh-etat ${e.sautee ? 'is-nul' : e.resteApresXof === 0 ? 'is-attend' : 'is-nul'}`}>{e.sautee ? 'Reportée' : e.resteApresXof === 0 ? 'Prévue · solde' : 'Prévue'}</span></td>
+                  <td><span className={`rh-etat ${e.sautee ? 'is-nul' : e.resteApresXof === 0 ? 'is-attend' : 'is-nul'}`}>{e.sautee ? 'Reportée' : e.resteApresXof === 0 ? 'Prévue · solde' : e.reportes > 0 ? 'Prévue · un prêt reporté' : 'Prévue'}</span></td>
                   <td>
-                    {courant.retenue && estDirection && (
-                      e.sautee
-                        ? <button type="button" className="rh-geste is-petit" onClick={() => reporte(courant, e.mois, true)}>Retenir quand même</button>
-                        : aReporter === cle
-                          ? <button type="button" className="rh-geste is-petit is-cuivre" onClick={() => reporte(courant, e.mois, false)}>Confirmer le report</button>
-                          : <button type="button" className="rh-geste is-petit" onClick={() => setAReporter(cle)}>Reporter</button>
+                    {/* Le report vaut pour le bulletin : tous ses prêts en cours à la fois. */}
+                    {estDirection && e.reportes > 0 && (
+                      <button type="button" className="rh-geste is-petit" onClick={() => reporte(e.mois, true)}>Retenir quand même</button>
+                    )}
+                    {estDirection && e.reportables > 0 && (
+                      aReporter === cle
+                        ? <button type="button" className="rh-geste is-petit is-cuivre" onClick={() => reporte(e.mois, false)}>Confirmer le report</button>
+                        : <button type="button" className="rh-geste is-petit" onClick={() => setAReporter(cle)}>Reporter</button>
                     )}
                   </td>
                 </tr>
@@ -628,7 +690,7 @@ function VoletDuPret({ m, pretsDe, restePret, base, periode, runs, estDirection,
           </tbody>
         </table>
         <p className="mnd-muted" style={{ fontSize: 11.5, marginTop: 6 }}>
-          Les montants prévus suivent le salaire de base du jour ; le bulletin les borne au reste dû et au plafond.
+          Les montants prévus suivent le salaire de base de chaque mois{enCours > 1 ? `, pour ses ${enCours} prêts en cours ensemble` : ''} ; le bulletin les borne au reste dû et au plafond.
         </p>
       </div>
 
@@ -680,17 +742,23 @@ function VoletDuTemps({ m, pointages, conges, jour, joursParMois }: {
 
 /* ── AUGMENTER LE SALAIRE ─────────────────────────────────────────────── */
 
-function AugmenterLeSalaire({ m, currency, moi, branchId, signatureMaison, onClose, onSignerMaintenant }: {
+function AugmenterLeSalaire({ m, currency, moi, branchId, signatureMaison, dejaInscrites, baseDuJour, onClose, onSignerMaintenant }: {
   m: StaffMember; currency: string; moi: string; branchId: string; signatureMaison: { trace: string; nom: string } | null;
+  /** Ses augmentations déjà inscrites, et son salaire de base de ce mois-ci. */
+  dejaInscrites: readonly Augmentation[]; baseDuJour: number;
   onClose: () => void; onSignerMaintenant: (piece: PieceDuDossier, texte: TexteAPreparer) => void;
 }) {
   const [montant, setMontant] = useState('');
   const [effetLe, setEffetLe] = useState(() => `${moisSuivant(new Date().toISOString().slice(0, 7))}-01`);
   const [note, setNote] = useState('');
+  /* L'avenant part du DERNIER salaire décidé (la fiche), pas de celui du
+     jour : une seconde augmentation s'enchaîne sur la première. Elle doit
+     donc prendre effet après elle (`augmentationQuiGene`). */
   const de = m.salaireXof ?? 0;
   const a = parseInt(montant, 10) || 0;
+  const gene = augmentationQuiGene(dejaInscrites, effetLe);
   const garde = (puisSigner: boolean) => {
-    if (!(a > 0) || a === de) return;
+    if (!(a > 0) || a === de || gene) return;
     /* L'AVENANT D'ABORD, puis la ligne qui le nomme : une augmentation sans
        papier n'existe pas. La pièce attend sa signature (sans fichier) et
        porte son texte, pour qu'elle se signe ici ou depuis Mon espace. */
@@ -700,8 +768,9 @@ function AugmenterLeSalaire({ m, currency, moi, branchId, signatureMaison, onClo
       titre: `Avenant · salaire porté à ${fmtMoney(a, currency)} au ${dateFr(effetLe)}`, le: effetLe, partage: true, par: moi, texte,
     });
     inscrisUneAugmentation({ staffId: m.id, deXof: de, aXof: a, effetLe, note, avenantId: piece.id, par: moi });
-    /* La fiche porte le salaire d'aujourd'hui : le run du mois d'avant
-       l'effet relit l'ancien par `salaireDeBaseDuMois`. */
+    /* La fiche porte le DERNIER salaire décidé : tout ce qui lit un salaire
+       pour un mois (le run, le net prévu, le bulletin, le prêt) relit celui
+       d'avant l'effet par `baseDuMoisDe` / `salaireDeBaseDuMois`. */
     staffStore.set((prev) => prev.map((x) => (x.id === m.id ? { ...x, salaireXof: a } : x)));
     toast(`Augmentation inscrite : ${fmtMoney(de, currency)} → ${fmtMoney(a, currency)} au ${dateFr(effetLe)}.${puisSigner ? '' : ' L’avenant attend sa signature dans « Ses papiers » ou dans son espace.'}`, 7000);
     onClose();
@@ -711,7 +780,7 @@ function AugmenterLeSalaire({ m, currency, moi, branchId, signatureMaison, onClo
     <Modal title="Augmenter le salaire." onClose={onClose} width={480}>
       <div style={{ display: 'flex', flexDirection: 'column', gap: 16 }}>
         <div className="mnd-muted" style={{ fontSize: 12.5 }}>
-          <strong style={{ fontWeight: 500, color: 'var(--color-indigo)' }}>{m.name}</strong> · base aujourd’hui {fmtMoney(de, currency)} par mois.
+          <strong style={{ fontWeight: 500, color: 'var(--color-indigo)' }}>{m.name}</strong> · base aujourd’hui {fmtMoney(baseDuJour, currency)} par mois{de !== baseDuJour ? `, déjà portée à ${fmtMoney(de, currency)} par une augmentation inscrite` : ''}.
         </div>
         <div className="tr-grid tr-grid--2">
           <Field label={`Nouveau salaire de base · ${currency === 'XOF' ? 'F' : currency} / mois`}>
@@ -724,7 +793,13 @@ function AugmenterLeSalaire({ m, currency, moi, branchId, signatureMaison, onClo
         <Field label="Note (facultatif)">
           <Input value={note} onChange={(e) => setNote(e.target.value)} placeholder="Un an de Maison, nouvelle responsabilité…" />
         </Field>
-        {a > 0 && a !== de && (
+        {gene && (
+          <div className="tre-inline-note">
+            <span className="mark">✦</span>
+            <span>Une augmentation est déjà inscrite au {dateFr(gene)} : celle-ci doit prendre effet après.</span>
+          </div>
+        )}
+        {a > 0 && a !== de && !gene && (
           <div className="tre-inline-note">
             <span className="mark">✦</span>
             <span>{a > de ? '+' : '−'} {fmtMoney(Math.abs(a - de), currency)} par mois. Le bulletin {duMoisEnClair(effetLe.slice(0, 7))} le porte déjà ; l’avenant se signe à l’écran dans « Ses papiers ».</span>
@@ -732,8 +807,8 @@ function AugmenterLeSalaire({ m, currency, moi, branchId, signatureMaison, onClo
         )}
         <div style={{ display: 'flex', gap: 10, marginTop: 4 }}>
           <Button variant="ghost" onClick={onClose}>Annuler</Button>
-          <Button variant="ghost" onClick={() => garde(false)} disabled={!(a > 0) || a === de}>Inscrire, signer plus tard</Button>
-          <Button variant="copper" style={{ flex: 1 }} onClick={() => garde(true)} disabled={!(a > 0) || a === de}>Inscrire et faire signer maintenant</Button>
+          <Button variant="ghost" onClick={() => garde(false)} disabled={!(a > 0) || a === de || !!gene}>Inscrire, signer plus tard</Button>
+          <Button variant="copper" style={{ flex: 1 }} onClick={() => garde(true)} disabled={!(a > 0) || a === de || !!gene}>Inscrire et faire signer maintenant</Button>
         </div>
       </div>
     </Modal>

@@ -37,6 +37,8 @@ import {
   type EtatEmprunteur, type GenreEmprunteur, type Pret,
 } from '../../../../shared/foyer';
 import { useStaff } from '../equipe/data';
+import { useAugmentations, baseDuMoisDe } from '../equipe/augmentations';
+import { moisDeLaBaseDuPret } from '../../../../shared/personnel-pur';
 import { useEstDirection } from '../_vie';
 import { usePayrollParameters, parametersFor, computePay, plafondDeLaRetenue, periodeLisible } from '../equipe/payroll';
 import {
@@ -144,11 +146,16 @@ export default function Prets() {
   }, [prets, staff, duPersonnel]);
   /* LE SALAIRE DE CHACUN, pour chiffrer la part retenue (18 septembre). Le
      module des prêts ne lit pas l'équipe : c'est l'écran qui la lui prête. */
+  /* LE SALAIRE DU MOIS, PAS CELUI DE LA FICHE (16 décembre 2026) : une
+     augmentation inscrite pour plus tard est déjà sur la fiche ; la retenue
+     et la date de fin se chiffraient sur un salaire qui n'a pas commencé. */
+  const [augmentations] = useAugmentations();
   const etats = useMemo(
-    () => etatsDesEmprunteurs(lesMiens, branch.id, aujourdhui, ({ personneId, nom }) =>
-      staff.find((m) => m.id === personneId || m.name.trim().toLowerCase() === nom.toLowerCase())?.salaireXof ?? 0,
-    ).sort(parUrgence),
-    [lesMiens, branch.id, aujourdhui, staff],
+    () => etatsDesEmprunteurs(lesMiens, branch.id, aujourdhui, ({ personneId, nom }) => {
+      const membre = staff.find((m) => m.id === personneId || m.name.trim().toLowerCase() === nom.toLowerCase());
+      return membre ? baseDuMoisDe(membre, augmentations, aujourdhui.slice(0, 7)) : 0;
+    }).sort(parUrgence),
+    [lesMiens, branch.id, aujourdhui, staff, augmentations],
   );
   const dette = detteEnCours(lesMiens, branch.id);
   const [emprunts] = useEmprunts();
@@ -264,7 +271,11 @@ export default function Prets() {
   const [versionsPaie] = usePayrollParameters();
   const equipeIci = staff.filter((m) => m.branchId === branch.id);
   const membreDuPret = fPret.genre === 'equipe' ? equipeIci.find((m) => m.id === fPret.personneId) : undefined;
-  const baseDuMembre = membreDuPret?.salaireXof ?? 0;
+  /* Le salaire du premier bulletin s'il est à venir, sinon celui du mois en
+     cours : la même règle que le volet « Son prêt » (`moisDeLaBaseDuPret`). */
+  const baseDuMembre = membreDuPret
+    ? baseDuMoisDe(membreDuPret, augmentations, moisDeLaBaseDuPret(fPret.premierMois, aujourdhui.slice(0, 7)))
+    : 0;
   const planSalaire = (() => {
     const montant = montantsPret.xof;
     const partSaisie = Math.max(0, Number(fPret.part.replace(',', '.')) || 0);

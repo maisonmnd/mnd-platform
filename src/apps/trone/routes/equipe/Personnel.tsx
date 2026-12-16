@@ -54,6 +54,7 @@ import { estPartie, estReliee, piecesManquantes, type FicheRh, type OngletRh, ty
 import { useRegistreRh } from '../../../../shared/rh';
 import RhAujourdhui, { useCeQuiAttend } from './rh/Aujourdhui';
 import { compteParOnglet } from '../../../../shared/personnel-pur';
+import { useAugmentations, baseDuMoisDe } from './augmentations';
 import LEquipe, { type Volet } from './rh/LEquipe';
 import LesPapiers from './rh/LesPapiers';
 import RhRecrutement from './rh/Recrutement';
@@ -289,6 +290,12 @@ export default function Personnel() {
   );
   const [yearFor, setYearFor] = useState<StaffMember | null>(null);
   const [confirms, setConfirms] = useConfirm();
+  /* LE SALAIRE D'UN MOIS, JAMAIS CELUI DE LA FICHE (16 décembre 2026). La
+     fiche porte le dernier salaire décidé : une augmentation inscrite pour
+     janvier y est dès aujourd'hui. Chaque lecture d'ici passe par
+     `baseDu(m, mois)`, comme le run de paie. */
+  const [augmentations] = useAugmentations();
+  const baseDu = (m: StaffMember, mois: string): number => baseDuMoisDe(m, augmentations, mois);
   const [moyensPose] = usePaymentMethods();
   const [payMethod, setPayMethod] = useState<string>(PAY_METHODS[0]);
   const me = useMyStaff();
@@ -446,7 +453,7 @@ export default function Personnel() {
     const o = ovOf(m.id);
     return o.commPresta != null || o.commProduit != null;
   };
-  const netAVerserEff = (m: StaffMember) => m.salaireXof + commPrestaOf(m) + commProduitOf(m) + primeOf(m) + tipOf(m);
+  const netAVerserEff = (m: StaffMember) => baseDu(m, M) + commPrestaOf(m) + commProduitOf(m) + primeOf(m) + tipOf(m);
 
   /* LE NET D'UN MOIS — UNE SEULE FORMULE, cotisations comprises. Trois copies
      divergeaient (tableau avec overrides mais sans CNSS/ITS ; `netForMonth` sans
@@ -473,7 +480,7 @@ export default function Personnel() {
     const c = computeComm(m, month);
     const ov = month === M ? ovOf(m.id) : {};
     const gains: PayGains = {
-      base: m.salaireXof, heuresSup: 0,
+      base: baseDu(m, month), heuresSup: 0,
       prime: primeTotalMonth(m.id, month), pourboires: tipTotalMonth(m.id, month),
       commission: (ov.commPresta ?? c.presta) + (ov.commProduit ?? c.produit), indemnites: 0,
     };
@@ -583,7 +590,7 @@ export default function Personnel() {
   const setRetenueDays = (m: StaffMember, daysStr: string) => {
     const days = daysStr.replace(/[^0-9.]/g, '');
     const n = parseFloat(days) || 0;
-    setRetenueForm((f) => ({ ...f, days, amount: n > 0 ? String(Math.round(dailyRate(m) * n)) : f.amount }));
+    setRetenueForm((f) => ({ ...f, days, amount: n > 0 ? String(Math.round(dailyRate(m, f.date.slice(0, 7)) * n)) : f.amount }));
   };
   const saveRetenue = () => {
     if (!retenueFor) return;
@@ -603,8 +610,8 @@ export default function Personnel() {
      overrides du mois courant respectés. Le resync et les bulletins l'utilisent,
      donc le net enregistré = le net affiché. */
   const netForMonth = (m: StaffMember, month: string) => paieDuMois(m, month).net;
-  /** Salaire journalier de référence (base ÷ jours ouvrables). */
-  const dailyRate = (m: StaffMember) => Math.round(m.salaireXof / JOURS_OUVRABLES);
+  /** Salaire journalier de référence (base du mois de la retenue ÷ jours ouvrables). */
+  const dailyRate = (m: StaffMember, mois: string) => Math.round(baseDu(m, mois) / JOURS_OUVRABLES);
 
   /* Confirmation de règlement — la « signature » qui protège d'un litige. */
   const confKey = (month: string, staffId: string) => `${month}:${staffId}`;
@@ -695,7 +702,7 @@ export default function Personnel() {
       }
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [confirms, team, appts, invoices, services, rates, primes, tips, advances, retenues, factures]);
+  }, [confirms, team, appts, invoices, services, rates, primes, tips, advances, retenues, factures, augmentations]);
 
   /* Montant en ASCII pur pour le PDF (jsPDF n'affiche pas les espaces fins Unicode). */
   const pdfMoney = (n: number) => {
@@ -754,7 +761,7 @@ export default function Personnel() {
     const conf = confirmOf(month, m.id);
     const prList = primesForMonth(m.id, month);
     const rows: PayslipRow[] = [
-      { label: 'Salaire de base', value: pdfMoney(m.salaireXof) },
+      { label: 'Salaire de base', value: pdfMoney(baseDu(m, month)) },
       { label: 'Commission prestations', value: pdfMoney(presta) },
       { label: 'Commission produits', value: pdfMoney(produit) },
       { label: 'Primes', value: pdfMoney(prime) },
@@ -941,10 +948,9 @@ export default function Personnel() {
      LA QUESTION SE POSE SUR LE BOUTON, JAMAIS PAR `window.confirm` : le
      navigateur laisse « empêcher cette page de créer d'autres dialogues », et
      la question rend alors non SANS RIEN MONTRER. Un premier clic arme
-     « Confirmer le retrait », le second retire (comme dans Accès & personnel). */
-  const [aRetirer, setARetirer] = useState<string | null>(null);
+     « Confirmer l'effacement », le second efface : le bouton vit dans « Sa
+     fiche » (LEquipe, `aEffacer`), qui n'appelle ceci qu'au second. */
   const remove = (id: string) => {
-    setARetirer(null);
     setStaff((prev) => prev.filter((x) => x.id !== id));
     if (estDirection) {
       /* TOUT CE QUE LE COFFRE GARDAIT POUR ELLE S'EFFACE AVEC LA FICHE : la
@@ -1034,6 +1040,7 @@ export default function Personnel() {
             avance: openAvance, prime: openPrime, retenue: openRetenue, fiche: openEdit,
             dossier: (m) => setDossierFor(m), reglement: (m) => setReglementFor(m), entretien: (m) => setEntretienFor(m),
             depart: (m) => { setTab('arrivees'); toast(`« + Préparer un départ » pour ${m.name}.`); },
+            deplacer: (m, sens) => deplacer(m.id, sens), effacer: (m) => remove(m.id),
           }}
         />
       )}
@@ -1081,7 +1088,7 @@ export default function Personnel() {
                           </span>
                         </span>
                       </td>
-                      <td className="mnd-muted">{fmtMoney(m.salaireXof, currency)}</td>
+                      <td className="mnd-muted">{fmtMoney(baseDu(m, M), currency)}</td>
                       <td>{fmtMoney(commPrestaOf(m), currency)}</td>
                       <td>{fmtMoney(commProduitOf(m), currency)}</td>
                       <td className="mnd-copper">
@@ -1170,7 +1177,7 @@ export default function Personnel() {
                   {team.length > 0 && (
                     <tr>
                       <td style={{ fontWeight: 500 }}>Total · {monthLabel()}</td>
-                      <td className="mnd-muted">{fmtMoney(team.reduce((a, m) => a + m.salaireXof, 0), currency)}</td>
+                      <td className="mnd-muted">{fmtMoney(team.reduce((a, m) => a + baseDu(m, M), 0), currency)}</td>
                       <td>{fmtMoney(team.reduce((a, m) => a + commPrestaOf(m), 0), currency)}</td>
                       <td>{fmtMoney(team.reduce((a, m) => a + commProduitOf(m), 0), currency)}</td>
                       <td className="mnd-copper">{fmtMoney(team.reduce((a, m) => a + primeOf(m), 0), currency)}</td>
@@ -1995,7 +2002,7 @@ export default function Personnel() {
             </Field>
             <div className="tre-inline-note">
               <span className="mark">✦</span>
-              <span>Salaire journalier de référence · {fmtMoney(dailyRate(retenueFor), currency)} (base ÷ {JOURS_OUVRABLES} j ouvrables). Saisissez des jours pour calculer, ou un montant directement.</span>
+              <span>Salaire journalier de référence · {fmtMoney(dailyRate(retenueFor, retenueForm.date.slice(0, 7)), currency)} (base ÷ {JOURS_OUVRABLES} j ouvrables). Saisissez des jours pour calculer, ou un montant directement.</span>
             </div>
             <div className="tr-grid tr-grid--3">
               <Field label="Jours non travaillés">
@@ -2032,7 +2039,7 @@ export default function Personnel() {
           const tp = tipTotalMonth(yearFor.id, mk);
           const av = advancesTotalMonth(yearFor.id, mk);
           const re = retenueTotalMonth(yearFor.id, mk);
-          const base = yearFor.salaireXof;
+          const base = baseDu(yearFor, mk);
           /* Net et cotisations par la MÊME porte que le tableau (`paieDuMois`) :
              brut − CNSS − ITS − avances − retenues. Le détail retombe donc sur
              le net, cotisations comprises. */

@@ -48,6 +48,13 @@ export const moisPrecedent = (mois: string): string => {
   return `${d.getUTCFullYear()}-${String(d.getUTCMonth() + 1).padStart(2, '0')}`;
 };
 
+/** « AAAA-MM » décalé de `n` mois (négatif pour reculer). */
+export const moisDecaleDe = (mois: string, n: number): string => {
+  const [y, m] = mois.split('-').map(Number);
+  const d = new Date(Date.UTC(y, m - 1 + n, 1));
+  return `${d.getUTCFullYear()}-${String(d.getUTCMonth() + 1).padStart(2, '0')}`;
+};
+
 const MOIS_LONGS = ['janvier', 'février', 'mars', 'avril', 'mai', 'juin', 'juillet', 'août', 'septembre', 'octobre', 'novembre', 'décembre'];
 /** « 2026-12 » → « décembre 2026 ». */
 export const moisEnClair = (mois: string): string => {
@@ -100,6 +107,24 @@ export function salaireDeBaseDuMois(
   return futures.length ? futures[0].deXof : salaireActuel;
 }
 
+/** LE MOIS DONT LE SALAIRE CHIFFRE UN PRÊT (16 décembre 2026) : celui de
+    son premier bulletin s'il est à venir, sinon le mois en cours. La part se
+    dit en francs sur les lettres et se juge contre le plafond ; lue sur la
+    fiche, elle prenait le salaire d'une augmentation qui n'a pas commencé.
+    Une seule règle pour Les prêts au personnel et le volet « Son prêt ». */
+export const moisDeLaBaseDuPret = (premierMois: string | undefined, moisDuJour: string): string =>
+  (premierMois && premierMois > moisDuJour ? premierMois : moisDuJour);
+
+/** LA DATE D'EFFET D'UNE NOUVELLE AUGMENTATION doit suivre toutes celles déjà
+    inscrites (16 décembre 2026). Chaque augmentation part du dernier salaire
+    décidé (`deXof`) : en glisser une AVANT une autre casserait la chaîne, et
+    `salaireDeBaseDuMois` rendrait un salaire qui n'a jamais existé. Rend la
+    date de celle qui gêne, ou rien. */
+export const augmentationQuiGene = (augmentations: readonly Augmentation[] | undefined, effetLe: string): string | undefined => {
+  const dernieres = (augmentations ?? []).map((a) => enIso(a.effetLe)).filter((d) => d >= enIso(effetLe)).sort();
+  return dernieres.length ? dernieres[dernieres.length - 1] : undefined;
+};
+
 /* ── Le fil de sa paie ─────────────────────────────────────────────────── */
 
 export type GenreDeLigne =
@@ -140,7 +165,15 @@ export type SourcesDuFil = {
   avenantSigne?: (avenantId: string | undefined) => boolean | undefined;
   libellePrime?: (type: string) => string;
   libelleRetenue?: (type: string) => string;
+  /** Comment une somme se dit dans un titre : `fmtMoney` dans la devise de
+      la branche, prêté par l'écran (16 décembre 2026). Les titres écrivaient
+      « 100 000 F » en dur, faux hors du franc. Absent : le franc, pour le banc. */
+  somme?: (xof: number) => string;
 };
+
+/** Le début de l'identifiant qu'un run réglé donne au remboursement d'une
+    retenue de prêt : `prt-ret-<AAAA-MM>-<fiche>` (Paie.tsx, `inscrireLesRetenues`). */
+export const PREFIXE_DE_LA_RETENUE = 'prt-ret-';
 
 const F = (n: number): string => `${Math.round(n).toLocaleString('fr-FR').replace(/[  ]/g, ' ')} F`;
 const pct = (n: number): string => n.toLocaleString('fr-FR', { maximumFractionDigits: 1 });
@@ -149,6 +182,9 @@ const pct = (n: number): string => n.toLocaleString('fr-FR', { maximumFractionDi
     ce qui s'est passé, quand, combien, et où elle en est. */
 export function filDeLaPaie(s: SourcesDuFil): LigneDuFil[] {
   const out: LigneDuFil[] = [];
+  const dit = s.somme ?? F;
+  /* Les bulletins dont la retenue de prêt est déjà dite par le run. */
+  const retenuesDites = new Set<string>();
   const runDuMois = (period: string) => s.runs.find((r) => r.period === period && r.lines.some((l) => l.employeeId === s.staffId));
   const lignePayee = (period: string): boolean => {
     const r = runDuMois(period);
@@ -171,6 +207,7 @@ export function filDeLaPaie(s: SourcesDuFil): LigneDuFil[] {
       etat: payee ? 'Payée' : r.status === 'brouillon' ? 'En préparation' : 'À verser', ton: payee ? 'ok' : 'attend',
     });
     if ((l.deductions?.retenuePret ?? 0) > 0) {
+      retenuesDites.add(r.period);
       out.push({
         id: `rp-${r.id}`, genre: 'retenue-pret', date, mois: date.slice(0, 7),
         titre: 'Retenue de prêt', sous: `bulletin ${duMoisEnClair(r.period)}`,
@@ -219,10 +256,18 @@ export function filDeLaPaie(s: SourcesDuFil): LigneDuFil[] {
   for (const p of s.prets) {
     if (p.personneId !== s.staffId) continue;
     const date = enIso(p.date);
+    /* UNE RETENUE NE SE DIT QU'UNE FOIS (16 décembre 2026). Le run réglé
+       écrit au registre des prêts le remboursement `prt-ret-<mois>-<fiche>` :
+       c'est la même retenue que la ligne du bulletin, vue de l'autre côté.
+       Le fil montrait les deux, un « − » et un « + » le même jour, comme deux
+       mouvements d'argent. La ligne du bulletin la raconte ; le remboursement
+       ne reste que s'il est seul (un run d'avant le 18 septembre, sans ligne
+       de prêt, ou un run effacé). */
+    if (p.type === 'remboursement' && p.id.startsWith(PREFIXE_DE_LA_RETENUE) && retenuesDites.has(p.id.slice(PREFIXE_DE_LA_RETENUE.length, PREFIXE_DE_LA_RETENUE.length + 7))) continue;
     if (p.type === 'pret') {
       out.push({
         id: `pt-${p.id}`, genre: 'pret', date, mois: date.slice(0, 7),
-        titre: `Prêt de ${F(p.amountXof)}`,
+        titre: `Prêt de ${dit(p.amountXof)}`,
         sous: p.retenue
           ? `${pct(p.retenue.partPct)} % du salaire de base par bulletin · premier bulletin ${duMoisEnClair(p.retenue.premierMois)}${p.signatureDesLettres ? ' · lettres signées' : ' · lettres à signer'}`
           : p.motif || undefined,
@@ -240,7 +285,7 @@ export function filDeLaPaie(s: SourcesDuFil): LigneDuFil[] {
     const signe = s.avenantSigne?.(a.avenantId);
     out.push({
       id: `au-${a.id}`, genre: 'augmentation', date, mois: date.slice(0, 7),
-      titre: `Augmentation · ${F(a.deXof)} → ${F(a.aXof)}`,
+      titre: `Augmentation · ${dit(a.deXof)} → ${dit(a.aXof)}`,
       sous: a.note || undefined,
       montantXof: a.aXof - a.deXof, sens: a.aXof >= a.deXof ? 'plus' : 'moins',
       etat: signe === true ? 'Avenant signé' : signe === false ? 'Avenant à signer' : 'Inscrite', ton: signe === true ? 'ok' : 'attend',
@@ -284,12 +329,15 @@ export function resumeDeLaPersonne(o: {
   primeDuMoisXof: number;
   aSigner: number;
   manquants: number;
+  /** Comment une somme se dit (voir `SourcesDuFil.somme`). */
+  somme?: (xof: number) => string;
 }): Puce[] {
   const out: Puce[] = [];
+  const dit = o.somme ?? F;
   if (o.aSigner > 0) out.push({ ton: 'alerte', texte: `${o.aSigner} à signer` });
-  if (o.restePretXof > 0) out.push({ ton: 'cuivre', texte: `Prêt · reste ${F(o.restePretXof)}` });
-  if (o.avanceDuMoisXof > 0) out.push({ ton: 'cuivre', texte: `Avance ${F(o.avanceDuMoisXof)}` });
-  if (o.primeDuMoisXof > 0) out.push({ ton: 'doux', texte: `Prime ${F(o.primeDuMoisXof)}` });
+  if (o.restePretXof > 0) out.push({ ton: 'cuivre', texte: `Prêt · reste ${dit(o.restePretXof)}` });
+  if (o.avanceDuMoisXof > 0) out.push({ ton: 'cuivre', texte: `Avance ${dit(o.avanceDuMoisXof)}` });
+  if (o.primeDuMoisXof > 0) out.push({ ton: 'doux', texte: `Prime ${dit(o.primeDuMoisXof)}` });
   if (o.manquants > 0) out.push({ ton: 'alerte', texte: `${o.manquants} pièce${o.manquants > 1 ? 's' : ''} manquante${o.manquants > 1 ? 's' : ''}` });
   if (out.length === 0) out.push({ ton: 'doux', texte: 'Rien en attente' });
   return out.slice(0, 3);
@@ -297,9 +345,12 @@ export function resumeDeLaPersonne(o: {
 
 /* ── Ses papiers ───────────────────────────────────────────────────────── */
 
-export type EtatDuPapier = 'signe' | 'attend' | 'manquant' | 'sans-objet' | 'valide' | 'depose';
+/* « inconnu » (16 décembre 2026) : le coffre n'a pas encore répondu, ou ne
+   se lit pas. Ni signé ni manquant : l'écran ne conclut pas à sa place, et
+   ne dit plus « Attend sa signature » d'une pièce qu'il n'a pas lue. */
+export type EtatDuPapier = 'signe' | 'attend' | 'manquant' | 'sans-objet' | 'valide' | 'depose' | 'inconnu';
 export const MOT_DE_L_ETAT: Record<EtatDuPapier, string> = {
-  signe: 'Signé', attend: 'Attend sa signature', manquant: 'Manquant', 'sans-objet': 'Sans objet', valide: 'Valide', depose: 'Déposé',
+  signe: 'Signé', attend: 'Attend sa signature', manquant: 'Manquant', 'sans-objet': 'Sans objet', valide: 'Valide', depose: 'Déposé', inconnu: 'Non lu',
 };
 export type ColonneDePapier = 'contrat' | 'avenant' | 'lettres-du-pret' | 'reglement' | 'fiche-de-poste' | 'aptitude' | 'identite' | 'cnss';
 export const COLONNES_DE_PAPIERS: [ColonneDePapier, string][] = [
@@ -342,8 +393,11 @@ export function papiersDe(o: {
   reglementEnVigueur: string;
   /** « oui » / « non » quand le coffre a répondu, « inconnu » sinon. */
   identite: 'oui' | 'non' | 'inconnu';
-  /** Les lettres du prêt : absentes quand la personne n'a aucun prêt. */
-  pret?: { signees: boolean; vierges: boolean } | null;
+  /** Les lettres du prêt COURANT : absentes quand la personne n'a aucun
+      prêt, « inconnu » tant que le coffre n'a pas répondu, « illisible »
+      s'il ne se lit pas (voir `etatDesLettresDuPret`). */
+  pret?: EtatDesLettres | null;
+  /** Le jour de la lecture, ISO : il dit si l'aptitude est échue. */
   jour: string;
 }): Papier[] {
   const f = o.fiche;
@@ -370,7 +424,16 @@ export function papiersDe(o: {
   for (const p of piecesDe('avenant')) out.push(dePiece('avenant', p));
 
   /* Les lettres du prêt. */
-  if (o.pret) {
+  if (o.pret === 'inconnu' || o.pret === 'illisible') {
+    /* NI « MANQUANT » NI « SIGNÉ » TANT QUE LE COFFRE N'A RIEN DIT (16 décembre
+       2026) : une lecture lente ou refusée affichait « manquant · à préparer »
+       et gonflait le compte des manquants, de quoi faire refaire des lettres
+       déjà signées. */
+    out.push({
+      cle: 'lettres-du-pret', colonne: 'lettres-du-pret', titre: 'Lettres du prêt · demande et engagement',
+      sous: o.pret === 'inconnu' ? 'lecture du coffre…' : 'le coffre ne répond pas : rouvrez l’écran', etat: 'inconnu', aSigner: false, aPreparer: false,
+    });
+  } else if (o.pret) {
     out.push({
       cle: 'lettres-du-pret', colonne: 'lettres-du-pret', titre: 'Lettres du prêt · demande et engagement',
       sous: o.pret.signees ? 'signées, au coffre' : o.pret.vierges ? 'préparées, à signer' : 'à préparer depuis le prêt',
@@ -397,8 +460,17 @@ export function papiersDe(o: {
 
   /* L'aptitude médicale : apte ou pas, et la date, jamais un diagnostic. */
   if (f.aptitude) {
-    const an = moisSuivant(enIso(f.aptitude.le).slice(0, 7));
-    out.push({ cle: 'aptitude', colonne: 'aptitude', titre: 'Aptitude médicale', sous: `${f.aptitude.apte ? 'apte' : 'inapte'} · ${dateFr(f.aptitude.le)} · à renouveler ${moisEnClair(`${Number(an.slice(0, 4)) + 1}-${an.slice(5)}`)}`, etat: f.aptitude.apte ? 'valide' : 'attend', aSigner: false, aPreparer: false });
+    /* LA VISITE SE REFAIT UN AN APRÈS, MOIS POUR MOIS (16 décembre 2026). Le
+       mois annoncé tombait treize mois après (mois suivant, puis un an), et
+       `jour` n'était pas lu : une aptitude restait « valide » pour toujours.
+       Passé le mois du renouvellement, elle manque, et elle se compte. */
+    const echeance = moisDecaleDe(enIso(f.aptitude.le).slice(0, 7), 12);
+    const echue = f.aptitude.apte && enIso(o.jour).slice(0, 7) > echeance;
+    out.push({
+      cle: 'aptitude', colonne: 'aptitude', titre: 'Aptitude médicale',
+      sous: `${f.aptitude.apte ? 'apte' : 'inapte'} · ${dateFr(f.aptitude.le)} · à renouveler ${echue ? 'depuis ' : ''}${moisEnClair(echeance)}`,
+      etat: !f.aptitude.apte ? 'attend' : echue ? 'manquant' : 'valide', aSigner: false, aPreparer: false,
+    });
   } else if (salariee || apprentie) out.push({ cle: 'aptitude', colonne: 'aptitude', titre: 'Aptitude médicale', sous: 'à faire passer', etat: 'manquant', aSigner: false, aPreparer: false });
   else out.push({ cle: 'aptitude', colonne: 'aptitude', titre: 'Aptitude médicale', sous: '·', etat: 'sans-objet', aSigner: false, aPreparer: false });
 
@@ -406,7 +478,7 @@ export function papiersDe(o: {
   out.push({
     cle: 'identite', colonne: 'identite', titre: 'Pièce d’identité',
     sous: o.identite === 'oui' ? 'au coffre · direction seule' : o.identite === 'non' ? 'à déposer' : 'lecture du coffre…',
-    etat: o.identite === 'oui' ? 'depose' : o.identite === 'non' ? 'manquant' : 'attend', aSigner: false, aPreparer: false,
+    etat: o.identite === 'oui' ? 'depose' : o.identite === 'non' ? 'manquant' : 'inconnu', aSigner: false, aPreparer: false,
   });
 
   /* Le numéro CNSS. */
@@ -416,6 +488,35 @@ export function papiersDe(o: {
   } else out.push({ cle: 'cnss', colonne: 'cnss', titre: 'N° CNSS', sous: '·', etat: 'sans-objet', aSigner: false, aPreparer: false });
 
   return out;
+}
+
+/** Où en sont les lettres d'un prêt : lues, pas encore lues, ou illisibles. */
+export type EtatDesLettres = { signees: boolean; vierges: boolean } | 'inconnu' | 'illisible';
+
+/** OÙ EN SONT LES LETTRES DU PRÊT COURANT (16 décembre 2026). Deux fautes
+    d'avant : l'absence de réponse du coffre se lisait « rien au coffre », et
+    une lettre signée pour un ANCIEN prêt disait « signées » pour le nouveau.
+    `lettres` est ce que le coffre a rendu pour la personne : `undefined` tant
+    qu'il n'a pas répondu, `null` s'il ne se lit pas. Seules comptent les
+    lettres du prêt nommé ; sans prêt nommé, rien n'est signé ni préparé. */
+export function etatDesLettresDuPret(
+  lettres: readonly { pretId: string; etat: string }[] | null | undefined,
+  pretId: string | undefined,
+): EtatDesLettres {
+  if (lettres === undefined) return 'inconnu';
+  if (lettres === null) return 'illisible';
+  const duPret = pretId ? lettres.filter((l) => l.pretId === pretId) : [];
+  return { signees: duPret.some((l) => l.etat === 'signee'), vierges: duPret.some((l) => l.etat === 'vierge') };
+}
+
+/** LE PRÊT COURANT D'UNE PERSONNE : le plus récent qui doit encore quelque
+    chose ; à défaut, le plus récent. Une seule règle pour le volet Son prêt,
+    Ses papiers et la grille : ils parlent du même prêt. */
+export function pretCourantDe<T extends { id: string; type: string; date: string }>(
+  pretsDe: readonly T[], resteDe: (id: string) => number,
+): T | undefined {
+  const lesPrets = pretsDe.filter((p) => p.type === 'pret').slice().sort((a, b) => b.date.localeCompare(a.date) || b.id.localeCompare(a.id));
+  return lesPrets.find((p) => resteDe(p.id) > 0) ?? lesPrets[0];
 }
 
 /** Combien de papiers attendent une signature ou manquent, pour la ligne repliée. */
@@ -469,6 +570,40 @@ export function jourDePaieDuBulletin(moisDuBulletin: string): string {
   const jour = new Date(Date.UTC(y, m - 1, 5)).getUTCDay();
   const d = jour === 0 ? 4 : jour === 1 ? 6 : 5;
   return `${paie}-${String(d).padStart(2, '0')}`;
+}
+
+/** LE BULLETIN QUI VIENT (16 décembre 2026) : celui du mois d'avant tant
+    qu'il n'est pas versé, sinon celui du mois courant.
+
+    La règle d'avant exigeait que le run du mois d'avant EXISTE : du 1er au
+    jour où quelqu'un le crée, l'écran sautait au mois courant, et montrait
+    un net sans les avances du bulletin qu'on allait justement payer le 5.
+
+    · Sa ligne existe dans le run du mois d'avant : elle fait foi, versée ou non.
+    · Ce run existe sans elle : la Maison a fait ce mois-là sans elle.
+    · Aucun run, et le règlement a été confirmé à la main (Personnel) : versé.
+    · Aucun run, et elle n'était pas encore en poste ce mois-là : rien à verser.
+    · Aucun run, jusqu'au jour de paie compris : c'est le bulletin qu'on prépare.
+    · Aucun run, le jour de paie passé : ce mois s'est réglé hors du Trône ;
+      l'écran ne reste pas bloqué dessus, il passe au mois courant. */
+export function bulletinQuiVient(o: {
+  jour: string;
+  /** Sa ligne dans le run du mois d'avant : versée, à verser, ou absente. */
+  ligneDuMoisDAvant?: 'versee' | 'a-verser';
+  /** Un run existe pour ce mois-là, avec ou sans elle. */
+  unRunDuMoisDAvant?: boolean;
+  /** Le règlement du mois d'avant a été confirmé à la main. */
+  confirmeALaMain?: boolean;
+  /** Son premier jour à la Maison, ISO. Inconnu : elle y était. */
+  depuis?: string;
+}): string {
+  const moisCourant = enIso(o.jour).slice(0, 7);
+  const moisDAvant = moisPrecedent(moisCourant);
+  if (o.ligneDuMoisDAvant) return o.ligneDuMoisDAvant === 'a-verser' ? moisDAvant : moisCourant;
+  if (o.unRunDuMoisDAvant || o.confirmeALaMain) return moisCourant;
+  const entree = enIso(o.depuis).slice(0, 7);
+  if (entree.length === 7 && entree > moisDAvant) return moisCourant;
+  return enIso(o.jour) <= jourDePaieDuBulletin(moisDAvant) ? moisDAvant : moisCourant;
 }
 
 /* ── Le lot 2 (15 décembre 2026) ───────────────────────────────────────── */

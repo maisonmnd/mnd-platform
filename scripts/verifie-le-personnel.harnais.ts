@@ -11,14 +11,20 @@
    · ses papiers se lisent avec les mêmes règles sur la grille et le volet ;
    · le jour de paie suit la règle du 5 ;
    · la 0288 range `mnd_augmentations` parmi les clés privées de la direction, sans rien retirer de la 0166.
+   La revue du 16 décembre 2026 (section 9) : une retenue de prêt dite une
+   fois, les sommes dans la devise de la branche, l'aptitude à un an, les
+   lettres du prêt COURANT et jamais « manquant » sans avoir lu, le bulletin
+   qui vient sans attendre le run, l'échéancier et le report de TOUS ses
+   prêts, le salaire du mois partout, les gestes rendus.
    Les attentes viennent de la PROMESSE, jamais du calcul du code. */
 import { readFileSync } from 'node:fs';
 import {
-  COLONNES_DE_PAPIERS, compteDesPapiers, compteParOnglet, departAvantLaFin, echeancierDuPret, filDeLaPaie, jourDePaieDuBulletin, moisPrecedent, moisSuivant,
-  papiersDe, parMois, resumeDeLaPersonne, salaireDeBaseDuMois, sousLeFiltre, type Augmentation,
+  COLONNES_DE_PAPIERS, augmentationQuiGene, bulletinQuiVient, compteDesPapiers, compteParOnglet, departAvantLaFin, echeancierDuPret, etatDesLettresDuPret,
+  filDeLaPaie, jourDePaieDuBulletin, moisDeLaBaseDuPret, moisPrecedent, moisSuivant,
+  papiersDe, parMois, pretCourantDe, resumeDeLaPersonne, salaireDeBaseDuMois, sousLeFiltre, type Augmentation,
 } from '../src/shared/personnel-pur';
 import { texteDeLAvenant, texteDeLaCreance, VERSION_AVENANT, VERSION_CREANCE } from '../src/shared/papiers-a-signer';
-import { retenuePrevueDuMois, type Pret } from '../src/shared/foyer';
+import { echeancierDesRetenues, reporteLeBulletin, retenuePrevueDuMois, type Pret } from '../src/shared/foyer';
 
 let ko = 0;
 const dit = (nom: string, attendu: unknown, obtenu: unknown) => {
@@ -189,6 +195,129 @@ dit('l’avenant préparé porte son texte ; les lettres du prêt se signent dep
   lis('src/apps/trone/routes/equipe/Personnel.tsx').includes('const compteurs = compteParOnglet(ceQuiAttend);'),
 ]);
 dit('aucun tiret cadratin dans les nouveaux écrans', [], ['SignerLaPiece', 'MonEspace'].filter((f) => /[>'"][^<'"]*—[^<'"]*['"<]/.test(lis(`src/apps/trone/routes/equipe/rh/${f}.tsx`).replace(/\/\*[\s\S]*?\*\//g, ''))));
+
+/* ── 9. LA REVUE DU 16 DÉCEMBRE 2026 ── */
+/* Une retenue de prêt ne se dit qu'une fois. */
+const filRetenue = filDeLaPaie({
+  staffId: 's1', avances: [], primes: [], retenues: [], augmentations: [],
+  prets: [
+    { id: 'p1', type: 'pret', date: '2026-10-10', amountXof: 100000, personneId: 's1', retenue: { partPct: 20, premierMois: '2026-11' } },
+    { id: 'prt-ret-2026-11-s1', type: 'remboursement', date: '2026-12-05', amountXof: 30000, motif: 'Retenue sur le bulletin de 2026-11', personneId: 's1' },
+    { id: 'main', type: 'remboursement', date: '2026-12-10', amountXof: 5000, motif: 'Remboursement', personneId: 's1' },
+    { id: 'prt-ret-2026-09-s1', type: 'remboursement', date: '2026-10-05', amountXof: 7000, personneId: 's1' },
+  ],
+  runs: [{ id: 'r11', period: '2026-11', status: 'paye', paidAt: '2026-12-05', lines: [{ employeeId: 's1', result: { net: 120000 }, deductions: { avance: 0, retenuePret: 30000 } }] }],
+});
+dit('la retenue du bulletin de novembre se dit une fois, par la ligne du bulletin', ['rp-r11'], filRetenue.filter((l) => l.genre === 'retenue-pret').map((l) => l.id));
+dit('son écriture au registre ne la répète pas ; le remboursement à la main et celui d’un bulletin sans ligne restent', ['rb-main', 'rb-prt-ret-2026-09-s1'],
+  filRetenue.filter((l) => l.genre === 'remboursement').map((l) => l.id));
+/* Les sommes se disent dans la devise de la branche. */
+const enUnites = (n: number) => `${n} unités`;
+const filEnDevise = filDeLaPaie({
+  staffId: 's1', avances: [], primes: [], retenues: [], runs: [], somme: enUnites,
+  prets: [{ id: 'p1', type: 'pret', date: '2026-11-10', amountXof: 100000, personneId: 's1' }],
+  augmentations: [aug('2027-01-01', 150000, 170000)],
+});
+dit('les titres du fil disent la somme comme l’écran la lui prête, sans « F » en dur', ['Augmentation · 150000 unités → 170000 unités', 'Prêt de 100000 unités'], filEnDevise.map((l) => l.titre));
+dit('les puces de la ligne repliée aussi', ['Prêt · reste 70000 unités', 'Avance 20000 unités', 'Prime 10000 unités'],
+  resumeDeLaPersonne({ restePretXof: 70000, avanceDuMoisXof: 20000, primeDuMoisXof: 10000, aSigner: 0, manquants: 0, somme: enUnites }).map((p) => p.texte));
+/* L'aptitude se refait un an après, et manque passé ce mois. */
+const aptitudeLe = (j: string) => papiersDe({ fiche: { contractType: 'CDI', aptitude: { apte: true, le: '2026-09-01' } }, pieces: [], reglementEnVigueur: 'v2', identite: 'oui', jour: j }).find((p) => p.colonne === 'aptitude')!;
+dit('une visite de septembre 2026 se renouvelle en septembre 2027, pas en octobre', ['valide', true], [aptitudeLe('2026-12-09').etat, aptitudeLe('2026-12-09').sous.endsWith('à renouveler septembre 2027')]);
+dit('elle vaut encore tout le mois du renouvellement', 'valide', aptitudeLe('2027-09-30').etat);
+dit('le mois passé, elle manque et le dit', ['manquant', true], [aptitudeLe('2027-10-01').etat, aptitudeLe('2027-10-01').sous.endsWith('à renouveler depuis septembre 2027')]);
+dit('une aptitude échue compte parmi les manquants', 1,
+  compteDesPapiers(papiersDe({ fiche: { aptitude: { apte: true, le: '2026-09-01' } }, pieces: [], reglementEnVigueur: 'v2', identite: 'oui', jour: '2027-10-01' })).manquants);
+/* Les lettres : celles du prêt courant, et jamais « manquant » sans avoir lu. */
+dit('un coffre qui n’a pas répondu, un coffre illisible, un coffre vide : trois réponses', ['inconnu', 'illisible', { signees: false, vierges: false }],
+  [etatDesLettresDuPret(undefined, 'p2'), etatDesLettresDuPret(null, 'p2'), etatDesLettresDuPret([], 'p2')]);
+dit('la lettre signée d’un ancien prêt ne signe pas le nouveau', { signees: false, vierges: false }, etatDesLettresDuPret([{ pretId: 'p1', etat: 'signee' }], 'p2'));
+dit('seules les lettres du prêt nommé comptent', { signees: false, vierges: true }, etatDesLettresDuPret([{ pretId: 'p1', etat: 'signee' }, { pretId: 'p2', etat: 'vierge' }], 'p2'));
+const lettresNonLues = papiersDe({ fiche: {}, pieces: [], reglementEnVigueur: 'v2', identite: 'oui', pret: 'inconnu', jour });
+dit('tant que le coffre n’a rien dit, les lettres ne sont ni manquantes, ni à préparer, ni à signer', ['inconnu', false, false, 0],
+  (() => { const p = lettresNonLues.find((x) => x.colonne === 'lettres-du-pret')!; return [p.etat, p.aPreparer, p.aSigner, compteDesPapiers(lettresNonLues).manquants]; })());
+dit('un coffre illisible le dit, sans conclure non plus', ['inconnu', false],
+  (() => { const p = papiersDe({ fiche: {}, pieces: [], reglementEnVigueur: 'v2', identite: 'oui', pret: 'illisible', jour }).find((x) => x.colonne === 'lettres-du-pret')!; return [p.etat, p.sous.includes('lecture')]; })());
+dit('une pièce d’identité pas encore lue n’« attend » aucune signature', 'inconnu',
+  papiersDe({ fiche: {}, pieces: [], reglementEnVigueur: 'v2', identite: 'inconnu', jour }).find((p) => p.colonne === 'identite')?.etat);
+const deuxPrets = [{ id: 'p1', type: 'pret', date: '2026-06-01' }, { id: 'p2', type: 'pret', date: '2026-11-10' }, { id: 'r1', type: 'remboursement', date: '2026-12-01' }];
+dit('le prêt courant : le plus récent qui doit encore ; à défaut le plus récent ; un ancien qui doit passe devant un récent soldé', ['p2', 'p2', 'p1'], [
+  pretCourantDe(deuxPrets, (id) => (id === 'p2' ? 50000 : 0))?.id,
+  pretCourantDe(deuxPrets, () => 0)?.id,
+  pretCourantDe(deuxPrets, (id) => (id === 'p1' ? 10000 : 0))?.id,
+]);
+/* Le bulletin qui vient. */
+dit('le 2 décembre, sans run de novembre : c’est le bulletin de novembre qu’on prépare', '2026-11', bulletinQuiVient({ jour: '2026-12-02' }));
+dit('le jour de paie compris, puis le mois courant dès le lendemain', ['2026-11', '2026-12'], [bulletinQuiVient({ jour: '2026-12-05' }), bulletinQuiVient({ jour: '2026-12-06' })]);
+dit('le 16 décembre, un novembre réglé hors du Trône ne bloque pas l’écran', '2026-12', bulletinQuiVient({ jour: '2026-12-16' }));
+dit('sa ligne de novembre à verser fait foi, même le 16', '2026-11', bulletinQuiVient({ jour: '2026-12-16', ligneDuMoisDAvant: 'a-verser', unRunDuMoisDAvant: true }));
+dit('sa ligne versée, un run sans elle, un règlement confirmé à la main : le mois courant', ['2026-12', '2026-12', '2026-12'], [
+  bulletinQuiVient({ jour: '2026-12-02', ligneDuMoisDAvant: 'versee', unRunDuMoisDAvant: true }),
+  bulletinQuiVient({ jour: '2026-12-02', unRunDuMoisDAvant: true }),
+  bulletinQuiVient({ jour: '2026-12-02', confirmeALaMain: true }),
+]);
+dit('arrivée le 1er décembre : pas de bulletin de novembre ; arrivée en novembre : si', ['2026-12', '2026-11'],
+  [bulletinQuiVient({ jour: '2026-12-02', depuis: '2026-12-01' }), bulletinQuiVient({ jour: '2026-12-02', depuis: '15/11/2026' })]);
+dit('le 3 janvier, le bulletin qui vient est celui de décembre de l’an passé', '2026-12', bulletinQuiVient({ jour: '2027-01-03' }));
+/* L'échéancier est celui du bulletin : tous ses prêts ensemble. */
+const pretA = pret({ id: 'pA', date: '2026-06-01', amountXof: 60000, retenue: { partPct: 10, premierMois: '2026-07' } });
+const pretB = pret({ id: 'pB', date: '2026-11-10', amountXof: 100000, retenue: { partPct: 20, premierMois: '2026-12' } });
+const renduA = pret({ id: 'rA', date: '2026-10-05', type: 'remboursement', amountXof: 30000, retenue: undefined });
+const sesLignes = [pretA, pretB, renduA];
+const elle = { id: 's1', nom: 'A. B.' };
+const ech2 = echeancierDesRetenues(sesLignes, 'b', { ...elle, baseDe: () => 150000 }, '2026-12');
+dit('deux prêts en cours : le bulletin retient les deux parts, puis une seule quand l’ancien est soldé', [45000, 30000, 30000, 25000], ech2.map((e) => e.retenueXof));
+dit('le reste dû de tous ses prêts descend à zéro, mois après mois', [['2026-12', 85000], ['2027-01', 55000], ['2027-02', 25000], ['2027-03', 0]], ech2.map((e) => [e.mois, e.resteApresXof]));
+dit('le premier bulletin de l’échéancier est celui que la paie calcule', ech2[0].retenueXof, retenuePrevueDuMois(sesLignes, 'b', { ...elle, baseXof: 150000 }, '2026-12')?.prevuXof);
+dit('une augmentation à effet en février grossit la retenue à partir de février, pas avant', [45000, 30000, 40000, 15000],
+  echeancierDesRetenues(sesLignes, 'b', { ...elle, baseDe: (mois) => (mois >= '2027-02' ? 200000 : 150000) }, '2026-12').map((e) => e.retenueXof));
+dit('avant le premier bulletin d’un prêt, aucune ligne', ['2026-12', '2027-01', '2027-02', '2027-03'],
+  echeancierDesRetenues([pretB], 'b', { ...elle, baseDe: () => 150000 }, '2026-10').map((e) => e.mois));
+dit('un prêt sans retenue réglée n’a pas d’échéancier', 0, echeancierDesRetenues([pret({ retenue: undefined })], 'b', { ...elle, baseDe: () => 150000 }, '2026-12').length);
+/* Le report vaut pour le bulletin. */
+const reportees = reporteLeBulletin(sesLignes, 'b', elle, '2026-12', false);
+dit('reporter décembre le reporte sur ses deux prêts en cours', [['2026-12'], ['2026-12']], reportees.filter((p) => p.type === 'pret').map((p) => p.retenue?.moisSautes));
+dit('ce mois-là le bulletin ne retient rien', null, retenuePrevueDuMois(reportees, 'b', { ...elle, baseXof: 150000 }, '2026-12'));
+const ech3 = echeancierDesRetenues(reportees, 'b', { ...elle, baseDe: () => 150000 }, '2026-12');
+dit('l’échéancier le montre reporté, et les prêts durent un mois de plus', [[0, true, 0], [45000, false, 1], [30000, false, 2], [30000, false, 3], [25000, false, 4]], ech3.map((e) => [e.retenueXof, e.sautee, e.rang]));
+dit('un seul prêt reporté (l’état d’avant) : l’échéancier dit ce que l’autre retient, et qu’il reste à reporter', [15000, false, 1, 1],
+  (() => { const e = echeancierDesRetenues([pretA, { ...pretB, retenue: { ...pretB.retenue!, moisSautes: ['2026-12'] } }, renduA], 'b', { ...elle, baseDe: () => 150000 }, '2026-12')[0]; return [e.retenueXof, e.sautee, e.reportes, e.reportables]; })());
+dit('« Retenir quand même » défait le report sur tous ses prêts', 45000,
+  retenuePrevueDuMois(reporteLeBulletin(reportees, 'b', elle, '2026-12', true), 'b', { ...elle, baseXof: 150000 }, '2026-12')?.prevuXof ?? null);
+dit('un mois d’avant le premier bulletin d’un prêt ne le marque pas ; un remboursement n’est pas touché', [['2026-11'], undefined, true],
+  (() => { const r = reporteLeBulletin(sesLignes, 'b', elle, '2026-11', false); return [r[0].retenue?.moisSautes, r[1].retenue?.moisSautes, r[2] === renduA]; })());
+/* Le salaire qui chiffre un prêt, et l'ordre des augmentations. */
+dit('la base d’un prêt : celle de son premier bulletin s’il est à venir, sinon celle du mois en cours', ['2027-02', '2026-12', '2026-12'],
+  [moisDeLaBaseDuPret('2027-02', '2026-12'), moisDeLaBaseDuPret('2026-10', '2026-12'), moisDeLaBaseDuPret(undefined, '2026-12')]);
+dit('une augmentation ne se glisse ni avant ni le même jour qu’une autre', ['2027-01-01', '2027-01-01', undefined, undefined], [
+  augmentationQuiGene([aug('2027-01-01', 150000, 170000)], '2026-12-15'), augmentationQuiGene([aug('2027-01-01', 150000, 170000)], '2027-01-01'),
+  augmentationQuiGene([aug('2027-01-01', 150000, 170000)], '2027-02-01'), augmentationQuiGene([], '2027-02-01'),
+]);
+/* Ce que les écrans promettent. */
+/* Un commentaire commence en début de ligne, après un blanc ou une accolade :
+   `accept="image/*,…"` n'en ouvre pas un (il avalait le code jusqu'au suivant). */
+const sansCommentaires = (f: string) => lis(f).replace(/(^|[\s{])\/\*[\s\S]*?\*\//g, '$1');
+dit('plus aucun écran ne lit le salaire sur la fiche pour un mois : seuls le formulaire de la fiche et le point de départ d’un avenant la lisent', [],
+  ['equipe/Personnel.tsx', 'equipe/rh/LEquipe.tsx', 'equipe/rh/ArriveesDeparts.tsx', 'equipe/rh/Dossier.tsx', 'finances/Prets.tsx'].filter((f) =>
+    sansCommentaires(`src/apps/trone/routes/${f}`).replace('salaire: String(m.salaireXof)', '').replace('const de = m.salaireXof ?? 0;', '').includes('.salaireXof')));
+const personnel = lis('src/apps/trone/routes/equipe/Personnel.tsx');
+dit('le net estimé, le bulletin PDF et le détail annuel portent le salaire du mois', [true, true, true, true], [
+  personnel.includes('const baseDu = (m: StaffMember, mois: string): number => baseDuMoisDe(m, augmentations, mois);'),
+  personnel.includes('base: baseDu(m, month), heuresSup: 0,'), personnel.includes("{ label: 'Salaire de base', value: pdfMoney(baseDu(m, month)) },"), personnel.includes('const base = baseDu(yearFor, mk);'),
+]);
+const lequipe2 = sansCommentaires('src/apps/trone/routes/equipe/rh/LEquipe.tsx');
+dit('le net prévu prend le barème du run : l’apprentie n’est plus dispensée de charges à l’écran', [false, true],
+  [lequipe2.includes('sansChargesSociales'), lequipe2.includes('const pp = parametresDeLaLigne({ prestataire }, p);')]);
+dit('L’équipe lit le bulletin qui vient, l’échéancier du bulletin et le report par leurs règles', [true, true, true, true], [
+  lequipe2.includes('const periode = bulletinQuiVient({'), lequipe2.includes('echeancierDesRetenues(tousLesPrets, branchId, { id: m.id, nom: m.name, baseDe }, periode)'),
+  lequipe2.includes('reporteLeBulletin(prev, branch.id, { id: personne.id, nom: personne.name }, mois, defaire)'), lequipe2.includes('pret: courant ? etatDesLettresDuPret(lettres[m.id], courant.id) : null, jour,'),
+]);
+dit('la grille des papiers parle du même prêt courant', true, lis('src/apps/trone/routes/equipe/rh/LesPapiers.tsx').includes('pret: courant ? etatDesLettresDuPret(lettres[m.id], courant.id) : null, jour,'));
+dit('ranger l’équipe et effacer une fiche créée par erreur ont retrouvé leurs boutons', [true, true, true, true, true], [
+  lequipe2.includes('onClick={() => gestes.deplacer(m, -1)}'), lequipe2.includes('onClick={() => gestes.deplacer(m, 1)}'),
+  lequipe2.includes('if (aEffacer === m.id) { setAEffacer(null); gestes.effacer(m); } else setAEffacer(m.id);'), lequipe2.includes("{aEffacer === m.id ? 'Confirmer l’effacement' : 'Effacer (erreur)'}"),
+  personnel.includes('deplacer: (m, sens) => deplacer(m.id, sens), effacer: (m) => remove(m.id),'),
+]);
 
 console.log(ko ? `\n${ko} controle(s) en echec.` : '\nTout passe.');
 if (ko) process.exitCode = 1;

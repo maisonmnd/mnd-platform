@@ -1,6 +1,6 @@
 import { createStore, uid, useStore } from '../../../../shared/store';
 import { bindDocument } from '../../../../shared/sync';
-import type { Augmentation } from '../../../../shared/personnel-pur';
+import { salaireDeBaseDuMois, type Augmentation } from '../../../../shared/personnel-pur';
 
 /* ══ LES AUGMENTATIONS — 9 décembre 2026 ════════════════════════════════
 
@@ -24,6 +24,17 @@ const enListe = (v: unknown): Augmentation[] => (Array.isArray(v) ? (v as Augmen
 
 export const augmentationsDe = (tout: Record<string, Augmentation[]> | undefined, staffId: string): Augmentation[] =>
   enListe(tout?.[staffId]).slice().sort((a, b) => b.effetLe.localeCompare(a.effetLe));
+
+/** LE SALAIRE DE BASE D'UNE PERSONNE POUR UN MOIS (16 décembre 2026). La
+    fiche porte le DERNIER salaire décidé : dès qu'une augmentation est
+    inscrite pour janvier, `salaireXof` dit déjà janvier. Tout écran qui lit
+    un salaire pour un mois (le net estimé, le bulletin PDF, le détail
+    annuel, le salaire journalier d'une retenue, la part d'un prêt, le solde
+    de tout compte) passe par ici, comme le run de paie. Sans le registre
+    (un compte qui ne le lit pas), la fiche fait foi. */
+export const baseDuMoisDe = (
+  m: { id: string; salaireXof?: number }, tout: Record<string, Augmentation[]> | undefined, mois: string,
+): number => salaireDeBaseDuMois(m.salaireXof ?? 0, augmentationsDe(tout, m.id), mois);
 
 export function inscrisUneAugmentation(o: {
   staffId: string; deXof: number; aXof: number; effetLe: string; note?: string; avenantId?: string; par: string;

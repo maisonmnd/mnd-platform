@@ -2,11 +2,12 @@ import { useEffect, useMemo, useState } from 'react';
 import { Card } from '../../../../../ds/components';
 import { enVigueur, useReglement } from '../../../../../shared/textes';
 import { useRegistreRh } from '../../../../../shared/rh';
-import { usePrets } from '../../../../../shared/foyer';
-import { identiteDuPersonnel, lettresDuPretDuPersonnel } from '../../../../../shared/engagements-coffre';
+import { useBranch } from '../../../../../shared/branches';
+import { usePrets, restesDesPretsDe } from '../../../../../shared/foyer';
+import { identiteDuPersonnel, lettresDuPretDuPersonnel, type LettreRangee } from '../../../../../shared/engagements-coffre';
 import { type PieceDuDossier } from '../../../../../shared/rh-pur';
 import {
-  COLONNES_DE_PAPIERS, MOT_DE_L_ETAT, papiersDe, type ColonneDePapier, type EtatDuPapier, type Papier,
+  COLONNES_DE_PAPIERS, MOT_DE_L_ETAT, etatDesLettresDuPret, papiersDe, pretCourantDe, type ColonneDePapier, type EtatDuPapier, type Papier,
 } from '../../../../../shared/personnel-pur';
 import type { StaffMember } from '../data';
 import { aujourdhuiRh } from './_ui';
@@ -23,7 +24,13 @@ import { aujourdhuiRh } from './_ui';
    la grille et le dossier ne peuvent pas se contredire. */
 
 export type IdentitesLues = Record<string, 'oui' | 'non' | 'inconnu'>;
-export type LettresLues = Record<string, { signees: boolean; vierges: boolean }>;
+/** Les lettres du coffre, membre par membre, TELLES QUE LUES (16 décembre
+    2026) : la liste, ou `null` si la lecture a échoué ; un membre absent
+    n'a pas encore été lu. Le hook réduisait tout à « signées / vierges »,
+    tous prêts confondus et l'échec compris : une lettre signée pour un
+    ancien prêt disait « signées » pour le nouveau, et un coffre muet disait
+    « manquant ». C'est `etatDesLettresDuPret` qui conclut, prêt par prêt. */
+export type LettresLues = Record<string, readonly LettreRangee[] | null>;
 
 /** Lit, pour chaque membre, si sa pièce d'identité est au coffre et où en
     sont ses lettres de prêt. Partagé avec L'équipe pour ne lire qu'une fois. */
@@ -37,9 +44,7 @@ export function useCoffreDuPersonnel(team: readonly StaffMember[], estDirection:
     const liste = ids ? ids.split('|') : [];
     void Promise.all(liste.map(async (id) => {
       const [piece, lues] = await Promise.all([identiteDuPersonnel(id), lettresDuPretDuPersonnel(id)]);
-      return [id, piece === null ? 'inconnu' : piece.length ? 'oui' : 'non', {
-        signees: !!lues?.some((l) => l.etat === 'signee'), vierges: !!lues?.some((l) => l.etat === 'vierge'),
-      }] as const;
+      return [id, piece === null ? 'inconnu' : piece.length ? 'oui' : 'non', lues] as const;
     })).then((rows) => {
       if (!vivant) return;
       setIdentites(Object.fromEntries(rows.map(([id, i]) => [id, i])));
@@ -70,21 +75,25 @@ export default function LesPapiers({ team, estDirection, ouvre }: {
   const registre = useRegistreRh();
   const [etatReglement] = useReglement();
   const [prets] = usePrets();
+  const { branch } = useBranch();
   const jour = aujourdhuiRh();
   const { identites, lettres } = useCoffreDuPersonnel(team, estDirection);
   const enVigueurVersion = enVigueur(etatReglement).version;
 
   const lignes = useMemo(() => team.map((m) => {
     const pieces = registre.filter((l): l is PieceDuDossier => l.genre === 'piece' && l.staffId === m.id);
-    const aUnPret = prets.some((p) => p.personneId === m.id && p.type === 'pret');
+    /* Le même prêt courant que le volet « Son prêt » : mêmes lignes, même règle. */
+    const pretsDe = prets.filter((p) => p.branchId === branch.id && p.personneId === m.id);
+    const restes = restesDesPretsDe(pretsDe);
+    const courant = pretCourantDe(pretsDe, (id) => restes.get(id) ?? 0);
     const papiers = papiersDe({
       fiche: m, pieces, reglementEnVigueur: enVigueurVersion, identite: identites[m.id] ?? 'inconnu',
-      pret: aUnPret ? (lettres[m.id] ?? { signees: false, vierges: false }) : null, jour,
+      pret: courant ? etatDesLettresDuPret(lettres[m.id], courant.id) : null, jour,
     });
     const parColonne = new Map<ColonneDePapier, Papier[]>();
     for (const p of papiers) parColonne.set(p.colonne, [...(parColonne.get(p.colonne) ?? []), p]);
     return { m, parColonne };
-  }), [team, registre, prets, enVigueurVersion, identites, lettres, jour]);
+  }), [team, registre, prets, branch.id, enVigueurVersion, identites, lettres, jour]);
 
   const aSigner = lignes.reduce((n, l) => n + [...l.parColonne.values()].flat().filter((p) => p.aSigner).length, 0);
   const manquants = lignes.reduce((n, l) => n + [...l.parColonne.values()].flat().filter((p) => p.etat === 'manquant' && !p.aSigner).length, 0);
@@ -96,6 +105,7 @@ export default function LesPapiers({ team, estDirection, ouvre }: {
         <span><i className="rh-etat is-attend">Attend sa signature</i></span>
         <span><i className="rh-etat is-non">Manquant</i></span>
         <span><i className="rh-etat is-nul">Sans objet</i></span>
+        <span><i className="rh-etat is-nul" title="Le coffre n’a pas encore répondu, ou ne se lit pas">Non lu</i></span>
         <span style={{ marginLeft: 'auto' }}>{aSigner} à signer · {manquants} manquant{manquants > 1 ? 's' : ''}</span>
       </div>
       <Card style={{ overflow: 'hidden', padding: 0 }}>

@@ -17,6 +17,7 @@ import {
 import { modelesDArriveeStore, nouvelleLigneRh, useModelesDArrivee, useRegistreRh, useReglagesRh } from '../../../../../shared/rh';
 import { staffStore, useFonctions, useStaff, type StaffMember } from '../data';
 import { computePay, congeBalance, parametersFor, plafondDeLaRetenue, useLeave } from '../payroll';
+import { useAugmentations, baseDuMoisDe } from '../augmentations';
 import { Coche, Repliee, aujourdhuiRh, useQuiEcrit } from './_ui';
 import { prepareLaLettre, type ModeleRh } from './lettres';
 
@@ -184,8 +185,14 @@ function FicheDuDepart({ fiche, onClose, ouvreLaLettre }: { fiche: StaffMember; 
   const [etapes, setEtapes] = useState<Record<string, string>>(d0?.etapes ?? {});
   const [entretien, setEntretien] = useState(d0?.entretien ?? '');
   const p = parametersFor(jour.slice(0, 7));
+  /* LE SALAIRE DU MOIS DU DÉPART (16 décembre 2026) : la fiche porte déjà
+     celui d'une augmentation inscrite pour plus tard ; l'indemnité de congés
+     et le plafond du prêt se calculaient sur un salaire qu'elle n'aura
+     jamais touché. */
+  const [augmentations] = useAugmentations();
+  const baseDuDepart = baseDuMoisDe(fiche, augmentations, (dernierJour || jour).slice(0, 7));
   const solde = soldeDeToutCompte({
-    baseXof: fiche.salaireXof,
+    baseXof: baseDuDepart,
     congesRestants: fiche.since ? congeBalance(fiche.since, conges, fiche.id, p.congesJoursParMois).solde : 0,
     resteDuPretXof: resteDuPar(Array.isArray(prets) ? prets : [], fiche.id),
   });
@@ -194,7 +201,7 @@ function FicheDuDepart({ fiche, onClose, ouvreLaLettre }: { fiche: StaffMember; 
      dans la limite du plafond de la paie, jugé sur le net habituel et
      l'indemnité de congés ; ce qui dépasse devient une créance écrite et
      datée, au dossier archivé, à signer. */
-  const netHabituel = computePay({ base: fiche.salaireXof ?? 0, heuresSup: 0, prime: fiche.primeXof ?? 0, pourboires: 0, commission: 0, indemnites: 0 }, { avance: 0, autresRetenues: 0 }, p).net;
+  const netHabituel = computePay({ base: baseDuDepart, heuresSup: 0, prime: fiche.primeXof ?? 0, pourboires: 0, commission: 0, indemnites: 0 }, { avance: 0, autresRetenues: 0 }, p).net;
   const soldeNetEstime = netHabituel + solde.indemniteCongesEstimeeXof;
   const fin = departAvantLaFin({ resteDuPretXof: solde.resteDuPretXof, soldeNetXof: soldeNetEstime, plafondPct: p.plafondRetenuePretPct });
   const plafondDuSolde = plafondDeLaRetenue(soldeNetEstime, p);

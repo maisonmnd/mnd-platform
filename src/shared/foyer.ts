@@ -829,6 +829,24 @@ export const restesParPret = (prets: readonly Pret[], rembourseXof: number): Map
 
 const cleDuNom = (nom: string): string => (nom || 'Sans nom').trim().toLowerCase();
 
+/** Ce qui reste sur chaque prêt d'une personne, lu sur ses lignes à elle
+    (prêts et remboursements) : le volet « Son prêt », « Ses papiers » et la
+    grille des papiers désignent ainsi le même prêt courant. */
+export const restesDesPretsDe = (siennes: readonly Pret[]): Map<string, number> =>
+  restesParPret(siennes, siennes.filter((p) => p.type === 'remboursement').reduce((n, p) => n + p.amountXof, 0));
+
+/** LE SOLDE D'UN MEMBRE DE L'ÉQUIPE : ses prêts d'après sa fiche, à défaut
+    d'après son nom (les lignes d'avant n'ont pas de fiche). Une seule
+    recherche pour le bulletin, l'échéancier et le report. */
+export const soldeDuMembre = (
+  lignes: readonly Pret[], branchId: string, membre: { id: string; nom: string },
+): SoldePret | undefined =>
+  soldesParEmprunteur(lignes, branchId)
+    .find((x) => (!!membre.id && x.personneId === membre.id) || cleDuNom(x.nom) === cleDuNom(membre.nom));
+
+const pretsDuSolde = (lignes: readonly Pret[], branchId: string, s: SoldePret): Pret[] =>
+  lignes.filter((p) => p.branchId === branchId && p.type === 'pret' && cleDuNom(p.associe) === cleDuNom(s.nom));
+
 /** Ce que les prêts d'un membre demandent à un bulletin. */
 export type RetenuePrevue = {
   /** Ce que le bulletin doit retenir, borné au reste dû. */
@@ -857,11 +875,9 @@ export const retenuePrevueDuMois = (
   membre: { id: string; nom: string; baseXof: number },
   mois: string,
 ): RetenuePrevue | null => {
-  const s = soldesParEmprunteur(lignes, branchId)
-    .find((x) => (!!membre.id && x.personneId === membre.id) || cleDuNom(x.nom) === cleDuNom(membre.nom));
+  const s = soldeDuMembre(lignes, branchId, membre);
   if (!s || s.reste <= 0) return null;
-  const prets = lignes.filter((p) => p.branchId === branchId && p.type === 'pret'
-    && cleDuNom(p.associe) === cleDuNom(s.nom));
+  const prets = pretsDuSolde(lignes, branchId, s);
   const restes = restesParPret(prets, s.rembourse);
   let partPct = 0;
   let fixeXof = 0;
@@ -878,6 +894,106 @@ export const retenuePrevueDuMois = (
     prevuXof: Math.min(brut, s.reste), resteXof: s.reste, partPct, fixeXof,
     nom: s.nom, genre: s.genre, personneId: s.personneId,
   };
+};
+
+/** Un bulletin à venir, tel qu'il retiendra pour TOUS les prêts du membre. */
+export type BulletinARetenir = {
+  mois: string;
+  /** Son rang parmi les retenues à venir ; 0 quand le bulletin ne retient rien. */
+  rang: number;
+  retenueXof: number;
+  resteApresXof: number;
+  /** Tous ses prêts en cours sont reportés ce mois-là : rien n'est retenu. */
+  sautee: boolean;
+  /** Combien de ses prêts en cours sont reportés ce mois-là. */
+  reportes: number;
+  /** Combien pourraient encore l'être (en part du salaire, commencés). */
+  reportables: number;
+};
+
+/** L'ÉCHÉANCIER DE TOUS SES PRÊTS, BULLETIN PAR BULLETIN (16 décembre 2026).
+
+    L'écran « Son prêt » simulait le reste dû de TOUS ses prêts avec la
+    mensualité et les reports du seul prêt courant : avec deux prêts en
+    cours, les montants, la date de fin et les mois reportés ne disaient pas
+    ce que le bulletin retient. Ici, chaque mois rejoue la règle du bulletin
+    elle-même (`retenuePrevueDuMois`), le remboursement simulé du mois
+    d'avant compris : ce que la paie retiendra, ni plus ni moins. Le plafond
+    sur le net ne se juge pas ici, il demande le bulletin entier.
+
+    `baseDe` rend le salaire de base du mois : une augmentation à venir
+    grossit la retenue à partir de son mois d'effet, pas avant. Un mois
+    d'avant le premier bulletin d'un prêt ne produit aucune ligne. */
+export const echeancierDesRetenues = (
+  lignes: readonly Pret[],
+  branchId: string,
+  membre: { id: string; nom: string; baseDe: (mois: string) => number },
+  depuisMois: string,
+  max = 120,
+): BulletinARetenir[] => {
+  const out: BulletinARetenir[] = [];
+  const s0 = soldeDuMembre(lignes, branchId, membre);
+  if (!s0 || s0.reste <= 0) return out;
+  const prets = pretsDuSolde(lignes, branchId, s0);
+  const simulees: Pret[] = [];
+  let mois = depuisMois;
+  let rang = 0;
+  for (let k = 0; k < max; k += 1) {
+    const toutes = simulees.length ? [...lignes, ...simulees] : lignes;
+    const s = soldeDuMembre(toutes, branchId, membre);
+    if (!s || s.reste <= 0) break;
+    const restes = restesParPret(prets, s.rembourse);
+    const enCours = prets.filter((p) => (restes.get(p.id) ?? 0) > 0);
+    const commences = enCours.filter((p) => p.retenue && p.retenue.premierMois <= mois);
+    const reportes = commences.filter((p) => (p.retenue?.moisSautes ?? []).includes(mois)).length;
+    const reportables = commences.length - reportes;
+    const prevu = retenuePrevueDuMois(toutes, branchId, { id: membre.id, nom: membre.nom, baseXof: membre.baseDe(mois) }, mois);
+    if (prevu && prevu.prevuXof > 0) {
+      rang += 1;
+      simulees.push({
+        id: `simulee-${mois}`, branchId, date: `${mois}-28`, type: 'remboursement', associe: s.nom, motif: '',
+        amountXof: prevu.prevuXof, genre: s.genre, personneId: s.personneId,
+      });
+      out.push({ mois, rang, retenueXof: prevu.prevuXof, resteApresXof: s.reste - prevu.prevuXof, sautee: false, reportes, reportables });
+    } else if (reportes > 0) {
+      out.push({ mois, rang: 0, retenueXof: 0, resteApresXof: s.reste, sautee: true, reportes, reportables });
+    } else if (!enCours.some((p) => p.retenue && p.retenue.premierMois > mois)) {
+      /* Plus rien ne retiendra jamais : aucun prêt réglé sur le salaire, ou
+         un salaire de base à zéro. Le reste se rembourse à la main. */
+      break;
+    }
+    mois = moisDecale(mois, 1);
+  }
+  return out;
+};
+
+/** REPORTER UN BULLETIN, OU Y REVENIR (16 décembre 2026). « Ce mois-là, le
+    bulletin ne retient rien » (choix 3 du 9 décembre) : le report vaut donc
+    pour TOUS les prêts du membre réglés en part du salaire, commencés et pas
+    encore soldés. Il ne marquait que le prêt courant : un second prêt
+    retenait quand même, et l'écran disait « reportée ». Les retenues fixes
+    d'avant le 18 septembre n'ont pas de mois à reporter. Rend les lignes,
+    seules celles qui changent sont neuves. */
+export const reporteLeBulletin = (
+  lignes: readonly Pret[], branchId: string, membre: { id: string; nom: string }, mois: string, defaire: boolean,
+): Pret[] => {
+  const s = soldeDuMembre(lignes, branchId, membre);
+  if (!s) return lignes.slice();
+  const prets = pretsDuSolde(lignes, branchId, s);
+  const siens = new Set(prets.map((p) => p.id));
+  const restes = restesParPret(prets, s.rembourse);
+  return lignes.map((p) => {
+    if (!siens.has(p.id) || !p.retenue) return p;
+    const sautes = new Set(p.retenue.moisSautes ?? []);
+    if (defaire) {
+      if (!sautes.has(mois)) return p;
+      sautes.delete(mois);
+    } else {
+      if (sautes.has(mois) || p.retenue.premierMois > mois || !((restes.get(p.id) ?? 0) > 0)) return p;
+      sautes.add(mois);
+    }
+    return { ...p, retenue: { ...p.retenue, moisSautes: [...sautes].sort() } };
+  });
 };
 
 /** L'état d'un emprunteur : son solde, ce qu'il doit encore et quand. */
