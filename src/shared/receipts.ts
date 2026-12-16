@@ -1,6 +1,6 @@
 import { invoiceReglements, sensDe, type Invoice, type Payment as OnlinePayment, type CreditMovement } from './finance';
 import type { Appointment, ApptPayment } from './agenda';
-import { aRapprocherDuRegistre, libelleARapprocher, merciDesTransactions, montantsPortes } from './une-seule-porte-pur';
+import { aRapprocherDuRegistre, libelleARapprocher, libelleDeLaReleve, merciDesTransactions, miseAPartParLaReleve, montantsPortes } from './une-seule-porte-pur';
 
 /* Le registre des encaissements — TOUT ce que la Maison reçoit, d'où que ça vienne.
  *
@@ -371,6 +371,18 @@ export function buildReceipts(s: ReceiptSources): Receipt[] {
        `regler-la-seance` pose sur la pièce entre par elle (①) ; tant qu'il
        n'y est pas, la transaction reste ici, à rapprocher. */
     const seanceId = p.partnerId?.startsWith('reg-') ? p.partnerId.slice(4) : '';
+    /* MISE À PART PAR LA RELÈVE (16 décembre 2026, contre-relecture A1, M2) :
+       KkiaPay ne la confirme pas, ou sa transaction est portée par une autre
+       pièce. Jamais un acompte : entière, à rapprocher, hors du chiffre
+       d'affaires ; l'équipe tranche. */
+    const miseAPart = miseAPartParLaReleve(p);
+    if (miseAPart) {
+      out.push({
+        ...ligneARapprocher(`r-pay-${p.id}`, p.amountXof, ''),
+        label: `${libelleDeLaReleve(miseAPart, String(p.releveRaison ?? ''))}${apptVise ? ` · ${s.apptLabel(apptVise)}` : ''}`,
+      });
+      continue;
+    }
     /* RANGÉE « À RAPPROCHER » PAR LA BASE, OU RATTACHÉE À RIEN (1er décembre
        2026, A6) : un paiement plus court que son dû (sa cible gardée à part),
        une séance déjà réglée, un TPE KkiaPay que personne n'a rangé sur une

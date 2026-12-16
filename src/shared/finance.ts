@@ -2252,6 +2252,17 @@ export type Payment = {
   posePar?: string;
   /** Marquée sans rien sur une pièce : tout était « à rapprocher ». */
   rangee?: boolean;
+  /** MISE À PART PAR LA RELÈVE (16 décembre 2026, Portes du paiement A1,
+      contre-relecture M2) : `refusee` quand KkiaPay ne la confirme pas,
+      `ignoree` quand sa transaction est portée par une autre pièce. Jamais
+      posée ; le Trône la montre « à rapprocher » (une-seule-porte-pur). */
+  releve?: 'refusee' | 'ignoree';
+  releveRaison?: string;
+  releveLe?: string;
+  /** KkiaPay n'a porté aucune référence : le lien avec la pièce tient à la date (M1). */
+  preuve?: string;
+  /** L'heure du paiement chez KkiaPay (`performed_at`), quand il la donne. */
+  payeLe?: string;
 };
 export const paymentsStore = createStore<Payment[]>('mnd_payments', []);
 export const usePayments = () => useStore(paymentsStore);

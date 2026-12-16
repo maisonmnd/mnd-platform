@@ -183,6 +183,15 @@ const activite = (rs: Receipt[]) => rs.filter((r) => EST_ACTIVITE[r.kind]).reduc
   });
   dit('R10 l autre montant d un TPE de poche range au comptoir : une fois (avant : deux)', [['r-inv-f3-v3', 'facture', 8000]], lignes(autre));
   dit('R11 l argent a rapprocher n est pas du chiffre d affaires', false, EST_ACTIVITE['a-rapprocher']);
+  /* Les Portes du paiement, contre-relecture A1 (M2, m8) : une ligne que la relève a mise à part. */
+  const miseAPart = registre({
+    online: [enLigne('txF', 9000, { partnerId: 'dev-p1', releve: 'refusee', releveRaison: 'inconnue_de_kkiapay' }),
+      enLigne('txG', 12000, { partnerId: 'cmd-o1', releve: 'ignoree', releveRaison: 'portee_ailleurs' })],
+  });
+  dit('R11b une ligne mise a part par la releve (KkiaPay ne la confirme pas, ou portee ailleurs) : a rapprocher, jamais un acompte',
+    [[['r-pay-txF', 'a-rapprocher', 9000], ['r-pay-txG', 'a-rapprocher', 12000]],
+      ['À rapprocher : mise à part par la relève (KkiaPay ne connaît pas cette transaction)', 'À rapprocher : mise à part par la relève (déjà portée par une autre pièce)']],
+    [lignes(miseAPart), miseAPart.map((r) => r.label)]);
   dit('R12 le TPE de poche ne propose pas un paiement court d un rendez-vous comme son paiement ; un vrai paiement du TPE, si',
     [null, '77578901'], [recuDuRegistre({ id: 'txS', data: enLigne('txS', 100, { cibleVisee: 'a1', aRapprocher: 'sous_paye' }) }), recuDuRegistre({ id: '77578901', branch_id: 'b1', data: enLigne('77578901', 10000) })?.ref]);
   /* La relecture d'A6 (1er décembre 2026). */

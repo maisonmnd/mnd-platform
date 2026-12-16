@@ -92,6 +92,28 @@ export const libelleARapprocher = (raison: string): string => {
   return dit ? `À rapprocher : ${dit}` : 'À rapprocher';
 };
 
+/* ── LA LIGNE MISE À PART PAR LA RELÈVE (16 décembre 2026, contre-relecture
+   A1, M2 et m8) ─────────────────────────────────────────────────────────
+   Les relèves de devis-en-direct et de boutique relisent KkiaPay avant de
+   poser. Une ligne qu'il ne confirme pas (`releve: 'refusee'`), ou dont la
+   transaction est portée par une autre pièce (`releve: 'ignoree'`), n'est
+   jamais posée : elle se montre « à rapprocher », et l'équipe tranche. */
+export const RAISON_DE_LA_RELEVE_DITE: Record<string, string> = {
+  inconnue_de_kkiapay: 'KkiaPay ne connaît pas cette transaction',
+  pas_reussie_chez_kkiapay: 'KkiaPay ne la dit pas réussie',
+  montant_different: 'KkiaPay dit un autre montant',
+  pas_pour_cette_piece: 'KkiaPay la rattache à une autre pièce',
+  portee_ailleurs: 'déjà portée par une autre pièce',
+};
+
+/** La ligne est-elle mise à part par la relève ? Sa marque, ou rien. */
+export const miseAPartParLaReleve = (p: { releve?: unknown } | null | undefined): 'refusee' | 'ignoree' | null =>
+  p?.releve === 'refusee' || p?.releve === 'ignoree' ? p.releve : null;
+
+/** Le libellé d'une ligne mise à part par la relève. */
+export const libelleDeLaReleve = (releve: 'refusee' | 'ignoree', raison: string): string =>
+  `À rapprocher : mise à part par la relève (${RAISON_DE_LA_RELEVE_DITE[raison] ?? (releve === 'ignoree' ? RAISON_DE_LA_RELEVE_DITE.portee_ailleurs : 'KkiaPay ne la confirme pas')})`;
+
 /* ── UNE TRANSACTION NE SE COMPTE QU'UNE FOIS ───────────────────────────
    Une transaction du registre est déjà comptée quand une pièce ou un
    rendez-vous la porte :

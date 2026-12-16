@@ -5,7 +5,8 @@ import { SCEAU_CUIVRE, MOYENS_DU_SCEAU, type MoyenDuSceau } from '../../shared/l
 import { Sceau } from '../../ds/sceau';
 import { abandonneLePaiementKkiapay, estUneFenetreFermee, payWithKkiapay } from '../../shared/kkiapay-widget';
 import {
-  accepteLeDevis, confirmeLaPlace, ditLeRefus, lisLeDevis, paieLAcompte, regleraALAccueil, valideLeDevis, type PageDuDevis,
+  accepteLeDevis, confirmeLaPlace, ditLArgentRecu, ditLeRefus, ditLeRefusDuPaiement, lisLeDevis, paieLAcompte, regleraALAccueil, valideLeDevis,
+  type PageDuDevis,
 } from '../../shared/devis-en-direct-serveur';
 import { SaPropreDate, heureDite } from './SaPropreDate';
 
@@ -61,16 +62,19 @@ export default function App() {
   /* Une fenêtre KkiaPay est ouverte : la page offre « Changer de moyen » (23 novembre 2026). */
   const [enPaiement, setEnPaiement] = useState(false);
 
-  const applique = useCallback((r: { ok?: boolean; page?: PageDuDevis; error?: string }) => {
-    if (!r.ok || !r.page) { setErreur(ditLeRefus(r.error)); return false; }
+  /* UNE ERREUR REND AUSSI LA PAGE RELUE (16 décembre 2026, contre-relecture
+     A1, M5) : elle remplace l'ancienne, et plus aucun sceau ne reste sous un
+     paiement déjà reçu. */
+  const applique = useCallback((r: { ok?: boolean; page?: PageDuDevis; error?: string }, dire: (e?: string) => string = ditLeRefus) => {
+    if (r.page) setPage(r.page);
+    if (!r.ok || !r.page) { setErreur(dire(r.error)); return false; }
     setErreur('');
-    setPage(r.page);
     return true;
   }, []);
 
   useEffect(() => {
     if (!jeton) { setErreur(ditLeRefus('lien')); return; }
-    void lisLeDevis(jeton).then(applique);
+    void lisLeDevis(jeton).then((r) => applique(r));
   }, [jeton, applique]);
 
   /* Le modèle conseillé est proposé d'avance ; ses options déjà prises
@@ -102,7 +106,15 @@ export default function App() {
         moyens: moyen === 'carte' ? ['card'] : ['momo'],
       });
       setEnPaiement(false);
-      applique(await paieLAcompte(jeton, transactionId));
+      const r = await paieLAcompte(jeton, transactionId);
+      /* LA PAGE SE RECHARGE APRÈS UNE ERREUR (M5) : la fonction la rend avec
+         son refus ; sans elle (le réseau, une page muette), elle se relit.
+         Et le refus se dit sans jamais l'inviter à payer deux fois. */
+      if (!r.ok && !r.page) {
+        const relue = await lisLeDevis(jeton);
+        if (relue.page) setPage(relue.page);
+      }
+      applique(r, ditLeRefusDuPaiement);
     } catch (e) {
       /* Elle a refermé la fenêtre, ou touché « Changer de moyen » : rien à dire en rouge. */
       if (!estUneFenetreFermee(e)) setErreur(e instanceof Error ? e.message : 'Le paiement n’a pas abouti.');
@@ -156,6 +168,8 @@ export default function App() {
 
       {!page && !erreur && <p className="dv-doux">Un instant, la Maison prépare votre devis…</p>}
       {erreur && <p className="dv-doux" role="alert">{erreur}</p>}
+      {/* L'ARGENT REÇU ET MIS DE CÔTÉ (contre-relecture A1, m5) : dit à part, jamais comme payé. */}
+      {p && p.etat !== 'a-payer' && (p.recuXof ?? 0) > 0 && <p className="dv-remarque" role="status">{ditLArgentRecu(p.recuXof ?? 0)}</p>}
 
       {page && (page.etat === 'introuvable' || page.etat === 'brouillon') && (
         <section className="dv-bloc">
@@ -308,7 +322,16 @@ export default function App() {
           <h1 className="dv-titre">{page.place ? `${jourDit(page.place.jour)}, ${heureDite(page.place.heure)}.` : 'Votre place.'}</h1>
           <p className="dv-doux">Votre place est tenue{page.placeTientJusqua ? ` jusqu’à ${page.placeTientJusqua}` : ''}. L’acompte la confirme.</p>
 
-          {page.acompteXof > 0 ? (
+          {page.acompteXof > 0 && (page.recuXof ?? 0) > 0 ? (
+            <>
+              {/* UN PAIEMENT DÉJÀ REÇU, MIS DE CÔTÉ (m5) : ni sceau ni moyen de paiement, elle ne paie pas deux fois. */}
+              <p className="dv-remarque" role="status">{ditLArgentRecu(page.recuXof ?? 0)} Ne payez pas une seconde fois.</p>
+              <button type="button" className="dv-autre" disabled={occupe}
+                onClick={() => { void geste(() => regleraALAccueil(jeton)); }}>
+                Je règle à l’accueil
+              </button>
+            </>
+          ) : page.acompteXof > 0 ? (
             <>
               <div className="dv-merci">
                 <span className="dv-doux">Comment régler</span>
