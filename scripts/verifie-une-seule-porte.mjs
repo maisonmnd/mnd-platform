@@ -163,7 +163,7 @@ const PANNES = [
   /* L07 (Portes du paiement, 2 décembre 2026) : MTN demandé passe par la porte. */
   { nom: 'MTN reecrit la piece au lieu de passer par la porte', fichier: MTN_FN, avant: "  const r = await base('rpc/verse_sur_la_piece', { method: 'POST', body: JSON.stringify({ p_piece_id: pieceId, p_versement: versement }) });",
     apres: "  const r = await base(`invoices?id=eq.${enc(pieceId)}`, { method: 'PATCH', body: JSON.stringify({ data: versement }) });" },
-  { nom: 'la version de collecte-mtn ne bouge pas', fichier: MTN_FN, avant: "const VERSION = '2026-12-16-a';", apres: "const VERSION = '2026-11-26-a';" },
+  { nom: 'la version de collecte-mtn ne bouge pas', fichier: MTN_FN, avant: "const VERSION = '2026-12-17-a';", apres: "const VERSION = '2026-11-26-a';" },
   { nom: 'le brut MTN passe a la porte', fichier: MTN_PUR, pglite: true, avant: '    montantXof: montantPourLaPiece(c),', apres: '    montantXof: Math.round(Number(c.montant_xof) || 0),' },
   { nom: 'MTN lit un refus de la porte comme une pose', fichier: MTN_PUR, pglite: true, avant: "  return { k: 'a-rapprocher', raison: raison || 'rien_pose' };", apres: "  return { k: 'pose', versementXof: 0, pourboireXof: 0, resteXof: 0 };" },
   /* M1 (Portes du paiement, 16 décembre 2026) : le merci payé en ligne se pose à son jour (0297). */

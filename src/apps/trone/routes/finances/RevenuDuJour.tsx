@@ -145,7 +145,11 @@ export function RevenuDuJour({ iso, onClose, onOpenAppt }: {
                     </span>
                     <span className="cds-ligne__m">{fmtMoney(r.amountXof, currency)}</span>
                     <span className="cds-etat">
-                      {e === 'a-pointer' ? (
+                      {e === 'a-pointer' && r.aPointerAuReleve ? (
+                        /* L14 resserré (vague D) : sans référence, il se pointe au relevé collé. */
+                        <button type="button" className="cds-bouton" data-pointe="au-releve" title="Noté sans référence : il se pointe contre le relevé MTN collé"
+                          onClick={() => { onClose(); navigate('/encaissements?releve=1'); }}>Au relevé</button>
+                      ) : e === 'a-pointer' ? (
                         <button type="button" className="cds-bouton" onClick={() => pointer(r)}>Pointer</button>
                       ) : (
                         <span className={`cds-puce ${puce.classe}`}>

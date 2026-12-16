@@ -1160,9 +1160,9 @@ dit('C9 Encaissements : le segment « A rapprocher », et le paiement sans maiso
 const mtn = sansCommentaires(lis('supabase/functions/collecte-mtn/index.ts'));
 const fp = sansCommentaires(lis('supabase/functions/mnd-pay/index.ts'));
 /* L07 (Portes du paiement, 2 décembre 2026) : MTN demandé passe par la porte ; FedaPay reste sur son chemin. */
-dit('C10 MTN passe par la porte (collecte-mtn 2026-12-16-a) et ne reecrit plus aucune piece ; FedaPay reste sur son chemin, sous condition', [true, false, true, true, false],
+dit('C10 MTN passe par la porte (collecte-mtn 2026-12-17-a, vague D) et ne reecrit plus aucune piece ; FedaPay reste sur son chemin, sous condition', [true, false, true, true, false],
   [/base\('rpc\/verse_sur_la_piece', \{ method: 'POST', body: JSON\.stringify\(\{ p_piece_id: pieceId, p_versement: versement \}\) \}\)/.test(mtn),
-    /base\(`invoices[^`]*`, \{\s*method: 'PATCH'/.test(mtn), /const VERSION = '2026-12-16-a';/.test(mtn), /updated_at/.test(fp), /verse_sur_la_piece/.test(fp)]);
+    /base\(`invoices[^`]*`, \{\s*method: 'PATCH'/.test(mtn), /const VERSION = '2026-12-17-a';/.test(mtn), /updated_at/.test(fp), /verse_sur_la_piece/.test(fp)]);
 
 console.log(`RESULTAT ${JSON.stringify({ ko, n })}`);
 console.log(ko ? `\n${ko} echec(s) sur ${n}.` : `\nUne seule porte : tout tient (${n} controles).`);

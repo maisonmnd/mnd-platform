@@ -137,6 +137,7 @@ import { signaleMtnFerme, signaleUnePanne, signaleUneReussite } from '../clients
 import { adresseDuLien, poseLeLienDeReglement } from '../../../../shared/regler-la-seance';
 import { CAISSE_EN_LIGNE as CAISSE_KKIAPAY, heureDeCotonou, laMarqueDesFrais } from '../../../../shared/regler-la-seance-pur';
 import { CAISSE_MTN_COLLECTION, caisseMtnNeuve } from '../../../../shared/collecte-mtn-pur';
+import { rapprocheeAuServeur } from '../finances/collecte-mtn';
 import { motDuLienRegler } from '../../../../shared/regler-par-fedapay-pur';
 import { cheminDeLaConversation } from '../../../../shared/conversations';
 import { appelDe } from '../../../../shared/civilite';
@@ -2246,6 +2247,15 @@ export default function Caisse() {
       const frais = lesFraisDeLaCollecte(v.collecte, { branchId: branch.id, jour: dateVente, reglages: settings });
       if (frais.depense) { const d = frais.depense; expensesStore.set((prev) => (prev.some((e) => e.id === d.id) ? prev : [...prev, d])); }
       if (frais.entree) { const h: MouvementHorsActivite = { ...frais.entree, motif: frais.entree.motif as MouvementHorsActivite['motif'] }; entreesHorsActiviteStore.set((prev) => (prev.some((e) => e.id === h.id) ? prev : [...prev, h])); }
+      /* LA COLLECTE RAPPROCHÉE AU SERVEUR (Portes du paiement, vague D) : il
+         relit la part sur la pièce et écrit `rapprochee`, une fois, sans rien
+         reposer ; la collecte ne bloque plus le jour et sort de « À ranger ». */
+      const porteuse = lesPiecesDuMagasin.get().find((i) => (i.payments ?? []).some((x) => x.id === v.partMtn));
+      if (porteuse) {
+        void rapprocheeAuServeur(v.collecte.reference, porteuse.id).then((r) => {
+          if (!r.ok && !r.deja) toast(`La part MTN est sur la pièce ; le serveur ne l’a pas encore lue rapprochée (${r.raison ?? r.erreur ?? 'injoignable'}). Elle reste dans « À ranger ce soir ».`);
+        });
+      }
     }
     if (!v.especes) return;
     const especes = v.especes;

@@ -141,7 +141,17 @@
    ⟨sceau-des-frais⟩, le même dans regler-la-seance). Une marque sans sceau,
    au sceau faux, retouchée, ou scellée pour un autre rendez-vous vaut
    absente : la demande part frais compris, le comptoir ne dit rien. */
-const VERSION = '2026-12-16-a';
+/* 2026-12-17-a · LA COLLECTE RAPPROCHÉE (Portes du paiement, vague D, 0300).
+   La direction rapproche une collecte « à rapprocher » dans la vente du
+   Trône ; après « Encaissé », la vente appelle l'action `rapprochee` (la
+   direction seule : sa session, son rôle relu en base). Le serveur relit la
+   pièce, qui doit porter `mtn-<référence>`, et écrit
+   `collectes_mtn.rapprochee` SANS RIEN REPOSER (qui, quand, la pièce, la
+   part posée, le merci, l'écart ; `leRapprochement`). La page dit alors
+   « reçu » (`statutPourLaPage`), et le rendez-vous n'est plus retenu d'une
+   nouvelle demande (`retenueDuRdv`). ORDRE DE MISE EN LIGNE : 0300 passée
+   AVANT cette version (elle lit la colonne `rapprochee`). */
+const VERSION = '2026-12-17-a';
 
 const CORS: Record<string, string> = {
   'Access-Control-Allow-Origin': '*',
@@ -557,6 +567,20 @@ type CollecteMtn = {
   tentatives?: number | null;
   pose_le?: string | null;
   a_rapprocher?: string | null;
+  /** La direction l'a rapprochée dans la vente (0300, Portes du paiement, vague D). */
+  rapprochee?: RapprocheeMtn | null;
+};
+/** LA COLLECTE RAPPROCHÉE (Portes du paiement, vague D, 17 décembre 2026) :
+    ce que le serveur écrit quand la direction a posé, dans la vente, une
+    collecte « à rapprocher » sur une pièce (`mtn-<référence>`). Il ne
+    repose rien : qui, quand, la pièce, ce qui s'y est posé, le merci que la
+    demande portait, et l'écart (ce que la pièce n'a pas pris : il reste sur
+    le compte MTN, la direction le verse en avoir ou le rend, puis le dit :
+    `excedent`). */
+type RapprocheeMtn = {
+  par: string; le: string; pieceId: string; numero?: string;
+  poseXof: number; merciXof: number; ecartXof: number;
+  excedent?: { par: string; le: string; mot: string };
 };
 const ETATS_VIVANTS: readonly EtatDeLaCollecte[] = ['demande', 'attente', 'sans-reponse'];
 const estVivante = (e: unknown): boolean => ETATS_VIVANTS.includes(e as EtatDeLaCollecte);
@@ -735,16 +759,35 @@ const poseEnRetard = (c: Pick<CollecteMtn, 'genre' | 'etat' | 'pose_le' | 'a_rap
       pas posé (« à rapprocher ») : son argent est chez MTN, la direction le
       range d'abord (lot L13). Un écran d'avant L07, resté ouvert, ne connaît
       pas cet état et proposerait « Renvoyer la demande » : le serveur refuse.
+      Une collecte que la direction a RAPPROCHÉE (`rapprochee`, vague D) ne
+      retient plus rien : son argent est sur une pièce.
     · null : rien ne la retient. */
 function retenueDuRdv(
-  collectes: readonly Pick<CollecteMtn, 'etat' | 'demande_le' | 'rdv_id' | 'genre' | 'pose_le' | 'a_rapprocher' | 'repondu_le'>[],
+  collectes: readonly Pick<CollecteMtn, 'etat' | 'demande_le' | 'rdv_id' | 'genre' | 'pose_le' | 'a_rapprocher' | 'repondu_le' | 'rapprochee'>[],
   rdvId: string, maintenantMs: number,
 ): 'en_cours' | 'a_rapprocher' | null {
   const siennes = collectes.filter((c) => c.rdv_id === rdvId);
   if (demandeEnCours(siennes, rdvId, maintenantMs) || siennes.some(recuAPoser)) return 'en_cours';
   const jour = jourDeCotonou(new Date(maintenantMs));
-  const aRapprocher = siennes.some((c) => c.genre === 'reglement' && c.etat === 'recu' && !c.pose_le && !!c.a_rapprocher && jourDeLaCollecte(c) === jour);
+  const aRapprocher = siennes.some((c) => c.genre === 'reglement' && c.etat === 'recu' && !c.pose_le && !!c.a_rapprocher && !c.rapprochee && jourDeLaCollecte(c) === jour);
   return aRapprocher ? 'a_rapprocher' : null;
+}
+
+/** CE QUE LE SERVEUR ÉCRIT D'UNE COLLECTE RAPPROCHÉE (vague D) : la part que
+    la pièce porte sous `mtn-<référence>` (`poseXof`, relue sur la pièce), le
+    merci de la demande, et l'écart que la pièce n'a pas pris. */
+function leRapprochement(
+  c: Pick<CollecteMtn, 'montant_xof' | 'frais_ajoutes_xof' | 'pourboire_xof'>,
+  poseXof: number,
+  o: { par: string; le: string; pieceId: string; numero?: string },
+): RapprocheeMtn {
+  const pourLaPiece = montantPourLaPiece(c);
+  const merci = Math.min(Math.max(0, Math.round(Number(c.pourboire_xof) || 0)), pourLaPiece);
+  const pose = Math.max(0, Math.round(Number(poseXof) || 0));
+  return {
+    par: o.par, le: o.le, pieceId: o.pieceId, ...(o.numero ? { numero: o.numero } : {}),
+    poseXof: pose, merciXof: merci, ecartXof: Math.max(0, pourLaPiece - merci - pose),
+  };
 }
 
 /** CE QUE LA PIÈCE REÇOIT D'UN RÈGLEMENT MTN (Portes du paiement, lot L07,
@@ -922,10 +965,12 @@ const caisseMtnNeuve = (branchId: string) => ({
     ni posé ni marqué (la porte n'a pas encore répondu, la base retente) :
     « à poser », que la page et le Trône relisent sans jamais dire « réglé »
     ni « soldée », ni proposer de renvoyer la demande (L07, 2 et 3 décembre
-    2026). L'essai de 100 F ne se pose sur rien : « reçu » dès que MTN le dit. */
+    2026). L'essai de 100 F ne se pose sur rien : « reçu » dès que MTN le dit.
+    Une collecte « à rapprocher » que la direction a rapprochée dans la vente
+    (`rapprochee`, vague D) est « reçue » : son argent est sur la pièce. */
 type EtatPourLaPage = 'attente' | 'recu' | 'refuse' | 'a-rapprocher' | 'a-poser';
-function statutPourLaPage(c: Pick<CollecteMtn, 'genre' | 'etat' | 'montant_xof' | 'raison' | 'pose_le' | 'a_rapprocher'>): { etat: EtatPourLaPage; montantXof: number; raison?: string } {
-  const recu: EtatPourLaPage = c.genre === 'essai' ? 'recu' : c.a_rapprocher ? 'a-rapprocher' : c.pose_le ? 'recu' : 'a-poser';
+function statutPourLaPage(c: Pick<CollecteMtn, 'genre' | 'etat' | 'montant_xof' | 'raison' | 'pose_le' | 'a_rapprocher' | 'rapprochee'>): { etat: EtatPourLaPage; montantXof: number; raison?: string } {
+  const recu: EtatPourLaPage = c.genre === 'essai' ? 'recu' : c.a_rapprocher ? (c.rapprochee ? 'recu' : 'a-rapprocher') : c.pose_le ? 'recu' : 'a-poser';
   const etat: EtatPourLaPage = c.etat === 'recu' ? recu : c.etat === 'refuse' ? 'refuse' : 'attente';
   return { etat, montantXof: Math.round(Number(c.montant_xof) || 0), ...(etat === 'refuse' ? { raison: raisonDiteALaCliente(c.raison) } : {}) };
 }
@@ -1541,7 +1586,7 @@ async function demandePourLeRdv(rdv: Ligne, msisdn: unknown, origine: 'lien' | '
      vivante, un règlement reçu que rien ne porte encore (la porte n'a pas
      répondu), ou reçu ce jour et « à rapprocher » ; une seconde demande la
      débiterait deux fois. Le registre illisible : rien ne part. */
-  const LUES = 'select=etat,genre,demande_le,repondu_le,rdv_id,pose_le,a_rapprocher';
+  const LUES = 'select=etat,genre,demande_le,repondu_le,rdv_id,pose_le,a_rapprocher,rapprochee';
   const vivantes = await base(`collectes_mtn?${LUES}&rdv_id=eq.${enc(rdv.id)}&etat=in.(demande,attente,sans-reponse)&limit=20`);
   const sansPose = await base(`collectes_mtn?${LUES}&rdv_id=eq.${enc(rdv.id)}&etat=eq.recu&genre=eq.reglement&pose_le=is.null&limit=20`);
   if (!vivantes.ok || !sansPose.ok) return json({ erreur: 'registre' }, 503);
@@ -1638,6 +1683,43 @@ async function statut(req: Request, corps: any) {
   return json({ ok: true, ...statutPourLaPage(c), ...(honore ? { honore: true } : {}) });
 }
 
+/** LA COLLECTE RAPPROCHÉE (2026-12-17-a, Portes du paiement, vague D) :
+    après « Encaissé » dans la vente, la direction seule. Rien ne se repose :
+    la pièce doit DÉJÀ porter `mtn-<référence>` (la vente l'y a écrit) ; le
+    serveur relit sa part et écrit `rapprochee`, une fois (`rapprochee` nulle
+    en condition : deux postes n'écrivent pas deux marques). */
+async function rapprochee(req: Request, corps: any) {
+  const qui = await direction(req);
+  if (!qui) return json({ erreur: 'Seule la direction rapproche une collecte.' }, 403);
+  const reference = String(corps?.reference ?? '').trim().toLowerCase();
+  const pieceId = String(corps?.pieceId ?? '').trim();
+  if (!RE_REFERENCE_MTN.test(reference) || !pieceId || pieceId.length > 120) return json({ erreur: 'mal_forme' }, 400);
+  const c = await laCollecte(reference);
+  if (!c) return json({ erreur: 'introuvable' }, 404);
+  if (c.genre !== 'reglement' || c.etat !== 'recu') return json({ erreur: 'pas_recue' }, 409);
+  if (c.rapprochee) return json({ ok: true, deja: true, rapprochee: c.rapprochee, ...statutPourLaPage(c) });
+  if (c.pose_le && !c.a_rapprocher) return json({ erreur: 'deja_posee' }, 409);
+  const piece = premiere(await base(`invoices?id=eq.${enc(pieceId)}&select=id,data&limit=1`));
+  if (!piece) return json({ erreur: 'piece_introuvable' }, 404);
+  const cle = idDuVersementMtn(reference);
+  const part = (Array.isArray(piece.data?.payments) ? piece.data.payments : [])
+    .find((x: any) => String(x?.id ?? '').trim().toLowerCase() === cle);
+  if (!part) return json({ erreur: 'pas_sur_la_piece' }, 409);
+  const r = leRapprochement(c, Number(part.amountXof) || 0, {
+    par: qui.par, le: new Date().toISOString(), pieceId: String(piece.id), ...(piece.data?.number ? { numero: String(piece.data.number) } : {}),
+  });
+  const l = premiere(await base(`collectes_mtn?reference=eq.${reference}&rapprochee=is.null`, {
+    method: 'PATCH', headers: { Prefer: 'return=representation' }, body: JSON.stringify({ rapprochee: r, updated_at: r.le }),
+  })) as CollecteMtn | null;
+  if (!l) {
+    const relue = await laCollecte(reference);
+    if (relue?.rapprochee) return json({ ok: true, deja: true, rapprochee: relue.rapprochee, ...statutPourLaPage(relue) });
+    return json({ erreur: 'registre' }, 503);
+  }
+  console.log('[collecte-mtn] rapprochee', { par: qui.par, pose: r.poseXof, ecart: r.ecartXof });
+  return json({ ok: true, deja: false, rapprochee: r, ...statutPourLaPage(l) });
+}
+
 async function comptoir(req: Request, corps: any) {
   if (!(await permis(req, 'collecte-comptoir', 30))) return json({ erreur: 'trop' }, 429);
   const reglage = await leReglage();
@@ -1684,6 +1766,7 @@ async function repond(req: Request): Promise<Response> {
   if (action === 'demander') return demander(req, corps);
   if (action === 'demander-trone') return demanderDuTrone(req, corps);
   if (action === 'statut') return statut(req, corps);
+  if (action === 'rapprochee') return rapprochee(req, corps);
 
   if (['solde', 'essai', 'essai-paiement', 'interrupteur', 'relire'].includes(action)) {
     const qui = await direction(req);

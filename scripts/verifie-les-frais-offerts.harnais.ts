@@ -374,7 +374,7 @@ const trone = (jwt: string, x: object = {}) => poste(jwt, { action: 'demander-tr
 {
   remiseAZero();
   const g = await appelle({ method: 'GET' });
-  dit('collecte-mtn dit sa version : 2026-12-16-a', g.o?.version === '2026-12-16-a', g.t);
+  dit('collecte-mtn dit sa version : 2026-12-17-a (vague D)', g.o?.version === '2026-12-17-a', g.t);
   dit('la fonction porte la copie exacte des regles (collecte-copie-serveur) et regler-la-seance aussi (regler-copie-serveur)',
     ecartsDesCopies(racine).length === 0 && copieAttendue(racine) === copieDuServeur(racine), ecartsDesCopies(racine).join(' ; '));
   const bloc = (f: string) => { const t = lis(f); const i = t.indexOf('/* ⟨sceau-des-frais⟩ */'); const k = t.indexOf('/* ⟨/sceau-des-frais⟩ */'); return i < 0 || k < i ? null : t.slice(i, k); };

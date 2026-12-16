@@ -203,6 +203,20 @@ type CollecteMtn = {
   tentatives?: number | null;
   pose_le?: string | null;
   a_rapprocher?: string | null;
+  /** La direction l'a rapprochée dans la vente (0300, Portes du paiement, vague D). */
+  rapprochee?: RapprocheeMtn | null;
+};
+/** LA COLLECTE RAPPROCHÉE (Portes du paiement, vague D, 17 décembre 2026) :
+    ce que le serveur écrit quand la direction a posé, dans la vente, une
+    collecte « à rapprocher » sur une pièce (`mtn-<référence>`). Il ne
+    repose rien : qui, quand, la pièce, ce qui s'y est posé, le merci que la
+    demande portait, et l'écart (ce que la pièce n'a pas pris : il reste sur
+    le compte MTN, la direction le verse en avoir ou le rend, puis le dit :
+    `excedent`). */
+type RapprocheeMtn = {
+  par: string; le: string; pieceId: string; numero?: string;
+  poseXof: number; merciXof: number; ecartXof: number;
+  excedent?: { par: string; le: string; mot: string };
 };
 const ETATS_VIVANTS: readonly EtatDeLaCollecte[] = ['demande', 'attente', 'sans-reponse'];
 const estVivante = (e: unknown): boolean => ETATS_VIVANTS.includes(e as EtatDeLaCollecte);
@@ -381,16 +395,35 @@ const poseEnRetard = (c: Pick<CollecteMtn, 'genre' | 'etat' | 'pose_le' | 'a_rap
       pas posé (« à rapprocher ») : son argent est chez MTN, la direction le
       range d'abord (lot L13). Un écran d'avant L07, resté ouvert, ne connaît
       pas cet état et proposerait « Renvoyer la demande » : le serveur refuse.
+      Une collecte que la direction a RAPPROCHÉE (`rapprochee`, vague D) ne
+      retient plus rien : son argent est sur une pièce.
     · null : rien ne la retient. */
 function retenueDuRdv(
-  collectes: readonly Pick<CollecteMtn, 'etat' | 'demande_le' | 'rdv_id' | 'genre' | 'pose_le' | 'a_rapprocher' | 'repondu_le'>[],
+  collectes: readonly Pick<CollecteMtn, 'etat' | 'demande_le' | 'rdv_id' | 'genre' | 'pose_le' | 'a_rapprocher' | 'repondu_le' | 'rapprochee'>[],
   rdvId: string, maintenantMs: number,
 ): 'en_cours' | 'a_rapprocher' | null {
   const siennes = collectes.filter((c) => c.rdv_id === rdvId);
   if (demandeEnCours(siennes, rdvId, maintenantMs) || siennes.some(recuAPoser)) return 'en_cours';
   const jour = jourDeCotonou(new Date(maintenantMs));
-  const aRapprocher = siennes.some((c) => c.genre === 'reglement' && c.etat === 'recu' && !c.pose_le && !!c.a_rapprocher && jourDeLaCollecte(c) === jour);
+  const aRapprocher = siennes.some((c) => c.genre === 'reglement' && c.etat === 'recu' && !c.pose_le && !!c.a_rapprocher && !c.rapprochee && jourDeLaCollecte(c) === jour);
   return aRapprocher ? 'a_rapprocher' : null;
+}
+
+/** CE QUE LE SERVEUR ÉCRIT D'UNE COLLECTE RAPPROCHÉE (vague D) : la part que
+    la pièce porte sous `mtn-<référence>` (`poseXof`, relue sur la pièce), le
+    merci de la demande, et l'écart que la pièce n'a pas pris. */
+function leRapprochement(
+  c: Pick<CollecteMtn, 'montant_xof' | 'frais_ajoutes_xof' | 'pourboire_xof'>,
+  poseXof: number,
+  o: { par: string; le: string; pieceId: string; numero?: string },
+): RapprocheeMtn {
+  const pourLaPiece = montantPourLaPiece(c);
+  const merci = Math.min(Math.max(0, Math.round(Number(c.pourboire_xof) || 0)), pourLaPiece);
+  const pose = Math.max(0, Math.round(Number(poseXof) || 0));
+  return {
+    par: o.par, le: o.le, pieceId: o.pieceId, ...(o.numero ? { numero: o.numero } : {}),
+    poseXof: pose, merciXof: merci, ecartXof: Math.max(0, pourLaPiece - merci - pose),
+  };
 }
 
 /** CE QUE LA PIÈCE REÇOIT D'UN RÈGLEMENT MTN (Portes du paiement, lot L07,
@@ -568,10 +601,12 @@ const caisseMtnNeuve = (branchId: string) => ({
     ni posé ni marqué (la porte n'a pas encore répondu, la base retente) :
     « à poser », que la page et le Trône relisent sans jamais dire « réglé »
     ni « soldée », ni proposer de renvoyer la demande (L07, 2 et 3 décembre
-    2026). L'essai de 100 F ne se pose sur rien : « reçu » dès que MTN le dit. */
+    2026). L'essai de 100 F ne se pose sur rien : « reçu » dès que MTN le dit.
+    Une collecte « à rapprocher » que la direction a rapprochée dans la vente
+    (`rapprochee`, vague D) est « reçue » : son argent est sur la pièce. */
 type EtatPourLaPage = 'attente' | 'recu' | 'refuse' | 'a-rapprocher' | 'a-poser';
-function statutPourLaPage(c: Pick<CollecteMtn, 'genre' | 'etat' | 'montant_xof' | 'raison' | 'pose_le' | 'a_rapprocher'>): { etat: EtatPourLaPage; montantXof: number; raison?: string } {
-  const recu: EtatPourLaPage = c.genre === 'essai' ? 'recu' : c.a_rapprocher ? 'a-rapprocher' : c.pose_le ? 'recu' : 'a-poser';
+function statutPourLaPage(c: Pick<CollecteMtn, 'genre' | 'etat' | 'montant_xof' | 'raison' | 'pose_le' | 'a_rapprocher' | 'rapprochee'>): { etat: EtatPourLaPage; montantXof: number; raison?: string } {
+  const recu: EtatPourLaPage = c.genre === 'essai' ? 'recu' : c.a_rapprocher ? (c.rapprochee ? 'recu' : 'a-rapprocher') : c.pose_le ? 'recu' : 'a-poser';
   const etat: EtatPourLaPage = c.etat === 'recu' ? recu : c.etat === 'refuse' ? 'refuse' : 'attente';
   return { etat, montantXof: Math.round(Number(c.montant_xof) || 0), ...(etat === 'refuse' ? { raison: raisonDiteALaCliente(c.raison) } : {}) };
 }
@@ -693,7 +728,7 @@ const estUneTraceMtn = (r: unknown): r is TraceMtn =>
 
 export type {
   FicheDeMtn, EtatDeLaCollecte, GenreDeCollecte, OrigineDeCollecte, CollecteMtn, TraceMtn, RdvDuComptoir, TrouveAuComptoir,
-  IssueDeLaPorte, EtatPourLaPage, FraisOffertsDeLaDemande,
+  IssueDeLaPorte, EtatPourLaPage, FraisOffertsDeLaDemande, RapprocheeMtn,
 };
 export {
   RE_MSISDN_DU_BENIN, PREFIXES_MTN_DU_BENIN, msisdnDe, estUnNumeroMtn, numeroDitMtn, numeroMasque,
@@ -702,7 +737,7 @@ export {
   POURBOIRE_MTN_MAX, MONTANT_MTN_MAX, DEMANDE_EN_COURS_MS, DEMANDE_EN_VOL_MS, RELECTURE_MIN_MS, MAX_TENTATIVES_MTN, RE_REFERENCE_MTN,
   ETATS_VIVANTS, estVivante, fraisDeMtn, pourboireLu, demandeDeReglement, demandeDEssai, issueDeLaDemande, issueDuStatut,
   lesFraisOfferts, MARQUE_DES_FRAIS_OFFERTS, demandeParDit, fraisOffertsDeLaCollecte, fraisOffertsDuRdv,
-  aRelire, demandeEnCours, recuAPoser, RETARD_DE_POSE_MS, poseEnRetard, retenueDuRdv, montantPourLaPiece, idDuVersementMtn, versementMtn, traceMtn, versementPourLaPorte, REFUS_SANS_JUGEMENT, issueDeLaPorte, rdvApresMtn,
+  aRelire, demandeEnCours, recuAPoser, RETARD_DE_POSE_MS, poseEnRetard, retenueDuRdv, leRapprochement, montantPourLaPiece, idDuVersementMtn, versementMtn, traceMtn, versementPourLaPorte, REFUS_SANS_JUGEMENT, issueDeLaPorte, rdvApresMtn,
   depenseDesFraisMtn, MOTIF_FRAIS_MTN_GARDES, fraisMtnGardes, entreeDesFraisGardes, caisseMtnNeuve, statutPourLaPage, raisonDiteALaCliente, ETAT_DE_LA_COLLECTE_DIT,
   cleDuNumeroMtn, prenomEtInitiale, rdvsDuNumero, pageDuComptoir, peutOuvrirLaCollecte, jourDeLaCollecte,
   reglementsMtnDuJour, estUneTraceMtn,

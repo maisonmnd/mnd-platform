@@ -99,7 +99,7 @@ const PANNES = [
   ['la page de la cliente peut offrir', FONCTION, '  return demandePourLeRdv(rdv, msisdn, origine, corps, reglage.rappel);', "  return demandePourLeRdv(rdv, msisdn, origine, corps, reglage.rappel, undefined, { demandee: corps.fraisOfferts === true, direction: corps.fraisOfferts === true ? { par: 'la cliente' } : null });"],
   ['la pose oublie les frais offerts', FONCTION, '  const offerts = fraisOffertsDeLaCollecte(c);', '  const offerts = false;'],
   ['la reponse ne dit ni l offre ni le refus', FONCTION, '    ...(offerts.offerts ? { fraisOfferts: true } : {}), ...(!offerts.offerts && offerts.refuses ? { fraisOffertsRefuses: true } : {}),\n  });', '  });'],
-  ['la version de collecte-mtn ne bouge pas', FONCTION, "const VERSION = '2026-12-16-a';", "const VERSION = '2026-12-02-a';"],
+  ['la version de collecte-mtn ne bouge pas', FONCTION, "const VERSION = '2026-12-17-a';", "const VERSION = '2026-12-02-a';"],
   ['la version de regler-la-seance ne bouge pas', FONCTION_REGLER, "const VERSION = '2026-12-16-b';", "const VERSION = '2026-12-02-a';"],
   ['le reglement KkiaPay lit la marque', FONCTION_REGLER, 'async function regler(req: Request, b: any) {\n', 'async function regler(req: Request, b: any) {\n  if (b?.fraisOfferts) return json({ error: \'frais\' }, 400);\n'],
   /* Qui peut offrir */

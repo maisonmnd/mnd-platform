@@ -26,6 +26,7 @@ import { adresseDeLaVente } from '../vente/caisse/adresse-de-la-caisse-pur';
 import { usePeutEncaisser } from '../vente/caisse/usePeutEncaisser';
 import { useEnvoiDeLaPiece } from '../vente/envoi-de-la-piece';
 import { JournalDeCaisse } from './JournalDeCaisse';
+import { ARangerCeSoir } from './ARangerCeSoir';
 import { todayISO } from './_shared';
 import { demandeLeMotif, ecrisLeMotif, motifsAuComptoir } from '../clients/pourquoi-annuler';
 import { metsAReprogrammer } from '../clients/a-reprogrammer';
@@ -524,6 +525,10 @@ export default function LaJournee() {
           </div>
         </div>
       </section>
+
+      {/* À RANGER CE SOIR (Portes du paiement, vague D) : l'argent sans place
+          évidente, en un seul endroit. Ne bloque jamais « Clôturer ». */}
+      <ARangerCeSoir aujourdhui={aujourdhui} />
 
       {/* EN FIN DE PAGE, LA CAISSE DU JOUR — le journal déplacé de la Caisse. */}
       <section className="lj-journal" aria-label="La caisse du jour">

@@ -177,7 +177,9 @@ export function etatDuPointage(
   if (estMtnCollection(r)) return 'mtn';
   if (estFedaPay(r)) return 'fedapay';
   const p = pointages.get(r.id);
-  if (p) return p.comment;
+  /* L14 RESSERRÉ (vague D) : un MTN noté sans référence ne se pointe qu'au
+     relevé collé ; une coche à la main ne le pointe pas. */
+  if (p && !(p.comment === 'main' && r.aPointerAuReleve)) return p.comment;
   if (estEnEspeces(r)) {
     const compte = !!r.cashbox && clotures.some((c) => c.cashbox === r.cashbox && c.date >= r.date);
     return compte ? 'comptage' : 'au-comptage';

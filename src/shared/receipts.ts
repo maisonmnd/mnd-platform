@@ -74,6 +74,10 @@ export type Receipt = {
   heure?: string;
   /** Qui l'a encaissé, quand le Trône le savait (depuis le 3 octobre 2026). */
   encaissePar?: string;
+  /** L14 RESSERRÉ (Portes du paiement, vague D, 17 décembre 2026) : un MTN
+      noté au comptoir sans référence (`trace.momo.aPointer`) se pointe contre
+      le relevé collé, jamais d'une coche à la main. */
+  aPointerAuReleve?: boolean;
 };
 
 const LABEL_KIND: Record<ReceiptKind, string> = {
@@ -264,6 +268,7 @@ export function buildReceipts(s: ReceiptSources): Receipt[] {
         invoiceId: i.id,
         ...((p.time ?? i.time) ? { heure: p.time ?? i.time } : {}),
         ...((p.encaissePar ?? i.encaissePar) ? { encaissePar: p.encaissePar ?? i.encaissePar } : {}),
+        ...(p.trace?.momo?.aPointer === true && !p.trace.momo.pointeLe ? { aPointerAuReleve: true } : {}),
       });
     }
     /* ①bis Le pourboire, sur SA ligne — même jour, même preuve, mais caisse

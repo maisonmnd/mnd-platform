@@ -96,6 +96,8 @@ export type CollecteDeLaVente = { reference: string; montantXof: number; pourboi
 export type CollecteLue = {
   reference: string; rdv_id?: string | null; etat?: string; a_rapprocher?: string | null; pose_le?: string | null;
   montant_xof?: number | null; frais_ajoutes_xof?: number | null; pourboire_xof?: number | null; frais_xof?: number | null;
+  /** Rapprochée, écrit par le serveur (collecte-mtn 2026-12-17-a, 0300, vague D). */
+  rapprochee?: { pieceId?: string; ecartXof?: number } | null;
 };
 
 /** CE QUE LA COLLECTE APPORTE À LA PIÈCE (`montantPourLaPiece` du serveur, moins le merci). */
@@ -189,5 +191,7 @@ export function etatDuRapprochement(
 export function lesCollectesDuRapprochement<C extends CollecteLue>(
   collectes: readonly C[], pieces: readonly { id: string; number?: string; payments?: readonly { id: string; amountXof: number }[] | null }[],
 ): C[] {
-  return collectes.map((c) => (c.a_rapprocher && etatDuRapprochement(c, pieces).rapprochee ? { ...c, a_rapprocher: null } : c));
+  /* Vague D : la marque du serveur (`rapprochee`) suffit, même quand la pièce
+     n'est pas sur ce poste. */
+  return collectes.map((c) => (c.a_rapprocher && (!!c.rapprochee || etatDuRapprochement(c, pieces).rapprochee) ? { ...c, a_rapprocher: null } : c));
 }

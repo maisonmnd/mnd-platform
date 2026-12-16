@@ -1,7 +1,7 @@
 import { usePiecesDeLaMaison, useRdvsDeLaMaison } from '../../../../shared/essai';
 import { useMemo, useState, type CSSProperties } from 'react';
 import { Search } from 'lucide-react';
-import { useNavigate } from 'react-router-dom';
+import { useNavigate, useSearchParams } from 'react-router-dom';
 import { PageHead, WaLien } from '../_ui';
 import { Button, Field, Input, Modal, Segs, Select, toast, alerte, demande } from '../../../../ds/components';
 import { uid } from '../../../../shared/store';
@@ -34,7 +34,8 @@ import {
   totalBy, receiptKindLabel, CAISSE_POURBOIRES, cibleDeLEncaissement,
   type Receipt, type ReceiptKind,
 } from '../../../../shared/receipts';
-import { invoicesStore, creditMovementsStore, paymentsStore } from '../../../../shared/finance';
+import { invoicesStore, creditMovementsStore, paymentsStore, type Invoice } from '../../../../shared/finance';
+import { pourboireEfface } from '../../../../shared/pourboire-efface-pur';
 import { subscribersStore } from '../../../../shared/abonnements';
 import { apprenantsStore } from '../equipe/data';
 import { todayISO, monthKey, monthTitle, MonthNav, downloadCsv, fmtDay, useRegistreEncaissements } from './_shared';
@@ -240,8 +241,14 @@ export default function Encaissements() {
       case 'pourboire':
         /* Le pourboire ET ses parts d'équipe : les laisser derrière ferait
            réapparaître la somme au partage sans jamais l'avoir reçue. */
-        invoicesStore.set((prev) => prev.map((i) => (i.id === cible.invoiceId
-          ? { ...i, tipXof: 0 } : i)));
+        /* LE MERCI PAYÉ EN LIGNE RESTE (vague D, m1 et m-3) : `tipXof` devient
+           le merci des traces encore sur la pièce, et seules les lignes posées
+           au comptoir s'en vont (pourboire-efface-pur). */
+        invoicesStore.set((prev) => prev.map((i) => {
+          if (i.id !== cible.invoiceId) return i;
+          const e = pourboireEfface(i);
+          return { ...i, tipXof: e.tipXof, pourboiresPoses: e.pourboiresPoses as Invoice['pourboiresPoses'] };
+        }));
         tipsStore.set((prev) => prev.filter((t) => t.invoiceId !== cible.invoiceId));
         break;
       case 'enligne':
@@ -622,7 +629,10 @@ export default function Encaissements() {
     ]);
 
   /* ── Le pointage du relevé MoMo ─────────────────────────────────── */
-  const [releveOuvert, setReleveOuvert] = useState(false);
+  /* `?releve=1` (vague D) : la carte « À ranger ce soir » et le revenu du jour
+     y mènent un MTN noté sans référence, à pointer contre le relevé collé. */
+  const [parametres] = useSearchParams();
+  const [releveOuvert, setReleveOuvert] = useState(() => parametres.get('releve') === '1');
   const [texteReleve, setTexteReleve] = useState('');
   const { lignes, illisibles } = useMemo(() => lireReleve(texteReleve), [texteReleve]);
   /* Les acomptes demandés jamais confirmés — la preuve arrive peut-être ici. */
@@ -1112,7 +1122,14 @@ export default function Encaissements() {
                 le versement de sa source, jamais la source elle-même. */}
             <div className="mnd-muted" style={{ fontSize: 12.5, lineHeight: 1.7 }}>
               {aEffacer.kind === 'facture' && 'Le versement s’en va, la facture reste : ce qui était encore dû redevient dû.'}
-              {aEffacer.kind === 'pourboire' && 'Le pourboire et les parts déjà réparties à l’équipe s’en vont ensemble.'}
+              {aEffacer.kind === 'pourboire' && (() => {
+                /* Ce qui reste (vague D) : le merci payé en ligne ne s’efface pas d’ici. */
+                const piece = invoices.find((i) => i.id === aEffacer.invoiceId);
+                const reste = piece ? pourboireEfface(piece).resteXof : 0;
+                return reste > 0
+                  ? <span data-retrait="merci-en-ligne">Le pourboire posé au comptoir et les parts déjà réparties à l’équipe s’en vont. Reste {fmtMoney(reste, currency)} de merci payé en ligne : il demeure sur la pièce, à répartir de nouveau.</span>
+                  : 'Le pourboire et les parts déjà réparties à l’équipe s’en vont ensemble.';
+              })()}
               {aEffacer.kind === 'acompte' && 'L’acompte se dépose, le rendez-vous demeure et redevient à régler.'}
               {aEffacer.kind === 'abonnement' && 'Le règlement s’en va, l’abonnement reste : son échéancier redevient dû.'}
               {aEffacer.kind === 'formation' && 'Le règlement s’en va, l’inscription reste.'}

@@ -87,6 +87,13 @@ export const statutDeLaCollecte = (reference: string) => appelleLaCollecte<Repon
 export const basculeLaCollecte = (ouvrir: boolean) => appelleLaCollecte<{ ouverte: boolean; rappel: boolean }>({ action: 'interrupteur', ouvrir });
 /** Relire chez MTN toutes les demandes qui attendent. */
 export const relisLesCollectes = () => appelleLaCollecte<{ passage: unknown }>({ action: 'relire' });
+/** LA COLLECTE RAPPROCHÉE (Portes du paiement, vague D, collecte-mtn
+    2026-12-17-a) : après « Encaissé », la vente dit au serveur qu'une collecte
+    « à rapprocher » est posée sur sa pièce. Il relit la part `mtn-<référence>`
+    de la pièce et écrit `rapprochee`, une fois ; il ne repose rien. La
+    direction seule (le serveur juge). */
+export const rapprocheeAuServeur = (reference: string, pieceId: string) =>
+  appelleLaCollecte<{ ok?: boolean; deja?: boolean; rapprochee?: CollecteMtn['rapprochee']; raison?: string }>({ action: 'rapprochee', reference, pieceId });
 
 /** LE REGISTRE, lu par la direction (RLS 0200) : les demandes depuis
     `depuisIso`, relu toutes les 10 s tant qu'une attend, sinon chaque minute. */

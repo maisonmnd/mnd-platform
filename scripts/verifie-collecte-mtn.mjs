@@ -112,7 +112,7 @@ const PANNES = [
   ['la page Regler dit regle sur un MTN a rapprocher', MTN_PAGE, "      if (s.etat === 'a-rapprocher') { setD({ k: 'a-rapprocher', montantXof: s.montantXof ?? montantXof }); return; }\n", ''],
   ['la page Regler laisse payer une seconde fois', MTN_PAGE, "  const occupe = d.k === 'envoi' || d.k === 'attente' || d.k === 'a-poser' || d.k === 'a-rapprocher';", "  const occupe = d.k === 'envoi' || d.k === 'attente' || d.k === 'a-poser';"],
   ['la direction ne lit pas une piece annulee', BANDEAU, "  piece_annulee: 'la pièce a été annulée',\n", ''],
-  ['la version de collecte-mtn ne bouge pas', FONCTION, "const VERSION = '2026-12-16-a';", "const VERSION = '2026-11-26-a';"],
+  ['la version de collecte-mtn ne bouge pas', FONCTION, "const VERSION = '2026-12-17-a';", "const VERSION = '2026-11-26-a';"],
   ['le rendez-vous ne suit plus sa piece', FONCTION, '  const s = await suisLeRdv(c.rdv_id, posee, c.piece_id, issue.resteXof, quand.getTime());', "  const s = { honore: false, nom: '' };"],
   ['les frais gardes oublies', FONCTION, "    await base('entrees_hors_activite', { method: 'POST', headers: { Prefer: 'resolution=ignore-duplicates,return=minimal' }, body: JSON.stringify({ id: h.id, branch_id: branche, data: h }) });", ''],
   ['les frais gardes comptent tout', PUR, '  Math.max(0, Math.max(0, Math.round(Number(fraisAjoutesXof) || 0)) - Math.max(0, Math.round(Number(fraisMtnXof) || 0)));', '  Math.max(0, Math.round(Number(fraisAjoutesXof) || 0));'],
@@ -1013,7 +1013,7 @@ const reponduIlYa = (ref, ms = 120_000) => { collecte(ref).repondu_le = new Date
 {
   remiseAZero();
   const g = await appelle({ method: 'GET' });
-  dit('L07 la fonction dit sa version : 2026-12-16-a', g.o?.version === '2026-12-16-a', g.t);
+  dit('L07 la fonction dit sa version : 2026-12-17-a (vague D, la collecte rapprochée)', g.o?.version === '2026-12-17-a', g.t);
 }
 {
   /* Le merci fondu : le reste a monté de 1 000 F (moins que son merci de 2 000 F). */
