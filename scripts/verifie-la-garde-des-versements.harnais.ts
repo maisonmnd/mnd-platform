@@ -348,6 +348,140 @@ if (!PGlite) {
     dit('G14 la porte de 0266 pose son versement et son merci sous la garde : rien rendu, rien marqué', [true, ['kkia-tx14'], 1000, 'payée', undefined, undefined],
       [r14.ok, ids(d14), Number(d14.tipXof), d14.status, d14.versementsRendus, d14.doubleEncaissement]);
 
+    /* ── Après la contre-relecture du 16 décembre (M1, M2, m4, m5) ── */
+    /** Écrire avec le jeton de la clé de service SANS changer de rôle : une fonction du serveur passée par une fonction de la base. */
+    const parLeServeurViaLaBase = async (id: string, data: Any, ancien = false): Promise<string | null> => {
+      try {
+        await base.transaction(async (tx: Any) => {
+          await tx.exec(ancien ? "select set_config('request.jwt.claim.role', 'service_role', true);" : "select set_config('request.jwt.claims', '{\"role\":\"service_role\"}', true);");
+          await tx.query('update public.invoices set data = $2::jsonb where id = $1', [id, JSON.stringify(data)]);
+        });
+        return null;
+      } catch (e) { return String((e as Error)?.message ?? e); }
+    };
+    const retire = async (id: string, cle: string) => {
+      await base.exec(`select set_config('request.jwt.claims', '${JSON.stringify({ role: 'authenticated', sub: DIRECTION })}', false);`);
+      const r = (await un('select public.retire_le_versement($1, $2, $3) as r', [id, cle, 'Remboursée chez KkiaPay'])).r;
+      await base.exec("select set_config('request.jwt.claims', '', false);");
+      return r;
+    };
+
+    /* G17 · Le merci posé à son jour (0297, `pourboiresPoses`) revient avec sa clé (M2, cas I). */
+    const lignes22 = [{ label: 'Rituel', qty: 1, unitXof: 22000, discountPct: 0 }];
+    const especes14 = v('pay-1', 20000, { cashbox: 'Caisse principale', date: '2026-12-14' });
+    const lien16 = kkia('kkia-txI', 2000);
+    const poseI = { jour: JOUR, caisse: 'KkiaPay', xof: 2000, versementId: 'kkia-txI' };
+    const poseTrone = { jour: '2026-12-15', caisse: 'Caisse principale', xof: 300 };
+    const avantI = piece({ status: 'payée', lines: lignes22, tipXof: 2300, payments: [especes14, lien16], reglementsEnLigne: [trace('kkia-txI', 2000, 2000)], pourboiresPoses: [poseTrone, poseI] });
+    await pose('f17', avantI);
+    const e17 = await remplace('editeur', 'f17', piece({ status: 'envoyée', lines: lignes22, tipXof: 300, payments: [especes14], pourboiresPoses: [poseTrone] }));
+    const d17 = await lue('f17');
+    dit('G17 le poste en retard efface le lien du 16 et son merci : le versement revient, le merci aussi, et la ligne posée à son jour (16, KkiaPay) avec sa clé ; la ligne du Trône reste, une fois',
+      [null, ['pay-1', 'kkia-txI'], 2300, [range(poseTrone), range(poseI)], 'payée'], [e17, ids(d17), d17.tipXof, (d17.pourboiresPoses ?? []).map(range), d17.status]);
+    await pose('f17b', avantI);
+    const sansPoses = { ...avantI }; delete sansPoses.pourboiresPoses;
+    await remplace('equipe', 'f17b', sansPoses);
+    dit('G17 … une écriture qui garde le versement mais perd les posés : la ligne du serveur revient (celle du Trône, sans clé, n est pas gardée)',
+      [range(poseI)], ((await lue('f17b')).pourboiresPoses ?? []).map(range));
+    await pose('f17c', avantI);
+    const poseAutre = { ...poseI, xof: 1500 };
+    await remplace('equipe', 'f17c', { ...avantI, pourboiresPoses: [poseAutre] });
+    dit('G17 … une écriture qui porte sa propre ligne pour la même clé : la sienne, une seule', [range(poseAutre)], ((await lue('f17c')).pourboiresPoses ?? []).map(range));
+    await pose('f17d', { ...avantI, pourboiresPoses: [poseI, { jour: JOUR, caisse: 'Caisse principale', xof: 100, versementId: 'pay-1' }, { jour: JOUR, caisse: 'KkiaPay', xof: 100, versementId: 'kkia-absent' }] });
+    await remplace('equipe', 'f17d', { ...avantI, pourboiresPoses: [] });
+    dit('G17 … ni la ligne d une clé du comptoir, ni celle d un versement que la pièce ne porte pas : seule celle du lien revient', [range(poseI)], ((await lue('f17d')).pourboiresPoses ?? []).map(range));
+    await pose('f17e', avantI);
+    await remplace('equipe', 'f17e', { ...avantI, pourboiresPoses: { illisible: true } });
+    dit('G17 … des posés illisibles écrits : la garde n y touche pas', { illisible: true }, (await lue('f17e')).pourboiresPoses);
+
+    /* G18 · Ce que seuls le serveur et la garde écrivent tient à l'écriture suivante (M1, cas D2). */
+    await pose('f18', payee());
+    const copie18 = enRetard({ status: 'payée', payments: [v('pay-1', 5000), v('pay-2', 7000)] });
+    await remplace('equipe', 'f18', copie18);
+    const m18 = (await lue('f18')).doubleEncaissement;
+    await remplace('equipe', 'f18', { ...copie18, note: 'le même poste, un mot de plus' });
+    const d18 = await lue('f18');
+    dit('G18 la marque du double encaissement tient à l écriture suivante du même poste (sa copie ne la porte pas) ; le retour est compté deux fois',
+      [true, range(m18), [['kkia-tx1', 2]], 'le même poste, un mot de plus'], [!!m18, range(d18.doubleEncaissement), (d18.versementsRendus ?? []).map((x: Any) => [x.id, x.fois]), d18.note]);
+    const sans18 = { ...d18 }; delete sans18.doubleEncaissement; delete sans18.versementsRendus;
+    await remplace('equipe', 'f18', sans18);
+    const d18b = await lue('f18');
+    dit('G18 … une écriture qui garde l argent mais perd la marque et la note : les deux restent', [range(m18), [['kkia-tx1', 2]]],
+      [range(d18b.doubleEncaissement), (d18b.versementsRendus ?? []).map((x: Any) => [x.id, x.fois])]);
+    await remplace('equipe', 'f18', { ...d18b, doubleEncaissement: null });
+    const d18c = await lue('f18');
+    dit('G18 … une écriture qui RANGE la marque (`doubleEncaissement: null`) : rangée', [true, null], ['doubleEncaissement' in d18c, d18c.doubleEncaissement]);
+
+    /* G19 · Le retrait tient (M1, cas E). */
+    await pose('f19', payee());
+    const r19 = await retire('f19', 'kkia-tx1');
+    await remplace('equipe', 'f19', { ...payee(), note: 'le poste ouvert avant le retrait' });
+    const d19 = await lue('f19');
+    dit('G19 le poste ouvert avant le retrait ramène KkiaPay : il sort de nouveau, la pièce reste « envoyée », le retrait reste écrit, la trace d avant reste, la retenue est notée',
+      [true, ['pay-1'], 'envoyée', ['kkia-tx1'], ['kkia-tx1'], [['kkia-tx1', 7000, 1]], 'le poste ouvert avant le retrait'],
+      [r19?.ok, ids(d19), d19.status, (d19.versementsRetires ?? []).map((x: Any) => x.id), ids({ payments: d19.reglementsEnLigne }),
+        (d19.versementsRetenus ?? []).map((x: Any) => [x.id, x.amountXof, x.fois]), d19.note]);
+    await remplace('equipe', 'f19', payee());
+    dit('G19 … rejoué : retenu encore, compté deux fois', [['pay-1'], [['kkia-tx1', 2]]], [ids(await lue('f19')), ((await lue('f19')).versementsRetenus ?? []).map((x: Any) => [x.id, x.fois])]);
+    for (const qui of ['direction', 'editeur'] as const) {
+      await remplace(qui, 'f19', payee());
+      dit(`G19 … ${qui === 'direction' ? 'la direction, par une écriture ordinaire' : 'l éditeur SQL sans jeton'} : retenu aussi`, ['pay-1'], ids(await lue('f19')));
+    }
+    await pose('f19d', piece({ payments: [v('pay-1', 5000)], versementsRetires: [{ id: 'kkia-tz', amountXof: 7000, raison: 'Remboursée', le: '2026-12-16T09:00:00.000Z', par: DIRECTION }] }));
+    await remplace('equipe', 'f19d', piece({ status: 'payée', payments: [v('pay-1', 5000), kkia('kkia-tz', 7000)], reglementsEnLigne: [trace('kkia-tz', 7000)] }));
+    const d19d = await lue('f19d');
+    dit('G19 … une clé retirée que l écriture ramène AVEC une trace que la pièce d avant n avait pas : les deux sortent ; le retrait reste écrit',
+      [['pay-1'], [], 'envoyée', ['kkia-tz']], [ids(d19d), ids({ payments: d19d.reglementsEnLigne }), d19d.status, (d19d.versementsRetires ?? []).map((x: Any) => x.id)]);
+    await pose('f19e', piece({ payments: [v('pay-1', 5000)], versementsRetires: [{ id: 'kkia-ty', amountXof: 7000 }] }));
+    await remplace('equipe', 'f19e', piece({ kind: 'devis', status: 'payée', payments: [v('pay-1', 5000), kkia('kkia-ty', 7000)] }));
+    dit('G19 … sur un devis : retenu, mais son statut ne bouge pas', [['pay-1'], 'payée'], [ids(await lue('f19e')), (await lue('f19e')).status]);
+
+    /* G20 · La clé de service repose un versement retiré ; ensuite il est gardé comme les autres. */
+    await remplace('serveur', 'f19', { ...payee(), note: 'le serveur repose' });
+    const d20 = await lue('f19');
+    dit('G20 la clé de service (rôle service_role) repose le versement retiré : il passe, rien n est noté de plus', [['pay-1', 'kkia-tx1'], 'payée', [['kkia-tx1', 4]]],
+      [ids(d20), d20.status, (d20.versementsRetenus ?? []).map((x: Any) => [x.id, x.fois])]);
+    await remplace('equipe', 'f19', { ...d20, note: 'une écriture ordinaire ensuite', tipXof: 1500 });
+    dit('G20 … une écriture ordinaire ensuite (le merci monté au comptoir) le garde : il est sur la pièce d avant', [['pay-1', 'kkia-tx1'], 1500, 'payée'],
+      [ids(await lue('f19')), (await lue('f19')).tipXof, (await lue('f19')).status]);
+    for (const [nom, ancien] of [['le jeton de la clé de service lu dans request.jwt.claims, sans changer de rôle (une fonction de la base)', false],
+      ['… et dans l ancien request.jwt.claim.role', true]] as const) {
+      await pose('f20b', payee());
+      await retire('f20b', 'kkia-tx1');
+      const e = await parLeServeurViaLaBase('f20b', payee(), ancien);
+      dit(`G20 ${nom} : il passe`, [null, ['pay-1', 'kkia-tx1']], [e, ids(await lue('f20b'))]);
+    }
+
+    /* G21 · Un identifiant vide ou nul n'est pas un versement ajouté (m4, cas C). */
+    for (const [nom, sansId] of [['sans identifiant', v('', 12000)], ['à l identifiant blanc', v('   ', 12000)], ['à l identifiant nul', { ...v('x', 12000), id: null }]] as const) {
+      const p = piece({ status: 'payée', payments: [nom === 'sans identifiant' ? (({ id: _i, ...reste }) => reste)(sansId as Any) : sansId] });
+      await pose('f21', p);
+      await remplace('equipe', 'f21', { ...p, tipXof: 500, globalDiscountXof: 2000 });
+      dit(`G21 une pièce payée par un versement ${nom}, une écriture qui touche le merci et la remise : aucun double encaissement`, undefined, (await lue('f21')).doubleEncaissement);
+    }
+
+    /* G22 · L'« insérer ou modifier » de la synchronisation (cas H) : la garde tire sur la branche ON CONFLICT. */
+    const upsert = 'insert into public.invoices (id, branch_id, data) values ($1, \'b1\', $2::jsonb) on conflict (id) do update set data = excluded.data, branch_id = excluded.branch_id';
+    await pose('f22', payee());
+    const e22 = await ecrit('equipe', upsert, ['f22', JSON.stringify(enRetard())]);
+    const d22 = await lue('f22');
+    dit('G22 l upsert du poste en retard : le versement, le merci et le statut reviennent', [null, ['pay-1', 'kkia-tx1'], 1000, 'payée'], [e22, ids(d22), d22.tipXof, d22.status]);
+    await pose('f22b', payee());
+    await retire('f22b', 'kkia-tx1');
+    await ecrit('equipe', upsert, ['f22b', JSON.stringify(payee())]);
+    dit('G22 … et l upsert d une copie d avant le retrait : retenu', [['pay-1'], 'envoyée', 1], [ids(await lue('f22b')), (await lue('f22b')).status, ((await lue('f22b')).versementsRetires ?? []).length]);
+
+    /* G23 · Les retraits : l'union, sans doublon. */
+    const r1 = { id: 'kkia-r1', amountXof: 1000, raison: 'un', le: '2026-12-15T09:00:00.000Z' };
+    const r2 = { id: 'kkia-r2', amountXof: 2000, raison: 'deux', le: '2026-12-16T09:00:00.000Z' };
+    await pose('f23', piece({ payments: [v('pay-1', 5000)], versementsRetires: [r1] }));
+    await remplace('equipe', 'f23', piece({ payments: [v('pay-1', 5000)], versementsRetires: [r2] }));
+    dit('G23 une écriture qui porte un autre retrait : les deux, le sien d abord', [range(r2), range(r1)], ((await lue('f23')).versementsRetires ?? []).map(range));
+    await remplace('equipe', 'f23', piece({ payments: [v('pay-1', 5000)], versementsRetires: [r1, r2], note: 'x' }));
+    dit('G23 … une écriture qui les porte déjà : aucun doublon', 2, ((await lue('f23')).versementsRetires ?? []).length);
+    await remplace('equipe', 'f23', piece({ payments: [v('pay-1', 5000)] }));
+    dit('G23 … une écriture qui ne les porte pas : ils restent', 2, ((await lue('f23')).versementsRetires ?? []).length);
+
     /* G15 · L'essai à blanc, rejoué sur cette base migrée : il tient, il ne laisse rien. */
     let essai = '';
     try { await base.exec(lis('supabase/essai_0295_a_blanc.sql')); } catch (e) { essai = String((e as Error)?.message ?? e); }

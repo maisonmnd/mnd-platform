@@ -19,6 +19,12 @@
 -- `garde_les_versements_du_serveur`, qui rend à la pièce écrite ce que la
 -- pièce d'avant portait et qu'elle a perdu. Tous les écrivains y passent :
 -- l'équipe, la direction, le serveur (`service_role`), l'éditeur SQL.
+--   ⓪ CE QUE SEULS LE SERVEUR ET LA GARDE ÉCRIVENT NE SE PERD PAS
+--      (contre-relecture du 16 décembre, M1) : `versementsRetires` (0282)
+--      est l'UNION de ceux d'avant et de ceux de l'écriture, sans doublon ;
+--      `doubleEncaissement`, `versementsRendus`, `versementsRetenus` : ceux
+--      d'avant, quand l'écriture ne les porte pas (une écriture qui les porte,
+--      même à `null`, les range).
 --   ① LA TRACE EN LIGNE SE RÉUNIT : une trace de `reglementsEnLigne` (par
 --      son identifiant) que la pièce d'avant portait et que l'écriture n'a
 --      plus revient, à la suite. Aucune voie ne retire une trace : 0282 la
@@ -33,6 +39,14 @@
 --      L'EXCEPTION, LA SEULE : la voie nommée de 0282. `retire_le_versement`
 --      ouvre `mnd.retrait_de_versement = '<pièce>:<clé>'` le temps de sa
 --      transaction ; ce versement-là, sur cette pièce-là, sort.
+--   ②bis LE RETRAIT TIENT (M1) : une clé que `versementsRetires` cite, que
+--      la pièce d'avant ne portait plus, et que l'écriture ramène (le poste
+--      ouvert avant le retrait) sort de nouveau, avec sa trace si
+--      l'écriture la ramène aussi (celle que la pièce d'avant portait
+--      reste). Seule la CLÉ DE SERVICE la repose : un jeton dont le rôle est
+--      `service_role` (`request.jwt.claims`), les fonctions du serveur,
+--      directement ou par une fonction de la base ; un dé-retrait voulu
+--      passe par elles. L'éditeur SQL sans jeton est gardé comme l'équipe.
 --   ③ LE MERCI NE DESCEND PAS SOUS CE QUE LE SERVEUR A POSÉ. Quand un
 --      versement revient, son merci revient avec lui (celui de sa trace),
 --      sans jamais dépasser le `tipXof` que la pièce d'avant portait. Et
@@ -41,24 +55,37 @@
 --      est sur la pièce (un versement retiré par 0282 ne compte plus), ni
 --      au-dessus de ce que la pièce d'avant portait. La garde n'invente
 --      jamais un merci que la pièce n'a pas porté.
---   ④ LE STATUT SUIT L'ARGENT RENDU : une facture (ni annulée, ni déjà
---      payée) dont le reste tombe à zéro par un versement rendu repasse
---      « payée » (`reste_de_la_piece`, 0266, la recopie du Trône).
---   ⑤ CE QUI A ÉTÉ RENDU SE NOTE SUR LA PIÈCE : `versementsRendus`, une
---      entrée par clé (`id`, `amountXof`, `le`, `fois` : combien de fois une
---      écriture l'a perdu), les trente dernières.
---   ⑥ LE DOUBLE ENCAISSEMENT SE MARQUE : un versement ajouté à une facture
---      que ses versements soldaient déjà, et qui la fait dépasser son total
---      de plus d'un franc, pose `doubleEncaissement` (`id` du versement
---      ajouté, `le`, `xof` : ce qui dépasse). Une marque, une seule : la
---      première reste tant que personne ne la range. Rien ne la lit encore
---      (« À ranger » viendra la lire) ; elle ne retire rien, ne bloque rien.
+--   ③bis LE MERCI POSÉ À SON JOUR REVIENT AVEC SA CLÉ (M2) : une ligne de
+--      `pourboiresPoses` d'avant liée à un versement du serveur
+--      (`versementId`, 0297) que l'écriture n'a plus, alors que ce versement
+--      est sur la pièce écrite (rendu par ②, ou resté), revient. Une ligne
+--      que l'écriture porte pour la même clé est la sienne ; des posés
+--      illisibles (ni tableau, ni rien) ne sont pas touchés.
+--   ④ LE STATUT SUIT L'ARGENT : une facture (jamais une annulée, jamais un
+--      devis) dont le reste tombe à zéro par un versement rendu repasse
+--      « payée » ; une facture « payée » dont le reste remonte par un
+--      versement retenu repasse « envoyée » (`reste_de_la_piece`, 0266, la
+--      recopie du Trône ; la règle de 0282).
+--   ⑤ CE QUI A ÉTÉ RENDU, OU RETENU, SE NOTE SUR LA PIÈCE :
+--      `versementsRendus` (②) et `versementsRetenus` (②bis), une entrée par
+--      clé (`id`, `amountXof`, `le`, `fois` : combien de fois une écriture
+--      l'a perdu, ou ramené), les trente dernières : le poste fautif se voit.
+--   ⑥ LE DOUBLE ENCAISSEMENT SE MARQUE : un versement ajouté (un
+--      identifiant ni vide ni nul, que la pièce d'avant n'avait pas) à une
+--      facture que ses versements soldaient déjà, et qui la fait dépasser
+--      son total de plus d'un franc, pose `doubleEncaissement` (`id` du
+--      versement ajouté, `le`, `xof` : ce qui dépasse). Une marque, une
+--      seule : la première reste tant que personne ne la range (⓪). Rien ne
+--      la lit encore (« À ranger » viendra la lire) ; elle ne retire rien,
+--      ne bloque rien.
 --
 -- ELLE NE LÈVE JAMAIS. Tout son travail tient dans un bloc qui, sur une
 -- erreur imprévue, laisse passer l'écriture telle qu'elle est écrite et le
 -- dit au journal de la base (`warning`) : une garde ne doit jamais empêcher
--- le comptoir d'encaisser. Une écriture qui ne touche ni `payments`, ni
--- `reglementsEnLigne`, ni `tipXof` passe sans qu'elle ouvre ce bloc.
+-- le comptoir d'encaisser. Une écriture qui ne touche aucun des champs
+-- qu'elle tient (`payments`, `reglementsEnLigne`, `tipXof`,
+-- `pourboiresPoses`, `versementsRetires`, `versementsRendus`,
+-- `versementsRetenus`, `doubleEncaissement`) passe sans qu'elle ouvre ce bloc.
 --
 -- `security definer` : elle appelle `porte_nombre` et `reste_de_la_piece`
 -- (0266), retirées à l'équipe ; `search_path = public, pg_temp`. Retirée à
@@ -74,7 +101,9 @@
 -- re-création d'une pièce entière (ni DELETE, ni INSERT), les versements des
 -- rendez-vous (`appointments.payments`), le MONTANT d'un versement du
 -- serveur qui reste sur la pièce (la Gamme sépare le dernier versement du
--- comptoir, `separeLaGamme` : un montant change légitimement).
+-- comptoir, `separeLaGamme` : un montant change légitimement), le miroir
+-- d'un abonnement réglé en ligne (0138, 0148 : la clé brute de la
+-- transaction, sans préfixe ni trace, n'est pas « du serveur » ici).
 --
 -- AUCUNE DONNÉE TOUCHÉE : elle n'agit qu'aux écritures à venir. Rejouable
 -- (`create or replace`, `drop trigger if exists`). Dépend de 0266
@@ -103,12 +132,23 @@ declare
   v_neuf        jsonb;
   v_traces      jsonb;
   v_ids_traces  text[];
+  v_ids_traces_vieilles text[];
   v_ids_neufs   text[];
   v_ids_vieux   text[];
+  v_ids_retires text[];
   v_retrait     text;
+  v_service     boolean := false;
   v_x           jsonb;
   v_cle         text;
+  v_champ       text;
+  v_liste       jsonb;
+  v_retires     jsonb;
+  v_garde       jsonb;
   v_rendus      jsonb := '[]'::jsonb;
+  v_retenus     jsonb := '[]'::jsonb;
+  v_poses       jsonb;
+  v_ids_poses   text[];
+  v_n           int;
   v_merci_rendu double precision := 0;
   v_tip         double precision;
   v_tip_vieux   double precision;
@@ -125,10 +165,15 @@ begin
   if tg_op <> 'UPDATE' then
     return new;
   end if;
-  -- Ni versement, ni trace, ni merci ne change : rien à garder.
+  -- Rien de ce qu'elle tient ne change : rien à garder.
   if (new.data -> 'payments') is not distinct from (old.data -> 'payments')
      and (new.data -> 'reglementsEnLigne') is not distinct from (old.data -> 'reglementsEnLigne')
-     and (new.data -> 'tipXof') is not distinct from (old.data -> 'tipXof') then
+     and (new.data -> 'tipXof') is not distinct from (old.data -> 'tipXof')
+     and (new.data -> 'pourboiresPoses') is not distinct from (old.data -> 'pourboiresPoses')
+     and (new.data -> 'versementsRetires') is not distinct from (old.data -> 'versementsRetires')
+     and (new.data -> 'versementsRendus') is not distinct from (old.data -> 'versementsRendus')
+     and (new.data -> 'versementsRetenus') is not distinct from (old.data -> 'versementsRetenus')
+     and (new.data -> 'doubleEncaissement') is not distinct from (old.data -> 'doubleEncaissement') then
     return new;
   end if;
   if jsonb_typeof(old.data) is distinct from 'object' or jsonb_typeof(new.data) is distinct from 'object' then
@@ -141,10 +186,36 @@ begin
     v_vieux := case when jsonb_typeof(old.data -> 'payments') = 'array' then old.data -> 'payments' else '[]'::jsonb end;
     v_neuf  := case when jsonb_typeof(new.data -> 'payments') = 'array' then new.data -> 'payments' else '[]'::jsonb end;
 
+    -- ⓪ CE QUE SEULS LE SERVEUR ET LA GARDE ÉCRIVENT NE SE PERD PAS :
+    -- les retraits de la direction (l'union, sans doublon), et les marques
+    -- d'avant que l'écriture ne porte pas.
+    v_retires := case when jsonb_typeof(new.data -> 'versementsRetires') = 'array' then new.data -> 'versementsRetires' else '[]'::jsonb end;
+    v_n := 0;
+    for v_x in select x from jsonb_array_elements(case when jsonb_typeof(old.data -> 'versementsRetires') = 'array'
+                                                        then old.data -> 'versementsRetires' else '[]'::jsonb end)
+                                 with ordinality as t(x, o) order by o loop
+      if not exists (select 1 from jsonb_array_elements(v_retires) y where y = v_x) then
+        v_retires := v_retires || jsonb_build_array(v_x);
+        v_n := v_n + 1;
+      end if;
+    end loop;
+    if v_n > 0 then
+      v_data := v_data || jsonb_build_object('versementsRetires', v_retires);
+    end if;
+    foreach v_champ in array array['doubleEncaissement', 'versementsRendus', 'versementsRetenus'] loop
+      if (old.data ? v_champ) and not (new.data ? v_champ) then
+        v_data := v_data || jsonb_build_object(v_champ, old.data -> v_champ);
+      end if;
+    end loop;
+
     -- ① LA TRACE EN LIGNE SE RÉUNIT, par identifiant.
     v_traces := case when jsonb_typeof(new.data -> 'reglementsEnLigne') = 'array' then new.data -> 'reglementsEnLigne' else '[]'::jsonb end;
     select coalesce(array_agg(x ->> 'id'), array[]::text[]) into v_ids_traces
       from jsonb_array_elements(v_traces) x where coalesce(x ->> 'id', '') <> '';
+    select coalesce(array_agg(x ->> 'id'), array[]::text[]) into v_ids_traces_vieilles
+      from jsonb_array_elements(case when jsonb_typeof(old.data -> 'reglementsEnLigne') = 'array'
+                                     then old.data -> 'reglementsEnLigne' else '[]'::jsonb end) x
+     where coalesce(x ->> 'id', '') <> '';
     for v_x in select x from jsonb_array_elements(case when jsonb_typeof(old.data -> 'reglementsEnLigne') = 'array'
                                                         then old.data -> 'reglementsEnLigne' else '[]'::jsonb end)
                                  with ordinality as t(x, o) order by o loop
@@ -174,6 +245,50 @@ begin
       v_data := v_data || jsonb_build_object('payments', v_neuf);
     end if;
 
+    -- ②bis LE RETRAIT TIENT : une clé retirée par la direction (0282), que la
+    -- pièce d'avant ne portait plus et que l'écriture ramène, sort de
+    -- nouveau ; seule la clé de service la repose.
+    select coalesce(array_agg(distinct btrim(x ->> 'id')), array[]::text[]) into v_ids_retires
+      from jsonb_array_elements(case when jsonb_typeof(old.data -> 'versementsRetires') = 'array'
+                                     then old.data -> 'versementsRetires' else '[]'::jsonb end) x
+     where coalesce(btrim(x ->> 'id'), '') <> ''
+       and not exists (select 1 from jsonb_array_elements(v_vieux) p where btrim(coalesce(p ->> 'id', '')) = btrim(x ->> 'id'));
+    if cardinality(v_ids_retires) > 0 then
+      begin
+        v_service := coalesce(nullif(current_setting('request.jwt.claim.role', true), ''),
+                              nullif(current_setting('request.jwt.claims', true), '')::jsonb ->> 'role', '') = 'service_role';
+      exception when others then
+        v_service := false;
+      end;
+    end if;
+    if cardinality(v_ids_retires) > 0 and not v_service then
+      v_garde := '[]'::jsonb;
+      for v_x in select x from jsonb_array_elements(v_neuf) with ordinality as t(x, o) order by o loop
+        if btrim(coalesce(v_x ->> 'id', '')) = any(v_ids_retires) then
+          v_retenus := v_retenus || jsonb_build_array(v_x);
+        else
+          v_garde := v_garde || jsonb_build_array(v_x);
+        end if;
+      end loop;
+      if jsonb_array_length(v_retenus) > 0 then
+        v_neuf := v_garde;
+        v_data := v_data || jsonb_build_object('payments', v_neuf);
+        select coalesce(array_agg(x ->> 'id'), array[]::text[]) into v_ids_neufs
+          from jsonb_array_elements(v_neuf) x where coalesce(x ->> 'id', '') <> '';
+        -- Sa trace, si l'écriture la ramène aussi (celle que la pièce d'avant portait reste).
+        select coalesce(jsonb_agg(z order by o), '[]'::jsonb) into v_liste
+          from jsonb_array_elements(v_traces) with ordinality as t(z, o)
+         where not (btrim(coalesce(z ->> 'id', '')) = any(v_ids_retires)
+                    and not (coalesce(z ->> 'id', '') = any(v_ids_traces_vieilles)));
+        if v_liste is distinct from v_traces then
+          v_traces := v_liste;
+          v_data := v_data || jsonb_build_object('reglementsEnLigne', v_traces);
+          select coalesce(array_agg(x ->> 'id'), array[]::text[]) into v_ids_traces
+            from jsonb_array_elements(v_traces) x where coalesce(x ->> 'id', '') <> '';
+        end if;
+      end if;
+    end if;
+
     -- ③ LE MERCI : celui de ce qui revient, puis le plancher du serveur ;
     -- jamais au-dessus de ce que la pièce d'avant portait.
     v_tip := public.porte_nombre(new.data -> 'tipXof');
@@ -196,18 +311,49 @@ begin
         case when v_cible = v_tip_vieux then old.data -> 'tipXof' else to_jsonb(v_cible::numeric) end);
     end if;
 
-    if jsonb_array_length(v_rendus) > 0 then
-      -- ④ LE STATUT SUIT L'ARGENT RENDU.
-      if coalesce(v_data ->> 'kind', 'facture') = 'facture'
-         and coalesce(v_data ->> 'status', '') not in ('annulée', 'payée')
+    -- ③bis LE MERCI POSÉ À SON JOUR REVIENT AVEC SA CLÉ (`pourboiresPoses`,
+    -- `versementId`, 0297) : la ligne d'avant d'un versement du serveur qui
+    -- est sur la pièce écrite, et que l'écriture n'a plus.
+    if jsonb_typeof(old.data -> 'pourboiresPoses') = 'array'
+       and coalesce(jsonb_typeof(new.data -> 'pourboiresPoses'), 'null') in ('array', 'null') then
+      v_poses := case when jsonb_typeof(new.data -> 'pourboiresPoses') = 'array' then new.data -> 'pourboiresPoses' else '[]'::jsonb end;
+      select coalesce(array_agg(x ->> 'versementId'), array[]::text[]) into v_ids_poses
+        from jsonb_array_elements(v_poses) x where jsonb_typeof(x -> 'versementId') = 'string';
+      v_n := 0;
+      for v_x in select x from jsonb_array_elements(old.data -> 'pourboiresPoses') with ordinality as t(x, o) order by o loop
+        v_cle := case when jsonb_typeof(v_x -> 'versementId') = 'string' then v_x ->> 'versementId' else '' end;
+        continue when v_cle = '' or v_cle = any(v_ids_poses) or not (v_cle = any(v_ids_neufs));
+        continue when not (btrim(v_cle) ~ '^(kkia|mtn)-' or btrim(v_cle) = any(v_ids_traces));
+        v_poses := v_poses || jsonb_build_array(v_x);
+        v_ids_poses := v_ids_poses || v_cle;
+        v_n := v_n + 1;
+      end loop;
+      if v_n > 0 then
+        v_data := v_data || jsonb_build_object('pourboiresPoses', v_poses);
+      end if;
+    end if;
+
+    -- ④ LE STATUT SUIT L'ARGENT RENDU, ET L'ARGENT RETENU (jamais une
+    -- annulée, jamais un devis).
+    if coalesce(v_data ->> 'kind', 'facture') = 'facture'
+       and coalesce(v_data ->> 'status', '') <> 'annulée' then
+      if jsonb_array_length(v_rendus) > 0
+         and coalesce(v_data ->> 'status', '') <> 'payée'
          and public.reste_de_la_piece(v_data) <= 0 then
         v_data := v_data || jsonb_build_object('status', 'payée');
+      elsif jsonb_array_length(v_retenus) > 0
+         and coalesce(v_data ->> 'status', '') = 'payée'
+         and public.reste_de_la_piece(v_data) > 0 then
+        v_data := v_data || jsonb_build_object('status', 'envoyée');
       end if;
-      -- ⑤ CE QUI A ÉTÉ RENDU SE NOTE : une entrée par clé, les trente dernières.
-      v_notes := case when jsonb_typeof(new.data -> 'versementsRendus') = 'array' then new.data -> 'versementsRendus'
-                      when jsonb_typeof(old.data -> 'versementsRendus') = 'array' then old.data -> 'versementsRendus'
-                      else '[]'::jsonb end;
-      for v_x in select x from jsonb_array_elements(v_rendus) with ordinality as t(x, o) order by o loop
+    end if;
+
+    -- ⑤ CE QUI A ÉTÉ RENDU, OU RETENU, SE NOTE : une entrée par clé, les trente dernières.
+    foreach v_champ in array array['versementsRendus', 'versementsRetenus'] loop
+      v_liste := case when v_champ = 'versementsRendus' then v_rendus else v_retenus end;
+      continue when jsonb_array_length(v_liste) = 0;
+      v_notes := case when jsonb_typeof(v_data -> v_champ) = 'array' then v_data -> v_champ else '[]'::jsonb end;
+      for v_x in select x from jsonb_array_elements(v_liste) with ordinality as t(x, o) order by o loop
         v_cle := v_x ->> 'id';
         if exists (select 1 from jsonb_array_elements(v_notes) n where n ->> 'id' = v_cle) then
           select coalesce(jsonb_agg(case when n ->> 'id' = v_cle
@@ -224,16 +370,17 @@ begin
           from jsonb_array_elements(v_notes) with ordinality as t(n, o)
          where o > jsonb_array_length(v_notes) - 30;
       end if;
-      v_data := v_data || jsonb_build_object('versementsRendus', v_notes);
-    end if;
+      v_data := v_data || jsonb_build_object(v_champ, v_notes);
+    end loop;
 
-    -- ⑥ LE DOUBLE ENCAISSEMENT : un versement ajouté à une facture que ses
-    -- versements soldaient déjà, et qui la fait dépasser son total.
+    -- ⑥ LE DOUBLE ENCAISSEMENT : un versement ajouté (un identifiant ni vide
+    -- ni nul) à une facture que ses versements soldaient déjà, et qui la fait
+    -- dépasser son total.
     select coalesce(array_agg(x ->> 'id'), array[]::text[]) into v_ids_vieux
       from jsonb_array_elements(v_vieux) x where coalesce(x ->> 'id', '') <> '';
     select count(*), (array_agg(x ->> 'id' order by o))[1] into v_ajoutes, v_ajoute
       from jsonb_array_elements(v_neuf) with ordinality as t(x, o)
-     where not (coalesce(x ->> 'id', '') = any(v_ids_vieux));
+     where btrim(coalesce(x ->> 'id', '')) <> '' and not (x ->> 'id' = any(v_ids_vieux));
     if v_ajoutes > 0
        and coalesce(v_data ->> 'kind', 'facture') = 'facture'
        and coalesce(v_data ->> 'status', '') <> 'annulée'

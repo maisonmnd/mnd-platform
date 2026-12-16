@@ -69,8 +69,21 @@ const TEXTE = [
     const f = sansCommentairesSql(fonction(l(MIG)));
     return !/raise\s+exception/i.test(f) && /exception when others then\s*raise warning 'garde_les_versements_du_serveur : la pièce % passe telle qu''elle est écrite \(% : %\)', new\.id, sqlstate, sqlerrm;\s*end;\s*return new;\s*end \$\$;$/.test(f.trim());
   }],
-  ['T6 ni versement, ni trace, ni merci ne change : la garde sort aussitôt (aucun bloc ouvert)', (l) =>
-    /if \(new\.data -> 'payments'\) is not distinct from \(old\.data -> 'payments'\)\s*and \(new\.data -> 'reglementsEnLigne'\) is not distinct from \(old\.data -> 'reglementsEnLigne'\)\s*and \(new\.data -> 'tipXof'\) is not distinct from \(old\.data -> 'tipXof'\) then\s*return new;/.test(fonction(l(MIG)))],
+  ['T6 rien de ce qu elle tient ne change (versements, trace, merci, posés, retraits, notes, marque) : la garde sort aussitôt (aucun bloc ouvert)', (l) => {
+    const champs = ['payments', 'reglementsEnLigne', 'tipXof', 'pourboiresPoses', 'versementsRetires', 'versementsRendus', 'versementsRetenus', 'doubleEncaissement'];
+    const re = new RegExp(`if ${champs.map((c) => `\\(new\\.data -> '${c}'\\) is not distinct from \\(old\\.data -> '${c}'\\)`).join('\\s*and ')} then\\s*return new;`);
+    return re.test(fonction(l(MIG)));
+  }],
+  ['T13 la clé de service : le rôle du jeton (request.jwt.claims, et l ancien request.jwt.claim.role), lu sans jamais lever ; l éditeur sans jeton n en est pas', (l) => {
+    const f = fonction(l(MIG));
+    return /begin\s*v_service := coalesce\(nullif\(current_setting\('request\.jwt\.claim\.role', true\), ''\),\s*nullif\(current_setting\('request\.jwt\.claims', true\), ''\)::jsonb ->> 'role', ''\) = 'service_role';\s*exception when others then\s*v_service := false;\s*end;/.test(f)
+      && /if cardinality\(v_ids_retires\) > 0 and not v_service then/.test(f) && !/current_user/.test(sansCommentairesSql(f));
+  }],
+  ['T14 ce que seuls le serveur et la garde écrivent : les retraits en union, la marque et les deux notes d avant quand l écriture ne les porte pas', (l) => {
+    const f = fonction(l(MIG));
+    return /foreach v_champ in array array\['doubleEncaissement', 'versementsRendus', 'versementsRetenus'\] loop\s*if \(old\.data \? v_champ\) and not \(new\.data \? v_champ\) then/.test(f)
+      && /if not exists \(select 1 from jsonb_array_elements\(v_retires\) y where y = v_x\) then/.test(f);
+  }],
   ['T7 le retour arrière est écrit, une ligne', (l) => /--\s+drop trigger if exists garde_les_versements_du_serveur on public\.invoices;/.test(l(MIG))],
   ['T8 sa place parmi les déclencheurs des pièces du dépôt (0262 : par le nom, octet par octet)', (l) => {
     const octets = (a, b) => Buffer.compare(Buffer.from(a), Buffer.from(b));
@@ -122,11 +135,37 @@ const PANNES = [
   P('le plancher invente un merci (pas borné par la pièce d avant)', 'least(v_plancher, v_tip_vieux)', 'v_plancher'),
   P('le plancher compte les versements retirés', "       where coalesce(t ->> 'id', '') <> '' and t ->> 'id' = any(v_ids_neufs);", "       where coalesce(t ->> 'id', '') <> '';"),
   P('le statut ne suit plus l argent rendu', "        v_data := v_data || jsonb_build_object('status', 'payée');\n", ''),
-  P('une pièce annulée redevient payée', "and coalesce(v_data ->> 'status', '') not in ('annulée', 'payée')", "and coalesce(v_data ->> 'status', '') not in ('payée')"),
-  P('un devis devient payé', "      if coalesce(v_data ->> 'kind', 'facture') = 'facture'\n         and coalesce(v_data ->> 'status', '') not in", "      if true\n         and coalesce(v_data ->> 'status', '') not in"),
-  P('le retour n est pas noté', "      v_data := v_data || jsonb_build_object('versementsRendus', v_notes);\n", ''),
   P('le retour noté deux fois au lieu de compter', "        if exists (select 1 from jsonb_array_elements(v_notes) n where n ->> 'id' = v_cle) then", '        if false then'),
   P('la note sans limite', '      if jsonb_array_length(v_notes) > 30 then', '      if jsonb_array_length(v_notes) > 3000 then'),
+  P('une pièce annulée redevient payée', "    if coalesce(v_data ->> 'kind', 'facture') = 'facture'\n       and coalesce(v_data ->> 'status', '') <> 'annulée' then\n      if jsonb_array_length(v_rendus)", "    if coalesce(v_data ->> 'kind', 'facture') = 'facture'\n       then\n      if jsonb_array_length(v_rendus)"),
+  P('un devis devient payé', "    if coalesce(v_data ->> 'kind', 'facture') = 'facture'\n       and coalesce(v_data ->> 'status', '') <> 'annulée' then\n      if jsonb_array_length(v_rendus)", "    if true\n       and coalesce(v_data ->> 'status', '') <> 'annulée' then\n      if jsonb_array_length(v_rendus)"),
+  P('les retours ne sont pas notés', "    foreach v_champ in array array['versementsRendus', 'versementsRetenus'] loop\n      v_liste", "    foreach v_champ in array array['versementsRetenus'] loop\n      v_liste"),
+  P('les retenues ne sont pas notées', "    foreach v_champ in array array['versementsRendus', 'versementsRetenus'] loop\n      v_liste", "    foreach v_champ in array array['versementsRendus'] loop\n      v_liste"),
+  P('le merci seul qui change ne réveille plus la garde', "     and (new.data -> 'tipXof') is not distinct from (old.data -> 'tipXof')\n", ''),
+  /* Après la contre-relecture (M1, M2, m4). */
+  P('les posés seuls perdus ne réveillent plus la garde', "     and (new.data -> 'pourboiresPoses') is not distinct from (old.data -> 'pourboiresPoses')\n", ''),
+  P('la marque seule perdue ne réveille plus la garde', "     and (new.data -> 'doubleEncaissement') is not distinct from (old.data -> 'doubleEncaissement') then", ' then'),
+  P('la note seule perdue ne réveille plus la garde', "     and (new.data -> 'versementsRendus') is not distinct from (old.data -> 'versementsRendus')\n", ''),
+  P('les retraits se perdent (pas d union)', "        v_retires := v_retires || jsonb_build_array(v_x);\n        v_n := v_n + 1;\n", ''),
+  P('les retraits en doublon', "      if not exists (select 1 from jsonb_array_elements(v_retires) y where y = v_x) then", '      if true then'),
+  P('la marque du double encaissement se perd à l écriture suivante', "    foreach v_champ in array array['doubleEncaissement', 'versementsRendus', 'versementsRetenus'] loop\n      if (old.data", "    foreach v_champ in array array['versementsRendus', 'versementsRetenus'] loop\n      if (old.data"),
+  P('la note des retours se perd à l écriture suivante', "    foreach v_champ in array array['doubleEncaissement', 'versementsRendus', 'versementsRetenus'] loop\n      if (old.data", "    foreach v_champ in array array['doubleEncaissement', 'versementsRetenus'] loop\n      if (old.data"),
+  P('une marque rangée (null) revient', "      if (old.data ? v_champ) and not (new.data ? v_champ) then", "      if (old.data ? v_champ) and jsonb_typeof(new.data -> v_champ) is distinct from 'object' and jsonb_typeof(new.data -> v_champ) is distinct from 'array' then"),
+  P('le retrait ne tient plus', '    if cardinality(v_ids_retires) > 0 and not v_service then', '    if false then'),
+  P('la clé de service ne repose plus un retrait', '    if cardinality(v_ids_retires) > 0 and not v_service then', '    if cardinality(v_ids_retires) > 0 then'),
+  P('tout jeton passe pour la clé de service', "'role', '') = 'service_role';", "'role', '') is not null;"),
+  P('le jeton de PostgREST (request.jwt.claims) ignoré', "                              nullif(current_setting('request.jwt.claims', true), '')::jsonb ->> 'role', '') = 'service_role';", "                              null, '') = 'service_role';"),
+  P('l ancien jeton (request.jwt.claim.role) ignoré', "coalesce(nullif(current_setting('request.jwt.claim.role', true), ''),", 'coalesce(null,'),
+  P('une clé encore sur la pièce d avant est retenue', "\n       and not exists (select 1 from jsonb_array_elements(v_vieux) p where btrim(coalesce(p ->> 'id', '')) = btrim(x ->> 'id'))", ''),
+  P('la pièce retenue reste payée', "        v_data := v_data || jsonb_build_object('status', 'envoyée');\n", ''),
+  P('la trace ramenée avec la clé retirée reste', '        if v_liste is distinct from v_traces then', '        if false then'),
+  P('la trace d avant d une clé retirée part avec elle', "         where not (btrim(coalesce(z ->> 'id', '')) = any(v_ids_retires)\n                    and not (coalesce(z ->> 'id', '') = any(v_ids_traces_vieilles)));", "         where not (btrim(coalesce(z ->> 'id', '')) = any(v_ids_retires));"),
+  P('le merci posé ne revient pas avec sa clé', '        v_poses := v_poses || jsonb_build_array(v_x);\n', ''),
+  P('le merci posé d un versement absent revient', '        continue when v_cle = \'\' or v_cle = any(v_ids_poses) or not (v_cle = any(v_ids_neufs));', "        continue when v_cle = '' or v_cle = any(v_ids_poses);"),
+  P('le merci posé d une clé du comptoir revient', "        continue when not (btrim(v_cle) ~ '^(kkia|mtn)-' or btrim(v_cle) = any(v_ids_traces));\n        v_poses", '        v_poses'),
+  P('la ligne posée par l écriture doublée par celle d avant', "        continue when v_cle = '' or v_cle = any(v_ids_poses) or not", "        continue when v_cle = '' or not"),
+  P('des posés illisibles réécrits', "       and coalesce(jsonb_typeof(new.data -> 'pourboiresPoses'), 'null') in ('array', 'null') then", ' then'),
+  P('un versement sans identifiant compté ajouté', "     where btrim(coalesce(x ->> 'id', '')) <> '' and not (x ->> 'id' = any(v_ids_vieux));", "     where not (coalesce(x ->> 'id', '') = any(v_ids_vieux));"),
   P('le double encaissement n est plus marqué', "        v_data := v_data || jsonb_build_object('doubleEncaissement', jsonb_build_object(", "        v_data := v_data || jsonb_build_object('doubleEncaissementBanc', jsonb_build_object("),
   P('le double encaissement marqué sur une pièce qui n était pas soldée', '      if v_somme_v > 0 and v_somme_v >= v_total_v - 1\n', '      if true\n'),
   P('une marque déjà posée est écrasée', "       and jsonb_typeof(v_data -> 'doubleEncaissement') is distinct from 'object' then", '       then'),
@@ -135,7 +174,6 @@ const PANNES = [
   P('la garde tourne avec les droits de l équipe (invoker)', 'language plpgsql\nsecurity definer\nset search_path = public, pg_temp\nas $$\ndeclare\n  v_data ', 'language plpgsql\nsecurity invoker\nset search_path = public, pg_temp\nas $$\ndeclare\n  v_data '),
   P('le comptoir aussi est gardé', "      continue when not (btrim(v_cle) ~ '^(kkia|mtn)-' or btrim(v_cle) = any(v_ids_traces));\n", ''),
   P('le déclencheur posé après la modification (il ne change plus rien)', '  before update on public.invoices\n  for each row execute function public.garde_les_versements_du_serveur();', '  after update on public.invoices\n  for each row execute function public.garde_les_versements_du_serveur();'),
-  P('le merci seul qui change ne réveille plus la garde', "     and (new.data -> 'tipXof') is not distinct from (old.data -> 'tipXof') then", ' then'),
   P('l essai à blanc ne dit plus ce que faisait le poste en retard', "raise exception 'ESSAI 0295 : TIENT (tout est annulé ; avant la garde, le poste en retard laissait [%])', v_avant;", "raise exception 'ESSAI 0295 : TIENT (tout est annulé ; avant la garde, le poste en retard laissait [%])', '';", ESSAI),
   P('Encaissements retire un versement du serveur en réécrivant la pièce', "if (enLigne) { void retireEnLigne(r, enLigne); return; }", 'if (enLigne) { /* plus de voie nommée */ }', 'src/apps/trone/routes/finances/Encaissements.tsx'),
   P('« Corriger un versement » change le montant', "Partial<Pick<InvoicePayment, 'method' | 'cashbox' | 'date'>>", "Partial<Pick<InvoicePayment, 'method' | 'cashbox' | 'date' | 'amountXof'>>", 'src/shared/caisse-du-versement.ts'),
