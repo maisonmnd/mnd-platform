@@ -118,7 +118,21 @@
    et la page Régler (trone, mnd-platform) ; ENSUITE seulement cette fonction.
    Un écran d'avant ne connaît ni `a-rapprocher` ni `a-poser` : il relirait
    jusqu'au délai, puis proposerait de renvoyer la demande. */
-const VERSION = '2026-12-02-a';
+/* 2026-12-16-a · LES FRAIS OFFERTS PAR LA MAISON (Portes du paiement, lot
+   VS ; décisions D7 et M10). La demande part SANS les 1,6 % quand le
+   rendez-vous, relu en base, porte la marque `fraisOfferts` que la direction
+   a cochée dans sa fiche (toutes les origines : le lien, le comptoir, le
+   Trône) ; ou quand « Payer par MTN » du Trône demande `fraisOfferts: true`
+   ET que la session qui l'envoie est celle d'un membre de la direction
+   (`direction`, son rôle relu en base). Le navigateur n'est jamais cru :
+   une offre demandée par une autre session part avec ses frais, et la
+   réponse le dit (`fraisOffertsRefuses`). La trace : `demande_par` finit par
+   « · frais offerts par … », le versement par « frais offerts par la
+   Maison », la trace de la pièce porte `fraisOfferts`. À la pose, rien ne
+   change : frais ajoutés à 0, la pièce reçoit tout, la Maison paie les
+   1,2 % de MTN en dépense, rien en « frais gardés ». KkiaPay n'est pas
+   touché. */
+const VERSION = '2026-12-16-a';
 
 const CORS: Record<string, string> = {
   'Access-Control-Allow-Origin': '*',
@@ -263,6 +277,18 @@ export function rdvRegle(r: RdvLu, v: VersementLu, pieceId: string, parLeFoyer =
     ...(!parLeFoyer && r.lienDeReglement ? { lienDeReglement: { ...r.lienDeReglement, payeLe } } : {}),
     ...(parLeFoyer && r.lienDuFoyer ? { lienDuFoyer: { ...r.lienDuFoyer, payeLe } } : {}),
   };
+}
+
+export type FraisOffertsDuRdv = { par: string; le: string };
+
+export function fraisOffertsDuRdv(rdv: unknown): FraisOffertsDuRdv | null {
+  const f = rdv && typeof rdv === 'object' ? (rdv as { fraisOfferts?: unknown }).fraisOfferts : null;
+  if (!f || typeof f !== 'object' || Array.isArray(f)) return null;
+  const m = f as { par?: unknown; le?: unknown };
+  const le = typeof m.le === 'string' ? m.le.trim() : '';
+  if (!le || !Number.isFinite(Date.parse(le))) return null;
+  const par = typeof m.par === 'string' ? m.par.replace(/\s+/g, ' ').trim().slice(0, 60) : '';
+  return { par: par || 'la direction', le };
 }
 // ── FIN copie de shared/regler-la-seance-pur.ts
 
@@ -534,6 +560,49 @@ function pourboireLu(x: unknown, permis: boolean): number {
   return Math.min(POURBOIRE_MTN_MAX, v);
 }
 
+/* ══ LES FRAIS OFFERTS PAR LA MAISON — 16 décembre 2026 ══════════════════
+   Portes du paiement, lot VS (décisions D7 et M10) : la direction SEULE
+   offre les 1,6 % de MTN. Deux chemins :
+   · D'AVANCE, sur le rendez-vous : la marque `fraisOfferts` que la
+     direction coche dans sa fiche (`fraisOffertsDuRdv`, relue en base au
+     moment de la demande) ; toute demande pour lui part sans eux, d'où
+     qu'elle vienne (la vente, la page Régler, le lien, le comptoir) ;
+   · AU COMPTOIR, dans la vente : « Offrir les frais » sous « Payer par MTN »,
+     que le serveur ne croit que si la session qui l'envoie est celle d'un
+     membre de la direction (son rôle relu en base) ; sinon la demande part
+     avec ses frais, et la réponse dit que l'offre est refusée.
+   La demande offerte porte `frais_ajoutes_xof` = 0 : la pièce reçoit tout
+   (`montantPourLaPiece`), la Maison paie les 1,2 % de MTN en dépense, et
+   rien n'entre en « frais gardés ». La trace le dit : `demande_par` finit
+   par « · frais offerts par … », le versement par « frais offerts par la
+   Maison », la trace de la pièce porte `fraisOfferts`. KkiaPay n'est jamais
+   touché : il ajoute ses frais lui-même. */
+type FraisOffertsDeLaDemande =
+  | { offerts: true; source: 'rdv' | 'comptoir'; par: string }
+  | { offerts: false; refuses?: true };
+/** Ce que la demande décide : la marque du rendez-vous d'abord ; sinon
+    l'offre du comptoir, si la direction est vérifiée ; sinon rien (et une
+    offre demandée par quelqu'un d'autre est refusée, à voix haute). */
+function lesFraisOfferts(o: { rdv: unknown; demandee?: boolean; direction?: { par: string } | null }): FraisOffertsDeLaDemande {
+  const marque = fraisOffertsDuRdv(o.rdv);
+  if (marque) return { offerts: true, source: 'rdv', par: marque.par };
+  if (o.demandee === true && o.direction) return { offerts: true, source: 'comptoir', par: String(o.direction.par || '').trim() || 'la direction' };
+  return o.demandee === true ? { offerts: false, refuses: true } : { offerts: false };
+}
+/** La marque des frais offerts au registre, au bout de `demande_par`. */
+const MARQUE_DES_FRAIS_OFFERTS = ' · frais offerts';
+/** Qui a demandé, et, s'ils sont offerts, qui les offre : 80 signes au plus
+    (0200), la marque toujours entière. */
+function demandeParDit(base: string, offerts?: { par: string } | null): string {
+  const b = String(base ?? '').replace(/\s+/g, ' ').trim();
+  if (!offerts) return b.slice(0, 80);
+  const queue = `${MARQUE_DES_FRAIS_OFFERTS} par ${String(offerts.par ?? '').replace(/\s+/g, ' ').trim() || 'la direction'}`.slice(0, 50);
+  return `${b.slice(0, 80 - queue.length)}${queue}`;
+}
+/** Un règlement dont la Maison a offert les frais : rien d'ajouté, et la marque. */
+const fraisOffertsDeLaCollecte = (c: Pick<CollecteMtn, 'genre' | 'frais_ajoutes_xof' | 'demande_par'>): boolean =>
+  c.genre === 'reglement' && !(Number(c.frais_ajoutes_xof) > 0) && String(c.demande_par ?? '').includes(MARQUE_DES_FRAIS_OFFERTS);
+
 /** LA DEMANDE D'UN RÈGLEMENT, vérifiée champ par champ : ce que le serveur
     écrit au registre AVANT d'appeler MTN. Le reste vient du serveur (la
     pièce relue à l'instant) ; seul le merci vient de la cliente. */
@@ -542,6 +611,10 @@ function demandeDeReglement(o: {
   msisdn: unknown; resteXof: number; pourboireXof: number;
   /** Le taux ajouté pour la cliente, lu au serveur (22 novembre 2026). */
   tauxAjoutePct?: number;
+  /** Qui l'envoie du Trône (sa session) ; sans lui, la cliente. */
+  par?: string;
+  /** Les frais offerts par la Maison, décidés au serveur (`lesFraisOfferts`). */
+  fraisOfferts?: { par: string } | null;
 }): CollecteMtn | string {
   if (!RE_REFERENCE_MTN.test(o.reference)) return 'référence illisible';
   const msisdn = msisdnDe(o.msisdn);
@@ -549,14 +622,15 @@ function demandeDeReglement(o: {
   const reste = Math.round(Number(o.resteXof));
   if (!Number.isInteger(reste) || reste < 1) return 'deja_reglee';
   const pourboire = pourboireLu(o.pourboireXof, true);
-  const fraisAjoutes = fraisAjoutesMtn(reste + pourboire, o.tauxAjoutePct);
+  const fraisAjoutes = o.fraisOfferts ? 0 : fraisAjoutesMtn(reste + pourboire, o.tauxAjoutePct);
   if (reste + pourboire + fraisAjoutes > MONTANT_MTN_MAX) return 'montant';
   if (!o.rdvId || !o.pieceId) return 'sans_piece';
+  const qui = o.par ? `${o.par}, au Trône` : o.origine === 'comptoir' ? 'la cliente, au comptoir' : 'la cliente, par son lien';
   return {
     reference: o.reference.toLowerCase(), genre: 'reglement', origine: o.origine,
     rdv_id: o.rdvId, piece_id: o.pieceId, branch_id: o.branchId ?? null,
     msisdn, montant_xof: reste + pourboire + fraisAjoutes, reste_xof: reste, pourboire_xof: pourboire, frais_ajoutes_xof: fraisAjoutes,
-    etat: 'demande', demande_par: o.origine === 'comptoir' ? 'la cliente, au comptoir' : 'la cliente, par son lien',
+    etat: 'demande', demande_par: demandeParDit(qui, o.fraisOfferts ?? null),
   };
 }
 
@@ -666,7 +740,7 @@ const montantPourLaPiece = (c: Pick<CollecteMtn, 'montant_xof' | 'frais_ajoutes_
 const idDuVersementMtn = (reference: string): string => `${PREFIXE_DU_VERSEMENT_MTN}${String(reference).toLowerCase()}`;
 
 /** LE VERSEMENT POSÉ SUR LA PIÈCE ET LE RENDEZ-VOUS (même identifiant), caisse « MTN Collection ». */
-function versementMtn(o: { reference: string; montantXof: number; quand: Date; msisdn: string; transaction?: string | null }): VersementLu {
+function versementMtn(o: { reference: string; montantXof: number; quand: Date; msisdn: string; transaction?: string | null; fraisOfferts?: boolean }): VersementLu {
   return {
     id: idDuVersementMtn(o.reference),
     date: jourDeCotonou(o.quand),
@@ -674,22 +748,24 @@ function versementMtn(o: { reference: string; montantXof: number; quand: Date; m
     amountXof: Math.round(Number(o.montantXof) || 0),
     method: CAISSE_MTN_COLLECTION,
     cashbox: CAISSE_MTN_COLLECTION,
-    note: `Réglé par MTN depuis le ${numeroMasque(o.msisdn)}${o.transaction ? ` · transaction ${o.transaction}` : ''} · référence ${String(o.reference).toLowerCase()}`,
+    note: `Réglé par MTN depuis le ${numeroMasque(o.msisdn)}${o.transaction ? ` · transaction ${o.transaction}` : ''} · référence ${String(o.reference).toLowerCase()}${o.fraisOfferts ? ' · frais offerts par la Maison' : ''}`,
   };
 }
 
 /** LA TRACE DU RÈGLEMENT sur la pièce : la forme de `ReglementEnLigne`
     (le Trône en tire l'annonce, le partage du merci et le reçu WhatsApp),
     et ce que la direction lit en plus : la référence MTN, le numéro masqué. */
-type TraceMtn = ReglementEnLigne & { referenceMtn: string; numeroMasque: string; caisse: string; fraisAjoutesXof?: number };
-/** `fraisXof` : les frais que MTN a retenus ; `fraisAjoutesXof` : les 1,6 % qu'elle a payés en plus (20 novembre 2026). */
-function traceMtn(o: { v: VersementLu; reference: string; transaction?: string | null; quand: Date; pourboireXof: number; fraisXof: number; msisdn: string; fraisAjoutesXof?: number }): TraceMtn {
+type TraceMtn = ReglementEnLigne & { referenceMtn: string; numeroMasque: string; caisse: string; fraisAjoutesXof?: number; fraisOfferts?: true };
+/** `fraisXof` : les frais que MTN a retenus ; `fraisAjoutesXof` : les 1,6 % qu'elle a payés en plus (20 novembre 2026) ;
+    `fraisOfferts` : la Maison les lui a offerts (16 décembre 2026). */
+function traceMtn(o: { v: VersementLu; reference: string; transaction?: string | null; quand: Date; pourboireXof: number; fraisXof: number; msisdn: string; fraisAjoutesXof?: number; fraisOfferts?: boolean }): TraceMtn {
   const ajoutes = Math.max(0, Math.round(Number(o.fraisAjoutesXof) || 0));
   return {
     id: o.v.id, transactionId: o.transaction ? String(o.transaction) : String(o.reference).toLowerCase(), payeLe: o.quand.toISOString(),
     montantXof: o.v.amountXof, pourboireXof: Math.round(o.pourboireXof), fraisXof: Math.round(o.fraisXof), moyen: MOYEN_MTN_DIT,
     referenceMtn: String(o.reference).toLowerCase(), numeroMasque: numeroMasque(o.msisdn), caisse: CAISSE_MTN_COLLECTION,
     ...(ajoutes > 0 ? { fraisAjoutesXof: ajoutes } : {}),
+    ...(o.fraisOfferts && !(ajoutes > 0) ? { fraisOfferts: true as const } : {}),
   };
 }
 
@@ -889,7 +965,7 @@ function prenomEtInitiale(fiche: { name?: unknown; prenomUsage?: unknown } | nul
 }
 
 type RdvDuComptoir = { rdv: RdvLu & { numeroAPrevenir?: string }; fiche: { name?: unknown; prenomUsage?: unknown; phone?: unknown; phone2?: unknown } | null; piece: PieceLue | null };
-type TrouveAuComptoir = { rdvId: string; pieceId: string | null; prenom: string; etat: 'a-regler' | 'reglee' | 'sans-piece'; resteXof: number; pourboire: boolean };
+type TrouveAuComptoir = { rdvId: string; pieceId: string | null; prenom: string; etat: 'a-regler' | 'reglee' | 'sans-piece'; resteXof: number; pourboire: boolean; fraisOfferts?: true };
 
 /** LES RENDEZ-VOUS DU JOUR DE CE NUMÉRO : celui à prévenir, ou ceux de la
     fiche ; jamais un annulé ; dans l'ordre de l'heure ; trois au plus. */
@@ -907,14 +983,16 @@ function rdvsDuNumero(o: { msisdn: unknown; jour: string; rdvs: readonly RdvDuCo
         rdvId: x.rdv.id, pieceId: x.piece?.id ?? null, prenom: prenomEtInitiale(x.fiche, x.rdv.clientName),
         etat: !x.piece ? 'sans-piece' : reste > 0 ? 'a-regler' : 'reglee',
         resteXof: Math.round(reste), pourboire: !!x.piece && !((Number(x.piece.tipXof) || 0) > 0),
+        ...(fraisOffertsDuRdv(x.rdv) ? { fraisOfferts: true as const } : {}),
       };
     });
 }
 
 /** CE QUE LA PAGE DU COMPTOIR REÇOIT : un rang, un prénom et une initiale,
-    un état, un reste. Ni identifiant, ni lignes, ni numéro. */
+    un état, un reste ; et, quand la Maison les offre, « frais offerts ». Ni
+    identifiant, ni lignes, ni numéro. */
 const pageDuComptoir = (trouves: readonly TrouveAuComptoir[]) =>
-  trouves.map((t, n) => ({ n, prenom: t.prenom, etat: t.etat, resteXof: t.resteXof, pourboire: t.pourboire }));
+  trouves.map((t, n) => ({ n, prenom: t.prenom, etat: t.etat, resteXof: t.resteXof, pourboire: t.pourboire, ...(t.fraisOfferts && t.etat === 'a-regler' ? { fraisOfferts: true as const } : {}) }));
 
 /* ── LE TRÔNE ────────────────────────────────────────────────────────── */
 
@@ -1223,10 +1301,12 @@ async function poser(c: CollecteMtn): Promise<{ pose: boolean; honore: boolean; 
   /* LES 1,6 % PAYÉS PAR LA CLIENTE (20 novembre 2026) : la Maison ne garde à
      sa charge que ce qu'ils ne couvrent pas. */
   const fraisAjoutes = Math.max(0, Math.round(Number(c.frais_ajoutes_xof) || 0));
+  /* LES FRAIS OFFERTS PAR LA MAISON (2026-12-16-a) : la pièce et sa trace le disent. */
+  const offerts = fraisOffertsDeLaCollecte(c);
   /* LA LIGNE DU VERSEMENT, au montant de la pièce sans les 1,6 % ; la porte
      y pose elle-même l'identifiant et le montant qu'elle retient. */
-  const v = { ...versementMtn({ reference: c.reference, montantXof: montantPourLaPiece(c), quand, msisdn: c.msisdn, transaction: c.transaction_mtn }), ...(parLeTpe ?? {}) };
-  const trace = traceMtn({ v, reference: c.reference, transaction: c.transaction_mtn, quand, pourboireXof: c.pourboire_xof, fraisXof: frais, msisdn: c.msisdn, fraisAjoutesXof: fraisAjoutes });
+  const v = { ...versementMtn({ reference: c.reference, montantXof: montantPourLaPiece(c), quand, msisdn: c.msisdn, transaction: c.transaction_mtn, fraisOfferts: offerts }), ...(parLeTpe ?? {}) };
+  const trace = traceMtn({ v, reference: c.reference, transaction: c.transaction_mtn, quand, pourboireXof: c.pourboire_xof, fraisXof: frais, msisdn: c.msisdn, fraisAjoutesXof: fraisAjoutes, fraisOfferts: offerts });
   const issue = issueDeLaPorte(await laPorte(c.piece_id, versementPourLaPorte(c, { ligne: v, trace, quand })));
 
   /* LA PORTE N'A PAS RÉPONDU (une exception : le verrou de 5 s, le réseau),
@@ -1388,8 +1468,9 @@ async function demander(req: Request, corps: any) {
 }
 
 /** LA DEMANDE, UNE FOIS LE RENDEZ-VOUS TROUVÉ : par le lien, au comptoir, ou
-    depuis la fenêtre Encaisser du Trône (`par` : qui l'a envoyée). */
-async function demandePourLeRdv(rdv: Ligne, msisdn: unknown, origine: 'lien' | 'comptoir', corps: any, rappel: boolean, par?: string) {
+    depuis la fenêtre Encaisser du Trône (`par` : qui l'a envoyée ;
+    `offre` : les frais offerts demandés du Trône, et la direction vérifiée). */
+async function demandePourLeRdv(rdv: Ligne, msisdn: unknown, origine: 'lien' | 'comptoir', corps: any, rappel: boolean, par?: string, offre?: { demandee: boolean; direction: { par: string } | null }) {
   if (!msisdnDe(msisdn)) return json({ erreur: 'numero' }, 400);
   if (rdv.data?.status === 'annulé') return json({ erreur: 'annule' }, 409);
   const piece = await laPieceDe(rdv.id);
@@ -1406,19 +1487,28 @@ async function demandePourLeRdv(rdv: Ligne, msisdn: unknown, origine: 'lien' | '
   if (!vivantes.ok || !sansPose.ok) return json({ erreur: 'registre' }, 503);
   const retenue = retenueDuRdv([vivantes.corps, sansPose.corps].flatMap((x) => (Array.isArray(x) ? x : [])) as CollecteMtn[], rdv.id, Date.now());
   if (retenue) return json({ erreur: retenue }, 409);
+  /* LES FRAIS OFFERTS (2026-12-16-a) : la marque du rendez-vous, relue ici en
+     base ; ou l'offre du Trône, si la direction est vérifiée. Jamais le navigateur seul. */
+  const offerts = lesFraisOfferts({ rdv: rdv.data, demandee: offre?.demandee === true, direction: offre?.direction ?? null });
   const c = demandeDeReglement({
     reference: crypto.randomUUID(), origine, rdvId: rdv.id, pieceId: piece.id, branchId: rdv.branch_id ?? null,
     msisdn, resteXof: reste, pourboireXof: pourboireLu(corps.pourboireXof, !((Number(piece.tipXof) || 0) > 0)),
     tauxAjoutePct: (await lesTaux()).ajoutePct,
+    par, fraisOfferts: offerts.offerts ? { par: offerts.par } : null,
   });
   if (typeof c === 'string') return json({ erreur: c }, 400);
-  if (par) c.demande_par = `${par}, au Trône`.slice(0, 80);
   /* LA RÉFÉRENCE AU REGISTRE AVANT L'APPEL. */
   const ins = await base('collectes_mtn', { method: 'POST', headers: { Prefer: 'return=minimal' }, body: JSON.stringify(c) });
   if (!ins.ok) return json({ erreur: 'registre' }, 503);
   const apres = await demandeAMtn(c, rappel);
-  console.log('[collecte-mtn] demande', { reference: c.reference.slice(0, 8), origine, trone: !!par, etat: apres.etat });
-  return json({ ok: true, reference: c.reference, ...statutPourLaPage(apres) });
+  console.log('[collecte-mtn] demande', {
+    reference: c.reference.slice(0, 8), origine, trone: !!par, etat: apres.etat,
+    ...(offerts.offerts ? { fraisOfferts: offerts.source } : {}), ...(!offerts.offerts && offerts.refuses ? { fraisOffertsRefuses: true } : {}),
+  });
+  return json({
+    ok: true, reference: c.reference, ...statutPourLaPage(apres),
+    ...(offerts.offerts ? { fraisOfferts: true } : {}), ...(!offerts.offerts && offerts.refuses ? { fraisOffertsRefuses: true } : {}),
+  });
 }
 
 /** « PAYER PAR MTN » DANS LA FENÊTRE ENCAISSER (11 novembre 2026, « il faut
@@ -1437,7 +1527,12 @@ async function demanderDuTrone(req: Request, corps: any) {
   if (!/^[A-Za-z0-9_-]{1,120}$/.test(rdvId)) return json({ erreur: 'introuvable' }, 400);
   const rdv = premiere(await base(`appointments?id=eq.${enc(rdvId)}&select=id,branch_id,data&limit=1`)) as Ligne | null;
   if (!rdv) return json({ erreur: 'introuvable' }, 404);
-  return demandePourLeRdv(rdv, corps.numero, 'comptoir', { pourboireXof: corps.pourboireXof }, reglage.rappel, qui.par);
+  /* « OFFRIR LES FRAIS » AU COMPTOIR (2026-12-16-a) : la direction seule,
+     vérifiée ici par sa session et son rôle en base ; `offertsPar`, que le
+     navigateur envoie, n'est jamais cru. */
+  const offreDemandee = corps.fraisOfferts === true;
+  const offrePar = offreDemandee ? await direction(req) : null;
+  return demandePourLeRdv(rdv, corps.numero, 'comptoir', { pourboireXof: corps.pourboireXof }, reglage.rappel, qui.par, { demandee: offreDemandee, direction: offrePar });
 }
 
 async function statut(req: Request, corps: any) {

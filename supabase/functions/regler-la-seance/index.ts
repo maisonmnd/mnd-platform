@@ -105,7 +105,10 @@ const enClairDuLibelle = (libelle: string, services: readonly { name?: unknown; 
    filet, sans le merci ; toute ligne que l'argent couvre (posée, ou rangée « à rapprocher » : `rangee`) est marquée au
    registre (`poseLe`) et ne repasse plus. La chance de sa page et le jour de la vérification vivent dans la copie de
    regler-la-seance-pur.ts. */
-const VERSION = '2026-12-02-a';
+/* 2026-12-16-a : les frais MTN offerts par la Maison (les Portes du paiement, VS). Quand la direction a coché « Offrir les
+   frais » sur le rendez-vous (`fraisOfferts`, `fraisOffertsDuRdv`), la page reçoit `fraisMtnOfferts` et ne montre plus les
+   1,6 % de MTN ; collecte-mtn relit la même marque et demande sans eux. KkiaPay garde ses frais : rien ne change pour lui. */
+const VERSION = '2026-12-16-a';
 
 const SUPABASE_URL = Deno.env.get('SUPABASE_URL')!;
 const SERVICE_KEY = Deno.env.get('SERVICE_KEY') ?? Deno.env.get('SUPABASE_SERVICE_ROLE_KEY')!;
@@ -358,6 +361,18 @@ export const maitreDit = (master: unknown): string => {
 export const lignesDites = (p: PieceLue): { label: string; montantXof: number }[] =>
   (p.lines ?? []).filter((l) => String(l.label ?? '').trim()).map((l) => ({ label: String(l.label).trim(), montantXof: Math.round(netDeLaLigne(l)) }));
 
+export type FraisOffertsDuRdv = { par: string; le: string };
+
+export function fraisOffertsDuRdv(rdv: unknown): FraisOffertsDuRdv | null {
+  const f = rdv && typeof rdv === 'object' ? (rdv as { fraisOfferts?: unknown }).fraisOfferts : null;
+  if (!f || typeof f !== 'object' || Array.isArray(f)) return null;
+  const m = f as { par?: unknown; le?: unknown };
+  const le = typeof m.le === 'string' ? m.le.trim() : '';
+  if (!le || !Number.isFinite(Date.parse(le))) return null;
+  const par = typeof m.par === 'string' ? m.par.replace(/\s+/g, ' ').trim().slice(0, 60) : '';
+  return { par: par || 'la direction', le };
+}
+
 export function pageDuLien(o: { rdv: RdvLu | null; piece: PieceLue | null; nomDeLaCliente?: string; prenom?: string; branchId?: string; maintenant: Date; parInvitee?: boolean; etoilesJeton?: string }) {
   const e = etatDuLien(o.rdv, o.piece);
   const lien = o.rdv?.lienDeReglement;
@@ -397,6 +412,9 @@ export function pageDuLien(o: { rdv: RdvLu | null; piece: PieceLue | null; nomDe
     /* Elle a terminé elle-même et sa pièce n'est pas encore écrite : le
        Trône la prépare, la page attend (6 novembre 2026). */
     ...(e.etat === 'sans-piece' && o.rdv?.termineParElle?.le ? { enPreparation: true } : {}),
+    /* LES FRAIS MTN OFFERTS PAR LA MAISON (16 décembre 2026) : la page ne
+       les ajoute pas ; le serveur de MTN relit la même marque. */
+    ...(e.etat === 'a-regler' && fraisOffertsDuRdv(o.rdv) ? { fraisMtnOfferts: true } : {}),
   };
 }
 

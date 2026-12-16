@@ -24,7 +24,7 @@
    regler-la-seance-pur.ts, l'honneur au règlement de terminer-et-regler-pur.ts,
    le prénom d'usage de civilite.ts. */
 import {
-  heureDeCotonou, jourDeCotonou, rdvRegle, resteDeLaPiece,
+  fraisOffertsDuRdv, heureDeCotonou, jourDeCotonou, rdvRegle, resteDeLaPiece,
   type PieceLue, type RdvLu, type ReglementEnLigne, type VersementLu,
 } from './regler-la-seance-pur';
 import { honneurAuReglement } from './terminer-et-regler-pur';
@@ -221,6 +221,49 @@ function pourboireLu(x: unknown, permis: boolean): number {
   return Math.min(POURBOIRE_MTN_MAX, v);
 }
 
+/* ══ LES FRAIS OFFERTS PAR LA MAISON — 16 décembre 2026 ══════════════════
+   Portes du paiement, lot VS (décisions D7 et M10) : la direction SEULE
+   offre les 1,6 % de MTN. Deux chemins :
+   · D'AVANCE, sur le rendez-vous : la marque `fraisOfferts` que la
+     direction coche dans sa fiche (`fraisOffertsDuRdv`, relue en base au
+     moment de la demande) ; toute demande pour lui part sans eux, d'où
+     qu'elle vienne (la vente, la page Régler, le lien, le comptoir) ;
+   · AU COMPTOIR, dans la vente : « Offrir les frais » sous « Payer par MTN »,
+     que le serveur ne croit que si la session qui l'envoie est celle d'un
+     membre de la direction (son rôle relu en base) ; sinon la demande part
+     avec ses frais, et la réponse dit que l'offre est refusée.
+   La demande offerte porte `frais_ajoutes_xof` = 0 : la pièce reçoit tout
+   (`montantPourLaPiece`), la Maison paie les 1,2 % de MTN en dépense, et
+   rien n'entre en « frais gardés ». La trace le dit : `demande_par` finit
+   par « · frais offerts par … », le versement par « frais offerts par la
+   Maison », la trace de la pièce porte `fraisOfferts`. KkiaPay n'est jamais
+   touché : il ajoute ses frais lui-même. */
+type FraisOffertsDeLaDemande =
+  | { offerts: true; source: 'rdv' | 'comptoir'; par: string }
+  | { offerts: false; refuses?: true };
+/** Ce que la demande décide : la marque du rendez-vous d'abord ; sinon
+    l'offre du comptoir, si la direction est vérifiée ; sinon rien (et une
+    offre demandée par quelqu'un d'autre est refusée, à voix haute). */
+function lesFraisOfferts(o: { rdv: unknown; demandee?: boolean; direction?: { par: string } | null }): FraisOffertsDeLaDemande {
+  const marque = fraisOffertsDuRdv(o.rdv);
+  if (marque) return { offerts: true, source: 'rdv', par: marque.par };
+  if (o.demandee === true && o.direction) return { offerts: true, source: 'comptoir', par: String(o.direction.par || '').trim() || 'la direction' };
+  return o.demandee === true ? { offerts: false, refuses: true } : { offerts: false };
+}
+/** La marque des frais offerts au registre, au bout de `demande_par`. */
+const MARQUE_DES_FRAIS_OFFERTS = ' · frais offerts';
+/** Qui a demandé, et, s'ils sont offerts, qui les offre : 80 signes au plus
+    (0200), la marque toujours entière. */
+function demandeParDit(base: string, offerts?: { par: string } | null): string {
+  const b = String(base ?? '').replace(/\s+/g, ' ').trim();
+  if (!offerts) return b.slice(0, 80);
+  const queue = `${MARQUE_DES_FRAIS_OFFERTS} par ${String(offerts.par ?? '').replace(/\s+/g, ' ').trim() || 'la direction'}`.slice(0, 50);
+  return `${b.slice(0, 80 - queue.length)}${queue}`;
+}
+/** Un règlement dont la Maison a offert les frais : rien d'ajouté, et la marque. */
+const fraisOffertsDeLaCollecte = (c: Pick<CollecteMtn, 'genre' | 'frais_ajoutes_xof' | 'demande_par'>): boolean =>
+  c.genre === 'reglement' && !(Number(c.frais_ajoutes_xof) > 0) && String(c.demande_par ?? '').includes(MARQUE_DES_FRAIS_OFFERTS);
+
 /** LA DEMANDE D'UN RÈGLEMENT, vérifiée champ par champ : ce que le serveur
     écrit au registre AVANT d'appeler MTN. Le reste vient du serveur (la
     pièce relue à l'instant) ; seul le merci vient de la cliente. */
@@ -229,6 +272,10 @@ function demandeDeReglement(o: {
   msisdn: unknown; resteXof: number; pourboireXof: number;
   /** Le taux ajouté pour la cliente, lu au serveur (22 novembre 2026). */
   tauxAjoutePct?: number;
+  /** Qui l'envoie du Trône (sa session) ; sans lui, la cliente. */
+  par?: string;
+  /** Les frais offerts par la Maison, décidés au serveur (`lesFraisOfferts`). */
+  fraisOfferts?: { par: string } | null;
 }): CollecteMtn | string {
   if (!RE_REFERENCE_MTN.test(o.reference)) return 'référence illisible';
   const msisdn = msisdnDe(o.msisdn);
@@ -236,14 +283,15 @@ function demandeDeReglement(o: {
   const reste = Math.round(Number(o.resteXof));
   if (!Number.isInteger(reste) || reste < 1) return 'deja_reglee';
   const pourboire = pourboireLu(o.pourboireXof, true);
-  const fraisAjoutes = fraisAjoutesMtn(reste + pourboire, o.tauxAjoutePct);
+  const fraisAjoutes = o.fraisOfferts ? 0 : fraisAjoutesMtn(reste + pourboire, o.tauxAjoutePct);
   if (reste + pourboire + fraisAjoutes > MONTANT_MTN_MAX) return 'montant';
   if (!o.rdvId || !o.pieceId) return 'sans_piece';
+  const qui = o.par ? `${o.par}, au Trône` : o.origine === 'comptoir' ? 'la cliente, au comptoir' : 'la cliente, par son lien';
   return {
     reference: o.reference.toLowerCase(), genre: 'reglement', origine: o.origine,
     rdv_id: o.rdvId, piece_id: o.pieceId, branch_id: o.branchId ?? null,
     msisdn, montant_xof: reste + pourboire + fraisAjoutes, reste_xof: reste, pourboire_xof: pourboire, frais_ajoutes_xof: fraisAjoutes,
-    etat: 'demande', demande_par: o.origine === 'comptoir' ? 'la cliente, au comptoir' : 'la cliente, par son lien',
+    etat: 'demande', demande_par: demandeParDit(qui, o.fraisOfferts ?? null),
   };
 }
 
@@ -353,7 +401,7 @@ const montantPourLaPiece = (c: Pick<CollecteMtn, 'montant_xof' | 'frais_ajoutes_
 const idDuVersementMtn = (reference: string): string => `${PREFIXE_DU_VERSEMENT_MTN}${String(reference).toLowerCase()}`;
 
 /** LE VERSEMENT POSÉ SUR LA PIÈCE ET LE RENDEZ-VOUS (même identifiant), caisse « MTN Collection ». */
-function versementMtn(o: { reference: string; montantXof: number; quand: Date; msisdn: string; transaction?: string | null }): VersementLu {
+function versementMtn(o: { reference: string; montantXof: number; quand: Date; msisdn: string; transaction?: string | null; fraisOfferts?: boolean }): VersementLu {
   return {
     id: idDuVersementMtn(o.reference),
     date: jourDeCotonou(o.quand),
@@ -361,22 +409,24 @@ function versementMtn(o: { reference: string; montantXof: number; quand: Date; m
     amountXof: Math.round(Number(o.montantXof) || 0),
     method: CAISSE_MTN_COLLECTION,
     cashbox: CAISSE_MTN_COLLECTION,
-    note: `Réglé par MTN depuis le ${numeroMasque(o.msisdn)}${o.transaction ? ` · transaction ${o.transaction}` : ''} · référence ${String(o.reference).toLowerCase()}`,
+    note: `Réglé par MTN depuis le ${numeroMasque(o.msisdn)}${o.transaction ? ` · transaction ${o.transaction}` : ''} · référence ${String(o.reference).toLowerCase()}${o.fraisOfferts ? ' · frais offerts par la Maison' : ''}`,
   };
 }
 
 /** LA TRACE DU RÈGLEMENT sur la pièce : la forme de `ReglementEnLigne`
     (le Trône en tire l'annonce, le partage du merci et le reçu WhatsApp),
     et ce que la direction lit en plus : la référence MTN, le numéro masqué. */
-type TraceMtn = ReglementEnLigne & { referenceMtn: string; numeroMasque: string; caisse: string; fraisAjoutesXof?: number };
-/** `fraisXof` : les frais que MTN a retenus ; `fraisAjoutesXof` : les 1,6 % qu'elle a payés en plus (20 novembre 2026). */
-function traceMtn(o: { v: VersementLu; reference: string; transaction?: string | null; quand: Date; pourboireXof: number; fraisXof: number; msisdn: string; fraisAjoutesXof?: number }): TraceMtn {
+type TraceMtn = ReglementEnLigne & { referenceMtn: string; numeroMasque: string; caisse: string; fraisAjoutesXof?: number; fraisOfferts?: true };
+/** `fraisXof` : les frais que MTN a retenus ; `fraisAjoutesXof` : les 1,6 % qu'elle a payés en plus (20 novembre 2026) ;
+    `fraisOfferts` : la Maison les lui a offerts (16 décembre 2026). */
+function traceMtn(o: { v: VersementLu; reference: string; transaction?: string | null; quand: Date; pourboireXof: number; fraisXof: number; msisdn: string; fraisAjoutesXof?: number; fraisOfferts?: boolean }): TraceMtn {
   const ajoutes = Math.max(0, Math.round(Number(o.fraisAjoutesXof) || 0));
   return {
     id: o.v.id, transactionId: o.transaction ? String(o.transaction) : String(o.reference).toLowerCase(), payeLe: o.quand.toISOString(),
     montantXof: o.v.amountXof, pourboireXof: Math.round(o.pourboireXof), fraisXof: Math.round(o.fraisXof), moyen: MOYEN_MTN_DIT,
     referenceMtn: String(o.reference).toLowerCase(), numeroMasque: numeroMasque(o.msisdn), caisse: CAISSE_MTN_COLLECTION,
     ...(ajoutes > 0 ? { fraisAjoutesXof: ajoutes } : {}),
+    ...(o.fraisOfferts && !(ajoutes > 0) ? { fraisOfferts: true as const } : {}),
   };
 }
 
@@ -576,7 +626,7 @@ function prenomEtInitiale(fiche: { name?: unknown; prenomUsage?: unknown } | nul
 }
 
 type RdvDuComptoir = { rdv: RdvLu & { numeroAPrevenir?: string }; fiche: { name?: unknown; prenomUsage?: unknown; phone?: unknown; phone2?: unknown } | null; piece: PieceLue | null };
-type TrouveAuComptoir = { rdvId: string; pieceId: string | null; prenom: string; etat: 'a-regler' | 'reglee' | 'sans-piece'; resteXof: number; pourboire: boolean };
+type TrouveAuComptoir = { rdvId: string; pieceId: string | null; prenom: string; etat: 'a-regler' | 'reglee' | 'sans-piece'; resteXof: number; pourboire: boolean; fraisOfferts?: true };
 
 /** LES RENDEZ-VOUS DU JOUR DE CE NUMÉRO : celui à prévenir, ou ceux de la
     fiche ; jamais un annulé ; dans l'ordre de l'heure ; trois au plus. */
@@ -594,14 +644,16 @@ function rdvsDuNumero(o: { msisdn: unknown; jour: string; rdvs: readonly RdvDuCo
         rdvId: x.rdv.id, pieceId: x.piece?.id ?? null, prenom: prenomEtInitiale(x.fiche, x.rdv.clientName),
         etat: !x.piece ? 'sans-piece' : reste > 0 ? 'a-regler' : 'reglee',
         resteXof: Math.round(reste), pourboire: !!x.piece && !((Number(x.piece.tipXof) || 0) > 0),
+        ...(fraisOffertsDuRdv(x.rdv) ? { fraisOfferts: true as const } : {}),
       };
     });
 }
 
 /** CE QUE LA PAGE DU COMPTOIR REÇOIT : un rang, un prénom et une initiale,
-    un état, un reste. Ni identifiant, ni lignes, ni numéro. */
+    un état, un reste ; et, quand la Maison les offre, « frais offerts ». Ni
+    identifiant, ni lignes, ni numéro. */
 const pageDuComptoir = (trouves: readonly TrouveAuComptoir[]) =>
-  trouves.map((t, n) => ({ n, prenom: t.prenom, etat: t.etat, resteXof: t.resteXof, pourboire: t.pourboire }));
+  trouves.map((t, n) => ({ n, prenom: t.prenom, etat: t.etat, resteXof: t.resteXof, pourboire: t.pourboire, ...(t.fraisOfferts && t.etat === 'a-regler' ? { fraisOfferts: true as const } : {}) }));
 
 /* ── LE TRÔNE ────────────────────────────────────────────────────────── */
 
@@ -636,7 +688,7 @@ const estUneTraceMtn = (r: unknown): r is TraceMtn =>
 
 export type {
   FicheDeMtn, EtatDeLaCollecte, GenreDeCollecte, OrigineDeCollecte, CollecteMtn, TraceMtn, RdvDuComptoir, TrouveAuComptoir,
-  IssueDeLaPorte, EtatPourLaPage,
+  IssueDeLaPorte, EtatPourLaPage, FraisOffertsDeLaDemande,
 };
 export {
   RE_MSISDN_DU_BENIN, PREFIXES_MTN_DU_BENIN, msisdnDe, estUnNumeroMtn, numeroDitMtn, numeroMasque,
@@ -644,6 +696,7 @@ export {
   TAUX_DES_FRAIS_MTN, TAUX_AJOUTE_MTN_PCT, fraisAjoutesMtn, TAUX_MAX_DES_FRAIS_PCT, tauxDesReglages, tauxMtnDesReglages, fraisALaChargeDeLaMaison, CAISSE_MTN_COLLECTION, MOYEN_MTN_DIT, PREFIXE_DU_VERSEMENT_MTN, MONTANT_ESSAI_MTN, MONTANT_ESSAI_MTN_MAX,
   POURBOIRE_MTN_MAX, MONTANT_MTN_MAX, DEMANDE_EN_COURS_MS, DEMANDE_EN_VOL_MS, RELECTURE_MIN_MS, MAX_TENTATIVES_MTN, RE_REFERENCE_MTN,
   ETATS_VIVANTS, estVivante, fraisDeMtn, pourboireLu, demandeDeReglement, demandeDEssai, issueDeLaDemande, issueDuStatut,
+  lesFraisOfferts, MARQUE_DES_FRAIS_OFFERTS, demandeParDit, fraisOffertsDeLaCollecte, fraisOffertsDuRdv,
   aRelire, demandeEnCours, recuAPoser, RETARD_DE_POSE_MS, poseEnRetard, retenueDuRdv, montantPourLaPiece, idDuVersementMtn, versementMtn, traceMtn, versementPourLaPorte, REFUS_SANS_JUGEMENT, issueDeLaPorte, rdvApresMtn,
   depenseDesFraisMtn, MOTIF_FRAIS_MTN_GARDES, fraisMtnGardes, entreeDesFraisGardes, caisseMtnNeuve, statutPourLaPage, raisonDiteALaCliente, ETAT_DE_LA_COLLECTE_DIT,
   cleDuNumeroMtn, prenomEtInitiale, rdvsDuNumero, pageDuComptoir, peutOuvrirLaCollecte, jourDeLaCollecte,

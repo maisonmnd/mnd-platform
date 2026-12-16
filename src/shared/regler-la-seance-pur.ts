@@ -309,6 +309,24 @@ export type ProchainRituelPropose = {
 export const nomDInviteePropre = (nom: unknown): string =>
   String(nom ?? '').replace(/\s+/g, ' ').trim().slice(0, 18);
 
+/** LES FRAIS OFFERTS PAR LA MAISON — 16 décembre 2026 (Portes du paiement,
+    VS ; décisions D7 et M10). La direction seule coche « Offrir les frais »
+    sur la fiche du rendez-vous : le Trône écrit `fraisOfferts: { par, le }`
+    sur le rendez-vous. Toute demande MTN pour lui part alors SANS les 1,6 %
+    (la vente, la page Régler, le lien), et la page Régler ne les montre pas.
+    KkiaPay n'est pas concerné : il ajoute lui-même ses frais, chez lui.
+    Une marque sans date lisible ne vaut rien ; `par` dit qui l'a posée. */
+export type FraisOffertsDuRdv = { par: string; le: string };
+export function fraisOffertsDuRdv(rdv: unknown): FraisOffertsDuRdv | null {
+  const f = rdv && typeof rdv === 'object' ? (rdv as { fraisOfferts?: unknown }).fraisOfferts : null;
+  if (!f || typeof f !== 'object' || Array.isArray(f)) return null;
+  const m = f as { par?: unknown; le?: unknown };
+  const le = typeof m.le === 'string' ? m.le.trim() : '';
+  if (!le || !Number.isFinite(Date.parse(le))) return null;
+  const par = typeof m.par === 'string' ? m.par.replace(/\s+/g, ' ').trim().slice(0, 60) : '';
+  return { par: par || 'la direction', le };
+}
+
 /** CE QUE LA PAGE REÇOIT, et rien de plus : ni numéro, ni nom de famille. */
 export function pageDuLien(o: { rdv: RdvLu | null; piece: PieceLue | null; nomDeLaCliente?: string; prenom?: string; branchId?: string; maintenant: Date; parInvitee?: boolean; etoilesJeton?: string }) {
   const e = etatDuLien(o.rdv, o.piece);
@@ -349,6 +367,9 @@ export function pageDuLien(o: { rdv: RdvLu | null; piece: PieceLue | null; nomDe
     /* Elle a terminé elle-même et sa pièce n'est pas encore écrite : le
        Trône la prépare, la page attend (6 novembre 2026). */
     ...(e.etat === 'sans-piece' && o.rdv?.termineParElle?.le ? { enPreparation: true } : {}),
+    /* LES FRAIS MTN OFFERTS PAR LA MAISON (16 décembre 2026) : la page ne
+       les ajoute pas ; le serveur de MTN relit la même marque. */
+    ...(e.etat === 'a-regler' && fraisOffertsDuRdv(o.rdv) ? { fraisMtnOfferts: true } : {}),
   };
 }
 

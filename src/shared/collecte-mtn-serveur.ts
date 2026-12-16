@@ -8,7 +8,11 @@ const URL_PROJET = (import.meta.env.VITE_SUPABASE_URL as string | undefined) ?? 
 const CLE_ANON = (import.meta.env.VITE_SUPABASE_ANON_KEY as string | undefined) ?? '';
 export const FONCTION_DE_LA_COLLECTE = 'collecte-mtn';
 
-export type RdvAuComptoir = { n: number; prenom: string; etat: 'a-regler' | 'reglee' | 'sans-piece'; resteXof: number; pourboire: boolean };
+export type RdvAuComptoir = {
+  n: number; prenom: string; etat: 'a-regler' | 'reglee' | 'sans-piece'; resteXof: number; pourboire: boolean;
+  /** Les frais MTN offerts par la Maison sur ce rendez-vous (Portes du paiement, VS) : la demande part sans eux. */
+  fraisOfferts?: boolean;
+};
 export type ReponseCollecte = {
   ok?: boolean;
   erreur?: string;

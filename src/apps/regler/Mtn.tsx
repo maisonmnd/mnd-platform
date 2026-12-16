@@ -154,8 +154,12 @@ function ChampDuNumero({ valeur, onChange, autoFocus }: { valeur: string; onChan
     (`geste`), et le geste se dit au Trône (`onGeste`) avant que la demande
     ne part. `masque` cache le bloc quand elle a choisi un autre moyen, SANS
     le démonter : une demande MTN en vol ne doit pas être oubliée en route. */
-export function PayerParMtn({ jeton, totalXof, pourboireXof, onOccupe, onRegle, masque, onOuverte, onGeste, geste, bloque }: {
+export function PayerParMtn({ jeton, totalXof, pourboireXof, onOccupe, onRegle, masque, onOuverte, onGeste, geste, bloque, fraisOfferts }: {
   jeton: string; totalXof: number; pourboireXof: number;
+  /** LES FRAIS MTN OFFERTS PAR LA MAISON (Portes du paiement, VS, 16 décembre
+      2026) : la direction les a offerts sur ce rendez-vous (`fraisMtnOfferts`
+      de la page) ; le serveur de MTN relit la même marque. */
+  fraisOfferts?: boolean;
   onOccupe: (occupe: boolean) => void; onRegle: (payeXof: number, honore: boolean) => void;
   masque?: boolean; onOuverte?: (ouverte: boolean) => void;
   onGeste?: () => void;
@@ -188,13 +192,15 @@ export function PayerParMtn({ jeton, totalXof, pourboireXof, onOccupe, onRegle, 
   const lu = msisdnDe(numero);
 
   if (d.k === 'attente') return <Attente montantXof={d.montantXof} />;
-  /* LES 1,6 % DE MTN, AJOUTÉS (20 novembre 2026), comme le serveur les compte. */
-  const frais = fraisAjoutesMtn(totalXof, tauxMtn);
+  /* LES 1,6 % DE MTN, AJOUTÉS (20 novembre 2026), comme le serveur les compte ; offerts par la Maison (16 décembre 2026), aucun. */
+  const frais = fraisOfferts ? 0 : fraisAjoutesMtn(totalXof, tauxMtn);
   const demande = () => { if (bloque) return; void lance(() => demandeParLeLien(jeton, lu ?? '', pourboireXof)); };
   return (
     <div className="rg-mtn">
       <p className="rg-mtn-titre">Payer par MTN</p>
-      <p className="rg-doux rg-petit">La demande arrive sur votre téléphone. Frais MTN ajoutés ({String(tauxMtn).replace('.', ',')} %) : {francs(frais)}.</p>
+      {fraisOfferts
+        ? <p className="rg-doux rg-petit" data-regler="frais-mtn-offerts">La demande arrive sur votre téléphone. Frais MTN offerts par la Maison.</p>
+        : <p className="rg-doux rg-petit">La demande arrive sur votre téléphone. Frais MTN ajoutés ({String(tauxMtn).replace('.', ',')} %) : {francs(frais)}.</p>}
       <ChampDuNumero valeur={numero} onChange={setNumero} />
       {geste
         ? geste({ montantXof: totalXof + frais, disabled: !!bloque || !lu || !estUnNumeroMtn(lu) || d.k === 'envoi', onTenue: () => { if (bloque) return; onGeste?.(); demande(); } })
@@ -248,8 +254,8 @@ export function Comptoir() {
   const recommence = () => { remet(); setChoisi(null); setTrouves(null); setMerci(0); setAutre(false); setSaisie(''); setSouci(''); };
 
   const avantFrais = choisi ? choisi.resteXof + (choisi.pourboire ? merci : 0) : 0;
-  /* LES 1,6 % DE MTN, AJOUTÉS (20 novembre 2026), comme le serveur les compte. */
-  const frais = fraisAjoutesMtn(avantFrais, tauxMtn);
+  /* LES 1,6 % DE MTN, AJOUTÉS (20 novembre 2026), comme le serveur les compte ; offerts par la Maison sur son rendez-vous (16 décembre 2026), aucun. */
+  const frais = choisi?.fraisOfferts ? 0 : fraisAjoutesMtn(avantFrais, tauxMtn);
   const total = avantFrais + frais;
 
   return (
@@ -362,7 +368,9 @@ export function Comptoir() {
                 </div>
               )}
               <div className="rg-lignes">
-                <div className="rg-ligne rg-doux"><span>Frais MTN, ajoutés ({String(tauxMtn).replace('.', ',')} %)</span><span>+ {francs(frais)}</span></div>
+                {choisi.fraisOfferts
+                  ? <div className="rg-ligne rg-doux" data-regler="frais-mtn-offerts"><span>Frais MTN</span><span>offerts par la Maison</span></div>
+                  : <div className="rg-ligne rg-doux"><span>Frais MTN, ajoutés ({String(tauxMtn).replace('.', ',')} %)</span><span>+ {francs(frais)}</span></div>}
                 <div className="rg-ligne rg-fort"><span>Total demandé par MTN</span><span>{francs(total)}</span></div>
               </div>
               <button type="button" className="rg-regler" disabled={d.k === 'envoi' || !lu}

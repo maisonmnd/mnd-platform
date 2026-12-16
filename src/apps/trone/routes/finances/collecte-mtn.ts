@@ -55,7 +55,11 @@ export const essaieLeCompteDeCollecte = (numero: string) => appelleLaCollecte<Es
 /* ══ LOT B : L'ESSAI DE 100 F, L'INTERRUPTEUR, LES RÈGLEMENTS DU JOUR ══ */
 
 /** `a-rapprocher` (collecte-mtn 2026-12-02-a) : reçu par MTN, mais la porte n'a rien posé sur la pièce. */
-export type ReponseDeLaDemande = { reference?: string; etat?: EtatPourLaPage; montantXof?: number; raison?: string; erreur?: string };
+export type ReponseDeLaDemande = {
+  reference?: string; etat?: EtatPourLaPage; montantXof?: number; raison?: string; erreur?: string;
+  /** Les frais offerts par la Maison (Portes du paiement, VS) : le serveur les a offerts, ou il a refusé l'offre. */
+  fraisOfferts?: boolean; fraisOffertsRefuses?: boolean;
+};
 
 /** L'ESSAI DE 100 F depuis le numéro de la direction (500 F au plus) : une
     vraie demande MTN, qu'elle valide elle-même sur son téléphone. */
@@ -64,9 +68,11 @@ export const demandeLEssai = (numero: string, montantXof = 100) =>
 /** « PAYER PAR MTN » DE LA FENÊTRE ENCAISSER (11 novembre 2026) : le personnel
     envoie la demande au numéro MTN de la cliente, pour ce rendez-vous ; le
     serveur prend le reste de la pièce. `sans_piece` : la pièce n'est pas
-    encore montée, on redemande. */
-export const demandeDuTrone = (rdvId: string, numero: string, pourboireXof: number) =>
-  appelleLaCollecte<ReponseDeLaDemande>({ action: 'demander-trone', rdvId, numero, pourboireXof: Math.max(0, Math.round(pourboireXof)) });
+    encore montée, on redemande. `offre` (Portes du paiement, VS) : « Offrir
+    les frais » de la vente ; le serveur ne la croit que d'une session de la
+    direction, `offertsPar` n'est qu'un nom dit. */
+export const demandeDuTrone = (rdvId: string, numero: string, pourboireXof: number, offre?: { fraisOfferts: true; offertsPar: string }) =>
+  appelleLaCollecte<ReponseDeLaDemande>({ action: 'demander-trone', rdvId, numero, pourboireXof: Math.max(0, Math.round(pourboireXof)), ...(offre ? { fraisOfferts: true, offertsPar: offre.offertsPar } : {}) });
 /** Où en est une demande (la même relecture que la page de la cliente). */
 export const statutDeLaCollecte = (reference: string) => appelleLaCollecte<ReponseDeLaDemande>({ action: 'statut', reference });
 /** Ouvrir ou fermer le règlement par MTN aux clientes ; le serveur n'ouvre qu'après un essai reçu. */

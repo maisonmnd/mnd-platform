@@ -43,14 +43,16 @@ const PANNES = [
   /* Le serveur MTN */
   ['le serveur lit un taux de 50 %', MTNPUR, 'const TAUX_MAX_DES_FRAIS_PCT = 10;', 'const TAUX_MAX_DES_FRAIS_PCT = 100;'],
   ['le serveur prend le taux ajoute pour le retenu', MTNPUR, '    retenuPct: tauxDesReglages(r.mtnRetenuPct,', '    retenuPct: tauxDesReglages(r.mtnAjoutePct,'],
-  ['la demande ignore le taux lu', MTNPUR, '  const fraisAjoutes = fraisAjoutesMtn(reste + pourboire, o.tauxAjoutePct);', '  const fraisAjoutes = fraisAjoutesMtn(reste + pourboire);'],
+  /* La ligne porte désormais les frais offerts (Portes du paiement, VS, 16 décembre 2026). */
+  ['la demande ignore le taux lu', MTNPUR, '  const fraisAjoutes = o.fraisOfferts ? 0 : fraisAjoutesMtn(reste + pourboire, o.tauxAjoutePct);', '  const fraisAjoutes = o.fraisOfferts ? 0 : fraisAjoutesMtn(reste + pourboire);'],
   ['la fonction ne passe pas le taux a la demande', SRV, '    tauxAjoutePct: (await lesTaux()).ajoutePct,\n', ''],
   ['le GET ne dit pas le taux', SRV, ", fraisAjoutesPct: (await lesTaux()).ajoutePct }); // la santé", ' }); // la santé'],
   ['la pose garde 1,2 %', SRV, '  const frais = fraisDeMtn(c.montant_xof, taux.retenuPct);', '  const frais = fraisDeMtn(c.montant_xof);'],
   /* Les ecrans */
   ['la carte au terminal garde son taux d avant', ACTIONS, "[ligneDesFraisDeCarte(totalFrais, `il-frais-${uid()}`, tauxDe(settings.frais, 'carteTerminalPct'))]", '[ligneDesFraisDeCarte(totalFrais, `il-frais-${uid()}`)]'],
   ['une phrase du choix sans les taux', ACTIONS, 'taux: tauxDesPhrases, railsDuServeur, bloc: true,', 'railsDuServeur, bloc: true,'],
-  ['la page Regler compte a 1,6 %', PAGE, '  const frais = fraisAjoutesMtn(totalXof, tauxMtn);', '  const frais = fraisAjoutesMtn(totalXof);'],
+  /* Les frais offerts (Portes du paiement, VS, 16 décembre 2026) : la ligne porte l'offre de la Maison. */
+  ['la page Regler compte a 1,6 %', PAGE, '  const frais = fraisOfferts ? 0 : fraisAjoutesMtn(totalXof, tauxMtn);', '  const frais = fraisOfferts ? 0 : fraisAjoutesMtn(totalXof);'],
   ['tout le personnel ecrit un taux', CARTE, "    if (!estDirection) { toast('Ce réglage appartient à la direction.');", "    if (false) { toast('Ce réglage appartient à la direction.');"],
   ['la case se fige tant que le role se charge', CARTE, 'fige={pret && !estDirection}', 'fige={!estDirection}'],
   ['le taux n est plus qu un filigrane', CARTE, 'value={brouillon ?? enVigueur}', "value={brouillon ?? ''}"],

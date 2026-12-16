@@ -63,6 +63,14 @@ export type Appointment = {
       s'en va avec lui. La règle : `shared/at-your-home-pur` (`estADomicile`
       lit l'un OU l'autre). Absent : à la Maison. */
   domicile?: { adresse?: string; note?: string };
+  /** LES FRAIS MTN OFFERTS — 16 décembre 2026 (Portes du paiement, VS ;
+      décisions D7 et M10). La direction seule coche « Offrir les frais » dans
+      la fiche du rendez-vous : toute demande MTN pour lui (la vente, la page
+      Régler, le lien) part sans les 1,6 %, et la page Régler ne les montre
+      pas ; KkiaPay garde les siens. `collecte-mtn` relit cette marque en
+      base. La règle : `fraisOffertsDuRdv` (shared/regler-la-seance-pur).
+      Absent : la cliente paie les frais MTN. */
+  fraisOfferts?: { par: string; le: string };
   /** Nom de la cliente au moment du RDV — porté depuis Ma Couronne pour que Le Trône
       l'affiche même si la fiche n'est pas (encore) synchronisée, et pour l'auto-réparation. */
   clientName?: string;

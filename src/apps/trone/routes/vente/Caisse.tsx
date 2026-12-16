@@ -135,7 +135,7 @@ import { PayerParMtnAuTrone } from '../clients/PayerParMtnAuTrone';
 import { PayerParKkiapayAuTrone, QrDuReglementEnLigne } from '../clients/KkiapayAuTrone';
 import { signaleMtnFerme, signaleUnePanne, signaleUneReussite } from '../clients/sante-des-moyens';
 import { adresseDuLien, poseLeLienDeReglement } from '../../../../shared/regler-la-seance';
-import { CAISSE_EN_LIGNE as CAISSE_KKIAPAY, heureDeCotonou } from '../../../../shared/regler-la-seance-pur';
+import { CAISSE_EN_LIGNE as CAISSE_KKIAPAY, fraisOffertsDuRdv, heureDeCotonou } from '../../../../shared/regler-la-seance-pur';
 import { CAISSE_MTN_COLLECTION, caisseMtnNeuve } from '../../../../shared/collecte-mtn-pur';
 import { motDuLienRegler } from '../../../../shared/regler-par-fedapay-pur';
 import { cheminDeLaConversation } from '../../../../shared/conversations';
@@ -1406,6 +1406,8 @@ export default function Caisse() {
   const [avoirOuvert, setAvoirOuvert] = useState(false);
   const [tapGoChoisi, setTapGoChoisi] = useState(false);
   const [sansFraisTerminal, setSansFraisTerminal] = useState(false);
+  /* « Offrir les frais » sous Payer par MTN (Portes du paiement, VS) : la direction seule. */
+  const [sansFraisMtn, setSansFraisMtn] = useState(false);
   /* La capture d'un autre jour, pour qui n'est pas la direction (D8). */
   const [avisDeLaDate, setAvisDeLaDate] = useState<string | null>(null);
   const autresDeLaVente = autresDuComptoir(methods, { estDirection, mndOn, tapGoOuvert: mndOn && tapGoOuvert(reglagesMnd) });
@@ -1468,6 +1470,7 @@ export default function Caisse() {
     setAvoirOuvert(false);
     setTapGoChoisi(false);
     setSansFraisTerminal(false);
+    setSansFraisMtn(false);
     setAvisDeLaDate(null);
     setAvisDeLaReprise(null);
     setAvisDeLaPieceNee(null);
@@ -2120,10 +2123,17 @@ export default function Caisse() {
       les offre (M10). */
   const moyenDesFrais: MoyenDesFrais | null = optionDuPay && optionDuPay !== 'fedapay' && optionDuPay !== 'tapgo' ? optionDuPay : null;
   const peutOffrirIci = optionDuPay === 'terminal' && !fxOnEff && peutOffrirLesFrais(estDirection, 'terminal');
+  /** LES FRAIS MTN OFFERTS (Portes du paiement, VS, 16 décembre 2026) : la
+      marque du rendez-vous (la direction l'a cochée dans sa fiche), sinon
+      « Offrir les frais » sous Payer par MTN, la direction seule. Le serveur
+      ne croit ni l'une ni l'autre sans les relire chez lui. */
+  const marqueMtnDuRdv = optionDuPay === 'mtn' && rituelChoisi ? fraisOffertsDuRdv(rituelChoisi) : null;
+  const peutOffrirMtn = optionDuPay === 'mtn' && !!rituelChoisi && !marqueMtnDuRdv && peutOffrirLesFrais(estDirection, 'mtn');
+  const fraisMtnOfferts: 'rdv' | 'comptoir' | null = marqueMtnDuRdv ? 'rdv' : peutOffrirMtn && sansFraisMtn ? 'comptoir' : null;
   const fraisDuPaiement = moyenDesFrais && !ticketVide && resteApresParts > 0
     ? fraisDuMoyen(fxOnEff && moyenDesFrais === 'terminal' ? 'autre' : moyenDesFrais, {
       montantXof: resteApresParts, pourboireXof: pourboire > 0 && beneficiaires.length ? pourboire : 0, reglages: reglagesDesFrais,
-      offerts: peutOffrirIci && sansFraisTerminal, devise: currency,
+      offerts: (peutOffrirIci && sansFraisTerminal) || (moyenDesFrais === 'mtn' && !!fraisMtnOfferts), devise: currency,
     })
     : null;
   /** Ce que la Maison demande au bouton : frais compris quand c'est elle qui les ajoute (M06). */
@@ -4710,6 +4720,10 @@ export default function Caisse() {
                 ligne={ligneDuChoixDuGenre(genre, tuileDuMoyen === 'carte' ? 'carte' : 'mobile', ligneDuChoix)}
                 frais={moyenRefuseV5 ? null : fraisDuPaiement}
                 offrir={peutOffrirIci && fraisDuPaiement && (fraisDuPaiement.fraisXof > 0) ? { offerts: sansFraisTerminal, onChange: setSansFraisTerminal } : null}
+                /* LES FRAIS MTN OFFERTS (Portes du paiement, VS) : la marque du rendez-vous se dit à tous ; la case, à la direction seule. */
+                offrirMtn={moyenRefuseV5 || !fraisDuPaiement || !(fraisDuPaiement.fraisXof > 0) ? null
+                  : marqueMtnDuRdv ? { offerts: true, onChange: () => undefined, marque: marqueMtnDuRdv.par }
+                  : peutOffrirMtn ? { offerts: sansFraisMtn, onChange: setSansFraisMtn } : null}
                 avoir={!estUnGenreDeV5(genre) && posAvoirBal > 0 && aPayerXof > 0 ? {
                   ouvert: avoirOuvert || posAvoir > 0, montantStr: avoirStr, maxXof: avoirMaxXof, onMontant: setAvoirStr, prisXof: posAvoir, resteXof: resteApresParts,
                   ...(payeurDuCompteId && payeurDuCompteId !== clientId ? { compte: payeurDuCompte?.name ?? 'famille' } : {}),
@@ -4902,6 +4916,8 @@ export default function Caisse() {
                       onReussite={() => signaleUneReussite('mtn')}
                       /* « Encaisser 25 416 F + 1 000 F de pourboire » : la part frais compris (la Maison les ajoute, M06), le pourboire dit à côté (constat 9). */
                       libelleDuBouton={libelleDuBoutonMtn(boutonXof, pourboire, (n) => fmtMoney(n, currency))}
+                      /* Les frais MTN offerts (VS) : la marque du rendez-vous, ou la case de la direction ; le serveur décide. */
+                      fraisOfferts={fraisMtnOfferts}
                     />
                   ) : optionServeur === 'kkiapay' ? (
                     <PayerParKkiapayAuTrone

@@ -98,7 +98,7 @@ const PANNES = [
   { nom: 'la lecture ne porte pas le merci note', fichier: SERVEUR_PAGE, avant: "appel({ action: 'lire', jeton, ...champsDuChoix(choixEnVol.get(jeton)) })", apres: "appel({ action: 'lire', jeton })" },
   { nom: 'le Trone rouvre KkiaPay pendant une verification', fichier: TRONE, avant: '    if (r.ok && r.enVerification) return { erreur:', apres: '    if (false) return { erreur:' },
   { nom: 'kkiapay-tpe range un paiement court', fichier: KTPE, avant: " || String(deja.data?.cibleVisee ?? '').trim()", apres: '' },
-  { nom: 'la version de regler-la-seance ne bouge pas', fichier: REG, avant: "const VERSION = '2026-12-02-a';", apres: "const VERSION = '2026-11-26-b';" },
+  { nom: 'la version de regler-la-seance ne bouge pas', fichier: REG, avant: "const VERSION = '2026-12-16-a';", apres: "const VERSION = '2026-11-26-b';" },
   { nom: 'la Gamme ecrit sans condition', fichier: REG, avant: "    if (piece.updated_at) q = q.eq('updated_at', piece.updated_at);\n", apres: '' },
   { nom: 'le paiement court accuse en silence', fichier: WEB, avant: '        if (paid > 0) await noteLeSousPaiement(admin, { transactionId, tx, partnerId, branchId, clientId: state?.clientId, attenduXof: expected });\n', apres: '' },
   { nom: 'le paiement court porte sa cible', fichier: WEB, avant: "method: o.tx.source ?? undefined, partnerId: '', cibleVisee: o.partnerId,", apres: 'method: o.tx.source ?? undefined, partnerId: o.partnerId, cibleVisee: o.partnerId,' },
@@ -157,7 +157,7 @@ const PANNES = [
   /* L07 (Portes du paiement, 2 décembre 2026) : MTN demandé passe par la porte. */
   { nom: 'MTN reecrit la piece au lieu de passer par la porte', fichier: MTN_FN, avant: "  const r = await base('rpc/verse_sur_la_piece', { method: 'POST', body: JSON.stringify({ p_piece_id: pieceId, p_versement: versement }) });",
     apres: "  const r = await base(`invoices?id=eq.${enc(pieceId)}`, { method: 'PATCH', body: JSON.stringify({ data: versement }) });" },
-  { nom: 'la version de collecte-mtn ne bouge pas', fichier: MTN_FN, avant: "const VERSION = '2026-12-02-a';", apres: "const VERSION = '2026-11-26-a';" },
+  { nom: 'la version de collecte-mtn ne bouge pas', fichier: MTN_FN, avant: "const VERSION = '2026-12-16-a';", apres: "const VERSION = '2026-11-26-a';" },
   { nom: 'le brut MTN passe a la porte', fichier: MTN_PUR, pglite: true, avant: '    montantXof: montantPourLaPiece(c),', apres: '    montantXof: Math.round(Number(c.montant_xof) || 0),' },
   { nom: 'MTN lit un refus de la porte comme une pose', fichier: MTN_PUR, pglite: true, avant: "  return { k: 'a-rapprocher', raison: raison || 'rien_pose' };", apres: "  return { k: 'pose', versementXof: 0, pourboireXof: 0, resteXof: 0 };" },
 ];

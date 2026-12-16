@@ -5,6 +5,7 @@ import { estUnNumeroMtn, fraisAjoutesMtn, msisdnDe, raisonDiteALaCliente } from 
 import { SANS_SERVEUR, demandeDuTrone, statutDeLaCollecte } from '../finances/collecte-mtn';
 import { useSettings } from '../../../../shared/settings';
 import { tauxDe, tauxDit } from '../../../../shared/frais-des-moyens-pur';
+import { quiEncaisse } from '../../../../shared/finance';
 
 /* ══ « PAYER PAR MTN » DANS LA FENÊTRE ENCAISSER — 11 novembre 2026 ═════
    « Il faut mettre Payer par MTN » (Yéman, devant « Encaisser le rituel »).
@@ -73,8 +74,14 @@ const numeroDeDepart = (tel: string | undefined): string => {
     ni l'autre. */
 const PANNES_MTN = new Set(['indisponible', SANS_SERVEUR]);
 
-export function PayerParMtnAuTrone({ rdvId, telephone, resteXof, pourboireXof, currency, emetLaPiece, onRegle, onQuitte, onOccupe, onPanne, onFerme, onReussite, libelleDuBouton }: {
+export function PayerParMtnAuTrone({ rdvId, telephone, resteXof, pourboireXof, currency, emetLaPiece, onRegle, onQuitte, onOccupe, onPanne, onFerme, onReussite, libelleDuBouton, fraisOfferts }: {
   rdvId: string;
+  /** LES FRAIS MTN OFFERTS (Portes du paiement, VS, 16 décembre 2026) :
+      `rdv`, la direction les a offerts sur la fiche du rendez-vous (le
+      serveur relit la marque) ; `comptoir`, la direction coche « Offrir les
+      frais » dans la vente (le serveur vérifie sa session). Le serveur
+      décide : sa réponse dit s'il les a offerts. */
+  fraisOfferts?: 'rdv' | 'comptoir' | null;
   telephone?: string;
   resteXof: number;
   pourboireXof: number;
@@ -116,8 +123,10 @@ export function PayerParMtnAuTrone({ rdvId, telephone, resteXof, pourboireXof, c
   /* Le taux de Paramètres › Paiements (22 novembre 2026), celui que le serveur lit aussi. */
   const [reglages] = useSettings();
   const tauxMtn = tauxDe(reglages.frais, 'mtnAjoutePct');
-  const frais = fraisAjoutesMtn(resteXof + Math.max(0, pourboireXof), tauxMtn);
+  const frais = fraisOfferts ? 0 : fraisAjoutesMtn(resteXof + Math.max(0, pourboireXof), tauxMtn);
   const total = resteXof + Math.max(0, pourboireXof) + frais;
+  /* Le serveur n'a pas offert les frais qu'on lui demandait : il le dit, la vente le dit. */
+  const [avisDesFrais, setAvisDesFrais] = useState<string | null>(null);
 
   const relis = async (reference: string) => {
     let aPoserXof: number | null = null;
@@ -143,11 +152,18 @@ export function PayerParMtnAuTrone({ rdvId, telephone, resteXof, pourboireXof, c
     if (!p.ok) { setEtat({ k: 'erreur', dit: `La facture ne peut pas être émise : ${p.erreur ?? 'raison inconnue'}.` }); return; }
     /* LA PIÈCE MONTE AU SERVEUR PAR LA SYNCHRO : on redemande tant qu'elle
        n'y est pas, quelques secondes au plus. */
+    setAvisDesFrais(null);
     for (let i = 0; i < ESSAIS_PIECE && vivant.current; i++) {
-      const r = await demandeDuTrone(rdvId, lu, pourboireXof);
+      /* « Offrir les frais » de la vente : le nom de qui les offre voyage ; le serveur, lui, relit sa session. */
+      const r = await demandeDuTrone(rdvId, lu, pourboireXof, fraisOfferts === 'comptoir' ? { fraisOfferts: true, offertsPar: quiEncaisse() ?? 'la direction' } : undefined);
       if (!vivant.current) return;
       if (r.reference) {
         onReussite?.();
+        if (fraisOfferts && !r.fraisOfferts) {
+          setAvisDesFrais(r.fraisOffertsRefuses
+            ? 'Le serveur n’a pas offert les frais : seule une session de la direction les offre. La demande est partie frais MTN compris.'
+            : 'Le serveur n’a pas offert les frais : la marque du rendez-vous ne lui est pas encore arrivée. La demande est partie frais MTN compris.');
+        }
         if (r.etat === 'refuse') { setEtat({ k: 'refuse', dit: raisonDiteALaCliente(r.raison) }); return; }
         setEtat({ k: 'attente', reference: r.reference, montantXof: r.montantXof ?? total });
         void relis(r.reference);
@@ -207,8 +223,12 @@ export function PayerParMtnAuTrone({ rdvId, telephone, resteXof, pourboireXof, c
     <div style={BLOC}>
       <span>
         La demande part sur son téléphone : <b>{fmtMoney(total, currency)}</b>
-        {pourboireXof > 0 ? `, dont ${fmtMoney(pourboireXof, currency)} de pourboire` : ''}, frais MTN de {tauxDit(tauxMtn)} % compris ({fmtMoney(frais, currency)}). Elle valide avec son code secret.
+        {pourboireXof > 0 ? `, dont ${fmtMoney(pourboireXof, currency)} de pourboire` : ''}
+        {fraisOfferts
+          ? <span data-mtn-au-trone="frais-offerts">, frais MTN offerts par la Maison{fraisOfferts === 'rdv' ? ' (sur son rendez-vous)' : ''}</span>
+          : <>, frais MTN de {tauxDit(tauxMtn)} % compris ({fmtMoney(frais, currency)})</>}. Elle valide avec son code secret.
       </span>
+      {avisDesFrais && <span role="alert" data-mtn-au-trone="frais-pas-offerts">{avisDesFrais}</span>}
       {(etat.k === 'pret' || etat.k === 'erreur' || etat.k === 'refuse' || etat.k === 'delai') && (
         <div style={{ display: 'flex', gap: 8, alignItems: 'center', flexWrap: 'wrap' }}>
           <Input value={numero} onChange={(e) => setNumero(e.target.value)} inputMode="tel" placeholder="Son numéro MTN, 01 …" aria-label="Numéro MTN de la cliente" style={{ maxWidth: 200 }} />

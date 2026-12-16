@@ -863,7 +863,7 @@ export default function App() {
             {/* MTN RESTE MONTÉ sur les trois écrans, caché hors de « Régler » :
                 une demande en vol ne s'oublie jamais en route (`masque`). */}
             {!p.sansPiece && !p.tetes && (
-              <PayerParMtn jeton={jeton} totalXof={total} pourboireXof={p.pourboire ? pourboire : 0} onOccupe={setMtnOccupe}
+              <PayerParMtn jeton={jeton} totalXof={total} pourboireXof={p.pourboire ? pourboire : 0} onOccupe={setMtnOccupe} fraisOfferts={p.fraisMtnOfferts === true}
                 masque={moyen !== 'mtn' || pasVu !== 'regler'} onOuverte={setMtnOuvert} bloque={railsFermes}
                 onGeste={() => { void poseLeSceau(jeton, 'mtn'); }}
                 geste={(o) => <Sceau montantXof={o.montantXof} disabled={o.disabled} onTenue={o.onTenue}

@@ -90,8 +90,8 @@ const BRANCHEMENTS = [
     return a >= 0 && b > a && t.slice(a + DEBUT.length, b).trim() === NOMS.map((x) => d.get(x)).join('\n\n')
       && l(COPIE).includes("  'porteDeLaTransaction', 'laLigneDeLaReleve', 'lesPlusRecentes', 'lignesAPoser', 'lignesAMarquer', 'leFoyerEstEntier',\n];");
   }],
-  ['C8 la version 2026-12-02-a ; la chance de sa page et le jour de verification ne vivent qu une fois', (l) =>
-    l(REG).includes("const VERSION = '2026-12-02-a';")
+  ['C8 la version 2026-12-16-a ; la chance de sa page et le jour de verification ne vivent qu une fois', (l) =>
+    l(REG).includes("const VERSION = '2026-12-16-a';")
     && (l(REG).match(/const LA_CHANCE_DE_SA_PAGE_MS = /g) ?? []).length === 1
     && (l(REG).match(/const PAIEMENT_EN_VERIFICATION_MS = /g) ?? []).length === 1],
   ['C9 la migration : retiree puis reposee, toutes les cinq minutes, l appel exact, la table et le guet fermes, le repli dit', (l) => {
@@ -142,7 +142,7 @@ const PANNES = [
   { nom: 'ce que portent les pieces n est pas lu avant le plafond', fichier: REG, avant: '  const porte = enLice.length ? await ceQuiEstPorte(enLice) : new Map<string, number>();', apres: '  const porte = new Map<string, number>();' },
   { nom: 'l action n est pas branchee', fichier: REG, avant: "    if (b.action === 'poser-le-registre') return await poserLeRegistre(req, b);\n", apres: '' },
   { nom: 'a blanc pose quand meme', fichier: REG, avant: '  if (b?.aBlanc === true) {', apres: '  if (false) {' },
-  { nom: 'la version ne bouge pas', fichier: REG, avant: "const VERSION = '2026-12-02-a';", apres: "const VERSION = '2026-12-01-d';" },
+  { nom: 'la version ne bouge pas', fichier: REG, avant: "const VERSION = '2026-12-16-a';", apres: "const VERSION = '2026-12-01-d';" },
   { nom: 'la copie de la regle derive dans la fonction', fichier: REG, avant: "  if (String(d.origine ?? '') === 'tpe') return null;\n", apres: '' },
   { nom: 'le bloc de la cle retouche dans la fonction', fichier: REG, avant: '  return diff === 0 && x.length > 0;', apres: '  return diff === 0;' },
   { nom: 'la fonction sort de la table des copies de la cle', fichier: TABLE, avant: "    'supabase/functions/regler-la-seance/index.ts',\n  ] },", apres: '  ] },' },

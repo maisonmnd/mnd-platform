@@ -112,14 +112,15 @@ const PANNES = [
   ['la page Regler dit regle sur un MTN a rapprocher', MTN_PAGE, "      if (s.etat === 'a-rapprocher') { setD({ k: 'a-rapprocher', montantXof: s.montantXof ?? montantXof }); return; }\n", ''],
   ['la page Regler laisse payer une seconde fois', MTN_PAGE, "  const occupe = d.k === 'envoi' || d.k === 'attente' || d.k === 'a-poser' || d.k === 'a-rapprocher';", "  const occupe = d.k === 'envoi' || d.k === 'attente' || d.k === 'a-poser';"],
   ['la direction ne lit pas une piece annulee', BANDEAU, "  piece_annulee: 'la pièce a été annulée',\n", ''],
-  ['la version de collecte-mtn ne bouge pas', FONCTION, "const VERSION = '2026-12-02-a';", "const VERSION = '2026-11-26-a';"],
+  ['la version de collecte-mtn ne bouge pas', FONCTION, "const VERSION = '2026-12-16-a';", "const VERSION = '2026-11-26-a';"],
   ['le rendez-vous ne suit plus sa piece', FONCTION, '  const s = await suisLeRdv(c.rdv_id, posee, c.piece_id, issue.resteXof, quand.getTime());', "  const s = { honore: false, nom: '' };"],
   ['les frais gardes oublies', FONCTION, "    await base('entrees_hors_activite', { method: 'POST', headers: { Prefer: 'resolution=ignore-duplicates,return=minimal' }, body: JSON.stringify({ id: h.id, branch_id: branche, data: h }) });", ''],
   ['les frais gardes comptent tout', PUR, '  Math.max(0, Math.max(0, Math.round(Number(fraisAjoutesXof) || 0)) - Math.max(0, Math.round(Number(fraisMtnXof) || 0)));', '  Math.max(0, Math.round(Number(fraisAjoutesXof) || 0));'],
   ['les frais gardes au mauvais tiroir', PUR, '    cashbox: CAISSE_MTN_COLLECTION,\n    note: `Les ${dit(', "    cashbox: 'Espèces',\n    note: `Les ${dit("],
   ['les frais de la cliente ignores a la confirmation', FONCTION, '  const aSaCharge = fraisALaChargeDeLaMaison(frais, fraisAjoutes);', '  const aSaCharge = frais;'],
-  ['pas de frais ajoutes', PUR, '  const fraisAjoutes = fraisAjoutesMtn(reste + pourboire, o.tauxAjoutePct);', '  const fraisAjoutes = 0;'],
-  ['les frais sans le merci', PUR, '  const fraisAjoutes = fraisAjoutesMtn(reste + pourboire, o.tauxAjoutePct);', '  const fraisAjoutes = fraisAjoutesMtn(reste, o.tauxAjoutePct);'],
+  /* Les frais offerts (Portes du paiement, VS, 16 décembre 2026) : la ligne porte désormais l'offre ; verifie-les-frais-offerts l'éprouve. */
+  ['pas de frais ajoutes', PUR, '  const fraisAjoutes = o.fraisOfferts ? 0 : fraisAjoutesMtn(reste + pourboire, o.tauxAjoutePct);', '  const fraisAjoutes = 0;'],
+  ['les frais sans le merci', PUR, '  const fraisAjoutes = o.fraisOfferts ? 0 : fraisAjoutesMtn(reste + pourboire, o.tauxAjoutePct);', '  const fraisAjoutes = o.fraisOfferts ? 0 : fraisAjoutesMtn(reste, o.tauxAjoutePct);'],
   ['les frais arrondis vers le bas', PUR, '  return b > 0 && p > 0 ? Math.ceil((b * p) / 100 - 1e-9) : 0;', '  return b > 0 && p > 0 ? Math.floor((b * p) / 100) : 0;'],
   ['le plafond oublie les frais', PUR, '  if (reste + pourboire + fraisAjoutes > MONTANT_MTN_MAX) return \'montant\';', '  if (reste + pourboire > MONTANT_MTN_MAX) return \'montant\';'],
   ['la page ne compte pas les frais', MTN_PAGE, '  const total = avantFrais + frais;', '  const total = avantFrais;'],
@@ -1012,7 +1013,7 @@ const reponduIlYa = (ref, ms = 120_000) => { collecte(ref).repondu_le = new Date
 {
   remiseAZero();
   const g = await appelle({ method: 'GET' });
-  dit('L07 la fonction dit sa version : 2026-12-02-a', g.o?.version === '2026-12-02-a', g.t);
+  dit('L07 la fonction dit sa version : 2026-12-16-a', g.o?.version === '2026-12-16-a', g.t);
 }
 {
   /* Le merci fondu : le reste a monté de 1 000 F (moins que son merci de 2 000 F). */

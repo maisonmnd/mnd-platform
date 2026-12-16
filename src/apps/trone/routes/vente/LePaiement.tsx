@@ -55,6 +55,11 @@ export function LePaiement(p: {
   frais?: FraisDuMoyen | null;
   /** « Offrir les frais » : la direction seule (M10). */
   offrir?: { offerts: boolean; onChange: (v: boolean) => void } | null;
+  /** « Offrir les frais » sous Payer par MTN (Portes du paiement, VS,
+      16 décembre 2026) : la direction seule ; le serveur ne croit l'offre
+      que de sa session. `marque` : déjà offerts sur la fiche du rendez-vous,
+      par cette personne (dit à toute l'équipe, rien à cocher). */
+  offrirMtn?: { offerts: boolean; onChange: (v: boolean) => void; marque?: string } | null;
   /** L'AVOIR, PRIS COMME UNE PART (M12) : il ne passe par aucune caisse. */
   avoir?: { ouvert: boolean; montantStr: string; maxXof: number; onMontant: (s: string) => void; prisXof: number; resteXof: number; compte?: string; carte?: ReactNode } | null;
   /** La trace, la devise, ce qui suit le moyen choisi. */
@@ -136,6 +141,14 @@ export function LePaiement(p: {
           <span>Offrir les frais de cette part <span className="trv-paiement__verrou">direction</span></span>
         </label>
       )}
+      {p.offrirMtn && (p.offrirMtn.marque
+        ? <p className="trv-paiement__offrir" data-caisse="frais-mtn-offerts">Frais MTN offerts sur son rendez-vous, par {p.offrirMtn.marque}.</p>
+        : (
+          <label className="trv-paiement__offrir" data-caisse="offrir-les-frais-mtn">
+            <input type="checkbox" checked={p.offrirMtn.offerts} disabled={p.occupe} onChange={(e) => p.offrirMtn!.onChange(e.target.checked)} aria-label="Offrir les frais MTN" />
+            <span>Offrir les frais MTN de cette demande <span className="trv-paiement__verrou">direction</span></span>
+          </label>
+        ))}
 
       {p.children}
 

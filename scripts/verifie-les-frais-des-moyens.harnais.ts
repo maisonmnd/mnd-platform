@@ -120,7 +120,7 @@ dit('le serveur MTN lit les taux dans mnd_settings, a la demande, a la pose, et 
   srv.includes('const frais = fraisDeMtn(c.montant_xof, taux.retenuPct);'),
   srv.includes("frais_xof: fraisDeMtn(c.montant_xof, (await lesTaux()).retenuPct)"),
   /* 2026-12-02-a : MTN passe par la porte (Portes du paiement, L07) ; la lecture des taux n'a pas bougé. */
-  srv.includes("const VERSION = '2026-12-02-a';"),
+  srv.includes("const VERSION = '2026-12-16-a';"),
   compte(srv, 'fraisAjoutesPct: (await lesTaux()).ajoutePct }'),
 ]);
 const fed = sansCommentaires('src/apps/trone/routes/systeme/CarteMndPay.tsx');

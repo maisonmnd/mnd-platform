@@ -293,9 +293,10 @@ for (let m = 0; m <= 120_000; m += 137) {
   }
 }
 dit('II.24 les quatre calculs d avant, appeles tels quels (leurs arrondis), sur 4 380 montants et taux', 0, arrondis);
-dit('II.25 offrir les frais : la direction seule, au terminal, FedaPay et Tap & Go ; jamais KkiaPay ; MTN pas dans ce lot', [true, true, true, false, false, false, false],
+/* Les Portes du paiement, VS (16 décembre 2026) : Payer par MTN s'offre aussi, la direction seule (verifie-les-frais-offerts). */
+dit('II.25 offrir les frais : la direction seule, au terminal, FedaPay, Tap & Go et MTN (lot VS) ; jamais KkiaPay', [true, true, true, false, false, false, true, false, false],
   [peutOffrirLesFrais(true, 'terminal'), peutOffrirLesFrais(true, 'fedapay'), peutOffrirLesFrais(true, 'tapgo'), peutOffrirLesFrais(false, 'terminal'), peutOffrirLesFrais(false, 'fedapay'),
-    peutOffrirLesFrais(true, 'kkiapay'), peutOffrirLesFrais(true, 'mtn')]);
+    peutOffrirLesFrais(true, 'kkiapay'), peutOffrirLesFrais(true, 'mtn'), peutOffrirLesFrais(false, 'mtn'), peutOffrirLesFrais(true, 'tpeKkiapay')]);
 const MND = sansCommentaires('src/apps/trone/routes/vente/MndPay.tsx');
 const LIEN = sansCommentaires('src/apps/trone/routes/vente/LienMndPay.tsx');
 dit('II.26 la case Offrir les frais de FedaPay (panneau et lien) passe a la direction seule (D7)', [true, true],

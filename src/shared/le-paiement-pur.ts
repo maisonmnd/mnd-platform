@@ -420,12 +420,13 @@ export function fraisDuMoyen(moyen: MoyenDesFrais, o: {
 }
 
 /** QUI PEUT OFFRIR LES FRAIS (M10, D7) : la direction seule, au comptoir.
-    Dans ce lot, le terminal de la banque, et la case de FedaPay et de
-    Tap & Go (ouverte à toute l'équipe depuis le 18 octobre 2026). Payer par
-    MTN suivra (lot à part : le serveur ne connaît pas encore les frais
-    offerts). Rien pour KkiaPay : il les ajoute lui-même. */
+    Le terminal de la banque, la case de FedaPay et de Tap & Go (ouverte à
+    toute l'équipe depuis le 18 octobre 2026), et, depuis le lot VS
+    (16 décembre 2026), Payer par MTN : le serveur `collecte-mtn` ne croit
+    l'offre que d'une session de la direction. Rien pour KkiaPay : il les
+    ajoute lui-même. */
 export function peutOffrirLesFrais(estDirection: boolean, moyen: MoyenDesFrais | null | undefined): boolean {
-  return estDirection && (moyen === 'terminal' || moyen === 'fedapay' || moyen === 'tapgo');
+  return estDirection && (moyen === 'terminal' || moyen === 'fedapay' || moyen === 'tapgo' || moyen === 'mtn');
 }
 
 /* ══ L'AVOIR DE LA VENTE (M12, revue du lot 1.5) ══════════════════════════

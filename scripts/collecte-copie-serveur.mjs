@@ -36,6 +36,8 @@ export const NOMS = [
   'DECALAGE_DE_COTONOU_MS', 'LienDeReglement', 'ReglementEnLigne', 'LigneLue', 'VersementLu', 'PieceLue', 'RdvLu', 'LienDuFoyer',
   'ALPHABET_DU_JETON', 'LONGUEUR_DU_JETON', 'estUnJeton', 'jourDeCotonou', 'heureDeCotonou',
   'n', 'netDeLaLigne', 'totalDeLaPiece', 'regleDeLaPiece', 'resteDeLaPiece', 'laPieceDuRdv', 'rdvRegle',
+  /* Les frais offerts par la Maison (Portes du paiement, VS, 16 décembre 2026). */
+  'FraisOffertsDuRdv', 'fraisOffertsDuRdv',
 ];
 
 const lf = (s) => s.replace(/\r\n/g, '\n');

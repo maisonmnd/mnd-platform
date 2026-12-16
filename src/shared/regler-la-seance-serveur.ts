@@ -42,6 +42,10 @@ export type PageDuLien = {
   /** Régler avant et après (7 novembre 2026) : un rendez-vous SANS PIÈCE que
       Ma Couronne a ouvert, réglé d'avance ou après coup, sur lui-même. */
   sansPiece?: 'avance' | 'apres';
+  /** Les frais MTN offerts par la Maison (Portes du paiement, VS, 16 décembre
+      2026) : la direction les a offerts sur ce rendez-vous ; Payer par MTN ne
+      les ajoute pas. KkiaPay garde les siens. */
+  fraisMtnOfferts?: boolean;
 };
 
 /** `accordADemander` (26 novembre 2026, 2026-11-26-b) : la question des

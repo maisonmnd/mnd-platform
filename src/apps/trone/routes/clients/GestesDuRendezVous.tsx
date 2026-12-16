@@ -2,7 +2,9 @@ import { useState } from 'react';
 import { Button, demande, toast } from '../../../../ds/components';
 import { fmtMoney } from '../../../../shared/currency';
 import { useBranch } from '../../../../shared/branches';
-import { apptPaidXof, useAppointments, type Appointment } from '../../../../shared/agenda';
+import { apptPaidXof, appointmentsStore, useAppointments, type Appointment } from '../../../../shared/agenda';
+import { useStaff } from '../../../../shared/auth';
+import { fraisOffertsDuRdv } from '../../../../shared/regler-la-seance-pur';
 import { useCategories, useProducts, useServices } from '../../../../shared/catalog';
 import { useClients } from '../../../../shared/clients';
 import { useBandSets, useModelBands } from '../../../../shared/pricing';
@@ -44,6 +46,14 @@ import { laCarteSOuvreApresLHonneur } from '../../../../shared/carte-du-prochain
    facture du foyer part ensuite, d'un geste exprès. « Corriger un
    versement » et « Envoyer / Renvoyer la facture » vivent dans Factures.
 
+   « OFFRIR LES FRAIS » (Portes du paiement, VS, 16 décembre 2026 ; D7 et
+   M10) : la direction SEULE coche la case ; le rendez-vous porte alors
+   `fraisOfferts: { par, le }`, et toute demande MTN pour lui part sans les
+   frais MTN (la vente, sa page Régler, son lien) : `collecte-mtn` relit la
+   marque en base. KkiaPay garde les siens, la case le dit. Le reste de
+   l'équipe lit la marque, sans la toucher. La case écrit tout de suite et
+   ne ferme pas la fiche (une marque, pas un statut).
+
    CHARGÉ À LA DEMANDE par la fiche du rendez-vous (`_shared`) : `actions`
    importe déjà `_shared`, un import direct ferait une boucle. */
 export default function GestesDuRendezVous({ appt: entrant, onClose }: { appt: Appointment; onClose: () => void }) {
@@ -59,6 +69,7 @@ export default function GestesDuRendezVous({ appt: entrant, onClose }: { appt: A
   const [services] = useServices();
   const [produits] = useProducts();
   const droits = useDroitsDeLaCaisse();
+  const moi = useStaff();
   const [pieces] = useStore(invoicesStore);
   const envoiDeLaPiece = useEnvoiDeLaPiece();
   const aujourdhui = todayISO();
@@ -94,7 +105,22 @@ export default function GestesDuRendezVous({ appt: entrant, onClose }: { appt: A
   const foyerATerminer = droits.peutEncaisser && duJour.length >= 2 && duJour.some((x) => x.status !== 'honoré');
   const foyerAEnvoyer = duJour.length >= 2 && !duJour.some((x) => x.status !== 'honoré') && dusDuFoyer.length >= 2;
 
-  if (!honorable && !terminable && !deshonorable && annulation.geste === 'cache' && !foyerATerminer && !foyerAEnvoyer) return null;
+  /* LES FRAIS MTN OFFERTS (VS) : la case à la direction seule, tant qu'il reste à régler (ou pour retirer la marque) ;
+     la marque, lue par toute l'équipe qui voit les prix. */
+  const direction = moi?.role === 'souverain' || moi?.role === 'gerant';
+  const marque = fraisOffertsDuRdv(appt);
+  const offreVisible = !!marque || (direction && apptDueXof(appt, byId) > 0);
+
+  if (!honorable && !terminable && !deshonorable && annulation.geste === 'cache' && !foyerATerminer && !foyerAEnvoyer && !offreVisible) return null;
+
+  const offreLesFrais = (oui: boolean) => {
+    if (!direction) return;
+    const par = String(moi?.name ?? '').replace(/\s+/g, ' ').trim() || 'la direction';
+    const le = new Date().toISOString();
+    /* Écrite sur le rendez-vous relu au magasin ; retirée, la clé s'en va (l'envoi ne garde pas un `undefined`). */
+    appointmentsStore.set((prev) => prev.map((a) => (a.id !== appt.id ? a : { ...a, fraisOfferts: oui ? { par, le } : undefined })));
+    toast(oui ? 'Frais MTN offerts sur ce rendez-vous' : 'Frais MTN de nouveau à sa charge');
+  };
 
   const honore = () => {
     /* La même règle que « Honorer sans prévenir » de la fenêtre : honoré, la facture émise, rien envoyé. */
@@ -159,6 +185,22 @@ export default function GestesDuRendezVous({ appt: entrant, onClose }: { appt: A
       {/* Un argent reçu en ligne (constat 8) : il se retire par sa voie nommée, dans les Encaissements. */}
       {annulation.geste === 'en-ligne' && (
         <span className="trc-rdv3__petit" data-fiche-rdv="argent-en-ligne" style={{ flexBasis: '100%' }}>{annulation.dit}</span>
+      )}
+      {offreVisible && (
+        <div data-fiche-rdv="offrir-les-frais" style={{ flexBasis: '100%', display: 'grid', gap: 2 }}>
+          {direction ? (
+            <label style={{ display: 'flex', gap: 8, alignItems: 'center', cursor: 'pointer' }}>
+              <input type="checkbox" checked={!!marque} onChange={(e) => offreLesFrais(e.target.checked)} aria-label="Offrir les frais MTN de ce rendez-vous" />
+              <span>Offrir les frais <span className="trc-rdv3__petit">· direction</span></span>
+            </label>
+          ) : (
+            <span data-fiche-rdv="frais-offerts">Frais offerts par la Maison</span>
+          )}
+          <span className="trc-rdv3__petit">
+            Les frais MTN : toute demande MTN pour ce rendez-vous part sans eux, à la vente, sur sa page Régler, par son lien. KkiaPay garde les siens.
+            {marque ? ` Offerts par ${marque.par}.` : ''}
+          </span>
+        </div>
       )}
     </div>
   );
