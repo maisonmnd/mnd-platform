@@ -25,6 +25,8 @@
    `RdvLu` redit donc, champ par champ, le visage du rendez-vous qu'il lit
    (un `Appointment` s'y glisse tel quel, par structure). */
 
+import { annonceUneAbsence, ABSENCE_JOURS_DEVANT } from './opale-pur';
+
 /* ── LES RÈGLES CHOISIES ─────────────────────────────────────────────── */
 /** Au-delà, on recompte les locks : son prix suit le comptage. */
 export const COMPTAGE_APRES_JOURS = 120;
@@ -255,6 +257,15 @@ export function avantLeFauteuil(e: EntreeAvantLeFauteuil): BriefingAvantLeFauteu
   /* ATTENTION, dans un ordre fixe : dette, enfant, tresses, hors heures,
      numéro étranger, comptage. */
   const attention: string[] = [];
+  /* ELLE A PRÉVENU QU'ELLE NE VIENDRA PAS (16 décembre 2026) : ses mots des
+     quatorze jours d'avant le disent (un voyage, « à mon retour », un
+     empêchement) et le rendez-vous est toujours là. En tête : on ne l'attend
+     pas sans avoir relu le fil. */
+  const depuisLAnnonce = plusJours(rdv.date, -ABSENCE_JOURS_DEVANT);
+  const sesMotsRecents = e.messages
+    .filter((m) => m.sens === 'entrant' && m.texte.trim() !== '' && jourDe(m.quand) >= depuisLAnnonce && jourDe(m.quand) <= rdv.date)
+    .map((m) => m.texte);
+  if (annonceUneAbsence(sesMotsRecents)) attention.push('Elle a peut-être prévenu qu’elle ne viendra pas : relire le fil avant de l’attendre, et le reprogrammer.');
   if (duXof > 0) attention.push(`Elle doit ${francs(duXof)} à la Maison : à régler avant de partir.`);
   const age = ageA(e.cliente?.birthday, rdv.date);
   if (age !== undefined && age < ENFANT_MOINS_DE_ANS) attention.push('Enfant : prévenir le parent au numéro à prévenir.');

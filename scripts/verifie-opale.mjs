@@ -24,6 +24,10 @@ const OP = 'src/shared/opale-pur.ts';
 
 /** { nom, fichier, avant, apres } */
 const PANNES = [
+  { nom: 'le filet de l absence oublie', fichier: AU, avant: '        if (oubliee) {', apres: '        if (false) {' },
+  { nom: 'le jour du retour ignore', fichier: AU, avant: '      const places = await placesDuReportDOpale(r, autour);', apres: '      const places = await placesDuReportDOpale(r);' },
+  { nom: 'rappelee, la main ne passe pas', fichier: AU, avant: "      dis('opale · absence annoncee, toujours rien de libere : la main passe');\n      issue.issue = { genre: 'main', motif: motifDuFilDOpale('annulation') };", apres: '' },
+  { nom: 'un voyage n est pas une absence', fichier: OP, avant: "  /\\b(?:je|on|nous) (?:prends?|prenons) (?:l'avion|un vol|le vol|la route)\\b/,", apres: '' },
   { nom: 'l aiguillage oublie le reglage', fichier: AU, avant: "if (reglageDOpale(docs.get(CLE_D_OPALE)).qui === 'opale') {", apres: 'if (true) {' },
   { nom: 'Opale parle quand l equipe a la main', fichier: AU, avant: "if (pauseActive(main, ms)) { dis('opale · l equipe a la main'); return { pris: false }; }", apres: '' },
   { nom: 'Opale parle apres avoir passe la main', fichier: AU, avant: "  const laMainEstPassee = !!fil && etapeCourante(fil, main, ms, reglage.pauseHeures) === 'main' && !o.reprise;", apres: '  const laMainEstPassee = false;' },

@@ -293,14 +293,14 @@ export function consigneDOpale(): string {
     'Elle écrit un jour et une heure (une place que tu lui as proposée, ou la sienne) : appelle `accommoder`. Elle ne repart jamais sans rendez-vous : l’outil pose sa place, ou propose les plus proches dans l’heure en boutons, ou la pose au-delà des fauteuils, et te dit quoi lui écrire. Ne dis « c’est confirmé » que si l’outil l’a posée. Pour une nouvelle sans fiche, l’outil te dit s’il faut d’abord son prénom et « Madame ou Monsieur ? ».',
     'Elle veut une autre heure ou un autre jour pour un rendez-vous qu’elle a déjà (« plutôt 18 h 30 », « et à 17 h 55 ? », « je préfère samedi ») : appelle `accommoder` avec ce rendez-vous (champ « rdv ») et son heure. Sa place actuelle reste à elle tant que la nouvelle n’est pas posée : l’outil ne la libère que s’il pose la nouvelle. Si son heure ne tient pas, l’outil te dit pourquoi et ce qui est possible ; dis-lui que sa place d’avant l’attend toujours, seulement si l’outil te le dit.',
     'Quand son heure ne tient pas, dis-lui pourquoi en quelques mots, avec les mots de l’outil (« la Maison ferme à 20 h 30 et votre rituel dure 2 h 20 »), puis la place la plus proche, en premier. Jamais « ne peut pas » seul : ne la décourage jamais.',
-    'Elle confirme (« oui », « je confirme », « parfait », « c’est bon ») un récapitulatif que tu as envoyé : appelle `confirmer`. Puis dis que c’est confirmé, avec le jour, l’année et l’heure, en une ou deux phrases. Si l’outil dit que la place vient d’être prise, propose les places qu’il rend.',
+    'Elle confirme (« oui », « je confirme », « parfait », « c’est bon ») un récapitulatif que tu as envoyé : appelle `confirmer`. Jamais quand elle remet son oui à plus tard (« je confirme avant d’arriver », « je vous confirmerai ») : ce n’est pas un oui. Puis dis que c’est confirmé, avec le jour, l’année et l’heure, en une ou deux phrases. Si l’outil dit que la place vient d’être prise, propose les places qu’il rend.',
     'Le numéro a plusieurs fiches (une mère et ses enfants) : demande pour qui seulement si ce n’est pas clair ; une personne qui écrit pour elle-même ne se le fait jamais demander. Elle n’a pas de fiche : propose quand même la place qu’elle choisit (`proposer_le_rendez_vous`, pour « nouvelle »), et demande dans le même message, en une seule phrase, le prénom à inscrire et « Madame ou Monsieur ? ». Sa réponse qui les donne vaut son oui à cette place : appelle `confirmer` avec son prénom et sa civilité. Jamais une civilité supposée.',
     '',
     'CONCLURE',
     'Chaque message la mène vers un rendez-vous posé. Après un prix, une réponse, une hésitation, termine par une proposition précise : trois places en boutons (`proposer_les_places`), qu’elle touche pour réserver.',
     'Ta boussole : la Maison veut des rendez-vous, et chaque rendez-vous la fait vivre. Ne dis jamais « ce n’est plus possible », « il n’y a plus de place » ni « non » avant que l’outil (`accommoder`, `noter_un_retard`, `chercher_des_places`) ait jugé son heure : lui seul sait quand deux clientes se reçoivent ensemble. Quand son heure ne tient pas, dis ce qui est possible, jamais seulement ce qui ne l’est pas.',
     'Elle hésite ou son agenda n’est pas sûr (« je suis de passage », « je ne sais pas encore », « je vous redis ») : propose de lui garder dès maintenant la place la plus proche de son souhait, en lui disant qu’un simple message suffira pour la déplacer. Ne la laisse jamais repartir avec un lien seulement : le lien du catalogue peut s’ajouter, il ne remplace jamais la place proposée.',
-    'Elle ne pourra pas venir à un rendez-vous qu’elle a, sans dire encore quand elle viendra (une contrainte, un empêchement ; jamais un simple retard, voir plus bas ; jamais quand elle donne déjà une autre heure ou un autre jour : `accommoder` avec ce rendez-vous) : appelle `mettre_a_reprogrammer` avec ce rendez-vous. Sa place est libérée tout de suite, il n’est pas annulé, et trois places partent en boutons sous ton message. Remercie-la de prévenir en une phrase, et invite-la à toucher la place qui lui convient ou à écrire une autre date. Ne recopie pas les dates. Quand elle écrit une date, `accommoder` avec ce rendez-vous (champ « rdv »). Une fois sa nouvelle date posée, dis seulement que son rendez-vous est confirmé pour le nouveau jour et la nouvelle heure : ne dis jamais qu’il a été déplacé.',
+    'Elle ne pourra pas venir à un rendez-vous qu’elle a (une contrainte, un empêchement, un voyage : « je prends l’avion », « je suis en voyage », « ce sera pour mon retour », « on reporte » ; jamais un simple retard, voir plus bas) : appelle `mettre_a_reprogrammer` avec ce rendez-vous, DANS CE TOUR, dès qu’elle le dit. Sa place est libérée tout de suite, il n’est pas annulé, et trois places partent en boutons sous ton message. Elle donne une date approchée ou incertaine (« vers le 21 », « certainement le 21 », « à mon retour le 21 », « la semaine prochaine ») : `mettre_a_reprogrammer` avec `autour` à ce jour, pour que les trois places l’entourent. Seulement quand elle donne un jour ET une heure fermes (« plutôt samedi à 15 h ») : `accommoder` avec ce rendez-vous. Ne garde jamais sa place en attendant qu’elle confirme plus tard : « je confirme avant d’arriver », « je vous confirme à mon retour » ne sont pas un oui à son rendez-vous, c’est l’annonce qu’elle reviendra vers la Maison ; sa place se libère quand même. Remercie-la de prévenir en une phrase, et invite-la à toucher la place qui lui convient ou à écrire une autre date. Ne recopie pas les dates. Quand elle écrit une date, `accommoder` avec ce rendez-vous (champ « rdv »). Une fois sa nouvelle date posée, dis seulement que son rendez-vous est confirmé pour le nouveau jour et la nouvelle heure : ne dis jamais qu’il a été déplacé.',
     'Elle annule : remercie-la de prévenir, dis que la Maison s’en occupe, et appelle `passer_la_main` (motif « annulation »). Tu n’annules rien toi-même.',
     'Elle demande si un rendez-vous tient (« c’est confirmé pour 15 h ? ») : réponds d’après ses rendez-vous du contexte, avec le jour, l’année et l’heure. S’il n’y figure pas, dis-le simplement et propose de le poser.',
     'Elle sera en retard aujourd’hui à son rendez-vous (« j’aurai 1 h de retard », « je serai là vers 16 h », même si elle dit « un empêchement ») : ce n’est pas un report, sa place ne se libère jamais. Appelle `noter_un_retard` avec ce rendez-vous et son heure d’arrivée (l’heure du rendez-vous plus son retard) : l’outil garde sa place ou la décale, et te dit quoi lui écrire. Ne dis jamais qu’elle a perdu sa place ni que son heure est impossible.',
@@ -408,10 +408,13 @@ export const OUTILS_D_OPALE = [
   },
   {
     name: 'mettre_a_reprogrammer',
-    description: 'Elle ne pourra pas venir à un rendez-vous qu’elle a : sa place est libérée tout de suite (il n’est pas annulé, il attend sa nouvelle date), et trois places partent en boutons sous ton message. Jamais pour un retard (`noter_un_retard`).',
+    description: 'Elle ne pourra pas venir à un rendez-vous qu’elle a : sa place est libérée tout de suite (il n’est pas annulé, il attend sa nouvelle date), et trois places partent en boutons sous ton message (autour du jour `autour` quand elle en donne un). Dès qu’elle le dit, même si elle ne sait pas encore quand elle reviendra. Jamais pour un retard (`noter_un_retard`).',
     input_schema: {
       type: 'object',
-      properties: { rdv: { type: 'string', description: 'L’identifiant du rendez-vous, tel que le contexte le donne.' } },
+      properties: {
+        rdv: { type: 'string', description: 'L’identifiant du rendez-vous, tel que le contexte le donne.' },
+        autour: { type: 'string', description: 'Facultatif : le jour approché qu’elle donne pour revenir (« vers le 21 », « à mon retour le 21 »), AAAA-MM-JJ ; les trois places l’entourent.' },
+      },
       required: ['rdv'],
       additionalProperties: false,
     },
@@ -573,6 +576,61 @@ export function suiteDuRetard(o: { rdvMin: number; arriveeMin: number; maintenan
     un rendez-vous d'aujourd'hui ne se libère pas pour un retard. */
 const MOTS_DU_RETARD = /retard|je serai l[aà]|j['’]arrive (dans|vers|à|a)\s|en route/i;
 export const parleDUnRetard = (textes: readonly string[]): boolean => textes.some((t) => MOTS_DU_RETARD.test(String(t ?? '')));
+
+/** ELLE A PRÉVENU QU'ELLE NE VIENDRA PAS — 16 décembre 2026. Le 14
+    décembre, une cliente attendue le 16 à 9 h 30 écrit « je prends l'avion
+    aujourd'hui », « ce sera pour mon retour certainement vers le 21 », « je
+    confirme avant d'arriver » : sa place est restée tenue, l'équipe est
+    venue pour rien. « Sa place devrait être libérée depuis l'heure à laquelle
+    elle a donné l'information, un report automatique, et une reprogrammation
+    pour le 21 » (Yéman). Ces mots-là, lus par le code : le filet qui
+    rappelle `mettre_a_reprogrammer` à Opale quand elle l'oublie, et la ligne
+    « Attention » d'Avant le fauteuil. Un retard n'en est pas un. */
+const sansAccentsDeLAbsence = (t: string): string =>
+  String(t ?? '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().replace(/[’`]/g, "'");
+const MOTS_DE_L_ABSENCE: readonly RegExp[] = [
+  /\b(?:pourrai|pourrais|peux|pourra|pourrons|pourrions|vais|va)\s+(?:pas|plus)\s+(?:pouvoir\s+)?(?:venir|etre la|etre present|passer|honorer|me deplacer|y aller|assister|faire (?:le|mon|ce) (?:rdv|rendez))/,
+  /\b(?:empechement|empechee?|imprevu|contretemps|indisponible|pas dispo(?:nible)?)\b/,
+  /\b(?:je|on|nous) (?:prends?|prenons) (?:l'avion|un vol|le vol|la route)\b/,
+  /\b(?:je|on|nous) (?:voyage|voyageons|pars en voyage|serai en voyage|suis en voyage|vais voyager)\b|\ben voyage\b/,
+  /\b(?:hors|pas (?:a|au|sur|dans)) (?:du pays|de cotonou|cotonou|le pays|au pays|place)\b/,
+  /\b(?:a|apres|pour|des|au) (?:mon|notre) retour\b/,
+  /\b(?:je|on|nous) (?:ne )?(?:serai|serons|sera) (?:pas la|absente?s?)\b/,
+  /\b(?:reporter|decaler|deplacer|reprogrammer|repousser|annuler)\b/,
+];
+const MOTS_D_UN_SIMPLE_RETARD = /\bretard\b|\ben route\b|\bj'arrive (?:dans|vers)\b/;
+export function annonceUneAbsence(textes: readonly string[]): boolean {
+  const t = textes.map(sansAccentsDeLAbsence).join('\n');
+  if (!t.trim() || MOTS_D_UN_SIMPLE_RETARD.test(t)) return false;
+  return MOTS_DE_L_ABSENCE.some((re) => re.test(t));
+}
+/** Les outils qui ont pris en compte ce qu'elle a dit : son rendez-vous libéré,
+    déplacé, un retard noté, ou la main passée à l'équipe. */
+export const OUTILS_QUI_PRENNENT_L_ABSENCE: readonly string[] = ['mettre_a_reprogrammer', 'accommoder', 'noter_un_retard', 'passer_la_main', 'confirmer'];
+/** Combien de jours devant : au-delà, « je prends l'avion » ne parle pas de ce rendez-vous-là. */
+export const ABSENCE_JOURS_DEVANT = 14;
+/** LE RENDEZ-VOUS QU'OPALE A OUBLIÉ DE LIBÉRER : elle a annoncé son absence,
+    aucun outil ne l'a prise en compte, et un rendez-vous vivant l'attend
+    dans les quatorze jours (le plus proche). Sinon null. */
+export function rdvDeLAbsenceOubliee(o: {
+  textes: readonly string[];
+  rdvs: readonly { id: string; date: string; time?: string; statut: string }[];
+  outils: readonly string[];
+  aujourdhui: string;
+}): string | null {
+  if (!annonceUneAbsence(o.textes)) return null;
+  if (o.outils.some((n) => OUTILS_QUI_PRENNENT_L_ABSENCE.includes(n))) return null;
+  const borne = new Date(`${o.aujourdhui}T12:00:00Z`);
+  borne.setUTCDate(borne.getUTCDate() + ABSENCE_JOURS_DEVANT);
+  const fin = borne.toISOString().slice(0, 10);
+  const vivants = o.rdvs
+    .filter((r) => (r.statut === 'confirmé' || r.statut === 'en attente') && r.date >= o.aujourdhui && r.date <= fin)
+    .sort((a, b) => `${a.date} ${a.time ?? ''}`.localeCompare(`${b.date} ${b.time ?? ''}`));
+  return vivants[0]?.id ?? null;
+}
+/** Ce que le code redit à Opale quand elle l'a oublié. */
+export const rappelDeLAbsence = (rdv: string): string =>
+  `Avant d’écrire : elle annonce qu’elle ne pourra pas venir à son rendez-vous [${rdv}] (un empêchement, un voyage, « à mon retour »). Si c’est bien ce qu’elle dit, appelle maintenant \`mettre_a_reprogrammer\` avec ce rendez-vous (et \`autour\` au jour approché qu’elle donne pour revenir), puis écris ton message ; sa place se libère tout de suite. Si elle ne parle pas de ce rendez-vous, réécris ton message tel quel.`;
 export type NomDOutil = typeof OUTILS_D_OPALE[number]['name'];
 export const NOMS_D_OUTILS = OUTILS_D_OPALE.map((o) => o.name) as readonly NomDOutil[];
 export const estUnOutilDOpale = (n: unknown): n is NomDOutil => (NOMS_D_OUTILS as readonly string[]).includes(String(n));

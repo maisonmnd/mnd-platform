@@ -54,6 +54,7 @@ const PANNES = [
   ['le rendez-vous perd ses pieces', AGENDA, '  pieces?: PieceEnvoyee[];\n', ''],
   ['la dette ne previent plus', PUR, 'if (duXof > 0) attention.push(`Elle doit', 'if (duXof > 1_000_000) attention.push(`Elle doit'],
   ['l enfant a dix-huit ans', PUR, 'export const ENFANT_MOINS_DE_ANS = 16;', 'export const ENFANT_MOINS_DE_ANS = 0;'],
+  ['l absence annoncee oubliee', PUR, '  if (annonceUneAbsence(sesMotsRecents)) attention.push(', '  if (false) attention.push('],
   ['les tresses oubliees', PUR, "  if (rdv.serviceIds.some((id) => e.prestationsTresses(id))) attention.push('Tresses : prévenir Hermine, coiffeuse externe.');\n", ''],
   ['la fin de seance apres la fermeture passe', PUR, 'debut < ouv.openMin || debut + duree > ouv.closeMin', 'debut < ouv.openMin'],
   ['le jour ferme passe', PUR, 'if (ouv.closed || (debut !== null', 'if ((debut !== null'],
