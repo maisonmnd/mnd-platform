@@ -1055,6 +1055,12 @@ const idB3 = b3.corps.apptId as string;
   const re = jeConfirme ? new RegExp(jeConfirme.slice(1, jeConfirme.lastIndexOf('/')), 'i') : /$^/;
   dit('C9 « Je confirme » se reconnait ecrit ; « oui » seul, ou une question, non', [true, true, true, false, false, false],
     [re.test('Je confirme'), re.test(' je confirme mon rendez-vous (réf. MND-7K3Q).'), re.test('Oui, je confirme'), re.test('oui'), re.test('Est-ce que je confirme ici ?'), re.test('Bonjour')]);
+  const plusTard = /const remetSonOuiAPlusTard = \(texte: string \| undefined\): boolean =>\s+(\/.*\/i)\.test/.exec(webhook)?.[1] ?? '';
+  const reTard = plusTard ? new RegExp(plusTard.slice(1, plusTard.lastIndexOf('/')), 'i') : /^/;
+  dit('C9 bis « je confirme avant d arriver » (16 decembre 2026) remet son oui : ce n est pas un oui ; « je confirme mon rendez-vous de demain », si',
+    [true, true, true, false, false, true],
+    [reTard.test('Je confirme avant d’arriver'), reTard.test('je vous confirme à mon retour'), reTard.test('Je confirme que je ne pourrai pas venir'),
+      reTard.test('je confirme mon rendez-vous de demain'), reTard.test('Oui, je confirme'), /&& !remetSonOuiAPlusTard\(texte\);/.test(webhook)]);
   const conf = lit('supabase/functions/confirmation-rdv/index.ts');
   dit('C10 confirmation-rdv ne dit rien a une place en attente : ni proposition, ni « c est confirme »', true,
     /\.filter\(\(a\) => a\.date >= aujourdhui && estAConfirmer\(a, maintenant\)\)[\s\S]{0,260}\.filter\(\(a\) => !estEnAttente\(a\)\);/.test(conf));

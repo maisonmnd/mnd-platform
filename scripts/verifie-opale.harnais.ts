@@ -13,7 +13,7 @@ import {
   etatApresOpale, fautesDOpale, gestesLus, heuresDites, montantsDuTexte, opaleSert, placesDites, propositionLue,
   reglageDOpale, estUneQuestionFrancheDOpale, salueLEnfant, type ContexteDOpale,
   avecLeLienDeLaConsultation, lienDeLaConsultation, motDeLaPhotoSansRendezVous, photoSansRendezVous, photoSeuleDansLeTour, tourSansUnMot,
-  relanceDue, laMainNEstPasPrise, quiInscrire,
+  relanceDue, laMainNEstPasPrise, quiInscrire, annonceUneAbsence, rdvDeLAbsenceOubliee,
 } from '../src/shared/opale-pur';
 import { laVoixDuFil, type LecteurDeLaVoix, type LigneDeLaVoix } from '../src/shared/voix-du-fil-pur';
 
@@ -1258,6 +1258,60 @@ await import('../supabase/functions/whatsapp-automate/index.ts');
   await tour(NUM, [elleTouche(NUM, choisi?.id ?? '', choisi?.titre ?? '')]);
   dit('son toucher vaut son oui : repris sous verrou a cette place, confirme, ses marques tombent, sans Claude', ['confirmé', jour2, heure2, undefined, 1, true, 1], [
     rdvLu()?.status, rdvLu()?.date, rdvLu()?.time, rdvLu()?.aReprogrammerDepuis, REPRISES.length, (textesEnvoyes()[0] ?? '').startsWith('C’est confirmé, Mme Akouele'), FILE.length]);
+
+  /* ELLE A PRÉVENU QU'ELLE NE VIENDRA PAS (16 décembre 2026) : le fil réel
+     du 14 décembre. Opale répond sans rien libérer : le code le lui redit,
+     elle libère, et les trois places entourent le jour de son retour. */
+  {
+    decor();
+    rdvBanc({ date: J2 });
+    const retour = jourOuvert(6);
+    const ws = [
+      elleEcrit(NUM, 'Hellooo, je prends l’avion aujourd’hui'),
+      elleEcrit(NUM, 'Donc ce sera pour mon retour certainement vers le 21'),
+      elleEcrit(NUM, 'Je confirme avant d’arriver'),
+    ];
+    FILE = [
+      { texte: 'Bon voyage, Mme Akouele ! Nous attendons votre confirmation.' },
+      { outils: [{ name: 'mettre_a_reprogrammer', input: { rdv: 'rdv-banc-r', autour: retour } }] },
+      { texte: 'Merci de nous prévenir, Mme Akouele. Touchez la place qui vous convient à votre retour, ou écrivez-nous une autre date.' },
+    ];
+    await tour(NUM, ws);
+    const rappel = JSON.stringify(DEMANDES[1]?.messages ?? []);
+    const bs = boutonsEnvoyes();
+    const jours = bs.map((b) => String(b.id.split('|')[2] ?? ''));
+    dit('ABSENCE : Opale oublie, le code le lui redit, sa place est liberee (a reprogrammer), rien d autre ne part', [true, 'annulé', true, 'opale', false, true], [
+      rappel.includes('elle annonce qu’elle ne pourra pas venir à son rendez-vous [rdv-banc-r]'), rdvLu()?.status, !!rdvLu()?.aReprogrammerDepuis, rdvLu()?.aReprogrammerPar,
+      textesEnvoyes().some((t) => t.includes('Nous attendons votre confirmation')), corpsDesBoutons().startsWith('Merci de nous prévenir')]);
+    dit('ABSENCE : trois places autour du jour de son retour, aucune le jour du rendez-vous libere', [3, true], [
+      bs.length, jours.every((j) => j !== J2 && Math.abs((Date.parse(`${j}T12:00:00Z`) - Date.parse(`${retour}T12:00:00Z`)) / 86_400_000) <= 7)]);
+
+    decor();
+    rdvBanc({ date: J2 });
+    FILE = [{ texte: 'Bon voyage, Mme Akouele !' }, { texte: 'Bon voyage, Mme Akouele !' }];
+    const r2 = await tour(NUM, [elleEcrit(NUM, 'Je ne pourrai pas venir, je suis en voyage')]);
+    dit('ABSENCE : rappelee, elle ne libere toujours rien : son mot part, la main passe a l equipe (annulation), alertee', ['confirmé', 'main', 'annulation', true], [
+      rdvLu()?.status, fil(NUM)?.etape, fil(NUM)?.motifMain, !!r2.alerte]);
+
+    decor();
+    rdvBanc({ date: J2 });
+    FILE = [{ texte: 'Avec plaisir, Mme Akouele. Je vous dis cela tout de suite.' }];
+    await tour(NUM, [elleEcrit(NUM, 'Bonjour, c’est combien le shampoing ?')]);
+    dit('ABSENCE : une question sans annonce : pas de rappel, un seul appel', [1, 'confirmé'], [DEMANDES.length, rdvLu()?.status]);
+  }
+  dit('ABSENCE, les mots : le voyage, le retour, l empechement ; jamais un retard ni une question', [true, true, true, true, false, false, false, false], [
+    annonceUneAbsence(['Hellooo, je prends l’avion aujourd’hui']), annonceUneAbsence(['Donc ce sera pour mon retour certainement vers le 21']),
+    annonceUneAbsence(['J’ai un empêchement, je ne pourrai pas être là samedi']), annonceUneAbsence(['On peut décaler mon rdv ?']),
+    annonceUneAbsence(['J’ai un empêchement, j’aurai 1 h de retard']), annonceUneAbsence(['Je confirme avant d’arriver']),
+    annonceUneAbsence(['Bonjour, c’est combien le shampoing ?']), annonceUneAbsence(['Je suis en route']),
+  ]);
+  const rdvsA = [{ id: 'loin', date: '2026-12-31', time: '10:00', statut: 'confirmé' }, { id: 'proche', date: '2026-12-16', time: '09:30', statut: 'confirmé' }, { id: 'rep', date: '2026-12-15', statut: 'à reprogrammer (…)' }];
+  dit('ABSENCE, le rendez-vous oublie : le plus proche des quatorze jours ; rien si un outil l a pris, rien au-dela', ['proche', null, null, null], [
+    rdvDeLAbsenceOubliee({ textes: ['je prends l’avion'], rdvs: rdvsA, outils: [], aujourdhui: '2026-12-14' }),
+    rdvDeLAbsenceOubliee({ textes: ['je prends l’avion'], rdvs: rdvsA, outils: ['mettre_a_reprogrammer'], aujourdhui: '2026-12-14' }),
+    rdvDeLAbsenceOubliee({ textes: ['je prends l’avion'], rdvs: [rdvsA[0]], outils: [], aujourdhui: '2026-12-01' }),
+    rdvDeLAbsenceOubliee({ textes: ['merci'], rdvs: rdvsA, outils: [], aujourdhui: '2026-12-14' }),
+  ]);
 
   decor();
   rdvBanc({ status: 'annulé', aReprogrammerDepuis: new Date().toISOString(), aReprogrammerPar: 'opale' });

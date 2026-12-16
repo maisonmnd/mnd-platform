@@ -53,6 +53,11 @@ dit('rien à signaler : pas de carnet, rien dû, rien de plus, « rien sur Whats
   [ord.attention, ord.compte.phrase, ord.compte.horsCarnet, ord.aPreparer, ord.resume, ord.aRelire, ord.elleADit]);
 
 /* ── 3. Les attentions, une à une ── */
+dit('elle a prévenu qu’elle ne viendra pas (le 14 décembre 2026) : en tête ; une vieille annonce ou un retard, non',
+  ['Elle a peut-être prévenu qu’elle ne viendra pas : relire le fil avant de l’attendre, et le reprogrammer.', false, false],
+  [juge({ messages: [entrant('2026-11-11T09:00:00Z', 'Hellooo, je prends l’avion aujourd’hui'), entrant('2026-11-11T09:01:00Z', 'Donc ce sera pour mon retour certainement vers le 21')] }).attention[0],
+    juge({ messages: [entrant('2026-10-20T09:00:00Z', 'je prends l’avion aujourd’hui')] }).attention.some((a) => a.includes('prévenu')),
+    juge({ messages: [entrant('2026-11-13T09:00:00Z', 'J’ai un empêchement, j’aurai 1 h de retard')] }).attention.some((a) => a.includes('prévenu'))]);
 const dette = juge({ duXof: 5000 });
 dit('la dette : l’attention, le compte et le résumé la disent', ['Elle doit 5 000 F à la Maison : à régler avant de partir.', 'Pas de carnet. Elle doit 5 000 F.', 5000, 'doit 5 000 F · rien sur WhatsApp'],
   [dette.attention[0], dette.compte.phrase, dette.compte.duXof, dette.resume]);
