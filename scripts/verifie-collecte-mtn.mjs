@@ -88,7 +88,7 @@ const PANNES = [
   ['les frais ecrits sur un MTN a rapprocher', FONCTION, '    await ecrisLaCollecte(c.reference, { a_rapprocher: issue.raison });\n',
     "    await base('entrees_hors_activite', { method: 'POST', headers: { Prefer: 'resolution=ignore-duplicates,return=minimal' }, body: JSON.stringify({ id: `hors-mtn-${c.reference}`, branch_id: c.branch_id, data: {} }) });\n    await ecrisLaCollecte(c.reference, { a_rapprocher: issue.raison });\n"],
   ['le rendez-vous suit au montant demande, pas au montant pose', FONCTION, '  const posee = { ...v, amountXof: issue.versementXof };', '  const posee = v;'],
-  ['la page dit recu sur un argent que la piece ne porte pas', PUR, "c.a_rapprocher ? 'a-rapprocher' : c.pose_le", "c.a_rapprocher ? 'recu' : c.pose_le"],
+  ['la page dit recu sur un argent que la piece ne porte pas', PUR, "c.a_rapprocher ? (c.rapprochee ? 'recu' : 'a-rapprocher') : c.pose_le", "c.a_rapprocher ? 'recu' : c.pose_le"],
   /* 3 décembre 2026 (le contradicteur de L07) : la porte muette, la clé refusée, pose_le perdu. */
   ['un recu que rien ne porte se dit recu (le Trone dit soldee)', PUR, " : c.pose_le ? 'recu' : 'a-poser';", " : 'recu';"],
   ['le statut ne lit plus que l etat (l avant-L07)', PUR, "  const etat: EtatPourLaPage = c.etat === 'recu' ? recu : c.etat === 'refuse' ? 'refuse' : 'attente';", "  const etat: EtatPourLaPage = c.etat === 'recu' ? (c.a_rapprocher ? 'a-rapprocher' : 'recu') : c.etat === 'refuse' ? 'refuse' : 'attente';"],
@@ -102,7 +102,7 @@ const PANNES = [
   ['les recus sans pose ne sont pas lus a la demande', FONCTION, '&etat=eq.recu&genre=eq.reglement&pose_le=is.null&limit=20`', '&etat=eq.aucun&limit=20`'],
   ['le Trone lache la relecture sur un recu a poser', TRONE_MTN, "      if (s.etat === 'a-poser') { aPoserXof = s.montantXof ?? total; setEtat({ k: 'a-poser', reference, montantXof: aPoserXof, longtemps: false }); }\n", ''],
   ['le Trone propose de renvoyer apres un recu a poser', TRONE_MTN, "    setEtat(aPoserXof !== null ? { k: 'a-poser', reference, montantXof: aPoserXof, longtemps: true } : { k: 'delai', reference });", "    setEtat({ k: 'delai', reference });"],
-  ['la fenetre du Trone se libere pendant la pose', TRONE_MTN, " || etat.k === 'a-poser' || etat.k === 'delai'", " || etat.k === 'delai'"],
+  ['la fenetre du Trone se libere pendant la pose', TRONE_MTN, " || etat.k === 'a-poser' || etat.k === 'recu' || etat.k === 'a-rapprocher';", " || etat.k === 'recu' || etat.k === 'a-rapprocher';"],
   ['la page Regler lache la relecture sur un recu a poser', MTN_PAGE, "      if (s.etat === 'a-poser') { aPoserXof = s.montantXof ?? montantXof; setD({ k: 'a-poser', montantXof: aPoserXof, longtemps: false }); }\n", ''],
   ['la page Regler propose de recommencer apres un recu a poser', MTN_PAGE, "    setD(aPoserXof !== null ? { k: 'a-poser', montantXof: aPoserXof, longtemps: true } : { k: 'delai', montantXof });", "    setD({ k: 'delai', montantXof });"],
   ['la page Regler laisse payer pendant la pose', MTN_PAGE, " || d.k === 'a-poser' || d.k === 'a-rapprocher';", " || d.k === 'a-rapprocher';"],
