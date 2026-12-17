@@ -14,7 +14,10 @@ import { readFileSync } from 'node:fs';
 import {
   familleDeTrace, traceSuffit, traceAEcrire, traceDite, ditCeQuiManque, kkiapayCouvre, refKkiapayPlausible,
 } from '../src/shared/trace-du-moyen-pur';
-import { recuDuRegistre, recusAProposer, refsDejaPrises, heureDuRecu, ditLeVerdict, laReferenceSeGarde, identifiantsPossibles, PREFIXE_DE_L_AUTRE_DU_TPE } from '../src/shared/tpe-kkiapay-pur';
+import {
+  recuDuRegistre, recusAProposer, refsDejaPrises, heureDuRecu, ditLeVerdict, laReferenceSeGarde, identifiantsPossibles, PREFIXE_DE_L_AUTRE_DU_TPE,
+  estDejaPrise, normaliseLaReferenceKkiapay, referenceKkiapayPlausible,
+} from '../src/shared/tpe-kkiapay-pur';
 import { PREFIXE_DE_L_AUTRE_MONTANT } from '../src/shared/tpe-de-poche-pur';
 
 import { MOYEN_CARTE_KKIAPAY } from '../src/shared/choix-du-moyen-pur';
@@ -80,7 +83,22 @@ const pris = refsDejaPrises([{ payments: [{ trace: { kkiapay: { ref: 'TxPris0001
 const props = recusAProposer(recus, { maintenantMs: Date.parse('2026-11-22T06:05:00.000Z'), dejaPris: pris, montantXof: 62000, branchId: 'br-maison' });
 dit('proposés : trois heures, pas déjà pris, de la branche ou sans branche ; le bon montant en tête', ['TxJuste001', 'TxAutre001'], props.map((r) => r.ref));
 dit('le bon montant est marqué', [true, false], props.map((r) => r.juste));
-dit('les références déjà portées par une pièce', ['TxPris0001'], [...pris]);
+dit('les références déjà portées par une pièce, sous leur forme écrite et normalisée (vague C)', ['TxPris0001', 'TXPRIS0001'], [...pris]);
+/* LES RÉSERVATIONS D'UN CRÉDIT (17 décembre 2026, Portes, vague C, 0299) : une
+   échéance, une carte cadeau, un avoir versé gardent leur paiement au serveur
+   (`references_kkiapay`, forme normalisée) ; il ne se propose plus, et un
+   reçu tapé « rcp_… » ou en minuscules reste le même paiement. */
+{
+  const avecLesCredits = refsDejaPrises([{ payments: [{ trace: { kkiapay: { ref: 'TxPris0001' } } }] }], ['TXJUSTE001']);
+  const p3 = recusAProposer(recus, { maintenantMs: Date.parse('2026-11-22T06:05:00.000Z'), dejaPris: avecLesCredits, montantXof: 62000, branchId: 'br-maison' });
+  dit('[vague C] un paiement réservé par un crédit (forme normalisée) ne se propose plus', ['TxAutre001'], p3.map((r) => r.ref));
+  dit('[vague C] « rcp_… », les minuscules, les espaces : le même paiement, déjà pris', [true, true, true, false],
+    [estDejaPrise(avecLesCredits, 'rcp_txjuste001'), estDejaPrise(avecLesCredits, ' txpris0001 '), estDejaPrise(pris, 'RCP_TXPRIS0001'), estDejaPrise(avecLesCredits, 'TxAutre001')]);
+  dit('[vague C] la forme KkiaPay : sans espaces ni « rcp_ », en majuscules ; plausible de 6 à 64 lettres, chiffres, « _ » ou « - »',
+    ['ABC123', 'TX_9-8', '', false, true, false],
+    [normaliseLaReferenceKkiapay(' rcp_abc 123 '), normaliseLaReferenceKkiapay('tx_9-8'), normaliseLaReferenceKkiapay(null),
+      referenceKkiapayPlausible('abc12'), referenceKkiapayPlausible('rcp_7757889838121264'), referenceKkiapayPlausible('ab.cd.ef')]);
+}
 /* « AUTRE MONTANT » DU TPE DE POCHE (lot 2b, 26 novembre 2026) : il vise `tpa-…`, aucune pièce ; il se range dans la journée. */
 dit('le préfixe d un autre montant est le même des deux côtés', PREFIXE_DE_L_AUTRE_MONTANT, PREFIXE_DE_L_AUTRE_DU_TPE);
 {
@@ -135,13 +153,17 @@ dit('muet ou inconnue, la référence se garde ; un refus, non', [true, true, tr
   dit('sous « Carte · KkiaPay », les paiements reçus et la référence, pas le n° d autorisation', [true, true, true],
     [/famille === 'kkiapay' \? \(\n\s*<ChampsDuTpe /.test(trace), /C’est son paiement/.test(trace), /placeholder="Référence KkiaPay du reçu"/.test(trace)]);
   dit('un paiement déjà pris par une pièce ne se propose plus, ni ne se revérifie', [true, true],
-    [/recusAProposer\(recus, \{ maintenantMs: Date\.now\(\), dejaPris: pris, montantXof, branchId \}\)/.test(trace), /if \(pris\.has\(ref\)\)/.test(trace)]);
+    [/recusAProposer\(recus, \{ maintenantMs: Date\.now\(\), dejaPris: pris, montantXof, branchId \}\)/.test(trace), /if \(estDejaPrise\(pris, ref\)\) \{/.test(trace)]);
+  dit('[vague C] l écran compte aussi les réservations d un crédit, et nomme ce qui tient le paiement', [true, true, true],
+    [/const reservees = useLesReferencesKkiapayReservees\(true\);/.test(trace),
+      /refsDejaPrises\(pieces, \[\.\.\.\(dejaDansLePaiement \?\? \[\]\), \.\.\.reservees\]\)/.test(trace),
+      /reservees\.has\(n\) \? 'une échéance, une carte cadeau ou un avoir versé'/.test(trace)]);
   /* LA FENÊTRE « ENCAISSER LE RITUEL » EST RETIRÉE (Portes, V7, 15 décembre
      2026) : la vente juge la trace avec le montant (la part tapée, sinon le
      reste), et le donne aux champs. */
   const vente = lis('src/apps/trone/routes/vente/Caisse.tsx');
   dit('l encaissement juge la trace avec le montant de la part, et le donne à l écran', [true, true],
-    [/const traceDuMoyenOk = !famPay \|\| traceSuffit\(famPay, traceCaisse, partSaisie > 0 && partSaisie < resteApresParts \? partSaisie : resteApresParts\);/.test(vente),
+    [/const traceDuMoyenOk = !famPay \|\| \(traceSuffit\(famPay, traceCaisse, partSaisie > 0 && partSaisie < resteApresParts \? partSaisie : resteApresParts\)\n\s*&& \(!fournisseurDuCredit \|\| laReferenceDuCreditSuffit\(fournisseurDuCredit, traceCaisse\)\)\);/.test(vente),
       /<ChampsDeLaTrace famille=\{famPay\} valeur=\{traceCaisse\} onChange=\{setTraceCaisse\} branchId=\{branch\.id\} montantXof=\{resteApresParts\}/.test(vente)]);
 }
 

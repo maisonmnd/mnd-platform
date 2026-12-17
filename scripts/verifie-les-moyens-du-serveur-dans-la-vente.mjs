@@ -97,6 +97,7 @@ const PANNES = [
   ['Rouvrir pendant une demande en vol', CAISSE, '    if (!pieceEmise || demandeEnVol) return;\n    const id = apptToSettle;', '    if (!pieceEmise) return;\n    const id = apptToSettle;'],
   ['la vente quittee garde l identifiant de la piece emise', CAISSE, '    if (pieceEmise) setTicketId(`inv-${uid()}`);\n', ''],
   ['les moyens du serveur sans rendez-vous dans la vente', CAISSE, 'const railsDuServeur = !!rituelChoisi && !rituelFige;', 'const railsDuServeur = true;'],
+  ['[C] la sante des moyens redevient ecrite en dur', CAISSE, 'montantXof: resteApresParts, sante: santeDesMoyens,', 'montantXof: resteApresParts, sante: { mtn: { ouvert: true, repond: true }, fedapay: { ouvert: true, repond: true } },'],
   ['le ticket inegal ne dit rien dans la vente', CAISSE, 'const serveurGrise: string | undefined = railsDuServeur && !verdictServeur.ok ? verdictServeur.raison : undefined;', 'const serveurGrise: string | undefined = undefined;'],
   ['l honneur parle a l arrivee de l argent', CAISSE, 'honoreALEncaissement(rituelChoisi.id, svcById, { muet: true, caisse: caisseDuServeur });', 'honoreALEncaissement(rituelChoisi.id, svcById, { caisse: caisseDuServeur });'],
   ['la fermeture ecrit payee', CAISSE, '    honoreALEncaissement(rituelChoisi.id, svcById, { muet: true, caisse: caisseDuServeur });', "    honoreALEncaissement(rituelChoisi.id, svcById, { muet: true, caisse: caisseDuServeur });\n    setInvoices((prev) => prev.map((p) => (p.id === em.id ? { ...p, status: 'payée' as const } : p)));"],

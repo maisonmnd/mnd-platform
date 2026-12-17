@@ -437,7 +437,7 @@ dit('III.24 le champ : la reference ou un mot, le pre-controle sur les pieces et
     /const m = l\.moyen === 'mtn' \? moyenDeLOption\('momopay', \{ methods, compte: 'maison' \}\)\.methode : methodeDuMoyenLu\(l\.moyen, methods\);/.test(CAISSE));
 }
 dit('III.25 le refus KkiaPay nomme la piece, lui aussi (ou l autre part de ce paiement)', [true, true],
-  [/const ou = porte\?\.number \? `la facture \$\{porte\.number\}` : dejaDansLePaiement\?\.has\(ref\) \? 'une autre part de ce paiement' : 'une autre pièce';/.test(TRACE),
+  [/const ou = porte\?\.number \? `la facture \$\{porte\.number\}` : \[\.\.\.\(dejaDansLePaiement \?\? \[\]\)\]\.some\(\(x\) => normaliseLaReferenceKkiapay\(x\) === n\) \? 'une autre part de ce paiement' : reservees\.has\(n\) \? 'une échéance, une carte cadeau ou un avoir versé' : 'une autre pièce';/.test(TRACE),
     /Cette référence KkiaPay règle déjà \$\{ou\} : un même paiement ne s’encaisse pas deux fois\./.test(TRACE)]);
 
 /* ══ IV. LE BLOC DANS LA VENTE (étape 4) ═════════════════════════════════════ */
@@ -575,7 +575,10 @@ dit('V.3 le statut sur le total de la piece ; le carnet saute les frais ; le rec
   dit('VI.6 la vente quittee par la navigation ou l onglet ferme rend ses references, et plus rien ne s ecrit apres', [true, true],
     [/window\.addEventListener\('pagehide', quandLaPageSeFerme\); return \(\) => \{ window\.removeEventListener\('pagehide', quandLaPageSeFerme\); generation\.current \+= 1; rendsLesReferences\(\); \};/.test(CAISSE),
       /const quandLaPageSeFerme = \(e: PageTransitionEvent\) => \{ if \(!e\.persisted\) rendsLesReferences\(\); \};/.test(CAISSE)
-        && /const rendsLesReferences = \(\) => \{ for \(const id of reservees\.current\) void libereLaReference\(id\); reservees\.current\.clear\(\); \};/.test(CAISSE)]);
+        && /const rendsLesReferences = \(\) => \{ for \(const id of reservees\.current\) void libereLaReference\(id\); reservees\.current\.clear\(\); for \(const \[id, f\] of reserveesDuCredit\.current\) void libereLaReferenceDuCredit\(f, id\); reserveesDuCredit\.current\.clear\(\); \};/.test(CAISSE)]);
+  /* Vague C (17 décembre 2026) : la référence d'un crédit réservée et pas écrite se rend aussi, au retour comme à la page quittée. */
+  dit('VI.6b [vague C] la vente quittee rend aussi les references d un credit ; la note de la capture tombe avec elle', true,
+    /for \(const id of reservees\.current\) void libereLaReference\(id\); reservees\.current\.clear\(\); for \(const \[id, f\] of reserveesDuCredit\.current\) void libereLaReferenceDuCredit\(f, id\); reserveesDuCredit\.current\.clear\(\); setCaptureLue\(null\); idDeLaPart\.current = '';/.test(CAISSE));
 }
 
 /* ══ VII. LES QUATRE MINEURS DE LA RELECTURE ═════════════════════════════════ */
@@ -592,7 +595,7 @@ dit('V.3 le statut sur le total de la piece ; le carnet saute les frais ; le rec
   ] as Any);
   dit('VII.4 les paiements KkiaPay deja portes par les parts (mineur 8), nettoyes, sans MTN ni vide', ['AB12CD34'], [...r]);
   dit('VII.5 ... la vente les passe au pre-controle KkiaPay, qui refuse en nommant une autre part de ce paiement', [true, true, true],
-    [/dejaDansLePaiement=\{refsKkiapayDuPaiement\}/.test(CAISSE), /new Set\(\[\.\.\.refsDejaPrises\(pieces\), \.\.\.\(dejaDansLePaiement \?\? \[\]\)\]\)/.test(TRACE),
+    [/dejaDansLePaiement=\{refsKkiapayDuPaiement\}/.test(CAISSE), /refsDejaPrises\(pieces, \[\.\.\.\(dejaDansLePaiement \?\? \[\]\), \.\.\.reservees\]\)/.test(TRACE),
       /'une autre part de ce paiement'/.test(TRACE)]);
 }
 

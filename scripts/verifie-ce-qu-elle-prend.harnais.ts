@@ -43,7 +43,7 @@ import {
   montantProposeDeLEcheance, montantProposeDeLaCagnotte, moyenRefuseParLeGenre, optionsMasqueesDuGenre, partielOffert, partsOffertes, phraseEncaissee,
   plafondDeLEcheance, PLAFOND_DE_LA_RPC_XOF, pourboireOffert, raisonDeLaTuileAbsente, relectureDuGenre, sousLaLigneDuGenre, sousTitreDuGenre, tuilesDuGenre,
   verrouDitDuGenre, type GenreDeLaVente,
-  chiffresSeuls, essaiQuiDiffere, foyerRefuse, gesteApresLeRefus, lisLeMontantTape, PAQUET_SOLDE, pieceAMontrer, RAISON_SANS_REFERENCE, recuDeLEcheance, recuOffert,
+  chiffresSeuls, essaiQuiDiffere, foyerRefuse, gesteApresLeRefus, lisLeMontantTape, PAQUET_SOLDE, pieceAMontrer, REFERENCE_GARDEE, recuDeLEcheance, recuOffert,
   resteDuPaquetXof, versementsArrivesSurLaFormule,
 } from '../src/apps/trone/routes/vente/caisse/ce-qu-elle-prend-pur';
 import { familleDeLaVente, optionDuMoyenDeLaVente } from '../src/shared/le-paiement-pur';
@@ -91,9 +91,9 @@ const PAS_V5: GenreDeLaVente[] = ['panier', 'reste-facture'];
 console.log('I. La regle des genres');
 dit('I.1 les genres de V5 et les credits', [[true, true, true, false, false], [false, true, true, false, false]],
   [[...V5, ...PAS_V5].map(estUnGenreDeV5), [...V5, ...PAS_V5].map(estUnCredit)]);
-/* Contre-relecture du 15 décembre 2026, constat 1 : Mobile money et Carte n'ont plus rien à offrir à ces genres. */
-dit('I.2 les tuiles d une echeance : sans Avoir (meme avec un solde), sans Mobile money ni Carte', ['especes', 'cheque', 'autre'],
-  tuilesDuGenre('echeance', { avoirXof: 40000, enDevise: false }).map((t) => t.id));
+/* Vague C (17 décembre 2026) : Mobile money et Carte reviennent (MTN noté, KkiaPay reçu, le TPE KkiaPay, la référence gardée au serveur). */
+dit('I.2 les tuiles d une echeance : sans Avoir (meme avec un solde) ; Mobile money et Carte reviennent (vague C)', [false, true, true, true, true],
+  ['avoir', 'mobile', 'carte', 'especes', 'cheque'].map((id) => tuilesDuGenre('echeance', { avoirXof: 40000, enDevise: false }).some((t) => t.id === id)));
 dit('I.3 les tuiles d une carte et d un avoir a verser : sans Avoir', [false, false],
   [tuilesDuGenre('carte', { avoirXof: 1, enDevise: false }).some((t) => t.id === 'avoir'), tuilesDuGenre('verser-avoir', { avoirXof: 1, enDevise: false }).some((t) => t.id === 'avoir')]);
 dit('I.4 le panier et le reste d une facture gardent la tuile Avoir (V1, V4)', [true, true],
@@ -103,24 +103,25 @@ dit('I.6 la raison de la tuile Avoir absente, par genre ; aucune pour le panier'
   [...V5.map((g) => /avoir/i.test(raisonDeLaTuileAbsente(g, 'avoir') ?? '')), raisonDeLaTuileAbsente('panier', 'avoir')]);
 {
   const m = optionsMasqueesDuGenre('echeance');
-  dit('I.7 pour une echeance, MASQUES : MoMoPay note, KkiaPay deja recu, le TPE KkiaPay, Payer par MTN, KkiaPay, le QR, FedaPay, Tap & Go, le lien Regler, le terminal',
-    ['fedapay', 'kkiapay', 'kkiapayRecu', 'lien-regler', 'momopay', 'mtn', 'qrKkiapay', 'tapgo', 'terminal', 'tpeKkiapay'], [...m.keys()].sort());
-  dit('I.8 « Elle l a deja envoye » dit sa raison : la reference se note sur une piece', true, /se note sur une pièce/.test(m.get('momopay') ?? ''));
+  dit('I.7 pour une echeance, MASQUES : Payer par MTN, KkiaPay, le QR, FedaPay, Tap & Go, le lien Regler, le terminal',
+    ['fedapay', 'kkiapay', 'lien-regler', 'mtn', 'qrKkiapay', 'tapgo', 'terminal'], [...m.keys()].sort());
+  dit('I.8 [vague C] « Elle l a deja envoye », « KkiaPay, deja recu » et le TPE KkiaPay ne sont plus masques', [false, false, false],
+    ['momopay', 'kkiapayRecu', 'tpeKkiapay'].map((o) => m.has(o as never)));
   dit('I.9 les especes, le cheque, Autres ne sont pas masques', [false, false, false],
     ['especes', 'cheque', 'autre'].map((o) => m.has(o as never)));
-  dit('I.10 la carte et l avoir masquent les memes options ; le panier et le reste n en masquent aucune', [10, 10, 0, 0],
+  dit('I.10 la carte et l avoir masquent les memes options ; le panier et le reste n en masquent aucune', [7, 7, 0, 0],
     [optionsMasqueesDuGenre('carte').size, optionsMasqueesDuGenre('verser-avoir').size, optionsMasqueesDuGenre('panier').size, optionsMasqueesDuGenre('reste-facture').size]);
 }
-dit('I.11 un moyen MTN note venu de son habitude est refuse pour une echeance, pas pour le reste d une facture', [true, undefined, undefined],
-  [/pièce/.test(moyenRefuseParLeGenre('echeance', 'momopay') ?? ''), moyenRefuseParLeGenre('reste-facture', 'momopay'), moyenRefuseParLeGenre('echeance', 'especes')]);
+dit('I.11 [vague C] un moyen MTN note venu de son habitude n est plus refuse pour une echeance ; Payer par MTN l est toujours', [undefined, undefined, undefined, true],
+  [moyenRefuseParLeGenre('echeance', 'momopay'), moyenRefuseParLeGenre('reste-facture', 'momopay'), moyenRefuseParLeGenre('echeance', 'especes'), /pièce/.test(moyenRefuseParLeGenre('echeance', 'mtn') ?? '')]);
 dit('I.12 le terminal est refuse pour une carte ; sa raison ne renvoie plus au TPE KkiaPay', [true, false],
   [/pièce/.test(moyenRefuseParLeGenre('carte', 'terminal') ?? ''), /TPE KkiaPay/.test(moyenRefuseParLeGenre('carte', 'terminal') ?? '')]);
 {
   const ligne = { pourquoi: 'MTN ne repond pas', options: [{ id: 'mtn' }, { id: 'momopay' }, { id: 'kkiapay' }, { id: 'kkiapayRecu' }] };
   const f = ligneDuChoixDuGenre('echeance', 'mobile', ligne);
-  dit('I.13 la ligne Mobile money d une echeance : plus rien (KkiaPay deja recu masque aussi), la raison en tete', [[], true],
-    [f?.options.map((o) => o.id), /se note sur une pièce/.test(f?.pourquoi ?? '')]);
-  dit('I.14 la ligne Carte d un avoir : ni le TPE KkiaPay ni le terminal, le pourquoi d avant reste', [[], 'pourquoi'],
+  dit('I.13 [vague C] la ligne Mobile money d une echeance : MTN note et KkiaPay deja recu, sans Payer par MTN ni KkiaPay ; la reference gardee dite en tete', [['momopay', 'kkiapayRecu'], true, false],
+    [f?.options.map((o) => o.id), /le serveur la garde, une seule fois/.test(f?.pourquoi ?? ''), /un mot/.test(f?.pourquoi ?? '')]);
+  dit('I.14 [vague C] la ligne Carte d un avoir : le TPE KkiaPay, jamais le terminal ; le pourquoi d avant reste', [['tpeKkiapay'], 'pourquoi'],
     (() => { const g = ligneDuChoixDuGenre('verser-avoir', 'carte', { pourquoi: 'pourquoi', options: [{ id: 'tpeKkiapay' }, { id: 'terminal' }] }); return [g?.options.map((o) => o.id), g?.pourquoi]; })());
   dit('I.15 pour le reste d une facture, la ligne ne change pas', ligne, ligneDuChoixDuGenre('reste-facture', 'mobile', ligne));
   dit('I.16 sans ligne, rien', null, ligneDuChoixDuGenre('carte', 'mobile', null));
@@ -299,16 +300,16 @@ console.log('V. La contre-relecture du 15 decembre');
   const tpe = optionDuMoyenDeLaVente(MOYEN_CARTE_KKIAPAY);
   dit('V.1 [constat 1] le moyen « KkiaPay » (deja recu) et le TPE KkiaPay se lisent comme leurs options', ['kkiapayRecu', 'tpeKkiapay', 'kkiapay'],
     [kkia, tpe, familleDeLaVente('KkiaPay', kkia, METHODES)]);
-  dit('V.2 [constat 1] venus d une habitude ou d une capture, ils sont REFUSES pour l echeance, la carte, l avoir ; le panier et le reste les gardent',
-    [[true, true, true], [true, true, true], [undefined, undefined, undefined, undefined]],
-    [V5.map((g) => /se note sur une pièce/.test(moyenRefuseParLeGenre(g, kkia) ?? '')), V5.map((g) => /se note sur une pièce/.test(moyenRefuseParLeGenre(g, tpe) ?? '')),
+  dit('V.2 [vague C] venus d une habitude ou d une capture, ils sont PRIS pour l echeance, la carte, l avoir (la reference gardee) ; le panier et le reste les gardent',
+    [[undefined, undefined, undefined], [undefined, undefined, undefined], [undefined, undefined, undefined, undefined]],
+    [V5.map((g) => moyenRefuseParLeGenre(g, kkia)), V5.map((g) => moyenRefuseParLeGenre(g, tpe)),
       [moyenRefuseParLeGenre('panier', kkia), moyenRefuseParLeGenre('panier', tpe), moyenRefuseParLeGenre('reste-facture', kkia), moyenRefuseParLeGenre('reste-facture', tpe)]]);
   dit('V.3 [constat 1] les especes, le cheque, Wave (Autres) restent pour les trois genres', [[undefined, undefined, undefined], [undefined, undefined, undefined], [undefined, undefined, undefined]],
     ['Espèces', 'Chèque', 'Wave'].map((x) => V5.map((g) => moyenRefuseParLeGenre(g, optionDuMoyenDeLaVente(x)))));
-  dit('V.4 [constat 1] la raison ne recommande plus KkiaPay, et dit ce qui reste', [[false, false, false], [true, true, true]],
-    [V5.map((g) => /prenez « KkiaPay/.test(RAISON_SANS_REFERENCE(g))), V5.map((g) => /espèces, par chèque/.test(RAISON_SANS_REFERENCE(g)))]);
-  dit('V.5 [constat 1] la raison des tuiles absentes se lit (Mobile money, Carte) ; aucune pour le panier', [true, true, undefined],
-    [/KkiaPay/.test(raisonDeLaTuileAbsente('carte', 'mobile') ?? ''), /KkiaPay/.test(raisonDeLaTuileAbsente('verser-avoir', 'carte') ?? ''), raisonDeLaTuileAbsente('panier', 'mobile')]);
+  dit('V.4 [vague C] la reference gardee se dit : exigee, gardee une seule fois ; sans elle, ou hors ligne, un autre moyen', [[true, true, true], [true, true, true]],
+    [V5.map((g) => /demandent la référence du paiement : le serveur la garde, une seule fois/.test(REFERENCE_GARDEE(g))), V5.map((g) => /Sans référence, ou hors ligne, encaissez par un autre moyen/.test(REFERENCE_GARDEE(g)))]);
+  dit('V.5 [vague C] plus de raison pour Mobile money ni Carte : elles sont la ; l Avoir garde la sienne', [undefined, undefined, true, undefined],
+    [raisonDeLaTuileAbsente('carte', 'mobile'), raisonDeLaTuileAbsente('verser-avoir', 'carte'), /avoir/i.test(raisonDeLaTuileAbsente('verser-avoir', 'avoir') ?? ''), raisonDeLaTuileAbsente('panier', 'mobile')]);
 }
 {
   /* Constat 2 : après un refus du serveur, l'identifiant reste ; le second essai porte le même argent. */
@@ -375,8 +376,8 @@ console.log('V. La contre-relecture du 15 decembre');
 }
 {
   /* Constat 8 : la phrase, par genre. */
-  dit('V.20 [constat 8] la raison d une carte ou d un avoir ne renvoie plus « depuis son rendez-vous » ; chacune parle de son genre', [[false, false, false], [true, true, true]],
-    [V5.map((g) => /rendez-vous/.test(RAISON_SANS_REFERENCE(g))), [/l’échéance/.test(RAISON_SANS_REFERENCE('echeance')), /la carte/.test(RAISON_SANS_REFERENCE('carte')), /l’avoir/.test(RAISON_SANS_REFERENCE('verser-avoir'))]]);
+  dit('V.20 [constat 8, vague C] la reference gardee ne renvoie pas « depuis son rendez-vous » ; chacune parle de son genre', [[false, false, false], [true, true, true]],
+    [V5.map((g) => /rendez-vous/.test(REFERENCE_GARDEE(g))), [/une échéance de formule/.test(REFERENCE_GARDEE('echeance')), /une carte cadeau/.test(REFERENCE_GARDEE('carte')), /un avoir à verser/.test(REFERENCE_GARDEE('verser-avoir'))]]);
 }
 {
   /* Constat 9 : le porteur doit être le foyer visé ; le compte crédité se lit. */
@@ -392,8 +393,8 @@ console.log('V. La contre-relecture du 15 decembre');
 /* ══════════ IV. LE CÂBLAGE ══════════ */
 console.log('IV. Le cablage');
 const CAISSE = sansCommentaires(lis('src/apps/trone/routes/vente/Caisse.tsx'));
-const branche = corps(CAISSE, '    if (genreV5) {\n      if (!pay || famPay', "    /* « ELLE L'A DÉJÀ ENVOYÉ » (P6)".replace(/\/\*.*$/, ''));
-const brancheV5 = corps(CAISSE, '    if (genreV5) {\n      if (!pay || famPay', '    let traceDuReste = ');
+const branche = corps(CAISSE, '    if (genreV5) {\n      if (!pay || !idDuGeste) return;', "    /* « ELLE L'A DÉJÀ ENVOYÉ » (P6)".replace(/\/\*.*$/, ''));
+const brancheV5 = corps(CAISSE, '    if (genreV5) {\n      if (!pay || !idDuGeste) return;', '    let traceDuReste = ');
 dit('IV.1 la vente aiguille le checkout selon le genre, avant toute ecriture de piece', true, brancheV5.length > 500 && brancheV5.includes("genreV5.genre === 'echeance'") && brancheV5.includes("genreV5.genre === 'carte'"));
 dit('IV.2 aucune piece ne nait dans la branche des trois genres (ni setInvoices, ni verseSurLaPiece, ni nouvelleFacture)', [false, false, false],
   [brancheV5.includes('setInvoices('), brancheV5.includes('verseSurLaPiece('), brancheV5.includes('nouvelleFacture(')]);
@@ -417,7 +418,7 @@ dit('IV.8 l avoir : depotDeLAvoir dans le magasin, l identifiant reserve a l ouv
     brancheV5.includes('const ajoutPose = genreV5.cagnotteId ? poseLAjoutSiVerse(genreV5.cagnotteId, dateVente) : false;')]);
 dit('IV.9 un depot deja inscrit ne s ecrit pas deux fois, et on le dit', true, brancheV5.includes("if (!pose) { setAvisV5('Ce versement était déjà inscrit sur son avoir : rien n’a été écrit deux fois.'); return; }"));
 dit('IV.10 submitting.current couvre tous les genres : la branche vit dans checkout, apres la garde', true,
-  CAISSE.indexOf('    if (submitting.current) return;\n    submitting.current = true;\n    /* La génération de la vente au toucher') < CAISSE.indexOf('    if (genreV5) {\n      if (!pay || famPay') && brancheV5.length > 0);
+  CAISSE.indexOf('    if (submitting.current) return;\n    submitting.current = true;\n    /* La génération de la vente au toucher') < CAISSE.indexOf('    if (genreV5) {\n      if (!pay || !idDuGeste) return;') && brancheV5.length > 0);
 dit('IV.11 le bloc « Le paiement » est filtre par la regle des genres : tuiles, ligne du choix, avoir, parts, frais, capture', [true, true, true, true, true, true],
   [CAISSE.includes('tuiles={tuilesDuGenre(genre, {'), CAISSE.includes("ligne={ligneDuChoixDuGenre(genre, tuileDuMoyen === 'carte' ? 'carte' : 'mobile', ligneDuChoix)}"),
     CAISSE.includes('avoir={!estUnGenreDeV5(genre) && posAvoirBal > 0 && aPayerXof > 0 ? {'), CAISSE.includes('plusieursFois={partsOffertes(genre) && !ticketVide'),
@@ -459,9 +460,19 @@ dit('IV.21 Comptes : le remboursement et la correction restent dans la fenetre',
 dit('IV.22 les adresses VERS portent les trois genres', true, lis('src/shared/prochaine-action-pur.ts').includes('encaisserLEcheance: (subId: string) => `/caisse${q({ formule: subId })}`,'));
 
 /* La contre-relecture du 15 décembre 2026, dans la vente. */
-dit('IV.23 [constat 1] checkout refuse KkiaPay pour ces genres, meme si la ligne l oubliait', true,
-  brancheV5.includes("if (!pay || famPay === 'momo' || famPay === 'kkiapay' || !idDuGeste) return;"));
-dit('IV.24 [constat 1] la raison des tuiles absentes se lit dans la vente', true, CAISSE.includes('data-caisse="sans-mobile-ni-carte"') && CAISSE.includes("raisonDeLaTuileAbsente(genre, 'mobile')"));
+{
+  /* Vague C (17 décembre 2026) : MTN noté et KkiaPay passent, la référence gardée au serveur JUSTE AVANT chaque écrivain. */
+  const garde = 'if (!(await gardeLaReference())) return;';
+  const avant = (ecrivain: string) => { const i = brancheV5.indexOf(ecrivain); const g = brancheV5.lastIndexOf(garde, i); return i > 0 && g > 0 && g < i; };
+  dit('IV.23 [vague C] checkout prend MTN note et KkiaPay ; la reference se garde AVANT l echeance, la carte, le depot ; refusee, rien ne s ecrit', [true, false, 3, true, true, true, true],
+    [brancheV5.includes('if (!pay || !idDuGeste) return;'), /famPay === 'momo' \|\| famPay === 'kkiapay'/.test(brancheV5), brancheV5.split(garde).length - 1,
+      avant('await verseSurLAbonnement(genreV5.subId, versement)'), avant('if (dejaLa) code = encaisseLaCarte(dejaLa, o);'), avant('const d = depotDeLAvoir(prev, {'),
+      brancheV5.includes('if (!t || generation.current !== gen) return false;')]);
+}
+dit('IV.24 [vague C] la reference gardee se dit dans la vente ; la raison des tuiles absentes n y est plus', [true, false],
+  [CAISSE.includes('data-caisse="reference-gardee"') && CAISSE.includes('{REFERENCE_GARDEE(genre)}'), CAISSE.includes('data-caisse="sans-mobile-ni-carte"')]);
+dit('IV.24b [vague C] la tuile Carte d un credit ne prend jamais d office un moyen masque (le terminal)', true,
+  CAISSE.includes('if (ch.rail && !(genreV5 && moyenRefuseParLeGenre(genre, ch.rail))) { prendsLeMoyen('));
 dit('IV.25 [constat 2] un refus du serveur garde l identifiant : « Reessayer » ne tire rien de neuf, le premier essai est tenu', [true, true, true, true],
   [brancheV5.includes('setRefusDuServeur(true);') && brancheV5.includes('setPremierEssaiV5((p) => p ?? { montantXof: montantV5, moyen: pay });'),
     CAISSE.includes("{gesteApresLeRefus({ refusDuServeur }) === 'reessayer' ? ("),

@@ -20,24 +20,20 @@
    d'affaires. La date est celle du jour, la caisse suit le moyen (D8 : la
    direction seule les change, comme pour les autres genres).
 
-   CE QUE LES TROIS GENRES DE V5 NE PRENNENT PAS, et pourquoi (la critique, 4) :
-   · « Elle l'a déjà envoyé » (MoMoPay Maison, Compte MTN perso) : MASQUÉ.
-     C'est la règle, pas un repli : `reserve_la_reference_mtn` (0281) exige
-     une pièce et un versement, et `references_de_la_note` ne lit que les
-     versements des pièces. Une carte et un avoir n'ont pas de pièce ;
-     l'échéance a la sienne, mais c'est la RPC qui la choisit, ou en crée une.
-     Aucune référence « dans la note ».
+   « ELLE L'A DÉJÀ ENVOYÉ », « KKIAPAY, DÉJÀ REÇU » ET LE TPE KKIAPAY : ROUVERTS
+   (17 décembre 2026, Portes, vague C, 0299). V5 les masquait (la critique, 4,
+   puis la contre-relecture du 15 décembre, constat 1) : une référence ne se
+   gardait que sur le versement d'une pièce (`reserve_la_reference_mtn`,
+   `refsDejaPrises`), et un même transfert aurait pu régler une carte, puis
+   un rituel. Le serveur garde désormais la référence d'un crédit, une seule
+   fois, selon son PORTEUR (`reserve_la_reference_d_un_credit` : le contrat,
+   la carte, le dépôt ; `shared/reference-d-un-credit-pur.ts`). La vente la
+   réserve AVANT d'écrire, et la référence est EXIGÉE : pas de mot seul, rien
+   ne le pointerait le soir ; hors ligne, la vente refuse en clair.
+   CE QUE LES TROIS GENRES DE V5 NE PRENNENT TOUJOURS PAS, et pourquoi :
    · Les moyens du serveur (Payer par MTN, KkiaPay au Trône, le QR, le lien
      Régler, FedaPay, Tap & Go) : ils règlent le reste d'une pièce d'un
      rendez-vous, et rien d'autre (lot serveur, écarté).
-   · « KkiaPay, déjà reçu » et le TPE KkiaPay : MASQUÉS AUSSI (contre-relecture
-     du 15 décembre 2026, constat 1). La référence KkiaPay se « prend » sur le
-     versement d'une pièce (`refsDejaPrises`, `recusAProposer`) ; la RPC 0148,
-     `encaisseLaCarte` et le dépôt du registre n'ont aucun champ de trace : le
-     même paiement KkiaPay aurait pu régler une carte, puis un rituel. Aucune
-     migration dans ce lot : un lot serveur enregistrera la référence sur un
-     crédit. Les tuiles Mobile money et Carte n'ont alors plus rien à offrir :
-     elles ne paraissent pas, et la raison se lit.
    · Le terminal de la banque : ses frais s'écrivent en ligne sur une pièce ;
      ces genres n'en ont pas.
    · La tuile Avoir : on ne verse pas un avoir avec un avoir, on ne paie ni
@@ -50,7 +46,8 @@
    · La devise étrangère : ni la RPC ni la carte ne la portent ; l'avoir, si
      (le registre des avoirs porte `fx` depuis le 22 août 2026).
    RESTENT : les espèces, le chèque, Autres (Wave, virement, Zelle, Interac,
-   Revolut, PayPal, un autre moyen), la devise pour l'avoir.
+   Revolut, PayPal, un autre moyen), la devise pour l'avoir ; et depuis la
+   vague C, MTN noté, KkiaPay reçu et le TPE KkiaPay, référence gardée.
 
    CE FICHIER DÉCIDE, SANS MAGASIN NI ÉCRAN : `scripts/verifie-ce-qu-elle-prend`
    l'éprouve. */
@@ -91,19 +88,18 @@ export const RAISON_SANS_AVOIR: Record<Exclude<GenreDeLaVente, 'panier' | 'reste
 };
 
 /** LES TUILES OFFERTES PAR GENRE : celles de V1 (`tuilesOffertes`) ; pour une
-    échéance, une carte ou un avoir à verser, sans Avoir, sans Mobile money ni
-    Carte (plus rien à y offrir : MTN noté, KkiaPay et le terminal se notent
-    sur une pièce). La devise cache Mobile money comme avant. */
+    échéance, une carte ou un avoir à verser, sans Avoir. Mobile money et
+    Carte reviennent (vague C) : MTN noté, KkiaPay reçu, le TPE KkiaPay, la
+    référence gardée au serveur. La devise cache Mobile money comme avant. */
 export function tuilesDuGenre(g: GenreDeLaVente, o: { avoirXof: number; enDevise: boolean }): { id: TuileVue; nom: string; sous: string }[] {
-  const toutes = tuilesOffertes({ avoirXof: estUnGenreDeV5(g) ? 0 : o.avoirXof, enDevise: o.enDevise });
-  return estUnGenreDeV5(g) ? toutes.filter((t) => t.id !== 'mobile' && t.id !== 'carte') : toutes;
+  return tuilesOffertes({ avoirXof: estUnGenreDeV5(g) ? 0 : o.avoirXof, enDevise: o.enDevise });
 }
 
-/** LA RAISON D'UNE TUILE QUI MANQUE, quand elle manque par la règle du genre. */
+/** LA RAISON D'UNE TUILE QUI MANQUE, quand elle manque par la règle du genre :
+    l'Avoir seul, depuis la vague C. */
 export function raisonDeLaTuileAbsente(g: GenreDeLaVente, t: TuileVue): string | undefined {
   if (!estUnGenreDeV5(g)) return undefined;
   if (t === 'avoir') return RAISON_SANS_AVOIR[g as keyof typeof RAISON_SANS_AVOIR];
-  if (t === 'mobile' || t === 'carte') return RAISON_SANS_REFERENCE(g);
   return undefined;
 }
 
@@ -118,44 +114,38 @@ const PAS_DE_PIECE: Record<Exclude<GenreDeLaVente, 'panier' | 'reste-facture'>, 
   'verser-avoir': 'un avoir à verser : il n’a pas de pièce',
 };
 
-/** Ce qui reste possible, dit par genre (contre-relecture du 15 décembre 2026, constat 8). */
-const CE_QUI_RESTE: Record<Exclude<GenreDeLaVente, 'panier' | 'reste-facture'>, string> = {
-  echeance: 'Encaissez l’échéance en espèces, par chèque ou par un autre moyen (Wave, virement…).',
-  carte: 'Encaissez la carte en espèces, par chèque ou par un autre moyen (Wave, virement…).',
-  'verser-avoir': 'Versez l’avoir en espèces, par chèque, en devise ou par un autre moyen (Wave, virement…).',
+/** Ce que c'est, dit par genre. */
+const CE_QUE_C_EST: Record<Exclude<GenreDeLaVente, 'panier' | 'reste-facture'>, string> = {
+  echeance: 'une échéance de formule',
+  carte: 'une carte cadeau',
+  'verser-avoir': 'un avoir à verser',
 };
-/** MTN NOTÉ ET KKIAPAY, LA MÊME RAISON : une référence se note sur une pièce
-    (`reserve_la_reference_mtn`, `refsDejaPrises`) ; sans pièce, un même
-    transfert pourrait régler une carte puis un rituel. Un lot serveur
-    l'enregistrera sur un crédit. */
-export const RAISON_SANS_REFERENCE = (g: GenreDeLaVente): string =>
-  `Une référence MTN ou KkiaPay se note sur une pièce, et c’est là qu’elle est reconnue déjà prise ; ici c’est ${PAS_DE_PIECE[g as keyof typeof PAS_DE_PIECE] ?? 'sans pièce'}. ${CE_QUI_RESTE[g as keyof typeof CE_QUI_RESTE] ?? ''}`.trim();
-export const RAISON_SANS_MTN_NOTE = RAISON_SANS_REFERENCE;
-export const RAISON_SANS_KKIAPAY = RAISON_SANS_REFERENCE;
+/** MTN NOTÉ ET KKIAPAY, ROUVERTS (vague C) : la référence est exigée, et le
+    serveur la garde une seule fois, sur ce crédit (`reserve_la_reference_d_un_credit`). */
+export const REFERENCE_GARDEE = (g: GenreDeLaVente): string =>
+  `Pour ${CE_QUE_C_EST[g as keyof typeof CE_QUE_C_EST] ?? 'ce crédit'}, MTN et KkiaPay demandent la référence du paiement : le serveur la garde, une seule fois (un même envoi ne règle pas deux choses). Sans référence, ou hors ligne, encaissez par un autre moyen.`;
 export const RAISON_SANS_SERVEUR = (g: GenreDeLaVente): string =>
   `Payer par MTN, KkiaPay et le lien Régler règlent la pièce d’un rendez-vous ; ici c’est ${PAS_DE_PIECE[g as keyof typeof PAS_DE_PIECE] ?? 'sans pièce'}.`;
 export const RAISON_SANS_TERMINAL = (g: GenreDeLaVente): string =>
   `Les frais du terminal de la banque s’écrivent en ligne sur une pièce ; ici c’est ${PAS_DE_PIECE[g as keyof typeof PAS_DE_PIECE] ?? 'sans pièce'}.`;
 
 /** LES OPTIONS MASQUÉES PAR GENRE. Vide pour le panier et le reste d'une
-    facture (V1 à V4 décident). Pour les trois genres de V5 : les deux
-    comptes MTN de « Elle l'a déjà envoyé », « KkiaPay, déjà reçu », le TPE
-    KkiaPay, les moyens du serveur, FedaPay, Tap & Go, le terminal, le lien
-    Régler. */
+    facture (V1 à V4 décident). Pour les trois genres de V5 : les moyens du
+    serveur, FedaPay, Tap & Go, le terminal, le lien Régler. « Elle l'a déjà
+    envoyé » (ses deux comptes), « KkiaPay, déjà reçu » et le TPE KkiaPay ne
+    le sont plus depuis la vague C (17 décembre 2026) : leur référence se
+    garde au serveur, sur le crédit. */
 export function optionsMasqueesDuGenre(g: GenreDeLaVente): Map<OptionMasquee, string> {
   const m = new Map<OptionMasquee, string>();
   if (!estUnGenreDeV5(g)) return m;
-  m.set('momopay', RAISON_SANS_MTN_NOTE(g));
-  m.set('kkiapayRecu', RAISON_SANS_KKIAPAY(g));
-  m.set('tpeKkiapay', RAISON_SANS_KKIAPAY(g));
   for (const r of ['mtn', 'kkiapay', 'qrKkiapay', 'fedapay', 'tapgo', 'lien-regler'] as const) m.set(r, RAISON_SANS_SERVEUR(g));
   m.set('terminal', RAISON_SANS_TERMINAL(g));
   return m;
 }
 
 /** Les moyens écrits que la Caisse connaît sous ces options (la famille du
-    moyen, `familleDuMoyen`) : un moyen MTN noté, ou le terminal, choisi par
-    habitude ou par une capture, se refuse pour ces genres avec sa raison. */
+    moyen, `familleDuMoyen`) : le terminal, ou un moyen du serveur, choisi
+    par habitude, se refuse pour ces genres avec sa raison. */
 export function moyenRefuseParLeGenre(g: GenreDeLaVente, option: OptionDuChoix | null | undefined): string | undefined {
   if (!option) return undefined;
   return optionsMasqueesDuGenre(g).get(option);
@@ -163,15 +153,16 @@ export function moyenRefuseParLeGenre(g: GenreDeLaVente, option: OptionDuChoix |
 
 /** LA LIGNE DU CHOIX, FILTRÉE : les options masquées disparaissent (jamais
     grisées : M02 grise ce que la cliente ne peut pas, on cache ce que la
-    vente ne sait pas écrire), et la raison se dit UNE fois en tête, pour
-    Mobile money, quand « Elle l'a déjà envoyé » manque. */
+    vente ne sait pas écrire), et ce qu'exige un crédit se dit UNE fois en
+    tête, pour Mobile money, quand « Elle l'a déjà envoyé » s'y trouve : la
+    référence, gardée au serveur (jamais « un mot »). */
 export function ligneDuChoixDuGenre<O extends { id: string }>(
   g: GenreDeLaVente, voie: 'mobile' | 'carte', ligne: { pourquoi?: string; options: O[] } | null,
 ): { pourquoi?: string; options: O[] } | null {
   if (!ligne || !estUnGenreDeV5(g)) return ligne;
   const masquees = optionsMasqueesDuGenre(g);
   const options = ligne.options.filter((o) => !masquees.has(o.id as OptionMasquee));
-  const pourquoi = voie === 'mobile' && ligne.options.some((o) => o.id === 'momopay') ? RAISON_SANS_MTN_NOTE(g) : ligne.pourquoi;
+  const pourquoi = voie === 'mobile' && ligne.options.some((o) => o.id === 'momopay') ? REFERENCE_GARDEE(g) : ligne.pourquoi;
   return { ...(pourquoi ? { pourquoi } : {}), options };
 }
 

@@ -371,6 +371,22 @@ console.log('\nII. Le cablage');
     [/const parts = partsDuRituelXof\(a, svcById\);[\s\S]{0,700}: \{ qty: 1, disc: 0, unitXof: prix \};/.test(c),
       /export const svcNetForAppt = \(a: Appointment, s: Service, i: number\): number => \{\s*const \{ pct, xof \} = remiseDeLigne\(a, i\);/.test(partage),
       c.includes("const prix = parts[i] ?? 0;")]);
+  /* LA SANTÉ DES MOYENS, EN DIRECT (Portes, vague C, 17 décembre 2026) : la
+     vente lit celle des prestataires (`useLaSanteDesMoyens`, relue chaque
+     minute tant que la vente est ouverte et en ligne, FedaPay allumé ou non),
+     au lieu d'un « tout répond » écrit en dur. */
+  dit('II.10 [vague C] la vente choisit le moyen avec la sante relue des prestataires, jamais un « tout repond » ecrit en dur', [true, true, false],
+    [c.includes("const santeDesMoyens = useLaSanteDesMoyens(vue === 'vente' && enLigne, mndOn);"),
+      /const choixDeLaVente = \(voie: Voie, aLaMain\?: Rail\) => leChoixDuMoyen\(\{\s*voie, telephone: posClient\?\.phone, montantXof: resteApresParts, sante: santeDesMoyens,/.test(c),
+      /sante: \{ mtn: \{ ouvert: true, repond: true \}/.test(c)]);
+  {
+    /* Jouée : MTN muet dans la sante relue, le rail de la vente n'est plus Payer par MTN (la vente l'aurait proposé avant). */
+    const muet = { ouvert: true, repond: false, pourquoi: 'MTN ne répond pas' };
+    const OK2 = { ouvert: true, repond: true };
+    const avec = (sante: ContexteDuChoix['sante']) => leChoixDuMoyen({ voie: 'mobile', telephone: '01 97 00 00 12', montantXof: 25_000, sante, tapGoOuvert: false, bloc: true }).rail;
+    dit('II.10 [vague C] jouee : MTN qui repond est propose ; MTN muet ne l est plus', [true, false],
+      [avec({ mtn: OK2, fedapay: OK2 }) === 'mtn', avec({ mtn: muet, fedapay: OK2 }) === 'mtn']);
+  }
 }
 
 console.log(`\n${n - ko}/${n} controles verts.`);

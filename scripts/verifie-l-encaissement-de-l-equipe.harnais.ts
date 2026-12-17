@@ -416,6 +416,29 @@ const SQL = lit('supabase/migrations/0271_l_encaissement_de_l_equipe.sql');
     && mtn.indexOf('honoreLeRdvEncWa(') > mtn.indexOf("k.sb.rpc('verse_sur_la_piece'") && mtn.includes("'a-remettre', 'inscrit'") && mtn.includes('if (!v?.ok) return await rate('));
   dit('L16 le serveur reserve au nom de qui a declare', true, corps('reserveLaReferenceEncWa').includes("p_par: parDeLaDeclarationEnc(l.staff_id, String(l.data?.parQui ?? ''))")
     && corps('libereLaReferenceEncWa').includes("p_par: parDeLaDeclarationEnc(l.staff_id, String(l.data?.parQui ?? ''))"));
+  {
+    /* LA RÉFÉRENCE D'UN CRÉDIT (Portes, vague C, 0299, 17 décembre 2026) :
+       `reserve_la_reference_mtn` et `libere_la_reference_mtn` deviennent des
+       enveloppes, à signature INCHANGÉE. Les paramètres nommés que cette
+       fonction envoie sont exactement les siens (une surcharge rendrait
+       PostgREST ambigu) ; chaque raison qu'elle peut rendre pour une pièce est
+       lue ici. Le jeu dans la base : verifie-la-reference-d-un-credit. */
+    const sql = lit('supabase/migrations/0299_la_reference_d_un_credit.sql');
+    const params = (s: string) => [...s.matchAll(/\b(p_[a-z_]+)\s+text\b/g)].map((m) => m[1]);
+    const enveloppe = sql.match(/create or replace function public\.reserve_la_reference_mtn\(([\s\S]*?)\) returns jsonb/)?.[1] ?? '';
+    const enveloppeLibere = sql.match(/create or replace function public\.libere_la_reference_mtn\(([\s\S]*?)\) returns jsonb/)?.[1] ?? '';
+    const envoyes = (f: string) => [...corps(f).matchAll(/\b(p_[a-z_]+):/g)].map((m) => m[1]);
+    dit('L16b [vague C] 0299 garde les enveloppes a six et deux parametres ; whatsapp-automate envoie exactement leurs noms', [
+      ['p_ref', 'p_versement_id', 'p_piece_id', 'p_lue', 'p_branch_id', 'p_par'], ['p_versement_id', 'p_par'], 1, 1, true, true,
+    ], [params(enveloppe), params(enveloppeLibere), sql.split('create or replace function public.reserve_la_reference_mtn(').length - 1,
+      sql.split('create or replace function public.libere_la_reference_mtn(').length - 1,
+      JSON.stringify(envoyes('reserveLaReferenceEncWa').slice().sort()) === JSON.stringify(params(enveloppe).slice().sort()),
+      JSON.stringify(envoyes('libereLaReferenceEncWa').slice().sort()) === JSON.stringify(params(enveloppeLibere).slice().sort())]);
+    dit('L16c [vague C] l enveloppe ne parle que de pieces : ses raisons sont toutes lues par whatsapp-automate', true,
+      ['prise', 'collecte', 'illisible', 'sans_versement', 'sans_piece', 'equipe', 'versement_ecrit', 'pas_a_vous', 'sans_qui']
+        .every((r) => verdictMtnEnc({ ok: false, raison: r }).ok === false && (verdictMtnEnc({ ok: false, raison: r }) as { raison: string }).raison === r)
+      && /return public\.reserve_la_reference_d_un_credit\('mtn', p_ref, 'piece', p_piece_id, p_versement_id, p_lue, p_branch_id, p_par\);/.test(sql));
+  }
   const bouton = corps('joueLeBoutonDeLEncaissementWa');
   dit('L17 Corriger libere la reference', true, bouton.includes('if (ok) await libereLaReferenceEncWa(c.sb, l);'));
   const laDemande = corps('laDemandeDeLEquipe');

@@ -33,6 +33,7 @@ import {
   capturesStore, corrigeLaCapture, ecarteLaCapture, litLesCaptures, lisUneCaptureDeposee, marqueInscrite, oublieLaCapture, reprendsLaCapture,
 } from '../src/shared/ia-capture';
 import { referenceDejaPrise, referencesDeLaNote } from '../src/shared/reference-mtn-pur';
+import { versementsDuTicket } from '../src/apps/trone/routes/vente/encaissement-pur';
 
 let ko = 0;
 /* Comparer sans dépendre de l'ordre des clés d'un objet. */
@@ -503,6 +504,30 @@ dit('le reçu : jamais pour un rituel passé, même payé aujourd\'hui ; jamais 
       /if \(estDirection\) setDateVente\(l\.jour\);\n\s*else setAvisDeLaDate\(/.test(lit),
       /if \(l\.moyen === 'mtn'\) \{ setRefDeLaCapture\(l\.reference \?\? ''\); setRefusMtn\(null\); \}/.test(lit),
       !/function PayAppointmentModal|initial\?\.jourDuPaiement/.test(source(ENCAISSER))]);
+  /* LA NOTE DE LA CAPTURE SUR LE VERSEMENT (Portes, vague C, 17 décembre
+     2026) : la fenêtre d'avant l'écrivait (« Capture lue · réf. … ») ; la
+     vente l'avait perdue. Elle la garde à la lecture, pour le moyen lu, et la
+     pose UNE fois : sur la part de ce moyen, ou sur le versement qui ferme le
+     ticket (les trois écritures de la vente). C'est par elle qu'une capture
+     déjà inscrite se reconnaît (`dejaInscriteParSaReference`), et que le
+     pré-contrôle du MTN la retrouve (`referencesDeLaNote`). */
+  dit('B4 [vague C] la lecture garde la note pour son moyen ; la part de ce moyen la porte, une fois ; le versement qui ferme le ticket aussi, dans les trois écritures', [true, true, true, true, 3],
+    [/setCaptureLue\(m \? \{ note: noteDeLaCapture\(l\.reference\), methode: m \} : null\);/.test(lit),
+      /const noteDeLaPart = captureLue && captureLue\.methode === pay \? captureLue\.note : undefined;\n\s*if \(noteDeLaPart\) setCaptureLue\(null\);/.test(enc),
+      /\.\.\.\(noteDeLaPart \? \{ note: noteDeLaPart \} : \{\}\),/.test(enc),
+      /const noteDuReste = !mndPay && captureLue && captureLue\.methode === pay \? captureLue\.note : undefined;/.test(enc),
+      (enc.match(/\.\.\.\(traceDuReste \? \{ trace: traceDuReste \} : \{\}\),\n\s*\.\.\.\(noteDuReste \? \{ note: noteDuReste \} : \{\}\),/g) ?? []).length]);
+  {
+    /* Jouée : le versement qui ferme le ticket porte la note, et elle se reconnaît. */
+    let i = 0;
+    const vs = versementsDuTicket({
+      nouvelId: () => `v${++i}`, date: '2026-12-17', comptantXof: 15000, moyen: 'MTN MoMo', idDuComptant: 'v-comptant', note: ` ${noteDeLaCapture('MP2612.1717.A1')} `,
+      avoirXof: 0, acompteXof: 0,
+    });
+    const sansNote = versementsDuTicket({ nouvelId: () => 'x', date: '2026-12-17', comptantXof: 15000, moyen: 'Espèces', note: '  ', avoirXof: 0, acompteXof: 0 });
+    dit('B4 [vague C] jouée : le versement porte « Capture lue · réf. … », reconnue ensuite ; une note vide ne s écrit pas', [['v-comptant', 'Capture lue · réf. MP2612.1717.A1'], true, ['MP26121717A1'], false],
+      [[vs[0]?.id, vs[0]?.note], dejaInscriteParSaReference('MP2612.1717.A1', vs.map((v) => v.note)), referencesDeLaNote(vs[0]?.note), 'note' in (sansNote[0] ?? {})]);
+  }
   dit('... elle ne marque la capture qu\'APRÈS avoir écrit, et seulement si sa pièce porte un versement neuf de son moyen', [true, true],
     [(enc.match(/marqueInscrite\(/g) ?? []).length === 1,
       /if \(v\.capture && piece && laCaptureEstEcrite\(\{ versements: piece\.payments \?\? \[\], connus: new Set\(v\.connus \?\? \[\]\), methode: v\.methodeLue \}\)\) marqueInscrite\(v\.capture\.id, rdvId\);/.test(enc)]);

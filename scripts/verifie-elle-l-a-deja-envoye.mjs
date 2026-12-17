@@ -36,6 +36,8 @@ const APPEL = 'src/shared/reference-mtn.ts';
 const CAISSES = 'src/shared/caisses-des-caissiers-pur.ts';
 const TRACE = 'src/shared/trace-du-moyen-pur.ts';
 const MIG = 'supabase/migrations/0281_les_references_mtn.sql';
+/* Vague C (17 décembre 2026) : 0299 fait de 0281 des enveloppes ; la même série la rejoue par-dessus. */
+const MIG_C = 'supabase/migrations/0299_la_reference_d_un_credit.sql';
 
 const PANNES = [
   /* La règle */
@@ -134,6 +136,13 @@ const PANNES = [
   ['anon appelle la reservation', MIG, 'revoke all on function public.reserve_la_reference_mtn(text, text, text, text, text, text) from public, anon, authenticated;', 'revoke all on function public.reserve_la_reference_mtn(text, text, text, text, text, text) from public, authenticated;', true],
   ['l aide de la piece ouverte a l equipe', MIG, 'revoke all on function public.versement_mtn_ecrit(text, text) from public, anon, authenticated;\n', '', true],
   ['la migration ne se rejoue pas', MIG, 'create table if not exists public.references_mtn (', 'create table public.references_mtn (', true],
+  /* Vague C : les enveloppes de 0299 rendent les mêmes réponses que 0281 (la seconde passe). */
+  ['[C] l enveloppe oublie qui a declare', MIG_C, "p_lue, p_branch_id, p_par);\nend $$;", "p_lue, p_branch_id, null);\nend $$;", true],
+  ['[C] l enveloppe pose la piece hors de piece_id', MIG_C, "using v_ref, v_vers, case when v_porteur = 'piece' then v_pid end, v_branche,", 'using v_ref, v_vers, null, v_branche,', true],
+  ['[C] l enveloppe libere un versement ecrit', MIG_C, "  if public.reference_ecrite_selon_le_porteur(v_t.porteur, v_t.porteur_id, v_t.piece_id, v_vers) then", '  if false then', true],
+  ['[C] l enveloppe reprend sur une autre piece', MIG_C, "       and (case when v_porteur = 'piece' then v_t.piece_id else v_t.porteur_id end) = v_pid\n", '', true],
+  ['[C] l enveloppe compte les versements ecrits en suspens', MIG_C, '     and not public.reference_ecrite_selon_le_porteur(r.porteur, r.porteur_id, r.piece_id, r.versement_id)\n', '', true],
+  ['[C] la piece ecrite ne se juge plus sur la piece', MIG_C, "    when 'piece' then public.versement_mtn_ecrit(coalesce(p_piece_id, p_porteur_id), p_versement_id)", "    when 'piece' then false", true],
   ['la maison de la reservation oubliee', MIG, "  v_branche := coalesce(nullif(v_branche, ''), nullif(btrim(coalesce(p_branch_id, '')), ''));", "  v_branche := nullif(v_branche, '');", true],
 ].map(([nom, fichier, cherche, remplace, pglite]) => ({ nom, fichier, cherche, remplace, pglite: !!pglite }));
 

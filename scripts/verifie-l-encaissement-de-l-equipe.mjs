@@ -103,6 +103,9 @@ const PANNES = [
   { nom: 'le lien s inscrit a la main', fichier: FN, r: [["  if (enc.moyen === 'lien') return await dit(TEXTE_LIEN_PAS_VU_ENC);\n", '']] },
   { nom: 'la declaration honore deja', fichier: FN, r: [["  dis('encaissement · declare', { avecPiece: !!piece, moyen });", "  dis('encaissement · declare', { avecPiece: !!piece, moyen }); void honoreLeRdvEncWa;"]] },
   { nom: 'la copie derive', fichier: FN, r: [['export const PLAFOND_DE_LA_REMISE_PCT = 50;', 'export const PLAFOND_DE_LA_REMISE_PCT = 60;']] },
+  /* Vague C (17 décembre 2026) : l'enveloppe de 0299 garde les noms que la fonction envoie. */
+  { nom: '[C] l enveloppe de 0299 renomme un parametre', fichier: 'supabase/migrations/0299_la_reference_d_un_credit.sql', r: [['  p_ref text, p_versement_id text, p_piece_id text, p_lue text default', '  p_reference text, p_versement_id text, p_piece_id text, p_lue text default']] },
+  { nom: '[C] l enveloppe de 0299 ne passe plus par la piece', fichier: 'supabase/migrations/0299_la_reference_d_un_credit.sql', r: [["reserve_la_reference_d_un_credit('mtn', p_ref, 'piece', p_piece_id,", "reserve_la_reference_d_un_credit('mtn', p_ref, 'contrat', p_piece_id,"]] },
   { nom: 'la direction n est pas alertee', fichier: FN, r: [['  return { pris: true, alerte: alerteDeLEncaissementEnc(', '  return { pris: true, sansAlerte: alerteDeLEncaissementEnc(']] },
   { nom: 'le rappel de la base se perd', fichier: FN, r: [["  if (corps.geste === 'encaissement-equipe') {", "  if (corps.geste === 'encaissement-equipe' && numero.length < 0) {"]] },
   { nom: 'le poste ecrit sans reserver', fichier: POSTE, r: [

@@ -124,10 +124,11 @@ dit('la photo vit sous le compte qui l a prise ; la direction la voit, qui l a p
   const fac = sansCommentaires(lis('src/apps/trone/routes/vente/Factures.tsx'));
   /* Depuis les Portes V4 (10 décembre 2026), « Encaisser le reste » d'une
      facture ouvre la vente de la Caisse : c'est elle qui attend la trace du
-     chèque ou de la carte et l'écrit sur le versement du reste. */
+     chèque ou de la carte et l'écrit sur le versement du reste. La note de la
+     capture lue suit la trace (Portes, vague C, 17 décembre 2026). */
   dit('le reste d une facture : la vente attend la trace et l écrit ; le détail du Trône la montre', [true, true, true, true],
     [/const ouvreLEncaissement = \(d: Invoice\) => navigate\(VERS\.encaisserLaPiece\(d\.id\)/.test(fac) && /if \(!mndPay && resteDuGeste > 0 && !traceDuMoyenOk\) return;/.test(caisse),
-      /idDuComptant: idDuReste,\s*\.\.\.\(traceDuReste \? \{ trace: traceDuReste \} : \{\}\),\s*fx: fxDuJour, avoirXof: posAvoir, acompteXof: 0, reprise: true,/.test(caisse),
+      /idDuComptant: idDuReste,\s*\.\.\.\(traceDuReste \? \{ trace: traceDuReste \} : \{\}\),\s*\.\.\.\(noteDuReste \? \{ note: noteDuReste \} : \{\}\),\s*fx: fxDuJour, avoirXof: posAvoir, acompteXof: 0, reprise: true,/.test(caisse),
       /<ChampsDeLaTrace famille=\{famPay\}/.test(caisse),
       /\{p\.trace && traceDite\(p\.trace\) && <> · \{traceDite\(p\.trace\)\}<\/>\}/.test(fac)]);
   /* La trace d'un versement ne descend jamais dans le document de la cliente

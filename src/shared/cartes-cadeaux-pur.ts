@@ -160,7 +160,9 @@ export function objetDeLaCarte(c: Pick<CarteCadeau, 'objet' | 'montantXof' | 'ge
     serveur, puis son filet) ne peut pas créer deux dépôts. */
 export const idDuCredit = (carteId: string): string => `cre-${carteId}`;
 
-export function creditDeLaCarte(c: CarteCadeau, o: { montantXof: number; cashbox: string; methode: string; date: string; code: string }): CreditMovement {
+/** `suite` (17 décembre 2026, Portes, vague C) : ce qui prouve le paiement,
+    au bout de la note (« MTN réf. … », « KkiaPay … · vérifiée »). */
+export function creditDeLaCarte(c: CarteCadeau, o: { montantXof: number; cashbox: string; methode: string; date: string; code: string; suite?: string }): CreditMovement {
   return {
     id: idDuCredit(c.id),
     branchId: c.branchId,
@@ -171,7 +173,7 @@ export function creditDeLaCarte(c: CarteCadeau, o: { montantXof: number; cashbox
     date: o.date,
     cashbox: o.cashbox,
     method: o.methode,
-    note: `Carte cadeau ${o.code} · pour ${c.pour || '?'}, de la part de ${c.de || '?'}`,
+    note: `Carte cadeau ${o.code} · pour ${c.pour || '?'}, de la part de ${c.de || '?'}${o.suite?.trim() ? ` · ${o.suite.trim()}` : ''}`,
   };
 }
 

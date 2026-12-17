@@ -35,10 +35,12 @@ const range = (v: unknown): unknown => {
   if (v && typeof v === 'object') return Object.fromEntries(Object.keys(v as object).sort().map((k) => [k, range((v as Record<string, unknown>)[k])]));
   return v;
 };
+/* L'étiquette de la passe (vague C : la même série sur 0281 seule, puis sur 0281 + 0299). */
+let etiquette = '';
 const dit = (nom: string, attendu: unknown, obtenu: unknown) => {
   const ok = JSON.stringify(range(attendu)) === JSON.stringify(range(obtenu));
   if (!ok) echecs += 1;
-  console.log(`${ok ? 'OK   ' : 'ECHEC'} ${nom}${ok ? '' : `\n       obtenu  ${JSON.stringify(obtenu)}\n       attendu ${JSON.stringify(attendu)}`}`);
+  console.log(`${ok ? 'OK   ' : 'ECHEC'} ${etiquette}${nom}${ok ? '' : `\n       obtenu  ${JSON.stringify(obtenu)}\n       attendu ${JSON.stringify(attendu)}`}`);
 };
 const racine = path.resolve(process.env.BANC_RACINE ?? process.cwd());
 /* La panne du .mjs, posée EN MÉMOIRE sur ce qui se lit en texte (le SQL). */
@@ -295,6 +297,8 @@ let lit: (l: Lecture) => Promise<{ data?: unknown; error?: unknown }> = async ()
 /* ══ ④ LA BASE, DANS PGLITE ════════════════════════════════════════════ */
 const MIGRATION = lis('supabase/migrations/0281_les_references_mtn.sql');
 const ESSAI = lis('supabase/essai_0281_a_blanc.sql');
+const MIGRATION_C = lis('supabase/migrations/0299_la_reference_d_un_credit.sql');
+const ESSAI_C = lis('supabase/essai_0299_a_blanc.sql');
 dit('la migration est rejouable et ne touche à aucune autre ligne', [true, true, true, false, false],
   [/create table if not exists public\.references_mtn/.test(MIGRATION), /drop policy if exists equipe_lit on public\.references_mtn;/.test(MIGRATION),
     !/create function /i.test(MIGRATION), /\b(update|delete from|insert into) public\.(invoices|collectes_mtn|appointments)\b/i.test(MIGRATION),
@@ -332,6 +336,11 @@ const MAISON = `
   revoke all on function public.porte_du_serveur() from public, anon, authenticated;
   create table public.branches (id text primary key, data jsonb);
   create table public.invoices (id text primary key, branch_id text, data jsonb not null default '{}'::jsonb, updated_at timestamptz not null default now());
+  -- Ce que 0299 lit pour juger « écrite » selon le porteur (vague C) ; vides ici.
+  create table public.subscribers (id text primary key, branch_id text, data jsonb not null default '{}'::jsonb, updated_at timestamptz not null default now());
+  create table public.cartes_cadeaux (id text primary key, branch_id text, data jsonb not null default '{}'::jsonb, updated_at timestamptz not null default now());
+  create table public.credit_movements (id text primary key, branch_id text, data jsonb not null default '{}'::jsonb, updated_at timestamptz not null default now());
+  create table public.payments (id text primary key, branch_id text, data jsonb not null default '{}'::jsonb, updated_at timestamptz not null default now());
   create table public.collectes_mtn (
     reference uuid primary key, genre text not null, origine text not null, rdv_id text, piece_id text, branch_id text,
     msisdn text not null, montant_xof integer not null, reste_xof integer not null default 0, pourboire_xof integer not null default 0,
@@ -363,215 +372,232 @@ if (!PGlite) {
   (globalThis as Any).window = fenetre;
   console.log('SAUTE la base jouee dans PGlite : PGlite absent (BANC_PGLITE=<dossier qui porte node_modules/@electric-sql/pglite>)');
 } else {
-  const base = new PGlite();
-  await base.exec(MAISON);
-  (globalThis as Any).window = fenetre;
-  let erreur: string | null = null;
-  try { await base.exec(MIGRATION); } catch (e) { erreur = String((e as Error)?.message ?? e); }
-  dit('B0 la migration passe', null, erreur);
-  let rejeu: string | null = null;
-  try { await base.exec(MIGRATION); } catch (e) { rejeu = String((e as Error)?.message ?? e); }
-  dit('B0 ... et se rejoue sans erreur', null, rejeu);
-  if (!erreur) {
-    const q = async (sql: string, p: unknown[] = []) => (await base.query(sql, p)).rows as Any[];
-    const un = async (sql: string, p: unknown[] = []) => (await q(sql, p))[0];
-    /* Comme PostgREST : le rôle et les droits du jeton. */
-    const comme = async (role: 'anon' | 'authenticated' | 'service_role', sub?: string) => {
-      await q('reset role');
-      await q("select set_config('request.jwt.claims', $1, false)", [JSON.stringify({ role, ...(sub ? { sub } : {}) })]);
-      await q("select set_config('request.jwt.claim.sub', $1, false)", [sub ?? '']);
-      await q(`set role ${role}`);
-    };
-    const enSuper = async () => { await q('reset role'); };
-    const reserve = async (ref: string, v: string, p: string, lue = 'tapee', br: string | null = null) =>
-      (await un('select public.reserve_la_reference_mtn($1, $2, $3, $4, $5) as r', [ref, v, p, lue, br])).r;
-    const libere = async (v: string) => (await un('select public.libere_la_reference_mtn($1) as r', [v])).r;
-    /* « refus » : la base refuse le droit ; sinon son message, ou null si elle a laissé faire. */
-    const echoue = async (sql: string, p: unknown[] = []) => {
-      try { await q(sql, p); return null; } catch (e) { const m = String((e as Error)?.message ?? e); return /^permission denied for (table|function) /.test(m) ? 'refus' : m; }
-    };
+  /* VAGUE C (17 décembre 2026, 0299) : la même série, jouée DEUX fois ; sur
+     0281 seule, puis sur 0281 et 0299 par-dessus. `reserve_la_reference_mtn`
+     et `libere_la_reference_mtn` y deviennent des enveloppes, à signature
+     inchangée : elles doivent rendre exactement les mêmes réponses. */
+  for (const avecC of [false, true]) {
+    etiquette = avecC ? '[0281+0299] ' : '';
+    /* PGlite démarre sans `window` (voir plus haut). */
+    if (avecC) delete (globalThis as Any).window;
+    const base = new PGlite();
+    await base.exec(MAISON);
+    (globalThis as Any).window = fenetre;
+    let erreur: string | null = null;
+    try { await base.exec(MIGRATION); if (avecC) await base.exec(MIGRATION_C); } catch (e) { erreur = String((e as Error)?.message ?? e); }
+    dit('B0 la migration passe', null, erreur);
+    let rejeu: string | null = null;
+    /* Sur 0299, rejouer 0281 rendrait ses anciens corps : c'est 0299 qui se rejoue. */
+    try { await base.exec(avecC ? MIGRATION_C : MIGRATION); } catch (e) { rejeu = String((e as Error)?.message ?? e); }
+    dit('B0 ... et se rejoue sans erreur', null, rejeu);
+    if (!erreur) {
+      const q = async (sql: string, p: unknown[] = []) => (await base.query(sql, p)).rows as Any[];
+      const un = async (sql: string, p: unknown[] = []) => (await q(sql, p))[0];
+      /* Comme PostgREST : le rôle et les droits du jeton. */
+      const comme = async (role: 'anon' | 'authenticated' | 'service_role', sub?: string) => {
+        await q('reset role');
+        await q("select set_config('request.jwt.claims', $1, false)", [JSON.stringify({ role, ...(sub ? { sub } : {}) })]);
+        await q("select set_config('request.jwt.claim.sub', $1, false)", [sub ?? '']);
+        await q(`set role ${role}`);
+      };
+      const enSuper = async () => { await q('reset role'); };
+      const reserve = async (ref: string, v: string, p: string, lue = 'tapee', br: string | null = null) =>
+        (await un('select public.reserve_la_reference_mtn($1, $2, $3, $4, $5) as r', [ref, v, p, lue, br])).r;
+      const libere = async (v: string) => (await un('select public.libere_la_reference_mtn($1) as r', [v])).r;
+      /* « refus » : la base refuse le droit ; sinon son message, ou null si elle a laissé faire. */
+      const echoue = async (sql: string, p: unknown[] = []) => {
+        try { await q(sql, p); return null; } catch (e) { const m = String((e as Error)?.message ?? e); return /^permission denied for (table|function) /.test(m) ? 'refus' : m; }
+      };
 
-    /* La forme : la base et le poste, au signe près. */
-    const ECHANTILLONS = ['12 34-56.78', 'ab-c1 23', '', ' mp.001-2345 ', 'é1234567', 'ÀBC-123_456', '０１２３４５', 'x\ty\nz 9', 'A'.repeat(39) + '1', 'A'.repeat(40) + '1', '12345', 'ABCDEFGH'];
-    const formeBase = [];
-    for (const s of ECHANTILLONS) formeBase.push([(await un('select public.normalise_reference_mtn($1) as n', [s])).n, (await un('select public.reference_mtn_plausible($1) as p', [s])).p]);
-    dit('B1 la normalisation et la plausibilité de la base sont celles du poste, signe pour signe', ECHANTILLONS.map((s) => [normaliseLaReference(s), referencePlausible(s)]), formeBase);
-    const NOTES = [`${noteDeLaCapture('55 66 77 88')} · reprise`, noteDeLaCapture('mp-123 456'), noteDeLaCapture(), 'MND PAY · réf. MP123456', 'Capture lue · réf.  AB 12 · x · y', 'capture LUE · réf. ab12cd', null];
-    const notesBase = [];
-    for (const n of NOTES) notesBase.push(((await un('select public.references_de_la_note($1) as r', [n])).r as string[]).slice().sort());
-    dit('B1 ... et la lecture d une note de capture aussi', NOTES.map((n) => referencesDeLaNote(n).slice().sort()), notesBase);
+      /* La forme : la base et le poste, au signe près. */
+      const ECHANTILLONS = ['12 34-56.78', 'ab-c1 23', '', ' mp.001-2345 ', 'é1234567', 'ÀBC-123_456', '０１２３４５', 'x\ty\nz 9', 'A'.repeat(39) + '1', 'A'.repeat(40) + '1', '12345', 'ABCDEFGH'];
+      const formeBase = [];
+      for (const s of ECHANTILLONS) formeBase.push([(await un('select public.normalise_reference_mtn($1) as n', [s])).n, (await un('select public.reference_mtn_plausible($1) as p', [s])).p]);
+      dit('B1 la normalisation et la plausibilité de la base sont celles du poste, signe pour signe', ECHANTILLONS.map((s) => [normaliseLaReference(s), referencePlausible(s)]), formeBase);
+      const NOTES = [`${noteDeLaCapture('55 66 77 88')} · reprise`, noteDeLaCapture('mp-123 456'), noteDeLaCapture(), 'MND PAY · réf. MP123456', 'Capture lue · réf.  AB 12 · x · y', 'capture LUE · réf. ab12cd', null];
+      const notesBase = [];
+      for (const n of NOTES) notesBase.push(((await un('select public.references_de_la_note($1) as r', [n])).r as string[]).slice().sort());
+      dit('B1 ... et la lecture d une note de capture aussi', NOTES.map((n) => referencesDeLaNote(n).slice().sort()), notesBase);
 
-    /* Les pièces et le règlement par MTN, posés par le service. */
-    await q("insert into public.invoices (id, branch_id, data) values ('i1', 'b1', $1::jsonb), ('i3', 'b1', $2::jsonb), ('i4', 'b2', $3::jsonb)", [
-      JSON.stringify({ id: 'i1', kind: 'facture', status: 'envoyée', payments: [] }),
-      JSON.stringify({ id: 'i3', kind: 'facture', status: 'envoyée', payments: [{ id: 'v5', amountXof: 1000, method: 'MTN MoMo' }] }),
-      JSON.stringify({ id: 'i4', kind: 'facture', status: 'annulée', payments: [
-        { id: 'v8', amountXof: 1000, method: 'MTN MoMo', note: `${noteDeLaCapture('81 81 81')} · reprise` },
-        { id: 'v9', amountXof: 1000, method: 'MTN MoMo', trace: { momo: { ref: '82828282', lue: 'tapee', mot: 'Ama', aPointer: true } } },
-      ] }),
-    ]);
-    await q(`insert into public.collectes_mtn (reference, genre, origine, rdv_id, piece_id, branch_id, msisdn, montant_xof, reste_xof, demande_par, etat, transaction_mtn)
-      values (gen_random_uuid(), 'reglement', 'comptoir', 'r2', 'i2', 'b1', '2290197000012', 1000, 1000, 'banc', 'recu', 'tx-77-77-77')`);
+      /* Les pièces et le règlement par MTN, posés par le service. */
+      await q("insert into public.invoices (id, branch_id, data) values ('i1', 'b1', $1::jsonb), ('i3', 'b1', $2::jsonb), ('i4', 'b2', $3::jsonb)", [
+        JSON.stringify({ id: 'i1', kind: 'facture', status: 'envoyée', payments: [] }),
+        JSON.stringify({ id: 'i3', kind: 'facture', status: 'envoyée', payments: [{ id: 'v5', amountXof: 1000, method: 'MTN MoMo' }] }),
+        JSON.stringify({ id: 'i4', kind: 'facture', status: 'annulée', payments: [
+          { id: 'v8', amountXof: 1000, method: 'MTN MoMo', note: `${noteDeLaCapture('81 81 81')} · reprise` },
+          { id: 'v9', amountXof: 1000, method: 'MTN MoMo', trace: { momo: { ref: '82828282', lue: 'tapee', mot: 'Ama', aPointer: true } } },
+        ] }),
+      ]);
+      await q(`insert into public.collectes_mtn (reference, genre, origine, rdv_id, piece_id, branch_id, msisdn, montant_xof, reste_xof, demande_par, etat, transaction_mtn)
+        values (gen_random_uuid(), 'reglement', 'comptoir', 'r2', 'i2', 'b1', '2290197000012', 1000, 1000, 'banc', 'recu', 'tx-77-77-77')`);
 
-    await comme('authenticated', EQUIPE);
-    dit('B2 une référence se réserve, sa maison tirée de la pièce ; rejouée pour le même versement : « déjà »',
-      [{ deja: false, ok: true, ref: '55667788' }, ['b1', 'capture', EQUIPE], { deja: true, ok: true, ref: '55667788' }],
-      [await reserve('55 66-77 88', 'v1', 'i1', 'capture'),
-        await (async () => { await enSuper(); const r = await un("select branch_id, lue, cree_par from public.references_mtn where ref_normalisee = '55667788'"); await comme('authenticated', EQUIPE); return [r?.branch_id, r?.lue, r?.cree_par]; })(),
-        await reserve('556677-88', 'v1', 'i1', 'capture')]);
-    dit('B3 la même, écrite autrement, pour un autre versement : refusée, la pièce et le versement qui la portent rendus (pas encore écrit : « en cours ») ; ABC n est pas ABCD',
-      [{ ok: false, pieceId: 'i1', raison: 'prise', versementId: 'v1', enCours: true }, true, true],
-      [await reserve('55.66.77.88', 'v2', 'i9', 'tapee', 'b2'), (await reserve('556677889', 'v2', 'i9', 'tapee', 'b2')).ok, (await reserve('5566778', 'v3', 'i9')).ok]);
-    dit('B3 ... sa maison, quand la pièce n est pas encore en base : celle que le poste donne', 'b2',
-      await (async () => { await enSuper(); const r = await un("select branch_id from public.references_mtn where ref_normalisee = '556677889'"); await comme('authenticated', EQUIPE); return r?.branch_id; })());
-    dit('B4 illisible, sans versement, sans pièce : refusés',
-      ['illisible', 'illisible', 'sans_versement', 'sans_piece'],
-      [(await reserve('AB-12', 'v4', 'i1')).raison, (await reserve('ABCDEFGH', 'v4', 'i1')).raison, (await reserve('11223344', '  ', 'i1')).raison, (await reserve('11223344', 'v4', '')).raison]);
-    dit('B5 la transaction d un règlement par MTN : refusée, sa pièce rendue',
-      { ok: false, pieceId: 'i2', raison: 'collecte' }, await reserve('TX777777', 'v4', 'i1'));
-    dit('B6 déjà écrite sur une pièce (capture encaissée, MTN noté hors ligne, pièce annulée comprise) : refusée ; pour le versement qui la porte, non',
-      [{ ok: false, pieceId: 'i4', raison: 'prise', versementId: 'v8' }, { ok: false, pieceId: 'i4', raison: 'prise', versementId: 'v9' }, true],
-      [await reserve('818181', 'v10', 'i1'), await reserve('8282 8282', 'v10', 'i1'), (await reserve('82828282', 'v9', 'i4')).ok]);
-    dit('B7 un versement pas encore écrit change de référence : l ancienne se libère, il n en tient qu une',
-      [true, false, 1],
-      [(await reserve('51515151', 'v1', 'i1')).ok,
-        await (async () => { await enSuper(); const r = !!(await un("select 1 as x from public.references_mtn where ref_normalisee = '55667788'")); await comme('authenticated', EQUIPE); return r; })(),
-        await (async () => { await enSuper(); const r = Number((await un("select count(*)::int as n from public.references_mtn where versement_id = 'v1'")).n); await comme('authenticated', EQUIPE); return r; })()]);
-    dit('B8 écrit sur sa pièce, un versement garde sa référence : il n en change pas, elle ne se libère pas',
-      [true, 'versement_ecrit', 'versement_ecrit', true],
-      [(await reserve('55555555', 'v5', 'i3')).ok, (await reserve('56565656', 'v5', 'i3')).raison, (await libere('v5')).raison,
-        await (async () => { await enSuper(); const r = !!(await un("select 1 as x from public.references_mtn where ref_normalisee = '55555555'")); await comme('authenticated', EQUIPE); return r; })()]);
-    dit('B9 libérer la réservation d une écriture qui a échoué : libre, une seconde fois « déjà », et elle se reprend',
-      [{ deja: false, ok: true, ref: '51515151' }, { deja: true, ok: true, ref: '' }, true],
-      [await libere('v1'), await libere('v1'), (await reserve('51515151', 'v6', 'i1')).ok]);
-    await comme('authenticated', EQUIPE2);
-    const autre = (await libere('v6')).raison;
-    /* La garde de libérer ne se contourne pas en changeant la référence (revue du 3 décembre). */
-    const change = (await reserve('61616161', 'v6', 'i1')).raison;
-    const tient = await (async () => {
+      await comme('authenticated', EQUIPE);
+      dit('B2 une référence se réserve, sa maison tirée de la pièce ; rejouée pour le même versement : « déjà »',
+        [{ deja: false, ok: true, ref: '55667788' }, ['b1', 'capture', EQUIPE], { deja: true, ok: true, ref: '55667788' }],
+        [await reserve('55 66-77 88', 'v1', 'i1', 'capture'),
+          await (async () => { await enSuper(); const r = await un("select branch_id, lue, cree_par from public.references_mtn where ref_normalisee = '55667788'"); await comme('authenticated', EQUIPE); return [r?.branch_id, r?.lue, r?.cree_par]; })(),
+          await reserve('556677-88', 'v1', 'i1', 'capture')]);
+      dit('B3 la même, écrite autrement, pour un autre versement : refusée, la pièce et le versement qui la portent rendus (pas encore écrit : « en cours ») ; ABC n est pas ABCD',
+        [{ ok: false, pieceId: 'i1', raison: 'prise', versementId: 'v1', enCours: true }, true, true],
+        [await reserve('55.66.77.88', 'v2', 'i9', 'tapee', 'b2'), (await reserve('556677889', 'v2', 'i9', 'tapee', 'b2')).ok, (await reserve('5566778', 'v3', 'i9')).ok]);
+      dit('B3 ... sa maison, quand la pièce n est pas encore en base : celle que le poste donne', 'b2',
+        await (async () => { await enSuper(); const r = await un("select branch_id from public.references_mtn where ref_normalisee = '556677889'"); await comme('authenticated', EQUIPE); return r?.branch_id; })());
+      dit('B4 illisible, sans versement, sans pièce : refusés',
+        ['illisible', 'illisible', 'sans_versement', 'sans_piece'],
+        [(await reserve('AB-12', 'v4', 'i1')).raison, (await reserve('ABCDEFGH', 'v4', 'i1')).raison, (await reserve('11223344', '  ', 'i1')).raison, (await reserve('11223344', 'v4', '')).raison]);
+      dit('B5 la transaction d un règlement par MTN : refusée, sa pièce rendue',
+        { ok: false, pieceId: 'i2', raison: 'collecte' }, await reserve('TX777777', 'v4', 'i1'));
+      dit('B6 déjà écrite sur une pièce (capture encaissée, MTN noté hors ligne, pièce annulée comprise) : refusée ; pour le versement qui la porte, non',
+        [{ ok: false, pieceId: 'i4', raison: 'prise', versementId: 'v8' }, { ok: false, pieceId: 'i4', raison: 'prise', versementId: 'v9' }, true],
+        [await reserve('818181', 'v10', 'i1'), await reserve('8282 8282', 'v10', 'i1'), (await reserve('82828282', 'v9', 'i4')).ok]);
+      dit('B7 un versement pas encore écrit change de référence : l ancienne se libère, il n en tient qu une',
+        [true, false, 1],
+        [(await reserve('51515151', 'v1', 'i1')).ok,
+          await (async () => { await enSuper(); const r = !!(await un("select 1 as x from public.references_mtn where ref_normalisee = '55667788'")); await comme('authenticated', EQUIPE); return r; })(),
+          await (async () => { await enSuper(); const r = Number((await un("select count(*)::int as n from public.references_mtn where versement_id = 'v1'")).n); await comme('authenticated', EQUIPE); return r; })()]);
+      dit('B8 écrit sur sa pièce, un versement garde sa référence : il n en change pas, elle ne se libère pas',
+        [true, 'versement_ecrit', 'versement_ecrit', true],
+        [(await reserve('55555555', 'v5', 'i3')).ok, (await reserve('56565656', 'v5', 'i3')).raison, (await libere('v5')).raison,
+          await (async () => { await enSuper(); const r = !!(await un("select 1 as x from public.references_mtn where ref_normalisee = '55555555'")); await comme('authenticated', EQUIPE); return r; })()]);
+      dit('B9 libérer la réservation d une écriture qui a échoué : libre, une seconde fois « déjà », et elle se reprend',
+        [{ deja: false, ok: true, ref: '51515151' }, { deja: true, ok: true, ref: '' }, true],
+        [await libere('v1'), await libere('v1'), (await reserve('51515151', 'v6', 'i1')).ok]);
+      await comme('authenticated', EQUIPE2);
+      const autre = (await libere('v6')).raison;
+      /* La garde de libérer ne se contourne pas en changeant la référence (revue du 3 décembre). */
+      const change = (await reserve('61616161', 'v6', 'i1')).raison;
+      const tient = await (async () => {
+        await enSuper();
+        const r = [!!(await un("select 1 as x from public.references_mtn where ref_normalisee = '51515151' and versement_id = 'v6'")),
+          !!(await un("select 1 as x from public.references_mtn where ref_normalisee = '61616161'"))];
+        return r;
+      })();
+      await comme('authenticated', DIRECTION);
+      const directionChange = (await reserve('62626262', 'v6', 'i1')).ok;
+      const direction = (await libere('v6')).ok;
+      dit('B10 une autre de l équipe ne libère pas la réservation d une collègue, ni ne lui change sa référence ; la direction, si',
+        ['pas_a_vous', 'pas_a_vous', [true, false], true, true], [autre, change, tient, directionChange, direction]);
+
+      /* La réservation restée en route : le Trône écrit d'abord sur le poste,
+         la pièce part ensuite ; l'écriture refusée plus tard, personne ne libère. */
+      await comme('authenticated', EQUIPE);
+      const h1 = await reserve('91919191', 'v11', 'i1');
+      const h2 = await reserve('91 91 91 91', 'v12', 'i1');
       await enSuper();
-      const r = [!!(await un("select 1 as x from public.references_mtn where ref_normalisee = '51515151' and versement_id = 'v6'")),
-        !!(await un("select 1 as x from public.references_mtn where ref_normalisee = '61616161'"))];
-      return r;
-    })();
-    await comme('authenticated', DIRECTION);
-    const directionChange = (await reserve('62626262', 'v6', 'i1')).ok;
-    const direction = (await libere('v6')).ok;
-    dit('B10 une autre de l équipe ne libère pas la réservation d une collègue, ni ne lui change sa référence ; la direction, si',
-      ['pas_a_vous', 'pas_a_vous', [true, false], true, true], [autre, change, tient, directionChange, direction]);
+      await q("update public.references_mtn set cree_le = now() - interval '20 minutes' where ref_normalisee in ('91919191', '55555555')");
+      await comme('authenticated', EQUIPE);
+      const sus = (await q('select ref_normalisee, versement_id, a_vous from public.references_mtn_en_suspens(15) order by ref_normalisee')).map((r: Any) => [r.ref_normalisee, r.versement_id, r.a_vous]);
+      const sus60 = (await q('select * from public.references_mtn_en_suspens(60)')).length;
+      const h3 = (await reserve('91919191', 'v12', 'i3')).raison;
+      const h4 = await reserve('55555555', 'v14', 'i3');
+      await comme('authenticated', EQUIPE2);
+      const susAutre = (await q('select ref_normalisee, a_vous from public.references_mtn_en_suspens()')).map((r: Any) => [r.ref_normalisee, r.a_vous]);
+      const h5 = (await reserve('91919191', 'v13', 'i1')).raison;
+      await comme('authenticated', EQUIPE);
+      const h6 = await reserve('91919191', 'v12', 'i1');
+      const apres = await (async () => { await enSuper(); const r = (await q("select versement_id from public.references_mtn where ref_normalisee = '91919191'")).map((x: Any) => x.versement_id); await comme('authenticated', EQUIPE); return r; })();
+      dit('B16 une réservation jamais écrite : « en cours » dans le même geste ; en suspens passé 15 minutes (jamais une pièce écrite) ; reprise par son autrice sur la même pièce seulement',
+        [{ ok: true, deja: false, ref: '91919191' }, { ok: false, raison: 'prise', pieceId: 'i1', versementId: 'v11', enCours: true },
+          [['91919191', 'v11', true]], 0, 'prise', { ok: false, raison: 'prise', pieceId: 'i3', versementId: 'v5' },
+          [['91919191', false]], 'prise', { ok: true, deja: false, ref: '91919191', reprisDe: 'v11' }, ['v12']],
+        [h1, h2, sus, sus60, h3, h4, susAutre, h5, h6, apres]);
 
-    /* La réservation restée en route : le Trône écrit d'abord sur le poste,
-       la pièce part ensuite ; l'écriture refusée plus tard, personne ne libère. */
-    await comme('authenticated', EQUIPE);
-    const h1 = await reserve('91919191', 'v11', 'i1');
-    const h2 = await reserve('91 91 91 91', 'v12', 'i1');
-    await enSuper();
-    await q("update public.references_mtn set cree_le = now() - interval '20 minutes' where ref_normalisee in ('91919191', '55555555')");
-    await comme('authenticated', EQUIPE);
-    const sus = (await q('select ref_normalisee, versement_id, a_vous from public.references_mtn_en_suspens(15) order by ref_normalisee')).map((r: Any) => [r.ref_normalisee, r.versement_id, r.a_vous]);
-    const sus60 = (await q('select * from public.references_mtn_en_suspens(60)')).length;
-    const h3 = (await reserve('91919191', 'v12', 'i3')).raison;
-    const h4 = await reserve('55555555', 'v14', 'i3');
-    await comme('authenticated', EQUIPE2);
-    const susAutre = (await q('select ref_normalisee, a_vous from public.references_mtn_en_suspens()')).map((r: Any) => [r.ref_normalisee, r.a_vous]);
-    const h5 = (await reserve('91919191', 'v13', 'i1')).raison;
-    await comme('authenticated', EQUIPE);
-    const h6 = await reserve('91919191', 'v12', 'i1');
-    const apres = await (async () => { await enSuper(); const r = (await q("select versement_id from public.references_mtn where ref_normalisee = '91919191'")).map((x: Any) => x.versement_id); await comme('authenticated', EQUIPE); return r; })();
-    dit('B16 une réservation jamais écrite : « en cours » dans le même geste ; en suspens passé 15 minutes (jamais une pièce écrite) ; reprise par son autrice sur la même pièce seulement',
-      [{ ok: true, deja: false, ref: '91919191' }, { ok: false, raison: 'prise', pieceId: 'i1', versementId: 'v11', enCours: true },
-        [['91919191', 'v11', true]], 0, 'prise', { ok: false, raison: 'prise', pieceId: 'i3', versementId: 'v5' },
-        [['91919191', false]], 'prise', { ok: true, deja: false, ref: '91919191', reprisDe: 'v11' }, ['v12']],
-      [h1, h2, sus, sus60, h3, h4, susAutre, h5, h6, apres]);
+      await comme('authenticated', DEHORS);
+      dit('B11 un compte hors de l équipe : refusé, et la table lui est muette, comme ses réservations en suspens', ['equipe', 'equipe', 0, 0],
+        [(await reserve('71717171', 'v7', 'i1')).raison, (await libere('v6')).raison, (await q('select * from public.references_mtn')).length,
+          (await q('select * from public.references_mtn_en_suspens(0)')).length]);
+      await comme('authenticated', EQUIPE);
+      dit('B12 l équipe lit la table ; elle ne l écrit jamais elle-même ; l aide de la pièce lui reste fermée',
+        [true, 'refus', 'refus', 'refus', 'refus'],
+        [(await q('select * from public.references_mtn')).length > 0,
+          await echoue("insert into public.references_mtn (ref_normalisee, versement_id, piece_id) values ('99999999', 'vx', 'i1')"),
+          await echoue("delete from public.references_mtn"),
+          await echoue("select public.versement_mtn_ecrit('i1', 'v1')"),
+          await echoue("select * from public.reference_mtn_sur_les_pieces('55555555', 'v0')")]);
+      await comme('anon');
+      dit('B13 anon n appelle aucune des fonctions et ne lit pas la table',
+        ['refus', 'refus', 'refus', 'refus'],
+        [await echoue("select public.reserve_la_reference_mtn('11223344', 'v', 'i1')"), await echoue("select public.libere_la_reference_mtn('v')"),
+          await echoue('select * from public.references_mtn'), await echoue('select * from public.references_mtn_en_suspens(0)')]);
 
-    await comme('authenticated', DEHORS);
-    dit('B11 un compte hors de l équipe : refusé, et la table lui est muette, comme ses réservations en suspens', ['equipe', 'equipe', 0, 0],
-      [(await reserve('71717171', 'v7', 'i1')).raison, (await libere('v6')).raison, (await q('select * from public.references_mtn')).length,
-        (await q('select * from public.references_mtn_en_suspens(0)')).length]);
-    await comme('authenticated', EQUIPE);
-    dit('B12 l équipe lit la table ; elle ne l écrit jamais elle-même ; l aide de la pièce lui reste fermée',
-      [true, 'refus', 'refus', 'refus', 'refus'],
-      [(await q('select * from public.references_mtn')).length > 0,
-        await echoue("insert into public.references_mtn (ref_normalisee, versement_id, piece_id) values ('99999999', 'vx', 'i1')"),
-        await echoue("delete from public.references_mtn"),
-        await echoue("select public.versement_mtn_ecrit('i1', 'v1')"),
-        await echoue("select * from public.reference_mtn_sur_les_pieces('55555555', 'v0')")]);
-    await comme('anon');
-    dit('B13 anon n appelle aucune des fonctions et ne lit pas la table',
-      ['refus', 'refus', 'refus', 'refus'],
-      [await echoue("select public.reserve_la_reference_mtn('11223344', 'v', 'i1')"), await echoue("select public.libere_la_reference_mtn('v')"),
-        await echoue('select * from public.references_mtn'), await echoue('select * from public.references_mtn_en_suspens(0)')]);
+      /* ③ bis · L'appel du poste, branché sur la base : le même chemin que le Trône. */
+      await comme('authenticated', EQUIPE);
+      repond = async (a) => {
+        try {
+          const noms = Object.keys(a.params);
+          const args = noms.map((n, i) => `${n} => $${i + 1}`).join(', ');
+          const vals = noms.map((n) => a.params[n]);
+          /* Une fonction qui rend des lignes se lit comme une table (PostgREST). */
+          if (a.nom === 'references_mtn_en_suspens') return { data: await q(`select * from public.${a.nom}(${args})`, vals), error: null };
+          const r = await un(`select public.${a.nom}(${args}) as r`, vals);
+          return { data: r.r, error: null };
+        } catch (e) { return { data: null, error: { message: String((e as Error)?.message ?? e) } }; }
+      };
+      lit = async (l) => {
+        try {
+          if (!/^[a-z_]+$/.test(l.table) || !/^[a-z_, ]+$/.test(l.cols) || !/^[a-z_]+$/.test(l.col)) throw new Error('lecture inattendue');
+          return { data: await q(`select ${l.cols} from public.${l.table} where ${l.col} = any($1::text[])`, [l.vals]), error: null };
+        } catch (e) { return { data: null, error: { message: String((e as Error)?.message ?? e) } }; }
+      };
+      const p1 = await reserveLaReference({ ref: '33 44 55 66', versementId: 'pay-b1', pieceId: 'i1', lue: 'capture', branchId: 'b1' });
+      const p2 = await reserveLaReference({ ref: '33-44-55-66', versementId: 'pay-b2', pieceId: 'i1', lue: 'tapee', branchId: 'b1' });
+      const p3 = await libereLaReference('pay-b1');
+      const p4 = await reserveLaReference({ ref: '33445566', versementId: 'pay-b2', pieceId: 'i1', lue: 'tapee', branchId: 'b1' });
+      dit('B14 le poste, branché sur la base : réservée, refusée à un autre versement (la pièce nommée), libérée, reprise',
+        [{ ok: true, deja: false, ref: '33445566' }, { ok: false, raison: 'prise', pieceId: 'i1', versementId: 'pay-b1', enCours: true }, { ok: true, deja: false, ref: '33445566' }, { ok: true, deja: false, ref: '33445566' }],
+        [p1, p2, p3, p4]);
+      /* Le pointage du soir lit la base comme l'écran la lira (la RLS comprise). */
+      await enSuper();
+      await q("update public.references_mtn set cree_le = now() - interval '30 minutes' where ref_normalisee = '91919191'");
+      await comme('authenticated', EQUIPE);
+      const lu = await lesReservationsDesVersements(['v12', 'v5', 'pay-b2', 'personne']);
+      const enSuspens = (await lesReferencesEnSuspens()) ?? [];
+      await comme('authenticated', DEHORS);
+      const luDehors = await lesReservationsDesVersements(['v12', 'v5']);
+      dit('B17 le poste lit les réservations de ses versements et celles en suspens ; hors de l équipe, rien',
+        [[['pay-b2', '33445566'], ['v12', '91919191'], ['v5', '55555555']], [['91919191', 'v12', 'i1', 'b1', true]], []],
+        [[...(lu ?? new Map())].sort(), enSuspens.map((s) => [s.ref, s.versementId, s.pieceId, s.branchId, s.aVous]), [...(luDehors ?? new Map([['null', 'null']]))]]);
+      await enSuper();
 
-    /* ③ bis · L'appel du poste, branché sur la base : le même chemin que le Trône. */
-    await comme('authenticated', EQUIPE);
-    repond = async (a) => {
-      try {
-        const noms = Object.keys(a.params);
-        const args = noms.map((n, i) => `${n} => $${i + 1}`).join(', ');
-        const vals = noms.map((n) => a.params[n]);
-        /* Une fonction qui rend des lignes se lit comme une table (PostgREST). */
-        if (a.nom === 'references_mtn_en_suspens') return { data: await q(`select * from public.${a.nom}(${args})`, vals), error: null };
-        const r = await un(`select public.${a.nom}(${args}) as r`, vals);
-        return { data: r.r, error: null };
-      } catch (e) { return { data: null, error: { message: String((e as Error)?.message ?? e) } }; }
-    };
-    lit = async (l) => {
-      try {
-        if (!/^[a-z_]+$/.test(l.table) || !/^[a-z_, ]+$/.test(l.cols) || !/^[a-z_]+$/.test(l.col)) throw new Error('lecture inattendue');
-        return { data: await q(`select ${l.cols} from public.${l.table} where ${l.col} = any($1::text[])`, [l.vals]), error: null };
-      } catch (e) { return { data: null, error: { message: String((e as Error)?.message ?? e) } }; }
-    };
-    const p1 = await reserveLaReference({ ref: '33 44 55 66', versementId: 'pay-b1', pieceId: 'i1', lue: 'capture', branchId: 'b1' });
-    const p2 = await reserveLaReference({ ref: '33-44-55-66', versementId: 'pay-b2', pieceId: 'i1', lue: 'tapee', branchId: 'b1' });
-    const p3 = await libereLaReference('pay-b1');
-    const p4 = await reserveLaReference({ ref: '33445566', versementId: 'pay-b2', pieceId: 'i1', lue: 'tapee', branchId: 'b1' });
-    dit('B14 le poste, branché sur la base : réservée, refusée à un autre versement (la pièce nommée), libérée, reprise',
-      [{ ok: true, deja: false, ref: '33445566' }, { ok: false, raison: 'prise', pieceId: 'i1', versementId: 'pay-b1', enCours: true }, { ok: true, deja: false, ref: '33445566' }, { ok: true, deja: false, ref: '33445566' }],
-      [p1, p2, p3, p4]);
-    /* Le pointage du soir lit la base comme l'écran la lira (la RLS comprise). */
-    await enSuper();
-    await q("update public.references_mtn set cree_le = now() - interval '30 minutes' where ref_normalisee = '91919191'");
-    await comme('authenticated', EQUIPE);
-    const lu = await lesReservationsDesVersements(['v12', 'v5', 'pay-b2', 'personne']);
-    const enSuspens = (await lesReferencesEnSuspens()) ?? [];
-    await comme('authenticated', DEHORS);
-    const luDehors = await lesReservationsDesVersements(['v12', 'v5']);
-    dit('B17 le poste lit les réservations de ses versements et celles en suspens ; hors de l équipe, rien',
-      [[['pay-b2', '33445566'], ['v12', '91919191'], ['v5', '55555555']], [['91919191', 'v12', 'i1', 'b1', true]], []],
-      [[...(lu ?? new Map())].sort(), enSuspens.map((s) => [s.ref, s.versementId, s.pieceId, s.branchId, s.aVous]), [...(luDehors ?? new Map([['null', 'null']]))]]);
-    await enSuper();
+      /* LE SERVEUR AUSSI (3 décembre 2026) : une fonction Edge, clé de service,
+         réserve pour l'équipe qui déclare par WhatsApp ; elle dit qui (p_par),
+         et ne touche qu'à ce que ce même déclarant a réservé. */
+      await comme('service_role');
+      const s1 = (await un("select public.reserve_la_reference_mtn('77 88 99 00', 'srv-v1', 'i1', 'tapee', 'b1') as r")).r;
+      const s2 = (await un("select public.reserve_la_reference_mtn('77 88 99 00', 'srv-v1', 'i1', 'tapee', 'b1', 'Awa') as r")).r;
+      const s3 = (await un("select public.reserve_la_reference_mtn('77889900', 'srv-v1', 'i1', 'tapee', 'b1', 'Awa') as r")).r;
+      const s4 = (await un("select public.libere_la_reference_mtn('srv-v1', 'Bintou') as r")).r;
+      await enSuper();
+      const tenue = await un("select cree_par, declare_par from public.references_mtn where versement_id = 'srv-v1'");
+      await comme('authenticated', EQUIPE);
+      const s5 = await libere('srv-v1');
+      await comme('authenticated', DIRECTION);
+      const s6 = (await un("select public.reserve_la_reference_mtn('77889900', 'v-autre', 'i1') as r")).r;
+      await comme('service_role');
+      const s7 = (await un("select public.libere_la_reference_mtn('srv-v1', 'Awa') as r")).r;
+      await enSuper();
+      dit('B18 le serveur réserve en disant qui ; sans qui, refusé ; rejoué, « deja » ; un autre déclarant ni l équipe ne libèrent ; la référence reste prise ; le même déclarant libère',
+        /* L'ordre des clés est celui que rend jsonb. */
+        [{ ok: false, raison: 'sans_qui' }, { ok: true, ref: '77889900', deja: false }, { ok: true, ref: '77889900', deja: true },
+          { ok: false, raison: 'pas_a_vous', pieceId: 'i1', versementId: 'srv-v1' }, { cree_par: null, declare_par: 'Awa' },
+          { ok: false, raison: 'pas_a_vous', pieceId: 'i1', versementId: 'srv-v1' }, 'prise', { ok: true, ref: '77889900', deja: false }],
+        [s1, s2, s3, s4, tenue, s5, s6.raison, s7]);
 
-    /* LE SERVEUR AUSSI (3 décembre 2026) : une fonction Edge, clé de service,
-       réserve pour l'équipe qui déclare par WhatsApp ; elle dit qui (p_par),
-       et ne touche qu'à ce que ce même déclarant a réservé. */
-    await comme('service_role');
-    const s1 = (await un("select public.reserve_la_reference_mtn('77 88 99 00', 'srv-v1', 'i1', 'tapee', 'b1') as r")).r;
-    const s2 = (await un("select public.reserve_la_reference_mtn('77 88 99 00', 'srv-v1', 'i1', 'tapee', 'b1', 'Awa') as r")).r;
-    const s3 = (await un("select public.reserve_la_reference_mtn('77889900', 'srv-v1', 'i1', 'tapee', 'b1', 'Awa') as r")).r;
-    const s4 = (await un("select public.libere_la_reference_mtn('srv-v1', 'Bintou') as r")).r;
-    await enSuper();
-    const tenue = await un("select cree_par, declare_par from public.references_mtn where versement_id = 'srv-v1'");
-    await comme('authenticated', EQUIPE);
-    const s5 = await libere('srv-v1');
-    await comme('authenticated', DIRECTION);
-    const s6 = (await un("select public.reserve_la_reference_mtn('77889900', 'v-autre', 'i1') as r")).r;
-    await comme('service_role');
-    const s7 = (await un("select public.libere_la_reference_mtn('srv-v1', 'Awa') as r")).r;
-    await enSuper();
-    dit('B18 le serveur réserve en disant qui ; sans qui, refusé ; rejoué, « deja » ; un autre déclarant ni l équipe ne libèrent ; la référence reste prise ; le même déclarant libère',
-      /* L'ordre des clés est celui que rend jsonb. */
-      [{ ok: false, raison: 'sans_qui' }, { ok: true, ref: '77889900', deja: false }, { ok: true, ref: '77889900', deja: true },
-        { ok: false, raison: 'pas_a_vous', pieceId: 'i1', versementId: 'srv-v1' }, { cree_par: null, declare_par: 'Awa' },
-        { ok: false, raison: 'pas_a_vous', pieceId: 'i1', versementId: 'srv-v1' }, 'prise', { ok: true, ref: '77889900', deja: false }],
-      [s1, s2, s3, s4, tenue, s5, s6.raison, s7]);
-
-    /* L'essai à blanc lui-même, sur cette base. */
-    let issue = '';
-    try { await base.exec(ESSAI); } catch (e) { issue = String((e as Error)?.message ?? e); }
-    dit('B15 l essai à blanc tient, et s annule (rien ne reste)', [true, 0],
-      [/^ESSAI 0281 : TIENT/.test(issue) ? true : issue, Number((await un("select count(*)::int as n from public.references_mtn where ref_normalisee like 'ESSAI%'")).n)]);
+      /* L'essai à blanc lui-même, sur cette base. */
+      let issue = '';
+      try { await base.exec(ESSAI); } catch (e) { issue = String((e as Error)?.message ?? e); }
+      dit('B15 l essai à blanc tient, et s annule (rien ne reste)', [true, 0],
+        [/^ESSAI 0281 : TIENT/.test(issue) ? true : issue, Number((await un("select count(*)::int as n from public.references_mtn where ref_normalisee like 'ESSAI%'")).n)]);
+      if (avecC) {
+        let issueC = '';
+        try { await base.exec(ESSAI_C); } catch (e) { issueC = String((e as Error)?.message ?? e); }
+        dit('B15 l essai à blanc de 0299 tient sur cette base, et s annule', [true, 0],
+          [/^ESSAI 0299 : TIENT/.test(issueC) ? true : issueC, Number((await un("select count(*)::int as n from public.references_mtn where ref_normalisee like 'ESSAI%'")).n)]);
+      }
+    }
+    await base.close();
   }
-  await base.close();
+  etiquette = '';
 }
 
 if (echecs) { console.log(`\n${echecs} controle(s) en echec.`); process.exitCode = 1; }

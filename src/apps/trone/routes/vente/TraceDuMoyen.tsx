@@ -6,13 +6,13 @@ import {
   AUTRE_BANQUE, BANQUES_DU_BENIN, ditCeQuiManque, kkiapayCouvre, peutVoirLaPhoto, refKkiapayPlausible, refKkiapayPropre, traceSuffit,
   type FamilleDeTrace, type TraceDuMoyen,
 } from '../../../../shared/trace-du-moyen-pur';
-import { ditLeVerdict, heureDuRecu, laReferenceSeGarde, recusAProposer, refsDejaPrises } from '../../../../shared/tpe-kkiapay-pur';
+import { ditLeVerdict, estDejaPrise, heureDuRecu, laReferenceSeGarde, normaliseLaReferenceKkiapay, recusAProposer, refsDejaPrises } from '../../../../shared/tpe-kkiapay-pur';
 import type { MomoDeLaTrace } from '../../../../shared/trace-du-moyen-pur';
 import {
   NOM_DU_MTN_NOTE, ditCeQuiManqueAuMtnNote, ditLeRefus, lueDe, momoSuffit, motValide, normaliseLaReference, referenceDejaPrise, referencePlausible, type PieceVue,
 } from '../../../../shared/reference-mtn-pur';
 import { COMPTES_MTN, brouillonDuMtnNote, nomDeLaPieceQuiPorte, type CompteMtn } from '../../../../shared/le-paiement-pur';
-import { useRecusDuTpe, verifieLaReference } from '../../../../shared/tpe-kkiapay';
+import { useLesReferencesKkiapayReservees, useRecusDuTpe, verifieLaReference } from '../../../../shared/tpe-kkiapay';
 import { adresseDeLaPhoto, deposeLaPhoto, monCompte } from '../../../../shared/traces-coffre';
 import { cuivreSi, type ChequeLu } from '../../../../shared/ia-recu-pur';
 import { useEstDirection } from '../_vie';
@@ -154,9 +154,13 @@ function ChampsDuTpe({ t, pose, branchId, montantXof, id, dejaDansLePaiement }: 
 }) {
   const { recus, lu } = useRecusDuTpe(true);
   const [pieces] = useInvoices();
+  /* Les réservations du serveur (17 décembre 2026, Portes, vague C) : une
+     échéance, une carte cadeau, un avoir versé y gardent leur paiement. */
+  const reservees = useLesReferencesKkiapayReservees(true);
   /* Les pièces du poste, PLUS les autres parts de ce paiement (relecture de
-     V1, mineur 8) : un même paiement KkiaPay ne règle pas deux parts. */
-  const pris = useMemo(() => new Set([...refsDejaPrises(pieces), ...(dejaDansLePaiement ?? [])]), [pieces, dejaDansLePaiement]);
+     V1, mineur 8) : un même paiement KkiaPay ne règle pas deux parts ; PLUS
+     les réservations d'un crédit. */
+  const pris = useMemo(() => refsDejaPrises(pieces, [...(dejaDansLePaiement ?? []), ...reservees]), [pieces, dejaDansLePaiement, reservees]);
   const k = t.kkiapay;
   const propositions = recusAProposer(recus, { maintenantMs: Date.now(), dejaPris: pris, montantXof, branchId }).slice(0, 4);
   const [saisie, setSaisie] = useState(k && !k.choisi ? k.ref : '');
@@ -168,9 +172,12 @@ function ChampsDuTpe({ t, pose, branchId, montantXof, id, dejaDansLePaiement }: 
     const ref = refKkiapayPropre(saisie);
     if (!refKkiapayPlausible(ref)) { setMessage(ditLeVerdict({ ok: false, raison: 'mal-formee' })); return; }
     /* LE REFUS NOMME LA PIÈCE (P6, M07, 3 décembre 2026), comme celui de MTN. */
-    if (pris.has(ref)) {
-      const porte = pieces.find((p) => (p.payments ?? []).some((v) => refKkiapayPropre(v.trace?.kkiapay?.ref) === ref));
-      const ou = porte?.number ? `la facture ${porte.number}` : dejaDansLePaiement?.has(ref) ? 'une autre part de ce paiement' : 'une autre pièce';
+    if (estDejaPrise(pris, ref)) {
+      const n = normaliseLaReferenceKkiapay(ref);
+      const porte = pieces.find((p) => (p.payments ?? []).some((v) => normaliseLaReferenceKkiapay(v.trace?.kkiapay?.ref) === n));
+      const ou = porte?.number ? `la facture ${porte.number}`
+        : [...(dejaDansLePaiement ?? [])].some((x) => normaliseLaReferenceKkiapay(x) === n) ? 'une autre part de ce paiement'
+          : reservees.has(n) ? 'une échéance, une carte cadeau ou un avoir versé' : 'une autre pièce';
       pose({ kkiapay: undefined });
       setMessage(`Cette référence KkiaPay règle déjà ${ou} : un même paiement ne s’encaisse pas deux fois.`);
       return;

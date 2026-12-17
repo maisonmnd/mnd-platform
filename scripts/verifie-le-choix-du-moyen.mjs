@@ -93,6 +93,8 @@ const PANNES = [
   ['une demande MTN sans reponse libere la part', MTN, "etat.k === 'attente' || etat.k === 'a-poser' || etat.k === 'delai' || etat.k === 'recu' || etat.k === 'a-rapprocher';", "etat.k === 'attente';"],
   ['la sante relue meme ecran cache', SANTE, "if (document.visibilityState === 'visible') void relisLaSante();", 'void relisLaSante();'],
   ['deux lectures a la fois', SANTE, '  if (enCours) return enCours;\n', ''],
+  ['[C] la vente ne relit plus la sante', CAISSE, "const santeDesMoyens = useLaSanteDesMoyens(vue === 'vente' && enLigne, mndOn);", 'const santeDesMoyens = { mtn: { ouvert: true, repond: true }, fedapay: { ouvert: true, repond: true } };'],
+  ['[C] la vente relit la sante hors de la vente', CAISSE, "useLaSanteDesMoyens(vue === 'vente' && enLigne, mndOn)", 'useLaSanteDesMoyens(true, mndOn)'],
   ['la fonction MTN muette vaut ouverte', SANTE, "const mtn: LectureDuPrestataire = m ? { pret: m.pret === true, ouvert: m.ouverte === true, le } : null;", 'const mtn: LectureDuPrestataire = { pret: true, ouvert: true, le };'],
 ];
 

@@ -240,6 +240,11 @@ export function versementsDuTicket(v: {
       (3 décembre 2026, P6) : la référence MTN de « Elle l'a déjà envoyé »
       se réserve pour lui au serveur, avant qu'il s'écrive (revue, 1.6). */
   idDuComptant?: string;
+  /** LA NOTE DU VERSEMENT QUI FERME LE TICKET (17 décembre 2026, Portes,
+      vague C) : celle de la capture lue (« Capture lue · réf. … »,
+      `noteDeLaCapture`), quand la capture a donné son moyen. C'est elle qui
+      reconnaît une capture déjà inscrite. */
+  note?: string;
   avoirXof: number;
   acompteXof: number;
   acompteDate?: string;
@@ -282,6 +287,7 @@ export function versementsDuTicket(v: {
       ...(v.encaissePar ? { encaissePar: v.encaissePar } : {}),
       ...(v.fx ? { fx: v.fx } : {}),
       ...(v.trace ? { trace: v.trace } : {}),
+      ...(v.note?.trim() ? { note: v.note.trim() } : {}),
     });
   }
   if (f(v.avoirXof) > 0) {

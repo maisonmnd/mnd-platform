@@ -146,7 +146,11 @@ const PANNES = [
   ['FedaPay apres Tap & Go laisse le panneau sur Tap & Go (mineur 9)', CAISSE, "moyenDeDepart={tapGoChoisi ? 'tapgo' : 'mtn'}", "{...(tapGoChoisi ? { moyenDeDepart: 'tapgo' as const } : {})}"],
   ['les parts ne disent plus leurs paiements KkiaPay (mineur 8)', PUR, '    if (r) out.add(r);', '    if (r && !r) out.add(r);'],
   ['la vente ne passe plus les parts au pre-controle KkiaPay (mineur 8)', CAISSE, '                      dejaDansLePaiement={refsKkiapayDuPaiement}\n', ''],
-  ['le pre-controle KkiaPay oublie les parts (mineur 8)', TRACE_UI, '...refsDejaPrises(pieces), ...(dejaDansLePaiement ?? [])]', '...refsDejaPrises(pieces)]'],
+  ['le pre-controle KkiaPay oublie les parts (mineur 8)', TRACE_UI, 'refsDejaPrises(pieces, [...(dejaDansLePaiement ?? []), ...reservees])', 'refsDejaPrises(pieces, [...reservees])'],
+  /* Vague C (17 décembre 2026) : la référence d'un crédit se rend à l'abandon ; le refus KkiaPay nomme un crédit. */
+  ['[C] la page quittee garde les references d un credit', CAISSE, '      for (const [id, f] of reserveesDuCredit.current) void libereLaReferenceDuCredit(f, id);\n', ''],
+  ['[C] le retour garde les references d un credit', CAISSE, "le serveur ne la rend que si le crédit n'est pas écrit. */\n    for (const [id, f] of reserveesDuCredit.current) void libereLaReferenceDuCredit(f, id);\n", "le serveur ne la rend que si le crédit n'est pas écrit. */\n"],
+  ['[C] le refus KkiaPay ne nomme plus un credit', TRACE_UI, "reservees.has(n) ? 'une échéance, une carte cadeau ou un avoir versé' : ", ''],
 ];
 
 const md5 = (f) => createHash('md5').update(readFileSync(path.join(racine, f))).digest('hex');

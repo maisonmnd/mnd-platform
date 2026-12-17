@@ -22,7 +22,7 @@ function codeNeuf(): string {
 /** ENCAISSER À LA MAISON une carte à régler : la Maison dit le montant, la
     caisse et le moyen ; le code naît, et l'avoir que porte la carte entre
     dans cette caisse aujourd'hui. */
-export function encaisseLaCarte(c: CarteCadeau, o: { montantXof: number; cashbox: string; methode: string }): string {
+export function encaisseLaCarte(c: CarteCadeau, o: { montantXof: number; cashbox: string; methode: string; suite?: string }): string {
   const maintenant = new Date().toISOString();
   const code = codeNeuf();
   /* LE DÉPÔT SE DATE DU JOUR LOCAL — 10 octobre 2026 (revue). Daté en ISO
@@ -31,7 +31,7 @@ export function encaisseLaCarte(c: CarteCadeau, o: { montantXof: number; cashbox
      de la vente, puis retour le lendemain. Et l'horodatage UTC rangeait une
      vente de minuit et demie à la veille. L'heure exacte reste sur la carte
      (`payeLe`). */
-  const credit = creditDeLaCarte(c, { montantXof: o.montantXof, cashbox: o.cashbox, methode: o.methode, date: jourLocal(), code });
+  const credit = creditDeLaCarte(c, { montantXof: o.montantXof, cashbox: o.cashbox, methode: o.methode, date: jourLocal(), code, ...(o.suite ? { suite: o.suite } : {}) });
   creditMovementsStore.set((prev) => (prev.some((m) => m.id === credit.id) ? prev : [...prev, credit]));
   change(c.id, (x) => ({
     ...x, statut: 'reglee', montantXof: o.montantXof, code, valableJusquau: valableJusquau(maintenant),
@@ -41,7 +41,7 @@ export function encaisseLaCarte(c: CarteCadeau, o: { montantXof: number; cashbox
 }
 
 /** UNE CARTE VENDUE AU COMPTOIR : elle naît au Trône, puis s'encaisse. */
-export function vendsUneCarte(c: CarteCadeau, o: { montantXof: number; cashbox: string; methode: string }): string {
+export function vendsUneCarte(c: CarteCadeau, o: { montantXof: number; cashbox: string; methode: string; suite?: string }): string {
   cartesCadeauxStore.set((prev) => [...prev, c]);
   return encaisseLaCarte(c, o);
 }

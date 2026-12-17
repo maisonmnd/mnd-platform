@@ -12,7 +12,8 @@
    `kkiapay-tpe` la demande à KkiaPay et l'inscrit au même registre.
 
    Une transaction ne règle qu'une part : celles déjà portées par une pièce
-   ne se proposent plus.
+   ne se proposent plus, ni celles qu'une échéance, une carte cadeau ou un
+   avoir versé a réservées au serveur (`references_kkiapay`, 0299).
 
    Pur : aucun import. */
 
@@ -68,15 +69,43 @@ export function recuDuRegistre(row: { id?: unknown; branch_id?: unknown; data?: 
   };
 }
 
-/** Les références KkiaPay déjà portées par une pièce (un versement, sa trace). */
-export function refsDejaPrises(pieces: readonly { payments?: readonly { trace?: { kkiapay?: { ref?: string } } }[] }[]): Set<string> {
+/** LA FORME D'UNE RÉFÉRENCE KKIAPAY, telle que le serveur la garde
+    (`normalise_reference_kkiapay`, 0299, au signe près) : sans espaces,
+    sans le « rcp_ » du n° de reçu (la même transaction), en majuscules. */
+export const normaliseLaReferenceKkiapay = (s: unknown): string =>
+  String(s ?? '').replace(/\s/g, '').replace(/^rcp_/i, '').toUpperCase();
+/** `reference_kkiapay_plausible` (0299) : de 6 à 64 lettres, chiffres, « _ » ou « - ». */
+export const referenceKkiapayPlausible = (s: unknown): boolean => /^[A-Z0-9_-]{6,64}$/.test(normaliseLaReferenceKkiapay(s));
+
+/** LES RÉFÉRENCES KKIAPAY DÉJÀ PRISES : celles que portent les pièces (un
+    versement, sa trace), et `autres` (17 décembre 2026, Portes, vague C) :
+    les réservations du serveur, `references_kkiapay`, où une échéance, une
+    carte cadeau ou un avoir versé garde la sienne, et les autres parts du
+    paiement. Chacune sous sa forme écrite ET sa forme normalisée : un reçu
+    tapé « rcp_… » ou en minuscules reste le même paiement
+    (`estDejaPrise`). */
+export function refsDejaPrises(
+  pieces: readonly { payments?: readonly { trace?: { kkiapay?: { ref?: string } } }[] }[],
+  autres: Iterable<string> = [],
+): Set<string> {
   const s = new Set<string>();
-  for (const p of pieces) for (const v of p.payments ?? []) {
-    const r = String(v.trace?.kkiapay?.ref ?? '').trim();
-    if (r) s.add(r);
-  }
+  const ajoute = (x: unknown) => {
+    const r = String(x ?? '').trim();
+    if (!r) return;
+    s.add(r);
+    const n = normaliseLaReferenceKkiapay(r);
+    if (n) s.add(n);
+  };
+  for (const p of pieces) for (const v of p.payments ?? []) ajoute(v.trace?.kkiapay?.ref);
+  for (const r of autres) ajoute(r);
   return s;
 }
+
+/** Une référence est-elle déjà prise ? Sous sa forme écrite, ou normalisée. */
+export const estDejaPrise = (pris: { has(r: string): boolean }, ref: unknown): boolean => {
+  const r = String(ref ?? '').trim();
+  return !!r && (pris.has(r) || pris.has(normaliseLaReferenceKkiapay(r)));
+};
 
 /** La fenêtre des paiements proposés : trois heures. Un paiement plus vieux
     se retrouve par sa référence (voie 2). */
@@ -91,7 +120,7 @@ export const FENETRE_DES_AUTRES_MIN = 24 * 60;
     en tête, puis le plus récent. */
 export function recusAProposer(
   recus: readonly RecuDuTpe[],
-  o: { maintenantMs: number; dejaPris: ReadonlySet<string>; montantXof?: number; branchId?: string; fenetreMin?: number },
+  o: { maintenantMs: number; dejaPris: { has(r: string): boolean }; montantXof?: number; branchId?: string; fenetreMin?: number },
 ): (RecuDuTpe & { juste: boolean })[] {
   const depuis = o.maintenantMs - (o.fenetreMin ?? FENETRE_DU_TPE_MIN) * 60_000;
   const depuisLesAutres = o.maintenantMs - Math.max(o.fenetreMin ?? FENETRE_DU_TPE_MIN, FENETRE_DES_AUTRES_MIN) * 60_000;
@@ -101,7 +130,7 @@ export function recusAProposer(
     .filter((r) => {
       const t = Date.parse(r.at);
       if (!(t >= (r.autre ? depuisLesAutres : depuis)) || t > o.maintenantMs + 5 * 60_000) return false;
-      if (o.dejaPris.has(r.ref) || vus.has(r.ref)) return false;
+      if (estDejaPrise(o.dejaPris, r.ref) || vus.has(r.ref)) return false;
       if (o.branchId && r.branchId && r.branchId !== o.branchId) return false;
       vus.add(r.ref);
       return true;

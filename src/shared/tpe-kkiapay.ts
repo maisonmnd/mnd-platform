@@ -43,6 +43,35 @@ export function useRecusDuTpe(actif: boolean): { recus: RecuDuTpe[]; lu: boolean
   return { recus, lu };
 }
 
+/** LES TRANSACTIONS KKIAPAY QU'UN CRÉDIT A RÉSERVÉES AU SERVEUR — 17 décembre
+    2026 (Portes, vague C, 0299) : une échéance, une carte cadeau, un avoir
+    versé n'ont pas de pièce où porter leur trace ; leur référence est gardée
+    dans `references_kkiapay` (lisible par l'équipe), sous sa forme
+    normalisée. Celles des dernières vingt-cinq heures (la fenêtre des
+    « autres montants », et une marge), relues toutes les trente secondes
+    tant que `actif`. Vide hors ligne, ou avant 0299 (la table n'existe pas :
+    rien ne change alors, le serveur refusera de toute façon). */
+const PAS_DES_RESERVATIONS_MS = 30_000;
+export function useLesReferencesKkiapayReservees(actif: boolean): ReadonlySet<string> {
+  const [refs, setRefs] = useState<ReadonlySet<string>>(() => new Set());
+  useEffect(() => {
+    if (!actif || !supabase) return;
+    const sb = supabase;
+    let vivant = true;
+    const lis = async () => {
+      if (typeof navigator !== 'undefined' && navigator.onLine === false) return;
+      const depuis = new Date(Date.now() - (FENETRE_DES_AUTRES_MIN + 60) * 60_000).toISOString();
+      const { data, error } = await sb.from('references_kkiapay').select('ref_normalisee').gte('cree_le', depuis).limit(500);
+      if (!vivant || error || !Array.isArray(data)) return;
+      setRefs(new Set((data as { ref_normalisee?: unknown }[]).map((r) => String(r.ref_normalisee ?? '')).filter(Boolean)));
+    };
+    void lis();
+    const minuterie = setInterval(() => { void lis(); }, PAS_DES_RESERVATIONS_MS);
+    return () => { vivant = false; clearInterval(minuterie); };
+  }, [actif]);
+  return refs;
+}
+
 /** La référence demandée à KkiaPay. Hors ligne, ou si la fonction ne répond
     pas : `injoignable` (la référence se garde et se pointe le soir). */
 export async function verifieLaReference(reference: string, branchId: string): Promise<VerdictDeLaReference> {

@@ -10,7 +10,8 @@ import { prenomDUsage } from '../../../../shared/civilite';
 import { CHEMIN_DU_TERMINAL, adresseDActivation, codeDuTpeDit, etatDeLAutreMontant, etatDuTpe, jourDuTpe, motifDit, provenanceDesEspeces, type EtatDeLAutreMontant, type EtatDuTpe, type LigneDesEspeces, type LigneDesEspecesVue, type LigneDuTpe, type MarqueDuTpe } from '../../../../shared/tpe-de-poche-pur';
 import { gesteDuTpe, useLesAutres, useLesEspeces, useLesTpe } from '../../../../shared/tpe-de-poche';
 import { useInvoices } from '../../../../shared/finance';
-import { refsDejaPrises } from '../../../../shared/tpe-kkiapay-pur';
+import { estDejaPrise, refsDejaPrises } from '../../../../shared/tpe-kkiapay-pur';
+import { useLesReferencesKkiapayReservees } from '../../../../shared/tpe-kkiapay';
 import { adresseDeLaVente } from './caisse/adresse-de-la-caisse-pur';
 import { ceQueLaDeclarationOffre, partDesEspeces } from './caisse/les-entrees-de-la-vente-pur';
 import { pieceDuRendezVous } from './journee-de-caisse-pur';
@@ -80,7 +81,19 @@ export default function TpeDePoche() {
   /* LES AUTRES MONTANTS (lot 2b) : la Gamme, un acompte, payés par KkiaPay sur un TPE ; rangés au comptoir. */
   const autres = useLesAutres(branch.id);
   const [pieces] = useInvoices();
-  const refsPrises = useMemo(() => refsDejaPrises(pieces), [pieces]);
+  /* RANGÉ AUSSI SUR UN CRÉDIT (17 décembre 2026, Portes, vague C) : une
+     échéance, une carte cadeau ou un avoir versé garde son paiement KkiaPay
+     au serveur (`references_kkiapay`, forme normalisée) ; la transaction
+     d'une ligne s'y retrouve sous sa forme écrite. */
+  const reserveesKkiapay = useLesReferencesKkiapayReservees(true);
+  const refsPrises = useMemo(() => {
+    const s = refsDejaPrises(pieces, reserveesKkiapay);
+    for (const l of autres.lignes) {
+      const r = String(l.transaction_id ?? '').trim() || autres.recuAuRegistre.get(l.id) || '';
+      if (r && estDejaPrise(s, r)) s.add(r);
+    }
+    return s;
+  }, [pieces, reserveesKkiapay, autres.lignes, autres.recuAuRegistre]);
   const navigate = useNavigate();
   const [refus, setRefus] = useState<string | null>(null);
   const [code, setCode] = useState<CodeAffiche | null>(null);

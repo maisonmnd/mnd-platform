@@ -67,6 +67,12 @@ import { ditCeQuiManque, traceAEcrire, traceSuffit, type MomoDeLaTrace, type Tra
 import { ChampsDeLaTrace, ChampsDuMtnNote } from './TraceDuMoyen';
 import { libereLaReference, peutEtreReservee, reserveLaReference } from '../../../../shared/reference-mtn';
 import {
+  apresLaReservationDuCredit, avantDeReserverLeCredit, fournisseurDe, laReferenceDuCreditSuffit, peutEtreReserveeAuCredit, porteurDuCredit, REFERENCE_EXIGEE,
+  type Fournisseur, type PorteurDuCredit,
+} from '../../../../shared/reference-d-un-credit-pur';
+import { libereLaReferenceDuCredit, reserveLaReferenceDuCredit } from '../../../../shared/reference-d-un-credit';
+import { useLaSanteDesMoyens } from '../clients/sante-des-moyens';
+import {
   KKIAPAY_RECU, PARTS_QUI_DEBORDENT, apresLaReservation, autresDuComptoir, avantDeReserver, familleDeLaVente, fraisDuMoyen, lAvoirDeLaVente, methodeDeLaTuile, moyenDeLOption, nomDeLaPieceQuiPorte,
   optionDuMoyenDeLaVente, optionsDeLaVoie,
   peutOffrirLesFrais, pieceDesParts, refsKkiapayDesParts, tuileDuMoyenEcrit, tuilesOffertes, type CompteMtn, type MoyenDesFrais, type OptionDuChoix, type TuileVue,
@@ -85,7 +91,7 @@ import { porteSurLHeureDeLaVenue } from '../../../../shared/offres-pur';
 import { caisseProposee, caissesAuChoix, deviseDuMoyen, familleDuMoyen, peutChangerLaCaisse, poseLaCaisse } from '../../../../shared/caisses-des-caissiers-pur';
 import { identiteCourante } from '../../../../shared/journal';
 import { DeposerUneCapture } from './DeposerUneCapture';
-import { methodeDuMoyenLu } from '../../../../shared/ia-capture-pur';
+import { methodeDuMoyenLu, noteDeLaCapture } from '../../../../shared/ia-capture-pur';
 import { addTipPartage, PART_POURBOIRE_DEFAUT, tipsStore } from '../../../../shared/tips';
 import {
   CAISSE_MND_PAY, MOYEN_ZELLE, estLaCaisseFedaPay, moyenDeLaPiece, resteDuTicket, tapGoOuvert, versementDeLaDemande, versementsDesParts,
@@ -116,7 +122,7 @@ import { invoicesStore as lesPiecesDuMagasin } from '../../../../shared/finance'
 import {
   chiffresSeuls, deviseOfferte, echeanceDite, essaiQuiDiffere, estUnGenreDeV5, foyerRefuse, gesteApresLeRefus, ligneDuChoixDuGenre, ligneDuTicketDuGenre, lisLeMontantTape, montantModifiable, montantProposeDeLEcheance,
   montantProposeDeLaCagnotte, moyenRefuseParLeGenre, partielOffert, partsOffertes, phraseEncaissee, pieceAMontrer, plafondDeLEcheance, PLAFOND_DE_LA_RPC_XOF, pourboireOffert, raisonDeLaTuileAbsente,
-  recuDeLEcheance, recuOffert, REESSAYER_DIT, relectureDuGenre, resteDuPaquetXof, sousLaLigneDuGenre, sousTitreDuGenre, tuilesDuGenre, verrouDitDuGenre, versementsArrivesSurLaFormule, type GenreDeLaVente,
+  recuDeLEcheance, recuOffert, REESSAYER_DIT, REFERENCE_GARDEE, relectureDuGenre, resteDuPaquetXof, sousLaLigneDuGenre, sousTitreDuGenre, tuilesDuGenre, verrouDitDuGenre, versementsArrivesSurLaFormule, type GenreDeLaVente,
 } from './caisse/ce-qu-elle-prend-pur';
 import { useCartesCadeaux, cartesCadeauxStore, nouvelIdDeCarte, type CarteCadeau } from '../../../../shared/cartes-cadeaux';
 import { idDuCredit } from '../../../../shared/cartes-cadeaux-pur';
@@ -125,7 +131,7 @@ import { useCagnottes, poseLAjoutSiVerse } from '../../../../shared/cagnotte';
 import { etatDeLaCagnotte } from '../../../../shared/cagnotte-pur';
 import { releveDuContrat, prixVenduXof } from '../../../../shared/abonnements';
 import { verseSurLAbonnement, type VersementDuComptoir } from '../clients/gestes-de-l-abonnement';
-import { depotDeLAvoir, soldeApresLeDepot } from '../../../../shared/avoir-a-verser-pur';
+import { depotDeLAvoir, NOTE_CAGNOTTE, soldeApresLeDepot } from '../../../../shared/avoir-a-verser-pur';
 import { traceDite } from '../../../../shared/trace-du-moyen-pur';
 import { pieceDuRendezVous } from './journee-de-caisse-pur';
 import { invoiceResteXof } from '../../../../shared/finance-pur';
@@ -550,6 +556,18 @@ export default function Caisse() {
   /* La collecte dont le merci est déjà ajouté au champ (A5) : jamais deux fois, même si la pose se rejoue. */
   const merciAjoute = useRef('');
   const reservees = useRef<Set<string>>(new Set());
+  /* LES RÉFÉRENCES D'UN CRÉDIT (17 décembre 2026, Portes, vague C) : une
+     échéance, une carte cadeau, un avoir versé réservent la leur au serveur
+     (`reserve_la_reference_d_un_credit`, 0299), sous l'identifiant de leur
+     versement, chez leur fournisseur. Réservées et pas encore écrites, elles
+     se rendent si la vente est abandonnée ; le serveur ne rend jamais celle
+     d'un crédit écrit (il le juge selon le porteur). */
+  const reserveesDuCredit = useRef<Map<string, Fournisseur>>(new Map());
+  /* LA NOTE DE LA CAPTURE (vague C) : une capture lue donne son moyen ; le
+     versement de ce moyen porte « Capture lue · réf. … » (`noteDeLaCapture`),
+     comme la fenêtre d'avant le faisait. C'est la note qui reconnaît une
+     capture déjà inscrite (`dejaInscriteParSaReference`). Une seule fois. */
+  const [captureLue, setCaptureLue] = useState<{ note: string; methode: string } | null>(null);
   const [prouveEnCours, setProuveEnCours] = useState(false);
   /* LA GÉNÉRATION DE LA VENTE (contre-relecture du 3 décembre 2026) : quitter
      la vente, passer au ticket suivant ou fermer l'écran la change. Une
@@ -600,6 +618,8 @@ export default function Caisse() {
     const rendsLesReferences = () => {
       for (const id of reservees.current) void libereLaReference(id);
       reservees.current.clear();
+      for (const [id, f] of reserveesDuCredit.current) void libereLaReferenceDuCredit(f, id);
+      reserveesDuCredit.current.clear();
     };
     const quandLaPageSeFerme = (e: PageTransitionEvent) => { if (!e.persisted) rendsLesReferences(); };
     window.addEventListener('pagehide', quandLaPageSeFerme);
@@ -1588,6 +1608,10 @@ export default function Caisse() {
     /* Une référence MTN réservée pour un versement jamais écrit redevient libre. */
     for (const id of reservees.current) void libereLaReference(id);
     reservees.current.clear();
+    /* Celle d'un crédit aussi (vague C) : le serveur ne la rend que si le crédit n'est pas écrit. */
+    for (const [id, f] of reserveesDuCredit.current) void libereLaReferenceDuCredit(f, id);
+    reserveesDuCredit.current.clear();
+    setCaptureLue(null);
     idDeLaPart.current = '';
     setIdDuReste(`ip-${uid()}`);
     setRefDeLaCapture('');
@@ -1970,7 +1994,11 @@ export default function Caisse() {
   /* LA TRACE JUGÉE AVEC LE MONTANT QU'ELLE PORTE (la fenêtre le faisait, Portes
      V7) : un paiement KkiaPay reçu plus petit que la part, ou que le reste,
      ne la couvre pas (`kkiapayCouvre`). La part tapée, sinon le reste. */
-  const traceDuMoyenOk = !famPay || traceSuffit(famPay, traceCaisse, partSaisie > 0 && partSaisie < resteApresParts ? partSaisie : resteApresParts);
+  /* UN CRÉDIT (une échéance, une carte, un avoir : vague C) exige la référence
+     de son MTN noté : le mot seul ne suffit pas, rien ne la pointerait. */
+  const fournisseurDuCredit: Fournisseur | null = genreV5 ? fournisseurDe(famPay) : null;
+  const traceDuMoyenOk = !famPay || (traceSuffit(famPay, traceCaisse, partSaisie > 0 && partSaisie < resteApresParts ? partSaisie : resteApresParts)
+    && (!fournisseurDuCredit || laReferenceDuCreditSuffit(fournisseurDuCredit, traceCaisse)));
   /* UN MOYEN QUE LE GENRE REFUSE (V5) : « Elle l'a déjà envoyé » ou le
      terminal, venus de son habitude ou d'une capture ; la raison se dit, rien
      ne s'encaisse. La ligne du choix, elle, ne les offre pas. */
@@ -2012,6 +2040,27 @@ export default function Caisse() {
       else setMessageMtn(issue.message);
     }
     return null;
+  };
+  /** LA RÉFÉRENCE D'UN CRÉDIT, GARDÉE AU SERVEUR (vague C, 17 décembre 2026) :
+      exigée (jamais le mot seul), réservée pour le porteur du crédit (le
+      contrat, la carte, le compte crédité) JUSTE AVANT d'écrire. Un refus se
+      dit en clair, et nomme ce qui la tient (la facture, une échéance, une
+      carte, un avoir). Rend la trace à écrire, ou null : rien ne s'écrit. */
+  const prouveLaReferenceDuCredit = async (f: Fournisseur, p: PorteurDuCredit, gen: number): Promise<TraceDuMoyen | null> => {
+    setMessageMtn(null);
+    const horsLigne = typeof navigator !== 'undefined' && navigator.onLine === false;
+    const avant = avantDeReserverLeCredit(f, traceCaisse, { horsLigne });
+    if (avant.k === 'refus') { setMessageMtn(avant.message); return null; }
+    const v = await reserveLaReferenceDuCredit({ ...p, fournisseur: f, ref: avant.ref, lue: avant.lue, branchId: branch.id });
+    if (generation.current !== gen) {
+      if (peutEtreReserveeAuCredit(v)) void libereLaReferenceDuCredit(f, p.versementId);
+      return null;
+    }
+    /* Réservée, ou sans réponse à temps (le serveur a pu la réserver) : elle se rendra si la vente est abandonnée. */
+    if (peutEtreReserveeAuCredit(v)) reserveesDuCredit.current.set(p.versementId, f);
+    const issue = apresLaReservationDuCredit(f, traceCaisse, v, (id) => nomDeLaPieceQuiPorte({ pieceId: id, numero: invoices.find((i) => i.id === id)?.number }, ticketId));
+    if (issue.k === 'refus') { setMessageMtn(issue.message); return null; }
+    return issue.trace;
   };
   const partPossible = partSaisie > 0 && partSaisie < resteApresParts && !!pay && pay !== MND && !fxOnEff && traceDuMoyenOk;
   /* ══ LA PIÈCE REPRISE, SES GARDES — 3 décembre 2026 (Portes, V3) ══════════
@@ -2109,10 +2158,14 @@ export default function Caisse() {
     const fraisDeLaPart = optionDuPay === 'terminal' && !fxOnEff
       ? fraisDuMoyen('terminal', { montantXof: partSaisie, reglages: reglagesDesFrais, offerts: peutOffrirIci && sansFraisTerminal, devise: currency })
       : null;
+    /* La capture lue a donné ce moyen : cette part porte sa note, une fois (vague C). */
+    const noteDeLaPart = captureLue && captureLue.methode === pay ? captureLue.note : undefined;
+    if (noteDeLaPart) setCaptureLue(null);
     setParts((prev) => [...prev, {
       id: idPart, methode: pay, montantXof: partSaisie,
       ...(activeCashbox ? { caisse: activeCashbox } : {}),
       ...(trace ? { trace } : {}),
+      ...(noteDeLaPart ? { note: noteDeLaPart } : {}),
       ...(fraisDeLaPart?.qui === 'maison' ? { fraisCarteXof: fraisDeLaPart.fraisXof } : {}),
     }]);
     idDeLaPart.current = '';
@@ -2165,8 +2218,13 @@ export default function Caisse() {
   const serveurGrise: string | undefined = railsDuServeur && !verdictServeur.ok ? verdictServeur.raison : undefined;
   /** Le choix de la règle pour une voie, dans la vente : les moyens du
       serveur pour un rendez-vous sans pièce (V2), FedaPay sous Autres (D3). */
+  /* LA SANTÉ DES MOYENS, EN DIRECT (17 décembre 2026, Portes, vague C) : celle
+     que la fenêtre lisait (`useLaSanteDesMoyens`, relue chaque minute tant
+     que la vente est ouverte), au lieu d'un « tout répond » écrit en dur. Un
+     MTN ou un FedaPay muet, ou fermé, se dit dans la ligne du choix. */
+  const santeDesMoyens = useLaSanteDesMoyens(vue === 'vente' && enLigne, mndOn);
   const choixDeLaVente = (voie: Voie, aLaMain?: Rail) => leChoixDuMoyen({
-    voie, telephone: posClient?.phone, montantXof: resteApresParts, sante: { mtn: { ouvert: true, repond: true }, fedapay: { ouvert: true, repond: true } },
+    voie, telephone: posClient?.phone, montantXof: resteApresParts, sante: santeDesMoyens,
     tapGoOuvert: false, plusieursParts: parts.length > 0, enDevise: fxOnEff, aLaMain, taux: tauxDesPhrases, railsDuServeur, bloc: true,
     ...(serveurGrise ? { serveurGrise } : {}), ...(horsLigneIci ? { horsLigne: true } : {}),
   });
@@ -2195,7 +2253,8 @@ export default function Caisse() {
     if (t === 'especes' || t === 'cheque') { prendsLeMoyen(moyenDeLOption(t, { methods }).methode, t); return; }
     if (t === 'carte') {
       const ch = choixDeLaVente('carte');
-      if (ch.rail) { prendsLeMoyen(moyenDeLOption(ch.rail, { methods }).methode, 'carte'); return; }
+      /* Pour un crédit (V5), la règle ne prend jamais d'office un moyen que le genre masque (le terminal). */
+      if (ch.rail && !(genreV5 && moyenRefuseParLeGenre(genre, ch.rail))) { prendsLeMoyen(moyenDeLOption(ch.rail, { methods }).methode, 'carte'); return; }
     }
     payTouche.current = true;
     if (pay) setTraceCaisse({});
@@ -2291,6 +2350,8 @@ export default function Caisse() {
     setPartStr(String(l.montantXof));
     /* Un MTN lu : sa référence remplit « Elle l'a déjà envoyé » (P6). */
     if (l.moyen === 'mtn') { setRefDeLaCapture(l.reference ?? ''); setRefusMtn(null); }
+    /* LA NOTE DE LA CAPTURE (vague C) : le versement de ce moyen la portera. */
+    setCaptureLue(m ? { note: noteDeLaCapture(l.reference), methode: m } : null);
   };
 
   /* ══ CE QUI VOYAGE AVEC LE RENDEZ-VOUS — les Portes du paiement, V6 ═══════
@@ -2443,6 +2504,7 @@ export default function Caisse() {
     setRefDeLaCapture('');
     setRefusMtn(null);
     setMessageMtn(null);
+    setCaptureLue(null);
     setPourboireStr('0');
     setParts([]);
     setPartStr('');
@@ -2784,9 +2846,24 @@ export default function Caisse() {
        l'ouverture (`idDuGeste`) ; aucune pièce ne naît ici. « Elle l'a déjà
        envoyé » et les moyens du serveur sont refusés plus haut. */
     if (genreV5) {
-      if (!pay || famPay === 'momo' || famPay === 'kkiapay' || !idDuGeste) return; /* MTN noté et KkiaPay se notent sur une pièce (constat 1) : jamais ici. */
+      if (!pay || !idDuGeste) return;
       const clientV5 = branchClients.find((c) => c.id === clientId);
-      const traceV5 = famPay ? traceAEcrire(famPay, traceCaisse) : undefined;
+      /* MTN NOTÉ ET KKIAPAY, ROUVERTS (vague C, 17 décembre 2026) : la référence
+         est gardée au serveur pour le porteur du crédit, JUSTE AVANT que son
+         écrivain écrive (`gardeLaReference`) ; sa trace s'écrit alors avec lui. */
+      const fournV5 = fournisseurDe(famPay);
+      let traceV5 = famPay && !fournV5 ? traceAEcrire(famPay, traceCaisse) : undefined;
+      const porteurV5 = fournV5 ? porteurDuCredit(genreV5, { idDuGeste, compte: posAccount }) : null;
+      const gardeLaReference = async (): Promise<boolean> => {
+        if (!fournV5) return true;
+        if (!porteurV5) { setMessageMtn('Ce crédit n’a pas encore de quoi garder sa référence (sa fiche, sa carte) : rien n’a été écrit.'); return false; }
+        const t = await prouveLaReferenceDuCredit(fournV5, porteurV5, gen);
+        if (!t || generation.current !== gen) return false;
+        traceV5 = t;
+        return true;
+      };
+      /* Écrit : la référence est à lui, elle ne se rend plus à l'abandon. */
+      const referenceEcrite = () => { if (porteurV5) reserveesDuCredit.current.delete(porteurV5.versementId); };
       const caisseV5 = activeCashbox || caisseParDefaut(cashboxes, branch.id, currency)?.name || 'Caisse principale';
       const naitLaCaisse = () => { if (caisseANaitre) cashboxesStore.set((prev) => poseLaCaisse(prev, caisseANaitre)); };
       setVeille(null);
@@ -2823,6 +2900,7 @@ export default function Caisse() {
             }
           }
         }
+        if (!(await gardeLaReference())) return;
         const versement: VersementDuComptoir = {
           id: idDuGeste, date: dateVente, montantXof: montantV5, moyen: pay,
           cashbox: caisseV5,
@@ -2841,6 +2919,7 @@ export default function Caisse() {
           setPremierEssaiV5((p) => p ?? { montantXof: montantV5, moyen: pay });
           return;
         }
+        referenceEcrite();
         naitLaCaisse();
         /* LE REÇU NE PART QU'AVEC LA PIÈCE QUE REND LA RPC, écrite (ni en
            attente, ni déjà inscrite), et présente sur ce poste ; sinon on le dit. */
@@ -2897,6 +2976,9 @@ export default function Caisse() {
         const dejaLa = registre.find((c) => c.id === (genreV5.carteId ?? idDuGeste));
         if (dejaLa && dejaLa.statut !== 'a-regler') { setAvisV5(`Cette carte est déjà ${dejaLa.statut === 'annulee' ? 'écartée' : 'réglée'} : rien n’a été écrit deux fois.`); return; }
         if (genreV5.carteId && !dejaLa) { setAvisV5('Cette carte n’est plus sur ce poste : rien n’a été écrit.'); return; }
+        if (!(await gardeLaReference())) return;
+        /* La preuve du paiement au bout de la note du crédit (« MTN réf. … », « KkiaPay … »). */
+        if (traceV5) Object.assign(o, { suite: traceDite(traceV5) });
         naitLaCaisse();
         let code: string;
         let pour = dejaLa?.pour ?? carteNeuveV5?.pour ?? '';
@@ -2911,6 +2993,7 @@ export default function Caisse() {
           pour = neuve.pour;
           code = vendsUneCarte(neuve, o);
         }
+        referenceEcrite();
         setReussite({
           montant: fmtMoney(montantV5, currency),
           detail: phraseEncaissee('carte', { montantXof: montantV5, moyen: pay, caisse: caisseV5, cliente: clientV5?.name, code, pour }, (n) => fmtMoney(n, currency)),
@@ -2925,6 +3008,9 @@ export default function Caisse() {
       /* LE FOYER VISÉ PAR COMPTES (constat 9) : l'avoir va sur CE compte famille, ou nulle part. */
       const refusDuFoyer = foyerRefuse(genreV5.foyerId, posAccount);
       if (refusDuFoyer) { setAvisV5(refusDuFoyer); return; }
+      if (!(await gardeLaReference())) return;
+      /* La preuve du paiement dans la note du dépôt ; « Cagnotte du Foyer » garde la tête quand elle y va (le registre la remplacerait sinon). */
+      const noteDuDepot = traceV5 ? [genreV5.cagnotteId ? NOTE_CAGNOTTE : '', traceDite(traceV5)].filter(Boolean).join(' · ') : '';
       const fxV5 = fxOnEff && fxAmount > 0 ? { code: fxCodeEff, rate: fxRateNum, amount: fxAmount } : undefined;
       const soldeAvant = creditBalanceOf(creditMovementsStore.get(), posAccount);
       let pose = false;
@@ -2932,10 +3018,13 @@ export default function Caisse() {
         const d = depotDeLAvoir(prev, {
           id: idDuGeste, branchId: branch.id, holder: posAccount, amountXof: montantV5, date: dateVente, cashbox: caisseV5, method: pay,
           ...(quiEcrit ? { encaissePar: quiEcrit } : {}), ...(fxV5 ? { fx: fxV5 } : {}), ...(genreV5.cagnotteId ? { cagnotteId: genreV5.cagnotteId } : {}),
+          ...(noteDuDepot ? { note: noteDuDepot } : {}),
         });
         pose = d.pose;
         return d.registre;
       });
+      /* Posé, ou déjà là sous son identifiant : le dépôt porte la référence. */
+      referenceEcrite();
       if (!pose) { setAvisV5('Ce versement était déjà inscrit sur son avoir : rien n’a été écrit deux fois.'); return; }
       naitLaCaisse();
       /* LE DERNIER VERSEMENT POSE L'AJOUT DE LA MAISON, dans le même geste ; rejoué, jamais deux fois. */
@@ -2957,6 +3046,8 @@ export default function Caisse() {
        l'identifiant tiré d'avance (`idDuReste`). Un refus n'écrit rien et
        nomme la pièce ; sans référence, le mot seul. */
     let traceDuReste = !mndPay && famPay && famPay !== 'momo' ? traceAEcrire(famPay, traceCaisse) : undefined;
+    /* La capture lue a donné ce moyen : le versement qui ferme le ticket porte sa note (vague C). */
+    const noteDuReste = !mndPay && captureLue && captureLue.methode === pay ? captureLue.note : undefined;
     if (!mndPay && resteDuGeste > 0 && famPay === 'momo') {
       const m = await prouveLeMtnNote(traceCaisse.momo, idDuReste, gen);
       if (!m || generation.current !== gen) return;
@@ -3028,6 +3119,7 @@ export default function Caisse() {
         nouvelId: () => `ip-${uid()}`, date: dateVente, time: heure, encaissePar: quiEcrit,
         comptantXof: mndPay ? 0 : resteDuGeste, moyen: pay, caisse: activeCashbox || undefined, idDuComptant: idDuReste,
         ...(traceDuReste ? { trace: traceDuReste } : {}),
+        ...(noteDuReste ? { note: noteDuReste } : {}),
         fx: fxDuJour, avoirXof: posAvoir, acompteXof: 0, reprise: true,
       });
       const versementsP: InvoicePayment[] = [
@@ -3179,6 +3271,7 @@ export default function Caisse() {
         nouvelId: () => `ip-${uid()}`, date: dateVente, time: heure, encaissePar: quiEcrit,
         comptantXof: mndPay ? 0 : resteDuGeste, moyen: pay, caisse: activeCashbox || undefined, idDuComptant: idDuReste,
         ...(traceDuReste ? { trace: traceDuReste } : {}),
+        ...(noteDuReste ? { note: noteDuReste } : {}),
         fx: fxDuJour, avoirXof: posAvoir, acompteXof: aMonterXof, acompteDate,
         /* Sur la pièce reprise, l'argent déjà reçu y est : il ne se réécrit pas.
            `dejaRecu` n'y porte que ce qu'elle n'a pas encore (l'acompte
@@ -3447,6 +3540,7 @@ export default function Caisse() {
       caisse: activeCashbox || undefined,
       idDuComptant: idDuReste,
       ...(traceDuReste ? { trace: traceDuReste } : {}),
+      ...(noteDuReste ? { note: noteDuReste } : {}),
       fx: piece.fx,
       avoirXof: posAvoir,
       acompteXof: ticket.acompteXof,
@@ -4225,9 +4319,9 @@ export default function Caisse() {
                   {raisonDeLaTuileAbsente(genre, 'avoir') && posAvoirBal > 0 && (
                     <span className="trv-stk-sous" data-caisse="sans-la-tuile-avoir">{raisonDeLaTuileAbsente(genre, 'avoir')}</span>
                   )}
-                  {/* Mobile money et Carte ne paraissent pas (constat 1) : MTN noté et KkiaPay se notent sur une pièce. La raison se lit. */}
-                  {raisonDeLaTuileAbsente(genre, 'mobile') && (
-                    <span className="trv-stk-sous" data-caisse="sans-mobile-ni-carte">Mobile money et Carte ne paraissent pas. {raisonDeLaTuileAbsente(genre, 'mobile')}</span>
+                  {/* MTN noté et KkiaPay, rouverts (vague C) : la référence est exigée, et gardée au serveur. */}
+                  {fournisseurDuCredit && (
+                    <span className="trv-stk-sous" data-caisse="reference-gardee">{REFERENCE_GARDEE(genre)}</span>
                   )}
                   <span className="trv-stk-sous">{relectureDuGenre(genre).dit}</span>
                 </div>
@@ -5356,7 +5450,7 @@ export default function Caisse() {
                    en francs fausserait les deux soldes. Et JAMAIS un sur-devis sans
                    montant : une œuvre vendue 0 F par inattention. */
                 disabled={(resteApresParts > 0 && (!pay || especesCourtes)) || ticketVide || partsDebordent || occupe || devisMissing.length > 0 || horsCarnet > 0 || !!moyenRefuseV5 || !!avisV5 || (fxOnEff && resteApresParts > 0 && (!hasCashbox || fxAmount <= 0)) || horsGamme.length > 0 || !!avisDeLaReprise || (resteApresParts > 0 && !traceDuMoyenOk) || quiManque || venteFermee || verrou || pourboireSansMoyen}
-                title={verrou ? 'Le ticket est verrouillé : sa pièce est émise pour le serveur' : venteFermee ? 'Un règlement est arrivé pendant la vente' : avisDeLaReprise ? 'La pièce de ce rituel a changé : rouvrez la vente' : avisV5 ? 'Rien n’a été écrit : rouvrez la vente' : moyenRefuseV5 ? moyenRefuseV5 : occupe ? 'Vérification en cours…' : horsCarnet > 0 ? 'Inscrivez d’abord au carnet l’argent déjà sur sa pièce' : horsGamme.length > 0 ? 'Sur la pièce reprise, seule la Gamme s’ajoute : retirez la prestation du ticket' : partsDebordent ? PARTS_QUI_DEBORDENT : quiManque ? 'Dites qui encaisse, dans « Le paiement »' : resteApresParts > 0 && !pay ? 'Choisissez le moyen de paiement' : pourboireSansMoyen ? 'Choisissez le moyen du pourboire : il entre dans sa caisse' : especesCourtes ? 'Elle donne moins que le dû : posez sa part en espèces' : resteApresParts > 0 && !traceDuMoyenOk && famPay ? ditCeQuiManque(famPay) : undefined}
+                title={verrou ? 'Le ticket est verrouillé : sa pièce est émise pour le serveur' : venteFermee ? 'Un règlement est arrivé pendant la vente' : avisDeLaReprise ? 'La pièce de ce rituel a changé : rouvrez la vente' : avisV5 ? 'Rien n’a été écrit : rouvrez la vente' : moyenRefuseV5 ? moyenRefuseV5 : occupe ? 'Vérification en cours…' : horsCarnet > 0 ? 'Inscrivez d’abord au carnet l’argent déjà sur sa pièce' : horsGamme.length > 0 ? 'Sur la pièce reprise, seule la Gamme s’ajoute : retirez la prestation du ticket' : partsDebordent ? PARTS_QUI_DEBORDENT : quiManque ? 'Dites qui encaisse, dans « Le paiement »' : resteApresParts > 0 && !pay ? 'Choisissez le moyen de paiement' : pourboireSansMoyen ? 'Choisissez le moyen du pourboire : il entre dans sa caisse' : especesCourtes ? 'Elle donne moins que le dû : posez sa part en espèces' : resteApresParts > 0 && !traceDuMoyenOk && famPay ? (fournisseurDuCredit && !laReferenceDuCreditSuffit(fournisseurDuCredit, traceCaisse) ? REFERENCE_EXIGEE[fournisseurDuCredit] : ditCeQuiManque(famPay)) : undefined}
                 onClick={() => void checkout()}
               >
                 {posCashDue === 0 && posAvoir > 0

@@ -255,6 +255,10 @@ const sante = sansCommentaires('src/apps/trone/routes/clients/sante-des-moyens.t
 dit('la sante : les deux fonctions relues sans argent (GET), chaque minute, ecran visible, une lecture a la fois', [true, true, true, true],
   [sante.includes("supabase.functions.invoke(nom, { method: 'GET' })"), sante.includes("if (document.visibilityState === 'visible') void relisLaSante(); }, RELECTURE_DE_LA_SANTE_MS);"),
     sante.includes('if (enCours) return enCours;'), sante.includes("const mtn: LectureDuPrestataire = m ? { pret: m.pret === true, ouvert: m.ouverte === true, le } : null;")]);
+/* Vague C (17 décembre 2026) : la vente lit cette santé, relue tant qu'elle est ouverte et en ligne ; plus de « tout répond » en dur. */
+dit('[vague C] la vente choisit avec cette sante : relue tant que la vente est ouverte et en ligne, FedaPay allume ou non ; rien d ecrit en dur', [true, true, false],
+  [enc.includes("const santeDesMoyens = useLaSanteDesMoyens(vue === 'vente' && enLigne, mndOn);"),
+    enc.includes('montantXof: resteApresParts, sante: santeDesMoyens,'), enc.includes('sante: { mtn: { ouvert: true, repond: true }, fedapay: { ouvert: true, repond: true } }')]);
 
 console.log(`\n${n - ko}/${n} epreuves : le choix du moyen.`);
 if (ko) console.log(`${ko} ECHEC(S).`);

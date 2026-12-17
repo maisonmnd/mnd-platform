@@ -40,8 +40,7 @@ const CC = 'src/apps/trone/routes/vente/CartesCadeaux.tsx';
 const COMPTES = 'src/apps/trone/routes/finances/Comptes.tsx';
 const PANNES = [
   /* I. La règle des genres */
-  ['la tuile Avoir reste pour une echeance, une carte, un avoir', REGLE, '  const toutes = tuilesOffertes({ avoirXof: estUnGenreDeV5(g) ? 0 : o.avoirXof, enDevise: o.enDevise });', '  const toutes = tuilesOffertes({ avoirXof: o.avoirXof, enDevise: o.enDevise });'],
-  ['« Elle l a deja envoye » n est plus masque (la reference n a pas de piece)', REGLE, "  m.set('momopay', RAISON_SANS_MTN_NOTE(g));\n", ''],
+  ['la tuile Avoir reste pour une echeance, une carte, un avoir', REGLE, '  return tuilesOffertes({ avoirXof: estUnGenreDeV5(g) ? 0 : o.avoirXof, enDevise: o.enDevise });', '  return tuilesOffertes({ avoirXof: o.avoirXof, enDevise: o.enDevise });'],
   ['le terminal de la banque n est plus masque (ses frais n ont pas de piece)', REGLE, "  m.set('terminal', RAISON_SANS_TERMINAL(g));\n", ''],
   ['les moyens du serveur ne sont plus masques', REGLE, "  for (const r of ['mtn', 'kkiapay', 'qrKkiapay', 'fedapay', 'tapgo', 'lien-regler'] as const) m.set(r, RAISON_SANS_SERVEUR(g));\n", ''],
   ['la ligne du choix garde les options masquees', REGLE, '  const options = ligne.options.filter((o) => !masquees.has(o.id as OptionMasquee));', '  const options = ligne.options;'],
@@ -90,10 +89,18 @@ const PANNES = [
   ['Comptes : la fenetre de depot ecrit encore un depot neuf', COMPTES, "  if (kind === 'depot' && !edite) {", '  if (false) {'],
   ['Comptes : le registre du compte verse encore dans la fenetre', COMPTES, "if (kind === 'depot') verseALaCaisse(ledgerHolder); else setDeposit({ holder: ledgerHolder, kind });", 'setDeposit({ holder: ledgerHolder, kind });'],
   /* V. La contre-relecture du 15 décembre 2026 : chaque constat d'argent a sa faute. */
-  ['[1] « KkiaPay, deja recu » n est plus masque (une reference reglerait une carte puis un rituel)', REGLE, "  m.set('kkiapayRecu', RAISON_SANS_KKIAPAY(g));\n", ''],
-  ['[1] le TPE KkiaPay n est plus masque', REGLE, "  m.set('tpeKkiapay', RAISON_SANS_KKIAPAY(g));\n", ''],
-  ['[1] les tuiles Mobile money et Carte reparaissent', REGLE, "  return estUnGenreDeV5(g) ? toutes.filter((t) => t.id !== 'mobile' && t.id !== 'carte') : toutes;", '  return toutes;'],
-  ['[1] checkout laisse passer KkiaPay', CAISSE, "famPay === 'momo' || famPay === 'kkiapay' || !idDuGeste", "famPay === 'momo' || !idDuGeste"],
+  /* Vague C (17 décembre 2026) : MTN noté et KkiaPay rouverts, la référence gardée au serveur avant chaque écrivain. */
+  ['[C] « Elle l a deja envoye » redevient masque', REGLE, "  for (const r of ['mtn', 'kkiapay', 'qrKkiapay'", "  m.set('momopay', RAISON_SANS_TERMINAL(g));\n  for (const r of ['mtn', 'kkiapay', 'qrKkiapay'"],
+  ['[C] les tuiles Mobile money et Carte redisparaissent', REGLE, '  return tuilesOffertes({ avoirXof: estUnGenreDeV5(g) ? 0 : o.avoirXof, enDevise: o.enDevise });',
+    "  return tuilesOffertes({ avoirXof: estUnGenreDeV5(g) ? 0 : o.avoirXof, enDevise: o.enDevise }).filter((t) => !estUnGenreDeV5(g) || (t.id !== 'mobile' && t.id !== 'carte'));"],
+  ['[C] la ligne Mobile money ne dit plus la reference gardee', REGLE, "ligne.options.some((o) => o.id === 'momopay') ? REFERENCE_GARDEE(g) : ligne.pourquoi;", 'ligne.pourquoi;'],
+  ['[C] checkout refuse encore MTN note', CAISSE, '      if (!pay || !idDuGeste) return;\n      const clientV5', "      if (!pay || famPay === 'momo' || !idDuGeste) return;\n      const clientV5"],
+  ['[C] l echeance s ecrit sans garder sa reference', CAISSE, '        if (!(await gardeLaReference())) return;\n        const versement: VersementDuComptoir = {', '        const versement: VersementDuComptoir = {'],
+  ['[C] la carte s ecrit sans garder sa reference', CAISSE, '        if (!(await gardeLaReference())) return;\n        const suite =', '        const suite ='],
+  ['[C] l avoir s ecrit sans garder sa reference', CAISSE, '      if (!(await gardeLaReference())) return;\n      /* La note du dépôt', '      /* La note du dépôt'],
+  ['[C] une reference refusee laisse ecrire', CAISSE, '        if (!t || generation.current !== gen) return false;', '        if (generation.current !== gen) return false;'],
+  ['[C] la reference gardee ne se dit plus dans la vente', CAISSE, 'data-caisse="reference-gardee"', 'data-caisse="sans-mobile-ni-carte"'],
+  ['[C] la tuile Carte d un credit prend le terminal d office', CAISSE, 'if (ch.rail && !(genreV5 && moyenRefuseParLeGenre(genre, ch.rail))) { prendsLeMoyen(', 'if (ch.rail) { prendsLeMoyen('],
   ['[2] apres un refus du serveur, le geste redevient « Rouvrir » (un identifiant neuf)', REGLE, "  return o.refusDuServeur ? 'reessayer' : 'rouvrir';", "  return 'rouvrir';"],
   ['[2] le second essai change de montant', REGLE, '  if (Math.round(premier.montantXof) !== Math.round(o.montantXof)) return', '  if (false) return'],
   ['[2] la vente oublie le refus du serveur', CAISSE, '          setRefusDuServeur(true);\n', ''],
