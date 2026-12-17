@@ -137,7 +137,7 @@ import { signaleMtnFerme, signaleUnePanne, signaleUneReussite } from '../clients
 import { adresseDuLien, poseLeLienDeReglement } from '../../../../shared/regler-la-seance';
 import { CAISSE_EN_LIGNE as CAISSE_KKIAPAY, heureDeCotonou, laMarqueDesFrais } from '../../../../shared/regler-la-seance-pur';
 import { CAISSE_MTN_COLLECTION, caisseMtnNeuve } from '../../../../shared/collecte-mtn-pur';
-import { rapprocheeAuServeur } from '../finances/collecte-mtn';
+import { rapprocheeAvecPatience } from '../finances/collecte-mtn';
 import { motDuLienRegler } from '../../../../shared/regler-par-fedapay-pur';
 import { cheminDeLaConversation } from '../../../../shared/conversations';
 import { appelDe } from '../../../../shared/civilite';
@@ -2249,11 +2249,15 @@ export default function Caisse() {
       if (frais.entree) { const h: MouvementHorsActivite = { ...frais.entree, motif: frais.entree.motif as MouvementHorsActivite['motif'] }; entreesHorsActiviteStore.set((prev) => (prev.some((e) => e.id === h.id) ? prev : [...prev, h])); }
       /* LA COLLECTE RAPPROCHÉE AU SERVEUR (Portes du paiement, vague D) : il
          relit la part sur la pièce et écrit `rapprochee`, une fois, sans rien
-         reposer ; la collecte ne bloque plus le jour et sort de « À ranger ». */
+         reposer ; la collecte ne bloque plus le jour et sort de « À ranger ».
+         AVEC PATIENCE (contre-relecture, G1) : la pièce n'est souvent pas
+         encore poussée quand le serveur la relit ; il réessaie à 1 s, 4 s,
+         15 s, et un seul souci se dit, à la fin. Manqué, la carte « À ranger
+         ce soir » la montre « posée, à marquer ». */
       const porteuse = lesPiecesDuMagasin.get().find((i) => (i.payments ?? []).some((x) => x.id === v.partMtn));
       if (porteuse) {
-        void rapprocheeAuServeur(v.collecte.reference, porteuse.id).then((r) => {
-          if (!r.ok && !r.deja) toast(`La part MTN est sur la pièce ; le serveur ne l’a pas encore lue rapprochée (${r.raison ?? r.erreur ?? 'injoignable'}). Elle reste dans « À ranger ce soir ».`);
+        void rapprocheeAvecPatience(v.collecte.reference, porteuse.id).then((r) => {
+          if (!r.ok && !r.deja) toast(`La part MTN est sur la pièce ; le serveur ne l’a pas encore lue rapprochée (${r.raison ?? r.erreur ?? 'injoignable'}). « À ranger ce soir » la montre « posée, à marquer ».`);
         });
       }
     }

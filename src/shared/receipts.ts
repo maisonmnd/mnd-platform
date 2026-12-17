@@ -212,6 +212,12 @@ export type ReceiptSources = {
   recoitLesSansMaison?: boolean;
 };
 
+/** Le jour de Cotonou (UTC+1 toute l'année) d'un instant ISO ; illisible, ses dix premiers signes. */
+const jourDeCotonouDe = (iso?: string): string => {
+  const ms = Date.parse(String(iso ?? ''));
+  return Number.isFinite(ms) ? new Date(ms + 3_600_000).toISOString().slice(0, 10) : String(iso ?? '').slice(0, 10);
+};
+
 export function buildReceipts(s: ReceiptSources): Receipt[] {
   const out: Receipt[] = [];
 
@@ -333,8 +339,11 @@ export function buildReceipts(s: ReceiptSources): Receipt[] {
     const cibleVisee = String(p.cibleVisee ?? p.partnerId ?? '').trim();
     const seanceVisee = cibleVisee.startsWith('reg-') ? cibleVisee.slice(4) : '';
     const apptVise = s.appointments.find((a) => a.id === (seanceVisee || cibleVisee));
+    /* m2 (vague D, contre-relecture) : l'avis « à rapprocher » est daté au
+       jour de COTONOU (UTC+1), celui où le rangement posera le versement :
+       un paiement de 00 h 30 n'est plus celui de la veille. */
     const ligneARapprocher = (id: string, amountXof: number, raison: string): Receipt => ({
-      id, kind: 'a-rapprocher', date: (p.at ?? '').slice(0, 10),
+      id, kind: 'a-rapprocher', date: jourDeCotonouDe(p.at),
       clientId: p.clientId ?? apptVise?.clientId,
       clientName: apptVise?.clientName ?? s.nameOf(p.clientId ?? apptVise?.clientId),
       amountXof,
@@ -364,6 +373,15 @@ export function buildReceipts(s: ReceiptSources): Receipt[] {
        registre par son DÉPÔT D'AVOIR (⑥), dans la caisse KkiaPay, qui dit
        la carte et pour qui. Le paiement KkiaPay qui l'a réglée la compterait
        une seconde fois : il reste au registre des transactions, pas ici. */
+    /* RANGÉE LE SOIR (Portes du paiement, vague D, 0300) : posée sur une
+       pièce, rendue à la cliente ou mise en avoir ; son `partnerId` est vidé
+       pour qu'aucune porte ne la reprenne. Seule la part encore « à
+       rapprocher » reste ici, jamais la transaction entière (l'argent rendu
+       ou mis en avoir a ses propres lignes : hors activité, avoir). */
+    if (p.rangeDe && typeof p.rangeDe === 'object' && Object.keys(p.rangeDe).length > 0 && !String(p.partnerId ?? '').trim()) {
+      if (marque && marque.xof > 0) out.push(ligneARapprocher(`r-rap-${p.id}`, marque.xof, marque.raison));
+      continue;
+    }
     if (p.partnerId?.startsWith('cc-')) continue;
     /* UNE COMMANDE DE LA BOUTIQUE (`cmd-…`, 22 octobre 2026) entre au
        registre par le VERSEMENT que la fonction `boutique` pose sur sa pièce

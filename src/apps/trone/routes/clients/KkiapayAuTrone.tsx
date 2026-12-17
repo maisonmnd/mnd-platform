@@ -172,9 +172,12 @@ export function PayerParKkiapayAuTrone({ rdvId, currency, emetLaPiece, onRegle, 
     if (r.ok) { onReussite?.(); setEtat({ k: 'recu', montantXof: montant }); return; }
     /* L'argent est chez KkiaPay ; son filet le posera sur la pièce dès que le serveur le verra. */
     if (r.error === 'reseau' || r.error === 'hors_ligne') { setEtat({ k: 'recu', montantXof: montant, aVoir: true }); return; }
+    /* M3 (Portes, vague D) : la transaction déjà rangée le soir revient en « déjà utilisée » : elle est déjà reçue. */
     setEtat({ k: 'erreur', dit: r.error === 'deja_reglee'
       ? 'La séance était déjà réglée : ce paiement est à lui rendre.'
-      : 'Le paiement est enregistré chez KkiaPay et la Maison le vérifie. Ne faites pas payer une seconde fois.' });
+      : r.error === 'transaction_deja_utilisee'
+        ? 'Ce paiement est déjà reçu par la Maison (rangé dans « À ranger ce soir ») : rien de plus à faire. Ne faites pas payer une seconde fois.'
+        : 'Le paiement est enregistré chez KkiaPay et la Maison le vérifie. Ne faites pas payer une seconde fois.' });
   };
 
   if (etat.k === 'recu') {

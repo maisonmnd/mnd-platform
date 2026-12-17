@@ -216,7 +216,11 @@ type CollecteMtn = {
 type RapprocheeMtn = {
   par: string; le: string; pieceId: string; numero?: string;
   poseXof: number; merciXof: number; ecartXof: number;
-  excedent?: { par: string; le: string; mot: string };
+  /** Ce que la direction a fait de l'écart (0300, `tranche_l_excedent_mtn`) :
+      rendu (l'entrée et la sortie hors activité), en avoir (un dépôt au
+      compte de la cliente), ou un mot seul (rien n'est sorti de la caisse).
+      Sans `geste` : un mot d'avant la correction. */
+  excedent?: { par: string; le: string; mot: string; geste?: 'rendu' | 'avoir' | 'mot'; xof?: number; jour?: string; depuis?: string };
 };
 const ETATS_VIVANTS: readonly EtatDeLaCollecte[] = ['demande', 'attente', 'sans-reponse'];
 const estVivante = (e: unknown): boolean => ETATS_VIVANTS.includes(e as EtatDeLaCollecte);

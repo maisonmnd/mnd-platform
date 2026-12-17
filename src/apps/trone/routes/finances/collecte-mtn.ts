@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { supabase } from '../../../../shared/supabase';
 import { estVivante, type CollecteMtn, type EtatPourLaPage } from '../../../../shared/collecte-mtn-pur';
+import { avecPatience, pasEncoreSurLaPiece } from '../../../../shared/a-ranger-pur';
 
 /* ══ LE COMPTE DE COLLECTE MTN, CE QUE LE TRÔNE DEMANDE AU SERVEUR ══════
    11 novembre 2026, maquette « Régler par MTN, QR » (AdAaYXGStQetsXHFkZzUW5).
@@ -94,6 +95,14 @@ export const relisLesCollectes = () => appelleLaCollecte<{ passage: unknown }>({
     direction seule (le serveur juge). */
 export const rapprocheeAuServeur = (reference: string, pieceId: string) =>
   appelleLaCollecte<{ ok?: boolean; deja?: boolean; rapprochee?: CollecteMtn['rapprochee']; raison?: string }>({ action: 'rapprochee', reference, pieceId });
+
+/** LA MÊME, AVEC PATIENCE (contre-relecture, G1) : la vente écrit la pièce
+    sur le poste et la poussée part ensuite ; le serveur qui relit trop tôt
+    répond « pas sur la pièce » (409). On réessaie à 1 s, 4 s et 15 s ; la
+    vente ne dit un souci qu'à la fin, si tout a manqué. Le serveur trouve
+    la pièce lui-même : `pieceId` n'est qu'un indice. */
+export const rapprocheeAvecPatience = async (reference: string, pieceId: string) =>
+  (await avecPatience(() => rapprocheeAuServeur(reference, pieceId), pasEncoreSurLaPiece)).r;
 
 /** LE REGISTRE, lu par la direction (RLS 0200) : les demandes depuis
     `depuisIso`, relu toutes les 10 s tant qu'une attend, sinon chaque minute. */

@@ -29,7 +29,11 @@ export function reglementsATraiter(pieces: readonly PieceAvecReglements[], aujou
   for (const p of pieces) {
     for (const r of p.reglementsEnLigne ?? []) {
       const parts = (r.pourboireXof ?? 0) > 0 && !r.partsLe;
-      const recu = !r.recuLe && jourDuReglement(r.payeLe) === aujourdhui;
+      /* m1 (vague D) : un versement RANGÉ LE SOIR (`rangeDe`, 0300) n'est pas
+         un règlement de la cliente : pas de reçu WhatsApp, et la trace ne
+         porte plus `recuLe` (l'écran ne dit pas « reçu parti »). */
+      const range = !!(r as { rangeDe?: unknown }).rangeDe;
+      const recu = !r.recuLe && !range && jourDuReglement(r.payeLe) === aujourdhui;
       if (parts || recu) out.push({ pieceId: p.id, r, parts, recu });
     }
   }

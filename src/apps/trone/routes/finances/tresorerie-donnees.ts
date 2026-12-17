@@ -6,7 +6,7 @@ import { rateToXof } from '../../../../shared/currency';
 import { supabase } from '../../../../shared/supabase';
 import {
   aValider, caisseDiscrete, cashboxCurrency, echeancesDeLEmprunt, expenseTotal, gardeToutSonPasse, invoiceReglements, soldeDuCoffre,
-  useCoffre, useEmprunts, useExpenses, useDepensesComptees,
+  useCoffre, useEmprunts, useExpenses, useDepensesComptees, useCredits, useEntreesHorsActivite,
 } from '../../../../shared/finance';
 import { useSettings } from '../../../../shared/settings';
 import { useClotures } from '../../../../shared/caisse-du-soir';
@@ -160,6 +160,19 @@ export function useLaTresorerie(): DonneesDeLaTresorerie {
     return () => { ici = false; };
   }, [direction, branch.id, debutDuMois, luLeMs]);
 
+  /* ── L'EXCÉDENT MTN DÉJÀ TRANCHÉ (Portes, vague D, M5) : rendu (sa sortie
+     `rendu-mtn-<réf>-sortie`) ou mis en avoir (`avoir-mtn-<réf>`) ; il est
+     dans une caisse, plus à part. Lu sur les écritures mêmes, pas sur la
+     colonne `rapprochee` (la trésorerie ne dépend pas de 0300). ── */
+  const [horsActivite] = useEntreesHorsActivite();
+  const [credits] = useCredits();
+  const excedentsTranches = useMemo(() => {
+    const s = new Set<string>();
+    for (const m of horsActivite) { const x = /^rendu-mtn-(.+)-sortie$/.exec(m.id); if (x) s.add(x[1]); }
+    for (const m of credits) { const x = /^avoir-mtn-(.+)$/.exec(m.id); if (x) s.add(x[1]); }
+    return s;
+  }, [horsActivite, credits]);
+
   /* ── LA POCHE D'UNE CAISSE NOMMÉE ── */
   const pocheDe = useCallback((nom: string): Poche | null => {
     if (!nom) return null;
@@ -195,6 +208,7 @@ export function useLaTresorerie(): DonneesDeLaTresorerie {
       if (!c.a_rapprocher) continue;
       const rapp = etatDuRapprochement(c, pieces);
       if (rapp.rapprochee && rapp.resteXof <= 0) continue;
+      if (rapp.rapprochee && excedentsTranches.has(String(c.reference).toLowerCase())) continue;
       aPart.push({
         cle: `mtn:${c.reference}`,
         libelle: rapp.rapprochee ? `Règlement MTN rapproché en partie (réf. ${c.reference.slice(0, 8)})` : `Règlement MTN à rapprocher (réf. ${c.reference.slice(0, 8)})`,
@@ -228,7 +242,7 @@ export function useLaTresorerie(): DonneesDeLaTresorerie {
       aPart,
       maintenantMs: luLeMs ?? Date.now(),
     });
-  }, [clotures, branch.id, branchBoxes, boxMoves, boxBalance, ouvertes, coffre, collectes, pieces, registre, especesDesTpe, currency, reglages, seance, direction, collecte, paie, enCours, luLeMs]);
+  }, [clotures, branch.id, branchBoxes, boxMoves, boxBalance, ouvertes, coffre, collectes, pieces, registre, especesDesTpe, currency, reglages, seance, direction, collecte, paie, enCours, luLeMs, excedentsTranches]);
 
   /* ── LE RAPPROCHEMENT MTN ── */
   const rapprochement = useMemo(() => {

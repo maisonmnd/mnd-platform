@@ -487,9 +487,14 @@ export default function App() {
        seule la Maison, à la lecture, les rouvre. */
     marqueEnVerification(true);
     relisBientot();
+    /* M3 (Portes, vague D) : une transaction que le soir a déjà rangée (son
+       `partnerId` vidé) revient en « déjà utilisée » quand le retour KkiaPay
+       est rechargé : c'est un paiement DÉJÀ REÇU, pas une erreur. */
     setSouci(r.error === 'deja_reglee'
       ? 'Cette séance était déjà réglée : la Maison vous rendra ce paiement.'
-      : 'Votre paiement est enregistré chez KkiaPay, la Maison le vérifie. Inutile de payer une seconde fois.');
+      : r.error === 'transaction_deja_utilisee'
+        ? 'Ce paiement est déjà reçu par la Maison. Inutile de payer une seconde fois.'
+        : 'Votre paiement est enregistré chez KkiaPay, la Maison le vérifie. Inutile de payer une seconde fois.');
   };
 
   /* LE GESTE : le sceau posé se dit au Trône, PAS l'argent. La fonction note

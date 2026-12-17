@@ -21,6 +21,7 @@ import { useClients } from '../../../../shared/clients';
 import { useStaff as useMonProfil } from '../../../../shared/auth';
 import { autoriserLaPurge } from '../../../../shared/sync';
 import { estUneCleDuServeur, retireLeVersement } from '../../../../shared/retire-le-versement';
+import { retraitRefusePourRangement } from '../../../../shared/a-ranger-pur';
 import { estDeLaDirection } from '../../../../shared/effacement-de-la-direction-pur';
 import { tipsStore, addTipPartage, PART_POURBOIRE_DEFAUT } from '../../../../shared/tips';
 import {
@@ -229,6 +230,13 @@ export default function Encaissements() {
     if (!cible) { toast('Origine de cette ligne introuvable, rien n’a été touché.'); return; }
     switch (cible.source) {
       case 'facture': {
+        /* M2 (Portes, vague D) : un versement RANGÉ depuis le registre (« À
+           ranger ce soir ») porte `rangeDe`. Le retirer ici rendrait l'argent
+           orphelin sans que le registre le sache : il ne se retire pas ici. */
+        const leVersement = (invoicesStore.get().find((i) => i.id === cible.invoiceId)?.payments ?? [])
+          .find((x) => x.id === cible.paymentId);
+        const range = retraitRefusePourRangement(leVersement);
+        if (range) { toast(range); return; }
         const enLigne = versementDuServeur(r);
         if (enLigne) { void retireEnLigne(r, enLigne); return; }
         /* LE VERSEMENT S'EN VA, LA PIÈCE RESTE. Effacer la facture avec lui
@@ -1107,6 +1115,11 @@ export default function Encaissements() {
       {aEffacer && (() => {
         const enLigne = versementDuServeur(aEffacer);
         const direction = estDeLaDirection(monProfil?.role);
+        /* M2 : un versement rangé depuis le registre ne se retire pas d'ici. */
+        const cibleDuRetrait = cibleDeLEncaissement(aEffacer);
+        const rangeIci = cibleDuRetrait && cibleDuRetrait.source === 'facture'
+          ? retraitRefusePourRangement((invoices.find((i) => i.id === cibleDuRetrait.invoiceId)?.payments ?? []).find((x) => x.id === cibleDuRetrait.paymentId))
+          : null;
         return (
         <Modal title="Supprimer cet encaissement ?" onClose={fermeLeRetrait} width={440}>
           <div style={{ display: 'flex', flexDirection: 'column', gap: 14 }}>
@@ -1137,8 +1150,10 @@ export default function Encaissements() {
               <b style={{ color: 'var(--ink)' }}> Ce geste ne se défait pas.</b>
             </div>
 
+            {rangeIci && <div className="mnd-muted" data-retrait="range" style={{ fontSize: 12.5, lineHeight: 1.7 }}>{rangeIci}</div>}
+
             {/* PAYÉ EN LIGNE (P5, L15) : la direction seule, un motif. */}
-            {enLigne && (
+            {enLigne && !rangeIci && (
               <div data-retrait="en-ligne" style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
                 <div className="mnd-muted" style={{ fontSize: 12.5, lineHeight: 1.7 }}>
                   Ce versement a été payé en ligne. Seule la direction le retire, avec un motif, qui reste noté sur la facture.
@@ -1157,7 +1172,7 @@ export default function Encaissements() {
               <Button variant="ghost" style={{ flex: 1 }} onClick={fermeLeRetrait}>Le garder</Button>
               <Button
                 variant="copper"
-                disabled={!!enLigne && (!direction || !motifDuRetrait.trim() || retraitEnCours)}
+                disabled={!!rangeIci || (!!enLigne && (!direction || !motifDuRetrait.trim() || retraitEnCours))}
                 onClick={() => effacer(aEffacer)}
               >
                 {enLigne ? 'Retirer ce versement' : 'Supprimer'}

@@ -150,7 +150,14 @@
    part posée, le merci, l'écart ; `leRapprochement`). La page dit alors
    « reçu » (`statutPourLaPage`), et le rendez-vous n'est plus retenu d'une
    nouvelle demande (`retenueDuRdv`). ORDRE DE MISE EN LIGNE : 0300 passée
-   AVANT cette version (elle lit la colonne `rapprochee`). */
+   AVANT cette version. Corrigée après la contre-relecture, avant toute mise
+   en ligne : LA PIÈCE, le serveur la trouve LUI-MÊME (`data->payments`
+   contient `mtn-<référence>`, dans la maison de la collecte ; le `pieceId`
+   du poste n'est plus qu'un indice, G1) ; la collecte doit être « à
+   rapprocher » et la pièce, la sienne (sa pièce, ou une pièce de son
+   rendez-vous, m6) ; SANS LA COLONNE (0300 pas passée, ou retirée), la
+   fonction vit : la lecture du jour relit sans elle, et `rapprochee` répond
+   « pas encore ouverte » (M4). */
 const VERSION = '2026-12-17-a';
 
 const CORS: Record<string, string> = {
@@ -580,7 +587,11 @@ type CollecteMtn = {
 type RapprocheeMtn = {
   par: string; le: string; pieceId: string; numero?: string;
   poseXof: number; merciXof: number; ecartXof: number;
-  excedent?: { par: string; le: string; mot: string };
+  /** Ce que la direction a fait de l'écart (0300, `tranche_l_excedent_mtn`) :
+      rendu (l'entrée et la sortie hors activité), en avoir (un dépôt au
+      compte de la cliente), ou un mot seul (rien n'est sorti de la caisse).
+      Sans `geste` : un mot d'avant la correction. */
+  excedent?: { par: string; le: string; mot: string; geste?: 'rendu' | 'avoir' | 'mot'; xof?: number; jour?: string; depuis?: string };
 };
 const ETATS_VIVANTS: readonly EtatDeLaCollecte[] = ['demande', 'attente', 'sans-reponse'];
 const estVivante = (e: unknown): boolean => ETATS_VIVANTS.includes(e as EtatDeLaCollecte);
@@ -1304,6 +1315,19 @@ async function ecrisLaCollecte(reference: string, patch: Record<string, unknown>
 const laCollecte = async (reference: string): Promise<CollecteMtn | null> =>
   premiere(await base(`collectes_mtn?reference=eq.${reference}&select=*&limit=1`)) as CollecteMtn | null;
 
+/** CE QUI RETIENT UN RENDEZ-VOUS, LU SANS LE NUMÉRO (jamais `select=*`), ET
+    SANS DÉPENDRE DE 0300 (M4) : la colonne `rapprochee` absente (la migration
+    pas encore passée, ou retirée), la base répond « colonne inconnue »
+    (42703) ; on relit sans elle, et rien n'est rapproché. */
+const LUES_DU_JOUR = 'select=etat,genre,demande_le,repondu_le,rdv_id,pose_le,a_rapprocher';
+async function lisSansPerdreLaColonne(filtre: string): Promise<{ ok: boolean; status: number; corps: any }> {
+  const r = await base(`collectes_mtn?${LUES_DU_JOUR},rapprochee&${filtre}`);
+  if (r.ok || !laColonneManque(r)) return r;
+  return await base(`collectes_mtn?${LUES_DU_JOUR}&${filtre}`);
+}
+const laColonneManque = (r: { status: number; corps: any }): boolean =>
+  r.status === 400 && (String(r.corps?.code ?? '') === '42703' || /rapprochee/.test(String(r.corps?.message ?? '')));
+
 /** LA DEMANDE À MTN : sous sa référence, déjà au registre. Le rappel (si le
     réglage le permet) vise l'adresse déclarée chez MTN ; il ne fait que
     demander une relecture. */
@@ -1586,9 +1610,8 @@ async function demandePourLeRdv(rdv: Ligne, msisdn: unknown, origine: 'lien' | '
      vivante, un règlement reçu que rien ne porte encore (la porte n'a pas
      répondu), ou reçu ce jour et « à rapprocher » ; une seconde demande la
      débiterait deux fois. Le registre illisible : rien ne part. */
-  const LUES = 'select=etat,genre,demande_le,repondu_le,rdv_id,pose_le,a_rapprocher,rapprochee';
-  const vivantes = await base(`collectes_mtn?${LUES}&rdv_id=eq.${enc(rdv.id)}&etat=in.(demande,attente,sans-reponse)&limit=20`);
-  const sansPose = await base(`collectes_mtn?${LUES}&rdv_id=eq.${enc(rdv.id)}&etat=eq.recu&genre=eq.reglement&pose_le=is.null&limit=20`);
+  const vivantes = await lisSansPerdreLaColonne(`rdv_id=eq.${enc(rdv.id)}&etat=in.(demande,attente,sans-reponse)&limit=20`);
+  const sansPose = await lisSansPerdreLaColonne(`rdv_id=eq.${enc(rdv.id)}&etat=eq.recu&genre=eq.reglement&pose_le=is.null&limit=20`);
   if (!vivantes.ok || !sansPose.ok) return json({ erreur: 'registre' }, 503);
   const retenue = retenueDuRdv([vivantes.corps, sansPose.corps].flatMap((x) => (Array.isArray(x) ? x : [])) as CollecteMtn[], rdv.id, Date.now());
   if (retenue) return json({ erreur: retenue }, 409);
@@ -1692,19 +1715,32 @@ async function rapprochee(req: Request, corps: any) {
   const qui = await direction(req);
   if (!qui) return json({ erreur: 'Seule la direction rapproche une collecte.' }, 403);
   const reference = String(corps?.reference ?? '').trim().toLowerCase();
-  const pieceId = String(corps?.pieceId ?? '').trim();
-  if (!RE_REFERENCE_MTN.test(reference) || !pieceId || pieceId.length > 120) return json({ erreur: 'mal_forme' }, 400);
+  const indice = String(corps?.pieceId ?? '').trim();
+  if (!RE_REFERENCE_MTN.test(reference) || indice.length > 120) return json({ erreur: 'mal_forme' }, 400);
   const c = await laCollecte(reference);
   if (!c) return json({ erreur: 'introuvable' }, 404);
+  /* M4 : sans la colonne (0300 pas passée), rien ne s'écrit ; on le dit. */
+  if (!Object.prototype.hasOwnProperty.call(c, 'rapprochee')) return json({ erreur: 'pas_encore_ouverte' }, 503);
   if (c.genre !== 'reglement' || c.etat !== 'recu') return json({ erreur: 'pas_recue' }, 409);
   if (c.rapprochee) return json({ ok: true, deja: true, rapprochee: c.rapprochee, ...statutPourLaPage(c) });
-  if (c.pose_le && !c.a_rapprocher) return json({ erreur: 'deja_posee' }, 409);
-  const piece = premiere(await base(`invoices?id=eq.${enc(pieceId)}&select=id,data&limit=1`));
-  if (!piece) return json({ erreur: 'piece_introuvable' }, 404);
+  /* m6 : seule une collecte « à rapprocher » se marque rapprochée. */
+  if (!c.a_rapprocher) return json({ erreur: c.pose_le ? 'deja_posee' : 'pas_a_rapprocher' }, 409);
   const cle = idDuVersementMtn(reference);
-  const part = (Array.isArray(piece.data?.payments) ? piece.data.payments : [])
+  const porteLaPart = (p: any) => (Array.isArray(p?.data?.payments) ? p.data.payments : [])
     .find((x: any) => String(x?.id ?? '').trim().toLowerCase() === cle);
-  if (!part) return json({ erreur: 'pas_sur_la_piece' }, 409);
+  /* m6 : la pièce est la sienne (sa pièce, ou une pièce de son rendez-vous), dans sa maison. */
+  const laSienne = (p: any) => (String(p?.id ?? '') === String(c.piece_id ?? '') || (!!c.rdv_id && String(p?.data?.apptId ?? '') === String(c.rdv_id)))
+    && (!c.branch_id || !p?.branch_id || String(p.branch_id) === String(c.branch_id));
+  /* G1 : L'INDICE DU POSTE D'ABORD, PUIS LA PIÈCE QUE LE SERVEUR TROUVE LUI-MÊME
+     (celle qui porte `mtn-<référence>`, dans la maison de la collecte). */
+  let piece: any = indice ? premiere(await base(`invoices?id=eq.${enc(indice)}&select=id,branch_id,data&limit=1`)) : null;
+  if (!piece || !porteLaPart(piece)) {
+    const lues = await base(`invoices?select=id,branch_id,data&data->payments=cs.${enc(JSON.stringify([{ id: cle }]))}${c.branch_id ? `&branch_id=eq.${enc(String(c.branch_id))}` : ''}&limit=5`);
+    piece = (lues.ok && Array.isArray(lues.corps) ? lues.corps : []).find((p: any) => porteLaPart(p) && laSienne(p)) ?? null;
+  }
+  if (!piece) return json({ erreur: 'pas_sur_la_piece' }, 409);
+  if (!laSienne(piece)) return json({ erreur: 'pas_sa_piece' }, 409);
+  const part = porteLaPart(piece);
   const r = leRapprochement(c, Number(part.amountXof) || 0, {
     par: qui.par, le: new Date().toISOString(), pieceId: String(piece.id), ...(piece.data?.number ? { numero: String(piece.data.number) } : {}),
   });

@@ -17,18 +17,26 @@
                 n'est pas la pièce de SA cliente, au plus son reste) ; « pas à
                 elle » avec un mot (`marque_pas_a_elle`).
      trancher — la direction seule : `ranger` sans la règle de l'équipe ;
-                lever ou poser « pas à elle » ; `excedent` : dire ce que
-                devient l'excédent d'une collecte MTN rapprochée.
+                lever ou poser « pas à elle » ; `rendu` et `avoir` d'une part
+                (`tranche_la_part`) ; `excedent` : ce que devient l'excédent
+                d'une collecte MTN rapprochée (`tranche_l_excedent_mtn` :
+                rendu, en avoir, ou un mot seul).
 
    Rien ici n'écrit l'argent : la base le fait (0300), dans une transaction,
    et consomme la part au registre en même temps. Un refus métier répond 200
    avec `ok: false` et sa raison ; le Trône la dit en mots.
 
-   ORDRE DE MISE EN LIGNE : 0300 passée AVANT (ses deux fonctions et la
-   colonne `collectes_mtn.rapprochee`). Nouvelle : `--jwt oui`.
+   LA MAISON est celle du personnel (`staff_branches`), jamais celle que le
+   corps nomme seul : la liste d'une autre maison répond 403 (m4). La
+   direction sans maison nommée les voit toutes.
+
+   ORDRE DE MISE EN LIGNE : 0300 passée AVANT (ses quatre fonctions, le
+   registre gardé, la colonne `collectes_mtn.rapprochee`). Nouvelle :
+   `--jwt oui`.
 
    Journal :
-   2026-12-17-a · la première. */
+   2026-12-17-a · la première (corrigée après la contre-relecture avant toute
+   mise en ligne : M1, M5, m4). */
 const VERSION = '2026-12-17-a';
 
 const CORS: Record<string, string> = {
@@ -98,7 +106,10 @@ type CollecteARanger = {
     dire (la pièce, le serveur la relit au geste). */
 type DroitDeLEquipe = { ok: true } | { ok: false; pourquoi: 'trop_percu' | 'pas_a_elle' | 'cliente_inconnue' | 'ligne_entiere' };
 
-const RAISONS_DE_LA_DIRECTION = new Set(['trop_percu']);
+/* Un paiement d'une pièce déjà réglée (séance, devis, commande) est, pour
+   l'argent, un trop-perçu : rendre, laisser en avoir ou avancer sur une
+   autre séance revient à la direction (contre-relecture, M1). */
+const RAISONS_DE_LA_DIRECTION = new Set(['trop_percu', 'deja_reglee', 'devis_deja_regle', 'commande_deja_reglee']);
 /** Une ligne entière se regarde dans cette fenêtre ; au-delà, la Trésorerie la garde. */
 const JOURS_DE_LA_LIGNE_ENTIERE = 45;
 /** Un règlement MTN reçu se pose dans la vente : la carte l'attend un quart d'heure. */
@@ -243,7 +254,8 @@ const IDENTIFIANT = /^[A-Za-z0-9_.:-]{1,120}$/;
 const REFERENCE_MTN = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
 /* ── Qui appelle : le personnel, son rôle lu en base ── */
-async function qui(req: Request): Promise<{ par: string; direction: boolean } | null> {
+type Moi = { par: string; direction: boolean; maisons: string[] };
+async function qui(req: Request): Promise<Moi | null> {
   const jwt = (req.headers.get('Authorization') ?? '').replace(/^Bearer\s+/i, '').trim();
   if (!jwt || CLES_DE_SERVICE().some((cle) => memeCle(jwt, cle))) return null;
   const u = await fetch(`${PROJET()}/auth/v1/user`, { headers: { apikey: SERVICE(), Authorization: `Bearer ${jwt}` } }).catch(() => null);
@@ -254,22 +266,28 @@ async function qui(req: Request): Promise<{ par: string; direction: boolean } | 
   const moi = Array.isArray(s.corps) ? s.corps[0] : null;
   if (!moi) return null;
   const direction = DIRECTION.has(String(moi.role));
-  return { par: String(moi.name ?? '').trim().slice(0, 80) || (direction ? 'La direction' : 'L’équipe'), direction };
+  const b = await base(`staff_branches?user_id=eq.${uid}&select=branch_id&limit=50`);
+  if (!b.ok) return null;
+  const maisons = (Array.isArray(b.corps) ? b.corps : []).map((x: any) => String(x?.branch_id ?? '')).filter(Boolean);
+  return { par: String(moi.name ?? '').trim().slice(0, 80) || (direction ? 'La direction' : 'L’équipe'), direction, maisons };
 }
+/** La maison où il travaille (m4) ; la direction sans maison nommée les a toutes. */
+const yTravaille = (moi: Moi, branchId: string): boolean => moi.maisons.includes(branchId) || (moi.direction && moi.maisons.length === 0);
 
 /* ── liste ── */
-async function liste(moi: { direction: boolean }, corps: any) {
+async function liste(moi: Moi, corps: any) {
   const branchId = texte(corps?.branchId, 120);
   if (!IDENTIFIANT.test(branchId)) return json({ ok: false, raison: 'mal_forme' }, 400);
+  if (!yTravaille(moi, branchId)) return json({ ok: false, raison: 'autre_maison_du_personnel' }, 403);
   const recoitLesSansMaison = corps?.recoitLesSansMaison === true;
   const maintenantMs = Date.now();
   const depuis = new Date(maintenantMs - JOURS_DE_LA_LIGNE_ENTIERE * 86_400_000).toISOString();
   /* Ce qui est à part, quel que soit son âge ; puis les lignes récentes (la
      transaction sur aucune pièce). Le registre est petit : la règle trie. */
   const [aPart, recentes, mtn] = await Promise.all([
-    base('payments?select=id,branch_id,data&or=(data->aRapprocherDe.not.is.null,data->>aRapprocher.not.is.null,data->>releve.not.is.null)&limit=1000'),
-    base(`payments?select=id,branch_id,data&data->>at=gte.${enc(depuis)}&limit=1000`),
-    base(`collectes_mtn?select=reference,genre,etat,rdv_id,piece_id,montant_xof,repondu_le,demande_le,pose_le,a_rapprocher,rapprochee&genre=eq.reglement&etat=eq.recu&or=(pose_le.is.null,a_rapprocher.not.is.null)&branch_id=eq.${enc(branchId)}&limit=500`),
+    base('payments?select=id,branch_id,data&or=(data->aRapprocherDe.not.is.null,data->>aRapprocher.not.is.null,data->>releve.not.is.null)&order=id.asc&limit=1000'),
+    base(`payments?select=id,branch_id,data&data->>at=gte.${enc(depuis)}&order=id.asc&limit=1000`),
+    base(`collectes_mtn?select=reference,genre,etat,rdv_id,piece_id,montant_xof,repondu_le,demande_le,pose_le,a_rapprocher,rapprochee&genre=eq.reglement&etat=eq.recu&or=(pose_le.is.null,a_rapprocher.not.is.null)&branch_id=eq.${enc(branchId)}&order=reference.asc&limit=500`),
   ]);
   if (!aPart.ok || !recentes.ok) return json({ ok: false, raison: 'registre_illisible' }, 503);
   const vues = new Set<string>();
@@ -318,29 +336,45 @@ async function pasAElle(moi: { par: string; direction: boolean }, corps: any) {
   return json(r.corps);
 }
 
-/** L'EXCÉDENT D'UNE COLLECTE RAPPROCHÉE : la direction dit ce qu'il devient
-    (rendu, laissé en avoir, gardé en merci…). Une fois ; l'écriture est
-    conditionnée par `updated_at` (deux postes ne s'écrasent pas). */
-async function excedent(moi: { par: string }, corps: any) {
-  const reference = texte(corps?.reference, 60).toLowerCase();
+/** RENDU À LA CLIENTE, OU EN AVOIR (M5) : une part du registre, la
+    direction seule. La base écrit l'argent et consomme la part d'un tenant
+    (`tranche_la_part`, 0300) : rendu, l'entrée hors activité dans la caisse
+    KkiaPay et la sortie de la caisse qui rend ; en avoir, un dépôt au compte
+    de la cliente. */
+async function trancheLaPart(moi: Moi, geste: 'rendu' | 'avoir', corps: any) {
+  const registre = texte(corps?.registre, 120); const cle = texte(corps?.cle, 120);
+  const branchId = texte(corps?.branchId, 120);
+  if (!IDENTIFIANT.test(registre) || !IDENTIFIANT.test(cle) || !IDENTIFIANT.test(branchId)) return json({ ok: false, raison: 'mal_forme' }, 400);
+  if (!yTravaille(moi, branchId)) return json({ ok: false, raison: 'autre_maison_du_personnel' }, 403);
   const mot = texte(corps?.mot, 280).replace(/\s+/g, ' ');
-  if (!REFERENCE_MTN.test(reference)) return json({ ok: false, raison: 'mal_forme' }, 400);
-  if (mot.length < 3) return json({ ok: false, raison: 'mot_trop_court' });
-  const l = await base(`collectes_mtn?reference=eq.${reference}&select=reference,rapprochee,updated_at&limit=1`);
-  const c = l.ok && Array.isArray(l.corps) ? l.corps[0] : null;
-  if (!c) return json({ ok: false, raison: l.ok ? 'collecte_introuvable' : 'base_injoignable' }, l.ok ? 404 : 503);
-  const r = c.rapprochee && typeof c.rapprochee === 'object' ? c.rapprochee : null;
-  if (!r || !(Number(r.ecartXof) > 0)) return json({ ok: false, raison: 'pas_d_excedent' });
-  if (r.excedent) return json({ ok: false, raison: 'deja_tranche', rapprochee: r });
-  const le = new Date().toISOString();
-  const neuve = { ...r, excedent: { par: moi.par, le, mot } };
-  const w = await base(`collectes_mtn?reference=eq.${reference}&updated_at=eq.${enc(String(c.updated_at))}`, {
-    method: 'PATCH', headers: { Prefer: 'return=representation' }, body: JSON.stringify({ rapprochee: neuve, updated_at: le }),
+  const depuis = texte(corps?.depuis, 80);
+  const r = await rpc('tranche_la_part', {
+    p_registre: registre, p_cle: cle, p_par: { par: moi.par, direction: moi.direction },
+    p_geste: { geste, mot, branchId, ...(depuis ? { depuis } : {}) },
   });
-  if (!w.ok) return json({ ok: false, raison: 'base_injoignable' }, 503);
-  if (!Array.isArray(w.corps) || w.corps.length !== 1) return json({ ok: false, raison: 'deja_tranche' });
-  console.log('[a-ranger] excedent', { ecart: Number(r.ecartXof) || 0 });
-  return json({ ok: true, rapprochee: neuve });
+  if (!r.ok || !r.corps || typeof r.corps !== 'object') return json({ ok: false, raison: 'base_injoignable' }, 503);
+  console.log('[a-ranger] part tranchee', { geste, ok: r.corps.ok === true, raison: r.corps.raison ?? null });
+  return json(r.corps);
+}
+
+/** L'EXCÉDENT D'UNE COLLECTE RAPPROCHÉE (M5) : rendu, en avoir, ou un mot
+    seul (rien n'est sorti de la caisse : le Trône le dit). Une fois, sous
+    verrou (`tranche_l_excedent_mtn`, 0300). Un appel d'avant (un mot sans
+    geste) vaut « un mot seul ». */
+async function excedent(moi: Moi, corps: any) {
+  const reference = texte(corps?.reference, 60).toLowerCase();
+  if (!REFERENCE_MTN.test(reference)) return json({ ok: false, raison: 'mal_forme' }, 400);
+  const devient = texte(corps?.devient, 20) || 'mot';
+  if (devient !== 'rendu' && devient !== 'avoir' && devient !== 'mot') return json({ ok: false, raison: 'mal_forme' }, 400);
+  const mot = texte(corps?.mot, 280).replace(/\s+/g, ' ');
+  const depuis = texte(corps?.depuis, 80);
+  const r = await rpc('tranche_l_excedent_mtn', {
+    p_reference: reference, p_par: { par: moi.par, direction: moi.direction },
+    p_geste: { geste: devient, mot, ...(depuis ? { depuis } : {}) },
+  });
+  if (!r.ok || !r.corps || typeof r.corps !== 'object') return json({ ok: false, raison: 'base_injoignable' }, 503);
+  console.log('[a-ranger] excedent', { devient, ok: r.corps.ok === true, raison: r.corps.raison ?? null });
+  return json(r.corps);
 }
 
 Deno.serve(async (req) => {
@@ -355,7 +389,7 @@ Deno.serve(async (req) => {
   const geste = texte(corps?.geste, 20);
   if (action === 'poser') {
     /* L'équipe pose EN ÉQUIPE, même la direction qui passe par ce geste. */
-    const enEquipe = { par: moi.par, direction: false };
+    const enEquipe = { ...moi, direction: false };
     if (geste === 'ranger') return range(enEquipe, corps);
     if (geste === 'pas-a-elle') return pasAElle(enEquipe, corps);
     return json({ ok: false, raison: 'mal_forme' }, 400);
@@ -364,6 +398,7 @@ Deno.serve(async (req) => {
     if (!moi.direction) return json({ ok: false, raison: 'reserve_a_la_direction' }, 403);
     if (geste === 'ranger') return range(moi, corps);
     if (geste === 'pas-a-elle') return pasAElle(moi, corps);
+    if (geste === 'rendu' || geste === 'avoir') return trancheLaPart(moi, geste, corps);
     if (geste === 'excedent') return excedent(moi, corps);
     return json({ ok: false, raison: 'mal_forme' }, 400);
   }

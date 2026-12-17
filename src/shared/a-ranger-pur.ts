@@ -73,7 +73,10 @@ type CollecteARanger = {
     dire (la pièce, le serveur la relit au geste). */
 type DroitDeLEquipe = { ok: true } | { ok: false; pourquoi: 'trop_percu' | 'pas_a_elle' | 'cliente_inconnue' | 'ligne_entiere' };
 
-const RAISONS_DE_LA_DIRECTION = new Set(['trop_percu']);
+/* Un paiement d'une pièce déjà réglée (séance, devis, commande) est, pour
+   l'argent, un trop-perçu : rendre, laisser en avoir ou avancer sur une
+   autre séance revient à la direction (contre-relecture, M1). */
+const RAISONS_DE_LA_DIRECTION = new Set(['trop_percu', 'deja_reglee', 'devis_deja_regle', 'commande_deja_reglee']);
 /** Une ligne entière se regarde dans cette fenêtre ; au-delà, la Trésorerie la garde. */
 const JOURS_DE_LA_LIGNE_ENTIERE = 45;
 /** Un règlement MTN reçu se pose dans la vente : la carte l'attend un quart d'heure. */
@@ -260,6 +263,18 @@ export const raisonDite = (raison: string): string => RAISONS_DITES[raison] ?? '
 
 /** Les refus du serveur, en mots. */
 const REFUS_DITS: Record<string, string> = {
+  meme_piece: 'Ce surplus vient de cette pièce : il ne s’y range pas. Choisissez une autre pièce, ou rendez-le.',
+  versement_non_pose: 'Le versement ne s’est pas posé sur la pièce : rien n’a bougé.',
+  deja_verse: 'Cette pièce porte déjà ce versement : rien n’a bougé.',
+  rien_de_pose: 'Rien ne s’est posé : rien n’a bougé.',
+  caisse_inconnue: 'Cette caisse n’existe pas dans cette maison, ou n’est pas en francs.',
+  geste_inconnu: 'Ce geste n’existe pas.',
+  sans_maison: 'Cette ligne n’a pas de maison : ouvrez la maison principale.',
+  cliente_inconnue: 'La cliente de cet argent est inconnue : l’avoir n’a pas de compte où aller.',
+  collecte_introuvable: 'Cette collecte n’est plus au registre.',
+  autre_maison_du_personnel: 'Vous ne travaillez pas dans cette maison.',
+  pas_sur_la_piece: 'La pièce ne porte pas encore la part MTN : le serveur la relira.',
+  pas_encore_ouverte: 'Le serveur ne sait pas encore marquer une collecte rapprochée.',
   reserve_au_serveur: 'Le serveur seul range.',
   registre_introuvable: 'Cette transaction n’est plus au registre.',
   pas_un_paiement_kkiapay: 'Ce n’est pas un paiement KkiaPay réussi.',
@@ -282,3 +297,76 @@ const REFUS_DITS: Record<string, string> = {
 };
 export const refusDit = (raison?: string, pourquoi?: string): string =>
   (pourquoi && REFUS_DITS[pourquoi]) || REFUS_DITS[raison ?? ''] || 'Le serveur a refusé : rien n’a bougé.';
+
+/* ══ LA COLLECTE « POSÉE, À MARQUER » (contre-relecture, G1) ══════════════
+   La vente a posé la part MTN (`mtn-<référence>`) sur une pièce, mais le
+   serveur ne l'a pas lue rapprochée (la pièce n'était pas encore poussée, le
+   réseau a manqué). La carte le voit sur les pièces du poste et offre à la
+   direction de la marquer d'un toucher ; `liste` n'écrit rien. */
+export function laPieceQuiPorteLaCollecte<P extends { id: string; number?: string; payments?: readonly { id: string }[] | null }>(
+  reference: string, pieces: readonly P[],
+): P | undefined {
+  const cle = `mtn-${String(reference).trim().toLowerCase()}`;
+  return pieces.find((p) => (p.payments ?? []).some((x) => String(x?.id ?? '').trim().toLowerCase() === cle));
+}
+
+/* ══ LA PATIENCE (G1) ═════════════════════════════════════════════════════
+   La vente écrit la pièce sur le poste, et la poussée part ensuite : le
+   serveur qui la relit trop tôt répond « pas sur la pièce ». On réessaie, à
+   1 s, 4 s, 15 s ; un seul souci à la fin, si tout a manqué. */
+export const ATTENTES_DE_LA_PATIENCE = [1000, 4000, 15000] as const;
+/** On ne réessaie que « pas sur la pièce » (409) : tout autre refus est dit tout de suite. */
+export const pasEncoreSurLaPiece = (r: { ok?: boolean; deja?: boolean; erreur?: string }): boolean =>
+  !r.ok && !r.deja && r.erreur === 'pas_sur_la_piece';
+export async function avecPatience<T>(
+  appel: () => Promise<T>,
+  encore: (r: T) => boolean,
+  o: { attentes?: readonly number[]; dors?: (ms: number) => Promise<void> } = {},
+): Promise<{ r: T; essais: number }> {
+  const dors = o.dors ?? ((ms: number) => new Promise<void>((ok) => { setTimeout(ok, ms); }));
+  let r = await appel();
+  let essais = 1;
+  for (const ms of o.attentes ?? ATTENTES_DE_LA_PATIENCE) {
+    if (!encore(r)) break;
+    await dors(ms);
+    r = await appel();
+    essais += 1;
+  }
+  return { r, essais };
+}
+
+/* ══ UN VERSEMENT RANGÉ NE SE RETIRE PAS PAR « RETIRER » (M2) ═════════════
+   Le retrait (0282) ne rend pas l'argent au registre : un versement rangé
+   depuis le registre, retiré, laisserait l'argent nulle part. La phrase dit
+   pourquoi ; le vrai « Défaire le rangement » reste à écrire (REPRENDRE). */
+export function retraitRefusePourRangement(v: { rangeDe?: unknown } | null | undefined): string | null {
+  const r = v?.rangeDe && typeof v.rangeDe === 'object' ? (v.rangeDe as { le?: unknown }) : null;
+  if (!r) return null;
+  const le = typeof r.le === 'string' ? Date.parse(r.le) : NaN;
+  const quand = Number.isFinite(le) ? new Date(le + 3_600_000).toISOString().slice(0, 10).split('-').reverse().join('/') : '';
+  return `Rangé depuis le registre${quand ? ` le ${quand}` : ''} : il ne se retire pas ici. Demandez à la direction.`;
+}
+
+/* ══ LE JOUR DE L'ARGENT, ET SA CLÔTURE (m2) ══════════════════════════════
+   Le versement rangé porte le jour d'ARRIVÉE de l'argent, au jour de
+   Cotonou. Si la caisse KkiaPay de ce jour est déjà clôturée, la carte le
+   dit AVANT le geste. */
+export function jourDeCotonou(iso: string): string {
+  const ms = Date.parse(String(iso ?? ''));
+  return Number.isFinite(ms) ? new Date(ms + 3_600_000).toISOString().slice(0, 10) : '';
+}
+export function jourDejaClos(
+  e: Pick<EntreeDuRegistre, 'at' | 'le'>, clotures: readonly { branchId: string; cashbox: string; date: string }[], branchId: string, caisse = 'KkiaPay',
+): string | null {
+  const jour = jourDeCotonou(e.at || e.le);
+  if (!jour) return null;
+  return clotures.some((c) => c.branchId === branchId && c.cashbox === caisse && String(c.date).slice(0, 10) === jour) ? jour : null;
+}
+
+/** L'excédent tranché d'une collecte, en mots (la carte, la trésorerie). */
+export function excedentDit(x: { geste?: string; mot?: string } | null | undefined): string {
+  if (!x) return '';
+  if (x.geste === 'rendu') return 'rendu à la cliente';
+  if (x.geste === 'avoir') return 'mis en avoir';
+  return `noté, rien n’est sorti de la caisse${x.mot ? ` (« ${x.mot} »)` : ''}`;
+}

@@ -94,6 +94,10 @@ export type InvoicePayment = {
       numéro, n° d'autorisation, photo privée, jour du dépôt. Au Trône
       seulement : le document remis à la cliente dit « Chèque », sans plus. */
   trace?: TraceDuMoyen;
+  /** RANGÉ DEPUIS LE REGISTRE (Portes du paiement, vague D, 0300) : ce
+      versement vient d'une part « À ranger ce soir ». Écrit par le serveur
+      seul ; « Retirer » le refuse (le registre ne le saurait pas). */
+  rangeDe?: { registre?: string; cle?: string; raison?: string; par?: string; direction?: boolean; le?: string };
 };
 
 export type InvoiceLine = {
@@ -2265,6 +2269,10 @@ export type Payment = {
   posePar?: string;
   /** Marquée sans rien sur une pièce : tout était « à rapprocher ». */
   rangee?: boolean;
+  /** RANGÉE LE SOIR (Portes du paiement, vague D, 0300) : ce que « À ranger
+      ce soir » a fait de chaque part, par sa clé (posée sur une pièce,
+      rendue à la cliente, mise en avoir) ; écrit par le serveur seul. */
+  rangeDe?: Record<string, { pieceId?: string; cle?: string; xof?: number; geste?: string; le?: string }>;
   /** MISE À PART PAR LA RELÈVE (16 décembre 2026, Portes du paiement A1,
       contre-relecture M2) : `refusee` quand KkiaPay ne la confirme pas,
       `ignoree` quand sa transaction est portée par une autre pièce. Jamais

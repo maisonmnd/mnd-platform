@@ -14,6 +14,7 @@ export type ListeARanger = {
 export type GesteARanger = {
   ok?: boolean; deja?: boolean; raison?: string; pourquoi?: string; resteXof?: number;
   pieceId?: string; versementXof?: number; resteAuRegistreXof?: number; erreur?: string;
+  geste?: string; xof?: number; jour?: string; depuis?: string;
 };
 
 const SANS_SERVEUR = 'La fonction a-ranger ne répond pas.';
@@ -44,6 +45,18 @@ export const rangeLaPart = (direction: boolean, registre: string, cle: string, p
 export const ditPasAElle = (direction: boolean, registre: string, cle: string, mot: string) =>
   appelle<GesteARanger>({ action: direction ? 'trancher' : 'poser', geste: 'pas-a-elle', registre, cle, mot });
 
-/** L'excédent d'une collecte MTN rapprochée : ce qu'il devient (la direction). */
-export const trancheLExcedent = (reference: string, mot: string) =>
-  appelle<GesteARanger>({ action: 'trancher', geste: 'excedent', reference, mot });
+/** RENDU À LA CLIENTE (la direction, M5) : la base écrit, d'un tenant, l'entrée
+    hors activité dans la caisse KkiaPay et la sortie de la caisse qui rend
+    (`depuis`, KkiaPay par défaut), et consomme la part. */
+export const rendsLaPart = (registre: string, cle: string, branchId: string, mot: string, depuis?: string) =>
+  appelle<GesteARanger>({ action: 'trancher', geste: 'rendu', registre, cle, branchId, mot, ...(depuis ? { depuis } : {}) });
+
+/** EN AVOIR (la direction, M5) : un dépôt au compte de la cliente, caisse KkiaPay. */
+export const metLaPartEnAvoir = (registre: string, cle: string, branchId: string, mot: string) =>
+  appelle<GesteARanger>({ action: 'trancher', geste: 'avoir', registre, cle, branchId, mot });
+
+/** L'excédent d'une collecte MTN rapprochée (la direction, M5) : rendu (l'entrée
+    et la sortie, caisse « MTN Collection » par défaut), en avoir, ou un mot
+    seul (rien n'est sorti de la caisse). */
+export const trancheLExcedent = (reference: string, devient: 'rendu' | 'avoir' | 'mot', mot: string, depuis?: string) =>
+  appelle<GesteARanger>({ action: 'trancher', geste: 'excedent', reference, devient, mot, ...(depuis ? { depuis } : {}) });

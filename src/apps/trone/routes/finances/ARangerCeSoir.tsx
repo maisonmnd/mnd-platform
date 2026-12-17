@@ -12,12 +12,16 @@ import { invoiceResteXof } from '../../../../shared/finance-pur';
 import { montantsPortes } from '../../../../shared/une-seule-porte-pur';
 import { aRattacher } from '../../../../shared/mnd-pay-pur';
 import { mndPayOuvert, useDemandesMndPay } from '../../../../shared/mnd-pay';
-import { usePointages } from '../../../../shared/caisse-du-soir';
+import { useClotures, usePointages } from '../../../../shared/caisse-du-soir';
+import { cashboxCurrency, useCashboxes } from '../../../../shared/finance';
 import {
-  droitDeLEquipe, lEquipePeutPoser, piecesProposees, raisonDite, refusDit,
+  droitDeLEquipe, jourDejaClos, laPieceQuiPorteLaCollecte, lEquipePeutPoser, piecesProposees, raisonDite, refusDit,
   type CollecteARanger, type EntreeDuRegistre, type PieceProposable,
 } from '../../../../shared/a-ranger-pur';
-import { ditPasAElle, lisCeQuiEstARanger, rangeLaPart, trancheLExcedent, type ListeARanger } from '../../../../shared/a-ranger';
+import {
+  ditPasAElle, lisCeQuiEstARanger, metLaPartEnAvoir, rangeLaPart, rendsLaPart, trancheLExcedent, type ListeARanger,
+} from '../../../../shared/a-ranger';
+import { rapprocheeAuServeur } from './collecte-mtn';
 import { useRegistreEncaissements } from './_shared';
 
 /* ══ À RANGER CE SOIR — Portes du paiement, vague D, 17 décembre 2026 ══════
@@ -27,7 +31,15 @@ import { useRegistreEncaissements } from './_shared';
    de sa cliente ; la direction TRANCHE le reste. La carte ne bloque JAMAIS
    « Clôturer » : elle ne dit rien à la clôture. Chaque ligne mène au geste
    qui existe déjà quand il y en a un (la vente, le compte MTN, le journal
-   MND PAY, le relevé des encaissements). */
+   MND PAY, le relevé des encaissements).
+
+   APRÈS LA CONTRE-RELECTURE (17 décembre) : la direction RENDS une part à la
+   cliente (depuis une caisse qu'elle choisit) ou la met EN AVOIR, et de même
+   l'excédent d'une collecte MTN (ou le note seulement : la carte dit que
+   rien n'est sorti de la caisse) ; une collecte que la vente a posée mais
+   que le serveur n'a pas lue rapprochée se montre « posée, à marquer », et
+   se marque d'un toucher ; un rangement qui changerait un jour déjà
+   clôturé le dit avant le geste. */
 
 type Lecture = { etat: 'lecture' } | { etat: 'lu'; liste: ListeARanger } | { etat: 'souci'; dit: string };
 
@@ -47,6 +59,8 @@ export function ARangerCeSoir({ aujourdhui }: { aujourdhui: string }) {
   const [invoices] = usePiecesDeLaMaison();
   const [rdvs] = useRdvsDeLaMaison();
   const [pointages] = usePointages();
+  const [clotures] = useClotures();
+  const [cashboxes] = useCashboxes();
   const registre = useRegistreEncaissements();
   const mndPayActif = mndPayOuvert(settings.mndPay);
   const demandes = useDemandesMndPay(branch.id, mndPayActif);
@@ -54,6 +68,7 @@ export function ARangerCeSoir({ aujourdhui }: { aujourdhui: string }) {
   const [lecture, setLecture] = useState<Lecture>({ etat: 'lecture' });
   const [enCours, setEnCours] = useState<string | null>(null);
   const [numeros, setNumeros] = useState<Record<string, string>>({});
+  const [depuis, setDepuis] = useState<Record<string, string>>({});
   const f = (x: number) => fmtMoney(x, currency);
 
   const relis = useCallback(async () => {
@@ -101,7 +116,8 @@ export function ARangerCeSoir({ aujourdhui }: { aujourdhui: string }) {
   };
   const rangeParNumero = (e: EntreeDuRegistre) => {
     const n = (numeros[`${e.registre}:${e.cle}`] ?? '').trim().toLowerCase();
-    const p = invoices.find((i) => i.number.toLowerCase() === n);
+    /* m7 : une pièce sans numéro ne casse plus la carte. */
+    const p = n ? invoices.find((i) => String(i.number ?? '').trim().toLowerCase() === n) : undefined;
     if (!p) { toast('Aucune pièce de ce numéro dans cette maison.'); return; }
     void range(e, p.id, p.number);
   };
@@ -119,18 +135,73 @@ export function ARangerCeSoir({ aujourdhui }: { aujourdhui: string }) {
     if (r.ok) { toast(lever ? 'La marque est levée.' : 'C’est dit : la direction tranche.'); void relis(); }
     else toast(r.erreur ?? refusDit(r.raison));
   };
-  const excedent = async (c: CollecteARanger) => {
-    const mot = await demandeUnTexte({
-      quoi: 'À ranger ce soir', titre: 'Que devient cet excédent ?',
-      dit: `${f(c.xof)} reçus par MTN au-delà de ce qui s’est posé sur la pièce.`,
-      etiquette: 'Ce qu’il devient', gabarit: 'Rendu en espèces au comptoir.',
-      accepter: 'Trancher', refuser: 'Ne rien faire',
+  /* LES CAISSES D'OÙ RENDRE : celles de la maison, en francs (la base refuse les autres). */
+  const caissesPourRendre = useMemo(() => cashboxes
+    .filter((b) => b.branchId === branch.id && !b.horsBilan && cashboxCurrency(b) === 'XOF')
+    .map((b) => b.name), [cashboxes, branch.id]);
+  const optionsDeRendu = (caisseDeLEntree: string) => [caisseDeLEntree, ...caissesPourRendre.filter((n) => n !== caisseDeLEntree)];
+
+  /* RENDU À LA CLIENTE, OU EN AVOIR : une part du registre (M5, direction). */
+  const rendsOuAvoir = async (e: EntreeDuRegistre, geste: 'rendu' | 'avoir') => {
+    const cle = `${e.registre}:${e.cle}`;
+    const caisse = depuis[cle] || 'KkiaPay';
+    const mot = await demandeUnTexte(geste === 'rendu' ? {
+      quoi: 'À ranger ce soir', titre: 'Rendre cet argent à la cliente ?',
+      dit: `${f(e.xof)} reçus par KkiaPay. La caisse KkiaPay les reçoit, et ils sortent de « ${caisse} », aujourd’hui. Dites comment ils ont été rendus.`,
+      etiquette: 'Comment', gabarit: caisse === 'KkiaPay' ? 'Remboursé par KkiaPay, référence…' : 'Rendu en espèces au comptoir.',
+      accepter: 'Écrire le rendu', refuser: 'Ne rien faire',
+    } : {
+      quoi: 'À ranger ce soir', titre: 'Mettre cet argent en avoir ?',
+      dit: `${f(e.xof)} reçus par KkiaPay vont au compte de ${nomDe(e.clientId)} (sa famille, si elle en a une), caisse KkiaPay, aujourd’hui.`,
+      etiquette: 'Un mot (facultatif)', gabarit: 'Pour sa prochaine séance.', facultatif: true,
+      accepter: 'Mettre en avoir', refuser: 'Ne rien faire',
+    });
+    if (mot === null) return;
+    setEnCours(cle);
+    const r = geste === 'rendu'
+      ? await rendsLaPart(e.registre, e.cle, branch.id, mot, caisse === 'KkiaPay' ? undefined : caisse)
+      : await metLaPartEnAvoir(e.registre, e.cle, branch.id, mot);
+    setEnCours(null);
+    if (r.ok) { toast(geste === 'rendu' ? `${f(e.xof)} rendus : l’entrée et la sortie sont écrites.` : `${f(e.xof)} mis en avoir.`); void relis(); }
+    else toast(r.erreur ?? refusDit(r.raison));
+  };
+
+  /* L'EXCÉDENT D'UNE COLLECTE MTN (M5, direction) : rendu, en avoir, ou noté seulement. */
+  const excedent = async (c: CollecteARanger, devient: 'rendu' | 'avoir' | 'mot') => {
+    const caisse = depuis[c.reference] || 'MTN Collection';
+    const mot = await demandeUnTexte(devient === 'rendu' ? {
+      quoi: 'À ranger ce soir', titre: 'Rendre cet excédent à la cliente ?',
+      dit: `${f(c.xof)} reçus par MTN au-delà de ce qui s’est posé sur la pièce. La caisse MTN Collection les reçoit, et ils sortent de « ${caisse} », aujourd’hui.`,
+      etiquette: 'Comment', gabarit: 'Rendu en espèces au comptoir.',
+      accepter: 'Écrire le rendu', refuser: 'Ne rien faire',
+    } : devient === 'avoir' ? {
+      quoi: 'À ranger ce soir', titre: 'Mettre cet excédent en avoir ?',
+      dit: `${f(c.xof)} vont au compte de la cliente de la pièce, caisse MTN Collection, aujourd’hui.`,
+      etiquette: 'Un mot (facultatif)', gabarit: 'Pour sa prochaine séance.', facultatif: true,
+      accepter: 'Mettre en avoir', refuser: 'Ne rien faire',
+    } : {
+      quoi: 'À ranger ce soir', titre: 'Noter seulement ?',
+      dit: `${f(c.xof)} reçus par MTN au-delà de la pièce. Noter seulement n’écrit rien d’autre que le mot : rien n’est sorti de la caisse, la trésorerie le garde à part.`,
+      etiquette: 'Ce qu’il devient', gabarit: 'Laissé pour la séance de sa fille.',
+      accepter: 'Noter seulement', refuser: 'Ne rien faire',
     });
     if (mot === null) return;
     setEnCours(c.reference);
-    const r = await trancheLExcedent(c.reference, mot);
+    const r = await trancheLExcedent(c.reference, devient, mot, devient === 'rendu' && caisse !== 'MTN Collection' ? caisse : undefined);
     setEnCours(null);
-    if (r.ok) { toast('C’est tranché.'); void relis(); } else toast(r.erreur ?? refusDit(r.raison));
+    if (r.ok) {
+      toast(devient === 'rendu' ? `${f(c.xof)} rendus : l’entrée et la sortie sont écrites.` : devient === 'avoir' ? `${f(c.xof)} mis en avoir.` : 'Noté : rien n’est sorti de la caisse.');
+      void relis();
+    } else toast(r.erreur ?? refusDit(r.raison));
+  };
+
+  /* « POSÉE, À MARQUER » (G1) : la vente a posé la part ; le serveur la marque rapprochée. */
+  const marqueRapprochee = async (c: CollecteARanger, pieceId: string) => {
+    setEnCours(c.reference);
+    const r = await rapprocheeAuServeur(c.reference, pieceId);
+    setEnCours(null);
+    if (r.ok || r.deja) { toast('La collecte est marquée rapprochée.'); void relis(); }
+    else toast(refusDit(r.erreur));
   };
   const versLeJournal = () => document.querySelector('[data-mnd-pay="journal"]')?.scrollIntoView({ behavior: 'smooth', block: 'start' });
 
@@ -153,6 +224,8 @@ export function ARangerCeSoir({ aujourdhui }: { aujourdhui: string }) {
         const droit = droitDeLEquipe(e);
         const proposees = e.genre === 'part' ? piecesProposees(e, pieces) : [];
         const occupe = enCours === cle;
+        /* m2 : le rangement porte le jour d'arrivée de l'argent ; ce jour clôturé, la carte le dit avant le geste. */
+        const clos = e.genre === 'part' ? jourDejaClos(e, clotures, branch.id) : null;
         return (
           <div className="lj-ligne" key={cle} data-a-ranger-ligne={e.genre} data-raison={e.raison}>
             <span className="lj-heure">{heureOuJour(e.at || e.le, aujourdhui)}</span>
@@ -160,6 +233,7 @@ export function ARangerCeSoir({ aujourdhui }: { aujourdhui: string }) {
               <span className="lj-qui">{e.clientId ? nomDe(e.clientId) : e.sansMaison ? 'TPE KkiaPay, sans maison' : 'Cliente inconnue'}</span>
               <span className="lj-dit">{f(e.xof)} · KkiaPay · {raisonDite(e.raison)}{e.numero ? ` · pièce ${e.numero}` : ''}</span>
               {e.pasAElle && <span className="lj-libelle">Pas à elle, dit {e.pasAElle.par} : « {e.pasAElle.mot} »</span>}
+              {clos && <span className="lj-libelle" data-a-ranger="jour-clos">Comptée au {clos.slice(8, 10)}/{clos.slice(5, 7)}, jour déjà clôturé : la poser sur une pièce change ce jour-là.</span>}
             </span>
             <span className={`lj-etat ${droit.ok ? 'ko' : 'cuivre'}`}>{droit.ok ? 'À poser' : 'Pour la direction'}</span>
             <span className="lj-gestes">
@@ -181,6 +255,15 @@ export function ARangerCeSoir({ aujourdhui }: { aujourdhui: string }) {
               {e.genre === 'part' && e.pasAElle && direction && (
                 <button type="button" className="lj-g" disabled={occupe} onClick={() => void pasAElle(e, true)}>Lever « pas à elle »</button>
               )}
+              {e.genre === 'part' && direction && (
+                <span className="lj-ar-piece">
+                  <select aria-label="Rendre depuis la caisse" value={depuis[cle] || 'KkiaPay'} onChange={(ev) => setDepuis((m) => ({ ...m, [cle]: ev.target.value }))}>
+                    {optionsDeRendu('KkiaPay').map((n) => <option key={n} value={n}>{n === 'KkiaPay' ? 'Rendu par KkiaPay' : `Rendu depuis ${n}`}</option>)}
+                  </select>
+                  <button type="button" className="lj-g" disabled={occupe} data-geste="rendu" onClick={() => void rendsOuAvoir(e, 'rendu')}>Rendu à la cliente</button>
+                  {e.clientId && <button type="button" className="lj-g" disabled={occupe} data-geste="avoir" onClick={() => void rendsOuAvoir(e, 'avoir')}>En avoir</button>}
+                </span>
+              )}
               {e.genre === 'entiere' && <button type="button" className="lj-g" onClick={() => navigate('/caisse')}>La poser dans la vente</button>}
               {e.genre !== 'part' && <button type="button" className="lj-g" onClick={() => navigate('/encaissements')}>Au registre</button>}
             </span>
@@ -188,22 +271,38 @@ export function ARangerCeSoir({ aujourdhui }: { aujourdhui: string }) {
         );
       })}
 
-      {collectes.map((c) => (
-        <div className="lj-ligne" key={c.reference} data-a-ranger-ligne={c.genre}>
-          <span className="lj-heure">{heureOuJour(c.le, aujourdhui)}</span>
-          <span className="lj-qui-dit">
-            <span className="lj-qui">Règlement MTN · réf. {c.reference.slice(0, 8)}</span>
-            <span className="lj-dit">
-              {f(c.xof)} · {c.genre === 'mtn-excedent' ? 'trop-perçu après rapprochement' : c.genre === 'mtn-a-rapprocher' ? 'à rapprocher : rien n’est posé' : 'reçu par MTN, rien n’est posé'}
+      {collectes.map((c) => {
+        const posee = c.genre === 'mtn-a-rapprocher' ? laPieceQuiPorteLaCollecte(c.reference, invoices) : undefined;
+        const occupe = enCours === c.reference;
+        return (
+          <div className="lj-ligne" key={c.reference} data-a-ranger-ligne={c.genre} {...(posee ? { 'data-posee': 'oui' } : {})}>
+            <span className="lj-heure">{heureOuJour(c.le, aujourdhui)}</span>
+            <span className="lj-qui-dit">
+              <span className="lj-qui">Règlement MTN · réf. {c.reference.slice(0, 8)}</span>
+              <span className="lj-dit">
+                {f(c.xof)} · {c.genre === 'mtn-excedent' ? 'trop-perçu après rapprochement'
+                  : posee ? `posée sur la pièce ${posee.number || 'de la vente'}, à marquer`
+                    : c.genre === 'mtn-a-rapprocher' ? 'à rapprocher : rien n’est posé' : 'reçu par MTN, rien n’est posé'}
+              </span>
             </span>
-          </span>
-          <span className="lj-etat cuivre">Pour la direction</span>
-          <span className="lj-gestes">
-            {direction && c.genre !== 'mtn-excedent' && <button type="button" className="lj-g plein" onClick={() => navigate('/mtn')}>Rapprocher</button>}
-            {direction && c.genre === 'mtn-excedent' && <button type="button" className="lj-g plein" disabled={enCours === c.reference} data-geste="excedent" onClick={() => void excedent(c)}>Dire ce qu’il devient</button>}
-          </span>
-        </div>
-      ))}
+            <span className="lj-etat cuivre">{posee ? 'À marquer' : 'Pour la direction'}</span>
+            <span className="lj-gestes">
+              {direction && posee && <button type="button" className="lj-g plein" disabled={occupe} data-geste="marquer" onClick={() => void marqueRapprochee(c, posee.id)}>Marquer rapprochée</button>}
+              {direction && !posee && c.genre !== 'mtn-excedent' && <button type="button" className="lj-g plein" onClick={() => navigate('/mtn')}>Rapprocher</button>}
+              {direction && c.genre === 'mtn-excedent' && (
+                <span className="lj-ar-piece">
+                  <select aria-label="Rendre depuis la caisse" value={depuis[c.reference] || 'MTN Collection'} onChange={(ev) => setDepuis((m) => ({ ...m, [c.reference]: ev.target.value }))}>
+                    {optionsDeRendu('MTN Collection').map((n) => <option key={n} value={n}>{n === 'MTN Collection' ? 'Rendu par MTN' : `Rendu depuis ${n}`}</option>)}
+                  </select>
+                  <button type="button" className="lj-g plein" disabled={occupe} data-geste="excedent-rendu" onClick={() => void excedent(c, 'rendu')}>Rendu à la cliente</button>
+                  <button type="button" className="lj-g" disabled={occupe} data-geste="excedent-avoir" onClick={() => void excedent(c, 'avoir')}>En avoir</button>
+                  <button type="button" className="lj-g" disabled={occupe} data-geste="excedent" onClick={() => void excedent(c, 'mot')}>Noter seulement</button>
+                </span>
+              )}
+            </span>
+          </div>
+        );
+      })}
 
       {orphelines.length > 0 && (
         <div className="lj-ligne" data-a-ranger-ligne="fedapay">
@@ -229,7 +328,7 @@ export function ARangerCeSoir({ aujourdhui }: { aujourdhui: string }) {
         </div>
       )}
 
-      <p className="lj-regle">L’équipe pose une part sur la pièce de sa cliente, au plus ce qu’elle doit encore ; la direction tranche le reste (un trop-perçu, une autre cliente, « pas à elle », un excédent MTN). Cette liste ne bloque jamais la clôture.</p>
+      <p className="lj-regle">L’équipe pose une part sur la pièce de sa cliente, au plus ce qu’elle doit encore ; la direction tranche le reste (un trop-perçu, une séance déjà réglée, une autre cliente, « pas à elle », un excédent MTN) : elle le pose, le rend ou le met en avoir. Cette liste ne bloque jamais la clôture.</p>
     </section>
   );
 }
