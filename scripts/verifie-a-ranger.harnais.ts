@@ -23,10 +23,11 @@
        non plus ; le surplus revient, pour la direction ;
      · le pourboire supprimé, écrit par l'équipe : la garde 0295 n'y change
        rien (avant, elle remontait le merci) ;
-     · la contre-relecture (P13 à P23) : la porte rejouée après le rangement
+     · la contre-relecture (P13 à P24) : la porte rejouée après le rangement
        (G2, 10 000 F reçus = 10 000 F posés), meme_piece, la clé dérivée qui
        ne ressert pas, la pièce relue, le rendez-vous de la pièce, la
-       question 1, rendu et avoir, l'excédent MTN, la garde d'empreinte.
+       question 1, rendu et avoir, l'excédent MTN, la clé d'un foyer déjà sur
+       la pièce (critique #6), la garde d'empreinte.
    Les pièces, les clientes et les transactions sont inventées. */
 import { readFileSync } from 'node:fs';
 import path from 'node:path';
@@ -484,6 +485,15 @@ if (!PGlite) {
   dit('P22 M5 : l excédent MTN en avoir (la cliente de sa pièce, caisse MTN Collection), une fois ; l équipe non',
     ['reserve_a_la_direction', true, 'avoir', 'deja_tranche', [['client', 'c1', 1000, 'MTN Collection']]],
     [exEq.raison, exAv.ok, exAv.rapprochee?.excedent?.geste, exDeux.raison, depMtn]);
+
+  /* LA CRITIQUE #6, LA CLÉ DU FOYER : le paiement d'un foyer a posé `kkia-T-<pièce>`
+     sur la pièce (regler-la-seance) ; le trop-perçu de T ne s'y range pas une
+     seconde fois. La ligne n'a pas de `rangeDe` : seule la critique #6 le voit. */
+  await insere('invoices', 'c6-b', piece('c6-b', 'c1', 10000, [{ id: 'kkia-c6-t-c6-b', amountXof: 3000, method: 'KkiaPay', date: '2026-12-15' }]).data);
+  await insere('payments', 'c6-t', { id: 'c6-t', provider: 'kkiapay', status: 'success', amountXof: 5000, clientId: 'c1', at: '2026-12-15T10:00:00.000Z',
+    aRapprocher: 'trop_percu', aRapprocherXof: 2000, aRapprocherDe: { 'kkia-c6-t': { xof: 2000, raison: 'trop_percu' } } });
+  dit('P24 la critique #6 voit la clé dérivée d un foyer déjà posée sur la pièce', ['porte_deja_la_transaction', 2000],
+    [(await range('c6-t', 'kkia-c6-t', 'c6-b', true)).raison, Number((await relisLaLigne('c6-t')).data.aRapprocherDe?.['kkia-c6-t']?.xof)]);
 
   /* G2 : LA GARDE D'EMPREINTE. Une autre session a redéfini `range_au_registre` :
      0300 s'arrête avant toute écriture, et le dit. (P2 a vu le rejeu passer.) */
