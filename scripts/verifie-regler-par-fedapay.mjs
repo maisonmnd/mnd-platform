@@ -252,9 +252,10 @@ dit('FedaPay ouvert a la page seulement allume ET sa cle posee', egal([R.fedapay
     egal(ids([d('a'), d('b', { aRapprocher: 'deja_reglee' }), d('c', { payeeLe: '2026-11-12T11:40:00Z' })]), ['b', 'c'])
     && egal(T0.aRattacher([d('c', { payeeLe: '2026-11-12T11:40:00Z' })], [{ id: 'p1', payments: [{ id: 'c', amountXof: 30000 }] }], maintenant).map((x) => x.id), [])
     && T0.DELAI_DU_LIEN_REGLER_MS === R.DELAI_DU_LIEN_REGLER_MS, JSON.stringify(ids([d('a'), d('b', { aRapprocher: 'deja_reglee' }), d('c', { payeeLe: '2026-11-12T11:40:00Z' })])));
-  dit('le mot du lien Regler au Trone : la phrase de Factures, mot pour mot',
+  /* Vague E (17 decembre 2026) : la page d'une facture seule (porte « piece ») dit « Mobile Money ou carte » ; celle du rendez-vous garde sa phrase. */
+  dit('le mot du lien Regler au Trone : la phrase de Factures, mot pour mot (celle du rendez-vous ; la facture seule dit Mobile Money ou carte)',
     R.motDuLienRegler('Mme Awa', '30 000 F', 'L') === 'Bonjour Mme Awa, pour régler 30 000 F depuis votre téléphone (MTN, Moov, Celtiis ou carte), touchez « Régler » sur cette page :\nL'
-    && lis(FACTURES).includes('depuis votre téléphone (MTN, Moov, Celtiis ou carte), touchez « Régler » sur cette page :\\n${l}'), R.motDuLienRegler('A', 'B', 'L'));
+    && lis(FACTURES).includes("depuis votre téléphone (${genre === 'rdv' ? 'MTN, Moov, Celtiis ou carte' : 'Mobile Money ou carte'}), touchez « Régler » sur cette page :\\n${l}"), R.motDuLienRegler('A', 'B', 'L'));
 }
 
 /* ══ 2. LE WIDGET KKIAPAY : ce qui est une panne, ce qui n'en est pas ══ */

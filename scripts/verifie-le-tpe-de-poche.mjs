@@ -306,15 +306,16 @@ const controles = [
     dit: 'en mode TPE, la page Regler retire le merci, la Gamme, regler a deux et partager',
     /* Depuis l'ordre de la sortie (3 décembre 2026), le merci et la Gamme
        sont deux écrans de sa note : au TPE, ni l'un ni l'autre ne s'ouvre. */
-    ok: (s) => /const merciIci = !!p\.pourboire && !auTpe\(\);/.test(s.regler) && /\{!surSaNote && !auTpe\(\) && \(\s*<div className="rg-puces">/.test(s.regler)
+    /* Vague E (17 décembre 2026) : la porte d'une pièce (`p.porte`) retire aussi la Gamme et régler à deux. */
+    ok: (s) => /const merciIci = !!p\.pourboire && !auTpe\(\);/.test(s.regler) && /\{!surSaNote && !auTpe\(\) && !p\.porte && \(\s*<div className="rg-puces">/.test(s.regler)
       && /const surSaNote = [^;]*&& !auTpe\(\);/.test(s.regler)
-      && /\{!p\.parInvitee && !auTpe\(\) && \(/.test(s.regler) && /\{auTpe\(\) \? \(\s*<a className="rg-autre" href="tpe\.html">Revenir au TPE<\/a>/.test(s.regler),
+      && /\{!p\.parInvitee && !auTpe\(\) && !p\.porte && \(/.test(s.regler) && /\{auTpe\(\) \? \(\s*<a className="rg-autre" href="tpe\.html">Revenir au TPE<\/a>/.test(s.regler),
     casse: (s) => ({ ...s, regler: remplace(s.regler, 'const merciIci = !!p.pourboire && !auTpe();', 'const merciIci = !!p.pourboire;') }),
   },
   {
     dit: 'en mode TPE, la sortie va droit a « Merci. », et ramene au TPE',
-    ok: (s) => /const etape = auTpe\(\) \? 'merci' : /.test(s.regler) && /\{auTpe\(\) && <a className="rg-autre" href="tpe\.html">Revenir au TPE<\/a>\}/.test(s.regler),
-    casse: (s) => ({ ...s, regler: remplace(s.regler, "const etape = auTpe() ? 'merci' : ", 'const etape = ') }),
+    ok: (s) => /const etape = auTpe\(\) \|\| ecran\.page\.porte \? 'merci' : /.test(s.regler) && /\{auTpe\(\) && <a className="rg-autre" href="tpe\.html">Revenir au TPE<\/a>\}/.test(s.regler),
+    casse: (s) => ({ ...s, regler: remplace(s.regler, "const etape = auTpe() || ecran.page.porte ? 'merci' : ", "const etape = ecran.page.porte ? 'merci' : ") }),
   },
   {
     dit: 'le mode TPE tient dans l onglet (le retour de FedaPay ne porte que r et fp)',

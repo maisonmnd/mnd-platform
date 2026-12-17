@@ -54,7 +54,7 @@ const FAUTES = [
   { n: 'B4', fichier: PUR, avant: " || rdv.status === 'annulé') return { genre: 'piece', resteXof };", apres: ") return { genre: 'piece', resteXof };" },
   { n: 'B3', fichier: PUR, avant: ".filter((x) => x.apptId === rdv.id && (x.kind ?? 'facture') === 'facture' && x.status !== 'annulée' && resteDeLaPieceDeLaFin(x) > 0);", apres: '.filter((x) => x.apptId === rdv.id);' },
   { n: 'C1', fichier: PUR, avant: " || !parametre.endsWith(`-${totalXof}`)) return null;", apres: ') return null;' },
-  { n: 'C3', fichier: PUR, avant: "    ...(tapgo ? { tapgo } : {}),\n  } as L & { jeton: string; creeLe: string };", apres: "    tapgo: tapgo ?? undefined,\n  } as L & { jeton: string; creeLe: string };" },
+  { n: 'C3', fichier: PUR, avant: "    ...(tapgo ? { tapgo } : {}),\n  } as L & { jeton: string; creeLe: string };", apres: "  } as L & { jeton: string; creeLe: string };" },
   { n: 'C2', fichier: PUR, avant: '  if (garde && memeTapgo) return null;\n', apres: '' },
   { n: 'C4', fichier: PUR, avant: 'estUnJetonDeLaFin(j) && j !== x.jeton))].slice(-8);', apres: 'estUnJetonDeLaFin(j)))].slice(-8);' },
   { n: 'C5', fichier: PUR, avant: '...anciensDuLien(perdant), jp] });', apres: '...anciensDuLien(perdant)] });' },
@@ -69,7 +69,7 @@ const FAUTES = [
   { n: 'E4', fichier: TER, avant: "const origineDeLaRequete = (req: Request): string | null => adressePubliqueDuSecret() ?? originePublique(req.headers.get('Origin'));", apres: "const origineDeLaRequete = (req: Request): string | null => originePublique(req.headers.get('Origin'));" },
   { n: 'E5', fichier: REG, avant: "    if (lienDUnePiece) return await lireLaPiece(lienDUnePiece, noteLOuverture, choix, veille);\n", apres: '' },
   { n: 'E5', fichier: REG, avant: "  } else if (l.genre === 'lien') {", apres: "  } else if (l.genre === 'aucun') {" },
-  { n: 'E6', fichier: REG, avant: "if (String(inscrit?.data?.partnerId ?? '') !== reference) return { ok: false, erreur: 'transaction_deja_utilisee', status: 409 };", apres: '' },
+  { n: 'E6', fichier: REG, avant: "pieceId: lien.cible,\n      status: 'success', at: new Date().toISOString(),\n    },\n  });\n  if (insErr) {\n    if (insErr.code !== '23505') throw new Error(insErr.message);\n    const { data: inscrit } = await admin.from('payments').select('data').eq('id', t.id).maybeSingle();\n    if (String(inscrit?.data?.partnerId ?? '') !== reference) return { ok: false, erreur: 'transaction_deja_utilisee', status: 409 };\n", apres: "pieceId: lien.cible,\n      status: 'success', at: new Date().toISOString(),\n    },\n  });\n  if (insErr) {\n    if (insErr.code !== '23505') throw new Error(insErr.message);\n    const { data: inscrit } = await admin.from('payments').select('data').eq('id', t.id).maybeSingle();\n" },
   { n: 'E7', fichier: REL, avant: "if (reglerPossible && e.forme === 'seule' && !e.membres && !e.subId) {", apres: 'if (reglerPossible) {' },
   { n: 'E7', fichier: REL, avant: "if (!jetonDuLien && !tapgoOuvert) { saute('sans-lien'); return false; }", apres: '' },
   { n: 'E8', fichier: FAC, avant: 'const parLaPiece = saitReglerLaPiece(versionDeRegler);', apres: 'const parLaPiece = false;' },
@@ -204,8 +204,8 @@ async function leSql(PGlite, mig, essai, ditOuPas) {
     const r = await base.exec(mig);
     controle = r[r.length - 1]?.rows?.[0] ?? null;
   } catch (e) { erreur = String(e?.message ?? e); }
-  attends('0301 passe, se rejoue sans erreur, et rend son controle (table posee, RLS, anon ne lit pas, l equipe n ecrit pas, le serveur ecrit, une regle, trois index, 5 s)',
-    [null, { table_posee: true, rls: true, anon_lit: false, equipe_ecrit: false, service_ecrit: true, regles: 1, index: 3, lock_timeout: '5s' }],
+  attends('0301 passe, se rejoue sans erreur, et rend son controle (table posee, RLS, anon ne lit pas, l equipe n ecrit pas, le serveur ecrit, une regle, trois index, le declencheur, 5 s)',
+    [null, { table_posee: true, rls: true, anon_lit: false, equipe_ecrit: false, service_ecrit: true, regles: 1, index: 3, declencheur: true, lock_timeout: '5s' }],
     [erreur, controle && { ...controle, regles: Number(controle.regles), index: Number(controle.index) }]);
   if (!erreur) {
     /* Ce que les fonctions lisent : le vivant d'une pièce, un jeton d'avant. */
@@ -231,7 +231,7 @@ const PANNES_SQL = [
   ['l equipe ecrit les liens', 'grant select on public.liens_de_reglement to authenticated;', 'grant select, insert on public.liens_de_reglement to authenticated;'],
   ['tout compte lit les liens (la regle ouverte)', 'for select to authenticated using (public.is_staff());', 'for select to authenticated using (true);'],
   ['la RLS eteinte', 'alter table public.liens_de_reglement enable row level security;', 'alter table public.liens_de_reglement disable row level security;'],
-  ['l heure ne suit pas l ecriture (pas de declencheur)', "create trigger liens_de_reglement_touch\n  before update on public.liens_de_reglement\n  for each row execute function public.touch_updated_at();\n\nalter table", 'alter table'],
+  ['l heure ne suit pas l ecriture (pas de declencheur)', "create trigger liens_de_reglement_touch\n  before update on public.liens_de_reglement\n  for each row execute function public.touch_updated_at();\n", ''],
   ['anon lit les liens', 'revoke all on public.liens_de_reglement from public, anon, authenticated;', 'revoke all on public.liens_de_reglement from public, authenticated; grant select on public.liens_de_reglement to anon;'],
 ];
 
@@ -277,7 +277,8 @@ if (!prouve) {
       const fois = MIG.split(a).length - 1;
       const foisEssai = ESSAI.split(a).length - 1;
       let crie = false;
-      if (fois !== 1 || foisEssai !== 1) {
+      /* L'essai porte le bloc, puis le rejoue en partie (REJOUÉE) : la panne s'y pose partout où son texte paraît. */
+      if (fois !== 1 || foisEssai < 1) {
         console.log(`ECHEC panne SQL « ${nom} » : LA PANNE NE SE POSE PLUS (${fois}/${foisEssai})`);
         continue;
       }

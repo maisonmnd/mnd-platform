@@ -35,7 +35,7 @@ import { motDuPoint, MODELE_DU_POINT, variablesDuPoint } from './point-du-compte
                votre téléphone compose le numéro de paiement, frais compris. »
      pied    : « mi nyɔ́ ɖɛkpɛ, votre beauté est déjà là »
      bouton  : URL dynamique « Régler »,
-               https://maisonmnd.com/trone/payer.html?tg={{1}}
+               <adresse publique>/trone/payer.html?tg={{1}}
    {{1}} son appel, {{2}} le jour AVEC l'année (règle de la Maison sur
    toute date qu'une cliente lit), {{3}} « ci-jointe », {{4}} le reste dû.
 

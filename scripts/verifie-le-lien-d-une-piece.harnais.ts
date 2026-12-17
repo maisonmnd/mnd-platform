@@ -199,7 +199,7 @@ dit('E5', 'la page Regler : la quatrieme porte apres le foyer ; un jeton d avant
 dit('E6', 'le paiement d une piece : au registre sous reg-lien-, pose par verse_sur_la_piece avec son merci, jamais une transaction d ailleurs ; le webhook n a rien appris (il enregistre, la page pose)',
   [true, true, true, false],
   [/partnerId: reference, clientId: pieceLigne\?\.data\?\.clientId \|\| undefined, pieceId: lien\.cible,/.test(REG), /const pose = await verseSurLaPiece\(lien\.cible, \{/.test(REG),
-    /if \(String\(inscrit\?\.data\?\.partnerId \?\? ''\) !== reference\) return \{ ok: false, erreur: 'transaction_deja_utilisee', status: 409 \};/.test(REG), KKW.includes('liens_de_reglement')]);
+    /pieceId: lien\.cible,[\s\S]{0,400}?if \(String\(inscrit\?\.data\?\.partnerId \?\? ''\) !== reference\) return \{ ok: false, erreur: 'transaction_deja_utilisee', status: 409 \};/.test(REG), KKW.includes('liens_de_reglement')]);
 dit('E7', 'les relances : le modele du lien nomme par WA_TEMPLATE_RELANCE_REGLER, une facture seule hors formule, le bouton r-<jeton> ; sans lien, l ancien bouton',
   [true, true, true, true, true],
   [/const MODELE_REGLER = \(Deno\.env\.get\('WA_TEMPLATE_RELANCE_REGLER'\) \?\? ''\)\.trim\(\);/.test(REL),

@@ -105,4 +105,6 @@ select
   has_table_privilege('service_role', 'public.liens_de_reglement', 'insert') as service_ecrit,
   (select count(*) from pg_policy where polrelid = 'public.liens_de_reglement'::regclass) as regles,
   (select count(*) from pg_indexes where schemaname = 'public' and tablename = 'liens_de_reglement') as index,
+  exists (select 1 from pg_trigger where tgrelid = 'public.liens_de_reglement'::regclass
+           and tgname = 'liens_de_reglement_touch' and not tgisinternal) as declencheur,
   current_setting('lock_timeout') as lock_timeout;

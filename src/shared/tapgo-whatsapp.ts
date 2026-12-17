@@ -23,7 +23,7 @@ import { dossierDuTrone } from './adresse-publique';
                version a été lue « Marketing » par Meta.)
      pied    : « mi nyɔ́ ɖɛkpɛ, votre beauté est déjà là »
      bouton  : URL dynamique « Composer »,
-               https://maisonmnd.com/trone/payer.html?tg={{1}}
+               <adresse publique>/trone/payer.html?tg={{1}}
    {{1}} son appel (« Madame Awa »), {{2}} le montant (« 25 400 F »).
 
    UNE CLÉ D'UNICITÉ PAR DEMANDE : deux postes qui affichent le même numéro
