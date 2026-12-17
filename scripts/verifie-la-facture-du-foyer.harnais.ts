@@ -194,7 +194,8 @@ dit(5, 'cleDuFoyer : les deux ecritures du numero donnent la meme cle',
   const eteint = paiementDeLaPiece(41000, { tapgo: { actif: false } } as any);
   dit(11, 'de quoi payer : la facture seule garde le QR Tap & Go, montant et code dessous, sans nom ; Tap & Go eteint, le MoMoPay 909099 ; le foyer, le MoMoPay et *880*41*909099*reste#',
     ['tapgo', true, null, true, true, ['909099@momopay', null, true], ['909099@momopay', '*880*41*909099*41500#', '41500 F, frais MoMo 1,2 % compris', null]],
-    [tg?.genre ?? null, /^https:\/\//.test(tg?.qr ?? ''), tg?.marchand ?? null,
+    /* L06 (17 décembre 2026) : le QR mène à payer.html du Trône servi ; l'origine vient de la page, jamais d'un domaine écrit (ici, sans page, le chemin seul). */
+    [tg?.genre ?? null, /(^|\/)payer\.html\?tg=\d+-\d+$/.test(tg?.qr ?? '') && !/^https?:/.test(tg?.qr ?? ''), tg?.marchand ?? null,
       /^\d[\d\s  ]* F( frais compris)?$/.test(tg?.codeDit ?? ''), /^\*601\*14\*\d+\*\d+#$/.test(tg?.code ?? ''),
       [eteint?.qr, eteint?.marchand ?? null, /909099/.test(eteint?.code ?? '')],
       [papier.momo?.qr, papier.momo?.code, papier.momo?.codeDit, papier.momo?.genre ?? null]]);

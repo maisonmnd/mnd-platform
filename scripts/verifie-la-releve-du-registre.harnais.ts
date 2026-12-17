@@ -67,9 +67,9 @@ const MIN = 60_000;
 dit('R1 l attente de la releve : deux minutes, jamais moins que la chance de sa page (90 s) ; un jour ; vingt par passage',
   [120_000, 90_000, true, 86_400_000, 20],
   [LA_RELEVE_ATTEND_MS, LA_CHANCE_DE_SA_PAGE_MS, LA_RELEVE_ATTEND_MS >= LA_CHANCE_DE_SA_PAGE_MS, PAIEMENT_EN_VERIFICATION_MS, PLAFOND_DE_LA_RELEVE]);
-dit('R2 les prefixes dans leur ordre : le foyer, le lien d une piece (jamais le rendez-vous « lien-… »), le rendez-vous ; le reste n est pas une page Regler',
-  [{ genre: 'foyer', cle: JF }, null, { genre: 'lien', cle: 'abc' }, { genre: 'rdv', cle: 'r1' }, { genre: 'rdv', cle: 'a-123-foyer' }, null, null, null, null, null, null],
-  [genreDeLaReference(`reg-foyer-${JF}`), genreDeLaReference('reg-foyer-pas-un-jeton'), genreDeLaReference('reg-lien-abc'), genreDeLaReference('reg-r1'),
+dit('R2 les prefixes dans leur ordre : le foyer, le lien d une piece (son jeton lisible, jamais le rendez-vous « lien-… »), le rendez-vous ; le reste n est pas une page Regler',
+  [{ genre: 'foyer', cle: JF }, null, { genre: 'lien', cle: J }, null, { genre: 'rdv', cle: 'r1' }, { genre: 'rdv', cle: 'a-123-foyer' }, null, null, null, null, null, null],
+  [genreDeLaReference(`reg-foyer-${JF}`), genreDeLaReference('reg-foyer-pas-un-jeton'), genreDeLaReference(`reg-lien-${J}`), genreDeLaReference('reg-lien-abc'), genreDeLaReference('reg-r1'),
     genreDeLaReference('reg-a-123-foyer'), genreDeLaReference('reg-'), genreDeLaReference('reg-lien-'), genreDeLaReference('cmd-1'), genreDeLaReference('dev-9'),
     genreDeLaReference(''), genreDeLaReference(undefined)]);
 dit('R3 une page fermee il y a cinq minutes : retenue, son genre et sa cle',
@@ -77,13 +77,15 @@ dit('R3 une page fermee il y a cinq minutes : retenue, son genre et sa cle',
 dit('R4 sa page a sa chance : 119 s non, 120 s oui ; un jour moins une milliseconde oui, un jour non ; sans heure, une heure illisible, l avenir : non',
   ['b', 'c'],
   ids(lignesAPoser([L('a', 119_999), L('b', 120_000), L('c', 86_399_999), L('d', 86_400_000), L('e', null), L('f', 0, { at: 'hier' }), L('g', -MIN)], T0)));
-dit('R5 jamais : un echec, un autre prestataire, le TPE, un paiement court (sans reference), une ligne marquee, le lien d une piece, une autre porte, un montant nul',
+dit('R5 jamais : un echec, un autre prestataire, le TPE, un paiement court (sans reference), une ligne marquee, un lien au jeton illisible, une autre porte, un montant nul',
   ['ok'],
   ids(lignesAPoser([
     L('ok', 5 * MIN), L('echec', 5 * MIN, { status: 'failed' }), L('fedapay', 5 * MIN, { provider: 'fedapay' }), L('tpe', 5 * MIN, { origine: 'tpe', partnerId: 'reg-r1' }),
     L('court', 5 * MIN, { partnerId: '', cibleVisee: 'reg-r1', aRapprocher: 'sous_paye' }), L('marquee', 5 * MIN, { poseLe: '2026-12-02T11:56:00.000Z' }),
     L('lien', 5 * MIN, { partnerId: 'reg-lien-abc' }), L('commande', 5 * MIN, { partnerId: 'cmd-1' }), L('zero', 5 * MIN, { amountXof: 0 }),
   ], T0)));
+dit('R5b le lien d une piece (17 decembre 2026) : retenu, son genre et son jeton, comme le foyer',
+  [{ id: 'lien', genre: 'lien', cle: J, montantXof: 12000, recuLe: T0 - 5 * MIN }], lignesAPoser([L('lien', 5 * MIN, { partnerId: `reg-lien-${J}` })], T0));
 const R6 = [
   L('portee', 3 * MIN, {}, 12000), L('merci', 4 * MIN, { amountXof: 13000 }, 13000), L('surplus', 5 * MIN, { amountXof: 13000, aRapprocherXof: 1000 }, 12000),
   L('rangee', 6 * MIN, { aRapprocherXof: 12000 }), L('partielle', 7 * MIN, { aRapprocherXof: 5000 }, 5000), L('rien', 8 * MIN, { aRapprocherXof: 0 }, 0),
@@ -93,7 +95,7 @@ dit('R6 deja portee : ce que portent les pieces plus l a rapprocher couvre le mo
 const marques = (ls: readonly { id: string; rangee: boolean }[]) => ls.map((l) => `${l.id}:${l.rangee ? 'rangee' : 'posee'}`);
 dit('R6b deja couvertes : marquees sans rien poser, « rangee » quand rien n est sur une piece ; couverte en partie : jamais marquee',
   ['portee:posee', 'merci:posee', 'surplus:posee', 'rangee:rangee'], marques(lignesAMarquer(R6, T0)));
-dit('R6c jamais marquee : sa page a encore sa chance, plus d un jour, deja marquee, le TPE, le lien d une piece, une autre porte, un echec, sans heure',
+dit('R6c jamais marquee : sa page a encore sa chance, plus d un jour, deja marquee, le TPE, un lien au jeton illisible, une autre porte, un echec, sans heure',
   ['ok'],
   ids(lignesAMarquer([
     L('ok', 5 * MIN, {}, 12000), L('jeune', 119_999, {}, 12000), L('vieille', 86_400_000, {}, 12000), L('marquee', 5 * MIN, { poseLe: '2026-12-02T11:56:00.000Z' }, 12000),
@@ -133,6 +135,7 @@ type Row = { id?: string; branch_id?: string | null; data?: Any; updated_at?: st
 const db: BaseSimulee = {};
 let tic = 0;
 let verrou = false;
+let sansTableDesLiens = false;
 let avantLeRegistre: (() => void) | null = null;
 const litCol = (r: Row, col: string): unknown => {
   if (!col.startsWith('data')) return r[col];
@@ -147,6 +150,10 @@ class Requete {
   constructor(public table: string) {}
   select(_c?: string, o?: { count?: string; head?: boolean }) { if (this.mode !== 'select') this.rend = true; if (o?.count) this.compte = true; return this; }
   eq(c: string, v: unknown) { this.filtres.push((r) => String(litCol(r, c) ?? '') === String(v)); return this; }
+  /* Vague E (17 décembre 2026) : la quatrième porte lit un jeton d'avant (`anciens`, « cs ») et le lien vivant (`is null`). */
+  filter(c: string, op: string, v: string) { const voulu = JSON.parse(v) as unknown[]; this.filtres.push((r) => { const y = litCol(r, c); return op === 'cs' && Array.isArray(y) && voulu.every((z) => y.includes(z)); }); return this; }
+  contains(c: string, vs: unknown[]) { this.filtres.push((r) => { const y = litCol(r, c); return Array.isArray(y) && vs.every((z) => y.includes(z)); }); return this; }
+  is(c: string, v: unknown) { this.filtres.push((r) => (litCol(r, c) ?? null) === v); return this; }
   gte(c: string, v: unknown) { this.filtres.push((r) => String(litCol(r, c) ?? '') >= String(v)); return this; }
   in(c: string, vs: unknown[]) { this.filtres.push((r) => vs.map(String).includes(String(litCol(r, c) ?? ''))); return this; }
   like(c: string, motif: string) { const re = new RegExp(`^${motif.replace(/[.*+?^${}()|[\]\\]/g, '\\$&').replace(/%/g, '.*')}$`); this.filtres.push((r) => re.test(String(litCol(r, c) ?? ''))); return this; }
@@ -157,6 +164,8 @@ class Requete {
   update(o: Any) { this.mode = 'update'; this.valeur = o; return this; }
   then(ok: (x: Any) => Any, ko2?: (e: Any) => Any) { return Promise.resolve(this.fais()).then(ok, ko2); }
   fais(): Any {
+    /* La fonction servie avant 0301 : la table des liens n'existe pas encore. */
+    if (sansTableDesLiens && this.table === 'liens_de_reglement') return { data: null, error: { code: '42P01', message: 'relation "public.liens_de_reglement" does not exist' } };
     const t = (db[this.table] ??= []);
     if (this.mode === 'insert') {
       const row = { ...structuredClone(this.valeur), updated_at: `t${++tic}` };
@@ -234,8 +243,8 @@ const remplis = (o: { rdvs?: Row[]; pieces?: Row[]; payments?: Row[] } = {}) => 
   db.invoices = o.pieces ?? [piece('f1', 'r1', 12000)];
   db.payments = o.payments ?? [];
   db.clients = [{ id: 'c1', branch_id: 'b1', data: { name: 'Cliente A' } }];
-  db.edge_rate_limits = []; db.catalog_services = []; db.envois = []; db.documents = [];
-  verrou = false; avantLeRegistre = null; journal.length = 0;
+  db.edge_rate_limits = []; db.catalog_services = []; db.envois = []; db.documents = []; db.liens_de_reglement = [];
+  verrou = false; sansTableDesLiens = false; avantLeRegistre = null; journal.length = 0;
 };
 const de = (t: string, id: string): Any => (db[t] ?? []).find((r) => r.id === id)?.data;
 const versements = (t: string, id: string) => (de(t, id)?.payments ?? []).map((v: Any) => `${v.id}:${v.amountXof}`);
@@ -243,7 +252,7 @@ const marque = (id: string) => [!!String(de('payments', id)?.poseLe ?? ''), de('
 const rangee = (id: string) => de('payments', id)?.rangee ?? null;
 const photo = () => JSON.stringify(Object.fromEntries(['appointments', 'invoices', 'payments'].map((t) => [t, db[t]])));
 
-dit('F0 la fonction dit sa version', [200, '2026-12-16-b'], await appelle().then((r) => [r.status, r.corps.version]));
+dit('F0 la fonction dit sa version', [200, '2026-12-17-a'], await appelle().then((r) => [r.status, r.corps.version]));
 
 /* F1 · La clé de service seule. */
 remplis({ payments: [registre('tx1', 'reg-r1', 12000, 5 * MIN)] });
@@ -334,10 +343,66 @@ verrou = false;
 const f10b = await releve();
 dit('F10b le verrou parti, le passage suivant la pose et la marque', [[1, 1, 0, 0, 0, 0], ['kkia-tx10:12000'], [true, 'releve']], [compte(f10b.corps), versements('invoices', 'f1'), marque('tx10')]);
 
-/* F11 · Le lien d'une pièce : classé, jamais lu comme le rendez-vous « lien-… ». */
+/* F11 · Le lien d'une pièce : un jeton illisible n'est jamais lu comme le rendez-vous « lien-… ». */
 remplis({ rdvs: [rdv('lien-x')], pieces: [piece('fx', 'lien-x', 12000)], payments: [registre('tx11', 'reg-lien-x', 12000, 5 * MIN)] });
 const f11 = await releve();
-dit('F11 une reference reg-lien-… : rien ne se pose, meme sur un rendez-vous nomme « lien-x »', [[0, 0, 0, 0, 0, 0], [], [false, null]], [compte(f11.corps), versements('invoices', 'fx'), marque('tx11')]);
+dit('F11 une reference reg-lien-… au jeton illisible : rien ne se pose, meme sur un rendez-vous nomme « lien-x »', [[0, 0, 0, 0, 0, 0], [], [false, null]], [compte(f11.corps), versements('invoices', 'fx'), marque('tx11')]);
+
+/* F11b-h · LA QUATRIÈME PORTE (17 décembre 2026, les Portes du paiement,
+   vague E) : la vraie fonction, sur la base simulée. Une facture sans
+   rendez-vous a son lien dans `liens_de_reglement` (porte « piece »). */
+const JL = jetonDe([1, 2, 3, 4, 5, 6, 7, 8, 9, 1, 2, 3, 4, 5]);
+const JL2 = jetonDe([5, 4, 3, 2, 1, 9, 8, 7, 6, 5, 4, 3, 2, 1]);
+const JA = jetonDe([9, 9, 8, 8, 7, 7, 6, 6, 5, 5, 4, 4, 3, 3]);
+const JR = jetonDe([2, 2, 2, 2, 3, 3, 3, 3, 4, 4, 4, 4, 5, 5]);
+const lienP = (jeton: string, cible: string, extra: Record<string, unknown> = {}): Row =>
+  ({ id: jeton, jeton, porte: 'piece', cible, branch_id: 'b1', tapgo: null, anciens: [], remplace_par: null, data: {}, ...extra });
+const lienLu = (jeton: string): Any => (db.liens_de_reglement ?? []).find((r) => r.jeton === jeton);
+const seule = (id: string, total: number) => piece(id, '', total, { clientId: 'c1', clientName: 'Cliente A' });
+
+remplis({ rdvs: [], pieces: [seule('fp', 15000)] });
+db.liens_de_reglement = [lienP(JL, 'fp')];
+const f11b = await appelle({ action: 'lire', jeton: JL });
+dit('F11b la quatrieme porte : la facture seule, son reste relu au serveur, la reference reg-lien-, l ouverture notee sur le lien',
+  [200, 'a-regler', 'piece', 15000, `reg-lien-${JL}`, true],
+  [f11b.status, f11b.corps.page?.etat, f11b.corps.page?.porte, f11b.corps.page?.resteXof, f11b.corps.page?.reference, !!lienLu(JL)?.data?.ouvertLe]);
+transactions.txP = { status: 'SUCCESS', amount: 15000, fees: 225, source: 'MTN_BENIN' };
+const f11c = await appelle({ action: 'regler', jeton: JL, transactionId: 'txP', pourboireXof: 0, resteVuXof: 15000 });
+dit('F11c elle regle : 15 000 sur la facture par la porte de la base, payee, le registre a la reference du lien et sa piece, le lien sait qu il a servi',
+  [200, 15000, ['kkia-txP:15000'], 'payée', `reg-lien-${JL}`, 'fp', true],
+  [f11c.status, f11c.corps.versementXof, versements('invoices', 'fp'), de('invoices', 'fp').status, de('payments', 'txP')?.partnerId, de('payments', 'txP')?.pieceId, !!lienLu(JL)?.data?.payeLe]);
+const f11cRejeu = await appelle({ action: 'regler', jeton: JL, transactionId: 'txP', pourboireXof: 0, resteVuXof: 15000 });
+const f11cRelue = await appelle({ action: 'lire', jeton: JL });
+dit('F11d la meme transaction rejouee : deja, rien de plus ; relue, la facture est reglee',
+  [200, true, ['kkia-txP:15000'], 'reglee'], [f11cRejeu.status, f11cRejeu.corps.deja, versements('invoices', 'fp'), f11cRelue.corps.page?.etat]);
+
+remplis({ rdvs: [], pieces: [seule('fq', 12000)], payments: [registre('txQ', `reg-lien-${JL2}`, 12000, 5 * MIN)] });
+db.liens_de_reglement = [lienP(JL2, 'fq')];
+const f11e = await releve();
+dit('F11e la releve : reg-lien-<jeton>, sa page fermee trop tot, posee sur SA facture, la ligne marquee « releve »',
+  [[1, 1, 0, 0, 0, 0], ['kkia-txQ:12000'], 'payée', [true, 'releve']], [compte(f11e.corps), versements('invoices', 'fq'), de('invoices', 'fq').status, marque('txQ')]);
+
+remplis({ rdvs: [], pieces: [seule('fr', 9000)] });
+db.liens_de_reglement = [lienP(JL2, 'fr', { anciens: [JA] }), lienP(JR, 'fr', { remplace_par: JL2 })];
+const parAncien = await appelle({ action: 'lire', jeton: JA });
+const parRemplace = await appelle({ action: 'lire', jeton: JR });
+dit('F11f un jeton d avant (anciens) et un jeton remplace (remplace_par) menent au lien vivant : la meme facture, la reference du vivant',
+  [['a-regler', 9000, `reg-lien-${JL2}`], ['a-regler', 9000, `reg-lien-${JL2}`]],
+  [[parAncien.corps.page?.etat, parAncien.corps.page?.resteXof, parAncien.corps.page?.reference], [parRemplace.corps.page?.etat, parRemplace.corps.page?.resteXof, parRemplace.corps.page?.reference]]);
+
+remplis({ rdvs: [rdv('r1', { lienDeReglement: { jeton: J, creeLe: 'x', anciens: [JA] } })] });
+const f11g = await appelle({ action: 'lire', jeton: JA });
+dit('F11g deux postes, deux jetons (critique #8) : le jeton d avant d un rendez-vous ouvre encore sa seance, a la reference du rendez-vous',
+  ['a-regler', 'reg-r1', undefined], [f11g.corps.page?.etat, f11g.corps.page?.reference, f11g.corps.page?.porte]);
+
+remplis({ rdvs: [], pieces: [seule('fs', 9000)], payments: [registre('txS', `reg-lien-${JL}`, 9000, 5 * MIN)] });
+sansTableDesLiens = true;
+const f11h1 = await appelle({ action: 'lire', jeton: JL });
+const f11h2 = await releve();
+sansTableDesLiens = false;
+dit('F11h la fonction servie avant 0301 (la table absente) : la page dit introuvable, la releve laisse la ligne, rien ne tombe',
+  [200, 'introuvable', 200, [1, 0, 0, 0, 1, 0], [], [false, null]],
+  [f11h1.status, f11h1.corps.page?.etat, f11h2.status, compte(f11h2.corps), versements('invoices', 'fs'), marque('txS')]);
 
 /* F12 · La pièce n'est pas encore écrite. */
 remplis({ pieces: [], payments: [registre('tx12', 'reg-r1', 12000, 5 * MIN)] });

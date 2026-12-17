@@ -68,14 +68,20 @@ export function CarteRelances() {
     if (!supabase) { setVerdict('Pas de connexion à la Maison.'); return; }
     const { data, error } = await supabase.functions.invoke('relances-factures', { method: 'GET' });
     if (error) { setVerdict('La fonction relances-factures ne répond pas : elle n’est pas encore posée.'); return; }
-    const d = data as { version?: string; secrets?: { WA_TEMPLATE_RELANCE?: number; WA_TEMPLATE_RAPPEL_DU_POINT?: number } };
+    const d = data as { version?: string; secrets?: { WA_TEMPLATE_RELANCE?: number; WA_TEMPLATE_RAPPEL_DU_POINT?: number; WA_TEMPLATE_RELANCE_REGLER?: number } };
+    /* LE LIEN « RÉGLER » (17 décembre 2026, les Portes du paiement, vague E) : nommé, une facture
+       seule part avec la page « Régler » ; sinon, l'ancien bouton Tap & Go. */
+    const regler = (d.secrets?.WA_TEMPLATE_RELANCE_REGLER ?? 0) > 0;
+    const ditRegler = regler
+      ? ' La relance d’une facture seule porte la page « Régler » (rappel_de_reglement_en_ligne).'
+      : ' Le modèle du lien « Régler » (rappel_de_reglement_en_ligne) n’est pas encore nommé : la relance garde le bouton Tap & Go.';
     /* Ce que la fonction voit du modèle du point : les factures le lisent pour dire juste (28 octobre 2026). */
     const point = (d.secrets?.WA_TEMPLATE_RAPPEL_DU_POINT ?? 0) > 0;
     if (estDirection && point !== !!r.modelePoint) pose({ modelePoint: point });
     setVerdict(d.secrets?.WA_TEMPLATE_RELANCE
       ? `relances-factures ${d.version ?? ''} répond, le modèle est nommé. ${point
         ? 'Le rappel groupé est nommé : un payeur reçoit un seul rappel pour toutes ses factures.'
-        : 'Le rappel groupé (rappel_du_point) n’est pas encore nommé : seules les factures d’un même jour partent ensemble.'}`
+        : 'Le rappel groupé (rappel_du_point) n’est pas encore nommé : seules les factures d’un même jour partent ensemble.'}${ditRegler}`
       : `relances-factures ${d.version ?? ''} répond, mais le secret WA_TEMPLATE_RELANCE n’est pas posé : rien ne part.`);
   };
 

@@ -170,7 +170,14 @@ export const codeTapGo = (r: ReglagesMndPay | undefined): string => {
    numéro : WhatsApp mettrait en gras ce qui est entre deux étoiles. Et
    jamais le mot « code » (Meta le classerait en authentification). */
 export const MODELE_TAPGO = 'paiement_en_attente';
-export const LIEN_TAPGO = 'https://maisonmnd.com/trone/payer.html?tg=';
+/** LA PAGE QUI COMPOSE, dans le dossier du Trône (payer.html). UNE SEULE
+    ADRESSE PUBLIQUE (17 décembre 2026, les Portes du paiement, L06 ;
+    critique #12) : ce fichier pur ne connaît pas l'adresse de la page, et le
+    dépôt, public, n'écrit aucun nom de domaine. Le dossier du Trône se
+    compose dans la couche qui le sait (`dossierDuTrone`,
+    shared/adresse-publique.ts) et se passe ici. */
+export const CHEMIN_TAPGO = 'payer.html?tg=';
+export const lienTapGo = (dossierDuTrone: string): string => `${dossierDuTrone}${CHEMIN_TAPGO}`;
 /** Le paramètre du lien et du bouton : « 51166-25400 », un seul mot, que la
     fonction d'envoi accepte (lettres, chiffres, tiret). */
 export const parametreTapGo = (totalXof: number, r: ReglagesMndPay | undefined): string =>
@@ -183,13 +190,15 @@ export const motTapGo = (appel: string, montant: string, lien: string): string =
 
 /** LE PAIEMENT TAP & GO D'UNE PIÈCE (17 octobre 2026) : le reste dû, les
     frais ajoutés pour la cliente, le total à composer, le lien du QR (la page
-    qui compose) et le numéro. `null` : rien à régler, ou Tap & Go éteint. */
-export function paiementTapGoDeLaPiece(resteXof: number, r: ReglagesMndPay | undefined): {
+    qui compose) et le numéro. `null` : rien à régler, ou Tap & Go éteint.
+    `dossierDuTrone` (L06) : le dossier public du Trône, celui de la page ;
+    le QR n'en a besoin que sur le papier. */
+export function paiementTapGoDeLaPiece(resteXof: number, r: ReglagesMndPay | undefined, dossierDuTrone = ''): {
   resteXof: number; fraisXof: number; totalXof: number; qr: string; code: string;
 } | null {
   if (!(Number(resteXof) > 0) || r?.tapgo?.actif === false) return null;
   const c = compteDeLaDemande({ montantXof: resteXof, moyen: 'tapgo', reglages: r });
-  return { resteXof: c.montantXof, fraisXof: c.fraisXof, totalXof: c.totalXof, qr: `${LIEN_TAPGO}${parametreTapGo(c.totalXof, r)}`, code: codeUssdTapGo(c.totalXof, r) };
+  return { resteXof: c.montantXof, fraisXof: c.fraisXof, totalXof: c.totalXof, qr: `${lienTapGo(dossierDuTrone)}${parametreTapGo(c.totalXof, r)}`, code: codeUssdTapGo(c.totalXof, r) };
 }
 
 /** Tap & Go s'offre avec MND PAY, sauf s'il est éteint dans les réglages. */

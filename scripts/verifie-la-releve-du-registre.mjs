@@ -90,8 +90,8 @@ const BRANCHEMENTS = [
     return a >= 0 && b > a && t.slice(a + DEBUT.length, b).trim() === NOMS.map((x) => d.get(x)).join('\n\n')
       && l(COPIE).includes("  'porteDeLaTransaction', 'laLigneDeLaReleve', 'lesPlusRecentes', 'lignesAPoser', 'lignesAMarquer', 'leFoyerEstEntier',\n];");
   }],
-  ['C8 la version 2026-12-16-b ; la chance de sa page et le jour de verification ne vivent qu une fois', (l) =>
-    l(REG).includes("const VERSION = '2026-12-16-b';")
+  ['C8 la version 2026-12-17-a ; la chance de sa page et le jour de verification ne vivent qu une fois', (l) =>
+    l(REG).includes("const VERSION = '2026-12-17-a';")
     && (l(REG).match(/const LA_CHANCE_DE_SA_PAGE_MS = /g) ?? []).length === 1
     && (l(REG).match(/const PAIEMENT_EN_VERIFICATION_MS = /g) ?? []).length === 1],
   ['C9 la migration : retiree puis reposee, toutes les cinq minutes, l appel exact, la table et le guet fermes, le repli dit', (l) => {
@@ -123,7 +123,10 @@ const PANNES = [
   { nom: 'une ligne rangee se dit posee', fichier: PUR, avant: 'gardees.push({ ...x.ligne, rangee: x.porteXof <= 0 });', apres: 'gardees.push({ ...x.ligne, rangee: false });' },
   { nom: 'les plus anciennes d abord', fichier: PUR, avant: 'b.recuLe - a.recuLe ||', apres: 'a.recuLe - b.recuLe ||' },
   { nom: 'reg-lien- lu comme un rendez-vous', fichier: PUR, avant: "  ['lien', `${PREFIXE_DE_LA_REFERENCE}lien-`],\n", apres: '' },
-  { nom: 'le lien d une piece se pose', fichier: PUR, avant: "if (!g || g.genre === 'lien') return null;", apres: 'if (!g) return null;' },
+  /* Le lien d'une pièce (17 décembre 2026, vague E) : il se pose désormais, son jeton lisible seulement. */
+  { nom: 'le lien d une piece ne se pose plus', fichier: PUR, avant: '  if (!g) return null;\n  const recuLe', apres: "  if (!g || g.genre === 'lien') return null;\n  const recuLe" },
+  { nom: 'un lien au jeton illisible se lit', fichier: PUR, avant: "if (genre === 'foyer' || genre === 'lien') return estUnJeton(cle) ? { genre, cle } : null;", apres: "if (genre === 'foyer') return estUnJeton(cle) ? { genre, cle } : null;" },
+  { nom: 'la reference du lien perd son prefixe', fichier: PUR, avant: 'export const referenceDuLien = (jeton: string): string => `${PREFIXE_DE_LA_REFERENCE}lien-${jeton}`;', apres: 'export const referenceDuLien = (jeton: string): string => `${PREFIXE_DE_LA_REFERENCE}${jeton}`;' },
   { nom: 'le merci ne compte pas dans ce qui est porte', fichier: PUR, avant: 'if (sienne(t?.id)) merci += Math.max(0, Math.round(n(t.pourboireXof)));', apres: 'if (sienne(t?.id)) merci += 0;' },
   { nom: 'le foyer se pose sans etre entier (la regle)', fichier: PUR, avant: 'noms.length === trouves.size && ', apres: '' },
   { nom: 'le plafond saute', fichier: PUR, avant: 'const combien = plafond === Infinity ? gardees.length : Math.max(0, Math.floor(n(plafond)));', apres: 'const combien = gardees.length;' },
@@ -142,7 +145,16 @@ const PANNES = [
   { nom: 'ce que portent les pieces n est pas lu avant le plafond', fichier: REG, avant: '  const porte = enLice.length ? await ceQuiEstPorte(enLice) : new Map<string, number>();', apres: '  const porte = new Map<string, number>();' },
   { nom: 'l action n est pas branchee', fichier: REG, avant: "    if (b.action === 'poser-le-registre') return await poserLeRegistre(req, b);\n", apres: '' },
   { nom: 'a blanc pose quand meme', fichier: REG, avant: '  if (b?.aBlanc === true) {', apres: '  if (false) {' },
-  { nom: 'la version ne bouge pas', fichier: REG, avant: "const VERSION = '2026-12-16-b';", apres: "const VERSION = '2026-12-01-d';" },
+  { nom: 'la version ne bouge pas', fichier: REG, avant: "const VERSION = '2026-12-17-a';", apres: "const VERSION = '2026-12-16-b';" },
+  /* La quatrième porte (17 décembre 2026, vague E), dans la fonction. */
+  { nom: 'la releve ignore le lien d une piece', fichier: REG, avant: '        const lien = await leLienDuJeton(l.cle);\n        if (!lien) { ignorees += 1; continue; }', apres: '        const lien = null;\n        if (!lien) { ignorees += 1; continue; }' },
+  { nom: 'la table absente fait tomber la page', fichier: REG, avant: '    if (error) { if (sansLaTableDesLiens(error)) return null; throw new Error(error.message); }', apres: '    if (error) throw new Error(error.message);' },
+  { nom: 'un jeton d avant de piece n ouvre rien', fichier: REG, avant: '  if (cherche !== jeton) return null;\n', apres: '  return null;\n' },
+  { nom: 'un jeton remplace ne mene pas au vivant', fichier: REG, avant: '    cherche = String(l.remplace_par);', apres: '    return null;' },
+  { nom: 'le jeton d avant d un rendez-vous n ouvre rien', fichier: REG, avant: '  return dAvant && dAvant.length === 1 ? (dAvant[0] as Ligne) : null;', apres: '  return null;' },
+  { nom: 'la porte de la piece ne se lit pas', fichier: REG, avant: '    if (lienDUnePiece) return await lireLaPiece(lienDUnePiece, noteLOuverture, choix, veille);\n', apres: '' },
+  { nom: 'le reglement de la piece cherche un rendez-vous', fichier: REG, avant: '  const lienDUnePiece = rdv || foyer.length > 0 ? null : await leLienDuJeton(jeton);', apres: '  const lienDUnePiece = null;' },
+  { nom: 'le lien ne note pas son reglement', fichier: REG, avant: ".update({ data: { ...(lien.data ?? {}), payeLe: quand.toISOString() }, updated_at: quand.toISOString() })", apres: ".update({ data: { ...(lien.data ?? {}) }, updated_at: quand.toISOString() })" },
   { nom: 'la copie de la regle derive dans la fonction', fichier: REG, avant: "  if (String(d.origine ?? '') === 'tpe') return null;\n", apres: '' },
   { nom: 'le bloc de la cle retouche dans la fonction', fichier: REG, avant: '  return diff === 0 && x.length > 0;', apres: '  return diff === 0;' },
   { nom: 'la fonction sort de la table des copies de la cle', fichier: TABLE, avant: "    'supabase/functions/regler-la-seance/index.ts',\n", apres: '' },

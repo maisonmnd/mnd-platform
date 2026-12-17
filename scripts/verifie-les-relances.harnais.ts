@@ -718,7 +718,8 @@ const ordinaire = () => ({ documents: [reglages(ALLUMEES), facteur()], invoices:
   const src = lis(SERVEUR);
   dit('le rappel du point : son modèle se lit dans WA_TEMPLATE_RAPPEL_DU_POINT, le contrôle de santé en dit la longueur, la tournée le reçoit', [true, true, true],
     [/const MODELE_POINT = \(Deno\.env\.get\('WA_TEMPLATE_RAPPEL_DU_POINT'\) \?\? ''\)\.trim\(\);/.test(src),
-      /WA_TEMPLATE_RAPPEL_DU_POINT: MODELE_POINT\.length/.test(src), /tournee\(sb, \{ maintenantMs: Date\.now\(\), MODELE, MODELE_POINT, WA_TOKEN, WA_PHONE_ID \}\)/.test(src)]);
+      /WA_TEMPLATE_RAPPEL_DU_POINT: MODELE_POINT\.length/.test(src), /* 17 décembre 2026 (vague E) : la tournée reçoit aussi le modèle du lien « Régler » et de quoi demander le lien. */
+      /tournee\(sb, \{ maintenantMs: Date\.now\(\), MODELE, MODELE_POINT, WA_TOKEN, WA_PHONE_ID, MODELE_REGLER, demandeLeLien \}\)/.test(src)]);
   const serve = src.slice(src.indexOf('Deno.serve('));
   const iGet = serve.indexOf("  if (req.method === 'GET') {");
   const brancheGet = iGet < 0 ? '' : serve.slice(iGet, serve.indexOf('\n  }\n', iGet));

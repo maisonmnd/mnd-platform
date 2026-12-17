@@ -21,7 +21,7 @@ import path from 'node:path';
 import { createHmac } from 'node:crypto';
 import { transformSync } from 'esbuild';
 import {
-  aRattacher, codeUssdTapGo, compteDeLaDemande, saitTapGo, parametreTapGo, motTapGo, variablesTapGo, MODELE_TAPGO, LIEN_TAPGO,
+  aRattacher, codeUssdTapGo, compteDeLaDemande, saitTapGo, parametreTapGo, motTapGo, variablesTapGo, MODELE_TAPGO, CHEMIN_TAPGO, lienTapGo,
   paiementTapGoDeLaPiece, rendezVousRegles, saitLesFactures, fraisPour, instantDe, moyenDeLaPiece, numeroMasque, numeroPourFedaPay,
   piecesReglees, rapprocheTapGo, resteDuTicket, statutDepuisFedaPay, tapGoOuvert, tauxDe, versementDeLaDemande, versementsDesParts,
   ANCIEN_NOM_MND_PAY, CAISSE_MND_PAY, DELAI_DU_TICKET_MS, estLaCaisseFedaPay, type DemandeMndPay,
@@ -390,14 +390,19 @@ dit('le webhook range la transaction inconnue après l avoir relue chez FedaPay'
   corpsDuWebhook.indexOf('/transactions/${fedapayId}') < corpsDuWebhook.indexOf('rangeLeTapGo(admin, tx)') && /if \(!ligne\) \{[\s\S]{0,300}rangeLeTapGo\(admin, tx\)/.test(corpsDuWebhook));
 
 
+/* Une seule adresse publique (17 decembre 2026, L06) : le fichier pur ne connait aucun domaine, le dossier du Trone se passe. */
+const DOSSIER = 'https://exemple.test/trone/';
+
 /* ── 8. LE NUMÉRO TAP & GO PART SUR SON WHATSAPP (17 octobre 2026) ──── */
 {
 const PARAM = parametreTapGo(25_400, undefined);
+dit('la page qui compose : payer.html dans le dossier du Trone qu on lui donne, aucun domaine ecrit', ['payer.html?tg=', `${DOSSIER}payer.html?tg=`, 'payer.html?tg='],
+  [CHEMIN_TAPGO, lienTapGo(DOSSIER), lienTapGo('')]);
 dit('le paramètre du lien : code-total, un seul mot que la fonction d envoi accepte', ['51166-25400', true],
   [PARAM, /^[A-Za-z0-9._~-]{1,500}$/.test(PARAM)]);
-const MOT = motTapGo('Mme Awa', '25 400 F', `${LIEN_TAPGO}${PARAM}`);
+const MOT = motTapGo('Mme Awa', '25 400 F', `${lienTapGo(DOSSIER)}${PARAM}`);
 dit('le mot libre : le lien, le montant, ni étoile (WhatsApp les mettrait en gras) ni le mot « code »', [true, true, false, false],
-  [MOT.includes('https://maisonmnd.com/trone/payer.html?tg=51166-25400'), MOT.includes('25 400 F'), MOT.includes('*'), /code/i.test(MOT)]);
+  [MOT.includes(`${DOSSIER}payer.html?tg=51166-25400`), MOT.includes('25 400 F'), MOT.includes('*'), /code/i.test(MOT)]);
 dit('le modèle Meta : paiement_en_attente (Utilitaire), deux variables (son appel, le montant)', ['paiement_en_attente', ['Mme Awa', '25 400 F']],
   [MODELE_TAPGO, variablesTapGo('Mme Awa', '25 400 F')]);
 
@@ -457,9 +462,9 @@ dit('l envoi transporte le paramètre du bouton jusqu à la fonction', true, /\.
 
 /* ── 9. LA FACTURE ENVOYÉE, SON QR TAP & GO, ET LE CARNET (17 octobre 2026) ── */
 {
-  const pg = paiementTapGoDeLaPiece(9_900, undefined);
+  const pg = paiementTapGoDeLaPiece(9_900, undefined, DOSSIER);
   dit('le reste de la facture : 9 900 F, frais 1,6 % ajoutés, le code et le QR de la page', {
-    resteXof: 9900, fraisXof: 159, totalXof: 10059, qr: 'https://maisonmnd.com/trone/payer.html?tg=51166-10059', code: '*601*14*51166*10059#',
+    resteXof: 9900, fraisXof: 159, totalXof: 10059, qr: `${DOSSIER}payer.html?tg=51166-10059`, code: '*601*14*51166*10059#',
   }, pg);
   dit('rien à régler, ou Tap & Go éteint : pas de Tap & Go sur la pièce', [null, null], [paiementTapGoDeLaPiece(0, undefined), paiementTapGoDeLaPiece(9_900, { tapgo: { actif: false } })]);
 
@@ -577,7 +582,7 @@ dit('l envoi transporte le paramètre du bouton jusqu à la fonction', true, /\.
       'Meta : (#132015) Template is paused', '(#131026) Message undeliverable', 'La fenêtre de 24 heures est fermée.'].map(refusDuModele));
 
   const pdf = { kind: 'facture', number: 'F-2026-0737', houseName: 'Maison MND', date: '17 octobre 2026', clientName: 'Awa Dossou', lines: [], subtotal: '10 000 F', total: '10 000 F' } as never;
-  const tapgo = { parametre: '51166-10160', lien: 'https://maisonmnd.com/trone/payer.html?tg=51166-10160', totalDit: '10 160 F' };
+  const tapgo = { parametre: '51166-10160', lien: `${DOSSIER}payer.html?tg=51166-10160`, totalDit: '10 160 F' };
   const FENETRE: ResultatDEnvoi = { ok: false, erreur: 'La fenêtre de 24 heures est fermée. WhatsApp n’accepte plus qu’un modèle approuvé.' };
   const joue = async (reponses: ResultatDEnvoi[], avecTapGo = true) => {
     const appels: EnvoiWhatsApp[] = [];
@@ -640,7 +645,8 @@ dit('l envoi transporte le paramètre du bouton jusqu à la fonction', true, /\.
      PDF ; quand la fonction regler-la-seance répond, le lien de la séance
      prend le bouton (verifie-regler-la-seance tient le reste). */
   dit('honorer sans encaisser : le reste dû, et le même Tap & Go que le pied du PDF', [true, true, true, true],
-    [/const tg = paiementTapGoDeLaPiece\(reste, settings\.mndPay\);/.test(env), /resteDit: fmtMoney\(reste, currency\)/.test(env),
+    /* L06 (17 décembre 2026) : le dossier du Trône servi, jamais un domaine écrit. */
+    [/const tg = paiementTapGoDeLaPiece\(reste, settings\.mndPay, dossierDuTrone\(\)\);/.test(env), /resteDit: fmtMoney\(reste, currency\)/.test(env),
       /const tapgo = tg \? \{ parametre: parametreTapGo\(tg\.totalXof, settings\.mndPay\), lien: tg\.qr, totalDit: fmtMoney\(tg\.totalXof, currency\) \} : undefined;/.test(env),
       /tapgo: lien \?\? tapgo, enLigne: !!lien/.test(env)]);
 }

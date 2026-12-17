@@ -164,7 +164,8 @@ const PANNES = [
   /* ── La porte du site ── */
   ['le site distingue un code inconnu de chiffres faux', SITE, "  if (x.ok !== true) return x.error === 'introuvable' ? { etat: 'introuvable' } : { etat: 'panne' };", "  if (x.ok !== true) return x.error === 'introuvable' ? { etat: 'panne' } : { etat: 'introuvable' };"],
   ['le site croit un jeton qui n en est pas un', SITE, " || typeof x.v !== 'string' || !/^[A-Za-z0-9_-]{1,120}\\.[A-Za-z0-9_-]{22}$/.test(x.v)) return { etat: 'panne' };", ") return { etat: 'panne' };"],
-  ['le site suit n importe quelle adresse de reglement', SITE, "  return typeof x.adresse === 'string' && /^https:\\/\\/maisonmnd\\.com\\/trone\\/payer\\.html\\?tg=r-[23456789a-z]{14}$/.test(x.adresse)\n", "  return typeof x.adresse === 'string'\n"],
+  /* 17 décembre 2026 (L06) : l'adresse se relit sur l'origine de la page, jamais un domaine écrit. */
+  ['le site suit n importe quelle adresse de reglement', SITE, "  return origine && a.startsWith(debut) && estUnJetonDeLaFin(a.slice(debut.length)) ? { etat: 'a-regler', adresse: a } : { etat: 'panne' };", "  return a ? { etat: 'a-regler', adresse: a } : { etat: 'panne' };"],
   ['le bouton parait porte fermee', SITE, '  if (b.porte.ouverte) {\n    return b.aTermine', '  if (true) {\n    return b.aTermine'],
   ['le site affiche un montant qu il ne connait pas', SITE, "  const montant = b.resteXof !== null && b.resteXof > 0 ? francsDits(b.resteXof) : undefined;", '  const montant = francsDits(b.resteXof ?? 0);'],
   ['un billet au montant negatif se lit', SITE, '  if (reste !== null && (!Number.isFinite(reste) || reste < 0)) return null;\n', ''],
@@ -215,7 +216,7 @@ const PANNES = [
   ['le billet coupe le prenom compose (Merci, Anne)', PUR, "    prenom: String(o.prenom ?? '').trim().replace(/\\s+/g, ' '),", "    prenom: String(o.prenom ?? '').trim().split(/\\s+/)[0] ?? '',"],
   ['le billet invente un montant sans prix fige', PUR, "  return prix === undefined ? null : Math.max(0, prix - argentRecuDeLaFin(a));", '  return Math.max(0, (prix ?? 0) - argentRecuDeLaFin(a));'],
   ['un jeton que la page Regler ne reconnait pas', PUR, "export const SIGNES_DU_JETON_DE_LA_FIN = '23456789abcdefghjkmnpqrstuvwxyz';", "export const SIGNES_DU_JETON_DE_LA_FIN = '0123456789abcdefghjkmnpqrstuvwxyz';"],
-  ['l adresse du reglement mene ailleurs', PUR, "'https://maisonmnd.com/trone/payer.html?tg=r-'", "'https://maisonmnd.com/trone/payer.html?tg='"],
+  ['l adresse du reglement mene ailleurs', PUR, "export const CHEMIN_DU_REGLEMENT_DE_LA_FIN = '/trone/payer.html?tg=r-';", "export const CHEMIN_DU_REGLEMENT_DE_LA_FIN = '/trone/payer.html?tg=';"],
   ['un second toucher tire un autre lien', PUR, "    return estUnJetonDeLaFin(deja) ? { genre: 'seul', jeton: deja, neuf: false, apptIds: ids } : ", '    return '],
   ['le foyer garde un lien fait pour une autre liste', PUR, " && [...(l.apptIds ?? [])].sort().join('|') === ids.join('|'));", ');'],
   ['honore a la declaration, sans reglement', PUR, '  if (!Number.isFinite(reste) || Math.round(reste) > 0) return null;', '  if (!Number.isFinite(reste)) return null;'],

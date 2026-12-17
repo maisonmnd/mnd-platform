@@ -434,7 +434,7 @@ export default function App() {
        carte ouvre la carte, Moov et Celtiis ouvrent le mobile money avec son
        numéro déjà écrit. Le foyer et le règlement d'avance, qui ne choisissent
        pas de moyen, gardent la fenêtre entière. */
-    const surSaNote = !p.sansPiece && !p.tetes;
+    const surSaNote = !p.sansPiece && !p.tetes && !p.porte;
     const numero = surSaNote && parMobile ? msisdnDe(numeroKkia) : null;
     let transactionId = '';
     try {
@@ -491,7 +491,7 @@ export default function App() {
        `partnerId` vidé) revient en « déjà utilisée » quand le retour KkiaPay
        est rechargé : c'est un paiement DÉJÀ REÇU, pas une erreur. */
     setSouci(r.error === 'deja_reglee'
-      ? 'Cette séance était déjà réglée : la Maison vous rendra ce paiement.'
+      ? `${p.porte === 'piece' ? 'Cette facture' : 'Cette séance'} était déjà réglée : la Maison vous rendra ce paiement.`
       : r.error === 'transaction_deja_utilisee'
         ? 'Ce paiement est déjà reçu par la Maison. Inutile de payer une seconde fois.'
         : 'Votre paiement est enregistré chez KkiaPay, la Maison le vérifie. Inutile de payer une seconde fois.');
@@ -505,7 +505,7 @@ export default function App() {
     /* Rien ne part, pas même le geste au Trône, dans les quatre-vingt-dix secondes. */
     const fin = lisLOuverture();
     if (fin !== null) { setAttenteJusqua(fin); return; }
-    if (!p.tetes && !p.sansPiece) {
+    if (!p.tetes && !p.sansPiece && !p.porte) {
       const rail: string = moyen === 'mtn' && !mtnOuvert ? 'kkiapay' : moyen;
       void poseLeSceau(jeton, rail);
     }
@@ -589,7 +589,7 @@ export default function App() {
   };
   /* Sa note s'ouvre (une séance seule, avec sa pièce, sur SON téléphone) :
      la Maison lit une fois ce qu'elle lui propose. */
-  const surSaNote = ecran.k === 'page' && !ecran.page.tetes && !ecran.page.sansPiece && !ecran.page.parInvitee && !auTpe();
+  const surSaNote = ecran.k === 'page' && !ecran.page.tetes && !ecran.page.sansPiece && !ecran.page.parInvitee && !ecran.page.porte && !auTpe();
   useEffect(() => {
     if (!surSaNote || gammeLue.current) return;
     gammeLue.current = true;
@@ -615,7 +615,9 @@ export default function App() {
 
   const partager = async () => {
     const adresse = adresseAPartager();
-    const mot = ecran.k === 'page' && ecran.page.tetes ? 'Peux-tu régler nos séances à la Maison MND ? Le lien :' : 'Peux-tu régler ma séance à la Maison MND ? Le lien :';
+    const mot = ecran.k === 'page' && ecran.page.tetes ? 'Peux-tu régler nos séances à la Maison MND ? Le lien :'
+      : ecran.k === 'page' && ecran.page.porte === 'piece' ? 'Peux-tu régler ma facture à la Maison MND ? Le lien :'
+      : 'Peux-tu régler ma séance à la Maison MND ? Le lien :';
     try {
       if (navigator.share) { await navigator.share({ title: 'Maison MND', text: mot, url: adresse }); return; }
     } catch { /* fermé par elle : rien à dire */ return; }
@@ -645,6 +647,14 @@ export default function App() {
       {(ecran.k === 'page' || ecran.k === 'paiement') && (() => {
         const p = ecran.page;
         const total = p.resteXof + (p.pourboire ? pourboire : 0);
+        /* LA PORTE D'UNE PIÈCE (17 décembre 2026, les Portes du paiement,
+           vague E) : une facture, pas une séance. Comme le foyer et le
+           règlement d'avance, la fenêtre KkiaPay entière (Mobile Money et
+           carte), le merci, et Tap & Go à côté tant que le reste n'a pas
+           bougé ; ni la Gamme, ni MTN direct, ni FedaPay, ni régler à deux :
+           ils vivent sur la note d'une séance. */
+        const simple = !!p.sansPiece || !!p.tetes || p.porte === 'piece';
+        const surLaPage = p.sansPiece ? SUR_LA_PAGE[p.sansPiece] : p.tetes ? 'Régler les séances' : p.porte === 'piece' ? 'Régler la facture' : 'Régler la séance';
         /* SES TROIS ÉCRANS (3 décembre 2026) : ceux qui la concernent, dans
            l'ordre. Un paiement en vol, en vérification, ou le retour de
            FedaPay la gardent sur « Régler », où ils se disent. */
@@ -686,7 +696,7 @@ export default function App() {
           );
         }
         return (
-          <section className="rg-bloc" aria-label={p.sansPiece ? SUR_LA_PAGE[p.sansPiece] : p.tetes ? 'Régler les séances' : 'Régler la séance'}>
+          <section className="rg-bloc" aria-label={surLaPage}>
             {/* OÙ ELLE EN EST : un écran passé se rouvre d'un toucher ; rien
                 ne se rouvre pendant qu'un paiement est en route. */}
             {pasDispo.length > 1 && (
@@ -704,10 +714,10 @@ export default function App() {
                 })}
               </ol>
             )}
-            <p className="rg-sur">{p.sansPiece ? SUR_LA_PAGE[p.sansPiece] : p.tetes ? 'Régler les séances' : 'Régler la séance'}</p>
+            <p className="rg-sur">{surLaPage}</p>
             {p.tetes
               ? <h1 className="rg-titre">Les séances {desTetes(p.tetes.map((x) => x.prenom))}{p.jour ? `, ${jourDit(p.jour)}` : ''}.</h1>
-              : <h1 className="rg-titre">La séance {deLaCliente(p.prenom)}{p.jour ? `, ${jourDit(p.jour)}` : ''}.</h1>}
+              : <h1 className="rg-titre">{p.porte === 'piece' ? 'La facture' : 'La séance'} {deLaCliente(p.prenom)}{p.jour ? `, ${jourDit(p.jour)}` : ''}.</h1>}
             {p.maitre && <p className="rg-doux">Avec {p.maitre}.</p>}
 
             <div className="rg-lignes">
@@ -835,7 +845,7 @@ export default function App() {
                 carte — son choix, jamais celui de la page. Les puces se
                 figent pendant qu'une demande MTN attend sa validation : deux
                 moyens en vol, c'est deux fois le même argent. */}
-            {!p.sansPiece && !p.tetes && (
+            {!simple && (
               <div className="rg-merci">
                 <span className="rg-doux">Comment régler</span>
                 <div className="rg-puces">
@@ -867,7 +877,7 @@ export default function App() {
             </>)}
             {/* MTN RESTE MONTÉ sur les trois écrans, caché hors de « Régler » :
                 une demande en vol ne s'oublie jamais en route (`masque`). */}
-            {!p.sansPiece && !p.tetes && (
+            {!simple && (
               <PayerParMtn jeton={jeton} totalXof={total} pourboireXof={p.pourboire ? pourboire : 0} onOccupe={setMtnOccupe} fraisOfferts={p.fraisMtnOfferts === true}
                 masque={moyen !== 'mtn' || pasVu !== 'regler'} onOuverte={setMtnOuvert} bloque={railsFermes}
                 onGeste={() => { void poseLeSceau(jeton, 'mtn'); }}
@@ -885,15 +895,15 @@ export default function App() {
                 séance qui n'a pas sa pièce (le foyer, le règlement d'avance).
                 Un doigt maintenu une seconde, et la fenêtre s'ouvre sur son
                 téléphone. */}
-            {kkiapayPeutSOuvrir() && retourFp !== 'lecture' && !(moyen === 'mtn' && mtnOuvert && !p.sansPiece && !p.tetes) && (
+            {kkiapayPeutSOuvrir() && retourFp !== 'lecture' && !(moyen === 'mtn' && mtnOuvert && !simple) && (
               <>
-                {moyen === 'mtn' && !mtnOuvert && !p.sansPiece && !p.tetes && (
+                {moyen === 'mtn' && !mtnOuvert && !simple && (
                   <p className="rg-doux rg-petit rg-centre">MTN n’est pas ouvert pour cette séance : le sceau ouvre KkiaPay, qui prend MTN, Moov, Celtiis et la carte.</p>
                 )}
                 {/* MOOV, CELTIIS : SON NUMÉRO D'ABORD (23 novembre 2026). Le
                     sceau attend un numéro qui se lit ; la fenêtre KkiaPay
                     s'ouvre ensuite avec lui. */}
-                {parMobile && !p.sansPiece && !p.tetes && (
+                {parMobile && !simple && (
                   <label className="rg-autre-montant">
                     <span className="rg-doux">Votre numéro {nomDuMoyen}</span>
                     <span className="rg-champ">
@@ -903,8 +913,8 @@ export default function App() {
                     {numeroKkia.replace(/\D/g, '').length >= 10 && !numeroLu && <span className="rg-doux rg-petit">Ce numéro ne se lit pas : dix chiffres, commençant par 01.</span>}
                   </label>
                 )}
-                <Sceau montantXof={total} disabled={ecran.k === 'paiement' || mtnOccupe || railsFermes || (parMobile && !p.sansPiece && !p.tetes && !numeroLu)}
-                  dit={ecran.k === 'paiement' ? 'Paiement en cours…' : railsFermes ? railsFermesDit : parMobile && !p.sansPiece && !p.tetes && !numeroLu ? `Votre numéro ${nomDuMoyen} d’abord` : 'Maintenez le sceau une seconde'}
+                <Sceau montantXof={total} disabled={ecran.k === 'paiement' || mtnOccupe || railsFermes || (parMobile && !simple && !numeroLu)}
+                  dit={ecran.k === 'paiement' ? 'Paiement en cours…' : railsFermes ? railsFermesDit : parMobile && !simple && !numeroLu ? `Votre numéro ${nomDuMoyen} d’abord` : 'Maintenez le sceau une seconde'}
                   onTenue={() => { void poserLeSceau(p); }} />
                 {/* TOUJOURS UNE SORTIE (23 novembre 2026, « on ne peut plus
                     revenir en arrière et modifier ») : pendant le paiement,
@@ -912,9 +922,9 @@ export default function App() {
                     non. La refermer suffit aussi. */}
                 {ecran.k === 'paiement' ? (
                   <p className="rg-centre"><button type="button" className="rg-lien" style={{ padding: '8px 6px' }} onClick={abandonneLePaiementKkiapay}>Changer de moyen</button></p>
-                ) : moyen === 'carte' && !p.sansPiece && !p.tetes ? (
+                ) : moyen === 'carte' && !simple ? (
                   <p className="rg-doux rg-petit rg-centre">KkiaPay s’ouvre pour votre carte. Ses frais s’ajoutent au paiement.</p>
-                ) : parMobile && !p.sansPiece && !p.tetes ? (
+                ) : parMobile && !simple ? (
                   <p className="rg-doux rg-petit rg-centre">KkiaPay s’ouvre avec votre numéro : confirmez, puis tapez votre code secret. Ses frais s’ajoutent au paiement.</p>
                 ) : (
                   <p className="rg-doux rg-petit rg-centre">KkiaPay s’ouvre sur votre téléphone. Ses frais s’ajoutent au paiement.</p>
@@ -925,7 +935,7 @@ export default function App() {
             {/* KKIAPAY NE S'OUVRE PAS : FedaPay prend le relais, pour une séance
                 avec sa pièce (le foyer et le règlement d'avance restent à
                 KkiaPay, comme pour MTN). Rien ne paraît quand KkiaPay marche. */}
-            {(kkiaEnPanne || (!!retourFp && retourFp !== 'lecture')) && (!p.sansPiece && !p.tetes
+            {(kkiaEnPanne || (!!retourFp && retourFp !== 'lecture')) && (!simple
               ? <PayerParFedaPay jeton={jeton} reste={p.resteXof} merciXof={p.pourboire ? pourboire : 0} merciPermis={p.pourboire}
                   bloque={mtnOccupe || ecran.k === 'paiement' || retourFp === 'lecture' || railsFermes} />
               : <p className="rg-doux rg-petit rg-centre">Le paiement en ligne ne répond pas pour l’instant. Réessayez dans un moment, ou réglez à l’accueil.</p>)}
@@ -946,12 +956,19 @@ export default function App() {
             {surSaNote && !surLeReglement && (
               <p className="rg-centre"><button type="button" className="rg-lien" style={{ padding: '6px' }} onClick={() => vaAuPas('gamme')}>Revenir à la Gamme</button></p>
             )}
-            {!surSaNote && !auTpe() && (
+            {/* TAP & GO À CÔTÉ (17 décembre 2026, vague E) : sur la porte d'une
+                pièce seulement, au montant que le lien a noté — il disparaît
+                dès que le reste a bougé (la fonction ne le rend plus). */}
+            {p.porte === 'piece' && p.tapgo && !auTpe() && (
+              <a className="rg-autre" style={{ textAlign: 'center', textDecoration: 'none', display: 'block' }}
+                href={`payer.html?tg=${encodeURIComponent(p.tapgo.parametre)}`}>Régler par Tap & Go, {francs(p.tapgo.totalXof)}</a>
+            )}
+            {!surSaNote && !auTpe() && !p.porte && (
             <div className="rg-puces">
               <button type="button" className="rg-autre" style={{ flex: 1 }} onClick={() => { void ouvreLaGamme(); }}>La Gamme · prendre un soin</button>
             </div>
             )}
-            {!p.parInvitee && !auTpe() && (
+            {!p.parInvitee && !auTpe() && !p.porte && (
               <div className="rg-merci">
                 {p.invitee ? (
                   <>
@@ -990,7 +1007,7 @@ export default function App() {
             ) : (
               <>
                 <button type="button" className="rg-autre" onClick={() => { void partager(); }}>Quelqu’un règle pour moi</button>
-                <p className="rg-doux rg-petit rg-centre">Envoyez-lui ce lien : la personne voit {p.tetes ? 'les séances' : 'la séance'} et le montant, jamais votre numéro.</p>
+                <p className="rg-doux rg-petit rg-centre">Envoyez-lui ce lien : la personne voit {p.tetes ? 'les séances' : p.porte === 'piece' ? 'la facture' : 'la séance'} et le montant, jamais votre numéro.</p>
                 {partage && <p className="rg-doux rg-petit rg-centre">{partage}</p>}
               </>
             )}
@@ -1007,7 +1024,8 @@ export default function App() {
            elles seules —, et « Merci. » à la fin. Rien ne s'empile. */
         const pr = ecran.page.prochainRituel;
         /* Au TPE de poche, la place et les étoiles restent à SON téléphone : « Merci. » d'emblée. */
-        const etape = auTpe() ? 'merci' : pr && !pr.reponse ? 'place' : (ecran.paye && !etoilesFaite ? 'etoiles' : 'merci');
+        /* La porte d'une pièce n'a ni place ni étoiles : elles vivent avec la séance. */
+        const etape = auTpe() || ecran.page.porte ? 'merci' : pr && !pr.reponse ? 'place' : (ecran.paye && !etoilesFaite ? 'etoiles' : 'merci');
 
         if (etape === 'place' && pr) {
           const retenue = placeChoisie;
@@ -1086,7 +1104,7 @@ export default function App() {
                 ? (ecran.paye ? APRES_LE_REGLEMENT[ecran.page.sansPiece] : 'Il n’y a plus rien à régler pour cette séance.')
                 : ecran.page.tetes
                   ? (ecran.paye ? 'Vos reçus arrivent sur WhatsApp, chaque facture jointe.' : 'Il n’y a plus rien à régler pour ces séances.')
-                  : (ecran.paye ? 'Votre reçu arrive sur WhatsApp, la facture jointe.' : 'Il n’y a plus rien à régler pour cette séance.')}</span>
+                  : (ecran.paye ? 'Votre reçu arrive sur WhatsApp, la facture jointe.' : ecran.page.porte === 'piece' ? 'Il n’y a plus rien à régler pour cette facture.' : 'Il n’y a plus rien à régler pour cette séance.')}</span>
               {/* Elle avait terminé elle-même : réglé, le rendez-vous est honoré (6 novembre 2026). */}
               {ecran.honore && <span>Vous pouvez partir : la Maison est prévenue.</span>}
               {ecran.page.prochainRituel?.retenue && (
@@ -1094,7 +1112,7 @@ export default function App() {
               )}
             </div>
             {/* LES NOUVELLES DE LA MAISON (26 novembre 2026) : jamais au TPE, ni pour l'invitée, ni pour un foyer. */}
-            {accordADemander && !auTpe() && !ecran.page.tetes && !ecran.page.parInvitee && <LesNouvelles jeton={jeton} prenom={ecran.page.prenom} />}
+            {accordADemander && !auTpe() && !ecran.page.tetes && !ecran.page.parInvitee && !ecran.page.porte && <LesNouvelles jeton={jeton} prenom={ecran.page.prenom} />}
             {retourDemande() && <a className="rg-autre" href={retourAMaCouronne()}>Revenir à Ma Couronne</a>}
             {auTpe() && <a className="rg-autre" href="tpe.html">Revenir au TPE</a>}
           </section>

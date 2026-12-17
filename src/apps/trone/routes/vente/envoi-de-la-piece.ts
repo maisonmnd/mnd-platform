@@ -15,8 +15,11 @@ import { decisionDEnvoi, enRouteAilleurs, PAPIER_DU_FOYER, pieceDejaPartie, type
 import { noteLaPiecePartie, noteLesPiecesParties } from '../../../../shared/une-piece-un-message';
 import { toast } from '../../../../ds/components';
 import { motDuFoyer, nomsDuFoyer, pdfDuFoyer, useLaPieceEnPdf } from './pdf-de-la-piece';
-import { adresseDuLien, noteLEnvoiDuFoyer, noteLEnvoiDuLien, poseLeLienDeReglement, poseLeLienDuFoyer } from '../../../../shared/regler-la-seance';
-import { saitRegler, saitReglerLeFoyer, saitReglerLePoint, versionDuReglement } from '../../../../shared/regler-la-seance-serveur';
+import { adresseDuLien, demandeLeLienDUnePiece, noteLEnvoiDuFoyer, noteLEnvoiDuLien, poseLeLienDeReglement, poseLeLienDuFoyer } from '../../../../shared/regler-la-seance';
+import { saitRegler, saitReglerLaPiece, saitReglerLeFoyer, saitReglerLePoint, versionDuReglement } from '../../../../shared/regler-la-seance-serveur';
+import { leLienDUnePiece } from '../../../../shared/lien-d-une-piece-pur';
+import { appointmentsStore } from '../../../../shared/agenda';
+import { dossierDuTrone } from '../../../../shared/adresse-publique';
 import { parametreDuLien } from '../../../../shared/regler-la-seance-pur';
 import { prenomDUsage } from '../../../../shared/civilite';
 
@@ -147,16 +150,36 @@ export function useEnvoiDeLaPiece() {
     if (!p) return;
     /* Le même Tap & Go que le pied du PDF : le reste, frais ajoutés. */
     const reste = invoiceResteXof(p.piece);
-    const tg = paiementTapGoDeLaPiece(reste, settings.mndPay);
+    const tg = paiementTapGoDeLaPiece(reste, settings.mndPay, dossierDuTrone());
     const tapgo = tg ? { parametre: parametreTapGo(tg.totalXof, settings.mndPay), lien: tg.qr, totalDit: fmtMoney(tg.totalXof, currency) } : undefined;
+    const tapgoDuLien = tapgo ? { resteXof: reste, parametre: tapgo.parametre, totalXof: tg!.totalXof } : undefined;
     /* RÉGLER SA SÉANCE (25 octobre 2026, « Terminer la séance ») : quand la
        fonction répond, le bouton « Régler » mène à la page de sa séance
        (KkiaPay, et Tap & Go à côté) au lieu du seul numéro à composer. Le
        modèle reste `facture_du_rituel`, déjà approuvé : seul son paramètre
-       change. Sans la fonction, rien ne change. */
-    const jeton = p.piece.apptId && saitRegler(await versionDuReglement())
-      ? poseLeLienDeReglement(p.piece.apptId, tapgo ? { resteXof: reste, parametre: tapgo.parametre, totalXof: tg!.totalXof } : undefined)
-      : null;
+       change. Sans la fonction, rien ne change.
+       TOUTE PIÈCE A SON LIEN (17 décembre 2026, les Portes du paiement,
+       vague E, L03) : le lien se demande au serveur, seul à tirer un jeton
+       (critique #8) ; la seule facture ouverte d'un rendez-vous garde celui
+       du rendez-vous, toute autre a le sien, avec ou sans rendez-vous. Sans
+       réponse (hors ligne, fonction d'avant), le repli d'avant : le jeton du
+       rendez-vous posé au poste, quand la pièce en est la seule facture
+       ouverte (critique #10 : jamais la page d'une autre facture) ; sinon Tap & Go. */
+    const version = await versionDuReglement();
+    let jeton: string | null = null;
+    let rdvDuLien: string | null = null;
+    if (saitReglerLaPiece(version)) {
+      const s = await demandeLeLienDUnePiece(p.piece.id, tapgoDuLien ?? null);
+      if (s && s.etat === 'a-regler') { jeton = s.jeton; rdvDuLien = s.genre === 'rdv' ? s.rdvId ?? null : null; }
+    }
+    if (!jeton && p.piece.apptId && saitRegler(version)) {
+      const rdv = appointmentsStore.get().find((a) => a.id === p.piece.apptId) ?? null;
+      const choix = leLienDUnePiece({ piece: p.piece, piecesDuRdv: invoicesStore.get().filter((i) => i.apptId === p.piece.apptId), rdv });
+      if (choix.genre === 'rdv') {
+        jeton = poseLeLienDeReglement(choix.rdvId, tapgoDuLien);
+        rdvDuLien = jeton ? choix.rdvId : null;
+      }
+    }
     const lien = jeton ? { parametre: parametreDuLien(jeton), lien: adresseDuLien(jeton), totalDit: fmtMoney(reste, currency) } : undefined;
     const r = await envoieLaFactureARegler({
       client: { ...p.destinataire, branchId: p.destinataire.branchId }, pdf: buildPdfData(p.piece),
@@ -164,7 +187,7 @@ export function useEnvoiDeLaPiece() {
       cle: decision.cle,
       tapgo: lien ?? tapgo, enLigne: !!lien,
     });
-    if (r.ok && jeton && p.piece.apptId) noteLEnvoiDuLien(p.piece.apptId);
+    if (r.ok && jeton && rdvDuLien) noteLEnvoiDuLien(rdvDuLien);
     if (r.ok && !r.enAttente && !enRouteAilleurs(r)) noteLaPiecePartie(p.piece.id, infoDuDepart(r, MODELE_FACTURE));
     /* « Renvoyée » seulement si le papier était déjà parti : le même bouton sur une pièce
        vierge est un premier envoi, sur la clé de la pièce (1er novembre 2026). */
@@ -209,7 +232,7 @@ export function useEnvoiDeLaPiece() {
       return prenomDUsage(tete) || 'Une tête';
     };
     const totalXof = ouvertes.reduce((n, p) => n + invoiceResteXof(p), 0);
-    const tg = paiementTapGoDeLaPiece(totalXof, settings.mndPay);
+    const tg = paiementTapGoDeLaPiece(totalXof, settings.mndPay, dossierDuTrone());
     const tapgo = tg ? { parametre: parametreTapGo(tg.totalXof, settings.mndPay), lien: tg.qr, totalDit: fmtMoney(tg.totalXof, currency) } : undefined;
     /* LE BOUTON MÈNE À « RÉGLER » (28 octobre 2026, « le bouton lien de
        paiement doit mener au bouton Régler pour passer par KkiaPay ») : quand
@@ -275,7 +298,7 @@ export function useEnvoiDeLaPiece() {
     if (!payeur?.phone?.trim()) { toast('Point non envoyé : le payeur du compte n’a pas de numéro sur sa fiche.'); return null; }
     const jour = aujourdhui();
     const totalXof = ouvertes.reduce((n, p) => n + invoiceResteXof(p), 0);
-    const tg = paiementTapGoDeLaPiece(totalXof, settings.mndPay);
+    const tg = paiementTapGoDeLaPiece(totalXof, settings.mndPay, dossierDuTrone());
     const tapgo = tg ? { parametre: parametreTapGo(tg.totalXof, settings.mndPay), lien: tg.qr, totalDit: fmtMoney(tg.totalXof, currency) } : undefined;
     const rdvs = ouvertes.map((p) => p.apptId ?? '');
     const unSeulJour = new Set(ouvertes.map((p) => p.date)).size === 1;

@@ -115,7 +115,13 @@ const enClairDuLibelle = (libelle: string, services: readonly { name?: unknown; 
    pose le merci au jour et dans la caisse de CE versement (`pourboiresPoses`, `lesPosesAvecLeMerci`). Dans la
    fonction, rien ne bouge : l'argent passe par `verse_sur_la_piece`, et c'est la base qui pose ce merci (migration
    0297, `pose_le_merci_a_son_jour`, la même règle). */
-const VERSION = '2026-12-16-b';
+/* 2026-12-17-a : la quatrième porte, le lien d'une pièce (les Portes du paiement, vague E, L03). Un jeton de la table
+   `liens_de_reglement` (0301, porte « piece », tiré par terminer-et-regler, action `lien`) ouvre la page d'UNE facture,
+   avec ou sans rendez-vous : `lire` rend `pageDeLaPiece` (porte « piece »), `regler` pose l'argent par
+   `verse_sur_la_piece` sous la référence `reg-lien-<jeton>`, le filet et la relève du registre la reprennent (genre
+   « lien »). Un jeton d'avant (`lienDeReglement.anciens`, critique #8) ouvre encore son rendez-vous. Sans la table (la
+   fonction avant 0301), aucun lien de pièce : jamais une panne. Porte aussi M1 (2026-12-16-b), jamais déployée seule. */
+const VERSION = '2026-12-17-a';
 
 const SUPABASE_URL = Deno.env.get('SUPABASE_URL')!;
 const SERVICE_KEY = Deno.env.get('SERVICE_KEY') ?? Deno.env.get('SUPABASE_SERVICE_ROLE_KEY')!;
@@ -256,6 +262,8 @@ export function jetonDuParametre(tg: unknown): string | null {
 export const referenceDuRdv = (rdvId: string): string => `${PREFIXE_DE_LA_REFERENCE}${rdvId}`;
 
 export const referenceDuFoyer = (jeton: string): string => `${PREFIXE_DE_LA_REFERENCE}foyer-${jeton}`;
+
+export const referenceDuLien = (jeton: string): string => `${PREFIXE_DE_LA_REFERENCE}lien-${jeton}`;
 
 export const jourDeCotonou = (d: Date): string => new Date(d.getTime() + DECALAGE_DE_COTONOU_MS).toISOString().slice(0, 10);
 
@@ -452,6 +460,42 @@ export function pageDuLien(o: { rdv: RdvLu | null; piece: PieceLue | null; nomDe
   };
 }
 
+export type LienDUnePieceLu = { jeton: string; tapgo?: { resteXof?: unknown; parametre?: unknown; totalXof?: unknown } | null };
+
+export function pageDeLaPiece(o: {
+  piece: PieceLue | null; lien: LienDUnePieceLu; nomDeLaCliente?: string; prenom?: string; branchId?: string; maintenant: Date;
+  rdvDesFrais?: unknown; fraisScelles?: boolean;
+}) {
+  const p = o.piece && (o.piece.kind ?? 'facture') === 'facture' ? o.piece : null;
+  const vivante = p && p.status !== 'annulée' ? p : null;
+  const totalXof = vivante ? totalDeLaPiece(vivante) : 0;
+  const recuXof = vivante ? regleDeLaPiece(vivante) : 0;
+  const resteXof = vivante ? resteDeLaPiece(vivante) : 0;
+  const etat: EtatDuLien = !p ? 'introuvable' : !vivante ? 'annule' : resteXof > 0 ? 'a-regler' : 'reglee';
+  const t = o.lien.tapgo;
+  const tapgo = t && etat === 'a-regler' && Math.round(n(t.resteXof)) === resteXof && typeof t.parametre === 'string' && t.parametre
+    ? { parametre: t.parametre, totalXof: Math.round(n(t.totalXof)) }
+    : undefined;
+  return {
+    etat,
+    /* LA PORTE : la page sait qu'elle règle une facture, pas une séance. */
+    porte: 'piece' as const,
+    prenom: String(o.prenom ?? '').trim().replace(/\s+/g, ' ') || prenomDe(o.nomDeLaCliente ?? p?.clientName),
+    maitre: '',
+    jour: p?.date ?? '',
+    lignes: vivante ? lignesDites(vivante) : [],
+    totalXof,
+    recuXof,
+    resteXof,
+    gesteXof: n(vivante?.gesteDeLaMaison?.xof),
+    pourboire: !!vivante && !(n(vivante.tipXof) > 0),
+    reference: referenceDuLien(o.lien.jeton),
+    branchId: o.branchId ?? '',
+    ...(tapgo ? { tapgo } : {}),
+    ...(etat === 'a-regler' && fraisOffertsDuRdv(o.rdvDesFrais, o.fraisScelles === true) ? { fraisMtnOfferts: true } : {}),
+  };
+}
+
 export function repartitionDuFoyer(payeXof: number, restes: readonly { id: string; resteXof: number }[]):
   { ok: true; parts: { id: string; montantXof: number }[]; pourboireXof: number } | { ok: false; raison: 'deja_reglee' | 'montant' } {
   const paye = Math.round(n(payeXof));
@@ -537,7 +581,7 @@ export function genreDeLaReference(reference: unknown): { genre: GenreDeLaRefere
   for (const [genre, prefixe] of PREFIXES_DE_LA_RELEVE) {
     if (!r.startsWith(prefixe)) continue;
     const cle = r.slice(prefixe.length);
-    if (genre === 'foyer') return estUnJeton(cle) ? { genre, cle } : null;
+    if (genre === 'foyer' || genre === 'lien') return estUnJeton(cle) ? { genre, cle } : null;
     return cle ? { genre, cle } : null;
   }
   return null;
@@ -552,7 +596,7 @@ export type LigneDuRegistre = {
   porteXof?: number;
 };
 
-export type LigneAPoser = { id: string; genre: 'foyer' | 'rdv'; cle: string; montantXof: number; recuLe: number };
+export type LigneAPoser = { id: string; genre: GenreDeLaReference; cle: string; montantXof: number; recuLe: number };
 
 export type LigneAMarquer = LigneAPoser & { rangee: boolean };
 
@@ -592,15 +636,14 @@ function laLigneDeLaReleve(l: LigneDuRegistre, t: number): { ligne: LigneAPoser;
   if (String(d.origine ?? '') === 'tpe') return null;
   if (String(d.poseLe ?? '').trim()) return null;
   const g = genreDeLaReference(d.partnerId);
-  /* Le lien d'une pièce n'existe pas encore : classé, il attend son lot. */
-  if (!g || g.genre === 'lien') return null;
+  if (!g) return null;
   const recuLe = Date.parse(String(d.at ?? ''));
   if (!Number.isFinite(recuLe)) return null;
   if (t - recuLe < LA_RELEVE_ATTEND_MS || t - recuLe >= PAIEMENT_EN_VERIFICATION_MS) return null;
   const montantXof = Math.round(n(d.amountXof));
   if (!(montantXof > 0)) return null;
   return {
-    ligne: { id, genre: g.genre === 'foyer' ? 'foyer' : 'rdv', cle: g.cle, montantXof, recuLe },
+    ligne: { id, genre: g.genre, cle: g.cle, montantXof, recuLe },
     porteXof: Math.max(0, Math.round(n(l.porteXof))),
     aRapprocherXof: Math.max(0, Math.round(n(d.aRapprocherXof))),
   };
@@ -1053,12 +1096,56 @@ async function leRdvDuJetonOuDeLInvitee(jeton: string): Promise<{ rdv: Ligne; pa
   return lues.length === 1 ? { rdv: lues[0], parInvitee: true } : null;
 }
 
-/** Le rendez-vous du jeton : un seul, sinon personne. */
+/** Le rendez-vous du jeton : un seul, sinon personne. UN JETON D'AVANT
+    (17 décembre 2026, critique #8) : deux postes avaient tiré chacun le leur,
+    la fusion a gardé l'un et rangé l'autre dans `anciens` ; le message déjà
+    parti avec le second ouvre encore la même séance (sa référence est celle
+    du rendez-vous, pas du jeton). */
 async function leRdvDuJeton(jeton: string): Promise<Ligne | null> {
   const { data, error } = await admin.from('appointments').select('id,branch_id,data')
     .eq('data->lienDeReglement->>jeton', jeton).limit(2);
   if (error) throw new Error(error.message);
-  return data && data.length === 1 ? (data[0] as Ligne) : null;
+  if (data && data.length > 0) return data.length === 1 ? (data[0] as Ligne) : null;
+  const { data: dAvant, error: refus } = await admin.from('appointments').select('id,branch_id,data')
+    .filter('data->lienDeReglement->anciens', 'cs', JSON.stringify([jeton])).limit(2);
+  if (refus) throw new Error(refus.message);
+  return dAvant && dAvant.length === 1 ? (dAvant[0] as Ligne) : null;
+}
+
+/* ══ LA QUATRIÈME PORTE : LE LIEN D'UNE PIÈCE — 17 décembre 2026 ═════════
+   Les Portes du paiement, vague E (L03). Une facture sans rendez-vous, ou
+   l'une de plusieurs factures ouvertes d'un rendez-vous, a son lien dans
+   `liens_de_reglement` (0301), porte « piece », cible l'identifiant de la
+   pièce. Le jeton se tire au seul serveur (terminer-et-regler, action
+   `lien`) ; ici on le lit. Un jeton remplacé (`remplace_par`) mène au
+   vivant ; un jeton d'avant (`anciens`) aussi. La table absente (la
+   fonction servie avant 0301) ne fait rien tomber : aucun lien de pièce. */
+type LienDUnePiece = { jeton: string; porte: string; cible: string; branch_id: string | null; tapgo: any; anciens?: string[] | null; remplace_par?: string | null; data: any };
+const CHAMPS_DU_LIEN = 'jeton,porte,cible,branch_id,tapgo,anciens,remplace_par,data';
+/** La table n'est pas encore là : rien à lire, jamais une panne. */
+const sansLaTableDesLiens = (e: { code?: string; message?: string } | null | undefined): boolean =>
+  !!e && (e.code === '42P01' || e.code === 'PGRST205' || /does not exist|schema cache/i.test(String(e.message ?? '')));
+async function leLienDuJeton(jeton: string): Promise<LienDUnePiece | null> {
+  let cherche = jeton;
+  for (let pas = 0; pas < 3; pas++) {
+    const { data, error } = await admin.from('liens_de_reglement').select(CHAMPS_DU_LIEN).eq('jeton', cherche).eq('porte', 'piece').maybeSingle();
+    if (error) { if (sansLaTableDesLiens(error)) return null; throw new Error(error.message); }
+    if (!data) break;
+    const l = data as LienDUnePiece;
+    if (!l.remplace_par) return l;
+    cherche = String(l.remplace_par);
+  }
+  if (cherche !== jeton) return null;
+  const { data: dAvant, error: refus } = await admin.from('liens_de_reglement').select(CHAMPS_DU_LIEN)
+    .eq('porte', 'piece').is('remplace_par', null).contains('anciens', [jeton]).limit(2);
+  if (refus) { if (sansLaTableDesLiens(refus)) return null; throw new Error(refus.message); }
+  return dAvant && dAvant.length === 1 ? (dAvant[0] as LienDUnePiece) : null;
+}
+/** La pièce du lien, relue à l'instant. */
+async function laPieceDuLien(lien: LienDUnePiece): Promise<Ligne | null> {
+  const { data, error } = await admin.from('invoices').select('id,branch_id,data').eq('id', lien.cible).maybeSingle();
+  if (error) throw new Error(error.message);
+  return (data ?? null) as Ligne | null;
 }
 
 /** Les pièces du rendez-vous, relues à l'instant. */
@@ -1682,6 +1769,111 @@ async function lireLeFoyer(jeton: string, rdvsLus: Ligne[], noteLOuverture: bool
   return json({ ok: true, rattrapes, page: await avecLesMotsEnClair(pageDuFoyer({ tetes, jeton, branchId: rdvs[0]?.branch_id, maintenant: new Date() })), ...(enVerification ? { enVerification } : {}) });
 }
 
+/** L'ARGENT D'UNE PIÈCE POSÉ (17 décembre 2026, vague E) : le registre
+    d'abord, à la référence du lien (`reg-lien-<jeton>`), puis la pièce par la
+    porte de la base (`verse_sur_la_piece`), comme le rendez-vous. Le
+    rendez-vous de la pièce, s'il y en a un, n'est pas touché : la pièce
+    réglée suffit au Trône (limite dite : pas d'honneur de sortie ici). Une
+    pièce disparue ou annulée : la porte range l'argent « à rapprocher ». */
+async function appliquerALaPiece(lien: LienDUnePiece, t: { id: string; amountXof: number; feesXof: number; source?: string }, choix: ChoixDeLaPage = SANS_CHOIX, parSonPaiement = false): Promise<
+  { ok: true; deja?: boolean; versementXof: number; pourboireXof: number; aRapprocherXof?: number; resteXof?: number; honore?: boolean } | { ok: false; erreur: string; status: number }
+> {
+  const reference = referenceDuLien(lien.jeton);
+  const pieceLigne = await laPieceDuLien(lien);
+  const { error: insErr } = await admin.from('payments').insert({
+    id: t.id, branch_id: lien.branch_id ?? pieceLigne?.branch_id ?? null,
+    data: {
+      id: t.id, branchId: lien.branch_id ?? pieceLigne?.branch_id ?? undefined, provider: 'kkiapay', amountXof: t.amountXof, feesXof: t.feesXof,
+      method: t.source ?? undefined, partnerId: reference, clientId: pieceLigne?.data?.clientId || undefined, pieceId: lien.cible,
+      status: 'success', at: new Date().toISOString(),
+    },
+  });
+  if (insErr) {
+    if (insErr.code !== '23505') throw new Error(insErr.message);
+    const { data: inscrit } = await admin.from('payments').select('data').eq('id', t.id).maybeSingle();
+    if (String(inscrit?.data?.partnerId ?? '') !== reference) return { ok: false, erreur: 'transaction_deja_utilisee', status: 409 };
+  }
+  const piece: PieceLue | null = pieceLigne ? { ...(pieceLigne.data ?? {}), id: pieceLigne.id } : null;
+  if (piece && dejaInscrit(piece, t.id)) {
+    /* Un rejeu, ou un autre lecteur l'a posée sans son merci : son règlement le lui rend (seconde relecture A6). */
+    const pourboireXof = parSonPaiement ? await rendsSonMerci(piece.id, `${PREFIXE_DU_VERSEMENT}${t.id}`, t, choix) : 0;
+    return { ok: true, deja: true, versementXof: 0, pourboireXof };
+  }
+  const quand = new Date();
+  const v = versementEnLigne({ transactionId: t.id, montantXof: t.amountXof, source: t.source, quand });
+  const { id: _cle, amountXof: _montant, ...ligne } = v;
+  const pose = await verseSurLaPiece(lien.cible, {
+    id: v.id, montantXof: t.amountXof, pourboireChoisiXof: choix.pourboireXof,
+    ...(choix.resteVuXof !== undefined ? { resteVuXof: choix.resteVuXof } : {}),
+    quand: quand.toISOString(), ligne,
+    trace: { transactionId: t.id, payeLe: quand.toISOString(), fraisXof: t.feesXof, parLeLien: lien.jeton, ...(moyenDit(t.source) ? { moyen: moyenDit(t.source) } : {}) },
+    defauts: { payment: CAISSE_EN_LIGNE, cashbox: CAISSE_EN_LIGNE },
+    registre: t.id,
+    ...(parSonPaiement ? { rendsLeMerci: true } : {}),
+  });
+  if (!pose.ok) {
+    if (pose.raison === 'piece_introuvable' || pose.raison === 'piece_annulee') return { ok: false, erreur: 'sans_piece', status: 409 };
+    throw new Error(`verse_sur_la_piece : ${pose.raison ?? '?'}`);
+  }
+  if (pose.dejaVerse) return { ok: true, deja: true, versementXof: 0, pourboireXof: Math.max(0, Math.round(Number(pose.pourboireXof) || 0)) };
+  const verse = Math.round(Number(pose.versementXof) || 0);
+  if (verse <= 0) return { ok: false, erreur: 'deja_reglee', status: 409 };
+  /* Le lien sait qu'il a servi (le Trône le lit) ; une écriture manquée ne défait rien. */
+  const { error: note } = await admin.from('liens_de_reglement')
+    .update({ data: { ...(lien.data ?? {}), payeLe: quand.toISOString() }, updated_at: quand.toISOString() }).eq('jeton', lien.jeton);
+  if (note) console.error('regler-la-seance : le lien n a pas note son reglement', note.message.slice(0, 160));
+  return {
+    ok: true, versementXof: verse, pourboireXof: Math.round(Number(pose.pourboireXof) || 0),
+    aRapprocherXof: Math.round(Number(pose.aRapprocherXof) || 0), resteXof: Math.round(Number(pose.resteXof) || 0),
+  };
+}
+
+/** LE FILET DU LIEN D'UNE PIÈCE : les transactions du registre à sa référence, pas encore posées. */
+async function rattrapeLaPiece(lien: LienDUnePiece, choix: ChoixDeLaPage = SANS_CHOIX, plusVieuxQueMs = 0, releve?: LaReleve): Promise<number> {
+  const { data } = await admin.from('payments').select('id,data').eq('data->>partnerId', referenceDuLien(lien.jeton)).limit(20);
+  let poses = 0;
+  for (const row of data ?? []) {
+    const d = row.data ?? {};
+    if (String(d.status ?? '') !== 'success' || String(d.provider ?? 'kkiapay') !== 'kkiapay') continue;
+    if (releve && String(row.id) !== releve.transactionId) continue;
+    if (!assezVieux(d, plusVieuxQueMs)) continue;
+    try {
+      if (releve) releve.essayee = true;
+      const r = await appliquerALaPiece(lien, { id: String(row.id), amountXof: Math.round(Number(d.amountXof) || 0), feesXof: Math.round(Number(d.feesXof) || 0), source: d.method }, choix);
+      if (r.ok && !r.deja) poses += 1;
+    } catch (e) {
+      console.error('regler-la-seance : le filet du lien n a pas pose', String(row.id).slice(0, 8), e instanceof Error ? e.message.slice(0, 160) : String(e));
+      if (releve) releve.panne = e instanceof Error ? e.message.slice(0, 160) : String(e);
+    }
+  }
+  return poses;
+}
+
+/** LA PAGE DU LIEN D'UNE PIÈCE : le filet d'abord, puis la pièce relue, son
+    prénom, la marque des frais offerts de SON rendez-vous (scellée, comme à
+    la porte du rendez-vous), et un paiement arrivé pas encore posé. */
+async function lireLaPiece(lien: LienDUnePiece, noteLOuverture: boolean, choix: ChoixDeLaPage = SANS_CHOIX, veille = false) {
+  const rattrapes = veille ? await rattrapeLaPiece(lien, SANS_CHOIX, LA_CHANCE_DE_SA_PAGE_MS) : await rattrapeLaPiece(lien, choix);
+  if (noteLOuverture && !lien.data?.ouvertLe) {
+    const le = new Date().toISOString();
+    const { error } = await admin.from('liens_de_reglement').update({ data: { ...(lien.data ?? {}), ouvertLe: le }, updated_at: le }).eq('jeton', lien.jeton);
+    if (error) console.error('regler-la-seance : l ouverture du lien n a pas ete notee', error.message.slice(0, 160));
+  }
+  const pieceLigne = await laPieceDuLien(lien);
+  const piece: PieceLue | null = pieceLigne ? { ...(pieceLigne.data ?? {}), id: pieceLigne.id } : null;
+  const prenom = piece ? await prenomDUsageDe(piece.clientId, piece.clientName) : '';
+  const apptId = String(piece?.apptId ?? '');
+  const { data: rdvDesFrais } = apptId ? await admin.from('appointments').select('id,data').eq('id', apptId).maybeSingle() : { data: null };
+  const fraisScelles = rdvDesFrais ? await marqueScellee(Deno.env.get('SUPABASE_SERVICE_ROLE_KEY') ?? '', rdvDesFrais.id, rdvDesFrais.data) : false;
+  const portes = new Set(lesIdsPortes([{ data: piece }]));
+  const enVerification = await paiementEnVerification(referenceDuLien(lien.jeton), (tx) => portes.has(`${PREFIXE_DU_VERSEMENT}${tx}`));
+  const page = pageDeLaPiece({
+    piece, lien: { jeton: lien.jeton, tapgo: lien.tapgo ?? null }, prenom, branchId: lien.branch_id ?? pieceLigne?.branch_id ?? '',
+    maintenant: new Date(), rdvDesFrais: rdvDesFrais?.data ?? null, fraisScelles,
+  });
+  return json({ ok: true, rattrapes, page: await avecLesMotsEnClair(page), ...(enVerification ? { enVerification } : {}) });
+}
+
 /* LA VEILLE DU TRÔNE (seconde relecture A6, 1er décembre 2026) : le QR du
    Trône relit le lien toutes les cinq secondes pour voir « réglé ». Cette
    lecture-là (`veille`) laisse d'abord poser sa page : poser tout de suite,
@@ -1706,6 +1898,9 @@ async function lire(req: Request, b: any, noteLOuverture: boolean, veille = fals
   if (!rdv) {
     const foyer = await lesRdvsDuFoyer(jeton);
     if (foyer.length > 0) return await lireLeFoyer(jeton, foyer, noteLOuverture, choix, veille);
+    /* La quatrième porte (17 décembre 2026) : le lien d'une pièce. */
+    const lienDUnePiece = await leLienDuJeton(jeton);
+    if (lienDUnePiece) return await lireLaPiece(lienDUnePiece, noteLOuverture, choix, veille);
     return json({ ok: true, page: pageDuLien({ rdv: null, piece: null, maintenant: new Date() }) });
   }
   const rattrapes = veille ? await rattrapeLeRegistre(rdv, SANS_CHOIX, LA_CHANCE_DE_SA_PAGE_MS) : await rattrapeLeRegistre(rdv, choix);
@@ -1754,13 +1949,17 @@ async function regler(req: Request, b: any) {
   if (!estUnJeton(jeton) || !transactionId) return json({ error: 'bad_request' }, 400);
   const rdv = (await leRdvDuJetonOuDeLInvitee(jeton))?.rdv ?? null;
   const foyer = rdv ? [] : await lesRdvsDuFoyer(jeton);
-  if (!rdv && foyer.length === 0) return json({ error: 'lien_introuvable' }, 404);
+  /* La quatrième porte (17 décembre 2026) : le lien d'une pièce. */
+  const lienDUnePiece = rdv || foyer.length > 0 ? null : await leLienDuJeton(jeton);
+  if (!rdv && foyer.length === 0 && !lienDUnePiece) return json({ error: 'lien_introuvable' }, 404);
   const tx = await transaction(transactionId);
   if ((tx.status ?? '').toUpperCase() !== 'SUCCESS') return json({ error: 'echec', detail: tx.failureMessage ?? tx.status ?? '' }, 402);
   const argent = { id: transactionId, amountXof: Math.round(Number(tx.amount ?? 0)), feesXof: Math.round(Number(tx.fees ?? 0)), source: tx.source };
   /* Le merci qu'elle a choisi et le reste qu'elle voyait (1er décembre 2026) : la page les dit, la porte en juge. */
   const choix = choixDeLaPage(b);
-  const r = rdv ? await appliquer(rdv, argent, choix, true) : await appliquerAuFoyer(jeton, foyer, argent, choix, true);
+  const r = rdv ? await appliquer(rdv, argent, choix, true)
+    : lienDUnePiece ? await appliquerALaPiece(lienDUnePiece, argent, choix, true)
+      : await appliquerAuFoyer(jeton, foyer, argent, choix, true);
   if (!r.ok) return json({ error: r.erreur }, r.status);
   /* `honore` : elle avait terminé elle-même et tout est réglé, le rendez-vous
      vient de passer honoré. La page lui dit qu'elle peut partir.
@@ -2749,8 +2948,24 @@ async function ceQuiEstPorte(lignes: readonly LigneAPoser[]): Promise<Map<string
   const duFoyer = await lesLignesOu<Ligne>('appointments', 'data->lienDuFoyer->>jeton', lignes.filter((l) => l.genre === 'foyer').map((l) => l.cle), 'id,branch_id,data');
   const pieces = await lesLignesOu<{ id: string; data: any }>('invoices', 'data->>apptId',
     [...lignes.filter((l) => l.genre === 'rdv').map((l) => l.cle), ...duFoyer.map((r) => r.id)], 'id,data');
+  /* LE LIEN D'UNE PIÈCE (17 décembre 2026) : son jeton dit sa pièce, la pièce dit ce qu'elle porte. */
+  const jetonsDesLiens = lignes.filter((l) => l.genre === 'lien').map((l) => l.cle);
+  let liens: { jeton: string; cible: string }[] = [];
+  if (jetonsDesLiens.length) {
+    try {
+      liens = await lesLignesOu<{ jeton: string; cible: string }>('liens_de_reglement', 'jeton', jetonsDesLiens, 'jeton,cible');
+    } catch (e) {
+      if (!sansLaTableDesLiens({ message: e instanceof Error ? e.message : String(e) })) throw e;
+    }
+  }
+  const piecesDesLiens = liens.length ? await lesLignesOu<{ id: string; data: any }>('invoices', 'id', liens.map((x) => x.cible), 'id,data') : [];
   const porte = new Map<string, number>();
   for (const l of lignes) {
+    if (l.genre === 'lien') {
+      const cible = liens.find((x) => x.jeton === l.cle)?.cible;
+      porte.set(l.id, porteDeLaTransaction(l.id, piecesDesLiens.filter((p) => p.id === cible).map((p) => p.data), []));
+      continue;
+    }
     const rdvs = l.genre === 'rdv' ? parId.filter((r) => r.id === l.cle) : duFoyer.filter((r) => String(r.data?.lienDuFoyer?.jeton ?? '') === l.cle);
     const ids = new Set(l.genre === 'rdv' ? [l.cle] : rdvs.map((r) => r.id));
     const siennes = pieces.filter((p) => ids.has(String(p.data?.apptId ?? '')));
@@ -2829,6 +3044,11 @@ async function poserLeRegistre(req: Request, b: any) {
         /* Un jeton remplacé (la liste du foyer a changé) : rien ne se pose, la ligne attend la liste du soir. */
         if (!leFoyerEstEntier(rdvs)) { ignorees += 1; continue; }
         await rattrapeLeFoyer(l.cle, rdvs, SANS_CHOIX, LA_RELEVE_ATTEND_MS, releve);
+      } else if (l.genre === 'lien') {
+        /* Le lien d'une pièce (17 décembre 2026) : son jeton relu, par les chemins de son filet. */
+        const lien = await leLienDuJeton(l.cle);
+        if (!lien) { ignorees += 1; continue; }
+        await rattrapeLaPiece(lien, SANS_CHOIX, LA_RELEVE_ATTEND_MS, releve);
       } else {
         const { data: rdv, error: lecture } = await admin.from('appointments').select('id,branch_id,data').eq('id', l.cle).maybeSingle();
         if (lecture) throw new Error(lecture.message);

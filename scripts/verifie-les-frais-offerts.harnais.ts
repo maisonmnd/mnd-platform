@@ -578,6 +578,10 @@ class Requete {
   constructor(public table: string) {}
   select(_c?: string, o?: { count?: string; head?: boolean }) { if (this.mode === 'update') this.rend = true; if (o?.count) this.compte = true; return this; }
   eq(c: string, v: unknown) { this.filtres.push((r) => String(lit(r, c) ?? '') === String(v)); return this; }
+  /* Vague E (17 décembre 2026) : la quatrième porte lit un jeton d'avant (`anciens`, « cs ») et le lien vivant (`is null`). */
+  filter(c: string, op: string, v: string) { const voulu = JSON.parse(v) as unknown[]; this.filtres.push((r) => { const y = lit(r, c); return op === 'cs' && Array.isArray(y) && voulu.every((z) => y.includes(z)); }); return this; }
+  contains(c: string, vs: unknown[]) { this.filtres.push((r) => { const y = lit(r, c); return Array.isArray(y) && vs.every((z) => y.includes(z)); }); return this; }
+  is(c: string, v: unknown) { this.filtres.push((r) => (lit(r, c) ?? null) === v); return this; }
   gte(c: string, v: unknown) { this.filtres.push((r) => String(lit(r, c) ?? '') >= String(v)); return this; }
   limit(k: number) { this.lim = k; return this; }
   maybeSingle() { this.seul = true; return this; }
@@ -627,7 +631,7 @@ const remplis = (rdv: object = {}) => {
 };
 {
   remplis();
-  dit('regler-la-seance dit sa version : 2026-12-16-b', (await regler()).corps?.version === '2026-12-16-b', '');
+  dit('regler-la-seance dit sa version : 2026-12-17-a', (await regler()).corps?.version === '2026-12-17-a', '');
   remplis({ fraisOfferts: MARQUE_REGLER });
   const lu = await regler({ action: 'lire', jeton: JETON });
   dit('la page Regler d un rendez-vous marque (sceau verifie) : fraisMtnOfferts, au juste reste (30 000 F)', lu.status === 200 && lu.corps.page?.etat === 'a-regler' && lu.corps.page?.resteXof === 30000 && lu.corps.page?.fraisMtnOfferts === true, lu.corps);
@@ -668,9 +672,12 @@ const remplis = (rdv: object = {}) => {
   const hors = sansCommentaires(t.slice(0, a) + t.slice(b, s1) + t.slice(s2));
   dit('... regler-la-seance ne lit la marque que dans sa copie de la regle (pageDuLien) et dans le bloc du sceau : le reglement KkiaPay ne la connait pas',
     a > 0 && b > a && s1 > b && s2 > s1 && !/fraisOfferts|fraisMtnOfferts/.test(hors), (hors.match(/.{0,60}fraisM?t?n?Offerts.{0,60}/) ?? [''])[0]);
-  dit('... la page lit le verdict du sceau pour CE rendez-vous, par la cle de service, et le passe a la regle',
+  /* 17 décembre 2026 (vague E) : la page d'une facture lit aussi le verdict, celui du rendez-vous de SA pièce, et le passe à sa règle (pageDeLaPiece). */
+  dit('... la page lit le verdict du sceau pour CE rendez-vous (et la facture seule, pour le rendez-vous de sa piece), par la cle de service, et le passe a la regle',
     /const fraisScelles = await marqueScellee\(Deno\.env\.get\('SUPABASE_SERVICE_ROLE_KEY'\) \?\? '', rdv\.id, rdv\.data\);\s*return json\(\{ ok: true, rattrapes, page: await avecLesMotsEnClair\(pageDuLien\(\{ rdv: r, piece, prenom, branchId: rdv\.branch_id, maintenant: new Date\(\), parInvitee, fraisScelles,/.test(hors)
-    && (hors.match(/marqueScellee\(/g) ?? []).length === 1, (hors.match(/.{0,80}marqueScellee\(.{0,80}/g) ?? []));
+    && /const fraisScelles = rdvDesFrais \? await marqueScellee\(Deno\.env\.get\('SUPABASE_SERVICE_ROLE_KEY'\) \?\? '', rdvDesFrais\.id, rdvDesFrais\.data\) : false;/.test(hors)
+    && /maintenant: new Date\(\), rdvDesFrais: rdvDesFrais\?\.data \?\? null, fraisScelles,/.test(hors)
+    && (hors.match(/marqueScellee\(/g) ?? []).length === 2, (hors.match(/.{0,80}marqueScellee\(.{0,80}/g) ?? []));
 }
 
 /* ══ 4. LE TRÔNE ET LA PAGE, dans leur source ═════════════════════════════ */

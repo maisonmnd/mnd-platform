@@ -29,6 +29,8 @@
    LES VERSEMENTS D'UNE FACTURE se réunissent par identifiant au lieu de se
    remplacer (2 décembre 2026, plus bas). */
 
+import { reunisLesLiensDeReglement } from './lien-d-une-piece-pur';
+
 type Objet = Record<string, unknown>;
 
 const estObjet = (x: unknown): x is Objet => !!x && typeof x === 'object' && !Array.isArray(x);
@@ -192,6 +194,18 @@ export function fusionneLesChamps<T>(base: unknown, notre: T, leur: unknown, leu
          entier, qui retirerait ce que le serveur a posé. */
       w = reunis.dispute && leurGagneLesDisputes
         ? (reunisParIdentifiant(base[k], notre[k], leur[k], false)?.valeur ?? v) : v;
+    } else if (nousAvonsChange && ilsOntChange && n !== l && table === 'appointments' && k === 'lienDeReglement'
+      && reunisLesLiensDeReglement(leurGagneLesDisputes ? leur[k] : notre[k], leurGagneLesDisputes ? notre[k] : leur[k])
+        !== (leurGagneLesDisputes ? leur[k] : notre[k])) {
+      /* DEUX POSTES, DEUX JETONS (17 décembre 2026, les Portes du paiement,
+         vague E, critique #8) : un poste hors ligne a tiré son jeton pendant
+         que le serveur en posait un autre. Le lien du gagnant reste ; le
+         jeton du perdant entre dans ses `anciens`, que la page « Régler »
+         lit aussi : les deux messages partis mènent à la même séance. Rien
+         ne se garde en conflit : aucun lien parti ne se perd. */
+      disputes.push(k);
+      v = reunisLesLiensDeReglement(leurGagneLesDisputes ? leur[k] : notre[k], leurGagneLesDisputes ? notre[k] : leur[k]);
+      w = v;
     } else if (nousAvonsChange && ilsOntChange && n !== l) {
       disputes.push(k);
       if (leurGagneLesDisputes) perdus.push(k);

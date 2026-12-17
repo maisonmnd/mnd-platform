@@ -112,6 +112,9 @@ class Requete {
     return this;
   }
   eq(c: string, v: unknown) { this.filtres.push((l) => String(valeur(l, c)) === String(v)); return this; }
+  /* Vague E (17 décembre 2026) : la quatrième porte lit un jeton d'avant (`anciens`, « cs ») et le lien vivant (`is null`). */
+  filter(c: string, op: string, v: string) { const voulu = JSON.parse(v) as unknown[]; this.filtres.push((l) => { const y = valeur(l, c); return op === 'cs' && Array.isArray(y) && voulu.every((z) => y.includes(z)); }); return this; }
+  contains(c: string, vs: unknown[]) { this.filtres.push((l) => { const y = valeur(l, c); return Array.isArray(y) && vs.every((z) => y.includes(z)); }); return this; }
   neq(c: string, v: unknown) { this.filtres.push((l) => String(valeur(l, c)) !== String(v)); return this; }
   gt(c: string, v: unknown) { this.filtres.push((l) => String(valeur(l, c) ?? '') > String(v)); return this; }
   gte(c: string, v: unknown) { this.filtres.push((l) => String(valeur(l, c) ?? '') >= String(v)); return this; }
@@ -212,7 +215,10 @@ const client = {
 };
 
 /* ── Deno, Meta, la tache de fond ── */
+/* Une seule adresse publique (17 decembre 2026, L06) : le secret MND_ADRESSE_PUBLIQUE, ici une origine d essai, jamais un domaine. */
+const ORIGINE = 'https://exemple.test';
 const ENV: Record<string, string | undefined> = {
+  MND_ADRESSE_PUBLIQUE: ORIGINE,
   SUPABASE_URL: 'http://faux.local', SUPABASE_SERVICE_ROLE_KEY: 'le-secret-de-la-plateforme', CLE_SERVICE: 'la-cle-de-la-maison',
   WA_TOKEN: 'jeton-meta-de-banc', WA_PHONE_ID: '1234', WA_TEMPLATE_CONF_LIENS: 'confirmation_rdv_liens',
   VAPID_PUBLIC: 'public-de-banc', VAPID_PRIVATE: 'prive-de-banc',
@@ -365,8 +371,8 @@ const pageDe = async (id: string) => reglementDuBillet(billetDeLaPageLu(await bi
   const r = await appelleT({ action: 'regler', v: await jeton('ap-r'), montant: 1, resteXof: 1 });
   const jetonDuLien = String(donnees('ap-r').lienDeReglement?.jeton ?? '');
   dit('H1 « regler » ouvre la page « Regler » : l adresse de la Maison, le reste ENTIER du serveur (la page n envoie aucun montant, un montant glisse est ignore)',
-    [true, 'a-regler', `https://maisonmnd.com/trone/payer.html?tg=r-${jetonDuLien}`, 47000, 'avance'], [r.corps.ok, r.corps.etat, r.corps.adresse, r.corps.resteXof, r.corps.quand]);
-  dit('H2 la page relit cette reponse (reglerLue) et n accepte que cette adresse', { etat: 'a-regler', adresse: r.corps.adresse }, reglerLue(r.corps, r.statut));
+    [true, 'a-regler', `${ORIGINE}/trone/payer.html?tg=r-${jetonDuLien}`, 47000, 'avance'], [r.corps.ok, r.corps.etat, r.corps.adresse, r.corps.resteXof, r.corps.quand]);
+  dit('H2 la page relit cette reponse (reglerLue) et n accepte que cette adresse', { etat: 'a-regler', adresse: r.corps.adresse }, reglerLue(r.corps, r.statut, ORIGINE));
   dit('H3 le lien se pose sur le rendez-vous, signe « site », la marque que la page « Regler » lit', [true, 'avance', 'site', 14], [
     /^r-/.test(`r-${jetonDuLien}`), donnees('ap-r').lienDeReglement?.depuisLaCouronne?.quand, donnees('ap-r').lienDeReglement?.depuisLaCouronne?.par, jetonDuLien.length]);
   dit('H4 aucun argent ne bouge : ni piece, ni versement, ni paidXof ; le rendez-vous reste confirme au meme prix', [argentAvant, 'confirmé', 47000], [
@@ -388,12 +394,12 @@ const pageDe = async (id: string) => reglementDuBillet(billetDeLaPageLu(await bi
     (({ ok, error }) => ({ ok, error }))((await appelleT({ action: 'regler', v: await jetonDuRendezVous(ENV.CLE_SERVICE as string, 'ap-frein') })).corps),
     (({ ok, error }) => ({ ok, error }))((await appelleT({ action: 'regler' })).corps)]);
   dit('... et rien n a ete pose sur le rendez-vous vise', null, donnees('ap-frein').lienDeReglement ?? null);
-  dit('H16 une adresse venue d ailleurs n est jamais crue : un autre domaine, http, un jeton trop court, un jeton avec une majuscule', [
+  dit('H16 une adresse venue d ailleurs n est jamais crue : une autre origine, http, un jeton trop court, un jeton avec une majuscule', [
     { etat: 'panne' }, { etat: 'panne' }, { etat: 'panne' }, { etat: 'panne' }], [
-    reglerLue({ ok: true, etat: 'a-regler', adresse: `https://autre.example/trone/payer.html?tg=r-${jetonDuLien}` }),
-    reglerLue({ ok: true, etat: 'a-regler', adresse: `http://maisonmnd.com/trone/payer.html?tg=r-${jetonDuLien}` }),
-    reglerLue({ ok: true, etat: 'a-regler', adresse: 'https://maisonmnd.com/trone/payer.html?tg=r-123' }),
-    reglerLue({ ok: true, etat: 'a-regler', adresse: `https://maisonmnd.com/trone/payer.html?tg=r-${jetonDuLien.slice(0, 13)}A` })]);
+    reglerLue({ ok: true, etat: 'a-regler', adresse: `https://autre.example/trone/payer.html?tg=r-${jetonDuLien}` }, 200, ORIGINE),
+    reglerLue({ ok: true, etat: 'a-regler', adresse: `http://exemple.test/trone/payer.html?tg=r-${jetonDuLien}` }, 200, ORIGINE),
+    reglerLue({ ok: true, etat: 'a-regler', adresse: `${ORIGINE}/trone/payer.html?tg=r-123` }, 200, ORIGINE),
+    reglerLue({ ok: true, etat: 'a-regler', adresse: `${ORIGINE}/trone/payer.html?tg=r-${jetonDuLien.slice(0, 13)}A` }, 200, ORIGINE)]);
   dit('H17 une porte restee fermee se dit en une phrase, jamais un code', [
     PHRASE_REGLER_LE_JOUR_VENU, 'Pour votre règlement, l’équipe vous attend au comptoir.', 'Ce rendez-vous est déjà réglé. Merci.'], [
     refusDit('pas-le-moment'), refusDit('comptoir'), refusDit('deja-regle')]);
@@ -708,7 +714,7 @@ await attendsLeFond();
   dit('S1 « Regler des maintenant » ne demande au serveur que le jeton : jamais un montant', [true, false, false], [
     ILOT.includes("demandeALaFin({ action: 'regler', v: jeton })"), /action: 'regler'[^)]*(montant|resteXof|amount|prix)/i.test(sansCommentaires(ILOT)), /resteXof\s*[=+*-]/.test(sansCommentaires(ILOT))]);
   dit('... et mene a la page « Regler » par la seule adresse relue (reglerLue)', [true, 2], [
-    ILOT.includes('const r = reglerLue(data, statut);') && ILOT.includes("if (r.etat === 'a-regler') { location.assign(r.adresse); return; }"), ILOT.split("if (r.etat === 'a-regler') { location.assign(r.adresse); return; }").length - 1]);
+    ILOT.includes('const r = reglerLue(data, statut, window.location.origin);') && ILOT.includes("if (r.etat === 'a-regler') { location.assign(r.adresse); return; }"), ILOT.split("if (r.etat === 'a-regler') { location.assign(r.adresse); return; }").length - 1]);
   dit('S2 le bouton « Regler des maintenant » appelle regler(), pas terminer()', true, ILOT.includes('void (reglement.bouton === REGLER_DES_MAINTENANT ? regle() : termine());'));
   dit('S3 « Deplacer » ouvre le calendrier dans la page jusqu a 24 h, sinon ecrit a la Maison ; Annuler reste un WhatsApp', [true, true, true], [
     ILOT.includes("{boutonDeplacer === 'ouvert' && !agendaSeul") && ILOT.includes('onClick={() => setCalendrierOuvert(true)}'),

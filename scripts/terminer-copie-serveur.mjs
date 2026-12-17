@@ -25,6 +25,9 @@ export const COPIES = [
   { bloc: 'terminer-et-regler', source: PUR, cibles: [FONCTION] },
   /* La pièce préparée (16 décembre 2026) : le Trône la prépare, la fonction l'écrit à la déclaration si rien de lu n'a bougé. */
   { bloc: 'piece-preparee', source: 'src/shared/piece-preparee-pur.ts', cibles: [FONCTION] },
+  /* Le lien Régler d'une pièce (17 décembre 2026, les Portes du paiement, vague E) : le choix du lien
+     (critique #10), Tap & Go à côté, le lien du rendez-vous gardé, l'origine publique, pour l'action `lien`. */
+  { bloc: 'lien-d-une-piece', source: 'src/shared/lien-d-une-piece-pur.ts', cibles: [FONCTION] },
   { bloc: 'regler-avant-apres', source: PUR, cibles: [REGLER, FONCTION] },
   { bloc: 'j-ai-termine', source: PUR, cibles: ['supabase/functions/whatsapp-automate/index.ts'] },
   /* Le billet réglé porte sa facture (7 novembre 2026). */

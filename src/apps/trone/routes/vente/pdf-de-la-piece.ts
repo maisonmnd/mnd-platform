@@ -11,6 +11,7 @@ import { appelDe, prenomDUsage } from '../../../../shared/civilite';
 import { useSettings } from '../../../../shared/settings';
 import { tauxDe } from '../../../../shared/frais-des-moyens-pur';
 import { paiementTapGoDeLaPiece, type ReglagesMndPay } from '../../../../shared/mnd-pay-pur';
+import { dossierDuTrone } from '../../../../shared/adresse-publique';
 import { montantMomopayFraisCompris, TAUX_MOMOPAY_PCT } from '../../../../shared/momopay-de-la-maison-pur';
 import type { InvoicePdfData } from '../../../../shared/pdf';
 import { enClairDuLibelle, nomEtEnClair } from '../../../../shared/en-clair-pur';
@@ -75,7 +76,8 @@ export const motDuFoyer = (prenoms: readonly string[]): string =>
     « Maison MND · Code Marchand 909099 » se lit au pied, sous le RCCM. */
 export function paiementDeLaPiece(resteXof: number, reglages: ReglagesMndPay | undefined): InvoicePdfData['momo'] {
   const momopay = paiementMomoDeLaMaison(resteXof);
-  const tg = paiementTapGoDeLaPiece(resteXof, reglages);
+  /* Le QR mène à la page qui compose, dans le Trône servi : jamais un domaine écrit ici (L06, 17 décembre 2026). */
+  const tg = paiementTapGoDeLaPiece(resteXof, reglages, dossierDuTrone());
   if (!tg) return { qr: momopay.qr, code: momopay.code };
   return {
     genre: 'tapgo',

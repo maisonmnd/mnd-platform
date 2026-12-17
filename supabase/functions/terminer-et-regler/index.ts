@@ -69,16 +69,32 @@ import { createClient } from 'https://esm.sh/@supabase/supabase-js@2';
  * pour Grenat), et la page « Régler » la relit. Le montant rendu ici est le
  * reste de sa pièce quand elle existe, sinon celui du prix figé, sinon rien.
  *
+ * LE LIEN D'UNE PIÈCE (17 décembre 2026, les Portes du paiement, vague E) :
+ *   lien      — le Trône (une session de l'équipe) ou un serveur de la
+ *               Maison (la clé de service : les relances) demande le lien
+ *               « Régler » d'une pièce. LE SEUL ENDROIT QUI TIRE UN JETON
+ *               (critique #8). La seule facture ouverte d'un rendez-vous
+ *               vivant garde le lien du rendez-vous ; toute autre a le sien
+ *               (`liens_de_reglement`, 0301, porte « piece »). Tap & Go se
+ *               note à côté. Rien ne part d'ici, aucun argent ne bouge, et le
+ *               rendez-vous ne reçoit aucune marque de fin.
+ *
  * Verify JWT : ÉTEINT (le site n'a pas de compte ; la porte est jugée ici).
- * Secrets : aucun à poser. SERVICE_KEY (ou CLE_SERVICE) et
- * SUPABASE_SERVICE_ROLE_KEY, qui signe les jetons de /rdv/ comme dans
- * demande-submit et confirmation-rdv, sont déjà sur le projet.
+ * Secrets : SERVICE_KEY (ou CLE_SERVICE) et SUPABASE_SERVICE_ROLE_KEY, qui
+ * signe les jetons de /rdv/ comme dans demande-submit et confirmation-rdv,
+ * sont déjà sur le projet. MND_ADRESSE_PUBLIQUE (17 décembre 2026, L06) :
+ * l'origine publique des sites (« https://<hôte> », sans barre finale), celle
+ * que build-sites.mjs lit chez GitHub (`origineDuCompte`) ; JAMAIS écrite
+ * dans ce dépôt. Sans elle, l'adresse vient de la page qui appelle (son
+ * en-tête Origin) ; un appel de serveur à serveur (le WhatsApp de la Maison)
+ * n'a alors pas d'adresse, et la réponse n'en porte pas. Le GET dit si elle
+ * est posée (`adressePublique`).
  *
  * Déploiement : `node scripts/mise-en-ligne.mjs fonction terminer-et-regler
  * --commit <sha> --jwt non`. Vérifier : un GET rend sa version.
  */
 
-const VERSION = '2026-12-16-a · la pièce préparée : celle qu’un Trône a préparée s’écrit à la déclaration si rien de lu n’a bougé (piece-preparee), la page Régler n’attend plus un poste ouvert ; le personnel est prévenu en tâche de fond, le lien ne l’attend plus ; 2026-11-17-a · la clé de service comparée à temps constant, son refus au journal en longueurs seules (cle-du-cron) ; le prénom d’usage entier sur le billet (« Merci, Anne-Marie ») ; régler dès maintenant depuis la page du rendez-vous (le billet dit si la porte d’avance est ouverte) ; le billet réglé porte sa facture (PDF) ; Mes RDV jusqu’à douze mois ; régler avant et après';
+const VERSION = '2026-12-17-a · le lien « Régler » de toute pièce (action lien, la seule qui tire un jeton : la seule facture ouverte d’un rendez-vous garde le lien du rendez-vous, toute autre a le sien dans liens_de_reglement, Tap & Go noté à côté) ; une seule adresse publique, le secret MND_ADRESSE_PUBLIQUE, sinon la page qui appelle, jamais un domaine écrit (L06) ; 2026-12-16-a · la pièce préparée : celle qu’un Trône a préparée s’écrit à la déclaration si rien de lu n’a bougé (piece-preparee), la page Régler n’attend plus un poste ouvert ; le personnel est prévenu en tâche de fond, le lien ne l’attend plus ; 2026-11-17-a · la clé de service comparée à temps constant, son refus au journal en longueurs seules (cle-du-cron) ; le prénom d’usage entier sur le billet (« Merci, Anne-Marie ») ; régler dès maintenant depuis la page du rendez-vous (le billet dit si la porte d’avance est ouverte) ; le billet réglé porte sa facture (PDF) ; Mes RDV jusqu’à douze mois ; régler avant et après';
 
 const SUPABASE_URL = Deno.env.get('SUPABASE_URL')!;
 const SERVICE_KEY = Deno.env.get('SERVICE_KEY') ?? Deno.env.get('CLE_SERVICE') ?? Deno.env.get('SUPABASE_SERVICE_ROLE_KEY')!;
@@ -629,9 +645,14 @@ export function jetonDeLaFin(aleas: ArrayLike<number>): string {
 }
 export const estUnJetonDeLaFin = (s: unknown): s is string =>
   typeof s === 'string' && s.length === LONGUEUR_DU_JETON_DE_LA_FIN && [...s].every((c) => SIGNES_DU_JETON_DE_LA_FIN.includes(c));
-/** L'adresse du règlement : payer.html?tg=r-<jeton>, qui ouvre la page « Régler ». */
-export const ADRESSE_DU_REGLEMENT_DE_LA_FIN = 'https://maisonmnd.com/trone/payer.html?tg=r-';
-export const adresseDuReglementDeLaFin = (jeton: string): string => `${ADRESSE_DU_REGLEMENT_DE_LA_FIN}${jeton}`;
+/** L'adresse du règlement : <origine>/trone/payer.html?tg=r-<jeton>, qui
+    ouvre la page « Régler ». UNE SEULE ADRESSE PUBLIQUE (17 décembre 2026,
+    les Portes du paiement, L06) : l'origine vient du secret
+    `MND_ADRESSE_PUBLIQUE` de la fonction, ou de la page qui appelle
+    (`originePublique`, ⟨lien-d-une-piece⟩) ; jamais un nom de domaine écrit
+    ici, le dépôt est public. */
+export const CHEMIN_DU_REGLEMENT_DE_LA_FIN = '/trone/payer.html?tg=r-';
+export const adresseDuReglementDeLaFin = (jeton: string, origine: string): string => `${origine}${CHEMIN_DU_REGLEMENT_DE_LA_FIN}${jeton}`;
 
 /** LE LIEN À POSER. Un rendez-vous : son jeton, gardé s'il existe (un second
     toucher garde le même lien). Plusieurs (un foyer, un seul numéro) : un
@@ -1233,6 +1254,105 @@ export function numeroDeLaPieceSuivante(numeros: readonly string[], annee: numbe
 }
 /* ⟨/piece-preparee⟩ */
 
+/* LE LIEN D'UNE PIÈCE (17 décembre 2026, les Portes du paiement, vague E) :
+   la règle du choix (le lien du rendez-vous, ou celui de la pièce), Tap & Go
+   à côté, le jeton gardé, l'origine publique. Copie de
+   src/shared/lien-d-une-piece-pur.ts. */
+/* ⟨lien-d-une-piece⟩ */
+/** L'ORIGINE PUBLIQUE LUE : « https://<hôte> », sans barre finale, en
+    minuscules ; jamais une adresse locale. `null` : rien de lisible (le
+    secret absent, une page sans origine, un appel de serveur à serveur). */
+export function originePublique(s: unknown): string | null {
+  const t = String(s ?? '').trim().replace(/\/+$/, '').toLowerCase();
+  if (!/^https:\/\/[a-z0-9-]+(\.[a-z0-9-]+)+(:[0-9]{1,5})?$/.test(t)) return null;
+  if (/^https:\/\/(localhost|127\.|10\.|192\.168\.|0\.)/.test(t)) return null;
+  return t;
+}
+
+/** Les deux portes d'un lien de la table : une pièce (cette vague), le point
+    d'un compte (la vague F, sans migration de plus). */
+export const PORTES_DES_LIENS = ['piece', 'point'] as const;
+export type PorteDuLien = (typeof PORTES_DES_LIENS)[number];
+
+/** La pièce telle que la règle la lit. */
+export type PieceDuLien = PieceDeLaFin & { clientId?: string; forClientId?: string; branchId?: string };
+
+/** LE CHOIX DU LIEN D'UNE PIÈCE (critique #10). Rien pour ce qui n'est pas
+    une facture, une pièce annulée ou soldée. Le lien du rendez-vous quand
+    elle est la SEULE facture ouverte (non annulée, qui doit encore) de son
+    rendez-vous, et que ce rendez-vous vit : la page du rendez-vous ouvre
+    alors exactement elle. Sinon, son lien à elle. */
+export type ChoixDuLien =
+  | { genre: 'rdv'; rdvId: string; resteXof: number }
+  | { genre: 'piece'; resteXof: number }
+  | { genre: 'aucun'; raison: 'introuvable' | 'pas-une-facture' | 'annulee' | 'reglee' };
+export function leLienDUnePiece(o: {
+  piece: PieceDuLien | null;
+  piecesDuRdv: readonly (PieceDuLien | null | undefined)[];
+  rdv: { id: string; status?: string } | null;
+}): ChoixDuLien {
+  const p = o.piece;
+  if (!p || !p.id) return { genre: 'aucun', raison: 'introuvable' };
+  if ((p.kind ?? 'facture') !== 'facture') return { genre: 'aucun', raison: 'pas-une-facture' };
+  if (p.status === 'annulée') return { genre: 'aucun', raison: 'annulee' };
+  const resteXof = resteDeLaPieceDeLaFin(p);
+  if (!(resteXof > 0)) return { genre: 'aucun', raison: 'reglee' };
+  const rdv = o.rdv;
+  if (!p.apptId || !rdv || rdv.id !== p.apptId || rdv.status === 'annulé') return { genre: 'piece', resteXof };
+  const ouvertes = [...o.piecesDuRdv.filter((x): x is PieceDuLien => !!x && x.id !== p.id), p]
+    .filter((x) => x.apptId === rdv.id && (x.kind ?? 'facture') === 'facture' && x.status !== 'annulée' && resteDeLaPieceDeLaFin(x) > 0);
+  return ouvertes.length === 1 ? { genre: 'rdv', rdvId: rdv.id, resteXof } : { genre: 'piece', resteXof };
+}
+
+/** TAP & GO À CÔTÉ, tel qu'il se note sur le lien : le reste qu'il compose,
+    son paramètre (« <code>-<total> »), son total frais compris. `null` pour
+    tout ce qui ne se lit pas : rien ne s'écrit alors. */
+export type TapGoDuLien = { resteXof: number; parametre: string; totalXof: number };
+export function tapgoLu(x: unknown): TapGoDuLien | null {
+  if (!x || typeof x !== 'object' || Array.isArray(x)) return null;
+  const t = x as { resteXof?: unknown; parametre?: unknown; totalXof?: unknown };
+  const resteXof = Math.round(Number(t.resteXof));
+  const totalXof = Math.round(Number(t.totalXof));
+  const parametre = String(t.parametre ?? '').trim();
+  if (!Number.isFinite(resteXof) || !Number.isFinite(totalXof) || !(resteXof > 0) || totalXof < resteXof) return null;
+  if (!/^[0-9]{3,8}-[0-9]{1,9}$/.test(parametre) || !parametre.endsWith(`-${totalXof}`)) return null;
+  return { resteXof, parametre, totalXof };
+}
+
+/** LE LIEN DU RENDEZ-VOUS, POSÉ OU GARDÉ (critique #8) : le jeton qu'il
+    porte se garde ; sans jeton lisible, le neuf. Tap & Go se note quand on
+    le donne, et ne s'efface JAMAIS parce qu'un appel ne le redit pas. Tout
+    le reste du lien (l'envoi, l'ouverture, le sceau, l'invitée, `anciens`)
+    reste tel quel. Rend le lien à écrire, ou null quand rien ne change. */
+export function lienDuRdvPose<L extends Record<string, unknown>>(
+  avant: L | null | undefined,
+  o: { jetonNeuf: string; le: string; tapgo?: TapGoDuLien | null },
+): (L & { jeton: string; creeLe: string }) | null {
+  const a = (avant && typeof avant === 'object' && !Array.isArray(avant) ? avant : {}) as L;
+  const garde = estUnJetonDeLaFin(a.jeton);
+  const tapgo = o.tapgo ? tapgoLu(o.tapgo) : null;
+  const avantTapgo = tapgoLu(a.tapgo);
+  const memeTapgo = !tapgo || (!!avantTapgo && avantTapgo.resteXof === tapgo.resteXof && avantTapgo.parametre === tapgo.parametre && avantTapgo.totalXof === tapgo.totalXof);
+  if (garde && memeTapgo) return null;
+  if (!garde && !estUnJetonDeLaFin(o.jetonNeuf)) return null;
+  return {
+    ...a,
+    ...(garde ? {} : { jeton: o.jetonNeuf, creeLe: o.le }),
+    ...(tapgo ? { tapgo } : {}),
+  } as L & { jeton: string; creeLe: string };
+}
+
+/** LES JETONS D'AVANT D'UN LIEN (`anciens`) : seulement des jetons lisibles,
+    jamais le jeton vivant, huit au plus (les plus récents). Le champ se lit
+    sans être déclaré dans `LienDeReglement` : ce type est recopié dans
+    mnd-pay, mnd-pay-webhook et collecte-mtn, qui n'ont pas à changer. */
+export function anciensDuLien(l: unknown): string[] {
+  const x = l && typeof l === 'object' && !Array.isArray(l) ? (l as { anciens?: unknown; jeton?: unknown }) : {};
+  const liste = Array.isArray(x.anciens) ? x.anciens : [];
+  return [...new Set(liste.filter((j): j is string => estUnJetonDeLaFin(j) && j !== x.jeton))].slice(-8);
+}
+/* ⟨/lien-d-une-piece⟩ */
+
 /* ── Les portes ────────────────────────────────────────────────────────── */
 const ipOf = (req: Request): string => (req.headers.get('x-forwarded-for') ?? '').split(',')[0].trim() || 'unknown';
 const jetonDeLaRequete = (req: Request): string => (req.headers.get('Authorization') ?? '').replace(/^Bearer\s+/i, '').trim();
@@ -1246,6 +1366,17 @@ const parLeService = (req: Request): boolean => {
   if (!recu) return false;
   return clesDuService().some((cle) => memeCle(recu, cle));
 };
+
+/* UNE SEULE ADRESSE PUBLIQUE (17 décembre 2026, les Portes du paiement,
+   L06). Le secret `MND_ADRESSE_PUBLIQUE` d'abord ; sinon la page qui appelle
+   (son en-tête Origin, lu par `originePublique` : https, jamais une adresse
+   locale) ; sinon rien, et la réponse ne porte pas d'adresse. Jamais un nom
+   de domaine écrit ici : le dépôt est public. */
+const adressePubliqueDuSecret = (): string | null => originePublique(Deno.env.get('MND_ADRESSE_PUBLIQUE'));
+const origineDeLaRequete = (req: Request): string | null => adressePubliqueDuSecret() ?? originePublique(req.headers.get('Origin'));
+/** L'adresse de la page « Régler » pour ce jeton, quand l'origine est connue. */
+const lAdresseDuJeton = (origine: string | null, jeton: string): { adresse?: string } =>
+  (origine && estUnJetonDeLaFin(jeton) ? { adresse: adresseDuReglementDeLaFin(jeton, origine) } : {});
 
 /* ── Le frein, sur la table des limites de débit (0007) : un seau, une clé
       (l'adresse, ou le code), l'instant.
@@ -1754,7 +1885,7 @@ async function terminer(req: Request, b: any) {
     })));
   }
   return json({
-    ok: true, etat: 'a-regler', jeton, adresse: adresseDuReglementDeLaFin(jeton), resteXof,
+    ok: true, etat: 'a-regler', jeton, ...lAdresseDuJeton(origineDeLaRequete(req), jeton), resteXof,
     /* La pièce de chacune existe : la page « Régler » dit le montant tout de suite. */
     piecePrete: ouvertes.every((t) => t.reste !== null),
     prenoms, deja: !neuve,
@@ -1797,7 +1928,7 @@ async function reglerDeMaCouronne(req: Request, b: any, quand: 'avance' | 'apres
   const [fiche, reste] = await Promise.all([laFiche(clientId), leResteDeLaPiece(ligne.id)]);
   const laPorte = porteAvantApres({ quand, rdv, maintenantMs: maintenant, passeAuComptoir: fiche?.passeAuComptoir === true, piece: reste === null ? null : { resteXof: reste } });
   if (!laPorte.ouverte) return json({ ok: true, etat: laPorte.raison, quand });
-  return await poseLeLienAvantApres({ ligne, rdv, quand, laPorte, maintenant });
+  return await poseLeLienAvantApres({ ligne, rdv, quand, laPorte, maintenant, origine: origineDeLaRequete(req) });
 }
 
 /** LE LIEN D'AVANT ET D'APRÈS, posé ou relu : la fin commune de Ma Couronne
@@ -1806,6 +1937,8 @@ async function reglerDeMaCouronne(req: Request, b: any, quand: 'avance' | 'apres
     seulement le lien. `par: 'site'` signe la marque de la page du rendez-vous. */
 async function poseLeLienAvantApres(o: {
   ligne: Ligne; rdv: RdvDeLaFin; quand: 'avance' | 'apres'; laPorte: PorteAvantApres; maintenant: number; par?: 'site';
+  /** L'origine publique (L06), ou null : la réponse ne porte alors pas d'adresse. */
+  origine: string | null;
 }) {
   const { ligne, rdv, quand, laPorte, maintenant, par } = o;
   /* Le lien : celui que le rendez-vous porte déjà (un second toucher, le Trône), sinon un neuf. */
@@ -1824,7 +1957,7 @@ async function poseLeLienAvantApres(o: {
   if (ecrit === null) return json({ ok: false, error: 'ecriture' }, 409);
   const jeton = String(ecrit.lienDeReglement?.jeton ?? '');
   if (!estUnJetonDeLaFin(jeton)) return json({ ok: false, error: 'lien' }, 500);
-  return json({ ok: true, etat: 'a-regler', quand, jeton, adresse: adresseDuReglementDeLaFin(jeton), resteXof: laPorte.resteXof, surLaPiece: laPorte.surLaPiece });
+  return json({ ok: true, etat: 'a-regler', quand, jeton, ...lAdresseDuJeton(o.origine, jeton), resteXof: laPorte.resteXof, surLaPiece: laPorte.surLaPiece });
 }
 
 /* ══ regler : RÉGLER DÈS MAINTENANT, depuis la page du rendez-vous ═══════
@@ -1851,7 +1984,7 @@ async function reglerDepuisLeSite(req: Request, b: any) {
   const [fiche, reste] = await Promise.all([laFiche(rdv.clientId), leResteDeLaPiece(ligne.id)]);
   const laPorte = porteAvantApres({ quand: 'avance', rdv, maintenantMs: maintenant, passeAuComptoir: fiche?.passeAuComptoir === true, piece: reste === null ? null : { resteXof: reste } });
   if (!laPorte.ouverte) return json({ ok: true, etat: laPorte.raison, quand: 'avance' });
-  return await poseLeLienAvantApres({ ligne, rdv, quand: 'avance', laPorte, maintenant, par: 'site' });
+  return await poseLeLienAvantApres({ ligne, rdv, quand: 'avance', laPorte, maintenant, par: 'site', origine: origineDeLaRequete(req) });
 }
 
 /* ══ dus : CE QUE LA BASE DIT QU'ELLE PEUT RÉGLER (7 novembre 2026, hotfix) ═
@@ -1906,10 +2039,113 @@ async function mesDus(req: Request) {
   return json({ ok: true, apres, avance });
 }
 
+/* ══ lien : LE LIEN « RÉGLER » D'UNE PIÈCE — 17 décembre 2026 ═══════════
+   Les Portes du paiement, vague E (L03 : toute pièce, avec ou sans
+   rendez-vous ; L02 : les relances le portent ; critique #8 : un seul
+   endroit tire le jeton, ici). Par la clé de service (les relances), ou par
+   une session de l'équipe (le Trône) : jamais la cliente, jamais `anon`.
+   La règle (`leLienDUnePiece`) choisit :
+     · la SEULE facture ouverte d'un rendez-vous vivant garde le lien du
+       rendez-vous, posé ou relu ici sous condition (`lienDuRdvPose` : le
+       jeton qu'il porte se garde, Tap & Go se note, rien ne s'efface) ;
+     · toute autre facture ouverte a le sien, `liens_de_reglement` (0301),
+       porte « piece » : un seul vivant par pièce, relu s'il existe ; deux
+       appels croisés n'en tirent jamais deux (l'index unique, le second
+       relit le premier).
+   Rien ne part d'ici, aucun argent ne bouge, le rendez-vous ne reçoit
+   aucune marque de fin (M08 : « Terminer la séance » n'envoie rien). La
+   table absente (cette fonction servie avant 0301) : `liens-absents`, et le
+   Trône garde Tap & Go. */
+type LigneDuLien = { jeton: string; cible: string; tapgo: unknown; montant_xof: number | null };
+const sansLaTableDesLiens = (e: { code?: string; message?: string } | null | undefined): boolean =>
+  !!e && (e.code === '42P01' || e.code === 'PGRST205' || /does not exist|schema cache/i.test(String(e.message ?? '')));
+
+async function leLienVivantDeLaPiece(pieceId: string): Promise<LigneDuLien | null> {
+  const { data, error } = await admin.from('liens_de_reglement').select('jeton,cible,tapgo,montant_xof')
+    .eq('porte', 'piece').eq('cible', pieceId).is('remplace_par', null).maybeSingle();
+  if (error) throw Object.assign(new Error(error.message), { code: error.code });
+  return (data ?? null) as LigneDuLien | null;
+}
+
+async function lienDUnePiece(req: Request, b: any) {
+  let par = 'service';
+  if (!parLeService(req)) {
+    const uid = await compteDeLaRequete(req);
+    if (!uid) return json({ ok: false, error: 'compte' }, 401);
+    const { data: membre, error: lecture } = await admin.from('staff').select('role').eq('user_id', uid).limit(1);
+    if (lecture) throw new Error(lecture.message);
+    if (!(membre ?? []).length) return json({ ok: false, error: 'interdit' }, 403);
+    if (!(await permis(`equipe-${uid}`, 'fin-lien', 120))) return json({ ok: false, error: 'trop' }, 429);
+    par = uid;
+  }
+  const pieceId = String(b.pieceId ?? '').trim();
+  if (!/^[A-Za-z0-9_.:-]{1,120}$/.test(pieceId)) return json({ ok: false, error: 'piece' }, 400);
+  const tapgoDemande = b.tapgo === undefined || b.tapgo === null ? null : tapgoLu(b.tapgo);
+
+  const { data: pl, error: e1 } = await admin.from('invoices').select('id,branch_id,data').eq('id', pieceId).maybeSingle();
+  if (e1) throw new Error(e1.message);
+  const piece = pl ? ({ ...(pl.data ?? {}), id: pl.id } as PieceDuLien) : null;
+  const apptId = String(piece?.apptId ?? '');
+  const ligneRdv = apptId ? await leRdv(apptId) : null;
+  let piecesDuRdv: PieceDuLien[] = [];
+  if (ligneRdv) {
+    const { data: lot, error: e2 } = await admin.from('invoices').select('id,data').eq('data->>apptId', apptId).limit(20);
+    if (e2) throw new Error(e2.message);
+    piecesDuRdv = ((lot ?? []) as { id: string; data: any }[]).map((l) => ({ ...(l.data ?? {}), id: l.id }) as PieceDuLien);
+  }
+  const choix = leLienDUnePiece({ piece, piecesDuRdv, rdv: ligneRdv ? { id: ligneRdv.id, status: ligneRdv.data?.status } : null });
+  if (choix.genre === 'aucun') return json({ ok: true, etat: choix.raison });
+  /* Tap & Go ne se note que pour le reste qu'il compose (critique #9). */
+  const tapgo = tapgoDemande && tapgoDemande.resteXof === choix.resteXof ? tapgoDemande : null;
+  const origine = origineDeLaRequete(req);
+  const le = new Date().toISOString();
+  const neuf = () => jetonDeLaFin(crypto.getRandomValues(new Uint32Array(LONGUEUR_DU_JETON_DE_LA_FIN)));
+
+  if (choix.genre === 'rdv') {
+    const jetonNeuf = neuf();
+    const ecrit = await ecrisLeRdv(choix.rdvId, (d) => {
+      const pose = lienDuRdvPose(d.lienDeReglement, { jetonNeuf, le, tapgo });
+      return pose ? { ...d, lienDeReglement: pose } : null;
+    });
+    const jeton = String(ecrit?.lienDeReglement?.jeton ?? '');
+    if (!ecrit || !estUnJetonDeLaFin(jeton)) return json({ ok: false, error: 'ecriture' }, 409);
+    return json({
+      ok: true, etat: 'a-regler', genre: 'rdv', rdvId: choix.rdvId, jeton, resteXof: choix.resteXof,
+      lien: ecrit.lienDeReglement, ...lAdresseDuJeton(origine, jeton),
+    });
+  }
+
+  /* La pièce a son lien : le vivant relu, sinon un neuf (le second appel croisé relit le premier). */
+  try {
+    for (let essai = 0; essai < 3; essai++) {
+      const vivant = await leLienVivantDeLaPiece(pieceId);
+      if (vivant) {
+        const avant = tapgoLu(vivant.tapgo);
+        if (tapgo && !(avant && avant.resteXof === tapgo.resteXof && avant.parametre === tapgo.parametre && avant.totalXof === tapgo.totalXof)) {
+          const { error: e3 } = await admin.from('liens_de_reglement').update({ tapgo, montant_xof: choix.resteXof }).eq('jeton', vivant.jeton);
+          if (e3) throw new Error(e3.message);
+        }
+        return json({ ok: true, etat: 'a-regler', genre: 'piece', jeton: vivant.jeton, resteXof: choix.resteXof, ...lAdresseDuJeton(origine, vivant.jeton) });
+      }
+      const jeton = neuf();
+      const { error: e4 } = await admin.from('liens_de_reglement').insert({
+        jeton, porte: 'piece', cible: pieceId, branch_id: pl?.branch_id ?? null, montant_xof: choix.resteXof,
+        tapgo, cree_par: par, data: {},
+      });
+      if (!e4) return json({ ok: true, etat: 'a-regler', genre: 'piece', jeton, resteXof: choix.resteXof, ...lAdresseDuJeton(origine, jeton) });
+      if (e4.code !== '23505') throw Object.assign(new Error(e4.message), { code: e4.code });
+    }
+    return json({ ok: false, error: 'ecriture' }, 409);
+  } catch (e) {
+    if (sansLaTableDesLiens(e as { code?: string; message?: string })) return json({ ok: false, error: 'liens-absents' }, 503);
+    throw e;
+  }
+}
+
 Deno.serve(async (req) => {
   if (req.method === 'OPTIONS') return new Response('ok', { headers: CORS });
   if (req.method === 'GET') {
-    return json({ fonction: 'terminer-et-regler', ok: true, secrets: { service: !!SERVICE_KEY, liens: !!SECRET_DES_LIENS } });
+    return json({ fonction: 'terminer-et-regler', ok: true, secrets: { service: !!SERVICE_KEY, liens: !!SECRET_DES_LIENS, adressePublique: !!adressePubliqueDuSecret() } });
   }
   try {
     const b = await req.json().catch(() => ({}));
@@ -1919,6 +2155,7 @@ Deno.serve(async (req) => {
     if (b.action === 'dus') return await mesDus(req);
     if (b.action === 'avance' || b.action === 'apres') return await reglerDeMaCouronne(req, b, b.action);
     if (b.action === 'regler') return await reglerDepuisLeSite(req, b);
+    if (b.action === 'lien') return await lienDUnePiece(req, b);
     return json({ ok: false, error: 'action' }, 400);
   } catch (e) {
     console.error('terminer-et-regler:', String((e as Error)?.message ?? e).slice(0, 200));

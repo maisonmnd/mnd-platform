@@ -1,7 +1,8 @@
 import { appelDe } from './civilite';
 import { maisonNom, signeLeMessage } from './identite';
 import { envoieSurWhatsApp, type ResultatDEnvoi } from './whatsapp';
-import { LIEN_TAPGO, MODELE_TAPGO, motTapGo, parametreTapGo, variablesTapGo, type ReglagesMndPay } from './mnd-pay-pur';
+import { lienTapGo, MODELE_TAPGO, motTapGo, parametreTapGo, variablesTapGo, type ReglagesMndPay } from './mnd-pay-pur';
+import { dossierDuTrone } from './adresse-publique';
 
 /* ══ LE NUMÉRO TAP & GO PART SEUL SUR SON WHATSAPP — 17 octobre 2026 ════
    Sa décision : « automatique ». Dès que le numéro s'affiche au comptoir, le
@@ -51,7 +52,7 @@ export async function envoieLeNumeroTapGo(o: {
   const base = { numero, clientId: o.cliente?.id, branchId: o.branchId, parQui: o.parQui };
   let r = await envoie({
     ...base,
-    texte: signeLeMessage(`${maisonNom()} · paiement\n${motTapGo(appel, o.montantDit, `${LIEN_TAPGO}${parametre}`)}`),
+    texte: signeLeMessage(`${maisonNom()} · paiement\n${motTapGo(appel, o.montantDit, `${lienTapGo(dossierDuTrone())}${parametre}`)}`),
     cleUnique: `tapgo-${o.demandeId}-mot`,
   });
   if (!r.ok && /fenêtre/i.test(r.erreur)) {

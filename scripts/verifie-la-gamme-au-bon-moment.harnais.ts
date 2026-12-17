@@ -229,6 +229,9 @@ class Requete {
   constructor(public table: string) {}
   select(_c?: string, o?: { count?: string }) { if (this.mode !== 'select') this.rend = true; if (o?.count) this.compte = true; return this; }
   eq(c: string, v: unknown) { this.filtres.push((r) => String(litCol(r, c) ?? '') === String(v)); return this; }
+  /* Vague E (17 décembre 2026) : la quatrième porte lit un jeton d'avant (`anciens`, « cs ») et le lien vivant (`is null`). */
+  filter(c: string, op: string, v: string) { const voulu = JSON.parse(v) as unknown[]; this.filtres.push((r) => { const y = litCol(r, c); return op === 'cs' && Array.isArray(y) && voulu.every((z) => y.includes(z)); }); return this; }
+  contains(c: string, vs: unknown[]) { this.filtres.push((r) => { const y = litCol(r, c); return Array.isArray(y) && vs.every((z) => y.includes(z)); }); return this; }
   is(c: string, v: unknown) { this.filtres.push((r) => (litCol(r, c) ?? null) === v); return this; }
   ilike(c: string, motif: string) {
     const voulu = motif.replace(/%/g, '').toLowerCase();
@@ -351,7 +354,7 @@ remplis({ enfant: true });
     [(r.corps.proposes ?? []).map((p: Any) => p.id), (r.corps.proposes ?? [])[0]?.raison]);
 }
 remplis();
-dit('F10 la fonction dit sa version', '2026-12-16-b', (await appelle()).corps.version);
+dit('F10 la fonction dit sa version', '2026-12-17-a', (await appelle()).corps.version);
 {
   const fn = lis('supabase/functions/regler-la-seance/index.ts');
   const bloc = (t: string) => { const a = t.indexOf('/* ⟨la-gamme-au-bon-moment⟩ */'); const b = t.indexOf('/* ⟨/la-gamme-au-bon-moment⟩ */'); return a >= 0 && b > a ? t.slice(a, b) : null; };
@@ -382,8 +385,8 @@ dit('F10 la fonction dit sa version', '2026-12-16-b', (await appelle()).corps.ve
   dit('C4 un toucher ajoute au ticket par le panier, un second le retire ; un soin ne s ajoute pas', [true, true],
     [chaise.includes('onClick={() => auPanier(p.id, q > 0 ? -q : 1)}'), /if \(p\.genre === 'soin'\) \{[\s\S]{0,300}<div /.test(chaise)]);
   const page = sansCommentaires(lis('src/apps/regler/App.tsx'));
-  dit('C5 la page : sur sa note seulement (une seance, sa piece, son telephone, jamais l invitee), un produit s ajoute par la meme porte que l etagere', [true, true, true],
-    [page.includes('const surSaNote = ecran.k === \'page\' && !ecran.page.tetes && !ecran.page.sansPiece && !ecran.page.parInvitee && !auTpe();'),
+  dit('C5 la page : sur sa note seulement (une seance, sa piece, son telephone, jamais l invitee, jamais la facture seule), un produit s ajoute par la meme porte que l etagere', [true, true, true],
+    [page.includes('const surSaNote = ecran.k === \'page\' && !ecran.page.tetes && !ecran.page.sansPiece && !ecran.page.parInvitee && !ecran.page.porte && !auTpe();'),
       page.includes('{surSaNote && proposes.length > 0 && ('), page.includes('onPrends={() => { void prendsALaGamme(x.id); }}')]);
   dit('C6 l etagere garde son repli : sans proposition, toute la Gamme comme avant', true,
     page.includes('{produits.filter((x) => !proposes.some((q) => q.id === x.id)).map((x) => {'));

@@ -36,7 +36,9 @@ import {
   ALPHABET_DU_JETON, LONGUEUR_DU_JETON, jetonDe, estUnJeton, parametreDuLien, resteDeLaPiece, laPieceDuRdv, PREFIXE_DU_VERSEMENT, type PieceLue,
 } from '../src/shared/regler-la-seance-pur';
 import { prixFigeLu } from '../src/shared/cloture-du-jour-pur';
-import { LIEN_TAPGO } from '../src/shared/mnd-pay-pur';
+import { lienTapGo } from '../src/shared/mnd-pay-pur';
+/* Une seule adresse publique (17 decembre 2026, L06) : le banc donne une origine d essai, jamais un domaine. */
+const ORIGINE = 'https://exemple.test';
 import { attenteDeLaPiece, pageDuReglement, refusAvantApres, refusDeLaFin, retourAMaCouronne } from '../src/shared/terminer-et-regler-serveur';
 import { EN } from '../src/apps/couronne/i18n/en';
 import {
@@ -217,7 +219,7 @@ const ALEAS = [5, 9, 11, 13, 17, 19, 3, 40, 7, 100, 0, 30, 31, 62];
 dit('le jeton est celui de la page « Regler » : meme alphabet, meme longueur, meme tirage, et elle le reconnait',
   [ALPHABET_DU_JETON, LONGUEUR_DU_JETON, jetonDe(ALEAS), true, true],
   [SIGNES_DU_JETON_DE_LA_FIN, LONGUEUR_DU_JETON_DE_LA_FIN, jetonDeLaFin(ALEAS), estUnJeton(jetonDeLaFin(ALEAS)), estUnJetonDeLaFin(jetonDe(ALEAS))]);
-dit('l adresse du reglement est payer.html?tg=r-<jeton>, comme le bouton « Regler » du message', `${LIEN_TAPGO}${parametreDuLien(jetonDe(ALEAS))}`, adresseDuReglementDeLaFin(jetonDe(ALEAS)));
+dit('l adresse du reglement est <origine>/trone/payer.html?tg=r-<jeton>, comme le bouton « Regler » du message', `${lienTapGo(`${ORIGINE}/trone/`)}${parametreDuLien(jetonDe(ALEAS))}`, adresseDuReglementDeLaFin(jetonDe(ALEAS), ORIGINE));
 const J1 = jetonDe(ALEAS); const J2 = jetonDe([1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14]);
 dit('un rendez-vous : son jeton est garde s il existe, tire sinon', [{ genre: 'seul', jeton: J2, neuf: false, apptIds: ['a'] }, { genre: 'seul', jeton: J1, neuf: true, apptIds: ['a'] }],
   [lienDeLaFin({ rdvs: [{ id: 'a', lienDeReglement: { jeton: J2 } }], aleas: ALEAS }), lienDeLaFin({ rdvs: [{ id: 'a', lienDeReglement: { jeton: 'abc' } }], aleas: ALEAS })]);
@@ -344,7 +346,7 @@ dit('un code de confirmation se lit dans un message ; un mot apres « MND » n e
     codeDansLeMessage('je suis à la Maison MND dans dix minutes')]);
 
 /* ── 12. Les mots de la Maison sur WhatsApp ────────────────────────────── */
-const ADRESSE = adresseDuReglementDeLaFin(J1);
+const ADRESSE = adresseDuReglementDeLaFin(J1, ORIGINE);
 /* « Voici votre lien de paiement » (2 décembre 2026, maquette « Le chemin du
    règlement ») : la réponse s'ouvre sur ces mots ; sur le bouton « Régler »,
    le texte ne recopie pas l'adresse. */
@@ -451,6 +453,8 @@ let panneDeLaBase: { table: string; geste: 'compte' | 'insert' } | null = null;
 const lecturesFaites: { table: string; colonnes: string; lignes: number }[] = [];
 /** L'identite des lignes du frein (`id bigint generated always as identity`, 0007). */
 let identite = 0;
+/** La fonction servie avant 0301 : la table des liens n'existe pas encore (vague E). */
+let sansLaTableDesLiens = false;
 class Requete {
   filtres: ((r: Row) => boolean)[] = [];
   mode: 'select' | 'insert' | 'update' | 'delete' = 'select';
@@ -459,6 +463,10 @@ class Requete {
   select(c?: string, o?: { count?: string; head?: boolean }) { if (this.mode !== 'select') this.rend = true; else this.colonnes = c ?? '*'; if (o?.count) this.compte = true; return this; }
   delete() { this.mode = 'delete'; return this; }
   eq(c: string, v: unknown) { this.filtres.push((r) => String(litCol(r, c) ?? '') === String(v)); return this; }
+  /* Vague E (17 décembre 2026) : la quatrième porte lit un jeton d'avant (`anciens`, « cs ») et le lien vivant (`is null`). */
+  filter(c: string, op: string, v: string) { const voulu = JSON.parse(v) as unknown[]; this.filtres.push((r) => { const y = litCol(r, c); return op === 'cs' && Array.isArray(y) && voulu.every((z) => y.includes(z)); }); return this; }
+  contains(c: string, vs: unknown[]) { this.filtres.push((r) => { const y = litCol(r, c); return Array.isArray(y) && vs.every((z) => y.includes(z)); }); return this; }
+  is(c: string, v: unknown) { this.filtres.push((r) => (litCol(r, c) ?? null) === v); return this; }
   gte(c: string, v: unknown) { this.filtres.push((r) => String(litCol(r, c) ?? '') >= String(v)); return this; }
   in(c: string, vs: unknown[]) { this.filtres.push((r) => vs.map(String).includes(String(litCol(r, c) ?? ''))); return this; }
   lte(c: string, v: unknown) { this.filtres.push((r) => String(litCol(r, c) ?? '') <= String(v)); return this; }
@@ -471,6 +479,7 @@ class Requete {
   update(o: any) { this.mode = 'update'; this.valeur = o; return this; }
   then(ok: (x: any) => any, kko?: (e: any) => any) { return Promise.resolve(this.fais()).then(ok, kko); }
   fais(): any {
+    if (sansLaTableDesLiens && this.table === 'liens_de_reglement') return { data: null, error: { code: '42P01', message: 'relation "public.liens_de_reglement" does not exist' } };
     const t = (db[this.table] ??= []);
     if (this.mode === 'insert') {
       if (panneDeLaBase?.table === this.table && panneDeLaBase.geste === 'insert') return { data: null, error: { message: 'panne de la base' } };
@@ -519,6 +528,7 @@ const fauxFetch = async (url: string, init?: { body?: string; headers?: Record<s
 const env: Record<string, string> = {
   SUPABASE_URL: 'http://base', SERVICE_KEY: 'cle-de-service', SUPABASE_SERVICE_ROLE_KEY: 'cle-de-la-plateforme',
   KKIAPAY_PUBLIC_KEY: 'pk', KKIAPAY_PRIVATE_KEY: 'pv', KKIAPAY_SECRET_KEY: 'sk',
+  MND_ADRESSE_PUBLIQUE: ORIGINE,
 };
 /* L'horloge du serveur : `new Date()` et `Date.now()` disent l'heure du banc. */
 const Horloge = class extends Date {
@@ -563,11 +573,12 @@ const remplis = () => {
 const SERVICE = 'cle-de-service';
 /** La version de la fonction, lue dans sa source : la piece preparee (16 decembre 2026) l a ouverte, l historique d avant la suit. */
 const VERSION_TER = /const VERSION = '([^']*)'/.exec(readFileSync('supabase/functions/terminer-et-regler/index.ts', 'utf8'))?.[1] ?? '';
-dit('la version : la piece preparee, puis tout l historique d avant', [true, true], [VERSION_TER.startsWith('2026-12-16-a · la pièce préparée'), VERSION_TER.endsWith('; 2026-11-17-a · la clé de service comparée à temps constant, son refus au journal en longueurs seules (cle-du-cron) ; le prénom d’usage entier sur le billet (« Merci, Anne-Marie ») ; régler dès maintenant depuis la page du rendez-vous (le billet dit si la porte d’avance est ouverte) ; le billet réglé porte sa facture (PDF) ; Mes RDV jusqu’à douze mois ; régler avant et après')]);
+dit('la version : le lien Regler de toute piece (17 decembre 2026), la piece preparee, puis tout l historique d avant', [true, true], [VERSION_TER.startsWith('2026-12-17-a · le lien « Régler » de toute pièce') && VERSION_TER.includes(' ; 2026-12-16-a · la pièce préparée'), VERSION_TER.endsWith('; 2026-11-17-a · la clé de service comparée à temps constant, son refus au journal en longueurs seules (cle-du-cron) ; le prénom d’usage entier sur le billet (« Merci, Anne-Marie ») ; régler dès maintenant depuis la page du rendez-vous (le billet dit si la porte d’avance est ouverte) ; le billet réglé porte sa facture (PDF) ; Mes RDV jusqu’à douze mois ; régler avant et après')]);
 
 remplis();
 const sante = await appelle(finir);
-dit('GET : la version et les secrets en booleens, sans valeur', [VERSION_TER, 'terminer-et-regler', { service: true, liens: true }], [sante.corps.version, sante.corps.fonction, sante.corps.secrets]);
+dit('GET : la version et les secrets en booleens, sans valeur (l adresse publique dite posee, jamais sa valeur : 17 decembre 2026)', [VERSION_TER, 'terminer-et-regler', { service: true, liens: true, adressePublique: true }, false],
+  [sante.corps.version, sante.corps.fonction, sante.corps.secrets, JSON.stringify(sante.corps).includes(ORIGINE)]);
 
 /* ── retrouver : le code ET les quatre chiffres ── */
 const CODE = referenceDuRendezVous('rdv-jour');
@@ -662,7 +673,7 @@ dit('billet : le jeton signe rend le billet ; un jeton forge ne dit rien', [['en
 const fin = await appelle(finir, { action: 'terminer', porte: 'site', v: V });
 const jeton = String(rdvDe('rdv-jour').lienDeReglement?.jeton ?? '');
 dit('terminer (le site) : la marque se pose, le lien de reglement aussi, l adresse revient ; le montant est celui du prix fige, la piece n est pas encore la',
-  [200, 'a-regler', true, `https://maisonmnd.com/trone/payer.html?tg=r-${jeton}`, 12000, false, { le: new Date(A_10H).toISOString(), par: 'site' }],
+  [200, 'a-regler', true, `${ORIGINE}/trone/payer.html?tg=r-${jeton}`, 12000, false, { le: new Date(A_10H).toISOString(), par: 'site' }],
   [fin.status, fin.corps.etat, estUnJeton(jeton), fin.corps.adresse, fin.corps.resteXof, fin.corps.piecePrete, rdvDe('rdv-jour').termineParElle]);
 dit('... le rendez-vous ne passe PAS honore a sa declaration', ['confirmé', undefined], [rdvDe('rdv-jour').status, rdvDe('rdv-jour').honoreAuReglement]);
 dit('... le personnel est prevenu aussitot, par la notification existante (push-notify, mode staff, cle de service)',
@@ -837,8 +848,8 @@ dit('le billet du jour, a l heure du rituel : « Terminer et regler », le monta
   reglementDuBillet(billetDuJour));
 const sFin = await appelle(finir, { action: 'terminer', porte: 'site', v: sTrouve.corps.v });
 dit('« Terminer et regler » : le site ne suit que l adresse de la page « Regler » de la Maison', ['a-regler', true, 'panne', 'panne'],
-  [finLue(sFin.corps, sFin.status).etat, (finLue(sFin.corps) as { adresse?: string }).adresse === sFin.corps.adresse,
-    finLue({ ok: true, etat: 'a-regler', adresse: 'https://ailleurs.example/payer.html?tg=r-23456789abcdef' }).etat, finLue({ ok: true, etat: 'a-regler' }).etat]);
+  [finLue(sFin.corps, sFin.status, ORIGINE).etat, (finLue(sFin.corps, sFin.status, ORIGINE) as { adresse?: string }).adresse === sFin.corps.adresse,
+    finLue({ ok: true, etat: 'a-regler', adresse: 'https://ailleurs.example/payer.html?tg=r-23456789abcdef' }, 200, ORIGINE).etat, finLue({ ok: true, etat: 'a-regler' }, 200, ORIGINE).etat]);
 dit('... apres sa declaration, le billet dit « Regler mon rituel » ; une porte fermee se dit en une phrase, sans adresse',
   ['Régler mon rituel', { etat: 'ferme', raison: 'comptoir' }, 'Pour votre règlement, l’équipe vous attend au comptoir.', 'Ce bouton s’allume à l’heure de votre rituel.'],
   [reglementDuBillet(billetDeLaPageLu((await appelle(finir, { action: 'billet', v: sTrouve.corps.v })).corps)!)?.bouton, finLue({ ok: true, etat: 'comptoir' }), refusDit('comptoir'), refusDit('avant-l-heure')]);
@@ -1298,11 +1309,11 @@ const remplisAvantApres = () => {
 };
 const ma = (action: 'avance' | 'apres', rdvId: string, cle = 'jeton.de.awa', ip = '2.2.2.2') => appelle(finir, { action, rdvId }, { cle, ip });
 remplisAvantApres();
-dit('avant-apres : les deux fonctions disent leur version', [VERSION_TER, '2026-12-16-b'], [(await appelle(finir)).corps.version, (await appelle(regler)).corps.version]);
+dit('avant-apres : les deux fonctions disent leur version', [VERSION_TER, '2026-12-17-a'], [(await appelle(finir)).corps.version, (await appelle(regler)).corps.version]);
 const av1 = await ma('avance', 'rdv-demain');
 const jAv = String(av1.corps.jeton);
 dit('avant-apres serveur : d avance, son compte, son rendez-vous de demain ; le reste du serveur, le lien pose une fois avec sa marque, et RIEN d autre ne bouge (ni statut, ni marque de fin, ni notification)',
-  [200, 'a-regler', 'avance', 12000, false, true, adresseDuReglementDeLaFin(jAv), jAv, 'avance', 'confirmé', undefined, 0],
+  [200, 'a-regler', 'avance', 12000, false, true, adresseDuReglementDeLaFin(jAv, ORIGINE), jAv, 'avance', 'confirmé', undefined, 0],
   [av1.status, av1.corps.etat, av1.corps.quand, av1.corps.resteXof, av1.corps.surLaPiece, estUnJetonDeLaFin(jAv), av1.corps.adresse, rdvDe('rdv-demain').lienDeReglement?.jeton,
     rdvDe('rdv-demain').lienDeReglement?.depuisLaCouronne?.quand, rdvDe('rdv-demain').status, rdvDe('rdv-demain').termineParElle, notifications.length]);
 dit('avant-apres serveur : un second toucher garde le meme lien', jAv, String((await ma('avance', 'rdv-demain')).corps.jeton));
@@ -1545,7 +1556,9 @@ dit('avant-apres Ma Couronne : les phrases neuves ont leur anglais (l anglais re
 const pageReglerAa = sansCommentaires(lis('src/apps/regler/App.tsx'));
 dit('avant-apres page « Regler » : d avance, son titre et la promesse du rendez-vous confirme ; reglee sans piece, elle ne promet pas de recu WhatsApp ; le merci n y parait pas',
   [true, true, true, true],
-  [/\{p\.sansPiece \? SUR_LA_PAGE\[p\.sansPiece\] : p\.tetes \? 'Régler les séances' : 'Régler la séance'\}/.test(pageReglerAa),
+  /* 17 décembre 2026 (vague E) : le titre se dit une fois (`surLaPage`), la facture seule a le sien. */
+  [/const surLaPage = p\.sansPiece \? SUR_LA_PAGE\[p\.sansPiece\] : p\.tetes \? 'Régler les séances' : p\.porte === 'piece' \? 'Régler la facture' : 'Régler la séance';/.test(pageReglerAa)
+    && /<p className="rg-sur">\{surLaPage\}<\/p>/.test(pageReglerAa),
     /\{p\.sansPiece === 'avance' && <p className="rg-doux rg-petit">Le rendez-vous reste confirmé\./.test(pageReglerAa),
     /\{ecran\.page\.sansPiece\s*\? \(ecran\.paye \? APRES_LE_REGLEMENT\[ecran\.page\.sansPiece\] :/.test(pageReglerAa) && !/WhatsApp/.test(/const APRES_LE_REGLEMENT = \{[\s\S]*?\} as const;/.exec(pageReglerAa)?.[0] ?? 'WhatsApp'),
     /* Le TPE de poche (25 novembre 2026) retire aussi le merci en mode TPE : la porte reste `p.pourboire`.
@@ -1732,6 +1745,75 @@ if (!PGlite) {
   rdvDe('rdv-jour').termineParElle = { le: new Date(A_10H - 60_000).toISOString(), par: 'site', pieceLe: new Date(A_10H - 30_000).toISOString() };
   await appelle(finir, { action: 'terminer', porte: 'whatsapp', rdvIds: ['rdv-jour'] }, { cle: SERVICE });
   dit('PP6 un Trone a deja reserve la piece : la fonction ne l ecrit pas a sa place', 0, db.invoices.length);
+  remplis();
+}
+
+/* ══ 16. LE LIEN « REGLER » DE TOUTE PIECE (vague E, 17 decembre 2026) :
+   l'action `lien`, la seule qui tire un jeton pour une facture. Rien ne part,
+   le rendez-vous ne recoit aucune marque de fin (M08). ═══ */
+{
+  const facture = (id: string, plus: Record<string, unknown> = {}) =>
+    ({ id, branch_id: 'b1', data: { id, kind: 'facture', status: 'émise', clientId: 'c1', lines: [{ qty: 1, unitXof: 15000 }], payments: [], ...plus } });
+  const remplisLesPieces = () => {
+    remplis();
+    db.liens_de_reglement = []; db.staff = [];
+    db.invoices = [
+      facture('fac-seule'), facture('fac-tapgo'), facture('fac-du-rdv', { apptId: 'rdv-jour', lines: [{ qty: 1, unitXof: 12000 }] }),
+      facture('fac-a', { apptId: 'rdv-demain' }), facture('fac-b', { apptId: 'rdv-demain', lines: [{ qty: 1, unitXof: 3000 }] }),
+      facture('fac-reglee', { status: 'payée', payments: [{ amountXof: 15000 }] }), facture('fac-annulee', { status: 'annulée' }), facture('devis-1', { kind: 'devis' }),
+    ];
+  };
+  remplisLesPieces();
+  const l1 = await appelle(finir, { action: 'lien', pieceId: 'fac-seule' }, { cle: SERVICE });
+  const l2 = await appelle(finir, { action: 'lien', pieceId: 'fac-seule' }, { cle: SERVICE });
+  const ligne1 = db.liens_de_reglement[0] ?? {};
+  dit('L1 une facture sans rendez-vous : son lien a elle (porte « piece »), une ligne, l adresse de l adresse publique ; le second toucher relit le meme jeton, sans seconde ligne',
+    [200, 'a-regler', 'piece', 15000, true, adresseDuReglementDeLaFin(String(l1.corps.jeton), ORIGINE), ['piece', 'fac-seule', 'b1', 15000, 'service', null], l1.corps.jeton, 1],
+    [l1.status, l1.corps.etat, l1.corps.genre, l1.corps.resteXof, estUnJetonDeLaFin(String(l1.corps.jeton)), l1.corps.adresse,
+      [ligne1.porte, ligne1.cible, ligne1.branch_id, ligne1.montant_xof, ligne1.cree_par, ligne1.tapgo], l2.corps.jeton, db.liens_de_reglement.length]);
+
+  const r1 = await appelle(finir, { action: 'lien', pieceId: 'fac-du-rdv' }, { cle: SERVICE });
+  dit('L2 la SEULE facture ouverte d un rendez-vous vivant : le lien du rendez-vous (son jeton pose sur lui), aucune ligne de plus, aucune marque de fin, rien envoye',
+    [200, 'rdv', 'rdv-jour', 12000, true, r1.corps.jeton, 1, undefined, 0],
+    [r1.status, r1.corps.genre, r1.corps.rdvId, r1.corps.resteXof, estUnJetonDeLaFin(String(r1.corps.jeton)), rdvDe('rdv-jour').lienDeReglement?.jeton,
+      db.liens_de_reglement.length, rdvDe('rdv-jour').termineParElle, notifications.length]);
+  const deuxPieces = await appelle(finir, { action: 'lien', pieceId: 'fac-b' }, { cle: SERVICE });
+  dit('L3 deux factures ouvertes sur le meme rendez-vous : chacune le sien (porte « piece »), la page du rendez-vous ne choisirait pas', ['piece', 3000, undefined],
+    [deuxPieces.corps.genre, deuxPieces.corps.resteXof, rdvDe('rdv-demain').lienDeReglement]);
+  dit('L4 rien pour une facture reglee, annulee, un devis ou une piece inconnue (et aucune ligne tiree)',
+    ['reglee', 'annulee', 'pas-une-facture', 'introuvable', 2],
+    [(await appelle(finir, { action: 'lien', pieceId: 'fac-reglee' }, { cle: SERVICE })).corps.etat, (await appelle(finir, { action: 'lien', pieceId: 'fac-annulee' }, { cle: SERVICE })).corps.etat,
+      (await appelle(finir, { action: 'lien', pieceId: 'devis-1' }, { cle: SERVICE })).corps.etat, (await appelle(finir, { action: 'lien', pieceId: 'nulle-part' }, { cle: SERVICE })).corps.etat,
+      db.liens_de_reglement.length]);
+
+  const TG = { resteXof: 15000, parametre: '123456-15240', totalXof: 15240 };
+  await appelle(finir, { action: 'lien', pieceId: 'fac-tapgo', tapgo: { ...TG, resteXof: 9000 } }, { cle: SERVICE });
+  const sansTapGo = db.liens_de_reglement.find((l) => l.cible === 'fac-tapgo')?.tapgo ?? null;
+  await appelle(finir, { action: 'lien', pieceId: 'fac-tapgo', tapgo: TG }, { cle: SERVICE });
+  dit('L5 Tap & Go a cote : ne se note que pour le reste qu il compose ; sur le lien vivant, le second toucher le pose', [null, TG, 1],
+    [sansTapGo, db.liens_de_reglement.find((l) => l.cible === 'fac-tapgo')?.tapgo, db.liens_de_reglement.filter((l) => l.cible === 'fac-tapgo').length]);
+
+  remplisLesPieces();
+  const anonyme = await appelle(finir, { action: 'lien', pieceId: 'fac-seule' });
+  const cliente = await appelle(finir, { action: 'lien', pieceId: 'fac-seule' }, { cle: 'jeton.de.awa' });
+  db.staff = [{ id: 's1', user_id: 'c1', role: 'reception' }];
+  const equipe = await appelle(finir, { action: 'lien', pieceId: 'fac-seule' }, { cle: 'jeton.de.awa' });
+  dit('L6 personne sans compte : 401 ; un compte qui n est pas de l equipe : 403 ; l equipe : son lien, tire a son nom',
+    [[401, 'compte'], [403, 'interdit'], [200, 'piece'], 'c1'],
+    [[anonyme.status, anonyme.corps.error], [cliente.status, cliente.corps.error], [equipe.status, equipe.corps.genre], db.liens_de_reglement[0]?.cree_par]);
+
+  remplisLesPieces();
+  const secret = env.MND_ADRESSE_PUBLIQUE;
+  delete env.MND_ADRESSE_PUBLIQUE;
+  const sansAdresse = await appelle(finir, { action: 'lien', pieceId: 'fac-seule' }, { cle: SERVICE });
+  env.MND_ADRESSE_PUBLIQUE = secret;
+  sansLaTableDesLiens = true;
+  const sansTable = await appelle(finir, { action: 'lien', pieceId: 'fac-seule' }, { cle: SERVICE });
+  const rdvSansTable = await appelle(finir, { action: 'lien', pieceId: 'fac-du-rdv' }, { cle: SERVICE });
+  sansLaTableDesLiens = false;
+  dit('L7 sans le secret ni origine : le jeton sans adresse, rien ne tombe ; la table absente (servie avant 0301) : « liens-absents » 503, le lien du rendez-vous marche encore',
+    [[200, true, false], [503, 'liens-absents'], [200, 'rdv']],
+    [[sansAdresse.status, estUnJetonDeLaFin(String(sansAdresse.corps.jeton)), 'adresse' in sansAdresse.corps], [sansTable.status, sansTable.corps.error], [rdvSansTable.status, rdvSansTable.corps.genre]]);
   remplis();
 }
 

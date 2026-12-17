@@ -147,13 +147,13 @@ const controles = [
     ok: async (s) => /const parMobile = moyen === 'moov' \|\| moyen === 'celtiis';/.test(s.regler)
       && /<input id="rg-numero-kkiapay" inputMode="tel"/.test(s.regler)
       && /<span className="rg-doux">Votre numéro \{nomDuMoyen\}<\/span>/.test(s.regler)
-      && /disabled=\{ecran\.k === 'paiement' \|\| mtnOccupe \|\| railsFermes \|\| \(parMobile && !p\.sansPiece && !p\.tetes && !numeroLu\)\}/.test(s.regler)
+      && /disabled=\{ecran\.k === 'paiement' \|\| mtnOccupe \|\| railsFermes \|\| \(parMobile && !simple && !numeroLu\)\}/.test(s.regler)
       && /`Votre numéro \$\{nomDuMoyen\} d’abord`/.test(s.regler),
-    casse: (s) => ({ ...s, regler: remplace(s.regler, " || (parMobile && !p.sansPiece && !p.tetes && !numeroLu)}", '}') }),
+    casse: (s) => ({ ...s, regler: remplace(s.regler, " || (parMobile && !simple && !numeroLu)}", '}') }),
   },
   {
     dit: 'Regler : le numero lu part dans la fenetre, la carte ouvre la carte, le foyer garde tout',
-    ok: async (s) => /const surSaNote = !p\.sansPiece && !p\.tetes;/.test(s.regler)
+    ok: async (s) => /const surSaNote = !p\.sansPiece && !p\.tetes && !p\.porte;/.test(s.regler)
       && /const numero = surSaNote && parMobile \? msisdnDe\(numeroKkia\) : null;/.test(s.regler)
       && /surSaNote && moyen === 'carte' \? \{ moyens: \['card'\] as const \} : surSaNote && parMobile \? \{ moyens: \['momo'\] as const \} : \{\}/.test(s.regler)
       && /\.\.\.\(numero \? \{ phone: numero\.slice\(3\) \} : \{\}\),/.test(s.regler),

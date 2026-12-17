@@ -159,6 +159,11 @@ export const referenceDuRdv = (rdvId: string): string => `${PREFIXE_DE_LA_REFERE
     jamais l'identifiant d'un rendez-vous, le filet de KkiaPay n'y pose rien. */
 export const referenceDuFoyer = (jeton: string): string => `${PREFIXE_DE_LA_REFERENCE}foyer-${jeton}`;
 
+/** La référence d'un règlement par le lien d'une pièce (`reg-lien-<jeton>`,
+    17 décembre 2026, les Portes du paiement, vague E) : ni l'identifiant de
+    la pièce, ni celui d'un rendez-vous ; le jeton seul la retrouve. */
+export const referenceDuLien = (jeton: string): string => `${PREFIXE_DE_LA_REFERENCE}lien-${jeton}`;
+
 /** Le jour et l'heure de Cotonou (UTC+1, sans heure d'été). */
 export const jourDeCotonou = (d: Date): string => new Date(d.getTime() + DECALAGE_DE_COTONOU_MS).toISOString().slice(0, 10);
 export const heureDeCotonou = (d: Date): string => new Date(d.getTime() + DECALAGE_DE_COTONOU_MS).toISOString().slice(11, 16);
@@ -419,6 +424,54 @@ export function pageDuLien(o: { rdv: RdvLu | null; piece: PieceLue | null; nomDe
   };
 }
 
+/* ══ LA PAGE DU LIEN D'UNE PIÈCE — 17 décembre 2026 ══════════════════════
+   Les Portes du paiement, vague E (L03). Une facture sans rendez-vous, ou
+   l'une de plusieurs factures ouvertes d'un même rendez-vous, a SON lien
+   (la table `liens_de_reglement`, porte « piece ») : la page dit cette
+   facture seule, son reste relu au serveur, jamais un montant du navigateur.
+   On y règle par KkiaPay (Mobile Money et carte), et par Tap & Go à côté tant
+   que le reste qu'il compose n'a pas bougé (critique #9 : sans lui, une
+   cliente qui payait 1,6 % paierait 2,3 %). Ni la Gamme, ni le règlement à
+   deux, ni la place suivante : ils tiennent au rendez-vous. MTN direct et
+   FedaPay attendent leur lot (G) : leurs serveurs ne lisent que le jeton d'un
+   rendez-vous. Les frais MTN offerts suivent la même règle que le rendez-vous
+   (`fraisOffertsDuRdv`, le verdict du sceau) : la pièce d'un rendez-vous qui
+   les porte les porte aussi. */
+export type LienDUnePieceLu = { jeton: string; tapgo?: { resteXof?: unknown; parametre?: unknown; totalXof?: unknown } | null };
+export function pageDeLaPiece(o: {
+  piece: PieceLue | null; lien: LienDUnePieceLu; nomDeLaCliente?: string; prenom?: string; branchId?: string; maintenant: Date;
+  rdvDesFrais?: unknown; fraisScelles?: boolean;
+}) {
+  const p = o.piece && (o.piece.kind ?? 'facture') === 'facture' ? o.piece : null;
+  const vivante = p && p.status !== 'annulée' ? p : null;
+  const totalXof = vivante ? totalDeLaPiece(vivante) : 0;
+  const recuXof = vivante ? regleDeLaPiece(vivante) : 0;
+  const resteXof = vivante ? resteDeLaPiece(vivante) : 0;
+  const etat: EtatDuLien = !p ? 'introuvable' : !vivante ? 'annule' : resteXof > 0 ? 'a-regler' : 'reglee';
+  const t = o.lien.tapgo;
+  const tapgo = t && etat === 'a-regler' && Math.round(n(t.resteXof)) === resteXof && typeof t.parametre === 'string' && t.parametre
+    ? { parametre: t.parametre, totalXof: Math.round(n(t.totalXof)) }
+    : undefined;
+  return {
+    etat,
+    /* LA PORTE : la page sait qu'elle règle une facture, pas une séance. */
+    porte: 'piece' as const,
+    prenom: String(o.prenom ?? '').trim().replace(/\s+/g, ' ') || prenomDe(o.nomDeLaCliente ?? p?.clientName),
+    maitre: '',
+    jour: p?.date ?? '',
+    lignes: vivante ? lignesDites(vivante) : [],
+    totalXof,
+    recuXof,
+    resteXof,
+    gesteXof: n(vivante?.gesteDeLaMaison?.xof),
+    pourboire: !!vivante && !(n(vivante.tipXof) > 0),
+    reference: referenceDuLien(o.lien.jeton),
+    branchId: o.branchId ?? '',
+    ...(tapgo ? { tapgo } : {}),
+    ...(etat === 'a-regler' && fraisOffertsDuRdv(o.rdvDesFrais, o.fraisScelles === true) ? { fraisMtnOfferts: true } : {}),
+  };
+}
+
 /** LA RÉPARTITION DU FOYER : chaque pièce reçoit son reste, dans l'ordre
     donné ; un franc d'arrondi absorbé, comme pour une pièce seule ; ce qui
     dépasse le tout est le pourboire. Un argent qui ne couvre pas le tout ne
@@ -525,7 +578,7 @@ export const PLAFOND_DE_LA_RELEVE = 20;
 
 /** CE QUE DIT UNE RÉFÉRENCE DU REGISTRE, préfixe par préfixe, DANS CET ORDRE :
     `reg-foyer-<jeton>` (le foyer), `reg-lien-<jeton>` (le lien d'une pièce,
-    à venir : classé, jamais lu comme le rendez-vous « lien-… »), puis
+    17 décembre 2026 : jamais lu comme le rendez-vous « lien-… »), puis
     `reg-<rendez-vous>`. Tout autre préfixe n'est pas une page Régler. */
 export type GenreDeLaReference = 'foyer' | 'lien' | 'rdv';
 export const PREFIXES_DE_LA_RELEVE: readonly (readonly [GenreDeLaReference, string])[] = [
@@ -534,15 +587,16 @@ export const PREFIXES_DE_LA_RELEVE: readonly (readonly [GenreDeLaReference, stri
   ['rdv', PREFIXE_DE_LA_REFERENCE],
 ];
 
-/** Le genre et la clé d'une référence (le jeton du foyer, l'identifiant du
-    rendez-vous), ou null. Le premier préfixe qui va décide : un foyer au
-    jeton illisible n'est pas un rendez-vous « foyer-… ». */
+/** Le genre et la clé d'une référence (le jeton du foyer ou du lien,
+    l'identifiant du rendez-vous), ou null. Le premier préfixe qui va décide :
+    un foyer ou un lien au jeton illisible n'est pas un rendez-vous « foyer-… »
+    ou « lien-… ». */
 export function genreDeLaReference(reference: unknown): { genre: GenreDeLaReference; cle: string } | null {
   const r = String(reference ?? '').trim();
   for (const [genre, prefixe] of PREFIXES_DE_LA_RELEVE) {
     if (!r.startsWith(prefixe)) continue;
     const cle = r.slice(prefixe.length);
-    if (genre === 'foyer') return estUnJeton(cle) ? { genre, cle } : null;
+    if (genre === 'foyer' || genre === 'lien') return estUnJeton(cle) ? { genre, cle } : null;
     return cle ? { genre, cle } : null;
   }
   return null;
@@ -561,7 +615,7 @@ export type LigneDuRegistre = {
 };
 
 /** Une ligne que la relève pose : sa transaction, son genre, sa clé, son montant, l'instant où elle est arrivée. */
-export type LigneAPoser = { id: string; genre: 'foyer' | 'rdv'; cle: string; montantXof: number; recuLe: number };
+export type LigneAPoser = { id: string; genre: GenreDeLaReference; cle: string; montantXof: number; recuLe: number };
 
 /** Une ligne que la relève MARQUE sans rien poser : l'argent la couvre déjà
     (sa page, le Trône ou la relève l'ont posée ; la porte l'a rangée « à
@@ -600,7 +654,7 @@ export function porteDeLaTransaction(
 }
 
 /** UNE LIGNE QUE LA RELÈVE REGARDE : KkiaPay réussie, d'une page Régler (le
-    foyer, le rendez-vous ; le lien d'une pièce attend son lot), arrivée
+    foyer, le lien d'une pièce depuis le 17 décembre 2026, le rendez-vous), arrivée
     depuis LA_RELEVE_ATTEND_MS au moins et depuis moins d'un jour, jamais du
     TPE, jamais sans référence (un paiement court garde sa cible à part),
     jamais marquée `poseLe`. Sans heure, rien : on ne sait pas si sa page a
@@ -614,15 +668,14 @@ function laLigneDeLaReleve(l: LigneDuRegistre, t: number): { ligne: LigneAPoser;
   if (String(d.origine ?? '') === 'tpe') return null;
   if (String(d.poseLe ?? '').trim()) return null;
   const g = genreDeLaReference(d.partnerId);
-  /* Le lien d'une pièce n'existe pas encore : classé, il attend son lot. */
-  if (!g || g.genre === 'lien') return null;
+  if (!g) return null;
   const recuLe = Date.parse(String(d.at ?? ''));
   if (!Number.isFinite(recuLe)) return null;
   if (t - recuLe < LA_RELEVE_ATTEND_MS || t - recuLe >= PAIEMENT_EN_VERIFICATION_MS) return null;
   const montantXof = Math.round(n(d.amountXof));
   if (!(montantXof > 0)) return null;
   return {
-    ligne: { id, genre: g.genre === 'foyer' ? 'foyer' : 'rdv', cle: g.cle, montantXof, recuLe },
+    ligne: { id, genre: g.genre, cle: g.cle, montantXof, recuLe },
     porteXof: Math.max(0, Math.round(n(l.porteXof))),
     aRapprocherXof: Math.max(0, Math.round(n(d.aRapprocherXof))),
   };

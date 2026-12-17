@@ -103,7 +103,8 @@ export const PANNES = [
   ['la phrase du comptoir se perd', SITE, "phrase: b.avance.raison === 'comptoir' ? PHRASE_REGLER_AU_COMPTOIR : PHRASE_REGLER_LE_JOUR_VENU, leJourMeme: false,", "phrase: PHRASE_REGLER_LE_JOUR_VENU, leJourMeme: false,"],
   ['un tiret dans la phrase du jour venu', SITE, "export const PHRASE_REGLER_LE_JOUR_VENU = 'Le règlement en ligne s’ouvre le jour de votre rituel.';", "export const PHRASE_REGLER_LE_JOUR_VENU = 'Le règlement en ligne — il s’ouvre le jour de votre rituel.';"],
   ['la billet croit une porte sans la relire', SITE, "typeof av.ouverte === 'boolean' && typeof av.raison === 'string' ? { ouverte: av.ouverte, raison: av.raison } : null;", "true ? { ouverte: (av as { ouverte: boolean }).ouverte, raison: String(av?.raison) } : null;"],
-  ['l adresse du reglement n est plus verifiee', SITE, "return typeof x.adresse === 'string' && /^https:\\/\\/maisonmnd\\.com\\/trone\\/payer\\.html\\?tg=r-[23456789a-z]{14}$/.test(x.adresse)", "return typeof x.adresse === 'string'"],
+  /* 17 décembre 2026 (L06) : l'adresse se relit sur l'origine de la page, jamais un domaine écrit. */
+  ['l adresse du reglement n est plus verifiee', SITE, "  return origine && a.startsWith(debut) && estUnJetonDeLaFin(a.slice(debut.length)) ? { etat: 'a-regler', adresse: a } : { etat: 'panne' };", "  return a ? { etat: 'a-regler', adresse: a } : { etat: 'panne' };"],
   ['la page lit des places sans les verifier', DEPL, "    if (!JOUR.test(iso) || !Array.isArray(heures)) return { etat: 'panne' };", '    if (!Array.isArray(heures)) return { etat: \'panne\' };'],
   ['la page accepte trop de jours', DEPL, "  if (entrees.length > JOURS_AU_PLUS) return { etat: 'panne' };", ''],
   ['une place prise se dit en panne', DEPL, "    if (PLACE_PERDUE.includes(e)) return { etat: 'refus', raison: 'place_prise' };", ''],
@@ -113,7 +114,7 @@ export const PANNES = [
   ['la phrase du trop tard dit « salon »', DEPL, "trop_tard: 'Il reste 24 h ou moins avant votre rituel : pour le déplacer, écrivez à la Maison sur WhatsApp.',", "trop_tard: 'Il reste 24 h ou moins avant votre rituel : pour le déplacer, écrivez au salon sur WhatsApp.',"],
   /* ── La page : l'ilot et le calendrier ── */
   ['l ilot envoie un montant a « regler »', ILOT, "demandeALaFin({ action: 'regler', v: jeton })", "demandeALaFin({ action: 'regler', v: jeton, resteXof: 1 })"],
-  ['l ilot ne mene plus a la page Regler', ILOT, "      const r = reglerLue(data, statut);\n      if (r.etat === 'a-regler') { location.assign(r.adresse); return; }", "      const r = reglerLue(data, statut);\n      if (r.etat === 'a-regler') { return; }"],
+  ['l ilot ne mene plus a la page Regler', ILOT, "      const r = reglerLue(data, statut, window.location.origin);\n      if (r.etat === 'a-regler') { location.assign(r.adresse); return; }", "      const r = reglerLue(data, statut, window.location.origin);\n      if (r.etat === 'a-regler') { return; }"],
   ['le bouton « Regler dès maintenant » lance « terminer »', ILOT, "void (reglement.bouton === REGLER_DES_MAINTENANT ? regle() : termine());", "void termine();"],
   ['Deplacer n ouvre jamais le calendrier', ILOT, "{boutonDeplacer === 'ouvert' && !agendaSeul", "{false && !agendaSeul"],
   ['le calendrier s ouvre meme a moins de 24 heures', ILOT, "{boutonDeplacer === 'ouvert' && !agendaSeul", "{boutonDeplacer !== 'rien' && !agendaSeul"],

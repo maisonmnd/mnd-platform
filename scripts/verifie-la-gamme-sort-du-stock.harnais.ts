@@ -363,6 +363,10 @@ class Requete {
   constructor(public table: string) {}
   select(_c?: string, o?: { count?: string }) { if (this.mode !== 'select') this.rend = true; if (o?.count) this.compte = true; return this; }
   eq(c: string, v: unknown) { this.filtres.push((r) => String(litCol(r, c) ?? '') === String(v)); return this; }
+  /* Vague E (17 décembre 2026) : la quatrième porte lit un jeton d'avant (`anciens`, « cs ») et le lien vivant (`is null`). */
+  filter(c: string, op: string, v: string) { const voulu = JSON.parse(v) as unknown[]; this.filtres.push((r) => { const y = litCol(r, c); return op === 'cs' && Array.isArray(y) && voulu.every((z) => y.includes(z)); }); return this; }
+  contains(c: string, vs: unknown[]) { this.filtres.push((r) => { const y = litCol(r, c); return Array.isArray(y) && vs.every((z) => y.includes(z)); }); return this; }
+  is(c: string, v: unknown) { this.filtres.push((r) => (litCol(r, c) ?? null) === v); return this; }
   gte(c: string, v: unknown) { this.filtres.push((r) => String(litCol(r, c) ?? '') >= String(v)); return this; }
   in(c: string, vs: unknown[]) { this.filtres.push((r) => vs.map(String).includes(String(litCol(r, c) ?? ''))); return this; }
   order() { return this; }
@@ -425,7 +429,7 @@ db.catalog_products.find((r) => r.id === 'seuil')!.data.stock = 3;
 db.catalog_products.find((r) => r.id === 'rupture')!.data.stock = 0;
 dit('F5 un journal illisible : chaque produit retombe sur l ancien compteur et son seuil', ['assez', 'sans'], await lire());
 journalIllisible = false;
-dit('F6 la fonction dit sa version', '2026-12-16-b', (await appelle()).corps.version);
+dit('F6 la fonction dit sa version', '2026-12-17-a', (await appelle()).corps.version);
 {
   const fn = lis('supabase/functions/regler-la-seance/index.ts');
   const bloc = (t: string) => { const a = t.indexOf('/* ⟨la-gamme-en-rayon⟩ */'); const b = t.indexOf('/* ⟨/la-gamme-en-rayon⟩ */'); return a >= 0 && b > a ? t.slice(a, b) : null; };

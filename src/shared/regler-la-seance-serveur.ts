@@ -46,6 +46,11 @@ export type PageDuLien = {
       2026) : la direction les a offerts sur ce rendez-vous ; Payer par MTN ne
       les ajoute pas. KkiaPay garde les siens. */
   fraisMtnOfferts?: boolean;
+  /** LA PORTE D'UNE PIÈCE (17 décembre 2026, les Portes du paiement, vague E) :
+      le lien d'une facture seule, avec ou sans rendez-vous. La page n'y
+      propose ni la Gamme, ni le règlement à deux, ni le sceau, ni la place
+      suivante : ils tiennent au rendez-vous. */
+  porte?: 'piece';
 };
 
 /** `accordADemander` (26 novembre 2026, 2026-11-26-b) : la question des
@@ -155,3 +160,9 @@ export const saitReglerLeFoyer = (v: string): boolean => v >= '2026-10-28-a';
     porte son jour, chaque prénom une fois (28 octobre 2026, 2026-10-28-b).
     Avant elle, un point de plusieurs jours garde le Tap & Go du total. */
 export const saitReglerLePoint = (v: string): boolean => v >= '2026-10-28-b';
+
+/** Elle sait ouvrir la page d'UNE PIÈCE, par son lien à elle (17 décembre
+    2026, les Portes du paiement, vague E, 2026-12-17-a). Avant elle, le
+    Trône ne demande pas le lien d'une pièce au serveur : une pièce sans
+    rendez-vous garde Tap & Go, comme avant. */
+export const saitReglerLaPiece = (v: string): boolean => v >= '2026-12-17-a';

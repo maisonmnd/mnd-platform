@@ -51,9 +51,10 @@ import { detacherFacture } from '../../../../shared/laboratoire';
 import { ChampDeDate } from '../../../../ds/dates';
 import { VieDeLaFacture, useEstDirection } from '../_vie';
 import { cheminDeLaConversation, lienWaMe } from '../../../../shared/conversations';
-import { adresseDuLien, noteLEnvoiDuFoyer, poseLeLienDeReglement, poseLeLienDuFoyer } from '../../../../shared/regler-la-seance';
+import { adresseDuLien, demandeLeLienDUnePiece, noteLEnvoiDuFoyer, poseLeLienDeReglement, poseLeLienDuFoyer } from '../../../../shared/regler-la-seance';
+import { leLienDUnePiece } from '../../../../shared/lien-d-une-piece-pur';
 import { ditLaPiecePartie } from '../../../../shared/une-piece-un-message-pur';
-import { saitRegler, saitReglerLeFoyer, versionDuReglement } from '../../../../shared/regler-la-seance-serveur';
+import { saitRegler, saitReglerLaPiece, saitReglerLeFoyer, versionDuReglement } from '../../../../shared/regler-la-seance-serveur';
 import { appelDe } from '../../../../shared/civilite';
 import { aligneLeRituel, corrigeLeVersement, estLieALaPiece, sansTiroir, type CorrectionDeVersement } from '../../../../shared/caisse-du-versement';
 import { traceDite } from '../../../../shared/trace-du-moyen-pur';
@@ -1923,27 +1924,50 @@ export default function Factures() {
      seule), sinon la page Mobile Money au montant exact. Le lien de FedaPay
      reste sous « Plus » (D3 des portes du paiement, en attente). Ce que le lien
      porte changera dans « Les portes du paiement » (P4), pas ici. */
+  /* TOUTE PIÈCE A SON LIEN (17 décembre 2026, les Portes du paiement, vague E,
+     L03) : le lien se demande au serveur (`demandeLeLienDUnePiece`, seul à
+     tirer un jeton), avec ou sans rendez-vous ; la seule facture ouverte d'un
+     rendez-vous garde celui du rendez-vous. Sans réponse, le repli d'avant :
+     le jeton du rendez-vous posé au poste quand elle en est la seule facture
+     ouverte (critique #10) ; sinon la page Mobile Money. */
   const lienPourRegler = (selected: Invoice): (() => void) | null => {
     const reste = invoiceResteXof(selected);
     const tel = clientOf(selected)?.phone?.replace(/\D/g, '') ?? '';
     if (!tel || !(reste > 0)) return null;
-    const parRegler = !!selected.apptId && saitRegler(versionDeRegler)
+    const parLaPiece = saitReglerLaPiece(versionDeRegler);
+    const parLeRdv = !!selected.apptId && saitRegler(versionDeRegler)
       && appointmentsStore.get().some((a) => a.id === selected.apptId);
-    const lienMomo = parRegler ? null : lienPaiementMomo(reste);
-    if (!parRegler && !lienMomo) return null;
-    const motPour = (l: string) => signeLeMessage(`${maisonNom()}\n` + (parRegler
-      ? `Bonjour ${appelOf(selected)}, pour régler ${fmtMoney(reste, currency)} depuis votre téléphone (MTN, Moov, Celtiis ou carte), touchez « Régler » sur cette page :\n${l}`
+    const lienMomo = lienPaiementMomo(reste);
+    if (!parLaPiece && !parLeRdv && !lienMomo) return null;
+    /* La page d'un rendez-vous porte aussi MTN direct ; celle d'une pièce, KkiaPay (Mobile Money et carte). */
+    /* La page d'une facture seule (porte « piece ») n'a ni MTN direct ni FedaPay : KkiaPay prend Mobile Money et carte. */
+    const motPour = (l: string, genre: 'rdv' | 'piece' | 'momo') => signeLeMessage(`${maisonNom()}\n` + (genre !== 'momo'
+      ? `Bonjour ${appelOf(selected)}, pour régler ${fmtMoney(reste, currency)} depuis votre téléphone (${genre === 'rdv' ? 'MTN, Moov, Celtiis ou carte' : 'Mobile Money ou carte'}), touchez « Régler » sur cette page :\n${l}`
       : `Bonjour ${appelOf(selected)}, pour régler ${fmtMoney(reste, currency)} par Mobile Money, ouvrez cette page : le code à composer s'y affiche, montant compris.\n${l}`));
     /* Le jeton se pose AU TOUCHER, jamais à l'affichage : ouvrir une facture n'écrit rien. */
-    const lienAuToucher = (): string | null => {
-      if (!parRegler) return lienMomo;
-      const j = poseLeLienDeReglement(selected.apptId!);
-      return j ? adresseDuLien(j) : null;
+    const lienAuToucher = async (): Promise<{ l: string; genre: 'rdv' | 'piece' | 'momo' } | { dejaDit: string } | null> => {
+      if (parLaPiece) {
+        const s = await demandeLeLienDUnePiece(selected.id);
+        if (s && s.etat === 'a-regler') return { l: adresseDuLien(s.jeton), genre: s.genre };
+        /* Le serveur la voit soldée ou annulée : ce poste est en retard, aucun lien ne part. */
+        if (s && s.etat === 'reglee') return { dejaDit: 'Cette facture est déjà réglée au serveur : aucun lien n’est parti.' };
+        if (s && s.etat === 'annulee') return { dejaDit: 'Cette facture est annulée au serveur : aucun lien n’est parti.' };
+      }
+      if (parLeRdv) {
+        const rdv = appointmentsStore.get().find((a) => a.id === selected.apptId) ?? null;
+        const choix = leLienDUnePiece({ piece: selected, piecesDuRdv: invoicesStore.get().filter((i) => i.apptId === selected.apptId), rdv });
+        const j = choix.genre === 'rdv' ? poseLeLienDeReglement(choix.rdvId) : null;
+        if (j) return { l: adresseDuLien(j), genre: 'rdv' };
+      }
+      return lienMomo ? { l: lienMomo, genre: 'momo' } : null;
     };
     return () => {
-      const l = lienAuToucher();
-      if (!l) { toast('Le lien n’a pas pu se poser : le rendez-vous de cette facture est introuvable.'); return; }
-      window.location.hash = `#${cheminDeLaConversation(tel, motPour(l)) ?? '/conversations'}`;
+      void (async () => {
+        const x = await lienAuToucher();
+        if (!x) { toast('Le lien n’a pas pu se poser : réessayez dans un instant.'); return; }
+        if ('dejaDit' in x) { toast(x.dejaDit); return; }
+        window.location.hash = `#${cheminDeLaConversation(tel, motPour(x.l, x.genre)) ?? '/conversations'}`;
+      })();
     };
   };
 

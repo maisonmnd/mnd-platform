@@ -27,7 +27,7 @@
    bouton. Passé et non réglé : rien sur l'argent, comme avant (un retard de
    saisie ne se montre jamais à une cliente). La facture vient du billet
    (shared/billet-regle-pur.ts), relue avant d'être crue. */
-import { codeLu, quatreChiffresLus, type BilletDeLaFin, type EtatDuBillet, type RaisonDeLaPorte } from '../../shared/terminer-et-regler-pur';
+import { adresseDuReglementDeLaFin, CHEMIN_DU_REGLEMENT_DE_LA_FIN, codeLu, estUnJetonDeLaFin, quatreChiffresLus, type BilletDeLaFin, type EtatDuBillet, type RaisonDeLaPorte } from '../../shared/terminer-et-regler-pur';
 import { factureLue, totalDeLaFactureDuBillet, type FactureDuBillet } from '../../shared/billet-regle-pur';
 import { dateDite } from './calendrier-du-site-pur';
 
@@ -94,13 +94,21 @@ export function billetDeLaPageLu(r: unknown): BilletDuSite | null {
     la porte est restée fermée. L'adresse n'est crue que si elle mène à la
     page de règlement de la Maison. */
 export type FinDemandee = { etat: 'a-regler'; adresse: string } | { etat: 'ferme'; raison: string } | { etat: 'trop' } | { etat: 'panne' };
-export function finLue(r: unknown, statut?: number): FinDemandee {
-  const x = r as { ok?: unknown; error?: unknown; etat?: unknown; adresse?: unknown } | null;
+/* UNE SEULE ADRESSE PUBLIQUE (17 décembre 2026, les Portes du paiement,
+   vague E, L06) : aucun nom de domaine écrit ici. L'adresse se construit sur
+   l'origine de la page qui demande (`origine` : le site et le Trône vivent
+   sous la même), à partir du jeton que la fonction rend ; l'adresse écrite
+   par la fonction n'est crue que si elle mène à cette même origine. Sans
+   origine (un banc), le chemin seul, relatif à l'origine. */
+export function finLue(r: unknown, statut?: number, origine = ''): FinDemandee {
+  const x = r as { ok?: unknown; error?: unknown; etat?: unknown; adresse?: unknown; jeton?: unknown } | null;
   if (statut === 429 || x?.error === 'trop') return { etat: 'trop' };
   if (!x || typeof x !== 'object' || x.ok !== true || typeof x.etat !== 'string') return { etat: 'panne' };
   if (x.etat !== 'a-regler') return { etat: 'ferme', raison: x.etat };
-  return typeof x.adresse === 'string' && /^https:\/\/maisonmnd\.com\/trone\/payer\.html\?tg=r-[23456789a-z]{14}$/.test(x.adresse)
-    ? { etat: 'a-regler', adresse: x.adresse } : { etat: 'panne' };
+  if (estUnJetonDeLaFin(x.jeton)) return { etat: 'a-regler', adresse: adresseDuReglementDeLaFin(x.jeton, origine) };
+  const debut = `${origine}${CHEMIN_DU_REGLEMENT_DE_LA_FIN}`;
+  const a = typeof x.adresse === 'string' ? x.adresse : '';
+  return origine && a.startsWith(debut) && estUnJetonDeLaFin(a.slice(debut.length)) ? { etat: 'a-regler', adresse: a } : { etat: 'panne' };
 }
 
 /** CE QUE « RÉGLER DÈS MAINTENANT » A RENDU (7 novembre 2026) : la même forme

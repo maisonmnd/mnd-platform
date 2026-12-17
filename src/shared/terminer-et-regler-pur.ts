@@ -373,9 +373,14 @@ export function jetonDeLaFin(aleas: ArrayLike<number>): string {
 }
 export const estUnJetonDeLaFin = (s: unknown): s is string =>
   typeof s === 'string' && s.length === LONGUEUR_DU_JETON_DE_LA_FIN && [...s].every((c) => SIGNES_DU_JETON_DE_LA_FIN.includes(c));
-/** L'adresse du règlement : payer.html?tg=r-<jeton>, qui ouvre la page « Régler ». */
-export const ADRESSE_DU_REGLEMENT_DE_LA_FIN = 'https://maisonmnd.com/trone/payer.html?tg=r-';
-export const adresseDuReglementDeLaFin = (jeton: string): string => `${ADRESSE_DU_REGLEMENT_DE_LA_FIN}${jeton}`;
+/** L'adresse du règlement : <origine>/trone/payer.html?tg=r-<jeton>, qui
+    ouvre la page « Régler ». UNE SEULE ADRESSE PUBLIQUE (17 décembre 2026,
+    les Portes du paiement, L06) : l'origine vient du secret
+    `MND_ADRESSE_PUBLIQUE` de la fonction, ou de la page qui appelle
+    (`originePublique`, ⟨lien-d-une-piece⟩) ; jamais un nom de domaine écrit
+    ici, le dépôt est public. */
+export const CHEMIN_DU_REGLEMENT_DE_LA_FIN = '/trone/payer.html?tg=r-';
+export const adresseDuReglementDeLaFin = (jeton: string, origine: string): string => `${origine}${CHEMIN_DU_REGLEMENT_DE_LA_FIN}${jeton}`;
 
 /** LE LIEN À POSER. Un rendez-vous : son jeton, gardé s'il existe (un second
     toucher garde le même lien). Plusieurs (un foyer, un seul numéro) : un

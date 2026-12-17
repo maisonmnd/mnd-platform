@@ -347,6 +347,7 @@ const MODELE_DIT: Record<string, string> = {
   point_avant_seance: 'point d’avant séance',
   recu_de_paiement: 'reçu de paiement',
   rappel_de_reglement: 'relance de facture',
+  rappel_de_reglement_en_ligne: 'relance de facture, en ligne',
   rappel_du_point: 'rappel du point',
   point_du_compte: 'point du compte',
   /* Les messages de l'abonnée (8 novembre 2026, lot 4 de l'abonnement refait). */

@@ -171,8 +171,10 @@ const PANNES = [
   /* V6 (15 décembre 2026) : la ligne touchée va où l'argent se lit (ouMeneLaCollecte). */
   ['le bandeau quitte sa page MTN MoMo', PAGE_MTN, '<CompteDeCollecteMtn onOuvreLaCollecte={ouvreLaCollecte} />', ''],
   ['« Confirme par MTN » quitte le rendez-vous', EN_DIRECT, '        <ConfirmeParMtn appt={appt} />\n', ''],
-  ['MTN propose sur le foyer et l avance', PAGE, '            {!p.sansPiece && !p.tetes && (', '            {('],
-  ['le bloc PayerParMtn ouvert au foyer et a l avance', PAGE, '            {!p.sansPiece && !p.tetes && (\n              <PayerParMtn', '            {(\n              <PayerParMtn'],
+  ['MTN propose sur le foyer et l avance', PAGE, '            {!simple && (', '            {('],
+  ['le bloc PayerParMtn ouvert au foyer et a l avance', PAGE, '            {!simple && (\n              <PayerParMtn', '            {(\n              <PayerParMtn'],
+  /* 17 décembre 2026 (vague E) : la facture seule n'a pas MTN direct (son serveur ne lit que le jeton d'un rendez-vous). */
+  ['MTN propose sur la facture seule', PAGE, "        const simple = !!p.sansPiece || !!p.tetes || p.porte === 'piece';", '        const simple = !!p.sansPiece || !!p.tetes;'],
   /* 23 novembre 2026 : le sceau attend aussi le numéro de Moov ou de Celtiis ; la retenue pendant l'attente MTN reste la même. */
   ['KkiaPay ouvert pendant l attente MTN', PAGE, "disabled={ecran.k === 'paiement' || mtnOccupe || railsFermes || (parMobile", "disabled={ecran.k === 'paiement' || railsFermes || (parMobile"],
   ['la page envoie un montant', SERVEUR_PAGE, "appel({ action: 'demander', jeton, msisdn, pourboireXof })", "appel({ action: 'demander', jeton, msisdn, pourboireXof, montantXof: 1 })"],
@@ -1235,10 +1237,12 @@ const reponduIlYa = (ref, ms = 120_000) => { collecte(ref).repondu_le = new Date
   dit('0200 : un reglement porte son rendez-vous et sa piece, et son montant est le reste plus le merci ; un essai, 500 F au plus',
     /genre = 'reglement' and origine in \('lien', 'comptoir'\) and rdv_id is not null and piece_id is not null/.test(sql) && /montant_xof = reste_xof \+ pourboire_xof/.test(sql) && /montant_xof <= 500/.test(sql), '');
   const app = sansCommentaires(lis(PAGE));
-  dit('la page « Regler » : MTN seulement pour une seance avec sa piece (ni foyer, ni avance), KkiaPay retenu pendant l attente, la page ne decide d aucun montant',
+  dit('la page « Regler » : MTN seulement pour une seance avec sa piece (ni foyer, ni avance, ni la facture seule), KkiaPay retenu pendant l attente, la page ne decide d aucun montant',
     /* Deux gardes depuis Le Sceau : le choix « Comment régler » et le bloc PayerParMtn ; les deux comptent
-       (avec une seule recherche, la faute « MTN propose sur le foyer » restait muette, déjà sur base-a6). */
-    (app.match(/\{!p\.sansPiece && !p\.tetes && \(/g) ?? []).length === 2 && /disabled=\{ecran\.k === 'paiement' \|\| mtnOccupe \|\| railsFermes \|\| \(parMobile && !p\.sansPiece && !p\.tetes && !numeroLu\)\}/.test(app) && !/resteXof\s*=/.test(app) && /pourboireXof=\{p\.pourboire \? pourboire : 0\}/.test(app), '');
+       (avec une seule recherche, la faute « MTN propose sur le foyer » restait muette, déjà sur base-a6).
+       17 décembre 2026 (vague E) : les trois pages simples (foyer, avance, facture seule) en un mot, `simple`. */
+    /const simple = !!p\.sansPiece \|\| !!p\.tetes \|\| p\.porte === 'piece';/.test(app)
+    && (app.match(/\{!simple && \(/g) ?? []).length === 2 && /disabled=\{ecran\.k === 'paiement' \|\| mtnOccupe \|\| railsFermes \|\| \(parMobile && !simple && !numeroLu\)\}/.test(app) && !/resteXof\s*=/.test(app) && /pourboireXof=\{p\.pourboire \? pourboire : 0\}/.test(app), '');
   const serveur = lis(SERVEUR_PAGE);
   dit('les pages n envoient que le numero et le merci, jamais un montant', /appel\(\{ action: 'demander', jeton, msisdn, pourboireXof \}\)/.test(serveur) && /appel\(\{ action: 'demander', comptoir: \{ numero, n \}, pourboireXof \}\)/.test(serveur) && !/montantXof:/.test(serveur.replace(/montantXof\?: number;/, '')), '');
   const mtnPage = lis(MTN_PAGE);

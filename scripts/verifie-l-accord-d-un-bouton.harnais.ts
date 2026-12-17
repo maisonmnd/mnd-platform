@@ -149,6 +149,10 @@ class Requete {
   constructor(public table: string) {}
   select(c?: string, o?: { count?: string; head?: boolean }) { if (this.mode !== 'select') this.rend = true; else this.colonnes = c ?? '*'; if (o?.count) this.compte = true; return this; }
   eq(c: string, v: unknown) { this.filtres.push((r) => String(litCol(r, c) ?? '') === String(v)); return this; }
+  /* Vague E (17 décembre 2026) : la quatrième porte lit un jeton d'avant (`anciens`, « cs ») et le lien vivant (`is null`). */
+  filter(c: string, op: string, v: string) { const voulu = JSON.parse(v) as unknown[]; this.filtres.push((r) => { const y = litCol(r, c); return op === 'cs' && Array.isArray(y) && voulu.every((z) => y.includes(z)); }); return this; }
+  contains(c: string, vs: unknown[]) { this.filtres.push((r) => { const y = litCol(r, c); return Array.isArray(y) && vs.every((z) => y.includes(z)); }); return this; }
+  is(c: string, v: unknown) { this.filtres.push((r) => (litCol(r, c) ?? null) === v); return this; }
   gte(c: string, v: unknown) { this.filtres.push((r) => String(litCol(r, c) ?? '') >= String(v)); return this; }
   in(c: string, vs: unknown[]) { this.filtres.push((r) => vs.map(String).includes(String(litCol(r, c) ?? ''))); return this; }
   order() { return this; }
@@ -267,8 +271,8 @@ dit('B19 le frein : vingt reponses par adresse en dix minutes, la 21e attend', [
 /* ══ C. LES ECRANS, SUR LA LETTRE ═════════════════════════════════════ */
 const app = lis('src/apps/regler/App.tsx');
 dit('C1 la page apprend la question a chaque lecture', true, app.includes('setAccordADemander(r.accordADemander === true);'));
-const rendu = /\{accordADemander && !auTpe\(\) && !ecran\.page\.tetes && !ecran\.page\.parInvitee && <LesNouvelles jeton=\{jeton\} prenom=\{ecran\.page\.prenom\} \/>\}/.exec(app);
-dit('C2 la question : jamais au TPE, ni pour un foyer, ni pour l invitee', true, !!rendu);
+const rendu = /\{accordADemander && !auTpe\(\) && !ecran\.page\.tetes && !ecran\.page\.parInvitee && !ecran\.page\.porte && <LesNouvelles jeton=\{jeton\} prenom=\{ecran\.page\.prenom\} \/>\}/.exec(app);
+dit('C2 la question : jamais au TPE, ni pour un foyer, ni pour l invitee, ni sur la facture seule (17 decembre 2026)', true, !!rendu);
 const merci = app.slice(app.indexOf('aria-label="Séance réglée"'), app.indexOf('<p className="rg-devise">'));
 dit('C3 ... et sur le « Merci. », apres le reglement, jamais sur la note', [true, false],
   [merci.includes('<LesNouvelles '), app.slice(0, app.indexOf('aria-label="Séance réglée"')).includes('<LesNouvelles ')]);

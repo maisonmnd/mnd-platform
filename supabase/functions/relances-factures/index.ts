@@ -96,7 +96,7 @@ import { createClient } from 'npm:@supabase/supabase-js@2';
 const TZ = 'Africa/Porto-Novo'; // le fuseau du salon, pas celui du serveur
 
 /** La version de ce fichier, rendue dans chaque réponse. */
-const VERSION = '2026-12-18-a · la copie de l’arrêt d’avance : une confirmation déplacée a sa propre clé ; rien ne change ici ; 2026-11-21-b · le Trône lit le contrôle de santé (en-têtes CORS, pré-requête OPTIONS) ; les relances programmées partent aux jours que la direction a choisis, même la suite automatique éteinte ; ce qui va partir : une relance arrêtée d’avance, ou d’un modèle en pause, ne se dépose pas ; jamais une relance le dimanche, elle passe au lundi ; une séance manquée ne se perd pas : le prorata ne compte que les faites';
+const VERSION = '2026-12-18-b · le lien « Régler » dans la relance d’une facture (les Portes du paiement, vague E, L02) : quand le secret WA_TEMPLATE_RELANCE_REGLER nomme son modèle approuvé, une facture seule part avec le bouton « Régler » de SA page (r-<jeton>, demandé à terminer-et-regler, action lien), Tap & Go noté à côté sur la page ; sans ce modèle, ou sans lien, l’ancien bouton Tap & Go, comme avant ; Tap & Go éteint ne retient plus une relance qui porte son lien ; une cliente qui a payé par une page Régler (le registre, reg-lien- ou reg-<rdv>) n’est pas relancée ; 2026-12-18-a · la copie de l’arrêt d’avance : une confirmation déplacée a sa propre clé ; rien ne change ici ; 2026-11-21-b · le Trône lit le contrôle de santé (en-têtes CORS, pré-requête OPTIONS) ; les relances programmées partent aux jours que la direction a choisis, même la suite automatique éteinte ; ce qui va partir : une relance arrêtée d’avance, ou d’un modèle en pause, ne se dépose pas ; jamais une relance le dimanche, elle passe au lundi ; une séance manquée ne se perd pas : le prorata ne compte que les faites';
 
 /** Numéro béninois → format international sans « + » (copie de rappels-j1). */
 const numeroIntl = (brut: string | undefined): string | null => {
@@ -1134,8 +1134,16 @@ const jourDuSalon = (iso: string): string => new Date(iso).toLocaleDateString('e
 /** LA TOURNÉE : lit, juge, pose les attentes, dépose. `sb` est le client
     service ; le banc lui passe une base simulée, et un faux `envoie`. */
 // deno-lint-ignore no-explicit-any
-async function tournee(sb: any, o: { maintenantMs: number; MODELE: string; MODELE_POINT?: string; WA_TOKEN: string; WA_PHONE_ID: string; envoie?: typeof fetch }): Promise<Record<string, unknown>> {
+async function tournee(sb: any, o: {
+  maintenantMs: number; MODELE: string; MODELE_POINT?: string; WA_TOKEN: string; WA_PHONE_ID: string; envoie?: typeof fetch;
+  /** LE LIEN « RÉGLER » (17 décembre 2026, vague E) : le modèle approuvé qui le porte (`WA_TEMPLATE_RELANCE_REGLER`), et
+      la demande du lien d'une pièce (terminer-et-regler, action `lien`). Sans l'un ou l'autre, l'ancien bouton Tap & Go. */
+  MODELE_REGLER?: string;
+  demandeLeLien?: (pieceId: string, tapgo: { resteXof: number; parametre: string; totalXof: number } | null) => Promise<{ jeton: string } | null>;
+}): Promise<Record<string, unknown>> {
   const { maintenantMs, MODELE, WA_TOKEN, WA_PHONE_ID } = o;
+  const MODELE_REGLER = (o.MODELE_REGLER ?? '').trim();
+  const reglerPossible = !!MODELE_REGLER && typeof o.demandeLeLien === 'function';
   /* Le modèle du rappel du point (28 octobre 2026) : sans lui, rien ne se regroupe. */
   const MODELE_POINT = (o.MODELE_POINT ?? '').trim();
   const envoie = o.envoie ?? fetch;
@@ -1178,8 +1186,11 @@ async function tournee(sb: any, o: { maintenantMs: number; MODELE: string; MODEL
     return !!p && !plansArretes.has(p.plan) && !plansSautesAujourdhui.has(p.plan) && relanceProgrammeeDuJour(p, aujourdhui);
   });
   if (!automatique && programmeesDuJour.length === 0) return { version: VERSION, relances: 'eteintes', programmees: 0 };
-  /* Le bouton « Régler » compose Tap & Go : sans lui, une relance ne fait pas payer. */
-  if (reglages.mndPay?.actif !== true || reglages.mndPay?.tapgo?.actif === false) return { version: VERSION, relances: 'tapgo-eteint' };
+  /* Le bouton « Régler » composait Tap & Go : sans lui, une relance ne faisait pas payer. Depuis le
+     17 décembre 2026 (vague E), le lien de SA page suffit à une facture seule : Tap & Go éteint ne
+     retient plus la tournée quand le modèle du lien est là (une relance qui ne peut pas le porter se saute). */
+  const tapgoOuvert = reglages.mndPay?.actif === true && reglages.mndPay?.tapgo?.actif !== false;
+  if (!tapgoOuvert && !reglerPossible) return { version: VERSION, relances: 'tapgo-eteint' };
   const regles = reglesDepuis(docs?.find((d) => d.key === 'mnd_auto_config')?.data as Record<string, unknown> | undefined);
   const salleOuverte = facteurVivant((docs?.find((d) => d.key === 'mnd_facteur')?.data as { vuLe?: string } | undefined)?.vuLe, maintenantMs);
   if (!salleOuverte && (!WA_TOKEN || !WA_PHONE_ID)) return { version: VERSION, relances: 'sans-facteur' };
@@ -1289,6 +1300,34 @@ async function tournee(sb: any, o: { maintenantMs: number; MODELE: string; MODEL
     const f = lesPieces.get(l.data?.pieceId ?? '');
     if (!f || l.data?.genre !== 'lien' || (f.payments ?? []).some((p) => p.id === l.id)) continue;
     payeParPiece.set(f.id, (payeParPiece.get(f.id) ?? 0) + Math.round(Number(l.data?.montantXof) || 0));
+  }
+  /* ④bis LE REGISTRE DES PAGES « RÉGLER » (17 décembre 2026, vague E) : un paiement KkiaPay reçu par le
+     lien d'une pièce (`reg-lien-<jeton>`), ou par le lien du rendez-vous dont elle est la seule pièce en lice
+     (`reg-<rdv>`), depuis quatorze jours, que la pièce ne porte pas encore (la relève le posera) : il compte,
+     moins ce que la porte a rangé « à rapprocher ». La table des liens absente (avant 0301) : seul le
+     rendez-vous se lit. */
+  const pieceDeLaReference = new Map<string, string>();
+  const piecesParRdv = new Map<string, string[]>();
+  for (const f of lesPieces.values()) if (f.apptId) piecesParRdv.set(f.apptId, [...(piecesParRdv.get(f.apptId) ?? []), f.id]);
+  for (const [rdvId, ids] of piecesParRdv) if (ids.length === 1) pieceDeLaReference.set(`reg-${rdvId}`, ids[0]);
+  const idsEnLice = [...lesPieces.keys()];
+  for (let i = 0; i < idsEnLice.length; i += 200) {
+    const { data: liens, error } = await sb.from('liens_de_reglement').select('jeton, cible').eq('porte', 'piece').in('cible', idsEnLice.slice(i, i + 200));
+    if (error) break;
+    for (const l of (liens ?? []) as { jeton: string; cible: string }[]) pieceDeLaReference.set(`reg-lien-${l.jeton}`, l.cible);
+  }
+  const references = [...pieceDeLaReference.keys()];
+  const depuisQuatorzeJours = new Date(maintenantMs - 14 * 86_400_000).toISOString();
+  for (let i = 0; i < references.length; i += 200) {
+    const { data: recus, error } = await sb.from('payments').select('id, data').in('data->>partnerId', references.slice(i, i + 200)).gte('updated_at', depuisQuatorzeJours);
+    if (error) break;
+    for (const l of (recus ?? []) as { id: string; data: { partnerId?: string; status?: string; amountXof?: number; aRapprocherXof?: number } }[]) {
+      if (String(l.data?.status ?? '') !== 'success') continue;
+      const f = lesPieces.get(pieceDeLaReference.get(String(l.data?.partnerId ?? '')) ?? '');
+      if (!f || (f.payments ?? []).some((p) => p.id === `kkia-${l.id}` || String(p.id ?? '').startsWith(`kkia-${l.id}-`))) continue;
+      const montant = Math.max(0, Math.round(Number(l.data?.amountXof) || 0) - Math.round(Number(l.data?.aRapprocherXof) || 0));
+      if (montant > 0) payeParPiece.set(f.id, (payeParPiece.get(f.id) ?? 0) + montant);
+    }
   }
 
   /* LES FICHES, ET LES COMPTES FAMILLE TOUJOURS LUS — 28 octobre 2026, « les
@@ -1403,9 +1442,21 @@ async function tournee(sb: any, o: { maintenantMs: number; MODELE: string; MODEL
        attente trop vieille pour finir sa fenêtre se refait. */
     const fraisXof = fraisTapGo(reste, reglages.mndPay);
     const totalXof = reste + fraisXof;
+    const parametreTapGo = `${codeTapGo(reglages.mndPay)}-${totalXof}`;
+    /* LE LIEN « RÉGLER » DE SA PAGE (17 décembre 2026, vague E, L02) : une facture seule, hors
+       formule (son reste porte des échéances à venir, le contrat la relance), quand le modèle du lien
+       est approuvé. Tap & Go se note à côté sur la page quand il est ouvert. Sans lien : l'ancien bouton. */
+    let jetonDuLien = '';
+    if (reglerPossible && e.forme === 'seule' && !e.membres && !e.subId) {
+      try {
+        const lien = await o.demandeLeLien!(f.id, tapgoOuvert ? { resteXof: reste, parametre: parametreTapGo, totalXof } : null);
+        if (lien && /^[23456789abcdefghjkmnpqrstuvwxyz]{14}$/.test(lien.jeton)) jetonDuLien = lien.jeton;
+      } catch { /* le lien manque : l'ancien bouton, s'il est ouvert */ }
+    }
+    if (!jetonDuLien && !tapgoOuvert) { saute('sans-lien'); return false; }
     /* UN POINT N'A PAS D'ATTENTE : elle se pose pièce par pièce ; payé par son bouton, l'argent
-       arrive à rapprocher au comptoir, et se pointe facture par facture. */
-    const { data: attentes } = e.membres
+       arrive à rapprocher au comptoir, et se pointe facture par facture. Tap & Go éteint : aucune. */
+    const { data: attentes } = !tapgoOuvert ? { data: [{ id: '', data: { totalXof, creeLe: new Date(maintenantMs).toISOString() } }] } : e.membres
       ? { data: [{ id: '', data: { totalXof, creeLe: new Date(maintenantMs).toISOString() } }] }
       : await sb.from('mnd_pay').select('id, data')
         .eq('data->>moyen', 'tapgo').eq('data->>statut', 'en_attente').eq('data->>pieceId', f.id).limit(20);
@@ -1431,14 +1482,14 @@ async function tournee(sb: any, o: { maintenantMs: number; MODELE: string; MODEL
     const appel = appelDe(fiche, f.clientName);
     const jour = dateDite(f.date);
     const resteDit = enFrancs(reste);
-    const parametre = `${codeTapGo(reglages.mndPay)}-${totalXof}`;
+    const parametre = jetonDuLien ? `r-${jetonDuLien}` : parametreTapGo;
     /* LE RAPPEL DU POINT : {{1}} l'appel, {{2}} le total, {{3}} ce qu'il couvre (« vos 6 rituels, du
        13 juin au 1er septembre 2026 », l'année dite) ; jamais un numéro de pièce. */
     /* LES FACTURES D'UN MÊME JOUR, sans le modèle du point : l'ancien modèle,
        leur jour, leur total (son choix au sélecteur, 28 octobre 2026). */
     const auPoint = e.forme === 'point';
     const pour = auPoint && e.membres ? `vos ${phraseDuPoint(e.membres.map((m) => ({ id: m.id, date: m.date, apptId: m.apptId })))}` : '';
-    const modele = auPoint ? MODELE_POINT : MODELE;
+    const modele = auPoint ? MODELE_POINT : jetonDuLien ? MODELE_REGLER : MODELE;
     const composants = [
       { type: 'body', parameters: auPoint
         ? [{ type: 'text', text: appel }, { type: 'text', text: resteDit }, { type: 'text', text: pour }]
@@ -1447,11 +1498,14 @@ async function tournee(sb: any, o: { maintenantMs: number; MODELE: string; MODEL
     ];
     const texteDuFil = auPoint
       ? `Bonjour ${appel}, petit rappel de la Maison MND : ${resteDit} restent à régler pour ${pour}. Touchez « Régler » pour payer en une fois. Si c'est déjà fait, merci, et ne tenez pas compte de ce message. [Régler]`
-      : `Bonjour ${appel}, un petit rappel de la Maison MND : votre facture du ${jour} attend encore son règlement, reste ${resteDit}. Touchez « Régler » : votre téléphone compose le numéro de paiement, frais compris. Si c'est déjà fait, merci, et ne tenez pas compte de ce message. [Régler]`;
+      : jetonDuLien
+        ? `Bonjour ${appel}, un petit rappel de la Maison MND : votre facture du ${jour} attend encore son règlement, reste ${resteDit}. Touchez « Régler » pour la payer en ligne, par Mobile Money ou par carte. Si c'est déjà fait, merci, et ne tenez pas compte de ce message. [Régler]`
+        : `Bonjour ${appel}, un petit rappel de la Maison MND : votre facture du ${jour} attend encore son règlement, reste ${resteDit}. Touchez « Régler » : votre téléphone compose le numéro de paiement, frais compris. Si c'est déjà fait, merci, et ne tenez pas compte de ce message. [Régler]`;
     const maintenant = new Date(maintenantMs).toISOString();
     const commun = {
       id: idEnvoi, branchId: f.branchId, type: 'relance-facture', canal: 'whatsapp', apptId: '', dateRdv: '', invoiceId: e.membres ? '' : f.id, rang: n,
       ...e.marques, clientId: fiche.id, numero: tel, dateFacture: e.dateFacture, quand: maintenant,
+      ...(jetonDuLien ? { lienRegler: jetonDuLien } : {}),
     };
     /* ARRÊTÉE D'AVANCE, OU SON MODÈLE EN PAUSE (5 novembre 2026, ce qui va
        partir) : la ligne s'écrit telle qu'elle partirait, mais « écarté »
@@ -1696,6 +1750,8 @@ Deno.serve(async (req) => {
   const MODELE = (Deno.env.get('WA_TEMPLATE_RELANCE') ?? '').trim();
   /* Le modèle du rappel du point (28 octobre 2026) : absent, les relances restent facture par facture. */
   const MODELE_POINT = (Deno.env.get('WA_TEMPLATE_RAPPEL_DU_POINT') ?? '').trim();
+  /* Le modèle du lien « Régler » (17 décembre 2026, vague E) : posé APRÈS l'approbation de Meta. Absent, l'ancien bouton Tap & Go. */
+  const MODELE_REGLER = (Deno.env.get('WA_TEMPLATE_RELANCE_REGLER') ?? '').trim();
   const WA_TOKEN = Deno.env.get('WA_TOKEN') ?? '';
   const WA_PHONE_ID = Deno.env.get('WA_PHONE_ID') ?? '';
 
@@ -1707,7 +1763,7 @@ Deno.serve(async (req) => {
   if (req.method === 'GET') {
     return json({
       fonction: 'relances-factures', version: VERSION,
-      secrets: { WA_TEMPLATE_RELANCE: MODELE.length, WA_TEMPLATE_RAPPEL_DU_POINT: MODELE_POINT.length, CLE_SERVICE: service.length, WA_TOKEN: WA_TOKEN.length, WA_PHONE_ID: WA_PHONE_ID.length },
+      secrets: { WA_TEMPLATE_RELANCE: MODELE.length, WA_TEMPLATE_RAPPEL_DU_POINT: MODELE_POINT.length, WA_TEMPLATE_RELANCE_REGLER: MODELE_REGLER.length, CLE_SERVICE: service.length, WA_TOKEN: WA_TOKEN.length, WA_PHONE_ID: WA_PHONE_ID.length },
     });
   }
 
@@ -1722,7 +1778,18 @@ Deno.serve(async (req) => {
 
   const sb = createClient(urlBase, service);
   try {
-    const r = await tournee(sb, { maintenantMs: Date.now(), MODELE, MODELE_POINT, WA_TOKEN, WA_PHONE_ID });
+    /* LE LIEN D'UNE PIÈCE, demandé au seul endroit qui tire un jeton (terminer-et-regler, action `lien`), par la clé de service. */
+    const demandeLeLien = async (pieceId: string, tapgo: { resteXof: number; parametre: string; totalXof: number } | null): Promise<{ jeton: string } | null> => {
+      const rep = await fetch(`${urlBase.replace(/\/$/, '')}/functions/v1/terminer-et-regler`, {
+        method: 'POST', signal: AbortSignal.timeout(15_000),
+        headers: { authorization: `Bearer ${service}`, 'content-type': 'application/json' },
+        body: JSON.stringify({ action: 'lien', pieceId, ...(tapgo ? { tapgo } : {}) }),
+      });
+      // deno-lint-ignore no-explicit-any
+      const corps: any = await rep.json().catch(() => null);
+      return corps?.ok === true && corps?.etat === 'a-regler' && typeof corps?.jeton === 'string' ? { jeton: corps.jeton } : null;
+    };
+    const r = await tournee(sb, { maintenantMs: Date.now(), MODELE, MODELE_POINT, WA_TOKEN, WA_PHONE_ID, MODELE_REGLER, demandeLeLien });
     return json(r, r.relances === 'lecture-refusee' ? 500 : 200);
   } catch (e) {
     return json({ version: VERSION, relances: 'echec', motif: String(e).slice(0, 200) }, 500);

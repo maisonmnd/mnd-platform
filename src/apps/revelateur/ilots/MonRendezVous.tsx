@@ -233,7 +233,7 @@ export default function MonRendezVous({ genre }: { genre?: string }) {
     setFin({ enCours: true, dit: '' });
     try {
       const { data, statut } = await demandeALaFin({ action: 'terminer', porte: 'site', v: jeton });
-      const r = finLue(data, statut);
+      const r = finLue(data, statut, window.location.origin);
       if (r.etat === 'a-regler') { location.assign(r.adresse); return; }
       setFin({
         enCours: false,
@@ -255,7 +255,7 @@ export default function MonRendezVous({ genre }: { genre?: string }) {
     setFin({ enCours: true, dit: '' });
     try {
       const { data, statut } = await demandeALaFin({ action: 'regler', v: jeton });
-      const r = reglerLue(data, statut);
+      const r = reglerLue(data, statut, window.location.origin);
       if (r.etat === 'a-regler') { location.assign(r.adresse); return; }
       setFin({
         enCours: false,

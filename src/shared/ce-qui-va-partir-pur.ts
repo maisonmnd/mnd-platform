@@ -129,6 +129,8 @@ export const MODELES_CONNUS: Record<string, { dit: string; sert: string; sorte: 
   recu_de_paiement: { dit: 'Reçu de paiement', sert: 'Le reçu après l’encaissement', sorte: 'argent' },
   facture_du_rituel: { dit: 'Facture du rituel', sert: 'La facture réglée', sorte: 'argent' },
   rappel_de_reglement: { dit: 'Relance de facture', sert: 'Relance d’une facture à régler', sorte: 'argent' },
+  /* Le lien « Régler » dans la relance (17 décembre 2026, les Portes du paiement, vague E). */
+  rappel_de_reglement_en_ligne: { dit: 'Relance de facture, en ligne', sert: 'Relance d’une facture à régler, avec la page « Régler » (Mobile Money ou carte)', sorte: 'argent' },
   rappel_du_point: { dit: 'Rappel du point', sert: 'Un rappel pour plusieurs factures d’un payeur', sorte: 'argent' },
   paiement_en_attente: { dit: 'Paiement en attente', sert: 'Un paiement en ligne à finir', sorte: 'argent' },
   /* Rubis, lot 2b (18 décembre 2026) : le lien de ses propositions hors fenêtre, et la relance à trois jours. */
