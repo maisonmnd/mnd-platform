@@ -1939,7 +1939,6 @@ export default function Factures() {
       && appointmentsStore.get().some((a) => a.id === selected.apptId);
     const lienMomo = lienPaiementMomo(reste);
     if (!parLaPiece && !parLeRdv && !lienMomo) return null;
-    /* La page d'un rendez-vous porte aussi MTN direct ; celle d'une pièce, KkiaPay (Mobile Money et carte). */
     /* La page d'une facture seule (porte « piece ») n'a ni MTN direct ni FedaPay : KkiaPay prend Mobile Money et carte. */
     const motPour = (l: string, genre: 'rdv' | 'piece' | 'momo') => signeLeMessage(`${maisonNom()}\n` + (genre !== 'momo'
       ? `Bonjour ${appelOf(selected)}, pour régler ${fmtMoney(reste, currency)} depuis votre téléphone (${genre === 'rdv' ? 'MTN, Moov, Celtiis ou carte' : 'Mobile Money ou carte'}), touchez « Régler » sur cette page :\n${l}`
