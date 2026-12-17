@@ -50,7 +50,8 @@ const PANNES = [
   { nom: 'pas de frein', fichier: FN, r: [["  if (!(await permis(ipOf(req), 'regler-nouvelles', 20))) return json({ error: 'trop' }, 429);\n", '']] },
   /* Les ecrans. */
   { nom: 'la question au TPE de poche', fichier: APP, r: [['{accordADemander && !auTpe() && !ecran.page.tetes', '{accordADemander && !ecran.page.tetes']] },
-  { nom: 'la question pour l invitee', fichier: APP, r: [['!ecran.page.tetes && !ecran.page.parInvitee && <LesNouvelles', '!ecran.page.tetes && <LesNouvelles']] },
+  { nom: 'la question pour l invitee', fichier: APP, r: [['!ecran.page.tetes && !ecran.page.parInvitee && !ecran.page.porte && <LesNouvelles', '!ecran.page.tetes && !ecran.page.porte && <LesNouvelles']] },
+  { nom: 'la question sur la facture seule', fichier: APP, r: [['!ecran.page.parInvitee && !ecran.page.porte && <LesNouvelles', '!ecran.page.parInvitee && <LesNouvelles']] },
   { nom: 'la page oublie ce que dit la fonction', fichier: APP, r: [['    setAccordADemander(r.accordADemander === true);\n', '']] },
   { nom: 'oui passe devant non', fichier: NOUV, r: [['<button key={b.id} type="button" className="rg-autre" style={{ flex: 1 }}', '<button key={b.id} type="button" className={b.id === BOUTON_ACCORD_OUI ? \'rg-regler\' : \'rg-autre\'} style={{ flex: 1 }}']] },
   { nom: 'le comptoir sur l horloge du poste', fichier: CPT, r: [["ecrisLAccord(client.id, (f) => accordAPoser(f, oui, momentDuSalon().jour, 'comptoir'));\n    if (pose)", "ecrisLAccord(client.id, (f) => accordAPoser(f, oui, new Date().toISOString().slice(0, 10), 'comptoir'));\n    if (pose)"]] },

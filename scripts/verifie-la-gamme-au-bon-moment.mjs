@@ -67,7 +67,8 @@ const PANNES = [
   { nom: 'l encaissement ne note pas la proposition', fichier: ACTIONS, avant: "          ...(auBonMoment.length > 0 ? { gammeAuBonMoment: noteLaProposition(a.gammeAuBonMoment, 'fauteuil', auBonMoment.map((x) => x.id), dateVente) } : {}),\n", apres: '' },
   { nom: 'le fauteuil propose ce qui est au seuil', fichier: CHAISE, avant: '      seVend: (id) => seProposeEnLigne(enRayon.get(id)),', apres: '      seVend: () => true,' },
   { nom: 'le fauteuil oublie l enfant', fichier: CHAISE, avant: "(fiche.segments ?? []).includes('Enfant') || estMineur(fiche, jour)", apres: 'false' },
-  { nom: 'la page propose a l invitee', fichier: PAGE, avant: ' && !ecran.page.parInvitee && !auTpe();', apres: ' && !auTpe();' },
+  { nom: 'la page propose a l invitee', fichier: PAGE, avant: ' && !ecran.page.parInvitee && !ecran.page.porte && !auTpe();', apres: ' && !ecran.page.porte && !auTpe();' },
+  { nom: 'la page propose sur la facture seule', fichier: PAGE, avant: ' && !ecran.page.parInvitee && !ecran.page.porte && !auTpe();', apres: ' && !ecran.page.parInvitee && !auTpe();' },
   { nom: 'l etagere perd ce qui n est pas propose', fichier: PAGE, avant: '{produits.filter((x) => !proposes.some((q) => q.id === x.id)).map((x) => {', apres: '{produits.filter((x) => proposes.some((q) => q.id === x.id)).map((x) => {' },
   { nom: 'Stock & Achats perd sa ligne', fichier: STOCK, avant: '      <LaGammeAuBonMomentDuMois />\n', apres: '' },
 ];
