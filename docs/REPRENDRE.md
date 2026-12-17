@@ -2,6 +2,12 @@
 
 État au 15 août 2026. À lire en premier dans une nouvelle session.
 
+## DEUX FICHES DU CATALOGUE : 17 décembre 2026, EN LIGNE (`supabase/reglage_deux_fiches_du_catalogue_20261217.sql` PASSÉ à 13:27:55Z @ 9d9422470, NE PAS LE RELANCER ; aucune fonction, aucun secret, aucun site, aucun modèle Meta)
+
+- **Rituel Express** (`sv-venue-gbeji-exp`) : 15 000 F quelle que soit la tête, décision de Yéman. 0182 avait posé `priceXof` 15 000 mais laissé `forfaitRemisePct` à 0 : le moteur payait la composition (11 000 à 32 000 F). Le champ est retiré. Au Catalogue, ne pas remettre 0 dans « remise du forfait » sur cette fiche : le prix repartirait à la composition.
+- **FÍNFÍN™ Profond** (`sv-atl-iv-gbp-c`) : la description dit « Deux séances comprises. » au lieu de « Prix de la séance 1. ». Prix inchangé.
+- Vérifié : vrai moteur sur le catalogue du jour, 15 000 F pour les sept calibres et les trois longueurs, aucun autre prix déplacé ; aucun rendez-vous ne portait le Rituel Express. Repli : `repli_catalog_services_20261217_deux_fiches` (2 lignes, RLS).
+
 ## LES PORTES DU PAIEMENT, M1 — LE MERCI PAYÉ EN LIGNE SE POSE À SON JOUR : 16 décembre 2026, EN LIGNE (**0297 PASSÉE à 23:16:53Z, NE PAS LA RELANCER** ; `mnd-pay` et `mnd-pay-webhook` v52 @ 74774b658, à 23:17:53Z et 23:17:55Z, le serveur dit « 2026-12-16-a » au GET de chacune, verify_jwt false gardés ; `regler-la-seance` NE part PAS : la v58 en ligne reste, sa '2026-12-16-b' reste au dépôt ; rien au Trône, aucun site, aucun secret, aucun réglage, aucun modèle Meta, aucun paiement réel)
 
 **En ligne le 16 décembre 2026** (`mise-en-ligne.mjs`, copie propre détachée à 74774b658, alors sommet d'origin/main). Avant : aucune 0297 au journal de mise en ligne ; une seule 0297 sur toutes les branches et tous les worktrees (`0297_le_merci_a_son_jour.sql`, le même blob partout, `portes-c` et `portes-d` compris) ; 0266 passée (2 décembre, 21:28:01Z) ; empreinte de `verse_sur_la_piece(text, jsonb)` en base `62e2150f0d2324563c9ed9dc26b3059f` (celle de 0266), relue une seconde fois juste avant le passage ; `pose_le_merci_a_son_jour` absente ; droits de la porte `{postgres=X/postgres,service_role=X/postgres}`. Bancs rejoués dans la copie : `verifie-une-seule-porte` avec PGlite, 248 contrôles, tout tient (B0c, B0d, S21a à S21j) ; `verifie-regler-par-fedapay` 86 ; `fedapay-copie-serveur --verifie` à jour ; copie intacte après. Aucun essai à blanc pour 0297 (son banc intérieur est dans le fichier).
