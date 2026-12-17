@@ -8,8 +8,8 @@
    avec une session gardée et des données inventées, et joue :
      1. Abonnements › « Régler » ouvre la vente sur l'échéance : une ligne
         « Échéance de la formule … », le montant proposé (ce qu'on lui réclame),
-        la tuile Avoir absente malgré son solde, « Elle l'a déjà envoyé » masqué
-        sous Mobile money avec sa raison, le plafond dit ; la direction peut
+        la tuile Avoir absente malgré son solde, « Elle l'a déjà envoyé » offert
+        sous Mobile money, la référence gardée dite (vague C), le plafond dit ; la direction peut
         taper plus, puis revient à l'échéance ; « Encaisser 25 000 F » : la RPC
         reçoit un identifiant `pay-…`, la date du jour, la caisse du moyen,
         source comptoir ; aucune pièce locale ne naît ; « Retour aux abonnements » ;
@@ -22,9 +22,15 @@
      3. Comptes › Les foyers › « Verser un avoir » : la vente au nom du parent
         payeur, le montant tapé, « Encaisser » : un dépôt sur le compte famille,
         la caisse du moyen, la date du jour, qui a encaissé ; « Retour aux comptes » ;
+     5. La vague C (17 décembre 2026) : l'échéance par MTN noté, la référence
+        exigée (un mot ne suffit pas), réservée au serveur AVANT d'écrire
+        (`reserve_la_reference_d_un_credit`, jouée par le banc) : hors ligne,
+        puis déjà prise par une carte, rien n'est écrit et c'est dit ; réservée,
+        l'échéance s'écrit sous le même identifiant, sa note porte la référence ;
      4. À 390 px : l'échéance, la carte déjà réglée (refusée), l'avoir.
-   La contre-relecture du 15 décembre 2026 s'y joue aussi : Mobile money et
-   Carte absentes avec leur raison (KkiaPay masqué), « Réessayer » après un 500
+   La contre-relecture du 15 décembre 2026 s'y joue aussi (Mobile money et
+   Carte y étaient absentes ; la vague C les rouvre, le terminal et les moyens
+   du serveur restent hors de la vente), « Réessayer » après un 500
    sous le même identifiant, la garde qui lit le contrat au serveur, le paquet
    soldé sans « Régler » ni montant, le montant tapé (des chiffres, ramené et
    dit), ni « Voir la pièce » pour une carte ou un avoir, le compte crédité dit,
@@ -129,6 +135,9 @@ let rpcRefuse = false;
 /* Constat 6 : le contrat que le serveur rend à la relecture (`subscribers?id=eq.`) ; nul = injoignable. */
 let contratDuServeur = null;
 const rpcRecu = [];
+/* Vague C : la réservation de la référence d'un crédit. `reserveRepond` nul = injoignable (hors ligne). */
+let reserveRepond = null;
+const reserveRecu = [];
 ws.addEventListener('message', (e) => {
   const m = JSON.parse(e.data);
   if (m.id && enCours.has(m.id)) { enCours.get(m.id)(m); enCours.delete(m.id); }
@@ -153,6 +162,10 @@ ws.addEventListener('message', (e) => {
     if (rpcRefuse) { void rend(requestId, 500, { message: 'erreur du banc apres ecriture', code: 'XX000' }); return; }
     if (rpcRepond) { void rend(requestId, 200, { ok: true, dejaVerse: false, pieceId: 'inv-serveur-banc', pieceNeuve: true }); return; }
   }
+  if (/\/rest\/v1\/rpc\/reserve_la_reference_d_un_credit/.test(request.url)) {
+    try { reserveRecu.push(JSON.parse(request.postData ?? '{}')); } catch { reserveRecu.push({}); }
+    if (reserveRepond) { void rend(requestId, 200, reserveRepond); return; }
+  }
   if (/\/rest\/v1\/subscribers/.test(request.url) && /id=eq\./.test(request.url) && contratDuServeur) {
     const veut = Object.entries(request.headers ?? {}).find(([k]) => k.toLowerCase() === 'accept')?.[1] ?? '';
     void rend(requestId, 200, /vnd\.pgrst\.object/.test(veut) ? contratDuServeur : [contratDuServeur]); return;
@@ -168,7 +181,7 @@ await cdp('Page.addScriptToEvaluateOnNewDocument', { source: `(() => {
   class Figee extends Vraie { constructor(...a) { if (a.length === 0) super(fige); else super(...a); } static now() { return fige; } }
   globalThis.Date = Figee;
 })();` });
-await cdp('Fetch.enable', { patterns: [{ urlPattern: '*/auth/v1/token*' }, { urlPattern: '*/auth/v1/user*' }, { urlPattern: '*/rest/v1/staff*' }, { urlPattern: '*/rest/v1/documents*key=eq.mnd_staff_access*' }, { urlPattern: '*/rest/v1/rpc/verse_sur_l_abonnement*' }, { urlPattern: '*/rest/v1/subscribers*' }] });
+await cdp('Fetch.enable', { patterns: [{ urlPattern: '*/auth/v1/token*' }, { urlPattern: '*/auth/v1/user*' }, { urlPattern: '*/rest/v1/staff*' }, { urlPattern: '*/rest/v1/documents*key=eq.mnd_staff_access*' }, { urlPattern: '*/rest/v1/rpc/verse_sur_l_abonnement*' }, { urlPattern: '*/rest/v1/subscribers*' }, { urlPattern: '*/rest/v1/rpc/reserve_la_reference_d_un_credit*' }] });
 
 let ko = 0;
 const ascii = (s) => String(s).replace(/[^\x20-\x7e]/g, (c) => `\\u${c.charCodeAt(0).toString(16).padStart(4, '0')}`);
@@ -265,14 +278,27 @@ dit('une ligne « Echeance de la formule … · 2 sur 6 », 25 000 F proposes (l
 dit('ni catalogue, ni remises, ni Gamme, ni pourboire : les blocs sont Elle, Ce qu elle prend, Le paiement',
   (await evalue(`[...document.querySelectorAll('.trv-stk-bloc__t')].map((x) => x.textContent)`) ?? []).join('|') === 'Elle|Ce qu’elle prend|Le paiement' && !(await evalue(`!!document.querySelector('.trv-pos-offre')`)),
   JSON.stringify(await evalue(`[...document.querySelectorAll('.trv-stk-bloc__t')].map((x) => x.textContent)`)));
-/* Contre-relecture du 15 décembre 2026, constat 1 : « KkiaPay, déjà reçu » et le TPE KkiaPay masqués aussi ;
-   Mobile money et Carte n'ont plus rien à offrir, elles ne paraissent pas, et la raison se lit. */
-dit('[constat 1] les tuiles : Especes, Cheque, Autres (ni Avoir malgre ses 10 000 F, ni Mobile money, ni Carte), et les deux raisons se lisent', JSON.stringify(await tuiles()) === JSON.stringify(['Espèces', 'Chèque', 'Autres'])
+/* Contre-relecture du 15 décembre 2026, constat 1, puis la VAGUE C (17 décembre 2026) : MTN noté,
+   « KkiaPay, déjà reçu » et le TPE KkiaPay reviennent (la référence est gardée au serveur, et c'est dit) ;
+   le terminal et les moyens du serveur restent hors de la vente. */
+dit('[C] les tuiles : Especes, Mobile money, Carte, Cheque, Autres (jamais Avoir malgre ses 10 000 F) ; la raison de l avoir se lit ; plus de « Mobile money et Carte ne paraissent pas »', JSON.stringify(await tuiles()) === JSON.stringify(['Espèces', 'Mobile money', 'Carte', 'Chèque', 'Autres'])
   && /ne se règle pas par l’avoir du compte/.test(plat((await textes('[data-caisse="sans-la-tuile-avoir"]'))[0]))
-  && /Mobile money et Carte ne paraissent pas\. Une référence MTN ou KkiaPay se note sur une pièce/.test(plat((await textes('[data-caisse="sans-mobile-ni-carte"]'))[0])),
-  JSON.stringify([await tuiles(), await textes('[data-caisse="sans-mobile-ni-carte"]')]));
-dit('[constat 1] ni « KkiaPay, deja recu », ni le TPE KkiaPay, ni un moyen du serveur a l ecran', !(await evalue(`document.body.innerText.includes('KkiaPay, déjà reçu')`)) && !(await evalue(`document.body.innerText.includes('Payer par MTN')`))
-  && (await options()).length === 0, JSON.stringify(await options()));
+  && (await textes('[data-caisse="sans-mobile-ni-carte"]')).length === 0,
+  JSON.stringify(await tuiles()));
+await touche('Mobile money');
+const optionsDuMobile = await options();
+/* La référence gardée se dit dès que MTN noté (ou KkiaPay) est choisi pour le crédit. */
+await evalue(`(() => { const b = document.querySelector('[data-caisse="ligne-du-choix"] [data-option="momopay"]'); if (b && b.getAttribute('aria-pressed') !== 'true') b.click(); return !!b; })()`);
+await attend(400);
+const gardeeDite = plat((await textes('[data-caisse="reference-gardee"]'))[0]);
+await touche('Carte');
+const optionsDeLaCarte = await options();
+dit('[C] Mobile money offre « Elle l a deja envoye » et « KkiaPay, deja recu », Carte le TPE KkiaPay ; jamais le terminal, Payer par MTN ni KkiaPay au Trone ; la reference gardee se dit',
+  optionsDuMobile.includes('momopay') && [...optionsDuMobile, ...optionsDeLaCarte].includes('kkiapayRecu') && optionsDeLaCarte.includes('tpeKkiapay')
+  && ![...optionsDuMobile, ...optionsDeLaCarte].some((o) => ['terminal', 'mtn', 'kkiapay', 'qrKkiapay', 'fedapay', 'tapgo', 'lien-regler'].includes(o))
+  && !(await evalue(`document.body.innerText.includes('Payer par MTN')`))
+  && /MTN et KkiaPay demandent la référence du paiement : le serveur la garde, une seule fois/.test(gardeeDite),
+  JSON.stringify([optionsDuMobile, optionsDeLaCarte, gardeeDite]));
 await photo('echeance-vente');
 /* La direction tape plus que l'échéance : permis (le plafond de la RPC), et dit ; puis revient à l'échéance. */
 await tape('#caisse-montant-du-genre', '30000');
@@ -436,6 +462,50 @@ dit('on encaisse : un depot sur le compte FAMILLE, Especes, la caisse Especes, d
   dit('[constat 5] un avoir n a pas de piece : pas de « Voir la piece »', !(await textes('.trv-reussite__boutons button')).some((t) => t === 'Voir la pièce'), JSON.stringify(await textes('.trv-reussite__boutons button')));
 }
 dit('« Retour aux comptes » ramene a Comptes', await clique('Retour aux comptes', '.trv-reussite__boutons button') && (await attendQue(`location.hash.startsWith('#/comptes')`, 4000)), await hash());
+
+/* ── 5. VAGUE C (17 décembre 2026) : L'ÉCHÉANCE PAR MTN NOTÉ, LA RÉFÉRENCE GARDÉE AU SERVEUR ── */
+{
+  const boutonEncaisser = () => evalue(`(() => { const b = [...document.querySelectorAll('.trv-ticket__pied button')].find((x) => /^Encaisser/.test(x.textContent.replace(/[\\u00a0\\u202f]/g, ' ').trim())); return b ? { off: b.disabled, titre: b.title || '' } : null; })()`);
+  const alerte = async () => plat((await textes('[role="alert"]')).join(' | '));
+  await ouvre('#/caisse?formule=ab-1');
+  await attendQue(`!!document.querySelector('[data-caisse="ce-qu-elle-prend"][data-genre="echeance"]')`);
+  await touche('Mobile money');
+  await evalue(`(() => { const b = document.querySelector('[data-caisse="ligne-du-choix"] [data-option="momopay"]'); if (b && b.getAttribute('aria-pressed') !== 'true') b.click(); return !!b; })()`);
+  await attend(400);
+  await tape('#momo-x-mot', 'Ama du banc');
+  await attend(400);
+  const sansRef = await boutonEncaisser();
+  dit('[C] un mot sans reference : « Encaisser » reste ferme, et dit que la reference MTN est exigee pour une echeance', !!sansRef?.off && /la référence MTN de l’envoi est exigée/.test(sansRef?.titre ?? ''), JSON.stringify(sansRef));
+  await tape('#momo-x-ref', '55 66 77 88');
+  await attend(400);
+  const avantC = rpcRecu.length;
+  /* Hors ligne (la réservation sans réponse du réseau) : rien n'est écrit, c'est dit. */
+  reserveRepond = null;
+  await encaisse('/^Encaisser 25 000 F$/');
+  dit('[C] la reservation sans reseau : rien n est ecrit (aucun versement au serveur), la vente le dit', rpcRecu.length === avantC && reserveRecu.length === 1 && /Hors ligne, la référence MTN ne peut pas être gardée|n’a pas pu garder la référence MTN/.test(await alerte()),
+    `${await alerte()} | ${JSON.stringify(reserveRecu)}`);
+  const premiere = reserveRecu[0] ?? {};
+  dit('[C] la reservation tendue : MTN, la reference normalisee, le contrat de la formule, l identifiant du versement, tapee',
+    premiere.p_fournisseur === 'mtn' && premiere.p_ref === '55667788' && premiere.p_porteur === 'contrat' && premiere.p_porteur_id === 'ab-1' && /^pay-/.test(premiere.p_versement_id ?? '') && premiere.p_lue === 'tapee',
+    JSON.stringify(premiere));
+  /* Déjà prise par une carte cadeau : refusée en clair, rien n'est écrit. */
+  reserveRepond = { ok: false, raison: 'prise', versementId: 'cre-k-9', porteur: 'carte', porteurId: 'k-9' };
+  await encaisse('/^Encaisser 25 000 F$/');
+  dit('[C] deja prise par une carte cadeau : refusee, et la vente dit par quoi ; rien n est ecrit', rpcRecu.length === avantC && reserveRecu.length === 2
+    && /Cette référence MTN est déjà encaissée \(une carte cadeau\)/.test(await alerte()), await alerte());
+  /* Réservée : l'échéance s'écrit, sous l'identifiant réservé, sa note porte la référence et le mot. */
+  reserveRepond = { ok: true, deja: false, ref: '55667788' };
+  await encaisse('/^Encaisser 25 000 F$/');
+  const vC = rpcRecu[avantC]?.p_versement ?? {};
+  dit('[C] reservee : l echeance s ecrit une fois, sous l identifiant reserve, en MTN, la note porte « MTN ref. 55667788 · « Ama du banc » »',
+    rpcRecu.length === avantC + 1 && reserveRecu.length === 3 && vC.id === reserveRecu[2]?.p_versement_id && vC.id === premiere.p_versement_id
+    && /MTN/i.test(vC.moyen ?? '') && vC.note === 'Abonnement · MTN réf. 55667788 · « Ama du banc »' && vC.montantXof === 25000,
+    JSON.stringify(vC));
+  dit('[C] « Encaisse » : inscrits au contrat, sur la formule', /inscrits au contrat et sur sa pièce, sur la formule Formule Couronne du banc/.test(await detail()), await detail());
+  await photo('vague-c-echeance-mtn');
+  await clique('Retour aux abonnements', '.trv-reussite__boutons button');
+  reserveRepond = null;
+}
 
 /* ── 4. À 390 PX ── */
 await cdp('Emulation.setDeviceMetricsOverride', { width: 390, height: 844, deviceScaleFactor: 2, mobile: true });

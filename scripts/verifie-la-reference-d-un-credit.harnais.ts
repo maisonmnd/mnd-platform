@@ -98,11 +98,12 @@ dit('A5 la réponse du serveur, lue sans confiance : une raison inconnue est ill
   [{ ok: true, deja: false, ref: 'X1' }, { ok: true, deja: true, ref: 'X1', reprisDe: 'v0' },
     { ok: false, raison: 'prise', versementId: 'v', porteur: 'contrat', porteurId: 's1', enCours: true },
     { ok: false, raison: 'illisible' }, { ok: false, raison: 'prise' }, { ok: false, raison: 'collecte', pieceId: 'i2' },
-    { ok: false, raison: 'en_ligne', cible: 'rdv-1' }, { ok: false, raison: 'illisible' }],
+    { ok: false, raison: 'en_ligne', cible: 'rdv-1' }, { ok: false, raison: 'illisible' }, { ok: false, raison: 'illisible' }],
   [verdictDuCredit({ ok: true, deja: false, ref: 'X1' }), verdictDuCredit({ ok: true, deja: true, ref: 'X1', reprisDe: 'v0' }),
     verdictDuCredit({ ok: false, raison: 'prise', versementId: 'v', porteur: 'contrat', porteurId: 's1', enCours: true }),
     verdictDuCredit({ ok: false, raison: 'bizarre' }), verdictDuCredit({ ok: false, raison: 'prise', porteur: 'autre', enCours: 'oui' }),
-    verdictDuCredit({ ok: false, raison: 'collecte', pieceId: 'i2', enCours: true }), verdictDuCredit({ ok: false, raison: 'en_ligne', cible: 'rdv-1' }), verdictDuCredit(null)]);
+    verdictDuCredit({ ok: false, raison: 'collecte', pieceId: 'i2', enCours: true }), verdictDuCredit({ ok: false, raison: 'en_ligne', cible: 'rdv-1' }), verdictDuCredit(null),
+    verdictDuCredit({ ok: 'oui', deja: true, ref: 'X1' })]);
 dit('A6 réservée peut-être : réservée, ou sans réponse à temps ; jamais un refus', [true, true, false, false, false],
   [peutEtreReserveeAuCredit({ ok: true, deja: false, ref: 'X' }), peutEtreReserveeAuCredit({ ok: false, raison: 'serveur', delai: true }),
     peutEtreReserveeAuCredit({ ok: false, raison: 'serveur', erreur: 'x' }), peutEtreReserveeAuCredit({ ok: false, raison: 'prise' }),
@@ -648,11 +649,13 @@ const sansCommentaires = (t: string) => t.replace(/\{\/\*[\s\S]*?\*\/\}/g, '').r
 const CAISSE = sansCommentaires(lis('src/apps/trone/routes/vente/Caisse.tsx'));
 const debut = CAISSE.indexOf('if (genreV5) { if (!pay || !idDuGeste) return;');
 const branche = debut < 0 ? '' : CAISSE.slice(debut, CAISSE.indexOf('let traceDuReste = ', debut));
-const avant = (ecrivain: string) => { const i = branche.indexOf(ecrivain); const g = branche.lastIndexOf('if (!(await gardeLaReference())) return;', i); return i > 0 && g > 0 && g < i; };
+/* La garde DANS le bloc de son genre : après le début du bloc, avant son écrivain. */
+const avant = (debut: string, ecrivain: string) => { const d = branche.indexOf(debut); const i = branche.indexOf(ecrivain, d); const g = branche.indexOf('if (!(await gardeLaReference())) return;', d); return d >= 0 && i > d && g > d && g < i; };
 const apres = (ecrivain: string) => { const i = branche.indexOf(ecrivain); const e = branche.indexOf('referenceEcrite();', i); return i > 0 && e > i; };
 dit('V1 la vente prend MTN noté et KkiaPay pour un crédit ; la référence se garde AVANT l échéance, la carte, le dépôt, et se dit écrite APRÈS', [true, false, true, true, true, true, true, true],
   [branche.length > 1000, /famPay === 'momo' \|\| famPay === 'kkiapay'/.test(branche),
-    avant('const r = await verseSurLAbonnement(genreV5.subId, versement);'), avant('if (dejaLa) code = encaisseLaCarte(dejaLa, o);'), avant('const d = depotDeLAvoir(prev, {'),
+    avant("if (genreV5.genre === 'echeance') {", 'const r = await verseSurLAbonnement(genreV5.subId, versement);'),
+    avant("if (genreV5.genre === 'carte') {", 'if (dejaLa) code = encaisseLaCarte(dejaLa, o);'), avant('const refusDuFoyer = foyerRefuse(', 'const d = depotDeLAvoir(prev, {'),
     apres('const r = await verseSurLAbonnement(genreV5.subId, versement);') && branche.indexOf('referenceEcrite();') > branche.indexOf('if (!r.ok) {'),
     apres('code = vendsUneCarte(neuve, o);'), apres('const d = depotDeLAvoir(prev, {')]);
 dit('V2 garder la référence : la règle avant, l appel, une vente quittée pendant l attente rend la sienne, la réservation tenue jusqu à l écriture, le refus dit en clair, rien d écrit', [true, true, true, true, true, true, true],
@@ -663,8 +666,9 @@ dit('V2 garder la référence : la règle avant, l appel, une vente quittée pen
     CAISSE.includes('if (issue.k === \'refus\') { setMessageMtn(issue.message); return null; }'),
     branche.includes('if (!t || generation.current !== gen) return false; traceV5 = t; return true;'),
     branche.includes('const porteurV5 = fournV5 ? porteurDuCredit(genreV5, { idDuGeste, compte: posAccount }) : null;')]);
-dit('V3 la vente abandonnée (retour, navigation, onglet fermé) rend les références d un crédit pas encore écrit', [true, true],
-  [CAISSE.includes('for (const [id, f] of reserveesDuCredit.current) void libereLaReferenceDuCredit(f, id); reserveesDuCredit.current.clear(); };'),
+dit('V3 la vente abandonnée (retour, navigation, onglet fermé) rend les références d un crédit pas encore écrit ; écrit, il garde la sienne', [true, true, true],
+  [branche.includes('const referenceEcrite = () => { if (porteurV5) reserveesDuCredit.current.delete(porteurV5.versementId); };'),
+    CAISSE.includes('for (const [id, f] of reserveesDuCredit.current) void libereLaReferenceDuCredit(f, id); reserveesDuCredit.current.clear(); };'),
     CAISSE.includes('for (const [id, f] of reserveesDuCredit.current) void libereLaReferenceDuCredit(f, id); reserveesDuCredit.current.clear(); setCaptureLue(null);')]);
 dit('V4 le crédit exige la référence (le bouton le dit) ; la trace écrite avec lui : la note de l échéance, la suite de la carte, la note du dépôt (la Cagnotte en tête)', [true, true, true, true, true],
   [CAISSE.includes('&& (!fournisseurDuCredit || laReferenceDuCreditSuffit(fournisseurDuCredit, traceCaisse)));'),
@@ -686,6 +690,7 @@ dit('V7 les reçus KkiaPay réservés par un crédit ne se proposent plus, ni à
     TRACE.includes("reservees.has(n) ? 'une échéance, une carte cadeau ou un avoir versé'")]);
 dit('V8 la note de la capture : gardée à la lecture pour son moyen, posée une fois sur la part ou sur le versement qui ferme le ticket ; la santé relue en direct', [true, true, 3, true],
   [CAISSE.includes('setCaptureLue(m ? { note: noteDeLaCapture(l.reference), methode: m } : null);'),
+    CAISSE.includes('...(noteDeLaPart ? { note: noteDeLaPart } : {}),') &&
     CAISSE.includes('const noteDeLaPart = captureLue && captureLue.methode === pay ? captureLue.note : undefined; if (noteDeLaPart) setCaptureLue(null);'),
     CAISSE.split('...(noteDuReste ? { note: noteDuReste } : {}),').length - 1,
     CAISSE.includes("const santeDesMoyens = useLaSanteDesMoyens(vue === 'vente' && enLigne, mndOn);") && CAISSE.includes('sante: santeDesMoyens,')]);
