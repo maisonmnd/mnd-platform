@@ -109,7 +109,8 @@ const TEXTE = [
   }],
   ['T10 Encaissements : un versement du serveur se retire par la voie nommée (retire_le_versement), jamais en réécrivant la pièce', (l) => {
     const c = sansCommentaires(l('src/apps/trone/routes/finances/Encaissements.tsx'));
-    return /case 'facture': \{\s*const enLigne = versementDuServeur\(r\);\s*if \(enLigne\) \{ void retireEnLigne\(r, enLigne\); return; \}/.test(c)
+    /* Vague D (M2) : le refus d'un versement rangé passe avant, dans le même cas. */
+    return /case 'facture': \{\s*(?:const leVersement = [^\n]*\n[^\n]*\n\s*const range = retraitRefusePourRangement\(leVersement\);\s*if \(range\) \{ toast\(range\); return; \}\s*)?const enLigne = versementDuServeur\(r\);\s*if \(enLigne\) \{ void retireEnLigne\(r, enLigne\); return; \}/.test(c)
       && /return estUneCleDuServeur\(piece, c\.paymentId\) \?/.test(c);
   }],
   ['T11 « Corriger un versement » (Factures) garde la clé et le montant : il ne change que le moyen, la caisse, la date', (l) => {

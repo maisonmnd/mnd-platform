@@ -193,7 +193,8 @@ const BRANCHEMENTS = [
   }],
   ['E1 « Supprimer un encaissement » : un versement payé en ligne passe par la voie nommée, celui du comptoir garde son chemin', (l) => {
     const c = sansCommentaires(l(ENC));
-    return /case 'facture': \{\n\s*const enLigne = versementDuServeur\(r\);\n\s*if \(enLigne\) \{ void retireEnLigne\(r, enLigne\); return; \}\n\s*invoicesStore\.set\(\(prev\) => prev\.map\(\(i\) => \(i\.id === cible\.invoiceId\n\s*\? \{ \.\.\.i, payments: \(i\.payments \?\? \[\]\)\.filter\(\(x\) => x\.id !== cible\.paymentId\) \}/.test(c)
+    /* Vague D (M2) : le refus d'un versement rangé passe avant, dans le même cas. */
+    return /case 'facture': \{\n\s*(?:const leVersement = [^\n]*\n[^\n]*\n\s*const range = retraitRefusePourRangement\(leVersement\);\n\s*if \(range\) \{ toast\(range\); return; \}\n\s*)?const enLigne = versementDuServeur\(r\);\n\s*if \(enLigne\) \{ void retireEnLigne\(r, enLigne\); return; \}\n\s*invoicesStore\.set\(\(prev\) => prev\.map\(\(i\) => \(i\.id === cible\.invoiceId\n\s*\? \{ \.\.\.i, payments: \(i\.payments \?\? \[\]\)\.filter\(\(x\) => x\.id !== cible\.paymentId\) \}/.test(c)
       && /const fait = await retireLeVersement\(v\.invoiceId, v\.paymentId, motifDuRetrait, v\.piece\);/.test(c);
   }],
   ['E2 … une clé du serveur se reconnaît par la règle partagée', (l) => {
@@ -204,7 +205,7 @@ const BRANCHEMENTS = [
   ['E3 … la direction seule, et pas sans motif', (l) => {
     const c = sansCommentaires(l(ENC));
     return /const direction = estDeLaDirection\(monProfil\?\.role\);/.test(c)
-      && /disabled=\{!!enLigne && \(!direction \|\| !motifDuRetrait\.trim\(\) \|\| retraitEnCours\)\}/.test(c)
+      && /disabled=\{(?:!!rangeIci \|\| \()?!!enLigne && \(!direction \|\| !motifDuRetrait\.trim\(\) \|\| retraitEnCours\)\)?\}/.test(c)
       && /\{direction \? \(\n\s*<Field label="Pourquoi ce versement est retiré">/.test(c);
   }],
   ['E4 la voie nommée côté Trône : la RPC, puis la pièce appliquée comme le direct', (l) => {
@@ -305,7 +306,7 @@ const PANNES = [
   ['la copie au carnet perd son heure', VERSEMENT, '        ...(p.time ? { time: p.time } : {}),\n', '', ['b']],
   ['l avoir du ticket sans heure', TICKET, "      note: 'Réglé par avoir, crédit du compte',\n      /* Son heure aussi (P5, L15, 2 décembre 2026). */\n      ...(v.time ? { time: v.time } : {}),\n", "      note: 'Réglé par avoir, crédit du compte',\n", ['b']],
   ['un versement en ligne se retire en reecrivant la facture', ENC, '        if (enLigne) { void retireEnLigne(r, enLigne); return; }\n', '', ['b']],
-  ['le retrait part sans motif ni direction', ENC, 'disabled={!!enLigne && (!direction || !motifDuRetrait.trim() || retraitEnCours)}', 'disabled={false}', ['b']],
+  ['le retrait part sans motif ni direction', ENC, '(!!enLigne && (!direction || !motifDuRetrait.trim() || retraitEnCours))', '(false)', ['b']],
   ['un versement du comptoir passe par la voie nommee', ENC, 'return estUneCleDuServeur(piece, c.paymentId) ? { invoiceId: c.invoiceId, paymentId: c.paymentId, piece } : null;', 'return { invoiceId: c.invoiceId, paymentId: c.paymentId, piece };', ['b']],
 ].map(([nom, fichier, cherche, remplace, voit]) => ({ nom, fichier, cherche, remplace, voit }));
 

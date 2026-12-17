@@ -12,13 +12,20 @@
      - « Poser » envoie au serveur `poser`/`ranger` avec la transaction, la
        clé et la pièce, puis la liste relue ne la montre plus ;
      - le serveur dit « direction » : le trop-perçu prend « Ranger ici »,
-       l'excédent « Dire ce qu'il devient » ;
+       « Rendu à la cliente » et « En avoir » ; l'excédent MTN « Rendu à la
+       cliente », « En avoir », « Noter seulement » ; « En avoir » envoie
+       `trancher`/`excedent` avec `devient: avoir` (contre-relecture, M5) ;
+     - une collecte « à rapprocher » dont la vente a posé la part sur une
+       pièce du poste se dit « posée sur la pièce …, à marquer » ; la
+       direction la marque d'un toucher (collecte-mtn `rapprochee`, la pièce
+       en indice), et la liste relue ne la montre plus (contre-relecture, G1) ;
      - un MTN noté sans référence se montre « À pointer », et « Au relevé »
        ouvre le relevé des Encaissements.
    Données inventées.
    `BANC_CONSTRUIT=<dossier>` réutilise un Trône déjà construit par ce banc.
-   `--prouve` rejoue le banc deux fois avec une panne (le MTN noté avec sa
-   référence ; le serveur qui dit « direction » à l'équipe) : il doit crier. */
+   `--prouve` rejoue le banc trois fois avec une panne (le MTN noté avec sa
+   référence ; le serveur qui dit « direction » à l'équipe ; la part MTN
+   absente de la pièce du poste) : il doit crier. */
 import { createServer } from 'node:http';
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, renameSync, rmSync, statSync, writeFileSync } from 'node:fs';
 import { spawn, execSync } from 'node:child_process';
@@ -100,15 +107,22 @@ const donnees = (panne) => ({
     piece('f-banc-3', 'MND-B-3', 'cl-2', 9000),
     { ...piece('f-banc-momo', 'MND-B-4', 'cl-2', 6000, [{ id: 'v-momo', amountXof: 6000, method: 'MTN MoMo', cashbox: 'MTN MoMo', date: AUJ, time: '11:00',
       trace: { momo: panne === 'reference' ? { lue: 'tapee', ref: '1234567890', aPointer: false } : { lue: 'tapee', mot: 'pas de reference', aPointer: true } } }]), status: 'payée' },
+    /* G1 : la vente a posé la part MTN (`mtn-<référence>`) ; le serveur ne l'a pas encore lue rapprochée. */
+    { ...piece('f-banc-5', 'MND-B-5', 'cl-2', 3000, panne === 'posee' ? [] : [{ id: `mtn-${REF_POSEE}`, amountXof: 3000, method: 'MTN MoMo', cashbox: 'MTN Collection', date: AUJ, time: '14:00' }]), status: 'payée' },
   ],
 });
+const REF_EXCEDENT = 'aaaaaaaa-1111-4111-8111-111111111111';
+const REF_POSEE = 'bbbbbbbb-2222-4222-8222-222222222222';
 const LISTE = () => ({
   ok: true, version: '2026-12-17-a', luLe: new Date(INSTANT).toISOString(),
   registre: [
     { genre: 'part', registre: 'tx-banc-1', cle: 'piece_introuvable', xof: 2000, raison: 'piece_introuvable', le: `${AUJ}T09:00:05.000Z`, at: `${AUJ}T09:00:00.000Z`, montantXof: 2000, clientId: 'cl-1' },
     { genre: 'part', registre: 'tx-banc-2', cle: 'trop_percu', xof: 500, raison: 'trop_percu', le: `${AUJ}T12:00:05.000Z`, at: `${AUJ}T12:00:00.000Z`, montantXof: 9500, clientId: 'cl-1' },
   ],
-  collectes: [{ genre: 'mtn-excedent', reference: 'aaaaaaaa-1111-4111-8111-111111111111', xof: 160, jour: AUJ, le: `${AUJ}T13:00:00.000Z`, pieceId: 'f-banc-3' }],
+  collectes: [
+    { genre: 'mtn-excedent', reference: REF_EXCEDENT, xof: 160, jour: AUJ, le: `${AUJ}T13:00:00.000Z`, pieceId: 'f-banc-3' },
+    { genre: 'mtn-a-rapprocher', reference: REF_POSEE, xof: 3000, raison: 'rien_pose', jour: AUJ, le: `${AUJ}T14:00:00.000Z` },
+  ],
 });
 
 async function lanceLeBanc(panne) {
@@ -143,7 +157,7 @@ async function lanceLeBanc(panne) {
   const rend = (requestId, code, corps) => cdp('Fetch.fulfillRequest', { requestId, responseCode: code, responseHeaders: ENTETES, body: Buffer.from(JSON.stringify(corps)).toString('base64') });
 
   /* LE SERVEUR DU BANC : le rôle qu'il dit, ce qu'il a reçu, ce qui est rangé. */
-  const etat = { role: 'equipe', recus: [], ranges: new Set() };
+  const etat = { role: 'equipe', recus: [], ranges: new Set(), mtn: [], tranchees: new Set() };
   ws.addEventListener('message', (e) => {
     const m = JSON.parse(e.data);
     if (m.id && enCours.has(m.id)) { enCours.get(m.id)(m); enCours.delete(m.id); }
@@ -169,11 +183,21 @@ async function lanceLeBanc(panne) {
       if (corps.action === 'liste') {
         const l = LISTE();
         const role = panne === 'role' ? 'direction' : etat.role;
-        void rend(requestId, 200, { ...l, role, registre: l.registre.filter((x) => !etat.ranges.has(`${x.registre}:${x.cle}`)) });
+        void rend(requestId, 200, { ...l, role, registre: l.registre.filter((x) => !etat.ranges.has(`${x.registre}:${x.cle}`)), collectes: l.collectes.filter((c) => !etat.tranchees.has(c.reference)) });
         return;
       }
       if (corps.geste === 'ranger') { etat.ranges.add(`${corps.registre}:${corps.cle}`); void rend(requestId, 200, { ok: true, pieceId: corps.pieceId, versementXof: 2000, resteXof: 0, resteAuRegistreXof: 0 }); return; }
+      if (corps.geste === 'excedent') { etat.tranchees.add(corps.reference); void rend(requestId, 200, { ok: true, geste: corps.devient, xof: 160, jour: AUJ }); return; }
       void rend(requestId, 200, { ok: true });
+      return;
+    }
+    /* LA COLLECTE MTN DU BANC : seule l'action `rapprochee` répond (G1) ; le reste, injoignable comme avant. */
+    if (/\/functions\/v1\/collecte-mtn/.test(request.url)) {
+      let corps = {}; try { corps = JSON.parse(request.postData ?? '{}'); } catch { /* vide */ }
+      if (corps.action !== 'rapprochee') { void cdp('Fetch.failRequest', { requestId, errorReason: 'ConnectionRefused' }); return; }
+      etat.mtn.push(corps);
+      etat.tranchees.add(corps.reference);
+      void rend(requestId, 200, { ok: true, deja: false, rapprochee: { par: 'Direction du banc', le: new Date(INSTANT).toISOString(), pieceId: corps.pieceId, poseXof: 3000, merciXof: 0, ecartXof: 0 } });
       return;
     }
     void cdp('Fetch.failRequest', { requestId, errorReason: 'ConnectionRefused' });
@@ -187,7 +211,7 @@ async function lanceLeBanc(panne) {
     class Figee extends Vraie { constructor(...a) { if (a.length === 0) super(fige); else super(...a); } static now() { return fige; } }
     globalThis.Date = Figee;
   })();` });
-  await cdp('Fetch.enable', { patterns: [{ urlPattern: '*/auth/v1/token*' }, { urlPattern: '*/auth/v1/user*' }, { urlPattern: '*/rest/v1/staff*' }, { urlPattern: '*/rest/v1/documents*key=eq.mnd_staff_access*' }, { urlPattern: '*/functions/v1/a-ranger*' }] });
+  await cdp('Fetch.enable', { patterns: [{ urlPattern: '*/auth/v1/token*' }, { urlPattern: '*/auth/v1/user*' }, { urlPattern: '*/rest/v1/staff*' }, { urlPattern: '*/rest/v1/documents*key=eq.mnd_staff_access*' }, { urlPattern: '*/functions/v1/a-ranger*' }, { urlPattern: '*/functions/v1/collecte-mtn*' }] });
 
   let ko = 0;
   const ascii = (s) => String(s).replace(/[^\x20-\x7e]/g, (c) => `\\u${c.charCodeAt(0).toString(16).padStart(4, '0')}`);
@@ -220,7 +244,7 @@ async function lanceLeBanc(panne) {
     await ouvre();
     const l1 = await lignes() ?? [];
     await photo('a-ranger-equipe');
-    dit('la carte se tient dans La journee, quatre lignes (deux parts, un excedent MTN, un MTN a pointer)', l1.length === 4, JSON.stringify(l1.map((x) => x.genre)));
+    dit('la carte se tient dans La journee, cinq lignes (deux parts, un excedent MTN, une collecte a rapprocher, un MTN a pointer)', l1.length === 5, JSON.stringify(l1.map((x) => x.genre)));
     dit('rien ne deborde a 390 px', await evalue(`document.documentElement.scrollWidth <= 391 && (() => { const c = document.querySelector('[data-lj="a-ranger"]'); return !!c && c.scrollWidth <= c.clientWidth + 1; })()`),
       await evalue('document.documentElement.scrollWidth'));
     const p1 = l1.find((x) => x.raison === 'piece_introuvable');
@@ -229,6 +253,8 @@ async function lanceLeBanc(panne) {
     dit('equipe : le trop-percu est pour la direction, sans pose ni numero', !!p2 && /Pour la direction/.test(p2.texte) && !p2.gestes.some((g) => g.startsWith('Poser')) && !p2.champ, JSON.stringify(p2));
     const mtn = l1.find((x) => x.genre === 'mtn-excedent');
     dit('equipe : l excedent MTN se dit, sans geste', !!mtn && /trop-per/.test(mtn.texte) && mtn.gestes.length === 0, JSON.stringify(mtn));
+    const posee = l1.find((x) => x.genre === 'mtn-a-rapprocher');
+    dit('equipe : la collecte posee par la vente se dit « posee sur la piece MND-B-5, a marquer », sans geste (la direction marque)', !!posee && /posée sur la pièce MND-B-5, à marquer/.test(posee.texte) && /À marquer/.test(posee.texte) && posee.gestes.length === 0, JSON.stringify(posee));
     const pointer = l1.find((x) => x.genre === 'mtn-a-pointer');
     dit('le MTN note sans reference se montre a pointer, avec « Au releve »', !!pointer && pointer.gestes.includes('Au relevé'), JSON.stringify(pointer));
     dit('« Poser sur MND-B-2 » se touche', await evalue(`(() => { const b = [...document.querySelectorAll('[data-lj="a-ranger"] [data-raison="piece_introuvable"] button')].find((x) => x.textContent.trim().startsWith('Poser sur MND-B-2')); if (b) b.click(); return !!b; })()`));
@@ -242,9 +268,28 @@ async function lanceLeBanc(panne) {
     const l2 = await lignes() ?? [];
     await photo('a-ranger-direction');
     const d2 = l2.find((x) => x.raison === 'trop_percu');
-    dit('direction : le trop-percu prend « Ranger ici » et son numero de piece', !!d2 && d2.champ && d2.gestes.includes('Ranger ici'), JSON.stringify(d2));
+    dit('direction : le trop-percu prend « Ranger ici », son numero de piece, « Rendu a la cliente » et « En avoir »', !!d2 && d2.champ && ['Ranger ici', 'Rendu à la cliente', 'En avoir'].every((g) => d2.gestes.includes(g)), JSON.stringify(d2));
     const m2 = l2.find((x) => x.genre === 'mtn-excedent');
-    dit('direction : l excedent MTN prend « Dire ce qu il devient »', !!m2 && m2.gestes.includes('Dire ce qu’il devient'), JSON.stringify(m2?.gestes));
+    dit('direction : l excedent MTN prend « Rendu a la cliente », « En avoir », « Noter seulement »', !!m2 && ['Rendu à la cliente', 'En avoir', 'Noter seulement'].every((g) => m2.gestes.includes(g)), JSON.stringify(m2?.gestes));
+    const dehors = await evalue(`(() => { const c = document.querySelector('[data-lj="a-ranger"]').getBoundingClientRect();
+      return [...document.querySelectorAll('[data-lj="a-ranger"] button, [data-lj="a-ranger"] select, [data-lj="a-ranger"] input')]
+        .filter((b) => { const r = b.getBoundingClientRect(); return r.width > 0 && (r.right > c.right + 1 || r.left < c.left - 1); })
+        .map((b) => (b.textContent || b.getAttribute('aria-label') || '').trim().slice(0, 30)); })()`) ?? ['?'];
+    dit('direction : chaque geste (boutons, caisse d ou rendre, numero) se tient dans la carte a 390 px', dehors.length === 0, JSON.stringify(dehors));
+    const p3 = l2.find((x) => x.genre === 'mtn-a-rapprocher');
+    dit('direction : la collecte posee prend « Marquer rapprochee »', !!p3 && p3.gestes.includes('Marquer rapprochée'), JSON.stringify(p3));
+    dit('« Marquer rapprochee » se touche', await evalue(`(() => { const b = document.querySelector('[data-lj="a-ranger"] [data-geste="marquer"]'); if (b) b.click(); return !!b; })()`));
+    await attend(2500);
+    const marque = etat.mtn[0];
+    dit('... collecte-mtn recoit `rapprochee`, la reference et la piece en indice', !!marque && marque.reference === REF_POSEE && marque.pieceId === 'f-banc-5', JSON.stringify(marque));
+    dit('... et la liste relue ne la montre plus', !((await lignes()) ?? []).some((x) => x.genre === 'mtn-a-rapprocher'));
+    dit('« En avoir » de l excedent se touche, et la question s ouvre', await evalue(`(() => { const b = document.querySelector('[data-lj="a-ranger"] [data-geste="excedent-avoir"]'); if (b) b.click(); return !!b; })()`));
+    await attend(800);
+    dit('... « Mettre en avoir » se touche', await evalue(`(() => { const b = [...document.querySelectorAll('.mnd-dem__b--fait')].find((x) => x.textContent.trim() === 'Mettre en avoir'); if (b) b.click(); return !!b; })()`));
+    await attend(2500);
+    const avoir = etat.recus.find((r) => r.geste === 'excedent');
+    dit('... a-ranger recoit trancher, excedent, devient avoir, la reference', !!avoir && avoir.action === 'trancher' && avoir.devient === 'avoir' && avoir.reference === REF_EXCEDENT, JSON.stringify(avoir));
+    dit('... et l excedent ne revient pas', !((await lignes()) ?? []).some((x) => x.genre === 'mtn-excedent'));
 
     dit('« Au releve » se touche', await evalue(`(() => { const b = [...document.querySelectorAll('[data-a-ranger-ligne="mtn-a-pointer"] button')].find((x) => x.textContent.trim() === 'Au relevé'); if (b) b.click(); return !!b; })()`));
     await attend(2500);
@@ -261,11 +306,11 @@ async function lanceLeBanc(panne) {
 let code = 0;
 if (!prouve) {
   const ko = await lanceLeBanc(null);
-  console.log(ko ? `\n${ko} echec(s).` : '\nA ranger ce soir : la carte tient a 390 px, l equipe pose, la direction tranche.');
+  console.log(ko ? `\n${ko} echec(s).` : '\nA ranger ce soir : la carte tient a 390 px, l equipe pose, la direction tranche, marque et met en avoir.');
   code = ko ? 1 : 0;
 } else {
   if (await lanceLeBanc(null)) { console.log('Le banc est rouge sans panne : rien a prouver.'); code = 1; }
-  for (const p of ['reference', 'role']) {
+  for (const p of ['reference', 'role', 'posee']) {
     const ko = await lanceLeBanc(p);
     console.log(`${ko ? 'VUE    ' : 'MUETTE '} panne ${p} (${ko} echec(s))`);
     if (!ko) code = 1;
