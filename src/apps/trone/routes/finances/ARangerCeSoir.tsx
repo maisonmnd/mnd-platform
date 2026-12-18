@@ -31,7 +31,7 @@ import { useRegistreEncaissements } from './_shared';
    de sa cliente ; la direction TRANCHE le reste. La carte ne bloque JAMAIS
    « Clôturer » : elle ne dit rien à la clôture. Chaque ligne mène au geste
    qui existe déjà quand il y en a un (la vente, le compte MTN, le journal
-   MND PAY, le relevé des encaissements).
+   FedaPay, le relevé des encaissements).
 
    APRÈS LA CONTRE-RELECTURE (17 décembre) : la direction RENDS une part à la
    cliente (depuis une caisse qu'elle choisit) ou la met EN AVOIR, et de même
@@ -306,13 +306,13 @@ export function ARangerCeSoir({ aujourdhui }: { aujourdhui: string }) {
 
       {orphelines.length > 0 && (
         <div className="lj-ligne" data-a-ranger-ligne="fedapay">
-          <span className="lj-heure">MND PAY</span>
+          <span className="lj-heure">FedaPay</span>
           <span className="lj-qui-dit">
             <span className="lj-qui">{orphelines.length > 1 ? `${orphelines.length} paiements FedaPay` : 'Un paiement FedaPay'} sur aucune pièce</span>
             <span className="lj-dit">{f(orphelines.reduce((s, d) => s + d.montantXof, 0))} · à rattacher</span>
           </span>
           <span className="lj-etat ko">À rattacher</span>
-          <span className="lj-gestes"><button type="button" className="lj-g" onClick={versLeJournal}>Au journal MND PAY</button></span>
+          <span className="lj-gestes"><button type="button" className="lj-g" onClick={versLeJournal}>Au journal FedaPay</button></span>
         </div>
       )}
 
