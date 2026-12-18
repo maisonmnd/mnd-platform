@@ -3,12 +3,15 @@ import { Seal, Button, Field, Input } from '../../../ds/components';
 import { maisonNom } from '../../../shared/identite';
 import { useClients } from '../../../shared/clients';
 import {
-  useAuth, requireAuth, signInEmail, signUpEmail, signOut, loadStaff,
+  useAuth, requireAuth, signInEmail, signUpEmail, signOut, demandeLaTete, oublieLaTeteSue,
+  entreeSansAttendre, matriceSurLAppareil, type Staff,
   startPasswordReset, verifyPasswordReset, updatePassword, origineDeLaSession, verifyInscription,
   renvoyerLaConfirmation, secondesAvantRenvoi, ATTENTE_ENTRE_RENVOIS,
   rattacherMonCompte, PanneDAcces } from '../../../shared/auth';
 import './auth.css';
 import { teteGardee } from '../../../shared/hors-ligne';
+import { quandDocumentDescendu } from '../../../shared/sync';
+import { AttenteDeLaMaison } from '../shell/AttenteDeLaMaison';
 import { compteMemorise, empreinteDeLAppareil, entreParLEmpreinte, noteUneEntree, oublieLeCompte, oublieLEmpreinte } from '../../../shared/empreinte';
 import { BoutonEmpreinte, CompteReconnu, GardeDeLEmpreinte } from './Empreinte';
 
@@ -30,7 +33,9 @@ export function AuthGate({ children }: { children: ReactNode }) {
   const { session, loading } = useAuth();
 
   if (!requireAuth) return <>{children}</>;
-  if (loading) return <AuthSplash>La Maison s'éveille…</AuthSplash>;
+  /* Ne paraît plus que sur un appareil qui ne connaît personne (18 décembre
+     2026) : la session gardée ouvre sans attendre le serveur (`shared/auth`). */
+  if (loading) return <AttenteDeLaMaison mot="La Maison s’éveille…" />;
   if (!session) return <Login />;
   return <StaffGate>{children}</StaffGate>;
 }
@@ -48,7 +53,26 @@ export function AuthGate({ children }: { children: ReactNode }) {
 
    La porte la reconnaît donc et la raccompagne chez elle. Les deux preuves,
    la même qu'à l'écran des accès : la marque posée à l'inscription, et la
-   fiche cliente. */
+   fiche cliente.
+
+   ── UNE SEULE PORTE, UN SEUL PAS — 18 décembre 2026 ─────────────────
+   « J'ai deux différentes étapes de vérification : vérification d'accès,
+   puis la Maison vous reconnaît. J'aimerais que ce soit one step, et que
+   ce soit instantané, dans la base de données, sans appel à un tiers »
+   (Yéman).
+
+   Il n'y a jamais eu de tiers : la porte lit la table `staff` de la Maison,
+   et la matrice des accès à côté. Mais elle lisait la fiche DEUX FOIS (ici,
+   puis `useMaTete` derrière, en redemandant d'abord « qui est connecté ? »
+   au serveur d'authentification), et le Trône attendait ensuite la matrice
+   sur son propre écran. Deux écrans, quatre allers-retours en série.
+
+   Désormais : UNE lecture de la fiche, partagée (`demandeLaTete`), lancée
+   EN MÊME TEMPS que la descente de la matrice ; la porte attend les deux et
+   ouvre — le Trône n'a plus rien à attendre. Et sur un appareil qui connaît
+   déjà la personne (sa tête gardée, moins de 7 jours, et la matrice sur
+   l'appareil), elle n'attend RIEN : le Trône s'ouvre tout de suite, le
+   serveur confirme en fond, et la porte se referme s'il dit autre chose. */
 function StaffGate({ children }: { children: ReactNode }) {
   const { session, horsLigne } = useAuth();
   /* QUATRE RÉPONSES, PAS TROIS — 14 septembre 2026. « Vérification de vos
@@ -60,7 +84,12 @@ function StaffGate({ children }: { children: ReactNode }) {
      un souverain dehors avec un écran lui expliquant qu'il attend son
      autorisation ; la taire fige la porte. Elle se dit, elle se réessaie
      toute seule, et elle ne ferme rien. */
-  const [state, setState] = useState<'loading' | 'ok' | 'denied' | 'panne' | 'bienvenue'>('loading');
+  const uid = session?.user?.id ?? '';
+  /* L'APPAREIL QUI VOUS CONNAÎT OUVRE TOUT DE SUITE (18 décembre 2026). */
+  const connueIci = (): boolean => entreeSansAttendre({
+    teteGardee: !!teteGardee<Staff>(uid), matriceSurLAppareil: matriceSurLAppareil(), horsLigne: !!horsLigne,
+  });
+  const [state, setState] = useState<'loading' | 'ok' | 'denied' | 'panne' | 'bienvenue'>(() => (connueIci() ? 'ok' : 'loading'));
   const [raison, setRaison] = useState('');
   const [essai, setEssai] = useState(0);
   /* COMBIEN DE FOIS LA PORTE A ÉCHOUÉ, et combien de temps elle a mis.
@@ -73,7 +102,6 @@ function StaffGate({ children }: { children: ReactNode }) {
   /* CE QUE LA PLACE PRÉPARÉE A RÉPONDU, pour pouvoir la nommer à l'écran. */
   const [accueil, setAccueil] = useState<{ nom: string; role: string }>({ nom: '', role: '' });
   const [clients] = useClients();
-  const uid = session?.user?.id ?? '';
   const estCliente = origineDeLaSession(session) === 'couronne'
     || (!!uid && clients.some((c) => c.id === uid || c.authUserId === uid));
 
@@ -91,24 +119,28 @@ function StaffGate({ children }: { children: ReactNode }) {
      relancerait la demande à chaque réessai de la porte. */
   useEffect(() => {
     let alive = true;
-    if (!horsLigne) setState('loading');
+    /* CONNUE ICI : ouverte, et la lecture part quand même, en fond. Sa
+       réponse fait foi — y compris « ce n'est plus du personnel », qui ferme.
+       Hors ligne (4 octobre 2026), c'est la même règle : la tête gardée
+       ouvre, la lecture reviendra avec le réseau. */
+    if (connueIci()) setState('ok');
+    else if (!horsLigne) setState('loading');
     const depart = Date.now();
-    /* L'IDENTIFIANT EST DÉJÀ LÀ : cet écran ne s'affiche que session en main.
-       Le passer épargne un aller-retour au serveur, celui qui faisait déborder
-       la borne sur une connexion lente. */
-    /* OUVERT HORS LIGNE SUR LA SESSION GARDÉE (4 octobre 2026) : la tête
-       gardée ouvre la porte sans attendre une lecture qui ne peut pas aboutir
-       (supabase-js la retient le temps de ses propres essais). La lecture
-       part quand même : sa réponse, au retour du réseau, fait foi. */
-    if (horsLigne && teteGardee(session?.user?.id)) setState('ok');
-    void loadStaff(session?.user?.id)
-      .then(async (s) => {
+    /* UNE LECTURE, PARTAGÉE, AVEC L'IDENTIFIANT QU'ON A DÉJÀ (`demandeLaTete`),
+       ET LA MATRICE EN MÊME TEMPS : la porte n'ouvre qu'avec les deux, pour
+       que le Trône n'ait plus rien à attendre derrière elle. La descente de
+       la matrice se tient toujours, au pire au bout de 5 s (`sync.ts`). */
+    void Promise.all([demandeLaTete(uid), quandDocumentDescendu('mnd_staff_access')])
+      .then(async ([s]) => {
         if (!alive) return;
         if (s) { setState('ok'); return; }
         if (origineDeLaSession(session) === 'couronne') { setState('denied'); return; }
         const r = await rattacherMonCompte();
         if (!alive) return;
         if (r.statut !== 'entree') { setState('denied'); return; }
+        /* La fiche vient de naître : ce qu'on savait (« personne ») ne vaut
+           plus, le Trône relira en entrant. */
+        oublieLaTeteSue();
         setAccueil({ nom: (r.nom ?? '').trim(), role: (r.role ?? '').trim() });
         setState('bienvenue');
       })
@@ -118,7 +150,7 @@ function StaffGate({ children }: { children: ReactNode }) {
            (`shared/hors-ligne`) : la dernière connexion en ligne de CETTE
            personne date de moins de 7 jours. Le Trône s'ouvre, la pastille dit
            « Hors ligne », et les gestes attendent le réseau dans leur file. */
-        if (e instanceof PanneDAcces && teteGardee(session?.user?.id)) { setState('ok'); return; }
+        if (e instanceof PanneDAcces && teteGardee(uid)) { setState('ok'); return; }
         setRaison(e instanceof PanneDAcces ? e.raison : String((e as { message?: string })?.message ?? e));
         setDuree(Math.round((Date.now() - depart) / 1000));
         setPannes((n) => n + 1);
@@ -127,7 +159,7 @@ function StaffGate({ children }: { children: ReactNode }) {
     return () => {
       alive = false;
     };
-  }, [session?.user?.id, essai]);
+  }, [uid, essai]);
 
   /* ELLE SE RELÈVE TOUTE SEULE. Un réseau qui cligne ne doit pas demander un
      geste : on redemande, de plus en plus espacé, et le bouton n'est là que
@@ -143,7 +175,8 @@ function StaffGate({ children }: { children: ReactNode }) {
     return () => window.clearTimeout(t);
   }, [state, essai]);
 
-  if (state === 'loading') return <AuthSplash>Vérification de vos accès…</AuthSplash>;
+  /* LE SEUL ÉCRAN D'ATTENTE, le même que celui du Trône (18 décembre 2026). */
+  if (state === 'loading') return <AttenteDeLaMaison />;
   /* UN PREMIER RATAGE NE SE CRIE PAS — 25 septembre 2026. « Le message revient
      trois ou quatre fois avant que ça me connecte » (Yéman). L'écran d'alerte
      partait dès la première seconde de silence, alors que la porte allait
@@ -151,7 +184,7 @@ function StaffGate({ children }: { children: ReactNode }) {
      dure ; l'alerte ne vient qu'au second ratage, quand elle apprend enfin
      quelque chose. */
   if (state === 'panne' && pannes < 2) {
-    return <AuthSplash>Le réseau est lent, la Maison réessaie…</AuthSplash>;
+    return <AttenteDeLaMaison mot="Le réseau est lent, la Maison réessaie…" />;
   }
   if (state === 'panne') {
     return (
@@ -252,17 +285,6 @@ function StaffGate({ children }: { children: ReactNode }) {
   /* ENTRER PAR L'EMPREINTE (16 octobre 2026) : la garde se tient entre la
      porte et le Trône (le compte mémorisé, le verrou, la proposition). */
   return <GardeDeLEmpreinte>{children}</GardeDeLEmpreinte>;
-}
-
-function AuthSplash({ children }: { children: ReactNode }) {
-  return (
-    <div className="tra-shell">
-      <div className="tra-card">
-        <Seal color="copper" size={44} />
-        <p className="tra-splash mnd-serif">{children}</p>
-      </div>
-    </div>
-  );
 }
 
 /* 'oubli' → demande d'un code ; 'oubli-code' → code + nouveau mot de passe.

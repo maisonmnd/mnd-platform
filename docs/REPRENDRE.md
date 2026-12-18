@@ -2,6 +2,28 @@
 
 État au 15 août 2026. À lire en premier dans une nouvelle session.
 
+## LA PORTE UNIQUE : 18 décembre 2026, CONSTRUITE (le Trône seul ; aucune fonction, aucune migration, aucun secret, aucun réglage, aucun modèle Meta ; mise en ligne confiée)
+
+« Lorsque j'essaie de me connecter au Trône, j'ai deux différentes étapes de vérification : vérification d'accès, puis la Maison vous reconnaît. J'aimerais que ce soit one step, et que ce soit instantané, dans la base de données, sans appel à un tiers » (Yéman, 18 décembre).
+
+**Ce qu'il y avait.** Aucun tiers : la porte lit la table `staff` de la Maison et la matrice des accès (`mnd_staff_access`). Mais à chaque ouverture :
+1. `La Maison s'éveille…` le temps que supabase-js rafraîchisse le jeton d'une heure (toujours expiré au matin) ;
+2. `Vérification de vos accès…` (`StaffGate`) : lecture de `staff` avec l'identifiant de la session ;
+3. `Un instant, la Maison vous reconnaît.` (`Shell`) : `useMaTete` RELISAIT la même fiche, sans identifiant, et `loadStaff` commençait par demander « qui est connecté ? » au serveur d'authentification (`getUser`) ; puis le Shell attendait la matrice.
+
+Trois écrans, quatre à cinq allers-retours en série. Sur un téléphone à Cotonou, plusieurs secondes.
+
+**Ce qui change (`shared/auth.ts`, `auth/AuthGate.tsx`, `shell/Shell.tsx`, `shell/AttenteDeLaMaison.tsx`).**
+- **Une seule lecture, partagée** : `demandeLaTete(uid)` rend la même promesse à la porte et aux 128 écrans qui lisent la tête, avec l'identifiant qu'on a déjà (`loadStaff(uid)`, plus jamais `getUser`). La réponse se garde (`teteSue`, et le tiroir de l'appareil) ; une panne ne se garde pas. `oublieLaTeteSue()` après la place préparée (0109), pour relire la fiche née.
+- **Une seule attente** : la porte attend `Promise.all([la tête, la descente de la matrice])` puis ouvre ; le Shell n'a plus rien à attendre (son garde reste, en filet). Un seul écran, dessiné par `AttenteDeLaMaison` (le sceau, « Le Trône », le mot, le filet ; il ne paraît qu'au bout de 400 ms). « Vérification de vos accès… » n'existe plus ; `AuthSplash` et `.tra-splash` sont partis.
+- **L'appareil qui vous connaît ouvre tout de suite** : la session gardée par supabase-js (même personne, dernière connexion EN LIGNE < 7 jours, la règle du 4 octobre) ouvre dès le chargement, `provisoire: true`, en ligne aussi ; la tête gardée et la matrice sur l'appareil (`entreeSansAttendre`) mettent la porte sur « ok » sans un seul aller-retour. Le serveur parle en fond : une vraie session remplace la provisoire ; un « personne » ferme (écran d'attente de rattachement) ; un jeton révoqué ramène à la connexion (`ouvre(null)` sonde avant de fermer). Sans matrice sur l'appareil, en ligne, on attend : la matrice vide dirait « aucun refus posé » (règle du 31 août).
+
+**Ce que ça coûte, dit une fois.** Une personne rétrogradée ou retirée du personnel voit ses ANCIENS écrans le temps d'une lecture (quelques centaines de ms) avant que la porte ne se referme. C'est sa propre dernière tête, pas celle d'un autre : rien de la règle du 31 août (un employé devant les chiffres du souverain) n'est rouvert. La RLS ne connaît pas le tiroir : aucune donnée ne se lit sans le jeton rafraîchi.
+
+**Bancs.** `verifie-la-porte-unique` (NOUVEAU, 33/33 : ① une lecture, ② une attente, ③ l'appareil qui connaît) ; `verifie-la-porte-passe-d-abord` (⑥ suit le nouveau chemin `demandeLaTete(uid)` → `loadStaff(uid)`) ; verts : trone-hors-ligne, l-empreinte, la-barre-reunie, ce-que-savait-la-fenetre, les-autres-portes (73), l-equilibre-du-dirigeant (139) ; tsc 0. `verifie-l-audit-du-4-novembre` : 1 rouge DÉJÀ SUR LE TRONC (`VITE_REQUIRE_AUTH` dans `banc-de-la-facture-depliee` et `banc-des-rendez-vous-cote-a-cote`, d'une autre session), sans lien.
+
+**À regarder avec elle.** Sur son Edge, le prochain matin : plus aucun écran d'attente si l'appareil la connaît ; sinon un seul, « Un instant, la Maison vous reconnaît. ». Si un écran d'attente revient quand même, lire lequel : `La Maison s'éveille…` = pas de session gardée (déconnexion, > 7 jours) ; `Un instant…` = tête gardée absente ou matrice absente de l'appareil. Retour arrière : republier le Trône depuis le commit d'avant (1704d8989 côté Trône).
+
 ## RUBIS, LOT 4c, LES RÈGLES DU DEVIS : 18 décembre 2026, CONSTRUIT avec 4b, même commit, même mise en ligne (le Trône seul pour 4c)
 
 Un onglet de plus dans Demandes, « Les règles » (`/regles-du-devis`, `routes/clients/rubis/LesRegles.tsx`), lecture seule, pour l'équipe et la direction : six règles courtes, Les propositions, Le cheveu, La remise, L'acompte et les venues, La relance, Les gardes.

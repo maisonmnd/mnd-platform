@@ -16,7 +16,13 @@
    le réseau rend une session vraie.
 
    Les règles sont pures (`sessionHorsLigneValable`), le harnais
-   `verifie-le-trone-hors-ligne` les éprouve. */
+   `verifie-le-trone-hors-ligne` les éprouve.
+
+   EN LIGNE AUSSI, DEPUIS LE 18 DÉCEMBRE 2026 (« la porte unique »,
+   `shared/auth`) : la même session gardée et la même tête ouvrent le Trône
+   tout de suite, sans attendre le serveur ; il confirme en fond, ou ferme.
+   Rien ici ne change : ce fichier dit ce que l'appareil garde, `auth.ts`
+   dit quand il s'en sert. */
 import { cleDeSession, supabase } from './supabase';
 
 export const JOURS_HORS_LIGNE = 7;

@@ -108,7 +108,9 @@ import { useBrouillonsDAvis } from '../../../shared/ia-avis';
 import { reponsesARelire } from '../../../shared/avis-rubrique-pur';
 import { useHouseIdentity, fuseauIana } from '../../../shared/identite';
 import { Seal, Modal, toast } from '../../../ds/components';
-import { useAuth, useMaTete, signOut } from '../../../shared/auth';
+import { useAuth, useMaTete, signOut, matriceSurLAppareil } from '../../../shared/auth';
+import { teteGardee } from '../../../shared/hors-ligne';
+import { AttenteDeLaMaison } from './AttenteDeLaMaison';
 import { cashboxesStore, useToutesLesCaisses } from '../../../shared/finance';
 import { decisionsDesCaisses } from '../../../shared/decisions-des-caisses-pur';
 import { basculeDuMomopay } from '../../../shared/momopay-de-la-maison-pur';
@@ -461,7 +463,14 @@ export default function Shell() {
      vide se lit « aucun refus posé », et le menu s'ouvre plus large qu'il ne
      devrait avant de se refermer. Sur un appareil déjà venu, elle est en cache
      et cette attente ne se voit pas. */
-  const [matriceSue, setMatriceSue] = useState(() => documentDescendu('mnd_staff_access'));
+  /* L'APPAREIL QUI LA CONNAÎT N'ATTEND PAS — 18 décembre 2026 (« la porte
+     unique ») : la personne dont la tête est gardée ici (moins de 7 jours) a
+     laissé la matrice sur l'appareil à sa dernière synchronisation ; elle
+     sert tout de suite, et la descente la remplace. La porte (`StaffGate`)
+     a d'ailleurs déjà attendu les deux quand elle a dû attendre : ce garde
+     n'est plus qu'un filet. */
+  const [matriceSue, setMatriceSue] = useState(() => documentDescendu('mnd_staff_access')
+    || (!!teteGardee(session?.user?.id) && matriceSurLAppareil()));
   useEffect(() => {
     if (matriceSue) return;
     let vivant = true;
@@ -859,19 +868,13 @@ export default function Shell() {
      UN ÉCRAN FERMÉ APRÈS COUP N'A JAMAIS ÉTÉ FERMÉ. On attend donc, et
      l'attente se dit : ce n'est pas une page blanche, c'est le sceau de la
      Maison et un mot. Elle ne dure que le temps d'une requête, et jamais deux
-     fois de suite grâce au cache de `useMaTete`. */
-  if (!teteSue || !matriceSue) {
-    return (
-      <div className="tr-attente">
-        <div className="tr-attente__bloc">
-          <Seal color="copper" size={40} />
-          <div className="tr-attente__nom">Le Trône</div>
-          <p className="tr-attente__mot">Un instant, la Maison vous reconnaît.</p>
-          <div className="tr-attente__filet"><i /></div>
-        </div>
-      </div>
-    );
-  }
+     fois de suite grâce au cache de `useMaTete`.
+
+     UN SEUL ÉCRAN D'ATTENTE DEPUIS LE 18 DÉCEMBRE 2026 : la porte
+     (`StaffGate`) attend la tête ET la matrice avant d'ouvrir, et dessine le
+     même écran (`AttenteDeLaMaison`). Celui-ci ne devrait plus paraître ;
+     il reste, parce qu'un écran fermé après coup n'a jamais été fermé. */
+  if (!teteSue || !matriceSue) return <AttenteDeLaMaison />;
 
   /* ── AUCUN ÉCRAN OUVERT — 31 août 2026 ────────────────────────────
      Depuis que le calendrier lui-même se ferme, un compte peut n'avoir aucune

@@ -1,7 +1,7 @@
 import { useEffect, useState, useSyncExternalStore } from 'react';
 import type { Session } from '@supabase/supabase-js';
 import { supabase, isRemote } from './supabase';
-import { purgeLocalKeys } from './store';
+import { cleDeSurface, purgeLocalKeys } from './store';
 import { garderLaTete, noteLaConnexionEnLigne, oublieLeHorsLigne, serveurInjoignable, sessionGardee, teteGardee } from './hors-ligne';
 
 /* Authentification — couche mince au-dessus de Supabase Auth.
@@ -43,9 +43,33 @@ const appRedirect = (): string | undefined =>
 
 // ---------- Magasin de session (source externe pour React) ----------
 /* `horsLigne` : la session vient du tiroir de l'appareil, pas du serveur
-   (4 octobre 2026, `shared/hors-ligne`). */
-type AuthState = { session: Session | null; loading: boolean; horsLigne?: boolean };
-let state: AuthState = { session: null, loading: isRemote };
+   (4 octobre 2026, `shared/hors-ligne`).
+   `provisoire` : la session vient du tiroir AUSSI, mais le serveur n'a pas
+   encore parlé (18 décembre 2026, « la porte unique ») : il confirmera, ou
+   fermera. */
+type AuthState = { session: Session | null; loading: boolean; horsLigne?: boolean; provisoire?: boolean };
+
+/* ══ L'APPAREIL QUI VOUS CONNAÎT OUVRE TOUT DE SUITE — 18 décembre 2026 ══
+   « J'aimerais que cette vérification soit juste one step, et que ce soit
+   quelque chose qui se passe instantanément » (Yéman).
+
+   Jusqu'ici, la session laissée dans le tiroir par supabase-js ne servait
+   qu'HORS LIGNE, au bout de quatre secondes et d'une sonde. En ligne, on
+   attendait que le serveur rafraîchisse le jeton d'une heure (toujours
+   expiré au matin) avant de montrer quoi que ce soit : « La Maison
+   s'éveille… », un aller-retour entier pour rien d'autre.
+
+   La règle des 7 jours vaut dans les deux cas : si la DERNIÈRE PERSONNE
+   CONNECTÉE EN LIGNE, ici, date de moins de 7 jours, sa session ouvre le
+   Trône sans attendre. Le serveur parle ensuite : une vraie session la
+   remplace (le plus souvent la même) ; un refus net (jeton révoqué, compte
+   fermé) ramène à la porte de connexion. Rien n'est moins vérifié : chaque
+   lecture de données porte le jeton rafraîchi, et la RLS ne connaît pas
+   le tiroir. */
+const sessionDeLAppareil = isRemote ? sessionGardee<Session>() : null;
+let state: AuthState = sessionDeLAppareil
+  ? { session: sessionDeLAppareil, loading: false, horsLigne: false, provisoire: true }
+  : { session: null, loading: isRemote };
 const listeners = new Set<() => void>();
 const emit = () => listeners.forEach((l) => l());
 const setState = (patch: Partial<AuthState>) => {
@@ -63,15 +87,17 @@ if (supabase) {
   const ouvre = async (session: Session | null) => {
     if (session) {
       noteLaConnexionEnLigne(session.user.id);
-      setState({ session, loading: false, horsLigne: false });
+      setState({ session, loading: false, horsLigne: false, provisoire: false });
       return;
     }
     const gardee = sessionGardee<Session>();
     if (gardee && await serveurInjoignable()) {
-      setState({ session: gardee, loading: false, horsLigne: true });
+      setState({ session: gardee, loading: false, horsLigne: true, provisoire: false });
       return;
     }
-    setState({ session: null, loading: false, horsLigne: false });
+    /* Le serveur est là et ne rend aucune session : la porte de connexion,
+       y compris si l'on s'était ouvert sur le tiroir (provisoire). */
+    setState({ session: null, loading: false, horsLigne: false, provisoire: false });
   };
   /* SANS RÉSEAU, supabase-js retente le rafraîchissement du jeton jusqu'à une
      trentaine de secondes avant de répondre : le Trône restait sur « La Maison
@@ -104,9 +130,13 @@ if (supabase) {
        ou qu'on se déconnecte : un « aucune session » de démarrage, émis sans
        réseau, ne la remplace pas. */
     if (!session && state.horsLigne && event !== 'SIGNED_OUT') return;
+    /* OUVERT SUR LE TIROIR (provisoire), et le serveur ne rend rien : on ne
+       ferme pas sur un mot. `ouvre(null)` sonde le serveur, et tranche entre
+       « hors ligne » (la session tient) et « refusée » (la porte). */
+    if (!session && state.provisoire && event !== 'SIGNED_OUT') { void ouvre(null); return; }
     if (event === 'SIGNED_OUT') oublieLeHorsLigne();
     if (session) noteLaConnexionEnLigne(session.user.id);
-    setState({ session, loading: false, horsLigne: false });
+    setState({ session, loading: false, horsLigne: false, provisoire: false });
   });
 }
 
@@ -638,28 +668,87 @@ export async function rattacherMonCompte(): Promise<Rattachement> {
    de session, il tombe de lui-même quand on change de compte. */
 let teteSue: { uid: string | undefined; tete: Staff | null } | null = null;
 
+/* ══ UNE SEULE LECTURE POUR TOUS — 18 décembre 2026, « la porte unique » ══
+   « Deux étapes de vérification : vérification d'accès, puis la Maison vous
+   reconnaît. J'aimerais que ce soit one step » (Yéman).
+
+   La fiche du personnel se lisait DEUX FOIS à chaque ouverture : la porte
+   (`StaffGate`) la demandait avec l'identifiant de la session, puis le
+   Trône derrière elle (`useMaTete`) la redemandait SANS identifiant, et
+   `loadStaff` commençait par demander au serveur d'authentification « qui
+   est connecté ? » (`getUser`) avant de relire la même ligne. Deux écrans,
+   quatre allers-retours en série, pour une réponse qu'on avait déjà.
+
+   Une seule demande par personne, partagée : la porte et les cent
+   vingt-huit écrans qui lisent la tête attendent la MÊME promesse, et sa
+   réponse se garde (`teteSue`, et le tiroir pour rouvrir sans réseau). Une
+   panne ne se garde pas : la promesse rejetée s'oublie, le suivant redemande. */
+let lectureEnCours: { uid: string; promesse: Promise<Staff | null> } | null = null;
+
+/** La tête de cette personne : la réponse gardée, la lecture déjà partie,
+    ou une lecture neuve, avec l'identifiant qu'on connaît déjà. */
+export function demandeLaTete(uid: string): Promise<Staff | null> {
+  if (teteSue && teteSue.uid === uid) return Promise.resolve(teteSue.tete);
+  if (lectureEnCours && lectureEnCours.uid === uid) return lectureEnCours.promesse;
+  const promesse = loadStaff(uid)
+    .then((s) => {
+      teteSue = { uid, tete: s };
+      /* Gardée pour rouvrir sans attendre (4 octobre 2026, `hors-ligne` ;
+         en ligne aussi depuis le 18 décembre 2026). */
+      if (s) garderLaTete(uid, s);
+      return s;
+    })
+    .finally(() => { if (lectureEnCours?.promesse === promesse) lectureEnCours = null; });
+  lectureEnCours = { uid, promesse };
+  return promesse;
+}
+
+/** Ce qu'on savait ne vaut plus (la place préparée vient de rattacher le
+    compte) : la prochaine demande relit. */
+export const oublieLaTeteSue = (): void => { teteSue = null; lectureEnCours = null; };
+
+/** LA MATRICE DES ACCÈS EST-ELLE SUR L'APPAREIL ? Le magasin `mnd_staff_access`
+    a une copie locale dès la première synchronisation réussie ; sans elle,
+    la matrice vide se lirait « aucun refus posé », et c'est ce que l'écran
+    d'attente du 31 août 2026 empêche. */
+export const matriceSurLAppareil = (): boolean => {
+  try { return typeof localStorage !== 'undefined' && localStorage.getItem(cleDeSurface('mnd_staff_access')) !== null; } catch { return false; }
+};
+
+/** LA PORTE S'OUVRE SANS ATTENDRE quand l'appareil connaît déjà cette
+    personne : sa tête gardée (même identifiant, dernière connexion en ligne
+    de moins de 7 jours) ET la matrice des accès sur l'appareil. Hors ligne,
+    la tête seule suffit, comme depuis le 4 octobre 2026 : rien d'autre ne
+    viendra. Le serveur relit en fond et la porte se referme s'il dit autre
+    chose. */
+export const entreeSansAttendre = (o: { teteGardee: boolean; matriceSurLAppareil: boolean; horsLigne: boolean }): boolean =>
+  o.teteGardee && (o.matriceSurLAppareil || o.horsLigne);
+
 export type MaTete = { tete: Staff | null; pret: boolean };
 
 export function useMaTete(): MaTete {
-  const { session, horsLigne } = useAuth();
+  const { session } = useAuth();
   const uid = session?.user?.id;
   const deja = teteSue && teteSue.uid === uid ? teteSue : null;
-  /* OUVERT HORS LIGNE : la tête gardée sert tout de suite (4 octobre 2026) ;
-     la relecture continue en fond et la remplace dès que le serveur répond. */
-  const gardeeHorsLigne = horsLigne ? teteGardee<Staff>(uid) : null;
+  /* LA TÊTE GARDÉE SERT TOUT DE SUITE — hors ligne depuis le 4 octobre 2026,
+     en ligne aussi depuis le 18 décembre : c'est la dernière réponse VRAIE
+     du serveur pour CETTE personne, de moins de 7 jours. La relecture part
+     en fond et la remplace dès que le serveur répond. */
+  const gardee = teteGardee<Staff>(uid);
   /* SANS SESSION, LA RÉPONSE EST CONNUE : personne. C'est `AuthGate` qui tient
      la porte, pas nous, et prétendre « je cherche encore » figerait l'écran de
      connexion derrière un voile d'attente. */
   const [etat, setEtat] = useState<MaTete>(() => (deja
     ? { tete: deja.tete, pret: true }
-    : gardeeHorsLigne ? { tete: gardeeHorsLigne, pret: true }
+    : gardee ? { tete: gardee, pret: true }
     : { tete: null, pret: !uid }));
 
   useEffect(() => {
     let vivant = true;
     if (!uid) { teteSue = null; setEtat({ tete: null, pret: true }); return; }
     if (teteSue && teteSue.uid === uid) { setEtat({ tete: teteSue.tete, pret: true }); return; }
-    setEtat(gardeeHorsLigne ? { tete: gardeeHorsLigne, pret: true } : { tete: null, pret: false });
+    const gardeeIci = teteGardee<Staff>(uid);
+    setEtat(gardeeIci ? { tete: gardeeIci, pret: true } : { tete: null, pret: false });
     /* ON RÉESSAIE, ET L'ON NE CONCLUT JAMAIS D'UNE PANNE. Tant que la Maison
        n'a pas répondu, `pret` reste faux : toutes les gardes restent fermées,
        ce qui est le bon défaut. Mais elles ne restent pas fermées POUR
@@ -667,13 +756,8 @@ export function useMaTete(): MaTete {
        cache d'une panne : une réponse qu'on n'a pas eue ne se retient pas. */
     let essai = 0;
     const demande = () => {
-      void loadStaff()
-        .then((s) => {
-          teteSue = { uid, tete: s };
-          /* Gardée pour rouvrir sans réseau (4 octobre 2026, `hors-ligne`). */
-          if (s) garderLaTete(uid, s);
-          if (vivant) setEtat({ tete: s, pret: true });
-        })
+      void demandeLaTete(uid)
+        .then((s) => { if (vivant) setEtat({ tete: s, pret: true }); })
         .catch(() => {
           if (!vivant) return;
           /* SANS RÉSEAU, LA TÊTE GARDÉE — 4 octobre 2026. La panne ne ferme
@@ -681,8 +765,8 @@ export function useMaTete(): MaTete {
              de 7 jours) ouvre les écrans, et la relecture continue en fond
              pour rendre la vraie dès que le réseau revient. Ce n'est pas une
              panne mise en cache : c'est la dernière réponse VRAIE du serveur. */
-          const gardee = teteGardee<Staff>(uid);
-          if (gardee) setEtat({ tete: gardee, pret: true });
+          const encore = teteGardee<Staff>(uid);
+          if (encore) setEtat({ tete: encore, pret: true });
           const attente = Math.min(30_000, 1500 * 2 ** Math.min(essai, 4));
           essai += 1;
           setTimeout(() => { if (vivant) demande(); }, attente);

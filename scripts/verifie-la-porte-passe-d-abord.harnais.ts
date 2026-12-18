@@ -100,8 +100,11 @@ dit('… et ne redemande au serveur qu’à défaut', true,
   /uidConnu \|\| \(await sb\.auth\.getUser\(\)\)/.test(auth));
 const gate = readFileSync(path.join(racine, 'src/apps/trone/auth/AuthGate.tsx'), 'utf8')
   .replace(/\/\*[\s\S]*?\*\//g, '');
-dit('la porte passe l’identifiant qu’elle a déjà', true,
-  /loadStaff\(session\?\.user\?\.id\)/.test(gate));
+/* DEPUIS LE 18 DÉCEMBRE 2026 (« la porte unique »), la porte passe par la
+   lecture partagée `demandeLaTete(uid)`, qui donne l'identifiant à
+   `loadStaff` : le contrôle suit le chemin, pas l'ancien nom. */
+dit('la porte passe l’identifiant qu’elle a déjà', [true, true],
+  [/demandeLaTete\(uid\)/.test(gate), /loadStaff\(uid\)/.test(auth)]);
 
 /* ── ⑥ bis LA PORTE ÉMET BIEN SON SIGNAL ──────────────────────────────
    CE CONTRÔLE COMBLE UN TROU, ET LE TROU MÉRITE D'ÊTRE RACONTÉ. En remettant

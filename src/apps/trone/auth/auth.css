@@ -81,12 +81,6 @@
   border-color: rgba(30, 33, 80, 0.24);
 }
 
-.tra-splash {
-  font-size: 20px;
-  font-weight: 400;
-  color: var(--color-indigo, #1e2150);
-}
-
 /* ══ ENTRER PAR L'EMPREINTE — 16 octobre 2026 ═══════════════════════════ */
 /* Le Trône sous le verrou reste chargé (rien ne se perd), mais inerte et caché. */
 .tra-sous-le-verrou { display: contents; }
