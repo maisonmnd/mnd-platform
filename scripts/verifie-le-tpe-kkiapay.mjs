@@ -62,7 +62,7 @@ const PANNES = [
   /* 1er décembre 2026 (A6) : un paiement court du filet (cibleVisee) se rangerait au comptoir. */
   ['un paiement court se rend comme un paiement du TPE', FN, " || String(deja.data?.cibleVisee ?? '').trim()", ''],
   ['le navigateur ne la lit plus', FN, "  if (req.method === 'OPTIONS') return new Response('ok', { headers: CORS });\n", ''],
-  ['l ecran redemande le n° d autorisation', ECRAN, "      ) : famille === 'kkiapay' ? (\n        <ChampsDuTpe t={t} pose={pose} branchId={branchId} montantXof={montantXof} id={id} />\n", ''],
+  ['l ecran redemande le n° d autorisation', ECRAN, "      ) : famille === 'kkiapay' ? (\n        <ChampsDuTpe t={t} pose={pose} branchId={branchId} montantXof={montantXof} id={id} dejaDansLePaiement={dejaDansLePaiement} />\n", ''],
   ['une reference deja prise se revérifie', ECRAN, '    if (estDejaPrise(pris, ref)) {', '    if (false) {'],
   ['l encaissement juge sans le montant', ENC, 'traceSuffit(famPay, traceCaisse, partSaisie > 0 && partSaisie < resteApresParts ? partSaisie : resteApresParts)', 'traceSuffit(famPay, traceCaisse)'],
   ['[C] un credit passe sans sa reference', ENC, '    && (!fournisseurDuCredit || laReferenceDuCreditSuffit(fournisseurDuCredit, traceCaisse)));', ');'],
