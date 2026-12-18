@@ -15,7 +15,9 @@ import './son-programme.css';
    montrent le même calcul (shared/programme-du-devis-pur). Rien ne s'encaisse
    ici : chaque venue se règle par la Caisse, comme toute séance. */
 
-function LeProgramme({ p, argent }: { p: ProgrammeDuDevis; argent: (xof: number) => string }) {
+function LeProgramme({ p, argent, onPoser }: { p: ProgrammeDuDevis; argent: (xof: number) => string; onPoser?: (semaine: number) => void }) {
+  /* Une venue d'après se pose une fois la séance au Carnet (lot 3b). */
+  const seancePosee = !!p.venues.find((v) => v.semaine === 0)?.rdvId;
   return (
     <>
       <div className="trv-prog__chiffres">
@@ -38,7 +40,9 @@ function LeProgramme({ p, argent }: { p: ProgrammeDuDevis; argent: (xof: number)
             </span>
             <span className="trv-prog__prix">
               {v.aPayerXof > 0 && <b>{argent(v.aPayerXof)}</b>}
-              <small>{v.etatDit}</small>
+              {onPoser && seancePosee && v.semaine > 0 && v.etat === 'a-poser'
+                ? <button type="button" className="trv-prog__poser" onClick={() => onPoser(v.semaine)}>Poser</button>
+                : <small>{v.etatDit}</small>}
             </span>
           </li>
         ))}
@@ -49,11 +53,13 @@ function LeProgramme({ p, argent }: { p: ProgrammeDuDevis; argent: (xof: number)
 }
 
 /** Le programme d'un devis ouvert dans la Facturation. Rien tant qu'elle n'a pas dit oui. */
-export function SonProgramme({ d, rdvs, factures, argent }: {
+export function SonProgramme({ d, rdvs, factures, argent, onPoser }: {
   d: Invoice;
   rdvs: readonly Appointment[];
   factures: readonly Invoice[];
   argent: (xof: number) => string;
+  /** « Poser » une venue d'après (la Facturation) ; absent : le programme se lit seulement. */
+  onPoser?: (semaine: number) => void;
 }) {
   const [services] = useServices();
   const p = useMemo(() => {
@@ -64,7 +70,7 @@ export function SonProgramme({ d, rdvs, factures, argent }: {
   return (
     <section className="trv-stk-bloc trv-prog" aria-label="Son programme">
       <span className="trv-stk-bloc__t">Son programme</span>
-      <LeProgramme p={p} argent={argent} />
+      <LeProgramme p={p} argent={argent} onPoser={onPoser} />
     </section>
   );
 }

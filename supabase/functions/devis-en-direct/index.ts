@@ -45,7 +45,7 @@
  * cinq minutes pour l'argent que sa page n'a pas apporté. Voir plus bas.
  */
 
-const VERSION = '2026-12-18-b · l’acompte du devis porté à sa séance (Rubis, lot 3a)';
+const VERSION = '2026-12-18-c · la séance prend sa part de l’acompte, une venue d’après n’est jamais la séance (Rubis, lot 3b)';
 
 const SUPABASE_URL = Deno.env.get('SUPABASE_URL')!;
 const SERVICE_KEY = Deno.env.get('SERVICE_KEY') ?? Deno.env.get('SUPABASE_SERVICE_ROLE_KEY')!;
@@ -604,6 +604,31 @@ export function quandLaPlaceSeLibere(placeLe: string | undefined): string {
 export function totalDeLaPieceDuDevis(lignes: readonly { qty?: number; unitXof?: number; discountPct?: number; discountXof?: number }[], remisePct = 0, remiseXof = 0): number {
   const sous = (lignes ?? []).reduce((s, l) => s + Math.max(0, Math.round(Number(l.qty) || 0) * Math.round(Number(l.unitXof) || 0) * (1 - (Number(l.discountPct) || 0) / 100) - Math.max(0, Math.round(Number(l.discountXof) || 0))), 0);
   return Math.max(0, Math.round(sous * (1 - (Number(remisePct) || 0) / 100)) - Math.max(0, Math.round(Number(remiseXof) || 0)));
+}
+
+/** CE QUE LA SÉANCE PREND DE L'ACOMPTE REÇU (L37, Rubis, lot 3b) : la même
+    règle que `partageL37` (shared/programme-du-devis-pur). La remise de la
+    pièce se déduit d'abord de la séance (les lignes sans `semaine`), puis
+    l'acompte de ce qui y reste à payer ; ce qui dépasse attend la venue
+    suivante, que le Trône pose et à qui il le porte. */
+export function partDeLAcompteALaSeance(
+  lignes: readonly { qty?: number; unitXof?: number; discountPct?: number; discountXof?: number; semaine?: number; evaluation?: unknown }[],
+  remisePct = 0, remiseXof = 0, recuXof = 0,
+): number {
+  const net = (l: { qty?: number; unitXof?: number; discountPct?: number; discountXof?: number }) =>
+    Math.max(0, (Number(l.qty) || 0) * (Number(l.unitXof) || 0) * (1 - (Number(l.discountPct) || 0) / 100) - (Number(l.discountXof) || 0));
+  const parSemaine = new Map<number, number>([[0, 0]]);
+  for (const l of lignes ?? []) {
+    if (l?.evaluation) continue;
+    const w = Math.max(0, Math.round(Number(l?.semaine) || 0));
+    parSemaine.set(w, (parSemaine.get(w) ?? 0) + net(l));
+  }
+  let sous = 0;
+  for (const p of parSemaine.values()) sous += Math.round(p);
+  const prixSeance = Math.round(parSemaine.get(0) ?? 0);
+  const remise = Math.max(0, sous - totalDeLaPieceDuDevis(lignes, remisePct, remiseXof));
+  const aPayer = prixSeance - Math.min(remise, prixSeance);
+  return Math.max(0, Math.min(Math.round(Number(recuXof) || 0), aPayer));
 }
 
 /** L'ACOMPTE ATTENDU, calculé au serveur : le taux posé à l'envoi du devis,
@@ -1376,14 +1401,21 @@ async function porteALaSeance(piece: Ligne): Promise<void> {
     const d = piece.data ?? {};
     const vers = ((d.payments as { amountXof?: unknown; method?: unknown; date?: unknown }[] | undefined) ?? [])
       .filter((p) => Math.round(Number(p?.amountXof) || 0) > 0 && String(p?.method ?? '') !== 'Avoir');
-    const montantXof = vers.reduce((s, p) => s + Math.max(0, Math.round(Number(p.amountXof) || 0)), 0);
+    const recuXof = vers.reduce((s, p) => s + Math.max(0, Math.round(Number(p.amountXof) || 0)), 0);
+    if (recuXof <= 0) return;
+    /* L37 (lot 3b) : la séance prend sa part ; ce qui dépasse attend la venue suivante. */
+    const montantXof = partDeLAcompteALaSeance(
+      (d.lines as Parameters<typeof partDeLAcompteALaSeance>[0] | undefined) ?? [],
+      Number(d.globalDiscountPct) || 0, Number(d.globalDiscountXof) || 0, recuXof,
+    );
     if (montantXof <= 0) return;
     const le = vers.map((p) => String(p.date ?? '').slice(0, 10)).filter((j) => /^\d{4}-\d{2}-\d{2}$/.test(j)).sort()[0];
     const duFauteuil = d.lienDuDevis ? String(d.apptId ?? '') : '';
     for (let essai = 0; essai < ESSAIS_D_ECRITURE; essai++) {
-      const { data: rdvs, error } = await admin.from('appointments').select('id,branch_id,data,updated_at').contains('data', { devisId: piece.id }).limit(5);
+      const { data: rdvs, error } = await admin.from('appointments').select('id,branch_id,data,updated_at').contains('data', { devisId: piece.id }).limit(10);
       if (error) throw new Error(error.message);
-      const r = ((rdvs ?? []) as Ligne[]).find((x) => x.id !== duFauteuil && String(x.data?.status ?? '') !== 'annulé');
+      /* La séance : ni le rendez-vous du fauteuil, ni une venue d'après (`semaineDuDevis`). */
+      const r = ((rdvs ?? []) as Ligne[]).find((x) => x.id !== duFauteuil && String(x.data?.status ?? '') !== 'annulé' && !((Number(x.data?.semaineDuDevis) || 0) > 0));
       if (!r || String(r.data?.status ?? '') === 'honoré') return;
       const a = r.data ?? {};
       const deja = String(a.depositSurLeDevis ?? '');

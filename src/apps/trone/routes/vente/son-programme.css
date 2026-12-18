@@ -25,6 +25,9 @@
 .trv-prog__prix b { font-weight: 500; font-size: 15px; font-variant-numeric: lining-nums tabular-nums; white-space: nowrap; }
 .trv-prog__prix small { font-size: 13px; color: var(--ink-soft); white-space: nowrap; }
 .trv-prog__pied { margin: 0; font-size: 13px; color: var(--ink-soft); }
+/* « Poser » une venue d'après (lot 3b) : un petit bouton cuivre, le seul geste de la ligne. */
+.trv-prog__poser { font: inherit; font-size: 11px; letter-spacing: .12em; text-transform: uppercase; padding: 4px 10px; border: 1px solid var(--color-copper); border-radius: 2px; background: transparent; color: var(--color-indigo); cursor: pointer; transition: background-color var(--dur-fast, .16s) ease-out; }
+.trv-prog__poser:hover { background: var(--copper-50, var(--paper-2)); }
 @media (max-width: 560px) {
   .trv-prog__venue { grid-template-columns: minmax(0, 1fr) auto; }
   .trv-prog__quand { grid-column: 1 / -1; }

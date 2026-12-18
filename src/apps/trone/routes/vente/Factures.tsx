@@ -26,7 +26,7 @@ import { BlocRelances } from './BlocRelances';
 import AssistantDuDevis, { type BrouillonDuDevis } from './AssistantDuDevis';
 import { consultationsQueueStore } from '../../../../shared/bridges';
 import { acompteDuDevis } from '../../../../shared/devis-de-la-cliente-pur';
-import { acompteDuDevisALaSeance } from '../../../../shared/programme-du-devis-pur';
+import { acompteDuDevisALaSeance, acompteDuDevisALaVenue } from '../../../../shared/programme-du-devis-pur';
 import { SonProgramme } from './SonProgramme';
 import { avecLaValidite, validiteDite } from '../../../../shared/devis-remis-pur';
 import { LienDeLAcompte, PanneauDeLaRemise, PastilleDeLaRemise, RemiseDuBrouillon, ValiditeDuDevis, useLaPorteDeLaRemise, useUnDevisParConsultation } from './RemiseDuDevis';
@@ -84,6 +84,7 @@ import {
   changeDepuisLEnvoi, devisApresLaSeance, dupliqueEnBrouillon, evaluationDite, figeLEnvoi, laSuiteDuDevis, ligneDeLaPrivee, ligneDeLaVisio,
   ligneDuCatalogue, marqueLaRelance, motDeLaRelance, papierDuDevis, pieceTelleQuEnvoyee, prixConvenuDit, refuseLeDevis, refusDit,
   relanceDuDevisDue, remisesDuDevis, seanceAPlanifier, seanceDuDevis, seanceDuDevisAPoser, seFacture,
+  semainesDApres, venueDuDevis, venueDuDevisAPoser,
 } from '../../../../shared/devis-lisible-pur';
 
 /* Factures & devis — documents de marque à âme. Six thèmes émotionnels,
@@ -880,6 +881,42 @@ export default function Factures() {
     } else {
       setWaHint('Aucune séance posée : « Planifier la séance » rouvre la fenêtre.');
     }
+  };
+
+  /* ══ « POSER » UNE VENUE D'APRÈS — Rubis, lot 3b (18 décembre 2026) ══════
+     Le programme d'un devis accepté a ses venues (semaine 4, semaine 8…). Une
+     fois la séance au Carnet, chacune se pose d'un toucher : la fenêtre du
+     rendez-vous s'ouvre avec ses soins, le jour compté depuis la séance et le
+     même maître ; la Maison choisit l'heure. Le rendez-vous porte le devis et
+     sa semaine (`semaineDuDevis`) ; il ne demande pas d'acompte. Si l'acompte
+     reçu dépasse ce que doivent la séance et les venues d'avant (L37), la
+     venue en prend la part, déjà reçue. */
+  const [venueDe, setVenueDe] = useState<{ devisId: string; semaine: number; initial: RdvInitial } | null>(null);
+  const poserLaVenue = (devis: Invoice, semaine: number) => {
+    const rdvs = appointmentsStore.get();
+    const deja = venueDuDevis(devis, rdvs, semaine);
+    if (deja) { setRdvOuvertId(deja.id); return; }
+    const seance = seanceDuDevis(devis, rdvs);
+    if (!seance) { setWaHint('Posez d’abord la séance : les venues d’après se comptent depuis elle.'); return; }
+    setVenueDe({
+      devisId: devis.id, semaine,
+      initial: venueDuDevisAPoser(devis, semaine, (nom) => services.find((s) => s.name === nom)?.id, { seance, aujourdhui: jourLocalIso() }),
+    });
+  };
+  const finDeLaVenue = () => {
+    const s = venueDe;
+    setVenueDe(null);
+    if (!s) return;
+    const devis = invoicesStore.get().find((i) => i.id === s.devisId);
+    if (!devis) return;
+    const rdvs = appointmentsStore.get();
+    const rdv = venueDuDevis(devis, rdvs, s.semaine);
+    if (!rdv) { setWaHint(`Semaine ${s.semaine} non posée : « Poser » la rouvre.`); return; }
+    const porte = acompteDuDevisALaVenue(devis, rdv, rdvs);
+    if (porte) appointmentsStore.set((prev) => prev.map((a) => (a.id === rdv.id ? { ...a, ...porte } : a)));
+    setWaHint(porte
+      ? `Semaine ${s.semaine} posée au Carnet, le ${frDay(rdv.date)} à ${rdv.time}, avec ${fmtMoney(porte.depositXof, currency)} de l’acompte déjà reçu.`
+      : `Semaine ${s.semaine} posée au Carnet, le ${frDay(rdv.date)} à ${rdv.time}.`);
   };
 
   const {
@@ -2716,7 +2753,9 @@ export default function Factures() {
               {/* « CRÉER LA FACTURE » (F09) : les prestations et les prix acceptés,
                   tels quels. Si la Caisse l'a déjà écrite pour sa séance, on
                   l'ouvre au lieu d'en créer une seconde. */}
-              {selected.kind === 'devis' ? (seFacture(selected) && !factureDeLaSeance &&
+              {/* UN PROGRAMME EN PLUSIEURS VENUES (Rubis, lot 3b) ne se change pas
+                  en une seule facture : chaque venue se facture à la fin de sa séance. */}
+              {selected.kind === 'devis' ? (seFacture(selected) && !factureDeLaSeance && semainesDApres(selected).length === 0 &&
                 <Button
                   size="sm"
                   variant="ghost"
@@ -2732,13 +2771,16 @@ export default function Factures() {
                 <Button size="sm" variant="ghost" onClick={() => ouvreLaPiece(factureDeLaSeance)}>Ouvrir la facture {factureDeLaSeance.number}</Button>
               )}
             </div>
+            {selected.kind === 'devis' && seFacture(selected) && semainesDApres(selected).length > 0 && (
+              <p className="trv-fac-dit">Un programme en plusieurs venues : chacune se facture à la fin de sa séance, au Carnet.</p>
+            )}
             {factureDeLaSeance && (
               <p className="trv-fac-dit">La Caisse a écrit la facture <b>{factureDeLaSeance.number}</b> pour la séance du {frShortAn(factureDeLaSeance.date)} ({argent(invoiceTotal(factureDeLaSeance))}, {etatDeF(factureDeLaSeance).mot.toLowerCase()}) : elle tient lieu de facture de ce devis.</p>
             )}
             <LienDeLAcompte d={selected} rdvs={appointments} appel={appelOf(selected)} telephone={clientOf(selected)?.phone} />
           </section>
           {/* SON PROGRAMME (Rubis, lot 3a) : les venues du devis accepté, ce qui est réglé, ce qui reste. */}
-          <SonProgramme d={selected} rdvs={appointments} factures={facturesDeLaBranche} argent={argent} />
+          <SonProgramme d={selected} rdvs={appointments} factures={facturesDeLaBranche} argent={argent} onPoser={(w) => poserLaVenue(selected, w)} />
           <section className="trv-stk-bloc">
             <span className="trv-stk-bloc__t">Historique</span>
             <div className="trv-fac-histo">
@@ -3311,6 +3353,10 @@ export default function Factures() {
           remplie depuis le devis ; la Maison choisit le jour. */}
       {seanceDe && (
         <RdvModal initial={seanceDe.initial} title="Planifier la séance" onClose={finDeLaSeance} />
+      )}
+      {/* « POSER » UNE VENUE D'APRÈS (Rubis, lot 3b) : la même fenêtre, ses soins et son jour. */}
+      {venueDe && (
+        <RdvModal initial={venueDe.initial} title={`Poser la semaine ${venueDe.semaine}`} onClose={finDeLaVenue} />
       )}
 
       {demandePour && (

@@ -375,10 +375,11 @@ export function porteDeLaRemise<T extends PieceDeLaPorte>(
    lien est celui de la page Mobile Money de la Maison, au montant exact. */
 export function acompteAEnvoyer(
   d: { kind: string; status: string; id: string; apptId?: string; boutique?: unknown },
-  rdvs: readonly { id: string; devisId?: string; status: string; depositXof?: number; depositConfirmed?: boolean }[],
+  rdvs: readonly { id: string; devisId?: string; status: string; depositXof?: number; depositConfirmed?: boolean; semaineDuDevis?: number }[],
 ): number {
   if (horsRegle(d) || d.status !== 'confirmé') return 0;
-  const rdv = (d.apptId ? rdvs.find((a) => a.id === d.apptId) : undefined) ?? rdvs.find((a) => a.devisId === d.id);
+  /* La séance, jamais une venue d'après (Rubis, lot 3b) : son acompte est déjà reçu ou n'existe pas. */
+  const rdv = (d.apptId ? rdvs.find((a) => a.id === d.apptId) : undefined) ?? rdvs.find((a) => a.devisId === d.id && !((Number(a.semaineDuDevis) || 0) > 0));
   if (!rdv || rdv.depositConfirmed || rdv.status === 'annulé' || rdv.status === 'honoré') return 0;
   return Math.max(0, Math.round(Number(rdv.depositXof) || 0));
 }

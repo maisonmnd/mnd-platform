@@ -26,7 +26,9 @@
         elle en était et retouche LE MÊME devis ;
      9. SON PROGRAMME (lot 3a) : la Facturation et sa fiche lisent le devis
         venue par venue ; la séance posée reconnaît l'acompte réglé sur sa
-        page, sans le redemander ;
+        page, sans le redemander ; puis (lot 3b) « Poser » la semaine 4 :
+        la venue va au Carnet avec son devis et sa semaine, sans acompte
+        demandé, et « Créer la facture » se retire d'un programme à venues ;
      6. au téléphone, rien ne déborde.
    L'horloge est figée au vendredi 18 décembre 2026, 10 h à Cotonou. Toutes les
    données sont inventées. */
@@ -664,10 +666,10 @@ await photo('rubis-6-telephone', 390, 844, true);
 const DEVIS_PROG = {
   id: 'inv-prog', branchId: M, clientId: 'cl-k', kind: 'devis', number: 'MND-D-2026-0100', date: AUJ, status: 'confirmé', apptId: 'r-jour',
   lines: [
-    { id: 'lp1', label: 'Reprise du banc', serviceId: 'ATL·II·E', qty: 1, unitXof: 25000, discountPct: 0 },
+    { id: 'lp1', label: 'Reprise du banc', serviceId: 'sv-reprise', qty: 1, unitXof: 25000, discountPct: 0 },
     { id: 'lp2', label: 'Hydratation du banc', qty: 1, unitXof: 20000, discountPct: 0 },
-    { id: 'lp3', label: 'Lavage du banc', serviceId: 'PLT·05·ESS·C', qty: 1, unitXof: 8000, discountPct: 0, semaine: 4, enClair: 'dans 4 semaines' },
-    { id: 'lp4', label: 'Lavage du banc', serviceId: 'PLT·05·ESS·C', qty: 1, unitXof: 8000, discountPct: 0, semaine: 8, enClair: 'dans 8 semaines' },
+    { id: 'lp3', label: 'Lavage du banc', serviceId: 'sv-lavage', qty: 1, unitXof: 8000, discountPct: 0, semaine: 4, enClair: 'dans 4 semaines' },
+    { id: 'lp4', label: 'Lavage du banc', serviceId: 'sv-lavage', qty: 1, unitXof: 8000, discountPct: 0, semaine: 8, enClair: 'dans 8 semaines' },
   ],
   payments: [{ id: 'kkia-TXBANCPROG', date: AUJ, time: '09:30', amountXof: 20000, method: 'KkiaPay', cashbox: 'KkiaPay', note: 'Acompte du devis · transaction TXBANCPROG' }],
   globalDiscountPct: 0, globalDiscountXof: 5000, discountLabel: 'Remise', theme: 'Aube',
@@ -721,6 +723,54 @@ dit('la seance reconnait l acompte regle sur sa page : recu, au jour de l argent
 dit('… et l ecran le dit, sans le redemander', /avec l’acompte de 20 000 F déjà reçu/.test(plat(await evalue('document.body.innerText'))), '');
 const prog19 = await blocDuProgramme();
 dit('le programme suit : la seance au Carnet, toujours 20 000 regles (une fois)', /Au Carnet/.test(prog19) && prog19.includes(`Réglé ${montant(20000)}`) && prog19.includes(`Reste ${montant(36000)}`), prog19.slice(0, 260));
+
+/* ── 9b. LES VENUES D'APRÈS (lot 3b) ──
+   Un programme en plusieurs venues ne devient pas une seule facture. La
+   séance posée, chaque semaine d'après a son « Poser » : la fenêtre s'ouvre
+   avec ses soins et son jour (la séance + 4 semaines), la Maison choisit
+   l'heure ; le rendez-vous porte le devis et sa semaine, sans acompte
+   demandé (ici, l'acompte ne dépasse pas la séance : rien à porter). */
+const panneau9b = plat(await evalue(`document.querySelector('.trv-facn__panneau')?.innerText ?? ''`) ?? '');
+dit('« Creer la facture » se retire : chaque venue se facture a la fin de sa seance',
+  !(await evalue(`[...document.querySelectorAll('.trv-facn__panneau button')].some((x) => x.textContent.trim() === 'Créer la facture')`))
+  && /Un programme en plusieurs venues : chacune se facture à la fin de sa séance, au Carnet\./.test(panneau9b), panneau9b.slice(0, 300));
+dit('« Poser » pour la semaine 4 et la semaine 8', (await evalue(`document.querySelectorAll('.trv-facn__panneau .trv-prog__poser').length`)) === 2, '');
+dit('« Poser » ouvre la fenetre de la semaine 4', await evalue(`(() => { const b = document.querySelector('.trv-facn__panneau .trv-prog__poser'); if (b) b.click(); return !!b; })()`));
+await attendQue(`/Poser la semaine 4/.test(document.body.innerText)`, 6000);
+dit('… titree, avec son lavage', /Poser la semaine 4/.test(await evalue('document.body.innerText')), '');
+/* L'heure : la Maison la choisit (ici 11:00, par « Ou une autre date, une autre heure »). */
+dit('l heure se choisit', await evalue(`(() => {
+  const s = document.querySelector('select[aria-label="L’heure du rituel"]');
+  if (!s) return false;
+  Object.getOwnPropertyDescriptor(HTMLSelectElement.prototype, 'value').set.call(s, '11:00');
+  s.dispatchEvent(new Event('change', { bubbles: true }));
+  return true;
+})()`));
+await attend(600);
+const fenetre9b = plat(await evalue(`(() => { const t = [...document.querySelectorAll('h1, h2, h3, div')].find((x) => /^Poser la semaine 4$/.test(x.textContent.trim())); let m = t; for (let i = 0; m && i < 8 && !/LE PANIER|Le panier/.test(m.innerText); i++) m = m.parentElement; return m ? m.innerText : ''; })()`) ?? '');
+dit('… son panier : le lavage de la semaine 4, a son prix, sans remise', /Lavage du banc/.test(fenetre9b) && fenetre9b.includes(montant(8000)) && !/Remise sur tout le rendez-vous/.test(fenetre9b), fenetre9b.slice(0, 300));
+await photo('rubis-17-poser-la-semaine-4');
+dit('la venue se garde depuis la fenetre', await clique('Mettre en attente'));
+await attendQue(`(JSON.parse(localStorage.getItem('trone::mnd_appointments') || '[]')).some((a) => a.devisId === 'inv-prog' && a.semaineDuDevis === 4)`, 6000);
+dit('la fenetre de la venue se ferme', await evalue(`(() => { const b = [...document.querySelectorAll('button')].filter((x) => x.textContent.trim() === 'Fermer' && !x.disabled).pop(); if (b) b.click(); return !!b; })()`));
+await attend(1500);
+const rdvs9b = (await lu('mnd_appointments')) ?? [];
+const venue9b = rdvs9b.find((a) => a.devisId === 'inv-prog' && a.semaineDuDevis === 4);
+dit('la venue : sa cliente, son lavage, la seance + 4 semaines a 11:00, le devis et sa semaine, aucun acompte demande',
+  !!venue9b && venue9b.clientId === 'cl-k' && (venue9b.serviceIds ?? []).includes('sv-lavage') && venue9b.date === '2027-01-19' && venue9b.time === '11:00'
+  && /Devis MND-D-2026-0100 · semaine 4\./.test(venue9b.note ?? '') && !(venue9b.depositXof > 0) && !venue9b.depositConfirmed,
+  JSON.stringify(venue9b ? [venue9b.clientId, venue9b.serviceIds, venue9b.date, venue9b.time, venue9b.note, venue9b.depositXof, venue9b.depositConfirmed] : null));
+const seances9b = rdvs9b.filter((a) => a.devisId === 'inv-prog' && !(a.semaineDuDevis > 0));
+dit('la seance reste seule et garde son acompte', seances9b.length === 1 && seances9b[0].depositXof === 20000 && seances9b[0].depositSurLeDevis === 'inv-prog',
+  JSON.stringify(seances9b.map((a) => [a.id, a.depositXof, a.depositSurLeDevis])));
+dit('… et l ecran le dit', /Semaine 4 posée au Carnet/.test(plat(await evalue('document.body.innerText'))), '');
+const prog21 = await blocDuProgramme();
+dit('le programme lit la venue : la semaine 4 au Carnet, a son jour ; la semaine 8 reste a poser ; l argent ne bouge pas',
+  /19 janvier · 11 h Semaine 4 [^|]*?Au Carnet/.test(prog21) && /Vers le 16 février Semaine 8 /.test(prog21) && prog21.includes(`Réglé ${montant(20000)}`) && prog21.includes(`Reste ${montant(36000)}`)
+  && (await evalue(`document.querySelectorAll('.trv-facn__panneau .trv-prog__poser').length`)) === 1, prog21.slice(0, 400));
+await evalue(`document.querySelector('.trv-prog')?.scrollIntoView({ block: 'center', inline: 'nearest' }); true`);
+await attend(400);
+await photo('rubis-18-la-semaine-4-au-carnet');
 await ouvre('#/customers?id=cl-k');
 await attendQue(`!!document.querySelector('.trv-prog--fiche')`, 12000);
 const prog20 = await blocDuProgramme();

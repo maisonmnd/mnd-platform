@@ -263,19 +263,63 @@ export function pieceTelleQuEnvoyee(d: Invoice): Invoice | null {
 
 /* ── LA SÉANCE ───────────────────────────────────────────────────────── */
 
-type RdvLu = { id: string; clientId?: string; devisId?: string; note?: string; status?: string };
+type RdvLu = { id: string; clientId?: string; devisId?: string; note?: string; status?: string; semaineDuDevis?: number };
+
+/** UNE VENUE D'APRÈS (Rubis, lot 3b, 18 décembre 2026) : un rendez-vous posé
+    pour la semaine N d'un devis (`semaineDuDevis` > 0). Il porte le devis
+    (`devisId`) sans être sa séance : rien de ce qui cherche la séance ne le
+    prend. */
+export const estUneVenueDApres = (a: { semaineDuDevis?: number }): boolean => (Number(a.semaineDuDevis) || 0) > 0;
 
 /** Le rendez-vous de la séance née de ce devis, s'il existe. Le devis en
     direct porte déjà `apptId` : c'est le rendez-vous où il s'est composé, au
-    fauteuil, pas la séance. Sa séance se reconnaît à `devisId`. */
+    fauteuil, pas la séance. Sa séance se reconnaît à `devisId`. Une venue
+    d'après n'est jamais la séance. */
 export function seanceDuDevis<R extends RdvLu>(
   d: Pick<Invoice, 'id' | 'apptId' | 'clientId' | 'number' | 'lienDuDevis'>, rdvs: readonly R[],
 ): R | undefined {
   const duFauteuil = d.lienDuDevis ? d.apptId : undefined;
-  const vivant = (a: R) => a.status !== 'annulé';
+  const vivant = (a: R) => a.status !== 'annulé' && !estUneVenueDApres(a);
   return rdvs.find((a) => a.devisId === d.id && a.id !== duFauteuil && vivant(a))
     ?? (!duFauteuil && d.apptId ? rdvs.find((a) => a.id === d.apptId && vivant(a)) : undefined)
     ?? rdvs.find((a) => vivant(a) && a.id !== duFauteuil && a.clientId === d.clientId && !!d.number && (a.note ?? '').includes(`Devis ${d.number} `));
+}
+
+/** Le rendez-vous de la venue de la semaine `semaine` de ce devis, s'il est posé. */
+export function venueDuDevis<R extends RdvLu>(d: Pick<Invoice, 'id'>, rdvs: readonly R[], semaine: number): R | undefined {
+  const w = Math.round(Number(semaine) || 0);
+  if (w <= 0) return undefined;
+  return rdvs.find((a) => a.devisId === d.id && a.status !== 'annulé' && Math.round(Number(a.semaineDuDevis) || 0) === w);
+}
+
+/** Les semaines d'après que porte un devis (ses lignes à `semaine` > 0, payantes). */
+export const semainesDApres = (d: Pick<Invoice, 'lines'>): number[] =>
+  [...new Set(d.lines.filter((l) => !l.evaluation && (Number(l.semaine) || 0) > 0 && ligneNetXof(l) > 0).map((l) => Math.round(Number(l.semaine))))].sort((a, b) => a - b);
+
+/** CE QUE LA FENÊTRE REÇOIT POUR UNE VENUE D'APRÈS : la cliente, les soins de
+    cette semaine (par leur identifiant du Catalogue), la note, le devis et sa
+    semaine. Le jour proposé : celui de la séance plus N semaines, s'il n'est
+    pas passé ; l'heure, c'est la Maison qui la choisit. Le même maître que la
+    séance. Aucune remise : celle du devis compte d'abord sur la séance (L37). */
+export function venueDuDevisAPoser(
+  d: Invoice, semaine: number, idDuNom: (nom: string) => string | undefined,
+  o: { seance?: { date?: string; master?: string }; aujourdhui: string },
+): { clientId: string; serviceIds: string[]; note: string; devisId: string; semaineDuDevis: number; date?: string; master?: string } {
+  const w = Math.max(1, Math.round(Number(semaine) || 0));
+  const deLaVenue = d.lines.filter((l) => !l.evaluation && Math.round(Number(l.semaine) || 0) === w);
+  const serviceIds = [...new Set(deLaVenue.map((l) => l.serviceId ?? idDuNom(l.label)).filter((x): x is string => !!x))];
+  const sans = deLaVenue.filter((l) => !(l.serviceId ?? idDuNom(l.label))).length;
+  const t = o.seance?.date ? Date.parse(`${o.seance.date}T12:00:00Z`) : NaN;
+  const propose = Number.isFinite(t) ? new Date(t + w * 7 * 86400000).toISOString().slice(0, 10) : '';
+  return {
+    clientId: d.forClientId ?? d.clientId,
+    serviceIds,
+    note: `Devis ${d.number} · semaine ${w}.${sans > 0 ? ' Une ligne libre du devis est à reprendre à la main.' : ''}`,
+    devisId: d.id,
+    semaineDuDevis: w,
+    ...(propose && propose >= o.aujourdhui ? { date: propose } : {}),
+    ...(o.seance?.master ? { master: o.seance.master } : {}),
+  };
 }
 
 /** « Planifier la séance » : elle a dit oui (accepté, ou confirmé sans

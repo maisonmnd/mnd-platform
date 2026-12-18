@@ -344,6 +344,31 @@ export function totalDeLaPieceDuDevis(lignes: readonly { qty?: number; unitXof?:
   return Math.max(0, Math.round(sous * (1 - (Number(remisePct) || 0) / 100)) - Math.max(0, Math.round(Number(remiseXof) || 0)));
 }
 
+/** CE QUE LA SÉANCE PREND DE L'ACOMPTE REÇU (L37, Rubis, lot 3b) : la même
+    règle que `partageL37` (shared/programme-du-devis-pur). La remise de la
+    pièce se déduit d'abord de la séance (les lignes sans `semaine`), puis
+    l'acompte de ce qui y reste à payer ; ce qui dépasse attend la venue
+    suivante, que le Trône pose et à qui il le porte. */
+export function partDeLAcompteALaSeance(
+  lignes: readonly { qty?: number; unitXof?: number; discountPct?: number; discountXof?: number; semaine?: number; evaluation?: unknown }[],
+  remisePct = 0, remiseXof = 0, recuXof = 0,
+): number {
+  const net = (l: { qty?: number; unitXof?: number; discountPct?: number; discountXof?: number }) =>
+    Math.max(0, (Number(l.qty) || 0) * (Number(l.unitXof) || 0) * (1 - (Number(l.discountPct) || 0) / 100) - (Number(l.discountXof) || 0));
+  const parSemaine = new Map<number, number>([[0, 0]]);
+  for (const l of lignes ?? []) {
+    if (l?.evaluation) continue;
+    const w = Math.max(0, Math.round(Number(l?.semaine) || 0));
+    parSemaine.set(w, (parSemaine.get(w) ?? 0) + net(l));
+  }
+  let sous = 0;
+  for (const p of parSemaine.values()) sous += Math.round(p);
+  const prixSeance = Math.round(parSemaine.get(0) ?? 0);
+  const remise = Math.max(0, sous - totalDeLaPieceDuDevis(lignes, remisePct, remiseXof));
+  const aPayer = prixSeance - Math.min(remise, prixSeance);
+  return Math.max(0, Math.min(Math.round(Number(recuXof) || 0), aPayer));
+}
+
 /** L'ACOMPTE ATTENDU, calculé au serveur : le taux posé à l'envoi du devis,
     borné, sur le total de la pièce. Zéro taux : aucun acompte, la place
     s'achète à l'accueil. */

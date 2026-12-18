@@ -1929,7 +1929,9 @@ export type RdvInitial = Partial<Pick<Appointment, 'clientId' | 'serviceIds' | '
   /** « PLANIFIER LA SÉANCE » D'UN DEVIS ACCEPTÉ — 1er décembre 2026 (C12) : le
       rendez-vous créé porte son devis (`devisId`) et ses remises ; la Maison
       choisit le jour. Plus aucun rendez-vous posé d'office à 09:00. */
-  & Partial<Pick<Appointment, 'devisId' | 'discountPct' | 'discountXof'>>;
+  & Partial<Pick<Appointment, 'devisId' | 'discountPct' | 'discountXof'>>
+  /** UNE VENUE D'APRÈS (Rubis, lot 3b) : la semaine N du devis `devisId`. */
+  & Partial<Pick<Appointment, 'semaineDuDevis'>>;
 
 const RDV_STATUSES: Appointment['status'][] = ['en attente', 'confirmé', 'honoré', 'annulé'];
 const NOMS_DES_JOURS = ['dimanche', 'lundi', 'mardi', 'mercredi', 'jeudi', 'vendredi', 'samedi'];
@@ -3600,6 +3602,8 @@ function RdvModalCorps({
   ].filter((x): x is string => !!x);
 
   const save = (chosenStatus: Appointment['status'], puis?: () => void): boolean => {
+    /* La venue de la semaine N d'un devis (Rubis, lot 3b). */
+    const estVenueDApres = !!initial?.devisId && (Number(initial?.semaineDuDevis) || 0) > 0;
     if (!clientId) {
       setError('Choisissez une tête couronnée.');
       return false;
@@ -3948,10 +3952,14 @@ function RdvModalCorps({
         /* MÊME RÈGLE SUR LE CHEMIN DES SÉRIES : un rituel est un fait, il
            porte son prix. Voir la note du chemin principal. */
         priceXof: effCovered ? 0 : needsAmount ? effGross : grossBase + arrondiDuCode,
-        depositServiceIds: effCovered ? [] : depositServiceIds,
-        depositXof: effCovered ? 0 : depositXof,
+        /* UNE VENUE D'APRÈS D'UN DEVIS (Rubis, lot 3b) ne demande pas d'acompte :
+           celui du devis est déjà réglé, et chaque venue se règle le jour même.
+           La part de l'acompte qui dépasse la séance s'y pose ensuite (L37). */
+        depositServiceIds: effCovered || estVenueDApres ? [] : depositServiceIds,
+        depositXof: effCovered || estVenueDApres ? 0 : depositXof,
         /* LA SÉANCE D'UN DEVIS (1er décembre 2026, C12) : le rendez-vous porte son devis. */
         ...(initial?.devisId ? { devisId: initial.devisId } : {}),
+        ...(initial?.devisId && estVenueDApres ? { semaineDuDevis: Math.round(Number(initial.semaineDuDevis)) } : {}),
       };
 
       /* ══ LE MOMENT EN TROIS VENUES SE POSE EN UN GESTE — 7 novembre 2026 ══

@@ -4,7 +4,7 @@ import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { spawnSync } from 'node:child_process';
 
-/* LE PROGRAMME DU DEVIS, EPROUVE (18 decembre 2026, Rubis, lot 3a).
+/* LE PROGRAMME DU DEVIS, EPROUVE (18 decembre 2026, Rubis, lots 3a et 3b).
    `node scripts/verifie-le-programme-du-devis.mjs` lance le harnais ;
    `--prouve` le relance sur chaque panne ci-dessous, et chaque panne doit le
    faire crier par une epreuve. Les pannes vivent dans la memoire du bundle
@@ -15,9 +15,9 @@ const racine = path.resolve(import.meta.dirname, '..');
 const PUR = 'src/shared/programme-du-devis-pur.ts';
 const PANNES = [
   { nom: 'L37 a l envers : le credit part de la derniere venue', fichier: PUR,
-    r: [['  for (const w of semaines) {\n    const c = Math.min(credit, prixDe(w));', '  for (const w of [...semaines].reverse()) {\n    const c = Math.min(credit, prixDe(w));']] },
+    r: [['  for (const w of semaines) {\n    const p = entier(prix.get(w));', '  for (const w of [...semaines].reverse()) {\n    const p = entier(prix.get(w));']] },
   { nom: 'la remise oubliee', fichier: PUR,
-    r: [['  let credit = remiseXof + acompteXof;', '  let credit = acompteXof;']] },
+    r: [['  let remise = entier(remiseXof);', '  let remise = 0;']] },
   { nom: 'l acompte monte sur la facture recompte', fichier: PUR,
     r: [[".filter((p) => p.method !== 'Acompte').reduce((x, p) => x + entier(p.amountXof), 0), 0);", ".reduce((x, p) => x + entier(p.amountXof), 0), 0);"]] },
   { nom: 'la seance marquee recompte l argent du devis', fichier: PUR,
@@ -50,7 +50,46 @@ const PANNES = [
     r: [['    await porteALaSeance({ ...piece, data: neuve });\n', '']] },
   { nom: 'la fonction porte sur une seance faite', fichier: 'supabase/functions/devis-en-direct/index.ts',
     r: [["      if (!r || String(r.data?.status ?? '') === 'honoré') return;", '      if (!r) return;']] },
+  /* Lot 3b : les venues d'après et le surplus de l'acompte. */
+  { nom: 'une venue d apres passe pour la seance', fichier: 'src/shared/devis-lisible-pur.ts',
+    r: [["  const vivant = (a: R) => a.status !== 'annulé' && !estUneVenueDApres(a);", "  const vivant = (a: R) => a.status !== 'annulé';"]] },
+  { nom: 'la venue proposee ne compte pas depuis la seance', fichier: 'src/shared/devis-lisible-pur.ts',
+    r: [['new Date(t + w * 7 * 86400000)', 'new Date(t + w * 86400000)']] },
+  { nom: 'la seance prend tout l acompte, meme ce qui la depasse', fichier: PUR,
+    r: [['  return { depositXof: part, depositConfirmed: true, ...(recu.le', '  return { depositXof: recu.montantXof, depositConfirmed: true, ...(recu.le']] },
+  { nom: 'la venue ne prend pas sa part de l acompte', fichier: PUR,
+    r: [['  const part = partageL37(v.semaines, v.prix, v.remiseXof, acompteXof).get(w)?.acompteXof ?? 0;', '  const part = 0;']] },
+  { nom: 'le programme ne lit pas la venue posee', fichier: PUR,
+    r: [['    const rdv = w === 0 ? seance : venueDuDevis(d, o.rdvs, w);', '    const rdv = w === 0 ? seance : undefined;']] },
+  { nom: 'le lien de l acompte vise une venue', fichier: 'src/shared/devis-remis-pur.ts',
+    r: [['rdvs.find((a) => a.devisId === d.id && !((Number(a.semaineDuDevis) || 0) > 0))', 'rdvs.find((a) => a.devisId === d.id)']] },
+  { nom: 'la fenetre de la venue demande un acompte', fichier: 'src/apps/trone/routes/clients/_shared.tsx',
+    r: [['        depositXof: effCovered || estVenueDApres ? 0 : depositXof,', '        depositXof: effCovered ? 0 : depositXof,']] },
+  { nom: 'la fenetre oublie la semaine de la venue', fichier: 'src/apps/trone/routes/clients/_shared.tsx',
+    r: [['        ...(initial?.devisId && estVenueDApres ? { semaineDuDevis: Math.round(Number(initial.semaineDuDevis)) } : {}),\n', '']] },
+  { nom: 'la Facturation ne porte plus la part de la venue', fichier: 'src/apps/trone/routes/vente/Factures.tsx',
+    r: [['    if (porte) appointmentsStore.set((prev) => prev.map((a) => (a.id === rdv.id ? { ...a, ...porte } : a)));\n    setWaHint(porte', '    setWaHint(porte']] },
+  { nom: 'Creer la facture change un programme en une seule facture', fichier: 'src/apps/trone/routes/vente/Factures.tsx',
+    r: [['seFacture(selected) && !factureDeLaSeance && semainesDApres(selected).length === 0 &&', 'seFacture(selected) && !factureDeLaSeance &&']] },
+  { nom: 'la consultation prend une venue pour la seance', fichier: 'src/apps/trone/routes/clients/rubis/LaConsultation.tsx',
+    r: [['a.devisId === s.devisId && !estUneVenueDApres(a));', 'a.devisId === s.devisId);']] },
+  { nom: 'la fonction prend une venue pour la seance', fichier: 'supabase/functions/devis-en-direct/index.ts',
+    r: [[" && !((Number(x.data?.semaineDuDevis) || 0) > 0));", ');']] },
+  { nom: 'la fonction porte tout l acompte a la seance', fichier: 'supabase/functions/devis-en-direct/index.ts',
+    r: [['  return Math.max(0, Math.min(Math.round(Number(recuXof) || 0), aPayer));', '  return Math.max(0, Math.round(Number(recuXof) || 0));']] },
 ];
+
+/* LA RÈGLE DE LA FONCTION, CALCULÉE (lot 3b) : le harnais importe
+   `virtuel:fonction-du-devis`, les deux aides pures de la fonction
+   (le total de la pièce, la part de la séance) découpées dans son fichier,
+   tel qu'il est ou avec sa panne. */
+const FONCTION = 'supabase/functions/devis-en-direct/index.ts';
+const decoupeLaFonction = (texte) => {
+  const debut = texte.indexOf('/** LE TOTAL DE LA PIÈCE');
+  const fin = texte.indexOf("/** L'ACOMPTE ATTENDU");
+  if (debut < 0 || fin < debut) throw new Error('les aides pures de la fonction sont introuvables');
+  return texte.slice(debut, fin);
+};
 
 const lisLF = (rel) => readFileSync(path.join(racine, rel), 'utf8').replace(/\r\n/g, '\n');
 const applique = (panne) => {
@@ -68,9 +107,12 @@ const lance = async (panne) => {
   try {
     const texte = panne ? applique(panne) : null;
     const cible = panne ? path.normalize(path.join(racine, panne.fichier)) : null;
+    const fonction = decoupeLaFonction(panne && panne.fichier === FONCTION ? texte : lisLF(FONCTION));
     const greffon = {
       name: 'panne',
       setup(b) {
+        b.onResolve({ filter: /^virtuel:fonction-du-devis$/ }, () => ({ path: 'fonction-du-devis', namespace: 'virtuel' }));
+        b.onLoad({ filter: /.*/, namespace: 'virtuel' }, () => ({ contents: fonction, loader: 'ts' }));
         if (!panne) return;
         b.onLoad({ filter: /\.(ts|tsx)$/ }, (args) => {
           if (path.normalize(args.path) !== cible) return undefined;

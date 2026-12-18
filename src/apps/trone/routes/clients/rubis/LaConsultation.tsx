@@ -25,7 +25,7 @@ import {
   ligneDeLaConsultation, repriseDite, repriseDuJour, type ConsultationRubis,
 } from '../../../../../shared/consultations-rubis-pur';
 import { LIBELLE_DE_LA_CONSULTATION_DEDUITE, marqueDeLaRemise, peutEtreRemisAuFauteuil } from '../../../../../shared/devis-remis-pur';
-import { devisApresLaSeance, refuseLeDevis, seanceDuDevis } from '../../../../../shared/devis-lisible-pur';
+import { devisApresLaSeance, estUneVenueDApres, refuseLeDevis, seanceDuDevis } from '../../../../../shared/devis-lisible-pur';
 import { acompteDuDevisALaSeance } from '../../../../../shared/programme-du-devis-pur';
 import { jetonDuDevis, parametreDuDevis } from '../../../../../shared/devis-en-direct';
 import { fmtMoney } from '../../../../../shared/currency';
@@ -809,7 +809,7 @@ export default function LaConsultation() {
     setSeance(null);
     if (!s) return;
     const d = invoicesStore.get().find((i) => i.id === s.devisId);
-    const rdv = appointmentsStore.get().find((a) => a.status !== 'annulé' && a.devisId === s.devisId);
+    const rdv = appointmentsStore.get().find((a) => a.status !== 'annulé' && a.devisId === s.devisId && !estUneVenueDApres(a));
     if (!d || !rdv) { setAvis('Aucune séance posée : « Poser la séance » rouvre la fenêtre.'); return; }
     /* Un devis ouvert sur son téléphone garde son rendez-vous du fauteuil, ou n'en
        porte pas : sa séance se reconnaît au rendez-vous, qui porte le devis. */

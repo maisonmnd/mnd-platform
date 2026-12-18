@@ -2,9 +2,55 @@
 
 État au 15 août 2026. À lire en premier dans une nouvelle session.
 
+## RUBIS, LOT 3b, LES VENUES D'APRÈS ET LE SURPLUS D'ACOMPTE : 18 décembre 2026, CONSTRUIT (à mettre en ligne : la fonction `devis-en-direct` 2026-12-18-c, puis le Trône et Ma Couronne ; aucune migration, aucun secret, aucun modèle Meta)
+
+La suite de 3a (« construis lot 3 », 18 décembre). Sa règle L37 : « à chaque venue, l'acompte compte d'abord sur la séance ». Ce qui dépasse la séance passe à la venue suivante ; chaque venue paie ce qui se fait ce jour-là.
+
+**Ce qui change.**
+- **Une venue d'après se pose au Carnet.** Dans le programme du devis ouvert (Facturation), chaque semaine « À poser » a son bouton « Poser », une fois la séance posée. La fenêtre du rendez-vous s'ouvre, titrée « Poser la semaine N », avec :
+  - la cliente (ou la tête du foyer : `forClientId`) ;
+  - les soins de cette semaine, par leur identifiant du Catalogue ;
+  - la note « Devis … · semaine N. » ;
+  - le jour de la séance plus N semaines, s'il n'est pas passé ;
+  - le même maître.
+  La Maison choisit l'heure. Une ligne libre du devis se dit « à reprendre à la main » (`venueDuDevisAPoser`, `shared/devis-lisible-pur.ts`). Une venue déjà posée : « Poser » ouvre son rendez-vous.
+- **Le rendez-vous porte sa semaine** : `Appointment.semaineDuDevis` (nouveau champ ; absent = la séance), avec `devisId`. La fenêtre ne lui demande aucun acompte (`_shared.tsx`, `estVenueDApres`).
+- **Une venue d'après n'est jamais la séance.** `estUneVenueDApres` est la seule lecture ; elle est appliquée partout où l'on cherche la séance :
+  - `seanceDuDevis` ;
+  - le lien de l'acompte (`acompteAEnvoyer`) ;
+  - la fin de la séance dans la consultation ;
+  - `porteALaSeance` dans la fonction.
+- **Le surplus d'acompte passe à la venue suivante (L37).**
+  - La séance ne prend plus que sa part : son prix, moins la remise du devis (`acompteDuDevisALaSeance`, `partageL37`). Une séance marquée avant 3b au montant entier revient à sa part à la prochaine pose.
+  - La venue posée prend la sienne, reconnue reçue avec `depositSurLeDevis` (`acompteDuDevisALaVenue`, porté par la Facturation à la pose). Le registre ne la recompte pas (③ inchangé).
+  - L'acompte reconnu au comptoir sur la séance, s'il la dépasse, passe aussi à la venue.
+  - La fonction suit la même règle (`partDeLAcompteALaSeance`, écrite dans `shared/devis-en-direct.ts` et recopiée mot pour mot dans la fonction par `scripts/devis-en-direct-copie-serveur.mjs` ; VERSION 2026-12-18-c) : elle ne porte plus à la séance que sa part, et jamais à une venue d'après.
+- **Le programme lit la venue posée** : Au Carnet, à son jour et son heure, plus « Vers le … ». Il dit pour chaque venue la part de l'acompte qui y compte (`acompteIciXof`).
+- **« Créer la facture » se retire d'un devis à plusieurs venues.** Il le changeait en une seule facture. À la place : « Un programme en plusieurs venues : chacune se facture à la fin de sa séance, au Carnet. »
+
+**Ce qui reste, connu.**
+- Une venue posée AVANT que l'argent arrive ne reçoit pas sa part : la fonction ne porte qu'à la séance. Une nouvelle pose, ou rouvrir la venue depuis « Poser », ne la porte pas non plus. Rare : l'acompte se règle d'ordinaire avant la séance, et les venues se posent après elle.
+- La venue se facture au Carnet comme tout rendez-vous : au prix du Catalogue de ses prestations. Les lignes du devis en viennent ; un prix retouché à la main dans le devis ne suit pas.
+- L'acompte demandé par la Facturation se calcule encore sur tout le devis (`acompteDuDevis`) : un gros acompte crée le surplus que L37 répartit. C'est voulu tant qu'elle ne dit pas autrement.
+- La relance manuelle « Relancer le devis » d'un devis en direct envoie l'ancien texte (vu, pas touché).
+- Dans la fenêtre « Poser la semaine N », le bloc « Ce que la Maison propose » garde ses propositions ordinaires (le jour de sa reprise, le plus tôt, un autre jour), pas la semaine du devis. Le jour posé reste celui du devis tant qu'on n'en touche pas une.
+
+**Bancs.**
+- `verifie-le-programme-du-devis` : 83/83, `--prouve` 31/31 (13 pannes neuves). Nouvelle section H (les venues d'après, la part de chacune, la fonction CALCULÉE par un module virtuel découpé dans son fichier, à parité avec le Trône) et G13–G18 (le câblage).
+- `banc-rubis` : 139/139. Nouvelle section 9b : « Créer la facture » retiré, « Poser » la semaine 4, la venue au Carnet le 19 janvier à 11 h avec son devis et sa semaine, sans acompte, la séance seule avec le sien ; captures rubis-17 et rubis-18.
+- 126 bancs voisins (les 92 de 3a, et 34 qui lisent la fenêtre, le devis ou la séance) : 108 verts. Les 18 rouges le sont à l'identique sur le tronc : les 14 de 3a ; `verifie-la-remise-suit-sa-prestation` (cinq `setServiceIds(` sur le tronc aussi) ; `-le-carnet-dit-la-fenetre` (`Personnel.tsx`, d'une autre session) ; `-le-rdv-fluide` (#1 dépend de l'heure) ; `verifie-le-devis-en-direct` était rouge parce que la règle avait été écrite dans la copie, pas dans `src` : corrigé, 140/140.
+- Les 9 bancs qui lisent `shared/devis-en-direct.ts` : 7 verts ; `verifie-la-cle-du-cron` (`tpe-de-poche`) et `verifie-porte` (`/etoile-de-l-avent`) rouges sans lien avec le lot.
+
+**À mettre en ligne :**
+1. la fonction `devis-en-direct` (2026-12-18-c) ;
+2. le Trône ;
+3. Ma Couronne (le programme de son côté lit les venues posées).
+
+Aucun SQL. Rien d'essayé avec une vraie cliente.
+
 ## RUBIS, LOT 3a, LE PROGRAMME SE LIT ET L'ACOMPTE EN LIGNE COMPTE : 18 décembre 2026, EN LIGNE (devis-en-direct v11 « 2026-12-18-b », Trône build 20261218121329 @ cdf4edb8a, Ma Couronne build 20261218121329 @ cdf4edb8a, 655/655 et 319/319 identiques au servi ; aucune migration, aucun secret, aucun modèle Meta)
 
-Sa question du 17 décembre : « quand un devis est accepté et passe en facturation, où voit-on les étapes à venir avec les paiements ? » Réponse jusqu'ici : nulle part, la Facturation ne montrait qu'une séance et un reste. Puis « construis lot 3 » (18 décembre). Le lot 3 est découpé en deux : **3a** (ici) ; **3b** à suivre (les venues d'après se posent au Carnet, le surplus d'acompte passe à la venue suivante).
+Sa question du 17 décembre : « quand un devis est accepté et passe en facturation, où voit-on les étapes à venir avec les paiements ? » Réponse jusqu'ici : nulle part, la Facturation ne montrait qu'une séance et un reste. Puis « construis lot 3 » (18 décembre). Le lot 3 est découpé en deux : **3a** (ici) ; **3b** ensuite (voir sa section, au-dessus).
 
 **Ce qui change.**
 - **Le programme d'un devis** (`shared/programme-du-devis-pur.ts`, `programmeDuDevis`). Il range une venue par semaine (`InvoiceLine.semaine`, 0 = la séance). Il applique L37 : la remise et l'acompte comptent d'abord sur la séance, le reste passe à la suite. Il dit ce qui est réglé : les factures de la séance, sans leur ligne « Acompte », qui est déjà comptée. Il dit ce qui reste. Chaque venue a un état : À poser, Au Carnet, Faite, Réglée ou Comprise. Les jours : la séance posée, ou sa place ; ensuite « Vers le … », compté depuis la séance.

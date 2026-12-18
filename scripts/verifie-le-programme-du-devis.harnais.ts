@@ -14,15 +14,23 @@
      E. SES MOTS (Ma Couronne) ;
      F. LE REGISTRE : l'argent du devis compté une fois ;
      G. LE CÂBLAGE : la Facturation, la consultation, la fiche, Ma Couronne,
-        la fonction du devis.
+        la fonction du devis ;
+     H. LES VENUES D'APRÈS ET LE SURPLUS (lot 3b) : une venue posée n'est
+        jamais la séance, la fenêtre la reçoit avec ses soins et son jour,
+        L37 porte à chaque venue sa part de l'acompte, la fonction suit la
+        même règle (calculée, pas seulement lue).
    Aucune donnée réelle : des têtes inventées. Sortie en ASCII. */
 import { readFileSync } from 'node:fs';
 import type { Appointment } from '../src/shared/agenda';
 import type { Invoice, InvoiceLine, InvoicePayment, Payment } from '../src/shared/finance';
 import {
-  acompteDuDevisALaSeance, acompteRecuSurLeDevis, jourDeLaVenueDit, motsPourElle, programmeAMontrer, programmeDuDevis,
+  acompteDuDevisALaSeance, acompteDuDevisALaVenue, acompteRecuSurLeDevis, jourDeLaVenueDit, motsPourElle, programmeAMontrer, programmeDuDevis,
   type RdvDuProgramme,
 } from '../src/shared/programme-du-devis-pur';
+import { estUneVenueDApres, seanceDuDevis, semainesDApres, venueDuDevis, venueDuDevisAPoser } from '../src/shared/devis-lisible-pur';
+import { acompteAEnvoyer } from '../src/shared/devis-remis-pur';
+/* Module virtuel du lanceur : les aides pures de la fonction devis-en-direct, découpées dans son fichier. */
+import { partDeLAcompteALaSeance } from 'virtuel:fonction-du-devis';
 import { lignesDuDevis, seanceDesLignes, type PropositionEcrite } from '../src/shared/rubis-effets-pur';
 import { buildReceipts } from '../src/shared/receipts';
 
@@ -211,7 +219,7 @@ dit('E3 un nom sans ces mots ne bouge pas', 'Rituel du banc (lavage doux)', mots
   dit('G1 la Facturation porte l acompte du devis a la seance posee', true,
     /const porte = acompteDuDevisALaSeance\(devis, [^;]+;\s*if \(porte\) \{\s*appointmentsStore\.set\(\(prev\) => prev\.map\(\(a\) => \(a\.id === rdv\.id \? \{ \.\.\.a, \.\.\.porte \} : a\)\)\);/.test(fin));
   dit('G2 la Facturation montre son programme entre la suite et l historique', true,
-    /<LienDeLAcompte [^\n]*\n\s*<\/section>\n[^\n]*\n\s*<SonProgramme d=\{selected\} rdvs=\{appointments\} factures=\{facturesDeLaBranche\} argent=\{argent\} \/>\n\s*<section className="trv-stk-bloc">\n\s*<span className="trv-stk-bloc__t">Historique<\/span>/.test(fac));
+    /<LienDeLAcompte [^\n]*\n\s*<\/section>\n[^\n]*\n\s*<SonProgramme d=\{selected\} rdvs=\{appointments\} factures=\{facturesDeLaBranche\} argent=\{argent\} onPoser=\{\(w\) => poserLaVenue\(selected, w\)\} \/>\n\s*<section className="trv-stk-bloc">\n\s*<span className="trv-stk-bloc__t">Historique<\/span>/.test(fac));
   const cons = lis('src/apps/trone/routes/clients/rubis/LaConsultation.tsx');
   dit('G3 la consultation porte l acompte du devis a la seance posee', true,
     /const porte = acompteDuDevisALaSeance\(d, rdv\);\s*if \(porte\) \{\s*appointmentsStore\.set\(\(prev\) => prev\.map\(\(a\) => \(a\.id === rdv\.id \? \{ \.\.\.a, \.\.\.porte \} : a\)\)\);\s*\} else if \(!rdv\.depositConfirmed/.test(cons));
@@ -235,7 +243,127 @@ dit('E3 un nom sans ces mots ne bouge pas', 'Rituel du banc (lavage doux)', mots
     [/String\(x\.data\?\.status \?\? ''\) !== 'annulé'/.test(corps), /=== 'honoré'\) return;/.test(corps),
       /if \(a\.depositConfirmed === true && deja !== piece\.id\) return;/.test(corps), /depositSurLeDevis: piece\.id/.test(corps),
       /q = q\.eq\('updated_at', r\.updated_at\)/.test(corps), /String\(p\?\.method \?\? ''\) !== 'Avoir'/.test(corps)]);
-  dit('G12 la fonction change de version', true, /const VERSION = '2026-12-18-b/.test(fn));
+  dit('G12 la fonction change de version', true, /const VERSION = '2026-12-18-c/.test(fn));
+
+  /* Lot 3b : le câblage des venues d'après. */
+  const fen = lis('src/apps/trone/routes/clients/_shared.tsx');
+  dit('G13 la fenetre : une venue d apres ne demande pas d acompte et garde sa semaine', [true, true, true],
+    [/const estVenueDApres = !!initial\?\.devisId && \(Number\(initial\?\.semaineDuDevis\) \|\| 0\) > 0;/.test(fen),
+      /depositXof: effCovered \|\| estVenueDApres \? 0 : depositXof,/.test(fen),
+      /\.\.\.\(initial\?\.devisId && estVenueDApres \? \{ semaineDuDevis: Math\.round\(Number\(initial\.semaineDuDevis\)\) \} : \{\}\),/.test(fen)]);
+  const venue = fac.slice(fac.indexOf('const finDeLaVenue = () => {'), fac.indexOf('const finDeLaVenue = () => {') + 1500);
+  dit('G14 la Facturation porte a la venue posee sa part de l acompte', true,
+    /const porte = acompteDuDevisALaVenue\(devis, rdv, rdvs\);\n\s*if \(porte\) appointmentsStore\.set\(\(prev\) => prev\.map\(\(a\) => \(a\.id === rdv\.id \? \{ \.\.\.a, \.\.\.porte \} : a\)\)\);/.test(venue));
+  dit('G15 un programme en plusieurs venues ne devient pas une seule facture', [true, true],
+    [/seFacture\(selected\) && !factureDeLaSeance && semainesDApres\(selected\)\.length === 0 &&\n\s*<Button/.test(fac),
+      /semainesDApres\(selected\)\.length > 0 && \(\n\s*<p className="trv-fac-dit">Un programme en plusieurs venues : chacune se facture à la fin de sa séance, au Carnet\.<\/p>/.test(fac)]);
+  dit('G16 la consultation ne prend pas une venue d apres pour la seance', true,
+    /a\.status !== 'annulé' && a\.devisId === s\.devisId && !estUneVenueDApres\(a\)\)/.test(cons));
+  dit('G17 la fonction : la seance prend sa part, jamais une venue d apres', [true, true],
+    [/const montantXof = partDeLAcompteALaSeance\(/.test(corps), /&& !\(\(Number\(x\.data\?\.semaineDuDevis\) \|\| 0\) > 0\)\);/.test(corps)]);
+  dit('G18 le programme du Trone pose une venue seulement apres la seance', [true, true],
+    [/onPoser && seancePosee && v\.semaine > 0 && v\.etat === 'a-poser'/.test(sp), />Poser<\/button>/.test(sp)]);
+}
+
+/* ══ H · LES VENUES D'APRÈS ET LE SURPLUS (lot 3b) ══════════════════ */
+/* Le gros acompte : 70 000 F réglés sur sa page. La séance doit 50 000 F
+   (60 000, moins la remise de 10 000) : 20 000 F la dépassent ; la semaine 4
+   en prend 15 000, la semaine 8 les 5 000 qui restent. */
+const GROS = {
+  ...DEVIS,
+  payments: [verse('kkia-TXBANC2', 70000, '2026-12-18')],
+  lienDuDevis: { jeton: 'j-banc', paiement: { le: '2026-12-18T10:00:00.000Z', montantXof: 70000, moyen: 'en-ligne', transactionId: 'TXBANC2' } } as Invoice['lienDuDevis'],
+};
+const VENUE4: RdvDuProgramme = { id: 'rdv-v4', clientId: 'cl-banc', devisId: 'dv1', status: 'en attente', date: '2027-01-20', time: '11:00', semaineDuDevis: 4 };
+const VENUE8: RdvDuProgramme = { ...VENUE4, id: 'rdv-v8', date: '2027-02-17', semaineDuDevis: 8 };
+dit('H1 une venue d apres se reconnait a sa semaine', [true, false, false, false],
+  [estUneVenueDApres(VENUE4), estUneVenueDApres(SEANCE), estUneVenueDApres({ semaineDuDevis: 0 }), estUneVenueDApres({})]);
+dit('H2 la seance du devis n est jamais une venue d apres (devisId, ni par sa note)', ['rdv-s', undefined, undefined],
+  [seanceDuDevis(DEVIS, [VENUE4, SEANCE])?.id, seanceDuDevis(DEVIS, [VENUE4])?.id,
+    seanceDuDevis(DEVIS, [{ ...VENUE4, devisId: undefined, note: 'Devis MND-D-BANC-dv1 · semaine 4.' }])?.id]);
+dit('H3 la venue de la semaine 4 : posee, pas annulee, pas une autre semaine', ['rdv-v4', undefined, undefined, undefined],
+  [venueDuDevis(DEVIS, [SEANCE, VENUE8, VENUE4], 4)?.id, venueDuDevis(DEVIS, [{ ...VENUE4, status: 'annulé' }], 4)?.id,
+    venueDuDevis(DEVIS, [VENUE8], 4)?.id, venueDuDevis(DEVIS, [SEANCE], 0)?.id]);
+dit('H4 les semaines d apres : celles qui coutent', [[4, 8], []],
+  [semainesDApres(DEVIS), semainesDApres(piece({ id: 'o', lines: [ligne('a', 'Soin du banc', 20000), ligne('b', 'Retouche offerte du banc', 0, { semaine: 2 })] }))]);
+{
+  const idDuNom = (nom: string) => (nom === 'Entretien du banc' ? 'sv-ent' : undefined);
+  const a = venueDuDevisAPoser(DEVIS, 4, idDuNom, { seance: { date: '2026-12-22', master: 'Maitre du banc' }, aujourdhui: '2026-12-18' });
+  dit('H5 la fenetre recoit la venue : ses soins, sa note, son devis, sa semaine, la seance + 4 semaines, le meme maitre',
+    { clientId: 'cl-banc', serviceIds: ['sv-ent'], note: 'Devis MND-D-BANC-dv1 · semaine 4.', devisId: 'dv1', semaineDuDevis: 4, date: '2027-01-19', master: 'Maitre du banc' }, a);
+  dit('H6 un jour deja passe ne se propose pas', undefined,
+    venueDuDevisAPoser(DEVIS, 4, idDuNom, { seance: { date: '2026-10-01' }, aujourdhui: '2026-12-18' }).date);
+  const libre = venueDuDevisAPoser(DEVIS, 8, () => undefined, { aujourdhui: '2026-12-18' });
+  dit('H7 une ligne libre se dit a reprendre a la main ; sans seance, pas de jour', [[], true, undefined],
+    [libre.serviceIds, /Une ligne libre du devis est à reprendre à la main\./.test(libre.note), libre.date]);
+  dit('H7b pour une autre tete du foyer : la venue est a son nom', 'cl-enfant',
+    venueDuDevisAPoser({ ...DEVIS, forClientId: 'cl-enfant' } as Invoice, 4, idDuNom, { aujourdhui: '2026-12-18' }).clientId);
+}
+{
+  const p = programmeDuDevis(DEVIS, { rdvs: [SEANCE, VENUE4], factures: [] });
+  const v4 = p?.venues.find((v) => v.semaine === 4);
+  dit('H8 le programme lit la venue posee : au Carnet, a son jour et son heure, plus comptee', ['posee', '20 janvier · 11 h', false, 'rdv-v4'].map((x) => ascii(String(x))),
+    [v4?.etat, v4 && jourDeLaVenueDit(v4), v4?.estime, v4?.rdvId].map((x) => ascii(String(x))));
+  dit('H8b la semaine 8, pas posee, reste comptee depuis la seance', ['a-poser', true, '2027-02-16'],
+    [p?.venues[2].etat, p?.venues[2].estime, p?.venues[2].jour]);
+  const g = programmeDuDevis(GROS, { rdvs: [SEANCE], factures: [] });
+  dit('H9 L37 : la part de l acompte a chaque venue', [50000, 15000, 5000], g?.venues.map((v) => v.acompteIciXof));
+}
+dit('H10 la seance ne prend que sa part : 50 000, le reste attend les venues',
+  { depositXof: 50000, depositConfirmed: true, depositConfirmedAt: '2026-12-18', depositSurLeDevis: 'dv1' }, acompteDuDevisALaSeance(GROS, SEANCE));
+dit('H10b la seance deja marquee a 70 000 (avant 3b) revient a sa part', 50000,
+  acompteDuDevisALaSeance(GROS, { ...SEANCE, depositXof: 70000, depositConfirmed: true, depositSurLeDevis: 'dv1' })?.depositXof);
+dit('H11 chaque venue prend la sienne, au jour de l argent',
+  [{ depositXof: 15000, depositConfirmed: true, depositConfirmedAt: '2026-12-18', depositSurLeDevis: 'dv1' }, 5000, null],
+  [acompteDuDevisALaVenue(GROS, VENUE4, [SEANCE, VENUE4]), acompteDuDevisALaVenue(GROS, VENUE8, [SEANCE, VENUE4, VENUE8])?.depositXof,
+    acompteDuDevisALaVenue(DEVIS, VENUE4, [SEANCE, VENUE4])]);
+dit('H12 rien a porter : la seance, un acompte du comptoir sur la venue, une venue faite, deja portee', [null, null, null, null],
+  [acompteDuDevisALaVenue(GROS, SEANCE, [SEANCE, VENUE4]),
+    acompteDuDevisALaVenue(GROS, { ...VENUE4, depositXof: 8000, depositConfirmed: true }, [SEANCE, VENUE4]),
+    acompteDuDevisALaVenue(GROS, { ...VENUE4, status: 'honoré' }, [SEANCE, VENUE4]),
+    acompteDuDevisALaVenue(GROS, { ...VENUE4, depositXof: 15000, depositConfirmed: true, depositSurLeDevis: 'dv1' }, [SEANCE, VENUE4])]);
+{
+  /* L'acompte reçu au comptoir, sur la séance, plus grand qu'elle : la venue en prend ce qui dépasse. */
+  const sansArgent = { ...DEVIS, payments: [], lienDuDevis: undefined };
+  const comptoir = { ...SEANCE, depositXof: 55000, depositConfirmed: true, depositConfirmedAt: '2026-12-19' };
+  dit('H13 le surplus du comptoir passe a la semaine 4',
+    { depositXof: 5000, depositConfirmed: true, depositConfirmedAt: '2026-12-19', depositSurLeDevis: 'dv1' },
+    acompteDuDevisALaVenue(sansArgent, VENUE4, [comptoir, VENUE4]));
+}
+dit('H14 le lien de l acompte vise la seance, jamais une venue', [0, 24000],
+  [acompteAEnvoyer({ kind: 'devis', status: 'confirmé', id: 'dv1' }, [{ ...VENUE4, status: 'en attente', depositXof: 20000 }]),
+    acompteAEnvoyer({ kind: 'devis', status: 'confirmé', id: 'dv1' }, [{ ...VENUE4, status: 'en attente', depositXof: 20000 }, { ...SEANCE, depositXof: 24000 }])]);
+{
+  const enLigne: Payment = { id: 'TXBANC2', branchId: 'b-banc', provider: 'kkiapay', amountXof: 70000, feesXof: 0, partnerId: 'dev-dv1', status: 'success', at: '2026-12-18T10:00:00.000Z', poseLe: '2026-12-18T10:01:00.000Z' } as Payment;
+  const base = { branchId: 'b-banc', clientId: 'cl-banc', serviceIds: [], master: '', devisId: 'dv1' };
+  const s = { ...SEANCE, ...base, ...acompteDuDevisALaSeance(GROS, SEANCE)! } as unknown as Appointment;
+  const v = { ...VENUE4, ...base, ...acompteDuDevisALaVenue(GROS, VENUE4, [SEANCE, VENUE4])! } as unknown as Appointment;
+  const somme = (rdvs: Appointment[]) => buildReceipts({
+    branchId: 'b-banc', invoices: [GROS], online: [enLigne], appointments: rdvs, credits: [], formation: [], abonnements: [],
+    nameOf: () => 'Mme du banc', apptLabel: () => 'Seance du banc', horsActivite: [], recoitLesSansMaison: false,
+  } as unknown as Parameters<typeof buildReceipts>[0]).filter((r) => r.clientId === 'cl-banc' || r.apptId === 'rdv-s' || r.apptId === 'rdv-v4').reduce((x, r) => x + r.amountXof, 0);
+  dit('H15 le registre : 70 000 une fois, la seance et la venue marquees', 70000, somme([s, v]));
+}
+{
+  /* La fonction (serveur) et le Trône partagent la séance de la même façon. */
+  const cas: Array<[string, Invoice, number]> = [
+    ['gros', GROS, 70000], ['devis', DEVIS, 30000], ['juste', DEVIS, 50000], ['rien', DEVIS, 0],
+    ['pct', { ...DEVIS, globalDiscountXof: 0, globalDiscountPct: 10 } as Invoice, 80000],
+    ['remise plus grande que la seance', { ...DEVIS, globalDiscountXof: 70000 } as Invoice, 15000],
+  ];
+  const fonction = cas.map(([, d, recu]) => partDeLAcompteALaSeance(d.lines, Number(d.globalDiscountPct) || 0, Number(d.globalDiscountXof) || 0, recu));
+  const trone = cas.map(([, d, recu]) => acompteDuDevisALaSeance({ ...d, payments: recu ? [verse('p', recu, '2026-12-18')] : [] }, SEANCE)?.depositXof ?? 0);
+  dit('H16 la fonction : 70 000 recus, la seance en prend 50 000', 50000, fonction[0]);
+  dit('H16b la fonction et le Trone font la meme part', trone, fonction);
+}
+{
+  /* La venue faite, sa facture réglée (l'acompte porté monte en « Acompte ») : réglée, rien recompté. */
+  const facture = piece({
+    id: 'f4', kind: 'facture', number: 'MND-BANC-F4', status: 'payée', apptId: 'rdv-v4',
+    lines: [ligne('fl', 'Entretien du banc', 15000)], payments: [verse('ac4', 15000, '2026-12-18', 'Acompte')],
+  });
+  const p = programmeDuDevis(GROS, { rdvs: [SEANCE, { ...VENUE4, status: 'honoré', depositXof: 15000, depositConfirmed: true, depositSurLeDevis: 'dv1' }], factures: [facture] });
+  dit('H17 la venue faite et couverte : reglee, rien de recompte', ['reglee', 0, 0, 70000], [p?.venues[1].etat, p?.venues[1].regleXof, p?.venues[1].resteXof, p?.regleXof]);
 }
 
 console.log(`\n${vus - ko}/${vus} epreuves passent.`);

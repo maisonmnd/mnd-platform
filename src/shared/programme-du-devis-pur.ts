@@ -22,16 +22,55 @@
    Pur : la Facturation, la fiche et Ma Couronne lisent le même programme. */
 import type { Invoice, InvoiceLine } from './finance';
 import { invoiceResteXof, invoiceReglements, invoiceTotal, ligneNetXof } from './finance-pur';
-import { jourSansAnnee, seanceDuDevis } from './devis-lisible-pur';
+import { estUneVenueDApres, jourSansAnnee, seanceDuDevis, venueDuDevis } from './devis-lisible-pur';
 
 /** Ce que le programme lit d'un rendez-vous. */
 export type RdvDuProgramme = {
   id: string; clientId?: string; devisId?: string; note?: string; status?: string;
-  date?: string; time?: string;
+  date?: string; time?: string; master?: string;
   depositXof?: number; depositConfirmed?: boolean; depositConfirmedAt?: string; depositSurLeDevis?: string;
+  /** la venue de la semaine N du devis (absent : la séance) */
+  semaineDuDevis?: number;
 };
 
 const entier = (x: unknown): number => Math.max(0, Math.round(Number(x) || 0));
+
+/* ── L37, LE PARTAGE ─────────────────────────────────────────────────────
+   « À chaque venue, l'acompte compte d'abord sur la séance. » La remise du
+   devis se déduit d'abord de la séance, puis l'acompte de ce qui y reste à
+   payer ; ce qui dépasse passe à la venue suivante, et ainsi de suite. */
+
+/** Les venues d'un devis, semaine par semaine (0 = la séance), au prix du
+    devis (remises de ligne faites), et la remise de la pièce. */
+export function venuesDuDevis(d: Pick<Invoice, 'lines' | 'globalDiscountPct' | 'globalDiscountXof'>): { semaines: number[]; prix: Map<number, number>; remiseXof: number } {
+  const prix = new Map<number, number>([[0, 0]]);
+  for (const l of d.lines) {
+    if (l.evaluation) continue;
+    const w = Math.max(0, Math.round(Number(l.semaine) || 0));
+    prix.set(w, (prix.get(w) ?? 0) + ligneNetXof(l));
+  }
+  for (const [w, p] of prix) prix.set(w, Math.round(p));
+  const semaines = [...prix.keys()].sort((a, b) => a - b);
+  const sous = semaines.reduce((s, w) => s + prix.get(w)!, 0);
+  const total = invoiceTotal({ lines: d.lines, globalDiscountPct: d.globalDiscountPct ?? 0, globalDiscountXof: d.globalDiscountXof ?? 0 } as Invoice);
+  return { semaines, prix, remiseXof: Math.max(0, sous - total) };
+}
+
+/** Le partage L37 : pour chaque semaine, ce que la remise et l'acompte y déduisent. */
+export function partageL37(semaines: readonly number[], prix: ReadonlyMap<number, number>, remiseXof: number, acompteXof: number): Map<number, { remiseXof: number; acompteXof: number }> {
+  let remise = entier(remiseXof);
+  let acompte = entier(acompteXof);
+  const out = new Map<number, { remiseXof: number; acompteXof: number }>();
+  for (const w of semaines) {
+    const p = entier(prix.get(w));
+    const r = Math.min(remise, p);
+    const a = Math.min(acompte, p - r);
+    out.set(w, { remiseXof: r, acompteXof: a });
+    remise -= r;
+    acompte -= a;
+  }
+  return out;
+}
 
 /* ── L'ACOMPTE DU DEVIS, PORTÉ À LA SÉANCE ───────────────────────────── */
 
@@ -54,17 +93,56 @@ export function acompteRecuSurLeDevis(d: Pick<Invoice, 'payments' | 'lienDuDevis
     `null` : rien à changer (rien de reçu, séance annulée ou faite, acompte
     reconnu au comptoir, ou déjà porté au même montant). */
 export function acompteDuDevisALaSeance(
-  d: Pick<Invoice, 'id' | 'payments' | 'lienDuDevis'>,
-  rdv: Pick<RdvDuProgramme, 'devisId' | 'status' | 'depositXof' | 'depositConfirmed' | 'depositSurLeDevis'> | null | undefined,
+  d: Pick<Invoice, 'id' | 'payments' | 'lienDuDevis' | 'lines' | 'globalDiscountPct' | 'globalDiscountXof'>,
+  rdv: Pick<RdvDuProgramme, 'devisId' | 'status' | 'depositXof' | 'depositConfirmed' | 'depositSurLeDevis' | 'semaineDuDevis'> | null | undefined,
 ): { depositXof: number; depositConfirmed: true; depositConfirmedAt?: string; depositSurLeDevis: string } | null {
-  if (!rdv || rdv.devisId !== d.id) return null;
+  if (!rdv || rdv.devisId !== d.id || estUneVenueDApres(rdv)) return null;
   if (rdv.status === 'annulé' || rdv.status === 'honoré') return null;
   const recu = acompteRecuSurLeDevis(d);
   if (recu.montantXof <= 0) return null;
   /* Un acompte reconnu au comptoir, sur le rendez-vous : c'est un autre argent. */
   if (rdv.depositConfirmed && rdv.depositSurLeDevis !== d.id) return null;
-  if (rdv.depositConfirmed && rdv.depositSurLeDevis === d.id && entier(rdv.depositXof) === recu.montantXof) return null;
-  return { depositXof: recu.montantXof, depositConfirmed: true, ...(recu.le ? { depositConfirmedAt: recu.le } : {}), depositSurLeDevis: d.id };
+  /* L37 (lot 3b) : la séance prend ce qui lui revient ; ce qui dépasse attend la venue suivante. */
+  const v = venuesDuDevis(d);
+  const part = partageL37(v.semaines, v.prix, v.remiseXof, recu.montantXof).get(0)?.acompteXof ?? 0;
+  if (part <= 0) return null;
+  if (rdv.depositConfirmed && rdv.depositSurLeDevis === d.id && entier(rdv.depositXof) === part) return null;
+  return { depositXof: part, depositConfirmed: true, ...(recu.le ? { depositConfirmedAt: recu.le } : {}), depositSurLeDevis: d.id };
+}
+
+/** CE QU'UNE VENUE D'APRÈS PREND DE L'ACOMPTE (L37, lot 3b) : la part qui
+    dépasse ce que la séance et les venues d'avant doivent. L'argent est déjà
+    au registre (le versement du devis, ou l'acompte de la séance reconnu au
+    comptoir) : la venue le reconnaît reçu, avec `depositSurLeDevis`, et le
+    registre ne le recompte pas. `null` : rien à porter. */
+export function acompteDuDevisALaVenue(
+  d: Pick<Invoice, 'id' | 'apptId' | 'clientId' | 'number' | 'payments' | 'lienDuDevis' | 'lines' | 'globalDiscountPct' | 'globalDiscountXof'>,
+  rdv: Pick<RdvDuProgramme, 'devisId' | 'status' | 'depositXof' | 'depositConfirmed' | 'depositSurLeDevis' | 'semaineDuDevis'> | null | undefined,
+  rdvs: readonly RdvDuProgramme[],
+): { depositXof: number; depositConfirmed: true; depositConfirmedAt?: string; depositSurLeDevis: string } | null {
+  if (!rdv || rdv.devisId !== d.id || !estUneVenueDApres(rdv)) return null;
+  if (rdv.status === 'annulé' || rdv.status === 'honoré') return null;
+  if (rdv.depositConfirmed && rdv.depositSurLeDevis !== d.id) return null;
+  const { acompteXof, acompteLe } = acompteDuProgramme(d, rdvs);
+  if (acompteXof <= 0) return null;
+  const v = venuesDuDevis(d);
+  const w = Math.round(Number(rdv.semaineDuDevis));
+  const part = partageL37(v.semaines, v.prix, v.remiseXof, acompteXof).get(w)?.acompteXof ?? 0;
+  if (part <= 0) return null;
+  if (rdv.depositConfirmed && entier(rdv.depositXof) === part) return null;
+  return { depositXof: part, depositConfirmed: true, ...(acompteLe ? { depositConfirmedAt: acompteLe } : {}), depositSurLeDevis: d.id };
+}
+
+/** L'acompte reçu pour le programme : l'argent du devis, ou celui reconnu au
+    comptoir sur la séance, jamais les deux pour le même argent. */
+function acompteDuProgramme(
+  d: Pick<Invoice, 'id' | 'apptId' | 'clientId' | 'number' | 'payments' | 'lienDuDevis'>, rdvs: readonly RdvDuProgramme[],
+): { acompteXof: number; acompteLe?: string; seance?: RdvDuProgramme } {
+  const seance = seanceDuDevis(d, rdvs);
+  const surLeDevis = acompteRecuSurLeDevis(d);
+  const auComptoir = seance && seance.depositConfirmed && !seance.depositSurLeDevis ? entier(seance.depositXof) : 0;
+  const acompteLe = surLeDevis.le ?? (auComptoir ? String(seance?.depositConfirmedAt ?? '').slice(0, 10) || undefined : undefined);
+  return { acompteXof: surLeDevis.montantXof + auComptoir, ...(acompteLe ? { acompteLe } : {}), ...(seance ? { seance } : {}) };
 }
 
 /* ── LE PROGRAMME ────────────────────────────────────────────────────── */
@@ -81,6 +159,8 @@ export type VenueDuProgramme = {
   prixXof: number;
   /** la remise et l'acompte qui comptent sur cette venue (L37) */
   deduitXof: number;
+  /** la part de l'acompte reçu qui se déduit ici (L37) */
+  acompteIciXof: number;
   aPayerXof: number;
   regleXof: number;
   resteXof: number;
@@ -135,38 +215,25 @@ export function programmeDuDevis(d: Invoice, o: {
   const nom = o.nomDe ?? ((l: InvoiceLine) => l.label);
 
   /* Les venues : la séance, puis chaque semaine du devis. */
-  const parW = new Map<number, { prix: number; soins: string[] }>();
+  const soinsDe = new Map<number, string[]>();
   for (const l of lignes) {
     const w = Math.max(0, Math.round(Number(l.semaine) || 0));
-    const v = parW.get(w) ?? { prix: 0, soins: [] };
-    v.prix += ligneNetXof(l);
+    const s = soinsDe.get(w) ?? [];
     const n = nom(l).trim();
-    if (n && !v.soins.includes(n)) v.soins.push(n);
-    parW.set(w, v);
+    if (n && !s.includes(n)) s.push(n);
+    soinsDe.set(w, s);
   }
-  if (!parW.has(0)) parW.set(0, { prix: 0, soins: [] });
-  const semaines = [...parW.keys()].sort((a, b) => a - b);
-  const prixDe = (w: number) => Math.round(parW.get(w)!.prix);
+  const { semaines, prix, remiseXof } = venuesDuDevis(d);
+  const prixDe = (w: number) => prix.get(w) ?? 0;
 
   const totalXof = invoiceTotal(d);
-  const remiseXof = Math.max(0, semaines.reduce((s, w) => s + prixDe(w), 0) - totalXof);
 
   /* L'acompte reçu : l'argent du devis, ou celui reconnu au comptoir sur la séance. */
-  const seance = seanceDuDevis(d, o.rdvs);
-  const surLeDevis = acompteRecuSurLeDevis(d);
-  const auComptoir = seance && seance.depositConfirmed && !seance.depositSurLeDevis ? entier(seance.depositXof) : 0;
-  const acompteXof = surLeDevis.montantXof + auComptoir;
-  const acompteLe = surLeDevis.le ?? (auComptoir ? String(seance?.depositConfirmedAt ?? '').slice(0, 10) || undefined : undefined);
+  const { acompteXof, acompteLe, seance } = acompteDuProgramme(d, o.rdvs);
   const acompteAttenduXof = acompteXof === 0 && seance && !seance.depositConfirmed ? entier(seance.depositXof) : 0;
 
   /* L37 : la remise et l'acompte d'abord sur la séance, le reste à la suite. */
-  let credit = remiseXof + acompteXof;
-  const deduit = new Map<number, number>();
-  for (const w of semaines) {
-    const c = Math.min(credit, prixDe(w));
-    deduit.set(w, c);
-    credit -= c;
-  }
+  const partage = partageL37(semaines, prix, remiseXof, acompteXof);
 
   const placeJour = d.lienDuDevis?.place?.jour;
   const placeHeure = d.lienDuDevis?.place?.heure;
@@ -174,9 +241,11 @@ export function programmeDuDevis(d: Invoice, o: {
 
   const venues: VenueDuProgramme[] = semaines.map((w) => {
     const prixXof = prixDe(w);
-    const deduitXof = deduit.get(w) ?? 0;
+    const part = partage.get(w) ?? { remiseXof: 0, acompteXof: 0 };
+    const deduitXof = part.remiseXof + part.acompteXof;
     const aPayerXof = Math.max(0, prixXof - deduitXof);
-    const rdv = w === 0 ? seance : undefined;
+    /* La séance, ou la venue posée pour cette semaine (lot 3b). */
+    const rdv = w === 0 ? seance : venueDuDevis(d, o.rdvs, w);
     const factures = rdv ? o.factures.filter((f) => f.kind === 'facture' && f.apptId === rdv.id) : [];
     /* L'acompte monté sur la facture est déjà compté plus haut. */
     const verse = factures.reduce((s, f) => s + invoiceReglements(f).filter((p) => p.method !== 'Acompte').reduce((x, p) => x + entier(p.amountXof), 0), 0);
@@ -189,16 +258,17 @@ export function programmeDuDevis(d: Invoice, o: {
     const etatDit = etat === 'faite' ? 'Faite, reste à régler'
       : (etat === 'posee' || etat === 'a-poser') && aPayerXof === 0 ? `${ETAT_DIT[etat]} · déjà réglée`
         : ETAT_DIT[etat];
-    const jour = w === 0 ? jourSeance : jourSeance ? ajouteJours(jourSeance, 7 * w) : undefined;
-    const heure = w === 0 ? (seance?.time ?? (seance ? undefined : placeHeure)) : undefined;
+    /* Le jour : celui de son rendez-vous ; sinon la place (la séance), ou la séance plus N semaines. */
+    const jour = rdv?.date ?? (w === 0 ? jourSeance : jourSeance ? ajouteJours(jourSeance, 7 * w) : undefined);
+    const heure = rdv ? rdv.time : w === 0 ? placeHeure : undefined;
     return {
       semaine: w,
       titre: w === 0 ? 'La séance' : `Semaine ${w}`,
-      soins: parW.get(w)!.soins,
-      prixXof, deduitXof, aPayerXof, regleXof, resteXof,
+      soins: soinsDe.get(w) ?? [],
+      prixXof, deduitXof, acompteIciXof: part.acompteXof, aPayerXof, regleXof, resteXof,
       ...(jour ? { jour } : {}),
       ...(heure ? { heure } : {}),
-      estime: w > 0 || (!seance && !placeJour),
+      estime: rdv ? false : w > 0 || !placeJour,
       ...(rdv ? { rdvId: rdv.id } : {}),
       etat, etatDit,
     };

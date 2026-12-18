@@ -195,6 +195,11 @@ export type Appointment = {
       devis (①) et ne le recompte pas (③). Posé par `acompteDuDevisALaSeance`
       au Trône et par `devis-en-direct` quand l'argent arrive après la séance. */
   depositSurLeDevis?: string;
+  /** UNE VENUE D'APRÈS (Rubis, lot 3b) : ce rendez-vous est la venue de la
+      semaine N du devis `devisId` (absent ou 0 : la séance). Rien de ce qui
+      cherche la séance d'un devis ne le prend (`seanceDuDevis`). Il peut porter
+      la part de l'acompte qui dépasse la séance (L37), avec `depositSurLeDevis`. */
+  semaineDuDevis?: number;
   paidXof?: number; // total encaissé au salon (hors acompte) — suit les paiements partiels
   /** JOURNAL DES VERSEMENTS — chaque règlement avec SA date. `paidXof` n'en donne
       que la somme, et une somme ne sait pas dire quand l'argent est entré : une
