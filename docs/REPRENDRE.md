@@ -2,7 +2,7 @@
 
 État au 15 août 2026. À lire en premier dans une nouvelle session.
 
-## RUBIS, LA CONSULTATION RÉINVENTÉE, LOT 1 : 18 décembre 2026, CONSTRUIT, mise en ligne du Trône confiée à l'agent (Trône seul : aucune migration, aucune fonction, aucun secret, aucun réglage, aucun modèle Meta)
+## RUBIS, LA CONSULTATION RÉINVENTÉE, LOT 1 : 18 décembre 2026, EN LIGNE (Trône build 20261218054945 @ 1682d34eb, 652/652 identiques au servi ; Trône seul : aucune migration, aucune fonction, aucun secret, aucun réglage, aucun modèle Meta)
 
 Yéman a dit « construis » le 18 décembre, sans répondre aux questions ouvertes de la maquette (L1 à L36, L38) : le comportement de la maquette vaut décision, elle valide après, sur la vraie page. La maquette (dix-neuf passes, 16 et 17 décembre) est l'artefact « Le Devis, son professionnel ».
 
