@@ -2,7 +2,9 @@
 
 État au 15 août 2026. À lire en premier dans une nouvelle session.
 
-## LE PUSH DU FOYER VA AU PARENT PAYEUR : 18 décembre 2026, construit @ 3d3c15c2d (confirmation-rdv 2026-12-18-c ; la fonction seule, ni SQL, ni secret, ni Trône à reconstruire)
+## LE PUSH DU FOYER VA AU PARENT PAYEUR : 18 décembre 2026, EN LIGNE, construit @ 3ad730207 (confirmation-rdv 2026-12-18-c, v100 chez Supabase, déployée le 18 décembre 2026 à 17 h 37 UTC depuis 8446b9b7c ; la fonction seule, ni SQL, ni secret, ni Trône à reconstruire)
+
+**Mise en ligne (18 décembre, 17:37:48 UTC).** `confirmation-rdv` v99 → v100, `verify_jwt` gardé à non, depuis le commit 8446b9b7c. Cette fonction n'a pas de contrôle de santé : son GET nu répond 401 « réservé au cron » (constaté), et un GET armé de la clé service ferait la tournée elle-même ; la VERSION a donc été constatée dans le corps déployé relu par l'API de gestion : « 2026-12-18-c · le push du foyer va au parent payeur … ». Bancs avant le départ, dans une copie détachée au commit : `verifie-le-message-du-foyer` 53/53, `--prouve` 20 pannes criées sur 21, aucun fichier du dépôt n'a bougé ; la panne « un nom de famille dit » est ABSENTE (son texte, `prenomDeLaTete` d'un mot, a disparu avec le prénom composé, 1f941d5d9) : un rouge d'avant, pas de ce lot. Rien d'autre n'est parti.
 
 Yéman, à 17 h 30, capture des Conversations : une mère et ses deux filles portaient chacune « L'automate : Confirmation » pour le même rendez-vous (même jour, même heure, posé par le foyer). « Pourquoi … chacune un message pour le même RDV ? Fix it. Juste le parent payeur reçoit un message de tous ses enfants. »
 
