@@ -68,7 +68,8 @@ export function reglesDuDevis(s: SourcesDesRegles): SectionDesRegles[] {
     {
       id: 'propositions', titre: 'Les propositions',
       lignes: [
-        `De 2 à 4 : Essentiel, Confort (${ecart(conf)}), Signature (${ecart(sig)}), et un Sur mesure si besoin.`,
+        `De 2 à 4 : Essentiel, Confort (${ecart(conf)}), Signature (${ecart(sig)}), et la Sur mesure.`,
+        'Sur mesure : « Envoyer 4 » la montre. « Ajuster », puis chercher : toute ligne du Catalogue ou de la Gamme s’y pose. Faite à la main, elle part toujours.',
         'Chaque ligne vient du Catalogue. La Maison calcule le total, la remise et l’écart réel.',
         'Un devis par consultation.',
       ],

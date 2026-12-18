@@ -19,6 +19,9 @@
       pour toutes » l'écrit ; le réglage SQL pose ces trois fiches-là.
    6. LES RÈGLES DU DEVIS (lot 4c) : la page dit ce que le moteur applique,
       avec ses nombres à lui, les prix du Catalogue et les frais posés.
+   7. LA SUR MESURE À LA MAIN (lot 5) : « 4 » la montre ; en ajustant, on y
+      cherche n'importe quelle ligne du Catalogue ou de la Gamme ; faite à la
+      main, elle part toujours ; la pièce du devis la relie à sa fiche.
 
    Le moteur lui-même est comparé à la maquette validée, écran par écran, par
    un oracle hors dépôt (8 000 rendus). Ce banc-ci garde ce qui se voit d'ici :
@@ -27,7 +30,7 @@ import { readFileSync } from 'node:fs';
 import { CIBLES_DE_RUBIS, ETAT_INITIAL, LOCKS_PAR_PAQUET, REMISE_SANS_LA_DIRECTION_PCT, asseoirLaCliente, vueRubis, type ClienteRubis, type ContexteRubis, type DonneesRubis, type EtatRubis } from '../src/shared/rubis-vue-pur';
 import { BLOCS_COMMUNS_RUBIS, FICHES_RUBIS } from '../src/shared/rubis-fiches-pur';
 import {
-  CLES_INCLUSES_DE_RUBIS, FICHES_DES_PRIX_PROPRES, LIGNES_DE_RUBIS, PRIX_PROPRES_DE_RUBIS, cleDeLaFiche, ficheDeLaCle, lignesDeRubis,
+  CLES_INCLUSES_DE_RUBIS, FICHES_DES_PRIX_PROPRES, LIGNES_DE_RUBIS, PRIX_PROPRES_DE_RUBIS, cleDeLaFiche, ficheDeLaCle, lignesDeRubis, lignesLibresDeRubis,
   type FicheLue, type LongueurDeRubis, type ProduitLu,
 } from '../src/shared/rubis-catalogue-pur';
 import {
@@ -634,6 +637,64 @@ const pieceDe = (f: FaitsDeRubis): Invoice | null => {
     [/\{ path: '\/la-consultation', label: 'Nouvelle consultation' \}, \{ path: '\/regles-du-devis', label: 'Les règles' \}/.test(routes),
       /\{ path: '\/regles-du-devis', label: 'Les règles du devis', icon: BookOpen, Component: lazy\(\(\) => import\('\.\/clients\/rubis\/LesRegles'\)\) \}/.test(routes),
       /ECRANS_NES_APRES_LES_DEPARTEMENTS: readonly string\[\] = \['\/la-consultation', '\/regles-du-devis',/.test(routes)]);
+}
+
+/* ══ 7 · LA SUR MESURE À LA MAIN (lot 5) ═════════════════════════════ */
+{
+  const massage: Fiche = { id: 'sv-massage', name: 'Massage du banc', categoryId: 'cat-inventee', prixInvente: 7000, minutes: 20 };
+  const fon: Fiche = { id: 'sv-fon', name: 'Ɖɛkpɛ du banc', categoryId: 'cat-inventee', prixInvente: 4000, minutes: 15 };
+  const vieille: Fiche = { id: 'sv-vieille', name: 'Vieille fiche du banc', categoryId: 'cat-inventee', prixInvente: 9000, minutes: 20, archived: true };
+  const surDevis: Fiche = { id: 'sv-sur-devis', name: 'Sur devis du banc', categoryId: 'cat-inventee', prixInvente: 0, minutes: 0 };
+  const huile: Produit = { id: 'pr-huile', name: 'Huile du banc', priceXof: 5000, stock: 2 };
+  const fichesPlus = [...fichesInventees, massage, fon, vieille, surDevis];
+  const produitsPlus = [...produitsInventes, huile];
+  const libres = lignesLibresDeRubis<Fiche, Produit>({
+    fiches: fichesPlus, produits: produitsPlus,
+    prix: (f, lg) => Math.round((f.prixInvente * COEF[lg]) / 500) * 500,
+    duree: (f, lg) => Math.round((f.minutes * COEF[lg]) / 15) * 15,
+    stock: (p) => p.stock,
+  });
+  dit('7a1 le Catalogue libre : les fiches et le produit que Rubis ne connaît pas ; ni ses lignes, ni l archivée, ni le sur devis',
+    [['pr-huile', 'sv-fon', 'sv-massage'], 'libre:sv-massage', [7000, 9000, 10500], 'p', 1],
+    [Object.keys(libres).sort(), libres['sv-massage'].e, libres['sv-massage'].p, libres['pr-huile'].t, libres['pr-huile'].li]);
+  const DL = donnees({ ...libres, ...lignes(fichesPlus, produitsPlus) });
+  const base: EtatRubis = { client: 'c-k', bilan: 4, locks: 136, longueur: 1, rep: { ...RICHE, rythme_choisi: '8 semaines' }, horizon: 'trimestre', temps: 2 };
+  const noms = (etat: EtatRubis) => faitsDe(etat, DL).propositions.map((p) => p.nom);
+  dit('7a2 « 4 » montre la Sur mesure, en dernier, dès qu il y a un devis', ['Sur mesure', true], [noms({ ...base, env: 4 }).at(-1), noms({ ...base, env: 4 }).length >= 3]);
+  const main: EtatRubis = { ...base, edits: { 3: { libres: ['sv-massage'] } } };
+  const fm = faitsDe(main, DL);
+  const sm = fm.propositions.at(-1);
+  dit('7a3 une ligne posée à la main : la Sur mesure part avec 3, en dernier, la ligne au prix de sa tête, au total',
+    ['Sur mesure', 3, 9000, true], [sm?.nom, fm.propositions.length, sm?.lignes.find((l) => l.id === 'sv-massage')?.xof, !!sm && sm.lignes.reduce((s, l) => s + (l.deduit ? 0 : l.xof), 0) === sm.total]);
+  dit('7a4 … avec 2 : Essentiel et Sur mesure', ['Essentiel', 'Sur mesure'], noms({ ...main, env: 2 }));
+  dit('7a5 … avec 4 : toutes, la Sur mesure en dernier', ['Sur mesure', true], [noms({ ...main, env: 4 }).at(-1), noms({ ...main, env: 4 }).length >= 3]);
+  const avecHuile = faitsDe({ ...base, edits: { 3: { libres: ['pr-huile'] } } }, DL).propositions.at(-1);
+  dit('7a6 un produit de la Gamme se pose « chez vous »', true, !!avecHuile?.lignes.some((l) => l.id === 'pr-huile' && l.produit && l.chezElle && l.xof === 5000));
+  const f4 = faitsDe({ ...base, env: 4 }, DL);
+  dit('7a7 Rubis ne conseille jamais la Sur mesure', [true, true], [fm.propositions[fm.conseillee]?.nom !== 'Sur mesure', f4.propositions[f4.conseillee]?.nom !== 'Sur mesure']);
+  const patches: Record<string, any>[] = [];
+  const ctxP = contexte({ pose: (m) => patches.push(m) });
+  const v = rend({ ...main, ajuste: true, cherche: 'huile' }, DL, ctxP);
+  const carte = v.marches.find((m: any) => m.nom === 'Sur mesure');
+  dit('7a8 en ajustant la Sur mesure : la recherche, « Huile du banc · 5 000 » trouvée ; rien de tel sur l Essentiel',
+    [true, ['Huile du banc · 5 000'], false], [carte?.aCherche, carte?.trouves.map((t: any) => t.t), !!v.marches[0].aCherche]);
+  carte.trouves[0].on();
+  dit('7a9 la toucher la pose dans les libres et vide la recherche', [['sv-massage', 'pr-huile'], ''], [patches.at(-1)?.edits?.[3]?.libres, patches.at(-1)?.cherche]);
+  dit('7a10 les lettres fon se cherchent en latin : « dekpe » trouve Ɖɛkpɛ', true,
+    rend({ ...main, ajuste: true, cherche: 'dekpe' }, DL, ctxP).marches.find((m: any) => m.nom === 'Sur mesure').trouves.some((t: any) => /Ɖɛkpɛ du banc/.test(t.t)));
+  dit('7a11 une ligne déjà posée ne se retrouve pas', [], rend({ ...main, ajuste: true, cherche: 'massage' }, DL, ctxP).marches.find((m: any) => m.nom === 'Sur mesure').trouves);
+  const ligneSM = carte.groupes.flatMap((g: any) => g.lignes).find((l: any) => l.t === 'Massage du banc');
+  ligneSM.ret();
+  dit('7a12 la croix retire la ligne libre, et elle seule', [[], [], []], [patches.at(-1)?.edits?.[3]?.libres, patches.at(-1)?.edits?.[3]?.ret, patches.at(-1)?.edits?.[3]?.aj]);
+  dit('7a13 l écart de la Sur mesure se dit sur la plus riche des autres, « à la main »', true, /% sur (la (Signature|Confort)|l’Essentiel) · à la main$/.test(carte.ecart));
+  dit('7a14 « 4 » se touche dès qu il y a un devis', [true, 4], [!/dashed/.test(v.presets[2].style), (v.presets[2].on(), patches.at(-1)?.env)]);
+  dit('7a15 le texte du calcul dit qu elle part toujours', true, / La Sur mesure, faite à la main, part toujours\./.test(v.calcul));
+  const cible = (cle: string) => { const p = produitsPlus.find((x) => x.id === cle); if (p) return { produitId: p.id, nom: p.name }; const f = ficheDeLaCle(cle, fichesPlus); return f ? { serviceId: f.id, nom: f.name } : undefined; };
+  const pieceSM = lignesDuDevis(fm.propositions[fm.propositions.length - 1], { cible, id: () => 'l' });
+  dit('7a16 la pièce du devis porte la ligne, reliée à sa fiche, à son prix', true, pieceSM.some((l) => l.serviceId === 'sv-massage' && l.unitXof === 9000 && l.qty === 1));
+  dit('7a17 la page des règles dit la Sur mesure à la main', true,
+    /^Sur mesure : « Envoyer 4 » la montre\. .*Faite à la main, elle part toujours\.$/.test(reglesDuDevis({ fiches: [], produits: [], frais: [], argent: (x) => `${x} F` }).find((x) => x.id === 'propositions')?.lignes[1] ?? ''));
+  dit('7a18 aucun mot interdit dans un devis fait à la main', [], chainesDe({ doc: fm.doc, messageDevis: fm.messageDevis, propositions: fm.propositions.map((p) => p.lignes.map((l) => [l.nom, l.clair, l.dit])) }).filter((m) => INTERDITS.test(m)));
 }
 
 console.log(ko === 0 ? '\nTout passe.' : `\n${ko} ÉCHEC(S).`);

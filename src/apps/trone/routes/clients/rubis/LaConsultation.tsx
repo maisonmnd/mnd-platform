@@ -33,7 +33,7 @@ import { fmtMoney } from '../../../../../shared/currency';
 import { coeurDuNumero, memeNumero } from '../../../../../shared/recherche-des-clientes-pur';
 import { ETAT_INITIAL, asseoirLaCliente, vueRubis, type ContexteRubis, type DonneesRubis, type EtatRubis } from '../../../../../shared/rubis-vue-pur';
 import { BLOCS_COMMUNS_RUBIS, FICHES_RUBIS } from '../../../../../shared/rubis-fiches-pur';
-import { ficheDeLaCle, lignesDeRubis } from '../../../../../shared/rubis-catalogue-pur';
+import { ficheDeLaCle, lignesDeRubis, lignesLibresDeRubis } from '../../../../../shared/rubis-catalogue-pur';
 import {
   bilanDeRubis, clienteDeRubis, empreinteDe, etapeDuTelephone, etatDuDevis, ficheApresRubis, heureDite, idDeLaProposition, lienApresLeTrone,
   lignesDuDevis, motDuBilan, noteDeRubis, noteDuDevis, offreDeRubis, offreMarquee, offrePortee, prochainNumeroDeConsultation, rangDeLaProposition, rangDuDevis,
@@ -237,13 +237,16 @@ export default function LaConsultation() {
       { ...(assise ?? { priceCoef: 1 }), lockCount: S.locks ?? undefined, longueur: lg } as Parameters<typeof pricingOf>[0],
       bandes, jeux, categories,
     );
-    const L = lignesDeRubis<Service, (typeof produits)[number]>({
+    const sources = {
       fiches: services, produits,
-      prix: (f, lg) => personalPriceXof(f, tarif(lg), services, produits),
-      duree: (f, lg) => personalDurationMin(f, tarif(lg)),
-      stock: (p) => p.stock,
-      duCalibre: (cat) => services.find((x) => x.categoryId === cat && !x.archived && servesBand(x, bandForService(x, tarif('court')))),
-    });
+      prix: (f: Service, lg: 'court' | 'mi-long' | 'long') => personalPriceXof(f, tarif(lg), services, produits),
+      duree: (f: Service, lg: 'court' | 'mi-long' | 'long') => personalDurationMin(f, tarif(lg)),
+      stock: (p: (typeof produits)[number]) => p.stock,
+      duCalibre: (cat: string) => services.find((x) => x.categoryId === cat && !x.archived && servesBand(x, bandForService(x, tarif('court')))),
+    };
+    /* Les lignes que Rubis connaît commandent ; tout le reste du Catalogue et de la Gamme
+       n'entre que dans la Sur mesure, à la main (lot 5). */
+    const L = { ...lignesLibresDeRubis<Service, (typeof produits)[number]>(sources), ...lignesDeRubis<Service, (typeof produits)[number]>(sources) };
     return { L, C: BLOCS_COMMUNS_RUBIS, F: FICHES_RUBIS };
   }, [services, produits, categories, bandes, jeux, assise, S.locks]);
 

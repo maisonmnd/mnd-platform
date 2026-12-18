@@ -306,7 +306,7 @@ function SesPropositions({ v, telephone }: AvecTelephone) {
       </div>
       <div style={st('display:grid;grid-template-columns:repeat(auto-fit,minmax(min(230px,100%),1fr));gap:14px;align-items:stretch')}>
         {(v.marches || []).map((ma: any, i: number) => (
-          <div key={i} style={st(ma.style)}>
+          <div key={i} style={st(ma.style)} data-rubis-marche={ma.nom}>
             <div style={st('display:flex;justify-content:space-between;align-items:baseline;gap:8px')}>
               <span style={st('font-size:12px;letter-spacing:.14em;text-transform:uppercase;color:#4A4D6B')}>{ma.rang}</span>
               <span style={st(ma.sPuce)}>{ma.puce}</span>
@@ -336,11 +336,19 @@ function SesPropositions({ v, telephone }: AvecTelephone) {
             {ma.ajuste ? (
               <div style={st('display:flex;flex-direction:column;gap:6px;border-top:1px solid #E3DACB;padding-top:10px')}>
                 <div style={st('font-size:12px;letter-spacing:.12em;text-transform:uppercase;color:#4A4D6B')}>Ajouter une ligne</div>
+                {ma.aCherche ? (
+                  /* La Sur mesure (lot 5) : tout le Catalogue et la Gamme, au mot tapé */
+                  <input type="search" value={ma.chercheVal ?? ''} onChange={ma.onCherche} autoComplete="off" placeholder="Chercher au Catalogue" aria-label="Chercher au Catalogue" data-rubis-cherche="" style={st('font:inherit;font-size:15px;font-weight:400;padding:10px 12px;box-sizing:border-box;width:100%;height:48px;border:1px solid #7B82AD;border-radius:3px;background:#FFFFFF;color:#131532')} />
+                ) : null}
                 <div style={st('display:flex;flex-wrap:wrap;gap:6px')}>
                   {(ma.ajouts || []).map((aj: any, j: number) => (
                     <button key={j} type="button" onClick={aj.on} style={st('font:inherit;font-size:13px;font-weight:500;min-height:44px;padding:6px 10px;border-radius:3px;border:1px dashed #5A5E94;background:#FFFFFF;color:#131532;text-align:left')}>{aj.t}</button>
                   ))}
+                  {(ma.trouves || []).map((tr: any, j: number) => (
+                    <button key={'t' + j} type="button" onClick={tr.on} data-rubis-trouve="" style={st('font:inherit;font-size:13px;font-weight:500;min-height:44px;padding:6px 10px;border-radius:3px;border:1px solid #5A5E94;background:#FFFFFF;color:#131532;text-align:left')}>{tr.t}</button>
+                  ))}
                 </div>
+                {ma.chercheDit ? <div style={st('font-size:13px;line-height:1.4;color:#4A4D6B')}>{ma.chercheDit}</div> : null}
               </div>
             ) : null}
             <div style={st('font-size:13px;color:#4A4D6B')}>{ma.duree}</div>

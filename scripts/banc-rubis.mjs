@@ -880,8 +880,55 @@ dit('… la relance, la remise, le rythme, dits avec les nombres du moteur', /Un
 dit('… l onglet « Les regles » est dans Demandes', (await textes('a, button')).includes('Les règles'), '');
 await photo('rubis-21-les-regles-du-devis');
 
+/* ── 13. LA SUR MESURE À LA MAIN (lot 5) ──
+   « 4 » montre la quatrième proposition ; en ajustant, on y cherche n'importe
+   quelle fiche du Catalogue, même une que Rubis ne connaît pas ; la ligne
+   posée entre dans le devis remis, reliée à sa fiche. */
+const FICHE_MASSAGE = SV('sv-massage', '', 'Massage du banc', 7000, 20);
+await evalue(`(() => {
+  localStorage.setItem('trone::mnd_catalog_services', ${JSON.stringify(JSON.stringify([...DONNEES['trone::mnd_catalog_services'], FICHE_MASSAGE]))});
+  localStorage.setItem('trone::mnd_invoices', '[]'); localStorage.setItem('trone::mnd_bilans', '[]'); localStorage.setItem('trone::mnd_rubis_ecrits', '{}');
+  localStorage.setItem('trone::mnd_rubis_brouillon', ${JSON.stringify(JSON.stringify({ ...VIDE, client: 'cl-k', bilan: 4, locks: 136, longueur: 1, rep: REP, temps: 2 }))});
+  return true;
+})()`);
+await evalue('location.reload()');
+await attend(6000);
+await ouvre('#/la-consultation');
+await attendQue(`!!document.querySelector('.rubis')`, 12000);
+const toucheExact = async (t) => { const ok = await evalue(`(() => { const b = [...document.querySelectorAll('.rubis button')].find((x) => x.textContent.trim() === ${JSON.stringify(t)} && !x.disabled); if (b) b.click(); return !!b; })()`); await attend(700); return ok; };
+const carteSM = async () => plat(await evalue(`document.querySelector('[data-rubis-marche="Sur mesure"]')?.innerText ?? ''`));
+dit('« 4 » se touche : la Sur mesure apparait', await toucheExact('4') && await attendQue(`!!document.querySelector('[data-rubis-marche="Sur mesure"]')`, 4000), '');
+dit('« Ajuster » ouvre la recherche au Catalogue sur la Sur mesure, et sur elle seule', await toucheExact('Ajuster') && await attendQue(`!!document.querySelector('[data-rubis-marche="Sur mesure"] [data-rubis-cherche]')`, 4000)
+  && !(await evalue(`!!document.querySelector('[data-rubis-marche="Essentiel"] [data-rubis-cherche]')`)), '');
+await evalue(`(() => { const i = document.querySelector('[data-rubis-cherche]'); const set = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value').set; set.call(i, 'massage'); i.dispatchEvent(new Event('input', { bubbles: true })); return true; })()`);
+const trouve13 = await attendQue(`[...document.querySelectorAll('[data-rubis-trouve]')].some((b) => /Massage du banc/.test(b.textContent))`, 4000);
+const trouves13 = await textes('[data-rubis-trouve]');
+const prixMassage = Number((trouves13.find((t) => t.startsWith('Massage du banc')) ?? '').split('· ')[1]?.replace(/\D/g, '') || 0);
+dit('« massage » trouve la fiche que Rubis ne connait pas, a son prix', trouve13 && prixMassage > 0, JSON.stringify(trouves13));
+await evalue(`(() => { const b = [...document.querySelectorAll('[data-rubis-trouve]')].find((x) => /Massage du banc/.test(x.textContent)); if (b) b.click(); return !!b; })()`);
+await attendQue(`/Massage du banc/.test(document.querySelector('[data-rubis-marche="Sur mesure"]')?.innerText || '')`, 4000);
+const apresPose = await carteSM();
+dit('la ligne se pose dans la Sur mesure, « Ajouté par la Maison », la recherche se vide', /Massage du banc/.test(apresPose) && /Ajouté par la Maison/.test(apresPose)
+  && (await evalue(`document.querySelector('[data-rubis-cherche]')?.value`)) === '', apresPose.slice(0, 220));
+dit('… l ecart se dit « à la main »', /à la main/.test(apresPose), '');
+const brouillon13 = await lu('mnd_rubis_brouillon');
+dit('… le brouillon la garde dans les libres', JSON.stringify(brouillon13?.edits?.[3]?.libres) === '["sv-massage"]', JSON.stringify(brouillon13?.edits));
+await photo('rubis-22-la-sur-mesure-a-la-main');
+dit('« Fini »', await toucheExact('Fini'));
+dit('elle prend la Sur mesure', await evalue(`(() => { const b = [...document.querySelectorAll('[data-rubis-marche="Sur mesure"] button')].find((x) => /Elle prend celle-ci/.test(x.textContent)); if (b) b.click(); return !!b; })()`));
+await attend(800);
+dit('sa place : le premier jour', await evalue(`(() => { const b = [...document.querySelectorAll('.rubis button')].find((x) => /\\d{1,2} (déc|janv)\\. · \\d{1,2} h/.test(x.textContent)); if (b) b.click(); return !!b; })()`));
+await attend(800);
+dit('« Remettre le bilan »', await touche('Remettre le bilan'));
+await attendQue(`(JSON.parse(localStorage.getItem('trone::mnd_invoices') || '[]')).length > 0`, 9000);
+await attend(1200);
+const devis13 = ((await lu('mnd_invoices')) ?? []).find((p) => p.kind === 'devis');
+const ligneMassage = devis13?.lines.find((l) => l.serviceId === 'sv-massage');
+dit('le devis remis porte la ligne du Catalogue, reliee a sa fiche, au prix de l ecran', !!ligneMassage && ligneMassage.unitXof === prixMassage && ligneMassage.qty === 1 && devis13?.status === 'acceptée',
+  JSON.stringify(devis13?.lines.map((l) => [l.label, l.serviceId ?? l.produitId, l.unitXof])));
+
 dit('aucune erreur dans la page', erreurs.length === 0, erreurs.length ? erreurs.slice(0, 3).join(' | ') : 'aucune');
-console.log(ko === 0 ? '\nRubis tient : la cliente du jour, la consultation, ses propositions, son telephone en direct, le bilan remis et ce qu il ecrit, son carnet, son programme.' : `\n${ko} controle(s) en echec.`);
+console.log(ko === 0 ? '\nRubis tient : la cliente du jour, la consultation, ses propositions, son telephone en direct, le bilan remis et ce qu il ecrit, son carnet, son programme, la Sur mesure a la main.' : `\n${ko} controle(s) en echec.`);
 
 ws.close();
 chrome.kill();

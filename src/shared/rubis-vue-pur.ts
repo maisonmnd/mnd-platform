@@ -43,6 +43,8 @@ export type LigneRubis = {
   /** un forfait : ce qu'il contient [ligne, semaine, offert], et sa remise */
   inc?: [string, number, number][]; r?: number;
   se?: number; m?: number | number[]; cy?: 1; ded?: 1; ex?: 1;
+  /** 1 : une ligne « libre », prise dans tout le Catalogue pour la Sur mesure (lot 5) */
+  li?: 1;
 };
 
 export type DonneesRubis = { L: Record<string, LigneRubis>; C: any[]; F: any[] };
@@ -451,18 +453,31 @@ export function vueRubis(S: EtatRubis, D: DonneesRubis, ctx: ContexteRubis): any
 
     /* ── Les propositions, après la main de l'équipe : retirer une ligne, en remettre une ── */
     const NOMS = ['Essentiel', 'Confort', 'Signature', 'Sur mesure'];
+    /* LA « SUR MESURE » À LA MAIN (lot 5, 18 décembre 2026). La quatrième
+       proposition part de ce que Rubis compose au-dessus de la Signature, puis
+       la Maison y pose n'importe quelle ligne du Catalogue ou de la Gamme
+       (`edits[3].libres`, « Ajuster » puis chercher) et en retire. « Envoyer 4 »
+       la montre toujours ; faite à la main, elle part toujours, quel que soit
+       le nombre envoyé (avec 3 : Essentiel, Confort, Sur mesure ; avec 2 :
+       Essentiel, Sur mesure). Rubis ne la conseille jamais. */
+    const SM = 3;
     const edits = S.edits || {};
     const aDevis = !!fam && pret && A.some((l) => !l.pdt);
     const cleDe = (c: any) => c.id + '@' + c.w;
+    const ligneLibre = (id: any) => { const o = LG[id]; const c: any = ligne(id, { g: o.t === 'p' ? 'm' : 's', r: 'C', p: 'Ajouté par la Maison' }); c.ajoute = true; c.libre = true; return c; };
     const P = base.map((ls, i) => {
-      const e = edits[i] || {}; const ret = e.ret || []; const aj = e.aj || [];
+      const e = edits[i] || {}; const ret = e.ret || []; const aj = e.aj || []; const libres = e.libres || [];
       let out = ls.map((l: any) => (ret.indexOf(l.k) < 0 ? l : l.de && acte && l.de.indexOf(acte.id) >= 0 ? A.find((x) => x.k === acte.k) : null)).filter(Boolean);
       aj.forEach((key: any) => { const c = appels.find((x) => cleDe(x) === key); const nx = c && apres(out, Object.assign({}, c, { ajoute: true })); if (nx) out = nx; });
+      libres.forEach((id: any) => { if (!LG[id]) return; const nx = apres(out, ligneLibre(id)); if (nx) out = nx; });
       return out;
     });
+    const aMain = (i: any) => { const e = edits[i] || {}; return !!((e.ret || []).length || (e.aj || []).length || (e.libres || []).length); };
+    const surMesureMain = aDevis && aMain(SM);
     const T = P.map(tot);
+    const nEnv = S.env === 2 || S.env === 4 ? S.env : 3;
     const dist: any[] = [];
-    if (aDevis) P.forEach((ls, i) => { if (!dist.length || T[i] > T[dist[dist.length - 1]]) dist.push(i); });
+    if (aDevis) P.forEach((ls, i) => { if (!dist.length || T[i] > T[dist[dist.length - 1]] || (i === SM && (surMesureMain || nEnv === 4))) dist.push(i); });
     const finDit = (x: any) => { const d = new Date(ctx.maintenant); d.setHours(12, 0, 0, 0); d.setDate(d.getDate() + x.j); return d.toLocaleDateString('fr-FR', { weekday: 'short', day: 'numeric', month: 'short' }) + ', ' + x.h; };
     const promo = cl && cl.promo ? cl.promo : null;
     const gain = (x: any) => '−\u00A0' + (x.pct ? String(x.pct).replace('.', ',') + '\u00A0%' : fmt(x.xof));
@@ -485,13 +500,16 @@ export function vueRubis(S: EtatRubis, D: DonneesRubis, ctx: ContexteRubis): any
     }
     /* Le net monte au 500 F supérieur, comme toutes les remises en pourcentage du Trône */
     const remiseDe = (t: any) => (!rem || !t ? 0 : rem.pct ? t - Math.min(t, Math.ceil((t - (t * rem.pct) / 100) / 500 - 1e-9) * 500) : Math.min(t, rem.xof));
-    const nEnv = S.env === 2 || S.env === 4 ? S.env : 3;
-    const rangs = nEnv === 2 && dist.length >= 3 ? [0, 2] : dist.slice(0, nEnv).map((x, j) => j);
-    const E = rangs.map((r, j) => ({ i: dist[r], j, r, nom: NOMS[r], ls: P[dist[r]], t: T[dist[r]], rem: remiseDe(T[dist[r]]), net: T[dist[r]] - remiseDe(T[dist[r]]) }));
+    const rangs = (() => {
+      const iSM = dist.indexOf(SM);
+      if (surMesureMain && iSM >= 0) return dist.filter((i) => i !== SM).slice(0, Math.max(1, nEnv - 1)).map((i) => dist.indexOf(i)).concat([iSM]);
+      return nEnv === 2 && dist.length >= 3 ? [0, 2] : dist.slice(0, nEnv).map((x, j) => j);
+    })();
+    const E = rangs.map((r, j) => ({ i: dist[r], j, r, nom: dist[r] === SM ? NOMS[SM] : NOMS[r], ls: P[dist[r]], t: T[dist[r]], rem: remiseDe(T[dist[r]]), net: T[dist[r]] - remiseDe(T[dist[r]]) }));
     const repondTout = (ls: any) => forts.every((b) => repond(ls, b));
     let cons = -1;
     if (E.length) {
-      const pool = E.filter((p) => p.r < 3);
+      const pool = E.filter((p) => p.i !== SM);
       const juste = forts.length ? pool.find((p) => repondTout(p.ls)) : null;
       /* Aucune ne répond à tout : celle qui répond au plus de besoins forts, la plus complète à égalité */
       const couvre = (p: any) => forts.filter((b) => repond(p.ls, b)).length;
@@ -555,7 +573,7 @@ export function vueRubis(S: EtatRubis, D: DonneesRubis, ctx: ContexteRubis): any
     const RAZ = { issue: null, choix: null, date: null, motif: null, envoye: false };
     const repondre = (id: any, v: any) => ctx.pose(Object.assign({}, RAZ, { rep: Object.assign({}, rep, { [id]: v }), dernier: id, avant: aDevis ? E.map((p) => p.t) : null }));
     const poseLocks = (n: any) => ctx.pose(Object.assign({}, RAZ, { locks: Math.max(0, Math.min(900, Math.round(n) || 0)) || null, recompte: true, dernier: 'locks', avant: aDevis ? E.map((p) => p.t) : null }));
-    const poseEdit = (i: any, f: any) => { const e = edits[i] || {}; const nx = f({ ret: (e.ret || []).slice(), aj: (e.aj || []).slice() }); ctx.pose(Object.assign({}, RAZ, { edits: Object.assign({}, edits, { [i]: nx }), dernier: null, avant: null })); };
+    const poseEdit = (i: any, f: any, plus?: any) => { const e = edits[i] || {}; const nx = f({ ret: (e.ret || []).slice(), aj: (e.aj || []).slice(), libres: (e.libres || []).slice() }); ctx.pose(Object.assign({}, RAZ, { edits: Object.assign({}, edits, { [i]: nx }), dernier: null, avant: null }, plus || {})); };
     const NUL = ['Aucun', 'Aucune', 'Rien'];
     const bascM = (id: any, o: any) => { const cur = Array.isArray(R[id]) ? R[id].slice() : []; let nx; if (NUL.indexOf(o) >= 0) nx = cur.indexOf(o) >= 0 ? [] : [o]; else { nx = cur.filter((x) => NUL.indexOf(x) < 0); const i = nx.indexOf(o); if (i >= 0) nx.splice(i, 1); else nx.push(o); } repondre(id, nx); };
 
@@ -724,31 +742,48 @@ export function vueRubis(S: EtatRubis, D: DonneesRubis, ctx: ContexteRubis): any
 
     /* ── Temps 3 · Son choix ── */
     const horizons = [['venue', 'Une venue'], ['trimestre', 'Trois mois']].map((x) => ({ t: x[1], style: pile(hz === x[0], ';min-width:120px'), on: () => ctx.pose(Object.assign({}, RAZ, { horizon: x[0], edits: {}, dernier: null, avant: null })) }));
-    const presets = [2, 3, 4].map((n) => ({ t: String(n), style: pile(Math.max(2, Math.min(nEnv, dist.length)) === n, ';min-width:48px;justify-content:center') + (dist.length < n ? ';color:#4A4D6B;border:1px dashed #D3D5E5;cursor:default' : ''), on: () => { if (dist.length >= n) ctx.pose(Object.assign({}, RAZ, { env: n })); } }));
+    /* « 4 » se touche dès qu'il y a un devis : il montre la Sur mesure, à remplir */
+    const presets = [2, 3, 4].map((n) => { const peutN = n === 4 ? aDevis : dist.length >= n; const actif = nEnv === 4 ? n === 4 : Math.max(2, Math.min(nEnv, dist.length)) === n; return { t: String(n), style: pile(actif, ';min-width:48px;justify-content:center') + (!peutN ? ';color:#4A4D6B;border:1px dashed #D3D5E5;cursor:default' : ''), on: () => { if (peutN) ctx.pose(Object.assign({}, RAZ, { env: n })); } }; });
     const ajusteOn = !!S.ajuste;
     const visee = [0, CIBLES_DE_RUBIS.confort, CIBLES_DE_RUBIS.signature, 0];
+    /* Chercher au Catalogue : sans accents ni majuscules, les lettres fon ramenées à la latine voisine */
+    const norm = (t: any) => String(t || '').toLowerCase().replace(/ɔ/g, 'o').replace(/ɛ/g, 'e').replace(/ɖ/g, 'd').normalize('NFD').replace(/[̀-ͯ]/g, '');
+    const cherche = norm(S.cherche);
     const marches = E.map((p) => {
       const pct = p.j ? Math.round((p.t / E[0].t - 1) * 100) : 0;
-      const hors = (p.r === 1 || p.r === 2) && Math.abs(p.t - tA * visee[p.r]) > tol;
-      const ecart = !p.j ? 'La base' : p.r === 3 ? '+ ' + Math.round((p.t / E[2].t - 1) * 100) + ' % sur la Signature' + (p.t < E[2].t * 1.0995 || p.t > E[2].t * 1.2005 ? ' · visé + 10 à 20 %' : '') : '+ ' + pct + ' %' + (hors ? ' · visé + ' + Math.round((visee[p.r] - 1) * 100) + ' %' : '');
+      const sm = p.i === SM;
+      const hors = !sm && (p.r === 1 || p.r === 2) && Math.abs(p.t - tA * visee[p.r]) > tol;
+      /* La Sur mesure se compare à la plus riche des autres envoyées (la Signature, d'ordinaire) */
+      const ref = sm ? E.filter((q) => q.i !== SM).slice(-1)[0] : null;
+      const pctRef = ref && ref.t ? Math.round((p.t / ref.t - 1) * 100) : 0;
+      const ecartSM = !ref ? 'À la main' : (pctRef < 0 ? '− ' + -pctRef : '+ ' + pctRef) + ' % sur ' + (ref.r === 0 ? 'l’Essentiel' : 'la ' + ref.nom) + (surMesureMain ? ' · à la main' : ref && (p.t < ref.t * 1.0995 || p.t > ref.t * 1.2005) ? ' · visé + 10 à 20 %' : '');
+      const ecart = !p.j ? 'La base' : sm ? ecartSM : '+ ' + pct + ' %' + (hors ? ' · visé + ' + Math.round((visee[p.r] - 1) * 100) + ' %' : '');
       const e = edits[p.i] || {}; const ret = e.ret || [];
       const ajouts = !ajusteOn ? [] : base[p.i].filter((l: any) => ret.indexOf(l.k) >= 0).map((l: any) => ({ t: 'Remettre · ' + l.nom, on: () => poseEdit(p.i, (x: any) => { x.ret = x.ret.filter((k: any) => k !== l.k); return x; }) }))
         .concat(appels.filter((c) => !p.ls.some((l) => l.k === c.k) && peut(p.ls, c)).slice(0, 6).map((c) => ({ t: c.nom + (c.w ? ' · sem. ' + c.w : '') + ' · ' + nb(c.xof), on: () => poseEdit(p.i, (x: any) => { if (x.aj.indexOf(cleDe(c)) < 0) x.aj.push(cleDe(c)); return x; }) })));
+      /* La Sur mesure, en ajustant : tout le Catalogue et la Gamme, au mot tapé ; ce qui s'y pose vraiment */
+      const enMain = sm && ajusteOn;
+      const trouves = !enMain || cherche.length < 2 ? [] : Object.keys(LG).filter((id) => !p.ls.some((l: any) => l.id === id) && norm(LG[id].n + ' ' + (LG[id].cl || '')).indexOf(cherche) >= 0)
+        .map((id) => ligneLibre(id)).filter((c) => (c.xof > 0 || c.ded) && !!apres(p.ls, c)).slice(0, 8)
+        .map((c) => ({ t: c.nom + ' · ' + nb(c.xof), on: () => poseEdit(p.i, (x: any) => { if (x.libres.indexOf(c.id) < 0) x.libres.push(c.id); return x; }, { cherche: '' }) }));
       const choisi = choix === p.j; const conseil = cons === p.j;
       return { rang: 'Proposition ' + (p.j + 1), nom: p.nom, prix: fmt(p.net), rem: rem ? fmt(p.t) + ' − ' + fmt(p.rem) + ' de remise' : '', sRem: rem ? 'font-size:13px;font-weight:500;color:#7C4C2C' : 'display:none', ecart, sEcart: 'font-size:13px;min-height:18px;color:' + (hors ? '#7C4C2C' : '#4A4D6B') + (hors ? ';font-weight:500' : ''),
         puce: choisi ? 'Son choix' : conseil ? 'Conseillée' : '', sPuce: choisi ? puce('#1E2150', '#F6F1E7') : conseil ? puce('#F1DDC9', '#7C4C2C') : 'display:none',
         groupes: [0, 1, 2].map((g) => ({ titre: GT[g], lignes: p.ls.filter((l) => grp(l) === g).map((l) => ({ t: nomDe(l), pq: sousDe(l), p: prixDit(l),
-          ret: () => poseEdit(p.i, (x: any) => { const cles = (l.de || [l.id]).map((id: any) => id + '@' + l.w); const avantN = x.aj.length; if (l.ajoute) x.aj = x.aj.filter((k: any) => cles.indexOf(k) < 0); if (x.aj.length === avantN && x.ret.indexOf(l.k) < 0) x.ret.push(l.k); return x; }),
+          ret: () => poseEdit(p.i, (x: any) => { if (l.libre) { x.libres = x.libres.filter((id: any) => id !== l.id); return x; } const cles = (l.de || [l.id]).map((id: any) => id + '@' + l.w); const avantN = x.aj.length; if (l.ajoute) x.aj = x.aj.filter((k: any) => cles.indexOf(k) < 0); if (x.aj.length === avantN && x.ret.indexOf(l.k) < 0) x.ret.push(l.k); return x; }),
           sRet: ajusteOn && !estActe(l) ? 'flex:0 0 auto;width:44px;height:44px;margin:-10px -8px -10px 0;border:0;background:transparent;color:#7C4C2C;font-size:20px;line-height:1' : 'display:none' })) })).filter((g) => g.lignes.length),
         compris: comprisDit(p.ls).length ? 'Compris : ' + comprisDit(p.ls).join(' · ') : '', sCompris: comprisDit(p.ls).length ? 'font-size:13px;line-height:1.45;color:#4A4D6B' : 'display:none',
-        ajuste: ajusteOn && ajouts.length > 0, ajouts, duree: [dureeDit(p.ls), 'Acompte ' + fmt(acompteDe(Math.max(0, p.net - koko)))].filter(Boolean).join(' · '),
+        ajuste: ajusteOn && (ajouts.length > 0 || enMain), ajouts, surMesure: sm,
+        aCherche: enMain, chercheVal: S.cherche || '', onCherche: (ev: any) => ctx.pose({ cherche: String(ev.target.value || '').slice(0, 40) }), trouves,
+        chercheDit: enMain ? (cherche.length < 2 ? 'Tout le Catalogue et la Gamme : tapez un mot.' : trouves.length ? '' : 'Rien à ce mot, ou déjà dans la proposition.') : '',
+        duree: [dureeDit(p.ls), 'Acompte ' + fmt(acompteDe(Math.max(0, p.net - koko)))].filter(Boolean).join(' · '),
         on: () => ctx.pose({ issue: 'choisit', choix: p.j, date: null, motif: null }), choisirLabel: choisi ? 'Choisie' : gn('Elle prend celle-ci'),
         sChoisir: 'font:inherit;font-size:15px;font-weight:500;min-height:48px;border-radius:3px;border:1px solid ' + (choisi ? '#1E2150' : '#7B82AD') + ';background:' + (choisi ? '#1E2150' : '#FFFFFF') + ';color:' + (choisi ? '#F6F1E7' : '#131532'),
         style: 'display:flex;flex-direction:column;gap:10px;background:#FFFFFF;border-radius:3px;padding:18px;border:1px solid ' + (choisi ? '#1E2150' : '#E3DACB') + ';border-top:3px solid ' + (choisi ? '#1E2150' : conseil ? '#B97A4A' : '#E3DACB') };
     });
     const horsCible = E.some((p) => (p.r === 1 || p.r === 2) && Math.abs(p.t - tA * visee[p.r]) > tol);
     const arr = (n: any) => Math.round(n / 500) * 500;
-    const calcul = !aDevis ? '' : 'Visé : Confort ' + fmt(arr(tA * CIBLES_DE_RUBIS.confort)) + ' · Signature ' + fmt(arr(tA * CIBLES_DE_RUBIS.signature)) + ' · à ' + fmt(arr(tol)) + ' près.' + (horsCible ? ' Rien d’autre n’est appelé : l’écart réel est montré.' : '') + (E.length < 2 ? ' Il en faut deux : ajoutez une ligne.' : '');
+    const calcul = !aDevis ? '' : 'Visé : Confort ' + fmt(arr(tA * CIBLES_DE_RUBIS.confort)) + ' · Signature ' + fmt(arr(tA * CIBLES_DE_RUBIS.signature)) + ' · à ' + fmt(arr(tol)) + ' près.' + (horsCible ? ' Rien d’autre n’est appelé : l’écart réel est montré.' : '') + (surMesureMain ? ' La Sur mesure, faite à la main, part toujours.' : '') + (E.length < 2 ? ' Il en faut deux : ajoutez une ligne.' : '');
     const aPrevoir = aPrevoirL.map((c) => ({ t: c.nom, pq: c.p + (c.w ? ' · dans ' + c.w + ' semaines' : ''), p: fmt(c.xof) }));
     const forfaits = forfaitsL.map((c) => ({ t: c.nom, pq: venuesDe(c.inc) + ' · au lieu de ' + fmt(separement(c.id)), p: fmt(c.xof) }))
       .concat(fidelite ? [{ t: 'Rituel Fidélité', pq: gn('Revenue à temps') + ', à ' + fidelite.w + ' semaines · 20 % de moins', p: fmt(fidelite.xof) + ' la venue' }] : []);

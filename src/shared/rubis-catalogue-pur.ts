@@ -245,3 +245,25 @@ export function lignesDeRubis<F extends FicheLue, P extends ProduitLu>(s: Source
   }
   return L;
 }
+
+/** TOUT LE CATALOGUE, POUR LA « SUR MESURE » (lot 5, 18 décembre 2026).
+    Les fiches et les produits que Rubis ne connaît pas par ses clés, chiffrés
+    pour sa tête, pour que la Maison les pose à la main dans la quatrième
+    proposition. Chaque ligne a son propre emplacement (`libre:<id>`) : elle ne
+    remplace rien et rien ne la remplace. Une fiche archivée, ou qui ne vaut
+    rien au Catalogue (un « sur devis »), n'y est pas. */
+export function lignesLibresDeRubis<F extends FicheLue, P extends ProduitLu>(s: SourcesDeRubis<F, P>): Record<string, LigneRubis> {
+  const L: Record<string, LigneRubis> = {};
+  const connue = (cle: string) => !!LIGNES_DE_RUBIS[cle] || CLES_INCLUSES_DE_RUBIS.includes(cle);
+  for (const f of s.fiches) {
+    if (f.archived || connue(f.id) || connue(cleDeLaFiche(f, s.fiches))) continue;
+    const p = LONGUEURS_DE_RUBIS.map((l) => Math.max(0, Math.round(s.prix(f, l) || 0)));
+    if (!p.some((x) => x > 0)) continue;
+    L[f.id] = { e: 'libre:' + f.id, n: f.name, th: 'libre', cl: f.enClair || f.name, p, m: LONGUEURS_DE_RUBIS.map((l) => s.duree(f, l)), li: 1 };
+  }
+  for (const pr of s.produits) {
+    if (connue(pr.id) || !(pr.priceXof > 0)) continue;
+    L[pr.id] = { e: 'libre:' + pr.id, n: pr.name, th: 'libre', cl: pr.name, t: 'p', p: pr.priceXof, st: Math.max(0, s.stock(pr)), li: 1 };
+  }
+  return L;
+}
