@@ -2,7 +2,7 @@
 
 État au 15 août 2026. À lire en premier dans une nouvelle session.
 
-## LE GESTE UNIQUE DE LA VEILLE : 18 décembre 2026, CONSTRUIT (à mettre en ligne : le Trône seul ; aucune fonction, aucune migration, aucun secret, aucun modèle Meta)
+## LE GESTE UNIQUE DE LA VEILLE : 18 décembre 2026, EN LIGNE (Trône build 20261218105326 @ f8d1555ee, gh-pages 040a38569, 653/653 identiques au servi ; le Trône seul, aucune fonction, aucune migration, aucun secret, aucun modèle Meta ; aucun essai réel : le premier usage de Yéman au Carnet sera l'essai)
 
 Yéman, le 18 décembre, après avoir dû faire deux gestes pour la séance d'hier d'une cliente : « je ne veux pas deux gestes, remets-moi le geste unique « Terminer la séance · envoyer la facture » pour les RDV de la veille aussi ».
 
