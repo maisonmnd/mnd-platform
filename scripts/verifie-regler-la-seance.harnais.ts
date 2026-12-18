@@ -189,6 +189,14 @@ dit('« Terminer la seance » : le lien seulement quand la fonction repond, le r
     [/if \(envoyer && a\.date < todayISO\(\) && h\.facture && !h\.deja\) void envoiDeLaPiece\.aRegler\(h\.facture\.id, a\.date, \{ memePasse: true \}\);/.test(t),
       /\{a\.date < todayISO\(\) && dueX > 0 && \(\s*<button onClick=\{termineEtEnvoie\}>Terminer la séance · envoyer la facture<\/button>/.test(t),
       (t.match(/termineLaSeance\(a, true\)/g) ?? []).length]);
+  /* « Quand tu émets la facture de la veille, il faut le faire à la date du RDV initial » (Yéman,
+     18 décembre 2026) : la pièce que ce geste émet (honoreSansEncaisser → factureAEnvoyer →
+     factureNeuveDuRituel) porte le jour du rituel, et le message dit ce jour-là. */
+  const act = sansCommentaires(lis('src/apps/trone/routes/clients/actions.tsx'));
+  const fnf = act.slice(act.indexOf('export function factureNeuveDuRituel('), act.indexOf('export function emettreLaPieceDuRituelRegle('));
+  dit('... et sa facture porte la date du rendez-vous, pas celle du jour ou on la termine (18 decembre)', [true, true, true],
+    [fnf.length > 0 && /date: appt\.date \|\| undefined,/.test(fnf), /const r = factureAEnvoyer\(maj, byId, maj\.branchId,/.test(act),
+      /if \(envoyer && a\.date < todayISO\(\) && h\.facture && !h\.deja\) void envoiDeLaPiece\.aRegler\(h\.facture\.id, a\.date,/.test(t)]);
   dit('la fenetre d encaissement est retiree (Portes V7) : actions.tsx n envoie plus rien', false,
     /envoiDeLaPiece|PayAppointmentModal/.test(sansCommentaires(lis('src/apps/trone/routes/clients/actions.tsx'))));
 }
