@@ -38,7 +38,8 @@ const PANNES = [
   { nom: 'une fiche sur deux nommee', mutations: [{ fichiers: PARTOUT,
     avant: 'return fiches.length <= 1 ? appelSeule(f.porteur) : prenomsDits(fiches.map(prenomDe));', apres: 'return appelSeule(f.porteur);' }] },
   { nom: 'un nom de famille dit', mutations: [{ fichiers: PARTOUT,
-    avant: "export const prenomDeLaTete = (nom: unknown): string => String(nom ?? '').trim().split(/\\s+/)[0] ?? '';", apres: "export const prenomDeLaTete = (nom: unknown): string => String(nom ?? '').trim();" }] },
+    // Depuis le prénom composé (prenomDUsage), la tête se dit par prenomDUsage : la panne vise cette forme-là.
+    avant: "export const prenomDeLaTete = (nom: unknown, usage?: unknown): string => prenomDUsage({ name: nom, prenomUsage: usage });", apres: "export const prenomDeLaTete = (nom: unknown, usage?: unknown): string => String(nom ?? '').trim();" }] },
   { nom: 'un foyer de deux numeros fondu en un', mutations: [{ fichiers: PARTOUT,
     avant: '`foyer|${t.foyerId}|${t.date.slice(0, 10)}|${numero}`', apres: '`foyer|${t.foyerId}|${t.date.slice(0, 10)}`' }] },
   { nom: 'deux enfants hors d un foyer reunis', mutations: [{ fichiers: PARTOUT,
