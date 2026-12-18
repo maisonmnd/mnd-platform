@@ -2,7 +2,7 @@
 
 État au 15 août 2026. À lire en premier dans une nouvelle session.
 
-## RUBIS, LOT 4a, L'ENTRÉE DEPUIS LE RENDEZ-VOUS DU JOUR : 18 décembre 2026, CONSTRUIT (à mettre en ligne : le Trône seul ; aucune fonction, aucune migration, aucun secret, aucun réglage, aucun modèle Meta)
+## RUBIS, LOT 4a, L'ENTRÉE DEPUIS LE RENDEZ-VOUS DU JOUR : 18 décembre 2026, EN LIGNE (Trône build 20261218154224 @ 1704d8989, 655/655 identiques au servi ; le Trône seul, aucune fonction, aucune migration, aucun secret, aucun réglage, aucun modèle Meta)
 
 Le lot 4 (« continue », 18 décembre) en trois morceaux : 4a l'entrée depuis le rendez-vous du jour, 4b les trois prix en fiches du Catalogue, 4c la page des règles. 4a d'abord, parce qu'il ne touche à rien d'autre.
 
