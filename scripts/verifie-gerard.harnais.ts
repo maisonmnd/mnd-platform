@@ -23,6 +23,7 @@ import { departDeLaCarte, lignesDuPassage, lignesNeuves, remisesAFabriquer, serv
 import { REGLES_PAR_DEFAUT } from '../src/shared/salle-des-envois';
 import { ACCUSE_DU_STOP, charge, estUnStop, GESTE_DU_LIBELLE, lisLeBoutonDeLAssistant, retourDuBouton, reponseDuGeste, suiteDuGarder, mainPourLEquipe, MOTIF_NE_PEUT_PLUS } from '../src/shared/assistant-reponses-pur';
 import { copiesAJour } from './copie-dans-le-centre.mjs';
+import { alerteDesTouchersPerdus } from '../src/shared/touchers-perdus-pur';
 import { QUESTION_DE_L_ACCORD, BOUTONS_DE_L_ACCORD, BOUTON_ACCORD_OUI, BOUTON_ACCORD_NON, MERCI_DE_L_ACCORD, MERCI_DU_REFUS, doitDemanderLAccord, accordDuBouton } from '../src/shared/accord-whatsapp-pur';
 import { gerardSeTait } from '../src/shared/gerard-entre-deux-pur';
 
@@ -57,6 +58,16 @@ dit('chaque modèle a un nom Meta « assistant_maison_… », jamais « gerard �
 dit('sept plus un, et deux cartes (27 octobre 2026) : dix modèles, un seul utilitaire, « garder » ; un seul genre de service ; trois portent la carte en image', [10, ['assistant_maison_garder'], ['garder'], ['anniversaire', 'carte', 'carte-foyer']],
   [Object.keys(MODELES_DE_GERARD).length, Object.values(MODELES_DE_GERARD).filter((m) => m.categorie === 'UTILITY').map((m) => m.nom),
     Object.entries(EST_UN_SERVICE).filter(([, v]) => v).map(([k]) => k), Object.entries(MODELES_DE_GERARD).filter(([, m]) => m.enTete === 'image').map(([k]) => k)]);
+/* « Réécris les deux modèles et refais-les approuver » (18 décembre 2026) : « votre prochain reprise des racines » ne doit plus pouvoir s'écrire. */
+const ACCORDE_AU_SOIN = /prochaine? \{\{2\}\}|\{\{2\}\}, prévue?|il est prévu/;
+dit('aucun modèle n’accorde un mot au soin {{2}} (« prochain », « il est prévu », « {{2}}, prévu ») ; « avant » et « envie » se lisent au féminin comme au masculin', [true,
+  'Bonjour Awa, le moment de votre reprise des racines approche : nous vous attendons vers le samedi 19 décembre 2026. Je vous réserve votre place ? Avec un soin ajouté le même jour, votre coiffure de sortie est offerte.',
+  'Bonjour Awa, le moment de votre lavage rituel approche : nous vous attendons vers le samedi 19 décembre 2026. Je vous réserve votre place ? Avec un soin ajouté le même jour, votre coiffure de sortie est offerte.',
+  'Bonjour Awa, pour prendre soin de vos locks d’ici votre couleur végétale, que nous prévoyons bientôt, la Maison vous propose un soin hydratant de 45 minutes. Je vous trouve une place ?'],
+  [Object.values(MODELES_DE_GERARD).every((m) => !ACCORDE_AU_SOIN.test(m.corps)),
+    remplis(MODELES_DE_GERARD.avant.corps, ['Awa', 'reprise des racines', 'vers le samedi 19 décembre 2026']).split('\n')[0],
+    remplis(MODELES_DE_GERARD.avant.corps, ['Awa', 'lavage rituel', 'vers le samedi 19 décembre 2026']).split('\n')[0],
+    remplis(MODELES_DE_GERARD.envie.corps, ['Awa', 'couleur végétale', 'bientôt', 'un soin hydratant de 45 minutes']).split('\n')[0]]);
 
 /* ── 2. La date de cadence et le fil ── */
 const rdvPose = { id: 'p', date: '2026-12-08', time: '10:00', status: 'confirmé', familles: ['resserrage'], venu: false } as RdvDeGerard;
@@ -146,7 +157,7 @@ dit('... une envie il y a vingt jours : pas encore', null, sit(fiche({ traces: [
 dit('... la cadence à 15 jours : pas d’envie, « tout combiner » arrive', null, sit(fiche({ cadence: { iso: plusJours(A, 15), rythmeJours: 45 } })));
 const comb = sit(fiche({ rdvs: [venue(plusJours(A, -100)), venue(plusJours(A, -49))], cadence: { iso: plusJours(A, 7), rythmeJours: 56 } }));
 dit('tout combiner, sept jours avant une date de cadence sans RDV : le modèle « avant », la coiffure offerte avec un soin', ['combiner', 'avant', true],
-  [comb?.genre, comb?.modele, /^Bonjour Madame K\., votre prochain resserrage des racines approche : il est prévu vers le lundi 2 novembre 2026\. Je vous réserve votre place \? Avec un soin ajouté le même jour, votre coiffure de sortie est offerte\.\n\nMaison MND$/.test(comb?.texte ?? '')]);
+  [comb?.genre, comb?.modele, /^Bonjour Madame K\., le moment de votre resserrage des racines approche : nous vous attendons vers le lundi 2 novembre 2026\. Je vous réserve votre place \? Avec un soin ajouté le même jour, votre coiffure de sortie est offerte\.\n\nMaison MND$/.test(comb?.texte ?? '')]);
 const combA = (j: number) => fiche({ rdvs: [venue(plusJours(A, -100)), venue(plusJours(A, -56 + j))], cadence: { iso: plusJours(A, j), rythmeJours: 56 } });
 dit('« avant sa date » se rattrape jusqu’à J-4, avec la date prévue ; à J-3, plus rien ; une fois écrit, il ne revient pas', ['combiner', true, 'combiner', null, null],
   [sit(combA(5))?.genre, !!sit(combA(5))?.pourquoi.some(([k, v]) => k === 'Rattrapage' && /prévu le samedi 24 octobre 2026/.test(v)), sit(combA(4))?.genre, sit(combA(3)),
@@ -628,6 +639,30 @@ dit('le webhook : les boutons de Perle (ses modèles et l’accord) ne vont ni a
      2026, et trois chantiers après ont ajouté les leurs derrière elle) ; la règle reste sur la seule ligne du filtre. */
   [/if \(estUnBoutonDePerle\(e\.bouton\?\.id\)\) continue;/.test(wh), /\.filter\(\(e\) => estNeuf\(e\) && !confies\.has\(e\.numero\)[^\n]* && !estUnBoutonDePerle\(e\.bouton\?\.id\)/.test(wh),
     wh.includes("const estUnBoutonDePerle = (id: string | undefined): boolean => !!lisLeBoutonDeLAssistant(id) || !!accordDuBouton(String(id ?? ''), '');")]);
+/* UN TOUCHER DE PERLE SANS SUITE (18 décembre 2026, « Pose l'alerte ») : ce que ⑤ bis·4 ne peut rattacher prévient la direction. */
+const blocDesTouchers = (s: string) => {
+  const d = s.indexOf('/* ⟨touchers-perdus⟩ */');
+  const f = s.indexOf('/* ⟨/touchers-perdus⟩ */');
+  return d >= 0 && f > d ? s.slice(d, f).replace(/\r\n/g, '\n') : '';
+};
+const touchersPur = readFileSync('src/shared/touchers-perdus-pur.ts', 'utf8');
+dit('un toucher de Perle sans suite : le webhook porte le bloc ⟨touchers-perdus⟩ à l’identique', [true, true],
+  [blocDesTouchers(touchersPur).length > 500, blocDesTouchers(touchersPur) === blocDesTouchers(wh)]);
+const AWA = { numero: '22990000001', nom: 'Madame Awa Hounkpè' };
+dit('... l’alerte dit le prénom (sans civilité), jamais le texte, et ouvre son fil ; le même numéro deux fois, une seule ; sans nom, le numéro ; deux numéros, le compte ; rien de perdu, rien ne sonne', [
+  { titre: 'Awa a répondu à Perle', corps: 'Perle n’a pas pu y donner suite. Vous avez 24 h pour lui répondre librement.', url: '/trone/#/perle?vue=conversations&n=22990000001&ouvre=1' },
+  'Awa a répondu à Perle', '22990000002 a répondu à Perle',
+  { titre: '2 réponses à Perle sans suite', corps: 'Perle n’a pas pu y donner suite. Vous avez 24 h pour leur répondre librement.', url: '/trone/#/perle?vue=conversations' },
+  null],
+  [alerteDesTouchersPerdus([AWA]), alerteDesTouchersPerdus([AWA, AWA])?.titre, alerteDesTouchersPerdus([{ numero: '22990000002', nom: '' }])?.titre,
+    alerteDesTouchersPerdus([AWA, { numero: '22990000002', nom: 'Éliane' }]), alerteDesTouchersPerdus([])]);
+const bis4 = wh.slice(wh.indexOf("⑤ bis·4 L'ASSISTANT MAISON ENTEND"), wh.indexOf("if (!estNeuf(e) || e.bouton || !estUnStop(e.texte)"));
+dit('... dans le webhook : les trois abandons d’un bouton de Perle et l’accord sans fiche sont comptés, puis la direction seule est prévenue, après les deux boucles', [3, true, true, true],
+  [(bis4.match(/toucherPerdu\(e\); continue; \}/g) ?? []).length,
+    bis4.includes("dis('assistant · ligne introuvable'); toucherPerdu(e); continue; }") && bis4.includes("dis('assistant · numéro étranger à la ligne'); toucherPerdu(e); continue; }"),
+    bis4.includes('if (ecrites === 0) toucherPerdu(e);'),
+    bis4.includes('await previensLesTelephones(sb, alerteDesTouchersPerdus(touchersPerdus), null, touchersPerdus.length);')
+      && bis4.indexOf('await previensLesTelephones(sb, alerteDesTouchersPerdus(') > bis4.indexOf('if (ecrites === 0) toucherPerdu(e);')]);
 dit('... « garder » : la suite pure, la marque sur le rendez-vous, la main dans fils_automate', [true, true, true],
   [wh.includes('suite = suiteDuGarder(b.geste, { quandIso: e.quand,'), wh.includes('.update({ data: { ...rdv, ...suite.marques } })'),
     /from\('fils_automate'\)\.upsert\(\s*\{ id: idMain, branch_id: fiche\.branchId \?\? null, data: mainPourLEquipe\(/.test(wh)]);

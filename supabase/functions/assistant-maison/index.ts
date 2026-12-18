@@ -800,8 +800,8 @@ var SIGNATURE = "Maison MND";
 var IMAGE_DE_LA_CARTE = "https://maisonmnd.com/trone/assets/cartes/carte-anniversaire.png";
 var CORPS = {
   garder: { nom: "assistant_maison_garder", categorie: "UTILITY", corps: "Bonjour {{1}}, petit rappel de la Maison : votre rendez-vous de {{2}} est prévu {{3}}. Pouvez-vous nous confirmer votre venue ?", boutons: ["Oui, je viens", "Changer l’heure", "Je ne peux plus"] },
-  avant: { nom: "assistant_maison_avant", categorie: "MARKETING", corps: "Bonjour {{1}}, votre prochain {{2}} approche : il est prévu {{3}}. Je vous réserve votre place ? Avec un soin ajouté le même jour, votre coiffure de sortie est offerte.", boutons: ["Oui", "Avec le soin", "Pas cette fois"] },
-  envie: { nom: "assistant_maison_envie", categorie: "MARKETING", corps: "Bonjour {{1}}, pour prendre soin de vos locks avant votre prochain {{2}}, prévu {{3}}, la Maison vous propose {{4}}. Je vous trouve une place ?", boutons: ["Oui", "Pas cette fois"] },
+  avant: { nom: "assistant_maison_avant", categorie: "MARKETING", corps: "Bonjour {{1}}, le moment de votre {{2}} approche : nous vous attendons {{3}}. Je vous réserve votre place ? Avec un soin ajouté le même jour, votre coiffure de sortie est offerte.", boutons: ["Oui", "Avec le soin", "Pas cette fois"] },
+  envie: { nom: "assistant_maison_envie", categorie: "MARKETING", corps: "Bonjour {{1}}, pour prendre soin de vos locks d’ici votre {{2}}, que nous prévoyons {{3}}, la Maison vous propose {{4}}. Je vous trouve une place ?", boutons: ["Oui", "Pas cette fois"] },
   place: { nom: "assistant_maison_place", categorie: "MARKETING", corps: "Bonjour {{1}}, il est temps de votre {{2}} : nous avons de la place {{3}}. Je vous en garde une ?", boutons: ["Oui", "Une autre date", "Pas cette fois"] },
   anniversaire: { nom: "assistant_maison_anniversaire", categorie: "MARKETING", enTete: "image", corps: "Joyeux anniversaire {{1}} ! Toute la Maison vous souhaite une très belle année. Pour l’occasion, une attention vous attend sur votre prochain soin, jusqu’au {{2}}.", boutons: ["Merci, je réserve", "Merci"] },
   carte: { nom: "assistant_maison_carte_anniversaire", categorie: "MARKETING", enTete: "image", corps: "Joyeux anniversaire {{1}} ! Toute la Maison vous souhaite une très belle journée, et une année douce et lumineuse.", boutons: ["Merci"] },
@@ -1854,7 +1854,7 @@ var noteLeRefus = (porte, attendue, recue) => {
 };
 
 // scripts/serveur/assistant-maison.ts
-var VERSION = "2026-12-15-a";
+var VERSION = "2026-12-18-a";
 var json = (corps, status = 200) => new Response(JSON.stringify(corps), { status, headers: { "content-type": "application/json" } });
 var jourDuSalon = (ms) => new Date(ms + 36e5).toISOString().slice(0, 10);
 var heureDuSalon2 = (ms) => {

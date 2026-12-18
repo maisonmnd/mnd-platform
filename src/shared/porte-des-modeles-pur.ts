@@ -197,7 +197,7 @@ export const REGISTRE_DES_MODELES: readonly EntreeDuRegistre[] = [
   },
   {
     famille: 'perle-avant', type: 'gerard', genres: ['avant'], modeles: ['assistant_maison_avant'], secrets: [], depose: 'assistant-maison (le passage du matin de Perle)',
-    pourQuoi: 'Le prochain soin qui approche : « Bonjour {{1}}, votre prochain {{2}} approche : il est prévu {{3}}. Je vous réserve votre place ? »',
+    pourQuoi: 'Le prochain soin qui approche : « Bonjour {{1}}, le moment de votre {{2}} approche : nous vous attendons {{3}}. Je vous réserve votre place ? »',
     quand: 'Quand sa cadence annonce le prochain soin, sans rendez-vous encore posé.',
     appel: 1, rdv: false, rappel: true, unParTete: true, porte: 'toutes',
   },

@@ -144,7 +144,7 @@ import webpush from 'npm:web-push@3.6.7';
 
 /** LA VERSION DE CE FICHIER, dite par le contrôle de santé. Sans elle on ne
     sait pas quel code tourne vraiment. À incrémenter à chaque déploiement. */
-const VERSION = '2026-12-16-a · « je confirme avant d arriver » (un oui remis a plus tard) ne va plus a la porte du site comme un oui, il va a Opale ; 2026-12-15-b · la réception accuse d abord : la livraison gardée dans livraisons_wa (0293), 200 à Meta, le reste en tâche de fond, chaque appel à la base borné (10 s, 30 s le coffre) ; base instable avant le rangement : rien ne se joue, la livraison se retente puis la reprise du cron la passe, dans l ordre de chaque numéro ; un geste ne se joue jamais deux fois (data.livraison, rangee_le) ; 503 tout de suite si même la garde échoue ; 2026-12-15-a · le toucher « Versée » de l engagement du 1er (dime-versee:) relaye a cloture-du-jour, ni automate ni alerte ; 2026-12-09-a · l équipe à part dans les notifications (demande de Y.) : l alerte du téléphone pour une personne de l équipe dit « Équipe · Prénom vous écrit » (son nom lu dans team), celle d un prestataire « Prestataire · … », toute alerte ouvre les Conversations de Perle (gerard?vue=conversations&n=…&ouvre=1), plusieurs personnes : « Dont N de l équipe » ; 2026-11-18-e · le « Non merci » aux nouvelles ne promet plus « rien d autre » : la carte d anniversaire continue (choix de Yéman) ; 2026-11-18-d · les vocaux s écoutent (Whisper large-v3-turbo chez Groq, le moteur de VoxBubble, clé GROQ_API_KEY) avant que le message soit rangé, et leur transcription s écrit sur le message (transcription : compris, texte, langue, motif) pour Opale et le Trône ; 2026-11-18-c · le Oui d un message de Perle qui porte une proposition va a l automate (perle: { ligneId }), qui pose la place ; Ma Couronne en secours ; 2026-11-18-b · le message de la place tenue que Meta dit non remis (« failed » sur sa ligne att-…) est rendu à la porte du site, qui confirme la place sans attente ; « Je confirme » écrit confirme toutes les places du numéro (à la porte du site) ; 2026-11-18-a · la place tenue depuis le site : « Je confirme » et « Un autre moment » (le bouton, ou « Je confirme » écrit) sont rendus à la porte du site (demande-submit), qui confirme, dit l acompte ou rend la place ; le bouton de la paie (PAIE_RECU, PAIE_PASENCORE) reconnaît le numéro par sa clé ; 2026-11-15-a · le « Je confirme » et « Un autre moment » d une proposition (REPRISE_OK, REPRISE_AUTRE) reconnaissent le numero par sa cle : Meta livre 229 et huit chiffres, la fiche porte 229 01 ; 2026-11-11-a · les boutons de la paie (PAIE_RECU, PAIE_PASENCORE) s écrivent sur le registre des envois MTN, venus du seul numéro à qui le message est parti, sans automate ni sonnerie ; une fiche sans date de naissance sous un payeur ne parle pas sur son numero : le payeur parle ; une fiche d enfant n est jamais la voix du numero : le message et l appel portent l adulte, le payeur, ou personne ; les boutons de garder : changer l heure va a l automate, je ne peux plus passe la main ; Opale a 120 s pour son tour ; la prochaine séance de l abonnée (PROCHAINE_OK, PROCHAINE_AUTRE) : « Oui, je réserve » pose la séance couverte par sa formule sous le verrou du serveur (reserver_une_seance_incluse_par_la_maison, 0198) et la confirme en une phrase, la ligne conf-<rdv>-whatsapp taisant le modèle de confirmation-rdv sauf si la phrase ne part pas ; une suite déjà posée ne se pose pas deux fois ; « Une autre date » passe la main à la conversation sans rien poser ; venus du seul numéro à qui le message est parti';
+const VERSION = '2026-12-18-a · un toucher de Perle sans suite (ligne introuvable, numero absent de la fiche de la ligne, reponse refusee, accord sans fiche) previent la direction au prenom, jamais le texte (touchers-perdus-pur) ; 2026-12-16-a · « je confirme avant d arriver » (un oui remis a plus tard) ne va plus a la porte du site comme un oui, il va a Opale ; 2026-12-15-b · la réception accuse d abord : la livraison gardée dans livraisons_wa (0293), 200 à Meta, le reste en tâche de fond, chaque appel à la base borné (10 s, 30 s le coffre) ; base instable avant le rangement : rien ne se joue, la livraison se retente puis la reprise du cron la passe, dans l ordre de chaque numéro ; un geste ne se joue jamais deux fois (data.livraison, rangee_le) ; 503 tout de suite si même la garde échoue ; 2026-12-15-a · le toucher « Versée » de l engagement du 1er (dime-versee:) relaye a cloture-du-jour, ni automate ni alerte ; 2026-12-09-a · l équipe à part dans les notifications (demande de Y.) : l alerte du téléphone pour une personne de l équipe dit « Équipe · Prénom vous écrit » (son nom lu dans team), celle d un prestataire « Prestataire · … », toute alerte ouvre les Conversations de Perle (gerard?vue=conversations&n=…&ouvre=1), plusieurs personnes : « Dont N de l équipe » ; 2026-11-18-e · le « Non merci » aux nouvelles ne promet plus « rien d autre » : la carte d anniversaire continue (choix de Yéman) ; 2026-11-18-d · les vocaux s écoutent (Whisper large-v3-turbo chez Groq, le moteur de VoxBubble, clé GROQ_API_KEY) avant que le message soit rangé, et leur transcription s écrit sur le message (transcription : compris, texte, langue, motif) pour Opale et le Trône ; 2026-11-18-c · le Oui d un message de Perle qui porte une proposition va a l automate (perle: { ligneId }), qui pose la place ; Ma Couronne en secours ; 2026-11-18-b · le message de la place tenue que Meta dit non remis (« failed » sur sa ligne att-…) est rendu à la porte du site, qui confirme la place sans attente ; « Je confirme » écrit confirme toutes les places du numéro (à la porte du site) ; 2026-11-18-a · la place tenue depuis le site : « Je confirme » et « Un autre moment » (le bouton, ou « Je confirme » écrit) sont rendus à la porte du site (demande-submit), qui confirme, dit l acompte ou rend la place ; le bouton de la paie (PAIE_RECU, PAIE_PASENCORE) reconnaît le numéro par sa clé ; 2026-11-15-a · le « Je confirme » et « Un autre moment » d une proposition (REPRISE_OK, REPRISE_AUTRE) reconnaissent le numero par sa cle : Meta livre 229 et huit chiffres, la fiche porte 229 01 ; 2026-11-11-a · les boutons de la paie (PAIE_RECU, PAIE_PASENCORE) s écrivent sur le registre des envois MTN, venus du seul numéro à qui le message est parti, sans automate ni sonnerie ; une fiche sans date de naissance sous un payeur ne parle pas sur son numero : le payeur parle ; une fiche d enfant n est jamais la voix du numero : le message et l appel portent l adulte, le payeur, ou personne ; les boutons de garder : changer l heure va a l automate, je ne peux plus passe la main ; Opale a 120 s pour son tour ; la prochaine séance de l abonnée (PROCHAINE_OK, PROCHAINE_AUTRE) : « Oui, je réserve » pose la séance couverte par sa formule sous le verrou du serveur (reserver_une_seance_incluse_par_la_maison, 0198) et la confirme en une phrase, la ligne conf-<rdv>-whatsapp taisant le modèle de confirmation-rdv sauf si la phrase ne part pas ; une suite déjà posée ne se pose pas deux fois ; « Une autre date » passe la main à la conversation sans rien poser ; venus du seul numéro à qui le message est parti';
 
 /** LE POIDS QU'UNE PIÈCE REÇUE PEUT FAIRE : le plafond du compartiment
     `whatsapp` (0102). Au-delà, le fichier reste chez Meta et le fil le dit. */
@@ -951,6 +951,31 @@ function alerteDuTelephone(arrivees: readonly Arrivee[], pourLaDirection: boolea
     url: '/trone/#/',
   };
 }
+
+/* UN TOUCHER DE PERLE SANS SUITE (18 décembre 2026) : recopié TEL QUEL de
+   src/shared/touchers-perdus-pur.ts, entre ses bornes ; le banc de Perle
+   compare les deux textes. LES DEUX CHANGENT ENSEMBLE. */
+/* ⟨touchers-perdus⟩ */
+export type ToucherPerdu = { numero: string; nom: string };
+/** L'alerte de la direction pour les touchers sans suite d'une livraison ; rien de perdu, null. */
+export function alerteDesTouchersPerdus(perdus: readonly ToucherPerdu[]): { titre: string; corps: string; url: string } | null {
+  const numeros = [...new Set(perdus.map((p) => p.numero))];
+  if (numeros.length === 0) return null;
+  if (numeros.length === 1) {
+    const p = perdus.find((x) => x.numero === numeros[0]) as ToucherPerdu;
+    return {
+      titre: `${prenomDe(p.nom) || p.numero} a répondu à Perle`,
+      corps: 'Perle n’a pas pu y donner suite. Vous avez 24 h pour lui répondre librement.',
+      url: `/trone/#/perle?vue=conversations&n=${p.numero}&ouvre=1`,
+    };
+  }
+  return {
+    titre: `${numeros.length} réponses à Perle sans suite`,
+    corps: 'Perle n’a pas pu y donner suite. Vous avez 24 h pour leur répondre librement.',
+    url: '/trone/#/perle?vue=conversations',
+  };
+}
+/* ⟨/touchers-perdus⟩ */
 
 /** Previent les telephones abonnes. Ne leve JAMAIS : une alerte manquee ne
     doit pas faire echouer le rangement du message, ni la reponse a Meta. */
@@ -3248,20 +3273,28 @@ async function entendsLaLivraison(charge: Record<string, any>, ctx: ContexteDeLa
      SEUL SON NUMÉRO RÉPOND POUR ELLE, comparé sous sa forme courte. */
   const couronneUrl = (Deno.env.get('COURONNE_URL') ?? 'https://maisonmnd.com/couronne/').trim();
   const offrirUrl = (Deno.env.get('OFFRIR_URL') ?? 'https://maisonmnd.com/offrir/').trim();
+  /* UN TOUCHER SANS SUITE (18 décembre 2026, « Pose l'alerte ») : chaque
+     bouton de Perle que cette boucle ne peut rattacher, et chaque accord qui
+     n'écrit sur aucune fiche, sonne à la direction après les deux boucles
+     (`alerteDesTouchersPerdus`, plus haut). Le prénom, jamais le texte. */
+  const touchersPerdus: ToucherPerdu[] = [];
+  const toucherPerdu = (e: { numero: string; nomProfil?: string }) => {
+    touchersPerdus.push({ numero: e.numero, nom: teteDuNumero(e.numero)?.nom ?? e.nomProfil ?? '' });
+  };
   for (const e of entrants) {
     if (!estNeuf(e)) continue;
     const b = lisLeBoutonDeLAssistant(e.bouton?.id);
     if (!b) continue;
     const { data: l } = await sb.from('envois').select('id, branch_id, data').eq('id', b.ligneId).limit(1);
     const ligne = (l ?? [])[0] as { id: string; branch_id?: string; data: Record<string, any> } | undefined;
-    if (!ligne || ligne.data?.type !== 'gerard') { dis('assistant · ligne introuvable'); continue; }
+    if (!ligne || ligne.data?.type !== 'gerard') { dis('assistant · ligne introuvable'); toucherPerdu(e); continue; }
     const fiche = fiches.find((f) => f.id === ligne.data.clientId);
-    if (!fiche || !fiche.numeros.some((n) => cleWa(n) === cleWa(e.numero))) { dis('assistant · numéro étranger à la ligne'); continue; }
+    if (!fiche || !fiche.numeros.some((n) => cleWa(n) === cleWa(e.numero))) { dis('assistant · numéro étranger à la ligne'); toucherPerdu(e); continue; }
     const reponse = reponseDuGeste(b.geste);
     const { error } = await sb.from('envois').update({
       data: { ...ligne.data, ...(reponse ? { reponse } : {}), bouton: b.geste, reponduLe: e.quand },
     }).eq('id', ligne.id);
-    if (error) { dis('assistant · réponse refusée', { motif: error.message.slice(0, 120) }); continue; }
+    if (error) { dis('assistant · réponse refusée', { motif: error.message.slice(0, 120) }); toucherPerdu(e); continue; }
     dis('assistant · réponse', { geste: b.geste, genre: ligne.data.genre });
     const garder = ligne.data.genre === 'garder' && !!ligne.data.apptId;
     let quand: string | undefined;
@@ -3389,11 +3422,16 @@ async function entendsLaLivraison(charge: Record<string, any>, ctx: ContexteDeLa
       });
     }
     dis('accord · réponse', { oui: accord.oui, fiches: ecrites });
+    if (ecrites === 0) toucherPerdu(e);
     if (ecrites > 0 && jetonMeta && phoneIdMeta) {
       await ditDepuisLeTrone(sb, jetonMeta, phoneIdMeta, {
         numero: e.numero, branchId: tete?.branchId ?? brancheDuNumero(e.numero), auto: accord.oui ? 'accord-oui' : 'accord-non', texte: accord.oui ? MERCI_DE_L_ACCORD : MERCI_DU_REFUS,
       });
     }
+  }
+  if (touchersPerdus.length > 0) {
+    dis('assistant · touchers sans suite', { touchers: touchersPerdus.length });
+    await previensLesTelephones(sb, alerteDesTouchersPerdus(touchersPerdus), null, touchersPerdus.length);
   }
   for (const e of entrants) {
     if (!estNeuf(e) || e.bouton || !estUnStop(e.texte) || tiroirDe(e.numero) !== 'clientes') continue;

@@ -55,6 +55,7 @@ const DONNEES = 'src/apps/trone/routes/clients/gerard-donnees.ts';
 const LECTURE = 'src/shared/assistant-lecture-pur.ts';
 const PASSAGE = 'src/shared/assistant-passage-pur.ts';
 const GESTES = 'src/shared/gestes-en-francais.ts';
+const TOUCHERS = 'src/shared/touchers-perdus-pur.ts';
 const PANNES = [
   ['une carte reprend le nom gerard chez Meta', PUR, "nom: 'assistant_maison_carte_anniversaire'", "nom: 'gerard_carte_anniversaire'"],
   ['garder un RDV pris la veille', PUR, '>= GARDER_SI_PRIS_DES_J)', '>= 0)'],
@@ -188,6 +189,17 @@ const PANNES = [
   ['un bouton de Perle sonne l alerte generique', WEBHOOK, ' && !estUnBoutonDePerle(e.bouton?.id) && !estUnBoutonDeLaPaie(e.bouton?.id)', ' && !estUnBoutonDeLaPaie(e.bouton?.id)'],
   ['l essai a cinq revient a l ecran', ECRAN, "onClick={() => metEnPause(m.pause, moi?.name ?? 'La direction')}>", "onClick={() => metEnPause(m.pause, moi?.name ?? 'La direction')} title=\"Essai à cinq\">"],
   ['l ecran perd le plafond en francs', ECRAN, '                onChange={(e) => setFrancs(e.target.value)} onBlur={posePlafond} />', '                onChange={(e) => setFrancs(e.target.value)} />'],
+  /* Les deux modèles réécrits (18 décembre 2026) : l'ancien texte revient, le banc crie. */
+  ['l avant redit votre prochain', PUR, 'le moment de votre {{2}} approche : nous vous attendons {{3}}.', 'votre prochain {{2}} approche : il est prévu {{3}}.'],
+  ['l envie redit avant votre prochain', PUR, 'd’ici votre {{2}}, que nous prévoyons {{3}},', 'avant votre prochain {{2}}, prévu {{3}},'],
+  /* Le toucher sans suite (18 décembre 2026). */
+  ['un toucher sans ligne se perd encore', WEBHOOK, "dis('assistant · ligne introuvable'); toucherPerdu(e); continue;", "dis('assistant · ligne introuvable'); continue;"],
+  ['un toucher d un numero hors fiche se perd encore', WEBHOOK, "dis('assistant · numéro étranger à la ligne'); toucherPerdu(e); continue;", "dis('assistant · numéro étranger à la ligne'); continue;"],
+  ['une reponse refusee se perd encore', WEBHOOK, 'error.message.slice(0, 120) }); toucherPerdu(e); continue;', 'error.message.slice(0, 120) }); continue;'],
+  ['un accord sans fiche se perd encore', WEBHOOK, 'if (ecrites === 0) toucherPerdu(e);', 'if (ecrites < 0) toucherPerdu(e);'],
+  ['l alerte des touchers sonne aussi au personnel', WEBHOOK, 'alerteDesTouchersPerdus(touchersPerdus), null,', 'alerteDesTouchersPerdus(touchersPerdus), alerteDesTouchersPerdus(touchersPerdus),'],
+  ['la regle des touchers change sans sa copie', TOUCHERS, 'a répondu à Perle`', 'vous écrit`'],
+  ['le meme numero sonne deux fois', TOUCHERS, 'const numeros = [...new Set(perdus.map((p) => p.numero))];', 'const numeros = perdus.map((p) => p.numero);'],
 ];
 
 const md5 = (f) => createHash('md5').update(readFileSync(path.join(racine, f))).digest('hex');
