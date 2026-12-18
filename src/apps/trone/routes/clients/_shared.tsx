@@ -74,8 +74,8 @@ import { VoirLeProtocole } from '../vente/FicheDeProcedure';
 import { useOffers } from '../../../../shared/offers';
 import { arrondiDuNet, ceQueRetireLeMercredi, estAPlaces, estUnCodeDuJour, gesteSansRemise, poseLOffreDuJour } from '../../../../shared/offres-pur';
 import {
-  ditLaPlaceDuRdv, ditLeGesteSansRemise, famPctDeLaTete, laRemiseSurTout, lOffreDuJourAuTrone, occupationPourLeRdv, offreAPlacesDuJour,
-  pourquoiSansPlace, remisesDeLaMainDuRdv, remisesHorsDuGesteSansRemise,
+  ditLaPlaceDuRdv, ditLeGesteSansRemise, famPctDeLaTete, horsDeSaPlage, laRemiseSurTout, lOffreDuJourAuTrone, occupationPourLeRdv, offreAPlacesDuJour,
+  placeTenue, pourquoiSansPlace, remisesDeLaMainDuRdv, remisesHorsDuGesteSansRemise,
 } from './places-au-trone-pur';
 import { SeanceDeLaFormule } from './SeanceDeLaFormule';
 import { PiecesDuRendezVous } from './PiecesDuRendezVous';
@@ -2746,8 +2746,15 @@ function RdvModalCorps({
      ne prend pas de place, que ce rituel soit couvert ou non. */
   const couvertIci = effCovered || estSuite || (appt?.seriesIndex ?? 1) > 1;
   const forfaitIci = forfaitOn && String(forfaitStr).trim() !== '';
+  /* LES HEURES DE LA VENUE — 18 décembre 2026. « Change l'offre de saison de
+     mardi à vendredi à 2 jours le mercredi et le samedi de 16h à 18h »
+     (Yéman). L'offre se juge à l'heure CHOISIE ici (`time`), celle que
+     l'enregistrement écrit : le prix montré et le prix enregistré sortent du
+     même jugement, à chaque heure. Un mercredi à 10 h, plein tarif ; à 16 h,
+     la remise. Déplacé hors de la plage, il perd sa place, comme déplacé un
+     lundi (`offreDuJourDeLaVenue`). */
   const venueIci = {
-    branchId: branch.id, dateIso: date, serviceIds, aujourdhui: todayISO(),
+    branchId: branch.id, dateIso: date, heure: time, serviceIds, aujourdhui: todayISO(),
     dejaUnCode: !!codeDuRdv,
     couvertParAbonnement: couvertIci || abonneeALaDate,
     forfait: forfaitIci,
@@ -6519,19 +6526,28 @@ function RdvModalCorps({
             }
             const aPlaces = offreAPlacesDuJour(offresDeLaMaison, { branchId: branch.id, dateIso: date, serviceIds });
             if (aPlaces) {
+              /* L'heure hors de la plage se dit aussi (18 décembre 2026) :
+                 « Places limitées : remise de 16 h à 18 h. » */
               const sans = pourquoiSansPlace(aPlaces, {
                 dateIso: date, aujourdhui: todayISO(),
                 occupation: occupationPourLeRdv(aPlaces, tousLesRdv, date, { branchId: branch.id, relu: appt, pieces: venueIci.pieces }),
                 prixConvenus: prixConvenusDeLaTete, abonnee: abonneeALaDate, famille: famPctCompte > 0,
                 dejaUnCode: codeDuRdv, couvert: couvertIci, forfait: forfaitIci, autreRemise: autreRemiseIci,
+                heure: time, tenue: !!placeTenue(appt, date, [aPlaces]),
               });
               if (!sans) return null;
               return sans.jour
                 ? <div className="mnd-muted trc-rdv-places" style={{ fontSize: 11.5, lineHeight: 1.5 }}>{sans.texte}</div>
                 : <div style={boite} className="trc-rdv-places">{sans.texte}</div>;
             }
-            const possible = lOffreDuJourAuTrone(offresDeLaMaison.filter((o) => !estAPlaces(o)), { branchId: branch.id, dateIso: date, serviceIds, rdvs: [] });
-            if (!possible) return null;
+            const sansPlaces = offresDeLaMaison.filter((o) => !estAPlaces(o));
+            const possible = lOffreDuJourAuTrone(sansPlaces, { branchId: branch.id, dateIso: date, heure: time, serviceIds, rdvs: [] });
+            if (!possible) {
+              /* Une offre du jour sans places, bornée en heures, que l'heure
+                 seule écarte : la même ligne courte. */
+              const hors = horsDeSaPlage(sansPlaces, { ...venueIci, rdvs: [], ecartee: mercrediEcarte });
+              return hors ? <div className="mnd-muted trc-rdv-places" style={{ fontSize: 11.5, lineHeight: 1.5 }}>{hors.texte}</div> : null;
+            }
             const pourquoi = codeDuRdv ? `ce rendez-vous porte déjà le code ${codeDuRdv}`
               : effCovered ? 'le rituel est couvert par l’abonnement'
                 : forfaitIci ? 'un forfait est posé' : '';

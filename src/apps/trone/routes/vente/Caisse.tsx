@@ -75,7 +75,7 @@ import { tauxDe, tauxDuChoix } from '../../../../shared/frais-des-moyens-pur';
 import { NOTE_FRAIS_DE_CARTE, estLigneDeFraisDeCarte, estVersementDeFraisDeCarte, ligneDesFraisDeCarte, tauxDit } from '../../../../shared/frais-de-carte-pur';
 import type { MoyenLu } from '../../../../shared/ia-capture-pur';
 import { useStaff, adresseDe, useSubscribers, usePlans, contratPourLaDate } from '../equipe/data';
-import { ditLaPlaceDuRdv, ditLeGesteSansRemise, famPctDeLaTete, lOffreDuJourAuTrone } from '../clients/places-au-trone-pur';
+import { ditLaPlaceDuRdv, ditLeGesteSansRemise, famPctDeLaTete, horsDeSaPlage, lOffreDuJourAuTrone } from '../clients/places-au-trone-pur';
 import { caisseProposee, caissesAuChoix, deviseDuMoyen, familleDuMoyen, peutChangerLaCaisse, poseLaCaisse } from '../../../../shared/caisses-des-caissiers-pur';
 import { identiteCourante } from '../../../../shared/journal';
 import { DeposerUneCapture } from './DeposerUneCapture';
@@ -926,8 +926,19 @@ export default function Caisse() {
   const autreRemiseDuTicket = familleDuTicketPct > 0 || globalDisc > 0 || globalDiscXof > 0 || remiseDuRituelXof > 0
     || lines.some((l) => l.kind === 'service' && (l.disc ?? 0) > 0)
     || (rituelDuTicket?.remisesLignes ?? []).some((r) => (r?.pct ?? 0) > 0 || (r?.xof ?? 0) > 0);
-  const jugeDuTicket = !codeSaisi.trim() ? lOffreDuJourAuTrone(offresDeLaBranche, {
-    branchId: branch.id, dateIso: venueDuTicket, serviceIds: lignesRemisables.map((l) => l.serviceId), aujourdhui: todayIso(),
+  /* ══ L'HEURE DE LA VENUE — 18 décembre 2026 ══════════════════════════════
+     « Change l'offre de saison de mardi à vendredi à 2 jours le mercredi et
+     le samedi de 16h à 18h » (Yéman). Une offre bornée en heures se juge à
+     l'heure où le rendez-vous COMMENCE : celle du rendez-vous soldé ; pour
+     une cliente de passage aujourd'hui, l'heure qu'il est ; pour un ticket
+     d'un autre jour sans rendez-vous, aucune (une heure inconnue ne prend
+     pas une remise bornée). La même heure sert au jugement de l'offre du
+     jour, au code tapé et à son refus : le ticket et la pièce ne peuvent pas
+     se contredire. Une offre sans plage ne la lit pas. */
+  const heureDuTicket: string | null = rituelDuTicket ? (rituelDuTicket.time || null)
+    : venueDuTicket === todayIso() ? heureDuComptoir() : null;
+  const venueDuTicketAJuger = {
+    branchId: branch.id, dateIso: venueDuTicket, heure: heureDuTicket, serviceIds: lignesRemisables.map((l) => l.serviceId), aujourdhui: todayIso(),
     dejaUnCode: !!rituelDuTicket?.codeOffre,
     couvertParAbonnement: !!rituelDuTicket?.coveredBySub || (rituelDuTicket?.seriesIndex ?? 1) > 1 || abonneeDuTicket,
     forfait: !!rituelDuTicket?.forfait,
@@ -937,7 +948,12 @@ export default function Caisse() {
     rdvs: carnet,
     relu: rituelDuTicket ?? null,
     pieces: invoices,
-  }) : null;
+  };
+  const jugeDuTicket = !codeSaisi.trim() ? lOffreDuJourAuTrone(offresDeLaBranche, venueDuTicketAJuger) : null;
+  /* L'HEURE SEULE L'ÉCARTE : le ticket le dit d'une ligne courte (« Places
+     limitées : remise de 16 h à 18 h. »), plutôt qu'une remise qui manque
+     sans raison et passe pour une panne de la caisse. */
+  const plageDuTicket = !codeSaisi.trim() && !jugeDuTicket ? horsDeSaPlage(offresDeLaBranche, venueDuTicketAJuger) : null;
   const offreDuMercredi = jugeDuTicket?.offre ?? null;
   const codeTape = codeSaisi.trim() ? codeSaisi : (offreDuMercredi?.code ?? '');
   const codeNominatif = codeDit(codeTape, codes, branch.id);
@@ -945,8 +961,8 @@ export default function Caisse() {
      se tape pas, il se pose avec la place, comptée. Tapé à la main, il
      passerait par-dessus le décompte et « une seule remise ». */
   const codeAPlacesTape = !!codeSaisi.trim() && offresDeLaBranche.some((o) => estAPlaces(o) && !!codeNormalise(o.code) && codeNormalise(o.code) === codeNormalise(codeSaisi));
-  const offreCodee = !codeNominatif && !codeAPlacesTape ? offreDuCode(offresDeLaBranche, codeTape, new Date(), venueDuTicket) : null;
-  const offreHorsSaison = !codeNominatif && !offreCodee && !codeAPlacesTape ? offreDuCodePassee(offresDeLaBranche, codeTape, new Date(), venueDuTicket) : null;
+  const offreCodee = !codeNominatif && !codeAPlacesTape ? offreDuCode(offresDeLaBranche, codeTape, new Date(), venueDuTicket, heureDuTicket) : null;
+  const offreHorsSaison = !codeNominatif && !offreCodee && !codeAPlacesTape ? offreDuCodePassee(offresDeLaBranche, codeTape, new Date(), venueDuTicket, heureDuTicket) : null;
   const refusDuCode = offreCodee ? null
     : codeAPlacesTape ? 'Ce code ne se tape pas : la remise des places limitées se pose d’elle-même, quand le jour a encore une place.'
     : offreHorsSaison ? pourquoiLOffreNeCourtPas(offreHorsSaison, new Date(), venueDuTicket)
@@ -4521,6 +4537,12 @@ export default function Caisse() {
                   <span style={{ fontFamily: 'var(--font-sans)', fontSize: 12, color: 'var(--copper-700)', display: 'inline-flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
                     L’offre du jour n’est pas appliquée à ce ticket.
                     <button type="button" className="mnd-btn mnd-btn--ghost mnd-btn--sm" onClick={() => setMercrediEcarteSur(null)}>L’appliquer</button>
+                  </span>
+                )}
+                {/* L'HEURE HORS DE LA PLAGE (18 décembre 2026) : une ligne, sans bouton. */}
+                {plageDuTicket && (
+                  <span className="trv-places" style={{ fontFamily: 'var(--font-sans)', fontSize: 12, color: 'var(--ink-soft)' }}>
+                    {plageDuTicket.texte}
                   </span>
                 )}
               </div>

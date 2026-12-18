@@ -246,9 +246,17 @@ dit('E8 les fleches grisees aux bornes, le doigt et le clavier tournent les mois
     r.includes("if (e.key === 'PageDown') { e.preventDefault(); tourneLeMois(1); }"), r.includes('if (!cible || cible < premierMois || cible > dernierMois) return;')]);
 dit('E9 la legende, la borne dite sous la grille, les heures et « Ces heures tiennent compte de »', [true, true, true, true],
   [r.includes('<p className="mois-du-site__legende">'), r.includes('<p className="mois-du-site__horizon">Réservations ouvertes jusqu’au {dateDite(horizon.au)}.</p>'),
-    r.includes('{heuresDuJour.map((h) => ('), r.includes('`Ces heures tiennent compte de ${dit(dureeTotale)} sur place.`')]);
+    r.includes('{heuresDuJour.map((h) => {'), r.includes('`Ces heures tiennent compte de ${dit(dureeTotale)} sur place.`')]);
+/* LES HEURES DE LA VENUE (18 decembre 2026, « le mercredi et le samedi de 16h
+   a 18h », Yeman) : sous un jour a remise bornee, chaque heure de la plage dit
+   son taux, les autres restent nues ; hors de la plage, la page le dit. */
+dit('E9b les heures d un jour a remise bornee : chacune la sienne, a son heure', [true, true, true, true], [
+  r.includes('const aLHeure = marqueLesHeures ? remiseDuJourDe(jour, h.heure) : null;'),
+  r.includes("className={`heure${choisie ? ' est-choisie' : ''}${aLHeure ? ' est-offre' : ''}`}"),
+  r.includes('aria-label={aLHeure ? `${h.heure}, −${aLHeure.discountPct} %` : undefined}'),
+  r.includes('<p className="legende remise-du-jour">{remiseDeLaPlage(offreDuJourEntier)}</p>')]);
 dit('E10 rien ne change de ce qui tient : les places limitees dites, le repli WhatsApp, le chargeur, la Maison attribue la main', [true, true, true, true],
-  [r.includes('{ditLesPlaces(placesDuChoix)} · {bandeauDesPlaces(offreDuJour)}'), r.includes('`Aucune heure libre d’ici au ${dateDite(horizon.au)}. Écrivez-nous, nous trouverons ensemble.`'),
+  [r.includes('{ditLesPlaces(placesDuJourEntier)} · {bandeauDesPlaces(offreDuJourEntier)}'), r.includes('`Aucune heure libre d’ici au ${dateDite(horizon.au)}. Écrivez-nous, nous trouverons ensemble.`'),
     r.includes("? <Chargeur texte=\"Les places se chargent.\" />"), r.includes('serviceIds, date: jour, time: heure.heure, master: heure.maitre,')]);
 {
   /* Les mots que voit la cliente, dans le bloc neuf et dans le module pur. */

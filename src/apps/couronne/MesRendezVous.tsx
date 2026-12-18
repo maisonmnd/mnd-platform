@@ -27,7 +27,7 @@ import {
   useClientId,
 } from './lib';
 import { useOffers } from '../../shared/offers';
-import { codeNormalise, estAPlaces } from '../../shared/offres-pur';
+import { codeNormalise, estAPlaces, laPlageDite, porteSurLHeureDeLaVenue } from '../../shared/offres-pur';
 import { estLaPlacePartie, laPlaceDuJour } from './places-pure';
 import { etatDeLaSeance, seDeplaceEnLigne } from '../../shared/abonnee-pur';
 import { estSuggere } from '../../shared/rendez-vous-suggere-pur';
@@ -295,12 +295,18 @@ export default function MesRendezVous({ onClose, onBook, toast, ouvrir, geste, o
     ? offresDeLaMaison.find((o) => estAPlaces(o)
       && ((!!editing.offreId && editing.offreId === o.id) || (!!editing.codeOffre && codeNormalise(editing.codeOffre) === codeNormalise(o.code))))
     : undefined;
-  const laPlaceTientLe = (iso: string | undefined): boolean => !!iso && !!editing && !!placeTenue && !!laPlaceDuJour([placeTenue], {
+  /* À SON HEURE — 18 décembre 2026 (« le mercredi et le samedi de 16h à
+     18h », Yéman). Une place bornée en heures ne tient qu'à une heure de sa
+     plage, même à sa date : déplacée de 16 h à 10 h, elle ne tient plus.
+     `quand` : l'heure d'un créneau, ou les heures libres d'un jour pour le
+     calendrier (le jour se marque si l'une tombe dans la plage). */
+  const laPlaceTientLe = (iso: string | undefined, quand: string | readonly string[]): boolean => !!iso && !!editing && !!placeTenue && !!laPlaceDuJour([placeTenue], {
     branchId: editing.branchId,
     dateIso: iso,
     serviceIds: editing.serviceIds,
     carte: placesDeLaRemiseDe(branch.id),
     aujourdhui: today,
+    ...(typeof quand === 'string' ? { heure: quand } : { heuresDuJour: quand }),
     aucuneRemise,
     offreTenue: iso === editing.date ? placeTenue.id : undefined,
   });
@@ -314,12 +320,14 @@ export default function MesRendezVous({ onClose, onBook, toast, ouvrir, geste, o
     const bloque = !!seanceDe(editing)?.s.compte && !seDeplaceEnLigne(editing, new Date().toISOString());
     const first = new Date(month.y, month.m, 1);
     const daysIn = new Date(month.y, month.m + 1, 0).getDate();
-    const cells: { key: string; day: number | null; iso?: string; free: boolean }[] = [];
-    for (let i = 0; i < first.getDay(); i++) cells.push({ key: `b${i}`, day: null, free: false });
+    /* Les heures libres voyagent avec le jour (18 décembre 2026) : sa place
+       bornée en heures ne marque que le jour où l'une tombe dans sa plage. */
+    const cells: { key: string; day: number | null; iso?: string; free: boolean; heures: string[] }[] = [];
+    for (let i = 0; i < first.getDay(); i++) cells.push({ key: `b${i}`, day: null, free: false, heures: [] });
     for (let d = 1; d <= daysIn; d++) {
       const iso = `${month.y}-${pad2(month.m + 1)}-${pad2(d)}`;
-      const free = !bloque && iso >= today && (!fin || iso <= fin) && freeSlots(iso, editing.master, dur, others, services, branch.id, occupes).length > 0;
-      cells.push({ key: iso, day: d, iso, free });
+      const heures = !bloque && iso >= today && (!fin || iso <= fin) ? freeSlots(iso, editing.master, dur, others, services, branch.id, occupes) : [];
+      cells.push({ key: iso, day: d, iso, free: heures.length > 0, heures });
     }
     return cells;
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -564,7 +572,7 @@ export default function MesRendezVous({ onClose, onBook, toast, ouvrir, geste, o
               {calCells.map((c) => {
                 if (c.day === null) return <span key={c.key} />;
                 /* Le jour où sa place limitée tient, en cuivre (4 novembre 2026). */
-                const tient = c.free && laPlaceTientLe(c.iso);
+                const tient = c.free && laPlaceTientLe(c.iso, c.heures);
                 return (
                   <button
                     key={c.key}
@@ -593,16 +601,29 @@ export default function MesRendezVous({ onClose, onBook, toast, ouvrir, geste, o
             {selIso && (
               <div className="mc-fade" style={{ marginTop: 20 }}>
                 <div className="mc-micro-eyebrow" style={{ marginBottom: 10 }}>{dayLabelIso(selIso)} · {t('heures libres')}</div>
+                {/* SA REMISE A SES HEURES (18 décembre 2026) : le toucher
+                    déplace aussitôt, on le dit donc AVANT, en trois mots,
+                    « Remise de 16 h à 18 h », et seules ces heures-là disent
+                    « −15 % ». */}
+                {placeTenue && laPlageDite(placeTenue) && laPlaceTientLe(selIso, dayTimes) && (
+                  <div className="mc-callegend mc-callegend--offre" style={{ margin: '0 0 10px' }}>
+                    <span />{t('Remise {plage}', { plage: laPlageDite(placeTenue) })}
+                  </div>
+                )}
                 <div className="mc-stack">
-                  {dayTimes.map((heure) => (
-                    <button key={heure} className="mc-slotcard" onClick={() => reschedule(heure)}>
-                      <div>
-                        <div className="mc-slotcard__time">{heure}</div>
-                        <div className="mc-slotcard__who">{fmtDuration(durationOf(editing))}</div>
-                      </div>
-                      <span className="mc-slotcard__free">{t('Choisir')}</span>
-                    </button>
-                  ))}
+                  {dayTimes.map((heure) => {
+                    /* Une offre sans plage vaut toute la journée : ses heures restent comme avant. */
+                    const tientIci = porteSurLHeureDeLaVenue(placeTenue) && laPlaceTientLe(selIso, heure);
+                    return (
+                      <button key={heure} className="mc-slotcard" onClick={() => reschedule(heure)}>
+                        <div>
+                          <div className="mc-slotcard__time">{heure}</div>
+                          <div className="mc-slotcard__who">{fmtDuration(durationOf(editing))}</div>
+                        </div>
+                        <span className="mc-slotcard__free">{t('Choisir')}{tientIci ? ` · −${placeTenue?.discountPct ?? 0} %` : ''}</span>
+                      </button>
+                    );
+                  })}
                   {dayTimes.length === 0 && (
                     <div className="mc-emptyline">{t('Plus de créneau ce jour, choisissez un autre jour.')}</div>
                   )}

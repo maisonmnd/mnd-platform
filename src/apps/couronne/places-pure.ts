@@ -17,11 +17,19 @@
      · compter le panier sous « une seule remise » : un geste de la Maison, la
        remise famille, une offre de saison ou une place, jamais deux.
 
+   LES HEURES DE LA VENUE — 18 décembre 2026 (« Change l'offre de saison de
+   mardi à vendredi à 2 jours le mercredi et le samedi de 16h à 18h »,
+   Yéman). Une offre bornée en heures (`heuresDeLaVenue`) ne vaut que pour un
+   rendez-vous qui COMMENCE dans sa plage (`lHeureTombeBien`, offres-pur) :
+   le prix se juge à l'heure du créneau, jamais à la journée. Les places
+   restent comptées PAR JOUR ; le calendrier, qui n'a pas encore d'heure,
+   marque un jour si l'une de ses heures libres tombe dans la plage.
+
    PUR : ni magasin, ni réseau, ni React. Son banc :
    `node scripts/verifie-les-places-a-la-couronne.mjs --prouve`. */
 import { remiseEnFrancsArrondie } from '../../shared/arrondi-des-remises-pur';
 import {
-  arrondiDuNet, ceQueLeCodeRetire, codeNormalise, estAPlaces, joursEntre, lignesDuCode, offreDuJourDeLaVenue,
+  arrondiDuNet, ceQueLeCodeRetire, codeNormalise, estAPlaces, joursEntre, lHeureTombeBien, lignesDuCode, offreDuJourDeLaVenue,
   type OffreCodee,
 } from '../../shared/offres-pur';
 
@@ -157,7 +165,13 @@ const pctDe = (o: { discountPct?: number } | null | undefined): number => Math.m
     Les places sont celles que la base a dites (`placesConnues`) ; l'horizon,
     les jours et le passé se rejugent ici sur les RÉGLAGES de l'offre, jamais
     sur une constante. Une place que son rendez-vous tient déjà à cette date
-    est gardée (`offreTenue`). */
+    est gardée (`offreTenue`), mais pas à une heure sortie de la plage.
+
+    L'HEURE (18 décembre 2026) : une offre bornée en heures ne se pose qu'à
+    une heure de sa plage. `heure` est celle du créneau ; absente, l'offre
+    bornée ne se pose pas (une heure inconnue ne prend pas la remise).
+    `heuresDuJour`, pour le calendrier : le jour vaut si l'une d'elles tombe
+    dans la plage. Une offre sans plage ne lit ni l'une ni l'autre. */
 export function laPlaceDuJour<T extends OffreCodee & { branchId?: string }>(
   offres: readonly T[],
   e: {
@@ -166,6 +180,12 @@ export function laPlaceDuJour<T extends OffreCodee & { branchId?: string }>(
     serviceIds: readonly string[];
     carte: CarteDesPlacesDeLaRemise | null | undefined;
     aujourdhui: string;
+    /** L'heure où son rendez-vous COMMENCE, `HH:MM` (18 décembre 2026). */
+    heure?: string | null;
+    /** Les heures libres d'un jour, pour le calendrier qui n'a pas encore
+        d'heure. Données, elles remplacent `heure`. Jamais pour chiffrer un
+        rendez-vous : son prix se juge à SON heure. */
+    heuresDuJour?: readonly string[];
     /** Prix convenus ou abonnée, d'une des têtes en jeu. */
     aucuneRemise?: boolean;
     /** Une autre remise est déjà là (famille, geste de la Maison). */
@@ -190,9 +210,14 @@ export function laPlaceDuJour<T extends OffreCodee & { branchId?: string }>(
        place au-delà ne se pose pas. Une place tenue est gardée. */
     const horizon = Math.floor(o.horizonJours ?? 0);
     if (!tenue && (jour < e.aujourdhui || (horizon > 0 && joursEntre(e.aujourdhui, jour) > horizon))) continue;
+    /* L'heure, sur la plage de l'offre (18 décembre 2026) : celle du
+       créneau, ou, au calendrier, la première heure libre qui tombe dedans.
+       `offreDuJourDeLaVenue` la juge, avant les places et la place tenue. */
+    const heure = e.heuresDuJour ? (e.heuresDuJour.find((h) => lHeureTombeBien(o, h)) ?? null) : (e.heure ?? null);
     const r = offreDuJourDeLaVenue([o], {
       branchId: e.branchId,
       dateIso: jour,
+      heure,
       serviceIds: e.serviceIds,
       dejaUnCode: e.dejaUnCode,
       autreRemise: e.autreRemise,

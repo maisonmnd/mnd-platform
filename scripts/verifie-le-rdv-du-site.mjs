@@ -140,8 +140,12 @@ export const PANNES = [
   ['une place limitee suit a un autre jour', LES_DEUX_DE_L_ATTENTE, '  if (!o.offreConnue || o.aPlaces) return false;', '  if (!o.offreConnue) return false;'],
   ['une offre disparue garde sa remise', LES_DEUX_DE_L_ATTENTE, '  if (!o.offreConnue || o.aPlaces) return false;', '  if (o.aPlaces) return false;'],
   ['la remise de bienvenue tombe au deplacement', LES_DEUX_DE_L_ATTENTE, '  if (!o.aUneRemise || o.memeJour || o.bienvenue) return true;', '  if (!o.aUneRemise || o.memeJour) return true;'],
-  ['un appel direct emporte la remise a un autre jour', DS, "    if (!(await jugeDeLaRemise(a))(date)) return json({ ok: false, error: 'remise_perdue' });\n", ''],
-  ['le calendrier propose les jours ou la remise ne suit pas', DS, '  for (const iso of Object.keys(jours)) if (!suit(iso)) delete jours[iso];\n', ''],
+  ['un appel direct emporte la remise a un autre jour', DS, "    if (!(await jugeDeLaRemise(a))(date, time)) return json({ ok: false, error: 'remise_perdue' });\n", ''],
+  ['le calendrier propose les jours ou la remise ne suit pas', DS, '    const heures = suit(iso) ? jours[iso].filter((h) => suit(iso, h)) : [];\n', '    const heures = jours[iso];\n'],
+  /* Les heures de la venue (18 decembre 2026, « le mercredi et le samedi de 16h a 18h ») */
+  ['le calendrier propose les heures hors de la plage', DS, 'jours[iso].filter((h) => suit(iso, h))', 'jours[iso]'],
+  ['la place bornee suit a toute heure du jour', DS, ' && (bienvenue || heure === undefined || !offre || !priseDansSaPlage || lHeureTombeBien(offre, heure));', ';'],
+  ['une place prise avant la plage ne bouge plus', DS, "const priseDansSaPlage = !!offre && lHeureTombeBien(offre, String(a.time ?? ''));", 'const priseDansSaPlage = !!offre;'],
   ['la page prend la limite pour une panne', DEPL, "    if (x.raison === 'trop_de_deplacements') return { etat: 'ferme', raison: 'limite' };\n", ''],
 ];
 

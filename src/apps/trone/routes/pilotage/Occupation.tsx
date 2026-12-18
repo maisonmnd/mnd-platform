@@ -6,7 +6,7 @@ import { apptPaidXof } from '../../../../shared/agenda';
 import { fmtMoney } from '../../../../shared/currency';
 import { momentDuSalon } from '../../../../shared/calendrier';
 import { useOffers } from '../../../../shared/offers';
-import { lesJoursDits } from '../../../../shared/offres-pur';
+import { laPlageDite, lesJoursDits } from '../../../../shared/offres-pur';
 import {
   JOURS_DE_L_OCCUPATION, PERIODES_D_OCCUPATION, heureDite, heuresLesPlusVides, marcheDuTaux, mesureDeLOffre, occupationDesFauteuils,
   offresDeSemaine, periodeDeLOccupation, phraseDesHeuresVides, tauxDit,
@@ -227,6 +227,7 @@ export default function Occupation() {
             <p className="occ-aide">
               <b>{offre.title}</b>{offre.code ? ` (${offre.code})` : ''}, {offre.active ? 'en ligne' : 'éteinte'}
               {offre.discountPct ? `, −${offre.discountPct} %` : ', sans remise réglée'}, pour un rendez-vous {lesJoursDits(offre.joursDeLaVenue ?? [])}
+              {laPlageDite(offre) ? `, ${laPlageDite(offre)}` : ''}
               {offre.du ? `, depuis le ${jourCourtDit(offre.du)}` : ''}.
             </p>
             {mesure?.etat === 'mesuree' ? (
@@ -245,9 +246,16 @@ export default function Occupation() {
                   : 'Cette offre ne dit pas ses jours de venue.'}
               </p>
             )}
+            {/* LES HEURES DE LA VENUE — 18 décembre 2026 (« le mercredi et le
+                samedi de 16h à 18h », Yéman). Cette phrase disait que l'offre
+                valait toute la journée : elle ne le dit plus que d'une offre
+                sans plage. « Après 15 h » et « Après 16 h » restent des
+                filtres de la mesure, pas de l'offre. */}
             <p className="occ-aide">
-              Les mêmes jours de la semaine, sur autant de jours juste avant son premier jour. L’heure de la venue ne se règle pas encore dans une offre :
-              « Après 15 h » ne filtre que la mesure, l’offre vaut pour toute la journée.
+              Les mêmes jours de la semaine, sur autant de jours juste avant son premier jour. « Après 15 h » ne filtre que la mesure ;
+              {laPlageDite(offre)
+                ? ` la remise, elle, ne vaut que ${laPlageDite(offre)} (Système › Paramètres).`
+                : ' sans heures réglées, l’offre vaut pour toute la journée.'}
             </p>
           </>
         )}

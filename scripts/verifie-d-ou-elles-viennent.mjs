@@ -188,13 +188,37 @@ function lesRegles(d, c, k) {
     { ...base, id: 'p13', date: '2026-11-04', creeLe: '2026-11-01T09:00:00Z' },
   ]);
   egal('le diagnostic : neuf rendez-vous concernes (ni samedi, ni annule, ni geste non couvert, ni avant la saison)', 9, diag.rdvs);
-  egal('chacun sa raison (p2 : une place restait, rien ne l explique)', { posee: 1, couverte: 1, 'autre-code': 0, 'sans-date-de-pose': 1, 'hors-horizon': 1, 'jour-pris': 1, 'places-prises': 0, ecartee: 1, 'autre-remise': 1, porte: 1, inexpliquee: 1 }, diag.parRaison);
+  egal('chacun sa raison (p2 : une place restait, rien ne l explique)', { posee: 1, couverte: 1, 'autre-code': 0, 'hors-plage': 0, 'sans-date-de-pose': 1, 'hors-horizon': 1, 'jour-pris': 1, 'places-prises': 0, ecartee: 1, 'autre-remise': 1, porte: 1, inexpliquee: 1 }, diag.parRaison);
   const plein = d.pourquoiPasDePlace({ ...offre, jourVideSeulement: false, placesParJour: 1 }, [
     { ...base, id: 'q1', date: '2026-11-10', creeLe: '2026-11-08T09:00:00Z', offreId: 'of-p' },
     { ...base, id: 'q2', date: '2026-11-10', creeLe: '2026-11-09T09:00:00Z' },
   ]);
   egal('les places prises : par l identifiant de l offre aussi', [1, 1], [plein.parRaison.posee, plein.parRaison['places-prises']]);
   egal('une offre sans jours de la venue n a rien a expliquer', 0, d.pourquoiPasDePlace({ ...offre, joursDeLaVenue: [] }, [{ ...base, id: 'x', date: '2026-11-10', creeLe: '2026-11-08T09:00:00Z' }]).rdvs);
+
+  /* HORS DE LA PLAGE (18 decembre 2026). Yeman : « Change l'offre de saison
+     de mardi a Vendredi a 2 jours le mercredi et le samedi de 16h a 18h ».
+     Un rendez-vous d'un de ses jours qui commence hors de la plage (ou sans
+     heure connue) ne pouvait pas la prendre : il le dit, juste apres un autre
+     code. Une offre sans plage ne lit pas l'heure. */
+  const soir = { ...offre, joursDeLaVenue: ['Mer', 'Sam'], jourVideSeulement: false, heuresDeLaVenue: { de: '16:00', a: '18:00' } };
+  const pose = '2026-11-08T09:00:00Z';
+  const hp = d.pourquoiPasDePlace(soir, [
+    { ...base, id: 'h1', date: '2026-11-11', time: '10:00', creeLe: pose },
+    { ...base, id: 'h2', date: '2026-11-11', time: '16:30', creeLe: pose },
+    { ...base, id: 'h3', date: '2026-11-14', time: '18:00', creeLe: pose },
+    { ...base, id: 'h4', date: '2026-11-14', creeLe: pose },
+    { ...base, id: 'h5', date: '2026-11-14', time: '16:00', creeLe: pose, codeOffre: 'PLACES15' },
+    { ...base, id: 'h6', date: '2026-11-18', time: '10:00', creeLe: pose, codeOffre: 'ROSE15' },
+    { ...base, id: 'h7', date: '2026-11-18', time: '09:00', creeLe: pose, coveredBySub: true },
+    { ...base, id: 'h8', date: '2026-11-12', time: '10:00', creeLe: pose },
+  ]);
+  egal('hors de la plage : 10:00, 18:00 et sans heure ; 16:30 dans la plage reste inexpliquee ; le jeudi ne compte pas', [7, 3, 1, 1, 1, 1],
+    [hp.rdvs, hp.parRaison['hors-plage'], hp.parRaison.inexpliquee, hp.parRaison.posee, hp.parRaison['autre-code'], hp.parRaison.couverte]);
+  egal('... une offre sans plage ne dit jamais l heure', 0,
+    d.pourquoiPasDePlace({ ...soir, heuresDeLaVenue: undefined }, [{ ...base, id: 'h9', date: '2026-11-11', time: '07:00', creeLe: pose }]).parRaison['hors-plage']);
+  egal('... la raison se dit, et se range apres un autre code', ['pris à une heure hors de la plage de l’offre', 3],
+    [d.RAISON_DITE['hors-plage'], d.RAISONS_SANS_PLACE.indexOf('hors-plage')]);
 
   /* LES REMISES SANS CODE */
   const sc = d.remisesSansCode([
@@ -371,6 +395,8 @@ try {
       ['le diagnostic compte les annules', DOV, "r.status !== 'annulé' && (!offre.branchId", '(!offre.branchId'],
       ['le jour vide ignore', DOV, "        if (offre.jourVideSeulement && autres.some((x) => !porteLOffre(offre, x))) return 'jour-pris';\n", ''],
       ['l horizon ignore', DOV, "      if (horizon > 0 && joursEntre(pose, d) > horizon) return 'hors-horizon';\n", ''],
+      /* 18 decembre 2026 : l'heure hors de la plage. */
+      ['l heure hors de la plage ignoree', DOV, "      if (!lHeureTombeBien(offre, r.time)) return 'hors-plage';\n", ''],
       ['la porte (WhatsApp, Opale) ignoree', DOV, "      if (r.source === 'assistant' || r.source === 'whatsapp') return 'porte';\n", ''],
       ['l offre posee par son identifiant ignoree', DOV, '(!!offre.id && r.offreId === offre.id) || (!!codeNormalise(offre.code)', '(!!codeNormalise(offre.code)'],
       ['les remises sans code comptent les codes', DOV, '    if (codeNormalise(r.codeOffre) || r.offreId) continue;\n', ''],

@@ -21,7 +21,9 @@ import {
   baseDeLaRemiseFamille, ditLaPlaceDuRdv, ditLeGesteSansRemise, famPctDeLaTete, laFamilleSuitElle, laRemiseSurTout, lOffreDuJourAuTrone,
   occupationPourLeRdv, offreAPlacesDuJour, offresApresLeReglage, placeTenue, pourquoiSansPlace, prisesAuComptoir, reglageDesPlaces,
   remiseFamilleEnFrancs, remisesDeLaMainDuRdv, remisesHorsDuGesteSansRemise, type VenueDuTrone,
+  ditLaPlageDeLOffre, finParDefaut, heureReglee, HEURES_DE_LA_PLAGE, horsDeSaPlage, plageReglee, refusDeLaPlage,
 } from '../src/apps/trone/routes/clients/places-au-trone-pur';
+import { offreAProposer } from '../src/apps/trone/routes/vente/caisse-fluide-pur';
 import { leTicket, remiseDeLaLigneTenue, type EntreeDuTicket } from '../src/apps/trone/routes/vente/encaissement-pur';
 import { invoiceTotal } from '../src/shared/finance-pur';
 import type { Invoice } from '../src/shared/finance';
@@ -140,6 +142,83 @@ dit('pourquoi : plus de place', 'Places limitées : plus de place à −15 % ce 
 dit('pourquoi : trop loin', 'Places limitées : les places s’ouvrent 14 jours à l’avance.', pq({}, vide, '2026-11-20')?.texte);
 dit('pourquoi : rien a dire un jour ouvert, ni un jour passe', [null, null], [pq({}), pq({}, vide, '2026-11-03')]);
 
+/* ── Les heures de la venue (18 decembre 2026) ──
+   Yeman : « Change l'offre de saison de mardi a Vendredi a 2 jours le
+   mercredi et le samedi de 16h a 18h ». La plage borne l'heure ou le
+   rendez-vous COMMENCE : 16:00 comprise, 18:00 exclue. Une heure inconnue ne
+   prend pas la remise. Une offre sans plage ne lit pas l'heure. */
+const SAMEDI = '2026-11-07';
+const SOIR = {
+  ...PLACES, joursDeLaVenue: ['Mer', 'Sam'], placesParJour: 2, jourVideSeulement: false,
+  heuresDeLaVenue: { de: '16:00', a: '18:00' } as { de?: string; a?: string },
+};
+const aLHeure = (heure: string | null | undefined, dateIso = MERCREDI, rdvs: VenueDuTrone['rdvs'] = [], plus: Partial<VenueDuTrone> = {}) =>
+  id(lOffreDuJourAuTrone([SOIR], { branchId: 'br', dateIso, serviceIds: ['sv-shampoing'], aujourdhui: AUJ, rdvs, ...(heure === undefined ? {} : { heure }), ...plus }));
+const deux = { id: 'of-places-limitees', tenue: false, restantes: 2 };
+dit('la plage : un mercredi a 16:00 et a 17:30, la remise et ses deux places', [deux, deux], [aLHeure('16:00'), aLHeure('17:30')]);
+dit('... « 16h » et « 16 h 30 » se lisent aussi', [deux, deux], [aLHeure('16h'), aLHeure('16 h 30')]);
+dit('... un samedi a 16:00 aussi', deux, aLHeure('16:00', SAMEDI));
+dit('... ni a 15:30, ni a 18:00 (exclue), ni a 10:00', [null, null, null], [aLHeure('15:30'), aLHeure('18:00'), aLHeure('10:00')]);
+dit('... ni sans heure, ni une heure nulle ou illisible', [null, null, null], [aLHeure(undefined), aLHeure(null), aLHeure('bientot')]);
+dit('... ni un mardi a 16:00 (hors de ses jours)', null, aLHeure('16:00', MARDI));
+dit('... un plein tarif ce jour-la ne ferme plus le jour (jour vide eteint)', deux, aLHeure('16:00', MERCREDI, [rdv('x', MERCREDI, { time: '10:00' })]));
+dit('... deux places prises : plus rien a 16:30', null, aLHeure('16:30', MERCREDI, [prise('a', MERCREDI), prise('b', MERCREDI)]));
+const TENU = prise('t', MERCREDI);
+dit('... une place tenue a 16:30 reste tenue', { id: 'of-places-limitees', tenue: true, restantes: 2 }, aLHeure('16:30', MERCREDI, [TENU], { relu: TENU }));
+dit('... deplacee a 10:00 le meme jour, elle se perd (l heure se juge avant la place)', null, aLHeure('10:00', MERCREDI, [TENU], { relu: TENU }));
+dit('une offre sans plage ne lit pas l heure : 10:00, 21:00, sans heure, la meme remise', [
+  { id: 'of-places-limitees', tenue: false, restantes: 3 }, { id: 'of-places-limitees', tenue: false, restantes: 3 }, { id: 'of-places-limitees', tenue: false, restantes: 3 },
+], [id(juge([], MARDI, { heure: '10:00' })), id(juge([], MARDI, { heure: '21:00' })), id(juge([], MARDI, { heure: null }))]);
+dit('... une offre du jour sans places ni plage, a 07:00 comme sans heure', ['of-old', 'of-old'], [
+  lOffreDuJourAuTrone([SANS_PLACES], { branchId: 'br', dateIso: MERCREDI, serviceIds: ['sv-shampoing'], rdvs: [], heure: '07:00' })?.offre.id ?? null,
+  lOffreDuJourAuTrone([SANS_PLACES], { branchId: 'br', dateIso: MERCREDI, serviceIds: ['sv-shampoing'], rdvs: [] })?.offre.id ?? null,
+]);
+
+const pqH = (plus: Record<string, unknown>, occ = vide, date = MERCREDI) => pourquoiSansPlace(SOIR, { dateIso: date, aujourdhui: AUJ, occupation: occ, ...plus });
+const LA_PLAGE = { texte: 'Places limitées : remise de 16 h à 18 h.', jour: true, heure: true };
+dit('pourquoi : hors de la plage, dit court', [LA_PLAGE, LA_PLAGE, LA_PLAGE], [pqH({ heure: '10:00' }), pqH({ heure: '18:00' }), pqH({})]);
+dit('pourquoi : dans la plage, rien a dire', [null, null], [pqH({ heure: '16:00' }), pqH({ heure: '17:30' })]);
+dit('pourquoi : les motifs de la cliente passent avant l heure', { texte: 'Places limitées ne s’applique pas : ses prix convenus s’appliquent (une seule remise).', jour: false },
+  pqH({ heure: '10:00', prixConvenus: true }));
+dit('pourquoi : un jour complet se dit avant l heure (il ne s ouvre pas a 16 h non plus)', 'Places limitées : plus de place à −15 % ce jour-là.',
+  pqH({ heure: '10:00' }, { prises: 2, autres: 0 })?.texte);
+dit('pourquoi : une place tenue deplacee hors de la plage : seule l heure se dit', LA_PLAGE, pqH({ heure: '10:00', tenue: true }, { prises: 2, autres: 0 }));
+dit('pourquoi : une offre sans plage ne dit jamais l heure', [null, null], [pq({ heure: '10:00' }), pq({ heure: null })]);
+
+dit('la plage dite : le titre, ou celui des places, ou illisible', [
+  'Places limitées : remise de 16 h à 18 h.', 'Places limitées : remise de 16 h 30 à 18 h.', 'Ancienne : remise de 16 h à 18 h.',
+  'Places limitées : plage d’heures illisible, aucune remise.', 'Places limitées : plage d’heures illisible, aucune remise.',
+], [
+  ditLaPlageDeLOffre({ title: 'Places limitées', heuresDeLaVenue: { de: '16:00', a: '18:00' } }),
+  ditLaPlageDeLOffre({ heuresDeLaVenue: { de: '16:30', a: '18:00' } }),
+  ditLaPlageDeLOffre({ title: 'Ancienne', heuresDeLaVenue: { de: '16h', a: '18h' } }),
+  ditLaPlageDeLOffre({ heuresDeLaVenue: { de: '18:00', a: '16:00' } }),
+  ditLaPlageDeLOffre({ heuresDeLaVenue: { de: 'midi', a: '18:00' } }),
+]);
+
+const hors = (offres: Parameters<typeof horsDeSaPlage>[0], plus: Partial<VenueDuTrone> = {}, dateIso = MERCREDI) =>
+  ((h) => (h ? { id: h.offre.id, texte: h.texte } : null))(horsDeSaPlage(offres, { branchId: 'br', dateIso, serviceIds: ['sv-shampoing'], aujourdhui: AUJ, rdvs: [], ...plus }));
+dit('l heure seule l ecarte : la Caisse et la fenetre le disent', { id: 'of-places-limitees', texte: 'Places limitées : remise de 16 h à 18 h.' }, hors([SOIR], { heure: '10:00' }));
+dit('... sans heure connue aussi', { id: 'of-places-limitees', texte: 'Places limitées : remise de 16 h à 18 h.' }, hors([SOIR]));
+dit('... rien quand l offre vaut (16:00), ni hors de ses jours, ni quand autre chose l ecarte', [null, null, null, null, null], [
+  hors([SOIR], { heure: '16:00' }), hors([SOIR], { heure: '10:00' }, MARDI), hors([SOIR], { heure: '10:00', prixConvenus: true }),
+  hors([SOIR], { heure: '10:00', rdvs: [prise('a', MERCREDI), prise('b', MERCREDI)] }), hors([SOIR], { heure: '10:00', ecartee: true }),
+]);
+dit('... rien pour une offre sans plage, ni pour une plage illisible', [null, null], [
+  hors([PLACES], { heure: '10:00', rdvs: [rdv('x', MARDI)] }, MARDI), hors([{ ...SOIR, heuresDeLaVenue: { de: '18:00', a: '16:00' } }], { heure: '10:00' }),
+]);
+dit('... une offre du jour sans places, bornee en heures : son titre', { id: 'of-old', texte: 'Ancienne : remise de 16 h à 18 h.' },
+  hors([{ ...SANS_PLACES, heuresDeLaVenue: { de: '16:00', a: '18:00' } }] as unknown as Parameters<typeof horsDeSaPlage>[0], { heure: '09:00' }));
+
+/* La Caisse ne propose pas d'un geste une offre bornee en heures : elle se
+   juge a l'heure du ticket, pas a l'heure qu'il est. Tapee, elle vaut. */
+const ROSE = { id: 'of-rose', active: true, code: 'ROSE15', title: 'Rose', discountPct: 15, serviceIds: ['sv-soin'] };
+const LIGNE_SOIN = [{ serviceId: 'sv-soin', montantXof: 10_000 }];
+dit('la Caisse propose une offre sans plage, jamais une offre bornee en heures', ['of-rose', null], [
+  offreAProposer([ROSE], LIGNE_SOIN, { codeTape: '' })?.offre.id ?? null,
+  offreAProposer([{ ...ROSE, heuresDeLaVenue: { de: '00:00', a: '23:59' } }], LIGNE_SOIN, { codeTape: '' })?.offre.id ?? null,
+]);
+
 /* ── La place ne passe pas pour une remise de la main ── */
 const RDV_PLACE = { codeOffre: 'PLACES15', offreId: 'of-places-limitees', serviceIds: ['sv-reprise', 'sv-shampoing', 'sv-soin'], remisesLignes: [null, { pct: 15 }, { pct: 15 }] };
 dit('rouvert : les lignes de la place s otent', [null, null, null], remisesDeLaMainDuRdv(RDV_PLACE, [PLACES]));
@@ -161,7 +240,7 @@ dit('la famille suit la tete a la visite suivante, sauf prix convenus ou abonnee
 /* ── Le reglage ── */
 const MERCREDI15 = { id: 'of-mercredi15', branchId: 'br', active: false, code: 'MERCREDI15', title: 'Le mercredi de la Maison', discountPct: 15,
   serviceIds: ['sv-shampoing', 'sv-soin', 'sv-lavage'], joursDeLaVenue: ['Mer'], audience: 'Tous', days: ['Mer'], heureDebut: '09h', heureFin: '20h', tag: 'x', deal: '−15 %', sub: 'x' };
-dit('sans offre : les defauts, eteinte, a poser, les gestes du mercredi', { existe: false, active: false, jours: ['Mar', 'Mer', 'Jeu', 'Ven'], places: 3, horizon: 14, pct: 15, gestes: 3 },
+dit('sans offre : les defauts, eteinte, a poser, toute la journee, un jour vide, les gestes du mercredi', { existe: false, active: false, jours: ['Mar', 'Mer', 'Jeu', 'Ven'], places: 3, horizon: 14, pct: 15, heures: null, jourVide: true, gestes: 3 },
   reglageDesPlaces([MERCREDI15]));
 const creees = offresApresLeReglage([MERCREDI15], { active: true }, { branchId: 'br-40r6u6frno' });
 const neuve = creees.find((o) => o.id === 'of-places-limitees') as Record<string, unknown> | undefined;
@@ -182,8 +261,44 @@ dit('le pourcentage borne de 5 a 50, et l affichage le suit', [50, '−50 %', 5]
 dit('les jours dans l ordre de la semaine, du mardi au samedi seulement', ['Mar', 'Sam'], regle({ jours: ['Sam', 'Lun', 'Mar', 'Dim'] }).joursDeLaVenue);
 dit('le code ne change pas avec le pourcentage (il marque les places prises)', 'PLACES15', regle({ pct: 20 }).code);
 dit('le reste de l offre ne bouge pas', ['garde', 'garde', ['sv-shampoing', 'sv-soin']], [regle({ pct: 20 }).sub, regle({ pct: 20 }).tag, regle({ pct: 20 }).serviceIds]);
-dit('toujours seulement un jour vide', true, regle({ active: false }).jourVideSeulement);
-dit('le reglage relu : bornes et ordre', { existe: true, active: true, jours: ['Mar', 'Mer', 'Jeu', 'Ven'], places: 3, horizon: 14, pct: 15, gestes: 2 }, reglageDesPlaces([posee]));
+dit('seulement un jour vide, tel que l offre le porte', true, regle({ active: false }).jourVideSeulement);
+dit('le reglage relu : bornes et ordre', { existe: true, active: true, jours: ['Mar', 'Mer', 'Jeu', 'Ven'], places: 3, horizon: 14, pct: 15, heures: null, jourVide: true, gestes: 2 }, reglageDesPlaces([posee]));
+
+/* ── Le reglage des heures (18 decembre 2026) ── */
+dit('les menus : de 08:00 a 21:00 par demi-heure, 16:00 et 18:00 compris', ['08:00', '21:00', 27, true, true],
+  [HEURES_DE_LA_PLAGE[0], HEURES_DE_LA_PLAGE[HEURES_DE_LA_PLAGE.length - 1], HEURES_DE_LA_PLAGE.length, HEURES_DE_LA_PLAGE.includes('16:00'), HEURES_DE_LA_PLAGE.includes('18:00')]);
+dit('la plage remise au propre, ou rien', [{ de: '16:00', a: '18:00' }, { de: '16:00', a: '18:30' }, null, null, null, null], [
+  plageReglee({ de: '16:00', a: '18:00' }), plageReglee({ de: '16h', a: '18 h 30' }), plageReglee({ de: '18:00', a: '16:00' }),
+  plageReglee({ de: '16:00', a: '16:00' }), plageReglee({ de: 'midi', a: '18:00' }), plageReglee(null)]);
+dit('la carte refuse un debut qui ne vient pas avant la fin, et une heure manquante', [
+  null, 'Le début doit venir avant la fin.', 'Le début doit venir avant la fin.', 'Choisissez l’heure du début et celle de la fin.',
+], [refusDeLaPlage({ de: '16:00', a: '18:00' }), refusDeLaPlage({ de: '18:00', a: '16:00' }), refusDeLaPlage({ de: '16:00', a: '16:00' }), refusDeLaPlage({ de: '', a: '18:00' })]);
+dit('une heure lue pour les menus, la fin proposee deux heures plus tard, jamais apres 21:00', ['16:00', '09:30', '', '18:00', '21:00', ''],
+  [heureReglee('16h'), heureReglee('9:30'), heureReglee('x'), finParDefaut('16:00'), finParDefaut('20:00'), finParDefaut('x')]);
+const DU_SOIR = { ...posee, heuresDeLaVenue: { de: '16:00', a: '18:00' }, jourVideSeulement: false };
+const regleLeSoir = (c: Parameters<typeof offresApresLeReglage>[1]) => offresApresLeReglage([DU_SOIR, MERCREDI15], c, { branchId: 'br' }).find((o) => o.id === 'of-places-limitees') as Record<string, unknown>;
+dit('le reglage relu : la plage telle quelle, le jour vide eteint', { existe: true, active: true, jours: ['Mar', 'Mer', 'Jeu', 'Ven'], places: 3, horizon: 14, pct: 15, heures: { de: '16:00', a: '18:00' }, jourVide: false, gestes: 2 },
+  reglageDesPlaces([DU_SOIR]));
+dit('... une plage illisible se relit illisible, pas « toute la journee »', { de: '16h', a: 'midi' }, reglageDesPlaces([{ ...posee, heuresDeLaVenue: { de: '16h', a: 'midi' } }]).heures);
+dit('poser la plage l ecrit en HH:MM', [{ de: '16:00', a: '18:00' }, { de: '16:00', a: '18:30' }],
+  [regle({ heures: { de: '16:00', a: '18:00' } }).heuresDeLaVenue, regle({ heures: { de: '16h', a: '18h30' } }).heuresDeLaVenue]);
+dit('« Toute la journee » ote le champ', false, 'heuresDeLaVenue' in regleLeSoir({ heures: null }));
+dit('une plage a l envers ne s ecrit pas : l ancienne reste', { de: '16:00', a: '18:00' }, regleLeSoir({ heures: { de: '18:00', a: '16:00' } }).heuresDeLaVenue);
+dit('regler autre chose garde la plage et le jour vide eteint', [{ de: '16:00', a: '18:00' }, false, 20],
+  [regleLeSoir({ pct: 20 }).heuresDeLaVenue, regleLeSoir({ pct: 20 }).jourVideSeulement, regleLeSoir({ pct: 20 }).discountPct]);
+dit('le jour vide se regle dans les deux sens', [true, false], [regleLeSoir({ jourVide: true }).jourVideSeulement, regle({ jourVide: false }).jourVideSeulement]);
+const neuveDuSoir = offresApresLeReglage([MERCREDI15], { active: true, heures: { de: '16:00', a: '18:00' } }, { branchId: 'br' }).find((o) => o.id === 'of-places-limitees') as Record<string, unknown>;
+dit('une offre neuve : sa plage si on la pose, un jour vide par defaut', [{ de: '16:00', a: '18:00' }, true, false],
+  [neuveDuSoir.heuresDeLaVenue, neuveDuSoir.jourVideSeulement, 'heuresDeLaVenue' in (neuve ?? {})]);
+/* Le reglage de Yeman, de bout en bout : deux jours, deux places, 16 h - 18 h. */
+const SON_REGLAGE = offresApresLeReglage([posee, MERCREDI15], { jours: ['Mer', 'Sam'], places: 2, heures: { de: '16:00', a: '18:00' }, jourVide: false }, { branchId: 'br' });
+const saisonDuSoir = SON_REGLAGE.find((o) => o.id === 'of-places-limitees') as Record<string, unknown>;
+dit('son reglage : mercredi et samedi, deux places, 16:00 a 18:00, sans jour vide', [['Mer', 'Sam'], 2, { de: '16:00', a: '18:00' }, false],
+  [saisonDuSoir.joursDeLaVenue, saisonDuSoir.placesParJour, saisonDuSoir.heuresDeLaVenue, saisonDuSoir.jourVideSeulement]);
+const jugeSon = (dateIso: string, heure: string) =>
+  id(lOffreDuJourAuTrone(SON_REGLAGE, { branchId: 'br', dateIso, heure, serviceIds: ['sv-shampoing'], aujourdhui: AUJ, rdvs: [rdv('x', dateIso)] }));
+dit('... samedi 16:00 et mercredi 17:30 : la remise ; mercredi 15:30, samedi 18:00, jeudi 16:00 : rien', [deux, deux, null, null, null],
+  [jugeSon(SAMEDI, '16:00'), jugeSon(MERCREDI, '17:30'), jugeSon(MERCREDI, '15:30'), jugeSon(SAMEDI, '18:00'), jugeSon('2026-11-12', '16:00')]);
 
 /* ── La tuile des Parametres ── */
 dit('les jours dits : « mar. au ven. », « mar. et mer. », « mar., jeu. et sam. »', ['mar. au ven.', 'mar. et mer.', 'mar., jeu. et sam.', 'aucun jour'],
@@ -205,6 +320,9 @@ const phrases = [
   ...[{ prixConvenus: true }, { abonnee: true }, { famille: true }, { autreRemise: true }, { dejaUnCode: true }, { couvert: true }, { forfait: true }].map((x) => pq(x)?.texte ?? ''),
   pq({}, { prises: 0, autres: 1 })?.texte ?? '', pq({}, { prises: 3, autres: 0 })?.texte ?? '', pq({}, vide, '2026-11-20')?.texte ?? '',
   resumePlaces({ existe: true, active: true, jours: ['Mar'], places: 3, horizon: 14, pct: 15 }).dit,
+  /* Les heures (18 decembre 2026). */
+  pqH({ heure: '10:00' })?.texte ?? '', ditLaPlageDeLOffre({ heuresDeLaVenue: { de: '18:00', a: '16:00' } }),
+  refusDeLaPlage({ de: '18:00', a: '16:00' }) ?? '', refusDeLaPlage({ de: '', a: '' }) ?? '',
 ];
 dit('jamais le tiret long, jamais « salon », jamais « maitre » dans ces phrases', [], phrases.filter((p) => /—|salon|ma[iî]tre/i.test(p)));
 
@@ -297,19 +415,40 @@ contient('la fenetre : les lignes de la place ne passent pas pour la main', S, '
 contient('la fenetre : la place se pose avec ses remises et sa marque', S,
   'const poseDuMercredi = poseCandidate && duMercredi && duMercredi.mercrediXof > 0 ? poseCandidate : null;',
   '? { codeOffre: poseDuMercredi.codeOffre, offreId: poseDuMercredi.offreId }');
+/* Les heures de la venue (18 decembre 2026) : l'heure choisie dans la fenetre
+   (`time`, celle que l'enregistrement ecrit) juge l'offre ; le prix montre et
+   le prix enregistre sortent du meme jugement. */
+contient('la fenetre juge l offre a l heure choisie, et dit l heure hors de la plage', S,
+  '    branchId: branch.id, dateIso: date, heure: time, serviceIds, aujourdhui: todayISO(),\n    dejaUnCode: !!codeDuRdv,',
+  'heure: time, tenue: !!placeTenue(appt, date, [aPlaces]),',
+  "const possible = lOffreDuJourAuTrone(sansPlaces, { branchId: branch.id, dateIso: date, heure: time, serviceIds, rdvs: [] });",
+  'const hors = horsDeSaPlage(sansPlaces, { ...venueIci, rdvs: [], ecartee: mercrediEcarte });',
+  '{hors.texte}');
 
 /* La Caisse. */
 contient('la Caisse juge l offre du jour sur le carnet et les tickets de passage', C,
-  'const jugeDuTicket = !codeSaisi.trim() ? lOffreDuJourAuTrone(offresDeLaBranche, {',
+  'const jugeDuTicket = !codeSaisi.trim() ? lOffreDuJourAuTrone(offresDeLaBranche, venueDuTicketAJuger) : null;',
+  'const venueDuTicketAJuger = {',
   '    rdvs: carnet,\n    relu: rituelDuTicket ?? null,\n    pieces: invoices,', 'aujourdhui: todayIso(),',
   'const venueDuTicket = rituelDuTicket?.date ?? dateVente;');
+/* Les heures de la venue (18 decembre 2026) : une seule heure pour le ticket,
+   celle du rendez-vous solde, sinon l'heure qu'il est pour une cliente de
+   passage aujourd'hui, sinon aucune. Elle juge l'offre du jour, le code tape
+   et son refus. */
+contient('la Caisse juge a l heure du ticket : l offre du jour, le code, son refus', C,
+  'const heureDuTicket: string | null = rituelDuTicket ? (rituelDuTicket.time || null)\n    : venueDuTicket === todayIso() ? heureDuComptoir() : null;',
+  'branchId: branch.id, dateIso: venueDuTicket, heure: heureDuTicket, serviceIds: lignesRemisables.map((l) => l.serviceId), aujourdhui: todayIso(),',
+  'offreDuCodePassee(offresDeLaBranche, codeTape, new Date(), venueDuTicket, heureDuTicket)');
+contient('la Caisse dit l heure hors de la plage d une ligne', C,
+  'const plageDuTicket = !codeSaisi.trim() && !jugeDuTicket ? horsDeSaPlage(offresDeLaBranche, venueDuTicketAJuger) : null;',
+  '{plageDuTicket.texte}');
 contient('la Caisse : une seule remise', C,
   'prixConvenus: prixConvenusDuTicket,\n    autreRemise: autreRemiseDuTicket,',
   'const autreRemiseDuTicket = familleDuTicketPct > 0 || globalDisc > 0 || globalDiscXof > 0 || remiseDuRituelXof > 0',
   '|| (rituelDuTicket?.seriesIndex ?? 1) > 1 || abonneeDuTicket,',
   'famPctDeLaTete(remiseFamillePct(familleDuTicket, clients, todayIso()), { prixConvenus: prixConvenusDuTicket, abonnee: abonneeDuTicket })');
 contient('la Caisse : le code des places ne se tape pas a la main', C,
-  'const offreCodee = !codeNominatif && !codeAPlacesTape ? offreDuCode(offresDeLaBranche, codeTape, new Date(), venueDuTicket) : null;',
+  'const offreCodee = !codeNominatif && !codeAPlacesTape ? offreDuCode(offresDeLaBranche, codeTape, new Date(), venueDuTicket, heureDuTicket) : null;',
   ": codeAPlacesTape ? 'Ce code ne se tape pas : la remise des places limitées se pose d’elle-même, quand le jour a encore une place.'");
 contient('la Caisse dit le decompte', C, '`${ditLaPlaceDuRdv(jugeDuTicket)} · −${offreDuMercredi.discountPct ?? 0} %, posée d’elle-même sur ce ticket.`');
 contient('la Caisse : le Rituel Sowa sans remise de ligne, ni code, ni soin offert, ni remise sur tout', C,
@@ -378,6 +517,13 @@ contient('la carte : direction seule, ecrit l offre du magasin, dit qui la lit',
   'min={BORNES_DES_PLACES.places.min} max={BORNES_DES_PLACES.places.max}',
   'min={BORNES_DES_PLACES.horizon.min} max={BORNES_DES_PLACES.horizon.max}',
   'min={BORNES_DES_PLACES.pct.min} max={BORNES_DES_PLACES.pct.max}', 'disabled={!estDirection}');
+/* Les heures (18 decembre 2026) : deux menus « de » / « à », « Toute la
+   journée » ote la plage, un debut qui ne vient pas avant la fin est refuse. */
+contient('la carte regle les heures : deux menus, toute la journee, le refus', K,
+  'data-places="heures"', '<option value="">Toute la journée</option>', 'HEURES_DE_LA_PLAGE.slice(0, -1)', 'HEURES_DE_LA_PLAGE.slice(1)',
+  'const refus = refusDeLaPlage({ de, a });', "ecris({ heures: null }, 'Toute la journée : l’heure du rendez-vous ne compte plus.')",
+  'ecris({ heures: { de, a } },', 'posePlage(de, aSaisi || finParDefaut(de));',
+  "{plageDite ? `, ${plageDite},` : ''}");
 const corps = K.slice(K.indexOf('export function CartePlacesLimitees'));
 const premierRetour = corps.search(/\n\s+(if \([^\n]*\) )?return\b/);
 const dernierCrochet = Math.max(...[...corps.matchAll(/\buse[A-Z]\w*\(/g)].map((m) => m.index ?? -1));

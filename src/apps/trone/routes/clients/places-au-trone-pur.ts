@@ -15,12 +15,23 @@
    portes du Trône (la fenêtre du rendez-vous, la Caisse, Son prochain rituel)
    la nourrissent depuis le carnet, et comment la carte des Paramètres écrit
    l'offre. Il est PUR (aucun magasin, aucun React) pour s'éprouver sans écran :
-   `node scripts/verifie-les-places-au-trone.mjs --prouve`. */
+   `node scripts/verifie-les-places-au-trone.mjs --prouve`.
+
+   LES HEURES DE LA VENUE — 18 décembre 2026. « Change l'offre de saison de
+   mardi à vendredi à 2 jours le mercredi et le samedi de 16h à 18h »
+   (Yéman). La règle commune (`heuresDeLaVenue`, `lHeureTombeBien`,
+   offres-pur) borne l'heure où le rendez-vous COMMENCE ; les places restent
+   comptées par jour. Ce module y ajoute ce que les portes du Trône disent
+   quand l'heure tombe hors de la plage (« Places limitées : remise de 16 h à
+   18 h. »), et le réglage de la plage dans la carte des Paramètres. Chaque
+   porte passe l'heure du rendez-vous (`heure` de la venue) : sans elle, une
+   offre bornée ne remise rien. */
 import { remiseEnFrancsArrondie } from '../../../../shared/arrondi-des-remises-pur';
 import {
-  codeNormalise, ditLesPlaces, estAPlaces, isoDuJour, joursEntre, laVenueTombeBien, occupationDuJour, offreDuJourDeLaVenue,
-  placesRestantes, remiseFamilleDeLaTete, remisesDeLaMainSeules, JOURS_DES_OFFRES,
-  type OccupationDuJour, type OffreCodee, type RdvACompter, type VenueAJuger,
+  codeNormalise, ditLesPlaces, estAPlaces, isoDuJour, joursEntre, laPlageDite, laVenueTombeBien, lHeureTombeBien, minutesDeLHeure,
+  occupationDuJour, offreDuJourDeLaVenue, placesRestantes, plageDeLaVenue, porteSurLHeureDeLaVenue, remiseFamilleDeLaTete,
+  remisesDeLaMainSeules, JOURS_DES_OFFRES,
+  type HeuresDeLaVenue, type OccupationDuJour, type OffreCodee, type RdvACompter, type VenueAJuger,
 } from '../../../../shared/offres-pur';
 
 /** L'offre que règle la carte des Paramètres, posée en base par un réglage SQL. */
@@ -121,7 +132,13 @@ export function occupationPourLeRdv(
 /** L'OFFRE DU JOUR QUI VAUT POUR CE RENDEZ-VOUS AU TRÔNE, ou `null`. Chaque
     offre à places se juge sur SON compte (l'occupation est propre à l'offre),
     les autres comme avant ; à plusieurs, la plus forte remise, comme
-    `offreDuJourDeLaVenue`. */
+    `offreDuJourDeLaVenue`.
+
+    `heure` (18 décembre 2026) : l'heure où le rendez-vous commence, que
+    chaque porte passe (la fenêtre, son heure choisie ; la Caisse, celle du
+    rendez-vous soldé, ou l'heure qu'il est pour une cliente de passage).
+    Elle va telle quelle à `offreDuJourDeLaVenue` : une offre bornée en heures
+    ne vaut que dans sa plage, une offre sans plage ne la lit pas. */
 export function lOffreDuJourAuTrone<T extends OffreAuTrone>(offres: readonly T[], v: VenueDuTrone): JugementDuTrone<T> | null {
   const { rdvs, relu, pieces, ...venue } = v;
   const date = venue.dateIso ? String(venue.dateIso).slice(0, 10) : null;
@@ -157,7 +174,9 @@ export function ditLaPlaceDuRdv(j: Pick<JugementDuTrone<{ title?: string }>, 'of
 
 /** L'offre à places qui POURRAIT valoir ce jour-là pour ces gestes : active, de
     la maison, un de ses jours, dans sa saison, sur un geste qu'elle couvre.
-    Sert à dire pourquoi elle ne se pose pas ; elle ne remise rien. */
+    Sert à dire pourquoi elle ne se pose pas ; elle ne remise rien. Elle ne
+    regarde pas l'heure (18 décembre 2026) : une heure hors de la plage est
+    justement un « pourquoi » à dire (`pourquoiSansPlace`). */
 export function offreAPlacesDuJour<T extends OffreAuTrone>(
   offres: readonly T[],
   v: { branchId?: string; dateIso: string | null | undefined; serviceIds: readonly string[] },
@@ -174,15 +193,26 @@ export function offreAPlacesDuJour<T extends OffreAuTrone>(
     pas sans raison passe pour une panne. Rien quand il n'y a rien à dire (un
     jour passé, une offre éteinte). Le premier motif l'emporte, dans l'ordre de
     la règle « une seule remise ». `jour` : le motif tient au jour (déjà pris,
-    complet, trop loin), et non à la cliente ; l'écran le dit plus bas. */
+    complet, trop loin), et non à la cliente ; l'écran le dit plus bas.
+
+    L'HEURE (18 décembre 2026) : un rendez-vous qui commence hors de la plage
+    de l'offre (« de 16 h à 18 h ») le dit, en peu de mots (« Places
+    limitées : remise de 16 h à 18 h. »), avec `heure` à vrai. Après les
+    motifs de la cliente, et après ceux du jour : un jour complet ne s'ouvre
+    pas à 16 h non plus. Sauf pour un rendez-vous qui tient déjà sa place
+    (`tenue`) : elle l'attend dans la plage, c'est le seul motif à dire. */
 export function pourquoiSansPlace(
   o: OffreAuTrone & { title?: string },
   v: {
     dateIso: string; aujourdhui: string; occupation: OccupationDuJour;
     prixConvenus?: boolean; abonnee?: boolean; famille?: boolean; autreRemise?: boolean;
     dejaUnCode?: string | boolean; couvert?: boolean; forfait?: boolean;
+    /** L'heure où le rendez-vous commence, `HH:MM`. */
+    heure?: string | null;
+    /** Il tient déjà sa place à cette date (`placeTenue`). */
+    tenue?: boolean;
   },
-): { texte: string; jour: boolean } | null {
+): { texte: string; jour: boolean; heure?: boolean } | null {
   const titre = String(o.title ?? '').trim() || TITRE_DES_PLACES;
   const pct = Math.round(o.discountPct ?? 0);
   const non = (raison: string) => ({ texte: `${titre} ne s’applique pas : ${raison}.`, jour: false });
@@ -195,10 +225,47 @@ export function pourquoiSansPlace(
   if (v.autreRemise) return non('une remise est déjà posée (une seule remise)');
   const j = String(v.dateIso).slice(0, 10);
   if (j < v.aujourdhui) return null;
+  const horsDeLaPlage = porteSurLHeureDeLaVenue(o) && !lHeureTombeBien(o, v.heure);
+  const laPlage = { texte: ditLaPlageDeLOffre({ ...o, title: titre }), jour: true, heure: true };
+  if (horsDeLaPlage && v.tenue) return laPlage;
   const horizon = Math.floor(o.horizonJours ?? 0);
   if (horizon > 0 && joursEntre(v.aujourdhui, j) > horizon) return { texte: `${titre} : les places s’ouvrent ${horizon} jours à l’avance.`, jour: true };
   if (o.jourVideSeulement && v.occupation.autres > 0) return { texte: `${titre} : le jour a déjà des rendez-vous, aucune place à −${pct} %.`, jour: true };
   if (placesRestantes(o, j, v.occupation, v.aujourdhui) === 0) return { texte: `${titre} : plus de place à −${pct} % ce jour-là.`, jour: true };
+  if (horsDeLaPlage) return laPlage;
+  return null;
+}
+
+/* ── L'HEURE HORS DE LA PLAGE — 18 décembre 2026 ────────────────────────── */
+
+/** « 16:00 » depuis des minutes. */
+const heureDesMinutes = (min: number): string =>
+  `${String(Math.floor(min / 60)).padStart(2, '0')}:${String(min % 60).padStart(2, '0')}`;
+
+/** CE QUE L'ÉCRAN DIT D'UNE HEURE HORS DE LA PLAGE, court et direct (« des
+    libellés courts », Yéman) : « Places limitées : remise de 16 h à 18 h. ».
+    Une plage illisible ne prend aucune heure (offres-pur), et l'écran le dit
+    plutôt que de laisser croire à une panne. */
+export function ditLaPlageDeLOffre(o: { title?: string; heuresDeLaVenue?: HeuresDeLaVenue | null }): string {
+  const titre = String(o.title ?? '').trim() || TITRE_DES_PLACES;
+  const plage = laPlageDite(o);
+  return plage ? `${titre} : remise ${plage}.` : `${titre} : plage d’heures illisible, aucune remise.`;
+}
+
+/** L'OFFRE QUE L'HEURE SEULE ÉCARTE : celle qui vaudrait pour ce rendez-vous à
+    une heure de sa plage, et ne vaut pas à la sienne. La Caisse (et la
+    fenêtre, pour une offre du jour sans places) le disent d'une ligne. Rien
+    quand une offre vaut déjà, ni quand autre chose l'écarte aussi (une seule
+    remise, le jour complet, l'offre écartée) : ce n'est plus l'heure. */
+export function horsDeSaPlage<T extends OffreAuTrone>(offres: readonly T[], v: VenueDuTrone): { offre: T; texte: string } | null {
+  if (lOffreDuJourAuTrone(offres, v)) return null;
+  for (const o of offres) {
+    if (!o || !porteSurLHeureDeLaVenue(o) || lHeureTombeBien(o, v.heure)) continue;
+    const p = plageDeLaVenue(o);
+    if (!p || p.de >= p.a) continue;
+    const dedans = lOffreDuJourAuTrone([o], { ...v, heure: heureDesMinutes(p.de) });
+    if (dedans) return { offre: dedans.offre, texte: ditLaPlageDeLOffre(dedans.offre) };
+  }
   return null;
 }
 
@@ -309,14 +376,64 @@ export const laFamilleSuitElle = (t: { prixConvenus?: boolean; abonnee?: boolean
 
 /** Les jours qu'on coche : du mardi au samedi (la Maison ferme le lundi et le dimanche). */
 export const JOURS_REGLABLES = ['Mar', 'Mer', 'Jeu', 'Ven', 'Sam'] as const;
-export const DEFAUTS_DES_PLACES = { jours: ['Mar', 'Mer', 'Jeu', 'Ven'], places: 3, horizon: 14, pct: 15 } as const;
+export const DEFAUTS_DES_PLACES = { jours: ['Mar', 'Mer', 'Jeu', 'Ven'], places: 3, horizon: 14, pct: 15, jourVide: true } as const;
 export const BORNES_DES_PLACES = {
   places: { min: 1, max: 10 },
   horizon: { min: 1, max: 60 },
   pct: { min: 5, max: 50 },
 } as const;
 
-export type ReglageDesPlaces = { active: boolean; jours: string[]; places: number; horizon: number; pct: number };
+/** Une plage d'heures telle que la carte l'écrit, en `HH:MM` : `de` comprise,
+    `a` exclue (18 décembre 2026). */
+export type PlageReglee = { de: string; a: string };
+
+/** LE RÉGLAGE. `heures` (18 décembre 2026) : la plage où le rendez-vous doit
+    commencer, `null` pour toute la journée ; lue telle quelle sur l'offre
+    (une plage illisible se montre illisible). `jourVide` : « seulement un
+    jour vide », tel que l'offre le porte. */
+export type ReglageDesPlaces = {
+  active: boolean; jours: string[]; places: number; horizon: number; pct: number;
+  heures: PlageReglee | null; jourVide: boolean;
+};
+
+/** LES HEURES DES DEUX MENUS DE LA CARTE, de 08:00 à 21:00 par demi-heure :
+    la Maison ouvre à 8 h et reçoit jusqu'au soir. */
+export const HEURES_DE_LA_PLAGE: readonly string[] = Array.from({ length: 27 }, (_, i) => heureDesMinutes(8 * 60 + i * 30));
+
+/** LA PLAGE REMISE AU PROPRE, en `HH:MM`, ou `null` quand une heure ne se lit
+    pas ou que le début n'est pas avant la fin. */
+export function plageReglee(v: { de?: unknown; a?: unknown } | null | undefined): PlageReglee | null {
+  const de = minutesDeLHeure(v?.de);
+  const a = minutesDeLHeure(v?.a);
+  if (de === null || a === null || de >= a) return null;
+  return { de: heureDesMinutes(de), a: heureDesMinutes(a) };
+}
+
+/** Une heure remise en `HH:MM` (« 16h » devient « 16:00 »), ou rien quand
+    elle ne se lit pas : ce que montrent les deux menus de la carte. */
+export const heureReglee = (v: unknown): string => {
+  const m = minutesDeLHeure(v);
+  return m === null ? '' : heureDesMinutes(m);
+};
+
+/** LA FIN PROPOSÉE quand on choisit un début sans plage posée : deux heures
+    plus tard, jamais après la dernière heure des menus. */
+export function finParDefaut(de: string): string {
+  const m = minutesDeLHeure(de);
+  const derniere = minutesDeLHeure(HEURES_DE_LA_PLAGE[HEURES_DE_LA_PLAGE.length - 1]) as number;
+  return m === null ? '' : heureDesMinutes(Math.min(m + 120, derniere));
+}
+
+/** POURQUOI LA CARTE REFUSE UNE PLAGE, ou `null` quand elle se pose. Un début
+    qui n'est pas avant la fin ne s'écrit jamais : la règle commune lirait une
+    plage vide, et la remise disparaîtrait de partout sans un mot. */
+export function refusDeLaPlage(v: { de?: unknown; a?: unknown }): string | null {
+  const de = minutesDeLHeure(v.de);
+  const a = minutesDeLHeure(v.a);
+  if (de === null || a === null) return 'Choisissez l’heure du début et celle de la fin.';
+  if (de >= a) return 'Le début doit venir avant la fin.';
+  return null;
+}
 
 /** Un nombre tenu dans ses bornes ; illisible, le défaut. */
 export function borne(v: unknown, b: { min: number; max: number }, defaut: number): number {
@@ -337,7 +454,8 @@ export function reglageDesPlaces(offres: readonly OffreAuTrone[]): ReglageDesPla
   if (!o) {
     return {
       existe: false, active: false, jours: [...DEFAUTS_DES_PLACES.jours], places: DEFAUTS_DES_PLACES.places,
-      horizon: DEFAUTS_DES_PLACES.horizon, pct: DEFAUTS_DES_PLACES.pct, gestes: (mercredi?.serviceIds ?? []).length,
+      horizon: DEFAUTS_DES_PLACES.horizon, pct: DEFAUTS_DES_PLACES.pct, heures: null, jourVide: DEFAUTS_DES_PLACES.jourVide,
+      gestes: (mercredi?.serviceIds ?? []).length,
     };
   }
   return {
@@ -347,6 +465,9 @@ export function reglageDesPlaces(offres: readonly OffreAuTrone[]): ReglageDesPla
     places: borne(o.placesParJour, BORNES_DES_PLACES.places, DEFAUTS_DES_PLACES.places),
     horizon: borne(o.horizonJours, BORNES_DES_PLACES.horizon, DEFAUTS_DES_PLACES.horizon),
     pct: borne(o.discountPct, BORNES_DES_PLACES.pct, DEFAUTS_DES_PLACES.pct),
+    heures: porteSurLHeureDeLaVenue(o) ? { de: String(o.heuresDeLaVenue?.de ?? ''), a: String(o.heuresDeLaVenue?.a ?? '') } : null,
+    /* Absent, il vaut vrai : la carte l'écrivait toujours ainsi avant le 18 décembre 2026. */
+    jourVide: o.jourVideSeulement !== false,
     gestes: (o.serviceIds ?? []).length,
   };
 }
@@ -357,10 +478,19 @@ type OffreEcrite = OffreAuTrone & Record<string, unknown>;
 
 /** LES OFFRES APRÈS LE RÉGLAGE. L'offre des places reçoit les jours (dans
     l'ordre de la semaine), les places, l'horizon, le pourcentage (et son
-    « −15 % » affiché) et l'allumage, bornés ; toujours « seulement un jour
-    vide ». Son code ne change pas : il marque les places déjà prises. ABSENTE,
-    elle naît des défauts et des gestes de l'ancienne offre du mercredi, à la
-    maison de la carte. Les autres offres ne bougent pas. */
+    « −15 % » affiché) et l'allumage, bornés. Son code ne change pas : il
+    marque les places déjà prises. ABSENTE, elle naît des défauts et des
+    gestes de l'ancienne offre du mercredi, à la maison de la carte. Les
+    autres offres ne bougent pas.
+
+    18 décembre 2026 (« le mercredi et le samedi de 16h à 18h », Yéman) :
+    · LA PLAGE (`heures`) : absente du changement, elle ne bouge pas ; `null`,
+      l'offre vaut toute la journée et le champ s'en va ; posée, elle s'écrit
+      en `HH:MM` si le début vient avant la fin, et sinon rien ne change (la
+      carte la refuse avant, `refusDeLaPlage`).
+    · « SEULEMENT UN JOUR VIDE » N'EST PLUS FORCÉ : la carte l'écrivait à vrai
+      à chaque réglage, et aurait rallumé ce que le réglage du jour éteint en
+      base. Il reste tel que l'offre le porte (vrai pour une offre neuve). */
 export function offresApresLeReglage<T extends OffreEcrite>(
   offres: readonly T[],
   changes: Partial<ReglageDesPlaces>,
@@ -369,24 +499,36 @@ export function offresApresLeReglage<T extends OffreEcrite>(
   /* Absente, l'offre se lit éteinte : régler un nombre ne l'allume pas dans
      le dos de la direction, seul l'interrupteur le fait. */
   const lu = reglageDesPlaces(offres);
-  const r: ReglageDesPlaces = {
+  const r: Omit<ReglageDesPlaces, 'heures'> = {
     active: changes.active ?? lu.active,
     jours: joursRanges(changes.jours ?? lu.jours),
     places: borne(changes.places ?? lu.places, BORNES_DES_PLACES.places, DEFAUTS_DES_PLACES.places),
     horizon: borne(changes.horizon ?? lu.horizon, BORNES_DES_PLACES.horizon, DEFAUTS_DES_PLACES.horizon),
     pct: borne(changes.pct ?? lu.pct, BORNES_DES_PLACES.pct, DEFAUTS_DES_PLACES.pct),
+    jourVide: changes.jourVide ?? lu.jourVide,
   };
+  /* `undefined` : la plage ne bouge pas ; `null` : toute la journée. */
+  const plage: PlageReglee | null | undefined = changes.heures === undefined ? undefined
+    : changes.heures === null ? null
+      : plageReglee(changes.heures) ?? undefined;
   const champs = {
     active: r.active,
     joursDeLaVenue: r.jours,
     placesParJour: r.places,
-    jourVideSeulement: true,
+    jourVideSeulement: r.jourVide,
     horizonJours: r.horizon,
     discountPct: r.pct,
     deal: `−${r.pct} %`,
   };
+  const avecLaPlage = (o: T): T => {
+    if (plage === undefined) return o;
+    if (plage !== null) return { ...o, heuresDeLaVenue: { ...plage } };
+    const sans: Record<string, unknown> = { ...o };
+    delete sans.heuresDeLaVenue;
+    return sans as T;
+  };
   if (offres.some((o) => o?.id === ID_DES_PLACES)) {
-    return offres.map((o) => (o?.id === ID_DES_PLACES ? { ...o, ...champs } : o));
+    return offres.map((o) => (o?.id === ID_DES_PLACES ? avecLaPlage({ ...o, ...champs }) : o));
   }
   const mercredi = offres.find((o) => o?.id === ID_DU_MERCREDI) as OffreEcrite | undefined;
   const neuve = {
@@ -404,6 +546,7 @@ export function offresApresLeReglage<T extends OffreEcrite>(
     code: CODE_DES_PLACES,
     serviceIds: [...(mercredi?.serviceIds ?? [])],
     ...champs,
+    ...(plage ? { heuresDeLaVenue: { ...plage } } : {}),
   } as unknown as T;
   return [...offres, neuve];
 }

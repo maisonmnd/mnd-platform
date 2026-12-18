@@ -26,6 +26,7 @@ const PR = 'src/apps/trone/routes/systeme/Parametres.tsx';
 const K = 'src/apps/trone/routes/systeme/CartePlacesLimitees.tsx';
 const U = 'src/apps/trone/routes/clients/Customers.tsx';
 const E = 'src/apps/trone/routes/vente/encaissement-pur.ts';
+const CF = 'src/apps/trone/routes/vente/caisse-fluide-pur.ts';
 
 const PANNES = [
   /* Le Rituel Sowa ne prend aucune remise, meme posee a la main (4 novembre 2026). */
@@ -221,6 +222,37 @@ const PANNES = [
     apres: '  if (!branch) return null;\n  const ouverts = useMemo(() => apercu.filter((j) => j.reste > 0), [apercu]);\n' },
   { nom: 'la fiche annonce la famille aux prix convenus', fichier: U,
     avant: '(aUnPrixConvenu(client) || !!contratPourLaDate(subs, client.id, todayISO(), plans))', apres: '(false)' },
+
+  /* Les heures de la venue (18 decembre 2026, « le mercredi et le samedi de
+     16h a 18h », Yeman). */
+  { nom: 'pourquoi tait l heure hors de la plage', fichier: P,
+    avant: 'const horsDeLaPlage = porteSurLHeureDeLaVenue(o) && !lHeureTombeBien(o, v.heure);', apres: 'const horsDeLaPlage = false;' },
+  { nom: 'une place tenue deplacee hors de la plage dit le jour complet', fichier: P,
+    avant: '  if (horsDeLaPlage && v.tenue) return laPlage;\n', apres: '' },
+  { nom: 'la Caisse ne dit plus l heure qui ecarte', fichier: P,
+    avant: '    if (dedans) return { offre: dedans.offre, texte: ditLaPlageDeLOffre(dedans.offre) };', apres: '' },
+  { nom: 'le reglage rallume le jour vide', fichier: P,
+    avant: '    jourVideSeulement: r.jourVide,', apres: '    jourVideSeulement: true,' },
+  { nom: 'toute la journee garde la plage', fichier: P,
+    avant: '    delete sans.heuresDeLaVenue;\n', apres: '' },
+  { nom: 'une plage a l envers s ecrit', fichier: P,
+    avant: ': plageReglee(changes.heures) ?? undefined;', apres: ': (changes.heures as PlageReglee);' },
+  { nom: 'la carte laisse passer un debut apres la fin', fichier: P,
+    avant: "  if (de >= a) return 'Le début doit venir avant la fin.';\n", apres: '' },
+  { nom: 'la Caisse propose une offre bornee en heures', fichier: CF,
+    avant: '    if (porteSurLHeureDeLaVenue(o)) continue;\n', apres: '' },
+  { nom: 'la fenetre juge sans l heure choisie', fichier: S,
+    avant: '    branchId: branch.id, dateIso: date, heure: time, serviceIds, aujourdhui: todayISO(),', apres: '    branchId: branch.id, dateIso: date, serviceIds, aujourdhui: todayISO(),' },
+  { nom: 'la fenetre tait l heure de la place', fichier: S,
+    avant: 'heure: time, tenue: !!placeTenue(appt, date, [aPlaces]),', apres: '' },
+  { nom: 'la Caisse juge sans l heure du ticket', fichier: C,
+    avant: 'heure: heureDuTicket, serviceIds: lignesRemisables', apres: 'serviceIds: lignesRemisables' },
+  { nom: 'le code tape a la Caisse ignore l heure', fichier: C,
+    avant: 'offreDuCode(offresDeLaBranche, codeTape, new Date(), venueDuTicket, heureDuTicket)', apres: 'offreDuCode(offresDeLaBranche, codeTape, new Date(), venueDuTicket)' },
+  { nom: 'la carte ne refuse plus une plage a l envers', fichier: K,
+    avant: 'const refus = refusDeLaPlage({ de, a });', apres: 'const refus = null;' },
+  { nom: 'la carte sans « Toute la journée »', fichier: K,
+    avant: '<option value="">Toute la journée</option>', apres: '' },
 ];
 
 const md5 = (rel) => createHash('md5').update(readFileSync(path.join(racine, rel))).digest('hex');

@@ -261,7 +261,7 @@ const admin = createClient(SUPABASE_URL, SERVICE_KEY, { auth: { persistSession: 
 /** La version de ce fichier : ouvrir l'adresse de la fonction la dit (405),
     pour ne jamais chercher une panne dans un fichier qui n'est pas celui
     qu'on croit déployé. */
-const VERSION = '2026-12-03-a · la derniere minute : le juge du serveur laisse un rituel finir jusqu a 1 h apres la fermeture le jour meme et en decembre (depassementDeLaFermeture, agenda-pur), une tete lourde a plus de 300 locks (teteLourde, 0283) ; 2026-12-01-s · l offre transmise au Trône (la prochaine action, C06 et C07) : toute demande porte l une des six offres (offre, envoyée par la page, sinon tirée du besoin et de la famille), la famille ouverte, la page d origine (pageDOrigine) ; un rituel réservé depuis la consultation garde ses réponses (sesReponses), le rendez-vous recommandé (rendezVousRecommande) et sa consultation (consultationId) ; le fil dit l offre par son nom ; 2026-11-29-b · le retour au pays : une place prise par la page /retour-au-pays/ (parcours) pour un jour de la saison porte l acompte de la saison quand la direction l a pose (mnd_settings.saisonDuRetour, retour-au-pays-pur), sinon la regle de la Maison ; la demande et la note du rendez-vous disent « Le retour au pays » ; 2026-11-29-a · la saison des fêtes : une journée de la Maison posée « Ouvert » ouvre un jour que la semaine ferme (les lundis de décembre) ; 2026-11-26-a · la liste d attente d un jour plein ({ prevenir: place }, du site et de Ma Couronne, table liste_d_attente 0252, bloc ⟨liste-d-attente⟩) ; 2026-11-25-a · les prestations en clair dans rdv_a_confirmer (« Rituel Sówà™ (traitement anti-poux) ») ; 2026-11-20-b · un petit service partage UNE place avec un seul voisin (placesPrises, places_prises 0242) : plus jamais trois clientes dans deux fauteuils ; 2026-11-20-a · le petit service partage l heure : un rendez-vous d une heure ou moins se pose chez Team a cote de n importe quelle tete, et un petit service et son voisin ne prennent qu une place en ligne (petitService, partagentLaPlace, 0240) ; 2026-11-18-d · deux têtes chez Team : le juge du site, de Ma Couronne et du déplacement lit la tête (le calibre annoncé, la fiche) ; Team reçoit une seconde cliente à la même heure quand l’une des deux a moins de 150 locks, jamais deux lourdes ; le compte annoncé s’écrit sur le rendez-vous (locksAnnonces) ; 2026-11-18-c · une note de « Ses modèles chez Meta » n’éteint plus l’attente : la bascule lit la liste relue chez Meta et les notes de la direction ensemble (⟨modeles-meta⟩) ; 2026-11-18-b · Ma Couronne reconnaît la fiche que la Maison a inscrite avant son compte (la règle d’est_ma_tete : la fiche qui porte son compte, le payeur désigné par sa fiche) ; « Je confirme » écrit confirme toutes les places de ce numéro qui attendent son oui, et la réponse les dit ; un message de l’attente qui ne part pas (échec, plafond) ou que Meta dit non remis confirme la place sans attente, comme un refus du modèle ; 2026-11-18-a · la décoloration se réserve en ligne comme la coloration (son atelier, La Transformation) ; la clé du serveur comparée à temps constant (⟨cle-du-cron⟩) ; l’heure d’un rendez-vous déplacé tenue sur la grille ; le rituel GBÀTÀ™ (le défaisage) se réserve en ligne ; le rendez-vous en attente (la place tenue deux heures, « Je confirme » sur WhatsApp, l’acompte quand un geste en porte un ; tant que le modèle n’est pas approuvé, la place naît confirmée comme avant) ; un plafond par numéro et par adresse ; l’heure tenue sur la grille ; la durée au calibre annoncé ; les codes comptés par la clé du numéro ; déplacer deux fois au plus, sous le verrou des places ; Ma Couronne passe par le serveur ; 2026-11-17-a · le juge du serveur refuse lui aussi avant 08:30 (laPlaceTient, le rendez-vous déplacé) : une page en cache ou un envoi direct ne passe plus ; 2026-11-16-a · plus aucun rendez-vous avant 08:30 (PREMIER_RENDEZ_VOUS_MIN, la place du serveur le sait) ; 2026-11-12-a · le jour même sur le site (ses heures pas encore commencées à Cotonou, place-du-serveur et pose_si_libre 0203) ; 2026-11-07-a · déplacer son rendez-vous depuis le site (les places de la personne qui la reçoit, aussitôt déplacé, 24 h avant au plus tard) ; la réservation jusqu’au dernier jour du troisième mois qui suit (place-du-serveur) ; dans le doute, pas de remise ; les places limitées (jour vide, places décomptées, une seule remise) ; le second fauteuil en semaine ; la référence, la confirmation à liens, la page du rendez-vous, la cliente qui revient';
+const VERSION = '2026-12-18-a · les heures de la venue : une offre bornee en heures (heuresDeLaVenue, de comprise, a exclue) ne vaut que pour un rendez-vous qui commence dans sa plage ; le code tape, la place limitee (site et Ma Couronne) et le deplacement depuis le site jugent l heure du rendez-vous (lHeureTombeBien, copie de offres-pur), une place prise avant la plage garde la regle d avant ; 2026-12-03-a · la derniere minute : le juge du serveur laisse un rituel finir jusqu a 1 h apres la fermeture le jour meme et en decembre (depassementDeLaFermeture, agenda-pur), une tete lourde a plus de 300 locks (teteLourde, 0283) ; 2026-12-01-s · l offre transmise au Trône (la prochaine action, C06 et C07) : toute demande porte l une des six offres (offre, envoyée par la page, sinon tirée du besoin et de la famille), la famille ouverte, la page d origine (pageDOrigine) ; un rituel réservé depuis la consultation garde ses réponses (sesReponses), le rendez-vous recommandé (rendezVousRecommande) et sa consultation (consultationId) ; le fil dit l offre par son nom ; 2026-11-29-b · le retour au pays : une place prise par la page /retour-au-pays/ (parcours) pour un jour de la saison porte l acompte de la saison quand la direction l a pose (mnd_settings.saisonDuRetour, retour-au-pays-pur), sinon la regle de la Maison ; la demande et la note du rendez-vous disent « Le retour au pays » ; 2026-11-29-a · la saison des fêtes : une journée de la Maison posée « Ouvert » ouvre un jour que la semaine ferme (les lundis de décembre) ; 2026-11-26-a · la liste d attente d un jour plein ({ prevenir: place }, du site et de Ma Couronne, table liste_d_attente 0252, bloc ⟨liste-d-attente⟩) ; 2026-11-25-a · les prestations en clair dans rdv_a_confirmer (« Rituel Sówà™ (traitement anti-poux) ») ; 2026-11-20-b · un petit service partage UNE place avec un seul voisin (placesPrises, places_prises 0242) : plus jamais trois clientes dans deux fauteuils ; 2026-11-20-a · le petit service partage l heure : un rendez-vous d une heure ou moins se pose chez Team a cote de n importe quelle tete, et un petit service et son voisin ne prennent qu une place en ligne (petitService, partagentLaPlace, 0240) ; 2026-11-18-d · deux têtes chez Team : le juge du site, de Ma Couronne et du déplacement lit la tête (le calibre annoncé, la fiche) ; Team reçoit une seconde cliente à la même heure quand l’une des deux a moins de 150 locks, jamais deux lourdes ; le compte annoncé s’écrit sur le rendez-vous (locksAnnonces) ; 2026-11-18-c · une note de « Ses modèles chez Meta » n’éteint plus l’attente : la bascule lit la liste relue chez Meta et les notes de la direction ensemble (⟨modeles-meta⟩) ; 2026-11-18-b · Ma Couronne reconnaît la fiche que la Maison a inscrite avant son compte (la règle d’est_ma_tete : la fiche qui porte son compte, le payeur désigné par sa fiche) ; « Je confirme » écrit confirme toutes les places de ce numéro qui attendent son oui, et la réponse les dit ; un message de l’attente qui ne part pas (échec, plafond) ou que Meta dit non remis confirme la place sans attente, comme un refus du modèle ; 2026-11-18-a · la décoloration se réserve en ligne comme la coloration (son atelier, La Transformation) ; la clé du serveur comparée à temps constant (⟨cle-du-cron⟩) ; l’heure d’un rendez-vous déplacé tenue sur la grille ; le rituel GBÀTÀ™ (le défaisage) se réserve en ligne ; le rendez-vous en attente (la place tenue deux heures, « Je confirme » sur WhatsApp, l’acompte quand un geste en porte un ; tant que le modèle n’est pas approuvé, la place naît confirmée comme avant) ; un plafond par numéro et par adresse ; l’heure tenue sur la grille ; la durée au calibre annoncé ; les codes comptés par la clé du numéro ; déplacer deux fois au plus, sous le verrou des places ; Ma Couronne passe par le serveur ; 2026-11-17-a · le juge du serveur refuse lui aussi avant 08:30 (laPlaceTient, le rendez-vous déplacé) : une page en cache ou un envoi direct ne passe plus ; 2026-11-16-a · plus aucun rendez-vous avant 08:30 (PREMIER_RENDEZ_VOUS_MIN, la place du serveur le sait) ; 2026-11-12-a · le jour même sur le site (ses heures pas encore commencées à Cotonou, place-du-serveur et pose_si_libre 0203) ; 2026-11-07-a · déplacer son rendez-vous depuis le site (les places de la personne qui la reçoit, aussitôt déplacé, 24 h avant au plus tard) ; la réservation jusqu’au dernier jour du troisième mois qui suit (place-du-serveur) ; dans le doute, pas de remise ; les places limitées (jour vide, places décomptées, une seule remise) ; le second fauteuil en semaine ; la référence, la confirmation à liens, la page du rendez-vous, la cliente qui revient';
 
 /** LE SECOND FAUTEUIL, PAS DAVANTAGE (2 novembre 2026, 0152) : la copie de
     `PLACES_EN_LIGNE_AU_PLUS` (src/shared/agenda-pur.ts), hors des repères. */
@@ -2246,7 +2246,16 @@ async function laPlaceDemandee(o: {
    `gesteSansRemise` et `offreDuJourDeLaVenue`, tels quels. Ici, le jour de
    Cotonou leur est toujours passé (`aujourdhui`), et les places viennent de
    la base (`placesConnues`, 0154) : `isoDuJour` n'est là que parce que
-   l'original le nomme. */
+   l'original le nomme.
+   LES HEURES DE LA VENUE (18 décembre 2026, « le mercredi et le samedi de
+   16h à 18h », Yéman) : `minutesDeLHeure`, `porteSurLHeureDeLaVenue`,
+   `plageDeLaVenue` et `lHeureTombeBien`, tels quels ; `heure` passe par
+   `courtPourLaVenue`, `offreDuCode` et `offreDuJourDeLaVenue` comme dans
+   l'original. UNE DIFFÉRENCE, la même que pour le jour : l'original prend
+   l'heure qu'il est quand la venue est « aujourd'hui » (`venueIso` absent,
+   le ticket d'une cliente de passage) ; le serveur juge toujours un
+   rendez-vous dont il a reçu le jour et l'heure, et une heure qu'il n'a pas
+   reçue est une heure inconnue : une offre bornée ne court pas. */
 /* ══ COPIE DE offres-pur : DÉBUT ══ */
 const isoDuJour = (d: Date): string =>
   `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
@@ -2261,7 +2270,9 @@ const codeNormalise = (v: unknown): string =>
 type OffreCodee = {
   id?: string; active: boolean; du?: string; au?: string; code?: string; discountPct?: number; serviceIds?: string[]; joursDeLaVenue?: string[];
   placesParJour?: number; jourVideSeulement?: boolean; horizonJours?: number;
+  heuresDeLaVenue?: HeuresDeLaVenue | null;
 };
+type HeuresDeLaVenue = { de?: string; a?: string };
 const dansLaSaison = (o: { du?: string; au?: string }, j: string): boolean => {
   if (o.du && j < o.du) return false;
   if (o.au && j > o.au) return false;
@@ -2289,18 +2300,50 @@ function laVenueTombeBien(
   if (o.au && j > o.au) return false;
   return true;
 }
+function minutesDeLHeure(v: unknown): number | null {
+  const m = /^\s*(\d{1,2})\s*(?:[:hH]\s*(\d{2})?)?\s*$/.exec(String(v ?? ''));
+  if (!m) return null;
+  const h = Number(m[1]);
+  const mn = Number(m[2] ?? 0);
+  if (mn > 59 || h * 60 + mn > 24 * 60) return null;
+  return h * 60 + mn;
+}
+const porteSurLHeureDeLaVenue = (o: { heuresDeLaVenue?: HeuresDeLaVenue | null } | null | undefined): boolean =>
+  !!o?.heuresDeLaVenue && typeof o.heuresDeLaVenue === 'object';
+function plageDeLaVenue(
+  o: { heuresDeLaVenue?: HeuresDeLaVenue | null } | null | undefined,
+): { de: number; a: number } | null {
+  if (!porteSurLHeureDeLaVenue(o)) return null;
+  const de = minutesDeLHeure(o!.heuresDeLaVenue!.de);
+  const a = minutesDeLHeure(o!.heuresDeLaVenue!.a);
+  if (de === null || a === null || de >= a) return { de: 0, a: 0 };
+  return { de, a };
+}
+function lHeureTombeBien(
+  o: { heuresDeLaVenue?: HeuresDeLaVenue | null } | null | undefined,
+  heure: unknown,
+): boolean {
+  const p = plageDeLaVenue(o);
+  if (!p) return true;
+  const m = minutesDeLHeure(heure);
+  return m !== null && m >= p.de && m < p.a;
+}
 function courtPourLaVenue(
-  o: { joursDeLaVenue?: readonly string[]; du?: string; au?: string },
+  o: { joursDeLaVenue?: readonly string[]; du?: string; au?: string; heuresDeLaVenue?: HeuresDeLaVenue | null },
   j: string,
   venueIso?: string | null,
+  heure?: string | null,
 ): boolean {
+  if (porteSurLHeureDeLaVenue(o)) {
+    if (!lHeureTombeBien(o, heure ?? null)) return false;
+  }
   if (!porteSurLeJourDeLaVenue(o)) return dansLaSaison(o, j);
   return laVenueTombeBien(o, venueIso === undefined ? j : venueIso);
 }
-function offreDuCode<T extends OffreCodee>(offres: readonly T[], code: unknown, j: string, venueIso?: string | null): T | null {
+function offreDuCode<T extends OffreCodee>(offres: readonly T[], code: unknown, j: string, venueIso?: string | null, heure?: string | null): T | null {
   const c = codeNormalise(code);
   if (!c) return null;
-  return offres.find((o) => o.active && codeNormalise(o.code) === c && courtPourLaVenue(o, j, venueIso)) ?? null;
+  return offres.find((o) => o.active && codeNormalise(o.code) === c && courtPourLaVenue(o, j, venueIso, heure)) ?? null;
 }
 type LigneAPrix = { id: string; prixXof: number; ferme: boolean };
 type LigneRemisee = LigneAPrix & { net: number; remisee: boolean };
@@ -2344,6 +2387,7 @@ type VenueAJuger = {
   autreRemise?: boolean;
   offreTenue?: string;
   placesConnues?: number | null;
+  heure?: string | null;
 };
 function offreDuJourDeLaVenue<T extends OffreCodee & { branchId?: string }>(
   offres: readonly T[],
@@ -2356,6 +2400,7 @@ function offreDuJourDeLaVenue<T extends OffreCodee & { branchId?: string }>(
     if (!o || !o.active || !codeNormalise(o.code) || !porteSurLeJourDeLaVenue(o)) continue;
     if (o.branchId && v.branchId && o.branchId !== v.branchId) continue;
     if (!laVenueTombeBien(o, v.dateIso)) continue;
+    if (!lHeureTombeBien(o, v.heure)) continue;
     if (!(o.serviceIds ?? []).some((id) => gestes.has(id))) continue;
     if (estAPlaces(o)) {
       if (v.prixConvenus || v.autreRemise) continue;
@@ -2453,6 +2498,9 @@ function remiseDuCode(o: {
   /** Le jour du rendez-vous (2 novembre 2026). Sans lui, une offre du jour
       de la venue ne court pour personne : on ne la juge pas sur aujourd'hui. */
   date?: string;
+  /** L'heure où il commence, `HH:MM` (18 décembre 2026). Sans elle, une offre
+      bornée en heures (`heuresDeLaVenue`) ne court pour personne. */
+  heure?: string;
 }): VerdictDuCode {
   const code = codeNormalise(o.code);
   if (!code) return { code: '' };
@@ -2461,8 +2509,9 @@ function remiseDuCode(o: {
   /* LE MERCREDI SE JUGE SUR LA VENUE — 2 novembre 2026. MERCREDI15 tapé pour
      un mardi ne court pas : c'est le jour du rendez-vous qui décide, pas
      celui où la page s'ouvre. Les autres offres restent jugées sur
-     aujourd'hui, comme avant. */
-  const offre = offreDuCode(candidates, code, jourDeLaMaison(), o.date ?? null);
+     aujourd'hui, comme avant. L'HEURE AUSSI (18 décembre 2026, « de 16h à
+     18h », Yéman) : un code borné en heures, tapé pour 10 h, ne court pas. */
+  const offre = offreDuCode(candidates, code, jourDeLaMaison(), o.date ?? null, o.heure ?? null);
   if (!offre) return { code, raison: 'inconnu' };
   const lignes = lignesDuCode(o.serviceIds.map((id) => ligneAPrix(id, o.catalogue)), offre);
   const pct = Math.max(0, Math.min(90, Math.round(offre.discountPct ?? 0)));
@@ -2520,18 +2569,26 @@ type PlaceCandidate = { offre: OffreCodee & { branchId?: string }; remisesLignes
     forte remise (`offreDuJourDeLaVenue`). `null` : aucune place pour cette
     venue. `'sans-effet'` : la place existe, mais aucun geste choisi n'a de
     prix ferme à remiser (un prix à la Maison, un geste sans remise) ; rien ne
-    se pose, et ce n'est pas une place partie. */
+    se pose, et ce n'est pas une place partie.
+
+    L'HEURE DU RENDEZ-VOUS (18 décembre 2026, « le mercredi et le samedi de
+    16h à 18h », Yéman) : une offre bornée en heures ne prend que le
+    rendez-vous qui commence dans sa plage ; 10 h un mercredi, rien, et ce
+    n'est pas non plus une place partie. Les places restent comptées par jour
+    (`places_de_la_remise`). */
 function laPlaceCandidate(o: {
   offres: readonly (OffreCodee & { branchId?: string })[];
   places: readonly LigneDesPlaces[] | null;
   date: string; serviceIds: string[]; branchId: string; catalogue: ServiceEnBase[]; aujourdhui: string;
+  /** `HH:MM` ; absente, une offre bornée en heures ne se pose pas. */
+  heure?: string;
 }): PlaceCandidate | 'sans-effet' | null {
   let mieux: (OffreCodee & { branchId?: string }) | null = null;
   for (const x of o.offres) {
     if (!estAPlaces(x)) continue;
     const r = offreDuJourDeLaVenue([x], {
       branchId: o.branchId, dateIso: o.date, serviceIds: o.serviceIds, aujourdhui: o.aujourdhui,
-      placesConnues: placesLuesPour(o.places, x.id, o.date),
+      placesConnues: placesLuesPour(o.places, x.id, o.date), heure: o.heure ?? null,
     });
     if (r && (!mieux || (r.discountPct ?? 0) > (mieux.discountPct ?? 0))) mieux = r;
   }
@@ -3591,8 +3648,19 @@ const refusDuDeplacement = (v: 'annule' | 'passe' | 'trop-tard' | 'illisible'): 
 
 /** LA REMISE DE CE RENDEZ-VOUS SUIT-ELLE À TEL JOUR ? Les offres de la Maison
     se lisent une fois ; le juge est `remiseGardeeAuDeplacement`. Une lecture
-    en panne : dans le doute, la remise ne suit pas un autre jour. */
-async function jugeDeLaRemise(a: any): Promise<(vers: string) => boolean> {
+    en panne : dans le doute, la remise ne suit pas un autre jour.
+
+    ET À TELLE HEURE (18 décembre 2026, « le mercredi et le samedi de 16h à
+    18h », Yéman) : la remise d'une offre bornée en heures (`heuresDeLaVenue`)
+    ne suit pas une heure sortie de sa plage, même le même jour. La place
+    tenue à 16 h ne survit pas à 10 h, comme au Trône (`offreDuJourDeLaVenue`,
+    offres-pur). Sans plage, l'heure ne compte pas, comme avant ; la remise
+    de bienvenue d'une amie non plus. Sans heure dite (`heure` absente),
+    c'est le jour seul qui se juge : la liste des jours, puis chaque heure.
+    UNE PLACE PRISE AVANT LA PLAGE (un rendez-vous à 10 h, posé quand l'offre
+    valait toute la journée) garde la règle d'avant : le même jour, à toute
+    heure. Sans cela, son calendrier se viderait le jour où la plage se pose. */
+async function jugeDeLaRemise(a: any): Promise<(vers: string, heure?: string) => boolean> {
   const aUneRemise = Array.isArray(a?.remisesLignes) && (a.remisesLignes as unknown[]).some((l) => !!l);
   if (!aUneRemise) return () => true;
   const bienvenue = a.codeRaison === 'parrainage';
@@ -3602,10 +3670,11 @@ async function jugeDeLaRemise(a: any): Promise<(vers: string) => boolean> {
   const offre = offres.find((o) => !!o?.id && o.id === a.offreId)
     ?? offres.find((o) => !!codeNormalise(o?.code) && codeNormalise(o.code) === codeNormalise(a.codeOffre))
     ?? null;
-  return (vers: string): boolean => remiseGardeeAuDeplacement({
+  const priseDansSaPlage = !!offre && lHeureTombeBien(offre, String(a.time ?? ''));
+  return (vers: string, heure?: string): boolean => remiseGardeeAuDeplacement({
     aUneRemise, memeJour: String(a.date) === vers, bienvenue, offreConnue: !!offre,
     aPlaces: estAPlaces(offre), lieeAuJour: porteSurLeJourDeLaVenue(offre), tombeBien: !!offre && laVenueTombeBien(offre, vers),
-  });
+  }) && (bienvenue || heure === undefined || !offre || !priseDansSaPlage || lHeureTombeBien(offre, heure));
 }
 
 /** { rdv: 'places', v } : les places libres de SON maître, pour SA durée. */
@@ -3628,9 +3697,15 @@ async function placesPourDeplacer(ip: string, v: unknown): Promise<Response> {
   if (!agenda) return json({ ok: false, error: 'agenda_illisible' });
   const { maitre, dureeMin } = enteteDuRdvDuSite(a, agenda);
   const { jours, fermes } = placesDeLaMaisonPourDeplacer(agenda, maitre, { date: String(a.date), time: String(a.time), dureeMin }, ms);
-  /* LES JOURS OÙ SA REMISE NE SUIVRAIT PAS ne sont pas proposés (17 novembre 2026). */
+  /* LES JOURS OÙ SA REMISE NE SUIVRAIT PAS ne sont pas proposés (17 novembre 2026),
+     NI LES HEURES (18 décembre 2026) : une remise bornée de 16 h à 18 h ne
+     propose que ces heures-là ; un jour qui n'en garde aucune tombe. */
   const suit = await jugeDeLaRemise(a);
-  for (const iso of Object.keys(jours)) if (!suit(iso)) delete jours[iso];
+  for (const iso of Object.keys(jours)) {
+    const heures = suit(iso) ? jours[iso].filter((h) => suit(iso, h)) : [];
+    if (heures.length > 0) jours[iso] = heures;
+    else delete jours[iso];
+  }
   return json({
     ok: true, deplacable: true, du: isoApresJours(jourDeCotonou(ms), 1), au: horizon, dureeMin,
     actuel: { date: String(a.date), heure: String(a.time) }, jours, fermes,
@@ -3789,8 +3864,9 @@ async function deplaceDepuisLeSite(ip: string, body: Record<string, unknown>): P
     }
 
     /* LA REMISE D'UN JOUR NE SUIT PAS UN AUTRE JOUR (17 novembre 2026) : ce
-       jour-là n'était pas proposé ; un appel direct est refusé, rien ne bouge. */
-    if (!(await jugeDeLaRemise(a))(date)) return json({ ok: false, error: 'remise_perdue' });
+       jour-là n'était pas proposé ; un appel direct est refusé, rien ne bouge.
+       Ni une heure hors de sa plage (18 décembre 2026). */
+    if (!(await jugeDeLaRemise(a))(date, time)) return json({ ok: false, error: 'remise_perdue' });
 
     const le = new Date(ms).toISOString();
     /* SOUS LE VERROU DES PLACES (`deplace_si_libre`, 0223) : la base relit la
@@ -4893,7 +4969,8 @@ async function reserveDepuisLaCouronne(req: Request, ip: string, body: Record<st
     acompteRecu = verseXof > 0 && verseXof >= acompteXof;
   }
 
-  /* LA REMISE DES PLACES LIMITÉES, comme pour le site : sur la première séance. */
+  /* LA REMISE DES PLACES LIMITÉES, comme pour le site : sur la première séance,
+     à son jour et à son heure (18 décembre 2026). */
   let duCode: VerdictDuCode = { code: '' };
   let uneSeuleRemise: RaisonDUneSeuleRemise | '' = '';
   if (d.tarifDeLaMaison !== true) {
@@ -4901,7 +4978,7 @@ async function reserveDepuisLaCouronne(req: Request, ip: string, body: Record<st
     const { data: placesLues, error: errPlacesRemise } = await admin.rpc('places_de_la_remise', { p_branch: branche.id, p_debut: seances[0].date, p_fin: seances[0].date });
     const candidate = laPlaceCandidate({
       offres, places: errPlacesRemise ? null : (Array.isArray(placesLues) ? placesLues : []) as LigneDesPlaces[],
-      date: seances[0].date, serviceIds, branchId: branche.id, catalogue: lignes, aujourdhui: jourDeLaMaison(),
+      date: seances[0].date, heure: seances[0].time, serviceIds, branchId: branche.id, catalogue: lignes, aujourdhui: jourDeLaMaison(),
     });
     if (!candidate) {
       if (d.placeAttendue === true) return json({ ok: false, error: 'places_limitees' }, 409);
@@ -5371,7 +5448,8 @@ Deno.serve(async (req) => {
       const s = verdict.catalogue.find((x) => x.id === sid)?.data;
       return s?.name ? nomEtEnClair(s.name, s.enClair) : sid;
     });
-    duCode = remiseDuCode({ code: codeEcrit, serviceIds, branchId, catalogue: verdict.catalogue, offres: verdict.offres, date });
+    /* L'heure du rendez-vous juge un code borné en heures (18 décembre 2026). */
+    duCode = remiseDuCode({ code: codeEcrit, serviceIds, branchId, catalogue: verdict.catalogue, offres: verdict.offres, date, heure: time });
     /* LA PLACE LIMITÉE NE SE TAPE PAS — 4 novembre 2026. Le code d'une offre à
        places arrive quand la page a MONTRÉ la remise de ce jour ; il ne vaut
        rien par lui-même (tapé un samedi, ou sur un jour plein, il ouvrirait
@@ -5403,8 +5481,10 @@ Deno.serve(async (req) => {
        pourquoi. */
     const unAutreCode = !!duCode.code && duCode.raison !== 'inconnu';
     if (!unAutreCode && d.tarifDeLaMaison !== true) {
+      /* À SON HEURE (18 décembre 2026) : la même que la page, qui ne montre
+         la remise que sur les heures de la plage. */
       const candidate = laPlaceCandidate({
-        offres: verdict.offres, places: verdict.placesDeLaRemise, date, serviceIds, branchId,
+        offres: verdict.offres, places: verdict.placesDeLaRemise, date, heure: time, serviceIds, branchId,
         catalogue: verdict.catalogue, aujourdhui: jourDeLaMaison(),
       });
       if (!candidate) {

@@ -17,7 +17,7 @@ import { fondeLaCouronne } from '../../shared/catalogue-pur';
 import { litLaPhrase, departage } from '../../shared/phrase-de-rendez-vous-pur';
 import { useSubscribers } from '../../shared/abonnements';
 import { useOffers } from '../../shared/offers';
-import { ditLesPlaces, gesteSansRemise, poseLOffreDuJour, remiseFamilleDeLaTete } from '../../shared/offres-pur';
+import { ditLesPlaces, gesteSansRemise, laPlageDite, porteSurLHeureDeLaVenue, poseLOffreDuJour, remiseFamilleDeLaTete } from '../../shared/offres-pur';
 import { laPlaceDuJour, laPlaceEstPartie, leChiffreDuPanier, pctDeLaLigne, placesLues, type LigneDuPanier } from './places-pure';
 import { REGLES_DE_LA_MAISON } from '../../shared/abonnee-pur';
 import { useReleve } from './releve';
@@ -159,6 +159,10 @@ const QUIZ = -1;
 const EXPRESS = -2;
 /* Les places se cherchent sur quatre semaines : au-delà, le calendrier. */
 const JOURS_DES_PLACES = 28;
+/* L'HEURE QUI COMPTE POUR UNE PLACE LIMITÉE (18 décembre 2026) : celle d'un
+   créneau (« 16:00 »), `null` quand elle n'est pas encore choisie, ou les
+   heures libres d'un jour pour le calendrier, qui n'a pas encore d'heure. */
+type QuandDeLaVenue = string | null | readonly string[];
 import { lesPartsDuGeste, leTitreEnClair } from './formule-pure';
 import { nomEtEnClair } from '../../shared/en-clair-pur';
 
@@ -357,6 +361,15 @@ export default function Booking({ prefill, onClose, toast, onVoirRdv }: Props) {
      2026) NE REVIENT PAS PAR ICI : seule une offre à places se pose. */
   const [offresDeLaMaison] = useOffers();
   const jourDeLaVenue = sessionDates[0]?.iso ?? selIso ?? (step === EXPRESS ? placeExpress?.iso : undefined) ?? null;
+  /* ══ L'HEURE DE LA VENUE — 18 décembre 2026 ═════════════════════════
+     « Change l'offre de saison de mardi à vendredi à 2 jours le mercredi et
+     le samedi de 16h à 18h » (Yéman). Une offre bornée en heures ne se pose
+     qu'à une heure de sa plage : l'heure qui compte est celle de la MÊME
+     venue que le jour (la première séance, ou la place touchée dans « Les
+     prochaines places »). Un jour touché sans heure n'en a pas encore : la
+     remise attend l'heure, et le prix lu reste le plein tarif jusque-là. Une
+     offre sans plage ne la lit pas : rien ne change pour elle. */
+  const heureDeLaVenue = sessionDates[0]?.time ?? (selIso ? null : (step === EXPRESS ? placeExpress?.heure : undefined)) ?? null;
   /* LA PLACE PARTIE À L'ÉCRITURE : elle a choisi le tarif de la Maison ce
      jour-là, et la place ne s'y repose plus. */
   const [renonceLe, setRenonceLe] = useState<string | null>(null);
@@ -408,13 +421,16 @@ export default function Booking({ prefill, onClose, toast, onVoirRdv }: Props) {
   /* LA PLACE LIMITÉE D'UN JOUR POUR CE PANIER (places-pure, `laPlaceDuJour`) :
      les places lues de la base, jamais pour les prix convenus ni une abonnée,
      jamais par-dessus une offre de saison, la remise famille ou un geste de
-     la Maison (une seule remise). */
-  const laPlacePour = (iso: string | null | undefined, panier: Service[] = selected) => laPlaceDuJour(offresDeLaMaison, {
+     la Maison (une seule remise). `quand` (18 décembre 2026) : l'heure du
+     créneau jugé, ou les heures libres du jour pour le calendrier ; jamais
+     sous-entendue, pour qu'aucun jour ne se juge à l'heure d'un autre. */
+  const laPlacePour = (iso: string | null | undefined, quand: QuandDeLaVenue, panier: Service[] = selected) => laPlaceDuJour(offresDeLaMaison, {
     branchId: branch.id,
     dateIso: iso,
     serviceIds: panier.map((s) => s.id),
     carte: placesDeLaRemiseDe(branch.id),
     aujourdhui: todayIso(),
+    ...(quand === null || typeof quand === 'string' ? { heure: quand } : { heuresDuJour: quand }),
     aucuneRemise,
     dejaUnCode: discountPct > 0,
     autreRemise: unGesteDansLePanier(panier, pricing)
@@ -425,9 +441,12 @@ export default function Booking({ prefill, onClose, toast, onVoirRdv }: Props) {
      4 novembre 2026 (places-pure, `leChiffreDuPanier`) : un geste de la
      Maison, la remise famille, l'offre de saison ou la place, jamais deux.
      « La plus forte des deux » n'est plus : une remise famille présente
-     ferme la place. `place` : celle du jour de la venue, par défaut ; le
-     calendrier passe celle d'un autre jour pour savoir s'il le marque. */
-  const chiffreDe = (panier: Service[], place = laPlacePour(jourDeLaVenue, panier)) => {
+     ferme la place. `place` : celle du jour ET de l'heure de la venue, par
+     défaut (18 décembre 2026) ; le calendrier passe celle d'un autre jour
+     pour savoir s'il le marque. Le prix lu, l'acompte et ce qui s'écrit
+     (`settle`) partent tous de ce chiffre : ils disent la même chose à
+     chaque heure. */
+  const chiffreDe = (panier: Service[], place = laPlacePour(jourDeLaVenue, heureDeLaVenue, panier)) => {
     const c = leChiffreDuPanier({
       lignes: lignesDe(panier),
       famillePct: famPctTete,
@@ -448,10 +467,21 @@ export default function Booking({ prefill, onClose, toast, onVoirRdv }: Props) {
   const chiffre = chiffreDe(selected);
   /* LA PLACE QUI COMPTE POUR CE RITUEL, un jour donné : celle que l'offre
      couvre ET qui retire vraiment. C'est elle seule que le calendrier et les
-     places marquent en cuivre. */
-  const laPlaceQuiCompte = (iso: string | null | undefined) => {
-    const o = laPlacePour(iso);
+     places marquent en cuivre. Un créneau se juge à SON heure ; un jour du
+     calendrier, à ses heures libres (18 décembre 2026). */
+  const laPlaceQuiCompte = (iso: string | null | undefined, quand: QuandDeLaVenue) => {
+    const o = laPlacePour(iso, quand);
     return o && chiffreDe(selected, o).retenue === 'place' ? o : null;
+  };
+  /* LA REMISE EST À D'AUTRES HEURES — 18 décembre 2026. Elle a choisi une
+     heure hors de la plage un jour qui a des places : on le lui dit en trois
+     mots, « Remise de 16 h à 18 h ». Le prix qu'elle lit est déjà le plein
+     tarif. Rien pour une offre sans plage, ni un jour sans place. */
+  const laRemiseEstAilleurs = (iso: string | null | undefined, heure: string | null | undefined, heuresLibres: readonly string[]): string | null => {
+    if (!iso || !heure || laPlaceQuiCompte(iso, heure)) return null;
+    const o = laPlaceQuiCompte(iso, heuresLibres);
+    const plage = o ? laPlageDite(o) : '';
+    return plage ? t('Remise {plage}', { plage }) : null;
   };
   /* LE DÉCOMPTE D'UN JOUR, tel que la base l'a dit : « Remise : il reste
      2 places » (`ditLesPlaces`, la phrase de partout). */
@@ -765,13 +795,16 @@ export default function Booking({ prefill, onClose, toast, onVoirRdv }: Props) {
     const first = new Date(month.y, month.m, 1);
     const daysIn = new Date(month.y, month.m + 1, 0).getDate();
     const today = todayIso();
-    const cells: { key: string; day: number | null; iso?: string; free: boolean }[] = [];
-    for (let i = 0; i < first.getDay(); i++) cells.push({ key: `b${i}`, day: null, free: false });
+    /* SES HEURES LIBRES VOYAGENT AVEC LE JOUR (18 décembre 2026) : une
+       place bornée en heures ne marque un jour que si l'une d'elles tombe
+       dans sa plage (`laPlaceQuiCompte(c.iso, c.heures)`). */
+    const cells: { key: string; day: number | null; iso?: string; free: boolean; heures: string[] }[] = [];
+    for (let i = 0; i < first.getDay(); i++) cells.push({ key: `b${i}`, day: null, free: false, heures: [] });
     for (let d = 1; d <= daysIn; d++) {
       const iso = `${month.y}-${pad2(month.m + 1)}-${pad2(d)}`;
       const past = iso < today;
-      const free = !past && freeSlots(iso, master, totalDuration, appts, tousServices, branch.id, occupes, teteDeLaCible).length > 0;
-      cells.push({ key: iso, day: d, iso, free });
+      const heures = past ? [] : freeSlots(iso, master, totalDuration, appts, tousServices, branch.id, occupes, teteDeLaCible);
+      cells.push({ key: iso, day: d, iso, free: heures.length > 0, heures });
     }
     return cells;
   }, [month, selected.length, master, totalDuration, appts, services, branch.id, blocages, exceptions, occupes, reglages, teteDeLaCible]);
@@ -779,6 +812,8 @@ export default function Booking({ prefill, onClose, toast, onVoirRdv }: Props) {
   const dayTimes = selIso && selected.length
     ? freeSlots(selIso, master, totalDuration, appts, tousServices, branch.id, occupes, teteDeLaCible)
     : [];
+  /* Les heures libres d'un jour, pour dire où est la remise (18 décembre 2026). */
+  const heuresLibresDe = (iso: string): string[] => freeSlots(iso, master, totalDuration, appts, tousServices, branch.id, occupes, teteDeLaCible);
 
   /* LE MOMENT EST POSÉ quand toutes les séances ont le leur — c'est lui qui
      arme le bouton du panier collant (l'écran ne se quitte plus tout seul en
@@ -1691,8 +1726,10 @@ export default function Booking({ prefill, onClose, toast, onVoirRdv }: Props) {
                   <div className="mc-places" role="group" aria-label={t('Les prochaines places')}>
                     {placesExpress.map(({ iso, place }) => {
                       const on = placeExpress?.iso === iso && placeExpress.heure === place.heure;
-                      /* La place limitée se lit sur le moment (4 novembre 2026). */
-                      const duJour = laPlaceQuiCompte(iso);
+                      /* La place limitée se lit sur le moment (4 novembre 2026),
+                         à SON heure (18 décembre 2026) : un mercredi à 10 h
+                         reste au plein tarif, à 16 h il prend la remise. */
+                      const duJour = laPlaceQuiCompte(iso, place.heure);
                       const decompte = duJour ? placesDit(duJour, iso) : null;
                       return (
                         <button key={`${iso}-${place.heure}`} type="button" className={`mc-place ${on ? 'is-on' : ''}${duJour ? ' is-offre' : ''}`} aria-pressed={on}
@@ -1715,6 +1752,16 @@ export default function Booking({ prefill, onClose, toast, onVoirRdv }: Props) {
                     <span />{t('Places limitées · {decompte}', { decompte: placesDit(chiffre.place, placeExpress.iso) ?? '' })}
                   </div>
                 )}
+                {/* UNE HEURE HORS DE LA PLAGE, UN JOUR À PLACES (18 décembre
+                    2026) : « Remise de 16 h à 18 h », et rien de plus. */}
+                {(() => {
+                  const ailleurs = placeExpress ? laRemiseEstAilleurs(placeExpress.iso, placeExpress.heure, heuresLibresDe(placeExpress.iso)) : null;
+                  return ailleurs ? (
+                    <div className="mc-callegend mc-callegend--offre">
+                      <span />{ailleurs}
+                    </div>
+                  ) : null;
+                })()}
                 <div className="mc-multibar">
                   <div className="mc-multibar__info">
                     <span className="mc-multibar__count">{totalLabel}</span>
@@ -2164,8 +2211,10 @@ export default function Booking({ prefill, onClose, toast, onVoirRdv }: Props) {
                    2026, maquette « Places limitées ») : seulement les jours où
                    la place vaudrait pour CE rituel. Pour une série, le jour de
                    la première séance seul compte (elle porte le prix) : les
-                   suivantes ne se marquent pas. */
-                const duJour = c.free && (totalSessions === 1 || sessionDates.length === 0) ? laPlaceQuiCompte(c.iso) : null;
+                   suivantes ne se marquent pas. Une place bornée en heures
+                   (18 décembre 2026) ne marque que le jour où une heure
+                   libre tombe dans sa plage. */
+                const duJour = c.free && (totalSessions === 1 || sessionDates.length === 0) ? laPlaceQuiCompte(c.iso, c.heures) : null;
                 const decompte = duJour && c.iso ? placesDit(duJour, c.iso) : null;
                 return (
                   <button
@@ -2188,10 +2237,15 @@ export default function Booking({ prefill, onClose, toast, onVoirRdv }: Props) {
               <span />{t('Jours avec créneaux libres · {duree}', { duree: fmtDuration(totalDuration) })}
             </div>
             {(() => {
-              const enCuivre = calCells.map((c) => (c.free && c.iso ? laPlaceQuiCompte(c.iso) : null)).find(Boolean);
+              const enCuivre = calCells.map((c) => (c.free && c.iso ? laPlaceQuiCompte(c.iso, c.heures) : null)).find(Boolean);
+              /* LA PLAGE SE DIT AVEC LE CUIVRE (18 décembre 2026) : le jour
+                 en cuivre ne vaut pas à toute heure. */
+              const plage = enCuivre ? laPlageDite(enCuivre) : '';
               return enCuivre ? (
                 <div className="mc-callegend mc-callegend--offre">
-                  <span />{t('En cuivre : Places limitées, −{pct} % sur les shampoings, lavages et soins.', { pct: enCuivre.discountPct ?? 0 })}
+                  <span />{plage
+                    ? t('En cuivre : Places limitées, −{pct} % sur les shampoings, lavages et soins, {plage}.', { pct: enCuivre.discountPct ?? 0, plage })
+                    : t('En cuivre : Places limitées, −{pct} % sur les shampoings, lavages et soins.', { pct: enCuivre.discountPct ?? 0 })}
                 </div>
               ) : null;
             })()}
@@ -2203,7 +2257,7 @@ export default function Booking({ prefill, onClose, toast, onVoirRdv }: Props) {
                 {/* LE DÉCOMPTE DU JOUR CHOISI (4 novembre 2026) : « Places
                     limitées · Remise : il reste une place ». */}
                 {(totalSessions === 1 || sessionDates.length === 0 || sessionDates[0]?.iso === selIso) && (() => {
-                  const o = laPlaceQuiCompte(selIso);
+                  const o = laPlaceQuiCompte(selIso, dayTimes);
                   const decompte = o ? placesDit(o, selIso) : null;
                   return decompte ? (
                     <div className="mc-callegend mc-callegend--offre" style={{ margin: '0 0 10px' }}>
@@ -2214,6 +2268,12 @@ export default function Booking({ prefill, onClose, toast, onVoirRdv }: Props) {
                 <div className="mc-stack">
                   {dayTimes.map((h) => {
                     const choisi = time === h && sessionDates.some((sd) => sd.iso === selIso && sd.time === h);
+                    /* LA REMISE SE LIT SUR L'HEURE (18 décembre 2026) : seules
+                       les heures de la plage disent « −15 % », et seulement
+                       pour la séance qui porte le prix. Une offre sans plage
+                       vaut toute la journée : ses heures restent comme avant. */
+                    const aLaRemise = totalSessions === 1 || sessionDates.length === 0 ? laPlaceQuiCompte(selIso, h) : null;
+                    const remiseDeLHeure = aLaRemise && porteSurLHeureDeLaVenue(aLaRemise) ? aLaRemise : null;
                     return (
                       <button
                         key={h}
@@ -2239,12 +2299,22 @@ export default function Booking({ prefill, onClose, toast, onVoirRdv }: Props) {
                           <div className="mc-slotcard__time">{h}</div>
                           <div className="mc-slotcard__who">{fmtDuration(totalDuration)}</div>
                         </div>
-                        <span className="mc-slotcard__free">{choisi ? t('Votre heure') : t('Libre')}</span>
+                        <span className="mc-slotcard__free">{choisi ? t('Votre heure') : t('Libre')}{remiseDeLHeure ? ` · −${remiseDeLHeure.discountPct ?? 0} %` : ''}</span>
                       </button>
                     );
                   })}
                   {dayTimes.length === 0 && <div className="mc-emptyline">{t('Plus de créneau ce jour, choisissez un autre jour.')}</div>}
                 </div>
+                {/* UNE HEURE HORS DE LA PLAGE, UN JOUR À PLACES (18 décembre
+                    2026) : « Remise de 16 h à 18 h », et rien de plus. */}
+                {(() => {
+                  const ailleurs = sessionDates[0]?.iso === selIso ? laRemiseEstAilleurs(selIso, sessionDates[0]?.time, dayTimes) : null;
+                  return ailleurs ? (
+                    <div className="mc-callegend mc-callegend--offre" style={{ margin: '10px 0 0' }}>
+                      <span />{ailleurs}
+                    </div>
+                  ) : null;
+                })()}
                 {dayTimes.length > 0 && <HeuresDeCotonou />}
               </div>
             )}

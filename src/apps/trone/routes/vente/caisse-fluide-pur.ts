@@ -17,7 +17,7 @@
 
 import type { Appointment } from '../../../../shared/agenda';
 import type { Invoice, PaymentMethod } from '../../../../shared/finance';
-import { offreDuCode, porteSurLeJourDeLaVenue, remiseDeLOffreSurLeTicket, type OffreCodee } from '../../../../shared/offres-pur';
+import { offreDuCode, porteSurLeJourDeLaVenue, porteSurLHeureDeLaVenue, remiseDeLOffreSurLeTicket, type OffreCodee } from '../../../../shared/offres-pur';
 
 const minutesDe = (hhmm: string | undefined): number => {
   const m = /^(\d{1,2}):(\d{2})/.exec(hhmm ?? '');
@@ -101,6 +101,12 @@ export function offreAProposer<T extends OffreCodee & { title?: string }>(
        `offreDuJourDeLaVenue`), et jugée sur aujourd'hui elle viendrait
        remiser le rituel d'un mardi encaissé un mercredi. */
     if (!o.code || porteSurLeJourDeLaVenue(o)) continue;
+    /* NI UNE OFFRE BORNÉE EN HEURES — 18 décembre 2026 (« le mercredi et le
+       samedi de 16h à 18h », Yéman). Elle vaut à l'heure où le rendez-vous
+       COMMENCE, que la Caisse juge sur le ticket (`heureDuTicket`) ; jugée
+       ici sur l'heure qu'il est, elle se proposerait à 16 h 30 pour un
+       rituel de 10 h, et son code serait refusé aussitôt. Tapé, il vaut. */
+    if (porteSurLHeureDeLaVenue(o)) continue;
     const vive = offreDuCode([o], o.code, e.maintenant ?? new Date());
     if (!vive) continue;
     const retire = remiseDeLOffreSurLeTicket(vive, lignes).retire;

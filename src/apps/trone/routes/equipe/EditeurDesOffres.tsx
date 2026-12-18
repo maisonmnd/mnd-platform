@@ -12,7 +12,7 @@ import { prenomDUsage } from '../../../../shared/civilite';
 import { contientUnPrix } from '../../../../shared/campagnes-pur';
 import { RETENU, attendEncore, reglesDepuis } from '../../../../shared/salle-des-envois';
 import { devenuDe } from '../../../../shared/envois';
-import { lesJoursDits } from '../../../../shared/offres-pur';
+import { laPlageDite, lesJoursDits, porteSurLHeureDeLaVenue } from '../../../../shared/offres-pur';
 import {
   OFFER_AUDIENCES, OFFER_DAYS, OFFER_HOURS,
   useOffers, offerLiveNow,
@@ -203,6 +203,9 @@ export default function EditeurDesOffres({ abonnes }: { abonnes: ReadonlySet<str
   const [notifBusy, setNotifBusy] = useState<string | null>(null);
 
   const branchOffers = useMemo(() => offers.filter((o) => o.branchId === branch.id), [offers, branch.id]);
+  /* La plage d'heures de l'offre qu'on modifie (18 décembre 2026), dite sous
+     ses jours de la venue : « de 16 h à 18 h ». */
+  const plageDeLEditee = laPlageDite(offerEditId ? offers.find((o) => o.id === offerEditId) : null);
   const regles = useMemo(() => reglesDepuis(cfg), [cfg]);
   const qui = moi?.name ?? 'La direction';
 
@@ -395,6 +398,11 @@ export default function EditeurDesOffres({ abonnes }: { abonnes: ReadonlySet<str
         ? OFFER_DAYS.filter((d) => offerForm.joursDeLaVenue.includes(d))
         : undefined,
     };
+    /* CE QUE L'ÉDITEUR NE TOUCHE PAS SE GARDE (vérifié le 18 décembre 2026,
+       « le mercredi et le samedi de 16h à 18h », Yéman) : la plage
+       `heuresDeLaVenue`, les places, « seulement un jour vide » et l'horizon
+       se règlent dans Système › Paramètres ; `payload` ne les nomme pas, et
+       `{ ...o, ...payload }` les reprend tels quels. */
     if (offerEditId) {
       setOffers((prev) => prev.map((o) => (o.id === offerEditId ? { ...o, ...payload } : o)));
     } else {
@@ -713,12 +721,24 @@ export default function EditeurDesOffres({ abonnes }: { abonnes: ReadonlySet<str
                         <div className="tre-offer__meta-value" style={{ color: 'var(--copper-700)' }}>{o.joursDeLaVenue.join(' · ')}</div>
                       </div>
                     ) : null}
+                    {/* LES HEURES DE LA VENUE (18 décembre 2026) : la plage où le
+                        rendez-vous doit commencer, réglée dans Système › Paramètres.
+                        L'éditeur ne l'écrit pas et ne l'efface pas : enregistrer
+                        une offre garde ce champ (`{ ...o, ...payload }`). */}
+                    {porteSurLHeureDeLaVenue(o) ? (
+                      <div>
+                        <div className="tre-offer__meta-label">Heures de la venue</div>
+                        <div className="tre-offer__meta-value" style={{ color: 'var(--copper-700)' }}>
+                          {laPlageDite(o) || 'plage illisible, aucune heure'}
+                        </div>
+                      </div>
+                    ) : null}
                     {/* LES PLACES LIMITÉES (4 novembre 2026) : réglées dans Système › Paramètres. */}
                     {(o.placesParJour ?? 0) > 0 ? (
                       <div>
                         <div className="tre-offer__meta-label">Places limitées</div>
                         <div className="tre-offer__meta-value" style={{ color: 'var(--copper-700)' }}>
-                          {o.placesParJour} par jour vide{o.horizonJours ? `, ${o.horizonJours} jours à l’avance` : ''} · <Link to="/parametres?ouvre=places">réglées dans les Paramètres</Link>
+                          {o.placesParJour} par jour{o.jourVideSeulement ? ' vide' : ''}{o.horizonJours ? `, ${o.horizonJours} jours à l’avance` : ''} · <Link to="/parametres?ouvre=places">réglées dans les Paramètres</Link>
                         </div>
                       </div>
                     ) : null}
@@ -928,7 +948,7 @@ export default function EditeurDesOffres({ abonnes }: { abonnes: ReadonlySet<str
               </div>
               <p className="mnd-muted" style={{ fontSize: 11.5, margin: '6px 0 0', lineHeight: 1.45 }}>
                 {offerForm.joursDeLaVenue.length
-                  ? `Elle ne vaut que pour un rendez-vous ${lesJoursDits(offerForm.joursDeLaVenue)}, et se pose d’elle-même sur lui ; le jour où l’on regarde ne compte pas. Ni abonnement ni forfait, et jamais par-dessus un autre code.`
+                  ? `Elle ne vaut que pour un rendez-vous ${lesJoursDits(offerForm.joursDeLaVenue)}${plageDeLEditee ? `, ${plageDeLEditee}` : ''}, et se pose d’elle-même sur lui ; le jour où l’on regarde ne compte pas. Ni abonnement ni forfait, et jamais par-dessus un autre code.`
                   : 'Aucun : elle vaut le jour où la cliente la voit, comme les offres de saison.'}
               </p>
             </Field>

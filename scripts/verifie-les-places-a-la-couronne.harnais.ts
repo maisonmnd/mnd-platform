@@ -22,11 +22,19 @@
      6. le branchement des ecrans (Reserver, l'accueil, le profil, le
         deplacement), lu dans leur source.
 
+   LES HEURES DE LA VENUE — 18 decembre 2026 : « Change l'offre de saison de
+   mardi a vendredi a 2 jours le mercredi et le samedi de 16h a 18h »
+   (Yeman). Le reglage, pose en base apres la mise en ligne : le mercredi et
+   le samedi, de 16:00 a 18:00 (16:00 comprise, 18:00 exclue), plus de jour
+   vide seulement. La remise se juge a l'heure ou le rendez-vous COMMENCE ;
+   une offre sans plage ne lit pas l'heure (section 2 bis, et le branchement
+   en 7).
+
    TOUS LES ATTENDUS SONT ECRITS EN DUR, tires de ces phrases. */
 import { readFileSync, readdirSync } from 'node:fs';
 import path from 'node:path';
 import {
-  ditLesPlaces, occupationDuJour, placesRestantes, poseLOffreDuJour, remiseFamilleDeLaTete,
+  ditLesPlaces, laPlageDite, occupationDuJour, placesRestantes, poseLOffreDuJour, remiseFamilleDeLaTete,
   type OffreCodee, type RdvACompter,
 } from '../src/shared/offres-pur';
 import {
@@ -144,6 +152,73 @@ dit('une place prise est gardee a sa date, meme le jour rempli depuis', PLACES.i
 dit('l ancien mercredi de la Maison, rallume, ne revient pas par Ma Couronne', null,
   juge(MER, carteDe(MER, 3, MERCREDI_ANCIEN.id), {}, [MERCREDI_ANCIEN as OffreCodee]));
 dit('eteinte, l offre a places ne se pose plus', null, juge(MAR, carteDe(MAR, 3), {}, [{ ...PLACES, active: false }]));
+
+/* ══ 2 bis. Les heures de la venue (18 decembre 2026) ══
+   Le reglage d'apres la mise en ligne : le mercredi et le samedi, de 16:00 a
+   18:00, deux places par jour, plus de jour vide seulement. */
+const SAISON = {
+  ...PLACES, joursDeLaVenue: ['Mer', 'Sam'], heuresDeLaVenue: { de: '16:00', a: '18:00' }, jourVideSeulement: false, placesParJour: 2,
+};
+const jugeA = (dateIso: string, heure: string | null | undefined, plus: Record<string, unknown> = {}, offre: OffreCodee = SAISON) =>
+  laPlaceDuJour([offre], { branchId: LA_MAISON, dateIso, serviceIds: ['sv-shampoing'], carte: carteDe(dateIso, 2), aujourdhui: AUJ, heure, ...plus })?.id ?? null;
+dit('le mercredi et le samedi, de 16 h a 18 h : 16:00, 16:30, 17:00 et 17:30 prennent la remise',
+  [SAISON.id, SAISON.id, SAISON.id, SAISON.id, SAISON.id, SAISON.id],
+  [jugeA(MER, '16:00'), jugeA(MER, '16:30'), jugeA(MER, '17:00'), jugeA(MER, '17:30'), jugeA(SAM, '16:00'), jugeA(SAM, '17:30')]);
+dit('... ni 15:30, ni 18:00, ni 10:00, ni sans heure, ni une heure illisible', [null, null, null, null, null, null],
+  [jugeA(MER, '15:30'), jugeA(MER, '18:00'), jugeA(MER, '10:00'), jugeA(MER, null), jugeA(MER, undefined), jugeA(MER, '16h75')]);
+dit('... ni le mardi ni le vendredi, meme a 16:00', [null, null], [jugeA(MAR, '16:00'), jugeA(VEN, '16:00')]);
+dit('le calendrier, sans heure : le jour se marque si une de ses heures libres tombe dans la plage ; ses heures remplacent l heure',
+  [SAISON.id, null, null],
+  [jugeA(MER, null, { heuresDuJour: ['08:30', '10:00', '16:30'] }), jugeA(MER, null, { heuresDuJour: ['10:00', '15:30', '18:00'] }),
+    jugeA(MER, '16:00', { heuresDuJour: [] })]);
+dit('une plage illisible ne prend aucune heure, pas meme au calendrier', [null, null], [
+  jugeA(MER, '17:00', {}, { ...SAISON, heuresDeLaVenue: { de: '18:00', a: '16:00' } }),
+  jugeA(MER, null, { heuresDuJour: ['16:00', '17:00'] }, { ...SAISON, heuresDeLaVenue: { de: 'seize', a: '18:00' } }),
+]);
+dit('une place tenue tient a 16:00 le jour rempli, mais ne survit pas a 10:00', [SAISON.id, null], [
+  jugeA(MER, '16:00', { carte: carteDe(MER, 0), offreTenue: SAISON.id }),
+  jugeA(MER, '10:00', { carte: carteDe(MER, 0), offreTenue: SAISON.id }),
+]);
+dit('une offre sans plage ne lit pas l heure : 10:00, 18:00, sans heure, un calendrier sans heure libre, comme avant',
+  [PLACES.id, PLACES.id, PLACES.id, PLACES.id, PLACES.id], [
+    juge(MAR, carteDe(MAR, 3), { heure: '10:00' }), juge(MAR, carteDe(MAR, 3), { heure: '18:00' }), juge(MAR, carteDe(MAR, 3), { heure: null }),
+    juge(MAR, carteDe(MAR, 3)), juge(MAR, carteDe(MAR, 3), { heuresDuJour: [] }),
+  ]);
+dit('la plage se dit « de 16 h a 18 h » (pour « Remise de 16 h a 18 h ») ; sans plage, rien', ['de 16 h à 18 h', ''],
+  [laPlageDite(SAISON), laPlageDite(PLACES)]);
+{
+  /* LE PRIX LU ET LE PRIX POSE, A CHAQUE HEURE : Reserver les tire du meme
+     chiffre (`chiffreDe` a l'heure de la venue, puis `settle`). */
+  const lignes = [ligne('sv-shampoing'), ligne('sv-coloration')];
+  const aLHeure = (heure: string) => {
+    const place = laPlaceDuJour([SAISON], {
+      branchId: LA_MAISON, dateIso: MER, serviceIds: ['sv-shampoing', 'sv-coloration'], carte: carteDe(MER, 2), aujourdhui: AUJ, heure,
+    });
+    const c = leChiffreDuPanier({ lignes, famillePct: 0, place });
+    const laPlace = c.retenue === 'place' ? place : null;
+    const pose = laPlace ? poseLOffreDuJour(laPlace, lignes) : null;
+    return [c.prix, pose?.codeOffre ?? null, c.connu - (pose ? c.remisePlace : 0)];
+  };
+  dit('le prix lu et le prix pose disent la meme chose a chaque heure : 39 000 F a 16:00 et 17:30, 40 000 F a 15:30, 18:00 et 10:00',
+    [[39_000, 'PLACES15', 39_000], [39_000, 'PLACES15', 39_000], [40_000, null, 40_000], [40_000, null, 40_000], [40_000, null, 40_000]],
+    ['16:00', '17:30', '15:30', '18:00', '10:00'].map(aLHeure));
+}
+{
+  /* UN MERCREDI ENTIER : les places restent comptees par jour. */
+  const jour: (RdvACompter & { priceXof: number })[] = [];
+  const prends = (heure: string) => {
+    const carte = carteDesPlacesDeLaRemise([{ jour: MER, offre: SAISON.id,
+      places: placesRestantes(SAISON, MER, occupationDuJour(SAISON, jour, MER, { branchId: LA_MAISON }), AUJ) }]);
+    const place = laPlaceDuJour([SAISON], { branchId: LA_MAISON, dateIso: MER, serviceIds: ['sv-shampoing'], carte, aujourdhui: AUJ, heure });
+    const c = leChiffreDuPanier({ lignes: [ligne('sv-shampoing')], famillePct: 0, place });
+    const pose = c.retenue === 'place' && place ? poseLOffreDuJour(place, [ligne('sv-shampoing')]) : null;
+    jour.push({ id: `mer-${jour.length}`, date: MER, status: 'confirmé', branchId: LA_MAISON, priceXof: c.prix,
+      ...(pose ? { codeOffre: pose.codeOffre, offreId: pose.offreId } : {}) });
+    return [c.prix, placesLues(carte, SAISON, MER)];
+  };
+  dit('un mercredi, deux places : 10 h au plein tarif n en prend pas, 16 h et 17 h 30 les prennent, 16 h 30 arrive trop tard',
+    [[10_000, 2], [9_000, 2], [9_000, 1], [10_000, 0]], ['10:00', '16:00', '17:30', '16:30'].map(prends));
+}
 
 /* ══ 3. Une seule remise : la tete ══ */
 dit('aux prix convenus ou abonnee, une seule des tetes suffit', [true, true, true, false], [
@@ -370,11 +445,37 @@ dit('... confirmer au tarif de la Maison : la place ne se repose plus ce jour-la
   /relanceAuTarif\.current = null;\s*settle\(r\.online\);/.test(B),
 ]);
 dit('... les jours qui ont des places se disent : le cuivre, le decompte, la ligne « place limitee »', [true, true, true, true], [
-  /const duJour = c\.free && \(totalSessions === 1 \|\| sessionDates\.length === 0\) \? laPlaceQuiCompte\(c\.iso\) : null;/.test(B),
+  /const duJour = c\.free && \(totalSessions === 1 \|\| sessionDates\.length === 0\) \? laPlaceQuiCompte\(c\.iso, c\.heures\) : null;/.test(B),
   /return n !== null && n > 0 \? t\(ditLesPlaces\(n\)\) : null;/.test(B),
   /t\('place limitée'\)/.test(B),
   /t\('Places limitées · −\{pct\} % · −\{montant\}'/.test(B),
 ]);
+/* LES HEURES DE LA VENUE (18 decembre 2026), dans Reserver. */
+dit('Reserver : l heure de la venue est celle de la meme venue que le jour, et le prix se juge a elle', [true, true, true, true], [
+  /const heureDeLaVenue = sessionDates\[0\]\?\.time \?\? \(selIso \? null : \(step === EXPRESS \? placeExpress\?\.heure : undefined\)\) \?\? null;/.test(B),
+  /const chiffreDe = \(panier: Service\[\], place = laPlacePour\(jourDeLaVenue, heureDeLaVenue, panier\)\) =>/.test(B),
+  /const laPlacePour = \(iso: string \| null \| undefined, quand: QuandDeLaVenue, panier: Service\[\] = selected\) => laPlaceDuJour\(offresDeLaMaison, \{/.test(B),
+  /\.\.\.\(quand === null \|\| typeof quand === 'string' \? \{ heure: quand \} : \{ heuresDuJour: quand \}\),/.test(B),
+]);
+dit('... chaque creneau se juge a SON heure, le calendrier a ses heures libres, et la place posee vient du meme chiffre', [true, true, true, true, true, true, true], [
+  /const duJour = laPlaceQuiCompte\(iso, place\.heure\);/.test(B),
+  /const aLaRemise = totalSessions === 1 \|\| sessionDates\.length === 0 \? laPlaceQuiCompte\(selIso, h\) : null;/.test(B),
+  /const remiseDeLHeure = aLaRemise && porteSurLHeureDeLaVenue\(aLaRemise\) \? aLaRemise : null;/.test(B),
+  /const o = laPlaceQuiCompte\(selIso, dayTimes\);/.test(B),
+  /calCells\.map\(\(c\) => \(c\.free && c\.iso \? laPlaceQuiCompte\(c\.iso, c\.heures\) : null\)\)\.find\(Boolean\)/.test(B),
+  /const heures = past \? \[\] : freeSlots\(iso, master, totalDuration, appts, tousServices, branch\.id, occupes, teteDeLaCible\);\s*cells\.push\(\{ key: iso, day: d, iso, free: heures\.length > 0, heures \}\);/.test(B),
+  /const laPlace = chiffre\.retenue === 'place' \? chiffre\.place : null;/.test(B) && !/laPlaceQuiCompte\([^,)]*\)/.test(B),
+]);
+dit('... une heure hors de la plage, un jour a places, se dit en trois mots', [true, true, true, true], [
+  /return plage \? t\('Remise \{plage\}', \{ plage \}\) : null;/.test(B),
+  /if \(!iso \|\| !heure \|\| laPlaceQuiCompte\(iso, heure\)\) return null;\s*const o = laPlaceQuiCompte\(iso, heuresLibres\);/.test(B),
+  /laRemiseEstAilleurs\(selIso, sessionDates\[0\]\?\.time, dayTimes\)/.test(B),
+  /laRemiseEstAilleurs\(placeExpress\.iso, placeExpress\.heure, heuresLibresDe\(placeExpress\.iso\)\)/.test(B),
+]);
+dit('... le cuivre du calendrier dit sa plage', true,
+  /t\('En cuivre : Places limitées, −\{pct\} % sur les shampoings, lavages et soins, \{plage\}\.', \{ pct: enCuivre\.discountPct \?\? 0, plage \}\)/.test(B));
+dit('Accueil : une offre bornee en heures ne pre-remplit pas sa remise', true,
+  /const sansRemiseHorsPlage = \(o: InstantOffer\): InstantOffer => \(porteSurLHeureDeLaVenue\(o\) \? \{ \.\.\.o, discountPct: 0 \} : o\);\s*const offers = live\.map\(sansRemiseHorsPlage\)\.map\(/.test(L));
 dit('Accueil : aucune offre aux prix convenus ni pour une abonnee', [true, true], [
   /const aucuneRemise = useAucuneRemise\(\);/.test(L),
   /if \(aucuneRemise\) return \{ offers: \[\], endMin: null \};/.test(L),
@@ -396,6 +497,13 @@ dit('Deplacer : la place gardee a sa date, le refus dit, rien aux prix convenus'
   /offreTenue: iso === editing\.date \? placeTenue\.id : undefined,/.test(M),
   /: estLaPlacePartie\(parLaMaison\.raison\)/.test(M),
   /\n\s+aucuneRemise,\n\s+offreTenue:/.test(M),
+]);
+dit('Deplacer : sa place tient a son heure, le calendrier a ses heures libres, la plage dite avant le toucher', [true, true, true, true, true], [
+  /\.\.\.\(typeof quand === 'string' \? \{ heure: quand \} : \{ heuresDuJour: quand \}\),/.test(M),
+  /const tient = c\.free && laPlaceTientLe\(c\.iso, c\.heures\);/.test(M),
+  /const tientIci = porteSurLHeureDeLaVenue\(placeTenue\) && laPlaceTientLe\(selIso, heure\);/.test(M),
+  /placeTenue && laPlageDite\(placeTenue\) && laPlaceTientLe\(selIso, dayTimes\) && \(/.test(M) && /t\('Remise \{plage\}', \{ plage: laPlageDite\(placeTenue\) \}\)/.test(M),
+  !/laPlaceTientLe\([^,)]*\)/.test(M),
 ]);
 {
   const ecrans = readdirSync(path.join(racine, 'src/apps/couronne')).filter((f) => /\.(ts|tsx)$/.test(f));

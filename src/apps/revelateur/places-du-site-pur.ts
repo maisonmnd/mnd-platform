@@ -1,5 +1,6 @@
 import {
-  codeNormalise, estAPlaces, offreDuJourDeLaVenue, type OffreCodee, type VenueAJuger,
+  codeNormalise, estAPlaces, laPlageDite, offreDuJourDeLaVenue, porteSurLHeureDeLaVenue,
+  type HeuresDeLaVenue, type OffreCodee, type VenueAJuger,
 } from '../../shared/offres-pur';
 
 /* LES PLACES LIMITÉES, VUES DU SITE — 4 novembre 2026.
@@ -60,6 +61,40 @@ export function offreDuJourDuSite<T extends OffreCodee & { branchId?: string }>(
   return mieux;
 }
 
+/* LES HEURES DE LA VENUE — 18 décembre 2026. « Change l'offre de saison de
+   mardi à vendredi à 2 jours le mercredi et le samedi de 16h à 18h »
+   (Yéman). Une offre bornée en heures (`heuresDeLaVenue`, offres-pur) ne
+   vaut que pour un rendez-vous qui COMMENCE dans sa plage : 16 h, 16 h 30,
+   17 h, 17 h 30, pas 18 h, pas 10 h. Le prix se juge donc à l'heure choisie
+   (`offreDuJourDuSite`, `heure` dans la venue) ; la grille des jours, elle,
+   se lit par jour, et un jour porte la remise quand une au moins de SES
+   heures libres la prend. Les places restent comptées par jour. */
+
+/** L'OFFRE D'UN JOUR, SUR SES HEURES LIBRES (`HH:MM`) : la plus forte remise
+    que prend l'une d'elles. Sans offre bornée en heures, c'est exactement
+    `offreDuJourDuSite` d'avant : elle ne lit pas l'heure. Un jour sans heure
+    libre dans la plage ne porte pas la remise bornée. */
+export function offreDuJourSurSesHeures<T extends OffreCodee & { branchId?: string }>(
+  offres: readonly T[],
+  carte: CarteDesRemises,
+  v: VenueAJuger,
+  heures: readonly string[],
+): T | null {
+  let mieux = offreDuJourDuSite(offres, carte, { ...v, heure: null });
+  if (!offres.some((o) => porteSurLHeureDeLaVenue(o))) return mieux;
+  for (const h of heures) {
+    const r = offreDuJourDuSite(offres, carte, { ...v, heure: h });
+    if (r && (!mieux || (r.discountPct ?? 0) > (mieux.discountPct ?? 0))) mieux = r;
+  }
+  return mieux;
+}
+
+/** Une heure hors de la plage, un jour à remise : « Remise de 16 h à 18 h »,
+    trois mots, pas une phrase (Yéman veut des libellés courts). Rien sans
+    plage lisible. */
+export const remiseDeLaPlage = (o: { heuresDeLaVenue?: HeuresDeLaVenue | null } | null | undefined): string =>
+  (laPlageDite(o) ? `Remise ${laPlageDite(o)}` : '');
+
 /** CE CODE EST-IL CELUI D'UNE OFFRE À PLACES ? Il ne se tape plus : la remise
     se pose d'elle-même avec la place. Tapé, ou venu d'un ancien lien, il ne
     vaut pas un code d'offre. */
@@ -90,9 +125,12 @@ const pctDit = (o: { discountPct?: number } | null | undefined): string => {
   return p > 0 ? `−${p} %` : '';
 };
 
-/** Le bandeau, quand au moins un jour a des places. */
-export const bandeauDesPlaces = (o: { discountPct?: number }): string =>
-  `${pctDit(o) || 'Remise'} sur les shampoings, lavages et soins · Places limitées`;
+/** Le bandeau, quand au moins un jour a des places. Une offre bornée en
+    heures dit sa plage (18 décembre 2026) : « −15 % sur les shampoings,
+    lavages et soins, de 16 h à 18 h · Places limitées ». Sans plage, comme
+    avant. */
+export const bandeauDesPlaces = (o: { discountPct?: number; heuresDeLaVenue?: HeuresDeLaVenue | null }): string =>
+  `${pctDit(o) || 'Remise'} sur les shampoings, lavages et soins${laPlageDite(o) ? `, ${laPlageDite(o)}` : ''} · Places limitées`;
 
 /** Le nombre de places sur la pastille d'un jour : des chiffres. */
 export const placesDites = (n: number): string => (n === 1 ? '1 place' : `${n} places`);

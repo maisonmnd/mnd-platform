@@ -288,4 +288,10 @@ export const EN_BOOKING: Record<string, string> = {
   'L’offre de saison': 'L’offre de saison',
   'Places limitées · −{pct} % · −{montant}': 'Places limitées · −{pct} % · −{montant}',
   'En cuivre : Places limitées, −{pct} % sur les shampoings, lavages et soins.': 'En cuivre : Places limitées, −{pct} % sur les shampoings, lavages et soins.',
+  // LES HEURES DE LA VENUE (18 décembre 2026) : la remise ne vaut qu'à
+  // certaines heures. {plage} est dite en français par la Maison
+  // (`laPlageDite`, « de 16 h à 18 h ») : l'anglais reste identique, à
+  // traduire avec le reste à la relecture de Yéman.
+  'En cuivre : Places limitées, −{pct} % sur les shampoings, lavages et soins, {plage}.': 'En cuivre : Places limitées, −{pct} % sur les shampoings, lavages et soins, {plage}.',
+  'Remise {plage}': 'Remise {plage}',
 };

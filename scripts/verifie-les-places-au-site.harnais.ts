@@ -29,7 +29,7 @@ import { jetonDIdentite } from '../src/shared/lien-du-rdv-pur';
 import {
   bandeauDesPlaces, carteDesRemises, estUnCodeDesPlaces, offreDesPlacesOuverte, offreDuJourDuSite, PHRASE_DES_TARIFS_CONVENUS, PHRASE_DU_DOUTE,
   phraseDeLaPlacePartie, phraseDeLaPlaceTenue, phraseDUneSeuleRemise, placesConnuesDe, placesDites, prixConvenusDuRetour,
-  BOUTON_DU_TARIF_DE_LA_MAISON,
+  BOUTON_DU_TARIF_DE_LA_MAISON, offreDuJourSurSesHeures, remiseDeLaPlage,
 } from '../src/apps/revelateur/places-du-site-pur';
 import { remisesAEcrire } from '../src/apps/revelateur/remise-pure';
 
@@ -474,6 +474,42 @@ dit('son lien de retour dit ses prix convenus, et seulement s ils existent', [tr
   [lu1.corps.prixConvenus === true, lu1.corps.ok === true && !!lu1.corps.cliente, 'prixConvenus' in lu2.corps]);
 dit('... la page le lit', [true, false], [prixConvenusDuRetour(lu1.corps), prixConvenusDuRetour(lu2.corps)]);
 
+/* ── 3g. LES HEURES DE LA VENUE — 18 decembre 2026 ──
+   « Le mercredi et le samedi de 16h a 18h » (Yeman) : une offre a places
+   bornee en heures (`heuresDeLaVenue`) ne pose sa place qu'a un rendez-vous
+   qui commence dans sa plage, 16:00 comprise, 18:00 exclue ; les places
+   restent comptees par jour. Posee ici, apres les autres epreuves, sur un
+   samedi que rien d'autre ne touche. Le site ne prend que les heures de sa
+   grille (l'heure pile, `heureSurLaGrille`) : 16:00 et 17:00 y sont la plage ;
+   17:30 et 15:30, qui n'y sont pas, se jugent plus bas (4f) et dans
+   verifie-le-code-au-serveur. */
+const SOIR = {
+  id: 'of-soir', branchId: LA_MAISON, title: 'Places limitées', active: true, code: 'SOIR15', discountPct: 15,
+  serviceIds: ['sv-shampoing', 'sv-soin'], joursDeLaVenue: ['Mer', 'Sam'], heuresDeLaVenue: { de: '16:00', a: '18:00' },
+  placesParJour: 3, jourVideSeulement: false, horizonJours: 21,
+};
+(table('documents').find((d) => d.key === 'mnd_offers')!.data as unknown[]).push(SOIR);
+const SAMEDI2 = plus(SAMEDI, 7);
+const h1 = await reserve(SAMEDI2, ['sv-shampoing'], { time: '16:00' });
+dit('un samedi a 16:00 : la place bornee se pose d elle-meme, -15 % sur la ligne couverte', [200, true, 'of-soir', [{ pct: 15 }]],
+  [h1.statut, h1.corps.placeLimitee, h1.corps.offreId, rdvDe(h1.corps.apptId)?.remisesLignes]);
+const h2 = await reserve(SAMEDI2, ['sv-soin'], { time: '17:00', code: 'SOIR15' });
+dit('... a 17:00 aussi, la page l ayant montree', [200, undefined, true, 'of-soir', [{ pct: 15 }]],
+  [h2.statut, h2.corps.error, h2.corps.placeLimitee, h2.corps.offreId, rdvDe(h2.corps.apptId)?.remisesLignes]);
+const h3 = await reserve(SAMEDI2, ['sv-shampoing'], { time: '15:00' });
+const h4 = await reserve(SAMEDI2, ['sv-shampoing'], { time: '10:00' });
+dit('... a 15:00 et a 10:00, le meme samedi aux places ouvertes : le tarif de la Maison, sans place ni remise',
+  [[200, undefined, true, undefined, undefined], [200, undefined, true, undefined, undefined]],
+  [[h3.statut, h3.corps.error, h3.corps.confirme, h3.corps.placeLimitee, rdvDe(h3.corps.apptId)?.remisesLignes],
+    [h4.statut, h4.corps.error, h4.corps.confirme, h4.corps.placeLimitee, rdvDe(h4.corps.apptId)?.remisesLignes]]);
+const avantH = compte();
+const h5 = await reserve(SAMEDI2, ['sv-shampoing'], { time: '10:00', code: 'SOIR15' });
+dit('... une page qui enverrait la place pour 10:00 : refusee, rien ne s ecrit, jamais une remise hors de la plage',
+  [409, 'places_limitees', avantH], [h5.statut, h5.corps.error, compte()]);
+const h6 = await reserve(SAMEDI2, ['sv-retwist', 'sv-shampoing'], { time: '16:00', code: 'RENTREE10' });
+dit('... un code sans plage tape pour 16:00 : sa remise, jamais une place par-dessus, comme avant', ['RENTREE10', undefined, [{ pct: 10 }, null]],
+  [h6.corps.code, h6.corps.placeLimitee, rdvDe(h6.corps.apptId)?.remisesLignes]);
+
 /* ══ 4. LE SITE ══════════════════════════════════════════════════════════ */
 {
   /* 4a. Le noyau pur. */
@@ -531,9 +567,12 @@ dit('... la page le lit', [true, false], [prixConvenusDuRetour(lu1.corps), prixC
 
   /* 4d. La page de reservation, a la lettre. */
   const r = sansCommentairesTs(lis('src/apps/revelateur/ilots/Reserver.tsx'));
-  dit('la page passe les places lues a la regle, pour chaque jour et pour le choix', [true, true, true], [
-    r.includes('offreDuJourDuSite(offres, remisesParJour, venueDuJour(iso, prixConvenusConnus))'),
-    r.includes('offreDuJourDuSite(offres, remisesParJour, venueDuJour(jour || null, prixConvenusConnus))'),
+  /* LES HEURES DE LA VENUE (18 decembre 2026) : une place a son heure, un
+     jour sur ses heures libres, le choix a l heure choisie. */
+  dit('la page passe les places lues a la regle, pour chaque jour et pour le choix', [true, true, true, true], [
+    r.includes('offreDuJourDuSite(offres, remisesParJour, venueDuJour(iso, prixConvenusConnus, h))'),
+    r.includes('offreDuJourSurSesHeures(offres, remisesParJour, venueDuJour(iso, prixConvenusConnus), (jours.find((j) => j.iso === iso)?.heures ?? []).map((x) => x.heure))'),
+    r.includes('offreDuJourDuSite(offres, remisesParJour, venueDuJour(jour || null, prixConvenusConnus, heure?.heure ?? null))'),
     r.includes('setRemisesParJour(remises);')]);
   dit('... le code des places n est pas un code d offre', true, r.includes('const offreDuMoment = codeDesPlaces ? null : offreDuCodeTape;'));
   dit('... ses prix convenus connus ecartent la place et le disent', [true, true], [
@@ -544,7 +583,7 @@ dit('... la page le lit', [true, false], [prixConvenusDuRetour(lu1.corps), prixC
   dit('... chaque jour dit ses places ; le choix dit « Remise : il reste N places »', [true, true, true], [
     r.includes('places: restent !== null ? ditLesPlaces(restent) : null })'),
     r.includes('{restent !== null && <small className="places-du-jour">{ditLesPlaces(restent)}</small>}'),
-    r.includes('{ditLesPlaces(placesDuChoix)} · {bandeauDesPlaces(offreDuJour)}')]);
+    r.includes('{ditLesPlaces(placesDuJourEntier)} · {bandeauDesPlaces(offreDuJourEntier)}')]);
   dit('... le bandeau quand un jour a des places', true, r.includes('{desPlacesOuvertes && <p className="bandeau-des-places" role="note">{bandeauDesPlaces(desPlacesOuvertes)}</p>}'));
   dit('... au panier, « place limitee » et le decompte', [true, true], [
     r.includes('{offreDesPlaces && <small className="panier__place">place limitée</small>}'),
@@ -564,6 +603,44 @@ dit('... la page le lit', [true, false], [prixConvenusDuRetour(lu1.corps), prixC
     'src/apps/revelateur/remise-pure.ts', 'src/apps/revelateur/ilots/Offres.tsx', 'supabase/functions/demande-submit/index.ts']
     .filter((f) => /MERCREDI15/.test(sansCommentairesTs(lis(f))));
   dit('MERCREDI15 n est ecrit dans aucun code du site ni du serveur', [], codes);
+
+  /* 4f. LES HEURES DE LA VENUE (18 decembre 2026, « le mercredi et le samedi
+     de 16h a 18h », Yeman). La page montre la remise a l heure ou le serveur
+     la pose : le prix affiche et le prix enregistre, heure par heure. */
+  const carteDuSoir = { [SAMEDI2]: { [SOIR.id]: 3 } };
+  const aLHeure = (h: string | null | undefined, offres: any[] = [SOIR], iso = SAMEDI2, c: Record<string, Record<string, number>> = carteDuSoir) =>
+    offreDuJourDuSite(offres, c, { branchId: LA_MAISON, dateIso: iso, serviceIds: ['sv-shampoing'], aujourdhui: AUJ, ...(h !== undefined ? { heure: h } : {}) })?.id ?? null;
+  dit('la page : la remise a 16:00 et 17:30, jamais a 15:30, 18:00, 10:00, ni sans heure', ['of-soir', 'of-soir', null, null, null, null, null],
+    [aLHeure('16:00'), aLHeure('17:30'), aLHeure('15:30'), aLHeure('18:00'), aLHeure('10:00'), aLHeure(null), aLHeure(undefined)]);
+  const auServeur = (h: string | undefined) => {
+    const c = serveur.laPlaceCandidate({
+      offres: [SOIR], places: [{ jour: SAMEDI2, offre: SOIR.id, places: 3 }], date: SAMEDI2, serviceIds: ['sv-shampoing'], branchId: LA_MAISON,
+      catalogue: table('catalog_services'), aujourdhui: AUJ, ...(h !== undefined ? { heure: h } : {}),
+    });
+    return c && c !== 'sans-effet' ? [c.offre.id, c.remisesLignes] : null;
+  };
+  const HEURES_DU_SAMEDI = ['09:00', '10:00', '15:30', '16:00', '16:30', '17:00', '17:30', '18:00'];
+  dit('... et le serveur pose la meme remise, au meme taux, a chaque heure du samedi',
+    HEURES_DU_SAMEDI.map((h) => (aLHeure(h) ? [aLHeure(h), [{ pct: SOIR.discountPct }]] : null)), HEURES_DU_SAMEDI.map((h) => auServeur(h)));
+  dit('... sans heure, le serveur ne pose rien non plus', null, auServeur(undefined));
+  dit('le jour garde sa remise tant qu une heure de sa plage est libre', ['of-soir', 'of-soir', null, null], [
+    offreDuJourSurSesHeures([SOIR], carteDuSoir, { branchId: LA_MAISON, dateIso: SAMEDI2, serviceIds: ['sv-shampoing'], aujourdhui: AUJ }, ['10:00', '15:30', '16:00'])?.id ?? null,
+    offreDuJourSurSesHeures([SOIR], carteDuSoir, { branchId: LA_MAISON, dateIso: SAMEDI2, serviceIds: ['sv-shampoing'], aujourdhui: AUJ }, ['17:30'])?.id ?? null,
+    offreDuJourSurSesHeures([SOIR], carteDuSoir, { branchId: LA_MAISON, dateIso: SAMEDI2, serviceIds: ['sv-shampoing'], aujourdhui: AUJ }, ['10:00', '15:30', '18:00'])?.id ?? null,
+    offreDuJourSurSesHeures([SOIR], carteDuSoir, { branchId: LA_MAISON, dateIso: SAMEDI2, serviceIds: ['sv-shampoing'], aujourdhui: AUJ }, [])?.id ?? null]);
+  dit('... une offre sans plage se lit comme avant, avec ou sans heure', ['of-places-limitees', 'of-places-limitees', 'of-places-limitees', 'of-places-limitees'], [
+    aLHeure('10:00', [PLACES], MARDI, carte), aLHeure(null, [PLACES], MARDI, carte), aLHeure(undefined, [PLACES], MARDI, carte),
+    offreDuJourSurSesHeures([PLACES], carte, { branchId: LA_MAISON, dateIso: MARDI, serviceIds: ['sv-shampoing'], aujourdhui: AUJ }, [])?.id ?? null]);
+  dit('les mots de la plage : courts, sans tiret long', [
+    'Remise de 16 h à 18 h', '', '−15 % sur les shampoings, lavages et soins, de 16 h à 18 h · Places limitées',
+    '−15 % sur les shampoings, lavages et soins · Places limitées',
+  ], [remiseDeLaPlage(SOIR), remiseDeLaPlage(PLACES), bandeauDesPlaces(SOIR), bandeauDesPlaces(PLACES)]);
+  dit('la page juge le code, chaque place et chaque heure a son heure, et dit la plage hors d elle', [true, true, true, true, true], [
+    r.includes('offreDuCode(offres, code, new Date(), jour || null, heure?.heure ?? null)'),
+    r.includes('const duJour = remiseDuJourDe(iso, place.heure);'),
+    r.includes('const aLHeure = marqueLesHeures ? remiseDuJourDe(jour, h.heure) : null;'),
+    r.includes('const horsDeLaPlage = !!heure && !!offreDuJourEntier && marqueLesHeures && !lHeureTombeBien(offreDuJourEntier, heure.heure);'),
+    r.includes('{horsDeLaPlage && !offreDuMoment && !offreDeBienvenue && (\n            <p className="legende remise-du-jour">{remiseDeLaPlage(offreDuJourEntier)}</p>')]);
 }
 
 console.log(ko === 0 ? '\nLes places limitees tiennent, de la base au site.' : `\n${ko} controle(s) en echec.`);

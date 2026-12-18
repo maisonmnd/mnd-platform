@@ -2,6 +2,7 @@ import { createStore, useStore } from './store';
 import { bindDocument } from './sync';
 import { hourToMin } from './settings';
 import { isoDuJour, joursEntre, dansLaSaison, FENETRE_PROPOSITION } from './offres-pur';
+import type { HeuresDeLaVenue } from './offres-pur';
 
 /* Offres instantanées & Cercle — ponts Trône (Marketing/Cercle) → Ma Couronne.
    Gérés côté ERP, consommés côté cliente. Synchronisés via Supabase (documents)
@@ -37,6 +38,12 @@ export type InstantOffer = {
   jourVideSeulement?: boolean;
   /** Combien de jours à l'avance les places s'ouvrent. */
   horizonJours?: number;
+  /** LES HEURES DE LA VENUE — 18 décembre 2026 (« le mercredi et le samedi
+      de 16h à 18h », Yéman). `heureDebut`/`heureFin` disent quand la cliente
+      VOIT l'offre ; celles-ci, l'heure où son rendez-vous COMMENCE (`de`
+      comprise, `a` exclue, en `HH:MM`). Absentes, l'offre vaut toute la
+      journée, comme avant (`lHeureTombeBien`, offres-pur). */
+  heuresDeLaVenue?: HeuresDeLaVenue | null;
   heureDebut: string;
   heureFin: string;
   active: boolean;

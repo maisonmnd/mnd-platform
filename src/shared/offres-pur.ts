@@ -190,7 +190,13 @@ export type OffreCodee = {
   jourVideSeulement?: boolean;
   /** Combien de jours à l'avance les places s'ouvrent. Absent : sans borne. */
   horizonJours?: number;
+  /** LES HEURES DE LA VENUE (18 décembre 2026), voir plus bas : posées,
+      l'offre ne vaut que pour un rendez-vous qui COMMENCE dans cette plage. */
+  heuresDeLaVenue?: HeuresDeLaVenue | null;
 };
+
+/** La plage d'un rendez-vous, en `HH:MM` : `de` comprise, `a` exclue. */
+export type HeuresDeLaVenue = { de?: string; a?: string };
 
 /* ══ LE JOUR DE LA VENUE — 2 novembre 2026 ══════════════════════════
    « Le mercredi de la Maison » (maquette « Remplir les fauteuils », validée
@@ -246,16 +252,112 @@ export function laVenueTombeBien(
   return true;
 }
 
+/* ══ LES HEURES DE LA VENUE — 18 décembre 2026 ═══════════════════════
+   « Change l'offre de saison de mardi à vendredi à 2 jours le mercredi et
+   le samedi de 16h à 18h » (Yéman). Les jours ne suffisaient plus : la
+   remise doit remplir la fin d'après-midi, pas la journée.
+
+   `heuresDeLaVenue` borne L'HEURE DU RENDEZ-VOUS, son début, comme
+   `joursDeLaVenue` borne son jour : `de` comprise, `a` exclue. 16:00–18:00
+   prend 16 h, 16 h 30, 17 h et 17 h 30, pas 18 h : la même règle que la
+   fenêtre d'affichage (`offerLiveNow`). C'est un RÉGLAGE de l'offre
+   (Système › Paramètres), jamais une constante.
+
+   ABSENTE, RIEN NE CHANGE : l'offre vaut toute la journée, comme avant.
+   POSÉE MAIS ILLISIBLE (une heure qui ne se lit pas, un début qui n'est pas
+   avant la fin), ELLE NE PREND AUCUNE HEURE : une faute de frappe ne doit
+   jamais remiser la journée entière.
+
+   LES PLACES RESTENT PAR JOUR (`placesRestantes`) : deux places le
+   mercredi, c'est deux rendez-vous à la remise ce mercredi-là, dans la
+   plage. UNE HEURE INCONNUE NE PREND PAS LA REMISE : une porte qui chiffre
+   un rendez-vous sans en connaître l'heure ne remise pas une offre bornée,
+   plutôt que de la donner à 10 h. */
+
+/** Une heure en minutes depuis minuit : « 16:00 », « 16h », « 16 h 30 »,
+    « 9:05 ». Illisible : `null`, jamais une heure devinée. */
+export function minutesDeLHeure(v: unknown): number | null {
+  const m = /^\s*(\d{1,2})\s*(?:[:hH]\s*(\d{2})?)?\s*$/.exec(String(v ?? ''));
+  if (!m) return null;
+  const h = Number(m[1]);
+  const mn = Number(m[2] ?? 0);
+  if (mn > 59 || h * 60 + mn > 24 * 60) return null;
+  return h * 60 + mn;
+}
+
+/** L'offre porte-t-elle sur l'heure de la venue ? Toute valeur posée, même
+    mal écrite (« 16:00-18:00 » en texte, une liste), compte : absente ou
+    `null` seulement, l'offre vaut toute la journée. La base dit de même
+    (`l_heure_tombe_bien`, 0304). */
+export const porteSurLHeureDeLaVenue = (o: { heuresDeLaVenue?: HeuresDeLaVenue | null } | null | undefined): boolean =>
+  o?.heuresDeLaVenue !== undefined && o?.heuresDeLaVenue !== null;
+
+/** La plage de l'offre en minutes, `null` sans plage. Illisible (autre chose
+    qu'un objet `{ de, a }` lisible), elle est VIDE (`de === a`) : elle ne
+    prend aucune heure. */
+export function plageDeLaVenue(
+  o: { heuresDeLaVenue?: HeuresDeLaVenue | null } | null | undefined,
+): { de: number; a: number } | null {
+  if (!porteSurLHeureDeLaVenue(o)) return null;
+  const h = o!.heuresDeLaVenue as unknown;
+  if (typeof h !== 'object' || Array.isArray(h)) return { de: 0, a: 0 };
+  const de = minutesDeLHeure((h as HeuresDeLaVenue).de);
+  const a = minutesDeLHeure((h as HeuresDeLaVenue).a);
+  if (de === null || a === null || de >= a) return { de: 0, a: 0 };
+  return { de, a };
+}
+
+/** L'HEURE DE LA VENUE TOMBE-T-ELLE DANS LA PLAGE ? Sans plage, toujours.
+    Avec, une heure absente ou illisible répond non. */
+export function lHeureTombeBien(
+  o: { heuresDeLaVenue?: HeuresDeLaVenue | null } | null | undefined,
+  heure: unknown,
+): boolean {
+  const p = plageDeLaVenue(o);
+  if (!p) return true;
+  const m = minutesDeLHeure(heure);
+  return m !== null && m >= p.de && m < p.a;
+}
+
+/** L'heure d'un instant, en `HH:MM`, sur l'horloge de l'appareil (celle de
+    la Maison, comme `isoDuJour`). */
+export const heureDe = (d: Date): string =>
+  `${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}`;
+
+/** « 16 h », « 16 h 30 ». */
+const heureDite = (min: number): string => {
+  const h = Math.floor(min / 60);
+  const m = min % 60;
+  return m ? `${h} h ${String(m).padStart(2, '0')}` : `${h} h`;
+};
+
+/** « de 16 h à 18 h », ou rien sans plage lisible. */
+export function laPlageDite(o: { heuresDeLaVenue?: HeuresDeLaVenue | null } | null | undefined): string {
+  const p = plageDeLaVenue(o);
+  if (!p || p.de >= p.a) return '';
+  return `de ${heureDite(p.de)} à ${heureDite(p.a)}`;
+}
+
 /** L'OFFRE COURT-ELLE POUR CETTE VENUE ? Sans jours de la venue, c'est la
     saison d'aujourd'hui, comme avant. Avec, c'est la date de la venue :
     `venueIso` absent veut dire « aujourd'hui » (le ticket d'une cliente de
     passage), `null` veut dire « pas encore de jour choisi », et une offre
-    du jour de la venue ne court alors pour personne. */
+    du jour de la venue ne court alors pour personne.
+
+    `heure` (18 décembre 2026) : l'heure du rendez-vous, pour une offre
+    bornée en heures. Absente, c'est l'heure qu'il est quand la venue est
+    « aujourd'hui » (`venueIso` absent), et une heure inconnue sinon : une
+    offre bornée ne court alors pour personne. Sans plage, rien ne la lit. */
 export function courtPourLaVenue(
-  o: { joursDeLaVenue?: readonly string[]; du?: string; au?: string },
+  o: { joursDeLaVenue?: readonly string[]; du?: string; au?: string; heuresDeLaVenue?: HeuresDeLaVenue | null },
   now = new Date(),
   venueIso?: string | null,
+  heure?: string | null,
 ): boolean {
+  if (porteSurLHeureDeLaVenue(o)) {
+    const h = heure !== undefined ? heure : venueIso === undefined ? heureDe(now) : null;
+    if (!lHeureTombeBien(o, h)) return false;
+  }
   if (!porteSurLeJourDeLaVenue(o)) return dansLaSaison(o, now);
   return laVenueTombeBien(o, venueIso === undefined ? isoDuJour(now) : venueIso);
 }
@@ -266,16 +368,19 @@ export function courtPourLaVenue(
     panne.
 
     `venueIso` (2 novembre 2026) : le jour du rendez-vous, pour une offre qui
-    porte sur le jour de la venue. Les offres sans ce champ ne le lisent pas. */
+    porte sur le jour de la venue. Les offres sans ce champ ne le lisent pas.
+    `heure` (18 décembre 2026) : son heure, pour une offre bornée en heures
+    (voir `courtPourLaVenue`). */
 export function offreDuCode<T extends OffreCodee>(
   offres: readonly T[],
   code: unknown,
   now = new Date(),
   venueIso?: string | null,
+  heure?: string | null,
 ): T | null {
   const c = codeNormalise(code);
   if (!c) return null;
-  return offres.find((o) => o.active && codeNormalise(o.code) === c && courtPourLaVenue(o, now, venueIso)) ?? null;
+  return offres.find((o) => o.active && codeNormalise(o.code) === c && courtPourLaVenue(o, now, venueIso, heure)) ?? null;
 }
 
 /** LE MÊME CODE, MAIS HORS DE SA SAISON. Sert uniquement à l'écrire :
@@ -287,10 +392,11 @@ export function offreDuCodePassee<T extends OffreCodee>(
   code: unknown,
   now = new Date(),
   venueIso?: string | null,
+  heure?: string | null,
 ): T | null {
   const c = codeNormalise(code);
   if (!c) return null;
-  return offres.find((o) => codeNormalise(o.code) === c && !(o.active && courtPourLaVenue(o, now, venueIso))) ?? null;
+  return offres.find((o) => codeNormalise(o.code) === c && !(o.active && courtPourLaVenue(o, now, venueIso, heure))) ?? null;
 }
 
 export type LigneAPrix = {
@@ -475,17 +581,23 @@ export const lesJoursDits = (jours: readonly string[]): string => {
     ferait accuser la caisse, « ce code vaut du 1er au 31 octobre » se discute. */
 export function pourquoiLOffreNeCourtPas(o: OffreCodee, now = new Date(), venueIso?: string | null): string {
   if (!o.active) return 'Cette offre existe, mais elle n’est pas activée.';
+  /* LES HEURES DE LA VENUE SE DISENT AVEC SES JOURS (18 décembre 2026) :
+     « ce code vaut pour un rendez-vous le mercredi ou le samedi, de 16 h à
+     18 h ». Une plage illisible ne se dit pas : elle ne prend aucune heure,
+     et le comptoir le lit dans Système › Paramètres. */
+  const plage = laPlageDite(o);
   /* LE JOUR DE LA VENUE SE DIT AVEC SES JOURS ET SON ANNÉE (2 novembre 2026) :
      « ce code vaut pour un rendez-vous le mercredi, jusqu'au 31 décembre
      2026 » se comprend au comptoir comme sur le site. */
   if (porteSurLeJourDeLaVenue(o)) {
-    const quand = lesJoursDits(o.joursDeLaVenue ?? []);
+    const quand = [lesJoursDits(o.joursDeLaVenue ?? []), plage].filter(Boolean).join(', ');
     const borne = o.au ? `, jusqu’au ${jourDitAvecAn(o.au)}` : '';
     const venue = venueIso === undefined ? isoDuJour(now) : venueIso;
     if (venue && o.du && venue.slice(0, 10) < o.du) return `Ce code vaut pour un rendez-vous ${quand} à partir du ${jourDitAvecAn(o.du)}${borne}.`;
     if (venue && o.au && venue.slice(0, 10) > o.au) return `Ce code valait pour un rendez-vous ${quand}, jusqu’au ${jourDitAvecAn(o.au)}.`;
     return `Ce code vaut pour un rendez-vous ${quand}${borne}.`;
   }
+  if (plage && dansLaSaison(o, now)) return `Ce code vaut pour un rendez-vous ${plage}.`;
   const jour = isoDuJour(now);
   if (o.du && jour < o.du) return `Ce code vaudra à partir du ${jourDit(o.du)}.`;
   if (o.au && jour > o.au) return `Ce code a couru jusqu’au ${jourDit(o.au)}.`;
@@ -642,14 +754,23 @@ export type VenueAJuger = {
       une porte qui ne voit pas l'agenda (le site, Ma Couronne). Données, elles
       tiennent lieu d'occupation. */
   placesConnues?: number | null;
+  /** L'HEURE DU RENDEZ-VOUS, `HH:MM` (18 décembre 2026). Une offre bornée en
+      heures (`heuresDeLaVenue`) ne vaut que si elle tombe dans sa plage ;
+      absente ou illisible, elle ne vaut pas. Les autres ne la lisent pas. */
+  heure?: string | null;
 };
 
 /** L'OFFRE DU JOUR DE LA VENUE QUI VAUT POUR CE RENDEZ-VOUS, ou `null`.
 
-    Rien hors de ses jours ni hors de sa saison, rien pour un rendez-vous
-    couvert ou au forfait, rien par-dessus un autre code. Et rien pour une
-    offre qui ne couvre aucun de ses gestes : `serviceIds` VIDE NE VEUT PAS
-    DIRE TOUTES, ni ici ni ailleurs. À plusieurs, la plus forte remise. */
+    Rien hors de ses jours ni hors de sa saison, rien hors de sa plage
+    d'heures, rien pour un rendez-vous couvert ou au forfait, rien par-dessus
+    un autre code. Et rien pour une offre qui ne couvre aucun de ses gestes :
+    `serviceIds` VIDE NE VEUT PAS DIRE TOUTES, ni ici ni ailleurs. À
+    plusieurs, la plus forte remise.
+
+    UNE PLACE TENUE NE SURVIT PAS À UNE HEURE SORTIE DE LA PLAGE : déplacé
+    de 16 h à 10 h le même jour, le rendez-vous perd la remise, comme il la
+    perd déplacé un lundi. L'heure se juge avant les places. */
 export function offreDuJourDeLaVenue<T extends OffreCodee & { branchId?: string }>(
   offres: readonly T[],
   v: VenueAJuger,
@@ -661,6 +782,7 @@ export function offreDuJourDeLaVenue<T extends OffreCodee & { branchId?: string 
     if (!o || !o.active || !codeNormalise(o.code) || !porteSurLeJourDeLaVenue(o)) continue;
     if (o.branchId && v.branchId && o.branchId !== v.branchId) continue;
     if (!laVenueTombeBien(o, v.dateIso)) continue;
+    if (!lHeureTombeBien(o, v.heure)) continue;
     if (!(o.serviceIds ?? []).some((id) => gestes.has(id))) continue;
     if (estAPlaces(o)) {
       if (v.prixConvenus || v.autreRemise) continue;

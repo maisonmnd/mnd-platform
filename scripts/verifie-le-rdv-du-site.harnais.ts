@@ -849,6 +849,38 @@ await attendsLeFond();
   await attendsLeFond();
   dit('L9 l offre d une saison et la remise de bienvenue suivent a un autre jour ; une offre qu on ne retrouve plus : dans le doute, non',
     [true, true, false, 'remise_perdue'], [ms1.corps.ok, ms2.corps.ok, ms3.corps.ok, ms3.corps.error]);
+
+  /* LES HEURES DE LA VENUE (18 decembre 2026, « le mercredi et le samedi de
+     16h a 18h », Yeman) : la place d une offre bornee en heures ne suit
+     qu une heure de sa plage, le meme jour ; 10 h ou 18 h, meme ce samedi-la,
+     non. Le calendrier ne propose que ces heures. La Maison ouvre ici
+     jusqu a 19 h : 18:00 est une vraie heure, hors de la plage. */
+  (table('documents').find((d) => d.key === 'mnd_offers')!.data as any[]).push({
+    id: 'of-soir', active: true, code: 'SOIR', discountPct: 15, serviceIds: ['sv-shampoing'],
+    joursDeLaVenue: ['Mer', 'Sam'], heuresDeLaVenue: { de: '16:00', a: '18:00' }, placesParJour: 3,
+  });
+  rdv('ap-soir', '2027-01-30', '16:00', { dureeMin: 60, remisesLignes: [null, { pct: 15 }], codeOffre: 'SOIR', offreId: 'of-soir', placeLimitee: true });
+  const vs = await jeton('ap-soir');
+  const ps = await appelleD({ rdv: 'places', v: vs });
+  dit('L12 la place de 16 h a 18 h : le calendrier ne propose que son samedi, et 17:00, l autre heure de sa plage',
+    { '2027-01-30': ['17:00'] }, ps.corps.jours);
+  const s10 = await appelleD({ rdv: 'deplacer', v: vs, date: '2027-01-30', time: '10:00' });
+  const s18 = await appelleD({ rdv: 'deplacer', v: vs, date: '2027-01-30', time: '18:00' });
+  dit('L12b vers 10:00 ou 18:00 le meme samedi : refuse « remise_perdue », rien ne bouge, la remise reste',
+    [false, 'remise_perdue', false, 'remise_perdue', '16:00', [null, { pct: 15 }]],
+    [s10.corps.ok, s10.corps.error, s18.corps.ok, s18.corps.error, donnees('ap-soir').time, donnees('ap-soir').remisesLignes]);
+  const s17 = await appelleD({ rdv: 'deplacer', v: vs, date: '2027-01-30', time: '17:00' });
+  dit('L12c vers 17:00 : il se deplace et garde sa remise', [true, '17:00', [null, { pct: 15 }]],
+    [s17.corps.ok, donnees('ap-soir').time, donnees('ap-soir').remisesLignes]);
+  /* Une place prise a 10 h, quand l offre valait toute la journee : la regle
+     d avant, le meme jour a toute heure ; son calendrier ne se vide pas. */
+  rdv('ap-soir-avant', '2027-02-03', '10:00', { dureeMin: 60, remisesLignes: [null, { pct: 15 }], codeOffre: 'SOIR', offreId: 'of-soir', placeLimitee: true });
+  const va = await jeton('ap-soir-avant');
+  const pa = await appelleD({ rdv: 'places', v: va });
+  const a11 = await appelleD({ rdv: 'deplacer', v: va, date: '2027-02-03', time: '11:00' });
+  dit('L12d une place prise a 10 h avant la plage : son jour reste propose, 11:00 compris ; elle s y deplace et garde sa remise',
+    [['2027-02-03'], true, true, '11:00', [null, { pct: 15 }]],
+    [Object.keys(pa.corps.jours ?? {}), (pa.corps.jours?.['2027-02-03'] ?? []).includes('11:00'), a11.corps.ok, donnees('ap-soir-avant').time, donnees('ap-soir-avant').remisesLignes]);
 }
 
 console.log(`\n${n - ko}/${n} epreuves tenues${ko ? `, ${ko} en echec` : ''}.`);

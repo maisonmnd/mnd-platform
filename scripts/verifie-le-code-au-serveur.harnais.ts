@@ -16,7 +16,8 @@ import os from 'node:os';
 import path from 'node:path';
 import { pathToFileURL } from 'node:url';
 import {
-  codeNormalise, estAPlaces, gesteSansRemise, joursEntre, lignesDuCode, offreDuCode, offreDuJourDeLaVenue, placesRestantes,
+  codeNormalise, estAPlaces, gesteSansRemise, joursEntre, lHeureTombeBien, lignesDuCode, minutesDeLHeure, offreDuCode, offreDuJourDeLaVenue,
+  placesRestantes, plageDeLaVenue, porteSurLHeureDeLaVenue,
 } from '../src/shared/offres-pur';
 
 let ko = 0;
@@ -52,7 +53,7 @@ dit('... et ne touche ni la base ni le reseau', [false, false],
    dans un dossier temporaire, d'où « esbuild » ne se résout pas. */
 const { transform } = await import(pathToFileURL(path.join(process.cwd(), 'node_modules/esbuild/lib/main.js')).href) as typeof import('esbuild');
 const { code: js } = await transform(
-  `${bloc}${blocR}\nexport { codeNormalise, offreDuCode, lignesDuCode, dansLaSaison, remiseDuCode, raisonEnClair, estAPlaces, placesRestantes, gesteSansRemise, offreDuJourDeLaVenue, joursEntre };`,
+  `${bloc}${blocR}\nexport { codeNormalise, offreDuCode, lignesDuCode, dansLaSaison, remiseDuCode, raisonEnClair, estAPlaces, placesRestantes, gesteSansRemise, offreDuJourDeLaVenue, joursEntre, minutesDeLHeure, porteSurLHeureDeLaVenue, plageDeLaVenue, lHeureTombeBien, laPlaceCandidate };`,
   { loader: 'ts', format: 'esm' },
 );
 const banc = mkdtempSync(path.join(os.tmpdir(), 'code-au-serveur-'));
@@ -60,7 +61,7 @@ const fichier = path.join(banc, 'copie.mjs');
 writeFileSync(fichier, js);
 type Copie = {
   codeNormalise: (v: unknown) => string;
-  offreDuCode: (o: readonly any[], c: unknown, j: string) => any;
+  offreDuCode: (o: readonly any[], c: unknown, j: string, v?: string | null, h?: string | null) => any;
   lignesDuCode: (l: readonly any[], o: any) => any[];
   dansLaSaison: (o: any, j: string) => boolean;
   remiseDuCode: (o: any) => { code: string; offreId?: string; remisesLignes?: ({ pct: number } | null)[]; raison?: string };
@@ -70,6 +71,11 @@ type Copie = {
   gesteSansRemise: (s: any) => boolean;
   offreDuJourDeLaVenue: (o: readonly any[], v: any) => any;
   joursEntre: (a: string, b: string) => number;
+  minutesDeLHeure: (v: unknown) => number | null;
+  porteSurLHeureDeLaVenue: (o: any) => boolean;
+  plageDeLaVenue: (o: any) => { de: number; a: number } | null;
+  lHeureTombeBien: (o: any, h: unknown) => boolean;
+  laPlaceCandidate: (o: any) => any;
 };
 let copie: Copie;
 try {
@@ -208,6 +214,96 @@ for (const [nom, v] of VENUES) {
   const venue = { serviceIds: ['lavage', 'reprise'], aujourdhui: AUJ_P, ...v };
   dit(`offreDuJourDeLaVenue, ${nom} : la meme offre`, offreDuJourDeLaVenue([PLACES], venue as any)?.id ?? null, copie.offreDuJourDeLaVenue([PLACES], venue)?.id ?? null);
 }
+
+/* ── LES HEURES DE LA VENUE, LA MÊME RÈGLE — 18 décembre 2026 ─────────
+   « Le mercredi et le samedi de 16h à 18h » (Yéman) : une offre bornée en
+   heures (`heuresDeLaVenue`, `de` comprise, `a` exclue) ne prend que le
+   rendez-vous qui commence dans sa plage. La copie lit l'heure comme
+   l'original, cas pour cas ; le code tapé et la place limitée la jugent sur
+   l'heure du rendez-vous ; une offre sans plage ne bouge pas d'un franc. */
+const HEURES_LUES: unknown[] = ['16:00', '17:30', '9', '9h', '09h30', '16 h 00', '24:00', '24:01', '16:60', 'x', '', null, undefined, 42];
+dit('minutesDeLHeure : la meme lecture', HEURES_LUES.map((h) => minutesDeLHeure(h)), HEURES_LUES.map((h) => copie.minutesDeLHeure(h)));
+const PLAGES: unknown[] = [{ de: '16:00', a: '18:00' }, { de: '18:00', a: '16:00' }, { de: 'x', a: '18:00' }, {}, null, undefined, 'soir'];
+dit('porteSurLHeureDeLaVenue et plageDeLaVenue : les memes, une plage illisible est vide',
+  PLAGES.map((p) => [porteSurLHeureDeLaVenue({ heuresDeLaVenue: p as any }), plageDeLaVenue({ heuresDeLaVenue: p as any })]),
+  PLAGES.map((p) => [copie.porteSurLHeureDeLaVenue({ heuresDeLaVenue: p }), copie.plageDeLaVenue({ heuresDeLaVenue: p })]));
+const SOIR = {
+  id: 'of-soir', active: true, code: 'SOIR15', discountPct: 15, serviceIds: ['lavage', 'soin'],
+  joursDeLaVenue: ['Mer', 'Sam'], heuresDeLaVenue: { de: '16:00', a: '18:00' }, placesParJour: 3, jourVideSeulement: false, horizonJours: 14,
+};
+const MER_23 = '2026-12-23';
+const SAM_19 = '2026-12-19';
+const MAR_22 = '2026-12-22';
+const LE_18 = new Date('2026-12-18T10:00:00');
+const LE_18_ISO = '2026-12-18';
+const A_L_HEURE: (string | null)[] = ['16:00', '17:30', '17:59', '15:30', '18:00', '10:00', null];
+dit('lHeureTombeBien : 16:00, 17:30 et 17:59 oui ; 15:30, 18:00, 10:00 et sans heure non',
+  [true, true, true, false, false, false, false], A_L_HEURE.map((h) => copie.lHeureTombeBien(SOIR, h)));
+dit('... comme l original', A_L_HEURE.map((h) => lHeureTombeBien(SOIR, h)), A_L_HEURE.map((h) => copie.lHeureTombeBien(SOIR, h)));
+dit('... et sans plage, toute heure tombe bien, meme sans heure', [true, true, true, true, true, true, true],
+  A_L_HEURE.map((h) => copie.lHeureTombeBien(OFFRES[0], h)));
+const CODES_A_L_HEURE: [string, string, string | null][] = [
+  ['SOIR15', MER_23, '16:00'], ['SOIR15', MER_23, '17:30'], ['SOIR15', SAM_19, '16:00'], ['SOIR15', MER_23, '15:30'],
+  ['SOIR15', MER_23, '18:00'], ['SOIR15', MER_23, '10:00'], ['SOIR15', MER_23, null], ['SOIR15', MAR_22, '16:00'],
+  ['NOEL', MER_23, '10:00'], ['NOEL', MER_23, null], ['VIDE', MAR_22, '16:00'],
+];
+dit('offreDuCode borne en heures : le mercredi et le samedi a 16:00 et 17:30, jamais a 15:30, 18:00, 10:00, sans heure, ni un mardi',
+  ['of-soir', 'of-soir', 'of-soir', null, null, null, null, null, 'noel', 'noel', 'vide'],
+  CODES_A_L_HEURE.map(([c, v, h]) => copie.offreDuCode([...OFFRES, SOIR], c, LE_18_ISO, v, h)?.id ?? null));
+dit('... comme l original, la venue et l heure dites',
+  CODES_A_L_HEURE.map(([c, v, h]) => offreDuCode([...OFFRES, SOIR] as any[], c, LE_18, v, h)?.id ?? null),
+  CODES_A_L_HEURE.map(([c, v, h]) => copie.offreDuCode([...OFFRES, SOIR], c, LE_18_ISO, v, h)?.id ?? null));
+const VENUES_A_L_HEURE: [string, Record<string, unknown>][] = [
+  ['mercredi 16:00', { dateIso: MER_23, heure: '16:00' }],
+  ['mercredi 17:30', { dateIso: MER_23, heure: '17:30' }],
+  ['samedi 16:00', { dateIso: SAM_19, heure: '16:00' }],
+  ['mercredi 15:30', { dateIso: MER_23, heure: '15:30' }],
+  ['mercredi 18:00', { dateIso: MER_23, heure: '18:00' }],
+  ['mercredi 10:00', { dateIso: MER_23, heure: '10:00' }],
+  ['mercredi sans heure', { dateIso: MER_23, heure: null }],
+  ['mercredi heure muette', { dateIso: MER_23 }],
+  ['mercredi 16:00, jour plein', { dateIso: MER_23, heure: '16:00', placesConnues: 0 }],
+  ['mardi 16:00', { dateIso: MAR_22, heure: '16:00' }],
+];
+const venueDuSoir = (v: Record<string, unknown>) => ({ serviceIds: ['lavage'], aujourdhui: LE_18_ISO, placesConnues: 3, ...v });
+dit('offreDuJourDeLaVenue borne en heures : la place a 16:00 et 17:30, rien hors de la plage ni sans heure',
+  ['of-soir', 'of-soir', 'of-soir', null, null, null, null, null, null, null],
+  VENUES_A_L_HEURE.map(([, v]) => copie.offreDuJourDeLaVenue([SOIR], venueDuSoir(v))?.id ?? null));
+for (const [nom, v] of VENUES_A_L_HEURE) {
+  dit(`offreDuJourDeLaVenue, ${nom} : la meme offre`, offreDuJourDeLaVenue([SOIR], venueDuSoir(v) as any)?.id ?? null,
+    copie.offreDuJourDeLaVenue([SOIR], venueDuSoir(v))?.id ?? null);
+}
+dit('une offre a places sans plage ne lit pas l heure : 10:00, 16:00 ou sans heure, la meme place',
+  ['of-places', 'of-places', 'of-places', 'of-places'],
+  [{ heure: '10:00' }, { heure: '16:00' }, { heure: null }, {}].map((h) => copie.offreDuJourDeLaVenue([PLACES], { serviceIds: ['lavage'], aujourdhui: AUJ_P, dateIso: '2026-11-10', placesConnues: 3, ...h })?.id ?? null));
+const verdictDuSoir = (heure?: string, date = MER_23) => copie.remiseDuCode({
+  code: 'SOIR15', serviceIds: ['lavage', 'styling'], branchId: LA_MAISON, catalogue: CATALOGUE, offres: [SOIR], date, ...(heure !== undefined ? { heure } : {}),
+});
+dit('remiseDuCode a 16:00 un mercredi : le lavage remise, a chaque venue',
+  { code: 'SOIR15', offreId: 'of-soir', chaqueVenue: true, remisesLignes: [{ pct: 15 }, null] }, verdictDuSoir('16:00'));
+dit('... a 17:30 aussi ; a 15:30, 18:00, 10:00 ou sans heure, le code ne court pas',
+  [true, 'inconnu', 'inconnu', 'inconnu', 'inconnu'],
+  [!!verdictDuSoir('17:30').remisesLignes, verdictDuSoir('15:30').raison, verdictDuSoir('18:00').raison, verdictDuSoir('10:00').raison, verdictDuSoir(undefined).raison]);
+dit('... un code sans plage tape pour 10:00 mord comme avant', 'off-rentree',
+  copie.remiseDuCode({ code: 'RENTREE10', serviceIds: ['lavage'], branchId: LA_MAISON, catalogue: CATALOGUE, offres: OFFRES_DU_JOUR, date: MER_23, heure: '10:00' }).offreId);
+const placeDuSoir = (heure?: string, offres: any[] = [SOIR], date = MER_23) => copie.laPlaceCandidate({
+  offres, places: [{ jour: date, offre: offres[0].id, places: 3 }], date, serviceIds: ['lavage'], branchId: LA_MAISON,
+  catalogue: CATALOGUE, aujourdhui: LE_18_ISO, ...(heure !== undefined ? { heure } : {}),
+})?.offre?.id ?? null;
+dit('laPlaceCandidate : la place a 16:00 et 17:30, aucune a 15:30, 18:00, 10:00 ni sans heure',
+  ['of-soir', 'of-soir', null, null, null, null],
+  [placeDuSoir('16:00'), placeDuSoir('17:30'), placeDuSoir('15:30'), placeDuSoir('18:00'), placeDuSoir('10:00'), placeDuSoir(undefined)]);
+const PLACES_SANS_PLAGE = { ...SOIR, id: 'of-sans-plage', heuresDeLaVenue: undefined };
+dit('... et une offre a places sans plage la donne a toute heure, comme avant', ['of-sans-plage', 'of-sans-plage', 'of-sans-plage'],
+  [placeDuSoir('10:00', [PLACES_SANS_PLAGE]), placeDuSoir('16:00', [PLACES_SANS_PLAGE]), placeDuSoir(undefined, [PLACES_SANS_PLAGE])]);
+dit('le site et Ma Couronne passent l heure du rendez-vous au code et a la place', [true, true, true], [
+  /remiseDuCode\(\{ code: codeEcrit, serviceIds, branchId, catalogue: verdict\.catalogue, offres: verdict\.offres, date, heure: time \}\)/.test(sansCommentaires),
+  /laPlaceCandidate\(\{\s*offres: verdict\.offres, places: verdict\.placesDeLaRemise, date, heure: time,/.test(sansCommentaires),
+  /date: seances\[0\]\.date, heure: seances\[0\]\.time,/.test(sansCommentaires),
+]);
+dit('le deplacement depuis le site juge l heure choisie', true,
+  /if \(!\(await jugeDeLaRemise\(a\)\)\(date, time\)\) return json\(\{ ok: false, error: 'remise_perdue' \}\);/.test(sansCommentaires));
+
 dit('le Sowa marque sansRemise ne prend aucune remise de code au serveur', 'sans-effet',
   copie.remiseDuCode({ code: 'SOWA10', serviceIds: ['sowa'], branchId: LA_MAISON, catalogue: [{ id: 'sowa', data: { priceXof: 25000, priceMode: 'fixe', sansRemise: true } }],
     offres: [{ id: 'off-sowa', active: true, code: 'SOWA10', discountPct: 10, serviceIds: ['sowa'] }] }).raison);

@@ -22,13 +22,13 @@ import { TELEPHONE_MONDE, TELEPHONE_PAYS } from '../../../shared/geo';
 import { fmtMoney } from '../../../shared/currency';
 import { teteLourde, type CarteDesPlaces, type CreneauOccupe } from '../../../shared/agenda-pur';
 import {
-  arrondiDuNet, ceQueLeCodeRetire, codeNormalise, ditLesPlaces, estAPlaces, gesteSansRemise, lignesDuCode, offreDuCode, offreDuCodePassee,
-  porteSurLeJourDeLaVenue, pourquoiLOffreNeCourtPas, type OffreCodee,
+  arrondiDuNet, ceQueLeCodeRetire, codeNormalise, ditLesPlaces, estAPlaces, gesteSansRemise, laPlageDite, lHeureTombeBien, lignesDuCode,
+  offreDuCode, offreDuCodePassee, porteSurLeJourDeLaVenue, porteSurLHeureDeLaVenue, pourquoiLOffreNeCourtPas, type OffreCodee,
 } from '../../../shared/offres-pur';
 import {
-  bandeauDesPlaces, BOUTON_DU_TARIF_DE_LA_MAISON, estUnCodeDesPlaces, offreDesPlacesOuverte, offreDuJourDuSite,
+  bandeauDesPlaces, BOUTON_DU_TARIF_DE_LA_MAISON, estUnCodeDesPlaces, offreDesPlacesOuverte, offreDuJourDuSite, offreDuJourSurSesHeures,
   PHRASE_DES_TARIFS_CONVENUS, phraseDeLaPlacePartie, phraseDeLaPlaceTenue, phraseDUneSeuleRemise, placesConnuesDe,
-  prixConvenusDuRetour, type CarteDesRemises,
+  prixConvenusDuRetour, remiseDeLaPlage, type CarteDesRemises,
 } from '../places-du-site-pur';
 import Demande from './Demande';
 import PrevenezMoi from './PrevenezMoi';
@@ -776,8 +776,12 @@ function Calendrier({ besoin: besoinInitial, initiales, surLaPorte }: Props) {
   /* LE JOUR CHOISI JUGE UNE OFFRE DU JOUR DE LA VENUE — 2 novembre 2026 (le
      mercredi de la Maison) : MERCREDI15 ne court que pour une venue un
      mercredi. Sans jour choisi (`null`), elle ne court pas encore. Les autres
-     offres l'ignorent et se jugent sur aujourd'hui, comme avant. */
-  const offreDuCodeTape = useMemo(() => offreDuCode(offres, code, new Date(), jour || null), [offres, code, jour]);
+     offres l'ignorent et se jugent sur aujourd'hui, comme avant.
+     L'HEURE CHOISIE AUSSI — 18 décembre 2026 (« le mercredi et le samedi de
+     16h à 18h », Yéman) : un code borné en heures ne court que pour une
+     heure de sa plage ; sans heure choisie, pas encore. Les offres sans
+     plage ne la lisent pas. */
+  const offreDuCodeTape = useMemo(() => offreDuCode(offres, code, new Date(), jour || null, heure?.heure ?? null), [offres, code, jour, heure]);
   /* LA PLACE LIMITÉE NE SE TAPE PAS — 4 novembre 2026. Son code, tapé ou venu
      d'un ancien lien, n'est pas un code d'offre : il ouvrirait la remise un
      samedi ou sur un jour plein. La remise se pose d'elle-même avec la place
@@ -785,8 +789,8 @@ function Calendrier({ besoin: besoinInitial, initiales, surLaPorte }: Props) {
   const codeDesPlaces = estUnCodeDesPlaces(offres, code);
   const offreDuMoment = codeDesPlaces ? null : offreDuCodeTape;
   const offrePassee = useMemo(
-    () => (offreDuMoment || codeDesPlaces ? null : offreDuCodePassee(offres, code, new Date(), jour || null)),
-    [offres, code, offreDuMoment, codeDesPlaces, jour],
+    () => (offreDuMoment || codeDesPlaces ? null : offreDuCodePassee(offres, code, new Date(), jour || null, heure?.heure ?? null)),
+    [offres, code, offreDuMoment, codeDesPlaces, jour, heure],
   );
   /* LA REMISE DE BIENVENUE D'UNE MARRAINE se calcule exactement comme celle
      d'une offre : mêmes lignes, même barre sur le prix (7 octobre 2026). */
@@ -811,20 +815,26 @@ function Calendrier({ besoin: besoinInitial, initiales, surLaPorte }: Props) {
      comme le tarif de la Maison qu'elle choisit après qu'une place est
      partie. */
   const prixConvenusConnus = !!identiteLue && identiteLue !== 'passee' && !!identiteLue.prixConvenus;
-  const venueDuJour = (iso: string | null | undefined, convenus: boolean) => ({
+  /* L'HEURE DE LA VENUE — 18 décembre 2026 (« le mercredi et le samedi de
+     16h à 18h », Yéman) : `h`, l'heure où le rendez-vous commence. Une offre
+     bornée en heures ne vaut que dans sa plage, et une heure absente ou
+     inconnue (`null`) ne la prend pas. Les autres offres ne la lisent pas. */
+  const venueDuJour = (iso: string | null | undefined, convenus: boolean, h?: string | null) => ({
     branchId: agenda?.branchId, dateIso: iso, serviceIds, dejaUnCode: unAutreCode,
     ...(convenus ? { prixConvenus: true } : {}), ...(tarifDeLaMaison ? { ecartee: true } : {}),
+    ...(h !== undefined ? { heure: h } : {}),
   });
-  const remiseDuJourDe = (iso: string | null | undefined) =>
-    offreDuJourDuSite(offres, remisesParJour, venueDuJour(iso, prixConvenusConnus));
+  /* LE PRIX SE JUGE À L'HEURE CHOISIE (18 décembre 2026) : 16 h un mercredi
+     prend la remise, 10 h le même mercredi garde le plein tarif. Le serveur
+     juge la même heure (`laPlaceCandidate`, `heure: time`). */
   const offreDuJour = useMemo(
-    () => offreDuJourDuSite(offres, remisesParJour, venueDuJour(jour || null, prixConvenusConnus)),
-    [offres, remisesParJour, agenda?.branchId, jour, serviceIds, unAutreCode, prixConvenusConnus, tarifDeLaMaison],
+    () => offreDuJourDuSite(offres, remisesParJour, venueDuJour(jour || null, prixConvenusConnus, heure?.heure ?? null)),
+    [offres, remisesParJour, agenda?.branchId, jour, heure, serviceIds, unAutreCode, prixConvenusConnus, tarifDeLaMaison],
   );
   /* Ce que la place aurait donné sans ses prix convenus : pour le dire. */
   const offreSansSesTarifs = useMemo(
-    () => (prixConvenusConnus ? offreDuJourDuSite(offres, remisesParJour, venueDuJour(jour || null, false)) : null),
-    [prixConvenusConnus, offres, remisesParJour, agenda?.branchId, jour, serviceIds, unAutreCode, tarifDeLaMaison],
+    () => (prixConvenusConnus ? offreDuJourDuSite(offres, remisesParJour, venueDuJour(jour || null, false, heure?.heure ?? null)) : null),
+    [prixConvenusConnus, offres, remisesParJour, agenda?.branchId, jour, heure, serviceIds, unAutreCode, tarifDeLaMaison],
   );
   const sesTarifsConvenus = !!offreSansSesTarifs && estAPlaces(offreSansSesTarifs);
   /** Les places qui restent le jour choisi, pour l'offre à places qui s'y pose. */
@@ -887,6 +897,22 @@ function Calendrier({ besoin: besoinInitial, initiales, surLaPorte }: Props) {
   const jours = useMemo(() => joursDuSite.filter((j) => dansLeSejour(sejourDuRetour, j.iso)), [joursDuSite, sejourDuRetour]);
 
   const heuresDuJour = jours.find((j) => j.iso === jour)?.heures ?? [];
+  /* LA REMISE D'UNE PLACE, OU D'UN JOUR — 18 décembre 2026. Avec une heure,
+     celle de cette place précise (les six prochaines places, les heures du
+     jour). Sans heure, celle du jour, lue sur SES heures libres : la grille
+     garde son cuivre un mercredi qui a encore 16 h ou 17 h de libre, et le
+     perd quand sa plage est prise. Une offre sans plage ne lit pas l'heure :
+     elle se lit comme avant. */
+  const remiseDuJourDe = (iso: string | null | undefined, h?: string) => (h !== undefined
+    ? offreDuJourDuSite(offres, remisesParJour, venueDuJour(iso, prixConvenusConnus, h))
+    : offreDuJourSurSesHeures(offres, remisesParJour, venueDuJour(iso, prixConvenusConnus), (jours.find((j) => j.iso === iso)?.heures ?? []).map((x) => x.heure)));
+  /** L'offre du jour choisi, sur ses heures : sa légende et ses heures marquées. */
+  const offreDuJourEntier = jour ? remiseDuJourDe(jour) : null;
+  const placesDuJourEntier = offreDuJourEntier && estAPlaces(offreDuJourEntier) ? placesConnuesDe(remisesParJour, offreDuJourEntier.id, jour) : null;
+  /** Ses heures se marquent une à une quand la remise du jour est bornée en heures. */
+  const marqueLesHeures = !!offreDuJourEntier && porteSurLHeureDeLaVenue(offreDuJourEntier);
+  /** L'heure choisie tombe hors de la plage d'un jour à remise : la page le dit en trois mots. */
+  const horsDeLaPlage = !!heure && !!offreDuJourEntier && marqueLesHeures && !lHeureTombeBien(offreDuJourEntier, heure.heure);
   /* L'HEURE CHOISIE QUI VIENT DE COMMENCER (12 novembre 2026) : elle quitte
      la réservation en cours, et la page le dit, plutôt que de la laisser
      partir vers un refus du serveur. */
@@ -1544,9 +1570,12 @@ function Calendrier({ besoin: besoinInitial, initiales, surLaPorte }: Props) {
                 {offreDuMoment.title} · ce code ne porte sur aucun des gestes cochés. Il reste inscrit sur votre demande.
               </p>
             )}
+            {/* Un code borné en heures se dit avec sa plage (18 décembre 2026) :
+                « Ce code vaut pour un rendez-vous le mercredi ou le samedi, de
+                16 h à 18 h. » */}
             {!offreDuMoment && offrePassee && (
               <p className="code-offre__dit">
-                {porteSurLeJourDeLaVenue(offrePassee) ? pourquoiLOffreNeCourtPas(offrePassee, new Date(), jour || null)
+                {porteSurLeJourDeLaVenue(offrePassee) || porteSurLHeureDeLaVenue(offrePassee) ? pourquoiLOffreNeCourtPas(offrePassee, new Date(), jour || null)
                   : offrePassee.du && offrePassee.au
                   ? `Ce code a couru du ${quandDit(offrePassee.du)} au ${quandDit(offrePassee.au)}. Il ne s’applique plus.`
                   : 'Ce code ne court plus.'}
@@ -1976,8 +2005,10 @@ function Calendrier({ besoin: besoinInitial, initiales, surLaPorte }: Props) {
                   {places.map(({ iso, place }) => {
                     /* LA REMISE DU JOUR SE MARQUE EN CUIVRE (2 novembre 2026) :
                        elle se lit avant de toucher la place ; une place limitée
-                       dit son décompte (4 novembre 2026). */
-                    const duJour = remiseDuJourDe(iso);
+                       dit son décompte (4 novembre 2026). À SON HEURE (18
+                       décembre 2026) : 10 h un mercredi n'a pas la remise de
+                       16 h à 18 h. */
+                    const duJour = remiseDuJourDe(iso, place.heure);
                     const restent = duJour && estAPlaces(duJour) ? placesConnuesDe(remisesParJour, duJour.id, iso) : null;
                     return (
                       <button
@@ -2044,7 +2075,7 @@ function Calendrier({ besoin: besoinInitial, initiales, surLaPorte }: Props) {
                           className={`mois-du-site__jour est-${leJour.etat}${duJour ? ' est-offre' : ''}${leJour.peu ? ' est-peu' : ''}${jour === iso ? ' est-choisi' : ''}`}
                           disabled={!libre}
                           aria-pressed={libre ? jour === iso : undefined}
-                          aria-label={libelleDuJour({ iso, du: horizon.du, jour: leJour, remise: duJour ? { titre: duJour.title, pct: Number(duJour.discountPct ?? 0) } : null, places: restent !== null ? ditLesPlaces(restent) : null })}
+                          aria-label={libelleDuJour({ iso, du: horizon.du, jour: leJour, remise: duJour ? { titre: [duJour.title, laPlageDite(duJour)].filter(Boolean).join(', '), pct: Number(duJour.discountPct ?? 0) } : null, places: restent !== null ? ditLesPlaces(restent) : null })}
                           onClick={() => choisirLeJour(iso)}
                         >
                           <b>{Number(iso.slice(8))}</b>
@@ -2064,15 +2095,35 @@ function Calendrier({ besoin: besoinInitial, initiales, surLaPorte }: Props) {
                 {jour && (
                   <div className="heures venir" id="heures-du-jour">
                     <p className="legende" style={{ width: '100%' }}>{jourDit(jour)}</p>
-                    {/* LE DÉCOMPTE DU JOUR CHOISI, en toutes lettres (4 novembre 2026). */}
-                    {offreDuJour && placesDuChoix !== null && (
-                      <p className="legende remise-du-jour" style={{ width: '100%' }}>{ditLesPlaces(placesDuChoix)} · {bandeauDesPlaces(offreDuJour)}</p>
+                    {/* LE DÉCOMPTE DU JOUR CHOISI, en toutes lettres (4 novembre 2026),
+                        lu sur ses heures (18 décembre 2026) : le bandeau dit la
+                        plage, « de 16 h à 18 h ». */}
+                    {offreDuJourEntier && placesDuJourEntier !== null && (
+                      <p className="legende remise-du-jour" style={{ width: '100%' }}>{ditLesPlaces(placesDuJourEntier)} · {bandeauDesPlaces(offreDuJourEntier)}</p>
                     )}
-                    {heuresDuJour.map((h) => (
-                      <button type="button" key={h.heure} className={`heure${heure?.heure === h.heure ? ' est-choisie' : ''}`} aria-pressed={heure?.heure === h.heure} onClick={() => { setErreur(null); setHeure(h); }}>
-                        {h.heure}
-                      </button>
-                    ))}
+                    {heuresDuJour.map((h) => {
+                      /* LA REMISE SUR SES SEULES HEURES — 18 décembre 2026 : une
+                         remise bornée de 16 h à 18 h se marque sur 16:00 et 17:00
+                         (la grille du site va à l'heure pile), en cuivre, jamais
+                         sur 10:00. Sans plage, les heures restent nues, comme
+                         avant. */
+                      const aLHeure = marqueLesHeures ? remiseDuJourDe(jour, h.heure) : null;
+                      const choisie = heure?.heure === h.heure;
+                      return (
+                        <button
+                          type="button"
+                          key={h.heure}
+                          className={`heure${choisie ? ' est-choisie' : ''}${aLHeure ? ' est-offre' : ''}`}
+                          aria-pressed={choisie}
+                          aria-label={aLHeure ? `${h.heure}, −${aLHeure.discountPct} %` : undefined}
+                          style={aLHeure && !choisie ? { borderColor: 'var(--accent)' } : undefined}
+                          onClick={() => { setErreur(null); setHeure(h); }}
+                        >
+                          {h.heure}
+                          {aLHeure && <small className="remise-du-jour" style={{ display: 'block', ...(choisie ? { color: 'inherit' } : {}) }}>−{aLHeure.discountPct} %</small>}
+                        </button>
+                      );
+                    })}
                   </div>
                 )}
                 {jour && (
@@ -2100,6 +2151,11 @@ function Calendrier({ besoin: besoinInitial, initiales, surLaPorte }: Props) {
             estAPlaces(offreDuJour)
               ? <p className="legende remise-du-jour">{offreDuJour.title} · −{offreDuJour.discountPct} % · {placesDuChoix !== null ? ditLesPlaces(placesDuChoix) : 'place limitée'}</p>
               : <p className="legende remise-du-jour">{offreDuJour.title} · −{offreDuJour.discountPct} % · code {offreDuJour.code}</p>
+          )}
+          {/* UNE HEURE HORS DE LA PLAGE, UN JOUR À REMISE (18 décembre 2026) :
+              le plein tarif, et la plage dite en trois mots. */}
+          {horsDeLaPlage && !offreDuMoment && !offreDeBienvenue && (
+            <p className="legende remise-du-jour">{remiseDeLaPlage(offreDuJourEntier)}</p>
           )}
           {sesTarifsConvenus && <p className="legende">{PHRASE_DES_TARIFS_CONVENUS}</p>}
           {/* LA DERNIÈRE PLACE EST PARTIE — 4 novembre 2026 : rien n'est posé,

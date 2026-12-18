@@ -194,7 +194,7 @@ dit('l offre du jour ne se propose pas a la Caisse comme une offre de saison (el
 {
   const r = source('src/apps/revelateur/ilots/Reserver.tsx');
   dit('le site juge le code sur le jour choisi, pose le mercredi sans code tape, l arrondit, et l envoie', [true, true, true, true, true, true], [
-    /offreDuCode\(offres, code, new Date\(\), jour \|\| null\)/.test(r),
+    /offreDuCode\(offres, code, new Date\(\), jour \|\| null, heure\?\.heure \?\? null\)/.test(r),
     /const unAutreCode = !!offreDuMoment \|\| FORME_DU_CODE\.test\(codeNormalise\(code\)\);/.test(r),
     /const offreAppliquee = offreDuMoment \?\? offreDeBienvenue \?\? offreDuJour;/.test(r),
     /const prixTotal = compte\.net \+ arrondi;/.test(r),
@@ -218,8 +218,8 @@ dit('l offre du jour ne se propose pas a la Caisse comme une offre de saison (el
   const texte = brut('supabase/functions/demande-submit/index.ts');
   const lu = sansCommentaires(texte);
   dit('le serveur juge le code sur la date du rendez-vous, et un mercredi vaut a chaque venue', [true, true, true], [
-    /offreDuCode\(candidates, code, jourDeLaMaison\(\), o\.date \?\? null\)/.test(lu),
-    /remiseDuCode\(\{ code: codeEcrit, serviceIds, branchId, catalogue: verdict\.catalogue, offres: verdict\.offres, date \}\)/.test(lu),
+    /offreDuCode\(candidates, code, jourDeLaMaison\(\), o\.date \?\? null, o\.heure \?\? null\)/.test(lu),
+    /remiseDuCode\(\{ code: codeEcrit, serviceIds, branchId, catalogue: verdict\.catalogue, offres: verdict\.offres, date, heure: time \}\)/.test(lu),
     /if \(duCode\.remisesLignes && !duCode\.chaqueVenue && await codeDejaUtilise\(duCode\.code, telephone\)\)/.test(lu),
   ]);
   const bloc = texte.slice(texte.indexOf('/* ══ COPIE DE offres-pur : DÉBUT ══ */'), texte.indexOf('/* ══ COPIE DE offres-pur : FIN ══ */'));

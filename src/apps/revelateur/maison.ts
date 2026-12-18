@@ -1,6 +1,6 @@
 import type { ExceptionDHoraire, HeureDeLaSemaine } from '../../shared/agenda-pur';
 import type { Besoin } from '../../shared/qualification';
-import { offresDuTrottoir } from '../../shared/offres-pur';
+import { offresDuTrottoir, type HeuresDeLaVenue } from '../../shared/offres-pur';
 import { COMMUN } from './contenu';
 
 /* CE QUE LE SITE SAIT DE LA MAISON, SANS COMPTE — 17 septembre 2026.
@@ -171,6 +171,11 @@ export type OffreDuSite = {
   placesParJour?: number;
   jourVideSeulement?: boolean;
   horizonJours?: number;
+  /* LES HEURES DE LA VENUE — 18 décembre 2026 (« le mercredi et le samedi de
+     16h à 18h », Yéman) : l'heure où le rendez-vous COMMENCE, `de` comprise,
+     `a` exclue (`lHeureTombeBien`, offres-pur). Absentes, l'offre vaut toute
+     la journée, comme avant. Un réglage de la Maison, jamais une constante. */
+  heuresDeLaVenue?: HeuresDeLaVenue | null;
 };
 
 export async function offresDuSite(): Promise<OffreDuSite[]> {

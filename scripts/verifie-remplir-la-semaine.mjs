@@ -408,10 +408,21 @@ try {
       casse: (s) => ({ ...s, page: remplace(s.page, 'encaisseXof: apptPaidXof(a)', 'encaisseXof: a.paidXof') }),
     },
     {
-      dit: 'la page dit l ecart de l offre de semaine et sa limite (l heure ne se regle pas dans une offre)',
+      /* 18 decembre 2026 (« le mercredi et le samedi de 16h a 18h », Yeman) :
+         l'heure se regle desormais dans l'offre. « Apres 15 h » ne filtre
+         toujours que la mesure ; la page dit la plage de la remise, ou
+         « toute la journee » sans plage. */
+      dit: 'la page dit l ecart de l offre de semaine, et la plage de la remise (ou toute la journee sans plage)',
       ok: (s) => /mesureDeLOffre\(\{ offre, rdvs: lus, aujourdhui, apresMin: heures === 'toutes' \? null : Number\(heures\) \}\)/.test(s.page)
-        && /L’heure de la venue ne se règle pas encore dans une offre/.test(s.page),
+        && /« Après 15 h » ne filtre que la mesure ;/.test(s.page)
+        && /\{laPlageDite\(offre\)\n\s+\? ` la remise, elle, ne vaut que \$\{laPlageDite\(offre\)\} \(Système › Paramètres\)\.`\n\s+: ' sans heures réglées, l’offre vaut pour toute la journée\.'\}/.test(s.page)
+        && !/L’heure de la venue ne se règle pas encore dans une offre/.test(s.page),
       casse: (s) => ({ ...s, page: remplace(s.page, "apresMin: heures === 'toutes' ? null : Number(heures)", 'apresMin: null') }),
+    },
+    {
+      dit: 'la page ne promet plus la remise toute la journee d une offre a plage',
+      ok: (s) => /\{laPlageDite\(offre\) \? `, \$\{laPlageDite\(offre\)\}` : ''\}/.test(s.page) && /la remise, elle, ne vaut que \$\{laPlageDite\(offre\)\}/.test(s.page),
+      casse: (s) => ({ ...s, page: remplace(s.page, ' la remise, elle, ne vaut que ${laPlageDite(offre)} (Système › Paramètres).', ' l’offre vaut pour toute la journée.') }),
     },
     {
       dit: 'les douze lunes connaissent l original de la copie (R8)',

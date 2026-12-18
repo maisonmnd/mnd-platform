@@ -57,6 +57,21 @@ const PANNES = [
     avant: '=> !!s?.sansRemise;', apres: '=> false;' },
   { nom: 'une offre eteinte compte', fichier: P,
     avant: 'if (!o?.active || !estAPlaces(o) || !occ || !dateIso) return null;', apres: 'if (!estAPlaces(o) || !occ || !dateIso) return null;' },
+
+  /* Les heures de la venue (18 decembre 2026, « le mercredi et le samedi de
+     16h a 18h », Yeman). */
+  { nom: '18:00 entre dans la plage', fichier: P,
+    avant: 'return m !== null && m >= p.de && m < p.a;', apres: 'return m !== null && m >= p.de && m <= p.a;' },
+  { nom: 'une plage a l envers se lit', fichier: P,
+    avant: 'if (de === null || a === null || de >= a) return { de: 0, a: 0 };', apres: 'if (de === null || a === null) return { de: 0, a: 0 };' },
+  { nom: 'une heure inconnue prend l heure qu il est', fichier: P,
+    avant: 'const h = heure !== undefined ? heure : venueIso === undefined ? heureDe(now) : null;', apres: 'const h = heure !== undefined ? heure : heureDe(now);' },
+  { nom: 'l offre du jour ignore l heure', fichier: P,
+    avant: 'if (!lHeureTombeBien(o, v.heure)) continue;', apres: '' },
+  { nom: 'une heure impossible se devine', fichier: P,
+    avant: 'if (mn > 59 || h * 60 + mn > 24 * 60) return null;', apres: '' },
+  { nom: 'le refus du code tait la plage', fichier: P,
+    avant: "const quand = [lesJoursDits(o.joursDeLaVenue ?? []), plage].filter(Boolean).join(', ');", apres: 'const quand = lesJoursDits(o.joursDeLaVenue ?? []);' },
 ];
 
 const md5 = (rel) => createHash('md5').update(readFileSync(path.join(racine, rel))).digest('hex');

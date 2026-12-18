@@ -28,7 +28,7 @@
    `node scripts/verifie-d-ou-elles-viennent.mjs --prouve`. */
 
 import { CANAUX_DE_CONNAISSANCE, CONNUE_PAR_DIT, canalDeLaFiche, ficheQuiCompte, nouvellesParCanal, type CompteDesCanaux, type ConnuePar } from './connue-par-pur';
-import { codeNormalise, estAPlaces, joursEntre, laVenueTombeBien, porteSurLeJourDeLaVenue, type OffreCodee } from './offres-pur';
+import { codeNormalise, estAPlaces, joursEntre, laVenueTombeBien, lHeureTombeBien, porteSurLeJourDeLaVenue, type OffreCodee } from './offres-pur';
 
 /* ── LA MARQUE DE SOURCE ─────────────────────────────────────────────── */
 
@@ -337,18 +337,22 @@ export type RdvDuDiagnostic = {
   coveredBySub?: boolean; forfait?: unknown; seriesIndex?: number;
   remisesLignes?: readonly ({ pct?: number; xof?: number } | null | undefined)[];
   discountXof?: number; discountPct?: number; remiseFamille?: boolean;
+  /** L'heure où il commence, `HH:MM` (18 décembre 2026) : une offre bornée en
+      heures ne vaut que dans sa plage. */
+  time?: string;
 };
 
 export type RaisonSansPlace =
-  | 'posee' | 'couverte' | 'autre-code' | 'sans-date-de-pose' | 'hors-horizon' | 'jour-pris' | 'places-prises'
+  | 'posee' | 'couverte' | 'autre-code' | 'hors-plage' | 'sans-date-de-pose' | 'hors-horizon' | 'jour-pris' | 'places-prises'
   | 'ecartee' | 'autre-remise' | 'porte' | 'inexpliquee';
 export const RAISONS_SANS_PLACE: readonly RaisonSansPlace[] = [
-  'posee', 'couverte', 'autre-code', 'sans-date-de-pose', 'hors-horizon', 'jour-pris', 'places-prises', 'ecartee', 'autre-remise', 'porte', 'inexpliquee',
+  'posee', 'couverte', 'autre-code', 'hors-plage', 'sans-date-de-pose', 'hors-horizon', 'jour-pris', 'places-prises', 'ecartee', 'autre-remise', 'porte', 'inexpliquee',
 ];
 export const RAISON_DITE: Record<RaisonSansPlace, string> = {
   posee: 'la place posée, avec son code',
   couverte: 'couvert par un abonnement, un forfait ou une série',
   'autre-code': 'un autre code déjà posé',
+  'hors-plage': 'pris à une heure hors de la plage de l’offre',
   'sans-date-de-pose': 'sans date de pose : la raison ne se lit pas',
   'hors-horizon': 'pris plus tôt que l’horizon des places',
   'jour-pris': 'le jour avait déjà un rendez-vous (« seulement un jour vide »)',
@@ -373,7 +377,13 @@ const poseAvant = (autre: RdvDuDiagnostic, r: RdvDuDiagnostic): boolean => !autr
     tient l'emporte, de la plus structurelle (le jour était déjà pris) à la
     plus humaine (la porte, « Ne pas l'appliquer »). Ce qui reste,
     « inexpliquée », est ce qu'il faut regarder de près. Une offre sans jours
-    de la venue n'a rien à expliquer ici : elle se pose par son code tapé. */
+    de la venue n'a rien à expliquer ici : elle se pose par son code tapé.
+
+    HORS DE LA PLAGE (18 décembre 2026, « le mercredi et le samedi de 16h à
+    18h », Yéman) : un rendez-vous d'un de ses jours qui commence hors de la
+    plage d'heures de l'offre (`lHeureTombeBien`, offres-pur) ne pouvait pas
+    la prendre ; il le dit, juste après un autre code, avant tout ce qui
+    tient au jour ou à la pose. Une offre sans plage ne lit pas l'heure. */
 export function pourquoiPasDePlace(
   offre: OffreCodee & { id?: string; branchId?: string },
   rdvs: readonly RdvDuDiagnostic[],
@@ -399,6 +409,7 @@ export function pourquoiPasDePlace(
       if (porteLOffre(offre, r)) return 'posee';
       if (r.coveredBySub || !!r.forfait || (r.seriesIndex ?? 1) > 1) return 'couverte';
       if (codeNormalise(r.codeOffre)) return 'autre-code';
+      if (!lHeureTombeBien(offre, r.time)) return 'hors-plage';
       const pose = jourIso(r.creeLe);
       if (!pose) return 'sans-date-de-pose';
       const horizon = Math.floor(offre.horizonJours ?? 0);

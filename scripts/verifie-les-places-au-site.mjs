@@ -101,6 +101,15 @@ const PANNES = [
     avant: "    return error ? {} : carteDesRemises(data);\n  } catch {\n    return {};\n  }", apres: "    if (error) throw new Error('places');\n    return carteDesRemises(data);\n  } finally {\n    /* rien */\n  }" },
   { nom: 'l offre a places revient au defilement', fichier: RP, avant: '    .filter((o) => !estAPlaces(o))\n', apres: '' },
   { nom: 'la carte des offres montre le code des places', fichier: OF, avant: '{estAPlaces(o) ? (', apres: '{false ? (' },
+  /* LES HEURES DE LA VENUE (18 decembre 2026, « le mercredi et le samedi de 16h a 18h ») */
+  { nom: 'le serveur pose la place bornee a toute heure', fichier: DS,
+    avant: 'placesConnues: placesLuesPour(o.places, x.id, o.date), heure: o.heure ?? null,', apres: "placesConnues: placesLuesPour(o.places, x.id, o.date), heure: '16:00'," },
+  { nom: 'le jour du site se juge sur une heure de la plage', fichier: P,
+    avant: 'const r = offreDuJourDuSite(offres, carte, { ...v, heure: h });', apres: "const r = offreDuJourDuSite(offres, carte, { ...v, heure: '16:00' });" },
+  { nom: 'la page juge la remise sans l heure choisie', fichier: RS,
+    avant: 'venueDuJour(jour || null, prixConvenusConnus, heure?.heure ?? null)', apres: 'venueDuJour(jour || null, prixConvenusConnus)' },
+  { nom: 'la page marque chaque heure de la remise du jour', fichier: RS,
+    avant: 'const aLHeure = marqueLesHeures ? remiseDuJourDe(jour, h.heure) : null;', apres: 'const aLHeure = marqueLesHeures ? remiseDuJourDe(jour) : null;' },
 ];
 
 const md5 = (rel) => createHash('md5').update(readFileSync(path.join(racine, rel))).digest('hex');

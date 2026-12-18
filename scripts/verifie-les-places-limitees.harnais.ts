@@ -15,6 +15,8 @@
 import {
   ditLesPlaces, estAPlaces, gesteSansRemise, occupationDuJour, offreDuJourDeLaVenue, placesRestantes, remiseFamilleDeLaTete,
   type OccupationDuJour,
+  courtPourLaVenue, laPlageDite, lHeureTombeBien, minutesDeLHeure, offreDuCode, offreDuCodePassee, plageDeLaVenue,
+  porteSurLHeureDeLaVenue, pourquoiLOffreNeCourtPas,
 } from '../src/shared/offres-pur';
 
 let ko = 0;
@@ -108,5 +110,94 @@ const MERCREDI = { id: 'of-m', active: true, code: 'OLD', discountPct: 10, servi
 dit('une offre sans places court comme avant, sans compte', 'of-m',
   offreDuJourDeLaVenue([MERCREDI], { dateIso: '2026-11-11', serviceIds: ['sv-shampoing'] })?.id ?? null);
 dit('une offre sans places n est pas une offre a places', [false, true], [estAPlaces(MERCREDI), estAPlaces(PLACES)]);
+
+/* ── 8. Les heures de la venue (18 decembre 2026) ──
+   Yeman : « Change l'offre de saison de mardi a Vendredi a 2 jours le
+   mercredi et le samedi de 16h a 18h ». La regle commune (offres-pur) : la
+   plage borne l'heure ou le rendez-vous COMMENCE, 16:00 comprise, 18:00
+   exclue ; absente, rien ne change ; illisible, elle ne prend aucune heure ;
+   une heure inconnue ne prend pas la remise ; les places restent par jour. */
+const SOIR = {
+  ...PLACES, joursDeLaVenue: ['Mer', 'Sam'], placesParJour: 2, jourVideSeulement: false,
+  heuresDeLaVenue: { de: '16:00', a: '18:00' } as { de?: string; a?: string },
+};
+dit('les heures se lisent : 16:00, 16h, 16 h 30, 9:05, 24:00', [960, 960, 990, 545, 1440],
+  ['16:00', '16h', '16 h 30', '9:05', '24:00'].map((h) => minutesDeLHeure(h)));
+dit('... et jamais devinees : 24:30, 16:75, midi, vide, nul, absent', [null, null, null, null, null, null],
+  ['24:30', '16:75', 'midi', '', null, undefined].map((h) => minutesDeLHeure(h)));
+dit('la plage porte-t-elle ? ni absente ni nulle ; un objet, oui', [false, false, true, true],
+  [porteSurLHeureDeLaVenue({}), porteSurLHeureDeLaVenue({ heuresDeLaVenue: null }), porteSurLHeureDeLaVenue({ heuresDeLaVenue: {} }), porteSurLHeureDeLaVenue(SOIR)]);
+dit('la plage en minutes ; sans plage, rien ; illisible, VIDE (de = a = 0)', [{ de: 960, a: 1080 }, null, { de: 0, a: 0 }, { de: 0, a: 0 }, { de: 0, a: 0 }, { de: 0, a: 0 }], [
+  plageDeLaVenue(SOIR), plageDeLaVenue(PLACES), plageDeLaVenue({ heuresDeLaVenue: { de: '18:00', a: '16:00' } }),
+  plageDeLaVenue({ heuresDeLaVenue: { de: '16:00', a: '16:00' } }), plageDeLaVenue({ heuresDeLaVenue: { de: 'midi', a: '18:00' } }),
+  plageDeLaVenue({ heuresDeLaVenue: { de: '16:00' } })]);
+const grille = ['15:30', '15:59', '16:00', '16:30', '17:30', '17:59', '18:00', '10:00'];
+dit('l heure tombe bien : 16:00 comprise, 18:00 exclue', [false, false, true, true, true, true, false, false], grille.map((h) => lHeureTombeBien(SOIR, h)));
+dit('... une heure absente, nulle ou illisible : non', [false, false, false], [lHeureTombeBien(SOIR, undefined), lHeureTombeBien(SOIR, null), lHeureTombeBien(SOIR, 'bientot')]);
+dit('... sans plage : toujours, meme sans heure', [true, true, true], [lHeureTombeBien(PLACES, undefined), lHeureTombeBien(PLACES, '03:00'), lHeureTombeBien({}, null)]);
+dit('... une plage illisible ne prend aucune heure', [false, false], [
+  lHeureTombeBien({ heuresDeLaVenue: { de: '18:00', a: '16:00' } }, '17:00'), lHeureTombeBien({ heuresDeLaVenue: { de: 'midi', a: '18:00' } }, '16:00')]);
+dit('la plage dite : « de 16 h a 18 h », « de 16 h 30 a 18 h », rien sans plage ou illisible', ['de 16 h à 18 h', 'de 16 h 30 à 18 h', '', ''], [
+  laPlageDite(SOIR), laPlageDite({ heuresDeLaVenue: { de: '16:30', a: '18:00' } }), laPlageDite(PLACES), laPlageDite({ heuresDeLaVenue: { de: '18:00', a: '16:00' } })]);
+
+/* courtPourLaVenue : l'heure donnee, sinon l'heure qu'il est quand la venue
+   est aujourd'hui, sinon aucune. Le mercredi 11 novembre 2026, a l'heure de
+   l'appareil. */
+const MER_1630 = new Date(2026, 10, 11, 16, 30);
+const MER_1000 = new Date(2026, 10, 11, 10, 0);
+dit('court pour la venue : mercredi 16:00 oui, 10:00 non, samedi 17:30 oui, mardi 16:00 non', [true, false, true, false], [
+  courtPourLaVenue(SOIR, MER_1000, '2026-11-11', '16:00'), courtPourLaVenue(SOIR, MER_1630, '2026-11-11', '10:00'),
+  courtPourLaVenue(SOIR, MER_1000, '2026-11-14', '17:30'), courtPourLaVenue(SOIR, MER_1630, '2026-11-10', '16:00')]);
+dit('... la venue donnee sans heure : aucune heure, pas de remise', false, courtPourLaVenue(SOIR, MER_1630, '2026-11-11'));
+dit('... ni venue ni heure : l heure qu il est (16:30 oui, 10:00 non)', [true, false], [courtPourLaVenue(SOIR, MER_1630), courtPourLaVenue(SOIR, MER_1000)]);
+dit('... une offre sans plage ne lit pas l heure', [true, true, true], [
+  courtPourLaVenue(PLACES, MER_1000, '2026-11-11', '10:00'), courtPourLaVenue(PLACES, MER_1000, '2026-11-11'), courtPourLaVenue(PLACES, MER_1000, '2026-11-11', null)]);
+const ROSE = { id: 'of-rose', active: true, code: 'ROSE15', discountPct: 15, serviceIds: ['sv-soin'], du: '2026-11-01', au: '2026-12-31' };
+const ROSE_DU_SOIR = { ...ROSE, id: 'of-rose-soir', code: 'SOIR15', heuresDeLaVenue: { de: '16:00', a: '18:00' } };
+dit('... une offre de saison sans jours, bornee en heures : l heure seule decide', [true, false, true], [
+  courtPourLaVenue(ROSE_DU_SOIR, MER_1630), courtPourLaVenue(ROSE_DU_SOIR, MER_1000), courtPourLaVenue(ROSE_DU_SOIR, MER_1000, undefined, '17:00')]);
+
+const AVEC_SOIR = [ROSE, ROSE_DU_SOIR, { ...SOIR, code: 'PLACES15' }];
+dit('le code : vaut a 16:30, pas a 10:00 ni sans heure (venue donnee)', ['of-places', null, null], [
+  offreDuCode(AVEC_SOIR, 'places15', MER_1000, '2026-11-11', '16:30')?.id ?? null,
+  offreDuCode(AVEC_SOIR, 'PLACES15', MER_1630, '2026-11-11', '10:00')?.id ?? null,
+  offreDuCode(AVEC_SOIR, 'PLACES15', MER_1630, '2026-11-11')?.id ?? null]);
+dit('... un code sans plage vaut a toute heure, comme avant', ['of-rose', 'of-rose', 'of-rose'], [
+  offreDuCode(AVEC_SOIR, 'ROSE15', MER_1000, '2026-11-11', '07:00')?.id ?? null,
+  offreDuCode(AVEC_SOIR, 'ROSE15', MER_1000, '2026-11-11', null)?.id ?? null, offreDuCode(AVEC_SOIR, 'ROSE15', MER_1000)?.id ?? null]);
+dit('... hors de la plage, le code se retrouve « passe », pour le dire', ['of-places', null], [
+  offreDuCodePassee(AVEC_SOIR, 'PLACES15', MER_1630, '2026-11-11', '10:00')?.id ?? null,
+  offreDuCodePassee(AVEC_SOIR, 'PLACES15', MER_1000, '2026-11-11', '16:00')?.id ?? null]);
+const SOIR_SANS_SAISON = { ...SOIR, du: undefined, au: undefined };
+dit('pourquoi le code ne court pas : ses jours et sa plage', [
+  'Ce code vaut pour un rendez-vous le mercredi ou le samedi, de 16 h à 18 h.',
+  'Ce code vaut pour un rendez-vous le mercredi ou le samedi, de 16 h à 18 h, jusqu’au 31 décembre 2026.',
+  'Ce code vaut pour un rendez-vous de 16 h à 18 h.',
+], [
+  pourquoiLOffreNeCourtPas(SOIR_SANS_SAISON, MER_1000, '2026-11-11'), pourquoiLOffreNeCourtPas(SOIR, MER_1000, '2026-11-11'),
+  pourquoiLOffreNeCourtPas(ROSE_DU_SOIR, MER_1000)]);
+dit('... une offre sans plage se dit comme avant', 'Ce code vaut pour un rendez-vous le mercredi ou le samedi.',
+  pourquoiLOffreNeCourtPas({ ...SOIR_SANS_SAISON, heuresDeLaVenue: undefined }, MER_1000, '2026-12-01'));
+
+const jugeLeSoir = (heure: string | null | undefined, plus: Record<string, unknown> = {}, o: typeof SOIR | typeof PLACES = SOIR) =>
+  offreDuJourDeLaVenue([o], {
+    dateIso: '2026-11-11', serviceIds: ['sv-shampoing'], occupation: vide, aujourdhui: AUJ, ...(heure === undefined ? {} : { heure }), ...plus,
+  })?.id ?? null;
+dit('l offre du jour a 16:00 et 17:30 : la remise', ['of-places', 'of-places'], [jugeLeSoir('16:00'), jugeLeSoir('17:30')]);
+dit('... a 15:30, 18:00, 10:00, sans heure, heure nulle : rien', [null, null, null, null, null],
+  [jugeLeSoir('15:30'), jugeLeSoir('18:00'), jugeLeSoir('10:00'), jugeLeSoir(undefined), jugeLeSoir(null)]);
+dit('... une place tenue a 10:00 ne vaut pas non plus (l heure se juge avant la place)', [null, 'of-places'],
+  [jugeLeSoir('10:00', { offreTenue: 'of-places', occupation: occ(2, 0) }), jugeLeSoir('16:30', { offreTenue: 'of-places', occupation: occ(2, 0) })]);
+dit('... les places lues de la base (le site) suivent la meme heure', [null, 'of-places'],
+  [jugeLeSoir('10:00', { occupation: undefined, placesConnues: 2 }), jugeLeSoir('16:00', { occupation: undefined, placesConnues: 2 })]);
+dit('... une offre a places sans plage, sans heure : la remise, comme avant', 'of-places', jugeLeSoir(undefined, { dateIso: '2026-11-10' }, PLACES));
+dit('... une offre du jour sans places ni plage, sans heure : comme avant', 'of-m',
+  offreDuJourDeLaVenue([MERCREDI], { dateIso: '2026-11-11', serviceIds: ['sv-shampoing'] })?.id ?? null);
+dit('... une offre du jour sans places, bornee : sans heure rien, a 16:00 oui', [null, 'of-m'], [
+  offreDuJourDeLaVenue([{ ...MERCREDI, heuresDeLaVenue: { de: '16:00', a: '18:00' } }], { dateIso: '2026-11-11', serviceIds: ['sv-shampoing'] })?.id ?? null,
+  offreDuJourDeLaVenue([{ ...MERCREDI, heuresDeLaVenue: { de: '16:00', a: '18:00' } }], { dateIso: '2026-11-11', serviceIds: ['sv-shampoing'], heure: '16:00' })?.id ?? null]);
+dit('les places restent par jour : deux le mercredi, un plein tarif ne ferme pas (jour vide eteint), le samedi aussi, jamais le mardi',
+  [2, 2, 2, null], [placesRestantes(SOIR, '2026-11-11', vide, AUJ), placesRestantes(SOIR, '2026-11-11', occ(0, 3), AUJ),
+    placesRestantes(SOIR, '2026-11-14', vide, AUJ), placesRestantes(SOIR, '2026-11-10', vide, AUJ)]);
 
 console.log(ko === 0 ? '\nLes places limitees tiennent.' : `\n${ko} controle(s) en echec.`);
