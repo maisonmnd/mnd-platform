@@ -123,6 +123,47 @@ const LIGNE_J1 = { id: 'env-ap1-whatsapp', type: 'rappel-j1', apptId: 'ap1', col
 dit('arrete : par qui, quand, l annee dite', { verdict: 'arrete', cle: 'rappel-j1:ap1', par: 'Yéman', le: '2026-11-04T20:40:00.000Z', motif: 'arrêté d’avance par Yéman, mercredi 4 novembre 2026 à 21 h 40' },
   laPorteDAvance(LIGNE_J1, { arrets: [ARRET] }));
 dit('le SMS du meme rappel est arrete avec lui', 'arrete', laPorteDAvance({ id: 'env-ap1-sms', type: 'rappel-j1', apptId: 'ap1', colis: { genre: 'sms' } }, { arrets: [ARRET] })?.verdict);
+
+/* DEPLACE, UN AUTRE MESSAGE (18 decembre 2026, apres l essai reel du 15) :
+   « Ne pas envoyer » pose sur la confirmation de 9 h taisait aussi celle de
+   11 h apres un deplacement (meme cle `confirmation:<rdv>`). La ligne d'un
+   rendez-vous deplace porte sa place (`conf-<rdv>-AAAAMMJJHHMM-<canal>`,
+   cleDeLaConfirmation) : sa cle la porte aussi. */
+const ARRET_CONF = { id: 'confirmation:ap1', cle: 'confirmation:ap1', arreteLe: '2026-11-04T20:40:00.000Z', arretePar: 'Yéman' };
+const conf = (id: string, rdv = 'ap1') => ({ id, type: 'confirmation', apptId: rdv, colis: { genre: 'whatsapp', modele: 'confirmation_rdv' } });
+dit('PANNE « l arret de 9 h tait la confirmation deplacee » : la cle d une confirmation deplacee porte sa place ; l arret de la premiere ne la tait pas', [
+  'confirmation:ap1:202611081100', 'confirmation:ap1:202611081100', 'arrete', null,
+], [
+  cleDuMessage(conf('conf-ap1-202611081100-whatsapp')), cleDuMessage({ id: 'conf-ap1-202611081100-push', type: 'confirmation', apptId: 'ap1' }),
+  laPorteDAvance(conf('conf-ap1-whatsapp'), { arrets: [ARRET_CONF] })?.verdict ?? null,
+  laPorteDAvance(conf('conf-ap1-202611081100-whatsapp'), { arrets: [ARRET_CONF] }),
+]);
+const ARRET_ONZE = { ...ARRET_CONF, id: 'confirmation:ap1:202611081100', cle: 'confirmation:ap1:202611081100' };
+dit('PANNE « l arret d une place vaut pour toutes » : 11 h arretee, la confirmation de 12 h part, celle de 11 h non', ['arrete', null, null], [
+  laPorteDAvance(conf('conf-ap1-202611081100-whatsapp'), { arrets: [ARRET_ONZE] })?.verdict ?? null,
+  laPorteDAvance(conf('conf-ap1-202611081200-whatsapp'), { arrets: [ARRET_ONZE] }),
+  laPorteDAvance(conf('conf-ap1-whatsapp'), { arrets: [ARRET_ONZE] }),
+]);
+dit('PANNE « un identifiant en chiffres se croit deplace » : un rendez-vous dont l identifiant finit par douze chiffres garde sa cle ; une ligne d un autre rendez-vous, ou sans canal, aussi', [
+  'confirmation:rdv-a1b2-123456789012', 'confirmation:rdv-a1b2-123456789012:202611081100', 'confirmation:ap1', 'confirmation:ap1',
+], [
+  cleDuMessage(conf('conf-rdv-a1b2-123456789012-whatsapp', 'rdv-a1b2-123456789012')),
+  cleDuMessage(conf('conf-rdv-a1b2-123456789012-202611081100-whatsapp', 'rdv-a1b2-123456789012')),
+  cleDuMessage(conf('conf-ap9-202611081100-whatsapp')), cleDuMessage(conf('conf-ap1-202611081100')),
+]);
+/* Deux deplacements en dix minutes : le facteur recolle a 12 h la ligne de
+   11 h qui attend encore. Sa cle suit ce qu'elle dira ; une place mal ecrite
+   sur la ligne laisse celle de l identifiant. */
+const ARRET_MIDI = { ...ARRET_CONF, id: 'confirmation:ap1:202611081200', cle: 'confirmation:ap1:202611081200' };
+const recollee = { ...conf('conf-ap1-202611081100-whatsapp'), dateRdv: '2026-11-08', heure: '12:00' };
+dit('PANNE « la place de l identifiant fait foi » : une ligne recollee a 12 h porte la cle de 12 h, et l arret de 12 h la tient', [
+  'confirmation:ap1:202611081200', 'arrete', 'confirmation:ap1:202611081100', 'confirmation:ap1:202611081100',
+], [
+  cleDuMessage(recollee), laPorteDAvance(recollee, { arrets: [ARRET_MIDI] })?.verdict ?? null,
+  cleDuMessage({ ...recollee, heure: '12h' }), cleDuMessage({ ...conf('conf-ap1-202611081100-whatsapp'), dateRdv: '2026-11-08', heure: '11:00' }),
+]);
+dit('... une confirmation jamais deplacee garde sa cle, quelle que soit la place qu elle dit', 'confirmation:ap1',
+  cleDuMessage({ ...conf('conf-ap1-whatsapp'), dateRdv: '2026-11-08', heure: '12:00' }));
 dit('remis apres l arret : il part', null, laPorteDAvance(LIGNE_J1, { arrets: [{ ...ARRET, remisLe: '2026-11-04T20:45:00.000Z', remisPar: 'Yéman' }] }));
 dit('arrete de nouveau apres avoir ete remis : arrete', 'arrete', laPorteDAvance(LIGNE_J1, { arrets: [{ ...ARRET, arreteLe: '2026-11-04T21:00:00.000Z', remisLe: '2026-11-04T20:45:00.000Z' }] })?.verdict);
 dit('un arret d une autre cle ne touche rien', null, laPorteDAvance(LIGNE_J1, { arrets: [{ ...ARRET, id: 'rappel-j1:ap9', cle: 'rappel-j1:ap9' }] }));

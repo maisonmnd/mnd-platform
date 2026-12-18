@@ -44,7 +44,7 @@ type VerdictDAvance =
 /** Ce qu'une ligne d'envoi porte et que la clé lit. */
 type LigneDAvance = {
   id?: unknown; type?: unknown; genre?: unknown; apptId?: unknown; seanceId?: unknown; invoiceId?: unknown; rang?: unknown;
-  clientId?: unknown; teteId?: unknown; subId?: unknown; campagneId?: unknown; dateRdv?: unknown; anniversaire?: unknown;
+  clientId?: unknown; teteId?: unknown; subId?: unknown; campagneId?: unknown; dateRdv?: unknown; heure?: unknown; anniversaire?: unknown;
   colis?: { genre?: unknown; modele?: unknown; repli?: { modele?: unknown } | null } | null;
   [k: string]: unknown;
 };
@@ -63,7 +63,27 @@ function cleDuMessage(l: LigneDAvance | null | undefined): string {
   const type = motDAvance(l?.type);
   const id = motDAvance(l?.id);
   const rdv = motDAvance(l?.apptId);
-  if ((type === 'rappel-j1' || type === 'confirmation' || type === 'reprise-j3') && rdv) return `${type}:${rdv}`;
+  /* DÉPLACÉ, UN AUTRE MESSAGE (18 décembre 2026, après l'essai réel du
+     15 décembre). Un rendez-vous déplacé (par l'équipe, Opale au Trône ou
+     elle-même) reçoit sa confirmation sous une ligne neuve qui porte sa
+     place : `conf-<rdv>-AAAAMMJJHHMM-<canal>` (cleDeLaConfirmation,
+     confirmation-rdv). Sa clé la porte aussi : « Ne pas envoyer » posé sur
+     la confirmation de 9 h ne tait plus celle de 11 h, et l'arrêt d'une
+     confirmation déplacée ne vaut que pour sa place. Une confirmation jamais
+     déplacée garde sa clé d'avant. La place dite par la ligne (`dateRdv`,
+     `heure`) l'emporte sur celle de son identifiant : le facteur recolle à
+     la nouvelle heure une ligne qui attend encore (deux déplacements en
+     dix minutes), et la clé suit ce que le message dira. */
+  if (type === 'confirmation' && rdv) {
+    const prefixe = `conf-${rdv}-`;
+    const place = id.startsWith(prefixe) ? /^(\d{12})-[a-z]+$/.exec(id.slice(prefixe.length))?.[1] : undefined;
+    if (!place) return `confirmation:${rdv}`;
+    const jour = motDAvance(l?.dateRdv);
+    const heure = motDAvance(l?.heure);
+    const dite = /^\d{4}-\d{2}-\d{2}$/.test(jour) && /^\d{2}:\d{2}$/.test(heure) ? `${jour.replace(/-/g, '')}${heure.replace(':', '')}` : place;
+    return `confirmation:${rdv}:${dite}`;
+  }
+  if ((type === 'rappel-j1' || type === 'reprise-j3') && rdv) return `${type}:${rdv}`;
   if (type === 'point-apres' || type === 'point-avant') {
     const seance = motDAvance(l?.seanceId) || rdv;
     if (seance) return `${type}:${seance}`;

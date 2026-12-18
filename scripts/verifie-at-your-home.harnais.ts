@@ -174,7 +174,7 @@ dit('D7 la ligne du matin dit chez elle et l adresse, apres les soins et la main
 const EM = 'supabase/functions/equipe-du-matin/index.ts';
 porte('D8 equipe-du-matin : le deplacement ne se dit pas comme un soin, le lieu par la regle recopiee, la version', EM,
   '.filter((id) => id !== SERVICE_DEPLACEMENT_ID)', '...(ditLeLieu(r, f) ? { lieu: ditLeLieu(r, f) } : {}),',
-  "const VERSION = '2026-12-08-a · Maison MND at your home");
+  "2026-12-08-a · Maison MND at your home");
 
 /* ══ E. LES COPIES ══════════════════════════════════════════════════ */
 const entre = (src: string, nom: string): string | null => {

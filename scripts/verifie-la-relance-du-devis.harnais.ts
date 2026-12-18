@@ -131,7 +131,7 @@ dit('F3 partie, la marque se pose sur le devis', [true, true], [
   avant(ep, "await ecris({ statut: 'envoyé', ...(waId ? { waMessageId: waId }", "if (l.data.type === TYPE_DE_LA_RELANCE_DU_DEVIS && typeof l.data.devisId === 'string' && l.data.devisId) await marqueLaRelanceDuDevis(sb, l.data.devisId);"),
   ep.includes("relanceDuDevis: { le: new Date().toISOString(), par: 'la Maison' }"),
 ]);
-dit('F4 sa version le dit', true, /const VERSION = '2026-12-18-b · la relance du devis/.test(ep));
+dit('F4 sa version le dit', true, /const VERSION = '[^']*2026-12-18-b · la relance du devis/.test(ep));
 const depot = lis('src/shared/relance-du-devis.ts');
 dit('F5 le Trone ne depose qu avec le modele approuve, une ligne inseree (jamais deux), son heure, le devis et son jeton', [true, true, true, true], [
   avant(depot, 'if (!estApprouveChezMeta(modelesMetaStore.get(), MODELE_DES_PROPOSITIONS)) return \'sans-modele\';', "const { error } = await sb.from('envois').insert({"),

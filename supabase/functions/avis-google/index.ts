@@ -276,7 +276,7 @@ const numeroIntl = (brut: string | undefined): string | null => {
    (WA_TEMPLATE_ETOILES_RAPPEL) pour celle qui n'a pas touché ; jamais touché,
    la Maison redemande à sa prochaine venue, un mois plus tard au plus tôt.
    La règle est dans src/shared/etoiles-pur.ts (bloc ⟨etoiles⟩). */
-const VERSION = '2026-12-18-a · la copie de la porte (peutOnLuiEcrire) connaît le genre relance-devis (Rubis, lot 2b), un service comme la relance d’une facture : rien ne change à ce qui part ; 2026-12-16-a · les demandes d’étoiles partent à 18 h au plus tard (le défaut passe de 19 h à 18 h, et un réglage au-delà de 18 h revient à 18 h) ; 2026-12-09-a · l’Étoile de l’Avent : la copie de la porte (peutOnLuiEcrire) connaît le genre etoile-de-l-avent, une nouvelle (STOP, accord des nouvelles, plafond) ; 2026-12-01-b · un plafond de messages par cliente (audit B11) : les étoiles le lendemain à 19 h par défaut (le soir même et aussitôt restent au choix) ; une demande dont l’heure n’est pas venue se dépose même le facteur muet ; aussitôt et le facteur muet, elle relit ce qui est parti à ce numéro ces sept jours : au-delà d’un message par jour ou de trois par semaine, déposée pour le premier jour libre tant qu’elle garde son sens, sinon écartée ; 2026-12-01-a · un STOP qui tient sa promesse (audit A9) : la demande d’étoiles et son rappel ne partent plus à qui a dit STOP (sa fiche ou son numéro), ni à une fiche archivée : écrites telles qu’elles partiraient, mais « écarté », la raison dite (peutOnLuiEcrire), au dépôt comme quand le facteur se tait ; 2026-11-22-a · vos étoiles : à leur heure, un bouton, un seul rappel si elle ne l’a pas touché';
+const VERSION = '2026-12-18-b · la copie de l’arrêt d’avance : une confirmation déplacée a sa propre clé ; rien ne change ici ; 2026-12-18-a · la copie de la porte (peutOnLuiEcrire) connaît le genre relance-devis (Rubis, lot 2b), un service comme la relance d’une facture : rien ne change à ce qui part ; 2026-12-16-a · les demandes d’étoiles partent à 18 h au plus tard (le défaut passe de 19 h à 18 h, et un réglage au-delà de 18 h revient à 18 h) ; 2026-12-09-a · l’Étoile de l’Avent : la copie de la porte (peutOnLuiEcrire) connaît le genre etoile-de-l-avent, une nouvelle (STOP, accord des nouvelles, plafond) ; 2026-12-01-b · un plafond de messages par cliente (audit B11) : les étoiles le lendemain à 19 h par défaut (le soir même et aussitôt restent au choix) ; une demande dont l’heure n’est pas venue se dépose même le facteur muet ; aussitôt et le facteur muet, elle relit ce qui est parti à ce numéro ces sept jours : au-delà d’un message par jour ou de trois par semaine, déposée pour le premier jour libre tant qu’elle garde son sens, sinon écartée ; 2026-12-01-a · un STOP qui tient sa promesse (audit A9) : la demande d’étoiles et son rappel ne partent plus à qui a dit STOP (sa fiche ou son numéro), ni à une fiche archivée : écrites telles qu’elles partiraient, mais « écarté », la raison dite (peutOnLuiEcrire), au dépôt comme quand le facteur se tait ; 2026-11-22-a · vos étoiles : à leur heure, un bouton, un seul rappel si elle ne l’a pas touché';
 /* ══ ARRÊTÉ D'AVANCE, MODÈLE EN PAUSE — 5 novembre 2026 (ce qui va partir) ══
    « Ne pas envoyer » (la direction, depuis l'onglet « À venir ») et
    l'interrupteur « En service / En pause » d'un modèle. Recopié À
@@ -295,7 +295,7 @@ type VerdictDAvance =
 /** Ce qu'une ligne d'envoi porte et que la clé lit. */
 type LigneDAvance = {
   id?: unknown; type?: unknown; genre?: unknown; apptId?: unknown; seanceId?: unknown; invoiceId?: unknown; rang?: unknown;
-  clientId?: unknown; teteId?: unknown; subId?: unknown; campagneId?: unknown; dateRdv?: unknown; anniversaire?: unknown;
+  clientId?: unknown; teteId?: unknown; subId?: unknown; campagneId?: unknown; dateRdv?: unknown; heure?: unknown; anniversaire?: unknown;
   colis?: { genre?: unknown; modele?: unknown; repli?: { modele?: unknown } | null } | null;
   [k: string]: unknown;
 };
@@ -314,7 +314,27 @@ function cleDuMessage(l: LigneDAvance | null | undefined): string {
   const type = motDAvance(l?.type);
   const id = motDAvance(l?.id);
   const rdv = motDAvance(l?.apptId);
-  if ((type === 'rappel-j1' || type === 'confirmation' || type === 'reprise-j3') && rdv) return `${type}:${rdv}`;
+  /* DÉPLACÉ, UN AUTRE MESSAGE (18 décembre 2026, après l'essai réel du
+     15 décembre). Un rendez-vous déplacé (par l'équipe, Opale au Trône ou
+     elle-même) reçoit sa confirmation sous une ligne neuve qui porte sa
+     place : `conf-<rdv>-AAAAMMJJHHMM-<canal>` (cleDeLaConfirmation,
+     confirmation-rdv). Sa clé la porte aussi : « Ne pas envoyer » posé sur
+     la confirmation de 9 h ne tait plus celle de 11 h, et l'arrêt d'une
+     confirmation déplacée ne vaut que pour sa place. Une confirmation jamais
+     déplacée garde sa clé d'avant. La place dite par la ligne (`dateRdv`,
+     `heure`) l'emporte sur celle de son identifiant : le facteur recolle à
+     la nouvelle heure une ligne qui attend encore (deux déplacements en
+     dix minutes), et la clé suit ce que le message dira. */
+  if (type === 'confirmation' && rdv) {
+    const prefixe = `conf-${rdv}-`;
+    const place = id.startsWith(prefixe) ? /^(\d{12})-[a-z]+$/.exec(id.slice(prefixe.length))?.[1] : undefined;
+    if (!place) return `confirmation:${rdv}`;
+    const jour = motDAvance(l?.dateRdv);
+    const heure = motDAvance(l?.heure);
+    const dite = /^\d{4}-\d{2}-\d{2}$/.test(jour) && /^\d{2}:\d{2}$/.test(heure) ? `${jour.replace(/-/g, '')}${heure.replace(':', '')}` : place;
+    return `confirmation:${rdv}:${dite}`;
+  }
+  if ((type === 'rappel-j1' || type === 'reprise-j3') && rdv) return `${type}:${rdv}`;
   if (type === 'point-apres' || type === 'point-avant') {
     const seance = motDAvance(l?.seanceId) || rdv;
     if (seance) return `${type}:${seance}`;

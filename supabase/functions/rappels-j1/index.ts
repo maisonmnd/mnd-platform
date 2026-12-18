@@ -65,7 +65,7 @@ const TZ = 'Africa/Porto-Novo'; // le fuseau du salon — pas celui du serveur
     vraiment évite de chercher une panne dans un fichier qui n'est pas celui
     qu'on croit déployé. 10 octobre 2026 : le passage du soir ne dépose plus
     un rappel que les heures calmes retiendraient jusqu'au jour même. */
-const VERSION = '2026-12-18-a · la copie de la porte (peutOnLuiEcrire) connaît le genre relance-devis (Rubis, lot 2b), un service comme la relance d’une facture : rien ne change à ce qui part ; 2026-12-09-a · l’Étoile de l’Avent : la copie de la porte (peutOnLuiEcrire) connaît le genre etoile-de-l-avent, une nouvelle (STOP, accord des nouvelles, plafond) ; 2026-12-08-a · Maison MND at your home : relu pour un rendez-vous chez elle, rien ne change dans ses mots : le rappel de la veille (rappel_rdv, modèle Meta au texte fixe) ne nomme pas le lieu et cette fonction ne porte aucun plan pour venir ; la relance et le point d’après séance ne nomment que le dernier rituel ; 2026-12-01-b · un plafond de messages par cliente (audit B11) : le facteur muet, la relance trois jours avant et le point d’après séance relisent ce qui est parti à ce numéro ces sept jours : au-delà d’un message par jour ou de trois par semaine, déposés pour le premier jour libre tant qu’ils gardent leur sens, sinon écartés, la raison dite ; 2026-12-01-a · un STOP qui tient sa promesse (audit A9) : la relance trois jours avant et le point d’après séance ne partent plus à qui a dit STOP (sa fiche ou son numéro), ni à une fiche archivée, déposés comme envoyés seuls : écartés, la raison dite (peutOnLuiEcrire) ; le facteur muet, le rappel de la veille passe la même porte et prend sa clé au fil avant de parler (rappel-j1:<rdv>:<jour>), la même que le facteur : un rappel par rendez-vous, une seule fois, le double du 2 novembre ne peut plus revenir ; 2026-11-25-a · les prestations en clair dans reprise_proposee ; 2026-11-18-a · une place prise en ligne qui attend son « Je confirme » n’est pas une suggestion : ni la relance trois jours avant, ni le comptoir prévenu la veille · 2026-11-15-b · la proposition finit par « Cette date vous convient-elle ? », comme le modèle approuvé chez Meta · 2026-11-15-a · le rendez-vous suggéré : la relance trois jours avant ne vise que les suggestions sans réponse (posées à partir du 15 novembre 2026), sur le modèle reprise_proposee (« Notre proposition du … vous convient-elle ? ») ; une suggestion sans oui n’a pas de rappel de la veille ; la veille à 10 h, le comptoir est prévenu des suggestions de demain sans réponse · 2026-11-11-b · la veille d’une séance de formule dit « Une attention vous y attend » quand son panier est validé et que le modèle rappel_rdv_attention est posé (WA_TEMPLATE_RAPPEL_ATTENTION), sinon le rappel d’hier mot pour mot ; ce qui va partir : un rappel, une reprise ou un point arrêtés d’avance, ou d’un modèle en pause, ne se déposent pas ; un rappel par foyer, qui nomme chaque tête ; la porte d’Opale : un rappel retenu par Opale ne se redépose pas ; même modèle au fil de ce numéro depuis 20 h, il ne repart pas';
+const VERSION = '2026-12-18-b · la copie de l’arrêt d’avance : une confirmation déplacée a sa propre clé ; rien ne change ici ; 2026-12-18-a · la copie de la porte (peutOnLuiEcrire) connaît le genre relance-devis (Rubis, lot 2b), un service comme la relance d’une facture : rien ne change à ce qui part ; 2026-12-09-a · l’Étoile de l’Avent : la copie de la porte (peutOnLuiEcrire) connaît le genre etoile-de-l-avent, une nouvelle (STOP, accord des nouvelles, plafond) ; 2026-12-08-a · Maison MND at your home : relu pour un rendez-vous chez elle, rien ne change dans ses mots : le rappel de la veille (rappel_rdv, modèle Meta au texte fixe) ne nomme pas le lieu et cette fonction ne porte aucun plan pour venir ; la relance et le point d’après séance ne nomment que le dernier rituel ; 2026-12-01-b · un plafond de messages par cliente (audit B11) : le facteur muet, la relance trois jours avant et le point d’après séance relisent ce qui est parti à ce numéro ces sept jours : au-delà d’un message par jour ou de trois par semaine, déposés pour le premier jour libre tant qu’ils gardent leur sens, sinon écartés, la raison dite ; 2026-12-01-a · un STOP qui tient sa promesse (audit A9) : la relance trois jours avant et le point d’après séance ne partent plus à qui a dit STOP (sa fiche ou son numéro), ni à une fiche archivée, déposés comme envoyés seuls : écartés, la raison dite (peutOnLuiEcrire) ; le facteur muet, le rappel de la veille passe la même porte et prend sa clé au fil avant de parler (rappel-j1:<rdv>:<jour>), la même que le facteur : un rappel par rendez-vous, une seule fois, le double du 2 novembre ne peut plus revenir ; 2026-11-25-a · les prestations en clair dans reprise_proposee ; 2026-11-18-a · une place prise en ligne qui attend son « Je confirme » n’est pas une suggestion : ni la relance trois jours avant, ni le comptoir prévenu la veille · 2026-11-15-b · la proposition finit par « Cette date vous convient-elle ? », comme le modèle approuvé chez Meta · 2026-11-15-a · le rendez-vous suggéré : la relance trois jours avant ne vise que les suggestions sans réponse (posées à partir du 15 novembre 2026), sur le modèle reprise_proposee (« Notre proposition du … vous convient-elle ? ») ; une suggestion sans oui n’a pas de rappel de la veille ; la veille à 10 h, le comptoir est prévenu des suggestions de demain sans réponse · 2026-11-11-b · la veille d’une séance de formule dit « Une attention vous y attend » quand son panier est validé et que le modèle rappel_rdv_attention est posé (WA_TEMPLATE_RAPPEL_ATTENTION), sinon le rappel d’hier mot pour mot ; ce qui va partir : un rappel, une reprise ou un point arrêtés d’avance, ou d’un modèle en pause, ne se déposent pas ; un rappel par foyer, qui nomme chaque tête ; la porte d’Opale : un rappel retenu par Opale ne se redépose pas ; même modèle au fil de ce numéro depuis 20 h, il ne repart pas';
 
 type Rdv = {
   id: string;
@@ -535,7 +535,7 @@ type VerdictDAvance =
 /** Ce qu'une ligne d'envoi porte et que la clé lit. */
 type LigneDAvance = {
   id?: unknown; type?: unknown; genre?: unknown; apptId?: unknown; seanceId?: unknown; invoiceId?: unknown; rang?: unknown;
-  clientId?: unknown; teteId?: unknown; subId?: unknown; campagneId?: unknown; dateRdv?: unknown; anniversaire?: unknown;
+  clientId?: unknown; teteId?: unknown; subId?: unknown; campagneId?: unknown; dateRdv?: unknown; heure?: unknown; anniversaire?: unknown;
   colis?: { genre?: unknown; modele?: unknown; repli?: { modele?: unknown } | null } | null;
   [k: string]: unknown;
 };
@@ -554,7 +554,27 @@ function cleDuMessage(l: LigneDAvance | null | undefined): string {
   const type = motDAvance(l?.type);
   const id = motDAvance(l?.id);
   const rdv = motDAvance(l?.apptId);
-  if ((type === 'rappel-j1' || type === 'confirmation' || type === 'reprise-j3') && rdv) return `${type}:${rdv}`;
+  /* DÉPLACÉ, UN AUTRE MESSAGE (18 décembre 2026, après l'essai réel du
+     15 décembre). Un rendez-vous déplacé (par l'équipe, Opale au Trône ou
+     elle-même) reçoit sa confirmation sous une ligne neuve qui porte sa
+     place : `conf-<rdv>-AAAAMMJJHHMM-<canal>` (cleDeLaConfirmation,
+     confirmation-rdv). Sa clé la porte aussi : « Ne pas envoyer » posé sur
+     la confirmation de 9 h ne tait plus celle de 11 h, et l'arrêt d'une
+     confirmation déplacée ne vaut que pour sa place. Une confirmation jamais
+     déplacée garde sa clé d'avant. La place dite par la ligne (`dateRdv`,
+     `heure`) l'emporte sur celle de son identifiant : le facteur recolle à
+     la nouvelle heure une ligne qui attend encore (deux déplacements en
+     dix minutes), et la clé suit ce que le message dira. */
+  if (type === 'confirmation' && rdv) {
+    const prefixe = `conf-${rdv}-`;
+    const place = id.startsWith(prefixe) ? /^(\d{12})-[a-z]+$/.exec(id.slice(prefixe.length))?.[1] : undefined;
+    if (!place) return `confirmation:${rdv}`;
+    const jour = motDAvance(l?.dateRdv);
+    const heure = motDAvance(l?.heure);
+    const dite = /^\d{4}-\d{2}-\d{2}$/.test(jour) && /^\d{2}:\d{2}$/.test(heure) ? `${jour.replace(/-/g, '')}${heure.replace(':', '')}` : place;
+    return `confirmation:${rdv}:${dite}`;
+  }
+  if ((type === 'rappel-j1' || type === 'reprise-j3') && rdv) return `${type}:${rdv}`;
   if (type === 'point-apres' || type === 'point-avant') {
     const seance = motDAvance(l?.seanceId) || rdv;
     if (seance) return `${type}:${seance}`;

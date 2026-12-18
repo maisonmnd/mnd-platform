@@ -1744,7 +1744,16 @@ function cleDuMessage(l) {
   const type = motDAvance(l?.type);
   const id = motDAvance(l?.id);
   const rdv = motDAvance(l?.apptId);
-  if ((type === "rappel-j1" || type === "confirmation" || type === "reprise-j3") && rdv) return `${type}:${rdv}`;
+  if (type === "confirmation" && rdv) {
+    const prefixe = `conf-${rdv}-`;
+    const place = id.startsWith(prefixe) ? /^(\d{12})-[a-z]+$/.exec(id.slice(prefixe.length))?.[1] : void 0;
+    if (!place) return `confirmation:${rdv}`;
+    const jour = motDAvance(l?.dateRdv);
+    const heure = motDAvance(l?.heure);
+    const dite = /^\d{4}-\d{2}-\d{2}$/.test(jour) && /^\d{2}:\d{2}$/.test(heure) ? `${jour.replace(/-/g, "")}${heure.replace(":", "")}` : place;
+    return `confirmation:${rdv}:${dite}`;
+  }
+  if ((type === "rappel-j1" || type === "reprise-j3") && rdv) return `${type}:${rdv}`;
   if (type === "point-apres" || type === "point-avant") {
     const seance = motDAvance(l?.seanceId) || rdv;
     if (seance) return `${type}:${seance}`;
@@ -1854,7 +1863,7 @@ var noteLeRefus = (porte, attendue, recue) => {
 };
 
 // scripts/serveur/assistant-maison.ts
-var VERSION = "2026-12-18-a";
+var VERSION = "2026-12-18-b";
 var json = (corps, status = 200) => new Response(JSON.stringify(corps), { status, headers: { "content-type": "application/json" } });
 var jourDuSalon = (ms) => new Date(ms + 36e5).toISOString().slice(0, 10);
 var heureDuSalon2 = (ms) => {

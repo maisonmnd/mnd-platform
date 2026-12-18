@@ -48,7 +48,7 @@
 
 import { createClient } from 'npm:@supabase/supabase-js@2';
 
-const VERSION = '2026-12-08-a · Maison MND at your home : un rendez-vous chez elle (drapeau domicile ou prestation de déplacement, bloc ⟨at-your-home⟩) ferme sa ligne par « , chez elle · <adresse> », le déplacement ne se dit pas comme un soin ; 2026-12-05-c · une ligne par cliente avec ses soins, par les modèles à N lignes (WA_TEMPLATE_PLANNING_PAR_LIGNES, <base>_1 à <base>_8, chaque ligne « Rendez-vous k : … », la huitième « les N suivants, au Trône »), sinon la ligne unique ; 2026-12-05-a · la journée se lit : les mots en clair de chaque soin (« Lavage doux »), un tiret entre l’heure et la cliente, un « + » entre les soins, une barre entre les rendez-vous (« le staff ne comprend rien, tout est mélangé ») ; 2026-12-02-a · un rendez-vous qui devient un rendez-vous du jour après 6 h part aussitôt à l’équipe, en tête des rendez-vous encore à venir (geste « nouveau », déclencheur 0270), et ferme la question de 9 h ou 10 h s’il est avant 11 h ; la journée dit enfin ses prestations (catalog_services) ; 2026-11-29-a · un lundi de décembre posé « Ouvert » reçoit sa journée ; 2026-11-21-a · la journée à l’équipe à 6 h, et « À 9 h » ou « À 10 h » à la direction quand rien n’est avant 11 h';
+const VERSION = '2026-12-18-a · la copie de l’arrêt d’avance : une confirmation déplacée a sa propre clé ; rien ne change ici ; 2026-12-08-a · Maison MND at your home : un rendez-vous chez elle (drapeau domicile ou prestation de déplacement, bloc ⟨at-your-home⟩) ferme sa ligne par « , chez elle · <adresse> », le déplacement ne se dit pas comme un soin ; 2026-12-05-c · une ligne par cliente avec ses soins, par les modèles à N lignes (WA_TEMPLATE_PLANNING_PAR_LIGNES, <base>_1 à <base>_8, chaque ligne « Rendez-vous k : … », la huitième « les N suivants, au Trône »), sinon la ligne unique ; 2026-12-05-a · la journée se lit : les mots en clair de chaque soin (« Lavage doux »), un tiret entre l’heure et la cliente, un « + » entre les soins, une barre entre les rendez-vous (« le staff ne comprend rien, tout est mélangé ») ; 2026-12-02-a · un rendez-vous qui devient un rendez-vous du jour après 6 h part aussitôt à l’équipe, en tête des rendez-vous encore à venir (geste « nouveau », déclencheur 0270), et ferme la question de 9 h ou 10 h s’il est avant 11 h ; la journée dit enfin ses prestations (catalog_services) ; 2026-11-29-a · un lundi de décembre posé « Ouvert » reçoit sa journée ; 2026-11-21-a · la journée à l’équipe à 6 h, et « À 9 h » ou « À 10 h » à la direction quand rien n’est avant 11 h';
 /** La devise de la Maison (DEVISE_COMPLETE, shared/identite) ; le banc la compare. */
 const DEVISE = 'mi nyɔ́ ɖɛkpɛ, votre beauté est déjà là';
 const CLE_DE_L_ETAT = 'mnd_equipe_du_matin';
@@ -665,7 +665,7 @@ type VerdictDAvance =
 /** Ce qu'une ligne d'envoi porte et que la clé lit. */
 type LigneDAvance = {
   id?: unknown; type?: unknown; genre?: unknown; apptId?: unknown; seanceId?: unknown; invoiceId?: unknown; rang?: unknown;
-  clientId?: unknown; teteId?: unknown; subId?: unknown; campagneId?: unknown; dateRdv?: unknown; anniversaire?: unknown;
+  clientId?: unknown; teteId?: unknown; subId?: unknown; campagneId?: unknown; dateRdv?: unknown; heure?: unknown; anniversaire?: unknown;
   colis?: { genre?: unknown; modele?: unknown; repli?: { modele?: unknown } | null } | null;
   [k: string]: unknown;
 };
@@ -684,7 +684,27 @@ function cleDuMessage(l: LigneDAvance | null | undefined): string {
   const type = motDAvance(l?.type);
   const id = motDAvance(l?.id);
   const rdv = motDAvance(l?.apptId);
-  if ((type === 'rappel-j1' || type === 'confirmation' || type === 'reprise-j3') && rdv) return `${type}:${rdv}`;
+  /* DÉPLACÉ, UN AUTRE MESSAGE (18 décembre 2026, après l'essai réel du
+     15 décembre). Un rendez-vous déplacé (par l'équipe, Opale au Trône ou
+     elle-même) reçoit sa confirmation sous une ligne neuve qui porte sa
+     place : `conf-<rdv>-AAAAMMJJHHMM-<canal>` (cleDeLaConfirmation,
+     confirmation-rdv). Sa clé la porte aussi : « Ne pas envoyer » posé sur
+     la confirmation de 9 h ne tait plus celle de 11 h, et l'arrêt d'une
+     confirmation déplacée ne vaut que pour sa place. Une confirmation jamais
+     déplacée garde sa clé d'avant. La place dite par la ligne (`dateRdv`,
+     `heure`) l'emporte sur celle de son identifiant : le facteur recolle à
+     la nouvelle heure une ligne qui attend encore (deux déplacements en
+     dix minutes), et la clé suit ce que le message dira. */
+  if (type === 'confirmation' && rdv) {
+    const prefixe = `conf-${rdv}-`;
+    const place = id.startsWith(prefixe) ? /^(\d{12})-[a-z]+$/.exec(id.slice(prefixe.length))?.[1] : undefined;
+    if (!place) return `confirmation:${rdv}`;
+    const jour = motDAvance(l?.dateRdv);
+    const heure = motDAvance(l?.heure);
+    const dite = /^\d{4}-\d{2}-\d{2}$/.test(jour) && /^\d{2}:\d{2}$/.test(heure) ? `${jour.replace(/-/g, '')}${heure.replace(':', '')}` : place;
+    return `confirmation:${rdv}:${dite}`;
+  }
+  if ((type === 'rappel-j1' || type === 'reprise-j3') && rdv) return `${type}:${rdv}`;
   if (type === 'point-apres' || type === 'point-avant') {
     const seance = motDAvance(l?.seanceId) || rdv;
     if (seance) return `${type}:${seance}`;

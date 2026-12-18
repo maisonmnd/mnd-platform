@@ -39,6 +39,18 @@ const CSS = 'src/apps/trone/routes/clients/clients.css';
 const PANNES = [
   /* La cle */
   { nom: 'la relance perd son rang', fichier: A, avant: 'if (m) return `relance:${m[1]}:${m[2]}`;', apres: 'if (m) return `relance:${m[1]}`;' },
+  /* Deplace, un autre message (18 decembre 2026) */
+  { nom: 'l arret de 9 h tait la confirmation deplacee', fichier: A,
+    avant: 'return `confirmation:${rdv}:${dite}`;', apres: 'return `confirmation:${rdv}`;' },
+  { nom: 'l arret d une place vaut pour toutes', fichier: A,
+    avant: 'return `confirmation:${rdv}:${dite}`;', apres: 'return `confirmation:${rdv}:place`;' },
+  { nom: 'la place de l identifiant fait foi', fichier: A,
+    avant: 'return `confirmation:${rdv}:${dite}`;', apres: 'return `confirmation:${rdv}:${place}`;' },
+  { nom: 'une place mal ecrite prise telle quelle', fichier: A,
+    avant: "/^\\d{2}:\\d{2}$/.test(heure) ? `${jour", apres: "heure ? `${jour" },
+  { nom: 'un identifiant en chiffres se croit deplace', fichier: A,
+    avant: "const place = id.startsWith(prefixe) ? /^(\\d{12})-[a-z]+$/.exec(id.slice(prefixe.length))?.[1] : undefined;",
+    apres: "const place = /-(\\d{12})-[a-z]+$/.exec(id)?.[1];" },
   { nom: 'garder ne nomme plus son rendez-vous', fichier: A, avant: "    if (genre === 'garder' && rdv) return `garder:${rdv}`;\n", apres: '' },
   { nom: 'la carte d anniversaire sans son annee', fichier: A, avant: 'return `anniv:${motDAvance(l?.clientId)}:${jour.slice(0, 4)}`;', apres: 'return `anniv:${motDAvance(l?.clientId)}`;' },
   /* La porte d'avance */

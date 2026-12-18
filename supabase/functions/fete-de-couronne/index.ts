@@ -47,7 +47,7 @@ import { createClient } from 'npm:@supabase/supabase-js@2';
 const TZ = 'Africa/Porto-Novo'; // le fuseau de la Maison, pas celui du serveur
 
 /** La version de ce fichier, rendue dans chaque réponse. */
-const VERSION = '2026-12-18-a · la copie de la porte (peutOnLuiEcrire) connaît le genre relance-devis (Rubis, lot 2b), un service comme la relance d’une facture : rien ne change à ce qui part ; 2026-12-09-a · l’Étoile de l’Avent : la copie de la porte (peutOnLuiEcrire) connaît le genre etoile-de-l-avent, une nouvelle (STOP, accord des nouvelles, plafond) ; 2026-12-01-b · un plafond de messages par cliente (audit B11) : la copie de la porte (peutOnLuiEcrire) porte le plafond du jour et de la semaine ; la fête en salle est jugée par le facteur ; 2026-12-01-a · un STOP qui tient sa promesse (audit A9) : la fête de couronne ne part plus quand le parent qui la reçoit, l’enfant ou leur numéro ont dit STOP, ni à une fiche archivée : écrite telle qu’elle partirait, mais « écarté », la raison dite (peutOnLuiEcrire) ; 2026-11-11-a · ce qui va partir : une fête arrêtée d’avance, ou d’un modèle en pause, ne se dépose pas ; M. et Mme devant le prénom';
+const VERSION = '2026-12-18-b · la copie de l’arrêt d’avance : une confirmation déplacée a sa propre clé ; rien ne change ici ; 2026-12-18-a · la copie de la porte (peutOnLuiEcrire) connaît le genre relance-devis (Rubis, lot 2b), un service comme la relance d’une facture : rien ne change à ce qui part ; 2026-12-09-a · l’Étoile de l’Avent : la copie de la porte (peutOnLuiEcrire) connaît le genre etoile-de-l-avent, une nouvelle (STOP, accord des nouvelles, plafond) ; 2026-12-01-b · un plafond de messages par cliente (audit B11) : la copie de la porte (peutOnLuiEcrire) porte le plafond du jour et de la semaine ; la fête en salle est jugée par le facteur ; 2026-12-01-a · un STOP qui tient sa promesse (audit A9) : la fête de couronne ne part plus quand le parent qui la reçoit, l’enfant ou leur numéro ont dit STOP, ni à une fiche archivée : écrite telle qu’elle partirait, mais « écarté », la raison dite (peutOnLuiEcrire) ; 2026-11-11-a · ce qui va partir : une fête arrêtée d’avance, ou d’un modèle en pause, ne se dépose pas ; M. et Mme devant le prénom';
 
 /** Numéro béninois → format international sans « + » (copie de rappels-j1). */
 const numeroIntl = (brut: string | undefined): string | null => {
@@ -314,7 +314,7 @@ type VerdictDAvance =
 /** Ce qu'une ligne d'envoi porte et que la clé lit. */
 type LigneDAvance = {
   id?: unknown; type?: unknown; genre?: unknown; apptId?: unknown; seanceId?: unknown; invoiceId?: unknown; rang?: unknown;
-  clientId?: unknown; teteId?: unknown; subId?: unknown; campagneId?: unknown; dateRdv?: unknown; anniversaire?: unknown;
+  clientId?: unknown; teteId?: unknown; subId?: unknown; campagneId?: unknown; dateRdv?: unknown; heure?: unknown; anniversaire?: unknown;
   colis?: { genre?: unknown; modele?: unknown; repli?: { modele?: unknown } | null } | null;
   [k: string]: unknown;
 };
@@ -333,7 +333,27 @@ function cleDuMessage(l: LigneDAvance | null | undefined): string {
   const type = motDAvance(l?.type);
   const id = motDAvance(l?.id);
   const rdv = motDAvance(l?.apptId);
-  if ((type === 'rappel-j1' || type === 'confirmation' || type === 'reprise-j3') && rdv) return `${type}:${rdv}`;
+  /* DÉPLACÉ, UN AUTRE MESSAGE (18 décembre 2026, après l'essai réel du
+     15 décembre). Un rendez-vous déplacé (par l'équipe, Opale au Trône ou
+     elle-même) reçoit sa confirmation sous une ligne neuve qui porte sa
+     place : `conf-<rdv>-AAAAMMJJHHMM-<canal>` (cleDeLaConfirmation,
+     confirmation-rdv). Sa clé la porte aussi : « Ne pas envoyer » posé sur
+     la confirmation de 9 h ne tait plus celle de 11 h, et l'arrêt d'une
+     confirmation déplacée ne vaut que pour sa place. Une confirmation jamais
+     déplacée garde sa clé d'avant. La place dite par la ligne (`dateRdv`,
+     `heure`) l'emporte sur celle de son identifiant : le facteur recolle à
+     la nouvelle heure une ligne qui attend encore (deux déplacements en
+     dix minutes), et la clé suit ce que le message dira. */
+  if (type === 'confirmation' && rdv) {
+    const prefixe = `conf-${rdv}-`;
+    const place = id.startsWith(prefixe) ? /^(\d{12})-[a-z]+$/.exec(id.slice(prefixe.length))?.[1] : undefined;
+    if (!place) return `confirmation:${rdv}`;
+    const jour = motDAvance(l?.dateRdv);
+    const heure = motDAvance(l?.heure);
+    const dite = /^\d{4}-\d{2}-\d{2}$/.test(jour) && /^\d{2}:\d{2}$/.test(heure) ? `${jour.replace(/-/g, '')}${heure.replace(':', '')}` : place;
+    return `confirmation:${rdv}:${dite}`;
+  }
+  if ((type === 'rappel-j1' || type === 'reprise-j3') && rdv) return `${type}:${rdv}`;
   if (type === 'point-apres' || type === 'point-avant') {
     const seance = motDAvance(l?.seanceId) || rdv;
     if (seance) return `${type}:${seance}`;
