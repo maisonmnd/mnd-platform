@@ -14,7 +14,7 @@ Yéman, le 18 décembre, après avoir dû faire deux gestes pour la séance d'hi
 
 **Bancs.** `verifie-ce-que-savait-la-fenetre` (contrôle 6 et quatre pannes neuves), `verifie-regler-la-seance` (le geste du passé, deux `memePasse` au Carnet), `verifie-mnd-pay` (libellé) ; les bancs qui lisent le Carnet comparés au tronc.
 
-## RUBIS, LOT 2c, LE CARNET DES CONSULTATIONS : 18 décembre 2026, CONSTRUIT (à mettre en ligne : la migration `0302_le_carnet_des_consultations.sql`, PUIS le Trône ; aucune fonction, aucun secret, aucun réglage, aucun modèle Meta)
+## RUBIS, LOT 2c, LE CARNET DES CONSULTATIONS : 18 décembre 2026, EN LIGNE (0302 PASSÉE à 07:38:43Z @ 63effee0b, NE PAS LA RELANCER ; relue : RLS allumée, une politique `consultations_rubis_maison` pour authenticated, déclencheurs `a_rien_a_ecrire`, `consultations_rubis_touch`, `z_l_heure_ne_bouge_pas`, temps réel 1 ; Trône build 20261218105326 @ f8d1555ee, gh-pages 040a38569 à 10:56:52Z, 877/877 fichiers identiques au servi)
 
 Troisième morceau de « construis lot 2 » (18 décembre). Jusqu'ici une consultation ne vivait que sur le poste qui la menait : un second poste ne la voyait pas et créait un second devis ; la suivante repartait de rien.
 
@@ -35,7 +35,7 @@ Troisième morceau de « construis lot 2 » (18 décembre). Jusqu'ici une consul
 
 **Ce qui reste du lot 2.** Rien : 2a, 2b, 2c construits. Rien n'a encore été essayé avec elle sur une vraie tête.
 
-## RUBIS, LOT 2b, LA RELANCE À TROIS JOURS : 18 décembre 2026, CONSTRUIT (à mettre en ligne : `envois-partent` « 2026-12-18-b », les cinq autres copies de la porte « 2026-12-18-a », le modèle Meta `devis_pret`, puis le Trône ; aucune migration, aucun secret, aucun réglage)
+## RUBIS, LOT 2b, LA RELANCE À TROIS JOURS : 18 décembre 2026, EN LIGNE (envois-partent v69 « 2026-12-18-b » ; avis-google v81, confirmation-rdv v98, rappels-j1 v105, whatsapp-envoi v74 « 2026-12-18-a », verify_jwt gardés ; fete-de-couronne non déployée, jamais mise en ligne ; `devis_pret` APPROUVÉ chez Meta, Utility, ID 1456369680901059, coché au Trône par `supabase/reglage_devis_pret_approuve_20261218.sql`, PASSÉ à 07:38:59Z, NE PAS LE RELANCER ; Trône build 20261218105326 @ f8d1555ee, gh-pages 040a38569 à 10:56:52Z, 877/877 fichiers identiques au servi ; aucune migration, aucun secret)
 
 Deuxième morceau de « construis lot 2 » (18 décembre). Sa règle : « une seule relance, à J+3 ».
 
