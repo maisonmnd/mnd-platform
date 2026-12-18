@@ -199,8 +199,9 @@ const payer = (i: number, tx: string) => appelle(DEVIS, { action: 'payer', jeton
 
 const vDevis = await appelle(DEVIS);
 const vBoutique = await appelle(BOUTIQUE);
-dit('V0 les deux fonctions disent leur version (2026-12-16-a)', [200, true, 200, '2026-12-16-a'],
-  [vDevis.status, String(vDevis.corps.version ?? '').startsWith('2026-12-16-a'), vBoutique.status, vBoutique.corps.version]);
+/* Les devis peuvent porter une version plus récente (Rubis, lot 2, 2026-12-18-a) : jamais plus ancienne qu'A1. */
+dit('V0 les deux fonctions disent leur version (2026-12-16-a, ou plus recente pour les devis)', [200, true, 200, '2026-12-16-a'],
+  [vDevis.status, String(vDevis.corps.version ?? '').slice(0, 12) >= '2026-12-16-a', vBoutique.status, vBoutique.corps.version]);
 
 /* ── LE DEVIS : LA PAGE PAIE ──────────────────────────────────────────── */
 /* D1 · La transaction d'un autre devis, déjà au registre sous sa référence. */

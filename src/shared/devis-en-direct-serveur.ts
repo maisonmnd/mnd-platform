@@ -33,7 +33,10 @@ async function appel(corps: Record<string, unknown>): Promise<ReponseDuDevis> {
 }
 
 export const lisLeDevis = (jeton: string) => appel({ action: 'lire', jeton });
-export const valideLeDevis = (jeton: string, modele: string, options: string[]) => appel({ action: 'valider', jeton, modele, options });
+/** `version` : la marque de l'offre qu'elle a lue (Rubis, 18 décembre 2026).
+    Un devis ajusté depuis par la Maison se relit avant de se valider. */
+export const valideLeDevis = (jeton: string, modele: string, options: string[], version?: string) =>
+  appel({ action: 'valider', jeton, modele, options, ...(version ? { version } : {}) });
 export const accepteLeDevis = (jeton: string) => appel({ action: 'accepter', jeton });
 export const confirmeLaPlace = (jeton: string, jour: string, heure: string) => appel({ action: 'confirmer', jeton, jour, heure });
 /** L'ACOMPTE EN LIGNE — 23 novembre 2026. La page ne dit qu'une chose : la
@@ -48,6 +51,7 @@ export const DIT_DU_DEVIS: Record<string, string> = {
   lien: 'Ce lien est incomplet. Demandez-en un nouveau à la Maison.',
   lien_introuvable: 'Ce devis n’est plus là. Demandez-en un nouveau à la Maison.',
   choix: 'Ce choix n’est plus celui du devis. Relisez-le, ou écrivez à la Maison.',
+  devis_change: 'La Maison vient d’ajuster votre devis. Relisez-le, puis validez.',
   pas_valide: 'Validez d’abord vos choix : le devis se lit avant de s’accepter.',
   deja_accepte: 'Ce devis est déjà accepté : écrivez à la Maison pour le changer.',
   place: 'Cette place n’est plus proposée. Choisissez-en une autre.',

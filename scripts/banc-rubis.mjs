@@ -12,6 +12,14 @@
         lignes au Catalogue, son bilan au registre, ses réponses sur sa fiche,
         et la fenêtre du rendez-vous pour poser la séance ;
      5. reprise : la même consultation ne crée pas une seconde pièce ;
+     7. SON TÉLÉPHONE (lot 2) : « Ouvrir sur son téléphone » pose une pièce sans
+        ligne et son offre ; SA PAGE (devis.html, la fonction jouée par le banc
+        avec les règles de shared/devis-en-direct) lit ses propositions, refuse
+        un « Valider » sur un devis ajusté entre-temps, écrit son choix ; le
+        Trône le suit, rouvre ses choix ; elle choisit encore, accepte, prend sa
+        place ; « Remettre le bilan » ne touche pas à ses lignes et la séance se
+        pose à SA place ; une nouvelle venue, une cliente sans rendez-vous :
+        le devis reste à la Maison ;
      6. au téléphone, rien ne déborde.
    L'horloge est figée au vendredi 18 décembre 2026, 10 h à Cotonou. Toutes les
    données sont inventées. */
@@ -21,13 +29,14 @@ import { spawn, execSync } from 'node:child_process';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { pathToFileURL } from 'node:url';
+import { build } from 'esbuild';
 
 const racine = path.resolve(import.meta.dirname, '..');
 const captures = process.argv[2] || '';
 if (captures) mkdirSync(captures, { recursive: true });
 const dejaConstruit = process.env.BANC_CONSTRUIT || '';
 const construit = dejaConstruit || mkdtempSync(path.join(tmpdir(), 'banc-rubis-'));
-if (!dejaConstruit || !existsSync(path.join(construit, 'index.html'))) {
+if (!dejaConstruit || !existsSync(path.join(construit, 'index.html')) || !existsSync(path.join(construit, 'devis.html'))) {
   console.log('Construction du Trone (serveur injoignable)...');
   /* Le défaut de ce poste (voir banc-des-fiches-de-procedure) : esbuild ne
      peut pas effacer son fichier temporaire ; on le fait passer par son canal. */
@@ -50,7 +59,7 @@ fs.writeFile = function (fichier, ...reste) {
     execSync(`npx vite build --outDir "${construit}" --emptyOutDir --logLevel error`, {
       cwd: racine, stdio: 'ignore',
       env: {
-        ...process.env, VITE_APPS: 'trone', VITE_SUPABASE_URL: 'http://127.0.0.1:9', VITE_SUPABASE_ANON_KEY: 'faux', VITE_ALLOW_OPEN: 'false', VITE_BUILD_ID: 'banc', VITE_BASE: '/',
+        ...process.env, VITE_APPS: 'trone,devis', VITE_SUPABASE_URL: 'http://127.0.0.1:9', VITE_SUPABASE_ANON_KEY: 'faux', VITE_ALLOW_OPEN: 'false', VITE_BUILD_ID: 'banc', VITE_BASE: '/',
         NODE_OPTIONS: `${process.env.NODE_OPTIONS ?? ''} --import ${pathToFileURL(prechargement).href}`.trim(),
       },
     });
@@ -108,6 +117,64 @@ const session = () => {
 };
 const ENTETES = [{ name: 'Access-Control-Allow-Origin', value: '*' }, { name: 'Access-Control-Allow-Headers', value: '*' }, { name: 'Access-Control-Allow-Methods', value: 'GET, POST, OPTIONS' }, { name: 'Content-Type', value: 'application/json' }];
 const rend = (requestId, code, corps) => cdp('Fetch.fulfillRequest', { requestId, responseCode: code, responseHeaders: ENTETES, body: Buffer.from(JSON.stringify(corps)).toString('base64') });
+
+/* ── LA FONCTION DU DEVIS, JOUÉE PAR LE BANC (lot 2) ──
+   `devis-en-direct` n'est pas jointe : le banc rejoue ses quatre gestes (lire,
+   valider, accepter, confirmer) avec les MÊMES règles, celles de
+   `shared/devis-en-direct.ts`, dont la fonction porte la copie mot pour mot ;
+   `verifie-le-devis-en-direct` tient la copie et la fonction à ces règles.
+   La pièce vit ici, comme dans la base : le banc la passe du Trône à la
+   fonction, et de la fonction au Trône. */
+const regles = mkdtempSync(path.join(tmpdir(), 'banc-rubis-regles-'));
+await build({ entryPoints: [path.join(racine, 'src/shared/devis-en-direct.ts')], bundle: true, format: 'esm', platform: 'node', outfile: path.join(regles, 'dv.mjs'), logLevel: 'error' });
+const DV = await import(pathToFileURL(path.join(regles, 'dv.mjs')).href);
+const fonction = { piece: null, versions: [], gestes: [] };
+const laPage = () => DV.pageDuDevisEnDirect({ devis: fonction.piece, maintenant: new Date() });
+const joue = (b) => {
+  fonction.gestes.push(String(b.action ?? ''));
+  const d = fonction.piece;
+  if (!d || d.lienDuDevis?.jeton !== String(b.jeton ?? '')) return [200, { ok: true, page: { etat: 'introuvable' } }];
+  const l = d.lienDuDevis;
+  const quand = new Date().toISOString();
+  if (b.action === 'lire') {
+    if (!l.ouvertLe) fonction.piece = { ...d, lienDuDevis: { ...l, ouvertLe: quand } };
+    return [200, { ok: true, page: laPage() }];
+  }
+  if (b.action === 'valider') {
+    fonction.versions.push(b.version ?? null);
+    if (l.valideLe) return [200, { ok: true, deja: true, page: laPage() }];
+    if (l.accepteLe) return [409, { error: 'deja_accepte' }];
+    const choix = { modele: String(b.modele ?? '').trim(), options: Array.isArray(b.options) ? b.options.map(String) : [] };
+    if (!DV.choixValable(d.devisDuFauteuil, choix)) return [400, { error: 'choix' }];
+    const v = String(d.devisDuFauteuil?.version ?? '');
+    if (v && b.version != null && String(b.version) !== v) return [409, { error: 'devis_change', page: laPage() }];
+    const { lignes, deductionXof, remiseXof, libelle } = DV.lignesDuChoix(d.devisDuFauteuil, choix, Number(d.devisDuFauteuil?.deductionXof) || 0);
+    if (!lignes.length) return [400, { error: 'choix' }];
+    fonction.piece = {
+      ...d, status: 'envoyée',
+      lines: lignes.map((x, i) => ({ ...x, id: `dv-${String(b.jeton).slice(0, 8)}-${i + 1}`, label: x.label, qty: x.qty, unitXof: x.unitXof, discountPct: x.discountPct ?? 0, discountXof: x.discountXof ?? 0 })),
+      globalDiscountPct: 0, globalDiscountXof: deductionXof + remiseXof, ...(libelle ? { discountLabel: libelle } : {}),
+      choixDeLaCliente: { modele: choix.modele, options: choix.options, valideLe: quand },
+      lienDuDevis: { ...l, valideLe: quand },
+    };
+    return [200, { ok: true, page: laPage() }];
+  }
+  if (b.action === 'accepter') {
+    if (l.accepteLe) return [200, { ok: true, deja: true, page: laPage() }];
+    if (!l.valideLe) return [409, { error: 'pas_valide', page: laPage() }];
+    fonction.piece = { ...d, status: 'acceptée', lienDuDevis: { ...l, accepteLe: quand } };
+    return [200, { ok: true, page: laPage() }];
+  }
+  if (b.action === 'confirmer') {
+    const jour = String(b.jour ?? '').trim();
+    const heure = String(b.heure ?? '').trim();
+    if (!(d.devisDuFauteuil?.places ?? []).some((x) => x.jour === jour && x.heure === heure)) return [400, { error: 'place' }];
+    if (!l.accepteLe) return [409, { error: 'pas_accepte' }];
+    fonction.piece = { ...d, status: 'confirmé', lienDuDevis: { ...l, place: { jour, heure }, placeLe: quand } };
+    return [200, { ok: true, page: laPage() }];
+  }
+  return [400, { error: 'action' }];
+};
 ws.addEventListener('message', (e) => {
   const m = JSON.parse(e.data);
   if (m.id && enCours.has(m.id)) { enCours.get(m.id)(m); enCours.delete(m.id); }
@@ -127,6 +194,12 @@ ws.addEventListener('message', (e) => {
     const ligne = { data: { [UID]: {} }, updated_at: new Date(INSTANT).toISOString() };
     void rend(requestId, 200, /vnd\.pgrst\.object/.test(veut) ? ligne : [ligne]); return;
   }
+  if (/\/functions\/v1\/devis-en-direct/.test(request.url)) {
+    let corps = {};
+    try { corps = JSON.parse(request.postData ?? '{}'); } catch { corps = {}; }
+    const [code, reponse] = joue(corps);
+    void rend(requestId, code, reponse); return;
+  }
   void cdp('Fetch.failRequest', { requestId, errorReason: 'ConnectionRefused' });
 });
 await cdp('Runtime.enable');
@@ -138,7 +211,7 @@ await cdp('Page.addScriptToEvaluateOnNewDocument', { source: `(() => {
   class Figee extends Vraie { constructor(...a) { if (a.length === 0) super(fige); else super(...a); } static now() { return fige; } }
   globalThis.Date = Figee;
 })();` });
-await cdp('Fetch.enable', { patterns: [{ urlPattern: '*/auth/v1/token*' }, { urlPattern: '*/auth/v1/user*' }, { urlPattern: '*/rest/v1/staff*' }, { urlPattern: '*/rest/v1/documents*key=eq.mnd_staff_access*' }] });
+await cdp('Fetch.enable', { patterns: [{ urlPattern: '*/auth/v1/token*' }, { urlPattern: '*/auth/v1/user*' }, { urlPattern: '*/rest/v1/staff*' }, { urlPattern: '*/rest/v1/documents*key=eq.mnd_staff_access*' }, { urlPattern: '*/functions/v1/devis-en-direct*' }] });
 
 let ko = 0;
 const ascii = (s) => String(s).replace(/[^\x20-\x7e]/g, (c) => `\\u${c.charCodeAt(0).toString(16).padStart(4, '0')}`);
@@ -331,6 +404,165 @@ const vu7 = await ecran();
 dit('… et l écran le dit', /rien ne part chez elle sans rendez-vous/.test(vu7) && /gardé à la Maison/.test(vu7), vu7.slice(0, 120));
 dit('ses 120 locks sont sur sa fiche', neuve7?.lockCount === 120 || (neuve7?.comptages ?? []).some((x) => x.locks === 120), JSON.stringify([neuve7?.lockCount, neuve7?.comptages]));
 
+/* ── 7. SON TÉLÉPHONE, EN DIRECT (lot 2) ──
+   Le Trône ouvre ses propositions ; sa page les lit ; la Maison ajuste son
+   devis pendant qu'elle lit ; elle valide, la consultation rouvre ses choix,
+   elle valide encore, accepte, prend sa place ; le Trône suit chacun de ses
+   gestes, et « Remettre le bilan » ne touche pas à ses lignes. */
+const BROUILLON_TEL = { ...VIDE, client: 'cl-k', bilan: 4, locks: 136, longueur: 1, rep: REP, temps: 2 };
+const carte = () => evalue(`document.querySelector('[data-rubis="telephone"]')?.innerText ?? ''`).then(plat);
+const etapesFaites = () => evalue(`[...document.querySelectorAll('[data-rubis="telephone"] ol li')].filter((x) => getComputedStyle(x).backgroundColor === 'rgb(30, 33, 80)').map((x) => x.textContent.trim())`);
+const debordeTel = async () => evalue(`[...document.querySelectorAll('.rubis *')].filter((e) => e.getBoundingClientRect().right > window.innerWidth + 1 && e.getBoundingClientRect().width > 0).length`);
+/* Sa page : la carte d'une proposition, par son nom (le premier texte de la carte, pas ce qu'elle contient). */
+const prendLaProposition = async (nom) => { const ok = await evalue(`(() => { const b = [...document.querySelectorAll('.dv-carte-choix')].find((x) => (x.children[1]?.childNodes[0]?.textContent ?? '').trim() === ${JSON.stringify(nom)}); if (b) b.click(); return !!b; })()`); await attend(500); return ok; };
+const pageDuTelephone = async () => plat(await evalue('document.body.innerText'));
+/* La pièce passe de la fonction au Trône : la base la rend, le Trône la relit. */
+const rendAuTrone = (piece) => evalue(`(() => { const k = 'trone::mnd_invoices'; const l = JSON.parse(localStorage.getItem(k) || '[]'); localStorage.setItem(k, JSON.stringify(l.map((i) => (i.id === ${JSON.stringify(piece.id)} ? ${JSON.stringify(piece)} : i)))); return true; })()`);
+const ouvreLeTrone = async () => {
+  await cdp('Page.navigate', { url: `${origine}/` });
+  await attend(7000);
+  await ouvre('#/la-consultation');
+  await attendQue(`!!document.querySelector('[data-rubis="telephone"]')`, 12000);
+  await attend(2000);
+};
+const ouvreSaPage = async (jeton, attendu) => {
+  await cdp('Page.navigate', { url: `${origine}/devis.html?d=${jeton}` });
+  return attendQue(`${attendu}.test(document.body.innerText)`, 12000);
+};
+
+await seme({ 'trone::mnd_rubis_ecrits': {}, 'trone::mnd_rubis_brouillon': BROUILLON_TEL });
+await evalue('location.reload()');
+await attend(7000);
+await ouvre('#/la-consultation');
+await attendQue(`!!document.querySelector('[data-rubis="telephone"]')`, 12000);
+const vu8 = await ecran();
+dit('la carte « Son téléphone » est avec ses propositions, prête', /Elle lit ses propositions, et dit oui d’un toucher\./.test(await carte()), await carte());
+dit('« Ouvrir sur son téléphone »', await clique('Ouvrir sur son téléphone'));
+await attendQue(`(JSON.parse(localStorage.getItem('trone::mnd_invoices') || '[]')).length > 0`, 6000);
+await attend(800);
+const piece8 = ((await lu('mnd_invoices')) ?? [])[0];
+const offre8 = piece8?.devisDuFauteuil;
+dit('une pièce, et sans ligne : ses propositions sont dans l offre', ((await lu('mnd_invoices')) ?? []).length === 1 && piece8?.kind === 'devis' && piece8.status === 'envoyée' && piece8.lines.length === 0 && piece8.clientId === 'cl-k', JSON.stringify([piece8?.kind, piece8?.status, piece8?.lines?.length]));
+dit('son lien et son offre : 2 a 4 propositions, ses places, 30 % d acompte, une marque', /^[2-9a-hjkmnp-z]{14}$/.test(piece8?.lienDuDevis?.jeton ?? '') && offre8?.propositions === true && offre8.modeles.length >= 2 && offre8.modeles.length <= 4 && (offre8.places ?? []).length >= 2 && offre8.acomptePct === 30 && /^o[0-9a-z]+$/.test(offre8.version ?? ''), JSON.stringify([offre8?.modeles?.map((m) => [m.id, m.nom, m.xof]), offre8?.places, offre8?.version]));
+dit('chaque proposition porte ses lignes, ce qu elle contient, les prestations de sa seance', (offre8?.modeles ?? []).every((m) => (m.lignes ?? []).length > 0 && (m.contenu ?? []).length > 0 && (m.prestations ?? []).length > 0), JSON.stringify(offre8?.modeles?.map((m) => [m.nom, (m.lignes ?? []).length, (m.contenu ?? []).length])));
+dit('les propositions de l offre sont celles de l ecran, a leur prix', (offre8?.modeles ?? []).every((m) => vu8.includes(m.nom) && vu8.includes(montant(m.xof))), JSON.stringify(offre8?.modeles?.map((m) => [m.nom, montant(m.xof), vu8.includes(montant(m.xof))])));
+dit('elle est au fauteuil : la piece suit son rendez-vous du jour', piece8?.apptId === 'r-jour' && !!piece8?.auFauteuil && !!piece8?.remisLe, JSON.stringify([piece8?.apptId, !!piece8?.auFauteuil, !!piece8?.remisLe]));
+dit('son QR est a l ecran, et la carte dit « Prêt »', (await evalue(`!!document.querySelector('[data-rubis="telephone"] svg')`)) && /Prêt · elle ne l’a pas encore ouvert/.test(await carte()), await carte());
+dit('rien d autre ne s ecrit : ni bilan, ni seance', ((await lu('mnd_bilans')) ?? []).length === 0 && !((await lu('mnd_appointments')) ?? []).some((a) => a.devisId), '');
+dit('« Envoyer sur son WhatsApp », hors reseau : l ecran ne le dit pas parti', (await clique('Envoyer sur son WhatsApp')) && (await attendQue(`/son lien partira dès son retour|Son lien n’est pas parti/.test(document.body.innerText)`, 8000)), plat(await evalue(`document.querySelector('[role=status]')?.textContent ?? ''`)));
+await cdp('Emulation.setDeviceMetricsOverride', { width: 390, height: 844, deviceScaleFactor: 2, mobile: true });
+await attend(900);
+dit('au telephone, la carte ouverte ne deborde pas', (await debordeTel()) === 0, String(await debordeTel()));
+await cdp('Emulation.setDeviceMetricsOverride', { width: 1360, height: 900, deviceScaleFactor: 1, mobile: false });
+await evalue(`document.querySelector('[data-rubis="telephone"]')?.scrollIntoView({ block: 'center' }); true`);
+await attend(400);
+await photo('rubis-8-son-telephone');
+
+/* ── 7 bis. SA PAGE ── */
+fonction.piece = piece8;
+dit('sa page s ouvre sur ses propositions', await ouvreSaPage(piece8.lienDuDevis.jeton, '/Vos propositions/'), (await pageDuTelephone()).slice(0, 200));
+const page9 = await pageDuTelephone();
+dit('celle conseillee, et ce que chacune contient', /conseillée/i.test(page9) && offre8.modeles.every((m) => page9.includes(m.nom) && page9.includes(montant(m.xof)) && m.contenu.every((c) => page9.includes(plat(c)))), page9.slice(0, 400));
+dit('ses locks, avec leur nombre', !offre8.locks || page9.includes(`${offre8.locks} locks`), String(offre8.locks));
+dit('aucun mot interdit sur sa page', !/extension|faux cheveux|salon/i.test(page9), '');
+dit('son ouverture revient a la piece', !!fonction.piece.lienDuDevis.ouvertLe && fonction.gestes.includes('lire'), JSON.stringify(fonction.gestes));
+await photo('rubis-9-sa-page', 390, 844, true);
+/* La Maison ajuste son devis pendant qu'elle lit (une place de moins) : la marque change. */
+const marque8 = offre8.version;
+fonction.piece = { ...fonction.piece, devisDuFauteuil: { ...fonction.piece.devisDuFauteuil, places: fonction.piece.devisDuFauteuil.places.slice(0, 2), version: `${marque8}x` } };
+const deuxieme = offre8.modeles[1];
+dit(`elle touche « ${deuxieme.nom} »`, await prendLaProposition(deuxieme.nom));
+dit('« Valider »', await clique('Valider'));
+dit('le devis a change : rien ne s ecrit, sa page le dit et se relit', (await attendQue(`/La Maison vient d’ajuster votre devis/.test(document.body.innerText)`, 6000)) && fonction.versions[0] === marque8 && !fonction.piece.lienDuDevis.valideLe, JSON.stringify(fonction.versions));
+dit('sa proposition reste celle qu elle a touchee', await evalue(`(document.querySelector('.dv-carte-choix.pris')?.children[1]?.childNodes[0]?.textContent ?? '').trim() === ${JSON.stringify(deuxieme.nom)}`));
+dit('« Valider », relu', await clique('Valider'));
+dit('elle a valide sur l offre qu elle a lue : ses lignes sont sur la piece', (await attendQue(`/Ce que vous avez retenu/.test(document.body.innerText)`, 6000)) && fonction.versions[1] === `${marque8}x` && fonction.piece.choixDeLaCliente?.modele === deuxieme.id && fonction.piece.lines.length > 0, JSON.stringify([fonction.versions, fonction.piece.choixDeLaCliente?.modele, fonction.piece.lines.length]));
+const total9 = totalDe(fonction.piece);
+dit('le total de sa page est celui de la piece', (await pageDuTelephone()).includes(montant(total9)), montant(total9));
+
+/* ── 7 ter. LE TRÔNE LA SUIT, PUIS ROUVRE SES CHOIX ── */
+await rendAuTrone(fonction.piece);
+await ouvreLeTrone();
+const brouillon10 = await lu('mnd_rubis_brouillon');
+dit('le Trone suit son choix : « Elle choisit », sa proposition', brouillon10?.issue === 'choisit' && brouillon10?.choix === 1, JSON.stringify([brouillon10?.issue, brouillon10?.choix]));
+dit('la carte : « Choix validé », son choix et son prix', /Choix validé · elle relit/.test(await carte()) && (await carte()).includes(`Son choix ${deuxieme.nom} · ${montant(total9)}`), await carte());
+dit('les pas faits : Ouvert, Choisi', JSON.stringify(await etapesFaites()) === JSON.stringify(['Ouvert', 'Choisi']), JSON.stringify(await etapesFaites()));
+dit('un toucher sur « Elle réfléchit » ne defait pas son choix', (await touche('Elle réfléchit')) && (await lu('mnd_rubis_brouillon'))?.issue === 'choisit' && /Elle a validé sur son téléphone/.test(await evalue('document.body.innerText')), '');
+dit('« Rouvrir ses choix »', await clique('Rouvrir ses choix'));
+await attend(800);
+const piece10 = ((await lu('mnd_invoices')) ?? [])[0];
+dit('la piece redevient son offre : sans ligne, sans choix, a lire', piece10?.lines.length === 0 && !piece10?.choixDeLaCliente && !piece10?.lienDuDevis?.valideLe && piece10?.status === 'envoyée' && piece10?.devisDuFauteuil?.version === marque8, JSON.stringify([piece10?.lines.length, piece10?.choixDeLaCliente, piece10?.lienDuDevis?.valideLe, piece10?.status, piece10?.devisDuFauteuil?.version]));
+dit('l ecran aussi : plus de choix', (await lu('mnd_rubis_brouillon'))?.issue == null && /Ses choix sont rouverts/.test(await evalue('document.body.innerText')), '');
+
+/* ── 7 quater. ELLE CHOISIT ENCORE, ACCEPTE, PREND SA PLACE ── */
+fonction.piece = piece10;
+dit('sa page lui remontre ses propositions', await ouvreSaPage(piece10.lienDuDevis.jeton, '/Vos propositions/'), '');
+const premiere = offre8.modeles[0];
+dit(`elle touche « ${premiere.nom} », puis « Valider »`, (await prendLaProposition(premiere.nom)) && (await clique('Valider')) && (await attendQue(`/Ce que vous avez retenu/.test(document.body.innerText)`, 6000)), JSON.stringify(fonction.versions));
+dit('« Oui, j’accepte le devis »', (await clique('Oui, j’accepte le devis')) && (await attendQue(`/Quand venez-vous/.test(document.body.innerText)`, 6000)), '');
+const placeVoulue = offre8.places[1];
+const joursOfferts = [...new Set(offre8.places.map((x) => x.jour))];
+dit('son jour, son heure', await evalue(`(() => { const j = document.querySelectorAll('.dv-jour')[${joursOfferts.indexOf(placeVoulue.jour)}]; if (!j) return false; j.click(); return true; })()`) && (await attend(400), true) && await evalue(`(() => { const h = [...document.querySelectorAll('.dv-heure')].find((x) => x.textContent.trim() === ${JSON.stringify(placeVoulue.heure)}); if (!h) return false; h.click(); return true; })()`), JSON.stringify(placeVoulue));
+await attend(400);
+dit('« Oui, je confirme ma place »', (await clique('Oui, je confirme ma place')) && (await attendQue(`/L’acompte la confirme/.test(document.body.innerText)`, 6000)), '');
+const acompte11 = laPage().acompteXof;
+dit('sa place est tenue, l acompte de 30 % la confirme', /Acompte \(30 %\)/.test(await pageDuTelephone()) && (await pageDuTelephone()).includes(montant(acompte11)) && fonction.piece.status === 'confirmé' && fonction.piece.lienDuDevis.place?.jour === placeVoulue.jour && fonction.piece.lienDuDevis.place?.heure === placeVoulue.heure, JSON.stringify([acompte11, fonction.piece.status, fonction.piece.lienDuDevis.place]));
+dit('les moyens et le sceau ont leurs regles : plus de boutons bruts au moment de payer', await evalue(`(() => { const p = document.querySelector('.dv-puce'); const g = document.querySelector('.rg-sceau__geste'); const m = document.querySelector('.dv-moyens'); return !!p && !!g && !!m && getComputedStyle(p).borderRadius === '3px' && getComputedStyle(g).width === '78px' && !/Cormorant/.test(getComputedStyle(m).fontFamily); })()`));
+await photo('rubis-10-sa-place', 390, 844, true);
+
+await rendAuTrone(fonction.piece);
+await ouvreLeTrone();
+const brouillon12 = await lu('mnd_rubis_brouillon');
+const total12 = totalDe(fonction.piece);
+dit('le Trone suit : sa proposition, sa place', brouillon12?.issue === 'choisit' && brouillon12?.choix === 0 && brouillon12?.date === 1, JSON.stringify([brouillon12?.issue, brouillon12?.choix, brouillon12?.date]));
+dit('la carte : « Place choisie », son choix, sa place', /Place choisie · acompte attendu/.test(await carte()) && (await carte()).includes(`Son choix ${premiere.nom} · ${montant(total12)}`) && /Sa place/.test(await carte()), await carte());
+dit('les pas faits : Ouvert, Choisi, Accepté, Place', JSON.stringify(await etapesFaites()) === JSON.stringify(['Ouvert', 'Choisi', 'Accepté', 'Place']), JSON.stringify(await etapesFaites()));
+const corps12 = plat(await evalue('document.body.innerText'));
+dit('le bandeau : « Elle a pris sa place … Posez-la au Carnet. »', /Elle a pris sa place : .+ à .+\. Posez-la au Carnet\./.test(corps12) && /Poser la séance/.test(corps12), corps12.slice(0, 160));
+await evalue(`document.querySelector('[data-rubis="telephone"]')?.scrollIntoView({ block: 'center' }); true`);
+await attend(400);
+await photo('rubis-11-le-trone-suit');
+
+/* ── 7 quinquies. « REMETTRE LE BILAN » NE TOUCHE PAS À SES LIGNES ── */
+const lignes12 = JSON.stringify(fonction.piece.lines);
+dit('« Remettre le bilan »', await touche('Remettre le bilan'));
+await attendQue(`(JSON.parse(localStorage.getItem('trone::mnd_bilans') || '[]')).length > 0`, 9000);
+await attend(1200);
+const piece13 = ((await lu('mnd_invoices')) ?? [])[0];
+dit('toujours un devis : ses lignes, sa remise, son statut, tels que sa page les a ecrits', ((await lu('mnd_invoices')) ?? []).length === 1 && JSON.stringify(piece13?.lines) === lignes12 && piece13?.globalDiscountXof === fonction.piece.globalDiscountXof && piece13?.status === 'confirmé' && piece13?.choixDeLaCliente?.modele === premiere.id, JSON.stringify([piece13?.status, piece13?.lines?.length, piece13?.globalDiscountXof]));
+dit('son bilan est au registre', ((await lu('mnd_bilans')) ?? []).length === 1, '');
+dit('la fenetre de la seance s ouvre', /Planifier la séance/.test(await evalue('document.body.innerText')), '');
+dit('la seance se garde depuis la fenetre', await clique('Mettre en attente'));
+await attendQue(`(JSON.parse(localStorage.getItem('trone::mnd_appointments') || '[]')).some((a) => a.devisId)`, 6000);
+await clique('Fermer');
+await attend(1200);
+const seance13 = ((await lu('mnd_appointments')) ?? []).find((a) => a.devisId === piece8.id);
+dit('sa seance est au Carnet a SA place, avec les prestations de son choix', !!seance13 && seance13.date === placeVoulue.jour && seance13.time === placeVoulue.heure && JSON.stringify([...(seance13.serviceIds ?? [])].sort()) === JSON.stringify([...(premiere.prestations ?? [])].sort()), JSON.stringify([seance13?.date, seance13?.time, seance13?.serviceIds, premiere.prestations]));
+const piece14 = ((await lu('mnd_invoices')) ?? [])[0];
+dit('la piece garde son rendez-vous du fauteuil ; la seance la porte', piece14?.apptId === 'r-jour' && seance13?.devisId === piece14?.id && piece14?.status === 'confirmé', JSON.stringify([piece14?.apptId, piece14?.status]));
+dit('l acompte de sa page est demande a son rendez-vous', seance13?.depositXof === acompte11 && !seance13?.depositConfirmed, JSON.stringify([seance13?.depositXof, acompte11]));
+const vu14 = await ecran();
+dit('ce qui est ecrit le dit : son telephone, son rendez-vous', /Son téléphone Place choisie · acompte attendu\./.test(vu14) && /au Carnet/.test(vu14), vu14.slice(0, 240));
+await photo('rubis-12-la-seance-de-sa-place');
+
+/* ── 7 sexies. CE QUI RESTE À LA MAISON ── */
+await seme({ 'trone::mnd_rubis_ecrits': {}, 'trone::mnd_rubis_brouillon': { ...BROUILLON_TEL, client: 'nouvelle', nomN: 'Mme N. du banc', telN: '0100000009', locks: 120 } });
+await evalue('location.reload()');
+await attend(7000);
+await ouvre('#/la-consultation');
+await attendQue(`!!document.querySelector('[data-rubis="telephone"]')`, 12000);
+dit('une nouvelle venue : la carte dit que le devis reste a la Maison, sans bouton', /Nouvelle venue sans rendez-vous : le devis reste à la Maison\./.test(await carte()) && !/Ouvrir sur son téléphone/.test(await carte()), await carte());
+await seme({
+  'trone::mnd_rubis_ecrits': {}, 'trone::mnd_rubis_brouillon': { ...BROUILLON_TEL, client: 'cl-s' },
+  'trone::mnd_clients': [...DONNEES['trone::mnd_clients'], { id: 'cl-s', branchId: M, name: 'Mme S. du banc', phone: '0100000002', city: '', persona: '', since: '2026-12-01', segments: [], lockCount: 136, longueur: 'mi-long', notes: '' }],
+});
+await evalue('location.reload()');
+await attend(7000);
+await ouvre('#/la-consultation');
+await attendQue(`!!document.querySelector('[data-rubis="telephone"]')`, 12000);
+dit('sans rendez-vous du jour ni venue : le devis reste a la Maison', /Pas de rendez-vous aujourd’hui : le devis reste à la Maison\./.test(await carte()) && !/Ouvrir sur son téléphone/.test(await carte()), await carte());
+dit('… et rien ne s est ecrit', ((await lu('mnd_invoices')) ?? []).length === 0, '');
+
 /* ── 6. AU TÉLÉPHONE ── */
 const deborde = async () => evalue(`(() => { const z = document.querySelector('.rubis'); return z ? [...document.querySelectorAll('.rubis *')].filter((e) => e.getBoundingClientRect().right > window.innerWidth + 1 && e.getBoundingClientRect().width > 0).length : -1; })()`);
 await cdp('Emulation.setDeviceMetricsOverride', { width: 390, height: 844, deviceScaleFactor: 2, mobile: true });
@@ -339,12 +571,13 @@ dit('au telephone, rien ne deborde', (await deborde()) === 0, String(await debor
 await cdp('Emulation.setDeviceMetricsOverride', { width: 1360, height: 900, deviceScaleFactor: 1, mobile: false });
 await photo('rubis-6-telephone', 390, 844, true);
 dit('aucune erreur dans la page', erreurs.length === 0, erreurs.length ? erreurs.slice(0, 3).join(' | ') : 'aucune');
-console.log(ko === 0 ? '\nRubis tient : la cliente du jour, la consultation, ses propositions, le bilan remis et ce qu il ecrit.' : `\n${ko} controle(s) en echec.`);
+console.log(ko === 0 ? '\nRubis tient : la cliente du jour, la consultation, ses propositions, son telephone en direct, le bilan remis et ce qu il ecrit.' : `\n${ko} controle(s) en echec.`);
 
 ws.close();
 chrome.kill();
 await new Promise((r) => serveur.close(r));
 await attend(500);
 try { rmSync(profil, { recursive: true, force: true }); } catch { /* Chrome tient encore un fichier */ }
+try { rmSync(regles, { recursive: true, force: true }); } catch { /* idem */ }
 if (!dejaConstruit) { try { rmSync(construit, { recursive: true, force: true }); } catch { /* idem */ } }
 process.exit(ko === 0 ? 0 : 1);

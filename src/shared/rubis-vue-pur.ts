@@ -1066,7 +1066,9 @@ export function vueRubis(S: EtatRubis, D: DonneesRubis, ctx: ContexteRubis): any
         remise: rem ? { nom: rem.nom, code: rem.code || '', pct: rem.pct || 0, xof: rem.xof || 0 } : null,
         faite: issueFaite, issue: fid === 'f3' ? (verdict ? 'verdict' : null) : issue, choix, motif: motifI != null ? MOTIFS[motifI][0] : '',
         place: place ? Object.assign({}, LIBRES[dateI]) : null,
-        consultationDeduite: deduit, acompte, reste, aPayer: netChoisi - deduit,
+        /* `consultationReglee` : la consultation cochée « réglée », avant tout choix
+           (son téléphone la déduit de la proposition qu'elle prendra, lot 2). */
+        consultationDeduite: deduit, consultationReglee: koko, acompte, reste, aPayer: netChoisi - deduit,
         relance: relanceOui || relanceF3, verdict, verdictTitre, priorite: fid === 'f3' ? R.f3_priorite || '' : '',
         messageDevis, messageRelance,
         doc: {

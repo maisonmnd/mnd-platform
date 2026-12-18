@@ -88,6 +88,9 @@ body {
 .dv-lignes { display: flex; flex-direction: column; border-top: 1px solid var(--dv-filet); }
 .dv-ligne { display: flex; justify-content: space-between; gap: 12px; padding: 8px 0; font-size: 13.5px; border-bottom: 1px solid var(--dv-filet); font-variant-numeric: tabular-nums; }
 .dv-ligne.fort { font-weight: 600; font-size: 15px; border-bottom: 0; }
+/* Ce que contient une proposition (Rubis, 18 décembre 2026) : une ligne par soin, sous son nom. */
+.dv-contenu { display: block; color: var(--dv-doux); font-size: 12px; line-height: 1.45; font-weight: 400; }
+.dv-carte-choix small.dv-contenu { font-size: 12px; }
 .dv-ligne em { font-style: normal; font-size: 10px; letter-spacing: .06em; text-transform: uppercase; color: var(--dv-cuivre); margin-left: 6px; }
 /* Les trois oui. */
 .dv-oui {
@@ -171,6 +174,84 @@ body {
 .dv-direct { display: inline-flex; align-items: center; gap: 6px; margin: 0; font-size: 12px; color: var(--dv-cuivre); }
 .dv-direct i { width: 6px; height: 6px; border-radius: 50%; background: var(--dv-cuivre-clair); }
 button:focus-visible, a:focus-visible { outline: 2px solid var(--dv-cuivre-clair); outline-offset: 2px; }
+/* L'ACOMPTE, SES MOYENS ET LE SCEAU — 18 décembre 2026 (Rubis, lot 2). Ils
+   n'avaient aucune règle sur cette page : le sceau (`ds/sceau.tsx`) porte les
+   classes de la page « Régler », dont la feuille n'est pas chargée ici, et
+   les moyens n'avaient que des noms. Elle voyait des boutons bruts au moment
+   de payer. Les mêmes règles que sur « Régler », aux rayons de la charte. */
+.dv-moyens { display: flex; flex-direction: column; gap: 8px; }
+.dv-puces { display: flex; gap: 8px; flex-wrap: wrap; }
+.dv-puce {
+  font: inherit;
+  font-size: 14px;
+  min-height: 44px;
+  padding: 10px 14px;
+  border-radius: 3px;
+  border: 1px solid var(--dv-filet);
+  background: var(--dv-carte);
+  color: var(--dv-indigo);
+  cursor: pointer;
+}
+.dv-puce--on { background: var(--dv-indigo); border-color: var(--dv-indigo); color: var(--dv-ivoire); }
+.dv-puce:disabled { opacity: .45; cursor: default; }
+.rg-sceau {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 14px;
+  border-top: 1px solid var(--dv-filet);
+  padding-top: 14px;
+}
+.rg-du { display: grid; gap: 2px; }
+.rg-du small { font-size: 10.5px; letter-spacing: .14em; text-transform: uppercase; color: var(--dv-doux); }
+.rg-du strong {
+  font-family: 'Cormorant Garamond', Georgia, 'Times New Roman', serif;
+  font-weight: 300;
+  font-size: 30px;
+  line-height: 1;
+  font-variant-numeric: tabular-nums;
+}
+.rg-du span { font-size: 11px; color: var(--dv-doux); }
+/* Le sceau est un disque : son cercle est sa forme, pas un rayon de carte. */
+.rg-sceau__geste {
+  position: relative;
+  flex: none;
+  width: 78px;
+  height: 78px;
+  padding: 0;
+  border: 0;
+  border-radius: 50%;
+  background: none;
+  cursor: pointer;
+  touch-action: none;
+  user-select: none;
+  -webkit-user-select: none;
+  -webkit-touch-callout: none;
+}
+.rg-sceau__geste:disabled { opacity: .45; cursor: default; }
+.rg-sceau__svg { display: block; width: 100%; height: 100%; }
+.rg-sceau__piste { stroke: var(--dv-filet); stroke-width: 3; }
+.rg-sceau__tour {
+  stroke: var(--dv-indigo);
+  stroke-width: 3;
+  stroke-dasharray: 100;
+  stroke-dashoffset: 100;
+  transform: rotate(-90deg);
+  transform-origin: 50% 50%;
+}
+.rg-sceau__geste.tient .rg-sceau__tour { stroke-dashoffset: 0; transition: stroke-dashoffset 1.1s linear; }
+.rg-sceau__fond { fill: var(--dv-cuivre-clair); }
+.rg-sceau__anneau { stroke: var(--dv-carte); stroke-width: .8; opacity: .55; }
+.rg-sceau__picto {
+  position: absolute;
+  inset: 0;
+  margin: auto;
+  width: 30px;
+  height: auto;
+  pointer-events: none;
+}
+.rg-sceau-pose { width: 132px; height: 132px; display: block; }
+.rg-sceau-pose--petit { width: 54px; height: 54px; }
 /* « Changer de moyen » (23 novembre 2026) : un lien, sous le sceau, pendant le paiement. */
 .dv-lien { font: inherit; font-size: 14px; border: 0; padding: 8px 6px; background: none; color: var(--dv-cuivre); text-decoration: underline; text-underline-offset: 3px; cursor: pointer; }
 

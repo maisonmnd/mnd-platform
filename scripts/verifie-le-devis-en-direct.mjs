@@ -50,7 +50,15 @@ const PANNES = [
   ['un rendez-vous annule ouvre la porte', REMISE, "  const duJour = ctx.rdvs.filter((a) => a.status !== 'annulé' && jourDeLInstant(a.date) === ctx.aujourdhui && tetes.includes(a.clientId));", "  const duJour = ctx.rdvs.filter((a) => jourDeLInstant(a.date) === ctx.aujourdhui && tetes.includes(a.clientId));"],
   /* La pièce et la page */
   ['le modèle conseillé est ignoré', PIECE, '  const m = o.modeles.find((x) => x.id === c?.modele) ?? o.modeles.find((x) => x.id === o.modeleConseille) ?? o.modeles[0];', '  const m = o.modeles.find((x) => x.id === c?.modele) ?? o.modeles[0];'],
-  ['la consultation n est plus déduite', PIECE, '  const deduite = Math.min(Math.max(0, Math.round(brut)), Math.max(0, Math.round(Number(consultationRegleeXof) || 0)));', '  const deduite = 0;'],
+  ['la consultation n est plus déduite', PIECE, '  const deduite = Math.min(Math.max(0, Math.round(brut) - remiseXof), Math.max(0, Math.round(Number(consultationRegleeXof) || 0)));', '  const deduite = 0;'],
+  /* Les propositions de Rubis (18 décembre 2026, lot 2) */
+  ['la proposition choisie s ecrit en une seule ligne', PIECE, '  const entiere = lignesDuModele(v.modele);', '  const entiere = null as ReturnType<typeof lignesDuModele>;'],
+  ['des lignes qui ne font pas le prix s ecrivent quand meme', PIECE, '  if (Math.round(somme) - remiseXof !== Math.max(0, Math.round(Number(m.xof) || 0))) return null;', ''],
+  ['la remise de la proposition n est plus nommee', PIECE, "    ? [deduite > 0 ? LIBELLE_DE_LA_CONSULTATION_DEDUITE : '', remiseXof > 0 ? entiere.remiseNom || 'Remise' : ''].filter(Boolean).join(' · ')", "    ? ''"],
+  ['sa page recoit les lignes de la piece', PIECE, '      id: m.id, nom: m.nom, xof: Math.round(m.xof), dureeMin: Math.round(Number(m.dureeMin) || 0),', '      id: m.id, nom: m.nom, xof: Math.round(m.xof), dureeMin: Math.round(Number(m.dureeMin) || 0), lignes: m.lignes,'],
+  ['la fonction oublie la remise de la proposition', FN_DEVIS, '      globalDiscountXof: deductionXof + remiseXof,', '      globalDiscountXof: deductionXof,'],
+  ['un devis ajuste se valide sans se relire', FN_DEVIS, 'if (versionDeLOffre && b.version != null && String(b.version) !== versionDeLOffre) {', 'if (false) {'],
+  ['la page valide sans dire l offre qu elle a lue', PAGE_DEVIS, 'valideLeDevis(jeton, modele, options, page.version)', 'valideLeDevis(jeton, modele, options)'],
   ['l option incluse n est plus offerte', PIECE, "discountPct: x.etat === 'incluse' ? 100 : 0", 'discountPct: 0'],
   ['la page donne le nom de famille', PIECE, "    prenom: String(o.prenom ?? '').trim().replace(/\\s+/g, ' ') || String(d.clientName ?? '').trim().split(/\\s+/)[0] || '',", "    prenom: String(d.clientName ?? ''),"],
   ['l etat du devis oublie l acceptation', PIECE, "  if (l.accepteLe || d.status === 'acceptée') return 'accepte';", "  if (l.placeLe) return 'accepte';"],

@@ -77,9 +77,31 @@ export type LienDuDevis = {
   paiement?: PaiementDuDevis;
 };
 
+/** UNE LIGNE D'UNE PROPOSITION — 18 décembre 2026 (Rubis, lot 2). La
+    consultation réinventée ne propose pas un modèle mais deux à quatre
+    PROPOSITIONS, chacune faite de plusieurs lignes du Catalogue (la séance,
+    les venues d'après, la Gamme). La proposition qu'elle choisit doit devenir
+    la pièce LIGNE À LIGNE, avec ses prestations : c'est d'elles que le Carnet
+    pose la séance. Le Trône les écrit dans l'offre ; le téléphone n'en renvoie
+    toujours qu'un identifiant. */
+export type LigneDuModele = {
+  label: string; qty: number; unitXof: number; discountPct?: number; discountXof?: number;
+  serviceId?: string; produitId?: string; enClair?: string; semaine?: number; detail?: string[];
+  evaluation?: { sorte: 'visio' | 'privee'; jour?: string; deduiteXof?: number };
+};
+
 /** UN MODÈLE PROPOSÉ : son nom, son prix pour SA tête, sa durée, et le
-    conseil de la Maison (un seul modèle conseillé). */
-export type ModeleDuDevis = { id: string; nom: string; xof: number; dureeMin?: number; maison?: string; image?: string };
+    conseil de la Maison (un seul modèle conseillé).
+    UNE PROPOSITION ENTIÈRE (Rubis) porte en plus ses lignes (`lignes`), sa
+    remise en francs (`remiseXof`, `remiseNom`), ce qu'elle contient, dit pour
+    elle (`contenu`), et les prestations de sa séance (`prestations`, pour lire
+    ses places libres). `xof` reste CE QU'ELLE PAIE pour ce choix, remise
+    comptée : les lignes moins la remise y retombent au franc près, sinon la
+    pièce s'écrit en une ligne, à ce prix-là (`lignesDuModele`). */
+export type ModeleDuDevis = {
+  id: string; nom: string; xof: number; dureeMin?: number; maison?: string; image?: string;
+  lignes?: LigneDuModele[]; remiseXof?: number; remiseNom?: string; contenu?: string[]; prestations?: string[];
+};
 /** UNE OPTION DU CATALOGUE : son prix pour SA longueur, et son état. */
 export type OptionDuDevis = { id: string; nom: string; xof: number; etat: 'proposee' | 'incluse'; dureeMin?: number };
 
@@ -93,6 +115,15 @@ export type OffreDuDevis = {
   longueur?: string;
   /** Le mot du maître, sous le devis. */
   mot?: string;
+  /** DES PROPOSITIONS, PAS DES MODÈLES (Rubis, 18 décembre 2026) : sa page
+      dit « Vos propositions » et montre ce que chacune contient. */
+  propositions?: boolean;
+  /** LA VERSION DE L'OFFRE (18 décembre 2026). La consultation continue
+      pendant qu'elle lit : une réponse changée refait les prix. Le Trône
+      marque chaque offre ; sa page renvoie la marque qu'elle a lue, et un
+      « Valider » sur une offre d'avant est refusé : elle relit, puis valide.
+      Le prix écrit est toujours celui qu'elle a vu. */
+  version?: string;
   /** LES PLACES QUE LA MAISON PROPOSE (22 novembre 2026). Le Trône les lit
       dans son agenda au moment d'envoyer le devis — jours ouverts, heures
       libres, la durée du rituel — et les pose ici. Le téléphone ne choisit
@@ -167,30 +198,91 @@ export function choixValable(o: OffreDuDevis | undefined, c: ChoixDeLaCliente | 
   return { modele: m, options };
 }
 
+/** Le net d'une ligne, la même lecture que le total d'une pièce. */
+const netDeLaLigne = (l: { qty?: number; unitXof?: number; discountPct?: number; discountXof?: number }): number =>
+  Math.max(0, Math.round(Number(l.qty) || 0) * Math.round(Number(l.unitXof) || 0) * (1 - (Number(l.discountPct) || 0) / 100) - Math.max(0, Math.round(Number(l.discountXof) || 0)));
+
+const texteCourt = (x: unknown, n: number): string => String(x ?? '').trim().replace(/\s+/g, ' ').slice(0, n);
+
+/** LES LIGNES D'UNE PROPOSITION ENTIÈRE, telles qu'elles s'écriront — ou
+    `null` : le modèle n'en porte pas, une ligne est illisible, ou leur somme
+    moins la remise ne retombe pas sur SON prix (`xof`). Dans ce cas la pièce
+    s'écrit en une ligne, au prix qu'elle a vu : jamais un autre total. */
+export function lignesDuModele(m: ModeleDuDevis | undefined): { lignes: LigneDuDevisEcrit[]; remiseXof: number; remiseNom: string } | null {
+  const lues = m?.lignes;
+  if (!m || !Array.isArray(lues) || !lues.length || lues.length > 40) return null;
+  const lignes: LigneDuDevisEcrit[] = [];
+  for (const l of lues) {
+    const label = texteCourt(l?.label, 200);
+    const qty = Math.round(Number(l?.qty));
+    const unitXof = Math.round(Number(l?.unitXof));
+    const discountPct = Number(l?.discountPct ?? 0);
+    const discountXof = Math.round(Number(l?.discountXof ?? 0));
+    if (!label || !(qty >= 1) || !(unitXof >= 0) || !(discountPct >= 0 && discountPct <= 100) || !(discountXof >= 0)) return null;
+    const semaine = Math.round(Number(l.semaine));
+    const e = l.evaluation;
+    lignes.push({
+      label, qty, unitXof, discountPct,
+      ...(discountXof > 0 ? { discountXof } : {}),
+      ...(texteCourt(l.serviceId, 80) ? { serviceId: texteCourt(l.serviceId, 80) } : {}),
+      ...(texteCourt(l.produitId, 80) ? { produitId: texteCourt(l.produitId, 80) } : {}),
+      ...(texteCourt(l.enClair, 300) ? { enClair: texteCourt(l.enClair, 300) } : {}),
+      ...(semaine > 0 ? { semaine } : {}),
+      ...(Array.isArray(l.detail) && l.detail.length ? { detail: l.detail.slice(0, 20).map((x) => texteCourt(x, 160)).filter(Boolean) } : {}),
+      ...(e && (e.sorte === 'visio' || e.sorte === 'privee') ? {
+        evaluation: {
+          sorte: e.sorte,
+          ...(/^\d{4}-\d{2}-\d{2}$/.test(String(e.jour ?? '')) ? { jour: String(e.jour) } : {}),
+          ...(Math.round(Number(e.deduiteXof)) > 0 ? { deduiteXof: Math.round(Number(e.deduiteXof)) } : {}),
+        },
+      } : {}),
+    });
+  }
+  const remiseXof = Math.max(0, Math.round(Number(m.remiseXof) || 0));
+  const somme = lignes.reduce((s, l) => s + netDeLaLigne(l), 0);
+  if (Math.round(somme) - remiseXof !== Math.max(0, Math.round(Number(m.xof) || 0))) return null;
+  return { lignes, remiseXof, remiseNom: texteCourt(m.remiseNom, 80) };
+}
+
 /** LA PIÈCE DE SON CHOIX : une ligne pour le modèle, une par option, et la
     consultation déduite à part — elle n'est PAS une ligne (une ligne à zéro
     ne dirait rien), c'est la remise de la pièce (`globalDiscountXof`), une
     seule fois. C'est ce que la fonction écrit au moment du « Valider » : la
-    pièce devient vraie à cet instant. */
+    pièce devient vraie à cet instant.
+    UNE PROPOSITION ENTIÈRE (Rubis, 18 décembre 2026) s'écrit ligne à ligne
+    (`lignesDuModele`) ; sa remise en francs (`remiseXof`) rejoint la remise
+    de la pièce, et `libelle` la nomme comme le Trône la nomme. */
 export function lignesDuChoix(o: OffreDuDevis | undefined, c: ChoixDeLaCliente | undefined, consultationRegleeXof = 0):
-  { lignes: LigneDuDevisEcrit[]; deductionXof: number } {
+  { lignes: LigneDuDevisEcrit[]; deductionXof: number; remiseXof: number; libelle: string } {
   const v = choixValable(o, c);
-  if (!v) return { lignes: [], deductionXof: 0 };
-  const lignes: LigneDuDevisEcrit[] = [{ label: v.modele.maison ? `${v.modele.nom} · ${v.modele.maison}` : v.modele.nom, qty: 1, unitXof: Math.max(0, Math.round(v.modele.xof)), discountPct: 0 }];
+  if (!v) return { lignes: [], deductionXof: 0, remiseXof: 0, libelle: '' };
+  const entiere = lignesDuModele(v.modele);
+  const lignes: LigneDuDevisEcrit[] = entiere
+    ? [...entiere.lignes]
+    : [{ label: v.modele.maison ? `${v.modele.nom} · ${v.modele.maison}` : v.modele.nom, qty: 1, unitXof: Math.max(0, Math.round(v.modele.xof)), discountPct: 0 }];
   for (const x of v.options) {
     lignes.push({ label: x.nom, qty: 1, unitXof: Math.max(0, Math.round(x.xof)), discountPct: x.etat === 'incluse' ? 100 : 0 });
   }
-  const brut = lignes.reduce((s, l) => s + l.unitXof * l.qty * (1 - (l.discountPct || 0) / 100), 0);
-  const deduite = Math.min(Math.max(0, Math.round(brut)), Math.max(0, Math.round(Number(consultationRegleeXof) || 0)));
-  return { lignes, deductionXof: deduite };
+  const remiseXof = entiere ? entiere.remiseXof : 0;
+  const brut = lignes.reduce((s, l) => s + netDeLaLigne(l), 0);
+  const deduite = Math.min(Math.max(0, Math.round(brut) - remiseXof), Math.max(0, Math.round(Number(consultationRegleeXof) || 0)));
+  const libelle = entiere
+    ? [deduite > 0 ? LIBELLE_DE_LA_CONSULTATION_DEDUITE : '', remiseXof > 0 ? entiere.remiseNom || 'Remise' : ''].filter(Boolean).join(' · ')
+    : '';
+  return { lignes, deductionXof: deduite, remiseXof, libelle };
 }
 
 /** Le libellé de la consultation déduite : celui de `devis-remis-pur`, une
     seule source dans la Maison. */
 export const LIBELLE_DE_LA_CONSULTATION = LIBELLE_DE_LA_CONSULTATION_DEDUITE;
 
-/** Une ligne telle qu'elle s'écrit sur la pièce. */
-export type LigneDuDevisEcrit = { label: string; qty: number; unitXof: number; discountPct: number; discountXof?: number };
+/** Une ligne telle qu'elle s'écrit sur la pièce. Celles d'une proposition
+    entière gardent leur prestation, leur produit, leur semaine (Rubis). */
+export type LigneDuDevisEcrit = {
+  label: string; qty: number; unitXof: number; discountPct: number; discountXof?: number;
+  serviceId?: string; produitId?: string; enClair?: string; semaine?: number; detail?: string[];
+  evaluation?: { sorte: 'visio' | 'privee'; jour?: string; deduiteXof?: number };
+};
 
 /** LE TOTAL DE L'OFFRE, tel qu'elle le lit avant de valider : le modèle
     qu'elle a choisi (ou le conseillé), plus les options qu'elle a cochées,
@@ -280,12 +372,21 @@ export function pageDuDevisEnDirect(o: {
     maitre: String(d.master ?? '').trim(),
     /* L'offre telle qu'elle se touche : ses modèles et leurs prix, ses
        options et leur état. Rien d'autre. */
-    modeles: (offre?.modeles ?? []).map((m) => ({ id: m.id, nom: m.nom, xof: Math.round(m.xof), dureeMin: Math.round(Number(m.dureeMin) || 0), ...(m.maison ? { maison: m.maison } : {}), ...(offre?.modeleConseille === m.id ? { conseille: true } : {}) })),
+    modeles: (offre?.modeles ?? []).map((m) => ({
+      id: m.id, nom: m.nom, xof: Math.round(m.xof), dureeMin: Math.round(Number(m.dureeMin) || 0),
+      ...(m.maison ? { maison: m.maison } : {}), ...(offre?.modeleConseille === m.id ? { conseille: true } : {}),
+      /* Une proposition entière (Rubis) : ce qu'elle contient, dit pour elle,
+         et les prestations de sa séance (pour lire ses places libres). */
+      ...(Array.isArray(m.contenu) && m.contenu.length ? { contenu: m.contenu.slice(0, 12).map((x) => texteCourt(x, 120)).filter(Boolean) } : {}),
+      ...(Array.isArray(m.prestations) && m.prestations.length ? { prestations: m.prestations.slice(0, 12).map((x) => texteCourt(x, 80)).filter(Boolean) } : {}),
+    })),
     options: (offre?.options ?? []).map((x) => ({ id: x.id, nom: x.nom, xof: Math.round(x.xof), etat: x.etat, dureeMin: Math.round(Number(x.dureeMin) || 0) })),
     ...(offre?.locks ? { locks: Math.round(offre.locks) } : {}),
     ...(offre?.calibre ? { calibre: offre.calibre } : {}),
     ...(offre?.longueur ? { longueur: offre.longueur } : {}),
     ...(offre?.mot ? { mot: offre.mot } : {}),
+    ...(offre?.propositions ? { propositions: true } : {}),
+    ...(offre?.version ? { version: String(offre.version) } : {}),
     ...(choix?.modele ? { choisi: choix.modele } : {}),
     ...(choix?.options ? { prises: choix.options } : {}),
     /* CE QU'ELLE PEUT AJOUTER ELLE-MÊME POUR VOIR SON TOTAL BOUGER : les prix

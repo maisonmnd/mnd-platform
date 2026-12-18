@@ -19,7 +19,8 @@ import {
 } from '../src/shared/devis-en-direct-pur';
 import {
   choixValable, dureeDeLOffre, etatDuDevisEnDirect, jetonDuParametreDuDevis, lignesDuChoix, pageDuDevisEnDirect,
-  parametreDuDevis, totalDeLOffre, acompteAttendu, placeEncoreTenue, totalDeLaPieceDuDevis,
+  parametreDuDevis, totalDeLOffre, acompteAttendu, placeEncoreTenue, totalDeLaPieceDuDevis, lignesDuModele,
+  type OffreDuDevis,
 } from '../src/shared/devis-en-direct';
 import { peutEtreRemis, peutEtreRemisAuFauteuil } from '../src/shared/devis-remis-pur';
 import { readFileSync } from 'node:fs';
@@ -181,7 +182,7 @@ dit('la pièce porte le modèle et ses options', ['Reprise Longue Durée · SÍN
 dit('l option incluse est offerte sur sa ligne', [0, 0, 100], ecrit.lignes.map((l) => l.discountPct));
 dit('la consultation se déduit une fois, sur la pièce', 15_000, ecrit.deductionXof);
 dit('une consultation non payée ne se déduit pas', 0, lignesDuChoix(offre, { modele: 'm1' }, 0).deductionXof);
-dit('un choix impossible ne fait pas de lignes', { lignes: [], deductionXof: 0 }, lignesDuChoix({ modeles: [], options: [] }, undefined));
+dit('un choix impossible ne fait pas de lignes', { lignes: [], deductionXof: 0, remiseXof: 0, libelle: '' }, lignesDuChoix({ modeles: [], options: [] }, undefined));
 dit('le total de l offre, déduction faite', 44_000, totalDeLOffre(offre, { modele: 'm2', options: ['o1'] }));
 dit('sans option cochée, l incluse compte quand même', 12_000, totalDeLOffre(offre, { modele: 'm1' }));
 dit('la durée suit le modèle et ses options', 300, dureeDeLOffre(offre, { modele: 'm2', options: ['o1'] }));
@@ -190,6 +191,57 @@ dit('la page ne donne que le prénom', 'Awa', pageDevis.prenom);
 dit('la page dit le conseillé', [false, true], pageDevis.modeles.map((m) => !!m.conseille));
 dit('la page ne porte ni nom de famille ni numéro', false, JSON.stringify(pageDevis).includes('Sossou') || JSON.stringify(pageDevis).includes('01'));
 dit('la page dit le maître tel quel', 'Team', pageDevis.maitre);
+
+/* ── LES PROPOSITIONS DE RUBIS (18 décembre 2026, lot 2) ───────────────────
+   Une proposition n'est pas un modèle d'une ligne : elle porte ses lignes du
+   Catalogue. Celle qu'elle choisit devient la pièce LIGNE À LIGNE, au prix
+   qu'elle a lu ; le téléphone ne renvoie toujours qu'un identifiant. */
+const PRIVEE = { label: 'Consultation privée du 18 décembre', qty: 1, unitXof: 0, discountPct: 0, evaluation: { sorte: 'privee' as const, jour: '2026-12-18', deduiteXof: 10_000 } };
+const propositions: OffreDuDevis = {
+  modeleConseille: 'p2', propositions: true, version: '2026-12-18T10:00:00.000Z', options: [], deductionXof: 10_000, acomptePct: 30,
+  places: [{ jour: '2026-12-21', heure: '10:00' }],
+  modeles: [
+    { id: 'p1', nom: 'Essentiel', xof: 30_000, dureeMin: 120, lignes: [{ label: 'Reprise', qty: 1, unitXof: 30_000, serviceId: 'sv-reprise' }, PRIVEE], contenu: ['Reprise des racines'], prestations: ['sv-reprise'] },
+    {
+      id: 'p2', nom: 'Confort', xof: 43_000, dureeMin: 150, remiseXof: 2_000, remiseNom: 'Code BIENVENUE',
+      lignes: [
+        { label: 'Reprise', qty: 1, unitXof: 30_000, serviceId: 'sv-reprise', enClair: 'Reprise des racines' },
+        { label: 'Soin', qty: 1, unitXof: 13_000, serviceId: 'sv-soin', semaine: 4, detail: ['Bain', 'Brume'] },
+        { label: 'Brume', qty: 2, unitXof: 1_000, produitId: 'pr-brume' },
+        PRIVEE,
+      ],
+      contenu: ['Reprise des racines', 'Soin · dans 4 semaines', 'Brume × 2'], prestations: ['sv-reprise'],
+    },
+    /* Une proposition dont les lignes ne retombent pas sur son prix : la pièce s'écrit en une ligne, à ce prix. */
+    { id: 'p3', nom: 'Signature', xof: 60_000, dureeMin: 200, lignes: [{ label: 'Reprise', qty: 1, unitXof: 30_000, serviceId: 'sv-reprise' }] },
+  ],
+};
+const choisie = lignesDuChoix(propositions, { modele: 'p2' }, 10_000);
+dit('la proposition choisie s ecrit ligne a ligne', ['Reprise', 'Soin', 'Brume', 'Consultation privée du 18 décembre'], choisie.lignes.map((l) => l.label));
+dit('ses lignes gardent leur prestation et leur produit', ['sv-reprise', 'sv-soin', 'pr-brume', undefined], choisie.lignes.map((l) => l.serviceId ?? l.produitId));
+dit('la venue d apres garde sa semaine', [undefined, 4, undefined, undefined], choisie.lignes.map((l) => l.semaine));
+dit('la consultation reglee reste une ligne a zero, qui dit ce qu elle deduit', { sorte: 'privee', jour: '2026-12-18', deduiteXof: 10_000 }, choisie.lignes[3].evaluation);
+dit('sa remise en francs rejoint la remise de la piece', 2_000, choisie.remiseXof);
+dit('la consultation se deduit apres la remise', 10_000, choisie.deductionXof);
+dit('la remise de la piece porte ses deux noms', 'Consultation privée, déduite · Code BIENVENUE', choisie.libelle);
+dit('la piece vaut ce que sa page a montre, au franc pres', totalDeLOffre(propositions, { modele: 'p2' }),
+  totalDeLaPieceDuDevis(choisie.lignes, 0, choisie.deductionXof + choisie.remiseXof));
+dit('ce total est le prix de la proposition moins la consultation', 33_000, totalDeLOffre(propositions, { modele: 'p2' }));
+const enUneLigne = lignesDuChoix(propositions, { modele: 'p3' }, 10_000);
+dit('des lignes qui ne retombent pas sur le prix ne s ecrivent pas', null, lignesDuModele(propositions.modeles[2]));
+dit('la piece s ecrit alors en une ligne, au prix lu', [['Signature', 60_000]], enUneLigne.lignes.map((l) => [l.label, l.unitXof]));
+dit('et son total reste celui de sa page', totalDeLOffre(propositions, { modele: 'p3' }), totalDeLaPieceDuDevis(enUneLigne.lignes, 0, enUneLigne.deductionXof + enUneLigne.remiseXof));
+dit('une ligne sans nom rend la proposition illisible', null, lignesDuModele({ id: 'x', nom: 'X', xof: 1_000, lignes: [{ label: ' ', qty: 1, unitXof: 1_000 }] }));
+dit('un prix negatif rend la proposition illisible', null, lignesDuModele({ id: 'x', nom: 'X', xof: 1_000, lignes: [{ label: 'A', qty: 1, unitXof: 2_000 }, { label: 'B', qty: 1, unitXof: -1_000 }] }));
+dit('un modele d avant, sans lignes, s ecrit comme avant', ['Reprise Longue Durée · SÍNSIN™ Élaboré'], lignesDuChoix(offre, { modele: 'm2' }, 0).lignes.slice(0, 1).map((l) => l.label));
+dit('un modele d avant ne nomme aucune remise', '', lignesDuChoix(offre, { modele: 'm2', options: ['o1'] }, 15_000).libelle);
+const pageProp = pageDuDevisEnDirect({ devis: { id: 'p9', status: 'envoyée', clientName: 'Awa Sossou', devisDuFauteuil: propositions, lienDuDevis: { jeton: 'abcdefghjkmnpq', creeLe: '2026-12-18T10:00:00Z' } }, maintenant: new Date('2026-12-18T10:00:00Z') });
+dit('sa page dit que ce sont des propositions', true, (pageProp as { propositions?: boolean }).propositions);
+dit('sa page porte la marque de l offre', '2026-12-18T10:00:00.000Z', (pageProp as { version?: string }).version);
+dit('sa page dit ce que chaque proposition contient', ['Reprise des racines', 'Soin · dans 4 semaines', 'Brume × 2'], pageProp.modeles[1].contenu);
+dit('sa page sait les prestations de sa seance', ['sv-reprise'], pageProp.modeles[1].prestations);
+dit('sa page ne recoit pas les lignes de la piece', false, JSON.stringify(pageProp).includes('"lignes"') || JSON.stringify(pageProp).includes('remiseXof'));
+dit('la conseillee est dite', [false, true, false], pageProp.modeles.map((m) => !!m.conseille));
 
 /* ── LA FONCTION ───────────────────────────────────────────────────────── */
 const fn = lis('supabase/functions/devis-en-direct/index.ts');
@@ -203,7 +255,10 @@ vrai('la fonction ne laisse pas remodeler un devis accepte', fn.includes("if (d.
 vrai('la fonction exige l acceptation avant la place', fn.includes("if (!l.accepteLe) return json({ error: 'pas_accepte' }, 409);"));
 /* La première place tient tant qu'elle est réglée, tenue (vingt-quatre heures) ou qu'un paiement de son devis attend au registre (16 décembre 2026, les Portes du paiement, A1). */
 vrai('la fonction garde la premiere place', fn.includes('  if (l.place && (l.paiement?.le || attente.length > 0 || placeEncoreTenue({ placeLe: l.placeLe, payee: false, maintenant: Date.now() }))) {\n    return json({ ok: true, deja: true, page: pageVue({ d, recuXof }) });'));
-vrai('la fonction ecrit les lignes de son choix, jamais un montant recu', fn.includes('const { lignes, deductionXof } = lignesDuChoix(') && fn.includes("if (b.action === 'regler')") === false);
+vrai('la fonction ecrit les lignes de son choix, jamais un montant recu', fn.includes('const { lignes, deductionXof, remiseXof, libelle } = lignesDuChoix(') && fn.includes("if (b.action === 'regler')") === false);
+vrai('la fonction ecrit la remise de la proposition avec la consultation', fn.includes('globalDiscountXof: deductionXof + remiseXof,') && fn.includes("...(libelle ? { discountLabel: libelle } : {}),"));
+vrai('la fonction garde les prestations des lignes', fn.includes('      lines: lignes.map((l, i) => ({\n        ...l,\n'));
+vrai('un devis ajuste se relit avant de se valider', fn.includes("if (versionDeLOffre && b.version != null && String(b.version) !== versionDeLOffre) {\n      return json({ error: 'devis_change', page: page(d) }, 409);"));
 vrai('la fonction relit la transaction chez KkiaPay', fn.includes('KKIA_VERIFY_PATH') && fn.includes('await transaction(transactionId)'));
 /* Le paiement court à la référence prouvée entre au registre, puis se range « à rapprocher » ; sans référence, il est
    refusé avant (A1 et sa contre-relecture ; le banc verifie-les-paiements-en-ligne-se-posent joue la fonction elle-même). */
@@ -225,7 +280,10 @@ vrai('le bouton d- mene a la page du devis', pont.includes('devis.html?d=') && p
 vrai('le pont ne prend pas un devis pour un Tap & Go', pont.includes("if (p.has('tg') && !rj && !ej && !dj) {"));
 const pageApp = lis('src/apps/devis/App.tsx');
 vrai('les trois oui sont sur la page, a ses mots', pageApp.includes('Valider') && pageApp.includes('Oui, j’accepte le devis') && pageApp.includes('Oui, je confirme ma place'));
-vrai('la page ne fabrique aucun prix', pageApp.includes('valideLeDevis(jeton, modele, options)') && !/valideLeDevis\([^)]*xof/i.test(pageApp));
+vrai('la page ne fabrique aucun prix', pageApp.includes('valideLeDevis(jeton, modele, options, page.version)') && !/valideLeDevis\([^)]*xof/i.test(pageApp));
+vrai('la page dit « Vos propositions » quand ce sont des propositions', pageApp.includes("page.propositions ? 'Vos propositions' : 'Votre modèle'"));
+vrai('la page lit les places de la seance d une proposition', pageApp.includes('const deLaProposition = p.modeles.find((m) => m.id === modele)?.prestations;'));
+vrai('la page dit le devis ajuste', lis('src/shared/devis-en-direct-serveur.ts').includes("devis_change: 'La Maison vient d’ajuster votre devis. Relisez-le, puis validez.'"));
 vrai('la page ne propose que les places recues', pageApp.includes('page.places') || pageApp.includes('p?.places'));
 vrai('le dernier ecran dit Merci et signe la Maison', pageApp.includes('>Merci.</h2>') && pageApp.includes('>Maison MND</p>'));
 /* ── LE COMPOSEUR DU TRÔNE ────────────────────────────────────────────── */

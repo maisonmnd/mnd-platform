@@ -5,6 +5,7 @@ import { useBranch } from '../../../../../shared/branches';
 import { clienteDePassage, clientsStore, ensureInitiePersona, poseUnComptage, useClients, type Client } from '../../../../../shared/clients';
 import { appointmentsStore, useAppointments, type Appointment } from '../../../../../shared/agenda';
 import { invoicesStore, nouvelleFacture, quiEncaisse, useInvoices, type Invoice } from '../../../../../shared/finance';
+import { invoiceTotal } from '../../../../../shared/finance-pur';
 import { bilansStore, remettreBilan, useBilans } from '../../../../../shared/bilans';
 import { useCategories, useProducts, useServices, type Service } from '../../../../../shared/catalog';
 import { bandForService, personalDurationMin, personalPriceXof, pricingOf, servesBand, useBandSets, useModelBands } from '../../../../../shared/pricing';
@@ -17,21 +18,25 @@ import { DEVISE_COMPLETE, signeLeMessage } from '../../../../../shared/identite'
 import { envoieSurWhatsApp } from '../../../../../shared/whatsapp';
 import { appelDe } from '../../../../../shared/civilite';
 import { LIBELLE_DE_LA_CONSULTATION_DEDUITE, marqueDeLaRemise, peutEtreRemisAuFauteuil } from '../../../../../shared/devis-remis-pur';
-import { devisApresLaSeance, refuseLeDevis } from '../../../../../shared/devis-lisible-pur';
+import { devisApresLaSeance, refuseLeDevis, seanceDuDevis } from '../../../../../shared/devis-lisible-pur';
+import { jetonDuDevis } from '../../../../../shared/devis-en-direct';
 import { fmtMoney } from '../../../../../shared/currency';
 import { coeurDuNumero, memeNumero } from '../../../../../shared/recherche-des-clientes-pur';
 import { ETAT_INITIAL, vueRubis, type ContexteRubis, type DonneesRubis, type EtatRubis } from '../../../../../shared/rubis-vue-pur';
 import { BLOCS_COMMUNS_RUBIS, FICHES_RUBIS } from '../../../../../shared/rubis-fiches-pur';
 import { ficheDeLaCle, lignesDeRubis } from '../../../../../shared/rubis-catalogue-pur';
 import {
-  bilanDeRubis, clienteDeRubis, etatDuDevis, ficheApresRubis, heureDite, lignesDuDevis, motDuBilan, noteDeRubis, noteDuDevis,
-  prochainNumeroDeConsultation, rangDuDevis, regardPrisParLeDevis, remisesDuDevisDeRubis, seanceDesLignes, suiteQuiSeDit,
+  bilanDeRubis, clienteDeRubis, empreinteDe, etapeDuTelephone, etatDuDevis, ficheApresRubis, heureDite, idDeLaProposition, lienApresLeTrone,
+  lignesDuDevis, motDuBilan, noteDeRubis, noteDuDevis, offreDeRubis, offreMarquee, offrePortee, prochainNumeroDeConsultation, rangDeLaProposition, rangDuDevis,
+  regardPrisParLeDevis, remisesDuDevisDeRubis, seanceDesLignes, suiteQuiSeDit,
   REGARD_DU_BILAN, type FaitsDeRubis, type SeancePosee, type TeteDuTrone,
 } from '../../../../../shared/rubis-effets-pur';
 import { RdvModal, addDaysISO, apptDurationMin, apptNetXof, timeToMin, useServicesById, type RdvInitial } from '../_shared';
 import { placesDuJour, type Occupant } from '../rdv-fluide-pur';
 import { useEstDirection } from '../../_vie';
+import { adresseDuDevis } from '../DevisEnDirect';
 import { VueDeRubis } from './VueDeRubis';
+import { SonTelephone } from './SonTelephone';
 import { st } from './style-en-ligne';
 
 /* RUBIS AU TRÔNE — 18 décembre 2026.
@@ -52,9 +57,19 @@ import { st } from './style-en-ligne';
    les factures de sa séance) ; « Encaisser » ouvre son rendez-vous, où
    l'argent se reçoit comme partout.
 
-   CE QUI N'EST PAS ENCORE BRANCHÉ ne s'affiche pas : son téléphone en direct,
-   le lien de l'acompte, la place tenue 24 heures (lots suivants). L'écran ne
-   promet que ce qui existe. */
+   SON TÉLÉPHONE EN DIRECT (lot 2, 18 décembre 2026). « Ouvrir sur son
+   téléphone » pose ses propositions sur une pièce (le devis, vide de lignes)
+   et lui donne son lien : c'est Le Devis en direct (shared/devis-en-direct),
+   dont chaque « modèle » est ici une proposition entière. Elle choisit,
+   accepte, prend sa place, règle l'acompte sur sa page ; la fonction écrit la
+   pièce, et cet écran la suit (son choix, sa place). Ce que son téléphone a
+   écrit ne se réécrit pas d'ici : « Remettre le bilan » n'y touche plus.
+   La règle du 17 novembre tient : pas de lien sans rendez-vous du jour ni
+   venue honorée.
+
+   CE QUI N'EST PAS ENCORE BRANCHÉ ne s'affiche pas : l'onglet « Son écran »
+   de la maquette (son vrai téléphone le remplace), la relance qui part seule
+   (lot suivant). L'écran ne promet que ce qui existe. */
 
 /** La consultation en cours sur ce poste : elle survit à un rechargement. */
 const brouillonStore = createStore<EtatRubis>('mnd_rubis_brouillon', ETAT_INITIAL);
@@ -66,6 +81,8 @@ type Ecrit = {
   bilanId?: string; bilanNumero?: string; note?: string; rdvId?: string; code?: string; whatsapp?: string;
   /** la fiche est née de cette consultation (une fiche prise au carnet ne se renomme pas) */
   ficheCreee?: boolean;
+  /** la fenêtre de la séance s'est déjà proposée d'elle-même, une fois */
+  seanceProposee?: boolean;
 };
 const ecritsStore = createStore<Record<string, Ecrit>>('mnd_rubis_ecrits', {});
 
@@ -227,18 +244,25 @@ export default function LaConsultation() {
   /* ── Les vrais versements de sa séance : l'acompte reçu, puis ses factures ── */
   const ecrit: Ecrit | undefined = S.client != null ? ecrits[cleDuJour(S.client)] : undefined;
   const devisEcrit = ecrit?.devisId ? factures.find((f) => f.id === ecrit.devisId) : undefined;
-  const rdvDeLaSeance = devisEcrit
-    ? rdvs.find((a) => a.status !== 'annulé' && (a.devisId === devisEcrit.id || (!!devisEcrit.apptId && a.id === devisEcrit.apptId)))
-    : undefined;
+  /* Sa séance : le rendez-vous né du devis. Un devis ouvert sur son téléphone porte
+     déjà le rendez-vous du fauteuil (`apptId`), qui n'est pas sa séance (seanceDuDevis). */
+  const rdvDeLaSeance = devisEcrit ? seanceDuDevis(devisEcrit, rdvs) : undefined;
+  /* SON TÉLÉPHONE : le lien de son devis, et ce qu'elle y a fait. */
+  const lien = devisEcrit?.lienDuDevis;
+  const parElle = !!lien?.valideLe;
+  const saPlace = lien?.place?.jour && lien.place.heure ? lien.place : null;
+  const acompteEnLigne = lien?.paiement?.moyen === 'en-ligne' ? Math.max(0, lien.paiement.montantXof) : 0;
   const versements = useMemo(() => {
-    if (!rdvDeLaSeance) return [];
     const v: { x: number; m: string; dit: string }[] = [];
-    if (rdvDeLaSeance.depositConfirmed && (rdvDeLaSeance.depositXof ?? 0) > 0) v.push({ x: rdvDeLaSeance.depositXof as number, m: 'especes', dit: 'Acompte reçu' });
+    /* L'acompte réglé sur sa page est sur le devis ; celui du comptoir, sur son rendez-vous. Jamais les deux. */
+    if (acompteEnLigne > 0) v.push({ x: acompteEnLigne, m: 'especes', dit: 'Acompte réglé en ligne' });
+    if (!rdvDeLaSeance) return v;
+    if (!acompteEnLigne && rdvDeLaSeance.depositConfirmed && (rdvDeLaSeance.depositXof ?? 0) > 0) v.push({ x: rdvDeLaSeance.depositXof as number, m: 'especes', dit: 'Acompte reçu' });
     factures
       .filter((f) => f.kind === 'facture' && f.apptId === rdvDeLaSeance.id)
       .forEach((f) => (f.payments ?? []).forEach((p) => { if (p.amountXof > 0) v.push({ x: p.amountXof, m: 'especes', dit: p.method }); }));
     return v;
-  }, [rdvDeLaSeance, factures]);
+  }, [rdvDeLaSeance, factures, acompteEnLigne]);
 
   /* ── Le moteur ── */
   const pose = (morceau: Record<string, unknown>) => {
@@ -261,6 +285,18 @@ export default function LaConsultation() {
     if (m.envoye === true) {
       void envoieLeMot();
       const { envoye: _e, ...reste } = m; m = reste;
+    }
+    /* SON TÉLÉPHONE A PARLÉ : son choix validé et sa place prise sont sur la pièce,
+       l'écran ne les change plus d'un toucher (« Rouvrir ses choix » le fait). */
+    if (parElle && !('client' in m)) {
+      if ('issue' in m || 'choix' in m) {
+        const { issue: _i, choix: _c, motif: _m, date: _d, ...reste } = m; m = reste;
+        setAvis('Elle a validé sur son téléphone. Pour changer : « Rouvrir ses choix ».');
+      }
+      if ('date' in m && saPlace) {
+        const { date: _d, ...reste } = m; m = reste;
+        setAvis('Sa place est prise sur son téléphone.');
+      }
     }
     /* Une autre tête s'assoit : la nouvelle venue d'avant n'est plus « la » nouvelle. */
     if ('client' in m && m.client !== S.client) {
@@ -293,7 +329,13 @@ export default function LaConsultation() {
     return Math.max(30, Math.ceil(Math.max(0, ...durees) / 15) * 15) || 120;
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [S, D, prixM]);
-  const v = vueRubis(Savec, D, { ...ctxDeBase, places: (demande) => troisPlaces(demande, dureeDeLaSeance) });
+  /* La place prise sur son téléphone est l'une des trois, ou sa propre date : elle se montre alors en premier. */
+  const lesPlaces = (demande: { loin: number; essai: boolean }) => {
+    const trois = troisPlaces(demande, dureeDeLaSeance);
+    if (!saPlace || trois.some((x) => x.iso === saPlace.jour && x.heure === saPlace.heure)) return trois;
+    return [{ d: dateDe(saPlace.jour), h: heureDite(saPlace.heure), iso: saPlace.jour, heure: saPlace.heure }, ...trois.slice(0, 2)];
+  };
+  const v = vueRubis(Savec, D, { ...ctxDeBase, places: lesPlaces });
   const faits = v.aEcrire as FaitsDeRubis;
   const remis = !!(v.t3 || v.t4);
 
@@ -310,11 +352,145 @@ export default function LaConsultation() {
     faits.propositions.map((p) => [p.nom, p.net, p.lignes.map((l) => [l.id, l.n, l.xof, l.w])]),
   ]) : '';
 
+  /* ── SON TÉLÉPHONE EN DIRECT (lot 2) ───────────────────────────────────
+     L'offre : ses propositions telles que l'écran les montre, ses trois places,
+     la consultation réglée, l'acompte. Elle se refait à chaque réponse changée. */
+  const offre = useMemo(
+    () => ((S.temps ?? 0) >= 2 && S.client != null && S.client !== CLE_NOUVELLE
+      ? offreDeRubis(faits, { cible, jour: aujourdhui, places: lesPlaces(v.demandePlaces as { loin: number; essai: boolean }).map((x) => ({ jour: x.iso, heure: x.heure })) })
+      : null),
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [S, D, prixM, codes, aujourdhui, rdvs.length, blocages.length, saPlace?.jour, saPlace?.heure],
+  );
+  const empreinteDeLOffre = offre ? empreinteDe(offre) : '';
+  /* La règle du 17 novembre : rien ne part chez elle sans rendez-vous du jour ni venue honorée. */
+  const peutPartirChezElle = (clientId: string): boolean => {
+    const sesRdvs = appointmentsStore.get().filter((a) => a.clientId === clientId);
+    return sesRdvs.some((a) => a.status === 'honoré')
+      || peutEtreRemisAuFauteuil({ kind: 'devis', clientId, auFauteuil: { le: new Date().toISOString() } }, { rdvs: sesRdvs, aujourdhui }).ok;
+  };
+  /* Pourquoi son téléphone ne s'ouvre pas : dit court, sur la carte. */
+  const telephoneRetenu = lien ? ''
+    : S.client === CLE_NOUVELLE ? 'Nouvelle venue sans rendez-vous : le devis reste à la Maison.'
+      : !offre ? 'Il faut deux propositions.'
+        : !peutPartirChezElle(String(S.client)) ? 'Pas de rendez-vous aujourd’hui : le devis reste à la Maison.'
+          : devisEcrit && (devisEcrit.status === 'confirmé' || devisEcrit.status === 'payée') ? 'Sa séance est déjà posée.'
+            : '';
+
+  const ouvreSurSonTelephone = () => {
+    if (!offre || !faits.cliente || faits.cliente.nouvelle || telephoneRetenu) return;
+    const clientId = String(faits.cliente.cle);
+    const cleE = cleDuJour(faits.cliente.cle);
+    const deja = ecritsStore.get()[cleE];
+    const existant = deja?.devisId ? invoicesStore.get().find((i) => i.id === deja.devisId) : undefined;
+    if (existant?.lienDuDevis) return;
+    if (existant && (existant.kind !== 'devis' || existant.status === 'confirmé' || existant.status === 'payée')) return;
+    const par = quiEncaisse();
+    const quand = new Date().toISOString();
+    const jeton = jetonDuDevis(crypto.getRandomValues(new Uint8Array(14)));
+    /* Son rendez-vous du jour : le fauteuil où le devis se donne (Le Devis en direct le suit par lui). */
+    const duFauteuil = duJour.find((a) => a.clientId === clientId);
+    /* LA PIÈCE NAÎT VIDE DE LIGNES : ses propositions sont dans l'offre, et c'est
+       son choix, lui seul, qui devient la pièce (shared/devis-en-direct). */
+    const champs: Partial<Invoice> = {
+      lines: [], globalDiscountPct: 0, globalDiscountXof: 0, discountLabel: '', status: 'envoyée',
+      lienDuDevis: { jeton, creeLe: quand, envoyeLe: quand },
+      devisDuFauteuil: offreMarquee(offre),
+      ...(duFauteuil ? { apptId: duFauteuil.id, ...(duFauteuil.master ? { master: duFauteuil.master } : {}) } : {}),
+    };
+    let piece: Invoice = existant
+      ? { ...existant, ...champs }
+      : { ...nouvelleFacture({ serie: 'MND-D', branchId: branch.id, clientId, status: 'envoyée', lines: [] }), ...champs, auFauteuil: { le: quand, ...(par ? { par } : {}) } };
+    delete (piece as Partial<Invoice>).refus;
+    delete (piece as Partial<Invoice>).choixDeLaCliente;
+    piece = { ...piece, ...marqueDeLaRemise(piece, quand, par) };
+    invoicesStore.set((prev) => (prev.some((i) => i.id === piece.id) ? prev.map((i) => (i.id === piece.id ? piece : i)) : [...prev, piece]));
+    /* La pièce vide ne déduit plus rien : un Regard tenu par l'ancien devis redevient libre. */
+    if (existant) tiensLeRegard(piece);
+    ecritsStore.set((prev) => {
+      const duJourSeul = Object.fromEntries(Object.entries(prev).filter(([k]) => k.endsWith(`|${aujourdhui}`)));
+      return { ...duJourSeul, [cleE]: { ...(deja ?? { signature: '', clientId }), devisId: piece.id, devisNumero: piece.number, devisRemis: !!piece.remisLe } };
+    });
+    setAvis('Ses propositions sont prêtes : son QR, ou son WhatsApp.');
+  };
+
+  /* L'OFFRE SUIT LA CONSULTATION tant qu'elle n'a rien validé : une réponse changée
+     refait les prix, la pièce reçoit l'offre neuve et sa marque. Sa page relit avant
+     de valider (la fonction refuse une offre d'avant). Validée, l'offre ne bouge plus. */
+  const offreRef = useRef(offre);
+  offreRef.current = offre;
+  const empreintePortee = devisEcrit?.lienDuDevis && !devisEcrit.lienDuDevis.valideLe ? empreinteDe(offrePortee(devisEcrit.devisDuFauteuil)) : '';
+  useEffect(() => {
+    if (!devisEcrit?.id || !empreintePortee || !empreinteDeLOffre || empreintePortee === empreinteDeLOffre) return undefined;
+    const id = devisEcrit.id;
+    const t = window.setTimeout(() => {
+      const neuve = offreRef.current;
+      if (!neuve) return;
+      invoicesStore.set((prev) => prev.map((i) => (
+        i.id === id && i.lienDuDevis && !i.lienDuDevis.valideLe ? { ...i, devisDuFauteuil: offreMarquee(neuve) } : i)));
+    }, 1200);
+    return () => window.clearTimeout(t);
+  }, [devisEcrit?.id, empreintePortee, empreinteDeLOffre]);
+
+  /* SES GESTES REVIENNENT À L'ÉCRAN : la proposition qu'elle a validée, la place qu'elle a prise. */
+  const rangElle = parElle ? rangDeLaProposition(devisEcrit?.choixDeLaCliente?.modele, faits.propositions.length) : null;
+  const indexDeSaPlace = saPlace
+    ? lesPlaces(v.demandePlaces as { loin: number; essai: boolean }).findIndex((x) => x.iso === saPlace.jour && x.heure === saPlace.heure)
+    : -1;
+  useEffect(() => {
+    if (!parElle) return;
+    const m: Record<string, unknown> = {};
+    if (rangElle != null && (S.issue !== 'choisit' || S.choix !== rangElle)) Object.assign(m, { issue: 'choisit', choix: rangElle, motif: null });
+    if (indexDeSaPlace >= 0 && S.date !== indexDeSaPlace) m.date = indexDeSaPlace;
+    if (Object.keys(m).length) brouillonStore.set((prev) => ({ ...prev, ...m }) as EtatRubis);
+  }, [parElle, rangElle, indexDeSaPlace, S.issue, S.choix, S.date]);
+
+  /* « Rouvrir ses choix » : elle s'est trompée de proposition. Tant qu'aucun acompte ni
+     aucune séance ne tient le devis, la pièce redevient son offre, et sa page aussi. */
+  const peutRouvrir = parElle && !!devisEcrit && !lien?.paiement && !(devisEcrit.payments ?? []).length && !rdvDeLaSeance && !!offre;
+  const rouvreSesChoix = () => {
+    const d = devisEcrit;
+    if (!peutRouvrir || !d?.lienDuDevis || !offre) return;
+    const { valideLe: _v, accepteLe: _a, place: _p, placeLe: _pl, ...lienNu } = d.lienDuDevis;
+    const { choixDeLaCliente: _c, ...reste } = d;
+    const piece: Invoice = {
+      ...reste, lines: [], globalDiscountPct: 0, globalDiscountXof: 0, discountLabel: '', status: 'envoyée',
+      lienDuDevis: lienNu, devisDuFauteuil: offreMarquee(offre),
+    };
+    invoicesStore.set((prev) => prev.map((i) => (i.id === piece.id ? piece : i)));
+    tiensLeRegard(piece);
+    brouillonStore.set((prev) => ({ ...prev, issue: null, choix: null, date: null, motif: null }) as EtatRubis);
+    setAvis('Ses choix sont rouverts : sa page lui montre à nouveau ses propositions.');
+  };
+
+  /* Son lien part sur son WhatsApp, du numéro de la Maison. */
+  const [envoiDuLien, setEnvoiDuLien] = useState(false);
+  const envoieSonLien = async () => {
+    const fiche = devisEcrit ? clientsStore.get().find((c) => c.id === devisEcrit.clientId) : undefined;
+    if (envoiDuLien || !lien || !fiche?.phone) return;
+    setEnvoiDuLien(true);
+    try {
+      const qui = appelDe(fiche);
+      const texte = signeLeMessage(`Bonjour${qui ? ` ${qui}` : ''}, voici vos propositions de la Maison MND : ${adresseDuDevis(lien.jeton)} Choisissez, puis validez d’un toucher.`);
+      const r = await envoieSurWhatsApp({ numero: fiche.phone, texte, clientId: fiche.id, branchId: branch.id, ...(quiEncaisse() ? { parQui: quiEncaisse() } : {}) });
+      setAvis(!r.ok ? `Son lien n’est pas parti : ${r.erreur} Montrez-lui le QR.`
+        : r.enAttente ? 'Pas de réseau : son lien partira dès son retour. Montrez-lui le QR.'
+          : 'Son lien est parti sur WhatsApp.');
+    } finally {
+      setEnvoiDuLien(false);
+    }
+  };
+  const copieSonLien = () => {
+    if (!lien) return;
+    const adresse = adresseDuDevis(lien.jeton);
+    void navigator.clipboard.writeText(adresse).then(() => setAvis('Lien copié.')).catch(() => setAvis(adresse));
+  };
+
   /* Sa séance, telle que le Carnet la porte : le rendez-vous relié à son devis. Rien d'autre ne se dit. */
   const seanceAuCarnet = (devisId?: string): SeancePosee | null => {
     if (!devisId) return null;
     const d = invoicesStore.get().find((i) => i.id === devisId);
-    const rdv = appointmentsStore.get().find((a) => a.status !== 'annulé' && (a.devisId === devisId || (!!d?.apptId && a.id === d.apptId)));
+    const rdv = d ? seanceDuDevis(d, appointmentsStore.get()) : undefined;
     return rdv ? { jour: jourEcrit(rdv.date), heure: heureDite(rdv.time), iso: rdv.date } : null;
   };
   /* Le bilan se réécrit en entier : une prochaine visite qui ne se dit plus ne reste pas. */
@@ -393,14 +569,38 @@ export default function LaConsultation() {
     const suite: Ecrit = { ...(deja ?? {}), signature, clientId, note, ...(creee ? { ficheCreee: true } : {}) };
     const rang = rangDuDevis(faits);
     const etat = etatDuDevis(faits);
-    if (rang != null && etat) {
+    const existant = deja?.devisId ? invoicesStore.get().find((i) => i.id === deja.devisId) : undefined;
+    const sonLien = existant?.kind === 'devis' ? existant.lienDuDevis : undefined;
+    /* La place choisie à l'écran, telle que son lien la porte. */
+    const placeDite = faits.place?.iso && faits.place.heure ? { jour: faits.place.iso, heure: faits.place.heure } : null;
+    if (rang != null && etat && existant && sonLien && (sonLien.valideLe || etat !== 'acceptée')) {
+      /* SON TÉLÉPHONE. Elle a validé sur sa page : ses lignes sont les siennes, la
+         fonction les a écrites, on n'y touche pas. Ou elle réfléchit : la pièce
+         reste son offre, vide de lignes, et son lien l'attend. Le Trône n'ajoute
+         que sa note, et ce qu'elle vient de dire au fauteuil (son oui, sa place). */
+      const rangElle = sonLien.valideLe ? rangDeLaProposition(existant.choixDeLaCliente?.modele, faits.propositions.length) ?? rang : rang;
+      let piece: Invoice = { ...existant, note: noteDuDevis(faits, rangElle, argent) };
+      if (sonLien.valideLe && etat === 'acceptée') {
+        const lienSuivant = lienApresLeTrone(sonLien, quand, { accepte: true, place: placeDite });
+        piece = { ...piece, lienDuDevis: lienSuivant, ...(piece.status === 'envoyée' ? { status: 'acceptée' as const } : {}) };
+      }
+      if (!sonLien.valideLe && etat === 'refusée') piece = { ...piece, ...(refuseLeDevis(piece, quand, par, faits.motif) ?? {}) };
+      invoicesStore.set((prev) => prev.map((i) => (i.id === piece.id ? piece : i)));
+      suite.devisId = piece.id; suite.devisNumero = piece.number; suite.devisRemis = !!piece.remisLe;
+      tiensLeRegard(piece);
+      if (piece.status !== 'envoyée' && piece.status !== 'refusée') fermeSonCode(suite, piece.number, rangElle, clientId, par, quand);
+    } else if (rang != null && etat) {
       const rem = remisesDuDevisDeRubis(faits, rang);
       const lines = lignesDuDevis(faits.propositions[rang], { cible, id: () => `il-${uid()}`, consultationDeduite: rem.consultationDeduite, jour: aujourdhui });
       const champs: Partial<Invoice> = {
         lines, globalDiscountPct: 0, globalDiscountXof: rem.globalDiscountXof ?? 0, discountLabel: rem.discountLabel ?? '',
         note: noteDuDevis(faits, rang, argent),
+        /* Son oui dit au fauteuil, alors que son lien l'attendait : sa page avance d'autant. */
+        ...(sonLien ? {
+          lienDuDevis: lienApresLeTrone(sonLien, quand, { accepte: true, place: placeDite }),
+          choixDeLaCliente: { modele: idDeLaProposition(rang), options: [], valideLe: quand },
+        } : {}),
       };
-      const existant = deja?.devisId ? invoicesStore.get().find((i) => i.id === deja.devisId) : undefined;
       const retouchable = !!existant && existant.kind === 'devis' && existant.status !== 'confirmé' && existant.status !== 'payée';
       const base: Invoice = retouchable && existant
         ? { ...existant, ...champs, status: etat === 'refusée' ? 'envoyée' : etat }
@@ -415,14 +615,7 @@ export default function LaConsultation() {
         /* Le devis retouché ne déduit plus la consultation : son Regard redevient libre. */
         if (existant) tiensLeRegard(piece);
       }
-      /* Son code a servi : il se ferme, une fois. */
-      if (etat === 'acceptée' && faits.remise?.code && suite.code !== faits.remise.code) {
-        const propre = nettoie(faits.remise.code);
-        codesPromoStore.set((prev) => prev.map((c) => (c.clientId === clientId && nettoie(c.code) === propre
-          ? honoreLeCode(c, { ...(par ? { parQui: par } : {}), surPiece: piece.number, remiseReelleXof: faits.propositions[rang].remise, maintenant: quand })
-          : c)));
-        suite.code = faits.remise.code;
-      }
+      if (etat === 'acceptée') fermeSonCode(suite, piece.number, rang, clientId, par, quand);
     }
 
     /* 4 · Le bilan : remis dans Ma Couronne seulement si la règle le permet. */
@@ -442,8 +635,24 @@ export default function LaConsultation() {
       return { ...duJourSeul, [cleE]: suite };
     });
 
-    /* 5 · Elle a choisi : la séance se pose par la fenêtre du rendez-vous, avec sa place. */
-    if (etat === 'acceptée' && suite.devisId && !deja?.devisId && !faits.cliente.nouvelle) proposeLaSeance(suite.devisId);
+    /* 5 · Elle a choisi : la séance se pose par la fenêtre du rendez-vous, avec sa place.
+       La fenêtre ne s'ouvre d'elle-même qu'une fois, et jamais sur une séance déjà au Carnet. */
+    const ecrite = suite.devisId ? invoicesStore.get().find((i) => i.id === suite.devisId) : undefined;
+    if (etat === 'acceptée' && ecrite && !deja?.seanceProposee && !faits.cliente.nouvelle && !seanceDuDevis(ecrite, appointmentsStore.get())) {
+      ecritsStore.set((prev) => (prev[cleE] ? { ...prev, [cleE]: { ...prev[cleE], seanceProposee: true } } : prev));
+      proposeLaSeance(ecrite.id);
+    }
+  };
+
+  /* Son code a servi : il se ferme, une fois. */
+  const fermeSonCode = (suite: Ecrit, numero: string, rang: number, clientId: string, par: string | undefined, quand: string) => {
+    const code = faits.remise?.code;
+    if (!code || suite.code === code) return;
+    const propre = nettoie(code);
+    codesPromoStore.set((prev) => prev.map((c) => (c.clientId === clientId && nettoie(c.code) === propre
+      ? honoreLeCode(c, { ...(par ? { parQui: par } : {}), surPiece: numero, remiseReelleXof: faits.propositions[rang]?.remise ?? 0, maintenant: quand })
+      : c)));
+    suite.code = code;
   };
 
   /* Le Regard que ce devis déduit est marqué pris : la fenêtre du rendez-vous ne proposera pas de le déduire une seconde fois. */
@@ -470,8 +679,9 @@ export default function LaConsultation() {
       initial: {
         clientId: d.clientId,
         serviceIds: seanceDesLignes(d.lines),
-        ...(faits.place?.iso ? { date: faits.place.iso } : {}),
-        ...(faits.place?.heure ? { time: faits.place.heure } : {}),
+        /* La place prise sur son téléphone d'abord ; sinon celle choisie à l'écran. */
+        ...(d.lienDuDevis?.place?.jour ? { date: d.lienDuDevis.place.jour } : faits.place?.iso ? { date: faits.place.iso } : {}),
+        ...(d.lienDuDevis?.place?.heure ? { time: d.lienDuDevis.place.heure } : faits.place?.heure ? { time: faits.place.heure } : {}),
         note: `Devis ${d.number} accepté : la séance.`,
         devisId,
         ...(d.globalDiscountXof ? { discountXof: d.globalDiscountXof } : {}),
@@ -486,8 +696,15 @@ export default function LaConsultation() {
     const d = invoicesStore.get().find((i) => i.id === s.devisId);
     const rdv = appointmentsStore.get().find((a) => a.status !== 'annulé' && a.devisId === s.devisId);
     if (!d || !rdv) { setAvis('Aucune séance posée : « Poser la séance » rouvre la fenêtre.'); return; }
-    invoicesStore.set((prev) => prev.map((i) => (i.id === d.id ? { ...i, ...devisApresLaSeance(i, rdv.id) } : i)));
-    if (!rdv.depositConfirmed && faits.acompte > 0) {
+    /* Un devis ouvert sur son téléphone garde son rendez-vous du fauteuil, ou n'en
+       porte pas : sa séance se reconnaît au rendez-vous, qui porte le devis. */
+    invoicesStore.set((prev) => prev.map((i) => {
+      if (i.id !== d.id) return i;
+      const apres = devisApresLaSeance(i, rdv.id);
+      return i.lienDuDevis ? { ...i, status: apres.status } : { ...i, ...apres };
+    }));
+    /* L'acompte déjà réglé sur sa page ne se redemande pas à son rendez-vous. */
+    if (!rdv.depositConfirmed && faits.acompte > 0 && d.lienDuDevis?.paiement?.moyen !== 'en-ligne') {
       /* L'acompte ne dépasse jamais le prix de la séance (la règle du Trône) : ce qui
          dépasserait attend le suivi des venues, qui n'est pas encore branché. */
       const net = apptNetXof(rdv, byId);
@@ -535,7 +752,8 @@ export default function LaConsultation() {
       const r = await envoieSurWhatsApp({ numero: fiche.phone, texte, clientId: fiche.id, branchId: branch.id, ...(quiEncaisse() ? { parQui: quiEncaisse() } : {}) });
       if (r.ok) {
         brouillonStore.set((prev) => ({ ...prev, envoye: true }) as EtatRubis);
-        setAvis('Le mot est parti sur WhatsApp.');
+        /* Hors ligne, le mot attend le réseau : il n'est pas encore parti, l'écran ne le dit pas parti. */
+        setAvis(r.enAttente ? 'Pas de réseau : le mot partira dès son retour.' : 'Le mot est parti sur WhatsApp.');
       } else {
         setAvis(`Le mot n’est pas parti : ${r.erreur}`);
       }
@@ -587,6 +805,7 @@ export default function LaConsultation() {
       else {
         lignes.push({ k: 'Fiche cliente', v: fichePrise ? `Ses réponses sont rangées sur la fiche déjà au carnet : ${fichePrise.name}.` : 'Ses réponses sont rangées sur sa fiche.' });
         if (d) lignes.push({ k: 'Devis', v: `${d.number} · ${d.status}${ecrit.devisRemis ? ' · dans Ma Couronne' : ' · gardé à la Maison'}.` });
+        if (d?.lienDuDevis) lignes.push({ k: 'Son téléphone', v: `${etapeDuTelephone(d).dit}.` });
         if (faits.issue === 'choisit') lignes.push({ k: 'Rendez-vous', v: rdvDeLaSeance ? `${jourEcrit(rdvDeLaSeance.date)} à ${heureDite(rdvDeLaSeance.time)}, au Carnet.` : 'À poser : « Poser la séance ».' });
         if (faits.issue === 'choisit' && rdvDeLaSeance && (rdvDeLaSeance.depositXof ?? 0) > 0) lignes.push({ k: 'Acompte', v: `${argent(rdvDeLaSeance.depositXof as number)} ${rdvDeLaSeance.depositConfirmed ? 'reçu' : 'à recevoir, à son rendez-vous'}.` });
         lignes.push({ k: 'Bilan', v: ecrit.bilanId ? `${ecrit.bilanNumero} · dans Ma Couronne.` : 'Gardé sur sa fiche : rien ne part chez elle sans rendez-vous.' });
@@ -610,7 +829,32 @@ export default function LaConsultation() {
     );
   }
 
-  const aPoser = remis && faits.issue === 'choisit' && !!ecrit?.devisId && !rdvDeLaSeance;
+  /* Sa séance reste à poser : le bilan est remis et elle a choisi, ou elle vient de prendre sa place sur son téléphone. */
+  const placePrise = !!saPlace && !!devisEcrit && devisEcrit.lines.length > 0 && !rdvDeLaSeance;
+  const aPoser = !!ecrit?.devisId && !rdvDeLaSeance && ((remis && faits.issue === 'choisit') || placePrise);
+  /* Ce que la carte de son téléphone dit : ses gestes, tels que la pièce les porte. */
+  const etapeTel = etapeDuTelephone(devisEcrit);
+  const choisie = rangElle != null ? faits.propositions[rangElle] : undefined;
+  const faitsDuTelephone: { k: string; v: string }[] = !lien ? [] : [
+    ...(parElle && devisEcrit ? [{ k: 'Son choix', v: `${choisie?.nom ?? devisEcrit.devisDuFauteuil?.modeles.find((m) => m.id === devisEcrit.choixDeLaCliente?.modele)?.nom ?? 'Validé'} · ${argent(invoiceTotal(devisEcrit))}` }] : []),
+    ...(saPlace ? [{ k: 'Sa place', v: `${jourEcrit(saPlace.jour)} · ${heureDite(saPlace.heure)}` }] : []),
+    ...(lien.paiement ? [{ k: 'Acompte', v: lien.paiement.moyen === 'accueil' ? 'À l’accueil' : `${argent(lien.paiement.montantXof)} · réglé` }] : []),
+  ];
+  const ficheDuLien = devisEcrit ? deLaBranche.find((c) => c.id === devisEcrit.clientId) : undefined;
+  const carteDuTelephone = v.aDevis2 ? (
+    <SonTelephone
+      retenu={telephoneRetenu}
+      adresse={lien ? adresseDuDevis(lien.jeton) : ''}
+      rang={etapeTel.rang}
+      dit={etapeTel.dit}
+      faits={faitsDuTelephone}
+      onOuvre={ouvreSurSonTelephone}
+      {...(ficheDuLien?.phone ? { onWhatsApp: () => { void envoieSonLien(); } } : {})}
+      onCopie={copieSonLien}
+      {...(peutRouvrir ? { onRouvre: rouvreSesChoix } : {})}
+      envoi={envoiDuLien}
+    />
+  ) : null;
   const tranche = (choix: string) => setFicheChoisie((prev) => ({ ...prev, [coeurDuNumero(numeroN)]: choix }));
   const bouton = (plein: boolean) => `font:inherit;font-size:15px;font-weight:500;min-height:48px;padding:8px 18px;border-radius:3px;cursor:pointer;border:1px solid ${plein ? '#B97A4A' : '#D3D5E5'};background:${plein ? '#B97A4A' : 'transparent'};color:${plein ? '#131532' : '#F6F1E7'}`;
   /* L'agenda n'a aucune place pour cette durée : l'écran ne montre pas de place à choisir, il faut le dire. */
@@ -618,7 +862,7 @@ export default function LaConsultation() {
     && troisPlaces(v.demandePlaces as { loin: number; essai: boolean }, dureeDeLaSeance).length === 0;
   const dire = (dejaAuCarnet.length ? `Ce numéro est déjà au carnet : ${dejaAuCarnet.map((c) => c.name).join(', ')}. Rien n’est écrit avant votre choix.` : '')
     || avis
-    || (aPoser ? 'Elle a choisi : sa séance reste à poser au Carnet.' : '')
+    || (aPoser ? (placePrise && saPlace ? `Elle a pris sa place : ${jourEcrit(saPlace.jour)} à ${heureDite(saPlace.heure)}. Posez-la au Carnet.` : 'Elle a choisi : sa séance reste à poser au Carnet.') : '')
     || (sansPlace ? 'Aucune place libre pour cette durée dans les deux mois : passez par « Elle réfléchit », puis posez sa séance au Carnet.' : '');
   return (
     <>
@@ -641,7 +885,7 @@ export default function LaConsultation() {
           ) : null}
         </div>
       ) : null}
-      <VueDeRubis v={vue} />
+      <VueDeRubis v={vue} telephone={carteDuTelephone} />
       {seance ? <RdvModal initial={seance.initial} title="Planifier la séance" onClose={finDeLaSeance} /> : null}
       {rdvOuvert ? (() => { const a = rdvs.find((x) => x.id === rdvOuvert); return a ? <RdvModal appt={a} onClose={() => setRdvOuvert(null)} /> : null; })() : null}
     </>

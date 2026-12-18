@@ -170,8 +170,9 @@ const BRANCHEMENTS = [
         && !/\.(insert|upsert|delete)\(/.test(sansCommentaires(r)) && !/await annonce/.test(sansCommentaires(r))
         && l(f).includes("  if (String(d.releve ?? '').trim()) return null;");
     })],
-  ['C10 les versions 2026-12-16-a', (l) =>
-    l(DEV).includes("const VERSION = '2026-12-16-a · ") && l(BOU).includes("const VERSION = '2026-12-16-a';")],
+  /* La version des devis peut monter (18 décembre 2026, Rubis, lot 2 : 2026-12-18-a), jamais redescendre sous A1. */
+  ['C10 les versions 2026-12-16-a (ou plus recente pour les devis)', (l) =>
+    (/const VERSION = '(\d{4}-\d{2}-\d{2}-[a-z]) · /.exec(l(DEV))?.[1] ?? '') >= '2026-12-16-a' && l(BOU).includes("const VERSION = '2026-12-16-a';")],
   ['C11 les raisons et les refus sont dits : au Trone (encaissements, la releve) et sur la page du devis, sans jamais « Reessayez » apres un debit', (l) => {
     const p = l(PORTE); const t = l(DIT);
     const apresUnDebit = ['paiement_a_ranger', 'paiement_en_cours', 'montant', 'pas_pour_cette_piece', 'avant_la_piece', 'trop_d_essais', 'kkiapay', 'transaction_deja_utilisee'];
@@ -285,7 +286,7 @@ const PANNES = [
   { nom: 'une ligne rangee par la releve des devis se dit posee', fichier: DEV, avant: "      const rangee = pose.issue === 'rangee';", apres: '      const rangee = false;' },
   { nom: 'la releve des devis a blanc pose quand meme', fichier: DEV, avant: '  if (b?.aBlanc === true) {', apres: '  if (false) {' },
   { nom: 'l action des devis n est pas branchee', fichier: DEV, avant: "    if (b.action === 'poser-le-registre') return await poserLeRegistre(req, b);\n", apres: '' },
-  { nom: 'la version des devis ne bouge pas', fichier: DEV, avant: "const VERSION = '2026-12-16-a · ", apres: "const VERSION = '2026-12-03-a · " },
+  { nom: 'la version des devis redescend', fichier: DEV, avant: "const VERSION = '2026-12-18-a · ", apres: "const VERSION = '2026-12-03-a · " },
   { nom: 'le bloc de la cle retouche dans les devis', fichier: DEV, avant: '  return diff === 0 && x.length > 0;', apres: '  return diff === 0;' },
   // la Boutique
   { nom: 'la Boutique refuse avant le registre un paiement court a la reference prouvee', fichier: BOU, avant: "    if (lien.preuve !== 'reference' && attendu > 0 && enFrancs(tx.amount) + 1 < attendu) {\n", apres: '    if (attendu > 0 && enFrancs(tx.amount) + 1 < attendu) {\n' },

@@ -77,11 +77,27 @@ export default function App() {
     void lisLeDevis(jeton).then((r) => applique(r));
   }, [jeton, applique]);
 
+  /* ELLE REVIENT SUR LA PAGE (18 décembre 2026, Rubis) : la consultation a pu
+     ajuster son devis pendant qu'elle regardait ailleurs. La page se relit
+     quand elle redevient visible, tant que rien n'est validé ; pas de lecture
+     à l'horloge (toute la Maison partage une adresse, et la fonction freine). */
+  const etatLu = page?.etat;
+  useEffect(() => {
+    if (!jeton || etatLu !== 'devis') return undefined;
+    const relis = () => {
+      if (document.visibilityState !== 'visible') return;
+      void lisLeDevis(jeton).then((r) => { if (r.ok && r.page) setPage(r.page); });
+    };
+    document.addEventListener('visibilitychange', relis);
+    return () => document.removeEventListener('visibilitychange', relis);
+  }, [jeton, etatLu]);
+
   /* Le modèle conseillé est proposé d'avance ; ses options déjà prises
      reviennent telles quelles si elle revient sur la page. */
   useEffect(() => {
     if (!page || page.etat !== 'devis') return;
-    setModele((m) => m || page.choisi || page.modele || page.modeles.find((x) => x.conseille)?.id || page.modeles[0]?.id || '');
+    /* Un devis ajusté peut avoir perdu la proposition qu'elle regardait : la conseillée revient. */
+    setModele((m) => (m && page.modeles.some((x) => x.id === m) ? m : page.choisi || page.modele || page.modeles.find((x) => x.conseille)?.id || page.modeles[0]?.id || ''));
     setOptions((o) => (o.length ? o : (page.prises ?? [])));
   }, [page]);
 
@@ -186,19 +202,24 @@ export default function App() {
           <p className="dv-sur">Votre devis</p>
           <h1 className="dv-titre">{page.prenom ? `${page.prenom}, voici votre devis.` : 'Voici votre devis.'}</h1>
           <div className="dv-couronne">
-            {page.locks ? <b>{page.locks} locks · {page.calibre}</b> : null}
+            {page.locks ? <b>{page.locks} locks{page.calibre ? ` · ${page.calibre}` : ''}</b> : null}
             {page.longueur ? <span>{page.longueur}</span> : null}
           </div>
 
           <div className="dv-choix">
-            <span className="dv-doux">Votre modèle</span>
+            <span className="dv-doux">{page.propositions ? 'Vos propositions' : 'Votre modèle'}</span>
             {page.modeles.map((m) => {
               const pris = m.id === (modele || page.modele);
               return (
                 <button key={m.id} type="button" className={pris ? 'dv-carte-choix pris' : 'dv-carte-choix'} aria-pressed={pris}
                   onClick={() => setModele(m.id)}>
                   <span className="dv-rond" aria-hidden="true" />
-                  <span>{m.nom}{m.conseille ? <em> conseillé</em> : null}{m.maison ? <small>{m.maison} · {minutesDites(m.dureeMin)}</small> : <small>{minutesDites(m.dureeMin)}</small>}</span>
+                  <span>
+                    {m.nom}{m.conseille ? <em>{page.propositions ? ' conseillée' : ' conseillé'}</em> : null}
+                    {m.maison ? <small>{m.maison} · {minutesDites(m.dureeMin)}</small> : minutesDites(m.dureeMin) ? <small>{minutesDites(m.dureeMin)}</small> : null}
+                    {/* Une proposition (Rubis) : ce qu'elle contient, une ligne par soin. */}
+                    {(m.contenu ?? []).map((x, i) => <small key={i} className="dv-contenu">{x}</small>)}
+                  </span>
                   <span className="num">{francs(m.xof)}</span>
                 </button>
               );
@@ -236,7 +257,7 @@ export default function App() {
 
           <p className="dv-direct"><i aria-hidden="true" />En direct avec la Maison</p>
           <button type="button" className="dv-oui" disabled={occupe || !modele}
-            onClick={() => { void geste(() => valideLeDevis(jeton, modele, options)); }}>
+            onClick={() => { void geste(() => valideLeDevis(jeton, modele, options, page.version)); }}>
             Valider
           </button>
           <p className="dv-doux dv-petit dv-centre">Rien n’est payé à cette étape. Vos choix se figent, et le devis se lit une dernière fois.</p>
@@ -249,7 +270,10 @@ export default function App() {
           <h1 className="dv-titre">Ce que vous avez retenu.</h1>
           <div className="dv-lignes">
             {page.modeles.filter((m) => m.id === (page.choisi ?? page.modele)).map((m) => (
-              <div className="dv-ligne" key={m.id}><span>{m.nom}</span><span>{francs(m.xof)}</span></div>
+              <div className="dv-ligne" key={m.id}>
+                <span>{m.nom}{(m.contenu ?? []).map((x, i) => <small key={i} className="dv-contenu">{x}</small>)}</span>
+                <span>{francs(m.xof)}</span>
+              </div>
             ))}
             {page.options.filter((o) => o.etat === 'incluse' || (page.prises ?? []).includes(o.id)).map((o) => (
               <div className="dv-ligne" key={o.id}><span>{o.nom}{o.etat === 'incluse' ? <em>compris</em> : null}</span><span>{o.etat === 'incluse' ? 'offert' : `+ ${francs(o.xof)}`}</span></div>
@@ -333,7 +357,7 @@ export default function App() {
             </>
           ) : page.acompteXof > 0 ? (
             <>
-              <div className="dv-merci">
+              <div className="dv-moyens">
                 <span className="dv-doux">Comment régler</span>
                 <div className="dv-puces">
                   {MOYENS_DU_SCEAU.map((m) => {
@@ -405,6 +429,9 @@ export default function App() {
 function sesPrestations(p: PageDuDevis): string[] {
   if (!('modeles' in p)) return [];
   const modele = p.choisi ?? p.modele ?? p.modeles[0]?.id;
+  /* Une proposition (Rubis) n'est pas une prestation : elle dit celles de sa séance. */
+  const deLaProposition = p.modeles.find((m) => m.id === modele)?.prestations;
+  if (deLaProposition?.length) return [...new Set(deLaProposition)];
   const options = p.options.filter((o) => o.etat === 'incluse' || (p.prises ?? []).includes(o.id)).map((o) => o.id);
   return [...new Set([modele, ...options].filter((x): x is string => !!x))];
 }

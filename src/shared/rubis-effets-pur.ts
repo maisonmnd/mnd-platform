@@ -49,6 +49,8 @@ export type FaitsDeRubis = {
   faite: boolean; issue: 'choisit' | 'reflechit' | 'plus_tard' | 'verdict' | null; choix: number | null; motif: string;
   place: { d: Date; h: string; iso?: string; heure?: string } | null;
   consultationDeduite: number; acompte: number; reste: number; aPayer: number;
+  /** la consultation cochée « réglée », avant tout choix (son téléphone, lot 2) */
+  consultationReglee?: number;
   relance: boolean; verdict: string; verdictTitre: string; priorite: string;
   messageDevis: string; messageRelance: string;
   doc: { tete: { k: string; v: string }[]; jauges: JaugeBilan[]; constat: string[]; lavage: FicheDite[]; hydratation: FicheDite[]; suite: { k: string; v: string }[]; prochaine: string };
@@ -172,6 +174,165 @@ export function noteDuDevis(f: FaitsDeRubis, rang: number, argent: (n: number) =
 export function seanceDesLignes(lignes: readonly Pick<InvoiceLine, 'serviceId' | 'evaluation' | 'semaine'>[]): string[] {
   const ids = lignes.filter((l) => !l.evaluation && !((l.semaine ?? 0) > 0)).map((l) => l.serviceId).filter((x): x is string => !!x);
   return ids.filter((x, i) => ids.indexOf(x) === i);
+}
+
+/* ── SON TÉLÉPHONE EN DIRECT (lot 2, 18 décembre 2026) ───────────────────
+   Les propositions de Rubis partent sur son téléphone par Le Devis en direct
+   (shared/devis-en-direct) : chaque proposition y est un « modèle » qui porte
+   ses lignes entières. Elle en choisit une d'un toucher ; la fonction écrit
+   alors la pièce, ligne à ligne, au prix qu'elle a lu.
+
+   UNE SEULE FAÇON D'ÉCRIRE UNE PROPOSITION : les lignes de l'offre sont
+   celles de `lignesDuDevis`, la remise celle de l'écran. Que le oui vienne de
+   son téléphone ou soit dit au fauteuil, la pièce est la même. */
+
+/** L'acompte de Rubis : 30 % de ce qui reste dû, comme l'écran le montre. */
+export const ACOMPTE_DE_RUBIS_PCT = 30;
+
+/** L'identifiant d'une proposition dans l'offre : son rang, à partir de 1. */
+export const idDeLaProposition = (rang: number): string => `p${rang + 1}`;
+/** Le rang d'une proposition choisie sur son téléphone, ou null. */
+export function rangDeLaProposition(id: string | undefined | null, combien: number): number | null {
+  const m = /^p(\d+)$/.exec(String(id ?? ''));
+  if (!m) return null;
+  const rang = Number(m[1]) - 1;
+  return rang >= 0 && rang < combien ? rang : null;
+}
+
+/** Ce que sa page dit d'une ligne : le soin en clair, sa quantité, son moment. */
+function ligneDitePourElle(l: LigneEcrite): string {
+  const nom = majuscule((l.clair || l.nom).trim());
+  const combien = l.dit ? ` · ${l.dit}` : l.n > 1 ? ` × ${l.n}` : '';
+  const quand = l.deduit ? ' · avant la création, déduit' : l.ven ? ' · à chaque venue' : l.w > 0 ? ` · dans ${l.w} semaines` : '';
+  return `${nom}${combien}${quand}`;
+}
+
+/** L'offre que son téléphone reçoit : deux à quatre propositions, la
+    conseillée, les trois places, la consultation réglée, l'acompte. `null`
+    tant qu'il n'y a pas deux propositions (ni pour une Expertise). */
+export function offreDeRubis(f: FaitsDeRubis, o: {
+  cible: (cle: string) => CibleDeLaLigne | undefined;
+  /** le jour de la consultation (AAAA-MM-JJ) */
+  jour: string;
+  places: readonly { jour: string; heure: string }[];
+}): OffreDeRubis | null {
+  if (!f.aDevis || f.propositions.length < 2) return null;
+  const reglee = Math.max(0, Math.round(Number(f.consultationReglee) || 0));
+  let n = 0;
+  const modeles = f.propositions.map((p, rang) => {
+    const deduite = Math.min(reglee, Math.max(0, Math.round(p.net)));
+    const lignes = lignesDuDevis(p, { cible: o.cible, id: () => `o${++n}`, consultationDeduite: deduite, jour: o.jour })
+      .map(({ id: _id, ...l }) => l);
+    const remise = Math.max(0, Math.round(p.remise));
+    return {
+      id: idDeLaProposition(rang), nom: p.nom, xof: Math.max(0, Math.round(p.net)),
+      dureeMin: p.lignes.filter((l) => l.w === 0 && !l.produit && !l.deduit).reduce((s, l) => s + (l.minutes || 0), 0),
+      lignes,
+      ...(remise > 0 ? { remiseXof: remise, remiseNom: f.remise?.nom || 'Remise' } : {}),
+      contenu: p.lignes.map(ligneDitePourElle).slice(0, 12),
+      prestations: seanceDesLignes(lignes),
+    };
+  });
+  const conseillee = f.conseillee >= 0 && f.conseillee < modeles.length ? f.conseillee : 0;
+  const compte = f.pret && f.fiche !== 'f1' && f.locks > 0;
+  return {
+    modeleConseille: idDeLaProposition(conseillee),
+    modeles,
+    options: [],
+    propositions: true,
+    ...(compte ? { locks: Math.round(f.locks) } : {}),
+    ...(compte && f.calibre ? { calibre: f.calibre } : {}),
+    ...(f.remise ? { mot: f.remise.code ? `Votre code ${f.remise.code} est compté.` : 'Votre remise est comptée.' } : {}),
+    places: o.places.filter((x) => /^\d{4}-\d{2}-\d{2}$/.test(x.jour) && /^\d{2}:\d{2}$/.test(x.heure)).slice(0, 3).map((x) => ({ jour: x.jour, heure: x.heure })),
+    ...(reglee > 0 ? { deductionXof: reglee } : {}),
+    acomptePct: ACOMPTE_DE_RUBIS_PCT,
+  };
+}
+
+/** L'offre de Rubis, dans la forme du Devis en direct (sans sa version : la page la marque en l'écrivant). */
+export type OffreDeRubis = {
+  modeleConseille: string;
+  modeles: {
+    id: string; nom: string; xof: number; dureeMin: number;
+    lignes: Omit<InvoiceLine, 'id'>[]; remiseXof?: number; remiseNom?: string; contenu: string[]; prestations: string[];
+  }[];
+  options: never[];
+  propositions: true;
+  locks?: number; calibre?: string; mot?: string;
+  places: { jour: string; heure: string }[];
+  deductionXof?: number;
+  acomptePct: number;
+};
+
+/** Où en est son téléphone, dit court pour le Trône. */
+export function etapeDuTelephone(
+  d: { status?: string; lienDuDevis?: { ouvertLe?: string; valideLe?: string; accepteLe?: string; place?: { jour: string; heure: string }; paiement?: { moyen: string; montantXof: number } } } | undefined,
+): { rang: 0 | 1 | 2 | 3 | 4 | 5 | 6; dit: string } {
+  const l = d?.lienDuDevis;
+  if (!l) return { rang: 0, dit: '' };
+  if (l.paiement) return { rang: 6, dit: l.paiement.moyen === 'accueil' ? 'Place confirmée · règle à l’accueil' : 'Place confirmée · acompte réglé' };
+  if (l.place) return { rang: 5, dit: 'Place choisie · acompte attendu' };
+  if (l.accepteLe) return { rang: 4, dit: 'Devis accepté · elle choisit sa place' };
+  if (l.valideLe) return { rang: 3, dit: 'Choix validé · elle relit' };
+  if (l.ouvertLe) return { rang: 2, dit: 'Ouvert · elle choisit' };
+  return { rang: 1, dit: 'Prêt · elle ne l’a pas encore ouvert' };
+}
+
+/** L'EMPREINTE D'UNE OFFRE, clés triées : la base rend un objet dans un autre
+    ordre que celui où il a été écrit, et une comparaison mot pour mot ferait
+    réécrire l'offre sans fin. */
+export function empreinteDe(x: unknown): string {
+  const tri = (v: unknown): unknown => (Array.isArray(v) ? v.map(tri)
+    : v && typeof v === 'object' ? Object.fromEntries(Object.keys(v as object).sort().map((k) => [k, tri((v as Record<string, unknown>)[k])]))
+      : v);
+  return JSON.stringify(tri(x));
+}
+
+/** L'offre portée par une pièce, sans sa marque de version : ce qui se compare. */
+export function offrePortee(offre: unknown): unknown {
+  if (!offre || typeof offre !== 'object') return null;
+  const { version: _version, ...reste } = offre as Record<string, unknown>;
+  return reste;
+}
+
+/** LA MARQUE D'UNE OFFRE : un condensé de son contenu, pas une heure. Sa page
+    renvoie la marque qu'elle a lue ; la fonction refuse de valider si l'offre
+    porte une autre marque. Une marque tirée du contenu change si, et seulement
+    si, un prix, une ligne ou une place a changé : une offre réécrite à
+    l'identique ne lui fait pas relire son devis pour rien, et deux écritures
+    dans la même milliseconde ne peuvent pas porter la même marque à tort. */
+export function marqueDeLOffre(offre: unknown): string {
+  const texte = empreinteDe(offrePortee(offre));
+  /* Deux condensés de 32 bits croisés (cyrb53) : 53 bits, en base 36. */
+  let h1 = 0xdeadbeef;
+  let h2 = 0x41c6ce57;
+  for (let i = 0; i < texte.length; i++) {
+    const c = texte.charCodeAt(i);
+    h1 = Math.imul(h1 ^ c, 2654435761);
+    h2 = Math.imul(h2 ^ c, 1597334677);
+  }
+  h1 = Math.imul(h1 ^ (h1 >>> 16), 2246822507) ^ Math.imul(h2 ^ (h2 >>> 13), 3266489909);
+  h2 = Math.imul(h2 ^ (h2 >>> 16), 2246822507) ^ Math.imul(h1 ^ (h1 >>> 13), 3266489909);
+  return `o${(4294967296 * (2097151 & h2) + (h1 >>> 0)).toString(36)}`;
+}
+
+/** L'offre, avec sa marque : ce que le Trône écrit sur la pièce. */
+export function offreMarquee<T extends object>(offre: T): T & { version: string } {
+  return { ...offre, version: marqueDeLOffre(offre) };
+}
+
+/** LE LIEN APRÈS UN GESTE DU TRÔNE. Son oui dit au fauteuil vaut celui de son
+    téléphone : la page du devis avance d'autant (elle ne lui redemande pas de
+    valider ce qu'elle vient de dire), et la place posée au Trône devient la
+    sienne, tenue vingt-quatre heures comme une place prise sur sa page. Un
+    geste déjà fait par elle n'est jamais redaté. */
+export function lienApresLeTrone<L extends { valideLe?: string; accepteLe?: string; placeLe?: string; place?: { jour: string; heure: string } }>(
+  lien: L, quand: string, o: { accepte?: boolean; place?: { jour: string; heure: string } | null },
+): L {
+  const suite: L = { ...lien, valideLe: lien.valideLe ?? quand };
+  if (o.accepte) suite.accepteLe = lien.accepteLe ?? quand;
+  if (o.accepte && o.place && !lien.place) { suite.place = { jour: o.place.jour, heure: o.place.heure }; suite.placeLe = quand; }
+  return suite;
 }
 
 /* ── LA FICHE ────────────────────────────────────────────────────────── */

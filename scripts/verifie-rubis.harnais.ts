@@ -23,8 +23,12 @@ import {
 import {
   bilanDeRubis, clienteDeRubis, etatDuDevis, ficheApresRubis, heureDite, lignesDuDevis, motDuBilan, noteDeRubis, noteDuDevis,
   prochainNumeroDeConsultation, rangDuDevis, regardPrisParLeDevis, remisesDuDevisDeRubis, seanceDesLignes, suiteQuiSeDit,
+  ACOMPTE_DE_RUBIS_PCT, empreinteDe, etapeDuTelephone, idDeLaProposition, lienApresLeTrone, marqueDeLOffre, offreDeRubis, offreMarquee, offrePortee, rangDeLaProposition,
   REGARD_DU_BILAN, type FaitsDeRubis,
 } from '../src/shared/rubis-effets-pur';
+import {
+  acompteAttendu, lignesDuChoix, lignesDuModele, pageDuDevisEnDirect, totalDeLOffre, totalDeLaPieceDuDevis, type OffreDuDevis,
+} from '../src/shared/devis-en-direct';
 import { invoiceTotal } from '../src/shared/finance-pur';
 import type { Invoice } from '../src/shared/finance';
 import { seanceDuDevisAPoser } from '../src/shared/devis-lisible-pur';
@@ -366,6 +370,118 @@ const pieceDe = (f: FaitsDeRubis): Invoice | null => {
   const nouvelleTete = clienteDeRubis({ id: 'c-n', nom: 'Mme N.', civ: 'Madame N.', venues: [] }, AUJOURDHUI) as Record<string, any>;
   dit('jamais venue, sans locks : un projet à ouvrir', [0, null], [nouvelleTete.suggere, nouvelleTete.locks]);
   dit('l heure se dit comme la Maison la dit', ['10 h', '11 h 30', '8 h 05', ''], [heureDite('10:00'), heureDite('11:30'), heureDite('08:05'), heureDite('')]);
+}
+
+/* ══ 4 · SON TÉLÉPHONE EN DIRECT (lot 2, 18 décembre 2026) ═══════════════
+   Ses propositions partent sur son téléphone par Le Devis en direct. Ce que
+   ce banc tient : la pièce que la fonction écrit quand elle touche « Valider »
+   est LA MÊME que celle que le Trône écrit quand son oui est dit au fauteuil :
+   mêmes lignes, même remise, même total, même acompte. */
+{
+  const places = PLACES.map((x) => ({ jour: x.iso, heure: x.heure }));
+  const nu = (l: { label: string; qty: number; unitXof: number; serviceId?: string; produitId?: string; semaine?: number; enClair?: string; evaluation?: unknown }) =>
+    [l.label, l.qty, l.unitXof, l.serviceId ?? null, l.produitId ?? null, l.semaine ?? null, l.enClair ?? null, l.evaluation ?? null];
+  const faux: string[] = []; let offres = 0; let choix = 0; let avecRemise = 0; let avecConsultation = 0; let aPlusieursVenues = 0;
+  const noteT = (quoi: string, etat: EtatRubis) => { if (faux.length < 6) faux.push(`${quoi} · ${JSON.stringify(etat).slice(0, 200)}`); };
+  for (const base of balayage()) {
+    if (base.temps !== 2 || base.issue) continue;
+    for (const plus of [{}, { koko: true }, { rem: 'ECLAT15-A7K' }, { koko: true, rem: '10 %' }, { rem: '5000' }] as EtatRubis[]) {
+      const etat = { ...base, ...plus };
+      const f = faitsDe(etat);
+      const offre = offreDeRubis(f, { cible, jour: AUJOURDHUI, places }) as OffreDuDevis | null;
+      if (!f.aDevis || f.propositions.length < 2) { if (offre) noteT('une offre sans deux propositions', etat); continue; }
+      if (!offre) { noteT('aucune offre alors qu il y a des propositions', etat); continue; }
+      offres++;
+      if (offre.modeles.length !== f.propositions.length || offre.modeles.length > 4) noteT(`${offre.modeles.length} modèles pour ${f.propositions.length} propositions`, etat);
+      if (!offre.modeles.some((m) => m.id === offre.modeleConseille)) noteT('la conseillée n est pas dans l offre', etat);
+      if (offre.acomptePct !== ACOMPTE_DE_RUBIS_PCT || !offre.propositions) noteT('l acompte ou la marque des propositions manque', etat);
+      if (JSON.stringify(offre.places) !== JSON.stringify(places)) noteT('les places ne sont pas celles de l écran', etat);
+      /* Sa page : jamais un mot interdit, jamais les lignes de la pièce. */
+      const page = pageDuDevisEnDirect({ devis: { id: 'd', status: 'envoyée', clientName: 'Mme K.', devisDuFauteuil: offre, lienDuDevis: { jeton: 'abcdefghjkmnpq', creeLe: '2026-12-18T09:00:00Z' } }, maintenant: new Date(MAINTENANT) });
+      const interdit = chainesDe(page).find((m) => INTERDITS.test(m));
+      if (interdit) noteT(`un mot interdit sur sa page : « ${interdit.slice(0, 80)} »`, etat);
+      if (JSON.stringify(page).includes('"lignes"')) noteT('sa page reçoit les lignes de la pièce', etat);
+      f.propositions.forEach((p, rang) => {
+        choix++;
+        const id = idDeLaProposition(rang);
+        const modele = offre.modeles[rang];
+        if (!lignesDuModele(modele)) { noteT(`${p.nom} : ses lignes ne retombent pas sur son prix`, etat); return; }
+        if (!modele.contenu?.length) noteT(`${p.nom} : rien à lire sur sa page`, etat);
+        /* CE QUE LA FONCTION ÉCRIT quand elle touche « Valider ». */
+        const parElle = lignesDuChoix(offre, { modele: id }, Number(offre.deductionXof) || 0);
+        const totalParElle = totalDeLaPieceDuDevis(parElle.lignes, 0, parElle.deductionXof + parElle.remiseXof);
+        if (totalParElle !== totalDeLOffre(offre, { modele: id })) noteT(`${p.nom} : la pièce fait ${totalParElle}, sa page a montré ${totalDeLOffre(offre, { modele: id })}`, etat);
+        /* CE QUE LE TRÔNE ÉCRIT quand son oui est dit au fauteuil : la même pièce. */
+        const auFauteuil = faitsDe({ ...etat, temps: 3, issue: 'choisit', choix: rang, date: 0 });
+        const piece = pieceDe(auFauteuil);
+        if (!piece) { noteT(`${p.nom} : aucune pièce au fauteuil`, etat); return; }
+        if (invoiceTotal(piece) !== totalParElle) noteT(`${p.nom} : ${totalParElle} sur son téléphone, ${invoiceTotal(piece)} au fauteuil`, etat);
+        if (JSON.stringify(parElle.lignes.map(nu)) !== JSON.stringify(piece.lines.map(nu))) noteT(`${p.nom} : les lignes diffèrent entre son téléphone et le fauteuil`, etat);
+        if ((piece.globalDiscountXof ?? 0) !== parElle.deductionXof + parElle.remiseXof) noteT(`${p.nom} : la remise diffère (${piece.globalDiscountXof} au fauteuil, ${parElle.deductionXof + parElle.remiseXof} chez elle)`, etat);
+        if ((piece.discountLabel ?? '') !== parElle.libelle) noteT(`${p.nom} : le nom de la remise diffère (« ${piece.discountLabel} » / « ${parElle.libelle} »)`, etat);
+        /* L'acompte que sa page demandera est celui que l'écran montre. */
+        const acompte = acompteAttendu({ lignes: parElle.lignes, remiseXof: parElle.deductionXof + parElle.remiseXof, pct: offre.acomptePct });
+        if (acompte !== auFauteuil.acompte) noteT(`${p.nom} : acompte ${acompte} sur sa page, ${auFauteuil.acompte} à l écran`, etat);
+        /* Les prestations de sa séance : celles que le Carnet posera. */
+        const seance = seanceDuDevisAPoser(piece, () => undefined).serviceIds;
+        if (JSON.stringify([...new Set(seance)]) !== JSON.stringify(modele.prestations ?? [])) noteT(`${p.nom} : les prestations de la séance diffèrent`, etat);
+        if (parElle.remiseXof > 0) avecRemise++;
+        if (parElle.deductionXof > 0) avecConsultation++;
+        if (parElle.lignes.some((l) => (l.semaine ?? 0) > 0)) aPlusieursVenues++;
+      });
+    }
+  }
+  console.log(`     (${offres} offres, ${choix} choix joués, ${avecRemise} avec une remise, ${avecConsultation} avec la consultation déduite, ${aPlusieursVenues} à plusieurs venues)`);
+  dit('son oui sur son téléphone écrit la même pièce que son oui au fauteuil, partout', [], faux);
+  dit('… et tous les cas sont passés (remise, consultation, plusieurs venues)', [true, true, true, true], [choix > 500, avecRemise > 50, avecConsultation > 50, aPlusieursVenues > 20]);
+
+  /* Une Expertise rend un verdict, pas un devis : rien ne part sur son téléphone. */
+  dit('une Expertise n ouvre pas son téléphone', null, offreDeRubis(faitsDe({ client: 'c-k', bilan: 2, locks: 136, longueur: 1, rep: RICHE, temps: 2 }), { cible, jour: AUJOURDHUI, places }));
+  dit('sans bilan choisi, aucune offre', null, offreDeRubis(faitsDe({ client: 'c-k', temps: 0 }), { cible, jour: AUJOURDHUI, places }));
+
+  /* Le rang d'une proposition, lu sur ce que sa page renvoie. */
+  dit('son choix se relit par son rang', [0, 2, null, null, null], [rangDeLaProposition('p1', 3), rangDeLaProposition('p3', 3), rangDeLaProposition('p4', 3), rangDeLaProposition('m1', 3), rangDeLaProposition(undefined, 3)]);
+
+  /* L'offre ne se réécrit que si elle a changé : la base rend ses clés dans un autre ordre. */
+  const offreA = offreDeRubis(faitsDe({ ...SUIVI, temps: 2 }), { cible, jour: AUJOURDHUI, places });
+  const melangee = JSON.parse(JSON.stringify(offreA, Object.keys(JSON.parse(JSON.stringify(offreA))).reverse().concat(Object.keys(offreA?.modeles[0] ?? {}).reverse(), ['label', 'qty', 'unitXof', 'discountPct', 'serviceId', 'produitId', 'enClair', 'semaine', 'detail', 'evaluation', 'sorte', 'jour', 'deduiteXof', 'heure'])));
+  dit('la même offre, clés dans un autre ordre : la même empreinte', empreinteDe(offreA), empreinteDe(melangee));
+  dit('la marque de version ne compte pas dans la comparaison', empreinteDe(offreA), empreinteDe(offrePortee({ ...offreA, version: '2026-12-18T10:00:00.000Z' })));
+  /* La marque est un condensé du contenu : la même offre porte la même marque, une offre changée en porte une autre. */
+  const marqueA = marqueDeLOffre(offreA);
+  dit('la marque d une offre : courte, lisible', true, /^o[0-9a-z]{6,12}$/.test(marqueA));
+  dit('la même offre, relue de la base (clés dans un autre ordre, marque comprise), porte la même marque', marqueA, marqueDeLOffre(JSON.parse(JSON.stringify(Object.fromEntries(Object.entries({ ...offreA, version: marqueA }).reverse())))));
+  dit('l offre marquée porte sa marque, et rien d autre ne bouge', [marqueA, empreinteDe(offreA)], [offreMarquee(offreA as object).version, empreinteDe(offrePortee(offreMarquee(offreA as object)))]);
+  const unFrancDePlus = offreA ? { ...offreA, modeles: offreA.modeles.map((m, i) => (i === 0 ? { ...m, xof: m.xof + 1 } : m)) } : null;
+  dit('un franc de plus sur une proposition : une autre marque', true, marqueDeLOffre(unFrancDePlus) !== marqueA);
+  const unePlaceDeMoins = offreA ? { ...offreA, places: (offreA.places ?? []).slice(1) } : null;
+  dit('une place de moins : une autre marque', true, marqueDeLOffre(unePlaceDeMoins) !== marqueA);
+  /* Une création déduit sa consultation (un suivi n'en a pas eu : rien à déduire). */
+  const CREATION2: EtatRubis = { client: 'c-a', bilan: 0, locks: 120, longueur: 0, rep: {}, temps: 2 };
+  const sansReglee = offreDeRubis(faitsDe(CREATION2), { cible, jour: AUJOURDHUI, places });
+  const avecReglee = offreDeRubis(faitsDe({ ...CREATION2, koko: true }), { cible, jour: AUJOURDHUI, places });
+  dit('la consultation cochée « réglée » change l offre', [true, true, 0], [empreinteDe(sansReglee) !== empreinteDe(avecReglee), (avecReglee?.deductionXof ?? 0) > 0, sansReglee?.deductionXof ?? 0]);
+  dit('un suivi n a pas de consultation à déduire', 0, offreDeRubis(faitsDe({ ...SUIVI, temps: 2, koko: true }), { cible, jour: AUJOURDHUI, places })?.deductionXof ?? 0);
+
+  /* Le lien après un geste du Trône : son oui dit au fauteuil, sa place posée à l'écran. */
+  const QUAND = '2026-12-18T10:30:00.000Z';
+  const neuf = { jeton: 'abcdefghjkmnpq', creeLe: '2026-12-18T10:00:00.000Z' };
+  dit('son oui au fauteuil valide, accepte et pose sa place sur son lien',
+    { ...neuf, valideLe: QUAND, accepteLe: QUAND, place: { jour: '2026-12-21', heure: '10:00' }, placeLe: QUAND },
+    lienApresLeTrone(neuf, QUAND, { accepte: true, place: { jour: '2026-12-21', heure: '10:00' } }));
+  const parElleDeja = { ...neuf, valideLe: '2026-12-18T10:05:00.000Z', accepteLe: '2026-12-18T10:06:00.000Z', place: { jour: '2026-12-23', heure: '14:00' }, placeLe: '2026-12-18T10:07:00.000Z' };
+  dit('ses gestes à elle ne sont jamais redatés, ni sa place remplacée', parElleDeja, lienApresLeTrone(parElleDeja, QUAND, { accepte: true, place: { jour: '2026-12-21', heure: '10:00' } }));
+  dit('sans oui, aucune place ne se pose', { ...neuf, valideLe: QUAND }, lienApresLeTrone(neuf, QUAND, { place: { jour: '2026-12-21', heure: '10:00' } }));
+
+  /* Où en est son téléphone, dit court. */
+  dit('son téléphone, pas à pas', [0, 1, 2, 3, 4, 5, 6, 6], [
+    etapeDuTelephone(undefined).rang, etapeDuTelephone({ lienDuDevis: {} }).rang, etapeDuTelephone({ lienDuDevis: { ouvertLe: QUAND } }).rang,
+    etapeDuTelephone({ lienDuDevis: { ouvertLe: QUAND, valideLe: QUAND } }).rang, etapeDuTelephone({ lienDuDevis: { valideLe: QUAND, accepteLe: QUAND } }).rang,
+    etapeDuTelephone({ lienDuDevis: { accepteLe: QUAND, place: { jour: '2026-12-21', heure: '10:00' } } }).rang,
+    etapeDuTelephone({ lienDuDevis: { place: { jour: '2026-12-21', heure: '10:00' }, paiement: { moyen: 'en-ligne', montantXof: 9000 } } }).rang,
+    etapeDuTelephone({ lienDuDevis: { place: { jour: '2026-12-21', heure: '10:00' }, paiement: { moyen: 'accueil', montantXof: 0 } } }).rang,
+  ]);
+  dit('l acompte réglé à l accueil se dit à part', 'Place confirmée · règle à l’accueil', etapeDuTelephone({ lienDuDevis: { paiement: { moyen: 'accueil', montantXof: 0 } } }).dit);
 }
 
 console.log(ko === 0 ? '\nTout passe.' : `\n${ko} ÉCHEC(S).`);

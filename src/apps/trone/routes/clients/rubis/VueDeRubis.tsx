@@ -1,3 +1,4 @@
+import type { ReactNode } from 'react';
 import { TexteFon } from '../../../../../ds/fon';
 import { DEVISE_COMPLETE } from '../../../../../shared/identite';
 import { st } from './style-en-ligne';
@@ -26,9 +27,11 @@ import './rubis.css';
      du Catalogue, lus au moment de la consultation. */
 
 type Zone = { v: any };
+/** Son téléphone en direct (lot 2) : la page pose sa carte au-dessus de « Sa décision ». */
+type AvecTelephone = Zone & { telephone?: ReactNode };
 
 /** L’écran entier : le bandeau, le fil, le temps ouvert et le côté. */
-export function VueDeRubis({ v }: Zone) {
+export function VueDeRubis({ v, telephone }: AvecTelephone) {
   return (
     <div className="rubis" style={st('width:100%;background:#F6F1E7')}>
       {/* LA BARRE */}
@@ -49,7 +52,7 @@ export function VueDeRubis({ v }: Zone) {
             ) : null}
             {/* 3 · SON CHOIX */}
             {v.t2 ? (
-              <SonChoix v={v} />
+              <SonChoix v={v} telephone={telephone} />
             ) : null}
             {/* 4 · LE BILAN REMIS */}
             {v.t3 ? (
@@ -266,11 +269,11 @@ function LesChamps({ v }: Zone) {
 }
 
 /** Temps 3 : les propositions et sa décision, ou le verdict. */
-function SonChoix({ v }: Zone) {
+function SonChoix({ v, telephone }: AvecTelephone) {
   return (
     <div className="entre" style={st('display:flex;flex-direction:column;gap:18px')}>
       {v.aDevis2 ? (
-        <SesPropositions v={v} />
+        <SesPropositions v={v} telephone={telephone} />
       ) : null}
       {v.aVerdict ? (
         <LeVerdict v={v} />
@@ -280,7 +283,7 @@ function SonChoix({ v }: Zone) {
 }
 
 /** Les propositions côte à côte, ce qui reste à prévoir, la remise. */
-function SesPropositions({ v }: Zone) {
+function SesPropositions({ v, telephone }: AvecTelephone) {
   return (
     <div style={st('display:flex;flex-direction:column;gap:16px')}>
       <div style={st('display:flex;flex-wrap:wrap;gap:10px 22px;align-items:center;justify-content:space-between')}>
@@ -398,6 +401,8 @@ function SesPropositions({ v }: Zone) {
         <div style={st(v.sRemDit)} aria-live="polite">{v.remDit}</div>
       </div>
       {/* sa décision */}
+      {/* son téléphone, en direct */}
+      {telephone}
       <SaDecision v={v} />
     </div>
   );
