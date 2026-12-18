@@ -19,6 +19,7 @@ import { appelDe } from '../../../../../shared/civilite';
 import { LIBELLE_DE_LA_CONSULTATION_DEDUITE, marqueDeLaRemise, peutEtreRemisAuFauteuil } from '../../../../../shared/devis-remis-pur';
 import { devisApresLaSeance, refuseLeDevis } from '../../../../../shared/devis-lisible-pur';
 import { fmtMoney } from '../../../../../shared/currency';
+import { coeurDuNumero, memeNumero } from '../../../../../shared/recherche-des-clientes-pur';
 import { ETAT_INITIAL, vueRubis, type ContexteRubis, type DonneesRubis, type EtatRubis } from '../../../../../shared/rubis-vue-pur';
 import { BLOCS_COMMUNS_RUBIS, FICHES_RUBIS } from '../../../../../shared/rubis-fiches-pur';
 import { ficheDeLaCle, lignesDeRubis } from '../../../../../shared/rubis-catalogue-pur';
@@ -27,7 +28,7 @@ import {
   prochainNumeroDeConsultation, rangDuDevis, regardPrisParLeDevis, remisesDuDevisDeRubis, seanceDesLignes, suiteQuiSeDit,
   REGARD_DU_BILAN, type FaitsDeRubis, type SeancePosee, type TeteDuTrone,
 } from '../../../../../shared/rubis-effets-pur';
-import { RdvModal, addDaysISO, apptDurationMin, timeToMin, useServicesById, type RdvInitial } from '../_shared';
+import { RdvModal, addDaysISO, apptDurationMin, apptNetXof, timeToMin, useServicesById, type RdvInitial } from '../_shared';
 import { placesDuJour, type Occupant } from '../rdv-fluide-pur';
 import { useEstDirection } from '../../_vie';
 import { VueDeRubis } from './VueDeRubis';
@@ -63,6 +64,8 @@ const brouillonStore = createStore<EtatRubis>('mnd_rubis_brouillon', ETAT_INITIA
 type Ecrit = {
   signature: string; clientId: string; devisId?: string; devisNumero?: string; devisRemis?: boolean;
   bilanId?: string; bilanNumero?: string; note?: string; rdvId?: string; code?: string; whatsapp?: string;
+  /** la fiche est née de cette consultation (une fiche prise au carnet ne se renomme pas) */
+  ficheCreee?: boolean;
 };
 const ecritsStore = createStore<Record<string, Ecrit>>('mnd_rubis_ecrits', {});
 
@@ -114,6 +117,8 @@ export default function LaConsultation() {
   const [seance, setSeance] = useState<{ devisId: string; initial: RdvInitial } | null>(null);
   const [rdvOuvert, setRdvOuvert] = useState<string | null>(null);
   const [envoi, setEnvoi] = useState(false);
+  /* Une nouvelle venue dont le numéro est déjà au carnet : sa fiche prise (son identifiant), ou « neuve » (une autre tête). */
+  const [ficheChoisie, setFicheChoisie] = useState<Record<string, string>>({});
 
   const maintenant = Date.now();
   const aujourdhui = momentDuSalon(maintenant).jour;
@@ -331,15 +336,27 @@ export default function LaConsultation() {
 
     /* 0 · Sa fiche : une nouvelle venue en reçoit une dès qu'on a son nom et son WhatsApp. */
     let clientId = deja?.clientId ?? (faits.cliente.nouvelle ? '' : String(faits.cliente.cle));
+    let creee = !!deja?.ficheCreee;
     if (faits.cliente.nouvelle) {
       const nom = (S.nomN || '').trim();
       const tel = (S.telN || '').trim();
       if (!nom || tel.replace(/\D/g, '').length < 8) return;
       if (!clientId) {
-        const c: Client = { ...clienteDePassage({ branchId: branch.id, name: nom, phone: tel, since: aujourdhui, persona: ensureInitiePersona() }), civilite: S.homN ? 'monsieur' : 'madame' };
-        clientsStore.set((prev) => [...prev, c]);
-        clientId = c.id;
-      } else {
+        /* CE NUMÉRO EST DÉJÀ AU CARNET : on ne crée pas un doublon sans le demander
+           (la même question que la fenêtre du rendez-vous). Rien ne s'écrit avant la réponse. */
+        const memes = clientsStore.get().filter((c) => c.branchId === branch.id && memeNumero(c.phone, tel));
+        const choix = ficheChoisie[coeurDuNumero(tel)];
+        if (memes.length && !choix) return;
+        const prise = choix && choix !== 'neuve' ? memes.find((c) => c.id === choix) : undefined;
+        if (prise) {
+          clientId = prise.id;
+        } else {
+          const c: Client = { ...clienteDePassage({ branchId: branch.id, name: nom, phone: tel, since: aujourdhui, persona: ensureInitiePersona() }), civilite: S.homN ? 'monsieur' : 'madame' };
+          clientsStore.set((prev) => [...prev, c]);
+          clientId = c.id;
+          creee = true;
+        }
+      } else if (creee) {
         clientsStore.set((prev) => prev.map((c) => (c.id === clientId ? { ...c, name: nom, phone: tel, civilite: S.homN ? 'monsieur' : 'madame' } : c)));
       }
     }
@@ -373,7 +390,7 @@ export default function LaConsultation() {
       || peutEtreRemisAuFauteuil({ kind: 'devis', clientId, auFauteuil: { le: quand } }, { rdvs: sesRdvs, aujourdhui }).ok;
 
     /* 3 · Le devis : un par consultation. */
-    const suite: Ecrit = { ...(deja ?? {}), signature, clientId, note };
+    const suite: Ecrit = { ...(deja ?? {}), signature, clientId, note, ...(creee ? { ficheCreee: true } : {}) };
     const rang = rangDuDevis(faits);
     const etat = etatDuDevis(faits);
     if (rang != null && etat) {
@@ -471,7 +488,11 @@ export default function LaConsultation() {
     if (!d || !rdv) { setAvis('Aucune séance posée : « Poser la séance » rouvre la fenêtre.'); return; }
     invoicesStore.set((prev) => prev.map((i) => (i.id === d.id ? { ...i, ...devisApresLaSeance(i, rdv.id) } : i)));
     if (!rdv.depositConfirmed && faits.acompte > 0) {
-      appointmentsStore.set((prev) => prev.map((a) => (a.id === rdv.id ? { ...a, depositXof: faits.acompte } : a)));
+      /* L'acompte ne dépasse jamais le prix de la séance (la règle du Trône) : ce qui
+         dépasserait attend le suivi des venues, qui n'est pas encore branché. */
+      const net = apptNetXof(rdv, byId);
+      const acompte = net > 0 ? Math.min(faits.acompte, net) : faits.acompte;
+      appointmentsStore.set((prev) => prev.map((a) => (a.id === rdv.id ? { ...a, depositXof: acompte } : a)));
     }
     /* Le Regard tenu par le devis passe à la séance, écrit des deux côtés comme partout au Trône. */
     const regard = appointmentsStore.get().find((a) => a.deduitSur === d.id);
@@ -530,7 +551,21 @@ export default function LaConsultation() {
     if (!signature) return undefined;
     const t = window.setTimeout(() => ecrisRef.current(), 500);
     return () => window.clearTimeout(t);
-  }, [signature]);
+  }, [signature, ficheChoisie]);
+
+  /* La nouvelle venue porte un numéro déjà au carnet, et rien n'est encore écrit : on demande. */
+  const numeroN = (S.telN || '').trim();
+  const nouvelleVenue = S.client === CLE_NOUVELLE;
+  const dejaAuCarnet = remis && nouvelleVenue && !ecrit?.clientId && numeroN.replace(/\D/g, '').length >= 8 && !ficheChoisie[coeurDuNumero(numeroN)]
+    ? deLaBranche.filter((c) => memeNumero(c.phone, numeroN)).slice(0, 3)
+    : [];
+  /* Ce qui retient l'écriture, dit en clair : sinon l'écran dirait « Tout est écrit ». */
+  const retenue = !remis || ecrit ? ''
+    : dejaAuCarnet.length ? 'Une fiche porte déjà ce numéro : choisissez, en haut.'
+      : nouvelleVenue && (!(S.nomN || '').trim() || numeroN.replace(/\D/g, '').length < 8) ? 'Il manque son nom ou son WhatsApp.'
+        : '';
+  /* La fiche prise au carnet pour une nouvelle venue : l'écran la nomme. */
+  const fichePrise = nouvelleVenue && ecrit && !ecrit.ficheCreee ? deLaBranche.find((c) => c.id === ecrit.clientId) : undefined;
 
   /* ── Ce que l'écran dit : seulement ce qui existe ── */
   const vue = useMemo(() => {
@@ -548,9 +583,9 @@ export default function LaConsultation() {
     if (remis) {
       const d = devisEcrit;
       const lignes: { k: string; v: string }[] = [];
-      if (!ecrit) lignes.push({ k: 'En cours', v: faits.cliente?.nouvelle ? 'Il manque son nom ou son WhatsApp : rien n’est encore écrit.' : 'Écriture en cours.' });
+      if (!ecrit) lignes.push({ k: 'En cours', v: retenue ? `${retenue} Rien n’est encore écrit.` : 'Écriture en cours.' });
       else {
-        lignes.push({ k: 'Fiche cliente', v: 'Ses réponses sont rangées sur sa fiche.' });
+        lignes.push({ k: 'Fiche cliente', v: fichePrise ? `Ses réponses sont rangées sur la fiche déjà au carnet : ${fichePrise.name}.` : 'Ses réponses sont rangées sur sa fiche.' });
         if (d) lignes.push({ k: 'Devis', v: `${d.number} · ${d.status}${ecrit.devisRemis ? ' · dans Ma Couronne' : ' · gardé à la Maison'}.` });
         if (faits.issue === 'choisit') lignes.push({ k: 'Rendez-vous', v: rdvDeLaSeance ? `${jourEcrit(rdvDeLaSeance.date)} à ${heureDite(rdvDeLaSeance.time)}, au Carnet.` : 'À poser : « Poser la séance ».' });
         if (faits.issue === 'choisit' && rdvDeLaSeance && (rdvDeLaSeance.depositXof ?? 0) > 0) lignes.push({ k: 'Acompte', v: `${argent(rdvDeLaSeance.depositXof as number)} ${rdvDeLaSeance.depositConfirmed ? 'reçu' : 'à recevoir, à son rendez-vous'}.` });
@@ -560,10 +595,12 @@ export default function LaConsultation() {
       }
       u.ecrits = v.t4 ? (v.ecrits as { k: string; v: string }[]).filter((x) => x.k !== 'Ma Couronne' && x.k !== 'À traiter') : lignes;
     }
+    /* Rien n'est écrit : le mot de Rubis ne dit pas « Tout est écrit ». */
+    if (retenue) u.rubis = retenue;
     if (envoi) u.envoyerLabel = 'Envoi…';
     return u;
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [v, ecrit, devisEcrit, rdvDeLaSeance, remis, envoi]);
+  }, [v, ecrit, devisEcrit, rdvDeLaSeance, remis, envoi, retenue, fichePrise]);
 
   if (currency !== 'XOF') {
     return (
@@ -574,10 +611,13 @@ export default function LaConsultation() {
   }
 
   const aPoser = remis && faits.issue === 'choisit' && !!ecrit?.devisId && !rdvDeLaSeance;
+  const tranche = (choix: string) => setFicheChoisie((prev) => ({ ...prev, [coeurDuNumero(numeroN)]: choix }));
+  const bouton = (plein: boolean) => `font:inherit;font-size:15px;font-weight:500;min-height:48px;padding:8px 18px;border-radius:3px;cursor:pointer;border:1px solid ${plein ? '#B97A4A' : '#D3D5E5'};background:${plein ? '#B97A4A' : 'transparent'};color:${plein ? '#131532' : '#F6F1E7'}`;
   /* L'agenda n'a aucune place pour cette durée : l'écran ne montre pas de place à choisir, il faut le dire. */
   const sansPlace = !remis && (S.temps ?? 0) === 2 && S.issue === 'choisit' && faits.propositions.length > 0
     && troisPlaces(v.demandePlaces as { loin: number; essai: boolean }, dureeDeLaSeance).length === 0;
-  const dire = avis
+  const dire = (dejaAuCarnet.length ? `Ce numéro est déjà au carnet : ${dejaAuCarnet.map((c) => c.name).join(', ')}. Rien n’est écrit avant votre choix.` : '')
+    || avis
     || (aPoser ? 'Elle a choisi : sa séance reste à poser au Carnet.' : '')
     || (sansPlace ? 'Aucune place libre pour cette durée dans les deux mois : passez par « Elle réfléchit », puis posez sa séance au Carnet.' : '');
   return (
@@ -585,8 +625,17 @@ export default function LaConsultation() {
       {dire ? (
         <div className="rubis" style={st('display:flex;flex-wrap:wrap;gap:12px;align-items:center;justify-content:space-between;padding:12px 24px;background:#1E2150;color:#F6F1E7;font-size:15px;line-height:1.4')}>
           <span role="status">{dire}</span>
-          {aPoser ? (
-            <button type="button" onClick={() => ecrit?.devisId && proposeLaSeance(ecrit.devisId)} style={st('font:inherit;font-size:15px;font-weight:500;min-height:48px;padding:8px 18px;border-radius:3px;border:1px solid #B97A4A;background:#B97A4A;color:#131532;cursor:pointer')}>
+          {dejaAuCarnet.length ? (
+            <span style={st('display:flex;flex-wrap:wrap;gap:8px')}>
+              {dejaAuCarnet.map((c) => (
+                <button key={c.id} type="button" onClick={() => tranche(c.id)} style={st(bouton(true))}>
+                  {dejaAuCarnet.length > 1 ? `Prendre la fiche de ${c.name}` : 'Prendre sa fiche'}
+                </button>
+              ))}
+              <button type="button" onClick={() => tranche('neuve')} style={st(bouton(false))}>Créer une autre fiche</button>
+            </span>
+          ) : aPoser ? (
+            <button type="button" onClick={() => ecrit?.devisId && proposeLaSeance(ecrit.devisId)} style={st(bouton(true))}>
               Poser la séance
             </button>
           ) : null}

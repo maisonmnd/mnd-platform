@@ -2,6 +2,42 @@
 
 État au 15 août 2026. À lire en premier dans une nouvelle session.
 
+## RUBIS, LA CONSULTATION RÉINVENTÉE, LOT 1 : 18 décembre 2026, CONSTRUIT, mise en ligne du Trône confiée à l'agent (Trône seul : aucune migration, aucune fonction, aucun secret, aucun réglage, aucun modèle Meta)
+
+Yéman a dit « construis » le 18 décembre, sans répondre aux questions ouvertes de la maquette (L1 à L36, L38) : le comportement de la maquette vaut décision, elle valide après, sur la vraie page. La maquette (dix-neuf passes, 16 et 17 décembre) est l'artefact « Le Devis, son professionnel ».
+
+**Où.** Demandes › **Nouvelle consultation** (`/la-consultation`), troisième onglet de la réunion « Demandes » de `routes/index.tsx`. Pas de rubrique de plus dans la barre : `verifie-la-barre-reunie` et `verifie-aujourdhui` comptent les rubriques, une route seule les faisait rougir.
+
+**Le parcours.** La tête qui s'assoit (les attendues du jour, une recherche, ou une nouvelle venue), un des cinq bilans (les cinq fiches `consult_forms`), ses réponses d'un toucher, deux à quatre propositions faites de lignes du Catalogue (Essentiel, Confort vers + 40 %, Signature vers + 75 %, « Sur mesure »), son choix, sa place, le bilan remis, puis « Son suivi ».
+
+**Les fichiers.**
+- `src/shared/rubis-vue-pur.ts` : le moteur, PUR. `vueRubis(S, D, ctx)` rend tout ce que l'écran montre, ses gestes (`ctx.pose`), et les FAITS à écrire (`aEcrire`). Il est né d'un port mécanique du moteur de la maquette, comparé à elle sur 8 039 écrans et 830 touchers, sans écart. L'outillage du port n'est pas au dépôt : ce fichier est désormais la source, il se retouche à la main, gardé par `verifie-rubis`.
+- `rubis-fiches-pur.ts` : les cinq bilans et leurs questions. `rubis-catalogue-pur.ts` : le pont vers le Catalogue et la Gamme (70 clés, les codes des fiches ; le Trône chiffre chaque ligne pour la tête de la cliente, au prix que la Caisse sonnera). `rubis-effets-pur.ts` : ce qui s'écrit.
+- `routes/clients/rubis/` : `LaConsultation.tsx` (la page : magasins, places libres, écriture), `VueDeRubis.tsx` (le gabarit de la maquette, balise pour balise ; il ne décide de rien), `style-en-ligne.ts`, `rubis.css` (tout sous `.rubis`).
+
+**Ce qu'une consultation écrit**, au toucher « Remettre le bilan », une fois (reprise : la même pièce se retouche, jamais une seconde) :
+- **UN devis `MND-D` par consultation.** Elle choisit : sa proposition, « acceptée ». Elle réfléchit : la conseillée, « envoyée ». Plus tard : l'Essentiel si le motif est le prix, sinon la conseillée ; « envoyée » si une relance est due, « refusée » avec son motif sinon (« Ailleurs », « Plus tard »). Les autres propositions se lisent dans la note du devis. Le total de la pièce est celui de l'écran, au franc près (11 000 pièces composées au banc).
+- La remise est en francs (`globalDiscountXof`, `discountLabel`) ; la consultation réglée se déduit à la manière du Trône (`LIBELLE_DE_LA_CONSULTATION_DEDUITE`, `ligneDeLaPrivee`), sur le devis choisi seulement.
+- **`InvoiceLine.semaine`** (neuf, optionnel) : la venue d'une ligne. `seanceDuDevisAPoser` ne prend que les lignes de la séance.
+- **La séance** se pose par la fenêtre du rendez-vous (`RdvModal`, préremplie avec sa place) ; le devis passe « confirmé » (`devisApresLaSeance`), l'acompte de l'écran (30 % de ce qui reste après la consultation déduite) se pose en `depositXof`, jamais au-dessus du prix de la séance (`apptNetXof`, la règle du Trône : ce qui dépasserait attend le suivi des venues, lot 3).
+- **Le bilan** entre au registre `bilans`, série `MND-BC-AAAA-NNNN`.
+- **Sa fiche** : le comptage (`poseUnComptage`), la longueur, le rythme seulement s'il a été choisi ici, et ses réponses en note, au format « ── Consultation · … ── » (la note d'avant se remplace).
+- **Rien ne s'encaisse dans Rubis.** « Son suivi » lit les vrais versements ; « Encaisser » ouvre le rendez-vous.
+
+**Les gardes.**
+- **La règle du 17 novembre tient** : devis et bilan ne partent dans Ma Couronne que si elle a un rendez-vous du jour ou une venue honorée (`peutEtreRemisAuFauteuil`). Sinon ils restent à la Maison, et l'écran le dit.
+- **Rien n'est promis qui n'existe pas** (`suiteQuiSeDit`, une règle pour l'écran et pour le bilan rangé) : ni « Place tenue 24 h », ni « Votre réponse d'un toucher » ; « Vos propositions gardées dans Ma Couronne » seulement si le devis y est ; **sa séance ne se dit qu'une fois posée au Carnet**, au jour et à l'heure du rendez-vous (le bilan se réécrit quand la fenêtre se referme) ; sa prochaine visite en date, seulement si la séance est posée ce jour-là. Le mot WhatsApp suit la même règle (`motDuBilan`), et se signe par `signeLeMessage`.
+- **La consultation n'est déduite qu'une fois** : le Regard que le devis déduit est marqué `deduitSur` (le devis, puis la séance, avec `regardDeduit`), pour que la fenêtre du rendez-vous ne propose pas de le déduire encore ; la marque se libère si le devis retouché ne déduit plus.
+- **Aucun prix dans le moteur** : la consultation réglée se lit au Catalogue (`REGARD_DU_BILAN`), l'Essai aussi. Trois prix fixés par Yéman le 17 décembre n'ont pas encore leur fiche (`PRIX_PROPRES_DE_RUBIS` : volumineux 15 000 F, fins 10 000 F, forfait cheveux naturels 13 500 F) ; « garder pour toutes » les range dans le document `mnd_rubis_prix`, bouton de la direction seule (garde à l'écran : `docs_staff_all` laisse écrire toute l'équipe, le site ne le lit pas).
+- **Une nouvelle venue ne fait pas un doublon** : si son numéro est déjà au carnet (`memeNumero`), rien ne s'écrit avant le choix, « Prendre sa fiche » ou « Créer une autre fiche » (la question de la fenêtre du rendez-vous). Une fiche prise au carnet ne se renomme pas (`ficheCreee`).
+- La page refuse une branche qui n'est pas en francs CFA. « Son écran » (le téléphone en direct) est caché : pas encore branché. Aucune place libre : l'écran dit de passer par « Elle réfléchit », puis de poser la séance au Carnet.
+
+**Constats, à dire à Yéman.** GBÀTÀ™ Essentiel : la maquette le montrait à 80 000 F partout, le Trône applique le calibre (le Trône fait foi). Les durées s'arrondissent au quart d'heure. Les forfaits Post-Couleur du Catalogue nomment cinq fiches qui n'existent pas, et n'ont pas de semaines. Un code promo limité à une prestation n'est pas reconnu par Rubis. Une tête sans rendez-vous du jour et jamais honorée ne reçoit ni devis ni bilan dans Ma Couronne (règle du 17 novembre) : la consultation au fauteuil vaut-elle rendez-vous ? La maquette déduit la consultation aussi sur le plan de soin et la restauration.
+
+**Bancs.** `verifie-rubis` (le pont, 9 000 écrans, chaque ligne retirée, catalogue vide, zéro place, 11 000 pièces contre le total de l'écran, la marque du Regard, la fiche, la note relue par `splitNotes`, le bilan, le mot) ; `banc-rubis` (le vrai Trône dans Chrome, 48 contrôles : la cliente du jour, le bilan choisi, les propositions, le devis écrit, la séance posée au Carnet, la reprise sans seconde pièce, la nouvelle venue au numéro déjà connu et sans rendez-vous, le téléphone ; `BANC_CONSTRUIT=<dossier> node scripts/banc-rubis.mjs <captures>`). Voisins verts : `verifie-la-barre-reunie`, `verifie-aujourdhui`, `verifie-le-devis-lisible`, `verifie-la-facturation`, `verifie-le-devis-en-direct-module`, `verifie-l-accent-du-fon`. `verifie-porte` (2) et `verifie-facturation` (4) rougissaient déjà avant ce lot, au tronc.
+
+**Ce qui reste.** Lot 2 : son téléphone en direct (Le Devis en direct), son choix d'un toucher, le modèle WhatsApp, la relance à J+3, une table de l'équipe pour les consultations (préremplissage, historique), la place tenue. Lot 3 : les venues et leurs versements dans Facturation, sur sa fiche et dans Ma Couronne. Lot 4 : les trois prix en fiches du Catalogue, la page des règles, l'entrée depuis le rendez-vous du jour. Rien n'a encore été essayé avec elle sur une vraie tête.
+
 ## PERLE, DEUX MODÈLES RÉÉCRITS ET LE TOUCHER SANS SUITE : 18 décembre 2026, EN LIGNE sauf Meta (whatsapp-webhook v101, assistant-maison v61, envois-partent v68, toutes « 2026-12-18-a », verify_jwt non ; Trône et Ma Couronne build 20261218040507 @ e9900def5 ; aucun SQL, aucun secret, aucun réglage ; les deux modèles Meta PAS ENCORE MODIFIÉS)
 
 **EN LIGNE le 18 décembre 2026** par l'agent de mise en ligne, au commit e9900def5 : whatsapp-webhook v100 → v101, assistant-maison v60 → v61, envois-partent v67 → v68 (sa VERSION relue dans mnd_facteur) ; Trône 649/649 et Ma Couronne 319/319 identiques au servi.

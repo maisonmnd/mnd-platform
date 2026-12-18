@@ -303,6 +303,34 @@ await attend(1500);
 dit('la page rechargee : toujours un devis, un bilan', ((await lu('mnd_invoices')) ?? []).length === 1 && ((await lu('mnd_bilans')) ?? []).length === 1, JSON.stringify([((await lu('mnd_invoices')) ?? []).length, ((await lu('mnd_bilans')) ?? []).length]));
 dit('… et une seule note de consultation sur sa fiche', ((((await lu('mnd_clients')) ?? []).find((c) => c.id === 'cl-k')?.notes ?? '').match(/── Consultation ·/g) ?? []).length === 1, '');
 
+/* ── 5 bis. UNE NOUVELLE VENUE DONT LE NUMÉRO EST DÉJÀ AU CARNET ── */
+await seme({ 'trone::mnd_rubis_ecrits': {}, 'trone::mnd_rubis_brouillon': { ...VIDE, client: 'nouvelle', nomN: 'Mme N. du banc', telN: '0100000001', bilan: 4, locks: 120, longueur: 1, rep: REP, temps: 2, issue: 'reflechit' } });
+await evalue('location.reload()');
+await attend(7000);
+await ouvre('#/la-consultation');
+await attendQue(`!!document.querySelector('.rubis')`, 12000);
+dit('nouvelle venue : « Remettre le bilan »', await touche('Remettre le bilan'));
+await attend(1800);
+const corps7 = plat(await evalue(`document.body.innerText`));
+dit('son numéro est déjà au carnet : l écran le dit, et nomme la fiche', /Ce numéro est déjà au carnet : Mme K\. du banc\./.test(corps7), corps7.slice(0, 200));
+dit('… et rien ne s écrit avant le choix : ni fiche, ni devis', ((await lu('mnd_clients')) ?? []).length === 1 && ((await lu('mnd_invoices')) ?? []).length === 0 && ((await lu('mnd_bilans')) ?? []).length === 0, JSON.stringify([((await lu('mnd_clients')) ?? []).length, ((await lu('mnd_invoices')) ?? []).length]));
+dit('… et l écran ne dit pas « Tout est écrit » : il dit ce qui retient', !/Tout est écrit/.test(corps7) && /Une fiche porte déjà ce numéro/.test(corps7) && /Rien n’est encore écrit/.test(corps7), '');
+await photo('rubis-7-numero-deja-au-carnet');
+dit('« Créer une autre fiche »', await clique('Créer une autre fiche'));
+await attendQue(`(JSON.parse(localStorage.getItem('trone::mnd_invoices') || '[]')).length > 0`, 8000);
+await attend(1200);
+const clients7 = (await lu('mnd_clients')) ?? [];
+const neuve7 = clients7.find((c) => c.id !== 'cl-k');
+dit('une fiche de plus, à son nom, et une seule', clients7.length === 2 && neuve7?.name === 'Mme N. du banc' && neuve7?.phone === '0100000001' && neuve7?.civilite === 'madame', JSON.stringify(clients7.map((c) => [c.id === 'cl-k' ? 'cl-k' : 'neuve', c.name, c.civilite])));
+const ancienne7 = clients7.find((c) => c.id === 'cl-k');
+dit('la fiche déjà au carnet n est pas touchée', ancienne7?.notes === 'Préfère le matin.' && ancienne7?.lockCount === 136 && ancienne7?.name === 'Mme K. du banc', JSON.stringify([ancienne7?.notes, ancienne7?.lockCount]));
+const pieces7 = (await lu('mnd_invoices')) ?? [];
+dit('elle réfléchit : un devis « envoyée », sur SA fiche', pieces7.length === 1 && pieces7[0].kind === 'devis' && pieces7[0].status === 'envoyée' && pieces7[0].clientId === neuve7?.id, JSON.stringify(pieces7.map((x) => [x.kind, x.status, x.clientId === neuve7?.id])));
+dit('sans rendez-vous, rien ne part chez elle : devis non remis, aucun bilan au registre', !pieces7[0]?.remisLe && ((await lu('mnd_bilans')) ?? []).length === 0, JSON.stringify([pieces7[0]?.remisLe ?? null, ((await lu('mnd_bilans')) ?? []).length]));
+const vu7 = await ecran();
+dit('… et l écran le dit', /rien ne part chez elle sans rendez-vous/.test(vu7) && /gardé à la Maison/.test(vu7), vu7.slice(0, 120));
+dit('ses 120 locks sont sur sa fiche', neuve7?.lockCount === 120 || (neuve7?.comptages ?? []).some((x) => x.locks === 120), JSON.stringify([neuve7?.lockCount, neuve7?.comptages]));
+
 /* ── 6. AU TÉLÉPHONE ── */
 const deborde = async () => evalue(`(() => { const z = document.querySelector('.rubis'); return z ? [...document.querySelectorAll('.rubis *')].filter((e) => e.getBoundingClientRect().right > window.innerWidth + 1 && e.getBoundingClientRect().width > 0).length : -1; })()`);
 await cdp('Emulation.setDeviceMetricsOverride', { width: 390, height: 844, deviceScaleFactor: 2, mobile: true });
