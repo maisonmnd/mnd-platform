@@ -135,7 +135,8 @@ dit('D1 le plan part a la Maison, et pas chez elle (la raison dite)', [{ part: t
 const CR = 'supabase/functions/confirmation-rdv/index.ts';
 porte('D2 confirmation-rdv juge chez elle par la regle recopiee, le push dit « chez vous », la version le dit', CR,
   'aDomicile: estADomicile(c.porteur) || c.tetes.some((t) => estADomicile(t)),',
-  '? `${appelDeLaTete}, votre rendez-vous est retenu ${quand}. La Maison vient chez vous${adresseChezElle ? ` (${adresseChezElle})` : \'\'}.`',
+  /* Depuis le 18 décembre 2026 (le push du foyer vers la payeuse), la tête du push se calcule d'abord (`teteDuPush`) ; « chez vous » suit. */
+  '? `${teteDuPush} La Maison vient chez vous${adresseChezElle ? ` (${adresseChezElle})` : \'\'}.`',
   /* La version dit le lot ; un lot plus récent peut passer devant (l'Étoile de l'Avent, 9 décembre 2026). */
   'body: corpsDuPush,', 'corps: corpsDuPush,', "2026-12-08-a · Maison MND at your home", 'domicile?: unknown;');
 const RJ = 'supabase/functions/rappels-j1/index.ts';

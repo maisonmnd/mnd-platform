@@ -210,6 +210,8 @@ const ENV: Record<string, string | undefined> = {
 };
 const SERVIS: ((req: Request) => Promise<Response>)[] = [];
 let META: { modele: string; to: string; corps: string[] }[] = [];
+/* Les notifications Ma Couronne demandées à push-notify (18 décembre 2026, le push du foyer vers la payeuse). */
+let PUSH: { clientId?: string; title?: string; body?: string }[] = [];
 (globalThis as any).__faux = { client: () => client };
 (globalThis as any).Deno = { env: { get: (k: string) => ENV[k] }, serve: (h: any) => { SERVIS.push(h); } };
 let numeroWa = 0;
@@ -220,6 +222,7 @@ let numeroWa = 0;
     META.push({ modele: corps.template?.name, to: corps.to, corps: (body?.parameters ?? []).map((p: any) => p.text) });
     return new Response(JSON.stringify({ messages: [{ id: `wamid.foyer${++numeroWa}` }] }), { status: 200 });
   }
+  if (String(url).includes('push-notify')) PUSH.push(JSON.parse(String(init?.body ?? '{}')));
   return new Response(JSON.stringify({ sent: 0 }), { status: 200 });
 };
 console.error = () => {};
@@ -278,6 +281,49 @@ const passeLaSalle = async () => { a(iso(MAINTENANT + 11 * 60_000)); await facte
   await confirmation();
   await passeLaSalle();
   dit('III7 le balayage suivant ne confirme pas F. K. une seconde fois', [1, 1], [lignesWa('confirmation').length, auNumero(TEL).length]);
+}
+
+/* ── Scène 1 bis : le push du foyer va au parent payeur (18 décembre 2026) ──
+   « Juste le parent payeur reçoit un message de tous ses enfants » (Yéman).
+   J. K. et F. K. n'ont pas de compte Ma Couronne ; leur mère (cl-mum, la
+   payeuse de la famille) en a un. Le WhatsApp du foyer ne change pas ; la
+   notification, elle, ne part plus à chaque enfant : une seule, à la mère,
+   qui les nomme, et le journal la range sous la mère. */
+{
+  nouvelleBase();
+  PUSH = [];
+  for (const c of table('clients')) if (c.id === 'cl-jk' || c.id === 'cl-fk') c.data.familyId = 'fam-k';
+  table('clients').push({ id: 'cl-mum', data: { name: 'Maman Banc', phone: NUM, familyId: 'fam-k', authUserId: 'auth-mum', payeuseSeulement: true } });
+  table('families').push({ id: 'fam-k', data: { name: 'Famille Banc', payerClientId: 'cl-mum' } });
+  a('2026-12-01T09:00:00Z');
+  table('appointments').push(rdvDuFoyer('ap-jk', 'cl-jk', 'Jade Banc'), rdvDuFoyer('ap-fk', 'cl-fk', 'Faith Banc'));
+  await facteur();
+  await confirmation();
+  const pushs = table('envois').filter((l) => l.data?.canal === 'push');
+  dit('III3b le push du foyer : une seule ligne, sous la tete la plus tot, rangee sous la payeuse', [1, 'conf-ap-fk-push', 'cl-mum'],
+    [pushs.length, pushs[0]?.id, pushs[0]?.data?.clientId]);
+  dit('III3c ... qui nomme chaque fiche et chaque rendez-vous', [['cl-fk', 'cl-jk'], ['ap-fk', 'ap-jk']], [pushs[0]?.data?.clientIds, pushs[0]?.data?.apptIds]);
+  dit('III3d ... le colis va a l appli de la payeuse et parle des filles', [true, 'cl-mum'],
+    [/^Le rendez-vous de Faith et Jade est retenu mardi 22 décembre 2026 à 10 h\./.test(String(pushs[0]?.data?.colis?.corps ?? '')), pushs[0]?.data?.colis?.clientId]);
+  await passeLaSalle();
+  /* Le facteur prévient aussi l'équipe (mode « staff ») : on ne compte que ce qui va à une cliente. */
+  const auxClientes = PUSH.filter((p) => (p as { mode?: string }).mode === 'to-client');
+  dit('III3e passe la salle : push-notify est appele une fois pour une cliente, la payeuse ; le WhatsApp du foyer part une fois, comme avant', [1, 'cl-mum', 1, 'Faith et Jade'],
+    [auxClientes.length, auxClientes[0]?.clientId, auNumero(TEL).length, META[0]?.corps[0]]);
+  dit('III3f le WhatsApp du foyer reste sous la tete porteuse, qui nomme les deux (rien ne change)', ['conf-ap-fk-whatsapp', ['cl-fk', 'cl-jk']],
+    [lignesWa('confirmation')[0]?.id, lignesWa('confirmation')[0]?.data?.clientIds]);
+  /* La mere, elle, a un compte : son propre rendez-vous garde son push a elle. */
+  a('2026-12-01T09:30:00Z');
+  table('appointments').push(rdvDuFoyer('ap-mum', 'cl-mum', 'Maman Banc', { foyerId: undefined, time: '14:00', creeLe: iso(MAINTENANT - 60_000) }));
+  table('appointments').forEach((r) => { if (r.id === 'ap-mum') r.updated_at = iso(MAINTENANT - 60_000); });
+  PUSH = [];
+  await confirmation();
+  const pushMum = table('envois').find((l) => l.id === 'conf-ap-mum-push');
+  const pousseMum = PUSH.find((p) => (p as { mode?: string }).mode === 'to-client');
+  dit('III3g une tete qui a son compte garde son push a elle, a la deuxieme personne, sans tete nommee', [true, 'cl-mum', 'cl-mum', undefined],
+    [/Maman, votre rendez-vous est retenu/.test(String(pousseMum?.body ?? '')), pousseMum?.clientId, pushMum?.data?.clientId, pushMum?.data?.clientIds]);
+  dit('III3h ... et le balayage suivant ne renvoie pas a la payeuse le push de J. K., nommee par celui de F. K.', [1, 0],
+    [PUSH.filter((p) => (p as { mode?: string }).mode === 'to-client').length, table('envois').filter((l) => l.id === 'conf-ap-jk-push').length]);
 }
 
 /* ── Scène 2 : le rappel de la veille, le 21 décembre 2026 à 18 h, puis 19 h ── */

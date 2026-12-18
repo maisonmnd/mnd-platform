@@ -715,7 +715,7 @@ const confirmationEstNeuve = (
 /** La version de ce fichier, rendue dans chaque réponse : dire ce qui tourne
     vraiment évite de chercher une panne dans un fichier qui n'est pas celui
     qu'on croit déployé. */
-const VERSION = '2026-12-18-b · l’arrêt d’avance d’une confirmation déplacée ne vaut que pour sa place : la confirmation d’un rendez-vous déplacé (cleDeLaConfirmation avec sa place) a sa propre clé (confirmation:<rdv>:AAAAMMJJHHMM) ; « Ne pas envoyer » posé sur l’ancienne heure ne la tait plus ; 2026-12-18-a · la copie de la porte (peutOnLuiEcrire) connaît le genre relance-devis (Rubis, lot 2b), un service comme la relance d’une facture : rien ne change à ce qui part ; 2026-12-10-a · déplacé par elle puis reconfirmé : un rendez-vous que la cliente a déplacé (deplaceeDe) se confirme de nouveau à sa nouvelle place, sous une clé neuve (jour et heure), quand la base trace son passage à « confirmé » dans la fenêtre ; ni l’heure de pose ni le raccourci du site ne le réveillent ; 2026-12-09-a ·l’Étoile de l’Avent : la copie de la porte (peutOnLuiEcrire) connaît le genre etoile-de-l-avent, une nouvelle (STOP, accord des nouvelles, plafond) ; 2026-12-08-a · Maison MND at your home : un rendez-vous chez elle (drapeau domicile ou prestation de déplacement, bloc ⟨at-your-home⟩) ne reçoit pas le plan pour venir (écarté : à domicile, la raison dans plansRetenus, jamais une ligne plan-<numéro> qui le verrouillerait) ; son push dit « la Maison vient chez vous » et l’adresse ; le modèle WhatsApp de confirmation, au texte fixe, part tel quel ; 2026-12-03-b · un plafond de messages par cliente (audit B11) : la copie de la porte (peutOnLuiEcrire) porte le plafond du jour et de la semaine ; la proposition en salle est jugée par le facteur ; rien d’autre ne change ici ; 2026-12-02-a · suggérer un rendez-vous : une suggestion à froid (suggereAFroid, posée depuis la fiche ou Aujourd’hui) reçoit le modèle proposition_retour (secret WA_TEMPLATE_RETOUR ; l’appel, depuis sa dernière venue honorée, le moment, les gestes ; les mêmes boutons REPRISE_OK et REPRISE_AUTRE), jamais proposition_rituel ; sans le secret, rien sur WhatsApp et la ligne conf-<rdv>-whatsapp le dit (« écarté ») ; 2026-12-01-b · un STOP qui tient sa promesse (audit A9) : la proposition du prochain rituel (WhatsApp et notification) ne part plus à qui a dit STOP (sa fiche ou son numéro), ni à une fiche archivée : écrite telle qu’elle partirait, mais « écarté », la raison dite (peutOnLuiEcrire), en salle comme quand le facteur se tait ; la confirmation, un service, part comme avant ; 2026-12-01-a · le plan après la confirmation : une nouvelle cliente (aucune venue) reçoit le plan pour venir juste après sa confirmation, une fois par numéro (plan-<numéro>), fenêtre ouverte par l’image et le lien, sinon par le modèle plan_pour_venir (WA_TEMPLATE_PLAN) ; 2026-11-25-a · les prestations en clair dans proposition_rituel ;2026-11-18-b · la règle de l’attente recopiée du dépôt (une place dont l’heure est venue, ou dont le comptoir a noté le oui, ne se libère pas ; « Je confirme » écrit pour toutes ses places) ; le balayage ne change pas · 2026-11-18-a · le rendez-vous en attente : une place tenue depuis le site, tant qu’elle attend son oui ou son acompte, ne reçoit ni proposition ni confirmation ; elle les reçoit ferme · 2026-11-15-b · la proposition finit par « Cette date vous convient-elle ? », comme le modèle approuvé chez Meta · 2026-11-15-a · le rendez-vous suggéré : un rendez-vous posé « Suggéré par la Maison » reçoit la proposition (modèle proposition_rituel, WA_TEMPLATE_PROPOSITION, « Je confirme » et « Un autre moment ») à la place de la confirmation, une seule fois ; sans le modèle, rien ne part sur WhatsApp · 2026-11-11-a · ce qui va partir : une confirmation arrêtée d’avance, ou d’un modèle en pause, ne part pas ; le modèle à liens en pause, l’ancien part à sa place ; un message par foyer, qui nomme chaque tête ; un périmé retenu par Opale ne se redépose pas';
+const VERSION = '2026-12-18-c · le push du foyer va au parent payeur : une tête sans compte Ma Couronne dont la famille a une payeuse (families.payerClientId, une autre fiche) reçoit sa notification sur l’appli de la payeuse ; les têtes d’un même foyer, le même jour, vers la même payeuse, n’en font qu’une, portée par la plus tôt, qui les nomme (« Le rendez-vous de Jade et Faith est retenu … ») ; la ligne du journal porte la payeuse (clientId) et les têtes (clientIds, apptIds) ; une tête qui a son compte garde son push ; le WhatsApp du foyer ne change pas ; 2026-12-18-b · l’arrêt d’avance d’une confirmation déplacée ne vaut que pour sa place : la confirmation d’un rendez-vous déplacé (cleDeLaConfirmation avec sa place) a sa propre clé (confirmation:<rdv>:AAAAMMJJHHMM) ; « Ne pas envoyer » posé sur l’ancienne heure ne la tait plus ; 2026-12-18-a · la copie de la porte (peutOnLuiEcrire) connaît le genre relance-devis (Rubis, lot 2b), un service comme la relance d’une facture : rien ne change à ce qui part ; 2026-12-10-a · déplacé par elle puis reconfirmé : un rendez-vous que la cliente a déplacé (deplaceeDe) se confirme de nouveau à sa nouvelle place, sous une clé neuve (jour et heure), quand la base trace son passage à « confirmé » dans la fenêtre ; ni l’heure de pose ni le raccourci du site ne le réveillent ; 2026-12-09-a ·l’Étoile de l’Avent : la copie de la porte (peutOnLuiEcrire) connaît le genre etoile-de-l-avent, une nouvelle (STOP, accord des nouvelles, plafond) ; 2026-12-08-a · Maison MND at your home : un rendez-vous chez elle (drapeau domicile ou prestation de déplacement, bloc ⟨at-your-home⟩) ne reçoit pas le plan pour venir (écarté : à domicile, la raison dans plansRetenus, jamais une ligne plan-<numéro> qui le verrouillerait) ; son push dit « la Maison vient chez vous » et l’adresse ; le modèle WhatsApp de confirmation, au texte fixe, part tel quel ; 2026-12-03-b · un plafond de messages par cliente (audit B11) : la copie de la porte (peutOnLuiEcrire) porte le plafond du jour et de la semaine ; la proposition en salle est jugée par le facteur ; rien d’autre ne change ici ; 2026-12-02-a · suggérer un rendez-vous : une suggestion à froid (suggereAFroid, posée depuis la fiche ou Aujourd’hui) reçoit le modèle proposition_retour (secret WA_TEMPLATE_RETOUR ; l’appel, depuis sa dernière venue honorée, le moment, les gestes ; les mêmes boutons REPRISE_OK et REPRISE_AUTRE), jamais proposition_rituel ; sans le secret, rien sur WhatsApp et la ligne conf-<rdv>-whatsapp le dit (« écarté ») ; 2026-12-01-b · un STOP qui tient sa promesse (audit A9) : la proposition du prochain rituel (WhatsApp et notification) ne part plus à qui a dit STOP (sa fiche ou son numéro), ni à une fiche archivée : écrite telle qu’elle partirait, mais « écarté », la raison dite (peutOnLuiEcrire), en salle comme quand le facteur se tait ; la confirmation, un service, part comme avant ; 2026-12-01-a · le plan après la confirmation : une nouvelle cliente (aucune venue) reçoit le plan pour venir juste après sa confirmation, une fois par numéro (plan-<numéro>), fenêtre ouverte par l’image et le lien, sinon par le modèle plan_pour_venir (WA_TEMPLATE_PLAN) ; 2026-11-25-a · les prestations en clair dans proposition_rituel ;2026-11-18-b · la règle de l’attente recopiée du dépôt (une place dont l’heure est venue, ou dont le comptoir a noté le oui, ne se libère pas ; « Je confirme » écrit pour toutes ses places) ; le balayage ne change pas · 2026-11-18-a · le rendez-vous en attente : une place tenue depuis le site, tant qu’elle attend son oui ou son acompte, ne reçoit ni proposition ni confirmation ; elle les reçoit ferme · 2026-11-15-b · la proposition finit par « Cette date vous convient-elle ? », comme le modèle approuvé chez Meta · 2026-11-15-a · le rendez-vous suggéré : un rendez-vous posé « Suggéré par la Maison » reçoit la proposition (modèle proposition_rituel, WA_TEMPLATE_PROPOSITION, « Je confirme » et « Un autre moment ») à la place de la confirmation, une seule fois ; sans le modèle, rien ne part sur WhatsApp · 2026-11-11-a · ce qui va partir : une confirmation arrêtée d’avance, ou d’un modèle en pause, ne part pas ; le modèle à liens en pause, l’ancien part à sa place ; un message par foyer, qui nomme chaque tête ; un périmé retenu par Opale ne se redépose pas';
 
 /* LE LIEN DU RENDEZ-VOUS — 3 novembre 2026. Bloc RECOPIÉ tel quel de
    `src/shared/lien-du-rdv-pur.ts` (ses choix y sont écrits) ;
@@ -2206,7 +2206,11 @@ const confirmesDepuis = async (sb: any, ids: string[], depuis: string): Promise<
   return m;
 };
 
-type Fiche = { id: string; name?: string; prenomUsage?: string; phone?: string; civilite?: string; auMasculin?: boolean };
+type Fiche = {
+  id: string; name?: string; prenomUsage?: string; phone?: string; civilite?: string; auMasculin?: boolean;
+  /** Son compte Ma Couronne, et sa famille : le push d'une tête sans compte va à la payeuse (18 décembre 2026). */
+  authUserId?: string | null; familyId?: string;
+};
 
 /* ══ LA SALLE D'ATTENTE — 2 octobre 2026 ═══════════════════════════════
    « Est-ce possible d'intercepter un message qui part vers chez un client ?
@@ -2557,6 +2561,14 @@ Deno.serve(async (req) => {
       : tetesCouvertes(((duFoyer ?? []) as { data: { type?: string; canal?: string; apptId?: string; apptIds?: unknown; statut?: string; quand?: string; detail?: unknown } }[]).map((r) => r.data),
         { type: 'confirmation', canal: 'whatsapp', verrouille });
     for (const id of couvertes) deja.add(`conf-${id}-whatsapp`);
+    /* LE PUSH DU FOYER AUSSI (18 décembre 2026) : la notification partie à la
+       payeuse nomme chaque tête (`apptIds`, `foyerId`) ; une tête nommée ne
+       reçoit pas la sienne au passage suivant. */
+    const couvertesParLePush = errFoyer
+      ? new Set<string>()
+      : tetesCouvertes(((duFoyer ?? []) as { data: { type?: string; canal?: string; apptId?: string; apptIds?: unknown; statut?: string; quand?: string; detail?: unknown } }[]).map((r) => r.data),
+        { type: 'confirmation', canal: 'push', verrouille });
+    for (const id of couvertesParLePush) deja.add(`conf-${id}-push`);
   }
 
   const WA_TOKEN = Deno.env.get('WA_TOKEN');
@@ -2623,6 +2635,63 @@ Deno.serve(async (req) => {
      le leur compte comme posé, aucun ne part. */
   for (const f of foyersWa) for (const t of f.tetes.slice(1)) deja.add(`conf-${cleDeLaConfirmation(t)}-whatsapp`);
   const prenomDuFoyer = (t: Rdv): string => prenomDeLaTete(fiches.get(t.clientId)?.name ?? t.clientName, fiches.get(t.clientId)?.prenomUsage);
+
+  /* ══ LE PUSH DU FOYER VA AU PARENT PAYEUR — 18 décembre 2026 ═══════════
+     « Pourquoi la mère et ses deux filles reçoivent chacune un message pour
+     le même RDV ? Juste le parent payeur reçoit un message de tous ses
+     enfants » (Yéman). Le WhatsApp du foyer partait déjà UNE fois, au
+     numéro de la mère ; mais la notification Ma Couronne partait À CHAQUE
+     TÊTE, vers l'appli de chacune : deux enfants sans appli, deux lignes
+     « personne à joindre », chacune sous la conversation d'une enfant.
+
+     Une tête SANS COMPTE Ma Couronne dont la famille a une payeuse (une
+     AUTRE fiche, `families.payerClientId`) reçoit sa notification sur
+     l'appli de la payeuse ; les têtes d'un même foyer, le même jour, vers
+     la même payeuse, n'en font qu'UNE, portée par la plus tôt, qui nomme
+     chacune (« Le rendez-vous de Jade et Faith est retenu … »). La ligne du
+     journal porte la payeuse (`clientId`) et les têtes nommées
+     (`clientIds`, `apptIds`) : la conversation de la mère la montre, celles
+     des enfants non. Une tête qui a son propre compte garde sa notification
+     à elle. La porte d'Opale ne lit que les lignes WhatsApp (`dejaParti`) :
+     un push qui nomme des têtes ne couvre aucun de leurs WhatsApp. */
+  const famIds = [...new Set([...fiches.values()].map((f) => f.familyId).filter((x): x is string => !!x))];
+  const { data: famRows } = famIds.length
+    ? await sb.from('families').select('id, data').in('id', famIds)
+    : { data: [] as { id: string; data: { payerClientId?: string } }[] };
+  const payeuseDeLaFamille = new Map<string, string>(
+    ((famRows ?? []) as { id: string; data?: { payerClientId?: string } }[])
+      .filter((r) => !!r.data?.payerClientId).map((r) => [r.id, String(r.data!.payerClientId)]),
+  );
+  /** L'appli qui reçoit le push de cette tête : la sienne, sinon celle de la payeuse de sa famille. */
+  const cibleDuPush = (a: Rdv): string => {
+    const f = fiches.get(a.clientId);
+    if (!f || f.authUserId) return a.clientId;
+    const p = f.familyId ? payeuseDeLaFamille.get(f.familyId) : undefined;
+    return p && p !== a.clientId ? p : a.clientId;
+  };
+  const ordreDuFoyer = (t: Rdv): string => `${t.date} ${/^\d{1,2}:\d{2}$/.test(t.time ?? '') ? t.time.padStart(5, '0') : '23:59'} ${t.id}`;
+  const groupesPush = new Map<string, Rdv[]>();
+  for (const a of aEnvoyer) {
+    if (estSuggere(a) || deja.has(`conf-${cleDeLaConfirmation(a)}-push`)) continue;
+    const cible = cibleDuPush(a);
+    if (cible === a.clientId) continue;
+    const k = a.foyerId ? `${a.foyerId}|${a.date.slice(0, 10)}|${cible}` : `seule|${a.id}`;
+    groupesPush.set(k, [...(groupesPush.get(k) ?? []), a]);
+  }
+  /** Le push redirigé, par rendez-vous porteur : la payeuse, et les têtes qu'il nomme. */
+  const pushVersLaPayeuse = new Map<string, { cible: string; tetes: Rdv[] }>();
+  for (const tetes of groupesPush.values()) {
+    const triees = [...tetes].sort((x, y) => ordreDuFoyer(x).localeCompare(ordreDuFoyer(y)));
+    pushVersLaPayeuse.set(triees[0].id, { cible: cibleDuPush(triees[0]), tetes: triees });
+    /* Les autres têtes sont dites par le push de la première : le leur compte comme posé. */
+    for (const t of triees.slice(1)) deja.add(`conf-${cleDeLaConfirmation(t)}-push`);
+  }
+  const nomsDuPush = (tetes: readonly Rdv[]): string => {
+    const vues = new Set<string>();
+    return prenomsDits(tetes.filter((t) => { if (vues.has(t.clientId)) return false; vues.add(t.clientId); return true; }).map(prenomDuFoyer));
+  };
+  /** « d’Awa », « de Jade » : l'élision devant une voyelle. */
+  const deQui = (noms: string): string => (/^[aeiouyàâäéèêëîïôöùûüh]/i.test(noms) ? `d’${noms}` : `de ${noms}`);
 
   const aInserer: { id: string; branch_id: string | null; data: Record<string, unknown> }[] = [];
   /* ══ L'IDENTIFIANT META ET LE CODE SE GARDENT — 18 septembre 2026 ══════
@@ -2695,19 +2764,34 @@ Deno.serve(async (req) => {
        texte fixe (« Nous vous attendons ») : il part tel quel. */
     const chezElle = estADomicile(a);
     const adresseChezElle = adresseDuDomicile(a);
+    /* VERS LA PAYEUSE (18 décembre 2026) : le push d'une tête sans compte va
+       à l'appli de la payeuse de sa famille, et parle d'elle(s) à la
+       troisième personne ; sinon, à la tête elle-même, comme avant. */
+    const versLaPayeuse = pushVersLaPayeuse.get(a.id);
+    const cibleDuPushIci = versLaPayeuse?.cible ?? a.clientId;
+    const teteDuPush = versLaPayeuse
+      ? `Le rendez-vous ${deQui(nomsDuPush(versLaPayeuse.tetes))} est retenu ${quand}.`
+      : `${appelDeLaTete}, votre rendez-vous est retenu ${quand}.`;
     const corpsDuPush = chezElle
-      ? `${appelDeLaTete}, votre rendez-vous est retenu ${quand}. La Maison vient chez vous${adresseChezElle ? ` (${adresseChezElle})` : ''}.`
-      : `${appelDeLaTete}, votre rendez-vous est retenu ${quand}. ${cfg.itineraire?.trim() ?? ''}`.trim();
+      ? `${teteDuPush} La Maison vient chez vous${adresseChezElle ? ` (${adresseChezElle})` : ''}.`
+      : `${teteDuPush} ${cfg.itineraire?.trim() ?? ''}`.trim();
+    /* La ligne du journal porte la payeuse et les têtes nommées : la conversation de la mère la montre. */
+    const champsDuPush: Record<string, unknown> = versLaPayeuse
+      ? { clientId: versLaPayeuse.cible, clientIds: [...new Set(versLaPayeuse.tetes.map((t) => t.clientId))], apptIds: versLaPayeuse.tetes.map((t) => t.id), ...(a.foyerId ? { foyerId: a.foyerId } : {}) }
+      : {};
     const reference = referenceDuRendezVous(a.id);
     const jeton = WA_TEMPLATE_LIENS && SECRET_DES_LIENS ? await jetonDuRendezVous(SECRET_DES_LIENS, a.id).catch(() => '') : '';
     const sansLiens = composantsDeLaConfirmation({ avecLiens: false, prenom, quand, reference, jeton });
 
     /* ① PUSH — gratuit, et il part DÈS AUJOURD'HUI, sans aucune clé Meta. */
     if (enSalle && !deja.has(`conf-${cleDeLaConfirmation(a)}-push`)) {
-      consigne('push', a, 'en-attente', undefined, undefined, undefined, depot(Date.now(), regles, {
-        genre: 'push', clientId: a.clientId, titre: `${nomMaison} · c'est confirmé`,
-        corps: corpsDuPush, url: '/couronne/',
-      }, appelDeLaTete));
+      consigne('push', a, 'en-attente', undefined, undefined, undefined, {
+        ...depot(Date.now(), regles, {
+          genre: 'push', clientId: cibleDuPushIci, titre: `${nomMaison} · c'est confirmé`,
+          corps: corpsDuPush, url: '/couronne/',
+        }, versLaPayeuse ? nomsDuPush(versLaPayeuse.tetes) : appelDeLaTete),
+        ...champsDuPush,
+      });
       nDeposes++;
     } else if (!deja.has(`conf-${cleDeLaConfirmation(a)}-push`)) {
       try {
@@ -2717,17 +2801,17 @@ Deno.serve(async (req) => {
           headers: { 'content-type': 'application/json', authorization: `Bearer ${service}` },
           body: JSON.stringify({
             mode: 'to-client',
-            clientId: a.clientId,
+            clientId: cibleDuPushIci,
             title: `${nomMaison} · c'est confirmé`,
             body: corpsDuPush,
             url: '/couronne/',
           }),
         });
         const sent = ((await r.json().catch(() => ({}))) as { sent?: number }).sent ?? 0;
-        consigne('push', a, sent > 0 ? 'envoyé' : 'sans-abonnement');
+        consigne('push', a, sent > 0 ? 'envoyé' : 'sans-abonnement', undefined, undefined, undefined, champsDuPush);
         if (sent > 0) nPush++;
       } catch (e) {
-        consigne('push', a, 'échec', String(e));
+        consigne('push', a, 'échec', String(e), undefined, undefined, champsDuPush);
       }
     }
 

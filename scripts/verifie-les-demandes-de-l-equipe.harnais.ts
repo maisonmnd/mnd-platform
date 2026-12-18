@@ -299,7 +299,8 @@ dit('G8 un jour passe', { ok: false, pourquoi: 'passee' }, cibleDuDeplacement(RD
   dit('J21 confirmation-rdv voit le deplacement de l equipe', true,
     CONFR.includes('      || deplaceParLEquipeRecemment(a, maintenant, FENETRE_MS)));'));
   dit('J21b chaque cle de confirmation passe par cleDeLaConfirmation', true,
-    !/conf-\$\{a\.id\}-/.test(CONFR) && !/conf-\$\{t\.id\}-/.test(CONFR) && (CONFR.match(/conf-\$\{cleDeLaConfirmation\(a\)\}-/g) ?? []).length === 21);
+    /* 22 depuis le 18 décembre 2026 : le push du foyer vers la payeuse lit la clé une fois de plus. */
+    !/conf-\$\{a\.id\}-/.test(CONFR) && !/conf-\$\{t\.id\}-/.test(CONFR) && (CONFR.match(/conf-\$\{cleDeLaConfirmation\(a\)\}-/g) ?? []).length === 22);
   dit('J21c la copie dans confirmation-rdv est l original', true,
     entre(PUR, 'confirmation-du-deplacement') !== null && entre(CONFR, 'confirmation-du-deplacement') === entre(PUR, 'confirmation-du-deplacement'));
   dit('J21d le script de copie la connait', true, lit('scripts/terminer-copie-serveur.mjs').includes("{ bloc: 'confirmation-du-deplacement', source: 'src/shared/demandes-de-l-equipe-pur.ts', cibles: ['supabase/functions/confirmation-rdv/index.ts'] }"));
