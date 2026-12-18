@@ -497,6 +497,10 @@ export type TeteDuTrone = {
   vapoVieux?: boolean;
   devisEnAttente?: number;
   promo?: { code: string; pct?: number; xof?: number; j: number; h: string } | null;
+  /** Rubis, lot 2c : ce que ses consultations passées savent (ce qui ne
+      change pas d'une venue à l'autre), et la dernière, dite en une ligne. */
+  sait?: Record<string, unknown>;
+  derniereConsultation?: string;
 };
 
 const CLE_DE_LA_JAUGE: Record<string, string> = {
@@ -527,7 +531,8 @@ export function clienteDeRubis(t: TeteDuTrone, aujourdhui: string): Record<strin
     const k = CLE_DE_LA_JAUGE[j.nom.trim().toLowerCase()];
     if (k && j.valeur >= 1 && j.valeur <= 5) jauges[k] = Math.round(j.valeur);
   }
-  const aHistoire = venues.length > 0 || comptages.length > 0 || Object.keys(jauges).length > 0;
+  const consult = (t.derniereConsultation ?? '').trim();
+  const aHistoire = venues.length > 0 || comptages.length > 0 || Object.keys(jauges).length > 0 || !!consult;
   const marque = venues.length === 0 ? 'Jamais venue' : venues.length === 1 ? 'Venue une fois' : `${venues.length} venues`;
   /* Le bilan suggéré : sa consultation du jour ou une tête sans locks ouvre un
      projet ; une habituée, son suivi. Sinon, on ne suggère rien. */
@@ -538,8 +543,9 @@ export function clienteDeRubis(t: TeteDuTrone, aujourdhui: string): Record<strin
     cle: t.id, nom: t.nom, civ: t.civ, marque, heure: t.heureDuJour ? heureDite(t.heureDuJour) : '',
     locks, longueur: t.longueur ? LONGUEURS.indexOf(t.longueur) : null, ageMois, ...(vise ? { vise: true } : {}),
     mot: (t.motDuJour ?? '').trim().slice(0, 90), suggere, pourquoi, ...(t.vapoVieux ? { vapoVieux: true } : {}),
-    sait: {},
+    sait: { ...(t.sait ?? {}) },
     histo: aHistoire ? {
+      ...(consult ? { consult } : {}),
       depuis, venues: venues.length, rythme,
       derniere: derniere ? ilYA(Math.round(jourDe(aujourdhui) - jourDe(derniere))) : '',
       mois,

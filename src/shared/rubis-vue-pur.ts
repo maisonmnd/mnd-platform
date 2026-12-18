@@ -592,7 +592,7 @@ export function vueRubis(S: EtatRubis, D: DonneesRubis, ctx: ContexteRubis): any
       tuiles: [{ k: 'Rythme', v: H.rythme ? H.rythme + ' sem.' : 'À poser' }, { k: 'Venues', v: String(H.venues) }, { k: 'Locks', v: cl.locks ? String(cl.locks) : '—' }, { k: 'Longueur', v: cl.longueur != null ? LTIT[cl.longueur] : '—' }],
       aMois: H.mois.length > 0, mois: moisCases(H.mois), aEvol: H.comptages.length > 0, barres: H.comptages.length ? barres(H.comptages) : [],
       aJauges: !!H.jauges, jaugesTitre: 'Dernier bilan · ' + H.jaugesLe, jauges: H.jauges ? Object.keys(JN).map((k) => ({ k: JN[k], cases: cases(H.jauges[k]) })) : [],
-      notes: [{ k: 'Déjà pris', v: H.pris }, { k: 'Son mot', v: cl.mot }, { k: 'Dernier devis', v: H.devis }, { k: 'Dernière venue', v: H.derniere || 'Jamais venue' }],
+      notes: [{ k: 'Déjà pris', v: H.pris }, { k: 'Son mot', v: cl.mot }, { k: 'Dernier devis', v: H.devis }, { k: 'Dernière venue', v: H.derniere || 'Jamais venue' }].concat(H.consult ? [{ k: 'Dernière consultation', v: H.consult }] : []),
     } : { depuis: '', tuiles: [], aMois: false, mois: [], aEvol: false, barres: [], aJauges: false, jaugesTitre: '', jauges: [], notes: [] };
     const bilans = D.F.map((f: any, i: any) => {
       const sg = !!cl && cl.suggere === i; const ici = S.bilan === i;

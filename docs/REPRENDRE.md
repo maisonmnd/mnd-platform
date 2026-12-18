@@ -2,6 +2,27 @@
 
 État au 15 août 2026. À lire en premier dans une nouvelle session.
 
+## RUBIS, LOT 2c, LE CARNET DES CONSULTATIONS : 18 décembre 2026, CONSTRUIT (à mettre en ligne : la migration `0302_le_carnet_des_consultations.sql`, PUIS le Trône ; aucune fonction, aucun secret, aucun réglage, aucun modèle Meta)
+
+Troisième morceau de « construis lot 2 » (18 décembre). Jusqu'ici une consultation ne vivait que sur le poste qui la menait : un second poste ne la voyait pas et créait un second devis ; la suivante repartait de rien.
+
+**La table.** `consultations_rubis` (0302) : une ligne par tête et par jour (`cr-<fiche>-<jour>`), écrite par la Consultation une seconde et demie après chaque geste, dès que la tête a une fiche et que son bilan est choisi. Elle porte l'état de l'écran, ce que la consultation a écrit (son devis, son bilan, sa séance), le nom du bilan, qui, quel poste, l'heure de début (qui ne bouge plus). Le personnel seul ; rien pour anon. Jamais d'écriture au chargement : un poste qui n'a rien touché n'écrase pas un autre.
+
+**Trois usages.**
+- **La reprise sur un autre poste** : choisir la tête reprend sa consultation du jour si l'autre poste en est plus loin (un temps plus avancé, ou plus de réponses), avec ce qu'elle a écrit : le même devis est retouché, jamais un second. L'écran le dit : « Consultation reprise : commencée à 9 h 42 sur un autre poste. » Un poste qui a la tête à l'écran suit un autre poste plus avancé ; il ne reprend jamais son propre écho.
+- **Le préremplissage** : ce qui ne change pas d'une venue à l'autre revient de sa dernière réponse, sous l'étiquette « Sa fiche » de la maquette : qui lave, sait-elle laver, son rythme de lavage, ce qu'elle a chez elle, la nature du cuir chevelu, la texture, le volume, son quotidien, la nuit, ses produits, ses sensibilités. Jamais ce qui se décide ce jour-là (longueur voulue, budget, rythme choisi), ce qui se mesure (jauges, mèche témoin), ce qui date (détox, hydratation), ni « déjà eu des locks ». Une réponse touchée passe devant.
+- **L'historique** : « Dernière consultation » dans sa carte (« 12 novembre 2026 (2 en tout) · Suivi · devis MND-D-… »).
+
+**Les fichiers.** `supabase/migrations/0302_le_carnet_des_consultations.sql`, `shared/consultations-rubis-pur.ts` (les règles), `shared/consultations-rubis.ts` (le magasin, relié à la table), `rubis/LaConsultation.tsx` (l'écriture, la reprise, le préremplissage), `shared/rubis-effets-pur.ts` (`TeteDuTrone.sait`, `derniereConsultation`), `shared/rubis-vue-pur.ts` (la note « Dernière consultation »).
+
+**Décidé ici, à faire valider par Yéman.** La liste de ce qui revient prérempli (ci-dessus). La reprise ne se demande pas : la tête choisie reprend où un autre poste en est, et l'écran le dit. Deux postes qui touchent la même consultation au même moment : la dernière écriture l'emporte (rare : une tête, un fauteuil).
+
+**Restes connus.** Une nouvelle venue ne s'écrit au carnet qu'une fois sa fiche créée. Les consultations d'avant ce lot ne sont pas au carnet (rien à préremplir pour elles). Le carnet n'a pas encore d'écran à lui (ses lignes se lisent par la carte de la tête).
+
+**Bancs.** `verifie-le-carnet-des-consultations` 54/54, `--prouve` 14/14 ; `banc-rubis` (Chrome, 116 contrôles, dont le carnet : sa carte dit sa dernière consultation, « Sa fiche » sur ce qui revient, la ligne du jour écrite sans les brouillons des autres têtes, la reprise d'un autre poste qui retouche LE MÊME devis) ; voisins verts : `verifie-rubis`, `verifie-le-devis-en-direct` 140/140, `verifie-la-relance-du-devis` 32/32, `verifie-les-ecritures-inutiles` (les gardes de 0262 sur la table neuve), `verifie-le-trone-hors-ligne`, `verifie-aujourdhui`, `verifie-le-devis-lisible`, `verifie-le-devis-remis`, `verifie-la-facturation`, `verifie-l-effacement-de-la-direction`, `verifie-la-fiche-du-jour`, `verifie-les-versements-se-reunissent` ; typecheck 0. Rouge AVANT ce lot, identique sans lui : `verifie-cles-uniques` (`mnd_enfants_recus_vus` pris deux fois ; trois clés non littérales ailleurs).
+
+**Ce qui reste du lot 2.** Rien : 2a, 2b, 2c construits. Rien n'a encore été essayé avec elle sur une vraie tête.
+
 ## RUBIS, LOT 2b, LA RELANCE À TROIS JOURS : 18 décembre 2026, CONSTRUIT (à mettre en ligne : `envois-partent` « 2026-12-18-b », les cinq autres copies de la porte « 2026-12-18-a », le modèle Meta `devis_pret`, puis le Trône ; aucune migration, aucun secret, aucun réglage)
 
 Deuxième morceau de « construis lot 2 » (18 décembre). Sa règle : « une seule relance, à J+3 ».
@@ -51,7 +72,7 @@ Yéman a dit « construis lot 2 » le 18 décembre. Le lot 2 se fait en trois mo
 
 **Bancs.** `verifie-rubis` (et son téléphone : 1 100 offres, 3 200 choix, la marque) ; `verifie-le-devis-en-direct` 140/140, `--prouve` 37/37 ; `banc-rubis` (Chrome, 101 contrôles : le vrai Trône ET sa page `devis.html`, la fonction jouée par le banc avec les règles de `shared/devis-en-direct`) ; voisins verts : `verifie-le-devis-en-direct-module`, `verifie-le-devis-lisible`, `verifie-la-facturation`, `verifie-aujourdhui`, `verifie-la-barre-reunie`, `verifie-l-accent-du-fon`, `verifie-le-devis-remis`, `verifie-la-fenetre-refermee`, `verifie-opale`, `verifie-les-envies`, `verifie-les-dossiers`, `verifie-les-autres-portes`, `verifie-l-heure-de-cotonou`, `verifie-les-gestes-et-la-mesure`, et `verifie-les-paiements-en-ligne-se-posent` (recalé : la version des devis peut monter, jamais redescendre sous « 2026-12-16-a »). Rouges sur des fichiers que ce lot ne touche pas : `verifie-la-consultation-ouverte` (l'îlot du site), `verifie-la-visio` (la copie de visio-salle), `verifie-le-site-vers-le-trone` (les versions de demande-submit), `verifie-les-modeles-chez-meta` (D1 : whatsapp-automate lit `mnd_modeles_meta`).
 
-**Ce qui reste du lot 2.** 2b : construit le même jour (section au-dessus). 2c : la table des consultations (historique, reprise sur un autre appareil, préremplissage). Rien n'a encore été essayé avec elle sur une vraie tête.
+**Ce qui reste du lot 2.** 2b et 2c : construits le même jour (sections au-dessus). Rien n'a encore été essayé avec elle sur une vraie tête.
 
 ## RUBIS, LA CONSULTATION RÉINVENTÉE, LOT 1 : 18 décembre 2026, EN LIGNE (Trône build 20261218054945 @ 1682d34eb, 652/652 identiques au servi ; Trône seul : aucune migration, aucune fonction, aucun secret, aucun réglage, aucun modèle Meta)
 

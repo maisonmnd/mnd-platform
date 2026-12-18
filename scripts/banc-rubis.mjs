@@ -20,6 +20,10 @@
         place ; « Remettre le bilan » ne touche pas à ses lignes et la séance se
         pose à SA place ; une nouvelle venue, une cliente sans rendez-vous :
         le devis reste à la Maison ;
+     8. LE CARNET (lot 2c) : sa consultation passée se dit dans sa carte et
+        préremplit ce qui ne change pas (« Sa fiche ») ; la consultation du
+        jour s'écrit au carnet ; menée sur un autre poste, elle reprend où
+        elle en était et retouche LE MÊME devis ;
      6. au téléphone, rien ne déborde.
    L'horloge est figée au vendredi 18 décembre 2026, 10 h à Cotonou. Toutes les
    données sont inventées. */
@@ -579,6 +583,66 @@ await attendQue(`!!document.querySelector('[data-rubis="telephone"]')`, 12000);
 dit('sans rendez-vous du jour ni venue : le devis reste a la Maison', /Pas de rendez-vous aujourd’hui : le devis reste à la Maison\./.test(await carte()) && !/Ouvrir sur son téléphone/.test(await carte()), await carte());
 dit('… et rien ne s est ecrit', ((await lu('mnd_invoices')) ?? []).length === 0, '');
 
+/* ── 8. LE CARNET DES CONSULTATIONS (lot 2c) ──
+   Une consultation passée (12 novembre, sur ce poste ou un autre : la base la
+   rend), puis une consultation du jour commencée sur un AUTRE poste. */
+const LIGNE = (o) => ({ branchId: M, clientId: 'cl-k', commenceeLe: `${o.jour}T08:42:00.000Z`, majLe: `${o.jour}T09:20:00.000Z`, id: `cr-cl-k-${o.jour}`, ...o });
+const PASSEE = LIGNE({ jour: '2026-11-12', etat: { temps: 3, client: 'cl-k', bilan: 4, rep: { lavage_qui: 'Elle-même', cuir_nature: 'Sec', f1_budget: 'Moins de 25 000', rythme_choisi: '4 semaines' } }, bilanNom: 'Suivi', ecrit: { devisNumero: 'MND-D-2026-0040' }, poste: 'poste-autre' });
+const texteRubis = async () => plat(await evalue(`document.querySelector('.rubis')?.parentElement?.textContent ?? ''`));
+await seme({ 'trone::mnd_rubis_ecrits': {}, 'trone::mnd_rubis_brouillon': VIDE, 'trone::mnd_consultations_rubis': [PASSEE] });
+await evalue('location.reload()');
+await attend(7000);
+await ouvre('#/la-consultation');
+await attendQue(`!!document.querySelector('.rubis')`, 12000);
+dit('un toucher sur sa ligne', await touche('10 h'));
+const vu15 = await texteRubis();
+dit('sa carte dit sa derniere consultation', vu15.includes('Dernière consultation') && vu15.includes('12 novembre 2026 · Suivi · devis MND-D-2026-0040'), vu15.slice(vu15.indexOf('Déjà pris'), vu15.indexOf('Déjà pris') + 220));
+dit('« Suivi »', await toucheQui('Suivi'));
+dit('« Le lavage »', await touche('Le lavage'));
+const vu16 = await texteRubis();
+const brouillon16 = await lu('mnd_rubis_brouillon');
+dit('ce qui ne change pas revient de sa fiche : « Sa fiche », sans etre touche', /Sa fiche(?! ·)/.test(vu16) && !('lavage_qui' in (brouillon16?.rep ?? {})), JSON.stringify([/Sa fiche(?! ·)/.test(vu16), brouillon16?.rep]));
+await photo('rubis-13-sa-fiche-sait');
+dit('un geste : « La Maison »', await touche('La Maison'));
+const ecrite16 = await attendQue(`(JSON.parse(localStorage.getItem('trone::mnd_consultations_rubis') || '[]')).some((c) => c.id === 'cr-cl-k-${AUJ}')`, 6000);
+const carnet16 = (await lu('mnd_consultations_rubis')) ?? [];
+const jour16 = carnet16.find((c) => c.id === `cr-cl-k-${AUJ}`);
+const poste16 = await lu('mnd_rubis_poste');
+dit('la consultation du jour s ecrit au carnet : sa tete, son jour, son bilan, ce poste, sans les brouillons des autres',
+  ecrite16 && jour16?.clientId === 'cl-k' && jour16?.branchId === M && jour16?.jour === AUJ && jour16?.etat?.bilan === 4 && jour16?.etat?.rep?.lavage_qui === 'La Maison'
+    && jour16?.poste === poste16 && /^poste-/.test(poste16 ?? '') && !('brouillons' in (jour16?.etat ?? {})) && !('recherche' in (jour16?.etat ?? {})) && jour16?.bilanNom === 'Suivi',
+  JSON.stringify([jour16?.id, jour16?.etat?.bilan, jour16?.poste === poste16, Object.keys(jour16?.etat ?? {}).length, jour16?.bilanNom]));
+dit('la consultation passee n est pas touchee', JSON.stringify(carnet16.find((c) => c.id === PASSEE.id)) === JSON.stringify(PASSEE), '');
+
+/* Commencée sur un autre poste, à 9 h 42 : son devis y est déjà écrit. */
+const DEVIS_AILLEURS = { id: 'inv-ailleurs', branchId: M, clientId: 'cl-k', kind: 'devis', number: 'MND-D-2026-0099', date: AUJ, status: 'envoyée', lines: [], payments: [], globalDiscountPct: 0, globalDiscountXof: 0, discountLabel: '' };
+const DU_JOUR = LIGNE({ jour: AUJ, etat: { ...VIDE, brouillons: undefined, recherche: undefined, onglet: undefined, client: 'cl-k', bilan: 4, locks: 136, longueur: 1, rep: REP, temps: 2, issue: 'choisit', choix: 1, date: 0 }, bilanNom: 'Suivi', ecrit: { signature: '', clientId: 'cl-k', devisId: DEVIS_AILLEURS.id, devisNumero: DEVIS_AILLEURS.number }, poste: 'poste-autre' });
+await seme({ 'trone::mnd_rubis_ecrits': {}, 'trone::mnd_rubis_brouillon': VIDE, 'trone::mnd_invoices': [DEVIS_AILLEURS], 'trone::mnd_consultations_rubis': [PASSEE, DU_JOUR] });
+await evalue('location.reload()');
+await attend(7000);
+await ouvre('#/la-consultation');
+await attendQue(`!!document.querySelector('.rubis')`, 12000);
+dit('un toucher sur sa ligne', await touche('10 h'));
+await attend(600);
+const corps17 = plat(await evalue('document.body.textContent'));
+const brouillon17 = await lu('mnd_rubis_brouillon');
+dit('sa consultation reprend ou l autre poste l a laissee, et l ecran le dit',
+  brouillon17?.client === 'cl-k' && brouillon17?.temps === 2 && brouillon17?.bilan === 4 && brouillon17?.issue === 'choisit' && /Consultation reprise : commencée à 9 h 42 sur un autre poste\./.test(corps17),
+  JSON.stringify([brouillon17?.client, brouillon17?.temps, brouillon17?.bilan, brouillon17?.issue, corps17.match(/Consultation reprise[^.]*\./)?.[0]]));
+dit('ce que l autre poste a ecrit est appris : son devis', ((await lu('mnd_rubis_ecrits')) ?? {})[`cl-k|${AUJ}`]?.devisId === DEVIS_AILLEURS.id, JSON.stringify((await lu('mnd_rubis_ecrits')) ?? {}));
+await photo('rubis-14-la-reprise');
+dit('« Remettre le bilan »', await touche('Remettre le bilan'));
+await attendQue(`(JSON.parse(localStorage.getItem('trone::mnd_bilans') || '[]')).length > 0`, 9000);
+await attend(1200);
+const pieces17 = (await lu('mnd_invoices')) ?? [];
+dit('LE MEME devis est retouche, jamais un second', pieces17.length === 1 && pieces17[0].id === DEVIS_AILLEURS.id && pieces17[0].status === 'acceptée' && pieces17[0].lines.length > 0,
+  JSON.stringify(pieces17.map((x) => [x.id, x.number, x.status, x.lines.length])));
+await evalue(`(() => { const b = [...document.querySelectorAll('button')].find((x) => /^(Annuler|Fermer)$/.test(x.textContent.trim()) || x.getAttribute('aria-label') === 'Fermer'); if (b) b.click(); return !!b; })()`);
+await attend(2400);
+const jour17 = ((await lu('mnd_consultations_rubis')) ?? []).find((c) => c.id === `cr-cl-k-${AUJ}`);
+dit('la ligne du jour garde son heure de debut et apprend le bilan remis', jour17?.commenceeLe === DU_JOUR.commenceeLe && !!jour17?.ecrit?.bilanNumero && jour17?.ecrit?.devisId === DEVIS_AILLEURS.id && jour17?.poste === poste16,
+  JSON.stringify([jour17?.commenceeLe, jour17?.ecrit, jour17?.poste === poste16]));
+
 /* ── 6. AU TÉLÉPHONE ── */
 const deborde = async () => evalue(`(() => { const z = document.querySelector('.rubis'); return z ? [...document.querySelectorAll('.rubis *')].filter((e) => e.getBoundingClientRect().right > window.innerWidth + 1 && e.getBoundingClientRect().width > 0).length : -1; })()`);
 await cdp('Emulation.setDeviceMetricsOverride', { width: 390, height: 844, deviceScaleFactor: 2, mobile: true });
@@ -587,7 +651,7 @@ dit('au telephone, rien ne deborde', (await deborde()) === 0, String(await debor
 await cdp('Emulation.setDeviceMetricsOverride', { width: 1360, height: 900, deviceScaleFactor: 1, mobile: false });
 await photo('rubis-6-telephone', 390, 844, true);
 dit('aucune erreur dans la page', erreurs.length === 0, erreurs.length ? erreurs.slice(0, 3).join(' | ') : 'aucune');
-console.log(ko === 0 ? '\nRubis tient : la cliente du jour, la consultation, ses propositions, son telephone en direct, le bilan remis et ce qu il ecrit.' : `\n${ko} controle(s) en echec.`);
+console.log(ko === 0 ? '\nRubis tient : la cliente du jour, la consultation, ses propositions, son telephone en direct, le bilan remis et ce qu il ecrit, son carnet.' : `\n${ko} controle(s) en echec.`);
 
 ws.close();
 chrome.kill();

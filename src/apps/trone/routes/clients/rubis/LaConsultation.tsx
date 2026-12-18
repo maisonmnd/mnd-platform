@@ -19,6 +19,11 @@ import { envoieSurWhatsApp } from '../../../../../shared/whatsapp';
 import { appelDe, prenomDUsage } from '../../../../../shared/civilite';
 import { deposeLaRelanceDuDevis } from '../../../../../shared/relance-du-devis';
 import { MODELE_DES_PROPOSITIONS } from '../../../../../shared/relance-du-devis-pur';
+import { consultationsRubisStore, noteLaConsultation, useConsultationsRubis } from '../../../../../shared/consultations-rubis';
+import {
+  ceQueSaFicheSait, derniereConsultationDite, ecritsReunis, empreinteDeLaConsultation, etatAReprendre, etatRepris, idDeLaConsultation,
+  ligneDeLaConsultation, repriseDite, repriseDuJour, type ConsultationRubis,
+} from '../../../../../shared/consultations-rubis-pur';
 import { LIBELLE_DE_LA_CONSULTATION_DEDUITE, marqueDeLaRemise, peutEtreRemisAuFauteuil } from '../../../../../shared/devis-remis-pur';
 import { devisApresLaSeance, refuseLeDevis, seanceDuDevis } from '../../../../../shared/devis-lisible-pur';
 import { jetonDuDevis, parametreDuDevis } from '../../../../../shared/devis-en-direct';
@@ -69,6 +74,13 @@ import { st } from './style-en-ligne';
    La règle du 17 novembre tient : pas de lien sans rendez-vous du jour ni
    venue honorée.
 
+   LE CARNET DES CONSULTATIONS (lot 2c, 18 décembre 2026). Chaque
+   consultation s'écrit aussi au Trône, une ligne par tête et par jour
+   (shared/consultations-rubis) : choisir la tête sur un autre poste reprend
+   sa consultation du jour et ce qu'elle a écrit (le même devis, jamais un
+   second) ; ce qui ne change pas d'une venue à l'autre revient prérempli,
+   « Sa fiche » ; sa dernière consultation se dit dans sa carte.
+
    CE QUI N'EST PAS ENCORE BRANCHÉ ne s'affiche pas : l'onglet « Son écran »
    de la maquette (son vrai téléphone le remplace), la relance qui part seule
    (lot suivant). L'écran ne promet que ce qui existe. */
@@ -91,6 +103,14 @@ const ecritsStore = createStore<Record<string, Ecrit>>('mnd_rubis_ecrits', {});
 /** Les prix de Rubis changés « pour toutes » : un réglage de la Maison. */
 export const prixPourToutesStore = createStore<Record<string, number>>('mnd_rubis_prix', {});
 bindDocument(prixPourToutesStore, 'mnd_rubis_prix');
+
+/** Ce poste, pour le carnet des consultations : il ne reprend pas son propre écho. */
+const posteStore = createStore<string>('mnd_rubis_poste', '');
+const monPoste = (): string => {
+  let p = posteStore.get();
+  if (!p) { p = `poste-${uid()}`; posteStore.set(p); }
+  return p;
+};
 
 const CLE_NOUVELLE = 'nouvelle';
 const sansAccent = (t: string) => t.normalize('NFD').replace(/\p{M}/gu, '').toLowerCase();
@@ -119,6 +139,7 @@ export default function LaConsultation() {
   const [S] = useStore(brouillonStore);
   const [ecrits] = useStore(ecritsStore);
   const [prixM] = useStore(prixPourToutesStore);
+  const [lignesRubis] = useConsultationsRubis();
   const [clients] = useClients();
   const [rdvs] = useAppointments();
   const [factures] = useInvoices();
@@ -192,10 +213,13 @@ export default function LaConsultation() {
       vapoVieux: !!vapo && joursEntre(vapo.jour, aujourdhui) > 90,
       devisEnAttente: sesFactures.filter((f) => f.kind === 'devis' && (f.status === 'envoyée' || f.status === 'estimé' || f.status === 'à valider')).length,
       promo: vivant ? promoDe(vivant, maintenant) : null,
+      /* Le carnet (lot 2c) : ce que ses consultations passées savent, et la dernière. */
+      sait: ceQueSaFicheSait(lignesRubis, id, aujourdhui),
+      derniereConsultation: derniereConsultationDite(lignesRubis, id, aujourdhui),
     };
     return clienteDeRubis(tete, aujourdhui);
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }).filter((x): x is Record<string, unknown> => !!x), [montrees, deLaBranche, duJour, factures, bilans, codes, rdvs, aujourdhui, branch.id]);
+  }).filter((x): x is Record<string, unknown> => !!x), [montrees, deLaBranche, duJour, factures, bilans, codes, rdvs, aujourdhui, branch.id, lignesRubis]);
 
   /* ── Le Catalogue, chiffré pour SA tête : les prix de la Caisse ── */
   const assise = typeof S.client === 'string' && S.client !== CLE_NOUVELLE ? deLaBranche.find((c) => c.id === S.client) : undefined;
@@ -266,9 +290,22 @@ export default function LaConsultation() {
     return v;
   }, [rdvDeLaSeance, factures, acompteEnLigne]);
 
+  /* ── LE CARNET (lot 2c) : ce qu'une ligne a écrit, appris par ce poste ── */
+  const reunisLesEcrits = (ligne: ConsultationRubis) => {
+    if (!ligne.ecrit) return;
+    const cle = cleDuJour(ligne.clientId);
+    const local = ecritsStore.get()[cle] as Record<string, unknown> | undefined;
+    const apprend = Object.entries(ligne.ecrit).some(([k, x]) => x !== undefined && x !== null && x !== '' && (local?.[k] === undefined || local[k] === null || local[k] === ''));
+    if (!apprend) return;
+    const r = ecritsReunis(local, ligne.ecrit) ?? {};
+    ecritsStore.set((prev) => ({ ...prev, [cle]: { signature: '', clientId: ligne.clientId, ...r } as Ecrit }));
+  };
+  const repriseDeLaLigne = (ligne: ConsultationRubis) => repriseDite(ligne, monPoste(), momentDuSalon(Date.parse(ligne.commenceeLe)).minutes);
+
   /* ── Le moteur ── */
   const pose = (morceau: Record<string, unknown>) => {
     let m = { ...morceau };
+    let reprise = '';
     setAvis('');
     /* L'onglet « Son écran » n'existe pas encore ici : on reste sur le devis. */
     if (m.onglet === 2) m = { ...m, onglet: 0 };
@@ -303,8 +340,23 @@ export default function LaConsultation() {
     /* Une autre tête s'assoit : la nouvelle venue d'avant n'est plus « la » nouvelle. */
     if ('client' in m && m.client !== S.client) {
       ecritsStore.set((prev) => { const suite = { ...prev }; delete suite[cleDuJour(CLE_NOUVELLE)]; return suite; });
+      /* LE CARNET : sa consultation du jour, menée plus tôt ici ou sur un autre
+         poste, reprend où elle en était, avec ce qu'elle a écrit (son devis). */
+      if (typeof m.client === 'string' && m.client !== CLE_NOUVELLE) {
+        const ligne = repriseDuJour(consultationsRubisStore.get(), m.client, aujourdhui);
+        if (ligne) {
+          reunisLesEcrits(ligne);
+          const candidat = { ...S, ...m } as Record<string, unknown>;
+          if (etatAReprendre(candidat, ligne)) {
+            /* La remise à zéro du moteur d'abord (ses clés d'écran), puis l'état repris. */
+            m = { ...m, ...etatRepris(candidat, ligne) };
+            reprise = repriseDeLaLigne(ligne);
+          }
+        }
+      }
     }
     if (Object.keys(m).length) brouillonStore.set((prev) => ({ ...prev, ...m }) as EtatRubis);
+    if (reprise) setAvis(reprise);
   };
 
   const ctxDeBase: Omit<ContexteRubis, 'places'> = {
@@ -457,6 +509,48 @@ export default function LaConsultation() {
     if (indexDeSaPlace >= 0 && S.date !== indexDeSaPlace) m.date = indexDeSaPlace;
     if (Object.keys(m).length) brouillonStore.set((prev) => ({ ...prev, ...m }) as EtatRubis);
   }, [parElle, rangElle, indexDeSaPlace, S.issue, S.choix, S.date]);
+
+  /* ── LE CARNET DES CONSULTATIONS (lot 2c) ─────────────────────────────
+     La ligne du jour s'écrit après chaque geste (une seconde et demie de
+     calme), dès que la tête a une fiche et que son bilan est choisi. Jamais
+     au chargement : un poste qui n'a rien touché n'écrase pas un autre. */
+  const ecritDuJour: Ecrit | undefined = S.client != null ? ecrits[cleDuJour(S.client)] : undefined;
+  const clientDeLaLigne = S.client === CLE_NOUVELLE ? ecritDuJour?.clientId ?? '' : typeof S.client === 'string' ? S.client : '';
+  const bilanNom = S.bilan != null ? String(faits.court ?? '') : '';
+  const empreinteLocale = clientDeLaLigne && S.bilan != null ? empreinteDeLaConsultation({ etat: S as Record<string, unknown>, ecrit: ecritDuJour, bilanNom }) : '';
+  const derniereEcrite = useRef<string | null>(null);
+  useEffect(() => {
+    if (derniereEcrite.current === null) { derniereEcrite.current = empreinteLocale; return undefined; }
+    if (!empreinteLocale || empreinteLocale === derniereEcrite.current) return undefined;
+    const etat = S as Record<string, unknown>;
+    const ecritAlors = ecritDuJour;
+    const t = window.setTimeout(() => {
+      derniereEcrite.current = empreinteLocale;
+      const avant = consultationsRubisStore.get().find((c) => c.id === idDeLaConsultation(clientDeLaLigne, aujourdhui)) ?? null;
+      const par = quiEncaisse();
+      const ligne = ligneDeLaConsultation(avant, {
+        branchId: branch.id, clientId: clientDeLaLigne, jour: aujourdhui, etat, ecrit: ecritAlors, bilanNom,
+        ...(par ? { par } : {}), poste: monPoste(), quand: new Date().toISOString(),
+      });
+      if (!ligne || (avant && empreinteDeLaConsultation(avant) === empreinteDeLaConsultation(ligne))) return;
+      noteLaConsultation(ligne);
+    }, 1500);
+    return () => window.clearTimeout(t);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [empreinteLocale]);
+
+  /* UN AUTRE POSTE AVANCE la consultation de la tête à l'écran : ce poste
+     apprend ce qu'il a écrit et, s'il en est resté en arrière, le rejoint. */
+  const ligneDuJour = typeof S.client === 'string' && S.client !== CLE_NOUVELLE ? repriseDuJour(lignesRubis, S.client, aujourdhui) : null;
+  useEffect(() => {
+    if (!ligneDuJour || ligneDuJour.poste === monPoste()) return;
+    reunisLesEcrits(ligneDuJour);
+    if (!etatAReprendre(S as Record<string, unknown>, ligneDuJour)) return;
+    const repris = { ...ETAT_INITIAL, ...etatRepris(S as Record<string, unknown>, ligneDuJour) } as EtatRubis;
+    brouillonStore.set(repris);
+    setAvis(repriseDeLaLigne(ligneDuJour));
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [ligneDuJour?.id, ligneDuJour?.majLe]);
 
   /* « Rouvrir ses choix » : elle s'est trompée de proposition. Tant qu'aucun acompte ni
      aucune séance ne tient le devis, la pièce redevient son offre, et sa page aussi. */
