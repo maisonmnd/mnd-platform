@@ -156,7 +156,8 @@ dit('muet ou inconnue, la référence se garde ; un refus, non', [true, true, tr
     [/recusAProposer\(recus, \{ maintenantMs: Date\.now\(\), dejaPris: pris, montantXof, branchId \}\)/.test(trace), /if \(estDejaPrise\(pris, ref\)\) \{/.test(trace)]);
   dit('[vague C] l écran compte aussi les réservations d un crédit, et nomme ce qui tient le paiement', [true, true, true],
     [/const reservees = useLesReferencesKkiapayReservees\(true\);/.test(trace),
-      /refsDejaPrises\(pieces, \[\.\.\.\(dejaDansLePaiement \?\? \[\]\), \.\.\.reservees\]\)/.test(trace),
+      /* Contre-relecture (G1) : les reçus marqués par un crédit au registre comptent aussi. */
+      /refsDejaPrises\(pieces, \[\.\.\.\(dejaDansLePaiement \?\? \[\]\), \.\.\.reservees, \.\.\.prisParUnCredit\.keys\(\)\]\)/.test(trace),
       /reservees\.has\(n\) \? 'une échéance, une carte cadeau ou un avoir versé'/.test(trace)]);
   /* LA FENÊTRE « ENCAISSER LE RITUEL » EST RETIRÉE (Portes, V7, 15 décembre
      2026) : la vente juge la trace avec le montant (la part tapée, sinon le

@@ -410,8 +410,11 @@ dit('IV.5 « Encaisse » dit enAttente et deja', true, brancheV5.includes('issue
 dit('IV.6 la carte : encaisseLaCarte ou vendsUneCarte, une carte deja reglee refuse, la caisse du moyen', [true, true, true, true],
   [brancheV5.includes('code = encaisseLaCarte(dejaLa, o)'), brancheV5.includes('code = vendsUneCarte(neuve, o)'), brancheV5.includes("if (dejaLa && dejaLa.statut !== 'a-regler') { setAvisV5("),
     brancheV5.includes('const o = { montantXof: montantV5, cashbox: caisseV5, methode: pay };')]);
-dit('IV.7 la carte neuve : son identifiant reserve a l ouverture (nouvelIdDeCarte), ses mots lus dans l etat', [true, true],
-  [CAISSE.includes('setIdDuGeste(carteId ?? nouvelIdDeCarte());'), CAISSE.includes("ouvreLaCarte(d.carteId, d.clientId, d.carteId ? null : carteDe(lieu.state))")]);
+/* Vague C, contre-relecture (M2) : l'identifiant de la carte neuve se garde
+   sur le poste (idDeLaCarteNeuve, nouvelIdDeCarte s'il n'y en a pas). */
+dit('IV.7 la carte neuve : son identifiant reserve a l ouverture (idDeLaCarteNeuve, sinon nouvelIdDeCarte), ses mots lus dans l etat', [true, true],
+  [CAISSE.includes('neuf: nouvelIdDeCarte });') && CAISSE.includes('    setIdDuGeste(id);\n    setVeilleDeLaFormule(null);'),
+    CAISSE.includes("ouvreLaCarte(d.carteId, d.clientId, d.carteId ? null : carteDe(lieu.state))")]);
 dit('IV.8 l avoir : depotDeLAvoir dans le magasin, l identifiant reserve a l ouverture, qui encaisse, la devise, la Cagnotte ; puis poseLAjoutSiVerse', [true, true, true, true],
   [brancheV5.includes('const d = depotDeLAvoir(prev, {'), CAISSE.includes('setIdDuGeste(`cm-${uid()}`);'),
     brancheV5.includes('...(quiEcrit ? { encaissePar: quiEcrit } : {}), ...(fxV5 ? { fx: fxV5 } : {}), ...(genreV5.cagnotteId ? { cagnotteId: genreV5.cagnotteId } : {}),'),

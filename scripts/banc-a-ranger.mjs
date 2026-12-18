@@ -20,12 +20,19 @@
        direction la marque d'un toucher (collecte-mtn `rapprochee`, la pièce
        en indice), et la liste relue ne la montre plus (contre-relecture, G1) ;
      - un MTN noté sans référence se montre « À pointer », et « Au relevé »
-       ouvre le relevé des Encaissements.
+       ouvre le relevé des Encaissements ;
+     - (vague C, contre-relecture, M2) la direction seule voit « Références
+       en suspens » : la carte cadeau et l'échéance, leur maison, leur âge,
+       qui ; la carte réservée il y a deux heures dit « peut-être écrite sur
+       un poste pas encore relié » sans « Libérer » ; l'échéance prend
+       « Libérer », qui envoie la référence au serveur, et la liste relue ne
+       la montre plus ; tout se tient à 390 px.
    Données inventées.
    `BANC_CONSTRUIT=<dossier>` réutilise un Trône déjà construit par ce banc.
-   `--prouve` rejoue le banc trois fois avec une panne (le MTN noté avec sa
+   `--prouve` rejoue le banc quatre fois avec une panne (le MTN noté avec sa
    référence ; le serveur qui dit « direction » à l'équipe ; la part MTN
-   absente de la pièce du poste) : il doit crier. */
+   absente de la pièce du poste ; la carte libérable avant six heures) : il
+   doit crier. */
 import { createServer } from 'node:http';
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, renameSync, rmSync, statSync, writeFileSync } from 'node:fs';
 import { spawn, execSync } from 'node:child_process';
@@ -124,6 +131,16 @@ const LISTE = () => ({
     { genre: 'mtn-a-rapprocher', reference: REF_POSEE, xof: 3000, raison: 'rien_pose', jour: AUJ, le: `${AUJ}T14:00:00.000Z` },
   ],
 });
+/* LES RÉFÉRENCES EN SUSPENS (vague C, M2) : une carte cadeau réservée il y a
+   deux heures (libérable dans quatre), une échéance réservée il y a quarante
+   minutes (libérable tout de suite). */
+const iso = (ms) => new Date(ms).toISOString();
+const EN_SUSPENS = (panne) => [
+  { fournisseur: 'kkiapay', ref_normalisee: 'TXBANCCARTE1', versement_id: 'cre-cc-banc', porteur: 'carte', porteur_id: 'cre-cc-banc', branch_id: M, lue: 'recu',
+    cree_le: iso(INSTANT - 2 * 3_600_000), qui: 'Équipière du banc', liberable_des: iso(panne === 'six-heures' ? INSTANT - 60_000 : INSTANT + 4 * 3_600_000) },
+  { fournisseur: 'mtn', ref_normalisee: '1234500001', versement_id: 'ab-banc-1', porteur: 'contrat', porteur_id: 'sub-banc', branch_id: M, lue: 'tapee',
+    cree_le: iso(INSTANT - 40 * 60_000), qui: 'Direction du banc', liberable_des: iso(INSTANT - 40 * 60_000) },
+];
 
 async function lanceLeBanc(panne) {
   const serveur = createServer((req, res) => {
@@ -157,7 +174,7 @@ async function lanceLeBanc(panne) {
   const rend = (requestId, code, corps) => cdp('Fetch.fulfillRequest', { requestId, responseCode: code, responseHeaders: ENTETES, body: Buffer.from(JSON.stringify(corps)).toString('base64') });
 
   /* LE SERVEUR DU BANC : le rôle qu'il dit, ce qu'il a reçu, ce qui est rangé. */
-  const etat = { role: 'equipe', recus: [], ranges: new Set(), mtn: [], tranchees: new Set() };
+  const etat = { role: 'equipe', recus: [], ranges: new Set(), mtn: [], tranchees: new Set(), liberees: new Set(), liberer: [] };
   ws.addEventListener('message', (e) => {
     const m = JSON.parse(e.data);
     if (m.id && enCours.has(m.id)) { enCours.get(m.id)(m); enCours.delete(m.id); }
@@ -191,6 +208,18 @@ async function lanceLeBanc(panne) {
       void rend(requestId, 200, { ok: true });
       return;
     }
+    /* LES RÉFÉRENCES EN SUSPENS ET LEUR LIBÉRATION (vague C, M2). */
+    if (/\/rest\/v1\/rpc\/references_d_un_credit_en_suspens/.test(request.url)) {
+      void rend(requestId, 200, EN_SUSPENS(panne).filter((r) => !etat.liberees.has(r.versement_id)));
+      return;
+    }
+    if (/\/rest\/v1\/rpc\/libere_la_reference_d_un_credit/.test(request.url)) {
+      let corps = {}; try { corps = JSON.parse(request.postData ?? '{}'); } catch { /* vide */ }
+      etat.liberer.push(corps);
+      etat.liberees.add(corps.p_versement_id);
+      void rend(requestId, 200, { ok: true, ref: '1234500001' });
+      return;
+    }
     /* LA COLLECTE MTN DU BANC : seule l'action `rapprochee` répond (G1) ; le reste, injoignable comme avant. */
     if (/\/functions\/v1\/collecte-mtn/.test(request.url)) {
       let corps = {}; try { corps = JSON.parse(request.postData ?? '{}'); } catch { /* vide */ }
@@ -211,7 +240,7 @@ async function lanceLeBanc(panne) {
     class Figee extends Vraie { constructor(...a) { if (a.length === 0) super(fige); else super(...a); } static now() { return fige; } }
     globalThis.Date = Figee;
   })();` });
-  await cdp('Fetch.enable', { patterns: [{ urlPattern: '*/auth/v1/token*' }, { urlPattern: '*/auth/v1/user*' }, { urlPattern: '*/rest/v1/staff*' }, { urlPattern: '*/rest/v1/documents*key=eq.mnd_staff_access*' }, { urlPattern: '*/functions/v1/a-ranger*' }, { urlPattern: '*/functions/v1/collecte-mtn*' }] });
+  await cdp('Fetch.enable', { patterns: [{ urlPattern: '*/auth/v1/token*' }, { urlPattern: '*/auth/v1/user*' }, { urlPattern: '*/rest/v1/staff*' }, { urlPattern: '*/rest/v1/documents*key=eq.mnd_staff_access*' }, { urlPattern: '*/functions/v1/a-ranger*' }, { urlPattern: '*/functions/v1/collecte-mtn*' }, { urlPattern: '*/rest/v1/rpc/references_d_un_credit_en_suspens*' }, { urlPattern: '*/rest/v1/rpc/libere_la_reference_d_un_credit*' }] });
 
   let ko = 0;
   const ascii = (s) => String(s).replace(/[^\x20-\x7e]/g, (c) => `\\u${c.charCodeAt(0).toString(16).padStart(4, '0')}`);
@@ -254,6 +283,7 @@ async function lanceLeBanc(panne) {
     dit('la carte se tient dans La journee, cinq lignes (deux parts, un excedent MTN, une collecte a rapprocher, un MTN a pointer)', l1.length === 5, JSON.stringify(l1.map((x) => x.genre)));
     dit('rien ne deborde a 390 px', await evalue(`document.documentElement.scrollWidth <= 391 && (() => { const c = document.querySelector('[data-lj="a-ranger"]'); return !!c && c.scrollWidth <= c.clientWidth + 1; })()`),
       await evalue('document.documentElement.scrollWidth'));
+    dit('equipe : pas de « References en suspens » (la direction seule)', await evalue(`!document.querySelector('[data-a-ranger="references-en-suspens"]')`));
     const p1 = l1.find((x) => x.raison === 'piece_introuvable');
     dit('equipe : la part de sa cliente propose ses pieces, le reste le plus proche d abord', !!p1 && p1.gestes[0]?.startsWith('Poser sur MND-B-2') && p1.gestes.some((g) => g.startsWith('Poser sur MND-B-1')) && !p1.gestes.some((g) => g.includes('MND-B-3')), JSON.stringify(p1?.gestes));
     const p2 = l1.find((x) => x.raison === 'trop_percu');
@@ -283,6 +313,33 @@ async function lanceLeBanc(panne) {
         .filter((b) => { const r = b.getBoundingClientRect(); return r.width > 0 && (r.right > c.right + 1 || r.left < c.left - 1); })
         .map((b) => (b.textContent || b.getAttribute('aria-label') || '').trim().slice(0, 30)); })()`) ?? ['?'];
     dit('direction : chaque geste (boutons, caisse d ou rendre, numero) se tient dans la carte a 390 px', dehors.length === 0, JSON.stringify(dehors));
+
+    /* LES RÉFÉRENCES EN SUSPENS (vague C, M2). */
+    for (let i = 0; i < 20; i++) {
+      if (await evalue(`!!document.querySelector('[data-a-ranger="references-en-suspens"] [data-a-ranger-ligne]')`)) break;
+      await attend(250);
+    }
+    const suspens = () => evalue(`[...document.querySelectorAll('[data-a-ranger="references-en-suspens"] [data-a-ranger-ligne="reference-en-suspens"]')].map((l) => ({ porteur: l.getAttribute('data-porteur'), texte: l.innerText.replace(/\\s+/g, ' '), gestes: [...l.querySelectorAll('button')].map((b) => b.textContent.trim()) }))`);
+    const s1 = await suspens() ?? [];
+    dit('direction : « References en suspens », deux lignes, dans la carte', s1.length === 2 && /Références en suspens/.test(await evalue(`document.querySelector('[data-lj="a-ranger"] [data-a-ranger="references-en-suspens"]')?.textContent ?? ''`) ?? '')
+      && /2 · la direction seule/.test(await evalue(`document.querySelector('[data-a-ranger="references-en-suspens"] .lj-bloc__tete')?.textContent ?? ''`) ?? ''), JSON.stringify(s1));
+    const sc = s1.find((x) => x.porteur === 'carte');
+    dit('... la carte cadeau : KkiaPay, sa maison, son age, qui ; « peut-etre ecrite », libérable a 22:00, sans « Liberer »', !!sc
+      && /Carte cadeau · KkiaPay réf\. TXBANCCARTE1/.test(sc.texte) && /Maison du banc · depuis 2 h 00 · par Équipière du banc/.test(sc.texte)
+      && /Peut-être écrite sur un poste pas encore relié : libérable à 22:00/.test(sc.texte) && sc.gestes.length === 0, JSON.stringify(sc));
+    const se = s1.find((x) => x.porteur === 'contrat');
+    dit('... l echeance : MTN, son age, qui, et « Liberer » tout de suite', !!se
+      && /Échéance de formule · MTN réf\. 1234500001/.test(se.texte) && /depuis 40 min · par Direction du banc/.test(se.texte)
+      && !/Peut-être écrite/.test(se.texte) && se.gestes.length === 1 && se.gestes[0] === 'Libérer', JSON.stringify(se));
+    dit('... rien ne deborde a 390 px, « Liberer » compris', await evalue(`document.documentElement.scrollWidth <= 391 && (() => { const c = document.querySelector('[data-lj="a-ranger"]').getBoundingClientRect(); return [...document.querySelectorAll('[data-a-ranger="references-en-suspens"] *')].every((n) => { const r = n.getBoundingClientRect(); return r.width === 0 || (r.right <= c.right + 1 && r.left >= c.left - 1); }); })()`),
+      await evalue('document.documentElement.scrollWidth'));
+    await photo('a-ranger-references-en-suspens');
+    dit('« Liberer » se touche', await evalue(`(() => { const b = document.querySelector('[data-a-ranger="references-en-suspens"] [data-geste="liberer"]'); if (b) b.click(); return !!b; })()`));
+    await attend(2000);
+    const lib = etat.liberer[0];
+    dit('... le serveur recoit le fournisseur et le versement de l echeance', !!lib && lib.p_fournisseur === 'mtn' && lib.p_versement_id === 'ab-banc-1' && etat.liberer.length === 1, JSON.stringify(etat.liberer));
+    const s2 = await suspens() ?? [];
+    dit('... et la liste relue ne garde que la carte', s2.length === 1 && s2[0].porteur === 'carte', JSON.stringify(s2));
     const p3 = l2.find((x) => x.genre === 'mtn-a-rapprocher');
     dit('direction : la collecte posee prend « Marquer rapprochee »', !!p3 && p3.gestes.includes('Marquer rapprochée'), JSON.stringify(p3));
     dit('« Marquer rapprochee » se touche', await evalue(`(() => { const b = document.querySelector('[data-lj="a-ranger"] [data-geste="marquer"]'); if (b) b.click(); return !!b; })()`));
@@ -313,11 +370,11 @@ async function lanceLeBanc(panne) {
 let code = 0;
 if (!prouve) {
   const ko = await lanceLeBanc(null);
-  console.log(ko ? `\n${ko} echec(s).` : '\nA ranger ce soir : la carte tient a 390 px, l equipe pose, la direction tranche, marque et met en avoir.');
+  console.log(ko ? `\n${ko} echec(s).` : '\nA ranger ce soir : la carte tient a 390 px, l equipe pose, la direction tranche, marque, met en avoir et libere une reference en suspens.');
   code = ko ? 1 : 0;
 } else {
   if (await lanceLeBanc(null)) { console.log('Le banc est rouge sans panne : rien a prouver.'); code = 1; }
-  for (const p of ['reference', 'role', 'posee']) {
+  for (const p of ['reference', 'role', 'posee', 'six-heures']) {
     const ko = await lanceLeBanc(p);
     console.log(`${ko ? 'VUE    ' : 'MUETTE '} panne ${p} (${ko} echec(s))`);
     if (!ko) code = 1;

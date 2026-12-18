@@ -315,7 +315,7 @@ const MAISON = `
                            (nullif(current_setting('request.jwt.claims', true), '')::jsonb ->> 'sub')), '')::uuid $$;
   grant usage on schema auth to anon, authenticated, service_role;
   grant usage on schema public to anon, authenticated, service_role;
-  create table public.staff (user_id uuid primary key, role text not null default 'maitre');
+  create table public.staff (user_id uuid primary key, name text, role text not null default 'maitre');
   create or replace function public.is_staff() returns boolean
   language sql stable security definer set search_path = public as $$
     select exists (select 1 from public.staff where user_id = auth.uid());
@@ -347,7 +347,7 @@ const MAISON = `
     frais_ajoutes_xof integer not null default 0, etat text not null default 'demande', demande_par text not null,
     demande_le timestamptz not null default now(), transaction_mtn text);
   insert into public.branches values ('b1', '{}'), ('b2', '{}');
-  insert into public.staff values ('00000000-0000-0000-0000-0000000000a1', 'souverain'), ('00000000-0000-0000-0000-0000000000b2', 'maitre'),
+  insert into public.staff (user_id, role) values ('00000000-0000-0000-0000-0000000000a1', 'souverain'), ('00000000-0000-0000-0000-0000000000b2', 'maitre'),
     ('00000000-0000-0000-0000-0000000000c3', 'maitre');
 `;
 const DIRECTION = '00000000-0000-0000-0000-0000000000a1';

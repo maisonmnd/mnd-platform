@@ -128,8 +128,8 @@ const PANNES = [
   ['la barre du pouce pendant la verification', CAISSE, '|| (pay !== MND && !optionServeur && partsDebordent) || occupe ||', '|| (pay !== MND && !optionServeur && partsDebordent) ||'],
   ['les tuiles se touchent pendant la verification', BLOC, 'disabled={p.occupe} onClick={() => p.onTuile(t.id)}', 'onClick={() => p.onTuile(t.id)}'],
   ['Ajouter pendant l encaissement', BLOC, 'disabled={!p.plusieursFois.peut || p.plusieursFois.enCours || p.occupe}', 'disabled={!p.plusieursFois.peut || p.plusieursFois.enCours}'],
-  ['la page quittee garde ses references', CAISSE, '      generation.current += 1;\n      rendsLesReferences();\n', '      generation.current += 1;\n'],
-  ['une reponse arrive apres la page quittee', CAISSE, '      generation.current += 1;\n      rendsLesReferences();\n', '      rendsLesReferences();\n'],
+  ['la page quittee garde ses references', CAISSE, '      generation.current += 1;\n      rendsLesReferences(false);\n', '      generation.current += 1;\n'],
+  ['une reponse arrive apres la page quittee', CAISSE, '      generation.current += 1;\n      rendsLesReferences(false);\n', '      rendsLesReferences(false);\n'],
   ['l onglet ferme garde ses references', CAISSE, "    window.addEventListener('pagehide', quandLaPageSeFerme);\n", ''],
   /* V. Les corrections de checkout */
   ['la piece d un rituel datee du jour de la vente', CAISSE, '      date: rituelChoisi?.date ?? dateVente,\n', '      date: dateVente,\n'],
@@ -145,11 +145,12 @@ const PANNES = [
   ['la ligne des frais prend le taux du reste (mineur 7)', CAISSE, "`il-frais-${uid()}`, tauxDe(settings.frais, 'carteTerminalPct'))", "`il-frais-${uid()}`, fraisDuPaiement?.tauxPct ?? tauxDe(settings.frais, 'carteTerminalPct'))"],
   ['FedaPay apres Tap & Go laisse le panneau sur Tap & Go (mineur 9)', CAISSE, "moyenDeDepart={tapGoChoisi ? 'tapgo' : 'mtn'}", "{...(tapGoChoisi ? { moyenDeDepart: 'tapgo' as const } : {})}"],
   ['les parts ne disent plus leurs paiements KkiaPay (mineur 8)', PUR, '    if (r) out.add(r);', '    if (r && !r) out.add(r);'],
-  ['la vente ne passe plus les parts au pre-controle KkiaPay (mineur 8)', CAISSE, '                      dejaDansLePaiement={refsKkiapayDuPaiement}\n', ''],
-  ['le pre-controle KkiaPay oublie les parts (mineur 8)', TRACE_UI, 'refsDejaPrises(pieces, [...(dejaDansLePaiement ?? []), ...reservees])', 'refsDejaPrises(pieces, [...reservees])'],
-  /* Vague C (17 décembre 2026) : la référence d'un crédit se rend à l'abandon ; le refus KkiaPay nomme un crédit. */
-  ['[C] la page quittee garde les references d un credit', CAISSE, '      for (const [id, f] of reserveesDuCredit.current) void libereLaReferenceDuCredit(f, id);\n', ''],
-  ['[C] le retour garde les references d un credit', CAISSE, "le serveur ne la rend que si le crédit n'est pas écrit. */\n    for (const [id, f] of reserveesDuCredit.current) void libereLaReferenceDuCredit(f, id);\n", "le serveur ne la rend que si le crédit n'est pas écrit. */\n"],
+  ['la vente ne passe plus les parts au pre-controle KkiaPay (mineur 8)', CAISSE, '                      dejaDansLePaiement={refsKkiapayDuPaiement} pourUnCredit={!!genreV5}\n', '                      pourUnCredit={!!genreV5}\n'],
+  ['le pre-controle KkiaPay oublie les parts (mineur 8)', TRACE_UI, 'refsDejaPrises(pieces, [...(dejaDansLePaiement ?? []), ...reservees, ...prisParUnCredit.keys()])', 'refsDejaPrises(pieces, [...reservees, ...prisParUnCredit.keys()])'],
+  /* Vague C (17 décembre 2026) : la référence d'un crédit se rend à l'abandon ; le refus KkiaPay nomme un crédit.
+     Contre-relecture (18 décembre) : une écriture en vol garde la sienne (M1), la page qui se ferme part en keepalive (M2). */
+  ['[C] la page quittee garde les references d un credit', CAISSE, '      for (const [id, f] of reserveesDuCredit.current) {\n        if (enVol.current.has(id)) continue;\n        if (enFermant) libereLaReferenceDuCreditEnFermant(f, id); else void libereLaReferenceDuCredit(f, id);\n      }\n', ''],
+  ['[C] le retour garde les references d un credit', CAISSE, "crédit n'est pas écrit ; une écriture en vol garde la sienne (M1). */\n    for (const [id, f] of reserveesDuCredit.current) if (!enVol.current.has(id)) void libereLaReferenceDuCredit(f, id);\n", "crédit n'est pas écrit ; une écriture en vol garde la sienne (M1). */\n"],
   ['[C] le refus KkiaPay ne nomme plus un credit', TRACE_UI, "reservees.has(n) ? 'une échéance, une carte cadeau ou un avoir versé' : ", ''],
 ];
 
