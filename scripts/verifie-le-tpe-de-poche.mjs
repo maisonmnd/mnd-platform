@@ -332,7 +332,7 @@ const controles = [
     dit: 'l ecran est reserve a la direction et nomme parmi les ecrans nes apres les departements',
     ok: (s) => /export const ROUTES_DIRECTION = \[[^\]]*'\/tpe-de-poche'/.test(s.routes) && /ECRANS_NES_APRES_LES_DEPARTEMENTS: readonly string\[\] = \[[^\]]*'\/tpe-de-poche'/.test(s.routes)
       && /\{ path: '\/tpe-de-poche', label: 'TPE de poche',[^\n]*import\('\.\/vente\/TpeDePoche'\)/.test(s.routes),
-    casse: (s) => ({ ...s, routes: remplace(s.routes, ", '/demander', '/tpe-de-poche']", ", '/demander']") }),
+    casse: (s) => ({ ...s, routes: remplace(s.routes, ", '/demander', '/tpe-de-poche', '/tresorerie']", ", '/demander', '/tresorerie']") }),
   },
   {
     dit: 'tpe.html se construit avec le portail, a cote de regler.html',

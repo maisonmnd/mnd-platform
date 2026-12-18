@@ -89,7 +89,7 @@ const PANNES = [
   ['le champ oublie les autres parts', TRACE_UI, 'referenceDejaPrise(ref, [...(autres ? [autres] : []), ...pieces])', 'referenceDejaPrise(ref, pieces)'],
   ['le refus KkiaPay ne nomme plus la piece', TRACE_UI, 'règle déjà ${ou} :', 'règle déjà une autre pièce :'],
   /* IV. Le bloc dans la vente */
-  ['la date de la vente a toute l equipe', CAISSE, 'peutChanger: estDirection, onChange: (iso) => setDateVente(iso || todayIso()),', 'peutChanger: true, onChange: (iso) => setDateVente(iso || todayIso()),'],
+  ['la date de la vente a toute l equipe', CAISSE, "peutChanger: estDirection && !verrou && genre !== 'carte', onChange: (iso) => setDateVente(iso || todayIso()),", 'peutChanger: true, onChange: (iso) => setDateVente(iso || todayIso()),'],
   ['la capture date la vente pour toute l equipe', CAISSE, '    if (estDirection) setDateVente(l.jour);\n', '    setDateVente(l.jour);\n'],
   ['la caisse se change par toute l equipe', CAISSE, '...(hasCashbox && peutChangerPos ? {', '...(hasCashbox ? {'],
   ['un MTN habituel choisi d office', CAISSE, "    if (!habituel || tuileHabituelle === 'mobile') { setPay('');", "    if (!habituel) { setPay('');"],
