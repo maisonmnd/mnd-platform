@@ -246,7 +246,9 @@ export type FamilleDeModele =
   /* La visio gratuite réservée sur le site (14 novembre 2026). */
   | 'visio'
   /* La proposition du rendez-vous suggéré, en fermant la fenêtre (15 novembre 2026). */
-  | 'proposition';
+  | 'proposition'
+  /* La relance du devis à trois jours (18 décembre 2026, Rubis, lot 2b). */
+  | 'relance-devis';
 
 export type EntreeDuRegistre = {
   famille: FamilleDeModele;
@@ -407,6 +409,12 @@ export const REGISTRE_DES_MODELES: readonly EntreeDuRegistre[] = [
     pourQuoi: 'Le prochain rituel suggéré par la Maison après une séance, avec « Je confirme » et « Un autre moment » : {{1}} l’appel, {{2}} le moment, {{3}} les gestes.',
     quand: 'En fermant la fenêtre « C’est réglé », une seule fois, quand la date est « Suggéré par la Maison ».',
     appel: 1, rdv: true, rappel: false, unParTete: false, porte: 'toutes',
+  },
+  {
+    famille: 'relance-devis', type: 'relance-devis', modeles: ['devis_pret'], secrets: [], depose: 'le Trône (Rubis, shared/relance-du-devis)',
+    pourQuoi: 'La relance du devis de la consultation : « Bonjour {{1}}, votre devis de la Maison MND est prêt : vos propositions vous attendent. Choisissez la vôtre, puis validez d’un toucher. » {{1}} l’appel ; le bouton « Voir mes propositions » porte son jeton.',
+    quand: 'Trois jours après ses propositions ouvertes sur son téléphone, à 10 h (le dimanche passe au lundi), une seule fois, si le devis attend encore sa réponse ; rien à qui a écrit depuis.',
+    appel: 1, rdv: false, rappel: true, unParTete: false, porte: 'toutes',
   },
 ];
 
@@ -1035,6 +1043,9 @@ const NATURE_DES_ENVOIS: Readonly<Record<string, NatureDuMessage>> = {
   confirmation: 'service',
   'point-avant': 'service',
   'relance-facture': 'service',
+  /* La relance du devis (18 décembre 2026, Rubis, lot 2b) : le devis qu'elle a
+     demandé en consultation, comme la relance d'une facture. */
+  'relance-devis': 'service',
   'rappel-echeance': 'service',
   'prix-revu': 'service',
   'papier-de-la-piece': 'service',
@@ -1829,7 +1840,7 @@ export function texteDeLaConsigne(o: { auteur: string; numero: string; prenom?: 
     programmé. Les heures calmes protègent les clientes, pas l'équipe. */
 export const TYPE_DE_L_EQUIPE_DU_MATIN = 'equipe-du-matin';
 
-const VERSION = '2026-12-18-a · la porte des modeles cite le nouveau texte de assistant_maison_avant (rien d autre) ; 2026-12-15-a · une confirmation à une autre place n est pas « déjà partie » : la porte compare sa place à celle de la dernière confirmation partie du même rendez-vous (déplacé par l équipe ou par Opale au Trône, puis remis) ; un message du foyer parti avant que ce rendez-vous change de place ne le couvre plus ; une ligne du même rendez-vous à la même place, en route depuis moins de dix minutes, n est pas doublée ; 2026-12-09-a · l’Étoile de l’Avent : la copie de la porte (peutOnLuiEcrire) connaît le genre etoile-de-l-avent, une nouvelle (STOP, accord des nouvelles, plafond) ; 2026-12-01-b · un plafond de messages par cliente (audit B11) : avant de porter une sollicitation ou une nouvelle, le facteur relit ce qui est parti à ce numéro ces sept jours (le journal, une fois par réveil) ; au-delà d’une par jour ou de trois par semaine, la ligne est repoussée au premier jour libre, à la même heure, tant qu’elle garde son sens, sinon écartée, la raison dite (plafond du jour, plafond de la semaine) ; la clé du numéro s’écrit sur la ligne (numeroCle) ; une main qui a dit « maintenant » n’est pas bornée ; 2026-12-01-a · un STOP qui tient sa promesse (audit A9) : avant de porter une sollicitation (étoiles, fête de couronne, merci et carte de la marraine, proposition et relance du prochain rituel, point d’après séance, fin de paquet, Perle hors garder, campagne), le facteur relit le STOP de la fiche, de qui reçoit et du numéro, la fiche archivée ou disparue, et l’accord des nouvelles pour une campagne : écartée, la raison dite (peutOnLuiEcrire) ; le rappel de la veille prend sa clé au fil avant de parler (rappel-j1:<rdv>:<jour>), la même que rappels-j1 quand le facteur se tait : un rappel par rendez-vous, une seule fois ; 2026-11-22-a · vos étoiles : les modèles vos_etoiles et vos_etoiles_rappel au registre de la porte ; 2026-11-21-a · l’équipe du matin traverse les heures calmes : sa journée part à 6 h (TYPE_DE_L_EQUIPE_DU_MATIN) ; 2026-11-18-a · la visio relue avant de partir : annulée (par elle ou par la Maison), déplacée, disparue ou finie, son message ne part pas, et après un déplacement seul celui de la nouvelle heure part ; 2026-11-13-a · la porte d’Opale : jamais deux fois, pas de rappel à qui vient de confirmer, civilité juste ; un message par foyer, chaque tête nommée couverte, le foyer relu avant l’envoi ; le papier d’une pièce déposé par Grenat : la pièce relue, sa clé réservée, sa marque posée ; ce qui va partir : arrêté d’avance, modèle en pause, cinq non remis de suite et Opale le met en pause ; la prochaine séance de l’abonnée (apres-seance) relue avant de partir : une suite posée pendant l’attente, ou une séance qui n’est plus marquée faite, et elle ne part pas ; les envois programmés (13 novembre 2026) : l’heure exacte, même la nuit, relus avant de partir, le texte et sa pièce dans la fenêtre, sinon le modèle d’ouverture puis le message à sa réponse, ou Opale par WhatsApp Web pour un message privé, me demander avant, par l’app, la fois suivante posée une fois';
+const VERSION = '2026-12-18-b · la relance du devis (Rubis, lot 2b) : déposée par le Trône en ouvrant ses propositions sur son téléphone, elle part trois jours plus tard à 10 h avec devis_pret ; juste avant, le facteur relit le devis (effacé, accepté, refusé, un autre lien, déjà relancé à la main : périmé, la raison dite) ; partie, la marque relanceDuDevis se pose sur le devis ; la porte des modèles connaît la famille relance-devis (un rappel), et la copie de peutOnLuiEcrire le genre relance-devis, un service ; 2026-12-18-a · la porte des modeles cite le nouveau texte de assistant_maison_avant (rien d autre) ; 2026-12-15-a · une confirmation à une autre place n est pas « déjà partie » : la porte compare sa place à celle de la dernière confirmation partie du même rendez-vous (déplacé par l équipe ou par Opale au Trône, puis remis) ; un message du foyer parti avant que ce rendez-vous change de place ne le couvre plus ; une ligne du même rendez-vous à la même place, en route depuis moins de dix minutes, n est pas doublée ; 2026-12-09-a · l’Étoile de l’Avent : la copie de la porte (peutOnLuiEcrire) connaît le genre etoile-de-l-avent, une nouvelle (STOP, accord des nouvelles, plafond) ; 2026-12-01-b · un plafond de messages par cliente (audit B11) : avant de porter une sollicitation ou une nouvelle, le facteur relit ce qui est parti à ce numéro ces sept jours (le journal, une fois par réveil) ; au-delà d’une par jour ou de trois par semaine, la ligne est repoussée au premier jour libre, à la même heure, tant qu’elle garde son sens, sinon écartée, la raison dite (plafond du jour, plafond de la semaine) ; la clé du numéro s’écrit sur la ligne (numeroCle) ; une main qui a dit « maintenant » n’est pas bornée ; 2026-12-01-a · un STOP qui tient sa promesse (audit A9) : avant de porter une sollicitation (étoiles, fête de couronne, merci et carte de la marraine, proposition et relance du prochain rituel, point d’après séance, fin de paquet, Perle hors garder, campagne), le facteur relit le STOP de la fiche, de qui reçoit et du numéro, la fiche archivée ou disparue, et l’accord des nouvelles pour une campagne : écartée, la raison dite (peutOnLuiEcrire) ; le rappel de la veille prend sa clé au fil avant de parler (rappel-j1:<rdv>:<jour>), la même que rappels-j1 quand le facteur se tait : un rappel par rendez-vous, une seule fois ; 2026-11-22-a · vos étoiles : les modèles vos_etoiles et vos_etoiles_rappel au registre de la porte ; 2026-11-21-a · l’équipe du matin traverse les heures calmes : sa journée part à 6 h (TYPE_DE_L_EQUIPE_DU_MATIN) ; 2026-11-18-a · la visio relue avant de partir : annulée (par elle ou par la Maison), déplacée, disparue ou finie, son message ne part pas, et après un déplacement seul celui de la nouvelle heure part ; 2026-11-13-a · la porte d’Opale : jamais deux fois, pas de rappel à qui vient de confirmer, civilité juste ; un message par foyer, chaque tête nommée couverte, le foyer relu avant l’envoi ; le papier d’une pièce déposé par Grenat : la pièce relue, sa clé réservée, sa marque posée ; ce qui va partir : arrêté d’avance, modèle en pause, cinq non remis de suite et Opale le met en pause ; la prochaine séance de l’abonnée (apres-seance) relue avant de partir : une suite posée pendant l’attente, ou une séance qui n’est plus marquée faite, et elle ne part pas ; les envois programmés (13 novembre 2026) : l’heure exacte, même la nuit, relus avant de partir, le texte et sa pièce dans la fenêtre, sinon le modèle d’ouverture puis le message à sa réponse, ou Opale par WhatsApp Web pour un message privé, me demander avant, par l’app, la fois suivante posée une fois';
 
 /* ── LE CALCUL DES HEURES, recopié de src/shared/salle-des-envois.ts ── */
 const DECALAGE_DU_SALON_H = 1;
@@ -1953,6 +1964,7 @@ const EN_ENVOI_PERIME_MS = 10 * 60_000;
 const TYPE_DIT: Record<string, string> = {
   confirmation: 'Confirmation', 'rappel-j1': 'Rappel de la veille', 'reprise-j3': 'Reprise proposée',
   'avis-google': 'Demande d’avis', 'fin-de-paquet': 'Fin de paquet', programme: 'Envoi programmé',
+  'relance-devis': 'Relance du devis',
 };
 
 /* ══ CE QUE LA PORTE D'OPALE LIT — 4 novembre 2026 ══════════════════════
@@ -2118,6 +2130,72 @@ const dejaUnSuivant = (rdvs: readonly RdvDeLaTete[], seance: { id: string; clien
 const TYPE_DE_LA_PROCHAINE_SEANCE = 'apres-seance';
 /** Le message de la visio réservée (visio-salle) : relu avant de partir (`visioQuiNeTientPlus`). */
 const TYPE_DE_LA_VISIO = 'visio';
+
+/* ══ LA RELANCE DU DEVIS, RELUE AVANT DE PARTIR — 18 décembre 2026 ═════════
+   Rubis, lot 2b. Le Trône la dépose en ouvrant ses propositions sur son
+   téléphone ; elle part trois jours plus tard à 10 h si le devis attend
+   encore sa réponse. La règle est RECOPIÉE telle quelle de
+   `src/shared/relance-du-devis-pur.ts` (`node scripts/terminer-copie-serveur.mjs` ;
+   douze lunes R8). NE RIEN RETOUCHER ENTRE LES REPÈRES. */
+/* ⟨relance-du-devis⟩ */
+/** Le type de la ligne d'envoi. */
+export const TYPE_DE_LA_RELANCE_DU_DEVIS = 'relance-devis';
+/** LE MODÈLE META (Utility, français), pour la relance et pour le lien hors
+    fenêtre : « Bonjour {{1}}, votre devis de la Maison MND est prêt : vos
+    propositions vous attendent. Choisissez la vôtre, puis validez d’un
+    toucher. » Pied : la devise. Bouton « Voir mes propositions », adresse
+    dynamique de la page de paiement (`…/trone/payer.html?tg={{1}}`), {{1}}
+    étant `d-<jeton>` (`parametreDuDevis`). */
+export const MODELE_DES_PROPOSITIONS = 'devis_pret';
+/** Les mots du modèle, {{1}} posé : ce que le fil montre de ce qui est parti. */
+export const texteDesPropositions = (appel: string): string =>
+  `Bonjour ${appel.replace(/\s+/g, ' ').trim() || 'à vous'}, votre devis de la Maison MND est prêt : vos propositions vous attendent. Choisissez la vôtre, puis validez d’un toucher.`;
+
+/** Le devis tel que la relance le relit, juste avant de partir. */
+export type DevisALaRelance = {
+  kind?: string;
+  status?: string;
+  lienDuDevis?: {
+    jeton?: string;
+    accepteLe?: string;
+    place?: { jour?: string };
+    paiement?: { le?: string };
+  };
+  relanceDuDevis?: { le?: string };
+};
+
+/** POURQUOI LA RELANCE NE PART PLUS, ou `null` : elle part. Le devis relu
+    doit être encore un devis envoyé, au même lien, sans réponse (ni accepté,
+    ni place, ni acompte, ni refus), et pas relancé à la main depuis le dépôt.
+    Ses choix validés sans « Oui, j'accepte le devis » attendent encore : la
+    relance part. */
+export function pourquoiLaRelanceDuDevisNePartPlus(
+  d: DevisALaRelance | null | undefined,
+  l: { jeton?: unknown; deposeLe?: unknown },
+): string | null {
+  if (!d) return 'le devis n’existe plus';
+  if (d.kind !== 'devis') return 'la pièce n’est plus un devis';
+  const lien = d.lienDuDevis;
+  if (!lien?.jeton || lien.jeton !== String(l.jeton ?? '')) return 'son lien a changé';
+  if (lien.paiement?.le || lien.place?.jour || lien.accepteLe) return 'elle a déjà accepté son devis';
+  if (d.status === 'refusée') return 'le devis est refusé';
+  if (d.status !== 'envoyée') return 'le devis n’attend plus sa réponse';
+  const relance = Date.parse(String(d.relanceDuDevis?.le ?? ''));
+  const depose = Date.parse(String(l.deposeLe ?? ''));
+  if (Number.isFinite(relance) && (!Number.isFinite(depose) || relance >= depose)) return 'l’équipe l’a déjà relancée';
+  return null;
+}
+/* ⟨/relance-du-devis⟩ */
+/** Partie, la relance se marque sur le devis (`relanceDuDevis`, comme une
+    relance à la main) : la carte « Relancer le devis » repart de là. Une
+    écriture en panne ne défait rien : la carte reste, c'est tout. */
+async function marqueLaRelanceDuDevis(sb: Sb, devisId: string): Promise<void> {
+  try {
+    const { data: row } = await sb.from('invoices').select('id, data').eq('id', devisId).maybeSingle();
+    if (!row) return;
+    await sb.from('invoices').update({ data: { ...(row.data as object), relanceDuDevis: { le: new Date().toISOString(), par: 'la Maison' } } }).eq('id', devisId);
+  } catch { /* la marque manque : la carte d'Aujourd'hui reste */ }
+}
 /** Pourquoi la prochaine séance ne part plus, ou `null`. Lève quand la base ne se lit pas. */
 async function pourquoiLaProchaineSeanceNePartPlus(sb: Sb, l: { seanceId?: unknown; clientId?: unknown }): Promise<string | null> {
   const seanceId = String(l.seanceId ?? '');
@@ -2757,6 +2835,24 @@ Deno.serve(async (req) => {
       }
       if (motifDeLaSuite) { await ecris({ statut: 'périmé', detail: motifDeLaSuite }); perimes++; continue; }
     }
+    /* LA RELANCE DU DEVIS RELUE AVANT DE PARTIR (18 décembre 2026, Rubis,
+       lot 2b, `pourquoiLaRelanceDuDevisNePartPlus`) : effacé, accepté,
+       refusé, un autre lien, ou déjà relancé à la main, et elle ne part pas.
+       Une lecture en panne ne la perd pas : elle repasse dans une minute. */
+    if (l.data.type === TYPE_DE_LA_RELANCE_DU_DEVIS) {
+      let devis: DevisALaRelance | null = null;
+      if (typeof l.data.devisId === 'string' && l.data.devisId) {
+        const { data: lu, error: errDevis } = await sb.from('invoices').select('id, data').eq('id', l.data.devisId).maybeSingle();
+        if (errDevis) {
+          await sb.from('envois').update({ data: { ...l.data, statut: 'en-attente', partA: new Date(Date.now() + 60_000).toISOString(), detail: 'le devis n’a pas pu être relu : elle repasse dans une minute' } }).eq('id', l.id);
+          echecs++;
+          continue;
+        }
+        devis = (lu?.data ?? null) as DevisALaRelance | null;
+      }
+      const motifDuDevis = pourquoiLaRelanceDuDevisNePartPlus(devis, { jeton: l.data.jeton, deposeLe: l.data.deposeLe });
+      if (motifDuDevis) { await ecris({ statut: 'périmé', detail: motifDuDevis }); perimes++; continue; }
+    }
     if (!colis) { await ecris({ statut: 'échec', detail: 'déposé sans colis' }); echecs++; continue; }
 
     /* ⑥ LA PORTE D'OPALE — 4 novembre 2026. Prise en main et rendez-vous
@@ -2931,6 +3027,8 @@ Deno.serve(async (req) => {
         await ecris({ statut: 'envoyé', ...(waId ? { waMessageId: waId } : { detail: 'accepté sans identifiant Meta' }), ...duRepli });
         partis++;
         compteLaSollicitation();
+        /* La relance du devis partie se marque sur le devis (Rubis, lot 2b). */
+        if (l.data.type === TYPE_DE_LA_RELANCE_DU_DEVIS && typeof l.data.devisId === 'string' && l.data.devisId) await marqueLaRelanceDuDevis(sb, l.data.devisId);
         if (papier && !('refus' in papier)) {
           /* La ligne réservée devient le message du fil ; la pièce reçoit sa marque. */
           await sb.from('messages_wa').update({ data: { ...papier.data, ...(waId ? { waId } : {}), texte: colis.texteAuFil ?? papier.data.texte, modele: colis.modele } }).eq('id', papier.id);

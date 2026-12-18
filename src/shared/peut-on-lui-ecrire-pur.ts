@@ -88,6 +88,9 @@ const NATURE_DES_ENVOIS: Readonly<Record<string, NatureDuMessage>> = {
   confirmation: 'service',
   'point-avant': 'service',
   'relance-facture': 'service',
+  /* La relance du devis (18 décembre 2026, Rubis, lot 2b) : le devis qu'elle a
+     demandé en consultation, comme la relance d'une facture. */
+  'relance-devis': 'service',
   'rappel-echeance': 'service',
   'prix-revu': 'service',
   'papier-de-la-piece': 'service',

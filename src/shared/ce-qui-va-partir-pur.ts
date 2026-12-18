@@ -131,6 +131,8 @@ export const MODELES_CONNUS: Record<string, { dit: string; sert: string; sorte: 
   rappel_de_reglement: { dit: 'Relance de facture', sert: 'Relance d’une facture à régler', sorte: 'argent' },
   rappel_du_point: { dit: 'Rappel du point', sert: 'Un rappel pour plusieurs factures d’un payeur', sorte: 'argent' },
   paiement_en_attente: { dit: 'Paiement en attente', sert: 'Un paiement en ligne à finir', sorte: 'argent' },
+  /* Rubis, lot 2b (18 décembre 2026) : le lien de ses propositions hors fenêtre, et la relance à trois jours. */
+  devis_pret: { dit: 'Vos propositions', sert: 'Le lien de ses propositions, et la relance du devis à trois jours', sorte: 'argent' },
   rappel_echeance_veille: { dit: 'Rappel d’échéance de la formule', sert: 'La veille d’une échéance ou d’une lune', sorte: 'argent' },
   prix_revu_apres_comptage: { dit: 'Prix revu après le comptage', sert: 'Le prix d’une formule revu après le comptage', sorte: 'argent' },
   versement_engagement: { dit: 'Versement d’engagement', sert: 'Un versement d’engagement', sorte: 'argent' },
@@ -202,6 +204,8 @@ export const GENRES_PREVUS: Record<string, GenrePrevu> = {
   campagne: { dit: 'Campagne', sorte: 'fidelite', raison: () => 'Une campagne de la Maison.', leModeleDit: true },
   /* L'Étoile de l'Avent (9 décembre 2026) : le cadeau à son nom, choisi au Trône. */
   'etoile-de-l-avent': { dit: 'L’Étoile de l’Avent', modele: 'etoile_de_l_avent', sorte: 'fidelite', raison: () => 'La Maison lui offre l’Étoile de l’Avent.' },
+  /* La relance du devis (18 décembre 2026, Rubis, lot 2b) : déposée en ouvrant ses propositions sur son téléphone. */
+  'relance-devis': { dit: 'Relance du devis', modele: 'devis_pret', sorte: 'argent', raison: () => 'Son devis attend sa réponse depuis trois jours.' },
   gerard: { dit: 'Assistant Maison', sorte: 'fidelite', raison: () => 'L’Assistant Maison.', leModeleDit: true },
   accuse: { dit: 'Accusé de demande', modele: 'demande_recue', sorte: 'rdv', raison: () => 'Sa demande, reçue sur le site.' },
   'paie-recue': { dit: 'Paie versée (équipe)', modele: 'versement_engagement', sorte: 'autre', raison: () => 'Sa paie est partie : lui demander s’il l’a bien reçue.' },

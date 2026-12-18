@@ -16,10 +16,12 @@ import { codesPromoStore, useCodesPromo } from '../../../../../shared/promos';
 import { codesVivantsDe, estExpire, estUtilise, honoreLeCode, type CodePromo } from '../../../../../shared/promos-pur';
 import { DEVISE_COMPLETE, signeLeMessage } from '../../../../../shared/identite';
 import { envoieSurWhatsApp } from '../../../../../shared/whatsapp';
-import { appelDe } from '../../../../../shared/civilite';
+import { appelDe, prenomDUsage } from '../../../../../shared/civilite';
+import { deposeLaRelanceDuDevis } from '../../../../../shared/relance-du-devis';
+import { MODELE_DES_PROPOSITIONS } from '../../../../../shared/relance-du-devis-pur';
 import { LIBELLE_DE_LA_CONSULTATION_DEDUITE, marqueDeLaRemise, peutEtreRemisAuFauteuil } from '../../../../../shared/devis-remis-pur';
 import { devisApresLaSeance, refuseLeDevis, seanceDuDevis } from '../../../../../shared/devis-lisible-pur';
-import { jetonDuDevis } from '../../../../../shared/devis-en-direct';
+import { jetonDuDevis, parametreDuDevis } from '../../../../../shared/devis-en-direct';
 import { fmtMoney } from '../../../../../shared/currency';
 import { coeurDuNumero, memeNumero } from '../../../../../shared/recherche-des-clientes-pur';
 import { ETAT_INITIAL, vueRubis, type ContexteRubis, type DonneesRubis, type EtatRubis } from '../../../../../shared/rubis-vue-pur';
@@ -412,6 +414,17 @@ export default function LaConsultation() {
       return { ...duJourSeul, [cleE]: { ...(deja ?? { signature: '', clientId }), devisId: piece.id, devisNumero: piece.number, devisRemis: !!piece.remisLe } };
     });
     setAvis('Ses propositions sont prêtes : son QR, ou son WhatsApp.');
+    /* LA RELANCE À TROIS JOURS (lot 2b) : déposée maintenant, elle part dans
+       trois jours à 10 h si le devis attend encore sa réponse (le facteur le
+       relit). Sans numéro, sans modèle approuvé ou sans réseau, rien ne se
+       dépose : la carte « Relancer le devis » d'Aujourd'hui reste. */
+    const fiche = clientsStore.get().find((c) => c.id === clientId);
+    if (fiche?.phone) {
+      const appel = appelDe(fiche);
+      void deposeLaRelanceDuDevis({
+        devisId: piece.id, jeton, branchId: branch.id, clientId, prenom: prenomDUsage(fiche) || appel, appel, numero: fiche.phone,
+      });
+    }
   };
 
   /* L'OFFRE SUIT LA CONSULTATION tant qu'elle n'a rien validé : une réponse changée
@@ -472,7 +485,13 @@ export default function LaConsultation() {
     try {
       const qui = appelDe(fiche);
       const texte = signeLeMessage(`Bonjour${qui ? ` ${qui}` : ''}, voici vos propositions de la Maison MND : ${adresseDuDevis(lien.jeton)} Choisissez, puis validez d’un toucher.`);
-      const r = await envoieSurWhatsApp({ numero: fiche.phone, texte, clientId: fiche.id, branchId: branch.id, ...(quiEncaisse() ? { parQui: quiEncaisse() } : {}) });
+      const base = { numero: fiche.phone, clientId: fiche.id, branchId: branch.id, ...(quiEncaisse() ? { parQui: quiEncaisse() } : {}) };
+      let r = await envoieSurWhatsApp({ ...base, texte });
+      /* FENÊTRE FERMÉE (lot 2b) : Meta n'accepte plus qu'un modèle approuvé,
+         `devis_pret`, dont le bouton ouvre sa page (d-<jeton>). */
+      if (!r.ok && /fenêtre/i.test(r.erreur)) {
+        r = await envoieSurWhatsApp({ ...base, modele: MODELE_DES_PROPOSITIONS, variables: [qui || 'à vous'], boutonUrl: parametreDuDevis(lien.jeton) });
+      }
       setAvis(!r.ok ? `Son lien n’est pas parti : ${r.erreur} Montrez-lui le QR.`
         : r.enAttente ? 'Pas de réseau : son lien partira dès son retour. Montrez-lui le QR.'
           : 'Son lien est parti sur WhatsApp.');

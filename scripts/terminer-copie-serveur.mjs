@@ -65,6 +65,8 @@ export const COPIES = [
   /* Vos etoiles (22 novembre 2026) : l'heure de la demande, son bouton, son jeton et le rappel, dans avis-google. */
   { bloc: 'etoiles', source: 'src/shared/etoiles-pur.ts', cibles: ['supabase/functions/avis-google/index.ts'] },
   { bloc: 'envois-programmes', source: 'src/shared/envois-programmes-pur.ts', cibles: ['supabase/functions/envois-partent/index.ts'] },
+  /* La relance du devis (18 décembre 2026, Rubis, lot 2b) : le devis relu juste avant de partir, dans le facteur. */
+  { bloc: 'relance-du-devis', source: 'src/shared/relance-du-devis-pur.ts', cibles: ['supabase/functions/envois-partent/index.ts'] },
   /* Le caissier de la Maison (13 novembre 2026) : Grenat tient la caisse
      entre ses deux clôtures, dans la même fonction, après ⟨cloture-du-jour⟩. */
   { bloc: 'le-caissier', source: 'src/shared/le-caissier-pur.ts', cibles: ['supabase/functions/cloture-du-jour/index.ts'] },

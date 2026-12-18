@@ -47,7 +47,10 @@ export type TypeDEnvoi = 'accuse' | 'confirmation' | 'rappel-j1' | 'avis-google'
   | 'plan'
   /* L'Étoile de l'Avent (9 décembre 2026) : le cadeau à son nom, par WhatsApp,
      déposé en salle par le Trône (shared/etoile-de-l-avent-pur). */
-  | 'etoile-de-l-avent';
+  | 'etoile-de-l-avent'
+  /* La relance du devis à trois jours (18 décembre 2026, Rubis, lot 2b),
+     déposée en salle par le Trône (shared/relance-du-devis-pur). */
+  | 'relance-devis';
 
 /** Ce que le journal lit d'une ligne `envois`. Les champs viennent de
     fonctions différentes, écrites à des dates différentes : tous facultatifs
@@ -153,6 +156,8 @@ export const TYPE_DIT: Record<string, string> = {
   plan: 'Le plan pour venir',
   /* L'Étoile de l'Avent (9 décembre 2026). */
   'etoile-de-l-avent': 'L’Étoile de l’Avent',
+  /* La relance du devis (18 décembre 2026, Rubis, lot 2b). */
+  'relance-devis': 'Relance du devis',
 };
 export const typeDit = (t: string): string => TYPE_DIT[t] ?? t;
 
@@ -349,5 +354,7 @@ const MODELE_DIT: Record<string, string> = {
   prochaine_seance: 'prochaine séance proposée',
   /* L'Étoile de l'Avent (9 décembre 2026). */
   etoile_de_l_avent: 'l’Étoile de l’Avent',
+  /* Ses propositions, le lien et la relance du devis (18 décembre 2026, Rubis, lot 2b). */
+  devis_pret: 'vos propositions',
 };
 export const modeleDit = (nom: string): string => MODELE_DIT[nom] ?? nom;

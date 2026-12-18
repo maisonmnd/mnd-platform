@@ -898,6 +898,10 @@ export const CATEGORIE_DES_MODELES: Readonly<Record<string, 'utilitaire' | 'mark
   /* LA FIN DE PAQUET — 15 septembre 2026 (étape 7). Il informe, il ne vend
      pas : c'est ce qui le garde utilitaire. */
   fin_de_paquet: 'utilitaire',
+  /* VOS PROPOSITIONS (18 décembre 2026, Rubis, lot 2b) : le devis qu'elle a
+     demandé en consultation, et sa relance à trois jours. Il ne vend rien de
+     plus que ce qu'elle a demandé : utilitaire (Marketing si Meta le refuse). */
+  devis_pret: 'utilitaire',
   /* LE BILAN DE SÉANCE — 4 octobre 2026, à faire approuver : il remet un
      document après une séance, il ne vend rien. */
   bilan_de_seance: 'utilitaire',

@@ -98,10 +98,12 @@ const DEJA_JOURNAL = 'déjà parti : le même message est au journal depuis moin
 {
   /* Dix-sept depuis le 13 novembre 2026 : le modèle d'ouverture des envois programmés ;
      dix-huit depuis le 14 : la confirmation de la visio (visio-salle) ;
-     dix-neuf depuis le 15 : la proposition du rendez-vous suggéré (confirmation-rdv). */
-  dit('dix-neuf familles de modeles automatiques, chacune une fois',
+     dix-neuf depuis le 15 : la proposition du rendez-vous suggéré (confirmation-rdv) ;
+     vingt depuis le 18 décembre : la relance du devis (Rubis, lot 2b, le Trône dépose). */
+  dit('vingt familles de modeles automatiques, chacune une fois',
     ['rappel-j1', 'confirmation', 'reprise-j3', 'point-apres', 'point-avant', 'avis-google', 'rappel-echeance', 'prix-revu', 'relance-facture',
-      'fete-de-couronne', 'fin-de-paquet', 'merci-marraine', 'perle-garder', 'perle-avant', 'perle', 'campagne', 'ouverture', 'visio', 'proposition'],
+      'fete-de-couronne', 'fin-de-paquet', 'merci-marraine', 'perle-garder', 'perle-avant', 'perle', 'campagne', 'ouverture', 'visio', 'proposition',
+      'relance-devis'],
     REGISTRE_DES_MODELES.map((e) => e.famille));
   dit('chacune dit a quoi elle sert et quand elle part, et l appel au {{1}}', [],
     REGISTRE_DES_MODELES.filter((e) => e.pourQuoi.length < 30 || e.quand.length < 15 || e.appel !== 1).map((e) => e.famille));
@@ -109,8 +111,8 @@ const DEJA_JOURNAL = 'déjà parti : le même message est au journal depuis moin
   dit('le rappel de la veille : rappel_rdv, le secret WA_TEMPLATE, l appel au {{1}}, un rappel lie au rendez-vous, une fois par tete',
     { modeles: ['rappel_rdv'], secrets: ['WA_TEMPLATE'], appel: 1, rdv: true, rappel: true, unParTete: true, porte: 'toutes' },
     j1 && { modeles: j1.modeles, secrets: j1.secrets, appel: j1.appel, rdv: j1.rdv, rappel: j1.rappel, unParTete: j1.unParTete, porte: j1.porte });
-  dit('les rappels : la veille, la reprise J-3, le point d avant, garder et avant de Perle',
-    ['rappel-j1', 'reprise-j3', 'point-avant', 'perle-garder', 'perle-avant'], REGISTRE_DES_MODELES.filter((e) => e.rappel).map((e) => e.famille));
+  dit('les rappels : la veille, la reprise J-3, le point d avant, garder et avant de Perle, la relance du devis',
+    ['rappel-j1', 'reprise-j3', 'point-avant', 'perle-garder', 'perle-avant', 'relance-devis'], REGISTRE_DES_MODELES.filter((e) => e.rappel).map((e) => e.famille));
   dit('les familles liees a un rendez-vous', ['rappel-j1', 'confirmation', 'reprise-j3', 'point-avant', 'perle-garder', 'proposition'],
     REGISTRE_DES_MODELES.filter((e) => e.rdv).map((e) => e.famille));
   dit('seule la campagne ne connait que « jamais deux fois »', ['campagne'],
@@ -130,12 +132,13 @@ const DEJA_JOURNAL = 'déjà parti : le même message est au journal depuis moin
   };
   dit('chaque secret du registre est lu par la fonction qui depose', [],
     REGISTRE_DES_MODELES.flatMap((e) => e.secrets.filter((s) => !source(parFonction[e.famille] ?? PUR).includes(`Deno.env.get('${s}')`)).map((s) => `${e.famille}:${s}`)));
-  dit('les noms ecrits dans le code sont ceux du registre', [true, true, true, true, true, true], [
+  dit('les noms ecrits dans le code sont ceux du registre', [true, true, true, true, true, true, true], [
     source(RJ).includes("Deno.env.get('WA_TEMPLATE') ?? 'rappel_rdv'"),
     source('supabase/functions/confirmation-rdv/index.ts').includes("Deno.env.get('WA_TEMPLATE_CONF') ?? 'confirmation_rdv'"),
     source('supabase/functions/avis-google/index.ts').includes("Deno.env.get('WA_TEMPLATE_AVIS') ?? 'avis_google'"),
     source('src/shared/merci-en-salle.ts').includes("export const MODELE_DU_MERCI = 'parrainage_merci';"),
     source('src/shared/conversations.ts').includes("export const MODELE_FIN_DE_PAQUET = 'fin_de_paquet';"),
+    source('src/shared/relance-du-devis-pur.ts').includes("export const MODELE_DES_PROPOSITIONS = 'devis_pret';"),
     REGISTRE_DES_MODELES.filter((e) => e.type === 'gerard').flatMap((e) => e.modeles).every((m) => source('src/shared/gerard-pur.ts').includes(`nom: '${m}'`)),
   ]);
   /* L'appel au {{1}} : le premier parametre du corps, dans chaque depot. */

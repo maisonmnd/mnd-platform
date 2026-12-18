@@ -702,3 +702,40 @@ minutes et par adresse), demander son retour (5), relire son identité (20).
 
 Bancs : `verifie-le-lien-du-rdv`, `verifie-le-rdv-au-serveur` (les vraies
 fonctions contre une base et un Meta simulés, `--prouve`), les douze lunes.
+
+## Vos propositions : le modèle `devis_pret` (18 décembre 2026, Rubis, lot 2b)
+
+Un seul modèle sert deux fois : le lien de ses propositions quand la fenêtre
+de 24 heures est fermée (« Envoyer sur son WhatsApp », carte « Son
+téléphone » de la consultation), et la relance du devis à trois jours.
+
+**`devis_pret`** — WhatsApp Manager → Modèles, français, catégorie
+**UTILITY** (Marketing si Meta le refuse : le dire, la nature du code est à
+revoir), sans en-tête. Corps :
+
+> Bonjour {{1}}, votre devis de la Maison MND est prêt : vos propositions
+> vous attendent. Choisissez la vôtre, puis validez d’un toucher.
+
+Pied de page : la devise (`DEVISE_COMPLETE`, « mi nyɔ́ ɖɛkpɛ, votre beauté
+est déjà là »). Bouton à URL dynamique « Voir mes propositions » : la même
+adresse de base que le bouton de `paiement_en_attente` (la page `payer.html`,
+telle que Meta la porte déjà), suffixe `?tg={{1}}`, exemple
+`d-k7m2p9q4r8s3t6`. ({{1}} du corps = « Mme Awa ».) Il remet le devis
+qu'elle a demandé en consultation, il ne vend rien d'autre. Aucun secret :
+le nom est écrit dans le code (`MODELE_DES_PROPOSITIONS`,
+`src/shared/relance-du-devis-pur.ts`). Approuvé chez Meta, le cocher au
+Trône (Modèles WhatsApp) : c'est cette note que le Trône lit avant de
+déposer une relance.
+
+**La relance.** En ouvrant ses propositions sur son téléphone, le Trône
+dépose une ligne `relance-devis` (`env-relance-devis-<devis>`), seulement si
+`devis_pret` est approuvé. Elle part trois jours plus tard à 10 h, heure de
+Cotonou (le dimanche passe au lundi). Juste avant, `envois-partent` relit le
+devis : effacé, accepté, refusé, un autre lien ou déjà relancé à la main, et
+elle devient « périmé », la raison dite ; la porte d'Opale la tait aussi si
+elle a écrit depuis. Partie, la marque `relanceDuDevis` se pose sur le
+devis (« par la Maison ») : la carte « Relancer le devis » d'Aujourd'hui
+repart de là.
+
+Bancs : `verifie-la-relance-du-devis` (`--prouve`), `banc-rubis`, la porte
+des modèles, le STOP qui tient, les douze lunes.

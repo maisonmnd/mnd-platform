@@ -175,6 +175,8 @@ const joue = (b) => {
   }
   return [400, { error: 'action' }];
 };
+/* Les lignes déposées dans la salle d'attente (la relance du devis, lot 2b). */
+const deposees = [];
 ws.addEventListener('message', (e) => {
   const m = JSON.parse(e.data);
   if (m.id && enCours.has(m.id)) { enCours.get(m.id)(m); enCours.delete(m.id); }
@@ -194,6 +196,10 @@ ws.addEventListener('message', (e) => {
     const ligne = { data: { [UID]: {} }, updated_at: new Date(INSTANT).toISOString() };
     void rend(requestId, 200, /vnd\.pgrst\.object/.test(veut) ? ligne : [ligne]); return;
   }
+  if (/\/rest\/v1\/envois/.test(request.url) && request.method === 'POST') {
+    try { const b = JSON.parse(request.postData ?? '[]'); deposees.push(...(Array.isArray(b) ? b : [b])); } catch { /* rien */ }
+    void rend(requestId, 201, []); return;
+  }
   if (/\/functions\/v1\/devis-en-direct/.test(request.url)) {
     let corps = {};
     try { corps = JSON.parse(request.postData ?? '{}'); } catch { corps = {}; }
@@ -211,7 +217,7 @@ await cdp('Page.addScriptToEvaluateOnNewDocument', { source: `(() => {
   class Figee extends Vraie { constructor(...a) { if (a.length === 0) super(fige); else super(...a); } static now() { return fige; } }
   globalThis.Date = Figee;
 })();` });
-await cdp('Fetch.enable', { patterns: [{ urlPattern: '*/auth/v1/token*' }, { urlPattern: '*/auth/v1/user*' }, { urlPattern: '*/rest/v1/staff*' }, { urlPattern: '*/rest/v1/documents*key=eq.mnd_staff_access*' }, { urlPattern: '*/functions/v1/devis-en-direct*' }] });
+await cdp('Fetch.enable', { patterns: [{ urlPattern: '*/auth/v1/token*' }, { urlPattern: '*/auth/v1/user*' }, { urlPattern: '*/rest/v1/staff*' }, { urlPattern: '*/rest/v1/documents*key=eq.mnd_staff_access*' }, { urlPattern: '*/functions/v1/devis-en-direct*' }, { urlPattern: '*/rest/v1/envois*' }] });
 
 let ko = 0;
 const ascii = (s) => String(s).replace(/[^\x20-\x7e]/g, (c) => `\\u${c.charCodeAt(0).toString(16).padStart(4, '0')}`);
@@ -257,6 +263,8 @@ const DONNEES = {
     RDV('r-jour', AUJ, '10:00', 'confirmé', 'sv-koko-bilan'),
   ],
   'trone::mnd_invoices': [],
+  /* Le modèle de la relance du devis, approuvé (lot 2b) : sans lui, rien ne se dépose. */
+  'trone::mnd_modeles_meta': { notes: { devis_pret: { etat: 'approuve', le: '2026-12-18T08:00:00.000Z', parQui: 'banc' } } },
   'trone::mnd_bilans': [],
 };
 const VIDE = { temps: 0, client: null, recherche: '', bilan: null, bloc: 0, locks: null, longueur: null, recompte: false, rep: {}, dernier: null, horizon: null, env: null, ajuste: false, edits: {}, issue: null, choix: null, motif: null, date: null, onglet: 0, module: 0, exp: null, nomN: '', telN: '', homN: false, loin: 0, rem: '', prixO: {}, prixM: {}, brouillons: {} };
@@ -447,6 +455,14 @@ dit('son lien et son offre : 2 a 4 propositions, ses places, 30 % d acompte, une
 dit('chaque proposition porte ses lignes, ce qu elle contient, les prestations de sa seance', (offre8?.modeles ?? []).every((m) => (m.lignes ?? []).length > 0 && (m.contenu ?? []).length > 0 && (m.prestations ?? []).length > 0), JSON.stringify(offre8?.modeles?.map((m) => [m.nom, (m.lignes ?? []).length, (m.contenu ?? []).length])));
 dit('les propositions de l offre sont celles de l ecran, a leur prix', (offre8?.modeles ?? []).every((m) => vu8.includes(m.nom) && vu8.includes(montant(m.xof))), JSON.stringify(offre8?.modeles?.map((m) => [m.nom, montant(m.xof), vu8.includes(montant(m.xof))])));
 dit('elle est au fauteuil : la piece suit son rendez-vous du jour', piece8?.apptId === 'r-jour' && !!piece8?.auFauteuil && !!piece8?.remisLe, JSON.stringify([piece8?.apptId, !!piece8?.auFauteuil, !!piece8?.remisLe]));
+for (let i = 0; i < 30 && !deposees.some((d) => d?.data?.type === 'relance-devis'); i++) await attend(200);
+const relance8 = deposees.filter((d) => d?.data?.type === 'relance-devis');
+const r8 = relance8[0]?.data;
+dit('la relance a trois jours est deposee : une ligne, ce devis, son jeton, lundi 21 a 10 h, devis_pret et son bouton',
+  relance8.length === 1 && relance8[0].id === `env-relance-devis-${piece8?.id}` && r8.devisId === piece8?.id && r8.jeton === piece8?.lienDuDevis?.jeton
+    && r8.partA === '2026-12-21T09:00:00.000Z' && r8.statut === 'en-attente' && r8.clientId === 'cl-k' && r8.colis?.modele === 'devis_pret' && /^229/.test(r8.colis?.numero ?? '')
+    && r8.colis?.composants?.[1]?.parameters?.[0]?.text === `d-${piece8?.lienDuDevis?.jeton}` && !!r8.colis?.composants?.[0]?.parameters?.[0]?.text,
+  JSON.stringify(relance8.map((d) => [d.id, d.data?.partA, d.data?.devisId, d.data?.colis?.modele])));
 dit('son QR est a l ecran, et la carte dit « Prêt »', (await evalue(`!!document.querySelector('[data-rubis="telephone"] svg')`)) && /Prêt · elle ne l’a pas encore ouvert/.test(await carte()), await carte());
 dit('rien d autre ne s ecrit : ni bilan, ni seance', ((await lu('mnd_bilans')) ?? []).length === 0 && !((await lu('mnd_appointments')) ?? []).some((a) => a.devisId), '');
 dit('« Envoyer sur son WhatsApp », hors reseau : l ecran ne le dit pas parti', (await clique('Envoyer sur son WhatsApp')) && (await attendQue(`/son lien partira dès son retour|Son lien n’est pas parti/.test(document.body.innerText)`, 8000)), plat(await evalue(`document.querySelector('[role=status]')?.textContent ?? ''`)));

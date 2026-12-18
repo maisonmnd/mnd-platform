@@ -694,6 +694,8 @@ const regles: Regle[] = [
         'sceau-des-frais': { fichier: 'src/shared/sceau-des-frais.ts', extrait: (s) => entre(s, 'sceau-des-frais') },
         /* Les envois programmés (13 novembre 2026) : la voie, la fenêtre, la fois suivante, la consigne à Opale, recopiées dans envois-partent. */
         'envois-programmes': { fichier: 'src/shared/envois-programmes-pur.ts', extrait: (s) => entre(s, 'envois-programmes') },
+        /* La relance du devis (18 décembre 2026, Rubis, lot 2b) : le devis relu juste avant de partir, recopié dans envois-partent. */
+        'relance-du-devis': { fichier: 'src/shared/relance-du-devis-pur.ts', extrait: (s) => entre(s, 'relance-du-devis') },
         /* Le choix du moyen, lot C (13 novembre 2026, déjà sur main) : régler par FedaPay, recopié dans mnd-pay et mnd-pay-webhook. */
         'regler-par-fedapay': { fichier: 'src/shared/regler-par-fedapay-pur.ts', extrait: (s) => entre(s, 'regler-par-fedapay') },
         /* Le caissier de Grenat (13 novembre 2026) : prévenir le comptoir, demander la facture, ses gestes sûrs, recopiés dans cloture-du-jour. */

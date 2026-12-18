@@ -81,7 +81,9 @@ export type FamilleDeModele =
   /* La visio gratuite réservée sur le site (14 novembre 2026). */
   | 'visio'
   /* La proposition du rendez-vous suggéré, en fermant la fenêtre (15 novembre 2026). */
-  | 'proposition';
+  | 'proposition'
+  /* La relance du devis à trois jours (18 décembre 2026, Rubis, lot 2b). */
+  | 'relance-devis';
 
 export type EntreeDuRegistre = {
   famille: FamilleDeModele;
@@ -242,6 +244,12 @@ export const REGISTRE_DES_MODELES: readonly EntreeDuRegistre[] = [
     pourQuoi: 'Le prochain rituel suggéré par la Maison après une séance, avec « Je confirme » et « Un autre moment » : {{1}} l’appel, {{2}} le moment, {{3}} les gestes.',
     quand: 'En fermant la fenêtre « C’est réglé », une seule fois, quand la date est « Suggéré par la Maison ».',
     appel: 1, rdv: true, rappel: false, unParTete: false, porte: 'toutes',
+  },
+  {
+    famille: 'relance-devis', type: 'relance-devis', modeles: ['devis_pret'], secrets: [], depose: 'le Trône (Rubis, shared/relance-du-devis)',
+    pourQuoi: 'La relance du devis de la consultation : « Bonjour {{1}}, votre devis de la Maison MND est prêt : vos propositions vous attendent. Choisissez la vôtre, puis validez d’un toucher. » {{1}} l’appel ; le bouton « Voir mes propositions » porte son jeton.',
+    quand: 'Trois jours après ses propositions ouvertes sur son téléphone, à 10 h (le dimanche passe au lundi), une seule fois, si le devis attend encore sa réponse ; rien à qui a écrit depuis.',
+    appel: 1, rdv: false, rappel: true, unParTete: false, porte: 'toutes',
   },
 ];
 

@@ -659,8 +659,13 @@ export type Envoi = {
     | 'plan'
     /* L'ÉTOILE DE L'AVENT (9 décembre 2026, shared/etoile-de-l-avent-pur) :
        déposée en salle par le Trône, portée par le facteur ; `etoileId` la relie. */
-    | 'etoile-de-l-avent';
+    | 'etoile-de-l-avent'
+    /* LA RELANCE DU DEVIS (18 décembre 2026, Rubis, lot 2b, shared/relance-du-devis-pur) :
+       déposée en salle par le Trône, relue par le facteur ; `devisId` et `jeton` la relient. */
+    | 'relance-devis';
   etoileId?: string;
+  devisId?: string;
+  jeton?: string;
   /** Le papier de Grenat : le reçu ou la facture à régler, son montant, le jour du dépôt. */
   papier?: 'recu' | 'facture';
   montantXof?: number;

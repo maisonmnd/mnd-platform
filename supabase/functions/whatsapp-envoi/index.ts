@@ -97,7 +97,7 @@ import { createClient } from 'npm:@supabase/supabase-js@2';
     s'est perdue le 14 septembre à chercher dans le dépôt une panne qui venait
     d'une version plus ancienne restée en ligne. À incrémenter à chaque
     déploiement. */
-const VERSION = '2026-12-09-a · l’Étoile de l’Avent : la copie de la porte (peutOnLuiEcrire) connaît le genre etoile-de-l-avent, une nouvelle (STOP, accord des nouvelles, plafond) ; 2026-12-01-b · un plafond de messages par cliente (audit B11) : le merci a la marraine et la fin de paquet envoyes seuls relisent ce qui est parti a ce numero ces sept jours ; au-dela d un message par jour ou de trois par semaine, refus 409 dit au Trone (plafond du jour, plafond de la semaine) ; 2026-12-01-a · un STOP qui tient sa promesse (audit A9) : le merci a la marraine et la fin de paquet envoyes seuls par le Trone, facteur muet, relisent le STOP de la fiche et du numero, la fiche archivee ou disparue, et ne partent pas (peutOnLuiEcrire, refus 409 dit au Trone) ; 2026-10-29-a · le depot seul d une carte, pour la salle d attente';
+const VERSION = '2026-12-18-a · la copie de la porte (peutOnLuiEcrire) connaît le genre relance-devis (Rubis, lot 2b), un service comme la relance d’une facture : rien ne change à ce qui part ; 2026-12-09-a · l’Étoile de l’Avent : la copie de la porte (peutOnLuiEcrire) connaît le genre etoile-de-l-avent, une nouvelle (STOP, accord des nouvelles, plafond) ; 2026-12-01-b · un plafond de messages par cliente (audit B11) : le merci a la marraine et la fin de paquet envoyes seuls relisent ce qui est parti a ce numero ces sept jours ; au-dela d un message par jour ou de trois par semaine, refus 409 dit au Trone (plafond du jour, plafond de la semaine) ; 2026-12-01-a · un STOP qui tient sa promesse (audit A9) : le merci a la marraine et la fin de paquet envoyes seuls par le Trone, facteur muet, relisent le STOP de la fiche et du numero, la fiche archivee ou disparue, et ne partent pas (peutOnLuiEcrire, refus 409 dit au Trone) ; 2026-10-29-a · le depot seul d une carte, pour la salle d attente';
 
 const FENETRE_MS = 24 * 60 * 60 * 1000;
 
@@ -210,6 +210,9 @@ const NATURE_DES_ENVOIS: Readonly<Record<string, NatureDuMessage>> = {
   confirmation: 'service',
   'point-avant': 'service',
   'relance-facture': 'service',
+  /* La relance du devis (18 décembre 2026, Rubis, lot 2b) : le devis qu'elle a
+     demandé en consultation, comme la relance d'une facture. */
+  'relance-devis': 'service',
   'rappel-echeance': 'service',
   'prix-revu': 'service',
   'papier-de-la-piece': 'service',
