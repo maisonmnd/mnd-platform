@@ -645,8 +645,9 @@ dit('l envoi transporte le paramètre du bouton jusqu à la fonction', true, /\.
      PDF ; quand la fonction regler-la-seance répond, le lien de la séance
      prend le bouton (verifie-regler-la-seance tient le reste). */
   dit('honorer sans encaisser : le reste dû, et le même Tap & Go que le pied du PDF', [true, true, true, true],
-    /* L06 (17 décembre 2026) : le dossier du Trône servi, jamais un domaine écrit. */
-    [/const tg = paiementTapGoDeLaPiece\(reste, settings\.mndPay, dossierDuTrone\(\)\);/.test(env), /resteDit: fmtMoney\(reste, currency\)/.test(env),
+    /* L06 (17 décembre 2026) : le dossier du Trône servi, jamais un domaine écrit. Le reste dit (m5,
+       contre-relecture du 18 décembre) : celui du serveur quand le lien « Régler » part, sinon celui du poste. */
+    [/const tg = paiementTapGoDeLaPiece\(reste, settings\.mndPay, dossierDuTrone\(\)\);/.test(env), /resteDit: fmtMoney\(jeton \? resteDuLien : reste, currency\)/.test(env),
       /const tapgo = tg \? \{ parametre: parametreTapGo\(tg\.totalXof, settings\.mndPay\), lien: tg\.qr, totalDit: fmtMoney\(tg\.totalXof, currency\) \} : undefined;/.test(env),
       /tapgo: lien \?\? tapgo, enLigne: !!lien/.test(env)]);
 }
