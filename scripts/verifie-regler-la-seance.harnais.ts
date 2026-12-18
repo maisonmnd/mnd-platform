@@ -173,15 +173,22 @@ dit('« Terminer la seance » : le lien seulement quand la fonction repond, le r
    exprès (memePasse), « Honorer sans prévenir » ne dit rien ; aucun autre bouton n'envoie pour un RDV passé.
    DÉCISION M08 (15 décembre 2026) : « Terminer la séance » (le jour même) honore SANS envoyer, comme
    « Honorer sans prévenir » (un jour passé) ; la fenêtre d'encaissement d'actions.tsx est retirée
-   (Portes V7). La facture d'un rituel honoré qui doit encore part par le seul geste exprès ci-dessous. */
+   (Portes V7). La facture d'un rituel honoré qui doit encore part par le seul geste exprès ci-dessous.
+   UN SEUL GESTE POUR LA VEILLE (18 décembre 2026, « je ne veux pas deux gestes ») : au Carnet, un
+   rendez-vous PASSÉ qui doit encore offre de nouveau « Terminer la séance · envoyer la facture »
+   (memePasse), à côté de « Honorer sans prévenir » ; le jour même, M08 tient. */
 {
   const t = sansCommentaires(lis('src/apps/trone/routes/clients/Carnet.tsx'));
   const g = sansCommentaires(lis('src/apps/trone/routes/clients/GestesDuRendezVous.tsx'));
   dit('le Carnet et la fiche : « Terminer la seance » le jour meme, « Honorer sans prevenir » un jour passe, et aucun n envoie (M08)',
-    [true, true, false, true, true, false],
+    [true, true, 1, true, true, false],
     [/<button onClick=\{termine\}>Terminer la séance<\/button>/.test(t), /<button onClick=\{termine\}>Honorer sans prévenir<\/button>/.test(t),
-      /envoiDeLaPiece\.aRegler\(h\.facture/.test(t),
+      (t.match(/envoiDeLaPiece\.aRegler\(h\.facture/g) ?? []).length,
       /data-fiche-rdv="terminer-la-seance"/.test(g), /data-fiche-rdv="honorer-sans-prevenir"/.test(g), /envoiDeLaPiece\.aRegler\(/.test(g)]);
+  dit('... sauf « Terminer la seance · envoyer la facture » d un RDV passe qui doit encore, au Carnet (18 decembre)', [true, true, 1],
+    [/if \(envoyer && a\.date < todayISO\(\) && h\.facture && !h\.deja\) void envoiDeLaPiece\.aRegler\(h\.facture\.id, a\.date, \{ memePasse: true \}\);/.test(t),
+      /\{a\.date < todayISO\(\) && dueX > 0 && \(\s*<button onClick=\{termineEtEnvoie\}>Terminer la séance · envoyer la facture<\/button>/.test(t),
+      (t.match(/termineLaSeance\(a, true\)/g) ?? []).length]);
   dit('la fenetre d encaissement est retiree (Portes V7) : actions.tsx n envoie plus rien', false,
     /envoiDeLaPiece|PayAppointmentModal/.test(sansCommentaires(lis('src/apps/trone/routes/clients/actions.tsx'))));
 }
@@ -200,7 +207,7 @@ dit('le renvoi change de cle a chaque minute : une facture deja partie repart, u
   [/CLE_DE_RENVOI = \(pieceId: string, instantIso: string\): string =>\s*`piece-\$\{pieceId\}-renvoi-\$\{instantIso\.slice\(0, 16\)\}`;/.test(unePiece),
     /if \(!pieceDejaPartie\(o\.piece\)\) return \{ envoie: true, cle: CLE_DE_LA_PIECE\(o\.piece\.id\) \};\s*if \(o\.geste === 'renvoi'\) return \{ envoie: true, cle: CLE_DE_RENVOI\(o\.piece\.id, o\.instant\) \};/.test(unePiece),
     /cle: decision\.cle,/.test(envoi)]);
-dit('... et nul autre chemin n envoie la facture d un RDV passe (le renvoi expres du Carnet, seul depuis M08)', 1,
+dit('... et nul autre chemin n envoie la facture d un RDV passe (au Carnet : le renvoi expres, et « Terminer la seance · envoyer la facture » depuis le 18 decembre)', 2,
   ['src/apps/trone/routes/clients/actions.tsx', 'src/apps/trone/routes/clients/Carnet.tsx', 'src/apps/trone/routes/pilotage/Dashboard.tsx',
     'src/apps/trone/routes/clients/GestesDuRendezVous.tsx']
     .map((f) => (sansCommentaires(lis(f)).match(/memePasse: true/g) ?? []).length).reduce((a, b) => a + b, 0));

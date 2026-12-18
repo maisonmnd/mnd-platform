@@ -2,6 +2,16 @@
 
 État au 15 août 2026. À lire en premier dans une nouvelle session.
 
+## LE GESTE UNIQUE DE LA VEILLE : 18 décembre 2026, CONSTRUIT (à mettre en ligne : le Trône seul ; aucune fonction, aucune migration, aucun secret, aucun modèle Meta)
+
+Yéman, le 18 décembre, après avoir dû faire deux gestes pour la séance d'hier d'une cliente : « je ne veux pas deux gestes, remets-moi le geste unique « Terminer la séance · envoyer la facture » pour les RDV de la veille aussi ».
+
+**Ce qui change.** Au Carnet, le menu du statut d'un rendez-vous PASSÉ (`a.date < todayISO()`) qui doit encore (`dueX > 0`) offre de nouveau, en premier, « Terminer la séance · envoyer la facture » : `termineLaSeance(a, true)` honore, émet la facture et l'envoie par `envoiDeLaPiece.aRegler(…, { memePasse: true })` (le modèle `facture_du_rituel`, son PDF et le bouton « Régler »). « Honorer sans prévenir » reste à côté. C'est le geste d'avant la décision M08 (retiré par 1de004212), remis pour les jours passés seulement.
+
+**Ce qui ne change pas.** Le jour même, M08 tient : « Terminer la séance » n'envoie rien, le lien suit son « J'ai terminé ». Le toucher direct « ✓ Honoré » n'envoie rien. La fiche du rendez-vous, le Tableau de bord, La journée et le foyer sont intacts (le foyer d'un jour passé garde ses deux gestes ; à rouvrir si elle le demande).
+
+**Bancs.** `verifie-ce-que-savait-la-fenetre` (contrôle 6 et quatre pannes neuves), `verifie-regler-la-seance` (le geste du passé, deux `memePasse` au Carnet), `verifie-mnd-pay` (libellé) ; les bancs qui lisent le Carnet comparés au tronc.
+
 ## RUBIS, LOT 2c, LE CARNET DES CONSULTATIONS : 18 décembre 2026, CONSTRUIT (à mettre en ligne : la migration `0302_le_carnet_des_consultations.sql`, PUIS le Trône ; aucune fonction, aucun secret, aucun réglage, aucun modèle Meta)
 
 Troisième morceau de « construis lot 2 » (18 décembre). Jusqu'ici une consultation ne vivait que sur le poste qui la menait : un second poste ne la voyait pas et créait un second devis ; la suivante repartait de rien.

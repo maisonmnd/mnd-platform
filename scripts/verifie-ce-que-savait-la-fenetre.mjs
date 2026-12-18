@@ -24,7 +24,8 @@ import path from 'node:path';
       lue ensuite rapprochée (MTN MoMo, la trésorerie) ;
    6. « TERMINER LA SÉANCE » (M08) : il honore sans envoyer le lien Régler,
       dans la fiche du rendez-vous le jour même, au Carnet, au Tableau de
-      bord et à La journée ;
+      bord et à La journée ; un rendez-vous PASSÉ garde au Carnet le geste
+      unique « Terminer la séance · envoyer la facture » (18 décembre 2026) ;
    7. LA REMISE À REPORTER (la bande de la fenêtre, 2 octobre 2026) : une
       facture payée du rendez-vous porte une remise qu'il n'a pas reçue ; la
       vente la propose d'un geste, écrite avec le marqueur du comptoir ;
@@ -149,18 +150,25 @@ const BRANCHEMENTS = [
       && code(l, COLLECTE).includes('etatDuRapprochement(c, piecesDuPoste)')
       && code(l, TRESO).includes('const rapp = etatDuRapprochement(c, pieces);') && code(l, TRESO).includes('if (rapp.rapprochee && rapp.resteXof <= 0) continue;');
   }],
-  ['6. « Terminer la seance » honore sans envoyer le lien Regler (M08) : la fiche le jour meme, le Carnet, le Tableau de bord, La journee', (l) => {
+  ['6. « Terminer la seance » honore sans envoyer le lien Regler (M08) : la fiche le jour meme, le Carnet, le Tableau de bord, La journee ; un RDV passe garde « Terminer la seance · envoyer la facture » au Carnet (18 decembre)', (l) => {
     const g = code(l, GESTES);
     const k = code(l, CARNET);
-    const termine = entre(k, 'const termineLaSeance = (a: Appointment) => {', 'const honoreDuDoigt');
+    const termine = entre(k, 'const termineLaSeance = (a: Appointment, envoyer = false) => {', 'const honoreDuDoigt');
+    const doigt = entre(k, 'const honoreDuDoigt = (a: Appointment) => {', '\n  };');
+    /* 18 décembre 2026 (« je ne veux pas deux gestes ») : le seul envoi de
+       `termineLaSeance` est celui du geste exprès d'un rendez-vous PASSÉ. */
+    const envoiDuPasse = 'if (envoyer && a.date < todayISO() && h.facture && !h.deja) void envoiDeLaPiece.aRegler(h.facture.id, a.date, { memePasse: true });';
     const advance = entre(code(l, DASH), 'const advance = (a: Appointment) => {', '\n  };');
     const honore = entre(code(l, JOURNEE), "if (g === 'honore') {", 'return;');
     return g.includes("const terminable = appt.date === aujourdhui && appt.status !== 'honoré' && droits.peutEncaisser;")
       && g.includes('data-fiche-rdv="terminer-la-seance"') && g.includes("const honorable = appt.date < aujourdhui && appt.status !== 'honoré' && droits.peutEncaisser;")
       && !g.includes('aRegler(') && g.includes('if (!terminer) void envoiDeLaPiece.foyer(ids, appt.date, { renvoi: true });')
-      && termine.length > 0 && termine.includes('honoreSansEncaisser(a, byId,') && !termine.includes('aRegler(')
+      && termine.length > 0 && termine.includes('honoreSansEncaisser(a, byId,')
+      && compte(termine, 'aRegler(') === 1 && compte(termine, envoiDuPasse) === 1
+      && doigt.includes('const h = termineLaSeance(a);') && !doigt.includes('termineLaSeance(a, true)')
       && k.includes('<button onClick={termine}>Terminer la séance</button>') && !k.includes('le reste part sur son WhatsApp')
-      && !k.includes('Terminer la séance · envoyer la facture')
+      && compte(k, 'termineLaSeance(a, true)') === 1
+      && k.includes('{a.date < todayISO() && dueX > 0 && (\n                        <button onClick={termineEtEnvoie}>Terminer la séance · envoyer la facture</button>')
       && k.includes('if (!terminer) void envoiDeLaPiece.foyer(ids, a.date, { renvoi: true });')
       && k.includes("setDefaire({ dit: `${qui} · ${a.time} : honoré, sans message${sonProchain}`, fn: () => { void deshonoreLeRituel(a, byId); } });")
       && advance.length > 0 && advance.includes('honoreSansEncaisser(a, byId,') && !advance.includes('aRegler(')
@@ -257,7 +265,12 @@ const PANNES = [
   ['5 MTN MoMo n envoie plus la collecte a la vente', MTN, 'adresseDeLaVente({ rdv: ou.rdvId, collecte: ou.reference })', 'adresseDeLaVente({ rdv: ou.rdvId })'],
   ['5 la tresorerie compte encore une collecte rapprochee', TRESO, '      if (rapp.rapprochee && rapp.resteXof <= 0) continue;\n', ''],
   ['6 la fiche n offre pas « Terminer la seance » le jour meme', GESTES, "  const terminable = appt.date === aujourdhui && appt.status !== 'honoré' && droits.peutEncaisser;", '  const terminable = false;'],
-  ['6 le Carnet renvoie le lien a « Terminer »', CARNET, "      bands, sets, cats: categories, byId, tousServices: services, produits,\n    }));\n    /* La reprise", "      bands, sets, cats: categories, byId, tousServices: services, produits,\n    }));\n    if (h.facture && !h.deja) void envoiDeLaPiece.aRegler(h.facture.id, a.date, { memePasse: true });\n    /* La reprise"],
+  ['6 le Carnet renvoie le lien a « Terminer »', CARNET, 'if (envoyer && a.date < todayISO() && h.facture && !h.deja) void envoiDeLaPiece', 'if (h.facture && !h.deja) void envoiDeLaPiece'],
+  /* 18 décembre 2026 : le geste exprès d'un RDV passé envoie, rien d'autre. */
+  ['6 le Carnet envoie aussi le jour meme quand on le demande', CARNET, 'if (envoyer && a.date < todayISO() && h.facture', 'if (envoyer && h.facture'],
+  ['6 le toucher direct du Carnet envoie', CARNET, '    const h = termineLaSeance(a);\n    if (!h.honore) return;', '    const h = termineLaSeance(a, true);\n    if (!h.honore) return;'],
+  ['6 « Terminer la seance · envoyer la facture » n envoie plus', CARNET, '                    termineLaSeance(a, true);\n', '                    termineLaSeance(a);\n'],
+  ['6 « Terminer la seance · envoyer la facture » disparait', CARNET, '<button onClick={termineEtEnvoie}>Terminer la séance · envoyer la facture</button>', '<button onClick={termineEtEnvoie}>Honorer</button>'],
   ['6 le Tableau de bord renvoie le lien a « Terminer »', DASH, '        bands, sets, cats: categories, byId, tousServices: [...byId.values()], produits: produitsTarif,\n      }));\n', "        bands, sets, cats: categories, byId, tousServices: [...byId.values()], produits: produitsTarif,\n      }));\n      void ({} as { aRegler: (x: string) => void }).aRegler('x');\n"],
   ['6 La journee renvoie le lien a « Terminer »', JOURNEE, "        client: clients.find((c) => c.id === a.clientId), bands, sets, cats: categories, byId, tousServices: services, produits,\n      }));\n      return;", "        client: clients.find((c) => c.id === a.clientId), bands, sets, cats: categories, byId, tousServices: services, produits,\n      }));\n      void envoiDeLaPiece.aRegler(a.id, a.date, { memePasse: true });\n      return;"],
   ['6 la fiche termine le foyer en envoyant sa facture', GESTES, '    if (!terminer) void envoiDeLaPiece.foyer(ids, appt.date, { renvoi: true });', '    void envoiDeLaPiece.foyer(ids, appt.date, { renvoi: !terminer });'],

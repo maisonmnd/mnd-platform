@@ -605,11 +605,17 @@ export default function Carnet() {
      lien part quand la cliente dit « J'ai terminé » (le chemin du règlement),
      ou par « Envoyer le lien Régler » de la vente. Un seul chemin pour le
      menu et pour le toucher direct (4 novembre 2026). */
-  const termineLaSeance = (a: Appointment) => {
+  const termineLaSeance = (a: Appointment, envoyer = false) => {
     const h = honoreSansEncaisser(a, byId, tarifsDuRituel(a, {
       client: clients.find((c) => c.id === a.clientId),
       bands, sets, cats: categories, byId, tousServices: services, produits,
     }));
+    /* « TERMINER LA SÉANCE · ENVOYER LA FACTURE » D'UN RENDEZ-VOUS PASSÉ —
+       rétabli le 18 décembre 2026 (« je ne veux pas deux gestes ») : la
+       séance de la veille s'honore, sa facture s'émet et part sur son
+       WhatsApp avec le bouton « Régler », d'un seul geste. Le jour même, M08
+       tient : rien ne part, le lien suit son « J'ai terminé ». */
+    if (envoyer && a.date < todayISO() && h.facture && !h.deja) void envoiDeLaPiece.aRegler(h.facture.id, a.date, { memePasse: true });
     /* La reprise n'est plus posée d'office : la carte la propose quand ce
        rituel est le moment de la suite (le dernier, récent, rien de posé). */
     if (h.honore && laCarteSOuvreApresLHonneur(a.id)) setProchainPour(a.id);
@@ -1137,15 +1143,28 @@ export default function Carnet() {
                      honore le rituel SANS envoyer le lien Régler ; un jour
                      passé, « Honorer sans prévenir ». La facture d'un rituel
                      honoré qui doit encore part, si on le veut, par « Envoyer
-                     la facture sur son WhatsApp », geste exprès. */
+                     la facture sur son WhatsApp », geste exprès.
+                     UN SEUL GESTE POUR LA VEILLE (18 décembre 2026, « je ne
+                     veux pas deux gestes ») : un rendez-vous passé qui doit
+                     encore offre d'abord « Terminer la séance · envoyer la
+                     facture » ; « Honorer sans prévenir » reste à côté. */
                   const termine = () => {
                     termineLaSeance(a);
+                    setMenuFor(null);
+                  };
+                  const termineEtEnvoie = () => {
+                    termineLaSeance(a, true);
                     setMenuFor(null);
                   };
                   return a.date === todayISO() ? (
                     <button onClick={termine}>Terminer la séance</button>
                   ) : (
-                    <button onClick={termine}>Honorer sans prévenir</button>
+                    <>
+                      {a.date < todayISO() && dueX > 0 && (
+                        <button onClick={termineEtEnvoie}>Terminer la séance · envoyer la facture</button>
+                      )}
+                      <button onClick={termine}>Honorer sans prévenir</button>
+                    </>
                   );
                 })()}
                 {canCancel && (

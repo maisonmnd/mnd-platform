@@ -532,8 +532,10 @@ dit('l envoi transporte le paramètre du bouton jusqu à la fonction', true, /\.
      honore SANS envoyer le lien Régler, partout ; le lien part quand la cliente
      dit « J'ai terminé », ou par « Envoyer le lien Régler » de la vente. La
      facture d'un rituel honoré qui doit encore part par le geste exprès
-     « Envoyer la facture sur son WhatsApp » (Carnet). */
-  dit('honorer sans encaisser n envoie plus rien (M08) : la fiche, le Carnet, le tableau de bord', [false, false, false],
+     « Envoyer la facture sur son WhatsApp » (Carnet). Le 18 décembre 2026, le
+     Carnet rend à un RDV PASSÉ son geste unique « Terminer la séance · envoyer
+     la facture » : son envoi est gardé par la date (verifie-regler-la-seance). */
+  dit('honorer sans encaisser n envoie rien d office (M08) : la fiche, le Carnet, le tableau de bord', [false, false, false],
     ['src/apps/trone/routes/clients/GestesDuRendezVous.tsx', 'src/apps/trone/routes/clients/Carnet.tsx', 'src/apps/trone/routes/pilotage/Dashboard.tsx']
       .map((f) => /if \((envoyer && )?h\.facture && !h\.deja\) void envoiDeLaPiece\.aRegler\(h\.facture\.id, (appt|a)\.date(, \{ memePasse: true \})?\);/.test(lis(f))));
   dit('... le geste expres d envoi reste au Carnet', true,
