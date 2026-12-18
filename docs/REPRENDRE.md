@@ -2,6 +2,10 @@
 
 État au 15 août 2026. À lire en premier dans une nouvelle session.
 
+## LA MAMAN QUI RÈGLE (MND-5M7N) : 18 décembre 2026, PASSÉ (`supabase/reglage_maman_payeuse_20261218.sql` à 03:47:47Z, NE PAS LE RELANCER)
+
+Demandé par Yéman : mettre sur la fiche d'une cliente le nom de sa maman, qui règle pour elle. Le numéro de la fiche est celui de la maman (tous ses messages portent son profil WhatsApp). La marche des 8 et 15 décembre, faite par SQL faute de Chrome relié : fiche payeuse sv8mfo371y (au même numéro, « Ne sait plus », pas de nouvelles WhatsApp, `payeuseSeulement` : sans elle, une remise de 10 % se serait ajoutée), compte famille fam-5ujlun3724 (elle ★ payeuse, la fille membre), numéro de la fille nommé « Maman ». Repli : `repli_payeuse_mnd_5m7n_20261218` (RLS). Le nom n'est pas dans le fichier (dépôt public) : lu dans le profil WhatsApp du numéro, vérifié par empreinte md5. Effet voulu : sur ce numéro, c'est la maman qui parle (règle du 4 novembre), et les factures de la fille partent à son nom.
+
 ## DEUX FICHES DU CATALOGUE : 17 décembre 2026, EN LIGNE (`supabase/reglage_deux_fiches_du_catalogue_20261217.sql` PASSÉ à 13:27:55Z @ 9d9422470, NE PAS LE RELANCER ; aucune fonction, aucun secret, aucun site, aucun modèle Meta)
 
 - **Rituel Express** (`sv-venue-gbeji-exp`) : 15 000 F quelle que soit la tête, décision de Yéman. 0182 avait posé `priceXof` 15 000 mais laissé `forfaitRemisePct` à 0 : le moteur payait la composition (11 000 à 32 000 F). Le champ est retiré. Au Catalogue, ne pas remettre 0 dans « remise du forfait » sur cette fiche : le prix repartirait à la composition.
