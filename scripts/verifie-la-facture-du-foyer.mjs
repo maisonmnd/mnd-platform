@@ -49,6 +49,9 @@ const FAUTES = [
   /* #7 : le Terminer ne termine plus, l'apres coup ne renvoie plus, chaque tete au tarif de la premiere. */
   { n: 7, fichier: CARNET, avant: '                    if (!terminer) void envoiDeLaPiece.foyer(ids, a.date, { renvoi: true });', apres: '                    void envoiDeLaPiece.foyer(ids, a.date, { renvoi: !terminer });' },
   { n: 7, fichier: CARNET, avant: "if (duJour.some((x) => x.status !== 'honoré')) {", apres: 'if (false) {' },
+  /* 18 décembre 2026 : un jour passé, « Terminer les séances » envoie ; le jour même, rien. */
+  { n: 7, fichier: CARNET, avant: '                    else if (passe) void envoiDeLaPiece.foyer(ids, a.date);', apres: '' },
+  { n: 7, fichier: CARNET, avant: 'const passe = a.date < todayISO();\n                  const envoie', apres: 'const passe = a.date <= todayISO();\n                  const envoie' },
   /* La fenêtre est retirée (Portes, V7) : la fiche du rendez-vous porte le foyer. */
   { n: 7, fichier: GESTES, avant: '    if (!terminer) void envoiDeLaPiece.foyer(ids, appt.date, { renvoi: true });', apres: '    void envoiDeLaPiece.foyer(ids, appt.date);' },
   { n: 7, fichier: ACTIONS, avant: 'const h = honoreSansEncaisser(frais, byId, tarifsDe(frais));', apres: 'const h = honoreSansEncaisser(frais, byId, tarifsDe(rdvs[0]));' },

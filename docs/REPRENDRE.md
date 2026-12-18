@@ -8,7 +8,9 @@ Yéman, le 18 décembre, après avoir dû faire deux gestes pour la séance d'hi
 
 **Ce qui change.** Au Carnet, le menu du statut d'un rendez-vous PASSÉ (`a.date < todayISO()`) qui doit encore (`dueX > 0`) offre de nouveau, en premier, « Terminer la séance · envoyer la facture » : `termineLaSeance(a, true)` honore, émet la facture et l'envoie par `envoiDeLaPiece.aRegler(…, { memePasse: true })` (le modèle `facture_du_rituel`, son PDF et le bouton « Régler »). « Honorer sans prévenir » reste à côté. C'est le geste d'avant la décision M08 (retiré par 1de004212), remis pour les jours passés seulement.
 
-**Ce qui ne change pas.** Le jour même, M08 tient : « Terminer la séance » n'envoie rien, le lien suit son « J'ai terminé ». Le toucher direct « ✓ Honoré » n'envoie rien. La fiche du rendez-vous, le Tableau de bord, La journée et le foyer sont intacts (le foyer d'un jour passé garde ses deux gestes ; à rouvrir si elle le demande).
+**Ce qui ne change pas.** Le jour même, M08 tient : « Terminer la séance » n'envoie rien, le lien suit son « J'ai terminé ». Le toucher direct « ✓ Honoré » n'envoie rien. La fiche du rendez-vous, le Tableau de bord, La journée et le foyer sont intacts (le foyer : voir ci-dessous).
+
+**Le foyer, pareil** (« oui, fais pareil pour le foyer », le même jour) : au Carnet, un jour passé, « Terminer les séances de … · une facture du foyer » honore les séances, émet leurs pièces et envoie aussitôt la facture du foyer (`envoiDeLaPiece.foyer(ids, a.date)`, sans renvoi : une facture déjà partie ne repart pas). Le jour même, « Terminer les séances de … » n'envoie toujours rien (M08). La fiche du rendez-vous n'a pas changé. Banc `verifie-la-facture-du-foyer` (contrôle 7 et deux pannes neuves).
 
 **Bancs.** `verifie-ce-que-savait-la-fenetre` (contrôle 6 et quatre pannes neuves), `verifie-regler-la-seance` (le geste du passé, deux `memePasse` au Carnet), `verifie-mnd-pay` (libellé) ; les bancs qui lisent le Carnet comparés au tronc.
 

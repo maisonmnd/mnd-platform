@@ -109,14 +109,19 @@ dit(5, 'cleDuFoyer : les deux ecritures du numero donnent la meme cle',
      sans envoyer. « Terminer les séances » émet les pièces du foyer, rien ne
      part ; « Envoyer la facture du foyer » reste le geste exprès, après coup,
      en renvoi. La fenêtre « Encaisser le rituel » est retirée (Portes, V7) :
-     la fiche du rendez-vous porte ces deux gestes. */
-  dit(7, 'Carnet : le foyer du jour, terminer sans rien envoyer, un envoi apres coup en renvoi, les deux libelles',
-    [1, 1, 1, 1, 1],
+     la fiche du rendez-vous porte ces deux gestes.
+     UN JOUR PASSÉ, UN SEUL GESTE AU CARNET (18 décembre 2026, « fais pareil
+     pour le foyer ») : « Terminer les séances de … · une facture du foyer »
+     honore et envoie aussitôt, sans renvoi ; le jour même, M08 tient. */
+  dit(7, 'Carnet : le foyer du jour, terminer sans rien envoyer le jour meme, un jour passe terminer envoie, un envoi apres coup en renvoi, les libelles',
+    [1, 1, 1, 1, 1, 1, 1],
     [fois(carnet, 'const duJour = rdvsDuFoyerLeJour(a, appts, clients);'),
-      fois(carnet, 'const ids = piecesDuFoyer(duJour, byId, tarifsDe, { terminer });\n                    if (!terminer) void envoiDeLaPiece.foyer(ids, a.date, { renvoi: true });'),
+      fois(carnet, 'const ids = piecesDuFoyer(duJour, byId, tarifsDe, { terminer });\n                    if (!terminer) void envoiDeLaPiece.foyer(ids, a.date, { renvoi: true });\n                    else if (passe) void envoiDeLaPiece.foyer(ids, a.date);'),
+      fois(carnet, 'const passe = a.date < todayISO();\n                  const envoie = (terminer: boolean) => {'),
       fois(carnet, "if (duJour.some((x) => x.status !== 'honoré')) {"),
-      fois(carnet, '>Terminer les séances de {qui}</button>'),
-      fois(carnet, 'Envoyer la facture du foyer · {qui} ·')]);
+      fois(carnet, ">Terminer les séances de {qui}{passe ? ' · une facture du foyer' : ''}</button>"),
+      fois(carnet, 'Envoyer la facture du foyer · {qui} ·'),
+      (carnet.match(/envoiDeLaPiece\.foyer\(/g) ?? []).length - 1]);
   dit(7, 'la fiche du rendez-vous : le foyer du jour, terminer sans rien envoyer, apres coup en renvoi',
     [1, 1, 1],
     [fois(gestes, 'const duJour = appt.date <= aujourdhui ? rdvsDuFoyerLeJour(appt, rdvs, clients) : [];'),

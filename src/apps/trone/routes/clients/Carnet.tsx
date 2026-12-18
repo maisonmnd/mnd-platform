@@ -1267,16 +1267,21 @@ export default function Carnet() {
                   });
                   const qui = prenomsDuFoyer(duJour, clients);
                   const dus = duJour.filter((x) => x.status === 'honoré' && apptDueXof(x, byId) > 0);
+                  const passe = a.date < todayISO();
                   const envoie = (terminer: boolean) => {
                     setMenuFor(null);
-                    /* TERMINER N'ENVOIE RIEN (décision M08, 15 décembre 2026) : les
-                       séances s'honorent, leurs pièces s'émettent ; la facture du
-                       foyer part ensuite, d'un geste exprès. */
+                    /* TERMINER N'ENVOIE RIEN LE JOUR MÊME (décision M08, 15 décembre
+                       2026) : les séances s'honorent, leurs pièces s'émettent ; la
+                       facture du foyer part ensuite, d'un geste exprès.
+                       UN JOUR PASSÉ, UN SEUL GESTE (18 décembre 2026, « fais pareil
+                       pour le foyer ») : terminer les séances envoie aussitôt la
+                       facture du foyer, sans renvoyer ce qui est déjà parti. */
                     const ids = piecesDuFoyer(duJour, byId, tarifsDe, { terminer });
                     if (!terminer) void envoiDeLaPiece.foyer(ids, a.date, { renvoi: true });
+                    else if (passe) void envoiDeLaPiece.foyer(ids, a.date);
                   };
                   if (duJour.some((x) => x.status !== 'honoré')) {
-                    return <button onClick={() => envoie(true)}>Terminer les séances de {qui}</button>;
+                    return <button onClick={() => envoie(true)}>Terminer les séances de {qui}{passe ? ' · une facture du foyer' : ''}</button>;
                   }
                   return dus.length >= 2 ? (
                     <button onClick={() => envoie(false)}>
