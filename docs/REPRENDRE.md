@@ -2,6 +2,16 @@
 
 État au 15 août 2026. À lire en premier dans une nouvelle session.
 
+## LE SOUFFLE SE DIT « LAVAGE FRAÎCHEUR » : 18 décembre 2026, EN BASE (réglage `reglage_le_souffle_lavage_fraicheur_20261218.sql` PASSÉ à 16:17Z @ 58729d5ea ; une donnée du catalogue seule : aucun code, aucune fonction, aucune publication, aucun secret, aucun modèle Meta)
+
+« Je n'aime pas lavage doux qui est sur le lavage Le Souffle. Peux-tu avoir un nom plus vendeur ? » (Yéman). Quatre noms proposés (fraîcheur, légèreté, éclat, express), elle choisit « lavage fraîcheur ». Les mots en clair d'une prestation doivent donc VENDRE ce qu'elle emporte, tout en disant ce que c'est : à garder en tête pour les prochains.
+
+- **Ce qui a changé**, dans `catalog_services.data.enClair` : `sv-plt-05-ess-c` (KLƆKLƆ™ Essentiel · Le Souffle) de « lavage doux » à « lavage fraîcheur » ; `sv-venue-gbeji-exp` (Rituel Express · lavage et retouche, le même lavage suivi d'une retouche) de « lavage doux et retouche des racines » à « lavage fraîcheur et retouche des racines ». Plus aucune prestation ne porte « lavage doux ». Relu en base par l'agent de mise en ligne, puis par la session avec la clé publiable.
+- **Repli** : `repli_catalog_services_20261218_le_souffle` (les deux lignes d'avant, RLS activée). Retour en arrière : remettre `data` depuis le repli.
+- **Ne pas relancer** n'est pas un risque ici (la garde ne touche qu'une ligne qui porte encore les anciens mots), mais c'est inutile.
+- **Les bancs gardent « lavage doux »** dans leurs jeux d'essai (`verifie-en-clair`, `verifie-l-equipe-du-matin`, d'autres) : ce sont des exemples figés, et `verifie-en-clair` relit le réglage du 25 novembre tel qu'il a été passé. Rien à y changer.
+- **Pas regardé avec elle**, et aucun message réel envoyé : la prochaine facture ou le prochain rappel d'un Souffle le montrera. Les écrans ouverts du Trône et de Ma Couronne prennent le mot à leur prochaine synchronisation du catalogue.
+
 ## RUBIS, LOT 4a, L'ENTRÉE DEPUIS LE RENDEZ-VOUS DU JOUR : 18 décembre 2026, EN LIGNE (Trône build 20261218154224 @ 1704d8989, 655/655 identiques au servi ; le Trône seul, aucune fonction, aucune migration, aucun secret, aucun réglage, aucun modèle Meta)
 
 Le lot 4 (« continue », 18 décembre) en trois morceaux : 4a l'entrée depuis le rendez-vous du jour, 4b les trois prix en fiches du Catalogue, 4c la page des règles. 4a d'abord, parce qu'il ne touche à rien d'autre.
