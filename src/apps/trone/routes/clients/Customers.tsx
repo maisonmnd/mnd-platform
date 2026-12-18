@@ -27,6 +27,8 @@ import {
   enAttente, nomPropose, refuserEnfant, useEnfantsDeclares, validerEnfant, type EnfantDeclare,
 } from '../../../../shared/enfants';
 import { ageDe, estMineur, tetesPortees } from '../../../../shared/accounts';
+import { lignesDesPayeurs, reglePourLesSiens } from '../../../../shared/payeurs-pur';
+import { RegistreDesPayeurs } from './RegistreDesPayeurs';
 import { CHEVEU_DIT, verdictCheveu } from '../../../../shared/cheveu-libre-pur';
 import { demenageLeCompte, demenagementsProposes } from '../../../../shared/compte-ma-couronne-pur';
 import { SIGNAL_NOMS, litObservation, type SignalCle } from '../../../../shared/persona';
@@ -748,8 +750,8 @@ export default function Customers() {
   const aValider = enAttente(declarations, branch.id);
 
   /* ----- Registres — La Maison, la Diaspora, les clientes de passage ----- */
-  const [view, setView] = useState<'maison' | 'diaspora' | 'passage' | 'visiteur' | 'sortie'>(
-    () => vueDe<'maison' | 'diaspora' | 'passage' | 'visiteur' | 'sortie'>('view', ['maison', 'diaspora', 'passage', 'visiteur', 'sortie'], 'maison'),
+  const [view, setView] = useState<'maison' | 'diaspora' | 'passage' | 'visiteur' | 'sortie' | 'payeurs'>(
+    () => vueDe<'maison' | 'diaspora' | 'passage' | 'visiteur' | 'sortie' | 'payeurs'>('view', ['maison', 'diaspora', 'passage', 'visiteur', 'sortie', 'payeurs'], 'maison'),
   );
   /* La vue se garde à chaque geste (sessionStorage, par onglet du poste). */
   useEffect(() => {
@@ -803,6 +805,13 @@ export default function Customers() {
      Visiteurs, 12 août). Le compteur des têtes couronnées, lui, ne bouge pas. */
   const passageCount = passageClients.length;
   const visiteurCount = visiteurClients.length;
+  /* LES PAYEURS — 18 décembre 2026 : ceux qui règlent pour les siens sans se
+     coiffer (`payeuseSeulement`). Ils n'entraient dans aucun registre et ne
+     sortaient que par la recherche ; une mère, un mari. Voir payeurs-pur. */
+  const payeurClients = useMemo(() => clients.filter(reglePourLesSiens), [clients]);
+  const payeurCount = payeurClients.length;
+  const [famillesDuCarnet] = useFamilies();
+  const lignesPayeurs = useMemo(() => lignesDesPayeurs(clients, famillesDuCarnet, today), [clients, famillesDuCarnet, today]);
 
   /* ── LES DEUX GESTES DE LA RUBRIQUE ────────────────────────────────
      « La ramener » POSE UN VERROU, il ne se contente pas d'effacer la marque :
@@ -1060,6 +1069,8 @@ export default function Customers() {
               ? tetesBilan
             : view === 'passage'
             ? passageClients
+            : view === 'payeurs'
+            ? payeurClients
             : view === 'sortie'
             ? sortieClients
             : view === 'visiteur'
@@ -1107,7 +1118,7 @@ export default function Customers() {
     }
     return arr;
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [clients, maisonClients, passageClients, tetesNouvelles, tetesAnniversaire, tetesEnLigne,
+  }, [clients, maisonClients, passageClients, payeurClients, tetesNouvelles, tetesAnniversaire, tetesEnLigne,
     focus, seg, q, sort, stats, view, bandsCrm, rangDuCalibre, palierFiltre, palierParTete, membresDeLAudienceVue, prixVisibles]);
 
   /* ── LE GESTE GROUPÉ (26 août) ────────────────────────────────────
@@ -1223,7 +1234,7 @@ export default function Customers() {
   const colonnesEnPlus = (Object.keys(NOM_DES_COLONNES) as (keyof ColonnesEnPlus)[]).filter((k) => k !== 'depense' || prixVisibles);
   /* CE QUI FILTRE SE DIT, et se défait d'un geste. */
   const filtresActifs = [
-    view !== 'maison' ? ({ diaspora: 'Diaspora', passage: 'De passage', visiteur: 'Visiteurs', sortie: 'Inactives' } as const)[view] : '',
+    view !== 'maison' ? ({ diaspora: 'Diaspora', passage: 'De passage', visiteur: 'Visiteurs', sortie: 'Inactives', payeurs: 'Payeurs' } as const)[view] : '',
     view === 'maison' && seg !== 'Tous' ? `Segment ${seg}` : '',
     view === 'maison' && palierFiltre !== 'Tous' ? `Palier ${palierFiltre}` : '',
   ].filter(Boolean);
@@ -1446,6 +1457,19 @@ export default function Customers() {
             Visiteurs <span className="count">{visiteurCount}</span>
           </button>
         )}
+        {/* LES PAYEURS — même règle : une Maison sans tiers payeur n'a pas à
+            lire un compteur à zéro. */}
+        {payeurCount > 0 && (
+          <button
+            className={`trc-chip ${view === 'payeurs' ? 'is-active' : ''}`}
+            onClick={() => setView('payeurs')}
+            style={{ fontSize: 12, padding: '9px 18px' }}
+            title="Ceux qui règlent pour les siens sans se coiffer : une mère, un mari"
+            data-registre-chip="payeurs"
+          >
+            Payeurs <span className="count">{payeurCount}</span>
+          </button>
+        )}
       </div>
       {view === 'maison' && (
         <div style={{ display: 'flex', gap: 10, marginBottom: 18, flexWrap: 'wrap' }}>
@@ -1538,6 +1562,17 @@ export default function Customers() {
           le jour où l’un d’eux s’assied, il rejoint La Maison de lui-même. Les fiches créées au comptoir,
           elles, naissent « de passage » et vivent dans leur registre.
         </div>
+      )}
+      {view === 'payeurs' && (
+        <RegistreDesPayeurs
+          lignes={lignesPayeurs}
+          clients={clients}
+          onOuvre={ouvreLaFiche}
+          onEmail={(id, email) => {
+            clientsStore.set((prev) => prev.map((c) => (c.id === id ? { ...c, email } : c)));
+            toast('E-mail posé : son compte Ma Couronne s’ouvrira sur les siens.');
+          }}
+        />
       )}
 
       {view === 'sortie' && (
@@ -1632,6 +1667,9 @@ export default function Customers() {
         </div>
       )}
 
+      {/* LE REGISTRE DES PAYEURS A SA FORME (plus haut) : la grille du carnet
+          ne paraît pas sous lui, sauf en recherche, qui traverse tout. */}
+      {(view !== 'payeurs' || enRecherche) && (
       <div className="trc-sheet trv-cl-liste">
         <div className="trc-sheet__head trv-cl-tete" style={{ gridTemplateColumns: grille }}>
           <span>Cliente</span>
@@ -1858,6 +1896,7 @@ export default function Customers() {
           );
         })}
       </div>
+      )}
 
       {intake && <IntakeModal onClose={() => setIntake(false)} personas={personas} />}
       {civilites && <FenetreDesCivilites onClose={() => setCivilites(false)} />}

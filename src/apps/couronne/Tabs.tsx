@@ -34,7 +34,7 @@ const nomsDesIngredients = (slugs: string[]): string =>
 import { serieDesComptages } from '../../shared/comptages';
 import { CourbeDesJauges, CourbeDeLaPousse } from '../../ds/courbes';
 import { derniereCouleur, ouvertureDuProgramme, suivreLeProtocole, useProtocoles, protocoleNatif, etapesPourLaTete, MOT_DE_L_ETAT } from '../../shared/protocoles';
-import { ageDe, tetesPortees, statutFidelite, type StatutFidelite } from '../../shared/accounts';
+import { ageDe, estMineur, tetesPortees, statutFidelite, type StatutFidelite } from '../../shared/accounts';
 import { catalogueDuCheveu, verdictCheveu, type Cheveu } from '../../shared/cheveu-libre-pur';
 import { corrigerNaissance, declarationsDe, rattacherEnfant, nomPropose, useEnfantsDeclares } from '../../shared/enfants';
 import { invoiceTotal, invoicesStore, useInvoices, type Invoice, type InvoiceLine } from '../../shared/finance';
@@ -1705,7 +1705,10 @@ function MesEnfants({ toast }: { toast: (m: string) => void }) {
 
   return (
     <>
-      {parenteConnue && <div className="mc-sectionlabel" style={{ margin: '22px 0 10px' }}>{t('Mes enfants')}</div>}
+      {/* « MES ENFANTS » quand ce sont des enfants ; « MON FOYER » dès qu'une
+          tête adulte est portée (le payeur qui gère tout, 18 décembre 2026 :
+          une épouse n'est pas un enfant). */}
+      {parenteConnue && <div className="mc-sectionlabel" style={{ margin: '22px 0 10px' }}>{t(mesTetes.every((e) => estMineur(e, aujourdhui)) ? 'Mes enfants' : 'Mon foyer')}</div>}
 
       {parenteConnue && mesTetes.length === 0 && attente.length === 0 && (
         <div className="mc-emptyline" style={{ lineHeight: 1.55 }}>
@@ -1718,7 +1721,11 @@ function MesEnfants({ toast }: { toast: (m: string) => void }) {
           sous chaque ligne. */}
       {mesTetes.map((e) => {
         const a = ageDe(e.birthday, aujourdhui);
-        const ouverte = corrigeId === e.id;
+        /* UNE TÊTE ADULTE PORTÉE (payeur qui gère tout) : son nom, rien de
+           plus. Ni âge, ni date de naissance à corriger — on ne demande pas
+           la naissance d'une épouse à son mari. */
+        const enfant = estMineur(e, aujourdhui) || client.payeuseSeulement !== true;
+        const ouverte = enfant && corrigeId === e.id;
         const corriger = async () => {
           const r = await corrigerNaissance(e.id, dateCorrigee, aujourdhui);
           if (!r.ok) { setErrCorrige(r.erreur ? t(r.erreur) : t('La correction n’a pas pu passer.')); return; }
@@ -1728,6 +1735,7 @@ function MesEnfants({ toast }: { toast: (m: string) => void }) {
         return (
           <div key={e.id} className="mc-crownstatus" style={{ marginTop: 8 }}>
             <span className="mc-crownstatus__filet" />
+            {enfant ? (
             <button
               type="button"
               onClick={() => {
@@ -1745,6 +1753,11 @@ function MesEnfants({ toast }: { toast: (m: string) => void }) {
                 <span className="mc-pillseal">{a === undefined ? t('âge à préciser') : a > 1 ? t('{n} ans', { n: a }) : t('{n} an', { n: a })}</span>
               </div>
             </button>
+            ) : (
+              <div className="mc-crownstatus__top">
+                <span style={{ fontFamily: 'var(--font-serif)', fontSize: 17, color: 'var(--color-indigo)' }}>{e.name}</span>
+              </div>
+            )}
             {ouverte && (
               <div style={{ marginTop: 10 }}>
                 <div className="mc-field-label">{t('Changer sa date de naissance')}</div>

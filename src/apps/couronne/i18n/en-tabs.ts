@@ -282,6 +282,7 @@ export const EN_TABS: Record<string, string> = {
   '{prenom} est sur votre compte, réservez pour {prenom} dès maintenant.': '{prenom} is on your account. You can book for {prenom} now.',
   'Un enfant à inscrire ?': 'A child to register?',
   'Mes enfants': 'My children',
+  'Mon foyer': 'My household',
   'Vos enfants peuvent avoir leurs propres rendez-vous, à leur nom, avec leur suivi. C’est vous qui réservez et réglez pour eux.':
     'Your children can have their own appointments, in their name, with their own journey. You book and pay for them.',
   'La correction n’a pas pu passer.': 'The correction could not go through.',

@@ -79,7 +79,13 @@ export const estKids = (
 /** LES TÊTES QU'UN PARENT PORTE — les mineurs de sa famille, lui excepté.
 
     À dix-huit ans, l'enfant en sort de lui-même : ses données lui appartiennent.
-    Le lien de famille, lui, demeure — le parent peut continuer à régler. */
+    Le lien de famille, lui, demeure — le parent peut continuer à régler.
+
+    SAUF LE PAYEUR QUI NE SE COIFFE PAS (18 décembre 2026, migration 0303) :
+    « c'est le mari qui gère son compte entièrement » (Yéman). Marqué
+    `payeuseSeulement`, il porte TOUS les siens, adultes compris — la même
+    règle que la base (`est_ma_tete`, 0303). Un parent qui se coiffe aussi
+    garde la règle des mineurs. */
 export function tetesPortees(parent: Client, clients: Client[], families: Family[], aujourdhui: string): Client[] {
   /* LE LIEN PERDU N'EST PAS UNE FAMILLE ABSENTE (14 août, Valerie) : une
      copie froide poussée par le téléphone peut effacer `familyId` sur la
@@ -88,8 +94,9 @@ export function tetesPortees(parent: Client, clients: Client[], families: Family
   const fam = (parent.familyId ? families.find((f) => f.id === parent.familyId) : undefined)
     ?? families.find((f) => f.payerClientId === parent.id);
   if (!fam || fam.payerClientId !== parent.id) return [];
+  const gereTout = parent.payeuseSeulement === true;
   return clients
-    .filter((c) => c.id !== parent.id && c.familyId === fam.id && estMineur(c, aujourdhui) && !c.archived)
+    .filter((c) => c.id !== parent.id && c.familyId === fam.id && !c.archived && (gereTout || estMineur(c, aujourdhui)))
     .slice()
     /* De l'aîné au plus jeune — c'est ainsi qu'une famille nomme ses enfants,
        et l'ordre ne doit pas changer d'un anniversaire à l'autre. */
