@@ -41,7 +41,7 @@ import { type Service } from '../../../../shared/catalog';
 import {
   Avatar, PayStatusPill, RdvModal, ReminderBell, SourceBadge, type RdvInitial,
   addDaysISO, apptLabelDit, apptNetXof, apptGammeXof, apptPayState, montantDuCarnet, apptDueXof, apptDepositCreditXof, apptDurationMin, frDay, frShortAn, timeToMin, todayISO, useBranchAppointments, useBranchClients, useServicesById,
-  tarifsDuRituel, PortesWhatsApp, DrillModal, type Drill,
+  tarifsDuRituel, PortesWhatsApp, DrillModal, type Drill, lienDeLaConsultation,
 } from './_shared';
 import { cancelAppointmentPayment, deshonoreLeRituel, emettreLaPieceDuRituelRegle, factureAEnvoyer, honoreSansEncaisser, piecesDuFoyer, prenomsDuFoyer } from './actions';
 import { pieceDuRendezVous } from '../vente/journee-de-caisse-pur';
@@ -1116,6 +1116,10 @@ export default function Carnet() {
                 {a.date === todayISO() && a.status !== 'annulé' && !sansPrix && (
                   <>
                     <button onClick={() => { setDirectAppt(a); setMenuFor(null); }}>En direct · son devis, son règlement</button>
+                    {/* SA CONSULTATION, ELLE DÉJÀ ASSISE (Rubis, lot 4a, 18 décembre 2026). */}
+                    {a.clientId && (
+                      <button data-carnet="la-consultation" onClick={() => { setMenuFor(null); navigate(lienDeLaConsultation(a.clientId)); }}>La consultation · son bilan, ses propositions</button>
+                    )}
                     <div className="trc-menu__filet" role="separator" />
                   </>
                 )}

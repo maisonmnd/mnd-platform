@@ -2,6 +2,17 @@
 
 État au 15 août 2026. À lire en premier dans une nouvelle session.
 
+## RUBIS, LOT 4a, L'ENTRÉE DEPUIS LE RENDEZ-VOUS DU JOUR : 18 décembre 2026, CONSTRUIT (à mettre en ligne : le Trône seul ; aucune fonction, aucune migration, aucun secret, aucun réglage, aucun modèle Meta)
+
+Le lot 4 (« continue », 18 décembre) en trois morceaux : 4a l'entrée depuis le rendez-vous du jour, 4b les trois prix en fiches du Catalogue, 4c la page des règles. 4a d'abord, parce qu'il ne touche à rien d'autre.
+
+- **Ce qui change pour elle.** Un rendez-vous d'aujourd'hui (pas annulé, avec ses prix) offre « La consultation » à deux endroits : dans la fiche du rendez-vous, à côté de « En direct » (`data-fiche-rdv="la-consultation"`), et dans le menu de son statut au Carnet, sous « En direct · son devis, son règlement » (`data-carnet="la-consultation"`, « La consultation · son bilan, ses propositions »). Un toucher : Rubis s'ouvre, la cliente déjà assise, « Quel bilan ? » devant elle.
+- **Le chemin.** `lienDeLaConsultation(id)` (`routes/clients/_shared.tsx`) écrit `/la-consultation?cliente=<id>`. `LaConsultation` lit le paramètre, ajoute la cliente aux cartes (même hors du jour ou de la recherche), l'assoit, puis efface le paramètre (`replace`) : un retour arrière ne la rassoit pas. Si le carnet n'est pas encore lu, il attend ; si elle n'est pas de cette Maison, l'écran le dit (« cherchez-la par son nom »).
+- **Un seul geste d'asseoir.** `asseoirLaCliente(S, c)` (`shared/rubis-vue-pur.ts`) est ce que faisait le toucher de sa carte, sorti du moteur : la cliente d'avant garde son brouillon (bilan, réponses, prix pour elle), la nouvelle reprend le sien s'il existe ; `null` si elle est déjà assise. La carte et l'entrée par le lien passent par la même fonction.
+- **La fiche du rendez-vous enregistre d'abord.** Comme « En direct » : si la fiche a bougé, `save(status, va)` ; la consultation ne s'ouvre qu'une fois le rendez-vous écrit (ou tout de suite si rien n'a bougé).
+
+Bancs : verifie-rubis 91/91 (section 4, 4a1 à 4a8) ; banc-rubis 144/144 (section 10 : depuis le menu du Carnet, puis depuis la fiche du rendez-vous, la page sur `#/la-consultation` sans paramètre, Mme K. du banc assise ; capture `rubis-19-sa-consultation-depuis-le-carnet`) ; tsc 0 ; 13 bancs voisins verts (ce-que-savait-la-fenetre, l-acces-en-direct, les-entrees-de-la-vente, les-frais-offerts, regler-la-seance, calendrier, la-reprise-nue, les-objectifs-des-fauteuils, sortie, le-parcours-du-foyer, les-fiches-de-procedure, le-carnet-des-consultations, le-programme-du-devis). Rien essayé avec elle : son premier toucher sur un vrai rendez-vous du jour sera l'essai.
+
 ## RUBIS, LOT 3b, LES VENUES D'APRÈS ET LE SURPLUS D'ACOMPTE : 18 décembre 2026, EN LIGNE (devis-en-direct v12 « 2026-12-18-c », verify_jwt false gardé, lue au GET à 15:24Z ; Trône build 20261218152617 @ dcefdee92, Ma Couronne build 20261218152617 @ dcefdee92, gh-pages trone 326d09d75 et couronne 21faed632 à 15:28–15:29Z, 655/655 et 319/319 identiques au servi ; aucune migration, aucun secret, aucun modèle Meta ; rien d'essayé avec une vraie cliente)
 
 La suite de 3a (« construis lot 3 », 18 décembre). Sa règle L37 : « à chaque venue, l'acompte compte d'abord sur la séance ». Ce qui dépasse la séance passe à la venue suivante ; chaque venue paie ce qui se fait ce jour-là.

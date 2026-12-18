@@ -1981,6 +1981,10 @@ type ProprietesDuRdv = {
    L'écran « posé » offre « Un autre rendez-vous » et « Le modifier » sans
    fermer la fenêtre : la fiche repart à neuf (une nouvelle clé), ou rouvre
    au même écran le rendez-vous qu'on vient de poser. */
+/** Le chemin de sa consultation, elle déjà assise (Rubis, lot 4a) : le Carnet
+    et la fiche du rendez-vous du jour y mènent. */
+export const lienDeLaConsultation = (clientId: string): string => `/la-consultation?cliente=${encodeURIComponent(clientId)}`;
+
 export function RdvModal(p: ProprietesDuRdv) {
   const [tour, setTour] = useState<{ n: number; appt?: Appointment }>({ n: 0 });
   return (
@@ -4195,6 +4199,16 @@ function RdvModalCorps({
     if (!appt || !onEnDirect) return;
     if (!rienNaBouge && !save(status, () => onEnDirect(appt))) return;
     onEnDirect(appt);
+  };
+  /* LA CONSULTATION DEPUIS LE RENDEZ-VOUS DU JOUR (Rubis, lot 4a, 18 décembre
+     2026) : sa consultation s'ouvre, elle déjà assise. Le jour même, jamais
+     annulé, les mêmes yeux que les prix ; ce qui a bougé s'enregistre d'abord. */
+  const consultationSOffre = !!appt && !!appt.clientId && appt.status !== 'annulé' && appt.date === todayISO() && !sansPrix;
+  const ouvreLaConsultation = () => {
+    if (!appt) return;
+    const va = () => { onClose(); navigate(lienDeLaConsultation(appt.clientId)); };
+    if (!rienNaBouge && !save(status, va)) return;
+    va();
   };
 
   const remove = async () => {
@@ -6788,6 +6802,11 @@ function RdvModalCorps({
                 {enDirectSOffre && (
                   <button type="button" className="trc-rdv3__lien trc-rdv3__lien--clair" onClick={ouvreEnDirect} title="Son devis et son règlement, en direct">
                     En direct
+                  </button>
+                )}
+                {consultationSOffre && (
+                  <button type="button" className="trc-rdv3__lien trc-rdv3__lien--clair" data-fiche-rdv="la-consultation" onClick={ouvreLaConsultation} title="Sa consultation : son bilan, ses propositions">
+                    La consultation
                   </button>
                 )}
                 {/* UN RITUEL RÉGLÉ NE S'ENCAISSE PAS DEUX FOIS (11 août), mais

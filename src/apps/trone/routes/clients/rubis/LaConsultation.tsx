@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
+import { useSearchParams } from 'react-router-dom';
 import { createStore, uid, useStore } from '../../../../../shared/store';
 import { bindDocument } from '../../../../../shared/sync';
 import { useBranch } from '../../../../../shared/branches';
@@ -30,7 +31,7 @@ import { acompteDuDevisALaSeance } from '../../../../../shared/programme-du-devi
 import { jetonDuDevis, parametreDuDevis } from '../../../../../shared/devis-en-direct';
 import { fmtMoney } from '../../../../../shared/currency';
 import { coeurDuNumero, memeNumero } from '../../../../../shared/recherche-des-clientes-pur';
-import { ETAT_INITIAL, vueRubis, type ContexteRubis, type DonneesRubis, type EtatRubis } from '../../../../../shared/rubis-vue-pur';
+import { ETAT_INITIAL, asseoirLaCliente, vueRubis, type ContexteRubis, type DonneesRubis, type EtatRubis } from '../../../../../shared/rubis-vue-pur';
 import { BLOCS_COMMUNS_RUBIS, FICHES_RUBIS } from '../../../../../shared/rubis-fiches-pur';
 import { ficheDeLaCle, lignesDeRubis } from '../../../../../shared/rubis-catalogue-pur';
 import {
@@ -161,6 +162,12 @@ export default function LaConsultation() {
   /* Une nouvelle venue dont le numéro est déjà au carnet : sa fiche prise (son identifiant), ou « neuve » (une autre tête). */
   const [ficheChoisie, setFicheChoisie] = useState<Record<string, string>>({});
 
+  /* L'ENTRÉE DEPUIS SON RENDEZ-VOUS DU JOUR (lot 4a) : `?cliente=<id>`, posé
+     par le Carnet ou la fiche du rendez-vous. Elle s'assoit comme au toucher
+     de sa carte, puis le paramètre s'efface. */
+  const [params, setParams] = useSearchParams();
+  const clienteDemandee = params.get('cliente') ?? '';
+
   const maintenant = Date.now();
   const aujourdhui = momentDuSalon(maintenant).jour;
   const argent = (n: number) => fmtMoney(n, currency);
@@ -185,8 +192,9 @@ export default function LaConsultation() {
         .forEach((c) => ajoute(c.id));
     }
     if (typeof S.client === 'string' && S.client !== CLE_NOUVELLE) ajoute(S.client);
+    if (clienteDemandee) ajoute(clienteDemandee);
     return ids;
-  }, [duJour, deLaBranche, q, chiffres, S.client]);
+  }, [duJour, deLaBranche, q, chiffres, S.client, clienteDemandee]);
 
   const clientes = useMemo(() => montrees.map((id) => {
     const c = deLaBranche.find((x) => x.id === id);
@@ -360,6 +368,25 @@ export default function LaConsultation() {
     if (Object.keys(m).length) brouillonStore.set((prev) => ({ ...prev, ...m }) as EtatRubis);
     if (reprise) setAvis(reprise);
   };
+
+  /* Elle arrive de son rendez-vous du jour (lot 4a) : elle s'assoit, une fois,
+     comme au toucher de sa carte ; son brouillon et sa consultation du jour
+     reprennent s'ils existent. */
+  useEffect(() => {
+    if (!clienteDemandee) return;
+    const elle = (clientes as Array<{ cle?: unknown; locks?: unknown; longueur?: unknown }>).find((x) => x.cle === clienteDemandee);
+    if (!elle && clients.length === 0) return; /* le carnet n'est pas encore lu */
+    if (elle) {
+      const m = asseoirLaCliente(brouillonStore.get(), elle as { cle: string; locks?: unknown; longueur?: unknown });
+      if (m) pose(m);
+    } else {
+      setAvis('Cette cliente n’est pas au carnet de cette Maison : cherchez-la par son nom.');
+    }
+    const suite = new URLSearchParams(params);
+    suite.delete('cliente');
+    setParams(suite, { replace: true });
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [clienteDemandee, clients.length]);
 
   const ctxDeBase: Omit<ContexteRubis, 'places'> = {
     maintenant, pose, clientes: clientes as unknown as ContexteRubis['clientes'], cleNouvelle: CLE_NOUVELLE,

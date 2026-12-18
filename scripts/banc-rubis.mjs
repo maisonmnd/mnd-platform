@@ -29,6 +29,8 @@
         page, sans le redemander ; puis (lot 3b) « Poser » la semaine 4 :
         la venue va au Carnet avec son devis et sa semaine, sans acompte
         demandé, et « Créer la facture » se retire d'un programme à venues ;
+    10. (lot 4a) le menu de son rendez-vous du jour au Carnet, puis sa fiche,
+        ouvrent sa consultation, elle déjà assise ;
      6. au téléphone, rien ne déborde.
    L'horloge est figée au vendredi 18 décembre 2026, 10 h à Cotonou. Toutes les
    données sont inventées. */
@@ -778,6 +780,58 @@ dit('sa fiche montre le meme programme, avec son devis', /Son programme · MND-D
 await evalue(`document.querySelector('.trv-prog--fiche')?.scrollIntoView({ block: 'center' }); true`);
 await attend(400);
 await photo('rubis-16-son-programme-sur-sa-fiche');
+
+/* ── 10. L'ENTRÉE DEPUIS SON RENDEZ-VOUS DU JOUR (lot 4a) ──
+   Au Carnet, le menu de son rendez-vous du jour, puis sa fiche, mènent à sa
+   consultation : elle y est assise, comme au toucher de sa carte, et le
+   paramètre s'efface. */
+const personneAssise = () => evalue(`(() => { localStorage.setItem('trone::mnd_rubis_brouillon', ${JSON.stringify(JSON.stringify(VIDE))}); return true; })()`);
+const assiseDansRubis = async () => {
+  await attendQue(`location.hash.startsWith('#/la-consultation') && (JSON.parse(localStorage.getItem('trone::mnd_rubis_brouillon') || '{}')).client === 'cl-k'`, 8000);
+  await attend(600);
+  return { hash: await evalue('location.hash'), client: ((await lu('mnd_rubis_brouillon')) ?? {}).client };
+};
+await personneAssise();
+await evalue('location.reload()');
+await attend(6000);
+await ouvre('#/carnet');
+await attendQue(`document.querySelectorAll('button[aria-haspopup="menu"]').length > 0`, 10000);
+const parLeMenu = await evalue(`(async () => {
+  const pause = (n) => new Promise((r) => setTimeout(r, n));
+  for (const p of [...document.querySelectorAll('.trc-sheet__row button[aria-haspopup="menu"]')]) {
+    if (!(p.closest('.trc-sheet__row')?.innerText ?? '').includes('Mme K. du banc')) continue;
+    p.click(); await pause(300);
+    const b = document.querySelector('button[data-carnet="la-consultation"]');
+    if (b) { const t = b.textContent.trim(); b.click(); return t; }
+    p.click(); await pause(200);
+  }
+  return '';
+})()`);
+dit('au Carnet, le menu de son rendez-vous du jour offre sa consultation', parLeMenu === 'La consultation · son bilan, ses propositions', parLeMenu);
+const apresMenu = await assiseDansRubis();
+dit('… qui s ouvre, elle deja assise, le parametre efface', apresMenu.client === 'cl-k' && /^#\/la-consultation$/.test(apresMenu.hash), JSON.stringify(apresMenu));
+dit('… sa carte est celle qu on a touchee', /Mme K\. du banc/.test(plat(await evalue('document.body.innerText'))), '');
+await photo('rubis-19-sa-consultation-depuis-le-carnet');
+await personneAssise();
+await evalue('location.reload()');
+await attend(6000);
+await ouvre('#/carnet');
+await attendQue(`document.querySelectorAll('.trc-sheet__row').length > 0`, 10000);
+const parLaFiche = await evalue(`(async () => {
+  const pause = (n) => new Promise((r) => setTimeout(r, n));
+  const lignes = [...document.querySelectorAll('.trc-sheet__row')].filter((r) => (r.innerText ?? '').includes('Mme K. du banc')).slice(0, 8);
+  for (const r of lignes) {
+    (r.querySelector('.trc-time') ?? r).click(); await pause(900);
+    const b = document.querySelector('button[data-fiche-rdv="la-consultation"]');
+    if (b) { const t = b.textContent.trim(); b.click(); return t; }
+    document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true })); await pause(500);
+  }
+  return '';
+})()`);
+dit('la fiche de son rendez-vous du jour offre « La consultation »', parLaFiche === 'La consultation', parLaFiche);
+const apresFiche = await assiseDansRubis();
+dit('… qui s ouvre, la fiche fermee, elle deja assise', apresFiche.client === 'cl-k' && /^#\/la-consultation$/.test(apresFiche.hash)
+  && !(await evalue(`!!document.querySelector('button[data-fiche-rdv="la-consultation"]')`)), JSON.stringify(apresFiche));
 
 dit('aucune erreur dans la page', erreurs.length === 0, erreurs.length ? erreurs.slice(0, 3).join(' | ') : 'aucune');
 console.log(ko === 0 ? '\nRubis tient : la cliente du jour, la consultation, ses propositions, son telephone en direct, le bilan remis et ce qu il ecrit, son carnet, son programme.' : `\n${ko} controle(s) en echec.`);

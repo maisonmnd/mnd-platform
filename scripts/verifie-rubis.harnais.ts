@@ -10,11 +10,16 @@
    3. LES EFFETS (rubis-effets-pur) : ce que la consultation écrit au Trône.
       Le total de la pièce est celui de l'écran AU FRANC PRÈS ; rien n'est
       promis qui n'existe pas ; la séance ne prend que les lignes du jour.
+   4. L'ENTRÉE DEPUIS SON RENDEZ-VOUS DU JOUR (lot 4a) : elle s'assoit comme
+      au toucher de sa carte (le même geste, `asseoirLaCliente`), le
+      brouillon de celle d'avant gardé ; le Carnet et la fiche du rendez-vous
+      y mènent, le jour même.
 
    Le moteur lui-même est comparé à la maquette validée, écran par écran, par
    un oracle hors dépôt (8 000 rendus). Ce banc-ci garde ce qui se voit d'ici :
    il tourne sur un catalogue INVENTÉ et des têtes inventées (« Mme K. »). */
-import { ETAT_INITIAL, vueRubis, type ClienteRubis, type ContexteRubis, type DonneesRubis, type EtatRubis } from '../src/shared/rubis-vue-pur';
+import { readFileSync } from 'node:fs';
+import { ETAT_INITIAL, asseoirLaCliente, vueRubis, type ClienteRubis, type ContexteRubis, type DonneesRubis, type EtatRubis } from '../src/shared/rubis-vue-pur';
 import { BLOCS_COMMUNS_RUBIS, FICHES_RUBIS } from '../src/shared/rubis-fiches-pur';
 import {
   CLES_INCLUSES_DE_RUBIS, LIGNES_DE_RUBIS, PRIX_PROPRES_DE_RUBIS, cleDeLaFiche, ficheDeLaCle, lignesDeRubis,
@@ -482,6 +487,42 @@ const pieceDe = (f: FaitsDeRubis): Invoice | null => {
     etapeDuTelephone({ lienDuDevis: { place: { jour: '2026-12-21', heure: '10:00' }, paiement: { moyen: 'accueil', montantXof: 0 } } }).rang,
   ]);
   dit('l acompte réglé à l accueil se dit à part', 'Place confirmée · règle à l’accueil', etapeDuTelephone({ lienDuDevis: { paiement: { moyen: 'accueil', montantXof: 0 } } }).dit);
+}
+
+/* ══ 4 · L'ENTRÉE DEPUIS SON RENDEZ-VOUS DU JOUR (lot 4a) ═══════════ */
+{
+  const T = tetes[1] as unknown as { cle: string; locks: unknown; longueur: unknown };
+  const K = tetes[0] as unknown as { cle: string; locks: unknown; longueur: unknown };
+  const m = asseoirLaCliente({ ...ETAT_INITIAL }, T);
+  dit('4a1 elle s assoit : sa fiche, ses locks, sa longueur, l ecran a « La cliente », rien de choisi',
+    ['c-t', T.locks, T.longueur, 0, null, null, null], [m?.client, m?.locks, m?.longueur, m?.temps, m?.bilan, m?.issue, m?.choix]);
+  dit('4a2 deja assise : rien ne bouge', null, asseoirLaCliente({ ...ETAT_INITIAL, client: 'c-t' }, T));
+  const enCours = { ...ETAT_INITIAL, client: 'c-k', bilan: 2, locks: 140, longueur: 1, rep: { jauge_cuir: 3 }, bloc: 2, rem: '10 %' };
+  const versT = asseoirLaCliente(enCours, T)!;
+  dit('4a3 le brouillon de celle qui etait assise est garde',
+    { locks: 140, longueur: 1, bilan: 2, rep: { jauge_cuir: 3 }, recompte: false, bloc: 2, exp: null, rem: '10 %', prixO: {} }, versT.brouillons?.['c-k']);
+  const retour = asseoirLaCliente({ ...enCours, ...versT }, K)!;
+  dit('4a4 revenue, elle reprend son brouillon, qui quitte la pile', ['c-k', 2, 140, { jauge_cuir: 3 }, 2, '10 %', false],
+    [retour.client, retour.bilan, retour.locks, retour.rep, retour.bloc, retour.rem, 'c-k' in (retour.brouillons ?? {})]);
+  let pose: unknown = null;
+  const v = rend(enCours, donnees(), contexte({ pose: (x) => { pose = x; } }));
+  ((v.clients as Array<{ nom: string; on: () => void }>).find((c) => c.nom === 'Mme T.'))?.on();
+  dit('4a5 sa carte fait exactement le meme geste', versT, pose);
+
+  const lis = (rel: string) => readFileSync(rel, 'utf8').replace(/\r\n/g, '\n');
+  const cons = lis('src/apps/trone/routes/clients/rubis/LaConsultation.tsx');
+  dit('4a6 la page lit ?cliente=, la montre, l assoit par le meme geste, puis efface le parametre', [true, true, true, true],
+    [/const clienteDemandee = params\.get\('cliente'\) \?\? '';/.test(cons), /if \(clienteDemandee\) ajoute\(clienteDemandee\);/.test(cons),
+      /const m = asseoirLaCliente\(brouillonStore\.get\(\), elle as \{[^}]*\}\);\n\s*if \(m\) pose\(m\);/.test(cons),
+      /suite\.delete\('cliente'\);\n\s*setParams\(suite, \{ replace: true \}\);/.test(cons)]);
+  const fen = lis('src/apps/trone/routes/clients/_shared.tsx');
+  dit('4a7 la fiche du rendez-vous : « La consultation », le jour meme, jamais annule, avec les yeux des prix', [true, true, true],
+    [/const consultationSOffre = !!appt && !!appt\.clientId && appt\.status !== 'annulé' && appt\.date === todayISO\(\) && !sansPrix;/.test(fen),
+      /\{consultationSOffre && \(\n\s*<button [^>]*data-fiche-rdv="la-consultation" onClick=\{ouvreLaConsultation\}/.test(fen),
+      /export const lienDeLaConsultation = \(clientId: string\): string => `\/la-consultation\?cliente=\$\{encodeURIComponent\(clientId\)\}`;/.test(fen)]);
+  const car = lis('src/apps/trone/routes/clients/Carnet.tsx');
+  dit('4a8 le Carnet : sous « En direct », le jour meme', true,
+    /\{a\.date === todayISO\(\) && a\.status !== 'annulé' && !sansPrix && \(\n\s*<>\n\s*<button [^\n]*En direct · son devis, son règlement<\/button>\n[^\n]*\n\s*\{a\.clientId && \(\n\s*<button data-carnet="la-consultation" onClick=\{\(\) => \{ setMenuFor\(null\); navigate\(lienDeLaConsultation\(a\.clientId\)\); \}\}>/.test(car));
 }
 
 console.log(ko === 0 ? '\nTout passe.' : `\n${ko} ÉCHEC(S).`);

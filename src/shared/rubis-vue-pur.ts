@@ -81,6 +81,19 @@ export const ETAT_INITIAL: EtatRubis = { temps: 0, client: null, recherche: '', 
 
 
 
+/** ASSEOIR UNE CLIENTE : ce que fait le toucher de sa carte, et l'entrée
+    depuis son rendez-vous du jour (Rubis, lot 4a, 18 décembre 2026). Le
+    brouillon de celle qui était assise est gardé, le sien repris ; l'écran
+    revient à « La cliente ». `null` : elle est déjà assise. */
+export function asseoirLaCliente(S: EtatRubis, c: { cle: string | number; locks?: unknown; longueur?: unknown }): EtatRubis | null {
+  if (S.client === c.cle) return null;
+  const RAZ = { issue: null, choix: null, date: null, motif: null, envoye: false };
+  const br = Object.assign({}, S.brouillons || {});
+  if (S.client != null && S.bilan != null) br[S.client] = { locks: S.locks, longueur: S.longueur, bilan: S.bilan, rep: S.rep || {}, recompte: S.recompte, bloc: S.bloc, exp: S.exp, rem: S.rem, prixO: S.prixO };
+  const b = br[c.cle as string]; delete br[c.cle as string];
+  return Object.assign({}, RAZ, { client: c.cle, locks: c.locks, longueur: c.longueur, bilan: null, rep: {}, recompte: false, dernier: null, avant: null, bloc: 0, edits: {}, env: null, horizon: null, koko: false, temps: 0, exp: null, loin: 0, rem: '', prixO: {} }, b || {}, { brouillons: br });
+}
+
 export function vueRubis(S: EtatRubis, D: DonneesRubis, ctx: ContexteRubis): any {
     const LG: any = D.L;
     const nb = (n: any) => String(Math.round(n)).replace(/\B(?=(\d{3})+(?!\d))/g, '\u00A0');
@@ -580,7 +593,7 @@ export function vueRubis(S: EtatRubis, D: DonneesRubis, ctx: ContexteRubis): any
       nom: x.c.nom, marque: (S.brouillons || {})[x.i] ? 'Brouillon gardé' : x.c.marque, heure: x.c.heure || 'Sans rendez-vous',
       tete: x.c.locks ? (x.c.vise ? 'Vise ' : '') + x.c.locks + ' locks · ' + LNOM[x.c.longueur] : 'Rien encore',
       mot: x.c.mot,
-      on: () => { if (S.client === x.i) return; const br = Object.assign({}, S.brouillons || {}); if (S.client != null && S.bilan != null) br[S.client] = { locks: S.locks, longueur: S.longueur, bilan: S.bilan, rep, recompte: S.recompte, bloc: S.bloc, exp: S.exp, rem: S.rem, prixO: S.prixO }; const b = br[x.i]; delete br[x.i]; ctx.pose(Object.assign({}, RAZ, { client: x.i, locks: x.c.locks, longueur: x.c.longueur, bilan: null, rep: {}, recompte: false, dernier: null, avant: null, bloc: 0, edits: {}, env: null, horizon: null, koko: false, temps: 0, exp: null, loin: 0, rem: '', prixO: {} }, b || {}, { brouillons: br })); },
+      on: () => { const m = asseoirLaCliente(S, x.c); if (m) ctx.pose(m); },
       style: 'display:flex;flex-direction:column;gap:6px;text-align:left;font:inherit;border-radius:3px;padding:16px 18px;min-height:52px;color:#131532;background:#FFFFFF;border:1px solid ' + (S.client === x.i ? '#1E2150' : '#E3DACB') + ';border-left:3px solid ' + (S.client === x.i ? '#B97A4A' : '#E3DACB'),
     }));
     const JN: any = { jauge_cuir: 'Cuir chevelu', jauge_racines: 'Racines', jauge_densite: 'Densité et tenue', jauge_hydratation: 'Hydratation' };
