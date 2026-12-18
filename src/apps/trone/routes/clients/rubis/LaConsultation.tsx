@@ -26,6 +26,7 @@ import {
 } from '../../../../../shared/consultations-rubis-pur';
 import { LIBELLE_DE_LA_CONSULTATION_DEDUITE, marqueDeLaRemise, peutEtreRemisAuFauteuil } from '../../../../../shared/devis-remis-pur';
 import { devisApresLaSeance, refuseLeDevis, seanceDuDevis } from '../../../../../shared/devis-lisible-pur';
+import { acompteDuDevisALaSeance } from '../../../../../shared/programme-du-devis-pur';
 import { jetonDuDevis, parametreDuDevis } from '../../../../../shared/devis-en-direct';
 import { fmtMoney } from '../../../../../shared/currency';
 import { coeurDuNumero, memeNumero } from '../../../../../shared/recherche-des-clientes-pur';
@@ -286,7 +287,8 @@ export default function LaConsultation() {
     if (!acompteEnLigne && rdvDeLaSeance.depositConfirmed && (rdvDeLaSeance.depositXof ?? 0) > 0) v.push({ x: rdvDeLaSeance.depositXof as number, m: 'especes', dit: 'Acompte reçu' });
     factures
       .filter((f) => f.kind === 'facture' && f.apptId === rdvDeLaSeance.id)
-      .forEach((f) => (f.payments ?? []).forEach((p) => { if (p.amountXof > 0) v.push({ x: p.amountXof, m: 'especes', dit: p.method }); }));
+      /* L'acompte monté sur la facture de la séance est celui d'au-dessus : il ne se compte pas deux fois. */
+      .forEach((f) => (f.payments ?? []).forEach((p) => { if (p.amountXof > 0 && p.method !== 'Acompte') v.push({ x: p.amountXof, m: 'especes', dit: p.method }); }));
     return v;
   }, [rdvDeLaSeance, factures, acompteEnLigne]);
 
@@ -816,8 +818,12 @@ export default function LaConsultation() {
       const apres = devisApresLaSeance(i, rdv.id);
       return i.lienDuDevis ? { ...i, status: apres.status } : { ...i, ...apres };
     }));
-    /* L'acompte déjà réglé sur sa page ne se redemande pas à son rendez-vous. */
-    if (!rdv.depositConfirmed && faits.acompte > 0 && d.lienDuDevis?.paiement?.moyen !== 'en-ligne') {
+    /* L'acompte déjà réglé sur sa page ne se redemande pas à son rendez-vous : la
+       séance le reconnaît reçu, au jour de l'argent (lot 3a). */
+    const porte = acompteDuDevisALaSeance(d, rdv);
+    if (porte) {
+      appointmentsStore.set((prev) => prev.map((a) => (a.id === rdv.id ? { ...a, ...porte } : a)));
+    } else if (!rdv.depositConfirmed && faits.acompte > 0 && d.lienDuDevis?.paiement?.moyen !== 'en-ligne') {
       /* L'acompte ne dépasse jamais le prix de la séance (la règle du Trône) : ce qui
          dépasserait attend le suivi des venues, qui n'est pas encore branché. */
       const net = apptNetXof(rdv, byId);

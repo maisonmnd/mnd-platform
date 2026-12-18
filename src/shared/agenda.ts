@@ -188,6 +188,13 @@ export type Appointment = {
       encaissements daterait l'argent du mauvais mois. Absent sur les acomptes
       confirmés avant son introduction — on retombe alors sur la date du RDV. */
   depositConfirmedAt?: string;
+  /** L'ACOMPTE EST SUR LE DEVIS (Rubis, lot 3a, 18 décembre 2026) : l'identifiant
+      du devis dont le versement (réglé sur sa page, ou au comptoir sur la pièce)
+      fait l'acompte de cette séance. La séance le compte reçu (`depositConfirmed`)
+      pour ce qu'elle doit ; le registre, lui, le compte DÉJÀ au versement du
+      devis (①) et ne le recompte pas (③). Posé par `acompteDuDevisALaSeance`
+      au Trône et par `devis-en-direct` quand l'argent arrive après la séance. */
+  depositSurLeDevis?: string;
   paidXof?: number; // total encaissé au salon (hors acompte) — suit les paiements partiels
   /** JOURNAL DES VERSEMENTS — chaque règlement avec SA date. `paidXof` n'en donne
       que la somme, et une somme ne sait pas dire quand l'argent est entré : une

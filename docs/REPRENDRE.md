@@ -2,6 +2,47 @@
 
 État au 15 août 2026. À lire en premier dans une nouvelle session.
 
+## RUBIS, LOT 3a, LE PROGRAMME SE LIT ET L'ACOMPTE EN LIGNE COMPTE : 18 décembre 2026, CONSTRUIT (à mettre en ligne : la fonction `devis-en-direct` 2026-12-18-b, puis le Trône et Ma Couronne ; aucune migration, aucun secret, aucun modèle Meta)
+
+Sa question du 17 décembre : « quand un devis est accepté et passe en facturation, où voit-on les étapes à venir avec les paiements ? » Réponse jusqu'ici : nulle part, la Facturation ne montrait qu'une séance et un reste. Puis « construis lot 3 » (18 décembre). Le lot 3 est découpé en deux : **3a** (ici) ; **3b** à suivre (les venues d'après se posent au Carnet, le surplus d'acompte passe à la venue suivante).
+
+**Ce qui change.**
+- **Le programme d'un devis** (`shared/programme-du-devis-pur.ts`, `programmeDuDevis`). Il range une venue par semaine (`InvoiceLine.semaine`, 0 = la séance). Il applique L37 : la remise et l'acompte comptent d'abord sur la séance, le reste passe à la suite. Il dit ce qui est réglé : les factures de la séance, sans leur ligne « Acompte », qui est déjà comptée. Il dit ce qui reste. Chaque venue a un état : À poser, Au Carnet, Faite, Réglée ou Comprise. Les jours : la séance posée, ou sa place ; ensuite « Vers le … », compté depuis la séance.
+- **Où il se lit :**
+  - **Facturation**, dans le devis ouvert. Le bloc « Son programme » est entre « La suite » et « Historique ». Il paraît quand le devis est accepté, confirmé ou réglé, ou quand il a sa séance (`SonProgramme`, `routes/vente/SonProgramme.tsx`).
+  - **Sa fiche**, sous le Moment. Ses programmes en cours y paraissent, deux au plus, avec « Ouvrir le devis » (`ProgrammesDeLaFiche`).
+  - **Ma Couronne**, onglet Rendez-vous, sous « Votre Moment » : « Votre programme » (`couronne/VotreProgramme.tsx`). Il est seulement à lire, et parle avec ses mots (`motsPourElle` : jamais « extensions », « faux cheveux » ni « salon »).
+- **L'acompte réglé sur sa page compte pour la séance.**
+  - Avant, il restait sur le devis. « Terminer la séance » faisait la facture du rendez-vous sans lui et lui redemandait tout.
+  - Maintenant la séance le reconnaît reçu : `depositConfirmed` ; `depositConfirmedAt`, le jour du premier versement ; `depositSurLeDevis`, l'identifiant du devis. Nouveau champ de `Appointment`.
+  - Si la séance se pose après l'argent, c'est le Trône qui le porte, à la pose (`acompteDuDevisALaSeance`) : par « Planifier la séance » dans la Facturation, ou « Poser la séance » dans Rubis.
+  - Si l'argent arrive après la séance, c'est `devis-en-direct` qui le porte (`porteALaSeance`, VERSION 2026-12-18-b) : quand le paiement se pose, et aussi quand il était déjà posé (la relève).
+  - Jamais sur une séance faite ou annulée, ni par-dessus un acompte reconnu au comptoir. L'écriture se fait sous condition (`updated_at`, trois essais) et n'est jamais bloquante.
+- **Le registre** (`receipts.ts` ③) saute une séance qui porte `depositSurLeDevis`. Son argent est déjà compté au ①, par le versement `kkia-` du devis. Témoin du banc : sans la marque, le même acompte compterait deux fois.
+- **Rubis : un soin « à chaque venue » s'écrit une ligne par venue, à sa semaine.** Avant, c'était une ligne × n sans semaine, et la séance prenait toutes les venues. La somme ne bouge pas. Sa page dit toujours « × 4 · à chaque venue » (`contenu`).
+- **La consultation** (son suivi) ne recompte plus l'acompte monté sur la facture de la séance.
+- **La Facturation ne tombe plus sur une pièce sans motif** (`theme` absent) : elle prend l'Aube, comme `nouvelleFacture`. Vu par le banc, l'écran entier tombait (« Cet écran ne s'est pas ouvert »).
+- **Le panneau du devis ouvert tient à 1 360 px.** Le papier (480 px et 34 px de marge) l'élargissait à 566 px pour 423 de place : le total, « Remettre le devis » et le « Reste » du programme étaient coupés. Dans le panneau, le papier prend la place qu'il a, 480 px au plus (`vente.css`, `.trv-facn__panneau .trv-doc`). Le PDF, fait à part, ne change pas.
+
+**Ce qui ne change pas, et ce qui attend 3b.**
+- Rien ne s'encaisse dans le programme. On règle par la Caisse, ou par « Terminer et régler ».
+- **Le surplus d'acompte.** Le programme le compte sur la venue suivante (L37). Mais la facture de la séance le plafonne encore (`versementsDejaRecus`), et la venue suivante ne le déduit pas encore.
+- **Les venues d'après** ne se posent pas encore au Carnet : elles se lisent « À poser · Vers le … ».
+- **« Créer la facture »** sur un devis à plusieurs venues le change encore en une seule facture.
+
+**Bancs.**
+- `verifie-le-programme-du-devis` (neuf) : 56/56, `--prouve` 18/18.
+- `banc-rubis` : 127/127. Nouvelle section 9 « Son programme » : la Facturation, le panneau qui tient à 1 360 px, « Planifier la séance » qui reconnaît l'acompte, sa fiche ; captures rubis-15 et rubis-16.
+- 92 bancs voisins : 78 verts. Les 14 rouges le sont à l'identique sur le tronc sans le lot (mêmes contrôles) : `verifie-at-your-home`, `-facturation`, `-la-bascule`, `-la-consultation-ouverte`, `-la-visio`, `-la-voix-du-numero`, `-le-prenom-d-usage`, `-le-site-vers-le-trone`, `-les-agents`, `-les-besoins`, `-les-modeles-chez-meta`, `-les-relances`, `-mnd-pay`, `-suggerer-un-rendez-vous`.
+- `banc-les-factures-simplifiees` et `banc-le-reste-d-une-facture` verts. `banc-de-la-facture-depliee` ne se construit pas sur ce poste (esbuild et son fichier temporaire : il n'a pas le préchargement des autres bancs).
+
+**À mettre en ligne :**
+1. la fonction `devis-en-direct` (2026-12-18-b) ;
+2. le Trône ;
+3. Ma Couronne.
+
+Aucun SQL. Rien d'essayé avec une vraie cliente.
+
 ## L'ARRÊT D'AVANCE D'UNE CONFIRMATION DÉPLACÉE : 18 décembre 2026, EN LIGNE (confirmation-rdv v99 « 2026-12-18-b », envois-partent v70 « 2026-12-18-c » (lue dans mnd_facteur à 11:21Z) ; avis-google v82, rappels-j1 v106 « 2026-12-18-b », relances-factures v52, equipe-du-matin v21 « 2026-12-18-a », assistant-maison v62 « 2026-12-18-b », verify_jwt gardés ; fete-de-couronne et rappels-d-echeance non déployées, jamais mises en ligne ; Trône et Ma Couronne build 20261218111559 @ ce6666231, 653/653 et 319/319 identiques au servi ; aucune migration, aucun secret)
 
 Yéman, le 18 décembre : « Corrige l'arrêt d'avance qui tait la confirmation déplacée » (laissé connu après l'essai réel du 15 décembre, entrée « La confirmation à la nouvelle place »).

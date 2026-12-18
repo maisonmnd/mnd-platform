@@ -24,6 +24,9 @@
         préremplit ce qui ne change pas (« Sa fiche ») ; la consultation du
         jour s'écrit au carnet ; menée sur un autre poste, elle reprend où
         elle en était et retouche LE MÊME devis ;
+     9. SON PROGRAMME (lot 3a) : la Facturation et sa fiche lisent le devis
+        venue par venue ; la séance posée reconnaît l'acompte réglé sur sa
+        page, sans le redemander ;
      6. au téléphone, rien ne déborde.
    L'horloge est figée au vendredi 18 décembre 2026, 10 h à Cotonou. Toutes les
    données sont inventées. */
@@ -604,7 +607,8 @@ const brouillon16 = await lu('mnd_rubis_brouillon');
 dit('ce qui ne change pas revient de sa fiche : « Sa fiche », sans etre touche', /Sa fiche(?! ·)/.test(vu16) && !('lavage_qui' in (brouillon16?.rep ?? {})), JSON.stringify([/Sa fiche(?! ·)/.test(vu16), brouillon16?.rep]));
 await photo('rubis-13-sa-fiche-sait');
 dit('un geste : « La Maison »', await touche('La Maison'));
-const ecrite16 = await attendQue(`(JSON.parse(localStorage.getItem('trone::mnd_consultations_rubis') || '[]')).some((c) => c.id === 'cr-cl-k-${AUJ}')`, 6000);
+/* Attendre la ligne ET le geste qu'elle apprend : la ligne peut naître d'un geste d'avant. */
+const ecrite16 = await attendQue(`(JSON.parse(localStorage.getItem('trone::mnd_consultations_rubis') || '[]')).some((c) => c.id === 'cr-cl-k-${AUJ}' && c.etat?.rep?.lavage_qui === 'La Maison')`, 6000);
 const carnet16 = (await lu('mnd_consultations_rubis')) ?? [];
 const jour16 = carnet16.find((c) => c.id === `cr-cl-k-${AUJ}`);
 const poste16 = await lu('mnd_rubis_poste');
@@ -650,8 +654,83 @@ await attend(900);
 dit('au telephone, rien ne deborde', (await deborde()) === 0, String(await deborde()));
 await cdp('Emulation.setDeviceMetricsOverride', { width: 1360, height: 900, deviceScaleFactor: 1, mobile: false });
 await photo('rubis-6-telephone', 390, 844, true);
+
+/* ── 9. SON PROGRAMME (lot 3a) ──
+   Un devis à trois venues (la séance, puis un lavage à 4 et à 8 semaines),
+   5 000 F de remise, l'acompte de 20 000 F réglé sur sa page (la fonction l'a
+   posé), sa place prise, pas encore de séance. La Facturation montre le
+   programme ; « Planifier la séance » pose la séance, qui reconnaît l'acompte
+   du devis reçu, sans le redemander ; sa fiche montre le même programme. */
+const DEVIS_PROG = {
+  id: 'inv-prog', branchId: M, clientId: 'cl-k', kind: 'devis', number: 'MND-D-2026-0100', date: AUJ, status: 'confirmé', apptId: 'r-jour',
+  lines: [
+    { id: 'lp1', label: 'Reprise du banc', serviceId: 'ATL·II·E', qty: 1, unitXof: 25000, discountPct: 0 },
+    { id: 'lp2', label: 'Hydratation du banc', qty: 1, unitXof: 20000, discountPct: 0 },
+    { id: 'lp3', label: 'Lavage du banc', serviceId: 'PLT·05·ESS·C', qty: 1, unitXof: 8000, discountPct: 0, semaine: 4, enClair: 'dans 4 semaines' },
+    { id: 'lp4', label: 'Lavage du banc', serviceId: 'PLT·05·ESS·C', qty: 1, unitXof: 8000, discountPct: 0, semaine: 8, enClair: 'dans 8 semaines' },
+  ],
+  payments: [{ id: 'kkia-TXBANCPROG', date: AUJ, time: '09:30', amountXof: 20000, method: 'KkiaPay', cashbox: 'KkiaPay', note: 'Acompte du devis · transaction TXBANCPROG' }],
+  globalDiscountPct: 0, globalDiscountXof: 5000, discountLabel: 'Remise', theme: 'Aube',
+  remisLe: '2026-12-18T08:15:00.000Z', auFauteuil: { le: '2026-12-18T08:15:00.000Z' },
+  lienDuDevis: { jeton: 'jetonprogbanc22', accepteLe: '2026-12-18T08:20:00.000Z', placeLe: '2026-12-18T08:25:00.000Z', place: { jour: '2026-12-22', heure: '10:00' },
+    paiement: { le: '2026-12-18T08:30:00.000Z', montantXof: 20000, moyen: 'en-ligne', transactionId: 'TXBANCPROG' } },
+};
+/* Lu sans les capitales du CSS : les étiquettes s'affichent en capitales, le texte reste le leur. */
+const blocDuProgramme = async () => plat(await evalue(`(() => {
+  if (!document.getElementById('banc-sans-capitales')) { const s = document.createElement('style'); s.id = 'banc-sans-capitales'; s.textContent = '.trv-prog, .trv-prog * { text-transform: none !important; }'; document.head.appendChild(s); }
+  return [...document.querySelectorAll('.trv-prog')].map((x) => x.innerText).join(' | ');
+})()`) ?? '');
+await seme({ 'trone::mnd_rubis_ecrits': {}, 'trone::mnd_rubis_brouillon': VIDE, 'trone::mnd_consultations_rubis': [], 'trone::mnd_invoices': [DEVIS_PROG] });
+await evalue('location.reload()');
+await attend(7000);
+await ouvre('#/factures?id=inv-prog');
+await attendQue(`!!document.querySelector('.trv-prog')`, 12000);
+const prog18 = await blocDuProgramme();
+dit('la Facturation montre son programme : a payer, regle (l acompte), reste',
+  /Son programme/i.test(prog18) && prog18.includes(`À payer ${montant(56000)}`) && prog18.includes(`Réglé ${montant(20000)}`) && prog18.includes(`Reste ${montant(36000)}`) && prog18.includes(`Acompte reçu ${montant(20000)}`), prog18.slice(0, 260));
+dit('… venue par venue : la seance a sa place, puis les lavages comptes depuis elle',
+  /La séance/.test(prog18) && /22 décembre · 10 h/.test(prog18) && /Semaine 4/.test(prog18) && /Vers le 19 janvier/.test(prog18) && /Semaine 8/.test(prog18) && /Vers le 16 février/.test(prog18) && prog18.includes(montant(20000)) && /À poser/.test(prog18), prog18);
+/* Le programme ne pousse pas le panneau : sa largeur, avec et sans lui. Et le
+   panneau tient dans son cadre à 1 360 px (le papier de 480 px le faisait
+   déborder jusqu'au 18 décembre : le total et le « Reste » étaient coupés). */
+const largeurs18 = await evalue(`(() => {
+  const p = document.querySelector('.trv-prog'); const pan = p && (p.closest('.trv-facn__panneau') || p.parentElement);
+  if (!p || !pan) return null;
+  const avec = [pan.scrollWidth, pan.clientWidth, Math.round(p.getBoundingClientRect().right), Math.round(pan.getBoundingClientRect().right)];
+  p.style.display = 'none'; const sans = pan.scrollWidth; p.style.display = '';
+  return { avec, sans, fenetre: window.innerWidth };
+})()`);
+dit('le programme n elargit pas son panneau', !!largeurs18 && largeurs18.avec[0] === largeurs18.sans, JSON.stringify(largeurs18));
+dit('… et le panneau tient dans son cadre : rien de coupe a droite', !!largeurs18 && largeurs18.avec[0] <= largeurs18.avec[1] + 1 && largeurs18.avec[2] <= largeurs18.avec[3] + 1, JSON.stringify(largeurs18));
+await evalue(`document.querySelector('.trv-prog')?.scrollIntoView({ block: 'center', inline: 'nearest' }); true`);
+await attend(400);
+await photo('rubis-15-son-programme');
+/* Celui du panneau (le devis ouvert) : celui de la liste ne fait qu'ouvrir la pièce. */
+dit('« Planifier la séance »', await evalue(`(() => { const b = [...document.querySelectorAll('.trv-facn__panneau button')].find((x) => x.textContent.trim() === 'Planifier la séance' && !x.disabled); if (b) b.click(); return !!b; })()`));
+await attend(1200);
+await photo('rubis-15b-planifier-la-seance');
+dit('la seance se garde depuis la fenetre', await clique('Mettre en attente'));
+await attendQue(`(JSON.parse(localStorage.getItem('trone::mnd_appointments') || '[]')).some((a) => a.devisId === 'inv-prog')`, 6000);
+/* Le « Fermer » de la fenêtre (le dernier de la page) : le premier ferme le devis ouvert. */
+dit('la fenetre se ferme', await evalue(`(() => { const b = [...document.querySelectorAll('button')].filter((x) => x.textContent.trim() === 'Fermer' && !x.disabled).pop(); if (b) b.click(); return !!b; })()`));
+await attend(1500);
+const seance18 = ((await lu('mnd_appointments')) ?? []).find((a) => a.devisId === 'inv-prog');
+dit('la seance reconnait l acompte regle sur sa page : recu, au jour de l argent, porte par le devis',
+  !!seance18 && seance18.depositXof === 20000 && seance18.depositConfirmed === true && seance18.depositConfirmedAt === AUJ && seance18.depositSurLeDevis === 'inv-prog',
+  JSON.stringify(seance18 ? [seance18.depositXof, seance18.depositConfirmed, seance18.depositConfirmedAt, seance18.depositSurLeDevis] : null));
+dit('… et l ecran le dit, sans le redemander', /avec l’acompte de 20 000 F déjà reçu/.test(plat(await evalue('document.body.innerText'))), '');
+const prog19 = await blocDuProgramme();
+dit('le programme suit : la seance au Carnet, toujours 20 000 regles (une fois)', /Au Carnet/.test(prog19) && prog19.includes(`Réglé ${montant(20000)}`) && prog19.includes(`Reste ${montant(36000)}`), prog19.slice(0, 260));
+await ouvre('#/customers?id=cl-k');
+await attendQue(`!!document.querySelector('.trv-prog--fiche')`, 12000);
+const prog20 = await blocDuProgramme();
+dit('sa fiche montre le meme programme, avec son devis', /Son programme · MND-D-2026-0100/i.test(prog20) && prog20.includes(`Reste ${montant(36000)}`) && /Ouvrir le devis/.test(prog20), prog20.slice(0, 260));
+await evalue(`document.querySelector('.trv-prog--fiche')?.scrollIntoView({ block: 'center' }); true`);
+await attend(400);
+await photo('rubis-16-son-programme-sur-sa-fiche');
+
 dit('aucune erreur dans la page', erreurs.length === 0, erreurs.length ? erreurs.slice(0, 3).join(' | ') : 'aucune');
-console.log(ko === 0 ? '\nRubis tient : la cliente du jour, la consultation, ses propositions, son telephone en direct, le bilan remis et ce qu il ecrit, son carnet.' : `\n${ko} controle(s) en echec.`);
+console.log(ko === 0 ? '\nRubis tient : la cliente du jour, la consultation, ses propositions, son telephone en direct, le bilan remis et ce qu il ecrit, son carnet, son programme.' : `\n${ko} controle(s) en echec.`);
 
 ws.close();
 chrome.kill();

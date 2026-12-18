@@ -45,7 +45,7 @@
  * cinq minutes pour l'argent que sa page n'a pas apporté. Voir plus bas.
  */
 
-const VERSION = '2026-12-18-a · les propositions de Rubis (la proposition choisie devient la pièce, ligne à ligne ; un devis ajusté se relit avant de se valider)';
+const VERSION = '2026-12-18-b · l’acompte du devis porté à sa séance (Rubis, lot 3a)';
 
 const SUPABASE_URL = Deno.env.get('SUPABASE_URL')!;
 const SERVICE_KEY = Deno.env.get('SERVICE_KEY') ?? Deno.env.get('SUPABASE_SERVICE_ROLE_KEY')!;
@@ -1330,6 +1330,7 @@ async function poseLAcompte(pieceId: string, e: Encaissement): Promise<IssueDeLa
     const dejaPorte = porteParLaPiece(piece.data, e.transactionId);
     if (dejaPorte > 0) {
       await rangeAuRegistre(e.transactionId, cle, Math.max(0, e.montantXof - dejaPorte), 'trop_percu', { pieceId });
+      await porteALaSeance(piece);
       return { issue: 'deja', piece };
     }
     if (e.dejaRangee) return { issue: 'rangee', raison: 'deja_rangee', attenduXof: 0, piece, neuf: false };
@@ -1353,9 +1354,51 @@ async function poseLAcompte(pieceId: string, e: Encaissement): Promise<IssueDeLa
     if (!(await ecris(piece, neuve))) continue;
     /* Le surplus au registre, en trop-perçu ; zéro retire l'entrée d'un refus d'avant (une seule clé par transaction). */
     await rangeAuRegistre(e.transactionId, cle, j.surplusXof, 'trop_percu', { pieceId });
+    await porteALaSeance({ ...piece, data: neuve });
     return { issue: 'posee', piece: { ...piece, data: neuve }, montantXof: j.montantXof, surplusXof: j.surplusXof };
   }
   return { issue: 'disputee' };
+}
+
+/** L'ACOMPTE PORTÉ À SA SÉANCE (Rubis, lot 3a, 18 décembre 2026). L'argent
+    réglé sur sa page reste sur le devis ; sa séance, si elle est déjà au
+    Carnet (le rendez-vous qui porte ce devis, hors celui du fauteuil), le
+    reconnaît reçu : `depositConfirmed`, au jour du premier versement, et
+    `depositSurLeDevis` pour que le registre ne le compte pas deux fois. Sans
+    cela, « Terminer la séance » faisait la facture sans lui et redemandait
+    tout. La même règle que `acompteDuDevisALaSeance`
+    (shared/programme-du-devis-pur) : rien sur une séance annulée ou faite, ni
+    sur un acompte reconnu au comptoir. Quand la séance se pose APRÈS l'argent,
+    c'est le Trône qui le porte, à la pose. Jamais bloquant : le paiement est
+    déjà posé, une erreur se dit au journal. */
+async function porteALaSeance(piece: Ligne): Promise<void> {
+  try {
+    const d = piece.data ?? {};
+    const vers = ((d.payments as { amountXof?: unknown; method?: unknown; date?: unknown }[] | undefined) ?? [])
+      .filter((p) => Math.round(Number(p?.amountXof) || 0) > 0 && String(p?.method ?? '') !== 'Avoir');
+    const montantXof = vers.reduce((s, p) => s + Math.max(0, Math.round(Number(p.amountXof) || 0)), 0);
+    if (montantXof <= 0) return;
+    const le = vers.map((p) => String(p.date ?? '').slice(0, 10)).filter((j) => /^\d{4}-\d{2}-\d{2}$/.test(j)).sort()[0];
+    const duFauteuil = d.lienDuDevis ? String(d.apptId ?? '') : '';
+    for (let essai = 0; essai < ESSAIS_D_ECRITURE; essai++) {
+      const { data: rdvs, error } = await admin.from('appointments').select('id,branch_id,data,updated_at').contains('data', { devisId: piece.id }).limit(5);
+      if (error) throw new Error(error.message);
+      const r = ((rdvs ?? []) as Ligne[]).find((x) => x.id !== duFauteuil && String(x.data?.status ?? '') !== 'annulé');
+      if (!r || String(r.data?.status ?? '') === 'honoré') return;
+      const a = r.data ?? {};
+      const deja = String(a.depositSurLeDevis ?? '');
+      if (a.depositConfirmed === true && deja !== piece.id) return;
+      if (a.depositConfirmed === true && deja === piece.id && Math.round(Number(a.depositXof) || 0) === montantXof) return;
+      const neuf = { ...a, depositXof: montantXof, depositConfirmed: true, ...(le ? { depositConfirmedAt: le } : {}), depositSurLeDevis: piece.id };
+      let q = admin.from('appointments').update({ data: neuf }).eq('id', r.id);
+      if (r.updated_at) q = q.eq('updated_at', r.updated_at);
+      const { data: ecrites, error: errE } = await q.select('id');
+      if (errE) throw new Error(errE.message);
+      if ((ecrites ?? []).length > 0) return;
+    }
+  } catch (err) {
+    console.error('devis-en-direct · acompte à la séance :', String((err as Error)?.message ?? err).slice(0, 200));
+  }
 }
 
 /** Le personnel est prévenu, une fois par acompte posé : la notification existante (push-notify, mode `staff`). */

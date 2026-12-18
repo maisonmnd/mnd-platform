@@ -6,6 +6,7 @@ import { MONTHS } from './lib';
 import { ETAT_SEANCE, dateCourte, dateDansLaPhrase, heureDite, seanceDuRelevé } from './releve';
 import { t, prix } from './i18n';
 import MomentEnTrois from './MomentEnTrois';
+import VotreProgramme from './VotreProgramme';
 import { francsDuTiers } from '../../shared/le-moment-en-trois-pur';
 import './abonnee.css';
 import { estAReprogrammer } from '../../shared/a-reprogrammer-pur';
@@ -138,6 +139,8 @@ export default function RendezVousTab({ releve, prenom, selecteur, onOpenRdv, on
         {selecteur}
         {/* Votre Moment · en trois venues (7 novembre 2026) : seulement tant qu'il reste dû. */}
         <MomentEnTrois clientId={releve.clientId} />
+        {/* Votre programme (Rubis, lot 3a, 18 décembre 2026) : le devis accepté, venue par venue, tant qu'il en reste. */}
+        <VotreProgramme clientId={releve.clientId} />
         <div className="ab-segs" role="group" aria-label={t('À venir ou passés')}>
           <button type="button" className={`ab-segs__opt ${vue === 'avenir' ? 'is-on' : ''}`} aria-pressed={vue === 'avenir'} onClick={() => setVue('avenir')}>
             {t('À venir · {n}', { n: aVenir.length })}

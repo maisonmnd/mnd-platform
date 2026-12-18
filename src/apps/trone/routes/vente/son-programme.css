@@ -1,0 +1,31 @@
+/* « Son programme » — Rubis, lot 3a (18 décembre 2026). Une venue par ligne :
+   le jour, ce qui s'y fait, ce qu'elle y règle et où elle en est. La prochaine
+   venue porte le filet cuivre ; une venue réglée ou comprise s'efface un peu. */
+.trv-prog { min-width: 0; }
+.trv-prog--fiche { display: grid; gap: 10px; margin: 12px 0; }
+.trv-prog__carte { display: grid; gap: 10px; padding: 14px 16px; border: 1px solid var(--hairline); border-radius: 4px; background: var(--surface-card); min-width: 0; }
+.trv-prog__tete { display: flex; align-items: baseline; justify-content: space-between; gap: 10px; flex-wrap: wrap; }
+.trv-prog__titre { font-size: 11px; letter-spacing: .14em; text-transform: uppercase; color: var(--ink-soft); }
+.trv-prog__lien { font: inherit; font-size: 13px; background: none; border: 0; padding: 0; color: var(--color-indigo); text-decoration: underline; text-underline-offset: 3px; cursor: pointer; }
+.trv-prog__chiffres { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; }
+.trv-prog__chiffres span { display: grid; gap: 2px; padding: 8px 10px; border-radius: 3px; background: var(--color-ivoire); min-width: 0; }
+.trv-prog__chiffres small { font-size: 11px; letter-spacing: .08em; text-transform: uppercase; color: var(--ink-soft); }
+.trv-prog__chiffres b { font-family: var(--font-serif); font-weight: 300; font-size: 22px; line-height: 1.15; font-variant-numeric: lining-nums tabular-nums; white-space: nowrap; color: var(--ink); }
+.trv-prog__acompte { margin: 0; font-size: 14px; color: var(--ink); }
+.trv-prog__venues { list-style: none; margin: 0; padding: 0; display: grid; }
+.trv-prog__venue { display: grid; grid-template-columns: 112px minmax(0, 1fr) auto; gap: 12px; align-items: start; padding: 9px 10px; border-top: 1px solid var(--hairline); transition: background-color var(--dur-fast, .16s) ease-out; }
+.trv-prog__venue:first-child { border-top: 0; }
+.trv-prog__venue.is-prochaine { background: var(--paper-2); box-shadow: inset 3px 0 0 var(--color-copper); border-radius: 2px; }
+.trv-prog__venue.is-reglee, .trv-prog__venue.is-comprise { color: var(--ink-soft); }
+.trv-prog__quand { font-size: 14px; color: var(--ink-soft); white-space: nowrap; }
+.trv-prog__quoi { display: grid; gap: 2px; min-width: 0; }
+.trv-prog__quoi b { font-weight: 500; font-size: 15px; }
+.trv-prog__quoi small { font-size: 13px; line-height: 1.35; color: var(--ink-soft); overflow-wrap: anywhere; }
+.trv-prog__prix { display: grid; gap: 2px; justify-items: end; text-align: right; }
+.trv-prog__prix b { font-weight: 500; font-size: 15px; font-variant-numeric: lining-nums tabular-nums; white-space: nowrap; }
+.trv-prog__prix small { font-size: 13px; color: var(--ink-soft); white-space: nowrap; }
+.trv-prog__pied { margin: 0; font-size: 13px; color: var(--ink-soft); }
+@media (max-width: 560px) {
+  .trv-prog__venue { grid-template-columns: minmax(0, 1fr) auto; }
+  .trv-prog__quand { grid-column: 1 / -1; }
+}

@@ -453,6 +453,9 @@ export function buildReceipts(s: ReceiptSources): Receipt[] {
     if (a.branchId !== s.branchId) continue;
     if (!a.depositConfirmed || !(a.depositXof ?? 0)) continue;
     if (onlineByAppt.has(a.id)) continue;
+    /* L'ACOMPTE PORTÉ PAR LE DEVIS (Rubis, lot 3a) : son argent est le versement
+       du devis, déjà compté au ① ; la séance ne fait que le reconnaître. */
+    if (a.depositSurLeDevis) continue;
     out.push({
       id: `r-dep-${a.id}`,
       kind: 'acompte',

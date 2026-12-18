@@ -49,6 +49,7 @@ import { CarteDeMarrainePanneau } from './CarteDeMarrainePanneau';
 import { SonAvisGoogle } from './SonAvisGoogle';
 import { CarteAbonnement } from './CarteAbonnement';
 import { MomentEnTroisFiche } from './MomentEnTroisFiche';
+import { ProgrammesDeLaFiche } from '../vente/SonProgramme';
 import { CarteDuClub } from './CarteDuClub';
 import { releveDeLAbonnee } from '../../../../shared/abonnee-pur';
 import { AvantLeFauteuil } from './AvantLeFauteuil';
@@ -3758,6 +3759,11 @@ function Customer360({
         {/* ══ ①bis-bis LE MOMENT EN TROIS VENUES — 7 novembre 2026 : l'échéancier
             de ses trois tiers, seulement tant qu'il reste dû. */}
         <MomentEnTroisFiche client={client} appts={appts} onEncaisser={encaisse} />
+        {/* ══ ①ter SON PROGRAMME — Rubis, lot 3a (18 décembre 2026) : ses devis
+            acceptés, venue par venue (le jour, ce qui s'y fait, ce qu'elle y règle),
+            tant qu'il en reste. */}
+        <ProgrammesDeLaFiche clientId={client.id} devis={invoices} rdvs={appts} factures={invoices}
+          argent={(x) => fmtMoney(x, currency)} onOuvrir={(d) => navigate(`/factures?id=${d.id}`)} />
 
       <div className="trv-lafiche-deux">
         <SonHistoire

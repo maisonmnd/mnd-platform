@@ -97,23 +97,43 @@ export function lignesDuDevis(p: PropositionEcrite, o: {
   /** le jour de la consultation (AAAA-MM-JJ) */
   jour?: string;
 }): InvoiceLine[] {
-  const lignes: InvoiceLine[] = p.lignes.map((l) => {
+  const lignes: InvoiceLine[] = p.lignes.flatMap((l): InvoiceLine[] => {
     const c = o.cible(l.id) ?? {};
     const label = c.nom?.trim() || l.nom;
+    /* « À CHAQUE VENUE », UNE LIGNE PAR VENUE (lot 3a, 18 décembre 2026) : le soin
+       qui revient à chaque venue s'écrivait en une ligne × n, sans semaine ; la
+       séance prenait alors toutes les venues, et le programme ne savait pas les
+       ranger. Chaque venue a maintenant sa ligne, à sa semaine (0 = la séance),
+       au même prix unitaire : la somme ne bouge pas. */
+    const ws = (l.ws ?? []).map((w) => Math.max(0, Math.round(Number(w) || 0)));
+    if (l.ven && !l.deduit && ws.length > 1 && l.u * ws.length === l.xof) {
+      const clairVenue = pareil(l.clair, label) ? '' : l.clair;
+      return ws.map((w) => {
+        const clair = [clairVenue, w > 0 ? `dans ${w} semaines` : ''].filter(Boolean).join(' · ');
+        return {
+          id: o.id(), label, qty: 1, unitXof: l.u, discountPct: 0,
+          ...(c.produitId ? { produitId: c.produitId } : {}),
+          ...(c.serviceId ? { serviceId: c.serviceId } : {}),
+          ...(clair ? { enClair: clair } : {}),
+          ...(w > 0 ? { semaine: w } : {}),
+          ...(l.contient?.length ? { detail: l.contient } : {}),
+        };
+      });
+    }
     /* Le prix unitaire tient quand il retombe sur le montant ; sinon la ligne se dit en une fois. */
     const entier = l.xof === l.u * l.n;
     const qty = l.deduit || !entier ? 1 : Math.max(1, l.n);
     const unitXof = l.deduit ? 0 : entier ? l.u : l.xof;
     const quand = l.deduit ? 'avant la création, déduit de la création' : l.ven ? 'à chaque venue' : l.w > 0 ? `dans ${l.w} semaines` : '';
     const clair = [pareil(l.clair, label) ? '' : l.clair, l.dit, quand].filter(Boolean).join(' · ');
-    return {
+    return [{
       id: o.id(), label, qty, unitXof, discountPct: 0,
       ...(c.produitId ? { produitId: c.produitId } : {}),
       ...(c.serviceId && !l.deduit ? { serviceId: c.serviceId } : {}),
       ...(clair ? { enClair: clair } : {}),
       ...(l.w > 0 && !l.ven ? { semaine: l.w } : {}),
       ...(l.contient?.length ? { detail: l.contient } : {}),
-    };
+    }];
   });
   const deduite = Math.max(0, Math.round(o.consultationDeduite ?? 0));
   if (deduite > 0) lignes.push(ligneDeLaPrivee(o.id(), o.jour, deduite));

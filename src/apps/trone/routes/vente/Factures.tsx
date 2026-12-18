@@ -26,6 +26,8 @@ import { BlocRelances } from './BlocRelances';
 import AssistantDuDevis, { type BrouillonDuDevis } from './AssistantDuDevis';
 import { consultationsQueueStore } from '../../../../shared/bridges';
 import { acompteDuDevis } from '../../../../shared/devis-de-la-cliente-pur';
+import { acompteDuDevisALaSeance } from '../../../../shared/programme-du-devis-pur';
+import { SonProgramme } from './SonProgramme';
 import { avecLaValidite, validiteDite } from '../../../../shared/devis-remis-pur';
 import { LienDeLAcompte, PanneauDeLaRemise, PastilleDeLaRemise, RemiseDuBrouillon, ValiditeDuDevis, useLaPorteDeLaRemise, useUnDevisParConsultation } from './RemiseDuDevis';
 import { depositRateFor } from '../../../../shared/settings';
@@ -125,7 +127,7 @@ const THEMES: Record<ThemeKey, { amb: string; verse: string; paths: string[] }> 
 function Motif({ theme, size, color }: { theme: ThemeKey; size: number; color: string }) {
   return (
     <svg width={size} height={Math.round(size * 1.18)} viewBox="0 0 48 64" fill="none" stroke={color} strokeWidth={1.3} strokeLinecap="round" strokeLinejoin="round">
-      {THEMES[theme].paths.map((d, i) => <path key={i} d={d} />)}
+      {(THEMES[theme] ?? THEMES.Aube).paths.map((d, i) => <path key={i} d={d} />)}
     </svg>
   );
 }
@@ -861,6 +863,14 @@ export default function Factures() {
          en francs comprises. Demandé, jamais « reçu » : seul le serveur ou le
          comptoir le confirme. Une séance dont l'acompte est déjà reconnu ne bouge pas. */
       const acompte = acompteDuDevis(devis.lines, (nom) => services.find((s) => s.name === nom)?.id, depositRateFor, devis.globalDiscountPct, devis.globalDiscountXof ?? 0);
+      /* L'ACOMPTE DÉJÀ RÉGLÉ SUR LE DEVIS (sa page, lot 3a) : la séance le reconnaît
+         reçu, et ne le redemande pas. */
+      const porte = acompteDuDevisALaSeance(devis, appointmentsStore.get().find((a) => a.id === rdv.id) ?? rdv);
+      if (porte) {
+        appointmentsStore.set((prev) => prev.map((a) => (a.id === rdv.id ? { ...a, ...porte } : a)));
+        setWaHint(`Séance posée au Carnet, le ${frDay(rdv.date)} à ${rdv.time}, avec l’acompte de ${fmtMoney(porte.depositXof, currency)} déjà reçu : le devis est confirmé.`);
+        return;
+      }
       if (!rdv.depositConfirmed && rdv.devisId === devis.id) {
         appointmentsStore.set((prev) => prev.map((a) => (a.id === rdv.id ? { ...a, ...(acompte > 0 ? { depositXof: acompte } : {}) } : a)));
       }
@@ -1356,7 +1366,8 @@ export default function Factures() {
       })()
     : null;
 
-  const theme = active ? THEMES[active.theme] : THEMES.Aube;
+  /* Une pièce sans motif (écrite par une fonction ou un ancien appareil) prend l'Aube, comme `nouvelleFacture` : l'écran ne tombe pas. */
+  const theme = (active && THEMES[active.theme]) || THEMES.Aube;
   const defaultNote = active ? defaultNoteFor(active) : '';
 
   const printDoc = () => {
@@ -2726,6 +2737,8 @@ export default function Factures() {
             )}
             <LienDeLAcompte d={selected} rdvs={appointments} appel={appelOf(selected)} telephone={clientOf(selected)?.phone} />
           </section>
+          {/* SON PROGRAMME (Rubis, lot 3a) : les venues du devis accepté, ce qui est réglé, ce qui reste. */}
+          <SonProgramme d={selected} rdvs={appointments} factures={facturesDeLaBranche} argent={argent} />
           <section className="trv-stk-bloc">
             <span className="trv-stk-bloc__t">Historique</span>
             <div className="trv-fac-histo">
