@@ -230,6 +230,13 @@ async function lanceLeBanc(panne) {
     await attend(1500);
     await cdp('Page.reload', { ignoreCache: false });
     await attend(6000);
+    /* Un poste chargé (une preuve qui tourne à côté) rend la carte plus tard :
+       on attend qu'elle ait parlé, 15 s de plus au plus. */
+    for (let i = 0; i < 30; i++) {
+      const parle = await evalue(`(() => { const c = document.querySelector('[data-lj="a-ranger"]'); return !!c && (!!c.querySelector('[data-a-ranger-ligne]') || /Rien à ranger/.test(c.textContent || '')); })()`);
+      if (parle) break;
+      await attend(500);
+    }
   };
 
   try {
