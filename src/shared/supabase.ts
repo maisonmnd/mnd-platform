@@ -120,6 +120,9 @@ export const cleDeSession: string | null = url
    `sendBeacon` ne convenait pas : il ne porte aucun en-tête, donc pas le
    jeton de session, et la porte de Supabase refuserait. */
 export const adresseDesFonctions = url ? `${url.replace(/\/$/, '')}/functions/v1` : null;
+/** La même porte pour une fonction de la base (`/rest/v1/rpc/…`) : la
+    référence d'un crédit se rend en fermant la vente (Portes, vague C). */
+export const adresseDuRest = url ? `${url.replace(/\/$/, '')}/rest/v1` : null;
 
 /** Les réglages PUBLICS du serveur de connexion (ce qu'il sait faire) : lus avec la clé publique.
     Entrer par l'empreinte (16 octobre 2026) y lit si les clés d'accès sont allumées. */

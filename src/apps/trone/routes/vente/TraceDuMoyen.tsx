@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useState } from 'react';
 import { Button, Input, Select, toast } from '../../../../ds/components';
-import { quiEncaisse, useInvoices } from '../../../../shared/finance';
+import { quiEncaisse, useInvoices, usePayments } from '../../../../shared/finance';
+import { KKIAPAY_INJOIGNABLE_POUR_UN_CREDIT, ditLeVerdictPourUnCredit, quiLaTient, recusPrisParUnCredit } from '../../../../shared/reference-d-un-credit-pur';
 import { fmtMoney } from '../../../../shared/currency';
 import {
   AUTRE_BANQUE, BANQUES_DU_BENIN, ditCeQuiManque, kkiapayCouvre, peutVoirLaPhoto, refKkiapayPlausible, refKkiapayPropre, traceSuffit,
@@ -24,7 +25,7 @@ import { LireLaPhotoDuCheque } from './LireLaPhotoDuCheque';
    photo du chèque ; sous la tuile Carte, le n° d'autorisation du ticket (et
    les 4 derniers chiffres, facultatifs), ou une photo du ticket. Un seul
    composant pour l'encaissement du rituel, la Caisse et « Marquer payée ». */
-export function ChampsDeLaTrace({ famille, valeur, onChange, branchId, etiquette, montantXof, titreKkiapay, dejaDansLePaiement }: {
+export function ChampsDeLaTrace({ famille, valeur, onChange, branchId, etiquette, montantXof, titreKkiapay, dejaDansLePaiement, pourUnCredit }: {
   famille: FamilleDeTrace;
   valeur: TraceDuMoyen | undefined;
   onChange: (t: TraceDuMoyen) => void;
@@ -38,6 +39,9 @@ export function ChampsDeLaTrace({ famille, valeur, onChange, branchId, etiquette
   /** Les paiements KkiaPay que les autres parts de ce paiement portent déjà
       (refsKkiapayDesParts) : une part et le reste n'en portent pas un même. */
   dejaDansLePaiement?: ReadonlySet<string>;
+  /** Une échéance, une carte cadeau, un avoir (M3, vague C) : la référence
+      KkiaPay doit être vérifiée, jamais gardée sans réponse. */
+  pourUnCredit?: boolean;
 }) {
   const t = valeur ?? {};
   const pose = (patch: Partial<TraceDuMoyen>) => onChange({ ...t, ...patch });
@@ -112,7 +116,7 @@ export function ChampsDeLaTrace({ famille, valeur, onChange, branchId, etiquette
           <Input id={id('aunom')} autoComplete="off" placeholder="Au nom de (si ce n’est pas la cliente), facultatif" aria-label="Au nom de" value={t.auNomDe ?? ''} onChange={(e) => pose({ auNomDe: e.target.value })} />
         </>
       ) : famille === 'kkiapay' ? (
-        <ChampsDuTpe t={t} pose={pose} branchId={branchId} montantXof={montantXof} id={id} dejaDansLePaiement={dejaDansLePaiement} />
+        <ChampsDuTpe t={t} pose={pose} branchId={branchId} montantXof={montantXof} id={id} dejaDansLePaiement={dejaDansLePaiement} pourUnCredit={pourUnCredit} />
       ) : (
         <div style={{ display: 'grid', gridTemplateColumns: 'minmax(0, 1.3fr) minmax(0, 1fr)', gap: 6 }}>
           <Input id={id('auto')} autoComplete="off" placeholder="N° d’autorisation du ticket" aria-label={`Numéro d’autorisation${etiquette ? ` · ${etiquette}` : ''}`} value={t.autorisation ?? ''} onChange={(e) => pose({ autorisation: e.target.value })} />
@@ -144,23 +148,29 @@ export function ChampsDeLaTrace({ famille, valeur, onChange, branchId, etiquette
    Voie 1 : les paiements que KkiaPay a signalés ces trois dernières heures,
    le bon montant en tête : « C'est son paiement ». Voie 2 : la référence du
    reçu, demandée à KkiaPay. Ni ticket, ni n° d'autorisation, ni 4 chiffres. */
-function ChampsDuTpe({ t, pose, branchId, montantXof, id, dejaDansLePaiement }: {
+function ChampsDuTpe({ t, pose, branchId, montantXof, id, dejaDansLePaiement, pourUnCredit }: {
   t: TraceDuMoyen;
   pose: (patch: Partial<TraceDuMoyen>) => void;
   branchId: string;
   montantXof?: number;
   id: (k: string) => string;
   dejaDansLePaiement?: ReadonlySet<string>;
+  pourUnCredit?: boolean;
 }) {
   const { recus, lu } = useRecusDuTpe(true);
   const [pieces] = useInvoices();
   /* Les réservations du serveur (17 décembre 2026, Portes, vague C) : une
      échéance, une carte cadeau, un avoir versé y gardent leur paiement. */
   const reservees = useLesReferencesKkiapayReservees(true);
+  /* LE REÇU MARQUÉ AU REGISTRE PAR UN CRÉDIT (G1, 0299) : la marque reste
+     sur sa ligne, quel que soit son âge ; la même référence tapée plus tard
+     sur une pièce est refusée en nommant le crédit. */
+  const [registre] = usePayments();
+  const prisParUnCredit = useMemo(() => recusPrisParUnCredit(registre), [registre]);
   /* Les pièces du poste, PLUS les autres parts de ce paiement (relecture de
      V1, mineur 8) : un même paiement KkiaPay ne règle pas deux parts ; PLUS
-     les réservations d'un crédit. */
-  const pris = useMemo(() => refsDejaPrises(pieces, [...(dejaDansLePaiement ?? []), ...reservees]), [pieces, dejaDansLePaiement, reservees]);
+     les réservations d'un crédit, et les reçus qu'un crédit a pris. */
+  const pris = useMemo(() => refsDejaPrises(pieces, [...(dejaDansLePaiement ?? []), ...reservees, ...prisParUnCredit.keys()]), [pieces, dejaDansLePaiement, reservees, prisParUnCredit]);
   const k = t.kkiapay;
   const propositions = recusAProposer(recus, { maintenantMs: Date.now(), dejaPris: pris, montantXof, branchId }).slice(0, 4);
   const [saisie, setSaisie] = useState(k && !k.choisi ? k.ref : '');
@@ -175,9 +185,11 @@ function ChampsDuTpe({ t, pose, branchId, montantXof, id, dejaDansLePaiement }: 
     if (estDejaPrise(pris, ref)) {
       const n = normaliseLaReferenceKkiapay(ref);
       const porte = pieces.find((p) => (p.payments ?? []).some((v) => normaliseLaReferenceKkiapay(v.trace?.kkiapay?.ref) === n));
+      const credit = prisParUnCredit.get(n);
       const ou = porte?.number ? `la facture ${porte.number}`
         : [...(dejaDansLePaiement ?? [])].some((x) => normaliseLaReferenceKkiapay(x) === n) ? 'une autre part de ce paiement'
-          : reservees.has(n) ? 'une échéance, une carte cadeau ou un avoir versé' : 'une autre pièce';
+          : credit ? (quiLaTient({ porteur: credit }) ?? 'une échéance, une carte cadeau ou un avoir versé')
+            : reservees.has(n) ? 'une échéance, une carte cadeau ou un avoir versé' : 'une autre pièce';
       pose({ kkiapay: undefined });
       setMessage(`Cette référence KkiaPay règle déjà ${ou} : un même paiement ne s’encaisse pas deux fois.`);
       return;
@@ -187,6 +199,12 @@ function ChampsDuTpe({ t, pose, branchId, montantXof, id, dejaDansLePaiement }: 
     setEnCours(false);
     if (v.ok) {
       pose({ kkiapay: { ref, montantXof: v.montantXof, fraisXof: v.fraisXof, ...(v.source ? { source: v.source } : {}), verifieeLe: new Date().toISOString() } });
+    } else if (pourUnCredit) {
+      /* M3 : POUR UN CRÉDIT, JAMAIS SANS LA RÉPONSE DE KKIAPAY. Muette :
+         réessayer, ou les espèces ; inconnue de sa route : refusée (rien ne
+         la pointerait le soir, faute de pièce). */
+      pose({ kkiapay: undefined });
+      setMessage(ditLeVerdictPourUnCredit(v));
     } else if (laReferenceSeGarde(v)) {
       /* MUET, OU INCONNUE DE SA ROUTE DE STATUT (24 novembre 2026) : la
          caisse encaisse quand même, la référence se pointe le soir. Refuser
@@ -254,7 +272,9 @@ function ChampsDuTpe({ t, pose, branchId, montantXof, id, dejaDansLePaiement }: 
         />
         <Button size="sm" variant="ghost" disabled={enCours || !saisie.trim()} onClick={() => void verifie()}>{enCours ? 'KkiaPay…' : 'Vérifier'}</Button>
       </div>
-      {k?.injoignable && <span style={{ color: 'var(--ink-soft)' }}>Référence {k.ref} gardée, à pointer le soir.</span>}
+      {k?.injoignable && (pourUnCredit
+        ? <span role="status" style={{ color: 'var(--color-brique, #96412E)' }}>{KKIAPAY_INJOIGNABLE_POUR_UN_CREDIT}</span>
+        : <span style={{ color: 'var(--ink-soft)' }}>Référence {k.ref} gardée, à pointer le soir.</span>)}
       {message && !k?.injoignable && <span role="status" style={{ color: 'var(--color-brique, #96412E)' }}>{message}</span>}
     </div>
   );

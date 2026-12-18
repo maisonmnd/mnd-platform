@@ -2283,7 +2283,11 @@ export type Payment = {
   /** RANGÉE LE SOIR (Portes du paiement, vague D, 0300) : ce que « À ranger
       ce soir » a fait de chaque part, par sa clé (posée sur une pièce,
       rendue à la cliente, mise en avoir) ; écrit par le serveur seul. */
-  rangeDe?: Record<string, { pieceId?: string; cle?: string; xof?: number; geste?: string; le?: string }>;
+  rangeDe?: Record<string, {
+    pieceId?: string; cle?: string; xof?: number; geste?: string; le?: string;
+    /** `credit` (Portes, vague C, 0299, G1) : le crédit qui a pris ce reçu, sous sa réservation. */
+    porteur?: string; porteurId?: string; versementId?: string;
+  }>;
   /** MISE À PART PAR LA RELÈVE (16 décembre 2026, Portes du paiement A1,
       contre-relecture M2) : `refusee` quand KkiaPay ne la confirme pas,
       `ignoree` quand sa transaction est portée par une autre pièce. Jamais

@@ -21,6 +21,8 @@ import {
 import {
   ditPasAElle, lisCeQuiEstARanger, metLaPartEnAvoir, rangeLaPart, rendsLaPart, trancheLExcedent, type ListeARanger,
 } from '../../../../shared/a-ranger';
+import { ageDit, ditLeRefusDuCredit, liberableMaintenant, porteurDit, type ReferenceDUnCreditEnSuspens } from '../../../../shared/reference-d-un-credit-pur';
+import { lesReferencesDUnCreditEnSuspens, libereLaReferenceDuCredit } from '../../../../shared/reference-d-un-credit';
 import { rapprocheeAuServeur } from './collecte-mtn';
 import { useRegistreEncaissements } from './_shared';
 
@@ -328,7 +330,66 @@ export function ARangerCeSoir({ aujourdhui }: { aujourdhui: string }) {
         </div>
       )}
 
+      {direction && <LesReferencesEnSuspens aujourdhui={aujourdhui} />}
+
       <p className="lj-regle">L’équipe pose une part sur la pièce de sa cliente, au plus ce qu’elle doit encore ; la direction tranche le reste (un trop-perçu, une séance déjà réglée, une autre cliente, « pas à elle », un excédent MTN) : elle le pose, le rend ou le met en avoir. Cette liste ne bloque jamais la clôture.</p>
     </section>
+  );
+}
+
+/* ══ LES RÉFÉRENCES EN SUSPENS — M2, contre-relecture de la vague C ═════════
+   Pour la direction seule (la base ne rend rien à une autre personne) : la
+   référence MTN ou KkiaPay qu'une échéance, une carte cadeau ou un avoir a
+   réservée il y a plus de quinze minutes, et qui ne s'est pas écrite. Le
+   porteur, la maison, l'âge, qui l'a faite, et « Libérer » : tout de suite
+   pour une échéance (la base attend l'écriture en vol), six heures après
+   pour une carte ou un avoir (ils s'écrivent au poste, peut-être sur un poste
+   pas encore relié). Jamais une ligne écrite : la base la refuse. Rien ici
+   n'est de l'argent à ranger : ni le compte, ni le total de la carte n'en
+   tiennent compte, et la clôture n'en dit rien. */
+function LesReferencesEnSuspens({ aujourdhui }: { aujourdhui: string }) {
+  const { branches } = useBranch();
+  const [lignes, setLignes] = useState<ReferenceDUnCreditEnSuspens[] | null>(null);
+  const [enCours, setEnCours] = useState<string | null>(null);
+  const [maintenant, setMaintenant] = useState(() => Date.now());
+  const relis = useCallback(async () => {
+    setLignes(await lesReferencesDUnCreditEnSuspens());
+    setMaintenant(Date.now());
+  }, []);
+  useEffect(() => {
+    void relis();
+    const m = setInterval(() => setMaintenant(Date.now()), 60_000);
+    return () => clearInterval(m);
+  }, [relis]);
+  if (!lignes || lignes.length === 0) return null;
+  const maison = (id?: string) => (id ? branches.find((b) => b.id === id)?.name ?? 'Maison inconnue' : 'Maison inconnue');
+  const libere = async (r: ReferenceDUnCreditEnSuspens) => {
+    setEnCours(r.versementId);
+    const v = await libereLaReferenceDuCredit(r.fournisseur, r.versementId);
+    setEnCours(null);
+    toast(v.ok ? `Référence ${r.ref} rendue : elle peut de nouveau régler un paiement.` : ditLeRefusDuCredit(v, r.fournisseur));
+    void relis();
+  };
+  return (
+    <div className="lj-bloc" data-a-ranger="references-en-suspens" aria-label="Références en suspens">
+      <p className="lj-bloc__tete"><span>Références en suspens</span><span>{lignes.length} · la direction seule</span></p>
+      {lignes.map((r) => {
+        const pret = liberableMaintenant(r, maintenant);
+        return (
+          <div className="lj-ligne" key={`${r.fournisseur}:${r.versementId}`} data-a-ranger-ligne="reference-en-suspens" data-porteur={r.porteur}>
+            <span className="lj-heure">{heureOuJour(r.creeLe, aujourdhui)}</span>
+            <span className="lj-qui-dit">
+              <span className="lj-qui">{porteurDit(r.porteur)} · {r.fournisseur === 'mtn' ? 'MTN' : 'KkiaPay'} réf. {r.ref}</span>
+              <span className="lj-dit">{maison(r.branchId)} · depuis {ageDit(r.creeLe, maintenant)}{r.qui ? ` · par ${r.qui}` : ''}</span>
+              {!pret && <span className="lj-libelle">Peut-être écrite sur un poste pas encore relié : libérable à {heureOuJour(r.liberableDes, aujourdhui)}.</span>}
+            </span>
+            <span className="lj-etat cuivre">Pas écrite</span>
+            <span className="lj-gestes">
+              {pret && <button type="button" className="lj-g" disabled={enCours === r.versementId} data-geste="liberer" onClick={() => void libere(r)}>Libérer</button>}
+            </span>
+          </div>
+        );
+      })}
+    </div>
   );
 }

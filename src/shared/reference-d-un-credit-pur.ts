@@ -23,11 +23,17 @@
    · LA TRACE ÉCRITE (`traceDuCredit`) : celle d'un MTN noté réservé
      (`aPointer: false`), ou celle de KkiaPay telle que le bloc l'a prouvée.
 
+   APRÈS LA CONTRE-RELECTURE (18 décembre 2026) : KkiaPay, pour un crédit,
+   vérifié ou choisi (M3) ; le reçu marqué au registre par un crédit (G1),
+   reconnu par une pièce plus tard (`recusPrisParUnCredit`) ; la liste de la
+   direction (`lesReferencesEnSuspensLues`, M2) ; « trop tôt » (Q2) ; la
+   carte neuve sous un identifiant stable (`idDeLaCarteNeuve`, M2).
+
    L'appel est dans `reference-d-un-credit.ts`. Le banc :
    scripts/verifie-la-reference-d-un-credit.mjs. */
 import { idDuCredit } from './cartes-cadeaux-pur';
 import { normaliseLaReference, referencePlausible, traceMomoAEcrire } from './reference-mtn-pur';
-import { normaliseLaReferenceKkiapay, referenceKkiapayPlausible } from './tpe-kkiapay-pur';
+import { ditLeVerdict, heureDuRecu, normaliseLaReferenceKkiapay, referenceKkiapayPlausible, type VerdictDeLaReference } from './tpe-kkiapay-pur';
 import { traceAEcrire, type TraceDuMoyen } from './trace-du-moyen-pur';
 
 export type Fournisseur = 'mtn' | 'kkiapay';
@@ -59,18 +65,53 @@ export const referenceLisible = (f: Fournisseur, ref: unknown): boolean =>
   (f === 'mtn' ? referencePlausible(ref) : referenceKkiapayPlausible(ref));
 
 /** LA TRACE SUFFIT-ELLE, POUR UN CRÉDIT ? Le MTN noté : une référence lisible,
-    pas déjà refusée (le mot seul ne suffit pas). KkiaPay : la règle du bloc
-    (`traceSuffit`), que la Caisse applique déjà. */
+    pas déjà refusée (le mot seul ne suffit pas). KkiaPay (M3, contre-relecture
+    de la vague C, Q3 : NON) : une référence que KkiaPay a CONFIRMÉE (tapée
+    puis vérifiée par `kkiapay-tpe`), ou son paiement CHOISI parmi ceux reçus.
+    Jamais une référence gardée sans réponse (« injoignable »), ni une photo
+    de l'écran : rien ne la pointerait le soir, faute de pièce. MTN noté :
+    inchangé. */
 export function laReferenceDuCreditSuffit(f: Fournisseur, t: TraceDuMoyen | undefined): boolean {
   if (f === 'mtn') return !!t?.momo && referencePlausible(t.momo.ref) && !t.momo.refusee;
-  return referenceKkiapayPlausible(t?.kkiapay?.ref);
+  const k = t?.kkiapay;
+  return !!k && referenceKkiapayPlausible(k.ref) && (!!k.verifieeLe || !!k.choisi);
 }
 
 /** Ce que l'écran dit quand la référence manque. */
 export const REFERENCE_EXIGEE: Record<Fournisseur, string> = {
   mtn: 'Pour une échéance, une carte cadeau ou un avoir, la référence MTN de l’envoi est exigée (lue sur la capture, ou tapée) : un mot ne suffit pas, rien ne la pointerait le soir.',
-  kkiapay: 'Pour une échéance, une carte cadeau ou un avoir, choisissez son paiement KkiaPay, ou tapez la référence du reçu.',
+  kkiapay: 'Pour une échéance, une carte cadeau ou un avoir, choisissez son paiement reçu de KkiaPay, ou faites vérifier la référence du reçu : une référence non vérifiée ne suffit pas.',
 };
+
+/** M3 : CE QUE L'ÉCRAN DIT, POUR UN CRÉDIT, QUAND KKIAPAY NE CONFIRME PAS la
+    référence tapée. Muet : réessayer, ou les espèces. Inconnue de sa route de
+    statut : refusée (pour une pièce, elle se garderait et se pointerait le
+    soir ; un crédit n'a rien où la pointer). */
+export const KKIAPAY_INJOIGNABLE_POUR_UN_CREDIT = 'KkiaPay ne répond pas, et une échéance, une carte cadeau ou un avoir exigent une référence vérifiée. Réessayez dans un instant, ou encaissez en espèces.';
+export const KKIAPAY_INTROUVABLE_POUR_UN_CREDIT = 'KkiaPay ne reconnaît pas cette référence : pour une échéance, une carte cadeau ou un avoir, elle ne se garde pas. Choisissez son paiement parmi ceux reçus, ou encaissez en espèces.';
+export function ditLeVerdictPourUnCredit(v: VerdictDeLaReference): string {
+  if (!v.ok && v.raison === 'injoignable') return KKIAPAY_INJOIGNABLE_POUR_UN_CREDIT;
+  if (!v.ok && v.raison === 'introuvable') return KKIAPAY_INTROUVABLE_POUR_UN_CREDIT;
+  return ditLeVerdict(v);
+}
+
+/** LES REÇUS KKIAPAY PRIS PAR UN CRÉDIT (G1, 0299) : la ligne du registre
+    `payments` que la réservation a marquée (`rangeDe.credit`), sous sa
+    référence normalisée, avec son porteur. Une pièce qui tape la même
+    référence plus tard (J+2) est refusée en nommant le crédit, quelle que
+    soit la fenêtre des réservations relues. */
+export function recusPrisParUnCredit(lignes: readonly { id?: unknown; provider?: unknown; rangeDe?: unknown }[]): Map<string, Exclude<Porteur, 'piece'>> {
+  const out = new Map<string, Exclude<Porteur, 'piece'>>();
+  for (const l of lignes) {
+    if (String(l.provider ?? '') !== 'kkiapay') continue;
+    const r = (l.rangeDe && typeof l.rangeDe === 'object' ? (l.rangeDe as Record<string, unknown>).credit : undefined) as Record<string, unknown> | undefined;
+    const p = r && typeof r === 'object' ? String(r.porteur ?? '') : '';
+    if (p !== 'contrat' && p !== 'carte' && p !== 'depot') continue;
+    const n = normaliseLaReferenceKkiapay(l.id);
+    if (n) out.set(n, p);
+  }
+  return out;
+}
 
 export type IssueAvantLeCredit =
   | { k: 'refus'; message: string }
@@ -87,21 +128,25 @@ export function avantDeReserverLeCredit(f: Fournisseur, t: TraceDuMoyen | undefi
   }
   const k = t?.kkiapay;
   if (!k || !referenceKkiapayPlausible(k.ref)) return { k: 'refus', message: REFERENCE_EXIGEE.kkiapay };
+  /* M3 : vérifiée par KkiaPay, ou choisie parmi ses paiements reçus. */
+  if (!k.verifieeLe && !k.choisi) return { k: 'refus', message: k.injoignable ? KKIAPAY_INJOIGNABLE_POUR_UN_CREDIT : REFERENCE_EXIGEE.kkiapay };
   if (o.horsLigne) return { k: 'refus', message: ditLeRefusDuCredit({ ok: false, raison: 'hors-ligne' }, 'kkiapay') };
   return { k: 'reserver', fournisseur: 'kkiapay', ref: normaliseLaReferenceKkiapay(k.ref), lue: k.choisi ? 'recu' : 'tapee' };
 }
 
 /* ── LA RÉPONSE DU SERVEUR ─────────────────────────────────────────────── */
 
+/** `trop_tot` (Q2) : la carte ou l'avoir d'une autre personne, que la
+    direction ne libère qu'après six heures (`liberableDes`). */
 export type RaisonDuCredit =
   | 'prise' | 'collecte' | 'en_ligne' | 'illisible' | 'sans_versement' | 'sans_piece' | 'sans_porteur' | 'porteur' | 'fournisseur'
-  | 'equipe' | 'versement_ecrit' | 'pas_a_vous' | 'sans_qui';
-const RAISONS: readonly RaisonDuCredit[] = ['prise', 'collecte', 'en_ligne', 'illisible', 'sans_versement', 'sans_piece', 'sans_porteur', 'porteur', 'fournisseur', 'equipe', 'versement_ecrit', 'pas_a_vous', 'sans_qui'];
+  | 'equipe' | 'versement_ecrit' | 'pas_a_vous' | 'sans_qui' | 'trop_tot';
+const RAISONS: readonly RaisonDuCredit[] = ['prise', 'collecte', 'en_ligne', 'illisible', 'sans_versement', 'sans_piece', 'sans_porteur', 'porteur', 'fournisseur', 'equipe', 'versement_ecrit', 'pas_a_vous', 'sans_qui', 'trop_tot'];
 const PORTEURS: readonly Porteur[] = ['piece', 'contrat', 'carte', 'depot'];
 
 export type VerdictDuCredit =
   | { ok: true; deja: boolean; ref: string; reprisDe?: string }
-  | { ok: false; raison: RaisonDuCredit; pieceId?: string; versementId?: string; porteur?: Porteur; porteurId?: string; cible?: string; enCours?: boolean };
+  | { ok: false; raison: RaisonDuCredit; pieceId?: string; versementId?: string; porteur?: Porteur; porteurId?: string; cible?: string; enCours?: boolean; liberableDes?: string };
 /** Ce que l'appel rend : le verdict, ou ce qui l'a empêché. */
 export type IssueDuCredit =
   | VerdictDuCredit
@@ -126,6 +171,7 @@ export function verdictDuCredit(data: unknown): VerdictDuCredit {
     ...(texte(d.porteurId) ? { porteurId: d.porteurId as string } : {}),
     ...(texte(d.cible) ? { cible: d.cible as string } : {}),
     ...(raison === 'prise' && d.enCours === true ? { enCours: true } : {}),
+    ...(raison === 'trop_tot' && texte(d.liberableDes) && Number.isFinite(Date.parse(d.liberableDes as string)) ? { liberableDes: d.liberableDes as string } : {}),
   };
 }
 
@@ -146,7 +192,7 @@ export function quiLaTient(v: { pieceId?: string; porteur?: Porteur }, nomDeLaPi
 }
 
 /** CE QUE L'ÉCRAN DIT D'UN REFUS, pour un crédit. */
-export function ditLeRefusDuCredit(v: Exclude<IssueDuCredit, { ok: true }> | { ok: false; raison: RaisonDuCredit | 'hors-ligne' | 'absente' | 'serveur'; pieceId?: string; porteur?: Porteur; enCours?: boolean }, f: Fournisseur, nomDeLaPiece?: (id: string) => string | undefined): string {
+export function ditLeRefusDuCredit(v: Exclude<IssueDuCredit, { ok: true }> | { ok: false; raison: RaisonDuCredit | 'hors-ligne' | 'absente' | 'serveur'; pieceId?: string; porteur?: Porteur; enCours?: boolean; liberableDes?: string }, f: Fournisseur, nomDeLaPiece?: (id: string) => string | undefined): string {
   const nom = f === 'mtn' ? 'référence MTN' : 'référence KkiaPay';
   const qui = quiLaTient(v as { pieceId?: string; porteur?: Porteur }, nomDeLaPiece);
   const sur = qui ? ` (${qui})` : '';
@@ -166,8 +212,83 @@ export function ditLeRefusDuCredit(v: Exclude<IssueDuCredit, { ok: true }> | { o
     case 'versement_ecrit': return `Ce versement est déjà écrit : sa ${nom} reste prise.`;
     case 'equipe': return `Seule l’équipe de la Maison peut garder une ${nom}.`;
     case 'sans_qui': return `La ${nom} n’a pas pu être gardée : la déclaration ne dit pas qui a encaissé.`;
+    case 'trop_tot': {
+      const des = 'liberableDes' in v && v.liberableDes ? heureDuRecu(v.liberableDes) : '';
+      return `Cette ${nom}${sur} a été réservée par une autre personne il y a moins de six heures : elle est peut-être écrite sur un poste pas encore relié. Elle se libère${des ? ` à partir de ${des}` : ' plus tard'}.`;
+    }
     default: return `La ${nom} n’a pas pu être gardée : le versement n’est pas encore prêt.`;
   }
+}
+
+/* ── LES RÉFÉRENCES EN SUSPENS (M2, la carte « À ranger ce soir ») ─────── */
+
+/** Une réservation d'un crédit, ni écrite ni rendue, telle que la direction
+    la lit (`references_d_un_credit_en_suspens`, 0299). */
+export type ReferenceDUnCreditEnSuspens = {
+  fournisseur: Fournisseur; ref: string; versementId: string; porteur: Exclude<Porteur, 'piece'>; porteurId: string;
+  branchId?: string; lue: string; creeLe: string; qui: string; liberableDes: string;
+};
+
+/** La réponse de la base, lue sans confiance : une ligne sans fournisseur,
+    référence, versement, porteur ou date valides ne se montre pas. */
+export function lesReferencesEnSuspensLues(data: unknown): ReferenceDUnCreditEnSuspens[] {
+  if (!Array.isArray(data)) return [];
+  const out: ReferenceDUnCreditEnSuspens[] = [];
+  for (const brut of data) {
+    const r = (brut && typeof brut === 'object' ? brut : {}) as Record<string, unknown>;
+    const f = r.fournisseur === 'mtn' || r.fournisseur === 'kkiapay' ? r.fournisseur : null;
+    const p = r.porteur === 'contrat' || r.porteur === 'carte' || r.porteur === 'depot' ? r.porteur : null;
+    const cree = String(r.cree_le ?? '');
+    const des = String(r.liberable_des ?? '');
+    if (!f || !p || !texte(r.ref_normalisee) || !texte(r.versement_id) || !Number.isFinite(Date.parse(cree)) || !Number.isFinite(Date.parse(des))) continue;
+    out.push({
+      fournisseur: f, ref: r.ref_normalisee as string, versementId: r.versement_id as string, porteur: p, porteurId: String(r.porteur_id ?? ''),
+      ...(texte(r.branch_id) ? { branchId: r.branch_id as string } : {}),
+      lue: String(r.lue ?? ''), creeLe: cree, qui: String(r.qui ?? '').trim(), liberableDes: des,
+    });
+  }
+  return out;
+}
+
+/** « Libérer » ne se montre qu'à partir de `liberableDes` (Q2 : six heures
+    pour une carte ou un avoir ; tout de suite pour une échéance, que la base
+    juge après l'écriture en vol, M1). */
+export const liberableMaintenant = (r: Pick<ReferenceDUnCreditEnSuspens, 'liberableDes'>, maintenantMs: number): boolean =>
+  Date.parse(r.liberableDes) <= maintenantMs;
+
+/** Son âge, en clair : « 40 min », « 2 h 10 », « 3 j ». */
+export function ageDit(creeLe: string, maintenantMs: number): string {
+  const min = Math.max(0, Math.floor((maintenantMs - Date.parse(creeLe)) / 60_000));
+  if (!Number.isFinite(min)) return '';
+  if (min < 60) return `${min} min`;
+  if (min < 48 * 60) return `${Math.floor(min / 60)} h ${String(min % 60).padStart(2, '0')}`;
+  return `${Math.floor(min / 1440)} j`;
+}
+
+/** Ce que dit la ligne : le porteur, en clair, en tête de ligne. */
+export const porteurDit = (p: Exclude<Porteur, 'piece'>): string =>
+  (p === 'contrat' ? 'Échéance de formule' : p === 'carte' ? 'Carte cadeau' : 'Avoir versé');
+
+/* ── LA CARTE NEUVE, SOUS UN PORTEUR STABLE (M2) ───────────────────────── */
+
+/** Une carte neuve garde son identifiant (donc son crédit `cre-…`, le
+    versement de sa référence) d'une ouverture à l'autre, vingt-quatre heures,
+    tant qu'elle n'est pas vendue : un rechargement de la page ne la fait plus
+    renaître sous un autre identifiant, dont la référence serait refusée « en
+    cours » par la sienne. */
+export const CARTE_NEUVE_GARDEE_MS = 24 * 3_600_000;
+export function idDeLaCarteNeuve(
+  garde: unknown,
+  o: { maintenantMs: number; existe: (id: string) => boolean; neuf: () => string },
+): { id: string; garde: { id: string; le: string } } {
+  const g = (garde && typeof garde === 'object' ? garde : {}) as Record<string, unknown>;
+  const id = typeof g.id === 'string' ? g.id.trim() : '';
+  const le = Date.parse(String(g.le ?? ''));
+  if (id && Number.isFinite(le) && o.maintenantMs - le >= 0 && o.maintenantMs - le < CARTE_NEUVE_GARDEE_MS && !o.existe(id)) {
+    return { id, garde: { id, le: String(g.le) } };
+  }
+  const neuf = o.neuf();
+  return { id: neuf, garde: { id: neuf, le: new Date(o.maintenantMs).toISOString() } };
 }
 
 /** APRÈS LA RÉSERVATION : la trace à écrire, ou le refus en clair. Jamais le

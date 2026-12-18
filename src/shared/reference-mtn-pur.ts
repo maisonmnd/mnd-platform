@@ -354,9 +354,11 @@ export type RaisonDuRefus = 'prise' | 'collecte' | 'illisible' | 'sans_versement
     sur sa pièce ; l'écran ne dit pas « déjà encaissée ». */
 export type VerdictDuServeur =
   | { ok: true; deja: boolean; ref: string; reprisDe?: string }
-  | { ok: false; raison: RaisonDuRefus; pieceId?: string; versementId?: string; enCours?: boolean };
+  | { ok: false; raison: RaisonDuRefus; pieceId?: string; versementId?: string; enCours?: boolean; parUnCredit?: true };
 
 const RAISONS: readonly RaisonDuRefus[] = ['prise', 'collecte', 'illisible', 'sans_versement', 'sans_piece', 'equipe', 'versement_ecrit', 'pas_a_vous', 'sans_qui'];
+/** Les porteurs d'un crédit (0299) : une échéance, une carte cadeau, un avoir versé. */
+const PORTEURS_D_UN_CREDIT = ['contrat', 'carte', 'depot'];
 
 /** La réponse de `reserve_la_reference_mtn` / `libere_la_reference_mtn`,
     lue sans confiance : un objet illisible est un refus « illisible ». */
@@ -371,14 +373,23 @@ export function verdictDuServeur(data: unknown): VerdictDuServeur {
     ...(typeof d.pieceId === 'string' && d.pieceId ? { pieceId: d.pieceId } : {}),
     ...(typeof d.versementId === 'string' && d.versementId ? { versementId: d.versementId } : {}),
     ...(raison === 'prise' && d.enCours === true ? { enCours: true } : {}),
+    /* m4 (contre-relecture de la vague C) : sous 0299, un crédit (son porteur)
+       peut tenir la référence ; la pièce ne la libère pas d'ici. */
+    ...(raison === 'prise' && !d.pieceId && PORTEURS_D_UN_CREDIT.includes(String(d.porteur ?? '')) ? { parUnCredit: true as const } : {}),
   };
 }
 
 /** CE QUE L'ÉCRAN DIT D'UN REFUS, en clair. `nomDeLaPiece` nomme la pièce
     qui porte déjà la référence (son numéro), quand l'écran la connaît.
-    `enCours` : réservée pour un encaissement jamais écrit (pas « encaissée »). */
-export function ditLeRefus(raison: RaisonDuRefus | 'hors-ligne' | 'serveur' | 'absente', nomDeLaPiece?: string, o: { enCours?: boolean } = {}): string {
+    `enCours` : réservée pour un encaissement jamais écrit (pas « encaissée »).
+    `parUnCredit` : un crédit la tient (0299) ; on ne dit pas « libérez-la ». */
+export function ditLeRefus(raison: RaisonDuRefus | 'hors-ligne' | 'serveur' | 'absente', nomDeLaPiece?: string, o: { enCours?: boolean; parUnCredit?: boolean } = {}): string {
   const sur = nomDeLaPiece ? ` (${nomDeLaPiece})` : '';
+  if (raison === 'prise' && o.parUnCredit) {
+    return o.enCours
+      ? 'Cette référence MTN est gardée pour une échéance, une carte cadeau ou un avoir pas encore inscrit : elle ne se libère pas d’ici. Vérifiez-la ; sinon, écrivez un mot : la ligne se pointera ce soir.'
+      : 'Cette référence MTN est déjà encaissée (une échéance, une carte cadeau ou un avoir) : un même envoi ne s’encaisse pas deux fois.';
+  }
   switch (raison) {
     case 'prise': return o.enCours
       ? `Cette référence MTN est réservée pour un encaissement pas encore écrit${sur}. Si c’est le vôtre et qu’il a échoué, libérez-la ; sinon, écrivez un mot : la ligne se pointera ce soir.`

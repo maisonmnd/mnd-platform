@@ -110,12 +110,17 @@ export async function lesReservationsDesVersements(versementIds: readonly string
   }
 }
 
+/** `pieceId` absent : la réservation d'un crédit (une échéance, une carte
+    cadeau, un avoir, 0299), qui n'a pas de pièce. */
 export type ReferenceEnSuspens = {
-  ref: string; versementId: string; pieceId: string; branchId?: string; lue: 'capture' | 'tapee'; creeLe: string; aVous: boolean;
+  ref: string; versementId: string; pieceId?: string; branchId?: string; lue: 'capture' | 'tapee'; creeLe: string; aVous: boolean;
 };
 
 /** LES RÉSERVATIONS EN SUSPENS : réservées depuis plus de `minutes`, jamais
-    écrites sur leur pièce (`references_mtn_en_suspens`). `null` sans réponse. */
+    écrites (`references_mtn_en_suspens`). Celles d'un crédit, sans pièce,
+    restent dans la liste (m2 de la contre-relecture de la vague C : elles ne
+    se reprennent plus après quinze minutes, la direction les voit). `null`
+    sans réponse. */
 export async function lesReferencesEnSuspens(minutes = 15): Promise<ReferenceEnSuspens[] | null> {
   if (!supabase) return null;
   if (typeof navigator !== 'undefined' && navigator.onLine === false) return null;
@@ -123,9 +128,10 @@ export async function lesReferencesEnSuspens(minutes = 15): Promise<ReferenceEnS
     const { data, error } = await supabase.rpc('references_mtn_en_suspens', { p_minutes: minutes });
     if (error || !Array.isArray(data)) return null;
     return (data as Record<string, unknown>[])
-      .filter((r) => typeof r.ref_normalisee === 'string' && typeof r.versement_id === 'string' && typeof r.piece_id === 'string')
+      .filter((r) => typeof r.ref_normalisee === 'string' && typeof r.versement_id === 'string')
       .map((r) => ({
-        ref: r.ref_normalisee as string, versementId: r.versement_id as string, pieceId: r.piece_id as string,
+        ref: r.ref_normalisee as string, versementId: r.versement_id as string,
+        ...(typeof r.piece_id === 'string' && r.piece_id ? { pieceId: r.piece_id } : {}),
         ...(typeof r.branch_id === 'string' && r.branch_id ? { branchId: r.branch_id } : {}),
         lue: r.lue === 'capture' ? 'capture' as const : 'tapee' as const,
         creeLe: String(r.cree_le ?? ''), aVous: r.a_vous === true,

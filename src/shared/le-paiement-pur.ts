@@ -629,7 +629,8 @@ export function apresLaReservation(b: MomoDeLaTrace, v: VerdictDuServeur | { ok:
   if (v.raison === 'prise' || v.raison === 'collecte') {
     const pieceId = 'pieceId' in v ? v.pieceId : undefined;
     const enCours = 'enCours' in v ? !!v.enCours : false;
-    return { k: 'refus', message: ditLeRefus(v.raison, nomDe(pieceId), { enCours }), refusee: v.raison };
+    const parUnCredit = 'parUnCredit' in v ? !!v.parUnCredit : false;
+    return { k: 'refus', message: ditLeRefus(v.raison, nomDe(pieceId), { enCours, parUnCredit }), refusee: v.raison };
   }
   /* Le serveur ne peut rien trancher : le mot seul, la référence gardée pour le pointage. */
   if (v.raison === 'hors-ligne' || v.raison === 'absente' || v.raison === 'serveur') {

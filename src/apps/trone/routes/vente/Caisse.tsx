@@ -67,10 +67,10 @@ import { ditCeQuiManque, traceAEcrire, traceSuffit, type MomoDeLaTrace, type Tra
 import { ChampsDeLaTrace, ChampsDuMtnNote } from './TraceDuMoyen';
 import { libereLaReference, peutEtreReservee, reserveLaReference } from '../../../../shared/reference-mtn';
 import {
-  apresLaReservationDuCredit, avantDeReserverLeCredit, fournisseurDe, laReferenceDuCreditSuffit, peutEtreReserveeAuCredit, porteurDuCredit, REFERENCE_EXIGEE,
+  apresLaReservationDuCredit, avantDeReserverLeCredit, fournisseurDe, idDeLaCarteNeuve, laReferenceDuCreditSuffit, peutEtreReserveeAuCredit, porteurDuCredit, REFERENCE_EXIGEE,
   type Fournisseur, type PorteurDuCredit,
 } from '../../../../shared/reference-d-un-credit-pur';
-import { libereLaReferenceDuCredit, reserveLaReferenceDuCredit } from '../../../../shared/reference-d-un-credit';
+import { libereLaReferenceDuCredit, libereLaReferenceDuCreditEnFermant, reserveLaReferenceDuCredit } from '../../../../shared/reference-d-un-credit';
 import { useLaSanteDesMoyens } from '../clients/sante-des-moyens';
 import {
   KKIAPAY_RECU, PARTS_QUI_DEBORDENT, apresLaReservation, autresDuComptoir, avantDeReserver, familleDeLaVente, fraisDuMoyen, lAvoirDeLaVente, methodeDeLaTuile, moyenDeLOption, nomDeLaPieceQuiPorte,
@@ -563,6 +563,13 @@ export default function Caisse() {
      se rendent si la vente est abandonnée ; le serveur ne rend jamais celle
      d'un crédit écrit (il le juge selon le porteur). */
   const reserveesDuCredit = useRef<Map<string, Fournisseur>>(new Map());
+  /* L'ÉCRITURE EN VOL (M1, contre-relecture de la vague C) : le versement
+     d'une échéance part au serveur ; tant qu'il n'a pas répondu, quitter la
+     vente ne rend PAS sa référence (le serveur, lui, attend aussi l'écriture
+     avant de juger). La réponse venue, un échec la rend. */
+  const enVol = useRef<Set<string>>(new Set());
+  /* Le tiroir de la carte neuve ouverte (M2) : il se vide quand elle est vendue. */
+  const cleDeLaCarteNeuve = useRef('');
   /* LA NOTE DE LA CAPTURE (vague C) : une capture lue donne son moyen ; le
      versement de ce moyen porte « Capture lue · réf. … » (`noteDeLaCapture`),
      comme la fenêtre d'avant le faisait. C'est la note qui reconnaît une
@@ -615,18 +622,23 @@ export default function Caisse() {
      serveur ne les rendrait qu'à la même personne, sur la même pièce, après
      quinze minutes : la même capture serait refusée « en cours » ailleurs). */
   useEffect(() => {
-    const rendsLesReferences = () => {
+    /* `enFermant` : la page se ferme, la référence d'un crédit part avec
+       `keepalive` (M2) ; celle d'une écriture en vol reste (M1). */
+    const rendsLesReferences = (enFermant: boolean) => {
       for (const id of reservees.current) void libereLaReference(id);
       reservees.current.clear();
-      for (const [id, f] of reserveesDuCredit.current) void libereLaReferenceDuCredit(f, id);
+      for (const [id, f] of reserveesDuCredit.current) {
+        if (enVol.current.has(id)) continue;
+        if (enFermant) libereLaReferenceDuCreditEnFermant(f, id); else void libereLaReferenceDuCredit(f, id);
+      }
       reserveesDuCredit.current.clear();
     };
-    const quandLaPageSeFerme = (e: PageTransitionEvent) => { if (!e.persisted) rendsLesReferences(); };
+    const quandLaPageSeFerme = (e: PageTransitionEvent) => { if (!e.persisted) rendsLesReferences(true); };
     window.addEventListener('pagehide', quandLaPageSeFerme);
     return () => {
       window.removeEventListener('pagehide', quandLaPageSeFerme);
       generation.current += 1;
-      rendsLesReferences();
+      rendsLesReferences(false);
     };
   }, []);
   const [envoyerRecu, setEnvoyerRecu] = useState(true);
@@ -1608,8 +1620,9 @@ export default function Caisse() {
     /* Une référence MTN réservée pour un versement jamais écrit redevient libre. */
     for (const id of reservees.current) void libereLaReference(id);
     reservees.current.clear();
-    /* Celle d'un crédit aussi (vague C) : le serveur ne la rend que si le crédit n'est pas écrit. */
-    for (const [id, f] of reserveesDuCredit.current) void libereLaReferenceDuCredit(f, id);
+    /* Celle d'un crédit aussi (vague C) : le serveur ne la rend que si le
+       crédit n'est pas écrit ; une écriture en vol garde la sienne (M1). */
+    for (const [id, f] of reserveesDuCredit.current) if (!enVol.current.has(id)) void libereLaReferenceDuCredit(f, id);
     reserveesDuCredit.current.clear();
     setCaptureLue(null);
     idDeLaPart.current = '';
@@ -1717,7 +1730,21 @@ export default function Caisse() {
     const carte = carteId ? cartes.find((c) => c.id === carteId) : undefined;
     setGenreV5({ genre: 'carte', carteId, neuve });
     setMontantV5Str(carte?.montantXof ? String(carte.montantXof) : '');
-    setIdDuGeste(carteId ?? nouvelIdDeCarte());
+    /* LA CARTE NEUVE, SOUS UN PORTEUR STABLE (M2, contre-relecture de la
+       vague C) : son identifiant se garde sur le poste, pour cette cliente,
+       tant qu'elle n'est pas vendue (vingt-quatre heures) ; rouverte après
+       un rechargement, elle reprend le même, et sa référence réservée avec. */
+    let id = carteId;
+    if (!id) {
+      const cle = `mnd_carte_neuve::${branch.id}::${cliente || 'sans-fiche'}`;
+      let garde: unknown = null;
+      try { garde = JSON.parse(localStorage.getItem(cle) ?? 'null'); } catch { garde = null; }
+      const c = idDeLaCarteNeuve(garde, { maintenantMs: Date.now(), existe: (x) => cartesCadeauxStore.get().some((k) => k.id === x), neuf: nouvelIdDeCarte });
+      try { localStorage.setItem(cle, JSON.stringify(c.garde)); } catch { /* sans stockage : un identifiant neuf, comme avant */ }
+      cleDeLaCarteNeuve.current = cle;
+      id = c.id;
+    } else cleDeLaCarteNeuve.current = '';
+    setIdDuGeste(id);
     setVeilleDeLaFormule(null);
     setVue('vente');
   };
@@ -2908,8 +2935,15 @@ export default function Caisse() {
           source: 'comptoir',
           ...(quiEcrit ? { encaissePar: quiEcrit } : {}),
         };
+        /* EN VOL (M1) : la vente quittée pendant l'écriture ne rend pas la
+           référence ; la réponse venue, un échec la rend. */
+        if (porteurV5) enVol.current.add(porteurV5.versementId);
         const r = await verseSurLAbonnement(genreV5.subId, versement);
-        if (generation.current !== gen) return;
+        if (porteurV5) enVol.current.delete(porteurV5.versementId);
+        if (generation.current !== gen) {
+          if (porteurV5 && fournV5 && !r.ok) void libereLaReferenceDuCredit(fournV5, porteurV5.versementId);
+          return;
+        }
         /* UN REFUS DU SERVEUR (constat 2) : il a peut-être écrit quand même (un
            5xx après l'écriture, un délai non reconnu) ; l'identifiant reste,
            « Réessayer » le renvoie avec le même montant et le même moyen. */
@@ -2992,6 +3026,8 @@ export default function Caisse() {
           };
           pour = neuve.pour;
           code = vendsUneCarte(neuve, o);
+          /* Vendue : la carte neuve suivante de cette cliente prend un autre identifiant. */
+          if (cleDeLaCarteNeuve.current) { try { localStorage.removeItem(cleDeLaCarteNeuve.current); } catch { /* rien */ } cleDeLaCarteNeuve.current = ''; }
         }
         referenceEcrite();
         setReussite({
@@ -5205,7 +5241,7 @@ export default function Caisse() {
                     />
                   ) : (
                     <ChampsDeLaTrace famille={famPay} valeur={traceCaisse} onChange={setTraceCaisse} branchId={branch.id} montantXof={resteApresParts}
-                      dejaDansLePaiement={refsKkiapayDuPaiement}
+                      dejaDansLePaiement={refsKkiapayDuPaiement} pourUnCredit={!!genreV5}
                       {...(optionDuPay === 'kkiapayRecu' ? { titreKkiapay: 'Son paiement KkiaPay, déjà reçu' } : {})} />
                   )}
                   {messageMtn && <span role="alert" className="trv-stk-sous" style={{ display: 'block', marginTop: 6, color: 'var(--color-brique, #96412E)' }}>{messageMtn}</span>}

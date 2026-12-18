@@ -382,6 +382,16 @@ export function buildReceipts(s: ReceiptSources): Receipt[] {
       if (marque && marque.xof > 0) out.push(ligneARapprocher(`r-rap-${p.id}`, marque.xof, marque.raison));
       continue;
     }
+    /* PRISE PAR UN CRÉDIT (Portes du paiement, vague C, 0299, G1) : une
+       échéance, une carte cadeau ou un avoir a gardé ce reçu (le TPE, ou
+       l'« autre montant » `tpa-…` d'un TPE de poche, qui garde son
+       `partnerId`) ; le crédit l'a compté dans sa caisse. Comme une carte
+       `cc-…` : il reste au registre des transactions, pas ici (ni « à
+       rapprocher », ni « Acompte en ligne »). */
+    if (p.rangeDe && typeof p.rangeDe === 'object' && p.rangeDe.credit) {
+      if (marque && marque.xof > 0) out.push(ligneARapprocher(`r-rap-${p.id}`, marque.xof, marque.raison));
+      continue;
+    }
     if (p.partnerId?.startsWith('cc-')) continue;
     /* UNE COMMANDE DE LA BOUTIQUE (`cmd-…`, 22 octobre 2026) entre au
        registre par le VERSEMENT que la fonction `boutique` pose sur sa pièce
