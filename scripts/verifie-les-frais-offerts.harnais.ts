@@ -672,12 +672,16 @@ const remplis = (rdv: object = {}) => {
   const hors = sansCommentaires(t.slice(0, a) + t.slice(b, s1) + t.slice(s2));
   dit('... regler-la-seance ne lit la marque que dans sa copie de la regle (pageDuLien) et dans le bloc du sceau : le reglement KkiaPay ne la connait pas',
     a > 0 && b > a && s1 > b && s2 > s1 && !/fraisOfferts|fraisMtnOfferts/.test(hors), (hors.match(/.{0,60}fraisM?t?n?Offerts.{0,60}/) ?? [''])[0]);
-  /* 17 décembre 2026 (vague E) : la page d'une facture lit aussi le verdict, celui du rendez-vous de SA pièce, et le passe à sa règle (pageDeLaPiece). */
-  dit('... la page lit le verdict du sceau pour CE rendez-vous (et la facture seule, pour le rendez-vous de sa piece), par la cle de service, et le passe a la regle',
+  dit('... la page lit le verdict du sceau pour CE rendez-vous, par la cle de service, et le passe a la regle',
     /const fraisScelles = await marqueScellee\(Deno\.env\.get\('SUPABASE_SERVICE_ROLE_KEY'\) \?\? '', rdv\.id, rdv\.data\);\s*return json\(\{ ok: true, rattrapes, page: await avecLesMotsEnClair\(pageDuLien\(\{ rdv: r, piece, prenom, branchId: rdv\.branch_id, maintenant: new Date\(\), parInvitee, fraisScelles,/.test(hors)
-    && /const fraisScelles = rdvDesFrais \? await marqueScellee\(Deno\.env\.get\('SUPABASE_SERVICE_ROLE_KEY'\) \?\? '', rdvDesFrais\.id, rdvDesFrais\.data\) : false;/.test(hors)
-    && /maintenant: new Date\(\), rdvDesFrais: rdvDesFrais\?\.data \?\? null, fraisScelles,/.test(hors)
-    && (hors.match(/marqueScellee\(/g) ?? []).length === 2, (hors.match(/.{0,80}marqueScellee\(.{0,80}/g) ?? []));
+    && (hors.match(/marqueScellee\(/g) ?? []).length === 1, (hors.match(/.{0,80}marqueScellee\(.{0,80}/g) ?? []));
+  /* PAS DE FRAIS OFFERTS SUR LA PORTE D'UNE PIÈCE (contre-relecture du 18 décembre, m2) : la page d'une
+     facture ne lit pas la marque, et sa règle (pageDeLaPiece) ne la connaît pas. */
+  const pageDeLaPieceLue = (() => { const u = t.replace(/\r\n/g, '\n'); const i = u.indexOf('async function lireLaPiece('); return i < 0 ? '' : u.slice(i, u.indexOf('\n}\n', i)); })();
+  const regleDeLaPiece = (() => { const u = t.replace(/\r\n/g, '\n'); const i = u.indexOf('export function pageDeLaPiece('); return i < 0 ? '' : u.slice(i, u.indexOf('\n}\n', i)); })();
+  dit('... la page d une facture seule ne lit pas la marque des frais offerts (m2), et sa regle ne la porte pas',
+    pageDeLaPieceLue.length > 0 && regleDeLaPiece.length > 0 && !/marqueScellee|rdvDesFrais|fraisScelles/.test(pageDeLaPieceLue) && !/fraisMtnOfferts|fraisOffertsDuRdv|fraisScelles/.test(regleDeLaPiece),
+    [pageDeLaPieceLue.length, regleDeLaPiece.length]);
 }
 
 /* ══ 4. LE TRÔNE ET LA PAGE, dans leur source ═════════════════════════════ */

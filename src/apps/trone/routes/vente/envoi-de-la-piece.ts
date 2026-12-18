@@ -17,7 +17,8 @@ import { toast } from '../../../../ds/components';
 import { motDuFoyer, nomsDuFoyer, pdfDuFoyer, useLaPieceEnPdf } from './pdf-de-la-piece';
 import { adresseDuLien, demandeLeLienDUnePiece, noteLEnvoiDuFoyer, noteLEnvoiDuLien, poseLeLienDeReglement, poseLeLienDuFoyer } from '../../../../shared/regler-la-seance';
 import { saitRegler, saitReglerLaPiece, saitReglerLeFoyer, saitReglerLePoint, versionDuReglement } from '../../../../shared/regler-la-seance-serveur';
-import { leLienDUnePiece } from '../../../../shared/lien-d-une-piece-pur';
+import { estUnePieceDeContrat, leLienDUnePiece } from '../../../../shared/lien-d-une-piece-pur';
+import { subscribersStore } from '../../../../shared/abonnements';
 import { appointmentsStore } from '../../../../shared/agenda';
 import { dossierDuTrone } from '../../../../shared/adresse-publique';
 import { parametreDuLien } from '../../../../shared/regler-la-seance-pur';
@@ -164,26 +165,51 @@ export function useEnvoiDeLaPiece() {
        du rendez-vous, toute autre a le sien, avec ou sans rendez-vous. Sans
        réponse (hors ligne, fonction d'avant), le repli d'avant : le jeton du
        rendez-vous posé au poste, quand la pièce en est la seule facture
-       ouverte (critique #10 : jamais la page d'une autre facture) ; sinon Tap & Go. */
+       ouverte (critique #10 : jamais la page d'une autre facture) ; sinon Tap & Go.
+       LA CONTRE-RELECTURE DU 18 DÉCEMBRE : le serveur la voit soldée ou
+       annulée (M5) : ce poste est en retard, RIEN ne part, et l'écran le dit.
+       « introuvable » garde le repli : la facture que le Carnet vient de créer
+       (« Terminer la séance · envoyer la facture » d'un rendez-vous passé, le
+       foyer d'un jour passé) n'est peut-être pas encore au serveur, et elle
+       part. La pièce d'un contrat (« formule », G1) ou hors XOF (« devise »,
+       m9) : pas de « Régler », Tap & Go comme hier ; le repli du poste fait
+       la même vérification du contrat. Le message dit le reste que le
+       serveur a relu (m5). */
     const version = await versionDuReglement();
     let jeton: string | null = null;
     let rdvDuLien: string | null = null;
+    let resteDuLien = reste;
+    let horsDuLien = false;
     if (saitReglerLaPiece(version)) {
       const s = await demandeLeLienDUnePiece(p.piece.id, tapgoDuLien ?? null);
-      if (s && s.etat === 'a-regler') { jeton = s.jeton; rdvDuLien = s.genre === 'rdv' ? s.rdvId ?? null : null; }
+      if (s && (s.etat === 'reglee' || s.etat === 'annulee')) {
+        toast(s.etat === 'reglee'
+          ? `Facture ${p.piece.number} déjà réglée au serveur : rien n’est parti.`
+          : `Facture ${p.piece.number} annulée au serveur : rien n’est parti.`);
+        return;
+      }
+      if (s && s.etat === 'a-regler') {
+        jeton = s.jeton;
+        rdvDuLien = s.genre === 'rdv' ? s.rdvId ?? null : null;
+        if (typeof s.resteXof === 'number' && s.resteXof > 0) resteDuLien = s.resteXof;
+      }
+      horsDuLien = !!s && (s.etat === 'formule' || s.etat === 'devise');
     }
-    if (!jeton && p.piece.apptId && saitRegler(version)) {
+    if (!jeton && !horsDuLien && p.piece.apptId && saitRegler(version)) {
       const rdv = appointmentsStore.get().find((a) => a.id === p.piece.apptId) ?? null;
-      const choix = leLienDUnePiece({ piece: p.piece, piecesDuRdv: invoicesStore.get().filter((i) => i.apptId === p.piece.apptId), rdv });
+      const choix = leLienDUnePiece({
+        piece: p.piece, piecesDuRdv: invoicesStore.get().filter((i) => i.apptId === p.piece.apptId), rdv,
+        contrat: estUnePieceDeContrat(p.piece, subscribersStore.get()),
+      });
       if (choix.genre === 'rdv') {
         jeton = poseLeLienDeReglement(choix.rdvId, tapgoDuLien);
         rdvDuLien = jeton ? choix.rdvId : null;
       }
     }
-    const lien = jeton ? { parametre: parametreDuLien(jeton), lien: adresseDuLien(jeton), totalDit: fmtMoney(reste, currency) } : undefined;
+    const lien = jeton ? { parametre: parametreDuLien(jeton), lien: adresseDuLien(jeton), totalDit: fmtMoney(resteDuLien, currency) } : undefined;
     const r = await envoieLaFactureARegler({
       client: { ...p.destinataire, branchId: p.destinataire.branchId }, pdf: buildPdfData(p.piece),
-      resteDit: fmtMoney(reste, currency), jourIso: jourDuRituel, parQui: quiEncaisse(),
+      resteDit: fmtMoney(jeton ? resteDuLien : reste, currency), jourIso: jourDuRituel, parQui: quiEncaisse(),
       cle: decision.cle,
       tapgo: lien ?? tapgo, enLigne: !!lien,
     });

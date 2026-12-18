@@ -44,6 +44,7 @@ const FAC = 'src/apps/trone/routes/vente/Factures.tsx';
 const ENV = 'src/apps/trone/routes/vente/envoi-de-la-piece.ts';
 const APP = 'src/apps/regler/App.tsx';
 const SRV = 'src/shared/regler-la-seance-serveur.ts';
+const SRVL = 'src/shared/regler-la-seance.ts';
 
 const FAUTES = [
   { n: 'A2', fichier: PUR, avant: "  if (/^https:\\/\\/(localhost|127\\.|10\\.|192\\.168\\.|0\\.)/.test(t)) return null;\n", apres: '' },
@@ -61,19 +62,47 @@ const FAUTES = [
   { n: 'C6', fichier: FUS, avant: "&& table === 'appointments' && k === 'lienDeReglement'", apres: "&& table === 'aucune' && k === 'lienDeReglement'" },
   { n: 'D2', fichier: RSP, avant: "const tapgo = t && etat === 'a-regler' && Math.round(n(t.resteXof)) === resteXof && typeof t.parametre", apres: "const tapgo = t && etat === 'a-regler' && typeof t.parametre" },
   { n: 'D1', fichier: RSP, avant: "    porte: 'piece' as const,\n", apres: '' },
-  { n: 'D4', fichier: RSP, avant: "fraisOffertsDuRdv(o.rdvDesFrais, o.fraisScelles === true) ? { fraisMtnOfferts: true } : {}),\n  };\n}", apres: "laMarqueDesFrais(o.rdvDesFrais) ? { fraisMtnOfferts: true } : {}),\n  };\n}" },
+  { n: 'D4', fichier: RSP, avant: "    reference: referenceDuLien(o.lien.jeton),\n", apres: "    reference: referenceDuLien(o.lien.jeton),\n    ...((o as { fraisScelles?: boolean }).fraisScelles === true ? { fraisMtnOfferts: true } : {}),\n" },
   { n: 'D5', fichier: SRV, avant: "export const saitReglerLaPiece = (v: string): boolean => v >= '2026-12-17-a';", apres: "export const saitReglerLaPiece = (v: string): boolean => v >= '2026-11-01-a';" },
   { n: 'E2', fichier: TER, avant: "if (b.action === 'lien') return await lienDUnePiece(req, b);", apres: '' },
   { n: 'E3', fichier: TER, avant: "if (!(await permis(`equipe-${uid}`, 'fin-lien', 120))) return json({ ok: false, error: 'trop' }, 429);", apres: '' },
   { n: 'E3', fichier: TER, avant: 'const tapgo = tapgoDemande && tapgoDemande.resteXof === choix.resteXof ? tapgoDemande : null;', apres: 'const tapgo = tapgoDemande;' },
-  { n: 'E4', fichier: TER, avant: "const origineDeLaRequete = (req: Request): string | null => adressePubliqueDuSecret() ?? originePublique(req.headers.get('Origin'));", apres: "const origineDeLaRequete = (req: Request): string | null => originePublique(req.headers.get('Origin'));" },
+  { n: 'E4', fichier: TER, avant: "  const origine = adressePubliqueDuSecret();\n", apres: "  const origine = adressePubliqueDuSecret() ?? originePublique(req.headers.get('Origin'));\n" },
+  { n: 'E4', fichier: TER, avant: "adressePublique: !!adressePubliqueDuSecret() } });", apres: "adressePublique: true } });" },
   { n: 'E5', fichier: REG, avant: "    if (lienDUnePiece) return await lireLaPiece(lienDUnePiece, noteLOuverture, choix, veille);\n", apres: '' },
   { n: 'E5', fichier: REG, avant: "  } else if (l.genre === 'lien') {", apres: "  } else if (l.genre === 'aucun') {" },
-  { n: 'E6', fichier: REG, avant: "pieceId: lien.cible,\n      status: 'success', at: new Date().toISOString(),\n    },\n  });\n  if (insErr) {\n    if (insErr.code !== '23505') throw new Error(insErr.message);\n    const { data: inscrit } = await admin.from('payments').select('data').eq('id', t.id).maybeSingle();\n    if (String(inscrit?.data?.partnerId ?? '') !== reference) return { ok: false, erreur: 'transaction_deja_utilisee', status: 409 };\n", apres: "pieceId: lien.cible,\n      status: 'success', at: new Date().toISOString(),\n    },\n  });\n  if (insErr) {\n    if (insErr.code !== '23505') throw new Error(insErr.message);\n    const { data: inscrit } = await admin.from('payments').select('data').eq('id', t.id).maybeSingle();\n" },
+  { n: 'E6', fichier: REG, avant: "pieceId: lien.cible,\n      status: 'success', at: new Date().toISOString(),\n    },\n  });\n  if (insErr) {\n    if (insErr.code !== '23505') throw new Error(insErr.message);\n    const { data: inscrit } = await admin.from('payments').select('data').eq('id', t.id).maybeSingle();\n    if (!references.has(String(inscrit?.data?.partnerId ?? ''))) return { ok: false, erreur: 'transaction_deja_utilisee', status: 409 };\n", apres: "pieceId: lien.cible,\n      status: 'success', at: new Date().toISOString(),\n    },\n  });\n  if (insErr) {\n    if (insErr.code !== '23505') throw new Error(insErr.message);\n    const { data: inscrit } = await admin.from('payments').select('data').eq('id', t.id).maybeSingle();\n" },
   { n: 'E7', fichier: REL, avant: "if (reglerPossible && e.forme === 'seule' && !e.membres && !e.subId) {", apres: 'if (reglerPossible) {' },
   { n: 'E7', fichier: REL, avant: "if (!jetonDuLien && !tapgoOuvert) { saute('sans-lien'); return false; }", apres: '' },
   { n: 'E8', fichier: FAC, avant: 'const parLaPiece = saitReglerLaPiece(versionDeRegler);', apres: 'const parLaPiece = false;' },
-  { n: 'E8', fichier: ENV, avant: 'const choix = leLienDUnePiece({ piece: p.piece, piecesDuRdv: invoicesStore.get().filter((i) => i.apptId === p.piece.apptId), rdv });', apres: "const choix = { genre: 'rdv' as const, rdvId: p.piece.apptId };" },
+  { n: 'E8', fichier: ENV, avant: "      const choix = leLienDUnePiece({\n        piece: p.piece, piecesDuRdv: invoicesStore.get().filter((i) => i.apptId === p.piece.apptId), rdv,\n        contrat: estUnePieceDeContrat(p.piece, subscribersStore.get()),\n      });", apres: "      const choix = { genre: 'rdv' as const, rdvId: p.piece.apptId };" },
+  /* La contre-relecture du 18 décembre : G1, M1 à M6, les mineurs. */
+  { n: 'B6', fichier: PUR, avant: "  if (o.contrat === true || String(p.subId ?? '').trim() !== '') return { genre: 'aucun', raison: 'formule' };\n", apres: '' },
+  { n: 'B6', fichier: PUR, avant: "  if (o.contrat === true || String(p.subId ?? '').trim() !== '') return", apres: "  if (o.contrat === true) return" },
+  { n: 'B7', fichier: PUR, avant: "  if (typeof o.devise === 'string' && o.devise.trim() !== '' && o.devise.trim().toUpperCase() !== 'XOF') return { genre: 'aucun', raison: 'devise' };\n", apres: '' },
+  { n: 'B7', fichier: PUR, avant: "o.devise.trim().toUpperCase() !== 'XOF') return { genre: 'aucun', raison: 'devise' };", apres: "o.devise.trim() !== 'XOF') return { genre: 'aucun', raison: 'devise' };" },
+  { n: 'B8', fichier: PUR, avant: "abonnees.some((s) => !!s && s.invoiceId === piece.id);", apres: 'false;' },
+  { n: 'E3', fichier: TER, avant: "const [contrat, devise] = piece ? await Promise.all([unContratPorteLaPiece(pieceId), laDeviseDeLaBranche(brancheDeLaPiece)]) : [false, 'XOF'];", apres: "const [contrat, devise] = [false, 'XOF'];" },
+  { n: 'E3', fichier: TER, avant: "const brancheDeLaPiece = String(pl?.branch_id || piece?.branchId || '');", apres: "const brancheDeLaPiece = String(pl?.branch_id ?? piece?.branchId ?? '');" },
+  { n: 'E6b', fichier: REG, avant: "  if (await unContratPorteLaPiece(pieceLigne)) {", apres: "  if (false && await unContratPorteLaPiece(pieceLigne)) {" },
+  { n: 'E6b', fichier: REG, avant: "  const honore = await suisLeRdvDeLaPiece(pieceLigne, { ...v, amountXof: verse }, quand);", apres: '  const honore = false;' },
+  { n: 'E6b', fichier: REG, avant: ".in('data->>partnerId', lesReferencesDuLien(lien)).limit(20);", apres: ".eq('data->>partnerId', referenceDuLien(lien.jeton)).limit(20);" },
+  { n: 'E6b', fichier: REG, avant: "  const reference = referenceDemandee ?? referenceDuLien(estUnJeton(lien.demande ?? '') ? String(lien.demande) : lien.jeton);", apres: '  const reference = referenceDuLien(lien.jeton);' },
+  { n: 'E6b', fichier: REG, avant: '  const branche = lien.branch_id || pieceLigne?.branch_id || null;', apres: '  const branche = lien.branch_id ?? pieceLigne?.branch_id ?? null;' },
+  { n: 'E7b', fichier: REL, avant: 'if (vivantes.length === 1 && lesPieces.has(vivantes[0].id))', apres: 'if (vivantes.length >= 1 && lesPieces.has(vivantes[0].id))' },
+  { n: 'E7b', fichier: REL, avant: "const f = lesPieces.get(nommee || (pieceDeLaReference.get(String(l.data?.partnerId ?? '')) ?? ''));", apres: "const f = lesPieces.get(pieceDeLaReference.get(String(l.data?.partnerId ?? '')) ?? '');" },
+  { n: 'E7b', fichier: REL, avant: "      if ((facturesDuRdv.get(String(f.apptId ?? '')) ?? []).some((s) => s.id !== f.id && (s.payments ?? []).some(posee))) continue;\n", apres: '' },
+  { n: 'E8', fichier: FAC, avant: 'await demandeLeLienDUnePiece(selected.id, tapgoDuLien ?? null)', apres: 'await demandeLeLienDUnePiece(selected.id)' },
+  { n: 'E8', fichier: FAC, avant: '          contrat: estUnePieceDeContrat(selected, subscribersStore.get()),\n', apres: '' },
+  { n: 'E8', fichier: ENV, avant: '        contrat: estUnePieceDeContrat(p.piece, subscribersStore.get()),\n', apres: '' },
+  { n: 'E8', fichier: FAC, avant: 'poseLeLienDeReglement(choix.rdvId, tapgoDuLien)', apres: 'poseLeLienDeReglement(choix.rdvId)' },
+  { n: 'E8b', fichier: ENV, avant: "if (s && (s.etat === 'reglee' || s.etat === 'annulee')) {", apres: "if (s && s.etat === 'pas-une-facture') {" },
+  { n: 'E8b', fichier: ENV, avant: 'if (!jeton && !horsDuLien && p.piece.apptId && saitRegler(version)) {', apres: 'if (!jeton && p.piece.apptId && saitRegler(version)) {' },
+  { n: 'E8b', fichier: FAC, avant: "resteDit: s.resteXof ?? reste", apres: 'resteDit: reste' },
+  { n: 'E8c', fichier: SRVL, avant: 'const reponse = await Promise.race([appel, tropTard]);', apres: 'const reponse = await appel;' },
+  { n: 'E8c', fichier: SRVL, avant: " || r.etat === 'formule' || r.etat === 'devise') return { etat: r.etat };", apres: ') return { etat: r.etat };' },
+  { n: 'E10b', fichier: APP, avant: "(ecran.k === 'page' && !railsFermes && !mtnOccupe && retourFp === null\n", apres: "(true\n" },
+  { n: 'E10b', fichier: APP, avant: ': railsFermes ? <p className="rg-doux rg-petit rg-centre">{railsFermesDit}</p> : null)}', apres: ': null)}' },
   { n: 'E10', fichier: APP, avant: "const simple = !!p.sansPiece || !!p.tetes || p.porte === 'piece';", apres: 'const simple = !!p.sansPiece || !!p.tetes;' },
   { n: 'E10', fichier: APP, avant: "const etape = auTpe() || ecran.page.porte ? 'merci'", apres: "const etape = auTpe() ? 'merci'" },
   { n: 'E13', fichier: TER, avant: "  if (/^https:\\/\\/(localhost|127\\.|10\\.|192\\.168\\.|0\\.)/.test(t)) return null;\n", apres: '' },
@@ -133,10 +162,12 @@ const ESSAI = lis('supabase/essai_0301_a_blanc.sql');
 const bloc = (sql) => { const i = sql.indexOf('-- ⟨0301⟩\n'); const k = sql.indexOf('-- ⟨/0301⟩'); return i >= 0 && k > i ? sql.slice(i, k + '-- ⟨/0301⟩'.length) : ''; };
 
 async function leTexte() {
-  dit('0301 : l en-tete dit ce qu elle fait, ce qu elle suppose (relu au catalogue), ses droits, et son retour arriere',
-    [true, true, true, true],
+  /* Le retour arrière ne supprime JAMAIS la table (contre-relecture du 18 décembre, M4) : elle seule relie un
+     jeton à sa pièce. Ni en commentaire, ni ailleurs dans le fichier. */
+  dit('0301 : l en-tete dit ce qu elle fait, ce qu elle suppose (relu au catalogue), ses droits, et son retour arriere (jamais supprimer la table)',
+    [true, true, true, true, false],
     [/0301 · LES LIENS DE RÈGLEMENT/.test(MIG), /CE QUE LA BASE PORTE DÉJÀ \(relu au catalogue/.test(MIG), /DROITS : la clé de service seule écrit/.test(MIG),
-      /RETOUR ARRIÈRE[\s\S]*--\s+drop table if exists public\.liens_de_reglement;/.test(MIG)]);
+      /RETOUR ARRIÈRE : JAMAIS SUPPRIMER LA TABLE[\s\S]*la requête de docs\/REPRENDRE\.md/.test(MIG), /drop table/i.test(MIG + ESSAI)]);
   dit('0301 : lock_timeout avant le bloc ; tout est rejouable (if not exists, drop … if exists)',
     [true, 3, 2],
     [MIG.indexOf("set local lock_timeout = '5s';") > 0 && MIG.indexOf("set local lock_timeout = '5s';") < MIG.indexOf('-- ⟨0301⟩'),
@@ -238,12 +269,15 @@ const PANNES_SQL = [
 if (!prouve) {
   const r = await banc(null);
   process.stdout.write(r.sortie);
-  if ((r.status ?? 1) !== 0) process.exitCode = 1;
+  const harnaisEnEchec = (r.status ?? 1) !== 0;
   await leTexte();
   const PGlite = await chargePGlite();
   if (!PGlite) console.log('SAUTE la partie SQL : PGlite absent (BANC_PGLITE=<dossier qui porte node_modules/@electric-sql/pglite>)');
   else await leSql(PGlite, MIG, ESSAI);
   console.log(ko ? `\n${ko} echec(s) sur ${n} (texte et SQL).` : `\nTexte et SQL : tout tient (${n} controles).`);
+  /* Le verdict APRES PGlite (18 décembre) : sa fermeture (emscripten) remet process.exitCode à zéro, et un harnais en échec sortait vert. */
+  if (harnaisEnEchec) console.log('Le harnais est en echec (voir plus haut).');
+  process.exitCode = harnaisEnEchec || ko ? 1 : 0;
 } else {
   let tiennent = 0;
   let total = 0;
@@ -288,5 +322,5 @@ if (!prouve) {
     }
   }
   console.log(`${tiennent}/${total} fautes font crier le banc.`);
-  if (tiennent !== total) process.exitCode = 1;
+  process.exitCode = tiennent !== total ? 1 : 0;
 }

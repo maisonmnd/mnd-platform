@@ -392,6 +392,12 @@ const PANNES = [
   ['garde 0172 : l essai ne rejoue pas la meme migration', ESSAI172, "'payments', 'lienDeReglement', 'lienDuFoyer'] loop", "'payments', 'lienDeReglement'] loop"],
   ['garde 0172 : l essai ecrit pour de bon (son verdict n annule plus rien)', ESSAI172, "  raise exception 'ESSAI 0172 : % | %'", "  raise notice 'ESSAI 0172 : % | %'"],
   ['garde 0172 : l essai lit une fiche reelle', ESSAI172, '  v_cliente uuid := gen_random_uuid();', '  v_cliente uuid := (select id::uuid from public.clients limit 1);'],
+  /* ── Le lien d'une pièce : la contre-relecture du 18 décembre 2026 (vague E) ── */
+  ['lien : la piece d un contrat recoit un lien Regler (G1, l abonnee qui la nomme ignoree)', TER, "await Promise.all([unContratPorteLaPiece(pieceId), laDeviseDeLaBranche(brancheDeLaPiece)])", "await Promise.all([false, laDeviseDeLaBranche(brancheDeLaPiece)])"],
+  ['lien : la piece qui nomme son contrat recoit un lien Regler (G1, subId ignore)', TER, "  if (o.contrat === true || String(p.subId ?? '').trim() !== '') return { genre: 'aucun', raison: 'formule' };", "  if (o.contrat === true) return { genre: 'aucun', raison: 'formule' };"],
+  ['lien : une branche hors XOF recoit un lien Regler (m9)', TER, "await Promise.all([unContratPorteLaPiece(pieceId), laDeviseDeLaBranche(brancheDeLaPiece)])", "await Promise.all([unContratPorteLaPiece(pieceId), 'XOF'])"],
+  ['lien : l origine de la requete remplace le secret (m1)', TER, "  const origine = adressePubliqueDuSecret();\n", "  const origine = adressePubliqueDuSecret() ?? originePublique(req.headers.get('Origin'));\n"],
+  ['lien : le controle dit le secret pose sans le lire (m1)', TER, 'adressePublique: !!adressePubliqueDuSecret() } });', 'adressePublique: true } });'],
 ];
 
 /** Les fautes de cette passe : toutes, ou une sur N (`--tranche=k/N`). */

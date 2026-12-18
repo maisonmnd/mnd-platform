@@ -41,11 +41,15 @@
 -- supabase/essai_0301_a_blanc.sql, À JOUER AVANT ce fichier (il le porte à
 -- l'identique). Le banc du dépôt : scripts/verifie-le-lien-d-une-piece.mjs.
 --
--- RETOUR ARRIÈRE (si la table gêne) — rien d'autre n'a bougé ; les fonctions
--- la lisent en tolérant son absence (aucun lien de pièce, jamais une panne) :
---   drop table if exists public.liens_de_reglement;
--- Les paiements déjà reçus par un de ses liens restent au registre
--- (`payments`, référence `reg-lien-<jeton>`) et sur leur pièce.
+-- RETOUR ARRIÈRE : JAMAIS SUPPRIMER LA TABLE (contre-relecture du 18
+-- décembre 2026, M4). Elle seule relie un jeton à sa pièce : un paiement
+-- reçu par un lien (`payments`, référence `reg-lien-<jeton>`) que la relève
+-- n'a pas encore posé ne retrouverait plus sa pièce, et chaque lien déjà
+-- envoyé deviendrait introuvable. Vide ou pleine, elle ne gêne aucune
+-- fonction d'avant (aucune ne la lit) : le retour arrière se fait par les
+-- fonctions seules. Avant de rendre regler-la-seance à une version qui ne
+-- connaît pas `reg-lien-`, la requête de docs/REPRENDRE.md (vague E) liste
+-- les paiements de lien qu'aucune pièce ne porte encore.
 -- ═══════════════════════════════════════════════════════════════════════════
 
 set local lock_timeout = '5s';

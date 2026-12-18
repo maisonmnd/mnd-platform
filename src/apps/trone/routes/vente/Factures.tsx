@@ -18,7 +18,7 @@ import { useModelBands, useBandSets, TAUX_DE_REMISE, francsDuGeste, personalPric
 import { useCategories, useProducts } from '../../../../shared/catalog';
 import { Modal, toast, Field, Input } from '../../../../ds/components';
 import { rewindPaymentForDeletedInvoice } from '../clients/actions';
-import { detacheLesVersementsDeLaPiece } from '../../../../shared/abonnements';
+import { detacheLesVersementsDeLaPiece, subscribersStore } from '../../../../shared/abonnements';
 import { retirerPourboiresDesFactures, repointerPourboires } from '../../../../shared/tips';
 import { adresseDe, lienPaiementMomo } from '../equipe/data';
 import { LienMndPay } from './LienMndPay';
@@ -30,7 +30,9 @@ import { acompteDuDevisALaSeance, acompteDuDevisALaVenue } from '../../../../sha
 import { SonProgramme } from './SonProgramme';
 import { avecLaValidite, validiteDite } from '../../../../shared/devis-remis-pur';
 import { LienDeLAcompte, PanneauDeLaRemise, PastilleDeLaRemise, RemiseDuBrouillon, ValiditeDuDevis, useLaPorteDeLaRemise, useUnDevisParConsultation } from './RemiseDuDevis';
-import { depositRateFor } from '../../../../shared/settings';
+import { depositRateFor, settingsStore } from '../../../../shared/settings';
+import { paiementTapGoDeLaPiece, parametreTapGo } from '../../../../shared/mnd-pay-pur';
+import { dossierDuTrone } from '../../../../shared/adresse-publique';
 import { clienteDeLaConsultation, deductionDeLaConsultation, lignesDuDevisEstime, motDuDevisEstime, motDuDevisFerme } from '../../../../shared/devis-de-la-consultation-pur';
 import { fmtDateFr, useLaPieceEnPdf, detailPorte } from './pdf-de-la-piece';
 import { enClairDe, nomEtEnClair } from '../../../../shared/en-clair-pur';
@@ -52,7 +54,7 @@ import { ChampDeDate } from '../../../../ds/dates';
 import { VieDeLaFacture, useEstDirection } from '../_vie';
 import { cheminDeLaConversation, lienWaMe } from '../../../../shared/conversations';
 import { adresseDuLien, demandeLeLienDUnePiece, noteLEnvoiDuFoyer, poseLeLienDeReglement, poseLeLienDuFoyer } from '../../../../shared/regler-la-seance';
-import { leLienDUnePiece } from '../../../../shared/lien-d-une-piece-pur';
+import { estUnePieceDeContrat, leLienDUnePiece } from '../../../../shared/lien-d-une-piece-pur';
 import { ditLaPiecePartie } from '../../../../shared/une-piece-un-message-pur';
 import { saitRegler, saitReglerLaPiece, saitReglerLeFoyer, versionDuReglement } from '../../../../shared/regler-la-seance-serveur';
 import { appelDe } from '../../../../shared/civilite';
@@ -1929,7 +1931,13 @@ export default function Factures() {
      tirer un jeton), avec ou sans rendez-vous ; la seule facture ouverte d'un
      rendez-vous garde celui du rendez-vous. Sans réponse, le repli d'avant :
      le jeton du rendez-vous posé au poste quand elle en est la seule facture
-     ouverte (critique #10) ; sinon la page Mobile Money. */
+     ouverte (critique #10) ; sinon la page Mobile Money.
+     LA CONTRE-RELECTURE DU 18 DÉCEMBRE : Tap & Go se note sur le lien comme
+     à l'envoi de la facture (m3, `tapgoDuLien`) ; le message dit le reste
+     que le serveur a relu (m5) ; la pièce d'un contrat (« formule », G1) ou
+     d'une branche hors XOF (« devise », m9) n'a pas de lien « Régler » :
+     la page Mobile Money, le chemin d'hier. Le repli du poste fait la même
+     vérification du contrat (le magasin des abonnées). */
   const lienPourRegler = (selected: Invoice): (() => void) | null => {
     const reste = invoiceResteXof(selected);
     const tel = clientOf(selected)?.phone?.replace(/\D/g, '') ?? '';
@@ -1940,32 +1948,41 @@ export default function Factures() {
     const lienMomo = lienPaiementMomo(reste);
     if (!parLaPiece && !parLeRdv && !lienMomo) return null;
     /* La page d'une facture seule (porte « piece ») n'a ni MTN direct ni FedaPay : KkiaPay prend Mobile Money et carte. */
-    const motPour = (l: string, genre: 'rdv' | 'piece' | 'momo') => signeLeMessage(`${maisonNom()}\n` + (genre !== 'momo'
-      ? `Bonjour ${appelOf(selected)}, pour régler ${fmtMoney(reste, currency)} depuis votre téléphone (${genre === 'rdv' ? 'MTN, Moov, Celtiis ou carte' : 'Mobile Money ou carte'}), touchez « Régler » sur cette page :\n${l}`
-      : `Bonjour ${appelOf(selected)}, pour régler ${fmtMoney(reste, currency)} par Mobile Money, ouvrez cette page : le code à composer s'y affiche, montant compris.\n${l}`));
+    const motPour = (l: string, genre: 'rdv' | 'piece' | 'momo', resteDit: number) => signeLeMessage(`${maisonNom()}\n` + (genre !== 'momo'
+      ? `Bonjour ${appelOf(selected)}, pour régler ${fmtMoney(resteDit, currency)} depuis votre téléphone (${genre === 'rdv' ? 'MTN, Moov, Celtiis ou carte' : 'Mobile Money ou carte'}), touchez « Régler » sur cette page :\n${l}`
+      : `Bonjour ${appelOf(selected)}, pour régler ${fmtMoney(resteDit, currency)} par Mobile Money, ouvrez cette page : le code à composer s'y affiche, montant compris.\n${l}`));
     /* Le jeton se pose AU TOUCHER, jamais à l'affichage : ouvrir une facture n'écrit rien. */
-    const lienAuToucher = async (): Promise<{ l: string; genre: 'rdv' | 'piece' | 'momo' } | { dejaDit: string } | null> => {
+    const lienAuToucher = async (): Promise<{ l: string; genre: 'rdv' | 'piece' | 'momo'; resteDit: number } | { dejaDit: string } | null> => {
+      /* Le même Tap & Go que l'envoi de la facture : le reste, frais ajoutés (m3). */
+      const reglages = settingsStore.get().mndPay;
+      const tg = paiementTapGoDeLaPiece(reste, reglages, dossierDuTrone());
+      const tapgoDuLien = tg ? { resteXof: reste, parametre: parametreTapGo(tg.totalXof, reglages), totalXof: tg.totalXof } : undefined;
+      let horsDuLien = false;
       if (parLaPiece) {
-        const s = await demandeLeLienDUnePiece(selected.id);
-        if (s && s.etat === 'a-regler') return { l: adresseDuLien(s.jeton), genre: s.genre };
+        const s = await demandeLeLienDUnePiece(selected.id, tapgoDuLien ?? null);
+        if (s && s.etat === 'a-regler') return { l: adresseDuLien(s.jeton), genre: s.genre, resteDit: s.resteXof ?? reste };
         /* Le serveur la voit soldée ou annulée : ce poste est en retard, aucun lien ne part. */
         if (s && s.etat === 'reglee') return { dejaDit: 'Cette facture est déjà réglée au serveur : aucun lien n’est parti.' };
         if (s && s.etat === 'annulee') return { dejaDit: 'Cette facture est annulée au serveur : aucun lien n’est parti.' };
+        horsDuLien = !!s && (s.etat === 'formule' || s.etat === 'devise');
       }
-      if (parLeRdv) {
+      if (parLeRdv && !horsDuLien) {
         const rdv = appointmentsStore.get().find((a) => a.id === selected.apptId) ?? null;
-        const choix = leLienDUnePiece({ piece: selected, piecesDuRdv: invoicesStore.get().filter((i) => i.apptId === selected.apptId), rdv });
-        const j = choix.genre === 'rdv' ? poseLeLienDeReglement(choix.rdvId) : null;
-        if (j) return { l: adresseDuLien(j), genre: 'rdv' };
+        const choix = leLienDUnePiece({
+          piece: selected, piecesDuRdv: invoicesStore.get().filter((i) => i.apptId === selected.apptId), rdv,
+          contrat: estUnePieceDeContrat(selected, subscribersStore.get()),
+        });
+        const j = choix.genre === 'rdv' ? poseLeLienDeReglement(choix.rdvId, tapgoDuLien) : null;
+        if (j) return { l: adresseDuLien(j), genre: 'rdv', resteDit: reste };
       }
-      return lienMomo ? { l: lienMomo, genre: 'momo' } : null;
+      return lienMomo ? { l: lienMomo, genre: 'momo', resteDit: reste } : null;
     };
     return () => {
       void (async () => {
         const x = await lienAuToucher();
         if (!x) { toast('Le lien n’a pas pu se poser : réessayez dans un instant.'); return; }
         if ('dejaDit' in x) { toast(x.dejaDit); return; }
-        window.location.hash = `#${cheminDeLaConversation(tel, motPour(x.l, x.genre)) ?? '/conversations'}`;
+        window.location.hash = `#${cheminDeLaConversation(tel, motPour(x.l, x.genre, x.resteDit)) ?? '/conversations'}`;
       })();
     };
   };

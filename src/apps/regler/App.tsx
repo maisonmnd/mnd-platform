@@ -958,11 +958,17 @@ export default function App() {
             )}
             {/* TAP & GO À CÔTÉ (17 décembre 2026, vague E) : sur la porte d'une
                 pièce seulement, au montant que le lien a noté — il disparaît
-                dès que le reste a bougé (la fonction ne le rend plus). */}
-            {p.porte === 'piece' && p.tapgo && !auTpe() && (
-              <a className="rg-autre" style={{ textAlign: 'center', textDecoration: 'none', display: 'block' }}
-                href={`payer.html?tg=${encodeURIComponent(p.tapgo.parametre)}`}>Régler par Tap & Go, {francs(p.tapgo.totalXof)}</a>
-            )}
+                dès que le reste a bougé (la fonction ne le rend plus).
+                CONTRE-RELECTURE DU 18 DÉCEMBRE (M1) : jamais pendant un
+                paiement, ni quand la Maison vérifie, ni pendant MTN ou le retour
+                de FedaPay — un second prélèvement par l'autre porte. Pendant la
+                vérification, la phrase des rails fermés prend sa place. */}
+            {p.porte === 'piece' && p.tapgo && !auTpe() && (ecran.k === 'page' && !railsFermes && !mtnOccupe && retourFp === null
+              ? (
+                <a className="rg-autre" style={{ textAlign: 'center', textDecoration: 'none', display: 'block' }}
+                  href={`payer.html?tg=${encodeURIComponent(p.tapgo.parametre)}`}>Régler par Tap & Go, {francs(p.tapgo.totalXof)}</a>
+              )
+              : railsFermes ? <p className="rg-doux rg-petit rg-centre">{railsFermesDit}</p> : null)}
             {!surSaNote && !auTpe() && !p.porte && (
             <div className="rg-puces">
               <button type="button" className="rg-autre" style={{ flex: 1 }} onClick={() => { void ouvreLaGamme(); }}>La Gamme · prendre un soin</button>

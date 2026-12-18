@@ -434,13 +434,12 @@ export function pageDuLien(o: { rdv: RdvLu | null; piece: PieceLue | null; nomDe
    cliente qui payait 1,6 % paierait 2,3 %). Ni la Gamme, ni le règlement à
    deux, ni la place suivante : ils tiennent au rendez-vous. MTN direct et
    FedaPay attendent leur lot (G) : leurs serveurs ne lisent que le jeton d'un
-   rendez-vous. Les frais MTN offerts suivent la même règle que le rendez-vous
-   (`fraisOffertsDuRdv`, le verdict du sceau) : la pièce d'un rendez-vous qui
-   les porte les porte aussi. */
+   rendez-vous. PAS DE FRAIS OFFERTS sur cette porte (contre-relecture du
+   18 décembre, m2) : elle n'a pas MTN ; une cliente aux frais MTN offerts
+   paie ici les frais de KkiaPay, ou les 1,6 % de Tap & Go. */
 export type LienDUnePieceLu = { jeton: string; tapgo?: { resteXof?: unknown; parametre?: unknown; totalXof?: unknown } | null };
 export function pageDeLaPiece(o: {
   piece: PieceLue | null; lien: LienDUnePieceLu; nomDeLaCliente?: string; prenom?: string; branchId?: string; maintenant: Date;
-  rdvDesFrais?: unknown; fraisScelles?: boolean;
 }) {
   const p = o.piece && (o.piece.kind ?? 'facture') === 'facture' ? o.piece : null;
   const vivante = p && p.status !== 'annulée' ? p : null;
@@ -468,7 +467,6 @@ export function pageDeLaPiece(o: {
     reference: referenceDuLien(o.lien.jeton),
     branchId: o.branchId ?? '',
     ...(tapgo ? { tapgo } : {}),
-    ...(etat === 'a-regler' && fraisOffertsDuRdv(o.rdvDesFrais, o.fraisScelles === true) ? { fraisMtnOfferts: true } : {}),
   };
 }
 

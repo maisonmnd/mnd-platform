@@ -206,7 +206,10 @@ function base(tables: Record<string, Ligne[]>) {
       const v = o && typeof o === 'object' ? (o as Record<string, unknown>)[feuille] : undefined;
       return v == null ? null : String(v);
     }
-    return undefined;
+    /* Une colonne de la ligne (18 décembre 2026, contre-relecture M2) : `updated_at`, `porte`, `cible` — sans elle, le
+       registre des pages « Régler » (④bis) ne se lisait jamais ici, et ses fautes passaient le banc. */
+    const v = (l as Record<string, unknown>)[c];
+    return v === undefined ? undefined : v == null ? null : String(v);
   };
   const sb = {
     from(t: string) {
@@ -329,6 +332,41 @@ const ordinaire = () => ({ documents: [reglages(ALLUMEES), facteur()], invoices:
   /* L. Un devis, un brouillon, une facture soldée : rien. */
   const L = await joue({ ...ordinaire(), invoices: [facture('d', { kind: 'devis' }), facture('br', { status: 'brouillon' }), facture('s', { payments: [{ id: 'p', amountXof: 2000 }] })] });
   dit('devis, brouillon, soldée : rien', 0, L.r.relances);
+
+  /* LE REGISTRE DES PAGES « RÉGLER » (④bis, vague E ; contre-relecture du 18 décembre, M2). Le lien du
+     rendez-vous règle SA pièce (la première qui doit) : il ne compte pour une facture que si elle est la seule
+     vivante du rendez-vous EN BASE. Une ligne déjà posée sur une sœur ne compte pas ; la pièce que la ligne
+     nomme fait foi ; un jeton d'avant d'un lien de pièce compte pour sa pièce. */
+  const recu = (id: string, partnerId: string, montant: number, extra: Record<string, unknown> = {}) =>
+    ({ id, updated_at: '2026-10-19T08:00:00Z', data: { id, partnerId, status: 'success', amountXof: montant, provider: 'kkiapay', ...extra } }) as Ligne;
+  const premiere = facture('inv-1', { apptId: 'r9', status: 'payée', payments: [{ id: 'kkia-T1', amountXof: 2000, date: '2026-10-18' }] });
+  const seconde = facture('inv-2', { apptId: 'r9', number: 'MND-2026-0161', lines: [{ qty: 1, unitXof: 3000, discountPct: 0 }] });
+  const M1 = await joue({ ...ordinaire(), invoices: [premiere, seconde], payments: [recu('T1', 'reg-r9', 2000)] });
+  const lm1 = M1.lignes('envois')[0]?.data as Record<string, any> | undefined;
+  dit('M2 deux factures d un rendez-vous, la premiere payee par la page du rendez-vous : la relance de la seconde part avec SON vrai reste (3 000), le paiement de la premiere ne compte pas pour elle',
+    [1, serveur.enFrancs(3000)], [M1.r.relances, lm1?.colis?.composants?.[0]?.parameters?.[2]?.text]);
+  const M2b = await joue({ ...ordinaire(), invoices: [facture('inv-1', { apptId: 'r9' }), seconde], payments: [recu('T2', 'reg-r9', 2000)] });
+  dit('M2 ... la premiere pas encore posee (la releve le fera) : deux factures vivantes, la ligne du rendez-vous ne compte pour aucune, chacune part avec son reste',
+    [serveur.enFrancs(5000)], [(M2b.lignes('envois')[0]?.data as Record<string, any> | undefined)?.colis?.composants?.[0]?.parameters?.[2]?.text]);
+  const M3 = await joue({ ...ordinaire(), invoices: [facture('inv-1', { apptId: 'r9' })], payments: [recu('T3', 'reg-r9', 2000)] });
+  dit('M2 la seule facture vivante de son rendez-vous, payee par sa page (pas encore posee) : pas de relance', [0, 0], [M3.r.relances, M3.lignes('envois').length]);
+  const M4 = await joue({ ...ordinaire(), invoices: [facture('inv-1', { apptId: 'r9' }), facture('inv-0', { apptId: 'r9', status: 'annulée', date: '2026-10-17' })], payments: [recu('T4', 'reg-r9', 2000)] });
+  dit('M2 une soeur annulee ne compte pas : la seule vivante, payee par sa page, n est pas relancee', 0, M4.r.relances);
+  const M5 = await joue({ ...ordinaire(), invoices: [facture('inv-1', { apptId: 'r9' }), facture('inv-9', { apptId: 'r9', kind: 'devis' })],
+    payments: [recu('T5', 'reg-r9', 2000)] });
+  dit('M2 un devis du meme rendez-vous ne compte pas comme une facture : la seule facture, payee par sa page, n est pas relancee', 0, M5.r.relances);
+  const JX = 'k7m2p9q4x8z3wa';
+  const JV = 'abcdefghjkmnpq';
+  const M6 = await joue({ ...ordinaire(), invoices: [facture('inv-1', { apptId: 'r9' }), seconde],
+    liens_de_reglement: [{ id: JX, jeton: JX, porte: 'piece', cible: 'inv-1', anciens: [JV], data: {} } as unknown as Ligne],
+    payments: [recu('T6', `reg-lien-${JX}`, 3000, { pieceId: 'inv-2' }), recu('T7', `reg-lien-${JV}`, 2000)] });
+  dit('M2 la piece que la ligne nomme fait foi (reg-lien- d une autre, pieceId inv-2) ; un jeton d avant compte pour sa piece : ni l une ni l autre ne part',
+    [0, 0], [M6.r.relances, M6.lignes('envois').length]);
+  const M7 = await joue({ ...ordinaire(), invoices: [facture('inv-1', { apptId: 'r9', status: 'payée', payments: [{ id: 'kkia-T8', amountXof: 2000, date: '2026-10-18' }] }), seconde],
+    liens_de_reglement: [{ id: JX, jeton: JX, porte: 'piece', cible: 'inv-2', anciens: [], data: {} } as unknown as Ligne],
+    payments: [recu('T8', `reg-lien-${JX}`, 2000)] });
+  dit('M2 une ligne deja posee sur une soeur (kkia-T8 sur inv-1) ne compte pas pour la piece de son lien : la seconde part avec ses 3 000',
+    [1, serveur.enFrancs(3000)], [M7.r.relances, (M7.lignes('envois')[0]?.data as Record<string, any> | undefined)?.colis?.composants?.[0]?.parameters?.[2]?.text]);
 
   /* M. La borne : quarante au plus par passage. */
   const nombreuses = Array.from({ length: 45 }, (_, i) => facture(`inv-${i}`, { clientId: `c${i}` }));

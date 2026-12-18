@@ -50,6 +50,13 @@ const PANNES = [
   { nom: 'la ligne ne dit plus son plan', r: [[SRV, ', programmee: plan.plan },', ' },']] },
   { nom: 'le bilan ne compte plus les programmees', r: [[SRV, '    if (partie) programmeesParties++;', '    void partie;']] },
   { nom: 'le chemin commun oublie la porte d avance', r: [[SRV, '    const dAvance = laPorteDAvance(aDeposer, avanceDuDepot);', '    const dAvance = null as ReturnType<typeof laPorteDAvance>;']] },
+  /* Le registre des pages « Regler » (④bis ; contre-relecture du 18 decembre, M2) */
+  { nom: 'M2 le lien du rendez-vous compte pour une piece de plusieurs', r: [[SRV, '      if (vivantes.length === 1 && lesPieces.has(vivantes[0].id))', '      if (vivantes.length >= 1 && lesPieces.has(vivantes[0].id))']] },
+  { nom: 'M2 une soeur annulee compte encore', r: [[SRV, "  const vivante = (f: FactureDuRdv) => (f.kind ?? 'facture') === 'facture' && f.status !== 'annulée';", "  const vivante = (f: FactureDuRdv) => (f.kind ?? 'facture') === 'facture';"]] },
+  { nom: 'M2 un devis compte comme une facture', r: [[SRV, "  const vivante = (f: FactureDuRdv) => (f.kind ?? 'facture') === 'facture' && f.status !== 'annulée';", "  const vivante = (f: FactureDuRdv) => f.status !== 'annulée';"]] },
+  { nom: 'M2 la piece nommee par la ligne ne fait plus foi', r: [[SRV, "      const f = lesPieces.get(nommee || (pieceDeLaReference.get(String(l.data?.partnerId ?? '')) ?? ''));", "      const f = lesPieces.get(pieceDeLaReference.get(String(l.data?.partnerId ?? '')) ?? nommee);"]] },
+  { nom: 'M2 une ligne posee sur une soeur compte encore', r: [[SRV, "      if ((facturesDuRdv.get(String(f.apptId ?? '')) ?? []).some((s) => s.id !== f.id && (s.payments ?? []).some(posee))) continue;\n", '']] },
+  { nom: 'M2 le jeton d avant ne compte plus pour sa piece', r: [[SRV, '      for (const j of [l.jeton, ...(Array.isArray(l.anciens) ? l.anciens : [])]) pieceDeLaReference', '      for (const j of [l.jeton]) pieceDeLaReference']] },
   /* Les regles pures copiees (le Trone et la fonction, ensemble) */
   { nom: 'le plan part le dimanche', r: desDeux('  !!p && !p.arreteLe && !estUnDimanche(aujourdhui) && p.jours.includes(aujourdhui)', '  !!p && !p.arreteLe && p.jours.includes(aujourdhui)') },
   { nom: 'un jour saute part', r: desDeux("p.jours.includes(aujourdhui) && !(p.sautes ?? []).includes(aujourdhui);", 'p.jours.includes(aujourdhui);') },

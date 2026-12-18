@@ -167,7 +167,7 @@ const envoi = sansCommentaires(lis('src/apps/trone/routes/vente/envoi-de-la-piec
    d envoi tranche (une piece deja partie ne repart pas) ; la preparation (Tap & Go, PDF) vient apres. */
 dit('« Terminer la seance » : le lien seulement quand la fonction repond, le rituel du jour seulement, la decision avant de preparer',
   /* 17 décembre 2026 (vague E) : le lien se demande au serveur (`saitReglerLaPiece`), le jeton du rendez-vous posé au poste en repli. */
-  [true, true, true], [/const version = await versionDuReglement\(\);/.test(envoi) && /if \(saitReglerLaPiece\(version\)\) \{/.test(envoi) && /if \(!jeton && p\.piece\.apptId && saitRegler\(version\)\) \{/.test(envoi),
+  [true, true, true], [/const version = await versionDuReglement\(\);/.test(envoi) && /if \(saitReglerLaPiece\(version\)\) \{/.test(envoi) && /if \(!jeton && !horsDuLien && p\.piece\.apptId && saitRegler\(version\)\) \{/.test(envoi),
     /if \(!o\?\.memePasse && jourDuRituel !== aujourdhui\(\)\) return;\s*const avant = laPiece\(pieceId\);\s*if \(!avant\) return;\s*if \(!o\?\.renvoi && sansPapierPour\(avant\)\) \{[^\n]*return; \}\s*const decision = decisionDEnvoi\(\{ piece: avant, geste: o\?\.renvoi \? 'renvoi' : 'auto'[^\n]*\n\s*if \(!decision\.envoie\) \{[^\n]*return; \}\s*const p = await preparer/.test(envoi),
     /enLigne: !!lien/.test(envoi)]);
 /* UN RENDEZ-VOUS PASSÉ A DEUX GESTES — 26 octobre 2026 (sa décision) : « envoyer la facture » part
@@ -232,11 +232,12 @@ dit('« la seance d Awa », mais « de Yeman » : l elision devant une voyelle s
   ['Awa', 'Inès', 'Yéman', 'Sena', 'Hélène'].map((p) => (elision.test(p) ? 'd' : 'de')));
 /* 17 décembre 2026 (les Portes du paiement, vague E, décision DD) : sur la page d'UNE FACTURE (porte « piece »)
    seulement, Tap & Go reste à côté, au montant que le lien a noté ; la page d'une séance n'en a toujours aucun. */
-const tapgoDeLaPiece = "{p.porte === 'piece' && p.tapgo && !auTpe() && (";
+/* M1 (contre-relecture du 18 décembre) : Tap & Go seulement sur la page posée, rails ouverts, ni MTN ni FedaPay en cours. */
+const tapgoDeLaPiece = "{p.porte === 'piece' && p.tapgo && !auTpe() && (ecran.k === 'page' && !railsFermes && !mtnOccupe && retourFp === null";
 const sansLaPorteDeLaPiece = (t: string) => { const i = t.indexOf(tapgoDeLaPiece); return i < 0 ? t : t.slice(0, i) + t.slice(t.indexOf('</a>', i)); };
 dit('plus de Tap & Go sur la page d une seance : un seul bouton de paiement, et « Quelqu un regle pour moi » explique (25 octobre 2026) ; la facture seule le garde a cote (17 decembre 2026)', [false, true, true],
   [/Tap &amp; Go|Tap & Go|payer\.html\?tg=/.test(sansLaPorteDeLaPiece(sansCommentaires(appTexte))), /la personne voit \{p\.tetes \? 'les séances' : p\.porte === 'piece' \? 'la facture' : 'la séance'\} et le montant, jamais votre numéro/.test(appTexte),
-    sansCommentaires(appTexte).replace(/\r\n/g, '\n').includes(`${tapgoDeLaPiece}\n              <a className="rg-autre"`)]);
+    sansCommentaires(appTexte).replace(/\r\n/g, '\n').includes(`${tapgoDeLaPiece}\n              ? (\n                <a className="rg-autre"`)]);
 dit('la page du foyer : « Les séances de N. et d’A. », le pluriel partout, un seul bouton Régler (28 octobre 2026)', [true, true, true],
   [/Les séances \{desTetes\(p\.tetes\.map\(\(x\) => x\.prenom\)\)\}/.test(appTexte), /'Régler les séances'/.test(appTexte), /Il n’y a plus rien à régler pour ces séances\./.test(appTexte)]);
 dit('la page ne decide d aucun montant : elle lit le reste au serveur', [true, false], [/p\.resteXof \+ \(p\.pourboire \? pourboire : 0\)/.test(lis('src/apps/regler/App.tsx')), /resteXof\s*=/.test(sansCommentaires(lis('src/apps/regler/App.tsx')))]);
@@ -455,8 +456,8 @@ dit('le mot de la facture du foyer : « Régler » quand le lien mene a la page,
   dit('les boutons du Trone menent a « Régler » quand la fonction repond : la facture liee a son rendez-vous, le point du compte d un seul lien, la facture du foyer envoyee ; le jeton se pose au toucher ; aucun numero de piece dans le message du foyer',
     [true, true, true, true, false],
     /* 17 décembre 2026 (vague E) : toute facture a son lien, demandé au serveur ; le jeton du rendez-vous en repli, pour sa seule facture ouverte. */
-    [/saitReglerLaPiece\(versionDeRegler\)/.test(fact) && /demandeLeLienDUnePiece\(selected\.id\)/.test(fact) && /saitRegler\(versionDeRegler\)/.test(fact)
-      && /const j = choix\.genre === 'rdv' \? poseLeLienDeReglement\(choix\.rdvId\) : null;/.test(fact),
+    [/saitReglerLaPiece\(versionDeRegler\)/.test(fact) && /demandeLeLienDUnePiece\(selected\.id, tapgoDuLien \?\? null\)/.test(fact) && /saitRegler\(versionDeRegler\)/.test(fact)
+      && /const j = choix\.genre === 'rdv' \? poseLeLienDeReglement\(choix\.rdvId, tapgoDuLien\) : null;/.test(fact),
       /\(unSeulJour \? saitReglerLeFoyer\(version\) : saitReglerLePoint\(version\)\) \? poseLeLienDuFoyer\(rdvs\) : null/.test(point) && /enLigne: !!parRegler/.test(point),
       /saitReglerLeFoyer\(await versionDuReglement\(\)\) \? poseLeLienDuFoyer\(rdvs\)/.test(envoi) && /enLigne: !!parRegler/.test(envoi),
       (fact.match(/touchez « Régler » sur cette page/g) ?? []).length === 1 && /en une fois depuis votre téléphone \(MTN, Moov, Celtiis ou carte\), touchez ce lien/.test(pur),

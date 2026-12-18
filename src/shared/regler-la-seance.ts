@@ -54,20 +54,30 @@ export function noteLEnvoiDuLien(apptId: string): void {
    genre (« rdv » : le lien du rendez-vous, gardé ou posé ; « piece » : celui
    de la pièce) et, pour un rendez-vous, le lien tel qu'elle l'a écrit : le
    Trône le recopie à l'identique, la fusion n'y voit aucune dispute. `null` :
-   la fonction ne répond pas, ou ne sait pas encore (le repli suit). */
+   la fonction ne répond pas, ou ne sait pas encore (le repli suit).
+   LA CONTRE-RELECTURE DU 18 DÉCEMBRE : « formule » (la pièce d'un contrat,
+   G1) et « devise » (une branche hors XOF, m9) : pas de lien « Régler », le
+   Trône garde le chemin d'hier (Tap & Go, MoMoPay). La demande attend huit
+   secondes au plus (m4) : au-delà, le repli, jamais un bouton qui tourne. */
 export type LienDUnePieceDuServeur =
   | { etat: 'a-regler'; genre: 'rdv' | 'piece'; jeton: string; rdvId?: string; resteXof?: number }
-  | { etat: 'introuvable' | 'pas-une-facture' | 'annulee' | 'reglee' };
+  | { etat: 'introuvable' | 'pas-une-facture' | 'annulee' | 'reglee' | 'formule' | 'devise' };
+export const DELAI_DE_LA_DEMANDE_DU_LIEN_MS = 8000;
 export async function demandeLeLienDUnePiece(pieceId: string, tapgo?: TapGoDuLien | null): Promise<LienDUnePieceDuServeur | null> {
   if (!supabase || !pieceId) return null;
   if (typeof navigator !== 'undefined' && navigator.onLine === false) return null;
+  let minuterie: ReturnType<typeof setTimeout> | undefined;
   try {
     const t = tapgo ? tapgoLu(tapgo) : null;
-    const { data, error } = await supabase.functions.invoke('terminer-et-regler', { body: { action: 'lien', pieceId, ...(t ? { tapgo: t } : {}) } });
+    const appel = supabase.functions.invoke('terminer-et-regler', { body: { action: 'lien', pieceId, ...(t ? { tapgo: t } : {}) } });
+    const tropTard = new Promise<null>((ok) => { minuterie = setTimeout(() => ok(null), DELAI_DE_LA_DEMANDE_DU_LIEN_MS); });
+    const reponse = await Promise.race([appel, tropTard]);
+    if (!reponse) return null;
+    const { data, error } = reponse;
     if (error || !data || typeof data !== 'object') return null;
     const r = data as { ok?: unknown; etat?: unknown; genre?: unknown; jeton?: unknown; rdvId?: unknown; resteXof?: unknown; lien?: unknown };
     if (r.ok !== true) return null;
-    if (r.etat === 'introuvable' || r.etat === 'pas-une-facture' || r.etat === 'annulee' || r.etat === 'reglee') return { etat: r.etat };
+    if (r.etat === 'introuvable' || r.etat === 'pas-une-facture' || r.etat === 'annulee' || r.etat === 'reglee' || r.etat === 'formule' || r.etat === 'devise') return { etat: r.etat };
     if (r.etat !== 'a-regler' || (r.genre !== 'rdv' && r.genre !== 'piece') || !estUnJeton(r.jeton)) return null;
     const rdvId = typeof r.rdvId === 'string' ? r.rdvId : undefined;
     /* Le lien du rendez-vous, tel que le serveur l'a écrit : recopié au poste. */
@@ -78,6 +88,8 @@ export async function demandeLeLienDUnePiece(pieceId: string, tapgo?: TapGoDuLie
     return { etat: 'a-regler', genre: r.genre, jeton: r.jeton, ...(rdvId ? { rdvId } : {}), ...(Number.isFinite(Number(r.resteXof)) ? { resteXof: Math.round(Number(r.resteXof)) } : {}) };
   } catch {
     return null;
+  } finally {
+    if (minuterie !== undefined) clearTimeout(minuterie);
   }
 }
 

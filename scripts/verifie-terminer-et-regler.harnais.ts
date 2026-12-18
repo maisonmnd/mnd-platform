@@ -545,8 +545,8 @@ const charge = (fichier: string): ((req: Request) => Promise<Response>) => {
 };
 const finir = charge(process.env.TER_FONCTION as string);
 const regler = charge(process.env.REG_FONCTION as string);
-const appelle = async (f: typeof finir, corps?: Record<string, unknown>, o: { cle?: string; ip?: string } = {}) => {
-  const headers: Record<string, string> = { 'x-forwarded-for': o.ip ?? '1.2.3.4', ...(o.cle ? { Authorization: `Bearer ${o.cle}` } : {}) };
+const appelle = async (f: typeof finir, corps?: Record<string, unknown>, o: { cle?: string; ip?: string; origine?: string } = {}) => {
+  const headers: Record<string, string> = { 'x-forwarded-for': o.ip ?? '1.2.3.4', ...(o.cle ? { Authorization: `Bearer ${o.cle}` } : {}), ...(o.origine ? { Origin: o.origine } : {}) };
   const r = await f(new Request('http://f/fonction', corps ? { method: 'POST', body: JSON.stringify(corps), headers } : { method: 'GET' }));
   return { status: r.status, corps: await r.json() as any };
 };
@@ -1806,14 +1806,48 @@ if (!PGlite) {
   const secret = env.MND_ADRESSE_PUBLIQUE;
   delete env.MND_ADRESSE_PUBLIQUE;
   const sansAdresse = await appelle(finir, { action: 'lien', pieceId: 'fac-seule' }, { cle: SERVICE });
+  /* m1 (contre-relecture du 18 décembre) : sans le secret, l'origine de la requête ne le remplace JAMAIS ; le contrôle le dit. */
+  const parUneOrigine = await appelle(finir, { action: 'lien', pieceId: 'fac-seule' }, { cle: SERVICE, origine: 'https://ailleurs.test' });
+  const controleSansSecret = await appelle(finir);
   env.MND_ADRESSE_PUBLIQUE = secret;
+  const controleAvecSecret = await appelle(finir);
   sansLaTableDesLiens = true;
   const sansTable = await appelle(finir, { action: 'lien', pieceId: 'fac-seule' }, { cle: SERVICE });
   const rdvSansTable = await appelle(finir, { action: 'lien', pieceId: 'fac-du-rdv' }, { cle: SERVICE });
   sansLaTableDesLiens = false;
-  dit('L7 sans le secret ni origine : le jeton sans adresse, rien ne tombe ; la table absente (servie avant 0301) : « liens-absents » 503, le lien du rendez-vous marche encore',
-    [[200, true, false], [503, 'liens-absents'], [200, 'rdv']],
-    [[sansAdresse.status, estUnJetonDeLaFin(String(sansAdresse.corps.jeton)), 'adresse' in sansAdresse.corps], [sansTable.status, sansTable.corps.error], [rdvSansTable.status, rdvSansTable.corps.genre]]);
+  dit('L7 sans le secret : le jeton sans adresse, rien ne tombe, et une origine de requete ne le remplace pas (m1) ; le controle dit le secret ; la table absente (servie avant 0301) : « liens-absents » 503, le lien du rendez-vous marche encore',
+    [[200, true, false], [200, false], [false, true], [503, 'liens-absents'], [200, 'rdv']],
+    [[sansAdresse.status, estUnJetonDeLaFin(String(sansAdresse.corps.jeton)), 'adresse' in sansAdresse.corps], [parUneOrigine.status, 'adresse' in parUneOrigine.corps],
+      [controleSansSecret.corps?.secrets?.adressePublique, controleAvecSecret.corps?.secrets?.adressePublique],
+      [sansTable.status, sansTable.corps.error], [rdvSansTable.status, rdvSansTable.corps.genre]]);
+
+  /* G1 (contre-relecture du 18 décembre) : la pièce d'un contrat n'a pas de lien « Régler » — son argent va au contrat. */
+  remplisLesPieces();
+  db.invoices.push(facture('fac-contrat'), facture('fac-sub', { subId: 'sub-2' }), facture('fac-contrat-rdv', { apptId: 'rdv-jour', lines: [{ qty: 1, unitXof: 12000 }] }));
+  db.invoices = db.invoices.filter((x) => x.id !== 'fac-du-rdv');
+  db.subscribers = [{ id: 'sub-1', branch_id: 'b1', data: { id: 'sub-1', invoiceId: 'fac-contrat' } }, { id: 'sub-3', branch_id: 'b1', data: { id: 'sub-3', invoiceId: 'fac-contrat-rdv' } }];
+  const jetonDuRdvAvant = rdvDe('rdv-jour').lienDeReglement?.jeton;
+  const formules = [
+    await appelle(finir, { action: 'lien', pieceId: 'fac-contrat' }, { cle: SERVICE }),
+    await appelle(finir, { action: 'lien', pieceId: 'fac-sub' }, { cle: SERVICE }),
+    await appelle(finir, { action: 'lien', pieceId: 'fac-contrat-rdv' }, { cle: SERVICE }),
+  ];
+  dit('L8 la piece d un contrat (une abonnee la nomme, ou elle nomme le sien, meme seule facture de son rendez-vous) : « formule », aucun jeton, aucune ligne, le rendez-vous intouche ; une autre facture garde son lien',
+    [[200, 'formule', false], [200, 'formule', false], [200, 'formule', false], 0, jetonDuRdvAvant ?? null, 'piece'],
+    [...formules.map((x) => [x.status, x.corps.etat, 'jeton' in x.corps]), db.liens_de_reglement.length, rdvDe('rdv-jour').lienDeReglement?.jeton ?? null,
+      (await appelle(finir, { action: 'lien', pieceId: 'fac-seule' }, { cle: SERVICE })).corps.genre]);
+  db.subscribers = [];
+
+  /* m9 : une branche hors XOF n'a pas de lien « Régler » (KkiaPay compte en francs CFA). */
+  remplisLesPieces();
+  db.branches = [{ id: 'b1', data: { currency: 'EUR' } }];
+  const enEuros = await appelle(finir, { action: 'lien', pieceId: 'fac-seule' }, { cle: SERVICE });
+  db.branches = [{ id: 'b1', data: { currency: 'XOF' } }];
+  const enFrancs = await appelle(finir, { action: 'lien', pieceId: 'fac-seule' }, { cle: SERVICE });
+  db.branches = [];
+  dit('L9 une branche en euros : « devise », aucun jeton, aucune ligne ; en francs CFA (ou sans devise dite) : le lien',
+    [[200, 'devise', false], 'piece', 1],
+    [[enEuros.status, enEuros.corps.etat, 'jeton' in enEuros.corps], enFrancs.corps.genre, db.liens_de_reglement.length]);
   remplis();
 }
 

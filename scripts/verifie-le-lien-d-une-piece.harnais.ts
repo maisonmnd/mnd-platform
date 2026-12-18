@@ -18,7 +18,7 @@
    Sortie ASCII. Aucun nom de cliente : des fiches inventees. */
 import { readFileSync } from 'node:fs';
 import {
-  anciensDuLien, leLienDUnePiece, lienDuRdvPose, originePublique, reunisLesLiensDeReglement, tapgoLu, type PieceDuLien,
+  anciensDuLien, estUnePieceDeContrat, leLienDUnePiece, lienDuRdvPose, originePublique, reunisLesLiensDeReglement, tapgoLu, type PieceDuLien,
 } from '../src/shared/lien-d-une-piece-pur';
 import { adresseDuReglementDeLaFin, CHEMIN_DU_REGLEMENT_DE_LA_FIN } from '../src/shared/terminer-et-regler-pur';
 import { pageDeLaPiece, referenceDuLien, type PieceLue } from '../src/shared/regler-la-seance-pur';
@@ -105,6 +105,21 @@ dit('B5', 'rien pour une piece introuvable, un devis, une annulee, une soldee',
   [{ genre: 'aucun', raison: 'introuvable' }, { genre: 'aucun', raison: 'pas-une-facture' }, { genre: 'aucun', raison: 'annulee' }, { genre: 'aucun', raison: 'reglee' }],
   [leLienDUnePiece({ piece: null, piecesDuRdv: [], rdv: null }), leLienDUnePiece({ piece: piece('d1', { kind: 'devis' }), piecesDuRdv: [], rdv: null }),
     leLienDUnePiece({ piece: piece('f1', { status: 'annulée' }), piecesDuRdv: [], rdv: null }), leLienDUnePiece({ piece: piece('f1', { payments: [{ amountXof: 20000 }] }), piecesDuRdv: [], rdv: null })]);
+/* LA CONTRE-RELECTURE DU 18 DÉCEMBRE : la pièce d'un contrat (G1) et une branche hors XOF (m9) n'ont pas de lien « Régler ». */
+dit('B6', 'la piece d un contrat (un contrat la nomme, ou elle nomme le sien) : « formule », meme seule facture de son rendez-vous',
+  [{ genre: 'aucun', raison: 'formule' }, { genre: 'aucun', raison: 'formule' }, { genre: 'aucun', raison: 'formule' }],
+  [leLienDUnePiece({ piece: piece('f1'), piecesDuRdv: [], rdv: null, contrat: true }),
+    leLienDUnePiece({ piece: piece('f1', { subId: 'sub-1' }), piecesDuRdv: [], rdv: null }),
+    leLienDUnePiece({ piece: piece('f1', { apptId: 'rdv-1' }), piecesDuRdv: [piece('f1', { apptId: 'rdv-1' })], rdv, contrat: true })]);
+dit('B7', 'une branche hors XOF : « devise » ; XOF, une devise non dite : le lien comme avant',
+  [{ genre: 'aucun', raison: 'devise' }, { genre: 'aucun', raison: 'devise' }, { genre: 'piece', resteXof: 20000 }, { genre: 'piece', resteXof: 20000 }, { genre: 'piece', resteXof: 20000 }],
+  [leLienDUnePiece({ piece: piece('f1'), piecesDuRdv: [], rdv: null, devise: 'EUR' }), leLienDUnePiece({ piece: piece('f1'), piecesDuRdv: [], rdv: null, devise: 'usd' }),
+    leLienDUnePiece({ piece: piece('f1'), piecesDuRdv: [], rdv: null, devise: 'XOF' }), leLienDUnePiece({ piece: piece('f1'), piecesDuRdv: [], rdv: null, devise: '' }),
+    leLienDUnePiece({ piece: piece('f1'), piecesDuRdv: [], rdv: null, contrat: false, devise: null })]);
+dit('B8', 'le repli du Trone : une piece de contrat se reconnait a son subId ou a une abonnee qui la nomme ; une autre, non',
+  [true, true, false, false],
+  [estUnePieceDeContrat({ id: 'f1', subId: 'sub-1' }, []), estUnePieceDeContrat({ id: 'f1' }, [{ invoiceId: 'f9' }, { invoiceId: 'f1' }]),
+    estUnePieceDeContrat({ id: 'f1' }, [{ invoiceId: 'f9' }, null, {}]), estUnePieceDeContrat(null, [{ invoiceId: 'f1' }])]);
 
 /* ── C. LE LIEN DU RENDEZ-VOUS GARDE, TAP & GO A COTE, DEUX POSTES ─────── */
 const T = { resteXof: 20000, parametre: '51166-20320', totalXof: 20320 };
@@ -150,11 +165,12 @@ dit('D3', 'les etats : introuvable, annulee, reglee ; jamais de Tap & Go hors «
   [['introuvable', undefined], ['annule', undefined], ['reglee', undefined]],
   [null, pl({ status: 'annulée' }), pl({ payments: [{ id: 'v1', amountXof: 20000 }] })].map((p) => { const x = pageDeLaPiece({ piece: p, lien: { jeton: J1, tapgo: T }, maintenant }); return [x.etat, x.tapgo]; }));
 const marque = { fraisOfferts: { par: 'Direction', le, sceau: 'sceau-essai' } };
-dit('D4', 'les frais MTN offerts de SON rendez-vous suivent la porte de la piece, scelles seulement (VS)',
-  [true, undefined, undefined],
-  [pageDeLaPiece({ piece: pl(), lien: { jeton: J1 }, maintenant, rdvDesFrais: marque, fraisScelles: true }).fraisMtnOfferts,
-    pageDeLaPiece({ piece: pl(), lien: { jeton: J1 }, maintenant, rdvDesFrais: marque, fraisScelles: false }).fraisMtnOfferts,
-    pageDeLaPiece({ piece: pl({ payments: [{ id: 'v1', amountXof: 20000 }] }), lien: { jeton: J1 }, maintenant, rdvDesFrais: marque, fraisScelles: true }).fraisMtnOfferts]);
+/* m2 (contre-relecture du 18 décembre) : pas de frais offerts sur la porte d'une pièce, même une marque scellée tendue. */
+const avecUneMarque = (o: Parameters<typeof pageDeLaPiece>[0]) => ({ ...o, rdvDesFrais: marque, fraisScelles: true }) as Parameters<typeof pageDeLaPiece>[0];
+dit('D4', 'jamais de frais MTN offerts sur la porte d une piece (m2), meme une marque scellee de son rendez-vous tendue',
+  [false, false],
+  [Object.hasOwn(pageDeLaPiece(avecUneMarque({ piece: pl(), lien: { jeton: J1 }, maintenant })), 'fraisMtnOfferts'),
+    Object.hasOwn(pageDeLaPiece(avecUneMarque({ piece: pl({ payments: [{ id: 'v1', amountXof: 5000 }] }), lien: { jeton: J1, tapgo: T }, maintenant })), 'fraisMtnOfferts')]);
 dit('D5', 'le Trone ne demande le lien d une piece qu a une fonction qui sait la porte (2026-12-17-a et apres)',
   [false, true, true], [saitReglerLaPiece('2026-12-16-b'), saitReglerLaPiece('2026-12-17-a'), saitReglerLaPiece('2027-01-02-a')]);
 
@@ -179,38 +195,75 @@ dit('E2', 'un seul endroit tire le jeton d une piece : l action lien de terminer
   [1, 0, 0, 0, 0, true],
   [compte(TER, ".from('liens_de_reglement').insert("), compte(REG, ".from('liens_de_reglement').insert("), compte(REL, ".from('liens_de_reglement').insert("), compte(FAC + ENV + SRV, 'liens_de_reglement'),
     compte(REL, ".from('liens_de_reglement').update("), /if \(b\.action === 'lien'\) return await lienDUnePiece\(req, b\);/.test(TER)]);
-dit('E3', 'l action lien : la cle de service ou un compte de l equipe, un frein par compte ; la regle partagee choisit ; Tap & Go au seul reste qu il compose',
-  [true, true, true, true],
+dit('E3', 'l action lien : la cle de service ou un compte de l equipe, un frein par compte ; la regle partagee choisit, le contrat et la devise lus (G1, m9) ; Tap & Go au seul reste qu il compose ; la branche par || (m10)',
+  [true, true, true, true, true, true],
   [/if \(!parLeService\(req\)\) \{\n\s+const uid = await compteDeLaRequete\(req\);/.test(TER), /permis\(`equipe-\$\{uid\}`, 'fin-lien', 120\)/.test(TER),
-    /const choix = leLienDUnePiece\(\{ piece, piecesDuRdv, rdv:/.test(TER), /const tapgo = tapgoDemande && tapgoDemande\.resteXof === choix\.resteXof \? tapgoDemande : null;/.test(TER)]);
+    /const choix = leLienDUnePiece\(\{ piece, piecesDuRdv, rdv: [^\n]*, contrat, devise \}\);/.test(TER), /const tapgo = tapgoDemande && tapgoDemande\.resteXof === choix\.resteXof \? tapgoDemande : null;/.test(TER),
+    /const \[contrat, devise\] = piece \? await Promise\.all\(\[unContratPorteLaPiece\(pieceId\), laDeviseDeLaBranche\(brancheDeLaPiece\)\]\) : \[false, 'XOF'\];/.test(TER)
+      && /\.from\('subscribers'\)\.select\('id'\)\.eq\('data->>invoiceId', pieceId\)\.limit\(1\);/.test(TER),
+    /const brancheDeLaPiece = String\(pl\?\.branch_id \|\| piece\?\.branchId \|\| ''\);/.test(TER) && /branch_id: brancheDeLaPiece \|\| null,/.test(TER)]);
 /* Le lien du billet (/rdv/, bloc ⟨lien-du-rdv⟩ partage par trois fonctions) garde son adresse ecrite : hors de cette vague, dit au rapport. */
-dit('E4', 'une seule adresse publique : le secret MND_ADRESSE_PUBLIQUE, sinon l origine de la page, sinon rien (la reponse n a pas d adresse) ; aucune autre adresse ecrite',
-  [true, true, true, 0],
+dit('E4', 'une seule adresse publique : le secret MND_ADRESSE_PUBLIQUE seul (m1 : jamais l origine de la requete), sinon rien (la reponse n a pas d adresse, le controle le dit) ; aucune autre adresse ecrite',
+  [true, false, true, 0, true],
   [/const adressePubliqueDuSecret = \(\): string \| null => originePublique\(Deno\.env\.get\('MND_ADRESSE_PUBLIQUE'\)\);/.test(TER),
-    /const origineDeLaRequete = \(req: Request\): string \| null => adressePubliqueDuSecret\(\) \?\? originePublique\(req\.headers\.get\('Origin'\)\);/.test(TER),
-    /\(origine && estUnJetonDeLaFin\(jeton\) \? \{ adresse: adresseDuReglementDeLaFin\(jeton, origine\) \} : \{\}\)/.test(TER),
-    (TER + REG + REL).split('\n').filter((l) => /https:\/\/[a-z0-9-]+\.[a-z]{2,}/i.test(l) && !/^export const URL_D(U_RDV|E_L_AGENDA) = /.test(l) && !/esm\.sh|deno\.land|graph\.facebook\.com|api\.kkiapay|kkiapay\.me|fedapay\.com|api\.groq|api\.openai|api\.anthropic|supabase\.co|googleapis|jsr\.io|exemple\.test/.test(l)).length]);
+    /origineDeLaRequete|headers\.get\('Origin'\)/i.test(TER.replace(/\/\*[\s\S]*?\*\//g, '').replace(/^\s*\/\/[^\n]*$/gm, '')),
+    /\(origine && estUnJetonDeLaFin\(jeton\) \? \{ adresse: adresseDuReglementDeLaFin\(jeton, origine\) \} : \{\}\)/.test(TER) && /const origine = adressePubliqueDuSecret\(\);/.test(TER),
+    (TER + REG + REL).split('\n').filter((l) => /https:\/\/[a-z0-9-]+\.[a-z]{2,}/i.test(l) && !/^export const URL_D(U_RDV|E_L_AGENDA) = /.test(l) && !/esm\.sh|deno\.land|graph\.facebook\.com|api\.kkiapay|kkiapay\.me|fedapay\.com|api\.groq|api\.openai|api\.anthropic|supabase\.co|googleapis|jsr\.io|exemple\.test/.test(l)).length,
+    /secrets: \{ service: !!SERVICE_KEY, liens: !!SECRET_DES_LIENS, adressePublique: !!adressePubliqueDuSecret\(\) \}/.test(TER)]);
 dit('E5', 'la page Regler : la quatrieme porte apres le foyer ; un jeton d avant mene au vivant ; la releve connait reg-lien- ; la table absente ne fait rien tomber',
   [true, true, true, true, true],
   [/const lienDUnePiece = await leLienDuJeton\(jeton\);\n\s+if \(lienDUnePiece\) return await lireLaPiece\(/.test(REG),
     /\.eq\('porte', 'piece'\)\.is\('remplace_par', null\)\.contains\('anciens', \[jeton\]\)/.test(REG),
     /\.filter\('data->lienDeReglement->anciens', 'cs', JSON\.stringify\(\[jeton\]\)\)/.test(REG),
     /else if \(l\.genre === 'lien'\)/.test(REG), /const sansLaTableDesLiens = /.test(REG)]);
-dit('E6', 'le paiement d une piece : au registre sous reg-lien-, pose par verse_sur_la_piece avec son merci, jamais une transaction d ailleurs ; le webhook n a rien appris (il enregistre, la page pose)',
+dit('E6', 'le paiement d une piece : au registre sous reg-lien- (le jeton DEMANDE, M6), pose par verse_sur_la_piece avec son merci, jamais une transaction d ailleurs ; le webhook n a rien appris (il enregistre, la page pose)',
   [true, true, true, false],
   [/partnerId: reference, clientId: pieceLigne\?\.data\?\.clientId \|\| undefined, pieceId: lien\.cible,/.test(REG), /const pose = await verseSurLaPiece\(lien\.cible, \{/.test(REG),
-    /pieceId: lien\.cible,[\s\S]{0,400}?if \(String\(inscrit\?\.data\?\.partnerId \?\? ''\) !== reference\) return \{ ok: false, erreur: 'transaction_deja_utilisee', status: 409 \};/.test(REG), KKW.includes('liens_de_reglement')]);
+    /pieceId: lien\.cible,[\s\S]{0,400}?if \(!references\.has\(String\(inscrit\?\.data\?\.partnerId \?\? ''\)\)\) return \{ ok: false, erreur: 'transaction_deja_utilisee', status: 409 \};/.test(REG), KKW.includes('liens_de_reglement')]);
+/* LA CONTRE-RELECTURE DU 18 DÉCEMBRE, dans la porte (le jeu réel est au banc de la relève, F11i à F11k). */
+{
+  const app = (() => { const i = REG.indexOf('async function appliquerALaPiece('); return i < 0 ? '' : REG.slice(i, REG.indexOf('\n}\n', i)); })();
+  dit('E6b', 'la porte d une piece : la piece d un contrat n est jamais posee (rangee « contrat », 409, avant verse_sur_la_piece) ; son rendez-vous vivant suit (M3, trois chemins) ; la chaine entiere du lien lue (M6) ; la branche par || (m10)',
+    [true, true, 3, true, true, true],
+    [/if \(await unContratPorteLaPiece\(pieceLigne\)\) \{\n\s+await rangeAuRegistre\(t\.id, `\$\{PREFIXE_DU_VERSEMENT\}\$\{t\.id\}`, t\.amountXof, 'contrat', /.test(app)
+      && app.indexOf('unContratPorteLaPiece(pieceLigne)') < app.indexOf('verseSurLaPiece(lien.cible'),
+      /return \{ ok: false, erreur: 'contrat', status: 409 \};/.test(app), compte(app, 'await suisLeRdvDeLaPiece('),
+      /\.in\('data->>partnerId', lesReferencesDuLien\(lien\)\)/.test(REG) && /paiementEnVerification\(lesReferencesDuLien\(lien\), /.test(REG),
+      /const reference = referenceDemandee \?\? referenceDuLien\(estUnJeton\(lien\.demande \?\? ''\) \? String\(lien\.demande\) : lien\.jeton\);/.test(app),
+      /const branche = lien\.branch_id \|\| pieceLigne\?\.branch_id \|\| null;/.test(app)]);
+}
 dit('E7', 'les relances : le modele du lien nomme par WA_TEMPLATE_RELANCE_REGLER, une facture seule hors formule, le bouton r-<jeton> ; sans lien, l ancien bouton',
   [true, true, true, true, true],
   [/const MODELE_REGLER = \(Deno\.env\.get\('WA_TEMPLATE_RELANCE_REGLER'\) \?\? ''\)\.trim\(\);/.test(REL),
     /if \(reglerPossible && e\.forme === 'seule' && !e\.membres && !e\.subId\) \{/.test(REL), /const parametre = jetonDuLien \? `r-\$\{jetonDuLien\}` : parametreTapGo;/.test(REL),
     /const modele = auPoint \? MODELE_POINT : jetonDuLien \? MODELE_REGLER : MODELE;/.test(REL), /if \(!jetonDuLien && !tapgoOuvert\) \{ saute\('sans-lien'\); return false; \}/.test(REL)]);
-dit('E8', 'le Trone : Factures et l envoi de la piece demandent le lien au serveur, la fonction qui sait d abord ; le repli d avant suit la meme regle (critique #10)',
-  [true, true, true, true],
-  [/const parLaPiece = saitReglerLaPiece\(versionDeRegler\);/.test(FAC) && /await demandeLeLienDUnePiece\(selected\.id\)/.test(FAC),
+/* M2 (contre-relecture du 18 décembre) : le jeu réel est au banc des relances (section 3). */
+dit('E7b', 'les relances : reg-<rdv> ne compte que pour la seule facture vivante du rendez-vous en base ; la piece nommee par la ligne fait foi ; une ligne posee sur une soeur ne compte pas',
+  [true, true, true],
+  [/if \(vivantes\.length === 1 && lesPieces\.has\(vivantes\[0\]\.id\)\) pieceDeLaReference\.set\(`reg-\$\{rdvId\}`, vivantes\[0\]\.id\);/.test(REL)
+      && /\.from\('invoices'\)\.select\('id, data'\)\.in\('data->>apptId', rdvsEnLice\.slice\(i, i \+ 200\)\)/.test(REL),
+    /const f = lesPieces\.get\(nommee \|\| \(pieceDeLaReference\.get\(String\(l\.data\?\.partnerId \?\? ''\)\) \?\? ''\)\);/.test(REL),
+    /if \(\(facturesDuRdv\.get\(String\(f\.apptId \?\? ''\)\) \?\? \[\]\)\.some\(\(s\) => s\.id !== f\.id && \(s\.payments \?\? \[\]\)\.some\(posee\)\)\) continue;/.test(REL)]);
+dit('E8', 'le Trone : Factures et l envoi de la piece demandent le lien au serveur (Tap & Go note des deux cotes, m3), la fonction qui sait d abord ; le repli d avant suit la meme regle (critique #10), contrat compris (G1)',
+  [true, true, true, true, true],
+  [/const parLaPiece = saitReglerLaPiece\(versionDeRegler\);/.test(FAC) && /await demandeLeLienDUnePiece\(selected\.id, tapgoDuLien \?\? null\)/.test(FAC),
     /if \(saitReglerLaPiece\(version\)\) \{\n\s+const s = await demandeLeLienDUnePiece\(p\.piece\.id, tapgoDuLien \?\? null\);/.test(ENV),
-    /const choix = leLienDUnePiece\(\{ piece: selected, piecesDuRdv: invoicesStore\.get\(\)\.filter\(\(i\) => i\.apptId === selected\.apptId\), rdv \}\);/.test(FAC),
-    /const choix = leLienDUnePiece\(\{ piece: p\.piece, piecesDuRdv: invoicesStore\.get\(\)\.filter\(\(i\) => i\.apptId === p\.piece\.apptId\), rdv \}\);/.test(ENV)]);
+    /const choix = leLienDUnePiece\(\{\n\s+piece: selected, piecesDuRdv: invoicesStore\.get\(\)\.filter\(\(i\) => i\.apptId === selected\.apptId\), rdv,\n\s+contrat: estUnePieceDeContrat\(selected, subscribersStore\.get\(\)\),\n\s+\}\);/.test(FAC),
+    /const choix = leLienDUnePiece\(\{\n\s+piece: p\.piece, piecesDuRdv: invoicesStore\.get\(\)\.filter\(\(i\) => i\.apptId === p\.piece\.apptId\), rdv,\n\s+contrat: estUnePieceDeContrat\(p\.piece, subscribersStore\.get\(\)\),\n\s+\}\);/.test(ENV),
+    /const tapgoDuLien = tg \? \{ resteXof: reste, parametre: parametreTapGo\(tg\.totalXof, reglages\), totalXof: tg\.totalXof \} : undefined;/.test(FAC)
+      && /poseLeLienDeReglement\(choix\.rdvId, tapgoDuLien\)/.test(FAC)]);
+dit('E8b', 'le Trone : soldee ou annulee au serveur, l envoi de la facture ne part pas et le dit (M5) ; introuvable garde le repli (le geste unique du Carnet) ; formule et devise gardent Tap & Go ; le reste du serveur dans le message (m5)',
+  [true, true, true, true],
+  [/if \(s && \(s\.etat === 'reglee' \|\| s\.etat === 'annulee'\)\) \{\n\s+toast\(s\.etat === 'reglee'\n\s+\? `Facture \$\{p\.piece\.number\} déjà réglée au serveur : rien n’est parti\.`\n\s+: `Facture \$\{p\.piece\.number\} annulée au serveur : rien n’est parti\.`\);\n\s+return;\n\s+\}/.test(ENV),
+    /horsDuLien = !!s && \(s\.etat === 'formule' \|\| s\.etat === 'devise'\);/.test(ENV) && /if \(!jeton && !horsDuLien && p\.piece\.apptId && saitRegler\(version\)\) \{/.test(ENV)
+      && /horsDuLien = !!s && \(s\.etat === 'formule' \|\| s\.etat === 'devise'\);/.test(FAC) && /if \(parLeRdv && !horsDuLien\) \{/.test(FAC),
+    /if \(typeof s\.resteXof === 'number' && s\.resteXof > 0\) resteDuLien = s\.resteXof;/.test(ENV) && /resteDit: s\.resteXof \?\? reste/.test(FAC),
+    !/s\.etat === 'introuvable'/.test(ENV)]);
+dit('E8c', 'le Trone : la demande du lien attend huit secondes au plus (m4), puis le repli ; « formule » et « devise » se lisent',
+  [true, true, true],
+  [/export const DELAI_DE_LA_DEMANDE_DU_LIEN_MS = 8000;/.test(SRV) && /const reponse = await Promise\.race\(\[appel, tropTard\]\);\n\s+if \(!reponse\) return null;/.test(SRV),
+    /minuterie = setTimeout\(\(\) => ok\(null\), DELAI_DE_LA_DEMANDE_DU_LIEN_MS\);/.test(SRV) && /\} finally \{\n\s+if \(minuterie !== undefined\) clearTimeout\(minuterie\);/.test(SRV),
+    /r\.etat === 'reglee' \|\| r\.etat === 'formule' \|\| r\.etat === 'devise'\) return \{ etat: r\.etat \};/.test(SRV)]);
 dit('E9', '« Terminer la seance » n envoie toujours rien (M08) : ni le geste du rendez-vous ni le Carnet ne demandent un lien',
   [0, 0], [compte(GES, 'demandeLeLienDUnePiece') + compte(GES, 'poseLeLienDeReglement'), compte(CAR, 'demandeLeLienDUnePiece')]);
 dit('E10', 'la page Regler d une piece : ni Gamme, ni MTN direct, ni FedaPay, ni regler a deux, ni sceau au Trone, ni etoiles ; Tap & Go a cote, a son montant',
@@ -218,6 +271,10 @@ dit('E10', 'la page Regler d une piece : ni Gamme, ni MTN direct, ni FedaPay, ni
   [APP.includes("const simple = !!p.sansPiece || !!p.tetes || p.porte === 'piece';"), APP.includes('!ecran.page.parInvitee && !ecran.page.porte && !auTpe();'),
     APP.includes('if (!p.tetes && !p.sansPiece && !p.porte) {'), APP.includes("const etape = auTpe() || ecran.page.porte ? 'merci'"),
     APP.includes('href={`payer.html?tg=${encodeURIComponent(p.tapgo.parametre)}`}'), APP.includes('{!p.parInvitee && !auTpe() && !p.porte && (')]);
+dit('E10b', 'la page Regler d une piece : Tap & Go seulement page posee, rails ouverts, ni MTN ni FedaPay en cours (M1) ; pendant la verification, la phrase des rails fermes a sa place',
+  [true, true],
+  [APP.includes("{p.porte === 'piece' && p.tapgo && !auTpe() && (ecran.k === 'page' && !railsFermes && !mtnOccupe && retourFp === null\n              ? ("),
+    APP.includes(': railsFermes ? <p className="rg-doux rg-petit rg-centre">{railsFermesDit}</p> : null)}')]);
 dit('E11', 'la fusion connait les deux jetons ; le site batit l adresse sur sa propre origine ; Tap & Go sur WhatsApp suit le dossier du Trone',
   [true, true, true],
   [FUS.includes("table === 'appointments' && k === 'lienDeReglement'"), compte(MRV, 'statut, window.location.origin)') === 2, TGW.includes('lienTapGo(dossierDuTrone())')]);

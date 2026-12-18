@@ -1275,21 +1275,26 @@ export const PORTES_DES_LIENS = ['piece', 'point'] as const;
 export type PorteDuLien = (typeof PORTES_DES_LIENS)[number];
 
 /** La pièce telle que la règle la lit. */
-export type PieceDuLien = PieceDeLaFin & { clientId?: string; forClientId?: string; branchId?: string };
+export type PieceDuLien = PieceDeLaFin & { clientId?: string; forClientId?: string; branchId?: string; subId?: string };
 
 /** LE CHOIX DU LIEN D'UNE PIÈCE (critique #10). Rien pour ce qui n'est pas
-    une facture, une pièce annulée ou soldée. Le lien du rendez-vous quand
-    elle est la SEULE facture ouverte (non annulée, qui doit encore) de son
-    rendez-vous, et que ce rendez-vous vit : la page du rendez-vous ouvre
-    alors exactement elle. Sinon, son lien à elle. */
+    une facture, une pièce annulée ou soldée. Rien non plus pour la pièce
+    d'un contrat (`contrat` : un contrat la nomme ; ou elle nomme le sien,
+    `subId`) ni pour une branche hors XOF (`devise`) : le Trône garde le
+    chemin d'hier (contre-relecture du 18 décembre, G1 et m9). Le lien du
+    rendez-vous quand elle est la SEULE facture ouverte (non annulée, qui
+    doit encore) de son rendez-vous, et que ce rendez-vous vit : la page du
+    rendez-vous ouvre alors exactement elle. Sinon, son lien à elle. */
 export type ChoixDuLien =
   | { genre: 'rdv'; rdvId: string; resteXof: number }
   | { genre: 'piece'; resteXof: number }
-  | { genre: 'aucun'; raison: 'introuvable' | 'pas-une-facture' | 'annulee' | 'reglee' };
+  | { genre: 'aucun'; raison: 'introuvable' | 'pas-une-facture' | 'annulee' | 'reglee' | 'formule' | 'devise' };
 export function leLienDUnePiece(o: {
   piece: PieceDuLien | null;
   piecesDuRdv: readonly (PieceDuLien | null | undefined)[];
   rdv: { id: string; status?: string } | null;
+  contrat?: boolean;
+  devise?: string | null;
 }): ChoixDuLien {
   const p = o.piece;
   if (!p || !p.id) return { genre: 'aucun', raison: 'introuvable' };
@@ -1297,6 +1302,8 @@ export function leLienDUnePiece(o: {
   if (p.status === 'annulée') return { genre: 'aucun', raison: 'annulee' };
   const resteXof = resteDeLaPieceDeLaFin(p);
   if (!(resteXof > 0)) return { genre: 'aucun', raison: 'reglee' };
+  if (o.contrat === true || String(p.subId ?? '').trim() !== '') return { genre: 'aucun', raison: 'formule' };
+  if (typeof o.devise === 'string' && o.devise.trim() !== '' && o.devise.trim().toUpperCase() !== 'XOF') return { genre: 'aucun', raison: 'devise' };
   const rdv = o.rdv;
   if (!p.apptId || !rdv || rdv.id !== p.apptId || rdv.status === 'annulé') return { genre: 'piece', resteXof };
   const ouvertes = [...o.piecesDuRdv.filter((x): x is PieceDuLien => !!x && x.id !== p.id), p]
@@ -1368,12 +1375,14 @@ const parLeService = (req: Request): boolean => {
 };
 
 /* UNE SEULE ADRESSE PUBLIQUE (17 décembre 2026, les Portes du paiement,
-   L06). Le secret `MND_ADRESSE_PUBLIQUE` d'abord ; sinon la page qui appelle
-   (son en-tête Origin, lu par `originePublique` : https, jamais une adresse
-   locale) ; sinon rien, et la réponse ne porte pas d'adresse. Jamais un nom
-   de domaine écrit ici : le dépôt est public. */
+   L06). Le SEUL secret `MND_ADRESSE_PUBLIQUE` (lu par `originePublique` :
+   https, jamais une adresse locale) ; sans lui, la réponse ne porte pas
+   d'adresse, seulement le jeton (le Trône, le site et Ma Couronne composent
+   sur leur propre origine), et le GET le dit. Plus de repli sur l'en-tête
+   Origin de la page (contre-relecture du 18 décembre, m1) : aucun appelant
+   de l'adresse n'en envoie, et deux sources pouvaient se contredire. Jamais
+   un nom de domaine écrit ici : le dépôt est public. */
 const adressePubliqueDuSecret = (): string | null => originePublique(Deno.env.get('MND_ADRESSE_PUBLIQUE'));
-const origineDeLaRequete = (req: Request): string | null => adressePubliqueDuSecret() ?? originePublique(req.headers.get('Origin'));
 /** L'adresse de la page « Régler » pour ce jeton, quand l'origine est connue. */
 const lAdresseDuJeton = (origine: string | null, jeton: string): { adresse?: string } =>
   (origine && estUnJetonDeLaFin(jeton) ? { adresse: adresseDuReglementDeLaFin(jeton, origine) } : {});
@@ -1885,7 +1894,7 @@ async function terminer(req: Request, b: any) {
     })));
   }
   return json({
-    ok: true, etat: 'a-regler', jeton, ...lAdresseDuJeton(origineDeLaRequete(req), jeton), resteXof,
+    ok: true, etat: 'a-regler', jeton, ...lAdresseDuJeton(adressePubliqueDuSecret(), jeton), resteXof,
     /* La pièce de chacune existe : la page « Régler » dit le montant tout de suite. */
     piecePrete: ouvertes.every((t) => t.reste !== null),
     prenoms, deja: !neuve,
@@ -1928,7 +1937,7 @@ async function reglerDeMaCouronne(req: Request, b: any, quand: 'avance' | 'apres
   const [fiche, reste] = await Promise.all([laFiche(clientId), leResteDeLaPiece(ligne.id)]);
   const laPorte = porteAvantApres({ quand, rdv, maintenantMs: maintenant, passeAuComptoir: fiche?.passeAuComptoir === true, piece: reste === null ? null : { resteXof: reste } });
   if (!laPorte.ouverte) return json({ ok: true, etat: laPorte.raison, quand });
-  return await poseLeLienAvantApres({ ligne, rdv, quand, laPorte, maintenant, origine: origineDeLaRequete(req) });
+  return await poseLeLienAvantApres({ ligne, rdv, quand, laPorte, maintenant, origine: adressePubliqueDuSecret() });
 }
 
 /** LE LIEN D'AVANT ET D'APRÈS, posé ou relu : la fin commune de Ma Couronne
@@ -1984,7 +1993,7 @@ async function reglerDepuisLeSite(req: Request, b: any) {
   const [fiche, reste] = await Promise.all([laFiche(rdv.clientId), leResteDeLaPiece(ligne.id)]);
   const laPorte = porteAvantApres({ quand: 'avance', rdv, maintenantMs: maintenant, passeAuComptoir: fiche?.passeAuComptoir === true, piece: reste === null ? null : { resteXof: reste } });
   if (!laPorte.ouverte) return json({ ok: true, etat: laPorte.raison, quand: 'avance' });
-  return await poseLeLienAvantApres({ ligne, rdv, quand: 'avance', laPorte, maintenant, par: 'site', origine: origineDeLaRequete(req) });
+  return await poseLeLienAvantApres({ ligne, rdv, quand: 'avance', laPorte, maintenant, par: 'site', origine: adressePubliqueDuSecret() });
 }
 
 /* ══ dus : CE QUE LA BASE DIT QU'ELLE PEUT RÉGLER (7 novembre 2026, hotfix) ═
@@ -2055,8 +2064,27 @@ async function mesDus(req: Request) {
    Rien ne part d'ici, aucun argent ne bouge, le rendez-vous ne reçoit
    aucune marque de fin (M08 : « Terminer la séance » n'envoie rien). La
    table absente (cette fonction servie avant 0301) : `liens-absents`, et le
-   Trône garde Tap & Go. */
+   Trône garde Tap & Go.
+   LA CONTRE-RELECTURE DU 18 DÉCEMBRE : la pièce d'un contrat (une formule,
+   un abonnement : un contrat la nomme par `invoiceId`, la même lecture que
+   `leContratDeLaDemande` de mnd-pay, ou elle nomme le sien par `subId`) rend
+   « formule » (G1) : son argent va au contrat, par le chemin d'hier. Une
+   pièce d'une branche hors XOF rend « devise » (m9). */
 type LigneDuLien = { jeton: string; cible: string; tapgo: unknown; montant_xof: number | null };
+/** UN CONTRAT PORTE CETTE PIÈCE (G1) : une abonnée la nomme. */
+async function unContratPorteLaPiece(pieceId: string): Promise<boolean> {
+  const { data, error } = await admin.from('subscribers').select('id').eq('data->>invoiceId', pieceId).limit(1);
+  if (error) throw new Error(error.message);
+  return (data ?? []).length > 0;
+}
+/** LA DEVISE DE LA BRANCHE de la pièce (m9) ; une branche sans devise dite est en XOF. */
+async function laDeviseDeLaBranche(branchId: string): Promise<string> {
+  if (!branchId) return 'XOF';
+  const { data, error } = await admin.from('branches').select('data').eq('id', branchId).maybeSingle();
+  if (error) throw new Error(error.message);
+  const c = (data?.data as { currency?: unknown } | undefined)?.currency;
+  return typeof c === 'string' && /^[A-Za-z]{3}$/.test(c.trim()) ? c.trim().toUpperCase() : 'XOF';
+}
 const sansLaTableDesLiens = (e: { code?: string; message?: string } | null | undefined): boolean =>
   !!e && (e.code === '42P01' || e.code === 'PGRST205' || /does not exist|schema cache/i.test(String(e.message ?? '')));
 
@@ -2093,11 +2121,14 @@ async function lienDUnePiece(req: Request, b: any) {
     if (e2) throw new Error(e2.message);
     piecesDuRdv = ((lot ?? []) as { id: string; data: any }[]).map((l) => ({ ...(l.data ?? {}), id: l.id }) as PieceDuLien);
   }
-  const choix = leLienDUnePiece({ piece, piecesDuRdv, rdv: ligneRdv ? { id: ligneRdv.id, status: ligneRdv.data?.status } : null });
+  /* La branche de la pièce : sa colonne, sinon celle que la pièce nomme (m10 : une chaîne vide ne vaut rien). */
+  const brancheDeLaPiece = String(pl?.branch_id || piece?.branchId || '');
+  const [contrat, devise] = piece ? await Promise.all([unContratPorteLaPiece(pieceId), laDeviseDeLaBranche(brancheDeLaPiece)]) : [false, 'XOF'];
+  const choix = leLienDUnePiece({ piece, piecesDuRdv, rdv: ligneRdv ? { id: ligneRdv.id, status: ligneRdv.data?.status } : null, contrat, devise });
   if (choix.genre === 'aucun') return json({ ok: true, etat: choix.raison });
   /* Tap & Go ne se note que pour le reste qu'il compose (critique #9). */
   const tapgo = tapgoDemande && tapgoDemande.resteXof === choix.resteXof ? tapgoDemande : null;
-  const origine = origineDeLaRequete(req);
+  const origine = adressePubliqueDuSecret();
   const le = new Date().toISOString();
   const neuf = () => jetonDeLaFin(crypto.getRandomValues(new Uint32Array(LONGUEUR_DU_JETON_DE_LA_FIN)));
 
@@ -2129,7 +2160,7 @@ async function lienDUnePiece(req: Request, b: any) {
       }
       const jeton = neuf();
       const { error: e4 } = await admin.from('liens_de_reglement').insert({
-        jeton, porte: 'piece', cible: pieceId, branch_id: pl?.branch_id ?? null, montant_xof: choix.resteXof,
+        jeton, porte: 'piece', cible: pieceId, branch_id: brancheDeLaPiece || null, montant_xof: choix.resteXof,
         tapgo, cree_par: par, data: {},
       });
       if (!e4) return json({ ok: true, etat: 'a-regler', genre: 'piece', jeton, resteXof: choix.resteXof, ...lAdresseDuJeton(origine, jeton) });

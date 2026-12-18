@@ -26,9 +26,18 @@
    la page le montre tant que ce reste n'a pas bougé. Jamais effacé parce
    qu'un appel ne le redit pas.
 
-   UNE SEULE ADRESSE PUBLIQUE (L06) : l'origine vient du secret
-   `MND_ADRESSE_PUBLIQUE` de la fonction, ou de la page qui appelle ; jamais
-   un nom de domaine écrit dans ce dépôt, qui est public.
+   UNE SEULE ADRESSE PUBLIQUE (L06) : au serveur, l'origine vient du SEUL
+   secret `MND_ADRESSE_PUBLIQUE` (la contre-relecture du 18 décembre, m1 :
+   plus de repli sur l'en-tête Origin de la page) ; le Trône et le site
+   composent sur leur propre origine. Jamais un nom de domaine écrit dans ce
+   dépôt, qui est public.
+
+   PAS DE LIEN POUR UNE PIÈCE DE CONTRAT NI HORS XOF (contre-relecture du
+   18 décembre, G1 et m9) : une formule ou un abonnement porte la pièce, le
+   contrat fait foi et la pièce suit (`verse_sur_l_abonnement`, par Tap & Go
+   ou MoMoPay comme hier) ; une branche en euros ne se règle pas par une page
+   qui dit des francs. La règle rend alors « formule » ou « devise », et le
+   Trône garde le chemin d'hier.
 
    Ce fichier est PUR. Le bloc entre ses repères ⟨lien-d-une-piece⟩ est
    recopié TEL QUEL dans `terminer-et-regler` par
@@ -55,21 +64,26 @@ export const PORTES_DES_LIENS = ['piece', 'point'] as const;
 export type PorteDuLien = (typeof PORTES_DES_LIENS)[number];
 
 /** La pièce telle que la règle la lit. */
-export type PieceDuLien = PieceDeLaFin & { clientId?: string; forClientId?: string; branchId?: string };
+export type PieceDuLien = PieceDeLaFin & { clientId?: string; forClientId?: string; branchId?: string; subId?: string };
 
 /** LE CHOIX DU LIEN D'UNE PIÈCE (critique #10). Rien pour ce qui n'est pas
-    une facture, une pièce annulée ou soldée. Le lien du rendez-vous quand
-    elle est la SEULE facture ouverte (non annulée, qui doit encore) de son
-    rendez-vous, et que ce rendez-vous vit : la page du rendez-vous ouvre
-    alors exactement elle. Sinon, son lien à elle. */
+    une facture, une pièce annulée ou soldée. Rien non plus pour la pièce
+    d'un contrat (`contrat` : un contrat la nomme ; ou elle nomme le sien,
+    `subId`) ni pour une branche hors XOF (`devise`) : le Trône garde le
+    chemin d'hier (contre-relecture du 18 décembre, G1 et m9). Le lien du
+    rendez-vous quand elle est la SEULE facture ouverte (non annulée, qui
+    doit encore) de son rendez-vous, et que ce rendez-vous vit : la page du
+    rendez-vous ouvre alors exactement elle. Sinon, son lien à elle. */
 export type ChoixDuLien =
   | { genre: 'rdv'; rdvId: string; resteXof: number }
   | { genre: 'piece'; resteXof: number }
-  | { genre: 'aucun'; raison: 'introuvable' | 'pas-une-facture' | 'annulee' | 'reglee' };
+  | { genre: 'aucun'; raison: 'introuvable' | 'pas-une-facture' | 'annulee' | 'reglee' | 'formule' | 'devise' };
 export function leLienDUnePiece(o: {
   piece: PieceDuLien | null;
   piecesDuRdv: readonly (PieceDuLien | null | undefined)[];
   rdv: { id: string; status?: string } | null;
+  contrat?: boolean;
+  devise?: string | null;
 }): ChoixDuLien {
   const p = o.piece;
   if (!p || !p.id) return { genre: 'aucun', raison: 'introuvable' };
@@ -77,6 +91,8 @@ export function leLienDUnePiece(o: {
   if (p.status === 'annulée') return { genre: 'aucun', raison: 'annulee' };
   const resteXof = resteDeLaPieceDeLaFin(p);
   if (!(resteXof > 0)) return { genre: 'aucun', raison: 'reglee' };
+  if (o.contrat === true || String(p.subId ?? '').trim() !== '') return { genre: 'aucun', raison: 'formule' };
+  if (typeof o.devise === 'string' && o.devise.trim() !== '' && o.devise.trim().toUpperCase() !== 'XOF') return { genre: 'aucun', raison: 'devise' };
   const rdv = o.rdv;
   if (!p.apptId || !rdv || rdv.id !== p.apptId || rdv.status === 'annulé') return { genre: 'piece', resteXof };
   const ouvertes = [...o.piecesDuRdv.filter((x): x is PieceDuLien => !!x && x.id !== p.id), p]
@@ -157,3 +173,15 @@ export type LigneDuLienDeReglement = {
   remplace_par?: string | null; cree_le?: string; cree_par?: string | null;
   data?: { ouvertLe?: string; envoyeLe?: string; payeLe?: string } | null;
 };
+
+/** LA PIÈCE D'UN CONTRAT, VUE DU POSTE (contre-relecture du 18 décembre,
+    G1) : elle nomme son contrat (`subId`), ou une abonnée la nomme
+    (`invoiceId`). Le repli du Trône fait la même vérification que le
+    serveur : jamais le lien « Régler » pour elle. */
+export function estUnePieceDeContrat(
+  piece: { id: string; subId?: string } | null | undefined,
+  abonnees: readonly ({ invoiceId?: string } | null | undefined)[],
+): boolean {
+  if (!piece?.id) return false;
+  return String(piece.subId ?? '').trim() !== '' || abonnees.some((s) => !!s && s.invoiceId === piece.id);
+}

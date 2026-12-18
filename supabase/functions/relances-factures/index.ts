@@ -1305,26 +1305,53 @@ async function tournee(sb: any, o: {
      lien d'une pièce (`reg-lien-<jeton>`), ou par le lien du rendez-vous dont elle est la seule pièce en lice
      (`reg-<rdv>`), depuis quatorze jours, que la pièce ne porte pas encore (la relève le posera) : il compte,
      moins ce que la porte a rangé « à rapprocher ». La table des liens absente (avant 0301) : seul le
-     rendez-vous se lit. */
+     rendez-vous se lit.
+     LA CONTRE-RELECTURE DU 18 DÉCEMBRE (M2) : le lien du rendez-vous règle SA pièce (la première qui doit),
+     pas forcément celle qu'on relance. `reg-<rdv>` ne compte donc pour une pièce que si le rendez-vous n'a
+     qu'UNE facture vivante en base (toutes relues, pas seulement celles en lice) ; une ligne déjà posée
+     (`kkia-<T>`) sur une autre facture du rendez-vous ne compte pas ; la pièce que la ligne nomme
+     (`pieceId`, écrit par la porte du lien d'une pièce) fait foi. Les factures des rendez-vous illisibles :
+     `reg-<rdv>` ne compte pas (la relance part avec le reste de la pièce, comme avant la vague E). */
+  type FactureDuRdv = { id: string; kind?: string; status?: string; apptId?: string; payments?: { id: string }[] };
   const pieceDeLaReference = new Map<string, string>();
-  const piecesParRdv = new Map<string, string[]>();
-  for (const f of lesPieces.values()) if (f.apptId) piecesParRdv.set(f.apptId, [...(piecesParRdv.get(f.apptId) ?? []), f.id]);
-  for (const [rdvId, ids] of piecesParRdv) if (ids.length === 1) pieceDeLaReference.set(`reg-${rdvId}`, ids[0]);
+  const facturesDuRdv = new Map<string, FactureDuRdv[]>();
+  const rdvsEnLice = [...new Set([...lesPieces.values()].map((f) => String(f.apptId ?? '')).filter((x) => x !== ''))];
+  let rdvsLus = true;
+  for (let i = 0; i < rdvsEnLice.length && rdvsLus; i += 200) {
+    const { data, error } = await sb.from('invoices').select('id, data').in('data->>apptId', rdvsEnLice.slice(i, i + 200));
+    if (error) { rdvsLus = false; break; }
+    for (const l of (data ?? []) as { id: string; data: FactureDuRdv }[]) {
+      const f: FactureDuRdv = { ...(l.data ?? {}), id: l.id };
+      if (f.apptId) facturesDuRdv.set(f.apptId, [...(facturesDuRdv.get(f.apptId) ?? []), f]);
+    }
+  }
+  const vivante = (f: FactureDuRdv) => (f.kind ?? 'facture') === 'facture' && f.status !== 'annulée';
+  if (rdvsLus) {
+    for (const rdvId of rdvsEnLice) {
+      const vivantes = (facturesDuRdv.get(rdvId) ?? []).filter(vivante);
+      if (vivantes.length === 1 && lesPieces.has(vivantes[0].id)) pieceDeLaReference.set(`reg-${rdvId}`, vivantes[0].id);
+    }
+  }
   const idsEnLice = [...lesPieces.keys()];
   for (let i = 0; i < idsEnLice.length; i += 200) {
-    const { data: liens, error } = await sb.from('liens_de_reglement').select('jeton, cible').eq('porte', 'piece').in('cible', idsEnLice.slice(i, i + 200));
+    const { data: liens, error } = await sb.from('liens_de_reglement').select('jeton, cible, anciens').eq('porte', 'piece').in('cible', idsEnLice.slice(i, i + 200));
     if (error) break;
-    for (const l of (liens ?? []) as { jeton: string; cible: string }[]) pieceDeLaReference.set(`reg-lien-${l.jeton}`, l.cible);
+    for (const l of (liens ?? []) as { jeton: string; cible: string; anciens?: string[] | null }[]) {
+      for (const j of [l.jeton, ...(Array.isArray(l.anciens) ? l.anciens : [])]) pieceDeLaReference.set(`reg-lien-${j}`, l.cible);
+    }
   }
   const references = [...pieceDeLaReference.keys()];
   const depuisQuatorzeJours = new Date(maintenantMs - 14 * 86_400_000).toISOString();
   for (let i = 0; i < references.length; i += 200) {
     const { data: recus, error } = await sb.from('payments').select('id, data').in('data->>partnerId', references.slice(i, i + 200)).gte('updated_at', depuisQuatorzeJours);
     if (error) break;
-    for (const l of (recus ?? []) as { id: string; data: { partnerId?: string; status?: string; amountXof?: number; aRapprocherXof?: number } }[]) {
+    for (const l of (recus ?? []) as { id: string; data: { partnerId?: string; pieceId?: string; status?: string; amountXof?: number; aRapprocherXof?: number } }[]) {
       if (String(l.data?.status ?? '') !== 'success') continue;
-      const f = lesPieces.get(pieceDeLaReference.get(String(l.data?.partnerId ?? '')) ?? '');
-      if (!f || (f.payments ?? []).some((p) => p.id === `kkia-${l.id}` || String(p.id ?? '').startsWith(`kkia-${l.id}-`))) continue;
+      const nommee = String(l.data?.pieceId ?? '').trim();
+      const f = lesPieces.get(nommee || (pieceDeLaReference.get(String(l.data?.partnerId ?? '')) ?? ''));
+      const posee = (p: { id?: string }) => p.id === `kkia-${l.id}` || String(p.id ?? '').startsWith(`kkia-${l.id}-`);
+      if (!f || (f.payments ?? []).some(posee)) continue;
+      if ((facturesDuRdv.get(String(f.apptId ?? '')) ?? []).some((s) => s.id !== f.id && (s.payments ?? []).some(posee))) continue;
       const montant = Math.max(0, Math.round(Number(l.data?.amountXof) || 0) - Math.round(Number(l.data?.aRapprocherXof) || 0));
       if (montant > 0) payeParPiece.set(f.id, (payeParPiece.get(f.id) ?? 0) + montant);
     }

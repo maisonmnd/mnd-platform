@@ -243,7 +243,7 @@ const remplis = (o: { rdvs?: Row[]; pieces?: Row[]; payments?: Row[] } = {}) => 
   db.invoices = o.pieces ?? [piece('f1', 'r1', 12000)];
   db.payments = o.payments ?? [];
   db.clients = [{ id: 'c1', branch_id: 'b1', data: { name: 'Cliente A' } }];
-  db.edge_rate_limits = []; db.catalog_services = []; db.envois = []; db.documents = []; db.liens_de_reglement = [];
+  db.edge_rate_limits = []; db.catalog_services = []; db.envois = []; db.documents = []; db.liens_de_reglement = []; db.subscribers = [];
   verrou = false; sansTableDesLiens = false; avantLeRegistre = null; journal.length = 0;
 };
 const de = (t: string, id: string): Any => (db[t] ?? []).find((r) => r.id === id)?.data;
@@ -403,6 +403,88 @@ sansTableDesLiens = false;
 dit('F11h la fonction servie avant 0301 (la table absente) : la page dit introuvable, la releve laisse la ligne, rien ne tombe',
   [200, 'introuvable', 200, [1, 0, 0, 0, 1, 0], [], [false, null]],
   [f11h1.status, f11h1.corps.page?.etat, f11h2.status, compte(f11h2.corps), versements('invoices', 'fs'), marque('txS')]);
+
+/* F11i-k · LA CONTRE-RELECTURE DU 18 DÉCEMBRE 2026 (vague E) : la pièce d'un
+   contrat (G1), le rendez-vous qui suit sa facture (M3), le lien remplacé
+   pendant qu'elle paie (M6). La vraie fonction, sur la base simulée. */
+const JK = jetonDe([3, 3, 4, 4, 5, 5, 6, 6, 7, 7, 8, 8, 9, 9]);
+const JM = jetonDe([4, 5, 6, 7, 8, 9, 1, 2, 3, 4, 5, 6, 7, 8]);
+const JN = jetonDe([6, 1, 6, 1, 6, 1, 6, 1, 6, 1, 6, 1, 6, 1]);
+const JNB = jetonDe([7, 2, 7, 2, 7, 2, 7, 2, 7, 2, 7, 2, 7, 2]);
+
+/* G1 : une abonnée nomme la facture ; la porte refuse de poser, l'argent est rangé « contrat ». */
+remplis({ rdvs: [], pieces: [seule('fk', 15000)] });
+db.liens_de_reglement = [lienP(JK, 'fk')];
+db.subscribers = [{ id: 'sub-1', branch_id: 'b1', data: { id: 'sub-1', invoiceId: 'fk' } }];
+transactions.txK = { status: 'SUCCESS', amount: 15000, fees: 225, source: 'MTN_BENIN' };
+const f11i = await appelle({ action: 'regler', jeton: JK, transactionId: 'txK', pourboireXof: 0, resteVuXof: 15000 });
+dit('F11i la piece d un contrat (une abonnee la nomme) : la porte refuse de poser (409 « contrat »), la piece intouchee, l argent au registre « a rapprocher » contrat, a la reference du lien',
+  [409, 'contrat', [], 'envoyée', 'contrat', 15000, `reg-lien-${JK}`, false],
+  [f11i.status, f11i.corps.error, versements('invoices', 'fk'), de('invoices', 'fk').status, de('payments', 'txK')?.aRapprocher, de('payments', 'txK')?.aRapprocherXof,
+    de('payments', 'txK')?.partnerId, !!lienLu(JK)?.data?.payeLe]);
+remplis({ rdvs: [], pieces: [piece('fk2', '', 15000, { subId: 'sub-2' })], payments: [registre('txK2', `reg-lien-${JK}`, 15000, 5 * MIN)] });
+db.liens_de_reglement = [lienP(JK, 'fk2')];
+const f11iReleve = await releve();
+dit('F11i2 la releve, une piece qui nomme son contrat (subId) : rien ne se pose, la ligne rangee « contrat » et marquee rangee',
+  [[1, 0, 1, 0, 0, 0], [], 'contrat', 15000, [true, 'releve'], true],
+  [compte(f11iReleve.corps), versements('invoices', 'fk2'), de('payments', 'txK2')?.aRapprocher, de('payments', 'txK2')?.aRapprocherXof, marque('txK2'), rangee('txK2')]);
+
+/* M3 : deux factures d'un rendez-vous vivant où elle a déclaré avoir terminé ; la seconde payée par SON lien. */
+const terminee = { termineParElle: { le: ilYA(10 * MIN), par: 'site' }, lienDeReglement: { jeton: J, creeLe: 'x' } };
+remplis({ rdvs: [rdv('rm', terminee)], pieces: [piece('fm1', 'rm', 10000), piece('fm2', 'rm', 5000)] });
+db.liens_de_reglement = [lienP(JM, 'fm2')];
+transactions.txM = { status: 'SUCCESS', amount: 5000, fees: 75, source: 'MTN_BENIN' };
+const f11j = await appelle({ action: 'regler', jeton: JM, transactionId: 'txM', pourboireXof: 0, resteVuXof: 5000 });
+const f11jRejeu = await appelle({ action: 'regler', jeton: JM, transactionId: 'txM', pourboireXof: 0, resteVuXof: 5000 });
+dit('F11j la seconde facture payee par son lien : le rendez-vous porte le versement (une fois, meme rejoue) ; la premiere doit encore : ni honore, et le lien du rendez-vous ne se dit pas paye',
+  [200, ['kkia-txM:5000'], ['kkia-txM:5000'], 'confirmé', false, false, undefined, true],
+  [f11j.status, versements('invoices', 'fm2'), versements('appointments', 'rm'), de('appointments', 'rm').status, f11j.corps.honore, !!de('appointments', 'rm').honoreAuReglement,
+    de('appointments', 'rm').lienDeReglement?.payeLe, f11jRejeu.corps.deja]);
+remplis({ rdvs: [rdv('rm', terminee)], pieces: [piece('fm1', 'rm', 10000, { status: 'payée', payments: [{ id: 'v-comptoir', amountXof: 10000, date: JOUR, method: 'Espèces' }] }), piece('fm2', 'rm', 5000)] });
+db.liens_de_reglement = [lienP(JM, 'fm2')];
+const f11j2 = await appelle({ action: 'regler', jeton: JM, transactionId: 'txM', pourboireXof: 0, resteVuXof: 5000 });
+dit('F11j2 la premiere deja reglee au comptoir, la seconde par son lien : plus rien a devoir, elle avait termine : le rendez-vous passe honore, la page le dit',
+  [200, true, 'honoré', true, ['kkia-txM:5000']],
+  [f11j2.status, f11j2.corps.honore, de('appointments', 'rm').status, !!de('appointments', 'rm').honoreAuReglement?.le, versements('appointments', 'rm')]);
+remplis({ rdvs: [rdv('rm', terminee)], pieces: [piece('fm1', 'rm', 10000, { status: 'payée', payments: [{ id: 'v-comptoir', amountXof: 10000, date: JOUR, method: 'Espèces' }] }), piece('fm2', 'rm', 5000)],
+  payments: [registre('txM3', `reg-lien-${JM}`, 5000, 5 * MIN)] });
+db.liens_de_reglement = [lienP(JM, 'fm2')];
+const f11j3 = await releve();
+dit('F11j3 la releve fait de meme : la facture posee, son rendez-vous suit et passe honore',
+  [[1, 1, 0, 0, 0, 0], ['kkia-txM3:5000'], ['kkia-txM3:5000'], 'honoré'],
+  [compte(f11j3.corps), versements('invoices', 'fm2'), versements('appointments', 'rm'), de('appointments', 'rm').status]);
+remplis({ rdvs: [rdv('rm', terminee)], pieces: [piece('fm1', 'rm', 10000), piece('fm2', 'rm', 5000, { status: 'payée', payments: [{ id: 'kkia-txM4', amountXof: 5000, date: JOUR, method: 'Mobile Money' }] })],
+  payments: [registre('txM4', `reg-lien-${JM}`, 5000, 30_000, { pieceId: 'fm2' })] });
+db.liens_de_reglement = [lienP(JM, 'fm2')];
+transactions.txM4 = { status: 'SUCCESS', amount: 5000, fees: 75, source: 'MTN_BENIN' };
+const f11j4 = await appelle({ action: 'regler', jeton: JM, transactionId: 'txM4', pourboireXof: 0, resteVuXof: 5000 });
+dit('F11j4 un rejeu : la facture porte deja le versement, son rendez-vous ne l avait pas : il le recoit (une panne d hier rattrapee), rien de plus sur la facture',
+  [200, true, ['kkia-txM4:5000'], ['kkia-txM4:5000']], [f11j4.status, f11j4.corps.deja, versements('invoices', 'fm2'), versements('appointments', 'rm')]);
+
+/* M6 : sa page ouverte sur A ; A remplacé par B pendant qu'elle paie. */
+remplis({ rdvs: [], pieces: [seule('fn', 9000)], payments: [registre('txN', `reg-lien-${JN}`, 9000, 5 * MIN)] });
+db.liens_de_reglement = [lienP(JNB, 'fn'), lienP(JN, 'fn', { remplace_par: JNB })];
+const f11k = await releve();
+dit('F11k lien remplace pendant le paiement : la ligne reg-lien-A (A remplace par B) se pose sur la facture, marquee ; sa reference reste celle de A',
+  [[1, 1, 0, 0, 0, 0], ['kkia-txN:9000'], 'payée', [true, 'releve'], `reg-lien-${JN}`],
+  [compte(f11k.corps), versements('invoices', 'fn'), de('invoices', 'fn').status, marque('txN'), de('payments', 'txN')?.partnerId]);
+remplis({ rdvs: [], pieces: [seule('fn', 9000)] });
+db.liens_de_reglement = [lienP(JNB, 'fn'), lienP(JN, 'fn', { remplace_par: JNB })];
+transactions.txN2 = { status: 'SUCCESS', amount: 9000, fees: 135, source: 'MTN_BENIN' };
+const f11k2 = await appelle({ action: 'regler', jeton: JN, transactionId: 'txN2', pourboireXof: 0, resteVuXof: 9000 });
+dit('F11k2 sa page sur A regle apres le remplacement : posee, le registre garde la reference DEMANDEE (reg-lien-A)',
+  [200, ['kkia-txN2:9000'], `reg-lien-${JN}`], [f11k2.status, versements('invoices', 'fn'), de('payments', 'txN2')?.partnerId]);
+remplis({ rdvs: [], pieces: [seule('fn', 9000)], payments: [registre('txN3', `reg-lien-${JNB}`, 9000, 30_000)] });
+db.liens_de_reglement = [lienP(JNB, 'fn'), lienP(JN, 'fn', { remplace_par: JNB })];
+transactions.txN3 = { status: 'SUCCESS', amount: 9000, fees: 135, source: 'MTN_BENIN' };
+const f11k3 = await appelle({ action: 'regler', jeton: JN, transactionId: 'txN3', pourboireXof: 0, resteVuXof: 9000 });
+dit('F11k3 le webhook l a inscrite sous reg-lien-B, sa page (ouverte sur A) regle : la meme transaction, acceptee, posee une fois',
+  [200, ['kkia-txN3:9000'], `reg-lien-${JNB}`], [f11k3.status, versements('invoices', 'fn'), de('payments', 'txN3')?.partnerId]);
+remplis({ rdvs: [], pieces: [seule('fn', 9000)], payments: [registre('txN4', `reg-lien-${JN}`, 9000, 30_000)] });
+db.liens_de_reglement = [lienP(JNB, 'fn'), lienP(JN, 'fn', { remplace_par: JNB })];
+const f11k4 = await appelle({ action: 'lire', jeton: JNB });
+dit('F11k4 la page du lien vivant (B) relit toute sa chaine : le paiement arrive sous reg-lien-A (le jeton qu il a remplace) se pose, la page dit reglee',
+  [200, 1, ['kkia-txN4:9000'], 'reglee'], [f11k4.status, f11k4.corps.rattrapes, versements('invoices', 'fn'), f11k4.corps.page?.etat]);
 
 /* F12 · La pièce n'est pas encore écrite. */
 remplis({ pieces: [], payments: [registre('tx12', 'reg-r1', 12000, 5 * MIN)] });
