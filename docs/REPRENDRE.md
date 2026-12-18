@@ -2,7 +2,7 @@
 
 État au 15 août 2026. À lire en premier dans une nouvelle session.
 
-## RUBIS, LOT 2a, SON TÉLÉPHONE EN DIRECT : 18 décembre 2026, CONSTRUIT (à mettre en ligne : la fonction `devis-en-direct` « 2026-12-18-a », puis le Trône ; aucune migration, aucun secret, aucun réglage, aucun modèle Meta)
+## RUBIS, LOT 2a, SON TÉLÉPHONE EN DIRECT : 18 décembre 2026, EN LIGNE (devis-en-direct v10 « 2026-12-18-a », Trône build 20261218064415 @ 47499c174, 653/653 identiques au servi ; aucune migration, aucun secret, aucun réglage, aucun modèle Meta)
 
 Yéman a dit « construis lot 2 » le 18 décembre. Le lot 2 se fait en trois morceaux, chacun mis en ligne dès ses bancs verts : **2a** son téléphone en direct (ce lot) ; **2b** le modèle WhatsApp « votre devis est prêt » et la relance automatique à J+3 ; **2c** la table des consultations de l'équipe (une migration).
 
