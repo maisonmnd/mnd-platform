@@ -2,7 +2,7 @@
 
 État au 15 août 2026. À lire en premier dans une nouvelle session.
 
-## RUBIS, LOT 3b, LES VENUES D'APRÈS ET LE SURPLUS D'ACOMPTE : 18 décembre 2026, CONSTRUIT (à mettre en ligne : la fonction `devis-en-direct` 2026-12-18-c, puis le Trône et Ma Couronne ; aucune migration, aucun secret, aucun modèle Meta)
+## RUBIS, LOT 3b, LES VENUES D'APRÈS ET LE SURPLUS D'ACOMPTE : 18 décembre 2026, EN LIGNE (devis-en-direct v12 « 2026-12-18-c », verify_jwt false gardé, lue au GET à 15:24Z ; Trône build 20261218152617 @ dcefdee92, Ma Couronne build 20261218152617 @ dcefdee92, gh-pages trone 326d09d75 et couronne 21faed632 à 15:28–15:29Z, 655/655 et 319/319 identiques au servi ; aucune migration, aucun secret, aucun modèle Meta ; rien d'essayé avec une vraie cliente)
 
 La suite de 3a (« construis lot 3 », 18 décembre). Sa règle L37 : « à chaque venue, l'acompte compte d'abord sur la séance ». Ce qui dépasse la séance passe à la venue suivante ; chaque venue paie ce qui se fait ce jour-là.
 
