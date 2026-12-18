@@ -24,7 +24,7 @@ Trois écrans, quatre à cinq allers-retours en série. Sur un téléphone à Co
 
 **À regarder avec elle.** Sur son Edge, le prochain matin : plus aucun écran d'attente si l'appareil la connaît ; sinon un seul, « Un instant, la Maison vous reconnaît. ». Si un écran d'attente revient quand même, lire lequel : `La Maison s'éveille…` = pas de session gardée (déconnexion, > 7 jours) ; `Un instant…` = tête gardée absente ou matrice absente de l'appareil. Retour arrière : republier le Trône depuis le commit d'avant (1704d8989 côté Trône).
 
-## RUBIS, LOT 4c, LES RÈGLES DU DEVIS : 18 décembre 2026, CONSTRUIT avec 4b, même commit, même mise en ligne (le Trône seul pour 4c)
+## RUBIS, LOT 4c, LES RÈGLES DU DEVIS : 18 décembre 2026, EN LIGNE avec 4b (Trône build 20261218162835 @ c70a94ed6, 657/657 identiques au servi, gh-pages c9c541a6a ; le Trône seul, rien d'autre)
 
 Un onglet de plus dans Demandes, « Les règles » (`/regles-du-devis`, `routes/clients/rubis/LesRegles.tsx`), lecture seule, pour l'équipe et la direction : six règles courtes, Les propositions, Le cheveu, La remise, L'acompte et les venues, La relance, Les gardes.
 
@@ -34,7 +34,7 @@ Un onglet de plus dans Demandes, « Les règles » (`/regles-du-devis`, `routes/
 
 Bancs : voir 4b, juste dessous (même commit).
 
-## RUBIS, LOT 4b, LES TROIS PRIX AU CATALOGUE : 18 décembre 2026, CONSTRUIT (à mettre en ligne : `supabase/reglage_rubis_trois_prix_20261218.sql` d'abord, puis le Trône seul ; aucune fonction, aucune migration, aucun secret, aucun modèle Meta)
+## RUBIS, LOT 4b, LES TROIS PRIX AU CATALOGUE : 18 décembre 2026, EN LIGNE (réglage `supabase/reglage_rubis_trois_prix_20261218.sql` PASSÉ à 16:25Z @ c70a94ed6, 3 lignes insérées et relues : sv-opt-vol 15 000, sv-opt-fin 10 000, sv-nat-for 13 500, `sup`, consultationAvant ; puis le Trône seul, build 20261218162835 @ c70a94ed6, 657/657 identiques au servi, gh-pages c9c541a6a ; aucune fonction, aucune migration, aucun secret, aucun modèle Meta ; ne pas relancer le réglage, il est passé)
 
 Les trois prix de Yéman du 17 décembre (« 15000 et 10000 c'est bon, mais donne moi la possibilité de changer au besoin », « 13 500 c'est bon ») vivaient dans le code de Rubis (`PRIX_PROPRES_DE_RUBIS`) et dans un document `mnd_rubis_prix` que « Garder pour toutes » remplissait. Ils deviennent trois fiches du Catalogue.
 
