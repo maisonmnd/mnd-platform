@@ -724,7 +724,10 @@ async function banc(): Promise<void> {
     const brut = await (await h(new Request(URL_DU_HOOK))).text();
     const s = JSON.parse(brut);
     vaut('le controle de sante dit la version du jour, tot, et la boite : une en attente, une de cote, depuis deux minutes',
-      [true, true, true, 1, 1, true], [String(s.version).startsWith('2026-12-15-b'), brut.indexOf('2026-12-15-b') < 200, s.boite?.lue, s.boite?.enAttente, s.boite?.rangeesDeCote,
+      /* La version avance à chaque lot, qui préfixe la sienne (16 et 18 décembre 2026) : au moins
+         celle du 15-b, dite tôt dans la réponse, et qui garde la phrase de l'accusé à Meta. */
+      [true, true, true, 1, 1, true], [(/^(\d{4}-\d{2}-\d{2}-[a-z]) /.exec(String(s.version))?.[1] ?? '') >= '2026-12-15-b' && String(s.version).includes('2026-12-15-b · la réception accuse d abord'),
+        brut.indexOf(String(s.version).slice(0, 12)) < 200, s.boite?.lue, s.boite?.enAttente, s.boite?.rangeesDeCote,
         Number(s.boite?.plusAncienneS) >= 119 && Number(s.boite?.plusAncienneS) <= 125]);
     B.absentes.add('livraisons_wa');
     const r2 = await h(new Request(URL_DU_HOOK));

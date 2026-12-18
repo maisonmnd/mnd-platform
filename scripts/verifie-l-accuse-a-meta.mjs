@@ -77,7 +77,7 @@ const PANNES = [
   /* ── Les accuses et la sante ── */
   ['le journal des envois recule', HOOK, "    if (ligne && (rangDuJournal[a.etat] ?? 0) >= (rangDuJournal[String(ligne.data.etat ?? '')] ?? 0)) {", '    if (ligne) {'],
   ['la sante tait la boite', HOOK, '      boite: await etatDeLaBoite(', '      boiteTue: await etatDeLaBoite('],
-  ['la version d hier', HOOK, "const VERSION = '2026-12-15-b · la réception accuse d abord", "const VERSION = '2026-12-15-a · la réception accuse d abord"],
+  ['la version d hier', HOOK, '2026-12-15-b · la réception accuse d abord', '2026-12-15-a · la réception accuse d abord'],
   /* ── 0293 ── */
   ['la boite ouverte a anon', SQL, 'revoke all on public.livraisons_wa from anon, authenticated;\n', ''],
   ['la garde tait les plantages', SQL, "    'plantages', r.plantages,\n", ''],
