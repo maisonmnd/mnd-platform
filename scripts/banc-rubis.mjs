@@ -31,6 +31,10 @@
         demandé, et « Créer la facture » se retire d'un programme à venues ;
     10. (lot 4a) le menu de son rendez-vous du jour au Carnet, puis sa fiche,
         ouvrent sa consultation, elle déjà assise ;
+    11. (lot 4b) le prix des cheveux volumineux, changé pour elle puis gardé
+        pour toutes, écrit sa fiche du Catalogue ;
+    12. (lot 4c) l'onglet « Les règles » dit les six règles, avec les
+        nombres du moteur et le prix lu au Catalogue ;
      6. au téléphone, rien ne déborde.
    L'horloge est figée au vendredi 18 décembre 2026, 10 h à Cotonou. Toutes les
    données sont inventées. */
@@ -832,6 +836,49 @@ dit('la fiche de son rendez-vous du jour offre « La consultation »', parLaFich
 const apresFiche = await assiseDansRubis();
 dit('… qui s ouvre, la fiche fermee, elle deja assise', apresFiche.client === 'cl-k' && /^#\/la-consultation$/.test(apresFiche.hash)
   && !(await evalue(`!!document.querySelector('button[data-fiche-rdv="la-consultation"]')`)), JSON.stringify(apresFiche));
+
+/* ── 11. LES TROIS PRIX AU CATALOGUE (lot 4b) ──
+   Le travail des cheveux volumineux a sa fiche. Son prix, changé pour elle
+   puis gardé pour toutes, change la fiche du Catalogue, et l'écran le dit. */
+const FICHE_VOL = { ...SV('sv-opt-vol', 'OPT·VOL', 'Cheveux volumineux', 15000, 0), categoryId: 'sup', enClair: 'travail des cheveux volumineux', priceMode: 'fixe', consultationAvant: true };
+await evalue(`(() => {
+  localStorage.setItem('trone::mnd_catalog_services', ${JSON.stringify(JSON.stringify([...DONNEES['trone::mnd_catalog_services'], FICHE_VOL]))});
+  localStorage.setItem('trone::mnd_rubis_prix', '{}');
+  localStorage.setItem('trone::mnd_rubis_brouillon', ${JSON.stringify(JSON.stringify({ ...VIDE, temps: 1, client: 'cl-k', bilan: 0, locks: 136, longueur: 1, rep: { f1_volume: 'Volumineux' }, bloc: 2, prixO: { 'OPT·VOL': 17000 } }))});
+  return true;
+})()`);
+await evalue('location.reload()');
+await attend(6000);
+await ouvre('#/la-consultation');
+const offreLaGarde = await attendQue(`[...document.querySelectorAll('.rubis button')].some((b) => b.textContent.trim() === 'Garder pour toutes')`, 10000);
+const remettre = (await textes('.rubis button')).find((t) => t.startsWith('Remettre')) ?? '';
+dit('son prix change pour elle : « Garder pour toutes », et « Remettre » dit le prix de la fiche', offreLaGarde && remettre === `Remettre ${montant(15000)}`, remettre);
+await photo('rubis-20-un-prix-pour-elle');
+const garde = await clique('Garder pour toutes');
+await attendQue(`(JSON.parse(localStorage.getItem('trone::mnd_catalog_services') || '[]').find((s) => s.id === 'sv-opt-vol') || {}).priceXof === 17000`, 6000);
+const ficheVol = ((await lu('mnd_catalog_services')) ?? []).find((s) => s.id === 'sv-opt-vol');
+dit('« Garder pour toutes » ecrit sa fiche du Catalogue : 17 000 F', garde && ficheVol?.priceXof === 17000 && !ficheVol?.prixParLongueur, JSON.stringify(ficheVol?.priceXof));
+dit('… le document des prix ne garde rien, son prix pour elle s efface', JSON.stringify((await lu('mnd_rubis_prix')) ?? {}) === '{}'
+  && !('OPT·VOL' in (((await lu('mnd_rubis_brouillon')) ?? {}).prixO ?? {})), JSON.stringify([await lu('mnd_rubis_prix'), ((await lu('mnd_rubis_brouillon')) ?? {}).prixO]));
+const ditLaGarde = plat(await evalue('document.body.innerText'));
+dit('… l ecran le dit, et ne l offre plus', ditLaGarde.includes(`Au Catalogue : Cheveux volumineux à ${montant(17000)}, pour toutes.`)
+  && !(await evalue(`[...document.querySelectorAll('.rubis button')].some((b) => b.textContent.trim() === 'Garder pour toutes')`)), ditLaGarde.slice(0, 160));
+
+/* ── 12. LES RÈGLES DU DEVIS (lot 4c) ──
+   L'onglet « Les règles » de Demandes : six règles, le prix des cheveux
+   volumineux lu sur sa fiche (17 000 F, posé à la section 11). */
+await ouvre('#/regles-du-devis');
+await attendQue(`document.querySelectorAll('[data-regle]').length >= 6`, 10000);
+const sixRegles = await evalue(`[...document.querySelectorAll('[data-regle]')].map((x) => x.getAttribute('data-regle'))`);
+dit('la page des regles : six regles, dans l ordre', JSON.stringify(sixRegles) === JSON.stringify(['propositions', 'cheveu', 'remise', 'argent', 'relance', 'gardes']), JSON.stringify(sixRegles));
+const prixVus = (await evalue(`[...document.querySelectorAll('[data-prix-du-cheveu]')].map((r) => [r.getAttribute('data-prix-du-cheveu'), r.innerText.replace(/[\\u00a0\\u202f]/g, ' ').replace(/\\s+/g, ' ').trim()])`)) ?? [];
+dit('… les cheveux volumineux au prix de leur fiche, le forfait sans fiche a son prix propre', JSON.stringify(prixVus[0]) === JSON.stringify(['fiche', `Cheveux volumineux ${montant(17000)}`])
+  && JSON.stringify(prixVus[3]) === JSON.stringify(['propre', `Cheveux naturels, moins d’un paquet ${montant(13500)}`]), JSON.stringify(prixVus));
+const pageRegles = plat(await evalue(`document.querySelector('[data-regles-du-devis]')?.innerText ?? ''`));
+dit('… la relance, la remise, le rythme, dits avec les nombres du moteur', /Une seule, 3 jours après l’envoi, à 10 h/.test(pageRegles) && /Au-delà de 49 % : la direction\./.test(pageRegles)
+  && /Le rythme : de 4 à 12 semaines\./.test(pageRegles) && /Confort \(\+ 40 %\), Signature \(\+ 75 %\)/.test(pageRegles), pageRegles.slice(0, 200));
+dit('… l onglet « Les regles » est dans Demandes', (await textes('a, button')).includes('Les règles'), '');
+await photo('rubis-21-les-regles-du-devis');
 
 dit('aucune erreur dans la page', erreurs.length === 0, erreurs.length ? erreurs.slice(0, 3).join(' | ') : 'aucune');
 console.log(ko === 0 ? '\nRubis tient : la cliente du jour, la consultation, ses propositions, son telephone en direct, le bilan remis et ce qu il ecrit, son carnet, son programme.' : `\n${ko} controle(s) en echec.`);

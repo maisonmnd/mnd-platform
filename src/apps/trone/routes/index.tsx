@@ -152,6 +152,9 @@ const NAV_DES_ECRANS: TroneGroup[] = [
       /* RUBIS, LA CONSULTATION QUI CONSTRUIT SON DEVIS (18 décembre 2026, maquette validée en dix-neuf passes) : la cliente
          s'assoit, cinq bilans, le devis se compose à mesure, puis son choix, sa séance, son bilan. Le moteur : shared/rubis-vue-pur. */
       { path: '/la-consultation', label: 'La consultation', icon: Gem, Component: lazy(() => import('./clients/rubis/LaConsultation')) },
+      /* LES RÈGLES DU DEVIS (Rubis, lot 4c, 18 décembre 2026) : ce que la consultation applique, dit court ; les prix
+         du Catalogue, les frais des Paramètres, les nombres du moteur. Lecture seule. Le contenu : shared/regles-du-devis-pur. */
+      { path: '/regles-du-devis', label: 'Les règles du devis', icon: BookOpen, Component: lazy(() => import('./clients/rubis/LesRegles')) },
     ],
   },
   {
@@ -414,7 +417,7 @@ export const REUNIONS: readonly Reunion[] = [
      action », choix C02) : une des cinq entrées du haut, sous son nom court. */
   /* RUBIS (18 décembre 2026) : la consultation qui construit son devis entre ici en onglet, à côté des consultations
      qu'elle remplace peu à peu. Pas une rubrique de plus dans la barre. */
-  { hote: '/demandes', titre: 'Demandes', onglets: [{ path: '/demandes', label: 'Les demandes' }, { path: '/consultations', label: 'Les consultations' }, { path: '/la-consultation', label: 'Nouvelle consultation' }] },
+  { hote: '/demandes', titre: 'Demandes', onglets: [{ path: '/demandes', label: 'Les demandes' }, { path: '/consultations', label: 'Les consultations' }, { path: '/la-consultation', label: 'Nouvelle consultation' }, { path: '/regles-du-devis', label: 'Les règles' }] },
   /* RENDEZ-VOUS — 1er décembre 2026 (choix C02) : le Calendrier et le Carnet
      sous une seule entrée, deux onglets, les mêmes écrans sans rien leur
      retirer. Chacun garde son adresse et sa clef. */
@@ -611,7 +614,7 @@ export const ANCIENS_DOMAINES: Record<string, string[]> = {
    un : la table ci-dessus ne se met pas à jour. Il s'ouvre par son
    département seul. On les NOMME ici, pour que la barre et la photographie
    restent vérifiables : un écran absent des deux listes est un oubli. */
-export const ECRANS_NES_APRES_LES_DEPARTEMENTS: readonly string[] = ['/la-consultation', '/d-ou-elles-viennent', '/tpe-de-poche', '/compte-courant', '/equilibre', '/point', '/parrainages', '/cartes-cadeaux', '/secretariat', '/centre-de-commande', '/atelier-des-contenus', '/chiffre-des-prestations', '/prets-personnel', '/entre-deux', '/discussions', '/projets', '/mes-taches', '/agents', '/avis-google', '/previsions', '/perle', '/audience', '/dictee', '/assistants', '/la-journee', '/paiements', '/pourboires', '/mtn', '/besoins', '/classement', '/demander', '/occupation', '/', '/tresorerie', '/devis-en-direct'];
+export const ECRANS_NES_APRES_LES_DEPARTEMENTS: readonly string[] = ['/la-consultation', '/regles-du-devis', '/d-ou-elles-viennent', '/tpe-de-poche', '/compte-courant', '/equilibre', '/point', '/parrainages', '/cartes-cadeaux', '/secretariat', '/centre-de-commande', '/atelier-des-contenus', '/chiffre-des-prestations', '/prets-personnel', '/entre-deux', '/discussions', '/projets', '/mes-taches', '/agents', '/avis-google', '/previsions', '/perle', '/audience', '/dictee', '/assistants', '/la-journee', '/paiements', '/pourboires', '/mtn', '/besoins', '/classement', '/demander', '/occupation', '/', '/tresorerie', '/devis-en-direct'];
 
 /** L'ancien domaine d'un écran, celui d'avant les départements. */
 export const ancienDomaineDe = (path: string): string | undefined =>

@@ -14,15 +14,20 @@
       au toucher de sa carte (le même geste, `asseoirLaCliente`), le
       brouillon de celle d'avant gardé ; le Carnet et la fiche du rendez-vous
       y mènent, le jour même.
+   5. LES TROIS PRIX AU CATALOGUE (lot 4b) : volumineux, fins et forfait de
+      cheveux naturels se lisent sur leur fiche dès qu'elle existe ; « Garder
+      pour toutes » l'écrit ; le réglage SQL pose ces trois fiches-là.
+   6. LES RÈGLES DU DEVIS (lot 4c) : la page dit ce que le moteur applique,
+      avec ses nombres à lui, les prix du Catalogue et les frais posés.
 
    Le moteur lui-même est comparé à la maquette validée, écran par écran, par
    un oracle hors dépôt (8 000 rendus). Ce banc-ci garde ce qui se voit d'ici :
    il tourne sur un catalogue INVENTÉ et des têtes inventées (« Mme K. »). */
 import { readFileSync } from 'node:fs';
-import { ETAT_INITIAL, asseoirLaCliente, vueRubis, type ClienteRubis, type ContexteRubis, type DonneesRubis, type EtatRubis } from '../src/shared/rubis-vue-pur';
+import { CIBLES_DE_RUBIS, ETAT_INITIAL, LOCKS_PAR_PAQUET, REMISE_SANS_LA_DIRECTION_PCT, asseoirLaCliente, vueRubis, type ClienteRubis, type ContexteRubis, type DonneesRubis, type EtatRubis } from '../src/shared/rubis-vue-pur';
 import { BLOCS_COMMUNS_RUBIS, FICHES_RUBIS } from '../src/shared/rubis-fiches-pur';
 import {
-  CLES_INCLUSES_DE_RUBIS, LIGNES_DE_RUBIS, PRIX_PROPRES_DE_RUBIS, cleDeLaFiche, ficheDeLaCle, lignesDeRubis,
+  CLES_INCLUSES_DE_RUBIS, FICHES_DES_PRIX_PROPRES, LIGNES_DE_RUBIS, PRIX_PROPRES_DE_RUBIS, cleDeLaFiche, ficheDeLaCle, lignesDeRubis,
   type FicheLue, type LongueurDeRubis, type ProduitLu,
 } from '../src/shared/rubis-catalogue-pur';
 import {
@@ -40,6 +45,7 @@ import { seanceDuDevisAPoser } from '../src/shared/devis-lisible-pur';
 import { LIBELLE_DE_LA_CONSULTATION_DEDUITE } from '../src/shared/devis-remis-pur';
 import { DEVISE_COMPLETE, signeLeMessage } from '../src/shared/identite';
 import { splitNotes } from '../src/apps/trone/routes/clients/consultNotes';
+import { reglesDuDevis, rythmesProposes } from '../src/shared/regles-du-devis-pur';
 
 let ko = 0;
 const dit = (nom: string, attendu: unknown, obtenu: unknown) => {
@@ -523,6 +529,111 @@ const pieceDe = (f: FaitsDeRubis): Invoice | null => {
   const car = lis('src/apps/trone/routes/clients/Carnet.tsx');
   dit('4a8 le Carnet : sous « En direct », le jour meme', true,
     /\{a\.date === todayISO\(\) && a\.status !== 'annulé' && !sansPrix && \(\n\s*<>\n\s*<button [^\n]*En direct · son devis, son règlement<\/button>\n[^\n]*\n\s*\{a\.clientId && \(\n\s*<button data-carnet="la-consultation" onClick=\{\(\) => \{ setMenuFor\(null\); navigate\(lienDeLaConsultation\(a\.clientId\)\); \}\}>/.test(car));
+}
+
+/* ══ 5 · LES TROIS PRIX AU CATALOGUE (lot 4b) ═══════════════════════ */
+{
+  const TROIS: Fiche[] = [
+    { id: 'sv-opt-vol', code: 'OPT·VOL', name: 'Cheveux volumineux', categoryId: 'sup', enClair: 'travail des cheveux volumineux', prixInvente: 16000, minutes: 0 },
+    { id: 'sv-opt-fin', code: 'OPT·FIN', name: 'Cheveux fins', categoryId: 'sup', prixInvente: 9000, minutes: 0 },
+    { id: 'sv-nat-for', code: 'NAT·FOR', name: 'Cheveux naturels · forfait', categoryId: 'sup', enClair: 'Cheveux naturels', prixInvente: 14000, minutes: 0 },
+  ];
+  /* Au Catalogue, un prix fixe ne bouge pas avec la longueur ; `parLongueur` le fait bouger. */
+  const avec = (fiches: readonly Fiche[], parLongueur = false) => lignesDeRubis<Fiche, Produit>({
+    fiches, produits: produitsInventes,
+    prix: (f, lg) => (f.categoryId === 'sup' && !parLongueur ? f.prixInvente : Math.round((f.prixInvente * COEF[lg]) / 500) * 500),
+    duree: (f) => f.minutes,
+    stock: (p) => p.stock,
+  });
+  const L1 = avec([...fichesInventees, ...TROIS]);
+  dit('4b1 la fiche commande : 16 000, 9 000, 14 000 F au lieu des prix propres', [16000, 9000, 14000], [L1['OPT·VOL'].p, L1['OPT·FIN'].p, L1['NAT·FOR'].p]);
+  dit('4b2 les mots dits : ceux de la fiche, sinon ceux de Rubis', ['travail des cheveux volumineux', 'travail adapté aux cheveux fins', 'Cheveux naturels'], [L1['OPT·VOL'].cl, L1['OPT·FIN'].cl, L1['NAT·FOR'].cl]);
+  dit('4b3 le forfait de cheveux naturels reste dans le stock du paquet', { t: 'p', st: produitsInventes.find((x) => x.id === 'pr-cheveux-naturels')?.stock }, { t: L1['NAT·FOR'].t, st: L1['NAT·FOR'].st });
+  dit('4b4 posé par longueur au Catalogue, il suit la longueur', [16000, 20000, 24000], avec([...fichesInventees, ...TROIS], true)['OPT·VOL'].p);
+  dit('4b5 archivée, la ligne n est plus proposée', false, 'OPT·VOL' in avec([...fichesInventees, { ...TROIS[0], archived: true }, ...TROIS.slice(1)]));
+  dit('4b6 sans fiche, le prix propre (un poste que le Catalogue n a pas encore atteint)', 15000, L0['OPT·VOL'].p);
+  dit('4b7 la clé de la fiche est celle du moteur : la ligne du devis portera son identifiant', ['OPT·VOL', 'sv-opt-vol'], [cleDeLaFiche(TROIS[0], [...fichesInventees, ...TROIS]), ficheDeLaCle('OPT·VOL', [...fichesInventees, ...TROIS])?.id]);
+  /* Le moteur : une tête volumineuse, mi-longue. */
+  const etat: EtatRubis = { client: 'c-k', bilan: 0, locks: 136, longueur: 1, rep: { ...RICHE }, temps: 2 };
+  const prixDuVolume = (L: DonneesRubis['L'], o: EtatRubis = {}) => {
+    const v = rend({ ...etat, ...o }, donnees(L));
+    const f = v.aEcrire as FaitsDeRubis;
+    return [...new Set(f.propositions.flatMap((p) => p.lignes.filter((l) => l.id === 'OPT·VOL').map((l) => l.xof)))];
+  };
+  dit('4b8 le devis montre le prix de la fiche', [16000], prixDuVolume(L1));
+  const LL = avec([...fichesInventees, ...TROIS], true);
+  dit('4b9 … et, posé par longueur, celui de SA longueur (mi-longues)', [20000], prixDuVolume(LL));
+  /* Le champ du prix, changé pour elle : « Remettre » dit le prix du Catalogue à sa longueur. */
+  let champ: Record<string, unknown> | undefined;
+  for (let bloc = 0; bloc < 10 && !champ; bloc++) {
+    const v = rend({ ...etat, bloc, prixO: { 'OPT·VOL': 18000 } }, donnees(LL)) as unknown as { champs?: Record<string, unknown>[] };
+    champ = (v.champs || []).find((c) => /volumineux/i.test(String(c.prixNom || '')));
+  }
+  dit('4b10 changé pour elle : son prix, « Remettre » au prix du Catalogue de sa longueur', [18000, true, 'Remettre 20 000 F'],
+    [champ?.prixVal, champ?.aChange, String(champ?.remetsLabel ?? '').replace(/\s/g, ' ')]);
+  /* « Garder pour toutes » : la fiche s'écrit, le document ne garde que le reste. */
+  const ecran = readFileSync('src/apps/trone/routes/clients/rubis/LaConsultation.tsx', 'utf8');
+  dit('4b11 « Garder pour toutes » écrit la fiche du Catalogue (prix fixe), la direction seule', [true, true, true, true],
+    [/if \('prixM' in m\) \{\s*if \(direction\) \{/.test(ecran),
+      /const f = ficheDeLaCle\(cle, services\);/.test(ecran),
+      /setServices\(\(prev\) => prev\.map\(\(x\) => \{[\s\S]{0,200}const \{ prixParLongueur: _l, \.\.\.fixe \} = x;\s*return \{ \.\.\.fixe, priceXof: aLaFiche\[x\.id\] \};/.test(ecran),
+      /prixPourToutesStore\.set\(sansFiche\);/.test(ecran)]);
+  dit('4b12 un prix gardé avant sa fiche ne la recouvre pas', true,
+    /const prixMSansFiche = Object\.fromEntries\(Object\.entries\(prixM\)\.filter\(\(\[cle\]\) => !ficheDeLaCle\(cle, services\)\)\);\s*const Savec: EtatRubis = \{ \.\.\.S, prixM: prixMSansFiche \};/.test(ecran));
+  /* Le réglage SQL pose exactement ces fiches-là. */
+  const sql = readFileSync('supabase/reglage_rubis_trois_prix_20261218.sql', 'utf8');
+  const posees = [...sql.matchAll(/\('(sv-[a-z-]+)', jsonb_build_object\(\s*'id', '([^']+)', 'code', '([^']+)', 'name', '([^']+)',[\s\S]*?'priceXof', (\d+),[\s\S]*?'consultationAvant', true\)\)/g)]
+    .map((m) => [m[1] === m[2] ? m[1] : 'id≠', m[3], m[4], Number(m[5])]);
+  dit('4b13 le réglage pose trois fiches, aux identifiants et codes du moteur, aux prix de Yéman', [
+    ['sv-opt-vol', 'OPT·VOL', 'Cheveux volumineux', 15000],
+    ['sv-opt-fin', 'OPT·FIN', 'Cheveux fins', 10000],
+    ['sv-nat-for', 'NAT·FOR', 'Cheveux naturels · forfait', 13500],
+  ], posees);
+  dit('4b14 … les mêmes que le code connaît, aux mêmes prix que ses prix propres', true,
+    posees.every(([id, code, , xof]) => FICHES_DES_PRIX_PROPRES[code as string] === id && PRIX_PROPRES_DE_RUBIS[code as string]?.xof === xof));
+  dit('4b15 … rangées dans les suppléments, consultation d abord, rejouable sans doublon', [3, 3, true],
+    [(sql.match(/'categoryId', 'sup'/g) || []).length, (sql.match(/'consultationAvant', true/g) || []).length,
+      /where not exists \(\s*select 1 from public\.catalog_services c\s*where c\.id = v\.id or c\.data->>'code' = v\.data->>'code'/.test(sql)]);
+  dit('4b16 … et aucun mot interdit dans ce que la cliente lira', [], [L1['OPT·VOL'].cl, L1['OPT·FIN'].cl, L1['NAT·FOR'].cl, ...TROIS.map((f) => f.name)].filter((m) => INTERDITS.test(m)));
+}
+
+/* ══ 6 · LES RÈGLES DU DEVIS (lot 4c) ════════════════════════════════ */
+{
+  const argent = (xof: number) => `${String(xof).replace(/\B(?=(\d{3})+(?!\d))/g, ' ')} F`;
+  const vol = { id: 'sv-opt-vol', code: 'OPT·VOL', name: 'Cheveux volumineux', priceXof: 17000 };
+  const fin = { id: 'sv-opt-fin', code: 'OPT·FIN', name: 'Cheveux fins', priceXof: 10000, prixParLongueur: { court: 8000, 'mi-long': 10000, long: 12000 } };
+  const paquet = { id: 'pr-cheveux-naturels', priceXof: 25000 };
+  const frais = [{ nom: 'Carte, au terminal de la banque', pct: 2.3 }, { nom: 'Payer par MTN', pct: 1.6 }];
+  const R = reglesDuDevis({ fiches: [vol, fin], produits: [paquet], frais, argent });
+  const par = (id: string) => R.find((x) => x.id === id);
+  dit('6a1 six sections, dans l ordre', ['propositions', 'cheveu', 'remise', 'argent', 'relance', 'gardes'], R.map((x) => x.id));
+  dit('6a2 le cheveu : la fiche (fixe ou par longueur), le paquet de la Gamme, le prix propre sans fiche', [
+    ['Cheveux volumineux', '17 000 F', 'fiche'], ['Cheveux fins', 'de 8 000 F à 12 000 F', 'fiche'],
+    ['Cheveux naturels, le paquet de 75 locks', '25 000 F', 'gamme'], ['Cheveux naturels, moins d’un paquet', '13 500 F', 'propre'],
+  ], (par('cheveu')?.prix ?? []).map((p) => [p.quoi, p.prix, p.source]));
+  dit('6a3 une fiche archivée se dit retirée', 'retiré du Catalogue',
+    reglesDuDevis({ fiches: [{ ...vol, archived: true }], produits: [paquet], frais, argent }).find((x) => x.id === 'cheveu')?.prix?.[0].prix);
+  dit('6a4 les cibles sont celles du moteur', true, /Confort \(\+ 40 %\), Signature \(\+ 75 %\)/.test(par('propositions')?.lignes[0] ?? '')
+    && CIBLES_DE_RUBIS.confort === 1.4 && CIBLES_DE_RUBIS.signature === 1.75);
+  dit('6a5 la remise : au-delà de 49 %, la direction', 'Au-delà de 49 % : la direction.', par('remise')?.lignes[1]);
+  dit('6a6 l acompte et L37, les frais posés', ['Acompte : 30 % de ce qui reste dû.', 'Frais pour la cliente, aux taux des Paramètres : Carte, au terminal de la banque 2,3 % · Payer par MTN 1,6 %.'],
+    [par('argent')?.lignes[0], par('argent')?.lignes.at(-1)]);
+  dit('6a7 la relance : une seule, 3 jours après, à 10 h', 'Une seule, 3 jours après l’envoi, à 10 h (le dimanche passe au lundi).', par('relance')?.lignes[0]);
+  dit('6a8 le rythme : celui que la question propose', ['Le rythme : de 4 à 12 semaines.', [4, 6, 8, 10, 12]], [par('gardes')?.lignes[1], rythmesProposes()]);
+  dit('6a9 aucun mot interdit sur la page', [], chainesDe(R).filter((m) => INTERDITS.test(m)));
+  /* Le moteur ne garde plus ses nombres en dur : la page et lui lisent les mêmes. */
+  const moteur = readFileSync('src/shared/rubis-vue-pur.ts', 'utf8');
+  dit('6a10 le moteur lit ses cibles, son seuil de remise et son paquet aux constantes', [0, 0, 0, true, 75],
+    [(moteur.match(/tA \* 1\.4\b|tA \* 1\.75\b/g) || []).length, (moteur.match(/> 49\b|0\.49\b|Plus de 49 /g) || []).length, (moteur.match(/const LOT = 75/g) || []).length,
+      /const visee = \[0, CIBLES_DE_RUBIS\.confort, CIBLES_DE_RUBIS\.signature, 0\]/.test(moteur), LOCKS_PAR_PAQUET]);
+  dit('6a11 la remise du moteur dit le même seuil que la page', true, REMISE_SANS_LA_DIRECTION_PCT === 49
+    && /Plus de \$\{REMISE_SANS_LA_DIRECTION_PCT\} % : la direction accorde\./.test(moteur));
+  /* La page et sa place : l'onglet « Les règles » de Demandes. */
+  const routes = readFileSync('src/apps/trone/routes/index.tsx', 'utf8');
+  dit('6a12 l onglet « Les règles » de Demandes, et sa route', [true, true, true],
+    [/\{ path: '\/la-consultation', label: 'Nouvelle consultation' \}, \{ path: '\/regles-du-devis', label: 'Les règles' \}/.test(routes),
+      /\{ path: '\/regles-du-devis', label: 'Les règles du devis', icon: BookOpen, Component: lazy\(\(\) => import\('\.\/clients\/rubis\/LesRegles'\)\) \}/.test(routes),
+      /ECRANS_NES_APRES_LES_DEPARTEMENTS: readonly string\[\] = \['\/la-consultation', '\/regles-du-devis',/.test(routes)]);
 }
 
 console.log(ko === 0 ? '\nTout passe.' : `\n${ko} ÉCHEC(S).`);

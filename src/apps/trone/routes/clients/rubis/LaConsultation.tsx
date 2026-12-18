@@ -146,7 +146,7 @@ export default function LaConsultation() {
   const [rdvs] = useAppointments();
   const [factures] = useInvoices();
   const [bilans] = useBilans();
-  const [services] = useServices();
+  const [services, setServices] = useServices();
   const [produits] = useProducts();
   const [categories] = useCategories();
   const [bandes] = useModelBands();
@@ -321,8 +321,30 @@ export default function LaConsultation() {
     if (m.onglet === 2) m = { ...m, onglet: 0 };
     /* Un prix « pour toutes » est un réglage de la Maison : la direction seule. */
     if ('prixM' in m) {
-      if (direction) prixPourToutesStore.set((m.prixM ?? {}) as Record<string, number>);
-      else setAvis('Un prix pour toutes : la direction seule. Pour elle, changez-le sur sa réponse.');
+      if (direction) {
+        /* Lot 4b : un prix qui a sa fiche s'écrit au Catalogue, d'où toute la
+           Maison le lit (Caisse, rendez-vous, Facturation) ; le document ne
+           garde que ce qui n'a pas encore de fiche. */
+        const voulus = (m.prixM ?? {}) as Record<string, number>;
+        const aLaFiche: Record<string, number> = {};
+        const sansFiche: Record<string, number> = {};
+        const dits: string[] = [];
+        for (const [cle, xof] of Object.entries(voulus)) {
+          const f = ficheDeLaCle(cle, services);
+          if (f && !f.archived && typeof xof === 'number') {
+            if (f.priceXof !== xof || f.prixParLongueur) { aLaFiche[f.id] = xof; dits.push(`${f.name} à ${argent(xof)}`); }
+          } else sansFiche[cle] = xof;
+        }
+        if (Object.keys(aLaFiche).length) {
+          setServices((prev) => prev.map((x) => {
+            if (!(x.id in aLaFiche)) return x;
+            const { prixParLongueur: _l, ...fixe } = x;
+            return { ...fixe, priceXof: aLaFiche[x.id] };
+          }));
+          setAvis(`Au Catalogue : ${dits.join(', ')}, pour toutes.`);
+        }
+        prixPourToutesStore.set(sansFiche);
+      } else setAvis('Un prix pour toutes : la direction seule. Pour elle, changez-le sur sa réponse.');
       const { prixM: _p, ...reste } = m; m = reste;
     }
     /* L'argent ne se reçoit pas ici : « Encaisser » ouvre son rendez-vous. */
@@ -403,7 +425,9 @@ export default function LaConsultation() {
       return sv && !sv.archived ? sv.priceXof : 0;
     },
   };
-  const Savec: EtatRubis = { ...S, prixM };
+  /* Un prix « pour toutes » gardé avant sa fiche ne la recouvre pas : la fiche commande (lot 4b). */
+  const prixMSansFiche = Object.fromEntries(Object.entries(prixM).filter(([cle]) => !ficheDeLaCle(cle, services)));
+  const Savec: EtatRubis = { ...S, prixM: prixMSansFiche };
   /* La durée de la séance la plus longue des propositions : les trois places conviennent à toutes. */
   const dureeDeLaSeance = useMemo(() => {
     if ((S.temps ?? 0) < 2 || S.bilan == null) return 120;

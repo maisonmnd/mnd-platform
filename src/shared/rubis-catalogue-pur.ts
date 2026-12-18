@@ -125,14 +125,24 @@ export const ESSAI_DE_RUBIS = 'SUP·30';
 /** Les mèches de cheveux naturels, au paquet : le produit de la Gamme. */
 export const PAQUET_DE_CHEVEUX_NATURELS = 'pr-cheveux-naturels';
 
-/** Les trois prix de Yéman (17 décembre 2026), en attendant leur fiche au
-    Catalogue : le travail des cheveux volumineux, celui des cheveux fins, et le
-    forfait de cheveux naturels quand on ne prend pas tout un paquet. Elle peut
-    les changer pour une cliente, ou pour toutes, depuis la consultation. */
+/** Les trois prix de Yéman (17 décembre 2026) : le travail des cheveux
+    volumineux, celui des cheveux fins, et le forfait de cheveux naturels quand
+    on ne prend pas tout un paquet. Depuis le lot 4b (18 décembre 2026), chacun
+    a sa fiche au Catalogue (`FICHES_DES_PRIX_PROPRES`, posées par
+    `supabase/reglage_rubis_trois_prix_20261218.sql`) : c'est elle qui commande,
+    et « Garder pour toutes » l'écrit. Ces nombres ne servent plus qu'à un
+    poste dont le Catalogue n'a pas encore reçu la fiche. */
 export const PRIX_PROPRES_DE_RUBIS: Record<string, { xof: number; clair: string }> = {
   'OPT·VOL': { xof: 15000, clair: 'travail des cheveux volumineux' },
   'OPT·FIN': { xof: 10000, clair: 'travail adapté aux cheveux fins' },
   'NAT·FOR': { xof: 13500, clair: 'Cheveux naturels' },
+};
+
+/** Leurs fiches au Catalogue, par clé du moteur (lot 4b). */
+export const FICHES_DES_PRIX_PROPRES: Record<string, string> = {
+  'OPT·VOL': 'sv-opt-vol',
+  'OPT·FIN': 'sv-opt-fin',
+  'NAT·FOR': 'sv-nat-for',
 };
 
 export type LongueurDeRubis = 'court' | 'mi-long' | 'long';
@@ -185,10 +195,18 @@ export function lignesDeRubis<F extends FicheLue, P extends ProduitLu>(s: Source
   for (const [cle, [e, n, th]] of Object.entries(LIGNES_DE_RUBIS)) {
     const propre = PRIX_PROPRES_DE_RUBIS[cle];
     if (propre) {
+      /* Sa fiche au Catalogue commande dès qu'elle existe (lot 4b) ; archivée,
+         le moteur ne la propose plus. Sans fiche, le prix propre. Un prix fixe
+         reste un nombre ; posé par longueur au Catalogue, il suit la longueur. */
+      const fp = ficheDeLaCle(cle, s.fiches);
+      if (fp?.archived) continue;
+      const xs = fp ? LONGUEURS_DE_RUBIS.map((l) => s.prix(fp, l)) : [];
+      const p: number | number[] = !fp ? propre.xof : xs.every((x) => x === xs[0]) ? xs[0] : xs;
+      const cl = (fp && (EN_CLAIR_DE_RUBIS[cle] || fp.enClair)) || propre.clair;
       /* Le forfait de cheveux naturels se sert dans le même stock que le paquet */
       L[cle] = cle === 'NAT·FOR'
-        ? { e, n, th, cl: propre.clair, t: 'p', p: propre.xof, st: paquet ? Math.max(0, s.stock(paquet)) : 0 }
-        : { e, n, th, cl: propre.clair, p: propre.xof };
+        ? { e, n, th, cl, t: 'p', p: Array.isArray(p) ? p[0] : p, st: paquet ? Math.max(0, s.stock(paquet)) : 0 }
+        : { e, n, th, cl, p };
       continue;
     }
     const produit = s.produits.find((p) => p.id === cle);
