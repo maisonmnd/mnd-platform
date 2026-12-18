@@ -111,10 +111,11 @@ dit('B6', 'la piece d un contrat (un contrat la nomme, ou elle nomme le sien) : 
   [leLienDUnePiece({ piece: piece('f1'), piecesDuRdv: [], rdv: null, contrat: true }),
     leLienDUnePiece({ piece: piece('f1', { subId: 'sub-1' }), piecesDuRdv: [], rdv: null }),
     leLienDUnePiece({ piece: piece('f1', { apptId: 'rdv-1' }), piecesDuRdv: [piece('f1', { apptId: 'rdv-1' })], rdv, contrat: true })]);
-dit('B7', 'une branche hors XOF : « devise » ; XOF, une devise non dite : le lien comme avant',
-  [{ genre: 'aucun', raison: 'devise' }, { genre: 'aucun', raison: 'devise' }, { genre: 'piece', resteXof: 20000 }, { genre: 'piece', resteXof: 20000 }, { genre: 'piece', resteXof: 20000 }],
+dit('B7', 'une branche hors XOF : « devise » ; XOF (quelle que soit sa casse), une devise non dite : le lien comme avant',
+  [{ genre: 'aucun', raison: 'devise' }, { genre: 'aucun', raison: 'devise' }, { genre: 'piece', resteXof: 20000 }, { genre: 'piece', resteXof: 20000 }, { genre: 'piece', resteXof: 20000 }, { genre: 'piece', resteXof: 20000 }],
   [leLienDUnePiece({ piece: piece('f1'), piecesDuRdv: [], rdv: null, devise: 'EUR' }), leLienDUnePiece({ piece: piece('f1'), piecesDuRdv: [], rdv: null, devise: 'usd' }),
-    leLienDUnePiece({ piece: piece('f1'), piecesDuRdv: [], rdv: null, devise: 'XOF' }), leLienDUnePiece({ piece: piece('f1'), piecesDuRdv: [], rdv: null, devise: '' }),
+    leLienDUnePiece({ piece: piece('f1'), piecesDuRdv: [], rdv: null, devise: 'XOF' }), leLienDUnePiece({ piece: piece('f1'), piecesDuRdv: [], rdv: null, devise: ' xof ' }),
+    leLienDUnePiece({ piece: piece('f1'), piecesDuRdv: [], rdv: null, devise: '' }),
     leLienDUnePiece({ piece: piece('f1'), piecesDuRdv: [], rdv: null, contrat: false, devise: null })]);
 dit('B8', 'le repli du Trone : une piece de contrat se reconnait a son subId ou a une abonnee qui la nomme ; une autre, non',
   [true, true, false, false],
