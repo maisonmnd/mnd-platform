@@ -2,7 +2,7 @@
 
 État au 15 août 2026. À lire en premier dans une nouvelle session.
 
-## RUBIS, LOT 3a, LE PROGRAMME SE LIT ET L'ACOMPTE EN LIGNE COMPTE : 18 décembre 2026, CONSTRUIT (à mettre en ligne : la fonction `devis-en-direct` 2026-12-18-b, puis le Trône et Ma Couronne ; aucune migration, aucun secret, aucun modèle Meta)
+## RUBIS, LOT 3a, LE PROGRAMME SE LIT ET L'ACOMPTE EN LIGNE COMPTE : 18 décembre 2026, EN LIGNE (devis-en-direct v11 « 2026-12-18-b », Trône build 20261218121329 @ cdf4edb8a, Ma Couronne build 20261218121329 @ cdf4edb8a, 655/655 et 319/319 identiques au servi ; aucune migration, aucun secret, aucun modèle Meta)
 
 Sa question du 17 décembre : « quand un devis est accepté et passe en facturation, où voit-on les étapes à venir avec les paiements ? » Réponse jusqu'ici : nulle part, la Facturation ne montrait qu'une séance et un reste. Puis « construis lot 3 » (18 décembre). Le lot 3 est découpé en deux : **3a** (ici) ; **3b** à suivre (les venues d'après se posent au Carnet, le surplus d'acompte passe à la venue suivante).
 
