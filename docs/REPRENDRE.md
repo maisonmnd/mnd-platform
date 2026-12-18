@@ -2,7 +2,9 @@
 
 État au 15 août 2026. À lire en premier dans une nouvelle session.
 
-## RUBIS, LOT 5, LA SUR MESURE À LA MAIN : 18 décembre 2026, CONSTRUIT (le Trône seul ; aucune fonction, aucune migration, aucun secret, aucun réglage, aucun modèle Meta)
+## RUBIS, LOT 5, LA SUR MESURE À LA MAIN : 18 décembre 2026, EN LIGNE (Trône build 20261218170631 @ b572ccc43, gh-pages trone b31667b559fbc4bb57fefb81417fea0c0e34f1a9, 657/657 identiques au servi ; le Trône seul ; aucune fonction, aucune migration, aucun secret, aucun réglage, aucun modèle Meta)
+
+**Mise en ligne (17:10Z).** Bancs relus dans la copie propre avant de partir : verifie-rubis « Tout passe » (7a1 à 7a18 compris), banc-rubis vert (exit 0, la Sur mesure à la main et le devis remis relié à sa fiche), tsc 0. Construit avec le contournement esbuild du poste (préchargement Node hors dépôt, note `mnd-esbuild-fichier-temporaire`) ; `data-rubis-cherche` est dans le bundle servi (`LaConsultation-*.js`). Ma Couronne, le portail et Lokaa n'ont pas bougé. Rien essayé avec elle. Retour arrière : republier le Trône depuis e6b1d303a (build 20261218164044).
 
 Yéman, à 17 h 19 sur le vrai Trône (« Son choix », 2 propositions, le « 4 » en pointillé) : « je n'arrive pas à remplir la consultation sur mesure. Comment j'y accède ? ». Il n'y avait rien à remplir : « Sur mesure » était la quatrième proposition composée par Rubis (+ 10 à 20 % sur la Signature), et le « 4 » se grisait dès que rien ne tenait. Réponse donnée, puis « construis ».
 
