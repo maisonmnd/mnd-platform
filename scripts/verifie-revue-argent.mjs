@@ -85,7 +85,7 @@ const FAUTES = [
   { n: 49, fichier: 'src/apps/trone/routes/finances/SalonFoyer.tsx',
     avant: 'debut: todayISO() })', apres: 'debut: new Date().toISOString().slice(0, 10) })' },
   { n: 54, fichier: 'src/apps/trone/routes/vente/cartes-actions.ts',
-    avant: 'date: jourLocal(), code });', apres: 'date: maintenant, code });' },
+    avant: 'date: jourLocal(), code', apres: 'date: maintenant, code' },
   { n: 54, fichier: 'src/apps/trone/routes/finances/tiroirs.tsx',
     avant: 'const jour = (m: { date: string }) => m.date.slice(0, 10);', apres: 'const jour = (m: { date: string }) => m.date;' },
 ];
