@@ -171,6 +171,13 @@ export type InvoiceLine = {
       déjà réglée, est déduite par la remise nommée de la pièce, et le
       papier la dit sur cette ligne (`deduiteXof`). */
   evaluation?: { sorte: 'visio' | 'privee'; jour?: string; deduiteXof?: number };
+  /** LA SEMAINE DE LA VENUE — 18 décembre 2026 (Rubis, la consultation qui
+      construit son devis). Un devis né d'une consultation porte aussi ce qui
+      se fera aux venues d'après (un soin dans deux semaines, une reprise dans
+      six) : la ligne dit alors dans combien de semaines. Absente ou à zéro :
+      la ligne se fait à la séance. « Planifier la séance » ne pose au Carnet
+      que les lignes de la séance (`seanceDuDevisAPoser`). */
+  semaine?: number;
 };
 
 /** LA VERSION DU DEVIS TELLE QU'ELLE EST PARTIE — 1er décembre 2026 (C12). Ses

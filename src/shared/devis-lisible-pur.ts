@@ -294,12 +294,14 @@ export function seanceAPlanifier(d: Invoice, rdvs: readonly RdvLu[]): boolean {
 export function seanceDuDevisAPoser(
   d: Invoice, idDuNom: (nom: string) => string | undefined,
 ): { clientId: string; serviceIds: string[]; note: string; devisId: string; discountPct?: number; discountXof?: number; date?: string; time?: string; master?: string } {
-  const serviceIds = d.lines
-    .filter((l) => !l.evaluation)
+  /* Une ligne prévue à une venue d'après (`semaine`, 18 décembre 2026) n'est
+     pas de la séance : elle reste au devis, le Carnet ne la pose pas ce jour-là. */
+  const deLaSeance = d.lines.filter((l) => !l.evaluation && !((l.semaine ?? 0) > 0));
+  const serviceIds = deLaSeance
     .map((l) => l.serviceId ?? idDuNom(l.label))
     .filter((x): x is string => !!x);
   const place = d.lienDuDevis?.place;
-  const sans = d.lines.filter((l) => !l.evaluation).length - serviceIds.length;
+  const sans = deLaSeance.length - serviceIds.length;
   return {
     clientId: d.forClientId ?? d.clientId,
     serviceIds,

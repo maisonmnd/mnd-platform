@@ -1,0 +1,229 @@
+/**
+ * Rubis : le pont entre le moteur de la consultation et le Catalogue.
+ *
+ * Le moteur (rubis-vue-pur.ts) compose ses propositions avec des lignes du
+ * Catalogue et de la Gamme. Il ne connaît pas leurs prix : ce module les lui
+ * donne, chiffrés par le Trône pour la tête de la cliente, au prix exact que
+ * la Caisse sonnera. Aucun prix n'est écrit ici, sauf les trois que Yéman a
+ * fixés le 17 décembre 2026 et qui n'ont pas encore leur fiche au Catalogue.
+ *
+ * PUR : ni magasin, ni React, ni réseau. Le Trône lui passe ses fiches et ses
+ * calculs (prix, durée, stock) ; il rend les lignes dans la forme du moteur.
+ */
+import type { LigneRubis } from './rubis-vue-pur';
+
+/** Les lignes que Rubis sait proposer : leur clé (le code de la fiche au
+    Catalogue, sinon son identifiant), puis l'emplacement dans le devis (deux
+    lignes du même emplacement ne s'additionnent pas), le nom court de la
+    Maison, et le besoin qu'elles servent. */
+export const LIGNES_DE_RUBIS: Record<string, [emplacement: string, nom: string, besoin: string]> = {
+  "8vx6ngqybx": ["Shampoing","Shampoing","lavage"],
+  "770avpghh7": ["Chapeau de douche","Chapeau de douche","lavage"],
+  "PLT·05·ESS·C": ["Lavage","KLƆKLƆ™ Essentiel","lavage"],
+  "PLT·05·SIG·C": ["Lavage","KLƆKLƆ™ Signature","lavage"],
+  "PLT·05·PRE·C": ["Lavage","KLƆKLƆ™ Prestige","lavage"],
+  "AFA·KLO": ["Lavage","KLƆKLƆ™ avec votre produit","lavage"],
+  "PLT·20·C": ["Détox","WÈWÈ™ Détox","cuir"],
+  "ACA·INI·DEC": ["Cours","Séance Découverte · Laver & Hydrater","apprendre"],
+  "PLT·10·M": ["Hydratation","DÀNDÀN™","hydratation"],
+  "PLT·10·L": ["Hydratation","DÀNDÀN™ Léger","hydratation"],
+  "pr-vapo-hydra-mist-350-ml": ["Vapo Hydra Mist","Vapo Hydra Mist 350 ml","hydratation"],
+  "ypz4xlx087": ["Recharge du Vapo","Recharge Spray","hydratation"],
+  "ATL·II·VEN·MC": ["Programme","Le Moment Cuir chevelu","programme"],
+  "cwrt1r54mf": ["Épure","L’Épure","nettoyer"],
+  "1740l5ysxj": ["Anti-poux","Rituel Sówà™","poux"],
+  "SOI·SOWA·P": ["Anti-poux","Sówà™ · contrôle à J+7","poux"],
+  "SOI·SOWA·C": ["Anti-poux","Sówà™ Complet","poux"],
+  "sv-forfait-gbeji-fidelite": ["Venue","Rituel Fidélité 20 %","fidelite"],
+  "FFT·II·01": ["Programme","GBÈJÍ™ Trimestriel","programme"],
+  "ATL·II·VEN·X": ["Entre-deux","Rituel Express","tenue"],
+  "ATL·II·VEN·M": ["Programme","Le Moment","programme"],
+  "PLT·40·M": ["Anti-casse","GBÌGBÌ™ · Le Renfort","casse"],
+  "sv-gbeji-sublimation": ["Renfort","Sublimation","tenue"],
+  "PLT·30·C": ["Vivifiant","VÍVÍVÓ™","vivifier"],
+  "PLT·30·CUR": ["Vivifiant","VÍVÍVÓ™ · Cure de trois","vivifier"],
+  "ATL·I·JUM": ["Création","VÈKPÈ™ Création","acte"],
+  "ATL·I·MED": ["Création","VÈKPÈ™ Création","acte"],
+  "FFT·I·01": ["Création","Forfait VÈKPÈ™ Initiation","programme"],
+  "ATL·I·MIN": ["Création","VÈKPÈ™ Création","acte"],
+  "FFT·I·02": ["Création","Forfait VÈKPÈ™ × GBÈJÍ™","programme"],
+  "ATL·I·MIC": ["Création","VÈKPÈ™ Création","acte"],
+  "ATL·I·NAN": ["Création","VÈKPÈ™ Création","acte"],
+  "ATL·I·PIC": ["Création","VÈKPÈ™ Création","acte"],
+  "prod-trousse-mnd": ["Trousse MND™","Trousse MND™","maison"],
+  "sv-plt-50-ret-r-c": ["Contrôle","FÍNFÍN™ · La Retouche","suite"],
+  "ATL·II·E": ["Reprise","SÍNSIN™ Essentiel","acte"],
+  "SUP·30": ["Essai","VÈKPÈ™ L’Essai","acte"],
+  "PLT·45·STD": ["Défaisage","GBÀTÀ™ Essentiel","acte"],
+  "PLT·45·INT": ["Défaisage","GBÀTÀ™ Intégral","acte"],
+  "SUP·02·L": ["Préparation","Prélude Complet","acte"],
+  "SUP·03·C": ["Préparation","Prélude Intensif","acte"],
+  "SUP·20·C": ["Démontage","Démontage ancienne coiffure","acte"],
+  "pr-cheveux-naturels": ["Cheveux naturels","Cheveux naturels","acte"],
+  "STU·C·SIK·1·C": ["Grand jour","Le Grand Jour Essentiel","jour"],
+  "STU·C·SIK·2·C": ["Grand jour","Le Grand Jour Signature","jour"],
+  "STU·C·EVE·C": ["Grand jour","Coiffure d’événement","jour"],
+  "ACA·INI·AUT": ["Cours","Pack Autonomie · 3 séances","apprendre"],
+  "SOUV·CREA": ["Portes closes","Portes closes · la Création","intimite"],
+  "PLT·40·CUR": ["Anti-casse","GBÌGBÌ™ · Cure de trois","casse"],
+  "pr-bonnet-en-soie-l": ["Bonnet en soie","Bonnet en Soie L","nuit"],
+  "pr-bonnet-silk-xl": ["Bonnet en soie","Bonnet Silk XL","nuit"],
+  "ATL·IV·PROT": ["Protéines","GBÌGBÌ™ Protéiné","fibre"],
+  "PLT·60·PC·C": ["Après couleur","Le Protocole Post-Couleur","fibre"],
+  "PLT·60·PC·M": ["Après couleur","Le Protocole Post-Couleur","fibre"],
+  "PLT·60·PC·L": ["Après couleur","Le Protocole Post-Couleur","fibre"],
+  "sv-finfin-legere": ["Réparation","FÍNFÍN™ Légère","acte"],
+  "ATL·IV·GBE·C": ["Réparation","FÍNFÍN™ Essentiel","acte"],
+  "ATL·IV·GBP·C": ["Réparation","FÍNFÍN™ Profond","acte"],
+  "ATL·IV·ALA·C": ["Réparation","ÀLÀLÀ™","acte"],
+  "ATL·II·L": ["Reprise","SÍNSIN™ Signature","tenue"],
+  "ATL·III·COU·L": ["Couleur","YÈKPÈ™ Couleur","couleur"],
+  "PLT·60·CL·C": ["Couleur","YÈKPÈ™ Couleur + Lumière","couleur"],
+  "ATL·III·LUM·C": ["Brillance","YÈKPÈ™ Lumière","eclat"],
+  "PLT·50·STY·S": ["Coiffure","La sortie Signature","jour"],
+  "PLT·50·EVE·C": ["Coiffure","La sortie de grand jour","jour"],
+  "PLT·60·WD·C": ["Détox et hydratation","WÈWÈ™ + DÀNDÀN™ · le 2 en 1","cuir"],
+  "sv-retouches-post-reprise": ["Retouche","La Retouche","tenue"],
+  "OPT·VOL": ["Cheveux volumineux","Cheveux volumineux","acte"],
+  "OPT·FIN": ["Cheveux fins","Cheveux fins","acte"],
+  "NAT·FOR": ["Cheveux naturels","Cheveux naturels","acte"],
+};
+
+/** Les programmes datés du Catalogue : ils prennent la place des venues ou de l'acte. */
+export const CYCLES_DE_RUBIS: readonly string[] = ['FFT·II·01', 'ATL·II·VEN·M', 'ATL·II·VEN·MC', 'FFT·I·01', 'FFT·I·02'];
+
+/** Des fiches que le moteur connaît sans les proposer seules : elles vivent
+    dans un forfait, et il lui faut leur clé pour ne rien faire payer deux fois. */
+export const CLES_INCLUSES_DE_RUBIS: readonly string[] = ['sv-plt-40-c', 'sv-plt-40-l', 'sv-plt-10-c', 'sv-plt-20-m', 'sv-plt-20-l', 'ATL·III·COU·C', 'sv-kids-couronne-cocon', 'sv-sowa-controle', 'SOI·SOWA·J7'];
+
+/** Les mots dits à la cliente quand ceux de la fiche ne conviennent pas : un
+    produit se dit par ce qu'il est, et la Maison ne s'appelle jamais autrement
+    que « la Maison ». Validés par Yéman sur la maquette. */
+export const EN_CLAIR_DE_RUBIS: Record<string, string> = {
+  'pr-vapo-hydra-mist-350-ml': 'Brume Vapo Hydra Mist',
+  'ypz4xlx087': 'Recharge de votre brume',
+  'prod-trousse-mnd': 'Trousse d’entretien MND™',
+  'pr-bonnet-en-soie-l': 'Bonnet en soie',
+  'pr-bonnet-silk-xl': 'Bonnet en soie',
+  'SOUV·CREA': 'la Maison pour vous seule pendant la création',
+  'sv-retouches-post-reprise': 'retouche des contours et des racines',
+};
+
+/** Les semaines d'un forfait que le Catalogue ne dit pas encore. Le Protocole
+    Post-Couleur y est rangé en trois séances sans leurs dates : un soin par
+    venue, à deux semaines d'écart, comme sur la maquette validée. Dès que la
+    fiche porte ses semaines (afterWeeks), c'est elle qui parle. */
+export const SEMAINES_DE_RUBIS: Record<string, readonly number[]> = {
+  'PLT·60·PC·C': [0, 2, 4],
+  'PLT·60·PC·M': [0, 2, 4],
+  'PLT·60·PC·L': [0, 2, 4],
+};
+
+/** L'Essai : payé avant, déduit de la création. */
+export const ESSAI_DE_RUBIS = 'SUP·30';
+
+/** Les mèches de cheveux naturels, au paquet : le produit de la Gamme. */
+export const PAQUET_DE_CHEVEUX_NATURELS = 'pr-cheveux-naturels';
+
+/** Les trois prix de Yéman (17 décembre 2026), en attendant leur fiche au
+    Catalogue : le travail des cheveux volumineux, celui des cheveux fins, et le
+    forfait de cheveux naturels quand on ne prend pas tout un paquet. Elle peut
+    les changer pour une cliente, ou pour toutes, depuis la consultation. */
+export const PRIX_PROPRES_DE_RUBIS: Record<string, { xof: number; clair: string }> = {
+  'OPT·VOL': { xof: 15000, clair: 'travail des cheveux volumineux' },
+  'OPT·FIN': { xof: 10000, clair: 'travail adapté aux cheveux fins' },
+  'NAT·FOR': { xof: 13500, clair: 'Cheveux naturels' },
+};
+
+export type LongueurDeRubis = 'court' | 'mi-long' | 'long';
+export const LONGUEURS_DE_RUBIS: readonly LongueurDeRubis[] = ['court', 'mi-long', 'long'];
+
+/** Ce que Rubis lit d'une fiche du Catalogue. */
+export type FicheLue = {
+  id: string; code?: string; name: string; categoryId?: string; enClair?: string; archived?: boolean;
+  sessions?: number; forfaitRemisePct?: number;
+  includes?: readonly { serviceId: string; categoryId?: string; productId?: string; afterWeeks?: number; offert?: boolean }[];
+};
+export type ProduitLu = { id: string; name: string; priceXof: number };
+
+export type SourcesDeRubis<F extends FicheLue = FicheLue, P extends ProduitLu = ProduitLu> = {
+  fiches: readonly F[];
+  produits: readonly P[];
+  /** le prix de la fiche pour SA tête, à cette longueur : celui de la Caisse */
+  prix: (fiche: F, longueur: LongueurDeRubis) => number;
+  /** sa durée, en minutes, à cette longueur */
+  duree: (fiche: F, longueur: LongueurDeRubis) => number;
+  /** le stock du jour d'un produit */
+  stock: (produit: P) => number;
+  /** pour une ligne de forfait « selon le calibre » : la fiche de cet atelier que sert sa tête */
+  duCalibre?: (categoryId: string) => F | undefined;
+};
+
+/** La fiche d'une clé : son identifiant d'abord, sinon son code (deux fiches
+    peuvent porter le même code ; une archivée ne passe qu'en dernier). */
+export function ficheDeLaCle<F extends FicheLue>(cle: string, fiches: readonly F[]): F | undefined {
+  return fiches.find((f) => f.id === cle && !f.archived)
+    ?? fiches.find((f) => f.code === cle && !f.archived)
+    ?? fiches.find((f) => f.id === cle)
+    ?? fiches.find((f) => f.code === cle);
+}
+
+/** La clé d'une fiche pour le moteur : celle sous laquelle Rubis la connaît,
+    sinon son code quand il est seul à le porter, sinon son identifiant. */
+export function cleDeLaFiche<F extends FicheLue>(f: F, fiches: readonly F[]): string {
+  const connue = (cle: string) => !!LIGNES_DE_RUBIS[cle] || CLES_INCLUSES_DE_RUBIS.includes(cle);
+  if (connue(f.id)) return f.id;
+  if (f.code && connue(f.code) && ficheDeLaCle(f.code, fiches) === f) return f.code;
+  return f.id;
+}
+
+/** Les lignes du moteur, chiffrées pour sa tête. Une fiche que le Catalogue ne
+    porte plus n'y figure pas : le moteur ne la propose alors pas. */
+export function lignesDeRubis<F extends FicheLue, P extends ProduitLu>(s: SourcesDeRubis<F, P>): Record<string, LigneRubis> {
+  const L: Record<string, LigneRubis> = {};
+  const paquet = s.produits.find((p) => p.id === PAQUET_DE_CHEVEUX_NATURELS);
+  for (const [cle, [e, n, th]] of Object.entries(LIGNES_DE_RUBIS)) {
+    const propre = PRIX_PROPRES_DE_RUBIS[cle];
+    if (propre) {
+      /* Le forfait de cheveux naturels se sert dans le même stock que le paquet */
+      L[cle] = cle === 'NAT·FOR'
+        ? { e, n, th, cl: propre.clair, t: 'p', p: propre.xof, st: paquet ? Math.max(0, s.stock(paquet)) : 0 }
+        : { e, n, th, cl: propre.clair, p: propre.xof };
+      continue;
+    }
+    const produit = s.produits.find((p) => p.id === cle);
+    if (produit) {
+      L[cle] = { e, n, th, cl: EN_CLAIR_DE_RUBIS[cle] || n, t: 'p', p: produit.priceXof, st: Math.max(0, s.stock(produit)) };
+      continue;
+    }
+    const f = ficheDeLaCle(cle, s.fiches);
+    if (!f) continue;
+    const o: LigneRubis = {
+      e, n, th,
+      cl: EN_CLAIR_DE_RUBIS[cle] || f.enClair || f.name,
+      p: LONGUEURS_DE_RUBIS.map((l) => s.prix(f, l)),
+      m: LONGUEURS_DE_RUBIS.map((l) => s.duree(f, l)),
+    };
+    if (f.forfaitRemisePct) o.r = f.forfaitRemisePct;
+    if (f.includes?.length) {
+      const inc: [string, number, number][] = [];
+      const dites = f.includes.some((x) => Number.isFinite(x.afterWeeks));
+      const propres = dites ? undefined : SEMAINES_DE_RUBIS[cle];
+      for (const [rang, x] of f.includes.entries()) {
+        const semaine = Number.isFinite(x.afterWeeks) ? Math.max(0, Math.round(x.afterWeeks as number)) : propres?.[rang] ?? 0;
+        if (x.productId) { inc.push([x.productId, semaine, x.offert ? 1 : 0]); continue; }
+        const cible = x.categoryId ? s.duCalibre?.(x.categoryId) : s.fiches.find((y) => y.id === x.serviceId);
+        /* Une inclusion dont la fiche manque au Catalogue garde son identifiant :
+           le moteur sait la ranger (elle ne coûte rien à part, le forfait a son prix). */
+        if (!cible) { if (x.serviceId) inc.push([x.serviceId, semaine, x.offert ? 1 : 0]); continue; }
+        inc.push([cleDeLaFiche(cible, s.fiches), semaine, x.offert ? 1 : 0]);
+      }
+      if (inc.length) o.inc = inc;
+    }
+    if (CYCLES_DE_RUBIS.includes(cle)) o.cy = 1;
+    if ((f.sessions ?? 1) > 1) o.se = f.sessions;
+    if (cle === ESSAI_DE_RUBIS) o.ded = 1;
+    L[cle] = o;
+  }
+  return L;
+}

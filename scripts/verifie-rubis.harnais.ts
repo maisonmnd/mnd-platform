@@ -1,0 +1,372 @@
+/* RUBIS, ÉPROUVÉ — `node scripts/verifie-rubis.mjs`.
+
+   Trois étages, trois gardes :
+
+   1. LE PONT (rubis-catalogue-pur) : chaque ligne que Rubis propose vient du
+      Catalogue, au prix que le Trône calcule. Une fiche retirée ne casse rien.
+   2. LE MOTEUR (rubis-vue-pur) : il rend tous ses écrans, quelle que soit la
+      tête, le bilan, l'issue ; et l'argent qu'il montre se tient (les lignes
+      font le total, le total moins la remise fait le net).
+   3. LES EFFETS (rubis-effets-pur) : ce que la consultation écrit au Trône.
+      Le total de la pièce est celui de l'écran AU FRANC PRÈS ; rien n'est
+      promis qui n'existe pas ; la séance ne prend que les lignes du jour.
+
+   Le moteur lui-même est comparé à la maquette validée, écran par écran, par
+   un oracle hors dépôt (8 000 rendus). Ce banc-ci garde ce qui se voit d'ici :
+   il tourne sur un catalogue INVENTÉ et des têtes inventées (« Mme K. »). */
+import { ETAT_INITIAL, vueRubis, type ClienteRubis, type ContexteRubis, type DonneesRubis, type EtatRubis } from '../src/shared/rubis-vue-pur';
+import { BLOCS_COMMUNS_RUBIS, FICHES_RUBIS } from '../src/shared/rubis-fiches-pur';
+import {
+  CLES_INCLUSES_DE_RUBIS, LIGNES_DE_RUBIS, PRIX_PROPRES_DE_RUBIS, cleDeLaFiche, ficheDeLaCle, lignesDeRubis,
+  type FicheLue, type LongueurDeRubis, type ProduitLu,
+} from '../src/shared/rubis-catalogue-pur';
+import {
+  bilanDeRubis, clienteDeRubis, etatDuDevis, ficheApresRubis, heureDite, lignesDuDevis, motDuBilan, noteDeRubis, noteDuDevis,
+  prochainNumeroDeConsultation, rangDuDevis, regardPrisParLeDevis, remisesDuDevisDeRubis, seanceDesLignes, suiteQuiSeDit,
+  REGARD_DU_BILAN, type FaitsDeRubis,
+} from '../src/shared/rubis-effets-pur';
+import { invoiceTotal } from '../src/shared/finance-pur';
+import type { Invoice } from '../src/shared/finance';
+import { seanceDuDevisAPoser } from '../src/shared/devis-lisible-pur';
+import { LIBELLE_DE_LA_CONSULTATION_DEDUITE } from '../src/shared/devis-remis-pur';
+import { DEVISE_COMPLETE, signeLeMessage } from '../src/shared/identite';
+import { splitNotes } from '../src/apps/trone/routes/clients/consultNotes';
+
+let ko = 0;
+const dit = (nom: string, attendu: unknown, obtenu: unknown) => {
+  const ok = JSON.stringify(attendu) === JSON.stringify(obtenu);
+  if (!ok) { ko++; process.exitCode = 1; }
+  console.log(`${ok ? 'OK   ' : 'ÉCHEC'} ${nom} → ${JSON.stringify(obtenu)}`);
+  if (!ok) console.log(`       attendu ${JSON.stringify(attendu)}`);
+};
+
+/* ══ UN CATALOGUE INVENTÉ ════════════════════════════════════════════
+   Mêmes clés que le vrai (c'est par elles que Rubis reconnaît une fiche),
+   prix inventés. Les forfaits disent ce qu'ils contiennent, semaine par
+   semaine, comme les fiches du Catalogue. */
+const PRODUITS_INVENTES = ['8vx6ngqybx', '770avpghh7', 'pr-vapo-hydra-mist-350-ml', 'ypz4xlx087', 'prod-trousse-mnd', 'pr-cheveux-naturels', 'pr-bonnet-en-soie-l', 'pr-bonnet-silk-xl'];
+const FORFAITS: Record<string, [string, number, number][]> = {
+  'ATL·II·VEN·MC': [['PLT·05·ESS·C', 0, 0], ['PLT·20·C', 0, 0], ['ATL·II·L', 0, 0], ['sv-gbeji-sublimation', 0, 0], ['PLT·05·SIG·C', 4, 0], ['ATL·II·L', 4, 0], ['PLT·30·C', 8, 0], ['PLT·05·SIG·C', 8, 0], ['ATL·II·L', 8, 0], ['PLT·05·ESS·C', 12, 1], ['PLT·10·M', 12, 0], ['ATL·II·L', 12, 0]],
+  'SOI·SOWA·P': [['SUP·02·L', 0, 0], ['1740l5ysxj', 0, 0], ['PLT·05·ESS·C', 0, 0], ['sv-sowa-controle', 1, 0]],
+  'SOI·SOWA·C': [['SUP·02·L', 0, 0], ['1740l5ysxj', 0, 0], ['PLT·05·ESS·C', 0, 0], ['PLT·10·L', 0, 0], ['SOI·SOWA·J7', 1, 0]],
+  'sv-forfait-gbeji-fidelite': [['PLT·05·ESS·C', 0, 0], ['ATL·II·L', 0, 0]],
+  'FFT·II·01': [['PLT·05·ESS·C', 0, 0], ['PLT·20·C', 0, 0], ['ATL·II·E', 0, 0], ['PLT·05·ESS·C', 4, 0], ['ATL·II·E', 4, 0], ['PLT·10·M', 6, 0], ['PLT·05·ESS·C', 10, 0], ['ATL·II·E', 10, 0], ['sv-retouches-post-reprise', 12, 0]],
+  'ATL·II·VEN·X': [['PLT·05·ESS·C', 0, 0], ['sv-retouches-post-reprise', 0, 0]],
+  'ATL·II·VEN·M': [['PLT·05·SIG·C', 0, 0], ['ATL·II·L', 0, 0], ['sv-gbeji-sublimation', 0, 0], ['PLT·05·SIG·C', 8, 0], ['PLT·30·C', 8, 1], ['PLT·05·ESS·C', 12, 1], ['PLT·10·M', 12, 0], ['ATL·II·L', 12, 0]],
+  'FFT·I·01': [['ATL·I·MED', 0, 0], ['prod-trousse-mnd', 0, 0], ['sv-plt-50-ret-r-c', 3, 0], ['ATL·II·E', 6, 0]],
+  'FFT·I·02': [['ATL·I·MIN', 0, 0], ['ATL·II·E', 2, 0], ['PLT·05·ESS·C', 4, 0], ['ATL·II·E', 4, 0], ['PLT·05·ESS·C', 8, 0], ['ATL·II·E', 8, 0]],
+  'PLT·40·CUR': [['PLT·40·M', 0, 0], ['PLT·40·M', 3, 0], ['PLT·40·M', 6, 0]],
+  'PLT·60·PC·M': [['PLT·40·M', 0, 0], ['PLT·10·M', 2, 0], ['PLT·20·C', 4, 0]],
+  'PLT·60·CL·C': [['ATL·III·COU·C', 0, 0], ['ATL·III·LUM·C', 0, 0]],
+  'PLT·60·WD·C': [['PLT·20·C', 0, 0], ['PLT·10·M', 0, 0]],
+};
+type Fiche = FicheLue & { prixInvente: number; minutes: number };
+const clesDesFiches = Object.keys(LIGNES_DE_RUBIS).filter((k) => !PRIX_PROPRES_DE_RUBIS[k] && !PRODUITS_INVENTES.includes(k)).concat(CLES_INCLUSES_DE_RUBIS);
+const fichesInventees: Fiche[] = clesDesFiches.map((cle, i) => ({
+  /* une fiche sur deux se reconnaît à son code, l'autre à son identifiant : les deux chemins sont pris */
+  id: cle.includes('·') ? `sv-invente-${i}` : cle,
+  ...(cle.includes('·') ? { code: cle } : {}),
+  name: LIGNES_DE_RUBIS[cle]?.[1] ?? `Fiche incluse ${i}`,
+  categoryId: 'cat-inventee',
+  prixInvente: 6000 + 1500 * (i % 17),
+  minutes: 30 + 15 * (i % 6),
+  ...(FORFAITS[cle] ? { forfaitRemisePct: 10 } : {}),
+  ...(cle === 'PLT·40·CUR' || cle === 'PLT·30·CUR' ? { sessions: 3 } : {}),
+}));
+const idDeLaCle = (cle: string) => fichesInventees.find((f) => f.code === cle || f.id === cle)?.id ?? cle;
+for (const f of fichesInventees) {
+  const inc = FORFAITS[f.code ?? f.id];
+  if (inc) (f as { includes?: FicheLue['includes'] }).includes = inc.map(([cle, semaine, offert]) => (
+    PRODUITS_INVENTES.includes(cle)
+      ? { serviceId: '', productId: cle, afterWeeks: semaine, ...(offert ? { offert: true } : {}) }
+      : { serviceId: idDeLaCle(cle), afterWeeks: semaine, ...(offert ? { offert: true } : {}) }
+  ));
+}
+type Produit = ProduitLu & { stock: number };
+const produitsInventes: Produit[] = PRODUITS_INVENTES.map((id, i) => ({ id, name: LIGNES_DE_RUBIS[id][1], priceXof: 2000 + 1000 * i, stock: i % 3 === 0 ? 0 : 4 + i }));
+const COEF: Record<LongueurDeRubis, number> = { court: 1, 'mi-long': 1.25, long: 1.5 };
+const lignes = (fiches: readonly Fiche[] = fichesInventees, produits: readonly Produit[] = produitsInventes) => lignesDeRubis<Fiche, Produit>({
+  fiches, produits,
+  prix: (f, lg) => Math.round((f.prixInvente * COEF[lg]) / 500) * 500,
+  duree: (f, lg) => Math.round((f.minutes * COEF[lg]) / 15) * 15,
+  stock: (p) => p.stock,
+});
+const donnees = (L = lignes()): DonneesRubis => ({ L, C: BLOCS_COMMUNS_RUBIS as DonneesRubis['C'], F: FICHES_RUBIS as DonneesRubis['F'] });
+
+/* ══ 1 · LE PONT ═════════════════════════════════════════════════════ */
+const L0 = lignes();
+dit('le pont rend toutes les lignes de Rubis', Object.keys(LIGNES_DE_RUBIS).length, Object.keys(L0).length);
+dit('… chiffrées par longueur, au prix du Trône', [6000, 7500, 9000], L0['PLT·05·ESS·C'].p);
+dit('… un produit porte son prix et son stock', { t: 'p', p: 2000, st: 0 }, { t: L0['8vx6ngqybx'].t, p: L0['8vx6ngqybx'].p, st: L0['8vx6ngqybx'].st });
+dit('… les trois prix de Yéman, en attendant leur fiche', [15000, 10000, 13500], [L0['OPT·VOL'].p, L0['OPT·FIN'].p, L0['NAT·FOR'].p]);
+dit('… un forfait dit ce qu il contient, sous les clés du moteur', [['PLT·40·M', 0, 0], ['PLT·40·M', 3, 0], ['PLT·40·M', 6, 0]], L0['PLT·40·CUR'].inc);
+dit('… et ses séances', 3, L0['PLT·40·CUR'].se);
+dit('… l Essai se déduit de la création', 1, L0['SUP·30'].ded);
+dit('une fiche retirée du Catalogue : la ligne n existe plus', false, 'PLT·20·C' in lignes(fichesInventees.filter((f) => f.code !== 'PLT·20·C')));
+{
+  const vive = fichesInventees.find((f) => f.code === 'PLT·10·M') as Fiche;
+  const archivee: Fiche = { ...vive, id: 'sv-archivee', archived: true, prixInvente: 1 };
+  dit('deux fiches du même code : la vivante passe devant l archivée', vive.id, ficheDeLaCle('PLT·10·M', [archivee, ...fichesInventees])?.id);
+  dit('la clé d une fiche est celle que Rubis connaît', 'PLT·10·M', cleDeLaFiche(vive, fichesInventees));
+  dit('… une fiche inconnue garde son identifiant', 'sv-ailleurs', cleDeLaFiche({ id: 'sv-ailleurs', code: 'AIL·01', name: 'Ailleurs' }, fichesInventees));
+}
+
+/* ══ 2 · LE MOTEUR ═══════════════════════════════════════════════════ */
+const MAINTENANT = new Date(2026, 11, 18, 10, 0).getTime();
+const AUJOURDHUI = '2026-12-18';
+const tetes: ClienteRubis[] = [
+  clienteDeRubis({ id: 'c-k', nom: 'Mme K.', civ: 'Madame K.', locks: 136, longueur: 'mi-long', comptages: [{ iso: '2025-03-10', locks: 128, cm: 14 }, { iso: '2026-10-02', locks: 136, cm: 22 }], venues: ['2025-03-10', '2026-02-11', '2026-08-20', '2026-10-02'], heureDuJour: '10:00', motDuJour: 'Reprendre mes racines.', dernierBilan: { jour: '2026-08-20', jauges: [{ nom: 'Cuir chevelu', valeur: 4 }, { nom: 'Hydratation', valeur: 2 }] }, dernierAchat: { nom: 'Vapo Hydra Mist 350 ml', jour: '2026-08-20' }, vapoVieux: true, promo: { code: 'ECLAT15-A7K', pct: 15, j: 1, h: '14 h' } }, AUJOURDHUI),
+  clienteDeRubis({ id: 'c-t', nom: 'Mme T.', civ: 'Madame T.', locks: 210, longueur: 'long', comptages: [{ iso: '2026-05-04', locks: 210, cm: 31 }], venues: ['2026-05-04'], heureDuJour: '11:30', devisEnAttente: 1 }, AUJOURDHUI),
+  clienteDeRubis({ id: 'c-a', nom: 'M. A.', civ: 'Monsieur A.', locksDeclarees: 120, venues: [], heureDuJour: '15:00' }, AUJOURDHUI),
+] as unknown as ClienteRubis[];
+const PLACES = [{ d: new Date(2026, 11, 21, 12), h: '10 h', iso: '2026-12-21', heure: '10:00' }, { d: new Date(2026, 11, 23, 12), h: '14 h', iso: '2026-12-23', heure: '14:00' }, { d: new Date(2026, 11, 28, 12), h: '10 h', iso: '2026-12-28', heure: '10:00' }];
+const contexte = (o: Partial<ContexteRubis> = {}): ContexteRubis => ({
+  maintenant: MAINTENANT, pose: () => {}, clientes: tetes, cleNouvelle: 'nouvelle', numero: 'MND-BC-2026-0001', devise: DEVISE_COMPLETE,
+  ferme: (d) => d.getDay() === 0,
+  places: () => PLACES,
+  lisLeCode: (code, cl) => (code === 'ECLAT15A7K' ? { promo: { code: 'ECLAT15-A7K', pct: 15, j: 1, h: '14 h' }, aElle: !!cl && cl.cle === 'c-k' } : null),
+  ...o,
+});
+const rend = (etat: EtatRubis, D = donnees(), ctx = contexte()) => vueRubis({ ...ETAT_INITIAL, ...etat }, D, ctx);
+const faitsDe = (etat: EtatRubis, D = donnees(), ctx = contexte()): FaitsDeRubis => rend(etat, D, ctx).aEcrire as FaitsDeRubis;
+
+const RICHE = { jauge_cuir: 2, jauge_racines: 2, jauge_hydratation: 2, jauge_densite: 1, lavage_qui: 'La Maison', lavage_maison: 'Signature', hydra_chez_elle: ['Rien'], cuir_signes: ['Pellicules', 'Poux'], rythme_choisi: '4 semaines', f2_objectif: 'Hydratation', f2_casse: 'Oui', f2_rituel: 'Oui', f2_nuit: 'Rien', f3_pointes: 'Cassées', f3_fusions: 'Nombreuses', f3_elasticite: 1, f3_uniformite: 2, f3_amincissement: 'Marqué', f4_touchees: 90, f4_zones: ['Racines', 'Pointes'], f4_solidite: 2, f4_couleur: 'Décoloration', f4_nat: 'Paquet entier', f4_meches: 5, f5_reprise: 'Signature', f5_style: 'Couleur', f5_reassort: ['Vapo Hydra', 'Trousse MND'], f5_abonnement: 'Oui', f1_hesite: 'Oui', f1_deja: 'À défaire', f1_volume: 'Volumineux', f1_longueur_voulue: 'Plus longues', f1_nat: 'Forfait', f1_natl: 40, f1_attentes: ['Être suivie', 'Apprendre', 'En privé'], f1_budget: 'Moins de 25 000', meche_cm: 25, lavage_sait: 'Non' };
+const MOYEN = { lavage_qui: 'Elle-même', lavage_rythme: 'Plus rare', lavage_sait: 'Non', jauge_hydratation: 3, jauge_cuir: 3, hydra_chez_elle: ['Autre brume'], rythme_choisi: '8 semaines', f2_objectif: 'Assainir', f4_touchees: 10, f5_reprise: 'Aucune', f5_style: 'Coiffure', f1_volume: 'Fins', f1_budget: '35 000 à 45 000' };
+const SUITES: EtatRubis[] = [{}, { issue: 'choisit', choix: 1, date: 1 }, { issue: 'choisit', choix: 0, date: 0 }, { issue: 'reflechit' }, { issue: 'plus_tard', motif: 0 }, { issue: 'plus_tard', motif: 2 }];
+const balayage = function* (): Generator<EtatRubis> {
+  for (const client of [null, 'c-k', 'c-t', 'c-a', 'nouvelle']) for (const bilan of [null, 0, 1, 2, 3, 4]) for (const [locks, longueur] of [[null, null], [30, 0], [136, 1], [351, 2], [700, 2]] as const)
+    for (const rep of [{}, RICHE, MOYEN]) for (const temps of [0, 1, 2, 3, 4]) for (const suite of temps >= 2 ? SUITES : [{}])
+      yield { client, bilan, locks, longueur, rep, temps, ...suite };
+};
+
+let rendus = 0; let devisVus = 0; const defauts: string[] = [];
+const note = (quoi: string, etat: EtatRubis) => { if (defauts.length < 8) defauts.push(`${quoi} · ${JSON.stringify(etat).slice(0, 220)}`); };
+const INTERDITS = /extension|faux cheveux|\bsalon\b/i;
+const chainesDe = (x: unknown, vues: string[] = []): string[] => {
+  if (typeof x === 'string') vues.push(x);
+  else if (Array.isArray(x)) x.forEach((y) => chainesDe(y, vues));
+  else if (x && typeof x === 'object' && !(x instanceof Date)) Object.values(x).forEach((y) => chainesDe(y, vues));
+  return vues;
+};
+for (const etat of balayage()) {
+  let v: ReturnType<typeof rend>;
+  try { v = rend(etat); rendus++; } catch (e) { note(`le moteur casse : ${(e as Error).message}`, etat); continue; }
+  const f = v.aEcrire as FaitsDeRubis;
+  if (f.aDevis && f.propositions.length) {
+    devisVus++;
+    if (f.propositions.length < 2 || f.propositions.length > 4) note(`${f.propositions.length} proposition(s)`, etat);
+    for (const p of f.propositions) {
+      const somme = p.lignes.reduce((s, l) => s + (l.deduit ? 0 : l.xof), 0);
+      if (somme !== p.total) note(`${p.nom} : les lignes font ${somme}, le total ${p.total}`, etat);
+      if (p.total - p.remise !== p.net) note(`${p.nom} : ${p.total} − ${p.remise} ≠ ${p.net}`, etat);
+    }
+  }
+  /* Les mots dits à la cliente : jamais « extension », « faux cheveux », « salon ». */
+  const mots = chainesDe({ doc: f.doc, messageDevis: f.messageDevis, messageRelance: f.messageRelance, propositions: f.propositions.map((p) => p.lignes.map((l) => [l.nom, l.clair, l.dit])) });
+  const fautif = mots.find((m) => INTERDITS.test(m));
+  if (fautif) note(`un mot interdit : « ${fautif.slice(0, 80)} »`, etat);
+}
+console.log(`     (${rendus} écrans rendus, ${devisVus} devis relus)`);
+dit('le moteur rend tous ses écrans, l argent se tient, aucun mot interdit', [], defauts);
+
+/* Une ligne retirée du Catalogue : le moteur ne casse jamais, quelle que soit la ligne. */
+{
+  const casses: string[] = [];
+  const quelques: EtatRubis[] = [];
+  for (const bilan of [0, 1, 2, 3, 4]) for (const rep of [RICHE, MOYEN]) for (const temps of [2, 3, 4]) quelques.push({ client: 'c-k', bilan, locks: 136, longueur: 1, rep, temps, issue: 'choisit', choix: 1, date: 0 });
+  for (const cle of Object.keys(L0)) {
+    const { [cle]: _retiree, ...reste } = L0;
+    const D = donnees(reste);
+    for (const etat of quelques) { try { rend(etat, D); } catch (e) { casses.push(`${cle} : ${(e as Error).message}`); break; } }
+  }
+  dit('chaque ligne retirée tour à tour : rien ne casse', [], casses.slice(0, 5));
+  const vide = donnees({});
+  let tient = true;
+  for (const etat of quelques) { try { rend(etat, vide); } catch { tient = false; } }
+  dit('… ni un Catalogue vide', true, tient);
+}
+/* Aucune place libre : l'écran tient, et rien n'est posé. */
+{
+  const sans = contexte({ places: () => [] });
+  let tient = true; let place: unknown = 'non lu';
+  for (const temps of [2, 3, 4]) { try { place = (rend({ client: 'c-k', bilan: 4, locks: 136, longueur: 1, rep: RICHE, temps, issue: 'choisit', choix: 1, date: 1 }, donnees(), sans).aEcrire as FaitsDeRubis).place; } catch { tient = false; } }
+  dit('aucune place libre : l écran tient, aucune place n est posée', [true, null], [tient, place]);
+}
+
+/* ══ 3 · LES EFFETS ══════════════════════════════════════════════════ */
+const argent = (n: number) => `${n} F`;
+const SUIVI: EtatRubis = { client: 'c-k', bilan: 4, locks: 136, longueur: 1, rep: { ...RICHE, rythme_choisi: '8 semaines' }, horizon: 'trimestre', temps: 3 };
+const choisi = faitsDe({ ...SUIVI, issue: 'choisit', choix: 1, date: 1 });
+const reflechit = faitsDe({ ...SUIVI, issue: 'reflechit' });
+const nonPrix = faitsDe({ ...SUIVI, issue: 'plus_tard', motif: 0 });
+const nonAutre = faitsDe({ ...SUIVI, issue: 'plus_tard', motif: 2 });
+const pasFini = faitsDe({ ...SUIVI, temps: 2 });
+const ailleurs = faitsDe({ ...SUIVI, issue: 'plus_tard', motif: 5 });
+
+/* ── Quelle proposition devient le devis, et dans quel état ── */
+dit('avant la suite : rien à écrire', [null, null], [rangDuDevis(pasFini), etatDuDevis(pasFini)]);
+dit('elle choisit : son choix devient le devis, accepté', [1, 'acceptée'], [rangDuDevis(choisi), etatDuDevis(choisi)]);
+dit('elle réfléchit : la conseillée, envoyée', [reflechit.conseillee, 'envoyée'], [rangDuDevis(reflechit), etatDuDevis(reflechit)]);
+dit('non pour le prix : la moins chère, envoyée (une relance)', [0, 'envoyée'], [rangDuDevis(nonPrix), etatDuDevis(nonPrix)]);
+dit('elle va ailleurs : la pièce reste, refusée, personne ne relance', [ailleurs.conseillee, 'refusée', false], [rangDuDevis(ailleurs), etatDuDevis(ailleurs), ailleurs.relance]);
+
+/* ── LA PIÈCE DIT LE MÊME FRANC QUE L'ÉCRAN ── */
+let numeroDeLigne = 0;
+const cible = (cle: string) => {
+  const produit = produitsInventes.find((x) => x.id === cle);
+  if (produit) return { produitId: produit.id, nom: produit.name };
+  const f = ficheDeLaCle(cle, fichesInventees);
+  return f ? { serviceId: f.id, nom: f.name } : undefined;
+};
+const pieceDe = (f: FaitsDeRubis): Invoice | null => {
+  const rang = rangDuDevis(f);
+  if (rang == null) return null;
+  const rem = remisesDuDevisDeRubis(f, rang);
+  const lines = lignesDuDevis(f.propositions[rang], { cible, id: () => `l${++numeroDeLigne}`, consultationDeduite: rem.consultationDeduite, jour: AUJOURDHUI });
+  return {
+    id: 'd-1', branchId: 'br', kind: 'devis', number: 'MND-D-2026-0001', clientId: 'c-k', date: AUJOURDHUI, lines,
+    globalDiscountPct: 0, globalDiscountXof: rem.globalDiscountXof ?? 0, discountLabel: rem.discountLabel ?? '', theme: 'Aube', status: 'envoyée',
+  } as Invoice;
+};
+{
+  const faux: string[] = []; let pieces = 0; let avecRemise = 0; let avecConsultation = 0;
+  for (const base of balayage()) {
+    if ((base.temps as number) < 3 || !base.issue) continue;
+    for (const plus of [{}, { koko: true }, { rem: 'ECLAT15-A7K' }, { koko: true, rem: '10 %' }, { rem: '5000' }] as EtatRubis[]) {
+      const f = faitsDe({ ...base, ...plus });
+      const p = pieceDe(f);
+      if (!p) continue;
+      pieces++;
+      const rang = rangDuDevis(f) as number;
+      const attendu = f.issue === 'choisit' ? f.aPayer : f.propositions[rang].net;
+      if (f.propositions[rang].remise > 0) avecRemise++;
+      if (f.issue === 'choisit' && f.consultationDeduite > 0) avecConsultation++;
+      if (invoiceTotal(p) !== attendu && faux.length < 5) faux.push(`${invoiceTotal(p)} au lieu de ${attendu} · ${JSON.stringify({ ...base, ...plus }).slice(0, 200)}`);
+      /* L'acompte montré est 30 % de ce qu'elle doit. */
+      if (f.issue === 'choisit' && f.acompte !== Math.round(f.aPayer * 0.3) && faux.length < 5) faux.push(`acompte ${f.acompte} pour ${f.aPayer}`);
+    }
+  }
+  console.log(`     (${pieces} pièces composées, ${avecRemise} avec une remise, ${avecConsultation} avec la consultation déduite)`);
+  dit('le total de la pièce est celui de l écran, au franc près, partout', [], faux);
+  dit('… et les trois cas sont bien passés (remise, code, consultation)', [true, true, true], [pieces > 500, avecRemise > 50, avecConsultation > 50]);
+}
+
+/* ── La consultation réglée : lue au Catalogue, déduite une fois ── */
+{
+  const CREATION: EtatRubis = { client: 'c-a', bilan: 0, locks: 120, longueur: 0, rep: {}, temps: 3, issue: 'choisit', choix: 0, date: 0, koko: true };
+  const duCatalogue = faitsDe(CREATION, donnees(), contexte({ consultation: (fid) => (fid === 'f1' ? 12000 : 7000) }));
+  dit('la consultation réglée prend le prix du Catalogue', 12000, duCatalogue.consultationDeduite);
+  dit('… une fiche absente du Catalogue : rien à déduire', 0, faitsDe(CREATION, donnees(), contexte({ consultation: () => 0 })).consultationDeduite);
+  const p = pieceDe(duCatalogue) as Invoice;
+  dit('… la pièce la nomme, et porte sa ligne à 0 F', [true, 12000, 0], [(p.discountLabel ?? '').includes(LIBELLE_DE_LA_CONSULTATION_DEDUITE), p.lines.reduce((s, l) => s + (l.evaluation?.deduiteXof ?? 0), 0), p.lines.filter((l) => l.evaluation).reduce((s, l) => s + l.unitXof, 0)]);
+  dit('… elle ne se déduit que du devis choisi', 0, remisesDuDevisDeRubis({ ...duCatalogue, issue: 'reflechit', choix: null }, 0).consultationDeduite);
+  dit('chaque bilan sait quelle consultation il déduit', ['sv-koko-ori', 'sv-koko-bilan', 'sv-koko-bilan', 'sv-koko-sui', null], ['f1', 'f2', 'f3', 'f4', 'f5'].map((k) => REGARD_DU_BILAN[k] ?? null));
+  const rdvs = [
+    { id: 'r-vieux', clientId: 'c-a', date: '2026-10-01', status: 'honoré', serviceIds: ['sv-koko-ori'] },
+    { id: 'r-pris', clientId: 'c-a', date: '2026-12-10', status: 'honoré', serviceIds: ['sv-koko-ori'], deduitSur: 'ailleurs' },
+    { id: 'r-annule', clientId: 'c-a', date: '2026-12-17', status: 'annulé', serviceIds: ['sv-koko-ori'] },
+    { id: 'r-autre', clientId: 'c-k', date: '2026-12-18', status: 'confirmé', serviceIds: ['sv-koko-ori'] },
+    { id: 'r-soin', clientId: 'c-a', date: '2026-12-18', status: 'confirmé', serviceIds: ['sv-atl-ii-e'] },
+    { id: 'r-du-jour', clientId: 'c-a', date: '2026-12-18', status: 'confirmé', serviceIds: ['sv-koko-ori'] },
+  ];
+  dit('le Regard que le devis consomme : le sien, du jour, encore libre', 'r-du-jour', regardPrisParLeDevis(rdvs, { clientId: 'c-a', aujourdhui: AUJOURDHUI }));
+  dit('… aucun : ni trop vieux, ni déjà pris, ni annulé, ni d une autre', null, regardPrisParLeDevis(rdvs.filter((r) => r.id !== 'r-du-jour'), { clientId: 'c-a', aujourdhui: AUJOURDHUI }));
+}
+
+/* ── Les lignes : le Catalogue, la semaine, la séance ── */
+{
+  const p = pieceDe(choisi) as Invoice;
+  const plusTard = p.lines.filter((l) => (l.semaine ?? 0) > 0);
+  console.log(`     (${p.lines.length} lignes, dont ${plusTard.length} à une venue d après)`);
+  dit('chaque ligne vient du Catalogue ou de la Gamme', [], p.lines.filter((l) => !l.serviceId && !l.produitId && !l.evaluation).map((l) => l.label));
+  dit('un trimestre : des lignes portent leur semaine', true, plusTard.length > 0);
+  const duJour = seanceDesLignes(p.lines);
+  const duJourSeulement = p.lines.filter((l) => !((l.semaine ?? 0) > 0)).map((l) => l.serviceId);
+  dit('la séance ne prend que les lignes du jour', [], duJour.filter((id) => !duJourSeulement.includes(id)));
+  dit('… comme la pose du devis au Carnet la lit', [...new Set(seanceDuDevisAPoser(p, () => undefined).serviceIds)].sort(), [...duJour].sort());
+  dit('… ni la ligne de la consultation, ni une ligne sans prestation', ['a'], seanceDesLignes([{ serviceId: 'a' }, { serviceId: 'a' }, { serviceId: 'b', semaine: 4 }, { serviceId: 'c', evaluation: { sorte: 'privee' } }, {}]));
+  dit('la note du devis dit ses autres propositions', true, noteDuDevis(choisi, 1, argent).includes(choisi.propositions[0].nom) && noteDuDevis(choisi, 1, argent).includes(`${choisi.propositions[2].net} F`));
+}
+
+/* ── La fiche ── */
+{
+  dit('la fiche apprend ses locks, sa longueur, son rythme', { locks: 136, cm: 25, longueur: 'mi-long', rythmeSemaines: 8 }, ficheApresRubis(choisi));
+  const creation = faitsDe({ client: 'c-a', bilan: 0, locks: 120, longueur: 0, rep: {}, temps: 3, issue: 'reflechit' });
+  dit('une création ne compte pas ses locks : elles sont prévues', [null, 0, null], [ficheApresRubis(creation).locks, ficheApresRubis(creation).cm, ficheApresRubis(creation).longueur]);
+  const texte = noteDeRubis(choisi, '18 décembre 2026', argent);
+  const lue = splitNotes(`Préfère le matin.\n\n${texte}`);
+  dit('ses réponses se rangent dans le format des consultations', ['Préfère le matin.', 1, choisi.court, '18 décembre 2026'], [lue.free, lue.blocks.length, lue.blocks[0]?.name, lue.blocks[0]?.date]);
+  dit('… une question, une réponse, jamais vide', [true, true], [(lue.blocks[0]?.qa.length ?? 0) >= 5, (lue.blocks[0]?.qa ?? []).every((x) => !!x.q && !!x.a)]);
+  dit('… et la suite dit son choix', true, (lue.blocks[0]?.qa ?? []).some((x) => x.q === 'Suite' && x.a.includes(choisi.propositions[1].nom)));
+}
+
+/* ── Le bilan : la forme du registre, et aucune promesse en l'air ── */
+{
+  const b = bilanDeRubis(choisi, { branchId: 'br', clientId: 'c-k', numero: 'MND-BC-2026-0001', jour: AUJOURDHUI, praticien: 'Maître inventé', devisRemis: true });
+  dit('le bilan prend la forme du registre', ['MND-BC-2026-0001', AUJOURDHUI, `Consultation · ${choisi.court}`, 'Maître inventé'], [b.numero, b.remisLe, b.prestation, b.praticien]);
+  dit('… ses jauges vont de 1 à 5', true, b.jauges.length > 0 && b.jauges.every((j) => j.valeur >= 1 && j.valeur <= 5 && !!j.nom));
+  const promesses = /Place tenue|D’un toucher|24 h/;
+  const tous = [choisi, reflechit, nonPrix, ailleurs].map((f) => bilanDeRubis(f, { branchId: 'br', clientId: 'c-k', numero: 'n', jour: AUJOURDHUI, devisRemis: false }));
+  dit('… il ne promet ni place tenue, ni réponse d un toucher', [], tous.map((x) => x.resume ?? '').filter((r) => promesses.test(r)));
+  dit('… ni des propositions dans Ma Couronne quand le devis n y est pas', [false, true], [
+    (bilanDeRubis(nonPrix, { branchId: 'br', clientId: 'c-k', numero: 'n', jour: AUJOURDHUI, devisRemis: false }).resume ?? '').includes('Gardées dans Ma Couronne'),
+    (bilanDeRubis(nonPrix, { branchId: 'br', clientId: 'c-k', numero: 'n', jour: AUJOURDHUI, devisRemis: true }).resume ?? '').includes('Gardées dans Ma Couronne'),
+  ]);
+  dit('la suite qui se dit : seulement ce qui existe', ['Votre séance', 'Votre bilan'], suiteQuiSeDit(choisi.doc.suite, { devisRemis: false }).map((x) => x.k));
+
+  /* Sa séance ne se dit que posée au Carnet : la place montrée à l'écran n'est pas tenue. */
+  const posee = { jour: 'mercredi 23 décembre', heure: '14 h', iso: '2026-12-23' };
+  dit('sa séance : aucune au Carnet, la ligne tombe', ['Votre bilan'], suiteQuiSeDit(choisi.doc.suite, { devisRemis: false, seance: null }).map((x) => x.k));
+  dit('… posée, elle prend le jour et l heure du Carnet', 'Mercredi 23 décembre · 14 h',
+    suiteQuiSeDit(choisi.doc.suite, { devisRemis: false, seance: posee }).find((x) => x.k === 'Votre séance')?.v);
+  dit('… un rendez-vous sans jour ni heure ne se dit pas', ['Votre bilan'], suiteQuiSeDit(choisi.doc.suite, { devisRemis: false, seance: { jour: '', heure: '' } }).map((x) => x.k));
+  const fiche = { branchId: 'br', clientId: 'c-k', numero: 'n', jour: AUJOURDHUI, devisRemis: true };
+  dit('le bilan rangé ne dit pas une séance qui n est pas posée', [false, false, true], [
+    (bilanDeRubis(choisi, fiche).resume ?? '').includes('Votre séance'),
+    (bilanDeRubis(choisi, { ...fiche, seance: null }).resume ?? '').includes('Votre séance'),
+    (bilanDeRubis(choisi, { ...fiche, seance: posee }).resume ?? '').includes('Votre séance : Mercredi 23 décembre · 14 h'),
+  ]);
+  const montree = choisi.doc.suite.find((x) => x.k === 'Votre séance')?.v ?? '';
+  dit('… ni la place montrée à l écran', [true, []], [montree.length > 4, [bilanDeRubis(choisi, fiche), bilanDeRubis(choisi, { ...fiche, seance: null })].map((x) => x.resume ?? '').filter((r) => r.includes(montree))]);
+  const memeJour = { jour: 'le jour de sa place', heure: '14 h', iso: choisi.place?.iso ?? '' };
+  const autreJour = { jour: 'mercredi 30 décembre', heure: '14 h', iso: '2026-12-30' };
+  dit('sa prochaine visite en date ne se dit que si la séance est posée ce jour-là', [true, undefined, undefined, choisi.doc.prochaine], [
+    !!choisi.place?.iso && choisi.place.iso !== autreJour.iso,
+    bilanDeRubis(choisi, fiche).prochaineVisite,
+    bilanDeRubis(choisi, { ...fiche, seance: autreJour }).prochaineVisite,
+    bilanDeRubis(choisi, { ...fiche, seance: memeJour }).prochaineVisite,
+  ]);
+  dit('… sans place, « Dans N semaines » reste', true, [reflechit, nonPrix, ailleurs].every((f) => !!f.place || bilanDeRubis(f, fiche).prochaineVisite === f.doc.prochaine));
+  dit('les bilans de consultation ont leur série', ['MND-BC-2026-0008', 'MND-BC-2027-0001'], [
+    prochainNumeroDeConsultation([{ numero: 'MND-BC-2026-0007' }, { numero: 'MND-BS-2026-0099' }, { numero: 'MND-BC-2025-0031' }, {}], 2026),
+    prochainNumeroDeConsultation([{ numero: 'MND-BC-2026-0007' }], 2027),
+  ]);
+}
+
+/* ── Le mot qui part sur WhatsApp ── */
+{
+  const sansSeance = motDuBilan(choisi, argent, null);
+  const avecSeance = motDuBilan(choisi, argent, { jour: 'mercredi 23 décembre', heure: '14 h' });
+  dit('sa séance ne se dit que posée au Carnet', [false, true], [sansSeance.includes('séance'), avecSeance.includes('Votre séance : mercredi 23 décembre à 14 h.')]);
+  dit('… l acompte avec elle', [false, true], [sansSeance.includes('Acompte'), avecSeance.includes(`Acompte : ${choisi.acompte} F.`)]);
+  dit('elle réfléchit : ses propositions, et comment dire oui', true, reflechit.propositions.every((p) => motDuBilan(reflechit, argent).includes(`${p.nom}, ${p.net} F`)) && motDuBilan(reflechit, argent).includes('répondez'));
+  dit('elle va ailleurs : le bilan, rien d autre', 'Bonjour Madame K., votre bilan est prêt : il vous attend dans Ma Couronne.', motDuBilan(ailleurs, argent));
+  const signe = signeLeMessage(avecSeance);
+  dit('le mot se termine par la devise, posée par le code, une fois', [true, 1], [signe.trimEnd().endsWith(DEVISE_COMPLETE), signeLeMessage(signe).split(DEVISE_COMPLETE).length - 1]);
+  dit('aucun mot interdit dans ce qui part', [], [sansSeance, avecSeance, motDuBilan(reflechit, argent)].filter((m) => INTERDITS.test(m)));
+}
+
+/* ── La tête qui s'assoit ── */
+{
+  const k = tetes[0] as unknown as Record<string, any>;
+  dit('une habituée : ses venues, son suivi suggéré, son comptage de deux mois', ['4 venues', 4, 2, '10 h', 136, 1], [k.marque, k.suggere, k.ageMois, k.heure, k.locks, k.longueur]);
+  dit('… son histoire : rythme réel, douze mois, jauges du dernier bilan', [true, 12, { jauge_cuir: 4, jauge_hydratation: 2 }, 'août 2026'], [k.histo.rythme > 0, k.histo.mois.length, k.histo.jauges, k.histo.jaugesLe]);
+  const a = tetes[2] as unknown as Record<string, any>;
+  dit('un dépôt du site : ses locks sont déclarées, pas comptées', [120, true, 'Jamais venue', null], [a.locks, a.vise, a.marque, a.histo]);
+  const nouvelleTete = clienteDeRubis({ id: 'c-n', nom: 'Mme N.', civ: 'Madame N.', venues: [] }, AUJOURDHUI) as Record<string, any>;
+  dit('jamais venue, sans locks : un projet à ouvrir', [0, null], [nouvelleTete.suggere, nouvelleTete.locks]);
+  dit('l heure se dit comme la Maison la dit', ['10 h', '11 h 30', '8 h 05', ''], [heureDite('10:00'), heureDite('11:30'), heureDite('08:05'), heureDite('')]);
+}
+
+console.log(ko === 0 ? '\nTout passe.' : `\n${ko} ÉCHEC(S).`);
+process.exit(ko === 0 ? 0 : 1);

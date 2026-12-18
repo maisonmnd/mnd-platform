@@ -1,5 +1,5 @@
 import { lazy, type LazyExoticComponent, type ComponentType } from 'react';
-import { Sun, Sparkles, Smartphone, Coins, Compass, Bot, TrendingUp, UserRoundCheck, FolderKanban, ListTodo, Clapperboard, Activity, BadgeCheck, HeartHandshake, BarChart3, BookOpen, CalendarDays, ClipboardCheck, ClipboardList, Crown, Drama, FileSignature, FileText, FlaskConical, Gift, GraduationCap, Hammer, HandCoins, Handshake, MessageCircle, Handshake as PoigneeDeMain, HeartPulse, Inbox, KeyRound, Landmark, LayoutDashboard, Lightbulb, LineChart, ListChecks, MapPin, Megaphone, MessageSquare, MessagesSquare, Mic, MonitorPlay, NotebookPen, Palette, PieChart, CalendarClock, PiggyBank, QrCode, Radio, ReceiptText, Repeat, Scale, ScrollText, Settings, ShieldCheck, ShoppingBag, SquareKanban, Star, Store, Users, UsersRound, Wallet, type LucideIcon } from 'lucide-react';
+import { Gem, Sun, Sparkles, Smartphone, Coins, Compass, Bot, TrendingUp, UserRoundCheck, FolderKanban, ListTodo, Clapperboard, Activity, BadgeCheck, HeartHandshake, BarChart3, BookOpen, CalendarDays, ClipboardCheck, ClipboardList, Crown, Drama, FileSignature, FileText, FlaskConical, Gift, GraduationCap, Hammer, HandCoins, Handshake, MessageCircle, Handshake as PoigneeDeMain, HeartPulse, Inbox, KeyRound, Landmark, LayoutDashboard, Lightbulb, LineChart, ListChecks, MapPin, Megaphone, MessageSquare, MessagesSquare, Mic, MonitorPlay, NotebookPen, Palette, PieChart, CalendarClock, PiggyBank, QrCode, Radio, ReceiptText, Repeat, Scale, ScrollText, Settings, ShieldCheck, ShoppingBag, SquareKanban, Star, Store, Users, UsersRound, Wallet, type LucideIcon } from 'lucide-react';
 
 /* Registre des routes du Trône, groupées par DÉPARTEMENT.
    Le module d'un écran (routes/<dossier>/) dit d'où il vient, pas où il se range :
@@ -149,6 +149,9 @@ const NAV_DES_ECRANS: TroneGroup[] = [
       { path: '/entre-deux', label: 'Entre deux séances', icon: HeartPulse, Component: lazy(() => import('./clients/EntreDeuxSeances')) },
       { path: '/demandes', label: 'Les demandes', icon: Inbox, Component: lazy(() => import('./clients/Demandes')) },
       { path: '/consultations', label: 'Consultations', icon: ClipboardList, Component: lazy(() => import('./clients/Consultations')) },
+      /* RUBIS, LA CONSULTATION QUI CONSTRUIT SON DEVIS (18 décembre 2026, maquette validée en dix-neuf passes) : la cliente
+         s'assoit, cinq bilans, le devis se compose à mesure, puis son choix, sa séance, son bilan. Le moteur : shared/rubis-vue-pur. */
+      { path: '/la-consultation', label: 'La consultation', icon: Gem, Component: lazy(() => import('./clients/rubis/LaConsultation')) },
     ],
   },
   {
@@ -409,7 +412,9 @@ export const REUNIONS: readonly Reunion[] = [
   { hote: '/conversations', titre: 'Conversations', onglets: [{ path: '/conversations', label: 'WhatsApp' }, { path: '/discussions', label: 'Le chat du site' }, { path: '/appels', label: 'Les envois programmés' }] },
   /* DEMANDES, REVENUE DANS LA BARRE — 1er décembre 2026 (« La prochaine
      action », choix C02) : une des cinq entrées du haut, sous son nom court. */
-  { hote: '/demandes', titre: 'Demandes', onglets: [{ path: '/demandes', label: 'Les demandes' }, { path: '/consultations', label: 'Les consultations' }] },
+  /* RUBIS (18 décembre 2026) : la consultation qui construit son devis entre ici en onglet, à côté des consultations
+     qu'elle remplace peu à peu. Pas une rubrique de plus dans la barre. */
+  { hote: '/demandes', titre: 'Demandes', onglets: [{ path: '/demandes', label: 'Les demandes' }, { path: '/consultations', label: 'Les consultations' }, { path: '/la-consultation', label: 'Nouvelle consultation' }] },
   /* RENDEZ-VOUS — 1er décembre 2026 (choix C02) : le Calendrier et le Carnet
      sous une seule entrée, deux onglets, les mêmes écrans sans rien leur
      retirer. Chacun garde son adresse et sa clef. */
@@ -606,7 +611,7 @@ export const ANCIENS_DOMAINES: Record<string, string[]> = {
    un : la table ci-dessus ne se met pas à jour. Il s'ouvre par son
    département seul. On les NOMME ici, pour que la barre et la photographie
    restent vérifiables : un écran absent des deux listes est un oubli. */
-export const ECRANS_NES_APRES_LES_DEPARTEMENTS: readonly string[] = ['/d-ou-elles-viennent', '/tpe-de-poche', '/compte-courant', '/equilibre', '/point', '/parrainages', '/cartes-cadeaux', '/secretariat', '/centre-de-commande', '/atelier-des-contenus', '/chiffre-des-prestations', '/prets-personnel', '/entre-deux', '/discussions', '/projets', '/mes-taches', '/agents', '/avis-google', '/previsions', '/perle', '/audience', '/dictee', '/assistants', '/la-journee', '/paiements', '/pourboires', '/mtn', '/besoins', '/classement', '/demander', '/occupation', '/', '/tresorerie', '/devis-en-direct'];
+export const ECRANS_NES_APRES_LES_DEPARTEMENTS: readonly string[] = ['/la-consultation', '/d-ou-elles-viennent', '/tpe-de-poche', '/compte-courant', '/equilibre', '/point', '/parrainages', '/cartes-cadeaux', '/secretariat', '/centre-de-commande', '/atelier-des-contenus', '/chiffre-des-prestations', '/prets-personnel', '/entre-deux', '/discussions', '/projets', '/mes-taches', '/agents', '/avis-google', '/previsions', '/perle', '/audience', '/dictee', '/assistants', '/la-journee', '/paiements', '/pourboires', '/mtn', '/besoins', '/classement', '/demander', '/occupation', '/', '/tresorerie', '/devis-en-direct'];
 
 /** L'ancien domaine d'un écran, celui d'avant les départements. */
 export const ancienDomaineDe = (path: string): string | undefined =>

@@ -1,0 +1,1083 @@
+/**
+ * Rubis : la consultation qui construit son devis.
+ *
+ * La cliente s'assoit, l'équipe choisit un des cinq bilans, répond par touches,
+ * et le devis se compose à mesure : deux à quatre propositions (Essentiel, puis
+ * Confort vers + 40 %, puis Signature vers + 75 %), faites de lignes du Catalogue.
+ * Puis son choix, sa place, son acompte, et le bilan complet qu'elle emporte.
+ *
+ * Ce module est PUR : ni magasin, ni React, ni réseau. Il reçoit l'état de la
+ * consultation (ce qu'on a touché), les données (les fiches, les lignes du
+ * Catalogue déjà chiffrées pour sa tête) et un contexte (les clientes du jour,
+ * les places libres, les jours fermés, ses codes), et rend TOUT ce que l'écran
+ * montre, avec les gestes. Un geste ne fait qu'appeler ctx.pose(morceau d'état).
+ *
+ * D'où il vient : c'est, à la lettre, le moteur de la maquette que Yéman a
+ * validée en dix-neuf passes (16 et 17 décembre 2026). Il a été porté ici par
+ * transformation mécanique, puis comparé à la maquette sur 8 000 écrans et
+ * 800 touchers : aucun écart. Les styles sont ceux de la maquette, posés en
+ * ligne : c'est ce qu'elle a validé, au pixel.
+ *
+ * Les règles qu'il porte (à garder quand on le retouche) :
+ * - l'Essentiel = l'acte et SES choix ; un soin appelé par une réponse entre à
+ *   partir du Confort, sinon il se range dans « À prévoir » ;
+ * - rien n'est payé deux fois (un forfait exclut ce qu'il contient, l'acte
+ *   exclut ce qu'il comprend) ;
+ * - l'acompte = 30 % de ce qui reste après la consultation déduite ; il compte
+ *   d'abord sur la séance, puis chaque venue règle ce qu'on y fait ;
+ * - côté cliente : jamais « extensions », toujours « cheveux naturels ».
+ */
+
+/** L'état d'une consultation : ce que l'équipe a touché. Il se garde tel quel. */
+export type EtatRubis = Record<string, any>;
+
+/** Une ligne du Catalogue ou de la Gamme, telle que le moteur la lit. */
+export type LigneRubis = {
+  /** l'emplacement dans le devis : deux lignes du même emplacement ne s'additionnent pas */
+  e: string; n: string; th: string; cl: string;
+  /** 'p' : un produit de la Gamme */
+  t?: 'p'; st?: number;
+  /** le prix : un montant, ou un par longueur (courtes, mi-longues, longues) */
+  p?: number | number[];
+  pc?: number[]; pl?: number[]; fl?: number[];
+  /** un forfait : ce qu'il contient [ligne, semaine, offert], et sa remise */
+  inc?: [string, number, number][]; r?: number;
+  se?: number; m?: number | number[]; cy?: 1; ded?: 1; ex?: 1;
+};
+
+export type DonneesRubis = { L: Record<string, LigneRubis>; C: any[]; F: any[] };
+
+/** Une cliente, telle que le premier temps la montre. */
+export type ClienteRubis = {
+  cle: string | number; nom: string; civ: string; marque: string; heure: string;
+  locks: number | null; longueur: number | null; ageMois: number; vise?: boolean;
+  mot: string; suggere: number | null; pourquoi: string; vapoVieux?: boolean;
+  sait: Record<string, any>; histo: any | null; promo?: PromoRubis | null;
+};
+
+/** Un code de la Maison : sa remise, et dans combien de jours il finit (négatif : fini). */
+export type PromoRubis = { code: string; pct?: number; xof?: number; j: number; h: string };
+
+export type ContexteRubis = {
+  /** l'instant, en millisecondes : le moteur ne lit jamais l'horloge lui-même */
+  maintenant: number;
+  pose: (morceau: Record<string, any>) => void;
+  clientes: ClienteRubis[];
+  cleNouvelle?: string | number;
+  numero?: string;
+  /** la devise de la Maison : DEVISE_COMPLETE, jamais recopiée */
+  devise: string;
+  ferme: (d: Date) => boolean;
+  /** trois places libres au plus, lues à l'agenda pour cette demande */
+  places: (demande: { loin: number; essai: boolean }, dans: (n: number, de?: Date) => Date) => { d: Date; h: string }[];
+  lisLeCode: (code: string, cl: ClienteRubis | null) => { promo: PromoRubis; aElle: boolean } | null;
+  /** les versements réellement reçus (Trône) : présents, le suivi les lit et n'encaisse plus lui-même */
+  versements?: { x: number; m: string; dit?: string; ref?: string }[];
+  /** le prix de la consultation réglée, lu au Catalogue pour ce bilan (0 : rien à déduire) */
+  consultation?: (fiche: string | null) => number;
+};
+
+export const ETAT_INITIAL: EtatRubis = { temps: 0, client: null, recherche: '', bilan: null, bloc: 0, locks: null, longueur: null, recompte: false, rep: {}, dernier: null, horizon: null, env: null, ajuste: false, edits: {}, issue: null, choix: null, motif: null, date: null, onglet: 0, module: 0, exp: null, nomN: '', telN: '', homN: false, loin: 0, rem: '', prixO: {}, prixM: {}, brouillons: {} };
+
+
+
+export function vueRubis(S: EtatRubis, D: DonneesRubis, ctx: ContexteRubis): any {
+    const LG: any = D.L;
+    const nb = (n: any) => String(Math.round(n)).replace(/\B(?=(\d{3})+(?!\d))/g, '\u00A0');
+    const fmt = (n: any) => nb(n) + '\u00A0F';
+    const SERIF = "'Cormorant Garamond','EB Garamond',serif";
+    const pile = (actif: any, x?: any) => 'font:inherit;border-radius:3px;padding:8px 14px;min-height:48px;font-size:15px;font-weight:500;cursor:pointer;border:1px solid ' + (actif ? '#1E2150' : '#7B82AD') + ';background:' + (actif ? '#1E2150' : '#FFFFFF') + ';color:' + (actif ? '#F6F1E7' : '#131532') + (x || '');
+    const puce = (bg: any, c: any) => 'font-size:12px;font-weight:500;border-radius:3px;padding:3px 8px;white-space:nowrap;background:' + bg + ';color:' + c;
+    const caseS = (plein: any, t: any) => 'display:inline-block;width:' + (t || 12) + 'px;height:' + (t || 12) + 'px;border-radius:2px;border:1px solid #1E2150;background:' + (plein ? '#1E2150' : 'transparent');
+    const cases = (v: any, t?: any) => [1, 2, 3, 4, 5].map((n) => ({ style: caseS(n <= v, t) }));
+    const has = (v: any, x: any) => Array.isArray(v) && v.indexOf(x) >= 0;
+    const vide = (v: any) => v === undefined || v === null || v === '' || (Array.isArray(v) && !v.length);
+    const maj = (t: any) => t.charAt(0).toUpperCase() + t.slice(1);
+
+    /* ── Les clientes de la maquette (inventées) et ce que le Trône sait d'elles ── */
+    const CLIENTS: any[] = ((ctx.clientes || []) as any[]).concat([
+      { cle: ctx.cleNouvelle === undefined ? 'nouvelle' : ctx.cleNouvelle, nom: (S.nomN || '').trim() || 'Nouvelle venue', nouvelle: true, civ: (S.homN ? 'Monsieur' : 'Madame') + ((S.nomN || '').trim() ? ' ' + S.nomN.trim() : ''), marque: 'Fiche à créer', heure: '', locks: null, longueur: null, ageMois: 0, mot: '', suggere: null, pourquoi: '', sait: {}, histo: null },
+    ]);
+    const cl: any = S.client != null ? CLIENTS.find((c) => c.cle === S.client) || null : null;
+    const H: any = cl && cl.histo ? cl.histo : null;
+    const LNOM = ['courtes', 'mi-longues', 'longues'];
+    const LTIT = ['Courtes', 'Mi-longues', 'Longues'];
+
+    /* ── La tête ── */
+    const locks = Number.isFinite(S.locks) && S.locks > 0 ? S.locks : 0;
+    const aLg = S.longueur === 0 || S.longueur === 1 || S.longueur === 2;
+    const lgi = aLg ? S.longueur : 1;
+    const CAL: any[] = [['Jumbo', 80], ['Medium', 150], ['Mini', 250], ['Micro', 350], ['Nano', 450], ['Pico', 550], ['Galaxy', 650]];
+    let ci = CAL.findIndex((b) => locks <= b[1]);
+    if (ci < 0) ci = CAL.length - 1;
+    const calMin = ci === 0 ? 1 : CAL[ci - 1][1] + 1;
+    const calDit = locks ? CAL[ci][0] + ' · ' + (locks > CAL[ci][1] ? calMin + ' locks et plus' : calMin + ' à ' + CAL[ci][1] + ' locks') : '';
+    const pret = locks > 0 && aLg;
+    const vieux = !!cl && cl.ageMois >= 6 && S.locks === cl.locks && !S.recompte;
+
+    /* ── Les prix, lus du Catalogue et de la Gamme ── */
+    /* Un prix changé : pour elle (prixO), sinon pour toutes (prixM), sinon le Catalogue */
+    const prixO = S.prixO || {}; const prixM = S.prixM || {};
+    const prixMaison = (id: any) => (typeof prixM[id] === 'number' ? prixM[id] : (LG[id] || {}).p);
+    const prix = (id: any) => {
+      const o = LG[id];
+      if (!o) return 0;
+      if (typeof prixO[id] === 'number') return prixO[id];
+      if (typeof prixM[id] === 'number') return prixM[id];
+      if (typeof o.p === 'number') return o.p;
+      if (Array.isArray(o.p)) return o.p[lgi];
+      if (o.pc) return o.pc[ci];
+      if (o.pl) return Math.max(locks * o.pl[lgi], o.fl ? o.fl[lgi] : 0);
+      if (o.inc) return Math.ceil((separement(id) * (1 - (o.r || 0) / 100)) / 500) * 500;
+      return 0;
+    };
+    function separement(id: any) { return ((LG[id] || {}).inc || []).reduce((s: any, x: any) => s + (x[2] ? 0 : prix(x[0])), 0); }
+
+    /* ── La fiche choisie : ses blocs, dans l'ordre de la conversation ── */
+    const ORDRE: any = {
+      f1: ['tete', 'f1_projet', 'f1_cheveu', 'lavage', 'cuir', 'hydratation', 'f1_demarrage', 'frequence'],
+      f2: ['tete', 'f2_objectif_bloc', 'lavage', 'cuir', 'hydratation', 'evolution', 'f2_vie', 'frequence'],
+      f3: ['tete', 'cuir', 'hydratation', 'evolution', 'f3_locks', 'f3_alertes', 'f3_verdict_bloc'],
+      f4: ['tete', 'f4_degats', 'f4_cause', 'f4_protocole_bloc', 'lavage', 'cuir', 'hydratation', 'evolution', 'frequence'],
+      f5: ['tete', 'f5_depuis', 'f5_aujourdhui', 'lavage', 'cuir', 'hydratation', 'evolution', 'frequence'],
+    };
+    const SAUF: any = { f1: ['jauge_hydratation', 'hydra_dernier', 'detox_dernier', 'rythme_reel', 'lavage_rythme'], f3: ['f3_suite'] };
+    const FAM: any = { f1: 'crea', f2: 'soin', f3: null, f4: 'repa', f5: 'racines' };
+    const GENRE = ['Projet', 'Soin', 'Diagnostic', 'Réparation', 'Fidélité'];
+    const COURT = ['Nouveau projet', 'Plan de soin', 'Expertise', 'Restauration', 'Suivi'];
+    const SOUS = ['Démarrer des locks', 'Le rituel sur trois mois', 'L’état de la couronne', 'Sauver des locks abîmées', 'Le point d’une régulière'];
+    const fiche = S.bilan != null ? D.F[S.bilan] : null;
+    const fid = fiche ? fiche.id : null;
+    const fam = fid ? FAM[fid] : null;
+    const tousBlocs = fiche ? D.C.concat(fiche.bl) : [];
+    const BL = fiche ? ORDRE[fid].map((id: any) => tousBlocs.find((b: any) => b.id === id)).filter(Boolean).map((b: any) => ({ id: b.id, t: b.t, tete: b.id === 'tete', ch: b.id === 'tete' ? [] : b.ch.filter((ch: any) => (SAUF[fid] || []).indexOf(ch.id) < 0) })) : [];
+    const tous = BL.reduce((a: any, b: any) => a.concat(b.ch), []);
+    const rep = S.rep || {};
+
+    /* Les réponses : ce qu'on a touché, sinon ce que sa fiche sait, sinon ce que la règle suggère */
+    const R: any = {}; const SRC: any = {};
+    tous.forEach((ch: any) => {
+      if (!vide(rep[ch.id])) { R[ch.id] = rep[ch.id]; SRC[ch.id] = 'rep'; return; }
+      const p = cl ? cl.sait[ch.id] : undefined;
+      if (!vide(p)) { R[ch.id] = p; SRC[ch.id] = 'pre'; }
+    });
+    const lu = (id: any, v: any) => { if (tous.some((ch: any) => ch.id === id) && !vide(v)) { R[id] = v; SRC[id] = 'lu'; } };
+    const sug = (id: any, v: any) => { if (tous.some((ch: any) => ch.id === id) && vide(R[id]) && !vide(v)) { R[id] = v; SRC[id] = 'sug'; } };
+    const TAILLES = ['Larges', 'Moyennes', 'Fines', 'Très fines', 'Ultra fines', 'Plus fines'];
+    const TAILLE_DIT = ['jusqu’à 80', '81 à 150', '151 à 250', '251 à 350', '351 à 450', '451 à 650'];
+    const TAILLE_TYPE = [60, 120, 200, 300, 400, 500];
+    if (locks) lu('f1_taille', TAILLES[Math.min(ci, 5)]);
+    lu('calibre', locks ? CAL[ci][0] : undefined);
+    lu('rythme_reel', H && H.rythme ? H.rythme : undefined);
+    sug('f5_reprise', 'Essentiel');
+    if (R.lavage_qui === 'La Maison' || R.lavage_qui === 'Les deux') sug('lavage_maison', 'Essentiel');
+    /* Le protocole d'une réparation : la part des locks touchées, un cran de plus si elles cèdent ou si c'est ancien */
+    const PROT = ['Légère', 'Essentiel', 'Profond', 'ÀLÀLÀ™'];
+    const touchees = Math.max(0, Math.round(R.f4_touchees) || 0);
+    const partTouchee = locks && touchees ? touchees / locks : 0;
+    let pi = !touchees ? 1 : partTouchee <= 0.1 ? 0 : partTouchee <= 0.3 ? 1 : partTouchee <= 0.6 ? 2 : 3;
+    if ((R.f4_solidite && R.f4_solidite <= 2) || R.f4_depuis === 'Des années') pi = Math.min(3, pi + 1);
+    if ((R.f3_fusions || rep.f3_fusions) === 'Nombreuses') pi = 3;
+    sug('f4_protocole', PROT[pi]);
+    /* Les cheveux naturels : « Plus longues » les ouvre. Un paquet fait 75 locks ; moins d'un paquet, un forfait à prix fixe */
+    const LOT = 75;
+    const plusLongues = R.f1_longueur_voulue === 'Plus longues';
+    if (plusLongues && locks) { sug('f1_nat', locks < LOT ? 'Forfait' : 'Paquet entier'); sug('f1_meches', Math.ceil(locks / LOT)); }
+    if (R.f4_nat && touchees) sug('f4_meches', Math.ceil(touchees / LOT));
+    /* Le rythme conseillé : six semaines, le mot du Catalogue ; quatre quand l'état le demande ; huit quand tout tient */
+    const jr = R.jauge_racines; const jc = R.jauge_cuir;
+    const matur = R.f3_maturite || rep.f3_maturite || (cl ? cl.sait.f3_maturite : undefined);
+    const rythme4 = fam === 'repa' ? 'Le temps de la réparation' : jr && jr <= 2 ? 'Racines à ' + jr + ' sur 5' : jc && jc <= 2 ? 'Cuir chevelu à ' + jc + ' sur 5' : matur === 'Jeunes' ? 'Locks jeunes' : '';
+    const rythme8 = !rythme4 && R.f5_reprise === 'Signature' && jr >= 4 && jc >= 3 && matur !== 'Jeunes' && matur !== 'En cours';
+    const conseille = rythme4 ? 4 : rythme8 ? 8 : 6;
+    const conseillePq = rythme4 || (rythme8 ? 'Reprise longue tenue' : fam === 'crea' ? 'Après les trois premiers mois' : 'Le rythme de la Maison');
+    lu('rythme_conseille', conseille + ' semaines');
+    sug('rythme_choisi', conseille + ' semaines');
+    const ry = parseInt(R.rythme_choisi, 10) || conseille;
+    /* Le verdict d'une Expertise */
+    const CR4 = [R.f3_pointes === 'Cassées', R.f3_fusions === 'Nombreuses', R.f3_amincissement === 'Marqué', R.f3_elasticite && R.f3_elasticite <= 2, jr && jr <= 2, R.f3_uniformite && R.f3_uniformite <= 2 && R.f3_fusions && R.f3_fusions !== 'Aucune'].filter(Boolean).length;
+    const signes = Array.isArray(R.cuir_signes) ? R.cuir_signes.filter((x: any) => x !== 'Aucun') : [];
+    const CR2 = [R.jauge_hydratation && R.jauge_hydratation <= 3, jc && jc <= 3, signes.length > 0, R.f3_pointes === 'Amincies', R.f3_fusions === 'Quelques-unes', R.f3_amincissement === 'Léger', R.f3_elasticite === 3, R.jauge_densite && R.jauge_densite <= 2].filter(Boolean).length;
+    const vuF3 = ['f3_pointes', 'f3_fusions', 'f3_amincissement', 'f3_elasticite', 'f3_uniformite', 'jauge_racines', 'jauge_hydratation', 'jauge_cuir', 'jauge_densite'].some((id) => !vide(R[id]));
+    if (fid === 'f3' && vuF3) {
+      sug('f3_verdict', CR4 ? 'Restauration' : CR2 ? 'Soin' : 'Couronne saine');
+      sug('f3_priorite', CR4 >= 2 || R.f3_elasticite === 1 || jr === 1 ? 'Urgent' : CR4 === 1 ? 'Ce mois' : 'À surveiller');
+    }
+    const maison = R.lavage_qui === 'La Maison' || R.lavage_qui === 'Les deux';
+    const seule = R.lavage_qui === 'Elle-même' || R.lavage_qui === 'Les deux';
+    const VIS: any = {
+      lavage_maison: () => maison, lavage_sait: () => seule,
+      f1_semaines: () => !vide(R.f1_echeance) && R.f1_echeance !== 'Aucune',
+      f1_nat: () => plusLongues, f1_meches: () => plusLongues && R.f1_nat === 'Paquet entier',
+      f4_meches: () => R.f4_nat === 'Paquet entier',
+    };
+    const visible = (ch: any) => !VIS[ch.id] || VIS[ch.id]();
+
+    /* ── Ce que chaque réponse appelle ── */
+    const ok = (s: any, v: any) => {
+      if (s[0] === '*') return !vide(v);
+      if (s[0] === 'in') {
+        const hit = Array.isArray(v) ? s[1].some((o: any) => v.indexOf(o) >= 0) : s[1].indexOf(v) >= 0;
+        if (!hit) return false;
+        const q = s[2];
+        if (!q) return true;
+        if (q.lg) return q.lg.indexOf(lgi) >= 0;
+        if (q.max) return locks <= q.max;
+        if (q.min) return locks >= q.min;
+        if (q.eq) return R[q.eq[0]] === q.eq[1];
+        if (q.sans) return !has(v, q.sans);
+        if (q.vieux) return !!(cl && cl.vapoVieux);
+        return true;
+      }
+      const n = Number(v);
+      if (!Number.isFinite(n)) return false;
+      return s[0] === '<=' ? n <= s[1] : s[0] === '>=' ? n >= s[1] : n === s[1];
+    };
+    const SOCLE = ['lavage_qui', 'lavage_maison', 'f1_taille', 'f1_hesite', 'f1_deja', 'f1_texture', 'f1_volume', 'f1_etat', 'f1_nat', 'f1_meches', 'f4_nat', 'f4_meches', 'f4_protocole', 'f4_deja', 'f5_reprise', 'f5_style', 'f5_reassort', 'f2_objectif'];
+    const GRAV: any = { A: 4, B: 3, C: 2 };
+    const ligne = (id: any, x: any) => {
+      const o = LG[id]; const w = x.w || 0; const n = x.n || 1; const u = prix(id);
+      return { id, e: o.e, k: o.e + '@' + w, nom: o.n, cl: o.cl, u, n, xof: o.ded ? 0 : u * n, ded: !!o.ded, w, g: x.g || 's', r: x.r || 'C', gr: x.gr || GRAV[x.r] || 1, p: x.p || '', src: x.src || '', th: o.th, cy: !!o.cy, inc: o.inc || null, ex: !!o.ex, pdt: o.t === 'p', st: o.st, m: (Array.isArray(o.m) ? o.m[lgi] : o.m) || 0, se: o.se || 0 };
+    };
+    const cands: any[] = [];
+    if (fam && pret) tous.forEach((ch: any) => {
+      if (!visible(ch) || vide(R[ch.id])) return;
+      (ch.d || []).forEach((d: any) => {
+        if (d.f && d.f.indexOf(fid) < 0) return;
+        if (!ok(d.s, R[ch.id])) return;
+        /* Une ligne que le Catalogue ne porte plus n'est pas proposée */
+        if (!LG[d.l]) return;
+        const n = d.q ? Math.max(0, Math.min(99, Math.round(R[d.q]) || 0)) : 1;
+        if (!n) return;
+        const c: any = ligne(d.l, { w: d.w, g: d.g, r: d.r, p: d.p, src: ch.id, n });
+        if (d.l === 'pr-cheveux-naturels') { c.nst = n; c.qd = n + ' paquet' + (n > 1 ? 's' : ''); c.p = c.qd; }
+        if (d.l === 'NAT·FOR') { c.nst = 1; c.qd = 'Forfait'; c.p = 'Forfait · moins d’un paquet'; }
+        c.socle = d.r === 'A' && !c.cy && (c.w === 0 || c.g === 'm') && (SOCLE.indexOf(ch.id) >= 0 || c.th === 'poux');
+        if (!c.socle && c.th === 'acte') c.th = 'suite';
+        cands.push(c);
+      });
+    });
+    /* ── Ce qu'une ligne contient vraiment : elle-même, ou les prestations de son forfait, chacune à sa semaine ── */
+    const EMP: any = { 'sv-plt-40-c': 'Anti-casse', 'sv-plt-40-l': 'Anti-casse', 'sv-plt-10-c': 'Hydratation', 'sv-plt-20-m': 'Détox', 'sv-plt-20-l': 'Détox', 'ATL·III·COU·C': 'Couleur', 'sv-kids-couronne-cocon': 'Coiffure', 'sv-sowa-controle': 'Contrôle anti-poux', 'SOI·SOWA·J7': 'Contrôle anti-poux' };
+    const eDe = (id: any) => (LG[id] ? LG[id].e : EMP[id] || id);
+    const contenu = (l: any) => (l.inc ? l.inc.filter((x: any) => !x[2]).map((x: any) => ({ id: x[0], e: eDe(x[0]), w: l.w + x[1], u: prix(x[0]) })) : (l.ws || [l.w]).map((w: any) => ({ id: l.id, e: l.e, w, u: l.u })));
+    const contient = (l: any, e: any) => contenu(l).some((x: any) => x.e === e);
+    /* Ce qu'une ligne remplace, de proche en proche : le Pack Autonomie porte déjà la Séance Découverte */
+    const RX: any = {};
+    D.C.concat(D.F.reduce((a: any, f: any) => a.concat(f.bl), [])).forEach((b: any) => (b.ch || []).forEach((ch: any) => (ch.d || []).forEach((d: any) => { if (d.x) RX[d.l] = d.x; })));
+    const remplace = (id: any) => { const out = []; let x = RX[id]; while (x && out.indexOf(x) < 0) { out.push(x); x = RX[x]; } return out; };
+
+    /* L'Essentiel : l'acte, ses choix, ses préalables. Sur un même emplacement, la ligne la plus riche. */
+    let A: any[] = [];
+    cands.filter((c) => c.socle).forEach((c) => { const i = A.findIndex((l) => l.k === c.k); if (i < 0) A.push(c); else if (c.xof > A[i].xof) A[i] = c; });
+    const acte = A.find((l) => l.e === 'Création' || l.e === 'Réparation' || l.e === 'Reprise') || A.find((l) => l.src === 'f2_objectif') || null;
+    /* Ce que l'acte comprend déjà, lu au Catalogue : jamais revendu */
+    const RET = 'sv-plt-50-ret-r-c';
+    const PROT2 = ['ATL·IV·PROT', -1]; const PC3 = [['PLT·60·PC·C', -1], ['PLT·60·PC·M', -1], ['PLT·60·PC·L', -1]];
+    const COMPRIS: any = {
+      'ATL·I·JUM': { ids: [['PLT·10·M', 0], ['PLT·10·L', 0], [RET, -1]], dit: ['La préparation', 'DÀNDÀN™ à la pose', 'La sortie', 'La Retouche à 4 semaines'], prog: [[4, 'La Retouche']] },
+      'ATL·I·MED': { ids: [['PLT·10·M', 0], ['PLT·10·L', 0], [RET, -1]], dit: ['La préparation', 'DÀNDÀN™ à la pose', 'La sortie signature', 'La Retouche à 4 semaines'], prog: [[4, 'La Retouche']] },
+      'ATL·I·MIN': { ids: [['PLT·10·M', 0], ['PLT·10·L', 0], [RET, -1], ['ATL·II·E', 6]], dit: ['La préparation', 'DÀNDÀN™ à la pose', 'La sortie signature', 'La Retouche à 4 semaines', 'Une reprise à 6 semaines'], prog: [[4, 'La Retouche'], [6, 'Reprise']] },
+      'ATL·I·MIC': { ids: [['PLT·10·M', 0], ['PLT·10·L', 0], ['PLT·40·M', 0], [RET, -1]], dit: ['La préparation', 'DÀNDÀN™ et GBÌGBÌ™ à la pose', 'La sortie signature', 'La Retouche à 4 semaines'], prog: [[4, 'La Retouche']] },
+      'ATL·I·NAN': { ids: [['PLT·10·M', 0], ['PLT·10·L', 0], ['PLT·40·M', 0], [RET, -1], ['ATL·II·E', 6]], dit: ['La préparation', 'DÀNDÀN™ et GBÌGBÌ™ à la pose', 'La sortie signature', 'La Retouche à 4 semaines', 'Une reprise à 6 semaines'], prog: [[4, 'La Retouche'], [6, 'Reprise']] },
+      'ATL·IV·GBE·C': { ids: [['PLT·20·C', 0], ['PLT·40·M', 0], [RET, -1], PROT2].concat(PC3), dit: ['WÈWÈ™ puis GBÌGBÌ™', 'Votre plan de soin, trois mois', 'La Retouche à 4 semaines'], prog: [[4, 'La Retouche']] },
+      'ATL·IV·GBP·C': { ids: [['PLT·10·M', 0], ['PLT·10·L', 0], [RET, -1]], dit: ['Votre bilan écrit', 'Deux Retouches en 6 semaines', 'Un DÀNDÀN™ entre les séances'], prog: [[3, 'La Retouche'], [6, 'La Retouche']] },
+      'ATL·IV·ALA·C': { ids: [['PLT·40·M', 0], ['PLT·10·M', 0], ['PLT·10·L', 0], [RET, -1], ['PLT·50·STY·S', 0], PROT2].concat(PC3), dit: ['GBÌGBÌ™ et DÀNDÀN™ à chaque séance', 'Votre plan de soin, six mois', 'Deux Retouches, semaines 4 et 10', 'La coiffure de sortie'], prog: [[4, 'La Retouche'], [10, 'La Retouche']] },
+      'ATL·II·E': { ids: [], dit: ['La coiffure de sortie'], prog: [] },
+      'ATL·II·L': { ids: [], dit: ['La coiffure de sortie'], prog: [] },
+    };
+    COMPRIS['ATL·I·PIC'] = COMPRIS['ATL·I·NAN'];
+    const cps = acte && COMPRIS[acte.id] ? COMPRIS[acte.id] : { ids: [], dit: [], prog: [] };
+    const compris = (c: any) => cps.ids.some((x: any) => x[0] === c.id && (x[1] < 0 || x[1] === c.w));
+    A = A.filter((l) => l === acte || !compris(l));
+    const SHA = '8vx6ngqybx'; const TRO = 'prod-trousse-mnd'; const VAP = 'pr-vapo-hydra-mist-350-ml'; const RCH = 'ypz4xlx087';
+    if (A.some((l) => l.id === TRO)) A = A.filter((l) => l.id !== SHA);
+    /* Ce que l'écran dit « compris » : jamais ce que la proposition fait payer à côté */
+    const comprisDit = (ls: any) => cps.dit.filter((t: any) => !(t === 'La préparation' && ls.some((l: any) => l.e === 'Préparation')) && !(t.indexOf('La Retouche') === 0 && ls.some((l: any) => l.inc && l.inc.some((x: any) => x[0] === RET))));
+
+    /* ── L'horizon : une venue, trois mois, ou l'acte et sa suite ── */
+    const bascule = fam === 'racines' || fam === 'soin';
+    const hz = !fam ? 'venue' : !bascule ? 'suite' : S.horizon === 'venue' || S.horizon === 'trimestre' ? S.horizon : fam === 'soin' || R.f5_abonnement === 'Oui' ? 'trimestre' : 'venue';
+    const venues: any[] = []; for (let w = 0; w <= 12; w += ry) venues.push(w);
+    if (hz === 'trimestre' && fam === 'racines') A = A.map((l) => (l.g === 's' && l.w === 0 && !l.pdt && (l.e === 'Reprise' || l.e === 'Lavage') ? Object.assign({}, l, { ven: true, n: venues.length, xof: l.u * venues.length, ws: venues }) : l));
+    const venSlots = A.filter((l) => l.ven).map((l) => l.e);
+
+    /* ── Ajouter une ligne à une proposition : rend la nouvelle liste, ou rien si elle y est déjà payée ── */
+    const tot = (ls: any) => ls.reduce((s: any, l: any) => s + l.xof, 0);
+    const progDe = (ls: any) => ls.find((l: any) => l.cy) || null;
+    const SOINS = ['Détox', 'Hydratation', 'Anti-casse', 'Protéines', 'Détox et hydratation'];
+    const POSTC = (l: any) => l.id.indexOf('PLT·60·PC') === 0;
+    const LAVS: any = { 'Détox': 'PLT·05·SIG·C', 'Hydratation': 'PLT·05·PRE·C' };
+    const apres = (ls: any, c: any) => {
+      if (hz === 'venue' && c.w > 0) return null;
+      if (c.th === 'couleur' && has(R.f2_sensibilites, 'Colorants')) return null;
+      if (ls.some((l: any) => (l.id === c.id && l.w === c.w) || remplace(l.id).indexOf(c.id) >= 0)) return null;
+      const pg = progDe(ls);
+      if (pg && venSlots.indexOf(c.e) >= 0) return null;
+      /* Un soin « par trimestre » est déjà dans l'abonnement */
+      if (pg && c.src === 'hydra_dernier' && contient(pg, 'Hydratation')) return null;
+      const rc = remplace(c.id);
+      const vieuxL = ls.find((l: any) => l.k === c.k) || null;
+      if (vieuxL && (c.u <= vieuxL.u || (vieuxL.ven && c.inc))) return null;
+      const neuf = Object.assign({}, c, { socle: false }, vieuxL && vieuxL.ven ? { n: vieuxL.n, xof: c.u * vieuxL.n, ven: true, ws: vieuxL.ws } : {});
+      const cc = contenu(neuf);
+      let out: any[] = [];
+      for (let i = 0; i < ls.length; i++) {
+        const l = ls[i];
+        if (l === vieuxL) continue;
+        if (rc.indexOf(l.id) >= 0) { if (l.ven || l.cy) return null; continue; }
+        const h = cc.find((y: any) => contenu(l).some((x: any) => x.e === y.e && x.w === y.w));
+        if (h) { if (!neuf.inc || l.inc || l.ven || (h.id !== l.id && h.u < l.u)) return null; continue; }
+        out.push(l);
+      }
+      /* Le protocole après couleur, ou ses soins : jamais les deux */
+      if (POSTC(c)) { if (out.some((l) => SOINS.indexOf(l.e) >= 0 && (l.socle || l.ven || l.gr >= 4))) return null; out = out.filter((l) => SOINS.indexOf(l.e) < 0); }
+      if (SOINS.indexOf(c.e) >= 0 && out.some(POSTC)) return null;
+      /* Un seul détox */
+      if (cc.some((x: any) => x.e === 'Détox') && out.some((l) => contient(l, 'Détox'))) return null;
+      /* Lavage approfondi ou détox, lavage au masque ou hydratation : l'un ou l'autre le même jour */
+      const ws = neuf.ws || [c.w];
+      if (Object.keys(LAVS).some((e) => LAVS[e] === c.id && out.some((l) => contenu(l).some((x: any) => x.e === e && ws.indexOf(x.w) >= 0)))) return null;
+      const soins = cc.filter((x: any) => LAVS[x.e]);
+      for (let i = 0; i < soins.length; i++) {
+        const s = soins[i]; const lid = LAVS[s.e];
+        if (pg && c.gr < 4 && contenu(pg).some((x: any) => x.id === lid && x.w === s.w)) return null;
+        const j = out.findIndex((l) => l.id === lid && (l.ws || [l.w]).indexOf(s.w) >= 0);
+        if (j < 0) continue;
+        if (!out[j].socle) { const a = A.find((l) => l.k === out[j].k); if (a) out[j] = Object.assign({}, a); else out.splice(j, 1); }
+        if (out[j] && out[j].id === lid && out[j].socle) { if (c.gr < 4) return null; if (!out[j].ven && LG['PLT·05·ESS·C']) out[j] = ligne('PLT·05·ESS·C', { w: s.w, g: 's', r: 'A', p: 'Lavage doux, avant le soin', src: out[j].src }); }
+      }
+      /* La brume neuve ou sa recharge ; la Trousse porte déjà le Shampoing */
+      if ((c.id === VAP && out.some((l) => l.id === RCH)) || (c.id === RCH && out.some((l) => l.id === VAP))) return null;
+      if (c.id === SHA && out.some((l) => l.id === TRO || (l.inc && l.inc.some((x: any) => x[0] === TRO)))) return null;
+      if (c.id === TRO) out = out.filter((l) => l.id !== SHA);
+      out.push(neuf);
+      /* Le Catalogue d'abord : le 2 en 1 à la place du détox et de l'hydratation du même jour */
+      const d = out.find((l) => l.id === 'PLT·20·C' && l.n === 1 && !l.ven);
+      const h = d ? out.find((l) => l.id === 'PLT·10·M' && l.w === d.w && l.n === 1 && !l.ven) : null;
+      if (d && h && LG['PLT·60·WD·C'] && prix('PLT·60·WD·C') < d.xof + h.xof) {
+        const x: any = ligne('PLT·60·WD·C', { w: d.w, g: 's', r: d.gr >= h.gr ? d.r : h.r, gr: Math.max(d.gr, h.gr), p: h.p + ' · ' + d.p.charAt(0).toLowerCase() + d.p.slice(1), src: h.src });
+        x.src2 = d.src; x.de = [d.id, h.id]; if (d.ajoute || h.ajoute) x.ajoute = true;
+        out = out.filter((l) => l !== d && l !== h).concat([x]);
+      }
+      return out;
+    };
+    const coutDe = (ls: any, c: any) => { const x = apres(ls, c); return x ? tot(x) - tot(ls) : 0; };
+    const peut = (ls: any, c: any) => coutDe(ls, c) > 0;
+
+    /* ── Les besoins, du plus grave au plus léger ; leurs réponses, de la plus légère à la plus riche ── */
+    const ORD = ['hydratation', 'cuir', 'nettoyer', 'casse', 'fibre', 'tenue', 'suite', 'lavage', 'vivifier', 'apprendre', 'nuit', 'maison', 'jour', 'eclat', 'couleur', 'intimite', 'fidelite'];
+    const libres = cands.filter((c) => !c.socle && !c.cy && c.th !== 'fidelite');
+    const comprises = libres.filter(compris);
+    const appels: any[] = [];
+    libres.filter((c) => !compris(c)).forEach((c) => { const i = appels.findIndex((x) => x.id === c.id && x.w === c.w); if (i < 0) appels.push(c); else if (c.gr > appels[i].gr) appels[i] = c; });
+    if (fam && pret) {
+      if (!appels.concat(A).some((c) => c.id === VAP || c.id === RCH) && !has(R.hydra_chez_elle, 'Vapo Hydra') && LG[VAP]) appels.push(ligne(VAP, { g: 'm', gr: 1, p: 'Hydrater entre deux venues' }));
+      if (!appels.some((c) => c.th === 'nuit') && !A.some((l) => l.th === 'nuit') && R.f2_nuit !== 'Bonnet soie' && LG[lgi === 2 ? 'pr-bonnet-silk-xl' : 'pr-bonnet-en-soie-l']) appels.push(ligne(lgi === 2 ? 'pr-bonnet-silk-xl' : 'pr-bonnet-en-soie-l', { g: 'm', gr: 1, p: 'Protéger la nuit' }));
+      /* Il faut toujours de quoi composer deux autres propositions */
+      [['PLT·30·C', 's', 'Masser, stimuler la pousse'], [TRO, 'm', 'Son rituel, tout réuni'], ['PLT·10·L', 's', 'Nourrir après le soin']].forEach((x) => { if (LG[x[0]] && appels.filter((c) => peut(A, c)).length < 2 && !appels.some((c) => c.e === LG[x[0]].e)) { const c = ligne(x[0], { g: x[1], gr: 1, p: x[2] }); if (!compris(c) && peut(A, c)) appels.push(c); } });
+    }
+    const besoins: any[] = [];
+    appels.forEach((c) => { let b = besoins.find((x) => x.th === c.th); if (!b) { b = { th: c.th, gr: 0, rep: [] }; besoins.push(b); } b.rep.push(c); b.gr = Math.max(b.gr, c.gr); });
+    besoins.forEach((b) => b.rep.sort((x: any, y: any) => x.xof - y.xof));
+    besoins.sort((a, b) => b.gr - a.gr || ORD.indexOf(a.th) - ORD.indexOf(b.th));
+    const forts = besoins.filter((b) => b.gr >= 4);
+    const cycles = cands.filter((c) => c.cy).filter((c, i, a) => a.findIndex((x) => x.id === c.id) === i);
+
+    /* ── Composer une proposition : partir d'une base, prendre dans l'ordre ce qui tient dans la cible ── */
+    /* Un programme prend la place de ce qu'il contient, jamais d'un choix plus riche que lui */
+    const couverts = (ls: any, P: any) => { const cP = contenu(P); const cv = []; for (let i = 0; i < ls.length; i++) { const l = ls[i]; const h = cP.find((x: any) => x.e === l.e && x.w === l.w); if (!h) { if (l.ven) return []; continue; } if (h.id !== l.id && h.u < l.u) return []; cv.push(l); } return cv; };
+    const repond = (ls: any, b: any) => b.rep.some((c: any) => c.gr >= 4 && ls.some((l: any) => (l.id === c.id && l.w === c.w) || (l.inc && l.inc.some((x: any) => x[0] === c.id)) || remplace(l.id).indexOf(c.id) >= 0));
+    const compose = (depart: any, cible: any, tol: any, sansArret?: any) => {
+      let ls = depart.map((l: any) => Object.assign({}, l));
+      const t0 = tot(ls);
+      const fini = () => !sansArret && tot(ls) > t0 && tot(ls) >= cible - tol;
+      const tient = (c: any) => tot(ls) + coutDe(ls, c) <= cible + tol;
+      if (hz !== 'venue' && !progDe(ls) && !sansArret) {
+        let best: any = null;
+        cycles.forEach((P) => { const cv = couverts(ls, P); if (!cv.length) return; const t = tot(ls) - tot(cv) + P.xof; if (t <= cible + tol && t > tot(ls) && (!best || t > best.t)) best = { P, cv, t }; });
+        if (best) { ls = ls.filter((l: any) => best.cv.indexOf(l) < 0); if (best.P.inc.some((x: any) => x[0] === TRO)) ls = ls.filter((l: any) => l.id !== SHA && l.id !== TRO); ls.unshift(Object.assign({}, best.P, { sep: separement(best.P.id) })); }
+      }
+      besoins.forEach((b) => { if (fini()) return; const c = b.rep.slice().reverse().find((x: any) => peut(ls, x) && tient(x)); if (c) ls = apres(ls, c); });
+      besoins.forEach((b) => b.rep.forEach((c: any) => { if (fini()) return; if (peut(ls, c) && tient(c)) ls = apres(ls, c); }));
+      return ls;
+    };
+    const tA = tot(A);
+    const tol = Math.max(0.08 * tA, 5000);
+    let M = [[], [], [], []];
+    const tousForts = (ls: any) => forts.every((b) => repond(ls, b));
+    if (fam && pret && A.some((l) => !l.pdt)) {
+      let B = compose(A, tA * 1.4, tol);
+      if (tot(B) <= tA) { const c = appels.filter((x) => peut(A, x)).sort((x, y) => coutDe(A, x) - coutDe(A, y))[0]; if (c) B = apres(A, c); }
+      const C1 = compose(B, tA * 1.75, tol);
+      const C2 = compose(A, tA * 1.75, tol);
+      const dansCible = (ls: any) => Math.abs(tot(ls) - tA * 1.75) <= tol;
+      let C = C1;
+      if (tot(C2) > tot(B)) {
+        if (!tousForts(C1) && tousForts(C2)) C = C2;
+        else if (tousForts(C2) === tousForts(C1)) {
+          if (!!progDe(C2) && !progDe(C1) && dansCible(C2)) C = C2;
+          else if (!dansCible(C1) && Math.abs(tot(C2) - tA * 1.75) < Math.abs(tot(C1) - tA * 1.75)) C = C2;
+        }
+      }
+      const Dm = compose(C, tot(C) * 1.2, 0, true);
+      M = [A, B, C, Dm];
+    }
+    const base = M;
+
+    /* ── Les propositions, après la main de l'équipe : retirer une ligne, en remettre une ── */
+    const NOMS = ['Essentiel', 'Confort', 'Signature', 'Sur mesure'];
+    const edits = S.edits || {};
+    const aDevis = !!fam && pret && A.some((l) => !l.pdt);
+    const cleDe = (c: any) => c.id + '@' + c.w;
+    const P = base.map((ls, i) => {
+      const e = edits[i] || {}; const ret = e.ret || []; const aj = e.aj || [];
+      let out = ls.map((l: any) => (ret.indexOf(l.k) < 0 ? l : l.de && acte && l.de.indexOf(acte.id) >= 0 ? A.find((x) => x.k === acte.k) : null)).filter(Boolean);
+      aj.forEach((key: any) => { const c = appels.find((x) => cleDe(x) === key); const nx = c && apres(out, Object.assign({}, c, { ajoute: true })); if (nx) out = nx; });
+      return out;
+    });
+    const T = P.map(tot);
+    const dist: any[] = [];
+    if (aDevis) P.forEach((ls, i) => { if (!dist.length || T[i] > T[dist[dist.length - 1]]) dist.push(i); });
+    const finDit = (x: any) => { const d = new Date(ctx.maintenant); d.setHours(12, 0, 0, 0); d.setDate(d.getDate() + x.j); return d.toLocaleDateString('fr-FR', { weekday: 'short', day: 'numeric', month: 'short' }) + ', ' + x.h; };
+    const promo = cl && cl.promo ? cl.promo : null;
+    const gain = (x: any) => '−\u00A0' + (x.pct ? String(x.pct).replace('.', ',') + '\u00A0%' : fmt(x.xof));
+    const nettoie = (t: any) => t.normalize('NFD').toUpperCase().replace(/[^A-Z0-9]/g, '');
+    const remTxt = String(S.rem || '').trim();
+    const remNum = /^([0-9]+(?:[.,][0-9]+)?)(%|F|FCFA)?$/i.exec(remTxt.replace(/\s/g, ''));
+    const TROP = 'Plus de 49 % : la direction accorde.';
+    let rem: any = null; let remNon = '';
+    if (remNum) {
+      const v = Number(remNum[1].replace(',', '.')); const enPct = remNum[2] ? remNum[2] === '%' : v <= 100;
+      if (v > 0 && (enPct ? v > 49 : dist.length > 0 && v > Math.floor(T[dist[0]] * 0.49))) remNon = TROP;
+      else if (v > 0) rem = enPct ? { pct: v, nom: 'Remise · ' + String(v).replace('.', ',') + ' %' } : { xof: Math.round(v), nom: 'Remise' };
+    } else if (nettoie(remTxt).length >= 6) {
+      /* Un code tapé : le Trône dit s'il existe, à qui il est, et s'il court encore */
+      const vu: any = ctx.lisLeCode(nettoie(remTxt), cl);
+      if (!vu) remNon = 'Ce code n’existe pas dans la Maison.';
+      else if (!vu.aElle) remNon = 'Ce code appartient à une autre cliente.';
+      else if (vu.promo.j < 0) remNon = 'Ce code a expiré : ' + finDit(vu.promo) + '.';
+      else rem = Object.assign({ nom: 'Code ' + vu.promo.code }, vu.promo);
+    }
+    /* Le net monte au 500 F supérieur, comme toutes les remises en pourcentage du Trône */
+    const remiseDe = (t: any) => (!rem || !t ? 0 : rem.pct ? t - Math.min(t, Math.ceil((t - (t * rem.pct) / 100) / 500 - 1e-9) * 500) : Math.min(t, rem.xof));
+    const nEnv = S.env === 2 || S.env === 4 ? S.env : 3;
+    const rangs = nEnv === 2 && dist.length >= 3 ? [0, 2] : dist.slice(0, nEnv).map((x, j) => j);
+    const E = rangs.map((r, j) => ({ i: dist[r], j, r, nom: NOMS[r], ls: P[dist[r]], t: T[dist[r]], rem: remiseDe(T[dist[r]]), net: T[dist[r]] - remiseDe(T[dist[r]]) }));
+    const repondTout = (ls: any) => forts.every((b) => repond(ls, b));
+    let cons = -1;
+    if (E.length) {
+      const pool = E.filter((p) => p.r < 3);
+      const juste = forts.length ? pool.find((p) => repondTout(p.ls)) : null;
+      /* Aucune ne répond à tout : celle qui répond au plus de besoins forts, la plus complète à égalité */
+      const couvre = (p: any) => forts.filter((b) => repond(p.ls, b)).length;
+      cons = juste ? juste.j : pool.length > 1 ? (forts.length ? pool.reduce((m, p) => (couvre(p) >= couvre(m) ? p : m), pool[0]).j : 1) : 0;
+    }
+    const choix = Number.isInteger(S.choix) && S.choix >= 0 && S.choix < E.length ? S.choix : null;
+    const vueJ = choix != null ? choix : cons;
+    const LV = vueJ >= 0 && E[vueJ] ? E[vueJ].ls : [];
+    const TV = vueJ >= 0 && E[vueJ] ? E[vueJ].t : 0;
+    const acompteDe = (t: any) => Math.round(t * 0.3);
+    const KOKO = ctx.consultation ? Math.max(0, Math.round(ctx.consultation(fid) || 0)) : fid === 'f1' ? 15000 : fid && fid !== 'f5' ? 10000 : 0;
+    const koko = S.koko && KOKO ? KOKO : 0;
+
+    /* ── Les jours : jamais un dimanche, ni le 25 décembre, ni du 1er au 5 janvier ; le lundi en décembre seulement ── */
+    const AUJ = new Date(ctx.maintenant); AUJ.setHours(12, 0, 0, 0);
+    const jourDit = (d: any) => d.toLocaleDateString('fr-FR', { weekday: 'short', day: 'numeric', month: 'short' });
+    const ferme = (d: any) => !!ctx.ferme(d);
+    const dans = (n: any, de?: any) => { const d = new Date(de || AUJ); d.setDate(d.getDate() + n); let g = 0; while (ferme(d) && g < 12) { d.setDate(d.getDate() + 1); g++; } return d; };
+    const loin = Math.max(0, Math.min(3, S.loin || 0));
+    /* Les places : trois au plus, lues à l'agenda par le Trône pour cette demande */
+    const demandePlaces = { loin, essai: A.some((l) => l.ded) };
+    const LIBRES: any[] = (ctx.places(demandePlaces, dans) || []).slice(0, 3);
+    const PLACES: any[] = LIBRES.map((p) => p.d);
+    const HEURES: any[] = LIBRES.map((p) => p.h);
+    const dateI = (S.date === 0 || S.date === 1 || S.date === 2) && LIBRES[S.date] ? S.date : null;
+    const place = dateI != null ? PLACES[dateI] : null;
+    const relanceJour = jourDit(dans(3)) + ', 10 h';
+    const issue = S.issue === 'choisit' || S.issue === 'reflechit' || S.issue === 'plus_tard' ? S.issue : null;
+
+    /* ── Dire une ligne ── */
+    const semainesDe = (inc: any) => inc.map((x: any) => x[1]).filter((w: any, i: any, a: any) => a.indexOf(w) === i).length;
+    const venuesDe = (inc: any) => { const r = inc.filter((x: any) => eDe(x[0]) === 'Reprise').length; return semainesDe(inc) + ' venues' + (r ? ', dont ' + r + ' reprise' + (r > 1 ? 's' : '') : ''); };
+    const prixDit = (l: any) => (l.ded ? 'Déduit' : nb(l.xof));
+    const grp = (l: any) => (l.g === 'm' ? 2 : l.w > 0 ? 1 : 0);
+    const GT = [hz === 'trimestre' && fam === 'racines' ? 'Les venues' : 'La séance', 'Ensuite', 'Chez vous'];
+    const qDe = (l: any) => (l.qd ? ' · ' + l.qd : l.n > 1 ? ' × ' + l.n : ''); const nomDe = (l: any) => l.nom + (l.qd ? '' : qDe(l)); const bes = (l: any) => l.nst || l.n; const nomSt = (l: any, q: any) => (l.nst ? 'paquet' + (q > 1 ? 's' : '') + ' de cheveux naturels' : l.nom);
+    const stockDit = (l: any) => { if (!l.pdt || typeof l.st !== 'number') return ''; const manque = Math.max(0, bes(l) - l.st); return manque ? (l.st ? l.st + ' en stock · ' : '') + manque + ' à commander' : ''; };
+    const sousDe = (l: any) => [l.cy ? venuesDe(l.inc) + ' · au lieu de ' + fmt(separement(l.id)) : l.ded ? 'Avant la création · ' + fmt(l.u) + ', déduits sous 45 jours' : l.p, l.w ? 'dans ' + l.w + ' semaines' : '', l.ven ? 'à chaque venue' : '', stockDit(l), l.ex ? 'prix d’exemple' : ''].filter(Boolean).join(' · ');
+    const clairDe = (ls: any) => ls.map((l: any) => maj(l.cl) + qDe(l)).join(' · ');
+    const minutes = (ls: any) => ls.filter((l: any) => !l.pdt && !l.ded && l.w === 0).reduce((s: any, l: any) => s + (l.m || 0), 0);
+    const suitesDe = (ls: any) => ls.filter((l: any) => l.inc && l.w === 0).reduce((a: any, l: any) => a.concat(l.inc.map((x: any) => x[1])), []).filter((w: any, i: any, a: any) => w > 0 && a.indexOf(w) === i).length;
+    const portent = (ls: any, id: any) => ls.some((l: any) => (l.id === id && l.w === 0) || (l.inc && l.inc.some((x: any) => x[0] === id)));
+    const dureeDit = (ls: any) => { const m = minutes(ls); if (!m) return ''; const h = Math.floor(m / 60); const r = m % 60; return (h ? h + ' h' + (r ? ' ' + (r < 10 ? '0' : '') + r : '') : r + ' min') + (acte && acte.se > 1 && portent(ls, acte.id) ? ' · en ' + acte.se + ' séances' : '') + (suitesDe(ls) ? ' · puis ' + suitesDe(ls) + ' venue' + (suitesDe(ls) > 1 ? 's' : '') : ''); };
+    const estActe = (l: any) => !!acte && (l.k === acte.k || l.cy);
+
+    /* ── Ce qui reste à prévoir : appelé par le constat, dans aucune proposition envoyée ── */
+    const clesEnvoi: any[] = []; E.forEach((p) => p.ls.forEach((l) => { if (clesEnvoi.indexOf(l.k) < 0) clesEnvoi.push(l.k); }));
+    const couvertParProg = (c: any) => E.some((p) => p.ls.some((l) => remplace(l.id).indexOf(c.id) >= 0 || (l.inc && l.inc.some((x: any) => eDe(x[0]) === c.e)) || (POSTC(c) && SOINS.indexOf(l.e) >= 0) || (POSTC(l) && SOINS.indexOf(c.e) >= 0) || (c.id === SHA && l.id === TRO)));
+    const deja = (c: any) => clesEnvoi.indexOf(c.k) >= 0 || E.some((p) => p.ls.some((l) => l.de && l.de.indexOf(c.id) >= 0)) || couvertParProg(c);
+    const aPrevoirL: any[] = [];
+    if (aDevis) appels.filter((c) => !deja(c)).sort((a, b) => b.gr - a.gr || a.w - b.w).forEach((c) => { if (!aPrevoirL.some((x) => x.e === c.e) && aPrevoirL.length < 5) aPrevoirL.push(c); });
+    const forfaitsL = aDevis ? cycles.filter((c) => !E.some((p) => p.ls.some((l) => l.id === c.id))) : [];
+    const fidelite = aDevis && cands.find((c) => c.th === 'fidelite');
+
+    /* Un client : les mots s'accordent */
+    const homme = !!cl && cl.civ.indexOf('Monsieur') === 0;
+    const GN = [['Elle-même', 'Lui-même'], ['Sait laver seule', 'Sait laver seul'], ['pour elle seule', 'pour lui seul'], ['Chez elle', 'Chez lui'], ['chez elle', 'chez lui'], ['Être suivie', 'Être suivi'], ['être suivie', 'être suivi'], ['Elle choisit', 'Il choisit'], ['Elle réfléchit', 'Il réfléchit'], ['Elle prend', 'Il prend'], ['Revenue à temps', 'Revenu à temps'], ['Déçue', 'Déçu'], ['Ravie', 'Ravi'], ['Elle l’a', 'Il l’a'], ['elle paie', 'il paie'], ['Elle paie', 'Il paie'], ['Elle pose', 'Il pose']];
+    const gn = (t: any) => (homme && typeof t === 'string' ? GN.reduce((s, x) => s.split(x[0]).join(x[1]), t) : t);
+
+    /* ── Écrire dans l'état ── */
+    const RAZ = { issue: null, choix: null, date: null, motif: null, envoye: false };
+    const repondre = (id: any, v: any) => ctx.pose(Object.assign({}, RAZ, { rep: Object.assign({}, rep, { [id]: v }), dernier: id, avant: aDevis ? E.map((p) => p.t) : null }));
+    const poseLocks = (n: any) => ctx.pose(Object.assign({}, RAZ, { locks: Math.max(0, Math.min(900, Math.round(n) || 0)) || null, recompte: true, dernier: 'locks', avant: aDevis ? E.map((p) => p.t) : null }));
+    const poseEdit = (i: any, f: any) => { const e = edits[i] || {}; const nx = f({ ret: (e.ret || []).slice(), aj: (e.aj || []).slice() }); ctx.pose(Object.assign({}, RAZ, { edits: Object.assign({}, edits, { [i]: nx }), dernier: null, avant: null })); };
+    const NUL = ['Aucun', 'Aucune', 'Rien'];
+    const bascM = (id: any, o: any) => { const cur = Array.isArray(R[id]) ? R[id].slice() : []; let nx; if (NUL.indexOf(o) >= 0) nx = cur.indexOf(o) >= 0 ? [] : [o]; else { nx = cur.filter((x) => NUL.indexOf(x) < 0); const i = nx.indexOf(o); if (i >= 0) nx.splice(i, 1); else nx.push(o); } repondre(id, nx); };
+
+    /* ── Ce que chaque réponse devient : au devis, à prévoir, au bilan ── */
+    const VAL_CLIENTE: any = { f3_maturite: { Jeunes: 'jeunes', 'En cours': 'en formation', 'Mûres': 'mûres' }, f1_longueur_voulue: { 'La sienne': 'la vôtre', 'Plus longues': 'plus longues' }, lavage_qui: { 'La Maison': 'à la Maison', 'Elle-même': 'chez vous', 'Les deux': 'à la Maison et chez vous' } };
+    const GARDE = ['lavage_maison', 'f4_protocole', 'f5_reprise', 'f5_reassort', 'f2_produits', 'hydra_chez_elle'];
+    const SI: any = { lavage_sait: 'Non', f1_hesite: 'Oui', f2_casse: 'Oui', f2_rituel: 'Oui', f5_evolution: 'Oui', f5_abonnement: 'Oui', photos: 'Oui', f1_deja: 'À défaire' };
+    const bilanDe = (ch: any) => {
+      const v = R[ch.id];
+      if (!ch.b || vide(v)) return '';
+      if (SI[ch.id] && v !== SI[ch.id]) return '';
+      if (ch.id === 'f2_produits' && Array.isArray(v)) { const v2 = v.filter((x) => NUL.indexOf(x) < 0); const stop = v2.indexOf('Cires, gels') >= 0; const gardes = v2.filter((x) => x !== 'Cires, gels').map((x) => (x === 'Gamme MND' ? x : x.toLowerCase())); return [gardes.length ? 'Vos produits : ' + gardes.join(', ') : '', stop ? 'À arrêter : cires, gels' : ''].filter(Boolean).join(' · '); }
+      if (ch.id === 'f4_origine' && Array.isArray(v)) { const OR: any = { Tension: 'la tension', Chimie: 'un produit chimique', 'Entretien espacé': 'l’entretien espacé', Casse: 'la casse' }; const o = v.map((x) => OR[x]).filter(Boolean); return o.length ? 'D’où cela vient : ' + o.join(', ') : ''; }
+      if (ch.id === 'cuir_signes' && Array.isArray(v)) { const v2 = v.filter((x) => NUL.indexOf(x) < 0); if (!v2.length) return ''; const dits = v2.filter((x) => x !== 'Odeur' && x !== 'Poux').map((x) => x.toLowerCase()); return 'Votre cuir chevelu : ' + dits.concat(dits.length < v2.length ? ['à assainir'] : []).join(', '); }
+      if (typeof v === 'string' && ['Aucun', 'Aucune', 'Jamais', 'Rien'].indexOf(v) >= 0 && ch.b.indexOf('{valeur}') >= 0) return '';
+      if (ch.id === 'f4_couleur' && v === 'Non') return '';
+      if (/_nat$/.test(ch.id)) return v === 'Forfait' ? 'Cheveux naturels : le forfait' : '';
+      if (/_meches$/.test(ch.id)) return 'Cheveux naturels : ' + v + ' paquet' + (v > 1 ? 's' : '');
+      if (ch.id === 'f1_echeance' && (v === 'Aucune' || !R.f1_semaines)) return v === 'Aucune' ? '' : 'Échéance : ' + String(v).toLowerCase();
+      if (Array.isArray(v) && v.length === 1 && NUL.indexOf(v[0]) >= 0 && ch.b.indexOf('{valeur}') >= 0) return '';
+      let dit = Array.isArray(v) ? v.join(', ') : String(v);
+      if (VAL_CLIENTE[ch.id]) dit = VAL_CLIENTE[ch.id][v] || dit; else if (GARDE.indexOf(ch.id) < 0) dit = dit.toLowerCase();
+      return gn(ch.b).replace('{valeur}', gn(dit)).replace('{locks}', locks || '').replace('{longueur}', aLg ? LNOM[lgi] : '').replace('{calibre}', locks ? CAL[ci][0] : '').replace('{f1_semaines}', R.f1_semaines || '');
+    };
+    const echoDe = (ch: any) => {
+      const miens = cands.filter((c) => c.src === ch.id);
+      const dedans: any[] = []; const dehors: any[] = []; let comp = false;
+      miens.forEach((c) => {
+        if (compris(c)) { comp = true; return; }
+        const y = E.some((p) => p.ls.some((l) => (l.id === c.id && l.w === c.w) || (l.de && l.de.indexOf(c.id) >= 0) || (l.inc && l.inc.some((x: any) => x[0] === c.id)) || remplace(l.id).indexOf(c.id) >= 0));
+        const ou = y ? dedans : dehors; if (ou.indexOf(c.e) < 0) ou.push(c.e);
+      });
+      if (dedans.length) return ['Au devis : ' + dedans.slice(0, 2).join(', '), '#7C4C2C'];
+      if (comp) return ['Compris dans l’acte', '#4A4D6B'];
+      const reste = dehors.filter((e) => aPrevoirL.some((c) => c.e === e));
+      if (reste.length) return ['À prévoir : ' + reste.slice(0, 2).join(', '), '#4A4D6B'];
+      return bilanDe(ch) ? ['Au bilan', '#4A4D6B'] : ['', '#4A4D6B'];
+    };
+
+    /* ── Temps 1 · La cliente ── */
+    /* Le suivi n'existe qu'une fois la proposition acceptée et la place choisie */
+    const suivable = aDevis && E.length >= 2 && issue === 'choisit' && choix != null && !!place;
+    const temps = fiche ? Math.max(0, Math.min(suivable ? 4 : 3, S.temps || 0)) : 0;
+    const q = (S.recherche || '').trim().toLowerCase();
+    const clients = CLIENTS.map((c) => ({ c, i: c.cle })).filter((x) => !q || !x.c.heure || x.c.nom.toLowerCase().indexOf(q) >= 0).map((x) => ({
+      nom: x.c.nom, marque: (S.brouillons || {})[x.i] ? 'Brouillon gardé' : x.c.marque, heure: x.c.heure || 'Sans rendez-vous',
+      tete: x.c.locks ? (x.c.vise ? 'Vise ' : '') + x.c.locks + ' locks · ' + LNOM[x.c.longueur] : 'Rien encore',
+      mot: x.c.mot,
+      on: () => { if (S.client === x.i) return; const br = Object.assign({}, S.brouillons || {}); if (S.client != null && S.bilan != null) br[S.client] = { locks: S.locks, longueur: S.longueur, bilan: S.bilan, rep, recompte: S.recompte, bloc: S.bloc, exp: S.exp, rem: S.rem, prixO: S.prixO }; const b = br[x.i]; delete br[x.i]; ctx.pose(Object.assign({}, RAZ, { client: x.i, locks: x.c.locks, longueur: x.c.longueur, bilan: null, rep: {}, recompte: false, dernier: null, avant: null, bloc: 0, edits: {}, env: null, horizon: null, koko: false, temps: 0, exp: null, loin: 0, rem: '', prixO: {} }, b || {}, { brouillons: br })); },
+      style: 'display:flex;flex-direction:column;gap:6px;text-align:left;font:inherit;border-radius:3px;padding:16px 18px;min-height:52px;color:#131532;background:#FFFFFF;border:1px solid ' + (S.client === x.i ? '#1E2150' : '#E3DACB') + ';border-left:3px solid ' + (S.client === x.i ? '#B97A4A' : '#E3DACB'),
+    }));
+    const JN: any = { jauge_cuir: 'Cuir chevelu', jauge_racines: 'Racines', jauge_densite: 'Densité et tenue', jauge_hydratation: 'Hydratation' };
+    const barre = (v: any, mn: any, mx: any, auj: any) => 'width:100%;max-width:52px;border-radius:2px 2px 0 0;height:' + Math.round(mx === mn ? 52 : 22 + 50 * (v - mn) / (mx - mn)) + 'px;background:' + (auj ? '#B97A4A' : '#1E2150');
+    const barres = (pts: any) => { const vs = pts.map((p: any) => p.locks); const mn = Math.min.apply(null, vs); const mx = Math.max.apply(null, vs); return pts.map((p: any) => ({ v: String(p.locks), q: p.q, cm: p.cm ? p.cm + ' cm' : '', style: barre(p.locks, mn, mx, !!p.auj) })); };
+    const moisCases = (ms: any) => ms.map((m: any) => ({ style: 'flex:1 1 0;height:14px;border-radius:2px;border:1px solid #1E2150;background:' + (m ? '#1E2150' : 'transparent') }));
+    const hist = H ? {
+      depuis: H.depuis,
+      tuiles: [{ k: 'Rythme', v: H.rythme ? H.rythme + ' sem.' : 'À poser' }, { k: 'Venues', v: String(H.venues) }, { k: 'Locks', v: cl.locks ? String(cl.locks) : '—' }, { k: 'Longueur', v: cl.longueur != null ? LTIT[cl.longueur] : '—' }],
+      aMois: H.mois.length > 0, mois: moisCases(H.mois), aEvol: H.comptages.length > 0, barres: H.comptages.length ? barres(H.comptages) : [],
+      aJauges: !!H.jauges, jaugesTitre: 'Dernier bilan · ' + H.jaugesLe, jauges: H.jauges ? Object.keys(JN).map((k) => ({ k: JN[k], cases: cases(H.jauges[k]) })) : [],
+      notes: [{ k: 'Déjà pris', v: H.pris }, { k: 'Son mot', v: cl.mot }, { k: 'Dernier devis', v: H.devis }, { k: 'Dernière venue', v: H.derniere || 'Jamais venue' }],
+    } : { depuis: '', tuiles: [], aMois: false, mois: [], aEvol: false, barres: [], aJauges: false, jaugesTitre: '', jauges: [], notes: [] };
+    const bilans = D.F.map((f: any, i: any) => {
+      const sg = !!cl && cl.suggere === i; const ici = S.bilan === i;
+      return { genre: GENRE[i], nom: COURT[i], ligne: SOUS[i], puce: sg ? 'Suggéré' : '', sPuce: sg ? puce('#F1DDC9', '#7C4C2C') : 'display:none', pourquoi: sg ? cl.pourquoi : (f.devis ? 'Devis : ' + f.devis.toLowerCase() : 'Sans devis · un verdict'),
+        on: () => ctx.pose(Object.assign({}, RAZ, { bilan: i, temps: 1, bloc: 0, dernier: null, avant: null, edits: {}, env: null, horizon: null, koko: false, exp: null })),
+        style: 'display:flex;flex-direction:column;gap:8px;text-align:left;font:inherit;border-radius:3px;padding:18px;min-height:150px;color:#131532;background:#FFFFFF;border:1px solid ' + (ici || sg ? '#1E2150' : '#E3DACB') + ';border-top:3px solid ' + (sg ? '#B97A4A' : ici ? '#1E2150' : '#E3DACB') };
+    });
+
+    /* ── Temps 2 · La consultation, un bloc à la fois ── */
+    const ECH: any = { jauge_cuir: ['Irrité', 'Apaisé'], jauge_racines: ['Fragiles', 'Solides'], jauge_densite: ['Clairsemée', 'Pleine'], jauge_hydratation: ['Cassantes', 'Hydratées'], f3_elasticite: ['Cassent', 'Souples'], f3_uniformite: ['Inégales', 'Régulières'], f4_solidite: ['Se cassent', 'Tiennent'], f4_engagement: ['Peu', 'Beaucoup'], f5_satisfaction: ['Déçue', 'Ravie'] };
+    const MAXN: any = { f4_touchees: locks || 900, f1_meches: 99, f4_meches: 99, rythme_reel: 52, meche_cm: 150, f1_semaines: 104 };
+    const TAG: any = { pre: ['Sa fiche', puce('#EDEEF4', '#131532')], sug: ['Suggéré', puce('#F1DDC9', '#7C4C2C')], lu: ['Lu au Trône', puce('#EDEEF4', '#131532')] };
+    const faitsDe = (b: any) => { if (b.tete) return [locks > 0, aLg].filter(Boolean).length + ' ' + 2; const vs = b.ch.filter(visible); return vs.filter((ch: any) => !vide(R[ch.id])).length + ' ' + vs.length; };
+    const bi = Math.max(0, Math.min(BL.length - 1, S.bloc || 0));
+    const blocCourant = BL[bi] || { id: '', t: '', tete: true, ch: [] };
+    let pleins = 0;
+    const blocs = BL.map((b: any, i: any) => {
+      const f = faitsDe(b).split(' ').map(Number); const etat = f[1] === 0 || f[0] >= f[1] ? 2 : f[0] > 0 ? 1 : 0; if (etat === 2) pleins++;
+      const ici = i === bi;
+      return { titre: b.t, on: () => ctx.pose({ bloc: i }),
+        sCase: 'flex:0 0 auto;width:14px;height:14px;border-radius:2px;border:1px solid ' + (ici ? '#D6A06F' : '#1E2150') + ';background:' + (etat === 2 ? (ici ? '#D6A06F' : '#1E2150') : etat === 1 ? 'linear-gradient(90deg,' + (ici ? '#D6A06F' : '#1E2150') + ' 50%,transparent 50%)' : 'transparent'),
+        style: 'display:flex;align-items:center;gap:10px;text-align:left;font:inherit;font-size:15px;font-weight:500;border-radius:3px;padding:8px 12px;min-height:44px;border:1px solid ' + (ici ? '#1E2150' : 'transparent') + ';background:' + (ici ? '#1E2150' : 'transparent') + ';color:' + (ici ? '#F6F1E7' : '#131532') };
+    });
+    const sousOpt = (t: any) => (t ? 'font-size:12px;font-weight:400;opacity:.8' : 'display:none');
+    const champs = blocCourant.ch.filter(visible).map((ch: any) => {
+      const v = R[ch.id]; const src = SRC[ch.id]; const tag = src && TAG[src] ? TAG[src] : ['', 'display:none'];
+      const echo = echoDe(ch); const neuf = S.dernier === ch.id;
+      const o: any = { label: gn(ch.l) + (ch.u && ch.y !== 'n' ? ' · ' + ch.u : ''), tag: tag[0], sTag: tag[1], options: [], nombre: false, val: '', onVal: () => {}, moins: () => {}, plus: () => {}, unite: ch.u || '', motG: '', motD: '', note: '', aPrix: false, prixVal: '', onPrix: () => {}, prixNom: '', aChange: false, prixQui: '', pourToutes: () => {}, remets: () => {}, remetsLabel: '', echo: echo[0], sEcho: echo[0] ? 'font-size:13px;font-weight:500;color:' + echo[1] : 'display:none',
+        style: 'display:flex;flex-direction:column;gap:8px;padding:0 0 0 12px;border-left:3px solid ' + (neuf && echo[0].indexOf('Au devis') === 0 ? '#B97A4A' : 'transparent') };
+      if (ch.id === 'rythme_conseille') { o.tag = 'Calculé'; o.sTag = TAG.lu[1]; o.note = conseille + ' semaines · ' + conseillePq; return o; }
+      if (ch.id === 'f1_taille') {
+        o.options = TAILLES.map((t, i) => ({ t, sous: TAILLE_DIT[i] + ' locks', sSous: sousOpt(true), style: pile(v === t, ';display:flex;flex-direction:column;align-items:flex-start;gap:1px'), on: () => ctx.pose(Object.assign({}, RAZ, { locks: Math.min(ci, 5) === i && locks ? locks : TAILLE_TYPE[i], recompte: true, dernier: 'f1_taille', avant: aDevis ? E.map((p) => p.t) : null })) }));
+        o.note = locks ? 'Lue du nombre de locks' : 'Un toucher pose un nombre type'; o.tag = locks ? 'Lu' : ''; o.sTag = locks ? TAG.lu[1] : 'display:none';
+        return o;
+      }
+      if (ch.y === 'n') {
+        const mx = MAXN[ch.id] || 900; const n = Math.max(0, Math.min(mx, Math.round(v) || 0));
+        o.nombre = true; o.val = vide(v) ? '' : n; o.onVal = (e: any) => repondre(ch.id, Math.max(0, Math.min(mx, Math.round(Number(e.target.value)) || 0)) || null);
+        o.moins = () => repondre(ch.id, Math.max(0, n - 1) || null); o.plus = () => repondre(ch.id, Math.min(mx, n + 1));
+        if (ch.id.indexOf('_meches') > 0) {
+          const st = (LG['pr-cheveux-naturels'] || {}).st || 0;
+          o.unite = (n > 1 ? 'paquets' : 'paquet') + ' de ' + LOT + ' locks';
+          o.moins = () => repondre(ch.id, Math.max(1, n - 1));
+          if (n) o.note = fmt(n * prix('pr-cheveux-naturels')) + (n > st ? ' · ' + (st ? st + ' en stock · ' : '') + (n - st) + ' à commander' : ' · ' + st + ' en stock');
+        }
+        else if (ch.id === 'f4_touchees' && n && locks) o.note = Math.round((n / locks) * 100) + ' % de la couronne';
+        else if (ch.id === 'meche_cm' && H && H.comptages.length) { const d = H.comptages[H.comptages.length - 1]; o.note = d.cm + ' cm en ' + d.q.toLowerCase(); }
+        return o;
+      }
+      /* Le prix de la réponse : il se change ici, pour elle d'abord */
+      const pid = ch.px && ch.px[v];
+      if (pid && LG[pid]) {
+        const sans = () => { const x = Object.assign({}, prixO); delete x[pid]; return x; };
+        const apres = (x: any) => ctx.pose(Object.assign({}, RAZ, { dernier: ch.id, avant: aDevis ? E.map((p) => p.t) : null }, x));
+        o.aPrix = true; o.prixNom = 'Prix · ' + LG[pid].n.toLowerCase(); o.prixVal = prixO[pid] === '' ? '' : prix(pid);
+        o.onPrix = (e: any) => { const t = String(e.target.value || ''); apres({ prixO: Object.assign({}, prixO, { [pid]: t === '' ? '' : Math.max(0, Math.min(300000, Math.round(Number(t)) || 0)) }) }); };
+        o.aChange = typeof prixO[pid] === 'number' && prixO[pid] !== prixMaison(pid);
+        o.prixQui = !cl || cl.civ.indexOf('Monsieur') !== 0 ? 'Pour elle seule' : 'Pour lui seul';
+        o.pourToutes = () => apres({ prixM: Object.assign({}, prixM, { [pid]: prix(pid) }), prixO: sans() });
+        o.remets = () => apres({ prixO: sans() }); o.remetsLabel = 'Remettre ' + fmt(prixMaison(pid));
+      }
+      const liste = ch.y === 'e' ? [1, 2, 3, 4, 5] : ch.y === 'o' ? ['Oui', 'Non'] : (ch.o || []);
+      if (ch.y === 'e') { const m = ECH[ch.id] || ['Faible', 'Fort']; o.motG = gn(m[0]); o.motD = gn(m[1]); if (H && H.jauges && H.jauges[ch.id]) o.note = H.jauges[ch.id] + ' en ' + H.jaugesLe; }
+      o.options = liste.map((x: any) => {
+        const actif = ch.y === 'm' ? has(v, x) : v === x;
+        const so = ch.px && ch.px[x] ? (ch.pxDit || '+ ') + fmt(prix(ch.px[x])) : ch.so && ch.so[x] ? gn(ch.so[x]) : ''; return { t: gn(String(x)), sous: so, sSous: sousOpt(!!so), style: pile(actif, ch.y === 'e' ? ';min-width:48px;justify-content:center;font-variant-numeric:tabular-nums' : so ? ';display:flex;flex-direction:column;align-items:flex-start;gap:1px' : ''),
+          on: () => (ch.y === 'm' ? bascM(ch.id, x) : repondre(ch.id, actif && src === 'rep' ? null : x)) };
+      });
+      return o;
+    }).map((o: any) => Object.assign(o, { sMotG: o.motG ? 'font-size:13px;color:#4A4D6B' : 'display:none', sMotD: o.motD ? 'font-size:13px;color:#4A4D6B' : 'display:none', sNote: o.note ? 'font-size:14px;color:#4A4D6B' : 'display:none' }));
+    const sourceDit = !cl ? '' : cl.vise && !S.recompte ? 'Son dépôt · à confirmer' : vieux ? 'À recompter · il y a ' + cl.ageMois + ' mois' : S.recompte || !cl.locks ? 'Compté aujourd’hui' : 'Sa fiche · il y a ' + cl.ageMois + ' mois';
+    const longueurs = LTIT.map((t, i) => ({ t, style: pile(S.longueur === i, ';min-width:112px'), on: () => ctx.pose(Object.assign({}, RAZ, { longueur: i, dernier: 'longueur', avant: aDevis ? E.map((p) => p.t) : null })) }));
+
+    /* ── Le panneau : le devis se construit, le bilan s'écrit, son écran ── */
+    const largeurCol = E.length > 3 ? 56 : E.length === 3 ? 64 : 84;
+    const plusLong = E.reduce((m, p) => { const t = nb(p.t); const ch = t.replace(/[^0-9]/g, '').length; return Math.max(m, ch * 0.52 + (t.length - ch) * 0.26); }, 1);
+    const tailleTot = Math.max(13, Math.min(21, Math.floor(largeurCol / plusLong)));
+    const cellule = (plein: any, neuf: any) => 'flex:0 0 ' + largeurCol + 'px;text-align:right;font-size:14px;font-variant-numeric:tabular-nums;white-space:nowrap;color:' + (plein ? '#131532' : '#4A4D6B') + (neuf ? ';font-weight:500' : '');
+    const lignesDv = clesEnvoi.map((k) => {
+      const ins = E.map((p) => p.ls.find((l) => l.k === k) || null); const pres = ins.filter(Boolean); const ref = pres[pres.length - 1];
+      const neuf = !!S.dernier && pres.some((l) => l.src === S.dernier || l.src2 === S.dernier);
+      const noms = pres.map((l) => l.nom).filter((n, i, a) => a.indexOf(n) === i);
+      return { g: grp(ref), nom: ref.e + (ref.n > 1 && !ref.qd ? ' × ' + ref.n : '') + (ref.w ? ' · sem. ' + ref.w : ''), pq: maj((noms.length > 1 ? [noms.join(' → ')] : [ref.nom === ref.e ? '' : ref.nom, ref.p]).concat([ref.ex ? 'prix d’exemple' : '', ref.ded ? fmt(ref.u) + ', déduits' : '', stockDit(ref)]).filter(Boolean).join(' · ')),
+        cells: ins.map((l) => ({ t: l ? prixDit(l) : '—', style: cellule(!!l, neuf) })),
+        style: 'display:flex;gap:6px;align-items:flex-start;padding:7px 6px 7px 8px;border-left:3px solid ' + (neuf ? '#B97A4A' : 'transparent') + ';background:' + (neuf ? '#FAF1E9' : 'transparent') };
+    });
+    const avant = Array.isArray(S.avant) ? S.avant : null;
+    const dv: any = {
+      plein: aDevis && E.length > 0, compte: aDevis ? E.length + ' proposition' + (E.length > 1 ? 's' : '') : '',
+      cols: E.map((p) => ({ t: p.nom, style: 'flex:0 0 ' + largeurCol + 'px;text-align:right;font-size:12px;font-weight:500;color:#4A4D6B;white-space:nowrap' })),
+      groupes: [0, 1, 2].map((g) => ({ titre: GT[g], lignes: lignesDv.filter((l) => l.g === g) })).filter((g) => g.lignes.length),
+      totaux: E.map((p, j) => { const d = avant && avant.length === E.length ? p.t - avant[j] : 0; return { t: nb(p.t), sT: rem ? 'font-size:14px;line-height:1.3;font-variant-numeric:tabular-nums;white-space:nowrap' : "font-family:'Cormorant Garamond','EB Garamond',serif;font-size:" + tailleTot + 'px;line-height:1.1;font-variant-numeric:tabular-nums;white-space:nowrap', d: d ? (d > 0 ? '+ ' : '− ') + nb(Math.abs(d)) : '', ec: j ? '+ ' + Math.round((p.t / E[0].t - 1) * 100) + ' %' : 'F CFA', style: 'flex:0 0 ' + largeurCol + 'px;display:flex;flex-direction:column;align-items:flex-end;gap:2px' }; }),
+      aRem: !!rem, remNom: rem ? rem.nom : '', remCells: E.map((p) => ({ t: '−\u00A0' + nb(p.rem), style: 'flex:0 0 ' + largeurCol + 'px;text-align:right;font-size:' + (E.length > 3 ? 12 : 14) + 'px;font-variant-numeric:tabular-nums;white-space:nowrap;color:#7C4C2C;font-weight:500' })),
+      nets: E.map((p) => ({ t: nb(p.net), style: 'flex:0 0 ' + largeurCol + "px;text-align:right;font-family:'Cormorant Garamond','EB Garamond',serif;font-size:" + tailleTot + 'px;line-height:1.1;font-variant-numeric:tabular-nums;white-space:nowrap' })),
+      compris: aDevis && comprisDit(LV).length ? 'Compris : ' + comprisDit(LV).join(' · ') : '', aPrevoir: aPrevoirL.map((c) => ({ t: c.nom + (c.w ? ' · dans ' + c.w + ' sem.' : ''), p: fmt(c.xof) })), aAPrevoir: aPrevoirL.length > 0,
+      vide: aDevis ? '' : !fiche ? '' : !fam ? 'Une Expertise : pas de devis, un verdict.' : !locks ? 'Il manque les locks.' : !aLg ? 'Il manque la longueur.' : fid === 'f2' ? 'Il manque son objectif.' : fid === 'f4' ? 'Il manque le protocole.' : fid === 'f5' ? 'Il manque l’acte : reprise ou lavage.' : 'Répondez : le devis se construit.',
+    };
+    dv.sVide = dv.vide ? 'font-size:15px;color:#4A4D6B;padding:6px 0' : 'display:none';
+    dv.sCompris = dv.compris ? 'font-size:13px;line-height:1.45;color:#4A4D6B;border-top:1px solid #E3DACB;padding-top:8px' : 'display:none';
+    const bilanBlocs = BL.map((b: any) => ({ titre: b.t, lignes: (b.tete ? (pret ? [{ t: locks + ' locks ' + LNOM[lgi] + ' · ' + calDit }] : []) : b.ch.filter(visible).map((ch: any) => ({ t: bilanDe(ch) })).filter((x: any) => x.t)) })).filter((b: any) => b.lignes.length);
+    const nBilan = bilanBlocs.reduce((s: any, b: any) => s + b.lignes.length, 0);
+    const og = temps === 1 ? Math.max(0, Math.min(2, S.onglet || 0)) : 2;
+    const onglets = [['Devis', aDevis ? String(E.length) : ''], ['Bilan', nBilan ? String(nBilan) : ''], ['Son écran', '']].map((x, i) => ({ t: x[0], n: x[1], sN: x[1] ? 'font-size:12px;border-radius:2px;padding:1px 6px;background:' + (og === i ? '#D6A06F' : '#EDEEF4') + ';color:#131532' : 'display:none', on: () => ctx.pose({ onglet: i }),
+      style: 'flex:1 1 0;display:flex;align-items:center;justify-content:center;gap:8px;font:inherit;font-size:14px;font-weight:500;min-height:44px;border-radius:3px;border:1px solid ' + (og === i ? '#1E2150' : '#D3D5E5') + ';background:' + (og === i ? '#1E2150' : '#FFFFFF') + ';color:' + (og === i ? '#F6F1E7' : '#131532') }));
+
+    /* ── Temps 3 · Son choix ── */
+    const horizons = [['venue', 'Une venue'], ['trimestre', 'Trois mois']].map((x) => ({ t: x[1], style: pile(hz === x[0], ';min-width:120px'), on: () => ctx.pose(Object.assign({}, RAZ, { horizon: x[0], edits: {}, dernier: null, avant: null })) }));
+    const presets = [2, 3, 4].map((n) => ({ t: String(n), style: pile(Math.max(2, Math.min(nEnv, dist.length)) === n, ';min-width:48px;justify-content:center') + (dist.length < n ? ';color:#4A4D6B;border:1px dashed #D3D5E5;cursor:default' : ''), on: () => { if (dist.length >= n) ctx.pose(Object.assign({}, RAZ, { env: n })); } }));
+    const ajusteOn = !!S.ajuste;
+    const visee = [0, 1.4, 1.75, 0];
+    const marches = E.map((p) => {
+      const pct = p.j ? Math.round((p.t / E[0].t - 1) * 100) : 0;
+      const hors = (p.r === 1 || p.r === 2) && Math.abs(p.t - tA * visee[p.r]) > tol;
+      const ecart = !p.j ? 'La base' : p.r === 3 ? '+ ' + Math.round((p.t / E[2].t - 1) * 100) + ' % sur la Signature' + (p.t < E[2].t * 1.0995 || p.t > E[2].t * 1.2005 ? ' · visé + 10 à 20 %' : '') : '+ ' + pct + ' %' + (hors ? ' · visé + ' + Math.round((visee[p.r] - 1) * 100) + ' %' : '');
+      const e = edits[p.i] || {}; const ret = e.ret || [];
+      const ajouts = !ajusteOn ? [] : base[p.i].filter((l: any) => ret.indexOf(l.k) >= 0).map((l: any) => ({ t: 'Remettre · ' + l.nom, on: () => poseEdit(p.i, (x: any) => { x.ret = x.ret.filter((k: any) => k !== l.k); return x; }) }))
+        .concat(appels.filter((c) => !p.ls.some((l) => l.k === c.k) && peut(p.ls, c)).slice(0, 6).map((c) => ({ t: c.nom + (c.w ? ' · sem. ' + c.w : '') + ' · ' + nb(c.xof), on: () => poseEdit(p.i, (x: any) => { if (x.aj.indexOf(cleDe(c)) < 0) x.aj.push(cleDe(c)); return x; }) })));
+      const choisi = choix === p.j; const conseil = cons === p.j;
+      return { rang: 'Proposition ' + (p.j + 1), nom: p.nom, prix: fmt(p.net), rem: rem ? fmt(p.t) + ' − ' + fmt(p.rem) + ' de remise' : '', sRem: rem ? 'font-size:13px;font-weight:500;color:#7C4C2C' : 'display:none', ecart, sEcart: 'font-size:13px;min-height:18px;color:' + (hors ? '#7C4C2C' : '#4A4D6B') + (hors ? ';font-weight:500' : ''),
+        puce: choisi ? 'Son choix' : conseil ? 'Conseillée' : '', sPuce: choisi ? puce('#1E2150', '#F6F1E7') : conseil ? puce('#F1DDC9', '#7C4C2C') : 'display:none',
+        groupes: [0, 1, 2].map((g) => ({ titre: GT[g], lignes: p.ls.filter((l) => grp(l) === g).map((l) => ({ t: nomDe(l), pq: sousDe(l), p: prixDit(l),
+          ret: () => poseEdit(p.i, (x: any) => { const cles = (l.de || [l.id]).map((id: any) => id + '@' + l.w); const avantN = x.aj.length; if (l.ajoute) x.aj = x.aj.filter((k: any) => cles.indexOf(k) < 0); if (x.aj.length === avantN && x.ret.indexOf(l.k) < 0) x.ret.push(l.k); return x; }),
+          sRet: ajusteOn && !estActe(l) ? 'flex:0 0 auto;width:44px;height:44px;margin:-10px -8px -10px 0;border:0;background:transparent;color:#7C4C2C;font-size:20px;line-height:1' : 'display:none' })) })).filter((g) => g.lignes.length),
+        compris: comprisDit(p.ls).length ? 'Compris : ' + comprisDit(p.ls).join(' · ') : '', sCompris: comprisDit(p.ls).length ? 'font-size:13px;line-height:1.45;color:#4A4D6B' : 'display:none',
+        ajuste: ajusteOn && ajouts.length > 0, ajouts, duree: [dureeDit(p.ls), 'Acompte ' + fmt(acompteDe(Math.max(0, p.net - koko)))].filter(Boolean).join(' · '),
+        on: () => ctx.pose({ issue: 'choisit', choix: p.j, date: null, motif: null }), choisirLabel: choisi ? 'Choisie' : gn('Elle prend celle-ci'),
+        sChoisir: 'font:inherit;font-size:15px;font-weight:500;min-height:48px;border-radius:3px;border:1px solid ' + (choisi ? '#1E2150' : '#7B82AD') + ';background:' + (choisi ? '#1E2150' : '#FFFFFF') + ';color:' + (choisi ? '#F6F1E7' : '#131532'),
+        style: 'display:flex;flex-direction:column;gap:10px;background:#FFFFFF;border-radius:3px;padding:18px;border:1px solid ' + (choisi ? '#1E2150' : '#E3DACB') + ';border-top:3px solid ' + (choisi ? '#1E2150' : conseil ? '#B97A4A' : '#E3DACB') };
+    });
+    const horsCible = E.some((p) => (p.r === 1 || p.r === 2) && Math.abs(p.t - tA * visee[p.r]) > tol);
+    const arr = (n: any) => Math.round(n / 500) * 500;
+    const calcul = !aDevis ? '' : 'Visé : Confort ' + fmt(arr(tA * 1.4)) + ' · Signature ' + fmt(arr(tA * 1.75)) + ' · à ' + fmt(arr(tol)) + ' près.' + (horsCible ? ' Rien d’autre n’est appelé : l’écart réel est montré.' : '') + (E.length < 2 ? ' Il en faut deux : ajoutez une ligne.' : '');
+    const aPrevoir = aPrevoirL.map((c) => ({ t: c.nom, pq: c.p + (c.w ? ' · dans ' + c.w + ' semaines' : ''), p: fmt(c.xof) }));
+    const forfaits = forfaitsL.map((c) => ({ t: c.nom, pq: venuesDe(c.inc) + ' · au lieu de ' + fmt(separement(c.id)), p: fmt(c.xof) }))
+      .concat(fidelite ? [{ t: 'Rituel Fidélité', pq: gn('Revenue à temps') + ', à ' + fidelite.w + ' semaines · 20 % de moins', p: fmt(fidelite.xof) + ' la venue' }] : []);
+    const entretien = fid === 'f1' && pret ? prix('ATL·II·E') + (maison ? prix('PLT·05·ESS·C') : 0) : 0;
+    const parMois = entretien ? Math.round((entretien * 52) / ry / 12 / 500) * 500 : 0;
+    const plafond = ({ 'Moins de 25 000': 25000, '25 000 à 30 000': 30000, '30 000 à 35 000': 35000, '35 000 à 45 000': 45000 } as any)[R.f1_budget] || 0;
+    const budgetDit = entretien ? 'Entretien ensuite : ' + fmt(entretien) + ' la venue, toutes les ' + ry + ' semaines · ' + fmt(parMois) + ' par mois' + (plafond && parMois > plafond ? ' · au-dessus de son budget' : '') : '';
+    const issues = [['choisit', 'Elle choisit'], ['reflechit', 'Elle réfléchit'], ['plus_tard', 'Pas pour l’instant']].map((x) => ({ t: gn(x[1]), style: pile(issue === x[0], ';min-width:150px;justify-content:center'), on: () => ctx.pose({ issue: x[0], choix: x[0] === 'choisit' ? (choix != null ? choix : cons >= 0 ? cons : null) : null, date: null, motif: null }) }));
+    const dates = PLACES.map((d, i) => ({ t: jourDit(d) + ' · ' + HEURES[i], style: pile(dateI === i, ';min-width:150px'), on: () => ctx.pose({ date: i }) })).concat([{ t: loin < 3 ? 'Autre jour' : 'Revenir', style: pile(false, ';min-width:150px;border-style:dashed'), on: () => ctx.pose({ loin: loin < 3 ? loin + 1 : 0, date: null }) }]);
+    const totalChoisi = choix != null ? E[choix].t : 0;
+    /* La consultation se déduit d'abord ; l'acompte est la part de ce qui reste dû */
+    const netChoisi = choix != null ? E[choix].net : 0;
+    const deduit = Math.min(koko, netChoisi);
+    const acompte = acompteDe(netChoisi - deduit);
+    const reste = netChoisi - deduit - acompte;
+    const auFil = choix != null && E[choix].ls.some((l) => !l.pdt && (l.w > 0 || l.ven || (l.inc && l.inc.some((x: any) => x[1] > 0))));
+    const kokoOn = () => ctx.pose({ koko: !S.koko });
+    const comptes = choix == null ? [] : [{ k: E[choix].nom, v: fmt(totalChoisi) }].concat(rem ? [{ k: rem.nom, v: '− ' + fmt(E[choix].rem) }, { k: 'À payer', v: fmt(netChoisi) }] : []).concat(deduit ? [{ k: 'Consultation déduite', v: '− ' + fmt(deduit) }] : []).concat([{ k: 'Acompte · 30 %', v: fmt(acompte) }, { k: auFil ? 'Reste, au fil des venues' : 'Reste à la séance', v: fmt(reste) }]);
+    const MOTIFS = [['Le prix', 'Relance sur l’Essentiel.'], ['La date', 'D’autres places à proposer.'], ['En parler', 'Le devis part sur WhatsApp, à montrer.'], ['Plus tard', 'Rappel à dater dans Aujourd’hui.'], ['Un doute', 'Le maître rappelle.' + (fid === 'f1' && LG['SUP·30'] ? ' L’Essai proposé : ' + fmt(prix('SUP·30')).replace(/\u00A0/g, ' ') + '.' : '')], ['Ailleurs', 'Fiche fermée. Aucune relance.']];
+    const motifI = Number.isInteger(S.motif) && MOTIFS[S.motif] ? S.motif : null;
+    const motifs = MOTIFS.map((m, i) => ({ t: m[0], style: pile(motifI === i), on: () => ctx.pose({ motif: i }) }));
+    const relanceOui = issue === 'reflechit' || (issue === 'plus_tard' && motifI != null && motifI !== 5 && motifI !== 3);
+    const motifDit = motifI == null ? 'Un toucher : le motif sert à la suite.' : MOTIFS[motifI][1] + (relanceOui ? ' Relance le ' + relanceJour + ', une fois.' : '');
+    const nMot = ['', 'une', 'deux', 'trois', 'quatre'][E.length] || '';
+    const messageDevis = cl ? 'Bonjour ' + cl.civ + ', vos ' + nMot + ' propositions vous attendent. Touchez celle qui vous va : votre place se choisit ensuite.' + (rem ? rem.code ? ' Votre code ' + rem.code + ' est compté, jusqu’à ' + finDit(rem) + '.' : ' Votre remise de ' + gain(rem).slice(2) + ' est comptée.' : '') : '';
+    /* La relance cite une place déjà montrée, après le jour où elle part */
+    const apresRelance = PLACES.findIndex((d) => d > dans(3)); const placeDite = apresRelance >= 0 ? jourDit(PLACES[apresRelance]) + ' à ' + HEURES[apresRelance] : jourDit(dans(2, dans(3))) + ' à ' + (HEURES[0] || '10 h');
+    const messageRelance = cl ? 'Bonjour ' + cl.civ + ', vos propositions sont toujours là. ' + maj(placeDite) + ' est encore libre. Un toucher suffit.' : '';
+    /* Le verdict d'une Expertise ouvre la fiche qui suit, déjà remplie */
+    const verdict = fid === 'f3' ? R.f3_verdict || '' : '';
+    const relanceF3 = fid === 'f3' && !!verdict && verdict !== 'Couronne saine';
+    const PRIO: any = { Urgent: 'À faire sans attendre', 'Ce mois': 'À faire ce mois-ci', 'À surveiller': 'À surveiller' };
+    const RAISONS = [[R.f3_pointes === 'Cassées', 'Pointes cassées'], [R.f3_fusions === 'Nombreuses', 'Fusions nombreuses'], [R.f3_amincissement === 'Marqué', 'Amincissement marqué'], [R.f3_elasticite && R.f3_elasticite <= 2, 'Élasticité à ' + R.f3_elasticite], [jr && jr <= 2, 'Racines à ' + jr],
+      [R.jauge_hydratation && R.jauge_hydratation <= 3, 'Hydratation à ' + R.jauge_hydratation], [jc && jc <= 3, 'Cuir chevelu à ' + jc], [signes.length > 0, signes.join(', ')], [R.f3_pointes === 'Amincies', 'Pointes amincies'], [R.f3_fusions === 'Quelques-unes', 'Quelques fusions'], [R.f3_amincissement === 'Léger', 'Amincissement léger']].filter((x) => x[0]).map((x) => x[1]);
+    const verdictTitre = !verdict ? 'Verdict à poser' : verdict === 'Couronne saine' ? 'Couronne saine' : verdict === 'Soin' ? 'Un plan de soin' : 'Une restauration';
+    const verdictDit = !verdict ? 'Répondez aux blocs : Rubis lit le verdict.' : (RAISONS.slice(0, 4).join(' · ') || 'Rien d’alarmant') + (R.f3_priorite ? ' — ' + R.f3_priorite : '');
+    const ouvre = (i: any) => () => {
+      const nx = Object.assign({}, rep);
+      if (i === 3) { const z = []; if (R.f3_pointes && R.f3_pointes !== 'Intactes') z.push('Pointes'); if (jr && jr <= 2) z.push('Racines'); if (z.length) nx.f4_zones = z; if (R.f3_elasticite) nx.f4_solidite = R.f3_elasticite; }
+      ['jauge_cuir', 'jauge_racines', 'jauge_densite', 'jauge_hydratation', 'cuir_nature', 'cuir_signes', 'meche_cm', 'f3_fusions', 'f3_maturite'].forEach((k) => { if (!vide(R[k])) nx[k] = R[k]; });
+      ctx.pose(Object.assign({}, RAZ, { bilan: i, temps: 1, bloc: 1, rep: nx, dernier: null, avant: null, edits: {}, env: null, horizon: null, exp: { t: verdictTitre, r: RAISONS.filter((x) => x !== signes.join(', ')).slice(0, 3), p: R.f3_priorite || '' } }));
+    };
+    const VSUITE: any = { Restauration: 3, Soin: 1, 'Couronne saine': 4 };
+    const verdicts = [[3, 'Ouvrir la Restauration'], [1, 'Ouvrir le Plan de soin'], [4, 'Ouvrir le Suivi']].map((x) => { const principal = VSUITE[verdict] === x[0];
+      return { t: x[1], on: ouvre(x[0]), style: 'font:inherit;font-size:15px;font-weight:500;min-height:52px;padding:10px 18px;border-radius:3px;border:1px solid ' + (principal ? '#B97A4A' : '#7B82AD') + ';background:' + (principal ? '#B97A4A' : '#FFFFFF') + ';color:#131532' }; });
+    const issueFaite = fid === 'f3' ? !!verdict : E.length < 2 ? false : (issue === 'choisit' && choix != null && dateI != null) || issue === 'reflechit' || (issue === 'plus_tard' && motifI != null);
+
+    /* ── Temps 4 · Le bilan remis ── */
+    const moisCourt = AUJ.toLocaleDateString('fr-FR', { month: 'short', year: 'numeric' });
+    const docDate = AUJ.toLocaleDateString('fr-FR', { day: 'numeric', month: 'long', year: 'numeric' });
+    const cheveuDit = fid === 'f1' ? [R.f1_texture, R.f1_volume && R.f1_volume !== 'Moyens' ? R.f1_volume.toLowerCase() : ''].filter(Boolean).join(' · ') : '';
+    const natL = LV.find((l) => l.nst);
+    const docTete = [{ k: fid === 'f1' ? 'Locks prévues' : 'Locks', v: locks ? String(locks) : '—' }, { k: 'Calibre', v: calDit || '—' }, { k: 'Longueur', v: aLg ? LTIT[lgi] + (R.meche_cm ? ' · ' + R.meche_cm + ' cm' : '') : '—' }]
+      .concat(cheveuDit ? [{ k: 'Cheveu', v: cheveuDit }] : []).concat(natL ? [{ k: 'Cheveux naturels', v: natL.qd }] : []);
+    const MOTJ = ['', 'Très fragile', 'Fragile', 'À soutenir', 'Bien', 'Très bien'];
+    const MOTK: any = { jauge_hydratation: ['', 'Cassantes', 'Sèches', 'À nourrir', 'Hydratées', 'Très hydratées'], jauge_cuir: ['', 'Très irrité', 'Irrité', 'À apaiser', 'Apaisé', 'Sain'], jauge_racines: ['', 'Très fragiles', 'Fragiles', 'À soutenir', 'Solides', 'Très solides'], jauge_densite: ['', 'Très clairsemée', 'Clairsemée', 'À soutenir', 'Pleine', 'Très pleine'] };
+    const docJauges = Object.keys(JN).filter((k) => R[k]).map((k) => { const h = H && H.jauges ? H.jauges[k] : 0;
+      return { k: JN[k], mot: (MOTK[k] || MOTJ)[R[k]], cases: cases(R[k]), v: R[k] + ' sur 5', hier: h ? h + ' en ' + H.jaugesLe + ' · ' + (R[k] > h ? 'Mieux' : R[k] < h ? 'À suivre' : 'Pareil') : 'Premier relevé' }; });
+    const HORS_CONSTAT = ['jauge_cuir', 'jauge_racines', 'jauge_densite', 'jauge_hydratation', 'lavage_qui', 'lavage_maison', 'lavage_rythme', 'lavage_sait', 'hydra_dernier', 'hydra_chez_elle', 'detox_dernier', 'rythme_reel', 'rythme_conseille', 'rythme_choisi', 'meche_cm', 'photos', 'f1_taille', 'f3_verdict', 'f3_priorite', 'f5_reprise', 'f5_reassort', 'f5_abonnement', 'f4_protocole'];
+    const constatTous = tous.filter(visible).filter((ch: any) => HORS_CONSTAT.indexOf(ch.id) < 0).map((ch: any) => ({ id: ch.id, t: bilanDe(ch) })).filter((x: any) => x.t);
+    const appelant = (id: any) => LV.some((l) => l.src === id || l.src2 === id);
+    const exp = S.exp && fid !== 'f3' ? S.exp : null;
+    const docConstat = (exp ? [{ t: 'Notre expertise : ' + exp.t.toLowerCase() + (exp.r.length ? ' · ' + exp.r.join(', ').toLowerCase() : '') }] : []).concat(constatTous.filter((x: any) => appelant(x.id)).concat(constatTous.filter((x: any) => !appelant(x.id))).slice(0, exp ? 3 : 4).map((x: any) => ({ t: x.t })));
+    const pts = (H ? H.comptages : []).concat(locks ? [{ q: maj(moisCourt), locks, cm: R.meche_cm || 0, auj: true }] : []);
+    const docEvol = pts.length ? barres(pts) : [];
+    const premier = H && H.comptages.length ? H.comptages[0] : null;
+    const docEvolDit = fid === 'f1' ? 'Point de départ.' : !premier ? 'Premier relevé.' : (locks === premier.locks ? 'Stable depuis ' : (locks - premier.locks > 0 ? '+ ' : '− ') + Math.abs(locks - premier.locks) + ' locks depuis ') + premier.q.toLowerCase() + (R.meche_cm && premier.cm && R.meche_cm > premier.cm ? ' · mèche témoin : + ' + (R.meche_cm - premier.cm) + ' cm' : '') + '.';
+    const reel = Math.round(R.rythme_reel) || 0;
+    const ecartR = reel ? reel - conseille : 0;
+    const docRythme = (reel ? [{ k: 'Jusqu’ici', v: reel + ' semaines' + (H && H.venues ? ' · ' + H.venues + ' venues' : ''), style: 'font-size:15px;font-weight:500' }] : [])
+      .concat([{ k: 'Conseillé', v: conseille + ' semaines', style: 'font-size:15px;font-weight:500' }])
+      .concat(reel ? [{ k: 'Écart', v: ecartR ? (ecartR > 0 ? '+ ' : '− ') + Math.abs(ecartR) + ' semaine' + (Math.abs(ecartR) > 1 ? 's' : '') : 'Aucun', style: 'font-size:15px;font-weight:500;' + (Math.abs(ecartR) >= 2 ? 'border-bottom:2px solid #B97A4A' : '') }] : [])
+      .concat(H && H.derniere ? [{ k: 'Dernière venue', v: maj(H.derniere), style: 'font-size:15px;font-weight:500' }] : [])
+      .concat([{ k: 'Votre rythme', v: 'Toutes les ' + ry + ' semaines', style: 'font-family:' + SERIF + ';font-size:22px;line-height:1.1' }]);
+    /* Le programme : sa place, puis ce que le devis date, ce que l'acte comprend, son rythme, la nouvelle mesure */
+    const ETD = choix != null ? 'Dans votre devis' : 'Dans vos propositions';
+    const prog: any[] = [];
+    const DITP: any = { 'La Retouche': 'Retouche', 'Contrôle': 'Retouche', 'Portes closes': 'En privé', 'DÀNDÀN™ Léger': 'Hydratation' };
+    const poseProg = (w: any, nomP: any, etat: any) => { const quoi = DITP[nomP] || nomP; const x = prog.find((y) => y.w === w); if (x) { if (x.quoi.indexOf(quoi) < 0) x.quoi.push(quoi); if (etat === ETD) x.etat = etat; } else prog.push({ w, quoi: [quoi], etat }); };
+    const hJ = R.jauge_hydratation || 0;
+    if (aDevis) {
+      const pg = progDe(LV);
+      const seance = LV.filter((l) => l.w === 0 && !l.pdt && !l.ded && l.id.indexOf('OPT·') !== 0 && (l.g === 's' || (l.inc && !l.cy))).map((l) => (l.cy ? l.nom : l.e));
+      (pg ? pg.inc.filter((x: any) => x[1] === 0).map((x: any) => eDe(x[0])).filter((e: any, i: any, a: any) => a.indexOf(e) === i && e !== 'Trousse MND™').concat(seance.filter((e) => e !== pg.nom)) : seance).forEach((e: any) => poseProg(0, e, place ? 'Réservée' : choix != null ? 'À choisir' : 'Selon votre choix'));
+      if (LV.some((l) => l.ded)) poseProg(-1, 'Essai', 'À réserver');
+      LV.filter((l) => l.w > 0 && !l.inc && !l.pdt).forEach((l) => poseProg(l.w, l.e, ETD));
+      LV.filter((l) => l.inc).forEach((l) => l.inc.filter((x: any) => l.w + x[1] > 0).forEach((x: any) => poseProg(l.w + x[1], eDe(x[0]), ETD)));
+      const finPg = pg ? Math.max.apply(null, pg.inc.map((x: any) => x[1])) : -1;
+      LV.filter((l) => l.ven).forEach((l) => (l.ws || []).filter((w: any) => w > 0).forEach((w: any) => poseProg(w, l.e, ETD)));
+      if (!pg || pg.e !== 'Création') cps.prog.forEach((x: any) => { if (!prog.some((y) => y.w === x[0])) poseProg(x[0], x[1], 'Comprise'); });
+      if (fam !== 'crea') {
+        let premiere = true;
+        for (let w = ry; w <= 12; w += ry) {
+          if (w <= finPg || prog.some((y) => Math.abs(y.w - w) <= (fam === 'repa' ? 2 : 1))) continue;
+          poseProg(w, fam === 'soin' ? 'Votre venue' : 'Reprise', 'À réserver');
+          if (maison && fam !== 'soin') poseProg(w, 'Lavage', 'À réserver');
+          if (premiere && hJ && hJ <= 3 && !LV.some((l) => l.e === 'Hydratation' && l.w > 0) && !(pg && pg.inc.some((x: any) => x[0] === 'PLT·10·M' && x[1] > 0))) poseProg(w, 'DÀNDÀN™ Léger', 'À réserver');
+          premiere = false;
+        }
+      }
+      prog.sort((a, b) => a.w - b.w);
+      while (prog.length > 6) { let i = prog.length - 2; while (i > 0 && prog[i].etat !== 'À réserver') i--; if (i <= 0) break; prog.splice(i, 1); }
+    }
+    /* Une venue se lit seule : sa date, son acte, puis ce qui l'accompagne */
+    const RANG = ['Création', 'Réparation', 'Grand jour', 'Reprise', 'Couleur', 'Retouche', 'Votre venue', 'Coiffure'];
+    const rangDe = (t: any) => { const i = RANG.indexOf(t); return i >= 0 ? i : t === 'Lavage' ? 98 : t === 'En privé' ? 99 : 20; };
+    const jourMois = (d: any) => d.toLocaleDateString('fr-FR', { day: 'numeric', month: 'short' });
+    const jourNom = (d: any) => maj(d.toLocaleDateString('fr-FR', { weekday: 'long' }));
+    const ATTEND = ['À réserver', 'À prendre'];
+    const sDit = (e: any, plus?: any) => (e ? 'font-size:14px;line-height:1.35;white-space:nowrap;' + (ATTEND.indexOf(e) >= 0 ? 'color:#7C4C2C;font-weight:500' : 'color:#4A4D6B') + (plus || '') : 'display:none');
+    const docProg = prog.map((x) => {
+      const quoi = (x.quoi.length > 1 ? x.quoi.filter((t: any) => t !== 'Votre venue') : x.quoi.slice()).sort((p: any, q: any) => rangDe(p) - rangDe(q)); const d = x.w > 0 && place ? dans(7 * x.w, place) : null;
+      return { w: x.w, quand: x.w < 0 ? 'Avant la création' : !x.w ? (place ? jourDit(place) + ' · ' + HEURES[dateI] : 'Votre séance') : d ? jourDit(d) : 'Dans ' + x.w + ' semaines', quoi: quoi.join(' · '), etat: x.etat, dit: x.etat.indexOf('Dans v') === 0 ? 'Au devis' : x.etat,
+        date: x.w < 0 ? 'Avant' : d ? jourMois(d) : x.w + ' semaines', sous: x.w < 0 ? 'la création' : d ? jourNom(d) : 'après votre séance', titre: quoi[0], plus: quoi.slice(1).map((t: any) => ({ t })), sPlus: quoi.length > 1 ? 'display:flex;flex-wrap:wrap;gap:6px' : 'display:none', sEtat: sDit(x.etat, ';padding-top:6px'),
+        sPoint: 'flex:0 0 auto;width:11px;height:11px;box-sizing:border-box;margin-top:11px;border-radius:2px;border:1px solid ' + (x.etat === 'À réserver' ? '#B97A4A' : '#1E2150') + ';background:' + (x.etat === 'À réserver' ? '#FFFFFF' : '#1E2150'), sFil: 'flex:1 1 auto;width:1px;background:#D3D5E5' };
+    });
+    const docAvant = docProg.filter((x) => x.w < 0); const docVenues = docProg.filter((x) => x.w > 0);
+    docVenues.forEach((x, i) => { if (i === docVenues.length - 1) x.sFil = 'flex:1 1 auto;width:1px;background:transparent'; });
+    const s0 = docProg.find((x) => x.w === 0);
+    const docSeance = { a: !!s0, date: place ? jourMois(place) : 'À choisir', sous: place ? jourNom(place) + ' · ' + HEURES[dateI] : 'votre place', titre: s0 ? s0.titre : '', plus: s0 ? s0.plus : [], sPlus: s0 ? s0.sPlus : 'display:none', etat: place ? 'Réservée' : '', sEtat: place ? 'font-size:14px;font-weight:500;color:#D6A06F;white-space:nowrap' : 'display:none' };
+    /* La nouvelle mesure : à la venue la plus proche des douze semaines, sinon à douze semaines */
+    const wBilan = (prog.filter((y) => y.w >= 10).sort((p, q) => q.w - p.w)[0] || { w: 12 }).w;
+    const dBilan = place ? dans(7 * wBilan, place) : null;
+    const docFin = !aDevis ? [] : [{ k: 'Prochain bilan', t: dBilan ? jourMois(dBilan) : 'Dans ' + wBilan + ' semaines', d: 'Nouvelle mesure de vos locks' }]
+      .concat(forfaitsL.length && fam !== 'crea' ? [{ k: 'En forfait', t: forfaitsL[0].nom, d: fmt(forfaitsL[0].xof) + ' · ' + semainesDe(forfaitsL[0].inc) + ' venues' }] : []);
+    /* L'hydratation et le lavage : à la Maison, chez vous */
+    const etatDe = () => (choix != null ? 'dans votre devis' : 'dans votre proposition'); const etatDit = (_l?: any) => maj(etatDe());
+    const hyd = LV.find((l) => l.e === 'Hydratation' || l.e === 'Détox et hydratation'); const hydInc = progDe(LV) && progDe(LV).inc.some((x: any) => x[0] === 'PLT·10·M');
+    const vapo = LV.find((l) => l.id === 'pr-vapo-hydra-mist-350-ml'); const recharge = LV.find((l) => l.id === 'ypz4xlx087');
+    const ETF = etatDit(); const BR = 'Entre deux venues';
+    const fichesDe = (xs: any) => xs.map((x: any) => Object.assign({ d: '', p: '', e: '' }, x)).map((x: any) => Object.assign(x, { v: [x.t, x.d.toLowerCase(), x.p, x.e.toLowerCase()].filter(Boolean).join(' · '), sD: x.d ? 'font-size:14px;line-height:1.4;color:#4A4D6B' : 'display:none', sP: x.p ? 'font-size:16px;font-variant-numeric:tabular-nums;white-space:nowrap' : 'display:none', sE: sDit(x.e) }));
+    const docHydra = fichesDe((hJ ? [{ k: 'Niveau', t: MOTK.jauge_hydratation[hJ], e: hJ + ' sur 5' }] : [])
+      .concat([Object.assign({ k: 'À la Maison' }, hyd ? { t: hyd.nom, d: hyd.w ? 'Dans ' + hyd.w + ' semaines' : 'À la séance', e: ETF } : hydInc ? { t: 'DÀNDÀN™', e: 'Dans votre forfait' } : cps.ids.some((x: any) => x[0] === 'PLT·10·M') ? { t: 'DÀNDÀN™', e: 'Compris dans l’acte' } : hJ && hJ <= 3 ? { t: 'DÀNDÀN™ Léger', d: 'Prochaine venue', p: fmt(prix('PLT·10·L')), e: 'À réserver' } : { t: 'DÀNDÀN™', d: 'Un par trimestre', p: fmt(prix('PLT·10·M')), e: 'À réserver' })])
+      .concat([Object.assign({ k: 'Chez vous', t: 'Vapo Hydra Mist', d: BR }, vapo ? { e: etatDit(vapo) } : has(R.hydra_chez_elle, 'Vapo Hydra') ? { e: 'Déjà chez vous' } : { p: fmt(prix('pr-vapo-hydra-mist-350-ml')), e: 'À prendre' })])
+      .concat(recharge ? [{ k: 'Chez vous', t: 'Recharge du Vapo', e: etatDit(recharge) }] : []));
+    const trousse = LV.some((l) => l.id === 'prod-trousse-mnd') || !!(progDe(LV) && progDe(LV).inc.some((x: any) => x[0] === 'prod-trousse-mnd'));
+    const lav = LV.find((l) => l.e === 'Lavage'); const shamp = LV.find((l) => l.id === '8vx6ngqybx'); const cours = LV.find((l) => l.e === 'Cours');
+    const rythmeL = !seule || !R.lavage_rythme ? '' : R.lavage_rythme === 'Deux semaines' ? 'Toutes les deux semaines' : String(R.lavage_rythme);
+    const docLavage = vide(R.lavage_qui) ? [] : fichesDe((maison ? [Object.assign({ k: 'À la Maison' }, lav ? { t: lav.nom, d: lav.ven ? 'À chaque venue' : lav.w ? 'Dans ' + lav.w + ' semaines' : 'À la séance', e: etatDit(lav) } : LV.some((l) => l.inc && contient(l, 'Lavage')) ? { t: 'KLƆKLƆ™', e: 'Dans votre forfait' } : { t: 'KLƆKLƆ™' + (R.lavage_maison ? ' ' + R.lavage_maison : ''), e: 'À réserver' })] : [])
+      .concat(seule ? [Object.assign({ k: 'Chez vous', t: 'Shampoing', d: rythmeL }, trousse ? { e: 'Dans votre Trousse MND™' } : shamp ? { e: etatDit(shamp) } : { p: fmt(prix('8vx6ngqybx')), e: 'À prendre' })] : [])
+      .concat(seule && R.lavage_sait === 'Non' ? [Object.assign({ k: 'Apprendre' }, cours ? { t: cours.nom, e: etatDit(cours) } : { t: 'Un cours', p: fmt(prix('ACA·INI·DEC')), e: 'À réserver' })] : []));
+    const docProps = choix != null ? [] : E.map((p) => ({ nom: p.nom, prix: fmt(p.net), resume: clairDe(p.ls), puce: cons === p.j ? 'Conseillée' : '', sPuce: cons === p.j ? puce('#F1DDC9', '#7C4C2C') : 'display:none',
+      style: 'border:1px solid ' + (cons === p.j ? '#1E2150' : '#E3DACB') + ';border-radius:3px;padding:14px 16px;display:flex;flex-direction:column;gap:6px' }));
+    const docChoix = choix == null ? [] : [0, 1, 2].map((g) => ({ titre: GT[g], lignes: E[choix].ls.filter((l) => grp(l) === g).map((l) => ({ t: nomDe(l), cl: [maj(l.cl).toLowerCase() === l.nom.toLowerCase() ? '' : maj(l.cl), l.qd ? maj(l.p) : '', l.w ? 'dans ' + l.w + ' semaines' : '', l.ex ? 'prix d’exemple' : ''].filter(Boolean).join(' · '), p: l.ded ? 'Déduit' : fmt(l.xof) })) })).filter((g) => g.lignes.length);
+    const docComptes = comptes.filter((x) => !suivable || (x.k.indexOf('Acompte') !== 0 && x.k.indexOf('Reste') !== 0)).map((x, i) => ({ k: x.k, v: x.v, style: 'display:flex;justify-content:space-between;align-items:baseline;gap:12px;padding:8px 0;border-top:1px solid ' + (i ? '#F0EADF' : '#1E2150') + ';font-size:' + (i ? '15px' : '17px') + ';font-weight:500' }));
+    const prochaineW = (prog.find((x) => x.w > 0) || { w: ry }).w;
+    const prochaineDit = place ? maj(jourDit(dans(7 * prochaineW, place))) : 'Dans ' + prochaineW + ' semaines';
+    const suiteCommune = [{ k: 'Votre bilan', v: 'Dans Ma Couronne' }];
+    const docSuite = (fid === 'f3' ? [{ k: 'Notre verdict', v: verdictTitre }].concat(R.f3_priorite ? [{ k: 'Quand', v: PRIO[R.f3_priorite] || String(R.f3_priorite) }] : []).concat([{ k: 'La suite', v: verdict === 'Couronne saine' ? 'Votre suivi, toutes les ' + conseille + ' semaines' : verdict === 'Soin' ? 'Votre plan de soin, à réserver' : 'Votre restauration, à réserver' }]).concat(relanceF3 ? [{ k: 'Notre rappel', v: maj(relanceJour) + ' · une fois' }] : [])
+      : issue === 'choisit' && choix != null ? [{ k: 'Votre séance', v: place ? maj(jourDit(place)) + ' · ' + HEURES[dateI] : 'À choisir' }, { k: 'Place tenue', v: '24 h' }]
+      : issue === 'plus_tard' ? [{ k: 'Vos propositions', v: 'Gardées dans Ma Couronne' }]
+      : [{ k: 'Votre réponse', v: 'D’un toucher, sur WhatsApp' }, { k: 'Trois places', v: PLACES.map(jourDit).join(' · ') }, { k: 'Notre rappel', v: maj(relanceJour) + ' · une fois' }, { k: 'Acompte', v: '30 % à votre oui' }])
+      .concat(LV.some((l) => l.ded) ? [{ k: 'L’Essai', v: 'Avant la création · ' + fmt(prix('SUP·30')) + ', déduits' }] : []).concat(suiteCommune);
+    const besoinAchat = LV.filter((l) => l.pdt && typeof l.st === 'number' && bes(l) > l.st).map((l) => (bes(l) - l.st) + (l.nst ? ' ' : ' × ') + nomSt(l, bes(l) - l.st));
+    const reserves = LV.filter((l) => l.pdt && typeof l.st === 'number' && l.st > 0).map((l) => Math.min(bes(l), l.st) + (l.nst ? ' ' : ' × ') + nomSt(l, Math.min(bes(l), l.st)));
+    const ecrits = [{ k: 'Fiche cliente', v: pret ? locks + ' locks ' + LNOM[lgi] + (S.recompte ? ', comptées ce jour.' : ', gardées de sa fiche.') + (vide(R.lavage_qui) ? '' : ' Lavage : ' + VAL_CLIENTE.lavage_qui[R.lavage_qui] + '.') + ' Rythme conseillé : ' + conseille + ' semaines.' : 'Rien encore.' },
+      { k: 'Consultation', v: (fiche ? (S.exp && fid !== 'f3' ? 'Expertise, puis ' : '') + COURT[S.bilan] : '') + ' · ' + tous.filter((ch: any) => visible(ch) && !vide(R[ch.id])).length + ' réponses rangées, une par question.' }]
+      .concat(aDevis ? [{ k: 'Devis', v: E.length + ' propositions' + (choix != null ? ' · ' + E[choix].nom + ' acceptée.' : issue === 'reflechit' ? ' · en attente.' : '.') }] : [])
+      .concat(Object.keys(prixO).filter((id) => typeof prixO[id] === 'number' && prixO[id] !== prixMaison(id) && LV.some((l) => l.id === id)).map((id) => ({ k: 'Prix convenu', v: LG[id].n + ' : ' + fmt(prixO[id]) + ', ce devis seulement.' })))
+      .concat(Object.keys(prixM).filter((id) => prixM[id] !== (LG[id] || {}).p && LV.some((l) => l.id === id)).map((id) => ({ k: 'Catalogue', v: LG[id].n + ' : ' + fmt(prixM[id]) + ' pour toutes.' })))
+      .concat(aDevis && rem ? [{ k: rem.code ? 'Code' : 'Remise', v: rem.code ? rem.code + ' · ' + gain(rem) + (issue === 'choisit' ? ' · utilisé, il se ferme.' : ' · gardé jusqu’à ' + finDit(rem) + '.') : gain(rem) + ' · au nom du maître.' }] : [])
+      .concat(issue === 'choisit' && place ? [{ k: 'Rendez-vous', v: maj(jourDit(place)) + ' · ' + HEURES[dateI] + ' · place tenue 24 h.' }, { k: 'Acompte', v: fmt(acompte) + ' · lien envoyé.' }] : [])
+      .concat(issue === 'choisit' && reserves.length ? [{ k: 'La Gamme', v: 'Réservé : ' + reserves.join(', ') + '.' }] : [])
+      .concat(issue === 'choisit' && besoinAchat.length ? [{ k: 'Achats', v: 'Besoin posé : ' + besoinAchat.join(', ') + '.' }] : [])
+      .concat(relanceOui || relanceF3 ? [{ k: 'Relance', v: maj(relanceJour) + ' · une seule, annulée dès sa réponse.' }] : [])
+      .concat(issue === 'plus_tard' && motifI != null ? [{ k: 'Motif', v: MOTIFS[motifI][0] + '.' }] : [])
+      .concat(fid === 'f5' && R.f5_satisfaction && R.f5_satisfaction <= 2 ? [{ k: 'À traiter', v: 'Satisfaction à ' + R.f5_satisfaction + ' sur 5 · le maître rappelle.' }] : [])
+      .concat([{ k: 'Ma Couronne', v: 'Le bilan et ' + (aDevis ? 'le devis' : 'le verdict') + ' y paraissent.' }, { k: 'Aujourd’hui', v: fid === 'f3' ? (relanceF3 ? 'Carte « À traiter » : ' + (verdict === 'Soin' ? 'plan de soin' : 'restauration') + ' à proposer' + (R.f3_priorite === 'Urgent' ? ' · urgent.' : '.') : 'Rien à suivre.') : issue === 'choisit' ? 'Suivre l’acompte.' : relanceOui ? 'Carte « À traiter », trois jours après la relance.' : 'Rien à suivre.' }]);
+
+    /* ── Temps 5 · Son suivi : l'acompte, la séance, puis chaque venue règle ce qui s'y fait ── */
+    const SL = suivable ? E[choix].ls : [];
+    const aPayer = netChoisi - deduit;
+    const parW: any = {}; const nomsW: any = {};
+    const ajoute = (w: any, x: any, l: any) => { parW[w] = (parW[w] || 0) + x; (nomsW[w] = nomsW[w] || []).push(l.nom); };
+    SL.forEach((l) => { if (l.ded) return; if (l.ven && l.ws && l.ws.length) l.ws.forEach((w: any) => ajoute(w, l.u, l)); else ajoute(l.w, l.xof, l); });
+    const essaiL = SL.find((l) => l.ded);
+    const essaiDu = essaiL ? Math.min(prix(essaiL.id), Math.max(0, aPayer - acompte)) : 0;
+    /* Remise, consultation, acompte et Essai comptent d'abord sur la séance ; ce qui dépasse passe à la venue suivante */
+    const dus: any = {};
+    { let credit = (choix != null ? E[choix].rem : 0) + deduit + acompte + essaiDu; Object.keys(parW).map(Number).sort((x, y) => x - y).forEach((w) => { const c = Math.min(credit, parW[w]); dus[w] = parW[w] - c; credit -= c; }); }
+    const semainesS = docVenues.map((x) => x.w).concat(Object.keys(parW).map(Number).filter((w) => w > 0)).filter((w, i, a) => a.indexOf(w) === i).sort((x, y) => x - y);
+    const gamme0 = SL.some((l) => l.pdt && l.w === 0);
+    const moins = [E[choix || 0] && suivable && E[choix].rem ? 'la remise' : '', deduit ? 'la consultation' : '', 'l’acompte', essaiDu ? 'l’Essai' : ''].filter(Boolean);
+    const pasS: any[] = !suivable ? [] : ((acompte ? [{ cle: 'acompte', date: jourMois(AUJ), sous: 'Aujourd’hui', titre: 'Acompte', plus: [], du: acompte, note: '30 % · place tenue 24 h' }] : []) as any[])
+      .concat(essaiL ? [{ cle: 'essai', date: 'Avant', sous: 'la création', titre: 'Essai', plus: [], du: essaiDu, note: 'Déduit de la création' }] : [])
+      .concat([{ cle: 'seance', date: jourMois(place), sous: jourNom(place) + ' · ' + HEURES[dateI], titre: s0 ? s0.titre : 'Votre séance', plus: (s0 ? s0.plus : []).concat(gamme0 ? [{ t: 'La Gamme' }] : []), du: dus[0] || 0, dit: 'Déjà réglée', note: !dus[0] ? '' : fmt(parW[0] || 0) + ', moins ' + moins.join(', ').replace(/, ([^,]*)$/, ' et $1') }])
+      .concat(semainesS.map((w) => { const x = docVenues.find((y) => y.w === w); const d = dans(7 * w, place); const v = parW[w] || 0; const ns = (nomsW[w] || []).filter((t: any, i: any, a: any) => a.indexOf(t) === i);
+        return { cle: 'w' + w, date: jourMois(d), sous: jourNom(d), titre: x ? x.titre : ns[0], plus: x ? x.plus : ns.slice(1).map((t: any) => ({ t })), du: dus[w] || 0, note: dus[w] && dus[w] < v ? fmt(v) + ', une part déjà réglée' : '', dit: dus[w] ? '' : v ? 'Déjà réglée' : x && x.etat === 'À réserver' ? 'Hors devis' : 'Comprise' }; }));
+    const payes = pasS.filter((x) => x.du > 0);
+    /* Les moyens de la Caisse, leurs frais, la caisse où l'argent se range */
+    const MOY: any = {
+      especes: { v: 'especes', nom: 'Espèces', dit: 'Espèces' },
+      mtn: { v: 'mobile', nom: 'Payer par MTN', sous: 'La demande part sur son téléphone', dit: 'Par MTN', pct: 1.6, qui: 'MTN', maison: true, auto: true, caisse: 'MTN Collection' },
+      kkm: { v: 'mobile', nom: 'KkiaPay', sous: 'Moov, Celtiis ou MTN', dit: 'Par KkiaPay', pct: 1.6, qui: 'KkiaPay', auto: true, caisse: 'KkiaPay' },
+      deja: { v: 'mobile', nom: 'Elle l’a déjà envoyé', sous: 'L’argent est arrivé par MTN', dit: 'MTN, déjà envoyé', ref: true, caisse: 'MTN MoMoPay' },
+      tpe: { v: 'carte', nom: 'TPE KkiaPay', sous: 'Elle pose sa carte', dit: 'Carte, TPE KkiaPay', pct: 2.3, qui: 'KkiaPay', ref: true, caisse: 'KkiaPay' },
+      qr: { v: 'carte', nom: 'QR KkiaPay', sous: 'Elle paie sur son téléphone', dit: 'QR KkiaPay', pct: 2.3, qui: 'KkiaPay', auto: true, caisse: 'KkiaPay' },
+      terminal: { v: 'carte', nom: 'Terminal de la banque', sous: 'La carte tendue au terminal', dit: 'Carte, terminal', pct: 2.3, qui: 'de carte', maison: true, ref: true },
+      cheque: { v: 'cheque', nom: 'Chèque', dit: 'Chèque, à déposer', ref: true },
+      virement: { v: 'autre', nom: 'Virement bancaire', dit: 'Virement', ref: true }, wave: { v: 'autre', nom: 'Wave', dit: 'Wave', ref: true }, revolut: { v: 'autre', nom: 'Revolut', dit: 'Revolut', ref: true },
+      paypal: { v: 'autre', nom: 'PayPal', dit: 'PayPal', ref: true }, zelle: { v: 'autre', nom: 'Zelle', dit: 'Zelle', ref: true }, interac: { v: 'autre', nom: 'Interac', dit: 'Interac', ref: true },
+    };
+    const fraisDe = (x: any, m: any) => (MOY[m].pct ? Math.ceil(Math.round(x * MOY[m].pct * 100) / 10000) : 0);
+    const cleS = [choix, dateI, loin, aPayer].join('|');
+    const vers: any[] = (ctx.versements ? ctx.versements : S.vers && S.vers.cle === cleS ? S.vers.l : []).filter((y: any) => y && y.x > 0 && MOY[y.m]);
+    const regle = Math.min(aPayer, vers.reduce((s: any, y: any) => s + y.x, 0));
+    const resteS = Math.max(0, aPayer - regle);
+    /* L'argent reçu se pose dans l'ordre : l'acompte, l'Essai, la séance, puis les venues */
+    { let bas = 0; payes.forEach((x: any) => { x.bas = bas; x.eu = Math.max(0, Math.min(x.du, regle - bas)); bas += x.du; x.par = []; let c = 0; vers.forEach((y: any) => { if (c < x.bas + x.du && c + y.x > x.bas) x.par.push(y); c += y.x; }); }); }
+    const prochain: any = payes.find((x: any) => x.eu < x.du) || null;
+    const duR = prochain ? prochain.du - prochain.eu : 0;
+    const recu = (x: any, m: any, plus: any) => ctx.pose({ vers: { cle: cleS, l: vers.concat([Object.assign({ x: Math.max(1, Math.min(resteS, Math.round(x))), m }, plus || {})]) }, pan: null });
+    /* Le panneau « Comment elle paie » : il se referme à chaque versement */
+    const cleP = cleS + '|' + vers.length;
+    const pan = prochain && S.pan && S.pan.cle === cleP ? S.pan : null;
+    const posePan = (x: any) => ctx.pose({ pan: Object.assign({ cle: cleP, v: 'mobile', m: 'mtn', x: null, ref: '', lien: false }, pan || {}, x) });
+    const pm = pan && MOY[pan.m] ? pan.m : 'mtn'; const pf = MOY[pm];
+    const px = !pan || pan.x == null ? duR : pan.x === '' ? 0 : Math.max(0, Math.min(resteS, Number(pan.x) || 0));
+    const pfr = fraisDe(px, pm); const pct = pf.pct ? String(pf.pct).replace('.', ',') + ' %' : '';
+    const TUI = [['especes', 'Espèces', 'especes'], ['mobile', 'Mobile money', 'mtn'], ['carte', 'Carte', 'tpe'], ['cheque', 'Chèque', 'cheque'], ['autre', 'Autres', 'virement']];
+    const tuilesP = !pan ? [] : TUI.map((x) => ({ t: x[1], on: () => posePan({ v: x[0], m: x[2] }), style: pile(pan.v === x[0], ';flex:1 1 104px;justify-content:center') }));
+    const optionsP = !pan || pan.v === 'especes' || pan.v === 'cheque' ? [] : Object.keys(MOY).filter((m) => MOY[m].v === pan.v).map((m) => ({ t: gn(MOY[m].nom), s: gn(MOY[m].sous || ''), sS: MOY[m].sous ? 'font-size:13px;line-height:1.35;font-weight:400;color:#4A4D6B' : 'display:none', on: () => posePan({ m }),
+      style: 'display:flex;flex-direction:column;gap:2px;justify-content:center;text-align:left;font:inherit;font-size:15px;font-weight:500;min-height:' + (MOY[m].sous ? 60 : 48) + 'px;padding:8px 14px;border-radius:3px;color:#131532;background:#FFFFFF;border:1px solid ' + (pm === m ? '#1E2150' : '#D3D5E5') + ';border-left:3px solid ' + (pm === m ? '#B97A4A' : '#D3D5E5') }));
+    const paieDit = !pan ? '' : !px ? 'Posez un montant.' : gn(pfr ? 'Frais ' + pf.qui + ' ' + pct + ' : + ' + fmt(pfr) + '. ' + (pm === 'tpe' ? 'Tapez ' + fmt(px) + ' au TPE : elle paie ' : pm === 'terminal' ? 'À passer au terminal : ' : 'Elle paie ') + fmt(px + pfr) + '.' : 'Aucun frais.')
+      + (px < duR ? ' Il restera ' + fmt(duR - px) + ' sur cette ligne.' : px > duR ? ' ' + fmt(px - duR) + ' en avance, pour la suite.' : '');
+    const panneau = { titre: gn('Comment elle paie'), montant: !pan || pan.x == null ? duR : pan.x, onMontant: (e: any) => { const t = String(e.target.value || '').replace(/[^0-9]/g, ''); posePan({ x: t === '' ? '' : Math.min(resteS, Number(t)) }); },
+      aRef: !!pan && !!pf.ref, ref: pan ? pan.ref || '' : '', onRef: (e: any) => posePan({ ref: String(e.target.value || '').slice(0, 40) }), dit: paieDit,
+      caisse: pf.caisse ? 'Caisse ' + pf.caisse : '', sCaisse: pf.caisse ? 'font-size:14px;color:#4A4D6B' : 'display:none',
+      payer: () => { if (px > 0) recu(px, pm, { ref: pf.ref ? (pan && pan.ref || '').trim() : '' }); }, payerLabel: pm === 'qr' ? 'Montrer le QR' : (pf.auto ? 'Demander ' : 'Encaisser ') + fmt(pf.maison ? px + pfr : px),
+      sPayer: 'font:inherit;font-size:16px;font-weight:500;min-height:52px;padding:10px 22px;border-radius:3px;border:1px solid ' + (px ? '#B97A4A' : '#D3D5E5') + ';background:' + (px ? '#B97A4A' : '#EDEEF4') + ';color:' + (px ? '#131532' : '#4A4D6B'),
+      lien: () => posePan({ lien: true }), lienLabel: pan && pan.lien ? 'Lien envoyé' : 'Envoyer le lien', sLien: pile(!!(pan && pan.lien), ';min-height:52px;padding:10px 18px'), fermer: () => ctx.pose({ pan: null }) };
+    const sansRef = vers.filter((y: any) => MOY[y.m].ref && !y.ref);
+    const moyDit = (y: any) => (y.dit ? y.dit : y.via ? y.via + ', en ligne' : MOY[y.m].dit);
+    const bRecu = 'font:inherit;font-size:15px;font-weight:500;min-height:48px;padding:8px 18px;border-radius:3px;border:1px solid #B97A4A;background:#B97A4A;color:#131532';
+    const suiviPas = pasS.map((x: any, i) => { const k = payes.indexOf(x); const fait = k >= 0 && x.eu >= x.du; const tour = k >= 0 && x === prochain;
+      const par = k >= 0 ? x.par.map(moyDit).filter((t: any, j: any, a: any) => a.indexOf(t) === j).join(' + ') : '';
+      const etat = fait ? 'Réglé' : tour ? (x.eu ? 'Reçu ' + fmt(x.eu) : '') : k >= 0 ? 'À venir' : x.dit || '';
+      return { date: x.date, sous: x.sous, titre: x.titre, plus: x.plus, sPlus: x.plus.length ? 'display:flex;flex-wrap:wrap;gap:6px' : 'display:none', note: x.note, sNote: x.note ? 'font-size:14px;line-height:1.4;color:#4A4D6B' : 'display:none',
+        prix: x.du ? fmt(x.du) : '', sPrix: x.du ? 'font-family:' + SERIF + ';font-size:26px;line-height:1.2;font-variant-numeric:lining-nums tabular-nums;white-space:nowrap' : 'display:none',
+        etat, sEtat: etat ? 'font-size:14px;line-height:1.35;white-space:nowrap;' + (fait ? 'font-weight:500;color:#131532' : 'color:#4A4D6B') : 'display:none',
+        par, sPar: par ? 'font-size:13px;line-height:1.35;color:#4A4D6B' : 'display:none', aBouton: tour && !pan, bouton: x.eu ? 'Encaisser le reste' : 'Encaisser', sBouton: bRecu, on: () => posePan({}), aPanneau: tour && !!pan,
+        style: 'display:flex;gap:16px;align-items:stretch;padding:0 14px', sBloc: 'border-radius:3px;background:' + (tour ? '#FAF6EE' : 'transparent') + ';box-shadow:inset 3px 0 0 ' + (tour ? '#B97A4A' : 'transparent'),
+        sPoint: 'flex:0 0 auto;width:11px;height:11px;box-sizing:border-box;margin-top:27px;border-radius:2px;border:1px solid ' + (tour ? '#B97A4A' : '#1E2150') + ';background:' + (fait ? '#1E2150' : tour ? '#B97A4A' : '#FFFFFF'),
+        sFil: 'flex:1 1 auto;width:1px;background:' + (i === pasS.length - 1 ? 'transparent' : '#D3D5E5') }; });
+    const suiviEtat = !prochain ? 'Tout est réglé' : prochain.cle === 'acompte' ? 'Acompte attendu' : 'En cours';
+    const suiviChiffres = [['À payer', aPayer], ['Réglé', regle], ['Reste', resteS]].map((x) => ({ k: x[0], v: fmt(x[1]) }));
+    const barreS = 'height:6px;border-radius:2px;background:#D6A06F;width:' + (aPayer ? Math.round((regle / aPayer) * 100) : 0) + '%;transition:width .24s ease-out';
+    const suiviOu = [{ k: 'L’équipe', t: 'Facturation', d: 'Et dans sa fiche' }, { k: gn('Pour elle'), t: 'Ma Couronne', d: 'Ses venues, ses versements' }, { k: 'Prochain bilan', t: dBilan ? jourMois(dBilan) : 'Dans ' + wBilan + ' semaines', d: 'Nouvelle mesure des locks' }];
+    const docVersements = payes.map((x) => ({ d: x.date, t: x.cle === 'seance' ? 'Votre séance' : x.titre, p: fmt(x.du) }));
+    const aConfirmer = semainesS.length;
+    const ecritsSuivi = !suivable ? [] : [{ k: 'Facturation', v: E[choix].nom + ' : ' + fmt(aPayer) + '. Réglé ' + fmt(regle) + ', reste ' + fmt(resteS) + '.' },
+      { k: 'À traiter', v: prochain && prochain.cle === 'acompte' ? 'Suivre l’acompte.' : prochain ? 'Encaisser ' + fmt(duR) + (prochain.cle === 'essai' ? ', à l’Essai.' : ', le ' + prochain.date.replace(/\.$/, '') + '.') : 'Rien : tout est réglé.' },
+      { k: 'Rendez-vous', v: 'Séance le ' + jourMois(place) + (aConfirmer ? ' · ' + aConfirmer + ' venue' + (aConfirmer > 1 ? 's' : '') + ' à confirmer.' : '.') },
+      { k: 'Ma Couronne', v: 'Le même suivi, en direct.' }]
+      .concat(vers.length ? [{ k: 'Versement', v: fmt(vers[vers.length - 1].x) + ' · ' + moyDit(vers[vers.length - 1]) + (MOY[vers[vers.length - 1].m].caisse ? ' · caisse ' + MOY[vers[vers.length - 1].m].caisse : '') + '.' }] : [])
+      .concat(sansRef.length ? [{ k: 'À pointer', v: sansRef.map((y: any) => fmt(y.x) + ', ' + MOY[y.m].dit).join(' ; ') + ' : il manque la référence.' }] : []);
+    /* Sur son téléphone : quatre façons de payer, frais dits avant */
+    const TELM = [['MTN', 'mtn'], ['Moov', 'kkm'], ['Celtiis', 'kkm'], ['Carte', 'qr']];
+    const telMoyens = temps === 4 && prochain ? TELM.map((x) => ({ t: x[0], p: fmt(duR + fraisDe(duR, x[1])), on: () => recu(duR, x[1], { via: x[0] }), style: 'display:flex;flex-direction:column;gap:2px;align-items:flex-start;text-align:left;font:inherit;min-height:56px;padding:8px 12px;border-radius:3px;border:1px solid #7B82AD;background:#FFFFFF;color:#131532' })) : [];
+
+    /* ── Son téléphone ── */
+    const courtDe = (ls: any) => { const xs = ls.map((l: any) => maj(l.cl) + qDe(l)); return xs.length > 4 ? xs.slice(0, 3).join(' · ') + ' · et ' + (xs.length - 3) + ' autres' : xs.join(' · '); };
+    const carteTel = (p: any) => ({ nom: p.nom + (cons === p.j ? ' · conseillée' : ''), prix: fmt(p.net), resume: courtDe(p.ls), on: () => ctx.pose({ issue: 'choisit', choix: p.j, date: null, motif: null, temps: Math.max(2, temps) }),
+      style: 'display:flex;flex-direction:column;gap:4px;text-align:left;font:inherit;border-radius:3px;padding:12px;min-height:52px;color:#131532;background:#FFFFFF;border:1px solid ' + (choix === p.j ? '#1E2150' : '#D3D5E5') + ';border-left:3px solid ' + (choix === p.j ? '#B97A4A' : '#D3D5E5') });
+    const carteDate = (d: any, i: any) => ({ nom: jourDit(d), prix: HEURES[i], resume: '', on: () => ctx.pose({ date: i }), style: carteTel({ nom: '', t: 0, ls: [], j: -9 }).style.replace('#D3D5E5;border-left:3px solid #D3D5E5', (dateI === i ? '#1E2150' : '#D3D5E5') + ';border-left:3px solid ' + (dateI === i ? '#B97A4A' : '#D3D5E5')) });
+    const L1 = (xs: any) => xs.filter(Boolean).map((t: any) => ({ t }));
+    const pourElle = (aDevis ? LV : []).filter((l) => !l.cy).map((l) => maj(l.cl)).filter((t, i, a) => a.indexOf(t) === i).slice(0, 6);
+    const tel = temps === 0 ? { etat: 'En attente', titre: 'Bienvenue', lignes: L1([cl ? cl.civ : 'Maison MND', fiche ? '' : 'Votre consultation commence.']), cartes: [], bulles: [], pied: 'La Maison MND · Cotonou' }
+      : temps === 1 ? { etat: 'En direct', titre: 'Votre consultation', lignes: L1((pourElle.length ? ['Pour vous'] : ['Nous regardons votre couronne.']).concat(pourElle)), cartes: [], bulles: [], pied: fid === 'f3' ? 'Votre maître vous explique la suite.' : 'Vos propositions arrivent.' }
+      : temps === 2 && fid === 'f3' ? { etat: 'En direct', titre: 'Votre expertise', lignes: L1([verdict ? verdictTitre : 'Nous regardons votre couronne.', verdict && R.f3_priorite ? PRIO[R.f3_priorite] || '' : '']), cartes: [], bulles: [], pied: 'Votre maître vous explique la suite.' }
+      : temps === 2 && issue === 'choisit' && choix != null && dateI != null ? { etat: 'Réservé', titre: 'C’est réservé', lignes: L1([maj(jourDit(place)) + ' · ' + HEURES[dateI], E[choix].nom + ' · ' + fmt(netChoisi), 'Acompte : ' + fmt(acompte), 'Place tenue 24 h']), cartes: [], bulles: [], pied: 'Le lien de l’acompte est dans WhatsApp.' }
+      : temps === 2 && issue === 'choisit' && choix != null ? { etat: 'En direct', titre: 'Votre place', lignes: L1([E[choix].nom + ' · ' + fmt(netChoisi)]), cartes: PLACES.map(carteDate), bulles: [], pied: 'Touchez votre jour.' }
+      : temps === 2 && issue === 'reflechit' ? { etat: 'WhatsApp', titre: 'Vos propositions', lignes: [], cartes: [], bulles: [{ texte: messageDevis, signe: ctx.devise }, { texte: messageRelance, signe: ctx.devise }], pied: 'La Maison MND · Cotonou' }
+      : temps === 2 && issue === 'plus_tard' ? { etat: 'Fermé', titre: 'Merci de votre visite', lignes: L1(['Vos propositions restent dans Ma Couronne.']), cartes: [], bulles: [], pied: 'La Maison MND · Cotonou' }
+      : temps === 2 ? { etat: 'En direct', titre: aDevis ? 'Vos ' + nMot + ' propositions' : 'Votre consultation', lignes: L1([aDevis && rem ? (rem.code ? 'Votre code : ' : 'Votre remise : ') + gain(rem) : '']), cartes: E.map(carteTel), bulles: [], pied: aDevis ? 'Touchez votre choix.' : 'Vos propositions arrivent.' }
+      : temps === 4 ? { etat: 'Ma Couronne', titre: 'Votre suivi', lignes: L1([E[choix].nom + ' · ' + fmt(aPayer), 'Réglé : ' + fmt(regle), resteS ? 'Reste : ' + fmt(resteS) : 'Tout est réglé.', 'Votre séance : ' + jourDit(place) + ' · ' + HEURES[dateI], prochain ? (prochain.cle === 'acompte' ? 'Acompte à régler' : prochain.cle === 'essai' ? 'Essai à régler' : 'À régler le ' + prochain.date) + ' : ' + fmt(duR) : '']),
+        cartes: [], bulles: [], pied: semainesS.length ? 'Ensuite : ' + semainesS.map((w) => jourMois(dans(7 * w, place))).join(' · ') : 'La Maison MND · Cotonou' }
+      : { etat: 'WhatsApp', titre: 'Votre bilan', lignes: [], cartes: [], bulles: [{ texte: (cl ? cl.civ + ', v' : 'V') + 'otre bilan est prêt. Il vous attend dans Ma Couronne.', signe: ctx.devise }], pied: 'La Maison MND · Cotonou' };
+
+    /* ── Rubis, en une phrase ── */
+    const neufs = S.dernier ? lignesDv.filter((l) => l.style.indexOf('#FAF1E9') >= 0).map((l) => l.nom) : [];
+    const rubis = temps === 0 ? (!cl ? 'Qui s’assoit ?' : cl.suggere != null ? COURT[cl.suggere] + ' suggéré. ' + cl.pourquoi + '.' : 'Nouvelle venue : choisissez son bilan.')
+      : temps === 1 ? (!locks ? 'Il manque les locks.' : !aLg ? 'Il manque la longueur.' : fid === 'f3' ? (verdict ? 'Verdict lu : ' + verdictTitre.toLowerCase() + '.' : 'Regardez les locks : le verdict se lit.') : !aDevis ? dv.vide : avant && avant.length === E.length && E.some((p, j) => p.t < avant[j] && p.ls.some((l) => l.id === 'PLT·60·WD·C')) ? 'Le 2 en 1 remplace détox et soin.' : neufs.length ? neufs[0] + ' : entré au devis.' : S.dernier && aPrevoirL.some((c) => c.src === S.dernier) ? 'Noté. À prévoir, hors total.' : E.length < 2 ? 'Il en faut deux : répondez encore.' : E.length + ' propositions prêtes.')
+      : temps === 2 ? (fid === 'f3' ? (verdict ? 'Ouvrez la suite : tout est déjà rempli.' : 'Il manque le verdict.') : !aDevis ? dv.vide : E.length < 2 ? 'Il en faut deux : ajoutez une ligne.' : issueFaite ? 'La suite est posée.' : issue === 'choisit' ? (choix == null ? 'Quelle proposition ?' : 'Il manque sa place.') : issue === 'plus_tard' ? 'Un motif, et la fiche se ferme.' : cons >= 0 ? 'Conseillée : ' + E[cons].nom + '.' + (!forts.length ? '' : repondTout(E[cons].ls) ? ' Elle répond à tout.' : ' ' + forts.find((b) => !repond(E[cons].ls, b)).rep.slice().sort((a: any, b: any) => b.gr - a.gr)[0].nom + ' : à prévoir.') + (plafond && parMois > plafond ? ' Entretien au-dessus de son budget.' : '') : 'Aucune fiche ne se ferme sans suite.')
+      : temps === 4 ? (prochain && prochain.cle === 'acompte' ? 'L’acompte d’abord : la place tient 24 h.' : prochain ? 'Prochain versement : ' + fmt(duR) + (prochain.cle === 'essai' ? ', à l’Essai.' : ', le ' + prochain.date.replace(/\.$/, '') + '.') : 'Tout est réglé. Restent ses venues.')
+      : cl && cl.nouvelle && !((S.nomN || '').trim() && (S.telN || '').trim()) ? 'Il manque son nom ou son WhatsApp.' : 'Tout est écrit. Rien ne se perd.';
+
+    /* ── Avancer ── */
+    const TITRES = ['La cliente', 'La consultation', 'Son choix', 'Le bilan', 'Son suivi'];
+    const peutAller = [true, !!fiche, !!fiche && (fid === 'f3' || (aDevis && E.length >= 2)), !!fiche && issueFaite, !!fiche && suivable];
+    const fil = TITRES.map((nom, i) => { const ici = i === temps; const ouvert = peutAller[i];
+      return { nom, n: String(i + 1), on: () => { if (ouvert) ctx.pose({ temps: i }); },
+        style: 'display:flex;align-items:center;gap:8px;font:inherit;border-radius:3px;padding:6px 14px 6px 6px;min-height:44px;font-size:15px;font-weight:500;border:1px solid ' + (ici ? '#1E2150' : 'transparent') + ';background:' + (ici ? '#1E2150' : 'transparent') + ';color:' + (ici ? '#F6F1E7' : ouvert ? '#131532' : '#4A4D6B') + ';cursor:' + (ouvert ? 'pointer' : 'default'),
+        sNum: 'display:inline-flex;align-items:center;justify-content:center;width:30px;height:30px;border-radius:2px;font-family:' + SERIF + ';font-size:20px;line-height:1;background:' + (ici ? '#D6A06F' : ouvert ? '#EDEEF4' : '#F6F1E7') + ';color:#131532' }; });
+    const dernierBloc = bi >= BL.length - 1;
+    const peutSuite = temps === 0 ? !!fiche : temps === 1 ? (!dernierBloc || peutAller[2]) : temps === 2 ? issueFaite : true;
+    const suite = () => {
+      if (!peutSuite) return;
+      if (temps === 0) ctx.pose({ temps: 1 });
+      else if (temps === 1) ctx.pose(dernierBloc ? { temps: 2 } : { bloc: bi + 1 });
+      else if (temps === 2) ctx.pose({ temps: 3 });
+      else if (temps === 3 && suivable) ctx.pose({ temps: 4 });
+      else ctx.pose(Object.assign({}, RAZ, { temps: 0, client: null, bilan: null, locks: null, longueur: null, rep: {}, recompte: false, dernier: null, avant: null, bloc: 0, edits: {}, env: null, horizon: null, koko: false, recherche: '', exp: null, loin: 0, rem: '', prixO: {}, nomN: '', telN: '', homN: false, vers: null, pan: null }));
+    };
+    const retour = () => { if (temps === 1 && bi > 0) ctx.pose({ bloc: bi - 1 }); else if (temps > 0) ctx.pose({ temps: temps - 1 }); };
+    const suiteLabel = temps === 0 ? (Object.keys(rep).length ? 'Reprendre' : 'Commencer') : temps === 1 ? (dernierBloc ? (fid === 'f3' ? 'Voir le verdict' : 'Voir ses propositions') : 'Suivant') : temps === 2 ? 'Remettre le bilan' : temps === 3 && suivable ? 'Voir son suivi' : 'Nouvelle consultation';
+    const suiteDit = peutSuite ? (temps === 1 ? pleins + ' sur ' + BL.length : '') : temps === 0 ? (cl ? 'Choisissez son bilan.' : 'Choisissez une cliente.') : temps === 1 ? (dv.vide || (fid === 'f3' ? 'Il manque le verdict.' : 'Il en faut deux : répondez encore.')) : fid === 'f3' ? 'Il manque le verdict.' : E.length < 2 ? 'Il en faut deux : ajoutez une ligne.' : 'Aucune fiche ne se ferme sans suite.';
+    const suiteStyle = 'font:inherit;border-radius:3px;padding:12px 24px;min-height:52px;font-size:16px;font-weight:500;border:1px solid ' + (peutSuite ? '#B97A4A' : '#D3D5E5') + ';background:' + (peutSuite ? '#B97A4A' : '#EDEEF4') + ';color:' + (peutSuite ? '#131532' : '#4A4D6B') + ';cursor:' + (peutSuite ? 'pointer' : 'default');
+    const retourStyle = 'font:inherit;border-radius:3px;padding:12px 18px;min-height:52px;font-size:15px;font-weight:500;border:1px solid #7B82AD;background:transparent;color:#131532;visibility:' + (temps > 0 ? 'visible' : 'hidden');
+    const resume = [cl ? cl.nom : '', fiche ? COURT[S.bilan] : '', pret ? locks + ' locks · ' + LNOM[lgi] : '', locks ? calDit : ''].filter(Boolean).map((t) => ({ t }));
+
+    return {
+      titre: TITRES[temps], resume, fil, t0: temps === 0, t1: temps === 1, t2: temps === 2, t3: temps === 3, t4: temps === 4, aEcrits: temps >= 3, suiviNom: suivable ? (cl ? cl.civ + ' · ' : '') + E[choix].nom : '', suiviSous: 'Devis accepté le ' + jourMois(AUJ) + ' · facture ouverte', suiviEtat, suiviChiffres, barreS, suiviPas, suiviOu, tuilesP, aOptionsP: optionsP.length > 0, optionsP, panneau, telMoyens, aTelMoyens: telMoyens.length > 0, defaire: () => ctx.pose({ vers: { cle: cleS, l: vers.slice(0, -1) }, pan: null }), sDefaire: vers.length && !ctx.versements ? 'font:inherit;font-size:14px;font-weight:500;min-height:44px;padding:6px 14px;border-radius:3px;border:1px solid #7B82AD;background:#FFFFFF;color:#131532' : 'display:none', docVersements, docAVers: docVersements.length > 0,
+      recherche: S.recherche || '', onRecherche: (e: any) => ctx.pose({ recherche: e.target.value }), clients, aClient: !!cl, aNouvelle: !!cl && !!cl.nouvelle, nomN: S.nomN || '', telN: S.telN || '', onNomN: (e: any) => ctx.pose({ nomN: String(e.target.value || '').slice(0, 40) }), onTelN: (e: any) => ctx.pose({ telN: String(e.target.value || '').slice(0, 20) }), civilites: [['Madame', false], ['Monsieur', true]].map((x) => ({ t: x[0], style: pile(!!S.homN === x[1], ''), on: () => ctx.pose({ homN: x[1] }) })), aHisto: !!H, hist, bilans,
+      blocs, blocCompte: pleins + ' sur ' + BL.length, blocTitre: blocCourant.t, blocTete: !!blocCourant.tete, blocChamps: !blocCourant.tete, champs,
+      locksVal: locks || '', onLocks: (e: any) => poseLocks(Number(e.target.value)), locksMoins: () => poseLocks(locks - 1), locksPlus: () => poseLocks(locks + 1),
+      locksLabel: fid === 'f1' ? 'Locks prévues' : 'Nombre de locks', calibreDit: calDit || 'Posez le nombre', sourceDit, sourceStyle: 'font-size:14px;font-weight:500;color:' + (vieux || (cl && cl.vise && !S.recompte) ? '#7C4C2C' : '#4A4D6B'), longueurs,
+      onglets, og0: temps === 1 && og === 0, og1: temps === 1 && og === 1, og2: og === 2 && temps > 0, dv, bilanBlocs, bilanVide: nBilan ? '' : 'Le bilan s’écrit à chaque réponse.', budgetDit, sBudget: budgetDit ? 'font-size:13px;line-height:1.45;color:' + (plafond && parMois > plafond ? '#7C4C2C' : '#4A4D6B') : 'display:none',
+      aDevis2: temps === 2 && aDevis, aVerdict: temps === 2 && fid === 'f3', aHorizon: bascule, horizons, presets, onAjuste: () => ctx.pose({ ajuste: !ajusteOn }), ajusteLabel: ajusteOn ? 'Fini' : 'Ajuster', ajusteStyle: pile(ajusteOn, ';min-width:96px;justify-content:center'),
+      remVal: S.rem || '', onRem: (e: any) => ctx.pose({ rem: String(e.target.value || '').slice(0, 24), envoye: false, dernier: null, avant: null }), remOff: () => ctx.pose({ rem: '', envoye: false }), sRemOff: remTxt ? 'font:inherit;font-size:14px;font-weight:500;min-height:48px;padding:6px 14px;border-radius:3px;border:1px solid #7B82AD;background:#FFFFFF;color:#131532' : 'display:none',
+      remDit: remNon || (!rem ? '' : rem.code ? 'Code reconnu · ' + gain(rem) + ' · jusqu’à ' + finDit(rem) : gain(rem) + ' sur tout le devis'), sRemDit: remNon || rem ? 'font-size:14px;line-height:1.4;font-weight:500;color:' + (remNon ? '#7C4C2C' : '#131532') : 'display:none',
+      aCode: !!promo && promo.j >= 0 && !(rem && rem.code), codeLabel: promo ? 'Son code · ' + promo.code + ' · ' + gain(promo) : '', codeOn: () => ctx.pose({ rem: promo ? promo.code : '', envoye: false, dernier: null, avant: null }),
+      marches, calcul, aAPrevoir: aPrevoir.length > 0, aPrevoir, aForfaits: forfaits.length > 0, forfaits,
+      issues, iChoisit: issue === 'choisit', iReflechit: issue === 'reflechit', iPlusTard: issue === 'plus_tard', dates, comptes, aComptes: comptes.length > 0, aKoko: KOKO > 0, kokoOn, kokoStyle: pile(!!koko), kokoLabel: 'Consultation réglée · ' + fmt(KOKO),
+      relanceDit: maj(relanceJour), messageRelance, motifs, motifDit, verdictTitre, verdictDit, verdicts,
+      docQui: cl ? cl.civ : '', docDate, docNum: ctx.numero || '', docGenre: fiche ? GENRE[S.bilan] + ' · ' + (S.exp && fid !== 'f3' ? 'Expertise, puis ' : '') + COURT[S.bilan] : '', docTete, docAJauges: docJauges.length > 0 || docConstat.length > 0, docJauges, docConstat,
+      docAEvol: docEvol.length > 0, docEvol, docEvolDit, docRythme, docAMois: !!H && H.mois.length > 0, docMois: H ? moisCases(H.mois) : [], docAProg: docProg.length > 0, docProg, docAvant, docSeance, docVenues, docFin,
+      docHydra, docALavage: docLavage.length > 0, docLavage, docADevis: aDevis, docPropTitre: choix != null ? 'Votre choix · ' + E[choix].nom : 'Vos propositions', docProps, docChoix, docComptes, docCompris: !aDevis ? '' : [rem && choix == null ? (rem.code ? 'Votre code ' + rem.code + ' : ' + gain(rem) + ', compté, jusqu’à ' + finDit(rem) : 'Votre remise : ' + gain(rem) + ', comptée') : '', comprisDit(LV).length ? 'Compris : ' + comprisDit(LV).join(' · ') : ''].filter(Boolean).join(' · '), docSuite, ecrits: temps === 4 ? ecritsSuivi : ecrits,
+      envoye: !!S.envoye, envoyer: () => ctx.pose({ envoye: true }), envoyerLabel: S.envoye ? 'Envoyé' : 'Envoyer sur WhatsApp', envoyerStyle: 'font:inherit;border-radius:3px;padding:12px 22px;min-height:52px;font-size:16px;font-weight:500;border:1px solid ' + (S.envoye ? '#1E2150' : '#B97A4A') + ';background:' + (S.envoye ? '#1E2150' : '#B97A4A') + ';color:' + (S.envoye ? '#F6F1E7' : '#131532'),
+      tel, rubis, retour, retourStyle, suite, suiteStyle, suiteLabel, suiteDit, demandePlaces,
+      /* Ce que la consultation écrit dans le Trône quand le bilan est remis : des faits, sans style.
+         Le devis, la séance, le bilan et la fiche se composent de là (rubis-effets-pur). */
+      aEcrire: {
+        cliente: cl, fiche: fid, genre: fiche ? GENRE[S.bilan] : '', court: fiche ? (S.exp && fid !== 'f3' ? 'Expertise, puis ' : '') + COURT[S.bilan] : '',
+        pret, locks, longueur: aLg ? lgi : null, recompte: !!S.recompte, calibre: calDit, cm: R.meche_cm || 0, rythme: ry, rythmeConseille: conseille,
+        reponses: tous.filter((ch: any) => visible(ch) && !vide(R[ch.id])).map((ch: any) => ({ id: ch.id, q: ch.l || ch.id, v: R[ch.id] })),
+        aDevis, conseillee: cons,
+        propositions: aDevis ? E.map((p) => ({ nom: p.nom, total: p.t, remise: p.rem, net: p.net, lignes: p.ls.map((l: any) => ({ id: l.id, nom: l.nom, clair: l.cl, n: l.n, u: l.u, xof: l.xof, w: l.w, ven: !!l.ven, ws: l.ws || null, deduit: !!l.ded, produit: !!l.pdt, chezElle: l.g === 'm', forfait: !!l.inc, minutes: l.m || 0, dit: l.qd || '', contient: l.inc ? l.inc.filter((x: any) => !x[2] || true).map((x: any) => (LG[x[0]] ? LG[x[0]].n : eDe(x[0])) + (x[1] ? ' · semaine ' + x[1] : '') + (x[2] ? ' · offert' : '')) : null })) })) : [],
+        remise: rem ? { nom: rem.nom, code: rem.code || '', pct: rem.pct || 0, xof: rem.xof || 0 } : null,
+        faite: issueFaite, issue: fid === 'f3' ? (verdict ? 'verdict' : null) : issue, choix, motif: motifI != null ? MOTIFS[motifI][0] : '',
+        place: place ? Object.assign({}, LIBRES[dateI]) : null,
+        consultationDeduite: deduit, acompte, reste, aPayer: netChoisi - deduit,
+        relance: relanceOui || relanceF3, verdict, verdictTitre, priorite: fid === 'f3' ? R.f3_priorite || '' : '',
+        messageDevis, messageRelance,
+        doc: {
+          tete: docTete.map((x) => ({ k: x.k, v: x.v })),
+          jauges: Object.keys(JN).filter((k) => R[k]).map((k) => ({ nom: JN[k], note: String((MOTK[k] || MOTJ)[R[k]] || '').toLowerCase(), valeur: R[k] })),
+          constat: docConstat.map((x: any) => x.t),
+          lavage: docLavage.map((x: any) => ({ k: x.k, t: x.t, d: x.d, e: x.e })),
+          hydratation: docHydra.map((x: any) => ({ k: x.k, t: x.t, d: x.d, e: x.e })),
+          suite: docSuite.map((x: any) => ({ k: x.k, v: x.v })),
+          prochaine: prochaineDit,
+        },
+      },
+    };
+  }

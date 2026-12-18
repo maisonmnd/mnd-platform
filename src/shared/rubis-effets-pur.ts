@@ -1,0 +1,393 @@
+/**
+ * Rubis : ce que la consultation écrit dans le Trône.
+ *
+ * Le moteur (rubis-vue-pur) rend, à côté de l'écran, des FAITS (`aEcrire`) :
+ * la tête, les réponses, les propositions ligne à ligne, son choix, sa place.
+ * Ce module en tire les pièces que le Trône connaît déjà, sans rien inventer :
+ *
+ * - UN devis par consultation. Le Trône ne porte qu'une proposition par
+ *   devis : on écrit celle qu'elle a choisie ; si elle réfléchit, la
+ *   conseillée ; si elle a dit non pour le prix, la moins chère. Les autres
+ *   se lisent dans la note du devis et dans son bilan. Le choix d'un toucher
+ *   sur son téléphone viendra avec le Devis en direct (lot suivant).
+ * - Les lignes viennent du Catalogue (`serviceId`, `produitId`) ; une ligne
+ *   prévue plus tard porte sa semaine et n'entre pas dans la séance.
+ * - La remise s'écrit EN FRANCS, au montant que l'écran a montré : le total
+ *   de la pièce est celui qu'elle a vu, au franc près. La consultation réglée
+ *   se déduit comme partout au Trône (remise nommée + ligne de la privée).
+ * - Le bilan prend la forme du registre des bilans (jauges, points, rituel) :
+ *   la fiche et Ma Couronne le lisent sans rien apprendre de neuf.
+ * - Les réponses se rangent sur la fiche, dans le format des consultations
+ *   (« ── Consultation · … ── », une question par numéro).
+ *
+ * PUR : ni magasin, ni React, ni réseau. La page (LaConsultation.tsx) écrit.
+ */
+import type { InvoiceLine } from './finance';
+import type { Bilan, JaugeBilan, TempsRituel } from './bilans';
+import { LIBELLE_DE_LA_CONSULTATION_DEDUITE } from './devis-remis-pur';
+import { ligneDeLaPrivee } from './devis-lisible-pur';
+import { JOURS_DU_REGARD, REGARD_ACCUEIL, REGARD_ORIGINE } from './regard-deduit-pur';
+import { REGARDS } from './prochaine-marche-pur';
+
+export type LigneEcrite = {
+  id: string; nom: string; clair: string; n: number; u: number; xof: number; w: number;
+  ven: boolean; ws: number[] | null; deduit: boolean; produit: boolean; chezElle: boolean;
+  forfait: boolean; minutes: number; dit: string; contient: string[] | null;
+};
+export type PropositionEcrite = { nom: string; total: number; remise: number; net: number; lignes: LigneEcrite[] };
+export type FicheDite = { k: string; t: string; d: string; e: string };
+
+/** Les faits que le moteur rend (`vueRubis(...).aEcrire`). */
+export type FaitsDeRubis = {
+  cliente: { cle: string | number; nom: string; civ: string; nouvelle?: boolean } | null;
+  fiche: string | null; genre: string; court: string;
+  pret: boolean; locks: number; longueur: number | null; recompte: boolean; calibre: string; cm: number;
+  rythme: number; rythmeConseille: number;
+  reponses: { id: string; q: string; v: unknown }[];
+  aDevis: boolean; conseillee: number; propositions: PropositionEcrite[];
+  remise: { nom: string; code: string; pct: number; xof: number } | null;
+  faite: boolean; issue: 'choisit' | 'reflechit' | 'plus_tard' | 'verdict' | null; choix: number | null; motif: string;
+  place: { d: Date; h: string; iso?: string; heure?: string } | null;
+  consultationDeduite: number; acompte: number; reste: number; aPayer: number;
+  relance: boolean; verdict: string; verdictTitre: string; priorite: string;
+  messageDevis: string; messageRelance: string;
+  doc: { tete: { k: string; v: string }[]; jauges: JaugeBilan[]; constat: string[]; lavage: FicheDite[]; hydratation: FicheDite[]; suite: { k: string; v: string }[]; prochaine: string };
+};
+
+const LONGUEURS = ['court', 'mi-long', 'long'] as const;
+const LONGUEURS_DITES = ['courtes', 'mi-longues', 'longues'];
+
+/* ── LE DEVIS ────────────────────────────────────────────────────────── */
+
+/** La proposition qui devient le devis : celle qu'elle a choisie ; sinon la
+    conseillée ; sur un « non » pour le prix, la moins chère. Rien tant que la
+    suite n'est pas posée, ni pour une Expertise (un verdict, pas un devis). */
+export function rangDuDevis(f: FaitsDeRubis): number | null {
+  if (!f.faite || !f.aDevis || !f.propositions.length) return null;
+  if (f.issue === 'choisit') return f.choix != null && f.propositions[f.choix] ? f.choix : null;
+  if (f.issue === 'plus_tard' && f.motif === 'Le prix') return 0;
+  if (f.issue === 'reflechit' || f.issue === 'plus_tard') return f.conseillee >= 0 && f.propositions[f.conseillee] ? f.conseillee : 0;
+  return null;
+}
+
+/** L'état du devis écrit : elle a dit oui (acceptée), elle réfléchit ou on la
+    relance (envoyée), elle a fermé la porte sans relance (refusée, avec son
+    motif : la pièce reste, personne ne la relance). */
+export function etatDuDevis(f: FaitsDeRubis): 'acceptée' | 'envoyée' | 'refusée' | null {
+  if (rangDuDevis(f) == null) return null;
+  if (f.issue === 'choisit') return 'acceptée';
+  if (f.issue === 'reflechit') return 'envoyée';
+  return f.relance ? 'envoyée' : 'refusée';
+}
+
+/** Ce que le Catalogue sait d'une clé du moteur : sa prestation ou son produit, et son nom d'aujourd'hui. */
+export type CibleDeLaLigne = { serviceId?: string; produitId?: string; nom?: string };
+
+const pareil = (a: string, b: string) => a.trim().toLowerCase() === b.trim().toLowerCase();
+
+/** Les lignes de la pièce. Le prix de chaque ligne est celui de l'écran ; la
+    somme des lignes est le total de la proposition, au franc près. */
+export function lignesDuDevis(p: PropositionEcrite, o: {
+  cible: (cle: string) => CibleDeLaLigne | undefined;
+  id: () => string;
+  /** la consultation réglée, quand elle se déduit de CE devis */
+  consultationDeduite?: number;
+  /** le jour de la consultation (AAAA-MM-JJ) */
+  jour?: string;
+}): InvoiceLine[] {
+  const lignes: InvoiceLine[] = p.lignes.map((l) => {
+    const c = o.cible(l.id) ?? {};
+    const label = c.nom?.trim() || l.nom;
+    /* Le prix unitaire tient quand il retombe sur le montant ; sinon la ligne se dit en une fois. */
+    const entier = l.xof === l.u * l.n;
+    const qty = l.deduit || !entier ? 1 : Math.max(1, l.n);
+    const unitXof = l.deduit ? 0 : entier ? l.u : l.xof;
+    const quand = l.deduit ? 'avant la création, déduit de la création' : l.ven ? 'à chaque venue' : l.w > 0 ? `dans ${l.w} semaines` : '';
+    const clair = [pareil(l.clair, label) ? '' : l.clair, l.dit, quand].filter(Boolean).join(' · ');
+    return {
+      id: o.id(), label, qty, unitXof, discountPct: 0,
+      ...(c.produitId ? { produitId: c.produitId } : {}),
+      ...(c.serviceId && !l.deduit ? { serviceId: c.serviceId } : {}),
+      ...(clair ? { enClair: clair } : {}),
+      ...(l.w > 0 && !l.ven ? { semaine: l.w } : {}),
+      ...(l.contient?.length ? { detail: l.contient } : {}),
+    };
+  });
+  const deduite = Math.max(0, Math.round(o.consultationDeduite ?? 0));
+  if (deduite > 0) lignes.push(ligneDeLaPrivee(o.id(), o.jour, deduite));
+  return lignes;
+}
+
+/** Les remises de la pièce, en francs : la remise ou le code, au montant de
+    l'écran, et la consultation réglée quand elle se déduit de ce devis. */
+export function remisesDuDevisDeRubis(f: FaitsDeRubis, rang: number): { globalDiscountXof?: number; discountLabel?: string; consultationDeduite: number } {
+  const p = f.propositions[rang];
+  if (!p) return { consultationDeduite: 0 };
+  const deduite = f.issue === 'choisit' && f.choix === rang ? Math.max(0, Math.round(f.consultationDeduite)) : 0;
+  const remise = Math.max(0, Math.round(p.remise));
+  const francs = remise + deduite;
+  if (francs <= 0) return { consultationDeduite: 0 };
+  const noms = [deduite ? LIBELLE_DE_LA_CONSULTATION_DEDUITE : '', remise ? f.remise?.nom || 'Remise' : ''].filter(Boolean);
+  return { globalDiscountXof: francs, discountLabel: noms.join(' · '), consultationDeduite: deduite };
+}
+
+/** LA CONSULTATION QUE CHAQUE BILAN DÉDUIT : sa fiche au Catalogue, d'où le
+    moteur lit le montant (aucun prix n'est écrit dans Rubis). Le suivi n'en
+    déduit pas : il n'y a pas eu de consultation à part. */
+export const REGARD_DU_BILAN: Record<string, string> = {
+  f1: REGARD_ORIGINE, f2: 'sv-koko-bilan', f3: 'sv-koko-bilan', f4: REGARD_ACCUEIL,
+};
+
+/** LE REGARD NE SE DÉDUIT QU'UNE FOIS. Le devis de Rubis porte déjà la
+    consultation réglée ; la fenêtre du rendez-vous propose, de son côté, de
+    « Déduire » le Regard des trente derniers jours (regard-deduit-pur). Les
+    deux ensemble, c'est 10 000 ou 15 000 F rendus deux fois. On rend donc le
+    Regard que ce devis consomme : la page le marque pris (`deduitSur`) avant
+    d'ouvrir la fenêtre, qui ne le propose alors plus. */
+export function regardPrisParLeDevis(
+  rdvs: readonly { id: string; clientId?: string; date: string; status: string; serviceIds: readonly string[]; deduitSur?: string }[],
+  o: { clientId: string; aujourdhui: string },
+): string | null {
+  const jour = (iso: string) => Date.parse(`${iso.slice(0, 10)}T12:00:00Z`) / 86_400_000;
+  const libres = rdvs
+    .filter((a) => a.clientId === o.clientId && a.status !== 'annulé' && !a.deduitSur
+      && a.date.slice(0, 10) <= o.aujourdhui && jour(o.aujourdhui) - jour(a.date) <= JOURS_DU_REGARD
+      && a.serviceIds.some((s) => REGARDS.includes(s)))
+    .sort((a, b) => b.date.localeCompare(a.date));
+  return libres[0]?.id ?? null;
+}
+
+/** La note de la pièce, lisible par elle : ses autres propositions. */
+export function noteDuDevis(f: FaitsDeRubis, rang: number, argent: (n: number) => string): string {
+  const autres = f.propositions.filter((_, i) => i !== rang).map((p) => `${p.nom}, ${argent(p.net)}`);
+  const ici = f.propositions[rang];
+  return [
+    ici ? `Proposition ${ici.nom}, après votre consultation.` : '',
+    autres.length ? `Vos autres propositions : ${autres.join(' · ')}.` : '',
+  ].filter(Boolean).join(' ');
+}
+
+/** Les prestations de la SÉANCE : les lignes du Catalogue qui se font ce
+    jour-là (ni une venue d'après, ni la ligne de la consultation). */
+export function seanceDesLignes(lignes: readonly Pick<InvoiceLine, 'serviceId' | 'evaluation' | 'semaine'>[]): string[] {
+  const ids = lignes.filter((l) => !l.evaluation && !((l.semaine ?? 0) > 0)).map((l) => l.serviceId).filter((x): x is string => !!x);
+  return ids.filter((x, i) => ids.indexOf(x) === i);
+}
+
+/* ── LA FICHE ────────────────────────────────────────────────────────── */
+
+/** Ce que la consultation apprend à la fiche. Une création ne compte pas ses
+    locks (elles sont prévues, pas comptées) : elle n'écrit pas de comptage. */
+export function ficheApresRubis(f: FaitsDeRubis): { locks: number | null; cm: number; longueur: 'court' | 'mi-long' | 'long' | null; rythmeSemaines: number | null } {
+  const compte = f.pret && f.fiche !== 'f1' && f.locks > 0;
+  const rythmeDit = f.reponses.some((r) => r.id === 'rythme_choisi');
+  return {
+    locks: compte ? Math.round(f.locks) : null,
+    cm: compte && Number(f.cm) > 0 ? Math.round(Number(f.cm)) : 0,
+    longueur: f.pret && f.fiche !== 'f1' && f.longueur != null ? LONGUEURS[f.longueur] ?? null : null,
+    rythmeSemaines: rythmeDit && f.rythme > 0 ? Math.round(f.rythme) : null,
+  };
+}
+
+const reponseDite = (v: unknown): string =>
+  Array.isArray(v) ? v.map(String).join(', ') : v === true ? 'Oui' : v === false ? 'Non' : String(v ?? '').trim() || '—';
+
+/** Les réponses, rangées sur la fiche dans le format des consultations : la
+    fiche les relit en cartes, question par question (consultNotes). */
+export function noteDeRubis(f: FaitsDeRubis, jourDit: string, argent: (n: number) => string): string {
+  const qa: [string, string][] = [];
+  if (f.pret) qa.push([f.fiche === 'f1' ? 'Locks prévues' : 'Locks', `${f.locks} ${f.longueur != null ? LONGUEURS_DITES[f.longueur] : ''}${f.calibre ? ` · ${f.calibre}` : ''}`.trim()]);
+  for (const r of f.reponses) if (r.id !== 'locks' && r.id !== 'longueur' && r.id !== 'calibre') qa.push([r.q, reponseDite(r.v)]);
+  if (f.fiche === 'f3' && f.verdict) qa.push(['Verdict', f.verdictTitre + (f.priorite ? ` · ${f.priorite}` : '')]);
+  if (f.propositions.length) qa.push(['Propositions', f.propositions.map((p) => `${p.nom} ${argent(p.net)}`).join(' · ')]);
+  if (f.remise) qa.push([f.remise.code ? 'Code' : 'Remise', f.remise.nom]);
+  const suite = f.issue === 'choisit' && f.choix != null && f.propositions[f.choix]
+    ? `Elle choisit ${f.propositions[f.choix].nom}${f.place ? ` · séance ${f.place.iso ?? ''} ${f.place.heure ?? f.place.h}`.trimEnd() : ''} · acompte ${argent(f.acompte)}`
+    : f.issue === 'reflechit' ? 'Elle réfléchit'
+    : f.issue === 'plus_tard' ? `Pas pour l’instant${f.motif ? ` : ${f.motif}` : ''}`
+    : '';
+  if (suite) qa.push(['Suite', suite]);
+  return [`── Consultation · ${f.court || 'Consultation'} · ${jourDit} ──`, ...qa.map(([q, a], i) => `${i + 1}. ${q}\n   → ${a}`)].join('\n');
+}
+
+/* ── LE BILAN ────────────────────────────────────────────────────────── */
+
+/** Le prochain numéro des bilans de consultation : MND-BC-AAAA-NNNN. Série à
+    part des bilans de séance (MND-BS), ancrée début et fin comme elle. */
+export function prochainNumeroDeConsultation(bilans: readonly { numero?: string }[], annee: number): string {
+  const motif = new RegExp(`^MND-BC-${annee}-(\\d+)$`);
+  let max = 0;
+  for (const b of bilans) {
+    const m = motif.exec(b.numero ?? '');
+    if (m) max = Math.max(max, parseInt(m[1], 10));
+  }
+  return `MND-BC-${annee}-${String(max + 1).padStart(4, '0')}`;
+}
+
+/** LA SUITE QUI SE DIT : seulement ce qui existe. Le moteur sait écrire « Place
+    tenue 24 h » et « Votre réponse, d'un toucher sur WhatsApp » ; ni l'une ni
+    l'autre n'est branchée dans ce lot, et une promesse imprimée sur son bilan
+    serait une promesse non tenue. Ses propositions ne sont « gardées dans Ma
+    Couronne » que si le devis y est vraiment. Une seule règle, pour l'écran et
+    pour le bilan rangé au registre.
+
+    SA SÉANCE ne se dit que posée au Carnet : `seance` porte le jour et l'heure
+    du rendez-vous, et la ligne les prend. `null` : aucune séance posée, la
+    ligne tombe (une place montrée à l'écran n'est pas une place tenue).
+    Absente : l'aperçu pendant la consultation, la place choisie reste montrée. */
+export type SeancePosee = { jour: string; heure: string; iso?: string };
+export function suiteQuiSeDit<T extends { k: string; v: string }>(suite: readonly T[], o: { devisRemis: boolean; seance?: SeancePosee | null }): T[] {
+  const posee = o.seance && o.seance.jour && o.seance.heure ? o.seance : null;
+  return suite
+    .filter((x) => x.k !== 'Place tenue' && x.k !== 'Votre réponse' && (x.k !== 'Vos propositions' || o.devisRemis)
+      && (x.k !== 'Votre séance' || o.seance === undefined || !!posee))
+    .map((x) => (x.k === 'Votre séance' && posee ? { ...x, v: `${posee.jour.charAt(0).toUpperCase()}${posee.jour.slice(1)} · ${posee.heure}` } : x));
+}
+
+/** Le bilan remis, dans la forme du registre : ses jauges, ce que nous avons
+    vu, ce qui se fait à la Maison et chez elle, la suite. */
+export function bilanDeRubis(f: FaitsDeRubis, o: {
+  branchId: string; clientId: string; numero: string; jour: string; praticien?: string; apptId?: string;
+  /** le devis est-il dans Ma Couronne ? (sinon le bilan ne le promet pas) */
+  devisRemis?: boolean;
+  /** sa séance, si elle est posée au Carnet (sinon le bilan n'en dit rien) */
+  seance?: SeancePosee | null;
+}): Omit<Bilan, 'id'> {
+  const rituel: TempsRituel[] = f.doc.lavage.concat(f.doc.hydratation)
+    .filter((x) => x.k !== 'Niveau' && x.t)
+    .map((x) => ({ nom: x.t, cadence: x.d || x.k, texte: [x.k, x.e].filter(Boolean).join(' · ') }));
+  const tete = f.doc.tete.map((x) => `${x.k} : ${x.v}`).join(' · ');
+  const suite = suiteQuiSeDit(f.doc.suite, { devisRemis: !!o.devisRemis, seance: o.seance ?? null }).filter((x) => x.k !== 'Votre bilan').slice(0, 3).map((x) => `${x.k} : ${x.v}`).join('. ');
+  const resume = [`${f.genre ? `${f.genre} · ` : ''}${f.court}.`, tete ? `${tete}.` : '', suite ? `${suite}.` : ''].filter(Boolean).join(' ');
+  /* Sa prochaine visite en date se compte depuis la place montrée : elle ne se
+     dit que si sa séance est posée ce jour-là. Sans place, c'est « Dans N semaines ». */
+  const prochaine = !f.place || (!!o.seance?.iso && o.seance.iso === f.place.iso) ? f.doc.prochaine : '';
+  return {
+    branchId: o.branchId, clientId: o.clientId, numero: o.numero, date: o.jour, remisLe: o.jour,
+    prestation: `Consultation · ${f.court}`,
+    ...(o.praticien ? { praticien: o.praticien } : {}),
+    ...(o.apptId ? { apptId: o.apptId } : {}),
+    ...(prochaine ? { prochaineVisite: prochaine } : {}),
+    jauges: f.doc.jauges.map((j) => ({ nom: j.nom, note: j.note, valeur: Math.max(1, Math.min(5, Math.round(j.valeur))) })),
+    points: [tete, ...f.doc.constat].filter(Boolean),
+    rituel,
+    ...(f.doc.constat.length ? { diagnostic: f.doc.constat.join('. ') + '.' } : {}),
+    resume,
+  };
+}
+
+/* ── LE MOT QUI PART SUR WHATSAPP ────────────────────────────────────── */
+
+/** Le mot du bilan, sans la devise (l'écran la signe par `signeLeMessage`).
+    Il ne promet que ce qui existe : le bilan dans Ma Couronne, et sa séance
+    seulement quand elle est AU CARNET (`seance` vient du rendez-vous posé,
+    jamais de la place montrée à l'écran : une place montrée n'est pas tenue). */
+export function motDuBilan(f: FaitsDeRubis, argent: (n: number) => string, seance?: { jour: string; heure: string } | null): string {
+  const qui = f.cliente?.civ?.trim() || '';
+  const bonjour = `Bonjour${qui ? ` ${qui}` : ''}, votre bilan est prêt : il vous attend dans Ma Couronne.`;
+  if (f.issue === 'choisit' && f.choix != null && f.propositions[f.choix]) {
+    const quand = seance?.jour && seance.heure ? ` Votre séance : ${seance.jour} à ${seance.heure}.` : '';
+    return `${bonjour}${quand}${quand && f.acompte > 0 ? ` Acompte : ${argent(f.acompte)}.` : ''}`;
+  }
+  if ((f.issue === 'reflechit' || (f.issue === 'plus_tard' && f.relance)) && f.propositions.length) {
+    return `${bonjour} Vos propositions : ${f.propositions.map((p) => `${p.nom}, ${argent(p.net)}`).join(' · ')}. Pour dire oui, répondez simplement à ce message.`;
+  }
+  return bonjour;
+}
+
+/* ── LA TÊTE QUI S'ASSOIT ────────────────────────────────────────────── */
+
+const MOIS_COURTS = ['janv.', 'févr.', 'mars', 'avr.', 'mai', 'juin', 'juil.', 'août', 'sept.', 'oct.', 'nov.', 'déc.'];
+const MOIS_LONGS = ['janvier', 'février', 'mars', 'avril', 'mai', 'juin', 'juillet', 'août', 'septembre', 'octobre', 'novembre', 'décembre'];
+const majuscule = (t: string) => t.charAt(0).toUpperCase() + t.slice(1);
+const jourDe = (iso: string): number => Date.UTC(+iso.slice(0, 4), +iso.slice(5, 7) - 1, +iso.slice(8, 10)) / 86_400_000;
+const moisDe = (iso: string): number => +iso.slice(0, 4) * 12 + (+iso.slice(5, 7) - 1);
+const moisAnDit = (iso: string): string => `${majuscule(MOIS_COURTS[+iso.slice(5, 7) - 1] ?? '')} ${iso.slice(0, 4)}`;
+
+/** « 10 h », « 11 h 30 » : l'heure comme la Maison la dit. */
+export const heureDite = (hhmm: string): string => {
+  const m = /^(\d{1,2}):(\d{2})/.exec(hhmm ?? '');
+  if (!m) return '';
+  return `${+m[1]} h${m[2] === '00' ? '' : ` ${m[2]}`}`;
+};
+
+const ilYA = (jours: number): string => {
+  if (jours <= 0) return 'aujourd’hui';
+  if (jours < 14) return `il y a ${jours} jour${jours > 1 ? 's' : ''}`;
+  if (jours < 70) return `il y a ${Math.round(jours / 7)} semaines`;
+  return `il y a ${Math.round(jours / 30)} mois`;
+};
+
+/** Ce que le Trône sait d'une tête, tel que la page le lit de ses magasins. */
+export type TeteDuTrone = {
+  id: string; nom: string; civ: string;
+  locks?: number; locksDeclarees?: number; longueur?: 'court' | 'mi-long' | 'long';
+  comptages?: readonly { iso: string; locks: number; cm?: number }[];
+  rythmeSemaines?: number; depuis?: string;
+  /** ses venues honorées, AAAA-MM-JJ */
+  venues: readonly string[];
+  /** son rendez-vous du jour */
+  heureDuJour?: string; motDuJour?: string; consultationDuJour?: boolean;
+  /** son dernier bilan à jauges */
+  dernierBilan?: { jour: string; jauges: readonly { nom: string; valeur: number }[] } | null;
+  /** son dernier achat de la Gamme */
+  dernierAchat?: { nom: string; jour: string } | null;
+  /** la brume achetée il y a plus de trois mois */
+  vapoVieux?: boolean;
+  devisEnAttente?: number;
+  promo?: { code: string; pct?: number; xof?: number; j: number; h: string } | null;
+};
+
+const CLE_DE_LA_JAUGE: Record<string, string> = {
+  'cuir chevelu': 'jauge_cuir', racines: 'jauge_racines', hydratation: 'jauge_hydratation',
+  'densité et tenue': 'jauge_densite', 'densité & tenue': 'jauge_densite',
+};
+
+/** La cliente telle que le premier temps la montre : ce qu'on sait d'elle,
+    son histoire, et le bilan que Rubis suggère. */
+export function clienteDeRubis(t: TeteDuTrone, aujourdhui: string): Record<string, unknown> {
+  const venues = [...t.venues].filter((v) => /^\d{4}-\d{2}-\d{2}/.test(v)).sort();
+  const derniere = venues[venues.length - 1];
+  const comptages = [...(t.comptages ?? [])].filter((c) => c.locks > 0 && /^\d{4}-\d{2}-\d{2}/.test(c.iso)).sort((a, b) => a.iso.localeCompare(b.iso));
+  const dernierComptage = comptages[comptages.length - 1];
+  const locks = t.locks && t.locks > 0 ? t.locks : t.locksDeclarees && t.locksDeclarees > 0 ? t.locksDeclarees : null;
+  const vise = !(t.locks && t.locks > 0) && !!locks;
+  const ageMois = dernierComptage ? Math.max(0, moisDe(aujourdhui) - moisDe(dernierComptage.iso)) : locks && !vise ? 12 : 0;
+  /* Les douze derniers mois, du plus ancien au plus récent : venue ou non. */
+  const mois = Array.from({ length: 12 }, (_, i) => {
+    const m = moisDe(aujourdhui) - (11 - i);
+    return venues.some((v) => moisDe(v) === m) ? 1 : 0;
+  });
+  /* Son rythme réel : l'écart moyen entre ses venues, en semaines. */
+  const ecarts = venues.slice(1).map((v, i) => jourDe(v) - jourDe(venues[i])).filter((n) => n > 0);
+  const rythme = ecarts.length ? Math.max(1, Math.round(ecarts.reduce((s, n) => s + n, 0) / ecarts.length / 7)) : t.rythmeSemaines ?? null;
+  const jauges: Record<string, number> = {};
+  for (const j of t.dernierBilan?.jauges ?? []) {
+    const k = CLE_DE_LA_JAUGE[j.nom.trim().toLowerCase()];
+    if (k && j.valeur >= 1 && j.valeur <= 5) jauges[k] = Math.round(j.valeur);
+  }
+  const aHistoire = venues.length > 0 || comptages.length > 0 || Object.keys(jauges).length > 0;
+  const marque = venues.length === 0 ? 'Jamais venue' : venues.length === 1 ? 'Venue une fois' : `${venues.length} venues`;
+  /* Le bilan suggéré : sa consultation du jour ou une tête sans locks ouvre un
+     projet ; une habituée, son suivi. Sinon, on ne suggère rien. */
+  const suggere = !locks && venues.length === 0 ? 0 : venues.length >= 2 ? 4 : null;
+  const pourquoi = suggere === 0 ? 'Jamais venue, pas encore de locks' : suggere === 4 ? `${venues.length} venues${derniere ? ` · dernière ${ilYA(Math.round(jourDe(aujourdhui) - jourDe(derniere)))}` : ''}` : '';
+  const depuis = t.depuis && /^\d{4}-\d{2}/.test(t.depuis) ? `Depuis ${MOIS_LONGS[+t.depuis.slice(5, 7) - 1]} ${t.depuis.slice(0, 4)}` : venues[0] ? `Depuis ${MOIS_LONGS[+venues[0].slice(5, 7) - 1]} ${venues[0].slice(0, 4)}` : 'Nouvelle fiche';
+  return {
+    cle: t.id, nom: t.nom, civ: t.civ, marque, heure: t.heureDuJour ? heureDite(t.heureDuJour) : '',
+    locks, longueur: t.longueur ? LONGUEURS.indexOf(t.longueur) : null, ageMois, ...(vise ? { vise: true } : {}),
+    mot: (t.motDuJour ?? '').trim().slice(0, 90), suggere, pourquoi, ...(t.vapoVieux ? { vapoVieux: true } : {}),
+    sait: {},
+    histo: aHistoire ? {
+      depuis, venues: venues.length, rythme,
+      derniere: derniere ? ilYA(Math.round(jourDe(aujourdhui) - jourDe(derniere))) : '',
+      mois,
+      comptages: comptages.slice(-4).map((c) => ({ q: moisAnDit(c.iso), locks: c.locks, cm: c.cm ?? 0 })),
+      jauges: Object.keys(jauges).length ? jauges : null,
+      jaugesLe: t.dernierBilan?.jour ? `${MOIS_LONGS[+t.dernierBilan.jour.slice(5, 7) - 1]} ${t.dernierBilan.jour.slice(0, 4)}` : '',
+      pris: t.dernierAchat ? `${t.dernierAchat.nom} · ${MOIS_LONGS[+t.dernierAchat.jour.slice(5, 7) - 1]}` : 'Rien encore',
+      devis: t.devisEnAttente ? `${t.devisEnAttente === 1 ? 'Un devis' : `${t.devisEnAttente} devis`} sans réponse` : 'Aucun en cours',
+    } : null,
+    promo: t.promo ?? null,
+  };
+}

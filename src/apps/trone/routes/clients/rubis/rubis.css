@@ -1,0 +1,29 @@
+/* RUBIS, LA CONSULTATION : les règles de la feuille de la maquette.
+
+   Tout est tenu sous la classe .rubis, posée sur la balise la plus haute de
+   VueDeRubis : rien ne change ailleurs dans le Trône. Le reste du dessin est
+   posé en ligne, par le moteur (shared/rubis-vue-pur.ts) et par le gabarit. */
+
+/* Ce que la maquette posait sur body : son fond, sa police, sa couleur.
+   La maquette nommait « EB Garamond » pour les lettres fon (ɔ, ɖ, ɛ) : le Trône
+   les sert sous le nom « MND Fon » (ds/tokens/fonts.css), Jost d'abord. */
+.rubis{background:#F6F1E7;font-family:'Jost','MND Fon',sans-serif;color:#131532}
+
+/* Ce que la page de la maquette tenait du navigateur, et que le Trône règle
+   autrement pour tous ses écrans (tokens/base.css) : le corps à 14 px et
+   1,6 d'interligne, les boîtes comptées bordure comprise, les titres resserrés.
+   La maquette a été validée sans ces réglages : on les remet ici, et ici seulement. */
+.rubis{font-size:16px;font-weight:400;line-height:normal}
+.rubis,.rubis *,.rubis *::before,.rubis *::after{box-sizing:revert}
+.rubis h1{letter-spacing:normal}
+
+.rubis button{font-family:inherit;cursor:pointer}
+.rubis button:focus-visible,.rubis input:focus-visible,.rubis a:focus-visible{outline:2px solid #B97A4A;outline-offset:2px}
+.rubis a{color:#1E2150}
+.rubis a:hover{color:#131532}
+
+/* Le fondu d'entrée d'un temps. Les images clés n'ont pas de portée : leur nom
+   porte celui de Rubis, pour ne croiser aucun autre « fondu » du Trône. */
+@keyframes rubis-fondu{from{opacity:0}to{opacity:1}}
+.rubis .entre{animation:rubis-fondu .24s ease-out}
+@media (prefers-reduced-motion: reduce){.rubis .entre{animation:none}}

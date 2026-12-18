@@ -1,0 +1,600 @@
+import { useEffect, useMemo, useRef, useState } from 'react';
+import { createStore, uid, useStore } from '../../../../../shared/store';
+import { bindDocument } from '../../../../../shared/sync';
+import { useBranch } from '../../../../../shared/branches';
+import { clienteDePassage, clientsStore, ensureInitiePersona, poseUnComptage, useClients, type Client } from '../../../../../shared/clients';
+import { appointmentsStore, useAppointments, type Appointment } from '../../../../../shared/agenda';
+import { invoicesStore, nouvelleFacture, quiEncaisse, useInvoices, type Invoice } from '../../../../../shared/finance';
+import { bilansStore, remettreBilan, useBilans } from '../../../../../shared/bilans';
+import { useCategories, useProducts, useServices, type Service } from '../../../../../shared/catalog';
+import { bandForService, personalDurationMin, personalPriceXof, pricingOf, servesBand, useBandSets, useModelBands } from '../../../../../shared/pricing';
+import { plagesBloquees, useBlocages } from '../../../../../shared/blocages';
+import { openingForIso } from '../../../../../shared/settings';
+import { momentDuSalon } from '../../../../../shared/calendrier';
+import { codesPromoStore, useCodesPromo } from '../../../../../shared/promos';
+import { codesVivantsDe, estExpire, estUtilise, honoreLeCode, type CodePromo } from '../../../../../shared/promos-pur';
+import { DEVISE_COMPLETE, signeLeMessage } from '../../../../../shared/identite';
+import { envoieSurWhatsApp } from '../../../../../shared/whatsapp';
+import { appelDe } from '../../../../../shared/civilite';
+import { LIBELLE_DE_LA_CONSULTATION_DEDUITE, marqueDeLaRemise, peutEtreRemisAuFauteuil } from '../../../../../shared/devis-remis-pur';
+import { devisApresLaSeance, refuseLeDevis } from '../../../../../shared/devis-lisible-pur';
+import { fmtMoney } from '../../../../../shared/currency';
+import { ETAT_INITIAL, vueRubis, type ContexteRubis, type DonneesRubis, type EtatRubis } from '../../../../../shared/rubis-vue-pur';
+import { BLOCS_COMMUNS_RUBIS, FICHES_RUBIS } from '../../../../../shared/rubis-fiches-pur';
+import { ficheDeLaCle, lignesDeRubis } from '../../../../../shared/rubis-catalogue-pur';
+import {
+  bilanDeRubis, clienteDeRubis, etatDuDevis, ficheApresRubis, heureDite, lignesDuDevis, motDuBilan, noteDeRubis, noteDuDevis,
+  prochainNumeroDeConsultation, rangDuDevis, regardPrisParLeDevis, remisesDuDevisDeRubis, seanceDesLignes, suiteQuiSeDit,
+  REGARD_DU_BILAN, type FaitsDeRubis, type SeancePosee, type TeteDuTrone,
+} from '../../../../../shared/rubis-effets-pur';
+import { RdvModal, addDaysISO, apptDurationMin, timeToMin, useServicesById, type RdvInitial } from '../_shared';
+import { placesDuJour, type Occupant } from '../rdv-fluide-pur';
+import { useEstDirection } from '../../_vie';
+import { VueDeRubis } from './VueDeRubis';
+import { st } from './style-en-ligne';
+
+/* RUBIS AU TRÔNE — 18 décembre 2026.
+
+   La consultation qui construit son devis, branchée sur la Maison. L'écran et
+   ses règles sont ceux de la maquette validée (shared/rubis-vue-pur, comparé à
+   la maquette écran par écran). Cette page ne fait que deux choses :
+
+   1. DONNER au moteur ce que le Trône sait : les clientes du jour et celles
+      qu'on cherche, les lignes du Catalogue chiffrées pour SA tête (les prix
+      de la Caisse, pas des prix recopiés), les places libres de l'agenda, les
+      jours fermés, ses codes.
+   2. ÉCRIRE, au moment où le bilan est remis, par les gestes que le Trône
+      connaît déjà : un devis (shared/finance), sa séance par la fenêtre du
+      rendez-vous, son bilan (shared/bilans), sa fiche.
+
+   RIEN NE S'ENCAISSE ICI. Le suivi lit les vrais versements (l'acompte reçu,
+   les factures de sa séance) ; « Encaisser » ouvre son rendez-vous, où
+   l'argent se reçoit comme partout.
+
+   CE QUI N'EST PAS ENCORE BRANCHÉ ne s'affiche pas : son téléphone en direct,
+   le lien de l'acompte, la place tenue 24 heures (lots suivants). L'écran ne
+   promet que ce qui existe. */
+
+/** La consultation en cours sur ce poste : elle survit à un rechargement. */
+const brouillonStore = createStore<EtatRubis>('mnd_rubis_brouillon', ETAT_INITIAL);
+
+/** Ce qui a été écrit pour une tête, ce jour : la consultation reprise ne
+    crée pas un second devis, elle retouche le premier. */
+type Ecrit = {
+  signature: string; clientId: string; devisId?: string; devisNumero?: string; devisRemis?: boolean;
+  bilanId?: string; bilanNumero?: string; note?: string; rdvId?: string; code?: string; whatsapp?: string;
+};
+const ecritsStore = createStore<Record<string, Ecrit>>('mnd_rubis_ecrits', {});
+
+/** Les prix de Rubis changés « pour toutes » : un réglage de la Maison. */
+export const prixPourToutesStore = createStore<Record<string, number>>('mnd_rubis_prix', {});
+bindDocument(prixPourToutesStore, 'mnd_rubis_prix');
+
+const CLE_NOUVELLE = 'nouvelle';
+const sansAccent = (t: string) => t.normalize('NFD').replace(/\p{M}/gu, '').toLowerCase();
+const nettoie = (t: string) => t.normalize('NFD').toUpperCase().replace(/[^A-Z0-9]/g, '');
+const dateDe = (iso: string) => new Date(+iso.slice(0, 4), +iso.slice(5, 7) - 1, +iso.slice(8, 10), 12);
+const isoDe = (d: Date) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+const joursEntre = (a: string, b: string) => Math.round((dateDe(b).getTime() - dateDe(a).getTime()) / 86_400_000);
+const jourEcrit = (iso: string) => dateDe(iso).toLocaleDateString('fr-FR', { weekday: 'long', day: 'numeric', month: 'long' });
+const jourLong = (iso: string) => dateDe(iso).toLocaleDateString('fr-FR', { day: 'numeric', month: 'long', year: 'numeric' });
+
+/** Le code de la Maison, tel que le moteur le lit. */
+const promoDe = (c: CodePromo, maintenant: number) => {
+  const fin = new Date(c.expireLe);
+  const j = estUtilise(c) || estExpire(c, new Date(maintenant).toISOString())
+    ? -1
+    : Math.max(0, joursEntre(isoDe(new Date(maintenant)), isoDe(fin)));
+  return {
+    code: c.code,
+    ...(c.remisePct ? { pct: c.remisePct } : c.remiseXof ? { xof: c.remiseXof } : {}),
+    j, h: heureDite(`${String(fin.getHours()).padStart(2, '0')}:${String(fin.getMinutes()).padStart(2, '0')}`),
+  };
+};
+
+export default function LaConsultation() {
+  const { branch, currency } = useBranch();
+  const [S] = useStore(brouillonStore);
+  const [ecrits] = useStore(ecritsStore);
+  const [prixM] = useStore(prixPourToutesStore);
+  const [clients] = useClients();
+  const [rdvs] = useAppointments();
+  const [factures] = useInvoices();
+  const [bilans] = useBilans();
+  const [services] = useServices();
+  const [produits] = useProducts();
+  const [categories] = useCategories();
+  const [bandes] = useModelBands();
+  const [jeux] = useBandSets();
+  const [blocages] = useBlocages();
+  const [codes] = useCodesPromo();
+  const byId = useServicesById();
+  const direction = useEstDirection();
+  const [avis, setAvis] = useState('');
+  const [seance, setSeance] = useState<{ devisId: string; initial: RdvInitial } | null>(null);
+  const [rdvOuvert, setRdvOuvert] = useState<string | null>(null);
+  const [envoi, setEnvoi] = useState(false);
+
+  const maintenant = Date.now();
+  const aujourdhui = momentDuSalon(maintenant).jour;
+  const argent = (n: number) => fmtMoney(n, currency);
+  const cleDuJour = (cle: string | number) => `${cle}|${aujourdhui}`;
+
+  /* ── Les clientes : celles du jour, celles qu'on cherche, celle qui est assise ── */
+  const deLaBranche = useMemo(() => clients.filter((c) => c.branchId === branch.id), [clients, branch.id]);
+  const duJour = useMemo(
+    () => rdvs.filter((a) => a.branchId === branch.id && a.date === aujourdhui && a.status !== 'annulé').sort((a, b) => a.time.localeCompare(b.time)),
+    [rdvs, branch.id, aujourdhui],
+  );
+  const q = sansAccent((S.recherche || '').trim());
+  const chiffres = q.replace(/\D/g, '');
+  const montrees = useMemo(() => {
+    const ids: string[] = [];
+    const ajoute = (id: string | undefined) => { if (id && !ids.includes(id)) ids.push(id); };
+    duJour.forEach((a) => ajoute(a.clientId));
+    if (q.length >= 2) {
+      deLaBranche
+        .filter((c) => sansAccent(c.name).includes(q) || (chiffres.length >= 4 && (c.phone ?? '').replace(/\D/g, '').includes(chiffres)))
+        .slice(0, 12)
+        .forEach((c) => ajoute(c.id));
+    }
+    if (typeof S.client === 'string' && S.client !== CLE_NOUVELLE) ajoute(S.client);
+    return ids;
+  }, [duJour, deLaBranche, q, chiffres, S.client]);
+
+  const clientes = useMemo(() => montrees.map((id) => {
+    const c = deLaBranche.find((x) => x.id === id);
+    if (!c) return null;
+    const sien = (a: Appointment) => a.clientId === id;
+    const rdvDuJour = duJour.find(sien);
+    const sesFactures = factures.filter((f) => f.clientId === id);
+    const achats = sesFactures
+      .filter((f) => f.kind === 'facture' && f.status === 'payée')
+      .flatMap((f) => f.lines.filter((l) => l.produitId).map((l) => ({ id: l.produitId as string, nom: l.label, jour: f.date })))
+      .sort((a, b) => b.jour.localeCompare(a.jour));
+    const vapo = achats.find((a) => a.id === 'pr-vapo-hydra-mist-350-ml');
+    const dernier = bilans.filter((b) => b.clientId === id && b.jauges?.length).sort((a, b) => b.remisLe.localeCompare(a.remisLe))[0];
+    const vivant = codesVivantsDe(codes, id, new Date(maintenant).toISOString(), branch.id).find((x) => !x.serviceId);
+    const tete: TeteDuTrone = {
+      id, nom: c.name, civ: appelDe(c),
+      locks: c.lockCount, locksDeclarees: c.lockCountDeclare, longueur: c.longueur,
+      comptages: (c.comptages ?? []).map((x) => ({ iso: x.iso, locks: x.locks, cm: x.longueurCm })),
+      rythmeSemaines: c.rythmeSemaines, depuis: c.crownSince ?? c.since,
+      venues: rdvs.filter((a) => sien(a) && a.status === 'honoré').map((a) => a.date),
+      heureDuJour: rdvDuJour?.time, motDuJour: rdvDuJour?.note,
+      consultationDuJour: !!rdvDuJour?.serviceIds.some((s) => s.startsWith('sv-koko')),
+      dernierBilan: dernier ? { jour: dernier.date, jauges: dernier.jauges } : null,
+      dernierAchat: achats[0] ? { nom: achats[0].nom, jour: achats[0].jour } : null,
+      vapoVieux: !!vapo && joursEntre(vapo.jour, aujourdhui) > 90,
+      devisEnAttente: sesFactures.filter((f) => f.kind === 'devis' && (f.status === 'envoyée' || f.status === 'estimé' || f.status === 'à valider')).length,
+      promo: vivant ? promoDe(vivant, maintenant) : null,
+    };
+    return clienteDeRubis(tete, aujourdhui);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }).filter((x): x is Record<string, unknown> => !!x), [montrees, deLaBranche, duJour, factures, bilans, codes, rdvs, aujourdhui, branch.id]);
+
+  /* ── Le Catalogue, chiffré pour SA tête : les prix de la Caisse ── */
+  const assise = typeof S.client === 'string' && S.client !== CLE_NOUVELLE ? deLaBranche.find((c) => c.id === S.client) : undefined;
+  const D: DonneesRubis = useMemo(() => {
+    const tarif = (lg: 'court' | 'mi-long' | 'long') => pricingOf(
+      { ...(assise ?? { priceCoef: 1 }), lockCount: S.locks ?? undefined, longueur: lg } as Parameters<typeof pricingOf>[0],
+      bandes, jeux, categories,
+    );
+    const L = lignesDeRubis<Service, (typeof produits)[number]>({
+      fiches: services, produits,
+      prix: (f, lg) => personalPriceXof(f, tarif(lg), services, produits),
+      duree: (f, lg) => personalDurationMin(f, tarif(lg)),
+      stock: (p) => p.stock,
+      duCalibre: (cat) => services.find((x) => x.categoryId === cat && !x.archived && servesBand(x, bandForService(x, tarif('court')))),
+    });
+    return { L, C: BLOCS_COMMUNS_RUBIS, F: FICHES_RUBIS };
+  }, [services, produits, categories, bandes, jeux, assise, S.locks]);
+
+  /* ── Les places : trois, lues à l'agenda pour la durée de sa séance ── */
+  const sieges = Math.max(0, branch.seats ?? 0);
+  const cachePlaces = useRef<{ cle: string; places: { d: Date; h: string; iso: string; heure: string }[] }>({ cle: '', places: [] });
+  const troisPlaces = (demande: { loin: number; essai: boolean }, dureeMin: number) => {
+    const cle = [demande.loin, demande.essai, dureeMin, aujourdhui, rdvs.length, blocages.length, sieges].join('|');
+    if (cachePlaces.current.cle === cle) return cachePlaces.current.places;
+    const minutes = momentDuSalon(maintenant).minutes;
+    const places: { d: Date; h: string; iso: string; heure: string }[] = [];
+    let iso = addDaysISO(aujourdhui, 2 + 8 * demande.loin + (demande.essai ? 7 : 0));
+    for (let i = 0; i < 60 && places.length < 3; i++, iso = addDaysISO(iso, 1)) {
+      const avant = places[places.length - 1];
+      if (avant && joursEntre(avant.iso, iso) < (places.length === 1 ? 2 : 4)) continue;
+      const jour = iso;
+      const occupes: Occupant[] = rdvs
+        .filter((a) => a.branchId === branch.id && a.date === jour && a.status !== 'annulé')
+        .map((a) => ({ maitre: a.master, debutMin: timeToMin(a.time), dureeMin: apptDurationMin(a, byId) }));
+      const p = placesDuJour({
+        iso: jour, aujourdhui, maintenantMin: minutes, ouverture: openingForIso(jour), durationMin: dureeMin,
+        occupes, bloques: plagesBloquees(blocages, branch.id, jour, ''), sieges,
+      });
+      if (p.ferme || !p.heures.length) continue;
+      const voulue = places.length === 1 ? '14:00' : '10:00';
+      const heure = p.heures.find((h) => h >= voulue) ?? p.heures[0];
+      places.push({ d: dateDe(jour), h: heureDite(heure), iso: jour, heure });
+    }
+    cachePlaces.current = { cle, places };
+    return places;
+  };
+
+  /* ── Les vrais versements de sa séance : l'acompte reçu, puis ses factures ── */
+  const ecrit: Ecrit | undefined = S.client != null ? ecrits[cleDuJour(S.client)] : undefined;
+  const devisEcrit = ecrit?.devisId ? factures.find((f) => f.id === ecrit.devisId) : undefined;
+  const rdvDeLaSeance = devisEcrit
+    ? rdvs.find((a) => a.status !== 'annulé' && (a.devisId === devisEcrit.id || (!!devisEcrit.apptId && a.id === devisEcrit.apptId)))
+    : undefined;
+  const versements = useMemo(() => {
+    if (!rdvDeLaSeance) return [];
+    const v: { x: number; m: string; dit: string }[] = [];
+    if (rdvDeLaSeance.depositConfirmed && (rdvDeLaSeance.depositXof ?? 0) > 0) v.push({ x: rdvDeLaSeance.depositXof as number, m: 'especes', dit: 'Acompte reçu' });
+    factures
+      .filter((f) => f.kind === 'facture' && f.apptId === rdvDeLaSeance.id)
+      .forEach((f) => (f.payments ?? []).forEach((p) => { if (p.amountXof > 0) v.push({ x: p.amountXof, m: 'especes', dit: p.method }); }));
+    return v;
+  }, [rdvDeLaSeance, factures]);
+
+  /* ── Le moteur ── */
+  const pose = (morceau: Record<string, unknown>) => {
+    let m = { ...morceau };
+    setAvis('');
+    /* L'onglet « Son écran » n'existe pas encore ici : on reste sur le devis. */
+    if (m.onglet === 2) m = { ...m, onglet: 0 };
+    /* Un prix « pour toutes » est un réglage de la Maison : la direction seule. */
+    if ('prixM' in m) {
+      if (direction) prixPourToutesStore.set((m.prixM ?? {}) as Record<string, number>);
+      else setAvis('Un prix pour toutes : la direction seule. Pour elle, changez-le sur sa réponse.');
+      const { prixM: _p, ...reste } = m; m = reste;
+    }
+    /* L'argent ne se reçoit pas ici : « Encaisser » ouvre son rendez-vous. */
+    if ('pan' in m || 'vers' in m) {
+      if (m.pan) ouvreLaSeance();
+      const { pan: _a, vers: _b, ...reste } = m; m = reste;
+    }
+    /* Le mot part vraiment, ou l'écran dit pourquoi il n'est pas parti. */
+    if (m.envoye === true) {
+      void envoieLeMot();
+      const { envoye: _e, ...reste } = m; m = reste;
+    }
+    /* Une autre tête s'assoit : la nouvelle venue d'avant n'est plus « la » nouvelle. */
+    if ('client' in m && m.client !== S.client) {
+      ecritsStore.set((prev) => { const suite = { ...prev }; delete suite[cleDuJour(CLE_NOUVELLE)]; return suite; });
+    }
+    if (Object.keys(m).length) brouillonStore.set((prev) => ({ ...prev, ...m }) as EtatRubis);
+  };
+
+  const ctxDeBase: Omit<ContexteRubis, 'places'> = {
+    maintenant, pose, clientes: clientes as unknown as ContexteRubis['clientes'], cleNouvelle: CLE_NOUVELLE,
+    numero: ecrit?.bilanNumero ?? '', devise: DEVISE_COMPLETE,
+    ferme: (d) => openingForIso(isoDe(d)).closed,
+    lisLeCode: (code, cl) => {
+      const c = codes.find((x) => x.branchId === branch.id && !x.serviceId && nettoie(x.code) === code);
+      return c ? { promo: promoDe(c, maintenant), aElle: !!cl && c.clientId === cl.cle } : null;
+    },
+    ...(ecrit?.devisId ? { versements } : {}),
+    /* La consultation réglée se lit au Catalogue : pas de fiche, rien à déduire. */
+    consultation: (fid) => {
+      const sv = fid ? byId.get(REGARD_DU_BILAN[fid] ?? '') : undefined;
+      return sv && !sv.archived ? sv.priceXof : 0;
+    },
+  };
+  const Savec: EtatRubis = { ...S, prixM };
+  /* La durée de la séance la plus longue des propositions : les trois places conviennent à toutes. */
+  const dureeDeLaSeance = useMemo(() => {
+    if ((S.temps ?? 0) < 2 || S.bilan == null) return 120;
+    const faits = vueRubis(Savec, D, { ...ctxDeBase, places: () => [] }).aEcrire as FaitsDeRubis;
+    const durees = faits.propositions.map((p) => p.lignes.filter((l) => l.w === 0 && !l.produit && !l.deduit).reduce((s, l) => s + (l.minutes || 0), 0));
+    return Math.max(30, Math.ceil(Math.max(0, ...durees) / 15) * 15) || 120;
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [S, D, prixM]);
+  const v = vueRubis(Savec, D, { ...ctxDeBase, places: (demande) => troisPlaces(demande, dureeDeLaSeance) });
+  const faits = v.aEcrire as FaitsDeRubis;
+  const remis = !!(v.t3 || v.t4);
+
+  /* ── ÉCRIRE : le devis, le bilan, la fiche. Une fois, puis retouché si la consultation est reprise. ── */
+  const cible = (cle: string) => {
+    const produit = produits.find((p) => p.id === cle);
+    if (produit) return { produitId: produit.id, nom: produit.name };
+    const f = ficheDeLaCle(cle, services);
+    return f ? { serviceId: f.id, nom: f.name } : undefined;
+  };
+  const signature = remis && faits.faite ? JSON.stringify([
+    faits.cliente?.cle, S.nomN, S.telN, S.homN, faits.fiche, faits.issue, faits.choix, faits.motif, faits.locks, faits.longueur, faits.recompte,
+    faits.place?.iso, faits.place?.heure, faits.remise, faits.consultationDeduite, faits.reponses,
+    faits.propositions.map((p) => [p.nom, p.net, p.lignes.map((l) => [l.id, l.n, l.xof, l.w])]),
+  ]) : '';
+
+  /* Sa séance, telle que le Carnet la porte : le rendez-vous relié à son devis. Rien d'autre ne se dit. */
+  const seanceAuCarnet = (devisId?: string): SeancePosee | null => {
+    if (!devisId) return null;
+    const d = invoicesStore.get().find((i) => i.id === devisId);
+    const rdv = appointmentsStore.get().find((a) => a.status !== 'annulé' && (a.devisId === devisId || (!!d?.apptId && a.id === d.apptId)));
+    return rdv ? { jour: jourEcrit(rdv.date), heure: heureDite(rdv.time), iso: rdv.date } : null;
+  };
+  /* Le bilan se réécrit en entier : une prochaine visite qui ne se dit plus ne reste pas. */
+  const rangeLeBilan = (id: string, champs: ReturnType<typeof bilanDeRubis>) => {
+    bilansStore.set((prev) => prev.map((b) => {
+      if (b.id !== id) return b;
+      const { prochaineVisite: _avant, ...reste } = b;
+      return { ...reste, ...champs };
+    }));
+  };
+
+  const ecris = () => {
+    if (!signature || !faits.cliente) return;
+    const cleE = cleDuJour(faits.cliente.cle);
+    const deja = ecritsStore.get()[cleE];
+    if (deja?.signature === signature) return;
+    const par = quiEncaisse();
+    const quand = new Date().toISOString();
+
+    /* 0 · Sa fiche : une nouvelle venue en reçoit une dès qu'on a son nom et son WhatsApp. */
+    let clientId = deja?.clientId ?? (faits.cliente.nouvelle ? '' : String(faits.cliente.cle));
+    if (faits.cliente.nouvelle) {
+      const nom = (S.nomN || '').trim();
+      const tel = (S.telN || '').trim();
+      if (!nom || tel.replace(/\D/g, '').length < 8) return;
+      if (!clientId) {
+        const c: Client = { ...clienteDePassage({ branchId: branch.id, name: nom, phone: tel, since: aujourdhui, persona: ensureInitiePersona() }), civilite: S.homN ? 'monsieur' : 'madame' };
+        clientsStore.set((prev) => [...prev, c]);
+        clientId = c.id;
+      } else {
+        clientsStore.set((prev) => prev.map((c) => (c.id === clientId ? { ...c, name: nom, phone: tel, civilite: S.homN ? 'monsieur' : 'madame' } : c)));
+      }
+    }
+    const fiche = clientsStore.get().find((c) => c.id === clientId);
+    if (!fiche) return;
+
+    /* 1 · Ce que la consultation apprend à sa fiche. */
+    const appris = ficheApresRubis(faits);
+    if (appris.locks && (faits.recompte || fiche.lockCount !== appris.locks)) {
+      poseUnComptage(clientId, { iso: aujourdhui, locks: appris.locks, ...(appris.cm ? { longueurCm: appris.cm } : {}), ...(par ? { par } : {}) });
+    }
+    /* La note de la consultation : celle d'avant se remplace, elle ne s'empile pas. */
+    const note = noteDeRubis(faits, jourLong(aujourdhui), argent);
+    clientsStore.set((prev) => prev.map((c) => {
+      if (c.id !== clientId) return c;
+      const sans = deja?.note ? (c.notes ?? '').replace(deja.note, '').replace(/\n{3,}/g, '\n\n').trim() : (c.notes ?? '').trim();
+      return {
+        ...c,
+        ...(appris.longueur && c.longueur !== appris.longueur ? { longueur: appris.longueur } : {}),
+        /* Son rythme ne se réécrit que si on l'a choisi ici : une valeur proposée par défaut ne remplace pas celle de sa fiche. */
+        ...(appris.rythmeSemaines && (S.rep ?? {}).rythme_choisi != null ? { rythmeSemaines: appris.rythmeSemaines } : {}),
+        notes: [sans, note].filter(Boolean).join('\n\n'),
+      };
+    }));
+
+    /* 2 · La règle de remise du 17 novembre tient : rien ne part chez elle sans
+       rendez-vous. Elle est au fauteuil (son rendez-vous du jour), ou elle est
+       déjà venue. Sinon le devis et le bilan restent à la Maison. */
+    const sesRdvs = appointmentsStore.get().filter((a) => a.clientId === clientId);
+    const peutPartir = sesRdvs.some((a) => a.status === 'honoré')
+      || peutEtreRemisAuFauteuil({ kind: 'devis', clientId, auFauteuil: { le: quand } }, { rdvs: sesRdvs, aujourdhui }).ok;
+
+    /* 3 · Le devis : un par consultation. */
+    const suite: Ecrit = { ...(deja ?? {}), signature, clientId, note };
+    const rang = rangDuDevis(faits);
+    const etat = etatDuDevis(faits);
+    if (rang != null && etat) {
+      const rem = remisesDuDevisDeRubis(faits, rang);
+      const lines = lignesDuDevis(faits.propositions[rang], { cible, id: () => `il-${uid()}`, consultationDeduite: rem.consultationDeduite, jour: aujourdhui });
+      const champs: Partial<Invoice> = {
+        lines, globalDiscountPct: 0, globalDiscountXof: rem.globalDiscountXof ?? 0, discountLabel: rem.discountLabel ?? '',
+        note: noteDuDevis(faits, rang, argent),
+      };
+      const existant = deja?.devisId ? invoicesStore.get().find((i) => i.id === deja.devisId) : undefined;
+      const retouchable = !!existant && existant.kind === 'devis' && existant.status !== 'confirmé' && existant.status !== 'payée';
+      const base: Invoice = retouchable && existant
+        ? { ...existant, ...champs, status: etat === 'refusée' ? 'envoyée' : etat }
+        : { ...nouvelleFacture({ serie: 'MND-D', branchId: branch.id, clientId, status: etat === 'refusée' ? 'envoyée' : etat, lines }), ...champs, auFauteuil: { le: quand, ...(par ? { par } : {}) } };
+      let piece: Invoice = base;
+      if (!retouchable || !existant) delete (piece as Partial<Invoice>).refus;
+      if (peutPartir) piece = { ...piece, ...marqueDeLaRemise(piece, quand, par) };
+      if (etat === 'refusée') piece = { ...piece, ...(refuseLeDevis(piece, quand, par, faits.motif) ?? {}) };
+      if (!existant || retouchable) {
+        invoicesStore.set((prev) => (prev.some((i) => i.id === piece.id) ? prev.map((i) => (i.id === piece.id ? piece : i)) : [...prev, piece]));
+        suite.devisId = piece.id; suite.devisNumero = piece.number; suite.devisRemis = !!piece.remisLe;
+        /* Le devis retouché ne déduit plus la consultation : son Regard redevient libre. */
+        if (existant) tiensLeRegard(piece);
+      }
+      /* Son code a servi : il se ferme, une fois. */
+      if (etat === 'acceptée' && faits.remise?.code && suite.code !== faits.remise.code) {
+        const propre = nettoie(faits.remise.code);
+        codesPromoStore.set((prev) => prev.map((c) => (c.clientId === clientId && nettoie(c.code) === propre
+          ? honoreLeCode(c, { ...(par ? { parQui: par } : {}), surPiece: piece.number, remiseReelleXof: faits.propositions[rang].remise, maintenant: quand })
+          : c)));
+        suite.code = faits.remise.code;
+      }
+    }
+
+    /* 4 · Le bilan : remis dans Ma Couronne seulement si la règle le permet. */
+    if (peutPartir) {
+      const numero = deja?.bilanNumero ?? prochainNumeroDeConsultation(bilansStore.get(), +aujourdhui.slice(0, 4));
+      const champs = bilanDeRubis(faits, { branchId: branch.id, clientId, numero, jour: aujourdhui, devisRemis: !!suite.devisRemis, seance: seanceAuCarnet(suite.devisId), ...(par ? { praticien: par } : {}) });
+      if (deja?.bilanId && bilansStore.get().some((b) => b.id === deja.bilanId)) {
+        rangeLeBilan(deja.bilanId, champs);
+      } else {
+        const b = remettreBilan(champs);
+        suite.bilanId = b.id; suite.bilanNumero = numero;
+      }
+    }
+    ecritsStore.set((prev) => {
+      /* Les consultations des autres jours ne se gardent pas ici : elles sont au Trône. */
+      const duJourSeul = Object.fromEntries(Object.entries(prev).filter(([k]) => k.endsWith(`|${aujourdhui}`)));
+      return { ...duJourSeul, [cleE]: suite };
+    });
+
+    /* 5 · Elle a choisi : la séance se pose par la fenêtre du rendez-vous, avec sa place. */
+    if (etat === 'acceptée' && suite.devisId && !deja?.devisId && !faits.cliente.nouvelle) proposeLaSeance(suite.devisId);
+  };
+
+  /* Le Regard que ce devis déduit est marqué pris : la fenêtre du rendez-vous ne proposera pas de le déduire une seconde fois. */
+  const tiensLeRegard = (d: Invoice) => {
+    const porte = (d.discountLabel ?? '').includes(LIBELLE_DE_LA_CONSULTATION_DEDUITE);
+    appointmentsStore.set((prev) => {
+      const tenu = prev.find((a) => a.deduitSur === d.id);
+      if (!porte) {
+        if (!tenu) return prev;
+        return prev.map((a) => { if (a.deduitSur !== d.id) return a; const { deduitSur: _libre, ...reste } = a; return reste; });
+      }
+      if (tenu) return prev;
+      const id = regardPrisParLeDevis(prev, { clientId: d.clientId, aujourdhui });
+      return id ? prev.map((a) => (a.id === id ? { ...a, deduitSur: d.id } : a)) : prev;
+    });
+  };
+
+  const proposeLaSeance = (devisId: string) => {
+    const d = invoicesStore.get().find((i) => i.id === devisId);
+    if (!d) return;
+    tiensLeRegard(d);
+    setSeance({
+      devisId,
+      initial: {
+        clientId: d.clientId,
+        serviceIds: seanceDesLignes(d.lines),
+        ...(faits.place?.iso ? { date: faits.place.iso } : {}),
+        ...(faits.place?.heure ? { time: faits.place.heure } : {}),
+        note: `Devis ${d.number} accepté : la séance.`,
+        devisId,
+        ...(d.globalDiscountXof ? { discountXof: d.globalDiscountXof } : {}),
+      },
+    });
+  };
+  /* La fenêtre se referme : la séance posée se relie au devis, avec l'acompte montré à l'écran. */
+  const finDeLaSeance = () => {
+    const s = seance;
+    setSeance(null);
+    if (!s) return;
+    const d = invoicesStore.get().find((i) => i.id === s.devisId);
+    const rdv = appointmentsStore.get().find((a) => a.status !== 'annulé' && a.devisId === s.devisId);
+    if (!d || !rdv) { setAvis('Aucune séance posée : « Poser la séance » rouvre la fenêtre.'); return; }
+    invoicesStore.set((prev) => prev.map((i) => (i.id === d.id ? { ...i, ...devisApresLaSeance(i, rdv.id) } : i)));
+    if (!rdv.depositConfirmed && faits.acompte > 0) {
+      appointmentsStore.set((prev) => prev.map((a) => (a.id === rdv.id ? { ...a, depositXof: faits.acompte } : a)));
+    }
+    /* Le Regard tenu par le devis passe à la séance, écrit des deux côtés comme partout au Trône. */
+    const regard = appointmentsStore.get().find((a) => a.deduitSur === d.id);
+    const deduite = d.lines.reduce((s, l) => s + (l.evaluation?.deduiteXof ?? 0), 0);
+    if (regard && deduite > 0) {
+      appointmentsStore.set((prev) => prev.map((a) => (
+        a.id === regard.id ? { ...a, deduitSur: rdv.id }
+          : a.id === rdv.id ? { ...a, regardDeduit: { apptId: regard.id, xof: deduite } }
+            : a)));
+    }
+    if (S.client != null) ecritsStore.set((prev) => (prev[cleDuJour(S.client as string)] ? { ...prev, [cleDuJour(S.client as string)]: { ...prev[cleDuJour(S.client as string)], rdvId: rdv.id } } : prev));
+    /* Son bilan peut maintenant dire sa séance : le jour et l'heure du Carnet. */
+    const e = S.client != null ? ecritsStore.get()[cleDuJour(S.client)] : undefined;
+    const b = e?.bilanId ? bilansStore.get().find((x) => x.id === e.bilanId) : undefined;
+    if (e && b) {
+      rangeLeBilan(b.id, bilanDeRubis(faits, {
+        branchId: b.branchId, clientId: b.clientId, numero: b.numero, jour: b.date, devisRemis: !!e.devisRemis,
+        seance: { jour: jourEcrit(rdv.date), heure: heureDite(rdv.time), iso: rdv.date },
+        ...(b.praticien ? { praticien: b.praticien } : {}),
+      }));
+    }
+    setAvis(`Séance posée au Carnet, ${jourEcrit(rdv.date)} à ${heureDite(rdv.time)}.`);
+  };
+  function ouvreLaSeance() {
+    if (rdvDeLaSeance) setRdvOuvert(rdvDeLaSeance.id);
+    else if (ecrit?.devisId) proposeLaSeance(ecrit.devisId);
+  }
+
+  async function envoieLeMot() {
+    if (envoi) return;
+    const e = S.client != null ? ecritsStore.get()[cleDuJour(S.client)] : undefined;
+    const fiche = e ? clientsStore.get().find((c) => c.id === e.clientId) : undefined;
+    if (!e || !fiche) { setAvis('Le bilan n’est pas encore écrit : il manque son nom ou son WhatsApp.'); return; }
+    if (!e.bilanId) { setAvis('Rien ne part chez elle sans rendez-vous : son bilan reste sur sa fiche.'); return; }
+    if (!fiche.phone) { setAvis('Sa fiche n’a pas de numéro : le mot ne peut pas partir.'); return; }
+    setEnvoi(true);
+    try {
+      /* Sa séance ne se dit que posée au Carnet : le jour et l'heure du rendez-vous, pas la place montrée. */
+      const texte = signeLeMessage(motDuBilan(faits, argent, rdvDeLaSeance ? { jour: jourEcrit(rdvDeLaSeance.date), heure: heureDite(rdvDeLaSeance.time) } : null));
+      const r = await envoieSurWhatsApp({ numero: fiche.phone, texte, clientId: fiche.id, branchId: branch.id, ...(quiEncaisse() ? { parQui: quiEncaisse() } : {}) });
+      if (r.ok) {
+        brouillonStore.set((prev) => ({ ...prev, envoye: true }) as EtatRubis);
+        setAvis('Le mot est parti sur WhatsApp.');
+      } else {
+        setAvis(`Le mot n’est pas parti : ${r.erreur}`);
+      }
+    } finally {
+      setEnvoi(false);
+    }
+  }
+
+  /* Écrire dès que le bilan est remis ; une frappe (son nom, son numéro) attend qu'on ait fini. */
+  const ecrisRef = useRef(ecris);
+  ecrisRef.current = ecris;
+  useEffect(() => {
+    if (!signature) return undefined;
+    const t = window.setTimeout(() => ecrisRef.current(), 500);
+    return () => window.clearTimeout(t);
+  }, [signature]);
+
+  /* ── Ce que l'écran dit : seulement ce qui existe ── */
+  const vue = useMemo(() => {
+    const u: Record<string, unknown> = { ...v };
+    /* « Son écran » (son téléphone en direct) n'est pas encore branché : ni l'onglet, ni le panneau. */
+    u.onglets = ((v.onglets ?? []) as unknown[]).slice(0, 2);
+    u.og2 = false;
+    if (v.og2 && v.t1) u.og0 = true;
+    /* La suite imprimée sur le bilan : sans la place tenue 24 h ni le toucher sur WhatsApp, pas encore branchés. */
+    /* Sa séance : la place choisie tant que la consultation se fait ; le bilan remis, seulement le rendez-vous du Carnet. */
+    u.docSuite = suiteQuiSeDit(v.docSuite as { k: string; v: string }[], {
+      devisRemis: !!ecrit?.devisRemis,
+      ...(remis ? { seance: rdvDeLaSeance ? { jour: jourEcrit(rdvDeLaSeance.date), heure: heureDite(rdvDeLaSeance.time), iso: rdvDeLaSeance.date } : null } : {}),
+    });
+    if (remis) {
+      const d = devisEcrit;
+      const lignes: { k: string; v: string }[] = [];
+      if (!ecrit) lignes.push({ k: 'En cours', v: faits.cliente?.nouvelle ? 'Il manque son nom ou son WhatsApp : rien n’est encore écrit.' : 'Écriture en cours.' });
+      else {
+        lignes.push({ k: 'Fiche cliente', v: 'Ses réponses sont rangées sur sa fiche.' });
+        if (d) lignes.push({ k: 'Devis', v: `${d.number} · ${d.status}${ecrit.devisRemis ? ' · dans Ma Couronne' : ' · gardé à la Maison'}.` });
+        if (faits.issue === 'choisit') lignes.push({ k: 'Rendez-vous', v: rdvDeLaSeance ? `${jourEcrit(rdvDeLaSeance.date)} à ${heureDite(rdvDeLaSeance.time)}, au Carnet.` : 'À poser : « Poser la séance ».' });
+        if (faits.issue === 'choisit' && rdvDeLaSeance && (rdvDeLaSeance.depositXof ?? 0) > 0) lignes.push({ k: 'Acompte', v: `${argent(rdvDeLaSeance.depositXof as number)} ${rdvDeLaSeance.depositConfirmed ? 'reçu' : 'à recevoir, à son rendez-vous'}.` });
+        lignes.push({ k: 'Bilan', v: ecrit.bilanId ? `${ecrit.bilanNumero} · dans Ma Couronne.` : 'Gardé sur sa fiche : rien ne part chez elle sans rendez-vous.' });
+        if (d && d.status === 'envoyée') lignes.push({ k: 'Relance', v: 'Dans « À traiter », trois jours après, une fois.' });
+        if (ecrit.code) lignes.push({ k: 'Code', v: `${ecrit.code} · utilisé, il se ferme.` });
+      }
+      u.ecrits = v.t4 ? (v.ecrits as { k: string; v: string }[]).filter((x) => x.k !== 'Ma Couronne' && x.k !== 'À traiter') : lignes;
+    }
+    if (envoi) u.envoyerLabel = 'Envoi…';
+    return u;
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [v, ecrit, devisEcrit, rdvDeLaSeance, remis, envoi]);
+
+  if (currency !== 'XOF') {
+    return (
+      <div className="rubis" style={st('padding:40px 24px;font-size:17px;line-height:1.5;color:#131532')}>
+        La consultation n’est ouverte qu’à Cotonou pour l’instant : ses prix se lisent en francs CFA.
+      </div>
+    );
+  }
+
+  const aPoser = remis && faits.issue === 'choisit' && !!ecrit?.devisId && !rdvDeLaSeance;
+  /* L'agenda n'a aucune place pour cette durée : l'écran ne montre pas de place à choisir, il faut le dire. */
+  const sansPlace = !remis && (S.temps ?? 0) === 2 && S.issue === 'choisit' && faits.propositions.length > 0
+    && troisPlaces(v.demandePlaces as { loin: number; essai: boolean }, dureeDeLaSeance).length === 0;
+  const dire = avis
+    || (aPoser ? 'Elle a choisi : sa séance reste à poser au Carnet.' : '')
+    || (sansPlace ? 'Aucune place libre pour cette durée dans les deux mois : passez par « Elle réfléchit », puis posez sa séance au Carnet.' : '');
+  return (
+    <>
+      {dire ? (
+        <div className="rubis" style={st('display:flex;flex-wrap:wrap;gap:12px;align-items:center;justify-content:space-between;padding:12px 24px;background:#1E2150;color:#F6F1E7;font-size:15px;line-height:1.4')}>
+          <span role="status">{dire}</span>
+          {aPoser ? (
+            <button type="button" onClick={() => ecrit?.devisId && proposeLaSeance(ecrit.devisId)} style={st('font:inherit;font-size:15px;font-weight:500;min-height:48px;padding:8px 18px;border-radius:3px;border:1px solid #B97A4A;background:#B97A4A;color:#131532;cursor:pointer')}>
+              Poser la séance
+            </button>
+          ) : null}
+        </div>
+      ) : null}
+      <VueDeRubis v={vue} />
+      {seance ? <RdvModal initial={seance.initial} title="Planifier la séance" onClose={finDeLaSeance} /> : null}
+      {rdvOuvert ? (() => { const a = rdvs.find((x) => x.id === rdvOuvert); return a ? <RdvModal appt={a} onClose={() => setRdvOuvert(null)} /> : null; })() : null}
+    </>
+  );
+}
