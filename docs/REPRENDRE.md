@@ -2,6 +2,16 @@
 
 État au 15 août 2026. À lire en premier dans une nouvelle session.
 
+## L'ARRÊT D'AVANCE D'UNE CONFIRMATION DÉPLACÉE : 18 décembre 2026, EN LIGNE (confirmation-rdv v99 « 2026-12-18-b », envois-partent v70 « 2026-12-18-c » (lue dans mnd_facteur à 11:21Z) ; avis-google v82, rappels-j1 v106 « 2026-12-18-b », relances-factures v52, equipe-du-matin v21 « 2026-12-18-a », assistant-maison v62 « 2026-12-18-b », verify_jwt gardés ; fete-de-couronne et rappels-d-echeance non déployées, jamais mises en ligne ; Trône et Ma Couronne build 20261218111559 @ ce6666231, 653/653 et 319/319 identiques au servi ; aucune migration, aucun secret)
+
+Yéman, le 18 décembre : « Corrige l'arrêt d'avance qui tait la confirmation déplacée » (laissé connu après l'essai réel du 15 décembre, entrée « La confirmation à la nouvelle place »).
+
+- **Le défaut.** « Ne pas envoyer » (Ce qui va partir) arrête une clé. Une confirmation avait la clé `confirmation:<rdv>`, sans sa place : arrêtée à 9 h, la confirmation de 11 h après un déplacement était tue aussi.
+- **La règle** (`cleDuMessage`, `src/shared/arret-d-avance-pur.ts`, bloc ⟨arret-d-avance⟩) : la ligne d'un rendez-vous déplacé (`conf-<rdv>-AAAAMMJJHHMM-<canal>`, cleDeLaConfirmation) a la clé `confirmation:<rdv>:AAAAMMJJHHMM`. La place dite par la ligne (`dateRdv`, `heure`) l'emporte sur l'identifiant (le facteur recolle une ligne qui attend encore, deux déplacements en dix minutes). Une confirmation jamais déplacée garde `confirmation:<rdv>`. L'arrêt d'une confirmation déplacée ne vaut que pour sa place. Aucun arrêt n'était en base (`envois_arretes` vide) : rien à migrer.
+- **Partout la même clé** : le dépôt (confirmation-rdv), le facteur, l'écran « À venir » du Trône (d'où la publication). Le bloc est recopié dans les huit fonctions et refait dans assistant-maison ; les versions le disent.
+- **Bancs** : `verifie-ce-qui-va-partir` 98 épreuves, `--prouve` 72 pannes (5 neuves : l'arrêt de 9 h tait la confirmation déplacée, l'arrêt d'une place vaut pour toutes, la place de l'identifiant fait foi, une place mal écrite prise telle quelle, un identifiant en chiffres se croit déplacé) ; tsc ; trois contrôles de version élargis pour garder leur lot dans l'historique (at-your-home D8, relance du devis F4, la séance ne se perd pas). Les 44 bancs qui lisent ces fonctions : mêmes rouges que main, aucun de plus (at-your-home D4, la clé du cron, le oui de Perle, le plan après la réservation, prénom d'usage, rdv fluide, rendez-vous en attente, douze lunes R8, heures des rappels, messages de la séance VI10, relances, mnd-pay, suggérer IV2).
+- **Pas d'essai réel** : il demanderait d'arrêter une confirmation au Trône, puis de déplacer le rendez-vous d'essai ; à faire si Yéman le veut.
+
 ## LE GESTE UNIQUE DE LA VEILLE : 18 décembre 2026, EN LIGNE (Trône build 20261218105326 @ f8d1555ee, gh-pages 040a38569, 653/653 identiques au servi ; le Trône seul, aucune fonction, aucune migration, aucun secret, aucun modèle Meta ; aucun essai réel : le premier usage de Yéman au Carnet sera l'essai)
 
 Yéman, le 18 décembre, après avoir dû faire deux gestes pour la séance d'hier d'une cliente : « je ne veux pas deux gestes, remets-moi le geste unique « Terminer la séance · envoyer la facture » pour les RDV de la veille aussi ».
