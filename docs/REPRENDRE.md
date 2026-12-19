@@ -2,6 +2,16 @@
 
 État au 15 août 2026. À lire en premier dans une nouvelle session.
 
+## LE GENRE DE TÊTE DES FICHES — 19 décembre 2026 (réglage `supabase/reglage_le_cheveu_des_fiches_20261219.sql` À PASSER)
+
+« Vas marquer automatiquement toutes les fiches qui ont des locks et repère celles qui sont en Afro. Évidemment celles qui ont aussi un nombre de locks ont forcément des locks » (Yéman). Relevé avant : 326 fiches, 2 marquées `libre`, 324 muettes ; 173 avec un comptage de locks, 33 avec une date de couronne, 10 « Sans locks » (`locksDefaits`).
+
+- **La règle du réglage**, sur les fiches muettes seulement (une fiche déjà marquée ne bouge jamais), dans l'ordre : `locksDefaits` → `libre` (même si un ancien comptage reste : c'est l'état le plus récent, « Sans locks ») ; comptage de locks > 0, locks déclarées > 0, `crownSince`, `crownPose` ou `comptages` → `locks` ; services **honorés** de l'Atelier (le monde `atelier` du catalogue) → `locks` ; sinon services **honorés** du Studio (COIFFER, RÉVÉLER, CÉLÉBRER) → `libre` ; sinon rien, la fiche reste muette (l'inconnue ne retire rien). Les rendez-vous seulement confirmés, en attente ou annulés ne comptent pas.
+- **Attendu** : 2 déjà marquées · 9 Sans locks → `libre` · 3 Studio seul → `libre` · 176 comptage/couronne → `locks` · 94 services Atelier honorés → `locks` · 42 sans rien → non marquées (soit 14 `libre`, 270 `locks`, 42 muettes).
+- **Garde** : table de repli `repli_clients_cheveu_20261219` (toutes les fiches, RLS activée aussitôt), réglage rejouable (ne refait pas la copie, ne réécrit que les fiches muettes), aucun changement de code ni de fonction.
+- **Banc** : aucun ; la règle est du SQL de données. Vérification après passage : `select data->>'cheveu', count(*) from clients group by 1`.
+
+
 ## MA COURONNE : SA COURONNE DÈS L'INSCRIPTION — 19 décembre 2026, EN LIGNE (aucun SQL, aucune fonction, aucun secret ; Ma Couronne build 20261219074630 @ 581e46cc3, 319/319 octets identiques au servi)
 
 « Sur le profil de la cliente je veux pouvoir sélectionner tête à locks ou tête afro depuis la création du compte » (Yéman). Le profil savait déjà le dire ; l'inscription ne le demandait pas.
