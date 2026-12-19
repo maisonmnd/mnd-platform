@@ -1802,11 +1802,30 @@ function LocksDeLaTete({ client, calibre }: { client?: Client; calibre?: string 
    que Ma Couronne. Rien dit laisse tout ouvert — la Maison ne retire rien
    sans savoir ; le bloc le dit et demande la réponse. */
 function CouronneDeLaTete({ client }: { client?: Client }) {
+  /* LA QUESTION NE SE POSE À UNE FICHE QUI A DÉJÀ PARLÉ — 19 décembre 2026 :
+     « si la fiche cliente est déjà créée dans le Trône et le choix est fait,
+     ne pas poser la question » (Yéman). Le verdict se lit, et « Changer »
+     reste là, à côté, pour celle qui veut corriger. */
+  const [change, setChange] = useState(false);
   if (!client) return null;
   const verdict = verdictCheveu(client);
-  const pose = (k: Cheveu) => clientsStore.set((prev) => prev.map((c) => (
+  const pose = (k: Cheveu) => { clientsStore.set((prev) => prev.map((c) => (
     c.id === client.id ? { ...c, cheveu: c.cheveu === k ? undefined : k } : c
-  )));
+  ))); setChange(false); };
+  if (verdict !== 'inconnu' && !change) {
+    return (
+      <div style={{ marginTop: 8, display: 'flex', gap: 8, alignItems: 'baseline', flexWrap: 'wrap' }}>
+        <span className="trc-rdv3__meta">
+          {verdict === 'locks'
+            ? (client.cheveu
+              ? 'Tête à locks : toute la Maison lui est ouverte.'
+              : 'Tête à locks, lue par son comptage : toute la Maison lui est ouverte.')
+            : 'Tête afro, cheveu libre : le Studio et le plateau lui sont montrés, pas l’Atelier des locks.'}
+        </span>
+        <button type="button" className="trc-rdv3__lien" onClick={() => setChange(true)}>Changer</button>
+      </div>
+    );
+  }
   return (
     <div style={{ marginTop: 8, display: 'grid', gap: 5 }}>
       <span className="trc-rdv3__petit" style={{ letterSpacing: '.08em', textTransform: 'uppercase', fontSize: 10 }}>

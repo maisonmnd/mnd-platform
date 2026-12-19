@@ -112,8 +112,13 @@ branche('la modale du rendez-vous dit quelle tete reserve et la pose', 'src/apps
   "function CouronneDeLaTete({ client }: { client?: Client }) {",
   "Quelle tête réserve ?", "CHEVEU_AU_TRONE[k]", "<CouronneDeLaTete client={rdvClient} />",
   "if (verdictCheveu(client) === 'libre') return null;");
+/* La question ne se pose plus à une fiche qui a déjà parlé (19 décembre 2026). */
+branche('la modale ne pose plus la question quand la fiche a deja dit sa couronne', 'src/apps/trone/routes/clients/_shared.tsx',
+  "if (verdict !== 'inconnu' && !change) {", "onClick={() => setChange(true)}>Changer</button>");
 branche('le rendez-vous du foyer dit la couronne de chaque tete et la pose', 'src/apps/trone/routes/clients/RdvFoyer.tsx',
   "CHEVEU_AU_TRONE[verdictCheveu(t)]", "'Cheveu afro'", "cheveu: c.cheveu === k ? undefined : k");
+branche('le foyer ne pose plus la question quand la tete a deja dit sa couronne', 'src/apps/trone/routes/clients/RdvFoyer.tsx',
+  "verdictCheveu(t) !== 'inconnu' && couronneChange !== t.id ?");
 branche('la nouvelle fiche demande la couronne et la garde', 'src/apps/trone/routes/clients/Customers.tsx',
   "const [cheveu, setCheveu] = useState<'' | 'locks' | 'libre'>('');", "cheveu: cheveu || undefined,");
 branche('le carnet dit le genre de tete qui vient', 'src/apps/trone/routes/clients/Carnet.tsx',

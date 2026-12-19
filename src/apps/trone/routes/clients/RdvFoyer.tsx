@@ -106,6 +106,8 @@ export function RdvFoyerModal({ clientId, onClose }: { clientId: string; onClose
      l'autre — une garde levée la semaine passée ne doit pas se rouvrir dans
      le dos de personne. */
   const [toutPour, setToutPour] = useState<Set<string>>(() => new Set());
+  /* LA COURONNE NE SE DEMANDE PAS À UNE TÊTE QUI A DÉJÀ PARLÉ — 19 décembre 2026. */
+  const [couronneChange, setCouronneChange] = useState<string | null>(null);
   /* Le jour du salon, pas celui du poste (l'ordinateur du bureau est à l'heure de Chine). */
   const [date, setDate] = useState(() => momentDuSalon().jour);
   const [heure, setHeure] = useState('10:00');
@@ -335,16 +337,18 @@ export function RdvFoyerModal({ clientId, onClose }: { clientId: string; onClose
                       <span className="trc-rdv3__meta" style={{ fontSize: 11 }}>
                         {CHEVEU_AU_TRONE[verdictCheveu(t)]}
                       </span>
-                      {(['locks', 'libre'] as const).map((k) => (
+                      {verdictCheveu(t) !== 'inconnu' && couronneChange !== t.id ? (
+                        <button type="button" className="trv-minibtn" onClick={() => setCouronneChange(t.id)}>Changer</button>
+                      ) : (['locks', 'libre'] as const).map((k) => (
                         <button
                           key={k}
                           type="button"
                           className={`tre-chip ${t.cheveu === k ? 'is-on' : ''}`}
                           aria-pressed={t.cheveu === k}
                           style={{ fontSize: 11 }}
-                          onClick={() => clientsStore.set((prev) => prev.map((c) => (
+                          onClick={() => { clientsStore.set((prev) => prev.map((c) => (
                             c.id === t.id ? { ...c, cheveu: c.cheveu === k ? undefined : k } : c
-                          )))}
+                          ))); setCouronneChange(null); }}
                         >
                           {k === 'locks' ? 'Des locks' : 'Cheveu afro'}
                         </button>
