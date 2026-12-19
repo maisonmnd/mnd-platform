@@ -2,6 +2,16 @@
 
 État au 15 août 2026. À lire en premier dans une nouvelle session.
 
+## SUPPRESSION DÉFINITIVE DE « CLIENTE MA COURONNE » ET DE SON RDV DU 19/08 — 19 décembre 2026, réglage `supabase/suppression_definitive_cliente_ma_couronne_20261219.sql`
+
+« supprime définitivement : cliente ma couronne avec tout son RDV du 19/08. Je n'arrive pas à le faire » (Yéman). La fiche (`enf-wz2h9ufnaa`) revenait parce que l'écran ne supprime que la fiche : le rendez-vous `lkks3f0ygm` du 19/08 12:00 (YÈKPÈ™ Couleur, Team, confirmé, remise 100 %) porte encore son `clientId`, et l'auto-réparation du Trône (`useReconcileClients`) recrée « Cliente Ma Couronne » dès qu'un rendez-vous est orphelin (traces du 19/12 09:02 : efface → pose → pose).
+
+- **Effacé en une fois** : le rendez-vous `lkks3f0ygm` ; ses deux rappels `push_reminders` (h-2, staff-h1 du 19/08) ; la fiche `enf-wz2h9ufnaa` ; la déclaration `dec-xnm66phm12` (enfant déclaré Keli Ahouansou, parent Valerie Ahouansou) dont cette fiche était le `clientCreeId`.
+- **Rien d'autre ne les référence** : balayage des tables le 19/12 (aucune pièce, aucun paiement, aucun envoi, aucun message ; 11 lignes de `traces` et le journal des gestes restent, c'est l'audit).
+- **Sauvegarde** : `repli_suppression_cliente_ma_couronne_20261219` (lignes des quatre tables, RLS activée). Rejouable : la copie ne se refait pas, les suppressions ne font rien une seconde fois.
+- **Banc** : aucun ; c'est du SQL de données, vérifié par le compte à zéro des quatre tables.
+
+
 ## LE GENRE DE TÊTE DES FICHES — 19 décembre 2026, PASSÉ (réglage `supabase/reglage_le_cheveu_des_fiches_20261219.sql` @ 778249f97, NE PAS LE RELANCER POUR RIEN : il ne touche que les fiches muettes, il est rejouable sans changer les marques) : 270 `locks`, 14 `libre`, 42 muettes ; 282 fiches changées, repli `repli_clients_cheveu_20261219` 326 lignes, RLS vraie
 
 « Vas marquer automatiquement toutes les fiches qui ont des locks et repère celles qui sont en Afro. Évidemment celles qui ont aussi un nombre de locks ont forcément des locks » (Yéman). Relevé avant : 326 fiches, 2 marquées `libre`, 324 muettes ; 173 avec un comptage de locks, 33 avec une date de couronne, 10 « Sans locks » (`locksDefaits`).
