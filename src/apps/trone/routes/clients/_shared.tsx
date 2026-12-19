@@ -37,7 +37,7 @@ import { ageDe, estKids, AGE_MND_KIDS } from '../../../../shared/accounts';
 import { jourAn, jourCourtAn, jourEnLettres, momentDuSalon } from '../../../../shared/calendrier';
 import { ChampDeDate } from '../../../../ds/dates';
 import { catalogueDeLaTete, masqueesParLAge, compositionDuForfait, gainDuForfait, detailDuForfait, pourQui } from '../../../../shared/kids';
-import { catalogueDuCheveu, masqueesParLeCheveu, verdictCheveu } from '../../../../shared/cheveu-libre-pur';
+import { CHEVEU_AU_TRONE, catalogueDuCheveu, masqueesParLeCheveu, verdictCheveu, type Cheveu } from '../../../../shared/cheveu-libre-pur';
 import { useSubscribers, usePlans, activeSubscriberOf, contratPourLaDate, coveredRemaining, inclusVendus, useStaff, ordonneEquipe, type StaffMember } from '../equipe/data';
 import { avertissementDeLaGrille, avertissementDuPlanning } from '../../../../shared/rh-pur';
 import { usePlanning } from '../../../../shared/rh';
@@ -1749,6 +1749,11 @@ function LocksDeLaTete({ client, calibre }: { client?: Client; calibre?: string 
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [client?.id, client?.lockCount, focused]);
 
+  /* UNE TÊTE LUE « CHEVEU LIBRE » N'A PAS DE LOCKS À COMPTER — 19 décembre 2026.
+     Le champ se tait ; la couronne se dit juste au-dessus (`CouronneDeLaTete`),
+     et le menu de la modale suit déjà la règle `cheveu-libre-pur`. */
+  if (verdictCheveu(client) === 'libre') return null;
+
   const inscrire = () => {
     setFocused(false);
     if (!client) return;
@@ -1783,6 +1788,55 @@ function LocksDeLaTete({ client, calibre }: { client?: Client; calibre?: string 
         {!client ? 'Cliente de passage' : calibre ?? 'Sans eux, prix « dès »'}
       </div>
     </Field>
+  );
+}
+
+/* ══ QUELLE TÊTE RÉSERVE — 19 décembre 2026 ════════════════════════════
+   « Il faut un travail dans le Trône pour distinguer quel genre de cliente
+   réserve : est-ce une tête de locks ou une tête d'afro ? » (Yéman).
+
+   La modale du rendez-vous montrait déjà le menu du cheveu libre ; elle ne
+   disait rien pour une tête à locks, ni pour une tête muette, et la main ne
+   pouvait pas répondre ici. Ce bloc dit le verdict et le pose d'un toucher,
+   sur la fiche (`clientsStore`) : le menu suit aussitôt, par la même règle
+   que Ma Couronne. Rien dit laisse tout ouvert — la Maison ne retire rien
+   sans savoir ; le bloc le dit et demande la réponse. */
+function CouronneDeLaTete({ client }: { client?: Client }) {
+  if (!client) return null;
+  const verdict = verdictCheveu(client);
+  const pose = (k: Cheveu) => clientsStore.set((prev) => prev.map((c) => (
+    c.id === client.id ? { ...c, cheveu: c.cheveu === k ? undefined : k } : c
+  )));
+  return (
+    <div style={{ marginTop: 8, display: 'grid', gap: 5 }}>
+      <span className="trc-rdv3__petit" style={{ letterSpacing: '.08em', textTransform: 'uppercase', fontSize: 10 }}>
+        Quelle tête réserve ?
+      </span>
+      <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap', alignItems: 'center' }}>
+        {(['locks', 'libre'] as const).map((k) => (
+          <button
+            key={k}
+            type="button"
+            className={`tre-chip ${client.cheveu === k ? 'is-on' : ''}`}
+            aria-pressed={client.cheveu === k}
+            style={{ fontSize: 11.5 }}
+            onClick={() => pose(k)}
+          >
+            {CHEVEU_AU_TRONE[k]}
+          </button>
+        ))}
+        {verdict === 'locks' && !client.cheveu && (
+          <span className="trc-rdv3__meta">lue à locks par son comptage</span>
+        )}
+      </div>
+      <span className="trc-rdv3__meta">
+        {verdict === 'locks'
+          ? 'Tête à locks : toute la Maison lui est ouverte.'
+          : verdict === 'libre'
+            ? 'Tête afro, cheveu libre : le Studio et le plateau lui sont montrés, pas l’Atelier des locks.'
+            : 'Rien dit : la Maison ne retire rien. Dites-le pour que le menu de prestations suive.'}
+      </span>
+    </div>
   );
 }
 
@@ -4578,6 +4632,10 @@ function RdvModalCorps({
                   <div className="trc-rdv3__meta">
                     {[rdvClient.phone, estDePassage(rdvClient) ? 'de passage' : null].filter(Boolean).join(' · ') || 'sans téléphone'}
                   </div>
+                  {/* QUELLE TÊTE RÉSERVE (19 décembre 2026) : au moment où la main
+                      prend le rendez-vous, elle voit et pose le genre de tête ;
+                      le menu de prestations suit aussitôt. */}
+                  <CouronneDeLaTete client={rdvClient} />
                   {/* QUI A PRIS LE RENDEZ-VOUS (27 octobre 2026) : sur une fiche à
                       deux numéros, il reçoit la confirmation et le rappel. La
                       facture, elle, va au parent qui paie. */}
@@ -5316,7 +5374,7 @@ function RdvModalCorps({
                   ) : (
                     <>Menu du cheveu libre : {teteDuRdv?.name.split(' ')[0]} ne porte pas de locks, l’Atelier se tait.
                       {' '}{misesDeCoteCheveu} prestation{misesDeCoteCheveu > 1 ? 's' : ''} de locks de côté.
-                      {' '}Si c’est faux, dites-le sur sa fiche (Porte des locks).</>
+                      {' '}Si c’est faux, dites-le ici : Tête à locks.</>
                   )}
                 </span>
                 <button

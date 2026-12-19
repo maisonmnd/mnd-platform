@@ -38,6 +38,16 @@ export const CHEVEU_DIT: Record<Cheveu, string> = {
   libre: 'Cheveu libre, sans locks',
 };
 
+/** AU TRÔNE, QUAND UNE TÊTE RÉSERVE, 19 décembre 2026 : les mots de la main.
+    La même chose que `CHEVEU_DIT`, dite pour celle qui prend le rendez-vous au
+    téléphone ou au comptoir : « tête à locks » ou « tête afro, cheveu libre ».
+    Un verdict inconnu se dit aussi, pour que personne ne croie deviner. */
+export const CHEVEU_AU_TRONE: Record<VerdictCheveu, string> = {
+  locks: 'Tête à locks',
+  libre: 'Tête afro, cheveu libre',
+  inconnu: 'Genre non dit',
+};
+
 type TeteLue = { cheveu?: Cheveu; lockCount?: number; lockCountDeclare?: number; crownSince?: string };
 
 /** CETTE TÊTE PORTE-T-ELLE DES LOCKS ?

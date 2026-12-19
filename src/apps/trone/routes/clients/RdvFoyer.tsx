@@ -28,13 +28,13 @@ import { Button, Field, Modal, Select, toast } from '../../../../ds/components';
 import { OptionsPrestations } from '../_ui';
 import { useBranch } from '../../../../shared/branches';
 import { fmtMoney } from '../../../../shared/currency';
-import { useClients, useFamilies, remiseFamillePct, aUnPrixConvenu, type Client } from '../../../../shared/clients';
+import { clientsStore, useClients, useFamilies, remiseFamillePct, aUnPrixConvenu, type Client } from '../../../../shared/clients';
 import { gesteSansRemise } from '../../../../shared/offres-pur';
 import { contratPourLaDate, usePlans, useSubscribers } from '../equipe/data';
 import { famPctDeLaTete } from './places-au-trone-pur';
 import { ageDe, estKids } from '../../../../shared/accounts';
 import { catalogueDeLaTete } from '../../../../shared/kids';
-import { catalogueDuCheveu, verdictCheveu } from '../../../../shared/cheveu-libre-pur';
+import { CHEVEU_AU_TRONE, catalogueDuCheveu, verdictCheveu } from '../../../../shared/cheveu-libre-pur';
 import { useServices, useProducts, type Service } from '../../../../shared/catalog';
 import {
   useModelBands, useBandSets, pricingOf, personalPriceXof, prixDeBase, isPersonalized,
@@ -327,6 +327,29 @@ export function RdvFoyerModal({ clientId, onClose }: { clientId: string; onClose
                         </span>
                       )}
                     </label>
+                    {/* QUELLE TÊTE RÉSERVE, TÊTE PAR TÊTE — 19 décembre 2026 : le
+                        rendez-vous du foyer mêle souvent une mère à locks et une
+                        enfant au cheveu afro. Le genre se dit sous le nom, et se
+                        pose d'un toucher sur la fiche ; chaque menu suit. */}
+                    <div style={{ display: 'flex', flexWrap: 'wrap', gap: 6, alignItems: 'center', marginTop: 6 }}>
+                      <span className="trc-rdv3__meta" style={{ fontSize: 11 }}>
+                        {CHEVEU_AU_TRONE[verdictCheveu(t)]}
+                      </span>
+                      {(['locks', 'libre'] as const).map((k) => (
+                        <button
+                          key={k}
+                          type="button"
+                          className={`tre-chip ${t.cheveu === k ? 'is-on' : ''}`}
+                          aria-pressed={t.cheveu === k}
+                          style={{ fontSize: 11 }}
+                          onClick={() => clientsStore.set((prev) => prev.map((c) => (
+                            c.id === t.id ? { ...c, cheveu: c.cheveu === k ? undefined : k } : c
+                          )))}
+                        >
+                          {k === 'locks' ? 'Des locks' : 'Cheveu afro'}
+                        </button>
+                      ))}
+                    </div>
                     {coche && (
                       <div style={{ marginTop: 9 }}>
                         <Select

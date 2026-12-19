@@ -1,6 +1,18 @@
-﻿# Reprendre — état de la Maison
+# Reprendre — état de la Maison
 
 État au 15 août 2026. À lire en premier dans une nouvelle session.
+
+## LE TRÔNE DIT QUELLE TÊTE RÉSERVE : 19 décembre 2026, CONSTRUIT, PAS EN LIGNE (aucun SQL, aucune fonction, aucun secret)
+
+« Il faut également un travail dans le Trône pour distinguer quel genre de cliente réserve. Est-ce une tête de locks ou une tête d'afro ? » (Yéman). La règle du cheveu libre (7 décembre) posait déjà le verdict et filtrait la modale ; il manquait de le LIRE et de le POSER au moment où la main prend le rendez-vous.
+
+- **Les mots** : `CHEVEU_AU_TRONE` (`shared/cheveu-libre-pur.ts`) : « Tête à locks », « Tête afro, cheveu libre », « Genre non dit ». Les `CHEVEU_DIT` de la fiche cliente ne bougent pas.
+- **La modale du rendez-vous** (`_shared.tsx`, `CouronneDeLaTete`) : sous le nom, « Quelle tête réserve ? » et deux puces qui écrivent `cheveu` sur la fiche (même `clientsStore`, même geste de bascule) ; le verdict se lit en clair, le menu de prestations suit aussitôt (même règle `catalogueDuCheveu`). Le champ « Ses locks » se tait pour une tête lue cheveu libre. « Rien dit » ne retire rien, et le dit.
+- **Le rendez-vous du foyer** (`RdvFoyer.tsx`) : chaque tête dit sa couronne et la pose d'un toucher, sous son nom ; le menu de chaque tête suit.
+- **La nouvelle fiche** (`Customers.tsx`, `IntakeModal`) : « Quelle tête ? » (Des locks / Cheveu libre) reliée au champ `cheveu` ; les champs de comptage se taisent pour le cheveu libre ; vide permis.
+- **Le Carnet** (`Carnet.tsx`, `clients.css`) : un repère discret « locks » ou « afro » à côté du nom, quand la tête est connue.
+- **La règle inchangée** : la tête à locks voit tout (Ma Couronne comme Trône) ; la tête libre voit le Studio et le plateau ; l'inconnu ne retire rien. Le sens inverse (fermer le Studio aux têtes à locks) reste à décider par Yéman.
+- **Banc** : `verifie-le-cheveu-libre` (A11 et quatre branches neuves) ; typecheck 0 ; `verifie-le-foyer-en-famille` et `verifie-le-parcours-du-foyer` verts.
 
 ## LES HEURES DE LA VENUE — PLACES LIMITÉES LE MERCREDI ET LE SAMEDI, DE 16 H À 18 H : 19 décembre 2026, code poussé @ 7b45ba9d1, mise en ligne confiée à l'agent (0304 À PASSER, puis demande-submit « 2026-12-18-c », confirmation-rdv « 2026-12-18-d », whatsapp-automate « 2026-12-18-a », assistants-maison « 2026-12-18-a », puis la publication du Trône, de Ma Couronne et du site public, PUIS SEULEMENT `supabase/reglage_places_mercredi_samedi_20261218.sql`)
 

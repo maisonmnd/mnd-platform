@@ -11,7 +11,7 @@
 import { readFileSync } from 'node:fs';
 import path from 'node:path';
 import {
-  CHEVEU_DIT, catalogueDuCheveu, masqueesParLeCheveu, pourLeCheveuLibre, verdictCheveu,
+  CHEVEU_AU_TRONE, CHEVEU_DIT, catalogueDuCheveu, masqueesParLeCheveu, pourLeCheveuLibre, verdictCheveu,
 } from '../src/shared/cheveu-libre-pur';
 import type { CatalogCategory } from '../src/shared/catalog';
 
@@ -36,6 +36,9 @@ dit('A7 la naissance de la couronne dit locks', 'locks', verdictCheveu({ crownSi
 dit('A8 la fiche l emporte sur le comptage (locks defaites)', 'libre', verdictCheveu({ cheveu: 'libre', lockCount: 240 }));
 dit('A9 zero lock compte ne dit rien', 'inconnu', verdictCheveu({ lockCount: 0 }));
 dit('A10 les deux mots en clair', ['Porte des locks', 'Cheveu libre, sans locks'], [CHEVEU_DIT.locks, CHEVEU_DIT.libre]);
+dit('A11 les mots du Trone quand une tete reserve',
+  ['Tête à locks', 'Tête afro, cheveu libre', 'Genre non dit'],
+  [CHEVEU_AU_TRONE.locks, CHEVEU_AU_TRONE.libre, CHEVEU_AU_TRONE.inconnu]);
 
 /* ── B. LA RÈGLE : l'Atelier se tait, le Studio et le plateau restent ── */
 const cat = (id: string, maison?: 'atelier' | 'studio', parentId?: string): CatalogCategory =>
@@ -104,6 +107,17 @@ branche('la modale du rendez-vous filtre et le dit', 'src/apps/trone/routes/clie
   "verdictCheveuDuRdv === 'libre' && misesDeCoteCheveu > 0", "'Revenir au cheveu libre'");
 branche('le rendez-vous du foyer filtre tete par tete', 'src/apps/trone/routes/clients/RdvFoyer.tsx',
   "catalogueDuCheveu(", "cats, verdictCheveu(t), toutPour.has(t.id),");
+/* Quelle tête réserve — 19 décembre 2026 : le Trône le dit et le pose. */
+branche('la modale du rendez-vous dit quelle tete reserve et la pose', 'src/apps/trone/routes/clients/_shared.tsx',
+  "function CouronneDeLaTete({ client }: { client?: Client }) {",
+  "Quelle tête réserve ?", "CHEVEU_AU_TRONE[k]", "<CouronneDeLaTete client={rdvClient} />",
+  "if (verdictCheveu(client) === 'libre') return null;");
+branche('le rendez-vous du foyer dit la couronne de chaque tete et la pose', 'src/apps/trone/routes/clients/RdvFoyer.tsx',
+  "CHEVEU_AU_TRONE[verdictCheveu(t)]", "'Cheveu afro'", "cheveu: c.cheveu === k ? undefined : k");
+branche('la nouvelle fiche demande la couronne et la garde', 'src/apps/trone/routes/clients/Customers.tsx',
+  "const [cheveu, setCheveu] = useState<'' | 'locks' | 'libre'>('');", "cheveu: cheveu || undefined,");
+branche('le carnet dit le genre de tete qui vient', 'src/apps/trone/routes/clients/Carnet.tsx',
+  "trc-rdv__cheveu", "verdictCheveu(c) !== 'inconnu'");
 branche('le tunnel de Ma Couronne filtre, pose la question et le dit', 'src/apps/couronne/Booking.tsx',
   "const verdictCheveuServie = verdictCheveu(cible ?? undefined);",
   "catalogueDeLaTete(catalogueDuCheveu(offrables, tousCats, verdictCheveuServie, toutLeCatalogue), verdictKids, toutLeCatalogue)",

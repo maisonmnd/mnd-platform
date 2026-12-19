@@ -14,6 +14,7 @@ import { Button, Input, alerte, refus, demande, toast } from '../../../../ds/com
 import { useBranch } from '../../../../shared/branches';
 import { fmtMoney } from '../../../../shared/currency';
 import { normName } from '../../../../shared/text';
+import { verdictCheveu } from '../../../../shared/cheveu-libre-pur';
 import { monthTitle } from '../finances/_shared';
 import { appointmentsStore, apptPaidXof, type Appointment } from '../../../../shared/agenda';
 import { ditLeLieu } from '../../../../shared/at-your-home-pur';
@@ -848,6 +849,11 @@ export default function Carnet() {
               <span className="trc-rdv__nom">
                 {cl && <Avatar client={cl} size={30} />}
                 <span className="trc-name">{cl?.name ?? g[0].clientName ?? 'Cliente de passage'}</span>
+                {cl && verdictCheveu(cl) !== 'inconnu' && (
+                  <span className="trc-rdv__cheveu" title={verdictCheveu(cl) === 'libre' ? 'Tête afro, cheveu libre' : 'Tête à locks'}>
+                    {verdictCheveu(cl) === 'libre' ? 'afro' : 'locks'}
+                  </span>
+                )}
                 <span onClick={(e) => e.stopPropagation()}><PortesWhatsApp phone={cl?.phone} /></span>
               </span>
               <span className="trc-carte-rdv__total">
@@ -902,6 +908,13 @@ export default function Carnet() {
             <span className="trc-name">
               {c?.name ?? a.clientName ?? 'Cliente de passage'}
             </span>
+            {/* LE GENRE DE TÊTE, AU CARNET — 19 décembre 2026 : un repère discret
+                pour que la main sache qui vient, une tête à locks ou au cheveu afro. */}
+            {c && verdictCheveu(c) !== 'inconnu' && (
+              <span className="trc-rdv__cheveu" title={verdictCheveu(c) === 'libre' ? 'Tête afro, cheveu libre' : 'Tête à locks'}>
+                {verdictCheveu(c) === 'libre' ? 'afro' : 'locks'}
+              </span>
+            )}
             {/* LE TÉLÉPHONE, AU CARNET. C'est ici qu'on cherche à joindre quelqu'un
                 — pour prévenir d'un retard, confirmer une venue, relancer un
                 impayé — et il n'y figurait pas : il fallait quitter le Carnet,

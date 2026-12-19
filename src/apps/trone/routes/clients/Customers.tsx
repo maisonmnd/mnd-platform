@@ -6398,6 +6398,10 @@ function IntakeModal({ onClose, personas }: { onClose: () => void; personas: Ret
   const [segments, setSegments] = useState<string[]>([]);
   const [lockCount, setLockCount] = useState('');
   const [crownSince, setCrownSince] = useState('');
+  /* QUELLE TÊTE — 19 décembre 2026 : la nouvelle fiche dit tout de suite des
+     locks ou du cheveu afro, pour que le menu de réservation suive. Vide
+     reste permis : la Maison ne retire rien à une tête qu'elle ne sait pas. */
+  const [cheveu, setCheveu] = useState<'' | 'locks' | 'libre'>('');
   /* « Comment nous avez-vous connus ? » (2 novembre 2026, le socle de la
      Maison intelligente) : un toucher, demandé à chaque nouvelle fiche. */
   const [connuePar, setConnuePar] = useState<ConnuePar | null>(null);
@@ -6481,6 +6485,7 @@ function IntakeModal({ onClose, personas }: { onClose: () => void; personas: Ret
       diaspora: branch.country !== 'Bénin' && branch.country !== "Côte d’Ivoire",
       lockCount: lockCount === '' ? undefined : Math.max(0, Number(lockCount)),
       crownSince: crownSince || undefined,
+      cheveu: cheveu || undefined,
       /* UNE FICHE DU COMPTOIR NAÎT « DE PASSAGE » (décision de Yéman, 11 août).
          Sans la marque, une tête créée avant sa première venue tombait dans le
          registre des VISITEURS — pensé pour les comptes auto-inscrits sur Ma
@@ -6591,13 +6596,37 @@ function IntakeModal({ onClose, personas }: { onClose: () => void; personas: Ret
 
         <div>
           <span className="trc-microlabel">La couronne · partagé avec Ma Couronne</span>
-          <div className="tr-grid tr-grid--2">
-            <Field label="Nombre de locks">
-              <Input type="number" min={0} value={lockCount} onChange={(e) => setLockCount(e.target.value)} placeholder="—" />
-            </Field>
-            <Field label="Couronne depuis">
-              <DateEnClair value={crownSince || undefined} onChange={(iso) => setCrownSince(iso ?? '')} ariaLabel="Couronne depuis" max={todayISO()} />
-            </Field>
+          <Field label="Quelle tête ?">
+            <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap' }}>
+              {(['locks', 'libre'] as const).map((k) => (
+                <button
+                  key={k}
+                  type="button"
+                  className={`trc-chip ${cheveu === k ? 'is-active' : ''}`}
+                  aria-pressed={cheveu === k}
+                  onClick={() => setCheveu(cheveu === k ? '' : k)}
+                >
+                  {CHEVEU_DIT[k]}
+                </button>
+              ))}
+            </div>
+          </Field>
+          {cheveu !== 'libre' && (
+            <div className="tr-grid tr-grid--2" style={{ marginTop: 10 }}>
+              <Field label="Nombre de locks">
+                <Input type="number" min={0} value={lockCount} onChange={(e) => setLockCount(e.target.value)} placeholder="—" />
+              </Field>
+              <Field label="Couronne depuis">
+                <DateEnClair value={crownSince || undefined} onChange={(iso) => setCrownSince(iso ?? '')} ariaLabel="Couronne depuis" max={todayISO()} />
+              </Field>
+            </div>
+          )}
+          <div className="trc-sub" style={{ marginTop: 6, lineHeight: 1.5 }}>
+            {cheveu === 'libre'
+              ? 'Cheveu afro, sans locks : Ma Couronne et le comptoir lui montrent le Studio et le plateau, pas l’Atelier des locks.'
+              : cheveu === 'locks'
+                ? 'Tête à locks : toute la Maison lui est ouverte.'
+                : 'Rien dit : la Maison ne retire rien. Dites-le ici, ou plus tard au moment du rendez-vous.'}
           </div>
         </div>
 
