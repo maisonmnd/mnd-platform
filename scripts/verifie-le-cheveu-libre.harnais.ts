@@ -130,6 +130,18 @@ branche('l accueil de Ma Couronne ne recommande pas un soin de locks', 'src/apps
 branche('le Profil de Ma Couronne la laisse dire', 'src/apps/couronne/Tabs.tsx',
   "const [cheveu, setCheveu] = useState<Cheveu | ''>(client?.cheveu ?? '');",
   "cheveu: cheveu || undefined", "t('Votre couronne')", "t('Cheveu libre')");
+/* Sa couronne dès la création du compte — 19 décembre 2026 : le choix de
+   l'inscription voyage dans les métadonnées et descend sur la fiche cliente. */
+branche('l inscription de Ma Couronne demande la couronne', 'src/apps/couronne/Onboarding.tsx',
+  "const [cheveu, setCheveu] = useState<'' | 'locks' | 'libre'>('');",
+  "signUpClient(email.trim(), password, nomComplet, cheveu || undefined)",
+  "t('Des locks')", "t('Cheveu libre')");
+branche('le choix de l inscription se garde avec le compte', 'src/shared/auth.ts',
+  "cheveu?: 'locks' | 'libre',", "...(cheveu ? { cheveu } : {})");
+branche('la fiche cliente nait avec la couronne dite a l inscription', 'src/apps/couronne/lib.ts',
+  "const metaCheveu: 'locks' | 'libre' | undefined =",
+  "ensureClient(clientId, session?.user?.email, undefined, metaName, uid, metaCheveu);",
+  "...(cheveu && !c.cheveu ? { cheveu } : {})", "...(cheveu ? { cheveu } : {})");
 branche('l anglais connait les mots du tunnel', 'src/apps/couronne/i18n/en-booking.ts',
   "'Portez-vous des locks ?'", "'Non, cheveu libre'", "'Revenir au cheveu libre'");
 branche('l anglais connait les mots du Profil', 'src/apps/couronne/i18n/en-tabs.ts', "'Des locks'", "'Cheveu libre'");

@@ -321,12 +321,17 @@ export async function signUpClient(
   email: string,
   password: string,
   name: string,
+  /* QUELLE TÊTE — 19 décembre 2026 : dit dès l'inscription (« Des locks » ou
+     « Cheveu libre »), gardé avec le compte le temps de la confirmation, et
+     recopié sur la fiche cliente à sa naissance (`useEnsureClient`, lib.ts).
+     Vide reste permis : la Maison ne retire rien à une tête qu'elle ne sait pas. */
+  cheveu?: 'locks' | 'libre',
 ): Promise<{ needsConfirmation: boolean; dejaInscrite?: boolean }> {
   if (!supabase) throw new Error('Backend non configuré.');
   const { data, error } = await supabase.auth.signUp({
     email: email.trim(),
     password,
-    options: { emailRedirectTo: appRedirect(), data: { name: name.trim(), origine: 'couronne' } },
+    options: { emailRedirectTo: appRedirect(), data: { name: name.trim(), origine: 'couronne', ...(cheveu ? { cheveu } : {}) } },
   });
   if (error) {
     if (adresseDejaPrise(null, error.message)) return { needsConfirmation: false, dejaInscrite: true };

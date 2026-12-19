@@ -65,7 +65,7 @@ export function useClientId(): string {
 /** Crée le dossier de la cliente dans le CRM partagé s'il n'existe pas encore
     (idempotent). Le nom initial dérive de l'e-mail ; il reste éditable au Profil,
     de sorte que réservations et devis restent liés au bon compte, visibles au Trône. */
-export function ensureClient(clientId: string, email?: string | null, branchId?: string, fullName?: string | null, authUserId?: string | null): void {
+export function ensureClient(clientId: string, email?: string | null, branchId?: string, fullName?: string | null, authUserId?: string | null, cheveu?: 'locks' | 'libre'): void {
   if (!clientId || clientId === 'c-local') return;
   const bid = branchId ?? branchesStore.get()[0]?.id ?? 'maison';
   const mail = (email ?? '').trim() || undefined;
@@ -85,11 +85,15 @@ export function ensureClient(clientId: string, email?: string | null, branchId?:
        desormais le compte : si la cliente change d'adresse au Profil, le lien
        tient quand meme, et une homonyme ne peut plus la reprendre. */
     const needCompte = !!authUserId && existing.authUserId !== authUserId;
-    if (needBranch || needMail || needCompte) {
+    /* LA COURONNE DITE À L'INSCRIPTION (19 décembre 2026) : le choix du compte
+       (« Des locks » ou « Cheveu libre ») descend sur la fiche, une seule fois,
+       et seulement si la fiche ne dit rien encore — ce qu'elle dit l'emporte. */
+    const needCheveu = !!cheveu && !existing.cheveu;
+    if (needBranch || needMail || needCompte || needCheveu) {
       clientsStore.set((prev) =>
         prev.map((c) =>
           c.id === clientId
-            ? { ...c, ...(needBranch ? { branchId: cibleBranche } : {}), ...(needMail ? { email: mail } : {}), ...(needCompte ? { authUserId } : {}) }
+            ? { ...c, ...(needBranch ? { branchId: cibleBranche } : {}), ...(needMail ? { email: mail } : {}), ...(needCompte ? { authUserId } : {}), ...(needCheveu ? { cheveu } : {}) }
             : c,
         ),
       );
@@ -109,7 +113,9 @@ export function ensureClient(clientId: string, email?: string | null, branchId?:
     : undefined;
   if (aAdopter) {
     clientsStore.set((prev) =>
-      prev.map((c) => (c.id === aAdopter.id ? { ...c, authUserId: authUserId ?? clientId } : c)),
+      prev.map((c) => (c.id === aAdopter.id
+        ? { ...c, authUserId: authUserId ?? clientId, ...(cheveu && !c.cheveu ? { cheveu } : {}) }
+        : c)),
     );
     return;
   }
@@ -147,6 +153,8 @@ export function ensureClient(clientId: string, email?: string | null, branchId?:
                Trône la nommera — mieux qu'une écriture rejetée. */
             persona: initiePersonaId(), since, segments: ['Ma Couronne', 'Nouvelle'],
             priceCoef: 1, loyaltyPoints: 0,
+            /* Le choix fait à l'inscription, s'il y en a un ; vide = rien dit. */
+            ...(cheveu ? { cheveu } : {}),
             /* Le QR de la Maison qui l'a amenée (audit B5, 1er décembre 2026). */
             ...(marqueRetenue() ? { campagne: marqueRetenue() } : {}),
           },
@@ -218,7 +226,13 @@ export function useEnsureClient(): string {
   const { session } = useAuth();
   const clientId = useClientId();
   const uid = session?.user?.id;
-  const metaName = (session?.user?.user_metadata as { name?: string } | undefined)?.name;
+  const meta = session?.user?.user_metadata as { name?: string; cheveu?: string } | undefined;
+  const metaName = meta?.name;
+  /* LA COURONNE DITE À L'INSCRIPTION — 19 décembre 2026 : le choix « Des locks »
+     / « Cheveu libre » vit dans les métadonnées du compte jusqu'à la naissance
+     de la fiche ; illisible, il s'ignore (rien dit). */
+  const cMeta = meta?.cheveu;
+  const metaCheveu: 'locks' | 'libre' | undefined = cMeta === 'locks' || cMeta === 'libre' ? cMeta : undefined;
   /* Se ré-exécute quand les branches ou le CRM ARRIVENT — ce sont les moments
      où la fiche peut naître (ou se ranger) sur la vraie branche, ou être
      ADOPTÉE au lieu d'être doublée. */
@@ -284,9 +298,9 @@ export function useEnsureClient(): string {
           return;
         }
       }
-      ensureClient(clientId, session?.user?.email, undefined, metaName, uid);
+      ensureClient(clientId, session?.user?.email, undefined, metaName, uid, metaCheveu);
     })();
-  }, [clientId, session?.user?.email, metaName, uid, branches, tousClients]);
+  }, [clientId, session?.user?.email, metaName, metaCheveu, uid, branches, tousClients]);
   return clientId;
 }
 

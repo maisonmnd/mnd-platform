@@ -55,6 +55,9 @@ export const EN_PARCOURS: Record<string, string> = {
   'Indiquez votre e-mail : la maison vous envoie un code à 6 chiffres.': 'Enter your email: the Maison will send you a 6-digit code.',
   'Saisissez le code reçu, puis choisissez votre nouveau mot de passe.': 'Enter the code you received, then choose your new password.',
   'Entrez votre e-mail et votre mot de passe.': 'Enter your email and your password.',
+  /* Sa couronne dès l'inscription (19 décembre 2026). */
+  'Cheveu libre, afro : la carte vous montrera les soins du cheveu libre, pas ceux des locks.': 'Loose hair, afro: the menu will show you loose-hair care, not locs care.',
+  'Vous pourrez le dire plus tard, sur votre profil ou à la réservation.': 'You can tell us later, in your profile or when booking.',
   'Prénom': 'First name',
   'Votre prénom': 'Your first name',
   'Nom de famille': 'Last name',

@@ -109,6 +109,11 @@ export default function Onboarding() {
      unique : « Prénom Nom », composé à l'inscription. */
   const [prenom, setPrenom] = useState('');
   const [nomFamille, setNomFamille] = useState('');
+  /* QUELLE TÊTE — 19 décembre 2026 : « Des locks » ou « Cheveu libre (afro) »
+     se choisit dès la création du compte. Le choix voyage avec le compte
+     (métadonnées) jusqu'à la naissance de la fiche cliente ; vide reste
+     permis, elle pourra le dire plus tard sur son profil. */
+  const [cheveu, setCheveu] = useState<'' | 'locks' | 'libre'>('');
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [code, setCode] = useState('');
@@ -267,7 +272,7 @@ export default function Onboarding() {
       if (mode === 'inscription') {
         /* « Prénom Nom » — l'ordre que toute la Maison lit (firstName, fiches). */
         const nomComplet = `${prenom.trim()} ${nomFamille.trim()}`.replace(/\s+/g, ' ').trim();
-        const { needsConfirmation, dejaInscrite } = await signUpClient(email.trim(), password, nomComplet);
+        const { needsConfirmation, dejaInscrite } = await signUpClient(email.trim(), password, nomComplet, cheveu || undefined);
         /* ══ S'INSCRIRE AVEC UNE ADRESSE CONNUE, C'EST SE CONNECTER ══════
            « Ça lui a ouvert carrément un nouveau compte avec la même adresse »
            (Yéman, 5 septembre 2026).
@@ -394,6 +399,31 @@ export default function Onboarding() {
               onChange={(e) => { setNomFamille(e.target.value); setErr(null); }}
             />
           </div>
+          {/* SA COURONNE DÈS L'INSCRIPTION — 19 décembre 2026. Le choix du profil
+              (Tabs.tsx) et de la réservation est proposé ici aussi ; il se pose
+              sur la fiche cliente à sa naissance (lib.ts, useEnsureClient). */}
+          <span className="mc-field-label">{t('Votre couronne')}</span>
+          <div className="mc-seg" role="radiogroup" aria-label={t('Votre couronne')} style={{ alignSelf: 'flex-start', marginTop: 8 }}>
+            {(['locks', 'libre'] as const).map((k) => (
+              <button
+                key={k}
+                type="button"
+                role="radio"
+                aria-checked={cheveu === k}
+                className={`mc-seg__opt ${cheveu === k ? 'is-on' : ''}`}
+                onClick={() => { setCheveu(cheveu === k ? '' : k); setErr(null); }}
+              >
+                {k === 'locks' ? t('Des locks') : t('Cheveu libre')}
+              </button>
+            ))}
+          </div>
+          <p className="mc-lead" style={{ marginTop: 8, marginBottom: 0, fontSize: 12 }}>
+            {cheveu === 'libre'
+              ? t('Cheveu libre, afro : la carte vous montrera les soins du cheveu libre, pas ceux des locks.')
+              : cheveu === 'locks'
+                ? t('Toute la carte de la Maison vous est ouverte.')
+                : t('Vous pourrez le dire plus tard, sur votre profil ou à la réservation.')}
+          </p>
         </>
       )}
 

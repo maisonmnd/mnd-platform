@@ -2,6 +2,16 @@
 
 État au 15 août 2026. À lire en premier dans une nouvelle session.
 
+## MA COURONNE : SA COURONNE DÈS L'INSCRIPTION — 19 décembre 2026, CONSTRUIT, PAS EN LIGNE (aucun SQL, aucune fonction, aucun secret)
+
+« Sur le profil de la cliente je veux pouvoir sélectionner tête à locks ou tête afro depuis la création du compte » (Yéman). Le profil savait déjà le dire ; l'inscription ne le demandait pas.
+
+- **L'inscription** (`Onboarding.tsx`, mode « Créer mon compte ») : sous le nom, « Votre couronne » avec deux puces, **Des locks** / **Cheveu libre**, et une phrase qui dit ce que le choix change (le cheveu libre ne voit pas l'Atelier). Vide permis : « Vous pourrez le dire plus tard, sur votre profil ou à la réservation. »
+- **Le voyage** : `signUpClient(email, password, nom, cheveu?)` range le choix dans les métadonnées du compte (`user_metadata.cheveu`), à côté de `name` et `origine`. `useEnsureClient` le relit et le passe à `ensureClient`, qui l'écrit sur la fiche cliente à sa naissance — ou la complète quand la fiche existait sans le dire (une seule fois : ce que la fiche dit l'emporte). Illisible ou vide : rien n'est écrit.
+- **Le profil** garde son segment « Votre couronne » (`Tabs.tsx`), et la question unique du tunnel de réservation reste.
+- **Anglais** : deux phrases neuves dans `en-parcours.ts` ; « Votre couronne », « Des locks », « Cheveu libre » et « Toute la carte de la Maison vous est ouverte. » l'étaient déjà.
+- **Bancs** : `verifie-le-cheveu-libre` vert (trois branches neuves : l'inscription, les métadonnées, la fiche) ; typecheck 0. `verifie-couronne-langues` est ROUGE sur `VotreProgramme.tsx` (sept phrases sans anglais, commit `cdf4edb8a`, Rubis lot 3a) : rouille antérieure, hors de ce lot.
+
 ## LE TRÔNE DIT QUELLE TÊTE RÉSERVE : 19 décembre 2026, EN LIGNE (aucun SQL, aucune fonction, aucun secret ; Trône build 20261219062833 @ 0fa8f702a, 658/658 octets identiques au servi)
 
 « Il faut également un travail dans le Trône pour distinguer quel genre de cliente réserve. Est-ce une tête de locks ou une tête d'afro ? » (Yéman). La règle du cheveu libre (7 décembre) posait déjà le verdict et filtrait la modale ; il manquait de le LIRE et de le POSER au moment où la main prend le rendez-vous.
