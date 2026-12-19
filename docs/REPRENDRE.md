@@ -2,7 +2,7 @@
 
 État au 15 août 2026. À lire en premier dans une nouvelle session.
 
-## SUPPRESSION DÉFINITIVE DE « CLIENTE MA COURONNE » ET DE SON RDV DU 19/08 — 19 décembre 2026, réglage `supabase/suppression_definitive_cliente_ma_couronne_20261219.sql`
+## SUPPRESSION DÉFINITIVE DE « CLIENTE MA COURONNE » ET DE SON RDV DU 19/08 — 19 décembre 2026, PASSÉE (`supabase/suppression_definitive_cliente_ma_couronne_20261219.sql` @ 222e916d6, NE PAS LA RELANCER : elle ne trouve plus rien) : fiche 0, rendez-vous 0, déclaration 0, rappels 0, sauvegarde `repli_suppression_cliente_ma_couronne_20261219` 5 lignes RLS vraie
 
 « supprime définitivement : cliente ma couronne avec tout son RDV du 19/08. Je n'arrive pas à le faire » (Yéman). La fiche (`enf-wz2h9ufnaa`) revenait parce que l'écran ne supprime que la fiche : le rendez-vous `lkks3f0ygm` du 19/08 12:00 (YÈKPÈ™ Couleur, Team, confirmé, remise 100 %) porte encore son `clientId`, et l'auto-réparation du Trône (`useReconcileClients`) recrée « Cliente Ma Couronne » dès qu'un rendez-vous est orphelin (traces du 19/12 09:02 : efface → pose → pose).
 
