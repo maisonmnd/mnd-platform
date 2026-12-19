@@ -2,7 +2,7 @@
 
 État au 15 août 2026. À lire en premier dans une nouvelle session.
 
-## LE TRÔNE DIT QUELLE TÊTE RÉSERVE : 19 décembre 2026, CONSTRUIT, PAS EN LIGNE (aucun SQL, aucune fonction, aucun secret)
+## LE TRÔNE DIT QUELLE TÊTE RÉSERVE : 19 décembre 2026, EN LIGNE (aucun SQL, aucune fonction, aucun secret ; Trône build 20261219062833 @ 0fa8f702a, 658/658 octets identiques au servi)
 
 « Il faut également un travail dans le Trône pour distinguer quel genre de cliente réserve. Est-ce une tête de locks ou une tête d'afro ? » (Yéman). La règle du cheveu libre (7 décembre) posait déjà le verdict et filtrait la modale ; il manquait de le LIRE et de le POSER au moment où la main prend le rendez-vous.
 
