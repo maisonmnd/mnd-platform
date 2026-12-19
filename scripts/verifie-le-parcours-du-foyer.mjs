@@ -73,7 +73,7 @@ const PANNES = [
   { nom: 'la fenêtre pose seule', fichier: SHARED,
     avant: 'suites: [...suites, ...desCompagnes],', apres: 'suites,' },
   { nom: 'le calendrier glisse une seule tête', fichier: CALENDRIER,
-    avant: 'const n = deplaceAvecLeFoyer(a, next);',
+    avant: 'const n = deplaceAvecLeFoyer(a, next, { lePrix: (r) => apptTotalXof(r, byId) });',
     apres: 'appointmentsStore.set((prev) => prev.map((x) => (x.id === a.id ? { ...x, date: next.date, time: next.time, master: next.master } : x))); const n = 1;' },
   { nom: 'l éditeur du compte efface la case', fichier: COMPTES,
     avant: '      ...(family ?? {}),\n', apres: '' },

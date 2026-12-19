@@ -4,7 +4,7 @@
    `verifie-revue-couronne-site` les éprouve seuls. Ce fichier est PUR : il ne
    lit ni magasin, ni réseau, ni horloge. */
 import type { CreneauOccupe } from '../../shared/agenda-pur';
-import { estLaPlacePartie } from './places-pure';
+import { estHorsDeLaPlage, estLaPlacePartie } from './places-pure';
 
 /** LE RENDEZ-VOUS NAÎT-IL CONFIRMÉ ?
 
@@ -99,10 +99,16 @@ export function issueDeLaPlace(o: {
     LA PLACE LIMITÉE PARTIE — 4 novembre 2026 : le garde des places (0154)
     refuse une remise dont la dernière place vient de partir, par un message
     qui commence par `PLACES_LIMITEES:`. L'heure, elle, reste libre : la
-    cliente choisit de confirmer au tarif de la Maison, jamais en silence. */
-export function verdictDeLEcriture(message: string | null | undefined): 'posee' | 'prise' | 'place-partie' | 'echec' {
+    cliente choisit de confirmer au tarif de la Maison, jamais en silence.
+
+    HORS DE LA PLAGE — 18 décembre 2026 : le même garde (0304) refuse une
+    remise prise hors des heures de l'offre (« la remise ne vaut pas à cette
+    heure »). Le jour garde ses places : ce n'est pas une place partie, et
+    l'écran le dit avec la plage. */
+export function verdictDeLEcriture(message: string | null | undefined): 'posee' | 'prise' | 'hors-plage' | 'place-partie' | 'echec' {
   if (message == null) return 'posee';
   if (/creneau_pris/.test(message)) return 'prise';
+  if (estHorsDeLaPlage(message)) return 'hors-plage';
   return estLaPlacePartie(message) ? 'place-partie' : 'echec';
 }
 

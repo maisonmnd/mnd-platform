@@ -294,4 +294,7 @@ export const EN_BOOKING: Record<string, string> = {
   // traduire avec le reste à la relecture de Yéman.
   'En cuivre : Places limitées, −{pct} % sur les shampoings, lavages et soins, {plage}.': 'En cuivre : Places limitées, −{pct} % sur les shampoings, lavages et soins, {plage}.',
   'Remise {plage}': 'Remise {plage}',
+  // La base refuse la remise à cette heure (18 décembre 2026) : la phrase de
+  // la plage est dans en-rdv (le déplacement la dit aussi).
+  'Choisir une autre heure': 'Choisir une autre heure',
 };

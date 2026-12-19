@@ -300,7 +300,7 @@ const fermeLesAutres = (garde: string[]) => { for (const l of tables.assistants_
 const issues = (r: { corps: Reponse }) => ((r.corps.issues ?? []) as Row[]).map((i) => [i.id, i.issue]);
 
 const sante = await (await handler!(new Request('http://f/assistants-maison', { method: 'GET' }))).json() as Reponse;
-dit('la version dit Opale au Trone', true, String(sante.version).startsWith('2026-12-15-c · Opale au Trône'));
+dit('la version dit Opale au Trone', true, String(sante.version).startsWith('2026-12-18-a · les places limitees qui ne suivent pas (0304)') && String(sante.version).includes('2026-12-15-c · Opale au Trône'));
 
 /* La porte. */
 dit('la porte : sans rien, un assistant, une cle fausse, un membre de l equipe : 403 ; le cron et un souverain passent', [

@@ -233,7 +233,7 @@ dit('la fenêtre : « Les lier »', true, shared.includes('lieLeFoyer(rdvDuMagas
 dit('le Carnet : l annulation d un toucher et du menu passe par la question', true,
   /const annuleDuDoigt = async[\s\S]*?await quiAnnuler\(a\)/.test(carnet) && !carnet.includes("setStatus(a.id, 'annulé')"));
 dit('le calendrier : glisser un rendez-vous du foyer emmène le foyer', true,
-  /const applyMove = [\s\S]*?deplaceAvecLeFoyer\(a, next\)/.test(calendrier) && !/applyMove[\s\S]{0,400}x\.id === a\.id \? \{ \.\.\.x, date: next\.date/.test(calendrier));
+  /const applyMove = [\s\S]*?deplaceAvecLeFoyer\(a, next[,)]/.test(calendrier) && !/applyMove[\s\S]{0,400}x\.id === a\.id \? \{ \.\.\.x, date: next\.date/.test(calendrier));
 dit('les gestes du Trône lisent la règle pure', true,
   gestes.includes('questionDAnnulation(appt, appointmentsStore.get(), clientsStore.get())') && gestes.includes('deplacementDuFoyer({ rdv: appt'));
 dit('le compte famille garde la case à l enregistrement', true,

@@ -72,6 +72,9 @@ function ChampNombre({ valeur, min, max, suffixe, libelle, actif, onValide }: {
   );
 }
 
+/** La valeur du menu « de » quand la plage posée ne se lit pas : jamais écrite. */
+const PLAGE_ILLISIBLE = 'illisible';
+
 /** Les heures d'un menu, l'heure posée comprise même hors de la grille. */
 const heuresDuMenu = (liste: readonly string[], posee: string): string[] =>
   posee && !liste.includes(posee) ? [...liste, posee].sort() : [...liste];
@@ -120,6 +123,11 @@ export function CartePlacesLimitees() {
   const plageDite = r.heures ? laPlageDite({ heuresDeLaVenue: r.heures }) : '';
   const deSaisi = r.heures ? heureReglee(r.heures.de) : '';
   const aSaisi = r.heures ? heureReglee(r.heures.a) : '';
+  /* UNE PLAGE POSÉE MAIS ILLISIBLE (18 décembre 2026) ne se montre pas en
+     « Toute la journée » : elle ne remise personne. Le menu « de » le dit
+     (« Plage illisible ») ; « Toute la journée » la retire, une heure la
+     repose. */
+  const plageIllisible = !!r.heures && !plageDite;
   const posePlage = (de: string, a: string) => {
     const refus = refusDeLaPlage({ de, a });
     if (refus) { toast(refus); return; }
@@ -127,7 +135,7 @@ export function CartePlacesLimitees() {
   };
   const choisisDe = (de: string) => {
     if (!de) { ecris({ heures: null }, 'Toute la journée : l’heure du rendez-vous ne compte plus.'); return; }
-    posePlage(de, aSaisi || finParDefaut(de));
+    posePlage(de, plageIllisible ? (aSaisi > de ? aSaisi : finParDefaut(de)) : (aSaisi || finParDefaut(de)));
   };
   const choisisA = (a: string) => { posePlage(deSaisi, a); };
   const parJour = r.jourVide ? 'par jour vide' : 'par jour';
@@ -202,12 +210,13 @@ export function CartePlacesLimitees() {
         </div>
         <span style={{ display: 'inline-flex', alignItems: 'center', gap: 8, flexWrap: 'wrap', justifyContent: 'flex-end' }} role="group" aria-label="Les heures des places limitées">
           <Select
-            value={deSaisi}
+            value={plageIllisible ? PLAGE_ILLISIBLE : deSaisi}
             disabled={!estDirection}
             aria-label="Début de la plage"
             onChange={(e) => choisisDe(e.target.value)}
             style={!estDirection ? { cursor: 'not-allowed' } : undefined}
           >
+            {plageIllisible && <option value={PLAGE_ILLISIBLE} disabled>Plage illisible</option>}
             <option value="">Toute la journée</option>
             {heuresDuMenu(HEURES_DE_LA_PLAGE.slice(0, -1), deSaisi).map((h) => <option key={h} value={h}>de {heureLue(h)}</option>)}
           </Select>
@@ -219,6 +228,7 @@ export function CartePlacesLimitees() {
               onChange={(e) => choisisA(e.target.value)}
               style={!estDirection ? { cursor: 'not-allowed' } : undefined}
             >
+              {!aSaisi && <option value="" disabled>Fin illisible</option>}
               {heuresDuMenu(HEURES_DE_LA_PLAGE.slice(1), aSaisi).map((h) => <option key={h} value={h}>à {heureLue(h)}</option>)}
             </Select>
           )}

@@ -29,7 +29,7 @@ import { jetonDIdentite } from '../src/shared/lien-du-rdv-pur';
 import {
   bandeauDesPlaces, carteDesRemises, estUnCodeDesPlaces, offreDesPlacesOuverte, offreDuJourDuSite, PHRASE_DES_TARIFS_CONVENUS, PHRASE_DU_DOUTE,
   phraseDeLaPlacePartie, phraseDeLaPlaceTenue, phraseDUneSeuleRemise, placesConnuesDe, placesDites, prixConvenusDuRetour,
-  BOUTON_DU_TARIF_DE_LA_MAISON, offreDuJourSurSesHeures, remiseDeLaPlage,
+  BOUTON_DU_TARIF_DE_LA_MAISON, offreDuJourSurSesHeures, remiseDeLaPlage, leBandeauTient,
 } from '../src/apps/revelateur/places-du-site-pur';
 import { remisesAEcrire } from '../src/apps/revelateur/remise-pure';
 
@@ -641,6 +641,22 @@ dit('... un code sans plage tape pour 16:00 : sa remise, jamais une place par-de
     r.includes('const aLHeure = marqueLesHeures ? remiseDuJourDe(jour, h.heure) : null;'),
     r.includes('const horsDeLaPlage = !!heure && !!offreDuJourEntier && marqueLesHeures && !lHeureTombeBien(offreDuJourEntier, heure.heure);'),
     r.includes('{horsDeLaPlage && !offreDuMoment && !offreDeBienvenue && (\n            <p className="legende remise-du-jour">{remiseDeLaPlage(offreDuJourEntier)}</p>')]);
+
+  /* 4g. APRES LA RELECTURE (18 decembre 2026). Le bandeau du haut promet « de
+     16 h a 18 h » : il ne le dit que si la plage se dit et qu un jour de
+     l horizon a encore une heure libre dans sa plage. Sans plage, comme avant.
+     La place partie et son bouton s effacent quand l heure change. */
+  dit('le bandeau d une offre bornee : seulement si un jour de l horizon la porte sur ses heures libres, et si sa plage se dit ; sans plage, comme avant',
+    [true, false, false, false, false, true, true, false],
+    [leBandeauTient(SOIR, true), leBandeauTient(SOIR, false), leBandeauTient({ ...SOIR, heuresDeLaVenue: { de: '18:00', a: '16:00' } }, true),
+      leBandeauTient({ ...SOIR, heuresDeLaVenue: '16:00-18:00' as any }, true), leBandeauTient({ ...SOIR, heuresDeLaVenue: ['16:00', '18:00'] as any }, true),
+      leBandeauTient(PLACES, false), leBandeauTient(PLACES, true), leBandeauTient(null, true)]);
+  dit('... la page lit l horizon comme la grille, offre par offre, et ne montre le bandeau qu a cette condition', [true, true, true], [
+    r.includes('jours.some((j) => !!offreDuJourSurSesHeures([lesPlacesOuvertes], remisesParJour, venueDuJour(j.iso, false), j.heures.map((x) => x.heure)))'),
+    r.includes('const desPlacesOuvertes = lesPlacesOuvertes && leBandeauTient(lesPlacesOuvertes, unJourPorteLesPlaces) ? lesPlacesOuvertes : null;'),
+    r.includes('{desPlacesOuvertes && <p className="bandeau-des-places" role="note">{bandeauDesPlaces(desPlacesOuvertes)}</p>}')]);
+  dit('... la place partie et le tarif de la Maison s effacent quand l heure change, comme le jour et les gestes', true,
+    r.includes('useEffect(() => { setPlacePartie(null); setTarifDeLaMaison(false); }, [jour, heure?.heure, serviceIds]);'));
 }
 
 console.log(ko === 0 ? '\nLes places limitees tiennent, de la base au site.' : `\n${ko} controle(s) en echec.`);

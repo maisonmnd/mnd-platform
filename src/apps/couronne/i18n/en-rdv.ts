@@ -37,8 +37,24 @@ export const EN_RDV: Record<string, string> = {
   // au français, à traduire à la relecture de Yéman (l'anglais est fermé).
   'La dernière place à −{pct} % de ce jour vient de partir. Choisissez un jour en cuivre, ou écrivez à la Maison.':
     'La dernière place à −{pct} % de ce jour vient de partir. Choisissez un jour en cuivre, ou écrivez à la Maison.',
-  'Places limitées : votre remise de {pct} % tient les jours en cuivre. Un autre jour, la Maison vous redit le prix en confirmant.':
-    'Places limitées : votre remise de {pct} % tient les jours en cuivre. Un autre jour, la Maison vous redit le prix en confirmant.',
+  // SA PLACE NE SURVIT PAS AU DÉPLACEMENT (18 décembre 2026) : seuls les
+  // jours et les heures où elle tient se proposent ; la plage ({plage},
+  // « de 16 h à 18 h ») est dite en français par la Maison (`laPlageDite`).
+  // Anglais identique, comme le reste du bloc, à traduire à la relecture.
+  'Places limitées : votre remise de {pct} % tient les jours en cuivre, {plage}. Pour un autre moment, écrivez à la Maison.':
+    'Places limitées : votre remise de {pct} % tient les jours en cuivre, {plage}. Pour un autre moment, écrivez à la Maison.',
+  'Places limitées : votre remise de {pct} % tient les jours en cuivre. Pour un autre jour, écrivez à la Maison.':
+    'Places limitées : votre remise de {pct} % tient les jours en cuivre. Pour un autre jour, écrivez à la Maison.',
+  'Votre remise vaut {plage} : choisissez l’une de ces heures, ou écrivez à la Maison.':
+    'Votre remise vaut {plage} : choisissez l’une de ces heures, ou écrivez à la Maison.',
+  'Votre remise ne vaut pas à cette heure : choisissez-en une autre, ou écrivez à la Maison.':
+    'Votre remise ne vaut pas à cette heure : choisissez-en une autre, ou écrivez à la Maison.',
+  'Votre remise ne tient pas ce jour. Choisissez un jour en cuivre, ou écrivez à la Maison.':
+    'Votre remise ne tient pas ce jour. Choisissez un jour en cuivre, ou écrivez à la Maison.',
+  // Ces deux-là ne disent aucune remise (une tête aux prix convenus les lit) :
+  // traduites tout de suite.
+  'Pour un autre moment, écrivez à la Maison.': 'For another time, write to the Maison.',
+  'Pour ce jour, écrivez à la Maison.': 'For this day, write to the Maison.',
   /* Le rendez-vous suggéré (15 novembre 2026). */
   'Proposé par la Maison': 'Offered by the Maison',
   'Après votre dernière venue, la Maison vous garde cette place. Vous n’avez rien réservé : confirmez-la d’un toucher, ou choisissez un autre moment.':

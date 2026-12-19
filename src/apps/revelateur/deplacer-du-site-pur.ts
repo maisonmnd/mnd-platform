@@ -147,7 +147,9 @@ export function refusDuDeplacementDit(r: RefusDuDeplacement): string {
     case 'meme_place': return 'C’est déjà la date de votre rendez-vous. Choisissez-en une autre.';
     case 'modifie': return 'Votre rendez-vous vient de changer. Réessayez dans un instant, ou écrivez à la Maison.';
     case 'limite': return 'Ce rendez-vous a déjà été déplacé deux fois. Pour le déplacer encore, écrivez à la Maison sur WhatsApp.';
-    case 'autre_jour': return 'Ce jour-là ne se choisit pas d’ici pour ce rendez-vous. Choisissez-en un autre, ou écrivez à la Maison sur WhatsApp.';
+    /* « Ce moment » (18 décembre 2026) : une remise bornée en heures refuse
+       aussi une autre heure le même jour, pas seulement un autre jour. */
+    case 'autre_jour': return 'Ce moment ne se choisit pas d’ici pour ce rendez-vous. Choisissez-en un autre, ou écrivez à la Maison sur WhatsApp.';
     case 'lien': return 'Ce lien ne vaut plus. Retrouvez votre rendez-vous avec votre code, ou écrivez à la Maison.';
     default: return 'Le déplacement ne répond pas. Votre rendez-vous n’a pas bougé : réessayez dans un moment, ou écrivez à la Maison sur WhatsApp.';
   }

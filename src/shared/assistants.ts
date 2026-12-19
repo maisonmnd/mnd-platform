@@ -261,6 +261,7 @@ const DIT_DU_MOTIF: Record<string, string> = {
   'pas-une-place-tenue': 'Ce rendez-vous n’est pas une place tenue.',
   'rdv-inconnu': 'Le rendez-vous n’existe plus.',
   'modifie-entre-temps': 'Le rendez-vous a été modifié entre temps : relisez et recommencez.',
+  'remise-au-trone': 'Sa remise Places limitées ne vaut pas à ce moment, et son prix est déjà figé : déplacez-le depuis le Trône.',
   'verrou': 'Le rendez-vous a été modifié entre temps : relisez et recommencez.',
   'updated-at': 'Il manque l’heure de dernière modification du rendez-vous.',
   'date-invalide': 'La date est à écrire AAAA-MM-JJ.',

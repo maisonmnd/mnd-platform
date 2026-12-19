@@ -223,10 +223,22 @@ for (const [nom, v] of VENUES) {
    l'heure du rendez-vous ; une offre sans plage ne bouge pas d'un franc. */
 const HEURES_LUES: unknown[] = ['16:00', '17:30', '9', '9h', '09h30', '16 h 00', '24:00', '24:01', '16:60', 'x', '', null, undefined, 42];
 dit('minutesDeLHeure : la meme lecture', HEURES_LUES.map((h) => minutesDeLHeure(h)), HEURES_LUES.map((h) => copie.minutesDeLHeure(h)));
-const PLAGES: unknown[] = [{ de: '16:00', a: '18:00' }, { de: '18:00', a: '16:00' }, { de: 'x', a: '18:00' }, {}, null, undefined, 'soir'];
+const PLAGES: unknown[] = [{ de: '16:00', a: '18:00' }, { de: '18:00', a: '16:00' }, { de: 'x', a: '18:00' }, {}, null, undefined, 'soir',
+  '16:00-18:00', ['16:00', '18:00'], [], 42, 0, false, true, ''];
 dit('porteSurLHeureDeLaVenue et plageDeLaVenue : les memes, une plage illisible est vide',
   PLAGES.map((p) => [porteSurLHeureDeLaVenue({ heuresDeLaVenue: p as any }), plageDeLaVenue({ heuresDeLaVenue: p as any })]),
   PLAGES.map((p) => [copie.porteSurLHeureDeLaVenue({ heuresDeLaVenue: p }), copie.plageDeLaVenue({ heuresDeLaVenue: p })]));
+/* LA RÈGLE COMMUNE (18 décembre 2026) : toute plage POSÉE compte. Seules
+   `undefined` et `null` laissent l'offre valoir toute la journée ; un texte, une
+   liste, un nombre, même vide ou faux, font une plage VIDE, qui ne prend aucune
+   heure (la base dit de même, `l_heure_tombe_bien`, 0304). */
+const POSEES: [string, unknown][] = [['un texte', '16:00-18:00'], ['une liste', ['16:00', '18:00']], ['un nombre', 42], ['un texte vide', ''], ['null', null], ['absente', undefined]];
+dit('la copie : un texte, une liste, un nombre ou un texte vide sont une plage vide (aucune heure, pas meme 17:00) ; null ou absente, toute la journee',
+  [[true, { de: 0, a: 0 }, false], [true, { de: 0, a: 0 }, false], [true, { de: 0, a: 0 }, false], [true, { de: 0, a: 0 }, false], [false, null, true], [false, null, true]],
+  POSEES.map(([, p]) => [copie.porteSurLHeureDeLaVenue({ heuresDeLaVenue: p }), copie.plageDeLaVenue({ heuresDeLaVenue: p }), copie.lHeureTombeBien({ heuresDeLaVenue: p }, '17:00')]));
+dit('... comme l original, cas pour cas',
+  POSEES.map(([, p]) => [porteSurLHeureDeLaVenue({ heuresDeLaVenue: p as any }), plageDeLaVenue({ heuresDeLaVenue: p as any }), lHeureTombeBien({ heuresDeLaVenue: p as any }, '17:00')]),
+  POSEES.map(([, p]) => [copie.porteSurLHeureDeLaVenue({ heuresDeLaVenue: p }), copie.plageDeLaVenue({ heuresDeLaVenue: p }), copie.lHeureTombeBien({ heuresDeLaVenue: p }, '17:00')]));
 const SOIR = {
   id: 'of-soir', active: true, code: 'SOIR15', discountPct: 15, serviceIds: ['lavage', 'soin'],
   joursDeLaVenue: ['Mer', 'Sam'], heuresDeLaVenue: { de: '16:00', a: '18:00' }, placesParJour: 3, jourVideSeulement: false, horizonJours: 14,
@@ -276,6 +288,17 @@ for (const [nom, v] of VENUES_A_L_HEURE) {
 dit('une offre a places sans plage ne lit pas l heure : 10:00, 16:00 ou sans heure, la meme place',
   ['of-places', 'of-places', 'of-places', 'of-places'],
   [{ heure: '10:00' }, { heure: '16:00' }, { heure: null }, {}].map((h) => copie.offreDuJourDeLaVenue([PLACES], { serviceIds: ['lavage'], aujourdhui: AUJ_P, dateIso: '2026-11-10', placesConnues: 3, ...h })?.id ?? null));
+/* Une plage écrite en texte ou en liste (une faute de saisie) : ni le code, ni la place, à aucune heure ; `null` : toute la journée. */
+const MAL_ECRITES: [unknown, string][] = [['16:00-18:00', '17:00'], [['16:00', '18:00'], '17:00'], [null, '10:00']];
+dit('une plage posee en texte ou en liste ne remise aucune heure, ni par le code ni par la place (17:00 un mercredi) ; null, toute la journee',
+  [[null, null], [null, null], ['of-soir', 'of-soir']],
+  MAL_ECRITES.map(([p, h]) => [copie.offreDuCode([{ ...SOIR, heuresDeLaVenue: p }], 'SOIR15', LE_18_ISO, MER_23, h)?.id ?? null,
+    copie.offreDuJourDeLaVenue([{ ...SOIR, heuresDeLaVenue: p }], venueDuSoir({ dateIso: MER_23, heure: h }))?.id ?? null]));
+dit('... comme l original',
+  MAL_ECRITES.map(([p, h]) => [offreDuCode([{ ...SOIR, heuresDeLaVenue: p }] as any[], 'SOIR15', LE_18, MER_23, h)?.id ?? null,
+    offreDuJourDeLaVenue([{ ...SOIR, heuresDeLaVenue: p }] as any[], venueDuSoir({ dateIso: MER_23, heure: h }) as any)?.id ?? null]),
+  MAL_ECRITES.map(([p, h]) => [copie.offreDuCode([{ ...SOIR, heuresDeLaVenue: p }], 'SOIR15', LE_18_ISO, MER_23, h)?.id ?? null,
+    copie.offreDuJourDeLaVenue([{ ...SOIR, heuresDeLaVenue: p }], venueDuSoir({ dateIso: MER_23, heure: h }))?.id ?? null]));
 const verdictDuSoir = (heure?: string, date = MER_23) => copie.remiseDuCode({
   code: 'SOIR15', serviceIds: ['lavage', 'styling'], branchId: LA_MAISON, catalogue: CATALOGUE, offres: [SOIR], date, ...(heure !== undefined ? { heure } : {}),
 });

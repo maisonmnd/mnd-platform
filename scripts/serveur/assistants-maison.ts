@@ -131,7 +131,7 @@ declare const Deno: {
    Puis 2026-12-15-b : Opale au Trône (section 24 de la charte). Puis
    2026-12-15-c : le résultat d'un geste dit ce qui part à la cliente
    (l'essai réel du déplacement, où Opale a écrit « aucun message »). */
-const VERSION = '2026-12-15-c · Opale au Trône : le résultat d un geste dit ce qui part à la cliente (pourLaCliente, assistantsPrevenus au lieu de sent) ; opale.tour (le cron chaque minute quand une consigne l attend), les consignes d Opale lues et faites sans ordinateur, jour et nuit ; rdv.deplacer signe equipe quand le Trône deplace ; consigne.lire ne rend pas ce que le Trône tient';
+const VERSION = '2026-12-18-a · les places limitees qui ne suivent pas (0304) : deplacer_rdv lit le refus de la base ; deplace la ou sa remise ne vaut plus, le rendez-vous perd sa place comme au Trone (remiseOtee), un prix deja fige se deplace au Trone (remise-au-trone) ; plus jamais lu modifie-entre-temps ; 2026-12-15-c · Opale au Trône : le résultat d un geste dit ce qui part à la cliente (pourLaCliente, assistantsPrevenus au lieu de sent) ; opale.tour (le cron chaque minute quand une consigne l attend), les consignes d Opale lues et faites sans ordinateur, jour et nuit ; rdv.deplacer signe equipe quand le Trône deplace ; consigne.lire ne rend pas ce que le Trône tient';
 /** La maison phare, quand l'assistant n'a pas de branche et que la table n'en dit pas. */
 const BRANCHE_PHARE = 'br-40r6u6frno';
 const ECRAN = 'Les assistants';
@@ -822,9 +822,32 @@ async function rdvSousVerrou(s: Serveur, d: Corps): Promise<{ ok: true; ligne: {
 }
 
 async function ecrisLeRdv(s: Serveur, ligne: { id: string; updated_at: string }, data: Rdv): Promise<{ id: string; updated_at: string } | null> {
-  const { data: ecrit } = await s.sb.from('appointments').update({ data }).eq('id', ligne.id).eq('updated_at', ligne.updated_at).select('id, updated_at');
+  return (await ecrisLeRdvOuLeRefus(s, ligne, data)).ecrit;
+}
+/** L'écriture, et ce que la base a refusé : `refusDesPlaces` quand la garde
+    des places limitées (0154, 0304) refuse une remise qui ne vaut pas au
+    nouveau moment. Ni un verrou ni une course : le dire comme tel. */
+async function ecrisLeRdvOuLeRefus(s: Serveur, ligne: { id: string; updated_at: string }, data: Rdv): Promise<{ ecrit: { id: string; updated_at: string } | null; refusDesPlaces: boolean }> {
+  const { data: ecrit, error } = await s.sb.from('appointments').update({ data }).eq('id', ligne.id).eq('updated_at', ligne.updated_at).select('id, updated_at');
   const rows = (ecrit ?? []) as { id: string; updated_at: string }[];
-  return rows[0] ?? null;
+  return { ecrit: rows[0] ?? null, refusDesPlaces: !!error && /PLACES_LIMITEES/.test(String(error.message ?? '')) };
+}
+/** LE RENDEZ-VOUS SANS LA MARQUE DE SA PLACE (18 décembre 2026) : comme au
+    Trône, déplacé là où sa remise « Places limitées » ne vaut plus, il la
+    perd. L'offre et son code ôtés, et les lignes en pour cent seul (celles
+    que la place posait) ; une remise de la main en francs reste. `null`
+    quand un prix est déjà figé (un versement reçu) : le Trône seul le
+    recalcule. */
+function sansLaMarqueDeLaPlace(data: Rdv): Rdv | null {
+  if (typeof data.priceXof === 'number') return null;
+  const { codeOffre: _c, offreId: _o, horsOffreDuJour: _h, remisesLignes, ...reste } = data;
+  const lignes = Array.isArray(remisesLignes)
+    ? (remisesLignes as unknown[]).map((r) => {
+      const l = (r && typeof r === 'object' ? r : null) as { xof?: unknown } | null;
+      return l && Number(l.xof ?? 0) > 0 ? { xof: Number(l.xof) } : null;
+    })
+    : [];
+  return (lignes.some(Boolean) ? { ...reste, remisesLignes: lignes } : reste) as Rdv;
 }
 
 async function rdvDeplacer(s: Serveur, moi: LigneAssistant, d: Corps): Promise<Response> {
@@ -845,8 +868,17 @@ async function rdvDeplacer(s: Serveur, moi: LigneAssistant, d: Corps): Promise<R
     ...avant, date, time,
     ...(signeEquipe ? { deplaceLe: new Date().toISOString(), deplacePar: 'equipe', deplaceDe: { date: avant.date, time: avant.time } } : {}),
   };
-  const ecrit = await ecrisLeRdv(s, v.ligne, apres);
-  if (!ecrit) return refus('modifie-entre-temps', 409);
+  let essai = await ecrisLeRdvOuLeRefus(s, v.ligne, apres);
+  /* LA REMISE QUI NE SUIT PAS : déplacé, il perd sa place, comme au Trône. */
+  let remiseOtee = false;
+  if (!essai.ecrit && essai.refusDesPlaces) {
+    const sansElle = sansLaMarqueDeLaPlace(apres);
+    if (!sansElle) return refus('remise-au-trone', 409);
+    essai = await ecrisLeRdvOuLeRefus(s, v.ligne, sansElle);
+    remiseOtee = !!essai.ecrit;
+  }
+  const ecrit = essai.ecrit;
+  if (!ecrit) return refus(essai.refusDesPlaces ? 'remise-au-trone' : 'modifie-entre-temps', 409);
   const maintenantMs = Date.now();
   const heure = heureDite(date, time, maintenantMs);
   let sent = 0;
@@ -859,7 +891,10 @@ async function rdvDeplacer(s: Serveur, moi: LigneAssistant, d: Corps): Promise<R
     verbe: 'modifie', table: 'appointments', pieceId: v.ligne.id, piece: `Rendez-vous ${heure}`, branchId: v.ligne.branch_id,
     champs: [{ champ: 'Date', avant: avant.date, apres: date }, { champ: 'Heure', avant: avant.time, apres: time }],
   });
-  return rendu({ rdvId: v.ligne.id, updatedAt: ecrit.updated_at, sent, defaire: defaireDuDeplacement(v.ligne.id, { date: avant.date, time: avant.time }, { date, time }) });
+  return rendu({
+    rdvId: v.ligne.id, updatedAt: ecrit.updated_at, sent, defaire: defaireDuDeplacement(v.ligne.id, { date: avant.date, time: avant.time }, { date, time }),
+    ...(remiseOtee ? { remiseOtee: true, remiseDite: 'la remise Places limitées est ôtée : elle ne vaut pas à ce moment ; défaire ne la rend pas' } : {}),
+  });
 }
 
 async function rdvAnnuler(s: Serveur, moi: LigneAssistant, d: Corps): Promise<Response> {

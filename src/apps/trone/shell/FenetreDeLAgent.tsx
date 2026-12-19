@@ -15,9 +15,10 @@ import {
   consigneDeLAgent, laCliente, laPlaceDuSouhait, lectureDeLAgent, leRendezVousADeplacer, phraseDuSouhait, phrasePourClaude,
   type DemandeLue,
 } from '../../../shared/agent-des-rendez-vous-pur';
-import { ClientPicker, RdvModal, apptDurationMin, timeToMin, useServicesById } from '../routes/clients/_shared';
+import { ClientPicker, RdvModal, apptDurationMin, apptTotalXof, timeToMin, useServicesById } from '../routes/clients/_shared';
 import { placesDuJour, type Occupant } from '../routes/clients/rdv-fluide-pur';
-import { deplaceAvecLeFoyer, quiSuit } from '../routes/clients/foyer-gestes';
+import { deplaceAvecLeFoyer, lesMarquesAvantLeDeplacement, placesOteesDites, quiSuit, remetsLesPlaces } from '../routes/clients/foyer-gestes';
+import type { MarqueDeLaPlace } from '../routes/clients/places-au-trone-pur';
 import { SonProchainRituel, type VueDeLaCarte } from '../routes/vente/SonProchainRituel';
 
 /* ══ LA FENÊTRE DE L'AGENT DES RENDEZ-VOUS — 18 novembre 2026 ═════════════
@@ -60,6 +61,8 @@ type Etape =
     genre: 'deplace'; lu: DemandeLue; clientId: string;
     /** Le rendez-vous déplacé, son ancienne et sa nouvelle place ; sans nouvelle place : rien n'a bougé, `pourquoi` le dit. */
     rdvId: string; avant: { date: string; time: string } | null; apres: { date: string; time: string } | null; pourquoi: string;
+    /** La place du jour de la venue que le déplacement a ôtée (18 décembre 2026) : sa marque d'avant, pour « Annuler », et sa phrase. */
+    marques?: MarqueDeLaPlace[]; otee?: string;
   };
 
 const jourDit = (iso: string) => jourEnLettres(iso).replace(/^./, (c) => c.toLowerCase());
@@ -149,8 +152,10 @@ export default function FenetreDeLAgent({ onClose }: { onClose: () => void }) {
       setEtape({ ...base, rdvId: rdv.id, avant, apres: null, pourquoi: 'Il est déjà à cette place : rien n’est déplacé.' });
       return;
     }
-    deplaceAvecLeFoyer(rdv, { date: place.iso, time: place.heure });
-    setEtape({ ...base, rdvId: rdv.id, avant, apres: { date: place.iso, time: place.heure }, pourquoi: place.ecart === 'heure' ? phraseDuSouhait({ souhait, place, jourDit, heureDite: heureDuMessage }) : '' });
+    /* Hors des jours ou de la plage de son offre, la place tombe ; « Annuler le déplacement » la rend. */
+    const marques = lesMarquesAvantLeDeplacement(rdv, { date: place.iso, time: place.heure });
+    deplaceAvecLeFoyer(rdv, { date: place.iso, time: place.heure }, { lePrix: (r) => apptTotalXof(r, byId) });
+    setEtape({ ...base, rdvId: rdv.id, avant, apres: { date: place.iso, time: place.heure }, pourquoi: place.ecart === 'heure' ? phraseDuSouhait({ souhait, place, jourDit, heureDite: heureDuMessage }) : '', marques, otee: placesOteesDites(marques) });
   };
 
   /** La suite, une fois la cliente connue : poser (la carte) ou déplacer. */
@@ -187,7 +192,7 @@ export default function FenetreDeLAgent({ onClose }: { onClose: () => void }) {
 
   /* ── 3 bis. LE DÉPLACEMENT, FAIT PAR PERLE ── */
   if (etape.genre === 'deplace') {
-    const { lu, clientId, rdvId, avant, apres, pourquoi } = etape;
+    const { lu, clientId, rdvId, avant, apres, pourquoi, otee } = etape;
     const fiche = clients.find((c) => c.id === clientId);
     const nom = fiche?.name ?? 'Cliente';
     const frais = () => appointmentsStore.get().find((a) => a.id === rdvId) ?? null;
@@ -195,8 +200,9 @@ export default function FenetreDeLAgent({ onClose }: { onClose: () => void }) {
     const suit = lui ? quiSuit(lui) : '';
     const annuler = () => {
       const a = frais();
-      if (a && avant) deplaceAvecLeFoyer(a, avant);
-      setEtape({ ...etape, apres: null, pourquoi: 'Déplacement annulé : il est revenu à sa place.' });
+      if (a && avant) deplaceAvecLeFoyer(a, avant, { lePrix: (r) => apptTotalXof(r, byId) });
+      if (a && avant) remetsLesPlaces(etape.marques ?? []);
+      setEtape({ ...etape, apres: null, otee: '', pourquoi: 'Déplacement annulé : il est revenu à sa place.' });
     };
     return (
       <>
@@ -209,6 +215,7 @@ export default function FenetreDeLAgent({ onClose }: { onClose: () => void }) {
                 <p className="tra-agent__avant">{momentDuMessage(avant.date, avant.time)}</p>
                 <p className="tra-agent__apres">{momentDuMessage(apres.date, apres.time)}</p>
                 {pourquoi && <p className="tra-agent__note">{pourquoi}</p>}
+                {otee && <p className="tra-agent__note">{otee}</p>}
                 {suit && <p className="tra-agent__note">{`Son foyer suit : ${suit}.`}</p>}
                 <p className="tra-agent__note">Rien n’est parti vers elle : prévenez-la si besoin.</p>
               </div>

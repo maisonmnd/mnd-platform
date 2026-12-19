@@ -25,11 +25,13 @@
    quand l'heure tombe hors de la plage (« Places limitées : remise de 16 h à
    18 h. »), et le réglage de la plage dans la carte des Paramètres. Chaque
    porte passe l'heure du rendez-vous (`heure` de la venue) : sans elle, une
-   offre bornée ne remise rien. */
+   offre bornée ne remise rien. Et une place ne survit pas à un déplacement
+   hors de ses jours ou de sa plage (`sansLaPlaceQuiNeTientPlus`), quelle
+   que soit la porte du Trône qui déplace. */
 import { remiseEnFrancsArrondie } from '../../../../shared/arrondi-des-remises-pur';
 import {
-  codeNormalise, ditLesPlaces, estAPlaces, isoDuJour, joursEntre, laPlageDite, laVenueTombeBien, lHeureTombeBien, minutesDeLHeure,
-  occupationDuJour, offreDuJourDeLaVenue, placesRestantes, plageDeLaVenue, porteSurLHeureDeLaVenue, remiseFamilleDeLaTete,
+  codeNormalise, ditLesPlaces, estAPlaces, isoDuJour, joursEntre, laPlageDite, laVenueTombeBien, lesJoursDits, lHeureTombeBien, minutesDeLHeure,
+  occupationDuJour, offreDuJourDeLaVenue, placesRestantes, plageDeLaVenue, porteSurLeJourDeLaVenue, porteSurLHeureDeLaVenue, remiseFamilleDeLaTete,
   remisesDeLaMainSeules, JOURS_DES_OFFRES,
   type HeuresDeLaVenue, type OccupationDuJour, type OffreCodee, type RdvACompter, type VenueAJuger,
 } from '../../../../shared/offres-pur';
@@ -267,6 +269,164 @@ export function horsDeSaPlage<T extends OffreAuTrone>(offres: readonly T[], v: V
     if (dedans) return { offre: dedans.offre, texte: ditLaPlageDeLOffre(dedans.offre) };
   }
   return null;
+}
+
+/** L'HEURE DE LA VENUE AU COMPTOIR (18 décembre 2026) : celle du rendez-vous
+    soldé ; pour une cliente de passage aujourd'hui, son heure d'arrivée,
+    figée à l'ouverture de la vente (`arrivee`), à défaut l'heure qu'il est ;
+    un ticket d'un autre jour sans rendez-vous n'en a pas. */
+export function lHeureDuTicket(o: {
+  rituel: { time?: string } | null; venue: string; aujourdhui: string; arrivee: string | null; maintenant: string;
+}): string | null {
+  if (o.rituel) return o.rituel.time || null;
+  if (o.venue !== o.aujourdhui) return null;
+  return o.arrivee || o.maintenant;
+}
+
+/* ══ UNE PLACE NE SURVIT PAS À SON DÉPLACEMENT — 18 décembre 2026 ═════════
+   « Change l'offre de saison de mardi à vendredi à 2 jours le mercredi et le
+   samedi de 16h à 18h » (Yéman). DÉCISION DE LA SESSION : une place tenue ne
+   survit pas à une heure sortie de la plage, ni à un jour sorti de ses jours,
+   sans exception pour une place prise avant la plage. Le glisser du
+   calendrier, Perle, « Proposer une autre date », la carte « Son prochain
+   rituel » et le foyer qui suit la fenêtre déplaçaient le rendez-vous en lui
+   laissant son code, son offre et ses lignes à −15 %.
+
+   AU TRÔNE, ON DÉPLACE, ET LA MARQUE S'EN VA : le code et l'offre du jour de
+   la venue, l'écart « Ne pas l'appliquer », les lignes de la place
+   (`remisesDeLaMainDuRdv`), comme `sansLaPlaceDuJour` (actions.tsx). Une
+   remise posée à la main reste ; un code nominatif, ou le code d'une offre
+   sans jours de la venue (ROSE15), n'est pas une place. Un rendez-vous qui
+   reste dans ses jours et dans sa plage garde la sienne.
+
+   LE PRIX FIGÉ SUIT : il portait la remise. `lePrix` lit un rendez-vous sans
+   prix figé (l'écran passe `apptTotalXof`, que ce module ne voit pas) ; ce
+   que la place retirait, lu avec elle puis sans elle, se rend au prix figé.
+   Le montant convenu d'une prestation à prix libre ne bouge donc pas.
+
+   NE BOUGENT PAS : un rendez-vous annulé ou honoré (le passé), ni celui qui
+   a déjà sa pièce (son prix est écrit sur elle). */
+
+/** Un rendez-vous tel qu'un déplacement le réécrit. */
+export type RdvQuiBouge = {
+  id: string; date?: string; time?: string; status?: string; branchId?: string; invoiceId?: string;
+  serviceIds: readonly string[];
+  codeOffre?: string; offreId?: string; horsOffreDuJour?: boolean;
+  remisesLignes?: readonly ({ pct?: number; xof?: number } | null | undefined)[];
+  priceXof?: number;
+};
+
+/** L'OFFRE DU JOUR DE LA VENUE DONT CE RENDEZ-VOUS PORTE LA MARQUE, à sa
+    maison : son identifiant d'offre d'abord, sinon son code. Avec ou sans
+    places : l'offre du mercredi d'hier se juge comme les places limitées. */
+export function offreDuJourDuRdv<T extends OffreAuTrone>(
+  rdv: { offreId?: string; codeOffre?: string; branchId?: string } | null | undefined,
+  offres: readonly T[],
+): T | undefined {
+  if (!rdv) return undefined;
+  const siennes = offres.filter((o) => !!o && porteSurLeJourDeLaVenue(o) && (!o.branchId || !rdv.branchId || o.branchId === rdv.branchId));
+  const c = codeNormalise(rdv.codeOffre);
+  return siennes.find((o) => !!o.id && rdv.offreId === o.id) ?? (c ? siennes.find((o) => codeNormalise(o.code) === c) : undefined);
+}
+
+/** SA PLACE TIENT-ELLE À SA DATE ET À SON HEURE ? Un de ses jours, dans sa
+    saison, à une heure de sa plage. Toujours vrai sans marque. */
+export function laPlaceTientIci(
+  rdv: { date?: string; time?: string; offreId?: string; codeOffre?: string; branchId?: string },
+  offres: readonly OffreAuTrone[],
+): boolean {
+  const o = offreDuJourDuRdv(rdv, offres);
+  return !o || (laVenueTombeBien(o, rdv.date) && lHeureTombeBien(o, rdv.time));
+}
+
+/** CE QUE L'ÉCRAN DIT QUAND LA PLACE TOMBE, court et direct : « Places
+    limitées : remise ôtée, elle vaut le mercredi ou le samedi, de 16 h à
+    18 h. » */
+export function ditLaPlaceOtee(o: { title?: string; joursDeLaVenue?: readonly string[]; heuresDeLaVenue?: HeuresDeLaVenue | null }): string {
+  const titre = String(o.title ?? '').trim() || TITRE_DES_PLACES;
+  if (porteSurLHeureDeLaVenue(o) && !laPlageDite(o)) return `${titre} : remise ôtée, plage d’heures illisible.`;
+  const quand = [lesJoursDits(o.joursDeLaVenue ?? []), laPlageDite(o)].filter(Boolean).join(', ');
+  return quand ? `${titre} : remise ôtée, elle vaut ${quand}.` : `${titre} : remise ôtée.`;
+}
+
+/** LE RENDEZ-VOUS, À SA NOUVELLE DATE ET SA NOUVELLE HEURE, SANS LA PLACE QUI
+    NE TIENT PLUS. Rendu tel quel (le même objet) quand rien ne tombe. */
+export function sansLaPlaceQuiNeTientPlus<T extends RdvQuiBouge>(
+  rdv: T,
+  offres: readonly OffreAuTrone[],
+  lePrix: ((r: T) => number | undefined) | null,
+): T {
+  if (!rdv || rdv.status === 'annulé' || rdv.status === 'honoré' || rdv.invoiceId) return rdv;
+  if (laPlaceTientIci(rdv, offres)) return rdv;
+  const main = remisesDeLaMainDuRdv(rdv, offres);
+  const reste = main.some((r) => !!r && ((r.pct ?? 0) > 0 || (r.xof ?? 0) > 0));
+  const sans = {
+    ...rdv,
+    codeOffre: undefined, offreId: undefined, horsOffreDuJour: undefined,
+    remisesLignes: reste ? rdv.serviceIds.map((_, k) => main[k] ?? null) : undefined,
+  } as T;
+  if (typeof rdv.priceXof !== 'number' || !lePrix) return sans;
+  /* Lus SANS L'ARGENT : l'arrondi du code ne se lit plus dès qu'un versement
+     est reçu, alors qu'il est dans le prix figé ; le lire avec les versements
+     ferait payer l'arrondi deux fois (9 000 + 1 500 = 10 500 pour 10 000). */
+  const sansLArgent = (r: T): T => ({ ...r, priceXof: undefined, payments: undefined, paidXof: undefined } as T);
+  const avec = lePrix(sansLArgent(rdv));
+  const sansElle = lePrix(sansLArgent(sans));
+  if (typeof avec !== 'number' || typeof sansElle !== 'number' || !Number.isFinite(avec) || !Number.isFinite(sansElle)) return sans;
+  return { ...sans, priceXof: Math.max(0, Math.round(rdv.priceXof + Math.max(0, sansElle - avec))) };
+}
+
+/** LES RENDEZ-VOUS DÉPLACÉS (`ids`), chacun sans la place qui ne tient plus ;
+    les autres tels quels. Ce que le Trône écrit après `appliqueLeDeplacement`. */
+export function sansLesPlacesQuiNeTiennentPlus<T extends RdvQuiBouge>(
+  rdvs: readonly T[],
+  ids: readonly string[],
+  offres: readonly OffreAuTrone[],
+  lePrix: ((r: T) => number | undefined) | null,
+): T[] {
+  const bougent = new Set(ids);
+  return rdvs.map((a) => (bougent.has(a.id) ? sansLaPlaceQuiNeTientPlus(a, offres, lePrix) : a));
+}
+
+/** CE QUE « DÉFAIRE » REND À LA PLACE : la marque et le prix d'avant, pour
+    les rendez-vous qui la portaient. */
+export type MarqueDeLaPlace = Pick<RdvQuiBouge, 'id' | 'codeOffre' | 'offreId' | 'horsOffreDuJour' | 'remisesLignes' | 'priceXof'>;
+
+export function lesMarquesDeLaPlace(rdvs: readonly RdvQuiBouge[], ids: readonly string[], offres: readonly OffreAuTrone[]): MarqueDeLaPlace[] {
+  return ids
+    .map((id) => rdvs.find((a) => a.id === id))
+    .filter((a): a is RdvQuiBouge => !!a && !!offreDuJourDuRdv(a, offres))
+    .map((a) => ({
+      id: a.id, codeOffre: a.codeOffre, offreId: a.offreId, horsOffreDuJour: a.horsOffreDuJour,
+      remisesLignes: a.remisesLignes ? a.remisesLignes.map((r) => (r ? { ...r } : null)) : undefined, priceXof: a.priceXof,
+    }));
+}
+
+/** « DÉFAIRE » : chaque rendez-vous dont le déplacement a ôté la place la
+    retrouve, avec son prix d'avant. Celui qui la porte encore n'est pas
+    touché. */
+export function remetsLesMarquesDeLaPlace<T extends RdvQuiBouge>(rdvs: readonly T[], marques: readonly MarqueDeLaPlace[]): T[] {
+  const parId = new Map(marques.map((m) => [m.id, m]));
+  return rdvs.map((a) => {
+    const m = parId.get(a.id);
+    if (!m || codeNormalise(a.codeOffre) || a.offreId) return a;
+    return {
+      ...a, codeOffre: m.codeOffre, offreId: m.offreId, horsOffreDuJour: m.horsOffreDuJour,
+      remisesLignes: m.remisesLignes ? m.remisesLignes.map((r) => (r ? { ...r } : null)) : undefined, priceXof: m.priceXof,
+    } as T;
+  });
+}
+
+/** CE QUE LE DÉPLACEMENT A ÔTÉ, DIT : la phrase de la première place tombée
+    (`ditLaPlaceOtee`), vide quand chacun garde la sienne. */
+export function ditLesPlacesOtees(apres: readonly RdvQuiBouge[], marques: readonly MarqueDeLaPlace[], offres: readonly OffreAuTrone[]): string {
+  for (const m of marques) {
+    const r = apres.find((a) => a.id === m.id);
+    if (!r || codeNormalise(r.codeOffre) || r.offreId) continue;
+    const o = offreDuJourDuRdv({ offreId: m.offreId, codeOffre: m.codeOffre, branchId: r.branchId }, offres);
+    if (o) return ditLaPlaceOtee(o);
+  }
+  return '';
 }
 
 /** Les remises de la main d'un rendez-vous relu, celles de sa place ôtées. Une

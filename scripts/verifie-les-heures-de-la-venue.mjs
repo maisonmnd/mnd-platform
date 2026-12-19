@@ -1,5 +1,5 @@
 import { build } from 'esbuild';
-import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import fs, { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { pathToFileURL } from 'node:url';
@@ -13,7 +13,7 @@ import { pathToFileURL } from 'node:url';
    tout ce qu'il garde vit dans la base.
 
    Il vérifie :
-     1. la règle SQL (`minutes_de_l_heure`, `l_heure_tombe_bien`) contre la
+     1. la règle SQL (`minutes_de_la_venue`, `l_heure_tombe_bien`) contre la
         règle des portes (`minutesDeLHeure`, `lHeureTombeBien`, offres-pur),
         sur une grille d'heures et de plages, une à une ;
      2. la garde (`garde_des_places_limitees`, 0154 puis 0304 deux fois) :
@@ -88,6 +88,22 @@ await db.exec(`
   ${fonction(M0138, 'abo_vrai')}
 `);
 await db.exec(M0154);
+/* La lecture d'heure de 0125, que les gardes des créneaux appellent : 0304
+   ne doit jamais la remplacer (18 décembre 2026 : la première version de
+   0304 redéfinissait `minutes_de_l_heure`, ce que la base aurait refusé,
+   ou pire accepté, sous un autre sens). */
+const M0125 = lis('supabase/migrations/0125_la_maison_repond_sur_whatsapp.sql');
+const debut0125 = M0125.indexOf('create or replace function public.minutes_de_l_heure(');
+await db.exec(M0125.slice(debut0125, M0125.indexOf('$;', M0125.indexOf('$', debut0125) + 2) + 3));
+/* Aucune fonction que 0304 pose ne doit déjà exister dans une migration
+   d'avant, sauf la garde qu'elle remplace exprès. */
+{
+  const noms = (sql) => [...sql.matchAll(/create\s+or\s+replace\s+function\s+public\.(\w+)\s*\(/gi)].map((m) => m[1]);
+  const dossierM = path.join(racine, 'supabase/migrations');
+  const avant = new Set(fs.readdirSync(dossierM).filter((f) => /^\d{4}_.*\.sql$/.test(f) && f < '0304').flatMap((f) => noms(readFileSync(path.join(dossierM, f), 'utf8'))));
+  dit('0304 ne redéfinit aucune fonction d avant, sauf la garde des places', ['garde_des_places_limitees'],
+    [...new Set(noms(M0304))].filter((n) => avant.has(n)).sort());
+}
 
 /* 0304 passe, et se rejoue : son contrôle rend neuf « oui » les deux fois. */
 const controle = async () => {
@@ -97,6 +113,8 @@ const controle = async () => {
 };
 dit('0304 passe : son contrôle rend neuf oui', true, await controle());
 dit('0304 se rejoue : neuf oui encore', true, await controle());
+dit('la lecture d heure de 0125 est intacte : 16:00:00 vaut 960, 16h ne se lit pas', [960, null],
+  [(await db.query("select public.minutes_de_l_heure('16:00:00') as m")).rows[0].m, (await db.query("select public.minutes_de_l_heure('16h') as m")).rows[0].m]);
 
 /* ── 1. LA RÈGLE SQL CONTRE CELLE DES PORTES ─────────────────────────────── */
 const HEURES = ['16:00', '16h', '16 h 30', '17:30', '17:59', '18:00', '18h00', '15:59', '10:00', '9:05', '00:00', '24:00', '24:01',
@@ -110,7 +128,7 @@ const PLAGES = [
 let accords = 0;
 let desaccords = [];
 for (const h of HEURES) {
-  const sql = (await db.query('select public.minutes_de_l_heure($1) as m', [h])).rows[0].m;
+  const sql = (await db.query('select public.minutes_de_la_venue($1) as m', [h])).rows[0].m;
   const ts = R.minutesDeLHeure(h);
   if (sql === ts) accords++; else desaccords.push(`minutes ${JSON.stringify(h)} : sql ${sql}, portes ${ts}`);
   for (const p of PLAGES) {
@@ -157,11 +175,15 @@ dit('G3 mercredi 18:00 (la fin est exclue) : refusé pour l heure', 'refusé : h
 dit('G4 mercredi sans heure : refusé pour l heure', 'refusé : heure', await ecris({ ...rdv(MERCREDI, ''), time: undefined }));
 dit('G5 mercredi 17:30 : posé (la seconde place)', 'posé', await ecris(rdv(MERCREDI, '17:30')));
 dit('G6 mercredi 16:30 : refusé, plus de place (les places restent par jour)', 'refusé : places', await ecris(rdv(MERCREDI, '16:30')));
-dit('G7 le comptoir décide : 10:00 à la remise posé par le personnel', 'posé', await ecris(rdv(MERCREDI, '10:00'), { staff: true }));
+dit('G7 le comptoir décide : 10:00 à la remise posé par le personnel', 'posé', await ecris(rdv(MERCREDI, '10:00'), { staff: true, id: 'g7' }));
 dit('G8 un rendez-vous sans remise à 10:00 : posé', 'posé', await ecris(rdv(MERCREDI, '10:00', false)));
 /* Une place tenue, réécrite par upsert (le chemin du Trône et de Ma
    Couronne) : Postgres passe d'abord par le déclencheur d'insertion. */
-dit('G9 la place tenue n est pas rejugée : upsert à 11:00 le même jour', 'posé', await ecris(rdv(MERCREDI, '11:00'), { id: 'g1' }));
+dit('G9 la place tenue se déplace dans la plage le même jour, par upsert : 17:00 posé, sans recompter', 'posé', await ecris(rdv(MERCREDI, '17:00'), { id: 'g1' }));
+dit('G9a ... une note sans changer d heure : posée', 'posé', await ecris({ ...rdv(MERCREDI, '17:00'), note: 'n' }, { id: 'g1' }));
+/* Une place tenue ne survit pas à une heure sortie de la plage (18 décembre
+   2026, la relecture) : le même jour aussi, à toute porte gardée. */
+dit('G9h la place tenue déplacée à 11:00 le même jour, par upsert : refusée pour l heure', 'refusé : heure', await ecris(rdv(MERCREDI, '11:00'), { id: 'g1' }));
 const metsAJour = async (id, data) => {
   try {
     await db.exec("set banc.staff = 'non'");
@@ -169,7 +191,9 @@ const metsAJour = async (id, data) => {
     return 'posé';
   } catch (e) { return String(e.message ?? e).includes('à cette heure') ? 'refusé : heure' : String(e.message ?? e); }
 };
-dit('G9b ni par une mise à jour nue, à 12:00', 'posé', await metsAJour('g1', rdv(MERCREDI, '12:00')));
+dit('G9b ni par une mise à jour nue, à 12:00', 'refusé : heure', await metsAJour('g1', rdv(MERCREDI, '12:00')));
+dit('G9e une place hors plage posée par le comptoir, réécrite sans changer d heure (une note) : posée', 'posé', await ecris({ ...rdv(MERCREDI, '10:00'), note: 'n' }, { id: 'g7' }));
+dit('G9f ... déplacée à 10:30 hors du comptoir : refusée pour l heure', 'refusé : heure', await ecris(rdv(MERCREDI, '10:30'), { id: 'g7' }));
 dit('G9c déplacée à un autre jour, hors plage : une place neuve, refusée pour l heure', 'refusé : heure', await ecris(rdv(SAMEDI, '10:00'), { id: 'g1' }));
 dit('G9d annulée puis rouverte hors plage : une place neuve, refusée', 'refusé : heure',
   await (async () => { await ecris({ ...rdv(MERCREDI, '12:00'), status: 'annulé' }, { id: 'g1' }); const r = await ecris(rdv(MERCREDI, '12:00'), { id: 'g1' }); await ecris(rdv(MERCREDI, '16:00'), { id: 'g1' }); return r; })());

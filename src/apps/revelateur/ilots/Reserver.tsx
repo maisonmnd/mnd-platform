@@ -26,7 +26,7 @@ import {
   offreDuCode, offreDuCodePassee, porteSurLeJourDeLaVenue, porteSurLHeureDeLaVenue, pourquoiLOffreNeCourtPas, type OffreCodee,
 } from '../../../shared/offres-pur';
 import {
-  bandeauDesPlaces, BOUTON_DU_TARIF_DE_LA_MAISON, estUnCodeDesPlaces, offreDesPlacesOuverte, offreDuJourDuSite, offreDuJourSurSesHeures,
+  bandeauDesPlaces, BOUTON_DU_TARIF_DE_LA_MAISON, estUnCodeDesPlaces, leBandeauTient, offreDesPlacesOuverte, offreDuJourDuSite, offreDuJourSurSesHeures,
   PHRASE_DES_TARIFS_CONVENUS, phraseDeLaPlacePartie, phraseDeLaPlaceTenue, phraseDUneSeuleRemise, placesConnuesDe,
   prixConvenusDuRetour, remiseDeLaPlage, type CarteDesRemises,
 } from '../places-du-site-pur';
@@ -839,8 +839,11 @@ function Calendrier({ besoin: besoinInitial, initiales, surLaPorte }: Props) {
   const sesTarifsConvenus = !!offreSansSesTarifs && estAPlaces(offreSansSesTarifs);
   /** Les places qui restent le jour choisi, pour l'offre à places qui s'y pose. */
   const placesDuChoix = offreDuJour && estAPlaces(offreDuJour) ? placesConnuesDe(remisesParJour, offreDuJour.id, jour) : null;
-  /* Un jour changé, d'autres gestes : la place partie et le tarif choisi s'effacent. */
-  useEffect(() => { setPlacePartie(null); setTarifDeLaMaison(false); }, [jour, serviceIds]);
+  /* Un jour changé, d'autres gestes : la place partie et le tarif choisi s'effacent.
+     UNE AUTRE HEURE AUSSI (18 décembre 2026) : une remise bornée de 16 h à
+     18 h se juge à l'heure ; « la dernière place vient de partir » et son
+     bouton ne restent pas sous 10 h, où la remise ne valait pas. */
+  useEffect(() => { setPlacePartie(null); setTarifDeLaMaison(false); }, [jour, heure?.heure, serviceIds]);
   const offreAppliquee = offreDuMoment ?? offreDeBienvenue ?? offreDuJour;
   /** L'offre à places posée sur cette venue : ses lignes disent « place limitée ». */
   const offreDesPlaces = offreAppliquee && estAPlaces(offreAppliquee) ? offreAppliquee : null;
@@ -1624,8 +1627,15 @@ function Calendrier({ besoin: besoinInitial, initiales, surLaPorte }: Props) {
      chiffres que « Votre venue » (le calibre, le code, le mercredi compris). */
   const barre = barreDuTotal({ nombre: choisies.length, dureeMin: dureeTotale, prix: prixTotal, flou: prixFlou, devise });
   /* LE BANDEAU DES PLACES LIMITÉES — 4 novembre 2026 : quand au moins un jour
-     lu a encore une place, et pas pour une tête dont on sait les prix convenus. */
-  const desPlacesOuvertes = prixConvenusConnus ? null : offreDesPlacesOuverte(offres, remisesParJour, agenda?.branchId);
+     lu a encore une place, et pas pour une tête dont on sait les prix convenus.
+     SA PLAGE TENUE — 18 décembre 2026 : une offre bornée en heures ne promet
+     « de 16 h à 18 h » que si sa plage se dit, et qu'un jour de l'horizon a
+     encore une heure libre dans sa plage pour les gestes choisis (lue comme
+     la grille, `offreDuJourSurSesHeures`). Sans plage, rien ne change. */
+  const lesPlacesOuvertes = prixConvenusConnus ? null : offreDesPlacesOuverte(offres, remisesParJour, agenda?.branchId);
+  const unJourPorteLesPlaces = !!lesPlacesOuvertes && porteSurLHeureDeLaVenue(lesPlacesOuvertes)
+    && jours.some((j) => !!offreDuJourSurSesHeures([lesPlacesOuvertes], remisesParJour, venueDuJour(j.iso, false), j.heures.map((x) => x.heure)));
+  const desPlacesOuvertes = lesPlacesOuvertes && leBandeauTient(lesPlacesOuvertes, unJourPorteLesPlaces) ? lesPlacesOuvertes : null;
   const etatDesPlaces = etatDuChargeur(occupesEtat, lent ? DELAI_DU_CHARGEUR_MS : 0);
   const recapitulatif = `${choisies.map((x) => nomEnFrancaisWa(x.name).francais).join(' · ')}${dureeTotale ? ` · ${dit(dureeTotale)}` : ''}${prixTotal > 0 ? ` · ${prixFlou ? 'à partir de ' : ''}${fmtMoney(prixTotal, devise)}` : ''}`;
   const lesCalibres = (!consultation || ajoutsOuverts || ajoutsPris) && bandes.length > 0 ? (

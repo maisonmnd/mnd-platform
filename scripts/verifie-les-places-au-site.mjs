@@ -110,6 +110,12 @@ const PANNES = [
     avant: 'venueDuJour(jour || null, prixConvenusConnus, heure?.heure ?? null)', apres: 'venueDuJour(jour || null, prixConvenusConnus)' },
   { nom: 'la page marque chaque heure de la remise du jour', fichier: RS,
     avant: 'const aLHeure = marqueLesHeures ? remiseDuJourDe(jour, h.heure) : null;', apres: 'const aLHeure = marqueLesHeures ? remiseDuJourDe(jour) : null;' },
+  /* Apres la relecture (18 decembre 2026) : le bandeau du haut tient sa promesse, la place partie suit l heure. */
+  { nom: 'le bandeau promet une plage sans heure libre', fichier: P, avant: "  return laPlageDite(o) !== '' && unJourLaPorte;", apres: "  return laPlageDite(o) !== '';" },
+  { nom: 'le bandeau promet une plage illisible', fichier: P, avant: "  return laPlageDite(o) !== '' && unJourLaPorte;", apres: '  return unJourLaPorte;' },
+  { nom: 'la page montre le bandeau sans regarder l horizon', fichier: RS,
+    avant: 'leBandeauTient(lesPlacesOuvertes, unJourPorteLesPlaces)', apres: 'leBandeauTient(lesPlacesOuvertes, true)' },
+  { nom: 'la place partie reste sous une autre heure', fichier: RS, avant: '}, [jour, heure?.heure, serviceIds]);', apres: '}, [jour, serviceIds]);' },
 ];
 
 const md5 = (rel) => createHash('md5').update(readFileSync(path.join(racine, rel))).digest('hex');

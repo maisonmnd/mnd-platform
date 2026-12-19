@@ -22,6 +22,8 @@ import {
   occupationPourLeRdv, offreAPlacesDuJour, offresApresLeReglage, placeTenue, pourquoiSansPlace, prisesAuComptoir, reglageDesPlaces,
   remiseFamilleEnFrancs, remisesDeLaMainDuRdv, remisesHorsDuGesteSansRemise, type VenueDuTrone,
   ditLaPlageDeLOffre, finParDefaut, heureReglee, HEURES_DE_LA_PLAGE, horsDeSaPlage, plageReglee, refusDeLaPlage,
+  ditLaPlaceOtee, ditLesPlacesOtees, laPlaceTientIci, lesMarquesDeLaPlace, lHeureDuTicket, offreDuJourDuRdv, remetsLesMarquesDeLaPlace,
+  sansLaPlaceQuiNeTientPlus, sansLesPlacesQuiNeTiennentPlus, type RdvQuiBouge,
 } from '../src/apps/trone/routes/clients/places-au-trone-pur';
 import { offreAProposer } from '../src/apps/trone/routes/vente/caisse-fluide-pur';
 import { leTicket, remiseDeLaLigneTenue, type EntreeDuTicket } from '../src/apps/trone/routes/vente/encaissement-pur';
@@ -300,6 +302,102 @@ const jugeSon = (dateIso: string, heure: string) =>
 dit('... samedi 16:00 et mercredi 17:30 : la remise ; mercredi 15:30, samedi 18:00, jeudi 16:00 : rien', [deux, deux, null, null, null],
   [jugeSon(SAMEDI, '16:00'), jugeSon(MERCREDI, '17:30'), jugeSon(MERCREDI, '15:30'), jugeSon(SAMEDI, '18:00'), jugeSon('2026-11-12', '16:00')]);
 
+/* ── Une place ne survit pas a son deplacement (18 decembre 2026) ──
+   Decision de la session : une place tenue ne survit ni a une heure sortie
+   de la plage, ni a un jour sorti de ses jours. Au Trone, le rendez-vous se
+   deplace et perd sa marque (code, offre, lignes de la place) ; une remise de
+   la main reste ; son prix fige reprend ce que la place retirait. Un
+   shampoing a 10 000 F (couvert), une reprise a 30 000 F (non couverte). */
+const BASE_DU_PRIX: Record<string, number> = { 'sv-shampoing': 10_000, 'sv-reprise': 30_000 };
+const prixLu = (r: RdvQuiBouge): number => r.serviceIds.reduce((n, sid, i) => {
+  const l = r.remisesLignes?.[i];
+  return n + Math.round((BASE_DU_PRIX[sid] ?? 0) * (1 - (l?.pct ?? 0) / 100)) - (l?.xof ?? 0);
+}, 0);
+const OFFRES_DU_SOIR = [...SON_REGLAGE, { ...ROSE, branchId: 'br' }];
+const auSoir = (plus: Partial<RdvQuiBouge> = {}): RdvQuiBouge => ({
+  id: 'r1', branchId: 'br', date: MERCREDI, time: '16:30', status: 'confirmé', serviceIds: ['sv-shampoing', 'sv-reprise'],
+  codeOffre: 'PLACES15', offreId: 'of-places-limitees', remisesLignes: [{ pct: 15 }, null], priceXof: 38_500, ...plus,
+});
+const bouge = (date: string, time: string, plus: Partial<RdvQuiBouge> = {}, lePrix: ((r: RdvQuiBouge) => number) | null = prixLu) =>
+  sansLaPlaceQuiNeTientPlus({ ...auSoir(plus), date, time }, OFFRES_DU_SOIR, lePrix);
+const marque = (r: RdvQuiBouge) => [r.codeOffre ?? null, r.offreId ?? null, r.remisesLignes ?? null, r.priceXof ?? null];
+{
+  const dedans = { ...auSoir(), time: '17:00' };
+  dit('deplace dans la plage (mercredi 17:00, samedi 16:00) : la place reste, le meme rendez-vous', [true, ['PLACES15', 'of-places-limitees', [{ pct: 15 }, null], 38_500]],
+    [sansLaPlaceQuiNeTientPlus(dedans, OFFRES_DU_SOIR, prixLu) === dedans, marque(bouge(SAMEDI, '16:00'))]);
+  dit('deplace a 18:00 (la fin exclue) : la marque tombe, le prix reprend ses 1 500 F', [null, null, null, 40_000], marque(bouge(MERCREDI, '18:00')));
+  dit('deplace a 15:30, puis au jeudi 16:30 (hors de ses jours) : la marque tombe', [[null, null, null, 40_000], [null, null, null, 40_000]],
+    [marque(bouge(MERCREDI, '15:30')), marque(bouge('2026-11-12', '16:30'))]);
+  dit('sans heure : la place ne tient pas', [null, null, null, 40_000], marque(bouge(MERCREDI, '')));
+  dit('une remise de la main reste, seule la ligne de la place tombe', [null, null, [null, { xof: 2_000 }], 38_000],
+    marque(bouge(MERCREDI, '10:00', { remisesLignes: [{ pct: 15 }, { xof: 2_000 }], priceXof: 36_500 })));
+  dit('un prix convenu (50 000 F) garde son montant et reprend la place : 51 500 F', 51_500, bouge(MERCREDI, '10:00', { priceXof: 50_000 }).priceXof);
+  dit('sans lecteur de prix : la marque tombe, le prix fige ne bouge pas', [null, null, null, 38_500], marque(bouge(MERCREDI, '10:00', {}, null)));
+  dit('sans prix fige : rien a reprendre', [null, null, null, null], marque(bouge(MERCREDI, '10:00', { priceXof: undefined })));
+  {
+    /* L'arrondi du code (au millier) ne se lit plus des qu'elle a verse, comme
+       arrondiDuCodeAuRdv : un shampoing seul a 10 000 F, -15 % = 8 500, arrondi
+       a 9 000 et fige a 9 000 avec un versement d'avance. Deplace hors de la
+       plage, il revient a 10 000, jamais 10 500. */
+    type AvecArgent = RdvQuiBouge & { payments?: { amountXof?: number }[]; paidXof?: number };
+    const avecArrondi = (r: AvecArgent): number => {
+      const lu = prixLu(r);
+      const verse = (r.payments ?? []).reduce((n, p) => n + (p.amountXof ?? 0), 0) + (r.paidXof ?? 0);
+      if (!r.codeOffre || verse > 0) return lu;
+      const reste = lu % 1_000;
+      return lu + (reste === 0 ? 0 : 1_000 - reste);
+    };
+    const paye = sansLaPlaceQuiNeTientPlus<AvecArgent>(
+      { ...auSoir({ serviceIds: ['sv-shampoing'], remisesLignes: [{ pct: 15 }], priceXof: 9_000 }), payments: [{ amountXof: 3_000 }], date: MERCREDI, time: '10:00' },
+      OFFRES_DU_SOIR, avecArrondi);
+    dit('un code arrondi deja verse en partie : le prix revient au plein tarif, 10 000 et non 10 500', [10_000, 1], [paye.priceXof, paye.payments?.length]);
+  }
+  const intacts = [
+    { status: 'honoré' }, { status: 'annulé' }, { invoiceId: 'inv-1' },
+    { codeOffre: 'NOM-AB12', offreId: undefined }, { codeOffre: 'ROSE15', offreId: undefined }, { branchId: 'autre' },
+  ].map((plus) => { const r = { ...auSoir(plus), time: '10:00' }; return sansLaPlaceQuiNeTientPlus(r, OFFRES_DU_SOIR, prixLu) === r; });
+  dit('ne bougent pas : honore, annule, avec sa piece, un code nominatif, ROSE15, une autre maison', [true, true, true, true, true, true], intacts);
+  dit('la marque se lit par l offre, sinon par le code', ['of-places-limitees', 'of-places-limitees', undefined],
+    [offreDuJourDuRdv({ offreId: 'of-places-limitees', branchId: 'br' }, OFFRES_DU_SOIR)?.id, offreDuJourDuRdv({ codeOffre: 'places15', branchId: 'br' }, OFFRES_DU_SOIR)?.id,
+      offreDuJourDuRdv({ codeOffre: 'ROSE15', branchId: 'br' }, OFFRES_DU_SOIR)?.id]);
+  dit('la place tient ici : mercredi 16:30 oui, mercredi 18:00 non, sans marque toujours', [true, false, true],
+    [laPlaceTientIci(auSoir(), OFFRES_DU_SOIR), laPlaceTientIci({ ...auSoir(), time: '18:00' }, OFFRES_DU_SOIR), laPlaceTientIci({ date: MERCREDI, time: '07:00' }, OFFRES_DU_SOIR)]);
+  /* Le foyer : seuls les deplaces perdent la leur. */
+  const foyer = [{ ...auSoir(), time: '10:00' }, { ...auSoir({ id: 'r2' }), time: '10:00' }];
+  const apres = sansLesPlacesQuiNeTiennentPlus(foyer, ['r1'], OFFRES_DU_SOIR, prixLu);
+  dit('le foyer : seuls les deplaces perdent la place', [null, 'PLACES15'], [apres[0].codeOffre ?? null, apres[1].codeOffre ?? null]);
+  /* « Defaire » rend la marque et le prix d'avant. */
+  const avant = [auSoir(), auSoir({ id: 'r3', codeOffre: undefined, offreId: undefined, remisesLignes: undefined, priceXof: 40_000 })];
+  const marques = lesMarquesDeLaPlace(avant, ['r1', 'r3'], OFFRES_DU_SOIR);
+  const ote = sansLesPlacesQuiNeTiennentPlus(avant.map((r) => ({ ...r, time: '10:00' })), ['r1', 'r3'], OFFRES_DU_SOIR, prixLu);
+  const rendu = remetsLesMarquesDeLaPlace(ote.map((r) => ({ ...r, time: '16:30' })), marques);
+  dit('Defaire : la marque et le prix reviennent, un sans place n est pas touche', [['r1'], marque(auSoir()), [null, null, null, 40_000]],
+    [marques.map((m) => m.id), marque(rendu[0]), marque(rendu[1])]);
+  dit('... une place encore portee ne se reecrit pas', 'PLACES99',
+    remetsLesMarquesDeLaPlace([auSoir({ codeOffre: 'PLACES99' })], marques)[0].codeOffre);
+  dit('l ecran dit la place otee, court', [
+    'Places limitées : remise ôtée, elle vaut le mercredi ou le samedi, de 16 h à 18 h.',
+    'Places limitées : remise ôtée, plage d’heures illisible.',
+    'Places limitées : remise ôtée, elle vaut le mercredi ou le samedi, de 16 h à 18 h.', '',
+  ], [
+    ditLaPlaceOtee(saisonDuSoir as Parameters<typeof ditLaPlaceOtee>[0]),
+    ditLaPlaceOtee({ ...(saisonDuSoir as Parameters<typeof ditLaPlaceOtee>[0]), heuresDeLaVenue: { de: 'midi', a: '' } }),
+    ditLesPlacesOtees(ote, marques, OFFRES_DU_SOIR), ditLesPlacesOtees(avant, marques, OFFRES_DU_SOIR),
+  ]);
+}
+/* L'heure du ticket a la Caisse : celle du rendez-vous solde ; pour une
+   cliente de passage aujourd'hui, son heure d'arrivee figee a l'ouverture
+   de la vente ; un autre jour sans rendez-vous, aucune. */
+dit('l heure du ticket : le rendez-vous, l arrivee figee, sinon maintenant ; un autre jour, aucune', ['15:00', null, '17:50', '18:10', null], [
+  lHeureDuTicket({ rituel: { time: '15:00' }, venue: AUJ, aujourdhui: AUJ, arrivee: '17:50', maintenant: '18:10' }),
+  lHeureDuTicket({ rituel: { time: '' }, venue: AUJ, aujourdhui: AUJ, arrivee: '17:50', maintenant: '18:10' }),
+  lHeureDuTicket({ rituel: null, venue: AUJ, aujourdhui: AUJ, arrivee: '17:50', maintenant: '18:10' }),
+  lHeureDuTicket({ rituel: null, venue: AUJ, aujourdhui: AUJ, arrivee: null, maintenant: '18:10' }),
+  lHeureDuTicket({ rituel: null, venue: '2026-11-04', aujourdhui: AUJ, arrivee: '17:50', maintenant: '18:10' }),
+]);
+dit('... arrivee a 17:50, encaissee a 18:10 : la remise de 16 h a 18 h tient', deux,
+  jugeSon(MERCREDI, lHeureDuTicket({ rituel: null, venue: MERCREDI, aujourdhui: MERCREDI, arrivee: '17:50', maintenant: '18:10' }) as string));
+
 /* ── La tuile des Parametres ── */
 dit('les jours dits : « mar. au ven. », « mar. et mer. », « mar., jeu. et sam. »', ['mar. au ven.', 'mar. et mer.', 'mar., jeu. et sam.', 'aucun jour'],
   [joursDesPlacesDits(['Mar', 'Mer', 'Jeu', 'Ven']), joursDesPlacesDits(['Mar', 'Mer']), joursDesPlacesDits(['Sam', 'Mar', 'Jeu']), joursDesPlacesDits([])]);
@@ -312,6 +410,17 @@ dit('... eteinte, a poser, sans jour', ['éteinte', 'à poser', 'aucun jour'], [
   resumePlaces({ existe: true, active: true, jours: [], places: 3, horizon: 14, pct: 15 }).etat.dit,
 ]);
 dit('« une place » au singulier', 'mar. · 1 place par jour · 7 jours à l’avance · −20 %', resumePlaces({ existe: true, active: true, jours: ['Mar'], places: 1, horizon: 7, pct: 20 }).dit);
+/* La plage se dit dans la tuile (18 decembre 2026) ; illisible, elle le dit aussi. */
+dit('la tuile dit la plage : mer. et sam., de 16 h a 18 h', {
+  dit: 'mer. et sam. · de 16 h à 18 h · 2 places par jour · 14 jours à l’avance · −15 %', etat: { ton: 'ok', dit: 'allumée' },
+}, resumePlaces({ existe: true, active: true, jours: ['Mer', 'Sam'], places: 2, horizon: 14, pct: 15, heures: { de: '16:00', a: '18:00' } }));
+dit('... une plage illisible se dit, et alerte', {
+  dit: 'mer. et sam. · plage illisible · 2 places par jour · 14 jours à l’avance · −15 %', etat: { ton: 'attention', dit: 'plage illisible' },
+}, resumePlaces({ existe: true, active: true, jours: ['Mer', 'Sam'], places: 2, horizon: 14, pct: 15, heures: { de: '18:00', a: '16:00' } }));
+dit('... sans plage, rien de plus ; le reglage lu porte sa plage', ['mer. et sam. · 2 places par jour · 14 jours à l’avance · −15 %', 'mer. et sam. · de 16 h à 18 h · 2 places par jour · 14 jours à l’avance · −15 %'], [
+  resumePlaces({ existe: true, active: true, jours: ['Mer', 'Sam'], places: 2, horizon: 14, pct: 15, heures: null }).dit,
+  resumePlaces(reglageDesPlaces(SON_REGLAGE)).dit,
+]);
 dit('la recherche trouve la tuile, et « acompte » reste a la reservation', [true, ['reservation']], [tuilesTrouvees('places limitées').includes('places'), tuilesTrouvees('acompte')]);
 
 /* ── Les mots ── */
@@ -323,6 +432,8 @@ const phrases = [
   /* Les heures (18 decembre 2026). */
   pqH({ heure: '10:00' })?.texte ?? '', ditLaPlageDeLOffre({ heuresDeLaVenue: { de: '18:00', a: '16:00' } }),
   refusDeLaPlage({ de: '18:00', a: '16:00' }) ?? '', refusDeLaPlage({ de: '', a: '' }) ?? '',
+  ditLaPlaceOtee(saisonDuSoir as Parameters<typeof ditLaPlaceOtee>[0]), ditLaPlaceOtee({ heuresDeLaVenue: { de: 'x', a: 'y' } }),
+  resumePlaces(reglageDesPlaces(SON_REGLAGE)).dit,
 ];
 dit('jamais le tiret long, jamais « salon », jamais « maitre » dans ces phrases', [], phrases.filter((p) => /—|salon|ma[iî]tre/i.test(p)));
 
@@ -385,6 +496,11 @@ const A = lis('src/apps/trone/routes/clients/actions.tsx');
 const P = lis('src/apps/trone/routes/systeme/Parametres.tsx');
 const K = lis('src/apps/trone/routes/systeme/CartePlacesLimitees.tsx');
 const U = lis('src/apps/trone/routes/clients/Customers.tsx');
+/* Les chemins qui deplacent un rendez-vous (18 decembre 2026). */
+const CAL = lis('src/apps/trone/routes/clients/Calendrier.tsx');
+const AG = lis('src/apps/trone/shell/FenetreDeLAgent.tsx');
+const DB = lis('src/apps/trone/routes/pilotage/Dashboard.tsx');
+const FG = lis('src/apps/trone/routes/clients/foyer-gestes.ts');
 const contient = (nom: string, src: string, ...bouts: string[]) => {
   const manque = bouts.filter((b) => !src.includes(b));
   dit(nom, [], manque.map((m) => m.slice(0, 80)));
@@ -436,9 +552,25 @@ contient('la Caisse juge l offre du jour sur le carnet et les tickets de passage
    passage aujourd'hui, sinon aucune. Elle juge l'offre du jour, le code tape
    et son refus. */
 contient('la Caisse juge a l heure du ticket : l offre du jour, le code, son refus', C,
-  'const heureDuTicket: string | null = rituelDuTicket ? (rituelDuTicket.time || null)\n    : venueDuTicket === todayIso() ? heureDuComptoir() : null;',
+  'const heureDuTicket: string | null = lHeureDuTicket({\n    rituel: rituelDuTicket ?? null, venue: venueDuTicket, aujourdhui: todayIso(), arrivee: heureDArrivee, maintenant: heureDuComptoir(),\n  });',
   'branchId: branch.id, dateIso: venueDuTicket, heure: heureDuTicket, serviceIds: lignesRemisables.map((l) => l.serviceId), aujourdhui: todayIso(),',
   'offreDuCodePassee(offresDeLaBranche, codeTape, new Date(), venueDuTicket, heureDuTicket)');
+/* L'heure d'arrivee, figee (18 decembre 2026) : posee quand la vente s'ouvre
+   (une cliente, une ligne), corrigee d'un geste, repartie avec le ticket. */
+contient('la Caisse fige l heure d arrivee, la montre, la laisse corriger', C,
+  'const [heureDArrivee, setHeureDArrivee] = useState<string | null>(null);',
+  "const venteOuverte = !!clientId || Object.keys(cart).length > 0;",
+  '    if (venteOuverte && heureDArrivee === null) setHeureDArrivee(heureDuComptoir());\n    else if (!venteOuverte && heureDArrivee !== null) setHeureDArrivee(null);\n  }, [venteOuverte, heureDArrivee]);',
+  'Arrivée\n                    <input', 'value={heureDArrivee ?? \'\'}', 'setHeureDArrivee(e.target.value);',
+  "const arriveeAuComptoir = !rituelDuTicket && venueDuTicket === todayIso() && venteOuverte", '{arriveeAuComptoir && (');
+dit('... l heure d arrivee repart avec le ticket (l effet, le ticket suivant, la vente remise a neuf)', 3, C.split('setHeureDArrivee(null);').length - 1);
+/* Un code du jour qui ne tient plus ne ferme pas le jugement ; la place qui
+   ne tient plus au rendez-vous choisi tombe, et se dit. */
+contient('la Caisse rejuge un code du jour qui ne tient plus, et ote la place au rendez-vous choisi', C,
+  'dejaUnCode: !!rituelDuTicket?.codeOffre && laPlaceTientIci(rituelDuTicket, offresDeLaBranche),',
+  'const a = sansPiece ? sansLaPlaceQuiNeTientPlus(lu, offresDeLaBranche, (r) => apptTotalXof(r, svcById)) : lu;',
+  'appointmentsStore.set((prev) => prev.map((x) => (x.id === a.id ? sansLaPlaceQuiNeTientPlus(x, offresDeLaBranche, (r) => apptTotalXof(r, svcById)) : x)));',
+  'setPlaceOtee(o ? { rdvId: lu.id, texte: ditLaPlaceOtee(o) } : null);', '{placeOtee && placeOtee.rdvId === apptToSettle && (', '{placeOtee.texte}');
 contient('la Caisse dit l heure hors de la plage d une ligne', C,
   'const plageDuTicket = !codeSaisi.trim() && !jugeDuTicket ? horsDeSaPlage(offresDeLaBranche, venueDuTicketAJuger) : null;',
   '{plageDuTicket.texte}');
@@ -484,12 +616,55 @@ dit('la fenetre ecrit la remise par un seul chemin (series et rendez-vous)', [2,
 /* Son prochain rituel. */
 contient('son prochain rituel : le compte, une seule remise, relu au toucher', B,
   'const juge = lOffreDuJourAuTrone(offres, {', '      prixConvenus,\n      autreRemise: famPctA(iso) > 0 || tarif.gesteAuPanier,\n      rdvs: carnet,',
-  'leMercrediDeLaPlace(p.iso, appointmentsStore.get())',
+  'leMercrediDeLaPlace(p.iso, p.heure, appointmentsStore.get())',
   'famPctDeLaTete(famPctDuFoyer, { prixConvenus, abonnee: !!contratPourLaDate(subs, clientId, iso, plans) })',
   'const pct = tarif.gesteAuPanier || tarif.baseFamilleXof <= 0 ? 0 : famPctA(iso);',
   /* Une seule remise sur le rendez-vous de la carte : la place, ou la famille. */
   'remiseFamilleXof: mercredi ? 0 : familleXof(p.iso),',
   '{`${mercredi.phrase} · −${mercredi.offre.discountPct ?? 0} %`}', '&& !gesteSansRemise(sv) };');
+
+/* A SON HEURE (18 decembre 2026) : la carte juge la place a l'heure de la
+   place choisie, a la pose, a l'affichage et dans la liste ; deplacee avec
+   d'autres gestes, la place qui ne tient plus tombe. */
+contient('son prochain rituel juge la place a son heure', B,
+  'const leMercrediDeLaPlace = (iso: string, heure: string, carnet: readonly Appointment[] = tous) => {',
+  'branchId: branch.id, dateIso: iso, heure, serviceIds: ids, aujourdhui,',
+  'leMercrediDeLaPlace(p.iso, p.heure, appointmentsStore.get())',
+  'leMercrediDeLaPlace(carte.place.iso, carte.place.heure)',
+  'const mercredi = leMercrediDeLaPlace(p.iso, p.heure);',
+  ': sansLaPlaceQuiNeTientPlus({ ...lu, date: f.place.iso, time: f.place.heure }, offres, (r) => apptTotalXof(r, byId));');
+dit('... aucun appel sans son heure', [], (B.match(/leMercrediDeLaPlace\([^)]*\)/g) ?? []).filter((x) => !/heure/.test(x)));
+
+/* UNE PLACE NE SURVIT PAS A SON DEPLACEMENT (18 decembre 2026) : chaque
+   chemin du Trone qui reecrit la date ou l'heure d'un rendez-vous passe par
+   `sansLaPlaceQuiNeTientPlus` ; « Defaire » et « Annuler » rendent la place. */
+contient('le foyer qui se deplace ote la place qui ne tient plus ; Defaire la rend', FG,
+  'appointmentsStore.set((prev) => sansLesPlacesQuiNeTiennentPlus(appliqueLeDeplacement(prev, d), d.map((x) => x.id), offres, o.lePrix)',
+  'o: { seulementElle?: boolean; lePrix: (a: Appointment) => number | undefined },',
+  'return lesMarquesDeLaPlace(rdvs, d.length ? d.map((x) => x.id) : [appt.id], offersStore.get());',
+  'appointmentsStore.set((prev) => remetsLesMarquesDeLaPlace(prev, marques));',
+  'ditLesPlacesOtees(appointmentsStore.get(), marques, offersStore.get());');
+contient('le calendrier : le glisser ote la place, Defaire la rend, le texte le dit', CAL,
+  'const marques = lesMarquesAvantLeDeplacement(a, next);',
+  'const n = deplaceAvecLeFoyer(a, next, { lePrix: (r) => apptTotalXof(r, byId) });',
+  'const otee = placesOteesDites(marques);', "${otee ? ` ${otee}` : ''}",
+  'setADefaire({ avant, marques, texte:',
+  '    appointmentsStore.set((prev) => defaisLeDeplacement(prev, d.avant));\n    remetsLesPlaces(d.marques);\n');
+contient('Perle : le deplacement ote la place, Annuler la rend, la note le dit', AG,
+  'const marques = lesMarquesAvantLeDeplacement(rdv, { date: place.iso, time: place.heure });',
+  'deplaceAvecLeFoyer(rdv, { date: place.iso, time: place.heure }, { lePrix: (r) => apptTotalXof(r, byId) });',
+  'if (a && avant) deplaceAvecLeFoyer(a, avant, { lePrix: (r) => apptTotalXof(r, byId) });',
+  '      if (a && avant) remetsLesPlaces(etape.marques ?? []);\n',
+  '{otee && <p className="tra-agent__note">{otee}</p>}');
+dit('... chaque deplacement par le foyer lit le prix', [], [CAL, AG].flatMap((src) => src.match(/deplaceAvecLeFoyer\([^;]*\);/g) ?? []).filter((x) => !x.includes('lePrix')));
+contient('Proposer une autre date : la place qui ne tient plus tombe, et se dit', DB,
+  'sansLaPlaceQuiNeTientPlus({ ...x, date: proposeFor.date, time: proposeFor.time }, offres, (r) => apptTotalXof(r, byId));',
+  "...leDeplace(x), status: 'en attente',",
+  'const otee = ditLesPlacesOtees([leDeplace(a)], lesMarquesDeLaPlace([a], [a.id], offres), offres);', '<span>{otee}</span>');
+contient('la fenetre : elle et le foyer qui suit perdent la place qui ne tient plus', S,
+  'const bougent = [...new Set([appt.id, ...d.map((x) => x.id)])];',
+  'if (marques.length) appointmentsStore.set((prev) => sansLesPlacesQuiNeTiennentPlus(prev, bougent, offresDeLaMaison, (r) => apptTotalXof(r, byId)));',
+  'const otee = ditLesPlacesOtees(appointmentsStore.get(), marques, offresDeLaMaison);');
 
 /* Le rendez-vous du foyer. */
 contient('le foyer : la famille tete par tete, jamais sur le Rituel Sowa', F,
@@ -522,8 +697,21 @@ contient('la carte : direction seule, ecrit l offre du magasin, dit qui la lit',
 contient('la carte regle les heures : deux menus, toute la journee, le refus', K,
   'data-places="heures"', '<option value="">Toute la journée</option>', 'HEURES_DE_LA_PLAGE.slice(0, -1)', 'HEURES_DE_LA_PLAGE.slice(1)',
   'const refus = refusDeLaPlage({ de, a });', "ecris({ heures: null }, 'Toute la journée : l’heure du rendez-vous ne compte plus.')",
-  'ecris({ heures: { de, a } },', 'posePlage(de, aSaisi || finParDefaut(de));',
+  'ecris({ heures: { de, a } },', 'posePlage(de, plageIllisible ? (aSaisi > de ? aSaisi : finParDefaut(de)) : (aSaisi || finParDefaut(de)));',
   "{plageDite ? `, ${plageDite},` : ''}");
+/* Une plage posee mais illisible (18 decembre 2026) : le menu « de » le dit,
+   « Toute la journee » la retire vraiment ; une fin illisible laisse le menu
+   « a » vide. « Seulement un jour vide » se dit tel que l'offre le porte, sans
+   commande pour le changer. */
+contient('la carte dit une plage illisible, et une fin illisible', K,
+  'const plageIllisible = !!r.heures && !plageDite;',
+  'value={plageIllisible ? PLAGE_ILLISIBLE : deSaisi}',
+  '{plageIllisible && <option value={PLAGE_ILLISIBLE} disabled>Plage illisible</option>}',
+  '{!aSaisi && <option value="" disabled>Fin illisible</option>}');
+contient('la carte dit le jour vide tel qu il est', K,
+  "r.jourVide ? 'Seulement un jour où personne d’autre n’a réservé.' : 'Chaque jour coché, même s’il a déjà des rendez-vous.'",
+  "{r.jourVide ? 'Un jour encore vide' : 'Chaque jour coché'}");
+dit('... sans commande pour le jour vide', false, /ecris\(\{[^}]*jourVide/.test(K));
 const corps = K.slice(K.indexOf('export function CartePlacesLimitees'));
 const premierRetour = corps.search(/\n\s+(if \([^\n]*\) )?return\b/);
 const dernierCrochet = Math.max(...[...corps.matchAll(/\buse[A-Z]\w*\(/g)].map((m) => m.index ?? -1));

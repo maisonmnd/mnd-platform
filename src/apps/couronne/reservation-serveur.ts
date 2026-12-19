@@ -38,7 +38,7 @@ export type DemandeALaMaison = {
 
 export type ReponseDeLaMaison =
   | { etat: 'pose'; rdvs: Appointment[]; ferme: boolean }
-  | { etat: 'refus'; raison: 'prise' | 'place-partie' | 'refusee' }
+  | { etat: 'refus'; raison: 'prise' | 'place-partie' | 'hors-plage' | 'refusee' }
   | { etat: 'injoignable' };
 
 /** Ce que le serveur a rendu, relu. Un refus de place se dit « prise » ; la
@@ -54,6 +54,8 @@ export function reponseDeLaMaisonLue(data: unknown): ReponseDeLaMaison {
   }
   const e = String(x?.error ?? '');
   if (e === 'places_limitees') return { etat: 'refus', raison: 'place-partie' };
+  /* La remise ne vaut pas à cette heure (18 décembre 2026) : le jour garde ses places. */
+  if (e === 'hors_plage') return { etat: 'refus', raison: 'hors-plage' };
   if (/^creneau_/.test(e)) return { etat: 'refus', raison: 'prise' };
   if (e === 'prestation_inconnue' || e === 'prestation_hors_fenetre' || e === 'tete' || e === 'rate_limited') return { etat: 'refus', raison: 'refusee' };
   return { etat: 'injoignable' };

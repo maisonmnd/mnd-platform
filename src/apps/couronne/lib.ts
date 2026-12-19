@@ -22,11 +22,11 @@ import {
   carteDesPlaces, creneauxLibres, joursDeLaFenetre, minutesDeHhmm as toMin, placesDuJour, type CreneauOccupe,
 } from '../../shared/agenda-pur';
 import { blocagesStore, plagesBloquees } from '../../shared/blocages';
-import { useOffers, offerLiveNow, porteSurLeJourDeLaVenue, porteSurLHeureDeLaVenue, type InstantOffer } from '../../shared/offers';
+import { useOffers, offerLiveNow, porteSurLeJourDeLaVenue } from '../../shared/offers';
 import { t, langue } from './i18n';
 import { useReleve } from './releve';
 import {
-  aucuneRemisePour, carteDesPlacesDeLaRemise, fondsLaFenetre, formulesQuiCourent, lesTetesReunies,
+  aucuneRemisePour, carteDesPlacesDeLaRemise, fondsLaFenetre, formulesQuiCourent, lesTetesReunies, paraitAuRail,
   type CarteDesPlacesDeLaRemise, type TeteALaRemise,
 } from './places-pure';
 import { boutiqueOuverte } from '../../shared/boutique-pur';
@@ -841,13 +841,15 @@ export function useLiveOffers(): { offers: Offer[]; endMin: number | null } {
   const lg = langue();
   return useMemo(() => {
     if (aucuneRemise) return { offers: [], endMin: null };
-    const live = all.filter((o) => o.branchId === branch.id && offerLiveNow(o, now));
-    /* UNE OFFRE BORNÉE EN HEURES NE PRÉ-REMPLIT PAS SA REMISE NON PLUS —
-       18 décembre 2026 (« de 16h à 18h », Yéman). Un pourcentage pré-rempli
-       vaudrait à toute heure, 10 h comprise : la remise ne se pose qu'avec
-       l'heure du rendez-vous. Sans plage, rien ne change. */
-    const sansRemiseHorsPlage = (o: InstantOffer): InstantOffer => (porteSurLHeureDeLaVenue(o) ? { ...o, discountPct: 0 } : o);
-    const offers = live.map(sansRemiseHorsPlage).map((o, i): Offer => ({
+    /* UNE OFFRE BORNÉE EN HEURES SANS JOURS DE LA VENUE NE PARAÎT PAS —
+       18 décembre 2026 (« de 16h à 18h », Yéman ; places-pure,
+       `paraitAuRail`). Son pourcentage pré-rempli vaudrait à toute heure,
+       10 h comprise, et sans lui la carte promettrait une remise que rien ne
+       pose. Bornée en jours (Places limitées), elle paraît et ne pré-remplit
+       rien (plus bas) : Reserver juge son heure. Le compte à rebours ne lit
+       que les offres qui paraissent. Sans plage, rien ne change. */
+    const live = all.filter((o) => o.branchId === branch.id && offerLiveNow(o, now) && paraitAuRail(o));
+    const offers = live.map((o, i): Offer => ({
       id: o.id,
       tag: o.tag,
       deal: o.deal,

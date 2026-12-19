@@ -343,16 +343,15 @@ export type RdvDuDiagnostic = {
 };
 
 export type RaisonSansPlace =
-  | 'posee' | 'couverte' | 'autre-code' | 'hors-plage' | 'sans-date-de-pose' | 'hors-horizon' | 'jour-pris' | 'places-prises'
-  | 'ecartee' | 'autre-remise' | 'porte' | 'inexpliquee';
+  | 'posee' | 'couverte' | 'autre-code' | 'sans-date-de-pose' | 'hors-horizon' | 'jour-pris' | 'places-prises'
+  | 'ecartee' | 'autre-remise' | 'porte' | 'hors-plage' | 'inexpliquee';
 export const RAISONS_SANS_PLACE: readonly RaisonSansPlace[] = [
-  'posee', 'couverte', 'autre-code', 'hors-plage', 'sans-date-de-pose', 'hors-horizon', 'jour-pris', 'places-prises', 'ecartee', 'autre-remise', 'porte', 'inexpliquee',
+  'posee', 'couverte', 'autre-code', 'sans-date-de-pose', 'hors-horizon', 'jour-pris', 'places-prises', 'ecartee', 'autre-remise', 'porte', 'hors-plage', 'inexpliquee',
 ];
 export const RAISON_DITE: Record<RaisonSansPlace, string> = {
   posee: 'la place posée, avec son code',
   couverte: 'couvert par un abonnement, un forfait ou une série',
   'autre-code': 'un autre code déjà posé',
-  'hors-plage': 'pris à une heure hors de la plage de l’offre',
   'sans-date-de-pose': 'sans date de pose : la raison ne se lit pas',
   'hors-horizon': 'pris plus tôt que l’horizon des places',
   'jour-pris': 'le jour avait déjà un rendez-vous (« seulement un jour vide »)',
@@ -360,6 +359,7 @@ export const RAISON_DITE: Record<RaisonSansPlace, string> = {
   ecartee: '« Ne pas l’appliquer » touché au Trône',
   'autre-remise': 'une autre remise déjà posée (famille, la main)',
   porte: 'pris par WhatsApp, Opale ou Onyx, qui ne posent pas l’offre',
+  'hors-plage': 'pris à une heure hors de la plage de l’offre',
   inexpliquee: 'rien dans le rendez-vous n’explique l’absence du code',
 };
 
@@ -382,8 +382,10 @@ const poseAvant = (autre: RdvDuDiagnostic, r: RdvDuDiagnostic): boolean => !autr
     HORS DE LA PLAGE (18 décembre 2026, « le mercredi et le samedi de 16h à
     18h », Yéman) : un rendez-vous d'un de ses jours qui commence hors de la
     plage d'heures de l'offre (`lHeureTombeBien`, offres-pur) ne pouvait pas
-    la prendre ; il le dit, juste après un autre code, avant tout ce qui
-    tient au jour ou à la pose. Une offre sans plage ne lit pas l'heure. */
+    la prendre ; il le dit APRÈS toutes les autres raisons, juste avant
+    « inexpliquée » (relecture du 18 décembre 2026) : un jour pris, une
+    place prise, un écart ou une porte se lisent d'abord, l'heure n'explique
+    que ce qui restait sans raison. Une offre sans plage ne lit pas l'heure. */
 export function pourquoiPasDePlace(
   offre: OffreCodee & { id?: string; branchId?: string },
   rdvs: readonly RdvDuDiagnostic[],
@@ -409,7 +411,6 @@ export function pourquoiPasDePlace(
       if (porteLOffre(offre, r)) return 'posee';
       if (r.coveredBySub || !!r.forfait || (r.seriesIndex ?? 1) > 1) return 'couverte';
       if (codeNormalise(r.codeOffre)) return 'autre-code';
-      if (!lHeureTombeBien(offre, r.time)) return 'hors-plage';
       const pose = jourIso(r.creeLe);
       if (!pose) return 'sans-date-de-pose';
       const horizon = Math.floor(offre.horizonJours ?? 0);
@@ -422,6 +423,7 @@ export function pourquoiPasDePlace(
       if (r.horsOffreDuJour) return 'ecartee';
       if (remiseDeLaMain(r)) return 'autre-remise';
       if (r.source === 'assistant' || r.source === 'whatsapp') return 'porte';
+      if (!lHeureTombeBien(offre, r.time)) return 'hors-plage';
       return 'inexpliquee';
     })();
     parRaison[raison] += 1;

@@ -1785,6 +1785,7 @@ var REFUS_DITS = {
   "deja-un-rdv": "elle a déjà un rendez-vous à venir : déplacer celui-là, ou en ajouter un second si la consigne le dit",
   pris: "l’autre assistant tient déjà cette cliente ce jour",
   "modifie-entre-temps": "le rendez-vous a été modifié entre-temps : relis-le",
+  "remise-au-trone": "rien n’est déplacé : sa remise Places limitées ne vaut pas à ce moment et son prix est déjà figé par un versement ; le déplacement se fait au Trône",
   "rdv-inconnu": "ce rendez-vous n’existe pas",
   "rdv-clos": "ce rendez-vous n’est plus à venir (honoré ou annulé)",
   "numero-invalide": "la fiche n’a pas de numéro de téléphone lisible",
@@ -2135,7 +2136,7 @@ function reponseDuPont(o) {
 var notificationDuPont = (nomDe, nomPour) => ({ titre: `Un message pressé attend ${nomPour}`, corps: `${nomDe} a déposé un message sur le pont ; ${nomPour} dort. Relancez-le d'un clic.` });
 
 // scripts/serveur/assistants-maison.ts
-var VERSION = "2026-12-15-c · Opale au Trône : le résultat d un geste dit ce qui part à la cliente (pourLaCliente, assistantsPrevenus au lieu de sent) ; opale.tour (le cron chaque minute quand une consigne l attend), les consignes d Opale lues et faites sans ordinateur, jour et nuit ; rdv.deplacer signe equipe quand le Trône deplace ; consigne.lire ne rend pas ce que le Trône tient";
+var VERSION = "2026-12-18-a · les places limitees qui ne suivent pas (0304) : deplacer_rdv lit le refus de la base ; deplace la ou sa remise ne vaut plus, le rendez-vous perd sa place comme au Trone (remiseOtee), un prix deja fige se deplace au Trone (remise-au-trone) ; plus jamais lu modifie-entre-temps ; 2026-12-15-c · Opale au Trône : le résultat d un geste dit ce qui part à la cliente (pourLaCliente, assistantsPrevenus au lieu de sent) ; opale.tour (le cron chaque minute quand une consigne l attend), les consignes d Opale lues et faites sans ordinateur, jour et nuit ; rdv.deplacer signe equipe quand le Trône deplace ; consigne.lire ne rend pas ce que le Trône tient";
 var BRANCHE_PHARE = "br-40r6u6frno";
 var ECRAN = "Les assistants";
 var ADRESSE_DES_ASSISTANTS = "/trone/#/assistants";
@@ -2834,9 +2835,21 @@ async function rdvSousVerrou(s, d) {
   return { ok: true, ligne };
 }
 async function ecrisLeRdv(s, ligne, data) {
-  const { data: ecrit } = await s.sb.from("appointments").update({ data }).eq("id", ligne.id).eq("updated_at", ligne.updated_at).select("id, updated_at");
+  return (await ecrisLeRdvOuLeRefus(s, ligne, data)).ecrit;
+}
+async function ecrisLeRdvOuLeRefus(s, ligne, data) {
+  const { data: ecrit, error } = await s.sb.from("appointments").update({ data }).eq("id", ligne.id).eq("updated_at", ligne.updated_at).select("id, updated_at");
   const rows = ecrit ?? [];
-  return rows[0] ?? null;
+  return { ecrit: rows[0] ?? null, refusDesPlaces: !!error && /PLACES_LIMITEES/.test(String(error.message ?? "")) };
+}
+function sansLaMarqueDeLaPlace(data) {
+  if (typeof data.priceXof === "number") return null;
+  const { codeOffre: _c, offreId: _o, horsOffreDuJour: _h, remisesLignes, ...reste } = data;
+  const lignes = Array.isArray(remisesLignes) ? remisesLignes.map((r) => {
+    const l = r && typeof r === "object" ? r : null;
+    return l && Number(l.xof ?? 0) > 0 ? { xof: Number(l.xof) } : null;
+  }) : [];
+  return lignes.some(Boolean) ? { ...reste, remisesLignes: lignes } : reste;
 }
 async function rdvDeplacer(s, moi, d) {
   const date = d.date;
@@ -2853,8 +2866,16 @@ async function rdvDeplacer(s, moi, d) {
     time,
     ...signeEquipe ? { deplaceLe: (/* @__PURE__ */ new Date()).toISOString(), deplacePar: "equipe", deplaceDe: { date: avant.date, time: avant.time } } : {}
   };
-  const ecrit = await ecrisLeRdv(s, v.ligne, apres);
-  if (!ecrit) return refus("modifie-entre-temps", 409);
+  let essai = await ecrisLeRdvOuLeRefus(s, v.ligne, apres);
+  let remiseOtee = false;
+  if (!essai.ecrit && essai.refusDesPlaces) {
+    const sansElle = sansLaMarqueDeLaPlace(apres);
+    if (!sansElle) return refus("remise-au-trone", 409);
+    essai = await ecrisLeRdvOuLeRefus(s, v.ligne, sansElle);
+    remiseOtee = !!essai.ecrit;
+  }
+  const ecrit = essai.ecrit;
+  if (!ecrit) return refus(essai.refusDesPlaces ? "remise-au-trone" : "modifie-entre-temps", 409);
   const maintenantMs = Date.now();
   const heure = heureDite(date, time, maintenantMs);
   let sent = 0;
@@ -2871,7 +2892,13 @@ async function rdvDeplacer(s, moi, d) {
     branchId: v.ligne.branch_id,
     champs: [{ champ: "Date", avant: avant.date, apres: date }, { champ: "Heure", avant: avant.time, apres: time }]
   });
-  return rendu({ rdvId: v.ligne.id, updatedAt: ecrit.updated_at, sent, defaire: defaireDuDeplacement(v.ligne.id, { date: avant.date, time: avant.time }, { date, time }) });
+  return rendu({
+    rdvId: v.ligne.id,
+    updatedAt: ecrit.updated_at,
+    sent,
+    defaire: defaireDuDeplacement(v.ligne.id, { date: avant.date, time: avant.time }, { date, time }),
+    ...remiseOtee ? { remiseOtee: true, remiseDite: "la remise Places limitées est ôtée : elle ne vaut pas à ce moment ; défaire ne la rend pas" } : {}
+  });
 }
 async function rdvAnnuler(s, moi, d) {
   const v = await rdvSousVerrou(s, d);

@@ -14,14 +14,15 @@ import { fmtMoney } from '../../../../shared/currency';
 import { bornesDuSalon, appointmentsStore, type Appointment } from '../../../../shared/agenda';
 import { ditLeLieu } from '../../../../shared/at-your-home-pur';
 import {
-  PayStatusPill, RdvModal, ReminderBell, addDaysISO, apptDueXof, apptDurationMin, apptLabelDit, apptPayState, frShort, fromISO, pad2, timeToMin, toISO, todayISO,
+  PayStatusPill, RdvModal, ReminderBell, addDaysISO, apptDueXof, apptDurationMin, apptLabelDit, apptPayState, apptTotalXof, frShort, fromISO, pad2, timeToMin, toISO, todayISO,
   useBranchAppointmentsAvecEssais, useBranchClients, useServicesById, useClefDuTarif, type RdvInitial,
 } from './_shared';
 import { adresseDeLaVente } from '../vente/caisse/adresse-de-la-caisse-pur';
 import { retourDuCalendrier, vueDemandee } from '../vente/caisse/les-entrees-de-la-vente-pur';
 import { EnDirect } from './EnDirect';
 import { FactureDepliee } from './FactureDepliee';
-import { deplaceAvecLeFoyer, quiSuit } from './foyer-gestes';
+import { deplaceAvecLeFoyer, lesMarquesAvantLeDeplacement, placesOteesDites, quiSuit, remetsLesPlaces } from './foyer-gestes';
+import type { MarqueDeLaPlace } from './places-au-trone-pur';
 import { useStaff as useMyStaff } from '../../../../shared/auth';
 import { useSettings } from '../../../../shared/settings';
 import { staffAccessStore } from '../equipe/data';
@@ -279,7 +280,7 @@ export default function Calendrier() {
      un moment (`aDefaire`). */
   type Depot = { a: Appointment; next: { date: string; time: string; master: string } };
   const [aTrancher, setATrancher] = useState<(Depot & { texte: string }) | null>(null);
-  const [aDefaire, setADefaire] = useState<{ avant: AvantLeDeplacement[]; texte: string } | null>(null);
+  const [aDefaire, setADefaire] = useState<{ avant: AvantLeDeplacement[]; marques: MarqueDeLaPlace[]; texte: string } | null>(null);
   const defaireTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
   useEffect(() => () => { if (defaireTimer.current) clearTimeout(defaireTimer.current); }, []);
 
@@ -347,14 +348,18 @@ export default function Calendrier() {
   /** LE DÉPLACEMENT, ÉCRIT, et sa photo d'avant pour « Défaire ». */
   const deplace = ({ a, next }: Depot, note: string | null) => {
     const avant = avantLeDeplacement(appointmentsStore.get(), posesDuDepot({ a, next }).map((p) => p.id));
+    /* La place qui ne tient plus à sa nouvelle heure tombe ; « Défaire »
+       la rend (18 décembre 2026). */
+    const marques = lesMarquesAvantLeDeplacement(a, next);
     const suit = quiSuit(a);
-    const n = deplaceAvecLeFoyer(a, next);
+    const n = deplaceAvecLeFoyer(a, next, { lePrix: (r) => apptTotalXof(r, byId) });
     setATrancher(null);
     setHint(null);
     if (n === 0) return;
     const foyer = n > 1 && suit ? ` ${suit} suit, chacune à son fauteuil ; seulement elle : dans sa fenêtre.` : '';
+    const otee = placesOteesDites(marques);
     if (defaireTimer.current) clearTimeout(defaireTimer.current);
-    setADefaire({ avant, texte: `Rituel déplacé à ${frShort(next.date)} · ${next.time}.${foyer}${note ? ` ${note}` : ''}` });
+    setADefaire({ avant, marques, texte: `Rituel déplacé à ${frShort(next.date)} · ${next.time}.${foyer}${otee ? ` ${otee}` : ''}${note ? ` ${note}` : ''}` });
     defaireTimer.current = setTimeout(() => setADefaire(null), DUREE_DU_DEFAIRE_MS);
   };
 
@@ -408,6 +413,7 @@ export default function Calendrier() {
     const d = aDefaire;
     if (!d) return;
     appointmentsStore.set((prev) => defaisLeDeplacement(prev, d.avant));
+    remetsLesPlaces(d.marques);
     if (defaireTimer.current) clearTimeout(defaireTimer.current);
     setADefaire(null);
     flashHint('Déplacement défait : le rituel est revenu à sa place.');

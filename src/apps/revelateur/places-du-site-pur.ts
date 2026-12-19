@@ -119,6 +119,21 @@ export function offreDesPlacesOuverte<T extends OffreCodee & { branchId?: string
   return null;
 }
 
+/** LE BANDEAU DU HAUT TIENT-IL SA PROMESSE ? — 18 décembre 2026. Pour une
+    offre bornée en heures, il promet « de 16 h à 18 h · Places limitées » :
+    il ne se montre que si cette plage se dit (une plage illisible ne
+    promet rien) et qu'un jour de l'horizon porte encore la remise sur l'une
+    de ses heures libres (`unJourLaPorte`, lu par `offreDuJourSurSesHeures`).
+    Sans plage, la règle d'avant : un jour lu a une place, et c'est tout. */
+export function leBandeauTient(
+  o: { heuresDeLaVenue?: HeuresDeLaVenue | null } | null | undefined,
+  unJourLaPorte: boolean,
+): boolean {
+  if (!o) return false;
+  if (!porteSurLHeureDeLaVenue(o)) return true;
+  return laPlageDite(o) !== '' && unJourLaPorte;
+}
+
 /** « −15 % », ou rien : jamais « −0 % » pour une offre qui ne dit pas son taux. */
 const pctDit = (o: { discountPct?: number } | null | undefined): string => {
   const p = Math.round(o?.discountPct ?? 0);

@@ -71,7 +71,7 @@ import { heureDuMessage, momentDuMessage } from '../../../../shared/salle-des-en
 import { contratPourLaDate, usePlans, useStaff, useSubscribers } from '../equipe/data';
 import { useOffers } from '../../../../shared/offers';
 import { ceQueRetireLeMercredi, gesteSansRemise, poseLOffreDuJour } from '../../../../shared/offres-pur';
-import { ditLaPlaceDuRdv, famPctDeLaTete, lOffreDuJourAuTrone } from '../clients/places-au-trone-pur';
+import { ditLaPlaceDuRdv, famPctDeLaTete, lOffreDuJourAuTrone, sansLaPlaceQuiNeTientPlus } from '../clients/places-au-trone-pur';
 import { regimeTarifaire } from '../../../../shared/pricing';
 import { prochainDejaPose } from '../../../../shared/reprise-nue';
 import { appelDe } from '../../../../shared/civilite';
@@ -79,7 +79,7 @@ import { DEVISE_COMPLETE } from '../../../../shared/identite';
 import { TexteFon } from '../../../../ds/fon';
 import { referenceDuRendezVous, texteDeLaConfirmation } from '../../../../shared/lien-du-rdv-pur';
 import {
-  addDaysISO, apptDurationMin, apptNetXof, brutDuRituel, fmtDureeCourte, RdvModal, tarifsDuRituel, timeToMin, useServicesById, type RdvInitial,
+  addDaysISO, apptDurationMin, apptNetXof, apptTotalXof, brutDuRituel, fmtDureeCourte, RdvModal, tarifsDuRituel, timeToMin, useServicesById, type RdvInitial,
 } from '../clients/_shared';
 import { laSuiteImposeeDuRituel } from '../clients/actions';
 import { heureHabituelle, placesDuJour, type Occupant } from '../clients/rdv-fluide-pur';
@@ -533,11 +533,15 @@ export function SonProchainRituel({ clientId, serviceIds, jour, longueur, rituel
      UNE SEULE REMISE remplace « la plus forte des deux » : jamais pour une
      tête aux prix convenus, abonnée à cette date, de la famille d'un foyer
      remisé, ni sur un rituel qui porte un geste offert. Jamais sur La
-     Retouche comprise, déjà offerte. */
-  const leMercrediDeLaPlace = (iso: string, carnet: readonly Appointment[] = tous) => {
+     Retouche comprise, déjà offerte.
+     À SON HEURE (18 décembre 2026, « le mercredi et le samedi de 16h à 18h »,
+     Yéman) : une offre bornée en heures se juge à l'heure de la place. Sans
+     elle, la carte ne montrait ni ne posait jamais la remise, et la Caisse la
+     posait ensuite : le prix dit à la cliente n'était pas celui payé. */
+  const leMercrediDeLaPlace = (iso: string, heure: string, carnet: readonly Appointment[] = tous) => {
     if (!tarif || imposee || ids.length === 0) return null;
     const juge = lOffreDuJourAuTrone(offres, {
-      branchId: branch.id, dateIso: iso, serviceIds: ids, aujourdhui,
+      branchId: branch.id, dateIso: iso, heure, serviceIds: ids, aujourdhui,
       couvertParAbonnement: !!contratPourLaDate(subs, clientId, iso, plans),
       prixConvenus,
       autreRemise: famPctA(iso) > 0 || tarif.gesteAuPanier,
@@ -574,7 +578,7 @@ export function SonProchainRituel({ clientId, serviceIds, jour, longueur, rituel
     if (imposee) {
       return { ...imposee.suite, id, date: p.iso, time: p.heure, sansConfirmation: true, numeroAPrevenir: imposee.suite.numeroAPrevenir ?? numero, ...marqueDeLaPose(quiRef.current, new Date().toISOString()) };
     }
-    const mercredi = leMercrediDeLaPlace(p.iso, appointmentsStore.get());
+    const mercredi = leMercrediDeLaPlace(p.iso, p.heure, appointmentsStore.get());
     const rdv = leRendezVousDuProchainRituel({
       id,
       branchId: branch.id,
@@ -620,8 +624,11 @@ export function SonProchainRituel({ clientId, serviceIds, jour, longueur, rituel
     } else if (f.genre === 'deplacer') {
       const lu = appointmentsStore.get().find((a) => a.id === f.rdvId);
       if (!lu) return;
-      /* Ses gestes changés dans la fenêtre restent : seule la place bouge. */
-      const neuf = memesGestes(lu.serviceIds, ids) ? construis(f.place, f.rdvId) : { ...lu, date: f.place.iso, time: f.place.heure };
+      /* Ses gestes changés dans la fenêtre restent : seule la place bouge. Sa
+         place limitée tombe si la nouvelle date ou la nouvelle heure ne la
+         tient plus (18 décembre 2026, `sansLaPlaceQuiNeTientPlus`). */
+      const neuf = memesGestes(lu.serviceIds, ids) ? construis(f.place, f.rdvId)
+        : sansLaPlaceQuiNeTientPlus({ ...lu, date: f.place.iso, time: f.place.heure }, offres, (r) => apptTotalXof(r, byId));
       if (neuf) remplaceLeRendezVousDeLaCarte(neuf);
     } else if (f.genre === 'retirer') {
       retireLeRendezVousDeLaCarte(f.rdvId);
@@ -841,7 +848,7 @@ export function SonProchainRituel({ clientId, serviceIds, jour, longueur, rituel
      en clair (`nomCourtDuSoinDit`) ; le nom nu reste à ce qui s'écrit. */
   const nomDe = (l: readonly string[]) => l.map((id) => { const sv = byId.get(id); return sv ? nomCourtDuSoinDit(sv) : ''; }).filter(Boolean).join(' + ');
   const longueurDite = LONGUEURS.find((l) => l.id === longueur)?.label ?? longueur;
-  const mercrediIci = carte.place && !posee ? leMercrediDeLaPlace(carte.place.iso) : null;
+  const mercrediIci = carte.place && !posee ? leMercrediDeLaPlace(carte.place.iso, carte.place.heure) : null;
   const familleIci = carte.place && !posee && !mercrediIci ? familleXof(carte.place.iso) : 0;
   const rdvMontre = posee ?? (carte.dejaLa ? dejaPose ?? undefined : undefined);
   const gestesMontres = rdvMontre?.serviceIds ?? ids;
@@ -922,7 +929,7 @@ export function SonProchainRituel({ clientId, serviceIds, jour, longueur, rituel
       <div className="trv-prochain__trois" role="group" aria-label={titre}>
         {places.map((p: PlaceDuProchainRituel) => {
           /* LE PRIX DE CETTE PLACE : celui des places limitées quand il la couvre. */
-          const mercredi = leMercrediDeLaPlace(p.iso);
+          const mercredi = leMercrediDeLaPlace(p.iso, p.heure);
           const enGrand = !!carte.place && memePlace(carte.place, p) && !carte.retire;
           return (
             <button

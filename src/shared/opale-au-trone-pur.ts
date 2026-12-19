@@ -279,6 +279,7 @@ const REFUS_DITS: Record<string, string> = {
   'deja-un-rdv': 'elle a déjà un rendez-vous à venir : déplacer celui-là, ou en ajouter un second si la consigne le dit',
   pris: 'l’autre assistant tient déjà cette cliente ce jour',
   'modifie-entre-temps': 'le rendez-vous a été modifié entre-temps : relis-le',
+  'remise-au-trone': 'rien n’est déplacé : sa remise Places limitées ne vaut pas à ce moment et son prix est déjà figé par un versement ; le déplacement se fait au Trône',
   'rdv-inconnu': 'ce rendez-vous n’existe pas',
   'rdv-clos': 'ce rendez-vous n’est plus à venir (honoré ou annulé)',
   'numero-invalide': 'la fiche n’a pas de numéro de téléphone lisible',

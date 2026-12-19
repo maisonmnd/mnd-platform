@@ -188,7 +188,7 @@ function lesRegles(d, c, k) {
     { ...base, id: 'p13', date: '2026-11-04', creeLe: '2026-11-01T09:00:00Z' },
   ]);
   egal('le diagnostic : neuf rendez-vous concernes (ni samedi, ni annule, ni geste non couvert, ni avant la saison)', 9, diag.rdvs);
-  egal('chacun sa raison (p2 : une place restait, rien ne l explique)', { posee: 1, couverte: 1, 'autre-code': 0, 'hors-plage': 0, 'sans-date-de-pose': 1, 'hors-horizon': 1, 'jour-pris': 1, 'places-prises': 0, ecartee: 1, 'autre-remise': 1, porte: 1, inexpliquee: 1 }, diag.parRaison);
+  egal('chacun sa raison (p2 : une place restait, rien ne l explique)', { posee: 1, couverte: 1, 'autre-code': 0, 'sans-date-de-pose': 1, 'hors-horizon': 1, 'jour-pris': 1, 'places-prises': 0, ecartee: 1, 'autre-remise': 1, porte: 1, 'hors-plage': 0, inexpliquee: 1 }, diag.parRaison);
   const plein = d.pourquoiPasDePlace({ ...offre, jourVideSeulement: false, placesParJour: 1 }, [
     { ...base, id: 'q1', date: '2026-11-10', creeLe: '2026-11-08T09:00:00Z', offreId: 'of-p' },
     { ...base, id: 'q2', date: '2026-11-10', creeLe: '2026-11-09T09:00:00Z' },
@@ -199,8 +199,9 @@ function lesRegles(d, c, k) {
   /* HORS DE LA PLAGE (18 decembre 2026). Yeman : « Change l'offre de saison
      de mardi a Vendredi a 2 jours le mercredi et le samedi de 16h a 18h ».
      Un rendez-vous d'un de ses jours qui commence hors de la plage (ou sans
-     heure connue) ne pouvait pas la prendre : il le dit, juste apres un autre
-     code. Une offre sans plage ne lit pas l'heure. */
+     heure connue) ne pouvait pas la prendre : il le dit APRES toutes les
+     autres raisons, juste avant « inexpliquee » (relecture du 18 decembre
+     2026). Une offre sans plage ne lit pas l'heure. */
   const soir = { ...offre, joursDeLaVenue: ['Mer', 'Sam'], jourVideSeulement: false, heuresDeLaVenue: { de: '16:00', a: '18:00' } };
   const pose = '2026-11-08T09:00:00Z';
   const hp = d.pourquoiPasDePlace(soir, [
@@ -217,8 +218,18 @@ function lesRegles(d, c, k) {
     [hp.rdvs, hp.parRaison['hors-plage'], hp.parRaison.inexpliquee, hp.parRaison.posee, hp.parRaison['autre-code'], hp.parRaison.couverte]);
   egal('... une offre sans plage ne dit jamais l heure', 0,
     d.pourquoiPasDePlace({ ...soir, heuresDeLaVenue: undefined }, [{ ...base, id: 'h9', date: '2026-11-11', time: '07:00', creeLe: pose }]).parRaison['hors-plage']);
-  egal('... la raison se dit, et se range apres un autre code', ['pris à une heure hors de la plage de l’offre', 3],
-    [d.RAISON_DITE['hors-plage'], d.RAISONS_SANS_PLACE.indexOf('hors-plage')]);
+  egal('... la raison se dit, et se range juste avant inexpliquee', ['pris à une heure hors de la plage de l’offre', 10, 11],
+    [d.RAISON_DITE['hors-plage'], d.RAISONS_SANS_PLACE.indexOf('hors-plage'), d.RAISONS_SANS_PLACE.indexOf('inexpliquee')]);
+  /* Hors de la plage ET ecarte, ou pris par WhatsApp, ou sans date de pose :
+     l'autre raison se lit d'abord, l'heure n'explique que ce qui restait. */
+  const hp2 = d.pourquoiPasDePlace(soir, [
+    { ...base, id: 'h10', date: '2026-11-11', time: '10:00', creeLe: pose, horsOffreDuJour: true },
+    { ...base, id: 'h11', date: '2026-11-11', time: '10:00', creeLe: pose, source: 'whatsapp' },
+    { ...base, id: 'h12', date: '2026-11-11', time: '10:00' },
+    { ...base, id: 'h13', date: '2026-11-11', time: '10:00', creeLe: pose, remisesLignes: [{ pct: 10 }] },
+  ]);
+  egal('... l ecart, la porte, la date de pose et la main passent avant l heure', [0, 1, 1, 1, 1],
+    [hp2.parRaison['hors-plage'], hp2.parRaison.ecartee, hp2.parRaison.porte, hp2.parRaison['sans-date-de-pose'], hp2.parRaison['autre-remise']]);
 
   /* LES REMISES SANS CODE */
   const sc = d.remisesSansCode([

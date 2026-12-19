@@ -202,10 +202,20 @@ export const peutEncoreSeDeplacer = (a: { deplacements?: unknown; deplaceLe?: un
     liée à aucun jour. Un autre jour : la place limitée était celle de ce
     jour-là, elle ne suit pas ; l'offre d'un jour de la semaine (le mercredi
     de la Maison) suit quand le nouveau jour en est un ; l'offre d'une saison
-    suit. Une offre qu'on ne retrouve plus : dans le doute, pas de remise. */
+    suit. Une offre qu'on ne retrouve plus : dans le doute, pas de remise.
+
+    ET À SA NOUVELLE HEURE (18 décembre 2026, « le mercredi et le samedi de
+    16h à 18h », Yéman) : la remise d'une offre bornée en heures
+    (`lieeALHeure`) ne suit qu'une heure de sa plage (`heureTombeBien`),
+    MÊME LE MÊME JOUR. Une place tenue ne survit pas à une heure sortie de
+    sa plage, quelle que soit l'heure où elle a été prise. Sans plage (les
+    deux absents), l'heure ne compte pas, comme avant ; la remise de
+    bienvenue non plus. */
 export function remiseGardeeAuDeplacement(o: {
   aUneRemise: boolean; memeJour: boolean; bienvenue: boolean; offreConnue: boolean; aPlaces: boolean; lieeAuJour: boolean; tombeBien: boolean;
+  lieeALHeure?: boolean; heureTombeBien?: boolean;
 }): boolean {
+  if (o.aUneRemise && !o.bienvenue && o.lieeALHeure && !o.heureTombeBien) return false;
   if (!o.aUneRemise || o.memeJour || o.bienvenue) return true;
   if (!o.offreConnue || o.aPlaces) return false;
   return !o.lieeAuJour || o.tombeBien;

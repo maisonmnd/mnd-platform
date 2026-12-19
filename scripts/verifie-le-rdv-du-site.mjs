@@ -144,8 +144,13 @@ export const PANNES = [
   ['le calendrier propose les jours ou la remise ne suit pas', DS, '    const heures = suit(iso) ? jours[iso].filter((h) => suit(iso, h)) : [];\n', '    const heures = jours[iso];\n'],
   /* Les heures de la venue (18 decembre 2026, « le mercredi et le samedi de 16h a 18h ») */
   ['le calendrier propose les heures hors de la plage', DS, 'jours[iso].filter((h) => suit(iso, h))', 'jours[iso]'],
-  ['la place bornee suit a toute heure du jour', DS, ' && (bienvenue || heure === undefined || !offre || !priseDansSaPlage || lHeureTombeBien(offre, heure));', ';'],
-  ['une place prise avant la plage ne bouge plus', DS, "const priseDansSaPlage = !!offre && lHeureTombeBien(offre, String(a.time ?? ''));", 'const priseDansSaPlage = !!offre;'],
+  ['la place bornee suit a toute heure du jour', DS, '      : offre ? { lieeALHeure: porteSurLHeureDeLaVenue(offre), heureTombeBien: lHeureTombeBien(offre, heure) }\n', '      : offre ? {}\n'],
+  ['la regle de l attente oublie l heure', LES_DEUX_DE_L_ATTENTE, '  if (o.aUneRemise && !o.bienvenue && o.lieeALHeure && !o.heureTombeBien) return false;\n', ''],
+  /* La decision de la session (18 decembre 2026) : aucune exception pour une place prise avant la plage. */
+  ['une place prise avant la plage garde la regle d avant', DS, 'heureTombeBien: lHeureTombeBien(offre, heure) }', 'heureTombeBien: lHeureTombeBien(offre, heure) || !lHeureTombeBien(offre, sonHeure) }'],
+  ['des offres illisibles laissent changer l heure', DS, '        : error && marqueDUneOffre ? { lieeALHeure: true, heureTombeBien: heure === sonHeure } : {}),', '        : {}),'],
+  ['une offre retiree fige l heure', DS, '        : error && marqueDUneOffre ? { lieeALHeure: true, heureTombeBien: heure === sonHeure } : {}),', '        : marqueDUneOffre ? { lieeALHeure: true, heureTombeBien: heure === sonHeure } : {}),'],
+  ['une remise posee a la main se lie a l heure', DS, "  const marqueDUneOffre = !!String(a.offreId ?? '').trim() || !!codeNormalise(a.codeOffre);", '  const marqueDUneOffre = true;'],
   ['la page prend la limite pour une panne', DEPL, "    if (x.raison === 'trop_de_deplacements') return { etat: 'ferme', raison: 'limite' };\n", ''],
 ];
 

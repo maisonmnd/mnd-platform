@@ -9,8 +9,12 @@
    cycle à l'amorçage. */
 import { appointmentsStore, type Appointment } from '../../../../shared/agenda';
 import { clientsStore } from '../../../../shared/clients';
+import { offersStore } from '../../../../shared/offers';
 import { uid } from '../../../../shared/store';
 import { demandeEntre } from '../../../../ds/demande';
+import {
+  ditLesPlacesOtees, lesMarquesDeLaPlace, remetsLesMarquesDeLaPlace, sansLesPlacesQuiNeTiennentPlus, type MarqueDeLaPlace,
+} from './places-au-trone-pur';
 import {
   aLierAvec, appliqueLeDeplacement, autresDuFoyer, deplacementDuFoyer, lienDesRdvs, prenomDe, prenomsDits,
   questionDAnnulation,
@@ -38,19 +42,46 @@ export async function quiAnnuler(appt: Appointment, dit?: string): Promise<{ ids
 
 /** DÉPLACER AVEC LE FOYER — écrit le déplacement de `deplacementDuFoyer` et,
     s'il est dit, le maître de CE rendez-vous seul (chaque tête garde le
-    sien). Rend le nombre de rendez-vous déplacés, elle comprise. */
+    sien). Rend le nombre de rendez-vous déplacés, elle comprise.
+
+    LA PLACE QUI NE TIENT PLUS TOMBE (18 décembre 2026, « le mercredi et le
+    samedi de 16h à 18h », Yéman) : chaque rendez-vous déplacé hors des jours
+    ou de la plage de son offre du jour perd sa marque, et son prix figé
+    reprend ce qu'elle retirait (`sansLesPlacesQuiNeTiennentPlus`). `lePrix`
+    lit un rendez-vous sans prix figé : l'écran passe `apptTotalXof`, que ce
+    fichier ne peut pas importer (le cycle avec `_shared`). */
 export function deplaceAvecLeFoyer(
   appt: Appointment,
   vers: { date: string; time: string; master?: string },
-  o: { seulementElle?: boolean } = {},
+  o: { seulementElle?: boolean; lePrix: (a: Appointment) => number | undefined },
 ): number {
   const d = deplacementDuFoyer({ rdv: appt, rdvs: appointmentsStore.get(), date: vers.date, time: vers.time, seulementElle: o.seulementElle });
   const maitre = vers.master && vers.master !== appt.master ? vers.master : null;
   if (d.length === 0 && !maitre) return 0;
-  appointmentsStore.set((prev) => appliqueLeDeplacement(prev, d)
+  const offres = offersStore.get();
+  appointmentsStore.set((prev) => sansLesPlacesQuiNeTiennentPlus(appliqueLeDeplacement(prev, d), d.map((x) => x.id), offres, o.lePrix)
     .map((x) => (maitre && x.id === appt.id ? { ...x, master: maitre } : x)));
   return Math.max(d.length, 1);
 }
+
+/** CE QUE LE DÉPLACEMENT A ÔTÉ, gardé avant lui pour « Défaire » : la
+    marque et le prix de chaque rendez-vous du geste qui porte une place. */
+export function lesMarquesAvantLeDeplacement(appt: Appointment, vers: { date: string; time: string }, o: { seulementElle?: boolean } = {}): MarqueDeLaPlace[] {
+  const rdvs = appointmentsStore.get();
+  const d = deplacementDuFoyer({ rdv: appt, rdvs, date: vers.date, time: vers.time, seulementElle: o.seulementElle });
+  return lesMarquesDeLaPlace(rdvs, d.length ? d.map((x) => x.id) : [appt.id], offersStore.get());
+}
+
+/** « DÉFAIRE » OU « ANNULER LE DÉPLACEMENT » : la place ôtée revient, avec
+    son prix d'avant. */
+export function remetsLesPlaces(marques: readonly MarqueDeLaPlace[]): void {
+  if (marques.length === 0) return;
+  appointmentsStore.set((prev) => remetsLesMarquesDeLaPlace(prev, marques));
+}
+
+/** La phrase de la place ôtée par le déplacement, vide sinon. */
+export const placesOteesDites = (marques: readonly MarqueDeLaPlace[]): string =>
+  ditLesPlacesOtees(appointmentsStore.get(), marques, offersStore.get());
 
 /** « Le foyer suit : B. » — les prénoms des autres têtes du foyer de ce
     rendez-vous, dits ensemble ; vide hors foyer. */

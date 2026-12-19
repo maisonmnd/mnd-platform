@@ -10,6 +10,7 @@
    Le résumé d'une tuile et le panneau qu'elle ouvre lisent la même donnée ;
    le résumé se calcule ici pour s'éprouver sans React
    (`node scripts/verifie-sommaire.mjs`). */
+import { laPlageDite } from '../../../../shared/offres-pur';
 
 export type IdTuile =
   | 'heures' | 'whatsapp' | 'paiements' | 'envoyer'
@@ -191,13 +192,25 @@ export function joursDesPlacesDits(jours: readonly string[]): string {
   return dits.length === 1 ? dits[0] : `${dits.slice(0, -1).join(', ')} et ${dits[dits.length - 1]}`;
 }
 
-/** Le résumé de la tuile : les jours, les places, l'horizon, le pourcentage. */
-export function resumePlaces(r: { existe: boolean; active: boolean; jours: readonly string[]; places: number; horizon: number; pct: number }): { dit: string; etat: Etat } {
-  const dit = `${joursDesPlacesDits(r.jours)} · ${r.places} place${r.places > 1 ? 's' : ''} par jour · ${r.horizon} jours à l’avance · −${r.pct} %`;
+/** Le résumé de la tuile : les jours, la plage d'heures, les places,
+    l'horizon, le pourcentage. LA PLAGE SE DIT (18 décembre 2026) : « mer. et
+    sam. · de 16 h à 18 h · 2 places par jour · … » ; une plage posée mais
+    illisible se dit aussi, elle ne remise personne. */
+export function resumePlaces(r: {
+  existe: boolean; active: boolean; jours: readonly string[]; places: number; horizon: number; pct: number;
+  heures?: { de: string; a: string } | null;
+}): { dit: string; etat: Etat } {
+  const posee = r.heures !== undefined && r.heures !== null;
+  const plage = posee ? (laPlageDite({ heuresDeLaVenue: r.heures }) || 'plage illisible') : '';
+  const dit = [
+    joursDesPlacesDits(r.jours), plage,
+    `${r.places} place${r.places > 1 ? 's' : ''} par jour`, `${r.horizon} jours à l’avance`, `−${r.pct} %`,
+  ].filter(Boolean).join(' · ');
   if (!r.existe) return { dit, etat: { ton: 'neutre', dit: 'à poser' } };
   if (!r.active) return { dit, etat: { ton: 'neutre', dit: 'éteinte' } };
-  return r.jours.length === 0
-    ? { dit, etat: { ton: 'attention', dit: 'aucun jour' } }
+  if (r.jours.length === 0) return { dit, etat: { ton: 'attention', dit: 'aucun jour' } };
+  return plage === 'plage illisible'
+    ? { dit, etat: { ton: 'attention', dit: 'plage illisible' } }
     : { dit, etat: { ton: 'ok', dit: 'allumée' } };
 }
 

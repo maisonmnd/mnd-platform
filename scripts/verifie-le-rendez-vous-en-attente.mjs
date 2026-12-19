@@ -118,6 +118,11 @@ const PANNES = [
   /* ── Les deplacements ── */
   ['un rendez-vous se deplace trois fois', [PUR, DS, CONF], 'export const DEPLACEMENTS_AU_PLUS = 2;', 'export const DEPLACEMENTS_AU_PLUS = 3;'],
   ['la base deplace hors du verrou des poses', DEPL, "  perform pg_advisory_xact_lock(hashtext('pose'), hashtext(branche || ':' || p_date));\n", ''],
+  /* ── Les heures de la venue (18 decembre 2026, « le mercredi et le samedi de 16h a 18h ») ── */
+  ['une remise bornee suit hors de sa plage le meme jour', REGLE, '  if (o.aUneRemise && !o.bienvenue && o.lieeALHeure && !o.heureTombeBien) return false;\n', ''],
+  ['une remise bornee suit hors de sa plage si l heure se tait', REGLE, '  if (o.aUneRemise && !o.bienvenue && o.lieeALHeure && !o.heureTombeBien) return false;\n', '  if (o.aUneRemise && !o.bienvenue && o.lieeALHeure && o.heureTombeBien === false) return false;\n'],
+  ['Ma Couronne juge la place limitee sans son heure', DS, 'date: seances[0].date, heure: seances[0].time, serviceIds', 'date: seances[0].date, serviceIds'],
+  ['Ma Couronne juge la place limitee a l heure de sa derniere seance', DS, 'date: seances[0].date, heure: seances[0].time, serviceIds', 'date: seances[0].date, heure: seances[seances.length - 1].time, serviceIds'],
   /* ── Les autres surfaces ── */
   ['confirmation-rdv confirme une place en attente', CONF, '    .filter((a) => !estEnAttente(a));', '    .filter((a) => !!a);'],
   ['le webhook garde le bouton d une place en attente', WH, "    if (typeof rdv.attenduJusquAu === 'string' && rdv.attenduJusquAu.trim()) {", '    if (false) {'],

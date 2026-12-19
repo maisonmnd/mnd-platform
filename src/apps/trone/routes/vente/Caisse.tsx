@@ -75,7 +75,11 @@ import { tauxDe, tauxDuChoix } from '../../../../shared/frais-des-moyens-pur';
 import { NOTE_FRAIS_DE_CARTE, estLigneDeFraisDeCarte, estVersementDeFraisDeCarte, ligneDesFraisDeCarte, tauxDit } from '../../../../shared/frais-de-carte-pur';
 import type { MoyenLu } from '../../../../shared/ia-capture-pur';
 import { useStaff, adresseDe, useSubscribers, usePlans, contratPourLaDate } from '../equipe/data';
-import { ditLaPlaceDuRdv, ditLeGesteSansRemise, famPctDeLaTete, horsDeSaPlage, lOffreDuJourAuTrone } from '../clients/places-au-trone-pur';
+import {
+  ditLaPlaceDuRdv, ditLaPlaceOtee, ditLeGesteSansRemise, famPctDeLaTete, horsDeSaPlage, laPlaceTientIci, lHeureDuTicket, lOffreDuJourAuTrone, offreDuJourDuRdv,
+  sansLaPlaceQuiNeTientPlus,
+} from '../clients/places-au-trone-pur';
+import { porteSurLHeureDeLaVenue } from '../../../../shared/offres-pur';
 import { caisseProposee, caissesAuChoix, deviseDuMoyen, familleDuMoyen, peutChangerLaCaisse, poseLaCaisse } from '../../../../shared/caisses-des-caissiers-pur';
 import { identiteCourante } from '../../../../shared/journal';
 import { DeposerUneCapture } from './DeposerUneCapture';
@@ -278,6 +282,21 @@ export default function Caisse() {
   const [fxCode, setFxCode] = useState('EUR');
   const [fxRate, setFxRate] = useState(String(rateToXof('EUR') || ''));
   const [clientId, setClientId] = useState('');
+  /* ══ L'HEURE D'ARRIVÉE, FIGÉE — 18 décembre 2026 ═════════════════════════
+     Une cliente de passage se juge à son heure d'arrivée, pas à l'heure du
+     rendu : arrivée à 17 h 50, encaissée à 18 h 10, elle garde la remise de
+     16 h à 18 h. L'heure se fige quand la vente s'ouvre (une cliente
+     choisie, une ligne posée), se corrige d'un geste (« Arrivée »), et
+     repart avec le ticket. */
+  const [heureDArrivee, setHeureDArrivee] = useState<string | null>(null);
+  const venteOuverte = !!clientId || Object.keys(cart).length > 0;
+  useEffect(() => {
+    if (venteOuverte && heureDArrivee === null) setHeureDArrivee(heureDuComptoir());
+    else if (!venteOuverte && heureDArrivee !== null) setHeureDArrivee(null);
+  }, [venteOuverte, heureDArrivee]);
+  /* La place qui ne tient plus au rendez-vous choisi, ôtée : la phrase dite
+     au ticket, tant que ce rendez-vous reste choisi. */
+  const [placeOtee, setPlaceOtee] = useState<{ rdvId: string; texte: string } | null>(null);
   /* LA LONGUEUR TRAVAILLEE. Le comptoir vend aussi hors carnet : sans ce choix,
      un soin facture a la longueur sortirait toujours au prix de son repli.
      Mi-Long par defaut — le cas courant au fauteuil. */
@@ -395,8 +414,19 @@ export default function Caisse() {
     if (!id) return;
     /* L'avis d'une pièce née pendant la vente valait pour le rituel d'avant. */
     setAvisDeLaPieceNee(null);
-    const a = carnet.find((x) => x.id === id);
-    if (!a) return;
+    const lu = carnet.find((x) => x.id === id);
+    if (!lu) return;
+    /* LA PLACE QUI NE TIENT PLUS NE S'ENCAISSE PAS (18 décembre 2026) : un
+       rendez-vous qui porte la place d'un jour ou d'une heure qu'il a
+       quittés la perd ici, comme au calendrier (`sansLaPlaceQuiNeTientPlus`) ;
+       le ticket part de son prix sans elle, et le dit. */
+    const sansPiece = !pieceDuRendezVous(lu, invoices) && !lu.momentEnTrois;
+    const a = sansPiece ? sansLaPlaceQuiNeTientPlus(lu, offresDeLaBranche, (r) => apptTotalXof(r, svcById)) : lu;
+    if (a !== lu) {
+      appointmentsStore.set((prev) => prev.map((x) => (x.id === a.id ? sansLaPlaceQuiNeTientPlus(x, offresDeLaBranche, (r) => apptTotalXof(r, svcById)) : x)));
+      const o = offreDuJourDuRdv(lu, offresDeLaBranche);
+      setPlaceOtee(o ? { rdvId: lu.id, texte: ditLaPlaceOtee(o) } : null);
+    }
     /* UN RITUEL OFFERT, UN FORFAIT QUI A BOUGÉ s'encaissent ici depuis V7 (la
        fenêtre « Encaisser le rituel » est retirée) : la pièce va à celle qui
        offre ; le forfait se dit, et se reporte au même taux d'un toucher. */
@@ -935,11 +965,18 @@ export default function Caisse() {
      pas une remise bornée). La même heure sert au jugement de l'offre du
      jour, au code tapé et à son refus : le ticket et la pièce ne peuvent pas
      se contredire. Une offre sans plage ne la lit pas. */
-  const heureDuTicket: string | null = rituelDuTicket ? (rituelDuTicket.time || null)
-    : venueDuTicket === todayIso() ? heureDuComptoir() : null;
+  const heureDuTicket: string | null = lHeureDuTicket({
+    rituel: rituelDuTicket ?? null, venue: venueDuTicket, aujourdhui: todayIso(), arrivee: heureDArrivee, maintenant: heureDuComptoir(),
+  });
+  /* « Arrivée 16:20 » au ticket : une cliente de passage aujourd'hui, quand
+     une offre de la maison se borne en heures. */
+  const arriveeAuComptoir = !rituelDuTicket && venueDuTicket === todayIso() && venteOuverte
+    && offresDeLaBranche.some((o) => o.active && porteSurLHeureDeLaVenue(o));
   const venueDuTicketAJuger = {
     branchId: branch.id, dateIso: venueDuTicket, heure: heureDuTicket, serviceIds: lignesRemisables.map((l) => l.serviceId), aujourdhui: todayIso(),
-    dejaUnCode: !!rituelDuTicket?.codeOffre,
+    /* UN CODE DU JOUR QUI NE TIENT PLUS NE FERME PAS LE JUGEMENT (18 décembre
+       2026) : sa date ou son heure a quitté l'offre, la place se rejuge. */
+    dejaUnCode: !!rituelDuTicket?.codeOffre && laPlaceTientIci(rituelDuTicket, offresDeLaBranche),
     couvertParAbonnement: !!rituelDuTicket?.coveredBySub || (rituelDuTicket?.seriesIndex ?? 1) > 1 || abonneeDuTicket,
     forfait: !!rituelDuTicket?.forfait,
     ecartee: !!rituelDuTicket?.horsOffreDuJour || mercrediEcarteSur === cleDuTicket,
@@ -1491,6 +1528,8 @@ export default function Caisse() {
     setAvisDeLaDate(null);
     setAvisDeLaReprise(null);
     setAvisDeLaPieceNee(null);
+    setPlaceOtee(null);
+    setHeureDArrivee(null);
     /* Les moyens du serveur (V2) : rien ne reste de la vente d'avant. */
     setOptionServeur(null);
     setPieceEmise(null);
@@ -2301,6 +2340,9 @@ export default function Caisse() {
   /** APRÈS L'ENCAISSEMENT, LE TICKET REPART À NEUF (le même geste pour une
       pièce neuve et pour une pièce reprise, V3). */
   const remetsLaVenteANeuf = () => {
+    /* L'heure d'arrivée repart avec le ticket (18 décembre 2026). */
+    setPlaceOtee(null);
+    setHeureDArrivee(null);
     setDonneStr('');
     setCart({});
     setTraceCaisse({});
@@ -4537,6 +4579,22 @@ export default function Caisse() {
                   <span style={{ fontFamily: 'var(--font-sans)', fontSize: 12, color: 'var(--copper-700)', display: 'inline-flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
                     L’offre du jour n’est pas appliquée à ce ticket.
                     <button type="button" className="mnd-btn mnd-btn--ghost mnd-btn--sm" onClick={() => setMercrediEcarteSur(null)}>L’appliquer</button>
+                  </span>
+                )}
+                {/* L'HEURE D'ARRIVÉE (18 décembre 2026) : figée à l'ouverture, corrigée d'un geste. */}
+                {arriveeAuComptoir && (
+                  <label className="trv-arrivee" style={{ fontFamily: 'var(--font-sans)', fontSize: 12, color: 'var(--ink-soft)', display: 'inline-flex', alignItems: 'center', gap: 6 }}>
+                    Arrivée
+                    <input
+                      className="mnd-input" type="time" value={heureDArrivee ?? ''} style={{ width: 96 }}
+                      onChange={(e) => { if (/^\d{2}:\d{2}$/.test(e.target.value)) setHeureDArrivee(e.target.value); }}
+                      aria-label="Heure d’arrivée de la cliente"
+                    />
+                  </label>
+                )}
+                {placeOtee && placeOtee.rdvId === apptToSettle && (
+                  <span className="trv-places" style={{ fontFamily: 'var(--font-sans)', fontSize: 12, color: 'var(--ink-soft)' }}>
+                    {placeOtee.texte}
                   </span>
                 )}
                 {/* L'HEURE HORS DE LA PLAGE (18 décembre 2026) : une ligne, sans bouton. */}

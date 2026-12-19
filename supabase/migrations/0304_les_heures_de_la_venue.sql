@@ -14,12 +14,13 @@
 -- (src/shared/offres-pur.ts), que les portes appliquent avant d'écrire.
 --
 -- CE QUE CETTE MIGRATION CHANGE, ET RIEN D'AUTRE :
---   1. `minutes_de_l_heure(text)` et `l_heure_tombe_bien(offre, heure)` : la
+--   1. `minutes_de_la_venue(text)` et `l_heure_tombe_bien(offre, heure)` : la
 --      règle, en SQL ;
 --   2. `garde_des_places_limitees()` (0154) : une écriture gardée (Ma
 --      Couronne, le site, les fonctions du serveur ; jamais le comptoir du
---      Trône) qui prend NOUVELLEMENT une place est refusée si son heure tombe
---      hors de la plage de l'offre : `PLACES_LIMITEES`. Et la place TENUE se
+--      Trône) qui prend NOUVELLEMENT une place, ou qui change l'heure d'une
+--      place tenue, est refusée si son heure tombe hors de la plage de
+--      l'offre : `PLACES_LIMITEES`. Et la place TENUE se
 --      reconnaît désormais à la ligne en base, pas seulement à `old` : un
 --      upsert passe d'abord par le déclencheur d'insertion, où `old` n'existe
 --      pas (voir le bloc). Tout le reste est recopié de 0154 à l'identique.
@@ -28,10 +29,13 @@
 -- ne bougent pas. Deux places le mercredi, c'est deux rendez-vous à la remise
 -- ce mercredi-là, dans la plage.
 --
--- UNE PLACE TENUE NE SE REJUGE TOUJOURS PAS EN BASE (règle de 0154, « une place
--- prise est gardée ») : une fonction du serveur qui déplace un rendez-vous dans
--- la même journée ne doit pas échouer pour une remise. Ce sont les portes qui
--- retirent la remise quand l'heure sort de la plage (`offreDuJourDeLaVenue`).
+-- UNE PLACE TENUE NE SURVIT PAS À UNE HEURE SORTIE DE LA PLAGE, à aucune porte
+-- gardée : la même journée, une heure changée hors de la plage est refusée
+-- comme une place neuve (`PLACES_LIMITEES … ne vaut pas à cette heure`). Une
+-- place tenue dont l'heure ne change pas ne se rejuge toujours pas (règle de
+-- 0154, « une place prise est gardée »). Les fonctions du serveur lisent ce
+-- refus : la cliente garde son rendez-vous et la main passe ; l'équipe et les
+-- assistants déplacent sans la remise, comme le Trône.
 --
 -- Prérequis : 0154. Rejouable (create or replace).
 -- ═══════════════════════════════════════════════════════════════════════════
@@ -40,7 +44,7 @@
 -- ── 1. LA RÈGLE DES HEURES, EN SQL ───────────────────────────────────────
 -- « 16:00 », « 16h », « 16 h 30 », « 9:05 » : minutes depuis minuit. Illisible :
 -- null, jamais une heure devinée (miroir de `minutesDeLHeure`).
-create or replace function public.minutes_de_l_heure(v text) returns int
+create or replace function public.minutes_de_la_venue(v text) returns int
 language plpgsql immutable set search_path = public as $$
 declare
   m text[];
@@ -78,16 +82,16 @@ begin
   if jsonb_typeof(o->'heuresDeLaVenue') <> 'object' then
     return false;
   end if;
-  de := public.minutes_de_l_heure(o->'heuresDeLaVenue'->>'de');
-  a := public.minutes_de_l_heure(o->'heuresDeLaVenue'->>'a');
+  de := public.minutes_de_la_venue(o->'heuresDeLaVenue'->>'de');
+  a := public.minutes_de_la_venue(o->'heuresDeLaVenue'->>'a');
   if de is null or a is null or de >= a then
     return false;
   end if;
-  h := public.minutes_de_l_heure(p_heure);
+  h := public.minutes_de_la_venue(p_heure);
   return h is not null and h >= de and h < a;
 end $$;
 
-revoke all on function public.minutes_de_l_heure(text) from public, anon, authenticated;
+revoke all on function public.minutes_de_la_venue(text) from public, anon, authenticated;
 revoke all on function public.l_heure_tombe_bien(jsonb, text) from public, anon, authenticated;
 
 
@@ -144,13 +148,23 @@ begin
   -- et refusée à coup sûr avec les heures, pour un rendez-vous que le
   -- comptoir avait déplacé hors de la plage. Lue par son identifiant, la
   -- ligne d'avant est la même dans les deux chemins.
+  --
+  -- UNE PLACE TENUE NE SURVIT PAS À UNE HEURE SORTIE DE LA PLAGE (18 décembre
+  -- 2026, la relecture) : la même journée, une heure changée qui sort de la
+  -- plage n'est plus « tenue » ; elle se juge comme une place neuve, et le
+  -- bloc qui suit la refuse. L'heure inchangée reste tenue, même si la plage
+  -- a bougé depuis la pose : une note, un paiement ou une confirmation n'ôte
+  -- jamais une place. Le comptoir du Trône n'est pas gardé (plus haut) : il ôte
+  -- lui-même la remise en déplaçant.
   select a.data into ancien from public.appointments a where a.id = new.id;
   if ancien is not null
      and coalesce(ancien->>'status', '') <> 'annulé'
      and left(coalesce(ancien->>'date', ''), 10) = jour
      and ((coalesce(o->>'id', '') <> '' and coalesce(ancien->>'offreId', '') = o->>'id')
           or (public.code_d_offre_normalise(o->>'code') <> ''
-              and public.code_d_offre_normalise(ancien->>'codeOffre') = public.code_d_offre_normalise(o->>'code'))) then
+              and public.code_d_offre_normalise(ancien->>'codeOffre') = public.code_d_offre_normalise(o->>'code')))
+     and (coalesce(ancien->>'time', '') = coalesce(new.data->>'time', '')
+          or public.l_heure_tombe_bien(o, new.data->>'time')) then
     return new;
   end if;
 
@@ -185,10 +199,10 @@ revoke all on function public.garde_des_places_limitees() from public, anon, aut
 -- ── Contrôle ───────────────────────────────────────────────────────────────
 -- Neuf « oui » attendus.
 select
-  public.minutes_de_l_heure('16:00') = 960 and public.minutes_de_l_heure('16h') = 960
-    and public.minutes_de_l_heure('16 h 30') = 990 and public.minutes_de_l_heure('9:05') = 545 as heures_lues,
-  public.minutes_de_l_heure('') is null and public.minutes_de_l_heure('25:00') is null
-    and public.minutes_de_l_heure('16:75') is null and public.minutes_de_l_heure('midi') is null as heures_illisibles,
+  public.minutes_de_la_venue('16:00') = 960 and public.minutes_de_la_venue('16h') = 960
+    and public.minutes_de_la_venue('16 h 30') = 990 and public.minutes_de_la_venue('9:05') = 545 as heures_lues,
+  public.minutes_de_la_venue('') is null and public.minutes_de_la_venue('25:00') is null
+    and public.minutes_de_la_venue('16:75') is null and public.minutes_de_la_venue('midi') is null as heures_illisibles,
   public.l_heure_tombe_bien('{"id":"x"}'::jsonb, '10:00') and public.l_heure_tombe_bien('{"id":"x"}'::jsonb, null) as sans_plage_toujours,
   public.l_heure_tombe_bien('{"heuresDeLaVenue":{"de":"16:00","a":"18:00"}}'::jsonb, '16:00')
     and public.l_heure_tombe_bien('{"heuresDeLaVenue":{"de":"16:00","a":"18:00"}}'::jsonb, '17:30') as dans_la_plage,
@@ -201,5 +215,6 @@ select
     and not public.l_heure_tombe_bien('{"heuresDeLaVenue":["16:00","18:00"]}'::jsonb, '17:00')
     and public.l_heure_tombe_bien('{"heuresDeLaVenue":null}'::jsonb, '10:00') as plage_illisible_vide,
   not has_function_privilege('anon', 'public.l_heure_tombe_bien(jsonb, text)', 'execute') as regle_au_serveur,
-  (select position('l_heure_tombe_bien(o, new.data->>''time'')' in pg_get_functiondef('public.garde_des_places_limitees()'::regprocedure)) > 0) as garde_aux_heures,
+  (select position('l_heure_tombe_bien(o, new.data->>''time'')' in pg_get_functiondef('public.garde_des_places_limitees()'::regprocedure)) > 0
+     and position('coalesce(ancien->>''time'', '''')' in pg_get_functiondef('public.garde_des_places_limitees()'::regprocedure)) > 0) as garde_aux_heures,
   (select count(*) from pg_trigger where tgname = 'places_limitees' and not tgisinternal) = 1 as declencheur_pose;

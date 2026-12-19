@@ -28,7 +28,7 @@ import {
 } from './lib';
 import { useOffers } from '../../shared/offers';
 import { codeNormalise, estAPlaces, laPlageDite, porteSurLHeureDeLaVenue } from '../../shared/offres-pur';
-import { estLaPlacePartie, laPlaceDuJour } from './places-pure';
+import { estHorsDeLaPlage, estLaPlacePartie, laPlaceDuJour } from './places-pure';
 import { etatDeLaSeance, seDeplaceEnLigne } from '../../shared/abonnee-pur';
 import { estSuggere } from '../../shared/rendez-vous-suggere-pur';
 import { etatDeLAttente } from '../../shared/rendez-vous-en-attente-pur';
@@ -300,16 +300,29 @@ export default function MesRendezVous({ onClose, onBook, toast, ouvrir, geste, o
      plage, même à sa date : déplacée de 16 h à 10 h, elle ne tient plus.
      `quand` : l'heure d'un créneau, ou les heures libres d'un jour pour le
      calendrier (le jour se marque si l'une tombe dans la plage). */
-  const laPlaceTientLe = (iso: string | undefined, quand: string | readonly string[]): boolean => !!iso && !!editing && !!placeTenue && !!laPlaceDuJour([placeTenue], {
+  const laPlaceVautLe = (iso: string | undefined, quand: string | readonly string[], sansRemiseDeLaTete: boolean): boolean => !!iso && !!editing && !!placeTenue && !!laPlaceDuJour([placeTenue], {
     branchId: editing.branchId,
     dateIso: iso,
     serviceIds: editing.serviceIds,
     carte: placesDeLaRemiseDe(branch.id),
     aujourdhui: today,
     ...(typeof quand === 'string' ? { heure: quand } : { heuresDuJour: quand }),
-    aucuneRemise,
+    aucuneRemise: sansRemiseDeLaTete,
     offreTenue: iso === editing.date ? placeTenue.id : undefined,
   });
+  /* Ce qu'elle VOIT : le cuivre et « −15 % », jamais aux prix convenus. */
+  const laPlaceTientLe = (iso: string | undefined, quand: string | readonly string[]): boolean => laPlaceVautLe(iso, quand, aucuneRemise);
+  /* ══ SA PLACE NE SURVIT PAS AU DÉPLACEMENT — 18 décembre 2026 ═════════
+     Décision de la session : une place tenue ne survit ni à une heure sortie
+     de la plage, ni à un jour sorti de ses jours. `deplacer_une_seance`
+     garde le code, l'offre et les remises de ligne, et la garde de la base ne
+     rejuge pas une place tenue le même jour : déplacée de 16 h à 10 h, elle
+     garderait sa remise à 10 h. La fonction ne sait pas ôter la marque ; Ma
+     Couronne ne PROPOSE donc que les jours et les heures où la place la suit
+     (la règle de l'offre, comme la base, sans regarder la tête). Pour un
+     autre moment, elle écrit à la Maison, qui déplace au Trône et ôte la
+     marque. */
+  const laPlaceLaSuit = (iso: string | undefined, quand: string | readonly string[]): boolean => laPlaceVautLe(iso, quand, false);
 
   const calCells = useMemo(() => {
     if (!editing) return [];
@@ -335,6 +348,17 @@ export default function MesRendezVous({ onClose, onBook, toast, ouvrir, geste, o
 
   const dayTimes =
     editing && selIso ? freeSlots(selIso, editing.master, durationOf(editing), others, services, branch.id, occupes) : [];
+  /* Les heures proposées : celles où sa place la suit, si elle en tient une
+     (18 décembre 2026) ; toutes les heures libres sinon, comme avant. */
+  const heuresProposees = placeTenue ? dayTimes.filter((h) => laPlaceLaSuit(selIso ?? undefined, h)) : dayTimes;
+  /* « Votre remise vaut de 16 h à 18 h : … » ; la plage illisible ne se dit
+     pas, elle ne prend aucune heure. */
+  const laRemiseVautA = (): string => {
+    const plage = laPlageDite(placeTenue);
+    return plage
+      ? t('Votre remise vaut {plage} : choisissez l’une de ces heures, ou écrivez à la Maison.', { plage })
+      : t('Votre remise ne vaut pas à cette heure : choisissez-en une autre, ou écrivez à la Maison.');
+  };
 
   const openEdit = (a: Appointment) => {
     setEditing(a);
@@ -347,6 +371,13 @@ export default function MesRendezVous({ onClose, onBook, toast, ouvrir, geste, o
      quand personne ne l'attend. Même chemin, même vérification, même aveu. */
   const reschedule = async (heure: string) => {
     if (!editing || !selIso) return;
+    /* JAMAIS UN MOMENT OÙ SA PLACE NE LA SUIT PAS (18 décembre 2026) : la
+       liste ne les propose pas ; un écran resté ouvert pendant que la Maison
+       règle son offre ne les envoie pas non plus. */
+    if (placeTenue && !laPlaceLaSuit(selIso, heure)) {
+      toast(aucuneRemise ? t('Pour ce jour, écrivez à la Maison.') : laRemiseVautA());
+      return;
+    }
     const a = editing;
     const iso = selIso;
     setEditing(null);
@@ -361,6 +392,11 @@ export default function MesRendezVous({ onClose, onBook, toast, ouvrir, geste, o
       toast(parLaMaison.raison === 'moins_de_24_h' ? t('À moins de 24 h, écrivez à la Maison : elle la déplace avec vous.')
         : parLaMaison.raison === 'fin' ? t('Cette date est après la fin de votre formule.')
           : parLaMaison.raison === 'place' ? t('Ce moment vient d’être pris. Choisissez-en un autre.')
+            /* HORS DE LA PLAGE (18 décembre 2026) : la garde refuse la remise
+               à cette heure. Ce n'est pas une place partie : le jour en garde,
+               à d'autres heures, et on le dit avec la plage. */
+            : estHorsDeLaPlage(parLaMaison.raison)
+              ? (aucuneRemise ? t('La Maison n’a pas pu déplacer cette séance. Écrivez-lui.') : laRemiseVautA())
             /* LA PLACE LIMITÉE PARTIE (4 novembre 2026) : le garde des places
                refuse ; rien ne bouge, et aucun prix ne change en silence. */
             : estLaPlacePartie(parLaMaison.raison)
@@ -573,18 +609,26 @@ export default function MesRendezVous({ onClose, onBook, toast, ouvrir, geste, o
                 if (c.day === null) return <span key={c.key} />;
                 /* Le jour où sa place limitée tient, en cuivre (4 novembre 2026). */
                 const tient = c.free && laPlaceTientLe(c.iso, c.heures);
+                /* Un jour où sa place ne la suit pas ne se choisit pas
+                   (18 décembre 2026) : la Maison le déplace avec elle. */
+                const horsDeSaPlace = c.free && !!placeTenue && !laPlaceLaSuit(c.iso, c.heures);
+                const libre = c.free && !horsDeSaPlace;
                 return (
                   <button
                     key={c.key}
-                    className={`mc-calday ${c.iso === selIso ? 'is-sel' : ''} ${c.free ? 'is-free' : 'is-off'}${tient ? ' is-offre' : ''}`}
+                    className={`mc-calday ${c.iso === selIso ? 'is-sel' : ''} ${libre ? 'is-free' : 'is-off'}${tient ? ' is-offre' : ''}`}
                     onClick={() => {
                       if (!c.free) { toast(t('Aucune disponibilité ce jour.')); return; }
+                      if (horsDeSaPlace) {
+                        toast(aucuneRemise ? t('Pour ce jour, écrivez à la Maison.') : t('Votre remise ne tient pas ce jour. Choisissez un jour en cuivre, ou écrivez à la Maison.'));
+                        return;
+                      }
                       setSelIso(c.iso!);
                     }}
                   >
                     {c.day}
                     {tient && <small className="mc-calday__offre">−{placeTenue?.discountPct ?? 0} %</small>}
-                    {c.free && c.iso !== selIso && !tient && <i />}
+                    {libre && c.iso !== selIso && !tient && <i />}
                   </button>
                 );
               })}
@@ -592,26 +636,37 @@ export default function MesRendezVous({ onClose, onBook, toast, ouvrir, geste, o
             <div className="mc-callegend">
               <span />{t('Jours avec créneaux libres')} · {fmtDuration(durationOf(editing))}
             </div>
-            {placeTenue && !aucuneRemise && (
-              <div className="mc-callegend mc-callegend--offre">
-                <span />{t('Places limitées : votre remise de {pct} % tient les jours en cuivre. Un autre jour, la Maison vous redit le prix en confirmant.', { pct: Math.round(placeTenue.discountPct ?? 0) })}
+            {/* LA LÉGENDE DIT SA PLAGE ET CE QUI RESTE À FAIRE (18 décembre
+                2026) : seuls les jours en cuivre se proposent ; pour un autre
+                moment, elle écrit à la Maison. Aux prix convenus, aucune
+                remise ne se dit. */}
+            {placeTenue && (aucuneRemise ? (
+              <div className="mc-callegend">
+                <span />{t('Pour un autre moment, écrivez à la Maison.')}
               </div>
-            )}
+            ) : (
+              <div className="mc-callegend mc-callegend--offre">
+                <span />{laPlageDite(placeTenue)
+                  ? t('Places limitées : votre remise de {pct} % tient les jours en cuivre, {plage}. Pour un autre moment, écrivez à la Maison.', { pct: Math.round(placeTenue.discountPct ?? 0), plage: laPlageDite(placeTenue) })
+                  : t('Places limitées : votre remise de {pct} % tient les jours en cuivre. Pour un autre jour, écrivez à la Maison.', { pct: Math.round(placeTenue.discountPct ?? 0) })}
+              </div>
+            ))}
 
             {selIso && (
               <div className="mc-fade" style={{ marginTop: 20 }}>
                 <div className="mc-micro-eyebrow" style={{ marginBottom: 10 }}>{dayLabelIso(selIso)} · {t('heures libres')}</div>
                 {/* SA REMISE A SES HEURES (18 décembre 2026) : le toucher
-                    déplace aussitôt, on le dit donc AVANT, en trois mots,
-                    « Remise de 16 h à 18 h », et seules ces heures-là disent
-                    « −15 % ». */}
-                {placeTenue && laPlageDite(placeTenue) && laPlaceTientLe(selIso, dayTimes) && (
+                    déplace aussitôt, on le dit donc AVANT : seules les heures
+                    de sa plage se proposent, « Votre remise vaut de 16 h à
+                    18 h : choisissez l’une de ces heures, ou écrivez à la
+                    Maison. » */}
+                {placeTenue && !aucuneRemise && laPlageDite(placeTenue) && heuresProposees.length > 0 && (
                   <div className="mc-callegend mc-callegend--offre" style={{ margin: '0 0 10px' }}>
-                    <span />{t('Remise {plage}', { plage: laPlageDite(placeTenue) })}
+                    <span />{laRemiseVautA()}
                   </div>
                 )}
                 <div className="mc-stack">
-                  {dayTimes.map((heure) => {
+                  {heuresProposees.map((heure) => {
                     /* Une offre sans plage vaut toute la journée : ses heures restent comme avant. */
                     const tientIci = porteSurLHeureDeLaVenue(placeTenue) && laPlaceTientLe(selIso, heure);
                     return (
@@ -624,11 +679,11 @@ export default function MesRendezVous({ onClose, onBook, toast, ouvrir, geste, o
                       </button>
                     );
                   })}
-                  {dayTimes.length === 0 && (
+                  {heuresProposees.length === 0 && (
                     <div className="mc-emptyline">{t('Plus de créneau ce jour, choisissez un autre jour.')}</div>
                   )}
                 </div>
-                {dayTimes.length > 0 && <HeuresDeCotonou />}
+                {heuresProposees.length > 0 && <HeuresDeCotonou />}
               </div>
             )}
             <div className="mc-footnote" style={{ textAlign: 'left', marginTop: 16 }}>

@@ -18,7 +18,7 @@ import { litLaPhrase, departage } from '../../shared/phrase-de-rendez-vous-pur';
 import { useSubscribers } from '../../shared/abonnements';
 import { useOffers } from '../../shared/offers';
 import { ditLesPlaces, gesteSansRemise, laPlageDite, porteSurLHeureDeLaVenue, poseLOffreDuJour, remiseFamilleDeLaTete } from '../../shared/offres-pur';
-import { laPlaceDuJour, laPlaceEstPartie, leChiffreDuPanier, pctDeLaLigne, placesLues, type LigneDuPanier } from './places-pure';
+import { laPlaceDuJour, laPlaceEstPartie, leChiffreDuPanier, lesPlacesAvecLaRemise, pctDeLaLigne, placesLues, type LigneDuPanier } from './places-pure';
 import { REGLES_DE_LA_MAISON } from '../../shared/abonnee-pur';
 import { useReleve } from './releve';
 import { askNotifyPermission, downloadIcs, notifyLocal, type IcsEvent } from '../../shared/ics';
@@ -373,7 +373,10 @@ export default function Booking({ prefill, onClose, toast, onVoirRdv }: Props) {
   /* LA PLACE PARTIE À L'ÉCRITURE : elle a choisi le tarif de la Maison ce
      jour-là, et la place ne s'y repose plus. */
   const [renonceLe, setRenonceLe] = useState<string | null>(null);
-  const [placePartie, setPlacePartie] = useState<{ iso: string; pct: number; online?: { apptId: string; transactionId: string; confirmed: boolean } } | null>(null);
+  /* `horsDeLaPlage` (18 décembre 2026) : la base a refusé la remise À CETTE
+     HEURE, pas parce que la dernière place est partie ; `plage` est celle de
+     la place (« de 16 h à 18 h »), vide quand elle ne se lit pas. */
+  const [placePartie, setPlacePartie] = useState<{ iso: string; pct: number; horsDeLaPlage?: { plage: string }; online?: { apptId: string; transactionId: string; confirmed: boolean } } | null>(null);
 
   /* ---- Prestations retenues (dans l'ordre du catalogue) et agrégats ---- */
   const selected = useMemo(
@@ -1146,6 +1149,17 @@ export default function Booking({ prefill, onClose, toast, onVoirRdv }: Props) {
           setPlacePartie({ iso: jour, pct: Math.max(0, Math.round(laPlace.discountPct ?? 0)), ...(online ? { online } : {}) });
           return;
         }
+        /* HORS DE LA PLAGE, dit par le serveur (18 décembre 2026) : comme
+           l'écriture directe plus bas, le jour garde ses places. */
+        if (parLaMaison.raison === 'hors-plage' && laPlace) {
+          setPaying(false);
+          acompteDeLaTentative.current = acompte;
+          setPlacePartie({
+            iso: sessionDates[0]?.iso ?? '', pct: Math.max(0, Math.round(laPlace.discountPct ?? 0)),
+            horsDeLaPlage: { plage: laPlageDite(laPlace) }, ...(online ? { online } : {}),
+          });
+          return;
+        }
         setPaying(false);
         toast(t('La réservation n’est pas partie. Vérifiez votre connexion, puis réessayez.'));
         return;
@@ -1181,7 +1195,20 @@ export default function Booking({ prefill, onClose, toast, onVoirRdv }: Props) {
           setPlacePartie({ iso: jour, pct: Math.max(0, Math.round(laPlace.discountPct ?? 0)), ...(online ? { online } : {}) });
           return;
         }
-        if ((verdict === 'echec' || verdict === 'place-partie') && !online?.confirmed) {
+        /* HORS DE LA PLAGE — 18 décembre 2026. La garde refuse la remise À
+           CETTE HEURE (l'offre a changé depuis l'écran) : le jour garde ses
+           places, rien ne se ferme ici. Elle choisit, comme pour la place
+           partie : le tarif de la Maison, ou une autre heure. */
+        if (verdict === 'hors-plage' && laPlace) {
+          setPaying(false);
+          acompteDeLaTentative.current = acompte;
+          setPlacePartie({
+            iso: sessionDates[0]?.iso ?? '', pct: Math.max(0, Math.round(laPlace.discountPct ?? 0)),
+            horsDeLaPlage: { plage: laPlageDite(laPlace) }, ...(online ? { online } : {}),
+          });
+          return;
+        }
+        if ((verdict === 'echec' || verdict === 'place-partie' || verdict === 'hors-plage') && !online?.confirmed) {
           console.warn('[mnd-couronne] réservation refusée :', error?.message);
           setPaying(false);
           toast(t('La réservation n’est pas partie. Vérifiez votre connexion, puis réessayez.'));
@@ -1288,8 +1315,8 @@ export default function Booking({ prefill, onClose, toast, onVoirRdv }: Props) {
   }, [prefill, step, paying, occupesCharges, selected.length, totalSessions, hasDeposit, prefIso, selIso, sessionDates, dayTimes]);
 
   /* ── LES SIX PROCHAINES PLACES pour les gestes choisis (écran express) ── */
-  const placesExpress = useMemo(() => {
-    if (vue !== EXPRESS || !selected.length || totalSessions > 1 || !occupesCharges) return [];
+  const lesProchaines = useMemo((): { jours: { iso: string; heures: { heure: string }[] }[]; places: { iso: string; place: { heure: string } }[] } => {
+    if (vue !== EXPRESS || !selected.length || totalSessions > 1 || !occupesCharges) return { jours: [], places: [] };
     /* Les jours comptés depuis aujourd'hui À COTONOU (26 novembre 2026). */
     const d0 = todayIso();
     const jours: { iso: string; heures: { heure: string }[] }[] = [];
@@ -1298,9 +1325,17 @@ export default function Booking({ prefill, onClose, toast, onVoirRdv }: Props) {
       const heures = freeSlots(iso, master, totalDuration, appts, tousServices, branch.id, occupes, teteDeLaCible);
       if (heures.length) jours.push({ iso, heures: heures.map((heure) => ({ heure })) });
     }
-    return prochainesPlaces(jours, 6);
+    return { jours, places: prochainesPlaces(jours, 6) };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [vue, selected.length, totalSessions, occupesCharges, master, totalDuration, appts, tousServices, branch.id, occupes, blocages, exceptions, reglages, teteDeLaCible]);
+  /* LA REMISE DANS LES PROCHAINES PLACES — 18 décembre 2026 (places-pure,
+     `lesPlacesAvecLaRemise`). Un jour proposé qui a une place à la remise à
+     d'autres heures (« de 16 h à 18 h ») montre la première heure libre de
+     sa plage, marquée « −15 % », au lieu de son après-midi : la cliente
+     pressée ne réserve plus 08:30 au plein tarif faute de voir 16:00. Jugé
+     au rendu, comme le cuivre de chaque pastille : les places lues de la
+     base arrivent après les murs. */
+  const placesExpress = lesPlacesAvecLaRemise(lesProchaines.places, lesProchaines.jours, (iso, heure) => !!laPlaceQuiCompte(iso, heure));
   const choisisLesGestes = (ids: string[]) => {
     setSelectedIds(ids);
     setSessionDates([]); setSelIso(null); setTime(null); setPlaceExpress(null);
@@ -1651,7 +1686,13 @@ export default function Booking({ prefill, onClose, toast, onVoirRdv }: Props) {
             Maison, ou un autre jour. Jamais un prix changé en silence. */}
         {placePartie && (
           <div className="mc-nontransmis" role="alert">
-            <b>{t('La dernière place à −{pct} % vient de partir.', { pct: placePartie.pct })}</b>
+            {/* HORS DE LA PLAGE (18 décembre 2026) : la remise ne vaut pas à
+                cette heure ; ce n'est pas la dernière place qui est partie. */}
+            <b>{placePartie.horsDeLaPlage
+              ? (placePartie.horsDeLaPlage.plage
+                ? t('Votre remise vaut {plage} : choisissez l’une de ces heures, ou écrivez à la Maison.', { plage: placePartie.horsDeLaPlage.plage })
+                : t('Votre remise ne vaut pas à cette heure : choisissez-en une autre, ou écrivez à la Maison.'))
+              : t('La dernière place à −{pct} % vient de partir.', { pct: placePartie.pct })}</b>
             <span>
               {t('Au tarif de la Maison, votre rituel est à {montant}.', { montant: ditLeChiffre(chiffreDe(selected, null)) })}
               {placePartie.online?.confirmed ? ` ${t('Votre acompte est bien reçu.')}` : ''}
@@ -1661,7 +1702,7 @@ export default function Booking({ prefill, onClose, toast, onVoirRdv }: Props) {
             </button>
             {!placePartie.online && (
               <button type="button" className="mc-textbtn" onClick={choisirUnAutreJour} disabled={paying}>
-                {t('Choisir un autre jour')}
+                {placePartie.horsDeLaPlage ? t('Choisir une autre heure') : t('Choisir un autre jour')}
               </button>
             )}
           </div>

@@ -136,6 +136,15 @@ const iso = (ms: number): string => new REEL(ms).toISOString();
     [true, true, true, true, true, false, false, false],
     [r({ aUneRemise: false, offreConnue: false }), r({ memeJour: true, aPlaces: true }), r({ bienvenue: true, offreConnue: false }), r({}),
       r({ lieeAuJour: true, tombeBien: true }), r({ lieeAuJour: true, tombeBien: false }), r({ aPlaces: true, lieeAuJour: true, tombeBien: true }), r({ offreConnue: false })]);
+  /* LES HEURES DE LA VENUE (18 decembre 2026, « le mercredi et le samedi de 16h a 18h », Yeman) :
+     une place tenue ne survit pas a une heure sortie de sa plage, meme le meme jour, quelle que soit
+     l heure ou elle a ete prise. Sans plage (rien de dit), l heure ne compte pas ; la bienvenue non plus. */
+  dit('A14b l heure au deplacement : le meme jour hors de la plage, non (dite ou muette) ; dans la plage, oui ; sans plage, bienvenue ou sans remise, l heure ne compte pas ; un autre jour, une place limitee ne suit toujours pas',
+    [false, false, true, true, true, true, false, false],
+    [r({ memeJour: true, aPlaces: true, lieeAuJour: true, lieeALHeure: true, heureTombeBien: false }), r({ memeJour: true, aPlaces: true, lieeALHeure: true }),
+      r({ memeJour: true, aPlaces: true, lieeAuJour: true, lieeALHeure: true, heureTombeBien: true }), r({ memeJour: true, aPlaces: true, lieeALHeure: false, heureTombeBien: false }),
+      r({ bienvenue: true, offreConnue: false, lieeALHeure: true, heureTombeBien: false }), r({ aUneRemise: false, offreConnue: false, lieeALHeure: true, heureTombeBien: false }),
+      r({ aPlaces: true, lieeAuJour: true, tombeBien: true, lieeALHeure: true, heureTombeBien: true }), r({ lieeAuJour: true, tombeBien: true, lieeALHeure: true, heureTombeBien: false })]);
   dit('A15 l acompte d un panier : chaque geste a son taux, zero sans taux, jamais sur un taux absurde', [6000, 0, 0, 13500],
     [acompteDesGestes([{ id: 'a', prixXof: 20000 }], { a: 30 }), acompteDesGestes([{ id: 'a', prixXof: 20000 }], {}),
       acompteDesGestes([{ id: 'a', prixXof: 20000 }], { a: 130 }), acompteDesGestes([{ id: 'a', prixXof: 20000 }, { id: 'b', prixXof: 15000 }], { a: 30, b: 50 })]);
@@ -206,6 +215,7 @@ const iso = (ms: number): string => new REEL(ms).toISOString();
       (reponseDeLaMaisonLue({ ok: false, error: 'creneau_pris' }) as any).raison, (reponseDeLaMaisonLue({ ok: false, error: 'places_limitees' }) as any).raison,
       (reponseDeLaMaisonLue({ ok: false, error: 'tete' }) as any).raison, reponseDeLaMaisonLue({ error: 'consentement' }).etat,
       reponseDeLaMaisonLue(null).etat, reponseDeLaMaisonLue({ ok: true, etat: 'confirme', rdvs: [{ id: 'rdv-1' }] }).etat]);
+  dit('A23b la remise hors de la plage se dit hors-plage (le jour garde ses places), jamais place-partie', 'hors-plage', (reponseDeLaMaisonLue({ ok: false, error: 'hors_plage' }) as any).raison);
 }
 
 /* ══ B. LA VRAIE FONCTION, CONTRE UNE BASE SIMULÉE ══════════════════════════ */
@@ -978,6 +988,46 @@ const idB3 = b3.corps.apptId as string;
   const b = rdvDe(parWhatsApp.corps.apptId);
   dit('B47 son oui note au comptoir, l acompte encore du : trois heures plus tard la place tient, l acompte reste attendu ; son oui par WhatsApp sans l acompte : la place se libere a son echeance',
     [6000, 'confirmé', 'acompte', false, 'annulé', 'liberee'], [a.depositXof, a.status, etatDeLAttente(a), 'placeLibereeLe' in a, b.status, etatDeLAttente(b)]);
+}
+
+/* B48. MA COURONNE, LA PLACE LIMITÉE À L'HEURE DE SA PREMIÈRE SÉANCE (18 décembre 2026,
+   « le mercredi et le samedi de 16h à 18h », Yéman). La remise se pose sur la première séance
+   envoyée, jugée à son jour ET à son heure (`seances[0].time`) : 16 h un mercredi, oui ; 10 h, non,
+   et une place attendue à 10 h se dit partie. Une série se juge sur sa première séance, jamais sur
+   une autre. Tout est inventé. */
+{
+  const offres = table('documents').find((d) => d.key === 'mnd_offers') as Ligne;
+  const offresDAvant = offres.data;
+  offres.data = [...offresDAvant, {
+    id: 'of-soir', active: true, code: 'SOIR15', discountPct: 15, serviceIds: ['sv-lavage'],
+    joursDeLaVenue: ['Mer', 'Sam'], heuresDeLaVenue: { de: '16:00', a: '18:00' }, placesParJour: 2, jourVideSeulement: false,
+  }];
+  const placesDAvant = RPC.places_de_la_remise;
+  RPC.places_de_la_remise = ({ p_debut }) => [{ jour: p_debut, offre: 'of-soir', places: 2 }];
+  RPC.une_seule_remise = () => ({ prixConvenus: false, abonnee: false, famille: false });
+  const corps = (seances: { date: string; time: string }[], plus: Record<string, unknown> = {}) => ({
+    couronne: 'reserver',
+    data: { pour: 'cl-awa', nom: 'Awa EXEMPLE', serviceIds: ['sv-lavage'], seances, maitre: 'Expert', placeAttendue: false, tarifDeLaMaison: false,
+      vu: { totalXof: 20000, remiseXof: 0, dureeMin: 60 }, ...plus },
+  });
+  const marque = (r: { statut: number; corps: any }) => (r.corps.rdvs ?? []).map((x: any) => [x.time, x.codeOffre ?? null, x.offreId ?? null, x.remisesLignes ?? null]);
+  const a16 = await appelle(corps([{ date: '2027-01-06', time: '16:00' }]), { cle: 'session-de-awa' });
+  const a10 = await appelle(corps([{ date: '2027-01-13', time: '10:00' }]), { cle: 'session-de-awa' });
+  const avantLAttendue = table('appointments').length;
+  const attendue = await appelle(corps([{ date: '2027-01-20', time: '10:00' }], { placeAttendue: true }), { cle: 'session-de-awa' });
+  const apresLAttendue = table('appointments').length;
+  const serieDu10 = await appelle(corps([{ date: '2027-01-27', time: '10:00' }, { date: '2027-01-09', time: '16:00' }]), { cle: 'session-de-awa' });
+  const serieDu17 = await appelle(corps([{ date: '2027-01-16', time: '17:00' }, { date: '2027-02-03', time: '10:00' }]), { cle: 'session-de-awa' });
+  dit('B48 Ma Couronne : la place limitee se juge a l heure de la premiere seance ; 16:00 un mercredi la pose, 10:00 non, et une place attendue a 10:00 se dit partie sans rien poser',
+    [[200, [['16:00', 'SOIR15', 'of-soir', [{ pct: 15 }]]], true], [200, [['10:00', null, null, null]], false], [409, 'hors_plage', 0]],
+    [[a16.statut, marque(a16), a16.corps.placeLimitee === true], [a10.statut, marque(a10), a10.corps.placeLimitee === true],
+      [attendue.statut, attendue.corps.error, apresLAttendue - avantLAttendue]]);
+  dit('B48b … une serie se juge sur sa premiere seance : a 10:00, rien sur aucune (pas meme le samedi a 16:00 qui suit) ; a 17:00 un samedi, la remise sur elle seule',
+    [[200, [['10:00', null, null, null], ['16:00', null, null, null]]], [200, [['17:00', 'SOIR15', 'of-soir', [{ pct: 15 }]], ['10:00', null, null, null]]]],
+    [[serieDu10.statut, marque(serieDu10)], [serieDu17.statut, marque(serieDu17)]]);
+  offres.data = offresDAvant;
+  RPC.places_de_la_remise = placesDAvant;
+  delete RPC.une_seule_remise;
 }
 
 /* ══ C. LES FICHIERS QUI TIENNENT LA MÊME RÈGLE ═════════════════════════════ */

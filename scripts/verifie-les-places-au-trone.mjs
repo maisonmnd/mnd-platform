@@ -27,6 +27,11 @@ const K = 'src/apps/trone/routes/systeme/CartePlacesLimitees.tsx';
 const U = 'src/apps/trone/routes/clients/Customers.tsx';
 const E = 'src/apps/trone/routes/vente/encaissement-pur.ts';
 const CF = 'src/apps/trone/routes/vente/caisse-fluide-pur.ts';
+/* Les chemins qui deplacent un rendez-vous (18 decembre 2026). */
+const CAL = 'src/apps/trone/routes/clients/Calendrier.tsx';
+const AG = 'src/apps/trone/shell/FenetreDeLAgent.tsx';
+const DB = 'src/apps/trone/routes/pilotage/Dashboard.tsx';
+const FG = 'src/apps/trone/routes/clients/foyer-gestes.ts';
 
 const PANNES = [
   /* Le Rituel Sowa ne prend aucune remise, meme posee a la main (4 novembre 2026). */
@@ -178,7 +183,7 @@ const PANNES = [
   { nom: 'le prochain rituel oublie les prix convenus', fichier: B,
     avant: '      prixConvenus,\n      autreRemise:', apres: '      autreRemise:' },
   { nom: 'le prochain rituel pose sur un carnet vieilli', fichier: B,
-    avant: 'leMercrediDeLaPlace(p.iso, appointmentsStore.get())', apres: 'leMercrediDeLaPlace(p.iso)' },
+    avant: 'leMercrediDeLaPlace(p.iso, p.heure, appointmentsStore.get())', apres: 'leMercrediDeLaPlace(p.iso, p.heure)' },
   { nom: 'le prochain rituel : la famille d une tete aux prix convenus', fichier: B,
     avant: 'famPctDeLaTete(famPctDuFoyer, { prixConvenus, abonnee: !!contratPourLaDate(subs, clientId, iso, plans) })', apres: 'famPctDuFoyer' },
   { nom: 'le prochain rituel pose la famille sur un geste offert', fichier: B,
@@ -253,6 +258,70 @@ const PANNES = [
     avant: 'const refus = refusDeLaPlage({ de, a });', apres: 'const refus = null;' },
   { nom: 'la carte sans « Toute la journée »', fichier: K,
     avant: '<option value="">Toute la journée</option>', apres: '' },
+
+  /* La relecture du 18 decembre 2026. */
+  { nom: 'le prochain rituel juge la place sans son heure', fichier: B,
+    avant: 'branchId: branch.id, dateIso: iso, heure, serviceIds: ids, aujourdhui,', apres: 'branchId: branch.id, dateIso: iso, serviceIds: ids, aujourdhui,' },
+  { nom: 'la place montree par la carte sans son heure', fichier: B,
+    avant: 'leMercrediDeLaPlace(carte.place.iso, carte.place.heure)', apres: "leMercrediDeLaPlace(carte.place.iso, '')" },
+  { nom: 'la carte deplace en gardant la place', fichier: B,
+    avant: ': sansLaPlaceQuiNeTientPlus({ ...lu, date: f.place.iso, time: f.place.heure }, offres, (r) => apptTotalXof(r, byId));',
+    apres: ': { ...lu, date: f.place.iso, time: f.place.heure };' },
+  { nom: 'une place deplacee dans la plage tombe quand meme', fichier: P,
+    avant: '  if (laPlaceTientIci(rdv, offres)) return rdv;\n', apres: '' },
+  { nom: 'une place survit a une heure hors de la plage', fichier: P,
+    avant: 'return !o || (laVenueTombeBien(o, rdv.date) && lHeureTombeBien(o, rdv.time));', apres: 'return !o || laVenueTombeBien(o, rdv.date);' },
+  { nom: 'la remise de la main tombe avec la place', fichier: P,
+    avant: 'remisesLignes: reste ? rdv.serviceIds.map((_, k) => main[k] ?? null) : undefined,', apres: 'remisesLignes: undefined,' },
+  { nom: 'le prix fige compte l arrondi du code deux fois apres un versement', fichier: P,
+    avant: 'const sansLArgent = (r: T): T => ({ ...r, priceXof: undefined, payments: undefined, paidXof: undefined } as T);',
+    apres: 'const sansLArgent = (r: T): T => ({ ...r, priceXof: undefined } as T);' },
+  { nom: 'le prix fige garde la remise otee', fichier: P,
+    avant: 'return { ...sans, priceXof: Math.max(0, Math.round(rdv.priceXof + Math.max(0, sansElle - avec))) };', apres: 'return sans;' },
+  { nom: 'un rendez-vous honore perd sa place', fichier: P,
+    avant: "if (!rdv || rdv.status === 'annulé' || rdv.status === 'honoré' || rdv.invoiceId) return rdv;", apres: "if (!rdv || rdv.status === 'annulé') return rdv;" },
+  { nom: 'une offre d une autre maison ote la place', fichier: P,
+    avant: '(!o.branchId || !rdv.branchId || o.branchId === rdv.branchId)', apres: 'true' },
+  { nom: 'Defaire ne rend pas la place', fichier: P,
+    avant: '    if (!m || codeNormalise(a.codeOffre) || a.offreId) return a;\n', apres: '    return a;\n' },
+  { nom: 'l ecran tait la place otee', fichier: P,
+    avant: '    if (o) return ditLaPlaceOtee(o);\n', apres: '' },
+  { nom: 'la Caisse juge a l heure du rendu', fichier: P,
+    avant: '  return o.arrivee || o.maintenant;', apres: '  return o.maintenant;' },
+  { nom: 'la Caisse ne fige pas l arrivee', fichier: C,
+    avant: '    if (venteOuverte && heureDArrivee === null) setHeureDArrivee(heureDuComptoir());\n', apres: '' },
+  { nom: 'la Caisse juge sans l arrivee figee', fichier: C,
+    avant: 'arrivee: heureDArrivee, maintenant: heureDuComptoir(),', apres: 'arrivee: null, maintenant: heureDuComptoir(),' },
+  { nom: 'l arrivee ne repart pas avec le ticket', fichier: C,
+    avant: "    /* L'heure d'arrivée repart avec le ticket (18 décembre 2026). */\n    setPlaceOtee(null);\n    setHeureDArrivee(null);\n", apres: '' },
+  { nom: 'la Caisse tait l arrivee', fichier: C,
+    avant: '{arriveeAuComptoir && (', apres: '{false && (' },
+  { nom: 'un code du jour qui ne tient plus ferme le jugement', fichier: C,
+    avant: 'dejaUnCode: !!rituelDuTicket?.codeOffre && laPlaceTientIci(rituelDuTicket, offresDeLaBranche),', apres: 'dejaUnCode: !!rituelDuTicket?.codeOffre,' },
+  { nom: 'la Caisse encaisse une place qui ne tient plus', fichier: C,
+    avant: 'const a = sansPiece ? sansLaPlaceQuiNeTientPlus(lu, offresDeLaBranche, (r) => apptTotalXof(r, svcById)) : lu;', apres: 'const a = lu;' },
+  { nom: 'la Caisse tait la place otee', fichier: C,
+    avant: '{placeOtee.texte}', apres: '{null}' },
+  { nom: 'le foyer deplace sans oter la place', fichier: FG,
+    avant: 'sansLesPlacesQuiNeTiennentPlus(appliqueLeDeplacement(prev, d), d.map((x) => x.id), offres, o.lePrix)', apres: 'appliqueLeDeplacement(prev, d)' },
+  { nom: 'le calendrier : Defaire ne rend pas la place', fichier: CAL,
+    avant: '    remetsLesPlaces(d.marques);\n', apres: '' },
+  { nom: 'le calendrier tait la place otee', fichier: CAL,
+    avant: "${otee ? ` ${otee}` : ''}", apres: '' },
+  { nom: 'Perle : Annuler ne rend pas la place', fichier: AG,
+    avant: '      if (a && avant) remetsLesPlaces(etape.marques ?? []);\n', apres: '' },
+  { nom: 'Proposer une autre date garde la place', fichier: DB,
+    avant: "...leDeplace(x), status: 'en attente',", apres: "...x, date: proposeFor.date, time: proposeFor.time, status: 'en attente'," },
+  { nom: 'la fenetre deplace sans oter la place', fichier: S,
+    avant: 'if (marques.length) appointmentsStore.set((prev) => sansLesPlacesQuiNeTiennentPlus(prev, bougent, offresDeLaMaison, (r) => apptTotalXof(r, byId)));', apres: '' },
+  { nom: 'la carte montre une plage illisible en toute la journee', fichier: K,
+    avant: 'value={plageIllisible ? PLAGE_ILLISIBLE : deSaisi}', apres: 'value={deSaisi}' },
+  { nom: 'la carte sans fin illisible', fichier: K,
+    avant: '{!aSaisi && <option value="" disabled>Fin illisible</option>}', apres: '' },
+  { nom: 'la tuile tait la plage', fichier: PP,
+    avant: 'joursDesPlacesDits(r.jours), plage,', apres: 'joursDesPlacesDits(r.jours),' },
+  { nom: 'la tuile ne dit pas la plage illisible', fichier: PP,
+    avant: "laPlageDite({ heuresDeLaVenue: r.heures }) || 'plage illisible'", apres: "laPlageDite({ heuresDeLaVenue: r.heures })" },
 ];
 
 const md5 = (rel) => createHash('md5').update(readFileSync(path.join(racine, rel))).digest('hex');
@@ -298,6 +367,14 @@ const lance = async (panne) => {
 };
 
 const prouve = process.argv.includes('--prouve');
+/* `--voir <n>` : la sortie entiere du banc sous la panne n (de 1 a PANNES.length), rien d'autre. */
+const voir = process.argv.indexOf('--voir');
+if (voir > 0) {
+  const r = await lance(PANNES[Number(process.argv[voir + 1]) - 1] ?? null);
+  process.stdout.write(r.stdout ?? '');
+  process.stderr.write(r.stderr ?? '');
+  process.exit(r.status ?? 1);
+}
 const net = await lance(null);
 process.stdout.write(net.stdout ?? '');
 if (net.status !== 0) { process.stderr.write(net.stderr ?? ''); process.exit(1); }

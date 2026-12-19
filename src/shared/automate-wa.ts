@@ -3023,6 +3023,12 @@ function atelierDuTour(ancien: EtatDuFil | null | undefined, tour: TourDeLaClien
     if (!verdict.ok && verdict.raison === 'modifie-entre-temps') {
       return laMain('annulation', true, `Votre rendez-vous vient d'être modifié de notre côté, ${appel()}. Une personne de la Maison vous répond ici.`);
     }
+    /* LA REMISE QUI NE SUIT PAS (18 décembre 2026) : au moment choisi, la
+       remise de son rendez-vous (Places limitées) ne vaudrait plus ; la base
+       a refusé. Rien n'a bougé, et une personne lui répond. */
+    if (!verdict.ok && verdict.raison === 'remise-perdue') {
+      return laMain('question', true, `À ce moment-là, la remise de votre rendez-vous ne vaut plus, ${appel()} : votre rendez-vous reste à sa place. Une personne de la Maison vous répond ici.`);
+    }
     return laMain('erreur', true);
   };
 

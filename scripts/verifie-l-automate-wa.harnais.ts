@@ -1372,10 +1372,16 @@ const regles: Regle[] = [
          cinquième, l'honneur d'un rendez-vous que l'équipe a encaissé et
          confirmé (`honoreLeRdvEncWa`), sous condition `updated_at` ; son seul
          statut écrit est « honoré », jamais « annulé ». */
+      /* DEPUIS LE 18 DÉCEMBRE 2026 (les heures de la venue) : une sixième,
+         le déplacement de l'équipe réécrit SANS la marque de la place quand
+         la base refuse la remise au nouveau moment (`sansElle`), sous la même
+         condition `updated_at`. */
       const ecrituresDesRdv = fonction.match(/\.from\(\s*'appointments'\s*\)\s*\.(?:update|insert|upsert|delete)\(/g) ?? [];
-      const sousCondition = fonction.match(/\.from\('appointments'\)\.update\(\{ data: apres \}\)\s*\.eq\('id', (?:d\.rdvId|r\.id|r\.rdv\.id|l\.rdv_id)\)\.eq\('updated_at', (?:String\(ligne\.updated_at\)|r\.updatedAt|String\(l\.updated_at\)|r\.rdv\.updatedAt|row\.updated_at)\)/g) ?? [];
+      const sousCondition = fonction.match(/\.from\('appointments'\)\.update\(\{ data: (?:apres|sansElle) \}\)\s*\.eq\('id', (?:d\.rdvId|r\.id|r\.rdv\.id|l\.rdv_id)\)\.eq\('updated_at', (?:String\(ligne\.updated_at\)|r\.updatedAt|String\(l\.updated_at\)|r\.rdv\.updatedAt|row\.updated_at)\)/g) ?? [];
       vrai('whatsapp-automate n ecrit un rendez-vous que pour le deplacer, le reporter, noter ses places ou l honorer a l encaissement de l equipe, toujours sous condition updated_at',
-        ecrituresDesRdv.length === 5 && sousCondition.length === 5, [ecrituresDesRdv.length, sousCondition.length]);
+        ecrituresDesRdv.length === 6 && sousCondition.length === 6, [ecrituresDesRdv.length, sousCondition.length]);
+      vrai('... et la place otee par le deplacement de l equipe ne touche ni le statut ni le moment', /const sansElle = sansLaMarqueDeLaPlaceWa\(apres\);/.test(fonction)
+        && /const \{ codeOffre: _c, offreId: _o, horsOffreDuJour: _h, remisesLignes, \.\.\.reste \} = data;/.test(fonction));
       vrai('... et l honneur de l encaissement ne pose que « honore », sur un rendez-vous confirme', /if \(d\.status !== 'confirmé' && d\.status !== 'honoré'\) return false;/.test(fonction)
         && /\.\.\.\(d\.status !== 'honoré' \? \{ status: 'honoré', honoreAuReglement: \{ le \} \} : \{\}\),/.test(fonction));
       vrai('... et le deplacement ne change jamais le statut', /const apres = \{ \.\.\.reste, date: d\.date, time: d\.time, deplaceLe: maintenant, deplacePar: 'whatsapp'/.test(fonction));

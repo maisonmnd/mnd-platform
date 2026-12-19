@@ -111,7 +111,8 @@ class Requete {
     if (this.mode === 'select') { this.cols = cols; this.tete = !!o.head; } else { this.rendre = true; this.cols = cols; }
     return this;
   }
-  eq(c: string, v: unknown) { this.filtres.push((l) => String(valeur(l, c)) === String(v)); return this; }
+  private cleLue: unknown = undefined;
+  eq(c: string, v: unknown) { if (c === 'key') this.cleLue = v; this.filtres.push((l) => String(valeur(l, c)) === String(v)); return this; }
   /* Vague E (17 décembre 2026) : la quatrième porte lit un jeton d'avant (`anciens`, « cs ») et le lien vivant (`is null`). */
   filter(c: string, op: string, v: string) { const voulu = JSON.parse(v) as unknown[]; this.filtres.push((l) => { const y = valeur(l, c); return op === 'cs' && Array.isArray(y) && voulu.every((z) => y.includes(z)); }); return this; }
   contains(c: string, vs: unknown[]) { this.filtres.push((l) => { const y = valeur(l, c); return Array.isArray(y) && vs.every((z) => y.includes(z)); }); return this; }
@@ -131,6 +132,8 @@ class Requete {
   upsert(d: any, o: any = {}) { this.mode = 'upsert'; this.charge = d; this.options = o; return this; }
   insert(d: any) { this.mode = 'insert'; this.charge = d; return this; }
   private execute(): { data: any; error: any; count?: number } {
+    /* Les offres illisibles (18 decembre 2026) : la lecture de mnd_offers echoue. */
+    if (this.t === 'documents' && PANNE_DES_OFFRES && this.cleLue === 'mnd_offers' && this.mode === 'select') return { data: null, error: { message: 'panne de banc' } };
     const lignes = table(this.t);
     const cle = this.options.onConflict ?? cleDe(this.t);
     if (this.mode === 'insert' || this.mode === 'upsert') {
@@ -204,6 +207,8 @@ const RPC: Record<string, (a: any) => unknown> = {
 };
 /** L'agenda illisible : la lecture des creneaux pris echoue, ou rend une tranche de mille (qui cacherait un rendez-vous). */
 let PANNE_AGENDA: 'erreur' | 'mille' | null = null;
+/** Les offres illisibles : la lecture de `mnd_offers` echoue. */
+let PANNE_DES_OFFRES = false;
 const client = {
   from: (t: string) => new Requete(t),
   rpc: async (nom: string, args: unknown) => {
@@ -872,15 +877,47 @@ await attendsLeFond();
   const s17 = await appelleD({ rdv: 'deplacer', v: vs, date: '2027-01-30', time: '17:00' });
   dit('L12c vers 17:00 : il se deplace et garde sa remise', [true, '17:00', [null, { pct: 15 }]],
     [s17.corps.ok, donnees('ap-soir').time, donnees('ap-soir').remisesLignes]);
-  /* Une place prise a 10 h, quand l offre valait toute la journee : la regle
-     d avant, le meme jour a toute heure ; son calendrier ne se vide pas. */
+  /* Une place prise a 10 h, quand l offre valait toute la journee : AUCUNE
+     EXCEPTION (la decision de la session, 18 decembre 2026). Une place tenue
+     ne survit pas a une heure sortie de la plage : le meme jour, seules les
+     heures de la plage sont proposees ; 11:00 est refuse. */
   rdv('ap-soir-avant', '2027-02-03', '10:00', { dureeMin: 60, remisesLignes: [null, { pct: 15 }], codeOffre: 'SOIR', offreId: 'of-soir', placeLimitee: true });
   const va = await jeton('ap-soir-avant');
   const pa = await appelleD({ rdv: 'places', v: va });
   const a11 = await appelleD({ rdv: 'deplacer', v: va, date: '2027-02-03', time: '11:00' });
-  dit('L12d une place prise a 10 h avant la plage : son jour reste propose, 11:00 compris ; elle s y deplace et garde sa remise',
-    [['2027-02-03'], true, true, '11:00', [null, { pct: 15 }]],
-    [Object.keys(pa.corps.jours ?? {}), (pa.corps.jours?.['2027-02-03'] ?? []).includes('11:00'), a11.corps.ok, donnees('ap-soir-avant').time, donnees('ap-soir-avant').remisesLignes]);
+  dit('L12d une place prise a 10 h avant la plage : le meme jour, seules 16:00 et 17:00 sont proposees ; vers 11:00, refuse « remise_perdue », rien ne bouge',
+    [{ '2027-02-03': ['16:00', '17:00'] }, false, 'remise_perdue', '10:00', [null, { pct: 15 }], { etat: 'refus', raison: 'autre_jour' }],
+    [pa.corps.jours, a11.corps.ok, a11.corps.error, donnees('ap-soir-avant').time, donnees('ap-soir-avant').remisesLignes, deplacementLu(a11.corps)]);
+  const a16 = await appelleD({ rdv: 'deplacer', v: va, date: '2027-02-03', time: '16:00' });
+  dit('L12e ... vers 16:00, dans la plage, elle se deplace et garde sa remise', [true, '16:00', [null, { pct: 15 }]],
+    [a16.corps.ok, donnees('ap-soir-avant').time, donnees('ap-soir-avant').remisesLignes]);
+  /* DES OFFRES ILLISIBLES (une lecture en panne), alors que le rendez-vous
+     porte la marque d'une offre : on ne sait pas si elle etait bornee. Dans
+     le doute, ni un autre jour, ni une autre heure le meme jour. */
+  rdv('ap-panne-offres', '2027-02-10', '16:00', { dureeMin: 60, remisesLignes: [null, { pct: 15 }], codeOffre: 'PLACES15', offreId: 'of-places-limitees', placeLimitee: true });
+  PANNE_DES_OFFRES = true;
+  const vpo = await jeton('ap-panne-offres');
+  const ppo = await appelleD({ rdv: 'places', v: vpo });
+  const po17 = await appelleD({ rdv: 'deplacer', v: vpo, date: '2027-02-10', time: '17:00' });
+  PANNE_DES_OFFRES = false;
+  dit('L12f des offres illisibles : aucun jour propose, et 17:00 le meme jour est refuse « remise_perdue » ; rien ne bouge',
+    [true, {}, false, 'remise_perdue', '16:00', [null, { pct: 15 }]],
+    [ppo.corps.deplacable, ppo.corps.jours, po17.corps.ok, po17.corps.error, donnees('ap-panne-offres').time, donnees('ap-panne-offres').remisesLignes]);
+  /* UNE OFFRE RETIREE (la liste se lit, elle n'y est plus) : l'heure ne compte
+     pas, comme avant et comme la base ; un autre jour, toujours pas. */
+  rdv('ap-retiree', '2027-02-10', '15:00', { dureeMin: 60, remisesLignes: [null, { pct: 15 }], codeOffre: 'RETIREE', offreId: 'of-retiree', placeLimitee: true });
+  const vr = await jeton('ap-retiree');
+  const pr = await appelleD({ rdv: 'places', v: vr });
+  const r11 = await appelleD({ rdv: 'deplacer', v: vr, date: '2027-02-10', time: '11:00' });
+  dit('L12f2 une offre retiree : seul son jour est propose, et 11:00 le meme jour se prend avec sa remise',
+    [true, ['2027-02-10'], true, '11:00', [null, { pct: 15 }]],
+    [pr.corps.deplacable, Object.keys(pr.corps.jours ?? {}), r11.corps.ok, donnees('ap-retiree').time, donnees('ap-retiree').remisesLignes]);
+  /* La remise posee a la main au comptoir, sans offre ni code : aucune heure
+     ne la lie, elle suit une autre heure le meme jour, comme avant. */
+  rdv('ap-main', '2027-02-17', '16:00', { dureeMin: 60, remisesLignes: [null, { pct: 10 }] });
+  const m11 = await appelleD({ rdv: 'deplacer', v: await jeton('ap-main'), date: '2027-02-17', time: '11:00' });
+  dit('L12g une remise posee a la main, sans offre : une autre heure le meme jour, oui, et elle la garde', [true, '11:00', [null, { pct: 10 }]],
+    [m11.corps.ok, donnees('ap-main').time, donnees('ap-main').remisesLignes]);
 }
 
 console.log(`\n${n - ko}/${n} epreuves tenues${ko ? `, ${ko} en echec` : ''}.`);

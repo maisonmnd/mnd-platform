@@ -192,8 +192,8 @@ const bouton = lis('src/apps/trone/shell/AgentDesRendezVous.tsx');
 dit('Perle deplace comme le calendrier : le meme rendez-vous, son heure gardee si libre, et le retour en arriere', [true, true, true, true],
   [/if \(lu\.intention === 'deplacer'\) deplace\(lu, clientId\);/.test(fenetre),
     /laPlaceDuSouhait\(\{ souhait, aujourdhui, heureHabituelle: rdv\.time, placesDe: placesPour\(rdv\) \}\)/.test(fenetre),
-    /deplaceAvecLeFoyer\(rdv, \{ date: place\.iso, time: place\.heure \}\);/.test(fenetre),
-    /if \(a && avant\) deplaceAvecLeFoyer\(a, avant\);/.test(fenetre)]);
+    /deplaceAvecLeFoyer\(rdv, \{ date: place\.iso, time: place\.heure \}(, \{ lePrix: [^}]*\})?\);/.test(fenetre),
+    /if \(a && avant\) deplaceAvecLeFoyer\(a, avant(, \{ lePrix: [^}]*\})?\);/.test(fenetre)]);
 dit('la cliente choisie a la main suit le meme chemin (poser ou deplacer)', 2, (fenetre.match(/suite\(lu, /g) ?? []).length);
 /* 1er décembre 2026 (« La prochaine action », C03) : Perle passe dans Créer, sous le nom
    « Un rendez-vous en une phrase » ; la fenêtre, son nom et ses droits ne changent pas. */

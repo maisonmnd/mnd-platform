@@ -30,7 +30,8 @@
 import { remiseEnFrancsArrondie } from '../../shared/arrondi-des-remises-pur';
 import {
   arrondiDuNet, ceQueLeCodeRetire, codeNormalise, estAPlaces, joursEntre, lHeureTombeBien, lignesDuCode, offreDuJourDeLaVenue,
-  type OffreCodee,
+  porteSurLeJourDeLaVenue, porteSurLHeureDeLaVenue,
+  type HeuresDeLaVenue, type OffreCodee,
 } from '../../shared/offres-pur';
 
 /* ── LES PLACES LUES DE LA BASE ─────────────────────────────────────────── */
@@ -230,6 +231,52 @@ export function laPlaceDuJour<T extends OffreCodee & { branchId?: string }>(
   return mieux;
 }
 
+/* ── LA REMISE DANS LES PROCHAINES PLACES — 18 décembre 2026 ────────────
+   L'écran express propose « Les prochaines places » (`prochainesPlaces`,
+   shared/reservation-express) : la première heure du matin et la première
+   de l'après-midi de chaque jour. Une remise bornée en heures (« de 16 h à
+   18 h », Yéman) n'y paraissait presque jamais : la cliente pressée
+   réservait 08:30 au plein tarif, l'inverse du but.
+
+   Un jour proposé qui a une place à la remise, mais à d'autres heures que
+   celles proposées, la montre : la première heure libre de sa plage prend la
+   place de la plus tardive du jour (l'après-midi), ou s'ajoute si le jour
+   n'en proposait qu'une. `prochainesPlaces` ne bouge pas : son bloc se
+   recopie tel quel dans `whatsapp-automate`. Une offre sans plage ne change
+   rien : chaque heure d'un jour à places prend déjà la remise. */
+export function lesPlacesAvecLaRemise<H extends { heure: string }>(
+  places: readonly { iso: string; place: H }[],
+  jours: readonly { iso: string; heures: readonly H[] }[],
+  /** La place limitée vaut-elle pour CE rituel à ce jour et à cette heure ? */
+  aLaRemise: (iso: string, heure: string) => boolean,
+): { iso: string; place: H }[] {
+  const out = [...places];
+  for (const iso of [...new Set(places.map((p) => p.iso))]) {
+    const duJour = out.filter((p) => p.iso === iso);
+    if (duJour.some((p) => aLaRemise(iso, p.place.heure))) continue;
+    const heures = [...(jours.find((j) => j.iso === iso)?.heures ?? [])].sort((x, y) => (x.heure < y.heure ? -1 : 1));
+    const h = heures.find((x) => aLaRemise(iso, x.heure));
+    if (!h) continue;
+    const tardive = duJour.length > 1 ? duJour.reduce((a, b) => (b.place.heure > a.place.heure ? b : a)) : null;
+    if (tardive) out.splice(out.indexOf(tardive), 1, { iso, place: h });
+    else out.push({ iso, place: h });
+  }
+  return out.sort((x, y) => (x.iso < y.iso ? -1 : x.iso > y.iso ? 1 : x.place.heure < y.place.heure ? -1 : 1));
+}
+
+/* ── LE RAIL DES OFFRES — 18 décembre 2026 ─────────────────────────────── */
+
+/** UNE OFFRE PARAÎT-ELLE AU RAIL DE L'ACCUEIL ? Une offre bornée en heures
+    (`heuresDeLaVenue`, toute valeur posée) SANS jours de la venue ne se
+    donnerait jamais : Reserver ne pose d'office qu'une place limitée, bornée
+    en jours, et un pourcentage pré-rempli vaudrait à toute heure, 10 h
+    comprise. Plutôt qu'une carte qui promet une remise que rien ne pose, rien
+    au rail. Bornée en jours (Places limitées), elle paraît : Reserver juge son
+    heure. Sans plage, rien ne change. */
+export const paraitAuRail = (
+  o: { joursDeLaVenue?: readonly string[]; heuresDeLaVenue?: HeuresDeLaVenue | null } | null | undefined,
+): boolean => !!o && (!porteSurLHeureDeLaVenue(o) || porteSurLeJourDeLaVenue(o));
+
 /* ── LE PANIER, SOUS UNE SEULE REMISE ───────────────────────────────────── */
 
 /** Une ligne du panier telle que le chiffre la lit. */
@@ -345,3 +392,11 @@ export function pctDeLaLigne(
     écrit un message qui commence par `PLACES_LIMITEES:`. */
 export const estLaPlacePartie = (message: string | null | undefined): boolean =>
   /\bPLACES_LIMITEES:/.test(String(message ?? ''));
+
+/** CE N'EST PAS UNE PLACE PARTIE — 18 décembre 2026. La garde (0304) refuse
+    aussi une place NEUVE prise hors des heures de l'offre : « PLACES_LIMITEES:
+    la remise ne vaut pas à cette heure le … ». Le jour garde ses places, à
+    d'autres heures : on le dit avec la plage, jamais « la dernière place
+    vient de partir ». */
+export const estHorsDeLaPlage = (message: string | null | undefined): boolean =>
+  estLaPlacePartie(message) && /ne vaut pas (?:à|a) cette heure/.test(String(message ?? ''));

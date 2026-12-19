@@ -74,8 +74,8 @@ import { VoirLeProtocole } from '../vente/FicheDeProcedure';
 import { useOffers } from '../../../../shared/offers';
 import { arrondiDuNet, ceQueRetireLeMercredi, estAPlaces, estUnCodeDuJour, gesteSansRemise, poseLOffreDuJour } from '../../../../shared/offres-pur';
 import {
-  ditLaPlaceDuRdv, ditLeGesteSansRemise, famPctDeLaTete, horsDeSaPlage, laRemiseSurTout, lOffreDuJourAuTrone, occupationPourLeRdv, offreAPlacesDuJour,
-  placeTenue, pourquoiSansPlace, remisesDeLaMainDuRdv, remisesHorsDuGesteSansRemise,
+  ditLaPlaceDuRdv, ditLeGesteSansRemise, ditLesPlacesOtees, famPctDeLaTete, horsDeSaPlage, laRemiseSurTout, lesMarquesDeLaPlace, lOffreDuJourAuTrone,
+  occupationPourLeRdv, offreAPlacesDuJour, placeTenue, pourquoiSansPlace, remisesDeLaMainDuRdv, remisesHorsDuGesteSansRemise, sansLesPlacesQuiNeTiennentPlus,
 } from './places-au-trone-pur';
 import { SeanceDeLaFormule } from './SeanceDeLaFormule';
 import { PiecesDuRendezVous } from './PiecesDuRendezVous';
@@ -3863,10 +3863,18 @@ function RdvModalCorps({
       if (chosenStatus !== 'annulé' && (date !== appt.date || time !== appt.time)) {
         const d = deplacementDuFoyer({ rdv: avantDeLEcriture, rdvs: appointmentsStore.get(), date, time, seulementElle });
         if (d.length > 1 || d.some((x) => x.detache)) appointmentsStore.set((prev) => appliqueLeDeplacement(prev, d));
+        /* UNE PLACE NE SURVIT PAS À SON DÉPLACEMENT (18 décembre 2026) : elle,
+           même figée par un versement, et chaque tête qui suit perdent la
+           place du jour de la venue qui ne tient plus à leur date et à leur
+           heure. La règle du calendrier et de Perle (`sansLesPlacesQuiNeTiennentPlus`). */
+        const bougent = [...new Set([appt.id, ...d.map((x) => x.id)])];
+        const marques = lesMarquesDeLaPlace(appointmentsStore.get(), bougent, offresDeLaMaison);
+        if (marques.length) appointmentsStore.set((prev) => sansLesPlacesQuiNeTiennentPlus(prev, bougent, offresDeLaMaison, (r) => apptTotalXof(r, byId)));
+        const otee = ditLesPlacesOtees(appointmentsStore.get(), marques, offresDeLaMaison);
         if (d.length > 1) {
           const suivent = d.slice(1).map((x) => appointmentsStore.get().find((a) => a.id === x.id)).filter((a): a is Appointment => !!a);
-          toast(`Le foyer suit : ${prenomsDits(suivent.map(prenomDuRdv))} aussi, le ${jourDit(date)}.`);
-        }
+          toast(`Le foyer suit : ${prenomsDits(suivent.map(prenomDuRdv))} aussi, le ${jourDit(date)}.${otee ? ` ${otee}` : ''}`);
+        } else if (otee) toast(otee);
       }
       /* « Les deux » au statut annulé : les autres têtes du foyer s'annulent
          avec elle, de la main de la Maison. */

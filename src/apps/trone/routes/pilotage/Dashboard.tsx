@@ -25,7 +25,7 @@ import { chiffreAttenduDuJour } from '../clients/chiffre-du-jour-pur';
 import { GroupeDeReplis, Repli } from './Replis';
 import { TuileDeLAccord } from './TuileDeLAccord';
 import {
-  RdvModal, ReminderBell, StatusPill, tarifsDuRituel, apptLabelDit, apptNetXof, apptDueXof, apptDurationMin, addDaysISO, frShort, frShortAn, fromISO,
+  RdvModal, ReminderBell, StatusPill, tarifsDuRituel, apptLabelDit, apptNetXof, apptDueXof, apptDurationMin, apptTotalXof, addDaysISO, frShort, frShortAn, fromISO,
   predictNextVisit, timeToMin, todayISO, useBranchAppointments, useBranchAppointmentsAvecEssais, useBranchClients, useServicesById,
   DrillModal, revenuDuMois, useClefDuTarif, type Drill, type DrillRow,
 } from '../clients/_shared';
@@ -35,6 +35,8 @@ import { composeStore, compositionsRecuesStore } from '../../../../shared/bridge
 import { useEnfantsDeclares, nomPropose } from '../../../../shared/enfants';
 import { createStore, useStore } from '../../../../shared/store';
 import { honoreSansEncaisser } from '../clients/actions';
+import { ditLesPlacesOtees, lesMarquesDeLaPlace, sansLaPlaceQuiNeTientPlus } from '../clients/places-au-trone-pur';
+import { useOffers } from '../../../../shared/offers';
 import { adresseDeLaVente } from '../vente/caisse/adresse-de-la-caisse-pur';
 import { usePeutEncaisser } from '../vente/caisse/usePeutEncaisser';
 import { EnDirect } from '../clients/EnDirect';
@@ -158,6 +160,7 @@ function TableauDeLaDirection() {
   const clients = useBranchClients();
   const [allClients] = useClients();
   const byId = useServicesById();
+  const [offres] = useOffers();
   /* Le tarif d’une tête a pu changer sans qu’aucun rendez-vous ne bouge (fiche
      recomptée, barème) : les totaux qui lisent les rendez-vous à venir se
      refont sur cette clef (9 octobre 2026). */
@@ -1446,10 +1449,16 @@ function TableauDeLaDirection() {
           + `${fermeAvant ? ' La Maison est malheureusement fermée ce jour-là.' : ''}\n`
           + `Nous vous proposons le ${frShortAn(proposeFor.date)} à ${proposeFor.time}. Dites-nous si cela vous convient et nous scellons votre créneau.`,
         );
+        /* UNE PLACE NE SURVIT PAS À SON DÉPLACEMENT (18 décembre 2026) : hors
+           des jours ou de la plage de son offre, la place du jour de la venue
+           tombe, comme au calendrier (`sansLaPlaceQuiNeTientPlus`). */
+        const leDeplace = (x: typeof a): typeof a =>
+          sansLaPlaceQuiNeTientPlus({ ...x, date: proposeFor.date, time: proposeFor.time }, offres, (r) => apptTotalXof(r, byId));
+        const otee = ditLesPlacesOtees([leDeplace(a)], lesMarquesDeLaPlace([a], [a.id], offres), offres);
         const poser = () => {
           appointmentsStore.set((prev) => prev.map((x) => (x.id === a.id
             ? {
-              ...x, date: proposeFor.date, time: proposeFor.time, status: 'en attente',
+              ...leDeplace(x), status: 'en attente',
               /* LA TRACE DU DÉPLACEMENT sur le rituel : dans trois jours,
                  personne ne se souviendra pourquoi la date a bougé. */
               note: [x.note, `Date proposée le ${todayISO()}, en attente de sa réponse`].filter(Boolean).join(' · '),
@@ -1476,6 +1485,12 @@ function TableauDeLaDirection() {
                 <div className="tre-inline-note">
                   <span className="mark">!</span>
                   <span>La Maison est fermée ce jour-là aussi. Choisissez-en un autre, sinon la cliente reviendra devant une porte close.</span>
+                </div>
+              )}
+              {otee && (
+                <div className="tre-inline-note">
+                  <span className="mark">!</span>
+                  <span>{otee}</span>
                 </div>
               )}
               <div style={{ border: '1px solid var(--hairline)', borderRadius: 3, padding: '11px 13px', background: 'var(--surface-card)' }}>
