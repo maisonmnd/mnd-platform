@@ -2,7 +2,7 @@
 
 État au 15 août 2026. À lire en premier dans une nouvelle session.
 
-## MA COURONNE : SA COURONNE DÈS L'INSCRIPTION — 19 décembre 2026, CONSTRUIT, PAS EN LIGNE (aucun SQL, aucune fonction, aucun secret)
+## MA COURONNE : SA COURONNE DÈS L'INSCRIPTION — 19 décembre 2026, EN LIGNE (aucun SQL, aucune fonction, aucun secret ; Ma Couronne build 20261219074630 @ 581e46cc3, 319/319 octets identiques au servi)
 
 « Sur le profil de la cliente je veux pouvoir sélectionner tête à locks ou tête afro depuis la création du compte » (Yéman). Le profil savait déjà le dire ; l'inscription ne le demandait pas.
 
