@@ -12,7 +12,7 @@
 - **Anglais** : deux phrases neuves dans `en-parcours.ts` ; « Votre couronne », « Des locks », « Cheveu libre » et « Toute la carte de la Maison vous est ouverte. » l'étaient déjà.
 - **Bancs** : `verifie-le-cheveu-libre` vert (trois branches neuves : l'inscription, les métadonnées, la fiche) ; typecheck 0. `verifie-couronne-langues` est ROUGE sur `VotreProgramme.tsx` (sept phrases sans anglais, commit `cdf4edb8a`, Rubis lot 3a) : rouille antérieure, hors de ce lot.
 
-## LE TRÔNE DIT QUELLE TÊTE RÉSERVE : 19 décembre 2026, EN LIGNE (aucun SQL, aucune fonction, aucun secret ; Trône build 20261219062833 @ 0fa8f702a, 658/658 octets identiques au servi)
+## LE TRÔNE DIT QUELLE TÊTE RÉSERVE : 19 décembre 2026, EN LIGNE (aucun SQL, aucune fonction, aucun secret ; Trône build 20261219080113 @ 92d37572c, 658/658 octets identiques au servi ; la question ne se pose plus à une fiche qui a déjà dit sa couronne)
 
 « Il faut également un travail dans le Trône pour distinguer quel genre de cliente réserve. Est-ce une tête de locks ou une tête d'afro ? » (Yéman). La règle du cheveu libre (7 décembre) posait déjà le verdict et filtrait la modale ; il manquait de le LIRE et de le POSER au moment où la main prend le rendez-vous.
 
