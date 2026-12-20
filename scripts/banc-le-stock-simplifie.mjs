@@ -12,7 +12,9 @@
         avec sa raison ;
      5. Compter : un écart, sa raison, la validation écrit une perte au journal ;
      6. Les soins : la prestation la plus faite d'abord, poser sa recette ;
-     7. au téléphone (390 px), rien ne déborde ; aucune erreur dans la page.
+     7. au téléphone (390 px), rien ne déborde ; aucune erreur dans la page ;
+     8. les flèches échangent le rang d'un produit, Modifier change son nom au
+        catalogue et à sa fiche de stock.
    L'horloge est figée au mardi 1er décembre 2026, 11 h à Cotonou. Toutes les
    données sont inventées. */
 import { createServer } from 'node:http';
@@ -186,6 +188,17 @@ const tapeSous = (libelle, valeur) => evalue(`(() => { const l = [...document.qu
 const choisit = (sel, valeur) => evalue(`(() => { const i = document.querySelector(${JSON.stringify(sel)}); if (!i) return false; Object.getOwnPropertyDescriptor(HTMLSelectElement.prototype, 'value').set.call(i, ${JSON.stringify(valeur)}); i.dispatchEvent(new Event('change', { bubbles: true })); return true; })()`);
 const clique = async (libelle, sel = 'button') => { const ok = await evalue(`(() => { const b = [...document.querySelectorAll(${JSON.stringify(sel)})].find((x) => x.textContent.replace(/\\s+/g, ' ').trim() === ${JSON.stringify(libelle)} && !x.disabled); if (b) b.click(); return !!b; })()`); await attend(450); return ok; };
 const cliqueLabel = async (aria) => { const ok = await evalue(`(() => { const b = document.querySelector(${JSON.stringify(`button[aria-label="${aria}"]`)}); if (b) b.click(); return !!b; })()`); await attend(450); return ok; };
+/** Un geste dans la ligne d'un produit (les flèches, Modifier), par son aria-label. */
+const cliqueDansLaLigne = async (nom, aria) => {
+  const ok = await evalue(`(() => {
+    const l = [...document.querySelectorAll('.trv-stk-ligne')].find((x) => x.querySelector('.trv-stk-nom')?.textContent === ${JSON.stringify(nom)});
+    const b = [...(l?.querySelectorAll('button') ?? [])].find((x) => x.getAttribute('aria-label') === ${JSON.stringify(aria)} && !x.disabled);
+    if (b) b.click();
+    return !!b;
+  })()`);
+  await attend(600);
+  return ok;
+};
 const lu = (cle) => evalue(`JSON.parse(localStorage.getItem(${JSON.stringify(`trone::${cle}`)}) || 'null')`);
 const textes = async (sel) => (await evalue(`[...document.querySelectorAll(${JSON.stringify(sel)})].map((x) => x.textContent)`) ?? []).map(plat);
 const ligneDe = async (nom) => plat(await evalue(`([...document.querySelectorAll('.trv-stk-ligne, .trv-stk-compte')].find((x) => x.querySelector('.trv-stk-nom')?.textContent === ${JSON.stringify(nom)})?.textContent) || ''`));
@@ -300,6 +313,29 @@ const deborde = await evalue(`(() => { const z = document.querySelector('.trv-ac
 dit('au telephone, rien ne deborde dans Le stock', deborde === 0, String(deborde));
 await cdp('Emulation.setDeviceMetricsOverride', { width: 1360, height: 900, deviceScaleFactor: 1, mobile: false });
 await photo('stock-telephone', 390, 844, true);
+
+/* ── 8. LES FLÈCHES ET MODIFIER LE NOM ── */
+const ordres = async () => Object.fromEntries(((await lu('mnd_catalog_products')) ?? []).map((p) => [p.id, p.order]));
+const nomsDuStock = () => textes('.trv-stk-groupe .trv-stk-nom');
+const ordreAvant = await ordres();
+const nomsAvant = await nomsDuStock();
+dit('les produits a vendre sont dans l ordre de la Gamme', JSON.stringify(nomsAvant.slice(0, 4)) === JSON.stringify(['Brume du banc', 'Bonnet du banc', 'Gel du banc', 'Huile du banc']), JSON.stringify(nomsAvant.slice(0, 6)));
+const aDescendu = await cliqueDansLaLigne('Brume du banc', 'Descendre : Brume du banc');
+const ordreApres = await ordres();
+dit('la fleche Descendre echange le rang avec le voisin', aDescendu && ordreApres['pr-brume'] === ordreAvant['pr-bonnet'] && ordreApres['pr-bonnet'] === ordreAvant['pr-brume'], JSON.stringify([ordreAvant, ordreApres]));
+const nomsApres = await nomsDuStock();
+dit('... et la liste montre le bon ordre', nomsApres[0] === 'Bonnet du banc' && nomsApres[1] === 'Brume du banc', JSON.stringify(nomsApres.slice(0, 6)));
+await cliqueDansLaLigne('Brume du banc', 'Monter : Brume du banc');
+const ordreRetour = await ordres();
+dit('la fleche Monter remet l ordre du depart', JSON.stringify(ordreRetour) === JSON.stringify(ordreAvant), JSON.stringify([ordreAvant, ordreRetour]));
+const ouvert = await cliqueDansLaLigne('Bonnet du banc', 'Modifier le nom : Bonnet du banc');
+dit('Modifier ouvre le nom du produit', ouvert && (await textes('.mnd-modal__title'))[0] === 'Modifier le nom.', JSON.stringify(await textes('.mnd-modal__title')));
+await tapeSous('Nom du produit', 'Bonnet du banc renommé');
+await clique('Enregistrer');
+const produit = ((await lu('mnd_catalog_products')) ?? []).find((p) => p.id === 'pr-bonnet');
+const fiche = ((await lu('mnd_stock_produits')) ?? []).find((p) => p.id === 'stk-g-pr-bonnet');
+dit('le nom enregistre part au catalogue et a la fiche de stock', produit?.name === 'Bonnet du banc renommé' && fiche?.nom === 'Bonnet du banc renommé', JSON.stringify([produit?.name, fiche?.nom]));
+dit('... et la liste le reprend', (await nomsDuStock()).includes('Bonnet du banc renommé'), JSON.stringify((await nomsDuStock()).slice(0, 6)));
 dit('aucune erreur dans la page', erreurs.length === 0, erreurs.length ? erreurs.slice(0, 3).join(' | ') : 'aucune');
 console.log(ko === 0 ? '\nLe stock simplifie tient : quatre onglets, un produit une ligne, la fiche en blocs, le comptage, les soins.' : `\n${ko} controle(s) en echec.`);
 

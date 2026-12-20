@@ -33,6 +33,21 @@ export type VueDuStock =
 
 const pluriel = (n: number, un: string, plusieurs = `${un}s`): string => `${n} ${n > 1 ? plusieurs : un}`;
 
+/** Monter ou descendre un produit dans sa ligne de la Gamme : les deux voisins
+    échangent leur rang. C'est ce même `order` que lisent la caisse et la
+    vitrine ; le catalogue et le stock le suivent aussitôt. */
+const deplacerDansLaGamme = (id: string, sens: -1 | 1): void => {
+  productsStore.set((prev) => {
+    const produit = prev.find((p) => p.id === id);
+    if (!produit) return prev;
+    const famille = prev.filter((p) => p.categoryId === produit.categoryId).sort((a, b) => a.order - b.order);
+    const i = famille.findIndex((p) => p.id === id);
+    const autre = famille[i + sens];
+    if (!autre) return prev;
+    return prev.map((p) => (p.id === id ? { ...p, order: autre.order } : p.id === autre.id ? { ...p, order: produit.order } : p));
+  });
+};
+
 /* ═══════════ L'ONGLET ═══════════ */
 
 export default function LeStock({ onAchats, onCompter, onEquipements }: {
@@ -134,6 +149,7 @@ function Liste({ s, points, rayon, setRayon, q, setQ, ouvrir, onAchats, onEquipe
       )}
       {groupes.map(([cle, liste]) => {
         const t = titreDuGroupe(cle);
+        const produitsDuGroupe = liste.filter((x) => x.produit);
         return (
           <div key={cle || '_'} className="trv-stk-groupe">
             <div className="trv-stk-groupe__t">
@@ -141,7 +157,21 @@ function Liste({ s, points, rayon, setRayon, q, setQ, ouvrir, onAchats, onEquipe
               {t.sous && <span className="trv-stk-sous">{t.sous}</span>}
               <span className="trv-stk-sous">· {pluriel(liste.length, 'produit')}</span>
             </div>
-            {liste.map((l) => <LigneDeProduit key={l.cle} l={l} s={s} onOuvrir={() => ouvrir({ t: 'fiche', cle: l.cle })} />)}
+            {liste.map((l) => {
+              const rang = produitsDuGroupe.findIndex((x) => x.cle === l.cle);
+              const recherche = !!q.trim();
+              return (
+                <LigneDeProduit
+                  key={l.cle} l={l} s={s}
+                  onOuvrir={() => ouvrir({ t: 'fiche', cle: l.cle })}
+                  onMonter={() => { if (l.produit) deplacerDansLaGamme(l.produit.id, -1); }}
+                  onDescendre={() => { if (l.produit) deplacerDansLaGamme(l.produit.id, 1); }}
+                  peutMonter={!!l.produit && !recherche && rang > 0}
+                  peutDescendre={!!l.produit && !recherche && rang >= 0 && rang < produitsDuGroupe.length - 1}
+                  recherche={recherche}
+                />
+              );
+            })}
           </div>
         );
       })}
@@ -159,9 +189,13 @@ function Liste({ s, points, rayon, setRayon, q, setQ, ouvrir, onAchats, onEquipe
   );
 }
 
-function LigneDeProduit({ l, s, onOuvrir }: { l: LigneDuStock; s: LeStockLu; onOuvrir: () => void }) {
+function LigneDeProduit({ l, s, onOuvrir, onMonter, onDescendre, peutMonter, peutDescendre, recherche }: {
+  l: LigneDuStock; s: LeStockLu; onOuvrir: () => void; onMonter: () => void; onDescendre: () => void;
+  peutMonter: boolean; peutDescendre: boolean; recherche: boolean;
+}) {
   const { f, stocks, branch } = s;
   const [fournisseurs] = useFournisseurs();
+  const [modifierNom, setModifierNom] = useState(false);
   const etat = etatDeLaLigne(l, stocks);
   const marge = margeDeLaLigne(l);
   const sous = l.rayon === 'vendre'
@@ -189,26 +223,80 @@ function LigneDeProduit({ l, s, onOuvrir }: { l: LigneDuStock; s: LeStockLu; onO
     if (fiche) ecrireMouvements([{ branchId: fiche.branchId, date: jour(), type: 'ajustement', produitId: fiche.id, quantite: delta, note }]);
   };
   return (
-    <div className="trv-stk-ligne">
-      <div style={{ minWidth: 0 }}>
-        <div className="trv-stk-nom">{l.nom}</div>
-        <div className="trv-stk-sous">{sous.filter(Boolean).join(' · ')}</div>
+    <>
+      <div className="trv-stk-ligne">
+        <div style={{ minWidth: 0 }}>
+          <div className="trv-stk-nom">{l.nom}</div>
+          <div className="trv-stk-sous">{sous.filter(Boolean).join(' · ')}</div>
+        </div>
+        <div className="trv-stk-stock">
+          <b>{quantiteDite(l.stock)}{l.cible > 0 ? <small> sur {quantiteDite(l.cible)}</small> : null}</b>
+          <Jauge ligne={l} etat={etat} />
+        </div>
+        <Etat etat={etat} />
+        <div className="trv-stk-actions">
+          {l.produit && (
+            <>
+              <button
+                type="button" className="trv-sq"
+                title={recherche ? 'Effacez la recherche pour changer l’ordre' : 'Monter le produit'}
+                aria-label={`Monter : ${l.nom}`}
+                disabled={!peutMonter} onClick={onMonter}
+              >▲</button>
+              <button
+                type="button" className="trv-sq"
+                title={recherche ? 'Effacez la recherche pour changer l’ordre' : 'Descendre le produit'}
+                aria-label={`Descendre : ${l.nom}`}
+                disabled={!peutDescendre} onClick={onDescendre}
+              >▼</button>
+            </>
+          )}
+          <Button size="sm" variant="ghost" aria-label={`Modifier le nom : ${l.nom}`} onClick={() => setModifierNom(true)}>Modifier</Button>
+          {l.rayon === 'vendre' && l.fiches.length <= 1 && (
+            <>
+              <button type="button" className="trv-stk-pm" onClick={() => bouge(-1)} aria-label={`Un de moins : ${l.nom}`}>−</button>
+              <button type="button" className="trv-stk-pm" onClick={() => bouge(1)} aria-label={`Un de plus : ${l.nom}`}>+</button>
+            </>
+          )}
+          <Button size="sm" variant="ghost" onClick={onOuvrir}>Ouvrir</Button>
+        </div>
       </div>
-      <div className="trv-stk-stock">
-        <b>{quantiteDite(l.stock)}{l.cible > 0 ? <small> sur {quantiteDite(l.cible)}</small> : null}</b>
-        <Jauge ligne={l} etat={etat} />
+      {modifierNom && <ModifierNom l={l} onFerme={() => setModifierNom(false)} />}
+    </>
+  );
+}
+
+/* Le nom se change vite, sans quitter la liste. Le catalogue et les fiches de
+   stock qui portaient encore l’ancien nom suivent ; les noms de cases propres
+   (une taille, une couleur) restent intacts. */
+function ModifierNom({ l, onFerme }: { l: LigneDuStock; onFerme: () => void }) {
+  const [nom, setNom] = useState(l.nom);
+  const enregistrer = () => {
+    const nouveau = nom.trim();
+    if (!nouveau) { refus('Il manque son nom.'); return; }
+    const ancien = l.nom;
+    if (nouveau === ancien) { onFerme(); return; }
+    if (l.produit) {
+      const id = l.produit.id;
+      productsStore.set((prev) => prev.map((p) => (p.id === id ? { ...p, name: nouveau } : p)));
+      produitsStockStore.set((prev) => prev.map((p) => (p.catalogProductId === id && p.nom === ancien ? { ...p, nom: nouveau } : p)));
+    } else {
+      const ids = new Set(l.fiches.map((f) => f.id));
+      produitsStockStore.set((prev) => prev.map((p) => (ids.has(p.id) ? { ...p, nom: nouveau } : p)));
+    }
+    toast('Nom enregistré.');
+    onFerme();
+  };
+  return (
+    <Modal title="Modifier le nom." onClose={onFerme} width={520}>
+      <div style={{ display: 'grid', gap: 16 }}>
+        <Field label="Nom du produit"><Input value={nom} onChange={(e) => setNom(e.target.value)} autoFocus /></Field>
+        <div className="trv-ach-rang">
+          <Button variant="copper" onClick={enregistrer}>Enregistrer</Button>
+          <Button variant="ghost" onClick={onFerme}>Annuler</Button>
+        </div>
       </div>
-      <Etat etat={etat} />
-      <div className="trv-stk-actions">
-        {l.rayon === 'vendre' && l.fiches.length <= 1 && (
-          <>
-            <button type="button" className="trv-stk-pm" onClick={() => bouge(-1)} aria-label={`Un de moins : ${l.nom}`}>−</button>
-            <button type="button" className="trv-stk-pm" onClick={() => bouge(1)} aria-label={`Un de plus : ${l.nom}`}>+</button>
-          </>
-        )}
-        <Button size="sm" variant="ghost" onClick={onOuvrir}>Ouvrir</Button>
-      </div>
-    </div>
+    </Modal>
   );
 }
 
