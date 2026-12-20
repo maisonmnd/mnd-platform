@@ -2,6 +2,15 @@
 
 État au 15 août 2026. À lire en premier dans une nouvelle session.
 
+## LE TRÔNE AU TÉLÉPHONE : LE CALENDRIER, LE RENDEZ-VOUS, LA CAISSE ET ENCAISSEMENTS SE LISENT EN ENTIER — 20 décembre 2026, commit ee1c85594 (aucun SQL, aucune fonction, aucun secret ; mise en ligne du Trône confiée à l'agent, voir le commit du servi)
+
+« Make RDV, POS, et encaisser completely phone responsive. I need to see all pages dans la totalité. Par exemple impossible de voir toutes les informations de la checkout page » (Yéman, 20 décembre 2026). Du CSS seulement, mesuré sur le vrai Trône à 390 et 360 px.
+
+- **Ce qui se cachait** : la barre collante du rendez-vous (`.trc-rdv3__barre`) prenait 289 px sur 844 (415 px lisibles) ; au bout de la vente, 84 px se cachaient sous la barre « Net à payer » (la date, qui encaisse, « Envoyer le reçu sur son WhatsApp », la note) ; le rond « + » du Calendrier couvrait la barre du bas et le dernier « Encaisser » ; les segments d'Encaissements sortaient de l'écran ; le mot « RENDEZ-VOUS » de la barre du bas débordait à 360 px.
+- **Ce qui a changé** : `clients.css` (barre du rendez-vous compacte sous 620 px : 150 px, texte sur une ligne coupée, Encaisser et Enregistrer côte à côte, liens en dessous ; rond « + » au-dessus de la barre du bas et grille qui lui laisse la place ; lignes du jour avec le nom en entier et deux lignes de prestations sous 640 px) ; `vente.css` (`.tr-content:has(.trv-totalbar) .tr-content__inner` garde 118 px pour la barre du pouce sous 1100 px) ; `ds.css` (titre de modale en `clamp` sous 620 px) ; `trone.css` (`.mnd-segs` repliables sous 620 px ; mots de la barre du bas à 9 px sous 380 px) ; `AccordDesNouvelles.tsx` (les puces Oui / Non restent ensemble).
+- **Le banc** : `node scripts/banc-le-trone-au-telephone.mjs [captures] [largeur]` ouvre le vrai Trône dans un Chrome sans tête (serveur injoignable, journée inventée), à 390 px par défaut, et vérifie 24 contrôles : rien ne sort de l'écran (hors le tiroir et le fil des semaines), le rond « + » libre, la barre du rendez-vous ≤ 344 px, le corps de la modale sans défilement de côté, le dernier bloc de la vente lisible au-dessus de la barre du pouce, les segments d'Encaissements. Vert à 390 et à 360. `BANC_CONSTRUIT` reçoit un Trône déjà construit. `banc-la-caisse-simplifiee` vert sur la même construction, typecheck 0.
+- **Pas regardé avec elle** : le fil horizontal des semaines dans la modale défile de côté par choix ; la Caisse au bureau n'a pas bougé.
+
 ## LA VENTE LIBRE PEUT PARTIR EN NON PAYÉ — 20 décembre 2026, EN LIGNE (aucun SQL, aucune fonction, aucun secret ; Trône et Ma Couronne build 20261220050755 @ f87459b64, 657/657 octets identiques au servi pour le Trône, 319/319 pour Ma Couronne)
 
 « quand j'effectue une vente de produit directement dans la caisse je veux la possibilité d'enregistrer la facture en non payé et réclamer l'argent par le lien de règlement en envoyant la facture. Je veux aussi faire apparaître ses ventes là sur le compte Ma Couronne » (Yéman, 19 décembre 2026).
