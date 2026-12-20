@@ -2,6 +2,20 @@
 
 État au 15 août 2026. À lire en premier dans une nouvelle session.
 
+## LES FLACONS VIDES PRENNENT LEUR NOM DE GAMME — 20 décembre 2026, EN BASE (aucun code, aucun site, aucun secret ; `supabase/reglage_renommage_flacons_vides_20261220.sql` @ a940900c1, 2 fiches catalogue + 2 fiches stock, repli `repli_renommage_flacons_vides_20261220` 4 lignes RLS vraie)
+
+« je valide Le Flacon de la Brume · Hydra Mist (vide) et Le Petit Flacon de la Brume · Hydra Mist (vide). Ajoute au catalogue » (Yéman, 20 décembre 2026). Les deux fiches de flacons vides prennent le nom validé, dans le catalogue et dans le stock :
+
+- **Spray Bottle** (PRD-REV-03, 5 000 F, stock 3) → **Le Flacon de la Brume · Hydra Mist (vide)**
+- **Mini Spray Bottle** (PRD-REV-04, 1 000 F, stock 5) → **Le Petit Flacon de la Brume · Hydra Mist (vide)**
+
+Les identifiants (`pr-spray-bottle`, `pr-mini-spray-bottle`), les codes, les prix, les stocks, l'ordre et l'historique restent. La **Recharge Spray** n'est pas touchée : son nom n'a pas été validé. Les couleurs restent des coloris, pas des noms de gamme.
+
+- **Repli** : `repli_renommage_flacons_vides_20261220` garde les quatre lignes d'avant (RLS vraie). Le fichier ne renomme que les lignes qui portent encore l'ancien nom ; il est rejouable.
+- **Vérification** : `select` sur les deux fiches : noms, prix, stocks et codes conformes ; quatre lignes de repli, RLS vraie. Aucun banc : données seulement.
+- **À faire plus tard, pas fait ici** : le catalogue de départ `catalog-v6.ts` garde les anciens noms anglais (il fabrique ses identifiants depuis le nom ; la source vivante, c'est la base). Le Rubis, l'étiquette et la Recharge restent sur leurs anciens libellés.
+
+
 ## LES BRUMES HYDRATANTES PRENNENT LEUR NOM COMMERCIAL — 20 décembre 2026, EN BASE (aucun code, aucun site, aucun secret ; `supabase/reglage_renommage_brumes_hydra_mist_20261220.sql` @ 0563b2e25, 3 fiches catalogue + 3 fiches stock, repli `repli_renommage_brumes_hydra_mist_20261220` 6 lignes RLS vraie)
 
 « change dans le catalogue avec les variante plus commrciale » (Yéman, 20 décembre 2026). Les trois fiches « Vapo Hydra Mist » prennent le nom de la gamme et leur contenance. Les identifiants, les codes, les prix, les quantités et tout l'historique restent ; seule la désignation change.
