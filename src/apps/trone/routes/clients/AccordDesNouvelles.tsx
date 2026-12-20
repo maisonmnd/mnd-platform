@@ -59,8 +59,12 @@ export function AccordAuComptoir({ client, rdv }: { client: Client | null | unde
   return (
     <div style={ligne} role="group" aria-label="Nouvelles de la Maison" title={AIDE} data-accord="comptoir">
       <span><span style={nom}>Nouvelles de la Maison</span> : pas encore demandé</span>
-      <button type="button" className="trc-chip" onClick={() => reponds(true)}>Oui</button>
-      <button type="button" className="trc-chip" onClick={() => reponds(false)}>Non</button>
+      {/* Les deux réponses restent ensemble : au téléphone, « Oui » finissait
+          seul au bout de la phrase et « Non » à la ligne (20 décembre 2026). */}
+      <span style={{ display: 'inline-flex', gap: 8, flex: 'none' }}>
+        <button type="button" className="trc-chip" onClick={() => reponds(true)}>Oui</button>
+        <button type="button" className="trc-chip" onClick={() => reponds(false)}>Non</button>
+      </span>
     </div>
   );
 }

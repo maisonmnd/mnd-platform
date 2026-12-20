@@ -434,6 +434,15 @@ body[data-surface='trone'] {
   .tr-grid--4 { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .tr-grid--3 { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 }
+/* Les segments d'une page se replient au lieu de sortir de l'écran
+   (20 décembre 2026, Encaissements au téléphone : « Acomptes » coupé, les
+   suivants invisibles). Le filet entre deux segments devient une ombre
+   intérieure, qui tient aussi au passage à la ligne. */
+@media (max-width: 620px) {
+  .tr-content .mnd-segs { display: flex; flex-wrap: wrap; max-width: 100%; }
+  .tr-content .mnd-segs .mnd-seg { flex: 1 1 auto; padding: 8px 10px; box-shadow: inset 1px 0 0 var(--hairline); }
+  .tr-content .mnd-segs .mnd-seg + .mnd-seg { border-left: 0; }
+}
 
 /* ============================================================
    Mobile — l'ERP tient dans la main
@@ -762,6 +771,10 @@ body[data-surface='trone'] {
    « La prochaine action », C02 : les cinq entrées du haut de la barre, au
    téléphone, pour tous les rôles. Cinq cases égales, l'icône et un mot court,
    la pastille cuivre sur l'icône ; rien ne déborde à 320 px. */
+/* À 360 px, « Rendez-vous » ne tenait plus dans sa case (20 décembre 2026). */
+@media (max-width: 380px) {
+  .tr-barre__it { font-size: 9px; letter-spacing: 0; padding-inline: 2px; }
+}
 @media (max-width: 900px) {
   .tr-barre__it { min-width: 0; letter-spacing: 0.02em; }
   .tr-barre__ic { position: relative; display: inline-flex; }

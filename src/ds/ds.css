@@ -254,6 +254,9 @@
   .mnd-stat__value { font-size: clamp(30px, 9vw, 40px); }
   /* Boutons d'action d'une modale : ils s'ajustent au lieu d'être coupés à droite. */
   .mnd-modal__body .mnd-btn { white-space: normal; min-width: 0; }
+  /* Le titre de la feuille se fait plus discret : chaque pixel du haut est un
+     pixel de moins pour lire (20 décembre 2026). */
+  .mnd-modal__title { font-size: clamp(20px, 5.8vw, 24px); }
 }
 
 /* Les grilles de mise en page passent par `.tr-cols` (trone.css) : le gabarit
