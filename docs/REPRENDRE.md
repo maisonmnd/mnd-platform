@@ -2,6 +2,24 @@
 
 État au 15 août 2026. À lire en premier dans une nouvelle session.
 
+## LES BRUMES HYDRATANTES PRENNENT LEUR NOM COMMERCIAL — 20 décembre 2026, EN BASE (aucun code, aucun site, aucun secret ; `supabase/reglage_renommage_brumes_hydra_mist_20261220.sql` @ 0563b2e25, 3 fiches catalogue + 3 fiches stock, repli `repli_renommage_brumes_hydra_mist_20261220` 6 lignes RLS vraie)
+
+« change dans le catalogue avec les variante plus commrciale » (Yéman, 20 décembre 2026). Les trois fiches « Vapo Hydra Mist » prennent le nom de la gamme et leur contenance. Les identifiants, les codes, les prix, les quantités et tout l'historique restent ; seule la désignation change.
+
+- **Le catalogue** (`catalog_products`) et **le stock** (`stock_produits`) suivent ensemble :
+
+  | Ancien nom | Nouveau nom | Code | Prix | Stock |
+  | --- | --- | --- | ---: | ---: |
+  | Vapo Hydra Mist 1 | La Brume de Poche · Hydra Mist · 100–125 ml | PRD-REV-01 | 8 000 F | -1 |
+  | Vapo Hydra Mist 2 | La Brume du Jour · Hydra Mist · 236 ml | PRD-REV-02 | 8 000 F | 0 |
+  | Vapo Hydra Mist 350 ml | La Brume de Maison · Hydra Mist · 472 ml | PRD-REV-17 | 10 000 F | 1 |
+
+- **Ce qui ne bouge pas** : les identifiants (`pr-vapo-hydra-mist-1`, `pr-vapo-hydra-mist-2`, `pr-vapo-hydra-mist-350-ml`), les codes, l'ordre du catalogue, les prix, les stocks, les factures et les mouvements passés. Aucun prix d'achat n'est renseigné : les trois fiches restent à 0 F de coût et leur marge reste muette.
+- **Repli** : `repli_renommage_brumes_hydra_mist_20261220` garde les six lignes d'avant (RLS vraie). Le fichier ne renomme que les lignes qui portent encore l'ancien nom ; il est rejouable sans écraser un autre changement.
+- **À faire plus tard, pas fait ici** : le Rubis nomme encore ce produit « Vapo Hydra Mist » dans ses textes (`rubis-catalogue-pur.ts`, `rubis-vue-pur.ts`, `rubis-fiches-pur.ts`) ; le gabarit d'étiquette de `scripts/signaletique/autocollants_boutique.py` porte encore « 250 ML » ; le catalogue de départ `catalog-v6.ts` garde aussi les anciens noms (il fabrique ses identifiants depuis le nom, on n'y a pas touché). La source vivante, c'est la base.
+- **Vérification** : `select` sur les trois fiches : noms, prix, stocks et codes conformes ; six lignes de repli, RLS vraie. Aucun banc : données seulement.
+
+
 ## LE TRÔNE AU TÉLÉPHONE : LE CALENDRIER, LE RENDEZ-VOUS, LA CAISSE ET ENCAISSEMENTS SE LISENT EN ENTIER — 20 décembre 2026, EN LIGNE (aucun SQL, aucune fonction, aucun secret ; Trône build 20261220053954 @ 7d001fb99, 657/657 octets identiques au servi)
 
 « Make RDV, POS, et encaisser completely phone responsive. I need to see all pages dans la totalité. Par exemple impossible de voir toutes les informations de la checkout page » (Yéman, 20 décembre 2026). Du CSS seulement, mesuré sur le vrai Trône à 390 et 360 px.
